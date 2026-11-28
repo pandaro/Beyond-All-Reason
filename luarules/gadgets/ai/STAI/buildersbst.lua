@@ -1,5 +1,15 @@
 BuildersBST = class(Behaviour)
 
+local FAIL_WAIT = 300 --frames a builder waits after its whole queue failed, before trying again
+local ZONE_CATEGORIES = { --built in the economy zone of BuildingsHST, before the old searches
+	_solar_ = true,
+	_wind_ = true,
+	_estor_ = true,
+	_mstor_ = true,
+	_convs_ = true,
+	_fus_ = true,
+}
+
 function BuildersBST:Name()
 	return "BuildersBST"
 end
@@ -23,6 +33,7 @@ function BuildersBST:Init()
 	end
 	self.role = self.ai.buildingshst:SetRole(self.id)
 	self.queue = self.ai.taskshst.roles[self.role]
+	self.ai.buildingshst:AddWorker(self.id, self)
 	if self.DebugEnabled then
 		self:EchoDebug(" initializing...")
 	end
@@ -48,7 +59,20 @@ function BuildersBST:OwnerDead()
 	self.ai.buildingshst.roles[self.id] = nil
 	self.ai.engineerhst.Builders[self.id] = nil
 	self.ai.buildingshst:ClearMyProjects(self.id)
+	self.ai.buildingshst:RemoveWorker(self.id)
 	--end
+end
+
+function BuildersBST:JobDone() --called by BuildingsHST when the construction this builder built or assisted ends
+	self.assistant = nil
+	self.failOut = nil
+	self.fails = 0
+	if not self:IsActive() or self.unit == nil then
+		return
+	end
+	if self.ai.buildingshst:SearchAllowed() then
+		self:ProgressQueue()
+	end
 end
 
 function BuildersBST:OwnerIdle()
@@ -103,27 +127,24 @@ function BuildersBST:Update()
 		return
 	end
 	self.builder, self.sketch = self.ai.buildingshst:GetMyProject(self.id)
-	local _, _, _, _, buildProgress, relativeHealth = self.unit:Internal():GetHealtsParams()
-
-	if relativeHealth < 0.99 and buildProgress == 1 and not self.isCommander then
-		self:Assist()
+	if not self.sketch and not self.builder and self.assistant then
+		if not self.ai.buildingshst.sketch[self.assistant] then --the assisted construction is gone without a JobDone
+			self.assistant = nil
+		end
 		return
 	end
 
-	if not self.sketch and not self.builder and self.failOut and self.assistant then
+	if not self.sketch and not self.builder and self.failOut then
 		if self.DebugEnabled then
 			self:EchoDebug(
 				self.name,
 				"failout",
 				self.role,
-				self.failOut,
-				self.assistant,
-				game:GetUnitByID(self.assistant):GetPosition(),
-				game:GetUnitByID(self.assistant):Name()
+				self.failOut
 			)
 		end
 
-		if f > self.failOut + 600 then --waiting frame before check again queue
+		if f > self.failOut + FAIL_WAIT then --waiting frame before check again queue
 			self:EchoDebug(self.name, "failout reset")
 			self.failOut = nil
 			self.fails = 0
@@ -178,8 +199,9 @@ function BuildersBST:Update()
 		self:Warn(" no builder to execute sketch", self.sketch)
 
 	else
-
-		self:ProgressQueue()
+		if self.ai.buildingshst:SearchAllowed() then
+			self:ProgressQueue()
+		end
 	end
 end
 
@@ -267,6 +289,13 @@ function BuildersBST:findPlace(utype, value, cat, loc)
 	local builderPos = self.position
 	local army = self.ai.armyhst
 	local site = self.ai.buildingshst
+	if ZONE_CATEGORIES[cat] then
+		POS = site:ZoneSite(utype, builder)
+		self:EchoDebug("zone POS", POS)
+		if POS then
+			return utype, value, POS
+		end
+	end
 	if loc and type(loc) == "table" then
 		if loc.categories then
 			for index, category in pairs(loc.categories) do
@@ -546,40 +575,16 @@ function BuildersBST:ProgressQueue()
 	end
 end
 
-function BuildersBST:Assist()
+function BuildersBST:Assist() --join the construction in progress worth it most; BuildingsHST says when it ends
 	self:EchoDebug("assistant procedure for", self.name, self.role)
 	if self.assistant then
 		self:EchoDebug("already assist ", self.assistant)
 		return
-
 	end
-	local builderPos = self.unit:Internal():GetPosition()
-	if true then
-		local bossDist = math.huge
-		local bossTarget
-		local bossLevel = 0
-		for bossID, project in pairs(self.ai.buildingshst.builders) do
-			self:EchoDebug("project", project)
-			if self.ai.maphst:UnitCanGoHere(self.unit:Internal(), project.position) then
-				local builderLevel = self.ai.armyhst.unitTable[project.builderName].techLevel
-				if builderLevel >= bossLevel then
-					self:EchoDebug("enough level")
-					bossLevel = builderLevel
-					local dist = self.ai.tool:distance(builderPos, project.position)
-					if dist < bossDist then
-						self:EchoDebug("closest")
-						bossDist = dist
-						bossTarget = project.builderID
-						self:EchoDebug("elect a boss", bossID, project)
-					end
-				end
-			end
-		end
-		if bossTarget then
-			self.ai.tool:GiveOrder(self.id, CMD.GUARD, bossTarget, 0, "1-1")
-			self:EchoDebug(self.id, "guarding", bossTarget)
-			self.assistant = bossTarget
-
-		end
+	local target = self.ai.buildingshst:AssistTarget(self.unit:Internal(), self.id, self.position)
+	if target then
+		self.ai.tool:GiveOrder(self.id, CMD.REPAIR, target, 0, "1-1")
+		self:EchoDebug(self.id, "assisting the construction", target)
+		self.assistant = target
 	end
 end

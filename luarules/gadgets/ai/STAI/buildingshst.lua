@@ -1,4 +1,11 @@
 local MAX_SITE_POINTS = 300 --the most points FindClosestBuildSite tries in one call
+local MAX_SEARCHES_PER_FRAME = 2 --the most queue steps with a site search in one frame, for the whole team
+local ZONE_REFERENCE_UNITS = { "armshltx", "corgant" } --a big building: a zone cell is good when it fits there
+local ZONE_GROW_CELLS = 12 --the cells the economy zone grows by, when all its cells are full
+local ZONE_MAX_TESTS = 200 --the most cells tested by one growth of the zone
+local MAX_ZONE_POINTS = 60 --the most points ZoneSite tries in one call
+local ZONE_CELL_FAILS = 2 --the failed searches before a cell is full for a building size
+local MAX_ASSISTANTS = 4 --the most assistants on one construction
 
 BuildingsHST = class(Module)
 
@@ -25,6 +32,15 @@ function BuildingsHST:Init()
 	self.ownImmobile = {} --the own buildings, their mean position is CENTER
 	self.rectOutsets = {} --the outsets of every unit name in CalculateRect, false for none
 	self.checkRect = {} --the rectangle of the point that CheckBuildPos checks
+	self.workers = {} --the BuildersBST of every builder, by builder ID: told when their job ends
+	self.searchFrame = -1 --the frame of the searches counted in searches
+	self.searches = 0 --the queue steps with a site search in searchFrame
+	self.zone = nil --the economy zone: the good cells around the center, nearest first; built at the first use
+	self.zoneState = {} --per cell index of the zone: the failed searches and fullness per building size
+	self.zoneFrontier = {} --the cells next to the zone, not tested yet
+	self.zoneSeen = {} --the cell indexes already queued or tested
+	self.zoneOffsets = {} --per building size, the points of a cell, nearest to its center first
+	self.zonePos = {} --the point that ZoneSite checks
 	self:DontBuildOnMetalOrGeoSpots()
 
 	-- Shared rectangle helper so we can test pure logic without spinning up AI.
@@ -525,6 +541,22 @@ function BuildingsHST:MyUnitBuilt(unit)
 	if done then
 		self:EchoDebug(done.builderName, done.builderID, " completed ", done.unitName, unitID)
 		self:ClearMyProjects(done.builderID)
+		self:JobEnded(done)
+	end
+end
+
+function BuildingsHST:JobEnded(project) --the builder and the assistants of a project get their next job at once
+	local worker = self.workers[project.builderID]
+	if worker then
+		worker:JobDone()
+	end
+	if project.assistants then
+		for assistantID in pairs(project.assistants) do
+			worker = self.workers[assistantID]
+			if worker then
+				worker:JobDone()
+			end
+		end
 	end
 end
 
@@ -534,9 +566,11 @@ function BuildingsHST:UnitDead(unit)
 	self:getCenter()
 	local sketch = self.sketch[unitID]
 	if sketch then
-		self:ClearMyProjects(self.sketch[unitID].builderID)
+		self:ClearMyProjects(sketch.builderID)
+		self:JobEnded(sketch)
 	end
 	self:DoBuildRectangleByUnitID(unitID)
+	self:ZoneCellFreed(unit)
 end
 
 function BuildingsHST:GetCenter() --CENTER: the mean of the own buildings; with none, the commander position; with no commander, the last CENTER
@@ -986,3 +1020,208 @@ function BuildingsHST:BuildNearLastNano(builder, utype)
 	return p
 end
 ]]
+
+-- SEARCH BUDGET
+
+function BuildingsHST:SearchAllowed() --true when the team can still search a site in this frame, and counts it
+	local f = self.game:Frame()
+	if f ~= self.searchFrame then
+		self.searchFrame = f
+		self.searches = 0
+	end
+	if self.searches >= MAX_SEARCHES_PER_FRAME then
+		return false
+	end
+	self.searches = self.searches + 1
+	return true
+end
+
+-- BUILDERS AND ASSISTANTS
+
+function BuildingsHST:AddWorker(builderID, worker)
+	self.workers[builderID] = worker
+end
+
+function BuildingsHST:RemoveWorker(builderID) --a dead builder leaves the workers and every assistance
+	self.workers[builderID] = nil
+	for unitID, sketch in pairs(self.sketch) do
+		if sketch.assistants then
+			sketch.assistants[builderID] = nil
+		end
+	end
+end
+
+function BuildingsHST:AssistTarget(builder, builderID, pos) --the construction in progress worth assisting most, its unit ID
+	local bestID
+	local bestScore = 0
+	local unitTable = self.ai.armyhst.unitTable
+	for unitID, sketch in pairs(self.sketch) do
+		if sketch.unitID == unitID and sketch.builderID ~= builderID then
+			sketch.assistants = sketch.assistants or {}
+			local count = 0
+			for _ in pairs(sketch.assistants) do
+				count = count + 1
+			end
+			if count < MAX_ASSISTANTS then
+				local dist = self.ai.tool:distance(pos, sketch.position)
+				local score = unitTable[sketch.unitName].metalCost / (1 + dist / 500)
+				if score > bestScore and self.ai.maphst:UnitCanGoHere(builder, sketch.position) then
+					bestScore = score
+					bestID = unitID
+				end
+			end
+		end
+	end
+	if bestID then
+		self.sketch[bestID].assistants[builderID] = true
+	end
+	return bestID
+end
+
+-- ECONOMY ZONE: the cells of the grid where a big building fits, grown from the center of the base
+
+function BuildingsHST:ZoneReference() --the unit def ID of the big building that tests the cells
+	if self.zoneReference ~= nil then
+		return self.zoneReference
+	end
+	self.zoneReference = false
+	for i, name in ipairs(ZONE_REFERENCE_UNITS) do
+		if UnitDefNames[name] then
+			self.zoneReference = UnitDefNames[name].id
+			break
+		end
+	end
+	return self.zoneReference
+end
+
+function BuildingsHST:ZoneCellGood(cell) --a big building fits in the middle of the cell
+	local defID = self:ZoneReference()
+	if not defID then
+		return false
+	end
+	local p = cell.POS
+	return Spring.TestBuildOrder(defID, p.x, p.y, p.z, 0) > 0
+end
+
+function BuildingsHST:ZoneQueue(X, Z) --queue the cell X, Z for the growth of the zone, once
+	local grid = self.ai.gridhst
+	if not grid:IsCellInGrid(X, Z) then
+		return
+	end
+	local index = grid:GridToIndex(X, Z)
+	if self.zoneSeen[index] then
+		return
+	end
+	self.zoneSeen[index] = true
+	self.zoneFrontier[#self.zoneFrontier + 1] = grid.CELLS[index]
+end
+
+function BuildingsHST:ZoneStart() --the zone begins at the cell of the center of the base
+	local center = self:GetCenter()
+	if not center then
+		return
+	end
+	local start = self.ai.gridhst:PosToCell(center)
+	if not start then
+		return
+	end
+	self.zone = {}
+	self:ZoneQueue(start.X, start.Z)
+	self.zoneStartIndex = start.INDEX
+	self:ZoneGrow()
+end
+
+function BuildingsHST:ZoneGrow() --add up to ZONE_GROW_CELLS good cells, the frontier nearest to the start first
+	local added = 0
+	local tests = 0
+	while #self.zoneFrontier > 0 and added < ZONE_GROW_CELLS and tests < ZONE_MAX_TESTS do
+		local cell = table.remove(self.zoneFrontier, 1)
+		tests = tests + 1
+		local good = self:ZoneCellGood(cell)
+		if good then
+			self.zone[#self.zone + 1] = cell
+			self.zoneState[cell.INDEX] = {}
+			added = added + 1
+		end
+		if good or cell.INDEX == self.zoneStartIndex then
+			self:ZoneQueue(cell.X + 1, cell.Z)
+			self:ZoneQueue(cell.X - 1, cell.Z)
+			self:ZoneQueue(cell.X, cell.Z + 1)
+			self:ZoneQueue(cell.X, cell.Z - 1)
+		end
+	end
+	self:EchoDebug("zone grows by", added, "cells in", tests, "tests, now", #self.zone)
+	return added
+end
+
+function BuildingsHST:ZoneOffsets(spacing) --the points of a cell for a building of this size, nearest to the center first
+	local offsets = self.zoneOffsets[spacing]
+	if offsets then
+		return offsets
+	end
+	offsets = {}
+	local half = self.ai.gridhst.gridSizeHalf - spacing / 2
+	if half < 0 then
+		half = 0
+	end
+	for dx = -half, half, spacing do
+		for dz = -half, half, spacing do
+			offsets[#offsets + 1] = { x = dx, z = dz, d = dx * dx + dz * dz }
+		end
+	end
+	table.sort(offsets, function(a, b)
+		return a.d < b.d
+	end)
+	self.zoneOffsets[spacing] = offsets
+	return offsets
+end
+
+function BuildingsHST:ZoneSite(utype, builder) --a build position in the economy zone, nearest cell first; nil if none
+	if not self.zone then
+		self:ZoneStart()
+		if not self.zone then
+			return
+		end
+	end
+	local spacing = self:siteSpacing(utype:Name())
+	local offsets = self:ZoneOffsets(spacing)
+	local checkpos = self.zonePos
+	local points = 0
+	local open = 0
+	for i = 1, #self.zone do
+		local cell = self.zone[i]
+		local state = self.zoneState[cell.INDEX]
+		if (state[spacing] or 0) < ZONE_CELL_FAILS then
+			open = open + 1
+			for o = 1, #offsets do
+				if points >= MAX_ZONE_POINTS then
+					return
+				end
+				points = points + 1
+				local offset = offsets[o]
+				checkpos.x = cell.POS.x + offset.x
+				checkpos.z = cell.POS.z + offset.z
+				checkpos.y = map:GetGroundHeight(checkpos.x, checkpos.z)
+				local check, px, py, pz = self:CheckBuildPos(checkpos, utype, builder)
+				if check then
+					return { x = px, y = py, z = pz }
+				end
+			end
+			state[spacing] = (state[spacing] or 0) + 1
+		end
+	end
+	if open == 0 then
+		self:ZoneGrow() --every cell is full for this size: the zone opens the next cells, used from the next search
+	end
+end
+
+function BuildingsHST:ZoneCellFreed(unit) --a building lost frees its cell of the zone for every size
+	local pos = unit:GetPosition()
+	if not pos or not self.zone then
+		return
+	end
+	local cell = self.ai.gridhst:PosToCell(pos)
+	if cell and self.zoneState[cell.INDEX] then
+		self.zoneState[cell.INDEX] = {}
+	end
+end
