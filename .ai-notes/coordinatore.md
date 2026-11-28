@@ -145,6 +145,7 @@ Claude-Session: <link della sessione>
 3. **Debug dell'esecutore in diretta**: output nel terminale durante la partita, righe `[Shard timer]` e `[AI Loader]` evidenziate, riepilogo a fine partita; con `run_engine_game.sh` e `.ai-notes/tools/` (oggi lo script filtra solo a partita finita e delle righe `[Shard timer]` stampa solo il numero).
 4. **Raddrizzare STAI un modulo alla volta**, ogni modulo con il suo behaviour. Primo: `BuildingsHST` + `BuildersBST` da zero; l'utente lo studia dalla settimana del 30 novembre; **non iniziare senza il suo ok esplicito**. Idea da valutare: modulo dei posti per alleanza (mappa delle celle libere) a cui i costruttori chiedono «costruisci questo lì».
 5. **Aperti dal porting, da decidere con l'utente**: tetto di unità per messaggio e marcatore 65535 o byte di tipo in `ordercodec.lua` (bloccano S20); `UnitHandler` sul modello di `UnitHST`; latenza in multiplayer (rinviata finché non c'è SkyLobby).
+6. **Compiti candidati dalle diagnosi del 28 novembre** (area 6 delle osservazioni; si scrivono solo con l'ok dell'utente): (a) crash di `RaidHST:SquadsTargetPrevent` con posizione `nil`, più `frontDist` mai aggiornato e lo stesso controllo mancante in `AttackHST:SquadsTargetPrevent`: low, Sonnet 5.5; (b) costo di `AttackHST:SquadsTargetAttack` (un `PathTest` per squadra e per blob) e il confronto ID/booleano: dentro il rifacimento del combattimento.
 
 **STAI: osservazioni e idee dalle run dell'utente (26–27 novembre 2026)**
 
