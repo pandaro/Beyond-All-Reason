@@ -155,6 +155,8 @@ Raccolte dall'utente guardando replay e partite di prova. Sono **constatazioni**
 - Soluzioni smart più che numero e forza bruta: unità all terrain, stealth, invisibili, con moduli e behaviour dedicati a quelle unità; spam moderato di tick e unità leggere.
 - Il riferimento è **Barb**, non SimpleAI.
 
+*Idea trasversale (dell'utente, 28 novembre 2026): un coordinatore interno a STAI, un **supervisor**, che dia una visione d'insieme* (economia, territorio, pericolo, combattimento) e orienti i moduli invece di lasciarli decidere ognuno per sé. Da progettare; collegato alle aree 1, 3 e 4 e alla voce «Un solo cervello per alleanza» in «In sospeso».
+
 *1. Economia e costruzione (`BuildingsHST` + `BuildersBST`, `assisthandler`) — primo modulo da rifare*
 - Constatazione: STAI ha in generale un'economia migliore di Barb **finché trova dove mettere le cose**. Nella partita di prova del 26 novembre (sotto, §6) produce però circa il 33% di metallo in meno dei due Barb, con energia alla pari, e spende tutto quello che produce.
 - Constatazione: le tecniche tipo «place near category» servono a tenere l'economia raccolta in aree. Se la ricerca va in giro per la mappa mette roba dappertutto, e la roba sparsa è lenta da costruire ed esposta.
