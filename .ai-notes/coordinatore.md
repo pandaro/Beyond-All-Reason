@@ -42,7 +42,7 @@ Messaggio d'avvio per la chat nuova:
 - La segnalazione a BAR del test runner rotto la fa l'utente se e quando vuole.
 - Risposte: semplici, intuitive, in italiano; quando chiede «come a mia nonna», niente gergo.
 
-Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler, elezione, percezione, metal spot, soglie) sono in `CLAUDE.local.md` («Decisioni da rispettare»): l'utente ne tiene una copia in `~/.spring/games/BAR.sdd/CLAUDE.local.md`; quando cambia una decisione il coordinatore aggiorna anche quel file e lo manda all'utente.
+Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler, elezione, percezione, metal spot, soglie) sono in `CLAUDE.local.md` («Decisioni da rispettare»): l'utente ne tiene una copia in `~/.spring/games/BAR.sdd/CLAUDE.local.md`; quando cambia una decisione il coordinatore aggiorna anche quel file e lo manda all'utente. Aggiornato il 28 novembre 2026 (protocollo su `shardST1`, compiti T<n>): se l'utente non l'ha ancora sostituito, la riga «Protocollo di lavoro» della sua copia punta ancora a `stai/porting`.
 
 ## 3. Dove sta ogni cosa
 
@@ -118,14 +118,13 @@ Claude-Session: <link della sessione>
 | T17–T19 | timer `[Shard timer]`, campo `kb=`, ricerca del posto di `BuildingsHST` (T19 chiuso a metà) |
 | T20 | `game:GetTeamStats` e `loader/teamstats.lua` (`SHARD_TEAM_STATS`, spento): una riga `[Shard stats]` al minuto per ogni team, riepilogo una volta; campione dell'engine ogni 450 frame (15 s), l'ultimo è vivo |
 
-**Stato (25 novembre 2026)**: porting di STAI chiuso (S1–S26 verificati, branch `stai/porting`). Commit «Shard …» solo su `stai/porting`: `5d8d4a9b6e` collect alla fine di `StartAIs` (S7, chiude la nota del 25 novembre), `c7debb58fb` commento di `outbox.lua` (S6), `71fb3121b2` disegni di `map.lua` sotto la prima AI in ambito ally/global (S15), `fa4789d5` + `dec92f8f` ordercodec v2 con gruppi (S24a). Aperti per l'utente: tetto di unità per messaggio, marcatore 65535 o byte di tipo, `UnitHandler` sul modello di `UnitHST`, `ShardMemStats` solo da codice, come portare i commit su `shard/fase1`. La PR di STAI (S20) non parte prima del 2 dicembre e aspetta i primi due punti.
-
-**Stato (26 novembre 2026)**: tutto su `shardST1` (i commit di `stai/porting` compresi). Framework T1–T18 verificati: T17 timer `[Shard timer]` (soglia 10 ms, interruttore nel codice), T18 campo `kb=` nella riga; `ShardMemStats` acceso solo da codice. T19 chiuso a metà e **tenuto nel codice, anche nel branch per BAR** (decisione dell'utente, 26 novembre 2026: STAI cambierà comunque prima della PR). T20 verificato. Prossimo compito: T21.
+**Stato (28 novembre 2026)**: tutto su `shardST1`. Framework T1–T20 verificati (T17 timer `[Shard timer]`, T18 campo `kb=`, T20 righe `[Shard stats]`); `ShardMemStats` acceso da codice, `SHARD_TEAM_STATS` spento. Porting di STAI chiuso (S1–S27). T19 chiuso a metà e tenuto nel codice. **Nessun compito in corso; il prossimo sarà T21** (candidato: crash di `RaidHST`, «Da fare» punto 6). Domande aperte all'utente: T21 subito o dopo il rifacimento; `AttackHST` dentro il rifacimento del combattimento; criterio per «battere Barb».
 
 **Prossimi passi del framework** (nessuno urgente)
 
 1. **Latenza in multiplayer**: rinviata finché l'utente non vuole montare SkyLobby; poi la scelta synced/unsynced come modalità predefinita.
-2. **Chiusura verso BAR**: guida in `luarules/gadgets/ai/README.md`; branch pulito senza `.ai-notes/` e con commit riordinati; per `AI_POLICY.md` qualche partita guardata dall'utente, con screenshot, più i numeri headless.
+2. **Chiusura verso BAR**: vedi «Da fare» punto 2. In più: guida da spostare in `luarules/gadgets/ai/README.md`; per `AI_POLICY.md` qualche partita guardata dall'utente, con screenshot, più i numeri headless.
+4. **Errori dentro `UnitDead`** (trovato il 28 novembre, da valutare con l'utente): la `xpcall` di `loader/delivery.lua` avvolge tutto l'evento del modulo; in `Unit:UnitDead` (`shard_runtime/unit.lua`) un errore nell'`OwnerDead` di un behaviour salta gli `OwnerDead` successivi e lascia `self.behaviours` pieno.
 3. **Shard di esempio** (bassa priorità, impegno basso): non costruisce mex, non arriva mai ad attaccare, `PlacementHandler:GenerateSpiral` alloca circa 6 MB in un frame.
 
 **Decisioni dell'utente (24 novembre 2026)**
@@ -204,11 +203,8 @@ Raccolte dall'utente guardando replay e partite di prova. Sono **constatazioni**
 - `UnitTaken` arriva ai moduli come `UnitDead` (un nemico che cambia squadra sparisce da `los`/`radar`).
 - Richieste di percorso (`Spring.RequestPath`).
 - «Un solo cervello per alleanza».
-- Banco di prova intensivo ed estensivo.
-- **Metodo di lavoro semplificato (decisione dell'utente, 26 novembre 2026)**: un solo coordinatore + l'esecutore, un solo branch (`shardST1`). Fatto: §1, §3 e protocollo di `handoff.md` aggiornati il 26 novembre. Poi si raddrizza STAI **un modulo alla volta, ogni modulo insieme al suo behaviour**.
-- **PR verso BAR (da preparare, nessun conflitto con il branch unico)**: `shardST1` resta il branch di lavoro con `.ai-notes/`; il branch per BAR si prepara a parte, senza `.ai-notes/`, con i commit riordinati (o copiati da `shardST1`), e la PR di STAI (S20, non prima del 2 dicembre) non dipende più da un branch separato. Da decidere: una PR sola (framework + STAI) o due, nell'ordine framework poi STAI. L'utente vuole cominciare a prepararlo.
-- **Debug dell'esecutore da strutturare (richiesta dell'utente, 26 novembre 2026)**: l'utente guarda spesso le partite e vuole **vedere sempre in diretta l'output nel terminale**, senza aprire e ricaricare l'infolog (oppure con l'infolog che si ricarica da solo). Da progettare insieme a `run_engine_game.sh` e agli strumenti in `.ai-notes/tools/`: uscita in diretta, righe `[Shard timer]` e `[AI Loader]` evidenziate, riepilogo a fine partita. Impegno da valutare.
-- **T19 chiuso a metà (decisione dell'utente, 26 novembre 2026)**: i 4 punti sono su `shardST1` (`60856bd1`, `1256d068`, `1581d462`, `ff3869d3`; risultati in `handoff.md`). I tempi sono risolti (picco di `BuildersBST` da 4870 a 208 ms in 60 minuti), ma su A il team 0 finisce con meno unità (media 153 contro 189). **T19 resta nel codice, anche nel branch per BAR** (ok dell'utente, 26 novembre 2026). Si sa dove è il problema (il punto 2, più punti per anello = base più fitta, e il ciclo sui `dontBuildRects` per ogni punto) e **non lo si cura**: restano da fare mutazioni, EmmyLua, `run_engine_tests.sh` e le domande aperte dell'agente. L'utente rifarà `BuildingsHST` e `BuildersBST` da zero con un progetto studiato dalla settimana del 30 novembre 2026 (modulo dei posti, passo B); fino ad allora non si investe altro tempo qui.
+- Banco di prova intensivo ed estensivo (progetto nell'area 6 delle osservazioni).
+- **T19 chiuso a metà (decisione dell'utente, 26 novembre 2026)**: i 4 punti sono su `shardST1` (`60856bd1`, `1256d068`, `1581d462`, `ff3869d3`; risultati in `handoff.md`). I tempi sono risolti (picco di `BuildersBST` da 4870 a 208 ms in 60 minuti), ma su A il team 0 finisce con meno unità (media 153 contro 189). **T19 resta nel codice, anche nel branch per BAR** (ok dell'utente, 26 novembre 2026). Si sa dove è il problema (il punto 2, più punti per anello = base più fitta, e il ciclo sui `dontBuildRects` per ogni punto) e **non lo si cura**: restano da fare mutazioni, EmmyLua, `run_engine_tests.sh` e le domande aperte dell'agente. L'utente rifarà `BuildingsHST` e `BuildersBST` da zero con un progetto studiato dalla settimana del 30 novembre 2026 (area 1 delle osservazioni); fino ad allora non si investe altro tempo qui.
 - **`maxInstances` forzabile in prova (richiesta dell'utente, 25 novembre 2026)**: quando il gioco gira da `.sdd` (versione `$VERSION`, prove locali) deve essere possibile alzare `MAX_INSTANCES_PER_AI_TYPE` (`loader/admission.lua`) per gli stress test con tante AI. Nella release resta il limite fisso.
 
 ## 6. Cose imparate (non ripetere gli errori)
