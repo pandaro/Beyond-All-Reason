@@ -37,6 +37,51 @@ Solo framework (`shard_runtime/`, `ShardAILoader.lua`); STAI e `Shard/` non si t
 
 ## Risultati
 
+### T25 (agente locale, 30 novembre 2026)
+
+**Fatto**: pulizia del framework. Commit `c2462714b3` «Shard runtime: remove dead code and clear the framework's EmmyLua diagnostics» (14 file in `shard_runtime/`; `ShardAILoader.lua`, STAI e `Shard/` non toccati). Un solo commit: i pezzi si sovrappongono negli stessi file.
+
+**1. `unit.lua`**: tolti `tracyZoneBeginMem`/`tracyZoneEndMem`, il blocco `if tracy and not tracy`, `logRAM`/`lastGCinfo`. Le chiamate esistevano solo come righe commentate, lasciate. Blocco T21 e `SHARD_DEBUG_UNIT` intatti.
+
+**Lo stesso codice altrove** (dava errori EmmyLua anche lì):
+- `aibase.lua`: tolto tutto il blocco `if tracy` (metodi `AIBase:tracyZone*`, mai chiamati in AI, loader, spec e test; `tracyZoneBeginMem` usava un `fname` non definito).
+- `shardai.lua`: tolti gli helper di memoria (`logRAM` sempre `false`). **Resta la zona Tracy attorno all'`Init` di ogni modulo** (`tracy.ZoneBeginN`/`ZoneEnd`, se `tracy` esiste). Spariscono le due righe di log «Enabled Tracy support for …».
+
+**2. `GetUnitCommands(0)`**: spiegato in un commento, comportamento invariato. Per l'engine un conteggio 0 chiede la **lunghezza della coda** (un numero; forma deprecata, vedi `Spring.GetUnitCommandCount`), non una lista: i chiamanti indicizzano il risultato, quindi il wrapper dà una lista vuota. Oggi nessun chiamante passa 0 (`bomberhst` non passa niente → 1; `engineerbst` passa 1), e non ne ho visti nei commit controllati (`087bb5422f` e il precedente, `237626f32f`): chi lo passasse non è accertato. Nella partita la riga «received 0» non è comparsa.
+
+**3. `shard_null/game.lua`**: nessun test legge file; i due `@TODO` sono ora commenti («shard_null reads no files»).
+
+**4. EmmyLua 0.24.0**, file del framework (`shard_runtime/`, `ShardAILoader.lua`):
+
+| | errori | warning | hint |
+|---|---|---|---|
+| framework prima | 4 | 55 | 535 |
+| framework dopo | 0 | 0 | 529 |
+| STAI prima / dopo (non toccata) | 4 / 4 | 351 / 353–354 | 459 / 459 |
+| Shard prima / dopo (non toccata) | 1 / 1 | 80 / 80–81 | 70 / 70 |
+
+- Errori del repository: da 19 a 15.
+- I 4 errori erano `fname` (`aibase.lua`), `logRAM` due volte (`unit.lua`) e `team` (`spring_lua/game.lua`).
+- Due warning erano scritture o letture di globali non volute: `game:getUnitsInCylinder` passava il globale `team`, mai definito (ora non lo passa: stesso risultato, **le unità di tutti i team**); `ShardUnit:Build` scriveva il globale `timeout = 2000`, che `SyncOrder` ignora (tolto, con il quinto argomento).
+- Il resto sono annotazioni di tipo. Con `---@diagnostic`: i tre costruttori `class()` in `spring_lua/shard.lua`, le globali volute di `ShardAI:Prepare`, due controlli in `unit.lua`. L'annotazione `---@class ShardAI` è stata provata e scartata: stacca la classe da `AIBase` e aggiunge decine di warning.
+- L'uscita di EmmyLua non è stabile (come in T24): fra esecuzioni sullo stesso albero cambiano il totale e il file a cui è attribuito `global-in-non-module`. Le differenze di STAI e Shard sono di questo tipo, per quanto si vede dal confronto dei messaggi. Il framework è a 0/0 nelle ultime due esecuzioni.
+
+**5. Altro codice morto o duplicato**
+- Tolto: seconde definizioni identiche di `Behaviour:IsActive`, `ShardUnit:Repair` (`spring_lua` e `shard_null`) e `ShardUnitType:CanCloak` (definita tre volte); i tre rami `if m == nil` dentro cicli `ipairs` in `shardai.lua`.
+- Lasciato, solo elencato:
+  - `api.lua` e `spring_lua/fakeapi.lua` hanno `Position` e `vectorFloat` uguali; in `api.lua` c'è anche un lungo blocco di documentazione commentata.
+  - Blocchi commentati: vecchie `FactoryWait`/`FactoryUnWait`/`GetUnitCommands` in `spring_lua/unit.lua`, gran parte di `map:TestPath`, la coda di `game:GetResources`.
+  - Metodi senza chiamanti nel repository, ma **API pubblica** per le AI: molti in `spring_lua/unit.lua`, `unittype.lua`, `damage.lua`, `map.lua` (fra cui `SaveTable`) e `game.lua` (fra cui `StartTimer`/`StopTimer`, `ConfigFolderPath`, `ReadFile`); i gemelli in `shard_null/`; `Behaviour:YieldControlOfUnit`/`RequestControlOfUnit`/`RecalculatePriority`.
+  - `map:RequestPath` e i percorsi: non toccati.
+  - `Shard/behaviour.lua` ha la stessa doppia `IsActive` (fuori dal compito).
+
+**6. Prove**
+- `lx test`: 2861 successi, 0 falliti, 1 pending. Nessuna spec nuova: non c'è logica nuova. `.emmyrc.json` ripristinato.
+- `run_engine_tests.sh`: `RESULT: ok`, 6 file per lato.
+- StyLua 2.5.2 pulito sui file toccati.
+- Partita F (`f_stai_vs_barb.txt`, tetto 40 minuti, `-T`): **nessun vincitore** al tetto (f=72030; in T24 vinceva BARb al minuto 36,2; le partite non sono deterministiche). Errori `[AI Loader]` 0, righe `[Shard debug]` 0, `[Shard unit]` 0, nessun traceback; le righe di errore che ho visto vengono da engine, LuaUI e shader in headless. Relay: 7794 messaggi, 31494 ordini, 26 rifiutati. `UnitHandler`: 111486 chiamate, max 49,1 ms, avg 0,066 ms, somma 7410,5 ms, 14 spike.
+- Non provato in gioco da una persona.
+
 ### T24 (agente locale, 30 novembre 2026) — verificato dal coordinatore (cambio a `spring_lua/shard.lua` non nominato dal compito: giustificato dalla prova nell'engine, **da confermare dall'utente**)
 
 **Fatto**: `UnitHandler` nel runtime (`shard_runtime/unithandler.lua`); Shard lo usa; `UnitHST = class(UnitHandler)` con la sola cache delle posizioni.
