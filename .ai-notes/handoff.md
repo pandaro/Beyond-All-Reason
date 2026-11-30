@@ -40,6 +40,57 @@ Solo `.ai-notes/tools/` (`git add -f`, commit «Handoff: …»): framework e STA
 
 ## Risultati
 
+### T23 (agente locale, 30 novembre 2026)
+
+**Fatto**, solo in `.ai-notes/tools/`; framework e STAI non toccati.
+
+- `run_engine_game.sh`: uso `[-T] [-a] [-g REGEX] <startscript> <minutes>` (nell'intestazione). In diretta segue la console dell'engine (`tail -f` + `awk`, con `mawk -W interactive`); toglie il timestamp, tiene il frame; stampa anche le righe di continuazione (traceback). Colori solo su terminale. Ctrl+C: SIGTERM all'engine (SIGKILL dopo 10 s), poi il riepilogo.
+  - `-T` niente righe `[Shard timer]` (restano contate); `-a` tutto; `-g REGEX` **aggiunge** al filtro le righe che combaciano (non lo restringe).
+  - Gli avvisi `IsPathOnSpinningDisk` (più di 100, dal write dir temporaneo) contengono «Error»: non sono stampati né contati.
+  - L'infolog vecchio si cancella prima di partire solo nel write dir temporaneo.
+- `engine_game_gadget.lua`: a `GameOver` scrive le righe `SUMMARY` e `[SHARD-GAME] GAME OVER frame … minute … winning ally teams: …`, poi **chiude l'engine** (`quitforce` dopo 30 update): senza, la partita continuava fino al tetto. I nomi dei vincitori vengono dalle righe `[Shard stats]` (il synced non ha il nome corto di BARb); con `SHARD_TEAM_STATS` spento resta solo il numero dell'ally team.
+- Startscript `f_stai_vs_barb.txt` e `g_2stai_vs_2barb.txt`: modoptions del riferimento, cambia solo `debugcommands`; testata come A (`FixedRNGSeed=1`), spettatore. Team pari BARb (ally 0), dispari STAI (ally 1). In T21 non ho trovato uno startscript con Barb salvato in `.ai-notes/tools/`.
+
+**Prove** (`recoil_2026.09.03`)
+
+| prova | esito |
+|---|---|
+| A, 5 minuti | uscita 0, 13 s; «no winner within the time limit of 5 minutes» |
+| F, tetto 40 minuti | uscita 0, 87 s; finita da sola: **vince BARb (ally 0) al minuto 39,6** |
+| G, Ctrl+C dopo 25 s (`timeout -s INT`, con `-T`) | uscita 130, riepilogo stampato, nessun processo né gadget rimasto; 0 righe timer in diretta, 1 contata |
+| colori (finto terminale con `script`), `-a`, `-g` | errori rossi e timer ciano; `-a` 1710 righe in 1 minuto; `-g` mostra la riga `GameID` |
+
+Il giallo di `[Shard debug]`/`[Shard unit]` non si è visto: nessuna riga di quei tipi. Ctrl+C premuto a mano non provato. Dopo Ctrl+C l'engine non scrive i riepiloghi del loader (errori, timer, `[Shard stats] summary`): il riepilogo dello script dice quante righe ci sono e usa l'ultima `[Shard stats]` periodica. La partita G non è stata giocata fino in fondo.
+
+**Estratto in diretta (F)**
+```
+[f=0070610] [Shard timer] frame=70610 ai=STAI team=1 ally=1 scope=team module=UnitHandler behaviour=BuildersBST call=Update ms=19.8 kb=9.2
+[f=0071240] [AI Loader] error in STAI team 1, UnitDead: [string "luarules/gadgets/ai/STAI/cleanhst.lua"]:28: attempt to index local 'executer' (a nil value)
+	[string "luarules/gadgets/ai/shard_runtime/shardai.lua"]:412: in function '?'
+	[…]
+[f=0071361] [SHARD-GAME] SUMMARY team 0 -: units 486, factories 5, mexes 68, metal 4536, energy 9484, aiHostPlayer nil
+[f=0071361] [SHARD-GAME] SUMMARY team 1 STAI: units 0, factories 0, mexes 0, metal 500, energy 500, aiHostPlayer 0
+[f=0071361] [SHARD-GAME] GAME OVER frame 71361 minute 39.6 winning ally teams: 0
+```
+
+**Riepilogo (F)** (timer: 32 nomi, qui i primi)
+```
+engine exit status: 0 after 87 s
+[SHARD-GAME] 121, [AI Loader] 46, [Shard debug] 0, [Shard unit] 0, [Shard stats] 81, [Shard timer] 17,
+[Shard timer summary] 33, Shard relay 2, error lines 10
+Shard relay: 6921 messages, 31328 orders given, 14 orders rejected; 5900 groups given
+[AI Loader] STAI team 1, UnitDead: 1 times, frames 71240 to 71240: …/STAI/cleanhst.lua:28: attempt to index local 'executer' (a nil value)
+name=UnitHandler calls=102146 max=40.7 avg=0.092 sum=9438.6 spikes=9
+name=AttackHST   calls=7930   max=1.6  avg=0.236 sum=1872.7 spikes=0
+name=TargetHST   calls=7930   max=1.6  avg=0.164 sum=1299.8 spikes=0
+[Shard stats] f=71361 team=0 ally=0 ai=BARb metal=+358286/-352665 energy=+6312039/-5981722 dmg=488343/244070 units=689/203/290
+[Shard stats] f=71361 team=1 ally=1 ai=STAI metal=+145983/-144952 energy=+5393734/-5145410 dmg=231532/502326 units=537/537/123
+winner: ally team 0 (team 0 BARb) at minute 39.6
+```
+(Le prime due righe sono compattate qui; le «error lines» comprendono gli errori di LuaUI e shader dell'avvio headless.)
+
+**Trovato in partita, non corretto**: `STAI/cleanhst.lua:28`, `CleanHST:UnitDead`: `GetUnitByID` del pulitore (`self.dirt[unit:ID()]`) restituisce `nil` e la riga dopo lo usa. Ipotesi dalla sola lettura: il pulitore è morto prima dell'unità da pulire e la voce in `dirt` è rimasta. Una occorrenza, a fine partita.
+
 ### T22 (agente locale, 30 novembre 2026) — verificato dal coordinatore (gadget dei test in `.ai-notes/tools/` esteso fuori dal compito: scostamento accettato, serve per i test di rete)
 
 **Esito**: il caso peggiore (30.816 byte) passa e si decodifica identico. Il limite dell'engine è **65.528 byte** per messaggio Lua: il caso peggiore ne usa il 47%. **Consiglio: tenere il marcatore `65535`.** Codec e framework non modificati.
