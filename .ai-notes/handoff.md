@@ -21,25 +21,11 @@
 
 ## Compito attuale
 
-### T26 — controlli della CI di BAR in locale (impegno **medium**, modello **Sonnet 5.5**)
-
-(Testo di T25: `git show 304111d8:.ai-notes/handoff.md`.)
-
-Prima di tutto: `git branch --show-current` deve dire `shardST1`. Base: `git merge-base shardST1 master` (o `origin/master` del fork).
-
-Come girano in `.github/workflows/`, sul diff fra `shardST1` e la sua base su `master`:
-1. `format_check.yml`: StyLua 2.5.2 sulle righe cambiate;
-2. `lint.yml`: luacheck 1.2.0 sulle righe cambiate, con `.luacheckrc`;
-3. `test_unit.yml`: `lx --lua-version 5.1 test`, **anche in ordine di file inverso** come fa la CI;
-4. `type_check.yml`: EmmyLua 0.24.0, diagnostiche nuove rispetto alla base;
-5. `test_integration.yml`: il runner headless di BAR (`tools/headless_testing/`, senza Docker, come in `CLAUDE.local.md`), per vedere che i nostri `luaui/Tests/shard/*` non rompono la sua suite.
-Correggi solo il framework (commit «Shard …»); per STAI e `Shard/` un elenco nei risultati, file e riga, senza toccarli. Risultati: una tabella per controllo, passa/non passa, e cosa resta.
-
-Se luacheck o un altro controllo trova molto nel framework (più di una trentina di punti da correggere), **fermati**: scrivi l'elenco nei risultati, correggi solo i casi semplici e lascia decidere al coordinatore. Da guardare anche: `ShardUnit:AreaRepair` in `spring_lua/unit.lua` usa `unit`, che lì non è definita (trovato in T25 dal coordinatore).
+Nessuno. T26 verificato il 30 novembre 2026 (testo del compito: `git show bab6f739:.ai-notes/handoff.md`; risultati sotto). Il prossimo è T27: si passa a STAI, il compito lo decide l'utente con il coordinatore.
 
 ## Risultati
 
-### T26 (agente locale, 30 novembre 2026)
+### T26 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque controlli della CI di BAR in locale. Base `50bd47b34f` (merge-base con `master`, uguale a `origin/master`), testa `bab6f739c1`; 161 file `.lua` cambiati (158 senza `.ai-notes/`). Corretto il framework: commit `c812fe9f0d` «Shard runtime: clear the type check findings left in the framework» (7 file). STAI e `Shard/` non toccati.
 
