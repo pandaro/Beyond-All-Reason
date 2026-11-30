@@ -40,6 +40,83 @@ local function NoTimer() end
 local BeginBehaviour = Timers and Timers.BeginBehaviour or NoTimer
 local EndBehaviour = Timers and Timers.EndBehaviour or NoTimer
 
+-- SHARD_DEBUG_UNIT, the switch of the "[Shard debug]" lines about dead units; false turns them off.
+-- "[Shard debug] OwnerDead error: frame=<n> unit=<id> name=<unit|-> behaviour=<name> error=<first line>"
+-- "[Shard debug] dead unit got UnitDead: frame=<n> unit=<dead id> event_unit=<id>", once per pair of units
+local SHARD_DEBUG_UNIT = true ---@type boolean
+
+-- A unit that is dead, so without behaviours, was told of the death of another one
+local function ReportDeadUnitEvent(deadUnit, eventUnit)
+	local reported = deadUnit.reportedDeaths
+	if reported == nil then
+		reported = {}
+		deadUnit.reportedDeaths = reported
+	end
+	local eventID = eventUnit.engineID
+	if reported[eventID] then
+		return
+	end
+	reported[eventID] = true
+	Spring.Echo(
+		string.format(
+			"[Shard debug] dead unit got UnitDead: frame=%d unit=%s event_unit=%s",
+			Spring.GetGameFrame(),
+			tostring(deadUnit.engineID),
+			tostring(eventID)
+		)
+	)
+end
+
+-- TEMPORARY (T21): remove when the framework work is done. Down to ProtectedOwnerDead's end; Unit:UnitDead then
+-- calls behaviour:OwnerDead() itself. The loader's protected call is around the whole event: without this one, an
+-- error in an OwnerDead would skip the ones after it and leave the dead unit with its behaviours.
+local traceback = debug and debug.traceback
+local dyingBehaviour = nil ---@type table? an upvalue, so that the call allocates nothing
+local tracedErrors = {} ---@type table<string, true> by behaviour and message
+
+local function CallOwnerDead()
+	local behaviour = dyingBehaviour --[[@as table]]
+	behaviour:OwnerDead()
+end
+
+local function WithTraceback(err)
+	---@diagnostic disable-next-line: unnecessary-if
+	if traceback then
+		return traceback(tostring(err), 2)
+	end
+	return tostring(err)
+end
+
+local function ProtectedOwnerDead(unit, behaviour)
+	dyingBehaviour = behaviour
+	local ok, err = xpcall(CallOwnerDead, WithTraceback)
+	if ok then
+		return
+	end
+	local text = tostring(err)
+	local message = string.match(text, "^[^\n]*")
+	local behaviourName = tostring(behaviour:Name())
+	-- the traceback is written whatever the switch, the first time only: the loader never sees this error
+	local key = behaviourName .. "|" .. message
+	if not tracedErrors[key] then
+		tracedErrors[key] = true
+		Spring.Echo("[Shard unit] error in OwnerDead of " .. behaviourName .. ": " .. text)
+	end
+	if SHARD_DEBUG_UNIT then
+		local engineUnit = unit.engineUnit
+		Spring.Echo(
+			string.format(
+				"[Shard debug] OwnerDead error: frame=%d unit=%s name=%s behaviour=%s error=%s",
+				Spring.GetGameFrame(),
+				tostring(unit.engineID),
+				tostring(engineUnit and engineUnit.Name and engineUnit:Name() or "-"),
+				behaviourName,
+				message
+			)
+		)
+	end
+end
+
 -- The election rule STAI was written for: the first behaviour of the list wins unless a later one has a
 -- priority above zero and above the best so far, so a unit always has a behaviour, even when all of them
 -- return zero or less. A nil priority after the first one is an error.
@@ -205,7 +282,7 @@ function Unit:UnitDead(unit)
 			-- game:SendToConsole("unit died, removing behaviours", self.engineID, self:Internal():Name())
 			for k, v in pairs(self.behaviours) do
 				local startTimer, startKb = BeginBehaviour()
-				v:OwnerDead()
+				ProtectedOwnerDead(self, v)
 				EndBehaviour(startTimer, startKb, self.ai, v, "OwnerDead")
 				self.behaviours[k] = nil
 			end
@@ -213,6 +290,12 @@ function Unit:UnitDead(unit)
 		end
 		self.engineUnit = nil
 	else
+		if self.behaviours == nil then
+			if SHARD_DEBUG_UNIT then
+				ReportDeadUnitEvent(self, unit)
+			end
+			return
+		end
 		for k, v in pairs(self.behaviours) do
 			local startTimer, startKb = BeginBehaviour()
 			v:UnitDead(unit)

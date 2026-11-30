@@ -370,4 +370,64 @@ describe("Shard runtime Unit", function()
 			assert.equal(before, after)
 		end)
 	end)
+
+	describe("with a death", function()
+		local lines ---@type string[]
+
+		before_each(function()
+			lines = {}
+			env.Spring.Echo = function(text)
+				lines[#lines + 1] = text
+			end
+			env.Spring.GetGameFrame = function()
+				return 77
+			end
+		end)
+
+		local function debugLines()
+			local found = {}
+			for _, line in ipairs(lines) do
+				if string.find(line, "[Shard debug]", 1, true) then
+					found[#found + 1] = line
+				end
+			end
+			return found
+		end
+
+		it("tells every behaviour, whatever one of them raises, and drops them all", function()
+			local unit, b = newUnit(env, { 1, 2 })
+			local heard = false
+			b[1].OwnerDead = function()
+				error("first fails")
+			end
+			b[2].OwnerDead = function()
+				heard = true
+			end
+
+			unit:UnitDead(unit)
+
+			assert.is_true(heard)
+			assert.is_nil(unit.behaviours)
+			assert.is_nil(unit.engineUnit)
+			assert.equal(1, #debugLines())
+			assert.truthy(
+				string.find(debugLines()[1], "OwnerDead error: frame=77 unit=1 name=- behaviour=b1 error=", 1, true)
+			)
+			assert.truthy(string.find(debugLines()[1], "first fails", 1, true))
+		end)
+
+		it("raises nothing when a dead unit hears of another death, and writes each pair once", function()
+			local unit = newUnit(env, { 1 })
+			unit:UnitDead(unit)
+
+			unit:UnitDead({ engineID = 2 })
+			unit:UnitDead({ engineID = 2 })
+			unit:UnitDead({ engineID = 3 })
+
+			assert.same({
+				"[Shard debug] dead unit got UnitDead: frame=77 unit=1 event_unit=2",
+				"[Shard debug] dead unit got UnitDead: frame=77 unit=1 event_unit=3",
+			}, debugLines())
+		end)
+	end)
 end)
