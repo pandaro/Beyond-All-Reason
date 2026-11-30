@@ -67,3 +67,7 @@ Ritmo: **S** statica (una volta, in `Init`), **E** a eventi, **P** periodica (a 
 ## 4. Ordine di costruzione proposto
 
 TERRAIN → NETWORKS → RESOURCES → BUILDABLE (statiche, fase 3); poi ArmyHST; poi ENEMY_STATIC, ENEMY_MOBILE, OWN, DAMAGE, SCOUTED (fase 4); poi THREAT, COVER, TERRITORY, BLOBS, ECO_ZONES, CONTROL_POINTS (fase 5); CHOKES per ultime.
+
+## 5. Appunti dell'utente
+
+- **Economia avanzata, base per scalare** (1 dicembre 2026, per ECO_ZONES): una cella piena di nano (in una cella da 256 elmo ne stanno 5 × 5 = 25: footprint 48 × 48) con intorno celle di fusion o advanced fusion e convertitori avanzati.
