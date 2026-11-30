@@ -21,37 +21,11 @@
 
 ## Compito attuale
 
-**T27 — SGO: fondazione (scheletro della AI e `GridGM`) — Opus 5.5, impegno high**
-
-**Branch: `sgo1`.** Prima di tutto: `git fetch origin && git checkout sgo1` (non `shardST1`, non `shardST2`); commit e push su `sgo1` (`git -c push.negotiate=true push origin sgo1`): per questo compito vale questo e non la riga del protocollo sopra. Commit che iniziano con «SGO …». Tutto il codice, i commenti e i nomi sono in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano** (se serve altro, fermati e scrivilo nei risultati).
-
-**Contesto**: SGO (Shard Grid Overview) è una AI nuova, scritta dalla fondazione, che sostituirà STAI. Si parte da `GridGM`, la griglia, con le sue primitive; le griglie dei dati e i moduli verranno dopo, usando queste primitive. Decisioni dell'utente e roadmap: `.ai-notes/coordinatore.md`, sezione «SGO». STAI resta com'è e fa da riferimento: il codice di `STAI/gridhst.lua` si copia come punto di partenza e si riordina. Non serve che SGO sia giocabile. Stile: `.ai-notes/stai/nuovo-stai.md` §7 (funzioni piccole e riusabili, composte in «macro»; semplicità ed efficienza; commenti brevi a fine riga).
-
-**Convenzione dei nomi** (decisa dall'utente): suffisso = ambito + tipo; modulo di team `_tm`, di alleanza `_am`, globale `_gm`; behaviour `_b` (nessun ambito: `Scope()` esiste solo nei `Module`); librerie e dati senza suffisso. File `grid_gm.lua`; classe `GridGM`; `internalName` tutto minuscolo (`gridgm`, è la chiave in `self.ai.<internalName>`).
-
-**Parte A — scheletro** (`luarules/gadgets/ai/SGO/`), sul modello di `Shard/`:
-1. `boot.lua`, `ai.lua` (classe `SGO = class(ShardAI)`, `Name()` «SGO», `internalName()` «sgo», `MScheduler` e `BScheduler` vuote), `modules.lua` (per ora `UnitHandler` del runtime e `GridGM`), e quello che serve a far partire la AI senza behaviour (`behaviours.lua` vuoto, `BehaviourFactory`: guarda come lo fa `Shard/`).
-2. Una voce in `luaai.lua` (nome «SGO», descrizione breve in inglese). Cerca con grep se la AI va registrata altrove (liste di AI, opzioni, test) e dillo nei risultati.
-3. Startscript `.ai-notes/tools/startscripts/h_sgo_vs_barb.txt` (1v1, come `f_stai_vs_barb.txt`, al posto di STAI c'è SGO).
-
-**Parte B — `GridGM`** (`SGO/grid_gm.lua`, ambito `"global"`). Una cella da 256 elmo, la dimensione scritta in un solo punto. Mantieni i nomi di STAI dove esistono (`CELLS`, `GridToIndex`, `PosToGrid`, `RawPosToGrid`, `PosToIndex`, `GridToPos`, `IsCellInGrid`, `GetCell`, `NewLayer`/`GridLayer`…), indice `i = (X - 1) * gridSideZ + Z` (l'ordine delle celle: X fuori, Z dentro). Poi le primitive nuove, ognuna una funzione piccola:
-1. **Vicini**: per ogni indice, la lista degli indici adiacenti (8 vicini, bordi esclusi), costruita una volta in `Init`; una versione a 4 (ortogonali). Fine dei controlli di bordo sparsi nei chiamanti.
-2. **Flood fill unico e iterativo** (senza ricorsione, senza chiavi stringa `"x:z"`): `Flood(i, accept)` restituisce la lista degli indici della regione connessa che parte da `i` dove `accept(i)` è vero; `Regions(accept)` le restituisce tutte (componenti connesse della griglia intera), in ordine deterministico (celle in ordine di indice). Per marcare le celle già viste usa un numero di giro (`stamp`) al posto di una tabella da svuotare. Questo sostituirà `TopologyFooded` (reti di movimento di MapHST) e `Blobbing` (blob di TargetHST).
-3. **Area e anello**: `AreaCells(X, Z, R, out)` e `RingCells(X, Z, R, out)` riempiono la lista `out` (passata dal chiamante, per non fare garbage) e restituiscono il numero di celle; bordi esclusi.
-4. **Propagazione con decadimento**: `Spread(layer, i, value, range)` somma a `layer` nelle celle entro `range` celle da `i` il valore `value * max(0, 1 - d / range)` (`d` = distanza fra i centri delle celle, in celle). I pesi si calcolano una volta per ogni `range` (kernel in cache). Serve a pericolo, controllo e influenza.
-5. **Due tipi di layer**: lo **sparso** esistente (`GridLayer`: `Get`, `GetMarked`, `Mark`, `Unmark`, `Clear`, `resetCell`) e un **denso** numerico (`GridDense`: un array di `gridArea` valori; `Get`, `Set`, `Add`, `Clear`, `Max`), per i dati presenti in ogni cella.
-6. `Init` come «macro» di poche righe (`basicGridInfo`, `createCells`, `buildNeighbours`…).
-
-**Prove e controlli**
-- Spec in `spec/luarules/gadgets/ai/SGO/grid_gm_spec.lua` con `shard_null` (modello: `spec/.../STAI/gridhst_spec.lua`): conversioni agli angoli e ai bordi, vicini (angolo 3, bordo 5, interno 8), `Flood` e `Regions` su una griglia con un muro, `AreaCells`/`RingCells`, `Spread` (valore al centro, zero fuori dal raggio), i due layer.
-- StyLua 2.5.2, luacheck, EmmyLua 0.24.0 sui file nuovi: 0 errori e 0 warning (`lx test` riscrive `.emmyrc.json`: ripristinalo).
-- `run_engine_tests.sh` passa. Una partita `h_sgo_vs_barb.txt` di 2 minuti: SGO parte, nessun errore, nelle righe `[Shard timer]` compare `GridGM` con i millisecondi dell'`Init`. Riporta i millisecondi su due mappe di taglia diversa.
-
-**Risultati**: file creati, righe, millisecondi di `Init`, la lista delle funzioni di `GridGM` con la firma, gli esiti dei controlli, dove altro hai dovuto registrare la AI, domande aperte.
+Nessuno. T27 verificato il 30 novembre 2026 (testo del compito: `git show 56a092d1:.ai-notes/handoff.md`; risultati sotto). Il prossimo è T28: griglie statiche di SGO, da decidere con l'utente.
 
 ## Risultati
 
-### T27 (agente locale, 30 novembre 2026)
+### T27 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: scheletro di SGO e `GridGM` sul branch `sgo1`. STAI, `Shard/` e `shard_runtime/` non toccati.
 
