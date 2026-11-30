@@ -2,7 +2,9 @@
 -- (see T4 in .ai-notes/handoff.md). Copied to luarules/gadgets/ by run_engine_tests.sh, never committed there.
 --
 -- A test file returns { test = function, setup = function?, cleanup = function?, skip = function? }, as for the
--- test runner. Every line starts with TAG; the last one of each side is "TAG SUMMARY <side>: ...".
+-- test runner. It may add network = { send = function, receive = function, done = function } for a message that has
+-- to cross the engine: send() runs unsynced in a game frame; synced, receive(msg, playerID) returns true for a message
+-- of the test, and done() returns true once everything has arrived. Both may raise. Every line starts with TAG; the last one of each side is "TAG SUMMARY <side>: ...".
 
 local gadget = gadget ---@type Gadget
 
@@ -77,7 +79,8 @@ local function runFile(path)
 	if not loaded then
 		return false, testTable
 	end
-	return runTest(testTable)
+	local ok, testError = runTest(testTable)
+	return ok, testError, type(testTable) == "table" and testTable.network or nil
 end
 
 local files = REQUESTED_FILES
@@ -87,8 +90,9 @@ if files == nil then
 end
 
 local passed, failed, skipped = 0, 0, 0
-for _, path in ipairs(files) do
-	local ok, err = runFile(path)
+local pending = {} -- network tests still waiting for a frame or a message: { path = string, network = table }
+
+local function report(path, ok, err)
 	if ok == "skipped" then
 		skipped = skipped + 1
 		echo("skipped " .. path)
@@ -101,6 +105,15 @@ for _, path in ipairs(files) do
 	end
 end
 
+for _, path in ipairs(files) do
+	local ok, err, network = runFile(path)
+	if ok == true and network ~= nil then
+		pending[#pending + 1] = { path = path, network = network }
+	else
+		report(path, ok, err)
+	end
+end
+
 -- negative control: a failing test must be reported as failing
 local controlOk = runTest({
 	test = function()
@@ -109,6 +122,62 @@ local controlOk = runTest({
 })
 local control = controlOk and "NOT DETECTED, the results above are not reliable" or "detected"
 
-echo(string.format("SUMMARY %s: %d ok, %d failed, %d skipped; negative control %s", side, passed, failed, skipped, control))
+local function summary()
+	echo(string.format("SUMMARY %s: %d ok, %d failed, %d skipped; negative control %s", side, passed, failed, skipped, control))
+end
 
-return false
+if #pending == 0 then
+	summary()
+	return false
+end
+
+local SEND_FRAME = 5
+local TIMEOUT_FRAME = 40 -- the headless game of the BAR test runner ends around frame 60
+
+local function finish(index, ok, err)
+	local entry = table.remove(pending, index)
+	report(entry.path, ok, err)
+	if #pending == 0 then
+		summary()
+		gadgetHandler:RemoveGadget()
+	end
+end
+
+if side == "unsynced" then
+	function gadget:GameFrame(frame)
+		if frame < SEND_FRAME then
+			return
+		end
+		for index = #pending, 1, -1 do
+			finish(index, pcall(pending[index].network.send))
+		end
+	end
+else
+	function gadget:RecvLuaMsg(msg, playerID)
+		for index, entry in ipairs(pending) do
+			local ok, mine = pcall(entry.network.receive, msg, playerID)
+			if not ok then
+				finish(index, false, mine)
+				return true
+			end
+			if mine then
+				local checked, done = pcall(entry.network.done)
+				if not checked then
+					finish(index, false, done)
+				elseif done then
+					finish(index, true)
+				end
+				return true
+			end
+		end
+		return false
+	end
+
+	function gadget:GameFrame(frame)
+		if frame >= TIMEOUT_FRAME then
+			for index = #pending, 1, -1 do
+				finish(index, false, "no end of the network test by frame " .. frame)
+			end
+		end
+	end
+end
