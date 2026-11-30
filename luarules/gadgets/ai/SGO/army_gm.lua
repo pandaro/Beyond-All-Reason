@@ -1,0 +1,548 @@
+shard_include("army_lists")
+
+ArmyGM = class(Module)
+
+local SCAV_SUFFIX = "_scav" --the scavenger copy of a unit
+local SIDES = { --start of the name -> side, the first that matches
+	{ "armscavengerboss", "scav" },
+	{ "scav", "scav" },
+	{ "raptor", "raptor" },
+	{ "arm", "arm" },
+	{ "cor", "cor" },
+	{ "leg", "leg" },
+	{ "babyleg", "leg" },
+	{ "leegmech", "leg" },
+}
+local MTYPES = { --part of the name of the movement class -> mtype, the first that matches
+	{ "epicsubmarine", "sub" },
+	{ "epicship", "shp" },
+	{ "epic", "amp" }, --the other epic classes walk at any depth
+	{ "abot", "amp" },
+	{ "commanderbot", "amp" },
+	{ "vbot", "amp" },
+	{ "atank", "amp" },
+	{ "uboat", "sub" },
+	{ "hover", "hov" },
+	{ "boat", "shp" },
+	{ "tank", "veh" },
+	{ "bot", "bot" },
+}
+local LAYERS = { "G", "A", "S" } --ground and water surface, air, submerged: the targets of a weapon
+local SURFACE_TARGETS = { "surface", "notsub", "notair", "notship", "empable" } --a weapon for one of these hits the surface
+local MIN_DAMAGE = 1 --the weapons that only spawn, aim or scan do 1 or less
+
+function ArmyGM:Name()
+	return "ArmyGM"
+end
+
+function ArmyGM:internalName()
+	return "armygm"
+end
+
+function ArmyGM:Scope()
+	return "global"
+end
+
+function ArmyGM:Init()
+	self.DebugEnabled = false ---@type boolean
+	self:EchoDebug("ArmyGM START")
+	self:roles()
+	self:units()
+	self:builds()
+	self:classify()
+	self:threats()
+	self:features()
+	self:EchoUnits()
+	self:EchoDebug("ArmyGM STOP")
+end
+
+-- UNITS
+
+function ArmyGM:roles() --the lists, turned: name of the unit -> role
+	self.ROLES = {} ---@type table<string, string?>
+	for role, names in pairs(ArmyLists) do
+		for _, name in ipairs(names) do
+			if self.ROLES[name] then
+				self:Warn("two roles for", name, role, self.ROLES[name])
+			end
+			self.ROLES[name] = role
+		end
+	end
+end
+
+function ArmyGM:units() --what we know of every unit, by name and by unit def ID
+	self.UNITS = {} ---@type table<string, table>
+	self.DEFS = {} ---@type table<integer, table>
+	for defId = 1, #UnitDefs do
+		local UNIT = self:newUnit(defId, UnitDefs[defId])
+		self.UNITS[UNIT.name] = UNIT
+		self.DEFS[defId] = UNIT
+	end
+end
+
+function ArmyGM:newUnit(defId, unitDef)
+	local UNIT = {}
+	UNIT.name = unitDef.name
+	UNIT.defId = defId
+	UNIT.side = self:sideOf(unitDef.name)
+	local PARAMS = unitDef.customParams --the engine makes a new table every time: read it once
+	self:body(UNIT, unitDef, PARAMS)
+	self:movement(UNIT, unitDef)
+	self:builder(UNIT, unitDef)
+	self:economy(UNIT, unitDef, PARAMS)
+	self:sensors(UNIT, unitDef)
+	self:weapons(UNIT, unitDef)
+	return UNIT
+end
+
+local function startsWith(name, start)
+	return string.sub(name, 1, #start) == start
+end
+
+local function isScavCopy(name)
+	return string.sub(name, -#SCAV_SUFFIX) == SCAV_SUFFIX
+end
+
+function ArmyGM:sideOf(name) --arm, cor, leg, raptor, scav or unknown
+	if isScavCopy(name) then
+		return "scav"
+	end
+	for _, SIDE in ipairs(SIDES) do
+		if startsWith(name, SIDE[1]) then
+			return SIDE[2]
+		end
+	end
+	return "unknown"
+end
+
+function ArmyGM:body(UNIT, unitDef, PARAMS)
+	UNIT.techLevel = tonumber(PARAMS.techlevel) or 1 --1, 1.5, 2, 3, 4
+	UNIT.unitGroup = PARAMS.unitgroup --builder, weapon, aa, energy, metal... nil if BAR gives none
+	UNIT.metalCost = unitDef.metalCost
+	UNIT.energyCost = unitDef.energyCost
+	UNIT.buildTime = unitDef.buildTime
+	UNIT.hp = unitDef.health
+	UNIT.xsize = unitDef.xsize --the footprint, in squares of 8 elmos
+	UNIT.zsize = unitDef.zsize
+	UNIT.isBuilding = unitDef.isImmobile --nano turrets, mines and walls too
+	UNIT.canCloak = unitDef.canCloak
+	UNIT.stealth = unitDef.stealth --not seen by radars
+	UNIT.sonarStealth = unitDef.sonarStealth
+	UNIT.isTransport = unitDef.isTransport
+	UNIT.isLRPC = PARAMS.islrpc ~= nil --long range plasma cannon
+end
+
+function ArmyGM:movement(UNIT, unitDef)
+	UNIT.speed = unitDef.speed
+	UNIT.mclass = unitDef.moveDef.name --nil for buildings and aircraft
+	UNIT.minWaterDepth = unitDef.minWaterDepth --where it can be built, or can go
+	UNIT.maxWaterDepth = unitDef.maxWaterDepth
+	UNIT.needsWater = unitDef.minWaterDepth >= 0 --far below 0 if it can stay on land
+	UNIT.mtype = self:mtypeOf(UNIT, unitDef)
+	UNIT.LAYER = self:layerOf(UNIT, unitDef)
+end
+
+function ArmyGM:mtypeOf(UNIT, unitDef) --veh, bot, amp, hov, shp, sub or air
+	if unitDef.canFly then
+		return "air"
+	elseif UNIT.isBuilding then
+		return UNIT.needsWater and "sub" or "veh"
+	end
+	for _, MTYPE in ipairs(MTYPES) do
+		if UNIT.mclass and string.find(UNIT.mclass, MTYPE[1], 1, true) then
+			return MTYPE[2]
+		end
+	end
+	return "veh"
+end
+
+function ArmyGM:layerOf(UNIT, unitDef) --G surface, A air, S submerged, X surface on land and submerged in deep water
+	local CATEGORIES = unitDef.modCategories
+	if UNIT.mtype == "air" then
+		return "A"
+	elseif CATEGORIES.canbeuw then
+		return "X"
+	elseif CATEGORIES.underwater then
+		return "S"
+	end
+	return "G"
+end
+
+function ArmyGM:builder(UNIT, unitDef)
+	UNIT.isBuilder = unitDef.isBuilder
+	UNIT.buildSpeed = unitDef.buildSpeed
+	UNIT.canAssist = unitDef.canAssist
+	UNIT.canResurrect = unitDef.canResurrect
+	UNIT.BUILDS = {} --the names of what it builds
+	for _, defId in ipairs(unitDef.buildOptions) do
+		UNIT.BUILDS[#UNIT.BUILDS + 1] = UnitDefs[defId].name
+	end
+	UNIT.isFactory = UNIT.isBuilding and unitDef.isFactory and #UNIT.BUILDS > 0
+end
+
+function ArmyGM:economy(UNIT, unitDef, PARAMS)
+	UNIT.extractsMetal = unitDef.extractsMetal
+	UNIT.needGeo = unitDef.needGeo
+	UNIT.energyMake = unitDef.energyMake + math.max(0, -unitDef.energyUpkeep) --a solar has a negative upkeep
+	UNIT.energyUse = math.max(0, unitDef.energyUpkeep)
+	UNIT.windGenerator = unitDef.windGenerator --the most energy from the wind
+	UNIT.tidalGenerator = unitDef.tidalGenerator --times the tides of the map
+	UNIT.energyStorage = unitDef.energyStorage
+	UNIT.metalStorage = unitDef.metalStorage
+	UNIT.energyConv = tonumber(PARAMS.energyconv_capacity) or 0 --the energy turned in metal
+	UNIT.metalConv = UNIT.energyConv * (tonumber(PARAMS.energyconv_efficiency) or 0) --the metal it gives
+end
+
+function ArmyGM:sensors(UNIT, unitDef)
+	UNIT.sightDistance = unitDef.sightDistance
+	UNIT.airSightDistance = unitDef.airSightDistance
+	UNIT.radarDistance = unitDef.radarDistance
+	UNIT.sonarDistance = unitDef.sonarDistance
+	UNIT.radarDistanceJam = unitDef.radarDistanceJam
+	UNIT.seismicDistance = unitDef.seismicDistance
+end
+
+-- weapons
+
+local function hitsAir(targets)
+	return targets.vtol and not targets.notair and not targets.surface
+end
+
+local function hitsSubmerged(weaponDef, targets)
+	return weaponDef.waterWeapon and (targets.notair or targets.nothover or targets.underwater)
+end
+
+local function hitsSurface(weaponDef, targets)
+	if weaponDef.type == "TorpedoLauncher" or hitsAir(targets) then
+		return false
+	end
+	for _, target in ipairs(SURFACE_TARGETS) do
+		if targets[target] then
+			return true
+		end
+	end
+	return false
+end
+
+local function hits(layer, weaponDef, targets) --does this weapon shoot by choice at this layer?
+	if layer == "A" then
+		return hitsAir(targets)
+	elseif layer == "S" then
+		return hitsSubmerged(weaponDef, targets)
+	end
+	return hitsSurface(weaponDef, targets)
+end
+
+local function damageAt(layer, weaponDef, PARAMS) --of a shot, with a second of the fire or acid it leaves
+	local armorTypes = Game.armorTypes
+	local armor = layer == "A" and armorTypes.vtol or layer == "S" and armorTypes.subs or armorTypes.default
+	return (weaponDef.damages[armor] or 0) + (tonumber(PARAMS.area_onhit_damage) or 0)
+end
+
+local function dpsOf(damage, weaponDef)
+	if weaponDef.paralyzer or weaponDef.reload <= 0 then
+		return 0
+	end
+	return damage * weaponDef.salvoSize * weaponDef.projectiles / weaponDef.reload
+end
+
+function ArmyGM:weapons(UNIT, unitDef)
+	UNIT.RANGE = { G = 0, A = 0, S = 0 } --of the weapons that shoot by themselves
+	UNIT.DPS = { G = 0, A = 0, S = 0 } --without paralyzers
+	UNIT.paralyzer = false --some weapon that shoots by itself paralyzes
+	UNIT.strikeRange = 0 --of the weapons that shoot only by order: nuke, tactical missile, dgun
+	UNIT.strikeDamage = 0
+	UNIT.antiNuke = false
+	UNIT.shieldRadius = 0
+	UNIT.carries = false --it launches drones or units
+	local SETS = {} --the weapons of a unit that changes weapons: layer -> number of the set -> dps
+	for _, weapon in ipairs(unitDef.weapons) do
+		self:weapon(UNIT, weapon, WeaponDefs[weapon.weaponDef], SETS)
+	end
+	for _, layer in ipairs(LAYERS) do
+		UNIT.DPS[layer] = self:dpsOfSets(SETS[layer])
+	end
+	UNIT.maxRange = math.max(UNIT.RANGE.G, UNIT.RANGE.A, UNIT.RANGE.S)
+end
+
+function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS)
+	local PARAMS = weaponDef.customParams
+	local set = tonumber(PARAMS.weapons_group) or 0 --0 always on, less never, more only when the unit chooses that set
+	if PARAMS.carried_unit then
+		UNIT.carries = true
+	end
+	if weaponDef.shieldRadius > 0 then
+		UNIT.shieldRadius = math.max(UNIT.shieldRadius, weaponDef.shieldRadius)
+	elseif weaponDef.interceptor > 0 then
+		UNIT.antiNuke = true
+	elseif PARAMS.bogus or set < 0 then
+		return
+	elseif weaponDef.manualFire or weaponDef.targetable > 0 then
+		UNIT.strikeRange = math.max(UNIT.strikeRange, weaponDef.range)
+		UNIT.strikeDamage = math.max(UNIT.strikeDamage, damageAt("G", weaponDef, PARAMS))
+	else
+		self:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS)
+	end
+end
+
+function ArmyGM:armament(UNIT, weapon, weaponDef, PARAMS, set, SETS) --a weapon that shoots by itself
+	local targets = weapon.onlyTargets or {}
+	for _, layer in ipairs(LAYERS) do
+		local damage = hits(layer, weaponDef, targets) and damageAt(layer, weaponDef, PARAMS) or 0
+		if damage > MIN_DAMAGE then
+			UNIT.RANGE[layer] = math.max(UNIT.RANGE[layer], weaponDef.range)
+			UNIT.paralyzer = UNIT.paralyzer or weaponDef.paralyzer
+			SETS[layer] = SETS[layer] or {}
+			SETS[layer][set] = (SETS[layer][set] or 0) + dpsOf(damage, weaponDef)
+		end
+	end
+end
+
+function ArmyGM:dpsOfSets(SET) --the weapons always on, and the best of the sets
+	local best = 0
+	for set, dps in pairs(SET or {}) do
+		if set > 0 then
+			best = math.max(best, dps)
+		end
+	end
+	return (SET and SET[0] or 0) + best
+end
+
+-- what a unit knows only when all the units are there
+
+function ArmyGM:builds() --the factories among what every mobile builder builds
+	for _, UNIT in ipairs(self.DEFS) do
+		UNIT.FACTORIES = {}
+		for _, name in ipairs(UNIT.BUILDS) do
+			local BUILT = self.UNITS[name]
+			if BUILT and BUILT.isFactory and not UNIT.isBuilding then
+				UNIT.FACTORIES[#UNIT.FACTORIES + 1] = name
+			end
+		end
+	end
+end
+
+-- the category of a unit: the first test that passes
+
+local function isObject(UNIT, PARAMS, CATEGORIES) --things that nobody fights or builds
+	return CATEGORIES.object
+		or PARAMS.decoration
+		or PARAMS.iscritter
+		or PARAMS.iseffigy
+		or startsWith(UNIT.name, "loot")
+end
+
+local function anyCategory(UNIT, PARAMS, unitDef) --nil if it is none of these
+	if isObject(UNIT, PARAMS, unitDef.modCategories) then
+		return "object"
+	elseif PARAMS.iscommander then
+		return "commander"
+	elseif PARAMS.isdecoycommander then
+		return "decoy"
+	elseif PARAMS.drone then
+		return "drone"
+	end
+end
+
+local function economyCategory(UNIT, PARAMS) --buildings that make, turn or keep metal and energy
+	if UNIT.extractsMetal > 0 then
+		return "mex"
+	elseif UNIT.needGeo then
+		return "geo"
+	elseif UNIT.energyConv > 0 then
+		return "converter"
+	elseif UNIT.windGenerator > 0 then
+		return "wind"
+	elseif UNIT.tidalGenerator > 0 then
+		return "tidal"
+	elseif PARAMS.solar then
+		return "solar"
+	elseif UNIT.unitGroup == "energy" and UNIT.energyMake > 0 then
+		return "fusion"
+	elseif UNIT.unitGroup == "energy" and UNIT.energyStorage > 0 then
+		return "estor"
+	elseif UNIT.unitGroup == "metal" and UNIT.metalStorage > 0 then
+		return "mstor"
+	end
+end
+
+local function strategicCategory(UNIT) --buildings that shoot across the map, or stop what does
+	if UNIT.unitGroup == "nuke" then
+		return "nuke"
+	elseif UNIT.antiNuke then
+		return "antinuke"
+	elseif UNIT.isLRPC then
+		return "lrpc"
+	elseif UNIT.strikeDamage > MIN_DAMAGE then
+		return "tactical"
+	elseif UNIT.strikeRange > 0 then
+		return "juno"
+	elseif UNIT.shieldRadius > 0 then
+		return "shield"
+	end
+end
+
+local function sensorCategory(UNIT, unitDef) --unarmed, buildings and mobiles
+	if unitDef.targfac then
+		return "targeting" --less radar wobble
+	elseif UNIT.seismicDistance > 0 then
+		return "intrusion"
+	elseif UNIT.radarDistanceJam > 0 then
+		return "jammer"
+	elseif UNIT.radarDistance > 0 then
+		return "radar"
+	elseif UNIT.sonarDistance > 0 then
+		return "sonar"
+	end
+end
+
+local function buildingCategory(UNIT, PARAMS)
+	if UNIT.isFactory then
+		return "factory"
+	elseif PARAMS.mine then
+		return "mine"
+	elseif PARAMS.objectify then
+		return "wall"
+	elseif UNIT.isBuilder and UNIT.extractsMetal == 0 then
+		return "nano"
+	end
+end
+
+local function weaponCategory(UNIT) --armed buildings
+	if UNIT.maxRange > 0 then
+		return "turret"
+	elseif UNIT.carries then
+		return "hive" --its weapons are its drones
+	end
+end
+
+local function builderCategory(UNIT) --mobile
+	local armed = UNIT.maxRange > 0
+	if UNIT.canResurrect and #UNIT.BUILDS == 0 and not armed then
+		return "rez"
+	elseif UNIT.isBuilder and #UNIT.FACTORIES > 0 then
+		return "con"
+	elseif UNIT.isBuilder and #UNIT.BUILDS > 0 then
+		return "engineer" --it builds, but no factories
+	elseif UNIT.isBuilder and UNIT.canCloak and not armed then
+		return "spy"
+	end
+end
+
+local function supportCategory(UNIT, unitDef) --mobile
+	if UNIT.antiNuke then
+		return "antinuke"
+	elseif UNIT.unitGroup == "nuke" then
+		return "nuke"
+	elseif UNIT.isTransport then
+		return "transport"
+	elseif UNIT.unitGroup == "explo" or unitDef.canKamikaze then
+		return "crawler" --it explodes
+	elseif UNIT.carries and UNIT.RANGE.G == 0 then
+		return "carrier"
+	end
+end
+
+local function isOnly(UNIT, layer) --it shoots only at this layer
+	return UNIT.RANGE[layer] > 0 and UNIT.RANGE.G + UNIT.RANGE.A + UNIT.RANGE.S == UNIT.RANGE[layer]
+end
+
+local function airCategory(UNIT, PARAMS, unitDef)
+	if PARAMS.fighter or isOnly(UNIT, "A") then
+		return "fighter"
+	elseif isOnly(UNIT, "S") then
+		return "torpedoer" --bombers and gunships with torpedoes
+	elseif unitDef.isBomberAirUnit or unitDef.isFighterAirUnit then
+		return "bomber" --the planes that shoot while they pass are fighters for the engine
+	elseif UNIT.maxRange > 0 then
+		return "gunship"
+	end
+	return "airscout"
+end
+
+local function armedCategory(UNIT) --mobile, not air
+	if isOnly(UNIT, "A") then
+		return "antiair"
+	elseif UNIT.mtype == "sub" and UNIT.maxRange > 0 then
+		return "sub"
+	elseif UNIT.maxRange > 0 then
+		return "attack"
+	end
+end
+
+function ArmyGM:categoryOf(UNIT, unitDef)
+	local PARAMS = unitDef.customParams
+	local category = anyCategory(UNIT, PARAMS, unitDef)
+	if UNIT.isBuilding then
+		category = category or buildingCategory(UNIT, PARAMS) or economyCategory(UNIT, PARAMS)
+		category = category or strategicCategory(UNIT) or weaponCategory(UNIT)
+	else
+		category = category or builderCategory(UNIT) or supportCategory(UNIT, unitDef)
+		category = category or UNIT.mtype == "air" and airCategory(UNIT, PARAMS, unitDef) or armedCategory(UNIT)
+	end
+	return category or sensorCategory(UNIT, unitDef) or "other"
+end
+
+function ArmyGM:classify() --category from the data, role from the lists
+	for defId, UNIT in ipairs(self.DEFS) do
+		UNIT.category = self:categoryOf(UNIT, UnitDefs[defId])
+		UNIT.role = self:roleOf(UNIT)
+	end
+end
+
+function ArmyGM:roleOf(UNIT) --nil if it is in no list
+	local name = UNIT.name
+	if isScavCopy(name) then
+		name = string.sub(name, 1, -#SCAV_SUFFIX - 1)
+	end
+	return self.ROLES[name]
+end
+
+-- threat
+
+function ArmyGM:threats() --the threat of every unit, in metal, for every layer it shoots at
+	for _, UNIT in ipairs(self.DEFS) do
+		local harmless = UNIT.isLRPC or UNIT.category == "object" --a gun that reaches everywhere says nothing of a place
+		local threat = harmless and 0 or UNIT.metalCost
+		UNIT.THREAT = {}
+		for _, layer in ipairs(LAYERS) do
+			UNIT.THREAT[layer] = UNIT.RANGE[layer] > 0 and threat or 0
+		end
+		UNIT.threat = UNIT.maxRange > 0 and threat or 0
+	end
+end
+
+-- FEATURES
+
+function ArmyGM:features() --the metal and the energy of every feature, and the unit it is the wreck of
+	self.FEATURES = {} ---@type table<string, table>
+	for _, featureDef in pairs(FeatureDefs) do
+		local FEATURE = {}
+		FEATURE.name = featureDef.name
+		FEATURE.metal = featureDef.metal
+		FEATURE.energy = featureDef.energy
+		FEATURE.reclaimable = featureDef.reclaimable
+		FEATURE.blocking = featureDef.blocking
+		FEATURE.unitName = featureDef.customParams.fromunit --nil if it is not a wreck or a heap
+		self.FEATURES[featureDef.name] = FEATURE
+	end
+end
+
+-- debug
+
+function ArmyGM:EchoUnits() --one line for every unit: set DebugEnabled to true in Init to read how they are classified
+	if not self.DebugEnabled then
+		return
+	end
+	for _, UNIT in ipairs(self.DEFS) do
+		self:EchoDebug(
+			UNIT.name,
+			UNIT.side,
+			UNIT.mtype,
+			UNIT.LAYER,
+			"T" .. UNIT.techLevel,
+			UNIT.category,
+			UNIT.role or "-"
+		)
+	end
+end

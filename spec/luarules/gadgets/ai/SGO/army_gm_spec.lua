@@ -1,0 +1,599 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+-- Runs ArmyGM on invented UnitDefs, WeaponDefs and FeatureDefs, in an environment of its own: no global of the suite
+-- changes. The start of SGO with ArmyGM in it is in map_gm_spec.lua.
+local SpecEnv = VFS.Include("spec/support/spec_env.lua")
+
+local ROOT = "luarules/gadgets/ai/"
+local DEFAULT, VTOL, SUBS = 0, 7, 11
+
+local function merged(base, changes)
+	local result = {}
+	for key, value in pairs(base) do
+		result[key] = value
+	end
+	for key, value in pairs(changes or {}) do
+		result[key] = value
+	end
+	return result
+end
+
+-- what the engine gives for a unit that its file says nothing of
+local PLAIN_UNIT = {
+	metalCost = 100,
+	energyCost = 1000,
+	buildTime = 2000,
+	health = 500,
+	xsize = 4,
+	zsize = 6,
+	isImmobile = false,
+	canCloak = false,
+	stealth = false,
+	sonarStealth = false,
+	isTransport = false,
+	speed = 60,
+	minWaterDepth = -10000000,
+	maxWaterDepth = 20,
+	canFly = false,
+	isBuilder = false,
+	isFactory = false,
+	buildSpeed = 0,
+	canAssist = false,
+	canResurrect = false,
+	extractsMetal = 0,
+	needGeo = false,
+	energyMake = 0,
+	energyUpkeep = 0,
+	windGenerator = 0,
+	tidalGenerator = 0,
+	energyStorage = 0,
+	metalStorage = 0,
+	sightDistance = 400,
+	airSightDistance = 600,
+	radarDistance = 0,
+	sonarDistance = 0,
+	radarDistanceJam = 0,
+	seismicDistance = 0,
+	targfac = false,
+	isBomberAirUnit = false,
+	isFighterAirUnit = false,
+	canKamikaze = false,
+}
+
+local PLAIN_WEAPON = {
+	type = "Cannon",
+	range = 300,
+	reload = 2,
+	salvoSize = 1,
+	projectiles = 1,
+	shieldRadius = 0,
+	interceptor = 0,
+	targetable = 0,
+	manualFire = false,
+	waterWeapon = false,
+	paralyzer = false,
+}
+
+local function weapon(targets, changes)
+	local def = merged(PLAIN_WEAPON, changes)
+	def.customParams = def.customParams or {}
+	def.damages = def.damages or { [DEFAULT] = 50, [VTOL] = 5, [SUBS] = 10 }
+	local onlyTargets = {}
+	for target in string.gmatch(targets, "%S+") do
+		onlyTargets[target] = true
+	end
+	return { def = def, onlyTargets = onlyTargets }
+end
+
+local function gun(changes)
+	return weapon("notsub", changes)
+end
+
+local function flak(changes)
+	return weapon("vtol", merged({ damages = { [DEFAULT] = 1, [VTOL] = 80, [SUBS] = 1 } }, changes))
+end
+
+local function torpedo(changes)
+	return weapon("nothover", merged({ type = "TorpedoLauncher", waterWeapon = true }, changes))
+end
+
+-- a unit: its name, PLAIN_UNIT with the changes; params = customParams, categories = modCategories in a string,
+-- class = movement class, weapons, builds = names
+local function unit(name, changes)
+	local def = merged(PLAIN_UNIT, changes)
+	def.name = name
+	def.customParams = def.params or {}
+	def.moveDef = { name = def.class }
+	def.modCategories = {}
+	for category in string.gmatch(def.categories or "", "%S+") do
+		def.modCategories[category] = true
+	end
+	return def
+end
+
+local function building(name, changes)
+	return unit(name, merged({ isImmobile = true, speed = 0 }, changes))
+end
+
+local function engineDefs(units)
+	local UnitDefs, WeaponDefs, ids = {}, {}, {}
+	for id, def in ipairs(units) do
+		UnitDefs[id], ids[def.name] = def, id
+	end
+	for _, def in ipairs(units) do
+		local mounted, buildOptions = {}, {}
+		for n, spec in ipairs(def.weapons or {}) do
+			WeaponDefs[#WeaponDefs + 1] = spec.def
+			mounted[n] = { weaponDef = #WeaponDefs, onlyTargets = spec.onlyTargets }
+		end
+		for n, name in ipairs(def.builds or {}) do
+			buildOptions[n] = ids[name]
+		end
+		def.weapons, def.buildOptions = mounted, buildOptions
+	end
+	return UnitDefs, WeaponDefs
+end
+
+-- an ArmyGM after its Init on these units, and its lines; changes: features, lists (instead of ArmyLists)
+local function newArmy(units, changes)
+	changes = changes or {}
+	local UnitDefs, WeaponDefs = engineDefs(units)
+	local env = SpecEnv.new({
+		UnitDefs = UnitDefs,
+		WeaponDefs = WeaponDefs,
+		FeatureDefs = changes.features or {},
+		Game = { armorTypes = { default = DEFAULT, vtol = VTOL, subs = SUBS } },
+	})
+	env.shard_include = function(file)
+		env.VFS.Include(ROOT .. "SGO/" .. file .. ".lua")
+		if file == "army_lists" and changes.lists then
+			env.ArmyLists = changes.lists
+		end
+	end
+	for _, file in ipairs({ "class", "aibase", "module" }) do
+		env.VFS.Include(ROOT .. "shard_runtime/" .. file .. ".lua")
+	end
+	env.VFS.Include(ROOT .. "SGO/army_gm.lua")
+	local lines = {}
+	local army = env.ArmyGM()
+	army.ai = {
+		Name = function()
+			return "ShardGlobal"
+		end,
+		Scope = function()
+			return "global"
+		end,
+	}
+	army.game = {
+		SendToConsole = function(_, ...)
+			local line = {}
+			for k = 1, select("#", ...) do
+				line[k] = tostring((select(k, ...)))
+			end
+			lines[#lines + 1] = table.concat(line, " ")
+		end,
+	}
+	army:Init()
+	return army, lines, env
+end
+
+local function known(def) --the UNIT of one unit alone
+	return newArmy({ def }).UNITS[def.name]
+end
+
+describe("SGO ArmyGM", function()
+	it("is a global module", function()
+		local army = newArmy({})
+
+		assert.same({ "ArmyGM", "armygm", "global" }, { army:Name(), army:internalName(), army:Scope() })
+	end)
+
+	it("keeps every unit by name and by unit def ID", function()
+		local army = newArmy({ unit("armpw"), unit("corak") })
+
+		assert.equal(army.UNITS.corak, army.DEFS[2])
+		assert.equal(2, army.UNITS.corak.defId)
+		assert.equal("armpw", army.DEFS[1].name)
+	end)
+
+	it("tells the side from the start of the name, and a scavenger copy from its end", function()
+		local names = {
+			armpw = "arm",
+			corak = "cor",
+			leggob = "leg",
+			leganavyantiswarm = "leg",
+			babyleggob = "leg",
+			raptor_hive = "raptor",
+			scavengerbossv4_easy = "scav",
+			armscavengerbossv2_easy = "scav",
+			armpw_scav = "scav",
+			nuketestcor = "unknown",
+			critter_crab = "unknown",
+		}
+		for name, side in pairs(names) do
+			assert.equal(side, known(unit(name)).side, name)
+		end
+	end)
+
+	it("reads cost, footprint, tech level and group", function()
+		local UNIT = known(unit("armch", { params = { techlevel = "1.5", unitgroup = "builder" } }))
+
+		assert.same({ 100, 1000, 2000, 500 }, { UNIT.metalCost, UNIT.energyCost, UNIT.buildTime, UNIT.hp })
+		assert.same({ 4, 6 }, { UNIT.xsize, UNIT.zsize })
+		assert.same({ 1.5, "builder" }, { UNIT.techLevel, UNIT.unitGroup })
+		assert.equal(1, known(unit("armpw")).techLevel)
+		assert.is_nil(known(unit("armpw")).unitGroup)
+	end)
+
+	describe("movement", function()
+		it("takes the mtype of a mobile unit from its movement class", function()
+			local classes = {
+				bot2 = "bot",
+				tbot3 = "bot",
+				habot5 = "amp",
+				abotbomb2 = "amp",
+				commanderbot = "amp",
+				vbot6 = "amp",
+				tank3 = "veh",
+				mtank3 = "veh",
+				atank3 = "amp",
+				boat4 = "shp",
+				uboat4 = "sub",
+				hover3 = "hov",
+				raptorsmallhover = "hov",
+				epicbot = "amp",
+				epicveh = "amp",
+				epicallterrain = "amp",
+				epicship = "shp",
+				epicsubmarine = "sub",
+				scavmist = "veh",
+			}
+			for class, mtype in pairs(classes) do
+				local UNIT = known(unit("armx", { class = class }))
+				assert.same({ mtype, class }, { UNIT.mtype, UNIT.mclass }, class)
+			end
+			assert.equal("air", known(unit("armfig", { canFly = true })).mtype)
+		end)
+
+		it("takes the mtype of a building from the water it needs", function()
+			local land, water = known(building("armllt")), known(building("armtl", { minWaterDepth = 12 }))
+			local shore = known(building("armfmine3", { minWaterDepth = 0 }))
+
+			assert.same({ "veh", false }, { land.mtype, land.needsWater })
+			assert.same({ "sub", true }, { water.mtype, water.needsWater })
+			assert.same({ "sub", true }, { shore.mtype, shore.needsWater })
+		end)
+
+		it("takes the layer from what the weapons can aim at", function()
+			assert.equal("G", known(unit("armpw", { categories = "surface notsub" })).LAYER)
+			assert.equal("G", known(building("armtl", { minWaterDepth = 12, categories = "surface" })).LAYER)
+			assert.equal("S", known(unit("armsub", { class = "uboat4", categories = "underwater" })).LAYER)
+			assert.equal("S", known(building("armuwfus", { minWaterDepth = 25, categories = "underwater" })).LAYER)
+			assert.equal("X", known(unit("armamph", { class = "abot3", categories = "canbeuw" })).LAYER)
+			assert.equal("A", known(unit("armsfig", { canFly = true, categories = "canbeuw vtol" })).LAYER)
+		end)
+	end)
+
+	describe("weapons", function()
+		it("keeps range and dps of every layer apart", function()
+			local UNIT = known(unit("armx", {
+				weapons = {
+					gun({ range = 300, reload = 2 }),
+					gun({ range = 500, reload = 1, salvoSize = 2, projectiles = 3 }),
+					flak({ range = 700 }),
+					torpedo({ range = 400 }),
+				},
+			}))
+
+			assert.same({ G = 500, A = 700, S = 400 }, UNIT.RANGE)
+			assert.same({ G = 25 + 300, A = 40, S = 5 }, UNIT.DPS)
+			assert.equal(700, UNIT.maxRange)
+		end)
+
+		it("puts a weapon in the layers it is made for", function()
+			local cases = { --targets, water weapon, layers
+				{ "surface", false, "G" },
+				{ "empable", false, "G" },
+				{ "surface vtol", false, "G" },
+				{ "vtol", false, "A" },
+				{ "vtol", true, "A" },
+				{ "t4air vtol", false, "A" },
+				{ "notair", true, "GS" },
+				{ "notsub", true, "G" },
+				{ "nothover", true, "S" },
+				{ "canbeuw underwater", true, "S" },
+				{ "all vtol notair surface notsub", true, "GS" },
+				{ "all vtol notair surface notsub", false, "G" },
+				{ "mine", false, "" },
+				{ "", true, "" },
+			}
+			for _, case in ipairs(cases) do
+				local damages = { [DEFAULT] = 10, [VTOL] = 10, [SUBS] = 10 }
+				local shot = weapon(case[1], { waterWeapon = case[2], damages = damages })
+				local RANGE = known(unit("armx", { weapons = { shot } })).RANGE
+				local layers = (RANGE.G > 0 and "G" or "") .. (RANGE.A > 0 and "A" or "") .. (RANGE.S > 0 and "S" or "")
+				assert.equal(case[3], layers, case[1])
+			end
+			assert.same({ G = 0, A = 0, S = 300 }, known(unit("armx", { weapons = { torpedo() } })).RANGE)
+			local both = weapon("notair", { type = "TorpedoLauncher", waterWeapon = true })
+			assert.same({ G = 0, A = 0, S = 300 }, known(unit("armx", { weapons = { both } })).RANGE)
+		end)
+
+		it("counts the weapons always on and the best of the sets, never the disabled ones", function()
+			local function set(group, salvoSize)
+				return gun({ reload = 1, salvoSize = salvoSize, customParams = { weapons_group = group } })
+			end
+			local UNIT = known(unit("armx", {
+				weapons = { set("0", 1), set("1", 2), set("1", 1), set("2", 4), set("-1", 9) },
+			}))
+
+			assert.equal(50 * (1 + 4), UNIT.DPS.G)
+			local disabled = gun({ range = 900, customParams = { weapons_group = "-1" } })
+			assert.equal(0, known(unit("armx", { weapons = { disabled } })).maxRange)
+		end)
+
+		it("does not count dummies and weapons that do no harm", function()
+			local UNIT = known(unit("armx", {
+				weapons = {
+					gun({ customParams = { bogus = "1" } }),
+					gun({ damages = { [DEFAULT] = 1, [VTOL] = 1, [SUBS] = 1 } }),
+				},
+			}))
+
+			assert.same({ 0, 0, 0 }, { UNIT.maxRange, UNIT.DPS.G, UNIT.threat })
+		end)
+
+		it("counts the acid and the fire that a shot leaves", function()
+			local none = { [DEFAULT] = 1, [VTOL] = 1, [SUBS] = 1 }
+			local acid = gun({ reload = 1, damages = none, customParams = { area_onhit_damage = "39" } })
+			local UNIT = known(unit("raptorx", { weapons = { acid } }))
+
+			assert.same({ 300, 40 }, { UNIT.RANGE.G, UNIT.DPS.G })
+		end)
+
+		it("gives a paralyzer range and no dps", function()
+			local UNIT = known(unit("armspid", { weapons = { weapon("empable", { paralyzer = true }) } }))
+
+			assert.same({ true, 300, 0, 100 }, { UNIT.paralyzer, UNIT.RANGE.G, UNIT.DPS.G, UNIT.threat })
+			assert.is_false(known(unit("armpw", { weapons = { gun() } })).paralyzer)
+		end)
+
+		it("keeps the weapons that shoot only by order apart", function()
+			local nuke = known(building("armsilo", { weapons = { gun({ range = 72000, targetable = 1 }) } }))
+			local com = known(unit("armcom", { weapons = { gun(), gun({ range = 250, manualFire = true }) } }))
+
+			assert.same({ 72000, 0, 0 }, { nuke.strikeRange, nuke.maxRange, nuke.threat })
+			assert.same({ 250, 50, 300, 25 }, { com.strikeRange, com.strikeDamage, com.RANGE.G, com.DPS.G })
+		end)
+
+		it("knows shields, antinukes and drones", function()
+			local shield = known(building("armgate", { weapons = { gun({ shieldRadius = 550 }) } }))
+			local amd = known(building("armamd", { weapons = { gun({ interceptor = 1, range = 72000 }) } }))
+			local hive = known(building("leghive", {
+				weapons = { gun({ damages = {}, customParams = { carried_unit = "legdrone" } }) },
+			}))
+
+			assert.same({ 550, 0, "shield" }, { shield.shieldRadius, shield.maxRange, shield.category })
+			assert.same({ true, 0, "antinuke" }, { amd.antiNuke, amd.maxRange, amd.category })
+			assert.same({ true, 0, "hive" }, { hive.carries, hive.maxRange, hive.category })
+			assert.same({ 0, false, false }, { amd.shieldRadius, shield.antiNuke, amd.carries })
+		end)
+
+		it("measures the threat in metal, for the layers a unit shoots at", function()
+			local UNIT = known(unit("armx", { metalCost = 230, weapons = { gun(), flak() } }))
+			local brtha = known(building("armbrtha", { params = { islrpc = "1" }, weapons = { gun() } }))
+
+			assert.same({ 230, 230, 0 }, { UNIT.THREAT.G, UNIT.THREAT.A, UNIT.THREAT.S })
+			assert.equal(230, UNIT.threat)
+			assert.same({ 0, 0, 300 }, { brtha.threat, brtha.THREAT.G, brtha.RANGE.G })
+			assert.equal(0, known(unit("armck")).threat)
+			assert.equal(0, known(unit("critter_x", { categories = "object", weapons = { gun() } })).threat)
+		end)
+	end)
+
+	it("reads economy and sensors", function()
+		local solar = known(building("armsolar", { energyMake = 1, energyUpkeep = -20, energyStorage = 50 }))
+		local mex = known(building("armmex", { extractsMetal = 0.001, energyUpkeep = 3, metalStorage = 75 }))
+		local wind = known(building("armwin", { windGenerator = 25 }))
+		local maker = known(building("armmakr", {
+			params = { energyconv_capacity = "70", energyconv_efficiency = "0.5" },
+		}))
+		local radar = known(building("armrad", { radarDistance = 2100, sonarDistance = 5, radarDistanceJam = 7 }))
+
+		assert.same({ 21, 0, 50 }, { solar.energyMake, solar.energyUse, solar.energyStorage })
+		assert.same({ 0.001, 0, 3, 75 }, { mex.extractsMetal, mex.energyMake, mex.energyUse, mex.metalStorage })
+		assert.equal(25, wind.windGenerator)
+		assert.same({ 70, 35, 0 }, { maker.energyConv, maker.metalConv, wind.metalConv })
+		assert.same({ 2100, 5, 7 }, { radar.radarDistance, radar.sonarDistance, radar.radarDistanceJam })
+		assert.same({ 400, 600 }, { radar.sightDistance, radar.airSightDistance })
+	end)
+
+	describe("builders", function()
+		local function builders()
+			return newArmy({
+				unit("armck", { isBuilder = true, canAssist = true, builds = { "armmex", "armlab" } }),
+				unit("armfark", { isBuilder = true, builds = { "armmex" } }),
+				unit("armrectr", { isBuilder = true, canResurrect = true }),
+				unit("armspy", { isBuilder = true, canCloak = true }),
+				building("armnanotc", { isBuilder = true, canAssist = true }),
+				building("armlab", { isBuilder = true, isFactory = true, builds = { "armck", "armfark" } }),
+				building("armmex", { extractsMetal = 0.001 }),
+				building("legmohobp", { isBuilder = true, isFactory = true, extractsMetal = 0.004 }),
+			}).UNITS
+		end
+
+		it("knows what is built, and which of it are factories", function()
+			local UNITS = builders()
+
+			assert.same({ "armmex", "armlab" }, UNITS.armck.BUILDS)
+			assert.same({ "armlab" }, UNITS.armck.FACTORIES)
+			assert.same({}, UNITS.armfark.FACTORIES)
+			assert.same({ "armck", "armfark" }, UNITS.armlab.BUILDS)
+			assert.same({}, UNITS.armmex.BUILDS)
+		end)
+
+		it("tells factories, builders and the others apart", function()
+			local UNITS = builders()
+
+			assert.same({ "con", "engineer", "rez", "spy", "nano", "factory", "mex", "mex" }, {
+				UNITS.armck.category,
+				UNITS.armfark.category,
+				UNITS.armrectr.category,
+				UNITS.armspy.category,
+				UNITS.armnanotc.category,
+				UNITS.armlab.category,
+				UNITS.armmex.category,
+				UNITS.legmohobp.category,
+			})
+			assert.same({ true, false, false }, {
+				UNITS.armlab.isFactory,
+				UNITS.armnanotc.isFactory,
+				UNITS.legmohobp.isFactory,
+			})
+			assert.is_true(UNITS.armck.canAssist)
+		end)
+	end)
+
+	it("takes the category of buildings from the data", function()
+		local cases = {
+			mine = { params = { mine = "1" }, weapons = { gun() } },
+			wall = { params = { objectify = "1" } },
+			geo = { needGeo = true, energyMake = 300, params = { unitgroup = "energy" } },
+			converter = { params = { energyconv_capacity = "70", unitgroup = "metal" } },
+			wind = { windGenerator = 25, params = { unitgroup = "energy" } },
+			tidal = { tidalGenerator = 1, params = { unitgroup = "energy" } },
+			solar = { params = { solar = "1", unitgroup = "energy" }, energyUpkeep = -20 },
+			fusion = { params = { unitgroup = "energy" }, energyMake = 750, energyStorage = 2500 },
+			estor = { params = { unitgroup = "energy" }, energyStorage = 6000 },
+			mstor = { params = { unitgroup = "metal" }, metalStorage = 3000 },
+			nuke = { params = { unitgroup = "nuke" }, weapons = { gun({ targetable = 1 }) } },
+			lrpc = { params = { islrpc = "1" }, weapons = { gun() } },
+			tactical = { weapons = { gun({ manualFire = true }) } },
+			juno = { weapons = { gun({ manualFire = true, damages = {} }) } },
+			turret = { weapons = { flak() }, radarDistance = 500 },
+			targeting = { targfac = true, radarDistance = 500 },
+			intrusion = { seismicDistance = 2000 },
+			jammer = { radarDistanceJam = 500, radarDistance = 1 },
+			radar = { radarDistance = 2100, sonarDistance = 900 },
+			sonar = { sonarDistance = 1200 },
+			other = {},
+		}
+		for category, changes in pairs(cases) do
+			assert.equal(category, known(building("armx", changes)).category)
+		end
+	end)
+
+	it("does not take a building that makes or keeps some energy for a power plant or a storage", function()
+		assert.equal("other", known(building("armx", { energyMake = 10 })).category)
+		assert.equal("other", known(building("armx", { energyStorage = 500 })).category)
+	end)
+
+	it("takes the category of mobile units from the data", function()
+		local air = { canFly = true }
+		local cases = {
+			{ "commander", { params = { iscommander = "1" }, weapons = { gun() } } },
+			{ "decoy", { params = { isdecoycommander = "1" }, weapons = { gun() } } },
+			{ "drone", merged(air, { params = { drone = "1" }, weapons = { gun() } }) },
+			{ "object", { categories = "object" } },
+			{ "object", { params = { iscritter = "1" }, weapons = { gun() } } },
+			{ "antinuke", { weapons = { gun({ interceptor = 1 }) } } },
+			{ "nuke", { params = { unitgroup = "nuke" }, class = "uboat4", weapons = { torpedo() } } },
+			{ "transport", merged(air, { isTransport = true, weapons = { gun() } }) },
+			{ "crawler", { params = { unitgroup = "explo" } } },
+			{ "crawler", { canKamikaze = true, weapons = { gun() } } },
+			{ "carrier", { weapons = { flak(), gun({ damages = {}, customParams = { carried_unit = "x" } }) } } },
+			{ "attack", { weapons = { gun(), gun({ damages = {}, customParams = { carried_unit = "x" } }) } } },
+			{ "fighter", merged(air, { weapons = { flak() }, isFighterAirUnit = true }) },
+			{ "torpedoer", merged(air, { weapons = { torpedo() }, isBomberAirUnit = true }) },
+			{ "bomber", merged(air, { weapons = { gun() }, isBomberAirUnit = true }) },
+			{ "bomber", merged(air, { weapons = { gun() }, isFighterAirUnit = true }) },
+			{ "gunship", merged(air, { weapons = { gun() } }) },
+			{ "airscout", merged(air, { radarDistance = 1000 }) },
+			{ "antiair", { weapons = { flak() }, radarDistance = 1000 } },
+			{ "attack", { weapons = { flak(), gun() } } },
+			{ "attack", { class = "boat4", weapons = { torpedo() } } },
+			{ "sub", { class = "uboat4", weapons = { torpedo() } } },
+			{ "jammer", { radarDistanceJam = 500 } },
+			{ "radar", { radarDistance = 2000 } },
+			{ "attack", { isBuilder = true, weapons = { gun() } } },
+			{ "other", { isBuilder = true } },
+			{ "other", {} },
+		}
+		for n, case in ipairs(cases) do
+			assert.equal(case[1], known(unit("armx", case[2])).category, n)
+		end
+	end)
+
+	describe("roles", function()
+		it("come from the lists, for the scavenger copies too", function()
+			local UNITS = newArmy({ unit("armpw"), unit("armpw_scav"), unit("armx") }, {
+				lists = { raider = { "armpw" }, battle = { "armham" } },
+			}).UNITS
+
+			assert.same({ "raider", "raider" }, { UNITS.armpw.role, UNITS.armpw_scav.role })
+			assert.is_nil(UNITS.armx.role)
+		end)
+
+		it("warn of a unit with two", function()
+			local _, lines = newArmy({}, { lists = { raider = { "armpw" }, battle = { "armpw" } } })
+
+			assert.equal(1, #lines)
+			assert.is_truthy(string.find(lines[1], "two roles for armpw", 1, true))
+		end)
+
+		it("are one for every unit of the real lists, and of units of the game", function()
+			local _, lines, env = newArmy({})
+
+			assert.same({}, lines)
+			local files = {}
+			---@diagnostic disable-next-line: redundant-parameter
+			for _, path in ipairs(VFS.DirList("units/", "*.lua", nil, true)) do
+				files[string.match(path, "([^/\\]+)%.lua$")] = true
+			end
+			for role, names in pairs(env.ArmyLists) do
+				for _, name in ipairs(names) do
+					assert.is_true(files[name], role .. " " .. name)
+				end
+			end
+		end)
+	end)
+
+	it("keeps the metal of every feature, and the unit it is the wreck of", function()
+		local FEATURES = newArmy({}, {
+			features = {
+				{
+					name = "armpw_dead",
+					metal = 30,
+					energy = 0,
+					reclaimable = true,
+					blocking = true,
+					customParams = { fromunit = "armpw" },
+				},
+				{ name = "rock", metal = 5, energy = 1, reclaimable = true, blocking = false, customParams = {} },
+			},
+		}).FEATURES
+
+		assert.same({
+			name = "armpw_dead",
+			metal = 30,
+			energy = 0,
+			reclaimable = true,
+			blocking = true,
+			unitName = "armpw",
+		}, FEATURES.armpw_dead)
+		assert.same({ 5, 1, false }, { FEATURES.rock.metal, FEATURES.rock.energy, FEATURES.rock.blocking })
+		assert.is_nil(FEATURES.rock.unitName)
+	end)
+
+	it("writes one line for every unit, only with the debug on", function()
+		local army, lines = newArmy({ unit("armpw", { class = "bot2", weapons = { gun() } }), unit("armx") })
+		assert.same({}, lines)
+
+		army.DebugEnabled = true
+		army:EchoUnits()
+
+		assert.equal(2, #lines)
+		assert.is_truthy(string.find(lines[1], "armpw arm bot G T1 attack raider", 1, true))
+		assert.is_truthy(string.find(lines[2], "armx arm veh G T1 other -", 1, true))
+	end)
+end)

@@ -128,7 +128,11 @@ end
 -- The environment SGO runs in: its own require finds the AIs under luarules/gadgets/ai and runs every file in the
 -- environment; the null map and game of shard_null get what SGO calls on them.
 local function newEnv(world, drawings, testMoveCalls)
-	local env = SpecEnv.new({ Spring = newSpring(world, testMoveCalls) })
+	local env = SpecEnv.new({
+		Spring = newSpring(world, testMoveCalls),
+		UnitDefs = {}, --no unit for ArmyGM
+		FeatureDefs = {},
+	})
 	env.game_engine = {
 		Map = function()
 			return {
@@ -218,7 +222,7 @@ local function wallAndWater()
 end
 
 describe("SGO under shard_null", function()
-	it("boots, and the global object holds GridGM and MapGM, without a warning", function()
+	it("boots, and the global object holds GridGM, ArmyGM and MapGM, without a warning", function()
 		local mapgm, gridgm, ai, recorded = boot({})
 
 		assert.is_true(ai.loaded)
@@ -227,6 +231,7 @@ describe("SGO under shard_null", function()
 		assert.equal("global", mapgm:Scope())
 		assert.equal(mapgm, ai.mapgm)
 		assert.equal(gridgm, ai.gridgm)
+		assert.same({ "ArmyGM", "global" }, { ai.armygm:Name(), ai.armygm:Scope() })
 		assert.same({}, warnings(recorded.lines))
 	end)
 end)

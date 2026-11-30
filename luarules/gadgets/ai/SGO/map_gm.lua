@@ -1,3 +1,5 @@
+shard_include("toolbox")
+
 MapGM = class(Module)
 
 local SAMPLE_STEP = 32 --elmos between two samples of the ground of a cell: about the narrowest building
@@ -321,15 +323,15 @@ end
 
 -- debug drawing
 
----@type number[][]
-local COLOURS = {
-	{ 1, 0, 0, 0.3 },
-	{ 0, 1, 0, 0.3 },
-	{ 0, 0, 1, 0.3 },
-	{ 0, 1, 1, 0.3 },
-	{ 1, 1, 0, 0.3 },
-	{ 1, 0, 1, 0.3 },
-	{ 1, 1, 1, 0.3 },
+local COLOURS = Toolbox.COLOURS
+local CYCLE = { --the colours of the groups and of the networks, in turn
+	COLOURS.redGlass,
+	COLOURS.greenGlass,
+	COLOURS.blueGlass,
+	COLOURS.aquaGlass,
+	COLOURS.yellowGlass,
+	COLOURS.purpleGlass,
+	COLOURS.whiteGlass,
 }
 local CHANNEL_SPOTS = 1
 local CHANNEL_BUILDABLE = 2
@@ -349,13 +351,13 @@ end
 
 function MapGM:drawSpots() --the spots, and the groups with their number of spots
 	for _, spot in ipairs(self.METALS) do
-		self.map:DrawPoint(spot, COLOURS[7], "metal", CHANNEL_SPOTS)
+		self.map:DrawPoint(spot, COLOURS.whiteGlass, "metal", CHANNEL_SPOTS)
 	end
 	for _, spot in ipairs(self.GEOS) do
-		self.map:DrawPoint(spot, COLOURS[5], "geo", CHANNEL_SPOTS)
+		self.map:DrawPoint(spot, COLOURS.yellowGlass, "geo", CHANNEL_SPOTS)
 	end
 	for n, GROUP in ipairs(self.SPOT_GROUPS) do
-		local colour = COLOURS[(n - 1) % #COLOURS + 1]
+		local colour = CYCLE[(n - 1) % #CYCLE + 1]
 		for _, i in ipairs(GROUP.CELLS) do
 			self:drawCell(i, colour, nil, CHANNEL_SPOTS)
 		end
@@ -367,7 +369,7 @@ function MapGM:drawBuildable() --the cells with some room, and how much
 	for i = 1, self.ai.gridgm.gridArea do
 		local room = self.BUILDABLE:Get(i)
 		if room > 0 then
-			self:drawCell(i, COLOURS[2], string.format("%.1f", room), CHANNEL_BUILDABLE)
+			self:drawCell(i, COLOURS.greenGlass, string.format("%.1f", room), CHANNEL_BUILDABLE)
 		end
 	end
 end
@@ -377,7 +379,7 @@ function MapGM:drawNetworks() --the networks, one channel for every mtype
 		for i = 1, self.ai.gridgm.gridArea do
 			local n = self:NetworkAt(mtype, i)
 			if n > 0 then
-				self:drawCell(i, COLOURS[(n - 1) % #COLOURS + 1], tostring(n), CHANNEL_NETWORKS + k)
+				self:drawCell(i, CYCLE[(n - 1) % #CYCLE + 1], tostring(n), CHANNEL_NETWORKS + k)
 			end
 		end
 	end
