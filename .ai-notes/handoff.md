@@ -55,6 +55,53 @@ Cosa fare:
 
 ## Risultati
 
+### T21 (agente locale, 30 novembre 2026)
+
+**Commit**: `3ba109cc0f` («Shard admission, teamstats: …»), `e01a3bf835` («Shard unit: …»). `maphst.lua` non toccato e non committato.
+
+**A.** `MAX_INSTANCES_PER_AI_TYPE = 4` con la riga per gli stress test; `SHARD_TEAM_STATS = true`. Nello stesso commit gli **spec del loader** (non nominati dal compito): con le statistiche accese lo `Spring` finto non aveva `GetAIInfo`/`GetTeamStatsHistory` (decine di test in errore, non solo i 6 visti in T20), e i test del limite presumevano 2. Ora i test della regola forzano 2, un test nuovo fissa il 4 del codice, nello spec synced le squadre STAI sono cinque.
+
+**B. `Unit:UnitDead`** (`unit.lua`)
+- Ogni `OwnerDead` in un `xpcall` a parte, senza allocazioni nel percorso senza errori (upvalue invece di una closure); timer invariati; `self.behaviours = nil` sempre. Il blocco temporaneo è uno solo, sotto `-- TEMPORARY (T21)`: per toglierlo si cancella fino alla fine di `ProtectedOwnerDead` e in `UnitDead` si torna a `v:OwnerDead()`.
+- Ramo `else`: con `self.behaviours == nil` esce (resta).
+- Debug: `SHARD_DEBUG_UNIT = true` in testa. `[Shard debug] OwnerDead error: frame= unit= name= behaviour= error=` a ogni errore; `[Shard debug] dead unit got UnitDead: frame= unit= event_unit=` **una volta per coppia**, senza riepilogo: secondo la lettura del codice il caso è raro (sotto), quindi le righe con gli ID servono più di un contatore.
+- In più: `[Shard unit] error in OwnerDead of <behaviour>: <traceback>`, una volta per behaviour e messaggio, **anche a debug spento**: questi errori non arrivano più al loader, quindi non sono nel suo riepilogo.
+- **Caso 2, lettura del codice**: con STAI non mi risulta raggiungibile. `UnitHST:UnitDead` chiama solo `u:UnitDead(u)`, cioè il ramo della propria morte, e poi toglie l'unità. Al ramo `else` arriva il `UnitHandler` di Shard (`Shard/unithandler.lua`), che però toglie l'unità da `myActiveUnits` nella stessa chiamata.
+
+**C. Prove** (in un **worktree pulito** dei due commit, per non toccare `maphst.lua`)
+- `run_engine_tests.sh`: `RESULT: ok`, 4 test per lato, compreso il nuovo `luaui/Tests/shard/test_unit_dead.lua` (i due casi). Nel lato synced non c'è il traceback: il test lo chiede solo dove c'è. Con il vecchio `unit.lua` il test fallisce sui due lati.
+- `lx test`: 2841 successi, 0 falliti, 1 pending. Aggiunti due spec in `unit_spec.lua`, che falliscono con il vecchio `unit.lua`.
+- StyLua 2.5.2 pulito sui file toccati. EmmyLua 0.24.0 (nel repository principale): 19 errori, nessuno nuovo (in `unit.lua` restano i 2 di `logRAM`); `test_unit_dead.lua` ha 5 warning (4 `unnecessary-assert`, 1 `unnecessary-if`).
+
+**Partita**: 2 STAI (team 0, 2) contro 2 BARb `stable` (team 1, 3), Comet Catcher Remake 1.8, `neverend`, 30 minuti, `recoil_2026.09.03`. Una sola partita.
+
+| | numero |
+|---|---|
+| righe `[Shard debug]` (errori in `OwnerDead` / unità morta che riceve `UnitDead`) | **0** (0 / 0) |
+| righe `[Shard unit]` | 0 |
+| errori `[AI Loader]` (nessun riepilogo errori) | 0 |
+| errore di `RaidHST` (`gridhst.lua:123`) | non comparso |
+| morti di unità STAI (team 0 + team 2) | 178 + 363 = 541 |
+| relay: messaggi / ordini / rifiutati | 7163 / 31358 / 33 |
+| righe `[Shard timer]` | 8: `ArmyHST` `Init` 19,5 ms; le altre team 2, `UnitHandler`/`BuildersBST` `Update`, 10,1–23,6 ms |
+| memoria per frame, massimo visto nei minuti 20–30 | 102,4 KB (heap 17–19 MB) |
+
+| unità / fabbriche / mex | min 5 | min 10 | min 15 | min 26 | min 27 e fine |
+|---|---|---|---|---|---|
+| team 0 STAI | 17/1/1 | 27/1/3 | 46/1/4 | 33/1/1 | 0/0/0 |
+| team 2 STAI | 38/1/5 | 98/1/18 | 91/2/15 | 19/1/1 | 0/0/0 |
+| team 1 BARb | 34/1/7 | 75/1/10 | 132/2/20 | 224/3/36 | 245/3/37 (fine) |
+| team 3 BARb | 25/1/5 | 66/2/14 | 107/2/22 | 230/3/40 | 283/3/45 (fine) |
+
+BARb vince: le due STAI sono a zero unità dal minuto 27. Zero righe di debug vuol dire che in questa partita nessun `OwnerDead` ha dato errore, **non** che il difetto che ha motivato il debug sia spiegato. Il caso di `RaidHST` può dipendere dalla partita.
+
+**Problema nella copia di lavoro**: la modifica non committata di `maphst.lua` chiama `self:buildT3()`, che non esiste. Così com'è, `MapHST:Init` dà errore e i 3 test di `stai_null_spec.lua` falliscono (`attempt to call method 'buildT3'`). Va completata o tolta prima di giocare con STAI (decide l'utente).
+
+**Da sapere**: con 4 istanze per tipo il limite non è stato esercitato in partita (2 STAI).
+
+**Domande**
+1. La riga `[Shard unit]` con il traceback sta dentro il blocco temporaneo e sparisce con le chiamate protette (poi l'errore torna al riepilogo del loader). Va bene?
+
 ### T20 (agente locale, 26 novembre 2026) — verificato dal coordinatore
 
 **Commit**: `bdb8e55ddc` (`game:GetTeamStats`), `5522e97658` (loader, gadget, `run_engine_game.sh`). Per misurare ho acceso `SHARD_TEAM_STATS` **solo nella copia di lavoro**, poi rimesso spento: nessun commit con l'interruttore acceso.
