@@ -172,7 +172,7 @@ Claude-Session: <link della sessione>
 
 7. **`shardST2`, branch sperimentale (decisione dell'utente, 30 novembre 2026)**: resta dov'è, fuori dalla linea principale. Un commit sopra `shardST1`: `fea360e36b` («economy zone on the grid, search budget, next job at UnitFinished, assist constructions», `BuildingsHST` e `BuildersBST`). Risultati e idee si registrano qui **solo quando l'utente lo dice**. **Prima di ogni «esegui» la copia di lavoro dev'essere su `shardST1`** (il 30 novembre era rimasta su `shardST2`, e `shardST1` locale era indietro di 8 commit).
 8. **Togliere le chiamate protette temporanee di T21** in `Unit:UnitDead` quando il lavoro sul framework è finito (richiesta dell'utente, 30 novembre 2026). Il debug resta, disattivato secondo la regola dell'utente.
-9. **Modifica locale non committata** in `STAI/maphst.lua` (30 novembre): dell'utente, l'esecutore non la committa.
+9. ~~Modifica locale non committata in `STAI/maphst.lua`~~: era una prova dell'utente (`self:buildT3()`); tolta il 30 novembre dal coordinatore su richiesta dell'utente, file tornato uguale a `shardST1`.
 10. **`UnitHandler` sul modello di `UnitHST`** (ok dell'utente, 30 novembre 2026): da progettare dopo T22 e T23.
 
 **Compiti preparati (30 novembre 2026, da copiare in `handoff.md` quando tocca)**
