@@ -72,7 +72,7 @@ I ruoli nuovi sono scelti per somiglianza con le unità arm e cor (descrizione, 
 | leganavycruiser | Thalassa | Gatling Gun Cruiser | shp | T2 | 900 | attack | battle | assault |
 | legaskirmtank | Gladiator | Medium Burst-Fire Skirmisher Tank | veh | T2 | 450 | attack | battle | skirmish |
 | legfloat | Triton | Heavy Convertible Tank/Boat | hov | T2 | 650 | attack | battle | raider |
-| legkeres | Keres | Heavy Assault and Anti-Swarm Tank | veh | T3 | 2600 | attack | battle | assault, heavy |
+| legkeres | Keres | Heavy Assault and Anti-Swarm Tank | veh | T3 | 2600 | attack | break | assault, heavy |
 | legcar | Cardea | Shotgun Hovertank | hov | T1 | 550 | attack | break | heavy, skirmish |
 | legkark | Karkinos | Medium Dual-Weapon Infantry Bot | bot | T1 | 310 | attack | break | riot |
 | legnavydestro | Syracusia | Hybrid Heatray-Drone Carrier Destroyer | shp | T1 | 875 | attack | break | skirmish, air |
@@ -561,7 +561,7 @@ I ruoli nuovi sono scelti per somiglianza con le unità arm e cor (descrizione, 
 | leganavycruiser | Thalassa | shp | G | T2 | attack | battle |  | nuovo |
 | legaskirmtank | Gladiator | veh | G | T2 | attack | battle |  | nuovo |
 | legfloat | Triton | hov | G | T2 | attack | battle |  | nuovo |
-| legkeres | Keres | veh | G | T3 | attack | battle |  | nuovo |
+| legkeres | Keres | veh | G | T3 | attack | break |  | nuovo |
 | legcar | Cardea | hov | G | T1 | attack | break |  | nuovo |
 | legkark | Karkinos | bot | G | T1 | attack | break |  | nuovo |
 | legnavydestro | Syracusia | shp | G | T1 | attack | break |  | nuovo |
