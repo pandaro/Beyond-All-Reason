@@ -21,26 +21,21 @@
 
 ## Compito attuale
 
-**T29 — SGO: conoscenza delle unità (`ArmyGM`) e colori del debug — Opus 5.5, impegno high**
+**T30 — SGO: ritocchi a `MapGM` dopo T28 — Sonnet 5.5, impegno medium**
 
-**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Nomi: `.ai-notes/coordinatore.md`, sezione «SGO».
+**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni dell'utente: `.ai-notes/coordinatore.md`, sezione «SGO», riga «Decisioni su `MapGM`».
 
-**Parte A — colori del debug** (richiesta dell'utente): un file `SGO/toolbox.lua` (libreria, senza suffisso; il modello è `STAI/toolbox.lua`, ma per ora solo ciò che serve) con una tabella `Toolbox.COLOURS` di colori **con un nome** (`red`, `green`, `blue`, `aqua`, `yellow`, `purple`, `white`, `black`…, più le versioni trasparenti se servono). Ogni `DrawDebug` di SGO usa **solo** quei colori; se ne serve uno nuovo si aggiunge lì. `MapGM` passa dalla sua tabella locale `COLOURS` a `Toolbox.COLOURS`.
+1. **`BUILDABLE_SUB`**: un secondo layer denso, con il lab T3 sommerso (`armshltxuw`) sugli stessi 5 punti di `BUILDABLE`.
+2. **Bordi**: la frazione di `BUILDABLE` e `BUILDABLE_SUB` si calcola solo sui punti in cui la sagoma sta tutta nella mappa (una cella di bordo con il terreno buono deve poter arrivare a 1); una cella senza punti validi vale 0.
+3. **Gruppi di spot per distanza**, al posto di `Regions` sulle celle: due spot stanno nello stesso gruppo se sono entro una distanza in elmo (costante in cima al file; prova più valori su Comet e Isthmus e motiva quello scelto), con collegamento a catena e ordine deterministico (spot in ordine di indice). Per ogni gruppo: spot, metallo, centro, celle. Il campo `group` delle celle resta.
+4. Le reti di una cella restano come sono.
+5. `DrawDebug`: `BUILDABLE_SUB` su un canale suo, colori solo da `Toolbox.COLOURS`.
 
-**Parte B — `ArmyGM`** (`SGO/army_gm.lua`, ambito `"global"`, `internalName` `armygm`), prima di `MapGM` in `modules.lua`. Riscritto sul modello di `STAI/armyhst.lua`. Constatazioni: `ArmyHST` ha circa 80 campi per unità e una sessantina di liste di nomi scritte a mano; STAI usa davvero una trentina di campi (grep `unitTable[...]`); **Legion (252 file di unità) non è riconosciuta** (lato da `string.find` di «arm»/«cor», livelli tecnologici ricavati solo dagli alberi di `armcom` e `corcom`). BAR tiene già nei `customParams` `techlevel` (1,5, 2, 3, 4; assente = 1) e `unitgroup` (`builder`, `buildert2`, `buildert3`, `weapon`, `aa`, `energy`, `metal`, `sub`, `util`, `antinuke`, `nuke`…), anche per Legion.
-1. Tabella delle unità da `UnitDefs`, solo i campi che servono alle griglie del catalogo e ai moduli: nome, defId, lato (arm, cor, leg, raptor, scav, unknown: una tabella di prefissi in cima al file), costo in metallo ed energia, tempo di costruzione, velocità, mtype e classe di movimento (stesse regole di `ArmyHST`), strato (superficie, aria, sommerso), `techLevel` e `unitGroup` dai `customParams`, edificio/fabbrica/costruttore/assistenza/rez, cosa costruisce, gittata e DPS per strato, minaccia in metallo, vista/radar/sonar, ingombro, profondità d'acqua, stealth/cloak, metallo estratto, energia prodotta (vento, maree), depositi.
-2. Le classificazioni che non si ricavano dai dati (ruoli di attacco: raid, artiglieria, battaglia…) in un file di dati a parte, `SGO/army_lists.lua` (senza suffisso), con i nomi di Legion dove si sa; le altre ricavate (costruttori dai `unitgroup`, livelli dai `techlevel`).
-3. Tabella delle feature (metallo dei relitti), come `GetFeatureTable`.
-Ok dell'utente (30 novembre 2026): ha provato molte volte a rendere automatica la classificazione senza riuscirci; il risultato lo controlla lui (serve un elenco leggibile delle classificazioni, unità per unità).
-4. Prove: spec con `UnitDefs` finti; un file di uscita leggibile con la classificazione di ogni unità (nome, lato, mtype, strato, livello, categoria, ruolo), per il controllo dell'utente; in partita, confronto con `ArmyHST` per arm e cor (quante unità hanno mtype, livello, fabbrica, costruttore diversi, e perché); conteggio delle unità per lato; millisecondi e kb dell'`Init`.
-
-**Controlli**: StyLua 2.5.2, luacheck, EmmyLua 0.24.0 sui file nuovi e cambiati a 0 errori e 0 warning (`.emmyrc.json` da ripristinare dopo `lx test`); `run_engine_tests.sh`; una partita `h_sgo_vs_barb.txt` di 2 minuti senza errori. L'elenco leggibile delle classificazioni va in `.ai-notes/sgo-unita.md` (committato con `git add -f`).
-
-**Risultati**: file e righe, funzioni con la firma, campi della tabella delle unità, numeri (unità per lato, confronto con `ArmyHST`, ms e kb dell'`Init`), le classificazioni non ricavabili rimaste a mano, domande aperte.
+**Controlli**: spec aggiornati; StyLua, luacheck, EmmyLua a 0 errori e 0 warning (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; partite di 2 minuti su Comet e Isthmus: numeri prima/dopo (celle per frazione di `BUILDABLE` e `BUILDABLE_SUB`, gruppi e spot per gruppo), ms dell'`Init`, nessun errore.
 
 ## Risultati
 
-### T29 (agente locale, 30 novembre 2026)
+### T29 (agente locale, 30 novembre 2026) — verificato dal coordinatore (elenco delle classificazioni da controllare dall'utente)
 
 **Fatto**: colori del debug in `Toolbox`, `ArmyGM` con le liste a mano, elenco delle classificazioni in `.ai-notes/sgo-unita.md` (**da controllare dall'utente**, sezione 1 per prima). STAI, `Shard/` e `shard_runtime/` non toccati.
 
