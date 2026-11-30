@@ -132,7 +132,13 @@ Claude-Session: <link della sessione>
 - Shard di esempio (punto 3 sotto): rinviato a quando il framework è finito e definito.
 - Latenza in multiplayer (punto 1 sotto): rinviata a quando STAI e framework sono quasi finiti; l'utente deve preparare un ambiente apposito.
 - Scheduler: **senza budget**, per ora (corretta anche la decisione 8 di `CLAUDE.local.md`).
-- `ordercodec`, marcatore `65535` o byte di tipo: spiegato all'utente il 30 novembre, **decisione ancora aperta** (blocca la PR di STAI). Valutazione del coordinatore: `65535` funziona ed è provato; il byte di tipo serve solo se si prevedono altri tipi di record; da verificare il limite dell'engine sulla lunghezza di un messaggio (20 gruppi da 255 unità, circa 10 KB).
+- «Batte Barb»: **lo decide l'utente**, sì o no, guardando i risultati del pool di prove una volta impostato (sostituisce un criterio numerico fissato a priori; l'8 su 10 resta il suo riferimento).
+- `UnitTaken` consegnato come `UnitDead`: per ora va bene così.
+- `UnitHandler` sul modello di `UnitHST`: **sì, da fare** (Da fare, punto 10).
+- Crash di `RaidHST`, ipotesi (2): si aspettano i risultati del debug di T21.
+- `CLAUDE.local.md` corretto il 30 novembre (decisioni 2, 6, 8; regole su percorsi, API, errori) e scritto nella copia dell'utente.
+- Ordine dei prossimi compiti: T21 (in corso) → **T22 `ordercodec`, limiti dell'engine** → **T23 debug in diretta**. Testi preparati sotto, in «Compiti preparati».
+- `ordercodec`, marcatore `65535` o byte di tipo: spiegato all'utente il 30 novembre, **decisione ancora aperta** (blocca la PR di STAI). Valutazione del coordinatore: `65535` funziona ed è provato; il byte di tipo serve solo se si prevedono altri tipi di record; da verificare il limite dell'engine sulla lunghezza di un messaggio (caso peggiore del codec: 20 record da 255 parametri e 255 unità, 16 + 20 × 1540 = 30.816 byte). **Prossimo punto (T22)**.
 
 **Prossimi passi del framework** (nessuno urgente)
 
@@ -163,6 +169,22 @@ Claude-Session: <link della sessione>
 7. **`shardST2`, branch sperimentale (decisione dell'utente, 30 novembre 2026)**: resta dov'è, fuori dalla linea principale. Un commit sopra `shardST1`: `fea360e36b` («economy zone on the grid, search budget, next job at UnitFinished, assist constructions», `BuildingsHST` e `BuildersBST`). Risultati e idee si registrano qui **solo quando l'utente lo dice**. **Prima di ogni «esegui» la copia di lavoro dev'essere su `shardST1`** (il 30 novembre era rimasta su `shardST2`, e `shardST1` locale era indietro di 8 commit).
 8. **Togliere le chiamate protette temporanee di T21** in `Unit:UnitDead` quando il lavoro sul framework è finito (richiesta dell'utente, 30 novembre 2026). Il debug resta, disattivato secondo la regola dell'utente.
 9. **Modifica locale non committata** in `STAI/maphst.lua` (30 novembre): dell'utente, l'esecutore non la committa.
+10. **`UnitHandler` sul modello di `UnitHST`** (ok dell'utente, 30 novembre 2026): da progettare dopo T22 e T23.
+
+**Compiti preparati (30 novembre 2026, da copiare in `handoff.md` quando tocca)**
+
+*T22 — `ordercodec`: limiti dell'engine per messaggio e ID di unità (Sonnet 5.5, impegno medium).* Nessuna modifica al codec.
+1. Sorgente di Recoil della versione in uso (`~/.spring/engine/<ultima>`; il sorgente si legge da GitHub, `beyond-all-reason/RecoilEngine`, al tag o commit di quella versione): lunghezza massima di un messaggio di `Spring.SendLuaRulesMsg` lungo tutto il percorso (`LuaUnsyncedCtrl` → protocollo di rete → `RecvLuaMsg` synced); cosa succede oltre il limite (errore, troncamento, scarto silenzioso); limiti di banda o di frequenza per i messaggi Lua di un giocatore. File e righe del sorgente per ogni risposta.
+2. ID di unità massimo possibile (`maxUnits`, `MAX_UNITS`): conferma che `65535` non è mai un'unità e che U16 basta.
+3. Test con l'engine (`run_engine_tests.sh`): il caso peggiore del codec (20 record da 255 parametri e 255 unità, circa 30,8 KB) passa dal relay e si decodifica identico; un messaggio costruito a mano oltre il limite dell'engine, per vedere cosa succede.
+4. Risultati: tabella dei limiti, consiglio motivato fra `65535` e byte di tipo. I test nuovi in un commit «Shard ordercodec: …» se sono puliti.
+
+*T23 — debug in diretta nel terminale (Sonnet 5.5, impegno low).* Solo `.ai-notes/tools/` (`git add -f`); framework e STAI non si toccano.
+1. `run_engine_game.sh`: durante la partita stampa nel terminale le righe che contano mentre arrivano (dall'infolog o dalla console, senza attendere la fine): `[SHARD-GAME]`, `[AI Loader]`, `[Shard debug]`, `[Shard stats]`, `[Shard timer]` per intero, errori; senza il timestamp `[t=…]`, con il frame. Colori solo se l'uscita è un terminale: errori rossi, `[Shard debug]` gialli, `[Shard timer]` ciano.
+2. Opzioni: una per non stampare le righe `[Shard timer]` (solo il conteggio), una per vedere tutto senza filtro, una per un filtro aggiuntivo (regex).
+3. Riepilogo a fine partita: stato d'uscita e durata, numero di righe per prefisso, riepilogo errori di `[AI Loader]`, riepilogo dei timer, ultima riga `[Shard stats]` per ogni team.
+4. Startscript con Barb in `startscripts/`: STAI contro Barb 1v1 e 2v2 (servono al pool di prove e già a T21), stessa mappa di A.
+5. Prova: 5 minuti con lo startscript A e con quello 1v1 contro Barb; nei risultati un estratto dell'output.
 
 **STAI: osservazioni e idee dalle run dell'utente (26–27 novembre 2026)**
 
