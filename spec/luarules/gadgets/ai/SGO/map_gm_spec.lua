@@ -46,7 +46,18 @@ local EXAMPLES = {
 		end,
 	},
 	armshltx = { id = 7 },
+	armshltxuw = { id = 8 },
 }
+
+-- the footprint of the two labs in squares of 8, as in UnitDefs; not in the array part, so ArmyGM sees no unit
+local function labDefs()
+	return setmetatable({}, {
+		__index = {
+			[7] = { xsize = 24, zsize = 24 },
+			[8] = { xsize = 24, zsize = 24 },
+		},
+	})
+end
 
 local function flat()
 	return 10
@@ -57,7 +68,7 @@ local function never()
 end
 
 -- world = { height(x, z), wall(x, z), metals, geos, missing = name of a unit the game does not have }
-local function newSpring(world, testMoveCalls)
+local function newSpring(world, testMoveCalls, buildCalls)
 	local byID = {}
 	for _, example in pairs(EXAMPLES) do
 		byID[example.id] = example
@@ -75,14 +86,24 @@ local function newSpring(world, testMoveCalls)
 			assert.equal(world.height(x, z), y)
 			return byID[defID].go(y, world.wall(x, z))
 		end,
-		-- the corners of a footprint of 192 elmos must be in the map, on land and off the walls
+		-- the corners of a footprint of 192 elmos must be in the map and off the walls: on land for armshltx, at
+		-- least 30 deep for armshltxuw
 		TestBuildOrder = function(defID, x, _, z)
-			assert.equal(EXAMPLES.armshltx.id, defID)
+			local under = defID == EXAMPLES.armshltxuw.id
+			assert.is_true(under or defID == EXAMPLES.armshltx.id)
+			buildCalls[#buildCalls + 1] = { defID, x, z }
 			for _, dx in ipairs({ -96, 96 }) do
 				for _, dz in ipairs({ -96, 96 }) do
 					local cornerX, cornerZ = x + dx, z + dz
-					local out = cornerX < 0 or cornerZ < 0 or cornerX > ELMO_X or cornerZ > ELMO_Z
-					if out or world.height(cornerX, cornerZ) < 0 or world.wall(cornerX, cornerZ) then
+					assert.is_true(cornerX >= 0 and cornerZ >= 0 and cornerX <= ELMO_X and cornerZ <= ELMO_Z)
+					local y = world.height(cornerX, cornerZ)
+					local ground
+					if under then
+						ground = y <= -30
+					else
+						ground = y >= 0
+					end
+					if not ground or world.wall(cornerX, cornerZ) then
 						return 0
 					end
 				end
@@ -127,10 +148,10 @@ end
 
 -- The environment SGO runs in: its own require finds the AIs under luarules/gadgets/ai and runs every file in the
 -- environment; the null map and game of shard_null get what SGO calls on them.
-local function newEnv(world, drawings, testMoveCalls)
+local function newEnv(world, drawings, testMoveCalls, buildCalls)
 	local env = SpecEnv.new({
-		Spring = newSpring(world, testMoveCalls),
-		UnitDefs = {}, --no unit for ArmyGM
+		Spring = newSpring(world, testMoveCalls, buildCalls),
+		UnitDefs = labDefs(),
 		FeatureDefs = {},
 	})
 	env.game_engine = {
@@ -169,8 +190,8 @@ end
 local function boot(world)
 	world.height = world.height or flat
 	world.wall = world.wall or never
-	local recorded = { lines = {}, drawings = {}, testMoveCalls = {} }
-	local env = newEnv(world, recorded.drawings, recorded.testMoveCalls)
+	local recorded = { lines = {}, drawings = {}, testMoveCalls = {}, buildCalls = {} }
+	local env = newEnv(world, recorded.drawings, recorded.testMoveCalls, recorded.buildCalls)
 	env.print = function(...)
 		recorded.lines[#recorded.lines + 1] = table.concat({ tostring((...)), select(2, ...) }, " ")
 	end
@@ -394,18 +415,72 @@ describe("SGO MapGM", function()
 			assert.same(spots().geos, world.geos)
 		end)
 
-		it("groups the cells with spots that touch, with the middle of their spots", function()
+		it("groups the spots within 512 elmos, with their cells, their metal and their middle", function()
 			local mapgm, gridgm = boot(spots())
 			local GROUPS = mapgm.SPOT_GROUPS
+			local METALS = mapgm.METALS
 
 			assert.equal(2, #GROUPS)
+			assert.same({ METALS[1], METALS[3], METALS[4] }, GROUPS[1].SPOTS) --METALS[2] is out of the map
 			assert.same({ 1, gridgm:GridToIndex(2, 2) }, GROUPS[1].CELLS)
-			assert.equal(3, #GROUPS[1].SPOTS)
 			assert.equal(800, GROUPS[1].metal)
 			assert.same({ x = 200, y = 10, z = 200 }, GROUPS[1].POS)
+			assert.same(mapgm.GEOS, GROUPS[2].SPOTS)
+			assert.equal(0, GROUPS[2].metal)
 			assert.same({ x = 1400, y = 10, z = 900 }, GROUPS[2].POS)
 			assert.equal(1, mapgm.RESOURCES:Get(1).group)
+			assert.equal(1, mapgm.RESOURCES:Get(gridgm:GridToIndex(2, 2)).group)
 			assert.equal(2, mapgm.RESOURCES:Get(gridgm:GridToIndex(6, 4)).group)
+		end)
+
+		it("links two spots at 512 elmos and not at 513, whatever their cells", function()
+			local function pair(x)
+				return { metals = { { x = 100, y = 10, z = 100 }, { x = x, y = 10, z = 100 } } }
+			end
+
+			assert.equal(1, #boot(pair(612)).SPOT_GROUPS) --two cells apart
+			assert.equal(2, #boot(pair(613)).SPOT_GROUPS)
+		end)
+
+		it("measures the distance on X and Z together", function()
+			local function pair(z)
+				return { metals = { { x = 100, y = 10, z = 100 }, { x = 500, y = 10, z = z } } }
+			end
+
+			assert.equal(1, #boot(pair(419)).SPOT_GROUPS) --511.9 elmos
+			assert.equal(2, #boot(pair(420)).SPOT_GROUPS) --512.6 elmos
+		end)
+
+		it("follows a chain in any order, and keeps spots, cells and groups in order", function()
+			-- 1 reaches 4, which reaches 2, which reaches the geo; 3 is alone
+			local world = {
+				metals = {
+					{ x = 1300, y = 10, z = 100 },
+					{ x = 500, y = 10, z = 100 },
+					{ x = 100, y = 10, z = 900 },
+					{ x = 900, y = 10, z = 100 },
+				},
+				geos = { { x = 150, y = 10, z = 100 } },
+			}
+			local mapgm, gridgm = boot(world)
+			local GROUPS, METALS = mapgm.SPOT_GROUPS, mapgm.METALS
+
+			assert.equal(2, #GROUPS)
+			assert.same({ METALS[1], METALS[2], METALS[4], mapgm.GEOS[1] }, GROUPS[1].SPOTS)
+			assert.same({
+				gridgm:GridToIndex(1, 1),
+				gridgm:GridToIndex(2, 1),
+				gridgm:GridToIndex(4, 1),
+				gridgm:GridToIndex(6, 1),
+			}, GROUPS[1].CELLS)
+			assert.equal(100 + 200 + 400, GROUPS[1].metal)
+			assert.same({ METALS[3] }, GROUPS[2].SPOTS)
+		end)
+
+		it("lists once a cell with two spots", function()
+			local mapgm = boot({ metals = { { x = 20, y = 10, z = 20 }, { x = 250, y = 10, z = 250 } } })
+
+			assert.same({ 1 }, mapgm.SPOT_GROUPS[1].CELLS)
 		end)
 
 		it("has no group on a map with no spots", function()
@@ -430,22 +505,74 @@ describe("SGO MapGM", function()
 	end)
 
 	describe("buildable", function()
-		it("is the part of the 5 points where the footprint fits: less on the edges of the map", function()
-			local mapgm, gridgm = boot({})
+		it("is 1 everywhere on good ground, the edges and the corners of the map too", function()
+			local mapgm = boot({})
 
-			assert.equal(1, mapgm.BUILDABLE:Get(gridgm:GridToIndex(2, 2)))
-			assert.equal(3 / 5, mapgm.BUILDABLE:Get(gridgm:GridToIndex(1, 2)))
-			assert.equal(2 / 5, mapgm.BUILDABLE:Get(gridgm:GridToIndex(1, 1)))
-			assert.same({ [1] = 8, [3 / 5] = 12, [2 / 5] = 4 }, count(mapgm.BUILDABLE))
+			assert.same({ [1] = 24 }, count(mapgm.BUILDABLE))
+			assert.same({ [0] = 24 }, count(mapgm.BUILDABLE_SUB))
 		end)
 
-		it("is 0 in water and where a wall leaves no room", function()
+		it(
+			"tries only the points where the footprint is all in the map: 5 inside, 3 on an edge, 2 in a corner",
+			function()
+				local _, gridgm, _, recorded = boot({})
+				local tried = {}
+				for _, call in ipairs(recorded.buildCalls) do
+					if call[1] == EXAMPLES.armshltx.id then
+						local i = gridgm:RawPosToIndex(call[2], call[3])
+						tried[i] = (tried[i] or 0) + 1
+					end
+				end
+
+				assert.equal(5, tried[gridgm:GridToIndex(2, 2)])
+				assert.equal(3, tried[gridgm:GridToIndex(1, 2)])
+				assert.equal(3, tried[gridgm:GridToIndex(3, 4)])
+				assert.equal(2, tried[gridgm:GridToIndex(1, 1)])
+				assert.equal(2, tried[gridgm:GridToIndex(6, 4)])
+			end
+		)
+
+		it("is 0 in a cell with no point for the footprint", function()
+			local mapgm = boot({})
+			local POINTS = { 64, 10, 64, 192, 10, 64 }
+
+			mapgm:keepInMap(POINTS, 96, 96)
+
+			assert.same({}, POINTS)
+			assert.equal(
+				0,
+				mapgm:fraction(POINTS, function()
+					return true
+				end, 1)
+			)
+		end)
+
+		it("keeps a footprint that touches the edge, and drops one an elmo out", function()
+			local mapgm = boot({})
+			local POINTS = { 96, 1, 96, 95, 2, 500, 500, 3, 95, 1440, 4, 928, 1441, 5, 500, 500, 6, 929 }
+
+			mapgm:keepInMap(POINTS, 96, 96)
+
+			assert.same({ 96, 1, 96, 1440, 4, 928 }, POINTS)
+		end)
+
+		it("has land room on BUILDABLE and under water room on BUILDABLE_SUB", function()
 			local mapgm, gridgm = boot(wallAndWater())
+			local land, wall, water = gridgm:GridToIndex(2, 2), gridgm:GridToIndex(3, 2), gridgm:GridToIndex(6, 2)
 
-			assert.equal(0, mapgm.BUILDABLE:Get(gridgm:GridToIndex(6, 2)))
-			assert.equal(0, mapgm.BUILDABLE:Get(gridgm:GridToIndex(3, 2)))
-			assert.equal(3 / 5, mapgm.BUILDABLE:Get(gridgm:GridToIndex(2, 2)))
+			assert.same({ 0, 0 }, { mapgm.BUILDABLE:Get(water), mapgm.BUILDABLE:Get(wall) })
+			assert.same({ 0, 0 }, { mapgm.BUILDABLE_SUB:Get(land), mapgm.BUILDABLE_SUB:Get(wall) })
+			assert.equal(3 / 5, mapgm.BUILDABLE:Get(land)) --the 2 points next to the wall do not fit
+			assert.equal(1, mapgm.BUILDABLE_SUB:Get(water))
 		end)
+	end)
+
+	it("leaves a room layer empty without its example unit, with a warning", function()
+		local mapgm, _, _, recorded = boot({ missing = "armshltxuw" })
+
+		assert.equal(1, #warnings(recorded.lines))
+		assert.same({ [0] = 24 }, count(mapgm.BUILDABLE_SUB))
+		assert.same({ [1] = 24 }, count(mapgm.BUILDABLE))
 	end)
 
 	it("warns about an example unit the game does not have, and its mtype goes nowhere", function()
@@ -463,7 +590,7 @@ describe("SGO MapGM", function()
 			assert.same({}, recorded.drawings)
 		end)
 
-		it("draws the spots, the groups, the buildable cells and the networks, a channel each", function()
+		it("draws the spots, the groups, the cells with room and the networks, a channel each", function()
 			local world = wallAndWater()
 			world.metals, world.geos = { { x = 100, y = 10, z = 100 } }, { { x = 1400, y = -100, z = 900 } }
 			local mapgm, _, _, recorded = boot(world)
@@ -483,9 +610,9 @@ describe("SGO MapGM", function()
 					erased = erased + 1
 				end
 			end
-			assert.equal(9, erased)
+			assert.equal(10, erased)
 			assert.equal(2 + 2, points)
-			assert.same({ 2, 12, 12, 12, 20, 20, 8, 8, 24 }, rectangles)
+			assert.same({ 2, 12, 8, 12, 12, 20, 20, 8, 8, 24 }, rectangles)
 		end)
 	end)
 end)

@@ -5,6 +5,9 @@ MapGM = class(Module)
 local SAMPLE_STEP = 32 --elmos between two samples of the ground of a cell: about the narrowest building
 local PASSABLE_FRACTION = 0.5 --a cell is in a network of a mtype where more than this part of it is passable
 local MAX_METALS = 1024 --with more metal spots the map is a metal map, to simplify
+--elmos: two spots no farther than this are in the same group, and so are the spots linked by a chain of them.
+--CAUTION: not under the diagonal of a cell (363), or the spots of one cell could fall in two groups
+local SPOT_LINK = 512
 
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub", "air" }
 local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; air has none, it passes everywhere
@@ -16,6 +19,7 @@ local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; a
 	sub = "armacsub",
 }
 local BUILD_EXAMPLE = "armshltx" --the footprint of BUILDABLE: a T3 lab, 192 elmos wide, land only
+local BUILD_SUB_EXAMPLE = "armshltxuw" --the footprint of BUILDABLE_SUB: the T3 lab under water, as wide
 
 --the points tried in a cell: X and Z from its centre, in cells
 local MOVE_OFFSETS = { --the centres of the 3 x 3 parts of the cell
@@ -86,7 +90,10 @@ function MapGM:cellPoints(CELL, OFFSETS, POINTS) --the positions at OFFSETS in t
 	end
 end
 
-function MapGM:fraction(POINTS, test, defID) --the part of POINTS where test(defID, x, y, z) is true, from 0 to 1
+function MapGM:fraction(POINTS, test, defID) --the part of POINTS where test(defID, x, y, z) is true, from 0 to 1; 0 with no point
+	if #POINTS == 0 then
+		return 0
+	end
 	local good = 0
 	for k = 1, #POINTS, 3 do
 		if test(defID, POINTS[k], POINTS[k + 1], POINTS[k + 2]) then
@@ -215,27 +222,74 @@ function MapGM:scanSpots(SPOTS, field) --put the spots in the field list of thei
 	end
 end
 
-function MapGM:spotGroups() --the groups of adjacent cells with spots
-	local function hasSpots(i)
-		return self.RESOURCES:GetMarked(i) ~= nil
-	end
+function MapGM:spotGroups() --the groups of spots near each other
 	self.SPOT_GROUPS = {}
-	for n, cells in ipairs(self.ai.gridgm:Regions(hasSpots)) do
-		self.SPOT_GROUPS[n] = self:newSpotGroup(n, cells)
+	for n, SPOTS in ipairs(self:linkSpots(self:spotsInCells(), SPOT_LINK)) do
+		self.SPOT_GROUPS[n] = self:newSpotGroup(n, SPOTS)
 	end
 	self:EchoDebug("metals", #self.METALS, "geos", #self.GEOS, "spot groups", #self.SPOT_GROUPS)
 end
 
-function MapGM:newSpotGroup(n, cells) --the group n: its cells, its spots, their metal, the point in the middle of the spots
-	local GROUP = { CELLS = cells, SPOTS = {}, metal = 0 }
-	for _, i in ipairs(cells) do
-		local CELL = self.RESOURCES:Get(i)
-		CELL.group = n
-		GROUP.metal = GROUP.metal + CELL.metal
-		self:appendSpots(GROUP.SPOTS, CELL.METALS)
-		self:appendSpots(GROUP.SPOTS, CELL.GEOS)
+function MapGM:spotsInCells() --a new list of the metal and then the geo spots that are in a cell
+	local LIST = {}
+	for _, SPOTS in ipairs({ self.METALS, self.GEOS }) do
+		for _, spot in ipairs(SPOTS) do
+			if self.ai.gridgm:PosToIndex(spot) then
+				LIST[#LIST + 1] = spot
+			end
+		end
 	end
-	GROUP.POS = self:middleOf(GROUP.SPOTS)
+	return LIST
+end
+
+function MapGM:linkSpots(SPOTS, reach) --SPOTS split in chains of spots within reach, ordered by their first spot
+	local GROUPS, taken = {}, {}
+	for first = 1, #SPOTS do
+		if not taken[first] then
+			local MEMBERS = {}
+			for n, k in ipairs(self:chainFrom(SPOTS, first, reach, taken)) do
+				MEMBERS[n] = SPOTS[k]
+			end
+			GROUPS[#GROUPS + 1] = MEMBERS
+		end
+	end
+	return GROUPS
+end
+
+function MapGM:chainFrom(SPOTS, first, reach, taken) --the places in SPOTS of the chain of first, in order; they become taken
+	local chain = { first }
+	taken[first] = true
+	local head = 1
+	while head <= #chain do
+		local spot = SPOTS[chain[head]]
+		for k = first + 1, #SPOTS do --the spots before first belong to the chains before
+			if not taken[k] then
+				local dx, dz = SPOTS[k].x - spot.x, SPOTS[k].z - spot.z
+				if dx * dx + dz * dz <= reach * reach then
+					taken[k] = true
+					chain[#chain + 1] = k
+				end
+			end
+		end
+		head = head + 1
+	end
+	table.sort(chain)
+	return chain
+end
+
+function MapGM:newSpotGroup(n, SPOTS) --the group n: its spots, their cells and metal, the point in the middle of the spots
+	local GROUP = { CELLS = {}, SPOTS = SPOTS, metal = 0 }
+	for _, spot in ipairs(SPOTS) do
+		local i = self.ai.gridgm:PosToIndex(spot) ---@cast i integer spotsInCells keeps only these
+		local CELL = self.RESOURCES:Get(i)
+		if CELL.group ~= n then
+			CELL.group = n
+			GROUP.CELLS[#GROUP.CELLS + 1] = i
+		end
+		GROUP.metal = GROUP.metal + (spot.metal or 0)
+	end
+	table.sort(GROUP.CELLS)
+	GROUP.POS = self:middleOf(SPOTS)
 	return GROUP
 end
 
@@ -307,17 +361,42 @@ end
 
 -- BUILDABLE
 
-function MapGM:buildable() --the part of every cell where BUILD_EXAMPLE fits
+function MapGM:buildable() --the room of every cell, on land and under water
+	self.BUILDABLE = self:footprintRoom(BUILD_EXAMPLE)
+	self.BUILDABLE_SUB = self:footprintRoom(BUILD_SUB_EXAMPLE)
+end
+
+function MapGM:footprintRoom(unitName) --a new dense layer: the part of every cell where unitName fits, from 0 to 1
 	local grid = self.ai.gridgm
-	self.BUILDABLE = grid:NewDense()
-	local defID = self:exampleID(BUILD_EXAMPLE)
+	local ROOM = grid:NewDense()
+	local defID = self:exampleID(unitName)
 	if not defID then
-		return
+		return ROOM
 	end
+	local unitDef = UnitDefs[defID] ---@type table the ID of a unit type the game has
+	local halfX, halfZ = unitDef.xsize * 4, unitDef.zsize * 4 --half the footprint in elmos: the sizes are in squares of 8
 	local POINTS = {}
 	for i = 1, grid.gridArea do
 		self:cellPoints(grid.CELLS[i], BUILD_OFFSETS, POINTS)
-		self.BUILDABLE:Set(i, self:fraction(POINTS, canBuild, defID))
+		self:keepInMap(POINTS, halfX, halfZ) --a footprint out of the map says nothing about the ground
+		ROOM:Set(i, self:fraction(POINTS, canBuild, defID))
+	end
+	return ROOM
+end
+
+function MapGM:keepInMap(POINTS, halfX, halfZ) --keep in POINTS only the positions where a footprint of this size is all in the map
+	local grid = self.ai.gridgm
+	local maxX, maxZ = grid.elmoMapSizeX - halfX, grid.elmoMapSizeZ - halfZ
+	local kept = 0
+	for k = 1, #POINTS, 3 do
+		local x, y, z = POINTS[k], POINTS[k + 1], POINTS[k + 2]
+		if x >= halfX and x <= maxX and z >= halfZ and z <= maxZ then
+			POINTS[kept + 1], POINTS[kept + 2], POINTS[kept + 3] = x, y, z
+			kept = kept + 3
+		end
+	end
+	for k = #POINTS, kept + 1, -1 do
+		POINTS[k] = nil
 	end
 end
 
@@ -335,7 +414,9 @@ local CYCLE = { --the colours of the groups and of the networks, in turn
 }
 local CHANNEL_SPOTS = 1
 local CHANNEL_BUILDABLE = 2
-local CHANNEL_NETWORKS = 2 --plus the place of the mtype in MTYPES: 3 veh ... 9 air
+local CHANNEL_BUILDABLE_SUB = 3
+--plus the place of the mtype in MTYPES: 4 veh ... 10 air. CAUTION: the keys of the widget reach 9, air is one network
+local CHANNEL_NETWORKS = 3
 
 function MapGM:DrawDebug()
 	if not self.drawDebug then
@@ -345,7 +426,8 @@ function MapGM:DrawDebug()
 		self.map:EraseAll(channel)
 	end
 	self:drawSpots()
-	self:drawBuildable()
+	self:drawRoom(self.BUILDABLE, COLOURS.greenGlass, CHANNEL_BUILDABLE)
+	self:drawRoom(self.BUILDABLE_SUB, COLOURS.blueGlass, CHANNEL_BUILDABLE_SUB)
 	self:drawNetworks()
 end
 
@@ -365,11 +447,11 @@ function MapGM:drawSpots() --the spots, and the groups with their number of spot
 	end
 end
 
-function MapGM:drawBuildable() --the cells with some room, and how much
+function MapGM:drawRoom(ROOM, colour, channel) --the cells with some room, and how much
 	for i = 1, self.ai.gridgm.gridArea do
-		local room = self.BUILDABLE:Get(i)
+		local room = ROOM:Get(i)
 		if room > 0 then
-			self:drawCell(i, COLOURS.greenGlass, string.format("%.1f", room), CHANNEL_BUILDABLE)
+			self:drawCell(i, colour, string.format("%.1f", room), channel)
 		end
 	end
 end
