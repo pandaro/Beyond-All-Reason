@@ -141,7 +141,7 @@ STAI non si rifà sul posto: si scrive una AI nuova, **SGO** (Shard Grid Overvie
 - **Regole di lavoro per SGO** (sostituiscono quelle di STAI): non serve che SGO sia giocabile dopo ogni compito; non vale «non riscrivere da capo»; il codice vecchio non si tiene per forza (`.backup` o un branch, niente doppioni dentro `SGO/`). Lo stile di STAI (`nuovo-stai.md` §7) resta: funzioni piccole e riusabili composte in «macro», semplicità ed efficienza, codice nello stile dell'utente.
 - **Suffissi** (ambito + tipo): modulo di team `_tm`, di alleanza `_am`, globale `_gm`; behaviour `_b` (senza ambito: `Scope()` esiste solo nei `Module`). Librerie e dati (`toolbox`, `tablepool`, liste) senza suffisso. File `builders_b.lua`, `buildings_tm.lua`, `grid_gm.lua`; classe `BuildersB`, `BuildingsTM`, `GridGM`; `internalName` tutto minuscolo (`buildersb`, `buildingstm`, `gridgm`), perché è la chiave in `self.ai.<internalName>`.
 - **Roadmap (la proposta del coordinatore, scelta dall'utente)**:
-  0. **SGO0**: banco di prova e linea di base (STAI contro Barb).
+  0. **SGO0**: banco di prova e linea di base (STAI contro Barb). **Saltata** (utente, 30 novembre 2026): si parte dalla fondazione, T27; la linea di base si può fare più avanti.
   1. Grid: le primitive (flood fill unico e iterativo, vicini precalcolati, area e anello, propagazione con decadimento, layer sparso e denso).
   2. Catalogo delle griglie (solo progetto): le domande dell'overview, le griglie che servono, una scheda per ognuna (contenuto, ambito, ritmo di aggiornamento, chi la usa).
   3. Griglie statiche (terreno, reti di movimento, costruibilità, strozzature a parte).
