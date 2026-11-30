@@ -35,6 +35,75 @@
 
 ## Risultati
 
+### T30 (agente locale, 30 novembre 2026)
+
+**Fatto**: i cinque punti del compito. STAI, `Shard/` e `shard_runtime/` non toccati.
+
+**File** (righe): `luarules/gadgets/ai/SGO/map_gm.lua` (476), `spec/luarules/gadgets/ai/SGO/map_gm_spec.lua` (618, 27 prove).
+
+**`BUILDABLE_SUB`**: `buildable()` = due chiamate a `footprintRoom(unitName)` → layer denso nuovo, con `armshltx` e `armshltxuw` (sagoma 12 × 12, 192 elmo, per tutti e due).
+
+**Bordi**: `keepInMap(POINTS, halfX, halfZ)` toglie i punti in cui la sagoma esce dalla mappa (toccare il bordo va bene); le metà vengono da `UnitDefs[defID].xsize` e `zsize` (quadretti da 8). `fraction` con nessun punto vale 0. Con queste sagome restano 5 punti dentro, 3 sul bordo, 2 negli angoli: ai bordi compaiono i valori 0,33, 0,5 e 0,67.
+
+**Gruppi**: `spotGroups()` = `spotsInCells()` (metalli e poi geo, solo quelli in una cella) → `linkSpots(SPOTS, SPOT_LINK)` → `chainFrom` → `newSpotGroup(n, SPOTS)`. Gruppi in ordine del primo spot, spot in ordine di indice, celle in ordine di indice. Distanza sul piano X–Z, il limite è compreso. `GROUP` = `SPOTS`, `metal`, `POS`, `CELLS`; il campo `group` delle celle resta. **CAUTION**: `SPOT_LINK` non deve scendere sotto la diagonale di una cella (363), altrimenti due spot della stessa cella potrebbero finire in gruppi diversi.
+
+**Distanza scelta: `SPOT_LINK` = 512.** Prove sulle posizioni vere degli spot (stesso algoritmo, fuori dal gioco; a 512 coincide con il gioco). Distanza dallo spot più vicino, mediana: 476 (Comet), 471 (Isthmus). «Largo» = distanza massima fra due spot di uno stesso gruppo.
+
+| D | Comet: gruppi / spot max / soli / largo | Isthmus: gruppi / spot max / soli / largo |
+| --- | --- | --- |
+| 384 | 73 / 2 / 66 / 380 | 84 / 3 / 76 / 382 |
+| 448 | 65 / 2 / 50 / 439 | 66 / 3 / 50 / 536 |
+| **512** | **51 / 4 / 29 / 1199** | **60 / 3 / 42 / 536** |
+| 576 | 45 / 4 / 23 / 1377 | 58 / 4 / 40 / 906 |
+| 640 | 27 / 16 / 6 / 3227 | 56 / 4 / 36 / 906 |
+| 768 | 11 / 55 / 2 / 8281 | 40 / 6 / 16 / 2272 |
+| 896 | 4 / 68 / 0 / 8281 | 29 / 32 / 12 / 8443 |
+
+- Da 640 in su su Comet la catena prende mezza mappa (16 spot, poi 55): il limite utile è sotto circa 580.
+- Su Isthmus fra 496 e 574 i gruppi non cambiano (nessun arco dell'albero di copertura minimo fra 495 e 575), e 512 ci sta dentro: ci sono le terne (16).
+- Su Comet fra 496 e 574 cambiano (53 → 45 gruppi). 512 ha più margine dal salto di 576 → 640 e gruppi più compatti. Con 576 si unirebbero altri 6 spot soli.
+
+**Reti**: invariate. **Debug**: `drawRoom(ROOM, colour, channel)` per i due layer, `BUILDABLE` `greenGlass` sul canale 2, `BUILDABLE_SUB` `blueGlass` sul canale 3. Le reti passano ai canali **4–10** (veh … air). Il widget cambia canale solo con i tasti 1–9: il 10 è la rete aerea (una sola, tutta la mappa), che non si può selezionare. Non guardato a schermo.
+
+**Numeri** (partite `h_sgo_vs_barb` di 2 minuti; su Isthmus copia dello startscript con `Supreme Isthmus v2.1`; conteggi con un dump temporaneo, tolto prima delle partite per i ms)
+
+| Celle per frazione di `BUILDABLE` | 0 | 0,2 | 0,33 | 0,4 | 0,6 | 0,67 | 0,8 | 1 | > 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet prima | 102 | 18 | – | 53 | 164 | – | 53 | 378 | 666 |
+| Comet dopo | 102 | 18 | 0 | 45 | 64 | 4 | 53 | **482** | 666 |
+| Isthmus prima | 1523 | 54 | – | 68 | 80 | – | 50 | 529 | 781 |
+| Isthmus dopo | 1523 | 46 | 8 | 57 | 42 | 11 | 50 | **567** | 781 |
+
+| Celle per frazione di `BUILDABLE_SUB` (nuovo) | 0 | 0,2 | 0,33 | 0,4 | 0,6 | 0,67 | 0,8 | 1 | > 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 768 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Isthmus | 1537 | 62 | 4 | 50 | 50 | 2 | 68 | 531 | 767 |
+
+Nessuna cella ha spazio in tutti e due i layer; insieme coprono 666 celle su Comet (mappa asciutta) e 1548 su 2304 su Isthmus.
+
+| Gruppi (spot per gruppo: quanti gruppi) | Prima (celle adiacenti) | Dopo (512) |
+| --- | --- | --- |
+| Comet, 80 spot | 60: 1 spot 42, 2 spot 16, 3 spot 2 | 51: 1 spot 29, 2 spot 17, 3 spot 3, 4 spot 2 |
+| Isthmus, 94 spot | 74: 1 spot 62, 2 spot 4, 3 spot 8 | 60: 1 spot 42, 2 spot 2, 3 spot 16 |
+
+Celle per gruppo: dopo, uguali agli spot per gruppo (su queste due mappe ogni spot ha la sua cella).
+
+| `MapGM` Init (tre partite) | Comet | Isthmus |
+| --- | --- | --- |
+| Prima (T28) | 36,8–38,3 ms, 542 kb | 78,6–81,5 ms, 1699 kb |
+| Dopo | 37,3–40,3 ms, 561 kb | **103,0–105,0 ms**, 1763 kb |
+
+I circa 25 ms in più su Isthmus sono il secondo layer (`buildable` in T28 costava 28 ms); una volta per partita, nel frame 0.
+
+**Controlli**
+- `lx test`: 2945 successi, 0 falliti, 1 pending (quello che c'era già). `.emmyrc.json` ripristinato. Questa volta non ho rifatto l'ordine inverso né le prove di mutazione.
+- StyLua 2.5.2 pulito; luacheck 1.2.0: 0 warning, 0 errori sui 13 file (`luacheck` non è installato sulla macchina: usata la copia rimasta nella scratchpad di una sessione precedente, che può sparire); EmmyLua 0.24.0: 0 errori e 0 warning nei file di SGO e nei loro spec.
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Otto partite (una con il dump e tre pulite per mappa) più due di partenza: nessun errore di SGO, `[AI Loader] error lines: 0`; le 8 righe di errore sono dell'engine headless e dei widget.
+
+**Domande aperte**
+- Mappe di metallo: `simplifyMetals` tiene uno spot ogni 512 elmo, la stessa distanza di `SPOT_LINK`; in teoria gli spot tenuti si concatenano in un solo gruppo enorme (prima: celle alterne, quindi molti gruppi). Non provato su una mappa di metallo. Serve una regola a parte (nessun gruppo, o gruppi a riquadri)?
+
 ### T29 (agente locale, 30 novembre 2026) — verificato dal coordinatore (elenco delle classificazioni da controllare dall'utente)
 
 **Fatto**: colori del debug in `Toolbox`, `ArmyGM` con le liste a mano, elenco delle classificazioni in `.ai-notes/sgo-unita.md` (**da controllare dall'utente**, sezione 1 per prima). STAI, `Shard/` e `shard_runtime/` non toccati.
