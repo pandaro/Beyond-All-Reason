@@ -21,17 +21,18 @@
 
 ## Compito attuale
 
-**T30 — SGO: ritocchi a `MapGM` dopo T28 — Sonnet 5.5, impegno medium**
+**T31 — SGO: ritocchi ad `ArmyGM` e `MapGM` dopo T29 e T30 — Sonnet 5.5, impegno low**
 
-**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni dell'utente: `.ai-notes/coordinatore.md`, sezione «SGO», riga «Decisioni su `MapGM`».
+**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni dell'utente: `.ai-notes/coordinatore.md`, sezione «SGO», riga «Decisioni dell'utente sulle domande di T29».
 
-1. **`BUILDABLE_SUB`**: un secondo layer denso, con il lab T3 sommerso (`armshltxuw`) sugli stessi 5 punti di `BUILDABLE`.
-2. **Bordi**: la frazione di `BUILDABLE` e `BUILDABLE_SUB` si calcola solo sui punti in cui la sagoma sta tutta nella mappa (una cella di bordo con il terreno buono deve poter arrivare a 1); una cella senza punti validi vale 0.
-3. **Gruppi di spot per distanza**, al posto di `Regions` sulle celle: due spot stanno nello stesso gruppo se sono entro una distanza in elmo (costante in cima al file; prova più valori su Comet e Isthmus e motiva quello scelto), con collegamento a catena e ordine deterministico (spot in ordine di indice). Per ogni gruppo: spot, metallo, centro, celle. Il campo `group` delle celle resta.
-4. Le reti di una cella restano come sono.
-5. `DrawDebug`: `BUILDABLE_SUB` su un canale suo, colori solo da `Toolbox.COLOURS`.
+1. **`isBuilding` → `isImmobile`** in `ArmyGM` (`army_gm.lua`, spec, e ovunque in `SGO/`). Commento sul campo: copia di `UnitDef.isImmobile` dell'engine, stesso significato (nano, mine e muri compresi). Aggiorna anche le intestazioni di `.ai-notes/sgo-unita.md` se nominano `isBuilding` (solo il nome, non le classificazioni).
+2. **Eccezioni a mano** in `army_lists.lua`: una tabella nuova (per esempio `ArmyExceptions`, nome unità → campi di `UNIT` da sovrascrivere), applicata in `ArmyGM` dopo i campi ricavati, un commento per voce che dice perché:
+   - `armexcalibur`: sommergibile con classe di movimento `BOAT3` → `mtype = "sub"` (strato S resta);
+   - `armuwgeo`: nei file di BAR manca `minwaterdepth` (i gemelli `coruwgeo` e `leguwgeo` hanno 6) → come i gemelli: `minWaterDepth = 6`, `needsWater = true`, `mtype = "sub"`, `LAYER = "S"`. Controlla che dopo la correzione i tre gemelli abbiano gli stessi campi di movimento.
+   Lo spec controlla che ogni nome della tabella sia un file di `units/` e che i campi sovrascritti esistano in `UNIT`. Aggiorna le due righe in `.ai-notes/sgo-unita.md`.
+3. **Mappe di metallo** in `MapGM`: quando `simplifyMetals` semplifica (più di `MAX_METALS` spot), niente gruppi di spot: `SPOT_GROUPS` vuoto e nessun `group` nelle celle, con un campo (`self.metalMap = true`) e un commento: regola delle mappe di metallo rinviata ai punti di controllo (fase 5). Prova nello spec con più di `MAX_METALS` spot finti.
 
-**Controlli**: spec aggiornati; StyLua, luacheck, EmmyLua a 0 errori e 0 warning (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; partite di 2 minuti su Comet e Isthmus: numeri prima/dopo (celle per frazione di `BUILDABLE` e `BUILDABLE_SUB`, gruppi e spot per gruppo), ms dell'`Init`, nessun errore.
+**Controlli**: spec aggiornati; `lx test` nei due ordini; StyLua, luacheck, EmmyLua a 0 errori e 0 warning nei file di SGO e nei loro spec (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; una partita `h_sgo_vs_barb.txt` di 2 minuti senza errori di SGO. Se `luacheck` non è installato, scrivilo nei risultati (non installarlo).
 
 ## Risultati
 
