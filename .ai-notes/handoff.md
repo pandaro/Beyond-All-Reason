@@ -35,7 +35,7 @@
 
 ## Risultati
 
-### T30 (agente locale, 30 novembre 2026)
+### T30 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque punti del compito. STAI, `Shard/` e `shard_runtime/` non toccati.
 
