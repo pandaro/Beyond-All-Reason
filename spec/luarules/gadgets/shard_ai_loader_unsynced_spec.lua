@@ -193,6 +193,11 @@ local function loadLoader(world)
 		GetGaiaTeamID = function()
 			return GAIA_TEAM
 		end,
+		-- for teamstats.lua: no native AI, and no sample of the statistics history yet
+		GetAIInfo = function() end,
+		GetTeamStatsHistory = function()
+			return 0
+		end,
 		GetGameFrame = function()
 			return world.frame
 		end,
@@ -2057,9 +2062,23 @@ describe("ShardAILoader unsynced side", function()
 	end)
 
 	describe("with the limit of AIs per type", function()
-		it("leaves the third team of a type without AI and writes why", function()
+		it("lets four teams of a type run in the game", function()
 			local world = defaultWorld()
 			world.maxInstancesPerAIType = nil
+			world.teams[3].luaAI = "SpecAI"
+			world.teams[5] = { allyId = 1, luaAI = "SpecAI" }
+			world.hosts[3] = 0
+			world.hosts[5] = 0
+			local loader = started(world)
+
+			assert.equal(4, #loader.env.Shard.AIs)
+			assert.is_nil(loader.env.Shard.AIsByTeamID[5])
+			assert.equal(1, echoesWith(loader, "AI team 5 not started: 4 SpecAI AIs already in this game"))
+		end)
+
+		it("leaves the third team of a type without AI and writes why", function()
+			local world = defaultWorld()
+			world.maxInstancesPerAIType = 2
 			local loader = started(world)
 			loader.gadget:GameFrame(1)
 
@@ -2082,7 +2101,7 @@ describe("ShardAILoader unsynced side", function()
 
 		it("counts the AIs of the whole game, not of this client", function()
 			local world = defaultWorld()
-			world.maxInstancesPerAIType = nil
+			world.maxInstancesPerAIType = 2
 			world.hosts = { [0] = 1, [1] = 1, [2] = 0 }
 			local loader = started(world)
 
@@ -2092,7 +2111,7 @@ describe("ShardAILoader unsynced side", function()
 
 		it("admits the teams with the lowest IDs, whatever their order on this client", function()
 			local world = defaultWorld()
-			world.maxInstancesPerAIType = nil
+			world.maxInstancesPerAIType = 2
 			world.teams[0].luaAI = "PercAI"
 			world.teams[3].luaAI = "SpecAI"
 			world.hosts[3] = 0
@@ -2106,7 +2125,7 @@ describe("ShardAILoader unsynced side", function()
 
 		it("keeps an excluded team excluded when its host moves here", function()
 			local world = defaultWorld()
-			world.maxInstancesPerAIType = nil
+			world.maxInstancesPerAIType = 2
 			world.hosts[2] = 1
 			local loader = started(world)
 			loader.gadget:GameFrame(1)
@@ -2122,7 +2141,7 @@ describe("ShardAILoader unsynced side", function()
 
 		it("keeps an admitted team admitted when its host moves here", function()
 			local world = defaultWorld()
-			world.maxInstancesPerAIType = nil
+			world.maxInstancesPerAIType = 2
 			world.hosts = { [0] = 1, [1] = 0, [2] = 0 }
 			local loader = started(world)
 
@@ -2137,7 +2156,7 @@ describe("ShardAILoader unsynced side", function()
 
 		it("counts each AI type on its own", function()
 			local world = defaultWorld()
-			world.maxInstancesPerAIType = nil
+			world.maxInstancesPerAIType = 2
 			world.teams[2].luaAI = "PercAI"
 			local loader = started(world)
 

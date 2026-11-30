@@ -9,7 +9,7 @@
 -- GameOver, or Shutdown if the game is not over, writes "[Shard stats] summary" and the same lines, once.
 -- Off, it costs one check per frame.
 
-local SHARD_TEAM_STATS = false ---@type boolean
+local SHARD_TEAM_STATS = true ---@type boolean
 
 local spEcho = Spring.Echo
 local spGetGameFrame = Spring.GetGameFrame

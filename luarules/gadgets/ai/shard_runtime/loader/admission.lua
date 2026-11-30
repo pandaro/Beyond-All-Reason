@@ -1,8 +1,9 @@
 -- Which AI teams of the game may run: for each AI type, the MAX_INSTANCES_PER_AI_TYPE teams with the lowest
 -- teamIDs. Every client computes it from the same team list, so all agree without exchanging anything, and a new
 -- host does not change it. Included by the synced relay and by the unsynced loader. Pure: synced code may include it.
+-- For stress tests, raise MAX_INSTANCES_PER_AI_TYPE by hand here.
 
-local MAX_INSTANCES_PER_AI_TYPE = 2
+local MAX_INSTANCES_PER_AI_TYPE = 4
 
 local Admission = { MAX_INSTANCES_PER_AI_TYPE = MAX_INSTANCES_PER_AI_TYPE }
 
