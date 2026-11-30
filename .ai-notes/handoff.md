@@ -1,33 +1,193 @@
-# Handoff fra il coordinatore (claude.ai) e l'agente locale
+# Passaggio di chat del coordinatore
 
-## Protocollo
+**Dal 26 novembre 2026: un solo coordinatore, un solo branch, `shardST1`** (unione di `shard/fase1` e `stai/porting`, che restano come archivio e non si aggiornano più). Dove le note vecchie dicono `shard/fase1` o `stai/porting`, leggi `shardST1`. Push: `git -c push.negotiate=true push origin shardST1`.
 
-- Un solo coordinatore (claude.ai) e un solo branch: **`shardST1`** su `pandaro/Beyond-All-Reason` (framework e STAI insieme; `shard/fase1` e `stai/porting` sono archivio). Il coordinatore scrive qui il compito; l'agente locale lo esegue e scrive qui i risultati.
-- Quando l'utente scrive «esegui»:
-  1. `git pull` su `shardST1`;
-  2. leggi «Compito attuale» ed eseguilo, rispettando `CLAUDE.local.md` e `.github/agents.md`;
-  3. scrivi i risultati sotto «Risultati», in cima, con intestazione `### T<n> (agente locale, <data>)` (cosa hai fatto, file toccati, numeri, problemi, domande);
-  4. commit e push (`git -c push.negotiate=true push origin shardST1`), poi fermati e di' all'utente «fatto».
-- «esegui» autorizza i commit e il push su `shardST1` previsti dal compito. Mai push su `master`, mai PR, mai force push.
-- Il compito indica nella prima riga impegno e modello. Fermati e scrivi se il compito chiede di toccare cose che non nomina.
-- `.ai-notes/` è escluso da git sulla macchina locale: per questi file usa `git add -f` (`.ai-notes/handoff.md`, e altri file di `.ai-notes/` solo se il compito lo dice). Prima di `git add -A` o `git commit -a` segui la skill `submodule-pointer`.
-- `.ai-notes/proposta-architettura.md`, `.ai-notes/coordinatore.md` e `.ai-notes/stai/nuovo-stai.md` li aggiorna il coordinatore: non modificarli. `.ai-notes/stai/` è archivio del porting, salvo i due punti sotto.
-- **Codice di STAI**: il codice nuovo o spostato segue lo **stile di STAI** (`.ai-notes/stai/nuovo-stai.md` §7), da leggere prima di ogni compito che tocca STAI; il codice tolto si scrive in `.ai-notes/stai/codice-tolto.md`. Commit che iniziano con «STAI <modulo>: …».
-- **Framework** (`shard_runtime/`, `ShardAILoader.lua`, `Shard/`): solo se il compito lo chiede, in commit a parte che iniziano con «Shard …».
-- Prima di una PR verso BAR, `.ai-notes/` va tolta dal branch (lo prepara il coordinatore con l'utente, non l'agente).
-- Tutto ciò che va nel repository è in inglese: messaggi di commit (anche «Handoff: …»), commenti, nomi, messaggi di log, test. Solo `.ai-notes/` resta in italiano.
-- Test con l'engine vero: `.ai-notes/tools/run_engine_tests.sh`; il `PASS` del test runner di BAR non conta. Partite: `.ai-notes/tools/run_engine_game.sh`.
-- Strumenti fissati: StyLua 2.5.2 ed EmmyLua 0.24.0 (`emmylua_check`) in `~/.local/bin`, da chiamare con il percorso intero; `lx` è in `/usr/local/bin`. `lx test` riscrive `.emmyrc.json`: ripristinalo, non committarlo.
+Questo file serve a riprendere il lavoro in una chat nuova di claude.ai senza perdere niente. Va letto per intero prima di fare qualunque cosa. Le note di `.ai-notes/stai/` sono archivio del porting: si leggono solo se serve un dettaglio di un compito passato (S1–S27), salvo lo stile di STAI e `codice-tolto.md`, che valgono ancora (§3).
 
-## Compito attuale
+Messaggio d'avvio per la chat nuova:
 
-### T25 — pulizia del framework (impegno **medium**, modello **Sonnet 5.5**)
+> Sei il coordinatore unico del progetto Shard/STAI per BAR. Leggi `.ai-notes/coordinatore.md` nel branch `shardST1` di `pandaro/Beyond-All-Reason` e riprendi da lì (§1 metodo, §2 regole, §6 cose imparate, «In sospeso o rinviato», «Da fare»).
 
-(Testo di T24: `git show 1bd5792f:.ai-notes/handoff.md`.)
+## 1. Chi siamo e come lavoriamo
 
-Prima di tutto: `git branch --show-current` deve dire `shardST1`.
+- **Utente**: pandaro (bio), autore di STAI, usa Shard da più di dieci anni. Scrive in italiano; si risponde in italiano.
+- **Coordinatore** (tu, chat su claude.ai, Opus 5.5): **uno solo** per framework e STAI (dal 26 novembre 2026 non c'è più la chat separata del porting). Legge, verifica, riassume, scrive i compiti, tiene aggiornati il documento di progetto e la guida. Non scrive codice del gioco; committa solo le note.
+- **Esecutore** (Claude Code nell'editor VSCodium sulla macchina Linux dell'utente, Ubuntu 24.04): esegue i compiti, i test e le partite headless.
+- **Canale**: git, branch `shardST1`. Il compito sta in `.ai-notes/handoff.md` (sezione «Compito attuale»); l'esecutore scrive lì i risultati (sezione «Risultati», intestazione `### T<n> (agente locale, <data>)`).
+- **Numerazione unica**: i compiti proseguono da T20 (framework e STAI insieme). S1–S27 sono del porting, in archivio.
 
-Solo framework (`shard_runtime/`, `ShardAILoader.lua`); STAI e `Shard/` non si toccano; commit «Shard …».
+**Ciclo di ogni compito**
+
+1. Il coordinatore propone il compito in chat, in breve, con il motivo, l'**impegno** (low, medium, high, extra, max) e il **modello** dell'esecutore (Haiku 5.5, Sonnet 5.5, Opus 5.5).
+2. L'utente approva o corregge. **Niente compito scritto, commit, push o cambio di decisioni senza il suo ok.** Framework e STAI si toccano solo con il suo ok. Il coordinatore può leggere, verificare, riassumere e registrare risultati misurati senza chiedere.
+3. Il coordinatore scrive il compito in `handoff.md` (sostituendo il precedente in «Compito attuale»; impegno e modello nella prima riga), committa e fa push, poi dice con queste parole: **«T<n> pronto, assegna impegno <x>»**.
+4. L'utente scrive `/clear` all'esecutore, imposta modello e impegno, e gli dice solo **«esegui»**: l'esecutore sa cosa leggere.
+5. L'utente dice «fatto»; il coordinatore fa `git pull`, legge i risultati, controlla a campione i diff, segna l'intestazione come `— verificato dal coordinatore` (commit e push), riassume all'utente e dice **«concluso»**.
+6. Con **«go next»** si passa al compito successivo.
+
+**Regole del coordinatore (utente, 30 novembre 2026)**
+- **Mai pushare mentre l'esecutore lavora**: si aspetta il suo «fatto».
+- **A ogni chat nuova, verificare prima gli accessi** (repo su GitHub con `add_repo`, cartella `~/.spring` sul PC dell'utente) per sapere se si può lavorare direttamente: committare e pushare le note dal clone, non dal PC dell'utente.
+
+**Push**: il token di `gh` sta nel portachiavi di sistema; dentro VSCodium l'esecutore a volte non lo legge e compare una richiesta di password. In quel caso l'utente chiude la finestra e fa push dal terminale (`git push origin shardST1`), oppure apre VSCodium dal terminale (`codium .`). Non salvare il token in chiaro.
+
+## 2. Regole dell'utente (da rispettare sempre)
+
+- **Lavoro sul framework**; **STAI si tocca il meno possibile**, solo il minimo indispensabile. `Shard/` è l'**AI di esempio**, allineata al framework, su cui si provano i pezzi nuovi.
+- **Fedeltà a Shard**: struttura, stile, nomi, firme dei callback. Ogni scostamento va motivato.
+- **Preferisce le cose esplicite ai default** (per esempio `Scope()` obbligatorio).
+- **Stile**: funzioni piccole e riutilizzabili, composte in funzioni più grandi («macro») che si leggono come passi. Codice **ordinato**, non solo funzionante.
+- **Tutto ciò che va nel repository è in inglese** (commit, commenti, nomi, log, test, documentazione). Le note in `.ai-notes/` sono in italiano.
+- **Errori**: un errore di caricamento o di `Init` fa cadere quell'AI, mai la battle; un errore **durante la partita** si scrive e l'AI **va avanti** (servono per vedere e correggere più errori). Niente `/luarules reload`.
+- **Scheduler senza budget di tempo**: un turno per frame. Il framework offre basi semplici; chi vuole altro se lo scrive.
+- Le **richieste di percorso** (`Spring.RequestPath`) sono rinviate: non progettarle senza chiedere.
+- **Prima la struttura globale, poi i miglioramenti locali.**
+- Non riscrivere da capo: si parte dal codice esistente e si riordina.
+- La segnalazione a BAR del test runner rotto la fa l'utente se e quando vuole.
+- Risposte: semplici, intuitive, in italiano; quando chiede «come a mia nonna», niente gergo.
+
+Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler, elezione, percezione, metal spot, soglie) sono in `CLAUDE.local.md` («Decisioni da rispettare»): l'utente ne tiene una copia in `~/.spring/games/BAR.sdd/CLAUDE.local.md`; quando cambia una decisione il coordinatore aggiorna anche quel file e lo manda all'utente. Aggiornato il 28 novembre 2026 (protocollo su `shardST1`, compiti T<n>): se l'utente non l'ha ancora sostituito, la riga «Protocollo di lavoro» della sua copia punta ancora a `stai/porting`.
+
+## 3. Dove sta ogni cosa
+
+| Cosa | Dove |
+| --- | --- |
+| Repository | fork `pandaro/Beyond-All-Reason`, branch di lavoro **`shardST1`**. Mai push su master, niente PR, niente force push. `shard/fase1` e `stai/porting`: archivio. Il branch pulito per BAR si prepara a parte (vedi «Da fare»). |
+| Stile di STAI (vale ancora) | `.ai-notes/stai/nuovo-stai.md` §7: da leggere prima di ogni compito che tocca STAI |
+| Codice tolto da STAI (vale ancora) | `.ai-notes/stai/codice-tolto.md`: ogni compito su STAI che toglie codice lo scrive lì |
+| Archivio del porting | `.ai-notes/stai/coordinatore.md`, `.ai-notes/stai/handoff.md` (S1–S27), il resto di `nuovo-stai.md` |
+| Documento di progetto (proposta) | Claude Docs, progetto `5f85f536-af2f-4d89-8d7a-749ef0ff1806`, scheda `44b061b0-261b`, nodo `49784d75-2d21` (link: https://claude.ai/artifact/Co9UCbusct3QXgD2HdpyZF). Copia esportata in `.ai-notes/proposta-architettura.md` (da riesportare quando cambia). |
+| Compiti e risultati | `.ai-notes/handoff.md` |
+| Guida in inglese (bozza) | `.ai-notes/drafts/README.md`, aggiornata dal coordinatore a ogni compito; alla fine va in `luarules/gadgets/ai/README.md` |
+| Mappa del loader | `.ai-notes/drafts/mappa-shardailoader.md` |
+| Strumenti di prova | `.ai-notes/tools/` (`run_engine_tests.sh`, `run_engine_game.sh`, gadget di controllo, `startscripts/`) |
+| Codice rimosso da BAR | `git show 3ad8f3fb^:<percorso>` (commit di rimozione 19 giugno 2026, PR #8004) |
+| Istruzioni dell'esecutore | `CLAUDE.local.md` (non committato) |
+
+In `.ai-notes/` sono tracciati solo `handoff.md`, `proposta-architettura.md`, `coordinatore.md`, `drafts/` e `tools/`, aggiunti con `git add -f`. Tutta `.ai-notes/` va tolta prima di una PR verso BAR.
+
+**Commit del coordinatore**: messaggio in inglese, chiuso da
+
+```
+Co-Authored-By: <modello in uso> <noreply@anthropic.com>
+Claude-Session: <link della sessione>
+```
+
+(usa le righe di attribuzione che il sistema ti indica nella chat nuova). Push con `git -c push.negotiate=true push origin shardST1`.
+
+## 4. Il framework oggi
+
+**Struttura**
+
+- `luarules/gadgets/ShardAILoader.lua` (circa 300 righe): ricerca dei team AI e call-in dell'engine, ognuno una «macro» di poche righe.
+- `luarules/gadgets/ai/shard_runtime/loader/`: un file per compito, ognuno restituisce una tabella, nessun globale.
+  - synced: `hosts.lua` (host per ally team, successore), `relay.lua` (controllo e consegna degli ordini); `admission.lua` (quali team AI partono, letto anche dall'unsynced);
+  - unsynced: `types.lua` (runtime, tipi di AI, oggetti, seme, fallimenti), `lifecycle.lua` (avvio, arresto, catch-up, cambio di host, invio ordini), `delivery.lua` (chiamate protette, elenco errori, consegna degli eventi), `unitregistry.lua` (tabelle di unità provvisorie, unità morte), `memstats.lua` (memoria per frame), `scheduler.lua` (turni).
+- `shard_runtime/`: classi (`AIBase`, `ShardAI`, `ShardAlly`, `ShardGlobal`, `Module`, `Behaviour`, `Unit`), `ordercodec.lua`, `spring_lua/` (API vera, `outbox.lua`), `shard_null/` (API finta per i test).
+- `shard_runtime/perceptionhandler.lua` e `shard_runtime/tablepool.lua`: moduli offerti, non obbligatori.
+- `Shard/`: AI di esempio, classe `ShardBasic` (nome proposto, non ancora confermato dall'utente). `STAI/`: l'AI dell'utente.
+
+**Cosa fa**
+
+- Tre ambiti con `Scope()` obbligatorio: `"team"`, `"ally"`, `"global"`; dipendenze solo verso l'alto.
+- Include per tipo di AI con ambiente proprio e cache (ogni file gira una volta per tipo).
+- AI solo nell'unsynced del client host; un host per ally team (`aiHostPlayer`), successore deterministico.
+- Ordini: `game:GiveOrder(id, cmd, params, options, method)` con i codici di STAI, coda per AI, messaggio binario (formato v1), al massimo 20 ordini per messaggio (`MAX_ORDERS_PER_MESSAGE` in `ordercodec.lua`; una chiamata con più di 20 ordini è rifiutata intera), un messaggio per frame. Relay synced con tutti i controlli (mittente, seq, frame, limiti, team delle unità).
+- Eventi solo ai moduli che li ridefiniscono, ordine global → ally → team.
+- Scheduler di base: con `MScheduler` nella classe, i moduli elencati a turni (un turno per frame); gli altri a ogni frame; senza liste, tutti a ogni frame. STAI tiene il suo `SchedulerHST`.
+- Errori: elenco per messaggio, riepilogo a fine partita. Unità morte tenute 900 frame; ID riciclati e ID mai esistiti gestiti.
+- Misura della memoria per frame: interruttore nel codice (`loader/memstats.lua`); niente più `/set ShardMemStats` né springsettings. Timer `[Shard timer]`: interruttore in `loader/timers.lua`.
+
+**Numeri di riferimento** (STAI contro SimpleAI, 15 minuti, Comet Catcher Remake 1.8): circa 180–200 unità STAI, 30–38 mex, circa 4.000 messaggi e 12.000–17.000 ordini, una decina rifiutati (unità morte nel frattempo); memoria 0,2–0,8 KB per frame in media, heap 13–15 MB.
+
+## 5. Compiti
+
+| Compito | Stato |
+| --- | --- |
+| T1–T2b | recupero, pulizia, include per tipo con cache, StyLua |
+| T3–T3b | ambiti, `ShardAlly`, `ShardGlobal`, difetti vecchi |
+| T4 | codifica degli ordini e outbox |
+| T5a–T5c | loader: relay synced, lato unsynced, STAI in partita |
+| T6–T6b | errori contenuti, unità morte, memoria per frame, elenco errori, ID riciclati |
+| T7–T7b | loader diviso in file per compito |
+| T8 | Shard come AI di esempio (gioca, ma debole) |
+| T10 | consegna mirata, unità `nil`, ramo `shard_null` |
+| T9 | scheduler di base (EmmyLua e StyLua 2.5.2 da rifare: in T11) |
+| T11 | strumenti fissati in `~/.local/bin`, elezione dei behaviour (solo priorità > 0) con `legacyElection` per STAI, turni dei behaviour (`BScheduler`) |
+| T12 | percezione come modulo del framework (`shard_runtime/perceptionhandler.lua`, ambito `"ally"`), usato da `AttackHandler` di Shard; tolti `Perception()` e `omniscient` |
+| T13 | `shard_null` crea anche gli oggetti d'alleanza e globale, prepara global → ally → team |
+| T14 | rete di sicurezza della GC rimessa (in `memstats.lua`, stessi valori, ogni 121 frame); `MAX_INSTANCES_PER_AI_TYPE = 2` (per client; per partita da T16) |
+| T15 | `collect` d'avvio rimessa; `MAX_ORDERS_PER_MESSAGE` unico in `ordercodec.lua`; `shard_runtime/tablepool.lua` |
+| T16 | `maxInstances` per partita (`loader/admission.lua`, primi 2 team per tipo, per ID; il relay rifiuta gli esclusi); 20 ordini per messaggio |
+| T17–T19 | timer `[Shard timer]`, campo `kb=`, ricerca del posto di `BuildingsHST` (T19 chiuso a metà) |
+| T20 | `game:GetTeamStats` e `loader/teamstats.lua` (`SHARD_TEAM_STATS`, spento): una riga `[Shard stats]` al minuto per ogni team, riepilogo una volta; campione dell'engine ogni 450 frame (15 s), l'ultimo è vivo |
+| T21 | verificato (30 novembre): `MAX_INSTANCES_PER_AI_TYPE = 4` e `SHARD_TEAM_STATS` acceso nel codice; `Unit:UnitDead` (errore in un `OwnerDead`, unità morta che riceve eventi) con debug e chiamate protette **temporanee** |
+| T22 | verificato (30 novembre): limite dell'engine 65.528 byte per messaggio Lua (oltre: errore Lua, niente parte); caso peggiore del codec 30.816 byte, passa identico; `MAX_UNITS = 32000`, `65535` mai un'unità; banda del server per l'host: picco 32 KiB per giro, poi i pacchetti aspettano (quota di tutte le AI dell'host). Consiglio dell'esecutore: tenere `65535`. **Deciso: si tiene `65535`** |
+| T23 | verificato (30 novembre): `run_engine_game.sh` in diretta (`-T`, `-a`, `-g`), riepilogo con vincitore e minuto, il gadget chiude l'engine a `GameOver`; startscript `f_stai_vs_barb.txt` (1v1) e `g_2stai_vs_2barb.txt` (2v2). Partita F: vince BARb al minuto 39,6 |
+| T24 | verificato (30 novembre): `shard_runtime/unithandler.lua` (Unit solo per il proprio team, eventi solo all'unità interessata, unità `destroyed` mai ricreate); Shard lo usa (lista `inactive` nella sua factory); `UnitHST = class(UnitHandler)` con la sola cache delle posizioni. In più `spring_lua/shard.lua`: un'unità che muore resta quella segnata `destroyed` finché l'engine la dà per morta (confermato dall'utente, 30 novembre). Ipotesi del coordinatore su `RaidHST` non riprodotta. Partita F: vince BARb al minuto 36,2; `UnitHandler` `sum` 3.522 ms (T23: 9.439) |
+| T25 | verificato (30 novembre): codice morto e duplicati tolti nel framework (`tracy`, `logRAM`, doppie `IsActive`/`Repair`/`CanCloak`); `GetUnitCommands(0)` spiegato; EmmyLua del framework a 0 errori e 0 warning (errori del repository da 19 a 15); `getUnitsInCylinder` non passa più il globale `team`; `Build` non scrive più il globale `timeout`. Partita F: nessun vincitore al tetto, 0 errori |
+| T26 | in corso (30 novembre): controlli della CI di BAR in locale |
+
+**Stato (28 novembre 2026)**: tutto su `shardST1`. Framework T1–T20 verificati (T17 timer `[Shard timer]`, T18 campo `kb=`, T20 righe `[Shard stats]`); `ShardMemStats` acceso da codice, `SHARD_TEAM_STATS` spento. Porting di STAI chiuso (S1–S27). T19 chiuso a metà e tenuto nel codice. **Nessun compito in corso; il prossimo sarà T21** (candidato: crash di `RaidHST`, «Da fare» punto 6). Domande aperte all'utente: T21 subito o dopo il rifacimento; `AttackHST` dentro il rifacimento del combattimento; criterio per «battere Barb».
+
+**Stato (30 novembre 2026)**: copia di lavoro riportata su `shardST1`. `shardST2` resta un branch sperimentale fuori dalla linea principale (vedi «Da fare» punto 7). Il framework si sistema un passo alla volta: **T21 verificato** (sopra; partita di prova 2 STAI contro 2 BARb, 30 minuti: zero righe `[Shard debug]`, nessun errore di `RaidHST`, STAI annientata al minuto 27; la modifica locale di `maphst.lua` chiama `buildT3`, che non esiste, e rompe `MapHST:Init`). Il crash di `RaidHST` («Da fare» punto 6a) aspetta T21, perché dipende anche da `OwnerDead`.
+
+**Decisioni dell'utente sul framework (30 novembre 2026)**
+
+- `maxInstances`: **4** per partita (era 2); per gli stress test si alza a mano nel codice (`loader/admission.lua`), basta così (sostituisce la richiesta del 25 novembre in «In sospeso»).
+- `SHARD_TEAM_STATS` acceso nel codice.
+- Interruttori di debug (`SHARD_MEM_STATS`, `TIMERS_ON`, `SHARD_TEAM_STATS`): **per ora restano accesi**, servono per il debug; si spengono nel branch per BAR.
+- Difetto di `OwnerDead` (punto 4 sotto): va sistemato, con un debug (T21). Le chiamate protette per singolo `OwnerDead` sono **temporanee**: si tolgono quando il lavoro è finito (Da fare, punto 8).
+- Shard di esempio (punto 3 sotto): rinviato a quando il framework è finito e definito.
+- Latenza in multiplayer (punto 1 sotto): rinviata a quando STAI e framework sono quasi finiti; l'utente deve preparare un ambiente apposito.
+- Scheduler: **senza budget**, per ora (corretta anche la decisione 8 di `CLAUDE.local.md`).
+- «Batte Barb»: **lo decide l'utente**, sì o no, guardando i risultati del pool di prove una volta impostato (sostituisce un criterio numerico fissato a priori; l'8 su 10 resta il suo riferimento).
+- `UnitTaken` consegnato come `UnitDead`: per ora va bene così.
+- `UnitHandler` sul modello di `UnitHST`: **sì, da fare** (Da fare, punto 10).
+- Crash di `RaidHST`: **messo da parte** (utente, 30 novembre); il debug di T21 resta acceso e raccoglie dati.
+- Dopo T22 si fa **T23, gli output in diretta** (utente, 30 novembre).
+- `CLAUDE.local.md` corretto il 30 novembre (decisioni 2, 6, 8; regole su percorsi, API, errori) e scritto nella copia dell'utente.
+- Ordine dei prossimi compiti: T21 (in corso) → **T22 `ordercodec`, limiti dell'engine** → **T23 debug in diretta**. Testi preparati sotto, in «Compiti preparati».
+- `ordercodec`, marcatore `65535` o byte di tipo: **deciso il 30 novembre: si tiene `65535`** (l'utente ha lasciato la scelta al coordinatore, criterio «semplicità»; misure in T22). Non blocca più la PR di STAI. Storia: Valutazione del coordinatore: `65535` funziona ed è provato; il byte di tipo serve solo se si prevedono altri tipi di record; da verificare il limite dell'engine sulla lunghezza di un messaggio (caso peggiore del codec: 20 record da 255 parametri e 255 unità, 16 + 20 × 1540 = 30.816 byte). **Prossimo punto (T22)**.
+
+**Prossimi passi del framework** (nessuno urgente)
+
+1. **Latenza in multiplayer**: rinviata finché l'utente non vuole montare SkyLobby; poi la scelta synced/unsynced come modalità predefinita.
+2. **Chiusura verso BAR**: vedi «Da fare» punto 2. In più: guida da spostare in `luarules/gadgets/ai/README.md`; per `AI_POLICY.md` qualche partita guardata dall'utente, con screenshot, più i numeri headless.
+4. **Errori dentro `UnitDead`** (trovato il 28 novembre, da valutare con l'utente): la `xpcall` di `loader/delivery.lua` avvolge tutto l'evento del modulo; in `Unit:UnitDead` (`shard_runtime/unit.lua`) un errore nell'`OwnerDead` di un behaviour salta gli `OwnerDead` successivi e lascia `self.behaviours` pieno.
+3. **Shard di esempio** (bassa priorità, impegno basso): non costruisce mex, non arriva mai ad attaccare, `PlacementHandler:GenerateSpiral` alloca circa 6 MB in un frame.
+
+**Decisioni dell'utente (24 novembre 2026)**
+
+- Nomi confermati: `ShardBasic`, `UnitHandler`.
+- `QueueActivation` e `Job` eliminati dalla proposta: idee da riprendere solo se servissero.
+- La `collect` del vecchio loader (rete di sicurezza ogni 121 frame e quella d'avvio) è rimessa esattamente com'era: **non riproporre di toglierla**.
+- `maxInstances`: un numero nostro, per partita, ora 2 (alla release 1 o 2).
+- Ordini: 20 per messaggio; niente spezzatura dei gruppi; oltre 20 in una chiamata l'ordine si perde (in teoria `GiveOrderArrayToUnitArray` lo evita, non verificato).
+- Pool di tabelle: nel framework (`tablepool.lua`), facoltativo.
+- Percezione: il framework non filtra; `PerceptionHandler` facoltativo; un'AI che bara è ammessa.
+
+**Da fare (ordine deciso dall'utente, 26 novembre 2026)**
+
+1. ~~Note per il metodo nuovo~~ (fatto il 26 novembre).
+2. **Branch per BAR** (decisione dell'utente, 26 novembre 2026, da confermare): due PR, una per il framework e una per STAI, a tempo debito. Senza `.ai-notes/`, commit riordinati; T19 dentro. `shardST1` resta il branch di lavoro. La PR di STAI (S20) non parte prima del 2 dicembre 2026 **e solo se STAI batte Barb: condizione imprescindibile (decisione dell'utente, 27 novembre 2026); senza, l'utente non chiede nessuna PR su BAR**. Criterio di «battere Barb» (modalità, mappe, numero di partite): da definire con l'utente, e si misura con il banco di prova headless (area 6 delle osservazioni).
+3. **Debug dell'esecutore in diretta**: output nel terminale durante la partita, righe `[Shard timer]` e `[AI Loader]` evidenziate, riepilogo a fine partita; con `run_engine_game.sh` e `.ai-notes/tools/` (oggi lo script filtra solo a partita finita e delle righe `[Shard timer]` stampa solo il numero).
+4. **Raddrizzare STAI un modulo alla volta**, ogni modulo con il suo behaviour. Primo: `BuildingsHST` + `BuildersBST` da zero; l'utente lo studia dalla settimana del 30 novembre; **non iniziare senza il suo ok esplicito**. Idea da valutare: modulo dei posti per alleanza (mappa delle celle libere) a cui i costruttori chiedono «costruisci questo lì».
+5. **Aperti dal porting, da decidere con l'utente**: ~~tetto di unità per messaggio e marcatore 65535 o byte di tipo in `ordercodec.lua`~~ (chiuso il 30 novembre: `65535`, tetti attuali, misure in T22); `UnitHandler` sul modello di `UnitHST`; latenza in multiplayer (rinviata finché non c'è SkyLobby).
+6. **Compiti candidati dalle diagnosi del 28 novembre** (area 6 delle osservazioni; si scrivono solo con l'ok dell'utente): (a) crash di `RaidHST:SquadsTargetPrevent` con posizione `nil`, più `frontDist` mai aggiornato e lo stesso controllo mancante in `AttackHST:SquadsTargetPrevent`: low, Sonnet 5.5; (b) costo di `AttackHST:SquadsTargetAttack` (un `PathTest` per squadra e per blob) e il confronto ID/booleano: dentro il rifacimento del combattimento.
+
+7. **`shardST2`, branch sperimentale (decisione dell'utente, 30 novembre 2026)**: resta dov'è, fuori dalla linea principale. Un commit sopra `shardST1`: `fea360e36b` («economy zone on the grid, search budget, next job at UnitFinished, assist constructions», `BuildingsHST` e `BuildersBST`). Risultati e idee si registrano qui **solo quando l'utente lo dice**. **Prima di ogni «esegui» la copia di lavoro dev'essere su `shardST1`** (il 30 novembre era rimasta su `shardST2`, e `shardST1` locale era indietro di 8 commit).
+8. **Togliere le chiamate protette temporanee di T21** in `Unit:UnitDead` quando il lavoro sul framework è finito (richiesta dell'utente, 30 novembre 2026). Il debug resta, disattivato secondo la regola dell'utente.
+9. ~~Modifica locale non committata in `STAI/maphst.lua`~~: era una prova dell'utente (`self:buildT3()`); tolta il 30 novembre dal coordinatore su richiesta dell'utente, file tornato uguale a `shardST1`.
+10. **`UnitHandler` sul modello di `UnitHST`** (ok dell'utente, 30 novembre 2026): T24. Decisioni dell'utente: a) niente broadcast degli eventi, solo all'unità interessata; b) `Unit` solo per le unità del proprio team; c) cache delle posizioni in STAI (`UnitHST` sottoclasse); d) lista `inactive` nella `BehaviourFactory` di Shard. Ipotesi del coordinatore: `UnitHST` ricrea un'unità morta se arriva un evento dopo `UnitDead`, possibile causa del crash di `RaidHST`.
+12. **Nota eventuale, non un compito (utente, 30 novembre 2026)**: partite con la grafica e debug visibile in diretta. Idea: l'esecutore chiede prima di ogni partita «headless o con grafica?»; `run_engine_game.sh` con un'opzione per `spring` (grafica, velocità normale) e una per scrivere l'output in diretta anche su file, che l'utente segue con `tail -f` in un terminale integrato di VSCodium (l'esecutore non mostra l'output mentre gira). Da riprendere solo se l'utente lo chiede.
+11. **Errore di `STAI/cleanhst.lua:28`** (visto in T23, partita F, frame 71240, una volta a fine partita): in `CleanHST:UnitDead` `GetUnitByID` del pulitore (`self.dirt[unit:ID()]`) restituisce `nil` e la riga dopo lo usa (`attempt to index local 'executer'`). Ipotesi dell'esecutore: il pulitore è morto prima dell'unità da pulire e la voce in `dirt` è rimasta. **Solo registrato** (utente, 30 novembre): non occuparsene ora.
+
+**Piano deciso dall'utente (30 novembre 2026)**: si arriva a T26 sul framework e si riesporta il documento di progetto (fatto il 30 novembre, con le decisioni di T22, T24 e lo stato). Poi **si passa a STAI**, lavorando in modo deciso: STAI potrebbe chiedere altro lavoro sul framework. **In attesa**, finché il framework non è chiuso con certezza: tutto il rapporto con BAR (branch pulito, PR, prove per `AI_POLICY.md`, guida in `luarules/gadgets/ai/README.md`, chiamate protette temporanee di T21, interruttori di debug spenti) e lo Shard di esempio.
+
+**Compiti preparati (30 novembre 2026, da copiare in `handoff.md` quando tocca)**
+
+*T25 — pulizia del framework (Sonnet 5.5, impegno medium).* Solo framework (`shard_runtime/`, `ShardAILoader.lua`); STAI e `Shard/` non si toccano; commit «Shard …».
 1. `shard_runtime/unit.lua`: codice morto (`if tracy and not tracy`, i `tracyZoneBeginMem`/`tracyZoneEndMem` vuoti e le loro chiamate, `logRAM`/`lastGCinfo`, i 2 errori EmmyLua). Le righe di debug commentate restano (stile dell'utente). Il blocco `TEMPORARY (T21)` e `SHARD_DEBUG_UNIT` restano.
 2. `shard_runtime/spring_lua/unit.lua:220` (`FIXME: Why am I receiving 0 count?`): capire, correggere o spiegare in un commento.
 3. `shard_runtime/shard_null/game.lua:33, 37` (`@TODO: Implement core lua IO`): implementare se serve ai test, altrimenti un commento che dice che `shard_null` non lo fa.
@@ -35,1702 +195,88 @@ Solo framework (`shard_runtime/`, `ShardAILoader.lua`); STAI e `Shard/` non si t
 5. Altro codice morto o duplicato trovato nel framework: elencalo nei risultati, togli solo ciò che è chiaramente morto.
 6. Prove: `lx test`, `run_engine_tests.sh`, StyLua, EmmyLua; una partita `f_stai_vs_barb.txt` (tetto 40 minuti): nessun errore nuovo.
 
-## Risultati
-
-### T25 (agente locale, 30 novembre 2026)
-
-**Fatto**: pulizia del framework. Commit `c2462714b3` «Shard runtime: remove dead code and clear the framework's EmmyLua diagnostics» (14 file in `shard_runtime/`; `ShardAILoader.lua`, STAI e `Shard/` non toccati). Un solo commit: i pezzi si sovrappongono negli stessi file.
-
-**1. `unit.lua`**: tolti `tracyZoneBeginMem`/`tracyZoneEndMem`, il blocco `if tracy and not tracy`, `logRAM`/`lastGCinfo`. Le chiamate esistevano solo come righe commentate, lasciate. Blocco T21 e `SHARD_DEBUG_UNIT` intatti.
-
-**Lo stesso codice altrove** (dava errori EmmyLua anche lì):
-- `aibase.lua`: tolto tutto il blocco `if tracy` (metodi `AIBase:tracyZone*`, mai chiamati in AI, loader, spec e test; `tracyZoneBeginMem` usava un `fname` non definito).
-- `shardai.lua`: tolti gli helper di memoria (`logRAM` sempre `false`). **Resta la zona Tracy attorno all'`Init` di ogni modulo** (`tracy.ZoneBeginN`/`ZoneEnd`, se `tracy` esiste). Spariscono le due righe di log «Enabled Tracy support for …».
-
-**2. `GetUnitCommands(0)`**: spiegato in un commento, comportamento invariato. Per l'engine un conteggio 0 chiede la **lunghezza della coda** (un numero; forma deprecata, vedi `Spring.GetUnitCommandCount`), non una lista: i chiamanti indicizzano il risultato, quindi il wrapper dà una lista vuota. Oggi nessun chiamante passa 0 (`bomberhst` non passa niente → 1; `engineerbst` passa 1), e non ne ho visti nei commit controllati (`087bb5422f` e il precedente, `237626f32f`): chi lo passasse non è accertato. Nella partita la riga «received 0» non è comparsa.
-
-**3. `shard_null/game.lua`**: nessun test legge file; i due `@TODO` sono ora commenti («shard_null reads no files»).
-
-**4. EmmyLua 0.24.0**, file del framework (`shard_runtime/`, `ShardAILoader.lua`):
-
-| | errori | warning | hint |
-|---|---|---|---|
-| framework prima | 4 | 55 | 535 |
-| framework dopo | 0 | 0 | 529 |
-| STAI prima / dopo (non toccata) | 4 / 4 | 351 / 353–354 | 459 / 459 |
-| Shard prima / dopo (non toccata) | 1 / 1 | 80 / 80–81 | 70 / 70 |
-
-- Errori del repository: da 19 a 15.
-- I 4 errori erano `fname` (`aibase.lua`), `logRAM` due volte (`unit.lua`) e `team` (`spring_lua/game.lua`).
-- Due warning erano scritture o letture di globali non volute: `game:getUnitsInCylinder` passava il globale `team`, mai definito (ora non lo passa: stesso risultato, **le unità di tutti i team**); `ShardUnit:Build` scriveva il globale `timeout = 2000`, che `SyncOrder` ignora (tolto, con il quinto argomento).
-- Il resto sono annotazioni di tipo. Con `---@diagnostic`: i tre costruttori `class()` in `spring_lua/shard.lua`, le globali volute di `ShardAI:Prepare`, due controlli in `unit.lua`. L'annotazione `---@class ShardAI` è stata provata e scartata: stacca la classe da `AIBase` e aggiunge decine di warning.
-- L'uscita di EmmyLua non è stabile (come in T24): fra esecuzioni sullo stesso albero cambiano il totale e il file a cui è attribuito `global-in-non-module`. Le differenze di STAI e Shard sono di questo tipo, per quanto si vede dal confronto dei messaggi. Il framework è a 0/0 nelle ultime due esecuzioni.
-
-**5. Altro codice morto o duplicato**
-- Tolto: seconde definizioni identiche di `Behaviour:IsActive`, `ShardUnit:Repair` (`spring_lua` e `shard_null`) e `ShardUnitType:CanCloak` (definita tre volte); i tre rami `if m == nil` dentro cicli `ipairs` in `shardai.lua`.
-- Lasciato, solo elencato:
-  - `api.lua` e `spring_lua/fakeapi.lua` hanno `Position` e `vectorFloat` uguali; in `api.lua` c'è anche un lungo blocco di documentazione commentata.
-  - Blocchi commentati: vecchie `FactoryWait`/`FactoryUnWait`/`GetUnitCommands` in `spring_lua/unit.lua`, gran parte di `map:TestPath`, la coda di `game:GetResources`.
-  - Metodi senza chiamanti nel repository, ma **API pubblica** per le AI: molti in `spring_lua/unit.lua`, `unittype.lua`, `damage.lua`, `map.lua` (fra cui `SaveTable`) e `game.lua` (fra cui `StartTimer`/`StopTimer`, `ConfigFolderPath`, `ReadFile`); i gemelli in `shard_null/`; `Behaviour:YieldControlOfUnit`/`RequestControlOfUnit`/`RecalculatePriority`.
-  - `map:RequestPath` e i percorsi: non toccati.
-  - `Shard/behaviour.lua` ha la stessa doppia `IsActive` (fuori dal compito).
-
-**6. Prove**
-- `lx test`: 2861 successi, 0 falliti, 1 pending. Nessuna spec nuova: non c'è logica nuova. `.emmyrc.json` ripristinato.
-- `run_engine_tests.sh`: `RESULT: ok`, 6 file per lato.
-- StyLua 2.5.2 pulito sui file toccati.
-- Partita F (`f_stai_vs_barb.txt`, tetto 40 minuti, `-T`): **nessun vincitore** al tetto (f=72030; in T24 vinceva BARb al minuto 36,2; le partite non sono deterministiche). Errori `[AI Loader]` 0, righe `[Shard debug]` 0, `[Shard unit]` 0, nessun traceback; le righe di errore che ho visto vengono da engine, LuaUI e shader in headless. Relay: 7794 messaggi, 31494 ordini, 26 rifiutati. `UnitHandler`: 111486 chiamate, max 49,1 ms, avg 0,066 ms, somma 7410,5 ms, 14 spike.
-- Non provato in gioco da una persona.
-
-### T24 (agente locale, 30 novembre 2026) — verificato dal coordinatore (cambio a `spring_lua/shard.lua` non nominato dal compito: giustificato dalla prova nell'engine, **da confermare dall'utente**)
-
-**Fatto**: `UnitHandler` nel runtime (`shard_runtime/unithandler.lua`); Shard lo usa; `UnitHST = class(UnitHandler)` con la sola cache delle posizioni.
-
-**Commit**
-- `45c1077fb3` «Shard unithandler: …»
-- `5a78873bb5` «Shard example: …»
-- `5712b04744` «STAI unithst: …»
-
-(Le annotazioni di tipo chieste da EmmyLua sono entrate con un fixup nel primo e nel terzo commit, prima del push.)
-
-**Da approvare: un cambio al framework che il compito non nomina, in `spring_lua/shard.lua`** (nel primo commit). Il segno `destroyed` da solo non bastava.
-- **Ordine nel loader**: `UnitDestroyed` consegna `UnitDead` e **poi** `UnitDied` mette `destroyed`: `OwnerDead` arriva sempre all'unità che muore.
-- **Prova nell'engine** (`recoil_2026.09.03`, gadget temporaneo non committato: un `armpw` distrutto, poi `AddUnitDamage` ogni frame): per tutti i 30 frame osservati il morto resta `ValidUnitID == true`, `GetUnitIsDead == true`, e un `UnitDamaged` con il morto come `attacker` arriva alla parte unsynced.
-- **Conseguenza**: il loader chiama `shardify_unit(attackerId)`, che con `destroyed` e ID valido creava un `ShardUnit` nuovo **senza segno** al posto di quello marcato (e `ExpireDeadUnits` non lo toglieva più dalla cache).
-- **Correzione**: se l'unità in cache è `destroyed` e `GetUnitIsDead` è vero, resta quella. Un ID passato a un'unità viva dà un `ShardUnit` nuovo, come prima. Ho aggiunto `GetUnitIsDead` allo `Spring` finto di `shard_ai_loader_unsynced_spec.lua`.
-
-**Sull'ipotesi del coordinatore** (evento dopo `UnitDead` che ricrea l'unità in `UnitHST`): **non riprodotta**. Il vecchio `UnitHST` ricreava solo l'unità soggetto dell'evento; nella prova il danno dato al morto non ha prodotto `UnitDamaged` e non ho visto `UnitIdle` (provata una sola unità, ferma, senza ordini). Il nuovo codice blocca quel percorso comunque. Il crash di `RaidHST` non è dimostrato risolto.
-
-**Come si usa il modulo** (per la guida)
-- Facoltativo, ambito `"team"`: in `modules.lua`, `shard_include("unithandler")` e `UnitHandler` nella lista; oppure una classe `class(UnitHandler)`, dopo lo stesso include.
-- Serve la `BehaviourFactory` dell'AI (`Init`, `AddBehaviours(unit)`): decide lei quali unità hanno behaviour. Un'unità senza behaviour non riceve `Update` né eventi.
-- Un `Unit` solo per le unità del proprio team, in `self.ai.<internalName>.units[unitID]`; ogni evento va solo al `Unit` interessato. Un'unità `destroyed` non si ricrea; `UnitDead` non crea mai un `Unit`.
-- Per estenderlo: `UpdateUnit(unit)` (l'`Update` di una unità) e `AIRepresentation(engineUnit)` (il suo `Unit`, o `nil`).
-
-**Scelte e differenze**
-- `UnitHST` ridefinisce `UpdateUnit` (cache, poi quello del framework; senza posizione niente `Update`, come prima) e `UnitCreated` (cache prima che i behaviour sentano la creazione, come prima).
-- Le unità altrui non hanno più `x, y, z` in STAI. STAI legge quei campi solo in `AttackerBST` e `RaidBST`, sulle proprie unità; per le altre usa `GetPosition`/`GetRawPos`.
-- `UnitDead` su un'unità mai vista non crea più `Unit` e behaviour per dar loro `OwnerDead`.
-- Con a) il ramo `else` di `Unit:UnitDead` non è più raggiunto dal framework: **lasciato com'è**, con il controllo di T21.
-- Shard: nessun suo behaviour ridefinisce gli eventi delle altre unità, quindi senza broadcast non perde nulla. La lista `inactive` è in `Shard/behaviourfactory.lua`, copiata com'era (righe commentate comprese).
-- `STAI/test.lua` e `Shard/test.lua` chiamano `UnitHandler()`: non li carica nessuno, non toccati. In STAI il nome ora esiste (dal runtime).
-
-**Prove**
-- `lx test`: 2861 successi, 0 falliti, 1 pending. Spec nuove: `unithandler_spec` (evento dopo `UnitDead` con il vero `UnitDied` del loader, unità non nostra, unità senza behaviour, `OwnerDead` al morente, ID riusato, morte di un'unità mai vista), `shard_spec` (`shardify_unit`), `Shard/behaviourfactory_spec`, `STAI/unithst_spec` (cache).
-- `run_engine_tests.sh`: `RESULT: ok`, 6 file per lato (nuovo `test_unithandler.lua`: i quattro casi del compito e `shardify_unit` sul morente; unità e `Spring` finti, la prova con unità vere è quella sopra).
-- StyLua 2.5.2 pulito sui file toccati.
-- EmmyLua 0.24.0: 19 errori come nella base. Nei file toccati gli avvisi passano da 17 a 6. **Il totale non è stabile**: sullo stesso albero 22979 e 23316 avvisi in due esecuzioni (base, un'esecuzione: 23443).
-
-**Partita F** (`f_stai_vs_barb.txt`, tetto 40 minuti): **vince BARb (ally 0) al minuto 36,2**. Errori `[AI Loader]` 0 (l'errore di `cleanhst.lua:28` non si è visto, non è corretto), righe `[Shard debug]` 0, `[Shard unit]` 0, nessun traceback. Relay: 5478 messaggi, 17958 ordini, 21 rifiutati.
-
-| `UnitHandler` | frame | `calls` | `max` ms | `avg` ms | `sum` ms | `spikes` |
-|---|---|---|---|---|---|---|
-| T23 | 71361 | 102146 | 40,7 | 0,092 | 9438,6 | 9 |
-| T24 | 65217 | 80127 | 21,8 | 0,044 | 3522,5 | 3 |
-
-Una partita per parte, di durata e andamento diversi: il calo è atteso (niente `Unit` né cache per le unità altrui), ma la misura non lo isola.
-
-**Partita D** (`d_shard_vs_simpleai.txt`, 5 minuti): 0 errori `[AI Loader]`, 0 `[Shard debug]`. T23 non l'aveva giocata: ho rigiocato anche la base (`1bd5792fb2`, file di `luarules/gadgets/ai` ripristinati dopo).
-
-| D | partite | ordini | rifiutati | unità Shard a fine | mex | `UnitHandler` `sum` ms |
-|---|---|---|---|---|---|---|
-| base | 5 | 439–443 | 0 | 9–14 | 0 | 131–144 |
-| T24 | 4 | 440–443 | 0 | 11–14 | 0 | 131–150 |
-| T24, la prima | 1 | 156 | 0 | 18 | 1 | 157 |
-
-La prima partita di T24 è l'unica con un mex e con molti meno ordini. Ipotesi, non verificata: negli altri casi i circa 440 ordini sono il mex ritentato.
-
-### T23 (agente locale, 30 novembre 2026) — verificato dal coordinatore (il gadget di partita chiude l'engine a `GameOver`: scostamento accettato, serve al riepilogo)
-
-**Fatto**, solo in `.ai-notes/tools/`; framework e STAI non toccati.
-
-- `run_engine_game.sh`: uso `[-T] [-a] [-g REGEX] <startscript> <minutes>` (nell'intestazione). In diretta segue la console dell'engine (`tail -f` + `awk`, con `mawk -W interactive`); toglie il timestamp, tiene il frame; stampa anche le righe di continuazione (traceback). Colori solo su terminale. Ctrl+C: SIGTERM all'engine (SIGKILL dopo 10 s), poi il riepilogo.
-  - `-T` niente righe `[Shard timer]` (restano contate); `-a` tutto; `-g REGEX` **aggiunge** al filtro le righe che combaciano (non lo restringe).
-  - Gli avvisi `IsPathOnSpinningDisk` (più di 100, dal write dir temporaneo) contengono «Error»: non sono stampati né contati.
-  - L'infolog vecchio si cancella prima di partire solo nel write dir temporaneo.
-- `engine_game_gadget.lua`: a `GameOver` scrive le righe `SUMMARY` e `[SHARD-GAME] GAME OVER frame … minute … winning ally teams: …`, poi **chiude l'engine** (`quitforce` dopo 30 update): senza, la partita continuava fino al tetto. I nomi dei vincitori vengono dalle righe `[Shard stats]` (il synced non ha il nome corto di BARb); con `SHARD_TEAM_STATS` spento resta solo il numero dell'ally team.
-- Startscript `f_stai_vs_barb.txt` e `g_2stai_vs_2barb.txt`: modoptions del riferimento, cambia solo `debugcommands`; testata come A (`FixedRNGSeed=1`), spettatore. Team pari BARb (ally 0), dispari STAI (ally 1). In T21 non ho trovato uno startscript con Barb salvato in `.ai-notes/tools/`.
-
-**Prove** (`recoil_2026.09.03`)
-
-| prova | esito |
-|---|---|
-| A, 5 minuti | uscita 0, 13 s; «no winner within the time limit of 5 minutes» |
-| F, tetto 40 minuti | uscita 0, 87 s; finita da sola: **vince BARb (ally 0) al minuto 39,6** |
-| G, Ctrl+C dopo 25 s (`timeout -s INT`, con `-T`) | uscita 130, riepilogo stampato, nessun processo né gadget rimasto; 0 righe timer in diretta, 1 contata |
-| colori (finto terminale con `script`), `-a`, `-g` | errori rossi e timer ciano; `-a` 1710 righe in 1 minuto; `-g` mostra la riga `GameID` |
-
-Il giallo di `[Shard debug]`/`[Shard unit]` non si è visto: nessuna riga di quei tipi. Ctrl+C premuto a mano non provato. Dopo Ctrl+C l'engine non scrive i riepiloghi del loader (errori, timer, `[Shard stats] summary`): il riepilogo dello script dice quante righe ci sono e usa l'ultima `[Shard stats]` periodica. La partita G non è stata giocata fino in fondo.
-
-**Estratto in diretta (F)**
-```
-[f=0070610] [Shard timer] frame=70610 ai=STAI team=1 ally=1 scope=team module=UnitHandler behaviour=BuildersBST call=Update ms=19.8 kb=9.2
-[f=0071240] [AI Loader] error in STAI team 1, UnitDead: [string "luarules/gadgets/ai/STAI/cleanhst.lua"]:28: attempt to index local 'executer' (a nil value)
-	[string "luarules/gadgets/ai/shard_runtime/shardai.lua"]:412: in function '?'
-	[…]
-[f=0071361] [SHARD-GAME] SUMMARY team 0 -: units 486, factories 5, mexes 68, metal 4536, energy 9484, aiHostPlayer nil
-[f=0071361] [SHARD-GAME] SUMMARY team 1 STAI: units 0, factories 0, mexes 0, metal 500, energy 500, aiHostPlayer 0
-[f=0071361] [SHARD-GAME] GAME OVER frame 71361 minute 39.6 winning ally teams: 0
-```
-
-**Riepilogo (F)** (timer: 32 nomi, qui i primi)
-```
-engine exit status: 0 after 87 s
-[SHARD-GAME] 121, [AI Loader] 46, [Shard debug] 0, [Shard unit] 0, [Shard stats] 81, [Shard timer] 17,
-[Shard timer summary] 33, Shard relay 2, error lines 10
-Shard relay: 6921 messages, 31328 orders given, 14 orders rejected; 5900 groups given
-[AI Loader] STAI team 1, UnitDead: 1 times, frames 71240 to 71240: …/STAI/cleanhst.lua:28: attempt to index local 'executer' (a nil value)
-name=UnitHandler calls=102146 max=40.7 avg=0.092 sum=9438.6 spikes=9
-name=AttackHST   calls=7930   max=1.6  avg=0.236 sum=1872.7 spikes=0
-name=TargetHST   calls=7930   max=1.6  avg=0.164 sum=1299.8 spikes=0
-[Shard stats] f=71361 team=0 ally=0 ai=BARb metal=+358286/-352665 energy=+6312039/-5981722 dmg=488343/244070 units=689/203/290
-[Shard stats] f=71361 team=1 ally=1 ai=STAI metal=+145983/-144952 energy=+5393734/-5145410 dmg=231532/502326 units=537/537/123
-winner: ally team 0 (team 0 BARb) at minute 39.6
-```
-(Le prime due righe sono compattate qui; le «error lines» comprendono gli errori di LuaUI e shader dell'avvio headless.)
-
-**Trovato in partita, non corretto**: `STAI/cleanhst.lua:28`, `CleanHST:UnitDead`: `GetUnitByID` del pulitore (`self.dirt[unit:ID()]`) restituisce `nil` e la riga dopo lo usa. Ipotesi dalla sola lettura: il pulitore è morto prima dell'unità da pulire e la voce in `dirt` è rimasta. Una occorrenza, a fine partita.
-
-### T22 (agente locale, 30 novembre 2026) — verificato dal coordinatore (gadget dei test in `.ai-notes/tools/` esteso fuori dal compito: scostamento accettato, serve per i test di rete)
-
-**Esito**: il caso peggiore (30.816 byte) passa e si decodifica identico. Il limite dell'engine è **65.528 byte** per messaggio Lua: il caso peggiore ne usa il 47%. **Consiglio: tenere il marcatore `65535`.** Codec e framework non modificati.
-
-**Commit**: `ff2fe04b41` («Shard ordercodec: …», solo `luaui/Tests/shard/test_ordercodec_limits.lua`); `3e42513388` («Handoff: …», **scostamento**: `.ai-notes/tools/engine_tests_gadget.lua`, non nominato dal compito). Il gadget eseguiva solo test sincroni; per un giro di rete vero un file di test può ora aggiungere `network = { send, receive, done }`, con scadenza al frame 40 (la partita headless finisce verso il frame 60).
-
-**1. Limiti per messaggio** (engine `2026.09.03`, sorgente di Recoil al tag `2026.09.03`, commit `8688dcc269`; percorsi sotto `rts/`)
-
-| domanda | risposta | sorgente |
-|---|---|---|
-| percorso | `SendLuaRulesMsg` → `SendLuaMsg` → server: controlla il `playerNum` e fa `Broadcast` → ogni client → `HandleLuaMsg` → `RecvLuaMsg` | `Lua/LuaUnsyncedCtrl.cpp:3853-3863`; `Net/Protocol/BaseNetProtocol.cpp:438-449`; `Net/GameServer.cpp:1332-1347`; `Net/NetCommands.cpp:1008-1033`; `Lua/LuaHandle.cpp:2449-2494` e `2369-2389` |
-| lunghezza massima | pacchetto ≤ 65.535 byte (lunghezza U16); intestazione dell'engine 7 byte (ID messaggio 1, lunghezza 2, giocatore 1, script 2, modo 1) → **messaggio Lua ≤ 65.528 byte** | `BaseNetProtocol.cpp:440-445`; `NetCommands.cpp:1027`; `BaseNetProtocol.cpp:660` (tipo -2) con `System/Net/ProtocolDef.cpp` (`PacketLength`) |
-| oltre il limite | **errore Lua** nel chiamante, `SendLuaRulesMsg() packet error: [BaseNetProto::SendLuaMsg] maximum packet-size exceeded`; non parte niente, nessun troncamento o disconnessione | `BaseNetProtocol.cpp:444-445`; `LuaUnsyncedCtrl.cpp:3860-3861` |
-| trasporto UDP | spezzato in chunk di 254 byte e ricomposto: nessun altro tetto per messaggio nelle parti lette | `System/Net/UDPConnection.cpp:28`, `720-764`, `616-681` |
-| frequenza sui messaggi Lua | nessun limite specifico per i messaggi Lua | (assente nel percorso sopra) |
-| banda per giocatore, in ingresso al server (tutti i pacchetti non-AI, Lua compresi) | config: picco 32.768 B, sostenuta 2.048 B/s, 64 pacchetti/s (usati solo per il costo minimo di 32 B a pacchetto), 512 pacchetti in attesa. **In questa versione conta solo il picco**: `bandwidthUsage` si legge da una copia e non si riscrive, quindi riparte da 0 a ogni giro del server (sonno 5 ms). Passati 32 KiB in un giro, il resto **aspetta** il giro dopo; **niente scarti** | `System/GlobalConfig.cpp:37-58`; `Net/GameServer.cpp:260`, `2063-2135` (copia 2065-2067, riscritto solo `numPacketsSent` 2119-2120); `70`, `2779-2788` |
-| banda in uscita, UDP (client → server e server → ogni client) | `LinkOutgoingBandwidth` 64 KiB/s: l'invio rallenta, non scarta | `GlobalConfig.cpp:37-39`; `UDPConnection.cpp:726-728`, `955` |
-
-**Attenzione**: il «non si riscrive» è lettura del codice (in tutto `rts/` non c'è un'assegnazione a quel campo), e la raffica sotto è coerente. Se l'engine lo correggesse, varrebbero 2.048 B/s sostenuti e, con il picco superato, lo **scarto** dei pacchetti oltre i 512 in attesa. La quota è del giocatore host, quindi di **tutte le sue AI insieme** e dei suoi altri pacchetti. In T21 2 STAI hanno mandato 7163 messaggi in 30 minuti; i byte non li ho misurati. Da ricontrollare a ogni cambio di engine.
-
-**2. ID di unità**: `MAX_UNITS = 32000` (`Sim/Misc/GlobalConstants.h:114`); il pool degli ID è solo `[0, 31999]` (`Sim/Units/UnitHandler.cpp:124-125`); un ID esplicito passa solo se sta nel pool ed è sotto `MaxUnits()` (`UnitHandler.h:34-43`, `Sim/Units/UnitLoader.cpp:94`), e i limiti per team sono tagliati su `MAX_UNITS` (`Sim/Misc/TeamHandler.cpp:46`, `75`). `static_assert(MAX_UNITS + MAX_FEATURES < 65535)` (`GlobalConstants.h:118-119`): **65535 non può essere un'unità e U16 basta**, anche se il tetto venisse alzato rispettando l'assert.
-
-**3. Test con l'engine** (`run_engine_tests.sh`: `RESULT: ok`, 5 file per lato)
-- Caso peggiore: 20 gruppi × (255 parametri, 255 unità) = **30.816 byte**. Costruito e dato al relay nei due lati; poi spedito con `SendLuaRulesMsg`, arrivato **byte per byte identico** e ridecodificato: 20 chiamate, cmdID, opzioni, parametri e unità uguali, 0 rifiutati. Il relay è il `relay.lua` vero, caricato con uno `Spring` che registra gli ordini (unità finte): `GiveOrderToUnitArray` dell'engine con 255 unità e 255 parametri **non** è stato provato.
-- 65.528 byte: arriva intero e identico. 65.529, 65.536 e 200.000: errore Lua (testo sopra) e niente arriva (il messaggio di fine, spedito dopo, arriva subito dopo quello da 65.528).
-- I due messaggi lunghi nello stesso frame producono `Warning: Bandwidth limit was reached for ~TestRunner [packets delayed, …]`, e arrivano lo stesso, in ordine.
-- Prove temporanee, non committate: **600 messaggi da 1.000 byte** in un frame: tutti arrivati, in ordine, nello stesso frame di simulazione, 18 avvisi di ritardo in quell'esecuzione, nessun `Waiting packet limit`. Un test di rete che non finisce risulta `FAILED` al frame 40.
-- **Non provato**: la rete UDP. In headless client e server sono nello stesso processo (connessione locale), quindi chunk e `LinkOutgoingBandwidth` sono solo letti. Il limite del server sì: il suo ciclo vale anche per la connessione locale.
-- `lx test`: 2841 successi, 0 falliti, 1 pending. StyLua pulito sul test nuovo. EmmyLua: 19 errori come in T21, 0 diagnostiche sul file nuovo.
-
-**4. `65535` o byte di tipo** (n parametri, k unità)
-
-| | ordine singolo | gruppo |
-|---|---|---|
-| oggi (`65535`) | 8 + 4n | 10 + 4n + 2k |
-| byte di tipo (il gruppo perde il campo `unitID`) | 9 + 4n | 9 + 4n + 2k |
-
-**Consiglio: tenere `65535`.**
-- **Costo**: il byte di tipo aggiunge 1 byte a ogni ordine e ne toglie 1 a ogni gruppo. Gli ordini singoli sono il record normale. In assoluto è poco in entrambi i casi.
-- **Chiarezza**: è il punto a favore del byte di tipo. Con il marcatore la regola sta in una costante, un commento e un `if` nel relay, ed è già testata.
-- **Estensione**: il marcatore non chiude la strada: tutti i valori da 32000 in su non sono unità, quindi un altro tipo di record può usare `65534`. Se i tipi diventassero parecchi, allora conviene il byte di tipo (versione 3).
-- **Compatibilità**: non distingue le due scelte. Outbox e relay vengono dallo stesso archivio del gioco, uguale per tutti i client e per i replay; il byte di versione c'è già e il relay rifiuta le altre versioni. Cambiare più avanti costa quanto cambiare ora.
-
-**Domande**
-1. Va bene la modifica al gadget dei test in `.ai-notes/tools/`?
-
-### T21 (agente locale, 30 novembre 2026) — verificato dal coordinatore (spec del loader aggiornati fuori dal compito: scostamento accettato, servivano per le statistiche accese)
-
-**Commit**: `3ba109cc0f` («Shard admission, teamstats: …»), `e01a3bf835` («Shard unit: …»). `maphst.lua` non toccato e non committato.
-
-**A.** `MAX_INSTANCES_PER_AI_TYPE = 4` con la riga per gli stress test; `SHARD_TEAM_STATS = true`. Nello stesso commit gli **spec del loader** (non nominati dal compito): con le statistiche accese lo `Spring` finto non aveva `GetAIInfo`/`GetTeamStatsHistory` (decine di test in errore, non solo i 6 visti in T20), e i test del limite presumevano 2. Ora i test della regola forzano 2, un test nuovo fissa il 4 del codice, nello spec synced le squadre STAI sono cinque.
-
-**B. `Unit:UnitDead`** (`unit.lua`)
-- Ogni `OwnerDead` in un `xpcall` a parte, senza allocazioni nel percorso senza errori (upvalue invece di una closure); timer invariati; `self.behaviours = nil` sempre. Il blocco temporaneo è uno solo, sotto `-- TEMPORARY (T21)`: per toglierlo si cancella fino alla fine di `ProtectedOwnerDead` e in `UnitDead` si torna a `v:OwnerDead()`.
-- Ramo `else`: con `self.behaviours == nil` esce (resta).
-- Debug: `SHARD_DEBUG_UNIT = true` in testa. `[Shard debug] OwnerDead error: frame= unit= name= behaviour= error=` a ogni errore; `[Shard debug] dead unit got UnitDead: frame= unit= event_unit=` **una volta per coppia**, senza riepilogo: secondo la lettura del codice il caso è raro (sotto), quindi le righe con gli ID servono più di un contatore.
-- In più: `[Shard unit] error in OwnerDead of <behaviour>: <traceback>`, una volta per behaviour e messaggio, **anche a debug spento**: questi errori non arrivano più al loader, quindi non sono nel suo riepilogo.
-- **Caso 2, lettura del codice**: con STAI non mi risulta raggiungibile. `UnitHST:UnitDead` chiama solo `u:UnitDead(u)`, cioè il ramo della propria morte, e poi toglie l'unità. Al ramo `else` arriva il `UnitHandler` di Shard (`Shard/unithandler.lua`), che però toglie l'unità da `myActiveUnits` nella stessa chiamata.
-
-**C. Prove** (in un **worktree pulito** dei due commit, per non toccare `maphst.lua`)
-- `run_engine_tests.sh`: `RESULT: ok`, 4 test per lato, compreso il nuovo `luaui/Tests/shard/test_unit_dead.lua` (i due casi). Nel lato synced non c'è il traceback: il test lo chiede solo dove c'è. Con il vecchio `unit.lua` il test fallisce sui due lati.
-- `lx test`: 2841 successi, 0 falliti, 1 pending. Aggiunti due spec in `unit_spec.lua`, che falliscono con il vecchio `unit.lua`.
-- StyLua 2.5.2 pulito sui file toccati. EmmyLua 0.24.0 (nel repository principale): 19 errori, nessuno nuovo (in `unit.lua` restano i 2 di `logRAM`); `test_unit_dead.lua` ha 5 warning (4 `unnecessary-assert`, 1 `unnecessary-if`).
-
-**Partita**: 2 STAI (team 0, 2) contro 2 BARb `stable` (team 1, 3), Comet Catcher Remake 1.8, `neverend`, 30 minuti, `recoil_2026.09.03`. Una sola partita.
-
-| | numero |
-|---|---|
-| righe `[Shard debug]` (errori in `OwnerDead` / unità morta che riceve `UnitDead`) | **0** (0 / 0) |
-| righe `[Shard unit]` | 0 |
-| errori `[AI Loader]` (nessun riepilogo errori) | 0 |
-| errore di `RaidHST` (`gridhst.lua:123`) | non comparso |
-| morti di unità STAI (team 0 + team 2) | 178 + 363 = 541 |
-| relay: messaggi / ordini / rifiutati | 7163 / 31358 / 33 |
-| righe `[Shard timer]` | 8: `ArmyHST` `Init` 19,5 ms; le altre team 2, `UnitHandler`/`BuildersBST` `Update`, 10,1–23,6 ms |
-| memoria per frame, massimo visto nei minuti 20–30 | 102,4 KB (heap 17–19 MB) |
-
-| unità / fabbriche / mex | min 5 | min 10 | min 15 | min 26 | min 27 e fine |
-|---|---|---|---|---|---|
-| team 0 STAI | 17/1/1 | 27/1/3 | 46/1/4 | 33/1/1 | 0/0/0 |
-| team 2 STAI | 38/1/5 | 98/1/18 | 91/2/15 | 19/1/1 | 0/0/0 |
-| team 1 BARb | 34/1/7 | 75/1/10 | 132/2/20 | 224/3/36 | 245/3/37 (fine) |
-| team 3 BARb | 25/1/5 | 66/2/14 | 107/2/22 | 230/3/40 | 283/3/45 (fine) |
-
-BARb vince: le due STAI sono a zero unità dal minuto 27. Zero righe di debug vuol dire che in questa partita nessun `OwnerDead` ha dato errore, **non** che il difetto che ha motivato il debug sia spiegato. Il caso di `RaidHST` può dipendere dalla partita.
-
-**Problema nella copia di lavoro**: la modifica non committata di `maphst.lua` chiama `self:buildT3()`, che non esiste. Così com'è, `MapHST:Init` dà errore e i 3 test di `stai_null_spec.lua` falliscono (`attempt to call method 'buildT3'`). Va completata o tolta prima di giocare con STAI (decide l'utente).
-
-**Da sapere**: con 4 istanze per tipo il limite non è stato esercitato in partita (2 STAI).
-
-**Domande**
-1. La riga `[Shard unit]` con il traceback sta dentro il blocco temporaneo e sparisce con le chiamate protette (poi l'errore torna al riepilogo del loader). Va bene?
-
-### T20 (agente locale, 26 novembre 2026) — verificato dal coordinatore
-
-**Commit**: `bdb8e55ddc` (`game:GetTeamStats`), `5522e97658` (loader, gadget, `run_engine_game.sh`). Per misurare ho acceso `SHARD_TEAM_STATS` **solo nella copia di lavoro**, poi rimesso spento: nessun commit con l'interruttore acceso.
-
-**Codice**
-- `spring_lua/game.lua`: `game:GetTeamStats(teamID)` (default `self.ai.id`; `nil` senza campioni, o per global/ally senza `teamID`). Ogni chiamata alloca le tabelle dell'engine (scritto nel commento): non per ogni frame.
-- `shard_null/game.lua`: restituisce `nil`. Scelta: nessuno spec o modulo ha bisogno di un campione finto.
-- `loader/teamstats.lua`: `Setup(teamList)` (tipi calcolati una volta, Gaia esclusa; spento non chiama l'engine), `GameFrame(n)`, `WriteSummary()` (solo la prima volta). Legge `Spring.GetTeamStatsHistory` direttamente, senza passare da `game` di un'AI.
-- `ShardAILoader.lua`: `ReportTeamStats(n)` dopo `EndMemoryFrame`; riepilogo in `GameOver` e in `Shutdown` (solo se `IsHosting()`). Spento: un controllo per frame.
-- Gli stub dell'engine (`TeamStats`) non elencano `unitsKilled`, che nel gioco c'è: una riga `---@diagnostic disable-next-line: undefined-field` con commento.
-
-**Storico dei nemici**: si legge dall'unsynced (client spettatore host): righe per tutti i team, di tutte e due le alleanze.
-
-**Periodo di campionamento**: **450 frame (15 s)**, costante: 60 differenze su 60 uguali a 450, in A e in B; 21, 41, 61 campioni ai minuti 5, 10, 15. L'ultimo campione è **vivo** (si aggiorna fra un confine e l'altro): il riepilogo a 27030/27033 ha valori più alti della riga a 27000 senza che sia passato un confine (27450). `f=` nella riga è il frame della riga, non del campione.
-
-**Riepilogo**: esce **una volta sola**. A e B (`neverend`): da `Shutdown`. Prova in più: B con `Spring.GameOver` forzato al frame 5500 (sonda temporanea): riepilogo al 5500, `Shutdown` al 9030 non lo ripete. Dopo `GameOver` le righe al minuto continuano (6, 7... come `memstats`): se non le vuoi, è una riga.
-
-**Partita A** (STAI contro SimpleAI, 15 minuti; fine: STAI 116 unità, 2 fabbriche, 22 mex; SimpleAI 71/1/12), minuti 5, 10, 15 e riepilogo:
-
-```
-[Shard stats] f=9000 team=0 ally=0 ai=STAI metal=+2562/-3555 energy=+38368/-28110 dmg=0/368 units=39/2/0
-[Shard stats] f=9000 team=1 ally=1 ai=SimpleAI metal=+2465/-4383 energy=+36985/-38545 dmg=368/0 units=22/0/1
-[Shard stats] f=18000 team=0 ally=0 ai=STAI metal=+9706/-8822 energy=+144431/-130567 dmg=18174/25622 units=104/49/7
-[Shard stats] f=18000 team=1 ally=1 ai=SimpleAI metal=+5976/-10006 energy=+148734/-113369 dmg=25359/17975 units=50/7/37
-[Shard stats] f=27000 team=0 ally=0 ai=STAI metal=+21598/-21544 energy=+356560/-327316 dmg=32610/42155 units=197/81/14
-[Shard stats] f=27000 team=1 ally=1 ai=SimpleAI metal=+13442/-18754 energy=+317318/-230152 dmg=41656/32318 units=86/15/61
-[Shard stats] summary
-[Shard stats] f=27033 team=0 ally=0 ai=STAI metal=+21690/-21674 energy=+358564/-329413 dmg=32715/42327 units=198/81/14
-[Shard stats] f=27033 team=1 ally=1 ai=SimpleAI metal=+13497/-18792 energy=+318586/-230931 dmg=41822/32417 units=86/15/62
-```
-
-**Partita B** (2 STAI contro 2 SimpleAI, 15 minuti; fine: team 0 96/2/10, team 2 126/2/23; SimpleAI 49/1/7 e 60/2/8):
-
-```
-[Shard stats] f=9000 team=0 ally=0 ai=STAI metal=+2393/-3309 energy=+29505/-25937 dmg=3853/1044 units=37/4/4
-[Shard stats] f=9000 team=1 ally=1 ai=SimpleAI metal=+2466/-3526 energy=+32545/-22170 dmg=157/249 units=28/1/2
-[Shard stats] f=9000 team=2 ally=0 ai=STAI metal=+2525/-3454 energy=+31300/-27388 dmg=1983/1535 units=39/7/1
-[Shard stats] f=9000 team=3 ally=1 ai=SimpleAI metal=+2705/-4401 energy=+33510/-42564 dmg=2882/6103 units=33/7/8
-[Shard stats] f=18000 team=0 ally=0 ai=STAI metal=+9689/-10682 energy=+124007/-122729 dmg=21034/17352 units=110/42/27
-[Shard stats] f=18000 team=1 ally=1 ai=SimpleAI metal=+5247/-8288 energy=+110597/-72278 dmg=15139/13939 units=67/21/28
-[Shard stats] f=18000 team=2 ally=0 ai=STAI metal=+9006/-9823 energy=+123111/-105432 dmg=11450/10735 units=103/22/13
-[Shard stats] f=18000 team=3 ally=1 ai=SimpleAI metal=+7525/-8990 energy=+116175/-98478 dmg=12976/19306 units=62/25/26
-[Shard stats] f=27000 team=0 ally=0 ai=STAI metal=+19089/-20541 energy=+334261/-317570 dmg=46593/53819 units=205/109/55
-[Shard stats] f=27000 team=1 ally=1 ai=SimpleAI metal=+9113/-14565 energy=+231011/-145287 dmg=41701/39845 units=109/60/67
-[Shard stats] f=27000 team=2 ally=0 ai=STAI metal=+25373/-23043 energy=+343008/-303070 dmg=38710/33851 units=186/60/44
-[Shard stats] f=27000 team=3 ally=1 ai=SimpleAI metal=+14764/-16270 energy=+242202/-218918 dmg=44021/45188 units=111/51/73
-[Shard stats] summary
-[Shard stats] f=27030 team=0 ally=0 ai=STAI metal=+19170/-20624 energy=+336039/-319238 dmg=46593/53819 units=205/109/55
-[Shard stats] f=27030 team=1 ally=1 ai=SimpleAI metal=+9154/-14607 energy=+232009/-145848 dmg=41701/39845 units=109/60/67
-[Shard stats] f=27030 team=2 ally=0 ai=STAI metal=+25484/-23114 energy=+344858/-304348 dmg=38710/33914 units=186/60/44
-[Shard stats] f=27030 team=3 ally=1 ai=SimpleAI metal=+14807/-16335 energy=+243148/-219844 dmg=44084/45188 units=111/51/73
-```
-
-**`unitsProduced` contro `[SHARD-GAME]`** (sonda temporanea nel gadget di controllo, synced, stesso frame): in ogni riga letta `unitsProduced − unitsDied = unità vive`; ricevute, inviate, catturate e perse per cattura sono 0. La differenza sono quindi le unità morte.
-
-| partita, team STAI | min 5: prodotte / vive (morte) | min 10 | min 15 |
-|---|---|---|---|
-| A, team 0 | 39 / 37 (2) | 104 / 55 (49) | 197 / 116 (81) |
-| B, team 0 | 37 / 33 (4) | 110 / 68 (42) | 205 / 96 (109) |
-| B, team 2 | 39 / 32 (7) | 103 / 81 (22) | 186 / 126 (60) |
-
-**Memoria e tempi** (nessuna differenza visibile)
-
-| | A acceso | B acceso | B spento |
-|---|---|---|---|
-| memoria per frame, media al minuto (KB) | 0,13–0,48 | 0,23–0,76 | 0,24–1,04 |
-| massimo (KB) | 22,2 | 63,8 | 75,6 |
-| picco heap (KB) | 15393 | 17370 | 17260 |
-| righe `[Shard timer]` | 1 | 5 | 2 |
-| `UnitHandler` somma / max (ms) | 1100 / 8,0 | 3130 / 13,3 | 3470 / 12,7 |
-| durata della partita headless (s) | 20 | 23 | 24 |
-
-Righe `[Shard timer]`: sempre `ArmyHST` `Init` (circa 20 ms); in B in più `UnitHandler`/`BuildersBST` `Update` (acceso: due coppie, 10,5–13,3 ms; spento: una riga `UnitHandler`, 12,7 ms). Nessuna riga `[AI Loader] error`. Rispetto a T18 (A: media 0,57, max 33,2, heap 15,3 MB, 1 riga) niente di nuovo.
-La misura di `memstats` si chiude **prima** di `ReportTeamStats` (chiamata «dopo il resto»), quindi non conta il report: misurato a parte con 4 team, **6,4 KB e circa 0,02 ms per report**, una volta al minuto.
-
-**Controlli**: StyLua 2.5.2 pulito sui quattro file Lua. EmmyLua 0.24.0: 19 errori, nessuno nuovo; `teamstats.lua` senza diagnostiche, in `spring_lua/game.lua` restano l'errore e il warning di prima. `run_engine_tests.sh`: `RESULT: ok`. Nessuna spec nuova. `lx test`: 2838 successi, 0 falliti, 1 pending **con `admission.lua` committato**; con la modifica locale non committata (`MAX_INSTANCES_PER_AI_TYPE = 4`, lasciata com'è) falliscono 6 test del loader. Utile per il `maxInstances` forzabile in prova (coordinatore §5). `.emmyrc.json` ripristinato.
-
-**Da sapere**
-- `memstats.lua` è committato con `SHARD_MEM_STATS = true` (da T17), `teamstats.lua` è spento come chiede il compito.
-- BAR ha già un gadget `luarules/gadgets/api_teamstats.lua` («Team stats», unsynced, storico per team verso la UI): non l'ho usato né toccato; può interessare per il banco di prova.
-- Non provato in una partita vera con giocatori o BARb: i rami `human` e AI nativa di `ai=` non sono stati esercitati.
-
-### T19 (agente locale, 26 novembre 2026) — chiuso a metà dall'utente, tenuto nel codice; **fermato** (richiesta dell'utente) sulla misura: dieci partite A dicono «forse meno unità», da decidere
-
-**Commit**: `60856bd1f2` (punto 1), `1256d0682f` (punto 2), `1581d462aa` (punto 3), `ff3869d33f` (punto 4). Spec in ogni commit; `codice-tolto.md` aggiornato in questo commit.
-
-**Cosa fa il codice**
-1. **Acqua/terra**: `CheckBuildPos` controlla per primo la profondità del punto con `minWaterDepth`/`maxWaterDepth` della definizione (le stesse soglie del motore; nuovi campi di `unitTable` in `ArmyHST`). Uscita presto: `MapHST` (globale, una volta) campiona ogni 32 elmi l'altezza minima e massima di ogni cella (`CELL.lowestHeight`, `highestHeight`, `MapHST:HeightsNear`); `FindClosestBuildSite`, `searchPosNearCategories` e `searchPosInList` saltano una ricerca se nel raggio (più mezza impronta) nessuna cella ha una profondità adatta. Tocca `MapHST` e `ArmyHST` di poco (non `BuildersBST`/`LabsHST`). `MapHST:Init` 8–19 ms (prima 12).
-2. **Angoli**: punti a `larghezza dell'impronta` (`max(xsize, zsize) * 8` elmi) sull'anello, partenza a caso; passo fra anelli invariato (10 elmi di solito); `MAX_SITE_POINTS = 300` in cima al file.
-3. **Unità d'appoggio**: `supportUnits` le dà una volta sola, ordinate una volta, anche a pari distanza. Stesso difetto in `Toolbox:sortByDistance` (distanza come chiave, usata da `searchPosInList` e `ClosestFreeMex`): corretto. `Toolbox:tableSorting` e `pairsByKeys` tolte (nessun uso).
-4. **Ordine**: profondità, mappa, `dontBuildRects`, piani, filtro terra/acqua, cilindro, `TestBuildOrder`, per ultimo `UnitCanGoHere` (chiede un percorso). Rettangolo riusato, outsets di `CalculateRect` tenuti per nome (prima una tabella nuova a ogni punto).
-
-**Test**: 11 nuovi (8 `BuildingsHST`, 1 `MapHST`, 1 `Toolbox`, più quello dell'ordine prima del percorso), tutti falliti su `476ff33cf9` e passati sui commit. Mutazioni **non fatte** (fermato prima). `lx test`: 2838 successi, 0 falliti. StyLua pulito sui file toccati. EmmyLua e `run_engine_tests.sh` **non eseguiti**.
-
-**Misura, 60 minuti su Red River Estuary v1.1** (2 STAI contro 2 SimpleAI, una partita per lato, `[Shard timer]` acceso):
-
-| | base | nuovo |
-|---|---|---|
-| righe `[Shard timer]` | 3348 | 1490 |
-| `BuildersBST` max / somma | 4870 ms / 223 763 ms | 208 ms / 2765 ms |
-| `UnitHandler` max / somma | 4872 ms / 286 274 ms | 208 ms / 33 036 ms |
-| riga più alta | 4872 ms `UnitHandler` → `BuildersBST` (frame 91516) | 208 ms stessa coppia (frame 27820); poi `AttackHST` 63 ms |
-| STAI team 0 a fine partita | 1137 unità, 5 fabbriche, 130 mex | 206, 5, 13 |
-| contatori team 0 (chiamate / punti / `TestBuildOrder` / percorsi) | 9113 / 323 779 / 45 569 / 90 810 | 1370 / 228 686 / 12 699 / 9807 |
-
-Le due partite non si confrontano sul gioco: nella nuova SimpleAI ha vinto gli scontri (team 3: 758 unità). Il team 2 di STAI muore in tutte e due (8 e 0 unità), come in quasi tutte le partite su questa mappa.
-
-**Dove vanno i punti** (contatore per motivo, 20 minuti, team 0): 8600 punti in 146 chiamate, 6369 scartati dai `dontBuildRects`, 2077 dal cilindro, 137 trovati, 2 chiamate al tetto, nessun percorso fallito. Il team 2 (base fra acqua e terra): 21 600 punti su 23 629 scartati dalla profondità, 72 chiamate su 99 al tetto.
-
-**Effetto sul gioco** (unità del team 0 a fine partita A, 15 minuti; codice base = `476ff33cf9`, nuovo = `ff3869d33f`):
-- base, 10 partite: 257 177 163 181 158 182 175 177 219 200 — media **189** (T18, stesso codice: 125 e 151);
-- nuovo, 11 partite: 169 135 144 149 153 176 141 167 176 172 101 — media **153**;
-- bisezione, 4 partite ognuna: p1 175 121 208 133; p2 94 161 140 130; p3 132 126 165 173.
-
-Red River, 20 minuti, unità/mex del team 0 al minuto 15: base 158/23 152/26 194/31 158/22 106/11 166/28 171/27 (media 158); nuovo 194/28 191/32 **1/0** 174/25 86/14 230/40 138/21 (media 145; senza il crollo 169). Nel crollo il team 0 parte lento (29 unità al minuto 10) e SimpleAI lo distrugge al 13; nessun errore Lua.
-
-**Lettura**: i tempi sono risolti (da secondi a centinaia di ms). Su A la media scende di circa il 20% con varianza larga (base 158–257, nuovo 101–176); su Red River nessuna differenza chiara. La bisezione non indica un punto solo. Il costo che resta: il punto 2 prova circa 5 volte più punti (A: 8666 contro 1702), quasi tutti scartati dal ciclo sui `dontBuildRects` (spot e corsie, un `RectsOverlap` per rettangolo); `BuildersBST` su A somma 143 ms contro 54.
-
-**Domande**
-1. Il calo su A è da prendere sul serio? Se sì, l'indiziato è il punto 2 (posti più vicini al centro = base più fitta); proposta: passo fra anelli pari a mezza impronta (circa 2,5 volte meno punti) e ripetere le 10 partite.
-2. Il ciclo sui `dontBuildRects` per ogni punto: va filtrato per distanza (o per cella)?
-3. Restano da fare: mutazioni, EmmyLua, `run_engine_tests.sh`.
-
-**Partite giocate**: 49 in tutto (A 15 min: 10 base, 11 nuovo, 12 bisezione; Red River: 2 da 60 min, 13 da 20 min). Gli strumenti temporanei (contatori `[T19COUNT]`, script di confronto) sono fuori dal repository.
-
-### T18 (agente locale, 25 novembre 2026) — verificato dal coordinatore
-
-**Commit**: `1b3723e86a` (codice e spec, «Shard timers: …»), `25e2282983` (guida).
-
-**Codice** (`loader/timers.lua`): `BeginModule` restituisce anche `startKb` (`collectgarbage("count")`, letto con il tempo; terzo valore dopo `outerModule`), `BeginBehaviour` restituisce `startTimer, startKb`. `EndModule(startTimer, outerModule, startKb, …)` ed `EndBehaviour(startTimer, startKb, …)` rileggono il conteggio e passano `kb = fine − inizio` a `Record`. Niente tabelle nuove: `startKb` è una variabile locale accanto a `startTimer` nei 16 punti di `shardai.lua` e nei 16 di `unit.lua` (solo le due righe di ogni punto cambiano). Riga: `... call=Update ms=12.3 kb=-48210.3` (`%.1f`, con segno). Spento il timer, niente letture di memoria. Riepilogo invariato. Commento in testa al file aggiornato con il formato e una riga su come si legge `kb`.
-
-**Test busted**: nel mondo dei timer `world.heap` è fisso (la `collectgarbage("count")` finta dello spec), quindi le righe esistenti hanno `kb=0.0`; un test nuovo con il behaviour che fa scendere l'heap di 48210,34 KB (frame 4) e salire di 1536,26 KB (frame 5): quattro righe, behaviour e modulo, `kb=-48210.3` e `kb=1536.3`. Sotto soglia nessuna riga: test esistente, in verde. Mutazioni, ognuna rilevata (1 fallito): segno invertito (`startKb - fine`), `kb` letto solo all'inizio (`startKb - startKb`).
-
-**Partita A** (STAI contro SimpleAI, 15 minuti, `run_engine_game.sh`, uscita 0 in 20 s): STAI 125 unità, 2 fabbriche, 17 mex; SimpleAI 69/1/6. Relay 2999 messaggi, 9951 ordini, 10 rifiutati. Memoria per frame media 0,57 KB, max 33,2 KB, heap 15,3 MB. Nessuna riga `[AI Loader] error`. Righe `[Shard timer]`: **1**
-
-| frame | modulo | call | ms | kb |
-|---|---|---|---|---|
-| 0 | ArmyHST | Init | 20,7 | 20853,7 |
-
-Lettura: l'`Init` di `ArmyHST` alloca circa 20 MB (le tabelle dei tipi di unità), il tempo è suo e non del garbage collector. Una prima partita uguale (infolog nella cartella temporanea, cancellata) ha dato anch'essa 1 riga (`ArmyHST` con `spikes=1` nel riepilogo), STAI 151/2/21.
-
-**Costo della lettura**: nessun rallentamento visibile. Durata della partita 20 s contro 21 s di T17; nel riepilogo `UnitHandler` somma 1161,7 ms (T17: 1583,4), `BuildersBST` 49,4 ms (T17: 84,1) — varianza fra partite, ma nessun segno di crescita.
-
-**Controlli**: `lx --lua-version 5.1 test` 2827 successi, 0 falliti, 1 pending di sempre. StyLua 2.5.2 pulito sui quattro file. EmmyLua 0.24.0: 19 errori prima e dopo; `timers.lua` 0 diagnostiche (i warning totali cambiano da un'esecuzione all'altra, 23508/23300). `run_engine_tests.sh`: `RESULT: ok`. `.emmyrc.json` ripristinato.
-
-**Nota per la guida**: il comando `awk -F'ms='` della guida funziona ancora (`sort -g` legge il numero davanti a ` kb=`). L'esempio della guida usa ancora `module=TaskQueueBST`, che in questo STAI non esiste (già notato in T17): non l'ho cambiato.
-
-### T17 (agente locale, 25 novembre 2026) — verificato dal coordinatore (`ShardTimers` è un globale del gadget: scostamento accettato, serve a `shardai.lua` e `unit.lua`)
-
-**Commit**: `b204166b0a` (tempi), `f5745cb437` (`ShardMemStats` da codice), `202eddbf18` (guida e strumenti).
-
-**1. Tempi** — `shard_runtime/loader/timers.lua`, unsynced, incluso da `ShardAILoader.lua` e reso visibile al runtime come globale del gadget `ShardTimers` (lo leggono `shardai.lua` e `unit.lua`; senza loader, come negli spec del runtime, le funzioni diventano vuote).
-- In cima: `TIMERS_ON = true`, `SPIKE_MS = 10`.
-- Quattro funzioni piccole: `BeginModule`/`EndModule` attorno a ogni chiamata a un modulo in `shardai.lua` (Init, Update, ScheduledUpdate, GameMessage e tutti i gestori degli eventi: 16 punti), `BeginBehaviour`/`EndBehaviour` attorno a ogni chiamata a un behaviour in `unit.lua` (Update nei due rami, PreActivate+Activate come `call=Activate`, Owner*/Unit* degli eventi, GameEnd). `delivery.lua` e `scheduler.lua` non toccati; le righe commentate (`game:StartTimer`, tracy) restano, e il codice dei timer di `game.lua` e del widget pure.
-- Riga sopra soglia (strettamente > 10 ms), tutti i campi presenti:
-  `[Shard timer] frame=5 ai=STAI team=0 ally=0 scope=team module=UnitHandler behaviour=BuildersBST call=Update ms=12.3`
-  `team=-` per ally e global, `ally=-` per global, `behaviour=-` per i moduli. Il modulo di un behaviour è quello la cui chiamata è in corso quando il behaviour è chiamato (quello che tiene l'unità); `BeginModule` restituisce il modulo esterno e `EndModule` lo rimette, senza tabelle. Il tempo di un modulo include i behaviour che chiama: un behaviour lento dà due righe.
-- Riepilogo a `GameOver`, o a `Shutdown` se la partita non è finita (una volta sola): `[Shard timer summary] names=N spike_ms=10`, poi per nome, somma più alta prima: `name= kind= calls= min= max= avg= sum= spikes=` (ms).
-- **Risoluzione**: `Spring.DiffTimers(Spring.GetTimerMicros(), t0, true, true)` (quarto argomento `fromMicroSecs`), letti nel loader e non nell'ambiente dei moduli. In partita il riepilogo mostra `min=0.001`: risoluzione sotto il ms confermata. Il passo di `GetTimerMicros` cresce con l'uptime (memoria: 256 µs dopo 45 minuti), sempre sotto i decimi di ms richiesti fino a lì.
-- Un errore dentro un modulo (preso da `xpcall` in `delivery.lua`) salta `EndModule`: quella chiamata non viene contata e il «modulo corrente» resta quello fino alla prossima `BeginModule`.
-
-**3. `ShardMemStats`** — `memstats.lua`: `SHARD_MEM_STATS = true` in cima; tolti `Spring.GetConfigInt` e la rilettura ogni minuto. `SetMeasuring`/`SetEnabled` esistono solo per gli spec.
-
-**Strumenti e guida**: `run_engine_game.sh` non usa più `SHARD_MEM_STATS` (toglie solo un eventuale `ShardMemStats` vecchio dallo springsettings temporaneo), stampa le righe `Shard timer summary` e il numero di righe `[Shard timer]`. `.ai-notes/drafts/README.md`: sezione «How to debug» (i due interruttori, la soglia, i due formati, un comando per i picchi più alti), voce 12 dell'indice.
-
-**Test busted** (spec del loader unsynced, 7 nuovi in «with the timers»): riga sopra soglia con tutti i campi per behaviour e modulo; nessuna riga a 10 ms e sotto; ally e global con il loro scope; `call=UnitCreated`; riepilogo con conteggi, min, max, media, somma, spikes, scritto a GameOver e una volta sola; spento → nessuna lettura del timer e nessuna riga; acceso dalla costante. Memstats: i test usano lo switch al posto di springsettings; «riprende a misurare dopo /set» sostituito da «misura con springsettings vuoto: lo switch è nel codice». Gli spec sovrascrivono gli switch (`world.timers`, `world.memStats`; `"code"` lascia il valore del file).
-Mutazioni, ognuna rilevata: `TIMERS_ON = false`, `<` al posto di `<=` sulla soglia, `SetEnabled` ignorato, riepilogo scritto più volte, modulo corrente non registrato, `spikes` non contato, `max` sbagliato, `SHARD_MEM_STATS = false`, tolta la misura di UnitCreated in `shardai.lua`, tolta quella di Update in `unit.lua` (3 falliti), tolto il riepilogo da GameOver (1 fallito dopo aver rafforzato il test: prima `Shutdown` lo copriva).
-
-**Partita A** (STAI contro SimpleAI, 15 minuti, `run_engine_game.sh`; uscita 0 in 21 s): STAI 122 unità, 2 fabbriche, 15 mex; SimpleAI 85/1/11. Relay 3268 messaggi, 10255 ordini, 9 rifiutati. Nessuna riga `[AI Loader] error`. Memoria per frame: media 0,4-0,6 KB, massimo 35,7 KB; picco heap 15374 KB.
-- Righe `[Shard timer]`: **2**, tutte e due a `Init` (frame 0), nessuna durante il gioco:
-
-| frame | modulo | call | ms |
-|---|---|---|---|
-| 0 | ArmyHST | Init | 20,6 |
-| 0 | MapHST | Init | 18,2 |
-
-- Riepilogo (29 nomi; i primi per somma, ms):
-
-| nome | tipo | chiamate | max | media | somma |
-|---|---|---|---|---|---|
-| UnitHandler | modulo | 31672 | 4,1 | 0,050 | 1583,4 |
-| LabsHST | modulo | 27032 | 0,3 | 0,011 | 307,9 |
-| ScoutBST | behaviour | 302838 | 0,9 | 0,000 | 130,2 |
-| EcoHST | modulo | 27032 | 0,7 | 0,004 | 117,7 |
-| AttackHST | modulo | 27032 | 0,3 | 0,004 | 102,8 |
-| TargetHST | modulo | 27032 | 0,1 | 0,004 | 100,1 |
-| BuildersBST | behaviour | 145254 | 1,6 | 0,001 | 84,1 |
-| BootBST | behaviour | 587629 | 0,1 | 0,000 | 83,5 |
-| RaidHST | modulo | 27032 | 0,1 | 0,003 | 70,7 |
-| LosHST | modulo | 32294 | 0,2 | 0,002 | 69,4 |
-
-  Il massimo di una chiamata durante il gioco è 4,1 ms (UnitHandler, che include i behaviour delle unità).
-- Lettura: in headless, con una sola STAI e questo STAI di `shard/fase1`, nessuna chiamata supera 10 ms dopo l'avvio. I picchi gravi che l'utente vede vanno cercati in una partita vera con lo stesso codice (le righe e il riepilogo ci sono già): se lì non compaiono righe, i picchi non stanno dentro moduli o behaviour (garbage collector, engine, widget). Nota: `TaskQueueBST` dell'esempio del compito non esiste in questo STAI.
-
-**Controlli**: `lx --lua-version 5.1 test` 2735 successi, 0 falliti, 1 pending di sempre. StyLua 2.5.2 pulito sui file toccati. EmmyLua 0.24.0: 20 errori, gli stessi; `timers.lua` e `memstats.lua` 0 diagnostiche, warning di `unit.lua` da 9 a 6. `run_engine_tests.sh`: `RESULT: ok`. `.emmyrc.json` ripristinato.
-
-### T16 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**: `05f3c46453` (`maxInstances` per partita), `a816f926b9` (20 ordini per messaggio). Dopo il rebase: `39382534`, `cee1aca2`.
-
-**1. `maxInstances` per partita**
-
-- File nuovo `shard_runtime/loader/admission.lua`, puro (nessuna chiamata `Spring.*`), includibile dal synced: `Admission.MAX_INSTANCES_PER_AI_TYPE = 2` (unico posto da cambiare) e `Admission.Admitted(aiTeams, maxInstances?)` → `teamID -> true`. Ordina per ID i team di `aiTeams` (la stessa tabella da cui `SetupAI` legge il tipo, costruita da `Spring.GetTeamLuaAI` identica su tutti i client) e ammette i primi N di ogni tipo. Il synced non serve: l'input è lo stesso ovunque e non cambia durante la partita, quindi nessun messaggio né rules param.
-- `types.lua`: tolta la costante locale; `Setup` calcola `admitted` una volta; `AtInstanceLimit` guarda solo `admitted[id]`. Il cambio di host passa da `LoadAI` → stessa tabella, quindi chi è escluso resta escluso e chi è ammesso resta ammesso. Riga di log: `[AI Loader] AI team 2 not started: 2 SpecAI AIs already in this game, the most one AI type may have`.
-- `relay.lua`: `Setup(hostOf, admitted)`; in `CheckHeader`, dopo il controllo `sender`, un team non ammesso dà `Reject("excluded")` (compare nella riga di chiusura come gli altri motivi). `ShardAILoader.lua` synced: `Relay.Setup(Hosts.HostOf, Admission.Admitted(aiTeams))`.
-- Il registro degli host non cambia: anche un team escluso riceve `aiHostPlayer`, ma non parte e i suoi messaggi sono rifiutati.
-
-**Test** (nuovi): unsynced — conta la partita e non il client (client che ospita solo il team 2: non parte); ammessi i primi per ID anche con tipi misti (team 0 PercAI, 1-3 SpecAI → 1 e 2 sì, 3 no); escluso resta escluso quando l'host arriva qui; ammesso resta ammesso quando arriva qui (team 0 arriva su un client che ha già 1; con la vecchia regola il client faceva girare 1 e 2 e rifiutava lo 0). Synced — il relay rifiuta il team 2 escluso anche dal suo host (`excluded = 1`); tipi diversi contano separati anche nel relay.
-Mutazioni: codice vecchio → 4 falliti; relay senza controllo → 1; senza ordinamento → 6; un conteggio unico per tutti i tipi → 2. Il test «escluso resta escluso» passa anche col codice vecchio (lì il client aveva già 2 AI): lo tengo perché fissa il requisito 2.
-
-**2. 20 ordini per messaggio**: `MAX_ORDERS_PER_MESSAGE = 20`. Test aggiornati: 21 ordini → 20 + 1; gruppo di 6 dopo 15 → 15 poi 7; gruppo di 21 da solo; relay accetta 20 e rifiuta 21 (`count`); '2-1' dopo 19 ordini va nel messaggio dopo. Con la costante a 10 falliscono 4 test.
-
-**Controlli**: `lx --lua-version 5.1 test` 2728 successi, 0 falliti, 1 pending di sempre. StyLua 2.5.2 pulito sui file toccati. EmmyLua 0.24.0: 20 errori, gli stessi; `admission.lua`, `relay.lua`, `types.lua` 0 diagnostiche. `run_engine_tests.sh`: `RESULT: ok`. `.emmyrc.json` ripristinato. Nessuna partita (il codice di gioco è cambiato come previsto).
-
-### T15 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**: `45b8a1529f` (collect d'avvio), `00e5c38bae` (10 ordini per messaggio), `bcb1cd83be` (tablepool).
-
-**1. `collect` d'avvio**
-
-- Vecchia, `AILoader.lua` r. 276, in `gadget:Initialize` dopo il catch-up, senza condizione: `collectgarbage('collect')`.
-- Nuova, `loader/lifecycle.lua` `CatchUpAfterReload`, dopo l'`if spGetGameFrame() > 0`, quindi senza condizione come la vecchia: `-- clean start, as in the old loader` / `collectgarbage("collect")`. Gira solo sui client che ospitano AI (`Initialize` esce prima negli altri), come la vecchia nel suo ramo.
-- Test: una sola `collect` in `Initialize` dopo un reload, chiamata quando le AI sono già partite. Il test della rete di sicurezza «solo su frame divisibili per 121» ora svuota il log dopo l'avvio (contava anche questa).
-
-**2. Ordini per messaggio**
-
-- Costante unica `MAX_ORDERS_PER_MESSAGE = 10` in `shard_runtime/ordercodec.lua`, nella tabella `OrderCodec`. Motivo: è già il file del formato incluso da entrambi i lati (outbox unsynced e relay synced), puro e includibile dal synced; nessun file nuovo, nessun `GG`/globale. `outbox.lua` e `relay.lua` fanno `local MAX_ORDERS_PER_MESSAGE = OrderCodec.MAX_ORDERS_PER_MESSAGE`. Il relay prima accettava fino a 4000.
-- **Regola tenuta**: un gruppo (gli ordini di una chiamata `GiveOrder` '2-1' o '1-2') non si spezza. Con più di 10 ordini va da solo in un messaggio, e il relay lo **rifiuta intero** (`count`): per esempio un ordine '1-2' a 11+ unità, o una coda di 11+ comandi a una unità, si perde tutto. Prima succedeva solo oltre 4000. Nella partita sotto i rifiutati sono 10 (T14: 13), ma il conteggio per motivo non esce nella riga di chiusura: non so quanti siano `count`. Da decidere: spezzare i gruppi grandi o scartarli nell'outbox con un `Warn`.
-- Test: 11 ordini → due messaggi (10 + 1); gruppo di 6 dopo 5 ordini → 5 poi 7; gruppo di 11 inviato da solo; il relay accetta 10 e rifiuta 11 (`count`). Senza la modifica: 5 falliti + 1 errore.
-
-**3. `tablepool`**
-
-- `shard_runtime/tablepool.lua`: `TablePool.New()`, `pool:Get()` (una tabella vuota, riusata o nuova), `pool:Release(t)` (svuota con `pairs` e la tiene). Niente limiti né misure. Commento in testa: conviene con centinaia di tabelle brevi per frame, non per poche o per tabelle che vivono a lungo.
-- Accesso: `local TablePool = shard_include("tablepool")`. Motivo: la `shard_include` di ogni AI cerca già in `shard_runtime/` dopo la cartella dell'AI, quindi funziona da moduli e behaviour senza toccare il boot né aggiungere globali; con l'ambiente per tipo il file gira una volta per tipo di AI.
-- Test: tabella vuota, riuso svuotato (array e hash), ogni tabella data una volta sola, nessuna allocazione dopo il riscaldamento (`collectgarbage("count")` uguale su 5000 Get/Release). Mutazioni: Get sempre nuova → 3 falliti; Release senza svuotare → 1 fallito. Nessun modulo lo usa.
-
-**Controlli**: `lx --lua-version 5.1 test` 2722 successi, 0 falliti, 1 pending di sempre. StyLua 2.5.2 pulito sui file toccati. EmmyLua 0.24.0: 20 errori, gli stessi; `tablepool.lua` 0 diagnostiche (aggiunto `---@class TablePool`), gli altri file toccati come prima; il totale dei warning nel resto dell'albero oscilla fra due esecuzioni sullo stesso codice. `run_engine_tests.sh`: `RESULT: ok`. `.emmyrc.json` ripristinato.
-
-**Partita A** (STAI contro SimpleAI, `SHARD_MEM_STATS=1`, 15 minuti, uscita 0; nessuna riga `[AI Loader] error`, solo gli errori di sempre)
-
-| | T15 | T14 |
-| --- | --- | --- |
-| unità STAI min. 1/5/10/13 | 6 / 36 / 74 / 123 | 6 / 31 / 90 / 134 |
-| a fine partita (min. 14) | 145 unità, 2 fabbriche, 25 mex | 185, 2, 28 |
-| relay: messaggi | **4071** | 2658 |
-| relay: ordini dati | 15062 | 15057 |
-| relay: ordini rifiutati | 10 | 13 |
-| ordini per messaggio, media | 3,7 | 5,7 |
-| memoria per frame, medie | 0,18–0,55 KB | 0,18–0,70 KB |
-| memoria per frame, massimo | 74 KB (min. 13) | 159 KB (min. 11) |
-| heap | 13,1–14,9 MB | |
-
-Lettura: stessi ordini, +53 % di messaggi (i picchi oltre 10 ora vanno sui frame dopo). Unità a fine partita più basse, ma è una partita sola: le differenze di gioco sono nel rumore fra due partite, non ho modo di attribuirle al limite.
-
-### T1 (agente locale, 23 novembre 2026) — verificato dal coordinatore: 95 file identici a `3ad8f3fb^`, nessun file fuori posto
-
-**Fatto**
-
-1. `CLAUDE.local.md` locale: fase «fase 1, runtime», riga che rimanda a questo protocollo. Non committato.
-2. Commit 1 `5799277142` «Recupero di Shard e STAI com'erano a 3ad8f3fb^»: 95 file, 19.059 righe, identici a `3ad8f3fb^`.
-
-   | Percorso | File | Righe |
-   | --- | --- | --- |
-   | `luarules/gadgets/ai/shard_runtime/` | 31 | 4.247 |
-   | `luarules/gadgets/ai/STAI/` | 43 | 11.700 |
-   | `luarules/gadgets/ai/Shard/` | 18 | 1.850 |
-   | `luaui/Widgets/shard_help_draw.lua` | 1 | 1.164 |
-   | `common/stai_factory_rect.lua` | 1 | 50 |
-   | `luaui/Tests/ai_stai_factory_rect.lua` | 1 | 48 |
-
-   File chiesti che a `3ad8f3fb^` non esistono: nessuno. Non recuperati, come chiesto: `luarules/gadgets/AILoader.lua`, `luaai.lua`.
-3. Commit 2 `44c70d3557` «Shard: tolti backend nativo, hooks e scansione dei metal spot»: 9 file, 2 righe aggiunte e 713 tolte.
-   - Tolti `shard_runtime/spring_cpp/` (5 file), `shard_runtime/hooks.lua` e `shard_runtime/spring_lua/metal.lua`.
-   - `spring_lua/boot.lua`: tolto `"hooks"` da `runtime_includes`.
-   - `spring_lua/map.lua`: `map.metalSpots = {}` con un commento che rimanda ai game rules param di BAR (`api_resource_spot_finder`: `mex_count`, `mex_x<i>`…). Ho lasciato una tabella vuota invece di niente perché `map:SpotCount()` e `map:GetSpot()` la leggono; da rivedere quando si collegano i game rules param.
-4. Verifica: partita headless (`tools/headless_testing/startscript.txt`, engine 2026.07.04, cartella dati separata per non toccare il gioco aperto), confrontata con la stessa partita sul commit `a3676418d8` prima di T1.
-   - Il gioco si avvia e si chiude da solo, codice d'uscita 0, nessun crash.
-   - Unico errore nuovo che cita STAI: `[Test Runner] ERROR: ai_stai_factory_rect.lua | LuaUI/Tests/ai_stai_factory_rect.lua did not return a test table { skip, setup, test, cleanup }` (2 volte). Il file recuperato definisce funzioni globali e non restituisce nulla; il test runner di oggi vuole `return { test = … }`, come `luaui/Tests/selftests/test_assertions.lua`. Esce solo nelle partite di test, non in una partita normale.
-   - Nessun errore che citi `shard`. `shard_help_draw.lua` ha `enabled = false` e non viene caricato; le cartelle sotto `luarules/gadgets/ai/` non vengono caricate dal gestore dei gadget.
-   - Gli altri errori (`setfenv: cannot change this environment` ×16, `gui_pip` `CreateShader`, `gui_sensor_ranges_jammer_preview`, groundFX atlas) c'erano già prima di T1.
-
-**Problemi e domande**
-
-- `luaui/Tests/ai_stai_factory_rect.lua`: lo adeguo al formato del test runner (`return { test = test }`) o lo tolgo finché non serve? Ora genera l'errore sopra in ogni partita di test.
-- Riferimenti rimasti a file tolti, non chiesti dal compito e quindi non toccati:
-  - `shard_runtime/api.lua` righe 26-27 e `STAI/boot.lua`, `Shard/boot.lua` riga 6: `spring_cpp/...` nel ramo `elseif game_engine` (solo AI native, ora morto);
-  - `shard_runtime/shard_null/boot.lua` riga 11: `require "shard_runtime/hooks"`.
-- `CLAUDE.local.md` dice ancora che il codice rimosso «non va ripristinato» e «non committare `.ai-notes/`»: contraddicono T1 e questo protocollo. Al primo tentativo il recupero è stato bloccato dal sistema di permessi; è passato quando l'utente ha ridato «vai».
-- La copia locale della vecchia proposta (fase 0) è in `.ai-notes/proposta-architettura.fase0-locale.md`, ignorata da git.
-
-### T1b (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-1. Commit `11c678127f`: `luaui/Tests/ai_stai_factory_rect.lua`, aggiunto `return { test = test }` in fondo (+2 righe, verifiche invariate). Partita headless come in T1: `PASS: ai_stai_factory_rect.lua` (2 volte), l'errore `did not return a test table` non c'è più, codice d'uscita 0, nessun errore che citi `shard` o `STAI`.
-2. Commit `c54881ed25`: tolti i rami `elseif game_engine` con `spring_cpp` da `shard_runtime/api.lua` (−4 righe), `STAI/boot.lua` e `Shard/boot.lua` (−2 righe ciascuno), e `require "shard_runtime/hooks"` da `shard_runtime/shard_null/boot.lua` (−1). Nessun riferimento a `spring_cpp` o `hooks` rimasto sotto `luarules/gadgets/ai/`. Rimangono in `STAI/boot.lua` e `Shard/boot.lua` i secondi rami `elseif game_engine` (`ai = STAI()` e simili), che non citano file tolti: non toccati.
-3. `CLAUDE.local.md` locale aggiornato come chiesto (contesto, `.ai-notes/` tracciati, impegno). Non committato.
-
-### T2 (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-- `a6331fda33` «Shard: include per tipo di AI, con ambiente e cache» (punti 2 e 3): `shard_runtime/spring_lua/boot.lua` +30 −2; spec nuova `spec/luarules/gadgets/ai/shard_runtime/spring_lua/boot_spec.lua`, 152 righe.
-- `1fe993dddb` «Shard e STAI: tolti i rami game_engine da boot.lua» (punto 4): `STAI/boot.lua` −2, `Shard/boot.lua` −2. Restano `if ShardSpringLua … return` e il ramo `else` di `shard_null`.
-
-**Cosa fa `shard_generate_include_func(runtime_path, ai_path, env)`**
-
-- Senza `env`: stesse righe di prima (`return VFS.Include(file)`, nessuna cache).
-- Con `env`: una cache per funzione generata, chiave `string.lower` del percorso del candidato trovato; `VFS.Include(file, env)` solo alla prima richiesta. Un risultato `nil` si memorizza come sentinella `CACHED_NIL` (tabella locale del file); `false` si memorizza così com'è. File inesistente: stessi messaggi di prima, niente in cache. Un file che va in errore non entra in cache: l'errore risale e la richiesta successiva lo riesegue.
-- La logica della cache sta in una funzione locale `cachedInclude`, sopra il commento `---` della funzione pubblica, che ha la riga `@param env`.
-
-**Test** (busted, vedi la nota sugli strumenti sotto)
-
-- Spec da sola: 6 successi.
-- Suite completa: `2550 successes / 0 failures / 0 errors / 1 pending`, uguale anche con `SPEC_ORDER=reverse`. Prima del compito: 2544 / 0 / 0 / 1 (il pending è `spec/gamedata/def_invariants_spec.lua:321`, già presente).
-- Contro il `boot.lua` di prima del compito: falliscono i primi 5 casi (classi separate e fuori dall'ambiente globale, file incluso due volte, maiuscole diverse, `nil`/`false`, file del runtime una volta per tipo). Il sesto («senza ambiente, rieseguito a ogni include nell'ambiente del chiamante») passa con entrambe le versioni: fissa il comportamento che il compito chiede di non cambiare.
-
-**Controlli**
-
-- StyLua 2.5.2: la spec è pulita. Nei sorgenti nessuna riga scritta da me cade in una differenza di StyLua; le differenze più vicine sono righe vecchie accanto (`return function( file )`, righe 46-47). I file recuperati non sono formattati con StyLua: rispetto a `master`, in una PR verso BAR, il controllo di formato li segnalerebbe per intero.
-- EmmyLua 0.24.0: 25 errori prima e dopo, nessuno nei file toccati. Warning nei file toccati: `STAI/boot.lua` e `Shard/boot.lua` da 5 a 4, `spring_lua/boot.lua` 0, spec 0. Il totale dei warning cambia di qualche decina fra due esecuzioni sullo stesso albero (in file estranei come `common/constants.lua`), quindi non lo uso come confronto.
-- Headless come in T1: codice d'uscita 0, nessun errore nuovo rispetto al commit prima di T1, `PASS: ai_stai_factory_rect.lua`. Nota: la partita non esegue `spring_lua/boot.lua`, perché nessun loader lo include ancora; la prova del comportamento è solo la spec.
-
-**Dubbi**
-
-- Posizione della spec: `spec/luarules/gadgets/ai/shard_runtime/spring_lua/boot_spec.lua`, cioè dentro la cartella chiesta ma rispecchiando il sorgente (`spring_lua/boot.lua`). Se la vuoi direttamente in `shard_runtime/`, è uno spostamento.
-- Formato della spec: `loadfile` + `setfenv` con un ambiente costruito a mano, come `spec/luarules/gadgets/api_game_pause_spec.lua`, non `spec/support/spec_env.lua`: serve un VFS finto che conti le esecuzioni, ignori le maiuscole e non cada mai sui file veri. La spec è circa 5 volte il codice che copre (152 contro 30 righe): ogni caso ha bisogno della sua coppia di file finti, e `.github/spec-instructions.md` chiede una frase che lo giustifichi in una PR.
-- Firma: la chiave di cache è il percorso del candidato trovato, quindi `"foo"` della cartella dell'AI e `"foo"` del runtime sono due voci diverse, ed è giusto così. Un file che include sé stesso, direttamente o tramite altri, mentre gira non è ancora in cache e si riesegue come prima: nessuna protezione dai cicli, non chiesta.
-- Restano riferimenti a `game_engine` in `shard_runtime/shard_null/map.lua:65` (codice vivo nel ramo `shard_null`) e in commenti di `shard_null/game.lua` e `spring_lua/game.lua`: non toccati (punto 5).
-- `CLAUDE.local.md` locale: decisione 1 aggiornata con `Scope()` obbligatorio. Non committato.
-
-**Strumenti**
-
-- `lx --lua-version 5.1 test` su questa macchina non parte: l'interprete Lua che lux compila non esporta i simboli `lua_*`, e penlight si ferma su `pl.path requires LuaFileSystem` (`lfs.so: undefined symbol: lua_gettop`). Ho eseguito lo stesso busted di `.lux/` con un Lua 5.1.5 compilato nello scratchpad con `-Wl,-E` (sorgente ufficiale, sha256 `2640fc56…5333`) e gli stessi percorsi delle dipendenze. Il CI, che usa il suo lx, non dovrebbe esserne toccato.
-- `lx` riscrive anche `.emmyrc.json` (percorsi `lib/` delle dipendenze compilate): l'ho riportato com'era, non è nei commit.
-
-### T2b (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-- `9918a93bbf` «gen(stylua): formattazione di Shard e STAI recuperati»: 79 file, +5310 −4459.
-- `30d88b9246`: hash aggiunto a `.git-blame-ignore-revs`, stesso formato delle righe esistenti.
-
-**File**
-
-- 87 file `.lua` nei percorsi del compito; StyLua 2.5.2 (`--respect-ignores`, `.stylua.toml`) ne ha cambiati 79, gli altri 8 erano già formattati. Nessuno escluso.
-- Fine riga: tutti CRLF. `shard_runtime/spring_lua/unit.lua` era LF nel blob; ora è CRLF come gli altri.
-
-**Confronto del bytecode**
-
-- `luac5.1 -s -o` prima/dopo: **identico solo per 28 file su 87**. Gli altri differiscono anche senza modifiche di codice, perché `-s` toglie le righe delle istruzioni ma non `linedefined`/`lastlinedefined` nell'intestazione di ogni funzione: basta che StyLua sposti una funzione di una riga (es. `class.lua`, funzione 3–45 → 3–47) e il file binario cambia.
-- Confronto usato al suo posto: `luac5.1 -l -l -p` (istruzioni, costanti, locali, upvalue di ogni funzione), tolti solo indirizzi di memoria, intervalli di righe delle funzioni e colonna `[riga]`. **87 file su 87 identici.** Quindi nemmeno `sort_requires` ha riordinato nulla (`shard_null/boot.lua` incluso).
-
-**Test**
-
-- `lx --lua-version 5.1 test` (lux e Lua 5.1 di sistema): `2550 successes / 0 failures / 0 errors / 1 pending`, come T2. `lx` ha riscritto `.emmyrc.json`: rimesso com'era, non nei commit.
-- Headless come in T2: codice d'uscita 0, insieme delle righe d'errore identico a T2, `PASS: ai_stai_factory_rect.lua` (2 volte).
-
-### T3 (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `04e219c0f3` «Shard e STAI: Scope() "team" in tutti i moduli»: 26 file, +4 righe ciascuno (`Scope()` subito dopo `internalName()`), nient'altro.
-2. `b28f1d888c` «Shard: ambiti team, ally e global nel caricamento dei moduli»:
-
-   | File | + | − |
-   | --- | --- | --- |
-   | `shard_runtime/shardai.lua` | 92 | 25 |
-   | `shard_runtime/module.lua` | 18 | 2 |
-   | `shard_runtime/aibase.lua` | 15 | 3 |
-   | `shard_runtime/shardally.lua` (nuovo) | 22 | 0 |
-   | `shard_runtime/shardglobal.lua` (nuovo) | 20 | 0 |
-   | `shard_runtime/spring_lua/boot.lua` | 2 | 0 |
-   | `spec/luarules/gadgets/ai/shard_runtime/shardai_spec.lua` (nuovo) | 259 | 0 |
-
-**Cosa fa**
-
-- `Module:Scope()` restituisce `"error"`, con il commento `---` nello stile di `internalName()`.
-- `ShardAI:Scope()` `"team"`; `ShardAI:Init` passa ogni classe di `modules.lua` a un nuovo `ShardAI:LoadModule(moduleClass)`, che legge `Name()`, `Scope()` e `internalName()` sulla classe, prima di creare l'istanza:
-  - `Scope()` mancante (la classe non ha il metodo) o fuori dai tre valori: `Warn` con nome e valori validi, una volta per classe (tabella locale a chiavi deboli `warnedScopes`), modulo non caricato;
-  - ambito più stretto del contenitore: saltato senza avvisi;
-  - poi i controlli di prima su `internalName` `"error"` e sui duplicati, con gli stessi messaggi;
-  - ambito più largo: `self[internalName]` = l'istanza tenuta da `self.ally` (per `"ally"`) o `self.global` (per `"global"`), solo se sta nei suoi `modules`; altrimenti `Warn` «no ally/global object holds it». Non entra in `self.modules`;
-  - stesso ambito: istanza, `Info` «adding», `self[internalName]`, `self.modules`, `SetAI`, come prima; `newmodule` è `local`.
-- `Init` include `behaviourfactory` e `unit` solo se `self:Scope() == "team"`.
-- `AddModule`: se `Scope()` del modulo differisce da quello del contenitore, `Warn` e niente.
-- Callback invariati: scorrono solo `self.modules`.
-- `ShardAlly = class(ShardAI)` e `ShardGlobal = class(ShardAI)`, con `Name()` `"ShardAlly"`/`"ShardGlobal"`, `internalName()` `"shardally"`/`"shardglobal"`, `Scope()`, e il commento `---` sui campi impostati dal loader. Aggiunti a `runtime_includes` di `spring_lua/boot.lua` dopo `"shardai"`.
-
-**Punto 4: dove e perché**
-
-Un metodo `AIBase:ConsoleOwner()`: guarda l'ambito di `self.ai or self` (il contenitore per moduli e behaviour, l'oggetto stesso per un contenitore) e restituisce `"ally <allyId>"`, `"global"` o, per un team, `self.game:GetTeamID()` come prima. Le cinque chiamate `SendToConsole(self.game:GetTeamID(), …)` di `AIBase:Warn/Info/EchoDebug` e `Module:Warn/EchoDebug` passano a `self:ConsoleOwner()`. È il punto più piccolo che copre tutto: `AIBase` è la base di `Module`, `ShardAI` (e quindi di `ShardAlly`/`ShardGlobal`) e `Behaviour`. Non ho toccato `game:GetTeamID()` perché i moduli usano il suo valore per decidere (unità mie, scheduler): lì un ambito al posto di un team sarebbe un errore silenzioso, mentre `nil` resta il valore onesto. Nota: oggi `Spring.Echo(nil, …)` non va in errore; senza la modifica la riga diceva `nil`.
-
-**Test**
-
-- Spec nuova, 9 casi: Scope mancante e sconosciuto (un solo `Warn` per classe con 2 ally e 3 team); istanze condivise e separate; raggiungibilità dei tre ambiti verso l'alto e non verso il basso; `Init` una volta per modulo condiviso e un `Update` a ogni modulo una volta; `behaviourfactory`/`unit` solo per i team; `AddModule` di un modulo d'altro ambito; senza `ally`/`global` (due casi); `Warn` da moduli `"ally"`, `"global"` e `"team"` con il proprietario giusto.
-- Contro `shardai.lua`/`module.lua`/`aibase.lua`/`boot.lua` di prima (con i due file nuovi presenti): 8 falliscono; passa solo «loads and runs team modules as before», che fissa il comportamento da non cambiare.
-- `lx --lua-version 5.1 test`: `2559 successes / 0 failures / 0 errors / 1 pending` (T2b: 2550). `.emmyrc.json` riscritto da `lx`, rimesso com'era.
-
-**Controlli**
-
-- StyLua pulito su tutti i file toccati e sulle righe aggiunte del commit 1. Su `STAI/taskshst.lua` `--check` segnala due tabelle che non ho toccato: StyLua non è idempotente su quel file (le riformatta al secondo passaggio). Fuori dalle righe del commit, quindi fuori dal gate.
-- EmmyLua, confrontato con un'esecuzione sullo stato di prima: nei file toccati stessi conteggi (`shardai.lua` 27 warning, `aibase.lua` 1 errore `fname` nel blocco `tracy` e 4 warning, già presenti); nessun warning nei file nuovi. Per la spec ho aggiunto `need-check-nil, inject-field` alla riga `---@diagnostic disable` (accessi a tabelle costruite nel test); in `shardai.lua` un `---@type table<string, integer>` su `SCOPE_RANKS` toglie un falso «impossible if». Totale del repository: 23 errori ora, 25 nell'esecuzione di base; il conteggio oscilla fra esecuzioni come già visto in T2.
-- Headless come in T2: codice d'uscita 0, righe d'errore identiche a T2, `PASS: ai_stai_factory_rect.lua` ×2.
-
-**Scostamenti dal compito**
-
-- I moduli di STAI con `class(Module)` sono 20, non 21: `STAI/overviewhst.lua` è tutto commentato. Non toccato.
-- `shard_null/boot.lua` non carica `shardai` (richiede solo `class`, `aibase`, `module`): il ramo `shard_null` oggi non ha `ShardAI` e `STAI/boot.lua` vi fallirebbe su `class(ShardAI)`. Non ho aggiunto `shardally`/`shardglobal` lì: senza `shardai` diventerebbero `class(nil)`. Se serve, il compito è aggiungere tutti e tre.
-- `Init` salta anche `unit`, non solo `behaviourfactory`, per gli ambiti condivisi: `unit.lua` è la `ShardUnit` con i behaviour.
-- `Name()` di `ShardAlly`/`ShardGlobal` sono `"ShardAlly"`/`"ShardGlobal"`, non `"Shard"`: compaiono nelle righe di console accanto al proprietario e distinguono l'oggetto. Se «come in ShardAI» voleva dire lo stesso valore, è una riga per file.
-
-**Dubbi**
-
-- Difetto trovato, non corretto: `shard_runtime/behaviour.lua` riga 7 definisce `function Module:internalName() return "unknown behaviour" end` (dovrebbe essere `Behaviour:`). Poiché `Init` include `behaviourfactory` prima di `modules`, ogni classe di modulo creata dopo eredita `"unknown behaviour"`: il controllo su `internalName` `"error"` non scatta mai, e lo stesso varrebbe per un default di `Scope()` se fosse definito lì. Correzione di una parola; la lascio a un compito.
-- `ShardAI:UnitCreated` avvisa «No modules found in AI» se `self.modules` è vuoto: un `ShardAlly` o `ShardGlobal` senza moduli propri lo direbbe a ogni unità, se il loader gli passa gli eventi. Da decidere con la consegna mirata.
-- `warnedScopes` è per classe: con l'ambiente per tipo (T2) la classe è una sola per tutte le AI del tipo. Senza ambiente (include rieseguito) ogni contenitore ha classi nuove e l'avviso uscirebbe una volta per contenitore.
-- Un modulo condiviso è cercato in `self.ally`/`self.global` solo se quel contenitore ha già fatto `Init`: l'ordine globale → ally → team della bozza del loader è quindi necessario, non solo comodo.
-
-### T3b (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `9b5a27a61e` «Shard: internalName() di Behaviour, non di Module»: `shard_runtime/behaviour.lua` +1 −1 (riga 7); `shardai_spec.lua` +32 −4: `loadRuntime(extraFiles)` accetta file del runtime in più, e un `describe("behaviour.lua")` con due casi: `Module:internalName()` resta `"error"` dopo `behaviour.lua`; un modulo creato dopo, senza `internalName()`, non si carica (`team.modules` vuoto) e produce una volta «The module with the name noname module has no internal name!». Con la riga vecchia falliscono tutti e due (`9 successes / 2 failures`); con la nuova `11 successes`.
-2. `273148b918` «Shard: shard_null carica shardai, shardally e shardglobal»: `shard_runtime/shard_null/boot.lua` +3, tre `require("shard_runtime/…")` subito dopo `module`, nell'ordine `shardai`, `shardally`, `shardglobal`. StyLua (`sort_requires`) non li riordina.
-
-**Punto 2: cosa serve a `shardai.lua`**
-
-Niente in più: al caricamento usa solo `class`, `AIBase` e `setmetatable` (`Spring.Echo` solo se esiste `tracy`). Provato con `lua5.1` da `luarules/gadgets/ai/`: `require("shard_runtime/shard_null/boot")` definisce `ShardAI`, `ShardAlly`, `ShardGlobal` (`Scope()` `"ally"`, `"global"`). Il ramo resta comunque non avviabile così com'è, per un motivo che non tocca questo compito: `require("STAI/boot")` si ferma prima, su `shard_include("ai")` (riga 6 di `shard_null/boot.lua` usa `require(file)`, che cerca `ai.lua` su `package.path`, non nella cartella dell'AI). Non l'ho cambiato.
-
-**Controlli**
-
-- StyLua pulito sui tre file toccati.
-- `lx --lua-version 5.1 test`: `2561 successes / 0 failures / 0 errors / 1 pending` (T3: 2559). `.emmyrc.json` rimesso com'era.
-- Headless come in T3: codice d'uscita 0, righe d'errore identiche a T3, `PASS: ai_stai_factory_rect.lua` ×2.
-
-### T4 (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit** (messaggi in inglese, su richiesta dell'utente)
-
-1. `66cdb93a7f` «Shard: binary order encoding and per-AI outbox»: `shard_runtime/ordercodec.lua` (nuovo, 118 righe), `shard_runtime/spring_lua/outbox.lua` (nuovo, 296), `spring_lua/boot.lua` +1 (`"spring_lua/outbox"` in `runtime_includes`), `spec/luarules/gadgets/ai/shard_runtime/ordercodec_spec.lua` (nuovo, 499).
-2. `adda135d9e` «Shard and STAI: GiveOrder and SyncOrder go through the outbox»: `spring_lua/game.lua` +77 −6, `spring_lua/unit.lua` +2 −2, `STAI/tool.lua` +1 −2, spec +85 −1 (i casi di `game:GiveOrder`, che con il `game.lua` di prima falliscono: 7 errori su 20).
-3. `5f31cd0ccd` «Shard: headless test of the order encoding with the engine VFS»: `luaui/Tests/shard/test_ordercodec.lua` (nuovo, 67).
-
-**`ordercodec.lua`**: restituisce una tabella (`VFS.Include` dal synced in T5) con le costanti (`MAGIC`, `VERSION`, `HEADER_SIZE`, `ORDER_FIXED_SIZE`, `PARAM_SIZE`, `MAX_PARAMS`), `IsOrderMessage`, `PackHeader`, `PackOrder`, `UnpackHeader` (versione, team, seq, frame, count, posizione del primo ordine; `nil` sotto i 16 byte), `UnpackOrder` (unità, comando, opzioni, n, posizione dei parametri, posizione dell'ordine dopo; `nil` se l'ordine o i suoi parametri escono dal messaggio). Versione+team e opzioni+n si leggono come U16. Nessuna tabella creata, nessuna chiamata unsynced. I parametri li legge chi chiama, come nella bozza (`VFS.UnpackF32(msg, pos, n)`).
-
-**`outbox.lua`**: `ShardOutbox(teamID)` con array paralleli riusati (unità, comando, opzioni, n, gruppo) e una tabella di parametri per posizione della coda, riusata. `Queue` valida e accoda; `BeginGroup`/`EndGroup` tengono insieme gli ordini di una chiamata (se uno è scartato, cade tutto il gruppo); `Flush(frame, send)` prende i gruppi interi dalla testa finché stanno in 25 ordini (`MAX_ORDERS_PER_MESSAGE`; un gruppo più grande parte da solo), costruisce il messaggio con un buffer riusato e `table.concat`, sposta in testa il resto scambiando le tabelle dei parametri, poi chiama `send`. `Reset` svuota e riparte da seq 1. Le uniche tabelle nuove sono quelle dei parametri quando la coda cresce oltre il massimo raggiunto.
-- `params`: `nil`, numero, array (≤ 255, altrimenti `Warn` e scartato) o tabella posizione `{x, y, z}`, appiattita in `x, y, z` più `[1]` se c'è, come faceva `Tool:TableToString` (STAI passa posizioni così in decine di punti, es. `scoutbst.lua:106`, `ShardUnit:Patrol`). Posizione senza `y`: scartato, come l'avviso «incomplete position» di STAI.
-- `options`: maschera U8, oppure array di nomi (`"shift"`, `"alt"`, `"ctrl"`, `"meta"`, `"right"` → `CMD.OPT_*`, OR senza libreria di bit) e di maschere: `ShardUnit:Build` passa `{ 0 }` per default.
-
-**I quattro metodi** (forma del vecchio loader, `git show 3ad8f3fb^:luarules/gadgets/AILoader.lua`):
-
-| Metodo | Vecchio loader | Ora | Esempio da STAI |
-| --- | --- | --- | --- |
-| `'1-1'` | `GiveOrderToUnit(id, cmd, params, options)` | un ordine | `GiveOrder(self.id, CMD.GUARD, bossTarget, 0, "1-1")` (`buildersbst.lua:547`) |
-| `'2-1'` | `GiveOrderArrayToUnit(id, {{cmd[i], params[i], options[i]}…})` | un ordine per comando, stessa unità, un gruppo | `GiveOrder(self.id, unitList, unitParams, unitOptions, "2-1")`, ondata di costruzione di una fabbrica (`labsbst.lua:163`: comandi `-unitDefID`, parametri e opzioni `0`) |
-| `'1-2'` | `GiveOrderToUnitArray(ids, cmd, params, options)` | un ordine per unità, ognuno gruppo a sé | `GiveOrder(squad.cmdUnitId, CMD.MOVE, squad.path[squad.step], 0, "1-2")` (`attackhst.lua:250`) |
-| `'2-2'` | `GiveOrderArrayToUnitArray(ids, cmds, true)`: **pairwise**, all'unità `i` il comando `i`, fino al più corto dei due | un ordine per unità, `id[i]` ← `cmd[i]`, `params[i]`, `options[i]` | nessun uso in STAI |
-
-Nota su `'2-2'`: il compito lo descrive come «un array di comandi a un array di unità»; il vecchio loader passava `pairwise = true`, quindi ho seguito il vecchio loader (un comando per unità, non tutti a tutte).
-
-Forme sbagliate: `Warn` e niente in coda (`'2-1'` e `'2-2'` vogliono array di comandi e, se presenti, di parametri e opzioni; `'1-2'` vuole un array di unità e **un** comando; metodo sconosciuto). Senza `self.ai.outbox`: un solo `Warn` per oggetto `game`, poi `false`. Tolti `game:GiveOrder(message)` e `game:SendLuaRulesMessage` (nessun altro uso). `ShardUnit:SyncOrder` restituisce `game:GiveOrder(id, cmd, params, opts, "1-1")`; `Tool:GiveOrder` restituisce `game:GiveOrder(...)` dopo il controllo sugli argomenti che c'era già; `SerializeOrder`/`DeserializeOrder` restano.
-
-**Test**
-
-- Spec, 20 casi: il `VFS` finto (byte noti di F32 1 e −2, S32 −1, U16 258, `PackF32({})` nil, `UnpackU8` all'ultimo byte nil); codec (andata e ritorno con negativi, decimali, limiti U16 e S32; STOP in ultima posizione; header corto e ordine tagliato); outbox (opzioni, parametri e limiti, 60 ordini in tre `Flush` con seq 1-2-3 e frame, gruppo non spezzato, gruppo da 30 da solo, gruppo scartato intero, `Reset`, coda vuota); `game:GiveOrder` (i quattro metodi, `'1-2'` con array di comandi, metodo sconosciuto, nessun outbox).
-- Prova delle mutazioni: leggendo `n` come U8 senza ripiego falliscono 7 casi su 20; togliendo il vincolo dei gruppi falliscono 3.
-- `lx --lua-version 5.1 test`: `2581 successes / 0 failures / 0 errors / 1 pending` (T3b: 2561). `.emmyrc.json` rimesso com'era.
-
-**Test headless e byte order**: vedi il primo problema sotto. Il nuovo test risulta `PASS` nel runner ma il runner non lo esegue. L'ho quindi fatto girare con il `VFS` vero da un gadget temporaneo (non committato, tolto dopo ogni partita) che carica `luaui/Tests/shard/test_ordercodec.lua` e chiama `test()`, in synced e in unsynced, più una copia con un byte atteso sbagliato come controllo negativo. Risultato sulla versione committata: `synced test_ordercodec: ok`, `unsynced test_ordercodec: ok`, entrambe le copie sbagliate `FAILED … F32 1`. Il `VFS` vero scrive little-endian (F32 1 = `00 00 80 3F`, −2 = `00 00 00 C0`, S32 −1 = `FF FF FF FF`, U16 258 = `02 01`), `UnpackU8` all'ultimo byte restituisce nil, e codec e finto leggono gli stessi byte.
-
-**Controlli**
-
-- StyLua pulito su tutti i file toccati.
-- EmmyLua: nessun errore nuovo (l'unico errore nei file toccati è `team` non definito in `game.lua:65`, già presente). Warning: 0 nei file nuovi; `game.lua` da 10 a 2, grazie a `---@class ShardGame` con il campo `ai`; `unit.lua` e `tool.lua` invariati (2 e 6). `---@class ShardOutbox` con i campi; nella spec ho aggiunto alla riga `---@diagnostic disable` le categorie che nascono dal caricare le classi via `env`.
-- Headless finale: codice d'uscita 0, righe d'errore identiche a T3b.
-
-**Problemi trovati**
-
-1. **I test headless passano tutti senza girare.** Ogni test in `luaui/Tests/` risulta `PASS … [0 frames] [0 ms]` anche con un `error()` esplicito in `test()` (provato). Causa: `luaui/barwidgets.lua:1754-1758` (`widget.setfenv`, commit upstream #9658/#9660 «owned envs») rifiuta di cambiare l'ambiente se non è posseduto dal widget, scrive `setfenv: cannot change this environment` e restituisce la funzione invariata; `dbg_test_runner.lua:1079` e `:1100` usano proprio `setfenv` per mettere il file di test e `__runTestInternal` nell'ambiente del test, quindi `runTestInternal` non vede `test` e chiude con `PASS`. È l'errore «già presente» `setfenv ×16` che abbiamo ignorato da T1: i `PASS: ai_stai_factory_rect.lua` riportati in T1b–T3b non provano nulla. Non toccato (fuori compito, codice di BAR); probabilmente il runner dovrebbe costruire l'ambiente con `widget.newfenv()`. Da verificare se succede anche nel CI di BAR.
-2. **I numeri Lua dell'engine sono float a precisione singola**, in synced e unsynced (verificato in gioco: `2^24 + 1 == 2^24`, `2147483647 == 2^31`, `0.1` con `%.17g` = `0.100000001490116`). Conseguenze:
-   - interi esatti solo fino a 2^24: seq e frame di emissione restano esatti per 16.777.216 messaggi o frame, circa 155 ore a 30 frame al secondo con un messaggio per frame; oltre, `seq + 1 == seq` e il relay rifiuterebbe tutto;
-   - `2147483647` non esiste: il primo test headless con `seq = 4294967295` lo scriveva come 2^32 e lo rileggeva 0. Corretto prima del commit: i limiti dell'outbox sono potenze di due con estremo superiore escluso (`value < 2^31`), esatte anche in float; il test headless usa valori esatti in float (`2147483520`, `4294967040`, `16777216`);
-   - i parametri F32 non perdono precisione: sono già float;
-   - la spec gira in doppia precisione, quindi questi casi li copre solo il test con il `VFS` vero.
-3. **`attackhst.lua` righe 560, 583, 612, 631** chiamano `'1-2'` con array di comandi, parametri e opzioni (uno per unità): è la forma di `'2-2'`. Con il vecchio loader non funzionava (`GiveOrderToUnitArray` con una tabella come comando); ora danno un `Warn` e nessun ordine. Correzione proposta per il porting di STAI: `'1-2'` → `'2-2'` in quelle quattro righe.
-
-**Dubbi e proposte**
-
-- Gruppi oltre 25 ordini: `'2-1'` in `labsbst.lua:163` manda un'ondata di costruzione; le ondate fisse arrivano a 10, quelle calcolate (`engineerhst.engineerNeeded`) non hanno un limite nel codice. Un gruppo più grande di 25 parte da solo; uno oltre 4.000 ordini sarebbe rifiutato dal relay della bozza (`MAX_ORDERS_PER_MESSAGE`).
-- Il tetto di 64 KB del pacchetto non è controllato: 25 ordini restano sotto i 26 KB anche con 255 parametri ciascuno, ma un gruppo grande con molti parametri potrebbe superarlo.
-- Non implementati, perché non chiesti: l'accorpamento per unità della proposta (un ordine senza `shift` sostituisce quelli in coda per la stessa unità), le priorità della coda e i controlli locali (unità propria e viva).
-- `ShardUnit:SyncOrder` usa il `game` globale, cioè l'AI dell'ultimo `Prepare()`, non necessariamente la proprietaria dell'unità. Proposta, non applicata: risalire alla coda con `Shard.AIsByTeamID[Spring.GetUnitTeam(id)].outbox` (o un `ShardUnit.team` letto alla creazione), che dà sempre l'AI proprietaria.
-- Ho aggiunto `"spring_lua/outbox"` ai `runtime_includes` di `spring_lua/boot.lua`, perché la bozza del loader usa `ShardOutbox` come globale; il ramo `shard_null` non lo carica (lì `game:GiveOrder` è quello di `shard_null/game.lua`).
-
-### T5a (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `31f7694763` «Notes: engine test tool for luaui/Tests/shard, synced and unsynced»: `.ai-notes/tools/engine_tests_gadget.lua` (114 righe), `.ai-notes/tools/run_engine_tests.sh` (69), una riga nel protocollo di questo file.
-2. `609e15ad1b` «Shard: move the byte-faithful fake VFS into spec/support»: `spec/support/fake_vfs.lua` (nuovo, 174; restituisce `newVFS(env)`), `ordercodec_spec.lua` +1 −166 (`require("spec/support/fake_vfs")`).
-3. `4f122f12b1` «Shard: ShardAILoader synced side, host registry and order relay»: `luarules/gadgets/ShardAILoader.lua` (nuovo, 294), `spec/luarules/gadgets/shard_ai_loader_spec.lua` (nuovo, 367).
-
-**Strumento (punto 0)**
-
-- `run_engine_tests.sh [file…]` copia il gadget in `luarules/gadgets/dbg_shard_engine_tests.lua` (se ci sono file indicati, li scrive nella copia al posto di `REQUESTED_FILES`), lancia `spring-headless` con `tools/headless_testing/startscript.txt`, toglie il gadget con `trap … EXIT INT TERM` e anche subito dopo la partita, stampa le righe `[SHARD-ENGINE-TESTS]` e chiude con `RESULT: ok` (uscita 0) o `RESULT: FAILED` (uscita 1). Se il gadget c'è già, si ferma senza toccarlo.
-- Il gadget esegue ogni file (`skip`, `setup`, `test`, `cleanup` come il runner di BAR) in synced e in unsynced, scrive `ok`, `skipped` o `FAILED <file>: <errore>`, poi un controllo negativo (un test che chiama `error`) e la riga `SUMMARY <lato>: N ok, M failed, K skipped; negative control detected`. Restituisce `false`, quindi non resta caricato.
-- Provato: senza argomenti `test_ordercodec.lua` passa nei due lati (`RESULT: ok`); con un file inesistente fra quelli indicati, `FAILED … file not found` nei due lati e `RESULT: FAILED`, uscita 1; dopo entrambe le esecuzioni il gadget non c'è più in `luarules/gadgets/`.
-- Scostamento: per default lo script **non** usa `~/.spring` come cartella dati ma `${TMPDIR:-/tmp}/shard-engine-tests`, con link a `games`, `maps`, `packages`, `pool`, `rapid` di `~/.spring` e una copia di `tools/headless_testing/springsettings.cfg`. Altrimenti riscriverebbe `~/.spring/infolog.txt` mentre l'utente gioca. `WRITE_DIR=~/.spring` lo fa girare come in `CLAUDE.local.md`; `ENGINE_DIR` sceglie l'engine (default: il più recente in `~/.spring/engine`).
-
-**`ShardAILoader.lua`**
-
-- Dalla bozza: `GetInfo`, localizzazioni, rilevamento dei team con `ai/<NomeAI>/boot.lua`, `return false` senza AI Shard o con `Game.maxUnits > 65536`; lato synced con `IsActive`, `ChooseSuccessor`, `RegisterHosts`, `AddOrder`, `GiveOrders`, `Reject`, `Initialize`, `GameStart`, `PlayerRemoved`, `RecvLuaMsg`, `Shutdown` e gli stessi limiti (`MAX_ORDERS_PER_MESSAGE` 4000, `MAX_MESSAGES_PER_FRAME` 2, `MAX_FRAME_AGE` 900). Lato unsynced: `else` vuoto con un commento che rimanda a T5b.
-- Controlli nello stesso ordine della bozza: magic (`false` se manca), dimensione dell'intestazione, versione, mittente, seq, frame di emissione, messaggi per frame di emissione, numero di ordini; poi ordini troncati e, per ogni cambio d'unità, `ValidUnitID` e team. Ogni rifiuto restituisce `true`.
-
-**Scostamenti dalla bozza**
-
-1. Lettura con `ordercodec.lua` (`IsOrderMessage`, `UnpackHeader`, `UnpackOrder`, `OrderCodec.VERSION`): spariti dal loader `ORDER_MAGIC`, `ORDER_VERSION`, `HEADER_SIZE`, gli offset e i `VFS.Unpack*` dell'intestazione. Restano solo i limiti del relay, che non sono del formato. Un'intestazione corta è `UnpackHeader` → `nil` → `Reject("size")`; un ordine troncato è `UnpackOrder` → `nil`, contato come prima (quell'ordine e i seguenti).
-2. `params.n = nil` sulla tabella di `VFS.UnpackF32(msg, pos, n)`: l'engine aggiunge il campo `n` (anche il `VFS` finto, come l'engine), e la bozza stessa dice che l'engine legge le tabelle degli ordini con `next()`; tolto, nella tabella restano solo i valori. Senza questa riga due casi della spec falliscono.
-3. `spGetPlayerList(-1, true) or {}` al posto di `spGetPlayerList(true)`: la firma documentata è `(teamID, active)`. L'uso con `true` come primo argomento c'è anche in `game_replace_afk_players.lua`, quindi l'engine lo accetta; ho scritto la forma documentata. `ChooseSuccessor` filtra comunque gli attivi da sé.
-4. Il lungo commento «DRAFT …» in testa è diventato tre righe che descrivono il file com'è.
-5. Annotazioni per EmmyLua (`---@type` su `lastSeq`, `lastFrame`, `cmdArray`, `cmdPool`, `host`; due cast), nessun cambio di logica.
-
-**Test busted** (`shard_ai_loader_spec.lua`, 14 casi; engine finto con team 0 e 1 di STAI nell'ally team 0, team 2 di STAI nell'ally team 1, team 3 umano; host del lobby: giocatore 0 per i team 0 e 1, giocatore 1 per il team 2)
-
-- relay: ordini dell'host con unità, comando, parametri e opzioni giusti; ordini consecutivi della stessa unità in una `GiveOrderArrayToUnit`, con l'array vuoto dopo la chiamata (`next(array) == nil`), e un ordine singolo con `GiveOrderToUnit`; STOP senza parametri in fondo; mittente che non è l'host, host di un altro ally team, team umano; unità di un altro team e unità non valida scartate da sole, con `SendToUnsynced("shard_relay_rejected", 0, 3)`; seq uguale e minore; frame nel futuro e più vecchio di 900, con il limite esatto (900) accettato; terzo messaggio con lo stesso frame di emissione rifiutato, e uno con un frame nuovo nello stesso frame di gioco accettato; versione sbagliata, intestazione di 15 byte, 4001 ordini; ordine troncato (passa quello prima, 2 rifiutati riportati); messaggio senza magic → `false`. I motivi dei rifiuti si leggono dalle righe di `Shutdown`.
-- host: all'avvio `aiHostPlayer` pubblico = host del lobby per ogni ally team, nessun `shard_host`; con `PlayerRemoved` dell'host passa al giocatore attivo più basso dello stesso ally team, con `SendToUnsynced("shard_host", …)` per ogni team, il vecchio host viene rifiutato e il nuovo passa con seq 1; senza giocatori dell'ally team passa al giocatore attivo più basso di un altro ally team, e senza giocatori attivi allo spettatore più basso.
-- avvio: senza AI Shard il file restituisce `false`.
-- Suite completa: `2595 successes / 0 failures / 0 errors / 1 pending` (T4: 2581).
-
-**Prova delle mutazioni** (un controllo tolto alla volta, spec del loader):
-
-| Mutazione | Esito |
-| --- | --- |
-| mittente, seq, frame nel futuro, frame troppo vecchio, limite per frame di emissione, team dell'unità, numero di ordini, versione, intestazione corta, svuotamento dell'array, campo `n`, `return true` dei rifiuti, `shard_relay_rejected`, `shard_host`, rango del successore, ID più basso | 1 o 2 casi falliscono |
-| seq che riparte con il nuovo host | 1 caso in errore |
-| `ValidUnitID` tolto (resta il controllo del team) | **nessun caso fallisce** |
-
-L'ultima è una mutazione equivalente: per un'unità che non esiste `GetUnitTeam` restituisce `nil`, nell'engine come nel finto, quindi il controllo del team la scarta comunque. Per farla fallire servirebbe un finto in cui un'unità non valida ha un team, cosa che l'engine non fa; non l'ho aggiunto.
-
-**Controlli**
-
-- StyLua pulito sui file toccati.
-- EmmyLua: 0 warning e 0 errori nei file nuovi e in `fake_vfs.lua` (per la spec e per `fake_vfs.lua` ho aggiunto le categorie alla riga `---@diagnostic disable`, come nelle altre spec). Totale invariato: 22 errori. Nota: l'analisi include anche `.ai-notes/drafts/ShardAILoader.lua` (2 errori, 21 warning: `ShardScheduler` e `ShardPerception` non definiti), che non va in una PR.
-- Headless con lo strumento: `RESULT: ok` (`test_ordercodec.lua` ok in synced e unsynced, controllo negativo visto); `[AI Loader] ShardLua bot Deactivated!` due volte (synced e unsynced), nessun errore che citi il loader; righe d'errore identiche a T4.
-
-**Dubbi**
-
-- Il commento del lato unsynced rimanda a «T5b», come chiesto; `.github/agents.md` vieta nei commenti i riferimenti ai compiti, quindi va riscritto entro T5b, comunque prima di una PR.
-- Dalla bozza, non cambiato: un messaggio rifiutato per numero di ordini consuma lo stesso il posto nel limite per frame di emissione (il contatore sale prima del controllo `count`); e il contatore riparte a ogni cambio di frame di emissione, quindi frame che si alternano (999, 1000, 999…) non incontrano mai il limite. Solo l'host può farlo, e la seq deve comunque crescere; da decidere se basta.
-- Il lato synced non verifica che il messaggio arrivi con un frame di emissione non più vecchio di quello del messaggio precedente: un host potrebbe mandare frame decrescenti entro la finestra di 900. Anche questo dalla bozza.
-
-### T5b (agente locale, 23 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `ab1c26f58b` «Shard relay: emission frames never go back, size check before the frame limit»: `ShardAILoader.lua` +10 −4, `shard_ai_loader_spec.lua` +22 (due casi).
-2. `cd1c46fdd9` «Shard: ShardAILoader unsynced side, the AIs run again on their host»: `ShardAILoader.lua` +689 −1, `spring_lua/unit.lua` +7 −1, `spec/luarules/gadgets/shard_ai_loader_unsynced_spec.lua` (nuovo, 492), tipo di AI finto in `spec/fixtures/shard_ai/` (`boot.lua` 5, `ai.lua` 9, `modules.lua` 3, `specmodules.lua` 45, `behaviourfactory.lua` 1).
-3. `3ef3a56aeb` «STAI and Shard back in luaai.lua; STAI squads order with '2-2'»: `luaai.lua` +8 (STAI e Shard fra ScavengersAI e RaptorsAI, come a `3ad8f3fb^`, stessi testi), `STAI/attackhst.lua` +4 −4.
-
-**Punto 1, relay**: dopo il controllo della finestra, `frame < lastFrame[teamID]` → `Reject("frame")`; poi `count`; poi il contatore per frame. Casi nuovi: frame che scende (999 dopo 1000) rifiutato e il 1000 successivo accettato; un messaggio da 4001 ordini fra due messaggi validi con lo stesso frame non consuma il posto (il terzo passa). Mutazioni: senza il controllo del frame che scende fallisce 1 caso; con `count` di nuovo dopo il contatore, 1 caso in errore.
-
-**Punto 2, lato unsynced** (cosa fa, nell'ordine del file)
-
-- `LoadRuntime` come la bozza senza `ShardScheduler` e senza `Shard.perceptions`; il runtime si carica solo in `AddAI`, cioè solo se il giocatore locale è `aiHostPlayer` di un team AI (`Initialize`) o lo diventa (`shard_host`).
-- `gadget:HashGameID(gameID)`: `hash = (hash * 31 + byte) % 65521` (primo più grande sotto 2^16; il passaggio massimo è 65520 · 31 + 255 = 2.031.375 < 2^24); `TeamSeed`: `(hash * 31 + teamID + 1) % 65521`. È un metodo del gadget per poterlo provare nella spec.
-- `Call(target, name, …)`: `target:Prepare()` e `target[name](…)` dentro `xpcall` con `debug.traceback`; gli argomenti passano per upvalue salvati e ripristinati (rientrante, nessuna closure per chiamata). `ReportError` scrive `[AI Loader] error in <AI> team|ally team|global <id>, <call-in>: <traceback>` una volta per coppia oggetto + call-in ogni 900 frame (tabella a chiavi deboli). L'avvio usa `Call(target, "Prepare")`, quindi anche un errore in `Init` è contenuto e scritto come `Prepare`.
-- `LoadAIType`, `GetAlly`, `SetupAI`, `AddAI`, `StartObject`, `StartAIs`, `Ready`, `CatchUp`, `RelayRejected`, `Initialize`, `GameStart`, `FeatureDestroyed`, `GameID`, `Shutdown` come la bozza, tolte percezione e registro.
-- `HostChanged`: se il giocatore locale diventa host, `AddAI` e `CatchUp(StartAIs())` (solo gli oggetti nuovi sentono le unità esistenti); se smette di esserlo, `StopAI`: `outbox:Reset()`, l'AI esce da `Shard.AIsByTeamID`, `Shard.AIs` (indici rinumerati), `ally.AIs`, `global.AIs`, e `hosting` torna `false` se non resta nessuna AI.
-- `GameOver` → `GameEnd()` con `Call` su team, ally, global (ordine della bozza).
-- `UnitDestroyed` → dopo `UnitDead`, `Shard:unshardify_unit(unitId)`.
-
-**Punto 3**: `ShardUnit:SyncOrder` usa `Shard.AIsByTeamID[Spring.GetUnitTeam(id)]` e passa per `owner.game:GiveOrder(…, "1-1")`; se l'unità non è di un'AI ospitata qui: `Spring.Echo("Shard Warning: unit <id> is not of an AI hosted here, order dropped")` e `false`. `ShardUnit` non ha un metodo `Warn` (il vecchio `self:Warn` di `SyncOrder` sarebbe andato in errore), quindi `Spring.Echo`.
-
-**Punto 4**: le quattro righe ora usano `"2-2"`. Le righe 612 e 631 stanno dentro un `--[[ … ]]` (righe 588–634, una seconda `AttackHST:SquadAttack` commentata): cambiate lo stesso, come chiesto, ma non girano.
-
-**Parti provvisorie, esattamente dove sono** (tutte in `ShardAILoader.lua`, lato unsynced)
-
-| Parte | Dove | Come funziona oggi |
-| --- | --- | --- |
-| Update | `gadget:GameFrame` → `UpdateObject` | a ogni frame `Call(obj, "Update")` su global, poi ally, poi team; poi `outbox:Flush(n, Spring.SendLuaRulesMsg)` di ogni AI di team |
-| Consegna eventi | `Deliver`, `DeliverToShared`, `DeliverToAIs`, `DeliverToAll`, `DeliverSight` e i call-in `Unit*` | vedi tabella sotto; il blocco ha il commento «Provisional, as the old loader did» |
-| Tabelle di unità | `AddToUnitTables`, `RemoveFromUnitTables`, i cinque campi creati in `SetupAI` | onniscienti; lette da `game:GetUnits()`, `GetFriendlies()`, `GetEnemies()` in `spring_lua/game.lua` |
-| Errori | `ReportError`, `Call` | per oggetto + call-in, nessuna quarantena per modulo |
-| Oggetti senza moduli | `HasModules` | un `ShardAlly`/`ShardGlobal` senza moduli del suo ambito non riceve né `Update` né eventi |
-
-| Call-in | Chi lo riceve | Tabelle |
-| --- | --- | --- |
-| `UnitCreated` | global e ally tutti; fra le AI di team **solo la proprietaria** | aggiunge |
-| `UnitFinished` → `UnitBuilt` | tutti | — |
-| `UnitDestroyed` → `UnitDead` | tutti, poi `unshardify_unit` | toglie |
-| `UnitDamaged` | tutti (`unit`, `attacker`, oggetto danno) | — |
-| `UnitIdle` | tutti | — |
-| `UnitTaken` → `UnitDead` | tutti | toglie |
-| `UnitGiven` → `UnitCreated` | tutti | aggiunge col nuovo team |
-| `UnitEntered/LeftLos/Radar` | gli ally di quell'`allyTeam` e tutte le AI di team | — |
-
-**Scostamenti dal compito, dalla bozza e dal vecchio loader**
-
-1. **`UnitCreated` solo all'AI proprietaria** (il compito dice «a tutti gli oggetti»): il vecchio loader lo dava solo alla proprietaria, e i moduli di STAI lo trattano come un'unità propria: `BuildingsHST:UnitCreated` blocca il terreno di ogni struttura non pianificata di cui sente parlare (`DontBuildRectangle`). Darlo a tutte le AI cambierebbe il comportamento di STAI in T5c. Global e ally lo ricevono tutti (oggi STAI non ha moduli lì). `UnitGiven` invece va a tutti, come nel vecchio loader.
-2. **Oggetti senza moduli saltati** (`HasModules`): con STAI tutti i moduli sono `"team"`, quindi `ShardGlobal` e `ShardAlly` hanno `modules` vuoto, e `ShardAI:UnitCreated` scriverebbe «No modules found in AI» a ogni unità (dubbio di T3).
-3. **`Wants`, `AllyTeamWants`, `Sees`, `DeliverToObservers` tolte**, non lasciate inutilizzate: la consegna mirata le riscriverà comunque sopra gli handler per modulo, e codice morto in un gadget non passa le regole di BAR (`CONTRIBUTING.md`: no dead code). Restano nella bozza.
-4. **Gaia**: il vecchio loader confrontava l'ally team dell'unità con l'ID del **team** Gaia (`unitAllyTeam == spGetGaiaTeamID`), vero solo quando i due numeri coincidono; ora `teamID == gaiaTeamID`. In una 1v1 i numeri coincidono (stesso risultato di prima); in una 2v2 le unità Gaia (le critter di BAR) prima erano nemiche, ora neutrali.
-5. **Tabelle in `UnitTaken`/`UnitGiven`**: il vecchio loader non le aggiornava (le aggiornava solo `UnitCreated`/`UnitDestroyed`); il compito lo chiede: `UnitTaken` toglie l'unità, `UnitGiven` la classifica col nuovo team.
-6. **`Shard:RegisterUnit`/`UnregisterUnit` della bozza tolti**: `spring_lua/shard.lua` non li ha; con le tabelle provvisorie non servono.
-7. **LOS e radar**: niente `shardify_unit` (il vecchio loader creava l'oggetto e poi passava solo gli ID).
-8. **`StopAI`** non esiste nella bozza: la bozza ignorava la perdita dell'host. Gli oggetti ally e global restano anche se restano senza AI.
-
-**Test** (`shard_ai_loader_unsynced_spec.lua`, 14 casi): il runtime vero (`boot.lua`, classi, `game.lua`, `outbox.lua`, codec) sopra un engine finto; l'AI finta `SpecAI` ha un modulo per ambito che scrive ogni chiamata in `SpecLog`, con ganci `SpecHooks` per dare ordini o andare in errore.
-
-- client non host: `Shard` resta `nil`, nessun log, nessun messaggio; client host solo dei team 0 e 1: niente oggetti per il team 2 né per l'ally team 1;
-- avvio: 1 global, 1 ally per ally team, 3 team; `Init` nell'ordine global, ally, ally, team ×3; moduli condivisi raggiungibili dai team; `startPos`;
-- `UnitFinished` arriva una volta a ognuno dei 6 oggetti; `UnitCreated` a global, ai due ally e alla sola proprietaria; `UnitEnteredLos` all'ally che vede, non all'altro, e alle 3 AI;
-- tabelle dopo `UnitCreated` (propria, alleata, nemica, Gaia neutrale), `UnitTaken` + `UnitGiven`, `UnitDestroyed`; `unitsByID` senza l'unità morta;
-- un ordine in `Update` esce in `SendLuaRulesMsg` nello stesso `GameFrame` con team, frame e unità giusti; `ShardUnit:Move` su un'unità del team 2 finisce nel messaggio del team 2 anche col `game` globale del team 0; un'unità di un umano: avviso e nessun ordine;
-- errore in `Update` del team 1: scritto una volta in due frame, gli altri oggetti girano, il team 1 viene richiamato; 900 frame dopo è scritto di nuovo;
-- cambio di host verso questo client (solo i nuovi `ShardAlly` e team sentono le unità esistenti) e via da questo client (AI fuori dalle liste, outbox vuota, niente più `Update` né eventi);
-- `GameOver` → `GameEnd` una volta a ogni oggetto;
-- seme: stesso `GameID` → stesso valore, ogni passaggio di un riferimento calcolato nel test sotto 2^24, semi diversi per team.
-
-Suite completa: `2611 successes / 0 failures / 0 errors / 1 pending` (T5a: 2595).
-
-**Mutazioni del lato unsynced** (una alla volta, spec unsynced): senza `xpcall` (1 errore); errore scritto a ogni frame; senza filtro del catch-up; `UnitCreated` a tutte le AI; vista a tutti gli ally; senza `Reset()` dell'outbox; AI fermata lasciata in `Shard.AIs`; senza `unshardify_unit`; team avviati prima dei condivisi; modulo del seme `2147483647`; `UnitTaken` senza togliere dalle tabelle; Gaia come nemico; senza `Flush` (2 casi); senza il controllo dell'host in `Initialize` (3 casi); `GameOver` senza i team; `SyncOrder` con il `game` globale. **Tutte e 16 fanno fallire almeno un caso.**
-
-**Controlli**
-
-- StyLua pulito sui file toccati.
-- EmmyLua: 0 warning e 0 errori in `ShardAILoader.lua`, nella spec e nelle fixture; `unit.lua` invariato (2 warning). Totale del repository 22 errori, come prima. Annotazioni aggiunte: cast su `gameHash`, `unitDefID`, `teamID`; `---@type any` sulle variabili della chiamata in corso; `disable-next-line` su `ShardGlobal()`, `ShardAlly()`, `ShardOutbox()` (le classi di `class()` non sono chiamabili per l'analizzatore), su `self:UnitCreated`/`UnitFinished` in `CatchUp`, sul controllo di `traceback` e sulle due globali dell'ambiente del gadget (`ShardSpringLua`, `Shard`).
-- Strumento: `RESULT: ok` (`test_ordercodec.lua` ok nei due lati, controllo negativo visto); `[AI Loader] ShardLua bot Deactivated!` in synced e unsynced (nessuna AI Shard nella partita); righe d'errore identiche a T4. Il lato unsynced con un'AI vera non è ancora girato nell'engine: è T5c.
-
-**Dubbi**
-
-- `ShardAI:Init` mette `loaded = true` prima di caricare i moduli: se `Init` va in errore a metà, l'oggetto resta caricato con una parte dei moduli e non riprova. L'errore è scritto (come `Prepare`).
-- Un `ShardGlobal` che esisteva già non risente le unità del nuovo ally team quando un team arriva per cambio di host (nota della bozza, invariata).
-- Gli eventi di vista vanno a tutte le AI di team per ogni ally team, come nel vecchio loader: con molte AI e molte unità è il costo maggiore; la consegna mirata lo toglierà.
-- `debug.traceback` nel LuaRules unsynced: usato se c'è, altrimenti il solo messaggio. Da confermare in T5c leggendo una riga d'errore vera.
-- Il seme ha solo 65.521 valori possibili: basta per la casualità di un'AI; se serve di più, due hash con moduli diversi.
-
-### T5c (agente locale, 23-24 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `4519d047b7` «Shard runtime: no tail call to VFS.Include, the runtime files ran in the global environment»: `spring_lua/boot.lua` +7 −2, `luaui/Tests/shard/test_runtime_environment.lua` (nuovo, 28).
-2. `7234ffcd3d` «Shard runtime: metal spots from the game rules params of api_resource_spot_finder»: `spring_lua/map.lua` +27 −5, `spec/luarules/gadgets/ai/shard_runtime/spring_lua/map_spec.lua` (nuovo, 52); `b25ea794cd` +2 −2 (cast per EmmyLua).
-3. `84a583fb51` «Shard loader: write the random seed of each AI team»: `ShardAILoader.lua` +3 −1.
-4. `4397010419` «Notes: headless games with AI teams, control gadget and three startscripts»: `.ai-notes/tools/engine_game_gadget.lua`, `run_engine_game.sh`, `startscripts/{a_stai_vs_simpleai,b_2stai_vs_2simpleai,c_stai_vs_stai}.txt`.
-
-**Strumento** (`run_engine_game.sh <startscript> <minuti>`): cartella dati in `${TMPDIR:-/tmp}/shard-engine-game` con link a `~/.spring`; copia il gadget di controllo in `luarules/gadgets/dbg_shard_engine_game.lua` e lo toglie sempre (`trap`, e l'engine viene ucciso se lo script è interrotto); sostituisce `@QUIT_FRAME@` (fine + 30 frame) nello startscript; lancia l'engine con `stdbuf -oL` e stampa righe `[SHARD-GAME]`, `[AI Loader]`, `Shard relay`, errori. Il gadget (synced) scrive ogni minuto per ogni team unità, fabbriche, mex, metallo, energia, `aiHostPlayer`, e le righe `SUMMARY`; la sua parte unsynced manda `luarules setTestReadyPlayers` finché la partita non parte.
-
-Tre cose scoperte per far partire una partita headless con AI:
-- il giocatore deve essere **spettatore** e qualcuno deve dichiararlo pronto (`setTestReadyPlayers` di `dbg_test_env_helper.lua`, come fa il test runner); con il giocatore nello stesso team di STAI la partita resta al frame -1 e la memoria di LuaUI sale (881 MB in 100 s); anche `startscript_barb_smoke.txt` di BAR resta al frame -1 su questa macchina;
-- `setmaxspeed 100`/`setminspeed 100` nei `debugcommands`: 15 minuti di gioco in 21–28 s;
-- l'infolog e lo stdout rediretto sono scritti a blocchi: se l'engine viene ucciso, le ultime righe si perdono e sembra fermo prima di quanto sia (`stdbuf -oL` per lo stdout).
-
-**Mappa**: Comet Catcher Remake 1.8 (`comet_catcher_remake_1.8.sd7`), `StartPosType=0`, 15 minuti (frame 27000), velocità 100x.
-
-**Correzioni**
-
-1. **Runtime in `_G`** (nostra, T2): `shard_include` del runtime in `spring_lua/boot.lua` faceva `return VFS.Include(runtime_file)`. In una tail call il chiamante sparisce e `VFS.Include` senza ambiente ripiega sull'ambiente globale: tutti i file del runtime (`class`, `ShardAI`, `ShardOutbox`, `game.lua`, `map.lua`…) finivano nel `_G` del LuaRules, mentre il loader e gli ambienti dei tipi di AI li cercano nella tabella `gadget`. Effetto in partita: `STAI/ai.lua:1: attempt to call global 'class' (a nil value)` in `Initialize`, che faceva cadere tutto il LuaRules unsynced (l'errore di `Initialize` non è contenuto da `Call`). Correzione: `local result = VFS.Include(...) return result`, anche nel ramo senza ambiente di `shard_generate_include_func`. Test con lo strumento `test_runtime_environment.lua`: carica `boot.lua` e `api.lua` in un ambiente nuovo e controlla che `class`, `ShardAI`, `ShardOutbox`, `ShardUnit` e le funzioni di `game.lua`/`map.lua` stiano lì; prima: `FAILED … class: expected function, got nil` in synced e unsynced; dopo: `ok` in entrambi. La spec busted non poteva vederlo: il `VFS` finto non riproduce la regola dell'engine sulle tail call.
-2. **Metal spot vuoti** (nostra, T1): `map.metalSpots = {}` lasciato in T1 faceva `LabsHST:factoriesRating` dividere 0 per 0 (`topRatingSpots`) → `labshst.lua:96: table index is NaN` in `Init`; i moduli dopo `LabsHST` non facevano `Init`, e a catena `loshst.lua:182 ownMobile nil`, `unithst.lua:117 units nil`, `unithst.lua:22` in ogni `Update` (visto nella partita in locale dell'utente). Correzione: `map:GetMetalSpots()`, `SpotCount()`, `GetSpot()` leggono `mex_count`, `mex_x<i>`, `mex_y<i>`, `mex_z<i>` di `api_resource_spot_finder` alla prima richiesta (non al caricamento di `map.lua`, che avviene prima che siano sicuramente impostati) e li tengono quando `mex_count` esiste; `mex_count = -1` (mappa di metallo) → nessuno spot. Spec busted, 3 casi: i primi 2 falliscono sul codice di prima, il terzo (mappa di metallo) passa con entrambi e fissa il comportamento.
-3. **Seme casuale**: una riga `[AI Loader] AI team <id> random seed <seme>` in `TeamSeed`, lasciata perché serve a riprodurre una partita.
-
-**Partita A — STAI (team 0) contro SimpleAI (team 1)**
-
-| Minuto | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| STAI unità | 6 | 13 | 17 | 25 | 34 | 35 | 47 | 60 | 69 | 84 | 93 | 106 | 125 | 152 | 175 |
-| STAI mex | 2 | 3 | 3 | 5 | 6 | 7 | 11 | 13 | 15 | 18 | 19 | 22 | 25 | 30 | 32 |
-| SimpleAI unità | 5 | 13 | 20 | 24 | 30 | 38 | 43 | 45 | 50 | 60 | 58 | 56 | 58 | 63 | 60 |
-
-STAI: 1 fabbrica fino al minuto 11, 2 dal 12. Relay: `3741 messages, 14309 orders given, 24 orders rejected`, nessun messaggio rifiutato. Nessuna riga `[AI Loader] error`. Ripetuta 5 volte: in 4 STAI cresce come sopra; in una resta senza metallo dal minuto 3, si ferma a ~38 unità e viene distrutta da SimpleAI al minuto 11 (nessun errore nel log: comportamento di gioco).
-
-**Partita B — STAI (team 0, 2) contro SimpleAI (team 1, 3)**: semi 7325 e 7327.
-
-| Minuto | 1 | 3 | 5 | 7 | 9 | 11 | 13 | 15 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| STAI team 0 unità / mex | 6 / 2 | 15 / 3 | 32 / 6 | 48 / 11 | 61 / 13 | 87 / 16 | 101 / 15 | 134 / 17 |
-| STAI team 2 unità / mex | 6 / 2 | 18 / 3 | 32 / 5 | 45 / 9 | 60 / 10 | 78 / 14 | 115 / 20 | 165 / 24 |
-| SimpleAI team 1 / 3 unità | 5 / 5 | 19 / 16 | 30 / 26 | 36 / 40 | 41 / 47 | 54 / 57 | 69 / 52 | 63 / 54 |
-
-Relay: `4543 messages, 20802 orders given, 12 orders rejected`. Nessun errore. Un solo `ShardAlly` e un solo `ShardGlobal` per i due STAI: non c'è una riga di log che lo mostri; lo garantiscono `GetAlly`/`LoadAIType` e la spec unsynced («one global per AI type, one ally per ally team and type»).
-
-**Partita C — STAI contro STAI**: semi 44929 e 44930.
-
-| Minuto | 1 | 3 | 5 | 7 | 9 | 11 | 13 | 15 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| team 0 unità / mex | 6 / 2 | 12 / 3 | 31 / 6 | 41 / 7 | 69 / 11 | 103 / 16 | 116 / 19 | 146 / 23 |
-| team 1 unità / mex | 6 / 2 | 17 / 3 | 35 / 5 | 55 / 7 | 82 / 11 | 111 / 17 | 143 / 24 | 153 / 24 |
-
-Relay: `3886 messages, 23906 orders given, 14 orders rejected`. Nessun errore.
-
-**Ordini rifiutati** (12–27 per partita, circa 0,1%): con una sonda temporanea nel relay (non committata) tutti risultano `valid false`, cioè unità morte fra l'invio e l'arrivo dell'ordine, con un ritardo di 28–30 frame fra emissione e arrivo. Il ritardo è gonfiato dalla velocità 100x (latenza in tempo reale del server locale contata in frame); a velocità normale la finestra è di pochi frame. Nessun messaggio rifiutato in nessuna partita. Nota per chi scrive sonde: per un'unità che non esiste `Spring.GetUnitTeam` non restituisce nessun valore, e `tostring(Spring.GetUnitTeam(id))` va in errore; la prima versione della sonda faceva fallire `RecvLuaMsg` e nascondeva i rifiuti.
-
-**`debug.traceback`**: esiste nel LuaRules unsynced; confermato dalle righe d'errore vere della partita dell'utente (traceback completi), senza bisogno di un errore voluto.
-
-**Confronto con il vecchio STAI**: 145–175 unità, 2 fabbriche e 20–30 mex a 15 minuti su Comet Catcher, sempre sopra SimpleAI: mi sembra normale per STAI. Si vede spesso energia a 0 nei primi minuti (stallo di energia) e metallo a 0 a tratti; non so dire se il vecchio STAI facesse lo stesso.
-
-**Errori vecchi di STAI**: nessuno nelle tre partite dopo le due correzioni.
-
-**Dubbi**
-
-- Un errore in `gadget:Initialize` del loader (per esempio in `LoadAIType` o in `boot.lua` di un tipo di AI) fa ancora cadere tutto il LuaRules unsynced: `AddAI` non passa da `Call`. È il motivo per cui il primo difetto bloccava la partita invece di scrivere un errore. Proposta: proteggere `AddAI` con `xpcall`, scrivere l'errore e lasciare l'AI non caricata.
-- Il blocco con il giocatore nello stesso team di STAI (frame -1, memoria LuaUI in crescita) non l'ho indagato: in una partita normale il giocatore non sta nel team di un bot, ma da capire.
-- La partita A persa da STAI per mancanza di metallo: un caso su cinque.
-
-**Prova dell'utente in SkyLobby**
-
-1. In SkyLobby crea una partita (singleplayer o stanza locale) con il gioco «Beyond All Reason $VERSION», cioè la copia di sviluppo `~/.spring/games/BAR.sdd`; mappa: Comet Catcher Remake 1.8 (o un'altra piccola).
-2. Aggiungi un bot STAI in un **team diverso dal tuo** (con «Add bot» / «Aggiungi bot», scegliendo STAI). Avversario consigliato: un bot SimpleAI nell'altro ally team, con te spettatore; oppure STAI contro di te.
-3. Avvia e lascia giocare 10–15 minuti: il commander di STAI deve costruire subito mex e una fabbrica, poi unità.
-4. Chiudi il gioco (l'infolog viene scritto per intero solo alla chiusura) e cerca in `~/.spring/infolog.txt`:
-   - `[AI Loader] AI team <n> hosted by player <tu>` e `[AI Loader] AI team <n> random seed …`;
-   - righe `<team>, STAI, Info: , adding … module` (tutti i moduli caricati);
-   - **nessuna** riga `[AI Loader] error in …`;
-   - alla fine `Shard relay:, <messaggi>, messages,, <ordini>, orders given,, <rifiutati>, orders rejected` con messaggi e ordini > 0 e rifiutati pochi.
-
-### T6 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `5faa0dad2a` «Shard loader: an AI that fails to load or initialise is dropped, LuaRules goes on»: `ShardAILoader.lua` +107 −18, spec unsynced +99 −7, `spec/fixtures/shard_ai_broken/boot.lua` (nuovo, 6), `luaui/Tests/shard/test_contained_load_error.lua` (nuovo, 20).
-2. `19311ddb75` «Shard loader: a dead unit's ShardUnit stays 900 frames before it leaves the cache»: `ShardAILoader.lua` +53 −3, spec unsynced +73 −4, `spec/fixtures/shard_ai/specmodules.lua` +4 −1 (`SpecQuiet`).
-3. `45ec9599a3` «Shard loader: ShardMemStats writes the Lua memory allocated per frame once a minute»: `ShardAILoader.lua` +35, spec unsynced +93.
-4. `45d5cf2bb1` (strumento): `SHARD_MEM_STATS=1` in `run_engine_game.sh` scrive `ShardMemStats = 1` nel `springsettings.cfg` della cartella dati temporanea (mai in `~/.spring`).
-5. `5893143262`: annotazioni per EmmyLua (`newAllies`, contatori della memoria).
-
-**Punto 1 — caricamento protetto**
-
-- `AddAI` esegue `LoadRuntime` e `SetupAI` (quindi `LoadAIType`, `boot.lua` e i file inclusi, `NewAPI`, `GetAlly`, `ShardOutbox`…) dentro `xpcall` con traceback. Se fallisce: `[AI Loader] error loading <AI> for team <id>: <traceback>`, l'AI non entra in `Shard.AIs`/`AIsByTeamID`, e i `ShardAlly` creati durante quel tentativo e rimasti senza AI vengono tolti (`newAllies`, `RemoveNewAllies`). `Shard.types[nome]` e `Shard.globals` si riempiono solo alla fine di `LoadAIType`, quindi un tipo fallito non lascia oggetti.
-- Un tipo fallito è ricordato in `failedTypes`: gli altri team di quel tipo scrivono la loro riga con lo stesso errore, senza rieseguire `boot.lua`. Lo stesso per il runtime (`runtimeFailure`). Vale in `Initialize` e nel cambio di host (`HostChanged` → `AddAI`).
-- Anche `Init` (primo `Prepare()` in `StartAIs`) fa cadere l'AI: `Call` ora restituisce l'esito; un oggetto il cui `Init` fallisce va in una lista e, alla fine della sua fase (global, ally, team), `DropFailed` lo toglie: un team con `StopAI(id, "failed to initialise")`; un ally o un global con tutte le sue AI (`"lost its ally object, which failed to initialise"`), poi l'ally esce da `alliesByAllyID`, il global da `Shard.globals` e il suo tipo va in `failedTypes`. Motivo: con `Init` interrotto a metà, l'AI sbaglia a ogni chiamata (è quello che si è visto con `LabsHST` in T5c). `StopAI` prende il motivo come argomento.
-- Test busted (5 casi nuovi): tipo `BrokenAI` (il cui `boot.lua` va in errore) per due team → nessuna loro AI, nessun ally per l'ally team 1, una riga per team, `boot.lua` eseguito una volta, la terza AI gira; modulo di team in errore in `Init` → solo quel team cade, gli altri fanno `Update`; modulo d'ally in errore in `Init` → cade l'ally e la sua AI; `SetupAI` che fallisce dopo `GetAlly` (con `AreTeamsAllied` finto in errore) → l'ally nuovo viene tolto; cambio di host verso un team `BrokenAI` → riga d'errore e nessuna AI. Contro il loader di prima: 2 fallimenti e 2 errori.
-- Mutazioni: senza `xpcall` in `AddAI` 2 errori; senza memoria dei tipi falliti 1 fallimento; senza rimozione degli ally vuoti 1 fallimento; `Init` fallito tenuto 2 fallimenti; oggetto condiviso fallito che tiene le AI 1 fallimento.
-- Strumento: `test_contained_load_error.lua` include `spec/fixtures/shard_ai_broken/boot.lua` dentro `xpcall` con `debug.traceback`, controlla che l'errore arrivi con `broken boot` e che dopo il LuaRules includa ancora file: `ok` in synced e unsynced. Limite: non passa dal loader (la partita di test non ha team AI); il percorso del loader è coperto dalle spec.
-
-**Punto 2 — unità morte**
-
-- `UnitDestroyed`: dopo `UnitDead` il `ShardUnit` resta in `Shard.unitsByID`, segnato `destroyed = true`, e va in un anello di tre array paralleli (ID, oggetto, frame di scadenza = frame + 900). L'anello raddoppia solo quando è pieno (prima volta 64 posti); `ExpireDeadUnits(n)` in `GameFrame` toglie dalla testa le voci scadute, e solo se in cache c'è ancora lo stesso oggetto.
-- `UnitCreated` di un ID il cui oggetto in cache è `destroyed` lo sostituisce con uno nuovo; la scadenza vecchia trova un oggetto diverso e non tocca il nuovo.
-- Test busted (3 casi nuovi): `GetUnitByID(id):Name()` nello stesso frame della morte e 899 frame dopo → nome giusto, dopo 901 frame l'ID non è più in cache (sul loader di prima: errore, l'errore della partita dell'utente riprodotto); ID riusato prima della scadenza → oggetto nuovo col suo nome, ancora in cache dopo la scadenza vecchia; 300 unità morte in coda, 1450 `GameFrame` con le scadenze in mezzo, GC ferma: `collectgarbage("count")` identico prima e dopo (nessuna allocazione; per misurarlo i moduli finti tacciono con `SpecQuiet`). Il caso esistente sulle tabelle di unità ora si aspetta l'unità morta ancora in `unitsByID`. Mutazioni: sostituzione dell'ID riusato tolta, scadenza che toglie anche l'oggetto nuovo, anello ricostruito a ogni frame → 1 fallimento ciascuna.
-- `shardify_unit` di un ID che non esiste e non è in cache (invariato): crea un `ShardUnit` con `UnitDefID` nil e `type.def` nil, lo mette in cache **per sempre** (nessun `UnitDestroyed` lo toglierà) e ogni metodo che legge la definizione va in errore (`Name`, `CanMove`…). Proposta: in `shardify_unit`, se l'ID non è in cache e `Spring.ValidUnitID(id)` è falso, restituire `nil` senza mettere niente in cache; il chiamante di STAI che fa `game:GetUnitByID(id):Name()` andrebbe comunque in errore (indice di `nil`), ma senza oggetti fantasma. Da decidere insieme alla correzione di STAI.
-
-**Punto 3 — memoria per frame**
-
-- Commento in testa al lato unsynced con l'opzione. `memoryStats` si legge da `Spring.GetConfigInt("ShardMemStats", 0)` al caricamento e di nuovo ogni 1800 frame (così `/set ShardMemStats 1` vale dal minuto dopo). Spenta: un solo `local memoryBefore = memoryStats and …` per frame. Accesa: `collectgarbage("count")` dopo `Ready()` e alla fine di `GameFrame`; somma, massimo e frame in tre numeri; ogni 1800 frame (non al frame 0) la riga `[AI Loader] memory per frame: avg … KB max … KB over N frames, heap … MB` e i contatori ripartono. Nessuna tabella.
-- `Shard memory record:` di `Shutdown` resta, con un commento: è l'unico dato di memoria (picco di `gcinfo()` ogni 300 frame) quando l'opzione è spenta.
-- Test busted (3 casi): media, massimo, numero di frame e heap esatti su due minuti, con un heap finto e un modulo che alloca 6 o 2 KB a frame alterni e poi 10; spenta → nessuna riga e nessuna chiamata a `collectgarbage("count")`; accesa a metà del primo minuto → una sola riga, nel secondo. Mutazioni: misura sempre accesa (2 fallimenti), contatori non azzerati, configurazione mai riletta, massimo non tenuto (1 ciascuna); senza il salto del frame 0, 1 fallimento.
-
-**Partita A di T5c, 15 minuti, `SHARD_MEM_STATS=1`** (Comet Catcher Remake 1.8, seme 54414): nessuna riga `[AI Loader] error`; relay `2964 messages, 7725 orders given, 3 orders rejected`; STAI 146 unità, 2 fabbriche, 26 mex; SimpleAI 56 unità. Tutte le righe della memoria:
-
-```
-[AI Loader] memory per frame: avg 0.18 KB max 25.82 KB over 1801 frames, heap 13.1 MB
-[AI Loader] memory per frame: avg 0.19 KB max 11.69 KB over 1800 frames, heap 13.1 MB
-[AI Loader] memory per frame: avg 0.27 KB max 29.73 KB over 1800 frames, heap 13.2 MB
-[AI Loader] memory per frame: avg 0.25 KB max 17.17 KB over 1800 frames, heap 13.6 MB
-[AI Loader] memory per frame: avg 0.26 KB max 15.07 KB over 1800 frames, heap 13.4 MB
-[AI Loader] memory per frame: avg 0.29 KB max 14.33 KB over 1800 frames, heap 13.5 MB
-[AI Loader] memory per frame: avg 0.30 KB max 15.96 KB over 1800 frames, heap 13.8 MB
-[AI Loader] memory per frame: avg 0.35 KB max 16.79 KB over 1800 frames, heap 13.8 MB
-[AI Loader] memory per frame: avg 0.35 KB max 22.86 KB over 1800 frames, heap 13.9 MB
-[AI Loader] memory per frame: avg 0.38 KB max 29.79 KB over 1800 frames, heap 13.9 MB
-[AI Loader] memory per frame: avg 0.46 KB max 56.52 KB over 1800 frames, heap 14.3 MB
-[AI Loader] memory per frame: avg 0.46 KB max 32.70 KB over 1800 frames, heap 14.0 MB
-[AI Loader] memory per frame: avg 0.56 KB max 42.14 KB over 1800 frames, heap 14.1 MB
-[AI Loader] memory per frame: avg 0.73 KB max 49.75 KB over 1800 frames, heap 14.6 MB
-[AI Loader] memory per frame: avg 0.82 KB max 45.50 KB over 1800 frames, heap 14.3 MB
-Shard memory record:, 15004
-```
-
-**Controlli**: StyLua pulito; EmmyLua 0 warning nei file toccati (22 errori nel repository, come prima); `lx --lua-version 5.1 test`: `2625 successes / 0 failures / 0 errors / 1 pending` (T5c: 2614); `run_engine_tests.sh`: `RESULT: ok`, 3 test per lato.
-
-**Errori di STAI annotati, non corretti**
-
-- `STAI/buildersbst.lua:122` e `STAI/bomberhst.lua:192`: `game:GetUnitByID(id):Name()` su ID di unità che possono essere morte (con il tempo di grazia ora funziona per 30 s; oltre, o per ID mai esistiti, resta l'errore).
-- `STAI/buildersbst.lua:122`: gli argomenti di `EchoDebug` (anche `:Name()`) si calcolano a ogni chiamata, anche col debug spento: lavoro e allocazioni inutili.
-- `STAI/loshst.lua` (celle) tiene ID di unità senza toglierli alla morte.
-
-**Dubbi**
-
-- La media per frame (0,2–0,8 KB) è probabilmente sottostimata: `collectgarbage("count")` misura tutto lo stato LuaRules unsynced e i passi della GC incrementale dentro il frame la abbassano (il limite è scritto nel commento). Per una misura netta servirebbe fermare la GC durante il frame, che però cambierebbe il comportamento: non l'ho fatto.
-- La media cresce nel corso della partita (0,18 → 0,82 KB) insieme al numero di unità: atteso con STAI, che alloca per unità.
-- `DropFailed` di un global segna il tipo come fallito per tutta la partita: un cambio di host verso un team di quel tipo non riprova.
-
-### T6b (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `a282312226` «Shard loader: errors told apart by message, counted, and listed once at the end»: `ShardAILoader.lua`, spec unsynced (+5 casi, uno aggiornato).
-2. `912dfb290c` «Shard runtime: a recycled unit ID gets a new ShardUnit, an ID that never existed gets none» (punti 2 e 3): `spring_lua/shard.lua` +11 −4, `ShardAILoader.lua` −5 (il blocco di T6 in `UnitCreated` non serve più), spec unsynced +29.
-3. `8e690cf374` (strumento): il gadget di controllo misura dopo quanto un ID morto torna in `UnitCreated`.
-4. `33ef1e96da`: annotazioni per EmmyLua (`errorList`, cache delle unità).
-
-**Punto 1**: `ReportError` ha una chiave `"<oggetto>|<call-in>|<prima riga dell'errore>"` (la prima riga contiene file, riga e testo). La prima volta: la riga di sempre con il traceback, subito; poi solo `count` e `last`. Niente più finestra di 900 frame (`ERROR_REPORT_FRAMES` e la tabella per oggetto tolti). Allocazioni solo quando c'è un errore (una stringa chiave a ogni errore, un record al primo). `WriteErrorSummary`, chiamata alla fine di `GameOver` e in `Shutdown`, scrive una volta sola, solo se ci sono stati errori: `[AI Loader] errors in this game, N different:` e poi `[AI Loader] <oggetto>, <call-in>: <n> times, frames <primo> to <ultimo>: <messaggio>`, nell'ordine della prima volta (l'ordine di inserimento). La chiave include il call-in, oltre a oggetto e messaggio: lo stesso messaggio in due call-in diversi conta due volte, come le due righe del riepilogo mostrano. Test (5): due errori diversi in `Update` a 2 frame di distanza → due righe col traceback; lo stesso errore 50 volte → una riga, poi `50 times, frames 1 to 50` una volta sola anche con `GameOver` e `Shutdown`; ordine della prima volta; riepilogo in `GameOver` da solo; nessun riepilogo senza errori. Il caso di T5b ora si aspetta una sola riga anche 900 frame dopo. Contro il loader di prima: 4 fallimenti. Mutazioni (chiave senza messaggio, contatore non incrementato, riepilogo due volte, niente riepilogo in `GameOver`, errore ripetuto scritto, intestazione senza errori): ognuna fa fallire 1–3 casi.
-
-**Punti 2 e 3**: `Shard:shardify_unit(id)`: oggetto in cache e non `destroyed` → quello; altrimenti, se `Spring.ValidUnitID(id)` è falso → quello in cache (l'unità morta nel tempo di grazia) o `nil` (ID mai esistito, nulla in cache); se è vero → `ShardUnit` nuovo al posto del vecchio. `ValidUnitID` si chiama solo per ID non in cache o `destroyed`. La scadenza di T6 toglie solo se in cache c'è ancora lo stesso oggetto, quindi non tocca quello nuovo. Test (2): unità distrutta, ID dato a un'unità di altro tipo prima di `UnitCreated` → `GetUnitByID` restituisce la nuova col suo nome, `UnitCreated` non ne crea un terzo, e dopo la scadenza vecchia è ancora lì; `GetUnitByID(4242)` → `nil` e cache vuota. Contro il codice di prima: 2 fallimenti. Mutazioni: senza `ValidUnitID` 1 fallimento + 1 errore; oggetto `destroyed` sempre tenuto 2 fallimenti. L'engine finto ora ha `ValidUnitID`.
-
-**Punto 4 — riciclo degli ID**: nessun riuso osservato. Partita A di 15 minuti: 128 unità morte, 0 ID riusati. Partita C di 60 minuti di gioco (STAI contro STAI, 265 s reali): 1495 unità morte, 0 ID riusati. In queste partite l'engine non ha mai ridato un ID di un'unità morta entro un'ora di gioco; il caso resta coperto dalle spec.
-
-**Partita A di T5c, 15 minuti, `SHARD_MEM_STATS=1`** (seme 47596): nessun errore, quindi nessun riepilogo; relay `3393 messages, 11492 orders given, 9 orders rejected`; STAI 154 unità, 2 fabbriche, 23 mex; 15 righe di memoria.
-
-**Partita C di 60 minuti**: il riepilogo vero, con due errori di STAI:
-
-```
-[AI Loader] errors in this game, 2 different:
-[AI Loader] STAI team 0, Update: 51 times, frames 74332 to 75532: [string "luarules/gadgets/ai/STAI/buildersbst.lua"]:121: attempt to index a nil value
-[AI Loader] STAI team 1, Update: 1671 times, frames 77955 to 108015: [string "luarules/gadgets/ai/STAI/bomberhst.lua"]:132: attempt to index a nil value
-```
-
-Sono gli ID vecchi di STAI annotati in T6 (`game:GetUnitByID(id)` su unità morte da più di 30 s, ora `nil` invece di un oggetto senza definizione). Relay `18781 messages, 142544 orders given, 45 orders rejected`. Il team 0 è stato distrutto (0 unità a fine partita), il team 1 ha 1335 unità.
-
-**Controlli**: StyLua pulito; EmmyLua 0 warning in `ShardAILoader.lua`, 2 in `spring_lua/shard.lua` su righe non toccate (63 e 73, `ShardSpringDamage()`/`ShardSpringFeature()`, c'erano già); 22 errori nel repository come prima; `lx --lua-version 5.1 test`: `2632 successes / 0 failures / 0 errors / 1 pending` (T6: 2625); `run_engine_tests.sh`: `RESULT: ok`.
-
-**Note**
-
-- Lo scratchpad era stato svuotato fra i compiti: StyLua 2.5.2 ed EmmyLua 0.24.0 riscaricati dalle release di GitHub.
-- Con 1671 ripetizioni in mezz'ora, l'errore di `bomberhst` ora costa una concatenazione di stringhe (la chiave) a ogni ripetizione: accettabile perché gli errori sono rari, ma STAI che sbaglia a ogni frame lo rende un costo per frame.
-
-### T7 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit** (suite verde dopo ognuno)
-
-1. `2b1fb6e7e7` «memory measure moved to loader/memstats.lua»
-2. `277f814414` «unit tables and dead unit ring moved to loader/unitregistry.lua»
-3. `a44bb61fe6` «protected calls, error list and event delivery moved to loader/delivery.lua»
-4. `4b5fa9bdc4` «loading, start, stop and change of host moved to loader/loader.lua» (con la riscrittura dei call-in unsynced)
-5. `ddb57b7e44` «host registry and order relay moved to loader/hosts.lua and loader/relay.lua»: un solo commit per i due file synced, perché si chiamano a vicenda (`Hosts.Setup(…, Relay.ForgetTeam)`, `Relay.Setup(Hosts.HostOf)`); separarli avrebbe chiesto un gadget intermedio scritto solo per il commit.
-6. `7012d523b1` test nuovi: nessuna funzione del loader nell'ambiente del gadget, dei tipi di AI, di `_G`.
-7. `e35b1955bd` riordino finale: tolto `spGetTeamInfo` non più usato dal gadget, tipi delle funzioni che `loader.lua` riceve da `Setup`.
-
-**Righe**: prima `ShardAILoader.lua` 1194. Dopo:
-
-| File | Lato | Righe |
-| --- | --- | --- |
-| `luarules/gadgets/ShardAILoader.lua` | entrambi | 285 |
-| `shard_runtime/loader/hosts.lua` | synced | 105 |
-| `shard_runtime/loader/relay.lua` | synced | 202 |
-| `shard_runtime/loader/loader.lua` | unsynced | 498 |
-| `shard_runtime/loader/delivery.lua` | unsynced | 230 |
-| `shard_runtime/loader/unitregistry.lua` | unsynced | 100 |
-| `shard_runtime/loader/memstats.lua` | unsynced | 74 |
-
-Totale 1494: le righe in più sono commenti in testa ai file, le tabelle restituite, `Setup` e i `local` delle funzioni usate a ogni frame.
-
-**Come sono legati**: ogni file restituisce una tabella; nessun globale. Il gadget include i file (`local X = VFS.Include(LOADER_PATH .. "x.lua")`, mai come tail call: vedi T5c) e passa le dipendenze con `Setup`: synced `Hosts.Setup(aiTeams, teamList, Relay.ForgetTeam)` e `Relay.Setup(Hosts.HostOf)`; unsynced `Loader.Setup({ gadget, aiTeams, teamList, aiPath, runtimePath, Delivery, UnitRegistry })`. `memstats`, `unitregistry`, `delivery` non hanno dipendenze e leggono `Shard` (globale dell'ambiente del gadget, come prima). I globali scritti restano quelli di sempre e solo in `loader.lua` (`ShardSpringLua`, `Shard`, `shard_include`). Il gadget mette in `local` le funzioni usate a ogni frame e a ogni evento.
-
-**`Ready()` diviso** in `Loader.IsHosting()` e `Loader.StartAIsOnce()`, chiamate una dopo l'altra in ogni call-in che prima chiamava `Ready()`; `FeatureDestroyed`, `GameOver` e `GameStart` usano solo `IsHosting()`, come prima.
-
-**`GameFrame` e un call-in di unità, ora:**
-
-```lua
-function gadget:GameFrame(n)
-	if not IsHosting() then
-		return
-	end
-	StartAIsOnce()
-	BeginMemoryFrame()
-	UpdateAll()
-	FlushOrders(n)
-	ExpireDeadUnits(n)
-	EndMemoryFrame(n)
-end
-
-function gadget:UnitDestroyed(unitId, unitDefId, teamId, attackerId, attackerDefId, attackerTeamId)
-	if not IsHosting() then
-		return
-	end
-	StartAIsOnce()
-	local unit = Shard:shardify_unit(unitId)
-	DeliverToAll("UnitDead", unit)
-	RemoveFromUnitTables(unitId)
-	-- kept a while, with its type and name, then dropped: the old loader kept every dead unit forever
-	KeepDeadUnit(unitId, unit, spGetGameFrame())
-end
-```
-
-**Cose spostate con una piccola forma nuova** (stesso comportamento, verificato dalle spec e dalle mutazioni):
-- `UnitCreated`: il blocco «tra le AI solo la proprietaria» è diventato `Delivery.DeliverToOwner(teamID, name, …)`, con il suo commento.
-- `KeepDeadUnit` mette anche `unit.destroyed = true` (prima lo faceva `UnitDestroyed` subito prima).
-- `RecvLuaMsg` è `Relay.Receive`, diviso in `CheckHeader` (tutti i controlli, nello stesso ordine) e `GiveMessageOrders` (il ciclo sugli ordini); `ReadParams` per i parametri; `Reject` non restituisce più `true`, perché è `Receive` a restituire `true` per ogni messaggio col magic.
-- `RegisterHosts` è `Hosts.Register`, diviso in `ChooseHost` e `SetHost`; l'azzeramento di seq e frame del relay quando cambia l'host passa da `onHostChanged` (`Relay.ForgetTeam`), nello stesso punto di prima (dopo `aiHostPlayer`, prima del rules param).
-- `GameOver`: `Delivery.EndGameAll()` e `Delivery.WriteErrorSummary()`; `GameID`: `Loader.SetGameID(gameID)`; `Initialize` unsynced: `Loader.AddHostedAIs()` e `Loader.CatchUpAfterReload()`; `FlushOrders` è in `loader.lua`.
-
-**Modifiche alle spec**
-
-1. `shard_ai_loader_unsynced_spec.lua`, caso del seme: `loader.gadget:HashGameID(gameID)` → `HashGameID` preso da `loader/loader.lua` incluso con il `VFS` della spec, perché non è più un metodo del gadget. Le asserzioni sono le stesse.
-2. Nuovo, unsynced: «leaves no function of the loader in the environment of an AI type, nor in _G»: i nomi esportati dai quattro file unsynced, i nomi delle tabelle (`Loader`, `Delivery`…) e i vecchi metodi del gadget (`AddAI`, `StartAIs`…); nessuno in `rawget(env)`, nell'ambiente di `SpecAI`, in `_G`. Con il gadget di prima di T7 fallisce (i metodi `gadget:AddAI` ecc. erano visibili alle AI); ora passa.
-3. Nuovo, synced: lo stesso per `relay.lua` e `hosts.lua` (nel gadget, nel suo ambiente, in `_G`); la spec ora tiene anche `recorded.env`.
-4. Nuovi, synced: «rejects a first message from the future» e «rejects a first message older than 900 frames». Motivo: la prova delle mutazioni sul nuovo `relay.lua` ha mostrato che **togliendo del tutto il controllo della finestra dei frame nessun test falliva**: dal rinforzo di T5b, nel caso esistente il frame futuro arrivava per primo, veniva accettato, e i due messaggi dopo cadevano per «frame che scende» con gli stessi conteggi. Non dipende dallo spostamento. Con i due casi nuovi la rimozione completa fa fallire 2 casi, le due metà 1 e 2.
-
-Nessuna asserzione tolta o allentata. Suite: `2636 successes / 0 failures / 0 errors / 1 pending` (T6b: 2632 + 4 casi nuovi).
-
-**Mutazioni sui file synced dopo lo spostamento**: mittente, seq, finestra dei frame, frame che scende, limite per frame, numero di ordini, team dell'unità, svuotamento dell'array, magic che non è nostro, azzeramento di seq al cambio di host, rango del successore, `shard_host`: tutte fanno fallire almeno un caso.
-
-**Controlli**: StyLua pulito; EmmyLua 0 warning nei file del loader e nel gadget (22 errori nel repository come prima); `run_engine_tests.sh`: `RESULT: ok`. Partita A di T5c, 15 minuti, `SHARD_MEM_STATS=1`, seme 62732: nessuna riga `[AI Loader] error`, relay `3395 messages, 16896 orders given, 9 orders rejected`, STAI 201 unità, 2 fabbriche, 38 mex. Memoria:
-
-```
-avg 0.17 KB max 26.79 KB over 1801 frames, heap 13.1 MB
-avg 0.20 KB max 22.27 KB over 1800 frames, heap 13.2 MB
-avg 0.28 KB max 29.36 KB over 1800 frames, heap 13.2 MB
-avg 0.27 KB max 24.69 KB over 1800 frames, heap 13.4 MB
-avg 0.29 KB max 17.18 KB over 1800 frames, heap 13.6 MB
-avg 0.39 KB max 15.84 KB over 1800 frames, heap 14.0 MB
-avg 0.36 KB max 20.09 KB over 1800 frames, heap 13.8 MB
-avg 0.37 KB max 24.60 KB over 1800 frames, heap 14.1 MB
-avg 0.38 KB max 22.15 KB over 1800 frames, heap 14.3 MB
-avg 0.38 KB max 27.50 KB over 1800 frames, heap 14.1 MB
-avg 0.38 KB max 27.10 KB over 1800 frames, heap 14.3 MB
-avg 0.53 KB max 199.27 KB over 1800 frames, heap 14.3 MB
-avg 0.52 KB max 37.83 KB over 1800 frames, heap 15.0 MB
-avg 0.49 KB max 27.66 KB over 1800 frames, heap 14.5 MB
-avg 0.51 KB max 28.46 KB over 1800 frames, heap 14.7 MB
-Shard memory record:, 15577
-```
-
-Simili a T6b (medie 0,17–0,53 KB contro 0,18–0,82; heap 13–15 MB). Il massimo di 199 KB al minuto 12 è un frame isolato; in T6b il massimo era 94 KB. Con una sola partita non so dire se sia STAI o il loader.
-
-**Nomi che cambierei** (non cambiati):
-- `loader/loader.lua` → `loader/lifecycle.lua`: «loader/loader» non dice nulla, e il file è caricamento + avvio + arresto + cambio di host.
-- `loader.lua` è il file più lungo (498 righe): si potrebbe dividere in `types.lua` (runtime, tipi, oggetti, seme, fallimenti) e `lifecycle.lua` (avvio, arresto, catch-up, host).
-- `AI_PATH`/`RUNTIME_PATH` in `loader.lua` sono in maiuscolo come costanti ma arrivano da `Setup`; li lascerei così o li passerei come costanti del file.
-- `KeepDeadUnit` ora segna anche l'unità morta: `ForgetDeadUnit` o `UnitDied` direbbe meglio cosa fa.
-
-**Difetti visti spostando il codice** (annotati, non corretti):
-- `EndGameAll` chiama `GameEnd` anche sugli oggetti senza moduli (non passa da `HasModules`, a differenza di `UpdateAll` e `Deliver`): oggi innocuo, `ShardAI:GameEnd` scorre i moduli.
-- `CatchUp` passa dai call-in del gadget: ogni unità rigenera anche `AddToUnitTables` per tutte le AI, non solo per gli oggetti nuovi (idempotente, ma lavoro inutile in un cambio di host).
-- La lacuna della spec sulla finestra dei frame (sopra), chiusa con due casi.
-
-### T7b (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**, uno per punto, suite verde dopo ognuno:
-
-1. `920848e188` «loader/loader.lua split into loader/types.lua and loader/lifecycle.lua»
-2. `bd9e7bbd11` «KeepDeadUnit renamed UnitDied» (gadget e `unitregistry.lua`; le spec non lo nominavano)
-3. `0a763c8aa5` «GameEnd only to the objects that have modules, as Update and the events»
-4. `3f804b6f83` «a catch-up writes the unit tables of the AIs it catches up only»
-
-**Punto 1**: `types.lua` (runtime, tipi e loro ambiente, `NewAPI`, `LoadAIType`, `GetAlly`, `SetupAI`, seme, fallimenti del caricamento) e `lifecycle.lua` (`AddAI`, `StopAI`, `StartObject`, `DropFailed`, `StartAIs`, `IsHosting`, `StartAIsOnce`, `CatchUp`, `HostChanged`, `RelayRejected`, `AddHostedAIs`, `CatchUpAfterReload`, `FlushOrders`, `SetGameID`). Scelte dove il posto non era chiaro:
-- il vecchio `AddAI` è diviso: il caricamento con `xpcall` e la gestione dei fallimenti sono `Types.LoadAI(id)`; la registrazione in `Shard.AIs`/`AIsByTeamID` e `hosting = true` sono `AddAI` in `lifecycle.lua`, che possiede `hosting`;
-- `SetGameID` è in `lifecycle.lua` perché dipende da `hosting`; chiama `Types.SetGameHash` (sempre) e `Types.SeedAIs` (solo se ospita), come prima;
-- `RemoveValue` e `RemoveAlly` stanno in `types.lua` (li usa la pulizia dei fallimenti) e sono esportati per `StopAI` e `DropFailed`;
-- `DropFailed` segna un tipo fallito con `Types.MarkTypeFailed`, perché `failedTypes` è di `types.lua`.
-Gadget: `Types.Setup(...)` e `Lifecycle.Setup(...)` al posto di `Loader.Setup`; i call-in usano `Lifecycle.*`. Spec: `HashGameID` preso da `loader/types.lua`; il test «nessuna funzione del loader visibile» scorre `types` e `lifecycle` al posto di `loader`, e controlla anche i nomi `Types`, `Lifecycle`, `LoadAI`. Righe: `types.lua` 294, `lifecycle.lua` 270; il gadget 294.
-
-**Punto 3**: `EndGameAll` passa da `EndGameObject`, che controlla `HasModules`. Test: un ally con `modules` vuoto e `GameEnd` sostituito non viene chiamato a `GameOver`, l'altro ally sì; fallisce sul codice di prima.
-
-**Punto 4**: `UnitRegistry.SetUnitTableTargets(targets)`, chiamata da `CatchUp` insieme a `SetCatchUpTargets` e azzerata alla fine: durante il catch-up `AddToUnitTables` salta le AI che non sono fra le nuove. Test: AI del team 0 attiva con unità propria e alleata, cambio di host che porta qui il team 2; le cinque tabelle del team 0 sono sostituite da tabelle che contano le scritture: 0 scritture, e il team 2 ha l'unità 100 fra le nemiche e la 300 fra le alleate. Sul codice di prima: 1 fallimento.
-
-**Controlli**: StyLua pulito; EmmyLua 0 warning nei file del loader e nel gadget, 22 errori nel repository come prima; `lx --lua-version 5.1 test`: `2638 successes / 0 failures / 0 errors / 1 pending` (T7: 2636 + 2 casi nuovi); `run_engine_tests.sh`: `RESULT: ok`; partita A di 5 minuti: nessuna riga `[AI Loader] error`, relay `362 messages, 757 orders given, 0 orders rejected`, STAI 37 unità, 1 fabbrica, 6 mex.
-
-**Nota di metodo**: ho scritto i quattro punti insieme e poi li ho separati nei commit, ricostruendo lo stato del solo punto 1 prima del primo commit; ogni commit è stato provato con la suite completa.
-
-### T8 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Nome della classe: `ShardBasic`** (proposta del coordinatore, da confermare con l'utente). Nessun file di `Shard/` usa il globale `Shard` del runtime, quindi il nome non rompe nulla.
-
-**Commit**
-
-1. `76a55e269c` struttura: `Shard/ai.lua` (nuovo, 11 righe: `ShardBasic = class(ShardAI)`, `Name()` "Shard", `internalName()` "shard"); `Shard/boot.lua` +3 −2 (`shard_include("ai")`, restituisce `ShardBasic()`; ramo `shard_null` invariato).
-2. `b69a510a6d` `Shard/behaviours.lua` +4 −1: definisce `behaviours = {}` e lo restituisce. `BehaviourFactory:AddBehaviours` legge il globale `behaviours[nome dell'unità]`, che **nessun file ha mai definito** (nemmeno a `3ad8f3fb^`): con l'ambiente separato per tipo, alla prima unità `attempt to index global 'behaviours'` e Shard non dava ordini. Vuota: ogni unità riceve `defaultBehaviours`. Spec `spec/luarules/gadgets/ai/Shard/behaviours_spec.lua` (fallisce prima).
-3. `a8685480d5` `Shard/behaviour.lua` +2: `Behaviour:OwnerCreated`, che `shard_runtime/unit.lua:105` chiama e che il `Behaviour` di Shard (che per Shard prende il posto di quello del runtime) non aveva. Spec `behaviour_spec.lua`: tutti i callback `Owner*` che `Unit` chiama esistono (fallisce prima).
-4. `bc25bb59c7` `Shard/placementhandler.lua` +1 −1: `NewJob` passava a `snap_to_grid` un `start_position` inesistente invece di `details.start_position` (`placementhandler.lua:20: attempt to index local 'pos'`); nessuna costruzione partiva. Spec `placementhandler_spec.lua` (stesso errore prima).
-5. `fc35147be7` `Shard/placementhandler.lua`: le 19 chiamate `SendToUnsynced("shard_debug_position", …)` (solo nel codice synced: le AI girano nell'unsynced; in partita 27.020 errori in 15 minuti) passano da una `DebugPosition` locale che chiama `Script.LuaUI.shard_debug_position` se il widget c'è, come faceva il vecchio loader. Spec: `CanBuildAt` in un ambiente senza `SendToUnsynced` (fallisce prima).
-6. `eee670beae` `Shard/taskqueuebehaviour.lua` +4 −1: stesso difetto in `TaskQueueBehaviour:DebugPoint` (10.253 errori in 15 minuti). Spec `taskqueuebehaviour_spec.lua` (fallisce prima).
-7. `c469ee72b0` startscript `d_shard_vs_simpleai.txt` e `e_shard_vs_stai.txt`.
-
-Tutti i difetti 2–6 c'erano già nel vecchio Shard; li ha resi visibili l'ambiente separato per tipo (2), il `Behaviour` del runtime (3) e il fatto che l'AI gira nell'unsynced (5, 6).
-
-**Partita D, Shard contro SimpleAI, 15 minuti, `SHARD_MEM_STATS=1`, dopo tutte le correzioni**: nessuna riga `[AI Loader] error`, nessun riepilogo; relay `879 messages, 881 orders given, 0 orders rejected`.
-
-| Minuto | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Shard unità | 6 | 10 | 11 | 11 | 12 | 12 | 14 | 15 | 3 | 0 |
-| fabbriche / mex | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 | 3 / 0 | 3 / 0 | 0 / 0 | 0 / 0 |
-
-Distrutta da SimpleAI al minuto 10 (SimpleAI a fine partita: 32 unità). Memoria: medie da 0,06 a 20 KB per frame, **massimi di circa 5.950 KB in un frame** quasi ogni minuto in cui Shard costruisce, heap da 9,5 a 23,4 MB; dopo la distruzione 0,06 KB.
-
-Prima dell'ultima correzione (con `DebugPoint` ancora in errore) Shard aveva costruito fino a 5 mex e 2 fabbriche, 19 unità, 53 ordini: con `DebugPoint` corretto ne costruisce 0. Non ho indagato (vedi sotto).
-
-**Partita E, Shard contro STAI, 5 minuti**: i due tipi girano insieme, semi 61969 e 61970, nessun errore, relay `724 messages, 898 orders given, 0 orders rejected`. A 5 minuti Shard 14 unità, 1 fabbrica, 0 mex; STAI 39 unità, 1 fabbrica, 7 mex.
-
-**Controlli**: StyLua pulito sui file toccati; EmmyLua: nessun errore o warning nuovo nei file di `Shard/` (confrontato con il codice prima del compito: `taskqueuebehaviour.lua` aveva già 1 errore, `value` non definito, e 44 warning, ora 42; `boot.lua` e `behaviours.lua` invariati); `lx --lua-version 5.1 test`: `2643 successes / 0 failures / 0 errors / 1 pending` (T7b: 2638 + 5 spec di Shard); `run_engine_tests.sh`: `RESULT: ok`.
-
-**Non corretto, da elencare**
-
-- Shard non costruisce mex (0 in due partite dopo le correzioni) e resta senza metallo dal minuto 2: da capire in `TaskQueueBehaviour:BuildExtractor` / `MetalSpotHandler:ClosestFreeSpot` (i metal spot ora vengono dai game rules param). Che con `DebugPoint` in errore ne costruisse è un indizio: l'errore interrompeva `Update` in un punto che forse cambia il flusso della coda.
-- Allocazioni di circa 6 MB in un frame: con buona probabilità `PlacementHandler:GenerateSpiral` (raggio 1500, passo 16: una spirale di circa 190 × 190 posizioni a ogni nuovo lavoro di piazzamento).
-- `shard_runtime/unit.lua:155` (`Unit:UnitDamaged`, `unit` nil), visto una volta in una partita: da T6b `shardify_unit` restituisce `nil` per un ID non valido e non in cache, e il loader consegna l'evento lo stesso. È del runtime/loader, non di Shard: proposta di non consegnare `UnitDamaged` quando l'unità è `nil`, da decidere.
-- `taskqueuebehaviour.lua`: `value` non definito (errore EmmyLua già presente).
-
-### T10 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `a571c66fec` runtime e spec: consegna mirata in `shardai.lua`.
-2. `28395e3ade` loader e spec: un oggetto senza moduli interessati non viene chiamato.
-3. `b26bc57697` unità `nil`.
-4. `96f2dcef82` `shard_null`.
-5. `393f0ba29e` annotazioni per EmmyLua.
-
-In tutto 9 file, +449 −34. `shardai.lua` 530 righe, `shard_null/boot.lua` 63.
-
-**Runtime**: `EVENTS` (i 14 callback, compreso `UnitGiven`) ed `EVENTS_CALLED` (`UnitBuilt` → `My/Friendly/Enemy/NeutralUnitBuilt`; `UnitGiven` → `UnitCreated`, `UnitBuilt`, quindi per ricorsione anche i quattro `*UnitBuilt`). `WantsEvent(module, event)`: `module[event] ~= AIBase[event]`, letto sull'istanza, oppure uno degli eventi chiamati. Gli altri metodi di `AIBase` che ne chiamano altri: solo questi due (gli altri sono vuoti o di servizio). `ShardAI:BuildHandlers()` costruisce `self.handlers[evento]` alla fine di `Init` (dopo l'`Init` dei moduli, così vale anche un metodo assegnato lì) e in `AddModule`; i callback scorrono `self.handlers.<evento>`. `ShardAI:WantsEvent(event)` (vero anche prima di `Init`). Aggiunto `ShardAI:UnitGiven`, che scorre la sua lista: il loader oggi non lo usa, perché consegna `UnitGiven` dell'engine come `UnitCreated` (come il vecchio loader).
-
-**Loader**: `HasModules` sostituito da `Wants(target, name)` = `target:WantsEvent(name)` in `Deliver`, `UpdateObject` (`Update`) ed `EndGameObject` (`GameEnd`). Ordine verificato call-in per call-in: `DeliverToShared` (global, poi ally) e poi le AI per `UnitCreated` (solo l'owner fra le AI), `UnitBuilt`, `UnitDead`, `UnitDamaged`, `UnitIdle`, `UnitTaken`, `UnitGiven`; `Update` e `GameEnd` uguale (`GameEnd` va team → ally → global, come da T5b); `DeliverSight` va agli ally di quell'ally team e alle AI, mai ai global (scelta di T5b, non cambiata). Commento in testa a `delivery.lua` aggiornato.
-
-**Unità `nil`**: nei call-in `UnitCreated`, `UnitFinished`, `UnitDestroyed`, `UnitDamaged`, `UnitIdle`, `UnitTaken`, `UnitGiven`, se `Shard:shardify_unit(unitId)` è `nil` l'evento non si consegna; le tabelle di unità si aggiornano lo stesso; `UnitDestroyed` consegna `UnitDead` prima di toglierle, come prima. L'attaccante di `UnitDamaged` può restare `nil`.
-
-**`shard_null`**: `shard_null/boot.lua` ha un `shard_include` che cerca prima nella cartella dell'AI e poi in `shard_runtime/` (leggendo `package.path` senza eseguire nulla), e restituisce `{ SetAIFolder, Start }`; `Start(ai, nome)` imposta `api` (quella di `shard_null` da `api.lua`), `fullname`, `id`, `allyId` e chiama `Prepare()`. `shard_null/game.lua`: `DrawDisplay`, che `ShardAI:Init` chiama. `Shard/boot.lua` (come esempio): nel ramo `shard_null`, `SetAIFolder("Shard")` e `Start(ai, "Shard")`. Il `require` in `shard_include` non è una tail call: lo `spec_helper` di BAR lo rifiuta, come l'engine con `VFS.Include` (T5c).
-
-**Test**
-
-- Runtime (6 casi in `shardai_spec.lua`): un modulo senza l'evento non lo riceve, gli altri sì, nell'ordine di `modules.lua`; `MyUnitBuilt` da solo → `UnitBuilt`; `UnitGiven` → chi vuole `UnitCreated`/`UnitBuilt`/`EnemyUnitBuilt`, nessun altro; metodo ereditato da una classe intermedia e metodo assegnato in `Init`; `AddModule` dopo `Init`; 1000 `UnitDead` senza allocazioni. Sul runtime di prima: 4 errori. Mutazioni (`UnitBuilt` senza smistamento, `UnitGiven` senza chiamati, tutti vogliono tutto, metodo letto sulla classe, `AddModule` senza ricostruire): tutte prese.
-- Loader (3 casi): un ally i cui moduli non vogliono `UnitIdle` non viene chiamato (`Prepare` contato: 0) mentre gli altri sì (fallisce con il `delivery.lua` di prima); ordine global, ally, ally, team ×3; 500 `UnitIdle` a tutti gli oggetti senza allocazioni.
-- Unità `nil` (1 caso): `UnitDamaged`, `UnitIdle`, `UnitFinished`, `UnitDestroyed` per un ID mai esistito → nessun evento; `UnitDamaged` con attaccante inesistente → consegnato con attaccante `nil`. Prima: errore.
-- `shard_null` (1 caso): `require("Shard/boot")` con `package.path` su `luarules/gadgets/ai/`, `Init` con 5 moduli, 5 `Update` senza errori. Prima: errore.
-- **Modifica a una spec esistente**: «ends the game only for the objects that have modules» (T7b) svuota `modules` a mano dopo `Init`; ora chiama anche `o.ally1:BuildHandlers()`, come fanno `Init` e `AddModule`. Asserzioni invariate. La spec unsynced ha anche `WeaponDefs` finto (serve a `shardify_damage`).
-- Suite: `2654 successes / 0 failures / 0 errors / 1 pending`. `run_engine_tests.sh`: `RESULT: ok`.
-
-**Chi riceve cosa** (Shard: liste vere sotto `shard_null`; STAI: dai metodi definiti nelle 20 classi `class(Module)`, comprese quelle che `modules.lua` non carica)
-
-| Evento | Shard | STAI |
-| --- | --- | --- |
-| Update | 4 (unithandler, attackhandler, placementhandler, sleep) | 13 |
-| GameMessage | 0 | 0 |
-| UnitCreated | 1 (unithandler) | 3 (BuildingsHST, LosHST, UnitHST) |
-| UnitBuilt | 1 | 2 (BuildingsHST, UnitHST) |
-| UnitGiven | 1 | 3 |
-| UnitDead | 3 | 5 (BuildingsHST, CleanHST, DamageHST, LosHST, UnitHST) |
-| UnitIdle | 1 | 1 (UnitHST) |
-| UnitDamaged | 1 | 3 (DamageHST, LosHST, UnitHST) |
-| UnitEntered/LeftLos, UnitEntered/LeftRadar | 0 | 1 (LosHST) |
-| UnitMoveFailed | 0 | 0 |
-| GameEnd | 1 | 1 (UnitHST) |
-
-**Partite** (`SHARD_MEM_STATS=1`, 15 minuti, Comet Catcher): nessuna riga `[AI Loader] error` in nessuna delle due.
-
-| | T10 | T7 / T5c |
-| --- | --- | --- |
-| A, STAI a fine partita | 182 unità, 2 fabbriche, 32 mex | 201 / 2 / 38 (T7) |
-| A, unità ai minuti 1/5/10/13 | 6 / 40 / 86 / 142 | 6 / 34 / 84 / 125 (T5c) |
-| A, relay | 3638 messaggi, 12169 ordini, 10 rifiutati | 3395 / 16896 / 9 (T7) |
-| A, memoria media per frame | 0,18–0,62 KB, max fino a 172 KB, heap 13–14,4 MB | 0,17–0,53, max 199, heap 13–15 (T7) |
-| C, STAI a fine partita | 159 e 156 unità, 24 e 25 mex | 146 e 153 (T5c) |
-| C, relay | 4255 / 24662 / 34 | 3886 / 23906 / 14 (T5c) |
-| C, memoria media per frame | 0,28–1,01 KB, heap 18,7–22,7 MB | — |
-
-Le partite stanno nella variabilità vista in T5c (fra 146 e 201 unità a fine partita); nessun segno di eventi persi. La memoria per frame non cala in modo visibile: gli eventi che STAI non ascolta erano chiamate vuote, senza allocazioni.
-
-**Cosa servirebbe a STAI per girare sotto `shard_null`** (non fatto, STAI non si tocca):
-1. `STAI/boot.lua` come `Shard/boot.lua`: `ShardNull.SetAIFolder("STAI")` e `ShardNull.Start(ai, "STAI")`; oggi l'AI parte senza `api` (`shardai.lua:173: attempt to index field 'api'`).
-2. Nomi dei file e degli include con le stesse maiuscole: `modules.lua` include `schedulerhst`, il file è `schedulerHST.lua` (il VFS dell'engine non distingue, il file system sì).
-3. `Spring`, `UnitDefs`, `Game` finti: 14 file di STAI li usano direttamente.
-
-**Note**: EmmyLua senza errori nuovi; in `shardai.lua` un warning in più (28 contro 27), dello stesso tipo di quelli già presenti nei callback.
-
-### T9 (agente locale, 24 novembre 2026) — verificato dal coordinatore (EmmyLua e StyLua 2.5.2 da rifare)
-
-**Commit**
-
-1. `4d59f1fca8` scheduler e spec (11 file, +568 −11).
-2. `2059d084fb` esempio in Shard (3 file).
-
-Nessuno startscript nuovo: `d_shard_vs_simpleai.txt` e `a_stai_vs_simpleai.txt` bastano.
-
-**Righe per file**
-
-| File | Cambio |
-| --- | --- |
-| `shard_runtime/loader/scheduler.lua` | nuovo, 143 |
-| `shard_runtime/shardai.lua` | +31 −1 (`BuildHandlers`, `ScheduledUpdate`) |
-| `shard_runtime/loader/types.lua` | +15 −1 (`SetSchedule`) |
-| `shard_runtime/loader/lifecycle.lua` | +5 −1 (`Changed()` in `AddAI` e `StopAI`) |
-| `shard_runtime/loader/delivery.lua` | commento in testa |
-| `ShardAILoader.lua` | +6 (include, `Setup`, `RunScheduledTurn()` dopo `UpdateAll()`) |
-| `Shard/ai.lua` | +4; `Shard/attackhandler.lua` +2 −5 |
-| spec unsynced | +11 casi; fixture `spec/fixtures/shard_ai_scheduled/` (3 file), `specmodules.lua` +2 moduli |
-| `shard_null_spec.lua` | +1 caso |
-
-**Come funziona**
-
-- `ShardAI:BuildHandlers` (alla fine di `Init` e in `AddModule`): se `self.MScheduler` c'è, i moduli di questo oggetto il cui `Name()` è nella lista vanno in `self.scheduledModules` (posizione nella lista → modulo) e **non** entrano in `handlers.Update`. Un oggetto la cui lista `Update` resta vuota non viene chiamato a ogni frame (`WantsEvent`, come T10). Senza `MScheduler` il codice fa esattamente quello di prima (`scheduledModules` vuota).
-- `ShardAI:ScheduledUpdate(position)`: `Update` del modulo in quella posizione, se l'oggetto non è a fine partita. Lo scheduler lo chiama con `Delivery.Call` (quindi `Prepare` e `xpcall` come ogni altra chiamata).
-- `types.lua` copia la lista della classe dell'AI (`aiType.class.MScheduler`) anche sugli oggetti ally e global del tipo, che sono `ShardAlly`/`ShardGlobal` e non la vedrebbero.
-- `scheduler.lua`: una rotazione piatta di record `{ target, position, team, name }`, costruita solo quando `Changed()` è stato chiamato (`AddAI`, `StopAI`), al turno successivo. Ordine: per ogni posizione, le AI in `Shard.AIs` che la dichiarano; il modulo condiviso va all'oggetto che lo tiene (ally o global) una volta per posizione. I record sono riusati fra una ricostruzione e l'altra, quindi il cursore riparte dal record che stava per girare, o dal primo successivo rimasto. Per frame: avanza fino al primo record il cui oggetto ha davvero il modulo (un nome elencato e non tenuto da nessuno non consuma il frame; diventa un turno quando `AddModule` lo aggiunge), un solo turno, nessuna tabella nuova.
-- Tipi diversi con liste diverse: la posizione `i` di ciascuno, in un unico giro lungo quanto la lista più lunga.
-- `BScheduler`: non letto, scritto nel commento in testa a `scheduler.lua` e in `BuildHandlers`.
-
-**Campi di compatibilità**: `self.ai.scheduler.moduleTeam` e `.moduleUpdate`. `scheduler` è **una sola tabella per client** (`Scheduler.state`), messa da `types.lua` su ogni oggetto (team, ally, global) dei tipi che dichiarano `MScheduler`; i tipi senza lista non hanno il campo (STAI invariato). Perché lì: un modulo raggiunge già il proprio oggetto con `self.ai`, anche se è un modulo condiviso (il suo `ai` è l'ally o il global); il nome ricalca `self.ai.schedulerhst` di STAI, così una condizione come quella dei moduli di STAI si traduce cambiando solo il campo. Per un turno di un modulo ally o global `moduleTeam` è `nil` (non è il turno di un team). Con lo scheduler che chiama solo il modulo di turno, il controllo nei moduli non serve più: i campi sono per chi vuole sapere a chi tocca.
-
-**Shard**: `ShardBasic.MScheduler = { "AttackHandler", "PlacementHandler" }`, con il commento sulla regola. Fuori: `UnitHandler` (fa girare i behaviour) e `Sleep` (conta i frame: a turni le attese si allungherebbero); `MetalSpotHandler` non ha `Update`. `AttackHandler:Update` aveva `if (frame + team) % 15 == 0`: chiamato a turni scatterebbe a caso (con un giro di 2 frame, solo nei frame pari o dispari), quindi ora chiama `DoTargetting` a ogni turno; lo sfasamento fra AI lo fa lo scheduler. Con una sola AI Shard il giro è di 2 frame: la mira passa da ogni 15 frame a ogni 2, il piazzamento da ogni frame a ogni 2.
-
-**Test** (`2666 successes / 0 failures / 0 errors / 1 pending`; T10: 2654, +12)
-
-Fixture `SchedAI`: classe con `MScheduler = { SpecTeamModule, SpecAllyModule, SpecGlobalModule, SpecTeamModuleB }`, `SpecTeamModuleC` non elencato, `BScheduler` dichiarato; i moduli sono quelli di `SpecAI` (la spec mappa `specmodules.lua` e `behaviourfactory.lua` sui file di `shard_ai/`; `realPath` ora sceglie il prefisso più lungo).
-
-1. senza liste: ogni modulo `Update` a ogni frame, nessun campo `scheduler`;
-2. con liste: 4 `Update` per frame (3 `specteamc` + 1 elencato), 18 frame = due giri esatti di `t0,t1,t2 / a0,a1 / global / t0,t1,t2`;
-3. ally con tutti i moduli a turni: nessun `Prepare` nei frame non suoi, `handlers.Update` vuota; team: solo `specteamc`;
-4. modulo condiviso: un turno per giro per contenitore (3 su 3 giri);
-5. AI fermata quando era la prossima: il turno passa alla successiva, nessun salto né ripetizione per 14 frame;
-6. AI fermata che non era la prossima: si riparte dallo stesso turno;
-7. nome elencato non tenuto da nessuno: saltato senza consumare il frame; dopo `AddModule` ha il suo turno (frame 10 e 20);
-8. AI presa da un altro host: entra nella rotazione, il cursore resta dov'era;
-9. due tipi (SchedAI e SpecAI): SpecAI riceve tutto a ogni frame come prima; SchedAI gira a turni;
-10. `moduleTeam`/`moduleUpdate` letti dal modulo durante il turno; la stessa tabella su team, ally, global;
-11. 500 frame senza allocazioni (stesso metodo di T6: `collectgarbage("stop")` e confronto di `count`);
-12. (`shard_null_spec`) Shard: `handlers.Update` = `UnitHandler`, `Sleep`; `scheduledModules` = `AttackHandler`, `PlacementHandler`.
-
-Sul codice di prima: 7 casi falliscono, 1 errore (il test dei nomi esportati non trova `scheduler.lua`). Passano anche prima il caso 1 (è il «come oggi» chiesto) e il caso 11 (prima non c'erano turni): la mutazione che alloca una tabella per frame in `RunScheduledTurn` lo fa fallire.
-
-**Mutazioni** (tutte prese): elencati lasciati in `Update` (7 fallimenti); condiviso una volta per AI (5); cursore a 1 dopo la ricostruzione (2); cursore che salta un record (2); `StopAI` senza `Changed` (2); `AddAI` senza `Changed` (1); AI in ordine inverso (6); un'allocazione per frame (2); tutti i turni in un frame (6); `moduleUpdate` o `moduleTeam` non scritti (1 ciascuna); nome non tenuto dato all'ally (1); nessun salto dei turni senza modulo (1). Un `Changed()` in `StartAIs` che avevo messo non era coperto: era ridondante (ogni `StartAIs` che crea oggetti segue un `AddAI`, e la ricostruzione avviene al frame dopo) e l'ho tolto.
-
-**Partite** (`SHARD_MEM_STATS=1`, 15 minuti, nessuna riga `[AI Loader] error` in nessuna delle due)
-
-D, Shard contro SimpleAI:
-
-| Minuto | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Shard unità T9 | 6 | 10 | 12 | 15 | 18 | 19 | 14 | 13 | 11 | 0 |
-| Shard unità T8 | 6 | 10 | 11 | 11 | 12 | 12 | 14 | 15 | 3 | 0 |
-| fabbriche / mex T9 | 0 / 1 | 0 / 1 | 0 / 1 | 1 / 1 | 1 / 1 | 2 / 1 | 0 / 1 | 0 / 1 | 0 / 1 | 0 / 0 |
-
-Distrutto al minuto 10 come in T8 (SimpleAI a fine partita 74 unità). Relay `357 messages, 357 orders given, 1 orders rejected` (T8: 879 / 881 / 0). Memoria: medie 3,5–20 KB per frame, massimi di circa 5.950 KB quasi ogni minuto (la spirale di `PlacementHandler`, come in T8), heap 10–19 MB; dopo la distruzione 0,06 KB. Gli ordini sono meno della metà di T8: con una partita sola non so dire se dipenda dal piazzamento ogni 2 frame o dalla variabilità; Shard costruisce 1 mex (in T8 0).
-
-A, STAI contro SimpleAI:
-
-| | T9 | T10 |
-| --- | --- | --- |
-| STAI a fine partita | 188 unità, 2 fabbriche, 37 mex | 182 / 2 / 32 |
-| unità ai minuti 1/5/10/13 | 6 / 35 / 107 / 164 | 6 / 40 / 86 / 142 |
-| relay | 4031 messaggi, 15539 ordini, 6 rifiutati | 3638 / 12169 / 10 |
-| memoria media per frame | 0,18–0,83 KB, max fino a 73 KB, heap 13,2–15 MB | 0,18–0,62, max 172, heap 13–14,4 |
-
-Nella variabilità vista fino a T10: per STAI non cambia niente (nessun campo nuovo sui suoi oggetti, `handlers` identiche).
-
-**Controlli**: `run_engine_tests.sh`: `RESULT: ok`. StyLua pulito sui file toccati, ma con **StyLua 2.6.0** (l'estensione di VSCodium): su questa macchina non trovo né StyLua 2.5.2 né `emmylua_check` (non sono nel `PATH` né altrove sul disco), quindi **EmmyLua non l'ho eseguito**. Da controllare con gli strumenti fissati.
-
-**Note**
-- `lx test` riscrive `.emmyrc.json` (percorsi `lib`/`src` delle dipendenze); l'ho ripristinato a ogni esecuzione, non è nei commit.
-- Un modulo condiviso aggiunto con `AddModule` a un ally dopo l'avvio non entra nella rotazione finché le AI ospitate non cambiano (il caso del team invece sì, test 7). Non l'ho gestito: nessuno lo usa.
-
-### T11 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Commit**
-
-1. `dca5222bd3` strumenti e controlli di T9: annotazioni in `scheduler.lua` e `shardai.lua`; riga sugli strumenti nel protocollo.
-2. `e9e379fafc` elezione, `legacyElection`, riga di STAI, spec.
-3. `bbb25cbe57` `BScheduler` e spec.
-4. `885f668c6f` esempio in Shard.
-
-**0. Strumenti**: `~/.local/bin/stylua` (2.5.2) e `~/.local/bin/emmylua_check` (0.24.0), dalle release di GitHub (sha256 degli archivi: `bcb0d855…d5ab` StyLua, `f75c6981…7564` EmmyLua). `~/.local/bin` non è nel `PATH` della shell dell'agente: si chiamano col percorso intero (scritto nel protocollo).
-
-**Controlli di T9 rifatti**
-- StyLua 2.5.2 sui 14 file `.lua` toccati da T9: puliti.
-- EmmyLua 0.24.0 su tutto, contro `50218e25bf` (prima di T9) in un worktree: 20 errori in entrambi, negli stessi punti. Warning nuovi di T9: 6 in `scheduler.lua` (`record may be nil` ×5 e `never` → `integer`) e 1 in `ShardAI:ScheduledUpdate` (`Update` non definito). Corretti con una classe `ShardSchedulerTurn` e tre annotazioni locali: `scheduler.lua` ora ha 0 warning. Gli altri scostamenti per file (per esempio `global-in-non-module` in `ShardAI:Prepare`, codice non toccato) cambiano fra due esecuzioni sullo stesso albero, come già visto in T2.
-
-**Righe per file** (codice; spec a parte)
-
-| File | Cambio |
-| --- | --- |
-| `shard_runtime/unit.lua` | elezione +50 −16; `Unit:Update` +24 −7 (ora 319 righe) |
-| `STAI/ai.lua` | +3 (la riga e il commento) |
-| `shard_runtime/loader/scheduler.lua` | +12 −3 (annotazioni), +78 −36 (`BScheduler`); ora 203 righe |
-| `shard_runtime/loader/types.lua` | +6 −2 |
-| `shard_runtime/shardai.lua` | +1 −1 (annotazione), +10 −1 |
-| `ShardAILoader.lua` | +2 |
-| `Shard/ai.lua` | +4; `Shard/taskqueuebehaviour.lua` +6 −3 |
-| spec | `unit_spec.lua` nuova (373 righe), loader +269, `shard_null_spec.lua` +41; fixture `shard_ai_behaviours/boot.lua` (16), `shard_ai_scheduled/ai.lua` +2 −1 |
-
-**Elezione** (`Unit:ElectBehaviour`): scorre i behaviour in ordine, `Priority() or 0`, vince solo `score > bestScore` partendo da 0 (quindi > 0, e a parità il primo). Poi `nextBehaviour = nil`; se il vincitore è l'attivo (o nessuno vince e non c'è un attivo) finisce lì; altrimenti `nextBehaviour = vincitore` (anche `nil`), e l'attivo, se c'è, esce subito: `activeBehaviour = nil`, `PreDeactivate`, `Deactivate`. Il commento è aggiornato ed è esatto.
-- Un cambio in più, motivato: un behaviour disattivato **non resta** `activeBehaviour` fino all'`Update` successivo. Con la regola di oggi resta, e ne seguono due difetti: due elezioni prima di un `Update` lo disattivano due volte; e se rivince prima dell'`Update`, «non cambia niente» ma il `nextBehaviour` già scelto entra lo stesso (c'è un test legacy che fissa proprio questo). Con l'attivo azzerato, `activeBehaviour` e `nextBehaviour` non sono mai impostati insieme. Fuori da `unit.lua` nessuno legge `activeBehaviour`/`ActiveBehaviour()` (grep su `luarules/gadgets/ai` e `shard_help_draw.lua`).
-- **`legacyElection`**: `local function LegacyElection(self)` in `unit.lua`, con il corpo di oggi copiato identico; la sceglie `self.ai.legacyElection == true`. `STAI.legacyElection = true` in `STAI/ai.lua`, col commento chiesto. Con la regola di oggi una priorità `nil` dopo il primo behaviour è un errore (`nil > 0`): resta così, e c'è un test.
-- `Shard/behaviour.lua`: funziona con la regola nuova. Le sottoclassi hanno `priority = 0` da `init` e `Priority()` restituisce quello; un `Behaviour()` creato direttamente ha `priority` `nil`, che ora vale zero invece di un errore.
-
-**`BScheduler`**
-- `scheduler.lua`: una seconda rotazione, di record `{ target = AI, position, team, name }`, costruita come quella dei moduli (per ogni posizione di `BScheduler`, le AI di `Shard.AIs` che la dichiarano) e ricostruita con lei quando c'è `Changed()`. Il cursore riparte come per i moduli: la logica comune è passata in `ResumeAt`, e `Rebuild` ora chiama `RebuildModules` e `RebuildBehaviours`. `NextBehaviourTurn()` fa un turno per frame: scrive `behaviourTeam` e `behaviourUpdate` in `state` (la stessa tabella di `moduleTeam`/`moduleUpdate`), o `nil` se la rotazione è vuota. Non chiama niente.
-- `ShardAILoader.lua`: `NextBehaviourTurn()` **prima** di `UpdateAll()`, perché i behaviour girano dentro l'`Update` di ogni frame di `UnitHandler`. Chiamato dopo, come `RunScheduledTurn`, il turno varrebbe per il frame successivo (c'è una mutazione che lo controlla).
-- `types.lua`: `scheduler` va agli oggetti dei tipi con `MScheduler` **o** `BScheduler`. Agli ally e ai global va solo la tabella `scheduler`, non `BScheduler`.
-- `ShardAI:BuildHandlers`: se c'è `BScheduler`, `self.scheduledBehaviours = { [nome] = true }`.
-- `Unit:Update`: l'attivazione del `nextBehaviour` resta in testa, a ogni chiamata. Senza `scheduledBehaviours` o senza `scheduler` (per esempio sotto `shard_null`) c'è il ciclo di prima, identico. Altrimenti il nome di turno è `behaviourUpdate`, se `behaviourTeam == ai.id`, e `behaviour:Update()` va a chi ha quel `Name()` o non è in lista. Nessuna allocazione.
-- Una scelta diversa dai moduli: un turno di behaviour **non si salta** quando l'AI non ha unità con quel behaviour. Saperlo costerebbe una scansione delle unità; STAI fa lo stesso. È scritto in testa a `scheduler.lua`.
-
-**Shard**
-- `ShardBasic.BScheduler = { "TaskQueueBehaviour" }`: è l'unico behaviour di Shard con lavoro periodico (fa avanzare le code dei costruttori). `AttackerBehaviour` non ha `Update` (quella ereditata è vuota): elencarlo non cambierebbe niente. `BootBehaviour` conta i frame per liberare un'unità nuova e resta fuori, come `Sleep` fra i moduli.
-- `TaskQueueBehaviour:Update`: il `countdown` contava le chiamate (15 prima di `ProgressQueue`). Ora somma i frame passati dall'`Update` precedente, quindi a turni l'attesa resta di 15 frame; chiamato a ogni frame conta esattamente come prima. Il controllo viene prima dell'incremento, come prima: a turni si avanza al primo turno dopo i 15 frame. Con una sola AI Shard la rotazione ha un solo turno, quindi in partita non cambia niente.
-- **Cosa cambia per Shard con la regola nuova.** Priorità: `BootBehaviour` vale 500 mentre aspetta (solo unità mobili, dopo il frame 10), altrimenti 0. `TaskQueueBehaviour` vale sempre 50. `AttackerBehaviour` vale 100 quando attacca, altrimenti 0.
-  - Costruttori (Boot + TaskQueue) e fabbriche: nessun cambio, TaskQueue (50) comanda dopo l'attesa di Boot.
-  - Unità d'attacco (Boot + Attacker) e unità con solo Boot: dopo l'attesa, oggi restava attivo Boot (che da attivo non fa niente); ora **nessun behaviour è attivo** finché `AttackCell` non chiede l'elezione, e allora vince Attacker (100) come prima.
-  - Effetto pratico nullo, quindi le priorità di Shard non vanno corrette.
-
-**Test** (suite `2694 successes / 0 failures / 0 errors / 1 pending`, uguale con `SPEC_ORDER=reverse`; prima del compito 2666, +28)
-- `unit_spec.lua`, elezione, regola nuova (9 casi): vince la più alta > 0; `nil` vale zero (e un attivo con `nil` esce); tutte ≤ 0 → nessuno attivo; l'attivo esce subito quando non resta niente > 0; a parità il primo; vince l'attivo → nessuna chiamata; il perdente esce subito e il nuovo entra all'`Update`; un `nextBehaviour` in attesa che perde si annulla (anche quando nessuno vince); due elezioni prima di un `Update` → una sola disattivazione.
-- `legacyElection` (7 casi): più alta > 0; tutte ≤ 0 → il primo; l'attivo resta se nessuno è > 0; parità; `nil` del primo vince, `nil` dopo il primo è un errore; uscita subito e ingresso all'`Update`; l'attivo disattivato resta `ActiveBehaviour()` fino all'`Update` e il `nextBehaviour` entra anche se l'attivo rivince.
-- Sul `unit.lua` di prima: falliscono i 6 casi della regola nuova che la cambiano (`nil`, nessuno attivo, uscita senza nulla > 0, perdente e vincitore, attesa annullata, doppia disattivazione). Passano anche prima i 3 casi che la regola nuova lascia uguali (più alta, parità, vince l'attivo) e tutti i casi legacy, che sono la regola di oggi.
-- `Unit:Update` (4 casi in `unit_spec.lua`): elencati solo nel turno del loro nome per la loro AI (team diverso, nome di nessuno, turno vuoto), non elencati sempre; senza lista o senza `scheduler`, tutti sempre; l'attivazione del nuovo avviene anche fuori turno; 1000 `Update` senza allocazioni.
-- Loader (5 casi, fixture `BehavAI` con solo `BScheduler`): tre AI, giro `SpecBehaviour@t0,t1,t2, SpecBehaviourB@t0,t1,t2` un turno per frame, `SpecBehaviourFree` ogni frame per tutte e tre; due AI che alternano, accanto a una AI `SpecAI` senza lista i cui behaviour girano tutti a ogni frame (né `scheduler` né `scheduledBehaviours`); `behaviourTeam`/`behaviourUpdate` letti da un modulo durante l'`Update` del frame, già sul turno di quel frame; AI fermata → il giro continua senza salti; tipo con solo `BScheduler`, più lungo di `MScheduler`: moduli tutti a ogni frame, behaviour a turni, `scheduler` condiviso; 500 frame senza allocazioni.
-- Sul codice senza `BScheduler`: falliscono 5 casi. Passano anche prima «senza lista come oggi», l'attivazione a ogni `Update` e le due prove di allocazione (prima non c'erano turni); le mutazioni con allocazioni le fanno fallire.
-- `shard_null_spec.lua` (2 casi): `scheduledBehaviours = { TaskQueueBehaviour = true }`; `countdown` a frame: con `Update` a ogni frame avanza al frame 16 (come prima), ogni 3 frame al 21. Ciascuno fallisce senza la sua modifica.
-
-**Mutazioni** (tutte prese; fra parentesi i fallimenti)
-- Elezione: parità all'ultimo (5); ≤ 0 può vincere (4); `nil` non zero (2 errori); attesa non annullata (1); attivo non azzerato (5); vincitore attivato subito (3); l'attivo che rivince rientra (1); perdente non disattivato (4); legacy ignorata (4); legacy sempre (6); legacy senza «primo di default» (2); legacy che azzera l'attivo (1).
-- `BScheduler`: elencati sempre (4); turno senza controllo del team (4); non elencati solo nel turno (3); allocazione in `Unit:Update` (2); turno che non avanza (4); AI in ordine inverso (4); cursore a 1 dopo la ricostruzione (1); behaviour non ricostruiti (4); rotazione che legge `MScheduler` (1); `NextBehaviourTurn` dopo `UpdateAll` (4); niente `scheduler` senza `MScheduler` (1); niente `scheduledBehaviours` (4); allocazione nella rotazione (2).
-- Una mutazione sopravvissuta ha mostrato un controllo inutile: `self:Scope() == "team"` in `BuildHandlers`. Ally e global non ricevono mai `BScheduler`, quindi l'ho tolto.
-
-**Partite** (`SHARD_MEM_STATS=1`, 15 minuti; nessuna riga `[AI Loader] error`; solo gli errori di sempre: `gui_pip`, `sensor_ranges_jammer_preview`, groundFX, shader, `AdvSky`, `ceg_test_projectile`)
-
-D, Shard contro SimpleAI: la prima partita moriva al minuto 7 (T9: 10). Per capire se fosse la regola nuova ho fatto altre 3 partite con T11 e 3 con il codice di prima del compito (`c706feaca9`, solo `luarules/` rimesso com'era e poi ripristinato).
-
-| Partita | unità Shard ai minuti 1–10 | distrutto | mex | relay (messaggi / ordini / rifiutati) |
-| --- | --- | --- | --- | --- |
-| T11 #0 | 5 10 11 11 14 10 0 | min. 7 | 1 solo al min. 1 | 557 / 556 / 1 |
-| T11 #1 | 5 10 11 11 14 14 10 0 | min. 8 | idem | 700 / 702 / 0 |
-| T11 #2 | 5 10 11 11 14 14 10 8 6 0 | min. 10 | idem | 679 / 680 / 1 |
-| T11 #3 | 5 10 11 11 13 14 11 9 8 9 … 4 a fine partita | vivo | 1 (min. 1 e 8) | 1252 / 1252 / 0 |
-| prima #1 | 5 10 11 11 14 11 7 8 0 | min. 9 | 1 solo al min. 1 | 565 / 566 / 0 |
-| prima #2 | 5 10 11 11 14 9 0 | min. 7 | idem | 546 / 549 / 0 |
-| prima #3 | 5 10 11 11 13 12 10 0 | min. 8 | idem | 673 / 674 / 0 |
-| T9 | 6 10 12 15 18 19 14 13 11 0 | min. 10 | 1 | 357 / 357 / 1 |
-
-Stessa distribuzione prima e dopo il compito: nessun segno che la regola nuova peggiori Shard. Memoria nella partita #0: medie 3,4–13,5 KB per frame con Shard vivo e massimi di circa 5.950 KB (la spirale di `PlacementHandler`, come in T8 e T9), heap 9–13 MB; dopo la distruzione 0,06 KB.
-
-A, STAI contro SimpleAI:
-
-| | T11 | T9 | T10 |
-| --- | --- | --- | --- |
-| STAI a fine partita | 147 unità, 2 fabbriche, 15 mex | 188 / 2 / 37 | 182 / 2 / 32 |
-| unità ai minuti 1/5/10/13 | 6 / 32 / 75 / 125 | 6 / 35 / 107 / 164 | 6 / 40 / 86 / 142 |
-| relay | 3052 messaggi, 15253 ordini, 15 rifiutati | 4031 / 15539 / 6 | 3638 / 12169 / 10 |
-| memoria media per frame | 0,18–0,65 KB, max 63 KB, heap 13,1–15,4 MB | 0,18–0,83, max 73, heap 13,2–15 | 0,18–0,62, max 172, heap 13–14,4 |
-
-147 unità sta nella variabilità vista in T5c (146–201). Per STAI il codice è lo stesso: `legacyElection` ha il corpo di prima, la classe non dichiara `BScheduler` (quindi niente `scheduledBehaviours` né `scheduler`, e `Unit:Update` prende il ciclo di prima). Ho fatto una sola partita A.
-
-**Controlli**: StyLua 2.5.2 pulito su tutti i file toccati. EmmyLua 0.24.0: 20 errori, gli stessi di prima. Nei file toccati nessun warning nuovo: `scheduler.lua` 0, `shardai.lua` 27, `unit.lua` da 10 a 8, spec solo hint; in `taskqueuebehaviour.lua` restano i 2 `unnecessary-if` di prima, a righe spostate. `run_engine_tests.sh`: `RESULT: ok`.
-
-**Note**
-- StyLua 2.5.2 a volte stabilizza una tabella in un `assert.same(...)` solo alla seconda o terza passata: conviene ricontrollare con `--check` dopo aver formattato.
-- `lx test` riscrive ancora `.emmyrc.json`: l'ho ripristinato ogni volta, non è nei commit.
-- `types.SchedAI.class` è la classe, ma `SetSchedule` copia `MScheduler` sulle istanze già a `Initialize`: per provare un tipo con solo `BScheduler` è servita una fixture (`BehavAI`) invece di cambiare la classe nel test.
-
-### T12 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Fatto**
-
-1. `shard_runtime/perceptionhandler.lua` (52 righe), classe `PerceptionHandler` (`Module`, `Scope()` `"ally"`): `los` e `radar` `[unitID] = true`, i quattro eventi di vista, `UnitDead` che toglie da tutte e due, `Sees` e `OnRadar` (restituiscono sempre un booleano). Commento in testa di tre righe. Nient'altro.
-2. Tolti `Perception()` e `omniscient` da `loader/types.lua` (4 righe: tipo, globale, ally, team); non comparivano altrove fuori da `.ai-notes/drafts/`. In `unitregistry.lua` il commento in testa ora dice che le tabelle tengono tutte le unità, che la percezione è dell'AI e che il loader le passa gli eventi di vista; tolto anche «(provisional)» dal titolo della sezione.
-3. Shard: `shard_include("perceptionhandler")` e `PerceptionHandler` in testa alla lista di `Shard/modules.lua`. `AttackHandler:DoTargetting` filtra con `Sees`: `if e ~= nil and perception:Sees(e:ID()) then`, più un commento di una riga (radar no, perché `ScoreUnit` legge il tipo). **Perché `Sees` e non lo scorrere di `los`**: `los` contiene anche unità Gaia (il catch-up e l'engine le mandano per ogni ally team diverso), quindi scorrendo `los` servirebbe comunque un controllo «è nemico» sulle tabelle del loader; con `Sees` la definizione di nemico resta una sola (`GetEnemies`) e la modifica è di due righe. Costo: `GetEnemies` crea uno `ShardUnit` per ogni nemico, ma solo quando le reclute superano `counter`, cioè raramente.
-
-**Consegna degli eventi** (già nel loader, verificato con i test): gli oggetti team tengono solo un riferimento ai moduli d'ambito più largo, non li mettono in `self.modules` né in `handlers`, quindi un evento di vista arriva al `PerceptionHandler` una volta sola, tramite l'oggetto ally dell'ally team che vede (`DeliverSight`), anche con due AI Shard nello stesso ally team. Il catch-up (ricarica e cambio di host) rigenera `UnitEnteredRadar`/`UnitEnteredLos` dallo stato `GetUnitLosState` per ogni ally team con AI diverso da quello dell'unità, e solo verso gli oggetti nuovi.
-
-**Righe per file**
-
-| File | Righe |
-| --- | --- |
-| `shard_runtime/perceptionhandler.lua` | +52 (nuovo) |
-| `shard_runtime/loader/types.lua` | −4 |
-| `shard_runtime/loader/unitregistry.lua` | +4 −3 |
-| `Shard/modules.lua` | +2 −1 |
-| `Shard/attackhandler.lua` | +3 −1 |
-| `spec/.../shard_runtime/perceptionhandler_spec.lua` | +91 (nuovo) |
-| `spec/.../Shard/attackhandler_spec.lua` | +94 (nuovo) |
-| `spec/luarules/gadgets/shard_ai_loader_unsynced_spec.lua` | +118 −2 |
-| `spec/fixtures/shard_ai_perception/modules.lua` | +4 (nuovo) |
-
-**Test busted** (`lx --lua-version 5.1 test`: 2707 successi, 0 fallimenti, 1 pending di sempre)
-
-- Modulo (6): ambito e nome; entra/esce da LOS; entra/esce da radar; in LOS e radar, esce da LOS → resta su radar; `UnitDead` pulisce tutte e due e solo quell'unità; ID mai visti → `false`.
-- Loader (5), con un tipo `PercAI` (la fixture `SpecAI` più il `PerceptionHandler` vero del runtime): un modulo per ally team, lo stesso per le due AI dell'ally team 0, diverso per l'ally team 1; ogni evento di vista arriva una volta al modulo dell'ally team che vede e zero volte all'altro; un'unità distrutta in vista sparisce; dopo una ricarica a partita in corso il catch-up riempie `los` e `radar` secondo `GetUnitLosState` (il finto engine ora legge `world.losStates`); al cambio di host l'ally team preso in carico ha le unità che vede, l'altro resta com'era.
-- `AttackHandler` (2), caricato da solo con il `PerceptionHandler` vero: un nemico solo su radar non è attaccato e le reclute restano; con due nemici visti nella stessa cella e uno non visto da solo (che sarebbe il bersaglio più debole) attacca la cella dei visti.
-
-**Mutazioni** (13, tutte prese; numero di test falliti sui tre file di spec)
-
-| Mutazione | falliti |
-| --- | --- |
-| `AttackHandler` senza `Sees` | 2 |
-| `AttackHandler` con `OnRadar` al posto di `Sees` | 2 |
-| `UnitLeftLos` non toglie | 3 |
-| `UnitLeftRadar` non toglie | 1 |
-| `UnitDead` pulisce solo `los` / solo `radar` | 2 / 2 |
-| `UnitLeftLos` toglie anche dal radar | 2 |
-| `Sees` / `OnRadar` restituiscono `nil` per ID ignoti | 6 / 4 |
-| `Scope()` `"team"` | 2 + 4 errori |
-| catch-up senza `UnitEnteredRadar` / senza `UnitEnteredLos` | 2 / 2 |
-| `DeliverSight` a tutti gli ally team | 3 |
-
-**Controlli**: StyLua 2.5.2 pulito su tutti i file toccati (il modulo nuovo in CRLF come gli altri). EmmyLua 0.24.0: 20 errori, gli stessi di prima. Nei file toccati un solo warning nuovo: `attackhandler.lua` da 12 a 13, `undefined-field Sees` su `self.ai.perceptionhandler` (il campo non ha tipo); il modulo nuovo ha 3 hint (`self` non usato in `Name`, `internalName`, `Scope`, come gli altri moduli), le spec nessun warning. `run_engine_tests.sh`: `RESULT: ok`, 3 + 3 file. `lx` ha riscritto ancora `.emmyrc.json`: ripristinato, non è nei commit.
-
-**Partite** (`SHARD_MEM_STATS=1`, 15 minuti; nessuna riga `[AI Loader] error`; solo gli errori di sempre: `gui_pip`, `sensor_ranges_jammer_preview`, groundFX, shader, `AdvSky`, `ceg_test_projectile`)
-
-D, Shard contro SimpleAI, due partite, con un contatore temporaneo in `AttackHandler` (tolto, mai committato) che ogni minuto scriveva le ricerche di bersaglio e, in quel momento, nemici totali, `los`, `radar`, reclute:
-
-| Partita | unità Shard ai minuti 1–10 | distrutto | mex | relay (messaggi / ordini / rifiutati) |
-| --- | --- | --- | --- | --- |
-| T12 #1 | 5 10 11 11 14 12 12 11 0 | min. 9 | 1 solo al min. 1 | 745 / 744 / 1 |
-| T12 #2 | 5 10 11 11 13 14 14 15 13 8 0 | min. 11 | idem | 927 / 926 / 1 |
-| T11 (7 partite) | — | min. 7–9, una viva | idem | 546–1252 |
-
-| Minuto (partita #2) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11+ |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| nemici totali | 5 | 11 | 19 | 24 | 35 | 40 | 41 | 45 | 49 | 56 | 58 → 108 |
-| in `los` | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 1 | 3 | 5 | 0 |
-| su `radar` | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 3 | 4 | 9 | 0 |
-
-In tutte e due le partite **`AttackHandler` non ha mai cercato un bersaglio**: reclute sempre 0, `counter` sempre 8, ricerche 0. Shard in queste partite non arriva ad avere unità d'attacco reclutate, quindi il filtro non cambia niente nel suo gioco attuale; la percezione però lavora: `los` e `radar` seguono le poche unità nemiche che Shard incontra e tornano a 0 quando Shard non ha più unità. Memoria (partita #2) come T11: medie 0,06–13,5 KB per frame, massimi circa 5.950 KB (la spirale di `PlacementHandler`), heap 9–13,6 MB; dopo la distruzione 0,06 KB.
-
-A, STAI contro SimpleAI (controllo per `types.lua`): unità ai minuti 1/5/10/13: 5 / 36 / 100 / 161; a fine partita 194 unità, 2 fabbriche, 36 mex (contro 147–188 e 15 mex di T11); relay 2309 messaggi, 14421 ordini, 8 rifiutati; memoria media 0,17–0,72 KB per frame, massimo 81 KB, heap 13,1–15,1 MB. Nessun segno di cambiamento: STAI non dichiarava `Perception()`, quindi `omniscient` era già `false`.
-
-**Cosa cambia nel gioco di Shard**: quando avrà reclute, attaccherà solo celle con nemici in LOS dell'ally team; se nessun nemico è in vista non attacca e le reclute aspettano (prima andavano verso la cella più debole di tutta la mappa, anche mai vista). Con il gioco attuale di Shard il cambiamento non si vede nelle partite.
-
-**Problemi e domande**
-
-- **`UnitTaken` arriva come `UnitDead`** (il loader fa così da sempre). Un nemico in LOS che passa a un'altra squadra nemica sparisce da `los` e `radar`; se l'engine non manda un nuovo `UnitEnteredLos` dopo il cambio di squadra (non l'ho verificato), resta fuori finché non esce e rientra in vista. Proposta, non fatta: `UnitDead` del modulo toglie l'unità solo se `engineunit.destroyed` o se l'ID non è più valido; oppure il loader distingue `UnitTaken` da `UnitDead`. Da decidere.
-- **`shard_null` non ha oggetti ally**: sotto `shard_null` Shard avvisa «Skipping the loading of PerceptionHandler: no ally object holds it» e `self.ai.perceptionhandler` è `nil`. Non dà errori solo perché il `game` di `shard_null` restituisce `GetEnemies() = {}`. Se `shard_null` deve far girare moduli ally, `ShardNull.Start` dovrebbe creare anche uno `ShardAlly`: non l'ho fatto, fuori dal compito.
-- Nessun test prova che `Shard/modules.lua` includa il modulo: la spec del loader usa la fixture, e sotto `shard_null` il modulo non si carica (punto sopra). Le partite D lo provano (le righe del contatore leggevano `self.ai.perceptionhandler`).
-- Il warning EmmyLua in `attackhandler.lua` si toglierebbe con un `---@type` sul locale, ma `PerceptionHandler = class(Module)` non produce un tipo; lasciato.
-
-**Commit**
-
-1. `21507320d0` Shard runtime: PerceptionHandler, an ally team module with the units its ally team sees in LOS and on radar
-2. `55bd31fb9e` Shard loader: no Perception() nor omniscient field; the unit tables hold every unit
-3. `a9cf6d542f` Shard example: AttackHandler targets only the enemies its ally team sees in LOS
-
-### T13 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Fatto**
-
-1. `shard_null/boot.lua`: quattro funzioni locali (`NewAPI`, `NewGlobal`, `NewAlly`, `SetupTeam`) composte in `ShardNull.Start`, che si legge come passi: crea il globale, l'ally (ally team 0), collega il team, poi `Prepare()` di global, ally, team. Commento di due righe in testa a `Start`. I campi sono quelli del loader (`LoadAIType`, `GetAlly`, `SetupAI`): `loaded`, `fullname`, `api`, `AIs`, `allyId` (ally e team), `ally.global`, `ai.global`, `ai.ally`, l'AI dentro `AIs` di tutti e due. Nessuna funzione nuova esportata: i test chiamano `ai.global`, `ai.ally`, `ai` nell'ordine.
-2. **`api` propria per ogni oggetto** (`NewAPI`): prima `Start` faceva un solo `require("shard_runtime/api")`, che sotto `shard_null` è in cache, quindi i tre oggetti avrebbero condiviso `game` e `map`; e `ShardAI:Init` scrive `self.game.ai = self`, così `game.ai` di tutti sarebbe stato il team. `NewAPI` toglie da `package.loaded` `api`, `game` e `map` di `shard_null` e li ricarica, come `NewAPI` del loader rilegge `api.lua` per ogni oggetto.
-3. `Shard/boot.lua`, Shard, STAI, loader: non toccati. (STAI sotto `shard_null` non usa `ShardNull.Start`: chiama `ai:Init()` da sé, come prima.)
-
-**Lasciato fuori dal loader, e perché**
-
-- `SetSchedule` (`MScheduler`/`scheduler` sugli oggetti ally e global): lo scheduler condiviso non esiste sotto `shard_null`. Effetto: i moduli dell'ally girano tutti nell'`Update` di ogni frame (oggi solo `PerceptionHandler`, che non ha `Update`). Il team mantiene `MScheduler` dalla sua classe, come prima.
-- `outbox`, host, semi (`randomseed`), `side`, `alliedTeamIds`/`enemyTeamIds`, tabelle delle unità (`NewUnitTables`), `Shard.alliesByAllyID`/`Shard.globals`: servono solo al loader; nessun modulo di Shard li legge sotto `shard_null`. Niente si è rotto senza di loro.
-
-**Righe per file**
-
-| File | Righe |
-| --- | --- |
-| `shard_runtime/shard_null/boot.lua` | +48 −4 |
-| `spec/.../shard_runtime/shard_null_spec.lua` | +61 |
-
-**Test busted** (`lx --lua-version 5.1 test`: 2710 successi, 0 fallimenti, 1 pending di sempre; i 4 test di prima invariati)
-
-- Oggetti e modulo: nessuna riga «Skipping the loading»; `ai.ally`/`ai.global` con `Scope()` giusto, `ai.ally.global == ai.global`, `allyId` 0, `AIs` = `{ ai }` per tutti e due, tutti e due `loaded`; `ai.perceptionhandler` esiste ed è `ai.ally.perceptionhandler`; `ai.ally.modules` = `{ PerceptionHandler }`, `ai.global.modules` vuoto; `ai.modules` 5, tutti di ambito team; `game` dell'ally diverso da quello del team e `ai.ally.game.ai == ai.ally`.
-- Ordine di `Init`: dalle righe `Info` «… - playing: …» stampate da ogni `Init` (catturate sostituendo `_G.print`), proprietari `"global"`, `"ally 0"`, `0`.
-- Vista: `ai.ally:UnitEnteredLos(42, …)` → `Sees(42)` vero; `UnitLeftLos` → falso.
-
-**Mutazioni** (11, tutte prese; falliti + errori nella spec di `shard_null`, 7 test)
-
-| Mutazione | falliti |
-| --- | --- |
-| `ally:Prepare()` tolto (ally mai inizializzato) | 2 + 1 errore |
-| `global:Prepare()` tolto | 2 |
-| ordine `Prepare` invertito (team, ally, global) | 5 + 1 errore |
-| ally prima di global | 1 |
-| `ai.ally` non collegato | 1 + 1 errore |
-| `ai.global` non collegato | 1 errore |
-| `ally.global` non collegato | 1 |
-| AI non in `ally.AIs` / non in `global.AIs` | 1 / 1 |
-| `api` condivisa (cache di `package.loaded` non tolta) | 1 |
-| ally team 1 al posto di 0 | 2 |
-
-**Controlli**: StyLua 2.5.2 pulito sui due file. EmmyLua 0.24.0: 20 errori, gli stessi; `boot.lua` senza diagnostiche; la spec ha solo l'hint di prima (`self` non usato in `ProgressQueue`). Un warning nuovo (`pcall(require, …)`, `param-type-mismatch`) l'ho tolto passando una closure a `pcall`. `run_engine_tests.sh`: `RESULT: ok`, 3 + 3 file. `lx` ha riscritto ancora `.emmyrc.json`: ripristinato, non è nel commit.
-
-**Problemi e domande**
-
-- `Prepare()` assegna i globali `ai`, `game`, `map`: nell'ordine global → ally → team l'ultimo è il team, come si aspetta `Shard/boot.lua` (con l'ordine invertito `ai` diventa lo `ShardGlobal`, ed è così che la mutazione fa fallire 5 test).
-- Nessun aiuto aggiunto per consegnare eventi o `Update`: per ora chiamare `ai.global`, `ai.ally`, `ai` a mano basta (lo fa il test di vista in tre righe).
-
-**Commit**
-
-1. `9cc285d311` Shard null: Start builds a ShardGlobal and a ShardAlly and prepares global, ally, team as the loader does
-
-### T14 (agente locale, 24 novembre 2026) — verificato dal coordinatore
-
-**Dove stava la `collect` e dove sta ora**
-
-Il vecchio `luarules/gadgets/AILoader.lua` (`git show 3ad8f3fb^:luarules/gadgets/AILoader.lua`) ne ha **due**:
-
-- r. 276, in `gadget:Initialize`, dopo il catch-up delle unità: `collectgarbage('collect')` senza condizione. **Non l'ho rimessa**: non ha soglia né valori, gira una volta al caricamento e non è la rete di sicurezza descritta nel compito. Se va rimessa anche questa, il punto corrispondente è la fine di `Lifecycle.CatchUpAfterReload`. Da decidere.
-- r. 357–369, la rete di sicurezza, in `gadget:GameFrame`, dentro il ciclo sulle AI, dopo `thisAI:Update()` della **prima** AI (`if i == 1 and n % 121 == 0`): `ramuse = gcinfo()`, se `ramuse > garbagelimit` → `collectgarbage("collect")`, poi `newgarbagelimit = math_min(1000000, gcinfo() + basememlimit + pershardmemlimit * numShards)` e una riga di log. I valori (r. 324–328): `basememlimit = 200000`, `pershardmemlimit = 50000`, `garbagelimit` parte da `basememlimit`. A ogni AI caricata (r. 340–342, in `SetupAI`): `garbagelimit = math_min(1000000, garbagelimit + pershardmemlimit)`, riga di log, `numShards + 1`.
-
-Ora:
-
-| Vecchio | Nuovo |
-| --- | --- |
-| r. 324–328, locali del gadget | `loader/memstats.lua` r. 26–32, stessi nomi e valori |
-| r. 340–342, in `SetupAI` dopo `Prepare` | `memstats.lua` `AIAdded` (r. 76), chiamata da `lifecycle.lua` `AddAI` (r. 65) quando l'AI è caricata; stessa riga di log |
-| r. 357–369, `GameFrame`, dopo l'`Update` della prima AI | `memstats.lua` `SafetyNet` (r. 91, la `collect` a r. 96), chiamata in `ShardAILoader.lua` `GameFrame` r. 164, dopo `UpdateAll()` e `RunScheduledTurn()`, prima di `FlushOrders`; stessa condizione (`n % 121 == 0`, `ramuse > garbagelimit`), stesso calcolo, stessa riga di log |
-
-Differenze inevitabili: oggi l'`Update` di tutte le AI è in `UpdateAll` (più i turni dello scheduler), quindi la rete scatta dopo l'`Update` di **tutte** le AI del frame, non fra la prima e le altre; `if i == 1` diventa «una volta per frame, se il client ospita AI» (`GameFrame` esce prima se non ne ospita). La riga di log dice ancora «STAIs», identica alla vecchia. `memoryRecord` non l'ho rimesso: c'è già il picco di `MemStats` («Shard memory record»). `AddAI` è chiamata anche al cambio di host, come la vecchia `SetupAI`; `StopAI` non abbassa il limite, come prima.
-
-**`maxInstances`**: `MAX_INSTANCES_PER_AI_TYPE = 2` in testa a `loader/types.lua` (r. 17). `AtInstanceLimit` (r. 192) conta le AI di quel tipo in `Shard.AIs`, cioè quelle che **questo client** fa girare; `SetupAI` la chiama subito dopo la riga «AI Player … is a …» (r. 217) e, al limite, restituisce `nil` prima di caricare il tipo o creare oggetti ally: nessun errore, le altre AI vanno avanti. Riga: `[AI Loader] AI team 2 not started: 2 SpecAI AIs already run on this client, the most one AI type may have`. Una AI fermata (`StopAI`) libera il posto.
-
-- **Da notare**: il limite è per client host, non per partita; con due host (un ally team ciascuno) le AI di un tipo possono essere 2 per host. Se lo volete per partita va contato nel synced. Da decidere.
-- **Per la spec**: `Types.Setup` accetta un campo facoltativo `maxInstancesPerAIType` che sostituisce la costante. Il loader non lo passa mai; la spec lo mette a 3 per i test di sempre (il mondo di prova ha tre team SpecAI, 42 righe dipendono dal team 2) e a `nil` (la costante vera) per i test del limite.
-
-**Righe per file**
-
-| File | Commit GC | Commit limite |
-| --- | --- | --- |
-| `luarules/gadgets/ShardAILoader.lua` | +3 | |
-| `loader/lifecycle.lua` | +4 −1 | |
-| `loader/memstats.lua` | +49 | |
-| `loader/types.lua` | | +33 −1 |
-| `spec/.../shard_ai_loader_unsynced_spec.lua` | +87 −1 | +46 −1 |
-
-**Test busted** (2716 successi, 0 fallimenti, 1 pending di sempre; ognuno dei due commit passa da solo: il primo dà 2714). Il finto engine: `gcinfo()` e `collectgarbage("count")` leggono `world.heap`; `collectgarbage("collect")` va in `SpecLog` e mette `world.heap = world.heapAfterCollect`.
-
-- Limite (2): tre team SpecAI → partono 0 e 1, il 2 no, niente ally per l'ally team 1, una riga di log per il team 2 e nessuna per 0 e 1; due SpecAI e un PercAI → partono tutti e tre.
-- GC (4): righe «AI 0/1/2 (SpecAI) using 200 MB RAM, adjusting limit to 250/300/350 MB»; nessuna `collect` con heap uguale al limite o su frame non multipli di 121, una con heap sopra a frame 242; la `collect` viene dopo l'ultimo `Update` del frame in `SpecLog`, riga «3 STAIs using 350 MB RAM > 350 MB limit, … adjusting limit to 450 MB», poi 450000 non raccoglie e 450001 sì; tetto a 1000 MB.
-
-**Mutazioni** (16, tutte prese; falliti + errori nella spec del loader, 67 test)
-
-| Mutazione | falliti |
-| --- | --- |
-| nessun limite | 1 |
-| limite uno in meno | 18 + 26 errori |
-| conta tutti i tipi | 1 |
-| costante 3 | 1 |
-| senza riga di log | 1 |
-| `SafetyNet` non chiamata | 2 + 1 errore |
-| `SafetyNet` prima di `UpdateAll` | 1 |
-| ogni 120 frame | 2 + 1 errore |
-| `>=` al posto di `>` | 2 |
-| limite non aggiornato dopo la `collect` | 1 |
-| base 250 MB / per AI 60 MB | 2 + 1 errore / 2 + 1 errore |
-| senza tetto di 1 GB | 1 |
-| `AIAdded` non chiamata | 3 |
-| `numShards` non contato | 1 |
-| nessuna `collect` | 1 + 1 errore |
-
-**Controlli**: StyLua 2.5.2 pulito sui 5 file. EmmyLua 0.24.0: 20 errori, gli stessi; nei file toccati le stesse diagnostiche di prima (solo hint). `run_engine_tests.sh`: `RESULT: ok`. `.emmyrc.json` riscritto da `lx`, ripristinato.
-
-**Partita A** (STAI contro SimpleAI, `SHARD_MEM_STATS=1`, 15 minuti; nessuna riga `[AI Loader] error`, solo gli errori di sempre: `gui_pip`, `sensor_ranges_jammer_preview`, groundFX, shader, `AdvSky`, `ceg_test_projectile`)
-
-| | T14 | T12 |
-| --- | --- | --- |
-| unità STAI min. 1/5/10/13 | 6 / 31 / 90 / 134 | 5 / 36 / 100 / 161 |
-| a fine partita | 185 unità, 2 fabbriche, 28 mex | 194, 2, 36 |
-| relay (messaggi / ordini / rifiutati) | 2658 / 15057 / 13 | 2309 / 14421 / 8 |
-| memoria per frame, medie | 0,18–0,70 KB | 0,17–0,72 KB |
-| memoria per frame, massimo | 159 KB (min. 11) | 81 KB |
-| heap | 13,2–14,8 MB | 13,1–15,1 MB |
-| picco («Shard memory record») | 15.582 KB | — |
-
-La rete di sicurezza ha scritto una sola riga, «AI 0 (STAI) using 200 MB RAM, adjusting limit to 250 MB»: con l'heap sotto i 16 MB non scatta mai, come atteso; nessuna `collect` nella partita. Le differenze nei numeri di STAI sono nella variabilità fra partite già vista in T11/T12; il massimo di 159 KB in un frame è un picco isolato (gli altri minuti 15–62 KB).
-
-**Commit**
-
-1. `ba961659f0` Shard loader: the old loader's garbage collection safety net, with the same limits, every 121 frames after the AIs' Update
-2. `7d7a0b0d5f` Shard loader: at most 2 AIs of one type per client; the teams beyond stay without AI and the log says why
+*T26 — controlli della CI di BAR in locale (Sonnet 5.5, impegno medium).* Come girano in `.github/workflows/`, sul diff fra `shardST1` e la sua base su `master`:
+1. `format_check.yml`: StyLua 2.5.2 sulle righe cambiate;
+2. `lint.yml`: luacheck 1.2.0 sulle righe cambiate, con `.luacheckrc`;
+3. `test_unit.yml`: `lx --lua-version 5.1 test`, **anche in ordine di file inverso** come fa la CI;
+4. `type_check.yml`: EmmyLua 0.24.0, diagnostiche nuove rispetto alla base;
+5. `test_integration.yml`: il runner headless di BAR (`tools/headless_testing/`, senza Docker, come in `CLAUDE.local.md`), per vedere che i nostri `luaui/Tests/shard/*` non rompono la sua suite.
+Correggi solo il framework (commit «Shard …»); per STAI e `Shard/` un elenco nei risultati, file e riga, senza toccarli. Risultati: una tabella per controllo, passa/non passa, e cosa resta.
+
+**STAI: osservazioni e idee dalle run dell'utente (26–27 novembre 2026)**
+
+Raccolte dall'utente guardando replay e partite di prova. Sono **constatazioni** (cosa si vede) e **idee** (cosa si potrebbe fare): nessuna è un compito, nessuna si implementa senza il suo ok. Ordinate per area, nell'ordine in cui si pensa di raddrizzare STAI (un modulo alla volta, ognuno con il suo behaviour). Le righe «Nota del coordinatore» sono collegamenti fra le idee, non decisioni.
+
+*0. Principi*
+- Precedenza alle prestazioni di calcolo; prima un'AI giocabile, poi un'AI che vince.
+- Soluzioni smart più che numero e forza bruta: unità all terrain, stealth, invisibili, con moduli e behaviour dedicati a quelle unità; spam moderato di tick e unità leggere.
+- Il riferimento è **Barb**, non SimpleAI.
+
+*Idea trasversale (dell'utente, 28 novembre 2026): un coordinatore interno a STAI, un **supervisor**, che dia una visione d'insieme* (economia, territorio, pericolo, combattimento) e orienti i moduli invece di lasciarli decidere ognuno per sé. Da progettare; collegato alle aree 1, 3 e 4 e alla voce «Un solo cervello per alleanza» in «In sospeso».
+
+*1. Economia e costruzione (`BuildingsHST` + `BuildersBST`, `assisthandler`) — primo modulo da rifare*
+- Constatazione: STAI ha in generale un'economia migliore di Barb **finché trova dove mettere le cose**. Nella partita di prova del 26 novembre (sotto, §6) produce però circa il 33% di metallo in meno dei due Barb, con energia alla pari, e spende tutto quello che produce.
+- Constatazione: le tecniche tipo «place near category» servono a tenere l'economia raccolta in aree. Se la ricerca va in giro per la mappa mette roba dappertutto, e la roba sparsa è lenta da costruire ed esposta.
+- Constatazione: gli assistenti (`assisthandler`) non lavorano, almeno quelli dei veicoli; molti costruttori T2 restano fermi.
+- Idea, **zone di economia**: un `BuildingsHST` nuovo (o quello di oggi integrato, o un altro nome) con un layer di griglia; a ogni cella un posto costruibile sì/no, calcolato provando un'unità che occupa davvero l'area (un lab T3, oppure quattro edifici); poi blobbing in zone contigue dove fare economia; si costruisce in una zona e, quando è esaurita, si chiude e si apre la successiva.
+- Snippet di prova dell'utente (27 novembre, da discutere, non eseguito): `MapHST:buildT3()` scorre `gridhst.CELLS`, chiama `Spring.TestBuildOrder` per `armshltx` in ogni punto e segna le celle buone con `Spring.MarkerAddPoint`. Da decidere: togliere il `print` nel ciclo, costo di `TestBuildOrder` su tutte le celle (una volta sola, non per frame), marcatore o dato salvato.
+- Idea già annotata: modulo dei posti per alleanza a cui i costruttori chiedono «costruisci questo lì» (Da fare, punto 4).
+- Storia: T19 (chiuso a metà, tenuto nel codice; vedi «In sospeso») e il piano del 25 novembre per `FindClosestBuildSite` (budget di ricerche per frame, memoria dei posti bloccati per circa 600 frame, celle di `GridHST` invece dei raggi a caso): restano come spunti per il rifacimento.
+- Nota del coordinatore: l'idea delle zone e la mappa dei pericoli (§3) usano la stessa base, un layer sulla griglia più blobbing. Conviene progettarle insieme.
+
+*2. Riparare, rezzare, reclamare*
+- Idea: l'ordine è **ripara, rezza, reclama**. Un behaviour scritto bene per il rez è una marcia in più.
+- Constatazione su Barb: ritira le unità danneggiate sopra una certa soglia e le fa riparare.
+
+*3. Territorio e pericolo*
+- Constatazione: i dati sul pericolo li raccogliamo molto bene (e si può migliorare), ma non è chiaro se li usiamo bene.
+- Idea, **aree**: un meccanismo che dica a STAI l'area del team, dell'alleanza, dei team e delle alleanze nemiche, e quale area è **neutrale**, cioè dove ci si può espandere. Per alleanza, non per team.
+- Idea, **mappa dei pericoli delle statiche**: solo torri, non unità mobili; 3–4 strati (surface, sky, submerged; nomi da vedere); in ogni cella il danno possibile **in metallo**, che parte dalla cella della torre e cala con la distanza fino a 0 fuori dal raggio. Poi blobbing in aree con pericolo comparabile. Fatta anche per l'alleanza amica (area coperta dalle nostre statiche), dà aree friendly, enemy e neutral.
+- Problemi aperti: l'area oltre i radar; il costo di calcolo.
+
+*4. Combattimento (`AttackHST`, `RaidHST`, `CommanderBST`)*
+- Constatazione: l'attacco è nudo e crudo, il gruppo parte e si suicida contro un muro di torri e unità.
+- Idea: i raid aggirano i pericoli e arrivano dietro (stessa cosa per i bombardieri, §5).
+- Constatazione su Barb: trova i varchi, prova un passaggio e, se passa senza danni o con pochi, torna da lì finché gli conviene. Fa blob grandi, non sempre un vantaggio.
+- Idea, `CommanderBST` da ristrutturare un po': più aggressivo nei primi minuti, poi sempre meno; torna indietro se corre rischi.
+- Nota del coordinatore: varchi, raid alle spalle e ritirata del comandante dipendono tutti dalla mappa dei pericoli (§3).
+
+*5. Produzione e unità speciali (`LabsHST` e simili)*
+- Idea: produzione di unità mobili dal lab con tabelle fisse, integrata con quello che succede fuori.
+- Constatazione su Barb: costruisce unità situazionali in risposta a quello che succede intorno.
+- Idee: long-range plasma cannon in posizioni strategiche; un solo nuke, poi gestire il targeting.
+- Aria (si discute dopo): scouting aereo, a un certo punto massiccio; bombardieri scortati che puntano dietro.
+
+*6. Prestazioni e misure*
+- Constatazione: lo scheduler va a volte sopra i 10 ms, tanto per un distributore di turni. Nella partita di prova la riga misurata è `AttackHST` `ScheduledUpdate`: circa 11 ms ogni 18 frame, circa 22 ms dopo che i Barb sono spariti. Da capire se il timer misura lo scheduler o il modulo, e perché raddoppia.
+- Constatazione: `BuildersBST` resta il più costoso (partita di prova: 328 picchi, max 489 ms, somma 59 s; il team 1 fino a 3,0–3,4 MB in un frame). Conferma il rifacimento (§1).
+- Partita di prova del 26 novembre (FFA 4 alleanze, STAI 0 e 1, Barb 2 e 3, 49 minuti, god mode dal minuto 42): team 1 annientato al frame 79335. Al frame 79200: team 0 171 unità vive, 174k metallo, 273 uccisioni; Barb circa 300 vive, 256–259k metallo, circa 325 uccisioni. `ai=BARb` confermato, `ai=human` da provare.
+- Fatto: le statistiche di partita per tutti i team sono T20 (`Spring.GetTeamStatsHistory`, righe `[Shard stats]`).
+- Diagnosi del coordinatore (28 novembre, solo lettura, da verificare con l'utente prima di farne un compito):
+  - **Crash di `RaidHST`** (partita del 27 novembre, 489 errori fra i frame 98004 e 110946, `gridhst.lua:123`, `pos` nil): `RaidHST:SquadsTargetPrevent` scorre `buildingshst.roles` e chiama `game:GetUnitByID(id):GetPosition()` senza controllo. `GetPosition` restituisce `nil` se l'engine non dà la posizione (unità morta o non più nostra), e la voce in `roles` si toglie solo in `BuildersBST:OwnerDead`. Da capire quale caso lascia la voce. Verifica del 28 novembre: `OwnerDead` arriva solo da `Unit:UnitDead` (`shard_runtime/unit.lua`), che chiama `OwnerDead` di tutti i behaviour dell'unità in un ciclo; ipotesi da provare: (1) un errore nell'`OwnerDead` di un behaviour precedente interrompe il ciclo prima di `BuildersBST`, se la chiamata protetta avvolge tutto `UnitDead`; (2) l'evento di morte non arriva a quell'unità perché non è nelle tabelle di `UnitHST`; (3) `SetRole` ripetuto (`buildersbst.lua:444`) per un'unità già morta. Controllo successivo: la chiamata protetta (`xpcall` in `loader/delivery.lua`) avvolge tutto l'evento del modulo, non il singolo behaviour, quindi l'ipotesi (1) è possibile in generale; ma nella partita del 27 novembre il riepilogo dice «1 different» (solo l'errore di `RaidHST`), quindi lì non è successo: restano (2) e (3); la (3) è poco probabile: il secondo `SetRole` vale solo per il comandante, dentro `ProgressQueue`, che gira mentre l'unità è viva. Ipotesi principale: (2), da verificare con una sonda (costruttore in `roles` senza posizione: chi è, quando è morto, se `UnitHST` lo conosceva). A parte: un errore in un `OwnerDead` lascia anche `self.behaviours` non svuotato (difetto del framework da valutare). Nella stessa funzione `frontDist` non si aggiorna mai, quindi sceglie l'ultimo costruttore e non il più vicino. `AttackHST:SquadsTargetPrevent` ha la stessa chiamata senza controllo, ma aggiorna `frontDist`.
+  - **`AttackHST` 11–22 ms**: `SquadsTargetAttack` fa un `map:PathTest` per ogni squadra e per ogni blob immobile nemico. Il costo cresce con squadre per blob, probabile causa dei picchi regolari. Nella stessa funzione `squad.squadID == not self:SquadsTargetHandled(CELL)` confronta un ID con un booleano: è sempre falso.
+- Idea, **banco di prova headless**: le mappe più usate su BAR, nelle modalità più usate (1v1, 2v2, 3v3, 4v4, FFA, 8v8…); 50–100 partite lanciate da un comando temporizzato, con raccolta dati; Barb e STAI mescolati, a volte alleati a volte avversari; i problemi si leggono dagli snapshot della situazione.
+
+**In sospeso o rinviato**
+
+- `UnitTaken` arriva ai moduli come `UnitDead` (un nemico che cambia squadra sparisce da `los`/`radar`).
+- Richieste di percorso (`Spring.RequestPath`).
+- «Un solo cervello per alleanza».
+- Banco di prova intensivo ed estensivo (progetto nell'area 6 delle osservazioni).
+- **T19 chiuso a metà (decisione dell'utente, 26 novembre 2026)**: i 4 punti sono su `shardST1` (`60856bd1`, `1256d068`, `1581d462`, `ff3869d3`; risultati in `handoff.md`). I tempi sono risolti (picco di `BuildersBST` da 4870 a 208 ms in 60 minuti), ma su A il team 0 finisce con meno unità (media 153 contro 189). **T19 resta nel codice, anche nel branch per BAR** (ok dell'utente, 26 novembre 2026). Si sa dove è il problema (il punto 2, più punti per anello = base più fitta, e il ciclo sui `dontBuildRects` per ogni punto) e **non lo si cura**: restano da fare mutazioni, EmmyLua, `run_engine_tests.sh` e le domande aperte dell'agente. L'utente rifarà `BuildingsHST` e `BuildersBST` da zero con un progetto studiato dalla settimana del 30 novembre 2026 (area 1 delle osservazioni); fino ad allora non si investe altro tempo qui.
+- **`maxInstances` forzabile in prova**: chiuso il 30 novembre 2026, basta cambiare a mano il valore nel codice (vedi «Decisioni dell'utente sul framework»). Testo originale: **(richiesta dell'utente, 25 novembre 2026)**: quando il gioco gira da `.sdd` (versione `$VERSION`, prove locali) deve essere possibile alzare `MAX_INSTANCES_PER_AI_TYPE` (`loader/admission.lua`) per gli stress test con tante AI. Nella release resta il limite fisso.
+
+## 6. Cose imparate (non ripetere gli errori)
+
+- `return VFS.Include(file)` è una chiamata in coda: l'engine perde l'ambiente del chiamante. Salvare il risultato in una variabile e poi restituirlo.
+- I numeri Lua in Recoil sono float a 32 bit: interi esatti solo fino a 2^24.
+- `VFS.Unpack*` non restituisce niente se la posizione è uguale alla lunghezza del messaggio: le coppie di U8 si leggono come un U16.
+- Il test runner di BAR oggi non esegue davvero i test (`setfenv` non può cambiare l'ambiente dei widget): conta solo `run_engine_tests.sh`.
+- Headless con AI: giocatore spettatore e pronto, velocità alta, output scritto riga per riga; con un giocatore nello stesso team di un'AI la partita resta bloccata (lasciato perdere: le prove con giocatori le fa l'utente).
+- `lx test` riscrive `.emmyrc.json`: va ripristinato, mai committato.
+- L'engine, nelle partite provate, non ha mai riciclato un ID di unità entro un'ora di gioco.
+- In SkyLobby, per accelerare da spettatore: `/setmaxspeed 10` e `/setminspeed 10`.
+
+## 7. Documento di progetto: come modificarlo
+
+Si usa lo strumento dei documenti di claude.ai (prima `guide` con `topic.index`, poi `read` per cercare un blocco con `{"kind":"search","text":"…"}`, poi `update` con `engine: "prose"`). Gli appunti dell'utente vanno vicino a quelli esistenti (stato della Roadmap, sezione garbage collection, decisione sullo scheduler). Dopo modifiche importanti si riesporta il documento in markdown in `.ai-notes/proposta-architettura.md`. Una decisione cambiata va scritta come «Decisione del <data> (utente)» accanto al testo vecchio, che resta come storia.
