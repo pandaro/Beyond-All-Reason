@@ -51,6 +51,57 @@
 
 ## Risultati
 
+### T27 (agente locale, 30 novembre 2026)
+
+**Fatto**: scheletro di SGO e `GridGM` sul branch `sgo1`. STAI, `Shard/` e `shard_runtime/` non toccati.
+
+**File** (righe)
+- `luarules/gadgets/ai/SGO/`: `boot.lua` (18), `ai.lua` (14; `SGO = class(ShardAI)`, `MScheduler` e `BScheduler` vuote), `modules.lua` (7; `GridGM`, `UnitHandler` del runtime), `behaviours.lua` (2; tabella vuota), `behaviourfactory.lua` (25; sul modello di quella di STAI: dà a un'unità i behaviour elencati per il suo nome, nessuno di default; quella di `Shard/` usa il globale `ai`), `grid_gm.lua` (463).
+- `spec/luarules/gadgets/ai/SGO/grid_gm_spec.lua` (386, 30 prove).
+- `luaai.lua`: voce `SGO`, «Shard Grid Overview - experimental AI by @pandaro».
+- `.ai-notes/tools/startscripts/h_sgo_vs_barb.txt`: `f_stai_vs_barb.txt` con SGO al posto di STAI.
+
+**Registrazione altrove** (grep su nomi di AI, `SimpleConstructorAI`, `GetTeamLuaAI`): nessun'altra lista. Il loader prende ogni AI di `luaai.lua` che ha `luarules/gadgets/ai/<nome>/boot.lua`; le altre liste di nomi sono solo in `tools/StartScripts/` e negli spec del loader (fixture proprie).
+
+**`GridGM`** (ambito `"global"`; `internalName` `gridgm`). Cella di 256 elmo, scritta solo in `basicGridInfo`. Indice `i = (X - 1) * gridSideZ + Z`.
+- Macro: `Init()` = `basicGridInfo`, `createCells`, `buildNeighbours`, `resetFlood`, cache dei kernel `KERNELS`.
+- Geometria: `basicGridInfo()`, `createCells()`, `cellCentre(X, Z)` (posizione nuova, con l'altezza del suolo).
+- Conversioni (nomi di STAI): `GridToIndex(X, Z)`, `IndexToGrid(i)` (nuova), `IsCellInGrid(X, Z)`, `PosToGrid(pos)`, `RawPosToGrid(x, y, z)`, `PosToIndex(pos)`, `RawPosToIndex(x, z)`, `PosToCell(pos)`, `RawPosToCell(x, z)`, `GridToPos(X, Z)`, `GridToRawPos(X, Z)`, `RawPosIsInMap(x, y, z)`, `isInMap(pos)`, `GetCell(X, Z, layer)` / `GetCell(pos, layer)`.
+- Vicini: `buildNeighbours()` riempie `NEIGHBOURS[i]` (8) e `NEIGHBOURS4[i]` (4), liste in ordine di indice, bordi esclusi; `adjacentCells(X, Z, orthogonal)`.
+- Flood fill: `Flood(i, accept, out, NEIGHBOURS)` → `out, n` (`out` nuova se `nil`; `NEIGHBOURS` di default a 8, `self.NEIGHBOURS4` per 4); `Regions(accept, NEIGHBOURS)` → lista di regioni ordinate per indice più basso. Iterativo in ampiezza (la lista `out` fa da coda: ordine BFS dentro una regione), `floodSeen[i]` con un numero di giro, `nextStamp()`, `floodFrom(...)`, `resetFlood()`. Una cella rifiutata da `accept` viene marcata e non si richiede due volte.
+- Area e anello: `AreaCells(X, Z, R, out)`, `RingCells(X, Z, R, out)` → numero di celle; ordine di indice, bordi esclusi, svuotano la coda di `out` lasciata da una chiamata più lunga.
+- Propagazione: `Spread(layer, i, value, range)` su un `GridDense` (scrive in `layer.VALUES`, nessuna allocazione dopo il primo kernel); `spreadKernel(range)` (offset e pesi, una volta per `range`); `range` 0 = solo la cella.
+- Layer: `NewLayer(resetCell)` → `GridLayer` (sparso, copiato da STAI: `Get`, `GetMarked`, `Mark`, `Unmark`, `Clear`, `resetCell`); `NewDense(default)` → `GridDense` (`VALUES` di `gridArea` numeri: `Get(i)`, `Set(i, v)`, `Add(i, v)` → nuovo valore, `Clear()`, `Max()` → valore più alto e indice più basso che lo tiene).
+
+**Cambiamenti rispetto a `gridhst.lua`**
+- Tolti `areaCells` (lista dei dati marcati intorno a una cella), `getCellsFields`, `sumCellsFields`: li sostituisce `AreaCells`; se servono si rifanno sopra le primitive. Tolti `gridSizeDouble` (non usato) e la chiamata a vuoto `self:isInMap(POS)` in `createCells`.
+- `map` dal modulo (`self.map`), non il globale.
+- `GridToPos`/`GridToRawPos`: `nil` e `Warn` se la cella è fuori dalla griglia (prima: se il centro era fuori dalla mappa; è la stessa cosa). `PosToGrid` e `isInMap` chiamano le versioni «Raw».
+- `floodStamp` riparte da 0 a 2^24 (gli interi dell'engine sono esatti fin lì).
+
+**Millisecondi di `Init`** (`[Shard timer summary]`, una chiamata; `run_engine_game.sh`, 2 minuti contro BARb)
+
+| Mappa | Celle | `GridGM` Init |
+| --- | --- | --- |
+| Comet Catcher Remake 1.8 (8192 × 6144 elmo) | 32 × 24 = 768 | 1,94 ms |
+| Supreme Isthmus v2.1 (12288 × 12288 elmo) | 48 × 48 = 2304 | 5,76 ms |
+
+Circa 2,5 µs per cella. Righe `[Shard timer]`: 0 (sotto la soglia dei picchi di 10 ms); `GridGM` compare nella riga `[Shard timer summary]`. Le dimensioni vengono dall'header SMF delle mappe. La seconda partita ha usato una copia dello startscript con un'altra mappa, nello scratchpad.
+
+**Controlli**
+- `lx test`: 2891 successi, 0 falliti, 1 pending (quello che c'era già). `.emmyrc.json` ripristinato.
+- StyLua 2.5.2: pulito sui file nuovi e su `luaai.lua`.
+- luacheck 1.2.0: 0 warning, 0 errori sugli 8 file.
+- EmmyLua 0.24.0: 0 errori, 0 warning sui file nuovi; 7 hint (`self` non usato in `Name`/`internalName`/`Scope` di `GridGM` e di `SGO` e in `NewLayer`, `y` non usato in `RawPosToGrid`, che tiene la firma di STAI). Per arrivarci: annotazioni `---@type` su `DebugEnabled`, `floodStamp`, `KERNELS`, `VALUES` in `Max`, e `---@diagnostic disable-next-line: call-non-callable` in `boot.lua`.
+- `run_engine_tests.sh`: `RESULT: ok` (6 file per lato, controllo negativo rilevato).
+- Partite: SGO parte (`AI team 1 hosted by player 0`), il commander resta fermo, nessuna riga di errore del loader (`[AI Loader] error lines: 0`), nessun errore di SGO. Le 8 righe di errore sono dell'engine headless e dei widget (shader, `gui_pip`, `AdvSky`).
+
+**Domande aperte**
+- Connettività di default di `Flood`/`Regions`: 8 (come `TopologyFooded` e `Blobbing`). Va bene?
+- `Spread` lavora solo sul layer denso; serve anche una versione per il layer sparso?
+- `GetCell` accetta ancora posizione o coordinate (come in STAI): tenerla così o dividerla in due?
+- Nessuno spec di avvio di SGO con `shard_null` (il compito non lo chiede): l'avvio è provato solo nell'engine.
+
 ### T26 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque controlli della CI di BAR in locale. Base `50bd47b34f` (merge-base con `master`, uguale a `origin/master`), testa `bab6f739c1`; 161 file `.lua` cambiati (158 senza `.ai-notes/`). Corretto il framework: commit `c812fe9f0d` «Shard runtime: clear the type check findings left in the framework» (7 file). STAI e `Shard/` non toccati.
