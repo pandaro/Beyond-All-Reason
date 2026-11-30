@@ -117,11 +117,11 @@ Claude-Session: <link della sessione>
 | T16 | `maxInstances` per partita (`loader/admission.lua`, primi 2 team per tipo, per ID; il relay rifiuta gli esclusi); 20 ordini per messaggio |
 | T17–T19 | timer `[Shard timer]`, campo `kb=`, ricerca del posto di `BuildingsHST` (T19 chiuso a metà) |
 | T20 | `game:GetTeamStats` e `loader/teamstats.lua` (`SHARD_TEAM_STATS`, spento): una riga `[Shard stats]` al minuto per ogni team, riepilogo una volta; campione dell'engine ogni 450 frame (15 s), l'ultimo è vivo |
-| T21 | in corso (30 novembre): `MAX_INSTANCES_PER_AI_TYPE = 4` e `SHARD_TEAM_STATS` acceso nel codice; `Unit:UnitDead` (errore in un `OwnerDead`, unità morta che riceve eventi) con debug e chiamate protette **temporanee** |
+| T21 | verificato (30 novembre): `MAX_INSTANCES_PER_AI_TYPE = 4` e `SHARD_TEAM_STATS` acceso nel codice; `Unit:UnitDead` (errore in un `OwnerDead`, unità morta che riceve eventi) con debug e chiamate protette **temporanee** |
 
 **Stato (28 novembre 2026)**: tutto su `shardST1`. Framework T1–T20 verificati (T17 timer `[Shard timer]`, T18 campo `kb=`, T20 righe `[Shard stats]`); `ShardMemStats` acceso da codice, `SHARD_TEAM_STATS` spento. Porting di STAI chiuso (S1–S27). T19 chiuso a metà e tenuto nel codice. **Nessun compito in corso; il prossimo sarà T21** (candidato: crash di `RaidHST`, «Da fare» punto 6). Domande aperte all'utente: T21 subito o dopo il rifacimento; `AttackHST` dentro il rifacimento del combattimento; criterio per «battere Barb».
 
-**Stato (30 novembre 2026)**: copia di lavoro riportata su `shardST1`. `shardST2` resta un branch sperimentale fuori dalla linea principale (vedi «Da fare» punto 7). Il framework si sistema un passo alla volta: **T21 in corso** (sopra). Il crash di `RaidHST` («Da fare» punto 6a) aspetta T21, perché dipende anche da `OwnerDead`.
+**Stato (30 novembre 2026)**: copia di lavoro riportata su `shardST1`. `shardST2` resta un branch sperimentale fuori dalla linea principale (vedi «Da fare» punto 7). Il framework si sistema un passo alla volta: **T21 verificato** (sopra; partita di prova 2 STAI contro 2 BARb, 30 minuti: zero righe `[Shard debug]`, nessun errore di `RaidHST`, STAI annientata al minuto 27; la modifica locale di `maphst.lua` chiama `buildT3`, che non esiste, e rompe `MapHST:Init`). Il crash di `RaidHST` («Da fare» punto 6a) aspetta T21, perché dipende anche da `OwnerDead`.
 
 **Decisioni dell'utente sul framework (30 novembre 2026)**
 

@@ -55,7 +55,7 @@ Cosa fare:
 
 ## Risultati
 
-### T21 (agente locale, 30 novembre 2026)
+### T21 (agente locale, 30 novembre 2026) — verificato dal coordinatore (spec del loader aggiornati fuori dal compito: scostamento accettato, servivano per le statistiche accese)
 
 **Commit**: `3ba109cc0f` («Shard admission, teamstats: …»), `e01a3bf835` («Shard unit: …»). `maphst.lua` non toccato e non committato.
 
