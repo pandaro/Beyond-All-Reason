@@ -134,7 +134,7 @@ local function engineDefs(units)
 	return UnitDefs, WeaponDefs
 end
 
--- an ArmyGM after its Init on these units, and its lines; changes: features, lists (instead of ArmyLists)
+-- an ArmyGM after its Init on these units, and its lines; changes: features, lists (instead of ArmyLists), exceptions (instead of ArmyExceptions)
 local function newArmy(units, changes)
 	changes = changes or {}
 	local UnitDefs, WeaponDefs = engineDefs(units)
@@ -146,8 +146,9 @@ local function newArmy(units, changes)
 	})
 	env.shard_include = function(file)
 		env.VFS.Include(ROOT .. "SGO/" .. file .. ".lua")
-		if file == "army_lists" and changes.lists then
-			env.ArmyLists = changes.lists
+		if file == "army_lists" then
+			env.ArmyLists = changes.lists or env.ArmyLists
+			env.ArmyExceptions = changes.exceptions or env.ArmyExceptions
 		end
 	end
 	for _, file in ipairs({ "class", "aibase", "module" }) do
@@ -555,6 +556,63 @@ describe("SGO ArmyGM", function()
 					assert.is_true(files[name], role .. " " .. name)
 				end
 			end
+		end)
+	end)
+
+	describe("exceptions", function()
+		it("overwrite the fields from the data, before the category, for the scavenger copies too", function()
+			local ship = { class = "boat3", weapons = { gun() } }
+			local UNITS = newArmy({ unit("armsubx", ship), unit("armsubx_scav", ship), unit("armshipx", ship) }, {
+				exceptions = { armsubx = { mtype = "sub" } },
+			}).UNITS
+
+			assert.same({ "sub", "sub" }, { UNITS.armsubx.mtype, UNITS.armsubx.category })
+			assert.equal("sub", UNITS.armsubx_scav.mtype)
+			assert.same({ "shp", "attack" }, { UNITS.armshipx.mtype, UNITS.armshipx.category })
+		end)
+
+		it("name units of the game and fields of UNIT", function()
+			local army, _, env = newArmy({ unit("armx") })
+			local files = {}
+			---@diagnostic disable-next-line: redundant-parameter
+			for _, path in ipairs(VFS.DirList("units/", "*.lua", nil, true)) do
+				files[string.match(path, "([^/\\]+)%.lua$")] = true
+			end
+
+			assert.is_not_nil(next(env.ArmyExceptions))
+			for name, FIELDS in pairs(env.ArmyExceptions) do
+				assert.is_true(files[name], name)
+				for field in pairs(FIELDS) do
+					assert.is_not_nil(army.UNITS.armx[field], name .. " " .. field)
+				end
+			end
+		end)
+
+		it("give the three underwater geothermals the same movement", function()
+			local twins = { "armuwgeo", "coruwgeo", "leguwgeo" }
+			local files, defs = {}, {}
+			---@diagnostic disable-next-line: redundant-parameter
+			for _, path in ipairs(VFS.DirList("units/", "*uwgeo.lua", nil, true)) do
+				files[string.match(path, "([^/\\]+)%.lua$")] = path
+			end
+			for n, name in ipairs(twins) do
+				local data = VFS.Include(files[name])[name]
+				defs[n] = building(name, {
+					minWaterDepth = data.minwaterdepth, --nil leaves the value of the engine for a file without it
+					maxWaterDepth = data.maxwaterdepth,
+					class = data.movementclass,
+					categories = name ~= "armuwgeo" and "underwater" or nil,
+				})
+			end
+			local UNITS = newArmy(defs).UNITS
+			local function movement(name)
+				local UNIT = UNITS[name]
+				return { UNIT.mtype, UNIT.LAYER, UNIT.minWaterDepth, UNIT.maxWaterDepth, UNIT.needsWater }
+			end
+
+			assert.same({ "sub", "S", 6, 99999, true }, movement("armuwgeo"))
+			assert.same(movement("armuwgeo"), movement("coruwgeo"))
+			assert.same(movement("armuwgeo"), movement("leguwgeo"))
 		end)
 	end)
 

@@ -92,6 +92,7 @@ function ArmyGM:newUnit(defId, unitDef)
 	self:economy(UNIT, unitDef, PARAMS)
 	self:sensors(UNIT, unitDef)
 	self:weapons(UNIT, unitDef)
+	self:exceptions(UNIT)
 	return UNIT
 end
 
@@ -101,6 +102,19 @@ end
 
 local function isScavCopy(name)
 	return string.sub(name, -#SCAV_SUFFIX) == SCAV_SUFFIX
+end
+
+local function copiedName(name) --of the unit that a scavenger copy copies, or the name itself
+	if isScavCopy(name) then
+		return string.sub(name, 1, -#SCAV_SUFFIX - 1)
+	end
+	return name
+end
+
+function ArmyGM:exceptions(UNIT) --the fields that the data of a unit gets wrong, for its scavenger copy too
+	for field, value in pairs(ArmyExceptions[copiedName(UNIT.name)] or {}) do
+		UNIT[field] = value
+	end
 end
 
 function ArmyGM:sideOf(name) --arm, cor, leg, raptor, scav or unknown
@@ -124,7 +138,7 @@ function ArmyGM:body(UNIT, unitDef, PARAMS)
 	UNIT.hp = unitDef.health
 	UNIT.xsize = unitDef.xsize --the footprint, in squares of 8 elmos
 	UNIT.zsize = unitDef.zsize
-	UNIT.isBuilding = unitDef.isImmobile --nano turrets, mines and walls too
+	UNIT.isImmobile = unitDef.isImmobile --UnitDef.isImmobile of the engine, same meaning: nano turrets, mines and walls too
 	UNIT.canCloak = unitDef.canCloak
 	UNIT.stealth = unitDef.stealth --not seen by radars
 	UNIT.sonarStealth = unitDef.sonarStealth
@@ -145,7 +159,7 @@ end
 function ArmyGM:mtypeOf(UNIT, unitDef) --veh, bot, amp, hov, shp, sub or air
 	if unitDef.canFly then
 		return "air"
-	elseif UNIT.isBuilding then
+	elseif UNIT.isImmobile then
 		return UNIT.needsWater and "sub" or "veh"
 	end
 	for _, MTYPE in ipairs(MTYPES) do
@@ -177,7 +191,7 @@ function ArmyGM:builder(UNIT, unitDef)
 	for _, defId in ipairs(unitDef.buildOptions) do
 		UNIT.BUILDS[#UNIT.BUILDS + 1] = UnitDefs[defId].name
 	end
-	UNIT.isFactory = UNIT.isBuilding and unitDef.isFactory and #UNIT.BUILDS > 0
+	UNIT.isFactory = UNIT.isImmobile and unitDef.isFactory and #UNIT.BUILDS > 0
 end
 
 function ArmyGM:economy(UNIT, unitDef, PARAMS)
@@ -315,7 +329,7 @@ function ArmyGM:builds() --the factories among what every mobile builder builds
 		UNIT.FACTORIES = {}
 		for _, name in ipairs(UNIT.BUILDS) do
 			local BUILT = self.UNITS[name]
-			if BUILT and BUILT.isFactory and not UNIT.isBuilding then
+			if BUILT and BUILT.isFactory and not UNIT.isImmobile then
 				UNIT.FACTORIES[#UNIT.FACTORIES + 1] = name
 			end
 		end
@@ -473,7 +487,7 @@ end
 function ArmyGM:categoryOf(UNIT, unitDef)
 	local PARAMS = unitDef.customParams
 	local category = anyCategory(UNIT, PARAMS, unitDef)
-	if UNIT.isBuilding then
+	if UNIT.isImmobile then
 		category = category or buildingCategory(UNIT, PARAMS) or economyCategory(UNIT, PARAMS)
 		category = category or strategicCategory(UNIT) or weaponCategory(UNIT)
 	else
@@ -491,11 +505,7 @@ function ArmyGM:classify() --category from the data, role from the lists
 end
 
 function ArmyGM:roleOf(UNIT) --nil if it is in no list
-	local name = UNIT.name
-	if isScavCopy(name) then
-		name = string.sub(name, 1, -#SCAV_SUFFIX - 1)
-	end
-	return self.ROLES[name]
+	return self.ROLES[copiedName(UNIT.name)]
 end
 
 -- threat

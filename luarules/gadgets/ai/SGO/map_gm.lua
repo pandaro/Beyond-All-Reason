@@ -192,7 +192,8 @@ function MapGM:metalSpots() --a new list of the metal spots, with the metal of e
 end
 
 function MapGM:simplifyMetals(SPOTS) --on a metal map, one spot for every square of 2 x 2 cells
-	if #SPOTS <= MAX_METALS then
+	self.metalMap = #SPOTS > MAX_METALS
+	if not self.metalMap then
 		return SPOTS
 	end
 	local grid = self.ai.gridgm
@@ -224,6 +225,9 @@ end
 
 function MapGM:spotGroups() --the groups of spots near each other
 	self.SPOT_GROUPS = {}
+	if self.metalMap then --TODO the rule for metal maps comes with the control points: until then no group
+		return
+	end
 	for n, SPOTS in ipairs(self:linkSpots(self:spotsInCells(), SPOT_LINK)) do
 		self.SPOT_GROUPS[n] = self:newSpotGroup(n, SPOTS)
 	end

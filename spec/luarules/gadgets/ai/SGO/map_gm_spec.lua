@@ -502,6 +502,26 @@ describe("SGO MapGM", function()
 			assert.equal(1024, #boot(metalMap(1024)).METALS)
 			assert.equal(6, #boot(metalMap(1025)).METALS)
 		end)
+
+		it("makes no spot group on a metal map, with more than 1024 spots", function()
+			local metals = {}
+			for n = 0, 1024 do
+				metals[n + 1] = { x = 10 + n % 48 * 32, y = 10, z = 10 + math.floor(n / 48) * 32 }
+			end
+			local mapgm = boot({ metals = metals })
+
+			assert.is_true(mapgm.metalMap)
+			assert.same({}, mapgm.SPOT_GROUPS)
+			assert.is_true(#mapgm.RESOURCES.LIST > 0)
+			for _, i in ipairs(mapgm.RESOURCES.LIST) do
+				assert.is_nil(mapgm.RESOURCES:Get(i).group)
+			end
+
+			metals[1025] = nil
+			local plain = boot({ metals = metals })
+			assert.is_false(plain.metalMap)
+			assert.is_true(#plain.SPOT_GROUPS > 0)
+		end)
 	end)
 
 	describe("buildable", function()

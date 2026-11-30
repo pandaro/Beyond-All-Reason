@@ -351,3 +351,12 @@ ArmyLists = {
 		"legeyes",
 	},
 }
+
+--the fields of UNIT that the data of a unit gets wrong: name of the unit -> field -> value, for its scavenger copy too
+---@type table<string, table<string, any>>
+ArmyExceptions = {
+	--a submarine with the movement class of a ship (BOAT3)
+	armexcalibur = { mtype = "sub" },
+	--its file of BAR has no minwaterdepth, the twins coruwgeo and leguwgeo have 6
+	armuwgeo = { minWaterDepth = 6, needsWater = true, mtype = "sub", LAYER = "S" },
+}
