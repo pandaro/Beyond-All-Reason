@@ -39,6 +39,74 @@
 
 ## Risultati
 
+### T32 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i cinque punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde temporanee per le misure, tolte).
+
+**File** (righe)
+- `luarules/gadgets/ai/SGO/`: `enemy_am.lua` (319), `allies_am.lua` (125), `damage_am.lua` (123), `scouted_am.lua` (71), nuovi; `modules.lua`, `ai.lua` (i quattro in `MScheduler`), `army_lists.lua` e `sgo-unita.md` (`legkeres` → `break`).
+- **Non nominati dal compito**, dentro `SGO/`: `toolbox.lua` (`LAYERS` e `LayerAt(UNIT, depth)`, che scioglie X), `grid_gm.lua` (`DrawCell(map, …)`, usata anche da `MapGM`, e il tipo di `GridLayer.LIST`), `map_gm.lua` (`drawCell` la chiama).
+- Spec: uno per modulo (49 prove), una prova d'avvio in più in `map_gm_spec.lua`, e un aiuto comune `spec/support/sgo_ally.lua` (il mondo finto dei quattro, con il `GridGM` vero).
+
+**Moduli**
+- **`EnemyAM`**: `ENEMIES[unitID]` e `LIST` (gli stessi dati in fila) con `set` = `los`, `radar` o `ghost`: un insieme solo per costruzione. `UNIT` è `nil` per chi è visto solo al radar (il tipo che l'evento dà non si usa). `STATICS[unitID]` → `BUILDING` (`id`, `UNIT`, `INDEX`, `POS`, `layer`). `ENEMY_STATIC` (sparso): `BUILDINGS`, `metal`, `METAL[G/A/S]`, `RANGE[G/A/S]` (la più lunga), `factory`; alla morte di un edificio si riconta solo la sua cella. `ENEMY_MOBILE[kind][layer]` (denso): `ARMED`, `UNARMED`, `UNKNOWN`; si azzerano solo le celle del turno prima (`MOBILE_CELLS`).
+- **`AlliesAM`**: `OWN[teamId]` e `ALLY`, sparsi (come nel catalogo: densi sarebbero circa 440 kb per team su Isthmus), cella = `ARMED`, `UNARMED`, `TURRETS`, `BUILDINGS`, ognuno con `G`, `A`, `S`. Un team a turno; `ALLY` si costruisce a parte e si scambia a giro finito, quindi **va letta ogni volta da `self.ai.alliesam.ALLY`**.
+- **`DamageAM`**: `DAMAGE` (sparso), cella = `G`, `A`, `S`, `frame`. ×0,9 ogni 300 frame con `math.floor`.
+- **`ScoutedAM`**: `SCOUTED` (denso, 0 = mai vista) e `Age(i)`. 128 celle a turno.
+- Debug: canali 11 (nemici), 12 (alleati), 13 (danni), 14 (viste). I tasti del widget arrivano a 9, ma il widget parte dal primo canale disegnato: basta accendere un modulo per volta. Provato nell'engine headless con i quattro accesi, nessun errore; **non guardato a schermo**.
+
+**Scelte**
+- **X**: sommerso se `TERRAIN.DEPTH` della cella è **oltre 20** (`MAX_SHALLOW` di `movedefs.lua`, la profondità massima delle unità di terra).
+- **Solo radar**: metallo stimato 30 + frame / 90 (la regola di `loshst.lua`); strato dall'altezza: oltre 50 elmo sopra terreno o acqua = A, sotto −15 = S (la profondità minima dei sommergibili), altrimenti G. Nel gadget la posizione di un contatto radar è esatta (accesso pieno in lettura): l'errore del radar non c'è.
+- **Nemico** = team di un'altra alleanza, esclusa gaia. Le unità di categoria `object` (cappelli) non si contano in nessuna griglia; un'unità in costruzione non si conta in `AlliesAM`, ma un edificio nemico in costruzione sì (si aggiunge una volta, all'entrata in LOS).
+- **Cambio di team**: l'engine manda `UnitTaken` (→ `UnitDead`), poi rifà gli eventi di LOS, poi `UnitGiven`: i moduli si aggiornano da soli (letto nel sorgente di Recoil; nelle partite non è capitato).
+- **Danno**: al massimo il metallo dell'unità; non contano paralisi, urti e cadute (arma negativa), colpi della propria alleanza. Un colpo **senza attaccante** conta (in STAI no): l'attaccante può essere morto prima dell'arrivo del colpo. Il calo non si rimanda a ogni colpo (in STAI sì, e una cella sempre sotto tiro non calava mai).
+- `EnemyAM` tiene da sé chi è sul radar (`ONRADAR`), senza `PerceptionHandler`: sono gli stessi eventi, letti una volta.
+
+**Numeri** (engine 2026.09; partite `h_sgo_vs_barb` di 10 minuti; ms media / picco, kb medi per chiamata, escluse le chiamate in cui passa il garbage collector)
+
+| Modulo | Comet Init | Comet Update | Isthmus Init | Isthmus Update |
+| --- | --- | --- | --- | --- |
+| `EnemyAM` | 0,10 ms, 149 kb | 0,002 / 0,020 ms, 0 kb | 0,27 ms, 581 kb | 0,002 / 0,084 ms, 0 kb |
+| `AlliesAM` | 0,01 ms, 2 kb | 0,007 / 0,030 ms, 0,08 kb (max 2,5) | 0,01 ms, 2 kb | 0,007 / 0,076 ms, 0,08 kb (max 2,5) |
+| `DamageAM` | < 0,01 ms, 1 kb | 0,001 / 0,005 ms, 0 kb | < 0,01 ms, 1 kb | 0,001 / 0,005 ms, 0 kb |
+| `ScoutedAM` | 0,01 ms, 16 kb | 0,019 / < 0,05 ms, 0 kb | 0,02 ms, 64 kb | 0,018 / < 0,05 ms, 0 kb |
+
+Celle marcate a fine partita, uguali sulle due mappe: ENEMY_STATIC 0, ENEMY_MOBILE 0, ALLY 1, OWN 1, DAMAGE 0, SCOUTED 11. **Dicono poco**: SGO ha solo il comandante fermo e BARb non lo attacca mai.
+
+Per questo ho fatto anche partite **SGO + STAI contro 2 BARb** (copia di `g_2stai_vs_2barb.txt`, 15 minuti; un turno ogni 13 frame, ci sono anche i 9 moduli di STAI):
+
+| | Comet | Isthmus |
+| --- | --- | --- |
+| `EnemyAM` Update, ms | 0,018 / 0,070 | 0,025 / 0,102 |
+| `AlliesAM` Update, ms; kb | 0,108 / 0,600; 1,0 (max 13) | 0,077 / 0,226; 0,9 (max 12) |
+| `DamageAM` Update, ms | 0,007 / 0,035 | 0,009 / 0,032 |
+| `ScoutedAM` Update, ms | 0,036 | 0,048 |
+| Eventi di `EnemyAM`, ms | 0,002–0,005 / 0,022 | 0,001–0,003 / 0,021 |
+| `UnitDamaged`, ms (chiamate) | 0,002 / 0,025 (4032) | 0,003 / 0,020 (4221) |
+| Minuto 14,5: LOS / radar / fantasmi / edifici noti | 6 / 12 / 1 / 4 | 0 / 1 / 0 / 6 |
+| Celle: ENEMY_STATIC; MOBILE armato, non armato, sconosciuto | 3; 4, 2, 7 | 6; 0, 0, 1 |
+| Celle: ALLY e OWN / DAMAGE / SCOUTED | 47 / 40 / 375 su 768 | 15 / 40 / 449 su 2304 |
+
+I ms di `ScoutedAM` qui comprendono la sonda (circa 15 µs a turno). I kb di `AlliesAM` sono le tabelle di `Spring.GetTeamUnits` e le celle nuove.
+
+**Confronto con l'engine** (due partite miste di 12 minuti, un controllo ogni 900 frame, fino a 220 unità nemiche per controllo): l'insieme di ogni unità contro `Spring.GetUnitLosState` (LOS, radar, «tipo noto») → **0 differenze**; edifici in LOS mancanti 0, edifici noti già morti 0. Metallo di ALLY contro la somma dell'engine: uguale, o diverso di poche unità finite o morte dopo l'ultimo giro.
+
+**`CELLS_PER_TURN` = 128**: 64 celle costano circa 12 µs, 128 circa 20 (35 con più unità). Con un turno ogni 4 frame le 2304 celle di Isthmus si rivedono in 72 frame (2,4 s); con altre AI sullo stesso client di più (13 frame a turno: 234, 8 s).
+
+**Controlli**
+- `lx test`: 2999 successi, 0 falliti, 1 pending (quello che c'era già), nei due ordini. `.emmyrc.json` ripristinato.
+- 71 prove di mutazione (i quattro moduli, `Toolbox.LayerAt`, la registrazione, `DrawCell`), tutte viste (quattro dopo aver rafforzato lo spec).
+- StyLua pulito; EmmyLua: 0 errori e 0 warning nei file di SGO, nei loro spec e in `sgo_ally.lua` (due esecuzioni).
+- `luacheck` **non è installato**; con la copia 1.2.0 rimasta nella scratchpad di una vecchia sessione (può sparire): 0 warning, 0 errori sui 22 file.
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite: `[AI Loader] error lines: 0` in tutte; le 8 righe di errore delle `h_sgo_vs_barb` sono dell'engine headless e dei widget. Le partite finali di 10 minuti sulle due mappe sono senza sonde.
+
+**Domande aperte**
+- Ordine: un modulo che leggerà `ALLY` dentro lo stesso turno vede il giro prima; con 8 team e un turno ogni 4 frame `ALLY` è vecchia di circa un secondo (32 frame). Va bene per TERRITORY?
+- Un edificio nemico morto **fuori vista** si toglie subito (l'evento di morte arriva comunque, come in STAI): è un piccolo imbroglio, lo si tiene?
+- Un contatto radar che è in realtà un edificio conta come mobile sconosciuto finché non lo si vede: si vuole distinguerlo dalla velocità (come faceva STAI)?
+
 ### T31 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i tre punti. STAI, `Shard/` e `shard_runtime/` non toccati.
