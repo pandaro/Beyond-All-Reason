@@ -21,22 +21,25 @@
 
 ## Compito attuale
 
-**T31 — SGO: ritocchi ad `ArmyGM` e `MapGM` dopo T29 e T30 — Sonnet 5.5, impegno low**
+**T32 — SGO: griglie dinamiche (fase 4), quattro moduli d'alleanza — Opus 5.5, impegno high**
 
-**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni dell'utente: `.ai-notes/coordinatore.md`, sezione «SGO», riga «Decisioni dell'utente sulle domande di T29».
+**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**: se serve il framework, fermati e scrivilo nei risultati. Stile: `.ai-notes/stai/nuovo-stai.md` §7 (funzioni piccole composte in «macro»). Progetto: `.ai-notes/sgo-griglie.md` (D3–D8, schede delle dinamiche); decisioni: `.ai-notes/coordinatore.md`, sezione «SGO».
 
-1. **`isBuilding` → `isImmobile`** in `ArmyGM` (`army_gm.lua`, spec, e ovunque in `SGO/`). Commento sul campo: copia di `UnitDef.isImmobile` dell'engine, stesso significato (nano, mine e muri compresi). Aggiorna anche le intestazioni di `.ai-notes/sgo-unita.md` se nominano `isBuilding` (solo il nome, non le classificazioni).
-2. **Eccezioni a mano** in `army_lists.lua`: una tabella nuova (per esempio `ArmyExceptions`, nome unità → campi di `UNIT` da sovrascrivere), applicata in `ArmyGM` dopo i campi ricavati, un commento per voce che dice perché:
-   - `armexcalibur`: sommergibile con classe di movimento `BOAT3` → `mtype = "sub"` (strato S resta);
-   - `armuwgeo`: nei file di BAR manca `minwaterdepth` (i gemelli `coruwgeo` e `leguwgeo` hanno 6) → come i gemelli: `minWaterDepth = 6`, `needsWater = true`, `mtype = "sub"`, `LAYER = "S"`. Controlla che dopo la correzione i tre gemelli abbiano gli stessi campi di movimento.
-   Lo spec controlla che ogni nome della tabella sia un file di `units/` e che i campi sovrascritti esistano in `UNIT`. Aggiorna le due righe in `.ai-notes/sgo-unita.md`.
-3. **Mappe di metallo** in `MapGM`: quando `simplifyMetals` semplifica (più di `MAX_METALS` spot), niente gruppi di spot: `SPOT_GROUPS` vuoto e nessun `group` nelle celle, con un campo (`self.metalMap = true`) e un commento: regola delle mappe di metallo rinviata ai punti di controllo (fase 5). Prova nello spec con più di `MAX_METALS` spot finti.
+**Scelta dell'utente: un modulo per fonte di dati** (gli stessi eventi servono a più griglie e si leggono una volta). Tutti `Scope()` = `"ally"`, suffisso `_am` (file `enemy_am.lua`, classe `EnemyAM`, `internalName` `enemyam`, e così gli altri), in `modules.lua` dopo `MapGM`; quelli che aggiornano a turni vanno nel `MScheduler` di SGO (`ai.lua`). Dati delle unità solo da `ArmyGM` (`DEFS[defId]`: metallo, `LAYER`, armato o no, `isImmobile`, gittate). Strati G, A, S come in `ArmyGM`; un'unità con strato **X** conta in G o in S secondo la profondità dell'acqua della sua cella (decisione 2 di T29). Ogni modulo con `DrawDebug` spento (canali suoi, colori solo da `Toolbox.COLOURS`) e `EchoDebug`.
 
-**Controlli**: spec aggiornati; `lx test` nei due ordini; StyLua, luacheck, EmmyLua a 0 errori e 0 warning nei file di SGO e nei loro spec (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; una partita `h_sgo_vs_barb.txt` di 2 minuti senza errori di SGO. Se `luacheck` non è installato, scrivilo nei risultati (non installarlo).
+0. **Ruolo**: in `army_lists.lua` `legkeres` passa da `battle` a `break` (decisione del coordinatore su delega dell'utente: 2600 metallo, 21.000 hp, più pesante di `corgol`); aggiorna la riga in `.ai-notes/sgo-unita.md`.
+1. **`EnemyAM`** (nemici): insiemi LOS, radar e «fantasmi» dagli eventi `UnitEnteredLos`/`UnitLeftLos`/`UnitEnteredRadar`/`UnitLeftRadar`/`UnitDead`, come `STAI/loshst.lua`, ma un'unità sta in un insieme solo e una vista solo al radar conta una volta, come «sconosciuta» (non in tutti i gruppi).
+   - **ENEMY_STATIC** (layer sparso, a eventi): un edificio nemico che entra in LOS si aggiunge una volta nella sua cella (posizione fissa, metallo, gittata per strato, fabbrica sì/no) e resta, anche fuori vista, finché muore; nessun ricalcolo a ogni giro.
+   - **ENEMY_MOBILE** (layer densi per strato: metallo armato, non armato, sconosciuto): ricostruito a turni dalle unità mobili negli insiemi.
+2. **`AlliesAM`** (noi e alleati): **ALLY** (tutta l'alleanza, umani compresi) e **OWN** (per ogni team dell'alleanza), metallo armato e non armato per strato, edifici a parte; a turni con `Spring.GetTeamUnits` (gli eventi di creazione arrivano solo al proprietario dell'unità).
+3. **`DamageAM`** (danni): **DAMAGE**, layer sparso: dagli eventi `UnitDamaged` sulle unità dell'alleanza, il danno in metallo (danno / vita × metallo dell'unità colpita) nella cella e nello strato dell'unità colpita; cala nel tempo e la cella si toglie a 0; come `STAI/damagehst.lua`, sopra le primitive di `GridGM`.
+4. **`ScoutedAM`** (età dell'informazione): **SCOUTED**, layer denso con l'ultimo frame in cui il centro della cella era in vista per l'alleanza (`Spring.IsPosInLos`); poche celle a ogni turno, quante in una costante motivata dalla misura del costo.
+
+**Controlli**: spec per ogni modulo con eventi finti (entrata e uscita da LOS e radar, morte, edificio che resta fuori vista, X in acqua e a terra, decadimento del danno, ordine deterministico); `lx test` nei due ordini; StyLua, luacheck, EmmyLua a 0 errori e 0 warning nei file di SGO e nei loro spec (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; partite `h_sgo_vs_barb.txt` di 10 minuti su Comet e su Isthmus: per ogni modulo ms e kb di `Init` e di `Update` (media e picco), celle marcate per griglia a fine partita, nessun errore di SGO. Se `luacheck` non è installato, scrivilo (non installarlo).
 
 ## Risultati
 
-### T31 (agente locale, 1 dicembre 2026)
+### T31 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i tre punti. STAI, `Shard/` e `shard_runtime/` non toccati.
 
