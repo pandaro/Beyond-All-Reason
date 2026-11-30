@@ -2,13 +2,13 @@
 
 ## Protocollo
 
-- Un solo coordinatore (claude.ai) e un solo branch: **`shardST1`** su `pandaro/Beyond-All-Reason` (framework e STAI insieme; `shard/fase1` e `stai/porting` sono archivio). Il coordinatore scrive qui il compito; l'agente locale lo esegue e scrive qui i risultati.
+- Un solo coordinatore (claude.ai). Branch su `pandaro/Beyond-All-Reason`: **`sgo1`** per SGO (dal 30 novembre 2026, il lavoro corrente), `shardST1` per il framework e STAI; `shard/fase1` e `stai/porting` sono archivio. Il compito dice sempre il suo branch. Il coordinatore scrive qui il compito; l'agente locale lo esegue e scrive qui i risultati.
 - Quando l'utente scrive «esegui»:
-  1. `git pull` su `shardST1`;
+  1. `git pull` sul branch di lavoro (oggi **`sgo1`**; `shardST1` per il framework e STAI);
   2. leggi «Compito attuale» ed eseguilo, rispettando `CLAUDE.local.md` e `.github/agents.md`;
   3. scrivi i risultati sotto «Risultati», in cima, con intestazione `### T<n> (agente locale, <data>)` (cosa hai fatto, file toccati, numeri, problemi, domande);
-  4. commit e push (`git -c push.negotiate=true push origin shardST1`), poi fermati e di' all'utente «fatto».
-- «esegui» autorizza i commit e il push su `shardST1` previsti dal compito. Mai push su `master`, mai PR, mai force push.
+  4. commit e push (`git -c push.negotiate=true push origin <branch>`), poi fermati e di' all'utente «fatto».
+- «esegui» autorizza i commit e il push sul branch del compito previsti dal compito. Mai push su `master`, mai PR, mai force push.
 - Il compito indica nella prima riga impegno e modello. Fermati e scrivi se il compito chiede di toccare cose che non nomina.
 - `.ai-notes/` è escluso da git sulla macchina locale: per questi file usa `git add -f` (`.ai-notes/handoff.md`, e altri file di `.ai-notes/` solo se il compito lo dice). Prima di `git add -A` o `git commit -a` segui la skill `submodule-pointer`.
 - `.ai-notes/proposta-architettura.md`, `.ai-notes/coordinatore.md` e `.ai-notes/stai/nuovo-stai.md` li aggiorna il coordinatore: non modificarli. `.ai-notes/stai/` è archivio del porting, salvo i due punti sotto.
@@ -21,29 +21,26 @@
 
 ## Compito attuale
 
-**T28 — SGO: griglie statiche (`MapGM`) e `GetCell` per indice — Opus 5.5, impegno high**
+**T29 — SGO: conoscenza delle unità (`ArmyGM`) e colori del debug — Opus 5.5, impegno high**
 
-**Branch: `sgo1`** (`git pull` su `sgo1`; commit e push su `sgo1`: `git -c push.negotiate=true push origin sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7 (funzioni piccole riusabili composte in «macro», semplicità, efficienza). Convenzione dei nomi: `.ai-notes/coordinatore.md`, sezione «SGO». Catalogo delle griglie (le schede di TERRAIN, NETWORKS, RESOURCES, BUILDABLE): `.ai-notes/sgo-griglie.md`.
+**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Nomi: `.ai-notes/coordinatore.md`, sezione «SGO».
 
-**Parte A — `GridGM:GetCell` per indice** (decisione dell'utente): `GetCell(i, layer)` prende solo l'indice della cella e restituisce la cella di `layer` se marcata; niente più posizione o `X, Z` (chi li ha usa prima `PosToIndex` o `GridToIndex`). Aggiorna lo spec.
+**Parte A — colori del debug** (richiesta dell'utente): un file `SGO/toolbox.lua` (libreria, senza suffisso; il modello è `STAI/toolbox.lua`, ma per ora solo ciò che serve) con una tabella `Toolbox.COLOURS` di colori **con un nome** (`red`, `green`, `blue`, `aqua`, `yellow`, `purple`, `white`, `black`…, più le versioni trasparenti se servono). Ogni `DrawDebug` di SGO usa **solo** quei colori; se ne serve uno nuovo si aggiunge lì. `MapGM` passa dalla sua tabella locale `COLOURS` a `Toolbox.COLOURS`.
 
-**Parte B — `MapGM`** (`SGO/map_gm.lua`, ambito `"global"`, `internalName` `mapgm`), dopo `GridGM` in `modules.lua`. Riscritto sul modello di `STAI/maphst.lua`, usando le primitive di `GridGM` (`NewDense`, `NewLayer`, `Regions`, `NEIGHBOURS`). Niente ArmyHST: le unità d'esempio per tipo di movimento stanno in una tabella in cima al file (quelle di `ArmyHST.mobUnitExampleName`: `veh` armcv, `bot` armck, `amp` armbeaver, `hov` armch, `shp` armcs, `sub` armacsub; `air` passa sempre). `Init` come macro di poche righe, una funzione per griglia:
-1. **TERRAIN** (layer densi, uno per campo): altezza minima e massima della cella (campioni come `cellHeights`), profondità dell'acqua (0 sulla terra), pendenza massima (scegli tu come misurarla, con `Spring.GetGroundNormal` o dalle altezze, e scrivi perché). Per ogni tipo di movimento la **frazione percorribile** della cella: `Spring.TestMoveOrder` su 9 punti (centro e una griglia 3 × 3), non solo sul centro come in STAI.
-2. **NETWORKS**: per ogni tipo di movimento un layer denso con il numero della rete (0 = nessuna), calcolato con `Regions` sulle celle con frazione percorribile sopra una soglia (una costante in cima al file, prova 0,5 e dillo). Per ogni rete un riepilogo: area in celle, spot di metallo e geo che contiene. Funzione `NetworkAt(mtype, i)`.
-3. **RESOURCES**: spot di metallo e geo (`map:GetMetalSpots`, `map:GetGeoSpots`; la semplificazione delle metal map di STAI, `SimplifyMetalSpots`, oltre 1024 spot); layer sparso con, per cella, gli spot e il metallo totale. I **gruppi di spot** (gli hotSpots di STAI) si fanno con `Regions` sulle celle che hanno spot: per ogni gruppo le celle, il numero di spot, il centro.
-4. **BUILDABLE** (layer denso): la frazione della cella in cui sta una sagoma grande, provata con `Spring.TestBuildOrder` di un lab T3 (`armshltx`, come nello snippet dell'utente del 27 novembre) su 5 punti (centro e centri dei quattro quarti). Solo terra per ora; scrivi nei risultati se in acqua serve una seconda prova.
-5. **Debug disegnato**: una funzione `DrawDebug` (reti, spot, gruppi, celle costruibili) **spenta**, si accende solo a mano nel codice, con un commento che dice come (regola dell'utente; il disegno passa da `map:Draw*` e dal widget `shard_help_draw`, oggi `enabled = false`: dillo nei risultati).
+**Parte B — `ArmyGM`** (`SGO/army_gm.lua`, ambito `"global"`, `internalName` `armygm`), prima di `MapGM` in `modules.lua`. Riscritto sul modello di `STAI/armyhst.lua`. Constatazioni: `ArmyHST` ha circa 80 campi per unità e una sessantina di liste di nomi scritte a mano; STAI usa davvero una trentina di campi (grep `unitTable[...]`); **Legion (252 file di unità) non è riconosciuta** (lato da `string.find` di «arm»/«cor», livelli tecnologici ricavati solo dagli alberi di `armcom` e `corcom`). BAR tiene già nei `customParams` `techlevel` (1,5, 2, 3, 4; assente = 1) e `unitgroup` (`builder`, `buildert2`, `buildert3`, `weapon`, `aa`, `energy`, `metal`, `sub`, `util`, `antinuke`, `nuke`…), anche per Legion.
+1. Tabella delle unità da `UnitDefs`, solo i campi che servono alle griglie del catalogo e ai moduli: nome, defId, lato (arm, cor, leg, raptor, scav, unknown: una tabella di prefissi in cima al file), costo in metallo ed energia, tempo di costruzione, velocità, mtype e classe di movimento (stesse regole di `ArmyHST`), strato (superficie, aria, sommerso), `techLevel` e `unitGroup` dai `customParams`, edificio/fabbrica/costruttore/assistenza/rez, cosa costruisce, gittata e DPS per strato, minaccia in metallo, vista/radar/sonar, ingombro, profondità d'acqua, stealth/cloak, metallo estratto, energia prodotta (vento, maree), depositi.
+2. Le classificazioni che non si ricavano dai dati (ruoli di attacco: raid, artiglieria, battaglia…) in un file di dati a parte, `SGO/army_lists.lua` (senza suffisso), con i nomi di Legion dove si sa; le altre ricavate (costruttori dai `unitgroup`, livelli dai `techlevel`).
+3. Tabella delle feature (metallo dei relitti), come `GetFeatureTable`.
+Ok dell'utente (30 novembre 2026): ha provato molte volte a rendere automatica la classificazione senza riuscirci; il risultato lo controlla lui (serve un elenco leggibile delle classificazioni, unità per unità).
+4. Prove: spec con `UnitDefs` finti; un file di uscita leggibile con la classificazione di ogni unità (nome, lato, mtype, strato, livello, categoria, ruolo), per il controllo dell'utente; in partita, confronto con `ArmyHST` per arm e cor (quante unità hanno mtype, livello, fabbrica, costruttore diversi, e perché); conteggio delle unità per lato; millisecondi e kb dell'`Init`.
 
-**Prove e controlli**
-- Spec `spec/luarules/gadgets/ai/SGO/map_gm_spec.lua` con `shard_null` (stub di `Spring.TestMoveOrder`, `Spring.TestBuildOrder` e delle altezze dove servono): reti su una mappa finta con un muro e con acqua, frazioni, gruppi di spot, celle costruibili.
-- StyLua 2.5.2, luacheck, EmmyLua 0.24.0 sui file nuovi e cambiati: 0 errori e 0 warning (`.emmyrc.json` da ripristinare dopo `lx test`). `run_engine_tests.sh` passa.
-- Partite `h_sgo_vs_barb.txt` da 2 minuti su Comet Catcher Remake 1.8 e Supreme Isthmus v2.1: nessun errore; millisecondi e kb dell'`Init` di `MapGM` (e di `GridGM`); per ogni mappa numero di reti per tipo, spot, gruppi, celle costruibili. Confronta con l'`Init` di `MapHST` di STAI sulle stesse mappe (`f_stai_vs_barb.txt`, 2 minuti).
+**Controlli**: StyLua 2.5.2, luacheck, EmmyLua 0.24.0 sui file nuovi e cambiati a 0 errori e 0 warning (`.emmyrc.json` da ripristinare dopo `lx test`); `run_engine_tests.sh`; una partita `h_sgo_vs_barb.txt` di 2 minuti senza errori. L'elenco leggibile delle classificazioni va in `.ai-notes/sgo-unita.md` (committato con `git add -f`).
 
-**Risultati**: file e righe, funzioni con la firma, i numeri sopra, le scelte fatte (pendenza, soglia, punti di prova), domande aperte.
+**Risultati**: file e righe, funzioni con la firma, campi della tabella delle unità, numeri (unità per lato, confronto con `ArmyHST`, ms e kb dell'`Init`), le classificazioni non ricavabili rimaste a mano, domande aperte.
 
 ## Risultati
 
-### T28 (agente locale, 30 novembre 2026)
+### T28 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: `GridGM:GetCell` per indice e `MapGM` con le griglie statiche. STAI, `Shard/` e `shard_runtime/` non toccati.
 
