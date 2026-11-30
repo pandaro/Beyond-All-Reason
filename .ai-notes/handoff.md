@@ -40,6 +40,92 @@ Ok dell'utente (30 novembre 2026): ha provato molte volte a rendere automatica l
 
 ## Risultati
 
+### T29 (agente locale, 30 novembre 2026)
+
+**Fatto**: colori del debug in `Toolbox`, `ArmyGM` con le liste a mano, elenco delle classificazioni in `.ai-notes/sgo-unita.md` (**da controllare dall'utente**, sezione 1 per prima). STAI, `Shard/` e `shard_runtime/` non toccati.
+
+**File** (righe)
+- `luarules/gadgets/ai/SGO/`: `toolbox.lua` (24, nuovo), `army_gm.lua` (548, nuovo), `army_lists.lua` (353, nuovo), `map_gm.lua` (394), `modules.lua` (11: `ArmyGM` prima di `MapGM`).
+- `spec/luarules/gadgets/ai/SGO/`: `army_gm_spec.lua` (599, 27 prove, nuovo), `map_gm_spec.lua` (491: la prova d'avvio di SGO controlla anche `ArmyGM`).
+
+**Parte A**: `Toolbox.COLOURS` = `red`, `green`, `blue`, `aqua`, `yellow`, `purple`, `white`, `black` e gli stessi in trasparenza (alfa 0,3) con il suffisso `Glass` (`redGlass`…). `MapGM` disegna solo con quelli, stessi valori di prima; l'elenco dei colori a rotazione (gruppi, reti) è `CYCLE`, locale in `map_gm.lua`.
+
+**Parte B, `ArmyGM`** (`"global"`, `armygm`)
+- Macro: `Init()` = `roles`, `units`, `builds`, `classify`, `threats`, `features`, `EchoUnits`.
+- Tabelle: `UNITS[nome]` e `DEFS[defId]` (la stessa tabella per unità), `FEATURES[nome]`, `ROLES[nome]`.
+- Una unità: `newUnit(defId, unitDef)` = `sideOf(name)`, `body(UNIT, unitDef, PARAMS)`, `movement(UNIT, unitDef)` (`mtypeOf`, `layerOf`), `builder(UNIT, unitDef)`, `economy(UNIT, unitDef, PARAMS)`, `sensors(UNIT, unitDef)`, `weapons(UNIT, unitDef)`.
+- Armi: `weapon(UNIT, weapon, weaponDef, SETS)`, `armament(UNIT, weapon, weaponDef, PARAMS, set, SETS)`, `dpsOfSets(SET)`.
+- Quando ci sono tutte: `builds()`, `classify()` (`categoryOf(UNIT, unitDef)`, `roleOf(UNIT)`), `threats()`. Categorie: funzioni locali corte, vince il primo test (`anyCategory`, `economyCategory`, `strategicCategory`, `airCategory`…).
+- Debug: `EchoUnits()`, una riga per unità (nome, lato, mtype, strato, livello, categoria, ruolo) con `DebugEnabled = true`.
+
+**Campi di `UNIT`**
+- Identità: `name`, `defId`, `side`, `techLevel`, `unitGroup`, `category`, `role` (nil se in nessuna lista).
+- Corpo: `metalCost`, `energyCost`, `buildTime`, `hp`, `xsize`, `zsize` (quadretti da 8), `isBuilding`, `canCloak`, `stealth`, `sonarStealth`, `isTransport`, `isLRPC`.
+- Movimento: `speed`, `mclass`, `mtype`, `LAYER`, `minWaterDepth`, `maxWaterDepth`, `needsWater`.
+- Costruzione: `isBuilder`, `isFactory`, `buildSpeed`, `canAssist`, `canResurrect`, `BUILDS` (nomi), `FACTORIES` (fabbriche che un mobile costruisce).
+- Economia: `extractsMetal`, `needGeo`, `energyMake` (anche l'upkeep negativo dei solari), `energyUse`, `windGenerator`, `tidalGenerator`, `energyStorage`, `metalStorage`, `energyConv`, `metalConv`.
+- Sensori: `sightDistance`, `airSightDistance`, `radarDistance`, `sonarDistance`, `radarDistanceJam`, `seismicDistance`.
+- Armi: `RANGE`, `DPS`, `THREAT` (ognuna con `G`, `A`, `S`), `maxRange`, `threat`, `paralyzer`, `strikeRange`, `strikeDamage`, `antiNuke`, `shieldRadius`, `carries`.
+- `FEATURE`: `name`, `metal`, `energy`, `reclaimable`, `blocking`, `unitName` (dal `fromunit` di BAR: rottami e anche «heap»).
+
+**Scelte**
+- **Strato** (`LAYER`): G superficie, A aria, S sommerso, **X** come in STAI (superficie a terra, sommerso in acqua profonda). Viene dalle categorie di bersaglio di BAR (`canbeuw`, `underwater`), non dal nome: un edificio che galleggia è G.
+- **Arma → strato**, dai bersagli (`onlyTargets`): A se è fatta per gli aerei; S se è subacquea e accetta i sommergibili; G se accetta la superficie. Un'arma può valere per G e S. Un siluro vale solo per S (altrimenti minaccerebbe i carri vicino alla costa), quindi **non conta come minaccia per le navi**. Le armi che sparano anche agli aerei senza essere antiaeree (laser del comandante) non contano per A.
+- **DPS**: danno contro l'armatura dello strato (per A l'armatura `vtol`, per S `subs`) × salve × proiettili / ricarica, più un secondo dell'acido o del fuoco che il colpo lascia. Armi alternative (`weapons_group`): quelle sempre attive più l'insieme migliore. I paralizzatori danno gittata e non DPS.
+- **Fuori da gittata, DPS e minaccia**: scudi, antinuke, armi finte, armi che lanciano solo droni, e le armi che sparano solo a comando (`manualFire`, `targetable`: nuke, EMP, dgun), tenute in `strikeRange`/`strikeDamage`. Minaccia 0 anche per i cannoni a lunga gittata (`islrpc`).
+- **mtype**: regole di `ArmyHST`, più le classi `epic*` (T4) che lì finivano in `veh`/`bot`.
+- **Lato**: prefissi in cima al file; `_scav` in fondo al nome = `scav`, con il ruolo dell'unità copiata.
+- **Costruttori** dai dati dell'engine (`isBuilder` + cosa costruisce), controllati contro `unitgroup`: in arm, cor e leg le eccezioni sono 6 (le 3 spie, `corvacct` e `legmohobpct` che sono pezzi di altre unità, `leginfestor` che ha gruppo `weapon`).
+
+**Numeri**
+
+| Partita | Unità | `ArmyGM` Init | Tenuti | `ArmyHST` Init | Tenuti |
+| --- | --- | --- | --- | --- | --- |
+| normale | 593: arm 251, cor 255, leg 6, unknown 81 | 12,7–13,1 ms, 6.277 kb | 2.556 kb | 27,8 ms, 6.003 kb | 4.160 kb |
+| con Legion | 837: arm 251, cor 255, leg 250, unknown 81 | 16,8–17,9 ms, 8.989 kb | 3.594 kb | 41,9 ms, 12.259 kb | 5.896 kb |
+| `forceallunits` | 2017: arm 278, cor 291, leg 266, raptor 127, scav 966, unknown 89 | 48,7–80,9 ms, 22.277 kb | 8.358 kb | 142,9 ms, 47.309 kb | 14.066 kb |
+
+Prima colonna di kb = allocati durante `Init`; «tenuti» = dopo una `collect`, nel gadget di prova. `unknown`: cappelli, casse, critter, oggetti di prova. Senza la modoption di Legion i 6 `leg` sono quelli fuori dalla cartella `Legion` (droni, `leghaap`, `leghaca`, `legnanotcbase`, un cappello). Costruibili partendo dai comandanti: arm 190, cor 187, leg 194.
+
+**Confronto con `ArmyHST`** (arm e cor, 506 unità; partita con Legion; i due moduli girano sugli stessi `UnitDefs`)
+
+| Campo | Diverse | Perché |
+| --- | --- | --- |
+| fabbrica | 0 | |
+| costruttore (fa fabbriche) | 0 | |
+| mtype | 10 | galleggianti che l'engine non segna come edifici (nano, scudi, `*respawn`) e mine navali: `veh` → `sub`. Con `forceallunits` 26: si aggiungono le classi `epic*` |
+| livello | 372 | scala diversa: `ArmyHST` conta i passi dal comandante (0–6), qui è il `techlevel` (1, 1,5, 2, 3) |
+| edificio | 37 | 18 oggetti (cappelli), 10 nano, 7 mine, 2 scudi galleggianti: immobili ma non `isBuilding` per l'engine |
+| strato | 47 | 40 edifici galleggianti S → G; 6 (`mex`, depositi) G → X; `armexcalibur` G → S |
+| gittata G | 40 | fuori nuke, antinuke, scudi, juno, EMP, mine, armi finte; `thor` e i droni |
+| gittata A | 12 | 8 caccia (lì 0) e `armliche`, che l'engine segna come caccia; 3 antiaerei con l'arma finta |
+| gittata S | 11 | armi finte e nuke di spie, crawler, sommergibili nucleari |
+| nano | 0 | |
+
+Difetti di `ArmyHST` visti qui (STAI non toccato): **`threat` e `maxRange` sono 0 per tutte le unità** (`or self._juno_` è una tabella, sempre vera: 0 unità su 837 con minaccia; qui 381); il DPS degli antiaerei è circa 0 (legge il danno di default); quello del comandante è 111.298 (conta il dgun); `corvamp` e `cortitan` hanno le liste scambiate, `coruwmmm` è fra i depositi, `armconsul` punta a `amracv`, che non esiste.
+
+**Rimaste a mano** (`army_lists.lua`, un ruolo per unità, nomi al singolare): attacco `scout`, `raider`, `artillery`, `rocketer`, `battle`, `break`, `amphibious`, `spider`, `paralyzer`, `subkiller`, `coastbreaker` (nuovo), `antiair` (chi colpisce anche a terra); costruttori `engineer`, `miner`; torri `popup1/2`, `llt`, `specialt`, `heavyt`, `laser2`, `naval1/2` (nuovi), `coast1/2`, `plasma`, `lol`, `torpedo1/2`, `torpedoground`, `aa1`, `aabomb`, `aaheavy`, `aa2`, `flak`; `eyes`. Tutto il resto è ricavato.
+- Liste di STAI tolte perché ricavabili: costruttori, rez, spie, trasporti, radar, jammer, sonar, caccia, bombardieri, siluranti, cannoniere, antinuke, crawler, economia, depositi, muri, mine, scudi, juno, tattici, nuke, targeting. Tolte anche `heavyAmphibious` e `cloakables`.
+- Non portate: `techPenalty`, `factoryMobilities`, `factoryExitSides`, `mobilityEffeciencyMultiplier`, `cleanable`, `mexUpgrade`, `t1tot2factory`.
+- Ruoli nuovi da controllare: 77 Legion, 4 arm, 6 cor. Per Legion ho deciso per somiglianza e confrontato con i ruoli di BARb (nella tabella). **Diverse da STAI**: 8, fra cui ho **scambiato `corerad` e `cormadsam`** fra `aabomb` e `aaheavy` (per costo e gittata `corerad` è il gemello di `armcir`, `cormadsam` di `armferret`).
+
+**Controlli**
+- `lx test`: 2937 successi, 0 falliti, 1 pending (quello che c'era già), nei due ordini. `.emmyrc.json` ripristinato.
+- StyLua 2.5.2 pulito; luacheck 1.2.0: 0 warning, 0 errori sui 13 file; EmmyLua 0.24.0: 0 errori e 0 warning nei file di SGO e nei loro spec (due esecuzioni finali; 13 hint in `army_gm.lua`, `self` non usato).
+- Prove di mutazione: 53 cambi ad `army_gm.lua`, tutti visti tranne uno equivalente (il controllo di `DebugEnabled` in `EchoUnits`); per cinque ho aggiunto prove.
+- Lo spec controlla anche che ogni nome delle liste sia un file di `units/` e abbia un ruolo solo.
+- `run_engine_tests.sh`: `RESULT: ok` (6 file per lato, controllo negativo rilevato).
+- Tre partite `h_sgo_vs_barb.txt` di 2 minuti: nessun errore di SGO, `[AI Loader] error lines: 0`; le 8 righe di errore sono dell'engine headless e dei widget, come in T28.
+- Le prove con Legion e `forceallunits` usano copie dello startscript e un gadget di confronto temporaneo, tolti. I colori **non sono stati guardati a schermo**.
+
+**Domande aperte**
+- Siluri: la minaccia verso le navi va in G (e allora tocca anche la terra vicino all'acqua), o serve un quarto strato per le navi?
+- `LAYER` X: va bene una lettera sola per gli anfibi, da sciogliere con la profondità della cella?
+- `armexcalibur` è un sommergibile con la classe di movimento `boat3`: mtype `shp` (regola di `ArmyHST`), strato S. `armuwgeo` nei file di BAR non ha `minWaterDepth` (i gemelli cor e leg sì): risulta di terra. Si corregge a mano o si lascia?
+- `leghive`/`legfhive` (categoria `hive`) non hanno ruolo: equivalgono a una torre media? Per gittata e minaccia contano 0, come le altre portadroni: si stima la minaccia dai droni?
+- 25 mobili armati T3/T4 o degli scavenger restano senza ruolo: servono?
+- `isBuilding` qui vuol dire «immobile» (nano e mine compresi): va bene?
+
 ### T28 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: `GridGM:GetCell` per indice e `MapGM` con le griglie statiche. STAI, `Shard/` e `shard_runtime/` non toccati.
