@@ -164,15 +164,8 @@ function GridGM:isInMap(pos) --pos back if in the map, nil if not
 	return pos
 end
 
-function GridGM:GetCell(X, Z, layer) --accept one position ({x, y, z}) OR two grid coordinates X, Z; return the CELL of layer if marked
-	if type(X) == "table" and X.x and X.z then
-		layer = Z
-		X, Z = self:PosToGrid(X)
-	end
-	if not self:IsCellInGrid(X, Z) then
-		return
-	end
-	return layer:GetMarked(self:GridToIndex(X, Z))
+function GridGM:GetCell(i, layer) --the data of the cell i in layer if marked, nil if not or if i is nil
+	return layer:GetMarked(i)
 end
 
 -- neighbours
