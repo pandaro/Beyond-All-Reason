@@ -1,3 +1,6 @@
+-- the analyzer does not see the behaviours change what the asserts read
+---@diagnostic disable: unnecessary-assert, unnecessary-if
+
 -- Unit:UnitDead of the runtime, with the unit of shard_null: an OwnerDead that raises does not stop the others, and
 -- a dead unit can be told of another death.
 local RUNTIME_PATH = "luarules/gadgets/ai/shard_runtime/"

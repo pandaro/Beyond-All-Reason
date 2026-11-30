@@ -41,7 +41,8 @@ function map:FindClosestBuildSite(unittype, builderpos, searchradius, minimumdis
 	local twicePi = math_pi * 2
 	local angleIncMult = twicePi / minimumdistance
 	local bx, bz = builderpos.x, builderpos.z
-	local maxX, maxZ = Game.mapSizeX, Game.mapSizeZ
+	local maxX = Game.mapSizeX --[[@as number]]
+	local maxZ = Game.mapSizeZ --[[@as number]]
 	for radius = 50, searchradius, minimumdistance do
 		local angleInc = radius * twicePi * angleIncMult
 		local initAngle = math_random() * twicePi

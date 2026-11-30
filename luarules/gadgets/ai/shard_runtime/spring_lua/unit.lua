@@ -383,13 +383,11 @@ function ShardUnit:AreaAttack(p, radius)
 end
 
 function ShardUnit:AreaRepair(p, radius)
-	local gid = self:Unit_to_id(unit)
 	local order = self:SyncOrder(self.id, CMD.REPAIR, { p.x, p.y, p.z, radius }, 0)
 	-- 	return Spring.GiveOrderToUnit( self.id, CMD.REPAIR, { p.x, p.y, p.z, radius }, 0 )
 end
 
 function ShardUnit:RestoreTerrain(p, radius)
-	local gid = self:Unit_to_id(unit)
 	local order = self:SyncOrder(self.id, CMD.RESTORE, { p.x, p.y, p.z, radius }, 0)
 	-- 	return Spring.GiveOrderToUnit( self.id, CMD.RESTORE, { p.x, p.y, p.z, radius }, 0 )
 end

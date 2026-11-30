@@ -88,6 +88,7 @@ local function test_group_round_trip()
 			end
 		end
 		assertEqual(7, OrderCodec.UnpackOrder(message, afterGroup), "order after a group of " .. size)
+		---@diagnostic disable-next-line: param-type-mismatch
 		assertEqual(nil, OrderCodec.UnpackGroupUnits(string.sub(message, 1, afterGroup - 2), nextPosition), "cut group")
 	end
 end

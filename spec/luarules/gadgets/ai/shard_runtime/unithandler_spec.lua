@@ -1,4 +1,4 @@
----@diagnostic disable: undefined-field, need-check-nil, inject-field
+---@diagnostic disable: undefined-field, need-check-nil, inject-field, call-non-callable
 
 local RUNTIME_PATH = "luarules/gadgets/ai/shard_runtime/"
 local RUNTIME_FILES = { "class", "aibase", "module", "behaviour", "unit", "unithandler" }

@@ -17,6 +17,7 @@ function api.vectorFloat()
 	return floats
 end
 
+---@diagnostic disable-next-line: unnecessary-if
 if ShardSpringLua then
 	-- it's a LuaAI inside a game archive!
 	api.game = shard_include("spring_lua/game")

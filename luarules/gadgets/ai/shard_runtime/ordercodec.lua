@@ -11,6 +11,9 @@
 -- Positions are 1-based byte offsets, as VFS.Unpack* takes them. VFS.Unpack* returns nothing for a position equal to
 -- the message length, so every pair of U8 is read as one U16: an order without params ends with options and n.
 
+-- VFS.Pack* take several values or an array of them; the engine stubs declare one
+---@diagnostic disable: redundant-parameter
+
 local packU8 = VFS.PackU8
 local packU16 = VFS.PackU16
 local packU32 = VFS.PackU32
