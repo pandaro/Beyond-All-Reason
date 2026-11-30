@@ -57,6 +57,64 @@ Prima di tutto: `git branch --show-current` deve dire `shardST1`. Leggi lo stile
 
 ## Risultati
 
+### T24 (agente locale, 30 novembre 2026)
+
+**Fatto**: `UnitHandler` nel runtime (`shard_runtime/unithandler.lua`); Shard lo usa; `UnitHST = class(UnitHandler)` con la sola cache delle posizioni.
+
+**Commit**
+- `45c1077fb3` «Shard unithandler: …»
+- `5a78873bb5` «Shard example: …»
+- `5712b04744` «STAI unithst: …»
+
+(Le annotazioni di tipo chieste da EmmyLua sono entrate con un fixup nel primo e nel terzo commit, prima del push.)
+
+**Da approvare: un cambio al framework che il compito non nomina, in `spring_lua/shard.lua`** (nel primo commit). Il segno `destroyed` da solo non bastava.
+- **Ordine nel loader**: `UnitDestroyed` consegna `UnitDead` e **poi** `UnitDied` mette `destroyed`: `OwnerDead` arriva sempre all'unità che muore.
+- **Prova nell'engine** (`recoil_2026.09.03`, gadget temporaneo non committato: un `armpw` distrutto, poi `AddUnitDamage` ogni frame): per tutti i 30 frame osservati il morto resta `ValidUnitID == true`, `GetUnitIsDead == true`, e un `UnitDamaged` con il morto come `attacker` arriva alla parte unsynced.
+- **Conseguenza**: il loader chiama `shardify_unit(attackerId)`, che con `destroyed` e ID valido creava un `ShardUnit` nuovo **senza segno** al posto di quello marcato (e `ExpireDeadUnits` non lo toglieva più dalla cache).
+- **Correzione**: se l'unità in cache è `destroyed` e `GetUnitIsDead` è vero, resta quella. Un ID passato a un'unità viva dà un `ShardUnit` nuovo, come prima. Ho aggiunto `GetUnitIsDead` allo `Spring` finto di `shard_ai_loader_unsynced_spec.lua`.
+
+**Sull'ipotesi del coordinatore** (evento dopo `UnitDead` che ricrea l'unità in `UnitHST`): **non riprodotta**. Il vecchio `UnitHST` ricreava solo l'unità soggetto dell'evento; nella prova il danno dato al morto non ha prodotto `UnitDamaged` e non ho visto `UnitIdle` (provata una sola unità, ferma, senza ordini). Il nuovo codice blocca quel percorso comunque. Il crash di `RaidHST` non è dimostrato risolto.
+
+**Come si usa il modulo** (per la guida)
+- Facoltativo, ambito `"team"`: in `modules.lua`, `shard_include("unithandler")` e `UnitHandler` nella lista; oppure una classe `class(UnitHandler)`, dopo lo stesso include.
+- Serve la `BehaviourFactory` dell'AI (`Init`, `AddBehaviours(unit)`): decide lei quali unità hanno behaviour. Un'unità senza behaviour non riceve `Update` né eventi.
+- Un `Unit` solo per le unità del proprio team, in `self.ai.<internalName>.units[unitID]`; ogni evento va solo al `Unit` interessato. Un'unità `destroyed` non si ricrea; `UnitDead` non crea mai un `Unit`.
+- Per estenderlo: `UpdateUnit(unit)` (l'`Update` di una unità) e `AIRepresentation(engineUnit)` (il suo `Unit`, o `nil`).
+
+**Scelte e differenze**
+- `UnitHST` ridefinisce `UpdateUnit` (cache, poi quello del framework; senza posizione niente `Update`, come prima) e `UnitCreated` (cache prima che i behaviour sentano la creazione, come prima).
+- Le unità altrui non hanno più `x, y, z` in STAI. STAI legge quei campi solo in `AttackerBST` e `RaidBST`, sulle proprie unità; per le altre usa `GetPosition`/`GetRawPos`.
+- `UnitDead` su un'unità mai vista non crea più `Unit` e behaviour per dar loro `OwnerDead`.
+- Con a) il ramo `else` di `Unit:UnitDead` non è più raggiunto dal framework: **lasciato com'è**, con il controllo di T21.
+- Shard: nessun suo behaviour ridefinisce gli eventi delle altre unità, quindi senza broadcast non perde nulla. La lista `inactive` è in `Shard/behaviourfactory.lua`, copiata com'era (righe commentate comprese).
+- `STAI/test.lua` e `Shard/test.lua` chiamano `UnitHandler()`: non li carica nessuno, non toccati. In STAI il nome ora esiste (dal runtime).
+
+**Prove**
+- `lx test`: 2861 successi, 0 falliti, 1 pending. Spec nuove: `unithandler_spec` (evento dopo `UnitDead` con il vero `UnitDied` del loader, unità non nostra, unità senza behaviour, `OwnerDead` al morente, ID riusato, morte di un'unità mai vista), `shard_spec` (`shardify_unit`), `Shard/behaviourfactory_spec`, `STAI/unithst_spec` (cache).
+- `run_engine_tests.sh`: `RESULT: ok`, 6 file per lato (nuovo `test_unithandler.lua`: i quattro casi del compito e `shardify_unit` sul morente; unità e `Spring` finti, la prova con unità vere è quella sopra).
+- StyLua 2.5.2 pulito sui file toccati.
+- EmmyLua 0.24.0: 19 errori come nella base. Nei file toccati gli avvisi passano da 17 a 6. **Il totale non è stabile**: sullo stesso albero 22979 e 23316 avvisi in due esecuzioni (base, un'esecuzione: 23443).
+
+**Partita F** (`f_stai_vs_barb.txt`, tetto 40 minuti): **vince BARb (ally 0) al minuto 36,2**. Errori `[AI Loader]` 0 (l'errore di `cleanhst.lua:28` non si è visto, non è corretto), righe `[Shard debug]` 0, `[Shard unit]` 0, nessun traceback. Relay: 5478 messaggi, 17958 ordini, 21 rifiutati.
+
+| `UnitHandler` | frame | `calls` | `max` ms | `avg` ms | `sum` ms | `spikes` |
+|---|---|---|---|---|---|---|
+| T23 | 71361 | 102146 | 40,7 | 0,092 | 9438,6 | 9 |
+| T24 | 65217 | 80127 | 21,8 | 0,044 | 3522,5 | 3 |
+
+Una partita per parte, di durata e andamento diversi: il calo è atteso (niente `Unit` né cache per le unità altrui), ma la misura non lo isola.
+
+**Partita D** (`d_shard_vs_simpleai.txt`, 5 minuti): 0 errori `[AI Loader]`, 0 `[Shard debug]`. T23 non l'aveva giocata: ho rigiocato anche la base (`1bd5792fb2`, file di `luarules/gadgets/ai` ripristinati dopo).
+
+| D | partite | ordini | rifiutati | unità Shard a fine | mex | `UnitHandler` `sum` ms |
+|---|---|---|---|---|---|---|
+| base | 5 | 439–443 | 0 | 9–14 | 0 | 131–144 |
+| T24 | 4 | 440–443 | 0 | 11–14 | 0 | 131–150 |
+| T24, la prima | 1 | 156 | 0 | 18 | 1 | 157 |
+
+La prima partita di T24 è l'unica con un mex e con molti meno ordini. Ipotesi, non verificata: negli altri casi i circa 440 ordini sono il mex ritentato.
+
 ### T23 (agente locale, 30 novembre 2026) — verificato dal coordinatore (il gadget di partita chiude l'engine a `GameOver`: scostamento accettato, serve al riepilogo)
 
 **Fatto**, solo in `.ai-notes/tools/`; framework e STAI non toccati.

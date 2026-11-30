@@ -205,3 +205,10 @@ Altro:
 | --- | --- | --- |
 | parametro commentato `--[[, originalPosition]]` e il `--TODO clean this` di `CheckBuildPos` | `buildingshst.lua` | parametro mai usato |
 | i controlli `if pos ~= nil` e `pos = nil` dentro `CheckBuildPos` | `buildingshst.lua` | sempre veri dopo il primo `if not pos`; `pos = nil` precedeva un `return` |
+
+## T24 — `5712b04744` «STAI unithst: make UnitHST a UnitHandler of the runtime, keeping the position cache»
+
+| nome | file | cosa faceva |
+| --- | --- | --- |
+| `UnitHST:Init`, `Scope`, `GameEnd`, `UnitBuilt`, `UnitDead`, `UnitDamaged`, `UnitIdle`, `AIRepresentation` | `unithst.lua` | gestore delle unità di STAI; ora li dà `UnitHandler` del runtime (`shard_runtime/unithandler.lua`). `AIRepresentation` creava un `Unit` anche per le unità altrui e, in `UnitDead`, per un'unità mai vista |
+| blocco commentato `inactive` in `AIRepresentation`, `-- unit.x = x` (tre righe), le righe commentate di `gcinfo` in `Update` | `unithst.lua` | codice commentato |
