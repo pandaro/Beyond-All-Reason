@@ -33,6 +33,10 @@ return {
 		desc = "Shard - Basic Shard AI",
 	},
 	{
+		name = "SGO",
+		desc = "Shard Grid Overview - experimental AI by @pandaro",
+	},
+	{
 		name = "RaptorsAI",
 		desc = "Raptor Defence",
 	},
