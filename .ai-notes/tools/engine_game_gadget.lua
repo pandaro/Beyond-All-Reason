@@ -1,5 +1,5 @@
 -- Writes, every minute of game, one line per team: units, factories, metal extractors, metal, energy and, for a Shard
--- team, aiHostPlayer; "SUMMARY" lines at the end frame. Copied to luarules/gadgets/ by run_engine_game.sh, never
+-- team, aiHostPlayer; "SUMMARY" lines at the end frame, or at the end of the game, which then quits the engine. Copied to luarules/gadgets/ by run_engine_game.sh, never
 -- committed there.
 
 local gadget = gadget ---@type Gadget
@@ -20,7 +20,20 @@ if not gadgetHandler:IsSyncedCode() then
 	-- nobody presses "ready" in a headless game: ask the test environment helper, as the test runner does,
 	-- every two seconds until the game starts
 	local lastAsked = nil
+	local updatesToQuit = nil
+	function gadget:GameOver()
+		updatesToQuit = 30
+		gadgetHandler:UpdateCallIn("Update")
+	end
+
 	function gadget:Update()
+		if updatesToQuit then
+			updatesToQuit = updatesToQuit - 1
+			if updatesToQuit == 0 then
+				Spring.SendCommands("quitforce")
+			end
+			return
+		end
 		if Spring.GetGameFrame() > 0 then
 			gadgetHandler:RemoveCallIn("Update")
 			return
@@ -106,6 +119,20 @@ function gadget:UnitCreated(unitID)
 	reuseSum = reuseSum + gap
 	reuseMin = math.min(reuseMin or gap, gap)
 	reuseMax = math.max(reuseMax or gap, gap)
+end
+
+function gadget:GameOver(winningAllyTeams)
+	local frame = Spring.GetGameFrame()
+	report("SUMMARY")
+	Spring.Echo(
+		string.format(
+			"%s GAME OVER frame %d minute %.1f winning ally teams: %s",
+			TAG,
+			frame,
+			frame / FRAMES_PER_MINUTE,
+			table.concat(winningAllyTeams or {}, " ")
+		)
+	)
 end
 
 function gadget:GameFrame(n)
