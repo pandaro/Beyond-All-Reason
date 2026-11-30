@@ -43,6 +43,94 @@
 
 ## Risultati
 
+### T28 (agente locale, 30 novembre 2026)
+
+**Fatto**: `GridGM:GetCell` per indice e `MapGM` con le griglie statiche. STAI, `Shard/` e `shard_runtime/` non toccati.
+
+**File** (righe)
+- `luarules/gadgets/ai/SGO/map_gm.lua` (392, nuovo), `modules.lua` (9: `MapGM` dopo `GridGM`), `grid_gm.lua` (456).
+- `spec/luarules/gadgets/ai/SGO/map_gm_spec.lua` (486, 19 prove, nuovo), `grid_gm_spec.lua` (386: cambia solo la prova di `GetCell`).
+
+**Parte A**: `GetCell(i, layer)` → dati della cella se marcata, altrimenti `nil`; `i` `nil` (posizione fuori mappa da `PosToIndex`) dà `nil`.
+
+**Parte B, `MapGM`** (ambito `"global"`, `internalName` `mapgm`)
+- Macro: `Init()` = `terrain`, `passable`, `resources`, `spotGroups`, `networks`, `buildable`, `DrawDebug`. Le risorse vengono prima delle reti, che ne contano gli spot.
+- Primitive: `cellPoints(CELL, OFFSETS, POINTS)` (posizioni nella cella, `x, y, z` di fila), `fraction(POINTS, test, defID)` → 0–1, `exampleID(unitName)` → id, o `nil` e `Warn`. Le usano sia `passable` sia `buildable`.
+- **TERRAIN**: `terrain()`, `cellGround(CELL)` → minimo, massimo, pendenza; `passable()`. Layer densi `TERRAIN.LOWEST`, `HIGHEST`, `DEPTH`, `SLOPE`, `PASSABLE[mtype]`.
+- **RESOURCES**: `resources()`, `metalSpots()`, `simplifyMetals(SPOTS)`, `scanSpots(SPOTS, field)`. `METALS` (copie degli spot con il campo `metal`), `GEOS`, `RESOURCES` (layer sparso: `METALS`, `GEOS`, `metal`, `group`). Gruppi: `spotGroups()`, `newSpotGroup(n, cells)`, `middleOf(SPOTS)`, `appendSpots(LIST, SPOTS)`; `SPOT_GROUPS[n]` = `CELLS`, `SPOTS`, `metal`, `POS`.
+- **NETWORKS**: `networks()`, `floodNetworks(mtype)`, `networkSpots(mtype)`, `NetworkAt(mtype, i)` → numero, 0 se nessuna (anche con mtype sconosciuto o `i` `nil`). `NETWORKS[mtype]` layer denso; `NETWORK_DATA[mtype][n]` = `area` (celle), `METALS`, `GEOS`.
+- **BUILDABLE**: `buildable()`; layer denso `BUILDABLE`.
+- **Debug**: `DrawDebug()`, `drawSpots()`, `drawBuildable()`, `drawNetworks()`, `drawCell(i, colour, label, channel)`. Spento: `self.drawDebug = false` in `Init`, con il commento che dice come accenderlo. Serve anche il widget «Shard Help: Draw and timer» (`shard_help_draw`, `enabled = false`), acceso **prima** dell'avvio della partita (o `/luarules reload` dopo): le griglie si disegnano una volta sola, in `Init`. Canali: 1 spot e gruppi, 2 costruibile, 3–9 reti (veh, bot, amp, hov, shp, sub, air).
+
+**Scelte**
+- **Pendenza**: quarto valore di `Spring.GetGroundNormal` (0 piano, 1 verticale). È la pendenza che l'engine confronta con il `maxslope` delle unità; dalle altezze a 32 elmo una parete stretta si appiattirebbe. Campioni ogni 32 elmo, come le altezze (64 per cella). Misurato: le celle oltre 0,2 di pendenza sono 187 con passo 32, 199 con 16 e 199 con 8 (Comet); 597, 632, 632 (Isthmus). Il passo 16 è esatto (è la risoluzione della mappa delle pendenze), ma quadruplica i campioni di TERRAIN; tenuto 32 perché per ora nessuno usa `SLOPE`.
+- **Profondità**: quella del campione più basso della cella (una cella di costa ha profondità > 0).
+- **Soglia** `PASSABLE_FRACTION` = 0,5 («più di metà dei punti»: almeno 5 su 9). Reti con le altre soglie, e con il solo centro (il metodo di STAI):
+
+| Reti (di cui da 1 cella) | > 0 | > 0,3 | **> 0,5** | > 0,7 | tutti | solo centro |
+| --- | --- | --- | --- | --- | --- | --- |
+| Comet veh | 1 (0) | 1 (0) | **3 (2)** | 3 (2) | 1 (0) | 3 (2) |
+| Comet hov | 1 (0) | 1 (0) | **2 (1)** | 4 (3) | 1 (0) | 1 (0) |
+| Comet bot, amp | 1 (0) | 1 (0) | **1 (0)** | 1 (0) | 4 (3) | 1 (0) |
+| Isthmus veh | 20 (8) | 5 (2) | **3 (0)** | 6 (1) | 8 (5) | 9 (5) |
+| Isthmus bot | 23 (8) | 12 (9) | **3 (0)** | 4 (1) | 9 (3) | 13 (9) |
+| Isthmus amp | 1 (0) | 1 (0) | **1 (0)** | 2 (1) | 7 (3) | 1 (0) |
+| Isthmus hov | 1 (0) | 1 (0) | **1 (0)** | 4 (2) | 7 (4) | 1 (0) |
+| Isthmus shp, sub | 4 (0) | 4 (0) | **4 (0)** | 4 (0) | 4 (0) | 4 (0) |
+
+- **Punti**: 9 = i centri delle 3 × 3 parti della cella. BUILDABLE: centro e centri dei quattro quarti; conta come costruibile ogni risposta diversa da 0 (unità e rottami riciclabili non bloccano). Provato nell'engine: la `y` di `TestMoveOrder` non conta (0 differenze) e `TestBuildOrder` aggancia da solo la posizione alla griglia (0 differenze con `Pos2BuildPos`).
+- **Metallo**: `map:GetMetalSpots` non lo dà, quindi `MapGM` legge `mex_metal<n>` dai game rules param con `Spring.GetGameRulesParam` (stesso ordine degli spot). È il valore dello spot finder (circa 2300 per uno spot normale), non il reddito.
+- **`simplifyMetals`**: stessa regola di STAI (uno spot ogni 2 × 2 celle oltre 1024), in un solo passaggio; non perde gli spot sui bordi dei quadrati. Se scatta, il metallo è quello degli spot tenuti.
+- **Air**: frazione 1 ovunque, quindi una rete sola, senza casi a parte.
+- **Nomi**: unità d'esempio con `game:GetTypeByName`; se manca un'unità, `Warn` e nessuna rete per quel tipo.
+
+**Numeri** (partite di 2 minuti; `[Shard timer]`; per ms e kb tre partite, kb sempre uguali)
+
+| | Comet (768 celle) | Isthmus (2304 celle) |
+| --- | --- | --- |
+| `GridGM` Init | 1,9 ms, 641 kb | 5,9–6,0 ms, 1985 kb |
+| `MapGM` Init | 36,8–38,3 ms, 542 kb | 78,6–81,5 ms, 1699 kb |
+| STAI `GridHST` Init | 0,7 ms, 353 kb | 1,9–2,0 ms, 1073 kb |
+| STAI `MapHST` Init | 8,9–9,2 ms, 1041 kb | 27,2–31,9 ms, 3220 kb |
+| `MapGM` per passo: terrain / passable / networks / buildable | 9 / 6 / 2 / 18 ms | 29 / 19 / 3 / 28 ms |
+| Spot di metallo / geo / celle con spot / gruppi | 80 / 0 / 80 / 60 | 90 / 4 / 94 / 74 |
+| BUILDABLE: celle a 0 / 0,2 / 0,4 / 0,6 / 0,8 / 1 | 102 / 18 / 53 / 164 / 53 / 378 | 1523 / 54 / 68 / 80 / 50 / 529 |
+| Celle costruibili (> 0) | 666 | 781 |
+
+`MapGM` costa 2,5–4 volte `MapHST` in tempo (9 punti invece di 1, BUILDABLE, pendenza) e la metà in memoria; una volta per partita, nel frame 0. Gli altri passi stanno sotto 1 ms.
+
+| Reti: numero (celle della più grande; metallo e geo che contiene) | Comet | Isthmus |
+| --- | --- | --- |
+| veh | 3 (726; 80, 0) | 3 (1103; 74, 4) |
+| bot | 1 (765; 80, 0) | 3 (1193; 74, 4) |
+| amp | 1 (765; 80, 0) | 1 (2267; 90, 4) |
+| hov | 2 (735; 80, 0) | 1 (2198; 90, 4) |
+| shp | 0 | 4 (513; 6, 0) |
+| sub | 0 | 4 (499; 6, 0) |
+| air | 1 (768; 80, 0) | 1 (2304; 90, 4) |
+
+**Osservazioni**
+- **Acqua**: serve una seconda prova. Con `armshltxuw` su Isthmus 767 celle hanno spazio (491 piene), e nessuna cella ne ha sia per il lab di terra sia per quello sommerso: un secondo layer raddoppia la copertura della mappa (781 + 767 celle) e, se la prova fosse una sola, le celle d'acqua resterebbero sempre a 0.
+- **Bordi**: le celle sul bordo della mappa non superano 0,6 (0,4 negli angoli), perché la sagoma nei quarti esterni esce dalla mappa. Su Comet 100 delle 164 celle a 0,6 sono di bordo. La frazione lì è quindi bassa anche se il terreno è buono.
+- **Gruppi**: quasi tutti da uno spot solo (Comet 60 gruppi per 80 spot, Isthmus 74 per 94, al massimo 3 celle): celle di 256 elmo adiacenti sono più strette della distanza fra gli spot di una base.
+- **Quando**: `Init` gira al frame 0 con una sola unità in campo, quindi comandanti e edifici non alterano BUILDABLE (49 posizioni su 49.152 provate su Comet rispondono «occupata da un'unità», e contano come libere).
+
+**Controlli**
+- `lx test`: 2910 successi, 0 falliti, 1 pending (quello che c'era già). `.emmyrc.json` ripristinato.
+- StyLua 2.5.2 pulito; luacheck 1.2.0: 0 warning, 0 errori sui 9 file; EmmyLua 0.24.0: 0 errori, 0 warning (13 hint in `SGO/`, quasi tutti `self` non usato).
+- Prove di mutazione sullo spec: 11 cambi al codice (soglia, punti, passo, gruppi, semplificazione, reti, profondità, debug), tutti visti; per uno ho aggiunto una prova.
+- Lo spec avvia SGO intera con `shard_null` (globale, alleanza, team), quindi è anche la prova d'avvio di SGO (decisione del 30 novembre).
+- `run_engine_tests.sh`: `RESULT: ok` (6 file per lato, controllo negativo rilevato).
+- Partite di 2 minuti su Comet e Isthmus: nessun errore di SGO, `[AI Loader] error lines: 0`; le 8 righe di errore sono dell'engine headless e dei widget, come in T27.
+- Disegno provato nell'engine headless su Isthmus (widget e `drawDebug` accesi solo per la prova): oltre 12.000 forme sui 9 canali, nessun errore. **Non visto a schermo**: va guardato in gioco.
+- Per i numeri ho modificato per un momento `SPIKE_MS` in `loader/timers.lua` (0,5) e aggiunto una sonda a `map_gm.lua`; tutto ripristinato, fuori dal commit.
+
+**Domande aperte**
+- BUILDABLE in acqua: un secondo layer con `armshltxuw`, o un layer solo con il massimo dei due?
+- Bordi della mappa: va bene la frazione bassa, o si contano solo i punti in cui la sagoma sta nella mappa?
+- Gruppi di spot: bastano le celle adiacenti, o si allarga (spot entro 2 celle)? Così CONTROL_POINTS avrebbe quasi un punto per spot.
+- Soglia 0,5: le reti da 1 cella (Comet veh e hov) si scartano, o restano?
+
 ### T27 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: scheletro di SGO e `GridGM` sul branch `sgo1`. STAI, `Shard/` e `shard_runtime/` non toccati.
