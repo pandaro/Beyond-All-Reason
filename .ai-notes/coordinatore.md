@@ -149,6 +149,8 @@ STAI non si rifà sul posto: si scrive una AI nuova, **SGO** (Shard Grid Overvie
   5. Griglie derivate (pericolo, controllo e territorio, zone d'economia, blob, punti di controllo).
   6. Overview, il pianificatore.
   7. Moduli e behaviour, uno alla volta (builder, rez, scout, raid, attacker, difesa, bomber), dopo ognuno il pool di prove contro la linea di base.
+- **Decisioni su `GridGM` (T27, 30 novembre 2026)**: connettività di default a 8; `Spread` solo sul layer denso; `GetCell` prende l'indice della cella (T28); prova d'avvio di SGO con `shard_null` quando avrà dei moduli.
+- **Catalogo delle griglie**: `.ai-notes/sgo-griglie.md` (fase 2, con le risposte dell'utente).
 - **Ritmo di aggiornamento** di ogni griglia: statica (una volta), a eventi (torri nemiche viste o morte), periodica (unità mobili, zone scoutate).
 - **Da decidere**: la scadenza dell'8 gennaio per le PR (oggi STAI non batte Barb e il guadagno di SGO arriva dalle fasi 6 e 7); quale AI andrà nella PR verso BAR.
 

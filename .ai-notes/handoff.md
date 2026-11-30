@@ -21,7 +21,25 @@
 
 ## Compito attuale
 
-Nessuno. T27 verificato il 30 novembre 2026 (testo del compito: `git show 56a092d1:.ai-notes/handoff.md`; risultati sotto). Il prossimo è T28: griglie statiche di SGO, da decidere con l'utente.
+**T28 — SGO: griglie statiche (`MapGM`) e `GetCell` per indice — Opus 5.5, impegno high**
+
+**Branch: `sgo1`** (`git pull` su `sgo1`; commit e push su `sgo1`: `git -c push.negotiate=true push origin sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7 (funzioni piccole riusabili composte in «macro», semplicità, efficienza). Convenzione dei nomi: `.ai-notes/coordinatore.md`, sezione «SGO». Catalogo delle griglie (le schede di TERRAIN, NETWORKS, RESOURCES, BUILDABLE): `.ai-notes/sgo-griglie.md`.
+
+**Parte A — `GridGM:GetCell` per indice** (decisione dell'utente): `GetCell(i, layer)` prende solo l'indice della cella e restituisce la cella di `layer` se marcata; niente più posizione o `X, Z` (chi li ha usa prima `PosToIndex` o `GridToIndex`). Aggiorna lo spec.
+
+**Parte B — `MapGM`** (`SGO/map_gm.lua`, ambito `"global"`, `internalName` `mapgm`), dopo `GridGM` in `modules.lua`. Riscritto sul modello di `STAI/maphst.lua`, usando le primitive di `GridGM` (`NewDense`, `NewLayer`, `Regions`, `NEIGHBOURS`). Niente ArmyHST: le unità d'esempio per tipo di movimento stanno in una tabella in cima al file (quelle di `ArmyHST.mobUnitExampleName`: `veh` armcv, `bot` armck, `amp` armbeaver, `hov` armch, `shp` armcs, `sub` armacsub; `air` passa sempre). `Init` come macro di poche righe, una funzione per griglia:
+1. **TERRAIN** (layer densi, uno per campo): altezza minima e massima della cella (campioni come `cellHeights`), profondità dell'acqua (0 sulla terra), pendenza massima (scegli tu come misurarla, con `Spring.GetGroundNormal` o dalle altezze, e scrivi perché). Per ogni tipo di movimento la **frazione percorribile** della cella: `Spring.TestMoveOrder` su 9 punti (centro e una griglia 3 × 3), non solo sul centro come in STAI.
+2. **NETWORKS**: per ogni tipo di movimento un layer denso con il numero della rete (0 = nessuna), calcolato con `Regions` sulle celle con frazione percorribile sopra una soglia (una costante in cima al file, prova 0,5 e dillo). Per ogni rete un riepilogo: area in celle, spot di metallo e geo che contiene. Funzione `NetworkAt(mtype, i)`.
+3. **RESOURCES**: spot di metallo e geo (`map:GetMetalSpots`, `map:GetGeoSpots`; la semplificazione delle metal map di STAI, `SimplifyMetalSpots`, oltre 1024 spot); layer sparso con, per cella, gli spot e il metallo totale. I **gruppi di spot** (gli hotSpots di STAI) si fanno con `Regions` sulle celle che hanno spot: per ogni gruppo le celle, il numero di spot, il centro.
+4. **BUILDABLE** (layer denso): la frazione della cella in cui sta una sagoma grande, provata con `Spring.TestBuildOrder` di un lab T3 (`armshltx`, come nello snippet dell'utente del 27 novembre) su 5 punti (centro e centri dei quattro quarti). Solo terra per ora; scrivi nei risultati se in acqua serve una seconda prova.
+5. **Debug disegnato**: una funzione `DrawDebug` (reti, spot, gruppi, celle costruibili) **spenta**, si accende solo a mano nel codice, con un commento che dice come (regola dell'utente; il disegno passa da `map:Draw*` e dal widget `shard_help_draw`, oggi `enabled = false`: dillo nei risultati).
+
+**Prove e controlli**
+- Spec `spec/luarules/gadgets/ai/SGO/map_gm_spec.lua` con `shard_null` (stub di `Spring.TestMoveOrder`, `Spring.TestBuildOrder` e delle altezze dove servono): reti su una mappa finta con un muro e con acqua, frazioni, gruppi di spot, celle costruibili.
+- StyLua 2.5.2, luacheck, EmmyLua 0.24.0 sui file nuovi e cambiati: 0 errori e 0 warning (`.emmyrc.json` da ripristinare dopo `lx test`). `run_engine_tests.sh` passa.
+- Partite `h_sgo_vs_barb.txt` da 2 minuti su Comet Catcher Remake 1.8 e Supreme Isthmus v2.1: nessun errore; millisecondi e kb dell'`Init` di `MapGM` (e di `GridGM`); per ogni mappa numero di reti per tipo, spot, gruppi, celle costruibili. Confronta con l'`Init` di `MapHST` di STAI sulle stesse mappe (`f_stai_vs_barb.txt`, 2 minuti).
+
+**Risultati**: file e righe, funzioni con la firma, i numeri sopra, le scelte fatte (pendenza, soglia, punti di prova), domande aperte.
 
 ## Risultati
 
