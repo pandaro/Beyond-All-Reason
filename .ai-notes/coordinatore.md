@@ -25,6 +25,10 @@ Messaggio d'avvio per la chat nuova:
 5. L'utente dice «fatto»; il coordinatore fa `git pull`, legge i risultati, controlla a campione i diff, segna l'intestazione come `— verificato dal coordinatore` (commit e push), riassume all'utente e dice **«concluso»**.
 6. Con **«go next»** si passa al compito successivo.
 
+**Regole del coordinatore (utente, 30 novembre 2026)**
+- **Mai pushare mentre l'esecutore lavora**: si aspetta il suo «fatto».
+- **A ogni chat nuova, verificare prima gli accessi** (repo su GitHub con `add_repo`, cartella `~/.spring` sul PC dell'utente) per sapere se si può lavorare direttamente: committare e pushare le note dal clone, non dal PC dell'utente.
+
 **Push**: il token di `gh` sta nel portachiavi di sistema; dentro VSCodium l'esecutore a volte non lo legge e compare una richiesta di password. In quel caso l'utente chiude la finestra e fa push dal terminale (`git push origin shardST1`), oppure apre VSCodium dal terminale (`codium .`). Non salvare il token in chiaro.
 
 ## 2. Regole dell'utente (da rispettare sempre)
