@@ -36,6 +36,23 @@
 
 ## Risultati
 
+### T31 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i tre punti. STAI, `Shard/` e `shard_runtime/` non toccati.
+
+1. `UNIT.isBuilding` → `UNIT.isImmobile` in `army_gm.lua`, con il commento sul campo dell'engine. Negli spec e nelle intestazioni di `sgo-unita.md` il nome vecchio non c'era.
+2. `ArmyExceptions` in `army_lists.lua` (`armexcalibur`, `armuwgeo`), applicata da `ArmyGM:exceptions` in fondo a `newUnit`, quindi prima di categorie, ruoli e minaccia. **Scelta**: vale anche per le copie `_scav`, come i ruoli. Effetto: la categoria di `armexcalibur` passa da `attack` a `sub`. Aggiornate le due righe di `sgo-unita.md` (per `armexcalibur` anche la categoria).
+3. Mappe di metallo: `self.metalMap = true` quando `simplifyMetals` semplifica; `SPOT_GROUPS` vuoto e nessun `group` nelle celle (regola rinviata alla fase 5).
+
+**Prove nuove**: eccezioni applicate prima della categoria e alle copie `_scav`; ogni nome della tabella è un file di `units/` e ogni campo esiste in `UNIT`; i tre geotermici sommersi hanno uguali `mtype`, `LAYER`, `minWaterDepth`, `maxWaterDepth`, `needsWater` (calcolati da `ArmyGM` sui valori letti dai loro file; le categorie di bersaglio sono inventate nello spec; non confrontati con un dump dell'engine); più di 1024 spot finti → nessun gruppo.
+
+**Controlli**
+- `lx test`: 2949 successi, 0 falliti, 1 pending (quello che c'era già), nei due ordini. `.emmyrc.json` ripristinato.
+- StyLua pulito; EmmyLua: nei file di SGO solo hint, 0 errori e 0 warning; luacheck 1.2.0: 0 warning, 0 errori sui 13 file. `luacheck` non è installato: usata ancora la copia nella scratchpad di una vecchia sessione, che può sparire.
+- `run_engine_tests.sh`: `RESULT: ok`.
+- `h_sgo_vs_barb`, 2 minuti: `[AI Loader] error lines: 0`, nessun errore di SGO (le 8 righe di errore del riepilogo non nominano SGO). Init: `ArmyGM` 14,2 ms, `MapGM` 38,7 ms.
+- Non provato su una mappa di metallo vera.
+
 ### T30 (agente locale, 30 novembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque punti del compito. STAI, `Shard/` e `shard_runtime/` non toccati.

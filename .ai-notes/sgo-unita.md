@@ -263,7 +263,7 @@ I ruoli nuovi sono scelti per somiglianza con le unità arm e cor (descrizione, 
 | armmoho | Advanced Metal Extractor | veh | G | T2 | mex |  | _mex_ | = |
 | armuwmme | Naval Advanced Metal Extractor | sub | S | T2 | mex |  | _mex_ | = |
 | armgeo | Geothermal Powerplant | veh | G | T1 | geo |  | _geo_ | = |
-| armuwgeo | Offshore Geothermal Powerplant | veh | G | T1 | geo |  |  |  |
+| armuwgeo | Offshore Geothermal Powerplant | sub | S | T1 | geo |  |  |  |
 | armageo | Advanced Geothermal Powerplant | veh | G | T2 | geo |  | _geo_ | = |
 | armgmm | Prude | veh | G | T2 | geo |  | _geo_ | = |
 | armuwageo | Advanced Geothermal Powerplant | sub | S | T2 | geo |  |  |  |
@@ -762,7 +762,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | armpwt4 | Epic Pawn | amp | X | T3 | attack |  |  |  |
 | armrattet4 | Ratte | amp | G | T3 | attack |  |  |  |
 | armsptkt4 | Epic Recluse | amp | X | T3 | attack |  |  |  |
-| armexcalibur | Excalibur | shp | S | T2 | attack | coastbreaker |  | nuovo |
+| armexcalibur | Excalibur | sub | S | T2 | sub | coastbreaker |  | nuovo |
 | armzapper | Zapper | veh | G | T1 | attack | paralyzer |  | nuovo |
 | armserpt3 | Epic Serpent | sub | S | T3 | sub |  |  |  |
 | armvadert4 | Epic Tumbleweed | amp | X | T3 | crawler |  |  |  |
