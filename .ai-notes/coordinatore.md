@@ -132,6 +132,26 @@ Claude-Session: <link della sessione>
 
 **Stato (30 novembre 2026, inizio giornata)**: copia di lavoro riportata su `shardST1`. `shardST2` resta un branch sperimentale fuori dalla linea principale (vedi «Da fare» punto 7). Il framework si sistema un passo alla volta: **T21 verificato** (sopra; partita di prova 2 STAI contro 2 BARb, 30 minuti: zero righe `[Shard debug]`, nessun errore di `RaidHST`, STAI annientata al minuto 27; la modifica locale di `maphst.lua` chiama `buildT3`, che non esiste, e rompe `MapHST:Init`). Il crash di `RaidHST` («Da fare» punto 6a) aspetta T21, perché dipende anche da `OwnerDead`.
 
+**SGO, la AI nuova (decisioni dell'utente, 30 novembre 2026, sera)**
+
+STAI non si rifà sul posto: si scrive una AI nuova, **SGO** (Shard Grid Overview), partendo dalla fondazione. Il lavoro sta sul branch **`sgo1`** (creato da `shardST1`); `shardST1` resta il branch del framework e di STAI. Numerazione: le fasi di SGO si chiamano **SGO0, SGO1, …** (i compiti dell'esecutore restano T<n>).
+
+- **STAI non si tocca**: resta com'è, avversaria e linea di base. Il codice utile (`gridhst`, `maphst`, `armyhst`, `toolbox`, `tablepool`…) si copia in `SGO/` e si riscrive. Niente migrazione dei ~20 file di STAI che usano Grid e Map.
+- **Cartella e registrazione**: `luarules/gadgets/ai/SGO/` (con il suo `boot.lua`), una voce in `luaai.lua`.
+- **Regole di lavoro per SGO** (sostituiscono quelle di STAI): non serve che SGO sia giocabile dopo ogni compito; non vale «non riscrivere da capo»; il codice vecchio non si tiene per forza (`.backup` o un branch, niente doppioni dentro `SGO/`). Lo stile di STAI (`nuovo-stai.md` §7) resta: funzioni piccole e riusabili composte in «macro», semplicità ed efficienza, codice nello stile dell'utente.
+- **Suffissi** (ambito + tipo): modulo di team `_tm`, di alleanza `_am`, globale `_gm`; behaviour `_b` (senza ambito: `Scope()` esiste solo nei `Module`). Librerie e dati (`toolbox`, `tablepool`, liste) senza suffisso. File `builders_b.lua`, `buildings_tm.lua`, `grid_gm.lua`; classe `BuildersB`, `BuildingsTM`, `GridGM`; `internalName` tutto minuscolo (`buildersb`, `buildingstm`, `gridgm`), perché è la chiave in `self.ai.<internalName>`.
+- **Roadmap (la proposta del coordinatore, scelta dall'utente)**:
+  0. **SGO0**: banco di prova e linea di base (STAI contro Barb).
+  1. Grid: le primitive (flood fill unico e iterativo, vicini precalcolati, area e anello, propagazione con decadimento, layer sparso e denso).
+  2. Catalogo delle griglie (solo progetto): le domande dell'overview, le griglie che servono, una scheda per ognuna (contenuto, ambito, ritmo di aggiornamento, chi la usa).
+  3. Griglie statiche (terreno, reti di movimento, costruibilità, strozzature a parte).
+  4. ArmyHST (anche Legion), poi le griglie dinamiche (nemico, nostro e alleato, scoutato, danni).
+  5. Griglie derivate (pericolo, controllo e territorio, zone d'economia, blob, punti di controllo).
+  6. Overview, il pianificatore.
+  7. Moduli e behaviour, uno alla volta (builder, rez, scout, raid, attacker, difesa, bomber), dopo ognuno il pool di prove contro la linea di base.
+- **Ritmo di aggiornamento** di ogni griglia: statica (una volta), a eventi (torri nemiche viste o morte), periodica (unità mobili, zone scoutate).
+- **Da decidere**: la scadenza dell'8 gennaio per le PR (oggi STAI non batte Barb e il guadagno di SGO arriva dalle fasi 6 e 7); quale AI andrà nella PR verso BAR.
+
 **Decisioni dell'utente sul framework (30 novembre 2026)**
 
 - `maxInstances`: **4** per partita (era 2); per gli stress test si alza a mano nel codice (`loader/admission.lua`), basta così (sostituisce la richiesta del 25 novembre in «In sospeso»).
