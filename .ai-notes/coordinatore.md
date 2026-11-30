@@ -122,6 +122,8 @@ Claude-Session: <link della sessione>
 | T17–T19 | timer `[Shard timer]`, campo `kb=`, ricerca del posto di `BuildingsHST` (T19 chiuso a metà) |
 | T20 | `game:GetTeamStats` e `loader/teamstats.lua` (`SHARD_TEAM_STATS`, spento): una riga `[Shard stats]` al minuto per ogni team, riepilogo una volta; campione dell'engine ogni 450 frame (15 s), l'ultimo è vivo |
 | T21 | verificato (30 novembre): `MAX_INSTANCES_PER_AI_TYPE = 4` e `SHARD_TEAM_STATS` acceso nel codice; `Unit:UnitDead` (errore in un `OwnerDead`, unità morta che riceve eventi) con debug e chiamate protette **temporanee** |
+| T22 | verificato (30 novembre): limite dell'engine 65.528 byte per messaggio Lua (oltre: errore Lua, niente parte); caso peggiore del codec 30.816 byte, passa identico; `MAX_UNITS = 32000`, `65535` mai un'unità; banda del server per l'host: picco 32 KiB per giro, poi i pacchetti aspettano (quota di tutte le AI dell'host). Consiglio dell'esecutore: tenere `65535`. **Decisione all'utente** |
+| T23 | in corso (30 novembre): output in diretta nel terminale, startscript con Barb |
 
 **Stato (28 novembre 2026)**: tutto su `shardST1`. Framework T1–T20 verificati (T17 timer `[Shard timer]`, T18 campo `kb=`, T20 righe `[Shard stats]`); `ShardMemStats` acceso da codice, `SHARD_TEAM_STATS` spento. Porting di STAI chiuso (S1–S27). T19 chiuso a metà e tenuto nel codice. **Nessun compito in corso; il prossimo sarà T21** (candidato: crash di `RaidHST`, «Da fare» punto 6). Domande aperte all'utente: T21 subito o dopo il rifacimento; `AttackHST` dentro il rifacimento del combattimento; criterio per «battere Barb».
 
@@ -139,7 +141,8 @@ Claude-Session: <link della sessione>
 - «Batte Barb»: **lo decide l'utente**, sì o no, guardando i risultati del pool di prove una volta impostato (sostituisce un criterio numerico fissato a priori; l'8 su 10 resta il suo riferimento).
 - `UnitTaken` consegnato come `UnitDead`: per ora va bene così.
 - `UnitHandler` sul modello di `UnitHST`: **sì, da fare** (Da fare, punto 10).
-- Crash di `RaidHST`, ipotesi (2): si aspettano i risultati del debug di T21.
+- Crash di `RaidHST`: **messo da parte** (utente, 30 novembre); il debug di T21 resta acceso e raccoglie dati.
+- Dopo T22 si fa **T23, gli output in diretta** (utente, 30 novembre).
 - `CLAUDE.local.md` corretto il 30 novembre (decisioni 2, 6, 8; regole su percorsi, API, errori) e scritto nella copia dell'utente.
 - Ordine dei prossimi compiti: T21 (in corso) → **T22 `ordercodec`, limiti dell'engine** → **T23 debug in diretta**. Testi preparati sotto, in «Compiti preparati».
 - `ordercodec`, marcatore `65535` o byte di tipo: spiegato all'utente il 30 novembre, **decisione ancora aperta** (blocca la PR di STAI). Valutazione del coordinatore: `65535` funziona ed è provato; il byte di tipo serve solo se si prevedono altri tipi di record; da verificare il limite dell'engine sulla lunghezza di un messaggio (caso peggiore del codec: 20 record da 255 parametri e 255 unità, 16 + 20 × 1540 = 30.816 byte). **Prossimo punto (T22)**.
@@ -187,7 +190,7 @@ Claude-Session: <link della sessione>
 1. `run_engine_game.sh`: durante la partita stampa nel terminale le righe che contano mentre arrivano (dall'infolog o dalla console, senza attendere la fine): `[SHARD-GAME]`, `[AI Loader]`, `[Shard debug]`, `[Shard stats]`, `[Shard timer]` per intero, errori; senza il timestamp `[t=…]`, con il frame. Colori solo se l'uscita è un terminale: errori rossi, `[Shard debug]` gialli, `[Shard timer]` ciano.
 2. Opzioni: una per non stampare le righe `[Shard timer]` (solo il conteggio), una per vedere tutto senza filtro, una per un filtro aggiuntivo (regex).
 3. Riepilogo a fine partita: stato d'uscita e durata, numero di righe per prefisso, riepilogo errori di `[AI Loader]`, riepilogo dei timer, ultima riga `[Shard stats]` per ogni team.
-4. Startscript con Barb in `startscripts/`: STAI contro Barb 1v1 e 2v2 (servono al pool di prove e già a T21), stessa mappa di A.
+4. Startscript con Barb in `startscripts/`, partendo da quello che l'utente usa in SkyLobby (`startscripts/ref_skylobby_stai_vs_barb.txt`: 1v1, BARb `stable` team 0, STAI team 1, entrambi Cortex, Comet Catcher Remake 1.8, `deathmode=com`, modoptions di una partita classificata): `f_stai_vs_barb.txt` (1v1) e `g_2stai_vs_2barb.txt` (2v2). Per la velocità non esiste `MaxSpeed` nei modoptions: si usa come in A `debugcommands=1:cheat|2:setmaxspeed 100|3:setminspeed 100|@QUIT_FRAME@:quitforce`. Tenere `deathmode=com` (la partita finisce da sola) con `quitforce` come tetto di tempo; il riepilogo dice chi ha vinto e a che minuto. Se T21 ha già creato uno startscript con Barb, partire da quello e allinearlo.
 5. Prova: 5 minuti con lo startscript A e con quello 1v1 contro Barb; nei risultati un estratto dell'output.
 
 **STAI: osservazioni e idee dalle run dell'utente (26–27 novembre 2026)**

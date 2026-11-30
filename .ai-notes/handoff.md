@@ -21,29 +21,26 @@
 
 ## Compito attuale
 
-### T22 — `ordercodec`: limiti dell'engine per messaggio e ID di unità (impegno **medium**, modello **Sonnet 5.5**)
+### T23 — output della partita in diretta nel terminale, startscript con Barb (impegno **low**, modello **Sonnet 5.5**)
 
-(Testo di T21: `git show f61fb4d6:.ai-notes/handoff.md`.)
+(Testo di T22: `git show 349bd663:.ai-notes/handoff.md`.)
 
-Scopo: decidere fra il marcatore di gruppo `65535` (oggi nel codice) e un byte di tipo per record in `shard_runtime/ordercodec.lua`. **Il codec non si modifica**: si misurano i limiti e si porta un consiglio. Decide l'utente.
+Solo `.ai-notes/tools/` (`git add -f`, commit «Handoff: …»): framework e STAI non si toccano. Prima di tutto: `git branch --show-current` deve dire `shardST1`.
 
-1. **Lunghezza massima di un messaggio.** Versione dell'engine in uso: `~/.spring/engine/<ultima>` (`recoil_2026.09.03` in T21). Sorgente di Recoil da GitHub (`beyond-all-reason/RecoilEngine`) al tag o commit di quella versione, con `gh`. Segui `Spring.SendLuaRulesMsg` lungo tutto il percorso (`LuaUnsyncedCtrl` → protocollo di rete → `RecvLuaMsg` synced) e rispondi:
-   - qual è la lunghezza massima, contando le intestazioni dell'engine;
-   - cosa succede oltre il limite (errore Lua, troncamento, scarto silenzioso, disconnessione);
-   - se esistono limiti di banda o di frequenza sui messaggi Lua di un giocatore.
-   Per ogni risposta: file e riga del sorgente.
-2. **ID di unità massimo** (`maxUnits`, `MAX_UNITS` o equivalente): conferma, con file e riga, che `65535` non può mai essere un'unità e che U16 basta.
-3. **Test con l'engine** (`run_engine_tests.sh`):
-   - il caso peggiore del codec: 20 record di gruppo, ciascuno con 255 parametri e 255 unità (16 + 20 × 1540 = 30.816 byte), passa dal relay e si decodifica identico;
-   - un messaggio costruito a mano più lungo del limite trovato al punto 1: cosa succede davvero.
-   Se il caso peggiore supera il limite o va male, fermati e scrivilo.
-4. **Risultati**: tabella dei limiti con i riferimenti al sorgente; consiglio motivato fra `65535` e byte di tipo (costo in byte, chiarezza, compatibilità di versione: l'intestazione ha già un byte di versione). I test nuovi, se puliti, in un commit «Shard ordercodec: …»; nessun'altra modifica al framework.
-
-Prima di tutto: `git branch --show-current` deve dire `shardST1`.
+1. **`run_engine_game.sh` in diretta**: durante la partita stampa nel terminale le righe che contano mentre arrivano, senza aspettare la fine: `[SHARD-GAME]`, `[AI Loader]`, `[Shard debug]`, `[Shard unit]`, `[Shard stats]`, `[Shard timer]` per intero, `Shard relay`, errori. Toglie il timestamp `[t=…]` e tiene il frame. Colori solo se l'uscita è un terminale: errori rossi, `[Shard debug]` e `[Shard unit]` gialli, `[Shard timer]` ciano. Ctrl+C ferma l'engine e stampa comunque il riepilogo.
+2. **Opzioni**: una per non stampare le righe `[Shard timer]` (solo il conteggio); una per vedere tutto, senza filtro; una per un filtro aggiuntivo (regex). Uso nell'intestazione dello script.
+3. **Riepilogo a fine partita**: stato d'uscita e durata; numero di righe per prefisso; riepilogo errori di `[AI Loader]`; riepilogo dei timer; ultima riga `[Shard stats]` per ogni team; **chi ha vinto e a che minuto** (o «nessun vincitore entro il tetto di tempo»).
+4. **Startscript con Barb** in `.ai-notes/tools/startscripts/`, partendo da quello che l'utente usa in SkyLobby, `ref_skylobby_stai_vs_barb.txt` (1v1, BARb `stable` team 0, STAI team 1, entrambi Cortex, Comet Catcher Remake 1.8, `deathmode=com`, modoptions di una partita classificata):
+   - `f_stai_vs_barb.txt` (1v1) e `g_2stai_vs_2barb.txt` (2v2);
+   - giocatore spettatore come negli altri startscript headless;
+   - velocità: `MaxSpeed` nei modoptions non esiste; come in A, `debugcommands=1:cheat|2:setmaxspeed 100|3:setminspeed 100|@QUIT_FRAME@:quitforce`;
+   - `deathmode=com`: la partita finisce da sola, `quitforce` fa da tetto di tempo;
+   - se in T21 hai già creato uno startscript con Barb, parti da quello e allinealo.
+5. **Prova**: 5 minuti con lo startscript A e una partita completa (tetto 40 minuti) con `f_stai_vs_barb.txt`. Nei risultati un estratto dell'output in diretta e il riepilogo.
 
 ## Risultati
 
-### T22 (agente locale, 30 novembre 2026)
+### T22 (agente locale, 30 novembre 2026) — verificato dal coordinatore (gadget dei test in `.ai-notes/tools/` esteso fuori dal compito: scostamento accettato, serve per i test di rete)
 
 **Esito**: il caso peggiore (30.816 byte) passa e si decodifica identico. Il limite dell'engine è **65.528 byte** per messaggio Lua: il caso peggiore ne usa il 47%. **Consiglio: tenere il marcatore `65535`.** Codec e framework non modificati.
 
