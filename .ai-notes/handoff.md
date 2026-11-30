@@ -21,26 +21,43 @@
 
 ## Compito attuale
 
-### T23 — output della partita in diretta nel terminale, startscript con Barb (impegno **low**, modello **Sonnet 5.5**)
+### T24 — `UnitHandler` nel framework, sul modello di `UnitHST` (impegno **high**, modello **Sonnet 5.5**)
 
-(Testo di T22: `git show 349bd663:.ai-notes/handoff.md`.)
+(Testo di T23: `git show 7fb13f61:.ai-notes/handoff.md`.)
 
-Solo `.ai-notes/tools/` (`git add -f`, commit «Handoff: …»): framework e STAI non si toccano. Prima di tutto: `git branch --show-current` deve dire `shardST1`.
+Prima di tutto: `git branch --show-current` deve dire `shardST1`. Leggi lo stile di STAI (`.ai-notes/stai/nuovo-stai.md` §7) prima di toccare STAI; il codice tolto va in `.ai-notes/stai/codice-tolto.md`. Tre commit separati: «Shard unithandler: …» (framework), «Shard example: …» (`Shard/`), «STAI unithst: …».
 
-1. **`run_engine_game.sh` in diretta**: durante la partita stampa nel terminale le righe che contano mentre arrivano, senza aspettare la fine: `[SHARD-GAME]`, `[AI Loader]`, `[Shard debug]`, `[Shard unit]`, `[Shard stats]`, `[Shard timer]` per intero, `Shard relay`, errori. Toglie il timestamp `[t=…]` e tiene il frame. Colori solo se l'uscita è un terminale: errori rossi, `[Shard debug]` e `[Shard unit]` gialli, `[Shard timer]` ciano. Ctrl+C ferma l'engine e stampa comunque il riepilogo.
-2. **Opzioni**: una per non stampare le righe `[Shard timer]` (solo il conteggio); una per vedere tutto, senza filtro; una per un filtro aggiuntivo (regex). Uso nell'intestazione dello script.
-3. **Riepilogo a fine partita**: stato d'uscita e durata; numero di righe per prefisso; riepilogo errori di `[AI Loader]`; riepilogo dei timer; ultima riga `[Shard stats]` per ogni team; **chi ha vinto e a che minuto** (o «nessun vincitore entro il tetto di tempo»).
-4. **Startscript con Barb** in `.ai-notes/tools/startscripts/`, partendo da quello che l'utente usa in SkyLobby, `ref_skylobby_stai_vs_barb.txt` (1v1, BARb `stable` team 0, STAI team 1, entrambi Cortex, Comet Catcher Remake 1.8, `deathmode=com`, modoptions di una partita classificata):
-   - `f_stai_vs_barb.txt` (1v1) e `g_2stai_vs_2barb.txt` (2v2);
-   - giocatore spettatore come negli altri startscript headless;
-   - velocità: `MaxSpeed` nei modoptions non esiste; come in A, `debugcommands=1:cheat|2:setmaxspeed 100|3:setminspeed 100|@QUIT_FRAME@:quitforce`;
-   - `deathmode=com`: la partita finisce da sola, `quitforce` fa da tetto di tempo;
-   - se in T21 hai già creato uno startscript con Barb, parti da quello e allinealo.
-5. **Prova**: 5 minuti con lo startscript A e una partita completa (tetto 40 minuti) con `f_stai_vs_barb.txt`. Nei risultati un estratto dell'output in diretta e il riepilogo.
+**Oggi**: `Shard/unithandler.lua` (AI di esempio) e `STAI/unithst.lua` creano un `Unit` (`shard_runtime/unit.lua`) per le unità, gli danno i behaviour con la `BehaviourFactory` dell'AI e gli passano gli eventi. Shard ha una lista fissa `inactive` (edifici `arm`/`cor` senza behaviour) e manda gli eventi di ogni unità a **tutte** le unità attive; `UnitHST` li manda solo all'unità interessata, aggiorna a ogni `Update` la cache `x, y, z` di `unit:Internal()` e **non ha un controllo sui morti**: un evento che arriva dopo `UnitDead` fa ricreare l'unità con i behaviour (ipotesi del coordinatore, dalla lettura: può lasciare in `buildingshst.roles` un costruttore che non riceverà più `OwnerDead`, cioè il crash di `RaidHST`).
+
+**Decisioni dell'utente (30 novembre 2026)**
+- a) niente broadcast: un evento va **solo** all'unità interessata;
+- b) un `Unit` **solo per le unità del proprio team** (`engineUnit:Team() == self.game:GetTeamID()`); per le altre non si crea niente;
+- c) la cache delle posizioni resta in STAI;
+- d) la lista `inactive` va nella `BehaviourFactory` di Shard.
+
+**Cosa fare**
+1. **Framework**: `luarules/gadgets/ai/shard_runtime/unithandler.lua`, classe `UnitHandler` (`class(Module)`, `Name()` «UnitHandler», `Scope()` «team»), modulo **facoltativo** come `perceptionhandler.lua`, caricato nello stesso modo. Sul modello di `UnitHST`:
+   - `Init`: tabella delle unità e `BehaviourFactory` dell'AI (come oggi);
+   - `Update`: `Update` delle unità con behaviour;
+   - `GameEnd`, `UnitCreated`, `UnitBuilt`, `UnitDead`, `UnitIdle`, `UnitDamaged`: solo all'unità interessata, se è nostra; `UnitDead` toglie l'unità dalla tabella;
+   - **un'unità morta non si ricrea**: si usa il segno `destroyed` che il loader mette già sulle unità morte (`loader/unitregistry.lua`, `UnitDied`); verifica in che ordine il loader segna `destroyed` e consegna `UnitDead`, così che `OwnerDead` arrivi comunque all'unità che muore. Nessun elenco dei morti a parte;
+   - quali unità hanno behaviour lo decide solo la `BehaviourFactory`: un'unità senza behaviour non riceve `Update`;
+   - funzioni piccole, commenti in inglese, nessuna allocazione nei percorsi di ogni frame.
+   Con a) il ramo `else` di `Unit:UnitDead` non è più raggiunto dal framework: **lascialo com'è** (con il controllo di T21), scrivilo nei risultati.
+2. **Shard di esempio**: usa il `UnitHandler` del framework; `Shard/unithandler.lua` si toglie; la lista `inactive` va nella `BehaviourFactory` di Shard (un'unità della lista non riceve behaviour). Shard deve giocare come prima (non costruisce mex, non attacca: va bene).
+3. **STAI**: `UnitHST = class(UnitHandler)`, stesso `Name()` e `internalName()`; tiene **solo** la cache delle posizioni (`Update` che aggiorna `x, y, z` e poi chiama quello del framework, o l'equivalente più semplice). Tutto il resto viene dal framework. Controlla chi usa `UnitHST`/`UnitHandler` in STAI (per esempio `STAI/test.lua`).
+4. **Guida**: non toccare `.ai-notes/drafts/README.md` (la aggiorna il coordinatore); nei risultati scrivi in poche righe come si usa il modulo.
+
+**Prove**
+- Spec (`lx test`) e `run_engine_tests.sh`: evento dopo `UnitDead` (nessun `Unit` ricreato, nessun behaviour nuovo); unità non nostra (nessun `Unit`); unità senza behaviour (nessun `Update`); `OwnerDead` arriva all'unità che muore.
+- StyLua 2.5.2 ed EmmyLua 0.24.0 sui file toccati.
+- Partite con `run_engine_game.sh`: `f_stai_vs_barb.txt` completa (tetto 40 minuti) e 5 minuti di Shard (`d_shard_vs_simpleai.txt`). Nei risultati: vincitore e minuto, errori `[AI Loader]`, righe `[Shard debug]`, tempi di `UnitHandler` confrontati con T23 (`calls`, `max`, `sum`).
+
+**Fuori dal compito**: l'errore di `STAI/cleanhst.lua:28` visto in T23 non si tocca.
 
 ## Risultati
 
-### T23 (agente locale, 30 novembre 2026)
+### T23 (agente locale, 30 novembre 2026) — verificato dal coordinatore (il gadget di partita chiude l'engine a `GameOver`: scostamento accettato, serve al riepilogo)
 
 **Fatto**, solo in `.ai-notes/tools/`; framework e STAI non toccati.
 
