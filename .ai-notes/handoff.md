@@ -39,6 +39,46 @@ Se luacheck o un altro controllo trova molto nel framework (più di una trentina
 
 ## Risultati
 
+### T26 (agente locale, 30 novembre 2026)
+
+**Fatto**: i cinque controlli della CI di BAR in locale. Base `50bd47b34f` (merge-base con `master`, uguale a `origin/master`), testa `bab6f739c1`; 161 file `.lua` cambiati (158 senza `.ai-notes/`). Corretto il framework: commit `c812fe9f0d` «Shard runtime: clear the type check findings left in the framework» (7 file). STAI e `Shard/` non toccati.
+
+| Controllo | Esito | Cosa resta |
+| --- | --- | --- |
+| 1. StyLua 2.5.2, righe cambiate | **non passa** | 2 punti in `STAI/taskshst.lua` (righe 814-817 e 1050); 4 punti in `.ai-notes/` (`drafts/ShardAILoader.lua` 318, 662, 775; `tools/engine_tests_gadget.lua` 126), che nella PR non ci sarà. Framework pulito |
+| 2. luacheck 1.2.0, righe aggiunte | **non passa** per 1 punto di STAI | `STAI/scoutbst.lua:252` (W582, negazione prima del confronto). Nessun altro avviso sui 161 file; framework pulito |
+| 3. `lx test`, ordine normale e inverso | passa | 2861 successi, 0 falliti, 1 pending, nei due ordini, prima e dopo le correzioni |
+| 4. EmmyLua 0.24.0 contro la base | **non passa** | 5 errori nuovi (STAI e `Shard/`) e 522 warning netti, massimo 460 (senza `.ai-notes/`) |
+| 5. runner headless di BAR | passa | 24 su 24, 0 falliti, compresi i 6 `shard/*` e `ai_stai_factory_rect.lua` |
+
+**Controllo 4 in numeri**
+- Su `bab6f739c1` con `.ai-notes/`: 7 errori (2 in `.ai-notes/drafts/ShardAILoader.lua`: righe 367 e 504), 548 warning, massimo 478.
+- Senza `.ai-notes/` (come sarà la PR), prima delle correzioni: 5 errori, 527 warning, massimo 460. Dopo: 5 errori, 522, massimo 460.
+- Anche l'altro limite (warning rimasti nei file cambiati) si misura: 522 su un massimo di 921, passa.
+- I 5 errori (`undefined-global`, bloccano da soli): `STAI/buildersbst.lua` 360 e 375 (`minDist`), 361 e 376 (`maxDist`); `Shard/taskqueuebehaviour.lua:225` (`value`).
+- Warning per area, per esecuzione: STAI 353–357 (spec di STAI 11), `Shard/` 82–83, widget `shard_help_draw.lua` 79, `shard_runtime/` e loader **0**, spec e test del framework **0**.
+- File di STAI e `Shard/` con più warning (una esecuzione): `targethst` 42, `buildingshst` 42, `Shard/taskqueuebehaviour` 42, `armyhst` 39, `buildersbst` 27, `labsbst` 22, `maphst` 21, `raidbst` 15.
+- Circa 160 warning nuovi cadono in file non toccati (inferenza): lo script li riporta ma non li conta.
+
+**Corretto nel framework** (EmmyLua; alcuni punti compaiono solo in certe esecuzioni, per questo in T25 il framework risultava a 0)
+- `spring_lua/unit.lua`, `AreaRepair` **e `RestoreTerrain`**: tolta `local gid = self:Unit_to_id(unit)`. `unit` era un globale mai definito (`nil`), `Unit_to_id(nil)` dà `nil` e `gid` non era usato: **nessun effetto** sugli ordini. Nessun controllo l'aveva segnalato come errore. In STAI e `Shard/` nessuno chiama i due metodi (grep).
+- `spring_lua/map.lua`: `maxX`, `maxZ` dichiarati `number`.
+- `api.lua`, `ordercodec.lua` (le funzioni `VFS.Pack*` prendono più valori, gli stub ne dichiarano uno), `spec/.../unithandler_spec.lua`, `luaui/Tests/shard/test_unit_dead.lua` e `test_ordercodec.lua`: solo righe `---@diagnostic`.
+
+**Lasciato al coordinatore: `luaui/Widgets/shard_help_draw.lua`**
+- È il widget di disegno di Shard del 2016, recuperato com'era (`enabled = false`; comandi `ShardDraw*`). Non è in `shard_runtime/` né nel loader e il compito non lo nomina: non toccato. StyLua e luacheck non lo segnalano.
+- 79 warning EmmyLua (quasi tutti `need-check-nil` e `call-non-callable` sui font, più `unnecessary-if` e 2 `param-type-mismatch`): più di trenta.
+- Stima, non rifatta con lo script: senza quei 79 warning si arriverebbe a circa 443, sotto il massimo di 460 (togliendo il file cambia un poco anche il massimo, perché dipende dalle righe cambiate). I 5 errori resterebbero.
+- Da decidere: tenerlo, sistemarlo o toglierlo dal branch per BAR.
+
+**Come ho replicato la CI, e le differenze**
+- Controlli 1 e 4: gli script dei workflow estratti dal file YAML ed eseguiti su cloni puliti (3 esecuzioni per lato, confronto con `.github/scripts/emmylua_compare.py`).
+- Controllo 2: luacheck 1.2.0 installato nello scratchpad con `lx`; `reviewdog` non c'è, il filtro sulle righe aggiunte l'ho fatto con uno script mio.
+- Controllo 3: ho eseguito tutte le spec (la CI su una PR può saltare quelle di mission API).
+- Controllo 5: senza Docker, engine `recoil_2026.09.03` di `~/.spring`; la CI usa quello della sua immagine, non ho confrontato le versioni. Ho creato `~/.spring/testlog/`; la run ha riscritto `~/.spring/infolog.txt`. Il `PASS` di quel runner non prova i nostri test (T4): prova solo che non rompono la suite.
+
+**Prove dopo le correzioni**: `lx test` nei due ordini (sopra); `run_engine_tests.sh` `RESULT: ok`, 6 file per lato; StyLua pulito sui file toccati; luacheck ed EmmyLua rifatti sul codice finale; runner di BAR. `.emmyrc.json` ripristinato. Nessuna partita (il compito non la chiede) e niente provato in gioco da una persona.
+
 ### T25 (agente locale, 30 novembre 2026) — verificato dal coordinatore (tolti anche codice morto e duplicati in `aibase.lua`, `shardai.lua`, `behaviour.lua`, `shard_null/unit.lua`, `unittype.lua`: dentro lo scopo «altro codice morto»)
 
 **Fatto**: pulizia del framework. Commit `c2462714b3` «Shard runtime: remove dead code and clear the framework's EmmyLua diagnostics» (14 file in `shard_runtime/`; `ShardAILoader.lua`, STAI e `Shard/` non toccati). Un solo commit: i pezzi si sovrappongono negli stessi file.
