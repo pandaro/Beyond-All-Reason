@@ -219,6 +219,11 @@ local function loadLoader(world)
 		ValidUnitID = function(unitID)
 			return world.units[unitID] ~= nil
 		end,
+		GetUnitIsDead = function(unitID)
+			if world.units[unitID] then
+				return false
+			end
+		end,
 		GetUnitTeam = function(unitID)
 			return world.units[unitID] and world.units[unitID].team
 		end,

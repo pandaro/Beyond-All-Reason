@@ -20,7 +20,8 @@ function Shard:shardify_resource(luaResource)
 end
 
 -- A unit that died stays a while, marked destroyed, as the loader keeps it; once the engine gives its ID to a new
--- unit, the new one takes its place. An ID that is neither cached nor valid has no unit.
+-- unit, the new one takes its place. The ID of a dying unit stays valid, and events still name it (as an attacker):
+-- it keeps the marked one. An ID that is neither cached nor valid has no unit.
 function Shard:shardify_unit(unitID)
 	if not unitID then
 		return
@@ -29,7 +30,7 @@ function Shard:shardify_unit(unitID)
 	if unit ~= nil and not unit.destroyed then
 		return unit
 	end
-	if not Spring.ValidUnitID(unitID) then
+	if not Spring.ValidUnitID(unitID) or (unit ~= nil and Spring.GetUnitIsDead(unitID)) then
 		return unit
 	end
 	---@diagnostic disable-next-line: call-non-callable
