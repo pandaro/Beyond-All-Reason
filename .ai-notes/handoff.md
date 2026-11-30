@@ -43,6 +43,52 @@ Prima di tutto: `git branch --show-current` deve dire `shardST1`.
 
 ## Risultati
 
+### T22 (agente locale, 30 novembre 2026)
+
+**Esito**: il caso peggiore (30.816 byte) passa e si decodifica identico. Il limite dell'engine è **65.528 byte** per messaggio Lua: il caso peggiore ne usa il 47%. **Consiglio: tenere il marcatore `65535`.** Codec e framework non modificati.
+
+**Commit**: `ff2fe04b41` («Shard ordercodec: …», solo `luaui/Tests/shard/test_ordercodec_limits.lua`); `3e42513388` («Handoff: …», **scostamento**: `.ai-notes/tools/engine_tests_gadget.lua`, non nominato dal compito). Il gadget eseguiva solo test sincroni; per un giro di rete vero un file di test può ora aggiungere `network = { send, receive, done }`, con scadenza al frame 40 (la partita headless finisce verso il frame 60).
+
+**1. Limiti per messaggio** (engine `2026.09.03`, sorgente di Recoil al tag `2026.09.03`, commit `8688dcc269`; percorsi sotto `rts/`)
+
+| domanda | risposta | sorgente |
+|---|---|---|
+| percorso | `SendLuaRulesMsg` → `SendLuaMsg` → server: controlla il `playerNum` e fa `Broadcast` → ogni client → `HandleLuaMsg` → `RecvLuaMsg` | `Lua/LuaUnsyncedCtrl.cpp:3853-3863`; `Net/Protocol/BaseNetProtocol.cpp:438-449`; `Net/GameServer.cpp:1332-1347`; `Net/NetCommands.cpp:1008-1033`; `Lua/LuaHandle.cpp:2449-2494` e `2369-2389` |
+| lunghezza massima | pacchetto ≤ 65.535 byte (lunghezza U16); intestazione dell'engine 7 byte (ID messaggio 1, lunghezza 2, giocatore 1, script 2, modo 1) → **messaggio Lua ≤ 65.528 byte** | `BaseNetProtocol.cpp:440-445`; `NetCommands.cpp:1027`; `BaseNetProtocol.cpp:660` (tipo -2) con `System/Net/ProtocolDef.cpp` (`PacketLength`) |
+| oltre il limite | **errore Lua** nel chiamante, `SendLuaRulesMsg() packet error: [BaseNetProto::SendLuaMsg] maximum packet-size exceeded`; non parte niente, nessun troncamento o disconnessione | `BaseNetProtocol.cpp:444-445`; `LuaUnsyncedCtrl.cpp:3860-3861` |
+| trasporto UDP | spezzato in chunk di 254 byte e ricomposto: nessun altro tetto per messaggio nelle parti lette | `System/Net/UDPConnection.cpp:28`, `720-764`, `616-681` |
+| frequenza sui messaggi Lua | nessun limite specifico per i messaggi Lua | (assente nel percorso sopra) |
+| banda per giocatore, in ingresso al server (tutti i pacchetti non-AI, Lua compresi) | config: picco 32.768 B, sostenuta 2.048 B/s, 64 pacchetti/s (usati solo per il costo minimo di 32 B a pacchetto), 512 pacchetti in attesa. **In questa versione conta solo il picco**: `bandwidthUsage` si legge da una copia e non si riscrive, quindi riparte da 0 a ogni giro del server (sonno 5 ms). Passati 32 KiB in un giro, il resto **aspetta** il giro dopo; **niente scarti** | `System/GlobalConfig.cpp:37-58`; `Net/GameServer.cpp:260`, `2063-2135` (copia 2065-2067, riscritto solo `numPacketsSent` 2119-2120); `70`, `2779-2788` |
+| banda in uscita, UDP (client → server e server → ogni client) | `LinkOutgoingBandwidth` 64 KiB/s: l'invio rallenta, non scarta | `GlobalConfig.cpp:37-39`; `UDPConnection.cpp:726-728`, `955` |
+
+**Attenzione**: il «non si riscrive» è lettura del codice (in tutto `rts/` non c'è un'assegnazione a quel campo), e la raffica sotto è coerente. Se l'engine lo correggesse, varrebbero 2.048 B/s sostenuti e, con il picco superato, lo **scarto** dei pacchetti oltre i 512 in attesa. La quota è del giocatore host, quindi di **tutte le sue AI insieme** e dei suoi altri pacchetti. In T21 2 STAI hanno mandato 7163 messaggi in 30 minuti; i byte non li ho misurati. Da ricontrollare a ogni cambio di engine.
+
+**2. ID di unità**: `MAX_UNITS = 32000` (`Sim/Misc/GlobalConstants.h:114`); il pool degli ID è solo `[0, 31999]` (`Sim/Units/UnitHandler.cpp:124-125`); un ID esplicito passa solo se sta nel pool ed è sotto `MaxUnits()` (`UnitHandler.h:34-43`, `Sim/Units/UnitLoader.cpp:94`), e i limiti per team sono tagliati su `MAX_UNITS` (`Sim/Misc/TeamHandler.cpp:46`, `75`). `static_assert(MAX_UNITS + MAX_FEATURES < 65535)` (`GlobalConstants.h:118-119`): **65535 non può essere un'unità e U16 basta**, anche se il tetto venisse alzato rispettando l'assert.
+
+**3. Test con l'engine** (`run_engine_tests.sh`: `RESULT: ok`, 5 file per lato)
+- Caso peggiore: 20 gruppi × (255 parametri, 255 unità) = **30.816 byte**. Costruito e dato al relay nei due lati; poi spedito con `SendLuaRulesMsg`, arrivato **byte per byte identico** e ridecodificato: 20 chiamate, cmdID, opzioni, parametri e unità uguali, 0 rifiutati. Il relay è il `relay.lua` vero, caricato con uno `Spring` che registra gli ordini (unità finte): `GiveOrderToUnitArray` dell'engine con 255 unità e 255 parametri **non** è stato provato.
+- 65.528 byte: arriva intero e identico. 65.529, 65.536 e 200.000: errore Lua (testo sopra) e niente arriva (il messaggio di fine, spedito dopo, arriva subito dopo quello da 65.528).
+- I due messaggi lunghi nello stesso frame producono `Warning: Bandwidth limit was reached for ~TestRunner [packets delayed, …]`, e arrivano lo stesso, in ordine.
+- Prove temporanee, non committate: **600 messaggi da 1.000 byte** in un frame: tutti arrivati, in ordine, nello stesso frame di simulazione, 18 avvisi di ritardo in quell'esecuzione, nessun `Waiting packet limit`. Un test di rete che non finisce risulta `FAILED` al frame 40.
+- **Non provato**: la rete UDP. In headless client e server sono nello stesso processo (connessione locale), quindi chunk e `LinkOutgoingBandwidth` sono solo letti. Il limite del server sì: il suo ciclo vale anche per la connessione locale.
+- `lx test`: 2841 successi, 0 falliti, 1 pending. StyLua pulito sul test nuovo. EmmyLua: 19 errori come in T21, 0 diagnostiche sul file nuovo.
+
+**4. `65535` o byte di tipo** (n parametri, k unità)
+
+| | ordine singolo | gruppo |
+|---|---|---|
+| oggi (`65535`) | 8 + 4n | 10 + 4n + 2k |
+| byte di tipo (il gruppo perde il campo `unitID`) | 9 + 4n | 9 + 4n + 2k |
+
+**Consiglio: tenere `65535`.**
+- **Costo**: il byte di tipo aggiunge 1 byte a ogni ordine e ne toglie 1 a ogni gruppo. Gli ordini singoli sono il record normale. In assoluto è poco in entrambi i casi.
+- **Chiarezza**: è il punto a favore del byte di tipo. Con il marcatore la regola sta in una costante, un commento e un `if` nel relay, ed è già testata.
+- **Estensione**: il marcatore non chiude la strada: tutti i valori da 32000 in su non sono unità, quindi un altro tipo di record può usare `65534`. Se i tipi diventassero parecchi, allora conviene il byte di tipo (versione 3).
+- **Compatibilità**: non distingue le due scelte. Outbox e relay vengono dallo stesso archivio del gioco, uguale per tutti i client e per i replay; il byte di versione c'è già e il relay rifiuta le altre versioni. Cambiare più avanti costa quanto cambiare ora.
+
+**Domande**
+1. Va bene la modifica al gadget dei test in `.ai-notes/tools/`?
+
 ### T21 (agente locale, 30 novembre 2026) — verificato dal coordinatore (spec del loader aggiornati fuori dal compito: scostamento accettato, servivano per le statistiche accese)
 
 **Commit**: `3ba109cc0f` («Shard admission, teamstats: …»), `e01a3bf835` («Shard unit: …»). `maphst.lua` non toccato e non committato.
