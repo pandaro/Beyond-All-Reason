@@ -117,8 +117,22 @@ Claude-Session: <link della sessione>
 | T16 | `maxInstances` per partita (`loader/admission.lua`, primi 2 team per tipo, per ID; il relay rifiuta gli esclusi); 20 ordini per messaggio |
 | T17–T19 | timer `[Shard timer]`, campo `kb=`, ricerca del posto di `BuildingsHST` (T19 chiuso a metà) |
 | T20 | `game:GetTeamStats` e `loader/teamstats.lua` (`SHARD_TEAM_STATS`, spento): una riga `[Shard stats]` al minuto per ogni team, riepilogo una volta; campione dell'engine ogni 450 frame (15 s), l'ultimo è vivo |
+| T21 | in corso (30 novembre): `MAX_INSTANCES_PER_AI_TYPE = 4` e `SHARD_TEAM_STATS` acceso nel codice; `Unit:UnitDead` (errore in un `OwnerDead`, unità morta che riceve eventi) con debug e chiamate protette **temporanee** |
 
 **Stato (28 novembre 2026)**: tutto su `shardST1`. Framework T1–T20 verificati (T17 timer `[Shard timer]`, T18 campo `kb=`, T20 righe `[Shard stats]`); `ShardMemStats` acceso da codice, `SHARD_TEAM_STATS` spento. Porting di STAI chiuso (S1–S27). T19 chiuso a metà e tenuto nel codice. **Nessun compito in corso; il prossimo sarà T21** (candidato: crash di `RaidHST`, «Da fare» punto 6). Domande aperte all'utente: T21 subito o dopo il rifacimento; `AttackHST` dentro il rifacimento del combattimento; criterio per «battere Barb».
+
+**Stato (30 novembre 2026)**: copia di lavoro riportata su `shardST1`. `shardST2` resta un branch sperimentale fuori dalla linea principale (vedi «Da fare» punto 7). Il framework si sistema un passo alla volta: **T21 in corso** (sopra). Il crash di `RaidHST` («Da fare» punto 6a) aspetta T21, perché dipende anche da `OwnerDead`.
+
+**Decisioni dell'utente sul framework (30 novembre 2026)**
+
+- `maxInstances`: **4** per partita (era 2); per gli stress test si alza a mano nel codice (`loader/admission.lua`), basta così (sostituisce la richiesta del 25 novembre in «In sospeso»).
+- `SHARD_TEAM_STATS` acceso nel codice.
+- Interruttori di debug (`SHARD_MEM_STATS`, `TIMERS_ON`, `SHARD_TEAM_STATS`): **per ora restano accesi**, servono per il debug; si spengono nel branch per BAR.
+- Difetto di `OwnerDead` (punto 4 sotto): va sistemato, con un debug (T21). Le chiamate protette per singolo `OwnerDead` sono **temporanee**: si tolgono quando il lavoro è finito (Da fare, punto 8).
+- Shard di esempio (punto 3 sotto): rinviato a quando il framework è finito e definito.
+- Latenza in multiplayer (punto 1 sotto): rinviata a quando STAI e framework sono quasi finiti; l'utente deve preparare un ambiente apposito.
+- Scheduler: **senza budget**, per ora (corretta anche la decisione 8 di `CLAUDE.local.md`).
+- `ordercodec`, marcatore `65535` o byte di tipo: spiegato all'utente il 30 novembre, **decisione ancora aperta** (blocca la PR di STAI). Valutazione del coordinatore: `65535` funziona ed è provato; il byte di tipo serve solo se si prevedono altri tipi di record; da verificare il limite dell'engine sulla lunghezza di un messaggio (20 gruppi da 255 unità, circa 10 KB).
 
 **Prossimi passi del framework** (nessuno urgente)
 
@@ -145,6 +159,10 @@ Claude-Session: <link della sessione>
 4. **Raddrizzare STAI un modulo alla volta**, ogni modulo con il suo behaviour. Primo: `BuildingsHST` + `BuildersBST` da zero; l'utente lo studia dalla settimana del 30 novembre; **non iniziare senza il suo ok esplicito**. Idea da valutare: modulo dei posti per alleanza (mappa delle celle libere) a cui i costruttori chiedono «costruisci questo lì».
 5. **Aperti dal porting, da decidere con l'utente**: tetto di unità per messaggio e marcatore 65535 o byte di tipo in `ordercodec.lua` (bloccano S20); `UnitHandler` sul modello di `UnitHST`; latenza in multiplayer (rinviata finché non c'è SkyLobby).
 6. **Compiti candidati dalle diagnosi del 28 novembre** (area 6 delle osservazioni; si scrivono solo con l'ok dell'utente): (a) crash di `RaidHST:SquadsTargetPrevent` con posizione `nil`, più `frontDist` mai aggiornato e lo stesso controllo mancante in `AttackHST:SquadsTargetPrevent`: low, Sonnet 5.5; (b) costo di `AttackHST:SquadsTargetAttack` (un `PathTest` per squadra e per blob) e il confronto ID/booleano: dentro il rifacimento del combattimento.
+
+7. **`shardST2`, branch sperimentale (decisione dell'utente, 30 novembre 2026)**: resta dov'è, fuori dalla linea principale. Un commit sopra `shardST1`: `fea360e36b` («economy zone on the grid, search budget, next job at UnitFinished, assist constructions», `BuildingsHST` e `BuildersBST`). Risultati e idee si registrano qui **solo quando l'utente lo dice**. **Prima di ogni «esegui» la copia di lavoro dev'essere su `shardST1`** (il 30 novembre era rimasta su `shardST2`, e `shardST1` locale era indietro di 8 commit).
+8. **Togliere le chiamate protette temporanee di T21** in `Unit:UnitDead` quando il lavoro sul framework è finito (richiesta dell'utente, 30 novembre 2026). Il debug resta, disattivato secondo la regola dell'utente.
+9. **Modifica locale non committata** in `STAI/maphst.lua` (30 novembre): dell'utente, l'esecutore non la committa.
 
 **STAI: osservazioni e idee dalle run dell'utente (26–27 novembre 2026)**
 
@@ -207,7 +225,7 @@ Raccolte dall'utente guardando replay e partite di prova. Sono **constatazioni**
 - «Un solo cervello per alleanza».
 - Banco di prova intensivo ed estensivo (progetto nell'area 6 delle osservazioni).
 - **T19 chiuso a metà (decisione dell'utente, 26 novembre 2026)**: i 4 punti sono su `shardST1` (`60856bd1`, `1256d068`, `1581d462`, `ff3869d3`; risultati in `handoff.md`). I tempi sono risolti (picco di `BuildersBST` da 4870 a 208 ms in 60 minuti), ma su A il team 0 finisce con meno unità (media 153 contro 189). **T19 resta nel codice, anche nel branch per BAR** (ok dell'utente, 26 novembre 2026). Si sa dove è il problema (il punto 2, più punti per anello = base più fitta, e il ciclo sui `dontBuildRects` per ogni punto) e **non lo si cura**: restano da fare mutazioni, EmmyLua, `run_engine_tests.sh` e le domande aperte dell'agente. L'utente rifarà `BuildingsHST` e `BuildersBST` da zero con un progetto studiato dalla settimana del 30 novembre 2026 (area 1 delle osservazioni); fino ad allora non si investe altro tempo qui.
-- **`maxInstances` forzabile in prova (richiesta dell'utente, 25 novembre 2026)**: quando il gioco gira da `.sdd` (versione `$VERSION`, prove locali) deve essere possibile alzare `MAX_INSTANCES_PER_AI_TYPE` (`loader/admission.lua`) per gli stress test con tante AI. Nella release resta il limite fisso.
+- **`maxInstances` forzabile in prova**: chiuso il 30 novembre 2026, basta cambiare a mano il valore nel codice (vedi «Decisioni dell'utente sul framework»). Testo originale: **(richiesta dell'utente, 25 novembre 2026)**: quando il gioco gira da `.sdd` (versione `$VERSION`, prove locali) deve essere possibile alzare `MAX_INSTANCES_PER_AI_TYPE` (`loader/admission.lua`) per gli stress test con tante AI. Nella release resta il limite fisso.
 
 ## 6. Cose imparate (non ripetere gli errori)
 
