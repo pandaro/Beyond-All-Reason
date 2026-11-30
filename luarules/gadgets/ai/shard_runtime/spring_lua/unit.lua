@@ -216,8 +216,10 @@ end
 
 function ShardUnit:GetUnitCommands(count)
 	if count == 0 then
+		-- to the engine a count of 0 asks for the length of the queue, a number and not a list of commands (a
+		-- deprecated form, see Spring.GetUnitCommandCount): callers index the result, so they get an empty list
 		Spring.Echo(self:Name(), self.id, "Get Unit Commands received 0 as parameter index")
-		return {} -- FIXME: Why am I receiving 0 count?
+		return {}
 	end
 
 	count = count or 1
@@ -306,7 +308,7 @@ function ShardUnit:MoveAndPatrol(p)
 	--return Spring.GiveOrderToUnit( self.id, CMD.PATROL, { p.x, p.y, p.z }, 0 )
 end
 
-function ShardUnit:Build(t, p, f, opts) -- IUnitType* , timeout????
+function ShardUnit:Build(t, p, f, opts) -- IUnitType*
 	if type(t) == "string" then
 		t = game:GetTypeByName(t)
 	end
@@ -318,8 +320,7 @@ function ShardUnit:Build(t, p, f, opts) -- IUnitType* , timeout????
 	f = f or 0
 	p = p or self:GetPosition()
 	--if not p then p = self:GetPosition() end
-	timeout = timeout or 2000
-	local order = self:SyncOrder(self.id, -t:ID(), { p.x, p.y, p.z, f }, opts, timeout)
+	local order = self:SyncOrder(self.id, -t:ID(), { p.x, p.y, p.z, f }, opts)
 end
 
 function ShardUnit:Reclaim(thing) --IMapFeature* mapFeature)
@@ -379,12 +380,6 @@ end
 function ShardUnit:AreaAttack(p, radius)
 	local order = self:SyncOrder(self.id, CMD.AREA_ATTACK, { p.x, p.y, p.z, radius }, 0)
 	-- 	return Spring.GiveOrderToUnit( self.id, CMD.AREA_ATTACK, { p.x, p.y, p.z, radius }, 0 )
-end
-
-function ShardUnit:Repair(unit)
-	local gid = self:Unit_to_id(unit)
-	local order = self:SyncOrder(self.id, CMD.REPAIR, { gid }, 0)
-	-- 	return Spring.GiveOrderToUnit( self.id, CMD.REPAIR, { gid }, 0 )
 end
 
 function ShardUnit:AreaRepair(p, radius)
@@ -483,7 +478,7 @@ end
 
 function ShardUnit:GetHealtsParams()
 	local health, maxHealth, paralyzeDamage, captureProgress, buildProgress = Spring.GetUnitHealth(self.id)
-	return health, maxHealth, paralyzeDamage, captureProgress, buildProgress, health / maxHealth
+	return health, maxHealth, paralyzeDamage, captureProgress, buildProgress, health --[[@as number]] / maxHealth
 end
 
 function ShardUnit:GetHealth()

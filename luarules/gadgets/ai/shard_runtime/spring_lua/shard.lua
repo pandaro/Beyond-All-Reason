@@ -54,6 +54,7 @@ function Shard:shardify_unittype(unitDefID)
 		return nil
 	end
 	if not self.unittypesByID[unitDefID] then
+		---@diagnostic disable-next-line: call-non-callable
 		local unittype = ShardUnitType(unitDefID)
 		self.unittypesByID[unitDefID] = unittype
 	end
@@ -61,6 +62,7 @@ function Shard:shardify_unittype(unitDefID)
 end
 
 function Shard:shardify_damage(damage, weaponDefID, paralyzer, projectileID, engineAttacker)
+	---@diagnostic disable-next-line: call-non-callable
 	local sharddamage = ShardSpringDamage()
 	sharddamage:Init(damage, weaponDefID, paralyzer, projectileID, engineAttacker)
 	return sharddamage
@@ -71,6 +73,7 @@ function Shard:shardify_feature(featureID)
 		return
 	end
 	if not self.featuresByID[featureID] then
+		---@diagnostic disable-next-line: call-non-callable
 		local shardfeature = ShardSpringFeature()
 		shardfeature:Init(featureID)
 		self.featuresByID[featureID] = shardfeature

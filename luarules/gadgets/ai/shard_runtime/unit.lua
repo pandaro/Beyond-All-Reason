@@ -4,36 +4,6 @@
 -- that controls it
 Unit = class(AIBase)
 
-local function tracyZoneBeginMem()
-	return
-end
-local function tracyZoneEndMem()
-	return
-end
-
-if tracy and not tracy then
-	Spring.Echo("Enabled Tracy support for UNIT STAI")
-	tracyZoneBeginMem = function(fname)
-		if logRAM then
-			lastGCinfo = gcinfo()
-		end
-		tracy.ZoneBeginN(fname)
-	end
-
-	tracyZoneEndMem = function(fname)
-		fname = fname or "STAI"
-		if logRAM then
-			local nowGCinfo = gcinfo()
-			local delta = nowGCinfo - lastGCinfo
-			if delta > 0 then
-				tracy.Message(tostring(fname .. nowGCinfo - lastGCinfo))
-			end
-			lastGCinfo = nowGCinfo
-		end
-		tracy.ZoneEnd()
-	end
-end
-
 -- the loader's timers (loader/timers.lua); without the loader, as in the specs, nothing is timed
 local Timers = ShardTimers
 local function NoTimer() end
@@ -182,7 +152,7 @@ function Unit:Update()
 	if self.nextBehaviour ~= nil then
 		self.activeBehaviour = self.nextBehaviour
 		self.nextBehaviour = nil
-		local active = self.activeBehaviour
+		local active = self.activeBehaviour --[[@as table]]
 		local startTimer, startKb = BeginBehaviour()
 		active:PreActivate()
 		active:Activate()
@@ -207,6 +177,7 @@ function Unit:Update()
 		return
 	end
 	local turn = nil
+	---@diagnostic disable-next-line: need-check-nil
 	if scheduler.behaviourTeam == ai.id then
 		turn = scheduler.behaviourUpdate
 	end
@@ -278,6 +249,7 @@ end
 function Unit:UnitDead(unit)
 
 	if unit.engineID == self.engineID then
+		---@diagnostic disable-next-line: unnecessary-if
 		if self.behaviours then
 			-- game:SendToConsole("unit died, removing behaviours", self.engineID, self:Internal():Name())
 			for k, v in pairs(self.behaviours) do

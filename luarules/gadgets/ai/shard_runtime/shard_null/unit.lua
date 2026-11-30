@@ -219,10 +219,6 @@ function ShardUnit:AreaAttack(p, radius)
 	return true
 end
 
-function ShardUnit:Repair(unit)
-	return true
-end
-
 function ShardUnit:AreaRepair(p, radius)
 	return true
 end

@@ -7,7 +7,11 @@ local function GetGeos()
 		local featureDefID = Spring.GetFeatureDefID(featureID)
 		if FeatureDefs[featureDefID].geoThermal == true then
 			local x, y, z = Spring.GetFeaturePosition(featureID)
-			local spot = { x = x, z = z, y = Spring.GetGroundHeight(x, z) }
+			local spot = {
+				x = x,
+				z = z,
+				y = Spring.GetGroundHeight(x --[[@as number]], z --[[@as number]]),
+			}
 			geos[i] = spot
 			i = i + 1
 		end

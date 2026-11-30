@@ -99,16 +99,8 @@ function ShardUnitType:CanGuard()
 	return self.def.canGuard
 end
 
-function ShardUnitType:CanCloak()
-	return self.def.canCloak
-end
-
 function ShardUnitType:CanSelfDestruct()
 	return self.def.canSelfDestruct
-end
-
-function ShardUnitType:CanCloak()
-	return self.def.canCloak
 end
 
 function ShardUnitType:CanRestore()

@@ -1,3 +1,7 @@
+---@class ShardMap
+---@field ai table the object whose map this is, set by its Init
+---@field metalSpots table[]?
+---@field geoSpots table[]
 local map = {}
 -- the metal spots of BAR's api_resource_spot_finder, read from its game rules params when first asked for
 map.metalSpots = nil
@@ -42,7 +46,7 @@ function map:FindClosestBuildSite(unittype, builderpos, searchradius, minimumdis
 		local angleInc = radius * twicePi * angleIncMult
 		local initAngle = math_random() * twicePi
 		for angle = initAngle, initAngle + twicePi, angleInc do
-			local realAngle = angle + 0
+			local realAngle = angle + 0 --[[@as number]]
 			if realAngle > twicePi then
 				realAngle = realAngle - twicePi
 			end

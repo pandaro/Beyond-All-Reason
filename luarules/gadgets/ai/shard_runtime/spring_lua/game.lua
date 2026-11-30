@@ -29,7 +29,7 @@ function game:GetTypeByName(typename) -- returns unittype
 		Spring.Echo('shard: debug: could not find "' .. typename .. '" in UnitDefNames')
 		return nil
 	end
-	local def = UnitDefNames[typename]
+	local def = UnitDefNames[typename] --[[@as table]]
 	return Shard:shardify_unittype(def.id)
 end
 
@@ -62,7 +62,7 @@ function game:GetAllyTeamID()
 end
 
 function game:getUnitsInCylinder(pos, range)
-	return Spring.GetUnitsInCylinder(pos.x, pos.z, range, team)
+	return Spring.GetUnitsInCylinder(pos.x, pos.z, range)
 end
 
 function game:GetTeamUnitDefCount(team, unitDef)
@@ -178,7 +178,7 @@ end
 function game:GetResourceByName(name) -- returns a Resource object, takes the name of the resource
 	name = string.lower(name)
 	local currentLevel, storage, pull, income, expense, share, sent, received =
-		Spring.GetTeamResources(self.ai.id, name)
+		Spring.GetTeamResources(self.ai.id, name --[[@as ResourceName]])
 	return Shard:shardify_resource({
 		currentLevel = currentLevel,
 		storage = storage,

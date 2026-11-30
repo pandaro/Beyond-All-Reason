@@ -18,7 +18,7 @@ function ShardSpringDamage:Init(damage, weaponDefID, paralyzer, projectileID, en
 	end
 	self.damageType = weaponDefID
 	if weaponDefID then
-		local weaponDef = WeaponDefs[weaponDefID]
+		local weaponDef = WeaponDefs[weaponDefID] ---@type table?
 		if weaponDef then
 			self.weaponType = weaponDef.name
 		end

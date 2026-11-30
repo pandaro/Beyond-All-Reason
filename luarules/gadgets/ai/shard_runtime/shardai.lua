@@ -1,36 +1,6 @@
 ShardAI = class(AIBase)
 
-local lastGCinfo = 0
-local logRAM = false
-local function tracyZoneBeginMem()
-	return
-end
-local function tracyZoneEndMem()
-	return
-end
-
-if tracy then
-	Spring.Echo("Enabled Tracy support for STAI")
-	tracyZoneBeginMem = function(fname)
-		if logRAM then
-			lastGCinfo = gcinfo()
-		end
-		tracy.ZoneBeginN(fname)
-	end
-
-	tracyZoneEndMem = function(fname)
-		fname = fname or "STAI"
-		if logRAM then
-			local nowGCinfo = gcinfo()
-			local delta = nowGCinfo - lastGCinfo
-			if delta > 0 then
-				tracy.Message(tostring(fname .. nowGCinfo - lastGCinfo))
-			end
-			lastGCinfo = nowGCinfo
-		end
-		tracy.ZoneEnd()
-	end
-end
+local tracy = tracy ---@type table?
 
 -- the loader's timers (loader/timers.lua); without the loader, as in the specs, nothing is timed
 local Timers = ShardTimers
@@ -46,6 +16,7 @@ function ShardAI:internalName()
 	return "shard"
 end
 
+---@return string
 function ShardAI:Scope()
 	return "team"
 end
@@ -175,9 +146,9 @@ function ShardAI:Init()
 	end
 	--tracyZoneBeginMem("ShardAI:Init")
 
-	self.loaded = true
-	self.game = self.api.game
-	self.map = self.api.map
+	self.loaded = true --[[@as boolean?]]
+	self.game = self.api.game --[[@as table]]
+	self.map = self.api.map --[[@as table]]
 	self.game.ai = self
 	self.map.ai = self
 	self.data = {}
@@ -196,14 +167,15 @@ function ShardAI:Init()
 			self:LoadModule(m)
 		end
 		for i, m in ipairs(self.modules) do
-			if m == nil then
-				self:Warn("Error! Shard tried to init a nil module!")
-			else
-				tracyZoneBeginMem(m:Name())
-				local startTimer, outerModule, startKb = BeginModule(m)
-				m:Init()
-				EndModule(startTimer, outerModule, startKb, self, m, "Init")
-				tracyZoneEndMem()
+			-- a zone for each Init in the Tracy profiler, where the engine has one
+			if tracy then
+				tracy.ZoneBeginN(m:Name())
+			end
+			local startTimer, outerModule, startKb = BeginModule(m)
+			m:Init()
+			EndModule(startTimer, outerModule, startKb, self, m, "Init")
+			if tracy then
+				tracy.ZoneEnd()
 			end
 		end
 
@@ -265,10 +237,12 @@ end
 
 function ShardAI:Prepare()
 	--tracyZoneBeginMem("ShardAI:Prepare")
+	---@diagnostic disable: global-in-non-module
 	ai = self
 	game = self.api.game
 	map = self.api.map
 	shard_include = self.api.shard_include
+	---@diagnostic enable: global-in-non-module
 	if self.loaded ~= true then
 		self:Init()
 	end
@@ -283,22 +257,18 @@ function ShardAI:Update()
 	----tracyZoneBeginMem("ShardAI:Update")
 	--self.game:StartTimer('UPDATE')
 	for i, m in ipairs(self.handlers.Update) do
-		if m == nil then
-			self:Warn("nil module!")
-		else
-			--self.game:StartTimer(m:Name() .. ' hst')
-			--tracyZoneBeginMem('STAI'..m:Name())
-			--local RAM = gcinfo()
-			local startTimer, outerModule, startKb = BeginModule(m)
-			m:Update()
-			EndModule(startTimer, outerModule, startKb, self, m, "Update")
-			--RAM =  gcinfo() -RAM
-			--if RAM > 0 then
-			--	print (RAM,m:Name())
-			--end
-			--tracyZoneEndMem('STAI'..m:Name())
-			--self.game:StopTimer(m:Name() .. ' hst')
-		end
+		--self.game:StartTimer(m:Name() .. ' hst')
+		--tracyZoneBeginMem('STAI'..m:Name())
+		--local RAM = gcinfo()
+		local startTimer, outerModule, startKb = BeginModule(m)
+		m:Update()
+		EndModule(startTimer, outerModule, startKb, self, m, "Update")
+		--RAM =  gcinfo() -RAM
+		--if RAM > 0 then
+		--	print (RAM,m:Name())
+		--end
+		--tracyZoneEndMem('STAI'..m:Name())
+		--self.game:StopTimer(m:Name() .. ' hst')
 	end
 	----tracyZoneEndMem()
 	--self.game:StopTimer('UPDATE')
@@ -322,15 +292,11 @@ function ShardAI:GameMessage(text)
 		return
 	end
 	for i, m in ipairs(self.handlers.GameMessage) do
-		if m == nil then
-			self:Warn("nil module!")
-		else
-			--self.game:StartTimer(m:Name() .. ' M')
-			local startTimer, outerModule, startKb = BeginModule(m)
-			m:GameMessage(text)
-			EndModule(startTimer, outerModule, startKb, self, m, "GameMessage")
-			--self.game:StopTimer(m:Name() .. ' M')
-		end
+		--self.game:StartTimer(m:Name() .. ' M')
+		local startTimer, outerModule, startKb = BeginModule(m)
+		m:GameMessage(text)
+		EndModule(startTimer, outerModule, startKb, self, m, "GameMessage")
+		--self.game:StopTimer(m:Name() .. ' M')
 	end
 end
 
@@ -565,7 +531,7 @@ function ShardAI:UnitMoveFailed(engineunit)
 end
 
 function ShardAI:GameEnd()
-	self.gameend = true
+	self.gameend = true --[[@as boolean?]]
 	for i, m in ipairs(self.handlers.GameEnd) do
 		local startTimer, outerModule, startKb = BeginModule(m)
 		m:GameEnd()

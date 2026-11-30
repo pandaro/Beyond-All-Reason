@@ -6,7 +6,7 @@ end)
 function ShardSpringFeature:Init(id)
 	self.id = id
 	self.defID = Spring.GetFeatureDefID(id)
-	self.def = FeatureDefs[self.defID]
+	self.def = FeatureDefs[self.defID] --[[@as table]]
 	self.name = self.def.name
 end
 

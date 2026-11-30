@@ -96,10 +96,6 @@ function Behaviour:RecalculatePriority()
 	self:SetPriority(0)
 end
 
-function Behaviour:IsActive()
-	return self.active
-end
-
 function Behaviour:Warn(...)
 	self.game:SendToConsole(
 		self.game:GetTeamID(),

@@ -30,11 +30,11 @@ function game:ConfigFolderPath() -- returns string with path to the folder
 end
 
 function game:ReadFile(filename) -- returns string with file contents
-	return "" -- @TODO: Implement core lua IO
+	return "" -- shard_null reads no files
 end
 
 function game:FileExists(filename) -- returns boolean
-	return false -- @TODO: Implement core lua IO
+	return false -- shard_null reads no files, so none exists
 end
 
 function game:DrawDisplay(onOff) -- shows the AI's debug drawings; nothing to show outside the engine
