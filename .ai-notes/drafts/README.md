@@ -304,6 +304,14 @@ MyAI.BScheduler = { "TaskQueueBehaviour" } -- names returned by the behaviours' 
 
 Every unit the AI owns gets a `Unit` object, its mini AI. The `BehaviourFactory` gives it a list of behaviours: `behaviours.lua` maps unit names to lists of behaviour classes, and `defaultBehaviours(unit, ai)` covers the rest. At any time at most one behaviour is **active**: it is the one in control of the unit.
 
+**`UnitHandler`** (`shard_runtime/unithandler.lua`, scope `"team"`, optional) makes and keeps the `Unit` objects. An AI with behaviours lists it in `modules.lua` after `shard_include("unithandler")`, or lists a class made from it (`MyUnits = class(UnitHandler)`). It needs the AI's `BehaviourFactory` (`Init`, `AddBehaviours(unit)`):
+
+- a `Unit` only for the units of the AI's own team, in `self.ai.<internalName>.units[unitID]`;
+- which units get behaviours is the factory's choice alone; a unit without behaviours gets no `Update` and no events;
+- an event about a unit reaches that unit's `Unit` only;
+- a dead unit is never made again: the loader marks it `destroyed` after its `UnitDead` is delivered, and `UnitDead` never makes a `Unit`;
+- to extend it: `UpdateUnit(unit)` (one unit's `Update`) and `AIRepresentation(engineUnit)` (its `Unit`, or `nil`). STAI's `UnitHST` is such a class: it caches each unit's position before its behaviours run.
+
 A behaviour is a class derived from `Behaviour`:
 
 ```lua
@@ -334,7 +342,7 @@ end
 
 Fields: `self.unit` (the `Unit`; `self.unit:Internal()` is the `ShardUnit`), `self.engineID`, `self.ai`, `self.game`, `self.map`.
 
-Events about the behaviour's own unit arrive as `Owner*`; events about other units of the AI keep their usual names:
+Events about the behaviour's own unit arrive as `Owner*`. `Unit` also passes on events about other units with their usual names, but `UnitHandler` gives a unit only the events about itself: a behaviour that must know about other units asks a module.
 
 | Own unit | Other units |
 | --- | --- |
@@ -413,6 +421,8 @@ Orders are not given at once: they go to the AI's queue (`ShardOutbox`). Once pe
 
 A record is an order for one unit or a group: one command for up to 255 units (`MAX_UNITS_PER_GROUP`). `"1-2"` writes one group, and more than 255 units make more groups; the synced side gives a group with `Spring.GiveOrderToUnitArray`, after dropping the units that are not valid or not of the team. A single unit is written as an order. At most 20 records go in one message (`MAX_ORDERS_PER_MESSAGE` in `ordercodec.lua`, where the format is defined): a call whose records must stay together and are more than 20 (`"2-1"` with 21 or more commands, or `"1-2"` with more than 5100 units) is refused whole and lost. `"2-2"` is one order per unit, and the orders may go in different messages.
 
+Engine limits (Recoil 2026.09.03): a Lua message holds at most 65,528 bytes, and a longer one raises a Lua error and is not sent; the largest message the format allows (20 groups of 255 parameters and 255 units) is 30,816 bytes. Unit IDs are below 32,000, so the group marker 65535 is never a unit. The server takes about 32 KB per loop from each player and delays the rest: the AIs hosted by one player share that.
+
 **Perception** is up to the AI. `game` does not filter: `GetEnemies()` returns every enemy unit. An AI that should see only what its ally team sees keeps track of it from the line of sight and radar events. The framework offers a small module for this, `PerceptionHandler` (see [Units known to an AI](#how-an-ai-runs-in-a-game)); an AI can use it, write its own, or cheat. The example AI uses it: `AttackHandler` attacks only enemies in line of sight.
 
 **Numbers.** Lua numbers in Recoil are 32-bit floats: integers are exact only up to 2^24 (16,777,216). Keep counters and IDs below that, and avoid arithmetic on large integers such as hashes.
@@ -429,7 +439,7 @@ The map can draw shapes for debugging, shown by the `shard_help_draw` widget: `D
 
 ## How to debug
 
-**Experimental.** Two switches, both constants at the top of their file in `luarules/gadgets/ai/shard_runtime/loader/`, on today. They are not settings: change the file and restart the game.
+**Experimental.** Four switches, constants at the top of their file, all on during development (`timers.lua`, `memstats.lua`, `teamstats.lua` in `luarules/gadgets/ai/shard_runtime/loader/`; `SHARD_DEBUG_UNIT` in `shard_runtime/unit.lua`). They are not settings: change the file and restart the game.
 
 **Timers** (`timers.lua`, `TIMERS_ON`). Every call the runtime makes into a module (`Init`, `Update`, every event) and into a behaviour (`Update`, `Activate`, every event) is timed. A call longer than `SPIKE_MS` (10 ms) writes one line to the infolog:
 
@@ -460,13 +470,15 @@ Times in ms; `spikes` counts the calls above `SPIKE_MS`. To find the worst calls
 
 A step of the garbage collector in the middle of a frame lowers that frame's figure, even below zero. At shutdown, `Shard memory record:` gives the peak heap, in KB, whatever the switch.
 
-**Team stats** (`teamstats.lua`, `SHARD_TEAM_STATS`, off). Once a minute of game, one line per team but Gaia, whoever plays it (a Lua AI, a native AI or a human), from the engine's statistics history. The values are totals since the start:
+**Team stats** (`teamstats.lua`, `SHARD_TEAM_STATS`, on). Once a minute of game, one line per team but Gaia, whoever plays it (a Lua AI, a native AI or a human), from the engine's statistics history. The values are totals since the start:
 
 ```
 [Shard stats] f=27000 team=0 ally=0 ai=STAI metal=+21598/-21544 energy=+356560/-327316 dmg=32610/42155 units=197/81/14
 ```
 
 `metal` and `energy` are produced/used, `dmg` dealt/received, `units` produced/died/killed. `GameOver` (or `Shutdown`) writes `[Shard stats] summary` and the same lines once. The engine adds a sample every 450 frames (15 s).
+
+**Dead units** (`unit.lua`, `SHARD_DEBUG_UNIT`). `[Shard debug] OwnerDead error: frame= unit= name= behaviour= error=` when a behaviour's `OwnerDead` fails; `[Shard debug] dead unit got UnitDead: frame= unit= event_unit=` once per pair when a dead `Unit` is told of another death. Each `OwnerDead` runs in its own protected call for now, so one error does not skip the others; the first time an error happens, `[Shard unit] error in OwnerDead of <behaviour>: <traceback>` is written whatever the switch.
 
 ## Testing
 

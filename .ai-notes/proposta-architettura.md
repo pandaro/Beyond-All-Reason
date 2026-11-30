@@ -17,7 +17,7 @@ L'organizzazione in tre ambiti (globale, ally team, team) elimina il lavoro ripe
 | 5 | I file di ogni tipo di AI si caricano in un ambiente proprio; `ai`, `game`, `map` e `shard_include` restano, impostati da `Prepare()` come oggi | classi globali sovrascritte fra AI di tipo diverso |
 | 6 | I callback arrivano solo ai moduli e ai behaviour che li implementano, e solo per l'ambito che li riguarda | broadcast di ogni evento a ogni AI e a ogni modulo |
 | 7 | Lo scheduler di STAI (`SchedulerHST`) entra nel runtime, con un budget per frame | `Update` chiamato a ogni frame anche fuori turno; GC completa forzata |
-| 8 | `game` e `map` filtrano i nemici secondo la percezione dell'ally team, `fair` per default<br>**Decisione del 24 novembre 2026 (utente):** il framework non filtra. Consegna gli eventi LOS/radar e offre un modulo elementare, `PerceptionHandler` in `shard_runtime/` (ambito `ally`, tabelle `los` e `radar`, `Sees`, `OnRadar`), che ogni AI include, sostituisce o ignora; un'AI che bara è ammessa. `game:GetEnemies()` resta onnisciente. Shard usa il modulo (T12). | AI onnisciente; LOS/radar ricalcolati da ogni AI |
+| 8 | `game` e `map` filtrano i nemici secondo la percezione dell'ally team, `fair` per default **Decisione del 24 novembre 2026 (utente):** il framework non filtra. Consegna gli eventi LOS/radar e offre un modulo elementare, `PerceptionHandler` in `shard_runtime/` (ambito `ally`, tabelle `los` e `radar`, `Sees`, `OnRadar`), che ogni AI include, sostituisce o ignora; un'AI che bara è ammessa. `game:GetEnemies()` resta onnisciente. Shard usa il modulo (T12). | AI onnisciente; LOS/radar ricalcolati da ogni AI |
 | 9 | I comandi di `ShardUnit` (`Move`, `Build`, `Attack`…) e `game:GiveOrder` tornano a funzionare sopra una coda binaria, un messaggio per frame | comandi di `ShardUnit` disattivati; una stringa di testo per ogni ordine |
 | 10 | `map:GetMetalSpots()` restituisce i metal spot già calcolati da BAR | metal spot ricalcolati per ogni AI con un algoritmo difettoso |
 
@@ -442,6 +442,10 @@ Lo scheduler è quello di STAI (`SchedulerHST`): turni a rotazione fra moduli e 
 5. Ripresa dei lavori lunghi finché resta budget.
 6. Ciò che non entra riprende al frame dopo, dal punto in cui la rotazione si era fermata: nessun turno salta.
 
+**Decisione del 24 nov 2026 (utente), sostituisce il budget qui sotto.** Niente budget di tempo: lo scheduler di base fa un turno per frame, «se finisce finisce». Il framework offre una base semplice e intuitiva; chi vuole uno scheduler diverso se lo scrive nella sua AI. Regola: se la classe dell'AI dichiara le liste `MScheduler`/`BScheduler`, i moduli elencati girano a turni, chiamati direttamente (uno scheduler per client, solo fra le AI ospitate lì); i moduli non elencati ricevono `Update` a ogni frame. Senza liste, `Update` a tutti a ogni frame, come nel vecchio Shard. STAI tiene le liste dentro il suo `SchedulerHST`, quindi per lei la base resta fuori e nulla cambia. Il paragrafo sul budget qui sotto resta come storia della proposta.
+
+**Appunto del 24 nov 2026: adeguare STAI allo scheduler di base** (porting di STAI, non ora). Spostare `MScheduler`/`BScheduler` da `SchedulerHST` alla classe di STAI e togliere `SchedulerHST`: così STAI smette di ricevere `Update` a vuoto in tutti i moduli e i turni contano solo i team ospitati sul client. I controlli «è il mio turno?» nei moduli diventano inutili ma restano compatibili, perché il framework aggiorna `moduleTeam`/`moduleUpdate`.
+
 **Misura del budget.** Nell'unsynced il tempo si legge con `Spring.GetTimerMicros()` dopo ogni turno e dopo ogni `yield`; il budget proposto è 1.000 µs per AI per frame, configurabile nella classe dell'AI (`STAI.budgetMicros`). Con budget zero si torna al comportamento di STAI: un turno per frame. Nel synced i timer non esistono: ogni turno conta come un'unità di lavoro e il budget è un numero fisso di unità, deterministico su tutti i client.
 
 **Sfasamento.** La rotazione distribuisce già il lavoro: lo stesso modulo di AI diverse non cade nello stesso frame, e dopo un turno che esaurisce il budget il frame si chiude.
@@ -536,6 +540,8 @@ Gli ordini si danno come in Shard e in STAI: con i metodi di `ShardUnit` (`unit:
 
 **Tetto agli ordini per frame.** Ogni ordine costa all'engine circa 4,2 µs su ogni client (fase 0). L'outbox applica quindi un tetto di ordini per frame per AI (proposta: 25 in media, circa 0,1 ms per client, configurabile): gli ordini oltre il tetto restano in coda con priorità (reazioni di combattimento prima, riposizionamenti dopo) e partono nei frame successivi. Un ordine ancora in coda per un'unità che ne riceve uno nuovo senza `shift` viene sostituito, quindi la coda non cresce senza limite.
 
+**Decisione del 30 novembre 2026 (utente), T22.** Il gruppo resta segnato dall'`unitID` `65535` (niente byte di tipo): l'engine limita un messaggio Lua a 65.528 byte (oltre: errore Lua, non parte niente); il caso peggiore del codec (20 record da 255 parametri e 255 unità) è 30.816 byte e passa identico; `MAX_UNITS = 32000`, quindi `65535` non è mai un'unità. Tetti: 20 ordini per messaggio, 255 unità per gruppo.
+
 ### Formato del messaggio (versione 1)
 
 ```
@@ -588,6 +594,8 @@ Il relay può restituire all'host il numero di ordini scartati tramite `SendToUn
 ## Unità e behaviour
 
 Il modello resta quello di Shard: un oggetto `Unit` per ogni unità propria, con i behaviour che sceglie la `BehaviourFactory` dell'AI, ed elezione per priorità con `Unit:ElectBehaviour()`. Cambiano tre cose: il gestore delle unità (`UnitHST` in STAI, `UnitHandler` nell'AI d'esempio) passa nel runtime come `UnitHandler`; gli eventi arrivano per ID solo ai behaviour che li ridefiniscono; l'elezione fa quello che dice il suo commento.
+
+**Decisione del 30 novembre 2026 (utente), T24.** `UnitHandler` è un modulo facoltativo del runtime (`shard_runtime/unithandler.lua`, ambito `team`), sul modello di `UnitHST`: un `Unit` solo per le unità del proprio team; ogni evento solo all'unità interessata (niente broadcast a tutte le unità); un'unità morta non si ricrea (segno `destroyed` del loader). Quali unità ricevono behaviour lo decide solo la `BehaviourFactory` dell'AI: la lista fissa `inactive` di Shard va nella sua factory. STAI tiene `UnitHST` come sottoclasse di `UnitHandler`, con la sola cache delle posizioni.
 
 &#91;embedded content: stati di un'unità · 4 stati, attivazione al frame dopo l'elezione\]
 
@@ -952,6 +960,8 @@ Media, 99° percentile e massimo dei ms per frame dell'AI sull'host; ms per fram
 
 ## Roadmap a fasi
 
+**Stato al 30 novembre 2026 (decisione dell'utente).** Framework fino a T24 (`UnitHandler` nel runtime), poi pulizia (T25) e controlli della CI di BAR in locale (T26). Dopo si lavora su STAI, in modo deciso: potrebbe chiedere altro lavoro sul framework. Tutto ciò che riguarda il rapporto con BAR (branch pulito, PR, prove per `AI_POLICY.md`, guida in `luarules/gadgets/ai/README.md`, chiamate protette temporanee di T21) e lo Shard di esempio è **in attesa** finché il framework non è chiuso con certezza.
+
 Il lavoro procede in sei fasi senza date, ognuna chiusa da un criterio verificabile: si passa alla successiva solo quando il criterio è soddisfatto. La fase 0 viene prima di qualunque codice del framework perché può cambiare le soglie e alcune scelte.
 
 &#91;embedded content: roadmap · 6 fasi, ognuna con un criterio d'uscita\]
@@ -959,6 +969,15 @@ Il lavoro procede in sei fasi senza date, ognuna chiusa da un criterio verificab
 I numeri dei criteri (costo a vuoto, 8 vittorie su 10) sono proposte da confermare dopo la fase 0, come tutte le soglie del documento.
 
 **Stato al 23 nov 2026.** La fase 0 è chiusa: costi delle chiamate, relay, varianti, `AllowCommand`, BARb e SimpleAI, garbage collection. Manca solo la latenza in multiplayer, che si misura prima di scegliere il default synced o unsynced. La fase 1 non ne dipende, perché il runtime è lo stesso nei due modi e cambia solo il lato di `AILoader.lua` che lo ospita. Le nuove soglie (media ≤ 0,2 ms, p99 ≤ 1 ms, ≤ 25 ordini per frame) sono nella tabella dei requisiti.
+
+**Appunto del 23 nov 2026: banco di prova intensivo ed estensivo.** L'utente vorrà, con calma, un sistema da definire insieme per far girare molte partite headless (mappe, avversari, numero di AI e durate diversi) e raccogliere dati per il debug e per migliorare le AI: errori, contatori del relay, crescita di unità e risorse, tempi per frame. Per ora è prematuro. Il punto di partenza sono gli strumenti di T5a e T5c in `.ai-notes/tools/` (`run_engine_tests.sh`, `run_engine_game.sh` e il gadget di controllo): da tenere generali, perché diventeranno la base di quel sistema.
+
+**Appunto del 24 nov 2026: riordinare `ShardAILoader.lua`.** L'utente l'ha letto e lo trova convoluto: funziona, ma va reso ordinato e leggibile, non solo funzionante. Non si riscrive da capo: si riordina il codice che c'è. Da progettare insieme dopo T6, prima di aggiungere scheduler e percezione (che lo farebbero crescere ancora). Idee da discutere, nessuna decisa:
+
+- il gadget resta sottile: rilevamento delle AI, call-in dell'engine e poco altro; la logica passa a file del runtime con un compito ciascuno (registro degli host e relay nel lato synced; caricamento dei tipi e degli oggetti, consegna degli eventi, tabelle di unità e coda delle unità morte nel lato unsynced);
+- un ordine fisso delle sezioni dentro ogni file (costanti, stato, funzioni locali, call-in), uguale nei due lati;
+- le parti provvisorie (eventi a tutti, tabelle onniscienti, `Update` a ogni frame) raccolte in un punto solo, così chi le sostituisce le trova insieme;
+- stile dell'utente: funzioni piccole e riutilizzabili, composte in funzioni più grandi («macro») che si leggono come una sequenza di passi; quello che oggi è convoluto è l'ordine e la collocazione, non la dimensione delle funzioni.
 
 ## Rischi e questioni aperte
 
@@ -999,6 +1018,8 @@ Un rischio in più introdotto dagli ambiti: con un host per ally team, il client
 - Scenario ideale: se qualcuno carica 8 STAI nella stessa alleanza, a comandarle è in realtà sempre la stessa AI. Un solo cervello decide per tutti i team dell'alleanza; i team restano solo i proprietari delle unità. È il passo naturale dopo gli ambiti: quasi tutti i moduli diventano d'ally team.
 - Da verificare: se e come BARb riduce i «cervelli» quando ne vengono inseriti troppi.
 - Resta aperto il caso FFA: ogni AI è in un'alleanza diversa e non c'è nulla da condividere. Va deciso cosa succede alle AI oltre il massimo consentito.
+
+**Decisione del 30 novembre 2026 (utente).** `maxInstances` è un numero del framework, per partita: `MAX_INSTANCES_PER_AI_TYPE = 4` in `loader/admission.lua` (i primi 4 team per tipo, per ID); per gli stress test si alza a mano nel codice.
 
 ## Fonti e riferimenti nel codice
 

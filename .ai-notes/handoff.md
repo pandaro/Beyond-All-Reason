@@ -21,43 +21,23 @@
 
 ## Compito attuale
 
-### T24 — `UnitHandler` nel framework, sul modello di `UnitHST` (impegno **high**, modello **Sonnet 5.5**)
+### T25 — pulizia del framework (impegno **medium**, modello **Sonnet 5.5**)
 
-(Testo di T23: `git show 7fb13f61:.ai-notes/handoff.md`.)
+(Testo di T24: `git show 1bd5792f:.ai-notes/handoff.md`.)
 
-Prima di tutto: `git branch --show-current` deve dire `shardST1`. Leggi lo stile di STAI (`.ai-notes/stai/nuovo-stai.md` §7) prima di toccare STAI; il codice tolto va in `.ai-notes/stai/codice-tolto.md`. Tre commit separati: «Shard unithandler: …» (framework), «Shard example: …» (`Shard/`), «STAI unithst: …».
+Prima di tutto: `git branch --show-current` deve dire `shardST1`.
 
-**Oggi**: `Shard/unithandler.lua` (AI di esempio) e `STAI/unithst.lua` creano un `Unit` (`shard_runtime/unit.lua`) per le unità, gli danno i behaviour con la `BehaviourFactory` dell'AI e gli passano gli eventi. Shard ha una lista fissa `inactive` (edifici `arm`/`cor` senza behaviour) e manda gli eventi di ogni unità a **tutte** le unità attive; `UnitHST` li manda solo all'unità interessata, aggiorna a ogni `Update` la cache `x, y, z` di `unit:Internal()` e **non ha un controllo sui morti**: un evento che arriva dopo `UnitDead` fa ricreare l'unità con i behaviour (ipotesi del coordinatore, dalla lettura: può lasciare in `buildingshst.roles` un costruttore che non riceverà più `OwnerDead`, cioè il crash di `RaidHST`).
-
-**Decisioni dell'utente (30 novembre 2026)**
-- a) niente broadcast: un evento va **solo** all'unità interessata;
-- b) un `Unit` **solo per le unità del proprio team** (`engineUnit:Team() == self.game:GetTeamID()`); per le altre non si crea niente;
-- c) la cache delle posizioni resta in STAI;
-- d) la lista `inactive` va nella `BehaviourFactory` di Shard.
-
-**Cosa fare**
-1. **Framework**: `luarules/gadgets/ai/shard_runtime/unithandler.lua`, classe `UnitHandler` (`class(Module)`, `Name()` «UnitHandler», `Scope()` «team»), modulo **facoltativo** come `perceptionhandler.lua`, caricato nello stesso modo. Sul modello di `UnitHST`:
-   - `Init`: tabella delle unità e `BehaviourFactory` dell'AI (come oggi);
-   - `Update`: `Update` delle unità con behaviour;
-   - `GameEnd`, `UnitCreated`, `UnitBuilt`, `UnitDead`, `UnitIdle`, `UnitDamaged`: solo all'unità interessata, se è nostra; `UnitDead` toglie l'unità dalla tabella;
-   - **un'unità morta non si ricrea**: si usa il segno `destroyed` che il loader mette già sulle unità morte (`loader/unitregistry.lua`, `UnitDied`); verifica in che ordine il loader segna `destroyed` e consegna `UnitDead`, così che `OwnerDead` arrivi comunque all'unità che muore. Nessun elenco dei morti a parte;
-   - quali unità hanno behaviour lo decide solo la `BehaviourFactory`: un'unità senza behaviour non riceve `Update`;
-   - funzioni piccole, commenti in inglese, nessuna allocazione nei percorsi di ogni frame.
-   Con a) il ramo `else` di `Unit:UnitDead` non è più raggiunto dal framework: **lascialo com'è** (con il controllo di T21), scrivilo nei risultati.
-2. **Shard di esempio**: usa il `UnitHandler` del framework; `Shard/unithandler.lua` si toglie; la lista `inactive` va nella `BehaviourFactory` di Shard (un'unità della lista non riceve behaviour). Shard deve giocare come prima (non costruisce mex, non attacca: va bene).
-3. **STAI**: `UnitHST = class(UnitHandler)`, stesso `Name()` e `internalName()`; tiene **solo** la cache delle posizioni (`Update` che aggiorna `x, y, z` e poi chiama quello del framework, o l'equivalente più semplice). Tutto il resto viene dal framework. Controlla chi usa `UnitHST`/`UnitHandler` in STAI (per esempio `STAI/test.lua`).
-4. **Guida**: non toccare `.ai-notes/drafts/README.md` (la aggiorna il coordinatore); nei risultati scrivi in poche righe come si usa il modulo.
-
-**Prove**
-- Spec (`lx test`) e `run_engine_tests.sh`: evento dopo `UnitDead` (nessun `Unit` ricreato, nessun behaviour nuovo); unità non nostra (nessun `Unit`); unità senza behaviour (nessun `Update`); `OwnerDead` arriva all'unità che muore.
-- StyLua 2.5.2 ed EmmyLua 0.24.0 sui file toccati.
-- Partite con `run_engine_game.sh`: `f_stai_vs_barb.txt` completa (tetto 40 minuti) e 5 minuti di Shard (`d_shard_vs_simpleai.txt`). Nei risultati: vincitore e minuto, errori `[AI Loader]`, righe `[Shard debug]`, tempi di `UnitHandler` confrontati con T23 (`calls`, `max`, `sum`).
-
-**Fuori dal compito**: l'errore di `STAI/cleanhst.lua:28` visto in T23 non si tocca.
+Solo framework (`shard_runtime/`, `ShardAILoader.lua`); STAI e `Shard/` non si toccano; commit «Shard …».
+1. `shard_runtime/unit.lua`: codice morto (`if tracy and not tracy`, i `tracyZoneBeginMem`/`tracyZoneEndMem` vuoti e le loro chiamate, `logRAM`/`lastGCinfo`, i 2 errori EmmyLua). Le righe di debug commentate restano (stile dell'utente). Il blocco `TEMPORARY (T21)` e `SHARD_DEBUG_UNIT` restano.
+2. `shard_runtime/spring_lua/unit.lua:220` (`FIXME: Why am I receiving 0 count?`): capire, correggere o spiegare in un commento.
+3. `shard_runtime/shard_null/game.lua:33, 37` (`@TODO: Implement core lua IO`): implementare se serve ai test, altrimenti un commento che dice che `shard_null` non lo fa.
+4. EmmyLua 0.24.0: elenco degli errori e dei warning nei file del framework (non di STAI né di Shard), corretti; quelli di STAI e Shard solo contati nei risultati.
+5. Altro codice morto o duplicato trovato nel framework: elencalo nei risultati, togli solo ciò che è chiaramente morto.
+6. Prove: `lx test`, `run_engine_tests.sh`, StyLua, EmmyLua; una partita `f_stai_vs_barb.txt` (tetto 40 minuti): nessun errore nuovo.
 
 ## Risultati
 
-### T24 (agente locale, 30 novembre 2026)
+### T24 (agente locale, 30 novembre 2026) — verificato dal coordinatore (cambio a `spring_lua/shard.lua` non nominato dal compito: giustificato dalla prova nell'engine, **da confermare dall'utente**)
 
 **Fatto**: `UnitHandler` nel runtime (`shard_runtime/unithandler.lua`); Shard lo usa; `UnitHST = class(UnitHandler)` con la sola cache delle posizioni.
 

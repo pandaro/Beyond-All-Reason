@@ -124,7 +124,8 @@ Claude-Session: <link della sessione>
 | T21 | verificato (30 novembre): `MAX_INSTANCES_PER_AI_TYPE = 4` e `SHARD_TEAM_STATS` acceso nel codice; `Unit:UnitDead` (errore in un `OwnerDead`, unità morta che riceve eventi) con debug e chiamate protette **temporanee** |
 | T22 | verificato (30 novembre): limite dell'engine 65.528 byte per messaggio Lua (oltre: errore Lua, niente parte); caso peggiore del codec 30.816 byte, passa identico; `MAX_UNITS = 32000`, `65535` mai un'unità; banda del server per l'host: picco 32 KiB per giro, poi i pacchetti aspettano (quota di tutte le AI dell'host). Consiglio dell'esecutore: tenere `65535`. **Deciso: si tiene `65535`** |
 | T23 | verificato (30 novembre): `run_engine_game.sh` in diretta (`-T`, `-a`, `-g`), riepilogo con vincitore e minuto, il gadget chiude l'engine a `GameOver`; startscript `f_stai_vs_barb.txt` (1v1) e `g_2stai_vs_2barb.txt` (2v2). Partita F: vince BARb al minuto 39,6 |
-| T24 | in corso (30 novembre): `UnitHandler` nel framework sul modello di `UnitHST` (decisioni a–d dell'utente), Shard e STAI lo usano |
+| T24 | verificato (30 novembre): `shard_runtime/unithandler.lua` (Unit solo per il proprio team, eventi solo all'unità interessata, unità `destroyed` mai ricreate); Shard lo usa (lista `inactive` nella sua factory); `UnitHST = class(UnitHandler)` con la sola cache delle posizioni. In più `spring_lua/shard.lua`: un'unità che muore resta quella segnata `destroyed` finché l'engine la dà per morta (da confermare dall'utente). Ipotesi del coordinatore su `RaidHST` non riprodotta. Partita F: vince BARb al minuto 36,2; `UnitHandler` `sum` 3.522 ms (T23: 9.439) |
+| T25 | in corso (30 novembre): pulizia del framework |
 
 **Stato (28 novembre 2026)**: tutto su `shardST1`. Framework T1–T20 verificati (T17 timer `[Shard timer]`, T18 campo `kb=`, T20 righe `[Shard stats]`); `ShardMemStats` acceso da codice, `SHARD_TEAM_STATS` spento. Porting di STAI chiuso (S1–S27). T19 chiuso a metà e tenuto nel codice. **Nessun compito in corso; il prossimo sarà T21** (candidato: crash di `RaidHST`, «Da fare» punto 6). Domande aperte all'utente: T21 subito o dopo il rifacimento; `AttackHST` dentro il rifacimento del combattimento; criterio per «battere Barb».
 
@@ -180,20 +181,25 @@ Claude-Session: <link della sessione>
 10. **`UnitHandler` sul modello di `UnitHST`** (ok dell'utente, 30 novembre 2026): T24. Decisioni dell'utente: a) niente broadcast degli eventi, solo all'unità interessata; b) `Unit` solo per le unità del proprio team; c) cache delle posizioni in STAI (`UnitHST` sottoclasse); d) lista `inactive` nella `BehaviourFactory` di Shard. Ipotesi del coordinatore: `UnitHST` ricrea un'unità morta se arriva un evento dopo `UnitDead`, possibile causa del crash di `RaidHST`.
 11. **Errore di `STAI/cleanhst.lua:28`** (visto in T23, partita F, frame 71240, una volta a fine partita): in `CleanHST:UnitDead` `GetUnitByID` del pulitore (`self.dirt[unit:ID()]`) restituisce `nil` e la riga dopo lo usa (`attempt to index local 'executer'`). Ipotesi dell'esecutore: il pulitore è morto prima dell'unità da pulire e la voce in `dirt` è rimasta. **Solo registrato** (utente, 30 novembre): non occuparsene ora.
 
+**Piano deciso dall'utente (30 novembre 2026)**: si arriva a T26 sul framework e si riesporta il documento di progetto (fatto il 30 novembre, con le decisioni di T22, T24 e lo stato). Poi **si passa a STAI**, lavorando in modo deciso: STAI potrebbe chiedere altro lavoro sul framework. **In attesa**, finché il framework non è chiuso con certezza: tutto il rapporto con BAR (branch pulito, PR, prove per `AI_POLICY.md`, guida in `luarules/gadgets/ai/README.md`, chiamate protette temporanee di T21, interruttori di debug spenti) e lo Shard di esempio.
+
 **Compiti preparati (30 novembre 2026, da copiare in `handoff.md` quando tocca)**
 
-*T22 — `ordercodec`: limiti dell'engine per messaggio e ID di unità (Sonnet 5.5, impegno medium).* Nessuna modifica al codec.
-1. Sorgente di Recoil della versione in uso (`~/.spring/engine/<ultima>`; il sorgente si legge da GitHub, `beyond-all-reason/RecoilEngine`, al tag o commit di quella versione): lunghezza massima di un messaggio di `Spring.SendLuaRulesMsg` lungo tutto il percorso (`LuaUnsyncedCtrl` → protocollo di rete → `RecvLuaMsg` synced); cosa succede oltre il limite (errore, troncamento, scarto silenzioso); limiti di banda o di frequenza per i messaggi Lua di un giocatore. File e righe del sorgente per ogni risposta.
-2. ID di unità massimo possibile (`maxUnits`, `MAX_UNITS`): conferma che `65535` non è mai un'unità e che U16 basta.
-3. Test con l'engine (`run_engine_tests.sh`): il caso peggiore del codec (20 record da 255 parametri e 255 unità, circa 30,8 KB) passa dal relay e si decodifica identico; un messaggio costruito a mano oltre il limite dell'engine, per vedere cosa succede.
-4. Risultati: tabella dei limiti, consiglio motivato fra `65535` e byte di tipo. I test nuovi in un commit «Shard ordercodec: …» se sono puliti.
+*T25 — pulizia del framework (Sonnet 5.5, impegno medium).* Solo framework (`shard_runtime/`, `ShardAILoader.lua`); STAI e `Shard/` non si toccano; commit «Shard …».
+1. `shard_runtime/unit.lua`: codice morto (`if tracy and not tracy`, i `tracyZoneBeginMem`/`tracyZoneEndMem` vuoti e le loro chiamate, `logRAM`/`lastGCinfo`, i 2 errori EmmyLua). Le righe di debug commentate restano (stile dell'utente). Il blocco `TEMPORARY (T21)` e `SHARD_DEBUG_UNIT` restano.
+2. `shard_runtime/spring_lua/unit.lua:220` (`FIXME: Why am I receiving 0 count?`): capire, correggere o spiegare in un commento.
+3. `shard_runtime/shard_null/game.lua:33, 37` (`@TODO: Implement core lua IO`): implementare se serve ai test, altrimenti un commento che dice che `shard_null` non lo fa.
+4. EmmyLua 0.24.0: elenco degli errori e dei warning nei file del framework (non di STAI né di Shard), corretti; quelli di STAI e Shard solo contati nei risultati.
+5. Altro codice morto o duplicato trovato nel framework: elencalo nei risultati, togli solo ciò che è chiaramente morto.
+6. Prove: `lx test`, `run_engine_tests.sh`, StyLua, EmmyLua; una partita `f_stai_vs_barb.txt` (tetto 40 minuti): nessun errore nuovo.
 
-*T23 — debug in diretta nel terminale (Sonnet 5.5, impegno low).* Solo `.ai-notes/tools/` (`git add -f`); framework e STAI non si toccano.
-1. `run_engine_game.sh`: durante la partita stampa nel terminale le righe che contano mentre arrivano (dall'infolog o dalla console, senza attendere la fine): `[SHARD-GAME]`, `[AI Loader]`, `[Shard debug]`, `[Shard stats]`, `[Shard timer]` per intero, errori; senza il timestamp `[t=…]`, con il frame. Colori solo se l'uscita è un terminale: errori rossi, `[Shard debug]` gialli, `[Shard timer]` ciano.
-2. Opzioni: una per non stampare le righe `[Shard timer]` (solo il conteggio), una per vedere tutto senza filtro, una per un filtro aggiuntivo (regex).
-3. Riepilogo a fine partita: stato d'uscita e durata, numero di righe per prefisso, riepilogo errori di `[AI Loader]`, riepilogo dei timer, ultima riga `[Shard stats]` per ogni team.
-4. Startscript con Barb in `startscripts/`, partendo da quello che l'utente usa in SkyLobby (`startscripts/ref_skylobby_stai_vs_barb.txt`: 1v1, BARb `stable` team 0, STAI team 1, entrambi Cortex, Comet Catcher Remake 1.8, `deathmode=com`, modoptions di una partita classificata): `f_stai_vs_barb.txt` (1v1) e `g_2stai_vs_2barb.txt` (2v2). Per la velocità non esiste `MaxSpeed` nei modoptions: si usa come in A `debugcommands=1:cheat|2:setmaxspeed 100|3:setminspeed 100|@QUIT_FRAME@:quitforce`. Tenere `deathmode=com` (la partita finisce da sola) con `quitforce` come tetto di tempo; il riepilogo dice chi ha vinto e a che minuto. Se T21 ha già creato uno startscript con Barb, partire da quello e allinearlo.
-5. Prova: 5 minuti con lo startscript A e con quello 1v1 contro Barb; nei risultati un estratto dell'output.
+*T26 — controlli della CI di BAR in locale (Sonnet 5.5, impegno medium).* Come girano in `.github/workflows/`, sul diff fra `shardST1` e la sua base su `master`:
+1. `format_check.yml`: StyLua 2.5.2 sulle righe cambiate;
+2. `lint.yml`: luacheck 1.2.0 sulle righe cambiate, con `.luacheckrc`;
+3. `test_unit.yml`: `lx --lua-version 5.1 test`, **anche in ordine di file inverso** come fa la CI;
+4. `type_check.yml`: EmmyLua 0.24.0, diagnostiche nuove rispetto alla base;
+5. `test_integration.yml`: il runner headless di BAR (`tools/headless_testing/`, senza Docker, come in `CLAUDE.local.md`), per vedere che i nostri `luaui/Tests/shard/*` non rompono la sua suite.
+Correggi solo il framework (commit «Shard …»); per STAI e `Shard/` un elenco nei risultati, file e riga, senza toccarli. Risultati: una tabella per controllo, passa/non passa, e cosa resta.
 
 **STAI: osservazioni e idee dalle run dell'utente (26–27 novembre 2026)**
 
