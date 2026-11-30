@@ -21,7 +21,37 @@
 
 ## Compito attuale
 
-Nessuno. T20 verificato il 26 novembre 2026 (testo del compito: `git show 21dc0a4cb2:.ai-notes/handoff.md`; risultati sotto). Il prossimo è T21.
+### T21 — `maxInstances` 4, statistiche dei team accese, `Unit:UnitDead` robusto con debug (impegno **medium**, modello **Sonnet 5.5**)
+
+(Testo di T20: `git show 21dc0a4cb2:.ai-notes/handoff.md`.)
+
+**Prima di tutto**: controlla di essere su `shardST1` (`git branch --show-current`). Nella copia di lavoro ci sono tre file modificati e non committati: `luarules/gadgets/ai/STAI/maphst.lua` (dell'utente: **non toccarlo e non committarlo**), `loader/admission.lua` e `loader/teamstats.lua` (vanno nella parte A). Niente `git add -A` né `git commit -a`: aggiungi i file per nome.
+
+**A. Due valori del framework** (commit a parte, «Shard admission, teamstats: …»)
+- `luarules/gadgets/ai/shard_runtime/loader/admission.lua`: `MAX_INSTANCES_PER_AI_TYPE = 4` (già cambiato a mano dall'utente). Aggiorna il commento in testa se dice un numero; aggiungi una riga che spiega che per gli stress test il valore si alza a mano qui.
+- `loader/teamstats.lua`: `SHARD_TEAM_STATS = true` (già cambiato dall'utente).
+- Controlla con `git diff` che le due modifiche siano solo queste.
+
+**B. `Unit:UnitDead`** (`luarules/gadgets/ai/shard_runtime/unit.lua`, circa riga 201; commit a parte, «Shard unit: …»)
+
+Difetti trovati dal coordinatore (lettura del codice, non ancora visti in partita):
+1. Ramo della propria morte: i behaviour ricevono `OwnerDead` in un ciclo. La chiamata protetta del loader (`xpcall` in `loader/delivery.lua`) avvolge tutto l'evento, quindi un errore in un `OwnerDead` salta gli `OwnerDead` successivi e lascia `self.behaviours` pieno.
+2. Ramo `else` (morte di un'altra unità): `pairs(self.behaviours)` senza controllo; se un oggetto `Unit` la cui unità è già morta (`self.behaviours == nil`) riceve `UnitDead`, `pairs(nil)` dà errore. Da capire se succede.
+
+Cosa fare:
+- Ramo della propria morte: ogni `OwnerDead` in una chiamata protetta **a parte** (`xpcall` con traceback); un errore si scrive e il ciclo prosegue; alla fine `self.behaviours = nil` sempre. **Queste chiamate protette sono temporanee** (richiesta dell'utente): segnale con un commento in inglese tipo `-- TEMPORARY (T21): remove when the framework work is done`, in un punto solo e facile da togliere. Tieni i timer `BeginBehaviour`/`EndBehaviour` come sono.
+- Ramo `else`: se `self.behaviours` è `nil`, esci senza errore (questo controllo resta, non è temporaneo).
+- **Debug** (acceso per ora, come gli altri interruttori; costante in testa al file, stile `SHARD_MEM_STATS`, con commento che dice come spegnerlo): una riga in infolog con prefisso `[Shard debug]`
+  - quando un `OwnerDead` dà errore: frame, `engineID`, nome dell'unità se c'è, nome del behaviour, testo dell'errore (prima riga);
+  - quando un'unità già morta riceve `UnitDead` (caso 2): frame, `engineID` dell'unità morta, `engineID` dell'unità dell'evento. Una riga per coppia al massimo, o un contatore con riepilogo a fine partita se le righe sono troppe: scegli tu e spiega perché.
+- Niente nuovi globali; nessuna allocazione di tabelle nel percorso normale (senza errori).
+
+**C. Prove**
+- `run_engine_tests.sh`: aggiungi un test con `shard_null` in cui un behaviour ha un `OwnerDead` che dà errore e uno successivo no: il secondo deve ricevere `OwnerDead`, `self.behaviours` dev'essere `nil`, la riga `[Shard debug]` dev'esserci. Un secondo test per il caso 2 (unità morta che riceve `UnitDead`: nessun errore).
+- StyLua 2.5.2 ed EmmyLua 0.24.0 sui file toccati.
+- Una partita con `run_engine_game.sh`: STAI contro Barb (2 STAI e 2 Barb, o l'impostazione più vicina che hai), almeno 30 minuti. Riporta in tabella: righe `[Shard debug]` (quante, di che tipo), errori del riepilogo `[AI Loader]`, se compare ancora l'errore di `RaidHST` (`gridhst.lua:123`).
+
+**Risultati**: in cima a «Risultati», `### T21 (agente locale, <data>)`: cosa hai fatto, i due commit, i numeri della partita, domande. Commit e push su `shardST1`.
 
 ## Risultati
 
