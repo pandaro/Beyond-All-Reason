@@ -1,5 +1,17 @@
 Toolbox = {} --helpers for every scope: no state, no ai, no game
 
+--elmos of water where an amphibious unit counts as submerged: BAR's land units go no deeper (MAX_SHALLOW of gamedata/movedefs.lua)
+local DEEP = 20
+
+Toolbox.LAYERS = { "G", "A", "S" } ---@type string[] surface, air, submerged
+
+function Toolbox.LayerAt(UNIT, depth) --the layer that a unit of type UNIT counts in, where the water is this deep
+	if UNIT.LAYER ~= "X" then
+		return UNIT.LAYER
+	end
+	return depth > DEEP and "S" or "G"
+end
+
 --the only colours of the debug drawings, red, green, blue and alpha: a new one goes here
 ---@type table<string, number[]>
 Toolbox.COLOURS = {

@@ -1,7 +1,12 @@
 SGO = class(ShardAI)
 
 -- the modules and the behaviours that run in turns, one a frame (shard_runtime/loader/scheduler.lua)
-SGO.MScheduler = {}
+SGO.MScheduler = {
+	"EnemyAM",
+	"AlliesAM",
+	"DamageAM",
+	"ScoutedAM",
+}
 
 SGO.BScheduler = {}
 

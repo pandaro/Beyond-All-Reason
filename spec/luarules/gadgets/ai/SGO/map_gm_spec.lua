@@ -74,6 +74,15 @@ local function newSpring(world, testMoveCalls, buildCalls)
 		byID[example.id] = example
 	end
 	return {
+		GetGaiaTeamID = function()
+			return 1
+		end,
+		GetTeamList = function(allyId)
+			return allyId and { 0 } or { 0, 1 }
+		end,
+		GetTeamAllyTeamID = function(teamId)
+			return teamId
+		end,
 		GetGameRulesParam = function(name)
 			local n = string.match(name, "^mex_metal(%d+)$")
 			return n and tonumber(n) * 100
@@ -253,6 +262,18 @@ describe("SGO under shard_null", function()
 		assert.equal(mapgm, ai.mapgm)
 		assert.equal(gridgm, ai.gridgm)
 		assert.same({ "ArmyGM", "global" }, { ai.armygm:Name(), ai.armygm:Scope() })
+		assert.same({}, warnings(recorded.lines))
+	end)
+
+	it("the ally object holds the dynamic grids, and runs them in turns", function()
+		local _, _, ai, recorded = boot({})
+
+		for _, name in ipairs({ "EnemyAM", "AlliesAM", "DamageAM", "ScoutedAM" }) do
+			local module = ai.ally[string.lower(name)]
+			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
+			assert.equal(module, ai[string.lower(name)])
+		end
+		assert.same({ "EnemyAM", "AlliesAM", "DamageAM", "ScoutedAM" }, ai.MScheduler)
 		assert.same({}, warnings(recorded.lines))
 	end)
 end)

@@ -339,6 +339,15 @@ function GridGM:Spread(layer, i, value, range) --add value * max(0, 1 - d / rang
 	end
 end
 
+-- debug drawing
+
+function GridGM:DrawCell(map, i, colour, label, channel) --the cell i, on the map of the module that draws
+	local POS, half = self.CELLS[i].POS, self.gridSizeHalf
+	local corner1 = { x = POS.x - half, z = POS.z - half }
+	local corner2 = { x = POS.x + half, z = POS.z + half }
+	map:DrawRectangle(corner1, corner2, colour, label, true, channel)
+end
+
 -- layers
 
 function GridGM:NewLayer(resetCell) --a sparse layer of data with the index of CELLS, see GridLayer
@@ -353,7 +362,7 @@ end
 
 GridLayer = class(function(layer, resetCell) --the data of one owner over some cells, with the index of CELLS
 	layer.CELLS = {} ---@type table<integer, table> index -> data of the cell, made when needed
-	layer.LIST = {} --the index of the marked cells, in order of arrival
+	layer.LIST = {} ---@type integer[] the index of the marked cells, in order of arrival
 	layer.marked = {} --index -> true for the cells in LIST
 	layer.resetCell = resetCell --the owner's function that clears the data of a cell, optional
 end)

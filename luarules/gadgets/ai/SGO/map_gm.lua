@@ -472,9 +472,5 @@ function MapGM:drawNetworks() --the networks, one channel for every mtype
 end
 
 function MapGM:drawCell(i, colour, label, channel)
-	local grid = self.ai.gridgm
-	local POS, half = grid.CELLS[i].POS, grid.gridSizeHalf
-	local corner1 = { x = POS.x - half, z = POS.z - half }
-	local corner2 = { x = POS.x + half, z = POS.z + half }
-	self.map:DrawRectangle(corner1, corner2, colour, label, true, channel)
+	self.ai.gridgm:DrawCell(self.map, i, colour, label, channel)
 end

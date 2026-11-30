@@ -1,0 +1,202 @@
+-- An ally team object of SGO to run one of its ally modules on: 4 x 3 cells of the real GridGM, invented units, and
+-- the module with its Init done. Everything runs in an environment of its own, so no global of the suite changes.
+local SpecEnv = VFS.Include("spec/support/spec_env.lua")
+
+local ROOT = "luarules/gadgets/ai/"
+
+local SgoAlly = {
+	ALLY = 1, -- the ally team of the object, with teams 1 and 2
+	ENEMY_TEAM = 0, -- in ally team 0
+	GAIA_TEAM = 9, -- in ally team 5
+	LAND = 1, -- cell 1, 1
+	DEEP = 12, -- cell 4, 3: its water is 100 deep
+	SHALLOW = 11, -- cell 4, 2: its water is 20 deep
+}
+
+local ALLY_OF_TEAM = { [0] = 0, [1] = 1, [2] = 1, [9] = 5 }
+
+-- name -> the fields of ArmyGM's UNIT that differ from a ground unit of 100 metal and 500 hp, armed on the ground
+local UNITS = {
+	tank = {},
+	con = { maxRange = 0, RANGE = { G = 0, A = 0, S = 0 }, metalCost = 60 },
+	plane = { LAYER = "A", metalCost = 80 },
+	sub = { LAYER = "S", metalCost = 200 },
+	amphibious = { LAYER = "X", metalCost = 150 },
+	turret = { isImmobile = true, metalCost = 300, RANGE = { G = 500, A = 0, S = 0 } },
+	flak = { isImmobile = true, metalCost = 400, RANGE = { G = 0, A = 900, S = 0 }, maxRange = 900 },
+	lab = { isImmobile = true, isFactory = true, metalCost = 700, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
+	mex = { isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
+	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
+}
+
+local function newDefs()
+	local DEFS, ids = {}, {}
+	for _, name in ipairs({ "tank", "con", "plane", "sub", "amphibious", "turret", "flak", "lab", "mex", "hat" }) do
+		local UNIT = {
+			name = name,
+			defId = #DEFS + 1,
+			LAYER = "G",
+			metalCost = 100,
+			hp = 500,
+			isImmobile = false,
+			isFactory = false,
+			category = "attack",
+			maxRange = 300,
+			RANGE = { G = 300, A = 0, S = 0 },
+		}
+		for field, value in pairs(UNITS[name]) do
+			UNIT[field] = value
+		end
+		DEFS[UNIT.defId], ids[name] = UNIT, UNIT.defId
+	end
+	return DEFS, ids
+end
+
+local function newSpring(world)
+	return {
+		GetGaiaTeamID = function()
+			return SgoAlly.GAIA_TEAM
+		end,
+		GetTeamList = function(allyId)
+			local list = {}
+			for _, teamId in ipairs({ 0, 1, 2, 9 }) do
+				if allyId == nil or ALLY_OF_TEAM[teamId] == allyId then
+					list[#list + 1] = teamId
+				end
+			end
+			return list
+		end,
+		GetTeamAllyTeamID = function(teamId)
+			return ALLY_OF_TEAM[teamId]
+		end,
+		GetTeamUnits = function(teamId)
+			local list = {}
+			for unitID, unit in pairs(world.units) do
+				if unit.team == teamId then
+					list[#list + 1] = unitID
+				end
+			end
+			table.sort(list)
+			return list
+		end,
+		GetUnitDefID = function(unitID)
+			return world.ids[world.units[unitID].name]
+		end,
+		GetUnitPosition = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				return unit.x, unit.y, unit.z
+			end
+		end,
+		GetUnitIsDead = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				return unit.dead == true
+			end
+		end,
+		GetUnitIsBeingBuilt = function(unitID)
+			return world.units[unitID].nanoframe == true
+		end,
+		GetGroundHeight = function()
+			return world.ground
+		end,
+		IsPosInLos = function(x, y, z, allyId)
+			return world.inLos(x, y, z, allyId)
+		end,
+	}
+end
+
+local function newModule(env, world, className)
+	local module = env[className]()
+	module.ai = {
+		allyId = SgoAlly.ALLY,
+		gridgm = world.grid,
+		armygm = { DEFS = world.DEFS },
+		mapgm = { TERRAIN = { DEPTH = world.grid:NewDense() } },
+		Name = function()
+			return "ShardAlly"
+		end,
+		Scope = function()
+			return "ally"
+		end,
+	}
+	module.ai.mapgm.TERRAIN.DEPTH:Set(SgoAlly.DEEP, 100)
+	module.ai.mapgm.TERRAIN.DEPTH:Set(SgoAlly.SHALLOW, 20)
+	module.game = {
+		Frame = function()
+			return world.frame
+		end,
+		SendToConsole = function(_, ...)
+			world.lines[#world.lines + 1] = { ... }
+		end,
+	}
+	module.map = {}
+	for _, name in ipairs({ "DrawRectangle", "EraseAll" }) do
+		module.map[name] = function(_, ...)
+			world.drawings[#world.drawings + 1] = { name, ... }
+		end
+	end
+	module:Init()
+	return module
+end
+
+-- The module of SGO/<file>.lua and its world: world.frame, world.ground (height), world.units, world.inLos, what it
+-- wrote and drew.
+---@return table module
+---@return table world
+function SgoAlly.new(file, className)
+	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {} }
+	world.DEFS, world.ids = newDefs()
+	world.inLos = function()
+		return false
+	end
+	local env = SpecEnv.new({ Spring = newSpring(world) })
+	env.shard_include = function(name)
+		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
+	end
+	for _, name in ipairs({ "class", "aibase", "module" }) do
+		env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
+	end
+	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
+	env.VFS.Include(ROOT .. "SGO/" .. file .. ".lua")
+	world.grid = env.GridGM()
+	world.grid.map = {
+		MapDimensions = function()
+			return { x = 1024 / 8, y = 0, z = 768 / 8 }
+		end,
+		GetGroundHeight = function()
+			return 10
+		end,
+	}
+	world.grid:Init()
+
+	-- a unit in the middle of the cell i, or moved there
+	function world:place(unitID, name, team, i, y)
+		local POS = self.grid.CELLS[i].POS
+		local unit = self.units[unitID] or {}
+		unit.name, unit.team, unit.x, unit.y, unit.z = name, team, POS.x, y or POS.y, POS.z
+		self.units[unitID] = unit
+		return unit
+	end
+
+	-- the unit as the framework gives it in UnitDead and UnitDamaged
+	function world:engineUnit(unitID)
+		return {
+			ID = function()
+				return unitID
+			end,
+			AllyTeam = function()
+				return ALLY_OF_TEAM[self.units[unitID].team]
+			end,
+		}
+	end
+
+	return newModule(env, world, className), world
+end
+
+-- the G, A and S of a table, in a row
+function SgoAlly.gas(LAYERS)
+	return { LAYERS.G, LAYERS.A, LAYERS.S }
+end
+
+return SgoAlly

@@ -1,0 +1,339 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
+
+local ALLY, ENEMY, GAIA, LAND, DEEP = SgoAlly.ALLY, SgoAlly.ENEMY_TEAM, SgoAlly.GAIA_TEAM, SgoAlly.LAND, SgoAlly.DEEP
+local gas = SgoAlly.gas
+
+describe("SGO EnemyAM", function()
+	local enemyam ---@type table
+	local world ---@type table
+
+	before_each(function()
+		enemyam, world = SgoAlly.new("enemy_am", "EnemyAM")
+	end)
+
+	-- events of the engine, for a unit put in the world before
+	local function see(event, unitID)
+		local unit = world.units[unitID]
+		enemyam[event](enemyam, unitID, unit.team, ALLY, world.ids[unit.name])
+	end
+
+	local function seen(unitID, name, i, team)
+		world:place(unitID, name, team or ENEMY, i)
+		see("UnitEnteredLos", unitID)
+	end
+
+	local function onRadar(unitID, name, i, y)
+		world:place(unitID, name, ENEMY, i, y)
+		see("UnitEnteredRadar", unitID)
+	end
+
+	local function setOf(unitID)
+		local data = enemyam.ENEMIES[unitID]
+		return data and data.set
+	end
+
+	-- the metal of a kind in a cell, G, A and S, after a turn
+	local function mobile(kind, i)
+		enemyam:Update()
+		local LAYERS = enemyam.ENEMY_MOBILE[kind]
+		return { LAYERS.G:Get(i), LAYERS.A:Get(i), LAYERS.S:Get(i) }
+	end
+
+	it("is an ally module named enemyam", function()
+		assert.same({ "EnemyAM", "enemyam", "ally" }, { enemyam:Name(), enemyam:internalName(), enemyam:Scope() })
+	end)
+
+	describe("sets", function()
+		it("puts a mobile enemy in the los, and forgets it when it leaves the los off radar", function()
+			seen(10, "tank", LAND)
+			assert.equal("los", setOf(10))
+			assert.equal("tank", enemyam.ENEMIES[10].UNIT.name)
+
+			see("UnitLeftLos", 10)
+
+			assert.is_nil(setOf(10))
+			assert.same({}, enemyam.LIST)
+		end)
+
+		it("keeps a dot of the radar without its type, and forgets it off radar", function()
+			onRadar(10, "tank", LAND)
+			assert.equal("radar", setOf(10))
+			assert.is_nil(enemyam.ENEMIES[10].UNIT)
+
+			see("UnitLeftRadar", 10)
+
+			assert.is_nil(setOf(10))
+		end)
+
+		it("has a unit in one set, whatever the order of the events", function()
+			onRadar(10, "tank", LAND)
+			see("UnitEnteredLos", 10)
+			seen(11, "tank", LAND)
+			see("UnitEnteredRadar", 11)
+
+			assert.same({ "los", "los", 2 }, { setOf(10), setOf(11), #enemyam.LIST })
+
+			see("UnitLeftRadar", 11) -- the los still sees it
+			assert.equal("los", setOf(11))
+
+			see("UnitLeftLos", 11) -- no ghost: it left the radar before
+			assert.is_nil(setOf(11))
+		end)
+
+		it("makes a ghost of its type of a unit that leaves the los on radar", function()
+			seen(10, "tank", LAND)
+			see("UnitEnteredRadar", 10)
+			see("UnitLeftLos", 10)
+
+			assert.equal("ghost", setOf(10))
+			assert.equal("tank", enemyam.ENEMIES[10].UNIT.name)
+
+			see("UnitLeftRadar", 10)
+			assert.is_nil(setOf(10))
+
+			see("UnitEnteredRadar", 10) -- the radar lost it: its type is not known any more
+			assert.equal("radar", setOf(10))
+			assert.is_nil(enemyam.ENEMIES[10].UNIT)
+		end)
+
+		it("takes a ghost back in the los", function()
+			onRadar(10, "tank", LAND)
+			see("UnitEnteredLos", 10)
+			see("UnitLeftLos", 10)
+			see("UnitEnteredLos", 10)
+
+			assert.same({ "los", 1 }, { setOf(10), #enemyam.LIST })
+		end)
+
+		it("forgets a dead unit in every set, its radar too", function()
+			seen(10, "tank", LAND)
+			onRadar(11, "tank", LAND)
+			seen(12, "tank", LAND)
+			see("UnitEnteredRadar", 12)
+			see("UnitLeftLos", 12)
+			for unitID = 10, 12 do
+				enemyam:UnitDead(world:engineUnit(unitID))
+			end
+			assert.same({}, enemyam.LIST)
+			assert.same({}, enemyam.ENEMIES)
+
+			seen(12, "tank", LAND) -- a new unit with the ID of the dead
+			see("UnitLeftLos", 12)
+			assert.is_nil(setOf(12))
+		end)
+
+		it("takes no unit of ours, of gaia, or that is dying", function()
+			seen(10, "tank", LAND, 1)
+			seen(11, "turret", LAND, 2)
+			seen(12, "tank", LAND, GAIA)
+			world:place(13, "turret", ENEMY, LAND).dead = true
+			see("UnitEnteredLos", 13)
+			see("UnitEnteredRadar", 13)
+
+			assert.same({}, enemyam.LIST)
+			assert.same({}, enemyam.ENEMY_STATIC.LIST)
+		end)
+
+		it("keeps the places of the others when one leaves", function()
+			for unitID = 10, 14 do
+				seen(unitID, "tank", LAND)
+			end
+			see("UnitLeftLos", 11)
+			see("UnitLeftLos", 14)
+
+			local ids = {}
+			for n, data in ipairs(enemyam.LIST) do
+				ids[n] = data.id
+				assert.equal(n, data.place)
+			end
+			assert.same({ 10, 13, 12 }, ids)
+		end)
+	end)
+
+	describe("ENEMY_STATIC", function()
+		it("keeps a building with its place, metal, ranges and factory", function()
+			seen(20, "turret", LAND)
+			seen(22, "lab", LAND)
+			seen(21, "flak", LAND)
+			local CELL = enemyam.ENEMY_STATIC:GetMarked(LAND)
+
+			assert.same({ 1400, 1400, 0, 0 }, { CELL.metal, unpack(gas(CELL.METAL)) })
+			assert.same({ 500, 900, 0 }, gas(CELL.RANGE))
+			assert.is_true(CELL.factory)
+			assert.same({ x = 128, y = 10, z = 128 }, CELL.BUILDINGS[1].POS)
+			assert.equal(CELL.BUILDINGS[1], enemyam.STATICS[20])
+			assert.same({}, enemyam.LIST)
+		end)
+
+		it("adds a building once, and it stays out of sight and off radar", function()
+			seen(20, "turret", LAND)
+			see("UnitEnteredRadar", 20)
+			see("UnitLeftLos", 20)
+			see("UnitLeftRadar", 20)
+			see("UnitEnteredRadar", 20)
+			assert.is_nil(setOf(20))
+			see("UnitEnteredLos", 20)
+			enemyam:Update()
+
+			assert.equal(300, enemyam.ENEMY_STATIC:GetMarked(LAND).metal)
+			assert.same({}, enemyam.LIST)
+		end)
+
+		it("knows a dot of the radar as a building only once it is seen", function()
+			onRadar(20, "turret", LAND)
+			assert.equal("radar", setOf(20))
+
+			see("UnitEnteredLos", 20)
+
+			assert.is_nil(setOf(20))
+			assert.same({ LAND }, enemyam.ENEMY_STATIC.LIST)
+		end)
+
+		it("drops a dead building, and counts again the ranges of the others", function()
+			seen(20, "turret", LAND)
+			seen(21, "flak", LAND)
+			seen(22, "lab", LAND)
+			enemyam:UnitDead(world:engineUnit(21))
+			local CELL = enemyam.ENEMY_STATIC:GetMarked(LAND)
+
+			assert.same({ 1000, 1000, 0, 0 }, { CELL.metal, unpack(gas(CELL.METAL)) })
+			assert.same({ 500, 0, 0 }, gas(CELL.RANGE))
+			assert.equal(2, #CELL.BUILDINGS)
+
+			enemyam:UnitDead(world:engineUnit(22))
+			assert.is_false(CELL.factory)
+
+			enemyam:UnitDead(world:engineUnit(20))
+			assert.is_nil(enemyam.ENEMY_STATIC:GetMarked(LAND))
+			assert.same({}, enemyam.STATICS)
+			seen(23, "mex", LAND) -- the cell starts empty
+			assert.same({ 50, 1 }, { CELL.metal, #CELL.BUILDINGS })
+		end)
+
+		it("counts a building of layer X by the water of its cell", function()
+			seen(20, "mex", LAND)
+			seen(21, "mex", DEEP)
+			seen(22, "mex", SgoAlly.SHALLOW)
+
+			assert.same({ 50, 0, 0 }, gas(enemyam.ENEMY_STATIC:GetMarked(LAND).METAL))
+			assert.same({ 0, 0, 50 }, gas(enemyam.ENEMY_STATIC:GetMarked(DEEP).METAL))
+			assert.same({ 50, 0, 0 }, gas(enemyam.ENEMY_STATIC:GetMarked(SgoAlly.SHALLOW).METAL))
+		end)
+
+		it("does not count a hat, seen or on radar after", function()
+			seen(20, "hat", LAND)
+			see("UnitEnteredRadar", 20)
+			enemyam:Update()
+
+			assert.same({}, enemyam.ENEMY_STATIC.LIST)
+			assert.same({}, enemyam.MOBILE_CELLS.LIST)
+		end)
+	end)
+
+	describe("ENEMY_MOBILE", function()
+		it("counts the units in los by what they are and their layer", function()
+			seen(10, "tank", LAND)
+			seen(11, "con", LAND)
+			seen(12, "plane", LAND)
+			seen(13, "sub", DEEP)
+
+			assert.same({ 100, 80, 0 }, mobile("ARMED", LAND))
+			assert.same({ 60, 0, 0 }, mobile("UNARMED", LAND))
+			assert.same({ 0, 0, 200 }, mobile("ARMED", DEEP))
+			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
+		end)
+
+		it("counts a unit of layer X by the water of its cell", function()
+			seen(10, "amphibious", LAND)
+			seen(11, "amphibious", DEEP)
+
+			assert.same({ 150, 0, 0 }, mobile("ARMED", LAND))
+			assert.same({ 0, 0, 150 }, mobile("ARMED", DEEP))
+		end)
+
+		it("counts a ghost as what it is, and a dot of the radar once, as unknown", function()
+			world.frame = 1800
+			seen(10, "tank", LAND)
+			see("UnitEnteredRadar", 10)
+			see("UnitLeftLos", 10)
+			onRadar(11, "tank", LAND)
+
+			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
+			assert.same({ 0, 0, 0 }, mobile("UNARMED", LAND))
+			assert.same({ 50, 0, 0 }, mobile("UNKNOWN", LAND))
+		end)
+
+		it("takes the layer of a dot of the radar from its height, over the ground or the water", function()
+			onRadar(10, "plane", LAND, 61)
+			onRadar(11, "tank", 2, 60)
+			onRadar(12, "sub", DEEP, -16)
+			onRadar(13, "tank", 11, -15)
+			assert.same({ 0, 30, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", 2))
+			assert.same({ 0, 0, 30 }, mobile("UNKNOWN", DEEP))
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", 11))
+
+			world.ground = -100
+			world.units[10].y = 51
+			world.units[11].y = 50
+			assert.same({ 0, 30, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", 2))
+		end)
+
+		it("starts again every turn: a unit that moves leaves nothing behind", function()
+			seen(10, "tank", LAND)
+			enemyam:Update()
+			world:place(10, "tank", ENEMY, 5)
+
+			assert.same({ 0, 0, 0 }, mobile("ARMED", LAND))
+			assert.same({ 100, 0, 0 }, mobile("ARMED", 5))
+			assert.same({ 5 }, enemyam.MOBILE_CELLS.LIST)
+		end)
+
+		it("forgets a unit the engine does not have any more, and skips one out of the map", function()
+			for unitID = 10, 13 do
+				seen(unitID, "tank", LAND)
+			end
+			world.units[11] = nil
+			world.units[13] = nil
+			world.units[12].x = -50
+
+			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
+			assert.same({ "los", "los" }, { setOf(10), setOf(12) })
+			assert.equal(2, #enemyam.LIST)
+		end)
+
+		it("marks the cells in the same order for the same events", function()
+			local function play()
+				enemyam, world = SgoAlly.new("enemy_am", "EnemyAM")
+				for unitID = 12, 1, -1 do
+					seen(unitID, "tank", unitID)
+				end
+				see("UnitLeftLos", 4)
+				seen(30, "turret", 7)
+				seen(31, "turret", 3)
+				enemyam:Update()
+				return { enemyam.MOBILE_CELLS.LIST, enemyam.ENEMY_STATIC.LIST }
+			end
+
+			local lists = play()
+			assert.same({ { 2, 3, 1, 5, 6, 7, 8, 9, 10, 11, 12 }, { 7, 3 } }, lists)
+			assert.same(lists, play())
+		end)
+	end)
+
+	it("draws only when asked, a cell for every marked cell", function()
+		seen(10, "tank", LAND)
+		seen(20, "turret", DEEP)
+		enemyam:Update()
+		assert.same({}, world.drawings)
+
+		enemyam.drawDebug = true
+		enemyam:Update()
+		assert.same({ "EraseAll", 11 }, world.drawings[1])
+		assert.equal(3, #world.drawings)
+		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
+	end)
+end)
