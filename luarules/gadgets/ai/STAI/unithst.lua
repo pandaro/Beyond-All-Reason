@@ -1,4 +1,6 @@
-UnitHST = class(Module)
+shard_include("unithandler")
+
+UnitHST = class(UnitHandler)
 
 function UnitHST:Name()
 	return "UnitHandler"
@@ -8,129 +10,25 @@ function UnitHST:internalName()
 	return "unithst"
 end
 
-function UnitHST:Scope()
-	return "team"
-end
-
-function UnitHST:Init()
-	self.units = {}
-	self.behaviourFactory = BehaviourFactory()
-	self.behaviourFactory:SetAI(self.ai)
-	self.behaviourFactory:Init()
-end
-function UnitHST:Update() --is before shardlua/unit
-	for ID, unit in pairs(self.units) do
-		local x, y, z = unit:Internal():GetRawPos() --Spring.GetUnitPosition(unit:Internal():ID())
-		unit:Internal().x = x
-		unit:Internal().y = y
-		unit:Internal().z = z
-		-- 		unit.x = x
-		-- 		unit.y = y
-		-- 		unit.z = z
-		if x then
-			if unit:HasBehaviours() then
-				--local RAM = gcinfo()
-				unit:Update()
-				--RAM = gcinfo() - RAM
-				--if RAM > 0 then
-				--	print (RAM,unit:Internal():Name())
-				--end
-			end
-		end
+function UnitHST:UpdateUnit(unit) --is before shardlua/unit
+	if self:cachePosition(unit) then --without a position the behaviours do not run
+		UnitHandler.UpdateUnit(self, unit)
 	end
 end
 
-function UnitHST:GameEnd()
-	for k, unit in pairs(self.units) do
-		if unit:HasBehaviours() then
-			unit:GameEnd()
-		end
+function UnitHST:UnitCreated(engineUnit, unitDefId, teamId, builderId)
+	local unit = self:AIRepresentation(engineUnit)
+	if unit then
+		self:cachePosition(unit) --before the behaviours hear of the unit
 	end
+	UnitHandler.UnitCreated(self, engineUnit, unitDefId, teamId, builderId)
 end
 
-function UnitHST:UnitCreated(unit, unitDefId, teamId, builderId)
-	local u = self:AIRepresentation(unit)
-
-	if not u then
-		return
-	end
-	local x, y, z = u:Internal():GetRawPos() --Spring.GetUnitPosition(unit:Internal():ID())
-	u:Internal().x = x
-	u:Internal().y = y
-	u:Internal().z = z
-	if u:HasBehaviours() then
-		u:UnitCreated(u, unitDefId, teamId, builderId)
-	end
-
-end
-
-function UnitHST:UnitBuilt(engineUnit)
-	local u = self:AIRepresentation(engineUnit)
-	if not u then
-		return
-	end
-	if u:HasBehaviours() then
-		u:UnitBuilt(u)
-	end
-end
-
-function UnitHST:UnitDead(engineUnit)
-	local u = self:AIRepresentation(engineUnit)
-	if not u then
-		return
-	end
-	if u:HasBehaviours() then
-		u:UnitDead(u)
-	end
-	self.units[engineUnit:ID()] = nil
-
-end
-
-function UnitHST:UnitDamaged(engineUnit, engineAttacker, damage)
-	local u = self:AIRepresentation(engineUnit)
-	if not u then
-		return
-	end
-	if u:HasBehaviours() then
-		u:UnitDamaged(u, engineAttacker, damage)
-	end
-end
-
-function UnitHST:UnitIdle(engineUnit)
-	local u = self:AIRepresentation(engineUnit)
-	if not u then
-		return
-	end
-	if u:HasBehaviours() then
-		u:UnitIdle(u)
-	end
-end
-
-function UnitHST:AIRepresentation(engineUnit)
-	if not engineUnit then
-		return nil
-	end
-	if not engineUnit then
-		return nil
-	end
-
-	local u = self.units[engineUnit:ID()]
-	if u == nil then
-		u = Unit()
-		u:SetAI(self.ai)
-		self.units[engineUnit:ID()] = u
-		u:SetEngineRepresentation(engineUnit)
-		u:Init()
-		if engineUnit:Team() == self.game:GetTeamID() then
-			self.behaviourFactory:AddBehaviours(u)
-			-- 			if inactive[engineUnit:Name()] then
-			-- 				self.myInactiveUnits[engineUnit:ID()] = u
-			-- 			else
-			-- 				-- game:SendToConsole(self.ai.id, "giving my unit behaviours", engineUnit:ID(), engineUnit:Name())
-			--
-			-- 				self.myActiveUnits[engineUnit:ID()] = u
-			-- 			end
-		end
-	end
-	return u
+function UnitHST:cachePosition(unit) --keep x, y, z on the engine unit, the behaviours read them
+	local engineUnit = unit:Internal()
+	local x, y, z = engineUnit:GetRawPos()
+	engineUnit.x = x
+	engineUnit.y = y
+	engineUnit.z = z
+	return x
 end
