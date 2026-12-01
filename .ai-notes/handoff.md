@@ -39,6 +39,82 @@
 
 ## Risultati
 
+### T36 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i due punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonda e gadget di carico temporanei, tolti). **Da leggere per prime le scelte mie**, soprattutto la prima (una regola in più per gli ID).
+
+**File** (tutti dentro `SGO/`, i suoi spec e `spec/support/sgo_ally.lua`)
+- Nuovo: `blobs_am.lua` (425 righe, + `blobs_am_spec.lua`); in `modules.lua` dopo `TerritoryAM`, nel `MScheduler` dopo `ThreatAM`.
+- `enemy_am.lua` (immobili sconosciuti; `ENEMY.layer`, `x`, `z` per ogni nemico contato), `grid_gm.lua` (`NEAR`, `Regions` con `OUT` e `CELLS`, `GridLayer:IsMarked`), `ai.lua`.
+- Spec: `enemy_am`, `grid_gm`, `map_gm` aggiornati; `sgo_ally.lua` (`GetUnitVelocity`, larghezza della mappa, `DrawPoint` e `DrawCircle`).
+
+**Scelte mie, da confermare**
+1. **ID, una regola in più (solo mobili)**: con le sole celle in comune gli ID non erano stabili. Un'unità sola che cambia cella fra due calcoli non ha celle in comune: nelle partite miste prendeva un ID nuovo il **47–54%** dei blob, e la velocità restava 0. Il 71–76% di quei casi aveva un blob vecchio libero entro 2 celle. Ora un blob rimasto senza ID prende quello del blob vecchio libero con il centro più vicino, entro 2 celle: ID nuovi **12–16%**. La prova di carico, stesse unità: 38% → 13%. Sta tutta in `BlobsAM:oldNear`: si toglie in un attimo.
+2. **«Il più grande»** = più celle; a parità, più metallo. Così «più celle in comune», divisione e unione non si contraddicono. Sceglie per primo il blob nuovo più grande; chi trova già preso il suo blob vecchio prende il secondo, se ha celle in comune.
+3. **THREAT_MOBILE non cambia**: un contatto fermo resta in `EnemyAM.LIST` e continua a minacciare come prima (il compito non nomina `ThreatAM`). Esce solo da `ENEMY_MOBILE`.
+4. **Metallo stimato di un immobile sconosciuto**: quello di `UnknownMetal` al primo turno in cui lo si conta, poi fisso. Se crescesse con il tempo, i blob immobili cambierebbero a ogni turno.
+5. **«Mobile per sempre»**: fino alla morte, anche se il radar lo perde e lo ritrova. Vale anche per un'unità già vista in LOS come mobile. Soglia `STILL` = 0,1 elmo per frame.
+
+**Come è fatto**
+- `EnemyAM.UNKNOWN_STATIC` è la lista degli immobili sconosciuti. `EnemyAM.staticVersion` cambia a ogni edificio che arriva o muore e a ogni contatto fermo che arriva, esce o cambia cella; `BlobsAM` rifà gli immobili al suo turno dopo, solo se è cambiata.
+- **Mobili**: un giro di 6 turni, G, A, S (uno per turno), poi tre turni senza. Circa 48 frame con SGO da solo, circa 90 (3 s) nella partita mista.
+- `KNOWN` (`count`, `armed`, `unarmed`, `THREAT`, e per gli immobili `RANGE` e `factory`), `GUESS` (`count`, `metal`), `reliability`, `POS`, `radius`, `VELOCITY` e `speed`. Centro dalle **posizioni** delle unità (quelle dell'ultimo giro di `EnemyAM`), raggio dalle celle. I fantasmi contano come noti.
+- Chi li usa: `Blobs(kind)` (il più grande per primo), `BlobAt(kind, i)`, `BlobByID(id)`, `ENEMY_BASE`. Le tabelle dei blob si riusano: si tiene l'ID, non il blob.
+- `NEAR` occupa circa 1,3 MB su Isthmus (2304 celle × 24).
+- `GridGM:Regions` ha due parametri facoltativi: `OUT` (liste da riusare) e `CELLS` (le sole celle da cui partire); chi la usava prima non cambia.
+
+**Prova di carico** (Isthmus, 1000 mobili, dal minuto 1 al 4; ms media / picco)
+
+| | sparse | eserciti |
+| --- | --- | --- |
+| `BlobsAM` Update, tutti i turni | 0,47 / 1,90 | 0,25 / 0,80 |
+| · un turno con uno strato | 0,94 / 1,90 | 0,50 / 0,80 |
+| · · `Regions` | 0,37 / 0,91 | 0,13 / 0,26 |
+| · · centri, raggi, ID | 0,20 / 0,47 | 0,07 / 0,09 |
+| `EnemyAM` Update (T33: 1,18 sparse, 0,78 eserciti) | 1,18 / 1,48 | 0,80 / 1,33 |
+| `ThreatAM` Update, per confronto | 1,17 / 1,88 | 0,59 / 0,90 |
+| kb per turno con uno strato | 1,17 | 0,06 |
+| Blob (celle) G / A / S a fine prova | 24 (395) / 21 (93) / 9 (105) | 5 (115) / 6 (59) / 4 (73) |
+
+Uno strato per turno perché tutti e tre insieme farebbero circa 2,8 ms di media su Isthmus sparso. I kb sono la crescita delle liste di celle riusate (massimo 14); le tabelle dei blob non si rifanno (provato negli spec).
+
+**Partite miste** SGO + STAI contro 2 BARb, 15 minuti (ms media / picco, dal minuto 1)
+
+| | Comet | Isthmus |
+| --- | --- | --- |
+| `BlobsAM` Update | 0,012 / 0,164 | 0,012 / 0,107 |
+| · uno strato | 0,019 / 0,102 | 0,021 / 0,102 |
+| · immobili (volte) | 0,072 / 0,120 (36) | 0,038 / 0,068 (24) |
+| `EnemyAM` Update | 0,017 / 0,108 | 0,017 / 0,048 |
+| `BlobsAM` Init | 0,011 ms, 7 kb | 0,012 ms, 7 kb |
+| Fine partita, blob G (celle) | 1 (15) | 1 (4) |
+| · il più grande: metallo, affidabilità, velocità | 9822, 3%, 27 e/s | 4188, 6%, 76 e/s |
+| Blob A, S | 0, 0 | 0, 0 |
+| Blob immobili (celle) | 8 (12) | 3 (5) |
+| · quello con più metallo, affidabilità | 949, 0% | 464, 100% |
+| Contatti fermi visti / diventati mobili | 16 / 9 | 0 / 0 |
+| Base: distanza dal centro vero degli immobili | 2690 elmo | 1930 elmo |
+| · metallo noto e stimato / vero | 2510 / 35582 | 689 / 24897 |
+
+- **Contatti fermi visti / diventati mobili**, in tutte le partite di 15 minuti fatte: Comet 42 / 13, 36 / 20, 23 / 1, 41 / 5, 16 / 9; Isthmus 6 / 6, 2 / 0, 0 / 0 (due volte; una quinta, finita al minuto 13,5, 0 / 0). Quasi tutti i mobili fermi si sono mossi prima della fine: ne è rimasto al più uno creduto immobile.
+- **Base**: si conosce l'1–12% del metallo immobile, cioè gli avamposti verso di noi: il centro cade a 1800–3100 elmo da quello vero. Da guardare in gioco, oggi è fuorviante come temeva l'utente.
+
+**Controlli**
+- **Ricalcolo indipendente in partita** (componenti a forza bruta da tutte le coppie di celle, somme, minacce, centro, raggio, affidabilità, ID, base): 2639 confronti, in sei partite miste e quattro di carico, due miste ancora con la sola regola delle celle in comune: 0 differenze.
+- Spec: 3101 successi, 0 falliti, 1 pending (quello che c'era già), in ordine normale e `SPEC_ORDER=reverse`; 240 di SGO. `.emmyrc.json` ripristinato.
+- 92 prove di mutazione: 91 viste (14 dopo aver rafforzato gli spec), una equivalente (il conto delle celle in comune che parte da 1 per tutti).
+- StyLua pulito. EmmyLua: 0 errori e 0 warning nei file di SGO, nei loro spec e in `sgo_ally.lua`. `luacheck` 1.2.0: 0 warning e 0 errori (30 file).
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite finali senza sonde (miste, 15 minuti, due mappe): `[AI Loader] error lines: 0`, nessun errore di SGO; le 8 righe di errore sono dell'engine headless e dei widget.
+- Il disegno (canale 18: G rosso, A azzurro, S blu, immobili viola, base un cerchio giallo) provato negli spec e acceso 8 minuti in headless, senza errori; **non guardato a schermo**.
+
+**Domande aperte**
+- La scelta 1 va bene? Senza, ID e velocità dei blob piccoli servono a poco.
+- Con i mobili molto sparsi il buco di una cella unisce quasi tutto: nella prova di carico sparsa un solo blob G ha 346 celle su 395 (raggio 5828). È l'effetto di «nessuna soglia» più la cella vuota; nelle partite vere il blob più grande era di una ventina di celle.
+- La velocità è lo spostamento del centro: quando due blob si uniscono o si dividono il centro salta (fino a 320 e/s nelle miste, quasi 2000 nel carico). Ignorarla nel giro in cui il blob cambia molto?
+- La scelta 3: i contatti fermi devono restare in THREAT_MOBILE?
+- Un contatto in volo e fermo (velocità sotto la soglia, strato A) conta come immobile, alla lettera. Non l'ho escluso: un edificio non vola, si può escludere con una riga.
+
 ### T35 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i ritocchi del punto 0 e `TerritoryAM`. STAI, `Shard/` e `shard_runtime/` non toccati (sonda temporanea in `TerritoryAM` e `ThreatAM`, tolta).
