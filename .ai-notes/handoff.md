@@ -38,6 +38,44 @@
 
 ## Risultati
 
+### T35 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i ritocchi del punto 0 e `TerritoryAM`. STAI, `Shard/` e `shard_runtime/` non toccati (sonda temporanea in `TerritoryAM` e `ThreatAM`, tolta).
+
+**File** (tutti dentro `SGO/`, i suoi spec e `spec/support/sgo_ally.lua`)
+- Nuovo: `territory_am.lua` (+ `territory_am_spec.lua`); in `modules.lua` dopo `CoverAM`.
+- `army_lists.lua` (`leganavybattleship` → `mtype = "shp"`, `legfloat` → `floats = true`, un commento per voce), `army_gm.lua` (`UNIT.floats = false` di base), `toolbox.lua` (`isAfloat` legge `floats`; `NewChanged`; `AddThreat` e `RemoveThreat` danno le celle cambiate), `grid_gm.lua` (`Spread` con `min`), `enemy_am.lua` (`ENEMY.afloat`), `threat_am.lua`, `cover_am.lua`.
+- Spec: `army_gm`, `grid_gm`, `threat_am`, `cover_am` aggiornati; `sgo_ally.lua` (modulo finto `territoryam` che copia e svuota le liste, `world.groundAt`).
+
+**Come è fatto**
+- **Ritocchi**: `legfloat` legge W su una cella con acqua sopra 0, G a terra (da `UNIT.floats`, nessun nome nel codice). **Contatti radar**: `EnemyAM` segna `ENEMY.afloat` (terreno sotto 0 nella posizione esatta del contatto). `UNKNOWN_HITS` ha ora G (a terra), W (in superficie sull'acqua), S (S e W), A. Gli `eyes` e `legvision` restano come sono.
+- **`Spread`**: il settimo parametro `min`: con `min`, `TOUCHED` riceve le celle che passano da `min` o più a meno di `min` (una `Spread` negativa; `Trim` poi le porta a 0), senza `min` quelle che erano a 0, come prima. Il caso «torna esattamente a 0» non lo vedrebbe `Trim`, per questo è dentro `Spread`.
+- **Eventi**: `ThreatAM` (parte statica) e `CoverAM` hanno `CHANGED` (G, A, S, W: liste riusate, niente tabelle nuove per evento), le passano a `AddThreat`/`RemoveThreat` e poi a `TerritoryAM:Changed`, che le svuota.
+- **`TerritoryAM`**: `STATE[classe]` denso con il codice 1 + nostro + 2 × nemico (neutral, ours, enemy, contested), `COUNT[classe][codice]`. `TerritoryAt(class, i)` è calcolato al momento da COVER e THREAT_STATIC (nome dello stato); `Count(class, state)` dà le celle. Niente `Update`. Debug spento, canale 17, una classe alla volta (`drawLayer`, "G" di base), un colore per stato: neutrale bianco, nostro verde, nemico rosso, conteso giallo.
+- Una torre in costruzione del nemico conta (T34: minaccia intera); la nostra no (CoverAM).
+
+**Costi** (partite miste SGO + STAI contro 2 BARb, 10 minuti, ally dell'SGO; ms per chiamata di `TerritoryAM:Changed` con `GetTimerMicros`)
+
+| | Comet | Isthmus |
+| --- | --- | --- |
+| Chiamate (eventi di torri nostre e nemiche) | 34 | 28 |
+| ms media / picco | 0,0075 / 0,018 | 0,0075 / 0,018 |
+| Celle G e W a fine partita (neutrali / nostre / nemiche / contese) | 692 / 63 / 13 / 0 | 2215 / 76 / 13 / 0 |
+| Celle A e S | 768 / 0 / 0 / 0 | 2304 / 0 / 0 / 0 |
+
+Le torri sono poche: le contese non si sono viste in partita (provate solo negli spec); A e S sono neutrali perché non ci sono torri antiaeree o lanciasiluri. W uguale a G: nelle due mappe le torri sono a terra, e un'arma che spara in G spara anche in W.
+
+**Controlli**
+- Spec: 3056 successi, 0 falliti, 1 pending (quello che c'era già), in ordine normale e `SPEC_ORDER=reverse`. `.emmyrc.json` ripristinato.
+- Ricalcolo da zero contro quello a eventi: negli spec (`assertFromScratch`, dopo ogni passo) e in partita (19 controlli per mappa, ogni 900 frame, stato e conti di tutte e quattro le classi): differenza 0.
+- StyLua pulito. EmmyLua: 0 errori e 0 warning nei file di SGO e nei loro spec (restano solo gli hint di prima e gli errori fuori da SGO). `luacheck` 1.2.0: 0 warning e 0 errori su `SGO/`, i suoi spec e `sgo_ally.lua`.
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite miste: `[AI Loader] error lines: 0` in tutte e due, nessun errore di SGO (le 8 righe di errore sono dell'engine headless e dei widget).
+- Il disegno di debug (canale 17) provato solo negli spec, **non guardato a schermo**.
+- Prove di mutazione non fatte.
+
+**Domande aperte**: nessuna.
+
 ### T34 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget temporanei, tolti). **Da leggere per primi gli altri casi di `ThreatFor`** e la scelta sui contatti radar, qui sotto.
