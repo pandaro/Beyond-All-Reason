@@ -96,7 +96,7 @@ Uno strato per turno perché tutti e tre insieme farebbero circa 2,8 ms di media
 | Base: distanza dal centro vero degli immobili | 2690 elmo | 1930 elmo |
 | · metallo noto e stimato / vero | 2510 / 35582 | 689 / 24897 |
 
-- **Contatti fermi visti / diventati mobili**, in tutte le partite di 15 minuti fatte: Comet 42 / 13, 36 / 20, 23 / 1, 41 / 5, 16 / 9; Isthmus 6 / 6, 2 / 0, 0 / 0 (due volte; una quinta, finita al minuto 13,5, 0 / 0). Quasi tutti i mobili fermi si sono mossi prima della fine: ne è rimasto al più uno creduto immobile.
+- **Contatti fermi visti / diventati mobili** (mossi, o visti in LOS come mobili), in tutte le partite di 15 minuti fatte: Comet 42 / 13, 36 / 20, 23 / 1, 41 / 5, 16 / 9; Isthmus 6 / 6, 2 / 0, 0 / 0 (due volte; una quinta, finita al minuto 13,5, 0 / 0). Quasi tutti i mobili fermi si sono mossi prima della fine: ne è rimasto al più uno creduto immobile.
 - **Base**: si conosce l'1–12% del metallo immobile, cioè gli avamposti verso di noi: il centro cade a 1800–3100 elmo da quello vero. Da guardare in gioco, oggi è fuorviante come temeva l'utente.
 
 **Controlli**
