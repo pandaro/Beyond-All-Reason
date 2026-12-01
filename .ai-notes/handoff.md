@@ -21,17 +21,20 @@
 
 ## Compito attuale
 
-**T34 — SGO: classe di bersaglio W, unità non ufficiali, `Spread` dentro la mappa — Opus 5.5, impegno high**
+**T35 — SGO: TERRITORY, e tre ritocchi alla minaccia — Sonnet 5.5, impegno medium**
 
-**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni: `.ai-notes/coordinatore.md`, sezione «SGO», riga «Decisioni dell'utente su T34».
+**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni: `.ai-notes/coordinatore.md`, sezione «SGO», righe «Decisioni dell'utente su TERRITORY e BLOBS» e «Decisioni dell'utente su T35».
 
-1. **Unità ufficiali**: in `ArmyGM` un campo `official` = l'unità è di arm, cor o leg (comprese le copie `_scav`). Per **ogni** unità non ufficiale (raptor, `meteor`, `nuketest*`, `volcano_projectile_unit`, …) minaccia e gittata a 0 in ogni classe: non devono mai creare problemi, piuttosto si ignorano. Elenco delle non ufficiali nei risultati (quante e di che tipo). Le loro voci di eccezione non servono.
-2. **Classe di bersaglio W** («in acqua»), in `ArmyGM`, dalle categorie di bersaglio di ogni arma (`onlyTargetCategory`, `waterWeapon`…): `THREAT` e `RANGE` con le classi **G, A, S, W**. Un'arma va in W se colpisce navi e galleggianti (armi di superficie che possono colpirli, siluri «nothover»); le bombe di profondità (`canbeuw`/`underwater`) solo in S. Il metallo intero in ogni classe colpita (chi legge, legge una classe sola).
-3. **`ThreatFor(UNIT, i)` legge una classe sola**, senza somme: A per l'aria; S per i sommergibili e per X in acqua oltre 20 (`Toolbox.LayerAt`); **W** per le navi (`mtype` `shp`), gli edifici galleggianti e X su una cella d'acqua fino a 20; G per tutto il resto (terra e hover). Sparisce l'eccezione «nave G + S». `ThreatAM` e `CoverAM` con quattro layer densi per parte. Se trovi altri casi, fermati e scrivili.
-4. **`Spread` dentro la mappa**: il kernel si scorre solo per le righe e le colonne che stanno nella mappa (il costo dipende dalle celle toccate, non dalla gittata), e la gittata in celle non supera il lato più lungo della mappa. Prova nello spec con una gittata di 120 celle.
-5. **Edificio in costruzione**: minaccia intera da quando lo si vede (decisione dell'utente: «o lo distruggi o ti farà male»), com'è già: solo un commento che lo dice.
+0. **Ritocchi** (decisioni dell'utente sui casi aperti di T34):
+   - `ArmyExceptions`: `leganavybattleship` → `mtype = "shp"` (sta solo in acqua: legge W); `legfloat` → un campo nuovo, per esempio `floats = true`: su una cella d'acqua legge W, a terra G (in `Toolbox.ThreatLayerAt`, letto dai dati, nessun nome di unità nel codice). Commento per voce, come le altre.
+   - **Contatti solo radar**, la classe che minacciano: in superficie **sull'acqua** (terreno sotto 0 nella posizione del contatto) → solo W; in superficie **a terra** → solo G; sommersi (sonar) → S e W; in aria → solo A. Cambia `UNKNOWN_HITS` e ciò che serve in `EnemyAM` per distinguere acqua e terra.
+   - `armeyes`, `coreyes`, `legeyes`, `legvision`: si lasciano come sono.
+1. **`TerritoryAM`** (`territory_am.lua`, `Scope()` = `"ally"`, **senza `Update`**, dopo `ThreatAM` e `CoverAM` in `modules.lua`): l'influenza la fanno **solo le torri armate**, per classe di bersaglio G, A, S, W. Per ogni classe e cella: **nostro** se c'è solo COVER, **nemico** se c'è solo THREAT_STATIC, **neutrale** se nessuno dei due, **conteso** se tutti e due (valori sopra 0 dopo `Trim`). I mobili non contano.
+   - `TerritoryAM:TerritoryAt(class, i)`: lo stato, calcolato al momento da COVER e THREAT_STATIC.
+   - A eventi: quando `CoverAM` e `ThreatAM` (parte statica) aggiungono o tolgono una torre, passano a `TerritoryAM` le celle che **passano da 0 a sopra 0 o tornano a 0** (`Spread` con `TOUCHED` e `Trim` devono poterle dare); `TerritoryAM` aggiorna per ogni classe uno stato denso e il conto delle celle per stato. Niente ricalcolo di tutta la mappa.
+   - `DrawDebug` spento, canale 17, un colore per stato da `Toolbox.COLOURS`.
 
-**Controlli**: spec (esempi veri di BAR per le classi: `armroy` solo S, un siluro S + W, una torre di superficie, un hover che legge G, una nave che legge W, un galleggiante, X a terra, in acqua bassa e profonda; non ufficiali a 0; `Spread` con gittata enorme); ricalcolo da zero contro incrementale; `lx test` nei due ordini; StyLua, EmmyLua a 0 errori e 0 warning (`.emmyrc.json` da ripristinare); `luacheck` se installato, altrimenti scrivilo (non installarlo); `run_engine_tests.sh`; partite miste SGO + STAI contro 2 BARb, 10 minuti, Comet e Isthmus; prova di carico di T33 solo su Isthmus sparso (1000 mobili): ms media e picco di `ThreatAM` prima e dopo W.
+**Controlli**: spec (i quattro stati per classe, una torre che compare e sparisce e la cella che torna neutrale, una nostra e una nemica sovrapposte → conteso, i tre ritocchi del punto 0, i contatti radar sull'acqua e a terra); ricalcolo da zero dello stato contro quello a eventi; `lx test` nei due ordini; StyLua, EmmyLua a 0 errori e 0 warning (`.emmyrc.json` da ripristinare); `luacheck` (l'utente ha la 1.1.2 nel sistema: prova `which luacheck` e `~/.luarocks/bin`; se non c'è, scrivilo e non installarlo); `run_engine_tests.sh`; partite miste SGO + STAI contro 2 BARb, 10 minuti, Comet e Isthmus: ms delle chiamate di `TerritoryAM`, celle per stato e per classe a fine partita, nessun errore di SGO.
 
 ## Risultati
 
