@@ -38,6 +38,101 @@
 
 ## Risultati
 
+### T37 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i ritocchi del punto 0 (commit a parte) ed `EcoAM`, tutti i punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget temporanei, tolti). I team di SGO li dice il framework (`self.ai.AIs`). **Da leggere per prime le scelte mie e il risultato sulla prima T2.**
+
+**Il risultato da guardare: la prima T2 spesso non trova posto.** Il T1 si sceglie per primo e prende tutte le celle libere attorno al lab, poi le celle non si sovrappongono. Alla T2 resta solo la X del T1, se è buildabile: con `EXE / ELE / EEE` intero `LNE` passa dalla X (N sulla X, E dietro), altrimenti quasi mai. Nelle partite il team 1 non ha la T2 su nessuna delle due mappe; il team 3 (nelle prove con due SGO) l'ha su tutte e due. Su tutte le celle dove un T1 ci sta, una T2 entra dopo il T1 migliore nel **34%** (Comet, 149 su 438) e nel **62%** (Isthmus, 317 su 509).
+
+**File** (dentro `SGO/`, i suoi spec e `spec/support/sgo_ally.lua`)
+- Nuovi: `eco_am.lua` (770 righe), `eco_lists.lua`, `eco_am_spec.lua`.
+- `ai.lua`, `modules.lua` (dopo `BlobsAM`); `grid_gm.lua` (`Distances`: passi dalla più vicina di più celle); `territory_am.lua` (`IsHostile`, nemica o contesa, e `VERSION` per classe); `blobs_am.lua`, `enemy_am.lua` (punto 0).
+
+**Scelte mie, da confermare**
+1. **Nuclei provvisori prima del lab**: finché il team non ha mai avuto un lab finito, se l'ancora cambia cella i suoi nuclei si liberano e si rifanno attorno alla nuova. Alla lettera («un nucleo scelto resta») il T1 resterebbe attorno alla partenza anche con il lab altrove. Dal primo lab finito in poi restano. Un lab in costruzione conta già come ancora. Se il lab muore l'ancora resta lì finché non c'è un altro lab: tornare alla partenza farebbe scegliere una T2 con un L inventato.
+2. **Alla morte di un team si liberano anche i suoi nuclei** (decisione 2 di `sgo-griglie.md`), non solo i gruppi di metallo. Vale anche se la sua AI si ferma.
+3. **Numeri**: buildabile se `BUILDABLE` > 0,75 (4 prove su 5); distanza massima 6 celle (1536 elmo) dall'ancora alla cella N, in quadrato; giro di 20 turni.
+4. **Varianti del T1**: le 14 forme con almeno 5 E (6 celle con L) e almeno un lato libero, per tutte le 29 disposizioni dell'anello. Punteggio 100, meno 10 per un angolo e meno 15 per un lato che manca (le nano coprono meglio i lati).
+5. **X non si prenota**: può finirci un altro nucleo (la N della T2 ci va apposta).
+6. **`ANC`** solo per un team che non ha nessun modulo `CCC / ANA / CCC`, e allora quante ne entrano.
+7. **Distanza dal fronte**: in passi di cella (diagonale compresa), della cella del nucleo **più vicina** al fronte; la distanza dalla base in linea d'aria, dalla cella L o N. Se si cambia in distanza in linea d'aria i pari merito spariscono, e con loro il secondo criterio.
+8. **Più team**: un nucleo a testa, a turno (prima tutti i T1, poi le T2, poi i moduli a rotazione).
+9. **Zone di metallo**: «noi» = un team di SGO, «alleato» = gli altri team dell'alleanza; contano anche i geo e gli estrattori in costruzione. Un gruppo non è di nessuno se è tutto in territorio nemico (senza celle nostre o contese) o se tutti gli spot sono presi da alleati o nemici. L'assegnazione si rifà a ogni giro: l'ancora più vicina, senza memoria.
+10. **`LabScore(i, teamId)`**: secondo parametro facoltativo. Le celle dei nuclei non sono libere, ma quelle del team che chiede sì (se il lab va altrove si liberano).
+11. **`BlobsAM`**: campo `keptVelocity`. Un blob «nasce da un'unione» se prende celle (o, senza celle in comune, un blob vecchio entro 2 celle) da più di un blob vecchio; «si divide» se un blob vecchio finisce in più di uno. I due pezzi di una divisione tengono tutti e due la velocità di prima. Un contatto nuovo o morto entro 2 celle da un blob si confonde con una divisione o un'unione: la velocità resta ferma un giro. **`EnemyAM`**: un contatto visto in aria è mobile per sempre, anche dopo che atterra.
+
+**Come è fatto**
+- **Giro di 20 turni** (circa 5 s con SGO da solo, 10 s nella partita mista): turno 1 team, ancore e nuclei persi; turno 2 zone; gli altri, un nucleo per turno finché c'è posto. Un team senza più posto non cerca finché non cambia il territorio (G), un'ancora o un nucleo. Motivo del ritmo: un estrattore impiega altrettanto a nascere e un nucleo si sceglie una volta sola.
+- Il **fronte** si calcola solo quando c'è un posto da confrontare (1–2 volte in 10 minuti), al più una volta per giro.
+- **Estrattori**: `GetTeamUnitsByDefs`, una chiamata per team dell'alleanza, che dà solo gli estrattori; `GetUnitsInCylinder` sarebbe una per spot, con tutte le unità lì da controllare e anche i nemici che non vediamo. Quelli nemici vengono da `ENEMY_STATIC`, senza chiamate. Lo spot più vicino entro 100 elmo.
+- `Nuclei(teamId)`: `kind`, `score`, `SCHEME`, `INDEX` (L o N), `CELLS`, `LETTERS`, `front` e `base` (com'erano alla scelta). `MetalZones(teamId)`: `GROUP`, `SPOTS` (`spot`, `state`, `team`), `COUNT`, `territory`, `threat`.
+
+**Partite miste** SGO + STAI contro 2 BARb, 10 minuti (ms media / picco, senza i controlli; nelle partite SGO non costruisce, quindi l'ancora è la partenza)
+
+| | Comet | Isthmus |
+| --- | --- | --- |
+| `EcoAM` Update, tutti i turni | 0,014 / 0,272 | 0,020 / 1,136 |
+| · team e ancore | 0,019 / 0,028 | 0,029 / 0,067 |
+| · zone di metallo | 0,190 / 0,230 | 0,218 / 0,309 |
+| · un nucleo (ricerca) | 0,126 / 0,270 | 0,279 / 1,132 |
+| · · il fronte | 0,219 (1 volta) | 0,900 / 0,956 (2 volte) |
+| `EcoAM` Init | 1,4 ms, 337 kb | 2,0 ms, 414 kb |
+| Celle buildabili (> 0,75) / tutte, regioni | 535 / 768, 1 | 617 / 2304, 7 |
+| Zone al team 1 / tutte | 41 / 51 | 54 / 60 |
+| Spot liberi / nostri / alleati / nemici | 59 / 0 / 21 / 0 | 82 / 0 / 12 / 0 |
+| Velocità tenute (blob mobili, per giro) | 41 su 328 | 10 su 153 |
+| Velocità massima (T36: fino a 320 e/s) | 240 | 245 |
+
+Nuclei scelti dal team 1 (distanza dal fronte in celle; dall'ancora in elmo):
+
+| | schema | celle | fronte | ancora |
+| --- | --- | --- | --- | --- |
+| Comet | T1 `XXE / ELE / EEE` | 7 | 24 | 0 |
+| | modulo × 3 | 9 | 26, 26, 21 | 923, 1619, 923 |
+| Isthmus | T1 `XXE / ELE / EEX` | 6 | 11 | 0 |
+| | modulo × 6 | 9 | 17, 14, 14, 14, 7, 5 | 1619, 923, 1536, 1717, 1144, 1999 |
+
+Isthmus, nella partita delle misure: una torre nemica ha liberato l'ultimo modulo, che è rinato nello stesso posto quando le celle si sono liberate, a 1 cella dal fronte.
+
+Schizzi (`@` l'ancora, `.` buildabile, `#` no): Comet e Isthmus team 1; a destra il team 3 di Isthmus con due SGO, che ha la T2.
+
+```
+.#......#...     ##############...     ####.......#####
+.#.......CCC     #############....     #####......######
+.##.###..ANA     #############CCC.     #####......######
+..#.###..CCC     ############.ANA.     ######.CCC.######
+.#...#...CCC     ############.CCC.     ######.ANA#######
+###.CCC..ANA     ###########CCC...     #######CCC.######
+###.ANA##CCC     ##########.ANA..#     ...####.E..######
+###.CCC##E..     #########E.CCC..#     ...####ENE.######
+###..#.E@E..     ...####E@E.#....#     ...####E@E.######
+###..##EEE..     .CCCCCCEE####..##     ...####EEE.######
+.....#..##..     .ANAANA.#####..##     ..######....#####
+........##..     .CCCCCC.####...##     .#########....###
+                 .........#.#...##     ############...##
+                 ####...CCCCCC.###
+                 #####..ANAANA####
+                 #####..CCCCCC####
+                 ######......#####
+```
+
+**Controlli**
+- **Ricalcolo indipendente in partita**, in 10 partite (miste e con due SGO; in 8 un gadget crea un lab, estrattori e torri nemiche, uccide il lab e, con due SGO, un team): 122 scelte di nuclei rifatte a forza bruta (fronte, tutte le forme, tutte le celle, punteggio e i due criteri) e, in 4 di queste, 53010 confronti di spot e zone: 0 differenze.
+- Spec: 3176 successi, 0 falliti, 1 pending (quello che c'era già), in ordine normale e `SPEC_ORDER=reverse`; 315 di SGO. `.emmyrc.json` ripristinato.
+- 171 prove di mutazione: 31 vive al primo giro; dopo aver rafforzato gli spec 10, tutte equivalenti o di sola velocità (celle fuori mappa già non buildabili, liste già ordinate, `CCC/ANA/CCC` ruotato…). Una riga superflua trovata così e tolta.
+- StyLua pulito. EmmyLua: 0 errori e 0 warning nei file di SGO, nei loro spec e in `sgo_ally.lua`. `luacheck` 1.2.0: 0 warning e 0 errori (33 file).
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite finali senza sonde (miste, 10 minuti, due mappe): `[AI Loader] error lines: 0`, nessun errore di SGO; le 8 righe di errore sono dell'engine headless e dei widget.
+- Il disegno (canale 19) provato negli spec e acceso 8 minuti in headless, senza errori; **non guardato a schermo**.
+- Non provato in partita: una mappa di metallo e una partenza in acqua (la prima solo negli spec). Una partenza o un lab su una cella non buildabile non ha T1, alla lettera.
+
+**Domande aperte**
+1. **La prima T2**: la N può sostituire una E del T1 dello stesso team (la cella cambia lettera)? Oppure si sceglie il T1 che lascia posto alla T2? Oppure va bene così? Con la prima, la T2 entrerebbe quasi sempre.
+2. **Distanza minima dal fronte** per i moduli avanzati? «Quanti ne entrano» ne mette anche a 5 celle dal nemico (Isthmus) o accanto a una torre appena vista (distanza 1, in prova e in partita). Per esempio: mai più vicino al fronte dell'ancora.
+3. **«Finché non si conosce nulla»** alla lettera: basta un solo nemico visto in giro e le partenze nemiche non contano più. Aggiungerle finché non si conosce un edificio nemico?
+4. **Raggiungibilità**: il modulo non controlla che il posto sia nella stessa rete dell'ancora. Nelle due mappe tutti i nuclei scelti lo sono; su mappe con altipiani isolati potrebbe non esserlo. Una riga con `NetworkAt`, se va bene.
+5. L'orientamento dei moduli (`CCC / ANA / CCC` o girato) e di `ANC` non guarda il fronte: le A possono stare dal lato del nemico.
+
 ### T36 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i due punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonda e gadget di carico temporanei, tolti). **Da leggere per prime le scelte mie**, soprattutto la prima (una regola in più per gli ID).
