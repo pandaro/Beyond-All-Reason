@@ -44,6 +44,7 @@ function GridGM:basicGridInfo() --capture the map size and set the grid geometry
 	self.gridSizeHalf = self.gridSize / 2
 	self.gridSideX = self.elmoMapSizeX / self.gridSize
 	self.gridSideZ = self.elmoMapSizeZ / self.gridSize
+	self.gridSideMax = math.max(self.gridSideX, self.gridSideZ)
 	self.gridArea = self.gridSideX * self.gridSideZ
 	if self.DebugEnabled then
 		self:EchoDebug("grid size", self.gridSize, "grid area", self.gridArea, self.gridSideX, self.gridSideZ)
@@ -341,10 +342,11 @@ function GridGM:newKernelRow(kernel, dX, range, edge)
 	end
 end
 
---add value * weight to the dense layer around i; range in cells between centres, the weight goes from 1 in i to edge at
---range: edge 1 is a full disc, 0 a linear decay. The cells that were 0 go in TOUCHED, optional
+--add value * weight to the dense layer around i; range in cells between centres, the longest side of the map at most; the
+--weight goes from 1 in i to edge at range: edge 1 is a full disc, 0 a linear decay. The cells that were 0 go in TOUCHED,
+--optional
 function GridGM:Spread(layer, i, value, range, edge, TOUCHED)
-	local kernel = self:spreadKernel(range, edge)
+	local kernel = self:spreadKernel(math.min(range, self.gridSideMax), edge)
 	local CELL = self.CELLS[i]
 	local X, Z = CELL.X - kernel.reach - 1, CELL.Z --X + row: the X of the row
 	local sideX, sideZ = self.gridSideX, self.gridSideZ

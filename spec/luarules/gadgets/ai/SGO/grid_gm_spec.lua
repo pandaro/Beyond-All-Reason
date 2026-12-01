@@ -341,6 +341,35 @@ describe("SGO GridGM", function()
 			assert.is_false(rawequal(kernel, grid.KERNELS[2.25][1]))
 		end)
 
+		it("takes a range longer than the map for its longest side, and scans only the cells in the map", function()
+			for _, centre in ipairs({ 1, 11, 24 }) do
+				local layer, expected, scanned = grid:NewDense(), grid:NewDense(), {}
+				grid:Spread(expected, centre, 10, 6, 0.25)
+				local VALUES = layer.VALUES
+				layer.VALUES = setmetatable({}, {
+					__index = function(_, i)
+						scanned[#scanned + 1] = i
+						return VALUES[i]
+					end,
+					__newindex = function(_, i, value)
+						VALUES[i] = value
+					end,
+				})
+				grid:Spread(layer, centre, 10, 120, 0.25)
+				assert.same(expected.VALUES, VALUES)
+				assert.equal(24, #VALUES)
+				table.sort(scanned)
+				assert.equal(24, #scanned)
+				assert.same({ 1, 24 }, { scanned[1], scanned[24] })
+			end
+			assert.is_nil(grid.KERNELS[120])
+		end)
+
+		it("does not make a kernel larger than the map needs", function()
+			grid:Spread(grid:NewDense(), 1, 10, 120, 1)
+			assert.equal(13, #grid.KERNELS[6][1].half)
+		end)
+
 		it("lists the cells that were 0, once", function()
 			local layer, touched = grid:NewDense(), {}
 			layer:Set(1, 5)
