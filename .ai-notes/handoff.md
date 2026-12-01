@@ -35,6 +35,102 @@
 
 ## Risultati
 
+### T34 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i cinque punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget temporanei, tolti). **Da leggere per primi gli altri casi di `ThreatFor`** e la scelta sui contatti radar, qui sotto.
+
+**File** (tutti dentro `SGO/` e i suoi spec)
+- `army_gm.lua` (`official`, classe W, `disarm`), `toolbox.lua` (`THREAT_LAYERS`, `ThreatLayerAt`), `threat_am.lua`, `cover_am.lua`, `grid_gm.lua` (`gridSideMax`, `Spread`), `enemy_am.lua` (solo `RANGE` di `ENEMY_STATIC`, ora anche in W).
+- Spec: `army_gm`, `threat_am`, `cover_am`, `enemy_am`, `grid_gm`; `sgo_ally.lua`.
+
+**Altri casi di `ThreatFor`** (trovati nelle `UnitDefs` dell'engine, `forceallunits` + Legion; nessuno aggiunto)
+1. **`legfloat` e `leganavybattleship`**: classe di movimento da hover, ma per BAR sono `ship` e non `hover`: i siluri «nothover» le colpiscono in acqua. Oggi leggono G. `leganavybattleship` sta solo in acqua: basta `mtype = "shp"` in `army_lists.lua`. `legfloat` va anche a terra: leggerebbe W solo in acqua, come una X.
+2. **`armeyes`, `coreyes`, `legeyes`, `legvision`**: edifici che stanno a terra o galleggiano (`needsWater` falso): leggono G anche in acqua. Sono disarmati e costano 32 o 1 metallo: si può lasciare.
+3. **Unità di terra in acqua fino a 20**: i siluri «nothover» le possono prendere di mira; il compito dice G, resta G.
+4. **`armplat`, `corplat`, `legsplab`** (fabbriche di idrovolanti): `floatOnWater`, ma con 39–50 elmo di immersione e categoria `underwater`: S. Le lascerei così. Niente da fare nemmeno per `armexcalibur` (`ship`, ma sommergibile: S).
+
+**Contatti radar (scelta mia, da confermare)**: con W una nave non avrebbe più visto i contatti solo radar (prima leggeva G + S). Un contatto in superficie ora minaccia G e W, uno sommerso S e W, uno in aria solo A (`UNKNOWN_HITS`).
+
+**Come è fatto**
+- **Unità ufficiali**: `UNIT.official`, dal lato del nome (per una copia `_scav`, dal nome dell'unità copiata). `disarm` azzera `RANGE` e `maxRange` **dopo** la categoria, che ha bisogno delle armi vere: un raptor resta `attack`, ma minaccia e gittata sono 0 in ogni classe. `DPS`, `strikeRange` e `strikeDamage` restano (nessuna griglia li legge). In `ENEMY_MOBILE` il loro metallo conta come `UNARMED`.
+- **Classe W**: un'arma ci va se fra i bersagli c'è `surface`, `notsub`, `notair`, `nothover` o `empable`, e non è un antiaereo. I siluri «nothover» e «notair» (i comandanti Legion) vanno in S e W, le bombe di profondità (`canbeuw` / `underwater`) solo in S. `DPS` ha anche W (armatura `default`).
+- **`armroy`**: le bombe di profondità vanno solo in S, il cannone in G e W, quindi l'unità ha minaccia in G, S, W, con gittata 400 in S e 700 in G e W. Lo spec prova l'una e l'altra cosa.
+- `notship` resta solo in G: nessuna unità ufficiale ha un'arma `notship` che spari da sola (solo i boss scavenger).
+- **`Toolbox.LAYERS`** (G, A, S) resta lo strato delle unità; **`THREAT_LAYERS`** (G, A, S, W) è ciò che le armi colpiscono. `ThreatLayerAt(UNIT, profondità)` dà l'unica classe da leggere. La profondità della cella è la massima (`TERRAIN.DEPTH`): una X su una cella di riva legge W.
+- **THREAT_MOBILE in quattro turni** (S, G, A, W): si rinnova ogni 20 frame con SGO da solo (prima 15), circa 52 (1,7 s) nella partita mista.
+- **`Spread`**: righe e colonne fuori mappa già non si scorrevano (T33); ora la gittata si limita a `gridSideMax`, quindi nemmeno il kernel diventa più grande. Conseguenza: su una mappa quadrata, dall'angolo, un'arma che arriva oltre il lato non copre l'angolo opposto (la diagonale). Le unità ufficiali con minaccia arrivano al massimo a 20 celle (`corslrpc`), quindi non cambia niente.
+- **Edificio in costruzione**: commento in `ThreatAM:AddStatic`, più una prova.
+
+**Non ufficiali** (`forceallunits` + Legion, 2017 unità): 1670 ufficiali (arm 278, cor 291, leg 266, copie `_scav` 835) e **347 non ufficiali**, di cui 157 avevano una minaccia; ora 0 in tutte e quattro le classi.
+
+| Tipo (copie `_scav` comprese) | Unità | Con minaccia prima |
+| --- | --- | --- |
+| raptor | 127 | 95 |
+| casse e capsule (`loot*`) | 84 | 0 |
+| boss scavenger (`armscavengerboss*`, `scavengerboss*`) | 24 | 24 |
+| altre scavenger (`scavbeacon*`, `scavmist*`, `scavempspawner`, `scavtacnukespawner`, capsule…) | 26 | 12 |
+| palle di Natale (`xmasball*`) | 24 | 0 |
+| `squad*` (`squadarmpw`, `squadcorak`…) | 16 | 16 |
+| `comeffigylvl*` | 10 | 0 |
+| critter | 8 | 0 |
+| `nuketest*` | 6 | 6 |
+| `meteor`, `volcano_projectile_unit` | 4 | 4 |
+| `dbg_sphere*`, `dice`, `dummycom`, `freefusion`, `pbr_cube`, `resourcecheat`, `ceg_test_projectile_unit`, `mission_command_tower` | 18 | 0 |
+
+Le `squad*` sono copie di unità arm e cor ma non hanno il prefisso: per la regola sono non ufficiali.
+
+**Confronto di `ArmyGM` prima e dopo** (2017 unità, stessa partita di prova): categoria, ruolo, strato, mtype, gittata, minaccia e DPS in G, A, S delle unità ufficiali **tutti uguali**; non ufficiali a 0 ovunque. Classi delle 835 ufficiali senza copie: 388 nessuna, 242 GW, 69 GSW, 55 A, 36 GAW, 29 SW, 11 GASW, 4 S (`armtrident`, `corsentinel` e i loro droni), 1 ASW (`armptt2`). Chi spara in G spara sempre anche in W.
+
+**Prova di carico** (Isthmus sparso, 1000 mobili, dal minuto 1 al 4; tre partite per versione, alternate; ms media / picco)
+
+| | T33 (3 turni) | T34 (4 turni) |
+| --- | --- | --- |
+| `ThreatAM` Update, partita 1 | 0,90 / 1,84 | 1,12 / 1,74 |
+| partita 2 | 0,91 / 2,21 | 1,12 / 2,47 |
+| partita 3 | 0,89 / 1,70 | 1,15 / 2,40 |
+| · raggruppamento (un turno su tre, su quattro) | 0,51–0,54 | 0,74–0,82 |
+| · azzeramento | 0,07 | 0,08 |
+| · `Spread` dei gruppi | 0,65 | 0,84–0,86 |
+| Un giro intero (media × turni) | 2,7 | 4,5 |
+| kb per turno | 0,00 | 0,00–0,01 |
+| `ThreatAM` Init | 0,15 ms, 388 kb | 0,20 ms, 517 kb |
+| Celle con minaccia G / A / S / W | 1842 / 1248 / 554 / – | 1842 / 1237 / 555 / 1843 |
+
+W costa quanto G, e il raggruppamento ha un gruppo in più per unità: media per turno +25%; i picchi oscillano fra una partita e l'altra (1,7–2,5) in tutte e due le versioni.
+
+**Ricalcolo da zero contro incrementale**
+- Partite miste (10 minuti, due mappe, un controllo ogni 900 frame): THREAT_STATIC e COVER nelle quattro classi, differenza 0.
+- Partita di prova in più (Isthmus, `forceallunits`, 1100 mobili anche navali, aerei e non ufficiali, 120 edifici sempre in cambio: torri, lanciasiluri, galleggianti, un terzo in costruzione, circa 40 non ufficiali): THREAT_STATIC differenza 0; THREAT_MOBILE contro uno `Spread` per unità, a ogni giro (oltre 320 giri), differenza 0; `ThreatFor` di 10 unità vere (`armfig`, `armsub`, `armroy`, `armtl`, `armfhlt`, `armsh`, `armpw`, `armllt`, `armcom`, `armmex`) su tutte le 2304 celle, 7 volte: 0 sbagliati.
+
+**Partite miste** SGO + STAI contro 2 BARb, 10 minuti (ms media / picco)
+
+| | Comet | Isthmus |
+| --- | --- | --- |
+| `EnemyAM` Update | 0,012 / 0,057 | 0,009 / 0,039 |
+| `AlliesAM` Update | 0,070 / 0,343 | 0,054 / 0,220 |
+| `ThreatAM` Update | 0,011 / 0,061 | 0,009 / 0,156 |
+| `ThreatAM` AddStatic (chiamate) | 0,006 / 0,015 (4) | 0,004 / 0,008 (9) |
+| `ThreatAM` RemoveStatic | – | 0,007 / 0,017 (6) |
+| `CoverAM` AddTurret | 0,011 / 0,020 (10) | 0,012 / 0,019 (6) |
+| kb del primo giro con i gruppi nuovi | 34 | 195 |
+| Minuto 9,6: celle statiche G / W | 22 / 22 | 13 / 13 |
+| Celle mobili G / W | 94 / 88 | 67 / 65 |
+| Celle COVER G / W | 82 / 82 | 56 / 56 |
+
+**Controlli**
+- Spec: 185 prove di SGO; con il codice di prima 13 falliscono e 23 vanno in errore.
+- `lx test`: 3046 successi, 0 falliti, 1 pending (quello che c'era già), nei due ordini. `.emmyrc.json` ripristinato.
+- 50 prove di mutazione, tutte viste (tre dopo aver rafforzato gli spec).
+- StyLua pulito. EmmyLua: 0 errori e 0 warning nei file di SGO, nei loro spec e in `sgo_ally.lua` (i 15 errori dell'albero sono fuori da SGO: STAI, `Shard/`, LuaUI, `gadgets.lua`, `.ai-notes/drafts`).
+- `luacheck` **non è installato**: non eseguito.
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite finali senza sonde (miste, 10 minuti, due mappe): `[AI Loader] error lines: 0`, nessun errore di SGO; le 8 righe di errore sono dell'engine headless e dei widget.
+- I disegni di debug hanno anche W; **non guardati a schermo**.
+
+**Domande aperte**
+- I casi 1 e 2 di `ThreatFor`: correggo `leganavybattleship` con `mtype = "shp"` e faccio leggere W in acqua a `legfloat`?
+- Contatti radar in W: va bene?
+
 ### T33 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i quattro punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget di carico temporanei, tolti). **Da leggere per prime le eccezioni di `ThreatFor`**, qui sotto: ne servirebbero altre, non le ho messe.
