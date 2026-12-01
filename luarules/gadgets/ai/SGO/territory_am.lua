@@ -9,6 +9,7 @@ for code, name in ipairs(STATES) do
 	CODES[name] = code
 end
 local NEUTRAL = CODES.neutral
+local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local STATE_COLOURS = { "whiteGlass", "greenGlass", "redGlass", "yellowGlass" } ---@type string[] by the code
 local CHANNEL = 17 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
 
@@ -31,7 +32,9 @@ function TerritoryAM:Init()
 	self:EchoDebug("TerritoryAM START")
 	self.STATE = {} ---@type table<string, table> class -> dense, the code of the state of every cell
 	self.COUNT = {} ---@type table<string, integer[]> class -> the cells in each state, by the code
+	self.VERSION = {} ---@type table<string, integer> class -> another number when a cell changes state
 	for _, layer in ipairs(LAYERS) do
+		self.VERSION[layer] = 0
 		self.STATE[layer] = self.ai.gridgm:NewDense(NEUTRAL)
 		self.COUNT[layer] = { self.ai.gridgm.gridArea, 0, 0, 0 }
 	end
@@ -42,6 +45,10 @@ end
 
 function TerritoryAM:TerritoryAt(class, i) --neutral, ours, enemy or contested: of the cell i, for the target class G, A, S or W
 	return STATES[self:stateOf(class, i)]
+end
+
+function TerritoryAM:IsHostile(class, i) --enemy or contested
+	return self.ai.threatam.THREAT_STATIC[class]:Get(i) > 0
 end
 
 function TerritoryAM:Count(class, state) --the cells in the state (its name) for the class
@@ -74,6 +81,7 @@ function TerritoryAM:refresh(class, i)
 		COUNT[old] = COUNT[old] - 1
 		COUNT[new] = COUNT[new] + 1
 		STATE:Set(i, new)
+		self.VERSION[class] = self.VERSION[class] % MAX_VERSION + 1
 	end
 end
 

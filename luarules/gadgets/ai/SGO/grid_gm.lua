@@ -21,6 +21,7 @@ function GridGM:Init()
 	self:resetFlood()
 	self.KERNELS = {} ---@type table<number, table?> range -> edge -> the weights of Spread, made the first time
 	self.trimCells = {} ---@type integer[] the cells of Trim
+	self.distanceCells = {} ---@type integer[] the queue of Distances
 	self:EchoDebug("GridGM STOP")
 end
 
@@ -286,6 +287,36 @@ function GridGM:Regions(accept, NEIGHBOURS, OUT, CELLS)
 		end
 	end
 	return REGIONS, count
+end
+
+-- distances
+
+--the distance in cells of every cell, the diagonal steps too, from the closest of SOURCES, in layer: its default is the one of a
+--cell that nothing reaches, the longest side of the map or more
+function GridGM:Distances(SOURCES, layer)
+	layer:Clear()
+	local VALUES, NEIGHBOURS, queue = layer.VALUES, self.NEIGHBOURS, self.distanceCells
+	local far, n = layer.default, 0
+	for k = 1, #SOURCES do
+		local i = SOURCES[k]
+		if VALUES[i] == far then --a source can be there twice
+			n = n + 1
+			queue[n], VALUES[i] = i, 0
+		end
+	end
+	local head = 1
+	while head <= n do
+		local i = queue[head]
+		local list, distance = NEIGHBOURS[i], VALUES[i] + 1
+		for k = 1, #list do
+			local j = list[k]
+			if VALUES[j] == far then
+				n = n + 1
+				queue[n], VALUES[j] = j, distance
+			end
+		end
+		head = head + 1
+	end
 end
 
 -- area and ring

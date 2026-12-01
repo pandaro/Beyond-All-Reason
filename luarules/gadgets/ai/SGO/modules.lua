@@ -8,6 +8,7 @@ shard_include("threat_am")
 shard_include("cover_am")
 shard_include("territory_am")
 shard_include("blobs_am")
+shard_include("eco_am")
 shard_include("damage_am")
 shard_include("scouted_am")
 
@@ -21,6 +22,7 @@ return {
 	CoverAM,
 	TerritoryAM,
 	BlobsAM,
+	EcoAM,
 	DamageAM,
 	ScoutedAM,
 	UnitHandler,

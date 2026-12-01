@@ -6,6 +6,7 @@ SGO.MScheduler = {
 	"AlliesAM",
 	"ThreatAM",
 	"BlobsAM",
+	"EcoAM",
 	"DamageAM",
 	"ScoutedAM",
 }

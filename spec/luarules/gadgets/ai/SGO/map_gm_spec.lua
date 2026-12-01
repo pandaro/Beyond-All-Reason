@@ -268,14 +268,16 @@ describe("SGO under shard_null", function()
 	it("the ally object holds the dynamic grids, and runs them in turns", function()
 		local _, _, ai, recorded = boot({})
 
-		local names =
-			{ "EnemyAM", "AlliesAM", "ThreatAM", "CoverAM", "TerritoryAM", "BlobsAM", "DamageAM", "ScoutedAM" }
+		local names = { "EnemyAM", "AlliesAM", "ThreatAM", "CoverAM", "TerritoryAM" }
+		for _, name in ipairs({ "BlobsAM", "EcoAM", "DamageAM", "ScoutedAM" }) do
+			names[#names + 1] = name
+		end
 		for _, name in ipairs(names) do
 			local module = ai.ally[string.lower(name)]
 			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
 			assert.equal(module, ai[string.lower(name)])
 		end
-		assert.same({ "EnemyAM", "AlliesAM", "ThreatAM", "BlobsAM", "DamageAM", "ScoutedAM" }, ai.MScheduler)
+		assert.same({ "EnemyAM", "AlliesAM", "ThreatAM", "BlobsAM", "EcoAM", "DamageAM", "ScoutedAM" }, ai.MScheduler)
 		assert.same({}, warnings(recorded.lines))
 	end)
 end)

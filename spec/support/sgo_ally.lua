@@ -27,7 +27,7 @@ local UNITS = {
 	turret = { isImmobile = true, metalCost = 300, RANGE = { G = 500, A = 0, S = 0, W = 500 } },
 	flak = { isImmobile = true, metalCost = 400, RANGE = { G = 0, A = 900, S = 0, W = 0 }, maxRange = 900 },
 	lab = { isImmobile = true, isFactory = true, metalCost = 700, maxRange = 0, RANGE = NO_RANGE },
-	mex = { isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = NO_RANGE },
+	mex = { category = "mex", isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = NO_RANGE },
 	ship = { mtype = "shp", metalCost = 600, RANGE = { G = 700, A = 0, S = 0, W = 700 }, maxRange = 700 },
 	charges = { mtype = "shp", metalCost = 900, RANGE = { G = 0, A = 0, S = 400, W = 0 }, maxRange = 400 },
 	hover = { mtype = "hov", metalCost = 120 },
@@ -38,13 +38,15 @@ local UNITS = {
 		RANGE = { G = 0, A = 0, S = 250, W = 250 },
 		maxRange = 250,
 	},
-	commander = { LAYER = "X", metalCost = 2700, RANGE = { G = 300, A = 0, S = 300, W = 300 } },
+	armck = { maxRange = 0, RANGE = NO_RANGE, metalCost = 110 },
+	geo = { category = "geo", isImmobile = true, metalCost = 500, maxRange = 0, RANGE = NO_RANGE },
+	commander = { category = "commander", LAYER = "X", metalCost = 2700, RANGE = { G = 300, A = 0, S = 300, W = 300 } },
 	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = NO_RANGE },
 }
 
 -- the index of a name is its unit def ID
 local NAMES = { "tank", "con", "plane", "sub", "amphibious", "turret", "flak" }
-for _, name in ipairs({ "lab", "mex", "hat", "ship", "hover", "torpedoes", "commander", "charges" }) do
+for _, name in ipairs({ "lab", "mex", "hat", "ship", "hover", "torpedoes", "commander", "charges", "armck", "geo" }) do
 	NAMES[#NAMES + 1] = name
 end
 
@@ -103,6 +105,33 @@ local function newSpring(world)
 			table.sort(list)
 			return list
 		end,
+		GetTeamUnitsByDefs = function(teamId, defIDs) -- from the highest unit ID: the engine's order is no one's
+			local wanted, list = {}, {}
+			for _, defID in ipairs(defIDs) do
+				wanted[defID] = true
+			end
+			for unitID, unit in pairs(world.units) do
+				if unit.team == teamId and wanted[world.ids[unit.name]] and not unit.dead then
+					list[#list + 1] = unitID
+				end
+			end
+			table.sort(list, function(a, b)
+				return a > b
+			end)
+			return list
+		end,
+		GetTeamInfo = function(teamId)
+			return teamId, 0, world.deadTeams[teamId] == true, true, "armada", ALLY_OF_TEAM[teamId]
+		end,
+		GetTeamStartPosition = function(teamId)
+			local POS = world.starts[teamId]
+			if POS then
+				return POS.x, 10, POS.z
+			end
+		end,
+		GetUnitTeam = function(unitID)
+			return world.units[unitID] and world.units[unitID].team
+		end,
 		GetUnitDefID = function(unitID)
 			return world.ids[world.units[unitID].name]
 		end,
@@ -150,7 +179,8 @@ local function newAlly(world)
 	local ally = {
 		allyId = SgoAlly.ALLY,
 		gridgm = world.grid,
-		armygm = { DEFS = world.DEFS },
+		AIs = { { id = 1 } }, -- team 2 of the alliance is not of SGO
+		armygm = { DEFS = world.DEFS, UNITS = {} },
 		mapgm = { TERRAIN = { DEPTH = world.grid:NewDense() } },
 		Name = function()
 			return "ShardAlly"
@@ -173,6 +203,9 @@ local function newAlly(world)
 		threatam = newRecorder(world, { "AddStatic", "RemoveStatic" }),
 		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
 	}
+	for _, UNIT in ipairs(world.DEFS) do
+		ally.armygm.UNITS[UNIT.name] = UNIT
+	end
 	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.DEEP, 100)
 	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.SHALLOW, 20)
 	return ally
@@ -202,11 +235,12 @@ end
 
 -- The module of SGO/<file>.lua and its world: world.frame, world.ground (height) or world.groundAt(x, z), world.units, world.inLos, what it
 -- wrote and drew, what it called of ThreatAM and CoverAM.
--- sideX: the cells of the map in X, 4 if nil; the index of a cell does not change with it.
+-- sideX: the cells of the map in X, 4 if nil; the index of a cell does not change with it. sideZ: the cells in Z, 3 if nil.
 ---@return table module
 ---@return table world
-function SgoAlly.new(file, className, sideX)
+function SgoAlly.new(file, className, sideX, sideZ)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
+	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false
@@ -222,7 +256,7 @@ function SgoAlly.new(file, className, sideX)
 	world.grid = env.GridGM()
 	world.grid.map = {
 		MapDimensions = function()
-			return { x = (sideX or 4) * 256 / 8, y = 0, z = 768 / 8 }
+			return { x = (sideX or 4) * 256 / 8, y = 0, z = (sideZ or 3) * 256 / 8 }
 		end,
 		GetGroundHeight = function()
 			return 10

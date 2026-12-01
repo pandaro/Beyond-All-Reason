@@ -306,6 +306,33 @@ describe("SGO GridGM", function()
 		end)
 	end)
 
+	describe("distances", function()
+		local function distances(sources)
+			local layer = grid:NewDense(grid.gridSideMax)
+			grid:Distances(sources, layer)
+			return layer.VALUES
+		end
+
+		it("are the steps from the closest source, the diagonal ones too", function()
+			local corner, other = grid:GridToIndex(1, 1), grid:GridToIndex(6, 4)
+			for i = 1, grid.gridArea do
+				local X, Z = grid:IndexToGrid(i)
+				local first = math.max(X - 1, Z - 1)
+				assert.equal(first, distances({ corner })[i])
+				assert.equal(math.min(first, math.max(6 - X, 4 - Z)), distances({ other, corner, other })[i])
+			end
+		end)
+
+		it("are the default of the layer without sources, whatever was there", function()
+			local layer = grid:NewDense(grid.gridSideMax)
+			layer:Set(3, 2)
+			grid:Distances({}, layer)
+			for i = 1, grid.gridArea do
+				assert.equal(6, layer:Get(i))
+			end
+		end)
+	end)
+
 	describe("spread", function()
 		it("puts the whole value at the centre and less with the distance, nothing out of range", function()
 			local layer = grid:NewDense()

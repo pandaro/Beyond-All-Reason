@@ -57,6 +57,10 @@ describe("SGO TerritoryAM", function()
 		}
 	end
 
+	local function hostile(i)
+		return { territoryam:IsHostile("G", i), territoryam:IsHostile("A", i) }
+	end
+
 	-- every cell again, from COVER and THREAT_STATIC: the dense state and the counts must say the same
 	local function assertFromScratch()
 		for _, class in ipairs(LAYERS) do
@@ -84,11 +88,23 @@ describe("SGO TerritoryAM", function()
 		assertFromScratch()
 	end)
 
+	it("has another version only in the classes where a cell changes", function()
+		ours(10, "turret", LAND)
+		local first = { territoryam.VERSION.G, territoryam.VERSION.W, territoryam.VERSION.A }
+		ours(11, "turret", LAND)
+		assert.same(first, { territoryam.VERSION.G, territoryam.VERSION.W, territoryam.VERSION.A })
+		assert.same({ true, true, 0 }, { first[1] > 0, first[2] > 0, first[3] })
+		gone(11)
+		gone(10)
+		assert.is_true(territoryam.VERSION.G > first[1])
+	end)
+
 	it("is ours where only our turrets reach, in the classes they hit", function()
 		ours(10, "turret", LAND)
 
 		assert.same({ "ours", "neutral", "neutral", "ours" }, states(LAND))
 		assert.same({ "neutral", "neutral", "neutral", "neutral" }, states(DEEP))
+		assert.same({ { false, false }, { false, false } }, { hostile(LAND), hostile(DEEP) })
 		assert.same({ 6, 6, 0, 0 }, counts("G"))
 		assert.same({ 12, 0, 0, 0 }, counts("A"))
 		assertFromScratch()
@@ -98,6 +114,7 @@ describe("SGO TerritoryAM", function()
 		theirs(20, "flak", DEEP)
 
 		assert.same({ "neutral", "enemy", "neutral", "neutral" }, states(LAND + 1))
+		assert.same({ false, true }, hostile(LAND + 1))
 		assert.same({ 12, 0, 0, 0 }, counts("G"))
 		assert.equal(12, counts("A")[3])
 		assertFromScratch()
@@ -107,6 +124,7 @@ describe("SGO TerritoryAM", function()
 		ours(10, "turret", LAND)
 		theirs(20, "turret", world.grid:GridToIndex(2, 1))
 		assert.same({ "contested", "neutral", "neutral", "contested" }, states(LAND))
+		assert.same({ true, false }, hostile(LAND))
 		assert.same({ "enemy", "neutral", "neutral", "enemy" }, states(world.grid:GridToIndex(4, 1)))
 		assert.same({ "ours", "neutral", "neutral", "ours" }, states(world.grid:GridToIndex(1, 3)))
 		assertFromScratch()

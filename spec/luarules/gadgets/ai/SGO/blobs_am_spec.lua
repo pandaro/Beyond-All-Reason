@@ -591,6 +591,47 @@ describe("SGO BlobsAM", function()
 			assert.same({ 2, true, true }, { #blobsam:Blobs("G"), speedAt(1)[3], speedAt(7)[3] })
 		end)
 
+		it("is the one before for a blob that takes a part of another one", function()
+			tanks(10, 1, 2, 3)
+			tanks(20, 7, 8, 9, 10)
+			round()
+			local ids = { idAt("G", 1), idAt("G", 7) }
+			world.frame = 30
+			tanks(10, 2, 3, 5)
+			tanks(20, 7, 10, 11, 12) -- 2 3 5 7 and 10 11 12
+			round()
+			assert.same(ids, { idAt("G", 2), idAt("G", 10) })
+			assert.same({ 2, true, true }, { #blobsam:Blobs("G"), speedAt(5)[3], speedAt(10)[3] })
+		end)
+
+		it("is the one before for a blob that joins, whichever of its cells is seen last", function()
+			tanks(10, 6)
+			tanks(20, 1, 2)
+			round()
+			world.frame = 30
+			tanks(22, 4)
+			round()
+			assert.same({ 1, true }, { #blobsam:Blobs("G"), speedAt(4)[3] })
+		end)
+
+		it("is measured in the same cell, and from the old blob that gave the id", function()
+			tanks(10, 1, 4, 5, 6)
+			seen(34, "ship", 4)
+			round()
+			world.frame = 30
+			world.units[10].x = 158
+			round()
+			assert.same({ 30, 30, false }, speedAt(1))
+
+			world.frame = 60
+			for _, unitID in ipairs({ 10, 11, 12, 34 }) do
+				dead(unitID)
+			end
+			tanks(40, 3)
+			round()
+			assert.same({ 640 - 158, 640 - 158, false }, speedAt(3))
+		end)
+
 		it("is measured for the blobs that stay apart", function()
 			tanks(10, 1)
 			tanks(20, 5)
