@@ -246,6 +246,126 @@ describe("SGO EnemyAM", function()
 
 			assert.same({}, enemyam.ENEMY_STATIC.LIST)
 			assert.same({}, enemyam.MOBILE_CELLS.LIST)
+
+			onRadar(21, "hat", LAND)
+			enemyam:Update()
+			assert.equal(LAND, enemyam.ENEMIES[21].INDEX)
+			see("UnitEnteredLos", 21)
+			enemyam:Update()
+			assert.is_nil(enemyam.ENEMIES[21].INDEX)
+		end)
+	end)
+
+	describe("UNKNOWN_STATIC", function()
+		-- the unit IDs in the list, after a turn
+		local function unknown()
+			enemyam:Update()
+			local ids = {}
+			for n, data in ipairs(enemyam.UNKNOWN_STATIC) do
+				ids[n] = data.id
+				assert.equal(n, data.unknownPlace)
+			end
+			return ids
+		end
+
+		it("keeps a dot that never moved, out of ENEMY_MOBILE", function()
+			world.frame = 1800
+			onRadar(10, "turret", LAND)
+			onRadar(11, "tank", 5)
+			world.units[11].speed = 0.1
+
+			assert.same({ 11, 10 }, unknown())
+			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({}, enemyam.MOBILE_CELLS.LIST)
+			local data = enemyam.UNKNOWN_STATIC[2]
+			assert.same({ LAND, 50, 128, 128 }, { data.INDEX, data.metal, data.x, data.z })
+			assert.equal(2, #enemyam.LIST) -- it stays an enemy on radar: ThreatAM counts it
+
+			world.frame = 9000
+			assert.same({ 11, 10 }, unknown())
+			assert.equal(50, data.metal)
+		end)
+
+		it("makes a dot mobile as soon as it moves, for ever", function()
+			onRadar(10, "tank", LAND)
+			world.units[10].speed = 0
+			assert.same({ 10 }, unknown())
+
+			world.units[10].speed = 0.11
+			assert.same({}, unknown())
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", LAND))
+
+			world.units[10].speed = 0
+			assert.same({}, unknown())
+			see("UnitLeftRadar", 10)
+			see("UnitEnteredRadar", 10)
+			assert.same({}, unknown())
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", LAND))
+
+			enemyam:UnitDead(world:engineUnit(10))
+			onRadar(10, "turret", LAND) -- a new unit with the ID of the dead
+			world.units[10].speed = 0
+			assert.same({ 10 }, unknown())
+		end)
+
+		it("remembers that a unit seen in los is mobile", function()
+			seen(10, "tank", LAND)
+			see("UnitLeftLos", 10)
+			see("UnitEnteredRadar", 10)
+			world.units[10].speed = 0
+
+			assert.same({}, unknown())
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", LAND))
+		end)
+
+		it("forgets a dot that is seen, dead, off radar or out of the map", function()
+			for unitID = 10, 15 do
+				onRadar(unitID, unitID == 11 and "tank" or "turret", LAND)
+				world.units[unitID].speed = 0
+			end
+			assert.same({ 15, 14, 13, 12, 11, 10 }, unknown())
+
+			see("UnitEnteredLos", 10)
+			see("UnitEnteredLos", 11)
+			enemyam:UnitDead(world:engineUnit(12))
+			see("UnitLeftRadar", 13)
+			world.units[14].x = -50
+			assert.same({ 15 }, unknown())
+			assert.same({ LAND }, enemyam.ENEMY_STATIC.LIST)
+
+			world.units[14].x = 128
+			assert.same({ 15, 14 }, unknown())
+		end)
+
+		it("gives another version only when the immobile enemies change", function()
+			local version = enemyam.staticVersion
+			local function changed()
+				enemyam:Update()
+				local old = version
+				version = enemyam.staticVersion
+				return version ~= old
+			end
+
+			seen(10, "tank", LAND)
+			onRadar(11, "tank", LAND)
+			assert.is_false(changed())
+			seen(20, "turret", LAND)
+			assert.is_true(changed())
+			see("UnitLeftLos", 20)
+			see("UnitEnteredLos", 20)
+			assert.is_false(changed())
+			onRadar(21, "turret", 5)
+			assert.is_true(changed())
+			assert.is_false(changed())
+			world:place(21, "turret", ENEMY, 6)
+			assert.is_true(changed())
+			see("UnitLeftRadar", 21)
+			assert.is_true(changed())
+			enemyam:UnitDead(world:engineUnit(10))
+			assert.is_false(changed())
+			enemyam:UnitDead(world:engineUnit(20))
+			assert.is_true(changed())
+			assert.is_false(changed())
 		end)
 	end)
 
@@ -307,7 +427,8 @@ describe("SGO EnemyAM", function()
 			enemyam:Update()
 			local ENEMIES = enemyam.ENEMIES
 			assert.same({ LAND, 5 }, { ENEMIES[10].INDEX, ENEMIES[11].INDEX })
-			assert.equal("A", ENEMIES[11].layer)
+			assert.same({ "G", "A" }, { ENEMIES[10].layer, ENEMIES[11].layer })
+			assert.same({ 128, 128 }, { ENEMIES[10].x, ENEMIES[10].z })
 			assert.is_nil(ENEMIES[12].INDEX)
 
 			world:place(10, "tank", ENEMY, 7)
@@ -362,13 +483,14 @@ describe("SGO EnemyAM", function()
 	it("draws only when asked, a cell for every marked cell", function()
 		seen(10, "tank", LAND)
 		seen(20, "turret", DEEP)
+		onRadar(21, "turret", 5)
 		enemyam:Update()
 		assert.same({}, world.drawings)
 
 		enemyam.drawDebug = true
 		enemyam:Update()
 		assert.same({ "EraseAll", 11 }, world.drawings[1])
-		assert.equal(3, #world.drawings)
+		assert.equal(4, #world.drawings)
 		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
 	end)
 end)

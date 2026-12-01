@@ -152,6 +152,16 @@ describe("SGO GridGM", function()
 		it("lists the neighbours of every cell", function()
 			assert.equal(grid.gridArea, #grid.NEIGHBOURS)
 			assert.equal(grid.gridArea, #grid.NEIGHBOURS4)
+			assert.equal(grid.gridArea, #grid.NEAR)
+		end)
+
+		it("has the cells within 2 cells, in order of index, without the cell and the edges", function()
+			assert.same(
+				{ { 1, 2 }, { 1, 3 }, { 2, 1 }, { 2, 2 }, { 2, 3 }, { 3, 1 }, { 3, 2 }, { 3, 3 } },
+				toGrid(grid, grid.NEAR[grid:GridToIndex(1, 1)])
+			)
+			assert.equal(8, #grid.NEAR[grid:GridToIndex(6, 4)])
+			assert.equal(19, #grid.NEAR[grid:GridToIndex(3, 2)])
 		end)
 	end)
 
@@ -216,6 +226,25 @@ describe("SGO GridGM", function()
 			assert.equal(8, #regions[1])
 			assert.equal(grid:GridToIndex(4, 1), regions[2][1])
 			assert.equal(12, #regions[2])
+		end)
+
+		it("finds only the regions of some cells, in their order, in the lists of a use before", function()
+			wall[grid:GridToIndex(3, 4)] = true
+			local OUT = grid:Regions(open)
+			local first, second = OUT[1], OUT[2]
+			local last = grid:GridToIndex(6, 4)
+			local again, count = grid:Regions(open, nil, OUT, { last, grid:GridToIndex(3, 1), 1, last })
+			wall[grid:GridToIndex(3, 4)] = nil
+			assert.same({ OUT, 2 }, { again, count })
+			assert.equal(first, OUT[1])
+			assert.equal(last, OUT[1][1])
+			assert.equal(12, #OUT[1])
+			assert.equal(8, #OUT[2])
+
+			local _, one = grid:Regions(open, nil, OUT, { 1 })
+			assert.equal(1, one)
+			assert.equal(21, #OUT[1])
+			assert.equal(second, OUT[2])
 		end)
 
 		it("finds one region through the gap, and none when nothing is accepted", function()

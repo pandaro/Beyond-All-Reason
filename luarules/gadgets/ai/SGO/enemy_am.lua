@@ -7,9 +7,11 @@ local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
 local FLYING = 50 --elmos over the ground or the water: a dot of the radar this high flies
 local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go no shallower
+local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
 local CHANNEL = 11 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitVelocity = Spring.GetUnitVelocity
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetGroundHeight = Spring.GetGroundHeight
 
@@ -32,6 +34,7 @@ function EnemyAM:Init()
 	self:teams()
 	self:sets()
 	self:static()
+	self:unknownStatic()
 	self:mobile()
 	self:EchoDebug("EnemyAM STOP")
 end
@@ -74,6 +77,9 @@ function EnemyAM:put(unitID, set, UNIT) --in los, radar (its type is not known: 
 	end
 	ENEMY.set = set
 	ENEMY.UNIT = UNIT
+	if UNIT then --it is mobile, or an object
+		self:dropUnknownStatic(ENEMY)
+	end
 end
 
 function EnemyAM:drop(unitID) --out of its set; the last of LIST takes its place
@@ -81,6 +87,7 @@ function EnemyAM:drop(unitID) --out of its set; the last of LIST takes its place
 	if not ENEMY then
 		return
 	end
+	self:dropUnknownStatic(ENEMY)
 	local LIST = self.LIST
 	local LAST = LIST[#LIST]
 	LIST[ENEMY.place] = LAST
@@ -99,6 +106,7 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		self:drop(unitID)
 		self:addStatic(unitID, UNIT)
 	else
+		self.MOVED[unitID] = not UNIT.isImmobile or nil
 		self:put(unitID, "los", UNIT) --an object too, so that it is not taken for an unknown dot
 	end
 end
@@ -139,6 +147,7 @@ end
 function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that changes team enters the los again after this
 	local unitID = unit:ID()
 	self.ONRADAR[unitID] = nil
+	self.MOVED[unitID] = nil
 	self:drop(unitID)
 	self:removeStatic(unitID)
 end
@@ -168,6 +177,7 @@ end
 
 function EnemyAM:static() --the buildings seen, until they die: only the events change it
 	self.STATICS = {} ---@type table<integer, table?> unit ID -> BUILDING
+	self.staticVersion = 0 ---@type integer another number when ENEMY_STATIC or UNKNOWN_STATIC changes
 	self.ENEMY_STATIC = self.ai.gridgm:NewLayer(resetStatic)
 end
 
@@ -187,6 +197,7 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
 	self:countStatic(CELL, BUILDING)
+	self:staticChanged()
 	self.ai.threatam:AddStatic(BUILDING)
 end
 
@@ -196,6 +207,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 		return
 	end
 	self.STATICS[unitID] = nil
+	self:staticChanged()
 	self.ai.threatam:RemoveStatic(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
 	for n, OTHER in ipairs(CELL.BUILDINGS) do
@@ -222,6 +234,53 @@ function EnemyAM:countStatic(CELL, BUILDING) --add a building to the numbers of 
 	for _, layer in ipairs(THREAT_LAYERS) do
 		CELL.RANGE[layer] = math.max(CELL.RANGE[layer], UNIT.RANGE[layer])
 	end
+end
+
+local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+
+function EnemyAM:staticChanged()
+	self.staticVersion = self.staticVersion % MAX_VERSION + 1
+end
+
+-- UNKNOWN_STATIC: the dots of the radar that never moved. What moves once is mobile until it dies, even if the radar loses it
+
+function EnemyAM:unknownStatic()
+	self.UNKNOWN_STATIC = {} ---@type table[] the data of ENEMIES, in LIST too: INDEX, the cell, and metal, the guess
+	self.MOVED = {} ---@type table<integer, boolean?> unit ID -> true, seen moving on radar or seen in los to be mobile
+end
+
+function EnemyAM:isUnknownStatic(ENEMY) --a dot of the radar
+	if not self.MOVED[ENEMY.id] then
+		local _, _, _, speed = spGetUnitVelocity(ENEMY.id)
+		self.MOVED[ENEMY.id] = speed > STILL or nil
+	end
+	return not self.MOVED[ENEMY.id]
+end
+
+function EnemyAM:countUnknownStatic(ENEMY, i, guess) --it is in the cell i; its metal is the guess of the first turn it is seen
+	local LIST = self.UNKNOWN_STATIC
+	if not ENEMY.unknownPlace then
+		ENEMY.unknownPlace = #LIST + 1
+		LIST[ENEMY.unknownPlace] = ENEMY
+		ENEMY.metal = guess
+		self:staticChanged()
+	elseif ENEMY.INDEX ~= i then
+		self:staticChanged()
+	end
+end
+
+function EnemyAM:dropUnknownStatic(ENEMY) --if it is there; the last one takes its place
+	local place = ENEMY.unknownPlace ---@type integer?
+	if not place then
+		return
+	end
+	local LIST = self.UNKNOWN_STATIC
+	local LAST = LIST[#LIST] ---@type table
+	LIST[place] = LAST
+	LAST.unknownPlace = place
+	LIST[#LIST] = nil
+	ENEMY.unknownPlace = nil
+	self:staticChanged()
 end
 
 -- ENEMY_MOBILE
@@ -267,8 +326,8 @@ end
 
 function EnemyAM:countMobile(ENEMY, guess) --add an enemy to its cell, in one kind and one layer
 	local UNIT = ENEMY.UNIT
-	ENEMY.INDEX = nil --the cell it was in at this turn, nil out of the map
 	if UNIT and UNIT.category == "object" then
+		ENEMY.INDEX = nil
 		return
 	end
 	local x, y, z = spGetUnitPosition(ENEMY.id)
@@ -278,18 +337,32 @@ function EnemyAM:countMobile(ENEMY, guess) --add an enemy to its cell, in one ki
 	end
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then --a plane can leave the map
+		self:dropUnknownStatic(ENEMY)
+	elseif UNIT then
+		self:countKnown(ENEMY, i)
+	else
+		self:countUnknown(ENEMY, i, x, y, z, guess)
+	end
+	ENEMY.INDEX, ENEMY.x, ENEMY.z = i, x, z --where it was at this turn: no INDEX out of the map
+end
+
+function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
+	local UNIT = ENEMY.UNIT
+	local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
+	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
+	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
+	self.MOBILE_CELLS:Mark(i)
+end
+
+function EnemyAM:countUnknown(ENEMY, i, x, y, z, guess) --a dot of the radar
+	ENEMY.layer = self:unknownLayer(x, y, z)
+	ENEMY.afloat = spGetGroundHeight(x, z) < 0 --on the water, or under it
+	if self:isUnknownStatic(ENEMY) then
+		self:countUnknownStatic(ENEMY, i, guess)
 		return
 	end
-	ENEMY.INDEX = i
-	if UNIT then
-		local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
-		local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-		self.ENEMY_MOBILE[kind][layer]:Add(i, UNIT.metalCost)
-	else
-		ENEMY.layer = self:unknownLayer(x, y, z) --only of a dot of the radar
-		ENEMY.afloat = spGetGroundHeight(x, z) < 0 --on the water, or under it
-		self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
-	end
+	self:dropUnknownStatic(ENEMY)
+	self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
 	self.MOBILE_CELLS:Mark(i)
 end
 
@@ -314,6 +387,9 @@ function EnemyAM:DrawDebug()
 	for _, i in ipairs(self.ENEMY_STATIC.LIST) do
 		local CELL = self.ENEMY_STATIC:Get(i)
 		self.ai.gridgm:DrawCell(self.map, i, COLOURS.purpleGlass, "static " .. CELL.metal, CHANNEL)
+	end
+	for _, ENEMY in ipairs(self.UNKNOWN_STATIC) do
+		self.ai.gridgm:DrawCell(self.map, ENEMY.INDEX, COLOURS.whiteGlass, "unknown static", CHANNEL)
 	end
 	for _, i in ipairs(self.MOBILE_CELLS.LIST) do
 		local label = self:mobileLabel("armed", self.ENEMY_MOBILE.ARMED, i)

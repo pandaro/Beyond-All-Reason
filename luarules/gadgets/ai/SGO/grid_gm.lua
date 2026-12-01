@@ -179,10 +179,12 @@ end
 function GridGM:buildNeighbours() --the adjacent cells of every cell, once: no edge checks in the callers
 	self.NEIGHBOURS = {} ---@type table<integer, integer[]> index -> the 8 adjacent indexes, edges excluded
 	self.NEIGHBOURS4 = {} ---@type table<integer, integer[]> index -> the 4 orthogonal indexes, edges excluded
+	self.NEAR = {} ---@type table<integer, integer[]> index -> the 24 indexes within 2 cells, edges excluded: a hole of one cell is crossed
 	for i = 1, self.gridArea do
 		local X, Z = self:IndexToGrid(i)
 		self.NEIGHBOURS[i] = self:adjacentCells(X, Z, false)
 		self.NEIGHBOURS4[i] = self:adjacentCells(X, Z, true)
+		self.NEAR[i] = self:nearCells(X, Z, 2)
 	end
 end
 
@@ -195,6 +197,19 @@ function GridGM:adjacentCells(X, Z, orthogonal) --a new list of the indexes next
 			if around and (straight or not orthogonal) and self:IsCellInGrid(cellX, cellZ) then
 				list[#list + 1] = self:GridToIndex(cellX, cellZ)
 			end
+		end
+	end
+	return list
+end
+
+function GridGM:nearCells(X, Z, R) --a new list of the indexes within R cells of X, Z in order of index, X, Z and edges excluded
+	local list = {}
+	self:AreaCells(X, Z, R, list)
+	local own = self:GridToIndex(X, Z)
+	for n, i in ipairs(list) do
+		if i == own then
+			table.remove(list, n)
+			break
 		end
 	end
 	return list
@@ -250,22 +265,27 @@ function GridGM:Flood(i, accept, out, NEIGHBOURS) --the region connected to i wh
 	return out, n
 end
 
-function GridGM:Regions(accept, NEIGHBOURS) --a new list of every region where accept(index) is true, ordered by their lowest index
+--a new list of every region where accept(index) is true, ordered by their lowest index
+--OUT, optional, is a list of lists to use again, returned with the count: what is after the count is of a longer use
+--CELLS, optional, are the only indexes to start from, and the order of the regions
+function GridGM:Regions(accept, NEIGHBOURS, OUT, CELLS)
 	NEIGHBOURS = NEIGHBOURS or self.NEIGHBOURS
 	local stamp = self:nextStamp() --one stamp for the whole grid: a cell belongs to one region only
 	local seen = self.floodSeen
-	local REGIONS = {}
-	for i = 1, self.gridArea do
+	local REGIONS, count = OUT or {}, 0
+	for n = 1, CELLS and #CELLS or self.gridArea do
+		local i = CELLS and CELLS[n] or n
 		if seen[i] ~= stamp then
 			seen[i] = stamp
 			if accept(i) then
-				local region = {}
-				self:floodFrom(i, accept, region, NEIGHBOURS, stamp)
-				REGIONS[#REGIONS + 1] = region
+				count = count + 1
+				local region = REGIONS[count] or {}
+				REGIONS[count] = region
+				clearTail(region, self:floodFrom(i, accept, region, NEIGHBOURS, stamp))
 			end
 		end
 	end
-	return REGIONS
+	return REGIONS, count
 end
 
 -- area and ring
@@ -421,6 +441,10 @@ function GridLayer:GetMarked(i) --the data of the cell i if it is in LIST, nil i
 		return
 	end
 	return self.CELLS[i]
+end
+
+function GridLayer:IsMarked(i)
+	return self.marked[i] == true
 end
 
 function GridLayer:Mark(i) --put the cell i in LIST, once

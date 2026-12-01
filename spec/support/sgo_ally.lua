@@ -112,6 +112,11 @@ local function newSpring(world)
 				return unit.x, unit.y, unit.z
 			end
 		end,
+		GetUnitVelocity = function(unitID) -- an immobile unit stands still, a mobile one moves unless it has a speed
+			local unit = world.units[unitID]
+			local UNIT = world.DEFS[world.ids[unit.name]]
+			return 0, 0, 0, unit.speed or UNIT.isImmobile and 0 or 1
+		end,
 		GetUnitIsDead = function(unitID)
 			local unit = world.units[unitID]
 			if unit then
@@ -185,7 +190,7 @@ local function newModule(env, world, className)
 		end,
 	}
 	module.map = {}
-	for _, name in ipairs({ "DrawRectangle", "EraseAll" }) do
+	for _, name in ipairs({ "DrawRectangle", "DrawPoint", "DrawCircle", "EraseAll" }) do
 		module.map[name] = function(_, ...)
 			world.drawings[#world.drawings + 1] = { name, ... }
 		end
@@ -197,9 +202,10 @@ end
 
 -- The module of SGO/<file>.lua and its world: world.frame, world.ground (height) or world.groundAt(x, z), world.units, world.inLos, what it
 -- wrote and drew, what it called of ThreatAM and CoverAM.
+-- sideX: the cells of the map in X, 4 if nil; the index of a cell does not change with it.
 ---@return table module
 ---@return table world
-function SgoAlly.new(file, className)
+function SgoAlly.new(file, className, sideX)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
@@ -216,7 +222,7 @@ function SgoAlly.new(file, className)
 	world.grid = env.GridGM()
 	world.grid.map = {
 		MapDimensions = function()
-			return { x = 1024 / 8, y = 0, z = 768 / 8 }
+			return { x = (sideX or 4) * 256 / 8, y = 0, z = 768 / 8 }
 		end,
 		GetGroundHeight = function()
 			return 10
