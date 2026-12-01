@@ -39,7 +39,7 @@
 
 ## Risultati
 
-### T36 (agente locale, 1 dicembre 2026)
+### T36 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i due punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonda e gadget di carico temporanei, tolti). **Da leggere per prime le scelte mie**, soprattutto la prima (una regola in più per gli ID).
 
