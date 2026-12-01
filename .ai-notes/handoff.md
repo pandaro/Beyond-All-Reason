@@ -38,7 +38,7 @@
 
 ## Risultati
 
-### T37 (agente locale, 1 dicembre 2026)
+### T37 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i ritocchi del punto 0 (commit a parte) ed `EcoAM`, tutti i punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget temporanei, tolti). I team di SGO li dice il framework (`self.ai.AIs`). **Da leggere per prime le scelte mie e il risultato sulla prima T2.**
 
