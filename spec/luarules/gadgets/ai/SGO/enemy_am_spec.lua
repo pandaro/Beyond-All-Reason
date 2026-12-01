@@ -3,7 +3,7 @@
 local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
 local ALLY, ENEMY, GAIA, LAND, DEEP = SgoAlly.ALLY, SgoAlly.ENEMY_TEAM, SgoAlly.GAIA_TEAM, SgoAlly.LAND, SgoAlly.DEEP
-local gas = SgoAlly.gas
+local gas, gasw = SgoAlly.gas, SgoAlly.gasw
 
 describe("SGO EnemyAM", function()
 	local enemyam ---@type table
@@ -160,7 +160,7 @@ describe("SGO EnemyAM", function()
 			local CELL = enemyam.ENEMY_STATIC:GetMarked(LAND)
 
 			assert.same({ 1400, 1400, 0, 0 }, { CELL.metal, unpack(gas(CELL.METAL)) })
-			assert.same({ 500, 900, 0 }, gas(CELL.RANGE))
+			assert.same({ 500, 900, 0, 500 }, gasw(CELL.RANGE))
 			assert.is_true(CELL.factory)
 			assert.same({ x = 128, y = 10, z = 128 }, CELL.BUILDINGS[1].POS)
 			assert.equal(CELL.BUILDINGS[1], enemyam.STATICS[20])
@@ -199,7 +199,7 @@ describe("SGO EnemyAM", function()
 			local CELL = enemyam.ENEMY_STATIC:GetMarked(LAND)
 
 			assert.same({ 1000, 1000, 0, 0 }, { CELL.metal, unpack(gas(CELL.METAL)) })
-			assert.same({ 500, 0, 0 }, gas(CELL.RANGE))
+			assert.same({ 500, 0, 0, 500 }, gasw(CELL.RANGE))
 			assert.equal(2, #CELL.BUILDINGS)
 
 			enemyam:UnitDead(world:engineUnit(22))

@@ -97,6 +97,10 @@ local function torpedo(changes)
 	return weapon("nothover", merged({ type = "TorpedoLauncher", waterWeapon = true }, changes))
 end
 
+local function torpedoFor(targets, range)
+	return weapon(targets, { type = "TorpedoLauncher", waterWeapon = true, range = range })
+end
+
 -- a unit: its name, PLAIN_UNIT with the changes; params = customParams, categories = modCategories in a string,
 -- class = movement class, weapons, builds = names
 local function unit(name, changes)
@@ -216,6 +220,20 @@ describe("SGO ArmyGM", function()
 		end
 	end)
 
+	it("takes for official only arm, cor and leg, and their scavenger copies", function()
+		local official = { "armpw", "corak", "leggob", "babyleggob", "armpw_scav", "legcom_scav" }
+		local others = { "raptor_hive", "meteor", "nuketestcor", "volcano_projectile_unit", "meteor_scav", "critter_x" }
+		for _, name in ipairs(official) do
+			assert.is_true(known(unit(name)).official, name)
+		end
+		for _, name in ipairs(others) do
+			assert.is_false(known(unit(name)).official, name)
+		end
+		for _, name in ipairs({ "scavengerbossv4_easy", "armscavengerbossv2_easy", "armscavengerbossv2_easy_scav" }) do
+			assert.is_false(known(unit(name)).official, name)
+		end
+	end)
+
 	it("reads cost, footprint, tech level and group", function()
 		local UNIT = known(unit("armch", { params = { techlevel = "1.5", unitgroup = "builder" } }))
 
@@ -286,25 +304,27 @@ describe("SGO ArmyGM", function()
 				},
 			}))
 
-			assert.same({ G = 500, A = 700, S = 400 }, UNIT.RANGE)
-			assert.same({ G = 25 + 300, A = 40, S = 5 }, UNIT.DPS)
+			assert.same({ G = 500, A = 700, S = 400, W = 500 }, UNIT.RANGE)
+			assert.same({ G = 25 + 300, A = 40, S = 5, W = 25 + 300 + 25 }, UNIT.DPS)
 			assert.equal(700, UNIT.maxRange)
 		end)
 
 		it("puts a weapon in the layers it is made for", function()
 			local cases = { --targets, water weapon, layers
-				{ "surface", false, "G" },
-				{ "empable", false, "G" },
-				{ "surface vtol", false, "G" },
+				{ "surface", false, "GW" },
+				{ "empable", false, "GW" },
+				{ "surface vtol", false, "GW" },
 				{ "vtol", false, "A" },
 				{ "vtol", true, "A" },
+				{ "vtol notsub", false, "A" },
 				{ "t4air vtol", false, "A" },
-				{ "notair", true, "GS" },
-				{ "notsub", true, "G" },
-				{ "nothover", true, "S" },
+				{ "notair", true, "GSW" },
+				{ "notsub", true, "GW" },
+				{ "notship", false, "G" },
+				{ "nothover", true, "SW" },
 				{ "canbeuw underwater", true, "S" },
-				{ "all vtol notair surface notsub", true, "GS" },
-				{ "all vtol notair surface notsub", false, "G" },
+				{ "all vtol notair surface notsub", true, "GSW" },
+				{ "all vtol notair surface notsub", false, "GW" },
 				{ "mine", false, "" },
 				{ "", true, "" },
 			}
@@ -312,12 +332,15 @@ describe("SGO ArmyGM", function()
 				local damages = { [DEFAULT] = 10, [VTOL] = 10, [SUBS] = 10 }
 				local shot = weapon(case[1], { waterWeapon = case[2], damages = damages })
 				local RANGE = known(unit("armx", { weapons = { shot } })).RANGE
-				local layers = (RANGE.G > 0 and "G" or "") .. (RANGE.A > 0 and "A" or "") .. (RANGE.S > 0 and "S" or "")
+				local layers = ""
+				for _, layer in ipairs({ "G", "A", "S", "W" }) do
+					layers = layers .. (RANGE[layer] > 0 and layer or "")
+				end
 				assert.equal(case[3], layers, case[1])
 			end
-			assert.same({ G = 0, A = 0, S = 300 }, known(unit("armx", { weapons = { torpedo() } })).RANGE)
+			assert.same({ G = 0, A = 0, S = 300, W = 300 }, known(unit("armx", { weapons = { torpedo() } })).RANGE)
 			local both = weapon("notair", { type = "TorpedoLauncher", waterWeapon = true })
-			assert.same({ G = 0, A = 0, S = 300 }, known(unit("armx", { weapons = { both } })).RANGE)
+			assert.same({ G = 0, A = 0, S = 300, W = 300 }, known(unit("armx", { weapons = { both } })).RANGE)
 		end)
 
 		it("counts the weapons always on and the best of the sets, never the disabled ones", function()
@@ -347,7 +370,7 @@ describe("SGO ArmyGM", function()
 		it("counts the acid and the fire that a shot leaves", function()
 			local none = { [DEFAULT] = 1, [VTOL] = 1, [SUBS] = 1 }
 			local acid = gun({ reload = 1, damages = none, customParams = { area_onhit_damage = "39" } })
-			local UNIT = known(unit("raptorx", { weapons = { acid } }))
+			local UNIT = known(unit("armx", { weapons = { acid } }))
 
 			assert.same({ 300, 40 }, { UNIT.RANGE.G, UNIT.DPS.G })
 		end)
@@ -384,12 +407,100 @@ describe("SGO ArmyGM", function()
 			local UNIT = known(unit("armx", { metalCost = 230, weapons = { gun(), flak() } }))
 			local brtha = known(building("armbrtha", { params = { islrpc = "1" }, weapons = { gun() } }))
 
-			assert.same({ 230, 230, 0 }, { UNIT.THREAT.G, UNIT.THREAT.A, UNIT.THREAT.S })
+			assert.same({ G = 230, A = 230, S = 0, W = 230 }, UNIT.THREAT)
 			assert.equal(230, UNIT.threat)
 			assert.same({ 0, 0, 300 }, { brtha.threat, brtha.THREAT.G, brtha.RANGE.G })
 			assert.equal(0, known(unit("armck")).threat)
 			assert.equal(0, known(unit("critter_x", { categories = "object", weapons = { gun() } })).threat)
 		end)
+	end)
+
+	describe("classes of target", function()
+		-- the weapons of the named units of BAR
+		local function charges(range)
+			return torpedoFor("canbeuw underwater", range)
+		end
+
+		it("give a destroyer (armroy) its gun in G and W, and its depth charges only in S", function()
+			local plasma = weapon("surface", { range = 700 })
+			local UNIT = known(unit("armroy", { class = "boat4", metalCost = 880, weapons = { plasma, charges(400) } }))
+			assert.same({ G = 700, A = 0, S = 400, W = 700 }, UNIT.RANGE)
+			assert.same({ G = 880, A = 0, S = 880, W = 880 }, UNIT.THREAT)
+
+			local only = known(unit("armroy", { class = "boat4", metalCost = 880, weapons = { charges(400) } }))
+			assert.same({ G = 0, A = 0, S = 400, W = 0 }, only.RANGE)
+			assert.same({ G = 0, A = 0, S = 880, W = 0 }, only.THREAT)
+		end)
+
+		it("give a submarine (armsub) and a torpedo launcher (armtl) S and W", function()
+			local sub = { class = "uboat4", categories = "underwater", metalCost = 440 }
+			sub.weapons = { torpedoFor("nothover", 500) }
+			local armsub = known(unit("armsub", sub))
+			local armtl = known(building("armtl", {
+				minWaterDepth = 12,
+				metalCost = 170,
+				weapons = { torpedoFor("nothover", 500) },
+			}))
+
+			assert.same({ G = 0, A = 0, S = 500, W = 500 }, armsub.RANGE)
+			assert.same({ G = 0, A = 0, S = 440, W = 440 }, armsub.THREAT)
+			assert.same({ G = 0, A = 0, S = 170, W = 170 }, armtl.THREAT)
+			assert.same({ "sub", "turret" }, { armsub.category, armtl.category })
+		end)
+
+		it("give a tower of the surface (armllt) G and W, and an antiair one (armrl) only A", function()
+			local armllt =
+				known(building("armllt", { metalCost = 85, weapons = { weapon("notsub", { range = 430 }) } }))
+			local armrl = known(building("armrl", { metalCost = 80, weapons = { flak({ range = 765 }) } }))
+
+			assert.same({ G = 85, A = 0, S = 0, W = 85 }, armllt.THREAT)
+			assert.same({ G = 0, A = 80, S = 0, W = 0 }, armrl.THREAT)
+			assert.same({ 430, 765 }, { armllt.RANGE.W, armrl.RANGE.A })
+		end)
+
+		it("keep the category of who shoots only torpedoes", function()
+			local plane = { canFly = true, isBomberAirUnit = true, weapons = { torpedoFor("nothover", 500) } }
+
+			assert.equal("torpedoer", known(unit("armlance", plane)).category)
+		end)
+
+		it("read one layer of threat: A, S, W or G", function()
+			local _, _, env = newArmy({})
+			local cases = { -- unit, what it reads on land, in water 20 deep and in deeper water
+				{ unit("armfig", { canFly = true }), "AAA" },
+				{ unit("armsub", { class = "uboat4", categories = "underwater" }), "SSS" },
+				{ building("armuwfus", { minWaterDepth = 25, categories = "underwater" }), "SSS" },
+				{ unit("armcom", { class = "commanderbot", categories = "canbeuw" }), "GWS" },
+				{ building("armmex", { categories = "canbeuw surface" }), "GWS" },
+				{ unit("armroy", { class = "boat4", minWaterDepth = 10, categories = "ship surface" }), "WWW" },
+				{ building("armfhlt", { minWaterDepth = 2, categories = "surface" }), "WWW" },
+				{ building("armllt", { categories = "surface" }), "GGG" },
+				{ unit("armsh", { class = "hover2", categories = "hover surface" }), "GGG" },
+				{ unit("armpw", { class = "bot2", categories = "surface" }), "GGG" },
+			}
+			for _, case in ipairs(cases) do
+				local UNIT, layers = known(case[1]), ""
+				for _, depth in ipairs({ 0, 20, 20.5 }) do
+					layers = layers .. env.Toolbox.ThreatLayerAt(UNIT, depth)
+				end
+				assert.equal(case[2], layers, UNIT.name)
+			end
+			local armcom = known(unit("armcom", { class = "commanderbot", categories = "canbeuw" }))
+			assert.equal("W", env.Toolbox.ThreatLayerAt(armcom, 0.5))
+		end)
+	end)
+
+	it("takes range and threat from who is not official, in every class, and leaves the category", function()
+		local weapons = { gun({ range = 30000 }), flak(), torpedoFor("nothover", 400) }
+		for _, name in ipairs({ "raptor_land_swarmer_basic_t2_v1", "meteor", "nuketest_scav", "scavengerbossv4_easy" }) do
+			local UNIT = known(unit(name, { weapons = weapons }))
+			assert.same({ G = 0, A = 0, S = 0, W = 0 }, UNIT.RANGE, name)
+			assert.same({ G = 0, A = 0, S = 0, W = 0 }, UNIT.THREAT, name)
+			assert.same({ 0, 0, "attack" }, { UNIT.maxRange, UNIT.threat, UNIT.category }, name)
+		end
+		local copy = known(unit("armx_scav", { weapons = weapons }))
+		assert.same({ G = 100, A = 100, S = 100, W = 100 }, copy.THREAT)
+		assert.equal(30000, copy.RANGE.W)
 	end)
 
 	it("reads economy and sensors", function()

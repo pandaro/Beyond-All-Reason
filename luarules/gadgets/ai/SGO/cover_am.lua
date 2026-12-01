@@ -2,7 +2,7 @@ shard_include("toolbox")
 
 CoverAM = class(Module) --what our turrets cover, of AIs and humans: AlliesAM tells which come and go
 
-local LAYERS = Toolbox.LAYERS ---@type string[]
+local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = 16 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
 
 function CoverAM:Name()

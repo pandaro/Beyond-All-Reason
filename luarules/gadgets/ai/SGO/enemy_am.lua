@@ -3,6 +3,7 @@ shard_include("toolbox")
 EnemyAM = class(Module) --what we know of the enemies, from the events of the los and of the radar
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
+local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
 local FLYING = 50 --elmos over the ground or the water: a dot of the radar this high flies
 local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go no shallower
@@ -149,6 +150,8 @@ local function clearStatic(CELL) --the numbers of a cell, not its list
 	CELL.factory = false --a factory is there
 	for _, layer in ipairs(LAYERS) do
 		CELL.METAL[layer] = 0 --by the layer of the buildings
+	end
+	for _, layer in ipairs(THREAT_LAYERS) do
 		CELL.RANGE[layer] = 0 --the longest of their weapons, by the layer they shoot at
 	end
 end
@@ -216,7 +219,7 @@ function EnemyAM:countStatic(CELL, BUILDING) --add a building to the numbers of 
 	CELL.metal = CELL.metal + UNIT.metalCost
 	CELL.METAL[BUILDING.layer] = CELL.METAL[BUILDING.layer] + UNIT.metalCost
 	CELL.factory = CELL.factory or UNIT.isFactory
-	for _, layer in ipairs(LAYERS) do
+	for _, layer in ipairs(THREAT_LAYERS) do
 		CELL.RANGE[layer] = math.max(CELL.RANGE[layer], UNIT.RANGE[layer])
 	end
 end

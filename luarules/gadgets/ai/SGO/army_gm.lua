@@ -1,3 +1,4 @@
+shard_include("toolbox")
 shard_include("army_lists")
 
 ArmyGM = class(Module)
@@ -13,6 +14,7 @@ local SIDES = { --start of the name -> side, the first that matches
 	{ "babyleg", "leg" },
 	{ "leegmech", "leg" },
 }
+local OFFICIAL = { arm = true, cor = true, leg = true } --the sides of a normal game
 local MTYPES = { --part of the name of the movement class -> mtype, the first that matches
 	{ "epicsubmarine", "sub" },
 	{ "epicship", "shp" },
@@ -27,8 +29,9 @@ local MTYPES = { --part of the name of the movement class -> mtype, the first th
 	{ "tank", "veh" },
 	{ "bot", "bot" },
 }
-local LAYERS = { "G", "A", "S" } --ground and water surface, air, submerged: the targets of a weapon
+local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local SURFACE_TARGETS = { "surface", "notsub", "notair", "notship", "empable" } --a weapon for one of these hits the surface
+local AFLOAT_TARGETS = { "surface", "notsub", "notair", "nothover", "empable" } --and for one of these what floats
 local MIN_DAMAGE = 1 --the weapons that only spawn, aim or scan do 1 or less
 
 function ArmyGM:Name()
@@ -85,6 +88,7 @@ function ArmyGM:newUnit(defId, unitDef)
 	UNIT.name = unitDef.name
 	UNIT.defId = defId
 	UNIT.side = self:sideOf(unitDef.name)
+	UNIT.official = self:isOfficial(unitDef.name) --the others are never a threat
 	local PARAMS = unitDef.customParams --the engine makes a new table every time: read it once
 	self:body(UNIT, unitDef, PARAMS)
 	self:movement(UNIT, unitDef)
@@ -127,6 +131,10 @@ function ArmyGM:sideOf(name) --arm, cor, leg, raptor, scav or unknown
 		end
 	end
 	return "unknown"
+end
+
+function ArmyGM:isOfficial(name) --of arm, cor or leg, or a scavenger copy of one of them
+	return OFFICIAL[self:sideOf(copiedName(name))] == true
 end
 
 function ArmyGM:body(UNIT, unitDef, PARAMS)
@@ -226,11 +234,8 @@ local function hitsSubmerged(weaponDef, targets)
 	return weaponDef.waterWeapon and (targets.notair or targets.nothover or targets.underwater)
 end
 
-local function hitsSurface(weaponDef, targets)
-	if weaponDef.type == "TorpedoLauncher" or hitsAir(targets) then
-		return false
-	end
-	for _, target in ipairs(SURFACE_TARGETS) do
+local function isFor(targets, LIST)
+	for _, target in ipairs(LIST) do
 		if targets[target] then
 			return true
 		end
@@ -238,11 +243,21 @@ local function hitsSurface(weaponDef, targets)
 	return false
 end
 
+local function hitsSurface(weaponDef, targets)
+	return weaponDef.type ~= "TorpedoLauncher" and not hitsAir(targets) and isFor(targets, SURFACE_TARGETS)
+end
+
+local function hitsAfloat(targets) --the torpedoes too, not the depth charges: those only hit what can be submerged
+	return not hitsAir(targets) and isFor(targets, AFLOAT_TARGETS)
+end
+
 local function hits(layer, weaponDef, targets) --does this weapon shoot by choice at this layer?
 	if layer == "A" then
 		return hitsAir(targets)
 	elseif layer == "S" then
 		return hitsSubmerged(weaponDef, targets)
+	elseif layer == "W" then
+		return hitsAfloat(targets)
 	end
 	return hitsSurface(weaponDef, targets)
 end
@@ -261,8 +276,8 @@ local function dpsOf(damage, weaponDef)
 end
 
 function ArmyGM:weapons(UNIT, unitDef)
-	UNIT.RANGE = { G = 0, A = 0, S = 0 } --of the weapons that shoot by themselves
-	UNIT.DPS = { G = 0, A = 0, S = 0 } --without paralyzers
+	UNIT.RANGE = { G = 0, A = 0, S = 0, W = 0 } --of the weapons that shoot by themselves
+	UNIT.DPS = { G = 0, A = 0, S = 0, W = 0 } --without paralyzers
 	UNIT.paralyzer = false --some weapon that shoots by itself paralyzes
 	UNIT.strikeRange = 0 --of the weapons that shoot only by order: nuke, tactical missile, dgun
 	UNIT.strikeDamage = 0
@@ -276,7 +291,7 @@ function ArmyGM:weapons(UNIT, unitDef)
 	for _, layer in ipairs(LAYERS) do
 		UNIT.DPS[layer] = self:dpsOfSets(SETS[layer])
 	end
-	UNIT.maxRange = math.max(UNIT.RANGE.G, UNIT.RANGE.A, UNIT.RANGE.S)
+	UNIT.maxRange = math.max(UNIT.RANGE.G, UNIT.RANGE.A, UNIT.RANGE.S, UNIT.RANGE.W)
 end
 
 function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS)
@@ -457,7 +472,7 @@ local function supportCategory(UNIT, unitDef) --mobile
 	end
 end
 
-local function isOnly(UNIT, layer) --it shoots only at this layer
+local function isOnly(UNIT, layer) --it shoots only at this layer: W goes with G or with S
 	return UNIT.RANGE[layer] > 0 and UNIT.RANGE.G + UNIT.RANGE.A + UNIT.RANGE.S == UNIT.RANGE[layer]
 end
 
@@ -512,6 +527,9 @@ end
 
 function ArmyGM:threats() --the threat of every unit, in metal, for every layer it shoots at
 	for _, UNIT in ipairs(self.DEFS) do
+		if not UNIT.official then
+			self:disarm(UNIT)
+		end
 		local harmless = UNIT.isLRPC or UNIT.category == "object" --a gun that reaches everywhere says nothing of a place
 		local threat = harmless and 0 or UNIT.metalCost
 		UNIT.THREAT = {}
@@ -520,6 +538,13 @@ function ArmyGM:threats() --the threat of every unit, in metal, for every layer 
 		end
 		UNIT.threat = UNIT.maxRange > 0 and threat or 0
 	end
+end
+
+function ArmyGM:disarm(UNIT) --raptors, meteors, test units...: no range, no threat. Their category needed their weapons
+	for _, layer in ipairs(LAYERS) do
+		UNIT.RANGE[layer] = 0
+	end
+	UNIT.maxRange = 0
 end
 
 -- FEATURES

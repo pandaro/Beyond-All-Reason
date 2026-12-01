@@ -2,12 +2,14 @@ shard_include("toolbox")
 
 ThreatAM = class(Module) --where the enemies shoot, in metal, by the layer they hit
 
-local LAYERS = Toolbox.LAYERS ---@type string[]
+local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 --elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
 local UNKNOWN_RANGE = 600
 --THREAT_MOBILE is made again a layer a turn: with 1000 mobile enemies all over a 12288 x 12288 map, all of them in one turn
---take 2.5 ms. S is the first, in the turn of the grouping, because it is the cheapest
-local TURNS = { "S", "G", "A" } ---@type string[]
+--take 4.5 ms. S is the first, in the turn of the grouping, because it is the cheapest
+local TURNS = { "S", "G", "A", "W" } ---@type string[]
+--layer of a dot of the radar -> the layers it may hit: most weapons of the surface, and the torpedoes, hit the ships too
+local UNKNOWN_HITS = { G = { "G", "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
 local CHANNEL = 15 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
 
 function ThreatAM:Name()
@@ -47,21 +49,13 @@ end
 -- what the others ask
 
 function ThreatAM:ThreatFor(UNIT, i) --what a unit of type UNIT risks in the cell i
-	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	local threat = self:threatAt(layer, i)
-	if UNIT.mtype == "shp" then --the torpedoes hit the ships too, not the hovers
-		threat = threat + self:threatAt("S", i)
-	end
-	return threat
-end
-
-function ThreatAM:threatAt(layer, i)
+	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	return self.THREAT_STATIC[layer]:Get(i) + self.THREAT_MOBILE[layer]:Get(i)
 end
 
 -- THREAT_STATIC: only the events of EnemyAM change it
 
-function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX
+function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
 	self:EchoDebug("add", BUILDING.UNIT.name, BUILDING.INDEX)
 	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX)
 end
@@ -127,7 +121,9 @@ end
 
 function ThreatAM:groupMobile(ENEMY, guess)
 	if not ENEMY.UNIT then --a dot of the radar
-		self:addToGroup(self:groupOf(ENEMY.layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
+		for _, layer in ipairs(UNKNOWN_HITS[ENEMY.layer]) do
+			self:addToGroup(self:groupOf(layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
+		end
 		return
 	end
 	local HITS = self:hitsOf(ENEMY.UNIT)
@@ -188,6 +184,6 @@ function ThreatAM:DrawDebug()
 end
 
 function ThreatAM:threatLabel(name, THREAT, i) --the label of the layers of a cell, and their sum
-	local G, A, S = THREAT.G:Get(i), THREAT.A:Get(i), THREAT.S:Get(i)
-	return string.format("%s G%d A%d S%d", name, G, A, S), G + A + S
+	local G, A, S, W = THREAT.G:Get(i), THREAT.A:Get(i), THREAT.S:Get(i), THREAT.W:Get(i)
+	return string.format("%s G%d A%d S%d W%d", name, G, A, S, W), G + A + S + W
 end

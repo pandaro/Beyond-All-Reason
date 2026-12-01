@@ -15,27 +15,36 @@ local SgoAlly = {
 
 local ALLY_OF_TEAM = { [0] = 0, [1] = 1, [2] = 1, [9] = 5 }
 
+local NO_RANGE = { G = 0, A = 0, S = 0, W = 0 }
+
 -- name -> the fields of ArmyGM's UNIT that differ from a ground unit of 100 metal and 500 hp, armed on the ground
 local UNITS = {
 	tank = {},
-	con = { maxRange = 0, RANGE = { G = 0, A = 0, S = 0 }, metalCost = 60 },
+	con = { maxRange = 0, RANGE = NO_RANGE, metalCost = 60 },
 	plane = { LAYER = "A", metalCost = 80 },
 	sub = { LAYER = "S", metalCost = 200 },
 	amphibious = { LAYER = "X", metalCost = 150 },
-	turret = { isImmobile = true, metalCost = 300, RANGE = { G = 500, A = 0, S = 0 } },
-	flak = { isImmobile = true, metalCost = 400, RANGE = { G = 0, A = 900, S = 0 }, maxRange = 900 },
-	lab = { isImmobile = true, isFactory = true, metalCost = 700, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
-	mex = { isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
-	ship = { mtype = "shp", metalCost = 600, RANGE = { G = 700, A = 0, S = 0 }, maxRange = 700 },
+	turret = { isImmobile = true, metalCost = 300, RANGE = { G = 500, A = 0, S = 0, W = 500 } },
+	flak = { isImmobile = true, metalCost = 400, RANGE = { G = 0, A = 900, S = 0, W = 0 }, maxRange = 900 },
+	lab = { isImmobile = true, isFactory = true, metalCost = 700, maxRange = 0, RANGE = NO_RANGE },
+	mex = { isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = NO_RANGE },
+	ship = { mtype = "shp", metalCost = 600, RANGE = { G = 700, A = 0, S = 0, W = 700 }, maxRange = 700 },
+	charges = { mtype = "shp", metalCost = 900, RANGE = { G = 0, A = 0, S = 400, W = 0 }, maxRange = 400 },
 	hover = { mtype = "hov", metalCost = 120 },
-	torpedoes = { isImmobile = true, metalCost = 180, RANGE = { G = 0, A = 0, S = 250 }, maxRange = 250 },
-	commander = { LAYER = "X", metalCost = 2700, RANGE = { G = 300, A = 0, S = 300 } },
-	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
+	torpedoes = {
+		isImmobile = true,
+		needsWater = true,
+		metalCost = 180,
+		RANGE = { G = 0, A = 0, S = 250, W = 250 },
+		maxRange = 250,
+	},
+	commander = { LAYER = "X", metalCost = 2700, RANGE = { G = 300, A = 0, S = 300, W = 300 } },
+	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = NO_RANGE },
 }
 
 -- the index of a name is its unit def ID
 local NAMES = { "tank", "con", "plane", "sub", "amphibious", "turret", "flak" }
-for _, name in ipairs({ "lab", "mex", "hat", "ship", "hover", "torpedoes", "commander" }) do
+for _, name in ipairs({ "lab", "mex", "hat", "ship", "hover", "torpedoes", "commander", "charges" }) do
 	NAMES[#NAMES + 1] = name
 end
 
@@ -50,9 +59,10 @@ local function newDefs()
 			hp = 500,
 			isImmobile = false,
 			isFactory = false,
+			needsWater = false,
 			category = "attack",
 			maxRange = 300,
-			RANGE = { G = 300, A = 0, S = 0 },
+			RANGE = { G = 300, A = 0, S = 0, W = 300 },
 		}
 		for field, value in pairs(UNITS[name]) do
 			UNIT[field] = value
@@ -238,6 +248,11 @@ end
 -- the G, A and S of a table, in a row
 function SgoAlly.gas(LAYERS)
 	return { LAYERS.G, LAYERS.A, LAYERS.S }
+end
+
+-- the G, A, S and W of a table, in a row
+function SgoAlly.gasw(LAYERS)
+	return { LAYERS.G, LAYERS.A, LAYERS.S, LAYERS.W }
 end
 
 return SgoAlly

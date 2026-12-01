@@ -12,20 +12,39 @@ function Toolbox.LayerAt(UNIT, depth) --the layer that a unit of type UNIT count
 	return depth > DEEP and "S" or "G"
 end
 
+--what the weapons hit: the layers, and W, what is in the water but not under it. A weapon that hits more than one is whole
+--in each of them: read only one
+Toolbox.THREAT_LAYERS = { "G", "A", "S", "W" } ---@type string[]
+
+local function isAfloat(UNIT, depth) --of a unit that counts in the layer G
+	if UNIT.LAYER == "X" then
+		return depth > 0
+	end
+	return UNIT.mtype == "shp" or UNIT.isImmobile and UNIT.needsWater
+end
+
+function Toolbox.ThreatLayerAt(UNIT, depth) --the layer of threat for a unit of type UNIT, where the water is this deep
+	local layer = Toolbox.LayerAt(UNIT, depth)
+	if layer == "G" and isAfloat(UNIT, depth) then
+		return "W"
+	end
+	return layer
+end
+
 --the threat of a unit is full up to its range: the weight at the range, see GridGM:Spread
 Toolbox.THREAT_EDGE = 1
 local MIN_THREAT = 0.5 --of a cell, in metal: less is what the floats leave when a threat is taken away
 
 function Toolbox.NewThreat(grid) --dense layers of threat, by the layer the weapons hit
 	local THREAT = {} ---@type table<string, table>
-	for _, layer in ipairs(Toolbox.LAYERS) do
+	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
 		THREAT[layer] = grid:NewDense()
 	end
 	return THREAT
 end
 
 function Toolbox.AddThreat(grid, THREAT, UNIT, i) --spread the threat of a unit in the cell i
-	for _, layer in ipairs(Toolbox.LAYERS) do
+	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
 		local threat = UNIT.THREAT[layer]
 		if threat > 0 then
 			grid:Spread(THREAT[layer], i, threat, grid:RangeInCells(UNIT.RANGE[layer]), Toolbox.THREAT_EDGE)
@@ -34,7 +53,7 @@ function Toolbox.AddThreat(grid, THREAT, UNIT, i) --spread the threat of a unit 
 end
 
 function Toolbox.RemoveThreat(grid, THREAT, UNIT, i) --take away what AddThreat added
-	for _, layer in ipairs(Toolbox.LAYERS) do
+	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
 		local threat = UNIT.THREAT[layer]
 		if threat > 0 then
 			local range = grid:RangeInCells(UNIT.RANGE[layer])

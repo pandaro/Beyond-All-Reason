@@ -4,7 +4,7 @@ local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
 local ALLY, ENEMY = SgoAlly.ALLY, SgoAlly.ENEMY_TEAM
 local LAND, DEEP, SHALLOW = SgoAlly.LAND, SgoAlly.DEEP, SgoAlly.SHALLOW
-local LAYERS = { "G", "A", "S" }
+local LAYERS = { "G", "A", "S", "W" }
 
 describe("SGO ThreatAM", function()
 	local threatam ---@type table
@@ -33,12 +33,12 @@ describe("SGO ThreatAM", function()
 	-- a round: EnemyAM counts, then a turn for every layer
 	local function round()
 		enemyam:Update()
-		for _ = 1, 3 do
+		for _ = 1, 4 do
 			threatam:Update()
 		end
 	end
 
-	local function values(THREAT) -- a copy of its three layers
+	local function values(THREAT) -- a copy of its four layers
 		local copy = {}
 		for _, layer in ipairs(LAYERS) do
 			copy[layer] = { unpack(THREAT[layer].VALUES) }
@@ -63,7 +63,7 @@ describe("SGO ThreatAM", function()
 	end
 
 	local function at(THREAT, i)
-		return SgoAlly.gas({ G = THREAT.G:Get(i), A = THREAT.A:Get(i), S = THREAT.S:Get(i) })
+		return SgoAlly.gasw({ G = THREAT.G:Get(i), A = THREAT.A:Get(i), S = THREAT.S:Get(i), W = THREAT.W:Get(i) })
 	end
 
 	it("is an ally module named threatam", function()
@@ -74,12 +74,30 @@ describe("SGO ThreatAM", function()
 		it("has the metal of a building everywhere in its range, in the layers it hits", function()
 			seen(20, "turret", LAND) -- range 500: 2 cells
 
-			assert.same({ 300, 0, 0 }, at(threatam.THREAT_STATIC, LAND))
-			assert.same({ 300, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(3, 1)))
-			assert.same({ 300, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(2, 2)))
-			assert.same({ 0, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(4, 1)))
-			assert.same({ 0, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(3, 2)))
+			assert.same({ 300, 0, 0, 300 }, at(threatam.THREAT_STATIC, LAND))
+			assert.same({ 300, 0, 0, 300 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(3, 1)))
+			assert.same({ 300, 0, 0, 300 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(2, 2)))
+			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(4, 1)))
+			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(3, 2)))
 			assert.same(spreadOneByOne({ { "turret", LAND } }), values(threatam.THREAT_STATIC))
+		end)
+
+		it("has the torpedoes in S and W, and the depth charges only in S", function()
+			seen(20, "torpedoes", LAND)
+			assert.same({ 0, 0, 180, 180 }, at(threatam.THREAT_STATIC, LAND))
+
+			unitOf("charges").isImmobile = true
+			seen(21, "charges", LAND)
+			assert.same({ 0, 0, 1080, 180 }, at(threatam.THREAT_STATIC, LAND))
+		end)
+
+		it("has a building that is being built, whole", function()
+			seen(20, "turret", LAND)
+			world.units[20].nanoframe = true
+			world:place(21, "flak", ENEMY, LAND).nanoframe = true
+			enemyam:UnitEnteredLos(21, ENEMY, ALLY, world.ids.flak)
+
+			assert.same({ 300, 400, 0, 300 }, at(threatam.THREAT_STATIC, LAND))
 		end)
 
 		it("adds every building to the others, and an unarmed one adds nothing", function()
@@ -125,7 +143,7 @@ describe("SGO ThreatAM", function()
 
 	describe("THREAT_MOBILE", function()
 		local MIXED = {}
-		for n, name in ipairs({ "tank", "tank", "ship", "commander", "con", "plane", "sub", "tank", "ship", "hover" }) do
+		for n, name in ipairs({ "tank", "tank", "ship", "commander", "con", "plane", "sub", "tank", "ship", "charges" }) do
 			for k = 0, 2 do
 				MIXED[#MIXED + 1] = { name, (n * 5 + k * k * 3) % 12 + 1 }
 			end
@@ -135,11 +153,12 @@ describe("SGO ThreatAM", function()
 			for unitID, unit in ipairs(MIXED) do
 				seen(unitID, unit[1], unit[2])
 			end
-			local spreads, done = 0, {}
+			local hits, spreads, done = 0, 0, {}
 			for _, unit in ipairs(MIXED) do
 				local UNIT = unitOf(unit[1])
 				for _, layer in ipairs(LAYERS) do
 					local key = layer .. math.ceil(UNIT.RANGE[layer] / 256) .. "-" .. unit[2]
+					hits = hits + (UNIT.RANGE[layer] > 0 and 1 or 0)
 					if UNIT.RANGE[layer] > 0 and not done[key] then
 						done[key] = true
 						spreads = spreads + 1
@@ -156,7 +175,7 @@ describe("SGO ThreatAM", function()
 
 			assert.same(spreadOneByOne(MIXED), values(threatam.THREAT_MOBILE))
 			assert.same(spreadOneByOne({}), values(threatam.THREAT_STATIC))
-			assert.is_true(spreads < #MIXED)
+			assert.is_true(spreads < hits)
 			assert.equal(spreads, calls)
 		end)
 
@@ -180,29 +199,32 @@ describe("SGO ThreatAM", function()
 			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
 		end)
 
-		it("makes again one layer a turn, S, G and then A, of the units there were at the first", function()
+		it("makes again one layer a turn, S, G, A and then W, of the units there were at the first", function()
 			seen(10, "commander", 6)
 			seen(11, "plane", 6)
-			unitOf("plane").RANGE, unitOf("plane").THREAT = { G = 0, A = 300, S = 0 }, { G = 0, A = 80, S = 0 }
+			unitOf("plane").RANGE = { G = 0, A = 300, S = 0, W = 0 }
+			unitOf("plane").THREAT = { G = 0, A = 80, S = 0, W = 0 }
 			enemyam:Update()
 
 			threatam:Update()
-			assert.same({ 0, 0, 2700 }, at(threatam.THREAT_MOBILE, 6))
+			assert.same({ 0, 0, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
 			seen(12, "tank", 6)
 			enemyam:Update()
 			threatam:Update()
-			assert.same({ 2700, 0, 2700 }, at(threatam.THREAT_MOBILE, 6))
+			assert.same({ 2700, 0, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
 			threatam:Update()
-			assert.same({ 2700, 80, 2700 }, at(threatam.THREAT_MOBILE, 6))
+			assert.same({ 2700, 80, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
+			threatam:Update()
+			assert.same({ 2700, 80, 2700, 2700 }, at(threatam.THREAT_MOBILE, 6))
 
 			round()
-			assert.same({ 2800, 80, 2700 }, at(threatam.THREAT_MOBILE, 6))
+			assert.same({ 2800, 80, 2700, 2800 }, at(threatam.THREAT_MOBILE, 6))
 		end)
 
 		it("touches only the cells of the last round", function()
 			seen(10, "tank", LAND) -- range 300: 2 cells
 			round()
-			local G = threatam.THREAT_MOBILE.G
+			local G, TOUCHED = threatam.THREAT_MOBILE.G, threatam.TOUCHED
 			local set, cells = G.Set, {}
 			G.Set = function(layer, i, value)
 				cells[#cells + 1] = i
@@ -213,7 +235,7 @@ describe("SGO ThreatAM", function()
 
 			table.sort(cells)
 			assert.same({ 1, 2, 3, 4, 5, 7 }, cells)
-			assert.equal(6, #threatam.TOUCHED.G)
+			assert.same({ 6, 0, 0, 6 }, { #TOUCHED.G, #TOUCHED.A, #TOUCHED.S, #TOUCHED.W })
 			assert.same({}, threatam.GROUPS.G[1].CELLS)
 		end)
 
@@ -223,14 +245,27 @@ describe("SGO ThreatAM", function()
 			enemyam:UnitEnteredRadar(10, ENEMY)
 			round()
 
-			assert.same({ 0, 50, 0 }, at(threatam.THREAT_MOBILE, LAND))
-			assert.same({ 0, 50, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 1)))
-			assert.same({ 0, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 2)))
+			assert.same({ 0, 50, 0, 0 }, at(threatam.THREAT_MOBILE, LAND))
+			assert.same({ 0, 50, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 1)))
+			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 2)))
+		end)
+
+		it("takes a dot of the radar on the surface or under it for a threat to what floats too", function()
+			world.frame = 1800
+			world:place(10, "tank", ENEMY, LAND, 10)
+			world:place(11, "tank", ENEMY, DEEP, -40)
+			enemyam:UnitEnteredRadar(10, ENEMY)
+			enemyam:UnitEnteredRadar(11, ENEMY)
+			round()
+
+			assert.same({ 50, 0, 0, 50 }, at(threatam.THREAT_MOBILE, LAND))
+			assert.same({ 0, 0, 50, 50 }, at(threatam.THREAT_MOBILE, DEEP))
+			assert.same({ 50, 0, 50, 100 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(3, 2)))
 		end)
 
 		it("takes what EnemyAM has not counted yet, or out of the map, for nothing", function()
 			seen(10, "tank", LAND)
-			for _ = 1, 3 do
+			for _ = 1, 4 do
 				threatam:Update()
 			end
 			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
@@ -252,7 +287,7 @@ describe("SGO ThreatAM", function()
 			end
 		end)
 
-		local G, A, S = 3, 30, 300 -- static and mobile
+		local G, A, S, W = 3, 30, 300, 3000 -- static and mobile
 
 		local function threatFor(name, i)
 			return threatam:ThreatFor(unitOf(name), i)
@@ -263,20 +298,28 @@ describe("SGO ThreatAM", function()
 			assert.equal(S, threatFor("sub", DEEP))
 		end)
 
-		it("gives an amphibious unit or a building of layer X what its water says", function()
+		it("gives an amphibious unit or a building of layer X what its water says: none, shallow or deep", function()
 			for _, name in ipairs({ "amphibious", "commander", "mex" }) do
-				assert.same({ G, G, S }, { threatFor(name, LAND), threatFor(name, SHALLOW), threatFor(name, DEEP) })
+				assert.same({ G, W, S }, { threatFor(name, LAND), threatFor(name, SHALLOW), threatFor(name, DEEP) })
 			end
 		end)
 
-		it("gives a ship the torpedoes too", function()
-			assert.same({ G + S, G + S }, { threatFor("ship", DEEP), threatFor("ship", SHALLOW) })
+		it("gives a ship and a building that floats what hits the afloat, and nothing else", function()
+			for _, name in ipairs({ "ship", "charges", "torpedoes" }) do
+				assert.same({ W, W }, { threatFor(name, DEEP), threatFor(name, SHALLOW) })
+			end
 		end)
 
 		it("gives everything else what hits the surface, a hover too", function()
 			for _, name in ipairs({ "hover", "tank", "con", "turret", "lab" }) do
-				assert.same({ G, G }, { threatFor(name, LAND), threatFor(name, DEEP) })
+				local threats = { threatFor(name, LAND), threatFor(name, SHALLOW), threatFor(name, DEEP) }
+				assert.same({ G, G, G }, threats)
 			end
+		end)
+
+		it("gives a mobile unit that only goes in the water, not a ship, what hits the surface", function()
+			unitOf("hover").needsWater = true
+			assert.equal(G, threatFor("hover", DEEP))
 		end)
 	end)
 
@@ -293,5 +336,18 @@ describe("SGO ThreatAM", function()
 		for n = 2, #world.drawings do
 			assert.equal(15, world.drawings[n][7])
 		end
+		local labels = {}
+		for n = 2, #world.drawings do
+			labels[world.drawings[n][5]] = true
+		end
+		assert.is_true(labels[" mobile G100 A0 S0 W100"])
+		assert.is_true(labels["static G0 A0 S180 W180 mobile G0 A0 S0 W0"])
+
+		dead(10)
+		dead(20)
+		threatam.THREAT_STATIC.W:Set(LAND, 7)
+		world.drawings = {}
+		round()
+		assert.equal(1 + 1, #world.drawings)
 	end)
 end)
