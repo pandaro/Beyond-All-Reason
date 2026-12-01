@@ -35,7 +35,7 @@
 
 ## Risultati
 
-### T34 (agente locale, 1 dicembre 2026)
+### T34 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget temporanei, tolti). **Da leggere per primi gli altri casi di `ThreatFor`** e la scelta sui contatti radar, qui sotto.
 
