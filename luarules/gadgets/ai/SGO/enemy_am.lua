@@ -249,10 +249,10 @@ function EnemyAM:unknownStatic()
 	self.MOVED = {} ---@type table<integer, boolean?> unit ID -> true, seen moving on radar or seen in los to be mobile
 end
 
-function EnemyAM:isUnknownStatic(ENEMY) --a dot of the radar
+function EnemyAM:isUnknownStatic(ENEMY) --a dot of the radar; one in the air is mobile, even if it stays still
 	if not self.MOVED[ENEMY.id] then
 		local _, _, _, speed = spGetUnitVelocity(ENEMY.id)
-		self.MOVED[ENEMY.id] = speed > STILL or nil
+		self.MOVED[ENEMY.id] = ENEMY.layer == "A" or speed > STILL or nil
 	end
 	return not self.MOVED[ENEMY.id]
 end

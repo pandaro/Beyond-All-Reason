@@ -117,6 +117,9 @@ local function resetBlob(BLOB)
 	BLOB.POS.x, BLOB.POS.z = 0, 0 --the centre by the metal
 	BLOB.VELOCITY.x, BLOB.VELOCITY.z = 0, 0 --elmos a second, 0 for a new blob and for the immobile ones
 	BLOB.speed = 0
+	BLOB.keptVelocity = false --it joined or split: VELOCITY is the one of the time before
+	BLOB.OLD, BLOB.parent, BLOB.joined = nil, nil, nil --only while the blobs are made: see link
+	BLOB.child, BLOB.split = nil, nil
 	local KNOWN, GUESS = BLOB.KNOWN, BLOB.GUESS
 	KNOWN.count, KNOWN.armed, KNOWN.unarmed = 0, 0, 0 --units or buildings seen in los, and their metal
 	KNOWN.factory = false
@@ -266,14 +269,17 @@ function BlobsAM:finish(KIND) --the numbers that need the sums, the IDs, and the
 	end
 	table.sort(KIND.BLOBS, isBigger)
 	for _, BLOB in ipairs(KIND.BLOBS) do --the biggest chooses first
-		self:follow(KIND, BLOB, self:oldOf(KIND, BLOB), frame)
+		self:follow(BLOB, self:oldOf(KIND, BLOB))
 	end
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		if not BLOB.id then
-			self:follow(KIND, BLOB, self:oldNear(KIND, BLOB), frame)
+			self:follow(BLOB, self:oldNear(KIND, BLOB))
 			BLOB.id = BLOB.id or self:newID()
 		end
 		self.BY_ID[BLOB.id] = BLOB
+	end
+	if KIND.name ~= STATIC then
+		self:velocities(KIND, frame - KIND.frame)
 	end
 	self:dropOld(KIND)
 	KIND.frame = frame
@@ -329,15 +335,20 @@ function BlobsAM:oldNear(KIND, BLOB) --a unit that changes cell has none in comm
 	if KIND.name == STATIC then
 		return
 	end
-	local BEST, least
+	return self:nearest(KIND, BLOB, KIND.OLD_OWNER, true)
+end
+
+function BlobsAM:nearest(KIND, BLOB, OWNER, notTaken) --the blob of OWNER with the closest centre, within 2 cells of BLOB
+	local BEST ---@type table?
+	local least
 	for _, i in ipairs(BLOB.CELLS) do
 		for _, j in ipairs(KIND.NEIGHBOURS[i]) do
-			local OLD = KIND.OLD_OWNER[j]
-			if OLD and OLD.id then
-				local dx, dz = OLD.POS.x - BLOB.POS.x, OLD.POS.z - BLOB.POS.z
+			local OTHER = OWNER[j]
+			if OTHER and (OTHER.id or not notTaken) then
+				local dx, dz = OTHER.POS.x - BLOB.POS.x, OTHER.POS.z - BLOB.POS.z
 				local distance = dx * dx + dz * dz
 				if not BEST or distance < least then
-					BEST, least = OLD, distance
+					BEST, least = OTHER, distance
 				end
 			end
 		end
@@ -345,17 +356,81 @@ function BlobsAM:oldNear(KIND, BLOB) --a unit that changes cell has none in comm
 	return BEST
 end
 
-function BlobsAM:follow(KIND, BLOB, OLD, frame) --take the id of the old one, if any
+function BlobsAM:follow(BLOB, OLD) --take the id of the old one, if any
 	if OLD then
 		BLOB.id, OLD.id = OLD.id, nil
-		self:measureVelocity(KIND, BLOB, OLD, frame - KIND.frame)
+		BLOB.OLD = OLD
 	end
 end
 
-function BlobsAM:measureVelocity(KIND, BLOB, OLD, frames) --how far the centre went since the time before
-	if KIND.name == STATIC or frames <= 0 then
-		return
+-- the velocity: not measured when blobs join or split, the centre jumps
+
+function BlobsAM:velocities(KIND, frames)
+	self:linkSame(KIND)
+	self:linkNear(KIND)
+	for _, BLOB in ipairs(KIND.BLOBS) do
+		local OLD = BLOB.parent --nil for a blob that comes from nowhere
+		if BLOB.joined or OLD and OLD.split then
+			self:keepVelocity(BLOB, OLD)
+		elseif OLD and frames > 0 then
+			self:measureVelocity(BLOB, OLD, frames)
+		end
 	end
+	for _, BLOB in ipairs(KIND.BLOBS) do --its tables will be of other blobs
+		BLOB.OLD, BLOB.parent, BLOB.joined = nil, nil, nil
+	end
+	for _, OLD in ipairs(KIND.OLD) do
+		OLD.child, OLD.split = nil, nil
+	end
+end
+
+local function link(BLOB, OLD) --something of OLD is in BLOB
+	BLOB.parent = BLOB.parent or OLD
+	BLOB.joined = BLOB.joined or BLOB.parent ~= OLD
+	OLD.child = OLD.child or BLOB
+	OLD.split = OLD.split or OLD.child ~= BLOB
+end
+
+function BlobsAM:linkSame(KIND) --the blobs with the id of an old one, or with cells in common
+	for _, BLOB in ipairs(KIND.BLOBS) do
+		if BLOB.OLD then
+			link(BLOB, BLOB.OLD)
+		end
+		for _, i in ipairs(BLOB.CELLS) do
+			local OLD = KIND.OLD_OWNER[i]
+			if OLD then
+				link(BLOB, OLD)
+			end
+		end
+	end
+end
+
+function BlobsAM:linkNear(KIND) --what is left has changed cells: the closest within 2 cells, as for the ids
+	for _, BLOB in ipairs(KIND.BLOBS) do
+		if not BLOB.parent then
+			local OLD = self:nearest(KIND, BLOB, KIND.OLD_OWNER)
+			if OLD then
+				link(BLOB, OLD)
+			end
+		end
+	end
+	for _, OLD in ipairs(KIND.OLD) do
+		if not OLD.child then
+			local BLOB = self:nearest(KIND, OLD, KIND.OWNER)
+			if BLOB then
+				link(BLOB, OLD)
+			end
+		end
+	end
+end
+
+function BlobsAM:keepVelocity(BLOB, OLD)
+	BLOB.keptVelocity = true
+	BLOB.VELOCITY.x, BLOB.VELOCITY.z = OLD.VELOCITY.x, OLD.VELOCITY.z
+	BLOB.speed = OLD.speed
+end
+
+function BlobsAM:measureVelocity(BLOB, OLD, frames) --how far the centre went since the time before
 	local VELOCITY = BLOB.VELOCITY
 	VELOCITY.x = (BLOB.POS.x - OLD.POS.x) * FRAMES / frames
 	VELOCITY.z = (BLOB.POS.z - OLD.POS.z) * FRAMES / frames

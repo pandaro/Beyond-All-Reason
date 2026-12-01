@@ -308,6 +308,26 @@ describe("SGO EnemyAM", function()
 			assert.same({ 10 }, unknown())
 		end)
 
+		it("is never a dot in the air, not even after it lands", function()
+			onRadar(10, "plane", LAND)
+			world.units[10].speed = 0
+			world.units[10].y = world.ground + 100
+			assert.same({}, unknown())
+			assert.same({ 0, 30, 0 }, mobile("UNKNOWN", LAND))
+
+			world.units[10].y = world.ground
+			assert.same({}, unknown())
+			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", LAND))
+		end)
+
+		it("takes out a dot that takes off", function()
+			onRadar(10, "plane", LAND)
+			world.units[10].speed = 0
+			assert.same({ 10 }, unknown())
+			world.units[10].y = world.ground + 100
+			assert.same({}, unknown())
+		end)
+
 		it("remembers that a unit seen in los is mobile", function()
 			seen(10, "tank", LAND)
 			see("UnitLeftLos", 10)

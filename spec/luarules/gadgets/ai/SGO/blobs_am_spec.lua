@@ -490,6 +490,137 @@ describe("SGO BlobsAM", function()
 			assert.equal(0, blobAt("G", 3).speed)
 		end)
 
+		-- the speed of the blob at X, and whether it is the one of the time before
+		local function speedAt(X)
+			local BLOB = blobAt("G", X)
+			return { BLOB.VELOCITY.x, BLOB.speed, BLOB.keptVelocity }
+		end
+
+		-- two blobs, 1 2 and 9 10, that go a cell a second towards each other
+		local function twoBlobs()
+			tanks(10, 1, 2)
+			tanks(20, 9, 10)
+			round()
+			world.frame = 30
+			tanks(10, 2, 3)
+			tanks(20, 8, 9)
+			round()
+			assert.same({ { 256, 256, false }, { -256, 256, false } }, { speedAt(2), speedAt(8) })
+			world.frame = 60
+		end
+
+		it("is the one before for two blobs that join, and measured again after", function()
+			twoBlobs()
+			tanks(10, 3, 4)
+			tanks(20, 6, 7)
+			local id = idAt("G", 2)
+			round()
+			assert.equal(1, #blobsam:Blobs("G"))
+			assert.same({ 256, 256, true }, speedAt(3))
+			assert.equal(id, idAt("G", 3))
+
+			world.frame = 90
+			tanks(10, 4, 5)
+			tanks(20, 7, 8)
+			round()
+			assert.same({ 256, 256, false }, speedAt(4))
+			world.frame = 120
+			tanks(10, 6, 7)
+			tanks(20, 9, 10)
+			round()
+			assert.same({ 512, 512, false }, speedAt(6))
+		end)
+
+		it("is the one before for a blob that takes one without cells in common", function()
+			twoBlobs()
+			tanks(20, 5, 6) -- all its cells are new
+			round()
+			assert.same({ 256, 256, true }, speedAt(2))
+		end)
+
+		it("is the one before for both pieces of a blob that splits", function()
+			tanks(10, 1, 2, 3, 4, 5)
+			round()
+			world.frame = 30
+			tanks(10, 2, 3, 4, 5, 6)
+			round()
+			world.frame = 60
+			dead(12)
+			dead(13)
+			round()
+			assert.equal(2, #blobsam:Blobs("G"))
+			assert.same({ { 256, 256, true }, { 256, 256, true } }, { speedAt(2), speedAt(6) })
+			assert.is_true(idAt("G", 2) ~= idAt("G", 6))
+
+			world.frame = 90
+			tanks(10, 1, 2)
+			round()
+			assert.same({ { -256, 256, false }, { 0, 0, false } }, { speedAt(1), speedAt(6) })
+		end)
+
+		it("is the one before for a piece that split without cells in common", function()
+			tanks(10, 2, 3)
+			tanks(20, 4)
+			round()
+			world.frame = 30
+			tanks(10, 3, 4)
+			tanks(20, 5)
+			round()
+			assert.same({ 256, 256, false }, speedAt(4))
+			world.frame = 60
+			tanks(20, 7)
+			round()
+			assert.equal(2, #blobsam:Blobs("G"))
+			assert.same({ { 256, 256, true }, { 256, 256, true } }, { speedAt(4), speedAt(7) })
+		end)
+
+		it("is the one before for two blobs that pass a piece from one to the other", function()
+			tanks(10, 1, 2)
+			tanks(20, 6, 7)
+			round()
+			world.frame = 30
+			dead(20)
+			tanks(10, 1, 2, 4)
+			tanks(21, 7)
+			tanks(22, 6)
+			round() -- 1 2 4 6 7 are one
+			world.frame = 60
+			dead(12)
+			dead(22)
+			round()
+			assert.same({ 2, true, true }, { #blobsam:Blobs("G"), speedAt(1)[3], speedAt(7)[3] })
+		end)
+
+		it("is measured for the blobs that stay apart", function()
+			tanks(10, 1)
+			tanks(20, 5)
+			tanks(30, 12)
+			round()
+			world.frame = 30
+			tanks(10, 2)
+			tanks(20, 6)
+			dead(30)
+			tanks(40, 16) -- from nowhere
+			round()
+			assert.same({ 256, 256, false }, speedAt(2))
+			assert.same({ 256, 256, false }, speedAt(6))
+			assert.same({ 0, 0, false }, speedAt(16))
+		end)
+
+		it("leaves nothing in the blobs for the next time", function()
+			twoBlobs()
+			tanks(10, 3, 4)
+			tanks(20, 6, 7)
+			round()
+			round()
+			for _, list in ipairs({ blobsam:Blobs("G"), blobsam.SPARE }) do
+				for _, BLOB in ipairs(list) do
+					local left = { BLOB.OLD, BLOB.parent, BLOB.joined, BLOB.child, BLOB.split }
+					assert.same({}, left)
+				end
+			end
+		end)
+
 		it("is 0 for the immobile ones", function()
 			seen(10, "turret", 1)
 			round()
