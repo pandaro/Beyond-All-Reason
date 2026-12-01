@@ -26,12 +26,22 @@ local UNITS = {
 	flak = { isImmobile = true, metalCost = 400, RANGE = { G = 0, A = 900, S = 0 }, maxRange = 900 },
 	lab = { isImmobile = true, isFactory = true, metalCost = 700, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
 	mex = { isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
+	ship = { mtype = "shp", metalCost = 600, RANGE = { G = 700, A = 0, S = 0 }, maxRange = 700 },
+	hover = { mtype = "hov", metalCost = 120 },
+	torpedoes = { isImmobile = true, metalCost = 180, RANGE = { G = 0, A = 0, S = 250 }, maxRange = 250 },
+	commander = { LAYER = "X", metalCost = 2700, RANGE = { G = 300, A = 0, S = 300 } },
 	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = { G = 0, A = 0, S = 0 } },
 }
 
+-- the index of a name is its unit def ID
+local NAMES = { "tank", "con", "plane", "sub", "amphibious", "turret", "flak" }
+for _, name in ipairs({ "lab", "mex", "hat", "ship", "hover", "torpedoes", "commander" }) do
+	NAMES[#NAMES + 1] = name
+end
+
 local function newDefs()
 	local DEFS, ids = {}, {}
-	for _, name in ipairs({ "tank", "con", "plane", "sub", "amphibious", "turret", "flak", "lab", "mex", "hat" }) do
+	for _, name in ipairs(NAMES) do
 		local UNIT = {
 			name = name,
 			defId = #DEFS + 1,
@@ -46,6 +56,10 @@ local function newDefs()
 		}
 		for field, value in pairs(UNITS[name]) do
 			UNIT[field] = value
+		end
+		UNIT.THREAT = {}
+		for layer, range in pairs(UNIT.RANGE) do
+			UNIT.THREAT[layer] = range > 0 and UNIT.metalCost or 0
 		end
 		DEFS[UNIT.defId], ids[name] = UNIT, UNIT.defId
 	end
@@ -106,9 +120,19 @@ local function newSpring(world)
 	}
 end
 
-local function newModule(env, world, className)
-	local module = env[className]()
-	module.ai = {
+-- a module of the ally object that only writes its calls in world.calls: name of the call, name of the unit, cell
+local function newRecorder(world, methods)
+	local recorder = {}
+	for _, method in ipairs(methods) do
+		recorder[method] = function(_, DATA)
+			world.calls[#world.calls + 1] = { method, DATA.UNIT.name, DATA.INDEX }
+		end
+	end
+	return recorder
+end
+
+local function newAlly(world)
+	local ally = {
 		allyId = SgoAlly.ALLY,
 		gridgm = world.grid,
 		armygm = { DEFS = world.DEFS },
@@ -119,9 +143,17 @@ local function newModule(env, world, className)
 		Scope = function()
 			return "ally"
 		end,
+		threatam = newRecorder(world, { "AddStatic", "RemoveStatic" }),
+		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
 	}
-	module.ai.mapgm.TERRAIN.DEPTH:Set(SgoAlly.DEEP, 100)
-	module.ai.mapgm.TERRAIN.DEPTH:Set(SgoAlly.SHALLOW, 20)
+	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.DEEP, 100)
+	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.SHALLOW, 20)
+	return ally
+end
+
+local function newModule(env, world, className)
+	local module = env[className]()
+	module.ai = world.ally
 	module.game = {
 		Frame = function()
 			return world.frame
@@ -137,15 +169,16 @@ local function newModule(env, world, className)
 		end
 	end
 	module:Init()
+	world.ally[module:internalName()] = module
 	return module
 end
 
 -- The module of SGO/<file>.lua and its world: world.frame, world.ground (height), world.units, world.inLos, what it
--- wrote and drew.
+-- wrote and drew, what it called of ThreatAM and CoverAM.
 ---@return table module
 ---@return table world
 function SgoAlly.new(file, className)
-	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {} }
+	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {} }
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false
@@ -158,7 +191,6 @@ function SgoAlly.new(file, className)
 		env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
 	end
 	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
-	env.VFS.Include(ROOT .. "SGO/" .. file .. ".lua")
 	world.grid = env.GridGM()
 	world.grid.map = {
 		MapDimensions = function()
@@ -191,7 +223,16 @@ function SgoAlly.new(file, className)
 		}
 	end
 
-	return newModule(env, world, className), world
+	world.env = env
+	world.ally = newAlly(world)
+	return SgoAlly.add(world, file, className), world
+end
+
+-- Another module on the ally object of world, the real one.
+---@return table module
+function SgoAlly.add(world, file, className)
+	world.env.VFS.Include(ROOT .. "SGO/" .. file .. ".lua")
+	return newModule(world.env, world, className)
 end
 
 -- the G, A and S of a table, in a row

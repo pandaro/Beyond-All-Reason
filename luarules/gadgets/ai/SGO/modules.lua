@@ -4,6 +4,8 @@ shard_include("army_gm")
 shard_include("map_gm")
 shard_include("enemy_am")
 shard_include("allies_am")
+shard_include("threat_am")
+shard_include("cover_am")
 shard_include("damage_am")
 shard_include("scouted_am")
 
@@ -13,6 +15,8 @@ return {
 	MapGM,
 	EnemyAM,
 	AlliesAM,
+	ThreatAM,
+	CoverAM,
 	DamageAM,
 	ScoutedAM,
 	UnitHandler,

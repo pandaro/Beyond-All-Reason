@@ -1,0 +1,193 @@
+shard_include("toolbox")
+
+ThreatAM = class(Module) --where the enemies shoot, in metal, by the layer they hit
+
+local LAYERS = Toolbox.LAYERS ---@type string[]
+--elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
+local UNKNOWN_RANGE = 600
+--THREAT_MOBILE is made again a layer a turn: with 1000 mobile enemies all over a 12288 x 12288 map, all of them in one turn
+--take 2.5 ms. S is the first, in the turn of the grouping, because it is the cheapest
+local TURNS = { "S", "G", "A" } ---@type string[]
+local CHANNEL = 15 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+
+function ThreatAM:Name()
+	return "ThreatAM"
+end
+
+function ThreatAM:internalName()
+	return "threatam"
+end
+
+function ThreatAM:Scope()
+	return "ally"
+end
+
+function ThreatAM:Init()
+	self.DebugEnabled = false ---@type boolean
+	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self:EchoDebug("ThreatAM START")
+	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
+	self:mobile()
+	self:EchoDebug("ThreatAM STOP")
+end
+
+function ThreatAM:Update()
+	self.turn = self.turn % #TURNS + 1
+	if self.turn == 1 then
+		self:groupMobiles()
+	end
+	local layer = TURNS[self.turn] --[[@as string]]
+	self:clearMobiles(layer)
+	self:spreadMobiles(layer)
+	if self.turn == #TURNS then
+		self:DrawDebug()
+	end
+end
+
+-- what the others ask
+
+function ThreatAM:ThreatFor(UNIT, i) --what a unit of type UNIT risks in the cell i
+	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
+	local threat = self:threatAt(layer, i)
+	if UNIT.mtype == "shp" then --the torpedoes hit the ships too, not the hovers
+		threat = threat + self:threatAt("S", i)
+	end
+	return threat
+end
+
+function ThreatAM:threatAt(layer, i)
+	return self.THREAT_STATIC[layer]:Get(i) + self.THREAT_MOBILE[layer]:Get(i)
+end
+
+-- THREAT_STATIC: only the events of EnemyAM change it
+
+function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX
+	self:EchoDebug("add", BUILDING.UNIT.name, BUILDING.INDEX)
+	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX)
+end
+
+function ThreatAM:RemoveStatic(BUILDING)
+	self:EchoDebug("remove", BUILDING.UNIT.name, BUILDING.INDEX)
+	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX)
+end
+
+-- THREAT_MOBILE: again every round of TURNS, one Spread for all the units of a cell that reach as far at the same layer
+
+function ThreatAM:mobile()
+	self.THREAT_MOBILE = Toolbox.NewThreat(self.ai.gridgm)
+	self.turn = 0 ---@type integer the place in TURNS of the last turn
+	self.TOUCHED = {} ---@type table<string, integer[]> layer -> the cells of THREAT_MOBILE that are not 0
+	self.GROUPS = {} ---@type table<string, table[]> layer -> the groups: range in cells, CELLS and the METAL in each
+	self.GROUP_OF = {} ---@type table<string, table<integer, table>> layer -> range in cells -> GROUP
+	self.HITS = {} ---@type table<table, table[]?> UNIT -> its groups, with its threat in each
+	for _, layer in ipairs(LAYERS) do
+		self.TOUCHED[layer] = {}
+		self.GROUPS[layer] = {}
+		self.GROUP_OF[layer] = {}
+	end
+end
+
+function ThreatAM:groupOf(layer, range) --the units that reach as far at the same layer; made the first time
+	local cells = self.ai.gridgm:RangeInCells(range)
+	local GROUP = self.GROUP_OF[layer][cells]
+	if not GROUP then
+		GROUP = { range = cells, CELLS = {}, METAL = self.ai.gridgm:NewDense() }
+		self.GROUP_OF[layer][cells] = GROUP
+		local GROUPS = self.GROUPS[layer]
+		GROUPS[#GROUPS + 1] = GROUP
+	end
+	return GROUP
+end
+
+function ThreatAM:hitsOf(UNIT) --made the first time
+	local HITS = self.HITS[UNIT]
+	if HITS then
+		return HITS
+	end
+	HITS = {}
+	for _, layer in ipairs(LAYERS) do
+		local threat = UNIT.THREAT[layer]
+		if threat > 0 then
+			HITS[#HITS + 1] = { GROUP = self:groupOf(layer, UNIT.RANGE[layer]), threat = threat }
+		end
+	end
+	self.HITS[UNIT] = HITS
+	return HITS
+end
+
+function ThreatAM:groupMobiles() --the mobile enemies, where EnemyAM counted them
+	local enemyam = self.ai.enemyam
+	local guess = enemyam:UnknownMetal()
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		if ENEMY.INDEX then --nil out of the map, or not counted yet
+			self:groupMobile(ENEMY, guess)
+		end
+	end
+end
+
+function ThreatAM:groupMobile(ENEMY, guess)
+	if not ENEMY.UNIT then --a dot of the radar
+		self:addToGroup(self:groupOf(ENEMY.layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
+		return
+	end
+	local HITS = self:hitsOf(ENEMY.UNIT)
+	for n = 1, #HITS do
+		self:addToGroup(HITS[n].GROUP, ENEMY.INDEX, HITS[n].threat)
+	end
+end
+
+function ThreatAM:addToGroup(GROUP, i, threat)
+	if GROUP.METAL:Add(i, threat) == threat then --the first of this cell
+		GROUP.CELLS[#GROUP.CELLS + 1] = i
+	end
+end
+
+function ThreatAM:clearMobiles(layer) --only the cells of the last round
+	local DENSE, TOUCHED = self.THREAT_MOBILE[layer], self.TOUCHED[layer]
+	for n = #TOUCHED, 1, -1 do
+		DENSE:Set(TOUCHED[n], 0)
+		TOUCHED[n] = nil
+	end
+end
+
+function ThreatAM:spreadMobiles(layer)
+	for _, GROUP in ipairs(self.GROUPS[layer]) do
+		self:spreadGroup(GROUP, self.THREAT_MOBILE[layer], self.TOUCHED[layer])
+	end
+	self:EchoDebug("mobile", layer, "cells", #self.TOUCHED[layer])
+end
+
+function ThreatAM:spreadGroup(GROUP, DENSE, TOUCHED) --it is empty after
+	local CELLS, METAL = GROUP.CELLS, GROUP.METAL
+	for n = #CELLS, 1, -1 do
+		local i = CELLS[n]
+		self.ai.gridgm:Spread(DENSE, i, METAL:Get(i), GROUP.range, Toolbox.THREAT_EDGE, TOUCHED)
+		METAL:Set(i, 0)
+		CELLS[n] = nil
+	end
+end
+
+-- debug drawing
+
+local COLOURS = Toolbox.COLOURS
+
+function ThreatAM:DrawDebug()
+	if not self.drawDebug then
+		return
+	end
+	self.map:EraseAll(CHANNEL)
+	for i = 1, self.ai.gridgm.gridArea do
+		local static, staticSum = self:threatLabel("static", self.THREAT_STATIC, i)
+		local mobile, mobileSum = self:threatLabel(" mobile", self.THREAT_MOBILE, i)
+		if staticSum > 0 then
+			self.ai.gridgm:DrawCell(self.map, i, COLOURS.purpleGlass, static .. mobile, CHANNEL)
+		elseif mobileSum > 0 then
+			self.ai.gridgm:DrawCell(self.map, i, COLOURS.redGlass, mobile, CHANNEL)
+		end
+	end
+end
+
+function ThreatAM:threatLabel(name, THREAT, i) --the label of the layers of a cell, and their sum
+	local G, A, S = THREAT.G:Get(i), THREAT.A:Get(i), THREAT.S:Get(i)
+	return string.format("%s G%d A%d S%d", name, G, A, S), G + A + S
+end

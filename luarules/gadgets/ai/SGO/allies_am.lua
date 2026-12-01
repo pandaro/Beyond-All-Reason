@@ -45,6 +45,7 @@ function AlliesAM:Init()
 	end
 	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
 	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
+	self:turrets()
 	self:EchoDebug("AlliesAM STOP")
 end
 
@@ -58,6 +59,7 @@ function AlliesAM:Update() --one team a turn, ALLY is ready when all of them are
 	if self.turn > #self.TEAMS then
 		self.turn = 1
 		self:swapAlly()
+		self:compareTurrets()
 		self:DrawDebug()
 	end
 end
@@ -90,6 +92,9 @@ function AlliesAM:countUnit(unitID, UNIT, OWN)
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addMetal(OWN, i, kind, layer, UNIT.metalCost)
 	self:addMetal(self.NEXT_ALLY, i, kind, layer, UNIT.metalCost)
+	if kind == "TURRETS" then
+		self:seeTurret(unitID, UNIT, i)
+	end
 end
 
 function AlliesAM:kindOf(UNIT)
@@ -103,6 +108,50 @@ function AlliesAM:addMetal(LAYER, i, kind, layer, metal)
 	local METAL = LAYER:Get(i)[kind]
 	METAL[layer] = METAL[layer] + metal
 	LAYER:Mark(i)
+end
+
+-- the turrets, for CoverAM: the units of the human allies give no events when they are made
+
+function AlliesAM:turrets() --of every team of the alliance, as they were at the last round
+	self.TURRETS = {} ---@type table<integer, table?> unit ID -> TURRET
+	self.TURRET_LIST = {} ---@type table[] the same in a row, and the ones that are gone until the round ends
+	self.round = 1 ---@type integer
+end
+
+function AlliesAM:seeTurret(unitID, UNIT, i) --it is there at this round
+	local TURRET = self.TURRETS[unitID]
+	if not TURRET or TURRET.UNIT ~= UNIT or TURRET.INDEX ~= i then --another unit can have the ID of a dead one
+		TURRET = { id = unitID, UNIT = UNIT, INDEX = i, covers = false } --covers: CoverAM knows it
+		self.TURRETS[unitID] = TURRET
+		self.TURRET_LIST[#self.TURRET_LIST + 1] = TURRET
+	end
+	TURRET.round = self.round
+end
+
+function AlliesAM:compareTurrets() --tell CoverAM the turrets that this round has more or less than the last one
+	local LIST = self.TURRET_LIST
+	for n = #LIST, 1, -1 do --backward: dropTurret moves the last one
+		local TURRET = LIST[n]
+		if TURRET.round ~= self.round then
+			self:dropTurret(n)
+		elseif not TURRET.covers then
+			TURRET.covers = true
+			self.ai.coveram:AddTurret(TURRET)
+		end
+	end
+	self.round = self.round % 2 + 1 --only this round and the last one matter
+end
+
+function AlliesAM:dropTurret(n) --out of TURRET_LIST, the last one takes its place
+	local LIST = self.TURRET_LIST
+	local TURRET = LIST[n] ---@type table
+	LIST[n] = LIST[#LIST]
+	LIST[#LIST] = nil
+	local unitID = TURRET.id ---@type integer
+	if self.TURRETS[unitID] == TURRET then --not another unit with its ID
+		self.TURRETS[unitID] = nil
+	end
+	self.ai.coveram:RemoveTurret(TURRET)
 end
 
 -- debug drawing

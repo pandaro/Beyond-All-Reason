@@ -12,6 +12,38 @@ function Toolbox.LayerAt(UNIT, depth) --the layer that a unit of type UNIT count
 	return depth > DEEP and "S" or "G"
 end
 
+--the threat of a unit is full up to its range: the weight at the range, see GridGM:Spread
+Toolbox.THREAT_EDGE = 1
+local MIN_THREAT = 0.5 --of a cell, in metal: less is what the floats leave when a threat is taken away
+
+function Toolbox.NewThreat(grid) --dense layers of threat, by the layer the weapons hit
+	local THREAT = {} ---@type table<string, table>
+	for _, layer in ipairs(Toolbox.LAYERS) do
+		THREAT[layer] = grid:NewDense()
+	end
+	return THREAT
+end
+
+function Toolbox.AddThreat(grid, THREAT, UNIT, i) --spread the threat of a unit in the cell i
+	for _, layer in ipairs(Toolbox.LAYERS) do
+		local threat = UNIT.THREAT[layer]
+		if threat > 0 then
+			grid:Spread(THREAT[layer], i, threat, grid:RangeInCells(UNIT.RANGE[layer]), Toolbox.THREAT_EDGE)
+		end
+	end
+end
+
+function Toolbox.RemoveThreat(grid, THREAT, UNIT, i) --take away what AddThreat added
+	for _, layer in ipairs(Toolbox.LAYERS) do
+		local threat = UNIT.THREAT[layer]
+		if threat > 0 then
+			local range = grid:RangeInCells(UNIT.RANGE[layer])
+			grid:Spread(THREAT[layer], i, -threat, range, Toolbox.THREAT_EDGE)
+			grid:Trim(THREAT[layer], i, range, MIN_THREAT)
+		end
+	end
+end
+
 --the only colours of the debug drawings, red, green, blue and alpha: a new one goes here
 ---@type table<string, number[]>
 Toolbox.COLOURS = {

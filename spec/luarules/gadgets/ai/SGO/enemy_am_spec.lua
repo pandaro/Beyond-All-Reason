@@ -222,6 +222,23 @@ describe("SGO EnemyAM", function()
 			assert.same({ 50, 0, 0 }, gas(enemyam.ENEMY_STATIC:GetMarked(SgoAlly.SHALLOW).METAL))
 		end)
 
+		it("tells ThreatAM every building once when it comes, and when it dies", function()
+			seen(20, "turret", LAND)
+			seen(21, "lab", 5)
+			see("UnitEnteredRadar", 20)
+			see("UnitLeftLos", 20)
+			see("UnitEnteredLos", 20)
+			seen(10, "tank", LAND)
+			seen(22, "hat", LAND)
+			assert.same({ { "AddStatic", "turret", LAND }, { "AddStatic", "lab", 5 } }, world.calls)
+
+			world.calls = {}
+			for _, unitID in ipairs({ 20, 10, 22, 20 }) do
+				enemyam:UnitDead(world:engineUnit(unitID))
+			end
+			assert.same({ { "RemoveStatic", "turret", LAND } }, world.calls)
+		end)
+
 		it("does not count a hat, seen or on radar after", function()
 			seen(20, "hat", LAND)
 			see("UnitEnteredRadar", 20)
@@ -280,6 +297,24 @@ describe("SGO EnemyAM", function()
 			world.units[11].y = 50
 			assert.same({ 0, 30, 0 }, mobile("UNKNOWN", LAND))
 			assert.same({ 30, 0, 0 }, mobile("UNKNOWN", 2))
+		end)
+
+		it("keeps the cell of every unit it counted, and the layer of a dot of the radar", function()
+			seen(10, "tank", LAND)
+			onRadar(11, "plane", 5, 61)
+			seen(12, "hat", LAND)
+			assert.is_nil(enemyam.ENEMIES[10].INDEX)
+			enemyam:Update()
+			local ENEMIES = enemyam.ENEMIES
+			assert.same({ LAND, 5 }, { ENEMIES[10].INDEX, ENEMIES[11].INDEX })
+			assert.equal("A", ENEMIES[11].layer)
+			assert.is_nil(ENEMIES[12].INDEX)
+
+			world:place(10, "tank", ENEMY, 7)
+			world.units[11].x = -50
+			enemyam:Update()
+			assert.equal(7, ENEMIES[10].INDEX)
+			assert.is_nil(ENEMIES[11].INDEX)
 		end)
 
 		it("starts again every turn: a unit that moves leaves nothing behind", function()

@@ -184,6 +184,7 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
 	self:countStatic(CELL, BUILDING)
+	self.ai.threatam:AddStatic(BUILDING)
 end
 
 function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest range can be another
@@ -192,6 +193,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 		return
 	end
 	self.STATICS[unitID] = nil
+	self.ai.threatam:RemoveStatic(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
 	for n, OTHER in ipairs(CELL.BUILDINGS) do
 		if OTHER == BUILDING then
@@ -238,7 +240,7 @@ end
 
 function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	self:clearMobiles()
-	local guess = self:unknownMetal()
+	local guess = self:UnknownMetal()
 	local LIST = self.LIST
 	for n = #LIST, 1, -1 do --backward: drop moves the last one
 		self:countMobile(LIST[n], guess)
@@ -256,12 +258,13 @@ function EnemyAM:clearMobiles() --only the cells of the last turn
 	self.MOBILE_CELLS:Clear()
 end
 
-function EnemyAM:unknownMetal() --what a unit seen only on radar may cost, more as the game goes on (as STAI/loshst.lua)
+function EnemyAM:UnknownMetal() --what a unit seen only on radar may cost, more as the game goes on (as STAI/loshst.lua)
 	return 30 + self.game:Frame() / 90
 end
 
 function EnemyAM:countMobile(ENEMY, guess) --add an enemy to its cell, in one kind and one layer
 	local UNIT = ENEMY.UNIT
+	ENEMY.INDEX = nil --the cell it was in at this turn, nil out of the map
 	if UNIT and UNIT.category == "object" then
 		return
 	end
@@ -274,12 +277,14 @@ function EnemyAM:countMobile(ENEMY, guess) --add an enemy to its cell, in one ki
 	if not i then --a plane can leave the map
 		return
 	end
+	ENEMY.INDEX = i
 	if UNIT then
 		local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 		local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 		self.ENEMY_MOBILE[kind][layer]:Add(i, UNIT.metalCost)
 	else
-		self.ENEMY_MOBILE.UNKNOWN[self:unknownLayer(x, y, z)]:Add(i, guess)
+		ENEMY.layer = self:unknownLayer(x, y, z) --only of a dot of the radar
+		self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
 	end
 	self.MOBILE_CELLS:Mark(i)
 end

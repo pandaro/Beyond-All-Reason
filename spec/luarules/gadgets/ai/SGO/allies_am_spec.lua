@@ -125,6 +125,76 @@ describe("SGO AlliesAM", function()
 		assert.same({ 3, 7, 12, 1 }, alliesam.ALLY.LIST)
 	end)
 
+	describe("the turrets", function()
+		local function roundCalls() -- what CoverAM was told in a round
+			world.calls = {}
+			round()
+			return world.calls
+		end
+
+		it("tells CoverAM a turret of any team of the alliance once, when the round ends", function()
+			world:place(10, "turret", 1, LAND)
+			world:place(11, "flak", 2, 5)
+			alliesam:Update()
+			assert.same({}, world.calls)
+
+			alliesam:Update()
+			assert.same({ { "AddTurret", "flak", 5 }, { "AddTurret", "turret", LAND } }, world.calls)
+			assert.same({}, roundCalls())
+			assert.same({}, roundCalls())
+		end)
+
+		it("tells only the immobile armed ones that are built, in the map, and ours", function()
+			for unitID, name in ipairs({ "tank", "con", "lab", "mex", "hat" }) do
+				world:place(unitID, name, 1, LAND)
+			end
+			world:place(10, "turret", 1, LAND).nanoframe = true
+			world:place(11, "turret", 1, LAND).x = -50
+			world:place(12, "turret", ENEMY, LAND)
+			assert.same({}, roundCalls())
+
+			world.units[10].nanoframe = nil
+			assert.same({ { "AddTurret", "turret", LAND } }, roundCalls())
+		end)
+
+		it("tells a turret that is gone at the end of the round, and forgets it", function()
+			for unitID = 10, 13 do
+				world:place(unitID, "turret", 1, unitID - 5)
+			end
+			round()
+			world.units[11], world.units[13] = nil, nil
+
+			assert.same({ { "RemoveTurret", "turret", 8 }, { "RemoveTurret", "turret", 6 } }, roundCalls())
+			assert.equal(2, #alliesam.TURRET_LIST)
+			assert.same({ true, false }, { alliesam.TURRETS[10] ~= nil, alliesam.TURRETS[11] ~= nil })
+			assert.same({}, roundCalls())
+		end)
+
+		it("adds again a turret that comes back, and not one that changes team in the alliance", function()
+			world:place(10, "turret", 1, LAND)
+			world:place(11, "turret", 1, 5)
+			round()
+			world.units[10] = nil
+			round()
+			world:place(10, "turret", 1, LAND)
+			world.units[11].team = 2
+
+			assert.same({ { "AddTurret", "turret", LAND } }, roundCalls())
+		end)
+
+		it("takes another unit with the ID of a dead turret for another turret", function()
+			world:place(10, "turret", 1, LAND)
+			round()
+			world:place(10, "flak", 1, LAND)
+			assert.same({ { "AddTurret", "flak", LAND }, { "RemoveTurret", "turret", LAND } }, roundCalls())
+
+			world:place(10, "flak", 1, 5)
+			assert.same({ { "AddTurret", "flak", 5 }, { "RemoveTurret", "flak", LAND } }, roundCalls())
+			assert.equal("flak", alliesam.TURRETS[10].UNIT.name)
+			assert.same({}, roundCalls())
+		end)
+	end)
+
 	it("draws only when asked, once a round", function()
 		world:place(10, "tank", 1, LAND)
 		round()

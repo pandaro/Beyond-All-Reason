@@ -4,6 +4,7 @@ SGO = class(ShardAI)
 SGO.MScheduler = {
 	"EnemyAM",
 	"AlliesAM",
+	"ThreatAM",
 	"DamageAM",
 	"ScoutedAM",
 }
