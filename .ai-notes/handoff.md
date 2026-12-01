@@ -21,24 +21,25 @@
 
 ## Compito attuale
 
-**T35 — SGO: TERRITORY, e tre ritocchi alla minaccia — Sonnet 5.5, impegno medium**
+**T36 — SGO: BLOBS, mobili e immobili — Opus 5.5, impegno high**
 
-**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni: `.ai-notes/coordinatore.md`, sezione «SGO», righe «Decisioni dell'utente su TERRITORY e BLOBS» e «Decisioni dell'utente su T35».
+**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni: `.ai-notes/coordinatore.md`, sezione «SGO», riga «Decisioni dell'utente su T36 BLOBS» (leggila tutta).
 
-0. **Ritocchi** (decisioni dell'utente sui casi aperti di T34):
-   - `ArmyExceptions`: `leganavybattleship` → `mtype = "shp"` (sta solo in acqua: legge W); `legfloat` → un campo nuovo, per esempio `floats = true`: su una cella d'acqua legge W, a terra G (in `Toolbox.ThreatLayerAt`, letto dai dati, nessun nome di unità nel codice). Commento per voce, come le altre.
-   - **Contatti solo radar**, la classe che minacciano: in superficie **sull'acqua** (terreno sotto 0 nella posizione del contatto) → solo W; in superficie **a terra** → solo G; sommersi (sonar) → S e W; in aria → solo A. Cambia `UNKNOWN_HITS` e ciò che serve in `EnemyAM` per distinguere acqua e terra.
-   - `armeyes`, `coreyes`, `legeyes`, `legvision`: si lasciano come sono.
-1. **`TerritoryAM`** (`territory_am.lua`, `Scope()` = `"ally"`, **senza `Update`**, dopo `ThreatAM` e `CoverAM` in `modules.lua`): l'influenza la fanno **solo le torri armate**, per classe di bersaglio G, A, S, W. Per ogni classe e cella: **nostro** se c'è solo COVER, **nemico** se c'è solo THREAT_STATIC, **neutrale** se nessuno dei due, **conteso** se tutti e due (valori sopra 0 dopo `Trim`). I mobili non contano.
-   - `TerritoryAM:TerritoryAt(class, i)`: lo stato, calcolato al momento da COVER e THREAT_STATIC.
-   - A eventi: quando `CoverAM` e `ThreatAM` (parte statica) aggiungono o tolgono una torre, passano a `TerritoryAM` le celle che **passano da 0 a sopra 0 o tornano a 0** (`Spread` con `TOUCHED` e `Trim` devono poterle dare); `TerritoryAM` aggiorna per ogni classe uno stato denso e il conto delle celle per stato. Niente ricalcolo di tutta la mappa.
-   - `DrawDebug` spento, canale 17, un colore per stato da `Toolbox.COLOURS`.
+1. **`EnemyAM`: contatti radar immobili.** Un contatto solo radar che non si è **mai mosso** da quando è apparso (velocità dell'engine circa 0, soglia in una costante) è un **immobile sconosciuto**: non va in `ENEMY_MOBILE`, va in una lista sua con cella e metallo stimato (`UnknownMetal`). Appena si muove diventa mobile **per sempre**. Quando entra in LOS si sa cos'è (come oggi). Nano e torri leggere a volte vengono trasportate: va bene così.
+2. **`BlobsAM`** (`blobs_am.lua`, `Scope()` = `"ally"`, nel `MScheduler`, dopo `TerritoryAM` in `modules.lua`), con `GridGM:Regions`:
+   - **Blob mobili, uno per strato G, A, S** (lo strato è quello che `EnemyAM` dà a ogni nemico, anche ai contatti radar). Celle con mobili nemici di **ogni** tipo (armati, non armati, sconosciuti), nessuna soglia. Vicinanza con la diagonale e **anche una cella vuota in mezzo** (vicini entro 2 celle, una tabella fatta una volta in `GridGM`, come `NEIGHBOURS`).
+   - **Blob immobili, uno solo per tutto ciò che è immobile** (torri, eco, fabbriche, radar), da `ENEMY_STATIC` e dagli immobili sconosciuti del punto 1; vicinanza con la diagonale (niente celle vuote). Si ricalcolano **solo quando sono cambiati**, al turno dopo.
+   - Per ogni blob: celle, centro pesato sul metallo, raggio (distanza massima dal centro dei centri delle celle, più mezza cella), e due parti separate: **nota** (unità viste in LOS: metallo armato e non armato, minaccia per classe G, A, S, W da `ArmyGM`; per gli immobili anche gittata massima per classe, fabbrica sì/no, numero di edifici) e **stimata** (contatti solo radar: numero e metallo stimato); **affidabilità** = metallo noto / metallo totale.
+   - **ID stabili**: un blob nuovo prende l'ID del blob vecchio dello stesso tipo e strato con cui ha più celle in comune; se uno si divide, il pezzo più grande tiene l'ID; se due si uniscono, vince l'ID del più grande. **Velocità** dei blob mobili: spostamento del centro fra due calcoli, in elmo per secondo.
+   - **Base avversaria**: il centro pesato sul metallo di **tutti** gli immobili nemici noti e stimati (`self.ENEMY_BASE`, nil se non se ne conosce nessuno). Da valutare in gioco: solo un commento che lo dice.
+   - A turni, più lento di `ThreatAM`; se serve dividi il lavoro, motivando con le misure. Niente tabelle nuove a ogni calcolo dove si possono riusare.
+   - `DrawDebug` spento, canale 18: contorno o celle dei blob, etichetta con ID, metallo, affidabilità e velocità; la base con un segno suo. Colori da `Toolbox.COLOURS`.
 
-**Controlli**: spec (i quattro stati per classe, una torre che compare e sparisce e la cella che torna neutrale, una nostra e una nemica sovrapposte → conteso, i tre ritocchi del punto 0, i contatti radar sull'acqua e a terra); ricalcolo da zero dello stato contro quello a eventi; `lx test` nei due ordini; StyLua, EmmyLua a 0 errori e 0 warning (`.emmyrc.json` da ripristinare); `luacheck` **1.2.0, ora installato** dall'utente (`which luacheck` → `~/.luarocks/bin/luacheck`): eseguilo sui file di SGO e sui loro spec, 0 warning e 0 errori; se non lo trovi, scrivilo e non installarlo; `run_engine_tests.sh`; partite miste SGO + STAI contro 2 BARb, 10 minuti, Comet e Isthmus: ms delle chiamate di `TerritoryAM`, celle per stato e per classe a fine partita, nessun errore di SGO.
+**Controlli**: spec (contatto fermo che resta immobile e che diventa mobile e non torna; blob con un buco di una cella unito e con due buchi separato; immobili senza buchi; ID che restano dopo uno spostamento, una divisione e un'unione; velocità; parte nota e stimata e affidabilità; base); `lx test` nei due ordini; StyLua, EmmyLua, **luacheck 1.2.0**: 0 errori e 0 warning sui file di SGO e sui loro spec (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; partite miste SGO + STAI contro 2 BARb, 15 minuti, Comet e Isthmus: ms media e picco di `BlobsAM` e di `EnemyAM`, numero di blob per tipo e strato, metallo e affidabilità dei più grandi a fine partita, quanti contatti fermi sono diventati mobili; **prova di carico** di T33 (Isthmus, 1000 mobili sparse e in eserciti): ms di `BlobsAM`, numero di blob. Nessun errore di SGO.
 
 ## Risultati
 
-### T35 (agente locale, 1 dicembre 2026)
+### T35 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i ritocchi del punto 0 e `TerritoryAM`. STAI, `Shard/` e `shard_runtime/` non toccati (sonda temporanea in `TerritoryAM` e `ThreatAM`, tolta).
 
