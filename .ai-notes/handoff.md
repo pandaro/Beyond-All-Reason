@@ -40,6 +40,80 @@ Due moduli nuovi d'alleanza (`Scope()` = `"ally"`, suffisso `_am`), dopo `EnemyA
 
 ## Risultati
 
+### T33 (agente locale, 1 dicembre 2026)
+
+**Fatto**: i quattro punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget di carico temporanei, tolti). **Da leggere per prime le eccezioni di `ThreatFor`**, qui sotto: ne servirebbero altre, non le ho messe.
+
+**File** (righe)
+- `luarules/gadgets/ai/SGO/`: `threat_am.lua` (193) e `cover_am.lua` (60), nuovi; `grid_gm.lua` (`Spread`, `Trim`, `RangeInCells`), `enemy_am.lua` (le due chiamate, `ENEMY.INDEX`, `ENEMY.layer`, `UnknownMetal` ora pubblica), `allies_am.lua` (le torri), `modules.lua`, `ai.lua`.
+- **Non nominato dal compito**, dentro `SGO/`: `toolbox.lua` (`NewThreat`, `AddThreat`, `RemoveThreat`, `THREAT_EDGE` = 1: il codice che `ThreatAM` e `CoverAM` hanno in comune).
+- Spec: `threat_am_spec.lua` e `cover_am_spec.lua` nuovi; `grid_gm`, `enemy_am`, `allies_am`, `map_gm` aggiornati; `sgo_ally.lua` (altre unità, `SgoAlly.add`, i due moduli finti che registrano le chiamate).
+
+**Eccezioni di `ThreatFor`: servono altre decisioni** (in gioco c'è solo quella prevista, nave G + S). Categorie e armi lette dalle `UnitDefs` nell'engine:
+1. **Nave, doppio conteggio**: 50 unità hanno minaccia sia in G sia in S, ognuna con il metallo intero, quindi una nave le conta due volte: 43 comandanti ed esche (laser in superficie e laser subacqueo) e `armroy`, `corroy`, `armcrus`, `corcrus`, `armlun`, `corsok`, `coramph`.
+2. **Nave, bombe di profondità**: le armi di `armroy`, `corroy`, `armcrus`, `corcrus`, `armlun`, `corsok`, `armtrident`, `corsentinel` e dei loro droni colpiscono solo `canbeuw` e `underwater`: stanno in S ma **non** colpiscono le navi. Solo i siluri «nothover» (21 armi) le colpiscono.
+3. **Edifici galleggianti** (51, strato G: cantieri, torri, radar…): i siluri «nothover» li colpiscono, ma oggi leggono solo G.
+4. **Unità X in acqua fino a 20** (82 tipi X): leggono G; i siluri «nothover» le possono prendere di mira quando sono in acqua.
+
+Le prime due si chiudono in `ArmyGM` (per esempio una minaccia `ship` a parte, calcolata dalle armi), senza altre eccezioni in `ThreatFor`; la 3 è un «galleggiante = come una nave».
+
+**Come è fatto**
+- **`GridGM:Spread(layer, i, value, range, edge, TOUCHED)`**: kernel in cache `KERNELS[range][edge]`, a righe (il disco è contiguo per riga: i bordi si controllano una volta per riga, non per cella). `TOUCHED`, facoltativo, riceve le celle che erano a 0. `Trim(layer, i, R, min)` riporta a 0 i valori sotto la soglia (0,5 metallo) nel quadrato intorno. Gittata in celle = `ceil(gittata / 256)`, anche per torri e copertura: un'arma da 300 copre 2 celle.
+- **THREAT_MOBILE**: gruppi per strato e gittata (`GROUPS[layer]`), con il metallo per cella; i gruppi di un tipo di unità sono in cache (`HITS[UNIT]`). Si legge la cella dell'ultimo giro di `EnemyAM` (`ENEMY.INDEX`), senza richiedere le posizioni all'engine. Chi non è ancora stato contato o è fuori mappa non conta.
+- **Diviso in tre turni, uno strato per turno** (S con il raggruppamento, poi G, poi A): ogni strato si azzera e si riempie nello stesso turno, quindi è sempre completo e non serve un secondo buffer. Motivo, 1000 unità sparse su Isthmus: in un turno solo 2,5 ms di media e 2,9 di picco; in tre 0,9 e 1,6. THREAT_MOBILE si rinnova ogni 15 frame con SGO da solo, circa 42 (1,4 s) nella partita mista.
+- **Contatti solo radar**: `UNKNOWN_RANGE` = 600 elmo (3 celle). È la mediana della gittata più lunga dei mobili armati arm, cor e leg: 600 in aria, 600 sommersi, 620 anfibi, 625 a terra.
+- **`CoverAM`**: senza `Update`, non è nel `MScheduler`. `AlliesAM` tiene `TURRETS`; un'unità con lo stesso ID ma tipo o cella diversi vale come un'altra torre. Una torre in costruzione non copre. Una torre che cambia team dentro l'alleanza può sparire e tornare fra due giri, se il passaggio cade a metà giro.
+- **Debug**: spenti, canali 15 (viola statica, rosso solo mobile) e 16 (`aquaGlass`). Provati nell'engine headless accesi, nessun errore; **non guardati a schermo**.
+
+**Prova di carico** (Comet 768 celle, Isthmus 2304; 1000 unità mobili del team nemico, 36 tipi di terra e aria più 10 navali dove c'è acqua, sempre in LOS, in movimento, `NullAI`; «sparse» su tutta la mappa, «eserciti» in quattro quadrati da 1400 elmo; dal minuto 1 al 4, 1080 turni; ms media / picco)
+
+| | Comet sparse | Comet eserciti | Isthmus sparse | Isthmus eserciti |
+| --- | --- | --- | --- | --- |
+| Celle con mobili | 256 | 152 | 482 | 139 |
+| `EnemyAM:countMobiles` | 0,63 / 0,93 | 0,58 / 0,96 | 1,18 / 1,50 | 0,78 / 1,05 |
+| `ThreatAM` Update (un turno) | 0,57 / 1,35 | 0,37 / 0,70 | 0,90 / 1,58 | 0,48 / 0,73 |
+| · raggruppamento (un turno su tre) | 0,28 / 0,47 | 0,26 / 0,37 | 0,52 / 0,77 | 0,44 / 0,52 |
+| · azzeramento | 0,03 / 0,05 | 0,02 / 0,04 | 0,07 / 0,13 | 0,03 / 0,06 |
+| · `Spread` dei gruppi | 0,45 / 1,31 | 0,26 / 0,67 | 0,65 / 1,47 | 0,30 / 0,68 |
+| Tutto in un turno, stesso codice | 1,61 / 3,03 | 1,04 / 1,47 | 2,48 / 2,87 | 1,28 / 1,57 |
+| kb per turno, `EnemyAM` e `ThreatAM` | 0,01 | 0,01 | 0,01 | 0,00–0,01 |
+| Celle con minaccia G / A / S | 715 / 604 / 156 | 698 / 376 / 62 | 1842 / 1248 / 554 | 826 / 346 / 246 |
+
+I kb sono a regime (massimo 2,8, la crescita delle liste; escluse le chiamate in cui passa il garbage collector). Prima di `Spread` a righe e dei gruppi in cache: 1,93 / 2,66 su Comet sparse. Fra una partita e l'altra la velocità della macchina cambia: i confronti valgono a grandi linee.
+
+**Partite miste** SGO + STAI contro 2 BARb, 15 minuti (ms media / picco, dal minuto 1 al 14,7)
+
+| | Comet | Isthmus |
+| --- | --- | --- |
+| `EnemyAM` Update | 0,021 / 0,698 | 0,018 / 0,098 |
+| `AlliesAM` Update | 0,100 / 0,720 | 0,089 / 0,370 |
+| · confronto delle torri | 0,002 / 0,026 | 0,001 / 0,022 |
+| `ThreatAM` Update (mobile) | 0,015 / 0,134 | 0,012 / 0,131 |
+| `ThreatAM` AddStatic (chiamate) | 0,003 / 0,006 (3) | 0,004 / 0,007 (8) |
+| `ThreatAM` RemoveStatic | 0,006 / 0,012 (3) | 0,011 / 0,017 (6) |
+| `CoverAM` AddTurret | 0,008 / 0,015 (18) | 0,009 / 0,015 (12) |
+| `CoverAM` RemoveTurret | 0,015 / 0,020 (5) | 0,015 / 0,016 (4) |
+| `ThreatAM` Init | 0,05 ms, 100 kb | 0,14 ms, 388 kb |
+| kb del primo giro con un nemico (i gruppi nuovi) | 34 | 130 |
+| Minuto 14,7: mobili noti, celle mobile G / A / S | 55, 164 / 0 / 0 | 57, 171 / 0 / 0 |
+| Celle statiche G (massimo visto: 12 e 13) | 0 | 0 |
+| Torri nostre, celle COVER G / A / S | 13, 90 / 0 / 0 | 8, 82 / 0 / 0 |
+
+Nelle partite miste le minacce statiche vere sono poche (3 e 8 edifici aggiunti): la prova dice poco su quella parte. **Confronto con il ricalcolo da zero** (ogni 900 frame, THREAT_STATIC dagli edifici di `EnemyAM` e COVER dalle torri di `AlliesAM`): 116 confronti, differenza massima 0, nessun valore negativo.
+
+**Controlli**
+- `lx test`: 3033 successi, 0 falliti, 1 pending (quello che c'era già), nei due ordini. `.emmyrc.json` ripristinato.
+- 90 prove di mutazione sui punti nuovi, tutte viste (quattro dopo aver rafforzato gli spec).
+- StyLua pulito; EmmyLua: 0 errori e 0 warning nei file di SGO, nei loro spec e in `sgo_ally.lua`.
+- `luacheck` **non è installato** e la copia nella scratchpad vecchia non c'è più: non eseguito.
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite finali senza sonde (miste, 10 minuti, due mappe): `[AI Loader] error lines: 0`, nessun errore di SGO; le 8 righe di errore sono dell'engine headless e dei widget.
+
+**Domande aperte**
+- Le quattro eccezioni di `ThreatFor` qui sopra.
+- Un edificio nemico **in costruzione** minaccia con il metallo pieno da quando lo si vede (conta così anche in `ENEMY_STATIC`): va bene?
+- `meteor`, `nuketest*` e `volcano_projectile_unit` hanno gittata di circa 120 celle e minaccia > 0: non sono unità di un team nemico normale; se servisse, un'eccezione in `army_lists.lua`.
+
 ### T32 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i cinque punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde temporanee per le misure, tolte).
