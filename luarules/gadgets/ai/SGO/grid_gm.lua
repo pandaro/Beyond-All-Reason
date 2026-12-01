@@ -19,7 +19,8 @@ function GridGM:Init()
 	self:createCells()
 	self:buildNeighbours()
 	self:resetFlood()
-	self.KERNELS = {} ---@type table<number, table?> range -> the offsets and weights of Spread, made the first time
+	self.KERNELS = {} ---@type table<number, table?> range -> edge -> the weights of Spread, made the first time
+	self.trimCells = {} ---@type integer[] the cells of Trim
 	self:EchoDebug("GridGM STOP")
 end
 
@@ -164,6 +165,10 @@ function GridGM:isInMap(pos) --pos back if in the map, nil if not
 	return pos
 end
 
+function GridGM:RangeInCells(range) --the range of Spread for a range in elmos, rounded up
+	return math.ceil(range / self.gridSize)
+end
+
 function GridGM:GetCell(i, layer) --the data of the cell i in layer if marked, nil if not or if i is nil
 	return layer:GetMarked(i)
 end
@@ -293,48 +298,77 @@ end
 
 -- spread with decay
 
-local function spreadWeight(dX, dZ, range) --max(0, 1 - d / range), d in cells between centres; range 0: the cell itself
-	if range <= 0 then
-		return (dX == 0 and dZ == 0) and 1 or 0
+local function spreadWeight(dX, dZ, range, edge) --from 1 in the centre to edge at range, 0 out of it; d in cells between centres
+	local d = math.sqrt(dX * dX + dZ * dZ)
+	if d == 0 then
+		return 1
+	elseif d > range then
+		return 0
 	end
-	return math.max(0, 1 - math.sqrt(dX * dX + dZ * dZ) / range)
+	return 1 - (1 - edge) * d / range
 end
 
-function GridGM:spreadKernel(range) --the offsets and weights of Spread for range, made once
-	local kernel = self.KERNELS[range]
-	if kernel then
-		return kernel
+function GridGM:spreadKernel(range, edge) --the weights of Spread for range and edge, made once
+	local KERNELS = self.KERNELS[range]
+	if not KERNELS then
+		KERNELS = {}
+		self.KERNELS[range] = KERNELS
 	end
-	local dXs, dZs, weights, n = {}, {}, {}, 0
-	local reach = math.floor(range)
-	for dX = -reach, reach do
-		for dZ = -reach, reach do
-			local weight = spreadWeight(dX, dZ, range)
-			if weight > 0 then
-				n = n + 1
-				dXs[n] = dX
-				dZs[n] = dZ
-				weights[n] = weight
-			end
-		end
+	if not KERNELS[edge] then
+		KERNELS[edge] = self:newKernel(range, edge)
 	end
-	kernel = { dX = dXs, dZ = dZs, weight = weights, n = n } --the X and Z offsets of the cells, their weights and count
-	self.KERNELS[range] = kernel
+	return KERNELS[edge]
+end
+
+function GridGM:newKernel(range, edge) --the weights of a disc, row after row: a row is a column of Z for an X
+	local kernel = { reach = math.floor(range), half = {}, centre = {}, weight = {} }
+	for dX = -kernel.reach, kernel.reach do
+		self:newKernelRow(kernel, dX, range, edge)
+	end
 	return kernel
 end
 
-function GridGM:Spread(layer, i, value, range) --add value * max(0, 1 - d / range) to the dense layer around i, d in cells between centres
-	local kernel = self:spreadKernel(range)
+function GridGM:newKernelRow(kernel, dX, range, edge)
+	local half = -1 --how far the row goes on both sides of its centre, -1 if it is empty
+	while spreadWeight(dX, half + 1, range, edge) > 0 do
+		half = half + 1
+	end
+	local weights = kernel.weight
+	kernel.half[#kernel.half + 1] = half
+	kernel.centre[#kernel.centre + 1] = #weights + half + 1 --the place in weight of the centre of the row
+	for dZ = -half, half do
+		weights[#weights + 1] = spreadWeight(dX, dZ, range, edge)
+	end
+end
+
+--add value * weight to the dense layer around i; range in cells between centres, the weight goes from 1 in i to edge at
+--range: edge 1 is a full disc, 0 a linear decay. The cells that were 0 go in TOUCHED, optional
+function GridGM:Spread(layer, i, value, range, edge, TOUCHED)
+	local kernel = self:spreadKernel(range, edge)
 	local CELL = self.CELLS[i]
-	local X, Z = CELL.X, CELL.Z
+	local X, Z = CELL.X - kernel.reach - 1, CELL.Z --X + row: the X of the row
 	local sideX, sideZ = self.gridSideX, self.gridSideZ
-	local VALUES = layer.VALUES
-	local dXs, dZs, weights = kernel.dX, kernel.dZ, kernel.weight
-	for k = 1, kernel.n do
-		local cellX, cellZ = X + dXs[k], Z + dZs[k]
-		if cellX >= 1 and cellZ >= 1 and cellX <= sideX and cellZ <= sideZ then
-			local index = (cellX - 1) * sideZ + cellZ --GridToIndex, inline: this runs for every cell of the kernel
-			VALUES[index] = VALUES[index] + value * weights[k]
+	local VALUES, weights, halves = layer.VALUES, kernel.weight, kernel.half
+	for row = math.max(1, 1 - X), math.min(#halves, sideX - X) do --only the rows in the grid
+		local half = halves[row]
+		local base = (X + row - 1) * sideZ --GridToIndex, inline: this runs for every row
+		local shift = kernel.centre[row] - base - Z --from an index to its place in weights
+		for index = base + math.max(1, Z - half), base + math.min(sideZ, Z + half) do
+			local old = VALUES[index]
+			if TOUCHED and old == 0 then
+				TOUCHED[#TOUCHED + 1] = index
+			end
+			VALUES[index] = old + value * weights[index + shift]
+		end
+	end
+end
+
+function GridGM:Trim(layer, i, R, min) --the values under min back to 0, in the square of cells within R of i: what a negative Spread leaves
+	local X, Z = self:IndexToGrid(i)
+	for n = 1, self:AreaCells(X, Z, R, self.trimCells) do
+		local index = self.trimCells[n]
+		if layer:Get(index) < min then
+			layer:Set(index, 0)
 		end
 	end
 end

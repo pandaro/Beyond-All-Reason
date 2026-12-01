@@ -281,7 +281,7 @@ describe("SGO GridGM", function()
 		it("puts the whole value at the centre and less with the distance, nothing out of range", function()
 			local layer = grid:NewDense()
 			local centre = grid:GridToIndex(3, 2)
-			grid:Spread(layer, centre, 10, 2)
+			grid:Spread(layer, centre, 10, 2, 0)
 			assert.equal(10, layer:Get(centre))
 			assert.equal(5, layer:Get(grid:GridToIndex(4, 2)))
 			assert.near(10 * (1 - math.sqrt(2) / 2), layer:Get(grid:GridToIndex(4, 3)), 1e-9)
@@ -290,25 +290,85 @@ describe("SGO GridGM", function()
 			assert.equal(0, layer:Get(grid:GridToIndex(6, 4)))
 		end)
 
-		it("adds to the values already there and stops at the edges", function()
+		it("puts the same value everywhere in range with edge 1, the cells at the range too", function()
+			for _, range in ipairs({ 0, 1, 1.5, 2, 3, 20 }) do
+				local layer = grid:NewDense()
+				grid:Spread(layer, grid:GridToIndex(3, 2), 10, range, 1)
+				for i, CELL in ipairs(grid.CELLS) do
+					local d = math.sqrt((CELL.X - 3) ^ 2 + (CELL.Z - 2) ^ 2)
+					assert.equal(d <= range and 10 or 0, layer:Get(i))
+				end
+			end
+		end)
+
+		it("goes from the whole value to edge at the range, from every cell", function()
+			for i, CENTRE in ipairs(grid.CELLS) do
+				local layer = grid:NewDense()
+				grid:Spread(layer, i, 8, 2.5, 0.25)
+				for j, CELL in ipairs(grid.CELLS) do
+					local d = math.sqrt((CELL.X - CENTRE.X) ^ 2 + (CELL.Z - CENTRE.Z) ^ 2)
+					assert.near(d <= 2.5 and 8 * (1 - 0.75 * d / 2.5) or 0, layer:Get(j), 1e-9)
+				end
+			end
+		end)
+
+		it("needs the edge", function()
+			assert.has_error(function()
+				grid:Spread(grid:NewDense(), 7, 10, 2)
+			end)
+		end)
+
+		it("adds to the values already there and stops at the edges of the map", function()
 			local layer = grid:NewDense()
-			grid:Spread(layer, 1, 4, 2)
-			grid:Spread(layer, 1, 4, 2)
+			grid:Spread(layer, 1, 4, 2, 0)
+			grid:Spread(layer, 1, 4, 2, 0)
 			assert.equal(8, layer:Get(1))
 			assert.equal(4, layer:Get(grid:GridToIndex(2, 1)))
 			assert.equal(0, layer:Get(grid:GridToIndex(3, 1)))
 		end)
 
-		it("touches only the cell itself with range 0, and makes a kernel once per range", function()
+		it("touches only the cell itself with range 0, and makes a kernel once per range and edge", function()
 			local layer = grid:NewDense()
-			grid:Spread(layer, 7, 3, 0)
+			grid:Spread(layer, 7, 3, 0, 1)
 			assert.equal(3, layer:Get(7))
 			assert.same({ 3, 7 }, { layer:Max() })
-			grid:Spread(layer, 7, 1, 2)
-			local kernel = grid.KERNELS[2]
-			grid:Spread(layer, 7, 1, 2)
-			assert.is_true(rawequal(kernel, grid.KERNELS[2]))
+			grid:Spread(layer, 7, 1, 2.25, 0)
+			local kernel = grid.KERNELS[2.25][0]
+			assert.is_table(kernel)
+			grid:Spread(layer, 7, 1, 2.25, 1)
+			grid:Spread(layer, 7, 1, 2.25, 0)
+			assert.is_true(rawequal(kernel, grid.KERNELS[2.25][0]))
+			assert.is_false(rawequal(kernel, grid.KERNELS[2.25][1]))
 		end)
+
+		it("lists the cells that were 0, once", function()
+			local layer, touched = grid:NewDense(), {}
+			layer:Set(1, 5)
+			grid:Spread(layer, 1, 4, 1, 1, touched)
+			grid:Spread(layer, 1, 4, 1, 1, touched)
+			assert.same({ grid:GridToIndex(1, 2), grid:GridToIndex(2, 1) }, touched)
+		end)
+
+		it("trims the values under a minimum near a cell, the negative ones too, and no others", function()
+			local layer = grid:NewDense(0.4)
+			layer:Set(grid:GridToIndex(3, 2), 0.5)
+			layer:Set(grid:GridToIndex(4, 2), -0.1)
+			layer:Set(grid:GridToIndex(5, 2), 0.1)
+			grid:Trim(layer, grid:GridToIndex(3, 2), 1, 0.5)
+			assert.equal(0.5, layer:Get(grid:GridToIndex(3, 2)))
+			assert.equal(0, layer:Get(grid:GridToIndex(4, 2)))
+			assert.equal(0, layer:Get(grid:GridToIndex(2, 1)))
+			assert.equal(0.1, layer:Get(grid:GridToIndex(5, 2)))
+			assert.equal(0.4, layer:Get(grid:GridToIndex(1, 1)))
+		end)
+	end)
+
+	it("gives the range of Spread for a range in elmos, rounded up", function()
+		local cells = {}
+		for n, range in ipairs({ 0, 1, 256, 257, 600 }) do
+			cells[n] = grid:RangeInCells(range)
+		end
+		assert.same({ 0, 1, 1, 2, 3 }, cells)
 	end)
 
 	describe("dense layer", function()
