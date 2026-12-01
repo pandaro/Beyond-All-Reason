@@ -40,7 +40,7 @@ Due moduli nuovi d'alleanza (`Scope()` = `"ally"`, suffisso `_am`), dopo `EnemyA
 
 ## Risultati
 
-### T33 (agente locale, 1 dicembre 2026)
+### T33 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i quattro punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget di carico temporanei, tolti). **Da leggere per prime le eccezioni di `ThreatFor`**, qui sotto: ne servirebbero altre, non le ho messe.
 
