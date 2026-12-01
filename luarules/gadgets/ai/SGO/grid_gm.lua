@@ -343,9 +343,9 @@ function GridGM:newKernelRow(kernel, dX, range, edge)
 end
 
 --add value * weight to the dense layer around i; range in cells between centres, the longest side of the map at most; the
---weight goes from 1 in i to edge at range: edge 1 is a full disc, 0 a linear decay. The cells that were 0 go in TOUCHED,
---optional
-function GridGM:Spread(layer, i, value, range, edge, TOUCHED)
+--weight goes from 1 in i to edge at range: edge 1 is a full disc, 0 a linear decay. TOUCHED, optional, takes the cells
+--that were 0, or with min, the cells that fall from min or more to less than min (a negative value: Trim sets them to 0)
+function GridGM:Spread(layer, i, value, range, edge, TOUCHED, min)
 	local kernel = self:spreadKernel(math.min(range, self.gridSideMax), edge)
 	local CELL = self.CELLS[i]
 	local X, Z = CELL.X - kernel.reach - 1, CELL.Z --X + row: the X of the row
@@ -357,10 +357,11 @@ function GridGM:Spread(layer, i, value, range, edge, TOUCHED)
 		local shift = kernel.centre[row] - base - Z --from an index to its place in weights
 		for index = base + math.max(1, Z - half), base + math.min(sideZ, Z + half) do
 			local old = VALUES[index]
-			if TOUCHED and old == 0 then
+			local new = old + value * weights[index + shift]
+			if TOUCHED and (min and old >= min and new < min or not min and old == 0) then
 				TOUCHED[#TOUCHED + 1] = index
 			end
-			VALUES[index] = old + value * weights[index + shift]
+			VALUES[index] = new
 		end
 	end
 end

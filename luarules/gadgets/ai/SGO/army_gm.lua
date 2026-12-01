@@ -161,6 +161,7 @@ function ArmyGM:movement(UNIT, unitDef)
 	UNIT.maxWaterDepth = unitDef.maxWaterDepth
 	UNIT.needsWater = unitDef.minWaterDepth >= 0 --far below 0 if it can stay on land
 	UNIT.mtype = self:mtypeOf(UNIT, unitDef)
+	UNIT.floats = false --on the ground, and the weapons that hit the ships hit it in the water: only ArmyExceptions says
 	UNIT.LAYER = self:layerOf(UNIT, unitDef)
 end
 

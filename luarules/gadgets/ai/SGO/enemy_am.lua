@@ -287,6 +287,7 @@ function EnemyAM:countMobile(ENEMY, guess) --add an enemy to its cell, in one ki
 		self.ENEMY_MOBILE[kind][layer]:Add(i, UNIT.metalCost)
 	else
 		ENEMY.layer = self:unknownLayer(x, y, z) --only of a dot of the radar
+		ENEMY.afloat = spGetGroundHeight(x, z) < 0 --on the water, or under it
 		self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
 	end
 	self.MOBILE_CELLS:Mark(i)

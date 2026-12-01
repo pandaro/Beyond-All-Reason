@@ -91,6 +91,30 @@ describe("SGO ThreatAM", function()
 			assert.same({ 0, 0, 1080, 180 }, at(threatam.THREAT_STATIC, LAND))
 		end)
 
+		it("tells TerritoryAM the cells that come to or go back to 0, by layer, and only those", function()
+			local function sorted(list)
+				table.sort(list)
+				return list
+			end
+			local cells = { 1, 2, 3, 4, 5, 7 }
+			seen(20, "turret", LAND)
+			seen(21, "turret", LAND)
+			dead(20)
+			dead(21)
+
+			assert.equal(4, #world.changed)
+			assert.same(
+				{ cells, {}, {}, cells },
+				{ sorted(world.changed[1].G), world.changed[1].A, world.changed[1].S, sorted(world.changed[1].W) }
+			)
+			assert.same(
+				{ {}, {}, {}, {} },
+				{ world.changed[2].G, world.changed[2].W, world.changed[3].G, world.changed[3].W }
+			)
+			assert.same({ cells, cells }, { sorted(world.changed[4].G), sorted(world.changed[4].W) })
+			assert.same({}, threatam.CHANGED.G)
+		end)
+
 		it("has a building that is being built, whole", function()
 			seen(20, "turret", LAND)
 			world.units[20].nanoframe = true
@@ -250,18 +274,30 @@ describe("SGO ThreatAM", function()
 			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 2)))
 		end)
 
-		it("takes a dot of the radar on the surface or under it for a threat to what floats too", function()
-			world.frame = 1800
-			world:place(10, "tank", ENEMY, LAND, 10)
-			world:place(11, "tank", ENEMY, DEEP, -40)
-			enemyam:UnitEnteredRadar(10, ENEMY)
-			enemyam:UnitEnteredRadar(11, ENEMY)
-			round()
-
-			assert.same({ 50, 0, 0, 50 }, at(threatam.THREAT_MOBILE, LAND))
-			assert.same({ 0, 0, 50, 50 }, at(threatam.THREAT_MOBILE, DEEP))
-			assert.same({ 50, 0, 50, 100 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(3, 2)))
-		end)
+		it(
+			"takes a dot of the radar on the ground for G, on the water for W, under it for S and W, in the air for A",
+			function()
+				world.frame = 1800
+				world.groundAt = function(x)
+					return x > 3 * 256 and -50 or 10
+				end
+				local cases = { -- the cell, the height of the dot, the threat in it
+					{ LAND, 10, { 50, 0, 0, 0 } },
+					{ DEEP, -2, { 0, 0, 0, 50 } },
+					{ SHALLOW, -40, { 0, 0, 50, 50 } },
+					{ 5, 70, { 0, 50, 0, 0 } },
+				}
+				for unitID, case in ipairs(cases) do
+					world:place(unitID, "tank", ENEMY, case[1], case[2])
+					enemyam:UnitEnteredRadar(unitID, ENEMY)
+					round()
+					assert.same(case[3], at(threatam.THREAT_MOBILE, case[1]), unitID)
+					dead(unitID)
+					round()
+					assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
+				end
+			end
+		)
 
 		it("takes what EnemyAM has not counted yet, or out of the map, for nothing", function()
 			seen(10, "tank", LAND)

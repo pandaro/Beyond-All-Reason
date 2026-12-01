@@ -121,8 +121,8 @@ local function newSpring(world)
 		GetUnitIsBeingBuilt = function(unitID)
 			return world.units[unitID].nanoframe == true
 		end,
-		GetGroundHeight = function()
-			return world.ground
+		GetGroundHeight = function(x, z)
+			return world.groundAt and world.groundAt(x, z) or world.ground
 		end,
 		IsPosInLos = function(x, y, z, allyId)
 			return world.inLos(x, y, z, allyId)
@@ -153,6 +153,18 @@ local function newAlly(world)
 		Scope = function()
 			return "ally"
 		end,
+		territoryam = {
+			Changed = function(_, CHANGED) -- takes the lists as TerritoryAM does, and writes them in world.changed
+				local changed = {}
+				for layer, list in pairs(CHANGED) do
+					changed[layer] = { table.unpack(list) }
+					for n = #list, 1, -1 do
+						list[n] = nil
+					end
+				end
+				world.changed[#world.changed + 1] = changed
+			end,
+		},
 		threatam = newRecorder(world, { "AddStatic", "RemoveStatic" }),
 		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
 	}
@@ -183,12 +195,12 @@ local function newModule(env, world, className)
 	return module
 end
 
--- The module of SGO/<file>.lua and its world: world.frame, world.ground (height), world.units, world.inLos, what it
+-- The module of SGO/<file>.lua and its world: world.frame, world.ground (height) or world.groundAt(x, z), world.units, world.inLos, what it
 -- wrote and drew, what it called of ThreatAM and CoverAM.
 ---@return table module
 ---@return table world
 function SgoAlly.new(file, className)
-	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {} }
+	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false

@@ -82,6 +82,37 @@ describe("SGO CoverAM", function()
 		assert.equal(12, emptyCells())
 	end)
 
+	it("tells TerritoryAM the cells that come to or go back to 0, by layer, and only those", function()
+		local function sorted(list)
+			table.sort(list)
+			return list
+		end
+		local cells = { 1, 2, 3, 4, 5, 7 } -- the range of 2 cells from the corner
+		world:place(10, "turret", 1, LAND)
+		round()
+		assert.same(
+			{ cells, {}, {}, cells },
+			{ sorted(world.changed[1].G), world.changed[1].A, world.changed[1].S, sorted(world.changed[1].W) }
+		)
+		assert.equal(1, #world.changed)
+		assert.same({}, coveram.CHANGED.G)
+
+		world:place(11, "turret", 1, LAND)
+		round()
+		assert.same({ {}, {} }, { world.changed[2].G, world.changed[2].W })
+
+		world.units[10] = nil
+		round()
+		assert.same({ {}, {} }, { world.changed[3].G, world.changed[3].W })
+
+		world.units[11] = nil
+		round()
+		assert.same(
+			{ cells, {}, {}, cells },
+			{ sorted(world.changed[4].G), world.changed[4].A, world.changed[4].S, sorted(world.changed[4].W) }
+		)
+	end)
+
 	it("draws only when asked, when a turret comes or goes", function()
 		world:place(10, "torpedoes", 1, LAND)
 		round()

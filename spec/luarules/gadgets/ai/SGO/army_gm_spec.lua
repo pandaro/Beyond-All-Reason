@@ -477,6 +477,8 @@ describe("SGO ArmyGM", function()
 				{ building("armllt", { categories = "surface" }), "GGG" },
 				{ unit("armsh", { class = "hover2", categories = "hover surface" }), "GGG" },
 				{ unit("armpw", { class = "bot2", categories = "surface" }), "GGG" },
+				{ unit("legfloat", { class = "hover2", categories = "hover surface" }), "GWW" },
+				{ unit("leganavybattleship", { class = "hover3", categories = "hover surface" }), "WWW" },
 			}
 			for _, case in ipairs(cases) do
 				local UNIT, layers = known(case[1]), ""

@@ -8,8 +8,8 @@ local UNKNOWN_RANGE = 600
 --THREAT_MOBILE is made again a layer a turn: with 1000 mobile enemies all over a 12288 x 12288 map, all of them in one turn
 --take 4.5 ms. S is the first, in the turn of the grouping, because it is the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
---layer of a dot of the radar -> the layers it may hit: most weapons of the surface, and the torpedoes, hit the ships too
-local UNKNOWN_HITS = { G = { "G", "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
+--where a dot of the radar is -> the layers it may hit: on the ground G, on the water W, under it S and W, in the air A
+local UNKNOWN_HITS = { G = { "G" }, W = { "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
 local CHANNEL = 15 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
 
 function ThreatAM:Name()
@@ -29,6 +29,7 @@ function ThreatAM:Init()
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
 	self:EchoDebug("ThreatAM START")
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
+	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for TerritoryAM
 	self:mobile()
 	self:EchoDebug("ThreatAM STOP")
 end
@@ -57,12 +58,14 @@ end
 
 function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
 	self:EchoDebug("add", BUILDING.UNIT.name, BUILDING.INDEX)
-	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX)
+	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
+	self.ai.territoryam:Changed(self.CHANGED)
 end
 
 function ThreatAM:RemoveStatic(BUILDING)
 	self:EchoDebug("remove", BUILDING.UNIT.name, BUILDING.INDEX)
-	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX)
+	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
+	self.ai.territoryam:Changed(self.CHANGED)
 end
 
 -- THREAT_MOBILE: again every round of TURNS, one Spread for all the units of a cell that reach as far at the same layer
@@ -121,7 +124,8 @@ end
 
 function ThreatAM:groupMobile(ENEMY, guess)
 	if not ENEMY.UNIT then --a dot of the radar
-		for _, layer in ipairs(UNKNOWN_HITS[ENEMY.layer]) do
+		local place = ENEMY.layer == "G" and ENEMY.afloat and "W" or ENEMY.layer
+		for _, layer in ipairs(UNKNOWN_HITS[place]) do
 			self:addToGroup(self:groupOf(layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
 		end
 		return

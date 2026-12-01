@@ -22,18 +22,21 @@ function CoverAM:Init()
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
 	self:EchoDebug("CoverAM START")
 	self.COVER = Toolbox.NewThreat(self.ai.gridgm) --in metal, by the layer the turrets hit
+	self.CHANGED = Toolbox.NewChanged() --the cells of COVER that came to or left 0, for TerritoryAM
 	self:EchoDebug("CoverAM STOP")
 end
 
 function CoverAM:AddTurret(TURRET) --UNIT in the cell INDEX
 	self:EchoDebug("add", TURRET.UNIT.name, TURRET.INDEX)
-	Toolbox.AddThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX)
+	Toolbox.AddThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.CHANGED)
+	self.ai.territoryam:Changed(self.CHANGED)
 	self:DrawDebug()
 end
 
 function CoverAM:RemoveTurret(TURRET)
 	self:EchoDebug("remove", TURRET.UNIT.name, TURRET.INDEX)
-	Toolbox.RemoveThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX)
+	Toolbox.RemoveThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.CHANGED)
+	self.ai.territoryam:Changed(self.CHANGED)
 	self:DrawDebug()
 end
 

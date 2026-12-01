@@ -378,6 +378,20 @@ describe("SGO GridGM", function()
 			assert.same({ grid:GridToIndex(1, 2), grid:GridToIndex(2, 1) }, touched)
 		end)
 
+		it(
+			"lists, with a minimum, the cells that fall from it or more to less than it, and not the ones already under",
+			function()
+				local layer, touched = grid:NewDense(), {}
+				grid:Spread(layer, 1, 4, 1, 1)
+				layer:Add(grid:GridToIndex(2, 1), 0.5) -- 4.5: 0.5 is left, not less than the minimum
+				grid:Spread(layer, 1, -4, 1, 1, touched, 0.5)
+				grid:Trim(layer, 1, 1, 0.5)
+				assert.same({ 1, grid:GridToIndex(1, 2) }, touched)
+				grid:Spread(layer, 1, -0.1, 1, 1, touched, 0.5) -- the 0 ones stay out, the 0.5 one falls under
+				assert.same({ 1, grid:GridToIndex(1, 2), grid:GridToIndex(2, 1) }, touched)
+			end
+		)
+
 		it("trims the values under a minimum near a cell, the negative ones too, and no others", function()
 			local layer = grid:NewDense(0.4)
 			layer:Set(grid:GridToIndex(3, 2), 0.5)

@@ -20,7 +20,7 @@ local function isAfloat(UNIT, depth) --of a unit that counts in the layer G
 	if UNIT.LAYER == "X" then
 		return depth > 0
 	end
-	return UNIT.mtype == "shp" or UNIT.isImmobile and UNIT.needsWater
+	return UNIT.mtype == "shp" or UNIT.isImmobile and UNIT.needsWater or UNIT.floats and depth > 0
 end
 
 function Toolbox.ThreatLayerAt(UNIT, depth) --the layer of threat for a unit of type UNIT, where the water is this deep
@@ -35,6 +35,14 @@ end
 Toolbox.THREAT_EDGE = 1
 local MIN_THREAT = 0.5 --of a cell, in metal: less is what the floats leave when a threat is taken away
 
+function Toolbox.NewChanged() --the lists of CHANGED, empty
+	local CHANGED = {} ---@type table<string, integer[]>
+	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
+		CHANGED[layer] = {}
+	end
+	return CHANGED
+end
+
 function Toolbox.NewThreat(grid) --dense layers of threat, by the layer the weapons hit
 	local THREAT = {} ---@type table<string, table>
 	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
@@ -43,21 +51,23 @@ function Toolbox.NewThreat(grid) --dense layers of threat, by the layer the weap
 	return THREAT
 end
 
-function Toolbox.AddThreat(grid, THREAT, UNIT, i) --spread the threat of a unit in the cell i
-	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
-		local threat = UNIT.THREAT[layer]
-		if threat > 0 then
-			grid:Spread(THREAT[layer], i, threat, grid:RangeInCells(UNIT.RANGE[layer]), Toolbox.THREAT_EDGE)
-		end
-	end
-end
-
-function Toolbox.RemoveThreat(grid, THREAT, UNIT, i) --take away what AddThreat added
+--CHANGED, optional, is layer -> the list that takes the cells that go from 0 to more than 0 (Add) or back (Remove)
+function Toolbox.AddThreat(grid, THREAT, UNIT, i, CHANGED) --spread the threat of a unit in the cell i
 	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
 		local threat = UNIT.THREAT[layer]
 		if threat > 0 then
 			local range = grid:RangeInCells(UNIT.RANGE[layer])
-			grid:Spread(THREAT[layer], i, -threat, range, Toolbox.THREAT_EDGE)
+			grid:Spread(THREAT[layer], i, threat, range, Toolbox.THREAT_EDGE, CHANGED and CHANGED[layer])
+		end
+	end
+end
+
+function Toolbox.RemoveThreat(grid, THREAT, UNIT, i, CHANGED) --take away what AddThreat added
+	for _, layer in ipairs(Toolbox.THREAT_LAYERS) do
+		local threat = UNIT.THREAT[layer]
+		if threat > 0 then
+			local range = grid:RangeInCells(UNIT.RANGE[layer])
+			grid:Spread(THREAT[layer], i, -threat, range, Toolbox.THREAT_EDGE, CHANGED and CHANGED[layer], MIN_THREAT)
 			grid:Trim(THREAT[layer], i, range, MIN_THREAT)
 		end
 	end
