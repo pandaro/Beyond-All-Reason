@@ -150,7 +150,7 @@ function ControlAM:Chokes(mtype) --the points of kind choke of a mtype, the one 
 end
 
 --the groups of spots, the geos and the chokes: kind (group, geo or choke), INDEX, POS, CELLS, SPOTS and what they give: GROUP,
---of MapGM, for a group; mtype, value and width in cells for a choke, and its CELLS are the ones from side to side
+--of MapGM, for a group; mtype, value, width in cells and ORIGIN for a choke, and its CELLS are the ones from side to side
 --SCORES: mtype -> the scores, for the mtypes that get there, when they are ready
 --The state: territory (ours, enemy, contested, neutral), threat (for who builds or passes there), COUNT of its spots by who has
 --them (free, ours, ally, enemy)
@@ -213,7 +213,7 @@ function ControlAM:isStep(GROUND, i, j)
 	return GROUND.NETWORKS:Get(j) > 0 and self.ai.mapgm:Linked(GROUND.mtype, i, j)
 end
 
--- the narrowness: the lines of the grid in 4 directions, and on each the runs of cells in a network, from side to side
+-- the narrowness: the lines of the grid in 4 directions, and on each the runs of linked cells of a network, from side to side
 
 --X and Z of a step, and the length of it. The diagonal ones have the JUMPS that cross them: which ones, and the Z of their key
 local AXES = {
@@ -266,18 +266,26 @@ function ControlAM:eachRun(GROUND, LINE, look) --look(self, GROUND, axis, n): th
 	local X, Z, n = LINE.X, LINE.Z, 0
 	while grid:IsCellInGrid(X, Z) do
 		local i = grid:GridToIndex(X, Z)
+		if n > 0 and not self:isSameRun(GROUND, run[n], i) then
+			look(self, GROUND, LINE.axis, n)
+			n = 0
+		end
 		if NETWORKS:Get(i) > 0 then
 			n = n + 1
 			run[n] = i
-		elseif n > 0 then
-			look(self, GROUND, LINE.axis, n)
-			n = 0
 		end
 		X, Z = X + AXIS.dX, Z + AXIS.dZ
 	end
 	if n > 0 then
 		look(self, GROUND, LINE.axis, n)
 	end
+end
+
+--a run goes on from its cell i to the next one, j: j is of the same network and MapGM links the two. Without this a run would
+--cross the ground of another component, as a plateau, and count it in its width
+function ControlAM:isSameRun(GROUND, i, j)
+	local NETWORKS = GROUND.NETWORKS
+	return NETWORKS:Get(j) == NETWORKS:Get(i) and self.ai.mapgm:Linked(GROUND.mtype, i, j)
 end
 
 --the passable part of the cells of the run and of the two that close it
@@ -505,7 +513,7 @@ function ControlAM:nextJob()
 	self.job, self.done = self.job + 1, 0
 	if self.job > #self.JOBS then
 		self.ready = true
-		self.JOBS = {}
+		self.JOBS, self.LINES = {}, nil
 		self:EchoDebug("ready", #self.POINTS, "points")
 	end
 end
@@ -686,6 +694,7 @@ function ControlAM:chokes(GROUND)
 			GROUND.CHOKES[#GROUND.CHOKES + 1] = self:newChoke(GROUND, i)
 		end
 	end
+	GROUND.LINE = nil --only the flow and the cells of the chokes read it
 	self:EchoDebug(GROUND.mtype, "sources", #GROUND.SOURCES, "paths", GROUND.paths, "chokes", #GROUND.CHOKES)
 end
 
@@ -716,7 +725,7 @@ function ControlAM:isFarFromChokes(GROUND, i)
 		local otherX, otherZ = grid:IndexToGrid(POINT.INDEX)
 		local distance = math.max(math.abs(X - otherX), math.abs(Z - otherZ))
 		local reach = math.max(CHOKE_REACH, POINT.width, GROUND.WIDTH:Get(i))
-		if distance <= reach and GROUND.NETWORKS:Get(i) == GROUND.NETWORKS:Get(POINT.INDEX) then
+		if distance <= reach and GROUND.NETWORKS:Get(i) == GROUND.NETWORKS:Get(POINT.ORIGIN) then
 			return false
 		end
 	end
@@ -760,24 +769,34 @@ function ControlAM:newChoke(GROUND, i) --in the middle of the cells from side to
 	local middle = CELLS[math.ceil(#CELLS / 2)]
 	local POINT = self:newPoint("choke", self.ai.gridgm.CELLS[middle].POS, CELLS, NONE, GROUND.mtype)
 	POINT.mtype = GROUND.mtype
+	POINT.ORIGIN = i --the cell that it comes from
 	POINT.width = GROUND.WIDTH:Get(i)
 	POINT.value = GROUND.FLOW:Get(i) / math.max(1, POINT.width)
 	self:scorePoint(GROUND, POINT, i)
 	return POINT
 end
 
-function ControlAM:across(GROUND, i) --a new list of the cells of its narrowest line, in a row
+function ControlAM:across(GROUND, i) --a new list of the cells of the run of its narrowest line, in a row
 	local AXIS = AXES[GROUND.LINE:Get(i)]
-	local grid, list = self.ai.gridgm, {}
-	local X, Z = grid:IndexToGrid(i)
-	while self:networkAt(GROUND, X - AXIS.dX, Z - AXIS.dZ) > 0 do
-		X, Z = X - AXIS.dX, Z - AXIS.dZ
-	end
-	while self:networkAt(GROUND, X, Z) > 0 do
-		list[#list + 1] = grid:GridToIndex(X, Z)
-		X, Z = X + AXIS.dX, Z + AXIS.dZ
+	local first, list = i, {}
+	repeat
+		i, first = first, self:nextOfRun(GROUND, first, -AXIS.dX, -AXIS.dZ)
+	until not first
+	while i do
+		list[#list + 1] = i
+		i = self:nextOfRun(GROUND, i, AXIS.dX, AXIS.dZ)
 	end
 	return list
+end
+
+function ControlAM:nextOfRun(GROUND, i, dX, dZ) --the cell so far from i, if the run goes on there
+	local grid = self.ai.gridgm
+	local X, Z = grid:IndexToGrid(i)
+	if not grid:IsCellInGrid(X + dX, Z + dZ) then
+		return
+	end
+	local j = grid:GridToIndex(X + dX, Z + dZ)
+	return self:isSameRun(GROUND, i, j) and j or nil
 end
 
 function ControlAM:scorePoint(GROUND, POINT, i) --the scores for a mtype, in the cell i or in the one closest to the middle

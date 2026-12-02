@@ -63,14 +63,14 @@ describe("SGO ControlAM", function()
 		world.ally.mapgm.NETWORKS[mtype] = NETWORKS
 	end
 
-	-- MapGM:Linked as the cells say: both in the networks, and for a diagonal one of the cells at the sides too
+	-- MapGM:Linked as the cells say: both in the same network, and for a diagonal one of the cells at the sides too
 	local function linked(_, mtype, i, j)
 		local NETWORKS = world.ally.mapgm.NETWORKS[mtype]
 		if cuts[mtype .. " " .. i .. " " .. j] or cuts[mtype .. " " .. j .. " " .. i] then
 			return false
 		elseif joins[mtype .. " " .. i .. " " .. j] or joins[mtype .. " " .. j .. " " .. i] then
 			return true
-		elseif NETWORKS:Get(i) == 0 or NETWORKS:Get(j) == 0 then
+		elseif NETWORKS:Get(i) == 0 or NETWORKS:Get(i) ~= NETWORKS:Get(j) then
 			return false
 		end
 		local X, Z = world.grid:IndexToGrid(i)
@@ -539,13 +539,69 @@ describe("SGO ControlAM", function()
 		it("has the scores of the cell that is the best, and its place in the middle", function()
 			assert.same({ { 4, 1 } }, choose({ { 4, 1, 0.5, 1 } }))
 			local CHOKE = control:Chokes("bot")[1]
-			assert.same({ cell(4, 3), 0.5 }, { CHOKE.INDEX, CHOKE.SCORES.bot.flow })
+			assert.same({ cell(4, 3), cell(4, 1), 0.5 }, { CHOKE.INDEX, CHOKE.ORIGIN, CHOKE.SCORES.bot.flow })
 		end)
 
 		it("are farther than 2 cells, and than the width of each", function()
 			assert.same({ { 1, 3 }, { 4, 3 } }, choose({ { 1, 3, 0.5, 1 }, { 3, 3, 0.4, 1 }, { 4, 3, 0.4, 1 } }))
 			assert.same({ { 1, 3 }, { 7, 3 } }, choose({ { 1, 3, 0.9, 5 }, { 6, 3, 0.1, 1 }, { 7, 3, 0.1, 1 } }))
 			assert.same({ { 1, 3 }, { 7, 3 } }, choose({ { 1, 3, 0.9, 1 }, { 6, 3, 0.9, 5 }, { 7, 3, 0.9, 5 } }))
+		end)
+
+		-- a passage of one column: 2 cells of the ground, and below them 3 of a plateau, of another network, half passable
+		local function plateau()
+			map({
+				"#########",
+				".........",
+				".........",
+				"....6....",
+				"....6....",
+				"....6....",
+				"#########",
+			})
+			local NETWORKS = world.ally.mapgm.NETWORKS.bot
+			for Z = 4, 6 do
+				NETWORKS:Set(cell(5, Z), 2)
+			end
+			start(OURS, 1, 3)
+			start(ENEMY, 9, 3)
+			make()
+		end
+
+		it("is one where the line of the passage crosses a plateau, that does not count in its width", function()
+			plateau()
+			local CHOKES = control:Chokes("bot")
+			assert.equal(1, #CHOKES)
+			assert.same({ cell(5, 2), cell(5, 3) }, CHOKES[1].CELLS)
+			assert.near(2.6, CHOKES[1].width, 1e-6) -- with the cell that closes it
+			assert.equal(cell(5, 2), CHOKES[1].INDEX)
+		end)
+
+		it("goes from side to side along linked cells of one network, also when MapGM links two networks", function()
+			map({ ".....", ".....", ".....", ".....", "....." })
+			load()
+			local GROUND, NETWORKS = control.GROUNDS.bot, world.ally.mapgm.NETWORKS.bot
+			cuts["bot " .. cell(3, 1) .. " " .. cell(3, 2)] = true
+			NETWORKS:Set(cell(3, 5), 2)
+			joins["bot " .. cell(3, 4) .. " " .. cell(3, 5)] = true
+			GROUND.LINE:Set(cell(3, 3), 2)
+			assert.same({ cell(3, 2), cell(3, 3), cell(3, 4) }, control:across(GROUND, cell(3, 3)))
+			local runs = {}
+			control:eachRun(GROUND, { axis = 2, X = 3, Z = 1 }, function(self, _, _, n)
+				runs[#runs + 1] = { unpack(self.run, 1, n) }
+			end)
+			assert.same({ { cell(3, 1) }, { cell(3, 2), cell(3, 3), cell(3, 4) }, { cell(3, 5) } }, runs)
+		end)
+
+		it("leaves no LINE of the grounds nor LINES once they are made", function()
+			map(GAP)
+			start(OURS, 2, 5)
+			start(ENEMY, 18, 5)
+			make()
+			assert.is_nil(control.LINES)
+			for _, mtype in ipairs(MTYPES) do
+				assert.is_nil(control.GROUNDS[mtype].LINE, mtype)
+			end
 		end)
 
 		it("of another network do not count in this", function()
@@ -900,16 +956,17 @@ describe("SGO ControlAM", function()
 					if isOpen(cellX, cellZ, "bot") and ahead(-dZ, dX) and ahead(dZ, -dX) then
 						local line, width = { i }, control.GROUNDS.bot.PASSABLE:Get(i)
 						for side = -1, 1, 2 do
-							local n = 1
+							local n, last = 1, i
 							while true do
 								local nX, nZ = cellX + side * n * dX, cellZ + side * n * dZ
 								if nX >= 1 and nZ >= 1 and nX <= sideX and nZ <= sideZ then
 									width = width + control.GROUNDS.bot.PASSABLE:Get(cell(nX, nZ))
 								end
-								if not isOpen(nX, nZ, "bot") then
+								if not isOpen(nX, nZ, "bot") or not linked(nil, "bot", last, cell(nX, nZ)) then
 									break
 								end
-								line[#line + 1] = cell(nX, nZ)
+								last = cell(nX, nZ)
+								line[#line + 1] = last
 								n = n + 1
 							end
 						end
