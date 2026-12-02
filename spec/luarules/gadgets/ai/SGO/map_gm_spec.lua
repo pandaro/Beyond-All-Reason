@@ -33,6 +33,9 @@ local MOVEDEFS = { --mtype -> moveDef of its example
 }
 local ALL_SPEEDS = { 1, 1, 1, 1 } --of a terrain type: Tank, KBot, Hover, Ship
 
+local LAB = { id = 100, isFactory = true, xsize = 12, zsize = 8 } --96 x 64 elmos, facing south
+local LAB_UNIT = 1
+
 -- the footprint of the two labs in squares of 8 and the moveDefs, as in UnitDefs; not in the array part, so ArmyGM
 -- sees no unit
 local function unitDefs()
@@ -45,7 +48,8 @@ local function unitDefs()
 			DEFS[example.id] = { moveDef = example.moveDef }
 		end
 	end
-	return setmetatable({}, { __index = DEFS })
+	-- the lab of the world is the only raw entry: pairs sees it, ArmyGM, that reads the array part, does not
+	return setmetatable({ [LAB.id] = LAB }, { __index = DEFS })
 end
 
 local function flat()
@@ -77,6 +81,19 @@ local function newSpring(world, recorded)
 		end,
 		GetTeamAllyTeamID = function(teamId)
 			return teamId
+		end,
+		GetTeamUnitsByDefs = function(teamId, defIDs)
+			assert.same({ LAB.id }, defIDs)
+			return teamId == 1 and world.lab and { LAB_UNIT } or {}
+		end,
+		GetUnitDefID = function()
+			return LAB.id
+		end,
+		GetUnitPosition = function()
+			return world.lab.x, 10, world.lab.z
+		end,
+		GetUnitBuildFacing = function()
+			return world.lab.facing
 		end,
 		GetGameRulesParam = function(name)
 			local n = string.match(name, "^mex_metal(%d+)$")
@@ -355,6 +372,61 @@ local function definedComponents(world, moveDef) --LABEL[qz * SQUARES_X + qx + 1
 		end
 	end
 	return LABEL, count
+end
+
+-- the parts of the definition: SQUARES[k] -> a name, the same for the squares of a label that a flood with 4
+-- neighbours joins without leaving the cell; nil where the label is 0
+local function localParts(LABEL)
+	local PART = {}
+	local count = 0
+	for start = 1, SQUARES_X * SQUARES_Z do
+		if LABEL[start] > 0 and not PART[start] then
+			count = count + 1
+			PART[start] = count
+			local queue = { start } ---@type number[]
+			local head = 1
+			while head <= #queue do
+				local k = queue[head]
+				head = head + 1
+				local qx, qz = (k - 1) % SQUARES_X, math.floor((k - 1) / SQUARES_X)
+				local NEXT = {
+					qx % 32 > 0 and k - 1 or false,
+					qx % 32 < 31 and k + 1 or false,
+					qz % 32 > 0 and k - SQUARES_X or false,
+					qz % 32 < 31 and k + SQUARES_X or false,
+				}
+				for m = 1, 4 do
+					local near = NEXT[m]
+					if near and LABEL[near] > 0 and not PART[near] then
+						PART[near] = count
+						queue[#queue + 1] = near
+					end
+				end
+			end
+		end
+	end
+	return PART
+end
+
+-- the lengths of the shortest paths from a part to the others, every step tried again until no path gets shorter
+local function shortestParts(gridgm, CLASS, from)
+	local DISTANCE = { [from] = 0 }
+	local changed = true
+	while changed do
+		changed = false
+		for node = 1, CLASS.nodes do
+			for _, other in ipairs(DISTANCE[node] and CLASS.NEAR[node] or {}) do
+				local X, Z = gridgm:IndexToGrid(CLASS.CELL[node])
+				local nextX, nextZ = gridgm:IndexToGrid(CLASS.CELL[other])
+				local length = DISTANCE[node] + ((X == nextX or Z == nextZ) and 12 or 17)
+				if length < (DISTANCE[other] or math.huge) then
+					DISTANCE[other] = length
+					changed = true
+				end
+			end
+		end
+	end
+	return DISTANCE
 end
 
 -- a map made by chance from seed: heights and slopes in patches of 4 squares with some single changes, and on half of
@@ -909,9 +981,76 @@ describe("SGO MapGM", function()
 						end
 						assert.same({}, { mapgm:PointIn(mtype, i, labels + 1) })
 					end
-					-- paths between squares by chance: on the component of both, a cell after the other
+					local CLASS = mapgm.CLASSES[mtype]
+					if seed <= 2 then
+						-- the parts: the sets of a flood that stays in the cell, one step from the ones across a border
+						local PART, NODE = localParts(LABEL), {}
+						for qz = 0, SQUARES_Z - 1 do
+							for qx = 0, SQUARES_X - 1 do
+								local k = qz * SQUARES_X + qx + 1
+								local node = mapgm:PartAt(mtype, centre(qx), centre(qz))
+								if PART[k] then
+									NODE[PART[k]] = NODE[PART[k]] or node
+									assert.equal(NODE[PART[k]], node)
+									assert.equal(LABEL[k], CLASS.COMP[node])
+									assert.equal(gridgm:RawPosToIndex(centre(qx), centre(qz)), CLASS.CELL[node])
+								else
+									assert.equal(0, node)
+								end
+							end
+						end
+						local count, SEEN = 0, {}
+						for _, node in pairs(NODE) do
+							assert.is_nil(SEEN[node])
+							SEEN[node], count = true, count + 1
+						end
+						assert.equal(count, CLASS.nodes)
+						local NEXT = {} ---@type table<integer, table<integer, boolean>> node -> the nodes across a border
+						for qz = 0, SQUARES_Z - 1 do
+							for qx = 0, SQUARES_X - 1 do
+								local k = qz * SQUARES_X + qx + 1
+								for _, other in ipairs({
+									qx % 32 == 31 and qx < SQUARES_X - 1 and k + 1 or false,
+									qz % 32 == 31 and qz < SQUARES_Z - 1 and k + SQUARES_X or false,
+								}) do
+									if other and PART[k] and PART[other] then
+										local a, b = NODE[PART[k]], NODE[PART[other]]
+										NEXT[a], NEXT[b] = NEXT[a] or {}, NEXT[b] or {}
+										NEXT[a][b], NEXT[b][a] = true, true
+									end
+								end
+							end
+						end
+						for node = 1, CLASS.nodes do
+							local STRAIGHT_STEPS = {}
+							for _, other in ipairs(CLASS.NEAR[node]) do
+								if CLASS.PORTALS[node][other] then
+									STRAIGHT_STEPS[other] = true
+								end
+							end
+							assert.same(NEXT[node] or {}, STRAIGHT_STEPS)
+							local X, Z = gridgm:IndexToGrid(CLASS.CELL[node])
+							local DIAGONALS, FOUND = {}, {}
+							for side in pairs(STRAIGHT_STEPS) do
+								for other in pairs(NEXT[side]) do
+									local nextX, nextZ = gridgm:IndexToGrid(CLASS.CELL[other])
+									if nextX ~= X and nextZ ~= Z then
+										DIAGONALS[other] = true
+									end
+								end
+							end
+							for _, other in ipairs(CLASS.NEAR[node]) do
+								if not STRAIGHT_STEPS[other] then
+									assert.is_nil(FOUND[other])
+									FOUND[other] = true
+								end
+							end
+							assert.same(DIAGONALS, FOUND)
+						end
+					end
+					-- paths between squares by chance: on the component of both, a part one step from the one before
 					local path = ai.pathgm
-					for _ = 1, 20 do
+					for pair = 1, 20 do
 						local x1, z1 = centre(nextSquare(SQUARES_X)), centre(nextSquare(SQUARES_Z))
 						local x2, z2 = centre(nextSquare(SQUARES_X)), centre(nextSquare(SQUARES_Z))
 						local label = mapgm:ComponentAt(mtype, x1, z1)
@@ -919,28 +1058,33 @@ describe("SGO MapGM", function()
 						if label > 0 and label == mapgm:ComponentAt(mtype, x2, z2) then
 							assert.equal(2 * count, #OUT)
 							assert.same({ x2, z2 }, { OUT[2 * count - 1], OUT[2 * count] })
-							local previous = gridgm:RawPosToIndex(x1, z1)
+							local previous = mapgm:PartAt(mtype, x1, z1)
 							for k = 1, count do
-								local i = gridgm:RawPosToIndex(OUT[2 * k - 1], OUT[2 * k])
-								assert.equal(label, mapgm:ComponentAt(mtype, OUT[2 * k - 1], OUT[2 * k]))
-								assert.is_true(
-									i == previous and count == 1 or mapgm:LinkedBy(mtype, previous, i, label)
-								)
-								previous = i
-							end
-							local from, to = gridgm:RawPosToIndex(x1, z1), gridgm:RawPosToIndex(x2, z2)
-							local length = path:AStar(mtype, from, to, label)
-							local LINKS = {}
-							for i = 1, gridgm.gridArea do
-								LINKS[i] = {}
-								for _, j in ipairs(gridgm.NEIGHBOURS[i]) do
-									if mapgm:LinkedBy(mtype, i, j, label) then
-										LINKS[i][#LINKS[i] + 1] = j
+								local x, z = OUT[2 * k - 1], OUT[2 * k]
+								assert.equal(label, mapgm:ComponentAt(mtype, x, z))
+								local node = mapgm:PartAt(mtype, x, z)
+								if count > 1 then
+									local i, j = CLASS.CELL[previous], CLASS.CELL[node]
+									assert.is_true(mapgm:LinkedBy(mtype, i, j, label))
+									local near = false
+									for _, other in ipairs(CLASS.NEAR[previous]) do
+										near = near or other == node
 									end
+									assert.is_true(near, mtype .. " " .. x .. " " .. z)
 								end
+								previous = node
 							end
-							path:Dijkstra(LINKS, { from })
-							assert.equal(path.DISTANCE[to], length)
+							local from, to = mapgm:PartAt(mtype, x1, z1), mapgm:PartAt(mtype, x2, z2)
+							local length = path:AStar(CLASS.NEAR, from, to, nil, CLASS.CELL)
+							if pair <= 4 then
+								assert.equal(shortestParts(gridgm, CLASS, from)[to], length)
+							end
+							local turns = path:Path(mtype, x1, z1, x2, z2, OUT, nil, true)
+							assert.is_true(turns >= 1 and turns <= count)
+							assert.same({ x2, z2 }, { OUT[2 * turns - 1], OUT[2 * turns] })
+							for k = 1, turns do
+								assert.equal(label, mapgm:ComponentAt(mtype, OUT[2 * k - 1], OUT[2 * k]))
+							end
 						else
 							assert.equal(0, count)
 							assert.same({}, OUT)
@@ -1222,13 +1366,13 @@ describe("SGO PathGM on MapGM", function()
 		assert.equal(ai.global.pathgm, ai.pathgm)
 	end)
 
-	it("goes through a cell of the plateau on its valley, with a waypoint on the valley", function()
+	it("goes through a cell of the plateau on its valley, with a waypoint where it enters it", function()
 		local mapgm, gridgm, ai = boot(ring(34, 61))
 		local i = gridgm:GridToIndex(2, 2)
 
 		assert.equal(2, mapgm:NetworkAt("veh", i))
 		assert.equal(2, ai.pathgm:Path("veh", 128, 384, 640, 384, OUT))
-		assert.same({ centre(47), centre(32), 640, 384 }, OUT)
+		assert.same({ centre(32), centre(48), 640, 384 }, OUT)
 		assert.equal(1, mapgm:ComponentAt("veh", OUT[1], OUT[2]))
 		assert.same({ centre(47), centre(32) }, { mapgm:PointIn("veh", i, 1) })
 		assert.same({ centre(47), centre(47) }, { mapgm:PointIn("veh", i, 2) })
@@ -1242,6 +1386,44 @@ describe("SGO PathGM on MapGM", function()
 		assert.equal(0, ai.pathgm:Path("shp", 128, 384, 640, 384, OUT))
 		assert.equal(1, ai.pathgm:Path("veh", 128, 384, 200, 300, OUT))
 		assert.same({ 200, 300 }, OUT)
+	end)
+
+	-- a wall of squares that do not pass across the cell 2, 2 and the ones above it, with a way around in the row 1
+	local function cutCell()
+		local function onWall(x, z)
+			return x >= 384 and x <= 400 and z > 256
+		end
+		return {
+			height = function(x, z)
+				return onWall(x, z) and 500 or 10
+			end,
+			wall = onWall,
+		}
+	end
+
+	it("goes around a cell that its component crosses only from one side", function()
+		local mapgm, gridgm, ai = boot(cutCell())
+		local CLASS = mapgm.CLASSES.veh
+		local i = gridgm:GridToIndex(2, 2)
+
+		assert.equal(2, CLASS.PARTS[i])
+		assert.equal(1, mapgm:ComponentsIn("veh", i, OUT))
+		local count = ai.pathgm:Path("veh", 128, 384, 640, 384, OUT)
+		local through = false
+		for k = 1, count do
+			through = through or gridgm:RawPosToIndex(OUT[2 * k - 1], OUT[2 * k]) == gridgm:GridToIndex(2, 1)
+		end
+		assert.is_true(through)
+		assert.same({ 640, 384 }, { OUT[2 * count - 1], OUT[2 * count] })
+	end)
+
+	it("keeps only the last waypoint of a straight path of turns", function()
+		local _, _, ai = boot({})
+
+		local count = ai.pathgm:Path("veh", 128, 384, 1400, 384, OUT)
+		assert.is_true(count > 3)
+		assert.equal(1, ai.pathgm:Path("veh", 128, 384, 1400, 384, OUT, nil, true))
+		assert.same({ 1400, 384 }, OUT)
 	end)
 
 	it("goes straight in the air, a waypoint for every cell", function()
@@ -1269,6 +1451,30 @@ describe("SGO PathGM on MapGM", function()
 			assert.is_nil(recorded.moveCalls[#recorded.moveCalls][5])
 			assert.same({}, { ai.pathgm:NearestFree("veh", 640, 384, nil, 40) })
 			assert.same({ 600, 300 }, { ai.pathgm:NearestFree("veh", 600, 300, 1, 40) })
+		end)
+
+		it("takes no square under the footprint of a lab, of any team, as it faces", function()
+			local world = { lab = { x = 640, z = 384, facing = 0 } }
+			local _, _, ai = boot(world)
+
+			assert.same({ centre(80), centre(52) }, { ai.pathgm:NearestFree("veh", 640, 384, nil, 256) })
+			local x, z = ai.pathgm:NearestFree("air", 640, 384, nil, 256)
+			assert.is_true(math.abs(x - 640) >= 48 or math.abs(z - 384) >= 32)
+			world.lab.facing = 1 --east: 64 elmos on X, 96 on Z
+			assert.same({ centre(75), centre(48) }, { ai.pathgm:NearestFree("veh", 624, 384, nil, 256) })
+		end)
+
+		it("moves a waypoint on a lab to a free square of its cell", function()
+			local world = {}
+			local mapgm, gridgm, ai = boot(world)
+			local count = ai.pathgm:Path("veh", 128, 384, 1400, 384, OUT)
+			local x, z = OUT[3], OUT[4]
+			world.lab = { x = x, z = z, facing = 0 }
+
+			assert.equal(count, ai.pathgm:Path("veh", 128, 384, 1400, 384, OUT))
+			assert.is_true(math.abs(OUT[3] - x) >= 48 or math.abs(OUT[4] - z) >= 32)
+			assert.equal(gridgm:RawPosToIndex(x, z), gridgm:RawPosToIndex(OUT[3], OUT[4]))
+			assert.equal(1, mapgm:ComponentAt("veh", OUT[3], OUT[4]))
 		end)
 
 		it("takes only a square of the component asked for", function()

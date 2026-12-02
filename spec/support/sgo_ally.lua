@@ -268,7 +268,7 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	world.inLos = function()
 		return false
 	end
-	local env = SpecEnv.new({ Spring = newSpring(world) })
+	local env = SpecEnv.new({ Spring = newSpring(world), UnitDefs = {} })
 	env.shard_include = function(name)
 		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
 	end

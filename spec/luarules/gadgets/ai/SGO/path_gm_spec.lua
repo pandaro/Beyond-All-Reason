@@ -15,8 +15,8 @@ describe("SGO PathGM", function()
 		return grid:GridToIndex(X, Z)
 	end
 
-	-- MapGM:LinkedBy on the cells: both of c, and for a diagonal one of the cells at the sides too
-	local function linkedBy(_, _, i, j, c)
+	-- the step between two cells next to each other: both of c, and for a diagonal one of the cells at the sides too
+	local function linkedBy(i, j, c)
 		if LABELS[i] ~= c or LABELS[j] ~= c then
 			return false
 		end
@@ -31,7 +31,6 @@ describe("SGO PathGM", function()
 	local function new(sideX, sideZ)
 		path, world = SgoAlly.new("path_gm", "PathGM", sideX, sideZ)
 		grid = world.grid
-		world.ally.mapgm.LinkedBy = linkedBy
 		LABELS = {}
 		for i = 1, grid.gridArea do
 			LABELS[i] = 1
@@ -58,7 +57,7 @@ describe("SGO PathGM", function()
 		for i = 1, grid.gridArea do
 			LINKS[i] = {}
 			for _, j in ipairs(grid.NEIGHBOURS[i]) do
-				if linkedBy(nil, "veh", i, j, c) then
+				if linkedBy(i, j, c) then
 					LINKS[i][#LINKS[i] + 1] = j
 				end
 			end
@@ -164,7 +163,7 @@ describe("SGO PathGM", function()
 							local from = nextValue(grid.gridArea)
 							local DISTANCE = shortest(LINKS, { from }, COSTS)
 							for to = 1, grid.gridArea do
-								local length = path:AStar("veh", from, to, c, COSTS)
+								local length = path:AStar(LINKS, from, to, COSTS)
 								if from == to then -- the cell from is on c: Path sees to it
 									assert.equal(0, length)
 								elseif LABELS[from] == c and DISTANCE[to] < FAR then
@@ -175,7 +174,7 @@ describe("SGO PathGM", function()
 									)
 									local CELLS, sum = cellsBack(from, to), 0
 									for k = 2, #CELLS do
-										assert.is_true(linkedBy(nil, "veh", CELLS[k - 1], CELLS[k], c))
+										assert.is_true(linkedBy(CELLS[k - 1], CELLS[k], c))
 										sum = sum + stepLength(CELLS[k - 1], CELLS[k], COSTS)
 									end
 									assert.equal(length, sum)
@@ -192,7 +191,7 @@ describe("SGO PathGM", function()
 		it("goes around a cell that costs more than the way around it", function()
 			new(10, 5)
 			local from, to = cell(1, 3), cell(10, 3)
-			assert.equal(9 * STRAIGHT, path:AStar("veh", from, to, 1))
+			assert.equal(9 * STRAIGHT, path:AStar(links(1), from, to))
 			local CELLS = cellsBack(from, to)
 			assert.equal(10, #CELLS)
 			for X, i in ipairs(CELLS) do
@@ -200,12 +199,12 @@ describe("SGO PathGM", function()
 			end
 			local COSTS = grid:NewDense()
 			COSTS:Set(cell(5, 3), 30)
-			assert.equal(7 * STRAIGHT + 2 * DIAGONAL, path:AStar("veh", from, to, 1, COSTS))
+			assert.equal(7 * STRAIGHT + 2 * DIAGONAL, path:AStar(links(1), from, to, COSTS))
 			for _, i in ipairs(cellsBack(from, to)) do
 				assert.is_true(i ~= cell(5, 3))
 			end
 			COSTS:Set(cell(5, 3), 9) -- the way around is 1 longer
-			assert.equal(9 * STRAIGHT + 9, path:AStar("veh", from, to, 1, COSTS))
+			assert.equal(9 * STRAIGHT + 9, path:AStar(links(1), from, to, COSTS))
 		end)
 
 		it("stays on the cells of its component", function()
@@ -213,12 +212,12 @@ describe("SGO PathGM", function()
 			for X = 1, 5 do -- a wall of the component 2 across the middle, with a gap of 1 at X = 5
 				LABELS[cell(X, 3)] = X < 5 and 2 or 1
 			end
-			local length = path:AStar("veh", cell(1, 1), cell(1, 5), 1)
+			local length = path:AStar(links(1), cell(1, 1), cell(1, 5))
 			assert.equal(2 * (2 * DIAGONAL + 2 * STRAIGHT), length) -- through the gap
 			for _, i in ipairs(cellsBack(cell(1, 1), cell(1, 5))) do
 				assert.equal(1, LABELS[i])
 			end
-			assert.is_nil(path:AStar("veh", cell(1, 1), cell(1, 5), 2))
+			assert.is_nil(path:AStar(links(2), cell(1, 1), cell(1, 5)))
 		end)
 	end)
 
@@ -226,6 +225,7 @@ describe("SGO PathGM", function()
 		local nextValue = randomMap(3, 20, 15)
 		local COSTS = randomCosts(nextValue, 50)
 		local LINKS = links(1)
+		local ALL = { LINKS, links(2), [0] = links(0) }
 		local PAIRS = {}
 		for k = 1, 200 do
 			PAIRS[k] = nextValue(grid.gridArea)
@@ -233,7 +233,7 @@ describe("SGO PathGM", function()
 		local SOURCES = { 1 }
 		local function searches()
 			for k = 1, 200, 2 do
-				path:AStar("veh", PAIRS[k], PAIRS[k + 1], LABELS[PAIRS[k]], k % 4 == 1 and COSTS or nil)
+				path:AStar(ALL[LABELS[PAIRS[k]]], PAIRS[k], PAIRS[k + 1], k % 4 == 1 and COSTS or nil)
 				SOURCES[1] = PAIRS[k]
 				path:Dijkstra(LINKS, SOURCES, k % 4 == 3 and COSTS or nil)
 			end
