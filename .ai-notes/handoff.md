@@ -52,6 +52,145 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec; STAI, `Shard/` e `shard_runtime/` 
 
 ## Risultati
 
+### T39 (agente locale, 2 dicembre 2026)
+
+**Fatto**: tutti i punti, in tre commit (`SGO ArmyGM: …`, `SGO MapGM: …`, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e partite di prova temporanee, tolte. **Da leggere per prime: la scelta 1 (la soglia di metà cella per `NETWORKS`, con i dati di tre varianti) e la domanda 1 (doppioni negli strozzi di `ControlAM`).**
+
+**In breve**: la regola rifatta sui quadretti dà **0 differenze** con `TestMoveOrder` su tutti i quadretti delle 7 mappe di T38 per 7 classi (5,7 milioni di quadretti per classe), e le componenti danno **0 discordanze** con `RequestPath` sulle 7 mappe di T38, Altair Crossing e Death Valley comprese. L'engine non unisce mai due quadretti che si toccano solo in diagonale (0 su 2035 prove). Prezzo: l'`Init` di `MapGM` va da 102 a 1365 ms su Isthmus.
+
+**File**
+- `army_gm.lua`: `{ "tbot", "spider" }` prima di `abot` (prende `TBOT3` e `HTBOT6`, non `ABOTBOMB2` né le `EPIC`).
+- `map_gm.lua`: la sezione `PASSABLE` nuova (regola, passata, componenti, letture), `NETWORKS` sulle componenti; via `MOVE_OFFSETS`, `canMove`, `floodNetworks`, `appendSpots`.
+- `control_am.lua`: `isStep`.
+- Spec: `map_gm_spec.lua` (mondo finto rifatto: altezze ai vertici, slope map da 16 elmo, tipi di terreno, `moveDef` degli esempi), `control_am_spec.lua`, `army_gm_spec.lua`.
+
+**Punto 1, le classi.** Dall'engine (`UnitDefs[id].moveDef`, `smClass` 0 Tank, 1 KBot, 2 Hover, 3 Ship):
+
+| `mtype` | esempio | movedef | `smClass` | `maxSlope` | `depth` |
+| --- | --- | --- | --- | --- | --- |
+| veh | `armcv` | tank3 | 0 | 0,10899 (27°) | 20 |
+| bot | `armck` | bot2 | 1 | 0,41221 (54°) | 20 |
+| amp | `armbeaver` | atank3 | 0 | 0,41221 (54°) | 5000 |
+| spider | `armspid` | tbot3 | 1 | 1 (90°) | 20 |
+| hov | `armch` | hover3 | 2 | 0,16133 (33°) | 1 000 000 |
+| shp | `armcs` | boat3 | 3 | 1 | 8 |
+| sub | `armacsub` | uboat4 | 3 | 1 | 15 |
+
+Tutte le 337 unità ufficiali mobili (arm, cor e leg, Legion accesa con `experimentallegionfaction = 1`) trovano una classe, **nessuna cade nel «veh» di riserva**. `spider`: `armscab`, `armspid`, `armsptk`, `cortermite`, `legaceb`, `leghack`, `leginfestor`, `legsrail` (tbot3), `armvang`, `corkarg`, `legeallterrainmech` (htbot6). `htank7` (`armthor`, `legerailtank`) → veh, `ahover2` (`armamph`) → hov, `sbot2` (`armflea`) → bot, `hover7` (`leganavybattleship`) → shp per l'eccezione, `armexcalibur` (boat3) → sub per la sua eccezione.
+
+**Punto 2, la passata** (`MapGM:passable`, un turno solo). Riga per riga (z, poi x): per ogni riga le altezze dei vertici con `GetGroundHeight` una volta sola per tutte le classi, l'altezza massima dei 4 angoli di ogni quadretto, la slope map ogni due righe (`GetGroundNormal` al centro del quadretto da 16), i tipi di terreno con `GetGroundInfo` solo se un tipo ha velocità 0 per una classe (su queste 7 mappe nessuno). Per ogni classe: i tratti della riga, uniti ai tratti della riga sopra che li toccano su un lato (union-find, la radice è sempre il nodo più vecchio), il conto dei quadretti per cella e per radice, i bordi delle celle attraversati. Alla fine di ogni fila di celle, le celle con più di una radice tengono i loro tratti; il resto si butta. `air` non si scandisce: passa ovunque, una componente.
+
+`Init` di `MapGM` (partite miste finali; prima = `sgo1` a `df47507e`):
+
+| | prima | dopo |
+| --- | --- | --- |
+| Supreme Isthmus v2.1 (1536 × 1536 quadretti) | 102,5 ms, 1763 kb | 1364,5 ms, 11 467 kb |
+| Comet Catcher Remake 1.8 (1024 × 768) | 36,8 ms, 561 kb | 452,8 ms, 2131 kb |
+| (altre, dalle prove) Altair 151 ms, 839 kb · Death Valley 386 ms, 1859 kb · All That Glitters 577 ms, 4708 kb · Glacier Pass 233 ms, 1767 kb · Great Divide 113 ms, 683 kb | | |
+
+I kb sono la crescita dell'heap durante l'`Init`, con la spazzatura della passata. Per sapere quanto resta (misura fatta una volta con una sonda, fuori dal compito): su Isthmus circa 2,4 MB (tratti 0,24, dati delle componenti 0,25, bordi e celle miste 1,6, layer 0,26). Prima della compattazione erano 13 MB: vedi le scelte 3 e 4.
+
+**Punto 3, le componenti.** Numerate nell'ordine del loro primo quadretto (riga dopo riga). `TERRAIN.PASSABLE[mtype]` = quadretti che passano / 1024, esatto. `NETWORKS[mtype]` = la componente più grande della cella (a parità la più bassa), **solo dove più di metà della cella passa** (scelta 1); per le altre celle la componente principale resta per le letture esatte. API nuove: `ComponentAt(mtype, x, z)`, `Reachable(mtype, x1, z1, x2, z2)`, `Linked(mtype, i, j)`, più `ComponentsIn(mtype, i, OUT)` (componente, quadretti… della cella). `ComponentAt` rilegge la regola dall'engine per il solo quadretto (6 chiamate) e guarda i tratti solo nelle celle miste. `Linked`: lato = una componente attraversa il bordo (due quadretti vicini ai due lati); diagonale = la stessa componente attraversa i due bordi di una delle due celle di lato. Spot: dalla componente del loro quadretto.
+
+Componenti per classe e celle con più di una componente:
+
+| | veh | bot | amp | spider | hov | shp | sub |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Isthmus: componenti (di almeno una cella) | 2511 (14) | 2059 (16) | 1910 (14) | 55 (4) | 2377 (11) | 4 (4) | 4 (4) |
+| Isthmus: celle miste | 384 | 374 | 365 | 20 | 380 | 0 | 0 |
+| Isthmus: celle in `NETWORKS` (T38) | 1130 (1138) | 1245 (1239) | 2269 (2267) | 1291 | 2197 (2198) | 1055 (1050) | 1027 (1024) |
+| Comet: componenti (di almeno una cella) | 154 (5) | 92 (1) | 92 (1) | 1 (1) | 133 (3) | 0 | 0 |
+| Comet: celle miste | 93 | 46 | 46 | 0 | 94 | 0 | 0 |
+
+Quasi tutte le componenti sono briciole: un pezzo piano su un pendio, pochi quadretti.
+
+**Punto 4.** `ControlAM:isStep` = la cella d'arrivo è in `NETWORKS` e `MapGM:Linked`. `ControlAM` resta sui suoi 6 `mtype`, senza `spider`. `EcoAM` non cambia: `NetworkAt("spider", i)` c'è, e `BUILDER_MTYPE` prende il `mtype` dal costruttore (`legaceb` → spider).
+
+**Punto 5, prove con l'engine** (sonde temporanee nella partita mista, frame 1).
+
+(a) **Regola contro `TestMoveOrder`**, tutti i quadretti, `TestMoveOrder(esempio, centro, nil, nil, nil, true, false, true)` contro `ComponentAt > 0`: quadretti che passano (noi = engine) e differenze.
+
+| mappa (quadretti) | veh | bot | amp | spider | hov | shp | sub |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet (786 432) | 727 876, 0 | 769 560, 0 | 769 560, 0 | 786 432, 0 | 736 724, 0 | 0, 0 | 0, 0 |
+| Isthmus (2 359 296) | 1 168 400, 0 | 1 238 831, 0 | 2 252 868, 0 | 1 337 916, 0 | 2 214 934, 0 | 1 060 567, 0 | 1 038 025, 0 |
+| Altair Crossing (262 144) | 243 352, 0 | 254 544, 0 | 254 544, 0 | 262 144, 0 | 248 184, 0 | 0, 0 | 0, 0 |
+| Death Valley (688 128) | 574 802, 0 | 623 460, 0 | 671 916, 0 | 639 672, 0 | 634 921, 0 | 54 189, 0 | 50 571, 0 |
+
+Fatte anche su All That Glitters, Glacier Pass e Great Divide: 0 differenze. Compresi i bordi della mappa (l'ultimo vertice, `GetGroundHeight` a x = larghezza della mappa, l'engine lo legge come noi).
+
+(b) **Spot contro `RequestPath`**: ogni spot di metallo, dalla partenza di ognuno dei 4 team, per classe (`moveDef` dell'esempio; arriva se l'ultimo waypoint è a meno di 64 elmo). Entrambi / nessuno / solo noi / solo l'engine, sommati sui 4 team:
+
+| mappa | veh | bot | amp | spider | hov | shp e sub |
+| --- | --- | --- | --- | --- | --- | --- |
+| Isthmus (90 spot) | 296 / 64 / 0 / 0 | 296 / 64 / 0 / 0 | 360 / 0 / 0 / 0 | 296 / 64 / 0 / 0 | 360 / 0 / 0 / 0 | 24 / 336 / 0 / 0 |
+| Comet (80) | 320 / 0 / 0 / 0 | uguale | uguale | uguale | uguale | niente acqua |
+| **Altair Crossing** (30) | **80 / 40 / 0 / 0** | 112 / 8 / 0 / 0 | 112 / 8 / 0 / 0 | 120 / 0 / 0 / 0 | 112 / 8 / 0 / 0 | niente acqua |
+| **Death Valley** (52) | **200 / 8 / 0 / 0** | 200 / 8 / 0 / 0 | 200 / 8 / 0 / 0 | 208 / 0 / 0 / 0 | 200 / 8 / 0 / 0 | 0 / 208 / 0 / 0 |
+| All That Glitters (152) | 608 / 0 / 0 / 0 | uguale | uguale | uguale | uguale | 0 / 607 / 0 / 1 |
+| Glacier Pass (19) | 76 / 0 / 0 / 0 | uguale | uguale | uguale | uguale | 0 / 74 / 0 / 2 |
+| Great Divide (22) | 88 / 0 / 0 / 0 | uguale | uguale | uguale | uguale | 0 / 88 / 0 / 0 |
+
+- **Gli altipiani di T38 ora sono non raggiungibili per noi come per l'engine**: Altair 10 spot per i veicoli e 2 per bot, amp e hover (×4 team); Death Valley 2 spot per tutti tranne spider. Per partenza sono i numeri di T38 senza più i «solo noi».
+- **Nessuna destinazione spostata**: `RequestPath` non ha mai dato nil per una destinazione occupata (prove al frame 1).
+- shp e sub partono da terra: la partenza va sul quadretto più vicino che passa, cercato ad anelli di 64 elmo (Isthmus: 6 spot per partenza, come in T38).
+- **Le 3 «solo l'engine»** (shp e sub su All That Glitters e Glacier Pass) **non sono discordanze**: su queste mappe non c'è acqua, quindi né partenza né spot passano per una nave. Lo spot sta a 19, 51 e 108 elmo dalla partenza, e l'engine dà un percorso che arriva lì.
+
+(c) **Diagonali**: coppie di quadretti di due componenti diverse che si toccano solo per un angolo. Ho chiesto all'engine un percorso dall'uno a un punto dell'altra componente lontano almeno 4 quadretti dal contatto e almeno 3 dalla prima componente (più vicino il criterio dei 64 elmo non distingue). Risultato: **l'engine non le unisce mai, come noi**.
+
+| mappa | veh | bot | amp | hov |
+| --- | --- | --- | --- | --- |
+| contatti / coppie / provate / unite dall'engine: Isthmus | 512 / 480 / 292 / 0 | 645 / 588 / 370 / 0 | 636 / 577 / 361 / 0 | 528 / 495 / 281 / 0 |
+| Comet | 36 / 34 / 16 / 0 | 53 / 40 / 27 / 0 | 53 / 40 / 27 / 0 | 41 / 35 / 24 / 0 |
+| Altair · Death Valley · ATG · Glacier · Divide | 10 · 40 · 49 · 45 · 9 provate, 0 | 4 · 0 · 136 · 18 · 5, 0 | uguale ai bot | 5 · 13 · 86 · 46 · 8, 0 |
+
+Spider, shp e sub non hanno contatti in diagonale. Con il primo criterio, più largo, 18 casi sembravano uniti: in tutti il punto d'arrivo stava a uno o due quadretti dalla componente di partenza.
+
+**Punto 6, spec** (`map_gm_spec.lua`, 38 test):
+- la pendenza e la `maxSlope` per classe, compreso il valore uguale a `maxSlope` (passa);
+- la profondità sull'angolo più alto (−20 passa per veh, −15 per sub, −8 per shp), un angolo fuori dall'acqua che fa terra i 4 quadretti intorno;
+- l'hover sull'acqua sotto 0 e non a 0;
+- i tipi di terreno con velocità 0, letti solo se servono;
+- la parte esatta;
+- **la fossa larga un quadretto sul bordo fra due celle** (non raggiungibile; i 9 punti di prima non la vedevano) e **la rampa di un quadretto** (raggiungibile);
+- **il passaggio solo in diagonale** (non connesso);
+- l'altipiano in una cella (risposta per quadretto, componente principale, `ComponentsIn`, lo spot sull'altipiano) e la valle in una cella dove l'altipiano è il principale;
+- fuori mappa, air, esempio mancante;
+- **un riferimento** (un flood a 4 vicini dalla definizione, numerato dal primo quadretto) su 4 mappe a caso, una su due con un tipo di terreno che ferma Tank e Hover: `ComponentAt` su ogni quadretto, aree, componente principale, `PASSABLE`, `ComponentsIn` e `Linked` per ogni coppia di celle vicine, per le 7 classi.
+
+Il resto degli spec di `MapGM` (risorse, `BUILDABLE`, disegno) è aggiornato alle 8 classi. `control_am_spec.lua`: il finto `Linked` (la regola di prima sulle reti, con tagli e giunte a mano); due test nuovi: un passo solo dove `Linked` lo dà, e mai verso una cella fuori dalle reti anche se `Linked` dice sì. `army_gm_spec.lua`: le classi nuove. Prove di mutazione su `MapGM` (19): colte tutte dopo due test aggiunti (pendenza uguale a `maxSlope`, hover a quota 0), tranne 2 equivalenti (un'uscita anticipata nel ciclo dei tratti, un `or 0` mai usato); un ramo morto tolto (`qz == squaresZ − 1`: le mappe sono multipli di 512 elmo). Su `ControlAM`, senza il controllo della cella d'arrivo il test nuovo cade.
+
+**Punto 7, partite miste** SGO + STAI contro 2 BARb, 10 minuti, senza sonde: `[AI Loader] error lines: 0` su tutte e due, nessun errore di SGO (le 8 righe di errore sono dell'engine headless e dei widget). `ControlAM` è pronto al **frame 2357 su Isthmus** (T38: 2356) e **1354 su Comet** (T38: 1353). Il turno più lungo di `ControlAM` è 10,3 ms su Isthmus e 6,6 su Comet (T38: 5,6 e 5,0); media 0,50 e 0,20 ms (T38: 0,49 e 0,19). Non ho misurato quale turno: `Linked` costa più della regola di prima, e lo chiamano i turni che fanno i passi.
+
+**Strozzi** (sonda nella partita, codice finale; cella, centro, valore, larghezza, flusso):
+- Isthmus `bot`, 12 in tutto: (18,29) 4480,7296 0,071 / 5,6 / 0,40 · **(24,23) 6016,5760 0,066 / 7,8 / 0,51: lo strozzo centrale B di T38 c'è (T38: 0,065 / 7,9 / 0,51)** · (21,27) 0,060 / 7,5 / 0,45 · (20,32) · (21,30) · (28,16)… **con due doppioni** ((18,29) e (21,27) due volte, domanda 1).
+- Isthmus `veh`, 9: (20,27) 0,089 / 5,1 / 0,45 (come T38) · (30,20) 0,068 / 3,3 · (25,19) · (26,14) · (5,25) · (24,31).
+- Isthmus: amp 1, hov 0 (T38: 2), shp 2, sub 3.
+- Comet: veh 3 ((13,9), (16,16), (26,14)), gli altri 0 (T38: 1 veh e 1 hov).
+
+**Scelte mie, da confermare**
+1. **`NETWORKS` con la soglia di prima**: una cella è nella rete della sua componente principale se più di metà dei suoi quadretti passa (`PASSABLE_FRACTION`, ora su numeri esatti). Le componenti, `ComponentAt`, `Linked` e `Reachable` non hanno soglie. Alla lettera («la componente più grande della cella» e basta) ogni cella con un solo quadretto buono entra nelle reti. Su Isthmus erano 1488 celle per i veicoli e 1510 per i bot, contro 1138 e 1239. I dirupi non fanno più da muro per `ControlAM`: le file della strettezza passano attraverso. Ho provato tre varianti, strozzi su Isthmus e Comet:
+   - **alla lettera**: B per i bot sparisce (compare per i veicoli), 18 strozzi per i veicoli e 14 per i bot, nessuno su Comet;
+   - **soglia sulla cella (tenuta)**: come T38, B c'è;
+   - **soglia sulla sola componente principale**: B sparisce di nuovo.
+   Con la soglia una cella può avere `Linked` vero e `NetworkAt` 0, quindi `isStep` chiede anche che la cella d'arrivo sia in rete. Senza questo controllo `ControlAM` cade (provato).
+2. Componenti numerate dal primo quadretto, riga dopo riga.
+3. **Le celle miste tengono solo i tratti delle componenti non principali**, 3 byte l'uno in una stringa per cella: riga, primo e ultimo quadretto nella cella, posto della componente fra quelle della cella. In tutto 24 bit, il massimo intero esatto dei numeri dell'engine. Su Isthmus: da 8 MB a 0,24.
+4. **`NETWORK_DATA[mtype]` in colonne**: `AREA[n]` (celle), `METALS[n]` e `GEOS[n]` (nil se la componente non ha spot), invece di una tabella con due liste per componente. Lo usano solo `MapGM` e il suo spec; su Isthmus da 3,3 MB a 0,25.
+5. I bordi attraversati sono liste dense (0 = nessuno) più le altre componenti dove ce n'è più di una.
+6. Uno spot su un quadretto che non passa non va in nessuna rete, alla lettera. Nelle prove (b) non è successo su nessuna delle 7 mappe: nessun «solo l'engine» sulla terra.
+
+**Controlli**
+- Spec: 3258 successi, 0 falliti, 1 pending (quello che c'era già), in ordine normale e `SPEC_ORDER=reverse`; 397 di SGO. `.emmyrc.json` ripristinato.
+- StyLua pulito. EmmyLua: 0 errori e 0 warning nei file di SGO e nei loro spec. `luacheck` 1.2.0: 0 warning e 0 errori (35 file).
+- `run_engine_tests.sh`: `RESULT: ok`.
+
+**Domande aperte**
+1. **Doppioni e file di `ControlAM`** (non corretti: fuori dal compito). Una fila della strettezza va da muro a muro attraverso celle «in rete» di qualunque numero. Con le componenti esatte attraversa altipiani di un'altra componente: la fila di (18,29) per i bot passa per (20,31), rete 1215. Il controllo dei doppioni (`isFarFromChokes`) confronta la rete della cella candidata con quella della cella di mezzo della fila. Se sono diverse non scarta, e lo stesso punto entra due volte. Proposta: la fila prosegue solo fra celle `Linked` della stessa rete (così non conta nemmeno la larghezza di un altipiano), e il confronto si fa con la cella da cui è nato lo strozzo. Lo faccio?
+2. La scelta 1 va bene, o si preferisce la lettera, con `ControlAM` da rivedere?
+3. `NETWORK_DATA` in colonne (scelta 4) va bene?
+4. L'`Init` di `MapGM` sale a 1,4 s su Isthmus e il turno di `ControlAM` a 10 ms: per ora un turno solo come chiesto. Quando servirà, la passata si spezza bene per righe.
+
 ### T38 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: tutti i punti, in due commit (`SGO EcoAM: …` per il punto 0, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e codice di prova del pathfinder temporanei, tolti. **Da leggere per prime: la scelta 1 (gli strozzi si misurano sul flusso di tutta la sezione, non sul passaggio della cella) e il risultato del pathfinder sulle mappe con altipiani.**
