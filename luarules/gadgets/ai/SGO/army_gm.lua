@@ -19,6 +19,7 @@ local MTYPES = { --part of the name of the movement class -> mtype, the first th
 	{ "epicsubmarine", "sub" },
 	{ "epicship", "shp" },
 	{ "epic", "amp" }, --the other epic classes walk at any depth
+	{ "tbot", "spider" }, --the all terrain bots, TBOT3 and HTBOT6
 	{ "abot", "amp" },
 	{ "commanderbot", "amp" },
 	{ "vbot", "amp" },
@@ -165,7 +166,7 @@ function ArmyGM:movement(UNIT, unitDef)
 	UNIT.LAYER = self:layerOf(UNIT, unitDef)
 end
 
-function ArmyGM:mtypeOf(UNIT, unitDef) --veh, bot, amp, hov, shp, sub or air
+function ArmyGM:mtypeOf(UNIT, unitDef) --veh, bot, amp, spider, hov, shp, sub or air
 	if unitDef.canFly then
 		return "air"
 	elseif UNIT.isImmobile then
