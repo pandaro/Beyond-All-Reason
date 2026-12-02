@@ -42,6 +42,174 @@
 
 ## Risultati
 
+### T38 (agente locale, 2 dicembre 2026)
+
+**Fatto**: tutti i punti, in due commit (`SGO EcoAM: …` per il punto 0, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e codice di prova del pathfinder temporanei, tolti. **Da leggere per prime: la scelta 1 (gli strozzi si misurano sul flusso di tutta la sezione, non sul passaggio della cella) e il risultato del pathfinder sulle mappe con altipiani.**
+
+**Il risultato da guardare: il caso dell'utente esiste.** Su Comet e Isthmus le nostre reti e il pathfinder sono d'accordo su tutto (0 discordanze, tutti gli spot, tutti i `mtype`). Ho provato anche altre 5 mappe con rilievi: su Altair Crossing e Death Valley ci sono spot **su altipiani che per noi sono raggiungibili e per l'engine no**. Il dirupo è sottile e cade fra due celle (o fra due dei 9 punti di prova di una cella): le due celle sono piane e percorribili, ma il passaggio fra loro non c'è. Sbaglia sempre in questo verso: «raggiungibile per noi, non per l'engine», mai il contrario. Correggerlo vuol dire provare anche il bordo fra due celle in `MapGM` (fuori dal compito: proposta sotto).
+
+**File**
+- Nuovi: `control_am.lua` (≈ 960 righe), `control_am_spec.lua`.
+- `eco_am.lua` (punto 0; e `SpotState`, `StartOf`, `AddEnemyStarts` per `ControlAM`), `modules.lua` e `ai.lua` (`ControlAM` dopo `EcoAM`, anche nel `MScheduler`), `map_gm.lua` (`EXAMPLES`: il costruttore di esempio di ogni `mtype`, una riga).
+- Spec: `eco_am_spec.lua`, `map_gm_spec.lua`, `spec/support/sgo_ally.lua` (`armcom`, `shipyard`, `nano`, `BUILDS` e `mtype`).
+
+**Punto 0, `EcoAM`**
+- (a) La N della prima T2 può stare su una E del T1 dello stesso team (`EcoAM:shares`); nei due schemi della T2 la N è sempre su un lato del lab. Una cella di due nuclei ha la lettera dell'ultimo: `Nuclei` dà le `LETTERS` di adesso (il T1 ha N dove c'è la T2), e se la T2 se ne va il T1 riprende la sua E. Nelle partite il team 1 ha ora la T2 su **tutte e due le mappe** (T37: su nessuna).
+- (b) **Non ho aggiunto codice, scelta 2**: «più lontano dal fronte» era già il secondo criterio, quindi un modulo va dietro il lab quando lì c'è posto, e dove c'è posto se no. Messo prima del punteggio avrebbe fatto file `ANC` dietro il lab invece dei moduli davanti (provato: gli spec di T37 si rompevano in questo modo). Uno spec nuovo prova che il criterio vale.
+- (c) Le partenze nemiche contano come fronte finché `ENEMY_STATIC` è vuoto, insieme a ciò che si conosce.
+- (d) Tutte le celle del nucleo stanno nella rete dell'ancora per il `mtype` dei costruttori del team: quello del primo costruttore mobile che fa il suo lab (`armck` → `bot`), il comandante (`amp`) senza lab o con un lab che non ne fa (per esempio un cantiere navale in questo modo di provare). Con l'ancora fuori da ogni rete non si controlla. Se il `mtype` cambia, il team cerca di nuovo; i nuclei già scelti restano.
+
+**`ControlAM` (ally)**
+- **Init**: solo le strutture (Isthmus 2,2 ms, 3626 kb; Comet 0,8 ms, 1008 kb). Tutto il calcolo statico va in turni (scelta 3), circa 140 turni su Isthmus e 75 su Comet, da 2 a 6 ms l'uno. È pronto al frame 2356 (1:18) su Isthmus e al 1353 (0:45) su Comet nella partita mista. Motivo: tutto insieme farebbe circa 600 ms su Isthmus, e le posizioni di partenza servono già (`GetTeamStartPosition` prima dell'inizio non le dà sempre).
+- **Visita**: Dijkstra a secchi (Dial), passo dritto 12 e diagonale 17 (17/12 = √2 a meno di 2 per mille, interi esatti). Ho scelto Dijkstra e non una visita in ampiezza: con la diagonale lunga quanto il passo dritto i percorsi vanno a zigzag, e i pareggi sono ovunque. Il passo diagonale non passa se le due celle ai lati sono fuori dalle reti tutte e due (alla lettera). A parità di lunghezza vince il predecessore con l'indice più basso. Una visita per sorgente; i conteggi risalgono l'albero dalla cella più lontana (O(celle) per sorgente).
+- **Sorgenti** per `mtype`: le partenze di tutti i team tranne gaia, ogni gruppo di spot con metallo (la sua cella in rete più vicina al centro) e ogni geo; ogni cella una volta sola. Su una mappa di metallo non ci sono gruppi: solo partenze e geo.
+- **Punteggi**, da 0 a 1, separati, per `mtype` dove serve: `Passage` (la parte dei percorsi che attraversa la cella, senza le estremità), `Narrowness` (1 / larghezza), `Flow` (scelta 1), `Fan` (dalle vie, `Ways`), `Height`, `Resources`, `Position` (con `Ratio` grezzo). `Score(i, WEIGHTS, mtype)` somma quelli nominati in `WEIGHTS`. `Chokes(mtype)` e `Points()` come chiesto; per un `mtype` senza reti (`air`) si ha solo altura e risorse. Fino a quando un `mtype` è pronto tutto quello che è suo vale 0.
+- **Strettezza** (scelta 4): per ognuna delle 4 direzioni, le file di celle in rete da un lato all'altro (fino a un muro o al bordo). La larghezza è la somma di `PASSABLE` delle celle della fila e delle due che la chiudono, per √2 in diagonale. Conta solo una fila che un percorso può attraversare (la terra continua da tutti e due i lati), altrimenti gli angoli sarebbero i posti più stretti. La cella prende la fila più stretta. Costo O(celle × 4), niente limite di raggio.
+- **Ventaglio** (scelta 5): archi distinti dello stesso numero di rete sull'anello a 6 celle (1536 elmo), presi in giro sull'anello. `RingCells` dà l'anello riga per riga: ho fatto l'ordine circolare a parte. Ho provato in Python anche la versione con flood nel quadrato: uguale nel 98% delle celle, e circa 10 volte più cara. Con 3 celle quasi tutto era 1, anche lo strozzo di Isthmus. `Fan` = (vie − 1) / 4, fino a 1.
+- **Altura** (scelta 6): l'altezza media della cella (l'acqua conta come suolo a 0) meno la media del quadrato a 3 celle, solo se positiva, divisa per la più alta della mappa. Vale solo con `BUILDABLE` > 0 (una torre chiede meno di un lab T3: non il 0,75 di `EcoAM`) e in una rete `veh` o `bot` che ha una partenza.
+- **Risorse**: il metallo della cella; un geo vale quanto lo spot medio. 1 = la cella più ricca.
+- **Posizione**: percorso dalle nostre ancore (`EcoAM`) / percorso dalla base nemica (+1 sopra e sotto, per non dividere per 0); il punteggio è min(r, 1/r). Una base fuori dalle reti va alla cella in rete più vicina entro 6 celle. Si rifà solo quando una base cambia cella, un `mtype` e un lato per turno (12 turni al più). Se `ENEMY_BASE` non c'è ancora si tiene la base di prima.
+- **Stato**, a ogni giro di 20 turni (l'ultimo, dopo le distanze): `territory` e `threat` delle celle del punto per chi ci costruisce (`armbeaver`, così la classe segue la profondità dell'acqua) o ci passa (l'esempio del `mtype` per uno strozzo), e `COUNT` degli spot da `EcoAM:SpotState`. I punteggi dei punti hanno la `position` del giro.
+- `DrawDebug` spento, canale 20: passaggio, strettezza e vie di `drawMtype` (bot), e i punti con il loro stato. Provato negli spec, **non guardato a schermo**.
+
+**Scelte mie, da confermare**
+1. **Gli strozzi su `Flow`, non su `Passage`.** Con «massimi locali di passaggio × strettezza» alla lettera lo strozzo centrale di Isthmus non c'è: è largo circa 8 celle, i percorsi si dividono su più corsie (ogni cella ne ha il 10–20%) e i primi 5 strozzi per i bot erano varchi di una cella fra due rocce isolate (passaggio 9%, strettezza 0,69). Così `Flow` è la parte dei percorsi che attraversa tutta la fila più stretta della cella. I percorsi che saltano una fila diagonale con un passo sull'altra diagonale si contano anche loro. Valore di uno strozzo = `Flow` × strettezza, soglia 0,02, larghezza 12 celle al più (3072 elmo). Al posto dei massimi locali si fa una scelta golosa: il migliore per primo, a pari valore quello con più passaggio, poi l'indice. Un altro strozzo dello stesso `mtype` e della stessa rete deve stare più lontano di 2 celle e della larghezza di tutti e due. Il punto sta nel mezzo della fila, e le sue `CELLS` sono la fila intera. `Passage` resta alla lettera ed è uno dei punteggi.
+2. Il punto (b) di `EcoAM` senza codice (sopra).
+3. Tutto in turni, nulla nell'`Init` (sopra).
+4. La strettezza sulle file intere da muro a muro.
+5. Il ventaglio sull'anello a 6 celle, senza flood.
+6. L'altura con `BUILDABLE` > 0 e solo `veh`/`bot`.
+7. Un limite noto: una partenza vicino a un angolo della mappa ha una fila diagonale corta che la separa dal resto. Con poche sorgenti diventa uno «strozzo» (negli spec, con 2 sorgenti); nelle mappe vere la parte di una sorgente è 2/n dei percorsi e resta sotto soglia.
+
+**Prove con il pathfinder** (temporanee, tolte; `Spring.RequestPath` con la `moveDef` del costruttore di esempio, all'inizio della partita, prima che gli edifici occupino le celle; si arriva se l'ultimo waypoint è a meno di 64 elmo). Con le prove fatte a partita avviata, su All That Glitters le partenze erano chiuse dagli edifici e l'engine dava nil per tutto: rifatte al frame 1.
+
+(a) Coppie partenza → gruppo, fino a 20 per `mtype`: d'accordo / in disaccordo; lunghezza dell'engine / nostra, media (min–max); quota delle celle dell'engine nel nostro percorso o accanto.
+
+| mappa | veh | bot | amp | hov | shp, sub |
+| --- | --- | --- | --- | --- | --- |
+| Isthmus | 20/0, 1,00 (0,94–1,13), 71% | 20/0, 0,99 (0,95–1,03), 71% | 20/0, 0,99, 53% | 20/0, 0,99, 63% | 9/0, 0,95, 74% e 78% |
+| Comet | 20/0, 0,97 (0,93–1,01), 87% | 20/0, 0,98, 80% | 20/0, 0,98, 79% | 20/0, 0,97, 87% | niente acqua |
+| Altair Crossing | 11/9 | 16/4 | 16/4 | 16/4 | — |
+| Death Valley | 20/0, 1,05 (0,94–1,61) | 20/0, 1,04 | 20/0, 1,00 | 20/0, 1,00 | nessuna coppia |
+| All That Glitters, Glacier Pass, Great Divide | 20/0 | 20/0 | 20/0 | 20/0 | — |
+
+L'engine è un po' più corto (taglia gli angoli dentro le celle). Le celle in comune sono poche in campo aperto, dove i percorsi a pari lunghezza sono tanti. Tutti i disaccordi di Altair vanno ai gruppi sugli altipiani qui sotto.
+
+(b) Ogni spot di metallo, dalla partenza di ogni team, per `mtype`: entrambi / nessuno / solo noi / solo l'engine (dalla prima partenza; le altre uguali).
+
+| mappa | veh | bot, amp, hov | shp, sub |
+| --- | --- | --- | --- |
+| Isthmus | 74 / 16 / 0 / 0 | bot 74/16/0/0, amp e hov 90/0/0/0 | 6 / 84 / 0 / 0 |
+| Comet | 80 / 0 / 0 / 0 | 80 / 0 / 0 / 0 | — |
+| Altair Crossing | 20 / 0 / **10** / 0 | 28 / 0 / **2** / 0 | — |
+| Death Valley | 50 / 1 / **1** / 0 | 50 / 0 / **2** / 0 | 0 / 52 / 0 / 0 |
+| All That Glitters | 152 / 0 / 0 / 0 | 152 / 0 / 0 / 0 | — |
+| Glacier Pass, Great Divide | 19 e 22, 0 discordanze | uguale | — |
+
+**Tutte le discordanze** («solo noi»; il perché è il flood a quadretti di 16 elmo con `TestMoveOrder` dallo spot: quanti quadretti tocca, in quante celle, e quante celle tocca lo stesso flood dalla partenza):
+- Altair Crossing, `veh`: spot 1 (2000, 112), 2 (2384, 136), 5 (1776, 176): altipiano nord di 2043 quadretti in 14 celle; spot 3 (80, 152) e 25 (3960, 3984): due altipiani d'angolo di 525–586 quadretti in 4 celle; spot 12 (1520, 1568) e 19 (2400, 2384): altipiani di 1239 e 1309 quadretti in 13 celle; spot 28 (1584, 4008), 29 (2352, 4024), 30 (1920, 4048): altipiano sud di 2625 quadretti in 15 celle. Dalla partenza il flood tocca 104 celle; la nostra rete ne ha 254, con dentro tutti questi altipiani.
+- Altair Crossing, `bot`, `amp`, `hov`: solo gli spot 3 e 25 (gli altipiani d'angolo): le rampe degli altri reggono la pendenza dei bot (0,41 contro 0,11 dei veicoli).
+- Death Valley: spot 26 (4616, 3424) per `veh`, `bot`, `amp`, `hov` e spot 27 (1528, 3744) per `bot`, `amp`, `hov`: altipiani di 1160–1904 quadretti in 12–15 celle. Lo spot 26 per `veh` sta nella nostra rete, ma la nostra visita, che non taglia gli angoli, già non lo raggiunge: la rete unisce le celle in diagonale anche fra due muri, la visita no.
+- Il perché, per tutti: due celle piane accanto, ciascuna percorribile in più di metà dei suoi 9 punti, con il dirupo sul bordo fra le due. I punti di prova stanno a 85 elmo dal centro, a 43 dal bordo: un dirupo più stretto di 85 elmo che cade fra i punti non si vede. Il caso contrario («solo l'engine», una rampa più stretta di una cella) non è venuto su nessuna mappa: una rampa così fa al più una cella con meno di metà dei punti, e le reti la perdono.
+- **Proposta (non fatta)**: in `MapGM:passable`, per ogni coppia di celle vicine, provare anche i punti sul loro bordo (o un `TestMoveOrder` lungo il segmento fra i due centri), e unire due celle in rete solo se il bordo passa. Costo stimato: 4 coppie per cella, 3 punti ciascuna, cioè circa 12 × 2304 × 6 `mtype` ≈ 166 000 chiamate su Isthmus, oggi sono 9 per cella e `mtype`.
+
+**Brandes da ogni cella a ogni cella** (non fatto): una visita costa circa 1,1 ms su Isthmus. Le celle in rete per `mtype` sono 1138, 1239, 2267, 2198, 1050, 1024: 8916 visite, circa 10 s di calcolo, il doppio con i conteggi di Brandes (σ e δ). A 5 ms per turno sono circa 4000 turni: una ventina di minuti con SGO da solo, una quarantina nella partita mista. Oggi sono 260 visite.
+
+**Partite miste** SGO + STAI contro 2 BARb, 10 minuti (ms media / picco)
+
+| | Isthmus | Comet |
+| --- | --- | --- |
+| `ControlAM` Init | 2,2 ms, 3626 kb | 0,8 ms, 1008 kb |
+| turni di costruzione, pronto al frame | circa 140, 2356 | circa 75, 1353 |
+| · un turno di visite (`countPaths`) | 4,3 / 5,6 | 3,8 / 5,0 |
+| · strettezza, vie, link, flusso (per turno) | 1,4–3,9 / 5,2 | 0,7–2,9 / 4,6 |
+| · una visita | 1,13 / 2,3 | 0,52 / 0,85 |
+| · kb in un turno, picco | 487 (le liste dei passi, una volta) | 159 |
+| dopo: `lookPoints` (una volta per giro) | 0,51 / 0,57 | 0,34 / 0,43 |
+| dopo: una base, un `mtype` e un lato | 1,15 / 1,98 | 0,44 / 0,93 |
+| `Update`, tutta la partita | 0,49 / 5,6 | 0,19 / 5,0 |
+| `EcoAM` Update (T37: 0,020 / 1,136 e 0,014 / 0,272) | 0,021 / 1,12 | 0,013 / 0,46 |
+| sorgenti, percorsi (bot) | 53, 2550 | 55, 2970 |
+
+Dopo la costruzione si allocano 0,07 kb per un turno di distanze e 0 per `lookPoints`. Comet è aperta: 1 strozzo per i veicoli e 1 per gli hover, 0 per gli altri.
+
+**Strozzi migliori su Supreme Isthmus** (cella, centro in elmo, flusso, larghezza in celle, valore, passaggio della cella, vie, posizione a fine partita)
+
+| `mtype` | strozzo |
+| --- | --- |
+| veh | (20, 27) 4992, 6784: 0,45, 5,1, 0,087, 0,25, 2, 0,53 · (31, 19) 7808, 4736: 0,24, 3,5, 0,070 · (43, 26) 10880, 6528: 0,06, 1,1, 0,056 · (25, 18) 6272, 4480: 0,25, 5,2, 0,048 · (24, 31) 6016, 7808: 0,20, 5,0, 0,040 |
+| bot | (19, 28) 4736, 7040: 0,34, 4,1, 0,083 · **(24, 23) 6016, 5760: 0,51, 7,9, 0,065, vie 2: lo strozzo centrale** · (33, 19) 8320, 4736: 0,21, 4,7, 0,044 · (11, 31) 2688, 7808: 0,24, 7,7, 0,031 (4 in tutto) |
+| amp | nessuno: l'acqua lo rende largo |
+| hov | (43, 26) 10880, 6528: 0,03, 1,3, 0,024 · (5, 25) 1152, 6272: 0,20, 9,4, 0,021 |
+| shp e sub | (13, 23) 3200, 5760: 0,63, 10,7, 0,059 · (32, 23) 8064, 5760: 0,17, 4,1 (3,6 sub), 0,041 · (36, 25) 9088, 6272: 0,10, 3,8, 0,026 |
+
+Schizzo di Isthmus per i bot (`#` fuori dalle reti, `@` partenza, `m` sorgente, `.` passaggio sotto il 2,5%, cifra = passaggio × 20, lettere = gli strozzi in ordine; B è lo strozzo centrale, nel mezzo della sua fila):
+
+```
+####################........###..........#......
+#####################....m.......#.....m........
+#######################..0............0.........
+#########################0...........0..........
+.########################0..@.......0...........
+..########################00m......0m...........
+m...######################10......00.........m..
+....######################1......00.............
+.....#####################1.....00....#........#
+.....####################1.....m0...............
+.########################1.m..m0.....###........
+########################1.0..10....######.0000m.
+########################10..10.m...######1......
+#######################1...10.00....###00.......
+#######################1..10.m000...100.........
+######################1..10.1...................
+######################1.1m.1..#000m000m.......#.
+.....#################110.00000..1............#.
+.......###############20.m0.....C..............#
+.m0..#...#############3.11111@m32222210011..0m..
+...m......###########2.11...0.1.####000...0.....
+....1..m..###########21m00.m.1#######000...0....
+.....1.0..###########32B0.0.1#########000...0...
+......10.###########3200.m.1##########0.00...m..
+..m00002..#########320m.0.1.##########0..00.....
+........2.#########5.0.0.1.###########.0..00....
+.........2########50m01.m..###########..m..00...
+..........22####35A..002...###########....#.m0..
+...m0000011133331@0.002...#############..##...m.
+#..........0...0...0#2m...###############.......
+..........D...0.0.0011....##################....
+......0..m...m..0001#1m...######################
+.....0.......0..001000...#######################
+....0........0..01m00....#######################
+...0....###..0..1000.....#######################
+..0....######1..m000....########################
+.m.....######1..0000....#######################.
+........####00..0m00m..#######################..
+...........1....m.00...####################.....
+...........0......00..#####################.....
+...........0......00..######################....
+..m........0......00..######################...m
+...........m......0m..########################..
+........0.........@....########################.
+........0..............#########################
+........0............0...#######################
+....#...m.............m....#####################
+...........#....##.#........####################
+```
+
+**Controlli**
+- Spec: 3248 successi, 0 falliti, 1 pending (quello che c'era già), in ordine normale e `SPEC_ORDER=reverse`; 387 di SGO, di cui 63 di `ControlAM`. Fra questi uno che rifà passaggio, flusso e strettezza dalla definizione (tutti i percorsi uno per uno, i passaggi sulla fila contati sul percorso) su 8 mappe a caso: uguale. Lo strozzo finto: passaggio, flusso × strettezza, strettezza e vie massimi lì; altura 0 su una cella non raggiungibile; somme di `Score`; i ritocchi del punto 0. `.emmyrc.json` ripristinato.
+- Lo stesso calcolo rifatto a parte in Python sui dati della partita di Isthmus: gli stessi strozzi in cima (veh (20, 27) 0,45 / 5,1; bot lo strozzo centrale 0,51 / 7,9). Gli spec hanno trovato un difetto, corretto: gli strozzi dei `mtype` già fatti entravano come sorgenti di quelli dopo.
+- 73 prove di mutazione su `ControlAM` e sul punto 0: 6 vive al primo giro, 0 dopo aver aggiunto gli spec.
+- StyLua pulito. EmmyLua: 0 errori e 0 warning nei file di SGO, nei loro spec e in `sgo_ally.lua`. `luacheck` 1.2.0: 0 warning e 0 errori (35 file).
+- `run_engine_tests.sh`: `RESULT: ok`.
+- Partite finali senza sonde (miste, 10 minuti, due mappe): `[AI Loader] error lines: 0`, nessun errore di SGO; le 8 righe di errore sono dell'engine headless e dei widget.
+
+**Domande aperte**
+1. La scelta 1 (strozzi sul flusso della sezione) va bene?
+2. Correggere le reti di `MapGM` sul bordo fra le celle (proposta sopra)? Oggi `ControlAM`, `EcoAM` (punto d) e tutto quello che usa `NetworkAt` credono raggiungibili gli altipiani di Altair e Death Valley.
+3. Le reti uniscono due celle in diagonale anche fra due muri, la visita di `ControlAM` no («niente tagli d'angolo», alla lettera): una cella può stare nella rete senza un percorso. Su Death Valley capita una volta (spot 26, veicoli). Uniformare le reti alla stessa regola?
+4. Memoria: 3,6 MB nell'`Init` su Isthmus (7 layer densi per `mtype`, le liste dei passi). Per il calcolo unico del coordinatore: i layer che servono dopo la costruzione sono `PASSAGE`, `WIDTH`, `FLOW`, `WAYS`, `OURS`, `ENEMY` e `LINKS`; `LINE` si potrebbe liberare.
+
 ### T37 (agente locale, 1 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i ritocchi del punto 0 (commit a parte) ed `EcoAM`, tutti i punti. STAI, `Shard/` e `shard_runtime/` non toccati (sonde e gadget temporanei, tolti). I team di SGO li dice il framework (`self.ai.AIs`). **Da leggere per prime le scelte mie e il risultato sulla prima T2.**
