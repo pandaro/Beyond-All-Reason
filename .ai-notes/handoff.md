@@ -21,28 +21,11 @@
 
 ## Compito attuale
 
-**T38 — SGO: CONTROL_POINTS e CHOKES (terreno, passaggi, risorse) — Opus 5.5, impegno high**
-
-**Branch: `sgo1`** (pull, commit e push su `sgo1`). Commit che iniziano con «SGO …». Tutto in inglese. STAI, `Shard/` e `shard_runtime/` **non si toccano**. Stile: `.ai-notes/stai/nuovo-stai.md` §7. Decisioni: `.ai-notes/coordinatore.md`, sezione «SGO», righe «CONTROL_POINTS e posizioni strategiche» (con «Risposte dell'utente», il metodo e le prove) e «Decisioni dell'utente su T37» (leggile tutte).
-
-0. **Ritocchi a `EcoAM`** (decisioni dell'utente sulle domande di T37): (a) la N della prima T2 può prendere una E del T1 dello stesso team, meglio su un lato del lab: si prova, si costruisce dove si riesce; (b) i moduli avanzati **preferiscono** non stare più vicini al fronte del lab (criterio di preferenza, non un divieto: se dietro non c'è posto, vanno dove c'è); (c) le partenze dei team nemici contano come fronte **finché non si conosce un edificio nemico**; (d) un nucleo sta nella stessa rete dell'ancora per il `mtype` del costruttore del team (`NetworkAt`). Moduli che si toccano (anche le A) e orientamento: **vanno bene come sono**.
-1. **`ControlAM`** (`control_am.lua`, `Scope()` = `"ally"`, dopo `EcoAM` in `modules.lua`). Punteggi **statici** (il terreno non cambia) calcolati all'avvio; se l'`Init` supera circa 50 ms su Isthmus, dividi il calcolo su più turni e motivalo. Poi uno **stato** lento (territorio, minaccia, di chi sono le risorse, da `TerritoryAM`, `ThreatAM`, `EcoAM`).
-2. **Percorsi sulle celle, niente pathfinder**: per ogni `mtype` di terra e acqua di `MapGM` (non `air`), una visita (BFS o Dijkstra con la diagonale a √2, motiva; niente tagli d'angolo se le due celle ortogonali non sono percorribili) sulle celle della stessa rete, **una per sorgente**: posizioni di partenza di tutti i team, gruppi di spot di metallo, geo. Da ogni visita, percorso verso tutte le altre sorgenti della stessa rete; a parità, scelta deterministica per indice. Brandes da ogni cella a ogni cella **no** (resta un'opzione: scrivi quanto costerebbe).
-3. **Punteggi per cella**, separati, su un solo layer per `mtype` dove serve:
-   - **passaggio**: quanti percorsi fra sorgenti attraversano la cella;
-   - **strettezza**: quanto è largo il passaggio (per esempio la minima larghezza percorribile nelle 4 direzioni, usando `TERRAIN.PASSABLE`; motiva);
-   - **ventaglio**: quante vie separate si aprono attorno alla cella (archi percorribili distinti sull'anello a distanza R, `RingCells`; un corridoio ne ha 2, uno strozzo che si apre ne ha di più);
-   - **altura**: quanto la cella è più alta della media attorno; vale solo se la cella è buildabile e raggiungibile da una rete di costruttori di terra;
-   - **risorse**: metallo dei gruppi di spot e geo nella cella;
-   - **posizione**: distanza sui percorsi dalla nostra base (ancore di `EcoAM`) / distanza dalla base nemica (partenze nemiche finché non si conosce un edificio nemico, poi `ENEMY_BASE`); vicino a 1 = frontiera.
-   API: `Score(i, WEIGHTS, mtype)` (somma dei punteggi scelti con i loro pesi), i singoli punteggi; `Chokes(mtype)` = i massimi locali di passaggio × strettezza sopra una soglia; `Points()` = gruppi di spot, geo e chokes, ognuno con i suoi punteggi e lo stato. `DrawDebug` spento, canale 20.
-4. **Prove con il pathfinder dell'engine** (codice di prova temporaneo, tolto dopo; risultati nei risultati): (a) per ogni `mtype`, fino a 20 coppie fra partenze e gruppi di spot: `Spring.RequestPath` con la classe di movimento del costruttore di esempio di `MapGM`, confronto con il nostro percorso: raggiungibile sì/no, lunghezza (rapporto), quota delle celle dell'engine che stanno nel nostro percorso o accanto; (b) **ogni spot di metallo**: raggiungibile dalla partenza secondo le nostre reti e secondo il pathfinder, per `mtype`, **con l'elenco di tutte le discordanze** (caso dell'utente: mex su alture che sembrano irraggiungibili ma lo sono, o il contrario), e per ognuna una riga sul perché (rampa più stretta di una cella, dirupo dentro una cella…).
-
-**Controlli**: spec (griglia finta con uno strozzo: passaggio, strettezza e ventaglio massimi lì; altura su cella non raggiungibile a 0; somme di `Score`; i ritocchi del punto 0); `lx test` nei due ordini; StyLua, EmmyLua, luacheck 1.2.0 a 0 errori e 0 warning (`.emmyrc.json` da ripristinare); `run_engine_tests.sh`; partite miste SGO + STAI contro 2 BARb, 10 minuti, Comet e **Supreme Isthmus**: ms e kb dell'`Init` e dei turni di `ControlAM`, i 5 chokes migliori per `mtype` con posizione, e uno **schizzo testuale** di Isthmus con passaggio e chokes per i bot (lo strozzo centrale deve esserci). Nessun errore di SGO.
+**Nessuno.** T38 verificato (2 dicembre 2026). Il prossimo compito (T39) lo sceglie il nuovo coordinatore con l'utente: vedi `.ai-notes/coordinatore.md`, sezione «SGO», riga «Stato al passaggio del testimone (2 dicembre 2026)».
 
 ## Risultati
 
-### T38 (agente locale, 2 dicembre 2026)
+### T38 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: tutti i punti, in due commit (`SGO EcoAM: …` per il punto 0, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e codice di prova del pathfinder temporanei, tolti. **Da leggere per prime: la scelta 1 (gli strozzi si misurano sul flusso di tutta la sezione, non sul passaggio della cella) e il risultato del pathfinder sulle mappe con altipiani.**
 
