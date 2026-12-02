@@ -136,15 +136,14 @@ end
 
 -- PASSABLE: the rule of the engine on its squares, and the components it makes for every mtype
 
-local SQUARE = 8 --elmos: the squares where the engine tells whether a unit can go (CMoveMath::GetPosSpeedMod)
-local SLOPE_SQUARE = 16 --elmos: the squares of its slope map and of its terrain types
+local SQUARE = Game.squareSize --elmos: the squares where the engine tells whether a unit can go (CMoveMath::GetPosSpeedMod)
+local SLOPE_SQUARES = 2 --squares on a side of a square of its slope map and of its terrain types
+local SLOPE_SQUARE = SLOPE_SQUARES * SQUARE --elmos
 local TERRAIN_TYPES = 256 --of every map, from 0
 local GROUND, HOVER, SHIP = 1, 2, 3 --how a class goes
 local KINDS = { [0] = GROUND, [1] = GROUND, [2] = HOVER, [3] = SHIP } --by the smClass of a moveDef: Tank, KBot, Hover, Ship
---a kept run is one number: row, first and last square in the cell (32 values each), and the place of its component in
---the components of the cell (up to 512: the most a cell of 32 x 32 squares can have). CAUTION: 2^24 in all, the
---largest integer that the engine's numbers hold; 3 bytes in the string of the runs of a cell
-local SLOTS = 512
+--a kept run is 5 bytes: its row, first and last square in the cell, and the place of its component in the components
+--of the cell, on 2 bytes. CAUTION: a cell of 256 squares on a side at most
 local BYTE = 256
 
 --CMoveMath::GetPosSpeedMod with the speed 0 or not: height is the highest corner of the square, slope the one of the slope map
@@ -259,7 +258,7 @@ function MapGM:newClass(mtype, unitName) --how the example goes, from its moveDe
 	local CLASS = { mtype = mtype, kind = KINDS[moveDef.smClass], maxSlope = moveDef.maxSlope, depth = moveDef.depth }
 	CLASS.STOPS = self:stoppingTypes(moveDef.smClass)
 	CLASS.CELL_COMPONENTS = {} ---@type table<integer, number[]> index -> component, squares... of the cells with more than one
-	--index -> the runs of the components that are not the main one, for the same cells: a string, see SLOTS
+	--index -> the runs of the components that are not the main one, for the same cells: a string, see BYTE
 	CLASS.RUNS = {} ---@type table<integer, string>
 	--index -> a component that crosses its border with the next cell on X, 0 if none; and the others, if any
 	CLASS.CROSS_X, CLASS.MORE_X = self:zeros(), {}
@@ -321,7 +320,7 @@ function MapGM:newScan(CLASS)
 end
 
 function MapGM:scanSquares(CLASSES)
-	local getHeight, getNormal, getInfo = Spring.GetGroundHeight, Spring.GetGroundNormal, Spring.GetGroundInfo
+	local getHeight = Spring.GetGroundHeight
 	local sideX, sideZ = self.squaresX, self.squaresZ
 	local TOP, BOTTOM, HEIGHTS, SLOPES, TYPES = {}, {}, {}, {}, {} --TOP and BOTTOM: the corners, by square from 0
 	local readTypes = false
@@ -344,23 +343,33 @@ function MapGM:scanSquares(CLASSES)
 			HEIGHTS[qx] = left > right and left or right
 			left = right
 		end
-		if qz % 2 == 0 then
-			local slopeZ = qz * SQUARE + SLOPE_SQUARE / 2
-			for qx = 0, sideX - 1, 2 do
-				local slopeX = qx * SQUARE + SLOPE_SQUARE / 2
-				local _, _, _, slope = getNormal(slopeX, slopeZ)
-				SLOPES[qx], SLOPES[qx + 1] = slope, slope
-				if readTypes then
-					local _, _, terrainType = getInfo(slopeX, slopeZ)
-					TYPES[qx], TYPES[qx + 1] = terrainType, terrainType
-				end
-			end
+		if qz % SLOPE_SQUARES == 0 then
+			self:readSlopes(qz * SQUARE + SLOPE_SQUARE / 2, SLOPES, readTypes and TYPES)
 		end
 		for _, CLASS in ipairs(CLASSES) do
 			self:rowRuns(CLASS, HEIGHTS, SLOPES, TYPES)
 			self:joinRow(CLASS, qz)
 		end
 		TOP, BOTTOM = BOTTOM, TOP
+	end
+end
+
+--the slope and the terrain type of every square of the row of the slope map at z, by square; the types if TYPES
+function MapGM:readSlopes(z, SLOPES, TYPES)
+	local getNormal, getInfo = Spring.GetGroundNormal, Spring.GetGroundInfo
+	local slope, terrainType
+	for qx = 0, self.squaresX - 1 do
+		if qx % SLOPE_SQUARES == 0 then
+			local x = qx * SQUARE + SLOPE_SQUARE / 2
+			slope = select(4, getNormal(x, z))
+			if TYPES then
+				terrainType = select(3, getInfo(x, z))
+			end
+		end
+		SLOPES[qx] = slope
+		if TYPES then
+			TYPES[qx] = terrainType
+		end
 	end
 end
 
@@ -586,10 +595,11 @@ function MapGM:sortPairs(LIST) --a flat list of pairs in order of their first va
 	end
 end
 
---the runs of a cell that are not of its main component, in a string, 3 bytes each: the place of the run in the cell
---and the place of its component in LIST, see SLOTS
+--the runs of a cell that are not of its main component, in a string, see BYTE. RUNS has the place of every run in the
+--cell, row, first and last square in one number, and its node
 function MapGM:packRuns(RUNS, LIST, PARENT, NUMBER, main)
 	local BYTES, count = self.BYTES, 0
+	local cellSquares = self.cellSquares --[[@as integer]]
 	for k = 1, #RUNS, 2 do
 		local n = NUMBER[find(PARENT, RUNS[k + 1])]
 		if n ~= main then
@@ -597,11 +607,13 @@ function MapGM:packRuns(RUNS, LIST, PARENT, NUMBER, main)
 			while LIST[2 * slot + 1] ~= n do
 				slot = slot + 1
 			end
-			local packed = RUNS[k] * SLOTS + slot ---@type integer
-			BYTES[count + 1] = math.floor(packed / (BYTE * BYTE))
-			BYTES[count + 2] = math.floor(packed / BYTE) % BYTE
-			BYTES[count + 3] = packed % BYTE
-			count = count + 3
+			local place = RUNS[k] ---@type integer
+			BYTES[count + 1] = math.floor(place / (cellSquares * cellSquares))
+			BYTES[count + 2] = math.floor(place / cellSquares) % cellSquares
+			BYTES[count + 3] = place % cellSquares
+			BYTES[count + 4] = math.floor(slot / BYTE)
+			BYTES[count + 5] = slot % BYTE
+			count = count + 5
 		end
 	end
 	return string.char(unpack(BYTES, 1, count) --[[@as integer]])
@@ -640,8 +652,8 @@ function MapGM:squarePasses(CLASS, qx, qz) --the rule on the square qx, qz (from
 	local x, z = qx * SQUARE, qz * SQUARE
 	local height =
 		math.max(getHeight(x, z), getHeight(x + SQUARE, z), getHeight(x, z + SQUARE), getHeight(x + SQUARE, z + SQUARE))
-	local slopeX = math.floor(qx / 2) * SLOPE_SQUARE + SLOPE_SQUARE / 2
-	local slopeZ = math.floor(qz / 2) * SLOPE_SQUARE + SLOPE_SQUARE / 2
+	local slopeX = math.floor(qx / SLOPE_SQUARES) * SLOPE_SQUARE + SLOPE_SQUARE / 2
+	local slopeZ = math.floor(qz / SLOPE_SQUARES) * SLOPE_SQUARE + SLOPE_SQUARE / 2
 	local _, _, _, slope = Spring.GetGroundNormal(slopeX, slopeZ)
 	local terrainType = nil
 	if CLASS.STOPS then
@@ -670,18 +682,12 @@ function MapGM:ComponentAt(mtype, x, z) --the number of the component of mtype o
 		return main
 	end
 	local row, column = qz % cellSquares, qx % cellSquares
-	for k = 1, #RUNS, 3 do
-		local high, middle, low = string.byte(RUNS, k, k + 2)
-		local packed = (high * BYTE + middle) * BYTE + low
-		local slot = packed % SLOTS
-		local place = (packed - slot) / SLOTS
-		local to = place % cellSquares
-		local from = (place - to) / cellSquares % cellSquares
-		local runRow = math.floor(place / (cellSquares * cellSquares))
+	for k = 1, #RUNS, 5 do
+		local runRow, from, to, high, low = string.byte(RUNS, k, k + 4)
 		if runRow > row then
 			break
 		elseif runRow == row and from <= column and column <= to then
-			return CLASS.CELL_COMPONENTS[i][2 * slot + 1]
+			return CLASS.CELL_COMPONENTS[i][2 * (high * BYTE + low) + 1]
 		end
 	end
 	return main

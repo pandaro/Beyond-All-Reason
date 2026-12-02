@@ -161,6 +161,7 @@ end
 -- environment; the null map and game of shard_null get what SGO calls on them.
 local function newEnv(world, recorded)
 	local env = SpecEnv.new({
+		Game = setmetatable({ squareSize = 8 }, { __index = Game }),
 		Spring = newSpring(world, recorded),
 		UnitDefs = unitDefs(),
 		FeatureDefs = {},
@@ -715,7 +716,7 @@ describe("SGO MapGM", function()
 				assert.same({ 1, 1024 }, OUT)
 				assert.equal(0, mapgm:ComponentsIn("shp", 1, OUT))
 				assert.same({}, OUT)
-				assert.equal(8 * 3, #mapgm.CLASSES.veh.RUNS[i]) --the rows of the plateau, 3 bytes each
+				assert.equal(8 * 5, #mapgm.CLASSES.veh.RUNS[i]) --the rows of the plateau, 5 bytes each
 				assert.same({ mapgm.METALS[2] }, mapgm.NETWORK_DATA.veh.METALS[1])
 				assert.same({ mapgm.METALS[1] }, mapgm.NETWORK_DATA.veh.METALS[2])
 				assert.is_false(mapgm:Reachable("veh", 100, 100, plateau.x, plateau.z))
