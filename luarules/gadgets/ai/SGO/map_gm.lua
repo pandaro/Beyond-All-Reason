@@ -142,8 +142,9 @@ local SLOPE_SQUARE = SLOPE_SQUARES * SQUARE --elmos
 local TERRAIN_TYPES = 256 --of every map, from 0
 local GROUND, HOVER, SHIP = 1, 2, 3 --how a class goes
 local KINDS = { [0] = GROUND, [1] = GROUND, [2] = HOVER, [3] = SHIP } --by the smClass of a moveDef: Tank, KBot, Hover, Ship
---a kept run is 5 bytes: its row, first and last square in the cell, and the place of its component in the components
---of the cell, on 2 bytes. CAUTION: a cell of 256 squares on a side at most
+--a part is a set of squares of a cell that pass and touch by a side inside the cell: a node of the paths. A kept run
+--is 5 bytes: its row, first and last square in the cell, and the place of its part in the parts of the cell, on 2
+--bytes. CAUTION: a cell of 256 squares on a side at most
 local BYTE = 256
 
 --CMoveMath::GetPosSpeedMod with the speed 0 or not: height is the highest corner of the square, slope the one of the slope map
@@ -222,14 +223,13 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 	local grid = self.ai.gridgm
 	self.squaresX, self.squaresZ = grid.elmoMapSizeX / SQUARE, grid.elmoMapSizeZ / SQUARE
 	self.cellSquares = grid.gridSize / SQUARE --on a side
-	self:spiral()
+	self:newScratch()
 	self.TERRAIN.PASSABLE = {} ---@type table<string, table> mtype -> dense layer, the part of the squares that pass
 	--mtype -> dense layer, the main component of the cell where enough of it passes (PASSABLE_FRACTION), 0 elsewhere
 	self.NETWORKS = {} ---@type table<string, table>
 	--mtype -> AREA: number of the component -> its area in cells; METALS and GEOS: number -> its spots, nil if none
 	self.NETWORK_DATA = {} ---@type table<string, table>
 	self.CLASSES = {} ---@type table<string, table> mtype -> how it goes and where: nil if it goes nowhere
-	self.BYTES = {} ---@type integer[] the bytes of a string of runs, made once
 	local SCANNED = {}
 	for _, mtype in ipairs(MTYPES) do
 		local unitName = MTYPE_EXAMPLES[mtype]
@@ -247,6 +247,7 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 	self:scanSquares(SCANNED)
 	for _, CLASS in ipairs(SCANNED) do
 		self:components(CLASS)
+		self:steps(CLASS)
 	end
 end
 
@@ -260,7 +261,17 @@ function MapGM:newClass(mtype, unitName) --how the example goes, from its moveDe
 	CLASS.defID = defID
 	CLASS.STOPS = self:stoppingTypes(moveDef.smClass)
 	CLASS.CELL_COMPONENTS = {} ---@type table<integer, number[]> index -> component, squares... of the cells with more than one
-	--index -> the runs of the components that are not the main one, for the same cells: a string, see BYTE
+	--the parts, numbered cell by cell, the ones of a cell in a row, the largest first
+	CLASS.nodes = 0
+	CLASS.FIRST_NODE = self:zeros() --index -> the first part of the cell, 0 if none
+	CLASS.PARTS = self:zeros() --index -> how many
+	CLASS.CELL = {} ---@type integer[] part -> index of its cell
+	CLASS.COMP = {} ---@type integer[] part -> its component
+	CLASS.SPOT = {} ---@type integer[] part -> its square closest to the centre of the cell: row * cellSquares + column
+	CLASS.NEAR = {} ---@type table<integer, integer[]> part -> the parts one step from it, in the cells next to its own
+	--part -> part of the cell next on X or Z -> the squares along their border where both are: first, last...
+	CLASS.PORTALS = {} ---@type table<integer, table<integer, integer[]>>
+	--index -> the runs of the parts that are not the first, for the cells with more than one: a string, see BYTE
 	CLASS.RUNS = {} ---@type table<integer, string>
 	--index -> a component that crosses its border with the next cell on X, 0 if none; and the others, if any
 	CLASS.CROSS_X, CLASS.MORE_X = self:zeros(), {}
@@ -317,7 +328,8 @@ function MapGM:newScan(CLASS)
 		MORE_Z = {},
 		BAND = {}, --the runs of the row of cells being scanned: z, a, b, root...
 		bandN = 0,
-		RUNS = {}, --index -> place in the cell and root of the runs of a cell with more than one root after its row
+		PART_ROOT = {}, --part -> the root of its squares
+		BELOW = {}, --X -> column -> the part on the last row of the cell above, 0 if none
 	}
 end
 
@@ -438,7 +450,7 @@ function MapGM:joinRow(CLASS, qz)
 	SCAN.A, SCAN.B, SCAN.NODE, SCAN.LAST_A, SCAN.LAST_B, SCAN.LAST_NODE = LAST_A, LAST_B, LAST_NODE, A, B, NODE
 	SCAN.lastN = SCAN.n
 	if qz % cellSquares == cellSquares - 1 then
-		self:endBand(SCAN, math.floor(qz / cellSquares) + 1)
+		self:endBand(CLASS, math.floor(qz / cellSquares) + 1)
 	end
 end
 
@@ -470,38 +482,243 @@ function MapGM:crossZ(SCAN, from, to, qz, node) --squares from, to of the row qz
 	end
 end
 
---at the end of a row of cells, the cells that have more than one root keep their runs; the roots can only join later
-function MapGM:endBand(SCAN, Z)
-	local grid = self.ai.gridgm
+-- the parts: made at the end of every row of cells, from its runs
+
+function MapGM:newScratch() --the tables of the parts of a cell, made once and used again for every cell
 	local cellSquares = self.cellSquares
-	local BAND, RUNS = SCAN.BAND, SCAN.RUNS
+	self.SCRATCH = {
+		BY_CELL = {}, --X -> the runs of the cell: row, first, last square from its corner, root...; and n their length
+		PARENT = {}, --run -> its parent
+		PLACE = {}, --root run -> the place of its part in the cell
+		SIZE = {}, --place -> squares
+		SPOT = {}, --place -> the square closest to the centre
+		LEAST = {}, --place -> its distance
+		ROOT = {}, --place -> the root of the scan of its squares
+		ORDER = {}, --place -> the part it becomes: the largest changes place with the first
+		LEFT = {}, --row -> the part on the first column, 0 if none
+		RIGHT = {}, --the same on the last column
+		LAST_RIGHT = {}, --the same of the cell before on X
+		TOP = {}, --column -> the part on the first row
+		BOTTOM = {}, --the same on the last row
+		BYTES = {}, ---@type number[] the bytes of a string of runs
+	}
+	for X = 1, self.ai.gridgm.gridSideX do
+		self.SCRATCH.BY_CELL[X] = { n = 0 }
+	end
+	for k = 0, cellSquares - 1 do
+		self.SCRATCH.LAST_RIGHT[k] = 0
+	end
+end
+
+--at the end of a row of cells, the parts of every cell of it, and the portals to the cells before on X and on Z
+function MapGM:endBand(CLASS, Z)
+	local grid = self.ai.gridgm ---@type table
+	local cellSquares = self.cellSquares
+	local SCAN, SCRATCH = CLASS.SCAN, self.SCRATCH
+	local BAND, BY_CELL = SCAN.BAND, SCRATCH.BY_CELL
 	local top = (Z - 1) * cellSquares --the first row of the cell
 	for k = 1, SCAN.bandN, 4 do
 		local qz, a, b, node = BAND[k], BAND[k + 1], BAND[k + 2], BAND[k + 3]
 		for X = math.floor(a / cellSquares) + 1, math.floor(b / cellSquares) + 1 do
-			local i = grid:GridToIndex(X, Z)
-			if SCAN.CELL_MORE[i] and self:rootsIn(SCAN, i) > 1 then
-				local LIST = RUNS[i] or {}
-				RUNS[i] = LIST
-				local left = (X - 1) * cellSquares
-				local from, to = math.max(a, left) - left, math.min(b, left + cellSquares - 1) - left
-				LIST[#LIST + 1] = ((qz - top) * cellSquares + from) * cellSquares + to
-				LIST[#LIST + 1] = node
-			end
+			local LIST = BY_CELL[X]
+			local n = LIST.n
+			local left = (X - 1) * cellSquares
+			LIST[n + 1], LIST[n + 4] = qz - top, node
+			LIST[n + 2], LIST[n + 3] = math.max(a, left) - left, math.min(b, left + cellSquares - 1) - left
+			LIST.n = n + 4
 		end
 	end
 	SCAN.bandN = 0
+	for k = 0, cellSquares - 1 do
+		SCRATCH.LAST_RIGHT[k] = 0
+	end
+	for X = 1, grid.gridSideX do
+		self:cellParts(CLASS, grid:GridToIndex(X, Z), BY_CELL[X])
+		self:portals(CLASS, X)
+		BY_CELL[X].n = 0
+	end
 end
 
-function MapGM:rootsIn(SCAN, i) --how many different roots the cell i has now
-	local PARENT, MORE = SCAN.PARENT, SCAN.CELL_MORE[i]
-	local first = find(PARENT, SCAN.CELL_NODE[i])
-	for k = 1, MORE and #MORE or 0, 2 do
-		if find(PARENT, MORE[k]) ~= first then
-			return 2
+function MapGM:joinRuns(LIST) --the runs of a cell that touch by a side in the same set of SCRATCH.PARENT
+	local PARENT = self.SCRATCH.PARENT
+	local first, last = 1, 0 --the runs of the row before the one of the run
+	local row, start = -2, 1
+	for r = 1, LIST.n / 4 do
+		local k = 4 * r - 3
+		PARENT[r] = r
+		if LIST[k] ~= row then
+			if LIST[k] == row + 1 then
+				first, last = start, r - 1
+			else
+				first, last = 1, 0
+			end
+			row, start = LIST[k], r
+		end
+		for other = first, last do
+			local m = 4 * other - 3
+			if LIST[m + 1] <= LIST[k + 2] and LIST[m + 2] >= LIST[k + 1] then
+				local root, otherRoot = find(PARENT, r), find(PARENT, other)
+				if root ~= otherRoot then
+					union(PARENT, root, otherRoot)
+				end
+			end
 		end
 	end
-	return 1
+end
+
+--the places of the parts of the joined runs, in the order of their first run: SIZE, SPOT and ROOT; how many
+function MapGM:measureParts(LIST)
+	local SCRATCH = self.SCRATCH
+	local PARENT, PLACE, SIZE = SCRATCH.PARENT, SCRATCH.PLACE, SCRATCH.SIZE
+	local SPOT, LEAST, ROOT = SCRATCH.SPOT, SCRATCH.LEAST, SCRATCH.ROOT
+	local cellSquares = self.cellSquares
+	local middle = cellSquares / 2 - 0.5 --the centre of the cell, in squares from its corner
+	local before = math.floor(middle) --of two columns as close, the lower
+	local count = 0
+	for r = 1, LIST.n / 4 do
+		local k = 4 * r - 3
+		local row, from, to = LIST[k], LIST[k + 1], LIST[k + 2]
+		local root = find(PARENT, r)
+		if root == r then --the root is the first run of its set
+			count = count + 1
+			PLACE[r], SIZE[count], LEAST[count], ROOT[count] = count, 0, math.huge, LIST[k + 3]
+		end
+		local place = PLACE[root]
+		SIZE[place] = SIZE[place] + to - from + 1
+		local column = from > before and from or to < before and to or before
+		local distance = (row - middle) * (row - middle) + (column - middle) * (column - middle)
+		if distance < LEAST[place] then --of two squares as close, the one of the lower row
+			SPOT[place], LEAST[place] = row * cellSquares + column, distance
+		end
+	end
+	return count
+end
+
+--the parts of the cell i from its runs: new nodes, the largest first, and their runs if more than one
+function MapGM:cellParts(CLASS, i, LIST)
+	local SCRATCH = self.SCRATCH
+	local LEFT, RIGHT, TOP, BOTTOM = SCRATCH.LEFT, SCRATCH.RIGHT, SCRATCH.TOP, SCRATCH.BOTTOM
+	for k = 0, self.cellSquares - 1 do
+		LEFT[k], RIGHT[k], TOP[k], BOTTOM[k] = 0, 0, 0, 0
+	end
+	if LIST.n == 0 then
+		return
+	end
+	self:joinRuns(LIST)
+	local count = self:measureParts(LIST)
+	local SIZE, ORDER = SCRATCH.SIZE, SCRATCH.ORDER
+	local largest = 1
+	for place = 1, count do
+		ORDER[place] = place
+		if SIZE[place] > SIZE[largest] then
+			largest = place
+		end
+	end
+	ORDER[1], ORDER[largest] = largest, 1
+	local base = CLASS.nodes
+	CLASS.nodes = base + count
+	CLASS.FIRST_NODE[i], CLASS.PARTS[i] = base + 1, count
+	for place = 1, count do
+		local node = base + ORDER[place] --[[@as integer]]
+		CLASS.CELL[node], CLASS.SPOT[node] = i, SCRATCH.SPOT[place]
+		CLASS.SCAN.PART_ROOT[node] = SCRATCH.ROOT[place]
+		CLASS.NEAR[node], CLASS.PORTALS[node] = {}, {}
+	end
+	self:cellEdges(CLASS, i, LIST, base)
+end
+
+--the parts of the runs of the cell on its edges, and the string of the runs of the parts that are not the first
+function MapGM:cellEdges(CLASS, i, LIST, base)
+	local SCRATCH = self.SCRATCH
+	local PARENT, PLACE, ORDER, BYTES = SCRATCH.PARENT, SCRATCH.PLACE, SCRATCH.ORDER, SCRATCH.BYTES
+	local LEFT, RIGHT, TOP, BOTTOM = SCRATCH.LEFT, SCRATCH.RIGHT, SCRATCH.TOP, SCRATCH.BOTTOM
+	local last = self.cellSquares - 1
+	local bytes = 0
+	for r = 1, LIST.n / 4 do
+		local k = 4 * r - 3
+		local row, from, to = LIST[k], LIST[k + 1], LIST[k + 2]
+		local part = ORDER[PLACE[find(PARENT, r)]]
+		if from == 0 then
+			LEFT[row] = base + part
+		end
+		if to == last then
+			RIGHT[row] = base + part
+		end
+		if row == 0 or row == last then
+			local EDGE = row == 0 and TOP or BOTTOM
+			for column = from, to do
+				EDGE[column] = base + part
+			end
+		end
+		if part > 1 then
+			BYTES[bytes + 1], BYTES[bytes + 2], BYTES[bytes + 3] = row, from, to
+			BYTES[bytes + 4], BYTES[bytes + 5] = math.floor((part - 1) / BYTE), (part - 1) % BYTE
+			bytes = bytes + 5
+		end
+	end
+	if CLASS.PARTS[i] > 1 then
+		CLASS.RUNS[i] = string.char(unpack(BYTES, 1, bytes) --[[@as integer]])
+	end
+end
+
+--the portals of the cell in the column X of the band to the cell before on X and the one above, and keep its edges
+function MapGM:portals(CLASS, X)
+	local SCRATCH = self.SCRATCH
+	local LEFT, RIGHT, TOP, BOTTOM = SCRATCH.LEFT, SCRATCH.RIGHT, SCRATCH.TOP, SCRATCH.BOTTOM
+	local LAST_RIGHT = SCRATCH.LAST_RIGHT
+	local ABOVE = CLASS.SCAN.BELOW[X]
+	if not ABOVE then
+		ABOVE = {}
+		CLASS.SCAN.BELOW[X] = ABOVE
+	end
+	for k = 0, self.cellSquares - 1 do
+		self:portal(CLASS, LAST_RIGHT[k], LEFT[k], k)
+		self:portal(CLASS, ABOVE[k] or 0, TOP[k], k)
+		LAST_RIGHT[k], ABOVE[k] = RIGHT[k], BOTTOM[k]
+	end
+end
+
+function MapGM:portal(CLASS, a, b, k) --the square k along the border of the cells of the parts a and b, 0 for none
+	if a == 0 or b == 0 then
+		return
+	end
+	local LIST = CLASS.PORTALS[a][b]
+	if not LIST then
+		LIST = { k, k }
+		CLASS.PORTALS[a][b], CLASS.PORTALS[b][a] = LIST, LIST
+		CLASS.NEAR[a][#CLASS.NEAR[a] + 1] = b
+		CLASS.NEAR[b][#CLASS.NEAR[b] + 1] = a
+	elseif LIST[#LIST] == k - 1 then
+		LIST[#LIST] = k
+	else
+		LIST[#LIST + 1], LIST[#LIST + 2] = k, k
+	end
+end
+
+--the diagonal steps of the parts, through a part of a cell at their sides, after the straight ones in NEAR
+function MapGM:steps(CLASS)
+	local grid = self.ai.gridgm
+	local CELL, NEAR, PORTALS = CLASS.CELL, CLASS.NEAR, CLASS.PORTALS
+	local SEEN = {} ---@type table<integer, integer> part -> the last part it was added to
+	for node = 1, CLASS.nodes do
+		local near = NEAR[node]
+		local X, Z = grid:IndexToGrid(CELL[node])
+		for k = 1, #near do --the straight steps: the diagonals are added after them
+			local side = near[k]
+			if not PORTALS[node][side] then
+				break
+			end
+			for _, other in ipairs(NEAR[side]) do
+				if PORTALS[side][other] and SEEN[other] ~= node then
+					local nextX, nextZ = grid:IndexToGrid(CELL[other])
+					if nextX ~= X and nextZ ~= Z then
+						SEEN[other] = node
+						near[#near + 1] = other
+					end
+				end
+			end
+		end
+	end
 end
 
 -- the components: numbered in the order of their first square, row after row
@@ -533,6 +750,9 @@ function MapGM:components(CLASS)
 			self:cellComponents(CLASS, NUMBER, i)
 		end
 	end
+	for node = 1, CLASS.nodes do
+		CLASS.COMP[node] = NUMBER[find(PARENT, SCAN.PART_ROOT[node])]
+	end
 	for i = 1, grid.gridArea do
 		self:borderComponents(SCAN.CROSS_X, SCAN.MORE_X, CLASS.CROSS_X, CLASS.MORE_X, PARENT, NUMBER, i)
 		self:borderComponents(SCAN.CROSS_Z, SCAN.MORE_Z, CLASS.CROSS_Z, CLASS.MORE_Z, PARENT, NUMBER, i)
@@ -540,7 +760,7 @@ function MapGM:components(CLASS)
 	CLASS.SCAN = nil
 end
 
-function MapGM:cellComponents(CLASS, NUMBER, i) --the components of the cell i: PASSABLE, NETWORKS and, if more than one, the runs
+function MapGM:cellComponents(CLASS, NUMBER, i) --the components of the cell i: PASSABLE, NETWORKS and their list
 	local SCAN = CLASS.SCAN
 	local PARENT, MORE = SCAN.PARENT, SCAN.CELL_MORE[i]
 	local first, squares = NUMBER[find(PARENT, SCAN.CELL_NODE[i])], SCAN.CELL_AREA[i]
@@ -562,7 +782,6 @@ function MapGM:cellComponents(CLASS, NUMBER, i) --the components of the cell i: 
 			end
 		end
 		CLASS.CELL_COMPONENTS[i] = LIST
-		CLASS.RUNS[i] = self:packRuns(SCAN.RUNS[i], LIST, PARENT, NUMBER, main)
 	elseif LIST then
 		squares = LIST[2]
 	end
@@ -595,30 +814,6 @@ function MapGM:sortPairs(LIST) --a flat list of pairs in order of their first va
 		end
 		LIST[k + 2], LIST[k + 3] = key, value
 	end
-end
-
---the runs of a cell that are not of its main component, in a string, see BYTE. RUNS has the place of every run in the
---cell, row, first and last square in one number, and its node
-function MapGM:packRuns(RUNS, LIST, PARENT, NUMBER, main)
-	local BYTES, count = self.BYTES, 0
-	local cellSquares = self.cellSquares --[[@as integer]]
-	for k = 1, #RUNS, 2 do
-		local n = NUMBER[find(PARENT, RUNS[k + 1])]
-		if n ~= main then
-			local slot = 0
-			while LIST[2 * slot + 1] ~= n do
-				slot = slot + 1
-			end
-			local place = RUNS[k] ---@type integer
-			BYTES[count + 1] = math.floor(place / (cellSquares * cellSquares))
-			BYTES[count + 2] = math.floor(place / cellSquares) % cellSquares
-			BYTES[count + 3] = place % cellSquares
-			BYTES[count + 4] = math.floor(slot / BYTE)
-			BYTES[count + 5] = slot % BYTE
-			count = count + 5
-		end
-	end
-	return string.char(unpack(BYTES, 1, count) --[[@as integer]])
 end
 
 function MapGM:borderComponents(FIRST, MORE, OUT_FIRST, OUT_MORE, PARENT, NUMBER, i)
@@ -679,13 +874,18 @@ function MapGM:ComponentAt(mtype, x, z) --the number of the component of mtype o
 end
 
 function MapGM:squareComponent(CLASS, i, qx, qz) --of the square qx, qz (from 0) in the cell i, 0 if it does not pass
-	local main = self:mainOf(CLASS, i)
-	if main == 0 or not self:squarePasses(CLASS, qx, qz) then
+	local node = self:squareNode(CLASS, i, qx, qz)
+	return node == 0 and 0 or CLASS.COMP[node]
+end
+
+function MapGM:squareNode(CLASS, i, qx, qz) --the part of the square qx, qz (from 0) in the cell i, 0 if it does not pass
+	local node = CLASS.FIRST_NODE[i]
+	if node == 0 or not self:squarePasses(CLASS, qx, qz) then
 		return 0
 	end
 	local RUNS = CLASS.RUNS[i]
 	if not RUNS then
-		return main
+		return node
 	end
 	local cellSquares = self.cellSquares
 	local row, column = qz % cellSquares, qx % cellSquares
@@ -694,10 +894,22 @@ function MapGM:squareComponent(CLASS, i, qx, qz) --of the square qx, qz (from 0)
 		if runRow > row then
 			break
 		elseif runRow == row and from <= column and column <= to then
-			return CLASS.CELL_COMPONENTS[i][2 * (high * BYTE + low) + 1]
+			return node + high * BYTE + low
 		end
 	end
-	return main
+	return node
+end
+
+function MapGM:PartAt(mtype, x, z) --the part of mtype on the square of x, z, a node of its CLASSES; 0 if none, or air
+	local grid = self.ai.gridgm
+	local CLASS = self.CLASSES[mtype]
+	if not CLASS or CLASS.everywhere or x < 0 or z < 0 or x >= grid.elmoMapSizeX or z >= grid.elmoMapSizeZ then
+		return 0
+	end
+	local cellSquares = self.cellSquares
+	local qx, qz = math.floor(x / SQUARE), math.floor(z / SQUARE)
+	local i = grid:GridToIndex(math.floor(qx / cellSquares) + 1, math.floor(qz / cellSquares) + 1)
+	return self:squareNode(CLASS, i, qx, qz)
 end
 
 function MapGM:mainOf(CLASS, i) --the largest component in the cell i, 0 if none
@@ -814,62 +1026,28 @@ function MapGM:PointIn(mtype, i, c)
 	local X, Z = self.ai.gridgm:IndexToGrid(i)
 	local cellSquares = self.cellSquares
 	local left, top = (X - 1) * cellSquares, (Z - 1) * cellSquares
-	local SPIRAL = self.SPIRAL
 	if CLASS.everywhere then
 		if c == 1 then
-			return (left + SPIRAL[1] + 0.5) * SQUARE, (top + SPIRAL[2] + 0.5) * SQUARE
+			local middle = math.floor(cellSquares / 2 - 0.5)
+			return (left + middle + 0.5) * SQUARE, (top + middle + 0.5) * SQUARE
 		end
 		return
-	elseif self:mainOf(CLASS, i) ~= c then
-		return self:runPoint(CLASS, i, c, left, top)
 	end
-	for k = 1, #SPIRAL, 2 do
-		local qx, qz = left + SPIRAL[k], top + SPIRAL[k + 1]
-		if self:squareComponent(CLASS, i, qx, qz) == c then
-			return (qx + 0.5) * SQUARE, (qz + 0.5) * SQUARE
-		end
-	end
-end
-
-function MapGM:runPoint(CLASS, i, c, left, top) --the same for a component that is not the main one of the cell: from its runs
-	local LIST, RUNS = CLASS.CELL_COMPONENTS[i], CLASS.RUNS[i]
-	if not LIST then
-		return
-	end
-	local middle = self.cellSquares / 2 - 0.5 --the centre of the cell, in squares from its corner
-	local bestRow, bestColumn, least = nil, nil, math.huge ---@type integer?, integer?, number
-	for k = 1, #RUNS, 5 do
-		local row, from, to, high, low = string.byte(RUNS, k, k + 4)
-		if LIST[2 * (high * BYTE + low) + 1] == c then
-			local column = math.max(from, math.min(to, math.floor(middle)))
+	local first = CLASS.FIRST_NODE[i]
+	local middle = cellSquares / 2 - 0.5
+	local best, least = nil, math.huge ---@type integer?, number
+	for node = first, first + CLASS.PARTS[i] - 1 do
+		if CLASS.COMP[node] == c then
+			local place = CLASS.SPOT[node]
+			local row, column = math.floor(place / cellSquares), place % cellSquares
 			local distance = (row - middle) ^ 2 + (column - middle) ^ 2
-			if distance < least then
-				bestRow, bestColumn, least = row, column, distance
+			if distance < least or distance == least and place < best then
+				best, least = place, distance
 			end
 		end
 	end
-	if bestRow then
-		return (left + bestColumn + 0.5) * SQUARE, (top + bestRow + 0.5) * SQUARE
-	end
-end
-
-function MapGM:spiral() --the squares of a cell from its centre out, see PointIn: X and Z from its corner, in a row
-	local cellSquares = self.cellSquares
-	local middle = cellSquares / 2 - 0.5
-	local ORDER = {} ---@type integer[] row * cellSquares + column
-	for n = 0, cellSquares * cellSquares - 1 do
-		ORDER[n + 1] = n
-	end
-	local function distance(n)
-		return (math.floor(n / cellSquares) - middle) ^ 2 + (n % cellSquares - middle) ^ 2
-	end
-	table.sort(ORDER, function(a, b)
-		local first, second = distance(a), distance(b)
-		return first < second or first == second and a < b
-	end)
-	self.SPIRAL = {} ---@type table<integer, number>
-	for k, n in ipairs(ORDER) do
-		self.SPIRAL[2 * k - 1], self.SPIRAL[2 * k] = n % cellSquares, math.floor(n / cellSquares)
+	if best then
+		return (left + best % cellSquares + 0.5) * SQUARE, (top + math.floor(best / cellSquares) + 0.5) * SQUARE
 	end
 end
 
