@@ -14,11 +14,13 @@ local REACH = 6 --cells from the anchor to the nanos of an advanced nucleus: 153
 local ROUND = 20
 local SPOT_REACH = 100 --elmos from a spot to the extractor that takes it, about the extractor radius of the maps
 local BUILDER = "armck" --who is threatened in a zone of metal: a land builder
+local COMMANDER = "armcom" --the builder of a team without a lab: the commanders all move in the same way
 local CHANNEL = 19 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
 
 local spGetTeamInfo = Spring.GetTeamInfo
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamUnitsByDefs = Spring.GetTeamUnitsByDefs
+local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitTeam = Spring.GetUnitTeam
 local spGetUnitIsDead = Spring.GetUnitIsDead
@@ -66,7 +68,7 @@ end
 
 local NONE = {} ---@type table[] the list of a team that is not of SGO, or dead
 
-function EcoAM:Nuclei(teamId) --the nuclei of a team: kind, score, INDEX (the lab, or the nanos), CELLS and the LETTERS of each
+function EcoAM:Nuclei(teamId) --the nuclei of a team: kind, score, INDEX (the lab, or the nanos), CELLS and their LETTERS now
 	local TEAM = self.TEAMS[teamId]
 	return TEAM and TEAM.NUCLEI or NONE
 end
@@ -92,6 +94,22 @@ end
 function EcoAM:MetalZones(teamId)
 	local TEAM = self.TEAMS[teamId]
 	return TEAM and TEAM.ZONES or NONE
+end
+
+function EcoAM:SpotState(spot) --who has a spot of MapGM: free, ours (a team of SGO), ally or enemy. CAUTION: free on a metal map
+	local SPOT = self.SPOT_OF[spot]
+	return SPOT and SPOT.state or "free"
+end
+
+function EcoAM:StartOf(teamId) --the cell of the start position of a team, nil if there is none
+	local x, _, z = spGetTeamStartPosition(teamId)
+	return x and self.ai.gridgm:RawPosToIndex(x, z)
+end
+
+function EcoAM:AddEnemyStarts(LIST) --the cells where the enemies started, at the end of LIST
+	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		LIST[#LIST + 1] = self:StartOf(teamId)
+	end
 end
 
 function EcoAM:Regions() --the regions to build on: CELLS, area (in cells) and POS, the centre
@@ -222,13 +240,24 @@ function EcoAM:unitTypes() --the unit def IDs to ask the engine for
 	self.FACTORIES = {} ---@type integer[]
 	self.COMMANDERS = {} ---@type integer[]
 	self.EXTRACTORS = {} ---@type integer[] of metal and geothermal
+	self.BUILDER_MTYPE = {} ---@type table<integer, string?> unit def ID of a lab -> the mtype of the first builder it makes
 	for _, UNIT in ipairs(self.ai.armygm.DEFS) do
 		if UNIT.isFactory then
 			self.FACTORIES[#self.FACTORIES + 1] = UNIT.defId
+			self.BUILDER_MTYPE[UNIT.defId] = self:builderMtype(UNIT)
 		elseif UNIT.category == "commander" then
 			self.COMMANDERS[#self.COMMANDERS + 1] = UNIT.defId
 		elseif UNIT.category == "mex" or UNIT.category == "geo" then
 			self.EXTRACTORS[#self.EXTRACTORS + 1] = UNIT.defId
+		end
+	end
+end
+
+function EcoAM:builderMtype(LAB) --nil if it makes no mobile builder
+	for _, name in ipairs(LAB.BUILDS) do
+		local UNIT = self.ai.armygm.UNITS[name]
+		if not UNIT.isImmobile and #UNIT.BUILDS > 0 then
+			return UNIT.mtype
 		end
 	end
 end
@@ -250,6 +279,7 @@ function EcoAM:newTeam(teamId)
 	local TEAM = { id = teamId, NUCLEI = {}, ZONES = {} } ---@type table
 	TEAM.ANCHOR = nil --the cell of the first lab, or of the start
 	TEAM.START = nil --the cell of the start
+	TEAM.mtype = self.ai.armygm.UNITS[COMMANDER].mtype --of its builders: the ones of its lab, when it has one
 	TEAM.labID = nil
 	TEAM.hadLab = false --a lab of it was finished: its nuclei stay where they are
 	TEAM.settled = false --there is no room for another nucleus
@@ -323,6 +353,7 @@ function EcoAM:findAnchor(TEAM)
 		TEAM.ANCHOR = i
 		self:unsettle()
 	end
+	self:findMtype(TEAM)
 	TEAM.hadLab = TEAM.hadLab or isBuilt == true
 end
 
@@ -339,9 +370,18 @@ function EcoAM:labCell(TEAM) --the cell of the first lab, and if it is finished;
 	return self.ai.gridgm:RawPosToIndex(x, z), not spGetUnitIsBeingBuilt(labID)
 end
 
+function EcoAM:findMtype(TEAM) --how the builders of its lab move: it keeps the one it has without a lab, or if they are none
+	local LAB = TEAM.labID and self.ai.armygm.DEFS[spGetUnitDefID(TEAM.labID)] ---@type table?
+	local mtype = LAB and self.BUILDER_MTYPE[LAB.defId] or TEAM.mtype
+	if mtype ~= TEAM.mtype then
+		TEAM.mtype = mtype
+		self:unsettle()
+	end
+end
+
 function EcoAM:startCell(TEAM) --where it started, or where its commander was when it was not known
 	if not TEAM.START then
-		TEAM.START = self:startOf(TEAM.id)
+		TEAM.START = self:StartOf(TEAM.id)
 	end
 	if not TEAM.START then
 		local commanderID = self:anyUnit(TEAM.id, self.COMMANDERS)
@@ -351,11 +391,6 @@ function EcoAM:startCell(TEAM) --where it started, or where its commander was wh
 		end
 	end
 	return TEAM.START
-end
-
-function EcoAM:startOf(teamId) --the cell of the start position, nil if there is none
-	local x, _, z = spGetTeamStartPosition(teamId)
-	return x and self.ai.gridgm:RawPosToIndex(x, z)
 end
 
 function EcoAM:anyUnit(teamId, DEF_IDS) --the one with the lowest ID, nil if none
@@ -371,9 +406,17 @@ end
 
 -- the cells of the nuclei
 
-function EcoAM:mark(TEAM, NUCLEUS)
-	for n, i in ipairs(NUCLEUS.CELLS) do
-		self.ROLE[i], self.OWNER[i] = NUCLEUS.LETTERS[n], TEAM.id
+--a cell of two nuclei has the letter of the last one: the N of the T2 comes after the E of the T1
+function EcoAM:markAll(TEAM)
+	for _, NUCLEUS in ipairs(TEAM.NUCLEI) do
+		for n, i in ipairs(NUCLEUS.CELLS) do
+			self.ROLE[i], self.OWNER[i] = NUCLEUS.VARIANT.LETTERS[n], TEAM.id
+		end
+	end
+	for _, NUCLEUS in ipairs(TEAM.NUCLEI) do
+		for n, i in ipairs(NUCLEUS.CELLS) do
+			NUCLEUS.LETTERS[n] = self.ROLE[i]
+		end
 	end
 end
 
@@ -383,9 +426,7 @@ function EcoAM:release(TEAM, n)
 	for _, i in ipairs(NUCLEUS.CELLS) do
 		self.ROLE[i], self.OWNER[i] = nil, nil
 	end
-	for _, OTHER in ipairs(TEAM.NUCLEI) do --the lab is of two nuclei
-		self:mark(TEAM, OTHER)
-	end
+	self:markAll(TEAM)
 	self:unsettle()
 end
 
@@ -412,8 +453,8 @@ function EcoAM:isLost(NUCLEUS)
 	return false
 end
 
---two nuclei of a team have the same lab. ownToo: what the team has counts as free
-function EcoAM:isFree(i, letter, teamId, ownToo)
+--for a letter of a nucleus of that kind. ownToo: what the team has counts as free
+function EcoAM:isFree(i, letter, kind, teamId, ownToo)
 	if not self.CAN_BUILD[i] or self.ai.territoryam:IsHostile("G", i) then
 		return false
 	end
@@ -421,7 +462,14 @@ function EcoAM:isFree(i, letter, teamId, ownToo)
 	if not owner then
 		return true
 	end
-	return owner == teamId and (ownToo or letter == "L" and self.ROLE[i] == "L") or false
+	return owner == teamId and (ownToo or self:shares(i, letter, kind))
+end
+
+--two nuclei of a team have the same lab, and the nanos of its T2 can take a cell of economy of its T1: they are always at
+--a side of the lab
+function EcoAM:shares(i, letter, kind)
+	local role = self.ROLE[i]
+	return letter == "L" and role == "L" or kind == "T2" and letter == "N" and role == "E"
 end
 
 function EcoAM:fits(VARIANT, CELL, teamId, ownToo) --the variant with its lab, or its nanos, in the cell
@@ -432,9 +480,21 @@ function EcoAM:fits(VARIANT, CELL, teamId, ownToo) --the variant with its lab, o
 	elseif not grid:IsCellInGrid(X + VARIANT.maxX, Z + VARIANT.maxZ) then
 		return false
 	end
-	local DX, DZ, LETTERS = VARIANT.DX, VARIANT.DZ, VARIANT.LETTERS
+	local DX, DZ, LETTERS, kind = VARIANT.DX, VARIANT.DZ, VARIANT.LETTERS, VARIANT.SCHEME.kind
 	for n = 1, #LETTERS do
-		if not self:isFree(grid:GridToIndex(X + DX[n], Z + DZ[n]), LETTERS[n], teamId, ownToo) then
+		if not self:isFree(grid:GridToIndex(X + DX[n], Z + DZ[n]), LETTERS[n], kind, teamId, ownToo) then
+			return false
+		end
+	end
+	return true
+end
+
+function EcoAM:isReached(TEAM, VARIANT, CELL) --by the builders of the team, from the anchor; true if the anchor is in no network
+	local grid, mapgm = self.ai.gridgm, self.ai.mapgm
+	local network = mapgm:NetworkAt(TEAM.mtype, TEAM.ANCHOR)
+	for n = 1, network > 0 and #VARIANT.LETTERS or 0 do
+		local i = grid:GridToIndex(CELL.X + VARIANT.DX[n], CELL.Z + VARIANT.DZ[n])
+		if mapgm:NetworkAt(TEAM.mtype, i) ~= network then
 			return false
 		end
 	end
@@ -485,7 +545,7 @@ function EcoAM:findPlace(TEAM, kind, least) --the best one in BEST; false if non
 	local ANCHOR = grid.CELLS[TEAM.ANCHOR]
 	for n = 1, grid:AreaCells(ANCHOR.X, ANCHOR.Z, ONE[kind] and 0 or REACH, area) do
 		local i = area[n]
-		if self:isFree(i, ONE[kind] and "L" or "N", TEAM.id) then --all the variants have it
+		if self:isFree(i, ONE[kind] and "L" or "N", kind, TEAM.id) then --all the variants have it
 			self:tryVariants(TEAM, kind, least, grid.CELLS[i])
 		end
 	end
@@ -499,13 +559,14 @@ function EcoAM:tryVariants(TEAM, kind, least, CELL)
 		if score < least or BEST.VARIANT and score < BEST.VARIANT.SCHEME.score then
 			return --and so are all the next ones
 		end
-		if self:fits(VARIANT, CELL, TEAM.id) then
+		if self:fits(VARIANT, CELL, TEAM.id) and self:isReached(TEAM, VARIANT, CELL) then
 			self:comparePlace(TEAM, VARIANT, CELL)
 		end
 	end
 end
 
-function EcoAM:comparePlace(TEAM, VARIANT, CELL) --the score, then the farthest from the front, then the closest to the anchor
+--the score, then the farthest from the front, so behind the lab if there is room there, then the closest to the anchor
+function EcoAM:comparePlace(TEAM, VARIANT, CELL)
 	local BEST = self.BEST
 	local front, base = self:frontOf(VARIANT, CELL), self:distanceSquared(CELL.INDEX, TEAM.ANCHOR)
 	if BEST.VARIANT and BEST.VARIANT.SCHEME.score == VARIANT.SCHEME.score then
@@ -528,7 +589,8 @@ function EcoAM:takePlace(TEAM) --the place in BEST becomes a nucleus
 	local BEST = self.BEST
 	local VARIANT = BEST.VARIANT ---@type table
 	local CELL = BEST.CELL ---@type table
-	local NUCLEUS = { CELLS = {}, LETTERS = VARIANT.LETTERS }
+	local NUCLEUS = { CELLS = {}, LETTERS = {} }
+	NUCLEUS.VARIANT = VARIANT
 	NUCLEUS.SCHEME = VARIANT.SCHEME
 	NUCLEUS.kind = VARIANT.SCHEME.kind
 	NUCLEUS.score = VARIANT.SCHEME.score
@@ -539,7 +601,7 @@ function EcoAM:takePlace(TEAM) --the place in BEST becomes a nucleus
 		NUCLEUS.CELLS[n] = self.ai.gridgm:GridToIndex(CELL.X + VARIANT.DX[n], CELL.Z + VARIANT.DZ[n])
 	end
 	TEAM.NUCLEI[#TEAM.NUCLEI + 1] = NUCLEUS
-	self:mark(TEAM, NUCLEUS)
+	self:markAll(TEAM)
 	self:EchoDebug("nucleus", TEAM.id, NUCLEUS.kind, CELL.X, CELL.Z, "front", NUCLEUS.front, "base", NUCLEUS.base)
 end
 
@@ -581,8 +643,8 @@ function EcoAM:makeFront()
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		self:addToFront(BLOB.CELLS)
 	end
-	if #FRONT_CELLS == 0 then
-		self:addStarts()
+	if #self.ai.enemyam.ENEMY_STATIC.LIST == 0 then --no building of the enemies is known
+		self:AddEnemyStarts(FRONT_CELLS)
 	end
 	self.ai.gridgm:Distances(FRONT_CELLS, self.FRONT)
 end
@@ -590,12 +652,6 @@ end
 function EcoAM:addToFront(CELLS)
 	for _, i in ipairs(CELLS) do
 		self.FRONT_CELLS[#self.FRONT_CELLS + 1] = i
-	end
-end
-
-function EcoAM:addStarts() --nothing is known: where the enemies started
-	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		self.FRONT_CELLS[#self.FRONT_CELLS + 1] = self:startOf(teamId)
 	end
 end
 

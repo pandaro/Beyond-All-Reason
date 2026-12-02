@@ -26,7 +26,14 @@ local UNITS = {
 	amphibious = { LAYER = "X", metalCost = 150 },
 	turret = { isImmobile = true, metalCost = 300, RANGE = { G = 500, A = 0, S = 0, W = 500 } },
 	flak = { isImmobile = true, metalCost = 400, RANGE = { G = 0, A = 900, S = 0, W = 0 }, maxRange = 900 },
-	lab = { isImmobile = true, isFactory = true, metalCost = 700, maxRange = 0, RANGE = NO_RANGE },
+	lab = {
+		isImmobile = true,
+		isFactory = true,
+		BUILDS = { "nano", "tank", "armck" },
+		metalCost = 700,
+		maxRange = 0,
+		RANGE = NO_RANGE,
+	},
 	mex = { category = "mex", isImmobile = true, LAYER = "X", metalCost = 50, maxRange = 0, RANGE = NO_RANGE },
 	ship = { mtype = "shp", metalCost = 600, RANGE = { G = 700, A = 0, S = 0, W = 700 }, maxRange = 700 },
 	charges = { mtype = "shp", metalCost = 900, RANGE = { G = 0, A = 0, S = 400, W = 0 }, maxRange = 400 },
@@ -38,9 +45,20 @@ local UNITS = {
 		RANGE = { G = 0, A = 0, S = 250, W = 250 },
 		maxRange = 250,
 	},
-	armck = { maxRange = 0, RANGE = NO_RANGE, metalCost = 110 },
+	armck = { maxRange = 0, RANGE = NO_RANGE, metalCost = 110, mtype = "bot", BUILDS = { "mex" } },
 	geo = { category = "geo", isImmobile = true, metalCost = 500, maxRange = 0, RANGE = NO_RANGE },
 	commander = { category = "commander", LAYER = "X", metalCost = 2700, RANGE = { G = 300, A = 0, S = 300, W = 300 } },
+	armcom = { category = "commander", LAYER = "X", metalCost = 2700, mtype = "amp" },
+	shipyard = {
+		isImmobile = true,
+		isFactory = true,
+		BUILDS = { "mex", "ship" },
+		needsWater = true,
+		metalCost = 700,
+		maxRange = 0,
+		RANGE = NO_RANGE,
+	},
+	nano = { isImmobile = true, BUILDS = { "mex" }, metalCost = 200, maxRange = 0, RANGE = NO_RANGE },
 	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = NO_RANGE },
 }
 
@@ -49,6 +67,9 @@ local NAMES = { "tank", "con", "plane", "sub", "amphibious", "turret", "flak" }
 for _, name in ipairs({ "lab", "mex", "hat", "ship", "hover", "torpedoes", "commander", "charges", "armck", "geo" }) do
 	NAMES[#NAMES + 1] = name
 end
+NAMES[#NAMES + 1] = "armcom"
+NAMES[#NAMES + 1] = "shipyard"
+NAMES[#NAMES + 1] = "nano"
 
 local function newDefs()
 	local DEFS, ids = {}, {}
@@ -62,6 +83,8 @@ local function newDefs()
 			isImmobile = false,
 			isFactory = false,
 			needsWater = false,
+			mtype = "veh",
+			BUILDS = {},
 			category = "attack",
 			maxRange = 300,
 			RANGE = { G = 300, A = 0, S = 0, W = 300 },
