@@ -38,6 +38,85 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO PathGM: …», «SGO 
 
 ## Risultati
 
+### T41 (agente locale, 2 dicembre 2026)
+
+**Fatto**: i punti 1-8, in due commit (`SGO PathGM: …` con `MapGM` e gli spec, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonda e gadget di prova temporanei, tolti. `Init` di SGO in tutto circa 1,4 s su Isthmus (sotto i 10 s). **Da leggere per prime: la domanda 1 (i waypoint al centro della cella allungano il tragitto vero: in media del 6-24%, fino a 2,2 volte) e la 2 (`Path` fino a 3,7 ms su Isthmus per `PointIn`).**
+
+**Codice**
+- `path_gm.lua`, `PathGM`, ambito `"global"`, in `modules.lua` dopo `MapGM`. Nell'`Init` le tabelle `DISTANCE`, `FROM`, `ORDER`, `ESTIMATE`, `TOUCHED` (le celle toccate, rimesse a `FAR` alla ricerca dopo: A\* si ferma prima di svuotare la coda) e i secchi.
+- `Dijkstra(LINKS, SOURCES, COSTS)`: il codice di `ControlAM` (`push`, `lookBucket`, `relax`), con l'anello di `DIAGONAL + 1 + costo massimo` secchi (18 senza costi, come prima). Restituisce le celle raggiunte, i primi di `ORDER`.
+- `AStar(mtype, from, to, c, COSTS)`: stima a ottagono `12·max + 5·min`, coda a secchi su distanza + stima con anello di `2·DIAGONAL + 1 + costo massimo` (35 senza costi); un secchio si legge anche per le celle che entrano mentre lo si legge (stessa chiave). Passo solo se `MapGM:LinkedBy(mtype, i, j, c)`, chiamato solo quando il passo accorcerebbe o pareggerebbe. A parità il predecessore con l'indice più basso, come Dijkstra (per le celle già lette quando arriva il pari). Lunghezza o nil; `FROM` dà le celle a ritroso.
+- `Path(mtype, x1, z1, x2, z2, OUT, COSTS)`: `ComponentAt` dei due punti, 0 se diversi; A\*; in `OUT` un waypoint per cella **dopo quella di partenza** (lì l'unità c'è già), `MapGM:PointIn`, l'ultimo è l'arrivo; coda di `OUT` svuotata. `air` dritto, un waypoint per cella (passi = celle sull'asse più lungo).
+- `NearestFree(mtype, x, z, c, reach)`: x, z stessi se il loro quadretto va bene, se no anelli di quadretti attorno; il più vicino per quadretti, fermo quando l'anello dopo non può fare meglio; `TestMoveOrder(esempio, x, y, z, nil, nil, nil, true, true, true)` solo sui quadretti della componente giusta e più vicini del migliore trovato.
+- `MapGM`: `LinkedBy(mtype, i, j, c)` (la regola di `Linked` per una componente: per un lato `c` attraversa il bordo; per una diagonale `c` attraversa i due bordi di una cella di lato), `PointIn(mtype, i, c)` (il centro del quadretto di `c` più vicino al centro della cella, a parità riga e poi colonna più bassa: per la componente principale una spirale di quadretti fatta una volta nell'`Init`, `SPIRAL`, e la regola rilette dall'engine; per le altre dai tratti, senza chiamate all'engine), `squareComponent` (la parte di `ComponentAt` dopo la cella), `CLASS.defID`.
+- `ControlAM`: `visits()` al posto di `resetVisit()` (restano `JUMPS`, `SINGLE`, `THROUGH`); `countPaths` e `makeDistances` chiamano `PathGM:Dijkstra` e leggono `ORDER`, `FROM`, `DISTANCE`. Via `visit`, `push`, `lookBucket`, `relax`, `BUCKETS`.
+
+**Coda: secchi, misurando** (Lua 5.1 fuori dall'engine, mappa finta di 48 × 48 celle, 30% di muri, 400 coppie, `LinkedBy` finto uguale per tutte e due; ms per ricerca; heap binario con due liste, scarto pigro):
+
+| costi per cella | secchi 48² | heap 48² | secchi 96² | heap 96² |
+| --- | --- | --- | --- | --- |
+| nessuno | 0,255 | 0,293 | 0,760 | 1,071 |
+| 0..10 | 0,378 | 0,454 | 1,410 | 1,815 |
+| 0..100 | 0,662 | 0,753 | 2,490 | 3,067 |
+| 0..1000 | 0,985 | 0,941 | 3,408 | 3,721 |
+
+I secchi vincono fin dove i costi sono comparabili ai passi (12 e 17) e pareggiano a 0..1000 (dentro c'è anche `COSTS:Max()`, una passata sulle celle a ricerca). Prezzo: l'anello cresce una volta sola al costo massimo visto (35 tabelle senza costi, 1035 con costi fino a 1000) e resta. I secchi vuoti si saltano senza chiamare la funzione.
+
+**Spec** (`lx test` 3272 successi, 0 fallimenti, 1 pending di prima, nei due ordini; `.emmyrc.json` ripristinato):
+- `path_gm_spec.lua` (nuovo, mondo finto di `SgoAlly` con `LinkedBy` finto su celle a caso, componenti 1 e 2 e muri): Dijkstra uguale al riferimento (ogni passo riprovato finché nessun percorso si accorcia) su 6 mappe, con e senza costi, conteggio, ordine crescente, predecessore con l'indice più basso fra quelli del percorso più corto; A\* lungo quanto il riferimento per ogni coppia (6 mappe 20 × 15, 5 partenze, tutte le arrivi, con e senza costi), il percorso a ritroso sta sui passi di `c` e la sua somma è la lunghezza, nil verso un'altra componente; il costo finto (30 su una cella sposta il percorso intorno, 9 no: il giro costa 1 in più); il percorso resta sulla componente (un muro di componente 2 con un varco); **niente tabelle nuove**: 100 A\* e 100 Dijkstra (metà con costi) dopo un primo giro, con il GC fermo, crescono meno di 1 kb.
+- `map_gm_spec.lua`: nel test di riferimento delle mappe a caso (4 mappe, 7 classi) anche `LinkedBy` per ogni componente di ogni cella e ogni vicina (più una componente che non c'è), `PointIn` contro il quadretto più vicino al centro cercato a forza su tutti i quadretti, e 20 `Path` a caso per classe: 0 se le componenti differiscono, se no ogni waypoint sulla componente, celle successive collegate da `LinkedBy`, l'ultimo l'arrivo, A\* lungo quanto Dijkstra sui `LINKS` di `LinkedBy`. Nuovi: la valle della cella mista di T39 (`ring(34, 61)`, cella con altipiano principale): il percorso da (1,2) a (3,2) passa per la cella con il waypoint sulla valle; arrivo sull'altipiano → 0 e `OUT` vuota; stessa cella → 1; `air` dritto; `NearestFree` intorno a un lab finto di 96 elmo (il quadretto libero più vicino, gli argomenti di `TestMoveOrder`, nil con `reach` corto) e con la componente (dall'altipiano a `c` = 1 la valle; per `shp` la fossa, che è acqua). Il mondo finto ha `TestMoveOrder` (`world.blocked`).
+- `control_am_spec.lua`: carica `PathGM` prima di `ControlAM`; nessun valore atteso cambiato, tutti passano.
+
+**Controlli**: StyLua pulito; `luacheck` 1.2.0 0 warning e 0 errori sui 7 file; EmmyLua 0 errori e 0 warning nei file di SGO (solo hint); `run_engine_tests.sh` `RESULT: ok`.
+
+**Partite** (SGO + STAI contro 2 BARb, 10 minuti; sonda temporanea). Isthmus 3 partite (la prima con il timer a millisecondi e i lab misurati al centro, rifatta; la terza con la lunghezza seguita), Altair Crossing e Death Valley 2. `[AI Loader] error lines: 0` in tutte. Numeri dell'ultima partita salvo dove detto.
+
+*Frame 1, 20 coppie a caso di quadretti che passano per classe*: tutti e due arrivano / nessuno / solo noi / solo l'engine (arriva = ultimo waypoint a meno di 64 elmo, come T39); rapporto della nostra spezzata (partenza e waypoint) sulla spezzata dell'engine, media (min–max), sulle coppie dove arrivano tutti e due.
+
+| | veh | bot | hov |
+| --- | --- | --- | --- |
+| Isthmus | 15/5/0/0 · 0,98 (0,83–1,04) | 16/4/0/0 · 1,00 (0,95–1,04) | 19/1/0/0 · 1,03 (0,94–1,11) |
+| Altair | 14/6/0/0 · 1,02 (0,89–1,17) | 16/3/0/**1** · 1,01 (0,91–1,05) | 19/1/0/0 · 1,00 (0,76–1,18) |
+| Death Valley | 19/1/0/0 · 0,99 (0,63–1,11) | 20/0/0/0 · 1,00 (0,79–1,07) | 19/1/0/0 · 0,98 (0,40–1,08) |
+
+**Nessuna discordanza sulla raggiungibilità** (177 coppie qui, 180 nelle partite prima). L'unico «solo l'engine» è il criterio dei 64 elmo: arrivo su un altipiano (componente 16), l'engine si ferma sotto a 36 elmo. La nostra spezzata non è il tragitto: taglia dentro le celle. Per questo ho misurato anche la **lunghezza seguita**: la somma dei percorsi dell'engine da un waypoint al successivo, sul percorso dell'engine diretto:
+
+| | veh | bot | hov |
+| --- | --- | --- | --- |
+| Isthmus | 1,08 (0,97–1,26) | 1,11 (1,01–1,88) | 1,14 (0,97–1,62); 1 tratto su 336 non arriva |
+| Altair | 1,06 (0,98–1,18) | 1,10 (1,01–1,73) | 1,19 (0,99–1,46) |
+| Death Valley | 1,24 (0,99–2,22) | 1,11 (0,96–1,81) | 1,09 (1,00–1,33) |
+
+*Minuto 5, 10 edifici* (3 lab e 7 mex su Isthmus, 2 lab e 8 mex su Altair, 3 lab e 7 mex su Death Valley; dalla partenza del team proprietario, `veh` e `bot`). Il centro di un mex non passa per `TestMoveOrder`; **il centro dei lab sì** (il cortile d'uscita): per i lab la sonda ha preso un punto a un quarto dell'impronta che non passa, se c'era (per `corlab` nessuno: anche i quattro punti passano).
+
+| | `RequestPath` nil veh / bot | `NearestFree` trovato | distanza dall'edificio | `Path` dopo |
+| --- | --- | --- | --- | --- |
+| Isthmus | 0/10 · 0/10 (partita 2: 0/10 · 5/10, `corlab` e 4 mex del team 0) | 20/20 | mex 36, `corvp` 13, `corlab` 0 | 20/20 |
+| Altair | **6/10 · 10/10** | 20/20 | mex 36, `corap` 52, `corlab` 0; un mex 214 (sotto) | 20/20 |
+| Death Valley | 0/10 · 0/10 | 20/20 | mex 36, `corvp` 13, `corap` 52, `corlab` 0 | 20/20 |
+
+- Quando non dà nil, l'engine si ferma a 48 elmo dal mex (veh) o 40 (bot).
+- Altair, un mex per `veh`: l'edificio sta su un'altra componente dei veicoli rispetto alla partenza (`Path` diretto 0); `NearestFree` con la componente della partenza trova un punto a 214 elmo e `Path` ci arriva con 9 waypoint. L'engine dà un percorso che si ferma a 234 elmo.
+- `NearestFree`: al più 0,13 ms (1,4 ms nel caso dei 214 elmo).
+
+*Tempi* (per chiamata, 10 ripetizioni con `GetTimerMicros`; `Spring.GetTimer` ha passo di 1 ms, inutile qui). A\* da solo; `Path` con `ComponentAt` dei due punti e `PointIn` di ogni cella:
+
+| | A\* media / massimo | `Path` media / massimo | kb per chiamata |
+| --- | --- | --- | --- |
+| Isthmus | 0,26 / 0,66 ms (partita 2: 0,20 / 0,76) | 0,55 / 3,71 ms (0,36 / 2,36) | prime 60: 2,2; altre 171: 10 kb in tutto |
+| Altair | 0,04 / 0,09 ms | 0,06 / 0,25 ms | 0,39; altre 171: 1,3 kb |
+| Death Valley | 0,09 / 0,28 ms | 0,15 / 0,47 ms | 0,87; altre 171: 0 kb |
+
+I kb delle prime chiamate sono le liste dei secchi e di `TOUCHED` che si allungano fino alla misura che serve; dopo, meno di 0,06 kb a chiamata. `PathGM:Init` 0,15 ms (Isthmus).
+
+*`ControlAM`*: pronto al frame **2357 su Isthmus** in tutte e tre (T40: 2356), 861 su Altair, 1150 su Death Valley. Turno più lungo 10,4 / 10,1 ms su Isthmus (T40: 10,0), media 0,547 / 0,555 (0,535); Altair 4,3 ms, media 0,06; Death Valley 5,2–5,5 ms, media 0,17. **Strozzi di Isthmus uguali a T40** per tutti e 6 i `mtype` (celle, valori, larghezze a due decimali, flussi). Per le altre due mappe T40 non ha numeri: nella partita, a `ControlAM` pronto, ho rifatto ogni visita (da ogni sorgente e da tutte insieme, sui `LINKS` di ogni `mtype`) con il codice di prima e con `PathGM:Dijkstra`: **0 differenze** in conteggio, `ORDER`, `DISTANCE` e `FROM` su 266 visite (Isthmus), 86 (Altair) e 164 (Death Valley). Quindi strozzi e punteggi sono quelli del codice di T40 anche lì.
+
+**Domande**
+1. **Waypoint al centro**: il punto di `PointIn` è il più vicino al centro della cella, e seguire i waypoint costa all'engine in media il 6-24% in più del suo percorso diretto, fino a 2,2 volte (Death Valley `veh`). Il tragitto passa per i centri delle celle (zigzag), e dove la componente è spezzata dentro la cella il punto può stare dalla parte sbagliata. Proposte, da scegliere prima di scriverle: (a) il quadretto di `c` più vicino al waypoint prima (o alla linea fra il prima e il dopo); (b) tenere solo i waypoint dove la direzione cambia; (c) il punto sul bordo attraversato da `c`.
+2. **`Path` fino a 3,7 ms su Isthmus** con 33-36 waypoint: quasi tutto è `PointIn` della componente principale, che rilegge la regola dall'engine quadretto per quadretto dalla spirale (6 chiamate a quadretto). Si può tenere `PointIn` in un layer per `mtype` e componente principale, fatto la prima volta (circa 2300 celle × 7 classi × 2 numeri su Isthmus). Lo faccio?
+3. **Lab**: per `TestMoveOrder` il centro di un lab (e per `corlab` tutta l'impronta provata) è libero: `NearestFree` restituisce il centro. Va bene, o un lab deve contare come ostacolo intero (impronta da `UnitDefs`)?
+4. `RequestPath` dà nil per una destinazione occupata solo a volte: Altair 10 su 10 per i bot e 6 su 10 per i veicoli, Isthmus 5 su 10 per i bot in una partita e 0 nell'altra, Death Valley mai. Non ho cercato la causa.
+
 ### T40 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-4, in `SGO/control_am.lua` e nel suo spec (commit `SGO ControlAM: …`). **Una richiesta del punto 5 non è soddisfatta: lo strozzo centrale B di Isthmus per i bot, (24,23), non c'è più** (domanda 1). Non ho cambiato regole fuori dal compito per riaverlo.
