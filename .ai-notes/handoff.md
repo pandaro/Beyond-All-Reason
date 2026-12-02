@@ -36,7 +36,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO PathGM: …», «SGO 
 
 ## Risultati
 
-### T42 (agente locale, 2 dicembre 2026)
+### T42 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-4, in due commit (`SGO MapGM: …`, `SGO PathGM: …` con gli spec). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e gadget di prova temporanei, tolti. `Init` di SGO in tutto circa **1,7 s su Isthmus** e 0,5 s su Death Valley (sotto i 10 s). **Una cosa oltre la lettera del compito, da leggere per prima: spostare i waypoint non bastava, `Path` ora cerca sui pezzi di componente di ogni cella.**
 
