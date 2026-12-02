@@ -36,6 +36,73 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO PathGM: …», «SGO 
 
 ## Risultati
 
+### T42 (agente locale, 2 dicembre 2026)
+
+**Fatto**: i punti 1-4, in due commit (`SGO MapGM: …`, `SGO PathGM: …` con gli spec). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e gadget di prova temporanei, tolti. `Init` di SGO in tutto circa **1,7 s su Isthmus** e 0,5 s su Death Valley (sotto i 10 s). **Una cosa oltre la lettera del compito, da leggere per prima: spostare i waypoint non bastava, `Path` ora cerca sui pezzi di componente di ogni cella.**
+
+**Perché**: con la sonda sul codice di T41 tutte le varianti di posizione lasciavano `hov` di Isthmus con 5-6 coppie su 19 oltre 1,3 (fino a 2,4). Nei casi cattivi un solo tratto fra due celle vicine (256 elmo) costava all'engine fino a 4700: la componente è la stessa, ma dentro quelle celle è divisa in pezzi che si toccano solo passando lontano. A* sulle celle credeva di poter passare.
+
+**Varianti provate** (Isthmus, frame 1, 20 coppie a caso per classe; lunghezza seguita / percorso diretto: media · massimo · coppie oltre 1,3). Le coppie sono di un generatore mio, non quelle di T41: la prima riga è il codice di T41 rimisurato su di esse.
+
+| ricerca sulle **celle** (T41) | veh (14) | bot (13) | hov (19) |
+| --- | --- | --- | --- |
+| centro della cella (T41) | 1,070 · 1,15 · 0 | 1,070 · 1,14 · 0 | 1,314 · 2,44 · 6 |
+| (a) quadretto vicino alla linea prima → cella dopo | 1,060 · 1,15 · 0 | 1,060 · 1,15 · 0 | 1,313 · 2,42 · 6 |
+| (c) centro del tratto attraversato sul bordo | 1,047 · 1,11 · 0 | 1,047 · 1,11 · 0 | 1,296 · 2,33 · 6 |
+| punto sul bordo tirato sulla retta, margine 0 quadretti | 1,038 · 1,10 · 0 | 1,041 · 1,12 · 0 | 1,288 · 2,37 · 5 |
+| lo stesso, margine 3 | 1,037 · 1,09 · 0 | 1,037 · 1,12 · 0 | 1,288 · 2,36 · 5 |
+| lo stesso, margine 6 | 1,036 · 1,09 · 0 | 1,037 · 1,11 · 0 | 1,291 · 2,34 · 5 |
+| (b) margine 3, solo dove cambia direzione | 0,996 · 1,03 · 0 | 0,999 · 1,02 · 0 | 1,081 · 1,84 · 2 |
+
+| **scelta**: ricerca sui **pezzi**, punto tirato, margine 3 | veh | bot | hov |
+| --- | --- | --- | --- |
+| Isthmus, uno per cella | 1,032 · 1,06 · 0 | 1,033 · 1,09 · 0 | 1,038 · 1,08 · 0 |
+| Isthmus, solo svolte | 1,024 · 1,06 · 0 | 1,019 · 1,06 · 0 | 1,029 · 1,07 · 0 |
+| Death Valley, uno per cella | 1,030 · 1,08 · 0 | 1,034 · 1,10 · 0 | 1,044 · 1,22 · 0 |
+| Death Valley, solo svolte | 1,022 · 1,07 · 0 | 1,026 · 1,08 · 0 | 1,028 · 1,13 · 0 |
+
+Obiettivo raggiunto: media 1,02-1,04, **nessun caso oltre 1,3**. Un solo tratto su circa 1950 (uno per cella) non arriva entro 64 elmo (Isthmus `bot`).
+
+**Codice**
+- `MapGM`, nell'`Init`, dentro la passata di T39: i **pezzi** (quadretti che passano e si toccano per un lato senza uscire dalla cella), numerati cella per cella, il più grande per primo. `CLASS.CELL`, `COMP`, `SPOT` (quadretto più vicino al centro), `FIRST_NODE`, `PARTS`, `PORTALS[a][b]` (tratti di bordo dove ci sono tutti e due), `NEAR` (passi dritti, poi diagonali attraverso un pezzo di lato). `RUNS` ora tiene i tratti dei pezzi dopo il primo (al posto di quelli delle componenti dopo la principale). Nuova `PartAt(mtype, x, z)`.
+- `PointIn` (punto 2): solo letture di `SPOT`, nessuna chiamata all'engine; stesso risultato della ricerca a forza dello spec di T41. Via la spirale.
+- `PathGM:AStar(NEAR, from, to, COSTS, CELL)`: **firma cambiata**, è un A* su un grafo qualsiasi (nodi = celle se `CELL` è nil), senza più chiamate a `LinkedBy`. `Dijkstra` e `ControlAM` invariati.
+- `PathGM:Path(..., OUT, COSTS, turnsOnly)`: A* sui pezzi; il waypoint di una cella è il quadretto appena dentro il bordo da cui il percorso entra, nel punto tirato sulla retta fra i passaggi prima e dopo (4 giri), a 3 quadretti dai capi del tratto. `turnsOnly` (di default falso: uno per cella) tiene solo i waypoint che servono perché la spezzata passi entro 32 elmo da quelli tolti. `air` come prima.
+- **Lab** (punto 3): impronta di ogni unità `isFactory` di ogni team (`GetTeamUnitsByDefs`, con il facing), letta a ogni `Path` e `NearestFree`; i quadretti con il centro dentro non vanno bene; un waypoint di `Path` lì dentro si sposta sul quadretto libero più vicino della stessa cella (se c'è). Le def dei lab e i team si leggono nell'`Init`.
+
+**Spec**: `lx test` 3276 successi, 0 fallimenti, 1 pending di prima, nei due ordini (`.emmyrc.json` ripristinato). Nuovi, in `map_gm_spec.lua`: pezzi, `PartAt`, passi dritti e diagonali contro un flood dentro ogni cella (2 mappe a caso); sulle 4 mappe a caso ogni waypoint di `Path` sulla componente, in una cella collegata (`LinkedBy`) e in un pezzo a un passo dal precedente, anche con `turnsOnly`; A* sui pezzi lungo quanto il riferimento; una componente tagliata dentro una cella (il percorso ci gira intorno); `turnsOnly` su un rettilineo; `NearestFree` e `Path` con un lab finto (anche girato a est). `path_gm_spec.lua` adattato alla firma di `AStar`. `spec/support/sgo_ally.lua`: aggiunto `UnitDefs = {}`. Il file di spec di `MapGM` va da circa 12 a 24 s.
+
+**Controlli**: StyLua pulito; `luacheck` 1.2.0 0 warning e 0 errori; EmmyLua 0 errori e 0 warning nei file di SGO; `run_engine_tests.sh` `RESULT: ok`.
+
+**Partite** (SGO + STAI contro 2 BARb, 10 minuti, Isthmus e Death Valley v1.0.1; `[AI Loader] error lines: 0` in tutte e due). Dopo le partite solo annotazioni di tipo in `path_gm.lua`; rifatto l'avvio su Isthmus, senza errori.
+
+*Raggiungibilità* (frame 1; tutti e due / nessuno / solo noi / solo l'engine): Isthmus `veh` 14/6/0/0, `bot` 13/7/0/0, `hov` 19/1/0/0; Death Valley 19/1/0/0, 20/0/0/0, 19/1/0/0. Nessuna discordanza.
+
+*`Path`* (400 coppie a caso per classe, 10 ripetizioni, `GetTimerMicros`; media / massimo in ms, al frame 1; al minuto 5, con i lab, quasi uguali: massimo 0,93 e 0,32):
+
+| | veh | bot | hov | amp | spider | shp | sub |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Isthmus | 0,18 / 0,63 | 0,18 / **0,93** | 0,19 / 0,70 | 0,18 / 0,70 | 0,18 / 0,63 | 0,07 / 0,26 | 0,07 / 0,26 |
+| Death Valley | 0,10 / 0,32 | 0,09 / 0,26 | 0,09 / 0,21 | 0,08 / 0,25 | 0,08 / 0,27 | 0,02 / 0,03 | 0,02 / 0,03 |
+| pezzi (nodi) Isthmus | 4218 | 3927 | 5037 | 4690 | 1562 | 1175 | 1154 |
+
+Sotto 1 ms anche nel caso peggiore (T41: 3,7). Circa 0,5 kb a chiamata (comprese le coppie della sonda; `GetTeamUnitsByDefs` fa una tabella per team).
+
+*Minuto 5, 10 edifici* (3 lab e 7 mex su tutte e due le mappe; dalla partenza del team proprietario, `veh` e `bot`):
+
+| | `RequestPath` nil | `NearestFree` trovato | distanza dal centro / dall'impronta | `Path` dopo | waypoint su un lab | tempo `NearestFree` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Isthmus | 0/20 | 20/20, tutti fuori dall'impronta | lab 52 / 4, mex 36 / 4 | 20/20 | 0 | 0,06-0,12 ms |
+| Death Valley | 0/20 | 20/20, tutti fuori | lab 52 / 4, mex 36 / 4 | 20/20 | 0 | 0,05-0,12 ms |
+
+*`Init`*: `MapGM` 1675-1698 ms su Isthmus (T41 circa 1380), 490 ms su Death Valley (T39: 386); `PathGM` 0,4 ms. **Memoria**: ciò che resta di `passable` su Isthmus va da 3,2 a **15,4 MB** (misura con `collectgarbage` in una sonda): sono le tabelle `NEAR` e `PORTALS` dei circa 22 000 pezzi. `ControlAM` come in T41 (Isthmus turno più lungo 10,6 ms, media 0,565).
+
+**Domande**
+1. Vanno bene i 12 MB in più? Si possono ridurre (passi e tratti in stringhe o in liste piatte), al prezzo di codice meno leggibile.
+2. `LinkedBy` ora lo usano solo gli spec: lo tolgo?
+3. `NearestFree` intorno a un lab dà un quadretto a 4 elmo dall'impronta: il centro è fuori, ma un'unità larga ci sta sopra in parte. Serve un margine (per esempio mezza impronta dell'unità)?
+4. I lab sono quelli che il client host vede (`GetTeamUnitsByDefs` unsynced): nelle partite headless, da spettatore, tutti. Un lab nemico mai visto non viene evitato. Va bene?
+
 ### T41 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-8, in due commit (`SGO PathGM: …` con `MapGM` e gli spec, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonda e gadget di prova temporanei, tolti. `Init` di SGO in tutto circa 1,4 s su Isthmus (sotto i 10 s). **Da leggere per prime: la domanda 1 (i waypoint al centro della cella allungano il tragitto vero: in media del 6-24%, fino a 2,2 volte) e la 2 (`Path` fino a 3,7 ms su Isthmus per `PointIn`).**
