@@ -6,9 +6,8 @@ ControlAM = class(Module) --the places that count: the spots, the passages of th
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[]
 local LAND_BUILDERS = { "veh", "bot" } ---@type string[] the mtypes that can reach a height
 local SPOT_BUILDER = "amp" --the mtype of the builder that takes a spot, on land or in the water
---the length of a step between two cells, straight and diagonal: integers, 17 / 12 is the root of 2 but for 2 parts in 1000. The
---number of the buckets of the visit is one more than the longest step
-local STRAIGHT, DIAGONAL, BUCKETS = 12, 17, 18
+--the length of a step between two cells, straight and diagonal, as PathGM has them
+local STRAIGHT, DIAGONAL = 12, 17
 local FAN_REACH = 6 --cells to the ring where the ways that open around a cell are counted: 1536 elmos, the size of a base
 local FAN_MOST = 5 --ways: no cell has a better fan score
 local HEIGHT_REACH = 3 --cells around a cell that a height is compared to
@@ -39,7 +38,7 @@ function ControlAM:Init()
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
 	self.drawMtype = "bot" ---@type string
 	self:EchoDebug("ControlAM START")
-	self:resetVisit()
+	self:visits()
 	self:lines()
 	self:ring()
 	self:grounds()
@@ -558,93 +557,25 @@ function ControlAM:addSource(GROUND, i) --once, if it is in a network
 	end
 end
 
--- the visit of a ground: the shortest paths from some cells to all the others, with Dijkstra on buckets. The steps of a visit that
--- counts the diagonals as the straight ones would give paths in zigzag, as long as the straight one
+-- the visits of a ground: the shortest paths from some cells to all the others, with PathGM:Dijkstra. The steps of a visit
+-- that counts the diagonals as the straight ones would give paths in zigzag, as long as the straight one
 
-function ControlAM:resetVisit()
+function ControlAM:visits()
 	self.JUMPS = { self.ai.gridgm:NewDense(), self.ai.gridgm:NewDense() } ---@type table<integer, any> the paths of the diagonal steps, by their direction, of a ground
-	self.DISTANCE = {} ---@type table<integer, integer> index -> the length of the path, FAR if there is none
-	self.FROM = {} ---@type table<integer, integer> index -> the cell before in the path, 0 in the sources
-	self.order = {} ---@type table<integer, integer> the cells reached, the closest first
-	self.reached = 0 ---@type integer how many
-	self.BUCKETS, self.COUNTS = {}, {} ---@type table<integer, table<integer, integer>>, table<integer, integer> the cells to look at by their distance, in a circle
 	self.SINGLE = {} ---@type integer[] the source of the visit of countPaths
 	self.THROUGH = {} ---@type table<integer, integer> index -> the paths of this visit that go on from here
 	for i = 1, self.ai.gridgm.gridArea do
-		self.DISTANCE[i], self.FROM[i], self.THROUGH[i] = FAR, 0, 0
-	end
-	for slot = 0, BUCKETS - 1 do
-		self.BUCKETS[slot], self.COUNTS[slot] = {}, 0
-	end
-end
-
-function ControlAM:push(i, distance, from)
-	local slot = distance % BUCKETS ---@type integer
-	local count = self.COUNTS[slot] + 1
-	self.COUNTS[slot] = count
-	self.BUCKETS[slot][count] = i
-	self.DISTANCE[i], self.FROM[i] = distance, from
-end
-
-function ControlAM:visit(GROUND, SOURCES)
-	local DISTANCE, order = self.DISTANCE, self.order
-	for k = 1, self.reached do
-		DISTANCE[order[k]] = FAR
-	end
-	for _, i in ipairs(SOURCES) do
-		if DISTANCE[i] == FAR then --a source can be there twice
-			self:push(i, 0, 0)
-		end
-	end
-	local n, distance, empty = 0, 0, 0
-	while empty < BUCKETS do --no step is longer: after as many empty buckets in a row there is nothing
-		local before = n
-		n = self:lookBucket(GROUND, distance, n)
-		empty = n > before and 0 or empty + 1
-		distance = distance + 1
-	end
-	self.reached = n
-	return n
-end
-
-function ControlAM:lookBucket(GROUND, distance, n) --the cells at this distance, in order after the n-th; return the last
-	local slot = distance % BUCKETS ---@type integer
-	local bucket, count = self.BUCKETS[slot], self.COUNTS[slot]
-	local DISTANCE, order, LINKS = self.DISTANCE, self.order, GROUND.LINKS
-	local sideZ = self.ai.gridgm.gridSideZ
-	self.COUNTS[slot] = 0
-	for k = 1, count do
-		local i = bucket[k]
-		if DISTANCE[i] == distance then --not if a shorter path was found after
-			n = n + 1
-			order[n] = i
-			self:relax(i, LINKS[i], distance, sideZ)
-		end
-	end
-	return n
-end
-
-function ControlAM:relax(i, list, distance, sideZ)
-	local DISTANCE, FROM = self.DISTANCE, self.FROM
-	for k = 1, #list do
-		local j = list[k]
-		local step = j - i
-		local straight = step == 1 or step == -1 or step == sideZ or step == -sideZ
-		local next = distance + (straight and STRAIGHT or DIAGONAL)
-		if next < DISTANCE[j] then
-			self:push(j, next, i)
-		elseif next == DISTANCE[j] and i < FROM[j] then --of two paths as long, the one by the lowest index
-			FROM[j] = i
-		end
+		self.THROUGH[i] = 0
 	end
 end
 
 --the paths from a source to all the others: from the farthest cell back, each gives to the one before the paths that end
 --there or go on from there. A path crosses the cells between its ends
 function ControlAM:countPaths(GROUND, source)
+	local pathgm = self.ai.pathgm
 	self.SINGLE[1] = source
-	local n = self:visit(GROUND, self.SINGLE)
-	local order, FROM, THROUGH = self.order, self.FROM, self.THROUGH
+	local n = pathgm:Dijkstra(GROUND.LINKS, self.SINGLE)
+	local order, FROM, THROUGH = pathgm.ORDER, pathgm.FROM, self.THROUGH
 	local PASSAGE, IS_SOURCE = GROUND.PASSAGE.VALUES, GROUND.IS_SOURCE
 	for k = n, 2, -1 do
 		local i = order[k]
@@ -938,9 +869,10 @@ function ControlAM:makeDistances(GROUND, name)
 	end
 	local LAYER = GROUND[name]
 	LAYER:Clear()
-	for k = 1, self:visit(GROUND, self.ENTRIES) do
-		local i = self.order[k]
-		LAYER:Set(i, self.DISTANCE[i])
+	local pathgm = self.ai.pathgm
+	for k = 1, pathgm:Dijkstra(GROUND.LINKS, self.ENTRIES) do
+		local i = pathgm.ORDER[k]
+		LAYER:Set(i, pathgm.DISTANCE[i])
 	end
 end
 

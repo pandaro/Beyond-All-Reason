@@ -158,7 +158,8 @@ describe("SGO ControlAM", function()
 		return GROUP
 	end
 
-	local function load() -- ControlAM, on the world as it is
+	local function load() -- ControlAM, on the world as it is, with the PathGM of the global object
+		SgoAlly.add(world, "path_gm", "PathGM")
 		control = SgoAlly.add(world, "control_am", "ControlAM")
 	end
 
