@@ -222,6 +222,7 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 	local grid = self.ai.gridgm
 	self.squaresX, self.squaresZ = grid.elmoMapSizeX / SQUARE, grid.elmoMapSizeZ / SQUARE
 	self.cellSquares = grid.gridSize / SQUARE --on a side
+	self:spiral()
 	self.TERRAIN.PASSABLE = {} ---@type table<string, table> mtype -> dense layer, the part of the squares that pass
 	--mtype -> dense layer, the main component of the cell where enough of it passes (PASSABLE_FRACTION), 0 elsewhere
 	self.NETWORKS = {} ---@type table<string, table>
@@ -256,6 +257,7 @@ function MapGM:newClass(mtype, unitName) --how the example goes, from its moveDe
 	end
 	local moveDef = UnitDefs[defID].moveDef ---@type table smClass, maxSlope and depth as the engine uses them
 	local CLASS = { mtype = mtype, kind = KINDS[moveDef.smClass], maxSlope = moveDef.maxSlope, depth = moveDef.depth }
+	CLASS.defID = defID
 	CLASS.STOPS = self:stoppingTypes(moveDef.smClass)
 	CLASS.CELL_COMPONENTS = {} ---@type table<integer, number[]> index -> component, squares... of the cells with more than one
 	--index -> the runs of the components that are not the main one, for the same cells: a string, see BYTE
@@ -673,6 +675,10 @@ function MapGM:ComponentAt(mtype, x, z) --the number of the component of mtype o
 	local cellSquares = self.cellSquares
 	local qx, qz = math.floor(x / SQUARE), math.floor(z / SQUARE)
 	local i = grid:GridToIndex(math.floor(qx / cellSquares) + 1, math.floor(qz / cellSquares) + 1)
+	return self:squareComponent(CLASS, i, qx, qz)
+end
+
+function MapGM:squareComponent(CLASS, i, qx, qz) --of the square qx, qz (from 0) in the cell i, 0 if it does not pass
 	local main = self:mainOf(CLASS, i)
 	if main == 0 or not self:squarePasses(CLASS, qx, qz) then
 		return 0
@@ -681,6 +687,7 @@ function MapGM:ComponentAt(mtype, x, z) --the number of the component of mtype o
 	if not RUNS then
 		return main
 	end
+	local cellSquares = self.cellSquares
 	local row, column = qz % cellSquares, qx % cellSquares
 	for k = 1, #RUNS, 5 do
 		local runRow, from, to, high, low = string.byte(RUNS, k, k + 4)
@@ -769,6 +776,101 @@ function MapGM:Linked(mtype, i, j)
 	end
 	return self:throughSide(CLASS, i, grid:GridToIndex(nextX, Z), j)
 		or self:throughSide(CLASS, i, grid:GridToIndex(X, nextZ), j)
+end
+
+--the same for the component c: it crosses their border, or for a diagonal the borders with one of the cells on its sides
+function MapGM:LinkedBy(mtype, i, j, c)
+	local grid = self.ai.gridgm
+	local CLASS = self.CLASSES[mtype]
+	if not CLASS or not i or not j then
+		return false
+	end
+	local X, Z = grid:IndexToGrid(i)
+	local nextX, nextZ = grid:IndexToGrid(j)
+	if math.abs(nextX - X) > 1 or math.abs(nextZ - Z) > 1 or i == j then
+		return false
+	elseif CLASS.everywhere then
+		return c == 1
+	elseif X == nextX or Z == nextZ then
+		return self:crosses(CLASS, i, j, c)
+	end
+	local side, other = grid:GridToIndex(nextX, Z), grid:GridToIndex(X, nextZ)
+	return self:crosses(CLASS, i, side, c) and self:crosses(CLASS, side, j, c)
+		or self:crosses(CLASS, i, other, c) and self:crosses(CLASS, other, j, c)
+end
+
+function MapGM:crosses(CLASS, i, j, c) --the component c crosses the border of the cells i and j, next on X or Z
+	local first, MORE = self:border(CLASS, i, j)
+	return first == c or first ~= 0 and self:holds(MORE, c)
+end
+
+--x, z of the centre of the square of the component c in the cell i closest to the centre of the cell; nil if c is not
+--there. Of two squares as close, the one of the lower row, and then of the lower column
+function MapGM:PointIn(mtype, i, c)
+	local CLASS = self.CLASSES[mtype]
+	if not CLASS or not c or c <= 0 then
+		return
+	end
+	local X, Z = self.ai.gridgm:IndexToGrid(i)
+	local cellSquares = self.cellSquares
+	local left, top = (X - 1) * cellSquares, (Z - 1) * cellSquares
+	local SPIRAL = self.SPIRAL
+	if CLASS.everywhere then
+		if c == 1 then
+			return (left + SPIRAL[1] + 0.5) * SQUARE, (top + SPIRAL[2] + 0.5) * SQUARE
+		end
+		return
+	elseif self:mainOf(CLASS, i) ~= c then
+		return self:runPoint(CLASS, i, c, left, top)
+	end
+	for k = 1, #SPIRAL, 2 do
+		local qx, qz = left + SPIRAL[k], top + SPIRAL[k + 1]
+		if self:squareComponent(CLASS, i, qx, qz) == c then
+			return (qx + 0.5) * SQUARE, (qz + 0.5) * SQUARE
+		end
+	end
+end
+
+function MapGM:runPoint(CLASS, i, c, left, top) --the same for a component that is not the main one of the cell: from its runs
+	local LIST, RUNS = CLASS.CELL_COMPONENTS[i], CLASS.RUNS[i]
+	if not LIST then
+		return
+	end
+	local middle = self.cellSquares / 2 - 0.5 --the centre of the cell, in squares from its corner
+	local bestRow, bestColumn, least = nil, nil, math.huge ---@type integer?, integer?, number
+	for k = 1, #RUNS, 5 do
+		local row, from, to, high, low = string.byte(RUNS, k, k + 4)
+		if LIST[2 * (high * BYTE + low) + 1] == c then
+			local column = math.max(from, math.min(to, math.floor(middle)))
+			local distance = (row - middle) ^ 2 + (column - middle) ^ 2
+			if distance < least then
+				bestRow, bestColumn, least = row, column, distance
+			end
+		end
+	end
+	if bestRow then
+		return (left + bestColumn + 0.5) * SQUARE, (top + bestRow + 0.5) * SQUARE
+	end
+end
+
+function MapGM:spiral() --the squares of a cell from its centre out, see PointIn: X and Z from its corner, in a row
+	local cellSquares = self.cellSquares
+	local middle = cellSquares / 2 - 0.5
+	local ORDER = {} ---@type integer[] row * cellSquares + column
+	for n = 0, cellSquares * cellSquares - 1 do
+		ORDER[n + 1] = n
+	end
+	local function distance(n)
+		return (math.floor(n / cellSquares) - middle) ^ 2 + (n % cellSquares - middle) ^ 2
+	end
+	table.sort(ORDER, function(a, b)
+		local first, second = distance(a), distance(b)
+		return first < second or first == second and a < b
+	end)
+	self.SPIRAL = {} ---@type table<integer, number>
+	for k, n in ipairs(ORDER) do
+		self.SPIRAL[2 * k - 1], self.SPIRAL[2 * k] = n % cellSquares, math.floor(n / cellSquares)
+	end
 end
 
 -- RESOURCES

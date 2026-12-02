@@ -62,7 +62,7 @@ end
 
 -- world = { height(x, z) at the corners of the squares, wall(x, z), slope(x, z) of a square of 16 elmos (STEEP on a
 -- wall, FLAT elsewhere if not given), terrain(x, z) its type, TYPES[type] = its speeds, metals, geos, missing = name
--- of a unit the game does not have }
+-- of a unit the game does not have, blocked(x, z) true where a building stands }
 local function speedsOf(world, terrainType)
 	return world.TYPES and world.TYPES[terrainType] or ALL_SPEEDS
 end
@@ -87,6 +87,11 @@ local function newSpring(world, recorded)
 		end,
 		GetGroundNormal = function(x, z)
 			return 0, 1, 0, world.slope(x, z)
+		end,
+		TestMoveOrder = function(defID, x, y, z, dx, dy, dz, testTerrain, testObjects, centreOnly)
+			local CALL = { defID, x, y, z, dx, dy, dz, testTerrain, testObjects, centreOnly }
+			recorded.moveCalls[#recorded.moveCalls + 1] = CALL
+			return not (world.blocked and world.blocked(x, z))
 		end,
 		GetGroundInfo = function(x, z)
 			recorded.infoCalls = recorded.infoCalls + 1
@@ -211,7 +216,7 @@ end
 -- calls of TestBuildOrder and how many of GetGroundInfo.
 local function boot(world)
 	completed(world)
-	local recorded = { lines = {}, drawings = {}, buildCalls = {}, infoCalls = 0 }
+	local recorded = { lines = {}, drawings = {}, buildCalls = {}, moveCalls = {}, infoCalls = 0 }
 	local env = newEnv(world, recorded)
 	env.print = function(...)
 		recorded.lines[#recorded.lines + 1] = table.concat({ tostring((...)), select(2, ...) }, " ")
@@ -272,6 +277,25 @@ local function wallAndWater()
 		end,
 		wall = function(x)
 			return x > 512 and x < 768
+		end,
+	}
+end
+
+-- a ring of squares that do not pass around the squares from first to last, on both axes
+local function ring(first, last)
+	local function onRing(v)
+		return v == first - 1 or v == first or v == last + 1 or v == last + 2
+	end
+	local function within(v)
+		return v >= first - 1 and v <= last + 2
+	end
+	return {
+		height = function(x, z)
+			local vx, vz = x / 8, z / 8
+			if within(vx) and within(vz) and (onRing(vx) or onRing(vz)) then
+				return -100
+			end
+			return 10
 		end,
 	}
 end
@@ -672,25 +696,6 @@ describe("SGO MapGM", function()
 			assert.same({ 24 }, areas(mapgm, "amp"))
 		end)
 
-		-- a ring of squares that do not pass around the squares from first to last, on both axes
-		local function ring(first, last)
-			local function onRing(v)
-				return v == first - 1 or v == first or v == last + 1 or v == last + 2
-			end
-			local function within(v)
-				return v >= first - 1 and v <= last + 2
-			end
-			return {
-				height = function(x, z)
-					local vx, vz = x / 8, z / 8
-					if within(vx) and within(vz) and (onRing(vx) or onRing(vz)) then
-						return -100
-					end
-					return 10
-				end,
-			}
-		end
-
 		it(
 			"are all in a cell with a plateau and a valley: the main one is the largest, a square has its own",
 			function()
@@ -775,9 +780,14 @@ describe("SGO MapGM", function()
 		end)
 
 		it("are the ones of a flood on the squares with 4 neighbours, on maps made by chance", function()
+			local state = 99
+			local function nextSquare(n) --from 0 to n - 1
+				state = (state * 1103515245 + 12345) % 2147483648
+				return math.floor(state / 65536) % n
+			end
 			for seed = 1, 4 do
 				local world = completed(randomWorld(seed))
-				local mapgm, gridgm = boot(world)
+				local mapgm, gridgm, ai = boot(world)
 				local OUT = {}
 				for _, mtype in ipairs(MTYPES) do
 					local LABEL, labels = definedComponents(world, MOVEDEFS[mtype])
@@ -866,6 +876,74 @@ describe("SGO MapGM", function()
 									or shared(crossing(i, other), crossing(other, j))
 							end
 							assert.equal(linked, mapgm:Linked(mtype, i, j), mtype .. " " .. i .. " " .. j)
+							for label in pairs(CELLS[i] or {}) do
+								local by
+								if X == nextX or Z == nextZ then
+									by = crossing(i, j)[label] == true
+								else
+									local one, other = gridgm:GridToIndex(nextX, Z), gridgm:GridToIndex(X, nextZ)
+									by = crossing(i, one)[label] and crossing(one, j)[label]
+										or crossing(i, other)[label] and crossing(other, j)[label]
+										or false
+								end
+								assert.equal(by, mapgm:LinkedBy(mtype, i, j, label), mtype .. " " .. label)
+							end
+							assert.is_false(mapgm:LinkedBy(mtype, i, j, labels + 1))
+						end
+					end
+					-- the point of a component in a cell: its square closest to the centre, the lower row and column first
+					for i = 1, gridgm.gridArea do
+						local X, Z = gridgm:IndexToGrid(i)
+						for label in pairs(CELLS[i] or {}) do
+							local best, least = nil, math.huge
+							for row = 0, 31 do
+								for column = 0, 31 do
+									local qx, qz = (X - 1) * 32 + column, (Z - 1) * 32 + row
+									local distance = (row - 15.5) ^ 2 + (column - 15.5) ^ 2
+									if LABEL[qz * SQUARES_X + qx + 1] == label and distance < least then
+										best, least = { centre(qx), centre(qz) }, distance
+									end
+								end
+							end
+							assert.same(best, { mapgm:PointIn(mtype, i, label) })
+						end
+						assert.same({}, { mapgm:PointIn(mtype, i, labels + 1) })
+					end
+					-- paths between squares by chance: on the component of both, a cell after the other
+					local path = ai.pathgm
+					for _ = 1, 20 do
+						local x1, z1 = centre(nextSquare(SQUARES_X)), centre(nextSquare(SQUARES_Z))
+						local x2, z2 = centre(nextSquare(SQUARES_X)), centre(nextSquare(SQUARES_Z))
+						local label = mapgm:ComponentAt(mtype, x1, z1)
+						local count = path:Path(mtype, x1, z1, x2, z2, OUT)
+						if label > 0 and label == mapgm:ComponentAt(mtype, x2, z2) then
+							assert.equal(2 * count, #OUT)
+							assert.same({ x2, z2 }, { OUT[2 * count - 1], OUT[2 * count] })
+							local previous = gridgm:RawPosToIndex(x1, z1)
+							for k = 1, count do
+								local i = gridgm:RawPosToIndex(OUT[2 * k - 1], OUT[2 * k])
+								assert.equal(label, mapgm:ComponentAt(mtype, OUT[2 * k - 1], OUT[2 * k]))
+								assert.is_true(
+									i == previous and count == 1 or mapgm:LinkedBy(mtype, previous, i, label)
+								)
+								previous = i
+							end
+							local from, to = gridgm:RawPosToIndex(x1, z1), gridgm:RawPosToIndex(x2, z2)
+							local length = path:AStar(mtype, from, to, label)
+							local LINKS = {}
+							for i = 1, gridgm.gridArea do
+								LINKS[i] = {}
+								for _, j in ipairs(gridgm.NEIGHBOURS[i]) do
+									if mapgm:LinkedBy(mtype, i, j, label) then
+										LINKS[i][#LINKS[i] + 1] = j
+									end
+								end
+							end
+							path:Dijkstra(LINKS, { from })
+							assert.equal(path.DISTANCE[to], length)
+						else
+							assert.equal(0, count)
+							assert.same({}, OUT)
 						end
 					end
 				end
@@ -1126,6 +1204,81 @@ describe("SGO MapGM", function()
 			assert.equal(11, erased)
 			assert.equal(2 + 2, points)
 			assert.same({ 2, 12, 8, 12, 12, 20, 16, 20, 8, 8, 24 }, rectangles)
+		end)
+	end)
+end)
+
+describe("SGO PathGM on MapGM", function()
+	local OUT ---@type number[]
+
+	before_each(function()
+		OUT = { 9, 9, 9, 9, 9, 9, 9, 9, 9, 9 }
+	end)
+
+	it("is a global module", function()
+		local _, _, ai = boot({})
+
+		assert.same({ "PathGM", "global" }, { ai.pathgm:Name(), ai.pathgm:Scope() })
+		assert.equal(ai.global.pathgm, ai.pathgm)
+	end)
+
+	it("goes through a cell of the plateau on its valley, with a waypoint on the valley", function()
+		local mapgm, gridgm, ai = boot(ring(34, 61))
+		local i = gridgm:GridToIndex(2, 2)
+
+		assert.equal(2, mapgm:NetworkAt("veh", i))
+		assert.equal(2, ai.pathgm:Path("veh", 128, 384, 640, 384, OUT))
+		assert.same({ centre(47), centre(32), 640, 384 }, OUT)
+		assert.equal(1, mapgm:ComponentAt("veh", OUT[1], OUT[2]))
+		assert.same({ centre(47), centre(32) }, { mapgm:PointIn("veh", i, 1) })
+		assert.same({ centre(47), centre(47) }, { mapgm:PointIn("veh", i, 2) })
+	end)
+
+	it("gives no waypoint to another component, and one in the same cell", function()
+		local _, _, ai = boot(ring(34, 61))
+
+		assert.equal(0, ai.pathgm:Path("veh", 128, 384, centre(40), centre(40), OUT))
+		assert.same({}, OUT)
+		assert.equal(0, ai.pathgm:Path("shp", 128, 384, 640, 384, OUT))
+		assert.equal(1, ai.pathgm:Path("veh", 128, 384, 200, 300, OUT))
+		assert.same({ 200, 300 }, OUT)
+	end)
+
+	it("goes straight in the air, a waypoint for every cell", function()
+		local _, _, ai = boot({})
+
+		assert.equal(5, ai.pathgm:Path("air", 100, 100, 1400, 900, OUT))
+		assert.same({ 360, 260, 620, 420, 880, 580, 1140, 740, 1400, 900 }, OUT)
+	end)
+
+	describe("NearestFree", function()
+		-- a lab of 96 x 96 elmos at 640, 384
+		local function lab(world)
+			world.blocked = function(x, z)
+				return math.abs(x - 640) < 48 and math.abs(z - 384) < 48
+			end
+			return world
+		end
+
+		it("finds the closest free square around a building, as TestMoveOrder tells, within reach", function()
+			local _, _, ai, recorded = boot(lab({}))
+
+			assert.same({ centre(86), centre(48) }, { ai.pathgm:NearestFree("veh", 640, 384, nil, 256) })
+			assert.same({ 1, centre(86), 10, centre(48) }, { unpack(recorded.moveCalls[#recorded.moveCalls], 1, 4) })
+			assert.same({ true, true, true }, { unpack(recorded.moveCalls[#recorded.moveCalls], 8, 10) })
+			assert.is_nil(recorded.moveCalls[#recorded.moveCalls][5])
+			assert.same({}, { ai.pathgm:NearestFree("veh", 640, 384, nil, 40) })
+			assert.same({ 600, 300 }, { ai.pathgm:NearestFree("veh", 600, 300, 1, 40) })
+		end)
+
+		it("takes only a square of the component asked for", function()
+			local _, _, ai = boot(ring(34, 61))
+			local x, z = centre(36), centre(47)
+
+			assert.same({ centre(32), centre(47) }, { ai.pathgm:NearestFree("veh", x, z, 1, 256) })
+			assert.same({ x, z }, { ai.pathgm:NearestFree("veh", x, z, nil, 256) })
+			assert.same({ x, z }, { ai.pathgm:NearestFree("veh", x, z, 2, 256) })
+			assert.same({ centre(33), z }, { ai.pathgm:NearestFree("shp", x, z, nil, 256) }) --the trench is water
 		end)
 	end)
 end)
