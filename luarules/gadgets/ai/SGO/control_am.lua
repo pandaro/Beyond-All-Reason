@@ -2,7 +2,8 @@ shard_include("toolbox")
 
 ControlAM = class(Module) --the places that count: the spots, the passages of the ground, and who holds them
 
-local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[] of MapGM, but air: it has no passages
+--of MapGM, but air, that has no passages, and spider, that goes almost everywhere: no chokes
+local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[]
 local LAND_BUILDERS = { "veh", "bot" } ---@type string[] the mtypes that can reach a height
 local SPOT_BUILDER = "amp" --the mtype of the builder that takes a spot, on land or in the water
 --the length of a step between two cells, straight and diagonal: integers, 17 / 12 is the root of 2 but for 2 parts in 1000. The
@@ -195,7 +196,8 @@ function ControlAM:newGround(mtype)
 	return GROUND
 end
 
---a diagonal step does not pass between two cells that are both out of the networks
+--a step goes to a cell of the networks where MapGM links the two cells: a component crosses their border, or for a
+--diagonal the borders of a cell at the side
 function ControlAM:link(GROUND, i)
 	local near = self.ai.gridgm.NEIGHBOURS[i] ---@type integer[]
 	local list = {} ---@type integer[]
@@ -208,16 +210,7 @@ function ControlAM:link(GROUND, i)
 end
 
 function ControlAM:isStep(GROUND, i, j)
-	local grid, NETWORKS = self.ai.gridgm, GROUND.NETWORKS
-	if NETWORKS:Get(j) == 0 then
-		return false
-	end
-	local X, Z = grid:IndexToGrid(i)
-	local nextX, nextZ = grid:IndexToGrid(j)
-	if X == nextX or Z == nextZ then
-		return true
-	end
-	return NETWORKS:Get(grid:GridToIndex(X, nextZ)) > 0 or NETWORKS:Get(grid:GridToIndex(nextX, Z)) > 0
+	return GROUND.NETWORKS:Get(j) > 0 and self.ai.mapgm:Linked(GROUND.mtype, i, j)
 end
 
 -- the narrowness: the lines of the grid in 4 directions, and on each the runs of cells in a network, from side to side

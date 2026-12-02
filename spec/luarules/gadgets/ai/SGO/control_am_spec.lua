@@ -31,6 +31,8 @@ describe("SGO ControlAM", function()
 	local states ---@type table<table, string?> spot -> who has it
 	local sideX ---@type integer
 	local sideZ ---@type integer
+	local cuts ---@type table<string, boolean?> "mtype i j" -> true where MapGM does not link the cells i and j
+	local joins ---@type table<string, boolean?> "mtype i j" -> true where MapGM links them all the same
 
 	local function cell(X, Z)
 		return world.grid:GridToIndex(X, Z)
@@ -61,13 +63,32 @@ describe("SGO ControlAM", function()
 		world.ally.mapgm.NETWORKS[mtype] = NETWORKS
 	end
 
+	-- MapGM:Linked as the cells say: both in the networks, and for a diagonal one of the cells at the sides too
+	local function linked(_, mtype, i, j)
+		local NETWORKS = world.ally.mapgm.NETWORKS[mtype]
+		if cuts[mtype .. " " .. i .. " " .. j] or cuts[mtype .. " " .. j .. " " .. i] then
+			return false
+		elseif joins[mtype .. " " .. i .. " " .. j] or joins[mtype .. " " .. j .. " " .. i] then
+			return true
+		elseif NETWORKS:Get(i) == 0 or NETWORKS:Get(j) == 0 then
+			return false
+		end
+		local X, Z = world.grid:IndexToGrid(i)
+		local nextX, nextZ = world.grid:IndexToGrid(j)
+		if X == nextX or Z == nextZ then
+			return true
+		end
+		return NETWORKS:Get(cell(X, nextZ)) > 0 or NETWORKS:Get(cell(nextX, Z)) > 0
+	end
+
 	-- the world before ControlAM, with the same ground for every mtype
 	local function map(ROWS)
 		sideX, sideZ = #ROWS[1], #ROWS
 		enemyam, world = SgoAlly.new("enemy_am", "EnemyAM", sideX, sideZ)
-		territory, threat, states = {}, {}, {}
+		territory, threat, states, cuts, joins = {}, {}, {}, {}, {}
 		local ally = world.ally
 		local mapgm = ally.mapgm
+		mapgm.Linked = linked
 		mapgm.TERRAIN.LOWEST, mapgm.TERRAIN.HIGHEST = world.grid:NewDense(10), world.grid:NewDense(10)
 		mapgm.TERRAIN.PASSABLE, mapgm.NETWORKS = {}, {}
 		mapgm.EXAMPLES = EXAMPLES
@@ -605,19 +626,36 @@ describe("SGO ControlAM", function()
 			end
 		end)
 
-		it("goes between two walls in diagonal only if one of the cells at the sides is open", function()
-			map({ "..", ".#" })
+		it("steps only where MapGM links the cells, of the mtype", function()
+			map({ "..", ".." })
+			cuts["bot " .. cell(1, 2) .. " " .. cell(2, 1)] = true
 			start(OURS, 1, 2)
 			start(ENEMY, 2, 1)
 			make()
-			assert.equal(0, control:Passage(cell(1, 1), "bot"))
 			assert.equal(2, control.GROUNDS.bot.paths)
+			assert.same({ 1, 0 }, { control:Passage(cell(1, 1), "bot"), control:Passage(cell(2, 2), "bot") })
+			assert.equal(0, control:Passage(cell(1, 1), "veh"))
 
-			map({ "#.", ".#" })
+			map({ "..", ".." })
+			for _, pair in ipairs({ { cell(1, 2), cell(2, 1) }, { cell(1, 2), cell(1, 1) }, { cell(1, 2), cell(2, 2) } }) do
+				cuts["bot " .. pair[1] .. " " .. pair[2]] = true
+			end
 			start(OURS, 1, 2)
 			start(ENEMY, 2, 1)
 			make()
 			assert.equal(0, control.GROUNDS.bot.paths)
+			assert.equal(2, control.GROUNDS.veh.paths)
+		end)
+
+		it("does not step to a cell out of the networks, where MapGM links it all the same", function()
+			map({ "..", ".#" })
+			joins["bot " .. cell(1, 2) .. " " .. cell(2, 2)] = true
+			joins["bot " .. cell(2, 1) .. " " .. cell(2, 2)] = true
+			start(OURS, 1, 2)
+			start(ENEMY, 2, 1)
+			make()
+			assert.equal(2, control.GROUNDS.bot.paths)
+			assert.equal(0, control:Passage(cell(2, 2), "bot"))
 		end)
 
 		it("is by the lowest index when two paths are as long", function()
