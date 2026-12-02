@@ -59,6 +59,7 @@ function MapGM:Init()
 	--(shard_help_draw.lua, off by default) before the game starts, or /luarules reload after it
 	self.drawDebug = false ---@type boolean
 	self:EchoDebug("MapGM START")
+	self.EXAMPLES = MTYPE_EXAMPLES
 	self:terrain()
 	self:passable()
 	self:resources()

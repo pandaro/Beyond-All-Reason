@@ -261,6 +261,15 @@ describe("SGO under shard_null", function()
 		assert.equal("global", mapgm:Scope())
 		assert.equal(mapgm, ai.mapgm)
 		assert.equal(gridgm, ai.gridgm)
+		assert.same({ "armcv", "armck", "armbeaver", "armch", "armcs", "armacsub" }, {
+			mapgm.EXAMPLES.veh,
+			mapgm.EXAMPLES.bot,
+			mapgm.EXAMPLES.amp,
+			mapgm.EXAMPLES.hov,
+			mapgm.EXAMPLES.shp,
+			mapgm.EXAMPLES.sub,
+		})
+		assert.is_nil(mapgm.EXAMPLES.air)
 		assert.same({ "ArmyGM", "global" }, { ai.armygm:Name(), ai.armygm:Scope() })
 		assert.same({}, warnings(recorded.lines))
 	end)
@@ -269,7 +278,7 @@ describe("SGO under shard_null", function()
 		local _, _, ai, recorded = boot({})
 
 		local names = { "EnemyAM", "AlliesAM", "ThreatAM", "CoverAM", "TerritoryAM" }
-		for _, name in ipairs({ "BlobsAM", "EcoAM", "DamageAM", "ScoutedAM" }) do
+		for _, name in ipairs({ "BlobsAM", "EcoAM", "ControlAM", "DamageAM", "ScoutedAM" }) do
 			names[#names + 1] = name
 		end
 		for _, name in ipairs(names) do
@@ -277,7 +286,9 @@ describe("SGO under shard_null", function()
 			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
 			assert.equal(module, ai[string.lower(name)])
 		end
-		assert.same({ "EnemyAM", "AlliesAM", "ThreatAM", "BlobsAM", "EcoAM", "DamageAM", "ScoutedAM" }, ai.MScheduler)
+		local scheduled =
+			{ "EnemyAM", "AlliesAM", "ThreatAM", "BlobsAM", "EcoAM", "ControlAM", "DamageAM", "ScoutedAM" }
+		assert.same(scheduled, ai.MScheduler)
 		assert.same({}, warnings(recorded.lines))
 	end)
 end)
