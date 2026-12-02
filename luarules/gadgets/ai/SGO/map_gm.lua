@@ -3,17 +3,18 @@ shard_include("toolbox")
 MapGM = class(Module)
 
 local SAMPLE_STEP = 32 --elmos between two samples of the ground of a cell: about the narrowest building
-local PASSABLE_FRACTION = 0.5 --a cell is in a network of a mtype where more than this part of it is passable
+local PASSABLE_FRACTION = 0.5 --a cell is in the network of its main component where more than this part of it passes
 local MAX_METALS = 1024 --with more metal spots the map is a metal map, to simplify
 --elmos: two spots no farther than this are in the same group, and so are the spots linked by a chain of them.
 --CAUTION: not under the diagonal of a cell (363), or the spots of one cell could fall in two groups
 local SPOT_LINK = 512
 
-local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub", "air" }
+local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }
 local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; air has none, it passes everywhere
 	veh = "armcv",
 	bot = "armck",
 	amp = "armbeaver",
+	spider = "armspid",
 	hov = "armch",
 	shp = "armcs",
 	sub = "armacsub",
@@ -21,18 +22,7 @@ local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; a
 local BUILD_EXAMPLE = "armshltx" --the footprint of BUILDABLE: a T3 lab, 192 elmos wide, land only
 local BUILD_SUB_EXAMPLE = "armshltxuw" --the footprint of BUILDABLE_SUB: the T3 lab under water, as wide
 
---the points tried in a cell: X and Z from its centre, in cells
-local MOVE_OFFSETS = { --the centres of the 3 x 3 parts of the cell
-	{ -1 / 3, -1 / 3 },
-	{ -1 / 3, 0 },
-	{ -1 / 3, 1 / 3 },
-	{ 0, -1 / 3 },
-	{ 0, 0 },
-	{ 0, 1 / 3 },
-	{ 1 / 3, -1 / 3 },
-	{ 1 / 3, 0 },
-	{ 1 / 3, 1 / 3 },
-}
+--the points tried in a cell for BUILDABLE: X and Z from its centre, in cells
 local BUILD_OFFSETS = { --the centre and the centres of the quarters
 	{ 0, 0 },
 	{ -1 / 4, -1 / 4 },
@@ -71,10 +61,6 @@ function MapGM:Init()
 end
 
 -- points of a cell
-
-local function canMove(defID, x, y, z) --terrain only, the centre of the unit only
-	return Spring.TestMoveOrder(defID, x, y, z, nil, nil, nil, true, false, true)
-end
 
 local function canBuild(defID, x, y, z) --units and reclaimable features in the way do not count
 	return Spring.TestBuildOrder(defID, x, y, z, 0) ~= 0
@@ -148,22 +134,635 @@ function MapGM:cellGround(CELL) --the lowest and highest ground height and the s
 	return lowest, highest, steepest
 end
 
-function MapGM:passable() --the part of every cell where every mtype can go
-	local grid = self.ai.gridgm
-	self.TERRAIN.PASSABLE = {} ---@type table<string, table> mtype -> dense layer, from 0 to 1
-	local IDS = {}
-	for _, mtype in ipairs(MTYPES) do
-		local unitName = MTYPE_EXAMPLES[mtype]
-		self.TERRAIN.PASSABLE[mtype] = grid:NewDense(unitName and 0 or 1)
-		IDS[mtype] = unitName and self:exampleID(unitName)
+-- PASSABLE: the rule of the engine on its squares, and the components it makes for every mtype
+
+local SQUARE = 8 --elmos: the squares where the engine tells whether a unit can go (CMoveMath::GetPosSpeedMod)
+local SLOPE_SQUARE = 16 --elmos: the squares of its slope map and of its terrain types
+local TERRAIN_TYPES = 256 --of every map, from 0
+local GROUND, HOVER, SHIP = 1, 2, 3 --how a class goes
+local KINDS = { [0] = GROUND, [1] = GROUND, [2] = HOVER, [3] = SHIP } --by the smClass of a moveDef: Tank, KBot, Hover, Ship
+--a kept run is one number: row, first and last square in the cell (32 values each), and the place of its component in
+--the components of the cell (up to 512: the most a cell of 32 x 32 squares can have). CAUTION: 2^24 in all, the
+--largest integer that the engine's numbers hold; 3 bytes in the string of the runs of a cell
+local SLOTS = 512
+local BYTE = 256
+
+--CMoveMath::GetPosSpeedMod with the speed 0 or not: height is the highest corner of the square, slope the one of the slope map
+local function passes(CLASS, height, slope, terrainType)
+	local kind, can = CLASS.kind, nil
+	if kind == GROUND then
+		can = slope <= CLASS.maxSlope and -height <= CLASS.depth
+	elseif kind == HOVER then
+		can = height < 0 or slope <= CLASS.maxSlope
+	else
+		can = -height >= CLASS.depth
 	end
-	local POINTS = {}
-	for i = 1, grid.gridArea do
-		self:cellPoints(grid.CELLS[i], MOVE_OFFSETS, POINTS)
-		for mtype, defID in pairs(IDS) do
-			self.TERRAIN.PASSABLE[mtype]:Set(i, self:fraction(POINTS, canMove, defID))
+	return can and not (CLASS.STOPS and CLASS.STOPS[terrainType])
+end
+
+local function find(PARENT, node) --the root of the set of node, halving the path
+	local up = PARENT[node]
+	while up ~= node do
+		local upper = PARENT[up]
+		PARENT[node] = upper
+		node, up = upper, PARENT[upper]
+	end
+	return node
+end
+
+local function union(PARENT, root, other) --two roots: the newer goes under the older, so a root is the first node of its set
+	if root < other then
+		PARENT[other] = root
+		return root
+	end
+	PARENT[root] = other
+	return other
+end
+
+--sets of roots by index: FIRST[index] the first, MORE[index] the others in a list, each with a number in AMOUNT if given
+local function addRoot(PARENT, FIRST, MORE, index, root, AMOUNT, amount)
+	local first = FIRST[index]
+	if first == nil then
+		FIRST[index] = root
+		if AMOUNT then
+			AMOUNT[index] = amount
+		end
+		return
+	end
+	first = find(PARENT, first)
+	FIRST[index] = first
+	if first == root then
+		if AMOUNT then
+			AMOUNT[index] = AMOUNT[index] + amount
+		end
+		return
+	end
+	local LIST = MORE[index]
+	if not LIST then
+		LIST = {}
+		MORE[index] = LIST
+	end
+	local step = AMOUNT and 2 or 1
+	for k = 1, #LIST, step do
+		local other = find(PARENT, LIST[k])
+		LIST[k] = other
+		if other == root then
+			if AMOUNT then
+				LIST[k + 1] = LIST[k + 1] + amount
+			end
+			return
 		end
 	end
+	LIST[#LIST + 1] = root
+	if AMOUNT then
+		LIST[#LIST + 1] = amount
+	end
+end
+
+function MapGM:passable() --the squares where every mtype can go, and the components they make
+	local grid = self.ai.gridgm
+	self.squaresX, self.squaresZ = grid.elmoMapSizeX / SQUARE, grid.elmoMapSizeZ / SQUARE
+	self.cellSquares = grid.gridSize / SQUARE --on a side
+	self.TERRAIN.PASSABLE = {} ---@type table<string, table> mtype -> dense layer, the part of the squares that pass
+	--mtype -> dense layer, the main component of the cell where enough of it passes (PASSABLE_FRACTION), 0 elsewhere
+	self.NETWORKS = {} ---@type table<string, table>
+	--mtype -> AREA: number of the component -> its area in cells; METALS and GEOS: number -> its spots, nil if none
+	self.NETWORK_DATA = {} ---@type table<string, table>
+	self.CLASSES = {} ---@type table<string, table> mtype -> how it goes and where: nil if it goes nowhere
+	self.BYTES = {} ---@type integer[] the bytes of a string of runs, made once
+	local SCANNED = {}
+	for _, mtype in ipairs(MTYPES) do
+		local unitName = MTYPE_EXAMPLES[mtype]
+		local CLASS = unitName and self:newClass(mtype, unitName) or nil
+		if CLASS then
+			SCANNED[#SCANNED + 1] = CLASS
+		elseif not unitName then
+			CLASS = { mtype = mtype, everywhere = true }
+		end
+		self.CLASSES[mtype] = CLASS
+		self.TERRAIN.PASSABLE[mtype] = grid:NewDense(unitName and 0 or 1)
+		self.NETWORKS[mtype] = grid:NewDense(unitName and 0 or 1)
+		self.NETWORK_DATA[mtype] = { AREA = { unitName == nil and grid.gridArea or nil }, METALS = {}, GEOS = {} }
+	end
+	self:scanSquares(SCANNED)
+	for _, CLASS in ipairs(SCANNED) do
+		self:components(CLASS)
+	end
+end
+
+function MapGM:newClass(mtype, unitName) --how the example goes, from its moveDef as the engine has it; nil without it
+	local defID = self:exampleID(unitName)
+	if not defID then
+		return
+	end
+	local moveDef = UnitDefs[defID].moveDef ---@type table smClass, maxSlope and depth as the engine uses them
+	local CLASS = { mtype = mtype, kind = KINDS[moveDef.smClass], maxSlope = moveDef.maxSlope, depth = moveDef.depth }
+	CLASS.STOPS = self:stoppingTypes(moveDef.smClass)
+	CLASS.CELL_COMPONENTS = {} ---@type table<integer, number[]> index -> component, squares... of the cells with more than one
+	--index -> the runs of the components that are not the main one, for the same cells: a string, see SLOTS
+	CLASS.RUNS = {} ---@type table<integer, string>
+	--index -> a component that crosses its border with the next cell on X, 0 if none; and the others, if any
+	CLASS.CROSS_X, CLASS.MORE_X = self:zeros(), {}
+	CLASS.CROSS_Z, CLASS.MORE_Z = self:zeros(), {} --the same with the next cell on Z
+	CLASS.count = 0 --of its components
+	CLASS.FEW = {} ---@type table<integer, integer> index -> the main component of a cell with too little room for NETWORKS
+	return CLASS
+end
+
+function MapGM:zeros() --a new list of 0 for every cell
+	local LIST = {}
+	for i = 1, self.ai.gridgm.gridArea do
+		LIST[i] = 0
+	end
+	return LIST
+end
+
+function MapGM:stoppingTypes(smClass) --the terrain types where smClass has speed 0, nil if none: then no type is read
+	local STOPS
+	for terrainType = 0, TERRAIN_TYPES - 1 do
+		local _, _, _, tank, kbot, hover, ship = Spring.GetTerrainTypeData(terrainType)
+		local speed = smClass == 0 and tank or smClass == 1 and kbot or smClass == 2 and hover or ship
+		if speed <= 0 then
+			STOPS = STOPS or {}
+			STOPS[terrainType] = true
+		end
+	end
+	return STOPS
+end
+
+-- the scan: one pass on the rows of squares for every class, with the heights read once
+
+--a run is a stretch of passable squares in a row; the runs that touch on a side are in the same set of a union-find,
+--and a run that touches none of the row before begins a set
+function MapGM:newScan(CLASS)
+	CLASS.SCAN = {
+		PARENT = {}, --node -> its parent
+		AREA = {}, --node -> the squares counted with it
+		nodes = 0,
+		A = {}, --the first square of every run of the row
+		B = {}, --the last one
+		NODE = {}, --the root of the run when the row was joined
+		n = 0,
+		LAST_A = {}, --the same for the row before
+		LAST_B = {},
+		LAST_NODE = {},
+		lastN = 0,
+		CELL_NODE = {}, --index -> the roots in the cell and their squares
+		CELL_AREA = {},
+		CELL_MORE = {},
+		CROSS_X = {}, --index -> the roots across the borders
+		MORE_X = {},
+		CROSS_Z = {},
+		MORE_Z = {},
+		BAND = {}, --the runs of the row of cells being scanned: z, a, b, root...
+		bandN = 0,
+		RUNS = {}, --index -> place in the cell and root of the runs of a cell with more than one root after its row
+	}
+end
+
+function MapGM:scanSquares(CLASSES)
+	local getHeight, getNormal, getInfo = Spring.GetGroundHeight, Spring.GetGroundNormal, Spring.GetGroundInfo
+	local sideX, sideZ = self.squaresX, self.squaresZ
+	local TOP, BOTTOM, HEIGHTS, SLOPES, TYPES = {}, {}, {}, {}, {} --TOP and BOTTOM: the corners, by square from 0
+	local readTypes = false
+	for _, CLASS in ipairs(CLASSES) do
+		readTypes = readTypes or CLASS.STOPS ~= nil
+		self:newScan(CLASS)
+	end
+	for qx = 0, sideX do
+		TOP[qx] = getHeight(qx * SQUARE, 0)
+	end
+	for qz = 0, sideZ - 1 do
+		local z = (qz + 1) * SQUARE
+		for qx = 0, sideX do
+			BOTTOM[qx] = getHeight(qx * SQUARE, z)
+		end
+		local left = TOP[0] > BOTTOM[0] and TOP[0] or BOTTOM[0]
+		for qx = 0, sideX - 1 do
+			local top, bottom = TOP[qx + 1], BOTTOM[qx + 1]
+			local right = top > bottom and top or bottom
+			HEIGHTS[qx] = left > right and left or right
+			left = right
+		end
+		if qz % 2 == 0 then
+			local slopeZ = qz * SQUARE + SLOPE_SQUARE / 2
+			for qx = 0, sideX - 1, 2 do
+				local slopeX = qx * SQUARE + SLOPE_SQUARE / 2
+				local _, _, _, slope = getNormal(slopeX, slopeZ)
+				SLOPES[qx], SLOPES[qx + 1] = slope, slope
+				if readTypes then
+					local _, _, terrainType = getInfo(slopeX, slopeZ)
+					TYPES[qx], TYPES[qx + 1] = terrainType, terrainType
+				end
+			end
+		end
+		for _, CLASS in ipairs(CLASSES) do
+			self:rowRuns(CLASS, HEIGHTS, SLOPES, TYPES)
+			self:joinRow(CLASS, qz)
+		end
+		TOP, BOTTOM = BOTTOM, TOP
+	end
+end
+
+function MapGM:rowRuns(CLASS, HEIGHTS, SLOPES, TYPES) --the runs of a row in A and B
+	local SCAN = CLASS.SCAN
+	local A, B = SCAN.A, SCAN.B
+	local n, open = 0, false
+	local last = self.squaresX - 1
+	for qx = 0, last do
+		local can = passes(CLASS, HEIGHTS[qx], SLOPES[qx], TYPES[qx])
+		if can ~= open then
+			if can then
+				n = n + 1
+				A[n] = qx
+			else
+				B[n] = qx - 1
+			end
+			open = can
+		end
+	end
+	if open then
+		B[n] = last
+	end
+	SCAN.n = n
+end
+
+--join the runs of the row qz to the runs of the row before that share a side with them, and count them
+function MapGM:joinRow(CLASS, qz)
+	local SCAN, cellSquares = CLASS.SCAN, self.cellSquares
+	local PARENT, AREA = SCAN.PARENT, SCAN.AREA
+	local A, B, NODE = SCAN.A, SCAN.B, SCAN.NODE
+	local LAST_A, LAST_B, LAST_NODE, lastN = SCAN.LAST_A, SCAN.LAST_B, SCAN.LAST_NODE, SCAN.lastN
+	local cellBorder = qz > 0 and qz % cellSquares == 0
+	local first = 1 --the first run of the row before that can touch the run
+	for k = 1, SCAN.n do
+		local a, b = A[k], B[k]
+		while first <= lastN and LAST_B[first] < a do
+			first = first + 1
+		end
+		local node = nil
+		local j = first
+		while j <= lastN and LAST_A[j] <= b do
+			local root = find(PARENT, LAST_NODE[j])
+			if not node then
+				node = root
+			elseif root ~= node then
+				node = union(PARENT, node, root)
+			end
+			if cellBorder then
+				self:crossZ(SCAN, math.max(a, LAST_A[j]), math.min(b, LAST_B[j]), qz, node)
+			end
+			j = j + 1
+		end
+		if not node then
+			node = SCAN.nodes + 1
+			SCAN.nodes = node
+			PARENT[node] = node
+			AREA[node] = 0
+		end
+		NODE[k] = node
+		AREA[node] = AREA[node] + b - a + 1
+		self:countRun(SCAN, qz, a, b, node)
+	end
+	SCAN.A, SCAN.B, SCAN.NODE, SCAN.LAST_A, SCAN.LAST_B, SCAN.LAST_NODE = LAST_A, LAST_B, LAST_NODE, A, B, NODE
+	SCAN.lastN = SCAN.n
+	if qz % cellSquares == cellSquares - 1 then
+		self:endBand(SCAN, math.floor(qz / cellSquares) + 1)
+	end
+end
+
+function MapGM:countRun(SCAN, qz, a, b, node) --the squares of a run in its cells, the borders on X it crosses, the band
+	local grid = self.ai.gridgm
+	local cellSquares = self.cellSquares
+	local PARENT = SCAN.PARENT
+	local Z = math.floor(qz / cellSquares) + 1
+	for X = math.floor(a / cellSquares) + 1, math.floor(b / cellSquares) + 1 do
+		local i = grid:GridToIndex(X, Z)
+		local last = X * cellSquares - 1 --of the cell
+		local from, to = math.max(a, last - cellSquares + 1), math.min(b, last)
+		addRoot(PARENT, SCAN.CELL_NODE, SCAN.CELL_MORE, i, node, SCAN.CELL_AREA, to - from + 1)
+		if b > last then
+			addRoot(PARENT, SCAN.CROSS_X, SCAN.MORE_X, i, node)
+		end
+	end
+	local BAND, bandN = SCAN.BAND, SCAN.bandN
+	BAND[bandN + 1], BAND[bandN + 2], BAND[bandN + 3], BAND[bandN + 4] = qz, a, b, node
+	SCAN.bandN = bandN + 4
+end
+
+function MapGM:crossZ(SCAN, from, to, qz, node) --squares from, to of the row qz touch the row before: the borders on Z
+	local grid = self.ai.gridgm ---@type table
+	local cellSquares = self.cellSquares
+	local Z = qz / cellSquares --the cell before the border
+	for X = math.floor(from / cellSquares) + 1, math.floor(to / cellSquares) + 1 do
+		addRoot(SCAN.PARENT, SCAN.CROSS_Z, SCAN.MORE_Z, grid:GridToIndex(X, Z), node)
+	end
+end
+
+--at the end of a row of cells, the cells that have more than one root keep their runs; the roots can only join later
+function MapGM:endBand(SCAN, Z)
+	local grid = self.ai.gridgm
+	local cellSquares = self.cellSquares
+	local BAND, RUNS = SCAN.BAND, SCAN.RUNS
+	local top = (Z - 1) * cellSquares --the first row of the cell
+	for k = 1, SCAN.bandN, 4 do
+		local qz, a, b, node = BAND[k], BAND[k + 1], BAND[k + 2], BAND[k + 3]
+		for X = math.floor(a / cellSquares) + 1, math.floor(b / cellSquares) + 1 do
+			local i = grid:GridToIndex(X, Z)
+			if SCAN.CELL_MORE[i] and self:rootsIn(SCAN, i) > 1 then
+				local LIST = RUNS[i] or {}
+				RUNS[i] = LIST
+				local left = (X - 1) * cellSquares
+				local from, to = math.max(a, left) - left, math.min(b, left + cellSquares - 1) - left
+				LIST[#LIST + 1] = ((qz - top) * cellSquares + from) * cellSquares + to
+				LIST[#LIST + 1] = node
+			end
+		end
+	end
+	SCAN.bandN = 0
+end
+
+function MapGM:rootsIn(SCAN, i) --how many different roots the cell i has now
+	local PARENT, MORE = SCAN.PARENT, SCAN.CELL_MORE[i]
+	local first = find(PARENT, SCAN.CELL_NODE[i])
+	for k = 1, MORE and #MORE or 0, 2 do
+		if find(PARENT, MORE[k]) ~= first then
+			return 2
+		end
+	end
+	return 1
+end
+
+-- the components: numbered in the order of their first square, row after row
+
+function MapGM:components(CLASS)
+	local grid = self.ai.gridgm ---@type table
+	local SCAN = CLASS.SCAN
+	local PARENT, AREA = SCAN.PARENT, SCAN.AREA
+	local NUMBER, SQUARES = {}, {} --root -> number of the component; number -> squares
+	local count = 0
+	for node = 1, SCAN.nodes do
+		local root = find(PARENT, node)
+		if root == node then --the root is the first node of its set: numbered before the others
+			count = count + 1
+			NUMBER[node] = count
+			SQUARES[count] = 0
+		end
+		local n = NUMBER[root]
+		SQUARES[n] = SQUARES[n] + AREA[node]
+	end
+	CLASS.count = count
+	local cellArea = self.cellSquares * self.cellSquares
+	local AREAS = self.NETWORK_DATA[CLASS.mtype].AREA
+	for n = 1, count do
+		AREAS[n] = SQUARES[n] / cellArea
+	end
+	for i = 1, grid.gridArea do
+		if SCAN.CELL_NODE[i] then
+			self:cellComponents(CLASS, NUMBER, i)
+		end
+	end
+	for i = 1, grid.gridArea do
+		self:borderComponents(SCAN.CROSS_X, SCAN.MORE_X, CLASS.CROSS_X, CLASS.MORE_X, PARENT, NUMBER, i)
+		self:borderComponents(SCAN.CROSS_Z, SCAN.MORE_Z, CLASS.CROSS_Z, CLASS.MORE_Z, PARENT, NUMBER, i)
+	end
+	CLASS.SCAN = nil
+end
+
+function MapGM:cellComponents(CLASS, NUMBER, i) --the components of the cell i: PASSABLE, NETWORKS and, if more than one, the runs
+	local SCAN = CLASS.SCAN
+	local PARENT, MORE = SCAN.PARENT, SCAN.CELL_MORE[i]
+	local first, squares = NUMBER[find(PARENT, SCAN.CELL_NODE[i])], SCAN.CELL_AREA[i]
+	local LIST = nil ---@type number[]? component, squares...
+	for k = 1, MORE and #MORE or 0, 2 do
+		LIST = LIST or { first, squares }
+		self:addSquares(LIST, NUMBER[find(PARENT, MORE[k])], MORE[k + 1])
+	end
+	local main = first ---@type number
+	if LIST and #LIST > 2 then
+		self:sortPairs(LIST)
+		local most = 0 ---@type number
+		squares = 0
+		for m = 1, #LIST, 2 do
+			local area = LIST[m + 1] --[[@as number]]
+			squares = squares + area
+			if area > most then --the first of two as large is the lower number
+				main, most = LIST[m], area
+			end
+		end
+		CLASS.CELL_COMPONENTS[i] = LIST
+		CLASS.RUNS[i] = self:packRuns(SCAN.RUNS[i], LIST, PARENT, NUMBER, main)
+	elseif LIST then
+		squares = LIST[2]
+	end
+	self.TERRAIN.PASSABLE[CLASS.mtype]:Set(i, squares / (self.cellSquares * self.cellSquares))
+	if squares / (self.cellSquares * self.cellSquares) > PASSABLE_FRACTION then
+		self.NETWORKS[CLASS.mtype]:Set(i, main)
+	else
+		CLASS.FEW[i] = main
+	end
+end
+
+function MapGM:addSquares(LIST, n, squares) --to the component n in LIST, or a new pair at the end
+	for m = 1, #LIST, 2 do
+		if LIST[m] == n then
+			LIST[m + 1] = LIST[m + 1] + squares
+			return
+		end
+	end
+	LIST[#LIST + 1] = n
+	LIST[#LIST + 1] = squares
+end
+
+function MapGM:sortPairs(LIST) --a flat list of pairs in order of their first value; it is short
+	for m = 3, #LIST, 2 do
+		local key, value = LIST[m], LIST[m + 1]
+		local k = m - 2
+		while k >= 1 and LIST[k] > key do
+			LIST[k + 2], LIST[k + 3] = LIST[k], LIST[k + 1]
+			k = k - 2
+		end
+		LIST[k + 2], LIST[k + 3] = key, value
+	end
+end
+
+--the runs of a cell that are not of its main component, in a string, 3 bytes each: the place of the run in the cell
+--and the place of its component in LIST, see SLOTS
+function MapGM:packRuns(RUNS, LIST, PARENT, NUMBER, main)
+	local BYTES, count = self.BYTES, 0
+	for k = 1, #RUNS, 2 do
+		local n = NUMBER[find(PARENT, RUNS[k + 1])]
+		if n ~= main then
+			local slot = 0
+			while LIST[2 * slot + 1] ~= n do
+				slot = slot + 1
+			end
+			local packed = RUNS[k] * SLOTS + slot ---@type integer
+			BYTES[count + 1] = math.floor(packed / (BYTE * BYTE))
+			BYTES[count + 2] = math.floor(packed / BYTE) % BYTE
+			BYTES[count + 3] = packed % BYTE
+			count = count + 3
+		end
+	end
+	return string.char(unpack(BYTES, 1, count) --[[@as integer]])
+end
+
+function MapGM:borderComponents(FIRST, MORE, OUT_FIRST, OUT_MORE, PARENT, NUMBER, i)
+	if not FIRST[i] then
+		return
+	end
+	local first = NUMBER[find(PARENT, FIRST[i])]
+	OUT_FIRST[i] = first
+	local LIST = nil
+	for k = 1, MORE[i] and #MORE[i] or 0 do
+		local n = NUMBER[find(PARENT, MORE[i][k])]
+		if n ~= first and not (LIST and self:holds(LIST, n)) then
+			LIST = LIST or {}
+			LIST[#LIST + 1] = n
+		end
+	end
+	OUT_MORE[i] = LIST
+end
+
+function MapGM:holds(LIST, n)
+	for k = 1, LIST and #LIST or 0 do
+		if LIST[k] == n then
+			return true
+		end
+	end
+	return false
+end
+
+-- reading the components
+
+function MapGM:squarePasses(CLASS, qx, qz) --the rule on the square qx, qz (from 0), read from the engine as the scan does
+	local getHeight = Spring.GetGroundHeight
+	local x, z = qx * SQUARE, qz * SQUARE
+	local height =
+		math.max(getHeight(x, z), getHeight(x + SQUARE, z), getHeight(x, z + SQUARE), getHeight(x + SQUARE, z + SQUARE))
+	local slopeX = math.floor(qx / 2) * SLOPE_SQUARE + SLOPE_SQUARE / 2
+	local slopeZ = math.floor(qz / 2) * SLOPE_SQUARE + SLOPE_SQUARE / 2
+	local _, _, _, slope = Spring.GetGroundNormal(slopeX, slopeZ)
+	local terrainType = nil
+	if CLASS.STOPS then
+		terrainType = select(3, Spring.GetGroundInfo(slopeX, slopeZ))
+	end
+	return passes(CLASS, height, slope, terrainType)
+end
+
+function MapGM:ComponentAt(mtype, x, z) --the number of the component of mtype on the square of x, z; 0 if it does not pass
+	local grid = self.ai.gridgm
+	local CLASS = self.CLASSES[mtype]
+	if not CLASS or x < 0 or z < 0 or x >= grid.elmoMapSizeX or z >= grid.elmoMapSizeZ then
+		return 0
+	elseif CLASS.everywhere then
+		return 1
+	end
+	local cellSquares = self.cellSquares
+	local qx, qz = math.floor(x / SQUARE), math.floor(z / SQUARE)
+	local i = grid:GridToIndex(math.floor(qx / cellSquares) + 1, math.floor(qz / cellSquares) + 1)
+	local main = self:mainOf(CLASS, i)
+	if main == 0 or not self:squarePasses(CLASS, qx, qz) then
+		return 0
+	end
+	local RUNS = CLASS.RUNS[i]
+	if not RUNS then
+		return main
+	end
+	local row, column = qz % cellSquares, qx % cellSquares
+	for k = 1, #RUNS, 3 do
+		local high, middle, low = string.byte(RUNS, k, k + 2)
+		local packed = (high * BYTE + middle) * BYTE + low
+		local slot = packed % SLOTS
+		local place = (packed - slot) / SLOTS
+		local to = place % cellSquares
+		local from = (place - to) / cellSquares % cellSquares
+		local runRow = math.floor(place / (cellSquares * cellSquares))
+		if runRow > row then
+			break
+		elseif runRow == row and from <= column and column <= to then
+			return CLASS.CELL_COMPONENTS[i][2 * slot + 1]
+		end
+	end
+	return main
+end
+
+function MapGM:mainOf(CLASS, i) --the largest component in the cell i, 0 if none
+	local main = self.NETWORKS[CLASS.mtype]:Get(i)
+	return main > 0 and main or CLASS.FEW[i] or 0
+end
+
+function MapGM:Reachable(mtype, x1, z1, x2, z2) --true if mtype can go from x1, z1 to x2, z2, terrain only
+	local component = self:ComponentAt(mtype, x1, z1)
+	return component > 0 and component == self:ComponentAt(mtype, x2, z2)
+end
+
+function MapGM:ComponentsIn(mtype, i, OUT) --the components of mtype in the cell i, in OUT: component, squares...; their count
+	local CLASS = self.CLASSES[mtype]
+	local LIST = CLASS and CLASS.CELL_COMPONENTS and CLASS.CELL_COMPONENTS[i]
+	local count = 0 ---@type number
+	if LIST then
+		for k = 1, #LIST do
+			OUT[k] = LIST[k]
+		end
+		count = #LIST / 2
+	elseif CLASS and self:mainOf(CLASS, i) > 0 then
+		local cellArea = self.cellSquares * self.cellSquares
+		OUT[1], OUT[2] = self:mainOf(CLASS, i), self.TERRAIN.PASSABLE[mtype]:Get(i) * cellArea
+		count = 1
+	end
+	for k = #OUT, 2 * count + 1, -1 do
+		OUT[k] = nil
+	end
+	return count
+end
+
+function MapGM:border(CLASS, i, j) --the components that cross the border of the cells i and j, next on X or Z: first or 0, MORE
+	local grid = self.ai.gridgm
+	local X, Z = grid:IndexToGrid(i)
+	local nextX, nextZ = grid:IndexToGrid(j)
+	local low = nextX + nextZ < X + Z and j or i
+	if X ~= nextX then
+		return CLASS.CROSS_X[low], CLASS.MORE_X[low]
+	end
+	return CLASS.CROSS_Z[low], CLASS.MORE_Z[low]
+end
+
+function MapGM:throughSide(CLASS, i, side, j) --a component crosses the border of i with side and of side with j
+	local first, MORE = self:border(CLASS, i, side)
+	local otherFirst, OTHER_MORE = self:border(CLASS, side, j)
+	if first == 0 or otherFirst == 0 then
+		return false
+	elseif first == otherFirst or self:holds(OTHER_MORE, first) then
+		return true
+	end
+	for k = 1, MORE and #MORE or 0 do
+		if MORE[k] == otherFirst or self:holds(OTHER_MORE, MORE[k]) then
+			return true
+		end
+	end
+	return false
+end
+
+--cells next to each other: true if a component crosses their border; for a diagonal, the same component crosses the
+--borders with one of the two cells on its sides
+function MapGM:Linked(mtype, i, j)
+	local grid = self.ai.gridgm
+	local CLASS = self.CLASSES[mtype]
+	if not CLASS or not i or not j then
+		return false
+	end
+	local X, Z = grid:IndexToGrid(i)
+	local nextX, nextZ = grid:IndexToGrid(j)
+	if math.abs(nextX - X) > 1 or math.abs(nextZ - Z) > 1 or i == j then
+		return false
+	elseif CLASS.everywhere then
+		return true
+	elseif X == nextX or Z == nextZ then
+		return self:border(CLASS, i, j) ~= 0
+	end
+	return self:throughSide(CLASS, i, grid:GridToIndex(nextX, Z), j)
+		or self:throughSide(CLASS, i, grid:GridToIndex(X, nextZ), j)
 end
 
 -- RESOURCES
@@ -311,55 +910,46 @@ function MapGM:middleOf(SPOTS) --a new position, the average of SPOTS, on the gr
 	return POS
 end
 
-function MapGM:appendSpots(LIST, SPOTS)
-	for _, spot in ipairs(SPOTS) do
-		LIST[#LIST + 1] = spot
-	end
-end
+-- NETWORKS: the components with the spots on their squares
 
--- NETWORKS
-
-function MapGM:networks() --where every mtype can go without leaving its cells
-	self.NETWORKS = {} ---@type table<string, table> mtype -> dense layer, the number of the network or 0
-	self.NETWORK_DATA = {} ---@type table<string, table[]> mtype -> number of the network -> its data
+function MapGM:networks()
 	for _, mtype in ipairs(MTYPES) do
-		self:floodNetworks(mtype)
 		self:networkSpots(mtype)
-		self:EchoDebug(mtype, "networks", #self.NETWORK_DATA[mtype])
+		local CLASS = self.CLASSES[mtype]
+		local components = #self.NETWORK_DATA[mtype].AREA
+		self:EchoDebug(mtype, "components", components, "cells with more than one", self:countMixed(CLASS))
 	end
 end
 
-function MapGM:floodNetworks(mtype) --number the networks of a mtype, in order of their lowest cell
-	local grid = self.ai.gridgm
-	local PASSABLE = self.TERRAIN.PASSABLE[mtype]
-	local function accept(i)
-		return PASSABLE:Get(i) > PASSABLE_FRACTION
+function MapGM:countMixed(CLASS)
+	local count = 0
+	for _ in pairs(CLASS and CLASS.CELL_COMPONENTS or {}) do
+		count = count + 1
 	end
-	local LAYER, DATA = grid:NewDense(), {}
-	for n, cells in ipairs(grid:Regions(accept)) do
-		DATA[n] = { area = #cells, METALS = {}, GEOS = {} } --area in cells
-		for _, i in ipairs(cells) do
-			LAYER:Set(i, n)
-		end
-	end
-	self.NETWORKS[mtype] = LAYER
-	self.NETWORK_DATA[mtype] = DATA
+	return count
 end
 
-function MapGM:networkSpots(mtype) --give every network of a mtype the spots of its cells
+function MapGM:networkSpots(mtype) --give the components of a mtype the spots on their squares, in the order of the cells
 	local DATA = self.NETWORK_DATA[mtype]
 	for _, i in ipairs(self.RESOURCES.LIST) do
-		local n = self:NetworkAt(mtype, i)
+		local CELL = self.RESOURCES:Get(i)
+		self:componentSpots(DATA.METALS, mtype, CELL.METALS)
+		self:componentSpots(DATA.GEOS, mtype, CELL.GEOS)
+	end
+end
+
+function MapGM:componentSpots(BY_COMPONENT, mtype, SPOTS)
+	for _, spot in ipairs(SPOTS) do
+		local n = self:ComponentAt(mtype, spot.x, spot.z)
 		if n > 0 then
-			local network = DATA[n] ---@type table
-			local CELL = self.RESOURCES:Get(i)
-			self:appendSpots(network.METALS, CELL.METALS)
-			self:appendSpots(network.GEOS, CELL.GEOS)
+			local LIST = BY_COMPONENT[n] or {}
+			BY_COMPONENT[n] = LIST
+			LIST[#LIST + 1] = spot
 		end
 	end
 end
 
-function MapGM:NetworkAt(mtype, i) --the number of the network of mtype in the cell i, 0 if none
+function MapGM:NetworkAt(mtype, i) --the main component of mtype in the cell i, 0 if none
 	local LAYER = self.NETWORKS[mtype]
 	return LAYER and LAYER:Get(i) or 0
 end
@@ -420,7 +1010,7 @@ local CYCLE = { --the colours of the groups and of the networks, in turn
 local CHANNEL_SPOTS = 1
 local CHANNEL_BUILDABLE = 2
 local CHANNEL_BUILDABLE_SUB = 3
---plus the place of the mtype in MTYPES: 4 veh ... 10 air. CAUTION: the keys of the widget reach 9, air is one network
+--plus the place of the mtype in MTYPES: 4 veh ... 11 air. CAUTION: the keys of the widget reach 9, air is one network
 local CHANNEL_NETWORKS = 3
 
 function MapGM:DrawDebug()

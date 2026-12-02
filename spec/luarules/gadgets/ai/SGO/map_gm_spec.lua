@@ -4,59 +4,48 @@
 -- environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
--- 6 cells along X, 4 along Z
+-- 6 cells along X, 4 along Z; 192 x 128 squares of 8 elmos, 32 x 32 in a cell
 local ELMO_X, ELMO_Z = 1536, 1024
+local SQUARES_X, SQUARES_Z = ELMO_X / 8, ELMO_Z / 8
+local FLAT, STEEP = 0.05, 0.75 --slopes: every class passes on the first, only the spiders on the second
 
--- the ID of every example unit, and where it can go: the ground height at the point, and whether there is a wall
+-- the ID of every example unit, and its moveDef as the engine gives it: smClass 0 Tank, 1 KBot, 2 Hover, 3 Ship
 local EXAMPLES = {
-	armcv = {
-		id = 1,
-		go = function(y, wall)
-			return y >= 0 and not wall
-		end,
-	},
-	armck = {
-		id = 2,
-		go = function(y, wall)
-			return y >= 0 and not wall
-		end,
-	},
-	armbeaver = {
-		id = 3,
-		go = function(_, wall)
-			return not wall
-		end,
-	},
-	armch = {
-		id = 4,
-		go = function(_, wall)
-			return not wall
-		end,
-	},
-	armcs = {
-		id = 5,
-		go = function(y)
-			return y < -8
-		end,
-	},
-	armacsub = {
-		id = 6,
-		go = function(y)
-			return y < -15
-		end,
-	},
+	armcv = { id = 1, moveDef = { smClass = 0, maxSlope = 0.109, depth = 20 } },
+	armck = { id = 2, moveDef = { smClass = 1, maxSlope = 0.412, depth = 20 } },
+	armbeaver = { id = 3, moveDef = { smClass = 0, maxSlope = 0.412, depth = 5000 } },
+	armspid = { id = 9, moveDef = { smClass = 1, maxSlope = 1, depth = 20 } },
+	armch = { id = 4, moveDef = { smClass = 2, maxSlope = 0.161, depth = 1000000 } },
+	armcs = { id = 5, moveDef = { smClass = 3, maxSlope = 1, depth = 8 } },
+	armacsub = { id = 6, moveDef = { smClass = 3, maxSlope = 1, depth = 15 } },
 	armshltx = { id = 7 },
 	armshltxuw = { id = 8 },
 }
+local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub" }
+local MOVEDEFS = { --mtype -> moveDef of its example
+	veh = EXAMPLES.armcv.moveDef,
+	bot = EXAMPLES.armck.moveDef,
+	amp = EXAMPLES.armbeaver.moveDef,
+	spider = EXAMPLES.armspid.moveDef,
+	hov = EXAMPLES.armch.moveDef,
+	shp = EXAMPLES.armcs.moveDef,
+	sub = EXAMPLES.armacsub.moveDef,
+}
+local ALL_SPEEDS = { 1, 1, 1, 1 } --of a terrain type: Tank, KBot, Hover, Ship
 
--- the footprint of the two labs in squares of 8, as in UnitDefs; not in the array part, so ArmyGM sees no unit
-local function labDefs()
-	return setmetatable({}, {
-		__index = {
-			[7] = { xsize = 24, zsize = 24 },
-			[8] = { xsize = 24, zsize = 24 },
-		},
-	})
+-- the footprint of the two labs in squares of 8 and the moveDefs, as in UnitDefs; not in the array part, so ArmyGM
+-- sees no unit
+local function unitDefs()
+	local DEFS = {
+		[7] = { xsize = 24, zsize = 24 },
+		[8] = { xsize = 24, zsize = 24 },
+	}
+	for _, example in pairs(EXAMPLES) do
+		if example.moveDef then
+			DEFS[example.id] = { moveDef = example.moveDef }
+		end
+	end
+	return setmetatable({}, { __index = DEFS })
 end
 
 local function flat()
@@ -67,12 +56,18 @@ local function never()
 	return false
 end
 
--- world = { height(x, z), wall(x, z), metals, geos, missing = name of a unit the game does not have }
-local function newSpring(world, testMoveCalls, buildCalls)
-	local byID = {}
-	for _, example in pairs(EXAMPLES) do
-		byID[example.id] = example
-	end
+local function plain()
+	return 0
+end
+
+-- world = { height(x, z) at the corners of the squares, wall(x, z), slope(x, z) of a square of 16 elmos (STEEP on a
+-- wall, FLAT elsewhere if not given), terrain(x, z) its type, TYPES[type] = its speeds, metals, geos, missing = name
+-- of a unit the game does not have }
+local function speedsOf(world, terrainType)
+	return world.TYPES and world.TYPES[terrainType] or ALL_SPEEDS
+end
+
+local function newSpring(world, recorded)
 	return {
 		GetGaiaTeamID = function()
 			return 1
@@ -87,20 +82,27 @@ local function newSpring(world, testMoveCalls, buildCalls)
 			local n = string.match(name, "^mex_metal(%d+)$")
 			return n and tonumber(n) * 100
 		end,
-		GetGroundNormal = function(x, z)
-			return 0, 1, 0, world.wall(x, z) and 0.75 or 0.25
+		GetGroundHeight = function(x, z)
+			return world.height(x, z)
 		end,
-		TestMoveOrder = function(defID, x, y, z, _, _, _, testTerrain, testObjects, centerOnly)
-			testMoveCalls[#testMoveCalls + 1] = { testTerrain, testObjects, centerOnly }
-			assert.equal(world.height(x, z), y)
-			return byID[defID].go(y, world.wall(x, z))
+		GetGroundNormal = function(x, z)
+			return 0, 1, 0, world.slope(x, z)
+		end,
+		GetGroundInfo = function(x, z)
+			recorded.infoCalls = recorded.infoCalls + 1
+			return math.floor(x / 16), math.floor(z / 16), world.terrain(x, z)
+		end,
+		GetTerrainTypeData = function(terrainType)
+			assert.is_true(terrainType >= 0 and terrainType <= 255)
+			local SPEEDS = speedsOf(world, terrainType)
+			return terrainType, "type", 1, SPEEDS[1], SPEEDS[2], SPEEDS[3], SPEEDS[4]
 		end,
 		-- the corners of a footprint of 192 elmos must be in the map and off the walls: on land for armshltx, at
 		-- least 30 deep for armshltxuw
 		TestBuildOrder = function(defID, x, _, z)
 			local under = defID == EXAMPLES.armshltxuw.id
 			assert.is_true(under or defID == EXAMPLES.armshltx.id)
-			buildCalls[#buildCalls + 1] = { defID, x, z }
+			recorded.buildCalls[#recorded.buildCalls + 1] = { defID, x, z }
 			for _, dx in ipairs({ -96, 96 }) do
 				for _, dz in ipairs({ -96, 96 }) do
 					local cornerX, cornerZ = x + dx, z + dz
@@ -157,10 +159,10 @@ end
 
 -- The environment SGO runs in: its own require finds the AIs under luarules/gadgets/ai and runs every file in the
 -- environment; the null map and game of shard_null get what SGO calls on them.
-local function newEnv(world, drawings, testMoveCalls, buildCalls)
+local function newEnv(world, recorded)
 	local env = SpecEnv.new({
-		Spring = newSpring(world, testMoveCalls, buildCalls),
-		UnitDefs = labDefs(),
+		Spring = newSpring(world, recorded),
+		UnitDefs = unitDefs(),
 		FeatureDefs = {},
 	})
 	env.game_engine = {
@@ -172,7 +174,7 @@ local function newEnv(world, drawings, testMoveCalls, buildCalls)
 			}
 		end,
 	}
-	local extras = newExtras(world, drawings)
+	local extras = newExtras(world, recorded.drawings)
 	local loaded = {}
 	env.package = { path = "luarules/gadgets/ai/?.lua", loaded = loaded }
 	env.require = function(name)
@@ -194,13 +196,22 @@ local function newEnv(world, drawings, testMoveCalls, buildCalls)
 	return env
 end
 
--- Boots SGO on the world; returns the MapGM, the GridGM, the AI and what was recorded: the lines, the drawings and
--- the last arguments of every TestMoveOrder.
-local function boot(world)
+local function completed(world)
 	world.height = world.height or flat
 	world.wall = world.wall or never
-	local recorded = { lines = {}, drawings = {}, testMoveCalls = {}, buildCalls = {} }
-	local env = newEnv(world, recorded.drawings, recorded.testMoveCalls, recorded.buildCalls)
+	world.slope = world.slope or function(x, z)
+		return world.wall(x, z) and STEEP or FLAT
+	end
+	world.terrain = world.terrain or plain
+	return world
+end
+
+-- Boots SGO on the world; returns the MapGM, the GridGM, the AI and what was recorded: the lines, the drawings, the
+-- calls of TestBuildOrder and how many of GetGroundInfo.
+local function boot(world)
+	completed(world)
+	local recorded = { lines = {}, drawings = {}, buildCalls = {}, infoCalls = 0 }
+	local env = newEnv(world, recorded)
 	env.print = function(...)
 		recorded.lines[#recorded.lines + 1] = table.concat({ tostring((...)), select(2, ...) }, " ")
 	end
@@ -228,26 +239,141 @@ local function count(layer)
 	return counts
 end
 
-local function areas(mapgm, mtype)
+local function areas(mapgm, mtype) --of the components, in cells
 	local list = {}
-	for n, network in ipairs(mapgm.NETWORK_DATA[mtype]) do
-		list[n] = network.area
+	for n, area in ipairs(mapgm.NETWORK_DATA[mtype].AREA) do
+		list[n] = area
 	end
 	return list
+end
+
+local function centre(q) --of the square q, in elmos
+	return q * 8 + 4
+end
+
+-- the passable part of the cells of the row Z = 1, from X = 1 to 6, as a string of digits from 0 to 9
+local function firstRow(mapgm, gridgm, mtype)
+	local digits = {}
+	for X = 1, 6 do
+		digits[X] = tostring(math.floor(mapgm.TERRAIN.PASSABLE[mtype]:Get(gridgm:GridToIndex(X, 1)) * 9 + 0.5))
+	end
+	return table.concat(digits)
 end
 
 -- columns 1 and 2 land, column 3 a wall, column 4 land, columns 5 and 6 water 100 deep
 local function wallAndWater()
 	return {
 		height = function(x)
-			if x > 1024 then
+			if x >= 1024 then
 				return -100
 			end
-			return x > 512 and x <= 768 and 500 or 10
+			return x > 512 and x < 768 and 500 or 10
 		end,
 		wall = function(x)
-			return x > 512 and x <= 768
+			return x > 512 and x < 768
 		end,
+	}
+end
+
+-- the definition: the rule of the engine on a square, and the components of the squares that pass, with 4 neighbours,
+-- numbered from the first square row after row
+local function definedPasses(world, moveDef, qx, qz)
+	local height = -math.huge
+	for _, corner in ipairs({ { 0, 0 }, { 8, 0 }, { 0, 8 }, { 8, 8 } }) do
+		height = math.max(height, world.height(qx * 8 + corner[1], qz * 8 + corner[2]))
+	end
+	local x, z = math.floor(qx / 2) * 16 + 8, math.floor(qz / 2) * 16 + 8
+	if speedsOf(world, world.terrain(x, z))[moveDef.smClass + 1] <= 0 then
+		return false
+	end
+	local slope = world.slope(x, z)
+	if moveDef.smClass <= 1 then
+		return slope <= moveDef.maxSlope and -height <= moveDef.depth
+	elseif moveDef.smClass == 2 then
+		return height < 0 or slope <= moveDef.maxSlope
+	end
+	return -height >= moveDef.depth
+end
+
+local function definedComponents(world, moveDef) --LABEL[qz * SQUARES_X + qx + 1], 0 where it does not pass; count
+	local LABEL = {} ---@type table<integer, integer>
+	local count = 0
+	for qz = 0, SQUARES_Z - 1 do
+		for qx = 0, SQUARES_X - 1 do
+			LABEL[qz * SQUARES_X + qx + 1] = definedPasses(world, moveDef, qx, qz) and -1 or 0
+		end
+	end
+	for start = 1, SQUARES_X * SQUARES_Z do
+		if LABEL[start] == -1 then
+			count = count + 1
+			LABEL[start] = count
+			local queue = { start } ---@type number[]
+			local head = 1
+			while head <= #queue do
+				local k = queue[head]
+				head = head + 1
+				local qx = (k - 1) % SQUARES_X
+				local NEXT = {
+					qx > 0 and k - 1 or nil,
+					qx < SQUARES_X - 1 and k + 1 or nil,
+					k > SQUARES_X and k - SQUARES_X or nil,
+					k + SQUARES_X <= SQUARES_X * SQUARES_Z and k + SQUARES_X or nil,
+				}
+				for m = 1, 4 do
+					local near = NEXT[m]
+					if near and LABEL[near] == -1 then
+						LABEL[near] = count
+						queue[#queue + 1] = near
+					end
+				end
+			end
+		end
+	end
+	return LABEL, count
+end
+
+-- a map made by chance from seed: heights and slopes in patches of 4 squares with some single changes, and on half of
+-- the maps a terrain type where Tanks and Hovers do not go
+local function randomWorld(seed)
+	local state = seed
+	local function nextValue(n) --from 1 to n
+		state = (state * 1103515245 + 12345) % 2147483648
+		return math.floor(state / 65536) % n + 1
+	end
+	local HEIGHTS, SLOPES, TYPES = { 12, 3, -9, -16, -25, -120 }, { 0.02, 0.12, 0.15, 0.3, 0.5, 0.95 }, {}
+	local CORNER, PATCH_SLOPE = {}, {}
+	for vz = 0, SQUARES_Z do
+		for vx = 0, SQUARES_X do
+			local k = vz * (SQUARES_X + 1) + vx
+			if vx % 4 == 0 and vz % 4 == 0 or nextValue(5) == 1 then
+				CORNER[k] = HEIGHTS[nextValue(#HEIGHTS)]
+			else
+				CORNER[k] = CORNER[(vz - vz % 4) * (SQUARES_X + 1) + vx - vx % 4]
+			end
+		end
+	end
+	for sz = 0, SQUARES_Z / 2 - 1 do
+		for sx = 0, SQUARES_X / 2 - 1 do
+			local k = sz * SQUARES_X / 2 + sx
+			if sx % 2 == 0 and sz % 2 == 0 or nextValue(3) == 1 then
+				PATCH_SLOPE[k] = SLOPES[nextValue(#SLOPES)]
+			else
+				PATCH_SLOPE[k] = PATCH_SLOPE[(sz - sz % 2) * SQUARES_X / 2 + sx - sx % 2]
+			end
+			TYPES[k] = seed % 2 == 0 and nextValue(4) == 1 and 1 or 0
+		end
+	end
+	return {
+		height = function(x, z)
+			return CORNER[(z / 8) * (SQUARES_X + 1) + x / 8]
+		end,
+		slope = function(x, z)
+			return PATCH_SLOPE[math.floor(z / 16) * SQUARES_X / 2 + math.floor(x / 16)]
+		end,
+		terrain = function(x, z)
+			return TYPES[math.floor(z / 16) * SQUARES_X / 2 + math.floor(x / 16)]
+		end,
+		TYPES = { [1] = { 0, 1, 0, 1 } },
 	}
 end
 
@@ -261,10 +387,11 @@ describe("SGO under shard_null", function()
 		assert.equal("global", mapgm:Scope())
 		assert.equal(mapgm, ai.mapgm)
 		assert.equal(gridgm, ai.gridgm)
-		assert.same({ "armcv", "armck", "armbeaver", "armch", "armcs", "armacsub" }, {
+		assert.same({ "armcv", "armck", "armbeaver", "armspid", "armch", "armcs", "armacsub" }, {
 			mapgm.EXAMPLES.veh,
 			mapgm.EXAMPLES.bot,
 			mapgm.EXAMPLES.amp,
+			mapgm.EXAMPLES.spider,
 			mapgm.EXAMPLES.hov,
 			mapgm.EXAMPLES.shp,
 			mapgm.EXAMPLES.sub,
@@ -303,7 +430,7 @@ describe("SGO MapGM", function()
 			assert.same({ 10, 10 }, { TERRAIN.LOWEST:Get(land), TERRAIN.HIGHEST:Get(land) })
 			assert.same({ -100, -100 }, { TERRAIN.LOWEST:Get(water), TERRAIN.HIGHEST:Get(water) })
 			assert.same({ 0, 0, 100 }, { TERRAIN.DEPTH:Get(land), TERRAIN.DEPTH:Get(wall), TERRAIN.DEPTH:Get(water) })
-			assert.same({ 0.25, 0.75 }, { TERRAIN.SLOPE:Get(land), TERRAIN.SLOPE:Get(wall) })
+			assert.same({ FLAT, STEEP }, { TERRAIN.SLOPE:Get(land), TERRAIN.SLOPE:Get(wall) })
 		end)
 
 		it("finds a hill under one sample of a cell, and the shore of a cell half in water", function()
@@ -325,48 +452,128 @@ describe("SGO MapGM", function()
 				TERRAIN.DEPTH:Get(shore),
 			})
 		end)
+	end)
 
-		it("measures the passable part of a cell on 9 points, terrain and centre only", function()
-			-- the wall covers the first of the three columns of points of the cells with X = 3
-			local mapgm, gridgm, _, recorded = boot({
+	describe("passable", function()
+		it("is by the slope of the square of 16 elmos and the maxSlope; water saves only hovers", function()
+			local SLOPES = { 0.3, 0.9, FLAT, 0.9, 0.15, 0.109 } --by column of cells; the last one as steep as veh goes
+			local mapgm, gridgm = boot({
+				height = function(x)
+					if x >= 768 and x <= 1024 then
+						return -100
+					end
+					return x >= 256 and x < 512 and 0 or 10 --a hover needs water under 0
+				end,
+				slope = function(x)
+					return SLOPES[math.floor(x / 256) + 1]
+				end,
+			})
+
+			assert.equal("009009", firstRow(mapgm, gridgm, "veh"))
+			assert.equal("909099", firstRow(mapgm, gridgm, "bot"))
+			assert.equal("909099", firstRow(mapgm, gridgm, "amp"))
+			assert.equal("999099", firstRow(mapgm, gridgm, "spider"))
+			assert.equal("009999", firstRow(mapgm, gridgm, "hov"))
+			assert.equal("000900", firstRow(mapgm, gridgm, "shp"))
+			assert.equal("000900", firstRow(mapgm, gridgm, "sub"))
+			assert.equal("999999", firstRow(mapgm, gridgm, "air"))
+		end)
+
+		it("is by the depth of the highest corner of the square: as deep as depth passes, for a ship too", function()
+			local HEIGHTS = { 10, -10, -15, -20, -21, -100 } --by column of cells; a corner on a border takes the deeper
+			local mapgm, gridgm = boot({
+				height = function(x)
+					return HEIGHTS[math.min(6, math.floor(x / 256) + 1)]
+				end,
+			})
+
+			for _, mtype in ipairs({ "veh", "bot", "spider" }) do
+				assert.equal("999900", firstRow(mapgm, gridgm, mtype), mtype)
+			end
+			assert.equal("999999", firstRow(mapgm, gridgm, "amp"))
+			assert.equal("999999", firstRow(mapgm, gridgm, "hov"))
+			assert.equal("099999", firstRow(mapgm, gridgm, "shp"))
+			assert.equal("009999", firstRow(mapgm, gridgm, "sub"))
+		end)
+
+		it("is the exact part of the squares of the cell", function()
+			-- the wall covers 6 squares of 16 elmos, 12 of the 32 columns of squares of the cells with X = 3
+			local mapgm, gridgm = boot({
 				wall = function(x)
 					return x > 512 and x < 612
 				end,
 			})
 			local PASSABLE = mapgm.TERRAIN.PASSABLE
 
-			assert.near(6 / 9, PASSABLE.veh:Get(gridgm:GridToIndex(3, 2)), 1e-9)
+			assert.equal(20 / 32, PASSABLE.veh:Get(gridgm:GridToIndex(3, 2)))
 			assert.equal(1, PASSABLE.veh:Get(gridgm:GridToIndex(2, 2)))
+			assert.equal(1, PASSABLE.spider:Get(gridgm:GridToIndex(3, 2)))
 			assert.equal(0, PASSABLE.shp:Get(gridgm:GridToIndex(3, 2)))
 			assert.equal(1, PASSABLE.air:Get(gridgm:GridToIndex(3, 2)))
-			assert.equal(9 * 6 * 24, #recorded.testMoveCalls)
-			assert.same({ true, false, true }, recorded.testMoveCalls[1])
 		end)
 
-		it("tries every one of the 3 x 3 parts of a cell once", function()
-			for partX = 0, 2 do
-				for partZ = 0, 2 do
-					local x1, z1 = partX * 85 + 20, partZ * 85 + 20
-					local mapgm = boot({
-						wall = function(x, z)
-							return x > x1 and x < x1 + 45 and z > z1 and z < z1 + 45
-						end,
-					})
-					assert.near(8 / 9, mapgm.TERRAIN.PASSABLE.veh:Get(1), 1e-9)
-				end
+		it("makes land of the 4 squares around a corner out of the water", function()
+			local mapgm, gridgm = boot({
+				height = function(x, z)
+					return x == 512 and z == 512 and 5 or -100
+				end,
+			})
+			local corner = { gridgm:GridToIndex(2, 2), gridgm:GridToIndex(3, 2), gridgm:GridToIndex(2, 3) }
+			corner[4] = gridgm:GridToIndex(3, 3)
+
+			for _, i in ipairs(corner) do
+				assert.equal(1023 / 1024, mapgm.TERRAIN.PASSABLE.shp:Get(i))
+				assert.equal(1 / 1024, mapgm.TERRAIN.PASSABLE.veh:Get(i))
+				assert.equal(0, mapgm:NetworkAt("veh", i)) --too little of it passes
 			end
+			local OUT = {}
+			assert.equal(1, mapgm:ComponentsIn("veh", corner[4], OUT))
+			assert.same({ 1, 1 }, OUT)
+			assert.equal(1, mapgm:ComponentAt("veh", centre(63), centre(63)))
+			assert.equal(1, mapgm:ComponentAt("veh", centre(64), centre(64)))
+			assert.equal(0, mapgm:ComponentAt("veh", centre(65), centre(64)))
+			assert.same({ 4 / 1024 }, areas(mapgm, "veh"))
+			assert.is_true(mapgm:Linked("veh", corner[1], corner[2]))
+			assert.is_true(mapgm:Linked("veh", corner[1], corner[4]))
+			assert.is_true(mapgm:Linked("veh", corner[2], corner[3]))
+			assert.is_false(mapgm:Linked("veh", gridgm:GridToIndex(1, 2), corner[1]))
+		end)
+
+		it("stops where the terrain type has speed 0 for the class, and reads the types only then", function()
+			local function typed(TYPES)
+				return {
+					terrain = function(x)
+						return x < 256 and 7 or 0
+					end,
+					TYPES = TYPES,
+				}
+			end
+			local mapgm, gridgm, _, recorded = boot(typed({ [7] = { 0, 1, 1, 1 } }))
+
+			assert.equal("099999", firstRow(mapgm, gridgm, "veh"))
+			assert.equal("099999", firstRow(mapgm, gridgm, "amp"))
+			assert.equal("999999", firstRow(mapgm, gridgm, "bot"))
+			assert.equal("999999", firstRow(mapgm, gridgm, "hov"))
+			assert.equal(96 * 64, recorded.infoCalls) --once for every square of 16 elmos
+			assert.same({ 20 }, areas(mapgm, "veh"))
+			assert.equal(0, mapgm:ComponentAt("veh", 100, 100))
+			assert.equal(1, mapgm:ComponentAt("bot", 100, 100))
+
+			local _, _, _, again = boot(typed({ [7] = { 1, 1, 1, 1 } }))
+			assert.equal(0, again.infoCalls)
 		end)
 	end)
 
-	describe("networks", function()
+	describe("components", function()
 		it(
-			"splits the land at a wall, the water is for ships and subs, hovers and amphibious cross the shore",
+			"split the land at a wall; ships and subs are in the water, hovers and amphibious cross the shore",
 			function()
 				local mapgm = boot(wallAndWater())
 
 				assert.same({ 8, 4 }, areas(mapgm, "veh"))
 				assert.same({ 8, 4 }, areas(mapgm, "bot"))
 				assert.same({ 8, 12 }, areas(mapgm, "amp"))
+				assert.same({ 16 }, areas(mapgm, "spider"))
 				assert.same({ 8, 12 }, areas(mapgm, "hov"))
 				assert.same({ 8 }, areas(mapgm, "shp"))
 				assert.same({ 8 }, areas(mapgm, "sub"))
@@ -374,7 +581,7 @@ describe("SGO MapGM", function()
 			end
 		)
 
-		it("tells the network of a cell, 0 where there is none", function()
+		it("give the main component of a cell where more than half of it passes, 0 elsewhere", function()
 			local mapgm, gridgm = boot(wallAndWater())
 
 			assert.equal(1, mapgm:NetworkAt("veh", gridgm:GridToIndex(2, 4)))
@@ -382,24 +589,172 @@ describe("SGO MapGM", function()
 			assert.equal(2, mapgm:NetworkAt("veh", gridgm:GridToIndex(4, 1)))
 			assert.equal(0, mapgm:NetworkAt("veh", gridgm:GridToIndex(5, 1)))
 			assert.equal(1, mapgm:NetworkAt("shp", gridgm:GridToIndex(5, 1)))
+			assert.equal(1, mapgm:NetworkAt("spider", gridgm:GridToIndex(3, 2)))
 			assert.equal(1, mapgm:NetworkAt("air", gridgm:GridToIndex(3, 2)))
 			assert.equal(0, mapgm:NetworkAt("none", 1))
 			assert.equal(0, mapgm:NetworkAt("veh", nil))
 		end)
 
-		it("takes a cell passable for more than half of its points, and not one under", function()
-			local function wallUpTo(limit)
-				return {
-					wall = function(x)
-						return x > 512 and x < limit
-					end,
-				}
+		-- the trench is the last column of squares of the cells with X = 1, all the way down: the 9 points of a cell
+		-- do not see it. The ramp is its first square, out of the water
+		local function trench(ramp)
+			return {
+				height = function(x, z)
+					if (x == 248 or x == 256) and not (ramp and x == 256 and z == 0) then
+						return -100
+					end
+					return 10
+				end,
+			}
+		end
+
+		it("are apart across a trench of one square on the border of two cells", function()
+			local mapgm, gridgm = boot(trench(false))
+			local function cell(X, Z)
+				return gridgm:GridToIndex(X, Z)
 			end
-			assert.same({ 24 }, areas(boot(wallUpTo(612)), "veh")) --6 points of 9
-			assert.same({ 8, 12 }, areas(boot(wallUpTo(662)), "veh")) --3 points of 9
+
+			assert.same({ (4 * 1024 - 128) / 1024, 20 }, areas(mapgm, "veh"))
+			assert.same({ 1, 2, 0 }, {
+				mapgm:ComponentAt("veh", 100, 100),
+				mapgm:ComponentAt("veh", 300, 100),
+				mapgm:ComponentAt("veh", 252, 100),
+			})
+			assert.is_false(mapgm:Reachable("veh", 100, 100, 300, 1000))
+			assert.is_true(mapgm:Reachable("veh", 100, 100, 200, 1000))
+			assert.is_false(mapgm:Linked("veh", cell(1, 1), cell(2, 1)))
+			assert.is_true(mapgm:Linked("veh", cell(1, 1), cell(1, 2)))
+			assert.is_false(mapgm:Linked("veh", cell(1, 1), cell(2, 2)))
+			assert.same({ 24 }, areas(mapgm, "amp"))
+			assert.same({ 24 }, areas(mapgm, "hov"))
+			assert.same({ 128 / 1024 }, areas(mapgm, "shp"))
+			assert.is_true(mapgm:Linked("shp", cell(1, 1), cell(1, 2)))
+			assert.is_false(mapgm:Linked("shp", cell(1, 1), cell(2, 1)))
 		end)
 
-		it("gives a network the metal and geo spots of its cells", function()
+		it("are joined by a ramp of one square", function()
+			local mapgm, gridgm = boot(trench(true))
+			local function cell(X, Z)
+				return gridgm:GridToIndex(X, Z)
+			end
+
+			assert.same({ 24 - 127 / 1024 }, areas(mapgm, "veh"))
+			assert.equal(1, mapgm:ComponentAt("veh", 252, 4))
+			assert.equal(0, mapgm:ComponentAt("veh", 252, 12))
+			assert.is_true(mapgm:Reachable("veh", 100, 100, 300, 1000))
+			assert.is_true(mapgm:Linked("veh", cell(1, 1), cell(2, 1)))
+			assert.is_false(mapgm:Linked("veh", cell(1, 2), cell(2, 2)))
+			assert.is_true(mapgm:Linked("veh", cell(1, 2), cell(2, 1)))
+		end)
+
+		it("are not joined by squares that touch only by a corner", function()
+			-- the corners with 40 < X + Z < 44, in squares, are deep: the squares with X + Z = 41 do not pass, and the
+			-- ones on its two sides touch only by their corners
+			local mapgm = boot({
+				height = function(x, z)
+					local sum = (x + z) / 8
+					return sum > 40 and sum < 44 and -100 or 10
+				end,
+			})
+			local inside = 0
+			for sum = 0, 40 do
+				inside = inside + sum + 1
+			end
+
+			assert.same({ inside / 1024, (SQUARES_X * SQUARES_Z - inside - 42) / 1024 }, areas(mapgm, "veh"))
+			assert.same({ 1, 0, 2 }, {
+				mapgm:ComponentAt("veh", centre(20), centre(20)),
+				mapgm:ComponentAt("veh", centre(20), centre(21)),
+				mapgm:ComponentAt("veh", centre(21), centre(21)),
+			})
+			assert.is_false(mapgm:Reachable("veh", centre(20), centre(20), centre(21), centre(21)))
+			assert.same({ 24 }, areas(mapgm, "amp"))
+		end)
+
+		-- a ring of squares that do not pass around the squares from first to last, on both axes
+		local function ring(first, last)
+			local function onRing(v)
+				return v == first - 1 or v == first or v == last + 1 or v == last + 2
+			end
+			local function within(v)
+				return v >= first - 1 and v <= last + 2
+			end
+			return {
+				height = function(x, z)
+					local vx, vz = x / 8, z / 8
+					if within(vx) and within(vz) and (onRing(vx) or onRing(vz)) then
+						return -100
+					end
+					return 10
+				end,
+			}
+		end
+
+		it(
+			"are all in a cell with a plateau and a valley: the main one is the largest, a square has its own",
+			function()
+				local world = ring(40, 47)
+				local plateau = { x = centre(44), y = 10, z = centre(44) }
+				world.metals = { plateau, { x = 100, y = 10, z = 100 } }
+				local mapgm, gridgm = boot(world)
+				local i = gridgm:GridToIndex(2, 2)
+				local OUT = { 9, 9, 9, 9, 9, 9 }
+
+				assert.same({ 24 - 100 / 1024, 64 / 1024 }, areas(mapgm, "veh"))
+				assert.equal(1, mapgm:NetworkAt("veh", i))
+				assert.equal(988 / 1024, mapgm.TERRAIN.PASSABLE.veh:Get(i))
+				assert.same({ 2, 0, 1, 1 }, {
+					mapgm:ComponentAt("veh", centre(44), centre(44)),
+					mapgm:ComponentAt("veh", centre(39), centre(44)),
+					mapgm:ComponentAt("veh", centre(38), centre(44)),
+					mapgm:ComponentAt("veh", centre(32), centre(32)),
+				})
+				assert.equal(2, mapgm:ComponentsIn("veh", i, OUT))
+				assert.same({ 1, 924, 2, 64 }, OUT)
+				assert.equal(1, mapgm:ComponentsIn("veh", 1, OUT))
+				assert.same({ 1, 1024 }, OUT)
+				assert.equal(0, mapgm:ComponentsIn("shp", 1, OUT))
+				assert.same({}, OUT)
+				assert.equal(8 * 3, #mapgm.CLASSES.veh.RUNS[i]) --the rows of the plateau, 3 bytes each
+				assert.same({ mapgm.METALS[2] }, mapgm.NETWORK_DATA.veh.METALS[1])
+				assert.same({ mapgm.METALS[1] }, mapgm.NETWORK_DATA.veh.METALS[2])
+				assert.is_false(mapgm:Reachable("veh", 100, 100, plateau.x, plateau.z))
+			end
+		)
+
+		it("answer a square of the valley in a cell where the plateau is the main one", function()
+			local mapgm, gridgm = boot(ring(34, 61))
+			local i = gridgm:GridToIndex(2, 2)
+
+			assert.equal(2, mapgm:NetworkAt("veh", i))
+			assert.same({ 1, 2, 0 }, {
+				mapgm:ComponentAt("veh", centre(32), centre(40)),
+				mapgm:ComponentAt("veh", centre(40), centre(40)),
+				mapgm:ComponentAt("veh", centre(33), centre(40)),
+			})
+			assert.is_true(mapgm:Linked("veh", i, gridgm:GridToIndex(1, 2)))
+			assert.is_true(mapgm:Reachable("veh", centre(63), centre(63), 1000, 1000))
+		end)
+
+		it("give 0 out of the map, 1 for air in it, and nothing for a mtype without an example", function()
+			local mapgm, gridgm = boot({ missing = "armcv" })
+
+			assert.same({ 0, 0, 1, 0 }, {
+				mapgm:ComponentAt("bot", -1, 100),
+				mapgm:ComponentAt("bot", 100, ELMO_Z),
+				mapgm:ComponentAt("bot", ELMO_X - 1, ELMO_Z - 1),
+				mapgm:ComponentAt("veh", 100, 100),
+			})
+			assert.same({ 1, 0 }, { mapgm:ComponentAt("air", 100, 100), mapgm:ComponentAt("air", ELMO_X, 100) })
+			assert.is_false(mapgm:Linked("veh", 1, 2))
+			assert.is_true(mapgm:Linked("air", 1, gridgm:GridToIndex(2, 2)))
+			assert.is_false(mapgm:Linked("bot", 1, gridgm:GridToIndex(3, 1)))
+			assert.is_false(mapgm:Linked("bot", 1, 1))
+			assert.is_false(mapgm:Reachable("veh", 100, 100, 200, 100))
+			assert.is_true(mapgm:Reachable("air", 100, 100, 1500, 1000))
+		end)
+
+		it("give a component the metal and geo spots on its squares", function()
 			local world = wallAndWater()
 			local left, right, inWall =
 				{ x = 100, y = 10, z = 100 }, { x = 900, y = 10, z = 100 }, { x = 600, y = 500, z = 300 }
@@ -408,12 +763,112 @@ describe("SGO MapGM", function()
 			local mapgm = boot(world)
 			local veh, amp, air = mapgm.NETWORK_DATA.veh, mapgm.NETWORK_DATA.amp, mapgm.NETWORK_DATA.air
 
-			assert.same({ mapgm.METALS[1] }, veh[1].METALS)
-			assert.same({ mapgm.METALS[2] }, veh[2].METALS)
-			assert.same({}, veh[2].GEOS)
-			assert.same({ geo }, amp[2].GEOS)
-			assert.equal(3, #air[1].METALS)
-			assert.same({ geo }, air[1].GEOS)
+			assert.same({ mapgm.METALS[1] }, veh.METALS[1])
+			assert.same({ mapgm.METALS[2] }, veh.METALS[2])
+			assert.is_nil(veh.METALS[3])
+			assert.same({}, veh.GEOS)
+			assert.same({ [2] = { geo } }, amp.GEOS)
+			assert.equal(3, #mapgm.NETWORK_DATA.spider.METALS[1])
+			assert.equal(3, #air.METALS[1])
+			assert.same({ geo }, air.GEOS[1])
+		end)
+
+		it("are the ones of a flood on the squares with 4 neighbours, on maps made by chance", function()
+			for seed = 1, 4 do
+				local world = completed(randomWorld(seed))
+				local mapgm, gridgm = boot(world)
+				local OUT = {}
+				for _, mtype in ipairs(MTYPES) do
+					local LABEL, labels = definedComponents(world, MOVEDEFS[mtype])
+					local SQUARES = {} ---@type table<integer, integer> label -> squares
+					local CELLS = {} ---@type table<integer, table<integer, integer>> cell -> label -> squares
+					for qz = 0, SQUARES_Z - 1 do
+						for qx = 0, SQUARES_X - 1 do
+							local label = LABEL[qz * SQUARES_X + qx + 1]
+							assert.equal(label, mapgm:ComponentAt(mtype, centre(qx), centre(qz)))
+							if label > 0 then
+								SQUARES[label] = (SQUARES[label] or 0) + 1
+								local i = gridgm:RawPosToIndex(centre(qx), centre(qz))
+								CELLS[i] = CELLS[i] or {}
+								CELLS[i][label] = (CELLS[i][label] or 0) + 1
+							end
+						end
+					end
+					assert.equal(labels, #mapgm.NETWORK_DATA[mtype].AREA)
+					for label = 1, labels do
+						assert.equal(SQUARES[label] / 1024, mapgm.NETWORK_DATA[mtype].AREA[label])
+					end
+					for i = 1, gridgm.gridArea do
+						local main, most, all, PAIRS = 0, 0, 0, {}
+						for label = 1, labels do
+							local squares = CELLS[i] and CELLS[i][label] or 0
+							if squares > 0 then
+								all = all + squares
+								PAIRS[#PAIRS + 1] = label
+								PAIRS[#PAIRS + 1] = squares
+								if squares > most then
+									main, most = label, squares
+								end
+							end
+						end
+						assert.equal(all / 1024 > 0.5 and main or 0, mapgm:NetworkAt(mtype, i))
+						assert.equal(all / 1024, mapgm.TERRAIN.PASSABLE[mtype]:Get(i))
+						mapgm:ComponentsIn(mtype, i, OUT)
+						assert.same(PAIRS, OUT)
+					end
+					-- the borders: the labels of the squares on both sides of each, and the steps between cells
+					local CROSS = {}
+					local function across(i, j, label)
+						local key = math.min(i, j) .. " " .. math.max(i, j)
+						CROSS[key] = CROSS[key] or {}
+						CROSS[key][label] = true
+					end
+					for qz = 0, SQUARES_Z - 1 do
+						for qx = 0, SQUARES_X - 1 do
+							local label = LABEL[qz * SQUARES_X + qx + 1]
+							local i = gridgm:RawPosToIndex(centre(qx), centre(qz))
+							if label > 0 and qx < SQUARES_X - 1 and LABEL[qz * SQUARES_X + qx + 2] > 0 then
+								local j = gridgm:RawPosToIndex(centre(qx + 1), centre(qz))
+								if i ~= j then
+									across(i, j, label)
+								end
+							end
+							if label > 0 and qz < SQUARES_Z - 1 and LABEL[(qz + 1) * SQUARES_X + qx + 1] > 0 then
+								local j = gridgm:RawPosToIndex(centre(qx), centre(qz + 1))
+								if i ~= j then
+									across(i, j, label)
+								end
+							end
+						end
+					end
+					local function crossing(i, j)
+						return CROSS[math.min(i, j) .. " " .. math.max(i, j)] or {}
+					end
+					local function shared(A, B)
+						for label in pairs(A) do
+							if B[label] then
+								return true
+							end
+						end
+						return false
+					end
+					for i = 1, gridgm.gridArea do
+						local X, Z = gridgm:IndexToGrid(i)
+						for _, j in ipairs(gridgm.NEIGHBOURS[i]) do
+							local nextX, nextZ = gridgm:IndexToGrid(j)
+							local linked
+							if X == nextX or Z == nextZ then
+								linked = next(crossing(i, j)) ~= nil
+							else
+								local one, other = gridgm:GridToIndex(nextX, Z), gridgm:GridToIndex(X, nextZ)
+								linked = shared(crossing(i, one), crossing(one, j))
+									or shared(crossing(i, other), crossing(other, j))
+							end
+							assert.equal(linked, mapgm:Linked(mtype, i, j), mtype .. " " .. i .. " " .. j)
+						end
+					end
+				end
+			end
 		end)
 	end)
 
@@ -635,7 +1090,8 @@ describe("SGO MapGM", function()
 		local mapgm, _, _, recorded = boot({ missing = "armcv" })
 
 		assert.equal(1, #warnings(recorded.lines))
-		assert.same({}, mapgm.NETWORK_DATA.veh)
+		assert.same({ AREA = {}, METALS = {}, GEOS = {} }, mapgm.NETWORK_DATA.veh)
+		assert.equal(0, mapgm.TERRAIN.PASSABLE.veh:Get(1))
 		assert.same({ 24 }, areas(mapgm, "bot"))
 	end)
 
@@ -666,9 +1122,9 @@ describe("SGO MapGM", function()
 					erased = erased + 1
 				end
 			end
-			assert.equal(10, erased)
+			assert.equal(11, erased)
 			assert.equal(2 + 2, points)
-			assert.same({ 2, 12, 8, 12, 12, 20, 20, 8, 8, 24 }, rectangles)
+			assert.same({ 2, 12, 8, 12, 12, 20, 16, 20, 8, 8, 24 }, rectangles)
 		end)
 	end)
 end)
