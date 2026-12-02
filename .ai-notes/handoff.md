@@ -35,6 +35,50 @@ Branch **`sgo1`**. Solo `SGO/control_am.lua` e `control_am_spec.lua`; nient'altr
 
 ## Risultati
 
+### T40 (agente locale, 2 dicembre 2026)
+
+**Fatto**: i punti 1-4, in `SGO/control_am.lua` e nel suo spec (commit `SGO ControlAM: …`). **Una richiesta del punto 5 non è soddisfatta: lo strozzo centrale B di Isthmus per i bot, (24,23), non c'è più** (domanda 1). Non ho cambiato regole fuori dal compito per riaverlo.
+
+**Codice**
+- `isSameRun(GROUND, i, j)`: stessa rete e `MapGM:Linked`. La usano `eachRun` (larghezza e flusso) e `across`, tramite `nextOfRun`. La cella che chiude la fila conta come prima: su un altipiano adiacente la larghezza prende quindi la parte passabile della sua prima cella, non delle altre.
+- `POINT.ORIGIN` in `newChoke`; `isFarFromChokes` confronta la sua rete (la distanza resta da `INDEX`). Con le file sulle componenti `INDEX` e `ORIGIN` sono sempre nella stessa rete: da sola questa modifica non cambia risultati, e nessun test la può distinguere.
+- `GROUND.LINE = nil` in fondo a `chokes`; `self.LINES = nil` quando il modulo è pronto. Nessun altro li legge dopo.
+- `isCrossed`, `countWays` e i `JUMPS` invariati. Un `JUMPS` sul confine fra due file adiacenti può ora contare in tutte e due (solo file diagonali; il flusso resta al massimo 1).
+
+**Spec**: finto `Linked` mai fra due reti diverse (salvo giunte a mano); il riferimento sulle mappe a caso segue le file nuove; test nuovi: l'altipiano nella fila (uno strozzo di 2 celle, larghezza 2,6 con la cella che chiude), la fila che finisce a un taglio e a un cambio di rete anche con `Linked` vero, `LINE` e `LINES` nil; `ORIGIN` nel test esistente. Sul codice di prima cadono 5 test.
+
+**Controlli**: `lx test` 3261 successi, 0 fallimenti nei due ordini; StyLua pulito; `luacheck` 1.2.0 0 warning e 0 errori sui due file; EmmyLua 0 errori e 0 warning nei file di SGO (solo hint); `run_engine_tests.sh` `RESULT: ok`.
+
+**Partite** (SGO + STAI contro 2 BARb, 10 minuti; sonda temporanea in `control_am.lua`, tolta): `[AI Loader] error lines: 0` su tutte e due, nessun errore di SGO.
+
+| | `ControlAM` pronto (T39) | turno più lungo (T39) | media (T39) |
+| --- | --- | --- | --- |
+| Isthmus | frame 2356 (2357) | 10,0 ms (9,9) | 0,535 ms (0,50) |
+| Comet | frame 1353 (1354) | 4,9 ms (4,9) | 0,214 ms (0,18) |
+
+Strozzi (cella · valore / larghezza / flusso). **Nessun doppione** (T39: (18,29), (21,27) e (26,17) due volte per i bot).
+
+| mappa, `mtype` | strozzi |
+| --- | --- |
+| Isthmus `veh`, 9 | (20,27) 0,089/5,1/0,45 · (30,20) 0,068/3,3/0,22 · (25,19) 0,046/5,8/0,27 · (26,14) 0,043/6,0/0,25 · (5,25) 0,040/9,1/0,36 · (24,31) 0,040/5,1/0,20 · (12,32) 0,035/7,1/0,25 · (37,17) 0,035/6,9/0,24 · (45,12) 0,023/6,0/0,14 |
+| Isthmus `bot`, 9 | (20,27) 0,092/6,1/0,56 · (30,20) 0,053/3,6/0,19 · (25,19) 0,047/6,1/0,29 · (21,30) 0,037/2,4/0,09 · (37,18) 0,034/7,0/0,23 · (12,31) 0,033/7,2/0,24 · (12,40) 0,024/2,1/0,05 · (23,32) 0,022/6,4/0,14 · (45,12) 0,020/6,8/0,14 |
+| Isthmus `amp`, 2 | (16,36) 0,022/11,1/0,24 · (30,18) 0,021/2,1/0,04 |
+| Isthmus `shp`, 2 | (15,24) 0,028/9,5/0,27 · (33,25) 0,028/9,6/0,27 |
+| Isthmus `sub`, 3 | (13,23) 0,059/10,8/0,63 · (29,36) 0,032/9,4/0,30 · (33,25) 0,029/9,2/0,27 |
+| Isthmus `hov` | nessuno |
+| Comet `veh`, 3 | (13,9) 0,030/7,1/0,21 · (16,16) 0,026/8,4/0,21 · (26,14) 0,021/3,3/0,07 |
+| Comet `hov`, 1 | (13,9) 0,027/8,0/0,22 (T39: 0) |
+| Comet altri | nessuno |
+
+**Perché B sparisce** (Isthmus `bot`, due partite di 2 minuti con la stessa sonda, codice di prima e nuovo):
+- La cella (24,23) non cambia: larghezza 7,78, flusso 0,510, valore 0,066, stessa fila diagonale da (22,21) a (27,26).
+- La fila dell'altra diagonale per (20,27) attraversava un altipiano di un'altra rete in (29,18) e (30,17). Ora finisce prima: (20,27) passa da larghezza 9,2 a 6,1, e con flusso 0,56 diventa uno strozzo di valore 0,092 (per i veicoli c'era già in T39).
+- B sta a meno di 7,8 celle (la sua larghezza) dal centro di (20,27), nella stessa rete: per la regola «più lontani della larghezza» è lo stesso passaggio, e vince il migliore.
+- Anche prima era al limite: il centro di B era a 6 celle da (18,29), che stava sopra di lui in classifica; B passava perché la distanza si misura dalla cella candidata (una a un capo della sua fila, a 8 o più) e non dal suo centro.
+
+**Domande**
+1. B: va bene che lo assorba (20,27), più stretto e con più flusso, a 4 celle di distanza fra i centri? Se B deve restare, serve una regola nuova per «stesso passaggio» (per esempio: file che non si toccano, o stessa direzione), da decidere prima di scriverla.
+
 ### T39 (agente locale, 2 dicembre 2026) — verificato dal coordinatore (secondo commit di `MapGM` per la riga sulle misure pushata dal coordinatore mentre l'esecutore lavorava: errore del coordinatore)
 
 **Fatto**: tutti i punti, in quattro commit (`SGO ArmyGM: …`, `SGO MapGM: …` due volte, `SGO ControlAM: …`). Il secondo di `MapGM` segue la riga «nessuna misura scritta nel codice», arrivata dopo il mio pull: quadretto `Game.squareSize`, slope map `SLOPE_SQUARES = 2` quadretti, cella `gridSize`; i tratti tenuti in 5 byte (riga, primo e ultimo quadretto, componente su 2 byte) invece di un numero da 24 bit che valeva solo per celle di 32 quadretti. Prove 5a e 5b rifatte dopo su Isthmus, Altair e Death Valley: identiche. STAI, `Shard/` e `shard_runtime/` non toccati; sonde e partite di prova temporanee, tolte. **Da leggere per prime: la scelta 1 (la soglia di metà cella per `NETWORKS`, con i dati di tre varianti) e la domanda 1 (doppioni negli strozzi di `ControlAM`).**
