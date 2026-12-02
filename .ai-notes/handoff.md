@@ -54,9 +54,9 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec; STAI, `Shard/` e `shard_runtime/` 
 
 ### T39 (agente locale, 2 dicembre 2026)
 
-**Fatto**: tutti i punti, in tre commit (`SGO ArmyGM: …`, `SGO MapGM: …`, `SGO ControlAM: …`). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e partite di prova temporanee, tolte. **Da leggere per prime: la scelta 1 (la soglia di metà cella per `NETWORKS`, con i dati di tre varianti) e la domanda 1 (doppioni negli strozzi di `ControlAM`).**
+**Fatto**: tutti i punti, in quattro commit (`SGO ArmyGM: …`, `SGO MapGM: …` due volte, `SGO ControlAM: …`). Il secondo di `MapGM` segue la riga «nessuna misura scritta nel codice», arrivata dopo il mio pull: quadretto `Game.squareSize`, slope map `SLOPE_SQUARES = 2` quadretti, cella `gridSize`; i tratti tenuti in 5 byte (riga, primo e ultimo quadretto, componente su 2 byte) invece di un numero da 24 bit che valeva solo per celle di 32 quadretti. Prove 5a e 5b rifatte dopo su Isthmus, Altair e Death Valley: identiche. STAI, `Shard/` e `shard_runtime/` non toccati; sonde e partite di prova temporanee, tolte. **Da leggere per prime: la scelta 1 (la soglia di metà cella per `NETWORKS`, con i dati di tre varianti) e la domanda 1 (doppioni negli strozzi di `ControlAM`).**
 
-**In breve**: la regola rifatta sui quadretti dà **0 differenze** con `TestMoveOrder` su tutti i quadretti delle 7 mappe di T38 per 7 classi (5,7 milioni di quadretti per classe), e le componenti danno **0 discordanze** con `RequestPath` sulle 7 mappe di T38, Altair Crossing e Death Valley comprese. L'engine non unisce mai due quadretti che si toccano solo in diagonale (0 su 2035 prove). Prezzo: l'`Init` di `MapGM` va da 102 a 1365 ms su Isthmus.
+**In breve**: la regola rifatta sui quadretti dà **0 differenze** con `TestMoveOrder` su tutti i quadretti delle 7 mappe di T38 per 7 classi (5,7 milioni di quadretti per classe), e le componenti danno **0 discordanze** con `RequestPath` sulle 7 mappe di T38, Altair Crossing e Death Valley comprese. L'engine non unisce mai due quadretti che si toccano solo in diagonale (0 su 2035 prove). Prezzo: l'`Init` di `MapGM` va da 102 a 1380 ms su Isthmus.
 
 **File**
 - `army_gm.lua`: `{ "tbot", "spider" }` prima di `abot` (prende `TBOT3` e `HTBOT6`, non `ABOTBOMB2` né le `EPIC`).
@@ -84,11 +84,11 @@ Tutte le 337 unità ufficiali mobili (arm, cor e leg, Legion accesa con `experim
 
 | | prima | dopo |
 | --- | --- | --- |
-| Supreme Isthmus v2.1 (1536 × 1536 quadretti) | 102,5 ms, 1763 kb | 1364,5 ms, 11 467 kb |
-| Comet Catcher Remake 1.8 (1024 × 768) | 36,8 ms, 561 kb | 452,8 ms, 2131 kb |
+| Supreme Isthmus v2.1 (1536 × 1536 quadretti) | 102,5 ms, 1763 kb | 1380,2 ms, 11 520 kb |
+| Comet Catcher Remake 1.8 (1024 × 768) | 36,8 ms, 561 kb | 445,7 ms, 2136 kb |
 | (altre, dalle prove) Altair 151 ms, 839 kb · Death Valley 386 ms, 1859 kb · All That Glitters 577 ms, 4708 kb · Glacier Pass 233 ms, 1767 kb · Great Divide 113 ms, 683 kb | | |
 
-I kb sono la crescita dell'heap durante l'`Init`, con la spazzatura della passata. Per sapere quanto resta (misura fatta una volta con una sonda, fuori dal compito): su Isthmus circa 2,4 MB (tratti 0,24, dati delle componenti 0,25, bordi e celle miste 1,6, layer 0,26). Prima della compattazione erano 13 MB: vedi le scelte 3 e 4.
+I kb sono la crescita dell'heap durante l'`Init`, con la spazzatura della passata. Per sapere quanto resta (misura fatta una volta con una sonda, fuori dal compito): su Isthmus circa 2,5 MB (tratti 0,24 con 3 byte, quindi circa 0,4 con 5; dati delle componenti 0,25; bordi e celle miste 1,6; layer 0,26). Prima della compattazione erano 13 MB: vedi le scelte 3 e 4.
 
 **Punto 3, le componenti.** Numerate nell'ordine del loro primo quadretto (riga dopo riga). `TERRAIN.PASSABLE[mtype]` = quadretti che passano / 1024, esatto. `NETWORKS[mtype]` = la componente più grande della cella (a parità la più bassa), **solo dove più di metà della cella passa** (scelta 1); per le altre celle la componente principale resta per le letture esatte. API nuove: `ComponentAt(mtype, x, z)`, `Reachable(mtype, x1, z1, x2, z2)`, `Linked(mtype, i, j)`, più `ComponentsIn(mtype, i, OUT)` (componente, quadretti… della cella). `ComponentAt` rilegge la regola dall'engine per il solo quadretto (6 chiamate) e guarda i tratti solo nelle celle miste. `Linked`: lato = una componente attraversa il bordo (due quadretti vicini ai due lati); diagonale = la stessa componente attraversa i due bordi di una delle due celle di lato. Spot: dalla componente del loro quadretto.
 
@@ -160,7 +160,7 @@ Spider, shp e sub non hanno contatti in diagonale. Con il primo criterio, più l
 
 Il resto degli spec di `MapGM` (risorse, `BUILDABLE`, disegno) è aggiornato alle 8 classi. `control_am_spec.lua`: il finto `Linked` (la regola di prima sulle reti, con tagli e giunte a mano); due test nuovi: un passo solo dove `Linked` lo dà, e mai verso una cella fuori dalle reti anche se `Linked` dice sì. `army_gm_spec.lua`: le classi nuove. Prove di mutazione su `MapGM` (19): colte tutte dopo due test aggiunti (pendenza uguale a `maxSlope`, hover a quota 0), tranne 2 equivalenti (un'uscita anticipata nel ciclo dei tratti, un `or 0` mai usato); un ramo morto tolto (`qz == squaresZ − 1`: le mappe sono multipli di 512 elmo). Su `ControlAM`, senza il controllo della cella d'arrivo il test nuovo cade.
 
-**Punto 7, partite miste** SGO + STAI contro 2 BARb, 10 minuti, senza sonde: `[AI Loader] error lines: 0` su tutte e due, nessun errore di SGO (le 8 righe di errore sono dell'engine headless e dei widget). `ControlAM` è pronto al **frame 2357 su Isthmus** (T38: 2356) e **1354 su Comet** (T38: 1353). Il turno più lungo di `ControlAM` è 10,3 ms su Isthmus e 6,6 su Comet (T38: 5,6 e 5,0); media 0,50 e 0,20 ms (T38: 0,49 e 0,19). Non ho misurato quale turno: `Linked` costa più della regola di prima, e lo chiamano i turni che fanno i passi.
+**Punto 7, partite miste** SGO + STAI contro 2 BARb, 10 minuti, senza sonde: `[AI Loader] error lines: 0` su tutte e due, nessun errore di SGO (le 8 righe di errore sono dell'engine headless e dei widget). `ControlAM` è pronto al **frame 2357 su Isthmus** (T38: 2356) e **1354 su Comet** (T38: 1353). Il turno più lungo di `ControlAM` è 9,9 ms su Isthmus e 4,9 su Comet (T38: 5,6 e 5,0; in una partita prima 10,3 e 6,6); media 0,50 e 0,18 ms (T38: 0,49 e 0,19). Non ho misurato quale turno: `Linked` costa più della regola di prima, e lo chiamano i turni che fanno i passi.
 
 **Strozzi** (sonda nella partita, codice finale; cella, centro, valore, larghezza, flusso):
 - Isthmus `bot`, 12 in tutto: (18,29) 4480,7296 0,071 / 5,6 / 0,40 · **(24,23) 6016,5760 0,066 / 7,8 / 0,51: lo strozzo centrale B di T38 c'è (T38: 0,065 / 7,9 / 0,51)** · (21,27) 0,060 / 7,5 / 0,45 · (20,32) · (21,30) · (28,16)… **con due doppioni** ((18,29) e (21,27) due volte, domanda 1).
@@ -175,7 +175,7 @@ Il resto degli spec di `MapGM` (risorse, `BUILDABLE`, disegno) è aggiornato all
    - **soglia sulla sola componente principale**: B sparisce di nuovo.
    Con la soglia una cella può avere `Linked` vero e `NetworkAt` 0, quindi `isStep` chiede anche che la cella d'arrivo sia in rete. Senza questo controllo `ControlAM` cade (provato).
 2. Componenti numerate dal primo quadretto, riga dopo riga.
-3. **Le celle miste tengono solo i tratti delle componenti non principali**, 3 byte l'uno in una stringa per cella: riga, primo e ultimo quadretto nella cella, posto della componente fra quelle della cella. In tutto 24 bit, il massimo intero esatto dei numeri dell'engine. Su Isthmus: da 8 MB a 0,24.
+3. **Le celle miste tengono solo i tratti delle componenti non principali**, 5 byte l'uno in una stringa per cella: riga, primo e ultimo quadretto nella cella, posto della componente fra quelle della cella (2 byte). Vale per celle fino a 256 quadretti di lato. Su Isthmus: da 8 MB a circa 0,4.
 4. **`NETWORK_DATA[mtype]` in colonne**: `AREA[n]` (celle), `METALS[n]` e `GEOS[n]` (nil se la componente non ha spot), invece di una tabella con due liste per componente. Lo usano solo `MapGM` e il suo spec; su Isthmus da 3,3 MB a 0,25.
 5. I bordi attraversati sono liste dense (0 = nessuno) più le altre componenti dove ce n'è più di una.
 6. Uno spot su un quadretto che non passa non va in nessuna rete, alla lettera. Nelle prove (b) non è successo su nessuna delle 7 mappe: nessun «solo l'engine» sulla terra.
