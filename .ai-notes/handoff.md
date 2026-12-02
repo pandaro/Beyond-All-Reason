@@ -21,21 +21,11 @@
 
 ## Compito attuale
 
-### T40 — `ControlAM`: file della strettezza sulle componenti, niente strozzi doppi, `LINE` liberato (Sonnet 5.5, impegno medium)
-
-Branch **`sgo1`**. Solo `SGO/control_am.lua` e `control_am_spec.lua`; nient'altro. Commit «SGO ControlAM: …». Decisioni dell'utente (2 dicembre 2026) sulla domanda 1 di T39 e sulla 4 di T38.
-
-1. **Le file seguono le componenti.** In `eachRun` (larghezza e flusso) e in `across` (le celle di uno strozzo) una fila prosegue solo se la cella dopo è nella stessa rete (`GROUND.NETWORKS`) della cella prima **e** `self.ai.mapgm:Linked(GROUND.mtype, prima, dopo)`; altrimenti la fila finisce lì e ne comincia un'altra. Così una fila non attraversa più un altipiano di un'altra componente e la sua larghezza non conta. La cella che chiude la fila (`passableAt` in `measureRun`) resta come oggi.
-2. **Niente strozzi doppi.** `newChoke` tiene in `POINT` la cella da cui nasce lo strozzo (per esempio `POINT.ORIGIN = i`); `isFarFromChokes` confronta la rete della cella candidata con quella di `POINT.ORIGIN`, non di `POINT.INDEX` (la cella di mezzo, che poteva stare su un altipiano).
-3. **`LINE` liberato**: finiti gli strozzi di un `GROUND` (in fondo a `chokes`), `GROUND.LINE = nil`. Controlla che nessuno lo legga dopo; se `self.LINES` (le partenze delle file) non serve più a nessun `GROUND`, liberalo anche lui alla fine.
-4. **Spec**: un caso con una fila che attraversa un altipiano di un'altra rete (prima un doppione, ora uno strozzo solo, larghezza senza l'altipiano); `LINE` nil dopo la costruzione; quelli esistenti aggiornati dove cambiano i numeri.
-5. **Partite**: **una** mista SGO + STAI contro 2 BARb, 10 minuti, su Isthmus e **una** su Comet (non di più). Nessun errore di SGO; gli strozzi per `mtype` (cella, valore, larghezza, flusso), **nessun doppione**, lo strozzo centrale B di Isthmus per i bot c'è ancora; `ControlAM` pronto a che frame e turno più lungo.
-
-**Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua, EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file di SGO, `run_engine_tests.sh`.
+**Nessuno.** T40 verificato (2 dicembre 2026). Prossimo: T41 (`PathGM`, decisioni in `coordinatore.md`), da scrivere quando l'utente lo dice.
 
 ## Risultati
 
-### T40 (agente locale, 2 dicembre 2026)
+### T40 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-4, in `SGO/control_am.lua` e nel suo spec (commit `SGO ControlAM: …`). **Una richiesta del punto 5 non è soddisfatta: lo strozzo centrale B di Isthmus per i bot, (24,23), non c'è più** (domanda 1). Non ho cambiato regole fuori dal compito per riaverlo.
 
