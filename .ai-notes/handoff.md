@@ -21,7 +21,18 @@
 
 ## Compito attuale
 
-**Nessuno.** T41 verificato (2 dicembre 2026).
+### T42 — `PathGM`: waypoint che non vanno a zigzag, `PointIn` precalcolato, lab occupati (Sonnet 5.5, impegno medium)
+
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO PathGM: …», «SGO MapGM: …». Decisioni dell'utente (2 dicembre 2026) sulle domande di T41.
+
+**Regola nuova dell'utente**: tutto ciò che si può calcolare prima va nell'`Init`; gli `Init` di SGO possono arrivare a **10 s in tutto** (oggi circa 1,4 s su Isthmus). Se si superano, scrivilo in cima ai risultati.
+
+1. **Waypoint**: oggi seguirli costa all'engine il 6–24% in più del suo percorso diretto, fino a 2,2 volte (zigzag fra i centri delle celle, punto dalla parte sbagliata nelle celle con la componente spezzata). L'utente: «mettili dove ti pare, basta che funzioni», anche precalcolati nell'`Init`. Proposte di T41 da provare: (a) il quadretto di `c` più vicino alla linea fra il waypoint prima e la cella dopo; (b) solo dove la direzione cambia (un parametro facoltativo di `Path`, di default resta uno per cella); (c) il punto sul bordo attraversato da `c` (precalcolabile per coppia di celle e componente). **Scegli misurando** con la lunghezza seguita di T41 (somma dei percorsi dell'engine da un waypoint al successivo sul percorso diretto dell'engine): obiettivo media vicina a 1 e niente casi oltre 1,3; scrivi la tabella delle varianti provate.
+2. **`PointIn` (e ciò che serve al punto 1) precalcolato nell'`Init`** al posto della spirale con le chiamate all'engine in partita: per ogni classe e cella il punto della componente principale, e quello che serve per le altre. Obiettivo: `Path` sotto 1 ms nel caso peggiore di Isthmus.
+3. **Lab occupati**: un lab non è percorribile anche se `TestMoveOrder` dà libero il cortile (un'unità ferma lì ostacola la produzione). In `NearestFree` i quadretti sotto l'impronta di un lab (`isFactory`, impronta da `UnitDefs` con l'orientamento) non vanno bene, di qualunque team. Se un waypoint di `Path` cade nell'impronta di un lab, spostalo fuori con `NearestFree` nella stessa cella. Spec con un lab finto.
+4. **Prove**: spec del punto 1 (i waypoint restano sulla componente e sulle celle collegate), del 2 (uguale al calcolo di T41) e del 3. **Una** partita mista SGO + STAI contro 2 BARb, 10 minuti, su **Isthmus** e **una** su **Death Valley**: le tabelle di T41 (raggiungibilità, lunghezza seguita per `veh`, `bot`, `hov`, 20 coppie al frame 1; 10 destinazioni dentro un edificio al minuto 5, **lab compresi**, con distanza dall'impronta), tempi di `Path` media e massimo, `Init` di SGO in tutto. Sonde temporanee, tolte.
+
+**Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua, EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file di SGO, `run_engine_tests.sh`.
 
 ## Risultati
 
