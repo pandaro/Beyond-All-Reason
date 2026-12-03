@@ -34,6 +34,34 @@ Branch **`sgo1`**. `SGO/`, i suoi spec e, solo se serve per il punto 3, il loade
 
 ## Risultati
 
+### T46 (agente locale, 4 dicembre 2026)
+
+**Fatto**: i punti 1-4, in tre commit: `292875c695` «SGO MapGM: …», `497d99c1f7` «SGO PlacesGM: …», `f507325740` «SGO DebugGM: …». Il loader, STAI, `Shard/` e `shard_runtime/` non toccati: il comando sta tutto dentro `SGO/`. Sonde e gadget di prova temporanei, tolti. Controlli: `lx test` nei due ordini (3353 ok, 0 falliti; normale e `--shuffle`), StyLua, EmmyLua e `luacheck` a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh` `RESULT: ok`.
+
+**1. Bordi di `MapGM`.** `Toolbox.Corner(v, w, sideX, sideZ)` e `Toolbox.ReadCorners(…)` (l'ex `BuildGM:readCorners`, con una base d'indice) sono l'unico posto della correzione; `BuildGM:corner` e `readCorners` li chiamano, e `MapGM` li usa nella passata (`scanSquares`) e in `squarePasses`. Le altre letture di `MapGM` non toccano il bordo (`cellGround` e `cellPoints` stanno dentro le celle).
+- **Prova in engine, 7 mappe** (Isthmus, Comet, Altair, Death Valley, Glacier Pass, Great Divide, All That Glitters), ultima riga e colonna di quadretti (895-3071 per classe), 7 classi, `TestMoveOrder` con solo il terreno (`true, false, true`): **0 differenze fra `squarePasses` e l'engine, 0 fra `ComponentAt` e l'engine, 0 fra regola vecchia e nuova.** Su queste mappe l'interpolazione del bordo non cambia mai la risposta, quindi reti e `passable` non cambiano in nessun quadretto (nemmeno quelli del bordo): niente da vedere nelle reti.
+- Con `TestMoveOrder` con gli oggetti (`true, true, true`, come `PathGM:isFree`) Altair dà 2 quadretti diversi sul bordo (`qx=511`, `qz=413-414`, classi bot e spider): è un oggetto, non il terreno; vecchia e nuova regola sbagliano uguale.
+- **Spec che fallisce senza la correzione**: `map_gm_spec.lua`, «reads the last row and column of corners where the engine holds them…» (angoli a −40 e ultima colonna a −19: la lettura stretta dà −21,6 e un veicolo, profondità 20, non passa). Il mondo finto di `map_gm_spec.lua` ora stringe e interpola come l'engine (`groundHeight`); `build_gm_spec.lua` solo `shard_include`.
+
+**2. Posti nell'ambito globale.** Nuovo modulo `PlacesGM` (`places_gm.lua`, ambito `"global"`, dopo `BuildGM` in `modules.lua`): file a sé perché `BuildGM` resta solo terreno (e ha già 800 righe) mentre i posti dipendono anche da `MapGM` (spot) e `ArmyGM` (impronte). Fa i posti di **tutte le celle** per lab e solare di tutte e tre le fazioni nell'`Init`. Dentro: `Places`, `HalfOf`, `CornerOf`, `makePlaces`, `onSpot`, `SPOT_CLEAR`; `IsClear`/`Fill` stanno in `Toolbox` (le usano anche i quadretti del flood di `BuildingsTM`, che ha due sottili involucri). Costanti `CORRIDOR`, `SQUARE`, `FACING`, `ROLES` su `PlacesGM`. In `BuildingsTM` restano **lo stato per team** (`CELL.STATE`, prenotati, presi, ordini falliti, flood). Stessi posti di prima (gli spec di `buildings_tm_spec.lua` non sono cambiati nei numeri); spec nuovi: «for every cell, once» e «are shared by the teams».
+
+| `Init` | prima (T45, per team, 3 team) | dopo |
+| --- | --- | --- |
+| Comet, posti | 9,5-11,8 ms e 54-59 KB per team (circa 32 ms e 171 KB in tutto) | `PlacesGM` 130 ms e 306 KB **una volta**; `BuildingsTM` 0,02 ms e 20 KB per team |
+| Isthmus, posti | — | `PlacesGM` 319 ms e 663 KB una volta |
+
+Con tre team costa circa 100 ms in più su Comet (ma fisso, non cresce con i team), sul totale d'`Init` di SGO circa 1,9 s su Comet (T45: 1,8 s; `BuildGM` 1185, `MapGM` 550, `PlacesGM` 130, `ArmyGM` 18 ms).
+
+**3. Comando in chat.** Nuovo modulo globale `DebugGM` (`debug_gm.lua`), **senza toccare il loader**: l'ambiente dell'AI vede `gadgetHandler` (il `gh` del gadget, via `gadget`) e `DebugGM:Init` chiama `gadgetHandler:AddChatAction`. Una variabile `REGISTER_COMMAND` in testa al file (ora `true`) decide se il comando si registra. Ogni modulo con `drawDebug` ha ora anche `self.drawChannels = { CHANNEL }` (`MapGM`: la lista 1…11); spegnere cancella quei canali, accendere chiama subito `DrawDebug()`. Spento non costa niente (nessun codice nuovo nei percorsi per frame). Funziona in partita headless (frame 300-350: righe nell'infolog).
+- Comandi (`/luarules …`; nome del modulo senza distinzione di maiuscole, tutti gli oggetti di quel modulo di ogni team/ally):
+  - `sgodebug`: elenca i moduli con disegni (oggi AlliesAM, BlobsAM, BuildingsTM, ControlAM, CoverAM, DamageAM, EcoAM, EnemyAM, MapGM, ScoutedAM, TerritoryAM, ThreatAM);
+  - `sgodebug <modulo>`: inverte; `sgodebug <modulo> on|off`: imposta;
+  - `sgodebug off`: spegne tutto.
+- Risposte: `[SGO debug] threatam on (3 objects)`, `[SGO debug] all the drawings off`, `[SGO debug] no module 'nada' with drawings; …`. I disegni si vedono solo con il widget «Shard Help: Draw and timer» acceso.
+- Spec: `debug_gm_spec.lua` (registrazione con e senza `gadgetHandler`, lista, on/off, inversione, tutti i team, `off`, errori).
+
+**4. Partita** (5 minuti, `i_3sgo_ffa.txt`, Comet): `[AI Loader]` 0 errori, righe d'errore solo quelle dell'headless (shader, atlante, `AdvSky`). Al minuto 5 (frame 9000): mex 16 / 14 / 17, unità 40 / 36 / 40, 1 fabbrica per team già dal minuto 1; metallo prodotto / speso 3863 / 4083, 3089 / 3763, 3424 / 3930 (T45: 3025 / 3691, 3132 / 3824, 3583 / 4028): stesso ordine di grandezza. Non ho rifatto le tabelle di lab/solari (T45) con una sonda. Domanda: `REGISTER_COMMAND` a `true` va bene come valore di partenza?
+
 ### T45 (agente locale, 3 dicembre 2026) — verificato dal coordinatore (`map_gm_spec.lua` toccato fuori dallo scopo: accettato, serviva perché l'avvio di SGO sotto `shard_null` non desse errori)
 
 **Fatto**: i punti 1-5, in quattro commit: `c45a617df3` «SGO BuildingsTM: …» (con `faction_lists.lua`), `0f14fd6e67` «SGO BuildersTM: …», `1300a02dcf` «SGO BuildersB: …» (con gli spec e l'impalcatura `spec/support/sgo_team.lua`, che carica tutti e tre i file), `399c775c72` «SGO: register …» (`modules.lua`, `ai.lua`, `behaviours.lua`, startscript `i_3sgo_ffa.txt`). STAI, `Shard/` e `shard_runtime/` non toccati. Sonda e gadget di prova temporanei, tolti. `STATS` e `MEASURE` spenti. **Fuori dallo scopo**: `map_gm_spec.lua`, che avvia tutto SGO sotto `shard_null`. Ha avuto lo stub di `GetTeamStartPosition` e `BuildersTM` nell'elenco dello scheduler; senza, 52 errori. **`Init` di SGO in tutto circa 1,8 s su Comet** (sotto i 10 s).
