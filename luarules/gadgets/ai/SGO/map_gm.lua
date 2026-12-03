@@ -334,7 +334,6 @@ function MapGM:newScan(CLASS)
 end
 
 function MapGM:scanSquares(CLASSES)
-	local getHeight = Spring.GetGroundHeight
 	local sideX, sideZ = self.squaresX, self.squaresZ
 	local TOP, BOTTOM, HEIGHTS, SLOPES, TYPES = {}, {}, {}, {}, {} --TOP and BOTTOM: the corners, by square from 0
 	local readTypes = false
@@ -342,14 +341,9 @@ function MapGM:scanSquares(CLASSES)
 		readTypes = readTypes or CLASS.STOPS ~= nil
 		self:newScan(CLASS)
 	end
-	for qx = 0, sideX do
-		TOP[qx] = getHeight(qx * SQUARE, 0)
-	end
+	Toolbox.ReadCorners(TOP, TOP, 0, sideX, sideZ, 0)
 	for qz = 0, sideZ - 1 do
-		local z = (qz + 1) * SQUARE
-		for qx = 0, sideX do
-			BOTTOM[qx] = getHeight(qx * SQUARE, z)
-		end
+		Toolbox.ReadCorners(BOTTOM, TOP, qz + 1, sideX, sideZ, 0)
 		local left = TOP[0] > BOTTOM[0] and TOP[0] or BOTTOM[0]
 		for qx = 0, sideX - 1 do
 			local top, bottom = TOP[qx + 1], BOTTOM[qx + 1]
@@ -845,10 +839,13 @@ end
 -- reading the components
 
 function MapGM:squarePasses(CLASS, qx, qz) --the rule on the square qx, qz (from 0), read from the engine as the scan does
-	local getHeight = Spring.GetGroundHeight
-	local x, z = qx * SQUARE, qz * SQUARE
-	local height =
-		math.max(getHeight(x, z), getHeight(x + SQUARE, z), getHeight(x, z + SQUARE), getHeight(x + SQUARE, z + SQUARE))
+	local sideX, sideZ = self.squaresX, self.squaresZ
+	local height = math.max(
+		Toolbox.Corner(qx, qz, sideX, sideZ),
+		Toolbox.Corner(qx + 1, qz, sideX, sideZ),
+		Toolbox.Corner(qx, qz + 1, sideX, sideZ),
+		Toolbox.Corner(qx + 1, qz + 1, sideX, sideZ)
+	)
 	local slopeX = math.floor(qx / SLOPE_SQUARES) * SLOPE_SQUARE + SLOPE_SQUARE / 2
 	local slopeZ = math.floor(qz / SLOPE_SQUARES) * SLOPE_SQUARE + SLOPE_SQUARE / 2
 	local _, _, _, slope = Spring.GetGroundNormal(slopeX, slopeZ)

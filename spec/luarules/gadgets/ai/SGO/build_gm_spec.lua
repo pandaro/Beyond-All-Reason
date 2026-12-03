@@ -123,6 +123,9 @@ local function boot(cellsX, cellsZ, corner)
 		Spring = { GetGroundHeight = groundHeight(world) },
 		UnitDefs = unitDefs(),
 	})
+	env.shard_include = function(name)
+		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
+	end
 	for _, name in ipairs({ "class", "aibase", "module" }) do
 		env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
 	end

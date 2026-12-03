@@ -7,6 +7,26 @@ local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 -- 6 cells along X, 4 along Z; 192 x 128 squares of 8 elmos, 32 x 32 in a cell
 local ELMO_X, ELMO_Z = 1536, 1024
 local SQUARES_X, SQUARES_Z = ELMO_X / 8, ELMO_Z / 8
+
+-- GetGroundHeight of the engine: x and z are clamped to the map less 1 elmo, and where that cuts them the height comes
+-- from the triangle of the square (CGround::InterpolateCornerHeight) of the heights of the corners, world.height
+local function groundHeight(world, x, z)
+	local lastX, lastZ = ELMO_X - 1, ELMO_Z - 1
+	if x < lastX and z < lastZ then
+		return world.height(x, z)
+	end
+	x, z = math.min(math.max(x, 0), lastX) / 8, math.min(math.max(z, 0), lastZ) / 8
+	local ix, iz = math.floor(x), math.floor(z)
+	local dx, dz = x - ix, z - iz
+	if dx + dz < 1 then
+		local h00 = world.height(ix * 8, iz * 8)
+		return h00 + dx * (world.height(ix * 8 + 8, iz * 8) - h00) + dz * (world.height(ix * 8, iz * 8 + 8) - h00)
+	end
+	local h11 = world.height(ix * 8 + 8, iz * 8 + 8)
+	return h11
+		+ (1 - dx) * (world.height(ix * 8, iz * 8 + 8) - h11)
+		+ (1 - dz) * (world.height(ix * 8 + 8, iz * 8) - h11)
+end
 local FLAT, STEEP = 0.05, 0.75 --slopes: every class passes on the first, only the spiders on the second
 
 -- the ID of every example unit, and its moveDef as the engine gives it: smClass 0 Tank, 1 KBot, 2 Hover, 3 Ship
@@ -101,7 +121,7 @@ local function newSpring(world, recorded)
 			return n and tonumber(n) * 100
 		end,
 		GetGroundHeight = function(x, z)
-			return world.height(x, z)
+			return groundHeight(world, x, z)
 		end,
 		GetGroundNormal = function(x, z)
 			return 0, 1, 0, world.slope(x, z)
@@ -150,7 +170,7 @@ end
 local function newExtras(world, drawings)
 	local map = {
 		GetGroundHeight = function(_, x, z)
-			return world.height(x, z)
+			return groundHeight(world, x, z)
 		end,
 		GetMetalSpots = function()
 			return world.metals or {}
@@ -645,6 +665,26 @@ describe("SGO MapGM", function()
 			assert.is_true(mapgm:Linked("veh", corner[2], corner[3]))
 			assert.is_false(mapgm:Linked("veh", gridgm:GridToIndex(1, 2), corner[1]))
 		end)
+
+		it(
+			"reads the last row and column of corners where the engine holds them, not where it clamps the read",
+			function()
+				-- every corner is 40 under water but the ones of the last column, 19: the read at the edge of the map,
+				-- clamped 1 elmo in, comes back 21.6 under, too deep for a vehicle (20), where the corner is not
+				local mapgm = boot({
+					height = function(x)
+						return x >= ELMO_X and -19 or -40
+					end,
+				})
+
+				assert.equal(0, mapgm:ComponentAt("veh", centre(SQUARES_X - 2), centre(10)))
+				assert.equal(1, mapgm:ComponentAt("veh", centre(SQUARES_X - 1), centre(10)))
+				assert.equal(1, mapgm:ComponentAt("veh", centre(SQUARES_X - 1), centre(SQUARES_Z - 1)))
+				assert.equal(1, mapgm:ComponentAt("veh", centre(SQUARES_X - 1), centre(0)))
+				assert.is_true(mapgm:squarePasses(mapgm.CLASSES.veh, SQUARES_X - 1, SQUARES_Z - 1))
+				assert.is_false(mapgm:squarePasses(mapgm.CLASSES.veh, SQUARES_X - 2, SQUARES_Z - 1))
+			end
+		)
 
 		it("stops where the terrain type has speed 0 for the class, and reads the types only then", function()
 			local function typed(TYPES)

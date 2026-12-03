@@ -3,6 +3,51 @@ Toolbox = {} --helpers for every scope: no state, no ai, no game
 --elmos of water where an amphibious unit counts as submerged: BAR's land units go no deeper (MAX_SHALLOW of gamedata/movedefs.lua)
 local DEEP = 20
 
+--GetGroundHeight clamps x and z to the size of the map less 1 elmo: on the last vertex of a row or column it
+--interpolates, and the height of the corner comes back from that
+local SQUARE = Game.squareSize --elmos
+local EDGE = 0.875 --on the last vertex the read is 1 elmo inside: this far along the square
+
+--the height of the corner v, w of the squares (vertices from 0, sideX + 1 by sideZ + 1), as the heightmap holds it
+function Toolbox.Corner(v, w, sideX, sideZ)
+	local getHeight = Spring.GetGroundHeight
+	local lastX, lastZ = v == sideX, w == sideZ
+	if lastX and lastZ then
+		local height = getHeight(v * SQUARE - 1, w * SQUARE - 1)
+		return (height - (1 - EDGE) * (Toolbox.Corner(v - 1, w, sideX, sideZ) + Toolbox.Corner(v, w - 1, sideX, sideZ)))
+			/ (1 - 2 * (1 - EDGE))
+	elseif lastX then
+		local before = getHeight((v - 1) * SQUARE, w * SQUARE)
+		return before + (getHeight(v * SQUARE - 1, w * SQUARE) - before) / EDGE
+	elseif lastZ then
+		local before = getHeight(v * SQUARE, (w - 1) * SQUARE)
+		return before + (getHeight(v * SQUARE, w * SQUARE - 1) - before) / EDGE
+	end
+	return getHeight(v * SQUARE, w * SQUARE)
+end
+
+--the corners of the row of vertices w in CORNERS, vertex v at CORNERS[v + base]; BEFORE is the row w - 1 in the same
+--way (read on the last row only). Like Corner, without reading the neighbours again
+function Toolbox.ReadCorners(CORNERS, BEFORE, w, sideX, sideZ, base)
+	local getHeight = Spring.GetGroundHeight
+	local last = w == sideZ
+	local z = last and w * SQUARE - 1 or w * SQUARE
+	for v = 0, sideX - 1 do
+		local height = getHeight(v * SQUARE, z)
+		if last then --along Z from the corner above
+			height = BEFORE[v + base] + (height - BEFORE[v + base]) / EDGE
+		end
+		CORNERS[v + base] = height
+	end
+	local height = getHeight(sideX * SQUARE - 1, z)
+	if last then --the corner of the map, from the triangle of its two neighbours
+		height = (height - (1 - EDGE) * (CORNERS[sideX - 1 + base] + BEFORE[sideX + base])) / (1 - 2 * (1 - EDGE))
+	else
+		height = CORNERS[sideX - 1 + base] + (height - CORNERS[sideX - 1 + base]) / EDGE
+	end
+	CORNERS[sideX + base] = height
+end
+
 Toolbox.LAYERS = { "G", "A", "S" } ---@type string[] surface, air, submerged
 
 function Toolbox.LayerAt(UNIT, depth) --the layer that a unit of type UNIT counts in, where the water is this deep

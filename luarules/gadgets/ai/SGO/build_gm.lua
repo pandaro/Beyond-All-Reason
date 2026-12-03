@@ -1,3 +1,5 @@
+shard_include("toolbox")
+
 BuildGM = class(Module) --where the terrain lets every building stand, on every centre of its grid: the engine's rule
 
 --CGameHelper::TestUnitBuildSquare, terrain only: the centre snaps to a grid of BLOCK elmos (Pos2BuildPos), the height
@@ -8,7 +10,6 @@ BuildGM = class(Module) --where the terrain lets every building stand, on every 
 --way are not looked at, nor the building mask of the map (no getter: BAR sets none), nor the geo spots
 local SQUARE = Game.squareSize --elmos
 local BLOCK = 2 * SQUARE --elmos: BUILD_SQUARE_SIZE
-local EDGE = 0.875 --GetGroundHeight reads the last corner of a row 1 elmo inside: there it is this far along the square
 local BYTE = 256
 local MAX_CODES = 255 --of a window, one byte in its rows
 local NOTHING = 1 --the code of a centre where no entry of the window fits
@@ -326,28 +327,8 @@ function BuildGM:scan()
 	end
 end
 
---the corners of the row of vertices w in CORNERS, from vertex 0. GetGroundHeight clamps x and z to the size of the
---map less 1 elmo: on the last vertex of a row or column it interpolates, and the corner comes back from that
-function BuildGM:readCorners(SCAN, w)
-	local getHeight = Spring.GetGroundHeight
-	local CORNERS, BEFORE = SCAN.CORNERS, SCAN.BEFORE
-	local sideX = self.sideX
-	local last = w == self.sideZ
-	local z = last and w * SQUARE - 1 or w * SQUARE
-	for v = 0, sideX - 1 do
-		local height = getHeight(v * SQUARE, z)
-		if last then --along Z from the corner above
-			height = BEFORE[v + 1] + (height - BEFORE[v + 1]) / EDGE
-		end
-		CORNERS[v + 1] = height
-	end
-	local height = getHeight(sideX * SQUARE - 1, z)
-	if last then --the corner of the map, from the triangle of its two neighbours
-		height = (height - (1 - EDGE) * (CORNERS[sideX] + BEFORE[sideX + 1])) / (1 - 2 * (1 - EDGE))
-	else
-		height = CORNERS[sideX] + (height - CORNERS[sideX]) / EDGE
-	end
-	CORNERS[sideX + 1] = height
+function BuildGM:readCorners(SCAN, w) --the corners of the row of vertices w in CORNERS, from vertex 0 at 1
+	Toolbox.ReadCorners(SCAN.CORNERS, SCAN.BEFORE, w, self.sideX, self.sideZ, 1)
 end
 
 --for every vertex v from 1 of the row w: the average of the corners of the square up and left of it (the height of
@@ -790,21 +771,8 @@ function BuildGM:SitesIn(defID, i, facing, OUT)
 	return count
 end
 
---the height of the corner v, w of the squares now; on the last row or column from where GetGroundHeight reads it
-function BuildGM:corner(v, w)
-	local getHeight = Spring.GetGroundHeight
-	local lastX, lastZ = v == self.sideX, w == self.sideZ
-	if lastX and lastZ then
-		local height = getHeight(v * SQUARE - 1, w * SQUARE - 1)
-		return (height - (1 - EDGE) * (self:corner(v - 1, w) + self:corner(v, w - 1))) / (1 - 2 * (1 - EDGE))
-	elseif lastX then
-		local before = getHeight((v - 1) * SQUARE, w * SQUARE)
-		return before + (getHeight(v * SQUARE - 1, w * SQUARE) - before) / EDGE
-	elseif lastZ then
-		local before = getHeight(v * SQUARE, (w - 1) * SQUARE)
-		return before + (getHeight(v * SQUARE, w * SQUARE - 1) - before) / EDGE
-	end
-	return getHeight(v * SQUARE, w * SQUARE)
+function BuildGM:corner(v, w) --the height of the corner v, w of the squares now
+	return Toolbox.Corner(v, w, self.sideX, self.sideZ)
 end
 
 --the height h the engine gives defID with its centre snapped from x, z, which the squares are checked against
