@@ -59,6 +59,154 @@ Branch **`sgo1`**. Solo `SGO/`, i suoi spec e un nuovo startscript in `.ai-notes
 
 ## Risultati
 
+### T45 (agente locale, 3 dicembre 2026)
+
+**Fatto**: i punti 1-5, in quattro commit: `c45a617df3` «SGO BuildingsTM: …» (con `faction_lists.lua`), `0f14fd6e67` «SGO BuildersTM: …», `1300a02dcf` «SGO BuildersB: …» (con gli spec e l'impalcatura `spec/support/sgo_team.lua`, che carica tutti e tre i file), `399c775c72` «SGO: register …» (`modules.lua`, `ai.lua`, `behaviours.lua`, startscript `i_3sgo_ffa.txt`). STAI, `Shard/` e `shard_runtime/` non toccati. Sonda e gadget di prova temporanei, tolti. `STATS` e `MEASURE` spenti. **Fuori dallo scopo**: `map_gm_spec.lua`, che avvia tutto SGO sotto `shard_null`. Ha avuto lo stub di `GetTeamStartPosition` e `BuildersTM` nell'elenco dello scheduler; senza, 52 errori. **`Init` di SGO in tutto circa 1,8 s su Comet** (sotto i 10 s).
+
+**Scelte**
+- **Celle** (`BuildingsTM`):
+  - Una cella si apre per un ruolo quando non ne resta una aperta con un posto libero.
+  - Il lab va nella cella del nucleo T1 di `EcoAM`, se ci sta; altrimenti entro 2 celle dalla partenza.
+  - I solari vanno entro 2 celle dalla partenza o entro 1 dal lab.
+  - Fra le candidate vince la più vicina al «punto della base», cioè la media fra la partenza e i nostri mex entro 600 elmo (quelli del comandante); a pari distanza vince il `LabScore` più alto.
+  - Una cella si apre solo se rispetta tutte queste condizioni: `EcoAM` non la dà a un altro team; minaccia 0; stessa rete della partenza; ha posti.
+  - Il lab guarda a sud e i suoi posti partono dalla riga sud: la porta dà sul corridoio.
+- **Posti**: nell'`Init`, per le celle entro 4 dalla partenza e per solare e lab di tutte e tre le fazioni (10-12 ms e 60 KB per team); le altre celle si calcolano alla prima domanda. I centri di `SitesIn` sono presi riga per riga se non si sovrappongono ai già presi, con l'impronta dentro il blocco e fuori dagli spot. Un posto è un numero: `cella·256 + n`; un mex è `−spot`.
+- **Occupazione**: stato per posto (0 libero, ID dell'edificio, −ID del costruttore che l'ha prenotato), aggiornato dagli eventi. Prima di dare un posto valgono anche due controlli:
+  - `TestBuildOrder` ≠ 0;
+  - nessun ordine fallito lì negli ultimi 900 frame.
+
+  `AlliesAM` ha solo il metallo per cella, non gli edifici: gli edifici alleati li vedono `TestBuildOrder` e il test anti-intrappolamento (`GetUnitsInRectangle`). In FFA non ci sono alleati: questa parte non è provata in partita.
+- **Anti-intrappolamento**: solo se nel blocco c'è una nostra unità mobile.
+  1. Si segnano i quadretti da 16 elmo occupati dagli edifici della cella, dai posti prenotati e dal posto nuovo.
+  2. Un flood a 4 vicini parte dal corridoio, con la misura della più grande delle nostre unità lì.
+  3. Ogni nostra unità deve arrivarci; un'unità che sta su un'impronta conta se un quadretto raggiunto è entro 4 (l'engine la sposta con `BuggerOffRectangle`).
+
+  **Costo misurato: circa 0,1 ms per flood**; in partita 2, 1 e 6 flood, 0 posti saltati.
+- **Strada per i mex**: gli spot vengono ordinati in linea d'aria e filtrati con `Reachable`; sui 3 più vicini decide la lunghezza di `PathGM:Path`. **Circa 65 µs per percorso.** La strada ha cambiato la scelta 26, 38 e 42 volte su circa 40 mex per team.
+- **Aiuto con GUARD, non REPAIR**: REPAIR finisce con l'edificio e il costruttore va idle prima che l'evento gli dia il lavoro successivo; GUARD non finisce mai, quindi il lavoro dopo viene solo dagli eventi. Sul lab, GUARD aiuta anche la produzione; il lab si aiuta solo mentre costruisce.
+- **Ordini falliti** (fork `RecoilEngine`, `BuilderCAI`):
+  - Un ordine di costruzione su un posto bloccato viene scartato in silenzio in `GiveCommandReal`: nessun evento.
+  - Se il posto si blocca durante l'ordine, `StopMoveAndFinishCommand` manda `UnitCmdDone` e poi `UnitIdle`.
+  - Un ordine su una nanoframe esistente diventa una riparazione.
+
+  Il framework non passa `UnitCmdDone` né `UnitMoveFailed`. Perciò `BuildersTM` controlla nei suoi turni, dopo 30 frame dall'ordine, il comando corrente (`GetUnitCurrentCommand`, che non alloca):
+  - senza comando, o con un comando diverso dalla costruzione e da MOVE: ordine fallito, posto liberato e lavoro nuovo;
+  - fermo sul proprio edificio: GUARD sull'edificio.
+- **Prima partita** (3 minuti): il lab non arrivava, perché il comandante aveva solo 2 spot entro 600 elmo e non arrivava mai a 3 mex. Ora il lab parte anche quando il comandante non ha più spot vicini.
+- **Fazioni**: senza l'opzione Legion le unità `leg*` non esistono (`gamedata/unitdefs.lua:47`). Il controllo di `FactionLists` salta quindi una fazione il cui comandante non c'è; altrimenti ogni partita senza Legion avrebbe dato un warning. Lo spec fallisce senza questa correzione.
+
+**Partita** (terza e ultima, 10 minuti, `i_3sgo_ffa.txt`, Comet Catcher; team 0 arm, 1 cor, 2 leg). Le prime due partite (3 e 6 minuti) sono servite per la correzione del lab e per le misure.
+
+| | team 0 arm | team 1 cor | team 2 leg |
+| --- | --- | --- | --- |
+| lab finito | 0:57 (frame 1703) | 0:53 (1596) | 0:58 (1732) |
+| mex al min 5 (finiti + promessi) | 11 + 9 | 12 + 10 | 15 + 10 |
+| solari al min 5 | 9 + 2 | 10 + 1 | 12 + 1 |
+| mex al min 10 | 23 + 0 | 31 + 0 | 26 + 0 |
+| solari al min 10 | 32 + 1 | 32 + 1 | 32 + 1 |
+| costruttori vivi (con il comandante) | 11 | 11 | 11 |
+| al lavoro al min 5 / 10 | 11 / 3 | 11 / 1 | 11 / 11 |
+| in attesa senza lavoro al min 10 | 8 | 10 | 0 |
+| ordini falliti | 15 | 8 | 18 |
+| intrappolati | nessuno | nessuno | nessuno |
+| metallo prodotto / speso al min 5 | 3025 / 3691 | 3132 / 3824 | 3583 / 4028 |
+| metallo prodotto / speso al min 10 | 17 562 / 7737 | 21 952 / 8020 | 20 537 / 7699 |
+| metallo in deposito al min 10 | 2248 | 2650 | 2398 |
+| energia prodotta / spesa al min 10 | 200 311 / 49 842 | 202 492 / 61 180 | 200 248 / 55 331 |
+
+- **Righe `[SGO idle]`**:
+
+  | | team 0 | team 1 | team 2 |
+  | --- | --- | --- | --- |
+  | «order on its way» | 26 (15 del comandante) | 37 (25 del comandante) | 32 (19 del comandante) |
+  | «job mex stopped, the place is blocked» | 15 | 8 | 18 |
+  | «no job» | 1 | 0 | 1 |
+
+  - «Order on its way»: il costruttore finisce l'edificio e va idle nei pochi frame in cui l'ordine successivo è ancora nel relay; è innocuo.
+  - «Place is blocked»: sono tutti ordini mex, e coincidono con gli ordini falliti; arrivano dal minuto 5 in poi, quando gli spot sono contesi fra i team. Ipotesi **non verificata**: un altro team ha costruito sullo spot fra la scelta e l'arrivo, prima che `EcoAM:SpotState` lo sapesse.
+- **Errori**: `[AI Loader] error lines: 0`. Le 8 righe d'errore dello script sono dell'engine e dei widget headless al frame −1 (shader, `gui_pip`), come nelle partite di T44.
+- **Tempi** (`[Shard timer summary]`, tre team insieme):
+
+  | | chiamate | media | massimo | somma |
+  | --- | --- | --- | --- | --- |
+  | `BuildersTM` | 2856 | 0,130 ms | 4,5 ms | 370 ms |
+  | `BuildingsTM` (solo eventi e `Init`, non è nello scheduler) | 853 | 0,040 ms | 11,9 ms, che è l'`Init` | 34 ms |
+  | `BuildersB` | 445 569 | 0,000 ms | 0,6 ms | 63 ms |
+
+  - `BuildingsTM`, `Init` per team: 11,9 e 10,4 ms (il terzo sotto i 10 ms, non scritto).
+  - **`Init` di SGO**: `BuildGM` 1181 ms, `MapGM` 545 ms, `ArmyGM` 18 ms, `GridGM` 3,5 ms, `PathGM` 0,2 ms, `BuildingsTM` circa 11 ms per team.
+  - Memoria per frame (`[AI Loader]`): media da 0,05 KB al minuto 2 a 0,48 KB al minuto 7, poi 0,25 KB; heap da 24 a 27 MB. Non indagata.
+- **Cosa si vede**:
+  - Dal minuto 8-9 i team 0 e 1 non hanno più spot liberi, raggiungibili e senza minaccia. I costruttori aspettano, perché l'unica costruzione da aiutare è il solare del comandante, che passa molto tempo a camminare verso celle sempre più lontane.
+  - Il comandante fa solari quando non ha altro (la regola provvisoria lo vuole): 32 solari, con l'energia prodotta 4 volte quella spesa e il deposito pieno. Il metallo resta in gran parte non speso.
+  - Per confronto con il riferimento dell'utente: niente T2, come previsto dallo scopo.
+
+**Schizzo della base del team 0 al minuto 10** (frame 17990; 1 carattere = 32 elmo; x da 256 a sinistra, z a sinistra di ogni riga).
+- Legenda:
+  - celle: `:` corridoio di una cella aperta, `.` blocco libero, `X` partenza;
+  - nostri edifici: `S` solare, `L` lab, `M` mex, minuscole se in costruzione;
+  - nostre unità: `C` comandante, `b` costruttore.
+- Celle aperte, nell'ordine: solar@768,512, lab@768,768, solar@512,768, solar@512,512, solar@768,1024, solar@1024,768, solar@512,1024, solar@1024,512, solar@256,768, solar@768,256, solar@256,512.
+
+```
+  256 |                ::::::::     MM |
+  288 |                :...SSS:     MM |
+  320 |                :...SSS:        |
+  352 |                :...SSS:        |
+  384 |                :...SSS:        |
+  416 |                :...SSS:        |
+  448 |                :...SSS:        |
+  480 |                ::b:::::        |
+  512 |:::::::C::bbbb::::::::::::::::::|
+  544 |:SSSsss::SSSSSS::....SSS:SSSSSS:|
+  576 |:SSSsss::SSSSSS::..MMSSS:SSSSSS:|
+  608 |:SSSsss::SSSSSS::..MMSSS:SSSSSS:|
+  640 |:......::SSSSSS::SSS.SSS:SSSSSS:|
+  672 |:......::SSSSSS::SSS.SSS:SSSSSS:|
+  704 |:......::SSSSSS::SSS.SSS:SSSSSS:|
+  736 |::::::::::::::::::::::::::::::::|
+  768 |::::::::::::::::::::::::::::::::|
+  800 |:SSSSSS::SSSSSS::X.....::SSSSSS:|
+  832 |:SSSSSS::SSSSSS::......::SSSSSS:|
+  864 |:SSSSSS::SSSSSS::......::SSSSSS:|
+  896 |:SSSSSS::......::...LLL::SSSSSS:|
+  928 |:SSSSSS::..MM..::...LLL::SSSSSS:|
+  960 |:SSSSSS::..MM..::...LLL::SSSSSS:|
+  992 |::::::::::::::::::::::::::::::::|
+ 1024 |        ::::::::::::::::        |
+ 1056 |        :SSSSSS::SSSSSS:        |
+ 1088 |        :SSSSSS::SSSSSS:        |
+ 1120 |        :SSSSSS::SSSSSS:        |
+ 1152 |        :SSSSSS::SSS.SSS        |
+ 1184 |        :SSSSSS::SSS.SSS        |
+ 1216 |        :SSSSSS::SSS.SSS        |
+ 1248 |        ::::::::::::::::        |
+```
+
+- Ogni cella ha 4 solari in due file (80 elmo l'uno nel blocco da 192); le celle con uno spot ne hanno meno e lasciano libero il mex.
+- Il lab è nell'angolo sud-est della sua cella, con la porta sul corridoio sud; il resto del blocco è libero per le future nano.
+- Comandante e costruttori stanno nei corridoi; nessuno è chiuso in un blocco.
+- Lo spazio di un carattere fra due solari (`SSS.SSS`) è un arrotondamento del disegno: un solare è 2,5 caratteri.
+
+**Spec**:
+- `buildings_tm_spec.lua`: 24 prove. Posti in fila senza buchi (anche con centri scartati dal terreno); lab dalla riga sud; celle aperte e scelte; prenotazione e liberazione (creato, finito, morto, fallito); anti-intrappolamento; corridoio; spot (preso, fuori portata, minaccia, non libero per `EcoAM`).
+- `builders_tm_spec.lua`: 22 prove. Liste delle fazioni; regola provvisoria; chi va dove (strada, uscita dal blocco, aiuto, attesa); eventi; ordini falliti e fermi; idle senza lavoro con il motivo; ordine del lab.
+- Senza il test anti-intrappolamento falliscono 2 prove; senza il controllo per fazione, altre 2.
+
+**Controlli**:
+- `lx test`: 3343 successi, 0 fallimenti, 1 pending di prima, nei due ordini (`SPEC_ORDER=reverse`; `.emmyrc.json` ripristinato).
+- StyLua: pulito.
+- `luacheck` 1.2.0: 0 warning e 0 errori.
+- EmmyLua: 0 errori e 0 warning nei file di SGO.
+- `run_engine_tests.sh`: `RESULT: ok`.
+
+**Domande**
+1. I posti dipendono solo da terreno e spot, ma oggi li calcola ogni team (10-12 ms e 60 KB a testa). Vanno nell'ambito globale (decisione 1)? Lo stato dei posti resta per team.
+2. Il comandante fa solari quando non ha altro: in 10 minuti 32 solari e un'energia 4 volte quella spesa. Lo lascio alla regola provvisoria fino a `EconomyTM`, o metto un tetto (per esempio niente solari con il deposito pieno)?
+3. Ordini mex falliti su spot contesi (8-18 per team): va bene così (posto liberato, lavoro nuovo), o `EcoAM` deve sapere prima dei mex nemici in costruzione?
+4. La memoria per frame cresce con l'attività (fino a 0,48 KB/frame): la indago in un compito a parte?
+
 ### T44 (agente locale, 3 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-5, in un commit (`SGO BuildGM: …`, con la registrazione in `modules.lua` e lo spec). STAI, `Shard/`, `shard_runtime/` e `BUILDABLE` di `MapGM` non toccati; sonde e gadget di prova temporanei, tolti. **`Init` di SGO in tutto circa 5,2 s su Isthmus** (sotto i 10 s; `BuildGM` 3,5 s, `MapGM` 1,7 s) e 1,8-2,4 s su Comet. **Contro `TestBuildOrder`: 0 differenze di terreno su 20,6 milioni di centri di 7 mappe.**
