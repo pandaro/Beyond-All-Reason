@@ -28,6 +28,7 @@ end
 function TerritoryAM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
 	self.drawLayer = "G" ---@type string the class of target that is drawn
 	self:EchoDebug("TerritoryAM START")
 	self.STATE = {} ---@type table<string, table> class -> dense, the code of the state of every cell

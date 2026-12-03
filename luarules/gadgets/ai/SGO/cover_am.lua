@@ -20,6 +20,7 @@ end
 function CoverAM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
 	self:EchoDebug("CoverAM START")
 	self.COVER = Toolbox.NewThreat(self.ai.gridgm) --in metal, by the layer the turrets hit
 	self.CHANGED = Toolbox.NewChanged() --the cells of COVER that came to or left 0, for TerritoryAM

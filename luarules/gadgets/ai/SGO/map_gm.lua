@@ -48,6 +48,7 @@ function MapGM:Init()
 	--to see the grids: set drawDebug to true here and switch on the widget "Shard Help: Draw and timer"
 	--(shard_help_draw.lua, off by default) before the game starts, or /luarules reload after it
 	self.drawDebug = false ---@type boolean
+	self.drawChannels = self:debugChannels() ---@type integer[] what DebugGM erases when the drawings go off
 	self:EchoDebug("MapGM START")
 	self.EXAMPLES = MTYPE_EXAMPLES
 	self:terrain()
@@ -1296,11 +1297,19 @@ local CHANNEL_BUILDABLE_SUB = 3
 --plus the place of the mtype in MTYPES: 4 veh ... 11 air. CAUTION: the keys of the widget reach 9, air is one network
 local CHANNEL_NETWORKS = 3
 
+function MapGM:debugChannels()
+	local CHANNELS = {}
+	for channel = CHANNEL_SPOTS, CHANNEL_NETWORKS + #MTYPES do
+		CHANNELS[#CHANNELS + 1] = channel
+	end
+	return CHANNELS
+end
+
 function MapGM:DrawDebug()
 	if not self.drawDebug then
 		return
 	end
-	for channel = CHANNEL_SPOTS, CHANNEL_NETWORKS + #MTYPES do
+	for _, channel in ipairs(self.drawChannels) do
 		self.map:EraseAll(channel)
 	end
 	self:drawSpots()

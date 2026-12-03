@@ -17,6 +17,7 @@ shard_include("damage_am")
 shard_include("scouted_am")
 shard_include("buildings_tm")
 shard_include("builders_tm")
+shard_include("debug_gm")
 
 return {
 	GridGM,
@@ -37,5 +38,6 @@ return {
 	ScoutedAM,
 	BuildingsTM,
 	BuildersTM,
+	DebugGM,
 	UnitHandler,
 }

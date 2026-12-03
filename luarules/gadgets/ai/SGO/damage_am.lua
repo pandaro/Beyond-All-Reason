@@ -32,6 +32,7 @@ end
 function DamageAM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
 	self:EchoDebug("DamageAM START")
 	self.DAMAGE = self.ai.gridgm:NewLayer(resetCell)
 	self:EchoDebug("DamageAM STOP")

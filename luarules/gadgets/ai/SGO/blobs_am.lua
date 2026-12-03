@@ -25,6 +25,7 @@ end
 function BlobsAM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
 	self:EchoDebug("BlobsAM START")
 	self:kinds()
 	self:resetBlobs()

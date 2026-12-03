@@ -30,6 +30,7 @@ end
 function EnemyAM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
 	self:EchoDebug("EnemyAM START")
 	self:teams()
 	self:sets()
