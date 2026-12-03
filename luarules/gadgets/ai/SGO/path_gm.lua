@@ -216,12 +216,13 @@ end
 
 -- the paths between two points
 
---the path of mtype from x1, z1 to x2, z2, on the shortest path of parts of cells (see MapGM), with COSTS as Dijkstra:
+--the path of mtype for a unit of the ally team allyId, from x1, z1 to x2, z2, on the shortest path of parts of cells (see MapGM), with COSTS as Dijkstra:
 --in OUT x and z of a waypoint for every cell after the first one, in a row, the last at x2, z2; the waypoint of a cell
 --is a square on the border where the path enters it, close to the straight line. With turnsOnly only the waypoints
---where the path turns, and the last. A waypoint on the footprint of a lab goes to a free square of its cell. How many;
---0 if the two points are not on the same component. Air goes straight
-function PathGM:Path(mtype, x1, z1, x2, z2, OUT, COSTS, turnsOnly)
+--where the path turns, and the last. A waypoint on the footprint of a lab of the alliance, widened by half (see
+--NearestFree), goes to a free square of its cell. How many; 0 if the two points are not on the same component. Air
+--goes straight
+function PathGM:Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
 	local mapgm = self.ai.mapgm
 	local CLASS = mapgm.CLASSES[mtype]
 	local count = 0 ---@type number
@@ -244,7 +245,7 @@ function PathGM:Path(mtype, x1, z1, x2, z2, OUT, COSTS, turnsOnly)
 			count = self:keepTurns(x1, z1, count, OUT)
 		end
 		if not CLASS.everywhere then
-			self:leaveLabs(mtype, c, count, OUT)
+			self:leaveLabs(mtype, allyId, c, count, OUT, half)
 		end
 	end
 	for k = #OUT, 2 * count + 1, -1 do
@@ -447,7 +448,7 @@ end
 
 -- labs: a unit standing on the footprint of a lab is in the way of its production, even where TestMoveOrder says free
 
-function PathGM:factoryDefs() --the unit defs of the labs, and the teams that can have them
+function PathGM:factoryDefs() --the unit defs of the labs, and the teams of every alliance
 	self.FACTORIES = {} ---@type integer[]
 	for defID, unitDef in pairs(UnitDefs) do
 		if unitDef.isFactory then
@@ -455,25 +456,33 @@ function PathGM:factoryDefs() --the unit defs of the labs, and the teams that ca
 		end
 	end
 	table.sort(self.FACTORIES)
-	self.TEAMS = Spring.GetTeamList() ---@type integer[]
+	local TEAMS = {} ---@type table<integer, integer[]> ally team -> its teams
+	for _, teamId in ipairs(Spring.GetTeamList() or {}) do
+		local allyId = Spring.GetTeamAllyTeamID(teamId) or -1
+		TEAMS[allyId] = TEAMS[allyId] or {}
+		table.insert(TEAMS[allyId], teamId)
+	end
+	self.TEAMS = TEAMS
 end
 
-function PathGM:findLabs() --the footprints of all the labs of all the teams in LABS, as they are now
+--the footprints of the labs of the teams of allyId in LABS, as they are now, widened by half on every side; the labs of
+--the other alliances are not in the way
+function PathGM:findLabs(allyId, half)
 	local LABS = self.LABS
 	local n = 0 ---@type number
 	if #self.FACTORIES > 0 then
-		for _, teamId in ipairs(self.TEAMS) do
+		for _, teamId in ipairs(self.TEAMS[allyId] or {}) do
 			for _, unitID in ipairs(Spring.GetTeamUnitsByDefs(teamId, self.FACTORIES) or {}) do
-				n = self:addLab(LABS, n, unitID)
+				n = self:addLab(LABS, n, unitID, half)
 			end
 		end
 	end
 	self.labs = n
 end
 
---the footprint of the unit after the n in LABS; how many then
+--the footprint of the unit widened by half, after the n in LABS; how many then
 ---@return number
-function PathGM:addLab(LABS, n, unitID)
+function PathGM:addLab(LABS, n, unitID, half)
 	local x, _, z = Spring.GetUnitPosition(unitID)
 	if not x then
 		return n
@@ -483,12 +492,13 @@ function PathGM:addLab(LABS, n, unitID)
 	if (Spring.GetUnitBuildFacing(unitID) or 0) % 2 == 1 then --facing east or west
 		halfX, halfZ = halfZ, halfX
 	end
+	halfX, halfZ = halfX + half, halfZ + half
 	local k = 4 * n
 	LABS[k + 1], LABS[k + 2], LABS[k + 3], LABS[k + 4] = x - halfX, z - halfZ, x + halfX, z + halfZ
 	return n + 1
 end
 
-function PathGM:onLab(x, z) --true if x, z is on one of the footprints of findLabs
+function PathGM:onLab(x, z) --true if x, z is on one of the widened footprints of findLabs
 	local LABS = self.LABS
 	for k = 1, 4 * self.labs, 4 do
 		if x >= LABS[k] and z >= LABS[k + 1] and x < LABS[k + 2] and z < LABS[k + 3] then
@@ -499,8 +509,8 @@ function PathGM:onLab(x, z) --true if x, z is on one of the footprints of findLa
 end
 
 --the waypoints of OUT on a lab go to the closest free square of c in their cell, if there is one
-function PathGM:leaveLabs(mtype, c, count, OUT)
-	self:findLabs()
+function PathGM:leaveLabs(mtype, allyId, c, count, OUT, half)
+	self:findLabs(allyId, half or 0)
 	if self.labs == 0 then
 		return
 	end
@@ -520,14 +530,15 @@ end
 
 --x, z of the point closest to x, z on a square of the component c (of any if nil) where nothing stands in the way of
 --mtype, as Spring.TestMoveOrder tells with the terrain and the objects at the centre of the square, and off the
---footprint of every lab: x, z themselves if their square is so, or the centre of the closest square, by the squares, no
---farther than reach elmos; nil if none
-function PathGM:NearestFree(mtype, x, z, c, reach)
+--footprint of every lab of the ally team allyId widened by half elmos (half a footprint of the unit that moves, 0 if
+--nil; see HalfFootprint) on every side, those of the others are free to tread: x, z themselves if their square is so, or
+--the centre of the closest square, by the squares, no farther than reach elmos; nil if none
+function PathGM:NearestFree(mtype, allyId, x, z, c, reach, half)
 	local CLASS = self.ai.mapgm.CLASSES[mtype]
 	if not CLASS then
 		return
 	end
-	self:findLabs()
+	self:findLabs(allyId, half or 0)
 	return self:search(CLASS, x, z, c, reach, 0, 0, math.huge, math.huge)
 end
 
@@ -569,4 +580,9 @@ function PathGM:isFree(CLASS, x, z, c)
 		return true
 	end
 	return Spring.TestMoveOrder(CLASS.defID, x, Spring.GetGroundHeight(x, z), z, nil, nil, nil, true, true, true)
+end
+
+function PathGM:HalfFootprint(unitDefID) --elmos, half of the larger side of the footprint of the unit def
+	local unitDef = UnitDefs[unitDefID]
+	return unitDef and math.max(unitDef.xsize, unitDef.zsize) * SQUARE / 2 or 0
 end
