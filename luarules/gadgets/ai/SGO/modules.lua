@@ -3,6 +3,7 @@ shard_include("grid_gm")
 shard_include("army_gm")
 shard_include("map_gm")
 shard_include("build_gm")
+shard_include("places_gm")
 shard_include("path_gm")
 shard_include("enemy_am")
 shard_include("allies_am")
@@ -22,6 +23,7 @@ return {
 	ArmyGM,
 	MapGM,
 	BuildGM,
+	PlacesGM,
 	PathGM,
 	EnemyAM,
 	AlliesAM,

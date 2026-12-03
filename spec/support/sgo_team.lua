@@ -324,9 +324,13 @@ function SgoTeam.new(spots)
 	return world
 end
 
--- BuildingsTM and BuildersTM, with their Init done on the world as it is
+-- PlacesGM, BuildingsTM and BuildersTM, with their Init done on the world as it is
 function SgoTeam.load(world)
 	local env = world.env
+	env.VFS.Include(ROOT .. "SGO/places_gm.lua")
+	local placesgm = newModule(world, "PlacesGM")
+	world.ai.placesgm = placesgm
+	placesgm:Init()
 	env.VFS.Include(ROOT .. "SGO/buildings_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")

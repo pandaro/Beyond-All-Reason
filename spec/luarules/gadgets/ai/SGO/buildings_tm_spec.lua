@@ -54,12 +54,12 @@ describe("SGO BuildingsTM", function()
 
 		it("fill the block of a cell in rows without gaps, inside the corridor", function()
 			-- cell 2, 2: the block goes from 288 to 480 on both sides; a solar is 80 wide
-			local PLACES = buildingstm:placesOf("solar", ids.armsolar, cell(2, 2))
+			local PLACES = world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2))
 			assert.are.same({ { 328, 328 }, { 408, 328 }, { 328, 408 }, { 408, 408 } }, pairsOf(PLACES))
 		end)
 
 		it("of a lab start from the south row, its door on the corridor", function()
-			local PLACES = buildingstm:placesOf("lab", ids.armlab, cell(2, 2))
+			local PLACES = world.ai.placesgm:Places("lab", ids.armlab, cell(2, 2))
 			assert.are.same({ { 432, 432 }, { 336, 432 }, { 432, 336 }, { 336, 336 } }, pairsOf(PLACES))
 		end)
 
@@ -67,7 +67,7 @@ describe("SGO BuildingsTM", function()
 			load(nil, function()
 				world.badSites["328 328"] = true
 			end)
-			local PLACES = pairsOf(buildingstm:placesOf("solar", ids.armsolar, cell(2, 2)))
+			local PLACES = pairsOf(world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
 			assert.are.same({ 344, 328 }, PLACES[1])
 			assert.are.same({ 424, 328 }, PLACES[2])
 			for n, a in ipairs(PLACES) do
@@ -80,17 +80,29 @@ describe("SGO BuildingsTM", function()
 
 		it("keep off the metal spots", function()
 			load({ { x = 400, y = 10, z = 400 } })
-			local PLACES = pairsOf(buildingstm:placesOf("solar", ids.armsolar, cell(2, 2)))
+			local PLACES = pairsOf(world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
 			assert.are.equal(3, #PLACES)
 			for _, a in ipairs(PLACES) do
 				assert.is_false(math.abs(a[1] - 400) < 40 + 16 and math.abs(a[2] - 400) < 40 + 16)
 			end
 		end)
 
-		it("are made in Init around the start", function()
-			local BY_CLASS = buildingstm.PLACES.solar[world.ai.buildgm:ClassOf(ids.armsolar)]
-			assert.is_not_nil(BY_CLASS[cell(2, 2)])
-			assert.is_not_nil(BY_CLASS[cell(4, 3)])
+		it("are made in Init of PlacesGM for every cell, once", function()
+			local BY_CLASS = world.ai.placesgm.PLACES.solar[world.ai.buildgm:ClassOf(ids.armsolar)]
+			for i = 1, world.grid.gridArea do
+				assert.is_not_nil(BY_CLASS[i])
+			end
+			assert.are.equal(BY_CLASS[cell(2, 2)], world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
+		end)
+
+		it("are shared by the teams: taking one changes the state of the team, not the list", function()
+			local before = #world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2))
+			local key = buildingstm:Place("solar", ids.armsolar, 100, COMMANDER)
+			assert.is_not_nil(key)
+			local CELL = buildingstm.OPEN:Get(math.floor(key / 256))
+			assert.are.equal(world.ai.placesgm:Places("solar", ids.armsolar, math.floor(key / 256)), CELL.PLACES)
+			assert.are.equal(before, #world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
+			assert.are.equal(-100, CELL.STATE[key % 256])
 		end)
 	end)
 

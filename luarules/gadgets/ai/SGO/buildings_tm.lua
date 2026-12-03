@@ -1,26 +1,19 @@
 shard_include("toolbox")
 shard_include("faction_lists")
+shard_include("places_gm")
 
 --where the team builds: the cells it opens for a role, the places of each cell in a row, which places are taken or
 --promised to a builder, and the extractors on the metal spots
 BuildingsTM = class(Module)
 
---a cell of GridGM opened for a role is a block filled without gaps, with a corridor of CORRIDOR elmos on every side that
---nothing is built on: two cells side by side leave 2 * CORRIDOR between their blocks
-local CORRIDOR = 32
---role -> the building of FactionLists that its places are for
-local ROLES = { lab = "lab", solar = "solar" } ---@type table<string, string>
---the roles whose places start from the south row: the door of a lab faces south (FACING), onto the corridor
-local FROM_SOUTH = { lab = true } ---@type table<string, boolean?>
-local FACING = 0
-local BASE_REACH = 4 --cells around the start whose places Init makes; the others the first time they are asked for
+--the cells of GridGM opened for a role are blocks of PlacesGM: the corridor, the squares and the facing are its
+local CORRIDOR, SQUARE, FACING = PlacesGM.CORRIDOR, PlacesGM.SQUARE, PlacesGM.FACING
 local SOLAR_REACH = 2 --cells around the start where a cell of solars may open
 local LAB_SOLAR_REACH = 1 --and around the lab
 local LAB_REACH = 2 --cells around the start where the lab goes when the nucleus of EcoAM has no room for it
 local BASE_MEX_REACH = 600 --elmos from the start: the extractors there are the commander's, the energy goes near them
 local SPOT_REACH = 48 --elmos from a spot to the extractor that takes it
 local PUSH = 4 --squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
-local SQUARE = 16 --elmos: the squares of the places and of the flood, the grid of the footprints
 local FAIL_WAIT = 900 --frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
 local CHANNEL = 21 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
@@ -61,26 +54,23 @@ end
 function BuildingsTM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
+	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
 	self:EchoDebug("BuildingsTM START")
 	local grid = self.ai.gridgm
 	self.teamId = self.ai.id ---@type integer
-	self.side = grid.gridSize / SQUARE ---@type number squares on a side of a cell
-	self.edge = CORRIDOR / SQUARE ---@type integer squares of the corridor
+	self.side = self.ai.placesgm.side ---@type number squares on a side of a cell
+	self.edge = self.ai.placesgm.edge ---@type integer squares of the corridor
 	self.OPEN = grid:NewLayer(resetCell) --the cells opened for a role, in the order they were opened
-	self.PLACES = {} ---@type table<string, table<table, table<integer, number[]>>> role -> class of BuildGM -> cell -> places
-	self.HALF = {} ---@type table<integer, number[]> unit def ID -> half of the footprint facing south, x and z, elmos
 	self.BY_UNIT = {} ---@type table<integer, integer?> unit ID of a building of ours on a place -> its place
 	self.FINISHED = {} ---@type table<integer, boolean?> the same, built
 	self.FAILED = {} ---@type table<integer, integer?> place -> the frame an order failed there
 	self:spots()
 	self:scratch()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
-	self:basePlaces()
 	self:EchoDebug("BuildingsTM STOP")
 end
 
 function BuildingsTM:scratch() --tables used again by every call
-	self.SITES = {} ---@type number[] what BuildGM:SitesIn gives
 	self.CANDIDATES = {} ---@type integer[] the cells that may open
 	self.AREA = {} ---@type integer[]
 	self.BLOCKED = {} ---@type boolean[] the squares of a cell with a building on them, or that will have one
@@ -101,139 +91,15 @@ function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 		self.SPOT_INDEX[spot] = k
 		self.SPOT_STATE[k] = 0
 	end
-	self.SPOT_CLEAR = 0 ---@type number elmos around a spot that the places keep free: half the widest extractor
-	for _, FACTION in pairs(FactionLists) do
-		local UNIT = self.ai.armygm.UNITS[FACTION.mex] ---@type table?
-		if UNIT then
-			self.SPOT_CLEAR = math.max(self.SPOT_CLEAR, UNIT.xsize * 4, UNIT.zsize * 4)
-		end
-	end
 	self.SPOT_DISTANCES = {} ---@type number[] of the spots that Spots gives, in the same order
 end
 
-function BuildingsTM:basePlaces() --the places of every role around the start, for the buildings of all the sides
-	local start = self.ai.ecoam:StartOf(self.teamId)
-	if not start then
-		return
-	end
-	local grid = self.ai.gridgm
-	local CELL = grid.CELLS[start]
-	for n = 1, grid:AreaCells(CELL.X, CELL.Z, BASE_REACH, self.AREA) do
-		for role, kind in pairs(ROLES) do
-			for _, FACTION in pairs(FactionLists) do
-				local UNIT = self.ai.armygm.UNITS[FACTION[kind]] ---@type table?
-				if UNIT then
-					self:placesOf(role, UNIT.defId, self.AREA[n])
-				end
-			end
-		end
-	end
-end
-
--- the places of a cell, made once for every role and class of BuildGM
-
-function BuildingsTM:halfOf(defID) --half of the footprint facing south, x and z, in elmos
-	local HALF = self.HALF[defID]
-	if not HALF then
-		local UNIT = self.ai.armygm.DEFS[defID] ---@type table
-		HALF = { UNIT.xsize * 4, UNIT.zsize * 4 } --the sizes are in squares of 8
-		self.HALF[defID] = HALF
-	end
-	return HALF[1], HALF[2]
-end
-
-function BuildingsTM:cornerOf(i) --x, z of the corner up and left of the cell i
-	local CELL = self.ai.gridgm.CELLS[i] ---@type table
-	local size = self.ai.gridgm.gridSize ---@type number
-	return (CELL.X - 1) * size, (CELL.Z - 1) * size
-end
-
---the places of defID in the cell i for the role, nil if defID has no class: x, z in a row. The centres where the terrain
---lets it stand (BuildGM:SitesIn) with the footprint in the block, off the metal and geo spots, taken row after row when
---they do not overlap the ones taken before: a block fills in rows without gaps
-function BuildingsTM:placesOf(role, defID, i)
-	local CLASS = self.ai.buildgm:ClassOf(defID)
-	if not CLASS then
-		return
-	end
-	local BY_CLASS = self.PLACES[role] or {}
-	self.PLACES[role] = BY_CLASS
-	local BY_CELL = BY_CLASS[CLASS] or {}
-	BY_CLASS[CLASS] = BY_CELL
-	if not BY_CELL[i] then
-		BY_CELL[i] = self:makePlaces(role, defID, i)
-	end
-	return BY_CELL[i]
-end
-
-function BuildingsTM:makePlaces(role, defID, i)
-	local SITES, TAKEN = self.SITES, self.BLOCKED
-	local count = self.ai.buildgm:SitesIn(defID, i, FACING, SITES)
-	local left, top = self:cornerOf(i)
-	local halfX, halfZ = self:halfOf(defID)
-	local wide, deep = 2 * halfX / SQUARE, 2 * halfZ / SQUARE
-	local side, edge = self.side, self.edge
-	for k = 1, side * side do
-		TAKEN[k] = false
-	end
-	local PLACES = {}
-	local first, last, step = 1, count, 1
-	if FROM_SOUTH[role] then
-		first, last, step = count, 1, -1
-	end
-	for k = first, last, step do
-		local x = SITES[2 * k - 1] --[[@as number]]
-		local z = SITES[2 * k] --[[@as number]]
-		local column = math.floor((x - halfX - left) / SQUARE + 0.5)
-		local row = math.floor((z - halfZ - top) / SQUARE + 0.5)
-		local inBlock = column >= edge and row >= edge and column + wide <= side - edge and row + deep <= side - edge
-		if inBlock and not self:onSpot(i, x, z, halfX, halfZ) and self:isClear(TAKEN, column, row, wide, deep) then
-			self:fill(TAKEN, column, row, wide, deep)
-			PLACES[#PLACES + 1] = x
-			PLACES[#PLACES + 1] = z
-		end
-	end
-	return PLACES
-end
-
-function BuildingsTM:onSpot(i, x, z, halfX, halfZ) --the footprint at x, z is on the extractor of a spot of the cell
-	local CELL = self.ai.mapgm.RESOURCES:GetMarked(i)
-	if not CELL then
-		return false
-	end
-	return self:nearSpot(CELL.METALS, x, z, halfX, halfZ) or self:nearSpot(CELL.GEOS, x, z, halfX, halfZ)
-end
-
-function BuildingsTM:nearSpot(SPOTS, x, z, halfX, halfZ)
-	local clear = self.SPOT_CLEAR
-	for _, spot in ipairs(SPOTS) do
-		if math.abs(spot.x - x) < halfX + clear and math.abs(spot.z - z) < halfZ + clear then
-			return true
-		end
-	end
-	return false
-end
-
---the squares of a cell from 0, column and row: index column * side + row + 1
 function BuildingsTM:isClear(SQUARES, column, row, wide, deep)
-	local side = self.side
-	for c = math.max(0, column), math.min(side - 1, column + wide - 1) do
-		for r = math.max(0, row), math.min(side - 1, row + deep - 1) do
-			if SQUARES[c * side + r + 1] then
-				return false
-			end
-		end
-	end
-	return true
+	return Toolbox.IsClear(SQUARES, self.side, column, row, wide, deep)
 end
 
 function BuildingsTM:fill(SQUARES, column, row, wide, deep)
-	local side = self.side
-	for c = math.max(0, column), math.min(side - 1, column + wide - 1) do
-		for r = math.max(0, row), math.min(side - 1, row + deep - 1) do
-			SQUARES[c * side + r + 1] = true
-		end
-	end
+	Toolbox.Fill(SQUARES, self.side, column, row, wide, deep)
 end
 
 -- what the others ask
@@ -354,7 +220,7 @@ function BuildingsTM:BlockAt(x, z) --the cell opened by us with x, z in its bloc
 	if not i or not self.OPEN:IsMarked(i) then
 		return
 	end
-	local left, top = self:cornerOf(i)
+	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
 	if x < left + CORRIDOR or x > left + size - CORRIDOR or z < top + CORRIDOR or z > top + size - CORRIDOR then
 		return
@@ -363,7 +229,7 @@ function BuildingsTM:BlockAt(x, z) --the cell opened by us with x, z in its bloc
 end
 
 function BuildingsTM:Corridor(i, x, z) --x, z in the middle of the corridor of the cell i, on the closest side to x, z
-	local left, top = self:cornerOf(i)
+	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
 	local half = CORRIDOR / 2
 	local west, east = x - left - CORRIDOR, left + size - CORRIDOR - x
@@ -388,7 +254,7 @@ function BuildingsTM:Trapped(x, z, unitDefID)
 	end
 	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table
 	local size = math.ceil(math.max(UNIT.xsize, UNIT.zsize) * 8 / SQUARE)
-	local left, top = self:cornerOf(i)
+	local left, top = self.ai.placesgm:CornerOf(i)
 	self:blockSquares(i, left, top)
 	self:flood(size)
 	return not self:canLeave(x, z, size, left, top)
@@ -436,7 +302,7 @@ function BuildingsTM:openCell(role, defID, UNIT) --the best cell for the role wi
 	local CELL = self.OPEN:Get(best)
 	self.OPEN:Mark(best)
 	CELL.role, CELL.defID = role, defID
-	CELL.PLACES = self:placesOf(role, defID, best)
+	CELL.PLACES = self.ai.placesgm:Places(role, defID, best)
 	for n = 1, #CELL.PLACES / 2 do
 		CELL.STATE[n] = 0
 	end
@@ -524,7 +390,7 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 	if network > 0 and self.ai.mapgm:NetworkAt(UNIT.mtype, i) ~= network then
 		return false
 	end
-	local PLACES = self:placesOf(role, defID, i)
+	local PLACES = self.ai.placesgm:Places(role, defID, i)
 	return PLACES ~= nil and #PLACES > 0
 end
 
@@ -548,7 +414,7 @@ end
 
 --true if the place n of the cell would close in a unit of ours that is in the block: tried only when one is there
 function BuildingsTM:traps(i, CELL, n)
-	local left, top = self:cornerOf(i)
+	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
 	local units = spGetUnitsInRectangle(
 		left + CORRIDOR,
@@ -570,7 +436,7 @@ function BuildingsTM:traps(i, CELL, n)
 	local start = MEASURE and Spring.GetTimerMicros() or nil
 	local unitSize = math.ceil(largest * 8 / SQUARE)
 	self:blockSquares(i, left, top)
-	local halfX, halfZ = self:halfOf(CELL.defID)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(CELL.defID)
 	local x, z = CELL.PLACES[2 * n - 1], CELL.PLACES[2 * n]
 	self:fill(
 		self.BLOCKED,
@@ -617,7 +483,7 @@ function BuildingsTM:blockSquares(i, left, top)
 	if not CELL then
 		return
 	end
-	local halfX, halfZ = self:halfOf(CELL.defID)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(CELL.defID)
 	for n, state in ipairs(CELL.STATE) do
 		if state < 0 then
 			local x, z = CELL.PLACES[2 * n - 1], CELL.PLACES[2 * n]
@@ -795,7 +661,7 @@ function BuildingsTM:DrawDebug()
 	for _, i in ipairs(self.OPEN.LIST) do
 		local CELL = self.OPEN:Get(i)
 		grid:DrawCell(self.map, i, COLOURS[ROLE_COLOURS[CELL.role]], CELL.role .. " team " .. self.teamId, CHANNEL)
-		local halfX, halfZ = self:halfOf(CELL.defID)
+		local halfX, halfZ = self.ai.placesgm:HalfOf(CELL.defID)
 		for n, state in ipairs(CELL.STATE) do
 			local x, z = CELL.PLACES[2 * n - 1], CELL.PLACES[2 * n]
 			local colour = state == 0 and COLOURS.white or state < 0 and COLOURS.yellow or COLOURS.green

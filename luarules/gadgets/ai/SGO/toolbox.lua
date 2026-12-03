@@ -48,6 +48,27 @@ function Toolbox.ReadCorners(CORNERS, BEFORE, w, sideX, sideZ, base)
 	CORNERS[sideX + base] = height
 end
 
+--the squares of a block of side by side squares, from 0, column and row: index column * side + row + 1. Is the
+--rectangle of wide by deep squares from column, row free of what Fill marked (outside the block counts as free)
+function Toolbox.IsClear(SQUARES, side, column, row, wide, deep)
+	for c = math.max(0, column), math.min(side - 1, column + wide - 1) do
+		for r = math.max(0, row), math.min(side - 1, row + deep - 1) do
+			if SQUARES[c * side + r + 1] then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+function Toolbox.Fill(SQUARES, side, column, row, wide, deep) --mark the rectangle
+	for c = math.max(0, column), math.min(side - 1, column + wide - 1) do
+		for r = math.max(0, row), math.min(side - 1, row + deep - 1) do
+			SQUARES[c * side + r + 1] = true
+		end
+	end
+end
+
 Toolbox.LAYERS = { "G", "A", "S" } ---@type string[] surface, air, submerged
 
 function Toolbox.LayerAt(UNIT, depth) --the layer that a unit of type UNIT counts in, where the water is this deep
