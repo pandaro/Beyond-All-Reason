@@ -33,6 +33,28 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO PathGM: …». Decisi
 
 ## Risultati
 
+### T43 (agente locale, 3 dicembre 2026)
+
+**Fatto**: i punti 1-3, in un commit (`SGO PathGM: …`, con gli spec). STAI, `Shard/` e `shard_runtime/` non toccati; sonda e gadget di prova temporanei, tolti.
+
+**Codice** (`path_gm.lua`)
+- `NearestFree(mtype, allyId, x, z, c, reach, half)` e `Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)`; `half` facoltativo (0). Commenti aggiornati.
+- `Init`: `TEAMS[allyId]` = i team di ogni alleanza (da `GetTeamList()` raggruppati con `GetTeamAllyTeamID`, non da `GetTeamList(allyId)`: gli spec già simulano questo e non serve toccare i mock). `findLabs(allyId, half)` scorre solo quei team; il rettangolo di ogni lab è allargato di `half` su ogni lato (dopo la rotazione del facing), per `NearestFree`, `isFree` e i waypoint di `leaveLabs`. I lab nemici non sono in `LABS`: calpestabili.
+- `PathGM:HalfFootprint(unitDefID)`: `max(xsize, zsize) * 8 / 2`, 0 se la def non c'è (qui, nella classe di `PathGM`; nessun chiamante nel codice oltre agli spec).
+
+**Spec**: `lx test` 3280 successi, 0 fallimenti, 1 pending di prima, nei due ordini (`SPEC_ORDER=reverse`; `.emmyrc.json` ripristinato). Nuovi in `map_gm_spec.lua` (lab del team 1, alleanza 1): lab nemico calpestabile (`NearestFree` dà il punto stesso, anche per `air`), lab alleato evitato; margine 0, 8, 16, 40: il quadretto trovato è fuori dal rettangolo allargato e un punto dentro con reach corto non trova nulla; un waypoint a 12 elmo dal lab resta con `half` 0 e con alleanza nemica, si sposta con `half` 32; `HalfFootprint`. Chiamate di `Path` e `NearestFree` negli spec adattate alla firma. StyLua pulito, `luacheck` 0/0, EmmyLua 0 errori e 0 warning nei file di SGO.
+
+**Partite** (SGO team 3 + STAI team 1 contro 2 BARb, 10 minuti, `[AI Loader] error lines: 0` in tutte e due). Al frame 9000 (minuto 5), dalla partenza del team SGO, `half` della T1 Cortex: `bot` corck 16, `veh` corcv 24; 10 destinazioni al centro di edifici: 3 lab (1 alleato di STAI, 2 nemici di BARb) e 7 mex (alleati e nemici). Tempi: media su 50 ripetizioni per destinazione, µs (`GetTimerMicros`).
+
+| | `NearestFree` trovato | distanza dall'impronta | `Path` | waypoint su lab alleati allargati | `NearestFree` media / max | `Path` media / max |
+| --- | --- | --- | --- | --- | --- | --- |
+| Isthmus `bot` | 10/10 | lab alleato 20, lab nemici 4 e 0 (punto stesso), mex 4 | 10/10 | 0 | 69 / 191 µs | 164 / 319 µs |
+| Isthmus `veh` | 10/10 | lab alleato 28, nemici 4 e 0, mex 4 | 10/10 | 0 | 74 / 242 µs | 162 / 314 µs |
+| Comet Catcher `bot` | 10/10 | lab alleato 20, nemici 0 e 4, mex 4 | 10/10 | 0 | 68 / 192 µs | 173 / 252 µs |
+| Comet Catcher `veh` | 10/10 | lab alleato 28, nemici 0 e 4, mex 4 | 10/10 | 0 | 74 / 249 µs | 158 / 247 µs |
+
+Il lab alleato (Isthmus `corvp`, Comet Catcher `corlab`, l'unico di STAI al minuto 5) sta a `half` + 4 (il quadretto) dall'impronta: il margine tiene. Dei lab nemici, `corvp` dà 0 (il punto stesso, calpestabile) e `corap` 4 (il `TestMoveOrder` sul centro lo respinge). SGO in queste partite non costruisce (1 unità), quindi nessun lab suo.
+
 ### T42 (agente locale, 2 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-4, in due commit (`SGO MapGM: …`, `SGO PathGM: …` con gli spec). STAI, `Shard/` e `shard_runtime/` non toccati; sonde e gadget di prova temporanei, tolti. `Init` di SGO in tutto circa **1,7 s su Isthmus** e 0,5 s su Death Valley (sotto i 10 s). **Una cosa oltre la lettera del compito, da leggere per prima: spostare i waypoint non bastava, `Path` ora cerca sui pezzi di componente di ogni cella.**
