@@ -41,6 +41,60 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO BuildGM: …» (e «S
 
 ## Risultati
 
+### T44 (agente locale, 3 dicembre 2026)
+
+**Fatto**: i punti 1-5, in un commit (`SGO BuildGM: …`, con la registrazione in `modules.lua` e lo spec). STAI, `Shard/`, `shard_runtime/` e `BUILDABLE` di `MapGM` non toccati; sonde e gadget di prova temporanei, tolti. **`Init` di SGO in tutto circa 5,2 s su Isthmus** (sotto i 10 s; `BuildGM` 3,5 s, `MapGM` 1,7 s) e 1,8-2,4 s su Comet. **Contro `TestBuildOrder`: 0 differenze di terreno su 20,6 milioni di centri di 7 mappe.**
+
+**La regola** (dai sorgenti di `RecoilEngine` upstream, `GameHelper.cpp`, `Ground.cpp`, `ReadMap.cpp`): coincide con quella del coordinatore, con questi dettagli.
+- L'altezza al centro di un quadretto (`centerHeightMap`) è proprio la media dei 4 angoli (`UpdateCenterHeightmap`); `GetBuildHeight` usa il quadretto **in alto a sinistra del vertice del centro**, la cui altezza centrale è quindi la stessa media. Il limite di `h` è `[max angolo − maxHeightDif, min angolo + maxHeightDif]` (+0,01 / −0,01), solo se l'intervallo non è vuoto; i limiti della mappa (`GetCurrMin/MaxHeight`) non cambiano mai il risultato.
+- Il centro è sempre su un vertice; l'impronta **parte sempre da un quadretto pari e ha lato pari**: è una finestra di blocchi da 16 elmo.
+- Senza `levelGround`: `h` = altezza al vertice del centro (per i galleggianti `max(0, ·)`, con il livello dell'acqua a 0).
+- `Spring.GetGroundHeight` sull'ultima riga e colonna di vertici legge 1 elmo dentro (`maxxpos = mapx·8 − 1`): interpola. L'angolo vero si ricava dal triangolo (`/0,875`; l'angolo della mappa da `/0,75`). Vale anche per `MapGM` (T39), che legge lì senza correzione: non l'ho toccato.
+- `buildingMask`: nessun getter Lua (solo `SetSquareBuildingMask`, synced), non è in `UnitDefs`; BAR non la usa (né unità né gadget). Una mappa che la imposta darebbe differenze: non controllata.
+- `TestBuildOrder` restituisce 2 per gli oggetti della mappa reclamabili e 1 per le unità mobili: per lui bloccano solo gli oggetti non reclamabili, gli edifici e `yardmapStatusEffectsMap`.
+
+**Codice** (`build_gm.lua`, `BuildGM`, globale, dopo `MapGM`)
+- **Classi**: unità immobili di arm, cor, leg (copie scav escluse) che qualcuno costruisce, raggruppate per impronta, `maxHeightDif`, profondità minima e massima, `floatOnWater`, `waterline`, `levelGround`, `needGeo`. In partita: **187 unità, 81 classi** (leg non entra: nessuno la costruisce senza l'opzione Legion). `CLASS.needGeo` segnato; il terreno si calcola anche per loro. La pendenza ha 4 modi: nessuna (galleggianti tenuti in acqua dalla profondità: i quadretti sotto 0 sono esenti), media degli angoli, punto, galleggiante che può stare a terra (`armeyes`: solo i quadretti sopra 0, via lenta).
+- **Finestre**: una per impronta in blocchi e facing (1 se quadrata, 2 se no): 20 in partita. Ogni classe e facing è una voce della sua finestra.
+- **Scansione nell'`Init`**: angoli letti una volta, riga per riga (circa 2,4 milioni di `GetGroundHeight` su Isthmus); per riga di blocchi il quadretto più basso e più alto; minimi scorrevoli lungo X (diretti fino a 3 blocchi, van Herk oltre) e lungo Z (van Herk a tratti di `deep` righe, in streaming: anelli di poche righe, niente tabelle grandi quanto la mappa); il massimo come minimo dei negati. Per ogni centro un **codice di un byte** delle voci che ci stanno: dai posti del centro fra i limiti della finestra (profondità da sotto e da sopra, pendenze ordinate), tenuti dal centro prima; la via lenta (regola voce per voce) dove gli angoli del quadretto del centro distano più del `maxHeightDif` minimo (lì il limite di `h` conta) e nella finestra dei galleggianti da terra.
+- **Formato**: per finestra e riga di centri una stringa a tratti (3 byte: primo centro su 2 byte, codice); `FITS[codice][voce]`. Letture: ricerca binaria nella riga.
+- **Interfaccia**: `BuildGM:ClassOf(defID)` (la classe o nil); `BuildGM:Snap(defID, x, z, facing)` (come `Pos2BuildPos`, per ogni def); `BuildGM:Fits(defID, x, z, facing)` (scatta e legge: solo terreno; falso fuori mappa o senza classe); `BuildGM:SitesIn(defID, i, facing, OUT)` (i centri buoni con il centro dentro la cella `i`, in `OUT` come x, z di fila, coda pulita; quanti); `BuildGM:Height(defID, x, z, facing)` (la `h`, dagli angoli di adesso con 4 `GetGroundHeight`; nil fuori mappa o senza classe). Facing 2 e 3 come 0 e 1.
+
+**Spec** (`build_gm_spec.lua`, 17 prove, circa 7 s): `GridGM` vero, `GetGroundHeight` finto che fa come l'engine (bordo a 1 elmo, triangoli); 13 edifici (anche un galleggiante da terra con `levelGround`, che in BAR non c'è), contro la regola fatta quadretto per quadretto su 6 mappe (piatta, pendii, gradini in diagonale, costa da +40 a −150, bassifondi intorno a 0, rumore), su ogni centro e fuori mappa, facing 0 e 1; ogni classe ci sta e non ci sta da qualche parte; i gradini rendono necessario il limite di `h` (senza la via lenta lo spec fallisce: provato); `Snap` contro `Pos2BuildPos` per ogni dimensione, facing e posizione; `Height`; l'ultima riga e colonna di angoli; `SitesIn` cella per cella; facing 2 e 3; senza edifici.
+
+**Confronto con l'engine** (al frame 1, per ogni centro della griglia da 16 nella mappa e intorno; 11 edifici, i due non quadrati con 2 facing: `armmex`, `armsolar`, `armlab`, `armap`, `armvp` (senza `levelGround`), `armsy` (galleggiante), `armuwmme` (sommerso), `armeyes`, `armfdrag`, `armuwfus` (sommerso non quadrato), `armdrag`):
+
+| mappa | celle | centri confrontati | differenze di terreno | da ostacoli | `Init` `BuildGM` | `Init` `MapGM` | memoria tenuta da `BuildGM` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Supreme Isthmus v2.1 | 2304 | 7 594 205 | 0 | 0 | 3538 ms | 1658 ms | 1,7 MB |
+| Comet Catcher Remake 1.8 | 768 | 2 513 117 | 0 | 0 | 1202-1558 ms | 546-874 ms | 0,7 MB |
+| Altair Crossing V4.1 | 256 | 827 613 | 0 | 0 | 423-1067 ms | 199 ms | 0,4 MB |
+| Death Valley v1.0.1 | 672 | 2 196 701 | 0 | 0 | 1119 ms | 492 ms | 0,8 MB |
+| Glacier Pass 1.2 | 400 | 1 300 701 | 0 | 0 | 718 ms | 284 ms | 0,8 MB |
+| Shallow Straits v1.0.1 (acqua) | 576 | 1 880 285 | 0 | 0 | 964 ms | 421 ms | 0,9 MB |
+| Ring Atoll Remake v2.0 (acqua) | 1296 | 4 258 013 | 0 | 0 | 1841 ms | 929 ms | 1,0 MB |
+
+- Gli edifici d'acqua ci stanno davvero da qualche parte (Ring Atoll: `armsy` 145 035 centri, `armuwmme` 153 509, `armuwfus` 136 832; Death Valley e Shallow Straits anche), quindi il confronto li copre.
+- `Snap` uguale a `Pos2BuildPos` su tutti i centri; `Height` contro la `y` di `Pos2BuildPos`: scarto massimo 0,00012 elmo (arrotondamenti a 32 bit dell'engine; 0 senza `levelGround`).
+- **Ostacoli: 0 differenze**: al frame 1 nessun oggetto non reclamabile e nessun edificio sulle impronte; gli oggetti reclamabili e le unità mobili `TestBuildOrder` non li conta come blocco (vedi sopra). Nessuna mappa con `buildingMask` fra quelle installate che io sappia riconoscere (non si legge).
+- I tempi variano fra un avvio e l'altro (Altair 1067 e poi 423 ms, Comet `MapGM` 546-874 ms); `kb` dell'`Init` nelle righe `[Shard timer]`: 11 190 su Isthmus (comprende la spazzatura). Memoria tenuta: misurata nella sonda con `collectgarbage` togliendo le tabelle di `BuildGM`. Tutte le stringhe delle righe: 0,8 MB su Isthmus.
+
+**Numeri per l'utente** (punto 5; celle di `GridGM` con almeno un centro buono, facing sud)
+
+| | celle | lab bot: con un centro buono | di queste `BUILDABLE` > 0 (≥ 0,5) | di queste `BUILDABLE` = 0 | solare: con un centro buono | `BUILDABLE` > 0 / = 0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Isthmus | 2304 | 1230 | 781 (670) | 449 | 1193 | 781 / 412 |
+| Comet Catcher | 768 | 763 | 666 (603) | 97 | 761 | 666 / 95 |
+
+Nessuna cella con `BUILDABLE` > 0 è senza centro buono. Classi 81, finestre 20, su tutte e due. `Init` di SGO: Isthmus GridGM 11 + ArmyGM 13 + MapGM 1658 + BuildGM 3538 ms (gli altri sotto 10 ms, non scritti dal timer); Comet circa 1,8-2,4 s.
+
+**Controlli**: `lx test` 3297 successi, 0 fallimenti, 1 pending di prima, nei due ordini (`SPEC_ORDER=reverse`; `.emmyrc.json` ripristinato); StyLua pulito; `luacheck` 1.2.0 0 warning e 0 errori; EmmyLua 0 errori e 0 warning nei file di SGO (solo hint, come gli altri moduli); `run_engine_tests.sh` `RESULT: ok`; avvio breve su Comet con il codice finale, `[AI Loader] error lines: 0`.
+
+**Domande**
+1. `BuildGM` costa 3,5 s su Isthmus (circa 6 µs per blocco da 16 elmo, 20 finestre). Il grosso è il codice di ogni centro per ogni finestra (circa 120 ns in Lua). Si potrebbe scendere solo togliendo finestre (per esempio calcolare all'`Init` solo le classi che SGO costruisce e le altre alla prima domanda, o in più turni dopo l'`Init`). Va bene così?
+2. `BUILDABLE`: sul terreno è sempre più severo di `SitesIn` (nessuna cella `BUILDABLE` > 0 senza centro buono, ma 449 celle di Isthmus e 97 di Comet hanno un posto per il lab bot e `BUILDABLE` = 0). Lo tengo, lo sostituisco con `SitesIn`, o lo tolgo?
+3. Gli ostacoli (punto escluso dal compito): se servono in T45, `TestBuildOrder` dice «libero» anche sopra gli oggetti reclamabili; un'occupazione nostra dovrà decidere se contarli.
+
 ### T43 (agente locale, 3 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-3, in un commit (`SGO PathGM: …`, con gli spec). STAI, `Shard/` e `shard_runtime/` non toccati; sonda e gadget di prova temporanei, tolti.
