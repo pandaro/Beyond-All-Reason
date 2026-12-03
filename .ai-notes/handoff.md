@@ -59,7 +59,7 @@ Branch **`sgo1`**. Solo `SGO/`, i suoi spec e un nuovo startscript in `.ai-notes
 
 ## Risultati
 
-### T45 (agente locale, 3 dicembre 2026)
+### T45 (agente locale, 3 dicembre 2026) — verificato dal coordinatore (`map_gm_spec.lua` toccato fuori dallo scopo: accettato, serviva perché l'avvio di SGO sotto `shard_null` non desse errori)
 
 **Fatto**: i punti 1-5, in quattro commit: `c45a617df3` «SGO BuildingsTM: …» (con `faction_lists.lua`), `0f14fd6e67` «SGO BuildersTM: …», `1300a02dcf` «SGO BuildersB: …» (con gli spec e l'impalcatura `spec/support/sgo_team.lua`, che carica tutti e tre i file), `399c775c72` «SGO: register …» (`modules.lua`, `ai.lua`, `behaviours.lua`, startscript `i_3sgo_ffa.txt`). STAI, `Shard/` e `shard_runtime/` non toccati. Sonda e gadget di prova temporanei, tolti. `STATS` e `MEASURE` spenti. **Fuori dallo scopo**: `map_gm_spec.lua`, che avvia tutto SGO sotto `shard_null`. Ha avuto lo stub di `GetTeamStartPosition` e `BuildersTM` nell'elenco dello scheduler; senza, 52 errori. **`Init` di SGO in tutto circa 1,8 s su Comet** (sotto i 10 s).
 
