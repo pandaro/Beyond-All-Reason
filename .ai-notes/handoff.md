@@ -41,7 +41,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit «SGO BuildGM: …» (e «S
 
 ## Risultati
 
-### T44 (agente locale, 3 dicembre 2026)
+### T44 (agente locale, 3 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-5, in un commit (`SGO BuildGM: …`, con la registrazione in `modules.lua` e lo spec). STAI, `Shard/`, `shard_runtime/` e `BUILDABLE` di `MapGM` non toccati; sonde e gadget di prova temporanei, tolti. **`Init` di SGO in tutto circa 5,2 s su Isthmus** (sotto i 10 s; `BuildGM` 3,5 s, `MapGM` 1,7 s) e 1,8-2,4 s su Comet. **Contro `TestBuildOrder`: 0 differenze di terreno su 20,6 milioni di centri di 7 mappe.**
 
