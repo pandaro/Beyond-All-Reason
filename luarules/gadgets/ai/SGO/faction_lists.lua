@@ -1,0 +1,15 @@
+--the units that the builders of a team use, by side (the start of the names, ArmyGM:sideOf). BuildersTM checks them
+--against ArmyGM in Init: a name that is not there, or that its builder cannot build, is a warning
+---@class FactionList
+---@field commander string
+---@field builder string the T1 bot builder that the lab makes
+---@field mex string
+---@field solar string
+---@field lab string the T1 bot lab
+
+---@type table<string, FactionList>
+FactionLists = {
+	arm = { commander = "armcom", builder = "armck", mex = "armmex", solar = "armsolar", lab = "armlab" },
+	cor = { commander = "corcom", builder = "corck", mex = "cormex", solar = "corsolar", lab = "corlab" },
+	leg = { commander = "legcom", builder = "legck", mex = "legmex", solar = "legsolar", lab = "leglab" },
+}
