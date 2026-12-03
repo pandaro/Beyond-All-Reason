@@ -34,7 +34,7 @@ Branch **`sgo1`**. `SGO/`, i suoi spec e, solo se serve per il punto 3, il loade
 
 ## Risultati
 
-### T46 (agente locale, 4 dicembre 2026)
+### T46 (agente locale, 4 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-4, in tre commit: `292875c695` «SGO MapGM: …», `497d99c1f7` «SGO PlacesGM: …», `f507325740` «SGO DebugGM: …». Il loader, STAI, `Shard/` e `shard_runtime/` non toccati: il comando sta tutto dentro `SGO/`. Sonde e gadget di prova temporanei, tolti. Controlli: `lx test` nei due ordini (3353 ok, 0 falliti; normale e `--shuffle`), StyLua, EmmyLua e `luacheck` a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh` `RESULT: ok`.
 
