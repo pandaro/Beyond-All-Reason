@@ -1,0 +1,401 @@
+-- A team AI of SGO to run BuildingsTM, BuildersTM and BuildersB on: 4 x 3 cells of the real GridGM, flat and all
+-- buildable, invented units of Armada, and fakes of the modules they ask (BuildGM, MapGM, EcoAM, ThreatAM,
+-- TerritoryAM, PathGM). Everything runs in an environment of its own, so no global of the suite changes.
+local SpecEnv = VFS.Include("spec/support/spec_env.lua")
+
+local ROOT = "luarules/gadgets/ai/"
+local SQUARE = 8
+
+local SgoTeam = {
+	TEAM = 1, -- the team of the AI, in ally team 1
+	ALLY = 1,
+	ENEMY_TEAM = 0,
+	CMD = { MOVE = 10, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
+}
+
+-- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID
+local UNITS = {
+	{
+		name = "armcom",
+		category = "commander",
+		mtype = "amp",
+		xsize = 4,
+		zsize = 4,
+		BUILDS = { "armmex", "armsolar", "armlab" },
+	},
+	{ name = "armck", category = "builder", mtype = "bot", xsize = 4, zsize = 4, BUILDS = { "armmex", "armsolar" } },
+	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
+	{ name = "armsolar", category = "energy", isImmobile = true, xsize = 10, zsize = 10 },
+	{
+		name = "armlab",
+		category = "factory",
+		isImmobile = true,
+		isFactory = true,
+		xsize = 12,
+		zsize = 12,
+		BUILDS = { "armck" },
+	},
+	{ name = "armtank", category = "attack", mtype = "veh", xsize = 4, zsize = 4 },
+}
+
+local function newDefs()
+	local DEFS, ids = {}, {}
+	for defId, FIELDS in ipairs(UNITS) do
+		local UNIT = { defId = defId, side = "arm", isImmobile = false, BUILDS = {} }
+		for field, value in pairs(FIELDS) do
+			UNIT[field] = value
+		end
+		DEFS[defId], ids[UNIT.name] = UNIT, defId
+	end
+	return DEFS, ids
+end
+
+-- BuildGM on flat land: every centre of the grid of 16 elmos where the footprint is in the map fits, but the ones in
+-- world.badSites ("x z")
+local function newBuildGM(world)
+	local CLASSES = {}
+	local buildgm = {}
+	function buildgm.ClassOf(_, defID)
+		local UNIT = world.DEFS[defID]
+		if not UNIT or not UNIT.isImmobile then
+			return nil
+		end
+		CLASSES[defID] = CLASSES[defID] or { defID = defID }
+		return CLASSES[defID]
+	end
+	function buildgm.SitesIn(_, defID, i, _, OUT)
+		local UNIT = world.DEFS[defID]
+		local X, Z = world.grid:IndexToGrid(i)
+		local halfX, halfZ = UNIT.xsize * SQUARE / 2, UNIT.zsize * SQUARE / 2
+		local count = 0
+		for z = (Z - 1) * 256, Z * 256 - 1, 8 do
+			for x = (X - 1) * 256, X * 256 - 1, 8 do
+				local onGrid = (x - halfX) % 16 == 0 and (z - halfZ) % 16 == 0
+				local inMap = x - halfX >= 0
+					and z - halfZ >= 0
+					and x + halfX <= world.sideX * 256
+					and z + halfZ <= world.sideZ * 256
+				if onGrid and inMap and not world.badSites[x .. " " .. z] then
+					OUT[2 * count + 1], OUT[2 * count + 2] = x, z
+					count = count + 1
+				end
+			end
+		end
+		for k = #OUT, 2 * count + 1, -1 do
+			OUT[k] = nil
+		end
+		return count
+	end
+	return buildgm
+end
+
+local function newMapGM(world)
+	local mapgm = { metalMap = false, METALS = world.spots }
+	mapgm.RESOURCES = world.grid:NewLayer(function(CELL)
+		CELL.METALS, CELL.GEOS = {}, {}
+	end)
+	for _, spot in ipairs(world.spots) do
+		local i = world.grid:RawPosToIndex(spot.x, spot.z)
+		mapgm.RESOURCES:Mark(i)
+		local CELL = mapgm.RESOURCES:Get(i)
+		CELL.METALS[#CELL.METALS + 1] = spot
+	end
+	function mapgm.Reachable(_, _, _, _, x2, z2)
+		return not world.unreachable[x2 .. " " .. z2]
+	end
+	function mapgm.NetworkAt()
+		return 1
+	end
+	return mapgm
+end
+
+local function newSpring(world)
+	return {
+		GetGameFrame = function()
+			return world.frame
+		end,
+		GetGroundHeight = function()
+			return 10
+		end,
+		GetTeamStartPosition = function(teamId)
+			local POS = world.starts[teamId]
+			if POS then
+				return POS.x, 10, POS.z
+			end
+		end,
+		GetTeamResources = function()
+			return world.energy, world.storage
+		end,
+		GetUnitPosition = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				return unit.x, 10, unit.z
+			end
+		end,
+		GetUnitDefID = function(unitID)
+			local unit = world.units[unitID]
+			return unit and world.ids[unit.name]
+		end,
+		GetUnitBuildFacing = function(unitID)
+			return world.units[unitID].facing or 0
+		end,
+		GetUnitIsBeingBuilt = function(unitID)
+			return world.units[unitID].beingBuilt == true
+		end,
+		GetUnitIsBuilding = function(unitID)
+			return world.units[unitID].building
+		end,
+		GetUnitCurrentCommand = function(unitID)
+			return world.units[unitID].cmd
+		end,
+		GetUnitsInRectangle = function(x1, z1, x2, z2, teamId)
+			local list = {}
+			for unitID, unit in pairs(world.units) do
+				local inside = unit.x >= x1 and unit.x <= x2 and unit.z >= z1 and unit.z <= z2
+				if inside and (teamId == nil or unit.team == teamId) then
+					list[#list + 1] = unitID
+				end
+			end
+			table.sort(list)
+			return list
+		end,
+		-- 0 where world.blocked says so, 2 elsewhere (free, or with something the engine moves or reclaims)
+		TestBuildOrder = function(defID, x, _, z)
+			return world.blocked(defID, x, z) and 0 or 2
+		end,
+		GetTimerMicros = function()
+			return 0
+		end,
+		DiffTimers = function()
+			return 0
+		end,
+		Echo = function(line)
+			world.echoes[#world.echoes + 1] = line
+		end,
+	}
+end
+
+local function newAI(world)
+	local ai = {
+		id = SgoTeam.TEAM,
+		allyId = SgoTeam.ALLY,
+		gridgm = world.grid,
+		armygm = { DEFS = world.DEFS, UNITS = {} },
+		Name = function()
+			return "SGO"
+		end,
+		Scope = function()
+			return "team"
+		end,
+	}
+	for _, UNIT in ipairs(world.DEFS) do
+		ai.armygm.UNITS[UNIT.name] = UNIT
+	end
+	ai.buildgm = newBuildGM(world)
+	ai.mapgm = newMapGM(world)
+	ai.ecoam = {
+		StartOf = function(_, teamId)
+			local POS = world.starts[teamId]
+			return POS and world.grid:RawPosToIndex(POS.x, POS.z)
+		end,
+		Nuclei = function()
+			return world.nuclei
+		end,
+		CellRole = function(_, i)
+			local owner = world.owners[i]
+			return owner and "E", owner
+		end,
+		LabScore = function()
+			return 0
+		end,
+		SpotState = function(_, spot)
+			return world.spotStates[spot] or "free"
+		end,
+	}
+	ai.threatam = {
+		ThreatFor = function(_, _, i)
+			return world.threat[i] or 0
+		end,
+	}
+	ai.territoryam = {
+		IsHostile = function()
+			return false
+		end,
+	}
+	ai.pathgm = {
+		-- straight, or by the waypoints of world.paths["x z"]
+		Path = function(_, _, _, _, _, x2, z2, OUT)
+			local WAYPOINTS = world.paths[x2 .. " " .. z2] or {}
+			for n, value in ipairs(WAYPOINTS) do
+				OUT[n] = value
+			end
+			OUT[#WAYPOINTS + 1], OUT[#WAYPOINTS + 2] = x2, z2
+			return #WAYPOINTS / 2 + 1
+		end,
+		NearestFree = function(_, _, _, x, z)
+			return x, z
+		end,
+		HalfFootprint = function()
+			return 16
+		end,
+	}
+	return ai
+end
+
+local function newModule(world, className)
+	local module = world.env[className]()
+	module.ai = world.ai
+	module.game = world.game
+	module.map = {}
+	for _, name in ipairs({ "DrawRectangle", "DrawPoint", "DrawCircle", "EraseAll" }) do
+		module.map[name] = function(_, ...)
+			world.drawings[#world.drawings + 1] = { name, ... }
+		end
+	end
+	return module
+end
+
+-- The world: world.frame, world.units (unitID -> name, team, x, z, facing, beingBuilt, building, cmd), world.spots
+-- (the metal spots, given to new), world.starts, world.nuclei, world.owners (cell -> team for EcoAM), world.threat
+-- (cell -> threat), world.spotStates, world.unreachable and world.badSites ("x z" -> true), world.paths ("x z" -> the
+-- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage; what the AI ordered
+-- (world.orders: unit, commands, params, options) and echoed. The modules are made with load.
+---@param spots table[]? the metal spots: x, y, z
+---@return table world
+function SgoTeam.new(spots)
+	local world = { frame = 0, units = {}, orders = {}, echoes = {}, lines = {}, drawings = {} }
+	world.sideX, world.sideZ = 4, 3
+	world.spots = spots or {}
+	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
+	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
+	world.unreachable, world.badSites, world.paths = {}, {}, {}
+	world.energy, world.storage = 1000, 1000
+	world.blocked = function()
+		return false
+	end
+	world.DEFS, world.ids = newDefs()
+	local env = SpecEnv.new({ Spring = newSpring(world), UnitDefs = {}, CMD = SgoTeam.CMD })
+	env.shard_include = function(name)
+		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
+	end
+	for _, name in ipairs({ "class", "aibase", "module", "behaviour" }) do
+		env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
+	end
+	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
+	world.grid = env.GridGM()
+	world.grid.map = {
+		MapDimensions = function()
+			return { x = world.sideX * 256 / 8, y = 0, z = world.sideZ * 256 / 8 }
+		end,
+		GetGroundHeight = function()
+			return 10
+		end,
+	}
+	world.grid:Init()
+	world.env = env
+	world.game = {
+		Frame = function()
+			return world.frame
+		end,
+		GetTeamID = function()
+			return SgoTeam.TEAM
+		end,
+		SendToConsole = function(_, ...)
+			world.lines[#world.lines + 1] = { ... }
+		end,
+		GiveOrder = function(_, unitID, cmd, params, options, method)
+			local order = { unit = unitID, method = method }
+			if method == "2-1" then
+				order.commands, order.params, order.options = {}, {}, {}
+				for n = 1, #cmd do
+					order.commands[n] = cmd[n]
+					order.params[n] = type(params) == "table" and params[n] and { table.unpack(params[n]) } or nil
+					order.options[n] = type(options) == "table" and options[n] or nil
+				end
+			else
+				order.commands, order.params, order.options = { cmd }, { { table.unpack(params) } }, { options }
+			end
+			world.orders[#world.orders + 1] = order
+			return true
+		end,
+	}
+	world.ai = newAI(world)
+	world.ai.game, world.ai.map = world.game, {}
+	return world
+end
+
+-- BuildingsTM and BuildersTM, with their Init done on the world as it is
+function SgoTeam.load(world)
+	local env = world.env
+	env.VFS.Include(ROOT .. "SGO/buildings_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
+	for _, className in ipairs({ "BuildingsTM", "BuildersTM" }) do
+		local module = newModule(world, className)
+		world.ai[module:internalName()] = module
+		module:Init()
+	end
+	return world.ai.buildingstm, world.ai.builderstm
+end
+
+-- a unit of the team, or of teamId: in the middle of the cell i, or at x, z
+function SgoTeam.place(world, unitID, name, i, x, z, teamId)
+	local POS = world.grid.CELLS[i].POS
+	world.units[unitID] = { name = name, team = teamId or SgoTeam.TEAM, x = x or POS.x, z = z or POS.z }
+	return world.units[unitID]
+end
+
+-- the unit as the framework gives it in the events
+function SgoTeam.engineUnit(world, unitID)
+	return {
+		ID = function()
+			return unitID
+		end,
+		Name = function()
+			return world.units[unitID].name
+		end,
+	}
+end
+
+-- a BuildersB on the unit, with its Init done, as BehaviourFactory makes it
+function SgoTeam.behaviour(world, unitID)
+	local behaviour = world.env.BuildersB()
+	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	behaviour:SetAI(world.ai)
+	behaviour:SetUnit({
+		engineID = unitID,
+		Internal = function()
+			return engineUnit
+		end,
+	})
+	behaviour.game = world.game
+	behaviour:Init()
+	return behaviour
+end
+
+-- the events as the framework gives them to the team modules
+function SgoTeam.created(world, unitID, builderID)
+	local unit = world.units[unitID]
+	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	for _, name in ipairs({ "buildingstm", "builderstm" }) do
+		world.ai[name]:UnitCreated(engineUnit, world.ids[unit.name], unit.team, builderID)
+	end
+end
+
+function SgoTeam.finished(world, unitID)
+	world.units[unitID].beingBuilt = nil
+	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	for _, name in ipairs({ "buildingstm", "builderstm" }) do
+		world.ai[name]:UnitBuilt(engineUnit)
+	end
+end
+
+function SgoTeam.dead(world, unitID)
+	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	for _, name in ipairs({ "buildingstm", "builderstm" }) do
+		world.ai[name]:UnitDead(engineUnit)
+	end
+	world.units[unitID] = nil
+end
+
+return SgoTeam

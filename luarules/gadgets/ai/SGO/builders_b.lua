@@ -1,0 +1,132 @@
+--how a builder works: the orders of the job that BuildersTM gives it, and the building it is bound to. The events of the
+--buildings reach it through BuildersTM: a behaviour hears only the events of its own unit
+BuildersB = class(Behaviour)
+
+local PRIORITY = 100 --of the behaviours of a builder, the one that has it
+local FACING = 0 --south, as the places of BuildingsTM
+local EXIT_REACH = 64 --elmos around the middle of the corridor where a free square is looked for, to leave a block
+local ORDER_NEVER = 1000000 --frames: a builder that had no order had its last one this long before the start
+
+local spGetUnitPosition = Spring.GetUnitPosition
+local spGetGroundHeight = Spring.GetGroundHeight
+local spGetGameFrame = Spring.GetGameFrame
+
+function BuildersB:Name()
+	return "BuildersB"
+end
+
+function BuildersB:internalName()
+	return "buildersb"
+end
+
+function BuildersB:Init()
+	self.DebugEnabled = false ---@type boolean
+	local engineUnit = self.unit:Internal()
+	self.id = engineUnit:ID() ---@type integer
+	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
+	self.isCommander = self.UNIT.category == "commander" ---@type boolean
+	self.ready = false ---@type boolean built
+	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
+	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
+	self.lastOrder = "none" ---@type string
+	self:Clear()
+	--the arrays of the orders, used again
+	self.BUILD_PARAMS = { 0, 0, 0, FACING } ---@type number[]
+	self.GUARD_PARAMS = { 0 } ---@type number[]
+	self.MOVE_PARAMS = { 0, 0, 0 } ---@type number[]
+	self.COMMANDS, self.PARAMS, self.OPTIONS = { CMD.MOVE, 0 }, { self.MOVE_PARAMS, 0 }, { 0, CMD.OPT_SHIFT }
+	self:SetPriority(PRIORITY)
+	self.ai.builderstm:Add(self)
+end
+
+function BuildersB:Clear() --no job
+	self.job = nil ---@type string? mex, solar, lab, assist
+	self.key = nil ---@type integer? the place that BuildingsTM promised it
+	self.defID = nil ---@type integer? what it builds
+	self.x, self.z = nil, nil ---@type number?, number? where
+	self.buildingID = nil ---@type integer? the building it made, or helps
+	self.assistLab = false ---@type boolean the building it helps is a lab
+	self.waiting = false
+end
+
+function BuildersB:Wait() --no job to give it now
+	self:Clear()
+	self.waiting = true
+end
+
+function BuildersB:Build(job, key, defID, x, z)
+	self:Clear()
+	self.job, self.key, self.defID, self.x, self.z = job, key, defID, x, z
+	local PARAMS = self.BUILD_PARAMS
+	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
+	self:order(-defID, PARAMS, x, z)
+	self.lastOrder = string.format("%s %d,%d", job, x, z)
+end
+
+--guard the building: it helps while it is built, and the order does not end with it, so the builder is never idle
+--before the next job; that comes from the events of the building. A lab is guarded while it makes something
+function BuildersB:Assist(unitID, isLab)
+	local key = self.buildingID == unitID and self.key or nil --a building of its own that stopped: still its place
+	self:Clear()
+	self.job, self.key, self.buildingID, self.assistLab = "assist", key, unitID, isLab
+	self.GUARD_PARAMS[1] = unitID
+	local x, _, z = spGetUnitPosition(unitID)
+	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
+	self.lastOrder = "assist " .. unitID
+end
+
+function BuildersB:Bind(buildingID) --its building is there
+	self.buildingID = buildingID
+end
+
+--a builder in a block of ours that goes to another cell leaves it first, to the corridor
+function BuildersB:order(cmdID, params, toX, toZ)
+	local x, _, z = spGetUnitPosition(self.id)
+	local buildingstm = self.ai.buildingstm
+	local i = x and buildingstm:BlockAt(x, z)
+	local freeX, freeZ ---@type number?, number?
+	if i and i ~= self.ai.gridgm:RawPosToIndex(toX, toZ) then
+		local corridorX, corridorZ = buildingstm:Corridor(i, x, z)
+		local pathgm = self.ai.pathgm
+		local half = pathgm:HalfFootprint(self.UNIT.defId)
+		freeX, freeZ = pathgm:NearestFree(self.UNIT.mtype, self.ai.allyId, corridorX, corridorZ, nil, EXIT_REACH, half)
+	end
+	if freeX then
+		local MOVE = self.MOVE_PARAMS
+		MOVE[1], MOVE[2], MOVE[3] = freeX, spGetGroundHeight(freeX, freeZ or 0), freeZ
+		self.COMMANDS[2], self.PARAMS[2] = cmdID, params
+		self.game:GiveOrder(self.id, self.COMMANDS, self.PARAMS, self.OPTIONS, "2-1")
+		self.ai.builderstm:CountExit()
+	else
+		self.game:GiveOrder(self.id, cmdID, params, 0, "1-1")
+	end
+	self.orderFrame = spGetGameFrame()
+end
+
+-- the events of its unit
+
+function BuildersB:OwnerBuilt()
+	self.ai.builderstm:Ready(self)
+end
+
+function BuildersB:OwnerDead()
+	self.ai.builderstm:Remove(self)
+end
+
+--an idle builder gets no job from here: with a job it waits for the events of its building, and the turns of BuildersTM
+--find the orders that failed. Idle means a problem, or the end of the game: written and counted
+function BuildersB:OwnerIdle()
+	local reason = self.ai.builderstm:Idle(self)
+	Spring.Echo(
+		string.format(
+			"[SGO idle] team=%d unit=%d name=%s job=%s last=%s frame=%d reason=%s",
+			self.ai.id,
+			self.id,
+			self.UNIT.name,
+			tostring(self.job),
+			self.lastOrder,
+			spGetGameFrame(),
+			reason
+		)
+	)
+end
