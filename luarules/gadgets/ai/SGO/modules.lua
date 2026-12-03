@@ -14,6 +14,8 @@ shard_include("eco_am")
 shard_include("control_am")
 shard_include("damage_am")
 shard_include("scouted_am")
+shard_include("buildings_tm")
+shard_include("builders_tm")
 
 return {
 	GridGM,
@@ -31,5 +33,7 @@ return {
 	ControlAM,
 	DamageAM,
 	ScoutedAM,
+	BuildingsTM,
+	BuildersTM,
 	UnitHandler,
 }

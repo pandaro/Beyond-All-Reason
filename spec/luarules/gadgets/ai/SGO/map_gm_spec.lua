@@ -82,6 +82,7 @@ local function newSpring(world, recorded)
 		GetTeamAllyTeamID = function(teamId)
 			return teamId
 		end,
+		GetTeamStartPosition = function() end, -- no start: the places of the base are not made
 		GetTeamUnitsByDefs = function(teamId, defIDs)
 			assert.same({ LAB.id }, defIDs)
 			return teamId == 1 and world.lab and { LAB_UNIT } or {}
@@ -510,8 +511,17 @@ describe("SGO under shard_null", function()
 			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
 			assert.equal(module, ai[string.lower(name)])
 		end
-		local scheduled =
-			{ "EnemyAM", "AlliesAM", "ThreatAM", "BlobsAM", "EcoAM", "ControlAM", "DamageAM", "ScoutedAM" }
+		local scheduled = {
+			"EnemyAM",
+			"AlliesAM",
+			"ThreatAM",
+			"BlobsAM",
+			"EcoAM",
+			"ControlAM",
+			"DamageAM",
+			"ScoutedAM",
+			"BuildersTM",
+		}
 		assert.same(scheduled, ai.MScheduler)
 		assert.same({}, warnings(recorded.lines))
 	end)
