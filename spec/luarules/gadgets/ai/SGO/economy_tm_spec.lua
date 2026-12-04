@@ -188,6 +188,115 @@ describe("SGO EconomyTM", function()
 		assert.are.equal(1, economytm:Idle())
 	end)
 
+	describe("the needs", function()
+		local SPOTS = { { x = 300, y = 10, z = 300 } }
+
+		-- prepare, optional, changes the world before load. The commander gives the side of the team
+		local function load(prepare)
+			world = SgoTeam.new(SPOTS)
+			if prepare then
+				prepare(world)
+			end
+			SgoTeam.load(world)
+			economytm = world.ai.economytm
+			SgoTeam.place(world, 10, "armcom", world.grid:GridToIndex(2, 2))
+			SgoTeam.behaviour(world, 10)
+		end
+
+		-- the kinds of the needs after a turn at the frame, in order
+		local function kinds(frame)
+			turn(frame)
+			local NEEDS, count = economytm:Needs()
+			local list = {}
+			for n = 1, count do
+				list[n] = NEEDS[n].kind
+			end
+			return list
+		end
+
+		-- a sample of the engine for the last minute: produced and spent metal
+		local function lastMinute(produced, spent)
+			sample(0)
+			turn(0)
+			sample(4 * PERIOD, { metalProduced = produced, metalUsed = spent })
+		end
+
+		before_each(function()
+			load()
+		end)
+
+		it("are extractors while a spot is free for a builder, and always a little energy to grow", function()
+			assert.are.same({ "mex", "energyGrow" }, kinds(0))
+			world.threat[world.grid:RawPosToIndex(300, 300)] = 1
+			assert.are.same({ "energyGrow" }, kinds(SECOND))
+		end)
+
+		it("put the energy first when it is short, without the energy to grow", function()
+			world.energy = 200
+			assert.are.same({ "energyShort", "mex" }, kinds(0))
+			local NEEDS = economytm:Needs()
+			assert.are.same({ "energy", 90, 2 }, { NEEDS[1].job, NEEDS[1].priority, NEEDS[1].pending })
+		end)
+
+		it("ask the first energy storage when the income of energy is over 250, and no other", function()
+			world.flows.energy.income = 250
+			assert.are.same({ "mex", "energyGrow" }, kinds(0))
+			world.flows.energy.income = 251
+			turn(SECOND) -- the average of 250 and 251
+			assert.are.same({ "mex", "storage", "energyGrow" }, kinds(2 * SECOND))
+			world.ai.buildingstm:PlaceNear("mix", world.ids.armestor, 101, world.ai.armygm.UNITS.armck, 384, 384)
+			assert.are.same({ "mex", "energyGrow" }, kinds(3 * SECOND))
+		end)
+
+		it(
+			"ask buildpower with metal over a tenth of the storage, spent too slowly, and the energy over half",
+			function()
+				lastMinute(115, 100) -- produced over spent 1.15
+				assert.are.same({ "mex", "buildpower", "energyGrow" }, kinds(4 * PERIOD + 10))
+				assert.is_near(1.15, economytm:MetalRatio(1), 1e-9)
+			end
+		)
+
+		it("ask no buildpower with the metal at a tenth of the storage", function()
+			world.metal = 100
+			lastMinute(150, 100)
+			assert.are.same({ "mex", "energyGrow" }, kinds(4 * PERIOD + 10))
+		end)
+
+		it("ask no buildpower with metal produced over spent under 1.1", function()
+			lastMinute(108, 100)
+			assert.are.same({ "mex", "energyGrow" }, kinds(4 * PERIOD + 10))
+		end)
+
+		it("ask energy instead of buildpower with the energy at half", function()
+			world.energy = 500
+			lastMinute(150, 100)
+			assert.are.same({ "mex", "energyBuildpower", "energyGrow" }, kinds(4 * PERIOD + 10))
+		end)
+
+		it("look at the last minute of the history only", function()
+			sample(0)
+			turn(0)
+			sample(4 * PERIOD, { metalProduced = 1000, metalUsed = 100 }) -- 10 a minute ago
+			sample(8 * PERIOD, { metalProduced = 1100, metalUsed = 200 }) -- 1 in the last minute
+			turn(8 * PERIOD + 10)
+			assert.is_near(1, economytm:MetalRatio(1), 1e-9)
+			assert.is_near(5.5, economytm:MetalRatio(2), 1e-9)
+		end)
+
+		it("are wind generators on a map whose average wind is over 7.5, else solars", function()
+			assert.are.equal("solar", economytm:EnergyKind()) -- wind 0-3: 3.0 on average
+			load(function()
+				world.env.Game.windMin, world.env.Game.windMax = 0, 10 -- 7.5
+			end)
+			assert.are.equal("solar", economytm:EnergyKind())
+			load(function()
+				world.env.Game.windMin, world.env.Game.windMax = 3, 10 -- 7.6
+			end)
+			assert.are.equal("wind", economytm:EnergyKind())
+		end)
+	end)
+
 	it("writes no line with STATS off", function()
 		sample(0)
 		turn(0)

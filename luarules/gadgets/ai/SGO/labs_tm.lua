@@ -6,7 +6,7 @@ LabsTM = class(Module)
 --the units of a batch of each type (scout and antiair are to be tried)
 local BATCH = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 1, antiair = 3 } ---@type table<string, integer>
 --TEMPORARY, until TacticTM (with EconomyTM) says what to make and whether to spend: the units of each type that the
---team wants. A type that is not here is not asked
+--team wants at the start (MoreBuilders raises the builders). A type that is not here is not asked
 local WANTS = { builder = 10 } ---@type table<string, integer>
 local PICK_RICH = 0.5 --TEMPORARY, see pick: part of the metal storage over which the team is rich
 local ORDER_GRACE = 30 --frames for an order to reach a lab: an idle lab sooner than this is the one before the order
@@ -39,6 +39,10 @@ function LabsTM:Init()
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	self.COUNT = {} ---@type table<string, number> the units of each type, alive or in a lab
 	self.QUEUED = {} ---@type table<string, number> the units of each type ordered, not in a lab yet
+	self.WANTS = {} ---@type table<string, integer> the units of each type that the team wants now
+	for typeName, count in pairs(WANTS) do
+		self.WANTS[typeName] = count
+	end
 	--for STATS: what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
@@ -67,6 +71,18 @@ end
 
 function LabsTM:Alive(typeName) --the units of the type, alive or in a lab
 	return self.COUNT[typeName] or 0
+end
+
+--one builder more wanted, up to most, when the ones wanted are all there (alive or in a lab): true if so. The labs that
+--had nothing to ask ask again
+function LabsTM:MoreBuilders(most)
+	local wants = self.WANTS.builder or 0
+	if wants >= most or self.COUNT.builder < wants then
+		return false
+	end
+	self.WANTS.builder = wants + 1
+	self:retry()
+	return true
 end
 
 -- what the behaviours of the labs say
@@ -142,7 +158,7 @@ end
 function LabsTM:nextBatch(_)
 	for _, TYPE in ipairs(LotsGM.TYPES) do
 		local typeName = TYPE.name
-		if self.COUNT[typeName] + self.QUEUED[typeName] < (WANTS[typeName] or 0) then
+		if self.COUNT[typeName] + self.QUEUED[typeName] < (self.WANTS[typeName] or 0) then
 			return typeName
 		end
 	end
@@ -333,7 +349,7 @@ end
 function LabsTM:perType(VALUES) --"builder=1 rez=0 ...", the types in order
 	local parts = {}
 	for _, TYPE in ipairs(LotsGM.TYPES) do
-		parts[#parts + 1] = TYPE.name .. "=" .. VALUES[TYPE.name]
+		parts[#parts + 1] = TYPE.name .. "=" .. (VALUES[TYPE.name] or 0)
 	end
 	return table.concat(parts, ",")
 end
@@ -345,11 +361,12 @@ function LabsTM:writeStats(frame)
 	end
 	Spring.Echo(
 		string.format(
-			"[SGO labs] team=%d frame=%d labs=%d asked=%s out=%s alive=%s first=%d stalls=%d stall_frames=%d"
+			"[SGO labs] team=%d frame=%d labs=%d wants=%s asked=%s out=%s alive=%s first=%d stalls=%d stall_frames=%d"
 				.. " stall_max=%d idle=%d expected=%d in_flight=%d lost=%d",
 			self.teamId,
 			frame,
 			labs,
+			self:perType(self.WANTS),
 			self:perType(self.ORDERED),
 			self:perType(self.OUT),
 			self:perType(self.COUNT),

@@ -166,6 +166,26 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(WANTS_BUILDERS, labstm:Alive("builder") + labstm.QUEUED.builder)
 		end)
 
+		it(
+			"asks one builder more when the buildpower wants it and all the ones wanted are there, up to most",
+			function()
+				finishLab()
+				assert.is_false(labstm:MoreBuilders(12)) -- the first one is only ordered
+				for _ = 1, WANTS_BUILDERS do
+					produce("armck", true)
+				end
+				assert.are.equal(WANTS_BUILDERS, #batches())
+				assert.is_true(labstm:MoreBuilders(12))
+				assert.are.equal(WANTS_BUILDERS + 1, #batches()) -- the lab that had nothing to ask asks again
+				assert.is_false(labstm:MoreBuilders(12)) -- the one more is not there yet
+				produce("armck", true)
+				assert.is_true(labstm:MoreBuilders(12))
+				produce("armck", true)
+				assert.is_false(labstm:MoreBuilders(12))
+				assert.are.equal(12, labstm.WANTS.builder)
+			end
+		)
+
 		it("asks again for a builder that dies in the lab, before it is out", function()
 			finishLab()
 			local first = produce("armck")
@@ -414,7 +434,8 @@ describe("SGO LabsTM and LabsB", function()
 			world.frame = 1800
 			labstm:writeStats(1800)
 			assert.matches(
-				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=2,rez=0,scout=0,light=0",
+				"^%[SGO labs%] team=1 frame=1800 labs=1 wants=builder=10,rez=0,scout=0,light=0,medium=0,heavy=0,antiair=0"
+					.. " asked=builder=2,rez=0,scout=0,light=0",
 				world.echoes[1]
 			)
 			assert.matches("out=builder=1,rez=0", world.echoes[1])
