@@ -55,6 +55,57 @@ Tabella attesa per i lab bot (costo in metallo; da confermare sui dati, scrivi n
 
 ## Risultati
 
+### T47 (agente locale, 4 dicembre 2026)
+
+**Fatto**: i punti 1-5, in quattro commit: «SGO LabsTM: …» (`LotsGM`, `LabsTM`, registrazione in `modules.lua`, spec e impalcatura), «SGO LabsB: …» (`labs_b.lua`, `behaviours.lua`, spec di `LabsTM`+`LabsB`), «SGO BuildersTM: …» (tolto `LAB_BUILDERS`/`LAB_ORDERS` e l'ordine dei 10 costruttori; `LABS` e `labFrame` restano) e questo «Handoff». Il loader, STAI, `Shard/` e `shard_runtime/` non toccati. Sonde temporanee (`STATS` acceso, `WANTS` cambiati, elenco delle candidate) tolte: `STATS = false`, `WANTS = { builder = 10 }`. Controlli: `lx test` nei due ordini (3393 ok, 0 falliti; T46: 3353, +40 = 8 di `lots_gm_spec`, 32 di `labs_tm_spec`; ho provato che due mutazioni — penultima unità, lotto da 1 — fanno fallire gli spec), StyLua, EmmyLua e `luacheck` a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Candidate per tipo: modulo globale `LotsGM`** (`lots_gm.lua`, ambito `"global"`, dopo `PlacesGM`). Dipendono solo dai dati delle unità (`ArmyGM`) e dalla tabella dei tipi (`LotsGM.TYPES`, provvisoria, la sostituirà `TacticTM`): per la regola degli ambiti si calcolano una volta sola, non per team. Fa anche `TypeOf(defId)` (il tipo di un'unità: la prima riga della tabella che combacia, per categoria o per ruolo, solo unità mobili) e `Candidates(labDefId, tipo)` (def ID ordinati per `metalCost`, a pari costo per def ID; per ogni fabbrica di `ArmyGM`, non solo i sei lab). `Init` 1,4 ms (con la sonda di stampa).
+- **Conto delle unità in `LabsTM`, non da `BuildersTM`**: il compito dice «vivi di `BuildersTM`», ma `UnitHandler` è l'ultimo dei moduli, quindi quando `LabsTM` sente `UnitCreated` di un costruttore il suo `BuildersB` non esiste ancora e `#LIST` è indietro di uno (si ordinerebbe un costruttore di troppo). `LabsTM` tiene `COUNT[tipo]` (unità del team vive o nel lab, da `UnitCreated`/`UnitDead`, più quelle già presenti all'`Init` con `GetTeamUnits`) e `QUEUED[tipo]` (ordinate, non ancora entrate). `nextBatch` chiede un `builder` finché `COUNT + QUEUED < WANTS.builder`. Il comandante non è del tipo `builder` (categoria `commander`), quindi non conta. `LabsTM:Alive(tipo)` è pubblica per `TacticTM`.
+- **Un lotto = un'unità sola ripetuta N volte** (la scelta di `pick` si fa una volta per lotto), un solo `GiveOrder` `"2-1"` con N comandi di costruzione. `FactoryCAI` del fork: i comandi di costruzione vanno sempre in coda (`commandQue.push_back`), anche senza shift, quindi nessuna opzione; il MOVE senza shift sostituisce la coda dei comandi delle unità nuove (`newUnitCommands`), cioè è il rally point, dato una volta sola.
+- **Rally point** (`LabsB:rally`): al centro del corridoio davanti alla porta, cioè a `PlacesGM.CORRIDOR / 2` (16 elmi) oltre l'impronta del lab, sul lato della porta secondo `GetUnitBuildFacing` (oggi sempre sud: `z + 4·zsize + 16`).
+- **Lotto nuovo** (tutto a eventi, niente `Update`): ogni lotto ha `entered` e `out`; quando `out ≥ size − 1` (lotto da 1: quando `entered ≥ 1`) e il lotto è l'ultimo del lab, una volta sola (`chained`) si chiede il successivo. Un'unità morta in produzione conta come uscita (`UnitDead` con l'unità ancora in `MADE`). Lab morto: i lotti spariscono, `QUEUED` si corregge, le unità che stavano uscendo non fanno più nulla.
+- **Lab fermo** (`LabsB:OwnerIdle` → `LabsTM:Idle`): non costruito → niente; «niente da chiedere» (atteso) → niente riga, solo il contatore `expected`; entro `ORDER_GRACE = 30` frame dall'ultimo ordine → `[SGO idle] lab … reason=order on its way`; altrimenti `queue lost` (lotti in testa ma il lab è fermo) o `no batch`: si azzerano i lotti e si chiede di nuovo. Per il «niente da chiedere» c'è **una riga a parte**, una volta per lab: `[SGO lab] team=… unit=… name=… frame=… nothing to ask (wants -)`. **Limite noto**: senza `Update`, un primo ordine perso dal relay con un `UnitIdle` arrivato prima dell'ordine non si scoprirebbe (il relay oggi ha 0 ordini rifiutati).
+- **Provvisorio, segnato `TEMPORARY`**: `WANTS`, `nextBatch`, `pick` (50 % del metallo → la più cara, altrimenti la più economica), `LotsGM.TYPES`. `BATCH` è dato.
+- **Righe di misura**: `STATS` (interruttore in cima a `labs_tm.lua`, `STATS_FRAMES = 1800`): `[SGO labs] team= frame= labs= asked=<tipo=n,…> out=… alive=… first= stalls= stall_frames= stall_max= idle= expected= in_flight= lost=`. Escono insieme agli eventi del team (nessun `Update`): se non succede niente non c'è riga. `first` = frame dall'ordine del primo lotto al primo `UnitCreated`; `stalls`/`stall_frames`/`stall_max` = lo stesso per un lotto ordinato a un lab **vuoto** dopo il primo (se il lotto nuovo arriva in tempo, non c'è mai).
+- **Fuori dallo scopo**: `map_gm_spec.lua` (stub di `GetTeamUnits`: avvia tutto SGO sotto `shard_null`, senza dava 53 errori, come in T45) e `spec/support/sgo_team.lua` (`armck` ora categoria `con`, sette unità di `armlab` con costo, ruolo o categoria, `GetTeamUnits`, metallo, `loadLabs`).
+
+**Tabella delle candidate sui dati veri** (sonda in partita, `ArmyGM` vero, costi del gioco): **nessuna differenza** con la tabella del compito per `armlab`, `corlab` e `leglab` (stesse unità, stessi costi, stesso ordine; `corlab` senza `scout` e senza `heavy`; `leglab` senza `scout`). Lo spec `lots_gm_spec.lua` usa i ruoli veri di `army_lists.lua` e le categorie date (`con`, `rez`, `antiair`) sulle unità della tabella. I tre lab di veicoli (non nel compito, solo informazione):
+
+| Tipo | `armvp` | `corvp` | `legvp` |
+| --- | --- | --- | --- |
+| builder | armcv 135, **armbeaver 150** | corcv 145, **cormuskrat 170** | legcv 125, **legotter 150** |
+| rez | — | — | — |
+| scout | armfav 31 | corfav 26 | legscout 23 |
+| light | armflash 110 | corgator 120 | leghades 65, leghelios 160 |
+| medium | armart 135, armstump 225 | corwolv 170, corraid 235 | legbar 250, leggat 300 |
+| heavy | armjanus 240 | corlevlr 220 | — |
+| antiair | armsam 150 | cormist 155 | legrail 240 |
+
+Con la regola del 50 % un `*vp` ricco sceglierebbe il costruttore anfibio (il più caro del tipo `builder`): da vedere con `TacticTM`.
+
+**Partita 1** (5 minuti, `i_3sgo_ffa.txt`, Comet, `STATS` acceso): 0 errori `[AI Loader]`, relay 155 messaggi, 211 ordini, **0 rifiutati**; righe d'errore solo quelle dell'headless.
+
+| | team 0 arm | team 1 cor | team 2 leg |
+| --- | --- | --- | --- |
+| lab finito | prima del frame 1800 | prima del frame 1800 | prima del frame 1800 |
+| costruttori dal lab al min 5 (uscite / vivi) | 10 / 10 | 10 / 10 | 10 / 10 |
+| lotti chiesti (builder) | 10 | 10 | 10 |
+| `first` (ordine → prima unità) | 28 frame | 132 | 3 |
+| **frame fermi del lab fra un lotto e l'altro** (`stalls`/`stall_frames`) | **0 / 0** | **0 / 0** | **0 / 0** |
+| righe `[SGO idle] lab` | 0 | 0 | 0 |
+| fermi attesi (niente da chiedere) | 1 | 1 | 1 |
+| mex / unità al min 5 | 17 / 41 | 14 / 35 | 14 / 36 |
+
+(T46: mex 16 / 14 / 17, unità 40 / 36 / 40: stesso ordine di grandezza.) Il decimo costruttore esce prima del minuto 5 e il lab si ferma con la riga «nothing to ask» (frame 7618, 7917, 7947). L'`UnitIdle` del lab non arriva alla fine della costruzione: l'unico fermo del lab è quello atteso a fine lotti. **`Init` di SGO in tutto circa 1,94 s**: `BuildGM` 1213, `MapGM` 562, `PlacesGM` 135, `ArmyGM` 18, `GridGM` 3,5, `LotsGM` 1,4, il resto sotto 1 ms (T46: 1,9 s). Eventi: `LabsTM` 1,2 ms in tutto in 430 chiamate, `LabsB` 2,1 ms in 23 580 chiamate. Heap 25,3 MB a fine partita. La `first` di 132 frame del `corlab` (4,4 s fra l'ordine e il primo `UnitCreated`) si è ripetuta uguale nelle due partite: non so la causa (il resto della coda è puntuale); non è un fermo fra lotti.
+
+**Partita 2** (5 minuti, solo per provare i lotti da più unità sul vero: `WANTS = { builder = 3, light = 15, medium = 6 }` temporaneo, `STATS_FRAMES = 900`): 0 errori. Team 2: 3 lotti `light` da 5 (15 uscite) e 2 `medium` da 3 (6 uscite) al frame 8129, poi «nothing to ask»; team 0 e 1 con gli stessi lotti in corso. **`stalls = 0` per tutti**: il lotto nuovo arriva sempre alla penultima uscita, il lab non si ferma mai. Nessuna riga `[SGO idle] lab`.
+
+**Non fatto / domande**
+- Il comandante non aiuta il lab (compito: `BuildersTM` con `EconomyTM`): con il metallo a 0 al minuto 2-3 il ritmo dei costruttori è quello del lab da solo (circa uno ogni 20 s in partita).
+- Domanda: la `first` lunga del `corlab` merita un'indagine (per esempio se il comandante sta sulla porta)? Non l'ho fatta perché il compito non la chiede.
+- Domanda: nei lab di veicoli il tipo `builder` comprende l'anfibio (categoria `con`, come aveva visto il coordinatore): va bene lasciarlo a `TacticTM`?
+
 ### T46 (agente locale, 4 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-4, in tre commit: `292875c695` «SGO MapGM: …», `497d99c1f7` «SGO PlacesGM: …», `f507325740` «SGO DebugGM: …». Il loader, STAI, `Shard/` e `shard_runtime/` non toccati: il comando sta tutto dentro `SGO/`. Sonde e gadget di prova temporanei, tolti. Controlli: `lx test` nei due ordini (3353 ok, 0 falliti; normale e `--shuffle`), StyLua, EmmyLua e `luacheck` a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh` `RESULT: ok`.
