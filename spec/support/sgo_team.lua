@@ -23,7 +23,7 @@ local UNITS = {
 		mtype = "amp",
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmex", "armsolar", "armlab" },
+		BUILDS = { "armmex", "armsolar", "armlab", "armllt" },
 	},
 	{
 		name = "armck",
@@ -55,6 +55,7 @@ local UNITS = {
 	{ name = "armwar", category = "attack", role = "break", mtype = "bot", metalCost = 270, xsize = 3, zsize = 3 },
 	{ name = "armjeth", category = "antiair", mtype = "bot", metalCost = 125, xsize = 3, zsize = 3 },
 	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
+	{ name = "armllt", category = "defense", isImmobile = true, xsize = 2, zsize = 2 },
 }
 
 local function newDefs()
@@ -142,11 +143,31 @@ local function newSpring(world)
 				return POS.x, 10, POS.z
 			end
 		end,
+		-- level, storage, pull, income, expense, share, sent, received, excess
 		GetTeamResources = function(_, resource)
+			local FLOW = world.flows[resource]
+			local level, storage = world.energy, world.storage
 			if resource == "metal" then
-				return world.metal, world.metalStorage
+				level, storage = world.metal, world.metalStorage
 			end
-			return world.energy, world.storage
+			return level, storage, FLOW.pull, FLOW.income, FLOW.expense, 0, FLOW.sent, FLOW.received, FLOW.excess
+		end,
+		-- as the engine: the count, or copies of the samples from start to finish (the last one's frame is now)
+		GetTeamStatsHistory = function(_, start, finish)
+			local HISTORY = world.history
+			if not start then
+				return #HISTORY
+			end
+			local list = {}
+			for n = start, finish or start do
+				local SAMPLE = {}
+				for key, value in pairs(HISTORY[n]) do
+					SAMPLE[key] = value
+				end
+				SAMPLE.frame = n == #HISTORY and world.frame or SAMPLE.frame
+				list[#list + 1] = SAMPLE
+			end
+			return list
 		end,
 		GetTeamUnits = function(teamId)
 			local list = {}
@@ -291,7 +312,8 @@ end
 -- (the metal spots, given to new), world.starts, world.nuclei, world.owners (cell -> team for EcoAM), world.threat
 -- (cell -> threat), world.spotStates, world.unreachable and world.badSites ("x z" -> true), world.paths ("x z" -> the
 -- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage, world.metal and
--- world.metalStorage; what the AI ordered
+-- world.metalStorage, world.flows (resource -> the rest of GetTeamResources), world.history (the samples of
+-- GetTeamStatsHistory: frame, metalProduced...); what the AI ordered
 -- (world.orders: unit, commands, params, options) and echoed. The modules are made with load.
 ---@param spots table[]? the metal spots: x, y, z
 ---@return table world
@@ -302,8 +324,13 @@ function SgoTeam.new(spots)
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
 	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
 	world.unreachable, world.badSites, world.paths = {}, {}, {}
-	world.energy, world.storage = 1000, 1000
+	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000
+	world.flows = {}
+	for _, resource in ipairs({ "metal", "energy" }) do
+		world.flows[resource] = { pull = 0, income = 0, expense = 0, sent = 0, received = 0, excess = 0 }
+	end
+	world.history = { { frame = 0 } } -- the samples of the engine's statistics, the last one still summing
 	world.blocked = function()
 		return false
 	end
@@ -358,7 +385,7 @@ function SgoTeam.new(spots)
 	return world
 end
 
--- PlacesGM, BuildingsTM and BuildersTM, with their Init done on the world as it is
+-- PlacesGM, BuildingsTM, EconomyTM and BuildersTM, with their Init done on the world as it is
 function SgoTeam.load(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/places_gm.lua")
@@ -366,9 +393,10 @@ function SgoTeam.load(world)
 	world.ai.placesgm = placesgm
 	placesgm:Init()
 	env.VFS.Include(ROOT .. "SGO/buildings_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/economy_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
-	for _, className in ipairs({ "BuildingsTM", "BuildersTM" }) do
+	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()

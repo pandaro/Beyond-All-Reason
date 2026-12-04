@@ -17,6 +17,7 @@ shard_include("control_am")
 shard_include("damage_am")
 shard_include("scouted_am")
 shard_include("buildings_tm")
+shard_include("economy_tm")
 shard_include("builders_tm")
 shard_include("labs_tm")
 shard_include("debug_gm")
@@ -40,6 +41,7 @@ return {
 	DamageAM,
 	ScoutedAM,
 	BuildingsTM,
+	EconomyTM,
 	BuildersTM,
 	LabsTM,
 	DebugGM,

@@ -10,6 +10,7 @@ SGO.MScheduler = {
 	"ControlAM",
 	"DamageAM",
 	"ScoutedAM",
+	"EconomyTM",
 	"BuildersTM",
 }
 

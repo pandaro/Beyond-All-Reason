@@ -1,0 +1,198 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+local SECOND = 30
+local PERIOD = 450 -- frames between two samples of the engine
+
+describe("SGO EconomyTM", function()
+	local world ---@type table
+	local economytm ---@type table
+
+	before_each(function()
+		world = SgoTeam.new({})
+		SgoTeam.load(world)
+		economytm = world.ai.economytm
+	end)
+
+	-- a turn of the scheduler at the frame
+	local function turn(frame)
+		world.frame = frame
+		economytm:Update()
+	end
+
+	-- a sample of the engine done at the frame, with the totals given (metalProduced...), before the one still summing
+	local function sample(frame, TOTALS)
+		local SAMPLE = { frame = frame }
+		for key, value in pairs(TOTALS or {}) do
+			SAMPLE[key] = value
+		end
+		table.insert(world.history, #world.history, SAMPLE)
+	end
+
+	describe("now", function()
+		it("is the average of the readings of the last 15 seconds, with the least and the most level", function()
+			world.flows.metal.income = 4
+			for second = 0, 9 do
+				world.energy = second % 2 * 1000.0 -- the level flickers: 0, 1000, 0...
+				turn(second * SECOND)
+			end
+			assert.are.equal(500, economytm:Now("energy", "level"))
+			assert.are.same({ 0, 1000 }, { economytm:Now("energy", "levelMin"), economytm:Now("energy", "levelMax") })
+			assert.are.equal(1000, economytm:Now("energy", "storage"))
+			assert.are.equal(4, economytm:Now("metal", "income"))
+			assert.is_false(economytm:EnergyShort())
+		end)
+
+		it("forgets the readings older than 15 seconds", function()
+			world.energy = 0
+			turn(0)
+			world.energy = 100
+			for second = 1, 15 do
+				turn(second * SECOND)
+			end
+			assert.are.same({ 100, 100 }, { economytm:Now("energy", "level"), economytm:Now("energy", "levelMin") })
+		end)
+
+		it("reads the engine once a second at most: the second turn of a second reads nothing", function()
+			world.flows.energy.excess = 10
+			turn(0)
+			world.flows.energy.excess = 30
+			turn(SECOND - 1)
+			assert.are.equal(10, economytm:Now("energy", "excess"))
+			turn(SECOND)
+			assert.are.equal(20, economytm:Now("energy", "excess"))
+			assert.are.equal(2, economytm.readings)
+		end)
+
+		it("says that the energy is short when its average level is under a quarter of the storage", function()
+			assert.is_false(economytm:EnergyShort()) -- nothing read yet
+			world.energy = 200
+			turn(0)
+			assert.is_true(economytm:EnergyShort())
+			world.energy = 400
+			turn(SECOND)
+			assert.is_false(economytm:EnergyShort())
+		end)
+	end)
+
+	describe("the history", function()
+		it("has an entry for every new sample: the values a second between two samples, and the level read", function()
+			sample(0)
+			turn(10)
+			world.energy = 300
+			turn(100)
+			world.energy = 500
+			turn(200)
+			sample(PERIOD, { metalProduced = 300, metalUsed = 150, energyProduced = 900, energyExcess = 45 })
+			turn(460)
+			local HISTORY = economytm:History()
+			assert.are.equal(1, #HISTORY)
+			local ENTRY = HISTORY[1]
+			assert.are.same({ PERIOD, 15 }, { ENTRY.frame, ENTRY.seconds })
+			assert.are.same({ 20, 10, 0 }, { ENTRY.metal.income, ENTRY.metal.expense, ENTRY.metal.excess })
+			assert.are.same({ 60, 3 }, { ENTRY.energy.income, ENTRY.energy.excess })
+			assert.are.equal(600, ENTRY.energy.level) -- 1000, 300, 500
+			assert.are.equal(200, ENTRY.metal.level)
+		end)
+
+		it("does not read the sample still summing", function()
+			sample(0)
+			turn(0)
+			world.history[#world.history].metalProduced = 50
+			turn(PERIOD + 10)
+			assert.are.equal(0, #economytm:History())
+		end)
+
+		it("takes all the samples it did not read, the level only for the oldest one", function()
+			sample(0)
+			turn(0)
+			sample(PERIOD, { metalProduced = 150 })
+			sample(2 * PERIOD, { metalProduced = 450 })
+			sample(3 * PERIOD, { metalProduced = 900 })
+			turn(3 * PERIOD + 10)
+			local HISTORY = economytm:History()
+			assert.are.equal(3, #HISTORY)
+			assert.are.same(
+				{ 10, 20, 30 },
+				{ HISTORY[1].metal.income, HISTORY[2].metal.income, HISTORY[3].metal.income }
+			)
+			assert.are.equal(1000, HISTORY[1].energy.level)
+			assert.is_nil(HISTORY[2].energy.level)
+			assert.is_nil(HISTORY[3].energy.level)
+		end)
+
+		it("grows without a limit: an hour of game is 240 entries", function()
+			local produced = 0
+			sample(0)
+			for k = 1, 240 do
+				produced = produced + 15
+				sample(k * PERIOD, { metalProduced = produced })
+				turn(k * PERIOD + 1)
+			end
+			assert.are.equal(240, #economytm:History())
+			assert.are.equal(1, economytm:History()[240].metal.income)
+		end)
+	end)
+
+	describe("the trends", function()
+		-- an income that grows 3 a second every minute, and a level of energy that falls 40 every minute
+		local function growing(samples)
+			local produced = 0 ---@type number
+			sample(0)
+			turn(0)
+			for k = 1, samples do
+				local minute = k * PERIOD / 1800
+				produced = produced + (2 + 3 * minute) * 15
+				world.energy = 1000 - 40 * minute
+				turn(k * PERIOD - 10)
+				sample(k * PERIOD, { metalProduced = produced })
+				turn(k * PERIOD + 10)
+			end
+		end
+
+		it("are the slope a minute, over the last minute, 5, 10 and the whole game", function()
+			growing(60) -- 15 minutes
+			for _, minutes in ipairs({ 1, 5, 10, 0 }) do
+				assert.is_near(3, economytm:Trend("metal", "income", minutes), 1e-9)
+				assert.is_near(-40, economytm:Trend("energy", "level", minutes), 1e-9)
+				assert.is_near(0, economytm:Trend("metal", "expense", minutes), 1e-9)
+			end
+		end)
+
+		it("look only at the window: a change of course shows in the last minute", function()
+			growing(40)
+			local produced = world.history[#world.history - 1].metalProduced
+			for k = 41, 44 do -- the last minute, flat
+				produced = produced + 100 * 15
+				sample(k * PERIOD, { metalProduced = produced })
+				turn(k * PERIOD + 10)
+			end
+			assert.is_near(0, economytm:Trend("metal", "income", 1), 1e-9)
+			assert.is_true(economytm:Trend("metal", "income", 10) > 3)
+		end)
+
+		it("are 0 with fewer than two entries", function()
+			sample(0)
+			sample(PERIOD, { metalProduced = 30 })
+			turn(PERIOD + 10)
+			assert.are.equal(0, economytm:Trend("metal", "income", 0))
+		end)
+	end)
+
+	it("says how many builders are without a job", function()
+		SgoTeam.place(world, 20, "armck", world.grid:GridToIndex(3, 3))
+		local builder = SgoTeam.behaviour(world, 20)
+		assert.are.equal(0, economytm:Idle())
+		builder:Wait()
+		assert.are.equal(1, economytm:Idle())
+	end)
+
+	it("writes no line with STATS off", function()
+		sample(0)
+		turn(0)
+		sample(PERIOD, { metalProduced = 30 })
+		turn(PERIOD + 10)
+		assert.are.same({}, world.echoes)
+	end)
+end)

@@ -542,6 +542,7 @@ describe("SGO under shard_null", function()
 			"ControlAM",
 			"DamageAM",
 			"ScoutedAM",
+			"EconomyTM",
 			"BuildersTM",
 		}
 		assert.same(scheduled, ai.MScheduler)
