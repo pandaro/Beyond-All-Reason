@@ -9,6 +9,14 @@ local BATCH = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 
 --team wants at the start (MoreBuilders raises the builders). A type that is not here is not asked
 local WANTS = { builder = 10 } ---@type table<string, integer>
 local PICK_RICH = 0.5 --TEMPORARY, see pick: part of the metal storage over which the team is rich
+--TEMPORARY, until TacticTM (50% economy, 50% army): once the builders are there, and while the team is rich, the lots of
+--units that fight, in a cycle, so that there are units to command. A type that the lab does not make is skipped
+local COMBAT = { "light", "medium", "light", "medium", "light", "scout" } ---@type string[]
+local FIGHTING = { "scout", "light", "medium", "heavy", "antiair" } ---@type string[] the types that count as fighting
+local COMBAT_AFTER = 4 --builders alive from which the lots that fight take turns with the ones of the types wanted
+local COMBAT_METAL = 0.2 --part of the metal storage over which the lots that fight are asked
+local COMBAT_MOST = 60 --units that fight, alive or in a lab, over which none is asked
+local RETRY_FRAMES = 300 --frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 local STATS_FRAMES = 1800 --frames between two lines of STATS
 --a line "[SGO labs]" every STATS_FRAMES with what the labs of the team did: set it to true, the lines are in
@@ -47,6 +55,9 @@ function LabsTM:Init()
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
 	self.nextStats = STATS_FRAMES ---@type integer
+	self.nextRetry = RETRY_FRAMES ---@type integer
+	self.combatAt = 0 ---@type integer the place in COMBAT of the last lot
+	self.wantedLast = false ---@type boolean the last lot was of a type wanted: the next one fights, if it may
 	---@type table<string, number>
 	self.counts =
 		{ idle = 0, expected = 0, inFlight = 0, lost = 0, first = 0, stalls = 0, stallFrames = 0, stallMax = 0 }
@@ -83,6 +94,15 @@ function LabsTM:MoreBuilders(most)
 	self.WANTS.builder = wants + 1
 	self:retry()
 	return true
+end
+
+--the labs that had nothing to ask try again now and then: the team may be rich by now
+function LabsTM:Update()
+	local frame = spGetGameFrame()
+	if frame >= self.nextRetry then
+		self.nextRetry = frame + RETRY_FRAMES
+		self:retry()
+	end
 end
 
 -- what the behaviours of the labs say
@@ -155,10 +175,45 @@ end
 
 --TEMPORARY, until TacticTM: the type of the next batch of the lab, nil if there is none to ask. The only function that
 --TacticTM replaces. Builders until the team has the ones it wants (the ones asked count)
-function LabsTM:nextBatch(_)
+function LabsTM:nextBatch(rec)
+	local wanted = nil ---@type string?
 	for _, TYPE in ipairs(LotsGM.TYPES) do
 		local typeName = TYPE.name
 		if self.COUNT[typeName] + self.QUEUED[typeName] < (self.WANTS[typeName] or 0) then
+			wanted = typeName
+			break
+		end
+	end
+	if wanted and not (self.wantedLast and self.COUNT.builder >= COMBAT_AFTER) then
+		self.wantedLast = true
+		return wanted
+	end
+	local combat = self:nextCombat(rec)
+	if combat then
+		self.wantedLast = false
+		return combat
+	end
+	return wanted
+end
+
+--TEMPORARY: the next type of COMBAT that the lab makes, if the team is rich and has fewer units that fight than the most
+function LabsTM:nextCombat(rec)
+	local metal, storage = spGetTeamResources(self.teamId, "metal")
+	if metal <= COMBAT_METAL * storage then
+		return nil
+	end
+	local fighting = 0 ---@type number
+	for _, typeName in ipairs(FIGHTING) do
+		fighting = fighting + self.COUNT[typeName]
+	end
+	if fighting >= COMBAT_MOST then
+		return nil
+	end
+	for _ = 1, #COMBAT do
+		self.combatAt = self.combatAt % #COMBAT + 1
+		local typeName = COMBAT[self.combatAt]
+		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, typeName)
+		if CANDIDATES and #CANDIDATES > 0 then
 			return typeName
 		end
 	end

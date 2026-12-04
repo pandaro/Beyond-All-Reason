@@ -446,4 +446,86 @@ describe("SGO LabsTM and LabsB", function()
 			)
 		end)
 	end)
+
+	describe("the units that fight", function()
+		local function builders(count)
+			for _ = 1, count do
+				produce("armck", true)
+			end
+		end
+
+		-- the unit def IDs of the lots of the lab, after the first one
+		local function typesAsked()
+			local list = {}
+			for _, commands in ipairs(batches()) do
+				list[#list + 1] = commands[1]
+			end
+			return list
+		end
+
+		it("are not asked while the team is poor, or before the builders are there", function()
+			world.metal = 100
+			finishLab()
+			builders(WANTS_BUILDERS)
+			assert.are.equal(WANTS_BUILDERS, #batches())
+			assert.are.equal(1, #lines("nothing to ask"))
+		end)
+
+		it("take turns with the builders from COMBAT_AFTER builders on, while the team is rich", function()
+			world.metal = 600
+			finishLab()
+			builders(3)
+			assert.are.equal(4, #typesAsked())
+			assert.are.equal(-ids.armck, typesAsked()[4])
+			builders(1) -- four builders are there: the next lot is one of units that fight
+			local asked = typesAsked()
+			assert.are.equal(5, #asked)
+			assert.is_true(asked[5] ~= -ids.armck)
+			for _ = 1, 4 do -- the lot of five asks the next one when the fourth is out
+				produce("armpw", true)
+			end
+			asked = typesAsked()
+			assert.are.equal(6, #asked)
+			assert.are.equal(-ids.armck, asked[6]) -- and then it is a builder's turn
+		end)
+
+		it("are asked in the cycle: a light lot, then a medium one, of the most expensive unit when rich", function()
+			world.metal = 600
+			finishLab()
+			builders(4)
+			assert.are.equal(-ids.armpw, typesAsked()[5])
+			for _ = 1, 5 do
+				produce("armpw", true)
+			end
+			builders(1)
+			assert.are.equal(-ids.armham, typesAsked()[7])
+		end)
+
+		it("are not asked over COMBAT_MOST, and are asked again when the labs retry", function()
+			world.metal = 600
+			finishLab()
+			builders(WANTS_BUILDERS)
+			for _ = 1, 60 do
+				produce("armpw", true)
+			end
+			local count = #batches()
+			produce("armpw", true)
+			assert.are.equal(count, #batches())
+			world.frame = 300
+			labstm:Update()
+			assert.are.equal(count, #batches())
+		end)
+
+		it("start when the labs retry and the team has become rich", function()
+			finishLab()
+			builders(WANTS_BUILDERS)
+			local count = #batches()
+			world.metal = 600
+			labstm:Update() -- too soon
+			assert.are.equal(count, #batches())
+			world.frame = 300
+			labstm:Update()
+			assert.are.equal(count + 1, #batches())
+		end)
+	end)
 end)
