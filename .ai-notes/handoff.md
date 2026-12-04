@@ -52,7 +52,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `
 
 ## Risultati
 
-### T49 (agente locale, 4 dicembre 2026)
+### T49 (agente locale, 4 dicembre 2026) — verificato dal coordinatore (`BASE_REACH` e aiuto a un costruttore aggiunti dopo le prime partite: accettati, motivati)
 
 **Fatto**: i punti 1-6, in quattro commit di codice: `6576f48833` «SGO PlacesGM: …» (`places_gm.lua`, `faction_lists.lua`), `d2bb48f9b2` «SGO BuildingsTM: …» (`buildings_tm.lua`, `buildings_tm_spec.lua`, `spec/support/sgo_team.lua`, `map_gm_spec.lua`), `7a28b6d29d` «SGO EconomyTM: …» (`economy_tm.lua`, `labs_tm.lua`, `economy_tm_spec.lua`, `labs_tm_spec.lua`), `01600b4d9b` «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, nuovo `nanos_b.lua`, `behaviours.lua`, `builders_tm_spec.lua`); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `map_gm_spec.lua` e `sgo_team.lua` toccati solo per gli spec (vento nel `Game` finto, unità nuove). `STATS` acceso solo per le partite, ora spento in `EconomyTM`, `BuildersTM`, `LabsTM`. Controlli: `lx test` nei due ordini **3444 ok**, 0 falliti (T48: 3411), `.emmyrc.json` ripristinato; StyLua, `luacheck` (0/0 su 15 file) ed EmmyLua a 0 errori e 0 warning nei file toccati (solo gli hint «implicit self» di `Name`/`Scope`, come negli altri moduli); `run_engine_tests.sh` `RESULT: ok`.
 
