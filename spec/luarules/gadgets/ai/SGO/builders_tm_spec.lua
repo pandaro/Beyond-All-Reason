@@ -283,6 +283,104 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	describe("the starter (TEMPORARY)", function()
+		local LAB = 600
+
+		before_each(function()
+			world.units[20].beingBuilt = true -- the builder is not out of the lab yet
+			world.units[20].x, world.units[20].z = 128, 128 -- in the cell 1, 1: the spot at 300, 300 is its
+		end)
+
+		-- the command and the x, z of the last order of a unit, after the move out of a block if there is one
+		local function jobOf(unitID)
+			local command = orderOf(unitID)
+			return orderOf(unitID, command == CMD.MOVE and 2 or 1)
+		end
+
+		-- the lab of the team on its place, under way
+		local function labUnderWay()
+			local _, x, z = buildingstm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
+			create(LAB, "armlab", x, z, 99)
+		end
+
+		-- the commander helps the finished lab
+		local function onTheLab()
+			labUnderWay()
+			commander:OwnerBuilt()
+			SgoTeam.finished(world, LAB)
+			world.units[10].cmd = CMD.GUARD
+		end
+
+		it("helps the lab by guarding it, while it is built and when it is finished", function()
+			labUnderWay()
+			commander:OwnerBuilt()
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			assert.is_false(commander.assistLab)
+			SgoTeam.finished(world, LAB)
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			assert.is_true(commander.assistLab)
+		end)
+
+		it("stays on the lab while it makes nothing", function()
+			onTheLab()
+			local orders = #world.orders
+			world.frame = ORDER_GRACE + 1
+			builderstm:Update()
+			assert.are.equal(orders, #world.orders)
+			assert.are.equal("assist", commander.job)
+		end)
+
+		it("makes a solar when the energy is short after a while on the lab, and goes back to the lab", function()
+			onTheLab()
+			world.energy = 100
+			world.frame = 300
+			world.ai.economytm:Update()
+			builderstm:Update() -- short, but not on the lab for long enough
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			world.frame = 460
+			builderstm:Update()
+			local cmdID, x, z = jobOf(10)
+			assert.are.equal(-ids.armsolar, cmdID)
+			create(700, "armsolar", x, z, 10)
+			SgoTeam.finished(world, 700)
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) }) -- still short: not two solars in a row
+			assert.are.same({ 460, 1 }, { builderstm.counts.labFrames, builderstm.counts.solars })
+		end)
+
+		it(
+			"builds the light laser tower when the first builder is out of the lab, near the middle of the base",
+			function()
+				buildingstm:TakeSpot(2, ids.armmex, 101)
+				create(501, "armmex", 500, 300, 101)
+				onTheLab()
+				twoSolars() -- in the cell 3, 2
+				world.units[20].beingBuilt = nil
+				builder:OwnerBuilt()
+				-- the middle of the lab at 432, 432 and the extractor: 466, 366. The closest place of a cell that may open
+				-- around the lab is in the block of the cell 2, 1, a cell of the role mix
+				assert.are.same({ -ids.armllt, 472, 216 }, { jobOf(10) })
+				assert.are.equal("mix", buildingstm.OPEN:Get(cell(2, 1)).role)
+				assert.are.equal("solar", buildingstm.OPEN:Get(cell(3, 2)).role)
+				assert.is_not_nil(builderstm.outFrame)
+			end
+		)
+
+		it("is over when the tower is finished: a builder as the others, also far from the start", function()
+			buildingstm:TakeSpot(2, ids.armmex, 101)
+			create(501, "armmex", 500, 300, 101)
+			onTheLab()
+			twoSolars()
+			world.units[20].beingBuilt = nil
+			builder:OwnerBuilt() -- the spot at 300, 300
+			create(800, "armllt", 472, 216, 10)
+			assert.is_not_nil(builderstm.lltFrame)
+			assert.is_true(commander.starter)
+			SgoTeam.finished(world, 800)
+			assert.is_false(commander.starter)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
+		end)
+	end)
+
 	describe("the lab", function()
 		it("is noted when it is finished, with no order: LabsTM makes the builders", function()
 			commander:OwnerBuilt()

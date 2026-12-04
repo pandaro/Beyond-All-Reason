@@ -11,14 +11,19 @@ local RULE = {
 	solarPerMex = 0.5, --solars per extractor under which the energy is short
 	pendingSolars = 2, --solars under way from which the energy is not short: it is coming
 }
-local COMMANDER_REACH = 600 --elmos from the start where the commander takes extractors: it stays in the base
-local COMMANDER_ASSIST_REACH = 1024 --elmos from the start where the commander helps a construction
+--TEMPORARY, until TacticTM: the commander starts the base (starter). It makes the lab, then helps it, with a solar
+--when the energy is short (EconomyTM); after the first builder of the lab, a light laser tower in the base, the last
+--thing: then it is a builder as the others
+local STARTER_RECHECK = 450 --frames on the lab before the energy may take it away again: the short average sees a solar
+local COMMANDER_REACH = 600 --elmos from the start where the starter takes extractors: it stays in the base
+local COMMANDER_ASSIST_REACH = 1024 --elmos from the start where the starter helps a construction
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
 local ORDER_GRACE = 30 --frames for an order to reach a builder: later, without its command, the order failed
 local RETRIES = 2 --builders without a job that look for one again in a turn
 local STATS_FRAMES = 1800 --frames between two lines of STATS
---a line "[SGO builders]" every STATS_FRAMES with what the builders of the team did: set it to true, the lines are in
---infolog.txt. MEASURE adds the milliseconds of the paths of the choice of the spots, and of the trap test of BuildingsTM
+--a line "[SGO builders]" every STATS_FRAMES with what the builders of the team did, and a line "[SGO starter]" at
+--each step of the starter: set it to true, the lines are in infolog.txt. MEASURE adds the milliseconds of the paths
+--of the choice of the spots, and of the trap test of BuildingsTM
 local STATS = false ---@type boolean
 local MEASURE = false ---@type boolean
 
@@ -60,9 +65,23 @@ function BuildersTM:Init()
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	self.labFrame = nil ---@type integer? when the lab was finished
+	self.outFrame = nil ---@type integer? when the first builder came out of the lab
+	self.lltFrame = nil ---@type integer? when the light laser tower of the starter was started
 	self.nextStats = STATS_FRAMES ---@type integer
+	--labFrames and solars are of the starter after the lab: the frames it helped the lab, the solars it made
 	---@type table<string, number>
-	self.counts = { idle = 0, inFlight = 0, failed = 0, stalled = 0, exits = 0, paths = 0, pathMs = 0, roadDiffers = 0 }
+	self.counts = {
+		idle = 0,
+		inFlight = 0,
+		failed = 0,
+		stalled = 0,
+		exits = 0,
+		paths = 0,
+		pathMs = 0,
+		roadDiffers = 0,
+		labFrames = 0,
+		solars = 0,
+	}
 	self:checkLists()
 	self:EchoDebug("BuildersTM STOP")
 end
@@ -78,7 +97,7 @@ function BuildersTM:checkLists()
 					self:Warn("FactionLists", side, "has no unit", name)
 				end
 			end
-			self:checkBuilds(FACTION.commander, FACTION.mex, FACTION.solar, FACTION.lab)
+			self:checkBuilds(FACTION.commander, FACTION.mex, FACTION.solar, FACTION.lab, FACTION.llt)
 			self:checkBuilds(FACTION.builder, FACTION.mex, FACTION.solar)
 			self:checkBuilds(FACTION.lab, FACTION.builder)
 		end
@@ -104,6 +123,7 @@ end
 -- what the behaviours ask
 
 function BuildersTM:Add(builder) --a BuildersB, made with its unit
+	builder.starter = builder.isCommander
 	self.BUILDERS[builder.id] = builder
 	self.LIST[#self.LIST + 1] = builder
 	local FACTION = FactionLists[builder.UNIT.side]
@@ -132,9 +152,21 @@ function BuildersTM:Remove(builder) --dead, or no longer ours
 end
 
 function BuildersTM:Ready(builder) --built, or its job is over: the next job
+	local built = not builder.ready
 	builder.ready = true
 	self:release(builder)
 	self:assign(builder)
+	if built and not builder.isCommander and not self.outFrame then
+		self:firstOut()
+	end
+end
+
+function BuildersTM:Waiting() --the builders without a job
+	local count = 0
+	for _, builder in ipairs(self.LIST) do
+		count = count + (builder.waiting and 1 or 0)
+	end
+	return count
 end
 
 --the reason of an idle builder, counted: the order is on its way, it has no job, or its job stopped (the place may be
@@ -166,6 +198,9 @@ function BuildersTM:release(builder) --the place it has, if no building is there
 	if builder.key and not builder.buildingID then
 		self.ai.buildingstm:Release(builder.key, builder.id)
 	end
+	if builder.starter and builder.assistLab then
+		self.counts.labFrames = self.counts.labFrames + spGetGameFrame() - builder.orderFrame
+	end
 	builder:Clear()
 end
 
@@ -175,7 +210,11 @@ function BuildersTM:assign(builder)
 		return
 	end
 	for n = 1, self:wanted(builder) do
-		if self:tryJob(builder, self.WANTED[n]) then
+		local job = self.WANTED[n]
+		if self:tryJob(builder, job) then
+			if builder.starter and job == "solar" and self.ai.buildingstm:Count("lab") > 0 then
+				self.counts.solars = self.counts.solars + 1
+			end
 			return
 		end
 	end
@@ -184,13 +223,17 @@ end
 
 --TEMPORARY, until TacticTM chooses what to build and EconomyTM says whether to spend: the jobs a builder tries, in
 --WANTED; how many. Extractors while the energy is enough, solars when it is short, the lab after a few extractors, one
---lab; the commander makes the lab and stays in the base. With nothing of these, help a construction
+--lab; the starter makes the lab and stays in the base, then works for the lab (starterWanted). With nothing of these,
+--help a construction
 function BuildersTM:wanted(builder)
 	local WANTED, count = self.WANTED, 0
 	local buildingstm = self.ai.buildingstm
+	if builder.starter and buildingstm:Count("lab") > 0 then
+		return self:starterWanted(builder)
+	end
 	local mexes = buildingstm:Count()
 	local labDue = mexes >= RULE.labAfterMex or self:spotsFor(builder) == 0
-	if builder.isCommander and buildingstm:Count("lab") == 0 and labDue then
+	if builder.starter and buildingstm:Count("lab") == 0 and labDue then
 		count = count + 1
 		WANTED[count] = "lab"
 	end
@@ -201,11 +244,53 @@ function BuildersTM:wanted(builder)
 	end
 	WANTED[count + 1], WANTED[count + 2] = "mex", "assist"
 	count = count + 2
-	if builder.isCommander and not short then --more energy, rather than nothing
+	if builder.starter and not short then --more energy, rather than nothing
 		count = count + 1
 		WANTED[count] = "solar"
 	end
 	return count
+end
+
+--TEMPORARY, see wanted: the starter with the lab started or finished. After the first builder of the lab, the light
+--laser tower; a solar when the energy is short, not two in a row (it goes back to the lab between them); the lab
+function BuildersTM:starterWanted(builder)
+	local WANTED, count = self.WANTED, 0
+	if self.outFrame then
+		count = count + 1
+		WANTED[count] = "llt"
+	end
+	if builder.lastJob ~= "solar" and self.ai.economytm:EnergyShort() then
+		count = count + 1
+		WANTED[count] = "solar"
+	end
+	WANTED[count + 1], WANTED[count + 2] = "helpLab", "assist"
+	return count + 2
+end
+
+--the starter on the lab for a while: the energy is short, or the tower is due (it had no place when the first builder
+--came out)
+function BuildersTM:starterCalled(builder, frame)
+	if frame - builder.orderFrame <= STARTER_RECHECK then
+		return false
+	end
+	return self.outFrame ~= nil or self.ai.economytm:EnergyShort()
+end
+
+function BuildersTM:firstOut() --the first builder of the lab: the starter that helps the lab goes to its tower
+	self.outFrame = spGetGameFrame()
+	for _, builder in ipairs(self.LIST) do
+		if builder.starter then
+			self:starterLine(builder, "first builder out")
+			if builder.assistLab then
+				self:Ready(builder)
+			end
+		end
+	end
+end
+
+function BuildersTM:endStarter(builder) --its tower is finished: a builder as the others from now on
+	builder.starter = false
+	self:starterLine(builder, "tower finished, starter over")
 end
 
 function BuildersTM:energyShort(mexes) --TEMPORARY, see wanted
@@ -217,11 +302,16 @@ function BuildersTM:energyShort(mexes) --TEMPORARY, see wanted
 	return current < RULE.energyFloor * storage or solars < RULE.solarPerMex * mexes
 end
 
-function BuildersTM:tryJob(builder, job) --true if the builder has the job now
+--true if the builder has the job now. helpLab: the starter helps the lab
+function BuildersTM:tryJob(builder, job)
 	if job == "assist" then
 		return self:tryAssist(builder)
 	elseif job == "mex" then
 		return self:tryMex(builder)
+	elseif job == "helpLab" then
+		return self:tryLab(builder)
+	elseif job == "llt" then
+		return self:tryTower(builder)
 	end
 	local defID = self.DEFS[job]
 	local key, x, z = self.ai.buildingstm:Place(job, defID, builder.id, builder.UNIT)
@@ -232,11 +322,56 @@ function BuildersTM:tryJob(builder, job) --true if the builder has the job now
 	return true
 end
 
---the spots the builder may take, in SPOT_LIST, the closest first: for the commander only near the start; how many
+--the light laser tower in a cell of the role mix, on the free place closest to the middle of the buildings of the base
+function BuildersTM:tryTower(builder)
+	local buildingstm = self.ai.buildingstm
+	local x, z = buildingstm:BaseCentre()
+	if not x then
+		return false
+	end
+	local key, placeX, placeZ = buildingstm:PlaceNear("mix", self.DEFS.llt, builder.id, builder.UNIT, x, z)
+	if not key then
+		return false
+	end
+	builder:Build("llt", key, self.DEFS.llt, placeX, placeZ)
+	return true
+end
+
+--the starter helps the lab: guarded while it is built, and while it makes something or not (LabsTM keeps it busy)
+function BuildersTM:tryLab(builder)
+	local x, _, z = spGetUnitPosition(builder.id)
+	local lab = self:closestLab(self.LABS, x, z)
+	if lab then
+		builder:Assist(lab, true)
+		return true
+	end
+	lab = self:closestLab(self.CONSTRUCTIONS, x, z)
+	if lab then
+		builder:Assist(lab, false)
+		return true
+	end
+	return false
+end
+
+function BuildersTM:closestLab(SET, x, z) --of the units of SET, the closest to x, z that is the lab of FactionLists
+	local best, least = nil, math.huge ---@type integer?, number
+	for unitID in pairs(SET) do
+		local labX, _, labZ = spGetUnitPosition(unitID)
+		if labX and spGetUnitDefID(unitID) == self.DEFS.lab then
+			local distance = (labX - x) ^ 2 + (labZ - z) ^ 2
+			if distance < least then
+				best, least = unitID, distance
+			end
+		end
+	end
+	return best
+end
+
+--the spots the builder may take, in SPOT_LIST, the closest first: for the starter only near the start; how many
 function BuildersTM:spotsFor(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local centreX, centreZ, reach ---@type number?, number?, number?
-	if builder.isCommander then
+	if builder.starter then
 		centreX, _, centreZ = spGetTeamStartPosition(self.teamId)
 		reach = COMMANDER_REACH
 	end
@@ -327,7 +462,7 @@ function BuildersTM:closestIn(SET, builder, x, z, best, least)
 		if targetX then
 			local distance = (targetX - x) ^ 2 + (targetZ - z) ^ 2
 			local working = SET ~= self.LABS or spGetUnitIsBuilding(unitID) ~= nil
-			local near = not builder.isCommander or (targetX - startX) ^ 2 + (targetZ - startZ) ^ 2 <= reach
+			local near = not builder.starter or (targetX - startX) ^ 2 + (targetZ - startZ) ^ 2 <= reach
 			if distance < least and working and near then
 				if self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ) then
 					best, least = unitID, distance
@@ -369,7 +504,11 @@ function BuildersTM:check(builder)
 	local cmdID = spGetUnitCurrentCommand(builder.id)
 	local counts = self.counts
 	if builder.job == "assist" then
-		if cmdID == nil or builder.assistLab and spGetUnitIsBuilding(builder.buildingID) == nil then
+		if builder.starter and builder.assistLab then
+			if cmdID == nil or self:starterCalled(builder, spGetGameFrame()) then
+				self:Ready(builder)
+			end
+		elseif cmdID == nil or builder.assistLab and spGetUnitIsBuilding(builder.buildingID) == nil then
 			self:Ready(builder)
 		end
 	elseif builder.buildingID then
@@ -399,6 +538,10 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	local builder = builderId and self.BUILDERS[builderId]
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
+		if builder.starter and builder.job == "llt" and not self.lltFrame then
+			self.lltFrame = spGetGameFrame()
+			self:starterLine(builder, "tower started")
+		end
 	end
 end
 
@@ -410,6 +553,11 @@ function BuildersTM:UnitBuilt(unit)
 	self.CONSTRUCTIONS[unitID] = nil
 	if spGetUnitDefID(unitID) == self.DEFS.lab then
 		self:labFinished(unitID)
+	end
+	for _, builder in ipairs(self.LIST) do
+		if builder.starter and builder.job == "llt" and builder.buildingID == unitID then
+			self:endStarter(builder)
+		end
 	end
 	self:freeBound(unitID)
 end
@@ -431,10 +579,38 @@ end
 
 function BuildersTM:labFinished(unitID) --the builders of the team come from it (LabsTM), and help it
 	self.LABS[unitID] = true
-	self.labFrame = self.labFrame or spGetGameFrame()
+	if not self.labFrame then
+		self.labFrame = spGetGameFrame()
+		for _, builder in ipairs(self.LIST) do
+			if builder.starter then
+				self:starterLine(builder, "lab finished")
+			end
+		end
+	end
 end
 
 -- the stats
+
+function BuildersTM:starterLine(builder, step) --with STATS, a line at each step of the starter
+	if not STATS then
+		return
+	end
+	local counts = self.counts
+	Spring.Echo(
+		string.format(
+			"[SGO starter] team=%d unit=%d frame=%d step=%s lab=%s out=%s tower=%s lab_frames=%d solars=%d",
+			self.teamId,
+			builder.id,
+			spGetGameFrame(),
+			step,
+			tostring(self.labFrame),
+			tostring(self.outFrame),
+			tostring(self.lltFrame),
+			counts.labFrames,
+			counts.solars
+		)
+	)
+end
 
 function BuildersTM:writeStats(frame)
 	local buildingstm = self.ai.buildingstm

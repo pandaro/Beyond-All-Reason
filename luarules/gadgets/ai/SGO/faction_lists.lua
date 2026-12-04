@@ -6,10 +6,32 @@
 ---@field mex string
 ---@field solar string
 ---@field lab string the T1 bot lab
+---@field llt string the light laser tower, that the commander builds in the base
 
 ---@type table<string, FactionList>
 FactionLists = {
-	arm = { commander = "armcom", builder = "armck", mex = "armmex", solar = "armsolar", lab = "armlab" },
-	cor = { commander = "corcom", builder = "corck", mex = "cormex", solar = "corsolar", lab = "corlab" },
-	leg = { commander = "legcom", builder = "legck", mex = "legmex", solar = "legsolar", lab = "leglab" },
+	arm = {
+		commander = "armcom",
+		builder = "armck",
+		mex = "armmex",
+		solar = "armsolar",
+		lab = "armlab",
+		llt = "armllt",
+	},
+	cor = {
+		commander = "corcom",
+		builder = "corck",
+		mex = "cormex",
+		solar = "corsolar",
+		lab = "corlab",
+		llt = "corllt",
+	},
+	leg = {
+		commander = "legcom",
+		builder = "legck",
+		mex = "legmex",
+		solar = "legsolar",
+		lab = "leglab",
+		llt = "leglht",
+	},
 }

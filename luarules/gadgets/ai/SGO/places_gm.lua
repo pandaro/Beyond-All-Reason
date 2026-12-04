@@ -11,7 +11,8 @@ PlacesGM = class(Module)
 PlacesGM.CORRIDOR = 32
 PlacesGM.SQUARE = 16 --elmos: the squares of the places, the grid of the footprints
 PlacesGM.FACING = 0 --south
---role -> the building of FactionLists that its places are for
+--role -> the building of FactionLists that its places are for, made in Init for every cell. The places of a role that
+--is not here (mix: the tower of BuildersTM) are made the first time asked for
 PlacesGM.ROLES = { lab = "lab", solar = "solar" } ---@type table<string, string>
 --the roles whose places start from the south row: the door of a lab faces south (FACING), onto the corridor
 local FROM_SOUTH = { lab = true } ---@type table<string, boolean?>

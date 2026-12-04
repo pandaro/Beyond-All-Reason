@@ -29,6 +29,7 @@ function BuildersB:Init()
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
+	self.lastJob = nil ---@type string? the job of the last order
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, FACING } ---@type number[]
@@ -40,7 +41,7 @@ function BuildersB:Init()
 end
 
 function BuildersB:Clear() --no job
-	self.job = nil ---@type string? mex, solar, lab, assist
+	self.job = nil ---@type string? mex, solar, lab, llt, assist
 	self.key = nil ---@type integer? the place that BuildingsTM promised it
 	self.defID = nil ---@type integer? what it builds
 	self.x, self.z = nil, nil ---@type number?, number? where
@@ -57,6 +58,7 @@ end
 function BuildersB:Build(job, key, defID, x, z)
 	self:Clear()
 	self.job, self.key, self.defID, self.x, self.z = job, key, defID, x, z
+	self.lastJob = job
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	self:order(-defID, PARAMS, x, z)
@@ -69,6 +71,7 @@ function BuildersB:Assist(unitID, isLab)
 	local key = self.buildingID == unitID and self.key or nil --a building of its own that stopped: still its place
 	self:Clear()
 	self.job, self.key, self.buildingID, self.assistLab = "assist", key, unitID, isLab
+	self.lastJob = "assist"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)

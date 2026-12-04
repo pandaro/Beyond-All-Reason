@@ -11,6 +11,7 @@ local CORRIDOR, SQUARE, FACING = PlacesGM.CORRIDOR, PlacesGM.SQUARE, PlacesGM.FA
 local SOLAR_REACH = 2 --cells around the start where a cell of solars may open
 local LAB_SOLAR_REACH = 1 --and around the lab
 local LAB_REACH = 2 --cells around the start where the lab goes when the nucleus of EcoAM has no room for it
+local MIX_REACH = 1 --cells around the lab where a cell of the role mix may open (single buildings: now the tower)
 local BASE_MEX_REACH = 600 --elmos from the start: the extractors there are the commander's, the energy goes near them
 local SPOT_REACH = 48 --elmos from a spot to the extractor that takes it
 local PUSH = 4 --squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
@@ -72,6 +73,7 @@ end
 
 function BuildingsTM:scratch() --tables used again by every call
 	self.CANDIDATES = {} ---@type integer[] the cells that may open
+	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
 	self.AREA = {} ---@type integer[]
 	self.BLOCKED = {} ---@type boolean[] the squares of a cell with a building on them, or that will have one
 	self.FITS = {} ---@type boolean[] the squares where the top left of a unit fits
@@ -121,6 +123,58 @@ function BuildingsTM:Place(role, defID, builderID, UNIT)
 	if i then
 		return self:takePlace(i, OPEN:Get(i), builderID)
 	end
+end
+
+--the same, on the free place closest to x, z: of the cells of the role opened, or else of the cell, among the ones
+--that may open, that has the closest one
+function BuildingsTM:PlaceNear(role, defID, builderID, UNIT, x, z)
+	local OPEN, CELLS, count = self.OPEN, self.NEAR_CELLS, 0
+	for _, i in ipairs(OPEN.LIST) do
+		local CELL = OPEN:Get(i)
+		if CELL.role == role and CELL.defID == defID then
+			count = count + 1
+			CELLS[count] = i
+		end
+	end
+	local key, placeX, placeZ = self:takeNearest(CELLS, count, builderID, x, z)
+	if key then
+		return key, placeX, placeZ
+	end
+	local i = self:openNear(role, defID, UNIT, x, z)
+	if i then
+		CELLS[1] = i
+		return self:takeNearest(CELLS, 1, builderID, x, z)
+	end
+end
+
+--x, z in the middle of the buildings of the base: the ones of our cells but the role mix, and our extractors near the
+--start; the start if none. nil without a start
+function BuildingsTM:BaseCentre()
+	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
+	if not startX or not startZ then
+		return
+	end
+	local x, z, count = 0, 0, 0
+	for _, i in ipairs(self.OPEN.LIST) do
+		local CELL = self.OPEN:Get(i)
+		if CELL.role ~= "mix" then
+			for n, state in ipairs(CELL.STATE) do
+				if state > 0 then
+					x, z, count = x + CELL.PLACES[2 * n - 1], z + CELL.PLACES[2 * n], count + 1
+				end
+			end
+		end
+	end
+	for k, state in ipairs(self.SPOT_STATE) do
+		local spot = self.SPOTS[k] --[[@as table]]
+		if state > 0 and (spot.x - startX) ^ 2 + (spot.z - startZ) ^ 2 <= BASE_MEX_REACH * BASE_MEX_REACH then
+			x, z, count = x + spot.x, z + spot.z, count + 1
+		end
+	end
+	if count == 0 then
+		return startX, startZ
+	end
+	return x / count, z / count
 end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, where it arrives, without threat for it,
@@ -276,38 +330,100 @@ function BuildingsTM:stateOf(key) --the STATE that holds the place of key, and i
 end
 
 function BuildingsTM:takePlace(i, CELL, builderID) --the first free place of the cell, promised to builderID
-	local PLACES, STATE = CELL.PLACES, CELL.STATE
+	local STATE = CELL.STATE
 	for n = 1, #STATE do
 		if STATE[n] == 0 and not self:failedLately(i * KEY_STEP + n) then
-			local x, z = PLACES[2 * n - 1], PLACES[2 * n]
-			if spTestBuildOrder(CELL.defID, x, spGetGroundHeight(x, z), z, FACING) ~= 0 then
-				if not self:traps(i, CELL, n) then
-					STATE[n] = -builderID
-					self:DrawDebug()
-					return i * KEY_STEP + n, x, z
-				end
-				self.stats.skipped = self.stats.skipped + 1
+			local key, x, z = self:tryPlace(i, CELL, n, builderID)
+			if key then
+				return key, x, z
 			end
 		end
 	end
+end
+
+--of the free places of the first count cells of CELLS, the closest to x, z that is allowed, promised to builderID
+function BuildingsTM:takeNearest(CELLS, count, builderID, x, z)
+	local ORDER = {} ---@type [integer, integer, number][] cell, place, distance squared
+	for k = 1, count do
+		local i = CELLS[k] --[[@as integer]]
+		local CELL = self.OPEN:Get(i)
+		for n = 1, #CELL.STATE do
+			if CELL.STATE[n] == 0 and not self:failedLately(i * KEY_STEP + n) then
+				local distance = (CELL.PLACES[2 * n - 1] - x) ^ 2 + (CELL.PLACES[2 * n] - z) ^ 2
+				ORDER[#ORDER + 1] = { i, n, distance }
+			end
+		end
+	end
+	table.sort(ORDER, function(a, b)
+		if a[3] ~= b[3] then
+			return a[3] < b[3]
+		end
+		return a[1] * KEY_STEP + a[2] < b[1] * KEY_STEP + b[2]
+	end)
+	for _, PLACE in ipairs(ORDER) do
+		local i = PLACE[1] --[[@as integer]]
+		local key, placeX, placeZ = self:tryPlace(i, self.OPEN:Get(i), PLACE[2], builderID)
+		if key then
+			return key, placeX, placeZ
+		end
+	end
+end
+
+--the place n of the cell i promised to builderID, if the engine says yes and it closes in nobody: its key and x, z
+function BuildingsTM:tryPlace(i, CELL, n, builderID)
+	local x, z = CELL.PLACES[2 * n - 1], CELL.PLACES[2 * n]
+	if spTestBuildOrder(CELL.defID, x, spGetGroundHeight(x, z), z, FACING) == 0 then
+		return
+	end
+	if self:traps(i, CELL, n) then
+		self.stats.skipped = self.stats.skipped + 1
+		return
+	end
+	CELL.STATE[n] = -builderID
+	self:DrawDebug()
+	return i * KEY_STEP + n, x, z
 end
 
 -- the cells
 
 function BuildingsTM:openCell(role, defID, UNIT) --the best cell for the role with a place for defID, opened; nil if none
 	local best = self:labNucleus(role, defID, UNIT) or self:bestCandidate(role, defID, UNIT)
-	if not best then
-		return
+	if best then
+		self:open(best, role, defID)
 	end
-	local CELL = self.OPEN:Get(best)
-	self.OPEN:Mark(best)
+	return best
+end
+
+--of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none
+function BuildingsTM:openNear(role, defID, UNIT, x, z)
+	local best, least = nil, math.huge ---@type integer?, number
+	for k = 1, self:candidates(role) do
+		local i = self.CANDIDATES[k] --[[@as integer]]
+		if self:canOpen(i, role, defID, UNIT) then
+			local PLACES = self.ai.placesgm:Places(role, defID, i)
+			for n = 1, #PLACES / 2 do
+				local distance = (PLACES[2 * n - 1] - x) ^ 2 + (PLACES[2 * n] - z) ^ 2
+				if distance < least then
+					best, least = i, distance
+				end
+			end
+		end
+	end
+	if best then
+		self:open(best, role, defID)
+	end
+	return best
+end
+
+function BuildingsTM:open(i, role, defID) --the cell i for the role, with the places of defID all free
+	local CELL = self.OPEN:Get(i)
+	self.OPEN:Mark(i)
 	CELL.role, CELL.defID = role, defID
-	CELL.PLACES = self.ai.placesgm:Places(role, defID, best)
+	CELL.PLACES = self.ai.placesgm:Places(role, defID, i)
 	for n = 1, #CELL.PLACES / 2 do
 		CELL.STATE[n] = 0
 	end
-	self:EchoDebug("open", role, best, #CELL.PLACES / 2)
-	return best
+	self:EchoDebug("open", role, i, #CELL.PLACES / 2)
 end
 
 function BuildingsTM:labNucleus(role, defID, UNIT) --the cell of the lab of the T1 nucleus of EcoAM, if the lab fits there
@@ -345,21 +461,31 @@ function BuildingsTM:bestCandidate(role, defID, UNIT)
 	return best
 end
 
-function BuildingsTM:candidates(role) --the cells around the start, and the lab for the solars, in CANDIDATES; how many
+--the cells around the start, and the lab for the solars, in CANDIDATES; for the role mix around the lab, or the start
+--without a lab; how many
+function BuildingsTM:candidates(role)
 	local start = self.ai.ecoam:StartOf(self.teamId)
 	local count = 0
-	if start then
+	if role == "mix" then
+		count = self:aroundLab(MIX_REACH, count)
+	end
+	if start and count == 0 then
 		count = self:addArea(start, role == "lab" and LAB_REACH or SOLAR_REACH, count)
 	end
 	if role == "solar" then
-		for _, i in ipairs(self.OPEN.LIST) do
-			if self.OPEN:Get(i).role == "lab" then
-				count = self:addArea(i, LAB_SOLAR_REACH, count)
-			end
-		end
+		count = self:aroundLab(LAB_SOLAR_REACH, count)
 	end
 	for k = #self.CANDIDATES, count + 1, -1 do
 		self.CANDIDATES[k] = nil
+	end
+	return count
+end
+
+function BuildingsTM:aroundLab(reach, count)
+	for _, i in ipairs(self.OPEN.LIST) do
+		if self.OPEN:Get(i).role == "lab" then
+			count = self:addArea(i, reach, count)
+		end
 	end
 	return count
 end
@@ -413,6 +539,7 @@ end
 -- the trap test: a flood on the squares of the cell, from its corridor
 
 --true if the place n of the cell would close in a unit of ours that is in the block: tried only when one is there
+---@return boolean
 function BuildingsTM:traps(i, CELL, n)
 	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
@@ -650,7 +777,7 @@ end
 -- debug drawing
 
 local COLOURS = Toolbox.COLOURS
-local ROLE_COLOURS = { lab = "whiteGlass", solar = "yellowGlass" } ---@type table<string, string>
+local ROLE_COLOURS = { lab = "whiteGlass", solar = "yellowGlass", mix = "redGlass" } ---@type table<string, string>
 
 function BuildingsTM:DrawDebug()
 	if not self.drawDebug then
