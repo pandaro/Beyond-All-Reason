@@ -21,32 +21,25 @@
 
 ## Compito attuale
 
-### T49 — `EconomyTM`: i bisogni dell'economia, costruttori mai fermi, energia, magazzino, nano, pressione (Opus 5.5, impegno high)
+### T50 — esecutore militare semplice: `AttackTM` + `AttackB` (Sonnet 5.5, impegno medium)
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `Shard/` non si toccano). Commit «SGO EconomyTM: …», «SGO BuildersTM: …», «SGO BuildingsTM: …», «SGO PlacesGM: …». Decisioni dell'utente (3–4 dicembre 2026, «Logica economica 1» e risposte per T49 in `coordinatore.md`). Per l'engine leggi **il fork `pandaro/RecoilEngine`**. **Tutti i parametri e i pesi fissi in cima ai file**; parti provvisorie marcate `TEMPORARY` (le sostituirà `TacticTM`). Niente letture «a tempo» fuori dal giro dello scheduler. **Niente grande progetto** (si aspetta `TacticTM`).
+Branch **`sgo1`**. Solo `SGO/`, i suoi spec e uno startscript nuovo in `.ai-notes/tools/startscripts/` (loader, `shard_runtime/`, STAI e `Shard/` non si toccano). Commit «SGO AttackTM: …», «SGO LabsTM: …». Decisione dell'utente (4 dicembre 2026): **un attacco semplicistico e che costi poco**: niente micro, niente percorsi propri, un turno leggero. **Parametri in cima ai file**; parti provvisorie marcate `TEMPORARY` (le sostituirà `TacticTM`, che deciderà quante unità e quando attaccare). Per l'engine leggi **il fork `pandaro/RecoilEngine`**.
 
-**Scopo.** Oggi le regole di cosa costruire sono sparse in `BuildersTM` (`wanted`, `energyShort`). Questo compito le sostituisce con i **bisogni dell'economia**, calcolati in `EconomyTM` da medie, storico e trend di T48; `BuildersTM` e `LabsTM` li eseguono finché non c'è `TacticTM`. Alla fine `BuildersTM` non decide più *cosa* costruire.
-
-1. **`EconomyTM:Needs()`**: un elenco ordinato di bisogni, ognuno un tipo e una priorità (parametri), ricalcolato nel suo turno. Regole dell'utente:
-   - **mex**: sempre, finché ci sono spot liberi, raggiungibili e fuori minaccia (espandersi è il primo modo di fare metallo);
-   - **energia**: quando l'energia è corta (`EnergyShort`), ma **crescere sempre**, anche piano (un bisogno d'energia a priorità bassa anche quando non è corta; mai stallo d'energia);
-   - **magazzino d'energia**: **il primo quando l'income d'energia supera 250** (parametro); per ora solo il primo;
-   - **buildpower**: **metallo in magazzino sopra il 10%** e rapporto **prodotto / speso di metallo nell'ultimo minuto sopra 1,1** (dallo storico) **e** energia sufficiente (non corta; parametro). Senza energia il bisogno è l'energia, non il buildpower. Il buildpower si soddisfa con **più nano turret o più costruttori**, non con lotti del lab più spessi: prima una nano (se c'è posto, punto 4), altrimenti un costruttore in più (`WANTS.builder` di `LabsTM` + 1, con un tetto in un parametro).
-   - Vento o solare: **vento se la media del vento della mappa** (`Game.windMin`, `Game.windMax`; verifica nel fork il significato) **supera 7,5** (parametro), altrimenti solare. Una volta per partita, nell'`Init`.
-   - `Needs()` e il bisogno scelto per ogni costruttore escono nella riga `[SGO economy]` (con `STATS`).
-2. **`BuildersTM` esegue i bisogni**: un costruttore libero prende il primo bisogno che può fare (posto disponibile, raggiungibile); tolgono `wanted`, `energyShort` e `RULE` (resta la regola del primo lab, `TEMPORARY`, e la modalità `starter` di T48).
-3. **Costruttori mai fermi** (regola dell'utente: un costruttore fermo è un **errore grave**). Senza un bisogno da fare, il costruttore **aiuta il lab** (se produce) o **un'altra costruzione** in corso (la più vicina per strada); solo se non c'è proprio niente resta fermo, e allora scrive una riga `[SGO idle] builder …` con il motivo. Lo stato `waiting` si toglie o resta solo per quel caso. `EconomyTM:Idle()` deve dare 0 nelle partite normali.
-4. **Dove** (celle dedicate, posti in fila precalcolati come in T45/T46):
-   - **cella del lab**: se c'è posto, **1 nano**, e anche **la LLT** (e più avanti un radar) se ci stanno: «meglio lì» (utente). La LLT di T48 va nella cella del lab se c'è posto, altrimenti resta nella cella `mix`;
-   - **cella `nano`** (ruolo nuovo, fino a 16 nano per cella, parametro) accanto al lab quando la cella del lab non ha più posto;
-   - **cella `wind`** (ruolo nuovo) quando l'energia è il vento; i solari restano nelle celle `solar`;
-   - **cella `mix`**: il magazzino d'energia. La cella `mix` deve accettare **edifici di impronte diverse** (oggi un solo `defID`): risolvilo e scrivi come.
-   - Posti di `wind` e `nano` nell'`Init` di `PlacesGM` se il costo resta ragionevole (riporta i ms), altrimenti come `mix` alla prima richiesta.
-   - Nano: verifica nel fork cosa fa una nano turret ferma (aiuta da sola o no). Se non aiuta da sola, dalle un ordine che la tenga al lavoro (GUARD sul lab o PATROL sul posto: scegli e scrivi perché).
-5. **Righe di misura**: `[SGO economy]` con i bisogni; `[SGO builders]` con quanti costruttori su quale bisogno, quanti aiutano, quanti fermi; contatore delle righe `[SGO idle] builder`.
+1. **`AttackB`** (`attack_b.lua`): sulle unità mobili armate del team che non costruiscono, cioè i tipi `scout`, `light`, `medium`, `heavy`, `antiair` di `LotsGM` (in `behaviours.lua`, per nome, calcolato una volta). All'uscita dal lab si registra in `AttackTM`; alla morte esce.
+2. **`AttackTM`** (`attack_tm.lua`, ambito `"team"`, in `MScheduler`):
+   - **un gruppo per rete di movimento** (`mtype`), raccolto al rally point del lab (`LabsB`); le unità che arrivano dopo si uniscono al gruppo dove sta;
+   - quando la **forza** del gruppo (somma del metallo, o della minaccia di `ArmyGM`: scegli e scrivi perché) supera `MIN_FORCE`, sceglie un **obiettivo**:
+     - (a) **difesa**: il nostro punto più minacciato (`ControlAM`/`TerritoryAM`, minaccia di `ThreatAM` sulle nostre celle) se la minaccia supera `DEFEND_THREAT`;
+     - (b) altrimenti **attacco**: il blob nemico (`BlobsAM`) **raggiungibile** dalla rete del gruppo (`MapGM`/`PathGM`) con la minaccia più bassa rispetto alla nostra forza (rapporto sotto `ATTACK_RATIO`); a parità, il più vicino per strada;
+   - **un solo ordine** per unità: **FIGHT** (attacco in movimento) verso l'obiettivo, a gruppo intero;
+   - **ritirata**: se la minaccia nella cella del gruppo o dell'obiettivo supera la forza per `RETREAT_RATIO`, MOVE al rally point;
+   - obiettivo sparito o raggiunto: nuovo obiettivo al turno dopo.
+3. **Scout minimo** (l'utente vuole un minimo di scouting): le unità di tipo `scout` vanno una alla volta alla cella **vista meno di recente** (`ScoutedAM`) raggiungibile, poi alla successiva.
+4. **`LabsTM`, `TEMPORARY` per la prova**: dopo i costruttori (`WANTS.builder`), lotti di combattimento a ciclo (parametro, per esempio `light`, `medium`, `light`, più uno `scout` ogni tanto dove il lab ne ha), così le partite hanno unità; lo sostituirà `TacticTM` (50% eco, 50% esercito).
+5. **Righe di misura** con un interruttore `STATS` (spento alla fine): `[SGO attack]` a ogni obiettivo scelto (tipo, forza, minaccia, distanza per strada) e a ogni ritirata; un riepilogo al minuto (unità nei gruppi, attacchi, difese, ritirate, perdite, uccisioni).
 6. **Prove**:
-   - spec sotto `shard_null`: ogni regola dei bisogni (sopra e sotto soglia: energia corta, income d'energia 250, metallo 10% e rapporto 1,1, energia per il buildpower), vento o solare (7,5), nano prima del costruttore, costruttore che aiuta invece di fermarsi, cella `mix` con impronte diverse, LLT nella cella del lab se ci sta;
-   - **una** partita di 10 minuti con `i_3sgo_ffa.txt` (Comet) e, se fra le mappe installate ce n'è una con vento medio sopra 7,5, **una** partita breve (5 minuti) lì per vedere i generatori a vento. `STATS` acceso solo per le prove. Riporta per team: **eccesso di metallo** e livello del magazzino al minuto 5 e 10 (T48 al minuto 10: eccesso 39–68 al secondo), **costruttori fermi** (righe `[SGO idle] builder`, T48: 9–10 al minuto 10), costruttori usciti e nano fatte nel tempo, frame del magazzino d'energia, mex, energia (mai in stallo?), `Init` di SGO, ms di `EconomyTM` e `BuildersTM` per turno.
+   - spec sotto `shard_null`: gruppo per rete, `MIN_FORCE`, scelta del blob più debole raggiungibile, difesa prima dell'attacco, ritirata, unità che si unisce al gruppo, scout alla cella vista meno di recente;
+   - **due** partite: (a) **SGO contro SimpleAI, 1v1, Comet, 15 minuti**, con lo startscript nuovo `j_sgo_vs_simpleai.txt` (copia di `a_stai_vs_simpleai.txt` con SGO al posto di STAI): attacchi, difese, obiettivi, ritirate, perdite e uccisioni, esito; (b) **3 SGO in FFA** (`i_3sgo_ffa.txt`, 10 minuti): nessun peggioramento dell'economia rispetto a T49 (mex, costruttori, eccesso di metallo), 0 errori. `Init` di SGO, ms di `AttackTM` per turno.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
