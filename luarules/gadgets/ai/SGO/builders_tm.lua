@@ -11,7 +11,6 @@ local RULE = {
 	solarPerMex = 0.5, --solars per extractor under which the energy is short
 	pendingSolars = 2, --solars under way from which the energy is not short: it is coming
 }
-local LAB_BUILDERS = 10 --TEMPORARY, until LabsTM: the builders ordered to the lab when it is finished
 local COMMANDER_REACH = 600 --elmos from the start where the commander takes extractors: it stays in the base
 local COMMANDER_ASSIST_REACH = 1024 --elmos from the start where the commander helps a construction
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -60,7 +59,6 @@ function BuildersTM:Init()
 	self.WANTED = {} ---@type string[] the jobs a builder tries, in order
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.PATH = {} ---@type number[] what PathGM:Path gives
-	self.LAB_ORDERS = {} ---@type integer[] the commands of the builders of the lab
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
@@ -119,10 +117,6 @@ function BuildersTM:setFaction(FACTION, side)
 	local UNITS = self.ai.armygm.UNITS
 	for kind, name in pairs(FACTION) do
 		self.DEFS[kind] = UNITS[name] and UNITS[name].defId
-	end
-	local ORDERS = self.LAB_ORDERS
-	for n = 1, LAB_BUILDERS do
-		ORDERS[n] = -(self.DEFS.builder or 0)
 	end
 end
 
@@ -435,10 +429,9 @@ function BuildersTM:freeBound(unitID) --the builders that made or helped the bui
 	end
 end
 
-function BuildersTM:labFinished(unitID) --TEMPORARY, until LabsTM: the builders of the team
+function BuildersTM:labFinished(unitID) --the builders of the team come from it (LabsTM), and help it
 	self.LABS[unitID] = true
 	self.labFrame = self.labFrame or spGetGameFrame()
-	self.game:GiveOrder(unitID, self.LAB_ORDERS, nil, nil, "2-1")
 end
 
 -- the stats

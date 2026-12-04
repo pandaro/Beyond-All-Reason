@@ -4,7 +4,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
-local LAB_BUILDERS = 10
 
 describe("SGO BuildersTM and BuildersB", function()
 	local world ---@type table
@@ -284,15 +283,14 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
-	describe("the lab (TEMPORARY)", function()
-		it("is ordered the builders when it is finished", function()
+	describe("the lab", function()
+		it("is noted when it is finished, with no order: LabsTM makes the builders", function()
 			commander:OwnerBuilt()
 			create(600, "armlab", 432, 432, 10)
+			local orders = #world.orders
 			SgoTeam.finished(world, 600)
-			local order = lastOrder()
-			assert.are.equal(600, order.unit)
-			assert.are.equal(LAB_BUILDERS, #order.commands)
-			assert.are.equal(-ids.armck, order.commands[LAB_BUILDERS])
+			assert.are.equal(orders, #world.orders)
+			assert.is_true(builderstm.LABS[600])
 			assert.is_not_nil(builderstm.labFrame)
 		end)
 	end)
