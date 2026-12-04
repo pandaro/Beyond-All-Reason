@@ -47,7 +47,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `
 
 ## Risultati
 
-### T48 (agente locale, 4 dicembre 2026)
+### T48 (agente locale, 4 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-3, in due commit di codice: `84b323fe0a` «SGO EconomyTM: …» (`economy_tm.lua`, registrazione in `modules.lua` e in `MScheduler` di `ai.lua`, `economy_tm_spec.lua`, impalcatura `spec/support/sgo_team.lua`, lista dello scheduler in `map_gm_spec.lua`) e `587eaa71f4` «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, `buildings_tm.lua`, commento in `places_gm.lua`, `llt` in `faction_lists.lua`, spec in `builders_tm_spec.lua`); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per la partita, ora spento in `EconomyTM`, `BuildersTM`, `LabsTM`. Controlli: `lx test` nei due ordini (3411 ok, 0 falliti; T47: 3393, +18 = 13 di `economy_tm_spec`, 5 di `starter`), `.emmyrc.json` ripristinato; StyLua, `luacheck` ed EmmyLua a 0 errori e 0 warning nei file toccati (rimasti solo gli hint «implicit self» di `Name`/`Scope`, come negli altri moduli); `run_engine_tests.sh` `RESULT: ok`. Mutazione provata: senza il «non due solari di fila» lo spec del solare fallisce.
 
