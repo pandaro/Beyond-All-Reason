@@ -21,25 +21,25 @@
 
 ## Compito attuale
 
-### T50 — esecutore militare semplice: `AttackTM` + `AttackB` (Sonnet 5.5, impegno medium)
+### T51 — `TacticTM`: utility AI e intenti (Opus 5.5, impegno high)
 
-Branch **`sgo1`**. Solo `SGO/`, i suoi spec e uno startscript nuovo in `.ai-notes/tools/startscripts/` (loader, `shard_runtime/`, STAI e `Shard/` non si toccano). Commit «SGO AttackTM: …», «SGO LabsTM: …». Decisione dell'utente (4 dicembre 2026): **un attacco semplicistico e che costi poco**: niente micro, niente percorsi propri, un turno leggero. **Parametri in cima ai file**; parti provvisorie marcate `TEMPORARY` (le sostituirà `TacticTM`, che deciderà quante unità e quando attaccare). Per l'engine leggi **il fork `pandaro/RecoilEngine`**.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `Shard/` non si toccano). Commit «SGO TacticTM: …», «SGO BuildersTM: …», «SGO LabsTM: …», «SGO AttackTM: …». Decisioni dell'utente (4–5 dicembre 2026; studio in Claude Docs, https://claude.ai/artifact/9Yhd7stTzSjKtmM8YDnkqL, sezione «Proposte per TacticTM»). **Parametri, pesi e curve fissi in cima a `tactic_tm.lua`**; parti provvisorie marcate `TEMPORARY`. Niente timer: TacticTM lavora nel suo turno e a eventi. **Le aperture non sono in questo compito** (T52): per ora l'inizio resta quello di oggi (modalità `starter` di T48).
 
-1. **`AttackB`** (`attack_b.lua`): sulle unità mobili armate del team che non costruiscono, cioè i tipi `scout`, `light`, `medium`, `heavy`, `antiair` di `LotsGM` (in `behaviours.lua`, per nome, calcolato una volta). All'uscita dal lab si registra in `AttackTM`; alla morte esce.
-2. **`AttackTM`** (`attack_tm.lua`, ambito `"team"`, in `MScheduler`):
-   - **un gruppo per rete di movimento** (`mtype`), raccolto al rally point del lab (`LabsB`); le unità che arrivano dopo si uniscono al gruppo dove sta;
-   - quando la **forza** del gruppo (somma del metallo, o della minaccia di `ArmyGM`: scegli e scrivi perché) supera `MIN_FORCE`, sceglie un **obiettivo**:
-     - (a) **difesa**: il nostro punto più minacciato (`ControlAM`/`TerritoryAM`, minaccia di `ThreatAM` sulle nostre celle) se la minaccia supera `DEFEND_THREAT`;
-     - (b) altrimenti **attacco**: il blob nemico (`BlobsAM`) **raggiungibile** dalla rete del gruppo (`MapGM`/`PathGM`) con la minaccia più bassa rispetto alla nostra forza (rapporto sotto `ATTACK_RATIO`); a parità, il più vicino per strada;
-   - **un solo ordine** per unità: **FIGHT** (attacco in movimento) verso l'obiettivo, a gruppo intero;
-   - **ritirata**: se la minaccia nella cella del gruppo o dell'obiettivo supera la forza per `RETREAT_RATIO`, MOVE al rally point;
-   - obiettivo sparito o raggiunto: nuovo obiettivo al turno dopo.
-3. **Scout minimo** (l'utente vuole un minimo di scouting): le unità di tipo `scout` vanno una alla volta alla cella **vista meno di recente** (`ScoutedAM`) raggiungibile, poi alla successiva.
-4. **`LabsTM`, `TEMPORARY` per la prova**: dopo i costruttori (`WANTS.builder`), lotti di combattimento a ciclo (parametro, per esempio `light`, `medium`, `light`, più uno `scout` ogni tanto dove il lab ne ha), così le partite hanno unità; lo sostituirà `TacticTM` (50% eco, 50% esercito).
-5. **Righe di misura** con un interruttore `STATS` (spento alla fine): `[SGO attack]` a ogni obiettivo scelto (tipo, forza, minaccia, distanza per strada) e a ogni ritirata; un riepilogo al minuto (unità nei gruppi, attacchi, difese, ritirate, perdite, uccisioni).
-6. **Prove**:
-   - spec sotto `shard_null`: gruppo per rete, `MIN_FORCE`, scelta del blob più debole raggiungibile, difesa prima dell'attacco, ritirata, unità che si unisce al gruppo, scout alla cella vista meno di recente;
-   - **due** partite: (a) **SGO contro SimpleAI, 1v1, Comet, 15 minuti**, con lo startscript nuovo `j_sgo_vs_simpleai.txt` (copia di `a_stai_vs_simpleai.txt` con SGO al posto di STAI): attacchi, difese, obiettivi, ritirate, perdite e uccisioni, esito; (b) **3 SGO in FFA** (`i_3sgo_ffa.txt`, 10 minuti): nessun peggioramento dell'economia rispetto a T49 (mex, costruttori, eccesso di metallo), 0 errori. `Init` di SGO, ms di `AttackTM` per turno.
+**Scopo.** TacticTM decide *cosa* fare; gli esecutori (`BuildersTM`, `LabsTM`, `AttackTM`) eseguono e non decidono più. Tutte le regole `TEMPORARY` di cosa fare (bisogni eseguiti direttamente, `WANTS` e ciclo dei lotti, alternanza da 4 costruttori, quando attaccare) passano a TacticTM.
+
+1. **Opzioni** (prima versione, approvata dall'utente): `mex`, `energy`, `storage`, `buildpower` (nano o costruttore), `batch:<tipo>` (un lotto del lab: `builder`, `light`, `medium`, `heavy`, `antiair`, `scout`; solo i tipi che il lab sa fare), `defence` (LLT in un punto), `army:attack`, `army:defend`, `army:hold`.
+2. **Considerazioni e punteggio** (utility AI): ogni opzione ha 1–5 considerazioni, ognuna un dato d'ingresso passato in una **curva** da 0 a 1 (lineare, inversa, soglia morbida, logistica: tipo e numeri in tabella). **Punteggio** = prodotto delle considerazioni × peso dell'opzione nel **profilo** del ruolo (oggi solo `generalist`, tabella `PROFILES`); una considerazione a 0 è un veto. **Le considerazioni e la prima taratura le scegli tu** (l'utente le legge nei risultati e le commenta): scrivi nei risultati una tabella opzione → considerazioni → curva → perché.
+3. **Dati d'ingresso** (funzioni piccole, una per dato): spot liberi e sicuri; energia (`EnergyShort`, `Now`, `Trend`); metallo in magazzino e `MetalRatio`; income d'energia (magazzino a 250, regola dell'utente); buildpower in corso; i bisogni di `EconomyTM:Needs()` (restano come dati); **quota dell'esercito** = metallo speso in unità da combattimento / metallo speso in tutto negli ultimi `ARMY_MINUTES = 3`, obiettivo `ARMY_SHARE = 0.5` (utente: 50/50 da tarare, più un minimo di scout); celle non viste da molto (`ScoutedAM`); minaccia sulle nostre celle e sui nostri punti (`ThreatAM`, `ControlAM`); forza dei gruppi di `AttackTM` contro i blob nemici.
+4. **Intenti**: `TacticTM:Intents()` dà le opzioni ordinate per punteggio, ognuna con il massimo in corso (`buildpower` **2**, correzione dopo T49; le altre come in T49). Gli esecutori leggono gli intenti:
+   - `BuildersTM` prende il primo intento di costruzione che può fare (al posto di `EconomyTM:Needs()`); restano la modalità `starter`, la regola del primo lab, `BASE_REACH` e i costruttori mai fermi di T49;
+   - `LabsTM:nextBatch` chiede il lotto a TacticTM (tolti `WANTS`, il ciclo dei lotti, `COMBAT_AFTER`, `COMBAT_METAL`; restano i tetti `BUILDERS_MOST`/`COMBAT_MOST` come limiti);
+   - `AttackTM` chiede a TacticTM `attack`, `defend` o `hold` (la scelta del bersaglio e la ritirata restano sue; `MIN_FORCE` diventa una considerazione di `army:attack`).
+5. **Impegno**: un intento scelto per un esecutore resta finché è finito, fallito o superato da un altro di più di `COMMIT = 0.3` (30%). Niente timer.
+6. **`AttackTM`, correzione (domanda di T50)**: un obiettivo d'attacco resta finché nella sua cella c'è un blob (`BlobsAM:BlobAt`), anche se l'id del blob cambia.
+7. **Spiegazione**: una riga `[SGO tactic]` quando cambia la scelta di un esecutore, con le prime tre opzioni, i loro punteggi e le considerazioni della prima; interruttore `STATS` (spento alla fine).
+8. **Prove**:
+   - spec sotto `shard_null`: curve, veto, profilo, impegno con il margine, quota dell'esercito sopra e sotto 0,5, ogni esecutore che legge gli intenti, obiettivo tenuto con un id di blob diverso;
+   - **due** partite: **SGO contro SimpleAI** (`j_sgo_vs_simpleai.txt`, Comet, 15 minuti) e **3 SGO in FFA** (`i_3sgo_ffa.txt`, 10 minuti). Riporta: quota dell'esercito nel tempo, costruttori e nano nel tempo (T49: prima nano al minuto 7; T50: 0–1 nano), eccesso di metallo al minuto 5 e 10, stallo d'energia, attacchi, difese, ritirate, mex persi, esito contro SimpleAI (T50: nessun vincitore, 32 unità contro 71), righe `[SGO tactic]` di esempio; `Init` di SGO, ms di `TacticTM` per turno.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
