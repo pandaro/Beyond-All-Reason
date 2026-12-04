@@ -206,7 +206,7 @@ end
 -- environment; the null map and game of shard_null get what SGO calls on them.
 local function newEnv(world, recorded)
 	local env = SpecEnv.new({
-		Game = setmetatable({ squareSize = 8 }, { __index = Game }),
+		Game = setmetatable({ squareSize = 8, windMin = 0, windMax = 3 }, { __index = Game }),
 		Spring = newSpring(world, recorded),
 		UnitDefs = unitDefs(),
 		FeatureDefs = {},

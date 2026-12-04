@@ -228,6 +228,91 @@ describe("SGO BuildingsTM", function()
 		end)
 	end)
 
+	describe("the extra places", function()
+		local BUILDER ---@type table
+
+		before_each(function()
+			load()
+			BUILDER = world.ai.armygm.UNITS.armck
+		end)
+
+		-- the half sides of the footprint of a unit, in elmos
+		local function half(name)
+			return world.DEFS[ids[name]].xsize * 4
+		end
+
+		local function apart(x1, z1, name1, x2, z2, name2)
+			local reach = half(name1) + half(name2)
+			return math.abs(x1 - x2) >= reach or math.abs(z1 - z2) >= reach
+		end
+
+		it("of a cell of the role mix take buildings of other footprints, on no place taken", function()
+			local tower, towerX, towerZ = buildingstm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
+			local storage, storageX, storageZ = buildingstm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
+			local i = math.floor(tower / 256)
+			assert.are.equal(i, math.floor(storage / 256))
+			assert.are.equal(ids.armllt, buildingstm.OPEN:Get(i).defID)
+			assert.is_true(apart(towerX, towerZ, "armllt", storageX, storageZ, "armestor"))
+			assert.are.same({ 1, 1 }, { buildingstm:CountOf(ids.armestor) })
+			assert.are.same({ 1, 1 }, { buildingstm:CountOf(ids.armllt) })
+			local other, otherX, otherZ = buildingstm:PlaceNear("mix", ids.armestor, 103, BUILDER, 384, 384)
+			assert.are_not.equal(storage, other)
+			assert.is_true(apart(otherX, otherZ, "armestor", storageX, storageZ, "armestor"))
+			assert.is_true(apart(otherX, otherZ, "armestor", towerX, towerZ, "armllt"))
+		end)
+
+		it("are taken by the building made there, and free again when it dies", function()
+			buildingstm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
+			local key, x, z = buildingstm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
+			build(500, "armestor", x, z, true)
+			buildingstm:Release(key, 102)
+			assert.are.same({ 1, 1 }, { buildingstm:CountOf(ids.armestor) })
+			buildingstm:UnitDead(SgoTeam.engineUnit(world, 500))
+			assert.are.same({ 0, 0 }, { buildingstm:CountOf(ids.armestor) })
+			assert.are.equal(key, buildingstm:PlaceNear("mix", ids.armestor, 103, BUILDER, x, z))
+		end)
+
+		it("of the cell of the lab take as many of a building as asked, off the lab", function()
+			local lab, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local nano, x, z = buildingstm:PlaceInLab(ids.armnanotc, 101, labX, labZ, 1)
+			assert.are.equal(math.floor(lab / 256), math.floor(nano / 256))
+			assert.is_true(apart(x, z, "armnanotc", labX, labZ, "armlab"))
+			assert.is_nil(buildingstm:PlaceInLab(ids.armnanotc, 102, labX, labZ, 1))
+			assert.is_not_nil(buildingstm:PlaceInLab(ids.armllt, 102, labX, labZ, 1))
+			assert.are.same({ 1, 1 }, { buildingstm:Count("lab") }) -- the own places only
+		end)
+
+		it("of the cell of the lab are not before its door", function()
+			world.blocked = function(defID, _, z)
+				return defID == ids.armlab and z == 432 -- the south row: the lab goes north, its door on the block
+			end
+			local _, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			assert.are.same({ 432, 336 }, { labX, labZ })
+			local _, x, z = buildingstm:PlaceInLab(ids.armnanotc, 101, labX, 480, 1)
+			assert.is_true(z <= labZ or math.abs(x - labX) >= half("armlab") + half("armnanotc"))
+		end)
+
+		it("are none in a cell of the lab that has no room", function()
+			assert.is_nil(buildingstm:PlaceInLab(ids.armnanotc, 101, 432, 432, 1)) -- no lab yet
+		end)
+	end)
+
+	describe("the cells of nano turrets", function()
+		it("open around the lab and fill with nano turrets", function()
+			load()
+			local _, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local BUILDER = world.ai.armygm.UNITS.armck
+			local key = buildingstm:PlaceNear("nano", ids.armnanotc, 101, BUILDER, labX, labZ)
+			local i = math.floor(key / 256)
+			assert.are.equal("nano", buildingstm.OPEN:Get(i).role)
+			assert.are.equal(16, buildingstm.OPEN:Get(i).base) -- 4 by 4 in the block
+			assert.are.equal(
+				i,
+				math.floor(buildingstm:PlaceNear("nano", ids.armnanotc, 102, BUILDER, labX, labZ) / 256)
+			)
+		end)
+	end)
+
 	describe("the corridor", function()
 		before_each(function()
 			load()

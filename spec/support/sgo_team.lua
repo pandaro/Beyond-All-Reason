@@ -12,7 +12,7 @@ local SgoTeam = {
 	TEAM = 1, -- the team of the AI, in ally team 1
 	ALLY = 1,
 	ENEMY_TEAM = 0,
-	CMD = { MOVE = 10, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
+	CMD = { MOVE = 10, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
 }
 
 -- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID
@@ -23,7 +23,7 @@ local UNITS = {
 		mtype = "amp",
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmex", "armsolar", "armlab", "armllt" },
+		BUILDS = { "armmex", "armsolar", "armlab", "armllt", "armwin", "armestor" },
 	},
 	{
 		name = "armck",
@@ -32,7 +32,7 @@ local UNITS = {
 		metalCost = 110,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmex", "armsolar" },
+		BUILDS = { "armmex", "armsolar", "armwin", "armestor", "armnanotc" },
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
 	{ name = "armsolar", category = "energy", isImmobile = true, xsize = 10, zsize = 10 },
@@ -56,6 +56,9 @@ local UNITS = {
 	{ name = "armjeth", category = "antiair", mtype = "bot", metalCost = 125, xsize = 3, zsize = 3 },
 	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
 	{ name = "armllt", category = "defense", isImmobile = true, xsize = 2, zsize = 2 },
+	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
+	{ name = "armestor", category = "energy", isImmobile = true, xsize = 8, zsize = 8 },
+	{ name = "armnanotc", category = "builder", isImmobile = true, xsize = 6, zsize = 6 },
 }
 
 local function newDefs()
@@ -335,7 +338,13 @@ function SgoTeam.new(spots)
 		return false
 	end
 	world.DEFS, world.ids = newDefs()
-	local env = SpecEnv.new({ Spring = newSpring(world), UnitDefs = {}, CMD = SgoTeam.CMD })
+	-- the wind of the map: change world.env.Game before load
+	local env = SpecEnv.new({
+		Spring = newSpring(world),
+		UnitDefs = {},
+		CMD = SgoTeam.CMD,
+		Game = { windMin = 0, windMax = 3 },
+	})
 	env.shard_include = function(name)
 		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
 	end
@@ -396,6 +405,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/economy_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
+	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
 	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
