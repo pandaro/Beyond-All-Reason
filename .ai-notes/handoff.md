@@ -55,7 +55,7 @@ Tabella attesa per i lab bot (costo in metallo; da confermare sui dati, scrivi n
 
 ## Risultati
 
-### T47 (agente locale, 4 dicembre 2026)
+### T47 (agente locale, 4 dicembre 2026) — verificato dal coordinatore (`map_gm_spec.lua` e `spec/support/sgo_team.lua` toccati fuori dallo scopo: accettato, servivano agli spec; conto dei costruttori in `LabsTM` invece che da `BuildersTM`: accettato, motivato)
 
 **Fatto**: i punti 1-5, in quattro commit: «SGO LabsTM: …» (`LotsGM`, `LabsTM`, registrazione in `modules.lua`, spec e impalcatura), «SGO LabsB: …» (`labs_b.lua`, `behaviours.lua`, spec di `LabsTM`+`LabsB`), «SGO BuildersTM: …» (tolto `LAB_BUILDERS`/`LAB_ORDERS` e l'ordine dei 10 costruttori; `LABS` e `labFrame` restano) e questo «Handoff». Il loader, STAI, `Shard/` e `shard_runtime/` non toccati. Sonde temporanee (`STATS` acceso, `WANTS` cambiati, elenco delle candidate) tolte: `STATS = false`, `WANTS = { builder = 10 }`. Controlli: `lx test` nei due ordini (3393 ok, 0 falliti; T46: 3353, +40 = 8 di `lots_gm_spec`, 32 di `labs_tm_spec`; ho provato che due mutazioni — penultima unità, lotto da 1 — fanno fallire gli spec), StyLua, EmmyLua e `luacheck` a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh` `RESULT: ok`.
 
