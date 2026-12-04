@@ -21,16 +21,37 @@
 
 ## Compito attuale
 
-### T46 — piccoli ritocchi: bordi di `MapGM`, posti globali, comando in chat per il debug (Sonnet 5.5, impegno medium)
+### T47 — `LabsTM` + `LabsB`: il lab produce a lotti (Opus 5.5, impegno high)
 
-Branch **`sgo1`**. `SGO/`, i suoi spec e, solo se serve per il punto 3, il loader (vedi sotto). Commit «SGO MapGM: …», «SGO BuildingsTM: …», «SGO: debug command …». Decisioni dell'utente (3 dicembre 2026). Per l'engine leggi **il fork `pandaro/RecoilEngine`**. Parametri in variabili, mai numeri scritti a mano.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `Shard/` non si toccano). Commit «SGO LabsTM: …», «SGO LabsB: …», «SGO BuildersTM: …». Decisioni dell'utente (3–4 dicembre 2026). Per l'engine leggi **il fork `pandaro/RecoilEngine`**. **Parametri in variabili in cima ai file**, mai numeri scritti a mano; ciò che si può calcolare prima va nell'`Init`. Le parti **provvisorie** si marcano `TEMPORARY` con chi le sostituirà (come in `BuildersTM`).
 
-1. **Bordi della mappa in `MapGM`**: l'heightmap sta sui vertici (`mapx + 1` per lato) e `Spring.GetGroundHeight` stringe x e z a `mapx · 8 − 1` (`ReadMap.cpp:311`, `Ground.cpp:36`): l'ultima fila e colonna di vertici esce interpolata. Dove `MapGM` legge le altezze (passata di T39 e ogni altra lettura sul bordo), usa la stessa correzione di `BuildGM` (T44; meglio una funzione sola condivisa, in `Toolbox` o dove ti pare più naturale, usata da tutti e due). Prova: sulle 7 mappe di T39 le reti e `passable` cambiano solo nei quadretti del bordo; ripeti il confronto con `TestMoveOrder` **solo sui quadretti dell'ultima riga e colonna** (0 differenze).
-2. **Posti in fila nell'ambito globale**: i posti di `BuildingsTM` (T45) dipendono solo da terreno e spot. Spostane il calcolo in un modulo globale (in `BuildGM` o in un file a sé: scegli tu e scrivi perché), una volta per partita, per tutte le celle (non solo entro 4 dalla partenza) se il tempo d'`Init` resta ragionevole, altrimenti come oggi alla prima domanda ma condivisi; **lo stato dei posti** (prenotati, presi) **resta per team** in `BuildingsTM`. Riporta `Init` e memoria prima e dopo.
-3. **Comando in chat per il debug** (decisione dell'utente: comando in chat, con una **variabile nel codice che registra o no il comando**). Ogni modulo di SGO ha già `self.drawDebug`. Un comando, per esempio `/luarules sgodebug <modulo> [on|off]` e `/luarules sgodebug off` (spegne tutto), accende e spegne il `drawDebug` dei moduli di SGO in partita, con una riga di conferma. Spento non deve costare niente. Prima prova a farlo **dentro `SGO/`**; se non si può senza il loader (registrazione delle chat action nell'unsynced), aggiungi nel loader **il minimo generale** (una funzione che un'AI può usare per registrare un comando, nessuna logica di SGO), in un commit a parte «Shard loader: …», e spiegalo nei risultati. Nei risultati metti l'elenco dei comandi (la guida in `.ai-notes/drafts/` la aggiorna il coordinatore).
-4. **Prove**: spec dei punti 1 e 2 (stessi posti di prima, stato per team) e, se si può sotto `shard_null`, del 3; **una** partita breve (5 minuti) con `i_3sgo_ffa.txt`: 0 errori, gli stessi numeri di massima di T45 (lab, mex, solari), `Init` di SGO in tutto; il comando provato in partita (anche headless: righe di conferma nell'infolog).
+**Cosa resta e cosa è provvisorio.** Il meccanismo (lotti, `LabsB`, lotto nuovo a eventi) è **definitivo**. Sono **provvisori**: cosa chiedere al lab (`nextBatch`, lo sostituirà `TacticTM`), il tipo di lab (solo lab bot, `TacticTM`), la tabella dei tipi e la scelta dell'unità dentro un tipo (l'utente: non tengono conto di hp, velocità, gittata, dps; servono idee più avanti). Niente fermi del lab per l'economia (`EconomyTM`), niente comandante che aiuta il lab qui (`BuildersTM` con `EconomyTM`).
 
-**Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua, EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
+1. **`LabsB`** (`labs_b.lua`, behaviour sul lab T1 bot di ogni fazione: `behaviours.lua` con `FactionLists[...].lab`). Al lab finito (`OwnerBuilt`) si registra in `LabsTM` e mette il **rally point dell'engine**: un MOVE al lab verso il corridoio davanti alla porta (porta a sud, `PlacesGM.FACING`; distanza in un parametro). Dà l'ordine di un **lotto tutto in una volta** (un solo `GiveOrder` con tutte le unità del lotto). Lab idle (`OwnerIdle`): una riga `[SGO idle] lab …` (team, frame, lab) e avviso a `LabsTM`, che riparte se c'è un lotto da chiedere. Morte del lab: `LabsTM` lo toglie.
+2. **`LabsTM`** (`labs_tm.lua`, ambito `"team"`, in `modules.lua` dopo `BuildersTM`). Per ogni lab tiene il lotto in corso: unità ordinate, unità entrate (`UnitCreated` con `builderId` = il lab), unità uscite (`UnitBuilt`), unità morte in produzione (contano come uscite). **Il lotto nuovo si chiede all'uscita della penultima unità del lotto**, così il lab non si ferma; per un lotto di **una sola unità**, quando quell'unità **entra** (`UnitCreated`). Tutto a eventi, **niente `Update`**.
+   - **Dimensioni dei lotti** in un parametro: `BATCH = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 1, antiair = 3 }` (scout e antiair: proposta del coordinatore, l'utente non li ha dati; numeri da provare).
+   - **Tipi dei lotti** (provvisorio, tabella in un parametro): `builder` = categoria `con`; `rez` = categoria `rez`; `scout` = ruolo `scout`; `light` = ruolo `raider`; `medium` = ruoli `battle`, `artillery`, `rocketer`; `heavy` = ruolo `break`; `antiair` = categoria `antiair` o ruolo `antiair`. Le altre unità non entrano in nessun tipo. Nell'`Init`, per ogni lab di `ArmyGM` (`isFactory`), le **candidate per tipo** da `UNIT.BUILDS`, ordinate per `metalCost`. Un tipo senza candidate in quel lab si salta (per esempio `heavy` nel `corlab`). Scegli tu se calcolarle in `LabsTM` o in un modulo globale e scrivi perché.
+   - **Scelta dell'unità dentro un tipo** (provvisoria, **una funzione sola e sostituibile**): metallo in magazzino sopra `PICK_RICH = 0.5` → la candidata più costosa, altrimenti la meno costosa.
+   - **`nextBatch(lab)`**: l'unica funzione che `TacticTM` sostituirà; restituisce un tipo (o niente). `TEMPORARY`: un lotto `builder` finché i costruttori **vivi** del team (quelli di `BuildersTM`, comandante escluso) sono meno di `WANTS.builder = 10`, altrimenti niente. Se il lab resta senza lotto (niente da chiedere) è atteso, non una rogna: riga a parte, non `[SGO idle]`. Quando muore un nostro costruttore, `LabsTM` riprova sui lab fermi (a eventi).
+3. **`BuildersTM`**: togli `LAB_BUILDERS`, `LAB_ORDERS` e l'ordine dei 10 costruttori in `labFinished` (ora li fa `LabsTM`). `self.LABS` resta (serve all'aiuto dei costruttori al lab). La scelta di *quando* fare il lab resta la regola provvisoria di oggi.
+4. **Righe di misura**: come `STATS` di `BuildersTM`, un interruttore in cima a `labs_tm.lua` per una riga `[SGO labs]` ogni tot frame (parametro): lotti chiesti per tipo, unità uscite per tipo, frame in cui il lab è rimasto fermo con un lotto da chiedere, righe `[SGO idle]`.
+5. **Prove**:
+   - spec di `LabsTM` e `LabsB` sotto `shard_null`: candidate per tipo nei sei lab T1 di terra (`armlab`, `corlab`, `leglab`, `armvp`, `corvp`, `legvp`) confrontate con la tabella sotto; regola del 50% (sopra e sotto); lotto nuovo all'uscita della penultima e, per il lotto da 1, all'entrata; unità morta in produzione; lab morto; lab idle; niente lotto con `WANTS` soddisfatto e ripartenza alla morte di un costruttore; rally point dato una volta al lab finito.
+   - **una** partita di 5 minuti con `i_3sgo_ffa.txt`, interruttore delle righe acceso solo per la prova: 0 errori, lab finito come in T45/T46, 10 costruttori per team dal lab, **frame fermi del lab fra un lotto e l'altro** (devono essere 0 o quasi), righe `[SGO idle]`, `Init` di SGO in tutto.
+
+Tabella attesa per i lab bot (costo in metallo; da confermare sui dati, scrivi nei risultati ogni differenza):
+
+| Tipo | `armlab` | `corlab` | `leglab` |
+| --- | --- | --- | --- |
+| builder | armck 110 | corck 120 | legck 100 |
+| rez | armrectr 130 | cornecro 130 | legrezbot 130 |
+| scout | armflea 21 | — | — |
+| light | armpw 54 | corak 43 | leggob 30, legcen 140 |
+| medium | armrock 120, armham 130 | corstorm 110, corthud 140 | leglob 60, legbal 160 |
+| heavy | armwar 270 | — | legkark 310 |
+| antiair | armjeth 125 | corcrash 125 | legaabot 120 |
+
+**Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
 ## Risultati
 
