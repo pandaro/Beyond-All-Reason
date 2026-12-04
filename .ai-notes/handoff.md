@@ -52,6 +52,84 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `
 
 ## Risultati
 
+### T49 (agente locale, 4 dicembre 2026)
+
+**Fatto**: i punti 1-6, in quattro commit di codice: `6576f48833` «SGO PlacesGM: …» (`places_gm.lua`, `faction_lists.lua`), `d2bb48f9b2` «SGO BuildingsTM: …» (`buildings_tm.lua`, `buildings_tm_spec.lua`, `spec/support/sgo_team.lua`, `map_gm_spec.lua`), `7a28b6d29d` «SGO EconomyTM: …» (`economy_tm.lua`, `labs_tm.lua`, `economy_tm_spec.lua`, `labs_tm_spec.lua`), `01600b4d9b` «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, nuovo `nanos_b.lua`, `behaviours.lua`, `builders_tm_spec.lua`); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `map_gm_spec.lua` e `sgo_team.lua` toccati solo per gli spec (vento nel `Game` finto, unità nuove). `STATS` acceso solo per le partite, ora spento in `EconomyTM`, `BuildersTM`, `LabsTM`. Controlli: `lx test` nei due ordini **3444 ok**, 0 falliti (T48: 3411), `.emmyrc.json` ripristinato; StyLua, `luacheck` (0/0 su 15 file) ed EmmyLua a 0 errori e 0 warning nei file toccati (solo gli hint «implicit self» di `Name`/`Scope`, come negli altri moduli); `run_engine_tests.sh` `RESULT: ok`.
+
+**Bisogni** (`EconomyTM`, ricalcolati in ogni turno dopo la lettura; tabella `NEEDS` in cima, `TEMPORARY`):
+
+| bisogno | lavoro | priorità | in corso al massimo | quando |
+| --- | --- | --- | --- | --- |
+| `energyShort` | energia | 90 | 2 | `EnergyShort()` |
+| `mex` | mex | 80 | — | ci sono spot liberi, raggiungibili e fuori minaccia (`BuildingsTM:Spots` dalla partenza) |
+| `storage` | magazzino d'energia | 70 | 1 | income d'energia > `STORAGE_INCOME = 250` e meno di `STORAGES = 1` magazzini (fatti o in corso) |
+| `buildpower` | nano, altrimenti un costruttore | 60 | 1 | metallo > `BUILDPOWER_METAL = 0.1` della capienza, prodotto/speso dell'ultimo minuto (`BUILDPOWER_MINUTES = 1`, dallo storico) > `BUILDPOWER_RATIO = 1.1`, energia > `BUILDPOWER_ENERGY = 0.5` della capienza |
+| `energyBuildpower` | energia | 60 | 1 | come `buildpower` ma l'energia è sotto 0,5 (e non corta) |
+| `energyGrow` | energia | 10 | 1 | energia non corta: cresce sempre, piano |
+
+- `Needs()` dà l'elenco ordinato per priorità; `MetalRatio(minuti)` il rapporto (nil senza storico, `math.huge` con spesa 0). La riga `[SGO economy]` ha in più `energy_kind=`, `needs=tipo:priorità,…`, `ratio=` e `builders=` (bisogno di ogni costruttore, `id:bisogno`).
+- **Vento o solare**: nel fork `Game.windMin`/`windMax` **non** sono un intervallo uniforme ma i limiti di una passeggiata casuale; BAR ha già la media in `common/wind_functions.lua` (`getAverageWind()`, tabella Monte Carlo). Uso quella: vento se > `WIND_AVERAGE = 7.5`, deciso nell'`Init`. Medie: Comet (1–4) 3,0 → solare; Death Valley (4–14) 10,6 → vento; Supreme Isthmus (1–19) 14,2; (0, 10) dà 7,5 esatto → solare.
+- `LabsTM`: `WANTS` copiato per team (`self.WANTS`); `MoreBuilders(most)` alza `WANTS.builder` di 1 se sotto il tetto e se i costruttori voluti sono già tutti vivi (sennò ne chiederebbe uno a ogni turno mentre il primo è in coda). Riga `[SGO labs]` con `wants=`.
+
+**`BuildersTM` esegue i bisogni**: tolti `wanted`, `energyShort` e `RULE` (resta `LAB_AFTER_MEX = 3`, `TEMPORARY`, e lo `starter` di T48, che fa l'energia del tipo giusto). Un costruttore libero prende il primo bisogno che può fare: lo costruisce (cache `CAN_BUILD`), ne sono in corso meno di `pending` (`BuildingsTM:CountOf(defID)`), ha un posto. Energia → solare o vento (cella `solar` o `wind`); magazzino → cella `mix` vicino al baricentro; buildpower → nano nella cella del lab (`LAB_NANOS = 1`), altrimenti cella `nano` vicino al lab, altrimenti `LabsTM:MoreBuilders(BUILDERS_MOST = 20)` e il bisogno dopo. LLT: cella del lab (`LAB_TOWERS = 1`) se ci sta, altrimenti `mix`.
+- **Lontano dalla base** (aggiunto dopo la terza partita, `BASE_REACH = 1500`, `TEMPORARY`): un costruttore oltre 1500 elmo dal baricentro lascia i bisogni di base (energia, magazzino, buildpower) a un costruttore entro quella distanza, se ce n'è uno; i mex li prende. **Perché**: nella terza partita il nano e un solare restavano «in corso» per circa 5400 frame senza un ordine fallito: li avevano presi il comandante a (5135, 1666) per un solare a (584, 664) e un costruttore a (3368, 3547) per il nano a (872, 968), più di 2 minuti a piedi. Con la regola: nano a minuto 10 8 / 4 / 5 (prima 1 / 1 / 1).
+
+**Costruttori mai fermi**: senza un bisogno, il costruttore fa GUARD sul **lab che produce** più vicino, altrimenti sulla **costruzione** più vicina per strada (le 3 più vicine in linea d'aria, poi `PathGM`), altrimenti su **un altro costruttore che va a costruire** (aggiunto dopo la prima partita: 23–38 righe «nothing to do» per team, costruttori senza niente da aiutare mentre quello del solare camminava; dopo, 0). Chi aiuta guarda di nuovo i bisogni ogni `HELP_RECHECK = 300` frame (`left_help` conta chi lascia l'aiuto per un bisogno). Solo se non c'è niente resta in `waiting` e scrive una volta `[SGO idle] builder … reason=nothing to do: …`. `EconomyTM:Idle()` (= `waiting`) **0 in tutte le righe** delle partite finali.
+
+**Dove** (`BuildingsTM`, `PlacesGM`):
+- Ruoli nuovi `wind` (come i solari) e `nano` (celle attorno al lab, `NANO_REACH = 1` cella; fino a `NANO_PER_CELL = 16` per cella, `ROLE_LIMIT`). `FactionLists`: `wind`, `storage`, `nano` (`armwin`/`corwin`/`legwin`, `armestor`/`corestor`/`legestor`, `armnanotc`/`cornanotc`/`legnanotc`, controllati da `checkLists`).
+- **Posti di `wind` e `nano` nell'`Init` di `PlacesGM`**: 282–288 ms su Comet (T48: 131, +155 ms), 235 ms su Death Valley. Lasciati lì; se è troppo si possono fare alla prima richiesta come `mix`.
+- **Impronte diverse nella stessa cella** (`mix` e cella del lab): i posti propri della cella restano quelli del suo `defID` (`CELL.base`, i primi della lista); un edificio di un altro `defID` prende un **posto extra** dalla lista che `PlacesGM:Places("mix", defID, i)` dà per quella cella, salvato in `CELL.EXTRAS` (terne x, z, defID; chiave della cella × 256 + n con n > `base`; un extra liberato si riusa). Un extra si prende solo se passa `TestBuildOrder`, **non si sovrappone** (rettangoli delle impronte) a nessun posto preso della cella, propri o extra, e la prova anti-intrappolamento; nella cella del lab un extra non va nella colonna davanti alla porta (a sud del lab). Così nella cella del lab ci stanno il lab, 1 nano e la LLT, e nella `mix` LLT e magazzino insieme. `Count(role)` conta solo i posti propri; `CountOf(defID)` tutti (totale, in corso); `BaseCentre` solo i propri.
+- **Nano ferma** (letto nel fork): una nano ferma **non aiuta da sola** (`CMobileCAI::MobileAutoGenerateTarget` genera solo attacchi). Scelto **PATROL** (nuovo `NanosB`, priorità 100): su un costruttore immobile diventa FIGHT, che cerca entro il raggio di costruzione riparazioni, aiuti e reclaim, quindi aiuta **ogni** costruzione vicina, lab compreso; GUARD sul lab aiuterebbe solo il lab e niente quando il lab è fermo. Il punto è **32 elmo** accanto alla nano (`PATROL_REACH`), non sul posto: `CCommandAI::GiveAllowedCommand` inserisce un PATROL a `owner->pos` e `CancelCommands` toglie i comandi entro `COMMAND_CANCEL_DIST = 17` elmo, quindi un PATROL sul posto si cancella, segue uno STOP e la nano torna ferma (prima partita: 1210 righe idle di nano nel team 0, ogni ~27 frame; dopo: **0**). `UnitIdle` di una nano ripete il PATROL e scrive `[SGO idle] nano …`.
+
+**Righe di misura**: `[SGO builders]` con `solar`, `wind`, `storage`, `nano`, `llt` (fatti+in corso), `helping`, `on=bisogno=quanti`, `idle_lines`, `left_help`, `more_builders`; `[SGO idle] builder team unit name job last frame reason` contate in `idle_lines`.
+
+**Spec** (`shard_null`): `economy_tm_spec` «the needs» — mex ed `energyGrow`; minaccia sugli spot → niente mex; `energyShort` primo (lavoro, priorità, pending 2); magazzino a income 250 no, 251 sì, nessuno dopo il primo; buildpower a rapporto 1,15 sì, metallo al 10% no, rapporto 1,08 no, energia a 500 su 1000 → `energyBuildpower`; conta solo l'ultimo minuto (`MetalRatio(1)` ≈ 1, `MetalRatio(2)` ≈ 5,5); vento a 7,6, solare a 7,5 e 3,0. `labs_tm_spec`: `MoreBuilders` fino al tetto. `buildings_tm_spec`: posti extra di impronte diverse nella `mix`, presi e liberati, `most` nella cella del lab, mai davanti alla porta, nessuno senza lab; 16 nano per cella. `builders_tm_spec`: bisogni in ordine, `energyShort` con pending 2, cella `wind`, magazzino in `mix`, nano nella cella del lab poi nella cella `nano`, una nano alla volta, `MoreBuilders` senza posto, il comandante non fa nano; lontano dalla base lascia i bisogni di base ma prende i mex, e li prende se nessuno è vicino; aiuto al lab che produce, alla costruzione più vicina per strada, al costruttore più vicino; fermo scritto una volta; dopo `HELP_RECHECK` prende un bisogno; lab fermo → lavoro dopo; LLT nella cella del lab e in `mix` se la cella del lab è bloccata; PATROL della nano a 32 elmo e di nuovo quando è ferma.
+
+**Partite**: quattro su Comet (10 minuti, `i_3sgo_ffa.txt`), le prime tre per trovare i problemi sopra (nano che si fermavano, «nothing to do», nano lontano); i numeri qui sotto sono della quarta, col codice dei commit. Più una su Death Valley (5 minuti). `[AI Loader]` 0 errori; relay 401 messaggi, 660 ordini, **0 rifiutati**; `trapped=none`; righe d'errore solo quelle dell'headless (widget e shader).
+
+| Comet | team 0 arm | team 1 cor | team 2 leg |
+| --- | --- | --- | --- |
+| minuto 5: metallo income / spesa / eccesso (al s) | 27,2 / 6,1 / 0,0 | 34,7 / 11,1 / 0,0 | 36,6 / 10,1 / 0,0 |
+| minuto 5: metallo livello / capienza | 878 / 1650 | 1215 / 1900 | 1415 / 1900 |
+| minuto 10: metallo income / spesa / eccesso | 47,9 / 26,1 / **21,9** | 73,1 / 41,8 / **31,4** | 54,8 / 16,2 / **38,5** |
+| minuto 10: metallo livello / capienza | 2099 / 2100 | 2649 / 2650 | 2249 / 2250 |
+| righe `[SGO idle] builder` in 10 min | 44 | 42 | 39 |
+| di cui «order on its way» / lavoro fermo (posto bloccato) / lavoro fermo / «nothing to do» | 24 / 16 / 4 / **0** | 29 / 11 / 2 / **0** | 26 / 13 / 0 / **0** |
+| `waiting` (`Idle()`) in ogni riga | 0 | 0 | 0 |
+| righe `[SGO idle] nano` | 0 | 0 | 0 |
+| mex minuto 5 / 10 (fatti+in corso) | 11+8 / 20+1 | 14+8 / 31+2 | 15+9 / 23+0 |
+| solari minuto 5 / 10 | 7 / 20 | 6 / 12 | 7 / 16 |
+| magazzino d'energia (frame della capienza > 5000) | 15750 | 18000 | 17100 |
+| letture con energia minima < 1 (di 40) | 6: frame 1800–3600, 15300–15750 | 5: 1350–3150, 16650 | 6: 1800–3600, 17100 |
+
+Le righe «order on its way» sono l'`UnitIdle` dell'engine fra un ordine e il successivo mentre il nuovo ordine passa dal relay (entro `ORDER_GRACE`): il costruttore ha già un lavoro. «Lavoro fermo, posto bloccato»: un edificio nemico sul posto (FFA). Rispetto a T48 (9–10 costruttori fermi al minuto 10) i fermi senza lavoro sono 0.
+
+Costruttori usciti (`out=builder`) e nano (fatte+in corso) nel tempo:
+
+| minuto | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| usciti team 0 | 0 | 1 | 3 | 5 | 7 | 10 | 12 | 15 | 16 | 16 |
+| usciti team 1 | 0 | 2 | 3 | 5 | 7 | 10 | 10 | 11 | 11 | 11 |
+| usciti team 2 | 0 | 1 | 3 | 6 | 8 | 10 | 12 | 13 | 13 | 13 |
+| nano team 0 | | | | | | | 0+1 | 1+1 | 3+1 | 8+1 |
+| nano team 1 | | | | | | | 0+1 | 0+1 | 1+1 | 4+0 |
+| nano team 2 | | | | | | | 0+1 | 0+1 | 2+1 | 5+1 |
+
+`more_builders` = 0 (le nano hanno sempre trovato posto); `WANTS.builder` resta 10. Il buildpower compare nei bisogni già verso il minuto 5, ma i costruttori prendono prima i mex (80 > 60): la prima nano parte quando gli spot liberi finiscono (minuto 7). Lo stallo d'energia dei minuti 8,5–9,5 viene mentre si costruiscono le nano (alta spesa d'energia), poi torna `energyShort`.
+
+**Tempi**: `Init` di SGO **circa 2,09 s** (`BuildGM` 1213, `MapGM` 565, `PlacesGM` 288, `GridGM` 3,5, `LotsGM` 1,3, il resto sotto 1 ms). **`EconomyTM` per turno 0,244 ms in media, 0,7 al massimo** (1806 turni; T48 0,021: ora ricalcola i bisogni a ogni turno, con la ricerca degli spot liberi). **`BuildersTM` 0,108 ms in media, 4,1 al massimo** (2652 turni; T48 0,123); `NanosB` 0,000.
+
+**Death Valley** (5 minuti, `MapName=Death Valley v1.0.1`, vento medio 10,6): `energy_kind=wind` per tutti e tre; al minuto 5 vento 10 / 9 / 11, solari 0, mex 11+9 / 11+8 / 10+9, `waiting` 0, righe idle solo «order on its way» (21 / 21 / 22) e 3 di lavoro fermo nel team 2. `PlacesGM` 235 ms, `EconomyTM` 0,148 ms per turno, `BuildersTM` 0,018. Energia a zero nelle letture fino al frame 4050–4950 (income 30–97): i primi generatori a vento rendono poco.
+
+**Domande**
+- **Mex prima del buildpower**: con priorità 80 contro 60 ogni costruttore libero va ai mex finché ci sono spot; le nano partono solo al minuto 7 e il metallo resta in magazzino (livello 878–1415 al minuto 5, pieno al minuto 10, eccesso 22–39/s contro 39–68 di T48). Si vuole una quota fissa (per esempio un costruttore sul buildpower anche con spot liberi, o un massimo di costruttori sui mex)?
+- **Una nano alla volta** (`pending` 1 del buildpower): 4–8 nano al minuto 10. Alzarlo a 2–3?
+- **Magazzino d'energia** a income > 250: arriva solo ai minuti 9–10. Va bene la soglia?
+- **`BASE_REACH = 1500`** (nuovo, `TEMPORARY`): va bene come regola fino a `TacticTM`?
+- **`EconomyTM` a 0,24 ms per turno** (10 volte T48) per i bisogni a ogni turno: va bene, o li ricalcolo una volta al secondo (con la lettura nuova)?
+- **Energia a zero all'inizio** su Death Valley fino al minuto 2,5 e su Comet fino al minuto 2, e di nuovo con le nano su Comet: alzare il `pending` di `energyShort` (2) o tenere conto dell'energia delle nano nel buildpower?
+
 ### T48 (agente locale, 4 dicembre 2026) — verificato dal coordinatore
 
 **Fatto**: i punti 1-3, in due commit di codice: `84b323fe0a` «SGO EconomyTM: …» (`economy_tm.lua`, registrazione in `modules.lua` e in `MScheduler` di `ai.lua`, `economy_tm_spec.lua`, impalcatura `spec/support/sgo_team.lua`, lista dello scheduler in `map_gm_spec.lua`) e `587eaa71f4` «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, `buildings_tm.lua`, commento in `places_gm.lua`, `llt` in `faction_lists.lua`, spec in `builders_tm_spec.lua`); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per la partita, ora spento in `EconomyTM`, `BuildersTM`, `LabsTM`. Controlli: `lx test` nei due ordini (3411 ok, 0 falliti; T47: 3393, +18 = 13 di `economy_tm_spec`, 5 di `starter`), `.emmyrc.json` ripristinato; StyLua, `luacheck` ed EmmyLua a 0 errori e 0 warning nei file toccati (rimasti solo gli hint «implicit self» di `Name`/`Scope`, come negli altri moduli); `run_engine_tests.sh` `RESULT: ok`. Mutazione provata: senza il «non due solari di fila» lo spec del solare fallisce.
