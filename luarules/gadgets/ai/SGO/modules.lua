@@ -20,6 +20,7 @@ shard_include("buildings_tm")
 shard_include("economy_tm")
 shard_include("builders_tm")
 shard_include("labs_tm")
+shard_include("attack_tm")
 shard_include("debug_gm")
 
 return {
@@ -44,6 +45,7 @@ return {
 	EconomyTM,
 	BuildersTM,
 	LabsTM,
+	AttackTM,
 	DebugGM,
 	UnitHandler,
 }

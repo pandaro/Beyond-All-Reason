@@ -12,6 +12,8 @@ SGO.MScheduler = {
 	"ScoutedAM",
 	"EconomyTM",
 	"BuildersTM",
+	"LabsTM",
+	"AttackTM",
 }
 
 SGO.BScheduler = {}

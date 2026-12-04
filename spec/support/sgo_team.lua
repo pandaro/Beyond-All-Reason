@@ -12,7 +12,7 @@ local SgoTeam = {
 	TEAM = 1, -- the team of the AI, in ally team 1
 	ALLY = 1,
 	ENEMY_TEAM = 0,
-	CMD = { MOVE = 10, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
+	CMD = { MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
 }
 
 -- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID
@@ -375,6 +375,18 @@ function SgoTeam.new(spots)
 		end,
 		GiveOrder = function(_, unitID, cmd, params, options, method)
 			local order = { unit = unitID, method = method }
+			if method == "1-2" then --the same command to an array of units: an order for each
+				for _, id in ipairs(unitID) do
+					world.orders[#world.orders + 1] = {
+						unit = id,
+						method = method,
+						commands = { cmd },
+						params = { { table.unpack(params) } },
+						options = { options },
+					}
+				end
+				return true
+			end
 			if method == "2-1" then
 				order.commands, order.params, order.options = {}, {}, {}
 				for n = 1, #cmd do
@@ -426,6 +438,21 @@ function SgoTeam.loadLabs(world)
 		module:Init()
 	end
 	return world.ai.labstm
+end
+
+-- LotsGM and AttackTM, with their Init done on the world as it is (after load); the modules that AttackTM asks are the
+-- fakes the spec puts in world.ai
+function SgoTeam.loadAttack(world)
+	local env = world.env
+	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
+	env.VFS.Include(ROOT .. "SGO/attack_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/attack_b.lua")
+	for _, className in ipairs({ "LotsGM", "AttackTM" }) do
+		local module = newModule(world, className)
+		world.ai[module:internalName()] = module
+		module:Init()
+	end
+	return world.ai.attacktm
 end
 
 -- a unit of the team, or of teamId: in the middle of the cell i, or at x, z
