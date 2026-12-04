@@ -47,6 +47,73 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `
 
 ## Risultati
 
+### T48 (agente locale, 4 dicembre 2026)
+
+**Fatto**: i punti 1-3, in due commit di codice: `84b323fe0a` «SGO EconomyTM: …» (`economy_tm.lua`, registrazione in `modules.lua` e in `MScheduler` di `ai.lua`, `economy_tm_spec.lua`, impalcatura `spec/support/sgo_team.lua`, lista dello scheduler in `map_gm_spec.lua`) e `587eaa71f4` «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, `buildings_tm.lua`, commento in `places_gm.lua`, `llt` in `faction_lists.lua`, spec in `builders_tm_spec.lua`); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per la partita, ora spento in `EconomyTM`, `BuildersTM`, `LabsTM`. Controlli: `lx test` nei due ordini (3411 ok, 0 falliti; T47: 3393, +18 = 13 di `economy_tm_spec`, 5 di `starter`), `.emmyrc.json` ripristinato; StyLua, `luacheck` ed EmmyLua a 0 errori e 0 warning nei file toccati (rimasti solo gli hint «implicit self» di `Name`/`Scope`, come negli altri moduli); `run_engine_tests.sh` `RESULT: ok`. Mutazione provata: senza il «non due solari di fila» lo spec del solare fallisce.
+
+**`EconomyTM`** (ambito `"team"`, in `MScheduler` prima di `BuildersTM`). Parametri in cima: `SHORT_SECONDS = 15`, `TREND_MINUTES = { 1, 5, 10, 0 }` (0 = tutta la partita), `ENERGY_SHORT = 0.25`, `STATS`.
+- **Adesso**: a ogni turno, se è cambiato il secondo di gioco (`floor(frame / 30)`), legge `GetTeamResources` per metallo ed energia in un anello di 16 letture preallocato (nessuna tabella nuova nel turno); `Now(risorsa, campo)` dà la media delle letture degli ultimi 15 s di `level`, `pull`, `income`, `expense`, `excess`, più `storage` (l'ultima), `levelMin`, `levelMax`. Con 3 SGO il turno di `EconomyTM` arriva circa una volta al secondo per team (1806 turni in 10 minuti per 3 team).
+- **Storico** (letto nel fork: `Team.cpp`, `LuaSyncedRead.cpp`): l'ultima voce di `GetTeamStatsHistory` è quella **ancora aperta** (cumulativa, il suo `frame` è «adesso»); le voci prima sono chiuse, con i totali dall'inizio partita. Ogni turno chiede solo il conto (`GetTeamStatsHistory(team)`, nessuna tabella); se ci sono voci chiuse non lette le legge **tutte** in una chiamata. La prima voce letta (frame 0) fa da base; per ogni voce chiusa dopo, una voce dello storico: `frame`, `seconds` e per risorsa `income`, `expense`, `excess`, `sent`, `received` **al secondo** (differenza fra due campioni divisa per i secondi: così si confrontano con `Now` e anche voci di durata diversa; `seconds` resta per riavere la somma) più `level`, la media dei livelli letti da noi in quel periodo. Se arrivano più voci insieme, le letture vanno alla più vecchia, le altre non hanno `level` (nil). Buffer che cresce (spec: 240 voci = un'ora).
+- **Trend**: a ogni voce nuova, per `income`, `expense`, `excess`, `level` di metallo ed energia, la pendenza dei minimi quadrati su ogni finestra, **in unità al minuto** (x = frame / 1800), calcolata attorno alle medie (i numeri dell'engine sono a precisione singola); voci senza il campo saltate; 0 con meno di due voci. `Trend(risorsa, campo, minuti)`.
+- **Interfaccia**: `Now`, `History()` (da non modificare), `Trend`, `EnergyShort()` (livello medio dell'energia sotto `ENERGY_SHORT` della capienza; falso prima della prima lettura), `Idle()` (= `BuildersTM:Waiting()`, i costruttori senza lavoro).
+
+**Comandante `starter`** (`BuildersTM`, `TEMPORARY`; `builder.starter` vale per il comandante fino alla fine della modalità).
+- Senza lab: come prima (regola provvisoria e `energyShort` vecchio, `COMMANDER_REACH`).
+- Con il lab iniziato o finito (`starterWanted`): `helpLab` = GUARD sul lab (sulla costruzione del lab se non è finito, poi sul lab finito); **resta sul lab anche quando il lab non produce** (per gli altri costruttori l'aiuto finisce lì). Dopo `STARTER_RECHECK = 450` frame sul lab (il tempo perché la media corta veda un solare nuovo), se `EconomyTM:EnergyShort()` lascia il lab e fa **un solare** dove dice `BuildingsTM`; finito il solare torna al lab (mai due solari di fila: `lastJob`, nuovo campo di `BuildersB`).
+- **Primo costruttore uscito** (il primo `Ready` di un costruttore che non è un comandante): il comandante sul lab lascia subito il lab per la LLT (se sta facendo un solare, la LLT è il lavoro dopo). Se la LLT non trova posto torna al lab e riprova dopo `STARTER_RECHECK`.
+- **LLT finita** (`UnitBuilt` della torre a cui è legato): `starter = false` per sempre; da lì `wanted` come gli altri costruttori, niente `COMMANDER_REACH` né `COMMANDER_ASSIST_REACH`.
+- **Dove la LLT** (scelta): una **cella del ruolo nuovo `mix`** accanto a quella del lab (`MIX_REACH = 1` cella; senza lab, attorno alla partenza), nel posto libero **più vicino al baricentro** (`BuildingsTM:BaseCentre`: gli edifici già piazzati delle nostre celle lab e solari e i nostri mex entro `BASE_MEX_REACH` dalla partenza). `BuildingsTM:PlaceNear`: prima le celle `mix` già aperte, altrimenti apre fra le candidate quella che contiene il posto più vicino e prende quel posto, provando i posti dal più vicino (`TestBuildOrder` e prova anti-intrappolamento come per gli altri: `takePlace` e `takeNearest` usano lo stesso `tryPlace`). **Perché**: un blocco a sé lascia intatti le file del lab e dei solari e i corridoi (una torre in una fila di solari la romperebbe, e un posto fuori dalle celle starebbe nei corridoi); la prova anti-intrappolamento vale anche lì; ed è la cella `mix` che l'utente vuole per i pezzi singoli. I posti `mix` non si fanno nell'`Init` di `PlacesGM` (`ROLES` non cambia: nessun costo d'avvio), ma la prima volta che servono (circa 8 celle). **Limite**: una cella ha un solo `defID`; un magazzino o un radar nella stessa cella `mix` (T49) chiederanno posti per più impronte nella stessa cella.
+- `LLT`: `armllt`, `corllt`, `leglht` (controllati da `checkLists`: il comandante li costruisce).
+- Righe `[SGO starter]` (con `STATS`): lab finito, primo costruttore, torre iniziata, torre finita; con `lab_frames` (frame passati sul lab dopo il lab) e `solars` (solari del `starter` dopo il lab).
+
+**Spec** (`shard_null`): `economy_tm_spec.lua` — media corta e minimo/massimo con livello che sfarfalla, letture vecchie dimenticate, una lettura al secondo, `EnergyShort`, voce dello storico (differenze al secondo, livello letto), voce ancora aperta non letta, campioni saltati presi tutti (livello solo al più vecchio), buffer da 240 voci, trend con pendenza nota (+3 al minuto, −40 al minuto) sulle quattro finestre, finestra che vede il cambio di rotta, 0 con una voce, `Idle`, nessuna riga con `STATS` spento. `builders_tm_spec.lua`, «the starter»: GUARD sul lab in costruzione e finito; resta sul lab che non produce; solare con energia corta solo dopo 450 frame, poi di nuovo il lab anche con l'energia ancora corta (`labFrames` 460, `solars` 1); LLT al primo costruttore in una cella `mix` accanto al lab, al posto più vicino al baricentro (472, 216); fine della modalità alla LLT finita e mex lontano dalla partenza (1000, 700).
+
+**Partita** (10 minuti, `i_3sgo_ffa.txt`, Comet, `STATS` acceso): `[AI Loader]` 0 errori; relay 384 messaggi, 590 ordini, **0 rifiutati**; nessuna unità intrappolata (`trapped=none` in tutte le righe); righe d'errore solo quelle dell'headless.
+
+| | team 0 arm | team 1 cor | team 2 leg |
+| --- | --- | --- | --- |
+| lab finito (frame) | 1703 | 1581 | 1717 |
+| primo costruttore uscito | 2255 | 2356 | 2298 |
+| LLT iniziata | 2611 | 2370 | 2580 |
+| LLT finita = fine `starter` | 3096 | 2855 | 2993 |
+| comandante sul lab (frame) | 454 | 478 | 472 |
+| solari in modalità `starter` (dopo il lab) | 1 | 1 | 1 |
+
+Il comandante è rimasto sul lab circa 15 s (i 450 frame di `STARTER_RECHECK`): poi l'energia era corta in tutti e tre i team, ha fatto il solare, e mentre lo faceva è uscito il primo costruttore; finito il solare è andato alla LLT. Al lab non è più tornato.
+
+Costruttori usciti dal lab (righe `[SGO labs]`, `out=builder`):
+
+| minuto | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| team 0 | 2 | 3 | 5 | 8 | 10 | 11 | 12 | 13 |
+| team 1 | 2 | 4 | 6 | 9 | 10 | 10 | 11 | 11 |
+| team 2 | 2 | 3 | 6 | 8 | 11 | 12 | 14 | 16 |
+
+Ritmo: **circa uno ogni 50-60 s nei minuti 1-3**, uno ogni 25-30 s nei minuti 3-6; al minuto 5 8 / 9 / 8 usciti (T47, comandante senza aiuto al lab: 10 / 10 / 10). Il primo tratto è limitato dal metallo: al minuto 1 income 6,6 m/s contro 24 di spesa, livello del metallo da 601 a 168 fra il minuto 1 e il minuto 2, energia a 119 su 1400 al minuto 2 (sotto la soglia). Dopo il minuto 6 le uscite sono rimpiazzi: 9 / 11 / 12 unità morte (danni 6774 / 6608 / 3089 inflitti), e `stalls` 3 / 1 / 5 sono i lotti chiesti di nuovo dopo il «nothing to ask».
+
+Righe `[SGO economy]` di esempio (team 0; `trend(income/level)=finestra:pendenza income/pendenza level` al minuto):
+- frame 1800: `metal=income:6.6 expense:24.1 excess:0.0 level:601 now=level:601(497-754)/1200 … energy=income:50.0 expense:59.4 excess:0.0 level:859 now=level:859(797-938)/1150`
+- frame 3600: `metal=income:6.6 expense:18.7 level:168 now=level:168(91-270)/1200 trend=1:-0.03/-434.3,5:+2.21/-480.0,… energy=income:93.4 expense:71.9 level:119 now=level:119(20-332)/1400`
+
+Al minuto 10 (frame 18000):
+
+| | team 0 | team 1 | team 2 |
+| --- | --- | --- | --- |
+| metallo income / spesa / eccesso (al s) | 53,7 / 2,4 / 48,0 | 69,0 / 0,9 / 68,1 | 43,3 / 4,6 / 38,7 |
+| metallo livello / capienza | 2227 / 2250 | 2557 / 2550 | 2000 / 2000 |
+| trend income metallo 1 / 5 / 10 / tutto (al min) | +3,46 / +2,98 / +6,76 / +6,76 | +0,55 / +4,48 / +9,05 / +9,05 | −2,40 / +1,52 / +5,29 / +5,29 |
+| trend livello metallo 1 / 5 / 10 / tutto | +58,9 / +124,3 / +262,4 / +262,4 | +8,5 / +139,1 / +316,1 / +316,1 | 0,0 / +66,2 / +229,9 / +229,9 |
+| energia income / spesa / eccesso | 400 / 91,5 / 308,5 | 460 / 96,9 / 363,1 | 355 / 127,8 / 227,2 |
+| trend income energia 1 / 5 / 10 / tutto | +1,68 / +37,25 / +43,53 / +43,53 | 0,00 / +42,57 / +49,88 / +49,88 | −3,93 / +31,34 / +37,65 / +37,65 |
+| costruttori fermi (`Idle`) | 10 | 9 | 0 |
+
+40 voci per team al minuto 10 (una ogni 15 s dal frame 450). **`Init` di SGO circa 1,89 s**: `BuildGM` 1185, `MapGM` 552, `PlacesGM` 131, `ArmyGM` 17,9, `GridGM` 3,5, `LotsGM` 1,2, il resto (con `EconomyTM`) sotto 1 ms. **`EconomyTM` per turno: 0,021 ms in media, 0,5 ms al massimo** (1806 turni, nessun picco); `BuildersTM` 0,123 ms in media (T47 non misurato per turno). Heap 27,6 MB al minuto 10 (T47: 25,3 al minuto 5).
+
+**Domande**
+- Il primo tratto è più lento di T47 (8-9 costruttori al minuto 5 contro 10): il comandante aiuta il lab solo 15 s, poi solare e LLT (costo in metallo), e prima del lab fa solo 2 mex. Va bene, o la LLT deve aspettare qualcosa (per esempio un numero di costruttori o l'energia non corta)? Si può anche allungare `STARTER_RECHECK`.
+- Al minuto 10 due team buttano 48-68 di metallo al secondo con 9-10 costruttori fermi: atteso con lo scopo ristretto (niente da costruire oltre mex e solari); è il caso della «pressione» di T49.
+- Morti 9-12 unità per team (FFA, costruttori sui mex vicini agli altri): non indagato, fuori dallo scopo.
+
 ### T47 (agente locale, 4 dicembre 2026) — verificato dal coordinatore (`map_gm_spec.lua` e `spec/support/sgo_team.lua` toccati fuori dallo scopo: accettato, servivano agli spec; conto dei costruttori in `LabsTM` invece che da `BuildersTM`: accettato, motivato)
 
 **Fatto**: i punti 1-5, in quattro commit: «SGO LabsTM: …» (`LotsGM`, `LabsTM`, registrazione in `modules.lua`, spec e impalcatura), «SGO LabsB: …» (`labs_b.lua`, `behaviours.lua`, spec di `LabsTM`+`LabsB`), «SGO BuildersTM: …» (tolto `LAB_BUILDERS`/`LAB_ORDERS` e l'ordine dei 10 costruttori; `LABS` e `labFrame` restano) e questo «Handoff». Il loader, STAI, `Shard/` e `shard_runtime/` non toccati. Sonde temporanee (`STATS` acceso, `WANTS` cambiati, elenco delle candidate) tolte: `STATS = false`, `WANTS = { builder = 10 }`. Controlli: `lx test` nei due ordini (3393 ok, 0 falliti; T46: 3353, +40 = 8 di `lots_gm_spec`, 32 di `labs_tm_spec`; ho provato che due mutazioni — penultima unità, lotto da 1 — fanno fallire gli spec), StyLua, EmmyLua e `luacheck` a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh` `RESULT: ok`.
