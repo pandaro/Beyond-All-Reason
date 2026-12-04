@@ -4,6 +4,8 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
+local HELP_RECHECK = 300
+local PERIOD = 450 -- frames between two samples of the engine
 
 describe("SGO BuildersTM and BuildersB", function()
 	local world ---@type table
@@ -50,9 +52,17 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end
 
-	local function wanted(behaviour)
-		local count = builderstm:wanted(behaviour)
-		return { table.unpack(builderstm.WANTED, 1, count) }
+	-- the spots taken by other builders
+	local function spotsTaken()
+		for k = 1, #SPOTS do
+			buildingstm:TakeSpot(k, ids.armmex, 102 + k)
+		end
+	end
+
+	-- a turn of EconomyTM at the frame: the needs again
+	local function needsAt(frame)
+		world.frame = frame
+		world.ai.economytm:Update()
 	end
 
 	-- two solars promised to other builders: the energy is not short, there are two under way
@@ -87,38 +97,245 @@ describe("SGO BuildersTM and BuildersB", function()
 				"does not build",
 				"armsolar",
 			}, world.lines[1])
-			assert.are.equal(1, #world.lines)
+			assert.are.equal(4, #world.lines) -- armsolar, armwin, armestor, armnanotc
 		end)
 	end)
 
-	describe("what to build (TEMPORARY)", function()
-		it("is an extractor while the energy is enough; the commander makes solars rather than nothing", function()
-			assert.are.same({ "mex", "assist", "solar" }, wanted(commander))
-			assert.are.same({ "mex", "assist" }, wanted(builder))
+	describe("the needs", function()
+		it("are taken in order: the first one the builder can do", function()
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+			assert.are.equal("mex", builder.need)
 		end)
 
-		it("is a solar when the energy is short, unless two are under way", function()
+		it("go on to the next one when the builder cannot do one: energy to grow when no spot is free", function()
+			spotsTaken()
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
+			assert.are.equal("energyGrow", builder.need)
+		end)
+
+		it("are energy first when it is short, while fewer than two of it are under way", function()
 			world.energy = 200
-			assert.are.same({ "solar", "mex", "assist" }, wanted(commander))
-			assert.are.same({ "solar", "mex", "assist" }, wanted(builder))
-			buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
-			buildingstm:Place("solar", ids.armsolar, 102, world.ai.armygm.UNITS.armck)
-			assert.are.same({ "mex", "assist" }, wanted(builder))
+			needsAt(0)
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
+			assert.are.equal("energyShort", builder.need)
+			commander:OwnerBuilt() -- the second one
+			assert.are.same({ -ids.armsolar }, { (orderOf(10)) })
+			SgoTeam.place(world, 21, "armck", cell(3, 3))
+			SgoTeam.behaviour(world, 21):OwnerBuilt()
+			assert.are.same({ -ids.armmex }, { (orderOf(21)) })
 		end)
 
-		it("is a solar when there are fewer than one for two extractors", function()
-			buildingstm:TakeSpot(1, ids.armmex, 101)
-			assert.are.same({ "solar", "mex", "assist" }, wanted(builder))
+		it("make wind generators, in cells of their own, on a windy map", function()
+			world = SgoTeam.new(SPOTS)
+			world.env.Game.windMin, world.env.Game.windMax = 3, 10
+			ids = world.ids
+			buildingstm, builderstm = SgoTeam.load(world)
+			SgoTeam.place(world, 20, "armck", cell(3, 3))
+			builder = SgoTeam.behaviour(world, 20)
+			spotsTaken()
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armwin }, { (orderOf(20)) })
+			assert.are.equal("wind", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 		end)
 
-		it("is the lab for the commander after three extractors, or when it has no more near the start", function()
-			buildingstm:TakeSpot(1, ids.armmex, 101)
-			assert.are.equal("solar", wanted(commander)[1])
-			buildingstm:TakeSpot(2, ids.armmex, 102) -- the commander does not reach the third one
-			assert.are.equal("lab", wanted(commander)[1])
-			assert.are_not.equal("lab", wanted(builder)[1])
-			buildingstm:Place("lab", ids.armlab, 10, world.ai.armygm.UNITS.armcom)
-			assert.are_not.equal("lab", wanted(commander)[1])
+		it("of the base are left by a builder far from it to the builders near it: the extractors are not", function()
+			world.units[20].x, world.units[20].z = 1950, 1950
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+			SgoTeam.place(world, 21, "armck", cell(3, 3), 1950, 1950)
+			local far = SgoTeam.behaviour(world, 21)
+			spotsTaken()
+			far:OwnerBuilt()
+			assert.are_not.equal(-ids.armsolar, (orderOf(21)))
+			assert.are_not.equal("energyGrow", far.need)
+		end)
+
+		it("of the base are taken by a builder far from it when no builder is near it", function()
+			world.units[20].x, world.units[20].z = 1950, 1950
+			world.units[10].x, world.units[10].z = 1950, 1900
+			spotsTaken()
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
+			assert.are.equal("energyGrow", builder.need)
+		end)
+
+		it("make the first energy storage in a cell of the role mix", function()
+			world.flows.energy.income = 300
+			needsAt(0)
+			spotsTaken()
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armestor }, { (orderOf(20)) })
+			assert.are.equal("storage", builder.need)
+			assert.are.equal("mix", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
+		end)
+
+		describe("of buildpower", function()
+			local LAB = 600
+
+			before_each(function()
+				-- metal spent too slowly in the last minute, and the lab under way
+				table.insert(world.history, 1, { frame = 0 })
+				needsAt(0)
+				table.insert(world.history, 2, { frame = 4 * PERIOD, metalProduced = 150, metalUsed = 100 })
+				needsAt(4 * PERIOD + 10)
+				spotsTaken()
+				local _, x, z = buildingstm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
+				create(LAB, "armlab", x, z, 99)
+			end)
+
+			it("make a nano turret in the cell of the lab, then in a cell of nano turrets", function()
+				builder:OwnerBuilt()
+				assert.are.equal(-ids.armnanotc, (orderOf(20)))
+				assert.are.equal("buildpower", builder.need)
+				local i = math.floor(builder.key / 256)
+				assert.are.equal("lab", buildingstm.OPEN:Get(i).role)
+				local _, x, z = orderOf(20)
+				create(700, "armnanotc", x, z, 20)
+				SgoTeam.finished(world, 700)
+				assert.are.equal(-ids.armnanotc, (orderOf(20)))
+				assert.are.equal("nano", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
+			end)
+
+			it("make one nano turret at a time", function()
+				builder:OwnerBuilt()
+				SgoTeam.place(world, 21, "armck", cell(3, 3))
+				SgoTeam.behaviour(world, 21):OwnerBuilt()
+				assert.are.same({ -ids.armsolar }, { (orderOf(21)) })
+			end)
+
+			it("ask one builder more of the lab when no nano turret has a place", function()
+				local asked = {}
+				world.ai.labstm = {
+					MoreBuilders = function(_, most)
+						asked[#asked + 1] = most
+						return true
+					end,
+				}
+				world.blocked = function(defID, _, _)
+					return defID == ids.armnanotc
+				end
+				builder:OwnerBuilt()
+				assert.are.same({ 20 }, asked)
+				assert.are.equal(1, builderstm.counts.moreBuilders)
+				assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
+			end)
+
+			it("are not a nano turret for the commander, that does not build it", function()
+				world.ai.labstm = {
+					MoreBuilders = function()
+						error("asked")
+					end,
+				}
+				commander.starter = false
+				commander:OwnerBuilt()
+				assert.are.same({ CMD.MOVE, -ids.armsolar }, lastOrder().commands) -- out of the block of the lab first
+			end)
+		end)
+	end)
+
+	describe("a builder with no need it can do", function()
+		local LAB = 600
+
+		before_each(function()
+			spotsTaken()
+			buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck) -- the energy to grow is under way
+			commander:OwnerDead() -- no other builder to help
+			world.units[10] = nil
+		end)
+
+		-- the lab of the team, finished, making a unit when making is true
+		local function lab(making)
+			local _, x, z = buildingstm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
+			create(LAB, "armlab", x, z, 99)
+			SgoTeam.finished(world, LAB)
+			world.units[LAB].building = making and 999 or nil
+		end
+
+		it("helps the lab that makes something", function()
+			lab(true)
+			builder:OwnerBuilt()
+			assert.are.same({ CMD.GUARD, LAB }, { orderOf(20) })
+			assert.is_true(builder.helping)
+			assert.are.equal("help", builder.need)
+		end)
+
+		it("else helps the construction closest by road", function()
+			lab(false)
+			create(500, "armsolar", 900, 600, 99) -- the closest in a straight line, far by road
+			create(501, "armsolar", 640, 900, 99)
+			world.paths["900 600"] = { 640, 2000 }
+			builder:OwnerBuilt()
+			assert.are.same({ CMD.GUARD, 501 }, { orderOf(20) })
+			assert.is_true(builder.helping)
+		end)
+
+		it("else helps the builder closest by road that goes to build something", function()
+			lab(false)
+			SgoTeam.place(world, 21, "armck", cell(1, 3))
+			local walker = SgoTeam.behaviour(world, 21)
+			walker:Build("solar", 0, ids.armsolar, 100, 700) -- on its way to the place
+			SgoTeam.place(world, 22, "armck", cell(4, 3)) -- closer, with no building to make
+			SgoTeam.behaviour(world, 22):Wait()
+			builder:OwnerBuilt()
+			assert.are.same({ CMD.GUARD, 21 }, { orderOf(20) })
+			assert.is_true(builder.helping)
+		end)
+
+		it("with nothing to help, waits and is written once", function()
+			builder:OwnerBuilt()
+			assert.is_true(builder.waiting)
+			assert.are.equal(0, #world.orders)
+			builderstm:Update()
+			assert.are.equal(1, #world.echoes)
+			assert.matches("^%[SGO idle%] builder team=1 unit=20 name=armck job=nil last=none frame=0", world.echoes[1])
+			assert.matches(
+				"reason=nothing to do: 1 needs, none it can do; no lab making, no construction, no builder$",
+				world.echoes[1]
+			)
+			assert.are.equal(1, builderstm.counts.idleLines)
+			assert.are.equal(1, world.ai.economytm:Idle())
+		end)
+
+		it("that helps looks at the needs again after a while, and takes one it can do", function()
+			lab(true)
+			builder:OwnerBuilt()
+			world.units[20].cmd = CMD.GUARD
+			buildingstm:Release(-3, 105) -- the spot at 1000, 700 is free
+			needsAt(HELP_RECHECK)
+			builderstm:Update()
+			assert.are.same({ CMD.GUARD, LAB }, { orderOf(20) })
+			needsAt(HELP_RECHECK + 1)
+			builderstm:Update()
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+			assert.is_false(builder.helping)
+			assert.are.equal(1, builderstm.counts.leftHelp)
+		end)
+
+		it("that helps goes on helping when there is still no need it can do", function()
+			lab(true)
+			builder:OwnerBuilt()
+			world.units[20].cmd = CMD.GUARD
+			local order = lastOrder()
+			needsAt(HELP_RECHECK + 1)
+			builderstm:Update() -- the commander gets its first job too
+			for n = #world.orders, 1, -1 do
+				assert.is_true(world.orders[n] == order or world.orders[n].unit ~= 20)
+			end
+			assert.is_true(builder.helping)
+			assert.are.equal(HELP_RECHECK + 1, builder.checkFrame)
+		end)
+
+		it("that helps the lab takes the next job when the lab stops", function()
+			lab(true)
+			builder:OwnerBuilt()
+			world.units[20].cmd = CMD.GUARD
+			world.units[LAB].building = nil
+			world.frame = ORDER_GRACE + 1
+			builderstm:Update()
+			assert.is_true(builder.waiting)
 		end)
 	end)
 
@@ -175,13 +392,12 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("waits without a job, and looks for one again in the turns", function()
 			twoSolars()
-			for k = 1, 3 do
-				buildingstm:TakeSpot(k, ids.armmex, 102 + k)
-			end
+			spotsTaken()
 			builder:OwnerBuilt()
 			assert.is_true(builder.waiting)
 			assert.are.equal(0, #world.orders)
 			buildingstm:Release(-3, 105)
+			needsAt(0)
 			builderstm:Update()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
 			assert.is_false(builder.waiting)
@@ -197,9 +413,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			create(500, "armmex", 300, 300, 10)
 			assert.are.equal(500, commander.buildingID)
 			local orders = #world.orders
+			world.energy = 100
+			needsAt(0)
 			SgoTeam.finished(world, 500)
 			assert.are.equal(orders + 1, #world.orders)
-			-- one extractor, no solar: the energy is short. The first place of the cell is off the spot at 300, 300
+			-- the energy is short. The first place of the cell is off the spot at 300, 300
 			assert.are.same({ -ids.armsolar, 360, 328 }, { orderOf(10) })
 			assert.are.same({ 1, 0 }, { buildingstm:Count() })
 		end)
@@ -266,7 +484,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(2, builderstm.counts.idle)
 			assert.are.equal(1, builderstm.counts.inFlight)
 			assert.matches(
-				"^%[SGO idle%] team=1 unit=10 name=armcom job=mex last=mex 300,300 frame=0 reason=order on its way",
+				"^%[SGO idle%] builder team=1 unit=10 name=armcom job=mex last=mex 300,300 frame=0 reason=order on its way",
 				world.echoes[1]
 			)
 			assert.matches("reason=job mex stopped$", world.echoes[2])
@@ -356,14 +574,29 @@ describe("SGO BuildersTM and BuildersB", function()
 				twoSolars() -- in the cell 3, 2
 				world.units[20].beingBuilt = nil
 				builder:OwnerBuilt()
-				-- the middle of the lab at 432, 432 and the extractor: 466, 366. The closest place of a cell that may open
-				-- around the lab is in the block of the cell 2, 1, a cell of the role mix
-				assert.are.same({ -ids.armllt, 472, 216 }, { jobOf(10) })
-				assert.are.equal("mix", buildingstm.OPEN:Get(cell(2, 1)).role)
-				assert.are.equal("solar", buildingstm.OPEN:Get(cell(3, 2)).role)
+				-- the middle of the lab at 432, 432 and the extractor: 466, 366. The closest place in the cell of the lab,
+				-- off the lab
+				assert.are.same({ -ids.armllt, 472, 360 }, { jobOf(10) })
+				assert.are.equal(cell(2, 2), math.floor(commander.key / 256))
 				assert.is_not_nil(builderstm.outFrame)
 			end
 		)
+
+		it("builds the light laser tower in a cell of the role mix when the cell of the lab has no room", function()
+			buildingstm:TakeSpot(2, ids.armmex, 101)
+			create(501, "armmex", 500, 300, 101)
+			onTheLab()
+			twoSolars() -- in the cell 3, 2
+			world.blocked = function(defID, x, z)
+				return defID == ids.armllt and x > 256 and x < 512 and z > 256 and z < 512
+			end
+			world.units[20].beingBuilt = nil
+			builder:OwnerBuilt()
+			-- the closest place of a cell that may open around the lab is in the block of the cell 2, 1
+			assert.are.same({ -ids.armllt, 472, 216 }, { jobOf(10) })
+			assert.are.equal("mix", buildingstm.OPEN:Get(cell(2, 1)).role)
+			assert.are.equal("solar", buildingstm.OPEN:Get(cell(3, 2)).role)
+		end)
 
 		it("is over when the tower is finished: a builder as the others, also far from the start", function()
 			buildingstm:TakeSpot(2, ids.armmex, 101)
@@ -372,12 +605,33 @@ describe("SGO BuildersTM and BuildersB", function()
 			twoSolars()
 			world.units[20].beingBuilt = nil
 			builder:OwnerBuilt() -- the spot at 300, 300
-			create(800, "armllt", 472, 216, 10)
+			create(800, "armllt", 472, 360, 10)
 			assert.is_not_nil(builderstm.lltFrame)
 			assert.is_true(commander.starter)
 			SgoTeam.finished(world, 800)
 			assert.is_false(commander.starter)
 			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
+		end)
+	end)
+
+	describe("a nano turret", function()
+		it("patrols where it stands when it is built, to a point 32 away, and again when it is idle", function()
+			local unit = SgoTeam.place(world, 700, "armnanotc", 1, 400, 360)
+			unit.beingBuilt = true
+			local nano = SgoTeam.behaviour(world, 700, "NanosB")
+			assert.is_nil(orderOf(700))
+			unit.beingBuilt = nil
+			nano:OwnerBuilt()
+			assert.are.same({ CMD.PATROL, 368, 360 }, { orderOf(700) })
+			nano:OwnerIdle()
+			assert.are.equal(2, #world.orders)
+			assert.matches("^%[SGO idle%] nano team=1 unit=700 name=armnanotc frame=0$", world.echoes[1])
+		end)
+
+		it("that was there before the AI patrols at once", function()
+			SgoTeam.place(world, 700, "armnanotc", 1, 400, 360)
+			SgoTeam.behaviour(world, 700, "NanosB")
+			assert.are.same({ CMD.PATROL, 368, 360 }, { orderOf(700) })
 		end)
 	end)
 

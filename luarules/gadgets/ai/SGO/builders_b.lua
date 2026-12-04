@@ -30,6 +30,7 @@ function BuildersB:Init()
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
+	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, FACING } ---@type number[]
@@ -41,7 +42,9 @@ function BuildersB:Init()
 end
 
 function BuildersB:Clear() --no job
-	self.job = nil ---@type string? mex, solar, lab, llt, assist
+	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist
+	self.need = nil ---@type string? why: the kind of the need of EconomyTM, help or starter
+	self.helping = false ---@type boolean it helps because it has no need to do
 	self.key = nil ---@type integer? the place that BuildingsTM promised it
 	self.defID = nil ---@type integer? what it builds
 	self.x, self.z = nil, nil ---@type number?, number? where
@@ -119,17 +122,6 @@ end
 --an idle builder gets no job from here: with a job it waits for the events of its building, and the turns of BuildersTM
 --find the orders that failed. Idle means a problem, or the end of the game: written and counted
 function BuildersB:OwnerIdle()
-	local reason = self.ai.builderstm:Idle(self)
-	Spring.Echo(
-		string.format(
-			"[SGO idle] team=%d unit=%d name=%s job=%s last=%s frame=%d reason=%s",
-			self.ai.id,
-			self.id,
-			self.UNIT.name,
-			tostring(self.job),
-			self.lastOrder,
-			spGetGameFrame(),
-			reason
-		)
-	)
+	local builderstm = self.ai.builderstm ---@type table
+	builderstm:IdleLine(self, builderstm:Idle(self))
 end
