@@ -1,9 +1,11 @@
--- A team AI of SGO to run BuildingsTM, BuildersTM and BuildersB on: 4 x 3 cells of the real GridGM, flat and all
--- buildable, invented units of Armada, and fakes of the modules they ask (BuildGM, MapGM, EcoAM, ThreatAM,
--- TerritoryAM, PathGM). Everything runs in an environment of its own, so no global of the suite changes.
+-- A team AI of SGO to run BuildingsTM, BuildersTM, BuildersB, LabsTM and LabsB (and LotsGM) on: 4 x 3 cells of the
+-- real GridGM, flat and all buildable, invented units of Armada, and fakes of the modules they ask (BuildGM, MapGM,
+-- EcoAM, ThreatAM, TerritoryAM, PathGM). Everything runs in an environment of its own, so no global of the suite
+-- changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
+local TEAM_MODULES = { "buildingstm", "builderstm", "labstm" } -- the modules that hear the events of the units
 local SQUARE = 8
 
 local SgoTeam = {
@@ -23,7 +25,15 @@ local UNITS = {
 		zsize = 4,
 		BUILDS = { "armmex", "armsolar", "armlab" },
 	},
-	{ name = "armck", category = "builder", mtype = "bot", xsize = 4, zsize = 4, BUILDS = { "armmex", "armsolar" } },
+	{
+		name = "armck",
+		category = "con",
+		mtype = "bot",
+		metalCost = 110,
+		xsize = 4,
+		zsize = 4,
+		BUILDS = { "armmex", "armsolar" },
+	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
 	{ name = "armsolar", category = "energy", isImmobile = true, xsize = 10, zsize = 10 },
 	{
@@ -33,9 +43,18 @@ local UNITS = {
 		isFactory = true,
 		xsize = 12,
 		zsize = 12,
-		BUILDS = { "armck" },
+		BUILDS = { "armck", "armham", "armrectr", "armwar", "armflea", "armrock", "armpw", "armjeth", "armfark" },
 	},
 	{ name = "armtank", category = "attack", mtype = "veh", xsize = 4, zsize = 4 },
+	-- what armlab makes, as ArmyGM classifies it (the costs of the data): the types of LotsGM
+	{ name = "armrectr", category = "rez", mtype = "bot", metalCost = 130, xsize = 4, zsize = 4 },
+	{ name = "armflea", category = "attack", role = "scout", mtype = "bot", metalCost = 21, xsize = 2, zsize = 2 },
+	{ name = "armpw", category = "attack", role = "raider", mtype = "bot", metalCost = 54, xsize = 2, zsize = 2 },
+	{ name = "armrock", category = "attack", role = "artillery", mtype = "bot", metalCost = 120, xsize = 2, zsize = 2 },
+	{ name = "armham", category = "attack", role = "battle", mtype = "bot", metalCost = 130, xsize = 2, zsize = 2 },
+	{ name = "armwar", category = "attack", role = "break", mtype = "bot", metalCost = 270, xsize = 3, zsize = 3 },
+	{ name = "armjeth", category = "antiair", mtype = "bot", metalCost = 125, xsize = 3, zsize = 3 },
+	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
 }
 
 local function newDefs()
@@ -123,8 +142,21 @@ local function newSpring(world)
 				return POS.x, 10, POS.z
 			end
 		end,
-		GetTeamResources = function()
+		GetTeamResources = function(_, resource)
+			if resource == "metal" then
+				return world.metal, world.metalStorage
+			end
 			return world.energy, world.storage
+		end,
+		GetTeamUnits = function(teamId)
+			local list = {}
+			for unitID, unit in pairs(world.units) do
+				if unit.team == teamId then
+					list[#list + 1] = unitID
+				end
+			end
+			table.sort(list)
+			return list
 		end,
 		GetUnitPosition = function(unitID)
 			local unit = world.units[unitID]
@@ -258,7 +290,8 @@ end
 -- The world: world.frame, world.units (unitID -> name, team, x, z, facing, beingBuilt, building, cmd), world.spots
 -- (the metal spots, given to new), world.starts, world.nuclei, world.owners (cell -> team for EcoAM), world.threat
 -- (cell -> threat), world.spotStates, world.unreachable and world.badSites ("x z" -> true), world.paths ("x z" -> the
--- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage; what the AI ordered
+-- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage, world.metal and
+-- world.metalStorage; what the AI ordered
 -- (world.orders: unit, commands, params, options) and echoed. The modules are made with load.
 ---@param spots table[]? the metal spots: x, y, z
 ---@return table world
@@ -270,6 +303,7 @@ function SgoTeam.new(spots)
 	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
 	world.unreachable, world.badSites, world.paths = {}, {}, {}
 	world.energy, world.storage = 1000, 1000
+	world.metal, world.metalStorage = 200, 1000
 	world.blocked = function()
 		return false
 	end
@@ -342,6 +376,20 @@ function SgoTeam.load(world)
 	return world.ai.buildingstm, world.ai.builderstm
 end
 
+-- LotsGM and LabsTM, with their Init done on the world as it is (after load)
+function SgoTeam.loadLabs(world)
+	local env = world.env
+	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
+	env.VFS.Include(ROOT .. "SGO/labs_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/labs_b.lua")
+	for _, className in ipairs({ "LotsGM", "LabsTM" }) do
+		local module = newModule(world, className)
+		world.ai[module:internalName()] = module
+		module:Init()
+	end
+	return world.ai.labstm
+end
+
 -- a unit of the team, or of teamId: in the middle of the cell i, or at x, z
 function SgoTeam.place(world, unitID, name, i, x, z, teamId)
 	local POS = world.grid.CELLS[i].POS
@@ -361,9 +409,9 @@ function SgoTeam.engineUnit(world, unitID)
 	}
 end
 
--- a BuildersB on the unit, with its Init done, as BehaviourFactory makes it
-function SgoTeam.behaviour(world, unitID)
-	local behaviour = world.env.BuildersB()
+-- a BuildersB (or className) on the unit, with its Init done, as BehaviourFactory makes it
+function SgoTeam.behaviour(world, unitID, className)
+	local behaviour = world.env[className or "BuildersB"]()
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
 	behaviour:SetAI(world.ai)
 	behaviour:SetUnit({
@@ -381,23 +429,29 @@ end
 function SgoTeam.created(world, unitID, builderID)
 	local unit = world.units[unitID]
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
-	for _, name in ipairs({ "buildingstm", "builderstm" }) do
-		world.ai[name]:UnitCreated(engineUnit, world.ids[unit.name], unit.team, builderID)
+	for _, name in ipairs(TEAM_MODULES) do
+		if world.ai[name] then
+			world.ai[name]:UnitCreated(engineUnit, world.ids[unit.name], unit.team, builderID)
+		end
 	end
 end
 
 function SgoTeam.finished(world, unitID)
 	world.units[unitID].beingBuilt = nil
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
-	for _, name in ipairs({ "buildingstm", "builderstm" }) do
-		world.ai[name]:UnitBuilt(engineUnit)
+	for _, name in ipairs(TEAM_MODULES) do
+		if world.ai[name] then
+			world.ai[name]:UnitBuilt(engineUnit)
+		end
 	end
 end
 
 function SgoTeam.dead(world, unitID)
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
-	for _, name in ipairs({ "buildingstm", "builderstm" }) do
-		world.ai[name]:UnitDead(engineUnit)
+	for _, name in ipairs(TEAM_MODULES) do
+		if world.ai[name] then
+			world.ai[name]:UnitDead(engineUnit)
+		end
 	end
 	world.units[unitID] = nil
 end

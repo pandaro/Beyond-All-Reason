@@ -4,6 +4,7 @@ shard_include("army_gm")
 shard_include("map_gm")
 shard_include("build_gm")
 shard_include("places_gm")
+shard_include("lots_gm")
 shard_include("path_gm")
 shard_include("enemy_am")
 shard_include("allies_am")
@@ -17,6 +18,7 @@ shard_include("damage_am")
 shard_include("scouted_am")
 shard_include("buildings_tm")
 shard_include("builders_tm")
+shard_include("labs_tm")
 shard_include("debug_gm")
 
 return {
@@ -25,6 +27,7 @@ return {
 	MapGM,
 	BuildGM,
 	PlacesGM,
+	LotsGM,
 	PathGM,
 	EnemyAM,
 	AlliesAM,
@@ -38,6 +41,7 @@ return {
 	ScoutedAM,
 	BuildingsTM,
 	BuildersTM,
+	LabsTM,
 	DebugGM,
 	UnitHandler,
 }

@@ -103,6 +103,8 @@ local function newSpring(world, recorded)
 			return teamId
 		end,
 		GetTeamStartPosition = function() end, -- no start: the places of the base are not made
+		GetTeamUnits = function() --[[ no units ]]
+		end,
 		GetTeamUnitsByDefs = function(teamId, defIDs)
 			assert.same({ LAB.id }, defIDs)
 			return teamId == 1 and world.lab and { LAB_UNIT } or {}
