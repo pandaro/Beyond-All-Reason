@@ -31,7 +31,7 @@ describe("SGO AttackTM and AttackB", function()
 		world = SgoTeam.new({})
 		SgoTeam.load(world)
 		-- the modules of the ally team that AttackTM asks
-		world.blobs, world.points, world.ages = { STATIC = {}, G = {} }, {}, {}
+		world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {} }, {}, {}
 		world.ai.blobsam = {
 			Blobs = function(_, kind)
 				return world.blobs[kind]
@@ -42,6 +42,14 @@ describe("SGO AttackTM and AttackB", function()
 						if BLOB.id == id then
 							return BLOB
 						end
+					end
+				end
+			end,
+			-- a blob holds the cell of its centre
+			BlobAt = function(_, kind, i)
+				for _, BLOB in ipairs(world.blobs[kind]) do
+					if world.grid:RawPosToIndex(BLOB.POS.x, BLOB.POS.z) == i then
+						return BLOB
 					end
 				end
 			end,
@@ -143,12 +151,17 @@ describe("SGO AttackTM and AttackB", function()
 	end)
 
 	describe("the force", function()
-		it("gives no order to a group under MIN_FORCE", function()
-			army(11) -- 594
-			world.blobs.STATIC[1] = newBlob(1, 900, 600, 10)
-			turn()
-			assert.equal(0, #ordersOf(CMD.FIGHT))
-		end)
+		it(
+			"of a small group holds it at the rally point, with no order: TacticTM scores the attack under the hold",
+			function()
+				army(5) -- 270
+				world.blobs.STATIC[1] = newBlob(1, 900, 600, 10)
+				turn()
+				assert.equal(0, #world.orders)
+				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal(1, attacktm.counts.holds)
+			end
+		)
 
 		it("sends the whole group with one FIGHT each to the goal when the force is enough", function()
 			army(12) -- 648
@@ -185,12 +198,12 @@ describe("SGO AttackTM and AttackB", function()
 			assert.equal(700, order.params[1][3])
 		end)
 
-		it("attacks nothing if every blob is too strong", function()
+		it("attacks nothing if every blob is too strong: it holds", function()
 			army(12)
 			world.blobs.STATIC[1] = newBlob(1, 900, 100, 460)
 			turn()
 			assert.equal(0, #ordersOf(CMD.FIGHT))
-			assert.is_false(attacktm.GROUPS.bot.goal)
+			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 		end)
 
 		it("takes the closest by road of the blobs as weak as the best", function()
@@ -267,11 +280,15 @@ describe("SGO AttackTM and AttackB", function()
 			army(12)
 			point(500, 600, 100)
 			point(300, 600, 300, "enemy")
-			point(100, 600, 300)
+			point(100, 600, 300) -- the defence is the first intent, and it fails: the next one, hold, is taken
 			world.unreachable["100 600"] = true
 			world.blobs.G[1] = newBlob(1, 900, 100, 10)
 			turn()
-			assert.equal(900, ordersOf(CMD.FIGHT)[1].params[1][1])
+			assert.equal(0, #ordersOf(CMD.FIGHT))
+			assert.equal(0, attacktm.counts.defends)
+			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			turn() -- the defence it failed does not take the hold away
+			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 		end)
 
 		it("does not go where the threat would make it retreat at once", function()
@@ -289,6 +306,94 @@ describe("SGO AttackTM and AttackB", function()
 			POINT.threat = 0
 			turn()
 			assert.is_false(attacktm.GROUPS.bot.goal)
+		end)
+	end)
+
+	describe("the intents of TacticTM", function()
+		local function point(x, z, threat)
+			local POINT = { POS = { x = x, z = z }, threat = threat, territory = "ours" }
+			world.points[#world.points + 1] = POINT
+			return POINT
+		end
+
+		it("keep the goal of an attack while a blob holds its cell, whatever its id", function()
+			army(12)
+			world.blobs.G[1] = newBlob(1, 900, 100, 100)
+			turn()
+			world.blobs.G = { newBlob(7, 900, 100, 100) } -- joined, or split: the same place, another id
+			turn()
+			assert.is_true(attacktm.GROUPS.bot.goal)
+			assert.equal(1, attacktm.GROUPS.bot.GOAL.blobId)
+			assert.equal(12, #ordersOf(CMD.FIGHT))
+		end)
+
+		it(
+			"are left for another that beats the one of the group by more than COMMIT: the attack for the defence",
+			function()
+				army(12)
+				world.blobs.G[1] = newBlob(1, 900, 100, 10)
+				local POINT = point(500, 600, 120) -- under the defence, and it weakens the attack a little
+				turn()
+				assert.equal("attack", attacktm.GROUPS.bot.GOAL.kind)
+				POINT.threat = 160 -- the defence is 0.12 against 0.55: not enough
+				turn()
+				assert.is_true(attacktm.GROUPS.bot.goal)
+				POINT.threat = 300
+				turn()
+				assert.is_false(attacktm.GROUPS.bot.goal)
+				turn()
+				assert.equal("defend", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal(500, ordersOf(CMD.FIGHT)[13].params[1][1])
+			end
+		)
+
+		it("hold a group where it is, with no order, and the units that join it go there", function()
+			local list = army(12)
+			world.blobs.G[1] = newBlob(1, 900, 100, 10)
+			turn()
+			for _, behaviour in ipairs(list) do
+				world.units[behaviour.id].x = 900
+			end
+			world.blobs.G = {}
+			turn() -- the blob is gone
+			turn()
+			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			assert.equal(12, #world.orders)
+			unit("armpw")
+			local order = world.orders[13]
+			assert.same({ CMD.FIGHT }, order.commands)
+			assert.equal(900, order.params[1][1])
+		end)
+
+		it("hold until the threat around the group makes it retreat", function()
+			army(12)
+			turn()
+			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			world.threat[cell(1, 1)] = 1000
+			turn()
+			assert.is_true(attacktm.GROUPS.bot.retreating)
+		end)
+
+		it("are let go at a retreat, and when the group is empty", function()
+			local list = army(12)
+			world.blobs.G[1] = newBlob(1, 900, 100, 100)
+			turn()
+			local GROUP = attacktm.GROUPS.bot
+			assert.is_not_nil(world.ai.tactictm.CHOSEN[GROUP])
+			world.threat[cell(1, 1)] = 1000
+			turn()
+			assert.is_nil(world.ai.tactictm.CHOSEN[GROUP])
+			world.threat[cell(1, 1)] = nil
+			for _, behaviour in ipairs(list) do
+				world.units[behaviour.id].x = 100
+			end
+			turn()
+			turn()
+			assert.is_not_nil(world.ai.tactictm.CHOSEN[GROUP])
+			for _, behaviour in ipairs(list) do
+				behaviour:OwnerDead()
+			end
+			assert.is_nil(world.ai.tactictm.CHOSEN[GROUP])
 		end)
 	end)
 

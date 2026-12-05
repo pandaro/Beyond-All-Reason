@@ -1,14 +1,13 @@
 shard_include("toolbox")
 
 --what the units that fight do, simply and cheaply: no micro, no paths of its own, one order for a whole group. The
---units of a movement network (mtype) are a group, gathered at the rally point of the lab. When the force of a group is
---over MIN_FORCE, it goes to the point of ours with the most threat (defence), else to the enemy blob that it beats most
---easily (attack), as FIGHT; it goes back to the rally point if the threat around it grows too much. The scouts go
---each to the cell seen the longest time ago. The decisions (how many units, when to attack) are for TacticTM
+--units of a movement network (mtype) are a group, gathered at the rally point of the lab. TacticTM says what a group
+--does: it defends the point of ours with the most threat, or attacks the enemy blob that it beats most easily, as
+--FIGHT, or holds where it is, with no order; it goes back to the rally point if the threat around it grows too much.
+--The scouts go each to the cell seen the longest time ago
 AttackTM = class(Module)
 
---TEMPORARY, until TacticTM: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
-local MIN_FORCE = 600 --metal of the units of a group before it chooses a goal
+--TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_THREAT = 150 --threat at a point of ours over which the group goes to defend it
 local ATTACK_RATIO = 0.7 --threat of a blob over the force of the group under which the group attacks it
 local RETREAT_RATIO = 1.5 --threat around the group or its goal over its force over which it goes back
@@ -52,10 +51,11 @@ function AttackTM:Init()
 	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of the orders of a group
 	self.PATH = {} ---@type number[] what PathGM:Path gives
-	self.TIED, self.TIED_BLOBS = {}, {} ---@type number[], table[] the blobs as good as the best one, and how far they are
+	---@type number[], table[], string[] the blobs as good as the best one, how far they are, and their kinds
+	self.TIED, self.TIED_BLOBS, self.TIED_KINDS = {}, {}, {}
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
-	self.counts = { attacks = 0, defends = 0, retreats = 0, lost = 0, scouted = 0 }
+	self.counts = { attacks = 0, defends = 0, holds = 0, retreats = 0, lost = 0, scouted = 0 }
 	self:EchoDebug("AttackTM STOP")
 end
 
@@ -73,10 +73,12 @@ function AttackTM:newGroup(mtype, UNIT)
 		rallyZ = 0,
 		centreX = 0,
 		centreZ = 0,
-		goal = false, --it goes to GOAL
-		GOAL = { kind = "", x = 0, z = 0, blobId = 0, POINT = false, frame = 0 },
+		goal = false, --it goes to GOAL, or holds
+		--kind attack, defend or hold; of an attack, the blob, its kind and the cell of the goal
+		GOAL = { kind = "", x = 0, z = 0, blobId = 0, blobKind = "", cell = 0, POINT = false, frame = 0 },
 		retreating = false,
 		retreatFrame = 0,
+		who = "army:" .. mtype, --for the lines of TacticTM
 	}
 	self.GROUPS[mtype] = GROUP
 	self.GROUP_LIST[#self.GROUP_LIST + 1] = GROUP
@@ -140,7 +142,90 @@ function AttackTM:Remove(behaviour) --a unit that fights is dead
 	GROUP.dirty = true
 	if #MEMBERS == 0 then
 		GROUP.force, GROUP.goal, GROUP.retreating = 0, false, false
+		self.ai.tactictm:Release(GROUP)
 	end
+end
+
+-- what TacticTM asks
+
+function AttackTM:Force(GROUP) --the metal of the units of the group; of the strongest group without one
+	if GROUP then
+		return GROUP.force
+	end
+	local most = 0
+	for _, OTHER in ipairs(self.GROUP_LIST) do
+		most = math.max(most, OTHER.force)
+	end
+	return most
+end
+
+--the lowest threat over the force of the group of the enemy blobs that it reaches from where its first unit is; of
+--all the groups without one. Huge if none
+function AttackTM:BestRatio(GROUP)
+	if not GROUP then
+		local best = math.huge
+		for _, OTHER in ipairs(self.GROUP_LIST) do
+			best = math.min(best, self:BestRatio(OTHER))
+		end
+		return best
+	end
+	local anchor = GROUP.MEMBERS[1]
+	local x, z = nil, nil ---@type number?, number?
+	if anchor then
+		x, z = anchor:Position()
+	end
+	if not x or GROUP.force <= 0 then
+		return math.huge
+	end
+	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam ---@type table, table
+	local layer = self:layerAt(GROUP, x, z)
+	local best = math.huge
+	for _, kind in ipairs(KINDS) do
+		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+			local ratio = self:blobThreat(BLOB, layer) / GROUP.force
+			if ratio < best and mapgm:Reachable(GROUP.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
+				best = ratio
+			end
+		end
+	end
+	return best
+end
+
+--the group takes the intent of TacticTM (its mode: attack, defend, hold) if it finds a goal for it: true if so
+function AttackTM:Accept(INTENT, GROUP)
+	local x, z = GROUP.MEMBERS[1]:Position()
+	if not x then
+		return false
+	end
+	local GOAL, counts = GROUP.GOAL, self.counts
+	local threat, road = 0, 0 ---@type number, number
+	if INTENT.mode == "defend" then
+		if not self:chooseDefence(GROUP, x, z, GOAL) then
+			return false
+		end
+		threat = GOAL.POINT.threat
+		counts.defends = counts.defends + 1
+	elseif INTENT.mode == "attack" then
+		local attack
+		attack, threat, road = self:chooseAttack(GROUP, x, z, GOAL)
+		if not attack then
+			return false
+		end
+		counts.attacks = counts.attacks + 1
+	else
+		--where it is: the units that join it go there
+		GOAL.kind, GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = "hold", GROUP.centreX, GROUP.centreZ, 0, false
+		counts.holds = counts.holds + 1
+	end
+	local frame = spGetGameFrame()
+	GOAL.frame, GROUP.goal = frame, true
+	if GOAL.kind ~= "hold" then
+		self:order(GROUP, CMD.FIGHT, GOAL.x, GOAL.z)
+	end
+	if STATS then
+		self:goalLine(GROUP, frame, threat, road)
+	end
+	return true
 end
 
 function AttackTM:distanceSquared(x1, z1, x2, z2)
@@ -213,18 +298,17 @@ function AttackTM:turnGroup(GROUP, frame)
 		end
 		return
 	end
-	local GOAL = GROUP.GOAL
+	local GOAL, tactictm = GROUP.GOAL, self.ai.tactictm ---@type table, table
 	if GROUP.goal then
 		if self:mustRetreat(GROUP, GOAL) then
 			self:retreat(GROUP, frame)
-		elseif self:isGoalOver(GROUP, GOAL, frame) then
+		elseif self:isGoalOver(GROUP, GOAL, frame) or not tactictm:Keeps(GROUP, "army", GROUP) then
 			GROUP.goal = false --the next one is for the next turn: the blobs are made again by then
+			tactictm:Release(GROUP)
 		end
 		return
 	end
-	if GROUP.force >= MIN_FORCE then
-		self:choose(GROUP, frame)
-	end
+	tactictm:Pick(GROUP, "army", self, GROUP)
 end
 
 function AttackTM:threatAt(GROUP, x, z) --what the group risks at x, z
@@ -238,6 +322,7 @@ end
 
 function AttackTM:retreat(GROUP, frame)
 	GROUP.goal, GROUP.retreating, GROUP.retreatFrame = false, true, frame
+	self.ai.tactictm:Release(GROUP)
 	self.counts.retreats = self.counts.retreats + 1
 	self:order(GROUP, CMD.MOVE, GROUP.rallyX, GROUP.rallyZ)
 	if STATS then
@@ -256,58 +341,42 @@ function AttackTM:retreat(GROUP, frame)
 	end
 end
 
-function AttackTM:isGoalOver(GROUP, GOAL, frame) --gone, done, or too long
-	if frame - GOAL.frame > GOAL_FRAMES then
+--gone, done, or too long; a hold is over only when TacticTM says so. The blob of an attack is there while a blob of its
+--kind holds the cell of the goal: its id changes when it joins or splits
+function AttackTM:isGoalOver(GROUP, GOAL, frame)
+	if GOAL.kind == "hold" then
+		return false
+	elseif frame - GOAL.frame > GOAL_FRAMES then
 		return true
 	elseif self:distanceSquared(GROUP.centreX, GROUP.centreZ, GOAL.x, GOAL.z) <= REACHED * REACHED then
 		return true
 	elseif GOAL.kind == "defend" then
 		return GOAL.POINT.threat < DEFEND_THREAT
 	end
-	return self.ai.blobsam:BlobByID(GOAL.blobId) == nil
+	local blobsam = self.ai.blobsam ---@type table
+	return blobsam:BlobByID(GOAL.blobId) == nil and blobsam:BlobAt(GOAL.blobKind, GOAL.cell) == nil
 end
 
 -- the choice of a goal
 
-function AttackTM:choose(GROUP, frame)
-	local anchor = GROUP.MEMBERS[1]
-	local x, z = anchor:Position()
-	if not x then
-		return
-	end
+function AttackTM:goalLine(GROUP, frame, threat, road)
 	local GOAL = GROUP.GOAL
-	local threat, road = 0, 0 ---@type number, number
-	if self:chooseDefence(GROUP, x, z, GOAL) then
-		threat = GOAL.POINT.threat
-		self.counts.defends = self.counts.defends + 1
-	else
-		local attack
-		attack, threat, road = self:chooseAttack(GROUP, x, z, GOAL)
-		if not attack then
-			return
-		end
-		self.counts.attacks = self.counts.attacks + 1
-	end
-	GOAL.frame, GROUP.goal = frame, true
-	self:order(GROUP, CMD.FIGHT, GOAL.x, GOAL.z)
-	if STATS then
-		Spring.Echo(
-			string.format(
-				"[SGO attack] team=%d frame=%d %s mtype=%s units=%d force=%d threat=%d road=%d goal=%d,%d blob=%d",
-				self.teamId,
-				frame,
-				GOAL.kind,
-				GROUP.mtype,
-				#GROUP.MEMBERS,
-				GROUP.force,
-				threat,
-				road,
-				GOAL.x,
-				GOAL.z,
-				GOAL.blobId
-			)
+	Spring.Echo(
+		string.format(
+			"[SGO attack] team=%d frame=%d %s mtype=%s units=%d force=%d threat=%d road=%d goal=%d,%d blob=%d",
+			self.teamId,
+			frame,
+			GOAL.kind,
+			GROUP.mtype,
+			#GROUP.MEMBERS,
+			GROUP.force,
+			threat,
+			road,
+			GOAL.x,
+			GOAL.z,
+			GOAL.blobId
 		)
-	end
+	)
 end
 
 --the point of ours (territory ours or contested) with the most threat, if it is over DEFEND_THREAT, that the group
@@ -335,27 +404,22 @@ function AttackTM:blobThreat(BLOB, layer) --what the units in the layer risk aga
 	return BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.metal
 end
 
+function AttackTM:layerAt(GROUP, x, z) --the layer of threat for the group at x, z
+	local depth = self.ai.mapgm.TERRAIN.DEPTH:Get(self.ai.gridgm:RawPosToIndex(x, z))
+	return Toolbox.ThreatLayerAt(GROUP.UNIT, depth)
+end
+
 --the blob of the enemy that the network of the group reaches with the lowest threat over the force, under ATTACK_RATIO;
 --of the ones as good as that, the closest by road. found, threat and road
 function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam
-	local gridgm = self.ai.gridgm ---@type table
 	local mtype, force = GROUP.mtype, GROUP.force
-	local depth = mapgm.TERRAIN.DEPTH:Get(gridgm:RawPosToIndex(x, z))
-	local layer = Toolbox.ThreatLayerAt(GROUP.UNIT, depth)
-	local bestRatio = ATTACK_RATIO
-	for _, kind in ipairs(KINDS) do
-		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local ratio = self:blobThreat(BLOB, layer) / force
-			if ratio < bestRatio and mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
-				bestRatio = ratio
-			end
-		end
-	end
+	local layer = self:layerAt(GROUP, x, z)
+	local bestRatio = self:BestRatio(GROUP)
 	if bestRatio >= ATTACK_RATIO then
 		return false, 0, 0
 	end
-	local TIED, TIED_BLOBS, tied = self.TIED, self.TIED_BLOBS, 0
+	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local ratio = self:blobThreat(BLOB, layer) / force
@@ -363,11 +427,12 @@ function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 				if mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
 					tied = tied + 1
 					TIED_BLOBS[tied], TIED[tied] = BLOB, self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+					TIED_KINDS[tied] = kind
 				end
 			end
 		end
 	end
-	local chosen, chosenRoad = nil, math.huge
+	local chosen, chosenRoad, chosenKind = nil, math.huge, "" ---@type table?, number, string
 	for _ = 1, math.min(ROAD_CHOICES, tied) do --the closest in a straight line first, each once
 		local closest = 1
 		for n = 2, tied do
@@ -379,7 +444,7 @@ function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 		TIED[closest] = math.huge
 		local road = self:roadLength(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
 		if road < chosenRoad then
-			chosen, chosenRoad = BLOB, road
+			chosen, chosenRoad, chosenKind = BLOB, road, TIED_KINDS[closest] --[[@as string]]
 		end
 	end
 	for n = 1, tied do
@@ -389,6 +454,7 @@ function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 		return false, 0, 0
 	end
 	GOAL.kind, GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = "attack", chosen.POS.x, chosen.POS.z, chosen.id, false
+	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
 	return true, self:blobThreat(chosen, layer), chosenRoad
 end
 
@@ -489,14 +555,15 @@ function AttackTM:writeSummary(frame)
 	local killed, died = self:totals()
 	Spring.Echo(
 		string.format(
-			"[SGO attack] team=%d frame=%d summary groups=%s scouts=%d attacks=%d defends=%d retreats=%d lost=%d"
-				.. " scouted=%d team_killed=%d team_died=%d",
+			"[SGO attack] team=%d frame=%d summary groups=%s scouts=%d attacks=%d defends=%d holds=%d retreats=%d"
+				.. " lost=%d scouted=%d team_killed=%d team_died=%d",
 			self.teamId,
 			frame,
 			table.concat(parts, ","),
 			#self.SCOUTS,
 			counts.attacks,
 			counts.defends,
+			counts.holds,
 			counts.retreats,
 			counts.lost,
 			counts.scouted,
