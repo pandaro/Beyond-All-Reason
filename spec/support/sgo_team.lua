@@ -12,7 +12,7 @@ local SgoTeam = {
 	TEAM = 1, -- the team of the AI, in ally team 1
 	ALLY = 1,
 	ENEMY_TEAM = 0,
-	CMD = { MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
+	CMD = { WAIT = 5, MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
 }
 
 -- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID
@@ -21,18 +21,42 @@ local UNITS = {
 		name = "armcom",
 		category = "commander",
 		mtype = "amp",
+		speed = 40,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmex", "armsolar", "armlab", "armllt", "armwin", "armestor" },
+		BUILDS = {
+			"armmex",
+			"armsolar",
+			"armlab",
+			"armllt",
+			"armwin",
+			"armestor",
+			"armtide",
+			"armrad",
+			"armmstor",
+			"armmakr",
+		},
 	},
 	{
 		name = "armck",
 		category = "con",
 		mtype = "bot",
+		speed = 40,
 		metalCost = 110,
+		energyCost = 1600,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmex", "armsolar", "armwin", "armestor", "armnanotc", "armllt" },
+		BUILDS = {
+			"armmex",
+			"armsolar",
+			"armwin",
+			"armestor",
+			"armnanotc",
+			"armllt",
+			"armmstor",
+			"armmakr",
+			"armrad",
+		},
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
 	{ name = "armsolar", category = "energy", isImmobile = true, xsize = 10, zsize = 10 },
@@ -59,6 +83,11 @@ local UNITS = {
 	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armestor", category = "energy", isImmobile = true, xsize = 8, zsize = 8 },
 	{ name = "armnanotc", category = "builder", isImmobile = true, xsize = 6, zsize = 6 },
+	-- the tidal generator stands only where world.water says so (TestBuildOrder)
+	{ name = "armtide", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
+	{ name = "armmstor", category = "metal", isImmobile = true, xsize = 4, zsize = 4 },
+	{ name = "armmakr", category = "metal", isImmobile = true, energyConv = 70, xsize = 4, zsize = 4 },
+	{ name = "armrad", category = "radar", isImmobile = true, radarDistance = 2000, xsize = 2, zsize = 2 },
 }
 
 local function newDefs()
@@ -204,6 +233,10 @@ local function newSpring(world)
 		GetUnitCurrentCommand = function(unitID)
 			return world.units[unitID].cmd
 		end,
+		-- the head of the queue of a lab: world.units[unitID].queue, a list of commands { id = ... }
+		GetFactoryCommands = function(unitID)
+			return { (world.units[unitID].queue or {})[1] }
+		end,
 		GetUnitsInRectangle = function(x1, z1, x2, z2, teamId)
 			local list = {}
 			for unitID, unit in pairs(world.units) do
@@ -215,9 +248,11 @@ local function newSpring(world)
 			table.sort(list)
 			return list
 		end,
-		-- 0 where world.blocked says so, 2 elsewhere (free, or with something the engine moves or reclaims)
+		-- 0 where world.blocked says so, and for a tidal generator out of world.water; 2 elsewhere (free, or with
+		-- something the engine moves or reclaims)
 		TestBuildOrder = function(defID, x, _, z)
-			return world.blocked(defID, x, z) and 0 or 2
+			local dry = defID == world.ids.armtide and not world.water(x, z)
+			return (world.blocked(defID, x, z) or dry) and 0 or 2
 		end,
 		GetTimerMicros = function()
 			return 0
@@ -306,6 +341,9 @@ local function newAI(world)
 		Queued = function()
 			return 0
 		end,
+		Labs = function()
+			return {}
+		end,
 	}
 	ai.attacktm = {
 		Force = function()
@@ -372,6 +410,9 @@ function SgoTeam.new(spots)
 	end
 	world.history = { { frame = 0 } } -- the samples of the engine's statistics, the last one still summing
 	world.blocked = function()
+		return false
+	end
+	world.water = function()
 		return false
 	end
 	world.DEFS, world.ids = newDefs()
@@ -443,7 +484,8 @@ function SgoTeam.new(spots)
 	return world
 end
 
--- PlacesGM, BuildingsTM, EconomyTM, TacticTM and BuildersTM, with their Init done on the world as it is
+-- PlacesGM, BuildingsTM, EconomyTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
+-- over at once unless world.opening is true; world.road forces its road (Openings.FORCE_ROAD)
 function SgoTeam.load(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/places_gm.lua")
@@ -456,10 +498,14 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
+	env.Openings.FORCE_ROAD[SgoTeam.TEAM] = world.road
 	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "TacticTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
+	end
+	if not world.opening then
+		world.ai.tactictm.OPENING.over = true
 	end
 	return world.ai.buildingstm, world.ai.builderstm
 end

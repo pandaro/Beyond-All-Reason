@@ -1,3 +1,5 @@
+shard_include("openings")
+
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
 --considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the
 --option in the profile of the team, and a consideration at 0 is a veto. The intents are the options by score. The
@@ -5,17 +7,32 @@
 --(LabsTM) and a group of the army (AttackTM) pick theirs here and keep it while it is not beaten by more than COMMIT
 TacticTM = class(Module)
 
---TEMPORARY, all the numbers: a first tuning, to be measured
+--TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
+--STAI (STAI/taskshst.lua, startRolesParams; STAI/labsbst.lua, countCheck): a threshold of STAI is the middle of a curve,
+--an "or" of STAI a consideration any
 local COMMIT = 0.3 --an intent of a lab or of a group is left for another whose score is this part over it
-local ARMY_MINUTES = 3 --the window of the share of the army, in minutes of game
+local ARMY_MINUTES = 3 --the window of the share of the army and of the energy a metal, in minutes of game
 local ARMY_SHARE = 0.5 --the share of the metal spent on units that fight that the team aims at; with nothing spent too
+local ENERGY_PER_METAL = 10 --the energy a metal of what is built, before anything is finished
 local OLD = 5400 --frames: a cell not seen for longer is unscouted
 local CELLS_PER_TURN = 256 --cells looked at in a turn for the unscouted ones
 local PROFILE = "generalist" --the role of the team
-local START_BUILDERS = 3 --builders of the labs before any other lot: the lots that fight and the scouts are vetoed
+--energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
+--map (Game.windMax - Game.windMin): the wind makes the energy go up and down
+local STORAGE_LEAST = 1
+local STORAGE_PER_WIND = 0.1
+local MSTORAGE_MOST = 1 --metal storages at most (STAI _mstor_: 1)
+--builders wanted for a lab: the units that fight of the mobility and of the level of its builders over K, between
+--BUILDERS_MIN and BUILDERS_MAX (STAI: techs, numeric min 1, mtype 5, max 3; the user: 3 to 7, more than 10 is wrong)
+local K_T1 = 5
+local K_T2 = 7
+local BUILDERS_MIN = 1
+local BUILDERS_MAX = 7
+local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a radar for the cover of the extractors
 
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
---ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto
+--ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto.
+--A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, pendingShort
 --while the energy is short), batch (type: the type of LotsGM), army (mode: what AttackTM does)
 local OPTIONS = {
@@ -36,8 +53,16 @@ local OPTIONS = {
 		pending = 1,
 		pendingShort = 2,
 		CONSIDERATIONS = {
-			{ input = "energyLevel", curve = "inverse", from = 0.3, to = 0.9, floor = 0.3 },
-			{ input = "energyFlow", curve = "inverse", from = 0.9, to = 1.4, floor = 0.2 },
+			{
+				any = { --STAI _solar_, _wind_, _tide_: E.full < 0.5 or E.income < E.usage or E.income < 30 (solar 40)
+					{ input = "energyLevel", curve = "inverse", from = 0.4, to = 0.6 },
+					{ input = "energyFlow", curve = "inverse", from = 0.95, to = 1.1 },
+					{ input = "energyIncome", curve = "inverse", from = 30, to = 40 },
+					--not of STAI: the energy that the metal income will spend, before it is asked
+					{ input = "energyAhead", curve = "inverse", from = 0.9, to = 1.1 },
+				},
+			},
+			{ input = "energyIncome", curve = "inverse", from = 2500, to = 3000 }, --STAI: E.income < 3000
 			{ input = "energyTrend", curve = "inverse", from = -0.2, to = 0.2, floor = 0.7 },
 			{ input = "metalLevel", curve = "linear", from = 0.1, to = 0.6, floor = 0.5 },
 		},
@@ -47,10 +72,34 @@ local OPTIONS = {
 		family = "build",
 		job = "storage",
 		pending = 1,
-		CONSIDERATIONS = {
-			{ input = "energyIncome", curve = "soft", from = 200, to = 300 },
-			{ input = "storages", curve = "inverse", from = 0, to = 1 },
-			{ input = "energyLevel", curve = "linear", from = 0.5, to = 0.9, floor = 0.3 },
+		CONSIDERATIONS = { --STAI _estor_: E.full > 0.9 and E.income > 400
+			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
+			{ input = "energyIncome", curve = "soft", from = 350, to = 450 },
+			{ input = "storagesLeft", curve = "linear", from = 0, to = 1 },
+		},
+	},
+	{
+		name = "mstorage",
+		family = "build",
+		job = "mstorage",
+		pending = 1,
+		CONSIDERATIONS = { --STAI _mstor_ without the energy (the user): M.full > 0.75 and M.income > 20, one
+			{ input = "metalLevel", curve = "linear", from = 0.7, to = 0.8 },
+			{ input = "metalIncome", curve = "soft", from = 15, to = 25 },
+			{ input = "mstorages", curve = "inverse", from = MSTORAGE_MOST - 1, to = MSTORAGE_MOST },
+		},
+	},
+	{
+		name = "converter",
+		family = "build",
+		job = "converter",
+		pending = 1,
+		CONSIDERATIONS = { --STAI _convs_: E.income > E.usage * 1.25 and E.full > 0.9 and E.income > 600
+			{ input = "energyFlow", curve = "linear", from = 1.15, to = 1.35 },
+			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
+			{ input = "energyIncome", curve = "soft", from = 500, to = 700 },
+			--the user: no converter that turns more than 80% of the energy made
+			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
 	},
 	{
@@ -58,11 +107,37 @@ local OPTIONS = {
 		family = "build",
 		job = "buildpower",
 		pending = 2,
-		CONSIDERATIONS = {
-			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3 },
-			{ input = "metalRatio", curve = "linear", from = 1, to = 1.5 },
-			{ input = "energyLevel", curve = "linear", from = 0.2, to = 0.5 },
+		CONSIDERATIONS = { --STAI _nano_: (E.full > 0.3 and M.full > 0.3 and M.income > 10 and E.income > 100) or
+			--(no nano and M.income > 10 and E.income > 60)
+			{ input = "metalIncome", curve = "soft", from = 8, to = 12 },
+			{
+				any = {
+					{
+						all = {
+							{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 },
+							{ input = "metalLevel", curve = "linear", from = 0.25, to = 0.35 },
+							{ input = "energyIncome", curve = "soft", from = 90, to = 110 },
+						},
+					},
+					{
+						all = {
+							{ input = "nanos", curve = "inverse", from = 0, to = 1 },
+							{ input = "energyIncome", curve = "soft", from = 50, to = 70 },
+						},
+					},
+				},
+			},
 			{ input = "nanos", curve = "inverse", from = 0, to = 16, floor = 0.3 },
+		},
+	},
+	{
+		name = "radar",
+		family = "build",
+		job = "radar",
+		pending = 1,
+		CONSIDERATIONS = { --STAI _radar_: E.full > 0.5, near the extractors, away from the other radars
+			{ input = "radarGaps", curve = "linear", from = 0, to = 3 },
+			{ input = "energyLevel", curve = "linear", from = 0.4, to = 0.6 },
 		},
 	},
 	{
@@ -81,10 +156,9 @@ local OPTIONS = {
 		family = "batch",
 		type = "builder",
 		CONSIDERATIONS = {
-			{ input = "builders", curve = "inverse", from = 4, to = 20 },
-			{ input = "armyShare", curve = "linear", from = 0.3, to = 0.7, floor = 0.4 },
-			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.5 },
-			{ input = "metalLevel", curve = "linear", from = 0.3, to = 0.9, floor = 0.5 },
+			--STAI techs and countCheck: fewer builders than wanted for the lab (BUILDERS_MIN to BUILDERS_MAX)
+			{ input = "labBuilders", curve = "inverse", from = -1, to = 0 },
+			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.7 },
 		},
 	},
 	{
@@ -92,9 +166,7 @@ local OPTIONS = {
 		family = "batch",
 		type = "light",
 		CONSIDERATIONS = {
-			{ input = "builders", curve = "linear", from = START_BUILDERS - 1, to = START_BUILDERS + 4 },
 			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "fighters", curve = "inverse", from = 0, to = 60 },
 			{ input = "metalIncome", curve = "inverse", from = 10, to = 40, floor = 0.4 },
 		},
 	},
@@ -103,9 +175,7 @@ local OPTIONS = {
 		family = "batch",
 		type = "medium",
 		CONSIDERATIONS = {
-			{ input = "builders", curve = "linear", from = START_BUILDERS - 1, to = START_BUILDERS + 4 },
 			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "fighters", curve = "inverse", from = 0, to = 60 },
 			{ input = "metalIncome", curve = "linear", from = 5, to = 30, floor = 0.3 },
 		},
 	},
@@ -114,9 +184,7 @@ local OPTIONS = {
 		family = "batch",
 		type = "heavy",
 		CONSIDERATIONS = {
-			{ input = "builders", curve = "linear", from = START_BUILDERS - 1, to = START_BUILDERS + 4 },
 			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "fighters", curve = "inverse", from = 0, to = 60 },
 			{ input = "metalIncome", curve = "linear", from = 20, to = 60 },
 		},
 	},
@@ -125,7 +193,6 @@ local OPTIONS = {
 		family = "batch",
 		type = "antiair",
 		CONSIDERATIONS = {
-			{ input = "builders", curve = "linear", from = START_BUILDERS - 1, to = START_BUILDERS + 4 },
 			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
 			{ input = "enemyAir", curve = "linear", from = 0, to = 600 },
 		},
@@ -135,7 +202,6 @@ local OPTIONS = {
 		family = "batch",
 		type = "scout",
 		CONSIDERATIONS = {
-			{ input = "builders", curve = "linear", from = START_BUILDERS - 1, to = START_BUILDERS },
 			{ input = "scouts", curve = "inverse", from = 0, to = 3 },
 			{ input = "unscouted", curve = "linear", from = 0, to = 0.3, floor = 0.2 },
 		},
@@ -176,7 +242,10 @@ local PROFILES = {
 		mex = 0.8,
 		energy = 1,
 		storage = 0.7,
+		mstorage = 0.6,
+		converter = 0.6,
 		buildpower = 0.9,
+		radar = 0.5,
 		defence = 0.6,
 		["batch:builder"] = 1,
 		["batch:light"] = 1,
@@ -191,8 +260,11 @@ local PROFILES = {
 }
 
 --the inputs that depend on the group of the army that asks: the others are the same for the whole team
-local GROUP_INPUTS = { armyForce = true, attackRatio = true, defendRatio = true } ---@type table<string, boolean>
---the inputs in the order they are worked out: defendRatio reads baseThreat
+--(or of the lab that asks: labBuilders)
+---@type table<string, boolean>
+local GROUP_INPUTS = { armyForce = true, attackRatio = true, defendRatio = true, labBuilders = true }
+--the inputs in the order they are worked out: defendRatio reads baseThreat, storagesLeft storages, energyAhead the window
+--that armyShare moves
 local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
@@ -203,13 +275,19 @@ local INPUT_ORDER = {
 	"metalIncome",
 	"metalRatio",
 	"storages",
+	"storagesLeft",
+	"mstorages",
+	"converted",
 	"nanos",
 	"defences",
 	"builders",
 	"scouts",
 	"fighters",
 	"armyShare",
+	"energyAhead",
 	"unscouted",
+	"radarGaps",
+	"labBuilders",
 	"baseThreat",
 	"enemyAir",
 	"armyForce",
@@ -222,12 +300,15 @@ local FIGHTING = { scout = true, light = true, medium = true, heavy = true, anti
 local MINUTE = 1800 --frames
 local STATS_FRAMES = 1800 --frames between two summaries of STATS
 --a line "[SGO tactic]" when the choice of an executor changes: the first three options, their scores and the
---considerations of the first; and a summary of the inputs every STATS_FRAMES. Set it to true, the lines are in
---infolog.txt
+--considerations of the first; a summary of the inputs every STATS_FRAMES; and a line "[SGO opening]" at every event of
+--the opening and every job of its executors. Set it to true, the lines are in infolog.txt
 local STATS = false ---@type boolean
+--the executors of the opening, for its lines
+local EXECUTORS = { "commander", "builder1", "builder2", "builder3", "lab" } ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetUnitPosition = Spring.GetUnitPosition
 local mathExp = math.exp
 
 local function clamp(x)
@@ -254,6 +335,22 @@ local CURVES = {
 function TacticTM.Curve(C, x)
 	local floor = C.floor or 0
 	return floor + (1 - floor) * CURVES[C.curve](C, x)
+end
+
+--the road of the opening for a draw r from 0 to 1: each road has the part of the draws of its weight
+function TacticTM.Road(WEIGHTS, r)
+	local total = 0 ---@type number
+	for _, weight in ipairs(WEIGHTS) do
+		total = total + weight
+	end
+	local at = r * total
+	for road, weight in ipairs(WEIGHTS) do
+		if at < weight then
+			return road
+		end
+		at = at - weight
+	end
+	return #WEIGHTS
 end
 
 function TacticTM:Name()
@@ -289,14 +386,21 @@ function TacticTM:Init()
 	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
 	self.FAILED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
-	--the metal of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
+	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
+	self.SPENT_ENERGY = {} ---@type number[]
 	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
-	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
+	self.spentAll, self.spentArmy, self.spentEnergy = 0, 0, 0 ---@type number, number, number
 	self.cursor, self.oldCells, self.unscouted = 0, 0, 0 ---@type integer, integer, number
 	self.threatX, self.threatZ = nil, nil ---@type number?, number? where baseThreat is
+	self.RADARS = {} ---@type table<integer, number?> unit ID of a radar of ours, built or under way -> its reach
+	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
+	self.gapCount = 0 ---@type integer
 	self.BUILDERS = { who = "builders" } --who the line of the builders is about
 	self.nextStats = STATS_FRAMES ---@type integer
+	local wind = (Game.windMax or 0) - (Game.windMin or 0)
+	self.storageMost = STORAGE_LEAST + math.floor(wind * STORAGE_PER_WIND) ---@type integer energy storages at most
+	self:initOpening()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -311,8 +415,9 @@ function TacticTM:newRecord(OPTION, rank)
 		mode = OPTION.mode,
 		pending = OPTION.pending,
 		score = 0,
-		VALUES = {}, --consideration -> the datum
+		VALUES = {}, --consideration -> the datum (of an any or all, of the one that decides)
 		RESULTS = {}, --consideration -> what its curve gave
+		NAMES = {}, --consideration -> the input of its datum
 	}
 end
 
@@ -325,7 +430,7 @@ function TacticTM:Intents()
 	return self.INTENTS, self.intentCount
 end
 
---the intent of the family for who picks (a lab, a group; CONTEXT the group of the army), done by
+--the intent of the family for who picks (a lab, a group; CONTEXT the lab or the group, for their own inputs), done by
 --executor:Accept(record, who), that is true if it does it. The one it has, while it is not vetoed or beaten by more
 --than COMMIT; else the best one that it does. nil if none
 function TacticTM:Pick(who, family, executor, CONTEXT)
@@ -388,13 +493,32 @@ function TacticTM:Keeps(who, family, CONTEXT)
 	return true
 end
 
-function TacticTM:Release(who) --its intent is over (done or failed): the next pick is a new one
+function TacticTM:Release(who) --its intent is over (done or failed), or who is dead: the next pick is a new one
 	self.CHOSEN[who] = nil
+	if who == self.OPENING.LAB and not self.OPENING.over then
+		self:EndOpening("lab lost")
+	end
 end
 
 function TacticTM:ThreatPosition() --x, z of the most threat on the base (baseThreat), nil without any
 	self:refresh(false)
 	return self.threatX, self.threatZ
+end
+
+--x, z of the extractor or point of ours out of radar closest to x, z (radarGaps); nil if none
+function TacticTM:RadarGap(x, z)
+	self:refresh(false)
+	local GAPS = self.GAPS
+	local bestX, bestZ, least = nil, nil, math.huge ---@type number?, number?, number
+	for n = 1, self.gapCount do
+		local gapX = GAPS[2 * n - 1] --[[@as number]]
+		local gapZ = GAPS[2 * n] --[[@as number]]
+		local distance = (gapX - x) ^ 2 + (gapZ - z) ^ 2
+		if distance < least then
+			bestX, bestZ, least = gapX, gapZ, distance
+		end
+	end
+	return bestX, bestZ
 end
 
 -- the turn
@@ -407,6 +531,7 @@ function TacticTM:Update()
 	if STATS and now ~= first and now then
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
+	self:watchOpening()
 	if STATS and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeSummary()
@@ -470,20 +595,39 @@ function TacticTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT,
 	return LIST
 end
 
---the product of the curves of the considerations by the weight of the profile; the inputs of a group from CONTEXT
+--the product of the considerations by the weight of the profile; the inputs of a group or a lab from CONTEXT
 function TacticTM:score(RECORD, CONTEXT)
 	local score = self.WEIGHTS[RECORD.name] or 0
-	local VALUES, RESULTS = RECORD.VALUES, RECORD.RESULTS
+	local VALUES, RESULTS, NAMES = RECORD.VALUES, RECORD.RESULTS, RECORD.NAMES
 	for n, C in ipairs(RECORD.OPTION.CONSIDERATIONS) do
-		local value = self.VALUES[C.input]
-		if CONTEXT and GROUP_INPUTS[C.input] then
-			value = (self.INPUTS[C.input] --[[@as fun(self: table, GROUP: table): number]])(self, CONTEXT)
-		end
-		local result = TacticTM.Curve(C, value)
-		VALUES[n], RESULTS[n] = value, result
+		local result, value, input = self:Consider(C, CONTEXT)
+		VALUES[n], RESULTS[n], NAMES[n] = value, result, input
 		score = score * result
 	end
 	RECORD.score = score
+end
+
+--what a consideration gives: its curve on its input, the most of the ones of any, the product of the ones of all, with
+--its floor; and the datum and the input of the one that decides (the highest of any, the lowest of all)
+function TacticTM:Consider(C, CONTEXT)
+	local LIST = C.any or C.all
+	if not LIST then
+		local value = self.VALUES[C.input]
+		if CONTEXT and GROUP_INPUTS[C.input] then
+			value = (self.INPUTS[C.input] --[[@as fun(self: table, CONTEXT: table): number]])(self, CONTEXT)
+		end
+		return TacticTM.Curve(C, value), value, C.input
+	end
+	local product, best, bestValue, bestInput = 1, nil, 0, "-" ---@type number, number?, number, string
+	for _, SUB in ipairs(LIST) do
+		local result, value, input = self:Consider(SUB, CONTEXT)
+		product = product * result
+		if not best or (C.any and result > best or C.all and result < best) then
+			best, bestValue, bestInput = result, value, input
+		end
+	end
+	local floor = C.floor or 0
+	return floor + (1 - floor) * (C.any and best or product), bestValue, bestInput
 end
 
 local function before(a, b)
@@ -510,6 +654,287 @@ function TacticTM:chose(who, RECORD, LIST)
 		end
 	end
 	return RECORD
+end
+
+-- the opening (Openings): a road drawn at the start, its steps on events, the executors in slots
+
+---@class SgoOpening
+---@field road integer
+---@field STEPS table[]
+---@field EVENTS table<string, boolean?>
+---@field SLOT_OF table<integer, string?>
+---@field builders integer
+---@field DONE table<string, integer?>
+---@field batch integer
+---@field LAB table?
+---@field over boolean
+---@field frontX number?
+---@field frontZ number?
+
+function TacticTM:initOpening()
+	local road = Openings.FORCE_ROAD[self.teamId] or TacticTM.Road(Openings.ROAD_WEIGHTS, math.random())
+	---@type SgoOpening
+	self.OPENING = {
+		road = road,
+		STEPS = {}, --the start, then the road
+		EVENTS = { start = true }, --the ones that happened
+		SLOT_OF = {}, --unit ID of a builder of the lab -> builder1, builder2, builder3
+		builders = 0, --builders of the labs out so far
+		DONE = {}, --job -> the buildings of the opening started for it
+		batch = 0, --the batches of LAB_QUEUE asked
+		LAB = nil, --the record of LabsTM of the lab of the opening: the first one that asks
+		over = false,
+		frontX = nil, --the front point, once found
+		frontZ = nil,
+	}
+	for _, LIST in ipairs({ Openings.START, Openings.ROADS[road] }) do
+		for _, STEP in ipairs(LIST) do
+			self.OPENING.STEPS[#self.OPENING.STEPS + 1] = STEP
+		end
+	end
+	self.JOBS = {} ---@type string[] what OpeningJobs gives
+	self:openingLine("start")
+end
+
+function TacticTM:stepOf(who) --the step of the executor: the last one whose event happened; nil if none
+	local EVENTS, found = self.OPENING.EVENTS, nil ---@type table<string, boolean?>, table?
+	for _, STEP in ipairs(self.OPENING.STEPS) do
+		if STEP.who == who and EVENTS[STEP.on] then
+			found = STEP
+		end
+	end
+	return found
+end
+
+--the jobs of the opening that a builder (a BuildersB) is to try now, in order, and how many; none: the utility
+function TacticTM:OpeningJobs(builder)
+	local OPENING, JOBS, count = self.OPENING, self.JOBS, 0
+	local who = OPENING.SLOT_OF[builder.id] or builder.isCommander and "commander" or nil
+	local STEP = not OPENING.over and who and self:stepOf(who)
+	if STEP and STEP.JOBS then
+		for _, job in ipairs(STEP.JOBS) do
+			if self:wantsJob(job) then
+				count = count + 1
+				JOBS[count] = job
+			end
+		end
+	end
+	for n = #JOBS, count + 1, -1 do
+		JOBS[n] = nil
+	end
+	return JOBS, count
+end
+
+function TacticTM:OpeningSlot(builder) --builder1, builder2, builder3 or commander in the opening; nil
+	if self.OPENING.over then
+		return nil
+	end
+	return self.OPENING.SLOT_OF[builder.id] or builder.isCommander and "commander" or nil
+end
+
+local WANTS = {} ---@type table<string, fun(self: table): boolean> job -> it is wanted now
+
+local function countOf(self, kind) --the buildings of the kind of FactionLists, built and under way
+	local defID = self.ai.builderstm.DEFS[kind]
+	return defID and self.ai.buildingstm:CountOf(defID) or 0
+end
+
+function WANTS.startMex(self)
+	local buildingstm = self.ai.buildingstm
+	return buildingstm:Count("lab") == 0 and buildingstm:Count() < Openings.START_MEX
+end
+
+function WANTS.startEnergy(self)
+	return countOf(self, "solar") + countOf(self, "wind") + countOf(self, "tide") < Openings.START_ENERGY
+end
+
+function WANTS.lab(self)
+	return self.ai.buildingstm:Count("lab") == 0
+end
+
+function WANTS.energyUntilUp(self)
+	return not self.OPENING.EVENTS.energyUp
+end
+
+function WANTS.energyShort(self)
+	return self.ai.economytm:EnergyShort()
+end
+
+function WANTS.converter(self)
+	return countOf(self, "converter") < Openings.CONVERTERS and self.VALUES.energyLevel > Openings.OVERFLOW
+end
+
+function WANTS.mstorage(self)
+	return countOf(self, "mstorage") < MSTORAGE_MOST and self.VALUES.metalLevel > Openings.MSTORAGE_LEVEL
+end
+
+function WANTS.nano(self)
+	return countOf(self, "nano") == 0
+end
+
+function WANTS.assistNano(self)
+	return not self.OPENING.EVENTS.nano
+end
+
+function WANTS.llt(self)
+	return not self.OPENING.EVENTS.llt
+end
+
+local function front(self, job, most)
+	return (self.OPENING.DONE[job] or 0) < most and self:FrontPoint() ~= nil
+end
+
+function WANTS.frontMex(self)
+	return front(self, "frontMex", Openings.FRONT_MEX)
+end
+
+function WANTS.frontTower(self)
+	return front(self, "frontTower", Openings.FRONT_TOWERS)
+end
+
+function WANTS.frontRadar(self)
+	return front(self, "frontRadar", Openings.FRONT_RADARS)
+end
+
+local function always()
+	return true
+end
+WANTS.assistLab, WANTS.expand, WANTS.eco = always, always, always
+
+function TacticTM:wantsJob(job)
+	self:refresh(false)
+	local wants = WANTS[job]
+	return wants ~= nil and wants(self)
+end
+
+--x, z of the front: of the points of ControlAM contested, or on the frontier and not of the enemy, the closest to the
+--base. Kept once found; nil while there is none
+function TacticTM:FrontPoint()
+	local OPENING = self.OPENING
+	if OPENING.frontX then
+		return OPENING.frontX, OPENING.frontZ
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not baseX then
+		return
+	end
+	local least = math.huge
+	for _, POINT in ipairs(self.ai.controlam:Points()) do
+		local onFront = POINT.territory == "contested" or POINT.territory ~= "enemy" and self:onFrontier(POINT)
+		local distance = (POINT.POS.x - baseX) ^ 2 + (POINT.POS.z - baseZ) ^ 2
+		if onFront and distance < least then
+			least, OPENING.frontX, OPENING.frontZ = distance, POINT.POS.x, POINT.POS.z
+		end
+	end
+	return OPENING.frontX, OPENING.frontZ
+end
+
+function TacticTM:onFrontier(POINT) --its position on the frontier (ControlAM:Position) for some mtype
+	if not POINT.SCORES then
+		return false
+	end
+	for _, VALUES in pairs(POINT.SCORES) do
+		if (VALUES.position or 0) >= Openings.FRONT_POSITION then
+			return true
+		end
+	end
+	return false
+end
+
+--a builder of the labs is out: the first three are the builders of the opening, each its event. True if it is one:
+--then BuildersTM gives it its job before the others look again (OpeningChanged)
+function TacticTM:BuilderOut(builder)
+	local OPENING = self.OPENING
+	if OPENING.over or builder.isCommander or OPENING.SLOT_OF[builder.id] or OPENING.builders >= 3 then
+		return false
+	end
+	OPENING.builders = OPENING.builders + 1
+	local slot = "builder" .. OPENING.builders
+	OPENING.SLOT_OF[builder.id] = slot
+	OPENING.EVENTS[slot] = true
+	self:openingLine(slot)
+	return true
+end
+
+function TacticTM:OpeningBuilt(job) --a building of the opening was started for the job
+	local DONE = self.OPENING.DONE
+	DONE[job] = (DONE[job] or 0) + 1
+end
+
+--an event of the opening (lab, energyUp, nano, llt): the steps after it start, and the builders that help or wait look
+--again. The opening is over with the nano and the light laser tower
+function TacticTM:OpeningEvent(name)
+	local OPENING = self.OPENING
+	if OPENING.over or OPENING.EVENTS[name] then
+		return
+	end
+	OPENING.EVENTS[name] = true
+	if OPENING.EVENTS.nano and OPENING.EVENTS.llt then
+		OPENING.over = true
+	end
+	self:openingLine(name)
+	self.ai.builderstm:OpeningChanged()
+end
+
+function TacticTM:EndOpening(reason) --the utility decides from now on
+	local OPENING = self.OPENING
+	if OPENING.over then
+		return
+	end
+	OPENING.over = true
+	self:openingLine(reason)
+	self.ai.builderstm:OpeningChanged()
+end
+
+function TacticTM:OpeningOver()
+	return self.OPENING.over
+end
+
+--the next batch of LAB_QUEUE for the lab, if it is the lab of the opening: the first that executor:Accept(BATCH, rec)
+--takes, with type and size; nil when the queue is done, and then the utility
+function TacticTM:OpeningBatch(rec, executor)
+	local OPENING = self.OPENING
+	OPENING.LAB = OPENING.LAB or rec
+	if OPENING.over or OPENING.LAB ~= rec then
+		return nil
+	end
+	local QUEUE = Openings.LAB_QUEUE
+	while OPENING.batch < #QUEUE do
+		OPENING.batch = OPENING.batch + 1
+		local BATCH = QUEUE[OPENING.batch]
+		if executor:Accept(BATCH, rec) then
+			self:jobLine("lab", rec.id, "batch:" .. BATCH.type .. "x" .. BATCH.size)
+			return BATCH
+		end
+	end
+end
+
+--the lab (a record of LabsTM) is to wait: the lab of the opening, while the nano is wanted and a builder makes it or it is
+--under way, always or with the metal under LAB_OFF_METAL as its step says
+function TacticTM:LabWait(rec)
+	local OPENING = self.OPENING
+	if OPENING.over or OPENING.LAB ~= rec then
+		return false
+	end
+	local STEP = self:stepOf("lab")
+	local mode = STEP and STEP.wait
+	if mode ~= "always" and mode ~= "poor" or OPENING.EVENTS.nano then
+		return false
+	end
+	local _, pending = self.ai.buildingstm:CountOf(self.ai.builderstm.DEFS.nano or 0)
+	if pending == 0 and self.ai.builderstm:Doing("nano") == 0 then
+		return false
+	end
+	self:refresh(false)
+	return mode == "always" or self.VALUES.metalLevel < Openings.LAB_OFF_METAL
+end
+
+function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab
+	local OPENING = self.OPENING
+	local up = OPENING.EVENTS.lab and not OPENING.EVENTS.energyUp
+	if up and not OPENING.over and self.VALUES.energyFlow >= Openings.ENERGY_UP then
+		self:OpeningEvent("energyUp")
+	end
 end
 
 -- the inputs: one small function each, a number
@@ -568,21 +993,35 @@ function INPUTS.metalRatio(self) --metal produced over spent in the last minute,
 	return self.ai.economytm:MetalRatio(1) or 0
 end
 
-local function buildings(self, kind) --of the building of FactionLists, built and under way
-	local defID = self.ai.builderstm.DEFS[kind]
-	return defID and self.ai.buildingstm:CountOf(defID) or 0
+function INPUTS.storages(self)
+	return countOf(self, "storage")
 end
 
-function INPUTS.storages(self)
-	return buildings(self, "storage")
+function INPUTS.storagesLeft(self) --the energy storages that may still be built
+	return self.storageMost - self.VALUES.storages
+end
+
+function INPUTS.mstorages(self)
+	return countOf(self, "mstorage")
+end
+
+--the part of the energy income that the converters turn into metal, with one more; huge without income
+function INPUTS.converted(self)
+	local defID = self.ai.builderstm.DEFS.converter
+	local UNIT = defID and self.ai.armygm.DEFS[defID]
+	local income = self.ai.economytm:Now("energy", "income")
+	if not UNIT or income <= 0 then
+		return math.huge
+	end
+	return (self.ai.buildingstm:CountOf(defID) + 1) * (UNIT.energyConv or 0) / income
 end
 
 function INPUTS.nanos(self)
-	return buildings(self, "nano")
+	return countOf(self, "nano")
 end
 
 function INPUTS.defences(self)
-	return buildings(self, "llt")
+	return countOf(self, "llt")
 end
 
 local function units(self, typeName) --of the type, alive, in a lab or ordered
@@ -614,17 +1053,90 @@ function INPUTS.armyShare(self)
 		local n = self.spentFirst
 		self.spentAll = self.spentAll - self.SPENT_METAL[n]
 		self.spentArmy = self.spentArmy - (self.SPENT_ARMY[n] and self.SPENT_METAL[n] or 0)
-		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = nil, nil, nil
+		self.spentEnergy = self.spentEnergy - self.SPENT_ENERGY[n]
+		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n], self.SPENT_ENERGY[n] = nil, nil, nil, nil
 		self.spentFirst = n + 1
 	end
 	if self.spentFirst > self.spentLast then
-		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy = 1, 0, 0, 0
+		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy, self.spentEnergy = 1, 0, 0, 0, 0
 	end
 	return self.spentAll > 0 and self.spentArmy / self.spentAll or ARMY_SHARE
 end
 
+--the energy income over the energy that the metal income spends, at the energy a metal of what was finished in the last
+--ARMY_MINUTES (ENERGY_PER_METAL before anything): under 1, the energy is short before it is asked
+function INPUTS.energyAhead(self)
+	local economytm = self.ai.economytm
+	local perMetal = self.spentAll > 0 and self.spentEnergy / self.spentAll or ENERGY_PER_METAL
+	local spent, income = economytm:Now("metal", "income") * perMetal, economytm:Now("energy", "income")
+	if spent <= 0 then
+		return income > 0 and 2 or 1
+	end
+	return income / spent
+end
+
 function INPUTS.unscouted(self) --the part of the cells not seen for OLD frames, at the last round of look
 	return self.unscouted
+end
+
+--a radar of ours, built or under way, reaches x, z
+local function inRadar(self, x, z)
+	for unitID, reach in pairs(self.RADARS) do
+		local radarX, _, radarZ = spGetUnitPosition(unitID)
+		if radarX and (radarX - x) ^ 2 + (radarZ - z) ^ 2 <= reach * reach then
+			return true
+		end
+	end
+	return false
+end
+
+local function addGap(self, x, z)
+	if not inRadar(self, x, z) then
+		local GAPS, n = self.GAPS, self.gapCount + 1
+		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
+	end
+end
+
+--our extractors and the points of ControlAM ours or contested that no radar of ours reaches: their places in GAPS
+function INPUTS.radarGaps(self)
+	self.gapCount = 0
+	local buildingstm = self.ai.buildingstm
+	for k = 1, buildingstm:SpotCount() do
+		local x, z = buildingstm:Extractor(k)
+		if x then
+			addGap(self, x, z)
+		end
+	end
+	for _, POINT in ipairs(self.ai.controlam:Points()) do
+		if POINT.territory == "ours" or POINT.territory == "contested" then
+			addGap(self, POINT.POS.x, POINT.POS.z)
+		end
+	end
+	return self.gapCount
+end
+
+--the builders of the mobility and level of the ones of the lab, alive or ordered, minus the ones wanted: the units that
+--fight of the same mobility and level over K_T1 (level 1) or K_T2, between BUILDERS_MIN and BUILDERS_MAX. Without a lab
+--that asks, of the lab that lacks the most; 0 without a lab, or for a lab that makes no builder
+function INPUTS.labBuilders(self, rec)
+	local labstm = self.ai.labstm
+	if rec then
+		local kind, level = labstm:KindOf(rec)
+		if not kind then
+			return 0
+		end
+		local wanted = labstm:Fighters(kind) / (level <= 1 and K_T1 or K_T2)
+		wanted = math.min(math.max(wanted, BUILDERS_MIN), BUILDERS_MAX)
+		return labstm:Builders(kind) - wanted
+	end
+	local least = nil ---@type number?
+	for _, LAB in pairs(labstm:Labs()) do
+		if LAB.ready then
+			local gap = INPUTS.labBuilders(self, LAB)
+			least = least and math.min(least, gap) or gap
+		end
+	end
+	return least or 0
 end
 
 --the most threat on a point of ours or contested of ControlAM, or on the middle of the base for our builder; and where
@@ -671,7 +1183,18 @@ end
 
 TacticTM.INPUTS = INPUTS
 
--- the events: the metal of the units finished
+-- the events: the metal and the energy of the units finished, the radars
+
+function TacticTM:UnitCreated(unit, unitDefId, teamId)
+	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
+	if teamId == self.teamId and UNIT and UNIT.isImmobile and (UNIT.radarDistance or 0) >= RADAR_LEAST then
+		self.RADARS[unit:ID()] = UNIT.radarDistance
+	end
+end
+
+function TacticTM:UnitDead(unit)
+	self.RADARS[unit:ID()] = nil
+end
 
 function TacticTM:UnitBuilt(_, unitDefId, teamId)
 	if teamId ~= self.teamId then
@@ -685,16 +1208,19 @@ function TacticTM:UnitBuilt(_, unitDefId, teamId)
 	local n = self.spentLast + 1
 	local typeName = self.ai.lotsgm:TypeOf(unitDefId)
 	local army = typeName ~= nil and FIGHTING[typeName] == true
+	local energy = UNIT and UNIT.energyCost or 0
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
+	self.SPENT_ENERGY[n] = energy
 	self.spentLast = n
 	self.spentAll = self.spentAll + metal
 	self.spentArmy = self.spentArmy + (army and metal or 0)
+	self.spentEnergy = self.spentEnergy + energy
 end
 
 -- the stats
 
 --"[SGO tactic] team=1 frame=900 who=lab:600 chose=batch:light top=batch:light:0.62,batch:builder:0.40,...
---why=builders:5>1.00,armyShare:0.31>0.95,...": the considerations of the first of LIST (of family, if given)
+--why=armyShare:0.31>0.95,...": the considerations of the first of LIST (of family, if given)
 function TacticTM:writeLine(who, RECORD, LIST, family)
 	local TOP, first = {}, RECORD
 	for n = #LIST, 1, -1 do
@@ -710,8 +1236,8 @@ function TacticTM:writeLine(who, RECORD, LIST, family)
 		end
 	end
 	local WHY = {}
-	for n, C in ipairs(first.OPTION.CONSIDERATIONS) do
-		WHY[n] = string.format("%s:%.2f>%.2f", C.input, first.VALUES[n], first.RESULTS[n])
+	for n = 1, #first.OPTION.CONSIDERATIONS do
+		WHY[n] = string.format("%s:%.2f>%.2f", first.NAMES[n], first.VALUES[n], first.RESULTS[n])
 	end
 	Spring.Echo(
 		string.format(
@@ -731,7 +1257,8 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	Spring.Echo(
 		string.format(
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f builders=%d fighters=%d scouts=%d nanos=%d"
-				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f",
+				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
+				.. " energy_ahead=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
@@ -744,7 +1271,64 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			VALUES.baseThreat,
 			VALUES.unscouted,
 			VALUES.metalLevel,
-			VALUES.energyLevel
+			VALUES.energyLevel,
+			VALUES.energyAhead,
+			VALUES.labBuilders,
+			VALUES.radarGaps,
+			VALUES.storages,
+			VALUES.mstorages,
+			math.min(VALUES.converted, 99)
 		)
 	)
+end
+
+--"[SGO opening] team=1 road=2 frame=900 event=builder1 commander=frontMex+frontTower builder1=energyShort+assistLab
+--builder2=- builder3=- lab=never/1": the program of every executor after an event (- none: the utility)
+function TacticTM:openingLine(event)
+	if not STATS then
+		return
+	end
+	local OPENING, PARTS = self.OPENING, {}
+	for n, who in ipairs(EXECUTORS) do
+		local STEP = not OPENING.over and self:stepOf(who)
+		local program = "-"
+		if STEP and who == "lab" then
+			program = STEP.wait .. "/" .. OPENING.batch
+		elseif STEP and STEP.JOBS then
+			program = table.concat(STEP.JOBS, "+")
+		end
+		PARTS[n] = who .. "=" .. program
+	end
+	Spring.Echo(
+		string.format(
+			"[SGO opening] team=%d road=%d frame=%d event=%s over=%s %s",
+			self.teamId,
+			OPENING.road,
+			spGetGameFrame(),
+			event,
+			tostring(OPENING.over),
+			table.concat(PARTS, " ")
+		)
+	)
+end
+
+function TacticTM:jobLine(who, unitID, job) --what an executor of the opening does
+	if not STATS then
+		return
+	end
+	Spring.Echo(
+		string.format(
+			"[SGO opening] team=%d road=%d frame=%d who=%s unit=%d job=%s",
+			self.teamId,
+			self.OPENING.road,
+			spGetGameFrame(),
+			who,
+			unitID,
+			job
+		)
+	)
+end
+
+function TacticTM:OpeningLine(builder, job) --for BuildersTM: a builder of the opening took a job
+	self:jobLine(self:OpeningSlot(builder) or "-", builder.id, job)
 end

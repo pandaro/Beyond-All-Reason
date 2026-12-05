@@ -10,6 +10,10 @@
 ---@field wind string the wind generator, instead of the solar on a windy map
 ---@field storage string the energy storage
 ---@field nano string the nano turret, that the builders build
+---@field tide string the tidal generator, in the water: only the commander builds it
+---@field mstorage string the metal storage
+---@field converter string the energy converter, that turns energy into metal
+---@field radar string the radar tower
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -23,6 +27,10 @@ FactionLists = {
 		wind = "armwin",
 		storage = "armestor",
 		nano = "armnanotc",
+		tide = "armtide",
+		mstorage = "armmstor",
+		converter = "armmakr",
+		radar = "armrad",
 	},
 	cor = {
 		commander = "corcom",
@@ -34,6 +42,10 @@ FactionLists = {
 		wind = "corwin",
 		storage = "corestor",
 		nano = "cornanotc",
+		tide = "cortide",
+		mstorage = "cormstor",
+		converter = "cormakr",
+		radar = "corrad",
 	},
 	leg = {
 		commander = "legcom",
@@ -45,5 +57,9 @@ FactionLists = {
 		wind = "legwin",
 		storage = "legestor",
 		nano = "legnanotc",
+		tide = "legtide",
+		mstorage = "legmstor",
+		converter = "legeconv",
+		radar = "legrad",
 	},
 }

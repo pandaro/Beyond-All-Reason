@@ -103,6 +103,7 @@ describe("SGO TacticTM", function()
 			assert.are.equal("energy", names()[1])
 			assert.is_true(intent("mex").score > 0)
 			world.energy = 1000
+			world.flows.energy.income, world.flows.energy.pull = 100, 50
 			turnAt(16 * 30) -- the short average of EconomyTM has only the full readings
 			assert.are.equal("mex", names()[1])
 			assert.is_true(intent("energy").score < intent("mex").score)
@@ -118,23 +119,266 @@ describe("SGO TacticTM", function()
 		end)
 	end)
 
-	describe("the start", function()
-		it("is START_BUILDERS builders of the labs: no lot that fights, and no scout, before them", function()
-			local function builderAt(unitID)
-				SgoTeam.place(world, unitID, "armck", 1).beingBuilt = true
-				SgoTeam.created(world, unitID)
-			end
-			builderAt(31)
-			builderAt(32)
+	-- the score of the option with the inputs of a turn at frame 0 and the ones of VALUES instead
+	local function scoreWith(name, VALUES)
+		turnAt(0)
+		for input, value in pairs(VALUES) do
+			tactictm.VALUES[input] = value
+		end
+		local RECORD = intent(name)
+		tactictm:score(RECORD, nil)
+		return RECORD.score
+	end
+
+	describe("a consideration of more", function()
+		local A = { input = "energyLevel", curve = "linear", from = 0, to = 1 }
+		local B = { input = "metalLevel", curve = "linear", from = 0, to = 1 }
+
+		before_each(function()
 			turnAt(0)
-			for _, name in ipairs({ "batch:light", "batch:medium", "batch:scout" }) do
-				assert.are.equal(0, intent(name).score)
+			tactictm.VALUES.energyLevel, tactictm.VALUES.metalLevel = 0.5, 0.8
+		end)
+
+		it("any is the most of them, with its floor, and says the input of the most", function()
+			local result, value, input = tactictm:Consider({ any = { A, B }, floor = 0.2 })
+			assert.is_near(0.2 + 0.8 * 0.8, result, 1e-9)
+			assert.are.equal(0.8, value)
+			assert.are.equal("metalLevel", input)
+		end)
+
+		it("all is the product of them, and says the input of the least", function()
+			local result, value, input = tactictm:Consider({ all = { A, B } })
+			assert.is_near(0.4, result, 1e-9)
+			assert.are.equal(0.5, value)
+			assert.are.equal("energyLevel", input)
+		end)
+	end)
+
+	describe("the energy", function()
+		local FINE = {
+			energyLevel = 0.8,
+			energyFlow = 1.5,
+			energyIncome = 100,
+			energyAhead = 1.5,
+			energyTrend = 0.3,
+			metalLevel = 0.6,
+		}
+
+		local function scoreOf(input, value)
+			local VALUES = {}
+			for name, fine in pairs(FINE) do
+				VALUES[name] = fine
 			end
+			if input then
+				VALUES[input] = value
+			end
+			return scoreWith("energy", VALUES)
+		end
+
+		it("is not wanted while the level, the flow, the income and what is ahead are all fine", function()
+			assert.are.equal(0, scoreOf())
+		end)
+
+		it("is wanted by any of them alone: the level under half, the flow under 1, the income under 30-40", function()
+			assert.is_true(scoreOf("energyLevel", 0.3) > 0)
+			assert.is_true(scoreOf("energyFlow", 0.9) > 0)
+			assert.is_true(scoreOf("energyIncome", 20) > 0)
+			assert.is_true(scoreOf("energyAhead", 0.8) > 0)
+		end)
+
+		it("is not wanted over an income of 3000", function()
+			assert.is_true(scoreWith("energy", { energyLevel = 0.1, energyIncome = 2000 }) > 0)
+			assert.are.equal(0, scoreWith("energy", { energyLevel = 0.1, energyIncome = 3000 }))
+		end)
+	end)
+
+	describe("the storages and the converters", function()
+		it("a metal storage is wanted with the metal high and its income over 20, whatever the energy", function()
+			local VALUES = { metalLevel = 0.9, metalIncome = 30, mstorages = 0, energyLevel = 0, energyIncome = 0 }
+			assert.is_true(scoreWith("mstorage", VALUES) > 0)
+			VALUES.mstorages = 1
+			assert.are.equal(0, scoreWith("mstorage", VALUES))
+			VALUES.mstorages, VALUES.metalIncome = 0, 10
+			assert.are.equal(0, scoreWith("mstorage", VALUES))
+		end)
+
+		it("a converter is wanted with the energy overflowing, and not over 80% of the energy converted", function()
+			local VALUES = { energyFlow = 1.5, energyLevel = 1, energyIncome = 800, converted = 0.5 }
+			assert.is_true(scoreWith("converter", VALUES) > 0)
+			VALUES.converted = 0.8
+			assert.are.equal(0, scoreWith("converter", VALUES))
+			VALUES.converted, VALUES.energyFlow = 0.5, 1.1
+			assert.are.equal(0, scoreWith("converter", VALUES))
+		end)
+
+		it("the part converted is the energy of the converters, with the next one, over the income", function()
+			world.ai.buildingstm.CountOf = function(_, defID)
+				return defID == ids.armmakr and 2 or 0
+			end
+			world.flows.energy.income = 700
+			turnAt(0)
+			assert.is_near(3 * 70 / 700, tactictm.VALUES.converted, 1e-9)
+		end)
+
+		it("energy storages are wanted up to one, and one more for every 10 of spread of the wind", function()
+			assert.are.equal(1, tactictm.storageMost) -- wind 0-3
+			world = SgoTeam.new(SPOTS)
+			world.env.Game.windMin, world.env.Game.windMax = 0, 25
+			SgoTeam.load(world)
+			assert.are.equal(3, world.ai.tactictm.storageMost)
+		end)
+	end)
+
+	describe("the builders of a lab", function()
+		local fighters, builders, level ---@type number, number, integer
+		local LAB = { ready = true }
+
+		before_each(function()
+			fighters, builders, level = 0, 0, 1
+			world.ai.labstm = {
+				KindOf = function()
+					return "bot" .. level, level
+				end,
+				Fighters = function()
+					return fighters
+				end,
+				Builders = function()
+					return builders
+				end,
+				Labs = function()
+					return { LAB }
+				end,
+				Alive = function()
+					return 0
+				end,
+				Queued = function()
+					return 0
+				end,
+			}
+		end)
+
+		local function gap()
+			return tactictm.INPUTS.labBuilders(tactictm, LAB)
+		end
+
+		it("are the fighters of its kind over K_T1, at least one", function()
+			assert.are.equal(-1, gap())
+			fighters = 20
+			assert.are.equal(-4, gap())
+			builders = 6
+			assert.are.equal(2, gap())
+		end)
+
+		it("are seven at most", function()
+			fighters, builders = 100, 5
+			assert.are.equal(-2, gap())
+		end)
+
+		it("are the fighters over K_T2 for a lab of level 2", function()
+			fighters, level = 21, 2
+			assert.are.equal(-3, gap())
+		end)
+
+		it("without a lab that asks, are the ones of the ready lab", function()
+			fighters = 10
+			assert.are.equal(-2, tactictm.INPUTS.labBuilders(tactictm, nil))
+			LAB.ready = false
+			assert.are.equal(0, tactictm.INPUTS.labBuilders(tactictm, nil))
+			LAB.ready = true
+		end)
+
+		it("make the lab want a builder under the ones wanted, and none at them or over", function()
+			turnAt(0)
+			fighters = 10
+			tactictm:score(intent("batch:builder"), LAB)
 			assert.is_true(intent("batch:builder").score > 0)
-			builderAt(33)
-			turnAt(1)
-			assert.is_true(intent("batch:light").score > 0)
-			assert.is_true(intent("batch:scout").score > 0)
+			builders = 2
+			tactictm:score(intent("batch:builder"), LAB)
+			assert.are.equal(0, intent("batch:builder").score)
+		end)
+	end)
+
+	describe("the road of the opening", function()
+		it("is drawn with the weights of the roads, never one of weight 0", function()
+			local Road = world.env.TacticTM.Road
+			assert.are.equal(1, Road({ 1, 1, 1 }, 0))
+			assert.are.equal(2, Road({ 1, 1, 1 }, 0.34))
+			assert.are.equal(3, Road({ 1, 1, 1 }, 0.99))
+			assert.are.equal(1, Road({ 1, 0, 3 }, 0.2))
+			assert.are.equal(3, Road({ 1, 0, 3 }, 0.25))
+			assert.are.equal(2, Road({ 0, 1, 0 }, 0))
+			assert.are.equal(2, Road({ 0, 1, 0 }, 0.99))
+		end)
+
+		it("is the one of FORCE_ROAD for the team", function()
+			for road = 1, 3 do
+				world = SgoTeam.new(SPOTS)
+				world.road = road
+				SgoTeam.load(world)
+				assert.are.equal(road, world.ai.tactictm.OPENING.road)
+			end
+		end)
+	end)
+
+	describe("the opening", function()
+		local OPENING ---@type table
+		local nanos ---@type integer
+
+		local function open(road)
+			world = SgoTeam.new(SPOTS)
+			world.road, world.opening = road, true
+			SgoTeam.load(world)
+			tactictm = world.ai.tactictm
+			OPENING = tactictm.OPENING
+			nanos = 0
+			world.ai.builderstm.Doing = function(_, job)
+				return job == "nano" and nanos or 0
+			end
+		end
+
+		it("is over when the nano and the light laser tower are finished, in any order", function()
+			open(1)
+			tactictm:OpeningEvent("llt")
+			assert.is_false(tactictm:OpeningOver())
+			tactictm:OpeningEvent("nano")
+			assert.is_true(tactictm:OpeningOver())
+		end)
+
+		it("is over when its lab is let go", function()
+			open(2)
+			local LAB = {}
+			OPENING.LAB = LAB
+			tactictm:Release({})
+			assert.is_false(tactictm:OpeningOver())
+			tactictm:Release(LAB)
+			assert.is_true(tactictm:OpeningOver())
+		end)
+
+		it("makes the lab wait while the nano is made, on road 3", function()
+			open(3)
+			local LAB = {}
+			OPENING.LAB = LAB
+			assert.is_false(tactictm:LabWait(LAB)) -- wait never at the start
+			OPENING.EVENTS.builder1 = true
+			assert.is_false(tactictm:LabWait(LAB)) -- no nano under way
+			nanos = 1
+			assert.is_true(tactictm:LabWait(LAB))
+			assert.is_false(tactictm:LabWait({}))
+			OPENING.EVENTS.nano = true
+			assert.is_false(tactictm:LabWait(LAB))
+		end)
+
+		it("makes the lab wait while the nano is made only with the metal low, on road 1", function()
+			open(1)
+			local LAB = {}
+			OPENING.LAB = LAB
+			OPENING.EVENTS.builder1, OPENING.EVENTS.builder2 = true, true
+			nanos = 1
+			turnAt(0)
+			tactictm.VALUES.metalLevel = 0.5
+			assert.is_false(tactictm:LabWait(LAB))
+			tactictm.VALUES.metalLevel = 0.1
+			assert.is_true(tactictm:LabWait(LAB))
 		end)
 	end)
 
@@ -167,17 +411,17 @@ describe("SGO TacticTM", function()
 			assert.are.equal(0.5, share(30 + 3 * MINUTE)) -- and all
 		end)
 
-		it("over its target makes the labs want builders, under it units that fight", function()
+		it("over its target makes the labs want fewer units that fight", function()
 			for _ = 1, 5 do
 				finished("armck", 10)
 			end
 			turnAt(20)
-			assert.is_true(intent("batch:light").score > intent("batch:builder").score)
+			local under = intent("batch:light").score
 			for _ = 1, 20 do
 				finished("armpw", 30)
 			end
 			turnAt(40)
-			assert.is_true(intent("batch:builder").score > intent("batch:light").score)
+			assert.is_true(intent("batch:light").score < under)
 		end)
 	end)
 
@@ -283,8 +527,8 @@ describe("SGO TacticTM", function()
 			local INTENTS = tactictm:Intents()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[3], INTENTS, nil)
 			assert.matches(
-				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=batch:builder top=mex:0.80,army:hold:0.50,"
-					.. "batch:builder:0.26 why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00$",
+				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.80,batch:light:0.60,energy:0.51"
+					.. " why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00$",
 				world.echoes[#world.echoes]
 			)
 		end)
