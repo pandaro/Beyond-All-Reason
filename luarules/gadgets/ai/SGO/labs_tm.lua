@@ -1,17 +1,19 @@
---what the labs of the team make: in batches (units of one type, ordered together), the type an intent of TacticTM. The
---next batch is asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when
---its unit goes in. All from events: the units that go in and come out of the labs, the units that die, the labs
---themselves (LabsB)
+--what the labs of the team make: in batches (units of one type, ordered together), the type an intent of TacticTM, or
+--the queue of the opening for its lab. The next batch is asked when the second last unit of the batch comes out, so
+--that a lab does not stop; a batch of one when its unit goes in. All from events: the units that go in and come out of
+--the labs, the units that die, the labs themselves (LabsB). A lab waits (the WAIT of the engine) when TacticTM says so
 LabsTM = class(Module)
 
 --the units of a batch of each type (scout and antiair are to be tried)
-local BATCH = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 1, antiair = 3 } ---@type table<string, integer>
+---@type table<string, integer>
+local BATCH_SIZE = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 1, antiair = 3 }
 local PICK_RICH = 0.5 --TEMPORARY, see pick: part of the metal storage over which the team is rich
-local FIGHTING = { "scout", "light", "medium", "heavy", "antiair" } ---@type string[] the types that count as fighting
-local BUILDERS_MOST = 20 --builders, alive or in a lab or ordered, over which none is asked
-local COMBAT_MOST = 60 --units that fight, alive or in a lab or ordered, over which none is asked
+---@type table<string, boolean> the types that count as fighting
+local FIGHTING = { scout = true, light = true, medium = true, heavy = true, antiair = true }
 local RETRY_FRAMES = 300 --frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --frames for an order to reach a lab: an idle lab sooner than this is the one before the order
+--frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
+local WAIT_GRACE = 90
 local STATS_FRAMES = 1800 --frames between two lines of STATS
 --a line "[SGO labs]" every STATS_FRAMES with what the labs of the team did: set it to true, the lines are in
 --infolog.txt. They come with the events, so there is none while nothing happens
@@ -19,6 +21,7 @@ local STATS = false ---@type boolean
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
+local spGetFactoryCommands = Spring.GetFactoryCommands
 
 function LabsTM:Name()
 	return "LabsTM"
@@ -41,14 +44,27 @@ function LabsTM:Init()
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	self.COUNT = {} ---@type table<string, number> the units of each type, alive or in a lab
 	self.QUEUED = {} ---@type table<string, number> the units of each type ordered, not in a lab yet
+	--the kinds: the mobility and the level of a unit (kindOfDef), for the builders that a lab wants
+	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a type
+	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
+	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
 	--for STATS: what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.nextRetry = RETRY_FRAMES ---@type integer
 	---@type table<string, number>
-	self.counts =
-		{ idle = 0, expected = 0, inFlight = 0, lost = 0, first = 0, stalls = 0, stallFrames = 0, stallMax = 0 }
+	self.counts = {
+		idle = 0,
+		expected = 0,
+		inFlight = 0,
+		lost = 0,
+		first = 0,
+		stalls = 0,
+		stallFrames = 0,
+		stallMax = 0,
+		waits = 0,
+	}
 	for _, TYPE in ipairs(LotsGM.TYPES) do
 		self.COUNT[TYPE.name], self.QUEUED[TYPE.name] = 0, 0
 		self.ORDERED[TYPE.name], self.OUT[TYPE.name] = 0, 0
@@ -60,12 +76,39 @@ end
 function LabsTM:seed() --the units of the team that are there when the AI starts
 	local lotsgm = self.ai.lotsgm
 	for _, unitID in ipairs(Spring.GetTeamUnits(self.teamId) or {}) do
-		local typeName = lotsgm:TypeOf(Spring.GetUnitDefID(unitID))
+		local defId = Spring.GetUnitDefID(unitID)
+		local typeName = lotsgm:TypeOf(defId)
 		if typeName then
-			self.OF[unitID] = typeName
-			self.COUNT[typeName] = self.COUNT[typeName] + 1
+			self:count(unitID, defId, typeName, 1)
 		end
 	end
+end
+
+--the unit of the type is there (change 1) or not any more (-1): its type and its kind
+function LabsTM:count(unitID, defId, typeName, change)
+	local kind = change > 0 and self:kindOfDef(defId) or self.KIND_OF[unitID]
+	self.OF[unitID] = change > 0 and typeName or nil
+	self.KIND_OF[unitID] = change > 0 and kind or nil
+	self.COUNT[typeName] = self.COUNT[typeName] + change
+	local KINDS = typeName == "builder" and self.BUILDERS or FIGHTING[typeName] and self.FIGHTERS
+	if KINDS and kind then
+		KINDS[kind] = (KINDS[kind] or 0) + change
+	end
+end
+
+local KIND_NAMES = {} ---@type table<string, table<integer, string>> mtype -> level -> kind, made once
+--the kind of a unit: its mobility and its level (the whole part of its tech level, 1 for the ones under 2); and the level
+function LabsTM:kindOfDef(defId)
+	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
+	if not UNIT then
+		return nil, 1
+	end
+	local level = math.max(1, math.floor(UNIT.techLevel or 1))
+	local mtype = UNIT.mtype or "-"
+	local NAMES = KIND_NAMES[mtype] or {}
+	KIND_NAMES[mtype] = NAMES
+	NAMES[level] = NAMES[level] or mtype .. level
+	return NAMES[level], level
 end
 
 function LabsTM:Alive(typeName) --the units of the type, alive or in a lab
@@ -76,12 +119,70 @@ function LabsTM:Queued(typeName) --the units of the type ordered, not in a lab y
 	return self.QUEUED[typeName] or 0
 end
 
---the labs that had nothing to ask try again now and then: the intents of TacticTM change
+function LabsTM:Labs() --lab unit ID -> its record (ready: built): do not change them
+	return self.LABS
+end
+
+--the kind of the builders of the lab (of the cheapest that it makes) and its level; nil if it makes none
+function LabsTM:KindOf(rec)
+	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, "builder")
+	if not CANDIDATES or #CANDIDATES == 0 then
+		return nil, 1
+	end
+	return self:kindOfDef(CANDIDATES[1])
+end
+
+function LabsTM:Fighters(kind) --the units that fight of the kind, alive or in a lab
+	return self.FIGHTERS[kind] or 0
+end
+
+function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, and the ones ordered to the labs
+	local count = self.BUILDERS[kind] or 0
+	for _, rec in pairs(self.LABS) do
+		for _, batch in ipairs(rec.BATCHES) do
+			if batch.type == "builder" and self:kindOfDef(batch.defId) == kind then
+				count = count + batch.size - batch.entered
+			end
+		end
+	end
+	return count
+end
+
+--the labs that had nothing to ask try again now and then: the intents of TacticTM change. And they wait or not
 function LabsTM:Update()
 	local frame = spGetGameFrame()
 	if frame >= self.nextRetry then
 		self.nextRetry = frame + RETRY_FRAMES
 		self:retry()
+	end
+	for _, rec in pairs(self.LABS) do
+		if rec.ready then
+			self:hold(rec, frame)
+		end
+	end
+end
+
+--the lab waits as TacticTM wants: WAIT is a switch of the engine, so it is sent only when the head of the queue is not
+--as wanted, and never while another is on its way. An empty queue makes nothing: it is not made to wait
+function LabsTM:hold(rec, frame)
+	local wanted = self.ai.tactictm:LabWait(rec)
+	if not wanted and not rec.waits and rec.waitFrom == nil then
+		return
+	end
+	local COMMANDS = spGetFactoryCommands(rec.id, 1)
+	local HEAD = COMMANDS and COMMANDS[1]
+	local waits = HEAD ~= nil and HEAD.id == CMD.WAIT
+	if rec.waitFrom ~= nil then
+		if waits == rec.waitFrom and frame - rec.waitFrame <= WAIT_GRACE then
+			return
+		end
+		rec.waitFrom = nil
+	end
+	rec.waits = waits
+	if waits ~= wanted and HEAD then
+		rec.waitFrom, rec.waitFrame = waits, frame
+		self.counts.waits = self.counts.waits + 1
+		rec.b:Wait()
 	end
 end
 
@@ -99,6 +200,9 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		orderFrame = -ORDER_GRACE, --when the last batch was ordered
 		stallFrom = nil, --when a batch was ordered to a lab with none: until its first unit goes in
 		started = false, --its first batch is in
+		waits = false, --the head of its queue was a WAIT, when last looked at
+		waitFrom = nil, --a WAIT on its way: what waits was when it was sent
+		waitFrame = 0, --when
 		who = "lab:" .. behaviour.id, --for the lines of TacticTM
 	}
 end
@@ -155,26 +259,22 @@ function LabsTM:clear(rec) --no batch in the lab
 	end
 end
 
---the type of the next batch of the lab, nil if there is none to ask: the intent that TacticTM picks for it
+--the type of the next batch of the lab, nil if there is none to ask, and its size if it is not the one of BATCH_SIZE: of
+--the queue of the opening, else the intent that TacticTM picks for it
 function LabsTM:nextBatch(rec)
-	local INTENT = self.ai.tactictm:Pick(rec, "batch", self)
-	return INTENT and INTENT.type
+	local tactictm = self.ai.tactictm
+	local BATCH = tactictm:OpeningBatch(rec, self)
+	if BATCH then
+		return BATCH.type, BATCH.size
+	end
+	local INTENT = tactictm:Pick(rec, "batch", self, rec)
+	return INTENT and INTENT.type, nil
 end
 
---the lab takes the batch intent of TacticTM if it makes its type and the team has fewer than the most of it: true if so
+--the lab takes a batch (an intent of TacticTM, or of the opening) if it makes its type: true if so
 function LabsTM:Accept(INTENT, rec)
-	local typeName = INTENT.type
-	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, typeName)
-	if not CANDIDATES or #CANDIDATES == 0 then
-		return false
-	elseif typeName == "builder" then
-		return self.COUNT.builder + self.QUEUED.builder < BUILDERS_MOST
-	end
-	local fighting = 0 ---@type number
-	for _, name in ipairs(FIGHTING) do
-		fighting = fighting + self.COUNT[name] + self.QUEUED[name]
-	end
-	return fighting < COMBAT_MOST
+	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, INTENT.type)
+	return CANDIDATES ~= nil and #CANDIDATES > 0
 end
 
 --TEMPORARY, until the ideas for the choice of a unit (not hp, speed, range or damage): of what the lab builds of the type,
@@ -194,9 +294,9 @@ end
 
 --ask the next batch of the lab and order it; false, and the lab is expected to stop, if there is none
 function LabsTM:ask(rec)
-	local typeName = self:nextBatch(rec)
+	local typeName, size = self:nextBatch(rec)
+	size = size or typeName and BATCH_SIZE[typeName]
 	local defId = typeName and self:pick(rec, typeName)
-	local size = typeName and BATCH[typeName]
 	if not typeName or not defId or not size then
 		if not rec.nothing then
 			rec.nothing = true
@@ -252,8 +352,7 @@ function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	local unitID = unit:ID()
 	local typeName = self.ai.lotsgm:TypeOf(unitDefId)
 	if typeName then
-		self.OF[unitID] = typeName
-		self.COUNT[typeName] = self.COUNT[typeName] + 1
+		self:count(unitID, unitDefId, typeName, 1)
 	end
 	local rec = builderId and self.LABS[builderId]
 	if rec then
@@ -306,8 +405,7 @@ function LabsTM:UnitDead(unit)
 	local unitID = unit:ID()
 	local typeName = self.OF[unitID]
 	if typeName then
-		self.OF[unitID] = nil
-		self.COUNT[typeName] = self.COUNT[typeName] - 1
+		self:count(unitID, nil, typeName, -1)
 	end
 	local batch = self.MADE[unitID] --dead in a lab: it counts as out
 	if batch then
@@ -366,6 +464,18 @@ function LabsTM:perType(VALUES) --"builder=1 rez=0 ...", the types in order
 	return table.concat(parts, ",")
 end
 
+function LabsTM:perKind() --"bot1=3/12,...": builders alive or ordered over units that fight, of every kind of a lab
+	local parts = {}
+	for _, rec in pairs(self.LABS) do
+		local kind = self:KindOf(rec)
+		if kind then
+			parts[#parts + 1] = string.format("%s=%d/%d", kind, self:Builders(kind), self:Fighters(kind))
+		end
+	end
+	table.sort(parts)
+	return #parts > 0 and table.concat(parts, ",") or "none"
+end
+
 function LabsTM:writeStats(frame)
 	local labs, counts = 0, self.counts
 	for _, rec in pairs(self.LABS) do
@@ -374,7 +484,7 @@ function LabsTM:writeStats(frame)
 	Spring.Echo(
 		string.format(
 			"[SGO labs] team=%d frame=%d labs=%d asked=%s out=%s alive=%s first=%d stalls=%d stall_frames=%d"
-				.. " stall_max=%d idle=%d expected=%d in_flight=%d lost=%d",
+				.. " stall_max=%d idle=%d expected=%d in_flight=%d lost=%d waits=%d kinds=%s",
 			self.teamId,
 			frame,
 			labs,
@@ -388,7 +498,9 @@ function LabsTM:writeStats(frame)
 			counts.idle,
 			counts.expected,
 			counts.inFlight,
-			counts.lost
+			counts.lost,
+			counts.waits,
+			self:perKind()
 		)
 	)
 end

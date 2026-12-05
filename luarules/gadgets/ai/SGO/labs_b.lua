@@ -34,6 +34,7 @@ function LabsB:Init()
 	--the arrays of the orders, used again: the commands of a batch are the same unit def
 	self.COMMANDS = {} ---@type integer[]
 	self.RALLY_PARAMS = { 0, 0, 0 } ---@type number[]
+	self.WAIT_PARAMS = {} ---@type number[]
 	self:SetPriority(PRIORITY)
 	self.ai.labstm:Add(self)
 	if not spGetUnitIsBeingBuilt(self.id) then --a lab that was there when the AI started
@@ -69,6 +70,11 @@ function LabsB:Order(defID, size)
 		COMMANDS[n] = -defID
 	end
 	self.game:GiveOrder(self.id, COMMANDS, nil, nil, "2-1")
+end
+
+--the WAIT of the engine, a switch: the lab stops if it goes, goes on if it was stopped
+function LabsB:Wait()
+	self.game:GiveOrder(self.id, CMD.WAIT, self.WAIT_PARAMS, 0, "1-1")
 end
 
 -- the events of its unit
