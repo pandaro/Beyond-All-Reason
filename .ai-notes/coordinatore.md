@@ -118,8 +118,8 @@ Aggiornata il 5 dicembre 2026 (durante T51). Sotto: la tabella dei compiti, poi 
 | T48 | `EconomyTM` (media, storico, trend) |
 | T49 | `EconomyTM:Needs`, costruttori mai fermi, nano a PATROL, posti extra |
 | T50 | `AttackTM`, `AttackB` (esercito semplice) |
-| T51 | `TacticTM` utility AI e intenti: **in esecuzione** (Opus 5.5 high), non pushare note finché l'utente non dice «fatto» |
-| T52 | le aperture: bozza sotto, da copiare in `handoff.md` dopo la verifica di T51 |
+| T51 | `TacticTM` utility AI e intenti: verificato |
+| T52 | le aperture: bozza sotto, **pronta da copiare in `handoff.md`** dopo le domande all'utente (sotto «Passaggio del 5 dicembre») |
 
 Dopo T52: `StrategyAM`; poi dati delle unità nelle considerazioni (dps di `ArmyGM`, hp, gittata, velocità); poi T2 e grande progetto, `AttackTM` a più gruppi, taratura contro avversari più forti.
 
@@ -197,3 +197,12 @@ Dopo T52: `StrategyAM`; poi dati delle unità nelle considerazioni (dps di `Army
 ## 7. Documento di progetto: come modificarlo
 
 Si usa lo strumento dei documenti di claude.ai (prima `guide` con `topic.index`, poi `read` per cercare un blocco con `{"kind":"search","text":"…"}`, poi `update` con `engine: "prose"`). Gli appunti dell'utente vanno vicino a quelli esistenti (stato della Roadmap, sezione garbage collection, decisione sullo scheduler). Dopo modifiche importanti si riesporta il documento in markdown in `.ai-notes/proposta-architettura.md`. Una decisione cambiata va scritta come «Decisione del <data> (utente)» accanto al testo vecchio, che resta come storia.
+
+## 8. Passaggio del 5 dicembre 2026 (sera)
+
+- **Stato**: T27–T51 verificati su `sgo1` (ultimo push 390f0e19 + compattazione). Nessun esecutore al lavoro.
+- **Note compattate**: `coordinatore.md` e `handoff.md` contengono solo lo stato vivo; il testo integrale è in `coordinatore-archivio.md` e `handoff-archivio.md` (da leggere solo con `grep`).
+- **Prossimo passo**: T52 (aperture, Opus 5.5 high). Prima di copiarlo in `handoff.md` chiedere all'utente: (1) i problemi aperti di T51 (stallo d'energia ai minuti 7–10, nessuna `defence` perché `base_threat` è 0, nessuno scout per `cor`/`leg`, metallo in eccesso dal minuto 11, `army:hold`) vanno in T52 o in un compito a parte (proposta: in T52 solo energia e costruttori); (2) la regola dei costruttori dell'utente (sezione 5, «Costruttori, regola dell'utente») va in T52 e toglie `BUILDERS_MOST`, `START_BUILDERS` e le curve 4..20.
+- **Dopo T52**: `StrategyAM` (prima la lista degli eventi con l'utente), poi dati delle unità nelle considerazioni (dps di `ArmyGM`), T2, `AttackTM` a più gruppi.
+- **Risparmio di token (utente)**: risposte corte; domande in un solo blocco; verifica a strati (risultati + `git diff --stat`, diff completi solo se i numeri insospettiscono); non suggerire cambi di modello a metà discussione (ogni `/model` perde la cache).
+- **Comando del debug**: `/luarules sgodebug [<modulo> [on|off]]`.
