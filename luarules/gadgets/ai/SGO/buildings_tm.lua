@@ -14,6 +14,10 @@ local LAB_REACH = 2 --cells around the start where the lab goes when the nucleus
 local MIX_REACH = 1 --cells around the lab where a cell of the role mix may open (single buildings of any footprint)
 local NANO_REACH = 1 --cells around the lab where a cell of nano turrets may open
 local NANO_PER_CELL = 16 --nano turrets at most in a cell of the role nano
+--cells around a point where a cell of the role may open, and where its cells opened count, for PlaceNear: the role
+--outpost holds the buildings out of the base (radars, towers near the front)
+local NEAR_REACH = { outpost = 1 } ---@type table<string, integer>
+local OUT_OF_BASE = { mix = true, outpost = true } ---@type table<string, boolean> roles not in the middle of the base
 local ROLE_LIMIT = { nano = NANO_PER_CELL } ---@type table<string, integer> the own places used of a cell of the role
 local EXTRA_ROLE = "mix" --the role of PlacesGM whose places a building takes in a cell of another building
 local BASE_MEX_REACH = 600 --elmos from the start: the extractors there are the commander's, the energy goes near them
@@ -155,11 +159,17 @@ function BuildingsTM:Place(role, defID, builderID, UNIT)
 end
 
 --the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra
---place there), or else of the cell, among the ones that may open, that has the closest one
+--place there), or else of the cell, among the ones that may open, that has the closest one. For a role of NEAR_REACH,
+--only the cells near x, z
 function BuildingsTM:PlaceNear(role, defID, builderID, UNIT, x, z)
 	local OPEN, CELLS, count = self.OPEN, self.NEAR_CELLS, 0
+	local reach = NEAR_REACH[role]
+	local grid = self.ai.gridgm
+	local X, Z = grid:IndexToGrid(grid:RawPosToIndex(x, z) or 1)
 	for _, i in ipairs(OPEN.LIST) do
-		if OPEN:Get(i).role == role then
+		local cellX, cellZ = grid:IndexToGrid(i)
+		local near = not reach or math.abs(cellX - X) <= reach and math.abs(cellZ - Z) <= reach
+		if near and OPEN:Get(i).role == role then
 			count = count + 1
 			CELLS[count] = i
 		end
@@ -207,7 +217,8 @@ function BuildingsTM:CountOf(defID)
 	return total, pending
 end
 
---x, z in the middle of the buildings of the base: the ones on the own places of our cells but the role mix, and our
+--x, z in the middle of the buildings of the base: the ones on the own places of our cells but the roles out of the base
+--(OUT_OF_BASE), and our
 --extractors near the start; the start if none. nil without a start
 function BuildingsTM:BaseCentre()
 	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
@@ -217,7 +228,7 @@ function BuildingsTM:BaseCentre()
 	local x, z, count = 0, 0, 0
 	for _, i in ipairs(self.OPEN.LIST) do
 		local CELL = self.OPEN:Get(i)
-		if CELL.role ~= "mix" then
+		if not OUT_OF_BASE[CELL.role] then
 			for n = 1, CELL.base do
 				if CELL.STATE[n] > 0 then
 					x, z, count = x + CELL.PLACES[2 * n - 1], z + CELL.PLACES[2 * n], count + 1
@@ -265,6 +276,16 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 		OUT[n] = nil
 	end
 	return count
+end
+
+function BuildingsTM:SpotCount() --the metal spots, the ones of Extractor
+	return #self.SPOTS
+end
+
+function BuildingsTM:Extractor(k) --x, z of the spot k if an extractor of ours is on it, built or under way; nil if not
+	if self.SPOT_STATE[k] > 0 then
+		return self:SpotAt(k)
+	end
 end
 
 function BuildingsTM:SpotAt(k) --x, z of the spot k
@@ -530,7 +551,7 @@ end
 --of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none
 function BuildingsTM:openNear(role, defID, UNIT, x, z)
 	local best, least = nil, math.huge ---@type integer?, number
-	for k = 1, self:candidates(role) do
+	for k = 1, self:candidates(role, x, z) do
 		local i = self.CANDIDATES[k] --[[@as integer]]
 		if self:canOpen(i, role, defID, UNIT) then
 			local PLACES = self.ai.placesgm:Places(role, defID, i)
@@ -597,11 +618,15 @@ function BuildingsTM:bestCandidate(role, defID, UNIT)
 end
 
 --the cells around the start, and the lab for the energy, in CANDIDATES; for the roles mix and nano around the lab, or
---the start without a lab; how many
-function BuildingsTM:candidates(role)
+--the start without a lab; for a role of NEAR_REACH around x, z; how many
+function BuildingsTM:candidates(role, x, z)
 	local start = self.ai.ecoam:StartOf(self.teamId)
 	local count = 0
-	if role == "mix" then
+	local near = NEAR_REACH[role] and x and self.ai.gridgm:RawPosToIndex(x, z)
+	if near then
+		count = self:addArea(near, NEAR_REACH[role], count)
+		start = nil
+	elseif role == "mix" then
 		count = self:aroundLab(MIX_REACH, count)
 	elseif role == "nano" then
 		count = self:aroundLab(NANO_REACH, count)
@@ -914,8 +939,14 @@ end
 
 local COLOURS = Toolbox.COLOURS
 ---@type table<string, string>
-local ROLE_COLOURS =
-	{ lab = "whiteGlass", solar = "yellowGlass", wind = "blueGlass", nano = "aquaGlass", mix = "redGlass" }
+local ROLE_COLOURS = {
+	lab = "whiteGlass",
+	solar = "yellowGlass",
+	wind = "blueGlass",
+	nano = "aquaGlass",
+	mix = "redGlass",
+	outpost = "purpleGlass",
+}
 
 function BuildingsTM:DrawDebug()
 	if not self.drawDebug then
