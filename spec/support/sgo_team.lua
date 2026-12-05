@@ -1,11 +1,11 @@
--- A team AI of SGO to run BuildingsTM, BuildersTM, BuildersB, LabsTM and LabsB (and LotsGM) on: 4 x 3 cells of the
--- real GridGM, flat and all buildable, invented units of Armada, and fakes of the modules they ask (BuildGM, MapGM,
--- EcoAM, ThreatAM, TerritoryAM, PathGM). Everything runs in an environment of its own, so no global of the suite
--- changes.
+-- A team AI of SGO to run BuildingsTM, EconomyTM, TacticTM, BuildersTM, BuildersB, LabsTM and LabsB (and LotsGM) on:
+-- 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the modules they ask
+-- (BuildGM, MapGM, EcoAM, ThreatAM, TerritoryAM, PathGM, ControlAM, ScoutedAM, BlobsAM; LotsGM, LabsTM and AttackTM
+-- until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
-local TEAM_MODULES = { "buildingstm", "builderstm", "labstm" } -- the modules that hear the events of the units
+local TEAM_MODULES = { "buildingstm", "builderstm", "labstm", "tactictm" } -- the modules that hear the events of units
 local SQUARE = 8
 
 local SgoTeam = {
@@ -32,7 +32,7 @@ local UNITS = {
 		metalCost = 110,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmex", "armsolar", "armwin", "armestor", "armnanotc" },
+		BUILDS = { "armmex", "armsolar", "armwin", "armestor", "armnanotc", "armllt" },
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
 	{ name = "armsolar", category = "energy", isImmobile = true, xsize = 10, zsize = 10 },
@@ -278,6 +278,43 @@ local function newAI(world)
 			return false
 		end,
 	}
+	ai.controlam = {
+		Points = function()
+			return {}
+		end,
+	}
+	ai.scoutedam = {
+		Age = function()
+			return 0
+		end,
+	}
+	ai.blobsam = {
+		Blobs = function()
+			return {}
+		end,
+	}
+	-- no types, no lab and no army until loadLabs and loadAttack
+	ai.lotsgm = {
+		TypeOf = function()
+			return nil
+		end,
+	}
+	ai.labstm = {
+		Alive = function()
+			return 0
+		end,
+		Queued = function()
+			return 0
+		end,
+	}
+	ai.attacktm = {
+		Force = function()
+			return 0
+		end,
+		BestRatio = function()
+			return math.huge
+		end,
+	}
 	ai.pathgm = {
 		-- straight, or by the waypoints of world.paths["x z"]
 		Path = function(_, _, _, _, _, x2, z2, OUT)
@@ -406,7 +443,7 @@ function SgoTeam.new(spots)
 	return world
 end
 
--- PlacesGM, BuildingsTM, EconomyTM and BuildersTM, with their Init done on the world as it is
+-- PlacesGM, BuildingsTM, EconomyTM, TacticTM and BuildersTM, with their Init done on the world as it is
 function SgoTeam.load(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/places_gm.lua")
@@ -415,10 +452,11 @@ function SgoTeam.load(world)
 	placesgm:Init()
 	env.VFS.Include(ROOT .. "SGO/buildings_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/economy_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
-	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "BuildersTM" }) do
+	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "TacticTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
@@ -495,18 +533,21 @@ function SgoTeam.created(world, unitID, builderID)
 	local unit = world.units[unitID]
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
 	for _, name in ipairs(TEAM_MODULES) do
-		if world.ai[name] then
-			world.ai[name]:UnitCreated(engineUnit, world.ids[unit.name], unit.team, builderID)
+		local module = world.ai[name]
+		if module and module.UnitCreated then -- as the framework: only the modules that want the event (not the fakes)
+			module:UnitCreated(engineUnit, world.ids[unit.name], unit.team, builderID)
 		end
 	end
 end
 
 function SgoTeam.finished(world, unitID)
-	world.units[unitID].beingBuilt = nil
+	local unit = world.units[unitID]
+	unit.beingBuilt = nil
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
 	for _, name in ipairs(TEAM_MODULES) do
-		if world.ai[name] then
-			world.ai[name]:UnitBuilt(engineUnit)
+		local module = world.ai[name]
+		if module and module.UnitBuilt then -- as the framework: only the modules that want the event (not the fakes)
+			module:UnitBuilt(engineUnit, world.ids[unit.name], unit.team)
 		end
 	end
 end
@@ -514,8 +555,9 @@ end
 function SgoTeam.dead(world, unitID)
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
 	for _, name in ipairs(TEAM_MODULES) do
-		if world.ai[name] then
-			world.ai[name]:UnitDead(engineUnit)
+		local module = world.ai[name]
+		if module and module.UnitDead then -- as the framework: only the modules that want the event (not the fakes)
+			module:UnitDead(engineUnit)
 		end
 	end
 	world.units[unitID] = nil
