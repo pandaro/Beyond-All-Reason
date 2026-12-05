@@ -25,7 +25,13 @@ local BUILDPOWER_METAL = 0.1 --part of the metal storage over which the average 
 local BUILDPOWER_RATIO = 1.1 --and metal produced over spent in the last BUILDPOWER_MINUTES of the history over which
 local BUILDPOWER_MINUTES = 1
 local BUILDPOWER_ENERGY = 0.5 --and part of the energy storage over which the average level is enough for it
-local WIND_AVERAGE = 7.5 --average wind of the map over which the energy is wind generators, else solars
+--which energy: FIRST_SOLARS solars, then wind generators if the average wind of the map is over WIND_AVERAGE, else
+--solars; wind generators from the start over WIND_EARLY. Tidal generators in the water, for a builder that makes them, if
+--the tides of the map (Game.tidal) are TIDAL_LEAST or more
+local WIND_AVERAGE = 7.5
+local WIND_EARLY = 12
+local FIRST_SOLARS = 2
+local TIDAL_LEAST = 15
 local STATS_TREND = "income" --the field whose trends the line of STATS writes, with the level's
 --a line "[SGO economy]" for every entry of the history, with the short average, the trends, the needs and the need of
 --each builder: set it to true, the lines are in infolog.txt
@@ -104,8 +110,8 @@ function EconomyTM:Init()
 	self.needCount = 0 ---@type integer
 	self.needsMade = false ---@type boolean
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
-	local wind = VFS.Include("common/wind_functions.lua").getAverageWind() ---@type number
-	self.energyKind = wind > WIND_AVERAGE and "wind" or "solar" ---@type string
+	self.wind = VFS.Include("common/wind_functions.lua").getAverageWind() ---@type number
+	self.tidal = Game.tidal or 0 ---@type number
 	self:EchoDebug("EconomyTM STOP")
 end
 
@@ -154,8 +160,19 @@ function EconomyTM:Idle() --the builders of the team without a job
 	return self.ai.builderstm:Waiting()
 end
 
-function EconomyTM:EnergyKind() --what makes the energy of the team: solar or wind, the same for the whole game
-	return self.energyKind
+--what makes the energy of the team on land now: solar or wind (FIRST_SOLARS, WIND_AVERAGE, WIND_EARLY)
+function EconomyTM:EnergyKind()
+	if self.wind > WIND_EARLY then
+		return "wind"
+	elseif self.wind <= WIND_AVERAGE then
+		return "solar"
+	end
+	local solar = self:defOf("solar")
+	return (solar and self.ai.buildingstm:CountOf(solar) or 0) < FIRST_SOLARS and "solar" or "wind"
+end
+
+function EconomyTM:Tidal() --the tides are enough for tidal generators, where the water is
+	return self.tidal >= TIDAL_LEAST
 end
 
 --the needs of the economy now, the highest priority first, and how many: records with kind, job (what builds it:
@@ -449,7 +466,7 @@ function EconomyTM:needStats() --"needs=energyShort:90,mex:80 ratio=1.25 builder
 	local ratio = self:MetalRatio(BUILDPOWER_MINUTES)
 	return string.format(
 		"energy_kind=%s needs=%s ratio=%s builders=%s",
-		self.energyKind,
+		self:EnergyKind(),
 		count > 0 and table.concat(parts, ",") or "none",
 		ratio and string.format("%.2f", ratio) or "-",
 		self.ai.builderstm:NeedStats()

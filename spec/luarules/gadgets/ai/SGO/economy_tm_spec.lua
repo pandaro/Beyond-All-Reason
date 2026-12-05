@@ -284,16 +284,39 @@ describe("SGO EconomyTM", function()
 			assert.is_near(5.5, economytm:MetalRatio(2), 1e-9)
 		end)
 
-		it("are wind generators on a map whose average wind is over 7.5, else solars", function()
+		it("are solars on a map whose average wind is up to 7.5", function()
 			assert.are.equal("solar", economytm:EnergyKind()) -- wind 0-3: 3.0 on average
 			load(function()
 				world.env.Game.windMin, world.env.Game.windMax = 0, 10 -- 7.5
 			end)
 			assert.are.equal("solar", economytm:EnergyKind())
+		end)
+
+		it("are two solars first and then wind generators over 7.5, wind generators at once over 12", function()
 			load(function()
 				world.env.Game.windMin, world.env.Game.windMax = 3, 10 -- 7.6
 			end)
+			assert.are.equal("solar", economytm:EnergyKind())
+			local solars = 0
+			world.ai.buildingstm.CountOf = function(_, defID)
+				return defID == world.ids.armsolar and solars or 0
+			end
+			solars = 1
+			assert.are.equal("solar", economytm:EnergyKind())
+			solars = 2
 			assert.are.equal("wind", economytm:EnergyKind())
+			load(function()
+				world.env.Game.windMin, world.env.Game.windMax = 10, 20
+			end)
+			assert.are.equal("wind", economytm:EnergyKind())
+		end)
+
+		it("have tidal generators where the tides are 15 or more", function()
+			assert.is_false(economytm:Tidal())
+			load(function()
+				world.env.Game.tidal = 15
+			end)
+			assert.is_true(economytm:Tidal())
 		end)
 	end)
 
