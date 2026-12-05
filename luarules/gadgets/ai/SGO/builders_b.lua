@@ -43,7 +43,7 @@ end
 
 function BuildersB:Clear() --no job
 	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist
-	self.need = nil ---@type string? why: the kind of the need of EconomyTM, help or starter
+	self.need = nil ---@type string? why: the name of the intent of TacticTM, help or starter
 	self.helping = false ---@type boolean it helps because it has no need to do
 	self.key = nil ---@type integer? the place that BuildingsTM promised it
 	self.defID = nil ---@type integer? what it builds

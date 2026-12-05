@@ -1,13 +1,13 @@
 shard_include("faction_lists")
 
 --who builds and where each builder goes: the builders of the team, the job of each, the constructions they help. A free
---builder takes the first need of EconomyTM that it can do; with none, it helps the lab or a construction
+--builder takes the first intent to build of TacticTM that it can do; with none, it helps the lab or a construction
 BuildersTM = class(Module)
 
---TEMPORARY, until TacticTM: the lab is the first thing of the commander after a few extractors, built or under way; fewer
+--TEMPORARY, until the openings: the lab is the first thing of the commander after a few extractors, built or under way; fewer
 --if it has no more near the start
 local LAB_AFTER_MEX = 3
---TEMPORARY, until TacticTM: the commander starts the base (starter). It makes the lab, then helps it, with a solar
+--TEMPORARY, until the openings: the commander starts the base (starter). It makes the lab, then helps it, with a solar
 --when the energy is short (EconomyTM); after the first builder of the lab, a light laser tower in the base, the last
 --thing: then it is a builder as the others
 local STARTER_RECHECK = 450 --frames on the lab before the energy may take it away again: the short average sees a solar
@@ -15,13 +15,10 @@ local COMMANDER_REACH = 600 --elmos from the start where the starter takes extra
 local COMMANDER_ASSIST_REACH = 1024 --elmos from the start where the starter helps a construction
 local LAB_NANOS = 1 --nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
 local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
---TEMPORARY, until TacticTM: the builders the team may want at most, one more each time the buildpower is due and no nano
---turret has a place
-local BUILDERS_MOST = 20
---TEMPORARY: elmos from the middle of the base beyond which a builder leaves the needs of the base (energy, storage,
---buildpower) to a builder within them, if there is one: else the walk back takes minutes
+--TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
+--buildpower, defence) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500
-local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the needs again
+local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
 local ORDER_GRACE = 30 --frames for an order to reach a builder: later, without its command, the order failed
 local RETRIES = 2 --builders without a job that look for one again in a turn
@@ -89,7 +86,6 @@ function BuildersTM:Init()
 		labFrames = 0,
 		solars = 0,
 		idleLines = 0,
-		moreBuilders = 0,
 		leftHelp = 0,
 	}
 	self:checkLists()
@@ -220,7 +216,7 @@ function BuildersTM:IdleLine(builder, reason)
 	)
 end
 
-function BuildersTM:NeedStats() --"12:mex,13:help": the need of every builder, for the line of EconomyTM
+function BuildersTM:NeedStats() --"12:mex,13:help": the intent of every builder, for the line of EconomyTM
 	local parts = {}
 	for n, builder in ipairs(self.LIST) do
 		parts[n] = builder.id .. ":" .. (builder.waiting and "idle" or builder.need or "-")
@@ -240,10 +236,10 @@ function BuildersTM:release(builder) --the place it has, if no building is there
 	builder:Clear()
 end
 
---the job of a free builder: the starter's own jobs, else the first need it can do, else help. With nothing, it waits:
+--the job of a free builder: the starter's own jobs, else the first intent it can do, else help. With nothing, it waits:
 --written once, and the turns look for a job again
 function BuildersTM:assign(builder)
-	if self.FACTION and (builder.starter and self:starterJob(builder) or self:needJob(builder)) then
+	if self.FACTION and (builder.starter and self:starterJob(builder) or self:intentJob(builder)) then
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
 		return
@@ -251,16 +247,18 @@ function BuildersTM:assign(builder)
 	local wasWaiting = builder.waiting
 	builder:Wait()
 	if not wasWaiting then
-		local _, count = self.ai.economytm:Needs()
 		self:IdleLine(
 			builder,
-			string.format("nothing to do: %d needs, none it can do; no lab making, no construction, no builder", count)
+			string.format(
+				"nothing to do: %d intents to build, none it can do; no lab making, no construction, no builder",
+				self:buildIntents()
+			)
 		)
 	end
 end
 
---TEMPORARY, until TacticTM: the starter with the lab started or finished does its own jobs (starterWanted); without the
---lab, the lab when it is due, else the needs as the others (near the start: spotsFor)
+--TEMPORARY, until the openings: the starter with the lab started or finished does its own jobs (starterWanted); without the
+--lab, the lab when it is due, else the intents as the others (near the start: spotsFor)
 function BuildersTM:starterJob(builder)
 	local buildingstm = self.ai.buildingstm
 	if buildingstm:Count("lab") == 0 then
@@ -301,19 +299,28 @@ function BuildersTM:starterWanted(builder, energy)
 	return count + 1
 end
 
---the first need of EconomyTM that the builder can do, taken: true if so. Far from the base, the extractors only, if a
---builder is near the base
-function BuildersTM:needJob(builder)
-	local NEEDS, count = self.ai.economytm:Needs()
+--the first intent to build of TacticTM that the builder can do, taken: true if so. Far from the base, the extractors
+--only, if a builder is near the base
+function BuildersTM:intentJob(builder)
+	local INTENTS, count = self.ai.tactictm:Intents()
 	local far = self:farFromBase(builder)
 	for n = 1, count do
-		local NEED = NEEDS[n]
-		if (not far or NEED.job == "mex") and self:tryNeed(builder, NEED) then
-			builder.need = NEED.kind
+		local INTENT = INTENTS[n]
+		if INTENT.family == "build" and (not far or INTENT.job == "mex") and self:tryIntent(builder, INTENT) then
+			builder.need = INTENT.name
 			return true
 		end
 	end
 	return false
+end
+
+function BuildersTM:buildIntents() --the intents to build of TacticTM with a score over 0
+	local INTENTS, count = self.ai.tactictm:Intents()
+	local builds = 0
+	for n = 1, count do
+		builds = builds + (INTENTS[n].family == "build" and 1 or 0)
+	end
+	return builds
 end
 
 --the builder is beyond BASE_REACH from the middle of the base, and another builder is within it
@@ -333,19 +340,22 @@ function BuildersTM:farFromBase(builder)
 	return false
 end
 
---a need done by the builder, if it builds its building, fewer than its pending are under way, and there is a place for
---it: true if so. energy: the solar or the wind generator of EconomyTM; storage: near the middle of the base
-function BuildersTM:tryNeed(builder, NEED)
-	local job = NEED.job
+--an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
+--for it: true if so. energy: the solar or the wind generator of EconomyTM; storage: near the middle of the base;
+--defence: a light laser tower in the base, on the side of the threat
+function BuildersTM:tryIntent(builder, INTENT)
+	local job = INTENT.job
 	if job == "mex" then
 		return self:tryMex(builder)
 	elseif job == "buildpower" then
-		return self:tryBuildpower(builder, NEED)
+		return self:tryBuildpower(builder, INTENT)
 	end
-	local kind = job == "energy" and self.ai.economytm:EnergyKind() or job
+	local kind = job == "energy" and self.ai.economytm:EnergyKind() or job == "defence" and "llt" or job
 	local defID = self.DEFS[kind]
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, NEED) then
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
+	elseif kind == "llt" then
+		return self:tryDefence(builder, defID)
 	elseif kind == "storage" then
 		return self:tryNear(builder, kind, "mix", defID)
 	end
@@ -368,16 +378,16 @@ function BuildersTM:builds(builder, defID) --the builder has defID in its build 
 	return CAN[defID] == true
 end
 
-function BuildersTM:underWay(defID, NEED) --the buildings of defID not finished are as many as the need allows
+function BuildersTM:underWay(defID, INTENT) --the buildings of defID not finished are as many as the intent allows
 	local _, pending = self.ai.buildingstm:CountOf(defID)
-	return NEED.pending ~= nil and pending >= NEED.pending
+	return INTENT.pending ~= nil and pending >= INTENT.pending
 end
 
---more buildpower: a nano turret in the cell of the lab, else in a cell of the role nano, close to the lab. With no place,
---one more builder from the lab (LabsTM), up to BUILDERS_MOST
-function BuildersTM:tryBuildpower(builder, NEED)
+--more buildpower: a nano turret in the cell of the lab, else in a cell of the role nano, close to the lab. The builders
+--of the lab are an intent of their own (TacticTM)
+function BuildersTM:tryBuildpower(builder, INTENT)
 	local defID = self.DEFS.nano
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, NEED) then
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
@@ -396,11 +406,24 @@ function BuildersTM:tryBuildpower(builder, NEED)
 		builder:Build("nano", key, defID, placeX, placeZ)
 		return true
 	end
-	local labstm = self.ai.labstm ---@type table?
-	if labstm and labstm:MoreBuilders(BUILDERS_MOST) then
-		self.counts.moreBuilders = self.counts.moreBuilders + 1
-	end
 	return false
+end
+
+--a light laser tower in a cell of the role mix, on the free place closest to the most threat on the base (TacticTM)
+function BuildersTM:tryDefence(builder, defID)
+	local x, z = self.ai.tactictm:ThreatPosition()
+	if not x then
+		x, z = self.ai.buildingstm:BaseCentre()
+	end
+	if not x or not z then
+		return false
+	end
+	local key, placeX, placeZ = self.ai.buildingstm:PlaceNear("mix", defID, builder.id, builder.UNIT, x, z)
+	if not key then
+		return false
+	end
+	builder:Build("llt", key, defID, placeX, placeZ)
+	return true
 end
 
 function BuildersTM:labPosition() --x, z of a lab of ours, finished or under way; nil if none
@@ -592,9 +615,9 @@ function BuildersTM:roadLength(builder, x, z, toX, toZ) --elmos along the path o
 	return length
 end
 
---with no need it can do: the lab of ours that makes something, else the construction of ours closest by road, else the
+--with no intent it can do: the lab of ours that makes something, else the construction of ours closest by road, else the
 --builder of ours closest by road that goes to build something (it helps when the building starts); that it reaches.
---Guarded, so that the order does not end with the building (the next job comes from its events). It looks at the needs
+--Guarded, so that the order does not end with the building (the next job comes from its events). It looks at the intents
 --again every HELP_RECHECK frames
 function BuildersTM:tryHelp(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -711,10 +734,10 @@ function BuildersTM:Update()
 	end
 end
 
---a builder that helps takes a need that it can do now, else it goes on helping
+--a builder that helps takes an intent that it can do now, else it goes on helping
 function BuildersTM:recheck(builder, frame)
 	builder.checkFrame = frame
-	if builder.starter and self:starterJob(builder) or self:needJob(builder) then
+	if builder.starter and self:starterJob(builder) or self:intentJob(builder) then
 		self.counts.leftHelp = self.counts.leftHelp + 1
 	end
 end
@@ -833,7 +856,7 @@ function BuildersTM:starterLine(builder, step) --with STATS, a line at each step
 	)
 end
 
---"mex=3,help=2": how many builders are on each need (help, starter), in the order they come
+--"mex=3,help=2": how many builders are on each intent (help, starter), in the order they come
 function BuildersTM:onNeeds()
 	local COUNTS, ORDER = {}, {}
 	for _, builder in ipairs(self.LIST) do
@@ -877,7 +900,7 @@ function BuildersTM:writeStats(frame)
 	Spring.Echo(
 		string.format(
 			"[SGO builders] team=%d frame=%d side=%s lab=%s mex=%d+%d solar=%s wind=%s storage=%s nano=%s llt=%s"
-				.. " builders=%d working=%d waiting=%d helping=%d on=%s idle_lines=%d left_help=%d more_builders=%d"
+				.. " builders=%d working=%d waiting=%d helping=%d on=%s idle_lines=%d left_help=%d"
 				.. " idle=%d in_flight=%d failed=%d stalled=%d exits=%d floods=%d skipped=%d flood_ms=%.3f paths=%d"
 				.. " path_ms=%.3f road_differs=%d trapped=%s",
 			self.teamId,
@@ -898,7 +921,6 @@ function BuildersTM:writeStats(frame)
 			self:onNeeds(),
 			counts.idleLines,
 			counts.leftHelp,
-			counts.moreBuilders,
 			counts.idle,
 			counts.inFlight,
 			counts.failed,

@@ -59,10 +59,11 @@ describe("SGO BuildersTM and BuildersB", function()
 		end
 	end
 
-	-- a turn of EconomyTM at the frame: the needs again
+	-- a turn of EconomyTM and of TacticTM at the frame: the intents again
 	local function needsAt(frame)
 		world.frame = frame
 		world.ai.economytm:Update()
+		world.ai.tactictm:Update()
 	end
 
 	-- two solars promised to other builders: the energy is not short, there are two under way
@@ -101,7 +102,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
-	describe("the needs", function()
+	describe("the intents of TacticTM", function()
 		it("are taken in order: the first one the builder can do", function()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
@@ -112,15 +113,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			spotsTaken()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
-			assert.are.equal("energyGrow", builder.need)
+			assert.are.equal("energy", builder.need)
 		end)
 
 		it("are energy first when it is short, while fewer than two of it are under way", function()
-			world.energy = 200
+			world.energy, world.metal = 200, 600 -- the metal is there, the energy is not
 			needsAt(0)
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
-			assert.are.equal("energyShort", builder.need)
+			assert.are.equal("energy", builder.need)
 			commander:OwnerBuilt() -- the second one
 			assert.are.same({ -ids.armsolar }, { (orderOf(10)) })
 			SgoTeam.place(world, 21, "armck", cell(3, 3))
@@ -150,7 +151,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			spotsTaken()
 			far:OwnerBuilt()
 			assert.are_not.equal(-ids.armsolar, (orderOf(21)))
-			assert.are_not.equal("energyGrow", far.need)
+			assert.are_not.equal("energy", far.need)
 		end)
 
 		it("of the base are taken by a builder far from it when no builder is near it", function()
@@ -159,7 +160,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			spotsTaken()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
-			assert.are.equal("energyGrow", builder.need)
+			assert.are.equal("energy", builder.need)
 		end)
 
 		it("make the first energy storage in a cell of the role mix", function()
@@ -170,6 +171,23 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armestor }, { (orderOf(20)) })
 			assert.are.equal("storage", builder.need)
 			assert.are.equal("mix", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
+		end)
+
+		it("make a light laser tower in a cell of the role mix, on the side of the threat on the base", function()
+			local POINTS = { { POS = { x = 900, z = 400 }, threat = 300, territory = "ours" } }
+			world.ai.controlam = {
+				Points = function()
+					return POINTS
+				end,
+			}
+			spotsTaken()
+			needsAt(0)
+			builder:OwnerBuilt()
+			assert.are.equal(-ids.armllt, (orderOf(20)))
+			assert.are.equal("defence", builder.need)
+			local i = math.floor(builder.key / 256)
+			assert.are.equal("mix", buildingstm.OPEN:Get(i).role)
+			assert.are.equal(cell(4, 2), i) -- of the cells around the start, the one of the point
 		end)
 
 		describe("of buildpower", function()
@@ -199,36 +217,25 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("nano", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 			end)
 
-			it("make one nano turret at a time", function()
+			it("make two nano turrets at a time", function()
 				builder:OwnerBuilt()
 				SgoTeam.place(world, 21, "armck", cell(3, 3))
 				SgoTeam.behaviour(world, 21):OwnerBuilt()
-				assert.are.same({ -ids.armsolar }, { (orderOf(21)) })
+				assert.are.same({ -ids.armnanotc }, { (orderOf(21)) })
+				SgoTeam.place(world, 22, "armck", cell(3, 3))
+				SgoTeam.behaviour(world, 22):OwnerBuilt()
+				assert.are.same({ -ids.armsolar }, { (orderOf(22)) })
 			end)
 
-			it("ask one builder more of the lab when no nano turret has a place", function()
-				local asked = {}
-				world.ai.labstm = {
-					MoreBuilders = function(_, most)
-						asked[#asked + 1] = most
-						return true
-					end,
-				}
+			it("go on to the next intent when no nano turret has a place", function()
 				world.blocked = function(defID, _, _)
 					return defID == ids.armnanotc
 				end
 				builder:OwnerBuilt()
-				assert.are.same({ 20 }, asked)
-				assert.are.equal(1, builderstm.counts.moreBuilders)
 				assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
 			end)
 
 			it("are not a nano turret for the commander, that does not build it", function()
-				world.ai.labstm = {
-					MoreBuilders = function()
-						error("asked")
-					end,
-				}
 				commander.starter = false
 				commander:OwnerBuilt()
 				assert.are.same({ CMD.MOVE, -ids.armsolar }, lastOrder().commands) -- out of the block of the lab first
@@ -292,7 +299,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(1, #world.echoes)
 			assert.matches("^%[SGO idle%] builder team=1 unit=20 name=armck job=nil last=none frame=0", world.echoes[1])
 			assert.matches(
-				"reason=nothing to do: 1 needs, none it can do; no lab making, no construction, no builder$",
+				"reason=nothing to do: 1 intents to build, none it can do; no lab making, no construction, no builder$",
 				world.echoes[1]
 			)
 			assert.are.equal(1, builderstm.counts.idleLines)
