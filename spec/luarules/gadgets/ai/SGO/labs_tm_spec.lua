@@ -4,7 +4,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
-local WANTS_BUILDERS = 10
+local BUILDERS_MOST = 20
 local CORRIDOR = 32
 local LAB_ID = 600
 
@@ -73,6 +73,19 @@ describe("SGO LabsTM and LabsB", function()
 		return nextID
 	end
 
+	-- TacticTM picks the first of the types that the lab accepts, as Pick does without its scores
+	local function wants(...)
+		local TYPES = { ... }
+		world.ai.tactictm.Pick = function(_, who, _, executor)
+			for _, typeName in ipairs(TYPES) do
+				local INTENT = { type = typeName }
+				if executor:Accept(INTENT, who) then
+					return INTENT
+				end
+			end
+		end
+	end
+
 	local function lines(pattern)
 		local found = {}
 		for _, line in ipairs(world.echoes) do
@@ -131,21 +144,23 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.same({ -ids.armck }, batches()[2])
 		end)
 
-		it("counts the builders alive and the ones ordered: no more than the team wants", function()
+		it("counts the builders alive and the ones ordered: no more than BUILDERS_MOST", function()
+			wants("builder")
 			finishLab()
-			for _ = 1, WANTS_BUILDERS - 1 do
+			for _ = 1, BUILDERS_MOST - 1 do
 				produce("armck", true)
 			end
-			assert.are.equal(WANTS_BUILDERS, #batches()) -- the batch of the last one is asked as the ninth goes in
+			assert.are.equal(BUILDERS_MOST, #batches()) -- the batch of the last one is asked as the one before goes in
 			produce("armck", true)
-			assert.are.equal(WANTS_BUILDERS, #batches())
-			assert.are.equal(WANTS_BUILDERS, labstm:Alive("builder"))
+			assert.are.equal(BUILDERS_MOST, #batches())
+			assert.are.equal(BUILDERS_MOST, labstm:Alive("builder"))
 			assert.are.equal(0, labstm.QUEUED.builder)
 		end)
 
-		it("stops, with a line of its own and not the one of the idle labs, when the team has what it wants", function()
+		it("stops, with a line of its own and not the one of the idle labs, when it has nothing to ask", function()
+			wants("builder")
 			finishLab()
-			for _ = 1, WANTS_BUILDERS do
+			for _ = 1, BUILDERS_MOST do
 				produce("armck", true)
 			end
 			assert.are.equal(1, #lines("%[SGO lab%] team=1 unit=600 name=armlab frame=0 nothing to ask"))
@@ -155,36 +170,17 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		it("goes on when a builder dies: the lab that stopped asks again", function()
+			wants("builder")
 			finishLab()
 			local builders = {}
-			for _ = 1, WANTS_BUILDERS do
+			for _ = 1, BUILDERS_MOST do
 				builders[#builders + 1] = produce("armck", true)
 			end
-			assert.are.equal(WANTS_BUILDERS, #batches())
+			assert.are.equal(BUILDERS_MOST, #batches())
 			SgoTeam.dead(world, builders[3])
-			assert.are.equal(WANTS_BUILDERS + 1, #batches())
-			assert.are.equal(WANTS_BUILDERS, labstm:Alive("builder") + labstm.QUEUED.builder)
+			assert.are.equal(BUILDERS_MOST + 1, #batches())
+			assert.are.equal(BUILDERS_MOST, labstm:Alive("builder") + labstm.QUEUED.builder)
 		end)
-
-		it(
-			"asks one builder more when the buildpower wants it and all the ones wanted are there, up to most",
-			function()
-				finishLab()
-				assert.is_false(labstm:MoreBuilders(12)) -- the first one is only ordered
-				for _ = 1, WANTS_BUILDERS do
-					produce("armck", true)
-				end
-				assert.are.equal(WANTS_BUILDERS, #batches())
-				assert.is_true(labstm:MoreBuilders(12))
-				assert.are.equal(WANTS_BUILDERS + 1, #batches()) -- the lab that had nothing to ask asks again
-				assert.is_false(labstm:MoreBuilders(12)) -- the one more is not there yet
-				produce("armck", true)
-				assert.is_true(labstm:MoreBuilders(12))
-				produce("armck", true)
-				assert.is_false(labstm:MoreBuilders(12))
-				assert.are.equal(12, labstm.WANTS.builder)
-			end
-		)
 
 		it("asks again for a builder that dies in the lab, before it is out", function()
 			finishLab()
@@ -394,6 +390,7 @@ describe("SGO LabsTM and LabsB", function()
 
 	describe("the time that a lab stands", function()
 		it("is counted from the order of a batch to an empty lab to its first unit, and the first one apart", function()
+			wants("builder")
 			world.frame = 100
 			finishLab()
 			world.frame = 112
@@ -401,7 +398,7 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(12, labstm.counts.first)
 			assert.are.equal(0, labstm.counts.stalls)
 			-- the lab stopped with nothing to ask, the batch comes with the death of a builder
-			for _ = 1, WANTS_BUILDERS - 1 do
+			for _ = 1, BUILDERS_MOST - 1 do
 				produce("armck", true)
 			end
 			world.frame = 500
@@ -434,8 +431,8 @@ describe("SGO LabsTM and LabsB", function()
 			world.frame = 1800
 			labstm:writeStats(1800)
 			assert.matches(
-				"^%[SGO labs%] team=1 frame=1800 labs=1 wants=builder=10,rez=0,scout=0,light=0,medium=0,heavy=0,antiair=0"
-					.. " asked=builder=2,rez=0,scout=0,light=0",
+				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=2,rez=0,scout=0,light=0,medium=0,heavy=0,antiair=0"
+					.. " out=builder=1,rez=0",
 				world.echoes[1]
 			)
 			assert.matches("out=builder=1,rez=0", world.echoes[1])
@@ -447,14 +444,15 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
-	describe("the units that fight", function()
-		local function builders(count)
+	describe("the intents of TacticTM", function()
+		local function builders(count) -- a frame each: TacticTM reads its inputs once a frame
 			for _ = 1, count do
+				world.frame = world.frame + 1
 				produce("armck", true)
 			end
 		end
 
-		-- the unit def IDs of the lots of the lab, after the first one
+		-- the unit def IDs of the lots of the lab
 		local function typesAsked()
 			local list = {}
 			for _, commands in ipairs(batches()) do
@@ -463,52 +461,32 @@ describe("SGO LabsTM and LabsB", function()
 			return list
 		end
 
-		it("are not asked while the team is poor, or before the builders are there", function()
-			world.metal = 100
+		it("are the lots: builders first, then units that fight while the army is under its share", function()
 			finishLab()
-			builders(WANTS_BUILDERS)
-			assert.are.equal(WANTS_BUILDERS, #batches())
-			assert.are.equal(1, #lines("nothing to ask"))
-		end)
-
-		it("take turns with the builders from COMBAT_AFTER builders on, while the team is rich", function()
-			world.metal = 600
-			finishLab()
-			builders(3)
-			assert.are.equal(4, #typesAsked())
-			assert.are.equal(-ids.armck, typesAsked()[4])
-			builders(1) -- four builders are there: the next lot is one of units that fight
+			assert.are.same({ -ids.armck }, typesAsked())
+			builders(5) -- only builders spent: the army is under its share
 			local asked = typesAsked()
-			assert.are.equal(5, #asked)
-			assert.is_true(asked[5] ~= -ids.armck)
-			for _ = 1, 4 do -- the lot of five asks the next one when the fourth is out
-				produce("armpw", true)
-			end
-			asked = typesAsked()
-			assert.are.equal(6, #asked)
-			assert.are.equal(-ids.armck, asked[6]) -- and then it is a builder's turn
+			assert.are.equal(-ids.armpw, asked[#asked])
+			assert.are.equal("batch:light", world.ai.tactictm.CHOSEN[labstm.LABS[LAB_ID]].name)
 		end)
 
-		it("are asked in the cycle: a light lot, then a medium one, of the most expensive unit when rich", function()
+		it("are lots of the most expensive unit of the type when the team is rich", function()
 			world.metal = 600
+			wants("medium")
 			finishLab()
-			builders(4)
-			assert.are.equal(-ids.armpw, typesAsked()[5])
-			for _ = 1, 5 do
-				produce("armpw", true)
-			end
-			builders(1)
-			assert.are.equal(-ids.armham, typesAsked()[7])
+			assert.are.equal(-ids.armham, typesAsked()[1])
 		end)
 
-		it("are not asked over COMBAT_MOST, and are asked again when the labs retry", function()
-			world.metal = 600
+		it("that fight are not asked over COMBAT_MOST, nor builders over BUILDERS_MOST", function()
+			wants("light", "builder")
 			finishLab()
-			builders(WANTS_BUILDERS)
 			for _ = 1, 60 do
 				produce("armpw", true)
 			end
 			local count = #batches()
+			assert.are.equal(-ids.armck, typesAsked()[count])
+			builders(BUILDERS_MOST)
+			count = #batches()
 			produce("armpw", true)
 			assert.are.equal(count, #batches())
 			world.frame = 300
@@ -516,16 +494,24 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(count, #batches())
 		end)
 
-		it("start when the labs retry and the team has become rich", function()
+		it("are asked again when the labs retry, every RETRY_FRAMES", function()
+			wants()
 			finishLab()
-			builders(WANTS_BUILDERS)
-			local count = #batches()
-			world.metal = 600
+			assert.are.equal(0, #batches())
+			wants("light")
 			labstm:Update() -- too soon
-			assert.are.equal(count, #batches())
+			assert.are.equal(0, #batches())
 			world.frame = 300
 			labstm:Update()
-			assert.are.equal(count + 1, #batches())
+			assert.are.equal(1, #batches())
+		end)
+
+		it("are let go when the lab dies", function()
+			finishLab()
+			local rec = labstm.LABS[LAB_ID]
+			assert.is_not_nil(world.ai.tactictm.CHOSEN[rec])
+			labB:OwnerDead()
+			assert.is_nil(world.ai.tactictm.CHOSEN[rec])
 		end)
 	end)
 end)

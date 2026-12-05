@@ -1,21 +1,15 @@
---what the labs of the team make: in batches (units of one type, ordered together). The next batch is asked when the
---second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes in. All from
---events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB)
+--what the labs of the team make: in batches (units of one type, ordered together), the type an intent of TacticTM. The
+--next batch is asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when
+--its unit goes in. All from events: the units that go in and come out of the labs, the units that die, the labs
+--themselves (LabsB)
 LabsTM = class(Module)
 
 --the units of a batch of each type (scout and antiair are to be tried)
 local BATCH = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 1, antiair = 3 } ---@type table<string, integer>
---TEMPORARY, until TacticTM (with EconomyTM) says what to make and whether to spend: the units of each type that the
---team wants at the start (MoreBuilders raises the builders). A type that is not here is not asked
-local WANTS = { builder = 10 } ---@type table<string, integer>
 local PICK_RICH = 0.5 --TEMPORARY, see pick: part of the metal storage over which the team is rich
---TEMPORARY, until TacticTM (50% economy, 50% army): once the builders are there, and while the team is rich, the lots of
---units that fight, in a cycle, so that there are units to command. A type that the lab does not make is skipped
-local COMBAT = { "light", "medium", "light", "medium", "light", "scout" } ---@type string[]
 local FIGHTING = { "scout", "light", "medium", "heavy", "antiair" } ---@type string[] the types that count as fighting
-local COMBAT_AFTER = 4 --builders alive from which the lots that fight take turns with the ones of the types wanted
-local COMBAT_METAL = 0.2 --part of the metal storage over which the lots that fight are asked
-local COMBAT_MOST = 60 --units that fight, alive or in a lab, over which none is asked
+local BUILDERS_MOST = 20 --builders, alive or in a lab or ordered, over which none is asked
+local COMBAT_MOST = 60 --units that fight, alive or in a lab or ordered, over which none is asked
 local RETRY_FRAMES = 300 --frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 local STATS_FRAMES = 1800 --frames between two lines of STATS
@@ -47,17 +41,11 @@ function LabsTM:Init()
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	self.COUNT = {} ---@type table<string, number> the units of each type, alive or in a lab
 	self.QUEUED = {} ---@type table<string, number> the units of each type ordered, not in a lab yet
-	self.WANTS = {} ---@type table<string, integer> the units of each type that the team wants now
-	for typeName, count in pairs(WANTS) do
-		self.WANTS[typeName] = count
-	end
 	--for STATS: what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.nextRetry = RETRY_FRAMES ---@type integer
-	self.combatAt = 0 ---@type integer the place in COMBAT of the last lot
-	self.wantedLast = false ---@type boolean the last lot was of a type wanted: the next one fights, if it may
 	---@type table<string, number>
 	self.counts =
 		{ idle = 0, expected = 0, inFlight = 0, lost = 0, first = 0, stalls = 0, stallFrames = 0, stallMax = 0 }
@@ -84,19 +72,11 @@ function LabsTM:Alive(typeName) --the units of the type, alive or in a lab
 	return self.COUNT[typeName] or 0
 end
 
---one builder more wanted, up to most, when the ones wanted are all there (alive or in a lab): true if so. The labs that
---had nothing to ask ask again
-function LabsTM:MoreBuilders(most)
-	local wants = self.WANTS.builder or 0
-	if wants >= most or self.COUNT.builder < wants then
-		return false
-	end
-	self.WANTS.builder = wants + 1
-	self:retry()
-	return true
+function LabsTM:Queued(typeName) --the units of the type ordered, not in a lab yet
+	return self.QUEUED[typeName] or 0
 end
 
---the labs that had nothing to ask try again now and then: the team may be rich by now
+--the labs that had nothing to ask try again now and then: the intents of TacticTM change
 function LabsTM:Update()
 	local frame = spGetGameFrame()
 	if frame >= self.nextRetry then
@@ -119,6 +99,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		orderFrame = -ORDER_GRACE, --when the last batch was ordered
 		stallFrom = nil, --when a batch was ordered to a lab with none: until its first unit goes in
 		started = false, --its first batch is in
+		who = "lab:" .. behaviour.id, --for the lines of TacticTM
 	}
 end
 
@@ -136,6 +117,7 @@ function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 		rec.dead = true
 		self:clear(rec)
 		self.LABS[rec.id] = nil
+		self.ai.tactictm:Release(rec)
 	end
 end
 
@@ -173,51 +155,26 @@ function LabsTM:clear(rec) --no batch in the lab
 	end
 end
 
---TEMPORARY, until TacticTM: the type of the next batch of the lab, nil if there is none to ask. The only function that
---TacticTM replaces. Builders until the team has the ones it wants (the ones asked count)
+--the type of the next batch of the lab, nil if there is none to ask: the intent that TacticTM picks for it
 function LabsTM:nextBatch(rec)
-	local wanted = nil ---@type string?
-	for _, TYPE in ipairs(LotsGM.TYPES) do
-		local typeName = TYPE.name
-		if self.COUNT[typeName] + self.QUEUED[typeName] < (self.WANTS[typeName] or 0) then
-			wanted = typeName
-			break
-		end
-	end
-	if wanted and not (self.wantedLast and self.COUNT.builder >= COMBAT_AFTER) then
-		self.wantedLast = true
-		return wanted
-	end
-	local combat = self:nextCombat(rec)
-	if combat then
-		self.wantedLast = false
-		return combat
-	end
-	return wanted
+	local INTENT = self.ai.tactictm:Pick(rec, "batch", self)
+	return INTENT and INTENT.type
 end
 
---TEMPORARY: the next type of COMBAT that the lab makes, if the team is rich and has fewer units that fight than the most
-function LabsTM:nextCombat(rec)
-	local metal, storage = spGetTeamResources(self.teamId, "metal")
-	if metal <= COMBAT_METAL * storage then
-		return nil
+--the lab takes the batch intent of TacticTM if it makes its type and the team has fewer than the most of it: true if so
+function LabsTM:Accept(INTENT, rec)
+	local typeName = INTENT.type
+	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, typeName)
+	if not CANDIDATES or #CANDIDATES == 0 then
+		return false
+	elseif typeName == "builder" then
+		return self.COUNT.builder + self.QUEUED.builder < BUILDERS_MOST
 	end
 	local fighting = 0 ---@type number
-	for _, typeName in ipairs(FIGHTING) do
-		fighting = fighting + self.COUNT[typeName]
+	for _, name in ipairs(FIGHTING) do
+		fighting = fighting + self.COUNT[name] + self.QUEUED[name]
 	end
-	if fighting >= COMBAT_MOST then
-		return nil
-	end
-	for _ = 1, #COMBAT do
-		self.combatAt = self.combatAt % #COMBAT + 1
-		local typeName = COMBAT[self.combatAt]
-		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, typeName)
-		if CANDIDATES and #CANDIDATES > 0 then
-			return typeName
-		end
-	end
-	return nil
+	return fighting < COMBAT_MOST
 end
 
 --TEMPORARY, until the ideas for the choice of a unit (not hp, speed, range or damage): of what the lab builds of the type,
@@ -381,7 +338,7 @@ function LabsTM:left(batch) --a unit of the batch is out of the lab
 	end
 end
 
-function LabsTM:retry() --a unit of the team died: the labs that were to stop ask again
+function LabsTM:retry() --the labs that were to stop ask again
 	for _, rec in pairs(self.LABS) do
 		if rec.ready and rec.nothing then
 			self:ask(rec)
@@ -416,12 +373,11 @@ function LabsTM:writeStats(frame)
 	end
 	Spring.Echo(
 		string.format(
-			"[SGO labs] team=%d frame=%d labs=%d wants=%s asked=%s out=%s alive=%s first=%d stalls=%d stall_frames=%d"
+			"[SGO labs] team=%d frame=%d labs=%d asked=%s out=%s alive=%s first=%d stalls=%d stall_frames=%d"
 				.. " stall_max=%d idle=%d expected=%d in_flight=%d lost=%d",
 			self.teamId,
 			frame,
 			labs,
-			self:perType(self.WANTS),
 			self:perType(self.ORDERED),
 			self:perType(self.OUT),
 			self:perType(self.COUNT),
