@@ -44,7 +44,26 @@ Messaggio d'avvio per la chat nuova: lo dà l'utente (l'ultimo, del 30 novembre 
 - La segnalazione a BAR del test runner rotto la fa l'utente se e quando vuole.
 - Risposte: semplici, intuitive, in italiano; quando chiede «come a mia nonna», niente gergo.
 
+- **Mantenere una roadmap** (7 dicembre 2026): il coordinatore tiene aggiornata la sezione «Roadmap» qui sotto (ordine dei compiti, cosa resta, note da collocare) a ogni compito verificato e a ogni decisione che la cambia.
+- **Partite di prova** (7 dicembre 2026; vale per ogni compito da T55 in poi): **niente più SimpleAI**; si prova contro **BARb easy** o **STAI**, con lo **stesso numero di partite** di oggi: **2**, oppure **1** se il compito è piccolo e la seconda non serve:
+  - **FFA a 5 su Pentos** (`Pentos_v1`): 3 SGO, 1 STAI, 1 BARb easy, **30 minuti** poi stop; **le SGO non vicine fra loro**: fra due SGO c'è sempre un'altra AI;
+  - **1v1 SGO contro BARb easy**, una mappa per compito **a rotazione** (una volta una, una volta l'altra): `eye_of_horus_1.7.1`, `isidis_crack_1.1`, `comet_catcher_remake_1.8`, `altored_divide_bar_remake_1.6.2` (tutte installate).
+
 Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler, elezione, percezione, metal spot, soglie) sono in `CLAUDE.local.md` («Decisioni da rispettare»): l'utente ne tiene una copia in `~/.spring/games/BAR.sdd/CLAUDE.local.md`; quando cambia una decisione il coordinatore aggiorna anche quel file e lo manda all'utente. Aggiornato il 28 novembre 2026 (protocollo su `shardST1`, compiti T<n>): se l'utente non l'ha ancora sostituito, la riga «Protocollo di lavoro» della sua copia punta ancora a `stai/porting`.
+
+## Roadmap (aggiornata il 7 dicembre 2026; la tiene il coordinatore)
+
+Fatti: T52 aperture, T53 composizione, T54 difesa (verificati). **In corso: T55** (debug a canali + correzioni di T54, Opus 5.5 high).
+
+Ordine deciso dall'utente (7 dicembre 2026):
+1. **T55, debug a canali + correzioni di T54** (scritto il 7 dicembre 2026): canali 1–9 (il widget non seleziona lo 0), comandi minuscoli, `sgodebug all on/off`, disegni delle decisioni di `TacticTM` sul canale 8; statiche secondo il vantaggio (regola dell'utente: in vantaggio niente statiche, in svantaggio statiche e più eco; 20% tetto indicativo e provvisorio), mai una LLT per mex, minimo d'aria dalla minaccia vista, `unseen` solo con l'economia, quote per metallo, scout di ripiego (l'unità più conveniente, come corak). Primo compito con le partite nuove.
+2. **T56, base e celle** (note 1, 2, 7, 8, 9): lab verso il centro (`GetFacing` di STAI), pista d'uscita libera, celle eco più piene (prima capire perché 4 pannelli), un posto nano per cella, reclaim di pannelli per fare nano.
+3. **T57, tipo di lab e T2**: lab scelto dai dati della mappa (raggiungibilità come T53); passaggio a T2 con il lab T2 corrispondente a quello dello start, costruttori ed eco T2, `CompositionTM` sulle T2 (eccesso di metallo, mappe d'acqua). Forse in due compiti.
+4. **`StrategyAM`**: prima la lista degli eventi con l'utente; posti e ruoli, obiettivi sulla mappa, richieste d'aiuto.
+5. **Moduli di combattimento**: `AttackTM` a più gruppi (raid, attacco, ritirata, difesa dei punti con torre), tattica delle unità (gittata, fuoco concentrato, unità «smart»).
+6. Poi: ruolo aria, ruolo acqua; chiusura (prestazioni, CI) e branch pulito per le PR (prima il framework, poi l'AI: **da decidere se SGO o STAI**); più avanti taratura con partite headless, algoritmo genetico, variabilità dei parametri, mini modelli.
+
+Da collocare: **costruttori** (note 3, 4, 5: ricerca del lavoro per posizione/ruolo, stacco in stallo d'energia, comandante al fronte senza morire). **Rimandata** (non scartata): la «misura contro Barb» come compito a sé, **quando lo dice l'utente**.
 
 ## 3. Dove sta ogni cosa
 

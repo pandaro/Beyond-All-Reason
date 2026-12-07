@@ -21,36 +21,44 @@
 
 ## Compito attuale
 
-### T54 — la difesa, e due correzioni di T53 (Opus 5.5, impegno high)
+### T55 — il debug a canali, e le correzioni di T54 (Opus 5.5, impegno high)
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Pesi e curve **in cima ai file**, `TEMPORARY` dove serve. Niente timer: eventi e informazioni. Solo T1.
+Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. Commit per modulo. Pesi e curve **in cima ai file**. Niente timer: eventi e informazioni.
 
-**Il disegno.** `TacticTM` resta un'utility che scrive intenti; la difesa è la sua opzione `defence` (esiste già, oggi ferma perché `baseThreat` è sempre 0). Il bilancio della spesa diventa a tre quote; la minaccia di un punto non scende mai sotto un minimo **dello strato del proprio ruolo**; la torre si sceglie **dai dati**, come le unità in T53.
+**Parte A — debug a canali** (note dell'utente del 6 dicembre: il disegno com'è si usa poco; il comando resta).
+1. **Canali 1–9**: il widget `luaui/Widgets/shard_help_draw.lua` si usa con **c** e poi **1–9** (lo 0 non si seleziona). Oggi SGO disegna su 11–21 (`BuildingsTM` sul 21), irraggiungibili, e `MapGM` su 1–3 sovrapposti. Nuova mappa, coerente (prima la percezione, poi le decisioni), con i numeri in **una tabella sola** (per esempio in `debug_gm.lua`) letta dai moduli al posto dei loro `CHANNEL`:
+   - 1 mappa: `MapGM` (spot, costruibile, reti: se servono più livelli, si accendono a parte ma stanno sul canale 1);
+   - 2 territorio e punti: `TerritoryAM`, `ControlAM`;
+   - 3 nemico visto: `EnemyAM`, `BlobsAM`;
+   - 4 minaccia e danno: `ThreatAM`, `DamageAM`;
+   - 5 cosa vediamo: `ScoutedAM`, `CoverAM`;
+   - 6 alleati ed eco: `AlliesAM`, `EcoAM`;
+   - 7 base: `BuildingsTM` (celle, posti);
+   - 8 **decisioni**: `TacticTM`, **disegni nuovi**: punto da difendere scelto (e i candidati con il punteggio), punto del fronte, stato dell'apertura (strada, passo), opzione scelta del turno;
+   - 9 esercito: `AttackTM`, gruppi e bersagli (se non disegna nulla, disegni minimi: gruppo, goal, bersaglio).
+2. **Comandi tutti in minuscolo** (`/luarules sgodebug …`): `sgodebug all on`, `sgodebug all off` (accende/spegne **tutto**, a prescindere dal carico); `sgodebug <1–9> on|off` (un canale intero); `sgodebug <modulo> on|off` (nome del modulo in minuscolo, come `tactictm`); `sgodebug` da solo stampa l'elenco **canale → moduli → acceso/spento**. Tolti i nomi con le maiuscole.
+3. Lo spec di `DebugGM` prova: ogni modulo che disegna ha un canale 1–9; nessun canale fuori 1–9; `all on/off`; canale; modulo; elenco.
 
-1. **Bilancio** (decisione dell'utente): oltre ad `ARMY_SHARE`, la quota della difesa. Ingresso `defenceShare` = metallo delle difese finite / metallo speso, nella finestra di `armyShare`. **Durante l'apertura la quota della difesa è 0**; dopo: **eco 40, difesa 20, unità 40** (`SHARES` nel profilo, che sostituisce `ARMY_SHARE`). Le curve di `batch:army`/`batch:scout` e di `defence` guardano la loro quota. Le quote sono dati: più avanti le sposteranno gli eventi di battaglia.
-2. **Minaccia minima per punto** (fronte, choke, gruppi di mex nostri o contesi, base), al posto di `baseThreat` sempre 0 (problema di T51):
-   - sullo **strato del ruolo** (generalista su mappa di terra → terra) mai sotto il **pericolo di 1 raider nemico**: il raider più economico (scopo `army`, dai dati) dei lab T1 delle fazioni nemiche;
-   - **aria**: minimo più basso (parametro), **solo se non c'è un alleato aria** (`AlliesAM`), e **0 finché non succede almeno una di**: (a) lab aereo o aerei nemici visti; (b) economia nemica stimata (`EnemyAM`) che può permettersi l'aria; (c) base nemica non vista da molto (celle non viste). Nei risultati, quale fatto l'ha accesa e quando.
-3. **Dove**: l'opzione `defence` sceglie il **punto** con un'utility: valore di choke (`ControlAM:Chokes`), posizione sul confine (`ControlAM:Position`), risorse, minaccia vista o minima, raggiungibilità dai costruttori, **difese già presenti** (veto quando la difesa del punto copre già la minaccia). **La difesa minima è 1 LLT per punto**: contro minacce più grandi non si moltiplicano le torri, copre l'esercito (dillo nei risultati se `AttackTM` già difende i punti con torre, senza cambiarlo). Torri nelle celle `outpost` come nell'apertura.
-4. **Quale torre**: dai dati fra le unità ferme che sparano e che il costruttore sa fare, con l'utility di `CompositionTM` (dps per metallo contro lo strato della minaccia, gittata, hp; costo rispetto all'income). Antiaerea quando la minaccia è d'aria.
-5. **Chi**: il costruttore libero **più vicino** al punto (distanza come considerazione in `BuildersTM`), comandante compreso se è al fronte.
-6. **Resti di T51**: `army:hold` (oggi fermo sul posto: deve tenere un punto con torre o la base); scout di `cor`/`leg` (T53: corlab e leglab non hanno scout per i dati: verifica se esiste un'unità adatta in altri lab T1 o se va bene così, e dillo).
-7. **Correzioni di T53** (decisioni dell'utente):
-   - **`energyUntilUp`**: nel consumo conta anche l'**assistenza del comandante al lab** (il suo `buildSpeed` sull'unità in testa), oltre a `IdleDrain`.
-   - **Rendimenti decrescenti in `CompositionTM`**: una considerazione nuova, più una unità pesa già nell'**esercito vivo** del team (metallo di quella unità / metallo dell'esercito), meno punteggio prende (curva come parametro). Non è una quota fissa per tipo. Obiettivo: niente più armpw 55–72%, corak 85%, leggob 52%; riporta le quote nuove.
-8. **Spiegazione**: righe `[SGO defence]` (team, punto, minaccia vista e minima per strato, torre scelta, costruttore, quota della difesa); `STATS` spento alla fine.
-9. **Prove**:
-   - spec sotto `shard_null`: quote nell'apertura e dopo; minimo per strato; aria a 0 senza i tre fatti e accesa da ciascuno; alleato aria; punto scelto; veto con difesa che basta; torre dai dati (AA con minaccia d'aria); costruttore più vicino; `energyUntilUp` con il comandante che assiste; rendimenti decrescenti;
-   - **tre** partite: SGO contro SimpleAI (`j_sgo_vs_simpleai.txt`, Comet, 15 minuti); 3 SGO in FFA (Comet, 10 minuti); una partita **con aria nemica** (una mappa o un avversario che fa aerei; di' quale). Riporta: torri per punto e per tipo nel tempo, quota della difesa nel tempo, prima AA e il fatto che l'ha accesa, quote delle unità del lab (contro T53), `energyUp`, campioni d'energia sotto 100 ed eccesso di metallo, esito contro SimpleAI (T53: nessun vincitore, 269 contro 78, uccisioni/morti 44/92), ms di `TacticTM` e di `CompositionTM`, `Init`.
-   - Nei risultati una **tabella dei valori di partenza** (considerazione → curva e numeri → da dove: BARb, STAI o prima taratura).
+**Parte B — correzioni di T54** (risposte dell'utente del 7 dicembre).
+4. **Statiche secondo il vantaggio** (regola dell'utente): «se sei in vantaggio non fai statiche; se ti senti in svantaggio fai statiche e scali eco». Ingresso nuovo `advantage` = forza nostra / forza nemica stimata (esercito vivo nostro, `LabsTM:ArmyMetal` o `AttackTM`, contro il metallo nemico mobile visto più quello stimato di `EnemyAM`). Entra come considerazione di `defence` (sale con lo svantaggio, bassa in vantaggio) e delle opzioni d'eco (in svantaggio l'eco sale rispetto ai lotti dell'esercito). **Il 20% della difesa è un tetto indicativo e provvisorio** (`TEMPORARY`), non un obiettivo da spendere.
+5. **Mai una LLT per mex**: un punto di difesa vale solo se la torre copre **più cose** (almeno `TOWER_SPOTS` mex nella gittata, parametro, partenza 3) o è un choke, il fronte o la base. Nei risultati: torri per punto e quanti mex copre ciascuna (T54 partita a: 11 LLT su gruppi di mex in 15 minuti).
+6. **Minimo d'aria dalla minaccia vista**: con aerei visti il minimo d'aria è la **minaccia aerea vista** (`EnemyAM`/`BlobsAM` strato A), mai sotto `AIR_SEEN_LEAST` (1 raider). Tolto il valore fisso come unica misura.
+7. **`unseen` solo con l'economia**: il fatto «base nemica non vista» accende l'aria **solo insieme** al fatto `income` (economia nemica stimata che può permettersi l'aria). Da solo non basta (T54: scattava al minuto 5 in tutte le partite).
+8. **Quote delle unità per metallo**: i rendimenti decrescenti (`returns`) e ogni quota delle unità si contano **per metallo** (già così in `returns`: verifica e uniforma i log delle quote).
+9. **Scout senza scout nel lab**: se il lab non ha candidate `scout` (corlab, leglab), il lotto `scout` usa l'**unità più conveniente dell'esercito** del lab (per esempio corak, leggob), 1 alla volta; l'utility della composizione resta (la più veloce ed economica). Nei risultati: scout fatti per team.
 
-**Fuori da T54** (note in `coordinatore.md`): scelta del tipo di lab (mappe d'acqua: T53 partita c), T2 ed eccesso di metallo, ruoli e ricerca del lavoro, comandante al fronte, celle eco, debug a canali.
+**Prove** (regola nuova dal T55: niente più SimpleAI; startscript nuovi da creare in `.ai-notes/tools/startscripts/`):
+- **FFA a 5 su Pentos** (`Pentos_v1`): 3 SGO (una per fazione), 1 STAI, 1 BARb **easy**, **30 minuti** poi stop; **le SGO mai vicine**: guarda le partenze della mappa e metti sempre un'altra AI fra due SGO (dillo nei risultati);
+- **1v1 SGO contro BARb easy** su **Eye of Horus** (`eye_of_horus_1.7.1`; prossime a rotazione: Isidis Crack, Comet Catcher, Altored Divide).
+- spec: Parte A come al punto 3; `advantage` (vantaggio → niente torri; svantaggio → torri ed eco); punto che copre meno di `TOWER_SPOTS` mex scartato; minimo d'aria = minaccia vista; `unseen` da solo non accende; scout di ripiego.
+- Riporta: canali usati in partita (elenco del comando), torri per punto e mex coperti, `advantage` nel tempo, quota della difesa, prima AA e il fatto, scout per team, quote delle unità per metallo, energia sotto 100 ed eccesso di metallo, **esito** (chi è vivo a 30 minuti; nel 1v1 vincitore o unità/metallo), ms di `TacticTM`, `Init`.
+- Nei risultati la tabella dei valori di partenza per i parametri nuovi.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
 ## Risultati
 
-### T54 (agente locale, 7 dicembre 2026)
+### T54 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente alle domande: minimo d'aria dalla minaccia vista, `unseen` solo con l'economia, 20% tetto indicativo e statiche secondo il vantaggio, mai una LLT per mex, quote per metallo, scout di ripiego: in T55)
 
 **Fatto**: i punti 1–9, in otto commit di codice: «SGO EnemyAM: …» (`toolbox.lua`, `enemy_am.lua`, spec), «SGO AlliesAM: …» (`allies_am.lua`, spec, `spec/support/sgo_ally.lua`), «SGO LotsGM: …» (`lots_gm.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, spec), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO TacticTM: …» (`tactic_tm.lua`, spec, `spec/support/sgo_team.lua`), «SGO BuildersTM: …» (`builders_tm.lua`, spec), «SGO AttackTM: …» (`attack_tm.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento in tutti i moduli. Controlli: `lx test` **3587 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 726 ok; `.emmyrc.json` ripristinato; StyLua ok (19 file); `luacheck` 0 / 0 in 19 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
 
