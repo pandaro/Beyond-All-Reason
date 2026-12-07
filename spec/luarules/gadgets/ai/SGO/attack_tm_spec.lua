@@ -58,6 +58,9 @@ describe("SGO AttackTM and AttackB", function()
 			Points = function()
 				return world.points
 			end,
+			Resources = function()
+				return 0
+			end,
 		}
 		world.ai.scoutedam = {
 			Age = function(_, i)
@@ -112,6 +115,17 @@ describe("SGO AttackTM and AttackB", function()
 		attacktm:Update()
 	end
 
+	-- the FIGHT orders to x, z
+	local function fightsTo(x, z)
+		local count = 0
+		for _, order in ipairs(ordersOf(CMD.FIGHT)) do
+			count = count + ((order.params[1][1] == x and order.params[1][3] == z) and 1 or 0)
+		end
+		return count
+	end
+
+	local BASE_X, BASE_Z = 384, 384 -- the middle of the base: the start of the team, with no buildings
+
 	local function lines(pattern)
 		local found = {}
 		for _, line in ipairs(world.echoes) do
@@ -152,12 +166,13 @@ describe("SGO AttackTM and AttackB", function()
 
 	describe("the force", function()
 		it(
-			"of a small group holds it at the rally point, with no order: TacticTM scores the attack under the hold",
+			"of a small group holds it at the point of TacticTM, the base without towers: the attack scores under the hold",
 			function()
 				army(5) -- 270
 				world.blobs.STATIC[1] = newBlob(1, 900, 600, 10)
 				turn()
-				assert.equal(0, #world.orders)
+				assert.equal(5, #world.orders)
+				assert.equal(5, fightsTo(BASE_X, BASE_Z))
 				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 				assert.equal(1, attacktm.counts.holds)
 			end
@@ -202,7 +217,8 @@ describe("SGO AttackTM and AttackB", function()
 			army(12)
 			world.blobs.STATIC[1] = newBlob(1, 900, 100, 460)
 			turn()
-			assert.equal(0, #ordersOf(CMD.FIGHT))
+			assert.equal(12, fightsTo(BASE_X, BASE_Z))
+			assert.equal(12, #ordersOf(CMD.FIGHT))
 			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 		end)
 
@@ -284,7 +300,8 @@ describe("SGO AttackTM and AttackB", function()
 			world.unreachable["100 600"] = true
 			world.blobs.G[1] = newBlob(1, 900, 100, 10)
 			turn()
-			assert.equal(0, #ordersOf(CMD.FIGHT))
+			assert.equal(12, fightsTo(BASE_X, BASE_Z)) -- the hold, at none of the points
+			assert.equal(12, #ordersOf(CMD.FIGHT))
 			assert.equal(0, attacktm.counts.defends)
 			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 			turn() -- the defence it failed does not take the hold away
@@ -295,7 +312,8 @@ describe("SGO AttackTM and AttackB", function()
 			army(12) -- 648: it goes back over 972
 			point(500, 600, 1000)
 			turn()
-			assert.equal(0, #ordersOf(CMD.FIGHT))
+			assert.equal(0, fightsTo(500, 600))
+			assert.equal(0, attacktm.counts.defends)
 		end)
 
 		it("is over when the threat of the point is gone", function()
@@ -347,23 +365,32 @@ describe("SGO AttackTM and AttackB", function()
 			end
 		)
 
-		it("hold a group where it is, with no order, and the units that join it go there", function()
-			local list = army(12)
-			world.blobs.G[1] = newBlob(1, 900, 100, 10)
-			turn()
-			for _, behaviour in ipairs(list) do
-				world.units[behaviour.id].x = 900
+		it(
+			"hold a group at the base, and at a point with a tower of ours once there is one: the units that join go there",
+			function()
+				army(12)
+				turn()
+				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal(12, fightsTo(BASE_X, BASE_Z))
+				local tactictm = world.ai.tactictm
+				tactictm.ai.builderstm:setFaction(world.env.FactionLists.arm, "arm")
+				world.points[1] = {
+					kind = "group",
+					POS = { x = 900, z = 100 },
+					INDEX = cell(4, 1),
+					threat = 0,
+					territory = "ours",
+					COUNT = { ours = 1 },
+				}
+				tactictm.TOWERS[500] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 200 }
+				turn(31) -- the points are looked at again: the hold moves, and the group leaves the old one
+				turn()
+				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal(12, fightsTo(900, 100))
+				unit("armpw")
+				assert.equal(13, fightsTo(900, 100))
 			end
-			world.blobs.G = {}
-			turn() -- the blob is gone
-			turn()
-			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
-			assert.equal(12, #world.orders)
-			unit("armpw")
-			local order = world.orders[13]
-			assert.same({ CMD.FIGHT }, order.commands)
-			assert.equal(900, order.params[1][1])
-		end)
+		)
 
 		it("hold until the threat around the group makes it retreat", function()
 			army(12)

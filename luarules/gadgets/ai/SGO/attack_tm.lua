@@ -2,8 +2,8 @@ shard_include("toolbox")
 
 --what the units that fight do, simply and cheaply: no micro, no paths of its own, one order for a whole group. The
 --units of a movement network (mtype) are a group, gathered at the rally point of the lab. TacticTM says what a group
---does: it defends the point of ours with the most threat, or attacks the enemy blob that it beats most easily, as
---FIGHT, or holds where it is, with no order; it goes back to the rally point if the threat around it grows too much.
+--does: it defends the point of ours with the most threat, or attacks the enemy blob that it beats most easily, or holds
+--the point that TacticTM gives (one with a tower of ours, or the base), as FIGHT; it goes back to the rally point if the threat around it grows too much.
 --The scouts go each to the cell seen the longest time ago
 AttackTM = class(Module)
 
@@ -213,15 +213,16 @@ function AttackTM:Accept(INTENT, GROUP)
 		end
 		counts.attacks = counts.attacks + 1
 	else
-		--where it is: the units that join it go there
-		GOAL.kind, GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = "hold", GROUP.centreX, GROUP.centreZ, 0, false
+		local holdX, holdZ = self.ai.tactictm:HoldPoint()
+		if not holdX then
+			return false
+		end
+		GOAL.kind, GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = "hold", holdX, holdZ, 0, false
 		counts.holds = counts.holds + 1
 	end
 	local frame = spGetGameFrame()
 	GOAL.frame, GROUP.goal = frame, true
-	if GOAL.kind ~= "hold" then
-		self:order(GROUP, CMD.FIGHT, GOAL.x, GOAL.z)
-	end
+	self:order(GROUP, CMD.FIGHT, GOAL.x, GOAL.z)
 	if STATS then
 		self:goalLine(GROUP, frame, threat, road)
 	end
@@ -341,11 +342,12 @@ function AttackTM:retreat(GROUP, frame)
 	end
 end
 
---gone, done, or too long; a hold is over only when TacticTM says so. The blob of an attack is there while a blob of its
---kind holds the cell of the goal: its id changes when it joins or splits
+--gone, done, or too long; a hold is over when TacticTM says so, or holds elsewhere. The blob of an attack is there while
+--a blob of its kind holds the cell of the goal: its id changes when it joins or splits
 function AttackTM:isGoalOver(GROUP, GOAL, frame)
 	if GOAL.kind == "hold" then
-		return false
+		local x, z = self.ai.tactictm:HoldPoint()
+		return not x or self:distanceSquared(x, z, GOAL.x, GOAL.z) > REACHED * REACHED
 	elseif frame - GOAL.frame > GOAL_FRAMES then
 		return true
 	elseif self:distanceSquared(GROUP.centreX, GROUP.centreZ, GOAL.x, GOAL.z) <= REACHED * REACHED then
