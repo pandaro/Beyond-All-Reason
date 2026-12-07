@@ -1,0 +1,255 @@
+shard_include("toolbox")
+shard_include("faction_lists")
+
+--the kind of the labs of the team (the user, 7 December 2026): the first lab, and another T1 lab only when no lab of
+--ours reaches the targets (the option lab of TacticTM). A utility on the T1 labs that the commander builds but the ones that
+--make planes (the air is a role of its own), each at the place where BuildingsTM would open it now (LabSite); a lab
+--without one, as a shipyard with no water near the start, is out. The considerations, as the ones of TacticTM: vote,
+--the rating of STAI (STAI/labshst.lua, factoriesRating): the part of the map and the part of the metal spots in the
+--network (MapGM) of every unit of the army of the lab at its place, on average over the units, each over the best lab,
+--and their mean; reach, the part of the targets that the units reach from there, on average over the units: a veto at
+--0. The score is their product by the weight of the lab: HOVER_WEIGHT for a lab of hovers (the user: little efficient,
+--avoided as much as possible), 1 for the others. TEMPORARY, all the numbers
+local LAB_CONSIDERATIONS = {
+	{ input = "vote", curve = "linear", from = 0, to = 1 },
+	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
+}
+TacticTM.LAB_CONSIDERATIONS = LAB_CONSIDERATIONS
+local HOVER_WEIGHT = 0.05
+local LAB_RECHECK = 900 --frames between two choices of another lab, while no lab of ours reaches the targets
+
+local spGetGameFrame = Spring.GetGameFrame
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetTeamInfo = Spring.GetTeamInfo
+
+local INPUTS = TacticTM.INPUTS
+
+function TacticTM:initLabs() --for NewLab
+	self.newLabId = nil ---@type integer? the other lab of the last choice
+	self.newLabFrame = 0 ---@type integer when it is chosen again
+	self.newLabWritten = false ---@type boolean its line is written
+end
+
+--the T1 labs that COMMANDER builds (the hovers are 1.5), but the ones that make planes: their UNITs
+function TacticTM:labKinds(COMMANDER)
+	local UNITS = self.ai.armygm.UNITS
+	local LIST = {}
+	for _, name in ipairs(COMMANDER.BUILDS) do
+		local UNIT = UNITS[name] ---@type table?
+		if UNIT and UNIT.isFactory and UNIT.techLevel < 2 and not Toolbox.MakesAir(UNIT, UNITS) then
+			LIST[#LIST + 1] = UNIT
+		end
+	end
+	return LIST
+end
+
+--x, z of the targets in a row and their count: the ones of the last choice of CompositionTM, else the starts of the
+--living enemies
+function TacticTM:labTargets()
+	local TARGETS, count = {}, 0
+	local compositiontm = self.ai.compositiontm
+	if compositiontm and compositiontm.targetCount > 0 then
+		for k = 1, 2 * compositiontm.targetCount do
+			TARGETS[k] = compositiontm.TARGETS[k]
+		end
+		return TARGETS, compositiontm.targetCount
+	end
+	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		local x, _, z = spGetTeamStartPosition(teamId)
+		local _, _, isDead = spGetTeamInfo(teamId, false)
+		if x and x >= 0 and not isDead then
+			count = count + 1
+			TARGETS[2 * count - 1], TARGETS[2 * count] = x, z
+		end
+	end
+	return TARGETS, count
+end
+
+---@class LabRecord
+---@field UNIT table the lab
+---@field area number
+---@field spots number
+---@field reach number
+---@field weight number
+---@field score number
+---@field vote number
+---@field VALUES number[] of the considerations
+---@field RESULTS number[] what their curves gave
+---@field x number? its place
+---@field z number?
+---@field out string? why it is out
+
+--the data of a lab at its place: the means over its army of the part of the map, of the spots and of the targets
+--reached; its weight; why it is out ("place", "army"), nil if it is not
+function TacticTM:rateLab(UNIT, COMMANDER, TARGETS, count)
+	local mapgm = self.ai.mapgm
+	local DEFS = self.ai.armygm.DEFS
+	---@type LabRecord
+	local REC = {
+		UNIT = UNIT,
+		area = 0,
+		spots = 0,
+		reach = 0,
+		weight = 1,
+		score = 0,
+		vote = 0,
+		VALUES = {},
+		RESULTS = {},
+	}
+	REC.x, REC.z = self.ai.buildingstm:LabSite(UNIT.defId, COMMANDER)
+	local ARMY = self.ai.lotsgm:Candidates(UNIT.defId, "army") or {}
+	if not REC.x then
+		REC.out = "place"
+		return REC
+	elseif #ARMY == 0 then
+		REC.out = "army"
+		return REC
+	end
+	local hovers = 0
+	for _, defId in ipairs(ARMY) do
+		local mtype = DEFS[defId].mtype
+		local area, spots = mapgm:NetworkShare(mtype, REC.x, REC.z)
+		local reached = 0
+		for n = 1, count do
+			if mapgm:Reachable(mtype, REC.x, REC.z, TARGETS[2 * n - 1], TARGETS[2 * n]) then
+				reached = reached + 1
+			end
+		end
+		REC.area, REC.spots = REC.area + area, REC.spots + spots
+		REC.reach = REC.reach + (count > 0 and reached / count or 0)
+		hovers = hovers + (mtype == "hov" and 1 or 0)
+	end
+	REC.area, REC.spots, REC.reach = REC.area / #ARMY, REC.spots / #ARMY, REC.reach / #ARMY
+	REC.weight = hovers * 2 > #ARMY and HOVER_WEIGHT or 1
+	return REC
+end
+
+local function better(a, b) --the higher score first; of two as high, the lower unit def ID
+	if a.score ~= b.score then
+		return a.score > b.score
+	end
+	return a.UNIT.defId < b.UNIT.defId
+end
+
+--the lab of side to build: its unit def ID, nil if none reaches a target (with fallback, the best vote then: a team
+--needs a lab), and the records of the labs scored, the best first. EXCEPT: unit def IDs left out
+function TacticTM:ChooseLab(side, EXCEPT, fallback)
+	local FACTION = FactionLists[side]
+	local COMMANDER = FACTION and self.ai.armygm.UNITS[FACTION.commander] ---@type table?
+	if not COMMANDER then
+		return nil, {}
+	end
+	local TARGETS, count = self:labTargets()
+	local RECORDS = {} ---@type LabRecord[]
+	local bestArea, bestSpots = 0, 0 ---@type number, number
+	for _, UNIT in ipairs(self:labKinds(COMMANDER)) do
+		if not (EXCEPT and EXCEPT[UNIT.defId]) then
+			local REC = self:rateLab(UNIT, COMMANDER, TARGETS, count)
+			RECORDS[#RECORDS + 1] = REC
+			bestArea, bestSpots = math.max(bestArea, REC.area), math.max(bestSpots, REC.spots)
+		end
+	end
+	for _, REC in ipairs(RECORDS) do
+		local area = bestArea > 0 and REC.area / bestArea or 0
+		local spots = bestSpots > 0 and REC.spots / bestSpots or 0
+		REC.vote = (area + spots) / 2
+		REC.VALUES[1], REC.VALUES[2] = REC.vote, REC.reach
+		local score = REC.out and 0 or REC.weight
+		for k, C in ipairs(LAB_CONSIDERATIONS) do
+			REC.RESULTS[k] = TacticTM.Curve(C, REC.VALUES[k])
+			score = score * REC.RESULTS[k]
+		end
+		REC.score = score
+	end
+	table.sort(RECORDS, better)
+	local BEST = RECORDS[1]
+	if BEST and BEST.score > 0 then
+		return BEST.UNIT.defId, RECORDS
+	elseif not fallback then
+		return nil, RECORDS
+	end
+	local chosen, most = nil, 0 ---@type integer?, number
+	for _, REC in ipairs(RECORDS) do
+		if not REC.out and REC.vote * REC.weight > most then
+			chosen, most = REC.UNIT.defId, REC.vote * REC.weight
+		end
+	end
+	return chosen, RECORDS
+end
+
+--the first lab of the team, for BuildersTM when the side is known: the lab of FactionLists if no lab is placed. Its
+--line is written always
+function TacticTM:FirstLab(side)
+	local defId, RECORDS = self:ChooseLab(side, nil, true)
+	local FACTION = FactionLists[side]
+	local DEFAULT = FACTION and self.ai.armygm.UNITS[FACTION.lab] ---@type table?
+	defId = defId or DEFAULT and DEFAULT.defId
+	self:labLine("first", defId, RECORDS)
+	return defId
+end
+
+--the unit def ID of another T1 lab to build: when every lab of ours that is ready has no army that reaches a target or
+--hits the enemies (CompositionTM: the lines "none reaches" and "none hits"), the best of the other kinds that reaches;
+--nil if none. Chosen again every LAB_RECHECK; its line is written when the choice changes
+function TacticTM:NewLab()
+	local HAVE = self:labsUnreached()
+	if not HAVE then
+		self.newLabId, self.newLabWritten = nil, false
+		return nil
+	end
+	local frame = spGetGameFrame()
+	if frame >= self.newLabFrame then
+		self.newLabFrame = frame + LAB_RECHECK
+		local before, RECORDS = self.newLabId, nil
+		self.newLabId, RECORDS = self:ChooseLab(self.ai.builderstm.side, HAVE, false)
+		if self.newLabId ~= before or not self.newLabWritten then
+			self.newLabWritten = true
+			self:labLine("none reaches", self.newLabId, RECORDS)
+		end
+	end
+	return self.newLabId
+end
+
+--the unit def IDs of our labs if there is one ready and none of the ready ones has army for CompositionTM; nil else
+function TacticTM:labsUnreached()
+	local compositiontm = self.ai.compositiontm
+	local HAVE, ready = {}, false
+	for _, rec in pairs(self.ai.labstm:Labs()) do
+		local LAB = compositiontm and compositiontm.UNREACHED[rec.id]
+		if rec.ready and not (LAB and LAB.army) then
+			return nil
+		end
+		ready = ready or rec.ready
+		HAVE[rec.UNIT.defId] = true
+	end
+	return ready and HAVE or nil
+end
+
+function INPUTS.newLab(self) --1 if another T1 lab is wanted (NewLab), else 0
+	return self:NewLab() and 1 or 0
+end
+
+--"[SGO lab] team=1 frame=0 choice=first chose=armlab armlab:0.62(vote=0.80>0.80,reach=1.00>1.00,weight=1.00)
+--armsy:0.00(out=place) ...": every kind of lab scored, the best first
+function TacticTM:labLine(why, defId, RECORDS)
+	local PARTS = {}
+	for n, REC in ipairs(RECORDS) do
+		local WHY = { REC.out and "out=" .. REC.out or nil }
+		for k, C in ipairs(REC.out and {} or LAB_CONSIDERATIONS) do
+			WHY[k] = string.format("%s=%.2f>%.2f", C.input, REC.VALUES[k], REC.RESULTS[k])
+		end
+		WHY[#WHY + 1] = string.format("weight=%.2f", REC.weight)
+		PARTS[n] = string.format("%s:%.2f(%s)", REC.UNIT.name, REC.score, table.concat(WHY, ","))
+	end
+	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
+	Spring.Echo(
+		string.format(
+			"[SGO lab] team=%d frame=%d choice=%s chose=%s %s",
+			self.teamId,
+			spGetGameFrame(),
+			why,
+			UNIT and UNIT.name or "none",
+			table.concat(PARTS, " ")
+		)
+	)
+end

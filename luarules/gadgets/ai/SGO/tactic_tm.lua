@@ -196,6 +196,15 @@ local OPTIONS = {
 		},
 	},
 	{
+		name = "lab",
+		family = "build",
+		job = "lab",
+		pending = 1,
+		CONSIDERATIONS = { --the user: another T1 lab only when no lab of ours reaches the targets (tactic_labs.lua)
+			{ input = "newLab", curve = "linear", from = 0, to = 1 },
+		},
+	},
+	{
 		name = "batch:builder",
 		family = "batch",
 		type = "builder",
@@ -275,6 +284,7 @@ local PROFILES = {
 			buildpower = 0.9,
 			radar = 0.5,
 			defence = 1,
+			lab = 1,
 			["batch:builder"] = 1,
 			["batch:army"] = 1,
 			["batch:scout"] = 1,
@@ -319,6 +329,7 @@ local INPUT_ORDER = {
 	"radarGaps",
 	"defenceNeed",
 	"labBuilders",
+	"newLab",
 	"baseThreat",
 	"armyForce",
 	"attackRatio",
@@ -435,6 +446,7 @@ function TacticTM:Init()
 	self.storageMost = STORAGE_LEAST + math.floor(wind * STORAGE_PER_WIND) ---@type integer energy storages at most
 	self:initOpening()
 	self:initDefence()
+	self:initLabs()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -1904,3 +1916,5 @@ end
 function TacticTM:OpeningLine(builder, job) --for BuildersTM: a builder of the opening took a job
 	self:jobLine(self:OpeningSlot(builder) or "-", builder.id, job)
 end
+
+shard_include("tactic_labs")

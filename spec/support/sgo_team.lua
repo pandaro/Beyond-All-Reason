@@ -157,7 +157,7 @@ local function newDefs()
 end
 
 -- BuildGM on flat land: every centre of the grid of 16 elmos where the footprint is in the map fits, but the ones in
--- world.badSites ("x z")
+-- world.badSites ("x z"), and none for a unit def ID in world.siteless
 local function newBuildGM(world)
 	local CLASSES = {}
 	local buildgm = {}
@@ -181,7 +181,7 @@ local function newBuildGM(world)
 					and z - halfZ >= 0
 					and x + halfX <= world.sideX * 256
 					and z + halfZ <= world.sideZ * 256
-				if onGrid and inMap and not world.badSites[x .. " " .. z] then
+				if onGrid and inMap and not world.badSites[x .. " " .. z] and not world.siteless[defID] then
 					OUT[2 * count + 1], OUT[2 * count + 2] = x, z
 					count = count + 1
 				end
@@ -206,8 +206,20 @@ local function newMapGM(world)
 		local CELL = mapgm.RESOURCES:Get(i)
 		CELL.METALS[#CELL.METALS + 1] = spot
 	end
-	function mapgm.Reachable(_, _, _, _, x2, z2)
+	-- a mtype in world.stuck reaches nothing but where it is
+	function mapgm.Reachable(_, mtype, x1, z1, x2, z2)
+		if world.stuck[mtype] then
+			return x1 == x2 and z1 == z2
+		end
 		return not world.unreachable[x2 .. " " .. z2]
+	end
+	-- world.shares[mtype]: the part of the map and of the spots of its network, else all of them
+	function mapgm.NetworkShare(_, mtype)
+		local SHARE = world.shares[mtype]
+		if SHARE then
+			return SHARE[1], SHARE[2]
+		end
+		return 1, 1
 	end
 	function mapgm.NetworkAt()
 		return 1
@@ -318,8 +330,11 @@ local function newSpring(world)
 		DiffTimers = function()
 			return 0
 		end,
+		-- the lines of the choice of the lab (TacticTM) apart, in world.labLines
 		Echo = function(line)
-			world.echoes[#world.echoes + 1] = line
+			local LINES = string.find(line, "^%[SGO lab%] team=%d+ frame=%d+ choice=") and world.labLines
+				or world.echoes
+			LINES[#LINES + 1] = line
 		end,
 	}
 end
@@ -447,6 +462,9 @@ local function newAI(world)
 		PurposeOf = function()
 			return nil
 		end,
+		Candidates = function()
+			return nil
+		end,
 		Raider = function()
 			return nil
 		end,
@@ -526,7 +544,7 @@ end
 ---@param spots table[]? the metal spots: x, y, z
 ---@return table world
 function SgoTeam.new(spots)
-	local world = { frame = 0, units = {}, orders = {}, echoes = {}, lines = {}, drawings = {} }
+	local world = { frame = 0, units = {}, orders = {}, echoes = {}, labLines = {}, lines = {}, drawings = {} }
 	world.sideX, world.sideZ = 4, 3
 	world.spots = spots or {}
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
@@ -535,7 +553,8 @@ function SgoTeam.new(spots)
 	world.unreachable, world.badSites, world.paths = {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
-	world.deadTeams = {}
+	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
+	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000
 	world.flows = {}
