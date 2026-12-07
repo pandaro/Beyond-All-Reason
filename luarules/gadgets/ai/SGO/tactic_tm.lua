@@ -34,7 +34,8 @@ local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a rad
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto.
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, pendingShort
---while the energy is short), batch (type: the type of LotsGM), army (mode: what AttackTM does)
+--while the energy is short), batch (type: the purpose of LotsGM; which unit is for CompositionTM), army (mode: what
+--AttackTM does)
 local OPTIONS = {
 	{
 		name = "mex",
@@ -162,39 +163,12 @@ local OPTIONS = {
 		},
 	},
 	{
-		name = "batch:light",
+		name = "batch:army",
 		family = "batch",
-		type = "light",
+		type = "army",
 		CONSIDERATIONS = {
 			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "metalIncome", curve = "inverse", from = 10, to = 40, floor = 0.4 },
-		},
-	},
-	{
-		name = "batch:medium",
-		family = "batch",
-		type = "medium",
-		CONSIDERATIONS = {
-			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "metalIncome", curve = "linear", from = 5, to = 30, floor = 0.3 },
-		},
-	},
-	{
-		name = "batch:heavy",
-		family = "batch",
-		type = "heavy",
-		CONSIDERATIONS = {
-			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "metalIncome", curve = "linear", from = 20, to = 60 },
-		},
-	},
-	{
-		name = "batch:antiair",
-		family = "batch",
-		type = "antiair",
-		CONSIDERATIONS = {
-			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
-			{ input = "enemyAir", curve = "linear", from = 0, to = 600 },
+			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
 		},
 	},
 	{
@@ -248,10 +222,7 @@ local PROFILES = {
 		radar = 0.5,
 		defence = 0.6,
 		["batch:builder"] = 1,
-		["batch:light"] = 1,
-		["batch:medium"] = 1,
-		["batch:heavy"] = 0.8,
-		["batch:antiair"] = 1,
+		["batch:army"] = 1,
 		["batch:scout"] = 1,
 		["army:attack"] = 1,
 		["army:defend"] = 1.2,
@@ -289,14 +260,13 @@ local INPUT_ORDER = {
 	"radarGaps",
 	"labBuilders",
 	"baseThreat",
-	"enemyAir",
 	"armyForce",
 	"attackRatio",
 	"defendRatio",
 } ---@type string[]
 local FAMILIES = { "build", "batch", "army" } ---@type string[]
----@type table<string, boolean> the types of LotsGM that fight
-local FIGHTING = { scout = true, light = true, medium = true, heavy = true, antiair = true }
+---@type table<string, boolean> the purposes of LotsGM that fight
+local FIGHTING = { scout = true, army = true }
 local MINUTE = 1800 --frames
 local STATS_FRAMES = 1800 --frames between two summaries of STATS
 --a line "[SGO tactic]" when the choice of an executor changes: the first three options, their scores and the
@@ -932,9 +902,19 @@ end
 function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab
 	local OPENING = self.OPENING
 	local up = OPENING.EVENTS.lab and not OPENING.EVENTS.energyUp
-	if up and not OPENING.over and self.VALUES.energyFlow >= Openings.ENERGY_UP then
+	if up and not OPENING.over and self:EnergyUp() then
 		self:OpeningEvent("energyUp")
 	end
+end
+
+--the energy income over what is asked, with what the labs that build nothing now ask when they build, is at least
+--ENERGY_UP, and the energy storage is at least ENERGY_UP_LEVEL full
+function TacticTM:EnergyUp()
+	local economytm = self.ai.economytm
+	local income = economytm:Now("energy", "income")
+	local asked = economytm:Now("energy", "pull") + self.ai.labstm:IdleDrain()
+	local flow = asked > 0 and income / asked or income > 0 and 2 or 1
+	return flow >= Openings.ENERGY_UP and self.VALUES.energyLevel >= Openings.ENERGY_UP_LEVEL
 end
 
 -- the inputs: one small function each, a number
@@ -1024,9 +1004,9 @@ function INPUTS.defences(self)
 	return countOf(self, "llt")
 end
 
-local function units(self, typeName) --of the type, alive, in a lab or ordered
+local function units(self, purpose) --of the purpose, alive, in a lab or ordered
 	local labstm = self.ai.labstm
-	return labstm:Alive(typeName) + labstm:Queued(typeName)
+	return labstm:Alive(purpose) + labstm:Queued(purpose)
 end
 
 function INPUTS.builders(self)
@@ -1039,8 +1019,8 @@ end
 
 function INPUTS.fighters(self)
 	local count = 0
-	for typeName in pairs(FIGHTING) do
-		count = count + units(self, typeName)
+	for purpose in pairs(FIGHTING) do
+		count = count + units(self, purpose)
 	end
 	return count
 end
@@ -1160,14 +1140,6 @@ function INPUTS.baseThreat(self)
 	return most
 end
 
-function INPUTS.enemyAir(self) --the metal of the blobs of the enemy in the air
-	local metal = 0
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("A")) do
-		metal = metal + BLOB.metal
-	end
-	return metal
-end
-
 function INPUTS.armyForce(self, GROUP) --the metal of the group of the army; of the strongest without one
 	return self.ai.attacktm:Force(GROUP)
 end
@@ -1206,8 +1178,8 @@ function TacticTM:UnitBuilt(_, unitDefId, teamId)
 		return
 	end
 	local n = self.spentLast + 1
-	local typeName = self.ai.lotsgm:TypeOf(unitDefId)
-	local army = typeName ~= nil and FIGHTING[typeName] == true
+	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
+	local army = purpose ~= nil and FIGHTING[purpose] == true
 	local energy = UNIT and UNIT.energyCost or 0
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
 	self.SPENT_ENERGY[n] = energy

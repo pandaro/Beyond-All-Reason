@@ -21,7 +21,10 @@ Openings = {
 	MEX_WALK = 12, --seconds of walk of the commander to the next extractor of the start
 	MEX_WALK_LEAST = 25, --and to the first START_MEX_LEAST
 	START_ENERGY = 2, --energy buildings before the lab
-	ENERGY_UP = 1, --energy income over what is asked over which the energy grows again
+	--the energy grows again after the lab: its income over what is asked, with what the labs that build nothing now ask
+	--when they build, at least ENERGY_UP, and its storage at least ENERGY_UP_LEVEL full
+	ENERGY_UP = 1,
+	ENERGY_UP_LEVEL = 0.2,
 	CONVERTERS = 1, --energy converters of the opening at most
 	OVERFLOW = 0.9, --part of the energy storage over which the energy overflows: a converter
 	MSTORAGE_LEVEL = 0.75, --part of the metal storage over which a metal storage is due
@@ -34,9 +37,9 @@ Openings = {
 	--the batches of the first lab, in order; then the utility
 	LAB_QUEUE = {
 		{ type = "builder", size = 1 },
-		{ type = "light", size = 3 },
+		{ type = "army", size = 3 },
 		{ type = "builder", size = 1 },
-		{ type = "light", size = 5 },
+		{ type = "army", size = 5 },
 		{ type = "builder", size = 1 },
 	},
 	--the start, the same for every road

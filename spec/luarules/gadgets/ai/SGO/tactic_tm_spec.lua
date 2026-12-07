@@ -336,6 +336,27 @@ describe("SGO TacticTM", function()
 			end
 		end
 
+		it(
+			"sees the energy up after the lab with the income over what is asked and what the idle labs ask, and the storage at 20%",
+			function()
+				open(1)
+				local NOW, drain = world.ai.economytm.NOW.energy, 0
+				world.ai.labstm.IdleDrain = function()
+					return drain
+				end
+				local function up(income, pull, level)
+					NOW.income, NOW.pull, NOW.level, NOW.storage = income, pull, level, 1000
+					tactictm:refresh(true)
+					return tactictm:EnergyUp()
+				end
+				assert.is_true(up(30, 30, 200))
+				assert.is_false(up(30, 30, 199)) -- the storage under 20%
+				drain = 20 -- a lab that builds nothing now asks 20 when it builds
+				assert.is_false(up(30, 20, 500))
+				assert.is_true(up(40, 20, 500))
+			end
+		)
+
 		it("is over when the nano and the light laser tower are finished, in any order", function()
 			open(1)
 			tactictm:OpeningEvent("llt")
@@ -416,12 +437,12 @@ describe("SGO TacticTM", function()
 				finished("armck", 10)
 			end
 			turnAt(20)
-			local under = intent("batch:light").score
+			local under = intent("batch:army").score
 			for _ = 1, 20 do
 				finished("armpw", 30)
 			end
 			turnAt(40)
-			assert.is_true(intent("batch:light").score < under)
+			assert.is_true(intent("batch:army").score < under)
 		end)
 	end)
 
@@ -525,9 +546,9 @@ describe("SGO TacticTM", function()
 		it("has the first three options, their scores and the considerations of the first", function()
 			turnAt(0)
 			local INTENTS = tactictm:Intents()
-			tactictm:writeLine({ who = "lab:600" }, INTENTS[3], INTENTS, nil)
+			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
-				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.80,batch:light:0.60,energy:0.51"
+				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.80,energy:0.51,army:hold:0.50"
 					.. " why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00$",
 				world.echoes[#world.echoes]
 			)
