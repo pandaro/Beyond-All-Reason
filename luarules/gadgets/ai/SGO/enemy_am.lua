@@ -37,6 +37,9 @@ function EnemyAM:Init()
 	self:static()
 	self:unknownStatic()
 	self:mobile()
+	self.airFrame = nil ---@type integer? when an enemy that flies, or a lab that makes one, was first seen
+	self.airWhy = nil ---@type string? what it was: plane, lab or dot and its name
+	self.extractors = 0 ---@type integer the enemy extractors seen, alive
 	self:EchoDebug("EnemyAM STOP")
 end
 
@@ -106,10 +109,31 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	if UNIT.isImmobile and UNIT.category ~= "object" then
 		self:drop(unitID)
 		self:addStatic(unitID, UNIT)
+		if Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS) then
+			self:airSeen("lab", UNIT.name)
+		end
 	else
+		if UNIT.mtype == "air" and UNIT.category ~= "object" then
+			self:airSeen("plane", UNIT.name)
+		end
 		self.MOVED[unitID] = not UNIT.isImmobile or nil
 		self:put(unitID, "los", UNIT) --an object too, so that it is not taken for an unknown dot
 	end
+end
+
+--the first enemy that flies, or lab that makes one, seen: for the defence against the air (TacticTM)
+function EnemyAM:airSeen(kind, name)
+	if not self.airFrame then
+		self.airFrame, self.airWhy = self.game:Frame(), kind .. ":" .. name
+	end
+end
+
+function EnemyAM:AirSeen() --when and what, nil if never
+	return self.airFrame, self.airWhy
+end
+
+function EnemyAM:Extractors() --the enemy extractors seen, alive
+	return self.extractors
 end
 
 function EnemyAM:UnitLeftLos(unitID)
@@ -194,6 +218,7 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	local BUILDING = { id = unitID, UNIT = UNIT, INDEX = i, POS = { x = x, y = y, z = z } }
 	BUILDING.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.STATICS[unitID] = BUILDING
+	self.extractors = self.extractors + (UNIT.category == "mex" and 1 or 0)
 	local CELL = self.ENEMY_STATIC:Get(i)
 	self.ENEMY_STATIC:Mark(i)
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
@@ -208,6 +233,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 		return
 	end
 	self.STATICS[unitID] = nil
+	self.extractors = self.extractors - (BUILDING.UNIT.category == "mex" and 1 or 0)
 	self:staticChanged()
 	self.ai.threatam:RemoveStatic(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
@@ -363,6 +389,9 @@ function EnemyAM:countUnknown(ENEMY, i, x, y, z, guess) --a dot of the radar
 		return
 	end
 	self:dropUnknownStatic(ENEMY)
+	if ENEMY.layer == "A" then
+		self:airSeen("dot", "radar")
+	end
 	self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
 	self.MOBILE_CELLS:Mark(i)
 end

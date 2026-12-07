@@ -78,6 +78,20 @@ function Toolbox.LayerAt(UNIT, depth) --the layer that a unit of type UNIT count
 	return depth > DEEP and "S" or "G"
 end
 
+--a factory that makes some unit that flies; UNITS is ArmyGM.UNITS
+function Toolbox.MakesAir(UNIT, UNITS)
+	if not UNIT.isFactory then
+		return false
+	end
+	for _, name in ipairs(UNIT.BUILDS) do
+		local BUILT = UNITS[name]
+		if BUILT and BUILT.mtype == "air" then
+			return true
+		end
+	end
+	return false
+end
+
 --what the weapons hit: the layers, and W, what is in the water but not under it. A weapon that hits more than one is whole
 --in each of them: read only one
 Toolbox.THREAT_LAYERS = { "G", "A", "S", "W" } ---@type string[]
