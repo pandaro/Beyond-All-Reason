@@ -8,8 +8,11 @@
 --  energyUntilUp: energy until the energy grows again after the lab; energyShort: energy when it is short
 --  converter: an energy converter when the energy overflows; mstorage: a metal storage when the metal is high
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
+--  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
---  frontMex, frontTower, frontRadar: extractors, light laser towers and a radar near the front (TacticTM:FrontPoint)
+--  frontMex, frontTower, frontRadar: extractors, light laser towers and a radar near the front (TacticTM:FrontPoint),
+--  by a builder: never the commander (TEMPORARY, the user: if it dies the game is over). After the opening the commander
+--  takes the spots of our half of the map (BuildersTM:commanderJob)
 --The lab (who = "lab") has wait: never, poor (it waits while the nano is built, if the metal is under LAB_OFF_METAL),
 --always (it waits while the nano is built)
 Openings = {
@@ -54,29 +57,30 @@ Openings = {
 			{ on = "builder2", who = "builder2", JOBS = { "nano", "assistNano" } },
 			{ on = "builder2", who = "commander", JOBS = { "energyShort", "assistNano", "assistLab" } },
 			{ on = "builder2", who = "lab", wait = "poor" },
-			{ on = "nano", who = "commander", JOBS = { "llt", "energyShort", "assistLab" } },
+			{ on = "nano", who = "commander", JOBS = { "baseRadar", "llt", "energyShort", "assistLab" } },
 			{ on = "nano", who = "builder2" },
 			{ on = "nano", who = "lab", wait = "never" },
 		},
-		{ --2: the commander goes to the front; the builders do the base, and the three of them the nano
-			{ on = "builder1", who = "commander", JOBS = { "frontMex", "frontTower", "frontRadar" } },
+		{ --2: the third builder goes to the front; the commander and the builders do the base, the builders the nano
+			{ on = "builder1", who = "commander", JOBS = { "energyShort", "converter", "assistLab" } },
 			{ on = "builder1", who = "builder1", JOBS = { "energyShort", "assistLab" } },
 			{ on = "builder2", who = "builder2", JOBS = { "energyShort", "converter", "mstorage", "assistLab" } },
 			{ on = "builder3", who = "builder1", JOBS = { "nano", "assistNano" } },
 			{ on = "builder3", who = "builder2", JOBS = { "nano", "assistNano" } },
-			{ on = "builder3", who = "builder3", JOBS = { "nano", "assistNano" } },
+			{ on = "builder3", who = "builder3", JOBS = { "frontMex", "frontTower", "frontRadar", "expand" } },
 			{ on = "builder3", who = "lab", wait = "poor" },
-			{ on = "nano", who = "builder1", JOBS = { "llt", "eco" } },
+			{ on = "nano", who = "commander", JOBS = { "energyShort", "assistLab" } },
+			{ on = "nano", who = "builder1", JOBS = { "baseRadar", "llt", "eco" } },
 			{ on = "nano", who = "builder2", JOBS = { "expand" } },
-			{ on = "nano", who = "builder3", JOBS = { "expand" } },
 			{ on = "nano", who = "lab", wait = "never" },
 		},
-		{ --3: the first builder makes the nano at once, with the lab waiting; then the commander goes to the front
+		{ --3: the first builder makes the nano at once, with the lab waiting; then the second builder goes to the front
 			{ on = "builder1", who = "builder1", JOBS = { "nano", "assistNano" } },
 			{ on = "builder1", who = "commander", JOBS = { "energyShort", "assistNano" } },
 			{ on = "builder1", who = "lab", wait = "always" },
-			{ on = "nano", who = "commander", JOBS = { "frontMex", "frontTower", "frontRadar" } },
-			{ on = "nano", who = "builder1", JOBS = { "llt", "eco" } },
+			{ on = "builder2", who = "builder2", JOBS = { "frontMex", "frontTower", "frontRadar", "expand" } },
+			{ on = "nano", who = "commander", JOBS = { "energyShort", "assistLab" } },
+			{ on = "nano", who = "builder1", JOBS = { "baseRadar", "llt", "eco" } },
 			{ on = "nano", who = "lab", wait = "never" },
 		},
 	},

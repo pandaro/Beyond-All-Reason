@@ -34,12 +34,14 @@ local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a rad
 --for more. The threat of a point is never under the least of the layer of the role of the team: on the ground the
 --threat of a raider of the enemy (LotsGM:Raider); in the air, only without an ally of the air: once planes, or a lab
 --of planes, of the enemy were seen, the threat of the air seen now (EnemyAM:AirMetal), never under AIR_SEEN_LEAST of
---the raider; else AIR_LEAST of the raider when the income of the enemy may afford planes (with one of its bases not seen
---for AIR_UNSEEN or without: not seen alone is not enough)
+--the raider; else AIR_LEAST of the raider when the income of the enemy may afford planes: AIR_INCOME, or
+--AIR_INCOME_UNSEEN with one of its bases not seen for AIR_UNSEEN (its extractors there are not counted). Not seen alone
+--is not enough
 local AIR_LEAST = 0.5
 local AIR_SEEN_LEAST = 1 --with less, a point with no tower on the ground always wins over one for the air
 local AIR_UNSEEN = 9000 --frames
 local AIR_INCOME = 15 --metal a second of an enemy team, estimated: its extractors seen and its commander
+local AIR_INCOME_UNSEEN = 10
 local MEX_METAL = 2 --metal a second of an enemy extractor, for its income
 local COMMANDER_METAL = 2 --and of its commander
 local CHOKE_SIDE = 1.1 --a choke is ours to defend while its path from our base is at most this over the enemy's
@@ -49,8 +51,9 @@ local DEFENCE_RETRY = 1800 --frames a point where no tower could be placed is le
 --TOWER_SPOTS metal spots in its range from the point, or if it is a choke, the front or the base
 local TOWER_SPOTS = 3
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
---guessed on the radar, both with ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind,
---towers, and the eco before the army
+--guessed on the radar, and of the ones seen before that the memory of EnemyAM still holds (RememberedMetal), both with
+--ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
+--army
 local ADVANTAGE_EVEN = 300
 --the considerations of a point and a layer (see INPUTS.defenceNeed): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
@@ -719,6 +722,7 @@ function TacticTM:initOpening()
 		end
 	end
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
+	self.OUT_OF_SHARE = {} ---@type table<integer, boolean?> unit ID of the tower or radar of the base of the opening
 	self:openingLine("start")
 end
 
@@ -806,6 +810,10 @@ function WANTS.llt(self)
 	return not self.OPENING.EVENTS.llt
 end
 
+function WANTS.baseRadar(self)
+	return (self.OPENING.DONE.baseRadar or 0) == 0
+end
+
 local function front(self, job, most)
 	return (self.OPENING.DONE[job] or 0) < most and self:FrontPoint() ~= nil
 end
@@ -882,9 +890,14 @@ function TacticTM:BuilderOut(builder)
 	return true
 end
 
-function TacticTM:OpeningBuilt(job) --a building of the opening was started for the job
+--a building of the opening, unitID, was started for the job. The tower and the radar of the base are out of the share
+--of the defence (the user)
+function TacticTM:OpeningBuilt(job, unitID)
 	local DONE = self.OPENING.DONE
 	DONE[job] = (DONE[job] or 0) + 1
+	if (job == "llt" or job == "baseRadar") and unitID then
+		self.OUT_OF_SHARE[unitID] = true
+	end
 end
 
 --an event of the opening (lab, energyUp, nano, llt): the steps after it start, and the builders that help or wait look
@@ -1220,10 +1233,11 @@ function INPUTS.baseThreat(self)
 end
 
 --our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the mobile enemies that shoot seen or
---guessed (EnemyAM:ArmyMetal), both with ADVANTAGE_EVEN
+--guessed (EnemyAM:ArmyMetal) and remembered (EnemyAM:RememberedMetal), both with ADVANTAGE_EVEN
 function INPUTS.advantage(self)
 	local _, ours = self.ai.labstm:ArmyMetal(0)
-	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyMetal() + ADVANTAGE_EVEN)
+	local enemyam = self.ai.enemyam
+	return (ours + ADVANTAGE_EVEN) / (enemyam:ArmyMetal() + enemyam:RememberedMetal() + ADVANTAGE_EVEN)
 end
 
 function INPUTS.armyForce(self, GROUP) --the metal of the group of the army; of the strongest without one
@@ -1314,8 +1328,9 @@ function TacticTM:groundLeast()
 end
 
 --what turns the least threat of the air on: planes or a lab of planes of the enemy seen (seen), the income of an enemy
---team that may afford planes (income), and with it a start of the enemy not seen for AIR_UNSEEN (income+unseen); nil
---with none of them, or with an ally of the air. A start not seen without the income turns nothing on
+--team that may afford planes (income: AIR_INCOME), or a lower one with a start of the enemy not seen for AIR_UNSEEN
+--(income+unseen: AIR_INCOME_UNSEEN); nil with none of them, or with an ally of the air. A start not seen without the
+--income turns nothing on
 function TacticTM:airFact()
 	local ai = self.ai ---@type table
 	if ai.alliesam:AirAlly(self.teamId) then
@@ -1329,8 +1344,11 @@ function TacticTM:airFact()
 	for _ in pairs(enemyam.ENEMY_TEAMS) do
 		teams = teams + 1
 	end
-	if teams == 0 or enemyam:Extractors() * MEX_METAL / teams + COMMANDER_METAL < AIR_INCOME then
+	local income = teams > 0 and enemyam:Extractors() * MEX_METAL / teams + COMMANDER_METAL or 0
+	if teams == 0 or income < AIR_INCOME_UNSEEN then
 		return nil
+	elseif income >= AIR_INCOME then
+		return "income"
 	end
 	for teamId in pairs(enemyam.ENEMY_TEAMS) do
 		local i = ai.ecoam:StartOf(teamId)
@@ -1338,7 +1356,7 @@ function TacticTM:airFact()
 			return "income+unseen"
 		end
 	end
-	return "income"
+	return nil
 end
 
 function TacticTM:lookAir() --the fact of the air now, its line when it changes
@@ -1659,9 +1677,12 @@ function TacticTM:UnitDead(unit)
 	local unitID = unit:ID()
 	self.RADARS[unitID] = nil
 	self.TOWERS[unitID] = nil
+	self.OUT_OF_SHARE[unitID] = nil
 end
 
-function TacticTM:UnitBuilt(_, unitDefId, teamId)
+--the metal and the energy of a unit of ours finished, in the window of the shares; the tower and the radar of the base
+--of the opening are eco, not defence
+function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	if teamId ~= self.teamId then
 		return
 	end
@@ -1674,7 +1695,7 @@ function TacticTM:UnitBuilt(_, unitDefId, teamId)
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
 	local energy = UNIT and UNIT.energyCost or 0
-	local defence = UNIT ~= nil and isTower(UNIT)
+	local defence = UNIT ~= nil and isTower(UNIT) and not self.OUT_OF_SHARE[unit:ID()]
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
 	self.SPENT_ENERGY[n], self.SPENT_DEFENCE[n] = energy, defence
 	self.spentLast = n

@@ -690,7 +690,7 @@ describe("SGO TacticTM", function()
 				assert.same({ "income", 27 }, { tactictm.air, tactictm.LEAST.A })
 			end)
 
-			it("of the air is on with a start of the enemy not seen for AIR_UNSEEN only with the income", function()
+			it("of the air is on with a lower income, AIR_INCOME_UNSEEN, with a start of the enemy not seen", function()
 				local enemyStart = world.ai.ecoam:StartOf(SgoTeam.ENEMY_TEAM)
 				local age, extractors = 9001, 0
 				world.ai.scoutedam.Age = function(_, i)
@@ -701,11 +701,14 @@ describe("SGO TacticTM", function()
 				end
 				lookAt(0)
 				assert.is_nil(tactictm.air) -- not seen alone is not enough
-				extractors = 7
+				extractors = 4 -- 4 x 2 + 2: 10, under AIR_INCOME
 				lookAt(1)
 				assert.same({ "income+unseen", 27 }, { tactictm.air, tactictm.LEAST.A })
 				age = 9000
 				lookAt(2)
+				assert.is_nil(tactictm.air)
+				extractors = 7
+				lookAt(3)
 				assert.are.equal("income", tactictm.air)
 			end)
 
@@ -818,6 +821,9 @@ describe("SGO TacticTM", function()
 				world.ai.labstm.armyMetal, world.enemyArmy = 900, 300
 				lookAt(1)
 				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
+				world.enemyRemembered = 300 -- the army of the enemy seen before, that EnemyAM still remembers
+				lookAt(2)
+				assert.are.equal(1200 / 900, tactictm.VALUES.advantage)
 			end)
 
 			it("ahead, takes the towers away; behind, wants them, and the eco before the lots of the army", function()
