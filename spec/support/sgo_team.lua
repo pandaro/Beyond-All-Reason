@@ -58,6 +58,9 @@ local UNITS = {
 			"armmstor",
 			"armmakr",
 			"armrad",
+			"armbeamer",
+			"armhlt",
+			"armrl",
 		},
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
@@ -76,7 +79,7 @@ local UNITS = {
 	-- what armlab makes, as ArmyGM classifies it, with the data of the game: the purposes of LotsGM
 	{ name = "armrectr", category = "rez", mtype = "bot", metalCost = 130, xsize = 4, zsize = 4 },
 	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
-	{ name = "armllt", category = "defense", isImmobile = true, xsize = 2, zsize = 2 },
+	{ name = "armllt", category = "turret", isImmobile = true, xsize = 2, zsize = 2 }, -- its weapon: see TOWERS
 	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armestor", category = "energy", isImmobile = true, xsize = 8, zsize = 8 },
 	{ name = "armnanotc", category = "builder", isImmobile = true, xsize = 6, zsize = 6 },
@@ -108,10 +111,42 @@ for _, ROW in ipairs(ARMY) do
 	UNITS[#UNITS + 1] = UNIT
 end
 
+-- the towers of armck: name, metal, hp, range and dps on the ground, range and dps on the air; near the game
+local TOWERS = {
+	{ "armllt", 85, 680, 430, 56, 0, 0 },
+	{ "armbeamer", 190, 1500, 475, 140, 0, 0 },
+	{ "armhlt", 440, 2600, 620, 190, 0, 0 },
+	{ "armrl", 80, 330, 0, 0, 765, 40 },
+}
+for _, ROW in ipairs(TOWERS) do
+	local UNIT
+	for _, FIELDS in ipairs(UNITS) do
+		UNIT = FIELDS.name == ROW[1] and FIELDS or UNIT
+	end
+	if not UNIT then
+		UNIT = { name = ROW[1], category = "turret", isImmobile = true, xsize = 2, zsize = 2 }
+		UNITS[#UNITS + 1] = UNIT
+	end
+	UNIT.metalCost, UNIT.hp, UNIT.techLevel = ROW[2], ROW[3], 1
+	UNIT.RANGE = { G = ROW[4], A = ROW[6], S = 0, W = ROW[4] }
+	UNIT.DPS = { G = ROW[5], A = ROW[7], S = 0, W = ROW[5] }
+	UNIT.DPS_METAL = { G = ROW[5] / ROW[2], A = ROW[7] / ROW[2], S = 0, W = ROW[5] / ROW[2] }
+	UNIT.hpMetal = ROW[3] / ROW[2]
+	UNIT.maxRange = math.max(ROW[4], ROW[6])
+end
+
 local function newDefs()
 	local DEFS, ids = {}, {}
 	for defId, FIELDS in ipairs(UNITS) do
-		local UNIT = { defId = defId, side = "arm", isImmobile = false, BUILDS = {}, sightDistance = 300, speed = 0 }
+		local UNIT = {
+			defId = defId,
+			side = "arm",
+			isImmobile = false,
+			BUILDS = {},
+			sightDistance = 300,
+			speed = 0,
+			techLevel = 1,
+		}
 		UNIT.DPS = { G = 0, A = 0, S = 0, W = 0 }
 		for field, value in pairs(FIELDS) do
 			UNIT[field] = value
@@ -187,6 +222,10 @@ local function newSpring(world)
 		end,
 		GetGroundHeight = function()
 			return 10
+		end,
+		-- the side of a team in the lobby: world.sides, else random
+		GetTeamInfo = function(teamId)
+			return teamId, 0, false, true, world.sides[teamId] or "random", 0
 		end,
 		GetTeamStartPosition = function(teamId)
 			local POS = world.starts[teamId]
@@ -336,6 +375,19 @@ local function newAI(world)
 		Points = function()
 			return world.points
 		end,
+		Ratio = function(_, i)
+			return world.ratios[i] or 1
+		end,
+		Resources = function(_, i)
+			return world.resources[i] or 0
+		end,
+	}
+	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
+	ai.alliesam = {
+		TURRET_LIST = world.turrets,
+		AirAlly = function()
+			return world.airAlly == true
+		end,
 	}
 	ai.scoutedam = {
 		Age = function()
@@ -355,10 +407,36 @@ local function newAI(world)
 		UnknownMetal = function()
 			return 50
 		end,
+		AirSeen = function()
+			return nil
+		end,
+		Extractors = function()
+			return 0
+		end,
+		-- the metal of the planes of the enemy seen in a cell: world.planes
+		ENEMY_MOBILE = {
+			ARMED = {
+				A = {
+					Get = function(_, i)
+						return world.planes[i] or 0
+					end,
+				},
+			},
+			UNKNOWN = {
+				A = {
+					Get = function()
+						return 0
+					end,
+				},
+			},
+		},
 	}
 	-- no purposes, no lab and no army until loadLabs and loadAttack
 	ai.lotsgm = {
 		PurposeOf = function()
+			return nil
+		end,
+		Raider = function()
 			return nil
 		end,
 	}
@@ -373,6 +451,9 @@ local function newAI(world)
 			return {}
 		end,
 		IdleDrain = function()
+			return 0
+		end,
+		AssistDrain = function()
 			return 0
 		end,
 	}
@@ -436,6 +517,7 @@ function SgoTeam.new(spots)
 	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
 	world.unreachable, world.badSites, world.paths = {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
+	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000
 	world.flows = {}

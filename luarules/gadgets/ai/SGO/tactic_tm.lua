@@ -11,8 +11,7 @@ TacticTM = class(Module)
 --STAI (STAI/taskshst.lua, startRolesParams; STAI/labsbst.lua, countCheck): a threshold of STAI is the middle of a curve,
 --an "or" of STAI a consideration any
 local COMMIT = 0.3 --an intent of a lab or of a group is left for another whose score is this part over it
-local ARMY_MINUTES = 3 --the window of the share of the army and of the energy a metal, in minutes of game
-local ARMY_SHARE = 0.5 --the share of the metal spent on units that fight that the team aims at; with nothing spent too
+local ARMY_MINUTES = 3 --the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local ENERGY_PER_METAL = 10 --the energy a metal of what is built, before anything is finished
 local OLD = 5400 --frames: a cell not seen for longer is unscouted
 local CELLS_PER_TURN = 256 --cells looked at in a turn for the unscouted ones
@@ -29,6 +28,33 @@ local K_T2 = 7
 local BUILDERS_MIN = 1
 local BUILDERS_MAX = 7
 local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a radar for the cover of the extractors
+--the defence of the points (fronts, chokes, groups of extractors, the base): one tower for a point and a layer, the army
+--for more. The threat of a point is never under the least of the layer of the role of the team: on the ground the
+--threat of a raider of the enemy (LotsGM:Raider); in the air AIR_LEAST of it, only without an ally of the air, and
+--only once planes, or a lab of planes, of the enemy were seen (then AIR_SEEN_LEAST of it), or its income may afford
+--planes, or one of its bases was not seen for AIR_UNSEEN
+local AIR_LEAST = 0.5
+local AIR_SEEN_LEAST = 1 --with less, a point with no tower on the ground always wins over one for the air
+local AIR_UNSEEN = 9000 --frames
+local AIR_INCOME = 15 --metal a second of an enemy team, estimated: its extractors seen and its commander
+local MEX_METAL = 2 --metal a second of an enemy extractor, for its income
+local COMMANDER_METAL = 2 --and of its commander
+local CHOKE_SIDE = 1.1 --a choke is ours to defend while its path from our base is at most this over the enemy's
+local DEFENCE_FRAMES = 30 --frames between two looks at the points to defend
+local DEFENCE_RETRY = 1800 --frames a point where no tower could be placed is left out
+--the considerations of a point and a layer (see INPUTS.defenceNeed): threat, the most of the threat seen and the least,
+--over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
+--(0); resources, of its cell over the richest (1 for the base). Vetoes: the territory of the enemy, a point that the
+--builders do not reach, a tower of ours or of an ally that covers it on the layer
+local POINT_CONSIDERATIONS = {
+	{ input = "threat", curve = "linear", from = 0, to = 1 },
+	{ input = "choke", curve = "linear", from = 0, to = 1, floor = 0.4 },
+	{ input = "position", curve = "linear", from = 0, to = 0.8, floor = 0.3 },
+	{ input = "resources", curve = "linear", from = 0, to = 1, floor = 0.4 },
+}
+TacticTM.POINT_CONSIDERATIONS = POINT_CONSIDERATIONS
+--the sides of GetTeamInfo -> the start of the names of their units (FactionLists)
+local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<string, string>
 
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto.
@@ -145,10 +171,11 @@ local OPTIONS = {
 		name = "defence",
 		family = "build",
 		job = "defence",
-		pending = 1,
+		pending = 2,
 		CONSIDERATIONS = {
-			{ input = "baseThreat", curve = "linear", from = 50, to = 300 },
-			{ input = "defences", curve = "inverse", from = 0, to = 8 },
+			--the share of the defence over its target: a veto from 1.4 on, and with no target (the opening)
+			{ input = "defenceQuota", curve = "inverse", from = 0.6, to = 1.4 },
+			{ input = "defenceNeed", curve = "linear", from = 0, to = 0.3 }, --the score of the best point
 			{ input = "metalLevel", curve = "linear", from = 0, to = 0.2, floor = 0.3 },
 		},
 	},
@@ -167,7 +194,7 @@ local OPTIONS = {
 		family = "batch",
 		type = "army",
 		CONSIDERATIONS = {
-			{ input = "armyShare", curve = "inverse", from = 0.3, to = 0.7, floor = 0.2 },
+			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
 			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
 		},
 	},
@@ -178,6 +205,7 @@ local OPTIONS = {
 		CONSIDERATIONS = {
 			{ input = "scouts", curve = "inverse", from = 0, to = 3 },
 			{ input = "unscouted", curve = "linear", from = 0, to = 0.3, floor = 0.2 },
+			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.5 },
 		},
 	},
 	{
@@ -209,24 +237,32 @@ local OPTIONS = {
 	},
 }
 
---the weight of every option for a role: an option without one is not done
----@type table<string, table<string, number>>
+--of every role: the weight of every option (an option without one is not done); the shares of the metal spent that
+--the team aims at, in the opening and after it (the user, 7 December 2026; later moved by the events of the battle); the
+--layer of the threat that is never under its least
 local PROFILES = {
 	generalist = {
-		mex = 0.8,
-		energy = 1,
-		storage = 0.7,
-		mstorage = 0.6,
-		converter = 0.6,
-		buildpower = 0.9,
-		radar = 0.5,
-		defence = 0.6,
-		["batch:builder"] = 1,
-		["batch:army"] = 1,
-		["batch:scout"] = 1,
-		["army:attack"] = 1,
-		["army:defend"] = 1.2,
-		["army:hold"] = 0.5,
+		SHARES = {
+			opening = { eco = 0.5, defence = 0, army = 0.5 },
+			after = { eco = 0.4, defence = 0.2, army = 0.4 },
+		},
+		layer = "G",
+		WEIGHTS = {
+			mex = 0.8,
+			energy = 1,
+			storage = 0.7,
+			mstorage = 0.6,
+			converter = 0.6,
+			buildpower = 0.9,
+			radar = 0.5,
+			defence = 1,
+			["batch:builder"] = 1,
+			["batch:army"] = 1,
+			["batch:scout"] = 1,
+			["army:attack"] = 1,
+			["army:defend"] = 1.2,
+			["army:hold"] = 0.5,
+		},
 	},
 }
 
@@ -235,7 +271,7 @@ local PROFILES = {
 ---@type table<string, boolean>
 local GROUP_INPUTS = { armyForce = true, attackRatio = true, defendRatio = true, labBuilders = true }
 --the inputs in the order they are worked out: defendRatio reads baseThreat, storagesLeft storages, energyAhead the window
---that armyShare moves
+--that armyShare moves, the quotas the shares
 local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
@@ -255,9 +291,13 @@ local INPUT_ORDER = {
 	"scouts",
 	"fighters",
 	"armyShare",
+	"defenceShare",
+	"armyQuota",
+	"defenceQuota",
 	"energyAhead",
 	"unscouted",
 	"radarGaps",
+	"defenceNeed",
 	"labBuilders",
 	"baseThreat",
 	"armyForce",
@@ -279,6 +319,7 @@ local EXECUTORS = { "commander", "builder1", "builder2", "builder3", "lab" } ---
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetTeamInfo = Spring.GetTeamInfo
 local mathExp = math.exp
 
 local function clamp(x)
@@ -339,7 +380,8 @@ function TacticTM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self:EchoDebug("TacticTM START")
 	self.teamId = self.ai.id ---@type integer
-	self.WEIGHTS = PROFILES[PROFILE] ---@type table<string, number>
+	self.PROFILE = PROFILES[PROFILE] ---@type table
+	self.WEIGHTS = self.PROFILE.WEIGHTS ---@type table<string, number>
 	self.VALUES = {} ---@type table<string, number> input -> its value for the team, at valuesFrame
 	self.valuesFrame = -1 ---@type integer
 	self.INTENTS = {} ---@type table[] the options scored for the team, the highest first
@@ -358,11 +400,11 @@ function TacticTM:Init()
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
-	self.SPENT_ENERGY = {} ---@type number[]
+	self.SPENT_ENERGY, self.SPENT_DEFENCE = {}, {} ---@type number[], boolean[]
 	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
 	self.spentAll, self.spentArmy, self.spentEnergy = 0, 0, 0 ---@type number, number, number
+	self.spentDefence = 0 ---@type number
 	self.cursor, self.oldCells, self.unscouted = 0, 0, 0 ---@type integer, integer, number
-	self.threatX, self.threatZ = nil, nil ---@type number?, number? where baseThreat is
 	self.RADARS = {} ---@type table<integer, number?> unit ID of a radar of ours, built or under way -> its reach
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
@@ -371,6 +413,7 @@ function TacticTM:Init()
 	local wind = (Game.windMax or 0) - (Game.windMin or 0)
 	self.storageMost = STORAGE_LEAST + math.floor(wind * STORAGE_PER_WIND) ---@type integer energy storages at most
 	self:initOpening()
+	self:initDefence()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -468,11 +511,6 @@ function TacticTM:Release(who) --its intent is over (done or failed), or who is 
 	if who == self.OPENING.LAB and not self.OPENING.over then
 		self:EndOpening("lab lost")
 	end
-end
-
-function TacticTM:ThreatPosition() --x, z of the most threat on the base (baseThreat), nil without any
-	self:refresh(false)
-	return self.threatX, self.threatZ
 end
 
 --x, z of the extractor or point of ours out of radar closest to x, z (radarGaps); nil if none
@@ -907,12 +945,17 @@ function TacticTM:watchOpening() --in the turn: the energy that grows again afte
 	end
 end
 
---the energy income over what is asked, with what the labs that build nothing now ask when they build, is at least
---ENERGY_UP, and the energy storage is at least ENERGY_UP_LEVEL full
+--the energy income over what is asked, with what the labs that build nothing now ask when they build and what the
+--commander asks when it helps the lab (its next job), is at least ENERGY_UP, and the energy storage is at least
+--ENERGY_UP_LEVEL full
 function TacticTM:EnergyUp()
-	local economytm = self.ai.economytm
+	local economytm, labstm = self.ai.economytm, self.ai.labstm ---@type table, table
 	local income = economytm:Now("energy", "income")
-	local asked = economytm:Now("energy", "pull") + self.ai.labstm:IdleDrain()
+	local asked = economytm:Now("energy", "pull") + labstm:IdleDrain()
+	local commander = self.ai.builderstm:Commander()
+	if commander and commander.job ~= "assist" then
+		asked = asked + labstm:AssistDrain(commander.UNIT.buildSpeed or 0)
+	end
 	local flow = asked > 0 and income / asked or income > 0 and 2 or 1
 	return flow >= Openings.ENERGY_UP and self.VALUES.energyLevel >= Openings.ENERGY_UP_LEVEL
 end
@@ -1025,22 +1068,44 @@ function INPUTS.fighters(self)
 	return count
 end
 
---the metal of the units that fight over the metal of everything finished in the last ARMY_MINUTES; ARMY_SHARE if none
+--the metal of the units that fight over the metal of everything finished in the last ARMY_MINUTES; its target if none
 function INPUTS.armyShare(self)
 	local from = spGetGameFrame() - ARMY_MINUTES * MINUTE
 	local FRAMES = self.SPENT_FRAME
 	while self.spentFirst <= self.spentLast and FRAMES[self.spentFirst] <= from do
 		local n = self.spentFirst
-		self.spentAll = self.spentAll - self.SPENT_METAL[n]
-		self.spentArmy = self.spentArmy - (self.SPENT_ARMY[n] and self.SPENT_METAL[n] or 0)
+		local metal = self.SPENT_METAL[n]
+		self.spentAll = self.spentAll - metal
+		self.spentArmy = self.spentArmy - (self.SPENT_ARMY[n] and metal or 0)
+		self.spentDefence = self.spentDefence - (self.SPENT_DEFENCE[n] and metal or 0)
 		self.spentEnergy = self.spentEnergy - self.SPENT_ENERGY[n]
 		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n], self.SPENT_ENERGY[n] = nil, nil, nil, nil
+		self.SPENT_DEFENCE[n] = nil
 		self.spentFirst = n + 1
 	end
 	if self.spentFirst > self.spentLast then
 		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy, self.spentEnergy = 1, 0, 0, 0, 0
+		self.spentDefence = 0
 	end
-	return self.spentAll > 0 and self.spentArmy / self.spentAll or ARMY_SHARE
+	return self.spentAll > 0 and self.spentArmy / self.spentAll or self:Shares().army
+end
+
+--the metal of the towers over the metal of everything finished in the last ARMY_MINUTES (after armyShare); its target
+--if none
+function INPUTS.defenceShare(self)
+	return self.spentAll > 0 and self.spentDefence / self.spentAll or self:Shares().defence
+end
+
+local function quota(share, target) --a share over its target; huge with no target
+	return target > 0 and share / target or math.huge
+end
+
+function INPUTS.armyQuota(self)
+	return quota(self.VALUES.armyShare, self:Shares().army)
+end
+
+function INPUTS.defenceQuota(self)
+	return quota(self.VALUES.defenceShare, self:Shares().defence)
 end
 
 --the energy income over the energy that the metal income spends, at the energy a metal of what was finished in the last
@@ -1119,24 +1184,20 @@ function INPUTS.labBuilders(self, rec)
 	return least or 0
 end
 
---the most threat on a point of ours or contested of ControlAM, or on the middle of the base for our builder; and where
+--the most threat on a point of ours or contested of ControlAM, or on the middle of the base for our builder
 function INPUTS.baseThreat(self)
-	local most, x, z = 0, nil, nil ---@type number, number?, number?
+	local most = 0 ---@type number
 	for _, POINT in ipairs(self.ai.controlam:Points()) do
 		if (POINT.territory == "ours" or POINT.territory == "contested") and POINT.threat > most then
-			most, x, z = POINT.threat, POINT.POS.x, POINT.POS.z
+			most = POINT.threat
 		end
 	end
 	local FACTION = self.ai.builderstm.FACTION
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local i = baseX and self.ai.gridgm:RawPosToIndex(baseX, baseZ)
 	if FACTION and i then
-		local threat = self.ai.threatam:ThreatFor(self.ai.armygm.UNITS[FACTION.builder], i)
-		if threat > most then
-			most, x, z = threat, baseX, baseZ
-		end
+		most = math.max(most, self.ai.threatam:ThreatFor(self.ai.armygm.UNITS[FACTION.builder], i))
 	end
-	self.threatX, self.threatZ = x, z
 	return most
 end
 
@@ -1155,17 +1216,366 @@ end
 
 TacticTM.INPUTS = INPUTS
 
+-- the defence of the points
+
+---@return table
+function TacticTM:Shares() --the shares of the metal spent that the team aims at now: eco, defence, army
+	return self.OPENING.over and self.PROFILE.SHARES.after or self.PROFILE.SHARES.opening
+end
+
+local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
+
+function TacticTM:initDefence()
+	self.TOWERS = {} ---@type table<integer, table?> unit ID of a tower of ours, built or under way -> UNIT, x, z
+	--the point to defend with the best score: kind (base, group, geo, choke), POINT of ControlAM (nil for the base),
+	--x, z, i (its cell), layer, the threat seen and the least there, score and the values of its considerations
+	self.TARGET = { kind = "", POINT = nil, x = 0, z = 0, i = 0, layer = "G", seen = 0, least = 0, score = 0 } ---@type table
+	self.TARGET.VALUES, self.TARGET.RESULTS = {}, {}
+	self.CANDIDATE = { VALUES = {}, RESULTS = {} } ---@type table the point that is looked at
+	self.hasTarget = false ---@type boolean
+	self.defenceFrame = -DEFENCE_FRAMES ---@type integer when the points were last looked at
+	self.FAILED_POINTS = {} ---@type table<table|string, integer?> POINT (or "base") -> when no tower could be placed
+	self.leastGround = nil ---@type number? the threat of a raider of the enemy, once known
+	self.raiderName = "-" ---@type string
+	self.LEAST = { G = 0, A = 0 } ---@type table<string, number> the least threat of every layer, at the last look
+	self.air = nil ---@type string? what turns the least of the air on now: seen, income, unseen; nil if nothing
+	self.airFirst = nil ---@type integer? when it was first on
+	self.airFirstWhy = "-" ---@type string
+	self.bestChoke = 0 ---@type number
+	self.holdX, self.holdZ = nil, nil ---@type number?, number? where the army holds: a point with a tower, or the base
+	self.holdThreat, self.holdPosition = 0, 0 ---@type number, number of the point of the hold
+end
+
+--the threat of a raider of the enemy (in metal, as ThreatAM): the cheapest of the raiders of the sides of the enemy
+--teams, of every side in the game if one of them is not known. 0 without one
+function TacticTM:groundLeast()
+	if self.leastGround then
+		return self.leastGround
+	end
+	local lotsgm = self.ai.lotsgm
+	local least, name, unknown = nil, nil, false ---@type number?, string?, boolean
+	local function add(side)
+		local RAIDER = lotsgm:Raider(side)
+		if RAIDER and (not least or RAIDER.metalCost < least) then
+			least, name = RAIDER.metalCost, RAIDER.name
+		end
+	end
+	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		local side = select(5, spGetTeamInfo(teamId, false)) ---@type string?
+		local prefix = type(side) == "string" and SIDES[string.lower(side)]
+		if prefix then
+			add(prefix)
+		else
+			unknown = true
+		end
+	end
+	if unknown or not least then
+		for prefix, FACTION in pairs(FactionLists) do
+			if self.ai.armygm.UNITS[FACTION.commander] then
+				add(prefix)
+			end
+		end
+	end
+	self.leastGround, self.raiderName = least or 0, name or "-"
+	return self.leastGround
+end
+
+--what turns the least threat of the air on: planes or a lab of planes of the enemy seen (seen), the income of an enemy
+--team that may afford planes (income), a start of the enemy not seen for AIR_UNSEEN (unseen); nil with none of them,
+--or with an ally of the air
+function TacticTM:airFact()
+	local ai = self.ai ---@type table
+	if ai.alliesam:AirAlly(self.teamId) then
+		return nil
+	end
+	local enemyam = ai.enemyam
+	if enemyam:AirSeen() then
+		return "seen"
+	end
+	local teams = 0
+	for _ in pairs(enemyam.ENEMY_TEAMS) do
+		teams = teams + 1
+	end
+	if teams > 0 and enemyam:Extractors() * MEX_METAL / teams + COMMANDER_METAL >= AIR_INCOME then
+		return "income"
+	end
+	for teamId in pairs(enemyam.ENEMY_TEAMS) do
+		local i = ai.ecoam:StartOf(teamId)
+		if i and ai.scoutedam:Age(i) > AIR_UNSEEN then
+			return "unseen"
+		end
+	end
+	return nil
+end
+
+function TacticTM:lookAir() --the fact of the air now, its line when it changes
+	local fact = self:airFact()
+	if fact == self.air then
+		return
+	end
+	self.air = fact
+	if fact and not self.airFirst then
+		local _, what = self.ai.enemyam:AirSeen()
+		self.airFirst, self.airFirstWhy = spGetGameFrame(), fact == "seen" and fact .. ":" .. tostring(what) or fact
+	end
+	if STATS then
+		Spring.Echo(
+			string.format(
+				"[SGO defence] team=%d frame=%d air=%s first=%s:%s",
+				self.teamId,
+				spGetGameFrame(),
+				fact or "off",
+				tostring(self.airFirst),
+				self.airFirstWhy
+			)
+		)
+	end
+end
+
+--the points to defend, once every DEFENCE_FRAMES: the best one and its score in TARGET, and where the army holds
+function TacticTM:lookDefence()
+	local frame = spGetGameFrame()
+	if frame < self.defenceFrame + DEFENCE_FRAMES then
+		return
+	end
+	self.defenceFrame = frame
+	self.hasTarget, self.TARGET.score = false, 0
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	self.holdX, self.holdZ, self.holdThreat, self.holdPosition = baseX, baseZ, -1, -1
+	local FACTION = self.ai.builderstm.FACTION
+	local BUILDER = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
+	if not BUILDER or not baseX or not baseZ then
+		return
+	end
+	self:lookAir()
+	local least = self:groundLeast()
+	local air = self.air == "seen" and AIR_SEEN_LEAST or self.air and AIR_LEAST or 0
+	self.LEAST.G, self.LEAST.A = least, air * least
+	local mtype, POINTS = BUILDER.mtype, self.ai.controlam:Points()
+	self.bestChoke = 0
+	for _, POINT in ipairs(POINTS) do
+		if POINT.kind == "choke" and POINT.mtype == mtype then
+			self.bestChoke = math.max(self.bestChoke, POINT.value or 0)
+		end
+	end
+	local baseI = self.ai.gridgm:RawPosToIndex(baseX, baseZ)
+	if baseI then
+		self:lookPoint("base", nil, baseX, baseZ, baseI, BUILDER, baseX, baseZ)
+	end
+	for _, POINT in ipairs(POINTS) do
+		if self:isDefended(POINT, mtype) then
+			self:lookPoint(POINT.kind, POINT, POINT.POS.x, POINT.POS.z, POINT.INDEX, BUILDER, baseX, baseZ)
+		end
+	end
+end
+
+--a point that the team defends: not of the enemy; a group of extractors or a geo with some of ours, or contested; a choke
+--of the mtype of the builders on our side of the frontier
+function TacticTM:isDefended(POINT, mtype)
+	if POINT.territory == "enemy" then
+		return false
+	elseif POINT.kind == "choke" then
+		if POINT.mtype ~= mtype then
+			return false
+		end
+		local ratio = self.ai.controlam:Ratio(POINT.ORIGIN or POINT.INDEX, mtype)
+		return ratio ~= nil and ratio <= CHOKE_SIDE
+	elseif POINT.kind == "group" or POINT.kind == "geo" then
+		return POINT.COUNT.ours > 0 or POINT.territory == "contested"
+	end
+	return false
+end
+
+--the threat of the air seen around the cell i: the armed planes and the dots of the radar in the air, in metal
+function TacticTM:airSeenAt(i)
+	local MOBILE = self.ai.enemyam.ENEMY_MOBILE
+	local ARMED, UNKNOWN = MOBILE.ARMED.A, MOBILE.UNKNOWN.A
+	local seen = ARMED:Get(i) + UNKNOWN:Get(i)
+	for _, j in ipairs(self.ai.gridgm.NEIGHBOURS[i]) do
+		seen = seen + ARMED:Get(j) + UNKNOWN:Get(j)
+	end
+	return seen
+end
+
+local function inRange(UNIT, layer, fromX, fromZ, x, z)
+	local range = UNIT.RANGE[layer]
+	return range > 0 and (fromX - x) ^ 2 + (fromZ - z) ^ 2 <= range * range
+end
+
+--a tower covers x, z on the layer: of ours, built or under way, of a builder of ours on its way to make one, or of an ally
+function TacticTM:Covered(layer, x, z)
+	for _, TOWER in pairs(self.TOWERS) do
+		if inRange(TOWER.UNIT, layer, TOWER.x, TOWER.z, x, z) then
+			return true
+		end
+	end
+	if self.ai.builderstm:Planned(layer, x, z) then
+		return true
+	end
+	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
+		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
+		if turretX and inRange(TURRET.UNIT, layer, turretX, turretZ, x, z) then
+			return true
+		end
+	end
+	return false
+end
+
+--a tower of ours covers x, z on the layer
+function TacticTM:ownCover(layer, x, z)
+	for _, TOWER in pairs(self.TOWERS) do
+		if inRange(TOWER.UNIT, layer, TOWER.x, TOWER.z, x, z) then
+			return true
+		end
+	end
+	return false
+end
+
+--a point for every layer: its score in CANDIDATE, kept in TARGET if it is the best so far; and the hold of the army
+function TacticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
+	local failed = self.FAILED_POINTS[POINT or "base"]
+	if failed and spGetGameFrame() - failed < DEFENCE_RETRY then
+		return
+	elseif not self.ai.mapgm:Reachable(BUILDER.mtype, baseX, baseZ, x, z) then
+		return
+	end
+	local mtype = BUILDER.mtype
+	local SCORES = POINT and POINT.SCORES and POINT.SCORES[mtype]
+	local choke = kind == "choke" and self.bestChoke > 0 and (POINT.value or 0) / self.bestChoke or 0
+	local position = SCORES and SCORES.position or 0
+	local resources = POINT and self.ai.controlam:Resources(POINT.INDEX) or 1
+	local seenGround = POINT and POINT.threat or self.ai.threatam:ThreatFor(BUILDER, i)
+	if self:ownCover("G", x, z) and self:holdsBetter(seenGround, position) then
+		self.holdX, self.holdZ, self.holdThreat, self.holdPosition = x, z, seenGround, position
+	end
+	local ground = self.LEAST.G
+	for _, layer in ipairs(DEFENDED_LAYERS) do
+		local seen = layer == "G" and seenGround or self:airSeenAt(i)
+		local threat = ground > 0 and math.max(seen, self.LEAST[layer]) / ground or 0
+		if threat > 0 and not self:Covered(layer, x, z) then
+			local C, VALUES, RESULTS = self.CANDIDATE, self.CANDIDATE.VALUES, self.CANDIDATE.RESULTS
+			VALUES[1], VALUES[2], VALUES[3], VALUES[4] = threat, choke, position, resources
+			local score = 1.0 ---@type number
+			for n, CONSIDERATION in ipairs(POINT_CONSIDERATIONS) do
+				RESULTS[n] = TacticTM.Curve(CONSIDERATION, VALUES[n])
+				score = score * RESULTS[n]
+			end
+			C.score = score
+			if score > self.TARGET.score then
+				self:keepTarget(kind, POINT, x, z, i, layer, seen)
+			end
+		end
+	end
+end
+
+function TacticTM:holdsBetter(threat, position) --the most threat seen, of two as much the one on the frontier
+	return threat > self.holdThreat or threat == self.holdThreat and position > self.holdPosition
+end
+
+function TacticTM:keepTarget(kind, POINT, x, z, i, layer, seen)
+	local TARGET, C = self.TARGET, self.CANDIDATE ---@type table, table
+	TARGET.kind, TARGET.POINT, TARGET.x, TARGET.z, TARGET.i = kind, POINT, x, z, i
+	TARGET.layer, TARGET.seen, TARGET.least, TARGET.score = layer, seen, self.LEAST[layer], C.score
+	for n = 1, #POINT_CONSIDERATIONS do
+		TARGET.VALUES[n], TARGET.RESULTS[n] = C.VALUES[n], C.RESULTS[n]
+	end
+	self.hasTarget = true
+end
+
+--the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score; nil if none.
+--Do not change it
+function TacticTM:DefenceTarget()
+	self:refresh(false)
+	return self.hasTarget and self.TARGET or nil
+end
+
+--a builder took the point (BuildersTM): the points are looked at again at the next turn, with its tower planned
+function TacticTM:DefenceTaken()
+	self.hasTarget, self.defenceFrame = false, -DEFENCE_FRAMES
+end
+
+function TacticTM:DefenceFailed(TARGET) --no tower could be placed for the point: it is left out for DEFENCE_RETRY
+	self.FAILED_POINTS[TARGET.POINT or "base"] = spGetGameFrame()
+	self:DefenceTaken()
+end
+
+--x, z where the army holds: of the points with a tower of ours on the ground, the one with the most threat seen (of two
+--as much, the one more on the frontier); else the middle of the base. nil without a base
+function TacticTM:HoldPoint()
+	self:refresh(false)
+	return self.holdX, self.holdZ
+end
+
+--"[SGO defence] team=1 frame=9000 point=choke:1500,2300 layer=G seen=0 least=G:43,A:0 score=0.40 why=threat:1.00>1.00,...
+--tower=armllt score=0.76 builder=12:armck distance=800 share=0.05/0.20 air=off"
+function TacticTM:DefenceLine(builder, defId, TOWER_RECORD, TARGET, distance)
+	if STATS then
+		Spring.Echo(self:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance))
+	end
+end
+
+function TacticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --the line of DefenceLine
+	local WHY = {}
+	for n, C in ipairs(POINT_CONSIDERATIONS) do
+		WHY[n] = string.format("%s:%.2f>%.2f", C.input, TARGET.VALUES[n], TARGET.RESULTS[n])
+	end
+	return string.format(
+		"[SGO defence] team=%d frame=%d point=%s:%d,%d layer=%s seen=%d least=G:%d,A:%d raider=%s score=%.2f why=%s"
+			.. " tower=%s score=%.2f builder=%d:%s distance=%d share=%.2f/%.2f air=%s",
+		self.teamId,
+		spGetGameFrame(),
+		TARGET.kind,
+		TARGET.x,
+		TARGET.z,
+		TARGET.layer,
+		TARGET.seen,
+		self.LEAST.G,
+		self.LEAST.A,
+		self.raiderName,
+		TARGET.score,
+		table.concat(WHY, ","),
+		self.ai.armygm.DEFS[defId].name,
+		TOWER_RECORD and TOWER_RECORD.score or 0,
+		builder.id,
+		builder.UNIT.name,
+		distance,
+		self.VALUES.defenceShare,
+		self:Shares().defence,
+		self.air or "off"
+	)
+end
+
+--the score of the best point to defend (see lookDefence), 0 if none
+function INPUTS.defenceNeed(self)
+	self:lookDefence()
+	return self.hasTarget and self.TARGET.score or 0
+end
+
 -- the events: the metal and the energy of the units finished, the radars
+
+local function isTower(UNIT)
+	return UNIT.isImmobile and UNIT.category == "turret"
+end
 
 function TacticTM:UnitCreated(unit, unitDefId, teamId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if teamId == self.teamId and UNIT and UNIT.isImmobile and (UNIT.radarDistance or 0) >= RADAR_LEAST then
-		self.RADARS[unit:ID()] = UNIT.radarDistance
+	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
+		return
+	end
+	local unitID = unit:ID()
+	if (UNIT.radarDistance or 0) >= RADAR_LEAST then
+		self.RADARS[unitID] = UNIT.radarDistance
+	end
+	local x, _, z = spGetUnitPosition(unitID)
+	if isTower(UNIT) and x then
+		self.TOWERS[unitID] = { UNIT = UNIT, x = x, z = z }
 	end
 end
 
 function TacticTM:UnitDead(unit)
-	self.RADARS[unit:ID()] = nil
+	local unitID = unit:ID()
+	self.RADARS[unitID] = nil
+	self.TOWERS[unitID] = nil
 end
 
 function TacticTM:UnitBuilt(_, unitDefId, teamId)
@@ -1181,11 +1591,13 @@ function TacticTM:UnitBuilt(_, unitDefId, teamId)
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
 	local energy = UNIT and UNIT.energyCost or 0
+	local defence = UNIT ~= nil and isTower(UNIT)
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
-	self.SPENT_ENERGY[n] = energy
+	self.SPENT_ENERGY[n], self.SPENT_DEFENCE[n] = energy, defence
 	self.spentLast = n
 	self.spentAll = self.spentAll + metal
 	self.spentArmy = self.spentArmy + (army and metal or 0)
+	self.spentDefence = self.spentDefence + (defence and metal or 0)
 	self.spentEnergy = self.spentEnergy + energy
 end
 
@@ -1224,16 +1636,31 @@ function TacticTM:writeLine(who, RECORD, LIST, family)
 	)
 end
 
+function TacticTM:towerCount() --the towers of ours, built or under way
+	local count = 0
+	for _ in pairs(self.TOWERS) do
+		count = count + 1
+	end
+	return count
+end
+
 function TacticTM:writeSummary() --the inputs that tell how the team goes
 	local VALUES = self.VALUES
 	Spring.Echo(
 		string.format(
-			"[SGO tactic] team=%d frame=%d summary army_share=%.2f builders=%d fighters=%d scouts=%d nanos=%d"
+			"[SGO tactic] team=%d frame=%d summary army_share=%.2f defence_share=%.2f defence_need=%.2f towers=%d"
+				.. " least=G:%d,A:%d air=%s builders=%d fighters=%d scouts=%d nanos=%d"
 				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
 				.. " energy_ahead=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
+			VALUES.defenceShare,
+			VALUES.defenceNeed,
+			self:towerCount(),
+			self.LEAST.G,
+			self.LEAST.A,
+			self.air or "off",
 			VALUES.builders,
 			VALUES.fighters,
 			VALUES.scouts,
