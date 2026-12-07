@@ -1,5 +1,7 @@
 shard_include("toolbox")
-shard_include("army_lists")
+shard_include("army_exceptions")
+
+local WeaponInfo = VFS.Include("common/weapons.lua")
 
 ArmyGM = class(Module)
 
@@ -50,7 +52,6 @@ end
 function ArmyGM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self:EchoDebug("ArmyGM START")
-	self:roles()
 	self:units()
 	self:builds()
 	self:classify()
@@ -61,18 +62,6 @@ function ArmyGM:Init()
 end
 
 -- UNITS
-
-function ArmyGM:roles() --the lists, turned: name of the unit -> role
-	self.ROLES = {} ---@type table<string, string?>
-	for role, names in pairs(ArmyLists) do
-		for _, name in ipairs(names) do
-			if self.ROLES[name] then
-				self:Warn("two roles for", name, role, self.ROLES[name])
-			end
-			self.ROLES[name] = role
-		end
-	end
-end
 
 function ArmyGM:units() --what we know of every unit, by name and by unit def ID
 	self.UNITS = {} ---@type table<string, table>
@@ -270,11 +259,22 @@ local function damageAt(layer, weaponDef, PARAMS) --of a shot, with a second of 
 	return (weaponDef.damages[armor] or 0) + (tonumber(PARAMS.area_onhit_damage) or 0)
 end
 
+--at point blank, with the firing cycle of BAR: the salvo, the frames of a beam, the sweeps
 local function dpsOf(damage, weaponDef)
-	if weaponDef.paralyzer or weaponDef.reload <= 0 then
+	if weaponDef.paralyzer then
 		return 0
 	end
-	return damage * weaponDef.salvoSize * weaponDef.projectiles / weaponDef.reload
+	local _, dps = WeaponInfo.GetDamagePerSecond(weaponDef, damage)
+	return dps
+end
+
+local function perMetal(UNIT) --what a metal of the unit buys: dps of every layer and hp; 0 for what costs no metal
+	local metal = UNIT.metalCost > 0 and UNIT.metalCost or math.huge
+	UNIT.DPS_METAL = {}
+	for _, layer in ipairs(LAYERS) do
+		UNIT.DPS_METAL[layer] = UNIT.DPS[layer] / metal
+	end
+	UNIT.hpMetal = UNIT.hp / metal
 end
 
 function ArmyGM:weapons(UNIT, unitDef)
@@ -294,6 +294,7 @@ function ArmyGM:weapons(UNIT, unitDef)
 		UNIT.DPS[layer] = self:dpsOfSets(SETS[layer])
 	end
 	UNIT.maxRange = math.max(UNIT.RANGE.G, UNIT.RANGE.A, UNIT.RANGE.S, UNIT.RANGE.W)
+	perMetal(UNIT)
 end
 
 function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS)
@@ -514,15 +515,10 @@ function ArmyGM:categoryOf(UNIT, unitDef)
 	return category or sensorCategory(UNIT, unitDef) or "other"
 end
 
-function ArmyGM:classify() --category from the data, role from the lists
+function ArmyGM:classify() --the category, from the data
 	for defId, UNIT in ipairs(self.DEFS) do
 		UNIT.category = self:categoryOf(UNIT, UnitDefs[defId])
-		UNIT.role = self:roleOf(UNIT)
 	end
-end
-
-function ArmyGM:roleOf(UNIT) --nil if it is in no list
-	return self.ROLES[copiedName(UNIT.name)]
 end
 
 -- threat
@@ -572,14 +568,6 @@ function ArmyGM:EchoUnits() --one line for every unit: set DebugEnabled to true 
 		return
 	end
 	for _, UNIT in ipairs(self.DEFS) do
-		self:EchoDebug(
-			UNIT.name,
-			UNIT.side,
-			UNIT.mtype,
-			UNIT.LAYER,
-			"T" .. UNIT.techLevel,
-			UNIT.category,
-			UNIT.role or "-"
-		)
+		self:EchoDebug(UNIT.name, UNIT.side, UNIT.mtype, UNIT.LAYER, "T" .. UNIT.techLevel, UNIT.category)
 	end
 end

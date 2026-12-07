@@ -65,7 +65,11 @@ local PLAIN_WEAPON = {
 	range = 300,
 	reload = 2,
 	salvoSize = 1,
+	salvoDelay = 0,
 	projectiles = 1,
+	beamtime = 0,
+	beamburst = false,
+	minIntensity = 0,
 	shieldRadius = 0,
 	interceptor = 0,
 	targetable = 0,
@@ -138,7 +142,7 @@ local function engineDefs(units)
 	return UnitDefs, WeaponDefs
 end
 
--- an ArmyGM after its Init on these units, and its lines; changes: features, lists (instead of ArmyLists), exceptions (instead of ArmyExceptions)
+-- an ArmyGM after its Init on these units, and its lines; changes: features, exceptions (instead of ArmyExceptions)
 local function newArmy(units, changes)
 	changes = changes or {}
 	local UnitDefs, WeaponDefs = engineDefs(units)
@@ -150,8 +154,7 @@ local function newArmy(units, changes)
 	})
 	env.shard_include = function(file)
 		env.VFS.Include(ROOT .. "SGO/" .. file .. ".lua")
-		if file == "army_lists" then
-			env.ArmyLists = changes.lists or env.ArmyLists
+		if file == "army_exceptions" then
 			env.ArmyExceptions = changes.exceptions or env.ArmyExceptions
 		end
 	end
@@ -312,6 +315,28 @@ describe("SGO ArmyGM", function()
 			assert.same({ G = 500, A = 700, S = 400, W = 500 }, UNIT.RANGE)
 			assert.same({ G = 25 + 300, A = 40, S = 5, W = 25 + 300 + 25 }, UNIT.DPS)
 			assert.equal(700, UNIT.maxRange)
+		end)
+
+		it(
+			"takes the firing cycle of BAR: a salvo or a beam longer than the reload, the reload in whole frames",
+			function()
+				local salvo = gun({ reload = 1, salvoSize = 4, salvoDelay = 0.5 }) --4 shots in 2 seconds
+				local beam = gun({ type = "BeamLaser", reload = 0.2, beamtime = 0.5 }) --a shot in 0.5 seconds
+				local fast = gun({ reload = 0.11 }) --3 frames
+
+				assert.equal(50 * 4 / 2, known(unit("armx", { weapons = { salvo } })).DPS.G)
+				assert.equal(50 / 0.5, known(unit("armx", { weapons = { beam } })).DPS.G)
+				assert.near(50 / 0.1, known(unit("armx", { weapons = { fast } })).DPS.G, 1e-9)
+			end
+		)
+
+		it("gives what a metal buys: dps of every layer and hp, none for a unit that costs no metal", function()
+			local UNIT = known(unit("armx", { metalCost = 50, health = 600, weapons = { gun(), flak() } }))
+			local free = known(unit("armfree", { metalCost = 0, weapons = { gun() } }))
+
+			assert.same({ G = 0.5, A = 0.8, S = 0, W = 0.5 }, UNIT.DPS_METAL)
+			assert.equal(12, UNIT.hpMetal)
+			assert.same({ 0, 0 }, { free.DPS_METAL.G, free.hpMetal })
 		end)
 
 		it("puts a weapon in the layers it is made for", function()
@@ -643,40 +668,6 @@ describe("SGO ArmyGM", function()
 		end
 	end)
 
-	describe("roles", function()
-		it("come from the lists, for the scavenger copies too", function()
-			local UNITS = newArmy({ unit("armpw"), unit("armpw_scav"), unit("armx") }, {
-				lists = { raider = { "armpw" }, battle = { "armham" } },
-			}).UNITS
-
-			assert.same({ "raider", "raider" }, { UNITS.armpw.role, UNITS.armpw_scav.role })
-			assert.is_nil(UNITS.armx.role)
-		end)
-
-		it("warn of a unit with two", function()
-			local _, lines = newArmy({}, { lists = { raider = { "armpw" }, battle = { "armpw" } } })
-
-			assert.equal(1, #lines)
-			assert.is_truthy(string.find(lines[1], "two roles for armpw", 1, true))
-		end)
-
-		it("are one for every unit of the real lists, and of units of the game", function()
-			local _, lines, env = newArmy({})
-
-			assert.same({}, lines)
-			local files = {}
-			---@diagnostic disable-next-line: redundant-parameter
-			for _, path in ipairs(VFS.DirList("units/", "*.lua", nil, true)) do
-				files[string.match(path, "([^/\\]+)%.lua$")] = true
-			end
-			for role, names in pairs(env.ArmyLists) do
-				for _, name in ipairs(names) do
-					assert.is_true(files[name], role .. " " .. name)
-				end
-			end
-		end)
-	end)
-
 	describe("exceptions", function()
 		it("overwrite the fields from the data, before the category, for the scavenger copies too", function()
 			local ship = { class = "boat3", weapons = { gun() } }
@@ -769,7 +760,7 @@ describe("SGO ArmyGM", function()
 		army:EchoUnits()
 
 		assert.equal(2, #lines)
-		assert.is_truthy(string.find(lines[1], "armpw arm bot G T1 attack raider", 1, true))
-		assert.is_truthy(string.find(lines[2], "armx arm veh G T1 other -", 1, true))
+		assert.is_truthy(string.find(lines[1], "armpw arm bot G T1 attack", 1, true))
+		assert.is_truthy(string.find(lines[2], "armx arm veh G T1 other", 1, true))
 	end)
 end)
