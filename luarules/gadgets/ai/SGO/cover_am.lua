@@ -1,9 +1,10 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 CoverAM = class(Module) --what our turrets cover, of AIs and humans: AlliesAM tells which come and go
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
-local CHANNEL = 16 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.coveram ---@type integer of the drawings
 
 function CoverAM:Name()
 	return "CoverAM"
@@ -19,8 +20,7 @@ end
 
 function CoverAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("CoverAM START")
 	self.COVER = Toolbox.NewThreat(self.ai.gridgm) --in metal, by the layer the turrets hit
 	self.CHANGED = Toolbox.NewChanged() --the cells of COVER that came to or left 0, for TerritoryAM
@@ -46,10 +46,9 @@ end
 local COLOURS = Toolbox.COLOURS
 
 function CoverAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	for i = 1, self.ai.gridgm.gridArea do
 		local label, covered = "cover", false
 		for _, layer in ipairs(LAYERS) do

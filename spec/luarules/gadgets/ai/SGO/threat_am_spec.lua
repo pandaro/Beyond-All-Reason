@@ -367,10 +367,10 @@ describe("SGO ThreatAM", function()
 
 		threatam.drawDebug = true
 		round()
-		assert.same({ "EraseAll", 15 }, world.drawings[1])
+		assert.same({ "EraseAll", 4 }, world.drawings[1])
 		assert.equal(1 + 6 + 3, #world.drawings)
 		for n = 2, #world.drawings do
-			assert.equal(15, world.drawings[n][7])
+			assert.equal(4, world.drawings[n][7])
 		end
 		local labels = {}
 		for n = 2, #world.drawings do

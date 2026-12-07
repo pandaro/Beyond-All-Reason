@@ -1376,13 +1376,13 @@ describe("SGO EcoAM", function()
 		for _, drawing in ipairs(world.drawings) do
 			if drawing[1] == "DrawRectangle" then
 				labels[drawing[5]] = (labels[drawing[5]] or 0) + 1
-				assert.equal(19, drawing[7])
+				assert.equal(6, drawing[7])
 			elseif drawing[1] == "DrawPoint" then
 				labels[drawing[4]] = (labels[drawing[4]] or 0) + 1
-				assert.equal(19, drawing[5])
+				assert.equal(6, drawing[5])
 			end
 		end
-		assert.same({ "EraseAll", 19 }, world.drawings[1])
+		assert.same({ "EraseAll", 6 }, world.drawings[1])
 		assert.same({
 			["L team 1"] = 1,
 			["E team 1"] = 7,

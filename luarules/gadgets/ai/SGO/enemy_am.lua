@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 EnemyAM = class(Module) --what we know of the enemies, from the events of the los and of the radar
 
@@ -8,7 +9,7 @@ local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
 local FLYING = 50 --elmos over the ground or the water: a dot of the radar this high flies
 local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go no shallower
 local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
-local CHANNEL = 11 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
@@ -29,8 +30,7 @@ end
 
 function EnemyAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("EnemyAM START")
 	self:teams()
 	self:sets()
@@ -410,10 +410,9 @@ end
 local COLOURS = Toolbox.COLOURS
 
 function EnemyAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	for _, i in ipairs(self.ENEMY_STATIC.LIST) do
 		local CELL = self.ENEMY_STATIC:Get(i)
 		self.ai.gridgm:DrawCell(self.map, i, COLOURS.purpleGlass, "static " .. CELL.metal, CHANNEL)

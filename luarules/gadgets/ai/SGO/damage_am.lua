@@ -1,11 +1,12 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 DamageAM = class(Module) --where the units of the ally team are hit
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local DECAY_FRAMES = 300 --a cell fades every 10 seconds
 local DECAY = 0.9 --what is left of it; with math.floor it reaches 0
-local CHANNEL = 13 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.damageam ---@type integer of the drawings
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -31,8 +32,7 @@ end
 
 function DamageAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("DamageAM START")
 	self.DAMAGE = self.ai.gridgm:NewLayer(resetCell)
 	self:EchoDebug("DamageAM STOP")
@@ -112,10 +112,9 @@ end
 local COLOURS = Toolbox.COLOURS
 
 function DamageAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	for _, i in ipairs(self.DAMAGE.LIST) do
 		local CELL = self.DAMAGE:Get(i)
 		local label = string.format("damage G%d A%d S%d", CELL.G, CELL.A, CELL.S)

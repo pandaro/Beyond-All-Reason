@@ -1,10 +1,11 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 AlliesAM = class(Module) --where the units of the ally team are, of AIs and humans
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "TURRETS", "BUILDINGS" } --mobile armed and unarmed, immobile armed and unarmed
-local CHANNEL = 12 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
 
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -34,8 +35,7 @@ end
 
 function AlliesAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("AlliesAM START")
 	local grid = self.ai.gridgm
 	self.TEAMS = Spring.GetTeamList(self.ai.allyId) or {} ---@type integer[]
@@ -181,10 +181,9 @@ end
 local COLOURS = Toolbox.COLOURS
 
 function AlliesAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	for _, i in ipairs(self.ALLY.LIST) do
 		local CELL, label = self.ALLY:Get(i), ""
 		for _, kind in ipairs(KINDS) do

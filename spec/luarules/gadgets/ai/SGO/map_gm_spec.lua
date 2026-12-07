@@ -1381,30 +1381,64 @@ describe("SGO MapGM", function()
 			assert.same({}, recorded.drawings)
 		end)
 
-		it("draws the spots, the groups, the cells with room and the networks, a channel each", function()
-			local world = wallAndWater()
-			world.metals, world.geos = { { x = 100, y = 10, z = 100 } }, { { x = 1400, y = -100, z = 900 } }
-			local mapgm, _, _, recorded = boot(world)
-			mapgm.drawDebug = true
+		it(
+			"draws on channel 1 the spots and the groups, and the room and the networks of the layers that are on",
+			function()
+				local world = wallAndWater()
+				world.metals, world.geos = { { x = 100, y = 10, z = 100 } }, { { x = 1400, y = -100, z = 900 } }
+				local mapgm, _, _, recorded = boot(world)
+				mapgm.drawDebug = true
 
-			mapgm:DrawDebug()
-
-			local rectangles, points, erased = {}, 0, 0
-			for _, drawing in ipairs(recorded.drawings) do
-				local name = drawing[1]
-				if name == "DrawRectangle" then
-					local channel = drawing[7]
-					rectangles[channel] = (rectangles[channel] or 0) + 1
-				elseif name == "DrawPoint" then
-					points = points + 1
-				else
-					erased = erased + 1
+				-- cells by the first word of their label (the room is a number), points, and the channels erased
+				local function count()
+					local cells, points, ERASED = {}, 0, {}
+					for _, drawing in ipairs(recorded.drawings) do
+						local name = drawing[1]
+						if name == "DrawRectangle" then
+							assert.equal(1, drawing[7])
+							local word = drawing[5] and (tonumber(drawing[5]) and "room" or drawing[5]:match("^%a+"))
+								or "group"
+							cells[word] = (cells[word] or 0) + 1
+						elseif name == "DrawPoint" then
+							assert.equal(1, drawing[5])
+							points = points + 1
+						else
+							ERASED[#ERASED + 1] = drawing[2]
+						end
+					end
+					for n = #recorded.drawings, 1, -1 do
+						recorded.drawings[n] = nil
+					end
+					return cells, points, ERASED
 				end
+
+				mapgm:DrawDebug()
+				local cells, points, ERASED = count()
+				assert.same({ group = 2 }, cells)
+				assert.equal(2 + 2, points)
+				assert.same({ 1 }, ERASED)
+
+				for layer in pairs(mapgm.DRAW_LAYERS) do
+					mapgm.DRAW_LAYERS[layer] = true
+				end
+				mapgm:DrawDebug()
+				cells, points, ERASED = count()
+				assert.same({
+					group = 2,
+					room = 12 + 8,
+					veh = 12,
+					bot = 12,
+					amp = 20,
+					spider = 16,
+					hov = 20,
+					shp = 8,
+					sub = 8,
+					air = 24,
+				}, cells)
+				assert.equal(2 + 2, points)
+				assert.same({ 1 }, ERASED)
 			end
-			assert.equal(11, erased)
-			assert.equal(2 + 2, points)
-			assert.same({ 2, 12, 8, 12, 12, 20, 16, 20, 8, 8, 24 }, rectangles)
-		end)
+		)
 	end)
 end)
 

@@ -121,7 +121,7 @@ describe("SGO CoverAM", function()
 		coveram.drawDebug = true
 		world:place(11, "torpedoes", 1, LAND)
 		round()
-		assert.same({ "EraseAll", 16 }, world.drawings[1])
+		assert.same({ "EraseAll", 5 }, world.drawings[1])
 		assert.equal(1 + 3, #world.drawings)
 		round()
 		assert.equal(1 + 3, #world.drawings)

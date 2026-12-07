@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 ControlAM = class(Module) --the places that count: the spots, the passages of the ground, and who holds them
 
@@ -19,7 +20,7 @@ local SIZES = { height = 600, link = 2400, measure = 200, countWays = 600, paths
 local ROUND = 20 --turns, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
 local EPSILON = 1e-6 --cells: two widths closer than this are the same, whatever the order of the sum
 local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
-local CHANNEL = 20 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.controlam ---@type integer of the drawings
 
 function ControlAM:Name()
 	return "ControlAM"
@@ -35,8 +36,7 @@ end
 
 function ControlAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.drawMtype = "bot" ---@type string
 	self:EchoDebug("ControlAM START")
 	self:visits()
@@ -899,10 +899,9 @@ local COLOURS = Toolbox.COLOURS
 local KIND_COLOURS = { group = "white", geo = "yellow", choke = "red" } ---@type table<string, string>
 
 function ControlAM:DrawDebug() --the passage of drawMtype, and the points with their state
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	local mtype = self.drawMtype
 	for i = 1, self.ai.gridgm.gridArea do
 		local passage = self:Passage(i, mtype)

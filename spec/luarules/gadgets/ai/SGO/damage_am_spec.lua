@@ -169,7 +169,7 @@ describe("SGO DamageAM", function()
 
 		damageam.drawDebug = true
 		damageam:Update()
-		assert.same({ "EraseAll", 13 }, world.drawings[1])
+		assert.same({ "EraseAll", 4 }, world.drawings[1])
 		assert.equal(2, #world.drawings)
 	end)
 end)

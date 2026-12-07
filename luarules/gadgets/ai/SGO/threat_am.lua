@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 ThreatAM = class(Module) --where the enemies shoot, in metal, by the layer they hit
 
@@ -10,7 +11,7 @@ local UNKNOWN_RANGE = 600
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
 --where a dot of the radar is -> the layers it may hit: on the ground G, on the water W, under it S and W, in the air A
 local UNKNOWN_HITS = { G = { "G" }, W = { "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
-local CHANNEL = 15 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.threatam ---@type integer of the drawings
 
 function ThreatAM:Name()
 	return "ThreatAM"
@@ -26,8 +27,7 @@ end
 
 function ThreatAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("ThreatAM START")
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
 	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for TerritoryAM
@@ -173,10 +173,9 @@ end
 local COLOURS = Toolbox.COLOURS
 
 function ThreatAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	for i = 1, self.ai.gridgm.gridArea do
 		local static, staticSum = self:threatLabel("static", self.THREAT_STATIC, i)
 		local mobile, mobileSum = self:threatLabel(" mobile", self.THREAT_MOBILE, i)

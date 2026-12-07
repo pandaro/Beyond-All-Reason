@@ -80,7 +80,7 @@ describe("SGO ScoutedAM", function()
 
 		scoutedam.drawDebug = true
 		turnAt(5402)
-		assert.same({ "EraseAll", 14 }, world.drawings[1])
+		assert.same({ "EraseAll", 5 }, world.drawings[1])
 		assert.equal(1 + 11, #world.drawings)
 	end)
 end)

@@ -1528,17 +1528,17 @@ describe("SGO ControlAM", function()
 		for _, drawing in ipairs(world.drawings) do
 			if drawing[1] == "DrawRectangle" then
 				cells = cells + 1
-				assert.equal(20, drawing[7])
+				assert.equal(2, drawing[7])
 			elseif drawing[1] == "DrawPoint" then
 				points[#points + 1] = { drawing[4], drawing[5] }
 			end
 		end
-		assert.same({ "EraseAll", 20 }, world.drawings[1])
+		assert.same({ "EraseAll", 2 }, world.drawings[1])
 		assert.equal(15, cells) -- of the row from the start to the other, without the ends
 		assert.same({
-			{ "group neutral threat 0", 20 },
-			{ "geo neutral threat 0", 20 },
-			{ "choke neutral threat 0", 20 },
+			{ "group neutral threat 0", 2 },
+			{ "geo neutral threat 0", 2 },
+			{ "choke neutral threat 0", 2 },
 		}, points)
 	end)
 end)

@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 shard_include("eco_lists")
 
 EcoAM = class(Module) --where the economy goes: the regions to build on, the nuclei of every team and the zones of metal
@@ -15,7 +16,7 @@ local ROUND = 20
 local SPOT_REACH = 100 --elmos from a spot to the extractor that takes it, about the extractor radius of the maps
 local BUILDER = "armck" --who is threatened in a zone of metal: a land builder
 local COMMANDER = "armcom" --the builder of a team without a lab: the commanders all move in the same way
-local CHANNEL = 19 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings
 
 local spGetTeamInfo = Spring.GetTeamInfo
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -40,8 +41,7 @@ end
 
 function EcoAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("EcoAM START")
 	self:regions()
 	self:variants()
@@ -809,10 +809,9 @@ local COLOURS = Toolbox.COLOURS
 local LETTER_COLOURS = { L = "white", N = "aqua", E = "yellow", A = "red", C = "purple" } ---@type table<string, string> the cells in its Glass
 
 function EcoAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	for i = 1, self.ai.gridgm.gridArea do
 		local letter = self.ROLE[i]
 		if letter then

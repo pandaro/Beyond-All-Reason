@@ -556,7 +556,7 @@ describe("SGO EnemyAM", function()
 
 		enemyam.drawDebug = true
 		enemyam:Update()
-		assert.same({ "EraseAll", 11 }, world.drawings[1])
+		assert.same({ "EraseAll", 3 }, world.drawings[1])
 		assert.equal(4, #world.drawings)
 		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
 	end)

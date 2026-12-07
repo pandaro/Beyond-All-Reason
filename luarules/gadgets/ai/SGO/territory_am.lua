@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 TerritoryAM = class(Module) --who owns each cell by the armed turrets, in each class of target: from COVER and THREAT_STATIC
 
@@ -11,7 +12,7 @@ end
 local NEUTRAL = CODES.neutral
 local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local STATE_COLOURS = { "whiteGlass", "greenGlass", "redGlass", "yellowGlass" } ---@type string[] by the code
-local CHANNEL = 17 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.territoryam ---@type integer of the drawings
 
 function TerritoryAM:Name()
 	return "TerritoryAM"
@@ -27,8 +28,7 @@ end
 
 function TerritoryAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.drawLayer = "G" ---@type string the class of target that is drawn
 	self:EchoDebug("TerritoryAM START")
 	self.STATE = {} ---@type table<string, table> class -> dense, the code of the state of every cell
@@ -91,10 +91,9 @@ end
 local COLOURS = Toolbox.COLOURS
 
 function TerritoryAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	local STATE = self.STATE[self.drawLayer]
 	for i = 1, self.ai.gridgm.gridArea do
 		local code = STATE:Get(i)

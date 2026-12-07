@@ -222,7 +222,7 @@ describe("SGO AlliesAM", function()
 
 		alliesam.drawDebug = true
 		round()
-		assert.same({ "EraseAll", 12 }, world.drawings[1])
+		assert.same({ "EraseAll", 6 }, world.drawings[1])
 		assert.equal(2, #world.drawings)
 	end)
 end)

@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 MapGM = class(Module)
 
@@ -45,10 +46,10 @@ end
 
 function MapGM:Init()
 	self.DebugEnabled = false ---@type boolean
-	--to see the grids: set drawDebug to true here and switch on the widget "Shard Help: Draw and timer"
-	--(shard_help_draw.lua, off by default) before the game starts, or /luarules reload after it
+	--to see the grids: switch on the widget "Shard Help: Draw and timer" (shard_help_draw.lua, off by default), then
+	--/luarules sgodebug mapgm on (DebugGM), or set drawDebug to true here
 	self.drawDebug = false ---@type boolean
-	self.drawChannels = self:debugChannels() ---@type integer[] what DebugGM erases when the drawings go off
+	self:drawLayers()
 	self:EchoDebug("MapGM START")
 	self.EXAMPLES = MTYPE_EXAMPLES
 	self:terrain()
@@ -1291,64 +1292,71 @@ local CYCLE = { --the colours of the groups and of the networks, in turn
 	COLOURS.purpleGlass,
 	COLOURS.whiteGlass,
 }
-local CHANNEL_SPOTS = 1
-local CHANNEL_BUILDABLE = 2
-local CHANNEL_BUILDABLE_SUB = 3
---plus the place of the mtype in MTYPES: 4 veh ... 11 air. CAUTION: the keys of the widget reach 9, air is one network
-local CHANNEL_NETWORKS = 3
+local CHANNEL = DebugGM.CHANNELS.mapgm ---@type integer of all the layers of the drawings
 
-function MapGM:debugChannels()
-	local CHANNELS = {}
-	for channel = CHANNEL_SPOTS, CHANNEL_NETWORKS + #MTYPES do
-		CHANNELS[#CHANNELS + 1] = channel
+--the layers of the drawings, all on CHANNEL, each switched apart (/luarules sgodebug mapgm <layer> on|off): spots,
+--buildable and buildablesub (the room to build), and the network of every mtype. Only the spots at first
+function MapGM:drawLayers()
+	self.DRAW_LAYER_ORDER = { "spots", "buildable", "buildablesub" } ---@type string[]
+	for _, mtype in ipairs(MTYPES) do
+		self.DRAW_LAYER_ORDER[#self.DRAW_LAYER_ORDER + 1] = mtype
 	end
-	return CHANNELS
+	self.DRAW_LAYERS = {} ---@type table<string, boolean>
+	for _, layer in ipairs(self.DRAW_LAYER_ORDER) do
+		self.DRAW_LAYERS[layer] = layer == "spots"
+	end
 end
 
 function MapGM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	for _, channel in ipairs(self.drawChannels) do
-		self.map:EraseAll(channel)
+	local LAYERS = self.DRAW_LAYERS
+	if LAYERS.spots then
+		self:drawSpots()
 	end
-	self:drawSpots()
-	self:drawRoom(self.BUILDABLE, COLOURS.greenGlass, CHANNEL_BUILDABLE)
-	self:drawRoom(self.BUILDABLE_SUB, COLOURS.blueGlass, CHANNEL_BUILDABLE_SUB)
+	if LAYERS.buildable then
+		self:drawRoom(self.BUILDABLE, COLOURS.greenGlass)
+	end
+	if LAYERS.buildablesub then
+		self:drawRoom(self.BUILDABLE_SUB, COLOURS.blueGlass)
+	end
 	self:drawNetworks()
 end
 
 function MapGM:drawSpots() --the spots, and the groups with their number of spots
 	for _, spot in ipairs(self.METALS) do
-		self.map:DrawPoint(spot, COLOURS.whiteGlass, "metal", CHANNEL_SPOTS)
+		self.map:DrawPoint(spot, COLOURS.whiteGlass, "metal", CHANNEL)
 	end
 	for _, spot in ipairs(self.GEOS) do
-		self.map:DrawPoint(spot, COLOURS.yellowGlass, "geo", CHANNEL_SPOTS)
+		self.map:DrawPoint(spot, COLOURS.yellowGlass, "geo", CHANNEL)
 	end
 	for n, GROUP in ipairs(self.SPOT_GROUPS) do
 		local colour = CYCLE[(n - 1) % #CYCLE + 1]
 		for _, i in ipairs(GROUP.CELLS) do
-			self:drawCell(i, colour, nil, CHANNEL_SPOTS)
+			self:drawCell(i, colour, nil, CHANNEL)
 		end
-		self.map:DrawPoint(GROUP.POS, colour, "group " .. n .. ": " .. #GROUP.SPOTS, CHANNEL_SPOTS)
+		self.map:DrawPoint(GROUP.POS, colour, "group " .. n .. ": " .. #GROUP.SPOTS, CHANNEL)
 	end
 end
 
-function MapGM:drawRoom(ROOM, colour, channel) --the cells with some room, and how much
+function MapGM:drawRoom(ROOM, colour) --the cells with some room, and how much
 	for i = 1, self.ai.gridgm.gridArea do
 		local room = ROOM:Get(i)
 		if room > 0 then
-			self:drawCell(i, colour, string.format("%.1f", room), channel)
+			self:drawCell(i, colour, string.format("%.1f", room), CHANNEL)
 		end
 	end
 end
 
-function MapGM:drawNetworks() --the networks, one channel for every mtype
-	for k, mtype in ipairs(MTYPES) do
-		for i = 1, self.ai.gridgm.gridArea do
-			local n = self:NetworkAt(mtype, i)
-			if n > 0 then
-				self:drawCell(i, CYCLE[(n - 1) % #CYCLE + 1], tostring(n), CHANNEL_NETWORKS + k)
+function MapGM:drawNetworks() --the networks of the mtypes whose layer is on
+	for _, mtype in ipairs(MTYPES) do
+		if self.DRAW_LAYERS[mtype] then
+			for i = 1, self.ai.gridgm.gridArea do
+				local n = self:NetworkAt(mtype, i)
+				if n > 0 then
+					self:drawCell(i, CYCLE[(n - 1) % #CYCLE + 1], mtype .. " " .. n, CHANNEL)
+				end
 			end
 		end
 	end

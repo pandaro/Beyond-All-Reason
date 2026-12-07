@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 BlobsAM = class(Module) --the enemies in lumps: the mobile ones by layer, and all that is immobile in one kind
 
@@ -8,7 +9,7 @@ local STATIC = "STATIC" --the kind of the immobile ones: the others are the laye
 --a kind a turn, and then turns without mobile ones: slower than THREAT_MOBILE, that has a round of 4 turns
 local ROUND = 6
 local FRAMES = 30 --a second
-local CHANNEL = 18 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.blobsam ---@type integer of the drawings
 
 function BlobsAM:Name()
 	return "BlobsAM"
@@ -24,8 +25,7 @@ end
 
 function BlobsAM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("BlobsAM START")
 	self:kinds()
 	self:resetBlobs()
@@ -474,10 +474,9 @@ local COLOURS = Toolbox.COLOURS
 local KIND_COLOURS = { G = "red", A = "aqua", S = "blue", STATIC = "purple" } ---@type table<string, string> the cells in its Glass
 
 function BlobsAM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	self:drawKind(self.KINDS[STATIC])
 	for _, layer in ipairs(LAYERS) do
 		self:drawKind(self.KINDS[layer])

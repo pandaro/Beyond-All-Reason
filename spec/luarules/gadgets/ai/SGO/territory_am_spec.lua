@@ -169,7 +169,7 @@ describe("SGO TerritoryAM", function()
 		territoryam.drawDebug = true
 		territoryam.drawLayer = "W"
 		theirs(20, "turret", world.grid:GridToIndex(2, 1))
-		assert.same({ "EraseAll", 17 }, world.drawings[1])
+		assert.same({ "EraseAll", 2 }, world.drawings[1])
 		assert.equal(1 + 12, #world.drawings)
 		local labels = {}
 		for n = 2, #world.drawings do

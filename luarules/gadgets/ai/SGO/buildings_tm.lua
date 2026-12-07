@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 shard_include("faction_lists")
 shard_include("places_gm")
 
@@ -25,7 +26,7 @@ local SPOT_REACH = 48 --elmos from a spot to the extractor that takes it
 local PUSH = 4 --squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
 local FAIL_WAIT = 900 --frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
-local CHANNEL = 21 --CAUTION: the keys of the widget reach 9, but it starts on the first channel drawn
+local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
 --how long the trap test takes: set it to true to have the milliseconds in Stats (BuildersTM writes them)
 local MEASURE = false ---@type boolean
 
@@ -87,8 +88,7 @@ end
 
 function BuildingsTM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self.drawDebug = false ---@type boolean how to see the drawings: MapGM:Init
-	self.drawChannels = { CHANNEL } ---@type integer[] what DebugGM erases when the drawings go off
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("BuildingsTM START")
 	local grid = self.ai.gridgm
 	self.teamId = self.ai.id ---@type integer
@@ -949,10 +949,9 @@ local ROLE_COLOURS = {
 }
 
 function BuildingsTM:DrawDebug()
-	if not self.drawDebug then
+	if not DebugGM.Clear(self) then
 		return
 	end
-	self.map:EraseAll(CHANNEL)
 	local grid = self.ai.gridgm ---@type table
 	for _, i in ipairs(self.OPEN.LIST) do
 		local CELL = self.OPEN:Get(i)

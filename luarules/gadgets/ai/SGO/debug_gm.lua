@@ -1,9 +1,32 @@
 DebugGM = class(Module) --the chat command that switches the drawings of the modules on and off while the game runs
 
+--the channel of every module that draws, by its internal name: the widget "Shard Help: Draw and timer"
+--(luaui/Widgets/shard_help_draw.lua) shows one channel at a time, chosen with c and then 1 to 9. What is perceived
+--first, then the decisions
+---@type table<string, integer>
+DebugGM.CHANNELS = {
+	mapgm = 1, --spots, room to build, networks: its layers are switched apart (DRAW_LAYERS)
+	territoryam = 2, --territory and points
+	controlam = 2,
+	enemyam = 3, --the enemy seen
+	blobsam = 3,
+	threatam = 4, --threat and damage
+	damageam = 4,
+	scoutedam = 5, --what we see
+	coveram = 5,
+	alliesam = 6, --allies and eco
+	ecoam = 6,
+	buildingstm = 7, --the base
+	tactictm = 8, --the decisions
+	attacktm = 9, --the army
+}
+local FIRST, LAST = 1, 9 --the channels that the keys of the widget reach
+
 --false: Init does not register the command, and nothing of DebugGM is left in the game
 local REGISTER_COMMAND = true ---@type boolean
-local COMMAND = "sgodebug" --/luarules sgodebug <module> [on|off], /luarules sgodebug off, /luarules sgodebug
-local HELP = "SGO drawings: sgodebug <module> [on|off], sgodebug off (all of them), sgodebug (the list)"
+local COMMAND = "sgodebug"
+local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug <module> [<layer>] on|off,"
+	.. " sgodebug (the list)"
 
 function DebugGM:Name()
 	return "DebugGM"
@@ -27,6 +50,49 @@ function DebugGM:Init()
 	end
 	self:EchoDebug("DebugGM STOP")
 end
+
+-- the channels: the widget erases a whole channel of a team, so a module that draws again erases the others there too
+
+local redrawing = false ---@type boolean
+
+--the channel of the module is erased, and the other modules of its scope that are on there draw again
+local function eraseChannel(module)
+	local channel = DebugGM.CHANNELS[module:internalName()]
+	if not channel then
+		return
+	end
+	module.map:EraseAll(channel)
+	redrawing = true
+	for _, other in ipairs(module.ai.modules or {}) do
+		if
+			other ~= module
+			and other.drawDebug
+			and other.DrawDebug
+			and DebugGM.CHANNELS[other:internalName()] == channel
+		then
+			local ok, message = pcall(other.DrawDebug, other)
+			if not ok then
+				redrawing = false
+				error(message)
+			end
+		end
+	end
+	redrawing = false
+end
+
+--at the start of the drawings of a module: false if they are off. Else its channel is clean for it, with the drawings of
+--the others on it drawn again
+function DebugGM.Clear(module)
+	if not module.drawDebug then
+		return false
+	end
+	if not redrawing then
+		eraseChannel(module)
+	end
+	return true
+end
+
+-- the command
 
 --the modules of every scope that have drawings: ours, the ones of the ally teams and of the teams of the AIs of this
 --type that the client hosts. In OUT, once each
@@ -58,59 +124,128 @@ function DebugGM:Switch(module, on) --draw what the module has now, or take its 
 			module:DrawDebug()
 		end
 	else
-		for _, channel in ipairs(module.drawChannels or {}) do
-			module.map:EraseAll(channel)
-		end
+		eraseChannel(module)
 	end
 end
 
-function DebugGM:Command(WORDS) --WORDS: the arguments of the command
+function DebugGM:SwitchLayer(module, layer, on) --a layer of the module; on also switches the module on
+	module.DRAW_LAYERS[layer] = on
+	if on and not module.drawDebug then
+		self:Switch(module, true)
+	elseif module.drawDebug and module.DrawDebug then
+		module:DrawDebug()
+	end
+end
+
+function DebugGM:SwitchAll(module, on) --the module and all its layers
+	for layer in pairs(module.DRAW_LAYERS or {}) do
+		module.DRAW_LAYERS[layer] = on
+	end
+	self:Switch(module, on)
+end
+
+local STATES = { on = true, off = false } ---@type table<string, boolean>
+
+function DebugGM:Command(WORDS) --WORDS: the arguments of the command, as typed: the names are in lower case
 	local DRAWERS = self:Drawers({})
-	local name = WORDS[1] and string.lower(WORDS[1])
-	if not name then
-		self:Say(self:List(DRAWERS))
+	local what, last = WORDS[1], WORDS[#WORDS]
+	if not what then
+		self:List(DRAWERS)
 		return
 	end
-	if name == "off" then
+	local on = STATES[last]
+	if on == nil then
+		self:Say("'" .. tostring(last) .. "' is not on or off; " .. HELP)
+		return
+	end
+	local state = last
+	if what == "all" and #WORDS == 2 then
 		for _, module in ipairs(DRAWERS) do
-			self:Switch(module, false)
+			self:SwitchAll(module, on)
 		end
-		self:Say("all the drawings off")
+		self:Say("all the drawings " .. state)
 		return
 	end
-	local state = WORDS[2] and string.lower(WORDS[2])
-	if state ~= nil and state ~= "on" and state ~= "off" then
-		self:Say("'" .. WORDS[2] .. "' is not on or off")
+	local channel = tonumber(what)
+	if channel and #WORDS == 2 then
+		if channel < FIRST or channel > LAST or channel % 1 ~= 0 then
+			self:Say("no channel " .. what .. ": they are " .. FIRST .. " to " .. LAST)
+			return
+		end
+		local found = 0
+		for _, module in ipairs(DRAWERS) do
+			if DebugGM.CHANNELS[module:internalName()] == channel then
+				found = found + 1
+				self:Switch(module, on)
+			end
+		end
+		self:Say("channel " .. channel .. " " .. state .. " (" .. found .. (found == 1 and " object)" or " objects)"))
 		return
 	end
+	local layer = #WORDS == 3 and WORDS[2] or nil
+	if #WORDS > 3 or (#WORDS == 3 and not layer) then
+		self:Say(HELP)
+		return
+	end
+	self:switchModule(DRAWERS, what, layer, on, state)
+end
+
+function DebugGM:switchModule(DRAWERS, name, layer, on, state)
 	local found = 0
 	for _, module in ipairs(DRAWERS) do
-		if string.lower(module:Name()) == name or module:internalName() == name then
+		if module:internalName() == name then
+			if layer and (not module.DRAW_LAYERS or module.DRAW_LAYERS[layer] == nil) then
+				self:Say("no layer '" .. layer .. "' of " .. name .. "; " .. self:layersText(module))
+				return
+			end
 			found = found + 1
-			local on = state == "on" or (state == nil and not module.drawDebug)
-			self:Switch(module, on)
-			name = string.lower(module:Name())
-			state = on and "on" or "off"
+			if layer then
+				self:SwitchLayer(module, layer, on)
+			else
+				self:Switch(module, on)
+			end
 		end
 	end
 	if found == 0 then
-		self:Say("no module '" .. WORDS[1] .. "' with drawings; " .. self:List(DRAWERS))
+		self:Say("no module '" .. name .. "' with drawings; sgodebug lists them")
 	else
-		self:Say(name .. " " .. state .. " (" .. found .. (found == 1 and " object)" or " objects)"))
+		local what = layer and name .. " " .. layer or name
+		self:Say(what .. " " .. state .. " (" .. found .. (found == 1 and " object)" or " objects)"))
 	end
 end
 
-function DebugGM:List(DRAWERS) --the names of the modules with drawings, and the ones that are on
-	local NAMES, ON = {}, {}
-	for _, module in ipairs(DRAWERS) do
-		local name = module:Name()
-		if not NAMES[name] then
-			NAMES[name] = true
-			ON[#ON + 1] = name
-		end
+function DebugGM:layersText(module) --"spots:on buildable:off ...", in the order of the module
+	local PARTS = {}
+	for _, layer in ipairs(module.DRAW_LAYER_ORDER or {}) do
+		PARTS[#PARTS + 1] = layer .. ":" .. (module.DRAW_LAYERS[layer] and "on" or "off")
 	end
-	table.sort(ON)
-	return "drawings of: " .. table.concat(ON, " ")
+	return table.concat(PARTS, " ")
+end
+
+--a line for every channel: its modules, on (some of their objects are) or off, and the layers of a module that has them
+function DebugGM:List(DRAWERS)
+	for channel = FIRST, LAST do
+		local NAMES, ON, LAYERS = {}, {}, {} ---@type string[], table<string, boolean>, table<string, table?>
+		for _, module in ipairs(DRAWERS) do
+			local name = module:internalName()
+			if DebugGM.CHANNELS[name] == channel then
+				if ON[name] == nil then
+					NAMES[#NAMES + 1] = name
+				end
+				ON[name] = ON[name] == true or module.drawDebug == true
+				LAYERS[name] = module.DRAW_LAYERS and module or nil
+			end
+		end
+		table.sort(NAMES)
+		local PARTS = {}
+		for n, name in ipairs(NAMES) do
+			PARTS[n] = name .. " " .. (ON[name] and "on" or "off")
+			if LAYERS[name] then
+				PARTS[n] = PARTS[n] .. " (" .. self:layersText(LAYERS[name]) .. ")"
+			end
+		end
+		self:Say(channel .. ": " .. (#PARTS > 0 and table.concat(PARTS, ", ") or "-"))
+	end
 end
 
 function DebugGM:Say(text)

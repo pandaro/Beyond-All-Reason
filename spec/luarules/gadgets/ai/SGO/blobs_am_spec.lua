@@ -845,6 +845,6 @@ describe("SGO BlobsAM", function()
 			"DrawPoint G2 metal 200, 100%, 0 e/s",
 			"DrawCircle",
 		}, names)
-		assert.same({ "EraseAll", 18 }, world.drawings[1])
+		assert.same({ "EraseAll", 3 }, world.drawings[1])
 	end)
 end)
