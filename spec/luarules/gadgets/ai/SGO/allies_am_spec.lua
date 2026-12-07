@@ -47,6 +47,26 @@ describe("SGO AlliesAM", function()
 		assert.same({ 0, 0, 200 }, gas(own(1, DEEP).ARMED))
 	end)
 
+	it("knows an ally of the air: another team of the alliance with armed planes or a lab of planes", function()
+		world:place(10, "plane", 1, LAND)
+		world:place(11, "tank", 2, LAND)
+		round()
+		assert.is_false(alliesam:AirAlly(1)) -- a plane of the veh mtype
+		assert.is_false(alliesam:AirAlly(2))
+		world:place(12, "fighter", 1, LAND)
+		round()
+		assert.is_false(alliesam:AirAlly(1)) -- its own planes
+		assert.is_true(alliesam:AirAlly(2))
+		world.units[12] = nil
+		world:place(13, "airlab", 2, LAND)
+		round()
+		assert.is_true(alliesam:AirAlly(1))
+		assert.is_false(alliesam:AirAlly(2))
+		world.units[13].nanoframe = true -- being built: not yet
+		round()
+		assert.is_false(alliesam:AirAlly(1))
+	end)
+
 	it("counts layer X by the water of the cell", function()
 		world:place(10, "amphibious", 1, LAND)
 		world:place(11, "amphibious", 1, DEEP)

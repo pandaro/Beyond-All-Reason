@@ -60,6 +60,15 @@ local UNITS = {
 	},
 	nano = { isImmobile = true, BUILDS = { "mex" }, metalCost = 200, maxRange = 0, RANGE = NO_RANGE },
 	hat = { isImmobile = true, category = "object", metalCost = 1, maxRange = 0, RANGE = NO_RANGE },
+	fighter = { LAYER = "A", mtype = "air", metalCost = 90, maxRange = 400, RANGE = { G = 0, A = 400, S = 0, W = 0 } },
+	airlab = {
+		isImmobile = true,
+		isFactory = true,
+		BUILDS = { "con", "fighter" },
+		metalCost = 800,
+		maxRange = 0,
+		RANGE = NO_RANGE,
+	},
 }
 
 -- the index of a name is its unit def ID
@@ -70,6 +79,8 @@ end
 NAMES[#NAMES + 1] = "armcom"
 NAMES[#NAMES + 1] = "shipyard"
 NAMES[#NAMES + 1] = "nano"
+NAMES[#NAMES + 1] = "fighter"
+NAMES[#NAMES + 1] = "airlab"
 
 local function newDefs()
 	local DEFS, ids = {}, {}

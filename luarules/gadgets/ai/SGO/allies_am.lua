@@ -41,8 +41,10 @@ function AlliesAM:Init()
 	self.TEAMS = Spring.GetTeamList(self.ai.allyId) or {} ---@type integer[]
 	self.turn = 1 --the place in TEAMS of the next team to count
 	self.OWN = {} ---@type table<integer, table> team -> sparse layer
+	self.AIR = {} ---@type table<integer, boolean> team -> it has a lab that makes planes, or armed planes, at its last count
 	for _, teamId in ipairs(self.TEAMS) do
 		self.OWN[teamId] = grid:NewLayer(resetCell)
+		self.AIR[teamId] = false
 	end
 	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
 	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
@@ -74,13 +76,32 @@ end
 function AlliesAM:countTeam(teamId) --OWN of the team again, and its part of NEXT_ALLY
 	local OWN = self.OWN[teamId]
 	OWN:Clear()
+	local air = false
 	local units = spGetTeamUnits(teamId) or {}
 	for _, unitID in ipairs(units) do
 		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID)] ---@type table?
 		if UNIT and UNIT.category ~= "object" and not spGetUnitIsBeingBuilt(unitID) then
 			self:countUnit(unitID, UNIT, OWN)
+			air = air or self:isAir(UNIT)
 		end
 	end
+	self.AIR[teamId] = air
+end
+
+function AlliesAM:isAir(UNIT) --an armed plane, or a lab that makes planes
+	if UNIT.isImmobile then
+		return Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS)
+	end
+	return UNIT.mtype == "air" and UNIT.maxRange > 0
+end
+
+function AlliesAM:AirAlly(teamId) --another team of the alliance has planes or makes them, at its last count
+	for _, otherId in ipairs(self.TEAMS) do
+		if otherId ~= teamId and self.AIR[otherId] then
+			return true
+		end
+	end
+	return false
 end
 
 function AlliesAM:countUnit(unitID, UNIT, OWN)
