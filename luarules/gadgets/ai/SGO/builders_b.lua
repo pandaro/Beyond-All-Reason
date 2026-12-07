@@ -3,7 +3,6 @@
 BuildersB = class(Behaviour)
 
 local PRIORITY = 100 --of the behaviours of a builder, the one that has it
-local FACING = 0 --south, as the places of BuildingsTM
 local EXIT_REACH = 64 --elmos around the middle of the corridor where a free square is looked for, to leave a block
 local ORDER_NEVER = 1000000 --frames: a builder that had no order had its last one this long before the start
 
@@ -33,8 +32,8 @@ function BuildersB:Init()
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
 	self:Clear()
 	--the arrays of the orders, used again
-	self.BUILD_PARAMS = { 0, 0, 0, FACING } ---@type number[]
-	self.GUARD_PARAMS = { 0 } ---@type number[]
+	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing
+	self.GUARD_PARAMS = { 0 } ---@type number[] also of a reclaim
 	self.MOVE_PARAMS = { 0, 0, 0 } ---@type number[]
 	self.COMMANDS, self.PARAMS, self.OPTIONS = { CMD.MOVE, 0 }, { self.MOVE_PARAMS, 0 }, { 0, CMD.OPT_SHIFT }
 	self:SetPriority(PRIORITY)
@@ -42,7 +41,7 @@ function BuildersB:Init()
 end
 
 function BuildersB:Clear() --no job
-	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist
+	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist, reclaim
 	self.need = nil ---@type string? why: the name of the intent of TacticTM, help, or the job of the opening
 	self.opening = false ---@type boolean the job is of the opening (TacticTM:OpeningJobs)
 	self.helping = false ---@type boolean it helps because it has no need to do
@@ -51,6 +50,7 @@ function BuildersB:Clear() --no job
 	self.x, self.z = nil, nil ---@type number?, number? where
 	self.buildingID = nil ---@type integer? the building it made, or helps
 	self.assistLab = false ---@type boolean the building it helps is a lab
+	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
 	self.waiting = false
 end
 
@@ -65,6 +65,7 @@ function BuildersB:Build(job, key, defID, x, z)
 	self.lastJob = job
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
+	PARAMS[4] = self.ai.buildingstm:FacingOf(key)
 	self:order(-defID, PARAMS, x, z)
 	self.lastOrder = string.format("%s %d,%d", job, x, z)
 end
@@ -80,6 +81,16 @@ function BuildersB:Assist(unitID, isLab)
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
 	self.lastOrder = "assist " .. unitID
+end
+
+--reclaim the panel whose place, key at x, z, is for the nano turret nanoID: the builder builds it when the panel is gone
+function BuildersB:Reclaim(panelID, key, nanoID, x, z)
+	self:Clear()
+	self.job, self.key, self.buildingID, self.nanoID, self.x, self.z = "reclaim", key, panelID, nanoID, x, z
+	self.lastJob = "reclaim"
+	self.GUARD_PARAMS[1] = panelID
+	self:order(CMD.RECLAIM, self.GUARD_PARAMS, x, z)
+	self.lastOrder = "reclaim " .. panelID
 end
 
 function BuildersB:Bind(buildingID) --its building is there

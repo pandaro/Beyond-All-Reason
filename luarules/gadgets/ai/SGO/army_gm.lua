@@ -184,6 +184,7 @@ end
 function ArmyGM:builder(UNIT, unitDef)
 	UNIT.isBuilder = unitDef.isBuilder
 	UNIT.buildSpeed = unitDef.buildSpeed
+	UNIT.buildDistance = unitDef.buildDistance --elmos
 	UNIT.canAssist = unitDef.canAssist
 	UNIT.canResurrect = unitDef.canResurrect
 	UNIT.BUILDS = {} --the names of what it builds

@@ -9,6 +9,22 @@ BuildingsTM = class(Module)
 
 --the cells of GridGM opened for a role are blocks of PlacesGM: the corridor, the squares and the facing are its
 local CORRIDOR, SQUARE, FACING = PlacesGM.CORRIDOR, PlacesGM.SQUARE, PlacesGM.FACING
+local WEST, EAST, NORTH, SOUTH = PlacesGM.WEST, PlacesGM.EAST, PlacesGM.NORTH, PlacesGM.SOUTH
+local isOpen = PlacesGM.IsOpen
+--the roles of the energy: cells of the same building side by side are one block, with the corridor only around it, and
+--every cell has a place for a nano turret unless one of another cell reaches it (nanoCovers)
+local ECO = { solar = true, wind = true } ---@type table<string, boolean>
+--TEMPORARY: a nano turret reaches a cell when the middle of the cell is within its build distance less this part of a
+--cell: most of the cell, not only its middle
+local NANO_COVER = 0.5
+--the cells next to a cell that join it in a block: the step on X and Z, the side of the cell open to it, and its side
+--open to the cell
+local JOINS = {
+	{ -1, 0, WEST, EAST },
+	{ 1, 0, EAST, WEST },
+	{ 0, -1, NORTH, SOUTH },
+	{ 0, 1, SOUTH, NORTH },
+}
 local SOLAR_REACH = 2 --cells around the start where a cell of solars may open
 local LAB_SOLAR_REACH = 1 --and around the lab
 local LAB_REACH = 2 --cells around the start where the lab goes when the nucleus of EcoAM has no room for it
@@ -19,7 +35,8 @@ local NANO_PER_CELL = 16 --nano turrets at most in a cell of the role nano
 --outpost holds the buildings out of the base (radars, towers near the front)
 local NEAR_REACH = { outpost = 1 } ---@type table<string, integer>
 local OUT_OF_BASE = { mix = true, outpost = true } ---@type table<string, boolean> roles not in the middle of the base
-local ROLE_LIMIT = { nano = NANO_PER_CELL } ---@type table<string, integer> the own places used of a cell of the role
+--the own places used of a cell of the role: one lab a cell, so that no other lab is before its door
+local ROLE_LIMIT = { nano = NANO_PER_CELL, lab = 1 } ---@type table<string, integer>
 local EXTRA_ROLE = "mix" --the role of PlacesGM whose places a building takes in a cell of another building
 local BASE_MEX_REACH = 600 --elmos from the start: the extractors there are the commander's, the energy goes near them
 local SPOT_REACH = 48 --elmos from a spot to the extractor that takes it
@@ -52,19 +69,29 @@ function BuildingsTM:Scope()
 end
 
 --a cell has its own places, of the building it was opened for (PlacesGM's list), and after them the extra places of other
---buildings, added when taken: STATE holds both, the own ones first
+--buildings, added when taken: STATE holds both, the own ones first. A cell of the energy also has the place of its nano
+--turret among the extra places, and the places of the building it was opened for that a new layout added (relayout); a
+--place of an old layout that the new one does not keep is dropped, never given again
 local function resetCell(CELL)
 	CELL.role = nil ---@type string?
 	CELL.defID = nil ---@type integer? the building of its own places
 	CELL.PLACES = nil ---@type number[]? x, z of every own place, in a row
 	CELL.base = 0 ---@type integer the own places used: the first ones of STATE
+	CELL.facing = FACING ---@type integer of its own places
+	CELL.mask = 0 ---@type integer the sides open to a cell of the same block (PlacesGM.WEST...)
+	CELL.nanoWanted = false ---@type boolean laid out with a place for a nano turret
+	CELL.nanoLaid = false ---@type boolean and it had room for it
 	CELL.EXTRAS = CELL.EXTRAS or {} ---@type number[] x, z, defID of every extra place, in a row
 	CELL.STATE = CELL.STATE or {} ---@type integer[] place -> 0 free, the ID of the building on it, minus the builder that has it
+	CELL.DROPPED = CELL.DROPPED or {} ---@type table<integer, boolean?> place -> never given again
 	for n = #CELL.STATE, 1, -1 do
 		CELL.STATE[n] = nil
 	end
 	for n = #CELL.EXTRAS, 1, -1 do
 		CELL.EXTRAS[n] = nil
+	end
+	for n in pairs(CELL.DROPPED) do
+		CELL.DROPPED[n] = nil
 	end
 end
 
@@ -75,6 +102,15 @@ local function placeAt(CELL, n) --x, z and the building of the place n of the ce
 	end
 	local k = 3 * (n - base)
 	return CELL.EXTRAS[k - 2], CELL.EXTRAS[k - 1], CELL.EXTRAS[k]
+end
+
+local function facingAt(CELL, n) --of the building of the place n: an own place faces as the cell, an extra one south
+	return n <= CELL.base and CELL.facing or FACING
+end
+
+--the place n is of the building the cell was opened for: an own place, or one that a new layout added
+local function isOwnKind(CELL, n)
+	return n <= CELL.base or CELL.EXTRAS[3 * (n - CELL.base)] == CELL.defID
 end
 
 local function countIn(CELL, defID) --the places of defID in the cell with a building or a builder
@@ -98,6 +134,13 @@ function BuildingsTM:Init()
 	self.BY_UNIT = {} ---@type table<integer, integer?> unit ID of a building of ours on a place -> its place
 	self.FINISHED = {} ---@type table<integer, boolean?> the same, built
 	self.FAILED = {} ---@type table<integer, integer?> place -> the frame an order failed there
+	self.NANOS = {} ---@type table<integer, number?> unit def ID of a nano turret of FactionLists -> its build distance
+	for _, FACTION in pairs(FactionLists) do
+		local UNIT = self.ai.armygm.UNITS[FACTION.nano] ---@type table?
+		if UNIT then
+			self.NANOS[UNIT.defId] = UNIT.buildDistance or 0
+		end
+	end
 	self:spots()
 	self:scratch()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
@@ -200,6 +243,119 @@ function BuildingsTM:PlaceInLab(defID, builderID, x, z, most)
 	end
 end
 
+--a place kept for the nano turret defID in a cell of the energy, free, the closest to x, z, promised to builderID: its
+--key and x, z; nil if none
+function BuildingsTM:PlaceNano(defID, builderID, x, z)
+	local best, bestN, least = nil, nil, math.huge ---@type integer?, integer?, number
+	for _, i in ipairs(self.OPEN.LIST) do
+		local CELL = self.OPEN:Get(i)
+		for n = CELL.base + 1, ECO[CELL.role] and #CELL.STATE or 0 do
+			local placeX, placeZ, placeDefID = placeAt(CELL, n)
+			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n)
+			local distance = (placeX - x) ^ 2 + (placeZ - z) ^ 2
+			if placeDefID == defID and free and distance < least then
+				best, bestN, least = i, n, distance
+			end
+		end
+	end
+	if best and bestN then
+		local key, placeX, placeZ = self:tryPlace(best, self.OPEN:Get(best), bestN, builderID)
+		if not key then
+			self:Failed(best * KEY_STEP + bestN)
+		end
+		return key, placeX, placeZ
+	end
+end
+
+--of the cells of the energy of ours that no nano turret reaches (NanoReach over 1) and that have no place for one, the
+--one that they reach the least; nil if none
+function BuildingsTM:NanoGap()
+	local worst, most = nil, 1 ---@type integer?, number
+	for _, i in ipairs(self.OPEN.LIST) do
+		local CELL = self.OPEN:Get(i)
+		if ECO[CELL.role] and not self:hasNanoPlace(CELL) then
+			local reach = self:NanoReach(i)
+			if reach > most then
+				worst, most = i, reach
+			end
+		end
+	end
+	return worst
+end
+
+function BuildingsTM:hasNanoPlace(CELL) --a place of a nano turret, not dropped
+	for n = 1, #CELL.STATE do
+		local _, _, defID = placeAt(CELL, n)
+		if self.NANOS[defID] and not CELL.DROPPED[n] then
+			return true
+		end
+	end
+	return false
+end
+
+--room for the nano turret nanoID in the cell i of the energy (NanoGap): a free place of the energy becomes its place
+--("place"); in a full cell, a panel is to be reclaimed ("reclaim", the panel, and the key and x, z of the place of the
+--nano turret there, promised to builderID); nil if none. And why the cell has no place for one: covered when it was laid
+--out, or no room then. Without a reason it is an error, written in the log, and nothing is done
+function BuildingsTM:NanoRoom(i, nanoID, builderID)
+	local CELL = self.OPEN:GetMarked(i)
+	if not CELL then
+		return
+	end
+	local why = not CELL.nanoWanted and "covered when laid out" or not CELL.nanoLaid and "no room when laid out" or nil
+	if not why then
+		self:Warn("no place for a nano turret without a reason: team", self.teamId, "cell", i)
+		return
+	end
+	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
+	local panel, panelN, least = nil, nil, math.huge ---@type integer?, integer?, number
+	for n, state in ipairs(CELL.STATE) do
+		if isOwnKind(CELL, n) and not CELL.DROPPED[n] then
+			local x, z = placeAt(CELL, n)
+			if state == 0 and self:keepPlace(CELL, x, z, nanoID, true) then
+				CELL.DROPPED[n] = true
+				self:DrawDebug()
+				return "place", why
+			end
+			local distance = (x - POS.x) ^ 2 + (z - POS.z) ^ 2
+			if state > 0 and self.FINISHED[state] and distance < least then
+				panel, panelN, least = state, n, distance
+			end
+		end
+	end
+	local x, z = placeAt(CELL, panelN or 0)
+	local n = panelN and self:keepPlace(CELL, x, z, nanoID, true)
+	if not panel or not panelN or not n then
+		return
+	end
+	CELL.DROPPED[panelN] = true
+	CELL.STATE[n] = -builderID
+	self:DrawDebug()
+	return "reclaim", why, panel, i * KEY_STEP + n, x, z
+end
+
+--the panel of NanoRoom was not reclaimed: the place of the nano turret there is dropped, the panel keeps its place
+function BuildingsTM:ReclaimFailed(key, builderID, panel)
+	local STATE, n = self:stateOf(key)
+	local CELL = self.OPEN:GetMarked(math.floor(key / KEY_STEP))
+	if not STATE or not CELL or STATE[n] ~= -builderID then
+		return
+	end
+	STATE[n], CELL.DROPPED[n] = 0, true
+	for other, state in ipairs(STATE) do
+		if state == panel then
+			CELL.DROPPED[other] = nil
+		end
+	end
+	self:DrawDebug()
+end
+
+function BuildingsTM:FacingOf(key) --of the building of the place of key: of a lab, its door to the middle of the map
+	local i = key > 0 and math.floor(key / KEY_STEP)
+	local CELL = i and self.OPEN:GetMarked(i)
+	return CELL and facingAt(CELL, key % KEY_STEP) or FACING
+end
+
 --the places of defID in our cells, own or extra: how many have a building or a builder, and how many of them are not
 --built yet
 function BuildingsTM:CountOf(defID)
@@ -229,9 +385,10 @@ function BuildingsTM:BaseCentre()
 	for _, i in ipairs(self.OPEN.LIST) do
 		local CELL = self.OPEN:Get(i)
 		if not OUT_OF_BASE[CELL.role] then
-			for n = 1, CELL.base do
-				if CELL.STATE[n] > 0 then
-					x, z, count = x + CELL.PLACES[2 * n - 1], z + CELL.PLACES[2 * n], count + 1
+			for n, state in ipairs(CELL.STATE) do
+				if state > 0 and isOwnKind(CELL, n) then
+					local placeX, placeZ = placeAt(CELL, n)
+					x, z, count = x + placeX, z + placeZ, count + 1
 				end
 			end
 		end
@@ -321,26 +478,26 @@ function BuildingsTM:Release(key, builderID) --the place is free again if builde
 	end
 end
 
---the own places of the cells of a role, or the spots of the extractors without role: how many have a building or a
---builder, and how many of them are not built yet
+--the places of the building of the cells of a role (isOwnKind), or the spots of the extractors without role: how many
+--have a building or a builder, and how many of them are not built yet
 function BuildingsTM:Count(role)
 	local total, pending = 0, 0
 	if role then
 		for _, i in ipairs(self.OPEN.LIST) do
 			local CELL = self.OPEN:Get(i)
 			if CELL.role == role then
-				total, pending = self:countStates(CELL.STATE, CELL.base, total, pending)
+				total, pending = self:countStates(CELL.STATE, #CELL.STATE, total, pending, CELL)
 			end
 		end
 		return total, pending
 	end
-	return self:countStates(self.SPOT_STATE, #self.SPOT_STATE, total, pending)
+	return self:countStates(self.SPOT_STATE, #self.SPOT_STATE, total, pending, nil)
 end
 
-function BuildingsTM:countStates(STATE, last, total, pending)
+function BuildingsTM:countStates(STATE, last, total, pending, CELL)
 	for n = 1, last do
 		local state = STATE[n]
-		if state ~= 0 then
+		if state ~= 0 and (not CELL or isOwnKind(CELL, n)) then
 			total = total + 1
 			if state < 0 or not self.FINISHED[state] then
 				pending = pending + 1
@@ -363,12 +520,19 @@ function BuildingsTM:BlockAt(x, z) --the cell opened by us with x, z in its bloc
 	return i
 end
 
-function BuildingsTM:Corridor(i, x, z) --x, z in the middle of the corridor of the cell i, on the closest side to x, z
+--x, z in the middle of the corridor of the cell i, on the closest side to x, z that has one (not open to a cell of its
+--block)
+function BuildingsTM:Corridor(i, x, z)
 	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
 	local half = CORRIDOR / 2
+	local mask = self.OPEN:Get(i).mask or 0
 	local west, east = x - left - CORRIDOR, left + size - CORRIDOR - x
 	local north, south = z - top - CORRIDOR, top + size - CORRIDOR - z
+	west = isOpen(mask, WEST) and math.huge or west
+	east = isOpen(mask, EAST) and math.huge or east
+	north = isOpen(mask, NORTH) and math.huge or north
+	south = isOpen(mask, SOUTH) and math.huge or south
 	local least = math.min(west, east, north, south)
 	if least == west then
 		return left + half, z
@@ -410,10 +574,12 @@ function BuildingsTM:stateOf(key) --the STATE that holds the place of key, and i
 	return CELL and CELL.STATE, n
 end
 
-function BuildingsTM:takePlace(i, CELL, builderID) --the first free own place of the cell, promised to builderID
-	local STATE = CELL.STATE
-	for n = 1, CELL.base do
-		if STATE[n] == 0 and not self:failedLately(i * KEY_STEP + n) then
+--the first free place of the building of the cell (isOwnKind) that is not dropped, promised to builderID
+function BuildingsTM:takePlace(i, CELL, builderID)
+	local STATE, DROPPED = CELL.STATE, CELL.DROPPED
+	for n = 1, #STATE do
+		local free = STATE[n] == 0 and not DROPPED[n] and isOwnKind(CELL, n)
+		if free and not self:failedLately(i * KEY_STEP + n) then
 			local key, x, z = self:tryPlace(i, CELL, n, builderID)
 			if key then
 				return key, x, z
@@ -432,7 +598,7 @@ function BuildingsTM:takeNearest(CELLS, count, defID, builderID, x, z)
 		local CELL = self.OPEN:Get(i)
 		if CELL.defID == defID then
 			for n = 1, CELL.base do
-				if CELL.STATE[n] == 0 and not self:failedLately(i * KEY_STEP + n) then
+				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n) then
 					local placeX, placeZ = placeAt(CELL, n)
 					ORDER[#ORDER + 1] = { i, n, (placeX - x) ^ 2 + (placeZ - z) ^ 2 }
 				end
@@ -504,11 +670,12 @@ end
 --defID may stand on the place n of the cell i at x, z: the engine says yes, it is on no other place taken of the cell,
 --not before the door of a lab, and it closes in nobody
 function BuildingsTM:allowed(i, CELL, n, x, z, defID)
-	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, FACING) == 0 then
+	local facing = facingAt(CELL, n)
+	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
 		return false
 	elseif self:overlaps(CELL, n, x, z, defID) then
 		return false
-	elseif self:traps(i, x, z, defID) then
+	elseif self:traps(i, x, z, defID, facing) then
 		self.stats.skipped = self.stats.skipped + 1
 		return false
 	end
@@ -522,20 +689,31 @@ function BuildingsTM:overlaps(CELL, n, x, z, defID)
 		return false
 	end
 	local placesgm = self.ai.placesgm
-	local halfX, halfZ = placesgm:HalfOf(defID)
+	local halfX, halfZ = placesgm:HalfOf(defID, facingAt(CELL, n))
 	for other, state in ipairs(CELL.STATE) do
 		if other ~= n and state ~= 0 then
 			local otherX, otherZ, otherDefID = placeAt(CELL, other)
-			local otherHalfX, otherHalfZ = placesgm:HalfOf(otherDefID)
+			local otherHalfX, otherHalfZ = placesgm:HalfOf(otherDefID, facingAt(CELL, other))
 			local apartX = math.abs(otherX - x) >= halfX + otherHalfX
-			--the door of a lab faces south (FACING): nothing of another building in the column before it
-			local beforeDoor = CELL.role == "lab" and other <= CELL.base and n > CELL.base and z > otherZ
-			if (not apartX) and (beforeDoor or math.abs(otherZ - z) < halfZ + otherHalfZ) then
+			local apartZ = math.abs(otherZ - z) >= halfZ + otherHalfZ
+			if not apartX and not apartZ or self:beforeDoor(CELL, n, other, x, z, apartX, apartZ) then
 				return true
 			end
 		end
 	end
 	return false
+end
+
+--the place n at x, z is before the door of the lab on the place other: nothing of another building in the strip
+--between the door and the corridor
+function BuildingsTM:beforeDoor(CELL, n, other, x, z, apartX, apartZ)
+	if CELL.role ~= "lab" or other > CELL.base or n <= CELL.base then
+		return false
+	end
+	local doorX, doorZ = PlacesGM.DOOR_X[CELL.facing], PlacesGM.DOOR_Z[CELL.facing]
+	local otherX, otherZ = placeAt(CELL, other)
+	local across = doorX ~= 0 and apartZ or doorZ ~= 0 and apartX
+	return not across and (x - otherX) * doorX + (z - otherZ) * doorZ > 0
 end
 
 -- the cells
@@ -569,17 +747,147 @@ function BuildingsTM:openNear(role, defID, UNIT, x, z)
 	return best
 end
 
---the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them
+--the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them. A lab faces the middle of the
+--map (PlacesGM:FacingOf). A cell of the energy joins the cells of the same building next to it in one block: the sides
+--between them open, and the cells next to it are laid out again
 function BuildingsTM:open(i, role, defID)
 	local CELL = self.OPEN:Get(i)
+	local placesgm = self.ai.placesgm
 	self.OPEN:Mark(i)
 	CELL.role, CELL.defID = role, defID
-	CELL.PLACES = self.ai.placesgm:Places(role, defID, i)
+	CELL.facing = role == "lab" and placesgm:FacingOf(i) or FACING
+	local JOINED = ECO[role] and self:joined(i, role, defID)
+	local withNano = ECO[role] == true and not self:nanoCovers(i)
+	CELL.mask = JOINED and JOINED.mask or 0
+	local PLACES, nanoX, nanoZ = placesgm:Places(role, defID, i, CELL.mask, withNano)
+	CELL.PLACES = PLACES --[[@as number[] ]]
 	CELL.base = math.min(#CELL.PLACES / 2, ROLE_LIMIT[role] or math.huge)
 	for n = 1, CELL.base do
 		CELL.STATE[n] = 0
 	end
-	self:EchoDebug("open", role, i, CELL.base)
+	CELL.nanoWanted, CELL.nanoLaid = withNano == true, nanoX ~= nil
+	if nanoX then
+		self:keepPlace(CELL, nanoX, nanoZ, placesgm:NanoOf(defID))
+	end
+	for k = 1, JOINED and #JOINED or 0 do
+		local j = JOINED[k]
+		local OTHER = self.OPEN:Get(j)
+		OTHER.mask = OTHER.mask + JOINED.SIDES[k]
+		self:relayout(j, OTHER)
+	end
+	self:EchoDebug("open", role, i, CELL.base, CELL.mask)
+end
+
+--the cells of our blocks of the role and defID next to the cell i, in a new list with mask (the sides of i open to
+--them) and SIDES (the side of each open to i); nil if none
+function BuildingsTM:joined(i, role, defID)
+	local grid = self.ai.gridgm
+	local X, Z = grid:IndexToGrid(i)
+	local JOINED ---@type table?
+	for _, STEP in ipairs(JOINS) do
+		local j = grid:IsCellInGrid(X + STEP[1], Z + STEP[2]) and grid:GridToIndex(X + STEP[1], Z + STEP[2])
+		local OTHER = j and self.OPEN:GetMarked(j)
+		if OTHER and OTHER.role == role and OTHER.defID == defID then
+			JOINED = JOINED or { mask = 0, SIDES = {} }
+			JOINED[#JOINED + 1] = j
+			JOINED.mask = JOINED.mask + STEP[3]
+			JOINED.SIDES[#JOINED] = STEP[4]
+		end
+	end
+	return JOINED
+end
+
+--the cell i of the energy, with more open sides: a new layout from PlacesGM, with a nano turret if none of another cell
+--reaches it and none of its own is there. Its free places are dropped but the one of its nano turret, that may reach the
+--cells next to it; of the new ones, the ones on no place taken and not on its nano turret are added
+function BuildingsTM:relayout(i, CELL)
+	local placesgm = self.ai.placesgm
+	local nanoID = placesgm:NanoOf(CELL.defID)
+	local hasNano = false
+	for n, state in ipairs(CELL.STATE) do
+		local _, _, defID = placeAt(CELL, n)
+		local isNano = self.NANOS[defID] ~= nil and not CELL.DROPPED[n]
+		hasNano = hasNano or isNano
+		if state == 0 and not isNano then
+			CELL.DROPPED[n] = true
+		end
+	end
+	local withNano = not hasNano and not self:nanoCovers(i)
+	local PLACES, nanoX, nanoZ = placesgm:Places(CELL.role, CELL.defID, i, CELL.mask, withNano)
+	for n = 1, #PLACES / 2 do
+		self:keepPlace(CELL, PLACES[2 * n - 1], PLACES[2 * n], CELL.defID)
+	end
+	CELL.nanoWanted = withNano or CELL.nanoWanted
+	if nanoX then
+		CELL.nanoLaid = true
+		self:keepPlace(CELL, nanoX, nanoZ, nanoID)
+	end
+	self:EchoDebug("relayout", i, CELL.mask, #CELL.STATE)
+end
+
+--a place of defID at x, z in the cell, free: the one there if it was dropped, else a new extra place if it is on no
+--place taken (or anyway, with force); its place in the cell, nil if none
+function BuildingsTM:keepPlace(CELL, x, z, defID, force)
+	local STATE = CELL.STATE
+	for n = 1, #STATE do
+		local placeX, placeZ, placeDefID = placeAt(CELL, n)
+		if placeX == x and placeZ == z and placeDefID == defID then
+			if STATE[n] ~= 0 then
+				return
+			end
+			CELL.DROPPED[n] = nil
+			return n
+		end
+	end
+	if #STATE + 1 >= KEY_STEP or not force and self:overlapsTaken(CELL, x, z, defID) then
+		return
+	end
+	local EXTRAS = CELL.EXTRAS
+	EXTRAS[#EXTRAS + 1], EXTRAS[#EXTRAS + 2], EXTRAS[#EXTRAS + 3] = x, z, defID
+	STATE[#STATE + 1] = 0
+	return #STATE
+end
+
+--defID at x, z is on a place of the cell with a building or a builder, or on the place of a nano turret not dropped
+function BuildingsTM:overlapsTaken(CELL, x, z, defID)
+	local placesgm = self.ai.placesgm
+	local halfX, halfZ = placesgm:HalfOf(defID)
+	for n, state in ipairs(CELL.STATE) do
+		local _, _, placeDefID = placeAt(CELL, n)
+		if state ~= 0 or self.NANOS[placeDefID] and not CELL.DROPPED[n] then
+			local otherX, otherZ, otherDefID = placeAt(CELL, n)
+			local otherHalfX, otherHalfZ = placesgm:HalfOf(otherDefID, facingAt(CELL, n))
+			if math.abs(otherX - x) < halfX + otherHalfX and math.abs(otherZ - z) < halfZ + otherHalfZ then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--a nano turret of ours, built, under way or with a place kept for it, of a cell other than i reaches i (NANO_COVER).
+--Its distance from the middle of i over its build distance: under 1, it reaches; the least of them, huge if none
+function BuildingsTM:nanoCovers(i)
+	local least = self:NanoReach(i)
+	return least <= 1, least
+end
+
+function BuildingsTM:NanoReach(i)
+	local grid = self.ai.gridgm
+	local POS = grid.CELLS[i].POS ---@type table
+	local margin = NANO_COVER * grid.gridSize
+	local least = math.huge
+	for _, j in ipairs(self.OPEN.LIST) do
+		local CELL = self.OPEN:Get(j)
+		for n = 1, j ~= i and #CELL.STATE or 0 do
+			local x, z, defID = placeAt(CELL, n)
+			local reach = not CELL.DROPPED[n] and self.NANOS[defID]
+			if reach and reach > margin then
+				least = math.min(least, math.sqrt((x - POS.x) ^ 2 + (z - POS.z) ^ 2) / (reach - margin))
+			end
+		end
+	end
+	return least
 end
 
 function BuildingsTM:labNucleus(role, defID, UNIT) --the cell of the lab of the T1 nucleus of EcoAM, if the lab fits there
@@ -593,7 +901,8 @@ function BuildingsTM:labNucleus(role, defID, UNIT) --the cell of the lab of the 
 	end
 end
 
---the closest to the base of the cells around the start (and the lab) that may open; of two as close, the higher LabScore
+--the closest to the base of the cells around the start (and the lab) that may open; of two as close, the higher LabScore.
+--For the energy, one next to a block of the same building first: the blocks grow
 function BuildingsTM:bestCandidate(role, defID, UNIT)
 	local count = self:candidates(role)
 	local baseX, baseZ = self:basePoint()
@@ -602,15 +911,17 @@ function BuildingsTM:bestCandidate(role, defID, UNIT)
 	end
 	local CELLS = self.ai.gridgm.CELLS ---@type table<integer, table>
 	local ecoam = self.ai.ecoam ---@type table
-	local best, least, bestScore = nil, math.huge, 0 ---@type integer?, number, number
+	local best, least, bestScore, bestJoins = nil, math.huge, 0, false ---@type integer?, number, number, boolean
 	for k = 1, count do
 		local i = self.CANDIDATES[k] --[[@as integer]]
 		if self:canOpen(i, role, defID, UNIT) then
 			local POS = CELLS[i].POS ---@type table
 			local distance = (POS.x - baseX) ^ 2 + (POS.z - baseZ) ^ 2
 			local score = (role == "lab" and ecoam:LabScore(i, self.teamId) or 0) --[[@as number]]
-			if distance < least or distance == least and score > bestScore then
-				best, least, bestScore = i, distance, score
+			local joins = ECO[role] == true and self:joined(i, role, defID) ~= nil
+			local closer = distance < least or distance == least and score > bestScore
+			if joins and not bestJoins or joins == bestJoins and closer then
+				best, least, bestScore, bestJoins = i, distance, score, joins
 			end
 		end
 	end
@@ -662,10 +973,17 @@ function BuildingsTM:addArea(i, reach, count)
 	return count
 end
 
---not opened, not of another team for EcoAM, ours, without threat for UNIT, on the network of the start for it, with a place
+--not opened, not of another team for EcoAM, ours, without threat for UNIT, on the network of the start for it, with a
+--place; not before the door of a lab of ours, and for a lab with the cell before its door in the map and not opened: the
+--way out of the units it makes
 function BuildingsTM:canOpen(i, role, defID, UNIT)
-	if self.OPEN:IsMarked(i) then
+	if self.OPEN:IsMarked(i) or self:beforeLab(i) then
 		return false
+	elseif role == "lab" then
+		local front = self.ai.placesgm:Front(i)
+		if not front or self.OPEN:IsMarked(front) then
+			return false
+		end
 	end
 	local _, owner = self.ai.ecoam:CellRole(i)
 	if owner and owner ~= self.teamId or self.ai.territoryam:IsHostile("G", i) then
@@ -680,6 +998,15 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 	end
 	local PLACES = self.ai.placesgm:Places(role, defID, i)
 	return PLACES ~= nil and #PLACES > 0
+end
+
+function BuildingsTM:beforeLab(i) --the cell i is before the door of a lab of ours
+	for _, j in ipairs(self.OPEN.LIST) do
+		if self.OPEN:Get(j).role == "lab" and self.ai.placesgm:Front(j) == i then
+			return true
+		end
+	end
+	return false
 end
 
 --x, z between the start and the extractors of ours near it, the commander's: the energy goes close to all of them
@@ -700,9 +1027,10 @@ end
 
 -- the trap test: a flood on the squares of the cell, from its corridor
 
---true if defID at x, z in the cell i would close in a unit of ours that is in the block: tried only when one is there
+--true if defID at x, z in the cell i, with its facing, would close in a unit of ours that is in the block: tried only
+--when one is there
 ---@return boolean
-function BuildingsTM:traps(i, x, z, defID)
+function BuildingsTM:traps(i, x, z, defID, facing)
 	local left, top = self.ai.placesgm:CornerOf(i)
 	local size = self.ai.gridgm.gridSize ---@type number
 	local units = spGetUnitsInRectangle(
@@ -725,7 +1053,7 @@ function BuildingsTM:traps(i, x, z, defID)
 	local start = MEASURE and Spring.GetTimerMicros() or nil
 	local unitSize = math.ceil(largest * 8 / SQUARE)
 	self:blockSquares(i, left, top)
-	local halfX, halfZ = self.ai.placesgm:HalfOf(defID)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
 	self:fill(
 		self.BLOCKED,
 		self:squareOf(x - halfX, left),
@@ -774,7 +1102,7 @@ function BuildingsTM:blockSquares(i, left, top)
 	for n, state in ipairs(CELL.STATE) do
 		if state < 0 then
 			local x, z, defID = placeAt(CELL, n)
-			local halfX, halfZ = self.ai.placesgm:HalfOf(defID)
+			local halfX, halfZ = self.ai.placesgm:HalfOf(defID, facingAt(CELL, n))
 			self:fill(
 				BLOCKED,
 				self:squareOf(x - halfX, left),
@@ -927,12 +1255,17 @@ function BuildingsTM:placeKeyAt(x, z, unitDefId) --of the place at x, z of a cel
 	if not CELL then
 		return
 	end
+	local found ---@type number?
 	for n = 1, #CELL.STATE do
 		local placeX, placeZ, defID = placeAt(CELL, n)
 		if defID == unitDefId and math.abs(placeX - x) < 1 and math.abs(placeZ - z) < 1 then
-			return i * KEY_STEP + n
+			if not CELL.DROPPED[n] then
+				return i * KEY_STEP + n
+			end
+			found = found or i * KEY_STEP + n
 		end
 	end
+	return found
 end
 
 -- debug drawing
@@ -957,17 +1290,7 @@ function BuildingsTM:DrawDebug()
 		local CELL = self.OPEN:Get(i)
 		grid:DrawCell(self.map, i, COLOURS[ROLE_COLOURS[CELL.role]], CELL.role .. " team " .. self.teamId, CHANNEL)
 		for n, state in ipairs(CELL.STATE) do
-			local x, z, defID = placeAt(CELL, n)
-			local halfX, halfZ = self.ai.placesgm:HalfOf(defID)
-			local colour = state == 0 and COLOURS.white or state < 0 and COLOURS.yellow or COLOURS.green
-			self.map:DrawRectangle(
-				{ x = x - halfX, z = z - halfZ },
-				{ x = x + halfX, z = z + halfZ },
-				colour,
-				nil,
-				false,
-				CHANNEL
-			)
+			self:drawPlace(CELL, n, state)
 		end
 	end
 	for k, state in ipairs(self.SPOT_STATE) do
@@ -975,4 +1298,21 @@ function BuildingsTM:DrawDebug()
 			self.map:DrawPoint(self.SPOTS[k], COLOURS.yellow, "mex for " .. -state, CHANNEL)
 		end
 	end
+end
+
+function BuildingsTM:drawPlace(CELL, n, state) --white free, yellow promised, green taken; nothing if dropped
+	if CELL.DROPPED[n] then
+		return
+	end
+	local x, z, defID = placeAt(CELL, n)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, facingAt(CELL, n))
+	local colour = state == 0 and COLOURS.white or state < 0 and COLOURS.yellow or COLOURS.green
+	self.map:DrawRectangle(
+		{ x = x - halfX, z = z - halfZ },
+		{ x = x + halfX, z = z + halfZ },
+		colour,
+		nil,
+		false,
+		CHANNEL
+	)
 end

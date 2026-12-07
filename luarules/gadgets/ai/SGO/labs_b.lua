@@ -6,10 +6,10 @@ shard_include("places_gm")
 LabsB = class(Behaviour)
 
 local PRIORITY = 100 --of the behaviours of a lab, the one that has it
-local RALLY_REACH = PlacesGM.CORRIDOR / 2 --elmos from the door: the middle of the corridor in front of it
---the side of the door for each facing (south, east, north, west), as a step on x and on z
-local DOOR_X = { [0] = 0, 1, 0, -1 } ---@type table<integer, integer>
-local DOOR_Z = { [0] = 1, 0, -1, 0 } ---@type table<integer, integer>
+--elmos from the door: across the corridor of the cell of the lab and the one of the cell before its door, that is kept
+--free (BuildingsTM), and a little into it
+local RALLY_REACH = 2 * PlacesGM.CORRIDOR + 32
+local DOOR_X, DOOR_Z = PlacesGM.DOOR_X, PlacesGM.DOOR_Z
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitBuildFacing = Spring.GetUnitBuildFacing
@@ -42,7 +42,7 @@ function LabsB:Init()
 	end
 end
 
---the point in the middle of the corridor in front of the door of the lab, where the units that it makes go
+--the point in the cell before the door of the lab, where the units that it makes go
 function LabsB:rally()
 	local x, _, z = spGetUnitPosition(self.id)
 	if not x then

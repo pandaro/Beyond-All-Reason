@@ -5,7 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
 local WAIT_GRACE = 90
-local CORRIDOR = 32
+local RALLY = 2 * 16 + 32 -- elmos from the door: two corridors of PlacesGM and a little into the cell before it
 local LAB_ID = 600
 
 describe("SGO LabsTM and LabsB", function()
@@ -124,7 +124,7 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(2, #ORDERS)
 			-- the door is on the south: the footprint of armlab is 12 squares of 8 deep
 			assert.are.same({ CMD.MOVE }, ORDERS[1].commands)
-			assert.are.same({ { 432, 10, 432 + 12 * 4 + CORRIDOR / 2 } }, ORDERS[1].params)
+			assert.are.same({ { 432, 10, 432 + 12 * 4 + RALLY } }, ORDERS[1].params)
 			assert.are.same({ -ids.armck }, ORDERS[2].commands)
 			assert.are.equal("2-1", ORDERS[2].method)
 			labB:OwnerBuilt()
@@ -134,7 +134,7 @@ describe("SGO LabsTM and LabsB", function()
 		it("is the rally point of a lab that faces another way, on the side of its door", function()
 			world.units[LAB_ID].facing = 1 -- east
 			finishLab()
-			assert.are.same({ { 432 + 12 * 4 + CORRIDOR / 2, 10, 432 } }, ordersOf(LAB_ID)[1].params)
+			assert.are.same({ { 432 + 12 * 4 + RALLY, 10, 432 } }, ordersOf(LAB_ID)[1].params)
 		end)
 
 		it("is noted in LabsTM from the start, and ready when it is built", function()

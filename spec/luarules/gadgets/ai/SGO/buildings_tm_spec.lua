@@ -53,25 +53,61 @@ describe("SGO BuildingsTM", function()
 		end)
 
 		it("fill the block of a cell in rows without gaps, inside the corridor", function()
-			-- cell 2, 2: the block goes from 288 to 480 on both sides; a solar is 80 wide
+			-- cell 2, 2: the block goes from 272 to 496 on both sides; a solar is 80 wide
 			local PLACES = world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2))
-			assert.are.same({ { 328, 328 }, { 408, 328 }, { 328, 408 }, { 408, 408 } }, pairsOf(PLACES))
+			assert.are.same({ { 312, 312 }, { 392, 312 }, { 312, 392 }, { 392, 392 } }, pairsOf(PLACES))
 		end)
 
-		it("of a lab start from the south row, its door on the corridor", function()
-			local PLACES = world.ai.placesgm:Places("lab", ids.armlab, cell(2, 2))
-			assert.are.same({ { 432, 432 }, { 336, 432 }, { 432, 336 }, { 336, 336 } }, pairsOf(PLACES))
+		it("with open sides fill the block up to the edge of the cell there", function()
+			local placesgm = world.ai.placesgm
+			local PLACES = placesgm:Places("solar", ids.armsolar, cell(2, 2), placesgm.EAST + placesgm.SOUTH)
+			assert.are.same({ 312, 392, 472 }, { PLACES[1], PLACES[3], PLACES[5] })
+			assert.are.equal(9, #PLACES / 2)
+		end)
+
+		it("of four cells of solars in one block are 36, against 16 in four blocks", function()
+			local placesgm = world.ai.placesgm
+			local W, E, N, S = placesgm.WEST, placesgm.EAST, placesgm.NORTH, placesgm.SOUTH
+			local count, alone = 0, 0 ---@type number, number
+			for _, CELL in ipairs({ { 1, 1, E + S }, { 2, 1, W + S }, { 1, 2, E + N }, { 2, 2, W + N } }) do
+				count = count + #placesgm:Places("solar", ids.armsolar, cell(CELL[1], CELL[2]), CELL[3]) / 2
+				alone = alone + #placesgm:Places("solar", ids.armsolar, cell(CELL[1], CELL[2])) / 2
+			end
+			assert.are.same({ 36, 16 }, { count, alone })
+		end)
+
+		it("keep room for a nano turret when asked, in the room the places leave or in the one of the last", function()
+			local placesgm = world.ai.placesgm
+			local PLACES, x, z = placesgm:Places("solar", ids.armsolar, cell(2, 2), 0, true)
+			assert.are.same({ 4, 456, 296 }, { #PLACES / 2, x, z }) -- in the strip east of the solars
+			local W, E, N, S = placesgm.WEST, placesgm.EAST, placesgm.NORTH, placesgm.SOUTH
+			local FULL, fullX, fullZ = placesgm:Places("solar", ids.armsolar, cell(2, 2), W + E + N + S, true)
+			assert.are.same({ 8, 440, 440 }, { #FULL / 2, fullX, fullZ }) -- 9 solars fill it: the last one gives way
+		end)
+
+		it("of a lab start from the side of its door, that faces the middle of the map", function()
+			local placesgm = world.ai.placesgm
+			local PLACES = pairsOf(placesgm:Places("lab", ids.armlab, cell(2, 2)))
+			assert.are.same({ 448, 320 }, PLACES[1]) -- east: the middle is at 512, 384
+			assert.are.same({ 448, 416 }, PLACES[2])
+			assert.are.same({ 1, 3, 0, 2 }, {
+				placesgm:FacingOf(cell(1, 2)),
+				placesgm:FacingOf(cell(4, 2)),
+				placesgm:FacingOf(cell(2, 1)),
+				placesgm:FacingOf(cell(2, 3)),
+			})
+			assert.are.equal(cell(3, 2), placesgm:Front(cell(2, 2)))
 		end)
 
 		it("skip the centres where the terrain says no, and still fill the row after them", function()
 			load(nil, function()
-				world.badSites["328 328"] = true
+				world.badSites["312 312"] = true
 			end)
 			local PLACES = pairsOf(world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
-			assert.are.same({ 344, 328 }, PLACES[1])
-			assert.are.same({ 424, 328 }, PLACES[2])
+			assert.are.same({ 328, 312 }, PLACES[1])
+			assert.are.same({ 408, 312 }, PLACES[2])
 			for n, a in ipairs(PLACES) do
-				assert.is_true(a[1] - 40 >= 288 and a[1] + 40 <= 480 and a[2] - 40 >= 288 and a[2] + 40 <= 480)
+				assert.is_true(a[1] - 40 >= 272 and a[1] + 40 <= 496 and a[2] - 40 >= 272 and a[2] + 40 <= 496)
 				for m = n + 1, #PLACES do
 					assert.is_false(overlap(a, PLACES[m], 40))
 				end
@@ -81,7 +117,7 @@ describe("SGO BuildingsTM", function()
 		it("keep off the metal spots", function()
 			load({ { x = 400, y = 10, z = 400 } })
 			local PLACES = pairsOf(world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
-			assert.are.equal(3, #PLACES)
+			assert.are.equal(4, #PLACES)
 			for _, a in ipairs(PLACES) do
 				assert.is_false(math.abs(a[1] - 400) < 40 + 16 and math.abs(a[2] - 400) < 40 + 16)
 			end
@@ -90,9 +126,9 @@ describe("SGO BuildingsTM", function()
 		it("are made in Init of PlacesGM for every cell, once", function()
 			local BY_CLASS = world.ai.placesgm.PLACES.solar[world.ai.buildgm:ClassOf(ids.armsolar)]
 			for i = 1, world.grid.gridArea do
-				assert.is_not_nil(BY_CLASS[i])
+				assert.is_not_nil(BY_CLASS[i * 32]) -- the key of a cell without open sides nor nano turret
 			end
-			assert.are.equal(BY_CLASS[cell(2, 2)], world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
+			assert.are.equal(BY_CLASS[cell(2, 2) * 32], world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
 		end)
 
 		it("are shared by the teams: taking one changes the state of the team, not the list", function()
@@ -100,7 +136,8 @@ describe("SGO BuildingsTM", function()
 			local key = buildingstm:Place("solar", ids.armsolar, 100, COMMANDER)
 			assert.is_not_nil(key)
 			local CELL = buildingstm.OPEN:Get(math.floor(key / 256))
-			assert.are.equal(world.ai.placesgm:Places("solar", ids.armsolar, math.floor(key / 256)), CELL.PLACES)
+			local i = math.floor(key / 256)
+			assert.are.equal(world.ai.placesgm:Places("solar", ids.armsolar, i, 0, true), CELL.PLACES)
 			assert.are.equal(before, #world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2)))
 			assert.are.equal(-100, CELL.STATE[key % 256])
 		end)
@@ -121,7 +158,54 @@ describe("SGO BuildingsTM", function()
 		it("without a nucleus, the closest to the start", function()
 			local key, x, z = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
 			assert.are.equal(cell(2, 2), math.floor(key / 256))
-			assert.are.same({ 432, 432 }, { x, z })
+			assert.are.same({ 448, 320 }, { x, z })
+			assert.are.equal(1, buildingstm:FacingOf(key)) -- east, to the middle of the map
+		end)
+
+		it("of a lab has one lab, and the cell before its door is never opened", function()
+			buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local second = buildingstm:Place("lab", ids.armlab, 101, COMMANDER)
+			assert.are_not.equal(cell(2, 2), math.floor(second / 256))
+			for n = 1, 12 do
+				local key = buildingstm:Place("solar", ids.armsolar, 110 + n, COMMANDER)
+				assert.is_true(key == nil or math.floor(key / 256) ~= cell(3, 2))
+			end
+			assert.is_false(buildingstm.OPEN:IsMarked(cell(3, 2)))
+		end)
+
+		it("of a lab is not one whose cell before the door is opened", function()
+			buildingstm:open(cell(3, 2), "solar", ids.armsolar)
+			local key = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			assert.are_not.equal(cell(2, 2), math.floor(key / 256))
+		end)
+
+		it(
+			"of the energy next to each other are one block: the sides between them open, the corridor around",
+			function()
+				local placesgm = world.ai.placesgm
+				buildingstm:Place("solar", ids.armsolar, 101, COMMANDER) -- the first place of the cell 2, 2: 312, 312
+				buildingstm:open(cell(1, 2), "solar", ids.armsolar)
+				local FIRST, SECOND = buildingstm.OPEN:Get(cell(2, 2)), buildingstm.OPEN:Get(cell(1, 2))
+				assert.are.same({ placesgm.WEST, placesgm.EAST }, { FIRST.mask, SECOND.mask })
+				assert.are.equal(6, SECOND.base) -- 3 by 2: the east side of the cell 1, 2 has no corridor
+				-- the cell 2, 2 laid out again: its free places dropped, the new ones that are on no place taken added
+				local free = 0
+				for n, state in ipairs(FIRST.STATE) do
+					free = free + ((state == 0 and not FIRST.DROPPED[n]) and 1 or 0)
+				end
+				assert.are.equal(4, free) -- 3 solars on the row below, and the nano turret, kept: it may reach the next cell
+				local key, x, z = buildingstm:Place("solar", ids.armsolar, 102, COMMANDER)
+				assert.are.same({ cell(2, 2), 296, 392 }, { math.floor(key / 256), x, z })
+			end
+		)
+
+		it("of the energy grow next to a block of theirs first", function()
+			for n = 1, 4 do
+				buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+			end
+			local key = buildingstm:Place("solar", ids.armsolar, 105, COMMANDER)
+			local X, Z = world.grid:IndexToGrid(math.floor(key / 256))
+			assert.are.equal(1, math.abs(X - 2) + math.abs(Z - 2))
 		end)
 
 		it("is not one of another team, nor one with threat", function()
@@ -176,10 +260,10 @@ describe("SGO BuildingsTM", function()
 
 		it("where the engine says no is not given", function()
 			world.blocked = function(_, x, z)
-				return x == 328 and z == 328
+				return x == 312 and z == 312
 			end
 			local _, x, z = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
-			assert.are.same({ 408, 328 }, { x, z })
+			assert.are.same({ 392, 312 }, { x, z })
 		end)
 
 		it("where an order failed is not given for a while", function()
@@ -191,24 +275,23 @@ describe("SGO BuildingsTM", function()
 			assert.are.equal(key, buildingstm:Place("solar", ids.armsolar, 103, COMMANDER))
 		end)
 
-		-- cell 2, 2 in squares of 16 from 0: the solars take columns and rows 2-6 and 7-11; a builder of 2 squares at
-		-- 12-13, 7-8 has an extractor of the enemy above and below and a building in the corridor on its right: the last
-		-- solar closes it in on the left
+		-- cell 2, 2 in squares of 16 from 0: the solars take columns and rows 1-5 and 6-10; a builder of 2 squares at
+		-- 11-12, 7-8 has an extractor of the enemy above, below and on its right: the last solar closes it in on the left
 		it("that would close in a unit of ours in the block is skipped", function()
 			for n = 1, 3 do
 				local _, x, z = buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
 				build(500 + n, "armsolar", x, z)
 			end
-			build(601, "armmex", 464, 352, false, ENEMY)
-			build(602, "armmex", 464, 416, false, ENEMY)
-			build(603, "armmex", 496, 384, false, ENEMY)
-			SgoTeam.place(world, 700, "armck", 1, 464, 384)
+			build(601, "armmex", 448, 352, false, ENEMY)
+			build(602, "armmex", 448, 416, false, ENEMY)
+			build(603, "armmex", 480, 384, false, ENEMY)
+			SgoTeam.place(world, 700, "armck", 1, 448, 384)
 			local key = buildingstm:Place("solar", ids.armsolar, 104, COMMANDER)
 			assert.are_not.equal(cell(2, 2), math.floor(key / 256))
 			assert.are.equal(1, buildingstm:Stats().skipped)
-			assert.is_false(buildingstm:Trapped(464, 384, ids.armck))
-			world.units[700] = nil
-			assert.are.equal(cell(2, 2) * 256 + 4, buildingstm:Place("solar", ids.armsolar, 105, COMMANDER))
+			assert.is_false(buildingstm:Trapped(448, 384, ids.armck))
+			world.units[700] = nil -- the cell is laid out again with the next one, west of it: a new place there
+			assert.are.equal(cell(2, 2), math.floor(buildingstm:Place("solar", ids.armsolar, 105, COMMANDER) / 256))
 		end)
 
 		it("on a unit of ours that the engine can push out is given", function()
@@ -283,13 +366,15 @@ describe("SGO BuildingsTM", function()
 		end)
 
 		it("of the cell of the lab are not before its door", function()
-			world.blocked = function(defID, _, z)
-				return defID == ids.armlab and z == 432 -- the south row: the lab goes north, its door on the block
+			for x = 400, 448, 16 do -- the east columns: the lab goes west, its door on the block
+				for z = 304, 448, 16 do
+					world.badSites[x .. " " .. z] = true
+				end
 			end
 			local _, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
-			assert.are.same({ 432, 336 }, { labX, labZ })
-			local _, x, z = buildingstm:PlaceInLab(ids.armnanotc, 101, labX, 480, 1)
-			assert.is_true(z <= labZ or math.abs(x - labX) >= half("armlab") + half("armnanotc"))
+			assert.are.same({ 384, 320 }, { labX, labZ })
+			local _, x, z = buildingstm:PlaceInLab(ids.armnanotc, 101, 480, labZ, 1)
+			assert.is_true(x <= labX or math.abs(z - labZ) >= half("armlab") + half("armnanotc"))
 		end)
 
 		it("are none in a cell of the lab that has no room", function()
@@ -313,6 +398,108 @@ describe("SGO BuildingsTM", function()
 		end)
 	end)
 
+	describe("the nano turrets of the cells of the energy", function()
+		local BUILDER ---@type table
+
+		before_each(function()
+			load()
+			BUILDER = world.ai.armygm.UNITS.armck
+		end)
+
+		-- the places of the nano turret in the cell, not dropped: x, z and state of each
+		local function nanosIn(i)
+			local CELL, list = buildingstm.OPEN:Get(i), {}
+			for n, state in ipairs(CELL.STATE) do
+				local k = 3 * (n - CELL.base)
+				if n > CELL.base and CELL.EXTRAS[k] == ids.armnanotc and not CELL.DROPPED[n] then
+					list[#list + 1] = { CELL.EXTRAS[k - 2], CELL.EXTRAS[k - 1], state }
+				end
+			end
+			return list
+		end
+
+		local function dropNanos(i) -- the places of nano turrets of the cell are gone
+			local CELL = buildingstm.OPEN:Get(i)
+			for n = CELL.base + 1, #CELL.STATE do
+				if CELL.EXTRAS[3 * (n - CELL.base)] == ids.armnanotc then
+					CELL.DROPPED[n] = true
+				end
+			end
+		end
+
+		it("have a place in every cell that no nano turret of another cell reaches", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			assert.are.same({ { 456, 296, 0 } }, nanosIn(cell(2, 2)))
+			buildingstm:open(cell(3, 2), "solar", ids.armsolar) -- its middle is 191 from the one of 2, 2
+			assert.are.same({}, nanosIn(cell(3, 2)))
+			buildingstm:open(cell(4, 1), "solar", ids.armsolar) -- too far
+			assert.are.equal(1, #nanosIn(cell(4, 1)))
+		end)
+
+		it("are built on their place, the closest one, and the solars never take it", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			for n = 1, 4 do
+				buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+			end
+			assert.are.same({ { 456, 296, 0 } }, nanosIn(cell(2, 2)))
+			local key, x, z = buildingstm:PlaceNano(ids.armnanotc, 105, 384, 384)
+			assert.are.same({ cell(2, 2), 456, 296 }, { math.floor(key / 256), x, z })
+			assert.is_nil(buildingstm:PlaceNano(ids.armnanotc, 106, 384, 384))
+		end)
+
+		it("in a cell without a place, take a free place of the energy, else a panel to reclaim", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			buildingstm:open(cell(3, 2), "solar", ids.armsolar) -- covered by the nano turret of 2, 2
+			assert.is_nil(buildingstm:NanoGap())
+			dropNanos(cell(2, 2)) -- the place of 2, 2 is gone: nothing reaches 3, 2, nor 2, 2, the first opened
+			assert.are.equal(cell(2, 2), buildingstm:NanoGap())
+			assert.are.same(
+				{ "place", "covered when laid out" },
+				{ buildingstm:NanoRoom(cell(3, 2), ids.armnanotc, 200) }
+			)
+			assert.are.equal(1, #nanosIn(cell(3, 2)))
+		end)
+
+		it(
+			"in a full cell without a place, reclaim the panel closest to its middle, given back if that fails",
+			function()
+				buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+				buildingstm:open(cell(3, 2), "solar", ids.armsolar)
+				dropNanos(cell(2, 2))
+				local CELL = buildingstm.OPEN:Get(cell(3, 2))
+				for n = 1, CELL.base do
+					local x, z = CELL.PLACES[2 * n - 1], CELL.PLACES[2 * n]
+					build(500 + n, "armsolar", x, z)
+					buildingstm:UnitBuilt(SgoTeam.engineUnit(world, 500 + n))
+				end
+				local room, why, panel, key, x, z = buildingstm:NanoRoom(cell(3, 2), ids.armnanotc, 200)
+				assert.are.same({ "reclaim", "covered when laid out" }, { room, why })
+				assert.are.same({ x, z }, { world.units[panel].x, world.units[panel].z })
+				assert.are.same({ { x, z, -200 } }, nanosIn(cell(3, 2)))
+				buildingstm:ReclaimFailed(key, 200, panel)
+				assert.are.same({}, nanosIn(cell(3, 2)))
+				local dropped = 0
+				for n in pairs(CELL.DROPPED) do
+					dropped = dropped + ((n <= CELL.base) and 1 or 0)
+				end
+				assert.are.equal(0, dropped)
+			end
+		)
+
+		it(
+			"in a cell laid out with one, missing without a reason, is an error in the log and nothing is done",
+			function()
+				buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+				dropNanos(cell(2, 2))
+				assert.is_nil(buildingstm:NanoRoom(cell(2, 2), ids.armnanotc, 200))
+				assert.matches(
+					"no place for a nano turret without a reason",
+					table.concat(world.lines[#world.lines], " ")
+				)
+			end
+		)
+	end)
+
 	describe("the corridor", function()
 		before_each(function()
 			load()
@@ -320,14 +507,16 @@ describe("SGO BuildingsTM", function()
 		end)
 
 		it("is out of the block", function()
-			assert.are.equal(cell(2, 2), buildingstm:BlockAt(300, 470))
-			assert.is_nil(buildingstm:BlockAt(270, 470))
-			assert.is_nil(buildingstm:BlockAt(300 + 256, 470)) -- a cell not opened
+			assert.are.equal(cell(2, 2), buildingstm:BlockAt(300, 480))
+			assert.is_nil(buildingstm:BlockAt(270, 480))
+			assert.is_nil(buildingstm:BlockAt(300 + 256, 480)) -- a cell not opened
 		end)
 
-		it("is reached on the closest side", function()
-			assert.are.same({ 272, 400 }, { buildingstm:Corridor(cell(2, 2), 290, 400) })
-			assert.are.same({ 400, 496 }, { buildingstm:Corridor(cell(2, 2), 400, 470) })
+		it("is reached on the closest side that has one", function()
+			assert.are.same({ 264, 400 }, { buildingstm:Corridor(cell(2, 2), 290, 400) })
+			assert.are.same({ 400, 504 }, { buildingstm:Corridor(cell(2, 2), 400, 480) })
+			buildingstm:open(cell(1, 2), "solar", ids.armsolar) -- the west side opens: no corridor there
+			assert.are.same({ 290, 504 }, { buildingstm:Corridor(cell(2, 2), 290, 400) })
 		end)
 	end)
 
