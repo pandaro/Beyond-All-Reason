@@ -284,6 +284,15 @@ describe("SGO EconomyTM", function()
 			assert.is_near(5.5, economytm:MetalRatio(2), 1e-9)
 		end)
 
+		it("are written with metal made and none spent: the ratio is inf", function()
+			sample(0)
+			turn(0)
+			sample(4 * PERIOD, { metalProduced = 100, metalUsed = 0 })
+			turn(4 * PERIOD + 10)
+			assert.are.equal(math.huge, economytm:MetalRatio(1))
+			assert.matches(" ratio=inf ", economytm:needStats())
+		end)
+
 		it("are solars on a map whose average wind is up to 7.5", function()
 			assert.are.equal("solar", economytm:EnergyKind()) -- wind 0-3: 3.0 on average
 			load(function()

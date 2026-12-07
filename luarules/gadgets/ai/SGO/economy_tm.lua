@@ -456,7 +456,8 @@ function EconomyTM:resourceStats(ENTRY, resource) --"metal=income:.. expense:.. 
 	)
 end
 
-function EconomyTM:needStats() --"needs=energyShort:90,mex:80 ratio=1.25 builders=12:mex,13:help"
+--"needs=energyShort:90,mex:80 ratio=1.25 builders=12:mex,13:help"; ratio=inf with metal made and none spent
+function EconomyTM:needStats()
 	local LIST, count = self:Needs()
 	local parts = {}
 	for n = 1, count do
@@ -468,7 +469,7 @@ function EconomyTM:needStats() --"needs=energyShort:90,mex:80 ratio=1.25 builder
 		"energy_kind=%s needs=%s ratio=%s builders=%s",
 		self:EnergyKind(),
 		count > 0 and table.concat(parts, ",") or "none",
-		ratio and string.format("%.2f", ratio) or "-",
+		ratio == math.huge and "inf" or ratio and string.format("%.2f", ratio) or "-", --format refuses the infinite
 		self.ai.builderstm:NeedStats()
 	)
 end
