@@ -56,6 +56,95 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec (loader, `shard_runtime/`, STAI e `
 
 ## Risultati
 
+### T52 (agente locale, 7 dicembre 2026)
+
+**Fatto**: i punti 1–8, in cinque commit di codice: «SGO EconomyTM: …» (`economy_tm.lua`, spec), «SGO BuildingsTM: …» (`buildings_tm.lua`), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua` nuovo, `faction_lists.lua`, `spec/support/sgo_team.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, `labs_b.lua`, spec), «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento nei cinque moduli; `FORCE_ROAD = {}`. Controlli: `lx test` **3529 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 668; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0 / 0 in 14 file; EmmyLua: 0 warning e 0 errori nei file toccati (solo hint; i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Cosa c'è**
+- **`any` / `all`** (`TacticTM:Consider`, ricorsiva): `any` = massimo delle curve, `all` = prodotto, entrambe col loro `floor`; la riga `why` riporta l'ingresso che decide (il più alto di `any`, il più basso di `all`).
+- **Aperture** (`openings.lua`, dati; logica in `TacticTM`): `START` comune (comandante: `startMex` → `startEnergy` → `lab` → `energyUntilUp` → `assistLab`), `ROADS[1..3]` come passi `{on = evento, who = esecutore, JOBS = {…}}` o `{who = "lab", wait = never|poor|always}`; un esecutore fa il primo lavoro voluto e fattibile del suo ultimo passo scattato, senza lavori l'utility. Eventi: `start`, `lab`, `energyUp`, `builder1..3`, `nano`, `llt`. Fine: nano **e** LLT di base finite (o lab dell'apertura perso). `LAB_QUEUE` 1 costruttore, 3 leggere, 1, 5, 1. `ROAD_WEIGHTS = {1,1,1}`, `FORCE_ROAD` vuoto. La modalità `starter` di `BuildersTM` è tolta.
+- **`WAIT` del lab** (`LabsTM:hold`): `TacticTM:LabWait` dà lo stato voluto; si guarda la testa con `GetFactoryCommands(id, 1)`; si manda `WAIT` solo se la testa non è nello stato voluto e nessun `WAIT` è in volo (`WAIT_GRACE` 90 frame, poi si considera perso).
+- **Costruttori per lab**: ingresso `labBuilders` = costruttori del tipo del lab (vivi, nel lab, in coda) − clamp(combattenti dello stesso tipo / K, 1, 7); tipo = `mtype` + livello del costruttore più economico del lab. Tolti `BUILDERS_MOST`, `COMBAT_MOST`, `START_BUILDERS`, curve 4..20.
+- **Quale energia** (`EconomyTM:EnergyKind`): solare fino a vento medio 7,5; sopra, 2 solari e poi vento; sopra 12 vento subito. Tidal prima di tutto se `Game.tidal` ≥ 15 e il costruttore lo sa fare (in pratica solo il comandante: i bot non hanno il tidal).
+
+**Valori di partenza** (STAI = `git show 3ad8f3fb^:luarules/gadgets/ai/STAI/taskshst.lua`, `labsbst.lua`)
+
+| opzione (peso) | considerazione → curva | da STAI |
+| --- | --- | --- |
+| `energy` (1; in corso 1, 2 se corta) | `any`{ livello inverse 0,4–0,6; flusso income/spesa inverse 0,95–1,1; income inverse 30–40; `energyAhead` inverse 0,9–1,1 } | `_solar_`/`_wind_`/`_tide_`: `E.full < 0.5 or E.income < E.usage or E.income < 30` (solare 40); `energyAhead` non è di STAI |
+| | income inverse 2500–3000 | `E.income < 3000` |
+| | trend inverse −0,2–0,2 floor 0,7; metallo lin 0,1–0,6 floor 0,5 | di T51, restano |
+| `storage` (0,7; 1) | livello lin 0,85–0,95; income soft 350–450; `storagesLeft` lin 0–1 | `_estor_`: `E.full > 0.9 and E.income > 400`; massimo `1 + floor((windMax − windMin) × 0,1)` (regola dell'utente) |
+| `mstorage` (0,6; 1) | metallo lin 0,7–0,8; income metallo soft 15–25; magazzini inverse 0–1 | `_mstor_` senza energia: `M.full > 0.75 and M.income > 20`, 1 |
+| `converter` (0,6; 1) | flusso lin 1,15–1,35; livello lin 0,85–0,95; income soft 500–700; `converted` inverse 0,7–0,8 | `_convs_`: `E.income > E.usage × 1.25 and E.full > 0.9 and E.income > 600`; veto 80% dell'utente |
+| `buildpower` (0,9; 2) | income metallo soft 8–12; `any`{ `all`{ E lin 0,25–0,35, M lin 0,25–0,35, income E soft 90–110 }, `all`{ nano inverse 0–1, income E soft 50–70 } }; nano inverse 0–16 floor 0,3 | `_nano_`: `(E.full > 0.3 and M.full > 0.3 and M.income > 10 and E.income > 100) or (nessuna nano and M.income > 10 and E.income > 60)` |
+| `radar` (0,5; 1) | `radarGaps` lin 0–3; livello E lin 0,4–0,6 | `_radar_`: `E.full > 0.5`; vicino ai mex / lontano dagli altri radar → i «buchi» |
+| `batch:builder` (1) | `labBuilders` inverse −1–0; spot lin 0–6 floor **0,7** | `techs` + `countCheck` (min 1, mtype 5) e regola dell'utente (K_T1 5, K_T2 7, 1–7) |
+| `batch:light`/`medium`/`heavy`/`antiair` | quota esercito e income di metallo (o aerei) di T51; tolte le curve su costruttori e combattenti | — (composizione dei lotti non toccata) |
+| `batch:scout` | scout inverse 0–3; celle non viste lin floor 0,2 | tolta la curva su `START_BUILDERS` |
+| `mex`, `defence`, `army:*` | invariati (T51) | — |
+
+**Scelte fatte (da verificare)**
+- **`energyAhead`** = income d'energia / (income di metallo × energia per metallo di ciò che è stato finito negli ultimi `ARMY_MINUTES`; 10 senza dati). Sotto 1 l'energia non regge il metallo che arriva. Usato dentro la `any` dell'energia.
+- **Copertura radar**: niente `Spring.IsPosInRadar` (dice cosa *vede* l'ally team, compresi radar alleati, e costa una chiamata per punto); griglia propria: i radar nostri (costruiti o in corso, `radarDistance` ≥ 1000) e i mex e i punti nostri/contesi fuori dal loro raggio. Costo: dentro i 0,14–0,21 ms per turno di `TacticTM`.
+- **Floor degli spot di `batch:builder` alzato a 0,7** (da 0,5): con 0 costruttori un lab sceglieva `light` (0,6) invece del costruttore.
+- **LLT di base**: nella strada 1 la fa il comandante dopo la nano; nelle strade 2 e 3 il 1° costruttore (`llt`, poi `eco`). La LLT messa da `frontTower` non conta come LLT di base.
+- **Fronte** (`TacticTM:FrontPoint`): il punto di `ControlAM` conteso, o non nemico con `Position` ≥ `FRONT_POSITION` 0,7, più vicino al comandante; mex entro `FRONT_REACH` 700, torri e radar in celle `outpost` vicino al punto. `FRONT_MEX` 2, `FRONT_TOWERS` 2, `FRONT_RADARS` 1.
+- **`START_MEX` 3** (i primi 2 entro 25 s di cammino, il 3° entro 12 s: `MEX_WALK × UNIT.speed`), `START_ENERGY` 2, `ENERGY_UP` 1 (flusso ≥ 1 dopo il lab), `LAB_OFF_METAL` 0,2, `OVERFLOW` 0,9.
+- Il **convertitore della strada 1** scatta con il magazzino d'**energia** sopra `OVERFLOW` (vedi domande).
+
+**Partita (b)**: 3 SGO in FFA, Comet, 10 minuti, strade forzate. Nessun vincitore; 0 errori di SGO; relay 617 messaggi, 1677 ordini, 2 rifiutati.
+
+| | team 0 arm, strada 1 | team 1 cor, strada 2 | team 2 leg, strada 3 |
+| --- | --- | --- | --- |
+| fine apertura | frame 5481 (3:03) | 6915 (3:50) | 4097 (2:17) |
+| prima nano finita | 4940 (2:45) | 6341 (3:31) | 3541 (1:58) |
+| costruttori/combattenti del lab, min 2/3/5/7/10 | 2/3, 2/5, 3/18, 5/14, 6/27 | 2/3, 3/8, 4/23, 6/33, 7/53 | 1/1, 2/8, 5/28, 6/9, 3/15 |
+| campioni d'energia < 100 (T51: 13–19/40) | **10/40** | **10/40** | **12/40** |
+| minuti dei campioni < 100 | 1,8; 4–4,8; 8–9,5 | 2; 4,8–5,2; 7,2–8; 9,5–10 | 1,8; 4,5–5,5; 6,5–6,8; 8,5–9,8 |
+| eccesso di metallo, min 5 / 10 | 0 / 15,4 | 0 / 0 | 0 / 5,0 |
+| mex fatti+in corso, min 10 | 19+2 | 25+5 | 12+1 |
+| convertitori / magazzini E / magazzini M / radar, min 10 | 1 / 0 / 1 / 0 | 0 / 0 / 1 / 0+1 | 0 / 0 / 0+1 / 0 |
+| `WAIT` mandati (un on e un off) | 2 | 2 | 2 |
+
+**Partita (a)**: SGO contro SimpleAI, Comet, 15 minuti, strada a caso: **strada 2**. **Nessun vincitore**; unità **244 contro 103** (T51: 260 contro 93); danni 32 729 / 37 037 contro 36 395 / 32 948; relay 480 messaggi, 1115 ordini, 1 rifiutato. Apertura: lab 1822, 1° costruttore 2279, 2° 3616, 3° 5747, nano 7157 (3:59), **fine 7936 (4:25)**.
+
+| minuto | 3 | 5 | 7 | 10 | 15 |
+| --- | --- | --- | --- | --- | --- |
+| costruttori/combattenti del lab | 3/8 | 3/15 | 3/12 | 5/25 | 7/59 |
+| eccesso di metallo | 0 | 0 | 0 | 0 | **36,6** |
+| mex fatti+in corso | 3+1 | 7+4 | 12+4 | 16+4 | 46+6 |
+| nano / LLT / convertitori / magazzini M / radar | 0/0/0/0/0 | 1/1/1/0/0 | 1/1/1/0/0 | 3/1/1/1/0 | 5/1/1/1/1 |
+
+- Campioni d'energia sotto 100: **11/60** (come T51), ai minuti 5,2–6; 8,2–9; 9,8; 10,5; 14,5.
+- Eccesso di metallo: 0 in tutti i minuti tranne il 9 (2,4) e il **15 (36,6**: income 98 per 46 mex, un solo lab con 7 costruttori al massimo). T51: 24–66 dal minuto 11.
+- Esercito: 17 attacchi, 0 difese, 6 hold, 2 ritirate; uccisioni / morti 23 / 91.
+
+**Righe di esempio** (b):
+```
+[SGO opening] team=0 road=1 frame=4132 event=builder2 over=false commander=energyShort+assistNano+assistLab builder1=expand builder2=nano+assistNano builder3=- lab=poor/4
+[SGO opening] team=1 road=2 frame=5606 event=builder3 over=false commander=frontMex+frontTower+frontRadar builder1=nano+assistNano builder2=nano+assistNano builder3=nano+assistNano lab=poor/5
+[SGO opening] team=2 road=3 frame=2479 event=builder1 over=false commander=energyShort+assistNano builder1=nano+assistNano builder2=- builder3=- lab=always/2
+[SGO opening] team=2 road=3 frame=4097 event=llt over=true commander=- builder1=- builder2=- builder3=- lab=-
+[SGO tactic] team=1 frame=11299 who=builders chose=buildpower top=buildpower:0.86,mex:0.80,energy:0.53 why=metalIncome:29.92>1.00,energyLevel:0.71>1.00,nanos:1.00>0.96
+[SGO tactic] team=1 frame=12157 who=builders chose=energy top=energy:0.95,buildpower:0.78,mex:0.75 why=energyFlow:0.88>1.00,energyIncome:247.92>1.00,energyTrend:-0.21>1.00,metalLevel:0.55>0.95
+```
+
+**Tempi**: `TacticTM` **0,136 ms** in media per turno, 0,7 al massimo (b); **0,208**, 0,5 al massimo (a; T51 0,188). `Init` di SGO **2,05 s** (b) e 2,08 s (a) (T51 2,04).
+
+**Problemi**
+- **Stallo d'energia**: meno campioni nella FFA (10–12/40 contro 13–19), uguale contro SimpleAI (11/60). Nei minuti 7–10 c'è ancora, ma più corto; i nuovi buchi sono ai minuti 4–5, quando escono i lotti da 5 e la nano.
+- **`energyUp` scatta 7–30 frame dopo il lab**: `energyUntilUp` in pratica non fa nulla (il flusso è sopra 1 appena il comandante smette di costruire).
+- **Fronte poco usato**: nella FFA il comandante ha preso `frontMex` (team 1 a 4075 e 6750, team 2 a 3885) ma mai `frontTower` né `frontRadar`; radar quasi assenti anche dall'utility (`energyLevel` spesso < 0,5).
+- **Magazzini d'energia mai costruiti** (income < 400 col magazzino > 0,9 non capita in 10–15 minuti).
+- I log delle partite in `/tmp` sono andati persi con un riavvio dopo l'estrazione: i numeri sopra sono quelli estratti prima.
+
+**Domande**
+- Strada 1, «in **overflow di metallo** un solo convertitore»: il convertitore trasforma energia in metallo, quindi l'ho fatto scattare con l'**energia** che trabocca (> 0,9). Era questo, o con il metallo che trabocca si voleva un'altra cosa (per esempio niente convertitore)?
+- **Eccesso al minuto 15** con un solo lab a 7 costruttori: serve un secondo lab (compito a parte) o alzare `BUILDERS_MAX`?
+- `energyUntilUp`: lasciarlo, o legarlo a un numero di edifici d'energia dopo il lab?
+- Torri e radar al fronte: dare loro priorità prima dei mex al fronte, o un tetto di tempo/di mex?
+
 ### T51 (agente locale, 5 dicembre 2026) — verificato dal coordinatore (`army:hold` fermo sul posto, `START_BUILDERS = 3` e `EconomyTM:Needs()` senza lettori: accettati; i tetti `BUILDERS_MOST` 20 e `COMBAT_MOST` 60 e le curve sui costruttori 4..20 sono da togliere in T52)
 
 **Fatto**: i punti 1-8, in quattro commit di codice: «SGO TacticTM: …» (`tactic_tm.lua` e `tactic_tm_spec.lua` nuovi, `ai.lua` con `TacticTM` in `MScheduler` dopo `EconomyTM`, `modules.lua`, `spec/support/sgo_team.lua`, lista dello scheduler in `map_gm_spec.lua`), «SGO BuildersTM: …» (`builders_tm.lua`, commento in `builders_b.lua`, `builders_tm_spec.lua`), «SGO LabsTM: …» (`labs_tm.lua`, `labs_tm_spec.lua`), «SGO AttackTM: …» (`attack_tm.lua`, `attack_tm_spec.lua`); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, ora spento nei cinque moduli. Controlli: `lx test` **3503 ok**, 0 falliti, 1 pending (quello di sempre, `def_invariants_spec`), anche con `--shuffle`, `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0 warning / 0 errori in 31 file; EmmyLua: nei file toccati solo hint («implicit self», `redefined-local`); `run_engine_tests.sh` `RESULT: ok`.
