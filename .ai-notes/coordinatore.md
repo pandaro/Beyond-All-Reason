@@ -47,26 +47,24 @@ Messaggio d'avvio per la chat nuova: lo dà l'utente (l'ultimo, del 30 novembre 
 - **Impegno giusto, token contati** (7 dicembre 2026: «con i token di una settimana lavoro 1 giorno»): scegliere modello e impegno sul compito, senza alzare per sicurezza. Guida: **Sonnet 5.5 medium** per compiti meccanici (rinomine, parametri, note, startscript, log); **Sonnet 5.5 high** per logica piccola e locale in un modulo; **Opus 5.5 medium** per logica fra più moduli già disegnata; **Opus 5.5 high** solo per geometria, nuove strutture o disegni nuovi; **extra/max** mai senza chiedere. Dividere un compito quando una parte è meccanica e l'altra difficile, se il risparmio vale il secondo avvio. Nei compiti chiedere risultati **corti** (tabelle essenziali, niente ripetizioni) e partite solo quando servono.
 - **Mantenere una roadmap** (7 dicembre 2026): il coordinatore tiene aggiornata la sezione «Roadmap» qui sotto (ordine dei compiti, cosa resta, note da collocare) a ogni compito verificato e a ogni decisione che la cambia.
 - **Partite di prova, fase attuale** (7 dicembre 2026, dopo T55): **solo DSD 8 Way** (`dsd_8_way_1.1`; prima Pentos, Comet scartata), **30 minuti poi stop**, **velocità di simulazione massima** (`setmaxspeed`/`setminspeed` nello startscript); **una sola partita** che dia il massimo dei dati: **FFA a 8** (3 SGO una per fazione, 3 BARb easy, 2 STAI, SGO mai vicine); vale finché l'utente non dice altro (sostituisce per ora Pentos e la rotazione qui sotto).
-- **Partite di prova** (7 dicembre 2026; vale per ogni compito da T55 in poi): **niente più SimpleAI**; si prova contro **BARb easy** o **STAI**, con lo **stesso numero di partite** di oggi: **2**, oppure **1** se il compito è piccolo e la seconda non serve:
-  - **FFA a 5 su Pentos** (`Pentos_v1`): 3 SGO, 1 STAI, 1 BARb easy, **30 minuti** poi stop; **le SGO non vicine fra loro**: fra due SGO c'è sempre un'altra AI;
-  - **1v1 SGO contro BARb easy**, una mappa per compito **a rotazione** (una volta una, una volta l'altra): `eye_of_horus_1.7.1`, `isidis_crack_1.1`, `comet_catcher_remake_1.8`, `altored_divide_bar_remake_1.6.2` (tutte installate).
+- **Partite di prova, sospese per questa fase** (7 dicembre 2026): niente più SimpleAI; quando l'utente lo dirà, si torna a 2 partite (1 se il compito è piccolo): FFA a 5 su Pentos (`Pentos_v1`: 3 SGO, 1 STAI, 1 BARb easy, 30 min) e 1v1 contro BARb easy a rotazione (`eye_of_horus_1.7.1`, `isidis_crack_1.1`, `comet_catcher_remake_1.8`, `altored_divide_bar_remake_1.6.2`). Startscript in `.ai-notes/tools/startscripts/` (`l_pentos_ffa5.txt`, `m_sgo_vs_barb_horus.txt`, `n_dsd8_ffa8.txt`, `o_labs_*.txt`).
 
 Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler, elezione, percezione, metal spot, soglie) sono in `CLAUDE.local.md` («Decisioni da rispettare»): l'utente ne tiene una copia in `~/.spring/games/BAR.sdd/CLAUDE.local.md`; quando cambia una decisione il coordinatore aggiorna anche quel file e lo manda all'utente. Aggiornato il 28 novembre 2026 (protocollo su `shardST1`, compiti T<n>): se l'utente non l'ha ancora sostituito, la riga «Protocollo di lavoro» della sua copia punta ancora a `stai/porting`.
 
-## Roadmap (aggiornata il 7 dicembre 2026; la tiene il coordinatore)
+## Roadmap (aggiornata l'8 dicembre 2026; la tiene il coordinatore)
 
-Fatti e verificati: T52 aperture, T53 composizione, T54 difesa, T55 debug a canali, T56 base e celle (FFA a 8 su DSD: vivi a 30 min BARb e SGO arm; comandanti cor e leg morti per la «metà» sbagliata, corretta). **In corso: T57a** (tipo di lab + correzioni di T56, Opus 5.5 medium).
+Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab. **Scritto, da eseguire: T58a** (barriere e choke fini, Opus 5.5 high).
 
-Ordine deciso dall'utente (7 dicembre 2026):
-1. **T55, debug a canali + correzioni di T54** (scritto il 7 dicembre 2026): canali 1–9 (il widget non seleziona lo 0), comandi minuscoli, `sgodebug all on/off`, disegni delle decisioni di `TacticTM` sul canale 8; statiche secondo il vantaggio (regola dell'utente: in vantaggio niente statiche, in svantaggio statiche e più eco; 20% tetto indicativo e provvisorio), mai una LLT per mex, minimo d'aria dalla minaccia vista, `unseen` solo con l'economia, quote per metallo, scout di ripiego (l'unità più conveniente, come corak). Primo compito con le partite nuove.
-2. **T56, base e celle** (note 1, 2, 7, 8, 9; bozza in §5): radar e torretta in base e comandante fino al centro (se non già in T55); celle eco unite **e** corridoi più stretti; lab verso il centro (`GetFacing` di STAI) con pista d'uscita libera; un posto nano per cella; reclaim di pannelli per fare nano.
-3. **T57a, tipo di lab** (fatto e verificato il 7 dicembre 2026; risposte: `HOVER_WEIGHT` 0,05 ok, cantiere navale con raggio più largo per l'acqua, parametro).
-3b. **T58, tenere la base** (riordino deciso dall'utente il 7 dicembre 2026 dopo T57a: le tre SGO muoiono con la base fra i minuti 12 e 16 nella FFA a 8 su DSD; l'utente: «mi fido ma attento, in una 8v8 le cose cambieranno»): note 10–15 (lane, poche torri nei choke che chiudono l'area eco, espansione ad aree, esercito che difende la base). Concetto proposto (zone separate dai choke, come M28; area nostra = zone tenute; torri solo sui choke del bordo che guardano fuori + base; espansione alla zona adiacente con più mex per torre; lane = choke del bordo verso i nemici; esercito sui choke minacciati, base se minacciata). **Risposta dell'utente**: nelle espansioni **un costruttore eco resta in base**, si muovono gli altri. Prova a vista su Comet (`sgodebug 2 on`): l'utente vede solo le celle neutrali di `TerritoryAM` (**la scritta delle celle è fastidiosa: da sistemare**), nessuna linea: `ControlAM` disegna i passaggi come celle e i choke come punti (non linee), sullo stesso canale; da rifare con `territoryam off`. Poi **T57b, T2** (bozza in §5), poi **T57c**, cella piena di nano.
-4. **`StrategyAM`**: prima la lista degli eventi con l'utente; posti e ruoli, obiettivi sulla mappa, richieste d'aiuto.
-5. **Moduli di combattimento**: `AttackTM` a più gruppi (raid, attacco, ritirata, difesa dei punti con torre), tattica delle unità (gittata, fuoco concentrato, unità «smart»).
-6. Poi: ruolo aria, ruolo acqua; chiusura (prestazioni, CI) e branch pulito per le PR (prima il framework, poi l'AI: **da decidere se SGO o STAI**); più avanti taratura con partite headless, algoritmo genetico, variabilità dei parametri, mini modelli.
+Ordine (utente, 7 dicembre 2026; avvertimento: «in una 8v8 le cose cambieranno»):
+1. **T58a, barriere e choke fini** (in `handoff.md`): `ControlAM` a celle da 256 vede Comet come pianura aperta, nessun choke; taglio minimo fra le basi su griglia fine; barriere successive come tappe; disegno a linee sul canale 2 da confrontare con l'immagine dell'utente; scritta di `TerritoryAM` meno fastidiosa.
+2. **T58b, tenere la base** (note 10–15 in §5): torri sui choke della barriera che chiude l'area eco (20% tetto, regola del vantaggio), espansione verso la barriera successiva con **un costruttore eco che resta in base**, esercito sui choke minacciati e in base se minacciata; lane = choke della barriera verso i nemici; minaccia minima dello strato del ruolo; cantiere navale con raggio d'acqua più largo (parametro, da T57a).
+3. **T57b, T2** (bozza e risposte in §5: 1 costruttore T2 → 2–3 mex T2 vicini → il secondo; veto se la base sta per cadere; lab T1 reclamato se c'è fame di metallo).
+4. **T57c, cella piena di nano** con fusion e convertitori attorno.
+5. **`StrategyAM`**: prima la lista degli eventi con l'utente; posti e ruoli, obiettivi sulla mappa, richieste d'aiuto.
+6. **Combattimento**: `AttackTM` a più gruppi (raid, attacco, ritirata), tattica delle unità (gittata, fuoco concentrato, unità «smart»).
+7. Poi: ruolo aria, ruolo acqua; chiusura (prestazioni, CI) e branch pulito per le PR (prima il framework, poi l'AI: **da decidere se SGO o STAI**; scadenza ~8 gennaio 2027); più avanti taratura con partite headless, algoritmo genetico, variabilità dei parametri, mini modelli.
 
-Da collocare: **costruttori** (note 3, 4, 5: ricerca del lavoro per posizione/ruolo, stacco in stallo d'energia, comandante al fronte senza morire). **Rimandata** (non scartata): la «misura contro Barb» come compito a sé, **quando lo dice l'utente**.
+Da collocare: **costruttori** (note 3, 4, 5: ricerca del lavoro per posizione, stacco in stallo d'energia, comandante al fronte senza morire). **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
 ## 3. Dove sta ogni cosa
 
@@ -122,7 +120,7 @@ Claude-Session: <link della sessione>
 
 ## 5. Compiti (compatta; il testo integrale è in `coordinatore-archivio.md`)
 
-Aggiornata il 5 dicembre 2026 (durante T51). Sotto: la tabella dei compiti, poi **solo le decisioni dell'utente ancora in vigore** e le bozze in corso (T51, T52). Il resto (risposte, misure, errori passati) è nell'archivio: `grep -n "T<n>" .ai-notes/coordinatore-archivio.md`.
+Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decisioni dell'utente ancora in vigore**, le note da discutere (1–15) e le bozze in corso (T57b). Il resto (risposte, misure, errori passati) è nell'archivio: `grep -n "T<n>" .ai-notes/coordinatore-archivio.md`.
 
 | Compito | Stato |
 | --- | --- |
@@ -141,9 +139,15 @@ Aggiornata il 5 dicembre 2026 (durante T51). Sotto: la tabella dei compiti, poi 
 | T49 | `EconomyTM:Needs`, costruttori mai fermi, nano a PATROL, posti extra |
 | T50 | `AttackTM`, `AttackB` (esercito semplice) |
 | T51 | `TacticTM` utility AI e intenti: verificato |
-| T52 | le aperture e i valori di partenza da STAI: **scritto** (5 dicembre 2026), testo valido in `handoff.md` |
+| T52 | aperture (tre strade a eventi, `WAIT`), valori di partenza da STAI, curva `any` |
+| T53 | composizione dai dati delle unità (`CompositionTM`, dps da `common/weapons.lua`, scopi, lotti dal costo, raggiungibilità) |
+| T54 | difesa (quote 40/20/40, minimo per strato, torre e punto dai dati, `army:hold`) |
+| T55 | debug a canali 1–9, `advantage`, torri che valgono un posto, aria dalla minaccia vista, scout di ripiego |
+| T56 | blocchi eco con corridoio 16, lab verso il centro, nano per cella, reclaim, radar e torretta in base, comandante nella sua metà, memoria del nemico |
+| T57a | tipo di lab dai dati (`tactic_labs.lua`), opzione `lab` quando nessun lab arriva |
+| T58a | barriere e choke fini: **scritto** (8 dicembre 2026), in `handoff.md` |
 
-Dopo T52: da decidere con l'utente se prima la composizione dai dati delle unità (proposta del coordinatore: T53, gli schemi fissi del lab li usa già tutto SGO) o `StrategyAM`; poi dati delle unità nelle considerazioni (dps di `ArmyGM`, hp, gittata, velocità); poi T2 e grande progetto, `AttackTM` a più gruppi, taratura contro avversari più forti.
+Ordine dei compiti: vedi «Roadmap» (dopo §2).
 
 **Decisioni ancora in vigore (testo originale):**
 
@@ -247,6 +251,8 @@ Dopo T52: da decidere con l'utente se prima la composizione dai dati delle unit�
 - `lx test` riscrive `.emmyrc.json`: va ripristinato, mai committato.
 - L'engine, nelle partite provate, non ha mai riciclato un ID di unità entro un'ora di gioco.
 - In SkyLobby, per accelerare da spettatore: `/setmaxspeed 10` e `/setminspeed 10`.
+
+- **(5–8 dicembre 2026)** Prima di proporre rileggere il piano (roadmap, studio in Claude Docs https://claude.ai/artifact/9Yhd7stTzSjKtmM8YDnkqL): una proposta deve dire quale passo del piano realizza. Non chiedere all'utente numeri che stanno già in STAI (`taskshst.lua`, `labshst.lua`) o in BARb (`luarules/configs/BARb/`): sono valori di partenza da leggere. Mai schemi fissi nuovi (quote per tipo, liste a mano): dati e curve. Le idee emerse in discussione vanno in nota, non nel compito, salvo richiesta. Impegno dell'esecutore scelto sul compito (§2), non alto per sicurezza. La risoluzione conta: a celle da 256 elmo i choke fra i crateri non si vedono (T58a). Quando l'utente dice «fatto», pull e verifica prima di scrivere il compito dopo; mai push mentre l'esecutore lavora.
 
 ## 7. Documento di progetto: come modificarlo
 
