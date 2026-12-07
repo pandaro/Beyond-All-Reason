@@ -1234,6 +1234,21 @@ function MapGM:componentSpots(BY_COMPONENT, mtype, SPOTS)
 	end
 end
 
+--the part of the map (cells over all the cells) and the part of the metal spots of the component of mtype at x, z; 0, 0
+--where it does not pass
+function MapGM:NetworkShare(mtype, x, z)
+	local component = self:ComponentAt(mtype, x, z)
+	local DATA = self.NETWORK_DATA[mtype]
+	if component == 0 or not DATA then
+		return 0, 0
+	elseif self.CLASSES[mtype].everywhere then
+		return 1, 1
+	end
+	local SPOTS, total = DATA.METALS[component], #self.METALS
+	local spots = total > 0 and (SPOTS and #SPOTS or 0) / total or 0
+	return (DATA.AREA[component] or 0) / self.ai.gridgm.gridArea, spots
+end
+
 function MapGM:NetworkAt(mtype, i) --the main component of mtype in the cell i, 0 if none
 	local LAYER = self.NETWORKS[mtype]
 	return LAYER and LAYER:Get(i) or 0

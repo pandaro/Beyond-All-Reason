@@ -907,6 +907,17 @@ describe("SGO MapGM", function()
 			assert.same({ geo }, air.GEOS[1])
 		end)
 
+		it("give the share of the map and of the metal spots of the component at a point", function()
+			local world = wallAndWater()
+			world.metals = { { x = 100, y = 10, z = 100 }, { x = 900, y = 10, z = 100 }, { x = 600, y = 500, z = 300 } }
+			local mapgm = boot(world)
+
+			assert.same({ 8 / 24, 1 / 3 }, { mapgm:NetworkShare("veh", 100, 100) })
+			assert.same({ 4 / 24, 1 / 3 }, { mapgm:NetworkShare("veh", 900, 100) })
+			assert.same({ 0, 0 }, { mapgm:NetworkShare("shp", 100, 100) })
+			assert.same({ 1, 1 }, { mapgm:NetworkShare("air", 100, 100) })
+		end)
+
 		it("are the ones of a flood on the squares with 4 neighbours, on maps made by chance", function()
 			local state = 99
 			local function nextSquare(n) --from 0 to n - 1
