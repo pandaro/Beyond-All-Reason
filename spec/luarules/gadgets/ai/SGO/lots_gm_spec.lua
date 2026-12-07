@@ -1,54 +1,47 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- LotsGM on the units of the table of the T1 bot labs, with the roles of the real lists (army_lists.lua) and the
--- categories that ArmyGM gives them: what each lab builds of each type, the cheapest first
+-- LotsGM on the units of some T1 labs, with the data that ArmyGM gives them in the game (cost, speed, sight, dps by
+-- layer, category): the purpose of every unit, and what each lab builds of each purpose, the cheapest first
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local ROOT = "luarules/gadgets/ai/"
 
--- lab -> type -> {name, metal cost} in the order of the cost
-local EXPECTED = {
-	armlab = {
-		builder = { { "armck", 110 } },
-		rez = { { "armrectr", 130 } },
-		scout = { { "armflea", 21 } },
-		light = { { "armpw", 54 } },
-		medium = { { "armrock", 120 }, { "armham", 130 } },
-		heavy = { { "armwar", 270 } },
-		antiair = { { "armjeth", 125 } },
-	},
-	corlab = {
-		builder = { { "corck", 120 } },
-		rez = { { "cornecro", 130 } },
-		light = { { "corak", 43 } },
-		medium = { { "corstorm", 110 }, { "corthud", 140 } },
-		antiair = { { "corcrash", 125 } },
-	},
-	leglab = {
-		builder = { { "legck", 100 } },
-		rez = { { "legrezbot", 130 } },
-		light = { { "leggob", 30 }, { "legcen", 140 } },
-		medium = { { "leglob", 60 }, { "legbal", 160 } },
-		heavy = { { "legkark", 310 } },
-		antiair = { { "legaabot", 120 } },
-	},
+-- name, category, metal, speed, sight, dps on the ground, dps on the air: as ArmyGM reads them in the game
+local DATA = {
+	{ "armck", "con", 110, 36, 380, 0, 0 },
+	{ "armrectr", "rez", 130, 78, 430, 0, 0 },
+	{ "armflea", "attack", 21, 132, 600, 40, 0 },
+	{ "armpw", "attack", 54, 87, 429, 90, 0 },
+	{ "armrock", "attack", 120, 50.7, 380, 41.3, 0 },
+	{ "armjeth", "antiair", 125, 56.3, 380, 0, 55 },
+	{ "armham", "attack", 130, 46.2, 380, 60, 0 },
+	{ "armwar", "attack", 270, 45, 380, 183.3, 0 },
+	{ "armfark", "engineer", 100, 69, 450, 0, 0 },
+	{ "corck", "con", 120, 34.5, 380, 0, 0 },
+	{ "corak", "attack", 43, 81, 520, 74, 0 },
+	{ "corstorm", "attack", 110, 47.7, 380, 41.3, 0 },
+	{ "leggob", "attack", 30, 75, 500, 26.7, 0 },
+	{ "armfav", "attack", 31, 168, 635, 35, 0 },
+	{ "armflash", "attack", 110, 101, 350, 90, 0 },
+	{ "armpeep", "airscout", 52, 375, 865, 0, 0 },
+	{ "armfig", "fighter", 73, 289.2, 430, 0, 138.9 },
+	{ "armatlas", "transport", 68, 207, 430, 0, 0 },
+	{ "corbw", "gunship", 58, 270, 430, 0, 0 }, -- it paralyzes: no dps
 }
--- what ArmyGM says of a unit that the type does not tell by its role
-local CATEGORY_OF = { builder = "con", rez = "rez", antiair = "antiair" }
--- units that a lab builds and no type wants: the engineers
-local OTHERS = {
-	armlab = { "armfark" },
-	corlab = { "corfast" },
-	leglab = { "legaceb" },
+local LABS = {
+	armlab = { "armck", "armrectr", "armflea", "armpw", "armrock", "armjeth", "armham", "armwar", "armfark" },
+	corlab = { "corck", "corak", "corstorm" },
+	leglab = { "leggob" },
+	armvp = { "armfav", "armflash" },
+	armap = { "armpeep", "armfig", "armatlas", "corbw" },
 }
 
 describe("SGO LotsGM", function()
-	local world ---@type table
 	local env ---@type table
 	local lotsgm ---@type table
 	local ids ---@type table<string, integer>
 
-	-- the units of EXPECTED and OTHERS, with the roles of the real lists; labs first
+	-- the units of DATA, then the labs (the names of what they build in an order that is not the one of the cost)
 	local function newArmy()
 		local DEFS, UNITS, defIds = {}, {}, {}
 		local function add(UNIT)
@@ -56,51 +49,36 @@ describe("SGO LotsGM", function()
 			DEFS[UNIT.defId], UNITS[UNIT.name] = UNIT, UNIT
 			defIds[UNIT.name] = UNIT.defId
 		end
-		local ROLES = {}
-		for role, names in pairs(env.ArmyLists) do
-			for _, name in ipairs(names) do
-				ROLES[name] = role
-			end
+		for _, ROW in ipairs(DATA) do
+			add({
+				name = ROW[1],
+				category = ROW[2],
+				metalCost = ROW[3],
+				speed = ROW[4],
+				sightDistance = ROW[5],
+				DPS = { G = ROW[6], A = ROW[7], S = 0, W = ROW[6] },
+				isImmobile = false,
+				BUILDS = {},
+			})
 		end
-		local BUILDS = {}
-		for lab, TYPES in pairs(EXPECTED) do
-			BUILDS[lab] = {}
-			for typeName, LIST in pairs(TYPES) do
-				for _, ENTRY in ipairs(LIST) do
-					table.insert(BUILDS[lab], ENTRY[1])
-					add({
-						name = ENTRY[1],
-						metalCost = ENTRY[2],
-						category = CATEGORY_OF[typeName] or "attack",
-						role = not CATEGORY_OF[typeName] and ROLES[ENTRY[1]] or nil,
-						isImmobile = false,
-						BUILDS = {},
-					})
-				end
-			end
-			for _, name in ipairs(OTHERS[lab]) do
-				table.insert(BUILDS[lab], name)
-				add({ name = name, metalCost = 100, category = "engineer", isImmobile = false, BUILDS = {} })
-			end
-		end
-		for lab, LIST in pairs(BUILDS) do
-			table.sort(LIST) -- the names in a way that is not the order of the cost
+		for lab, LIST in pairs(LABS) do
+			local BUILDS = { table.unpack(LIST) }
+			table.sort(BUILDS)
 			add({
 				name = lab,
 				metalCost = 500,
 				category = "factory",
 				isImmobile = true,
 				isFactory = true,
-				BUILDS = LIST,
+				BUILDS = BUILDS,
 			})
 		end
 		return { DEFS = DEFS, UNITS = UNITS }, defIds
 	end
 
 	before_each(function()
-		world = SgoTeam.new({})
+		local world = SgoTeam.new({})
 		env = world.env
-		env.VFS.Include(ROOT .. "SGO/army_lists.lua")
 		env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
 		local armygm
 		armygm, ids = newArmy()
@@ -109,73 +87,77 @@ describe("SGO LotsGM", function()
 		lotsgm:Init()
 	end)
 
-	local function names(labName, typeName)
+	local function names(labName, purpose)
 		local result = {}
-		for _, defId in ipairs(lotsgm:Candidates(ids[labName], typeName) or {}) do
+		for _, defId in ipairs(lotsgm:Candidates(ids[labName], purpose) or {}) do
 			result[#result + 1] = lotsgm.ai.armygm.DEFS[defId].name
 		end
 		return result
 	end
 
-	describe("the candidates of a lab", function()
-		for lab, TYPES in pairs(EXPECTED) do
-			it("are the units of the table for " .. lab .. ", the cheapest first", function()
-				for typeName, LIST in pairs(TYPES) do
-					local expected = {}
-					for _, ENTRY in ipairs(LIST) do
-						expected[#expected + 1] = ENTRY[1]
-					end
-					assert.are.same(expected, names(lab, typeName), lab .. " " .. typeName)
+	describe("the purpose of a unit", function()
+		it("is builder or rez from the category", function()
+			assert.same({ "builder", "builder", "rez" }, {
+				lotsgm:PurposeOf(ids.armck),
+				lotsgm:PurposeOf(ids.corck),
+				lotsgm:PurposeOf(ids.armrectr),
+			})
+		end)
+
+		it("is scout for the fast, far sighted units with little dps, armed or not", function()
+			for _, name in ipairs({ "armflea", "armfav", "armpeep" }) do
+				assert.are.equal("scout", lotsgm:PurposeOf(ids[name]), name)
+			end
+		end)
+
+		it("is army for the other units that shoot, the antiair too", function()
+			local ARMY = { "armpw", "armrock", "armjeth", "armham", "armwar", "corak", "leggob", "armflash", "armfig" }
+			for _, name in ipairs(ARMY) do
+				assert.are.equal("army", lotsgm:PurposeOf(ids[name]), name)
+			end
+		end)
+
+		it("is none for an engineer, a transport, a unit with no dps and a lab", function()
+			for _, name in ipairs({ "armfark", "armatlas", "corbw", "armlab" }) do
+				assert.is_nil(lotsgm:PurposeOf(ids[name]), name)
+			end
+		end)
+
+		it("is not scout for one that is too slow, short sighted or strong", function()
+			local function purpose(changes)
+				local UNIT = { category = "attack", isImmobile = false, speed = 150, sightDistance = 600 }
+				UNIT.DPS = { G = 30, A = 0, S = 0, W = 30 }
+				for key, value in pairs(changes) do
+					UNIT[key] = value
 				end
-			end)
-		end
+				return env.LotsGM.PurposeOfUnit(UNIT)
+			end
 
-		it("are none for a type that the lab does not build: no scout and no heavy in the corlab", function()
-			assert.is_nil(lotsgm:Candidates(ids.corlab, "scout"))
-			assert.is_nil(lotsgm:Candidates(ids.corlab, "heavy"))
-		end)
-
-		it("leave out the units of no type: an engineer", function()
-			assert.is_nil(lotsgm:TypeOf(ids.armfark))
-			assert.are.equal("light", lotsgm:TypeOf(ids.armpw))
-		end)
-
-		it("are made for the factories only", function()
-			assert.is_nil(lotsgm:Candidates(ids.armpw, "light"))
-		end)
-
-		it("take the first type that a unit matches", function()
-			assert.are.equal("builder", lotsgm:TypeOf(ids.armck))
-			assert.are.equal("heavy", lotsgm:TypeOf(ids.armwar))
-			assert.are.equal("antiair", lotsgm:TypeOf(ids.armjeth))
+			assert.are.equal("scout", purpose({}))
+			assert.are.equal("army", purpose({ speed = 110 }))
+			assert.are.equal("army", purpose({ sightDistance = 500 }))
+			assert.are.equal("army", purpose({ DPS = { G = 60, A = 0, S = 0, W = 60 } }))
 		end)
 	end)
 
-	describe("the roles of the real lists", function()
-		it("are the ones of the types that the table says, and the units are there", function()
-			local ROLES = {}
-			for role, list in pairs(env.ArmyLists) do
-				for _, name in ipairs(list) do
-					ROLES[name] = role
-				end
-			end
-			local TYPE_ROLES = {}
-			for _, TYPE in ipairs(env.LotsGM.TYPES) do
-				TYPE_ROLES[TYPE.name] = TYPE.roles
-			end
-			for lab, TYPES in pairs(EXPECTED) do
-				for typeName, LIST in pairs(TYPES) do
-					for _, ENTRY in ipairs(LIST) do
-						if not CATEGORY_OF[typeName] then
-							local found = false
-							for _, role in ipairs(TYPE_ROLES[typeName]) do
-								found = found or ROLES[ENTRY[1]] == role
-							end
-							assert.is_true(found, lab .. " " .. ENTRY[1] .. " is " .. tostring(ROLES[ENTRY[1]]))
-						end
-					end
-				end
-			end
+	describe("the candidates of a lab", function()
+		it("are the units of each purpose, the cheapest first", function()
+			assert.same({ "armck" }, names("armlab", "builder"))
+			assert.same({ "armrectr" }, names("armlab", "rez"))
+			assert.same({ "armflea" }, names("armlab", "scout"))
+			assert.same({ "armpw", "armrock", "armjeth", "armham", "armwar" }, names("armlab", "army"))
+			assert.same({ "armpeep" }, names("armap", "scout"))
+			assert.same({ "armfig" }, names("armap", "army"))
+		end)
+
+		it("are none for a purpose that the lab does not build: no scout in the corlab and in the leglab", function()
+			assert.is_nil(lotsgm:Candidates(ids.corlab, "scout"))
+			assert.is_nil(lotsgm:Candidates(ids.leglab, "scout"))
+			assert.same({ "corak", "corstorm" }, names("corlab", "army"))
+		end)
+
+		it("are made for the factories only", function()
+			assert.is_nil(lotsgm:Candidates(ids.armpw, "army"))
 		end)
 	end)
 end)

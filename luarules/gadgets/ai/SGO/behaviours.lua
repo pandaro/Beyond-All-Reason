@@ -14,11 +14,11 @@ for _, FACTION in pairs(FactionLists) do
 	BEHAVIOURS[FACTION.nano] = { NanosB }
 end
 
---AttackB on the mobile units that fight: the types of LotsGM that are not builders
-local FIGHTING = { scout = true, light = true, medium = true, heavy = true, antiair = true } ---@type table<string, boolean>
-for defId, typeName in pairs(ai.lotsgm.TYPE_OF) do
+--AttackB on the mobile units that fight: the scouts and the army of LotsGM
+local FIGHTING = { scout = true, army = true } ---@type table<string, boolean>
+for defId, purpose in pairs(ai.lotsgm.PURPOSE_OF) do
 	local name = ai.armygm.DEFS[defId].name
-	if FIGHTING[typeName] == true then
+	if FIGHTING[purpose] == true then
 		BEHAVIOURS[name] = BEHAVIOURS[name] or {}
 		table.insert(BEHAVIOURS[name], AttackB)
 	end

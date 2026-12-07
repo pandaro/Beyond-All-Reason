@@ -1,17 +1,29 @@
---the types of unit that a lab makes in a lot, and for every lab the units of each type that it can build, the cheapest
---first. They depend only on the unit data (ArmyGM), so they are made once for the game; what to make is for LabsTM
+--the purpose of every unit that a lab makes, from its data (ArmyGM), and for every lab the units of each purpose that it
+--can build, the cheapest first. They depend only on the unit data, so they are made once for the game; which unit to
+--make is for CompositionTM, when to make it for TacticTM
 LotsGM = class(Module)
 
---TEMPORARY, until TacticTM (the ideas for the types: hp, speed, range and damage are not looked at): the types in order,
---the first that a unit matches is its type. A unit matches by its category (ArmyGM) or by its role (ArmyLists)
-LotsGM.TYPES = {
-	{ name = "builder", categories = { "con" } },
-	{ name = "rez", categories = { "rez" } },
-	{ name = "scout", roles = { "scout" } },
-	{ name = "light", roles = { "raider" } },
-	{ name = "medium", roles = { "battle", "artillery", "rocketer" } },
-	{ name = "heavy", roles = { "break" } },
-	{ name = "antiair", categories = { "antiair" }, roles = { "antiair" } },
+LotsGM.PURPOSES = { "builder", "rez", "scout", "army" } ---@type string[]
+
+--TEMPORARY, the thresholds of a scout: a first tuning on the T1 units. Fast, far sighted and with little dps (the dps per
+--metal does not tell: armflea has the most of armlab)
+local SCOUT_SPEED = 120 --elmos a second at least: armflea 132, armfav 168, corfav 153, legscout 160; armpw 87
+local SCOUT_SIGHT = 550 --elmos at least: armflea 600, armfav 635, armpeep 865; corak 520
+local SCOUT_DPS = 50 --at most, on the layer it hits the most: armflea 40, armfav 35; armpw 90
+--the categories of ArmyGM of the mobile units that never make an army, even if armed
+---@type table<string, boolean>
+local NOT_ARMY = {
+	object = true,
+	commander = true,
+	decoy = true,
+	drone = true,
+	con = true,
+	rez = true,
+	engineer = true,
+	spy = true,
+	transport = true,
+	crawler = true,
+	carrier = true,
 }
 
 function LotsGM:Name()
@@ -29,36 +41,42 @@ end
 function LotsGM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self:EchoDebug("LotsGM START")
-	self.TYPE_OF = {} ---@type table<integer, string?> unit def ID -> its type; nil if it is of none
-	self.CANDIDATES = {} ---@type table<integer, table<string, integer[]>> lab def ID -> type -> unit def IDs by cost
+	self.PURPOSE_OF = {} ---@type table<integer, string?> unit def ID -> its purpose; nil if it has none
+	self.CANDIDATES = {} ---@type table<integer, table<string, integer[]>> lab def ID -> purpose -> unit def IDs by cost
 	self:classify()
 	self:candidates()
 	self:EchoDebug("LotsGM STOP")
 end
 
-local function listed(LIST, value) --is value in LIST, which may be nil
-	for _, item in ipairs(LIST or {}) do
-		if item == value then
-			return true
-		end
+--builder, rez, scout, army or nil: builders and rez from the category, scouts from speed, sight and dps, the army is
+--what else moves and shoots by itself (antiair too)
+function LotsGM.PurposeOfUnit(UNIT)
+	if UNIT.isImmobile then
+		return nil
+	elseif UNIT.category == "con" then
+		return "builder"
+	elseif UNIT.category == "rez" then
+		return "rez"
+	elseif NOT_ARMY[UNIT.category] then
+		return nil
 	end
-	return false
+	local DPS = UNIT.DPS
+	local dps = math.max(DPS.G, DPS.A, DPS.S)
+	if UNIT.speed >= SCOUT_SPEED and UNIT.sightDistance >= SCOUT_SIGHT and dps <= SCOUT_DPS then
+		return "scout"
+	elseif dps > 0 then
+		return "army"
+	end
+	return nil
 end
 
-function LotsGM:classify() --the type of every unit that moves
+function LotsGM:classify()
 	for defId, UNIT in ipairs(self.ai.armygm.DEFS) do
-		if not UNIT.isImmobile then
-			for _, TYPE in ipairs(LotsGM.TYPES) do
-				if listed(TYPE.categories, UNIT.category) or UNIT.role and listed(TYPE.roles, UNIT.role) then
-					self.TYPE_OF[defId] = TYPE.name
-					break
-				end
-			end
-		end
+		self.PURPOSE_OF[defId] = LotsGM.PurposeOfUnit(UNIT)
 	end
 end
 
-function LotsGM:candidates() --for every lab (a factory of ArmyGM): what it builds of each type, by metal cost
+function LotsGM:candidates() --for every lab (a factory of ArmyGM): what it builds of each purpose, by metal cost
 	local armygm = self.ai.armygm
 	local function cheaper(a, b)
 		local costA, costB = armygm.DEFS[a].metalCost, armygm.DEFS[b].metalCost
@@ -69,10 +87,10 @@ function LotsGM:candidates() --for every lab (a factory of ArmyGM): what it buil
 			local LISTS = {} ---@type table<string, integer[]>
 			for _, name in ipairs(UNIT.BUILDS) do
 				local built = armygm.UNITS[name] ---@type table?
-				local typeName = built and self.TYPE_OF[built.defId]
-				if built and typeName then
-					LISTS[typeName] = LISTS[typeName] or {}
-					table.insert(LISTS[typeName], built.defId)
+				local purpose = built and self.PURPOSE_OF[built.defId]
+				if built and purpose then
+					LISTS[purpose] = LISTS[purpose] or {}
+					table.insert(LISTS[purpose], built.defId)
 				end
 			end
 			for _, LIST in pairs(LISTS) do
@@ -83,11 +101,12 @@ function LotsGM:candidates() --for every lab (a factory of ArmyGM): what it buil
 	end
 end
 
-function LotsGM:TypeOf(defId) --the type of the unit, nil if it is of none
-	return self.TYPE_OF[defId]
+function LotsGM:PurposeOf(defId) --the purpose of the unit, nil if it has none
+	return self.PURPOSE_OF[defId]
 end
 
-function LotsGM:Candidates(labDefId, typeName) --the unit def IDs the lab builds of the type, the cheapest first; nil if none
+--the unit def IDs of the purpose that the lab builds, the cheapest first; nil if none
+function LotsGM:Candidates(labDefId, purpose)
 	local LISTS = self.CANDIDATES[labDefId]
-	return LISTS and LISTS[typeName]
+	return LISTS and LISTS[purpose]
 end

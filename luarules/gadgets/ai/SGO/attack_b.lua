@@ -21,7 +21,7 @@ function AttackB:Init()
 	local engineUnit = self.unit:Internal()
 	self.id = engineUnit:ID() ---@type integer
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
-	self.isScout = self.ai.lotsgm:TypeOf(self.UNIT.defId) == "scout" ---@type boolean
+	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
 	self.ready = false ---@type boolean built
 	self.group = nil ---@type table? the group of AttackTM, none for a scout
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
