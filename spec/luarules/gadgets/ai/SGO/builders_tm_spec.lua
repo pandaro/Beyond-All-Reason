@@ -30,6 +30,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		world = SgoTeam.new(SPOTS)
 		ids = world.ids
 		buildingstm, builderstm = SgoTeam.load(world)
+		world.env.BuildersTM.COMMANDER_REACH = 20 -- the map of the specs is small: the reach has tests of its own
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.place(world, 20, "armck", cell(3, 3))
 		commander = SgoTeam.behaviour(world, 10)
@@ -475,6 +476,28 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)
 
+		it("sends the commander to a spot closer to the start of a dead enemy", function()
+			buildingstm:TakeSpot(1, ids.armmex, 103)
+			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.starts[SgoTeam.ENEMY_TEAM] = { x = 1100, z = 700 }
+			world.deadTeams[SgoTeam.ENEMY_TEAM] = true
+			commander:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
+		end)
+
+		it("never sends the commander farther from our start than the middle of the map, by COMMANDER_REACH", function()
+			buildingstm:TakeSpot(1, ids.armmex, 103)
+			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.starts[SgoTeam.ENEMY_TEAM] = { x = 2000, z = 2000 }
+			world.starts[SgoTeam.TEAM] = { x = 0, z = 0 } -- the middle at 640 elmos, the spot at 1220
+			for _, case in ipairs({ { reach = 1.9, reached = false }, { reach = 2, reached = true } }) do
+				world.env.BuildersTM.COMMANDER_REACH = case.reach
+				world.orders = {}
+				commander:OwnerBuilt()
+				assert.are.equal(case.reached, ids.armmex == -(orderOf(10) or 0))
+			end
+		end)
+
 		it("makes a builder in a block of ours leave it by the corridor before it goes to another cell", function()
 			buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
 			buildingstm:TakeSpot(1, ids.armmex, 102)
@@ -640,6 +663,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.opening, world.road = true, road
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
+			world.env.BuildersTM.COMMANDER_REACH = 20
 			tactictm = world.ai.tactictm
 			world.ai.controlam.Points = function()
 				return POINTS

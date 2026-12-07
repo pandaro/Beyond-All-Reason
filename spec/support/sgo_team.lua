@@ -223,9 +223,9 @@ local function newSpring(world)
 		GetGroundHeight = function()
 			return 10
 		end,
-		-- the side of a team in the lobby: world.sides, else random
+		-- the side of a team in the lobby: world.sides, else random; dead in world.deadTeams
 		GetTeamInfo = function(teamId)
-			return teamId, 0, false, true, world.sides[teamId] or "random", 0
+			return teamId, 0, world.deadTeams[teamId] == true, true, world.sides[teamId] or "random", 0
 		end,
 		GetTeamStartPosition = function(teamId)
 			local POS = world.starts[teamId]
@@ -535,6 +535,7 @@ function SgoTeam.new(spots)
 	world.unreachable, world.badSites, world.paths = {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
+	world.deadTeams = {}
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000
 	world.flows = {}

@@ -14,8 +14,10 @@ local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is ro
 local BASE_REACH = 1500
 --TEMPORARY, the user: the commander does not go to the front, if it dies the game is over. After the opening it takes
 --the spots of our half of the map, the closest first, and then it works in the base: a point is in our half while it
---is closer to our start than to the start of every enemy, dead or alive. Not ControlAM: it has one enemy base, and in a
---free for all the commander went to the side of the others
+--is closer to our start than to the start of every living enemy, and no farther from our start than COMMANDER_REACH
+--times the distance from our start to the middle of the map. Not ControlAM: it has one enemy base, and in a free for
+--all the commander went to the side of the others
+BuildersTM.COMMANDER_REACH = 1
 local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -36,6 +38,7 @@ local spGetGameFrame = Spring.GetGameFrame
 local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetTeamInfo = Spring.GetTeamInfo
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -316,9 +319,16 @@ function BuildersTM:ourHalf(x, z)
 		return true
 	end
 	local ours = (x - startX) ^ 2 + (z - startZ) ^ 2
+	local grid = self.ai.gridgm
+	local reach = BuildersTM.COMMANDER_REACH
+	local middleX, middleZ = grid.elmoMapSizeX / 2 - startX, grid.elmoMapSizeZ / 2 - startZ
+	if ours > reach * reach * (middleX * middleX + middleZ * middleZ) then
+		return false
+	end
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
 		local enemyX, _, enemyZ = spGetTeamStartPosition(teamId)
-		if enemyX and enemyZ and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
+		local isDead = select(3, spGetTeamInfo(teamId, false))
+		if not isDead and enemyX and enemyZ and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
 			return false
 		end
 	end
