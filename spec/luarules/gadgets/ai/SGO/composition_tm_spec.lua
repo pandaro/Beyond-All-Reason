@@ -76,6 +76,22 @@ describe("SGO CompositionTM", function()
 			assert.same({ "armflea", 5 }, { choose("scout") })
 		end)
 
+		it("are the best of the army for a lot of scouts of a lab without scouts, one, not drawn", function()
+			local lotsgm = world.ai.lotsgm
+			local candidates = lotsgm.Candidates
+			lotsgm.Candidates = function(self, labDefId, purpose)
+				if purpose == "scout" then
+					return {}
+				end
+				return candidates(self, labDefId, purpose)
+			end
+			world.env.math.random = function() -- a draw would take the last of the first TOP
+				return 0.99
+			end
+			assert.same({ "armpw", 1 }, { choose("scout") }) -- the fastest and cheapest
+			assert.are.equal(5, compositiontm.recordCount)
+		end)
+
 		it("are none for a purpose that the lab does not build", function()
 			assert.is_nil(choose("rez"))
 			assert.is_nil(choose("nada"))

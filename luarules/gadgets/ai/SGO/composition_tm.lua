@@ -90,10 +90,21 @@ end
 
 -- what LabsTM asks
 
+--the candidates of the purpose that the lab makes, and true if they are the army for a lab without scouts (corlab and
+--leglab): then the scout is the best of its army for the considerations of a scout, the fastest and cheapest, one a lot
+function CompositionTM:Candidates(labDefId, purpose)
+	local lotsgm = self.ai.lotsgm
+	local CANDIDATES = lotsgm:Candidates(labDefId, purpose)
+	if purpose == "scout" and (not CANDIDATES or #CANDIDATES == 0) then
+		return lotsgm:Candidates(labDefId, "army"), true
+	end
+	return CANDIDATES, false
+end
+
 --the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LabsTM); nil if
 --the lab builds none of the purpose, or none that reaches a target or hits the enemies seen
 function CompositionTM:Choose(rec, purpose)
-	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
+	local CANDIDATES, stand = self:Candidates(rec.UNIT.defId, purpose)
 	local CONSIDER = CONSIDERATIONS[purpose]
 	if not CANDIDATES or #CANDIDATES == 0 or not CONSIDER then
 		return nil
@@ -105,13 +116,13 @@ function CompositionTM:Choose(rec, purpose)
 	end
 	self:look(labX, labZ)
 	self:score(CANDIDATES, CONSIDER)
-	local RECORD = self:draw()
+	local RECORD = self:draw(stand and 1 or TOP)
 	if not RECORD then
 		self:unreached(rec, purpose, self:reachesAny() and "hits" or "reaches")
 		return nil
 	end
 	self:unreached(rec, purpose, false)
-	local count = self:CountOf(RECORD.UNIT)
+	local count = stand and 1 or self:CountOf(RECORD.UNIT)
 	if STATS then
 		self:writeLine(
 			rec,
@@ -375,10 +386,10 @@ function CompositionTM:sort() --the records of the choice, the highest score fir
 	end
 end
 
---one of the first TOP over 0, with a chance of its score to DRAW_POWER: CompositionTM.Draw of the scores and a draw
-function CompositionTM:draw()
+--one of the first top over 0, with a chance of its score to DRAW_POWER: CompositionTM.Draw of the scores and a draw
+function CompositionTM:draw(top)
 	local count = 0
-	for n = 1, math.min(TOP, self.recordCount) do
+	for n = 1, math.min(top, self.recordCount) do
 		if
 			(self.RECORDS[n] --[[@as table]]).score > 0
 		then
