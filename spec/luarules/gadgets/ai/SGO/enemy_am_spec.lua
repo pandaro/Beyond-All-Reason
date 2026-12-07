@@ -402,6 +402,19 @@ describe("SGO EnemyAM", function()
 			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
 		end)
 
+		it("sums the army of the enemy known, without the commanders, and the part of it in the air", function()
+			seen(10, "tank", LAND)
+			seen(11, "con", LAND) -- unarmed
+			seen(12, "plane", LAND)
+			seen(13, "commander", LAND)
+			onRadar(14, "plane", LAND, 61) -- a dot that flies, at the guess: 30
+			enemyam:Update()
+			assert.same({ 100 + 80 + 30, 80 + 30 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
+			see("UnitLeftLos", 12)
+			enemyam:Update()
+			assert.same({ 100 + 30, 30 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
+		end)
+
 		it("counts a unit of layer X by the water of its cell", function()
 			seen(10, "amphibious", LAND)
 			seen(11, "amphibious", DEEP)

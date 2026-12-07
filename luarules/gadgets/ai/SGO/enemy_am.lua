@@ -40,6 +40,8 @@ function EnemyAM:Init()
 	self.airFrame = nil ---@type integer? when an enemy that flies, or a lab that makes one, was first seen
 	self.airWhy = nil ---@type string? what it was: plane, lab or dot and its name
 	self.extractors = 0 ---@type integer the enemy extractors seen, alive
+	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
+	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
 	self:EchoDebug("EnemyAM STOP")
 end
 
@@ -134,6 +136,16 @@ end
 
 function EnemyAM:Extractors() --the enemy extractors seen, alive
 	return self.extractors
+end
+
+--the metal of the mobile enemies at the last turn that shoot, seen or a ghost, without the commanders, and of the dots of
+--the radar that move (at UnknownMetal): the army of the enemy that is known
+function EnemyAM:ArmyMetal()
+	return self.armyMetal
+end
+
+function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the air seen
+	return self.airMetal
 end
 
 function EnemyAM:UnitLeftLos(unitID)
@@ -329,6 +341,7 @@ end
 
 function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	self:clearMobiles()
+	self.armyMetal, self.airMetal = 0, 0
 	local guess = self:UnknownMetal()
 	local LIST = self.LIST
 	for n = #LIST, 1, -1 do --backward: drop moves the last one
@@ -378,6 +391,9 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
+	if kind == "ARMED" and UNIT.category ~= "commander" then
+		self:countArmy(ENEMY.layer, UNIT.metalCost)
+	end
 	self.MOBILE_CELLS:Mark(i)
 end
 
@@ -394,6 +410,14 @@ function EnemyAM:countUnknown(ENEMY, i, x, y, z, guess) --a dot of the radar
 	end
 	self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
 	self.MOBILE_CELLS:Mark(i)
+	self:countArmy(ENEMY.layer, guess)
+end
+
+function EnemyAM:countArmy(layer, metal)
+	self.armyMetal = self.armyMetal + metal
+	if layer == "A" then
+		self.airMetal = self.airMetal + metal
+	end
 end
 
 function EnemyAM:unknownLayer(x, y, z) --of a dot of the radar, from its height

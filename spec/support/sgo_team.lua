@@ -413,6 +413,13 @@ local function newAI(world)
 		Extractors = function()
 			return 0
 		end,
+		-- the metal of the mobile enemies that shoot, and of the ones in the air: world.enemyArmy, world.enemyAir
+		ArmyMetal = function()
+			return world.enemyArmy or 0
+		end,
+		AirMetal = function()
+			return world.enemyAir or 0
+		end,
 		-- the metal of the planes of the enemy seen in a cell: world.planes
 		ENEMY_MOBILE = {
 			ARMED = {
@@ -455,6 +462,12 @@ local function newAI(world)
 		end,
 		AssistDrain = function()
 			return 0
+		end,
+		ArmyMetal = function()
+			return 0, 0
+		end,
+		PurposeOfUnit = function()
+			return nil
 		end,
 	}
 	ai.attacktm = {
