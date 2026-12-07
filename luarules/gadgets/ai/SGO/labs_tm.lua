@@ -48,6 +48,10 @@ function LabsTM:Init()
 	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a purpose
 	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
 	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
+	--the army alive or in a lab, by unit, for the returns that diminish in CompositionTM
+	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units of the army
+	self.ARMY_METAL = {} ---@type table<integer, number?> unit def ID -> the metal of its units
+	self.armyMetal = 0 ---@type number of all of them
 	--for STATS: what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
@@ -94,6 +98,24 @@ function LabsTM:count(unitID, defId, purpose, change)
 	if KINDS and kind then
 		KINDS[kind] = (KINDS[kind] or 0) + change
 	end
+	if purpose == "army" then
+		self:countArmy(unitID, defId, change)
+	end
+end
+
+function LabsTM:countArmy(unitID, defId, change)
+	defId = defId or self.DEF_OF[unitID]
+	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
+	self.DEF_OF[unitID] = change > 0 and defId or nil
+	if UNIT then
+		self.ARMY_METAL[defId] = (self.ARMY_METAL[defId] or 0) + change * UNIT.metalCost
+		self.armyMetal = self.armyMetal + change * UNIT.metalCost
+	end
+end
+
+--the metal of the army of the team, alive or in a lab: of the units of defId, and of all of them
+function LabsTM:ArmyMetal(defId)
+	return self.ARMY_METAL[defId] or 0, self.armyMetal
 end
 
 local KIND_NAMES = {} ---@type table<string, table<integer, string>> mtype -> level -> kind, made once
@@ -165,6 +187,28 @@ function LabsTM:IdleDrain()
 		end
 	end
 	return drain
+end
+
+--energy a second that a builder of buildSpeed asks when it helps a lab: on the unit of the first batch of the ready lab
+--with the lowest ID, else on the cheapest builder that it makes; 0 without a lab
+function LabsTM:AssistDrain(buildSpeed)
+	local first = nil ---@type table?
+	for _, rec in pairs(self.LABS) do
+		if rec.ready and (not first or rec.id < first.id) then
+			first = rec
+		end
+	end
+	if not first then
+		return 0
+	end
+	local BATCH = first.BATCHES[1]
+	local CANDIDATES = self.ai.lotsgm:Candidates(first.UNIT.defId, "builder")
+	local defId = BATCH and BATCH.defId or CANDIDATES and CANDIDATES[1]
+	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
+	if not UNIT or UNIT.buildTime <= 0 then
+		return 0
+	end
+	return UNIT.energyCost * buildSpeed / UNIT.buildTime
 end
 
 --the labs that had nothing to ask try again now and then: the intents of TacticTM change. And they wait or not

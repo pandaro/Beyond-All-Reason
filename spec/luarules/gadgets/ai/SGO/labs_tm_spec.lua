@@ -40,6 +40,9 @@ describe("SGO LabsTM and LabsB", function()
 		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
+		world.env.CompositionTM.INPUTS.returns = function() -- the same unit again: the lots are the point here
+			return 0
+		end
 		newLab()
 	end)
 
@@ -342,6 +345,35 @@ describe("SGO LabsTM and LabsB", function()
 			world.units[LAB_ID].building = 1001
 			assert.are.equal(0, labstm:IdleDrain())
 		end)
+
+		it("by a builder that helps is the one of its build power on the unit of the first batch", function()
+			assert.are.equal(0, labstm:AssistDrain(300)) -- no lab ready
+			labstm.nextBatch = function()
+				return "army"
+			end
+			world.ai.compositiontm.Choose = function()
+				return ids.armpw, 2
+			end
+			finishLab()
+			assert.are.equal(540 * 300 / 1080, labstm:AssistDrain(300)) -- armpw, whether the lab builds or not
+			world.units[LAB_ID].building = 1001
+			assert.are.equal(540 * 300 / 1080, labstm:AssistDrain(300))
+		end)
+	end)
+
+	describe("the army alive", function()
+		it("is the metal of the units of the army, by unit and in all, in a lab or out, until they die", function()
+			finishLab()
+			local first = produce("armpw")
+			produce("armpw", true)
+			produce("armwar", true)
+			produce("armck", true)
+			assert.same({ 108, 378 }, { labstm:ArmyMetal(ids.armpw) })
+			assert.same({ 270, 378 }, { labstm:ArmyMetal(ids.armwar) })
+			assert.same({ 0, 378 }, { labstm:ArmyMetal(ids.armck) })
+			SgoTeam.dead(world, first)
+			assert.same({ 54, 324 }, { labstm:ArmyMetal(ids.armpw) })
+		end)
 	end)
 
 	describe("an idle lab", function()
@@ -528,6 +560,9 @@ describe("SGO LabsTM and LabsB", function()
 			ids = world.ids
 			SgoTeam.load(world)
 			labstm = SgoTeam.loadLabs(world)
+			world.env.CompositionTM.INPUTS.returns = function()
+				return 0
+			end
 			newLab()
 			finishLab()
 			local SIZES = {}
