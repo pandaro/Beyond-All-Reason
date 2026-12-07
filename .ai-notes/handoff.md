@@ -52,6 +52,100 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo («SGO ArmyGM: �
 
 ## Risultati
 
+### T53 (agente locale, 7 dicembre 2026)
+
+**Fatto**: i punti 1–8, in cinque commit di codice: «SGO ArmyGM: …» (`army_gm.lua`, `army_lists.lua` → `army_exceptions.lua`, spec), «SGO LotsGM: …» (`lots_gm.lua`, `behaviours.lua`, `attack_b.lua`, spec), «SGO CompositionTM: …» (`composition_tm.lua` nuovo, `modules.lua`, `spec/support/sgo_team.lua`, spec nuovo), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento in tutti i moduli; `FORCE_ROAD = {}`. Controlli: `lx test` **3547 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok (16 file); `luacheck` 0 / 0 in 16 file; EmmyLua: 0 warning e 0 errori nei file toccati (solo hint; i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Cosa c'è**
+- **`ArmyGM`, dps**: `dpsOf` usa l'helper di BAR `common/weapons.lua` (`GetDamagePerSecond`: ciclo di fuoco con salve, `salvoDelay`, beam e sweepfire; paralizzatori a 0), caricato con `VFS.Include` (`require` negli spec cerca sotto `luarules/gadgets/ai/`). **I parametri di STAI `statsdamage`, `statsprojectiles`, `script_burst`, `script_reload` non esistono più in BAR**: nessuna unità li ha, quindi la formula di STAI non si applica; gli spec provano il ciclo di fuoco (salva 4 × 0,5 s, beam 0,5 s, reload 0,11) al posto di «con e senza i parametri». **Valori per metallo**: `UNIT.DPS_METAL[G/A/S/W]` e `UNIT.hpMetal` (metallo 0 → 0); `maxRange`, `speed`, vista c'erano già. Tolti `roles()`, `roleOf`, `UNIT.role`.
+- **`army_lists.lua` → `army_exceptions.lua`**: le liste di ruoli (`ArmyLists`) non avevano più lettori e sono tolte; resta solo `ArmyExceptions` (lo usa `ArmyGM`).
+- **`LotsGM` per scopo** (`PURPOSES = builder, rez, scout, army`): immobile → nessuno; categoria `con` → builder, `rez` → rez; categorie che non fanno esercito (`object`, `commander`, `decoy`, `drone`, `con`, `rez`, `engineer`, `spy`, `transport`, `crawler`, `carrier`) → nessuno; velocità ≥ 120, vista ≥ 550 e dps ≤ 50 sullo strato migliore → scout; dps > 0 → army (antiaerea compresa). `Candidates(lab, scopo)` per costo. **Il dps per metallo non distingue gli scout** (armflea 1,9, il più alto di armlab): soglia sul dps assoluto. corlab e leglab non hanno scout.
+- **`CompositionTM`** (team): `Choose(rec, scopo)` → unità e numero. Pesi degli strati dal metallo nemico mobile visto (`EnemyAM.LIST`, i puntini radar a `UnknownMetal`; solo terra se non si è visto nulla); torri = statici `turret` con gittata a terra, gittata media pesata dal metallo; bersagli = centri dei blob G/S/STATIC di `BlobsAM`, se non ce ne sono le partenze nemiche, più i punti contesi di `ControlAM`; raggiungibilità con `MapGM:Reachable` dal lab, in cache per scelta. Ingressi relativi (`dps`, `hp`, `speed`, `sight`) sulla migliore delle candidate; **0 a tutte se la migliore è 0**. Poi estrazione fra le prime `TOP` = 3 con probabilità score^`DRAW_POWER` (1). Lotto = `floor(LOT_METAL / costo + 0,5)` fra 1 e 5 (armflea/armpw 5, armrock 3, armham/armjeth 2, armwar 1); costruttori e rez 1.
+- **Nessuna candidata**: una riga `none hits` (qualcuna arriva ma nessuna colpisce il nemico visto) o `none reaches` (nessuna arriva), una volta per cambio; il lab non chiede nulla per quello scopo.
+- **`LabsTM`**: tolti `BATCH_SIZE`, `PICK_RICH`, `pick`; `Accept` chiede la scelta a `CompositionTM` (veto se nessuna) e la tiene per l'`ask`; `IdleDrain()` = energia al secondo che chiederebbero i lab fermi (unità della testa o costruttore più economico, `energyCost × buildSpeed / buildTime`).
+- **`TacticTM`**: `batch:army` al posto di light/medium/heavy/antiair; tolto l'ingresso `enemyAir` (l'antiaerea ora esce da `CompositionTM`). `openings.lua`: `LAB_QUEUE` `army` 3 e 5. `AttackB`, `behaviours.lua`, `labs_tm.lua`, `tactic_tm.lua` leggono gli scopi.
+- **`energyUntilUp`**: finisce con income / (pull + `IdleDrain`) ≥ `ENERGY_UP` (1) **e** magazzino d'energia ≥ `ENERGY_UP_LEVEL` (0,2).
+
+**Dps di 10 unità T1** (sonda in partita, poi tolta; per strato, prima = formula vecchia, dopo = `common/weapons.lua`)
+
+| unità | metallo | dps G prima → dopo | dps A | dps G / metallo |
+| --- | --- | --- | --- | --- |
+| armpw | 54 | 90 → 90 | – | 1,67 |
+| armflea | 21 | 40 → 40 | – | 1,90 |
+| armrock | 120 | 41,3 → 41,3 | – | 0,34 |
+| armham | 130 | 60 → 60 | – | 0,46 |
+| armwar | 270 | 183,3 → 183,3 | – | 0,68 |
+| armjeth | 125 | – | 55 → 55 | 0 (A 0,44) |
+| corak | 43 | 74 → 74 | – | 1,72 |
+| corthud | 140 | 60 → 60 | – | 0,43 |
+| legcen | 140 | 107,1 → 107,1 | – | 0,77 |
+| corgator | – | 93,8 → 93,7 | – | – |
+
+Per le T1 i due conti coincidono salvo l'arrotondamento ai frame (corgator); la differenza c'è sulle armi con salve lunghe, beam e sweepfire (T2 e torri). Armi spark/cluster/split (le conta il widget di BAR) non contate: le hanno solo torri e T2. hp/metallo: armpw 6,85, armflea 2,86, armham 7,69, armwar 5,89.
+
+**Valori di partenza**
+
+| considerazione | curva e numeri | da dove |
+| --- | --- | --- |
+| army `dps` (dps per metallo sugli strati pesati, relativo alla migliore) | lineare 0–1, **senza floor** (veto: chi non colpisce il nemico visto non è esercito) | prima taratura; peso degli strati dal compito |
+| army `hp` (hp/metallo relativo) | lineare 0–1, floor 0,3 | prima taratura |
+| army `outrange` (gittata / gittata media delle torri; 2 senza torri) | lineare 0,8–1,1, floor 0,5 | prima taratura |
+| army `speed` (relativa) | lineare 0–1, floor 0,6 | prima taratura |
+| army `cost` (secondi di income di metallo, income almeno 1) | inverse 5–11, floor 0,2 | BARb `factory.json`, fasce 2/25/35/50/100 di armlab: armrock/armham pieni da 25 di income (~5 s), armwar fra 25 e 35 (~11 s) |
+| `reach` (parte dei bersagli raggiunti) | lineare 0–0,5 (veto a 0, piena da metà) | veto dal compito; 0,5 prima taratura |
+| scout `speed` / `sight` / `cost` / `reach` | lineare floor 0,3 / lineare floor 0,5 / inverse 2–6 floor 0,3 / come army | prima taratura |
+| soglie scout | velocità ≥ 120, vista ≥ 550, dps ≤ 50 | prima taratura sulle T1 (armflea 132/600/40, armfav 168/635/35; armpw 87, corak 520) |
+| estrazione | `TOP` 3, `DRAW_POWER` 1 | prima taratura (con 2 armpw 84%) |
+| lotto | `LOT_METAL` 300, 1–5 | compito |
+| `batch:army` | `armyShare` inverse 0,3–0,7 floor 0,2; `metalIncome` lineare 0–20 floor 0,5 | `armyShare` da `batch:medium` di T51/T52; income prima taratura |
+| `energyUntilUp` | `ENERGY_UP` 1, `ENERGY_UP_LEVEL` 0,2 | compito (decisione dell'utente) |
+| STAI | — | nessun valore: i parametri della sua formula del dps non esistono più |
+
+**Partita (a)**: SGO contro SimpleAI, Comet, 15 minuti, strada 3 (a caso). **Nessun vincitore**; unità costruite **269 contro 78** (T52: 244 contro 103), vive alla fine 177 contro 20; uccisioni / morti **44 / 92** (T52: 23 / 91).
+- Scelte del lab (unità): armpw 55%, armjeth 34%, armham 4%, armflea 3%, armrock 2%, armwar 1%.
+- Costo medio dell'unità per finestra 0–3 / 3–6 / 6–10 / 10–15 min: **76 / 46 / 66 / 100** metallo.
+- **Antiaerea**: aerei visti dal frame 18705 al 23942: tutte le 25 scelte in quel tratto armjeth ×2 (`enemy=G:0.00,A:1.00`), poi di nuovo armpw.
+- Costruttori/combattenti del lab, min 3/5/10/15: 1/4, 3/16, 6/33, 7/39.
+- Apertura: lab 1822, **energyUp 1855**, nano 3631, fine 4380. Mex 58+6, radar 4, nano 7, magazzini M 1.
+- Campioni d'energia < 100: **6/60** (T52 11/60). Eccesso di metallo min 5 / 10 / 15: **0 / 25,8 / 70,8** (T52 0 / 0 / 36,6).
+
+**Partita (b)**: 3 SGO in FFA, Comet, 10 minuti, strade 1/2/3 forzate. Nessun vincitore; il team 2 (leg) eliminato verso il minuto 8.
+
+| | team 0 arm, strada 1 | team 1 cor, strada 2 | team 2 leg, strada 3 |
+| --- | --- | --- | --- |
+| lab / energyUp / nano / fine apertura | 1852 / 1899 / 4935 / 5467 | 2106 / 2251 / 6371 / 6661 | 2016 / 2057 / 3542 / 3813 |
+| unità scelte | armpw 72%, armflea 14%, armrock 13% | corak 85%, corstorm 9%, corthud 6% | leggob 52%, leglob 31%, legcen 17% |
+| costo medio 0–3 / 3–6 / 6–10 min | 54 / 55 / 60 | 43 / 43 / 66 | 30 / 54 / 104 |
+| campioni d'energia < 100 (T52) | 12/40 (10) | 13/40 (10) | 10/40 (12) |
+| eccesso di metallo min 5 / 10 (T52) | 0 / 0 (0 / 15,4) | 0 / 0 (0 / 0) | 0 / 0 (0 / 5,0) |
+
+**Partita (c)**: **Shore_to_Shore_V3**, SGO contro SimpleAI, 10 minuti: due coste separate da mare profondo (tidal 20), unica installata dove bot e veicoli non arrivano al nemico. Con il codice finale armlab: `army` **`none hits`** al frame 1905 (arriva solo armjeth, anfibio, che non colpisce la terra), `scout` **`none reaches`** al 3905; il lab fa i 2 costruttori e poi resta fermo (`nothing to ask`). Nessun vincitore; 53 unità contro 39; metallo nel magazzino 4934 al minuto 10, eccesso 0 al min 5 e 26,7 al min 10; energia < 100 3/40; energyUp 3246. Una prima prova con dps floor 0,1 dava 100% armjeth (42, contro la terra): da lì il dps senza floor e il «none hits». **Serve la scelta del tipo di lab** (compito futuro).
+
+**Righe di esempio**
+```
+[SGO composition] team=0 lab=14835 name=armlab frame=18705 purpose=army chose=armjeth x2 metal=125 top=armjeth:0.65,armham:0.00,armpw:0.00 why=dps:1.00>1.00,hp:0.66>0.76,outrange:2.00>1.00,speed:0.65>0.86,cost:2.37>1.00,reach:1.00>1.00 enemy=G:0.00,A:1.00,S:0.00 towers=0 ms=0.058
+[SGO composition] team=0 lab=14835 name=armlab frame=24145 purpose=army chose=armham x2 metal=130 top=armpw:0.92,armwar:0.27,armham:0.22 why=dps:0.28>0.28,hp:1.00>1.00,outrange:2.00>1.00,speed:0.53>0.81,cost:1.29>1.00,reach:1.00>1.00 enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.048
+[SGO composition] team=2 lab=10571 name=leglab frame=11760 purpose=army chose=legcen x2 metal=140 top=leggob:0.76,legcen:0.53,leglob:0.46 why=dps:0.86>0.86,hp:0.65>0.76,outrange:2.00>1.00,speed:1.00>1.00,cost:6.45>0.81,reach:1.00>1.00 enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.060
+[SGO composition] team=0 lab=14835 name=armlab frame=5554 purpose=scout chose=armflea x5 metal=21 top=armflea:0.79 why=speed:1.00>1.00,sight:1.00>1.00,cost:3.19>0.79,reach:1.00>1.00 enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.025
+[SGO composition] team=0 lab=14835 name=armlab frame=1905 purpose=army none hits targets=1 enemy=G:1.00,A:0.00,S:0.00
+[SGO composition] team=0 lab=14835 name=armlab frame=3905 purpose=scout none reaches targets=1 enemy=G:1.00,A:0.00,S:0.00
+[SGO opening] team=0 road=3 frame=1855 event=energyUp over=false commander=startMex+startEnergy+lab+energyUntilUp+assistLab builder1=- builder2=- builder3=- lab=never/2
+```
+
+**Tempi**: una scelta di `CompositionTM` **0,053–0,066 ms** in media, 0,110 al massimo (dalle righe; non ha `Update` proprio, gira dentro `LabsTM`). `TacticTM` **0,198 ms** in media, 0,6 al massimo (a; T52 0,208); 0,124 (b); 0,184 (c). `Init` di SGO **2,0 s** (a; T52 2,08): `ArmyGM` 12,8 ms, `LotsGM` 0,6 ms. 0 errori di SGO nelle tre partite.
+
+**Problemi**
+- **Concentrazione sul raider più economico**: armpw 55–72%, corak 85%, leggob 52%. Il dps per metallo relativo li porta in cima e `DRAW_POWER` 1 lascia alle altre solo 1/4–1/3 delle estrazioni.
+- **`energyUp` ancora 30–145 frame dopo il lab**, ma secondo la regola: al frame 1899 (team 0) income 70 E/s, il lab chiede circa 46, magazzino 1092/1100. Lo stallo arriva dopo, quando il comandante assiste il lab. In (c) 3246.
+- **Team 2 (leg) eliminato** nella FFA verso il minuto 8 (leggob, dps 26,7, è il più debole dei raider).
+- **Mappe d'acqua**: armlab da solo non fa esercito; serve la scelta del tipo di lab.
+- **Eccesso di metallo al minuto 15** più alto di T52 (70,8 contro 36,6): con più unità economiche l'income cresce (58 mex) e un solo lab non lo spende; è la questione T2 / secondo lab.
+
+**Domande**
+- `energyUntilUp`: contare anche l'assistenza del comandante (`buildSpeed` del comandante sul lab) nel consumo?
+- Concentrazione: va bene così (il raider economico è davvero il migliore in T1), o alzare il floor di `hp`/`cost`, oppure abbassare `TOP`/usare `DRAW_POWER` < 1 per più varietà?
+- Criterio degli scout (velocità, vista e dps assoluti): accettato, o lo si vuole per metallo?
+
 ### T52 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (convertitore della strada 1 con l'energia in overflow: accettato salvo diversa indicazione dell'utente; `energyUntilUp` da correggere in T53; eccesso di metallo al minuto 15 → T2, compito futuro)
 
 **Fatto**: i punti 1–8, in cinque commit di codice: «SGO EconomyTM: …» (`economy_tm.lua`, spec), «SGO BuildingsTM: …» (`buildings_tm.lua`), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua` nuovo, `faction_lists.lua`, `spec/support/sgo_team.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, `labs_b.lua`, spec), «SGO BuildersTM: …» (`builders_tm.lua`, `builders_b.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento nei cinque moduli; `FORCE_ROAD = {}`. Controlli: `lx test` **3529 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 668; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0 / 0 in 14 file; EmmyLua: 0 warning e 0 errori nei file toccati (solo hint; i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
