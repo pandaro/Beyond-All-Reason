@@ -58,6 +58,86 @@ Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. C
 
 ## Risultati
 
+### T55 (agente locale, 7 dicembre 2026)
+
+**Fatto**: parti A e B in sette commit di codice: «SGO DebugGM: …» (`debug_gm.lua` e i 12 moduli che disegnano, `map_gm.lua` compreso, con gli spec), «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, `attack_b.lua`, spec di labs e attack), «SGO TacticTM: …» (`tactic_tm.lua`, spec di tactic e builders), «SGO AttackTM: …» (disegni del canale 9), «SGO EconomyTM: …» (la riga di STATS scriveva male un rapporto infinito: errore in partita, team 3 al frame 22066, solo con STATS acceso). Questo è il commit «Handoff», con gli startscript nuovi `l_pentos_ffa5.txt` e `m_sgo_vs_barb_horus.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli. Controlli: `lx test` **3599 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0 / 0 in 38 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Parte A — canali**
+- Tabella unica `DebugGM.CHANNELS` (nome interno → canale) in `debug_gm.lua`, come nel compito: 1 `mapgm`; 2 `territoryam`, `controlam`; 3 `enemyam`, `blobsam`; 4 `threatam`, `damageam`; 5 `scoutedam`, `coveram`; 6 `alliesam`, `ecoam`; 7 `buildingstm`; 8 `tactictm`; 9 `attacktm`. I `CHANNEL` locali dei moduli la leggono.
+- Il widget cancella un canale intero di un team (`EraseAll`): `DebugGM.Clear(module)`, all'inizio di ogni `DrawDebug`, cancella il canale e fa ridisegnare gli altri moduli accesi dello stesso ambito su quel canale (altrimenti `ThreatAM` cancellava `DamageAM`).
+- `MapGM`: tutto sul canale 1, a livelli accesi a parte (`spots` acceso all'inizio; `buildable`, `buildablesub` e uno per tipo di movimento: `veh 1`, `veh 2`… per le reti).
+- `TacticTM` (canale 8, nuovo): candidati della difesa con il punteggio, punto da difendere scelto, fronte, punto `hold`, e alla base una riga di stato («opening road 2 at builder1 | build mex 0.80 | advantage 1.20 | air off»). `AttackTM` (canale 9, nuovo): gruppi (cerchio, linea al goal o al punto di raccolta, bersaglio) e linee degli scout.
+- Comandi solo in minuscolo: `sgodebug all on|off` (anche tutti i livelli), `sgodebug <1-9> on|off`, `sgodebug <modulo> on|off`, `sgodebug <modulo> <livello> on|off`, `sgodebug` = elenco. I nomi con maiuscole non sono più riconosciuti. Lo spec prova anche che ogni file di `modules.lua` con `DrawDebug` ha un canale 1–9.
+- In partita (Pentos, comandi da `debugcommands` ai frame 900–906), elenco dopo `all on`:
+```
+[SGO debug] all the drawings on
+[SGO debug] 1: mapgm on (spots:on buildable:on buildablesub:on veh:on bot:on amp:on spider:on hov:on shp:on sub:on air:on)
+[SGO debug] 2: controlam on, territoryam on
+[SGO debug] 3: blobsam on, enemyam on
+[SGO debug] 4: damageam on, threatam on
+[SGO debug] 5: coveram on, scoutedam on
+[SGO debug] 6: alliesam on, ecoam on
+[SGO debug] 7: buildingstm on
+[SGO debug] 8: tactictm on
+[SGO debug] 9: attacktm on
+[SGO debug] all the drawings off
+[SGO debug] channel 8 on (3 objects)
+[SGO debug] channel 9 on (3 objects)
+[SGO debug] mapgm veh on (1 object)
+```
+  Nessun errore. I disegni a schermo li deve guardare una persona (headless).
+
+**Parte B — cosa c'è**
+- **`advantage`** = (metallo del nostro esercito vivo o nel lab, secondo ritorno di `LabsTM:ArmyMetal`, + `ADVANTAGE_EVEN`) / (`EnemyAM:ArmyMetal()` + `ADVANTAGE_EVEN`). `EnemyAM:ArmyMetal` = mobili nemici armati noti (visti o fantasmi, comandanti esclusi) + puntini radar mobili a `UnknownMetal`; `AirMetal` la parte in aria. Entra in `defence` (veto da 1,5: in vantaggio niente torri), `mex`, `buildpower`, `batch:builder` (in svantaggio l'eco sale) e `batch:army` (in svantaggio meno lotti d'esercito). Il 20% della difesa è segnato `TEMPORARY`, tetto e non obiettivo. Nuovi campi `advantage=` nelle righe `[SGO defence]` e nel riepilogo, `spots=` in `[SGO defence]`.
+- **Torri**: un punto vale solo se la torre scelta (`CompositionTM:ChooseTower`, la sua gittata) copre almeno `TOWER_SPOTS` 3 metal spot di `MapGM`, o se è base, choke o fronte (`FrontPoint`). Conteggio in cache per punto e gittata.
+- **Aria**: minimo con aerei visti = `max(AIR_SEEN_LEAST × raider, EnemyAM:AirMetal())`. `unseen` da solo non accende più: il fatto è `income` o `income+unseen`.
+- **Quote per metallo**: `LabsTM` tiene il metallo vivo per scopo; la riga di STATS dà `metal=` per scopo e `army_metal=` per unità (parte del metallo dell'esercito), oltre a scelte e unità. `returns` era già per metallo.
+- **Scout di ripiego**: se il lab non ha candidate `scout`, `CompositionTM:Candidates` dà l'esercito del lab con le considerazioni dello scout (la più veloce ed economica), la migliore, 1 a lotto, senza sorteggio. Un'unità d'esercito nata per un lotto scout è uno scout (`LabsTM:PurposeOfUnit` → `AttackB` la manda in ricognizione).
+
+**Valori di partenza**
+
+| parametro | curva e numeri | da dove |
+| --- | --- | --- |
+| `ADVANTAGE_EVEN` | 300 metallo sommati ai due lati (vantaggio ~1 finché gli eserciti sono piccoli) | prima taratura |
+| `defence`: `advantage` | inverse 0,8–1,5, senza floor (veto da 1,5) | regola dell'utente, prima taratura |
+| `mex`, `buildpower`: `advantage` | inverse 0,8–1,5, floor 0,7 | prima taratura |
+| `batch:builder`: `advantage` | inverse 0,8–1,5, floor 0,6 | prima taratura |
+| `batch:army`: `advantage` | lineare 0,5–1, floor 0,6 | prima taratura |
+| `TOWER_SPOTS` | 3 metal spot nella gittata | compito |
+| `AIR_SEEN_LEAST` | 1 raider, sotto la minaccia aerea vista | T54 |
+| quota difesa | 20% tetto `TEMPORARY` | utente |
+| scout di ripiego | 1 unità a lotto, la migliore per l'utility dello scout | compito |
+
+**Partita 1v1** (`m_sgo_vs_barb_horus.txt`: BARb easy arm team 0 contro SGO cor team 1, Eye Of Horus 1.7.1, STATS acceso). **Vince SGO al minuto 15,6.** Metallo prodotto SGO +49111 contro BARb +15413; danni fatti SGO 31606, BARb 50938.
+- `advantage` per minuto 1–15: 1,00 · 1,43 · 2,90 · 3,26 · 4,45 · 6,28 · 6,99 · 4,61 · 6,63 · 7,50 · 4,15 · 10,35 · 13,27 · 2,49 · 2,07. Sopra 1,5 dal minuto 2: **nessuna torre di terra dall'utility**.
+- Quota difesa / torri min 3–8: 0,00/1 · 0,10/2 · 0,13/3 · 0,09/3 · 0,03/3 · 0,00/3 (le 3 torri dell'apertura); poi 0.
+- **Prima AA**: **corerad** ai frame 27310 e 27360, coprono 4 e 5 spot, fatto `income` (acceso a 27023); `advantage` 0,57 e 0,67 in quelle righe (l'esercito nemico visto era salito).
+- Scout: corak ×6 lotti (ripiego).
+- Unità (metallo dell'esercito): corak 0,45, corstorm 0,30, corthud 0,25; corak 64% delle scelte / 78% delle unità / **55% del metallo**.
+- Energia < 100: 14/62. Eccesso di metallo min 0 / 5 / 10 / 15: 0,3 / 0 / 0 / 7,7.
+
+**Partita FFA a 5** (`l_pentos_ffa5.txt`, Pentos_V1, 30 min previsti). Team: 0 SGO arm, 1 BARb easy cor, 2 STAI cor, 3 SGO cor, 4 SGO leg; partenze nell'ordine dei team. **Le SGO non possono stare tutte separate**: con 5 partenze in anello e 3 SGO, due sono per forza vicine (servirebbero 3 AI non SGO); l'anello è 0-2-4-1-3, quindi solo 3 e 0 sono vicine, 4 sta fra STAI e BARb.
+- **Finita al minuto 21,7: vince il team 4 (SGO leg)** (deathmode com). Ultimo minuto con unità: BARb min 10, SGO cor (3) min 13, SGO arm (0) min 14; STAI aveva ancora 80 unità al minuto 21 ma il comandante era morto.
+- Torri dall'utility: team 3 corhllt su un choke al frame 15928 (0 spot, `advantage` 1,08) e corllt su un choke a 18328 (2 spot, costruita da corcom); team 4 leglht su un choke a 17465 (1 spot, `advantage` 1,24). **Nessuna torre su gruppi di mex** (T54: 11 LLT in 15 minuti).
+- `advantage` min 3 / 6 / 9 / 12 / 15 / 18 / 21: team 0 2,26 · 5,44 · 2,34 · 4,79 · –; team 3 2,67 · 3,60 · 1,16 · 0,53 · –; team 4 2,70 · 5,43 · 4,09 · 3,18 · 1,53 · 6,45 · 19,30. Quota difesa 0,00–0,05.
+- Aria: nessun fatto d'aria acceso, nessuna AA.
+- Scout: team 0 armflea (lab con scout), 5 uscite; team 3 corak 4; team 4 **25 lotti** (leggob 68% / legcen 32%; legcen ha il 68% del metallo degli scout).
+- Unità (scelte / unità / metallo): team 0 armpw 44 / 66 / 42%; team 3 corak 50 / 66 / 41%; team 4 legcen 25 / 13 / 31%, leggob 45 / 60 / 30%.
+- Energia < 100: 15/86, 11/82, 21/86 (team 0, 3, 4). Eccesso di metallo quasi sempre 0; team 4 44,2 al minuto 20.
+
+**Tempi**: `TacticTM` 0,198 ms in media, 1,0 al massimo (1v1); 0,153 / 1,3 (FFA). `AttackTM` 0,424 ms in media nella FFA, con i canali 8 e 9 e il livello `veh` di `MapGM` accesi tutta la partita. `ControlAM` 10,1 ms al massimo. `MapGM` init 512 ms (Horus) e 1190 ms (Pentos); finestra di `Init` ~1,64 s e ~1,77 s. Un solo errore di SGO, quello di `EconomyTM` (corretto).
+
+**Problemi**
+- **`advantage` quasi sempre sopra 1,5**: conta solo l'esercito nemico noto adesso. I nemici usciti dalla vista spariscono dalla memoria dopo un po', i puntini radar valgono `UnknownMetal`; il nostro esercito invece c'è tutto. Risultato: niente torri di terra in 1v1, e solo 3 nella FFA (tutte su choke).
+- Scout di ripiego: legcen (più caro) scelto dall'utility nel 32% dei lotti di team 4, con il 68% del metallo degli scout; 25 lotti scout in 21 minuti.
+- `unseen` con `income` è ridondante: `income` da solo già accende, quindi `unseen` oggi cambia solo il testo del fatto.
+
+**Domande**
+- La memoria dell'esercito nemico per `advantage`: tenere il metallo visto con un decadimento lento (per esempio metà in 3 minuti) invece di contare solo i nemici noti adesso?
+- Scout di ripiego: la più economica in assoluto (come scrive il compito, «unità più conveniente») invece della migliore per l'utility dello scout?
+- `unseen`: toglierlo (oggi non cambia nulla) o farlo valere come moltiplicatore della soglia `income` (per esempio `AIR_INCOME` più basso se la base nemica non è vista)?
+- FFA: con 3 SGO su 5 partenze due sono sempre vicine; ridurre a 2 SGO o va bene così?
+
 ### T54 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente alle domande: minimo d'aria dalla minaccia vista, `unseen` solo con l'economia, 20% tetto indicativo e statiche secondo il vantaggio, mai una LLT per mex, quote per metallo, scout di ripiego: in T55)
 
 **Fatto**: i punti 1–9, in otto commit di codice: «SGO EnemyAM: …» (`toolbox.lua`, `enemy_am.lua`, spec), «SGO AlliesAM: …» (`allies_am.lua`, spec, `spec/support/sgo_ally.lua`), «SGO LotsGM: …» (`lots_gm.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, spec), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO TacticTM: …» (`tactic_tm.lua`, spec, `spec/support/sgo_team.lua`), «SGO BuildersTM: …» (`builders_tm.lua`, spec), «SGO AttackTM: …» (`attack_tm.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento in tutti i moduli. Controlli: `lx test` **3587 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 726 ok; `.emmyrc.json` ripristinato; StyLua ok (19 file); `luacheck` 0 / 0 in 19 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
