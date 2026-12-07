@@ -43,13 +43,14 @@ function LabsTM:Init()
 	self.OF = {} ---@type table<integer, string?> unit ID -> its purpose, of the units of the team that have one
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	self.COUNT = {} ---@type table<string, number> the units of each purpose, alive or in a lab
+	self.METAL = {} ---@type table<string, number> and their metal
 	self.QUEUED = {} ---@type table<string, number> the units of each purpose ordered, not in a lab yet
 	--the kinds: the mobility and the level of a unit (kindOfDef), for the builders that a lab wants
 	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a purpose
 	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
 	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
 	--the army alive or in a lab, by unit, for the returns that diminish in CompositionTM
-	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units of the army
+	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units that have a purpose
 	self.ARMY_METAL = {} ---@type table<integer, number?> unit def ID -> the metal of its units
 	self.armyMetal = 0 ---@type number of all of them
 	--for STATS: what the labs did
@@ -70,7 +71,7 @@ function LabsTM:Init()
 		waits = 0,
 	}
 	for _, purpose in ipairs(LotsGM.PURPOSES) do
-		self.COUNT[purpose], self.QUEUED[purpose] = 0, 0
+		self.COUNT[purpose], self.QUEUED[purpose], self.METAL[purpose] = 0, 0, 0
 		self.ORDERED[purpose], self.OUT[purpose] = 0, 0
 	end
 	self:seed()
@@ -91,23 +92,18 @@ end
 --the unit of the purpose is there (change 1) or not any more (-1): its purpose and its kind
 function LabsTM:count(unitID, defId, purpose, change)
 	local kind = change > 0 and self:kindOfDef(defId) or self.KIND_OF[unitID]
+	defId = defId or self.DEF_OF[unitID]
+	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
 	self.OF[unitID] = change > 0 and purpose or nil
 	self.KIND_OF[unitID] = change > 0 and kind or nil
+	self.DEF_OF[unitID] = change > 0 and defId or nil
 	self.COUNT[purpose] = self.COUNT[purpose] + change
+	self.METAL[purpose] = self.METAL[purpose] + change * (UNIT and UNIT.metalCost or 0)
 	local KINDS = purpose == "builder" and self.BUILDERS or FIGHTING[purpose] and self.FIGHTERS
 	if KINDS and kind then
 		KINDS[kind] = (KINDS[kind] or 0) + change
 	end
-	if purpose == "army" then
-		self:countArmy(unitID, defId, change)
-	end
-end
-
-function LabsTM:countArmy(unitID, defId, change)
-	defId = defId or self.DEF_OF[unitID]
-	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
-	self.DEF_OF[unitID] = change > 0 and defId or nil
-	if UNIT then
+	if purpose == "army" and UNIT then
 		self.ARMY_METAL[defId] = (self.ARMY_METAL[defId] or 0) + change * UNIT.metalCost
 		self.armyMetal = self.armyMetal + change * UNIT.metalCost
 	end
@@ -116,6 +112,12 @@ end
 --the metal of the army of the team, alive or in a lab: of the units of defId, and of all of them
 function LabsTM:ArmyMetal(defId)
 	return self.ARMY_METAL[defId] or 0, self.armyMetal
+end
+
+--the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
+--scout), else of LotsGM; nil if none
+function LabsTM:PurposeOfUnit(unitID)
+	return self.OF[unitID]
 end
 
 local KIND_NAMES = {} ---@type table<string, table<integer, string>> mtype -> level -> kind, made once
@@ -339,14 +341,13 @@ function LabsTM:nextBatch(rec)
 end
 
 --the lab takes a batch (an intent of TacticTM, or of the opening) if it makes its purpose, and for the army and the
---scouts if CompositionTM finds a unit: true if so. The choice is kept for the batch that is asked next
+--scouts if CompositionTM finds a unit (a lab without scouts makes them of its army): true if so. The choice is kept for
+--the batch that is asked next
 function LabsTM:Accept(INTENT, rec)
 	local purpose = INTENT.type
-	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
-	if not CANDIDATES or #CANDIDATES == 0 then
-		return false
-	elseif not COMPOSED[purpose] then
-		return true
+	if not COMPOSED[purpose] then
+		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
+		return CANDIDATES ~= nil and #CANDIDATES > 0
 	end
 	local defId, count = self.ai.compositiontm:Choose(rec, purpose)
 	rec.chosen, rec.chosenDefId, rec.chosenCount = defId and purpose, defId, count
@@ -428,28 +429,35 @@ function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		return
 	end
 	local unitID = unit:ID()
+	local rec = builderId and self.LABS[builderId]
+	local batch = rec and self:entering(rec)
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
+	if purpose == "army" and batch and batch.type == "scout" then
+		purpose = "scout"
+	end
 	if purpose then
 		self:count(unitID, unitDefId, purpose, 1)
 	end
-	local rec = builderId and self.LABS[builderId]
-	if rec then
-		self:entered(rec, unitID)
+	if batch then
+		self:entered(rec, batch, unitID)
 	end
 	self:tick()
 end
 
-function LabsTM:entered(rec, unitID) --the lab starts a unit: of the oldest batch that has units to come
+function LabsTM:entering(rec) --the batch of a unit that the lab starts: the oldest that has units to come; nil if none
 	for _, batch in ipairs(rec.BATCHES) do
 		if batch.entered < batch.size then
-			batch.entered = batch.entered + 1
-			self.QUEUED[batch.type] = self.QUEUED[batch.type] - 1
-			self.MADE[unitID] = batch
-			self:started(rec)
-			self:chain(rec, batch)
-			return
+			return batch
 		end
 	end
+end
+
+function LabsTM:entered(rec, batch, unitID) --the lab starts a unit of the batch
+	batch.entered = batch.entered + 1
+	self.QUEUED[batch.type] = self.QUEUED[batch.type] - 1
+	self.MADE[unitID] = batch
+	self:started(rec)
+	self:chain(rec, batch)
 end
 
 function LabsTM:started(rec) --the first unit of a batch ordered to an empty lab: how long the lab was stopped
@@ -542,6 +550,23 @@ function LabsTM:perType(VALUES) --"builder=1,rez=0,...", the purposes in order
 	return table.concat(parts, ",")
 end
 
+--"army:armpw=0.41,armham=0.22,...": the part of the metal of the army alive or in a lab of every unit, the most first
+function LabsTM:perArmyUnit()
+	local parts, DEFS = {}, self.ai.armygm.DEFS
+	for defId, metal in pairs(self.ARMY_METAL) do
+		if metal > 0 and self.armyMetal > 0 then
+			parts[#parts + 1] = { DEFS[defId].name, metal / self.armyMetal }
+		end
+	end
+	table.sort(parts, function(a, b)
+		return a[2] > b[2] or a[2] == b[2] and a[1] < b[1]
+	end)
+	for n, PART in ipairs(parts) do
+		parts[n] = string.format("%s=%.2f", PART[1], PART[2])
+	end
+	return #parts > 0 and table.concat(parts, ",") or "none"
+end
+
 function LabsTM:perKind() --"bot1=3/12,...": builders alive or ordered over units that fight, of every kind of a lab
 	local parts = {}
 	for _, rec in pairs(self.LABS) do
@@ -562,7 +587,7 @@ function LabsTM:writeStats(frame)
 	Spring.Echo(
 		string.format(
 			"[SGO labs] team=%d frame=%d labs=%d asked=%s out=%s alive=%s first=%d stalls=%d stall_frames=%d"
-				.. " stall_max=%d idle=%d expected=%d in_flight=%d lost=%d waits=%d kinds=%s",
+				.. " stall_max=%d idle=%d expected=%d in_flight=%d lost=%d waits=%d kinds=%s metal=%s army_metal=%s",
 			self.teamId,
 			frame,
 			labs,
@@ -578,7 +603,9 @@ function LabsTM:writeStats(frame)
 			counts.inFlight,
 			counts.lost,
 			counts.waits,
-			self:perKind()
+			self:perKind(),
+			self:perType(self.METAL),
+			self:perArmyUnit()
 		)
 	)
 end

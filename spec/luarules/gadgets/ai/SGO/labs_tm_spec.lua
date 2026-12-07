@@ -309,6 +309,31 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
+	describe("a batch of scouts of a lab without scouts", function()
+		it("is a unit of its army, one, that counts as a scout and not as army", function()
+			local lotsgm = world.ai.lotsgm
+			local candidates = lotsgm.Candidates
+			lotsgm.Candidates = function(self, labDefId, purpose)
+				if purpose == "scout" then
+					return {}
+				end
+				return candidates(self, labDefId, purpose)
+			end
+			labstm.nextBatch = function()
+				return "scout"
+			end
+			finishLab()
+			assert.are.same({ -ids.armpw }, batches()[1])
+			local unitID = produce("armpw", true)
+			assert.same({ 1, 0 }, { labstm:Alive("scout"), labstm:Alive("army") })
+			assert.are.equal("scout", labstm:PurposeOfUnit(unitID))
+			assert.same({ 0, 0 }, { labstm:ArmyMetal(ids.armpw) })
+			assert.same({ 54, 0 }, { labstm.METAL.scout, labstm.METAL.army })
+			SgoTeam.dead(world, unitID)
+			assert.same({ 0, 0 }, { labstm:Alive("scout"), labstm.METAL.scout })
+		end)
+	end)
+
 	describe("the unit that is asked", function()
 		it("is the cheapest builder of the lab, one, for a batch of builders", function()
 			finishLab()
@@ -592,7 +617,8 @@ describe("SGO LabsTM and LabsB", function()
 			assert.matches("out=builder=1,rez=0", world.echoes[1])
 			assert.matches("alive=builder=1,rez=0", world.echoes[1])
 			assert.matches(
-				"first=0 stalls=0 stall_frames=0 stall_max=0 idle=0 expected=0 in_flight=0 lost=0 waits=0 kinds=bot1=1/0$",
+				"first=0 stalls=0 stall_frames=0 stall_max=0 idle=0 expected=0 in_flight=0 lost=0 waits=0 kinds=bot1=1/0"
+					.. " metal=builder=",
 				world.echoes[1]
 			)
 		end)

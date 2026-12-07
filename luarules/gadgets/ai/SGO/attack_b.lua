@@ -21,6 +21,7 @@ function AttackB:Init()
 	local engineUnit = self.unit:Internal()
 	self.id = engineUnit:ID() ---@type integer
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
+	--a unit of the army made for a lot of scouts is a scout: LabsTM knows it once the unit is in the lab
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
 	self.ready = false ---@type boolean built
 	self.group = nil ---@type table? the group of AttackTM, none for a scout
@@ -51,6 +52,10 @@ function AttackB:OwnerBuilt()
 		return
 	end
 	self.ready = true
+	local purpose = self.ai.labstm:PurposeOfUnit(self.id)
+	if purpose then
+		self.isScout = purpose == "scout"
+	end
 	self.ai.attacktm:Add(self)
 end
 

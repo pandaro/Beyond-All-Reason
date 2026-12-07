@@ -510,6 +510,18 @@ describe("SGO AttackTM and AttackB", function()
 	end)
 
 	describe("the scouts", function()
+		it("are also the units of the army that LabsTM made for a lot of scouts", function()
+			local scoutID = nextID + 1
+			world.ai.labstm.PurposeOfUnit = function(_, unitID)
+				return unitID == scoutID and "scout" or nil
+			end
+			local scout = unit("armpw")
+			local other = unit("armpw")
+			assert.same({ true, false }, { scout.isScout, other.isScout })
+			assert.same({ scout }, attacktm.SCOUTS)
+			assert.are.equal(1, #attacktm.GROUPS.bot.MEMBERS)
+		end)
+
 		it("goes to the cell seen the longest time ago", function()
 			local scout = unit("armflea", 100, 100)
 			world.ages[cell(3, 2)] = 5000
