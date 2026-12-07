@@ -21,38 +21,37 @@
 
 ## Compito attuale
 
-### T56 — base e celle, e le correzioni di T55 (Opus 5.5, impegno high)
+### T57a — il tipo di lab, e le correzioni di T56 (Opus 5.5, impegno medium)
 
-Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. Commit per modulo. Pesi e curve **in cima ai file**, `TEMPORARY` dove serve. Niente timer per decidere (l'invecchiamento di un'informazione va bene).
+*Perché medium*: utility su dati che esistono già (reti di `MapGM`, raggiungibilità e candidate di T53), nessuna struttura nuova.
 
-**Parte A — subito** (decisioni dell'utente del 7 dicembre).
-1. **Radar in base** e **torretta in base**, fuori dalla quota della difesa (nel `START` dell'apertura o subito dopo: scegli e di' dove).
-2. **Comandante, provvisorio** (`TEMPORARY`): non va più al fronte (oggi ci muore, e **se muore il comandante la partita è finita**). Finita l'apertura **si espande in ordine** e prende **tutti i mex fino al centro della mappa** (dalla nostra metà; centro = metà del cammino verso le partenze nemiche, o `ControlAM:Position`: scegli e di' quale), poi si ferma lì e torna a lavori di base. Tolti per lui i lavori `frontMex`/`frontTower` delle strade 2 e 3 (restano ai costruttori).
+Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. Commit per modulo. Pesi, curve e soglie **in cima ai file** (parametri esterni e settabili). Niente timer per decidere. **Risultati corti**: tabelle essenziali, niente ripetizioni.
 
-**Parte B — correzioni di T55** (risposte dell'utente).
-3. **Memoria dell'esercito nemico per `advantage`**: il metallo nemico visto non sparisce quando esce dalla vista: si ricorda e **cala piano** (per esempio dimezza in `ENEMY_MEMORY_HALF`, partenza 3 minuti; è l'informazione che invecchia, non un timer che decide). Obiettivo: `advantage` credibile (T55: quasi sempre sopra 1,5, quindi quasi nessuna torre). Nei risultati `advantage` nel tempo, contro T55.
-4. **Scout di ripiego = il più economico in assoluto** dell'esercito del lab (corak, leggob), non la migliore dell'utility.
-5. **`unseen`**: se la base nemica non è vista, la soglia `AIR_INCOME` si **abbassa** (`AIR_INCOME_UNSEEN`, partenza 10 contro 15); da solo non accende.
+**Parte A — correzioni di T56** (risposte dell'utente).
+1. **Metà del comandante**: un mex è suo se è più vicino alla nostra partenza che a quella di ogni nemico **vivo**, **e** se dista dalla nostra partenza al più quanto la nostra partenza dista dal **centro della mappa** (`COMMANDER_REACH`, fattore 1, parametro). Finiti quei mex si ferma e lavora in base (`[SGO commander] … home`).
+2. **Memoria del nemico per `advantage`**: si ricorda solo il metallo dei nemici visti **nel nostro territorio o al confine** (`TerritoryAM`: celle nostre o contese); gli altri restano solo finché si vedono. In FFA non si sommano più gli eserciti di nemici che combattono altrove.
 
-**Parte C — base e celle** (note dell'utente 1, 2, 7, 8, 9).
-6. **Celle eco piene**:
-   - celle eco adiacenti (solari, vento) **unite in un blocco solo**, con il corridoio solo attorno all'insieme;
-   - **corridoi più stretti**: `PlacesGM.CORRIDOR` **16** (utente: «16 è poco ma proviamolo; se si incastrano lo alziamo», a 24).
-   - Calcolo del coordinatore: il solare di BAR è 80×80 elmo (footprint 5 in unità da 16), per questo oggi 4 per cella (blocco 192 → 2×2). Su una cella sola 16 non aggiunge solari (224 → 2×2) né pale (4×4); il guadagno è nelle celle unite (2×2 celle: 25 solari con 32, **36 con 16**). Passaggio fra blocchi 32 elmo = un costruttore (gli angoli del solare sono aperti nella `yardmap`).
-   - Prova di trappola di `BuildingsTM` invariata; nei risultati: solari per cella e per blocco prima e dopo, costruttori bloccati.
-7. **Lab verso il centro**: orientamento con l'algoritmo di STAI (`STAI/buildingshst.lua` `GetFacing`, riga 34) al posto di `PlacesGM.FACING = 0` fisso. **La cella davanti alla porta resta vuota** (pista d'uscita), qualunque sia il lato.
-8. **Una nano per cella eco**: un posto riservato alla nano in ogni cella eco (o blocco), se non è già coperta dal raggio di una nano di un'altra cella.
-9. **Celle piene e niente posto per una nano**: si **reclama un pannello** (nella cella meno coperta) per fare posto alla nano; se succede senza motivo è un errore da scrivere nel log.
+**Parte B — il tipo di lab** (decisioni dell'utente del 7 dicembre).
+3. **Primo lab**: utility fra i lab T1 della fazione che il comandante sa fare: **bot, veicoli, hover, cantiere navale**. **Lab aereo escluso** (sarà il ruolo aria di `StrategyAM`). Considerazioni:
+   - **voto di STAI** come partenza (`STAI/labshst.lua` `factoriesRating`): per ogni unità dell'esercito del lab, parte della mappa e degli spot raggiunti dalla sua mobilità (reti di `MapGM`, dalla partenza); media sulle unità; normalizzato sul migliore;
+   - **raggiungibilità dei bersagli** come in T53 (partenze nemiche all'inizio): parte dei bersagli raggiunti dall'esercito del lab; **veto a 0**;
+   - **hover da evitare il più possibile** (utente: «poco efficiente»): peso basso (`HOVER_WEIGHT`, parametro), vince solo se nient'altro arriva;
+   - cantiere navale solo con un posto in acqua costruibile vicino alla partenza.
+   - Riga `[SGO lab]` con i punteggi di tutti i lab e il perché.
+4. **Il lab scelto vale per tutto SGO**: apertura (`lab`, `LAB_QUEUE`, costruttore del lab), posti di `PlacesGM`/`BuildingsTM` (footprint del lab scelto, porta verso il centro come T56), `labBuilders`, `CompositionTM`. Oggi `FactionLists.lab` è il lab bot fisso: diventa la scelta.
+5. **Un altro lab T1 solo quando serve** (utente): nuova opzione `lab` di `TacticTM` che vale solo quando **nessun lab che abbiamo** arriva ai bersagli (le righe `none reaches`/`none hits` di T53 per lo scopo `army` in tutti i nostri lab); sceglie il tipo con la stessa utility del punto 3. Per il resto niente secondo lab T1: l'eccesso di metallo si spende con il T2 (T57b).
 
-**Prove** (regola dell'utente per questa fase): **una sola partita**, **FFA a 8 su DSD 8 Way** (`dsd_8_way_1.1`): **3 SGO** (arm, cor, leg), **3 BARb easy**, **2 STAI**; **le SGO mai vicine** (con 8 partenze si può: dillo nei risultati); **30 minuti** poi stop; **velocità di simulazione massima**. Startscript nuovo in `.ai-notes/tools/startscripts/`.
-- spec: radar e torretta in base; comandante che si ferma al centro; memoria che cala; scout più economico; soglia d'aria senza base vista; celle unite e corridoio; orientamento verso il centro e cella davanti alla porta vuota; posto nano per cella; reclaim.
-- Riporta: chi vince o chi è vivo a 30 minuti; pannelli per cella/blocco; orientamento dei lab; pista d'uscita libera; nano per cella; reclaim; costruttori bloccati; mex del comandante e dove si ferma; comandanti morti; `advantage` nel tempo; torri e AA; scout; energia sotto 100 ed eccesso di metallo; ms di `TacticTM` e `BuildingsTM`; `Init`.
+**Prove** (regola di questa fase: **una sola partita**):
+- **FFA a 8 su DSD 8 Way** (`n_dsd8_ffa8.txt`): 3 SGO, 3 BARb easy, 2 STAI, SGO mai vicine, 30 minuti, velocità massima. Serve anche a provare la correzione del comandante.
+- **Solo il voto dei lab, senza partita** (avvio di 1 minuto, nessuna analisi oltre la riga `[SGO lab]`): `Shore_to_Shore_V3` (acqua: T53 non arrivava nessuno), `comet_catcher_remake_1.8`, `eye_of_horus_1.7.1`. Riporta il lab scelto e i punteggi.
+- spec: metà del comandante (nemico morto ignorato; limite di distanza); memoria solo in territorio nostro o conteso; voto dei lab su mappe finte (terra, acqua, misto); hover che perde a parità; veto a 0; aereo mai scelto; opzione `lab` solo con «nessuno arriva».
+- Riporta in breve: lab scelto per team e mappa; comandanti morti e dove si ferma ciascuno; `advantage` ai minuti 5 / 10 / 15 / 20 (contro T56); chi è vivo a 30 minuti; ms di `TacticTM`; `Init`.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
 ## Risultati
 
-### T56 (agente locale, 7 dicembre 2026)
+### T56 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: comandante contro i nemici vivi e fino al centro mappa, memoria solo dei nemici nel nostro territorio o al confine, prova in T57a)
 
 **Fatto**: parti A, B e C in cinque commit di codice: «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO BuildingsTM: …» (`places_gm.lua`, `buildings_tm.lua`, `army_gm.lua`, `builders_b.lua`, `labs_b.lua`, spec di buildings e labs), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO BuildersTM: …» (`builders_tm.lua`, spec); questo è il commit «Handoff», con lo startscript nuovo `n_dsd8_ffa8.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli (acceso solo per la partita, con una sonda temporanea delle celle in `BuildingsTM`, tolta). Controlli: `lx test` **3618 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 757 ok; `.emmyrc.json` ripristinato; StyLua ok (17 file); `luacheck` 0 / 0 in 17 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
 
