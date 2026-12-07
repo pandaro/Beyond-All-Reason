@@ -201,6 +201,16 @@ function BuildingsTM:Place(role, defID, builderID, UNIT)
 	end
 end
 
+--x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT, nil if none:
+--nothing is taken
+function BuildingsTM:LabSite(defID, UNIT)
+	local i = self:labNucleus("lab", defID, UNIT) or self:bestCandidate("lab", defID, UNIT)
+	local PLACES = i and self.ai.placesgm:Places("lab", defID, i)
+	if PLACES and #PLACES >= 2 then
+		return PLACES[1], PLACES[2]
+	end
+end
+
 --the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra
 --place there), or else of the cell, among the ones that may open, that has the closest one. For a role of NEAR_REACH,
 --only the cells near x, z
