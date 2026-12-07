@@ -1,0 +1,258 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+-- CompositionTM on the units of armlab with the data of the game (spec/support/sgo_team.lua): which unit a lot of the
+-- army or of the scouts is, and how many, against the enemies of the world
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+local LAB_ID = 600
+local ENEMY_START = "896 640" -- the start of the enemy in the world: the only target while nothing is seen
+
+describe("SGO CompositionTM", function()
+	local world ---@type table
+	local compositiontm ---@type table
+	local ids ---@type table<string, integer>
+	local rec ---@type table the lab, as LabsTM keeps it
+
+	before_each(function()
+		world = SgoTeam.new({})
+		ids = world.ids
+		world.env.math.random = function() -- the draw takes the best
+			return 0
+		end
+		SgoTeam.load(world)
+		SgoTeam.loadLabs(world)
+		compositiontm = world.ai.compositiontm
+		SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
+		rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab] }
+	end)
+
+	local function income(metal)
+		world.ai.economytm.NOW.metal.income = metal
+	end
+
+	-- the name of the unit chosen for a lot of the purpose, and how many; nil if none
+	local function choose(purpose)
+		local defId, count = compositiontm:Choose(rec, purpose or "army")
+		return defId and world.DEFS[defId].name, count
+	end
+
+	-- the record of the candidate of the last choice
+	local function recordOf(name)
+		for n = 1, compositiontm.recordCount do
+			local RECORD = compositiontm.RECORDS[n]
+			if RECORD.UNIT.name == name then
+				return RECORD
+			end
+		end
+	end
+
+	-- what the curve of a consideration gave a candidate in the last choice
+	local function result(name, input)
+		local RECORD = recordOf(name)
+		for k, C in ipairs(world.env.CompositionTM.CONSIDERATIONS.army) do
+			if C.input == input then
+				return RECORD.RESULTS[k]
+			end
+		end
+	end
+
+	local function enemy(layer, metal)
+		local list = world.enemies
+		list[#list + 1] = { id = #list + 1, UNIT = { metalCost = metal }, layer = layer, INDEX = 1, x = 900, z = 640 }
+	end
+
+	describe("the units", function()
+		it("are the army of the lab: with nothing seen, the cheap raider that has the most dps per metal", function()
+			assert.same({ "armpw", 5 }, { choose() })
+			local NAMES = {}
+			for n = 1, compositiontm.recordCount do
+				NAMES[n] = compositiontm.RECORDS[n].UNIT.name
+			end
+			table.sort(NAMES)
+			assert.same({ "armham", "armjeth", "armpw", "armrock", "armwar" }, NAMES)
+		end)
+
+		it("are the scouts of the lab for a lot of scouts, by their own considerations", function()
+			assert.same({ "armflea", 5 }, { choose("scout") })
+		end)
+
+		it("are none for a purpose that the lab does not build", function()
+			assert.is_nil(choose("rez"))
+			assert.is_nil(choose("nada"))
+		end)
+	end)
+
+	describe("the dps per metal", function()
+		it(
+			"is on the layers by the part of the mobile enemies in each: with the planes seen comes the antiair",
+			function()
+				choose()
+				assert.are.same({ 0, 0 }, { result("armjeth", "dps"), recordOf("armjeth").score })
+				enemy("A", 600)
+				assert.same({ "armjeth", 2 }, { choose() })
+				assert.are.equal(1, result("armjeth", "dps"))
+				assert.are.same({ 0, 0 }, { result("armpw", "dps"), recordOf("armpw").score })
+			end
+		)
+
+		it("is a veto for all when none hits the enemies seen, with a line once", function()
+			enemy("S", 500) -- a submarine: nothing of armlab hits it
+			assert.is_nil(choose())
+			assert.is_nil(choose())
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				if string.find(line, "none hits", 1, true) then
+					LINES[#LINES + 1] = line
+				end
+			end
+			assert.same({
+				"[SGO composition] team=1 lab=600 name=armlab frame=0 purpose=army none hits targets=1"
+					.. " enemy=G:0.00,A:0.00,S:1.00",
+			}, LINES)
+		end)
+
+		it("weighs the enemies by their metal, and the dots of the radar by the guess of EnemyAM", function()
+			enemy("G", 300)
+			enemy("A", 100)
+			world.enemies[#world.enemies + 1] = { id = 9, layer = "A", INDEX = 1 } -- a dot: 50
+			choose()
+			assert.same({ G = 300 / 450, A = 150 / 450, S = 0 }, compositiontm.WEIGHTS)
+		end)
+
+		it("is over the best of the candidates", function()
+			choose()
+			assert.are.equal(1, result("armpw", "dps"))
+			assert.near((183.3 / 270) / (90 / 54), result("armwar", "dps"), 1e-9)
+		end)
+	end)
+
+	describe("the hp per metal", function()
+		it("is over the best of the candidates", function()
+			choose()
+			assert.are.equal(1, result("armham", "hp"))
+			assert.near(0.3 + 0.7 * (370 / 54) / (1000 / 130), result("armpw", "hp"), 1e-9)
+		end)
+	end)
+
+	describe("the range", function()
+		it("counts only with towers seen: then a unit that does not outrange them loses", function()
+			choose()
+			assert.are.equal(1, result("armpw", "outrange"))
+			world.statics[700] = { UNIT = { category = "turret", metalCost = 100, RANGE = { G = 400 } } }
+			world.statics[701] = { UNIT = { category = "mex", metalCost = 50, RANGE = { G = 0 } } }
+			choose()
+			assert.are.equal(400, compositiontm.towerRange)
+			assert.are.equal(0.5, result("armpw", "outrange")) -- 180 elmos
+			assert.are.equal(1, result("armrock", "outrange")) -- 475
+		end)
+	end)
+
+	describe("the cost", function()
+		it("is in seconds of metal income: the expensive units come with a high income", function()
+			income(10)
+			choose()
+			assert.are.equal(0.2, result("armwar", "cost")) -- 27 seconds
+			assert.near(0.2 + 0.8 * (1 - 0.4 / 6), result("armpw", "cost"), 1e-9) -- 5.4 seconds
+			income(60)
+			choose()
+			assert.are.equal(1, result("armwar", "cost")) -- 4.5 seconds
+		end)
+
+		it("raises the score of the expensive unit as the income grows", function()
+			income(10)
+			choose()
+			local poor = recordOf("armwar").score
+			income(60)
+			choose()
+			assert.is_true(recordOf("armwar").score > poor)
+		end)
+	end)
+
+	describe("the reach", function()
+		it("is a veto: a lab whose units reach no target asks nothing, with a line once", function()
+			world.unreachable[ENEMY_START] = true
+			assert.is_nil(choose())
+			assert.is_nil(choose())
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				if string.find(line, "none reaches", 1, true) then
+					LINES[#LINES + 1] = line
+				end
+			end
+			assert.same({
+				"[SGO composition] team=1 lab=600 name=armlab frame=0 purpose=army none reaches targets=1"
+					.. " enemy=G:1.00,A:0.00,S:0.00",
+			}, LINES)
+		end)
+
+		it("is the part of the targets reached: the blobs seen and the points contested, not the starts", function()
+			world.blobs.G = { { POS = { x = 100, z = 100 } } }
+			world.blobs.STATIC = { { POS = { x = 200, z = 100 } } }
+			world.points = {
+				{ territory = "contested", POS = { x = 300, z = 100 } },
+				{ territory = "ours", POS = { x = 400, z = 100 } },
+			}
+			world.unreachable["100 100"] = true
+			choose()
+			assert.are.equal(3, compositiontm.targetCount)
+			assert.are.equal(2 / 3, compositiontm:reachOf("bot"))
+			assert.are.equal(1, result("armpw", "reach"))
+		end)
+	end)
+
+	describe("the draw", function()
+		local function records(...)
+			local LIST = {}
+			for n, score in ipairs({ ... }) do
+				LIST[n] = { score = score }
+			end
+			return LIST
+		end
+
+		it("gives each of the first a part of the draws of its score", function()
+			local Draw = world.env.CompositionTM.Draw
+			local RECORDS = records(0.8, 0.4, 0.2)
+			local COUNT = { 0, 0, 0 }
+			for k = 0, 999 do
+				local n = Draw(RECORDS, 3, (k + 0.5) / 1000)
+				COUNT[n] = COUNT[n] + 1
+			end
+			assert.same({ 571, 286, 143 }, COUNT) -- 0.8, 0.4 and 0.2 of 1.4
+			assert.are.equal(1, Draw(RECORDS, 1, 0.99))
+		end)
+
+		it("is among the first TOP with a score over 0", function()
+			world.env.math.random = function()
+				return 0.999999
+			end
+			choose()
+			local last = compositiontm.RECORDS[3].UNIT.name
+			assert.are.equal(last, (choose())) -- the draw is the same: the third of five
+			assert.is_true(compositiontm.recordCount > 3)
+		end)
+	end)
+
+	describe("the lot", function()
+		it("is LOT_METAL over the cost of one, between one and five", function()
+			local function count(metal)
+				return compositiontm:CountOf({ metalCost = metal })
+			end
+			assert.same({ 5, 5, 3, 2, 1, 1 }, { count(21), count(54), count(120), count(150), count(270), count(1000) })
+		end)
+	end)
+
+	describe("the line", function()
+		it("has the choice, how many, the first three, the considerations of the choice and the enemy", function()
+			choose()
+			local CONSIDER = world.env.CompositionTM.CONSIDERATIONS.army
+			compositiontm:writeLine(rec, "army", compositiontm.RECORDS[1], 5, CONSIDER, 0.25)
+			assert.matches(
+				"^%[SGO composition%] team=1 lab=600 name=armlab frame=0 purpose=army chose=armpw x5 metal=54"
+					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"
+					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0"
+					.. " ms=0%.250$",
+				world.echoes[#world.echoes]
+			)
+		end)
+	end)
+end)

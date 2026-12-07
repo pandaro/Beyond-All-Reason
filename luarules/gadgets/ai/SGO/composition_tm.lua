@@ -1,0 +1,428 @@
+--which unit a lab makes for a lot of the army or of the scouts, and how many: a utility on the data of the units of the
+--purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM, BlobsAM) and of the map
+--(MapGM, ControlAM). TacticTM decides why a lot is made, LabsTM orders it. Every consideration is a datum of the
+--candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
+--drawn among the best TOP, each with a chance that grows with its score: not always the best one
+CompositionTM = class(Module)
+
+--TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
+--candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
+--the ground over the one of the towers seen; reach the part of the targets that the unit reaches from the lab
+local CONSIDERATIONS = {
+	army = {
+		{ input = "dps", curve = "linear", from = 0, to = 1 }, --a unit that hits none of the enemies seen is no army
+		{ input = "hp", curve = "linear", from = 0, to = 1, floor = 0.3 },
+		{ input = "outrange", curve = "linear", from = 0.8, to = 1.1, floor = 0.5 },
+		{ input = "speed", curve = "linear", from = 0, to = 1, floor = 0.6 },
+		--BARb factory.json, the income tiers of armlab (2, 25, 35, 50, 100): armrock and armham (120, 130) in full
+		--from 25 of income, about 5 seconds; armwar (270) from 25 to 35, about 11 seconds
+		{ input = "cost", curve = "inverse", from = 5, to = 11, floor = 0.2 },
+		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
+	},
+	scout = {
+		{ input = "speed", curve = "linear", from = 0, to = 1, floor = 0.3 },
+		{ input = "sight", curve = "linear", from = 0, to = 1, floor = 0.5 },
+		{ input = "cost", curve = "inverse", from = 2, to = 6, floor = 0.3 },
+		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
+	},
+}
+CompositionTM.CONSIDERATIONS = CONSIDERATIONS
+local TOP = 3 --the candidates among which the unit is drawn
+local DRAW_POWER = 1 --the chance of a candidate is its score to this power
+local LOT_METAL = 300 --the metal of a lot: its units are this over the cost of one, between LOT_MIN and LOT_MAX
+local LOT_MIN = 1
+local LOT_MAX = 5
+local INCOME_LEAST = 1 --metal a second: the income under it counts as this
+local NO_TOWERS = 2 --the outrange when no tower is seen: over every curve
+local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
+--a line "[SGO composition]" at every choice: the unit, how many, the first TOP with their scores, the considerations of
+--the one chosen, the part of the mobile enemies in every layer and the time of the choice. Set it to true, the lines are
+--in infolog.txt. The line of a lab that has no candidate for the purpose, because none reaches a target or none hits
+--the enemies seen, is written always, once until it changes
+local STATS = false ---@type boolean
+
+local spGetUnitPosition = Spring.GetUnitPosition
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetGameFrame = Spring.GetGameFrame
+
+function CompositionTM:Name()
+	return "CompositionTM"
+end
+
+function CompositionTM:internalName()
+	return "compositiontm"
+end
+
+function CompositionTM:Scope()
+	return "team"
+end
+
+function CompositionTM:Init()
+	self.DebugEnabled = false ---@type boolean
+	self:EchoDebug("CompositionTM START")
+	self.teamId = self.ai.id ---@type integer
+	self.RECORDS = {} ---@type table[] the candidates of the last choice, scored, the highest first
+	self.recordCount = 0 ---@type integer
+	self.WEIGHTS = { G = 1, A = 0, S = 0 } ---@type table<string, number> layer -> part of the mobile enemies there
+	self.BEST = {} ---@type table<string, number> input -> the best of the candidates
+	self.TARGETS = {} ---@type number[] x, z of the targets of the reach, in a row
+	self.targetCount = 0 ---@type integer
+	self.REACH = {} ---@type table<string, number?> mtype -> the part of the targets it reaches, for the last choice
+	self.towerRange = 0 ---@type number the range on the ground of the towers seen, by their metal; 0 if none
+	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
+	self.UNREACHED = {}
+	self:EchoDebug("CompositionTM STOP")
+end
+
+-- what LabsTM asks
+
+--the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LabsTM); nil if
+--the lab builds none of the purpose, or none that reaches a target or hits the enemies seen
+function CompositionTM:Choose(rec, purpose)
+	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
+	local CONSIDER = CONSIDERATIONS[purpose]
+	if not CANDIDATES or #CANDIDATES == 0 or not CONSIDER then
+		return nil
+	end
+	local start = STATS and Spring.GetTimerMicros() or 0 ---@type any
+	local labX, _, labZ = spGetUnitPosition(rec.id)
+	if not labX then
+		return nil
+	end
+	self:look(labX, labZ)
+	self:score(CANDIDATES, CONSIDER)
+	local RECORD = self:draw()
+	if not RECORD then
+		self:unreached(rec, purpose, self:reachesAny() and "hits" or "reaches")
+		return nil
+	end
+	self:unreached(rec, purpose, false)
+	local count = self:CountOf(RECORD.UNIT)
+	if STATS then
+		self:writeLine(
+			rec,
+			purpose,
+			RECORD,
+			count,
+			CONSIDER,
+			Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
+		)
+	end
+	return RECORD.UNIT.defId, count
+end
+
+function CompositionTM:CountOf(UNIT) --the units of a lot: LOT_METAL over the cost of one, between LOT_MIN and LOT_MAX
+	local count = math.floor(LOT_METAL / math.max(UNIT.metalCost, 1) + 0.5)
+	return math.min(math.max(count, LOT_MIN), LOT_MAX)
+end
+
+function CompositionTM:LabGone(rec) --a lab that dies
+	self.UNREACHED[rec.id] = nil
+end
+
+-- what the enemy is
+
+--the part of the mobile enemies in every layer, the towers seen, and the targets: the enemies and the buildings seen and
+--the points of ControlAM contested; the starts of the enemies if nothing is seen
+function CompositionTM:look(labX, labZ)
+	self.labX, self.labZ = labX, labZ
+	self:weigh()
+	self:towers()
+	self.targetCount = 0
+	for _, kind in ipairs({ "G", "S", "STATIC" }) do
+		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
+			self:addTarget(BLOB.POS.x, BLOB.POS.z)
+		end
+	end
+	if self.targetCount == 0 then
+		for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+			local x, _, z = spGetTeamStartPosition(teamId)
+			if x and x >= 0 then
+				self:addTarget(x, z)
+			end
+		end
+	end
+	for _, POINT in ipairs(self.ai.controlam:Points()) do
+		if POINT.territory == "contested" then
+			self:addTarget(POINT.POS.x, POINT.POS.z)
+		end
+	end
+	for mtype in pairs(self.REACH) do
+		self.REACH[mtype] = nil
+	end
+end
+
+function CompositionTM:addTarget(x, z)
+	local n = self.targetCount + 1
+	self.TARGETS[2 * n - 1], self.TARGETS[2 * n], self.targetCount = x, z, n
+end
+
+function CompositionTM:weigh() --the metal of the mobile enemies by layer, as parts of the whole; all on G without any
+	local enemyam, WEIGHTS = self.ai.enemyam, self.WEIGHTS
+	local guess = enemyam:UnknownMetal()
+	local total = 0
+	for _, layer in ipairs(LAYERS) do
+		WEIGHTS[layer] = 0
+	end
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local layer = ENEMY.layer
+		if ENEMY.INDEX and WEIGHTS[layer] and not ENEMY.unknownPlace then
+			local metal = ENEMY.UNIT and ENEMY.UNIT.metalCost or guess
+			WEIGHTS[layer] = WEIGHTS[layer] + metal
+			total = total + metal
+		end
+	end
+	for _, layer in ipairs(LAYERS) do
+		WEIGHTS[layer] = total > 0 and WEIGHTS[layer] / total or layer == "G" and 1 or 0
+	end
+end
+
+function CompositionTM:towers() --the range on the ground of the towers seen, the average by their metal
+	local metal, sum = 0, 0 ---@type number, number
+	for _, BUILDING in pairs(self.ai.enemyam.STATICS) do
+		local UNIT = BUILDING.UNIT
+		if UNIT.category == "turret" and UNIT.RANGE.G > 0 then
+			metal = metal + UNIT.metalCost
+			sum = sum + UNIT.metalCost * UNIT.RANGE.G
+		end
+	end
+	self.towerRange = metal > 0 and sum / metal or 0
+end
+
+function CompositionTM:reachOf(mtype) --the part of the targets that the mtype reaches from the lab, once a choice
+	local part = self.REACH[mtype]
+	if part then
+		return part
+	end
+	local mapgm = self.ai.mapgm ---@type table
+	local TARGETS, reached = self.TARGETS, 0
+	for n = 1, self.targetCount do
+		if mapgm:Reachable(mtype, self.labX, self.labZ, TARGETS[2 * n - 1], TARGETS[2 * n]) then
+			reached = reached + 1
+		end
+	end
+	part = self.targetCount > 0 and reached / self.targetCount or 0
+	self.REACH[mtype] = part
+	return part
+end
+
+-- the inputs of a candidate: one small function each, a number
+
+local INPUTS = {} ---@type table<string, fun(self: table, UNIT: table): number>
+
+function INPUTS.dps(self, UNIT) --per metal, on the layers by the part of the enemies there
+	local WEIGHTS, DPS_METAL = self.WEIGHTS, UNIT.DPS_METAL
+	local dps = 0 ---@type number
+	for _, layer in ipairs(LAYERS) do
+		dps = dps + WEIGHTS[layer] * DPS_METAL[layer]
+	end
+	return dps
+end
+
+function INPUTS.hp(_, UNIT)
+	return UNIT.hpMetal
+end
+
+function INPUTS.speed(_, UNIT)
+	return UNIT.speed
+end
+
+function INPUTS.sight(_, UNIT)
+	return UNIT.sightDistance
+end
+
+function INPUTS.cost(self, UNIT)
+	return UNIT.metalCost / math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST)
+end
+
+function INPUTS.outrange(self, UNIT)
+	return self.towerRange > 0 and UNIT.RANGE.G / self.towerRange or NO_TOWERS
+end
+
+function INPUTS.reach(self, UNIT)
+	return self:reachOf(UNIT.mtype)
+end
+
+CompositionTM.INPUTS = INPUTS
+
+--the inputs that are over the best of the candidates
+---@type table<string, boolean>
+local RELATIVE = { dps = true, hp = true, speed = true, sight = true }
+
+-- the choice
+
+function CompositionTM:record(n) --the record of the n-th candidate, made once and used again
+	local RECORD = self.RECORDS[n]
+	if not RECORD then
+		RECORD = { UNIT = nil, score = 0, VALUES = {}, RESULTS = {} }
+		self.RECORDS[n] = RECORD
+	end
+	return RECORD
+end
+
+--every candidate scored: the inputs, the relative ones over the best (0 for all if the best is 0: none of them hits the
+--enemies seen), through the curves
+function CompositionTM:score(CANDIDATES, CONSIDER)
+	local DEFS, BEST = self.ai.armygm.DEFS, self.BEST
+	for _, C in ipairs(CONSIDER) do
+		BEST[C.input] = 0
+	end
+	for n, defId in ipairs(CANDIDATES) do
+		local RECORD = self:record(n)
+		RECORD.UNIT = DEFS[defId]
+		for k, C in ipairs(CONSIDER) do
+			local value = INPUTS[C.input](self, RECORD.UNIT)
+			RECORD.VALUES[k] = value
+			BEST[C.input] = math.max(BEST[C.input], value)
+		end
+	end
+	self.recordCount = #CANDIDATES
+	for n = 1, self.recordCount do
+		local RECORD = self.RECORDS[n] --[[@as table]]
+		local score = 1
+		for k, C in ipairs(CONSIDER) do
+			local value = RECORD.VALUES[k]
+			if RELATIVE[C.input] then
+				local best = BEST[C.input]
+				value = best > 0 and value / best or 0
+				RECORD.VALUES[k] = value
+			end
+			RECORD.RESULTS[k] = TacticTM.Curve(C, value)
+			score = score * RECORD.RESULTS[k]
+		end
+		RECORD.score = score
+	end
+	self:sort()
+end
+
+local function before(a, b)
+	return a.score > b.score or a.score == b.score and a.UNIT.defId < b.UNIT.defId
+end
+
+function CompositionTM:sort() --the records of the choice, the highest score first
+	local RECORDS = self.RECORDS
+	for n = 2, self.recordCount do
+		local RECORD = RECORDS[n]
+		local m = n
+		while m > 1 and before(RECORD, RECORDS[m - 1]) do
+			RECORDS[m] = RECORDS[m - 1]
+			m = m - 1
+		end
+		RECORDS[m] = RECORD
+	end
+end
+
+--one of the first TOP over 0, with a chance of its score to DRAW_POWER: CompositionTM.Draw of the scores and a draw
+function CompositionTM:draw()
+	local count = 0
+	for n = 1, math.min(TOP, self.recordCount) do
+		if
+			(self.RECORDS[n] --[[@as table]]).score > 0
+		then
+			count = n
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	local n = CompositionTM.Draw(self.RECORDS, count, math.random()) ---@type integer
+	return self.RECORDS[n]
+end
+
+--the place among the first count of RECORDS (scored, the highest first) for a draw r from 0 to 1: each has the part of
+--the draws of its score to DRAW_POWER
+---@param RECORDS table[]
+---@param count integer
+---@param r number
+---@return integer
+function CompositionTM.Draw(RECORDS, count, r)
+	local total = 0 ---@type number
+	for n = 1, count do
+		total = total + (RECORDS[n] --[[@as table]]).score ^ DRAW_POWER
+	end
+	local at = r * total
+	for n = 1, count do
+		local weight = (RECORDS[n] --[[@as table]]).score ^ DRAW_POWER
+		if at < weight then
+			return n
+		end
+		at = at - weight
+	end
+	return count
+end
+
+function CompositionTM:reachesAny() --some candidate of the last choice reaches a target
+	for n = 1, self.recordCount do
+		if
+			self:reachOf((self.RECORDS[n] --[[@as table]]).UNIT.mtype) > 0
+		then
+			return true
+		end
+	end
+	return false
+end
+
+--the line of a lab that has no candidate (why: "reaches" or "hits"; false if it has), once until it changes
+function CompositionTM:unreached(rec, purpose, why)
+	local LAB = self.UNREACHED[rec.id] or {}
+	self.UNREACHED[rec.id] = LAB
+	if LAB[purpose] == why then
+		return
+	end
+	LAB[purpose] = why
+	if why then
+		local WEIGHTS = self.WEIGHTS
+		Spring.Echo(
+			string.format(
+				"[SGO composition] team=%d lab=%d name=%s frame=%d purpose=%s none %s targets=%d enemy=G:%.2f,A:%.2f,S:%.2f",
+				self.teamId,
+				rec.id,
+				rec.UNIT.name,
+				spGetGameFrame(),
+				purpose,
+				why,
+				self.targetCount,
+				WEIGHTS.G,
+				WEIGHTS.A,
+				WEIGHTS.S
+			)
+		)
+	end
+end
+
+-- the stats
+
+--"[SGO composition] team=0 lab=900 name=armlab frame=3000 purpose=army chose=armpw x6 top=armpw:0.62,armham:0.40,...
+--why=dps:1.00>1.00,... enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.120"
+function CompositionTM:writeLine(rec, purpose, RECORD, count, CONSIDER, ms)
+	local TOP_PARTS, WHY = {}, {}
+	for n = 1, math.min(TOP, self.recordCount) do
+		local OTHER = self.RECORDS[n] --[[@as table]]
+		TOP_PARTS[n] = string.format("%s:%.2f", OTHER.UNIT.name, OTHER.score)
+	end
+	for k, C in ipairs(CONSIDER) do
+		WHY[k] = string.format("%s:%.2f>%.2f", C.input, RECORD.VALUES[k], RECORD.RESULTS[k])
+	end
+	local WEIGHTS = self.WEIGHTS
+	Spring.Echo(
+		string.format(
+			"[SGO composition] team=%d lab=%d name=%s frame=%d purpose=%s chose=%s x%d metal=%d top=%s why=%s"
+				.. " enemy=G:%.2f,A:%.2f,S:%.2f towers=%d ms=%.3f",
+			self.teamId,
+			rec.id,
+			rec.UNIT.name,
+			spGetGameFrame(),
+			purpose,
+			RECORD.UNIT.name,
+			count,
+			RECORD.UNIT.metalCost,
+			table.concat(TOP_PARTS, ","),
+			table.concat(WHY, ","),
+			WEIGHTS.G,
+			WEIGHTS.A,
+			WEIGHTS.S,
+			self.towerRange,
+			ms
+		)
+	)
+end

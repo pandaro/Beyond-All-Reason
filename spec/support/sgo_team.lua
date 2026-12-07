@@ -1,7 +1,7 @@
--- A team AI of SGO to run BuildingsTM, EconomyTM, TacticTM, BuildersTM, BuildersB, LabsTM and LabsB (and LotsGM) on:
--- 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the modules they ask
--- (BuildGM, MapGM, EcoAM, ThreatAM, TerritoryAM, PathGM, ControlAM, ScoutedAM, BlobsAM; LotsGM, LabsTM and AttackTM
--- until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
+-- A team AI of SGO to run BuildingsTM, EconomyTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
+-- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
+-- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, TerritoryAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
+-- LotsGM, LabsTM and AttackTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
@@ -15,7 +15,8 @@ local SgoTeam = {
 	CMD = { WAIT = 5, MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
 }
 
--- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID
+-- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID. What armlab makes has the data of the
+-- game: see army() for the fields of a unit that fights
 local UNITS = {
 	{
 		name = "armcom",
@@ -44,6 +45,7 @@ local UNITS = {
 		speed = 40,
 		metalCost = 110,
 		energyCost = 1600,
+		buildTime = 3200,
 		xsize = 4,
 		zsize = 4,
 		BUILDS = {
@@ -65,19 +67,14 @@ local UNITS = {
 		category = "factory",
 		isImmobile = true,
 		isFactory = true,
+		buildSpeed = 100,
 		xsize = 12,
 		zsize = 12,
 		BUILDS = { "armck", "armham", "armrectr", "armwar", "armflea", "armrock", "armpw", "armjeth", "armfark" },
 	},
 	{ name = "armtank", category = "attack", mtype = "veh", xsize = 4, zsize = 4 },
-	-- what armlab makes, as ArmyGM classifies it (the costs of the data): the types of LotsGM
+	-- what armlab makes, as ArmyGM classifies it, with the data of the game: the purposes of LotsGM
 	{ name = "armrectr", category = "rez", mtype = "bot", metalCost = 130, xsize = 4, zsize = 4 },
-	{ name = "armflea", category = "attack", role = "scout", mtype = "bot", metalCost = 21, xsize = 2, zsize = 2 },
-	{ name = "armpw", category = "attack", role = "raider", mtype = "bot", metalCost = 54, xsize = 2, zsize = 2 },
-	{ name = "armrock", category = "attack", role = "artillery", mtype = "bot", metalCost = 120, xsize = 2, zsize = 2 },
-	{ name = "armham", category = "attack", role = "battle", mtype = "bot", metalCost = 130, xsize = 2, zsize = 2 },
-	{ name = "armwar", category = "attack", role = "break", mtype = "bot", metalCost = 270, xsize = 3, zsize = 3 },
-	{ name = "armjeth", category = "antiair", mtype = "bot", metalCost = 125, xsize = 3, zsize = 3 },
 	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
 	{ name = "armllt", category = "defense", isImmobile = true, xsize = 2, zsize = 2 },
 	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
@@ -90,10 +87,32 @@ local UNITS = {
 	{ name = "armrad", category = "radar", isImmobile = true, radarDistance = 2000, xsize = 2, zsize = 2 },
 }
 
+-- the units of armlab that fight: name, metal, hp, speed, sight, range and dps on the ground, dps on the air
+local ARMY = {
+	{ "armflea", 21, 60, 132, 600, 140, 40, 0 },
+	{ "armpw", 54, 370, 87, 429, 180, 90, 0 },
+	{ "armrock", 120, 720, 50.7, 380, 475, 41.3, 0 },
+	{ "armham", 130, 1000, 46.2, 380, 380, 60, 0 },
+	{ "armwar", 270, 1590, 45, 380, 325, 183.3, 0 },
+	{ "armjeth", 125, 630, 56.3, 380, 0, 0, 55 },
+}
+for _, ROW in ipairs(ARMY) do
+	local UNIT = { name = ROW[1], category = ROW[8] > 0 and "antiair" or "attack", xsize = 2, zsize = 2 }
+	UNIT.mtype = ROW[8] > 0 and "amp" or "bot"
+	UNIT.metalCost, UNIT.hp, UNIT.speed, UNIT.sightDistance = ROW[2], ROW[3], ROW[4], ROW[5]
+	UNIT.RANGE = { G = ROW[6], A = ROW[8] > 0 and 800 or 0, S = 0, W = ROW[6] }
+	UNIT.DPS = { G = ROW[7], A = ROW[8], S = 0, W = ROW[7] }
+	UNIT.DPS_METAL = { G = ROW[7] / ROW[2], A = ROW[8] / ROW[2], S = 0, W = ROW[7] / ROW[2] }
+	UNIT.hpMetal = ROW[3] / ROW[2]
+	UNIT.energyCost, UNIT.buildTime = ROW[2] * 10, ROW[2] * 20
+	UNITS[#UNITS + 1] = UNIT
+end
+
 local function newDefs()
 	local DEFS, ids = {}, {}
 	for defId, FIELDS in ipairs(UNITS) do
-		local UNIT = { defId = defId, side = "arm", isImmobile = false, BUILDS = {} }
+		local UNIT = { defId = defId, side = "arm", isImmobile = false, BUILDS = {}, sightDistance = 300, speed = 0 }
+		UNIT.DPS = { G = 0, A = 0, S = 0, W = 0 }
 		for field, value in pairs(FIELDS) do
 			UNIT[field] = value
 		end
@@ -315,7 +334,7 @@ local function newAI(world)
 	}
 	ai.controlam = {
 		Points = function()
-			return {}
+			return world.points
 		end,
 	}
 	ai.scoutedam = {
@@ -324,13 +343,22 @@ local function newAI(world)
 		end,
 	}
 	ai.blobsam = {
-		Blobs = function()
-			return {}
+		Blobs = function(_, kind)
+			return world.blobs[kind] or {}
 		end,
 	}
-	-- no types, no lab and no army until loadLabs and loadAttack
+	-- the enemies seen: world.enemies (ENEMY: UNIT or metal, layer, INDEX) and world.statics (unit ID -> BUILDING)
+	ai.enemyam = {
+		LIST = world.enemies,
+		STATICS = world.statics,
+		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
+		UnknownMetal = function()
+			return 50
+		end,
+	}
+	-- no purposes, no lab and no army until loadLabs and loadAttack
 	ai.lotsgm = {
-		TypeOf = function()
+		PurposeOf = function()
 			return nil
 		end,
 	}
@@ -343,6 +371,9 @@ local function newAI(world)
 		end,
 		Labs = function()
 			return {}
+		end,
+		IdleDrain = function()
+			return 0
 		end,
 	}
 	ai.attacktm = {
@@ -391,7 +422,8 @@ end
 -- (cell -> threat), world.spotStates, world.unreachable and world.badSites ("x z" -> true), world.paths ("x z" -> the
 -- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage, world.metal and
 -- world.metalStorage, world.flows (resource -> the rest of GetTeamResources), world.history (the samples of
--- GetTeamStatsHistory: frame, metalProduced...); what the AI ordered
+-- GetTeamStatsHistory: frame, metalProduced...), the enemies seen (world.enemies, world.statics: see ai.enemyam),
+-- world.blobs (kind -> the blobs of BlobsAM) and world.points (of ControlAM); what the AI ordered
 -- (world.orders: unit, commands, params, options) and echoed. The modules are made with load.
 ---@param spots table[]? the metal spots: x, y, z
 ---@return table world
@@ -400,8 +432,10 @@ function SgoTeam.new(spots)
 	world.sideX, world.sideZ = 4, 3
 	world.spots = spots or {}
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
+	world.starts[SgoTeam.ENEMY_TEAM] = { x = 128 + 3 * 256, z = 128 + 2 * 256 } -- cell 4, 3
 	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
 	world.unreachable, world.badSites, world.paths = {}, {}, {}
+	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000
 	world.flows = {}
@@ -510,13 +544,14 @@ function SgoTeam.load(world)
 	return world.ai.buildingstm, world.ai.builderstm
 end
 
--- LotsGM and LabsTM, with their Init done on the world as it is (after load)
+-- LotsGM, CompositionTM and LabsTM, with their Init done on the world as it is (after load)
 function SgoTeam.loadLabs(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
+	env.VFS.Include(ROOT .. "SGO/composition_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/labs_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/labs_b.lua")
-	for _, className in ipairs({ "LotsGM", "LabsTM" }) do
+	for _, className in ipairs({ "LotsGM", "CompositionTM", "LabsTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
