@@ -21,44 +21,38 @@
 
 ## Compito attuale
 
-### T55 — il debug a canali, e le correzioni di T54 (Opus 5.5, impegno high)
+### T56 — base e celle, e le correzioni di T55 (Opus 5.5, impegno high)
 
-Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. Commit per modulo. Pesi e curve **in cima ai file**. Niente timer: eventi e informazioni.
+Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. Commit per modulo. Pesi e curve **in cima ai file**, `TEMPORARY` dove serve. Niente timer per decidere (l'invecchiamento di un'informazione va bene).
 
-**Parte A — debug a canali** (note dell'utente del 6 dicembre: il disegno com'è si usa poco; il comando resta).
-1. **Canali 1–9**: il widget `luaui/Widgets/shard_help_draw.lua` si usa con **c** e poi **1–9** (lo 0 non si seleziona). Oggi SGO disegna su 11–21 (`BuildingsTM` sul 21), irraggiungibili, e `MapGM` su 1–3 sovrapposti. Nuova mappa, coerente (prima la percezione, poi le decisioni), con i numeri in **una tabella sola** (per esempio in `debug_gm.lua`) letta dai moduli al posto dei loro `CHANNEL`:
-   - 1 mappa: `MapGM` (spot, costruibile, reti: se servono più livelli, si accendono a parte ma stanno sul canale 1);
-   - 2 territorio e punti: `TerritoryAM`, `ControlAM`;
-   - 3 nemico visto: `EnemyAM`, `BlobsAM`;
-   - 4 minaccia e danno: `ThreatAM`, `DamageAM`;
-   - 5 cosa vediamo: `ScoutedAM`, `CoverAM`;
-   - 6 alleati ed eco: `AlliesAM`, `EcoAM`;
-   - 7 base: `BuildingsTM` (celle, posti);
-   - 8 **decisioni**: `TacticTM`, **disegni nuovi**: punto da difendere scelto (e i candidati con il punteggio), punto del fronte, stato dell'apertura (strada, passo), opzione scelta del turno;
-   - 9 esercito: `AttackTM`, gruppi e bersagli (se non disegna nulla, disegni minimi: gruppo, goal, bersaglio).
-2. **Comandi tutti in minuscolo** (`/luarules sgodebug …`): `sgodebug all on`, `sgodebug all off` (accende/spegne **tutto**, a prescindere dal carico); `sgodebug <1–9> on|off` (un canale intero); `sgodebug <modulo> on|off` (nome del modulo in minuscolo, come `tactictm`); `sgodebug` da solo stampa l'elenco **canale → moduli → acceso/spento**. Tolti i nomi con le maiuscole.
-3. Lo spec di `DebugGM` prova: ogni modulo che disegna ha un canale 1–9; nessun canale fuori 1–9; `all on/off`; canale; modulo; elenco.
+**Parte A — subito** (decisioni dell'utente del 7 dicembre).
+1. **Radar in base** e **torretta in base**, fuori dalla quota della difesa (nel `START` dell'apertura o subito dopo: scegli e di' dove).
+2. **Comandante, provvisorio** (`TEMPORARY`): non va più al fronte (oggi ci muore, e **se muore il comandante la partita è finita**). Finita l'apertura **si espande in ordine** e prende **tutti i mex fino al centro della mappa** (dalla nostra metà; centro = metà del cammino verso le partenze nemiche, o `ControlAM:Position`: scegli e di' quale), poi si ferma lì e torna a lavori di base. Tolti per lui i lavori `frontMex`/`frontTower` delle strade 2 e 3 (restano ai costruttori).
 
-**Parte B — correzioni di T54** (risposte dell'utente del 7 dicembre).
-4. **Statiche secondo il vantaggio** (regola dell'utente): «se sei in vantaggio non fai statiche; se ti senti in svantaggio fai statiche e scali eco». Ingresso nuovo `advantage` = forza nostra / forza nemica stimata (esercito vivo nostro, `LabsTM:ArmyMetal` o `AttackTM`, contro il metallo nemico mobile visto più quello stimato di `EnemyAM`). Entra come considerazione di `defence` (sale con lo svantaggio, bassa in vantaggio) e delle opzioni d'eco (in svantaggio l'eco sale rispetto ai lotti dell'esercito). **Il 20% della difesa è un tetto indicativo e provvisorio** (`TEMPORARY`), non un obiettivo da spendere.
-5. **Mai una LLT per mex**: un punto di difesa vale solo se la torre copre **più cose** (almeno `TOWER_SPOTS` mex nella gittata, parametro, partenza 3) o è un choke, il fronte o la base. Nei risultati: torri per punto e quanti mex copre ciascuna (T54 partita a: 11 LLT su gruppi di mex in 15 minuti).
-6. **Minimo d'aria dalla minaccia vista**: con aerei visti il minimo d'aria è la **minaccia aerea vista** (`EnemyAM`/`BlobsAM` strato A), mai sotto `AIR_SEEN_LEAST` (1 raider). Tolto il valore fisso come unica misura.
-7. **`unseen` solo con l'economia**: il fatto «base nemica non vista» accende l'aria **solo insieme** al fatto `income` (economia nemica stimata che può permettersi l'aria). Da solo non basta (T54: scattava al minuto 5 in tutte le partite).
-8. **Quote delle unità per metallo**: i rendimenti decrescenti (`returns`) e ogni quota delle unità si contano **per metallo** (già così in `returns`: verifica e uniforma i log delle quote).
-9. **Scout senza scout nel lab**: se il lab non ha candidate `scout` (corlab, leglab), il lotto `scout` usa l'**unità più conveniente dell'esercito** del lab (per esempio corak, leggob), 1 alla volta; l'utility della composizione resta (la più veloce ed economica). Nei risultati: scout fatti per team.
+**Parte B — correzioni di T55** (risposte dell'utente).
+3. **Memoria dell'esercito nemico per `advantage`**: il metallo nemico visto non sparisce quando esce dalla vista: si ricorda e **cala piano** (per esempio dimezza in `ENEMY_MEMORY_HALF`, partenza 3 minuti; è l'informazione che invecchia, non un timer che decide). Obiettivo: `advantage` credibile (T55: quasi sempre sopra 1,5, quindi quasi nessuna torre). Nei risultati `advantage` nel tempo, contro T55.
+4. **Scout di ripiego = il più economico in assoluto** dell'esercito del lab (corak, leggob), non la migliore dell'utility.
+5. **`unseen`**: se la base nemica non è vista, la soglia `AIR_INCOME` si **abbassa** (`AIR_INCOME_UNSEEN`, partenza 10 contro 15); da solo non accende.
 
-**Prove** (regola nuova dal T55: niente più SimpleAI; startscript nuovi da creare in `.ai-notes/tools/startscripts/`):
-- **FFA a 5 su Pentos** (`Pentos_v1`): 3 SGO (una per fazione), 1 STAI, 1 BARb **easy**, **30 minuti** poi stop; **le SGO mai vicine**: guarda le partenze della mappa e metti sempre un'altra AI fra due SGO (dillo nei risultati);
-- **1v1 SGO contro BARb easy** su **Eye of Horus** (`eye_of_horus_1.7.1`; prossime a rotazione: Isidis Crack, Comet Catcher, Altored Divide).
-- spec: Parte A come al punto 3; `advantage` (vantaggio → niente torri; svantaggio → torri ed eco); punto che copre meno di `TOWER_SPOTS` mex scartato; minimo d'aria = minaccia vista; `unseen` da solo non accende; scout di ripiego.
-- Riporta: canali usati in partita (elenco del comando), torri per punto e mex coperti, `advantage` nel tempo, quota della difesa, prima AA e il fatto, scout per team, quote delle unità per metallo, energia sotto 100 ed eccesso di metallo, **esito** (chi è vivo a 30 minuti; nel 1v1 vincitore o unità/metallo), ms di `TacticTM`, `Init`.
-- Nei risultati la tabella dei valori di partenza per i parametri nuovi.
+**Parte C — base e celle** (note dell'utente 1, 2, 7, 8, 9).
+6. **Celle eco piene**:
+   - celle eco adiacenti (solari, vento) **unite in un blocco solo**, con il corridoio solo attorno all'insieme;
+   - **corridoi più stretti**: `PlacesGM.CORRIDOR` **16** (utente: «16 è poco ma proviamolo; se si incastrano lo alziamo», a 24).
+   - Calcolo del coordinatore: il solare di BAR è 80×80 elmo (footprint 5 in unità da 16), per questo oggi 4 per cella (blocco 192 → 2×2). Su una cella sola 16 non aggiunge solari (224 → 2×2) né pale (4×4); il guadagno è nelle celle unite (2×2 celle: 25 solari con 32, **36 con 16**). Passaggio fra blocchi 32 elmo = un costruttore (gli angoli del solare sono aperti nella `yardmap`).
+   - Prova di trappola di `BuildingsTM` invariata; nei risultati: solari per cella e per blocco prima e dopo, costruttori bloccati.
+7. **Lab verso il centro**: orientamento con l'algoritmo di STAI (`STAI/buildingshst.lua` `GetFacing`, riga 34) al posto di `PlacesGM.FACING = 0` fisso. **La cella davanti alla porta resta vuota** (pista d'uscita), qualunque sia il lato.
+8. **Una nano per cella eco**: un posto riservato alla nano in ogni cella eco (o blocco), se non è già coperta dal raggio di una nano di un'altra cella.
+9. **Celle piene e niente posto per una nano**: si **reclama un pannello** (nella cella meno coperta) per fare posto alla nano; se succede senza motivo è un errore da scrivere nel log.
+
+**Prove** (regola dell'utente per questa fase): **una sola partita**, **FFA a 8 su DSD 8 Way** (`dsd_8_way_1.1`): **3 SGO** (arm, cor, leg), **3 BARb easy**, **2 STAI**; **le SGO mai vicine** (con 8 partenze si può: dillo nei risultati); **30 minuti** poi stop; **velocità di simulazione massima**. Startscript nuovo in `.ai-notes/tools/startscripts/`.
+- spec: radar e torretta in base; comandante che si ferma al centro; memoria che cala; scout più economico; soglia d'aria senza base vista; celle unite e corridoio; orientamento verso il centro e cella davanti alla porta vuota; posto nano per cella; reclaim.
+- Riporta: chi vince o chi è vivo a 30 minuti; pannelli per cella/blocco; orientamento dei lab; pista d'uscita libera; nano per cella; reclaim; costruttori bloccati; mex del comandante e dove si ferma; comandanti morti; `advantage` nel tempo; torri e AA; scout; energia sotto 100 ed eccesso di metallo; ms di `TacticTM` e `BuildingsTM`; `Init`.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
 ## Risultati
 
-### T55 (agente locale, 7 dicembre 2026)
+### T55 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: memoria del nemico che cala, scout più economico, soglia d'aria più bassa senza base vista, prove su DSD 8 Way: in T56)
 
 **Fatto**: parti A e B in sette commit di codice: «SGO DebugGM: …» (`debug_gm.lua` e i 12 moduli che disegnano, `map_gm.lua` compreso, con gli spec), «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, `attack_b.lua`, spec di labs e attack), «SGO TacticTM: …» (`tactic_tm.lua`, spec di tactic e builders), «SGO AttackTM: …» (disegni del canale 9), «SGO EconomyTM: …» (la riga di STATS scriveva male un rapporto infinito: errore in partita, team 3 al frame 22066, solo con STATS acceso). Questo è il commit «Handoff», con gli startscript nuovi `l_pentos_ffa5.txt` e `m_sgo_vs_barb_horus.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli. Controlli: `lx test` **3599 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0 / 0 in 38 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
 
