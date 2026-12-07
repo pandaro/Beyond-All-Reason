@@ -76,7 +76,7 @@ describe("SGO CompositionTM", function()
 			assert.same({ "armflea", 5 }, { choose("scout") })
 		end)
 
-		it("are the best of the army for a lot of scouts of a lab without scouts, one, not drawn", function()
+		it("are the cheapest of the army for a lot of scouts of a lab without scouts, one, not drawn", function()
 			local lotsgm = world.ai.lotsgm
 			local candidates = lotsgm.Candidates
 			lotsgm.Candidates = function(self, labDefId, purpose)
@@ -88,8 +88,9 @@ describe("SGO CompositionTM", function()
 			world.env.math.random = function() -- a draw would take the last of the first TOP
 				return 0.99
 			end
-			assert.same({ "armpw", 1 }, { choose("scout") }) -- the fastest and cheapest
-			assert.are.equal(5, compositiontm.recordCount)
+			assert.same({ "armpw", 1 }, { choose("scout") })
+			world.DEFS[ids.armpw].speed = 10 -- the worst scout of them: still the cheapest
+			assert.same({ "armpw", 1 }, { choose("scout") })
 		end)
 
 		it("are none for a purpose that the lab does not build", function()

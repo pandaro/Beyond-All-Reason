@@ -91,7 +91,7 @@ end
 -- what LabsTM asks
 
 --the candidates of the purpose that the lab makes, and true if they are the army for a lab without scouts (corlab and
---leglab): then the scout is the best of its army for the considerations of a scout, the fastest and cheapest, one a lot
+--leglab): then the scout is the cheapest of its army (the user), one a lot
 function CompositionTM:Candidates(labDefId, purpose)
 	local lotsgm = self.ai.lotsgm
 	local CANDIDATES = lotsgm:Candidates(labDefId, purpose)
@@ -109,6 +109,9 @@ function CompositionTM:Choose(rec, purpose)
 	if not CANDIDATES or #CANDIDATES == 0 or not CONSIDER then
 		return nil
 	end
+	if stand then
+		return self:cheapest(CANDIDATES), 1
+	end
 	local start = STATS and Spring.GetTimerMicros() or 0 ---@type any
 	local labX, _, labZ = spGetUnitPosition(rec.id)
 	if not labX then
@@ -116,13 +119,13 @@ function CompositionTM:Choose(rec, purpose)
 	end
 	self:look(labX, labZ)
 	self:score(CANDIDATES, CONSIDER)
-	local RECORD = self:draw(stand and 1 or TOP)
+	local RECORD = self:draw(TOP)
 	if not RECORD then
 		self:unreached(rec, purpose, self:reachesAny() and "hits" or "reaches")
 		return nil
 	end
 	self:unreached(rec, purpose, false)
-	local count = stand and 1 or self:CountOf(RECORD.UNIT)
+	local count = self:CountOf(RECORD.UNIT)
 	if STATS then
 		self:writeLine(
 			rec,
@@ -134,6 +137,18 @@ function CompositionTM:Choose(rec, purpose)
 		)
 	end
 	return RECORD.UNIT.defId, count
+end
+
+function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID
+	local DEFS = self.ai.armygm.DEFS
+	local best, least = nil, math.huge ---@type integer?, number
+	for _, defId in ipairs(CANDIDATES) do
+		local metal = DEFS[defId].metalCost or math.huge
+		if metal < least or metal == least and best and defId < best then
+			best, least = defId, metal
+		end
+	end
+	return best
 end
 
 --the tower of level 1 that a builder of type BUILDER makes against the threat on the layer (G or A): the best of the
