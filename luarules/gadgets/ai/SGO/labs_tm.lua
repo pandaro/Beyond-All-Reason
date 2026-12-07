@@ -1,15 +1,15 @@
---what the labs of the team make: in batches (units of one type, ordered together), the type an intent of TacticTM, or
---the queue of the opening for its lab. The next batch is asked when the second last unit of the batch comes out, so
---that a lab does not stop; a batch of one when its unit goes in. All from events: the units that go in and come out of
---the labs, the units that die, the labs themselves (LabsB). A lab waits (the WAIT of the engine) when TacticTM says so
+--what the labs of the team make: in batches (units of one purpose of LotsGM, ordered together), the purpose an intent of
+--TacticTM, or the queue of the opening for its lab. The unit and the size of a batch of the army or of the scouts are
+--of CompositionTM (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
+--asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
+--in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
+--lab waits (the WAIT of the engine) when TacticTM says so
 LabsTM = class(Module)
 
---the units of a batch of each type (scout and antiair are to be tried)
----@type table<string, integer>
-local BATCH_SIZE = { builder = 1, rez = 1, scout = 5, light = 5, medium = 3, heavy = 1, antiair = 3 }
-local PICK_RICH = 0.5 --TEMPORARY, see pick: part of the metal storage over which the team is rich
----@type table<string, boolean> the types that count as fighting
-local FIGHTING = { scout = true, light = true, medium = true, heavy = true, antiair = true }
+---@type table<string, boolean> the purposes that count as fighting
+local FIGHTING = { scout = true, army = true }
+---@type table<string, boolean> the purposes whose unit and size CompositionTM chooses
+local COMPOSED = { scout = true, army = true }
 local RETRY_FRAMES = 300 --frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 --frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
@@ -20,8 +20,8 @@ local STATS_FRAMES = 1800 --frames between two lines of STATS
 local STATS = false ---@type boolean
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetTeamResources = Spring.GetTeamResources
 local spGetFactoryCommands = Spring.GetFactoryCommands
+local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 
 function LabsTM:Name()
 	return "LabsTM"
@@ -40,12 +40,12 @@ function LabsTM:Init()
 	self:EchoDebug("LabsTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.LABS = {} ---@type table<integer, table?> lab unit ID -> its record
-	self.OF = {} ---@type table<integer, string?> unit ID -> its type, of the units of the team that have one
+	self.OF = {} ---@type table<integer, string?> unit ID -> its purpose, of the units of the team that have one
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
-	self.COUNT = {} ---@type table<string, number> the units of each type, alive or in a lab
-	self.QUEUED = {} ---@type table<string, number> the units of each type ordered, not in a lab yet
+	self.COUNT = {} ---@type table<string, number> the units of each purpose, alive or in a lab
+	self.QUEUED = {} ---@type table<string, number> the units of each purpose ordered, not in a lab yet
 	--the kinds: the mobility and the level of a unit (kindOfDef), for the builders that a lab wants
-	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a type
+	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a purpose
 	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
 	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
 	--for STATS: what the labs did
@@ -65,9 +65,9 @@ function LabsTM:Init()
 		stallMax = 0,
 		waits = 0,
 	}
-	for _, TYPE in ipairs(LotsGM.TYPES) do
-		self.COUNT[TYPE.name], self.QUEUED[TYPE.name] = 0, 0
-		self.ORDERED[TYPE.name], self.OUT[TYPE.name] = 0, 0
+	for _, purpose in ipairs(LotsGM.PURPOSES) do
+		self.COUNT[purpose], self.QUEUED[purpose] = 0, 0
+		self.ORDERED[purpose], self.OUT[purpose] = 0, 0
 	end
 	self:seed()
 	self:EchoDebug("LabsTM STOP")
@@ -77,20 +77,20 @@ function LabsTM:seed() --the units of the team that are there when the AI starts
 	local lotsgm = self.ai.lotsgm
 	for _, unitID in ipairs(Spring.GetTeamUnits(self.teamId) or {}) do
 		local defId = Spring.GetUnitDefID(unitID)
-		local typeName = lotsgm:TypeOf(defId)
-		if typeName then
-			self:count(unitID, defId, typeName, 1)
+		local purpose = lotsgm:PurposeOf(defId)
+		if purpose then
+			self:count(unitID, defId, purpose, 1)
 		end
 	end
 end
 
---the unit of the type is there (change 1) or not any more (-1): its type and its kind
-function LabsTM:count(unitID, defId, typeName, change)
+--the unit of the purpose is there (change 1) or not any more (-1): its purpose and its kind
+function LabsTM:count(unitID, defId, purpose, change)
 	local kind = change > 0 and self:kindOfDef(defId) or self.KIND_OF[unitID]
-	self.OF[unitID] = change > 0 and typeName or nil
+	self.OF[unitID] = change > 0 and purpose or nil
 	self.KIND_OF[unitID] = change > 0 and kind or nil
-	self.COUNT[typeName] = self.COUNT[typeName] + change
-	local KINDS = typeName == "builder" and self.BUILDERS or FIGHTING[typeName] and self.FIGHTERS
+	self.COUNT[purpose] = self.COUNT[purpose] + change
+	local KINDS = purpose == "builder" and self.BUILDERS or FIGHTING[purpose] and self.FIGHTERS
 	if KINDS and kind then
 		KINDS[kind] = (KINDS[kind] or 0) + change
 	end
@@ -111,12 +111,12 @@ function LabsTM:kindOfDef(defId)
 	return NAMES[level], level
 end
 
-function LabsTM:Alive(typeName) --the units of the type, alive or in a lab
-	return self.COUNT[typeName] or 0
+function LabsTM:Alive(purpose) --the units of the purpose, alive or in a lab
+	return self.COUNT[purpose] or 0
 end
 
-function LabsTM:Queued(typeName) --the units of the type ordered, not in a lab yet
-	return self.QUEUED[typeName] or 0
+function LabsTM:Queued(purpose) --the units of the purpose ordered, not in a lab yet
+	return self.QUEUED[purpose] or 0
 end
 
 function LabsTM:Labs() --lab unit ID -> its record (ready: built): do not change them
@@ -146,6 +146,25 @@ function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, an
 		end
 	end
 	return count
+end
+
+--energy a second that the labs that are ready and build nothing now would ask when they build: the unit of their first
+--batch, else the cheapest builder they make
+function LabsTM:IdleDrain()
+	local DEFS = self.ai.armygm.DEFS ---@type table<integer, table>
+	local drain = 0 ---@type number
+	for _, rec in pairs(self.LABS) do
+		if rec.ready and not spGetUnitIsBuilding(rec.id) then
+			local BATCH = rec.BATCHES[1]
+			local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, "builder")
+			local defId = BATCH and BATCH.defId or CANDIDATES and CANDIDATES[1]
+			local UNIT = defId and DEFS[defId] ---@type table?
+			if UNIT and UNIT.buildTime > 0 then
+				drain = drain + UNIT.energyCost * rec.UNIT.buildSpeed / UNIT.buildTime
+			end
+		end
+	end
+	return drain
 end
 
 --the labs that had nothing to ask try again now and then: the intents of TacticTM change. And they wait or not
@@ -203,6 +222,9 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		waits = false, --the head of its queue was a WAIT, when last looked at
 		waitFrom = nil, --a WAIT on its way: what waits was when it was sent
 		waitFrame = 0, --when
+		chosen = nil, --the purpose of the unit that Accept chose, for the batch asked next
+		chosenDefId = nil,
+		chosenCount = nil,
 		who = "lab:" .. behaviour.id, --for the lines of TacticTM
 	}
 end
@@ -222,6 +244,7 @@ function LabsTM:Remove(behaviour) --dead: what was in its queue is gone
 		self:clear(rec)
 		self.LABS[rec.id] = nil
 		self.ai.tactictm:Release(rec)
+		self.ai.compositiontm:LabGone(rec)
 	end
 end
 
@@ -259,8 +282,8 @@ function LabsTM:clear(rec) --no batch in the lab
 	end
 end
 
---the type of the next batch of the lab, nil if there is none to ask, and its size if it is not the one of BATCH_SIZE: of
---the queue of the opening, else the intent that TacticTM picks for it
+--the purpose of the next batch of the lab, nil if there is none to ask, and its size if the opening gives it: of the
+--queue of the opening, else the intent that TacticTM picks for it
 function LabsTM:nextBatch(rec)
 	local tactictm = self.ai.tactictm
 	local BATCH = tactictm:OpeningBatch(rec, self)
@@ -271,32 +294,43 @@ function LabsTM:nextBatch(rec)
 	return INTENT and INTENT.type, nil
 end
 
---the lab takes a batch (an intent of TacticTM, or of the opening) if it makes its type: true if so
+--the lab takes a batch (an intent of TacticTM, or of the opening) if it makes its purpose, and for the army and the
+--scouts if CompositionTM finds a unit: true if so. The choice is kept for the batch that is asked next
 function LabsTM:Accept(INTENT, rec)
-	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, INTENT.type)
-	return CANDIDATES ~= nil and #CANDIDATES > 0
+	local purpose = INTENT.type
+	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
+	if not CANDIDATES or #CANDIDATES == 0 then
+		return false
+	elseif not COMPOSED[purpose] then
+		return true
+	end
+	local defId, count = self.ai.compositiontm:Choose(rec, purpose)
+	rec.chosen, rec.chosenDefId, rec.chosenCount = defId and purpose, defId, count
+	return defId ~= nil
 end
 
---TEMPORARY, until the ideas for the choice of a unit (not hp, speed, range or damage): of what the lab builds of the type,
---the most expensive if the team has metal over PICK_RICH of its storage, else the cheapest. The unit def ID, nil if the
---lab builds none of the type
-function LabsTM:pick(rec, typeName)
-	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, typeName)
-	if not CANDIDATES or #CANDIDATES == 0 then
-		return nil
+--the unit def ID of a batch of the purpose for the lab and its size; nil if there is none: the choice of Accept, else of
+--CompositionTM; the cheapest builder or rez, one
+function LabsTM:unitOf(rec, purpose)
+	if not COMPOSED[purpose] then
+		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
+		return CANDIDATES and CANDIDATES[1], 1
+	elseif rec.chosen == purpose then
+		return rec.chosenDefId, rec.chosenCount
 	end
-	local metal, storage = spGetTeamResources(self.teamId, "metal")
-	if metal > PICK_RICH * storage then
-		return CANDIDATES[#CANDIDATES]
-	end
-	return CANDIDATES[1]
+	return self.ai.compositiontm:Choose(rec, purpose)
 end
 
 --ask the next batch of the lab and order it; false, and the lab is expected to stop, if there is none
 function LabsTM:ask(rec)
+	rec.chosen = nil
 	local typeName, size = self:nextBatch(rec)
-	size = size or typeName and BATCH_SIZE[typeName]
-	local defId = typeName and self:pick(rec, typeName)
+	local defId, count = nil, nil ---@type integer?, integer?
+	if typeName then
+		defId, count = self:unitOf(rec, typeName)
+	end
+	rec.chosen = nil
+	size = size or count
 	if not typeName or not defId or not size then
 		if not rec.nothing then
 			rec.nothing = true
@@ -350,9 +384,9 @@ function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		return
 	end
 	local unitID = unit:ID()
-	local typeName = self.ai.lotsgm:TypeOf(unitDefId)
-	if typeName then
-		self:count(unitID, unitDefId, typeName, 1)
+	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
+	if purpose then
+		self:count(unitID, unitDefId, purpose, 1)
 	end
 	local rec = builderId and self.LABS[builderId]
 	if rec then
@@ -403,16 +437,16 @@ end
 
 function LabsTM:UnitDead(unit)
 	local unitID = unit:ID()
-	local typeName = self.OF[unitID]
-	if typeName then
-		self:count(unitID, nil, typeName, -1)
+	local purpose = self.OF[unitID]
+	if purpose then
+		self:count(unitID, nil, purpose, -1)
 	end
 	local batch = self.MADE[unitID] --dead in a lab: it counts as out
 	if batch then
 		self.MADE[unitID] = nil
 		self:left(batch)
 	end
-	if typeName then
+	if purpose then
 		self:retry()
 	end
 	self:tick()
@@ -456,10 +490,10 @@ function LabsTM:tick()
 	end
 end
 
-function LabsTM:perType(VALUES) --"builder=1 rez=0 ...", the types in order
+function LabsTM:perType(VALUES) --"builder=1,rez=0,...", the purposes in order
 	local parts = {}
-	for _, TYPE in ipairs(LotsGM.TYPES) do
-		parts[#parts + 1] = TYPE.name .. "=" .. (VALUES[TYPE.name] or 0)
+	for _, purpose in ipairs(LotsGM.PURPOSES) do
+		parts[#parts + 1] = purpose .. "=" .. (VALUES[purpose] or 0)
 	end
 	return table.concat(parts, ",")
 end

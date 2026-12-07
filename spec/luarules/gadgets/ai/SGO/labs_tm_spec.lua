@@ -35,6 +35,9 @@ describe("SGO LabsTM and LabsB", function()
 		world = SgoTeam.new({})
 		ids = world.ids
 		nextID = 1000
+		world.env.math.random = function() -- CompositionTM draws the best
+			return 0
+		end
 		SgoTeam.load(world)
 		labstm = SgoTeam.loadLabs(world)
 		newLab()
@@ -73,12 +76,12 @@ describe("SGO LabsTM and LabsB", function()
 		return nextID
 	end
 
-	-- TacticTM picks the first of the types that the lab accepts, as Pick does without its scores
+	-- TacticTM picks the first of the purposes that the lab accepts, as Pick does without its scores
 	local function wants(...)
-		local TYPES = { ... }
+		local PURPOSES = { ... }
 		world.ai.tactictm.Pick = function(_, who, _, executor)
-			for _, typeName in ipairs(TYPES) do
-				local INTENT = { type = typeName }
+			for _, purpose in ipairs(PURPOSES) do
+				local INTENT = { type = purpose }
 				if executor:Accept(INTENT, who) then
 					return INTENT
 				end
@@ -231,7 +234,7 @@ describe("SGO LabsTM and LabsB", function()
 	describe("a batch of more than one unit", function()
 		before_each(function()
 			labstm.nextBatch = function()
-				return "light"
+				return "army"
 			end
 			finishLab()
 		end)
@@ -263,18 +266,18 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(2, #batches())
 		end)
 
-		it("is the batch of its type: the size of BATCH, and the unit that the lab builds", function()
-			labstm.nextBatch = function()
-				return "medium"
+		it("is the unit that CompositionTM chooses, as many as it says", function()
+			world.ai.compositiontm.Choose = function(_, rec, purpose)
+				return rec.id == LAB_ID and purpose == "army" and ids.armrock or nil, 2
 			end
 			for _ = 1, 4 do
 				produce("armpw", true)
 			end
 			assert.are.equal(2, #batches())
-			assert.are.same({ -ids.armrock, -ids.armrock, -ids.armrock }, batches()[2])
+			assert.are.same({ -ids.armrock, -ids.armrock }, batches()[2])
 		end)
 
-		it("asks nothing for a type that the lab does not build", function()
+		it("asks nothing for a purpose that the lab does not build", function()
 			labstm.nextBatch = function()
 				return "nada"
 			end
@@ -299,36 +302,45 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(1, #labstm.LABS[LAB_ID].BATCHES)
 			produce("armpw")
 			assert.are.equal(1, labstm.LABS[LAB_ID].BATCHES[1].entered)
-			assert.are.equal(4, labstm.QUEUED.light)
+			assert.are.equal(4, labstm.QUEUED.army)
 		end)
 	end)
 
 	describe("the unit that is asked", function()
-		it(
-			"is the most expensive of the type with the metal over half of the storage, the cheapest otherwise",
-			function()
-				finishLab()
-				local rec = labstm.LABS[LAB_ID]
-				world.metal = 501
-				assert.are.equal(ids.armham, labstm:pick(rec, "medium"))
-				world.metal = 500
-				assert.are.equal(ids.armrock, labstm:pick(rec, "medium"))
-				world.metal = 0
-				assert.are.equal(ids.armrock, labstm:pick(rec, "medium"))
-			end
-		)
-
-		it("is the only one of a type that has one", function()
+		it("is the cheapest builder of the lab, one, for a batch of builders", function()
 			finishLab()
-			world.metal = 1000
-			assert.are.equal(ids.armpw, labstm:pick(labstm.LABS[LAB_ID], "light"))
-			world.metal = 0
-			assert.are.equal(ids.armpw, labstm:pick(labstm.LABS[LAB_ID], "light"))
+			assert.same({ ids.armck, 1 }, { labstm:unitOf(labstm.LABS[LAB_ID], "builder") })
 		end)
 
-		it("is none of a type that the lab does not build", function()
+		it("is the choice of CompositionTM when the lab accepted the batch, without a second choice", function()
 			finishLab()
-			assert.is_nil(labstm:pick(labstm.LABS[LAB_ID], "nada"))
+			local rec, choices = labstm.LABS[LAB_ID], 0
+			world.ai.compositiontm.Choose = function()
+				choices = choices + 1
+				return ids.armwar, 1
+			end
+			assert.is_true(labstm:Accept({ type = "army" }, rec))
+			assert.same({ ids.armwar, 1 }, { labstm:unitOf(rec, "army") })
+			assert.are.equal(1, choices)
+		end)
+
+		it("is none of a purpose that the lab does not build, or whose units reach nothing", function()
+			finishLab()
+			local rec = labstm.LABS[LAB_ID]
+			assert.is_nil(labstm:unitOf(rec, "nada"))
+			assert.is_false(labstm:Accept({ type = "nada" }, rec))
+			world.unreachable["896 640"] = true -- the start of the enemy, the only target
+			assert.is_false(labstm:Accept({ type = "army" }, rec))
+		end)
+	end)
+
+	describe("the energy that the labs ask when they build", function()
+		it("is the one of the unit of their first batch, for the ones that build nothing now", function()
+			assert.are.equal(0, labstm:IdleDrain()) -- not ready
+			finishLab()
+			assert.are.equal(1600 * 100 / 3200, labstm:IdleDrain()) -- armck, by the build power of armlab
+			world.units[LAB_ID].building = 1001
+			assert.are.equal(0, labstm:IdleDrain())
 		end)
 	end)
 
@@ -383,7 +395,7 @@ describe("SGO LabsTM and LabsB", function()
 
 		it("leaves the units that were in it to count as out, and asks nothing more", function()
 			labstm.nextBatch = function()
-				return "light"
+				return "army"
 			end
 			finishLab()
 			local first = produce("armpw")
@@ -391,7 +403,7 @@ describe("SGO LabsTM and LabsB", function()
 			local count = #batches()
 			SgoTeam.dead(world, first)
 			assert.are.equal(count, #batches())
-			assert.are.equal(0, labstm.QUEUED.light)
+			assert.are.equal(0, labstm.QUEUED.army)
 		end)
 
 		it("ignores the events of a lab that it does not know", function()
@@ -424,7 +436,7 @@ describe("SGO LabsTM and LabsB", function()
 
 		it("is none when the next batch is asked before the lab runs out", function()
 			labstm.nextBatch = function()
-				return "light"
+				return "army"
 			end
 			finishLab()
 			for _ = 1, 10 do
@@ -510,6 +522,9 @@ describe("SGO LabsTM and LabsB", function()
 		it("is the batches of LAB_QUEUE in order, with their sizes, then the intents of TacticTM", function()
 			world = SgoTeam.new({})
 			world.opening = true
+			world.env.math.random = function()
+				return 0
+			end
 			ids = world.ids
 			SgoTeam.load(world)
 			labstm = SgoTeam.loadLabs(world)
@@ -530,14 +545,13 @@ describe("SGO LabsTM and LabsB", function()
 	end)
 
 	describe("the stats", function()
-		it("are a line with what was asked, what came out and what is alive, for every type", function()
+		it("are a line with what was asked, what came out and what is alive, for every purpose", function()
 			finishLab()
 			produce("armck", true)
 			world.frame = 1800
 			labstm:writeStats(1800)
 			assert.matches(
-				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=1,rez=0,scout=0,light=1,medium=0,heavy=0,antiair=0"
-					.. " out=builder=1,rez=0",
+				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=1,rez=0,scout=0,army=1" .. " out=builder=1,rez=0",
 				world.echoes[1]
 			)
 			assert.matches("out=builder=1,rez=0", world.echoes[1])
@@ -572,14 +586,19 @@ describe("SGO LabsTM and LabsB", function()
 			builders(5) -- only builders spent: the army is under its share
 			local asked = typesAsked()
 			assert.are.equal(-ids.armpw, asked[#asked])
-			assert.are.equal("batch:light", world.ai.tactictm.CHOSEN[labstm.LABS[LAB_ID]].name)
+			assert.are.equal("batch:army", world.ai.tactictm.CHOSEN[labstm.LABS[LAB_ID]].name)
 		end)
 
-		it("are lots of the most expensive unit of the type when the team is rich", function()
-			world.metal = 600
-			wants("medium")
+		it("are nothing for a lab whose army reaches no target, with the line of CompositionTM", function()
+			world.unreachable["896 640"] = true -- the start of the enemy, the only target
+			wants("army")
 			finishLab()
-			assert.are.equal(-ids.armham, typesAsked()[1])
+			assert.are.equal(0, #batches())
+			assert.are.equal(
+				1,
+				#lines("%[SGO composition%] team=1 lab=600 name=armlab frame=0 purpose=army none reaches")
+			)
+			assert.are.equal(1, #lines("%[SGO lab%] team=1 unit=600 name=armlab frame=0 nothing to ask %(wants %-%)"))
 		end)
 
 		it(
@@ -611,7 +630,7 @@ describe("SGO LabsTM and LabsB", function()
 			wants()
 			finishLab()
 			assert.are.equal(0, #batches())
-			wants("light")
+			wants("army")
 			labstm:Update() -- too soon
 			assert.are.equal(0, #batches())
 			world.frame = 300
