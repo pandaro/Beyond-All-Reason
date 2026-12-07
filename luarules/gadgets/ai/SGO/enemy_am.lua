@@ -11,7 +11,8 @@ local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go n
 local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
 --TEMPORARY, the user: an enemy of the army that leaves the los and the radar is not forgotten at once: its metal is
 --remembered, and halves every ENEMY_MEMORY_HALF frames (the information gets old, it decides nothing), until it is
---seen again, dies, or is under MEMORY_LEAST
+--seen again, dies, or is under MEMORY_LEAST. Only the ones that left in our territory or a contested one (TerritoryAM,
+--in their layer at the last turn): in a free for all the others fight elsewhere
 local ENEMY_MEMORY_HALF = 5400
 local MEMORY_LEAST = 1 --metal
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
@@ -103,7 +104,7 @@ function EnemyAM:drop(unitID, remember)
 	if not ENEMY then
 		return
 	end
-	if remember and ENEMY.army > 0 then
+	if remember and ENEMY.army > 0 and self:inOurTerritory(ENEMY) then
 		self.MEMORY_METAL[unitID], self.MEMORY_FRAME[unitID] = ENEMY.army, self.game:Frame()
 	end
 	self:dropUnknownStatic(ENEMY)
@@ -113,6 +114,14 @@ function EnemyAM:drop(unitID, remember)
 	LAST.place = ENEMY.place
 	LIST[#LIST] = nil
 	self.ENEMIES[unitID] = nil
+end
+
+function EnemyAM:inOurTerritory(ENEMY) --where it was at the last turn
+	if not (ENEMY.INDEX and ENEMY.layer) then
+		return false
+	end
+	local state = self.ai.territoryam:TerritoryAt(ENEMY.layer, ENEMY.INDEX)
+	return state == "ours" or state == "contested"
 end
 
 function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)

@@ -233,6 +233,9 @@ local function newAlly(world)
 				end
 				world.changed[#world.changed + 1] = changed
 			end,
+			TerritoryAt = function(_, class, i) -- world.territories ("class i" -> the state), else ours
+				return world.territories[class .. " " .. i] or "ours"
+			end,
 		},
 		threatam = newRecorder(world, { "AddStatic", "RemoveStatic" }),
 		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
@@ -275,6 +278,7 @@ end
 function SgoAlly.new(file, className, sideX, sideZ)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
 	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
+	world.territories = {}
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false

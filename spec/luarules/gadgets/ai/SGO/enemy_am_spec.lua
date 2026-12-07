@@ -437,6 +437,27 @@ describe("SGO EnemyAM", function()
 			assert.are.equal(0, enemyam:RememberedMetal())
 		end)
 
+		it("remembers only the army that left in our territory or a contested one", function()
+			world.territories["G " .. LAND] = "enemy"
+			seen(10, "tank", LAND)
+			enemyam:Update()
+			see("UnitLeftLos", 10)
+			enemyam:Update()
+			assert.same({ 0, 0 }, { enemyam:ArmyMetal(), enemyam:RememberedMetal() })
+			world.territories["G " .. LAND] = "neutral"
+			seen(10, "tank", LAND)
+			enemyam:Update()
+			see("UnitLeftLos", 10)
+			enemyam:Update()
+			assert.are.equal(0, enemyam:RememberedMetal())
+			world.territories["G " .. LAND] = "contested"
+			seen(10, "tank", LAND)
+			enemyam:Update()
+			see("UnitLeftLos", 10)
+			enemyam:Update()
+			assert.are.equal(100, enemyam:RememberedMetal())
+		end)
+
 		it(
 			"remembers a dot of the radar that moved at the guess of its last turn, and forgets what is too old",
 			function()
