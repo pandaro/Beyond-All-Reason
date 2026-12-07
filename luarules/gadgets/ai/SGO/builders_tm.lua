@@ -10,8 +10,9 @@ BuildersTM = class(Module)
 local LAB_NANOS = 1 --nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
 local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
---buildpower, defence) to a builder within them, if there is one: else the walk back takes minutes
+--buildpower) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500
+local COMMANDER_FRONT = 1500 --elmos from the front point within which the commander is at the front: it defends too
 local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -154,6 +155,28 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 	if event then
 		self:OpeningChanged()
 	end
+end
+
+function BuildersTM:Commander() --the BuildersB of the commander, nil if none
+	for _, builder in ipairs(self.LIST) do
+		if builder.isCommander then
+			return builder
+		end
+	end
+end
+
+--a builder of ours goes to make a tower whose range on the layer reaches x, z (the tower is not there yet)
+function BuildersTM:Planned(layer, x, z)
+	local DEFS = self.ai.armygm.DEFS
+	for _, builder in ipairs(self.LIST) do
+		if builder.job == "defence" and not builder.buildingID then
+			local range = DEFS[builder.defID].RANGE[layer]
+			if range > 0 and (builder.x - x) ^ 2 + (builder.z - z) ^ 2 <= range * range then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function BuildersTM:Doing(job) --the builders on the job of the opening
@@ -366,7 +389,7 @@ end
 
 --the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
 --from the base, the extractors and the radars only, if a builder is near the base
-local FAR_JOBS = { mex = true, radar = true } ---@type table<string, boolean>
+local FAR_JOBS = { mex = true, radar = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local INTENTS, count = self.ai.tactictm:Intents()
 	local far = self:farFromBase(builder)
@@ -409,8 +432,8 @@ end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
 --for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator of EconomyTM;
---storage, mstorage, converter: near the middle of the base; defence: a light laser tower in the base, on the side of the
---threat; radar: near the extractor or point out of radar closest to the builder
+--storage, mstorage, converter: near the middle of the base; defence: a tower for the point of TacticTM; radar: near the
+--extractor or point out of radar closest to the builder
 function BuildersTM:tryIntent(builder, INTENT)
 	local job = INTENT.job
 	if job == "mex" then
@@ -419,17 +442,16 @@ function BuildersTM:tryIntent(builder, INTENT)
 		return self:tryBuildpower(builder, INTENT)
 	elseif job == "energy" then
 		return self:tryEnergy(builder, INTENT)
+	elseif job == "defence" then
+		return self:tryDefence(builder, INTENT)
 	end
-	local kind = job == "defence" and "llt" or job
-	local defID = self.DEFS[kind]
+	local defID = self.DEFS[job]
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
-	elseif kind == "llt" then
-		return self:tryDefence(builder, defID)
-	elseif kind == "radar" then
+	elseif job == "radar" then
 		return self:tryRadar(builder)
 	end
-	return self:tryNear(builder, kind, "mix", defID)
+	return self:tryNear(builder, job, "mix", defID)
 end
 
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
@@ -507,21 +529,79 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 	return false
 end
 
---a light laser tower in a cell of the role mix, on the free place closest to the most threat on the base (TacticTM)
-function BuildersTM:tryDefence(builder, defID)
-	local x, z = self.ai.tactictm:ThreatPosition()
-	if not x then
-		x, z = self.ai.buildingstm:BaseCentre()
-	end
-	if not x or not z then
+--a tower for the point of TacticTM (DefenceTarget), the one of CompositionTM against its layer: by the free builder
+--closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
+--mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out for a while
+function BuildersTM:tryDefence(builder, INTENT)
+	local tactictm, compositiontm = self.ai.tactictm, self.ai.compositiontm
+	local TARGET = tactictm:DefenceTarget()
+	if not TARGET or not compositiontm or self:towersUnderWay() >= (INTENT.pending or math.huge) then
 		return false
 	end
-	local key, placeX, placeZ = self.ai.buildingstm:PlaceNear("mix", defID, builder.id, builder.UNIT, x, z)
+	local defID, RECORD = compositiontm:ChooseTower(builder.UNIT, TARGET.layer)
+	local distance = defID and self:closestFree(builder, defID, TARGET.x, TARGET.z)
+	if not distance then
+		return false
+	end
+	local buildingstm = self.ai.buildingstm
+	local role = TARGET.kind == "base" and "mix" or "outpost"
+	local key, x, z = buildingstm:PlaceNear(role, defID, builder.id, builder.UNIT, TARGET.x, TARGET.z)
+	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
+	if key and (x - TARGET.x) ^ 2 + (z - TARGET.z) ^ 2 > range * range then
+		buildingstm:Release(key, builder.id)
+		key = nil
+	end
 	if not key then
+		tactictm:DefenceFailed(TARGET)
 		return false
 	end
-	builder:Build("llt", key, defID, placeX, placeZ)
+	tactictm:DefenceLine(builder, defID, RECORD, TARGET, distance)
+	builder:Build("defence", key, defID, x, z)
+	tactictm:DefenceTaken()
 	return true
+end
+
+function BuildersTM:towersUnderWay() --the towers of ours not finished, and the ones that builders go to make
+	local count = 0
+	for unitID in pairs(self.CONSTRUCTIONS) do
+		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID)] ---@type table?
+		count = count + ((UNIT and UNIT.category == "turret") and 1 or 0)
+	end
+	for _, builder in ipairs(self.LIST) do
+		count = count + ((builder.job == "defence" and not builder.buildingID) and 1 or 0)
+	end
+	return count
+end
+
+--the distance of the builder to x, z if it is the free builder closest to it that makes defID and reaches it, nil if
+--not: a free builder waits, helps, or is the one that looks for a job; the commander only at the front
+function BuildersTM:closestFree(builder, defID, x, z)
+	local least, best = math.huge, nil ---@type number, table?
+	for _, other in ipairs(self.LIST) do
+		local free = other == builder or other.ready and (other.waiting or other.helping)
+		if free and self:mayDefend(other, defID, x, z) then
+			local otherX, _, otherZ = spGetUnitPosition(other.id)
+			local distance = otherX and (otherX - x) ^ 2 + (otherZ - z) ^ 2 or math.huge
+			if distance < least or distance == least and best and other.id < best.id then
+				least, best = distance, other
+			end
+		end
+	end
+	return best == builder and math.sqrt(least) or nil
+end
+
+function BuildersTM:mayDefend(builder, defID, x, z)
+	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	if not builderX or not self:builds(builder, defID) then
+		return false
+	elseif builder.isCommander then
+		local frontX, frontZ = self.ai.tactictm:FrontPoint()
+		local reach = COMMANDER_FRONT * COMMANDER_FRONT
+		if not frontX or (builderX - frontX) ^ 2 + (builderZ - frontZ) ^ 2 > reach then
+			return false
+		end
+	end
+	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
 end
 
 function BuildersTM:labPosition() --x, z of a lab of ours, finished or under way; nil if none

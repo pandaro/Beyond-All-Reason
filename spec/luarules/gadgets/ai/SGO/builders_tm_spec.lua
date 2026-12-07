@@ -191,21 +191,89 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("mix", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 		end)
 
-		it("make a light laser tower in a cell of the role mix, on the side of the threat on the base", function()
-			local POINTS = { { POS = { x = 900, z = 400 }, threat = 300, territory = "ours" } }
-			world.ai.controlam = {
-				Points = function()
-					return POINTS
-				end,
-			}
-			spotsTaken()
-			needsAt(0)
-			builder:OwnerBuilt()
-			assert.are.equal(-ids.armllt, (orderOf(20)))
-			assert.are.equal("defence", builder.need)
-			local i = math.floor(builder.key / 256)
-			assert.are.equal("mix", buildingstm.OPEN:Get(i).role)
-			assert.are.equal(cell(4, 2), i) -- of the cells around the start, the one of the point
+		describe("of defence", function()
+			local POINT_X, POINT_Z = 1000, 700
+
+			-- a group of extractors of ours at 1000, 700, with the threat of a raider at least (armpw, 54): the
+			-- defence the first intent; CompositionTM chooses the tower
+			before_each(function()
+				SgoTeam.loadLabs(world)
+				local i = world.grid:RawPosToIndex(POINT_X, POINT_Z)
+				world.points[1] = {
+					kind = "group",
+					POS = { x = POINT_X, z = POINT_Z },
+					INDEX = i,
+					threat = 0,
+					territory = "ours",
+					COUNT = { ours = 1 },
+					SCORES = { bot = { position = 0.5 } }, -- not on the frontier: no front point
+				}
+				world.resources[i] = 1
+				world.flows.metal.income = 5 -- under the one of the nano turrets
+				spotsTaken()
+				energyFine()
+			end)
+
+			it(
+				"make the tower of CompositionTM for the best point, in a cell of the role outpost, in range of it",
+				function()
+					builder:OwnerBuilt()
+					assert.are.equal(-ids.armllt, (orderOf(20)))
+					assert.are.equal("defence", builder.need)
+					assert.are.equal("outpost", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
+					assert.is_true((builder.x - POINT_X) ^ 2 + (builder.z - POINT_Z) ^ 2 <= 430 * 430)
+				end
+			)
+
+			it("make no second tower while one is under way, or for a point that a tower covers", function()
+				builder:OwnerBuilt()
+				SgoTeam.place(world, 21, "armck", cell(4, 3))
+				local other = SgoTeam.behaviour(world, 21)
+				other:OwnerBuilt()
+				assert.are_not.equal("defence", other.need)
+				assert.is_true(world.ai.tactictm:Covered("G", POINT_X, POINT_Z))
+				assert.is_false(world.ai.tactictm:Covered("A", POINT_X, POINT_Z))
+			end)
+
+			it("are made by the free builder closest to the point: the others take another intent", function()
+				SgoTeam.place(world, 21, "armck", cell(4, 3), 1000, 650)
+				local close = SgoTeam.behaviour(world, 21)
+				close.ready, close.waiting = true, true
+				builder:OwnerBuilt()
+				assert.are_not.equal("defence", builder.need)
+				world.ai.builderstm:Update()
+				assert.are.equal("defence", close.need)
+			end)
+
+			it("are not made by the commander away from the front, even if it is the closest", function()
+				world.units[10].x, world.units[10].z = 1000, 650
+				commander.ready, commander.waiting = true, true
+				builder:OwnerBuilt()
+				assert.are.equal("defence", builder.need)
+			end)
+
+			it("are made by the commander at the front, if it is the closest", function()
+				world.units[10].x, world.units[10].z = 1000, 650
+				commander.ready, commander.waiting = true, true
+				world.ai.tactictm.OPENING.frontX, world.ai.tactictm.OPENING.frontZ = 900, 700
+				builder:OwnerBuilt()
+				assert.are_not.equal("defence", builder.need)
+				world.ai.builderstm:Update()
+				assert.are.equal("defence", commander.need)
+			end)
+
+			it("make the antiair tower for the air, where the ground is covered", function()
+				world.ai.enemyam.AirSeen = function()
+					return 10, "plane:armfig"
+				end
+				world.ai.tactictm.TOWERS[500] = { UNIT = world.DEFS[ids.armllt], x = POINT_X, z = POINT_Z + 50 }
+				SgoTeam.place(world, 501, "armrad", cell(2, 2)) -- a radar that covers all: the defence is the first intent
+				world.ai.tactictm.RADARS[501] = 5000
+				world.ai.tactictm:DefenceTaken()
+				needsAt(1)
+				builder:OwnerBuilt()
+				assert.are.equal(-ids.armrl, (orderOf(20)))
+			end)
 		end)
 
 		describe("of buildpower", function()
