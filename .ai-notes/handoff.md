@@ -52,6 +52,76 @@ Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. C
 
 ## Risultati
 
+### T56 (agente locale, 7 dicembre 2026)
+
+**Fatto**: parti A, B e C in cinque commit di codice: «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO BuildingsTM: …» (`places_gm.lua`, `buildings_tm.lua`, `army_gm.lua`, `builders_b.lua`, `labs_b.lua`, spec di buildings e labs), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO BuildersTM: …» (`builders_tm.lua`, spec); questo è il commit «Handoff», con lo startscript nuovo `n_dsd8_ffa8.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli (acceso solo per la partita, con una sonda temporanea delle celle in `BuildingsTM`, tolta). Controlli: `lx test` **3618 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 757 ok; `.emmyrc.json` ripristinato; StyLua ok (17 file); `luacheck` 0 / 0 in 17 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Radar e torretta in base** (A1): **subito dopo `START`**, nel passo `nano` di ogni strada, al costruttore che fa già la LLT (strada 1 il comandante, strade 2 e 3 `builder1`): lavori `baseRadar` e `llt`, il radar prima. Sono fuori dalla quota della difesa (`TacticTM:OpeningBuilt` li segna, `UnitBuilt` non li conta in `spentDefence`). In partita: radar e torretta di base fatti da tutte e tre le SGO fra i frame 6144 e 7510.
+- **Comandante** (A2, `TEMPORARY`): finita l'apertura prende i mex liberi della nostra metà, il più vicino prima (`need = "half"`), poi lavora in base (`intentJob` senza mex) e lo scrive una volta (`[SGO commander] … home at x,z`, con STATS). Nelle strade 2 e 3 i lavori `frontMex`/`frontTower`/`frontRadar` sono solo dei costruttori; per il comandante anche `tryRadar`, `mayDefend` e l'aiuto restano nella nostra metà.
+  - **Metà della mappa**: avevo scelto `ControlAM:Ratio ≤ 1` (cammino dalla nostra base contro quello dalla base nemica). **La partita ha mostrato che in FFA è sbagliato**: `ControlAM` ha **una sola** base nemica (quella di `BlobsAM` appena si vede un edificio), quindi «la nostra metà» era la metà contro un solo nemico. Il comandante cor (team 0) è andato a fare mex a 1872,4000, vicino alla base di leg (team 2), ed è morto lì al minuto ~16; quello di leg ha preso mex più vicini alle partenze di BARb (team 6) e STAI (team 4). **Corretto dopo la partita**: un punto è nostro se è più vicino alla nostra partenza che a quella di **ogni** nemico, vivo o morto (in linea d'aria, pari = del nemico). Spec nuovo: un secondo nemico più vicino al mex blocca il comandante anche quando `ControlAM` dice «nostro» (fallisce con il codice di prima). **Questa correzione non è provata in partita** (regola di una partita sola).
+- **Memoria del nemico** (B3): `EnemyAM` ricorda il metallo di un'unità mobile armata uscita dalla vista o dal radar e lo dimezza ogni `ENEMY_MEMORY_HALF` = 5400 frame (3 minuti, `TEMPORARY`); sotto 1 metallo la dimentica; la dimentica anche quando torna in vista o muore. `advantage` usa `ArmyMetal() + RememberedMetal()`.
+- **Scout di ripiego** (B4): la più economica dell'esercito del lab (metallo, a parità l'ID più basso), 1 a lotto.
+- **`unseen`** (B5): `AIR_INCOME_UNSEEN` = 10. Reddito < 10 → niente; ≥ 15 → `income`; fra 10 e 15 → `income+unseen` solo se una partenza nemica non è vista.
+- **Blocchi** (C6): ogni cella ha una maschera dei lati aperti verso celle dello stesso blocco (stesso ruolo eco e stesso edificio); il corridoio si lascia solo sui lati chiusi. Quando una cella nuova si unisce, le celle vicine rifanno i posti liberi (`relayout`): i posti presi restano, i liberi vecchi diventano `DROPPED` e se ne aggiungono di nuovi, le chiavi non cambiano. `CORRIDOR` = 16 (`TEMPORARY`). Prova di trappola invariata.
+- **Lab** (C7): `PlacesGM:FacingOf(i)` = `GetFacing` di STAI (asse su cui la cella è più lontana dal centro). Posti del lab calcolati solo quando servono (lazy), quelli dal lato della porta prima. La cella davanti alla porta (`Front`) non si apre mai, e un lab non si mette dove quella cella manca o è già aperta. Un solo lab per cella. Il punto di raccolta (`LabsB`) va nella cella libera davanti alla porta (`2 · CORRIDOR + 32`).
+- **Nano** (C8): ogni cella eco si dispone con un posto per una nano (nello spazio libero, o togliendo al massimo `NANO_DROPS` = 2 posti in fondo), salvo che sia già coperta da una nano posata di un'altra cella: coperta vuol dire distanza ≤ raggio − `NANO_COVER` (0,5) · lato della cella (`NanoReach` ≤ 1). Il posto della nano non viene mai tolto da un `relayout`.
+- **Reclaim** (C9): se una cella eco non coperta non ha posto per una nano, `NanoRoom` reclama un pannello nella cella meno coperta (un reclaim alla volta, `[SGO reclaim]` sempre scritto) e poi ci costruisce la nano. Senza motivo (`covered when laid out` o `no room when laid out`) scrive `Warn` («no place for a nano turret without a reason»).
+
+**Valori di partenza**
+
+| parametro | valore | da dove |
+| --- | --- | --- |
+| `PlacesGM.CORRIDOR` | 16 elmo, `TEMPORARY` | utente (24 se si incastrano) |
+| `NANO_DROPS` | 2 posti tolti al massimo per la nano | prima taratura |
+| `NANO_COVER` | 0,5 cella di margine sul raggio | prima taratura |
+| `ENEMY_MEMORY_HALF` | 5400 frame (3 min), `TEMPORARY` | compito |
+| `AIR_INCOME_UNSEEN` | 10 (contro `AIR_INCOME` 15) | compito |
+| metà del comandante | più vicino alla nostra partenza che a ogni partenza nemica | scelta (vedi sopra) |
+
+**Celle negli spec** (stessa mappa finta): solari, 4 celle in un blocco 2×2 **36**, 4 celle separate **16** (prima di T56, corridoio 32: 16). Una cella sola: 4 solari o 16 pale, come prima.
+
+**Partita** (`n_dsd8_ffa8.txt`, DSD 8 Way 1.1, FFA a 8, 30 minuti, velocità massima, STATS acceso). Partenze nell'anello: 3 7 0 4 2 6 1 5. SGO: team 3 arm, team 0 cor, team 2 leg; BARb easy: 7, 6, 5; STAI: 4, 1. **Le SGO non sono mai vicine**: fra 3 e 0 c'è 7, fra 0 e 2 c'è 4, fra 2 e 3 ci sono 6, 1, 5. (Una prima partenza è caduta in 1 s per il nome della mappa, che è «DSD 8 Way 1.1»: non è una partita.)
+- **A 30 minuti nessun vincitore; vivi: BARb team 6** (293 unità, 36 mex) **e SGO arm team 3** (11 unità, 9 mex, un costruttore). Morti (ultimo minuto con unità): STAI 1 al 4, STAI 4 all'8, **SGO cor (0) al 16**, **SGO leg (2) al 17**, BARb 5 al 22, BARb 7 al 27.
+- **Comandanti morti**: cor e leg (deathmode com: con il comandante muore il team), arm vivo a 30 minuti. Cor è morto andando al mex 1872,4000, vicino alla base di leg (errore della metà, vedi sopra).
+- **Mex del comandante dopo l'apertura** (ordini): cor 12, leg 15, arm 7; 5 su 34 erano più vicini alla partenza di un altro nemico (leg 3, cor 1, arm 1), due erano negli angoli della mappa a ~4000 elmo dalla partenza (cor 1480,9976, arm 9976,8776). **Nessuno si è mai fermato** (nessuna riga `[SGO commander]`): con la metà di `ControlAM` c'era sempre un mex libero «nostro».
+- **Pannelli** (la mappa ha vento: pale, niente solari). Posti presi / posti, per blocco:
+  - cor (0): blocco di 3 celle (maschere 1, 10, 4), **53 posti** + 2 nano (11 + 22 + 20); pale 17/29 a 5 min (2 celle), 31/53 a 10, 41/53 a 15, poi base distrutta.
+  - leg (2): blocco di 2 celle (4, 8), **29 posti** + 2 nano (11 + 18); 11/29 a 5, 16/29 a 10, 0 a 15.
+  - arm (3): blocco di 2 celle (1, 2), **29 posti** + 2 nano (10 + 19); 15/29 a 5, 1/29 a 10; le pale rifatte fino a 16 (min 14) e di nuovo distrutte al 15; poi nessuna.
+  - Prima di T56 una cella di pale aveva 16 posti (4×4): il blocco di 3 celle di cor ne ha 53 contro 48; nei blocchi di 2 celle la prima cella, disposta da sola con il posto della nano, ha 10–11 posti, la seconda 18–19 (un lato aperto).
+- **Lab**: cor porta a nord (2), leg a est (1), arm a ovest (3): tutti verso il centro. **Pista d'uscita libera**: in ogni sonda (5, 10, 15, 20, 25, 29, 30 min) la cella davanti alla porta non è mai aperta e non ha edifici di nessun team.
+- **Nano per cella**: cor, 2 posti nano nel blocco di 3 celle (la terza cella coperta, `NanoReach` 0,76), tutte e 2 fatte a 10 min, più 1/1 nella cella del lab; leg 1/2 nel blocco a 5 e 10 min, 1/2 nel lab a 10; arm 0/2 a 5 e 10, 1/2 a 15.
+- **Reclaim**: 0. Nessun `Warn` «no place for a nano turret without a reason».
+- **Costruttori bloccati**: nessuno (`trapped=none` in tutte le 90 righe di `[SGO builders]`). Lavori fermati: 17 mex, 9 defence, 4 wind, 4 nano; 3 «the place is blocked» (mex).
+- **`advantage`** (minuti 2 / 3 / 4 / 5 / 8 / 10 / 12 / 15):
+  - cor 1,43 · 2,00 · 0,75 · 0,41 · 0,37 · 0,44 · 0,22 · 0,10;
+  - leg 1,30 · 2,30 · 0,65 · 0,54 · 0,41 · 0,61 · 0,50 · 0,59;
+  - arm 1,54 · 2,44 · 3,34 · 0,46 · 0,33 · 0,17 · 0,14 · 0,07, poi 0,04–0,92 fino al 30.
+  - T55: quasi sempre sopra 1,5. Ora sopra 1,5 solo nei primi 3–4 minuti, poi sempre sotto 1. Nella FFA la memoria somma gli eserciti di tutti i nemici, anche quelli che combattono fra loro.
+- **Torri e AA** dall'utility (righe `[SGO defence]`):
+  - cor: corllt 1, corhllt 4, AA corrl 1 e cormadsam 5 (aria vista al frame 22389);
+  - leg: leglht 7;
+  - arm: armllt 3, AA armrl 5 (aria vista al frame 17774).
+  - Punti con 1–12 spot nella gittata. Quota della difesa 0,00–0,12 finché il team è vivo; arm 0,36 al minuto 18, quando quasi tutto il resto era distrutto.
+- **Scout**: arm armflea (lab con scout), 4 lotti, 20 unità; cor 8 di 9 lotti fatti, 43 metallo l'uno (corak, il ripiego più economico); leg 4 di 5 fatti, 0 vivi al minuto 15 (lab distrutto).
+- **Energia sotto 100** (righe di `EconomyTM` da vivo): cor 19/67, leg 24/71, arm 63/120. **Eccesso di metallo** (massimo per tratto di 5 minuti): cor 0 sempre; leg 20 / 30 / 57 nei minuti 5–20; arm 21–24 dal minuto 10.
+- **Tempi**: `TacticTM` 0,240 ms in media, 2,2 al massimo; `BuildingsTM` 0,002 ms in media, 0,1 al massimo; `BuildersTM` 0,052, 8,2 al massimo; `AttackTM` 0,581; `ControlAM` 7,7 al massimo.
+  - `Init` globale di SGO: `ArmyGM` 21 ms, `MapGM` 1136, `BuildGM` 2637, `PlacesGM` **558** (~4,35 s in tutto, la mappa più grande finora).
+  - Con il codice di HEAD (partita di misura da 1 minuto, stessa mappa) `PlacesGM` fa 475 ms e 1449 KB, contro 558 ms e 1692 KB ora.
+  - Errori di SGO: nessuno.
+
+**Problemi**
+- La metà del comandante con `ControlAM` (corretta, non provata in gioco): due comandanti su tre sono morti, uno di sicuro fuori dalla sua metà.
+- Le basi di cor e leg sono cadute fra il minuto 10 e il 15 (pale da 41 a 0 per cor), quella di arm due volte; con l'`advantage` basso le torri arrivano, ma sui gruppi di mex lontani e non in base.
+- `advantage` ora quasi sempre sotto 1 in FFA: la memoria somma eserciti di nemici diversi, e un'unità uccisa da un altro team fuori dalla nostra vista resta ricordata fino al dimezzamento.
+- La prima cella di un blocco di pale, disposta da sola con il posto della nano, ha 10–11 posti (16 in una cella piena senza nano); quando arriva la seconda cella si ridispongono solo i suoi posti ancora liberi.
+
+**Domande**
+- Metà del comandante: va bene la linea d'aria contro tutte le partenze nemiche, morti compresi? Oppure solo i nemici vivi, o in più un limite di distanza dalla base, visto che gli angoli della mappa dietro di noi sono a 4000 elmo?
+- `advantage` in FFA: contare la memoria solo per i nemici vicini (per esempio quelli della metà o delle celle di contatto) o dividerla per il numero di nemici vivi?
+- Una partita di prova della correzione del comandante in T57?
+
 ### T55 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: memoria del nemico che cala, scout più economico, soglia d'aria più bassa senza base vista, prove su DSD 8 Way: in T56)
 
 **Fatto**: parti A e B in sette commit di codice: «SGO DebugGM: …» (`debug_gm.lua` e i 12 moduli che disegnano, `map_gm.lua` compreso, con gli spec), «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, `attack_b.lua`, spec di labs e attack), «SGO TacticTM: …» (`tactic_tm.lua`, spec di tactic e builders), «SGO AttackTM: …» (disegni del canale 9), «SGO EconomyTM: …» (la riga di STATS scriveva male un rapporto infinito: errore in partita, team 3 al frame 22066, solo con STATS acceso). Questo è il commit «Handoff», con gli startscript nuovi `l_pentos_ffa5.txt` e `m_sgo_vs_barb_horus.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli. Controlli: `lx test` **3599 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0 / 0 in 38 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
