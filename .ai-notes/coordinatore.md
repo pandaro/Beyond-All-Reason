@@ -202,7 +202,7 @@ Dopo T52: da decidere con l'utente se prima la composizione dai dati delle unit�
   4. **Dove**: l'opzione `defence` di `TacticTM` (esiste già) con un'utility sul punto (choke, confine, risorse, minaccia vista o minima, difese già presenti). Non è un file nuovo.
   5. **Chi**: per ora il costruttore libero **più vicino** al punto (ruoli dopo, nota 3).
   6. **Resti di T51** dentro T54: `army:hold`, scout di `cor`/`leg` (da verificare dopo T53).
-- **Bozza di T54 (7 dicembre 2026; si scrive in `handoff.md` dopo la verifica di T53, perché la scelta della torre usa `CompositionTM`)**:
+- **T53 verificato e T54 scritto in `handoff.md` (7 dicembre 2026)**; risposte dell'utente su T53: `energyUntilUp` conta l'assistenza del comandante (sì), concentrazione sul raider economico → **rendimenti decrescenti** (c), scout per soglie assolute ok; entrambe le correzioni dentro T54. Bozza originale di T54:
 
   *T54 — la difesa (Opus 5.5, impegno high).* Branch `sgo1`, solo `SGO/` e spec; commit per modulo; pesi e curve in cima ai file; niente timer.
   1. **Bilancio**: oltre ad `ARMY_SHARE`, una quota della difesa; ingresso `defenceShare` (metallo delle difese finite / metallo speso, finestra `ARMY_MINUTES`). **Durante l'apertura 0**; dopo: **eco 40, difesa 20, unità 40** (`SHARES` nel profilo; le curve di `batch:*` e di `defence` usano la loro quota). Le quote sono dati che più avanti gli eventi di battaglia spostano.

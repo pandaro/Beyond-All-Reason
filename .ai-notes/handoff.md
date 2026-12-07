@@ -21,38 +21,36 @@
 
 ## Compito attuale
 
-### T53 — la composizione dai dati delle unità (Opus 5.5, impegno high)
+### T54 — la difesa, e due correzioni di T53 (Opus 5.5, impegno high)
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo («SGO ArmyGM: …», «SGO LotsGM: …», «SGO CompositionTM: …», «SGO TacticTM: …», «SGO LabsTM: …»). Pesi e curve **in cima ai file**, `TEMPORARY` dove serve. Niente timer. **Solo lab T1.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Pesi e curve **in cima ai file**, `TEMPORARY` dove serve. Niente timer: eventi e informazioni. Solo T1.
 
-**Il disegno.** Oggi il lab sceglie con schemi fissi: tipi `light`/`medium`/`heavy` dalle liste di ruoli scritte a mano (`army_lists.lua`), la più cara se il metallo supera il 50% (`LabsTM:pick`), lotti 5/3/1. Al loro posto (studio in Claude Docs, https://claude.ai/artifact/9Yhd7stTzSjKtmM8YDnkqL, «Proposte per TacticTM» punto 6): `TacticTM` decide **perché** si produce, il nuovo `CompositionTM` decide **quale unità e quante** con un'utility sui **dati delle unità**, `LabsTM` esegue soltanto. **Tutto si calcola nell'`Init` a ogni partita** da `UnitDefs`/`WeaponDefs`: segue le patch di BAR e le unità nuove. A mano restano solo pesi e curve (da tarare, un giorno da allenare); i valori di partenza vengono da BARb (`luarules/configs/BARb/stable/config/hard/factory.json`, `response.json`) dove si traducono in dati.
+**Il disegno.** `TacticTM` resta un'utility che scrive intenti; la difesa è la sua opzione `defence` (esiste già, oggi ferma perché `baseThreat` è sempre 0). Il bilancio della spesa diventa a tre quote; la minaccia di un punto non scende mai sotto un minimo **dello strato del proprio ruolo**; la torre si sceglie **dai dati**, come le unità in T53.
 
-1. **`ArmyGM`, dps corretto**: usare i parametri di BAR come la formula commentata di STAI (`STAI/armyhst.lua` circa 1009–1030): `statsdamage`, `statsprojectiles`, `script_burst`, `script_reload` (dove ci sono, al posto di danno, `salvoSize × projectiles` e `reload`). Nei risultati una tabella di **10 unità T1** (dps per strato prima e dopo). **Valori per metallo** di ogni unità mobile: `DPS[strato]` / metallo, hp / metallo, `maxRange`, `speed`, vista.
-2. **`LotsGM` per scopo, dai dati**: `builder`, `rez`, `scout`, `army`. `scout`: poco dps per metallo, velocità e vista alte (soglie come parametri); `army`: mobile che spara; antiaerea compresa in `army`. Le liste di ruoli di `army_lists.lua` non servono più a `LotsGM`: se nessun altro le usa (oggi solo `ArmyGM:roleOf` e `LotsGM`), si tolgono, detto nei risultati. Candidate per lab T1.
-3. **`CompositionTM`** (`composition_tm.lua`, nuovo, ambito team): per un lotto `army` o `scout` di un lab dà **unità e numero**. Utility sulle candidate del lab, considerazioni:
-   - dps per metallo contro gli strati del nemico visto, pesato dal metallo nemico mobile per strato (`EnemyAM`): con gli aerei visti esce l'antiaerea da sola;
-   - hp per metallo;
-   - gittata, contro le torri viste (`EnemyAM` statici);
-   - velocità;
-   - costo rispetto all'income di metallo (valori di partenza dalle fasce di BARb `factory.json`: 2, 25, 35, 50, 100), al posto della regola del 50%;
-   - **raggiungibilità**: parte dei bersagli raggiunti dal lab con la mobilità dell'unità (`MapGM:Reachable`): nemici ed edifici visti, punti contesi di `ControlAM`, partenze nemiche se non si è visto nulla. **Veto a 0.**
-   - **Varietà pesata** (decisione dell'utente): estrazione fra le prime `TOP` con probabilità dal punteggio (parametri), non sempre la migliore.
-4. **Lotti dal costo**: unità del lotto = `LOT_METAL` (circa 300) / costo, fra `LOT_MIN` 1 e `LOT_MAX` 5; costruttore 1. Tolti `BATCH` 5/3/1, `PICK_RICH` e `LabsTM:pick`.
-5. **`TacticTM`**: `batch:light`/`medium`/`heavy`/`antiair` diventano **`batch:army`** (considerazioni prese da quelle di T52: quota d'esercito, income di metallo); restano `batch:builder` (con `labBuilders` di T52) e `batch:scout`. `openings.lua` `LAB_QUEUE`: `light` → `army` (le taglie 3 e 5 restano: in apertura valgono loro). `AttackB` e gli altri lettori di `LotsGM:TypeOf` (`behaviours.lua`, `labs_tm.lua`, `tactic_tm.lua`, `attack_b.lua`) passano agli scopi.
-6. **Correzione di T52, `energyUntilUp`** (decisione dell'utente): finisce quando il rapporto **produzione/consumo d'energia, contando il consumo del lab che produce**, è ≥ `ENERGY_UP` **e** il magazzino d'energia è **almeno al 20%** (`ENERGY_UP_LEVEL`, parametro). Oggi scatta 7–30 frame dopo il lab.
-7. **Spiegazione**: righe `[SGO composition]` (team, lab, scelta, numero, prime tre con punteggi, considerazioni della prima) e una riga quando un lab **non ha nessuna candidata che arriva**; interruttore `STATS` (spento alla fine).
-8. **Prove**:
-   - spec sotto `shard_null`: dps corretto su armi d'esempio con e senza i parametri di BAR; valori per metallo; scopi dai dati; ogni considerazione (antiaerea con aerei visti, gittata con torri viste, costo con income alto e basso); veto di raggiungibilità; distribuzione dell'estrazione; lotti dal costo; `energyUntilUp` con le due condizioni;
-   - **tre** partite: SGO contro SimpleAI (`j_sgo_vs_simpleai.txt`, Comet, 15 minuti); 3 SGO in FFA (Comet, 10 minuti); **una partita su una mappa con acqua da attraversare** (scegli una mappa installata, di' quale e perché). Riporta: unità prodotte per lab con le loro quote, costo medio dell'unità nel tempo, antiaerea quando si vedono aerei, righe di esempio, righe «nessuna candidata arriva», fine di `energyUntilUp`, campioni d'energia sotto 100 ed eccesso di metallo (confronto con T52), esito contro SimpleAI (T52: nessun vincitore, 244 contro 103, uccisioni/morti 23/91), ms di `CompositionTM` e di `TacticTM`, `Init`.
-   - Nei risultati una **tabella dei valori di partenza**: considerazione → curva e numeri → da dove vengono (BARb, STAI o prima taratura).
+1. **Bilancio** (decisione dell'utente): oltre ad `ARMY_SHARE`, la quota della difesa. Ingresso `defenceShare` = metallo delle difese finite / metallo speso, nella finestra di `armyShare`. **Durante l'apertura la quota della difesa è 0**; dopo: **eco 40, difesa 20, unità 40** (`SHARES` nel profilo, che sostituisce `ARMY_SHARE`). Le curve di `batch:army`/`batch:scout` e di `defence` guardano la loro quota. Le quote sono dati: più avanti le sposteranno gli eventi di battaglia.
+2. **Minaccia minima per punto** (fronte, choke, gruppi di mex nostri o contesi, base), al posto di `baseThreat` sempre 0 (problema di T51):
+   - sullo **strato del ruolo** (generalista su mappa di terra → terra) mai sotto il **pericolo di 1 raider nemico**: il raider più economico (scopo `army`, dai dati) dei lab T1 delle fazioni nemiche;
+   - **aria**: minimo più basso (parametro), **solo se non c'è un alleato aria** (`AlliesAM`), e **0 finché non succede almeno una di**: (a) lab aereo o aerei nemici visti; (b) economia nemica stimata (`EnemyAM`) che può permettersi l'aria; (c) base nemica non vista da molto (celle non viste). Nei risultati, quale fatto l'ha accesa e quando.
+3. **Dove**: l'opzione `defence` sceglie il **punto** con un'utility: valore di choke (`ControlAM:Chokes`), posizione sul confine (`ControlAM:Position`), risorse, minaccia vista o minima, raggiungibilità dai costruttori, **difese già presenti** (veto quando la difesa del punto copre già la minaccia). **La difesa minima è 1 LLT per punto**: contro minacce più grandi non si moltiplicano le torri, copre l'esercito (dillo nei risultati se `AttackTM` già difende i punti con torre, senza cambiarlo). Torri nelle celle `outpost` come nell'apertura.
+4. **Quale torre**: dai dati fra le unità ferme che sparano e che il costruttore sa fare, con l'utility di `CompositionTM` (dps per metallo contro lo strato della minaccia, gittata, hp; costo rispetto all'income). Antiaerea quando la minaccia è d'aria.
+5. **Chi**: il costruttore libero **più vicino** al punto (distanza come considerazione in `BuildersTM`), comandante compreso se è al fronte.
+6. **Resti di T51**: `army:hold` (oggi fermo sul posto: deve tenere un punto con torre o la base); scout di `cor`/`leg` (T53: corlab e leglab non hanno scout per i dati: verifica se esiste un'unità adatta in altri lab T1 o se va bene così, e dillo).
+7. **Correzioni di T53** (decisioni dell'utente):
+   - **`energyUntilUp`**: nel consumo conta anche l'**assistenza del comandante al lab** (il suo `buildSpeed` sull'unità in testa), oltre a `IdleDrain`.
+   - **Rendimenti decrescenti in `CompositionTM`**: una considerazione nuova, più una unità pesa già nell'**esercito vivo** del team (metallo di quella unità / metallo dell'esercito), meno punteggio prende (curva come parametro). Non è una quota fissa per tipo. Obiettivo: niente più armpw 55–72%, corak 85%, leggob 52%; riporta le quote nuove.
+8. **Spiegazione**: righe `[SGO defence]` (team, punto, minaccia vista e minima per strato, torre scelta, costruttore, quota della difesa); `STATS` spento alla fine.
+9. **Prove**:
+   - spec sotto `shard_null`: quote nell'apertura e dopo; minimo per strato; aria a 0 senza i tre fatti e accesa da ciascuno; alleato aria; punto scelto; veto con difesa che basta; torre dai dati (AA con minaccia d'aria); costruttore più vicino; `energyUntilUp` con il comandante che assiste; rendimenti decrescenti;
+   - **tre** partite: SGO contro SimpleAI (`j_sgo_vs_simpleai.txt`, Comet, 15 minuti); 3 SGO in FFA (Comet, 10 minuti); una partita **con aria nemica** (una mappa o un avversario che fa aerei; di' quale). Riporta: torri per punto e per tipo nel tempo, quota della difesa nel tempo, prima AA e il fatto che l'ha accesa, quote delle unità del lab (contro T53), `energyUp`, campioni d'energia sotto 100 ed eccesso di metallo, esito contro SimpleAI (T53: nessun vincitore, 269 contro 78, uccisioni/morti 44/92), ms di `TacticTM` e di `CompositionTM`, `Init`.
+   - Nei risultati una **tabella dei valori di partenza** (considerazione → curva e numeri → da dove: BARb, STAI o prima taratura).
 
-**Fuori da T53** (note in `coordinatore.md`): scelta del tipo di lab, T2, difesa (torri al fronte e ai choke, minaccia minima dello strato del ruolo), ruoli e ricerca del lavoro, celle eco, debug a canali.
+**Fuori da T54** (note in `coordinatore.md`): scelta del tipo di lab (mappe d'acqua: T53 partita c), T2 ed eccesso di metallo, ruoli e ricerca del lavoro, comandante al fronte, celle eco, debug a canali.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`. Nei risultati: file toccati, numeri, domande.
 
 ## Risultati
 
-### T53 (agente locale, 7 dicembre 2026)
+### T53 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (dps da `common/weapons.lua` perché i parametri di STAI non esistono più in BAR: accettato; scout per soglie assolute: accettato dall'utente; `energyUntilUp` con l'assistenza del comandante e rendimenti decrescenti: in T54)
 
 **Fatto**: i punti 1–8, in cinque commit di codice: «SGO ArmyGM: …» (`army_gm.lua`, `army_lists.lua` → `army_exceptions.lua`, spec), «SGO LotsGM: …» (`lots_gm.lua`, `behaviours.lua`, `attack_b.lua`, spec), «SGO CompositionTM: …» (`composition_tm.lua` nuovo, `modules.lua`, `spec/support/sgo_team.lua`, spec nuovo), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento in tutti i moduli; `FORCE_ROAD = {}`. Controlli: `lx test` **3547 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok (16 file); `luacheck` 0 / 0 in 16 file; EmmyLua: 0 warning e 0 errori nei file toccati (solo hint; i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
 
