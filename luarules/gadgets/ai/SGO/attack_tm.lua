@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 --what the units that fight do, simply and cheaply: no micro, no paths of its own, one order for a whole group. The
 --units of a movement network (mtype) are a group, gathered at the rally point of the lab. TacticTM says what a group
@@ -19,6 +20,7 @@ local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an atta
 local SCOUT_REACH = 150 --elmos from its cell where a scout has arrived
 local SCOUT_FRAMES = 2700 --frames after which a scout that has not arrived chooses a cell again
 local STATS_FRAMES = 1800 --frames between two summaries of STATS
+local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 --lines "[SGO attack]" at every goal and retreat, and a summary every STATS_FRAMES: set it to true, the lines are in
 --infolog.txt
 local STATS = false ---@type boolean
@@ -56,6 +58,9 @@ function AttackTM:Init()
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
 	self.counts = { attacks = 0, defends = 0, holds = 0, retreats = 0, lost = 0, scouted = 0 }
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
+	self.nextDraw = 0 ---@type integer
+	self.DRAW_FROM, self.DRAW_TO = { x = 0, z = 0 }, { x = 0, z = 0 } ---@type table, table
 	self:EchoDebug("AttackTM STOP")
 end
 
@@ -243,6 +248,10 @@ function AttackTM:Update()
 		self:turnGroup(LIST[n], frame)
 	end
 	self:turnScouts(frame)
+	if self.drawDebug and frame >= self.nextDraw then
+		self.nextDraw = frame + DRAW_FRAMES
+		self:DrawDebug()
+	end
 	if STATS and frame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeSummary(frame)
@@ -537,6 +546,42 @@ function AttackTM:pickCell(scout, x, z, frame)
 	scout.targetCell, scout.targetX, scout.targetZ = best, POS.x, POS.z
 	CLAIMED[best] = scout.id
 	scout:Order(CMD.MOVE, POS.x, POS.z)
+end
+
+-- debug drawing: the groups, what they do and where, and the scouts
+
+local COLOURS = Toolbox.COLOURS ---@type table<string, number[]>
+local CHANNEL = DebugGM.CHANNELS.attacktm ---@type integer of the drawings
+local GOAL_COLOURS = { attack = COLOURS.red, defend = COLOURS.yellow, hold = COLOURS.green } ---@type table<string, number[]>
+
+function AttackTM:DrawDebug()
+	if not DebugGM.Clear(self) then
+		return
+	end
+	local FROM, TO = self.DRAW_FROM, self.DRAW_TO
+	for _, GROUP in ipairs(self.GROUP_LIST) do
+		if #GROUP.MEMBERS > 0 then
+			local GOAL = GROUP.GOAL
+			local doing = GROUP.retreating and "retreat" or GROUP.goal and GOAL.kind or "rally"
+			FROM.x, FROM.z = GROUP.centreX, GROUP.centreZ
+			local label = string.format("%s: %d units, %d metal, %s", GROUP.mtype, #GROUP.MEMBERS, GROUP.force, doing)
+			self.map:DrawCircle(FROM, 150, COLOURS.white, label, false, CHANNEL)
+			local onGoal = GROUP.goal and not GROUP.retreating
+			TO.x, TO.z = onGoal and GOAL.x or GROUP.rallyX, onGoal and GOAL.z or GROUP.rallyZ
+			self.map:DrawLine(FROM, TO, GOAL_COLOURS[doing] or COLOURS.blue, doing, true, CHANNEL)
+			if onGoal and GOAL.kind == "attack" then
+				local label = "target " .. GOAL.blobKind .. " " .. GOAL.blobId
+				self.map:DrawCircle(TO, 200, COLOURS.red, label, false, CHANNEL)
+			end
+		end
+	end
+	for _, scout in ipairs(self.SCOUTS) do
+		local x, z = scout:Position()
+		if x and scout.targetCell then
+			FROM.x, FROM.z, TO.x, TO.z = x, z, scout.targetX, scout.targetZ
+			self.map:DrawLine(FROM, TO, COLOURS.aqua, "scout", true, CHANNEL)
+		end
+	end
 end
 
 -- the stats
