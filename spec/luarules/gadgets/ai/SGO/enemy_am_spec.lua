@@ -415,6 +415,42 @@ describe("SGO EnemyAM", function()
 			assert.same({ 100 + 30, 30 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
 		end)
 
+		it("remembers the army that left the los and the radar, halved every 3 minutes, until seen or dead", function()
+			seen(10, "tank", LAND)
+			seen(11, "con", LAND) -- unarmed: not of the army
+			enemyam:Update()
+			see("UnitLeftLos", 10)
+			see("UnitLeftLos", 11)
+			enemyam:Update()
+			assert.same({ 0, 100 }, { enemyam:ArmyMetal(), enemyam:RememberedMetal() })
+			world.frame = 5400
+			enemyam:Update()
+			assert.are.equal(50, enemyam:RememberedMetal())
+			see("UnitEnteredLos", 10) -- seen again: counted as it is, no more remembered
+			enemyam:Update()
+			assert.same({ 100, 0 }, { enemyam:ArmyMetal(), enemyam:RememberedMetal() })
+			see("UnitLeftLos", 10)
+			enemyam:Update()
+			assert.are.equal(100, enemyam:RememberedMetal())
+			enemyam:UnitDead(world:engineUnit(10))
+			enemyam:Update()
+			assert.are.equal(0, enemyam:RememberedMetal())
+		end)
+
+		it(
+			"remembers a dot of the radar that moved at the guess of its last turn, and forgets what is too old",
+			function()
+				onRadar(14, "plane", LAND, 61)
+				enemyam:Update()
+				see("UnitLeftRadar", 14)
+				enemyam:Update()
+				assert.are.equal(30, enemyam:RememberedMetal())
+				world.frame = 5400 * 5 -- 30 / 32: under a metal
+				enemyam:Update()
+				assert.are.same({ 0, nil }, { enemyam:RememberedMetal(), enemyam.MEMORY_METAL[14] })
+			end
+		)
+
 		it("counts a unit of layer X by the water of its cell", function()
 			seen(10, "amphibious", LAND)
 			seen(11, "amphibious", DEEP)

@@ -12,7 +12,7 @@ local SgoTeam = {
 	TEAM = 1, -- the team of the AI, in ally team 1
 	ALLY = 1,
 	ENEMY_TEAM = 0,
-	CMD = { WAIT = 5, MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, OPT_SHIFT = 32 },
+	CMD = { WAIT = 5, MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, RECLAIM = 90, OPT_SHIFT = 32 },
 }
 
 -- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID. What armlab makes has the data of the
@@ -82,7 +82,7 @@ local UNITS = {
 	{ name = "armllt", category = "turret", isImmobile = true, xsize = 2, zsize = 2 }, -- its weapon: see TOWERS
 	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armestor", category = "energy", isImmobile = true, xsize = 8, zsize = 8 },
-	{ name = "armnanotc", category = "builder", isImmobile = true, xsize = 6, zsize = 6 },
+	{ name = "armnanotc", category = "builder", isImmobile = true, buildDistance = 400, xsize = 6, zsize = 6 },
 	-- the tidal generator stands only where world.water says so (TestBuildOrder)
 	{ name = "armtide", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armmstor", category = "metal", isImmobile = true, xsize = 4, zsize = 4 },
@@ -419,6 +419,10 @@ local function newAI(world)
 		end,
 		AirMetal = function()
 			return world.enemyAir or 0
+		end,
+		-- the metal of the army of the enemy that left the los and the radar, remembered: world.enemyRemembered
+		RememberedMetal = function()
+			return world.enemyRemembered or 0
 		end,
 		-- the metal of the planes of the enemy seen in a cell: world.planes
 		ENEMY_MOBILE = {

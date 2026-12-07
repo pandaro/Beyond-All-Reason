@@ -9,6 +9,11 @@ local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
 local FLYING = 50 --elmos over the ground or the water: a dot of the radar this high flies
 local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go no shallower
 local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
+--TEMPORARY, the user: an enemy of the army that leaves the los and the radar is not forgotten at once: its metal is
+--remembered, and halves every ENEMY_MEMORY_HALF frames (the information gets old, it decides nothing), until it is
+--seen again, dies, or is under MEMORY_LEAST
+local ENEMY_MEMORY_HALF = 5400
+local MEMORY_LEAST = 1 --metal
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -42,6 +47,9 @@ function EnemyAM:Init()
 	self.extractors = 0 ---@type integer the enemy extractors seen, alive
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
+	--the enemies of the army out of the los and the radar: unit ID -> their metal, and when they left
+	self.MEMORY_METAL, self.MEMORY_FRAME = {}, {} ---@type table<integer, number?>, table<integer, integer?>
+	self.rememberedMetal = 0 ---@type number at the last turn, with the halving
 	self:EchoDebug("EnemyAM STOP")
 end
 
@@ -76,8 +84,9 @@ end
 
 function EnemyAM:put(unitID, set, UNIT) --in los, radar (its type is not known: no UNIT) or ghost (seen in los, and on radar since)
 	local ENEMY = self.ENEMIES[unitID]
+	self:forget(unitID)
 	if not ENEMY then
-		ENEMY = { id = unitID, place = #self.LIST + 1 } --place in LIST
+		ENEMY = { id = unitID, place = #self.LIST + 1, army = 0 } --place in LIST; army: its metal in armyMetal
 		self.ENEMIES[unitID] = ENEMY
 		self.LIST[ENEMY.place] = ENEMY
 	end
@@ -88,10 +97,14 @@ function EnemyAM:put(unitID, set, UNIT) --in los, radar (its type is not known: 
 	end
 end
 
-function EnemyAM:drop(unitID) --out of its set; the last of LIST takes its place
+--out of its set; the last of LIST takes its place. With remember, its metal in the army at the last turn is remembered
+function EnemyAM:drop(unitID, remember)
 	local ENEMY = self.ENEMIES[unitID]
 	if not ENEMY then
 		return
+	end
+	if remember and ENEMY.army > 0 then
+		self.MEMORY_METAL[unitID], self.MEMORY_FRAME[unitID] = ENEMY.army, self.game:Frame()
 	end
 	self:dropUnknownStatic(ENEMY)
 	local LIST = self.LIST
@@ -148,6 +161,30 @@ function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the
 	return self.airMetal
 end
 
+--the metal of the enemies of the army that left the los and the radar, halved every ENEMY_MEMORY_HALF since they left,
+--at the last turn
+function EnemyAM:RememberedMetal()
+	return self.rememberedMetal
+end
+
+function EnemyAM:forget(unitID)
+	self.MEMORY_METAL[unitID], self.MEMORY_FRAME[unitID] = nil, nil
+end
+
+function EnemyAM:remember() --the memory at this turn: the halving, and the ones under MEMORY_LEAST forgotten
+	local frame = self.game:Frame()
+	local total = 0 ---@type number
+	for unitID, metal in pairs(self.MEMORY_METAL) do
+		local left = metal * 0.5 ^ ((frame - (self.MEMORY_FRAME[unitID] or frame)) / ENEMY_MEMORY_HALF)
+		if left < MEMORY_LEAST then
+			self:forget(unitID)
+		else
+			total = total + left
+		end
+	end
+	self.rememberedMetal = total
+end
+
 function EnemyAM:UnitLeftLos(unitID)
 	local ENEMY = self.ENEMIES[unitID]
 	if not ENEMY then --a building, or not an enemy
@@ -157,7 +194,7 @@ function EnemyAM:UnitLeftLos(unitID)
 	if self.ONRADAR[unitID] then
 		self:put(unitID, "ghost", ENEMY.UNIT)
 	else
-		self:drop(unitID)
+		self:drop(unitID, true)
 	end
 end
 
@@ -177,7 +214,7 @@ function EnemyAM:UnitLeftRadar(unitID)
 	local ENEMY = self.ENEMIES[unitID]
 	if ENEMY and ENEMY.set ~= "los" then
 		self:EchoDebug("left radar", unitID)
-		self:drop(unitID)
+		self:drop(unitID, true)
 	end
 end
 
@@ -186,6 +223,7 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self.ONRADAR[unitID] = nil
 	self.MOVED[unitID] = nil
 	self:drop(unitID)
+	self:forget(unitID)
 	self:removeStatic(unitID)
 end
 
@@ -345,8 +383,10 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	local guess = self:UnknownMetal()
 	local LIST = self.LIST
 	for n = #LIST, 1, -1 do --backward: drop moves the last one
+		LIST[n].army = 0
 		self:countMobile(LIST[n], guess)
 	end
+	self:remember()
 	self:EchoDebug("enemies", #LIST, "cells", #self.MOBILE_CELLS.LIST)
 end
 
@@ -392,7 +432,7 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
 	if kind == "ARMED" and UNIT.category ~= "commander" then
-		self:countArmy(ENEMY.layer, UNIT.metalCost)
+		self:countArmy(ENEMY, UNIT.metalCost)
 	end
 	self.MOBILE_CELLS:Mark(i)
 end
@@ -410,12 +450,13 @@ function EnemyAM:countUnknown(ENEMY, i, x, y, z, guess) --a dot of the radar
 	end
 	self.ENEMY_MOBILE.UNKNOWN[ENEMY.layer]:Add(i, guess)
 	self.MOBILE_CELLS:Mark(i)
-	self:countArmy(ENEMY.layer, guess)
+	self:countArmy(ENEMY, guess)
 end
 
-function EnemyAM:countArmy(layer, metal)
+function EnemyAM:countArmy(ENEMY, metal)
+	ENEMY.army = metal
 	self.armyMetal = self.armyMetal + metal
-	if layer == "A" then
+	if ENEMY.layer == "A" then
 		self.airMetal = self.airMetal + metal
 	end
 end
