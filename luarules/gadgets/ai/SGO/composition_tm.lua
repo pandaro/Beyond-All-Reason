@@ -2,12 +2,15 @@
 --purpose that the lab builds (LotsGM, ArmyGM), against what is known of the enemy (EnemyAM, BlobsAM) and of the map
 --(MapGM, ControlAM). TacticTM decides why a lot is made, LabsTM orders it. Every consideration is a datum of the
 --candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
---drawn among the best TOP, each with a chance that grows with its score: not always the best one
+--drawn among the best TOP, each with a chance that grows with its score: not always the best one. The same utility
+--chooses the tower that a builder makes for the defence of a point (ChooseTower): the best one, not drawn
 CompositionTM = class(Module)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
---the ground over the one of the towers seen; reach the part of the targets that the unit reaches from the lab
+--the ground over the one of the towers seen; reach the part of the targets that the unit reaches from the lab; returns
+--the part of the metal of the army of the team, alive or in a lab, that is of the unit: the more, the less it is wanted.
+--Of a tower, dps and range are on the layer of the threat, over the best of the towers that the builder makes
 local CONSIDERATIONS = {
 	army = {
 		{ input = "dps", curve = "linear", from = 0, to = 1 }, --a unit that hits none of the enemies seen is no army
@@ -18,12 +21,20 @@ local CONSIDERATIONS = {
 		--from 25 of income, about 5 seconds; armwar (270) from 25 to 35, about 11 seconds
 		{ input = "cost", curve = "inverse", from = 5, to = 11, floor = 0.2 },
 		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
+		{ input = "returns", curve = "inverse", from = 0.1, to = 0.4, floor = 0.1 },
 	},
 	scout = {
 		{ input = "speed", curve = "linear", from = 0, to = 1, floor = 0.3 },
 		{ input = "sight", curve = "linear", from = 0, to = 1, floor = 0.5 },
 		{ input = "cost", curve = "inverse", from = 2, to = 6, floor = 0.3 },
 		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
+	},
+	tower = {
+		{ input = "towerDps", curve = "linear", from = 0, to = 1, floor = 0.3 },
+		{ input = "towerRange", curve = "linear", from = 0, to = 1, floor = 0.5 },
+		{ input = "hp", curve = "linear", from = 0, to = 1, floor = 0.5 },
+		--armllt (85) in full up to 8 seconds of income, armhlt (440) from 15 of income on, armguard (1250) never early
+		{ input = "cost", curve = "inverse", from = 8, to = 30, floor = 0.05 },
 	},
 }
 CompositionTM.CONSIDERATIONS = CONSIDERATIONS
@@ -69,6 +80,9 @@ function CompositionTM:Init()
 	self.targetCount = 0 ---@type integer
 	self.REACH = {} ---@type table<string, number?> mtype -> the part of the targets it reaches, for the last choice
 	self.towerRange = 0 ---@type number the range on the ground of the towers seen, by their metal; 0 if none
+	self.towerLayer = "G" ---@type string the layer of the threat of the tower that is chosen
+	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes that hit it
+	self.TOWERS = {}
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
 	self:EchoDebug("CompositionTM STOP")
@@ -109,6 +123,42 @@ function CompositionTM:Choose(rec, purpose)
 		)
 	end
 	return RECORD.UNIT.defId, count
+end
+
+--the tower of level 1 that a builder of type BUILDER makes against the threat on the layer (G or A): the best of the
+--armed buildings it makes that hit the layer; nil if none. And its record: score, VALUES, RESULTS
+function CompositionTM:ChooseTower(BUILDER, layer)
+	local CANDIDATES = self:towersOf(BUILDER, layer)
+	if #CANDIDATES == 0 then
+		return nil
+	end
+	self.towerLayer = layer
+	self:score(CANDIDATES, CONSIDERATIONS.tower)
+	local RECORD = self.RECORDS[1] --[[@as table]]
+	if RECORD.score <= 0 then
+		return nil
+	end
+	return RECORD.UNIT.defId, RECORD
+end
+
+function CompositionTM:towersOf(BUILDER, layer) --made once for a builder and a layer
+	local BY_LAYER = self.TOWERS[BUILDER.defId] or {}
+	self.TOWERS[BUILDER.defId] = BY_LAYER
+	local LIST = BY_LAYER[layer]
+	if LIST then
+		return LIST
+	end
+	LIST = {}
+	local UNITS = self.ai.armygm.UNITS
+	for _, name in ipairs(BUILDER.BUILDS) do
+		local UNIT = UNITS[name] ---@type table?
+		local tower = UNIT and UNIT.isImmobile and UNIT.category == "turret" and UNIT.techLevel < 2
+		if UNIT and tower and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
+			LIST[#LIST + 1] = UNIT.defId
+		end
+	end
+	BY_LAYER[layer] = LIST
+	return LIST
 end
 
 function CompositionTM:CountOf(UNIT) --the units of a lot: LOT_METAL over the cost of one, between LOT_MIN and LOT_MAX
@@ -243,11 +293,24 @@ function INPUTS.reach(self, UNIT)
 	return self:reachOf(UNIT.mtype)
 end
 
+function INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
+	local metal, total = self.ai.labstm:ArmyMetal(UNIT.defId)
+	return total > 0 and metal / total or 0
+end
+
+function INPUTS.towerDps(self, UNIT)
+	return UNIT.DPS_METAL[self.towerLayer]
+end
+
+function INPUTS.towerRange(self, UNIT)
+	return UNIT.RANGE[self.towerLayer]
+end
+
 CompositionTM.INPUTS = INPUTS
 
 --the inputs that are over the best of the candidates
 ---@type table<string, boolean>
-local RELATIVE = { dps = true, hp = true, speed = true, sight = true }
+local RELATIVE = { dps = true, hp = true, speed = true, sight = true, towerDps = true, towerRange = true }
 
 -- the choice
 

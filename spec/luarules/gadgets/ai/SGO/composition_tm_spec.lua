@@ -200,6 +200,67 @@ describe("SGO CompositionTM", function()
 		end)
 	end)
 
+	describe("the returns", function()
+		local METAL ---@type table<string, number>
+
+		before_each(function()
+			METAL = {}
+			world.ai.labstm.ArmyMetal = function(_, defId)
+				local total = 0 ---@type number
+				for _, metal in pairs(METAL) do
+					total = total + metal
+				end
+				return METAL[world.DEFS[defId].name] or 0, total
+			end
+		end)
+
+		it("are full without an army", function()
+			choose()
+			assert.are.equal(1, result("armpw", "returns"))
+		end)
+
+		it("diminish with the part of the metal of the army that the unit has, to their floor", function()
+			METAL.armpw, METAL.armham = 300, 700 -- 30%: two thirds of the way from 10% to 40%
+			choose()
+			assert.near(0.1 + 0.9 * (1 - 0.2 / 0.3), result("armpw", "returns"), 1e-9)
+			METAL.armpw, METAL.armham = 700, 300
+			assert.are_not.equal("armpw", (choose())) -- the best of the others
+			assert.are.equal(0.1, result("armpw", "returns"))
+			assert.near(0.1 + 0.9 * (1 - 0.2 / 0.3), result("armham", "returns"), 1e-9)
+		end)
+	end)
+
+	describe("the tower", function()
+		-- the name of the tower that armck makes against the layer, and its score
+		local function tower(layer)
+			local defId, RECORD = compositiontm:ChooseTower(world.DEFS[ids.armck], layer)
+			return defId and world.DEFS[defId].name, RECORD and RECORD.score
+		end
+
+		it("is the light laser tower on the ground with a low income, a stronger one with a higher income", function()
+			income(10)
+			assert.are.equal("armllt", (tower("G")))
+			income(30)
+			assert.are.equal("armbeamer", (tower("G")))
+		end)
+
+		it("is the antiair one against the air", function()
+			income(10)
+			assert.are.equal("armrl", (tower("A")))
+		end)
+
+		it("is none for a builder that makes no tower that hits the layer", function()
+			assert.is_nil(tower("S"))
+			assert.is_nil(compositiontm:ChooseTower(world.DEFS[ids.armlab], "G"))
+		end)
+
+		it("leaves the choice of the lab as it is: the lab chooses again", function()
+			choose()
+			tower("G")
+			assert.same({ "armpw", 5 }, { choose() })
+		end)
+	end)
+
 	describe("the draw", function()
 		local function records(...)
 			local LIST = {}
@@ -249,7 +310,7 @@ describe("SGO CompositionTM", function()
 			assert.matches(
 				"^%[SGO composition%] team=1 lab=600 name=armlab frame=0 purpose=army chose=armpw x5 metal=54"
 					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"
-					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0"
+					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0"
 					.. " ms=0%.250$",
 				world.echoes[#world.echoes]
 			)
