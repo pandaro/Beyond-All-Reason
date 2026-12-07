@@ -12,7 +12,10 @@ local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is ro
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500
-local COMMANDER_FRONT = 1500 --elmos from the front point within which the commander is at the front: it defends too
+--TEMPORARY, the user: the commander does not go to the front, if it dies the game is over. After the opening it takes
+--the spots of our half of the map, the closest first, and then it works in the base: a point is in our half while it
+--is closer to our start than to the start of every enemy, dead or alive. Not ControlAM: it has one enemy base, and in a
+--free for all the commander went to the side of the others
 local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -32,6 +35,7 @@ local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
 local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -62,6 +66,7 @@ function BuildersTM:Init()
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	self.labFrame = nil ---@type integer? when the lab was finished
+	self.commanderHome = false ---@type boolean the commander took all the spots of our half it could
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
 	self.counts = {
@@ -255,8 +260,11 @@ end
 
 -- the jobs
 
-function BuildersTM:release(builder) --the place it has, if no building is there yet; it has no job
-	if builder.key and not builder.buildingID then
+--the place it has, if no building is there yet (of a reclaim, the panel keeps its place); it has no job
+function BuildersTM:release(builder)
+	if builder.job == "reclaim" and builder.key then
+		self.ai.buildingstm:ReclaimFailed(builder.key, builder.id, builder.buildingID)
+	elseif builder.key and not builder.buildingID then
 		self.ai.buildingstm:Release(builder.key, builder.id)
 	end
 	builder:Clear()
@@ -265,7 +273,8 @@ end
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. With
 --nothing, it waits: written once, and the turns look for a job again
 function BuildersTM:assign(builder)
-	if self.FACTION and (self:openingJob(builder, nil) or self:intentJob(builder, false)) then
+	local jobs = self.FACTION and (self:openingJob(builder, nil) or self:commanderJob(builder))
+	if jobs or self.FACTION and self:intentJob(builder, false) then
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
 		return
@@ -281,6 +290,57 @@ function BuildersTM:assign(builder)
 			)
 		)
 	end
+end
+
+--the commander after the opening (TEMPORARY): an extractor on the free spot of our half (ourHalf) closest to it. With
+--none, it stops there and the intents of the base are its jobs (intentJob, with no extractors): written once
+function BuildersTM:commanderJob(builder)
+	if not builder.isCommander or not self.ai.tactictm:OpeningOver() then
+		return false
+	elseif self:tryMex(builder, nil, nil, nil, true) then
+		self.commanderHome = false
+		builder.need = "half"
+		return true
+	end
+	if not self.commanderHome then
+		self.commanderHome = true
+		self:commanderLine(builder)
+	end
+	return self:intentJob(builder, true)
+end
+
+--a point is in our half of the map for the commander: see the top of the file
+function BuildersTM:ourHalf(x, z)
+	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
+	if not (startX and startZ) then
+		return true
+	end
+	local ours = (x - startX) ^ 2 + (z - startZ) ^ 2
+	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		local enemyX, _, enemyZ = spGetTeamStartPosition(teamId)
+		if enemyX and enemyZ and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
+			return false
+		end
+	end
+	return true
+end
+
+--"[SGO commander] team=1 frame=12000 home at 1500,2300 mex=8": the commander took all the spots of our half it could
+function BuildersTM:commanderLine(builder)
+	if not STATS then
+		return
+	end
+	local x, _, z = spGetUnitPosition(builder.id)
+	Spring.Echo(
+		string.format(
+			"[SGO commander] team=%d frame=%d home at %d,%d mex=%d",
+			self.teamId,
+			spGetGameFrame(),
+			x or -1,
+			z or -1,
+			self.ai.buildingstm:Count()
+		)
+	)
 end
 
 --the build jobs of the opening, as intents of their own: what they build and how many may be under way
@@ -335,6 +395,12 @@ function BuildersTM:tryOpening(builder, job)
 		return self:tryMex(builder, nil, nil, nil)
 	elseif job == "llt" then
 		return self:Doing("llt") == 0 and self:tryTower(builder)
+	elseif job == "baseRadar" then
+		local defID = self.DEFS.radar
+		return defID ~= nil
+			and self:Doing("baseRadar") == 0
+			and self:builds(builder, defID)
+			and self:tryNear(builder, "radar", "mix", defID)
 	elseif job == "eco" then
 		return self:intentJob(builder, true)
 	end
@@ -479,7 +545,10 @@ end
 function BuildersTM:tryRadar(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
-	return x ~= nil and gapX ~= nil and self:tryOutpost(builder, "radar", gapX, gapZ)
+	if x == nil or gapX == nil or builder.isCommander and not self:ourHalf(gapX, gapZ) then
+		return false
+	end
+	return self:tryOutpost(builder, "radar", gapX, gapZ)
 end
 
 function BuildersTM:builds(builder, defID) --the builder has defID in its build options
@@ -503,8 +572,10 @@ function BuildersTM:underWay(defID, INTENT) --the buildings of defID not finishe
 	return INTENT.pending ~= nil and pending >= INTENT.pending
 end
 
---more buildpower: a nano turret in the cell of the lab, else in a cell of the role nano, close to the lab. The builders
---of the lab are an intent of their own (TacticTM)
+--more buildpower: a nano turret in the cell of the lab; else on the place kept for one in a cell of the energy (one for
+--every cell that no other reaches), making room for it in a cell without (BuildingsTM:NanoRoom, a panel reclaimed if
+--the cell is full); else in a cell of the role nano, close to the lab. The builders of the lab are an intent of their
+--own (TacticTM)
 function BuildersTM:tryBuildpower(builder, INTENT)
 	local defID = self.DEFS.nano
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
@@ -520,6 +591,12 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 	end
 	local key, placeX, placeZ = buildingstm:PlaceInLab(defID, builder.id, x, z, LAB_NANOS)
 	if not key then
+		key, placeX, placeZ = self:ecoNano(builder, defID, x, z)
+		if key == true then
+			return true
+		end
+	end
+	if not key then
 		key, placeX, placeZ = buildingstm:PlaceNear("nano", defID, builder.id, builder.UNIT, x, z)
 	end
 	if key then
@@ -527,6 +604,55 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 		return true
 	end
 	return false
+end
+
+--the place of a nano turret in a cell of the energy (BuildingsTM:PlaceNano), the closest to x, z: its key and x, z. With
+--none, room in the cell that a nano turret reaches the least (NanoGap): a free place of it, or a panel to reclaim, one
+--at a time; true if the builder goes to reclaim it
+function BuildersTM:ecoNano(builder, defID, x, z)
+	local buildingstm = self.ai.buildingstm
+	local key, placeX, placeZ = buildingstm:PlaceNano(defID, builder.id, x, z)
+	if key then
+		return key, placeX, placeZ
+	end
+	local i = buildingstm:NanoGap()
+	if not i or self:reclaiming() then
+		return
+	end
+	local room, why, panel, nanoKey, panelX, panelZ = buildingstm:NanoRoom(i, defID, builder.id)
+	self:reclaimLine(builder, i, room, why, panel)
+	if room == "place" then
+		return buildingstm:PlaceNano(defID, builder.id, x, z)
+	elseif room == "reclaim" then
+		builder:Reclaim(panel, nanoKey, defID, panelX, panelZ)
+		return true
+	end
+end
+
+function BuildersTM:reclaiming() --a builder of ours reclaims a panel
+	for _, builder in ipairs(self.LIST) do
+		if builder.job == "reclaim" then
+			return true
+		end
+	end
+	return false
+end
+
+--"[SGO reclaim] team=1 frame=9000 cell=34 room=reclaim why=covered when laid out panel=5012 builder=12": the room for a
+--nano turret in a cell of the energy; always written, it is rare
+function BuildersTM:reclaimLine(builder, i, room, why, panel)
+	Spring.Echo(
+		string.format(
+			"[SGO reclaim] team=%d frame=%d cell=%d room=%s why=%s panel=%s builder=%d",
+			self.teamId,
+			spGetGameFrame(),
+			i,
+			tostring(room),
+			tostring(why),
+			tostring(panel),
+			builder.id
+		)
+	)
 end
 
 --a tower for the point of TacticTM (DefenceTarget), the one of CompositionTM against its layer: by the free builder
@@ -574,7 +700,7 @@ function BuildersTM:towersUnderWay() --the towers of ours not finished, and the 
 end
 
 --the distance of the builder to x, z if it is the free builder closest to it that makes defID and reaches it, nil if
---not: a free builder waits, helps, or is the one that looks for a job; the commander only at the front
+--not: a free builder waits, helps, or is the one that looks for a job; the commander only in our half
 function BuildersTM:closestFree(builder, defID, x, z)
 	local least, best = math.huge, nil ---@type number, table?
 	for _, other in ipairs(self.LIST) do
@@ -594,12 +720,8 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX or not self:builds(builder, defID) then
 		return false
-	elseif builder.isCommander then
-		local frontX, frontZ = self.ai.tactictm:FrontPoint()
-		local reach = COMMANDER_FRONT * COMMANDER_FRONT
-		if not frontX or (builderX - frontX) ^ 2 + (builderZ - frontZ) ^ 2 > reach then
-			return false
-		end
+	elseif builder.isCommander and not self:ourHalf(x, z) then
+		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
 end
@@ -702,11 +824,15 @@ function BuildersTM:spotsFor(builder, centreX, centreZ, reach)
 	return self.ai.buildingstm:Spots(builder.UNIT, x, z, self.SPOT_LIST, centreX, centreZ, reach), x, z
 end
 
---the spot closest by road of the closest ones in a straight line; within reach of centreX, centreZ if given
-function BuildersTM:tryMex(builder, centreX, centreZ, reach)
+--the spot closest by road of the closest ones in a straight line; within reach of centreX, centreZ if given; in our
+--half (ourHalf) with half, or always for the commander
+function BuildersTM:tryMex(builder, centreX, centreZ, reach, half)
 	local buildingstm = self.ai.buildingstm
 	local SPOTS = self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
+	if half or builder.isCommander then
+		count = self:keepHalf(SPOTS, count)
+	end
 	if count == 0 then
 		return false
 	end
@@ -722,6 +848,21 @@ function BuildersTM:tryMex(builder, centreX, centreZ, reach)
 		end
 	end
 	return false
+end
+
+function BuildersTM:keepHalf(SPOTS, count) --of the first count spots of the list, the ones in our half, in order
+	local kept = 0
+	for n = 1, count do
+		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
+		if self:ourHalf(spotX, spotZ) then
+			kept = kept + 1
+			SPOTS[kept] = SPOTS[n]
+		end
+	end
+	for n = #SPOTS, kept + 1, -1 do
+		SPOTS[n] = nil
+	end
+	return kept
 end
 
 function BuildersTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST of the closest by road of the first count
@@ -821,8 +962,11 @@ function BuildersTM:closestByRoadIn(SET, builder, x, z)
 	return best or IDS[1]
 end
 
---the builder at x, z reaches the target at targetX, targetZ
+--the builder at x, z reaches the target at targetX, targetZ; the commander only in our half
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ)
+	if builder.isCommander and not self:ourHalf(targetX, targetZ) then
+		return false
+	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
 end
 
@@ -899,6 +1043,11 @@ function BuildersTM:check(builder)
 		if cmdID == nil or not stays and builder.assistLab and spGetUnitIsBuilding(builder.buildingID) == nil then
 			self:Ready(builder)
 		end
+	elseif builder.job == "reclaim" then
+		if cmdID ~= CMD.RECLAIM and cmdID ~= CMD.MOVE then --the panel is there: the reclaim stopped
+			counts.failed = counts.failed + 1
+			self:Ready(builder)
+		end
 	elseif builder.buildingID then
 		if cmdID == nil then --the building is there, not finished: go on with it
 			counts.stalled = counts.stalled + 1
@@ -927,7 +1076,7 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
 		if builder.opening then
-			self.ai.tactictm:OpeningBuilt(builder.need)
+			self.ai.tactictm:OpeningBuilt(builder.need, unitID)
 		end
 	end
 end
@@ -967,9 +1116,14 @@ function BuildersTM:UnitDead(unit)
 	self:freeBound(unitID)
 end
 
-function BuildersTM:freeBound(unitID) --the builders that made or helped the building go on
+--the builders that made or helped the building go on; one that reclaimed it builds the nano turret on its place
+function BuildersTM:freeBound(unitID)
 	for _, builder in ipairs(self.LIST) do
-		if builder.buildingID == unitID then
+		if builder.buildingID == unitID and builder.job == "reclaim" then
+			local key, defID, x, z = builder.key, builder.nanoID, builder.x, builder.z
+			builder:Build("nano", key, defID, x, z)
+			builder.need = "buildpower"
+		elseif builder.buildingID == unitID then
 			self:Ready(builder)
 		end
 	end

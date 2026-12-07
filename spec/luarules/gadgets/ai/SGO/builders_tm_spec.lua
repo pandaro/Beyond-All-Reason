@@ -128,6 +128,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("are energy first when it is short, while fewer than two of it are under way", function()
 			world.energy, world.metal = 200, 600 -- the metal is there, the energy is not
+			world.starts[SgoTeam.ENEMY_TEAM] = { x = 128 + 256, z = 128 + 256 } -- no spot in the half of the commander
 			needsAt(0)
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
@@ -249,17 +250,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("defence", close.need)
 			end)
 
-			it("are not made by the commander away from the front, even if it is the closest", function()
+			it("are not made by the commander beyond our half of the map, even if it is the closest", function()
 				world.units[10].x, world.units[10].z = 1000, 650
-				commander.ready, commander.waiting = true, true
+				commander.ready, commander.waiting = true, true -- the point is closer to the start of the enemy
 				builder:OwnerBuilt()
 				assert.are.equal("defence", builder.need)
 			end)
 
-			it("are made by the commander at the front, if it is the closest", function()
+			it("are made by the commander in our half, if it is the closest", function()
 				world.units[10].x, world.units[10].z = 1000, 650
 				commander.ready, commander.waiting = true, true
-				world.ai.tactictm.OPENING.frontX, world.ai.tactictm.OPENING.frontZ = 900, 700
+				world.starts[SgoTeam.ENEMY_TEAM] = { x = 2000, z = 2000 }
 				builder:OwnerBuilt()
 				assert.are_not.equal("defence", builder.need)
 				world.ai.builderstm:Update()
@@ -458,8 +459,20 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.starts[SgoTeam.ENEMY_TEAM] = { x = 2000, z = 2000 } -- the spot in our half
 			commander:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
+		end)
+
+		it("never sends the commander to a spot closer to the start of any enemy, even by the roads", function()
+			buildingstm:TakeSpot(1, ids.armmex, 103)
+			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.starts[SgoTeam.ENEMY_TEAM] = { x = 2000, z = 2000 }
+			world.ratios[world.grid:RawPosToIndex(1000, 700)] = 0.5 -- ControlAM knows one enemy base only
+			world.ai.enemyam.ENEMY_TEAMS[SgoTeam.ENEMY_TEAM + 1] = true
+			world.starts[SgoTeam.ENEMY_TEAM + 1] = { x = 1100, z = 700 }
+			commander:OwnerBuilt()
+			assert.are_not.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)
 
 		it("makes a builder in a block of ours leave it by the corridor before it goes to another cell", function()
@@ -470,7 +483,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder:OwnerBuilt()
 			local order = lastOrder()
 			assert.are.same({ CMD.MOVE, -ids.armmex }, order.commands)
-			assert.are.same({ 496, 10, 300 }, order.params[1])
+			assert.are.same({ 504, 10, 300 }, order.params[1])
 			assert.are.same({ 0, CMD.OPT_SHIFT }, order.options)
 			assert.are.equal(1, builderstm.counts.exits)
 		end)
@@ -512,6 +525,8 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("bind the builder to its building, and the next job comes when it is finished", function()
+			buildingstm:TakeSpot(2, ids.armmex, 104) -- no other spot for the commander
+			buildingstm:TakeSpot(3, ids.armmex, 105)
 			create(500, "armmex", 300, 300, 10)
 			assert.are.equal(500, commander.buildingID)
 			local orders = #world.orders
@@ -520,8 +535,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			SgoTeam.finished(world, 500)
 			assert.are.equal(orders + 1, #world.orders)
 			-- the energy is short. The first place of the cell is off the spot at 300, 300
-			assert.are.same({ -ids.armsolar, 360, 328 }, { orderOf(10) })
-			assert.are.same({ 1, 0 }, { buildingstm:Count() })
+			assert.are.same({ -ids.armsolar, 360, 312 }, { orderOf(10) })
+			assert.are.same({ 3, 2 }, { buildingstm:Count() })
 		end)
 
 		it("give the next job when the building dies before it is finished, and free its place", function()
@@ -626,11 +641,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
 			tactictm = world.ai.tactictm
-			world.ai.controlam = {
-				Points = function()
-					return POINTS
-				end,
-			}
+			world.ai.controlam.Points = function()
+				return POINTS
+			end
 			world.energy = 500
 			world.flows.energy.income, world.flows.energy.pull = 100, 50
 			needsAt(0)
@@ -728,56 +741,59 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("assistNano", commander.need)
 				done(22)
 				assert.is_true(tactictm.OPENING.EVENTS.nano)
-				assert.are.same({ -ids.armllt }, { (jobOf(10)) })
+				assert.are.same({ -ids.armrad }, { (jobOf(10)) }) -- the radar of the base, then its tower
+				assert.are.equal("baseRadar", commander.need)
 				assert.is_false(second.opening) -- the utility
+				done(10)
+				assert.are.same({ -ids.armllt }, { (jobOf(10)) })
 				done(10)
 				assert.is_true(tactictm:OpeningOver())
 			end
 		)
 
-		it("road 2: the commander goes to the front; the three builders make the nano", function()
+		it("road 2: the third builder goes to the front, never the commander; the other two make the nano", function()
 			start(2)
 			throughStart()
 			out(21)
-			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
-			assert.are.equal("frontMex", commander.need)
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) }) -- the energy is fine: it helps the lab
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(21) })
-			done(10)
-			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
-			assert.are.equal("frontTower", commander.need)
-			local tower = done(10)
+			out(22)
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(22) })
+			local third = out(23)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(23) })
+			assert.are.equal("frontMex", third.need)
+			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) }) -- the first makes the nano, the second helps it
+			assert.are.same({ CMD.GUARD, 21 }, { jobOf(22) })
+			done(23)
+			assert.are.same({ -ids.armllt }, { (jobOf(23)) })
+			assert.are.equal("frontTower", third.need)
+			local tower = done(23)
 			assert.is_nil(tactictm.OPENING.EVENTS.llt) -- not in the base
 			assert.are.equal(
 				"outpost",
 				buildingstm.OPEN:Get(world.grid:RawPosToIndex(world.units[tower].x, world.units[tower].z)).role
 			)
-			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
-			done(10)
-			assert.are.same({ -ids.armrad }, { (jobOf(10)) })
-			assert.are.equal("frontRadar", commander.need)
-			out(22)
-			assert.are.same({ CMD.GUARD, LAB }, { jobOf(22) })
-			out(23) -- the third makes the nano, the others help it
-			assert.are.same({ -ids.armnanotc }, { (jobOf(23)) })
-			assert.are.same({ CMD.GUARD, 23 }, { jobOf(21) })
-			assert.are.same({ CMD.GUARD, 23 }, { jobOf(22) })
-			done(23)
-			assert.are.same({ -ids.armllt }, { (jobOf(21)) })
-			assert.are.equal("llt", builderstm.BUILDERS[21].need)
-			assert.are_not.equal("assistNano", builderstm.BUILDERS[22].need) -- no spot to expand to: the utility
+			done(21)
+			assert.are.same({ -ids.armrad }, { (jobOf(21)) })
+			assert.are.equal("baseRadar", builderstm.BUILDERS[21].need)
+			assert.are_not.equal("frontMex", commander.need)
 		end)
 
-		it("road 3: the first builder makes the nano at once, then the commander goes to the front", function()
+		it("road 3: the first builder makes the nano at once, then the radar and the tower of the base", function()
 			start(3)
 			throughStart()
 			local first = out(21)
 			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) })
 			assert.are.same({ CMD.GUARD, 21 }, { jobOf(10) })
 			done(21)
-			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
-			assert.are.equal("frontMex", commander.need)
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			assert.are.same({ -ids.armrad }, { (jobOf(21)) })
+			done(21)
 			assert.are.same({ -ids.armllt }, { (jobOf(21)) })
 			assert.are.equal("llt", first.need)
+			local second = out(22)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(22) })
+			assert.are.equal("frontMex", second.need)
 			done(21)
 			assert.is_true(tactictm:OpeningOver())
 		end)
@@ -788,11 +804,94 @@ describe("SGO BuildersTM and BuildersB", function()
 			out(21)
 			done(21)
 			done(21)
+			done(21)
 			assert.is_true(tactictm:OpeningOver())
 			assert.are.equal(0, select(2, tactictm:OpeningJobs(commander)))
-			assert.is_true(commander.opening) -- its extractor near the front, then the intents
-			done(10)
 			assert.is_false(commander.opening)
+		end)
+
+		it("leaves the tower and the radar of the base out of the share of the defence", function()
+			start(1)
+			throughStart()
+			out(21)
+			out(22)
+			done(22)
+			done(10) -- the radar of the base
+			local tower = done(10)
+			assert.are.equal("armllt", world.units[tower].name)
+			assert.are.equal(0, tactictm.spentDefence)
+			assert.is_true(tactictm.spentAll > 0)
+		end)
+
+		it("is followed by the commander taking the spots of our half, the closest first, then the base", function()
+			start(3)
+			throughStart()
+			out(21)
+			done(21)
+			done(21)
+			done(21) -- the spot at 1000, 700 is closer to the start of the enemy
+			assert.is_true(tactictm:OpeningOver())
+			assert.are_not.equal(-ids.armmex, (jobOf(10)))
+			assert.is_true(builderstm.commanderHome)
+			world.starts[SgoTeam.ENEMY_TEAM] = { x = 2000, z = 2000 }
+			local state = buildingstm.SPOT_STATE[3] -- the spot may have gone to the builder
+			if state < 0 then
+				buildingstm:Release(-3, -state)
+			end
+			builderstm:Ready(commander)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
+			assert.are.equal("half", commander.need)
+			assert.is_false(builderstm.commanderHome)
+		end)
+	end)
+
+	describe("the nano turrets of the energy", function()
+		local BUILDPOWER = { job = "buildpower", pending = 2 }
+
+		-- the places of the cell i: the extra ones of the nano turret, not dropped
+		local function nanoPlaces(i)
+			local CELL, list = buildingstm.OPEN:Get(i), {}
+			for n = CELL.base + 1, #CELL.STATE do
+				if CELL.EXTRAS[3 * (n - CELL.base)] == ids.armnanotc and not CELL.DROPPED[n] then
+					list[#list + 1] = n
+				end
+			end
+			return CELL, list
+		end
+
+		it("are built on the place kept in a cell of the energy, before a cell of nano turrets", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			builder.ready = true
+			assert.is_true(builderstm:tryBuildpower(builder, BUILDPOWER))
+			assert.are.same({ -ids.armnanotc, 456, 376 }, { orderOf(20) }) -- off the spots at 300, 300 and 500, 300
+		end)
+
+		it("in a full cell that none reaches, reclaim a panel and are built on its place", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			buildingstm:open(cell(3, 2), "solar", ids.armsolar) -- reached by the nano turret of 2, 2: no place
+			local FIRST, KEPT = nanoPlaces(cell(2, 2))
+			for _, n in ipairs(KEPT) do
+				FIRST.DROPPED[n] = true
+			end
+			local n = buildingstm:keepPlace(FIRST, 296, 456, ids.armnanotc) -- one that does not reach 3, 2
+			FIRST.STATE[n] = -999 -- and another builder goes to make it
+			local CELL = buildingstm.OPEN:Get(cell(3, 2))
+			for k = 1, CELL.base do
+				create(500 + k, "armsolar", CELL.PLACES[2 * k - 1], CELL.PLACES[2 * k], 99)
+				SgoTeam.finished(world, 500 + k)
+			end
+			builder.ready = true
+			assert.is_true(builderstm:tryBuildpower(builder, BUILDPOWER))
+			local cmdID, panel = orderOf(20)
+			assert.are.same({ CMD.RECLAIM, "reclaim" }, { cmdID, builder.job })
+			assert.matches(
+				"^%[SGO reclaim%] team=1 frame=0 cell=8 room=reclaim why=covered when laid out",
+				world.echoes[1]
+			)
+			local x, z = world.units[panel].x, world.units[panel].z
+			SgoTeam.dead(world, panel)
+			assert.are.same({ -ids.armnanotc, x, z }, { orderOf(20) })
+			assert.are.equal("buildpower", builder.need)
 		end)
 	end)
 
