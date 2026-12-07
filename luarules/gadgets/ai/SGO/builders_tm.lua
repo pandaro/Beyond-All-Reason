@@ -135,12 +135,30 @@ function BuildersTM:Add(builder) --a BuildersB, made with its unit
 	end
 end
 
+--the units of the team: the ones of FactionLists for the side, but the lab that TacticTM chooses (FirstLab) and the
+--cheapest builder that it makes
 function BuildersTM:setFaction(FACTION, side)
-	self.FACTION, self.side = FACTION, side
-	local UNITS = self.ai.armygm.UNITS
+	---@diagnostic disable-next-line: missing-fields
+	local TEAM = {} ---@type FactionList
 	for kind, name in pairs(FACTION) do
-		self.DEFS[kind] = UNITS[name] and UNITS[name].defId
+		TEAM[kind] = name
 	end
+	local armygm = self.ai.armygm
+	local labId = self.ai.tactictm:FirstLab(side)
+	if labId then
+		local BUILDERS = self.ai.lotsgm:Candidates(labId, "builder")
+		TEAM.lab = armygm.DEFS[labId].name
+		TEAM.builder = BUILDERS and BUILDERS[1] and armygm.DEFS[BUILDERS[1]].name or TEAM.builder
+	end
+	self.FACTION, self.side = TEAM, side
+	for kind, name in pairs(TEAM) do
+		self.DEFS[kind] = armygm.UNITS[name] and armygm.UNITS[name].defId
+	end
+end
+
+function BuildersTM:isLab(defID) --a lab, of any kind
+	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
+	return UNIT ~= nil and UNIT.isFactory == true
 end
 
 function BuildersTM:Remove(builder) --dead, or no longer ours
@@ -327,7 +345,7 @@ function BuildersTM:ourHalf(x, z)
 	end
 	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
 		local enemyX, _, enemyZ = spGetTeamStartPosition(teamId)
-		local isDead = select(3, spGetTeamInfo(teamId, false))
+		local _, _, isDead = spGetTeamInfo(teamId, false)
 		if not isDead and enemyX and enemyZ and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
 			return false
 		end
@@ -520,6 +538,8 @@ function BuildersTM:tryIntent(builder, INTENT)
 		return self:tryEnergy(builder, INTENT)
 	elseif job == "defence" then
 		return self:tryDefence(builder, INTENT)
+	elseif job == "lab" then
+		return self:tryNewLab(builder, INTENT)
 	end
 	local defID = self.DEFS[job]
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
@@ -528,6 +548,20 @@ function BuildersTM:tryIntent(builder, INTENT)
 		return self:tryRadar(builder)
 	end
 	return self:tryNear(builder, job, "mix", defID)
+end
+
+--another lab, of the kind that TacticTM chooses (NewLab), while fewer than pending are under way
+function BuildersTM:tryNewLab(builder, INTENT)
+	local defID = self.ai.tactictm:NewLab()
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	local key, x, z = self.ai.buildingstm:Place("lab", defID, builder.id, builder.UNIT)
+	if not key then
+		return false
+	end
+	builder:Build("lab", key, defID, x, z)
+	return true
 end
 
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
@@ -739,7 +773,7 @@ end
 function BuildersTM:labPosition() --x, z of a lab of ours, finished or under way; nil if none
 	for _, SET in ipairs({ self.LABS, self.CONSTRUCTIONS }) do
 		for unitID in pairs(SET) do
-			if spGetUnitDefID(unitID) == self.DEFS.lab then
+			if self:isLab(spGetUnitDefID(unitID)) then
 				local x, _, z = spGetUnitPosition(unitID)
 				if x then
 					return x, z
@@ -814,11 +848,11 @@ function BuildersTM:tryLab(builder)
 	return false
 end
 
-function BuildersTM:closestLab(SET, x, z) --of the units of SET, the closest to x, z that is the lab of FactionLists
+function BuildersTM:closestLab(SET, x, z) --of the units of SET, the closest to x, z that is a lab
 	local best, least = nil, math.huge ---@type integer?, number
 	for unitID in pairs(SET) do
 		local labX, _, labZ = spGetUnitPosition(unitID)
-		if labX and spGetUnitDefID(unitID) == self.DEFS.lab then
+		if labX and self:isLab(spGetUnitDefID(unitID)) then
 			local distance = (labX - x) ^ 2 + (labZ - z) ^ 2
 			if distance < least then
 				best, least = unitID, distance
@@ -1098,7 +1132,7 @@ function BuildersTM:UnitBuilt(unit)
 	end
 	self.CONSTRUCTIONS[unitID] = nil
 	local defID = spGetUnitDefID(unitID)
-	if defID == self.DEFS.lab then
+	if self:isLab(defID) then
 		self:labFinished(unitID)
 	end
 	self:openingEvent(unitID, defID)
