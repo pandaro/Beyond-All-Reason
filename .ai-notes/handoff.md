@@ -50,6 +50,94 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Pesi e curve **
 
 ## Risultati
 
+### T54 (agente locale, 7 dicembre 2026)
+
+**Fatto**: i punti 1–9, in otto commit di codice: «SGO EnemyAM: …» (`toolbox.lua`, `enemy_am.lua`, spec), «SGO AlliesAM: …» (`allies_am.lua`, spec, `spec/support/sgo_ally.lua`), «SGO LotsGM: …» (`lots_gm.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, spec), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO TacticTM: …» (`tactic_tm.lua`, spec, `spec/support/sgo_team.lua`), «SGO BuildersTM: …» (`builders_tm.lua`, spec), «SGO AttackTM: …» (`attack_tm.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento in tutti i moduli. Controlli: `lx test` **3587 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 726 ok; `.emmyrc.json` ripristinato; StyLua ok (19 file); `luacheck` 0 / 0 in 19 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Cosa c'è**
+- **Quote** (`PROFILES.generalist.SHARES`, sostituisce `ARMY_SHARE`): apertura eco 50 / difesa 0 / unità 50; dopo eco 40 / difesa 20 / unità 40. `armyShare` conta anche il metallo delle difese finite (`UnitBuilt`) nella stessa finestra; ingressi `defenceShare`, `armyQuota`, `defenceQuota` (quota / obiettivo; con obiettivo 0 la quota è enorme → veto). `batch:army` e `batch:scout` guardano `armyQuota`, `defence` guarda `defenceQuota`.
+- **Minimo a terra**: `LotsGM:Raider(side)` = il più economico con dps a terra dell'esercito dei lab T1 della fazione (una volta per partita); `TacticTM` prende le fazioni nemiche da `GetTeamInfo` (`armada/cortex/legion`), tutte se una è ignota. Il minimo è il metallo del raider (la minaccia di `ThreatAM` è in metallo): contro arm armpw 54, contro cor corak 43, contro leg leggob 30.
+- **Minimo in aria**: 0 con un alleato d'aria (`AlliesAM:AirAlly`: un altro team dell'alleanza con aerei armati o un lab d'aerei finito). Altrimenti acceso dal primo di: `seen` (`EnemyAM:AirSeen`: lab d'aerei, aereo, o puntino radar sullo strato A), `income` (estrattori nemici visti × 2 / team + 2 ≥ 15 metallo/s), `unseen` (la partenza di un nemico non vista da 9000 frame). Valore: `AIR_LEAST` 0,5 del raider; **con aerei visti `AIR_SEEN_LEAST` 1** (vedi problemi). Il fatto si rivaluta a ogni sguardo: `unseen` si spegne quando la base è rivista; `airFirst`/`airFirstWhy` tengono il primo.
+- **Dove** (`TacticTM:lookDefence`, ogni 30 frame): per ogni punto (base, gruppi di mex nostri o contesi, geo, choke nostri) e per strato G/A: veto se territorio nemico, non raggiungibile, già coperto (torre nostra finita o in costruzione, piano di un costruttore, torretta alleata di `AlliesAM` con gittata sul punto) o fallito da meno di 1800 frame; punteggio = `threat` × `choke` × `position` × `resources`. `DefenceTarget()` è il migliore; `defenceNeed` il suo punteggio. **Una torre per punto e per strato**; contro di più copre l'esercito.
+- **AttackTM e i punti con torre**: `army:defend` va al punto nostro (territorio nostro o conteso) con più minaccia sopra `DEFEND_THREAT` 150, qualunque sia; **non guarda le torri**, quindi difende i punti con torre come gli altri. Non cambiato. **`army:hold`** ora va al punto con torre nostra con più minaccia vista (a parità il più sul confine), altrimenti alla base, con `FIGHT`; il goal finisce se il punto si sposta di più di `REACHED`.
+- **Quale torre** (`CompositionTM:ChooseTower`): fra le unità ferme di categoria `turret`, T1, che il costruttore sa fare e con dps e gittata > 0 sullo strato: `towerDps` (dps per metallo relativo), `towerRange` (relativa), `hp` (relativo), `cost` (secondi di income). Scelte viste: armllt, corllt/corhllt, leglht; AA armcir, cormadsam, legrl.
+- **Chi** (`BuildersTM:tryDefence`): il costruttore libero (in attesa, che aiuta, o quello che cerca lavoro) più vicino al punto che sa fare la torre e lo raggiunge; il comandante solo entro `COMMANDER_FRONT` 1500 dal punto del fronte. Torre in cella `outpost` (base: `mix`); se il posto trovato è fuori gittata dal punto, il punto è segnato fallito. Al più 2 torri in corso (`pending` 2).
+- **`energyUntilUp`**: al consumo si somma `LabsTM:AssistDrain(buildSpeed del comandante)` (energia dell'unità in testa del lab pronto, o del costruttore più economico) quando il comandante non sta già assistendo.
+- **Rendimenti decrescenti**: considerazione `returns` = metallo vivo di quell'unità / metallo vivo dell'esercito (`LabsTM:ArmyMetal`), inverse 0,1–0,4, floor 0,1.
+- **Scout di cor/leg**: corlab e leglab non ne hanno; esistono solo nei lab di veicoli T1 (corvp → corfav, legvp → legscout; armvp → armfav). Facendo solo lab di bot **va bene così finché non c'è la scelta del tipo di lab**.
+- **Righe `[SGO defence]`**: una per torre chiesta, più una per cambio del fatto d'aria (`air=unseen first=9031:unseen`). Esempio:
+```
+[SGO defence] team=0 frame=13446 point=group:4672,2560 layer=G seen=0 least=G:43,A:21 raider=corak score=0.40 why=threat:1.00>1.00,choke:0.00>0.40,position:0.82>1.00,resources:1.00>1.00 tower=armllt score=1.00 builder=25947:armcom distance=568 share=0.05/0.20 air=unseen
+[SGO defence] team=1 frame=17040 point=group:…,… layer=A seen=0 least=G:43,A:43 raider=corak … tower=cormadsam … builder=…:corck distance=3520 share=0.11/0.20 air=seen
+```
+
+**Valori di partenza**
+
+| considerazione | curva e numeri | da dove |
+| --- | --- | --- |
+| quote | apertura 50/0/50, dopo 40/20/40 | utente |
+| `defence`: `defenceQuota` | inverse 0,6–1,4 (veto da 1,4) | come `armyShare` di T51/T52 |
+| `defence`: `defenceNeed` | lineare 0–0,3 | prima taratura |
+| `defence`: `metalLevel` | lineare 0–0,2, floor 0,3 | prima taratura |
+| peso `defence` / `pending` | 1 / 2 (prima 0,6 / 1: quota 0,02–0,09) | prima taratura, dalla partita (a) |
+| `batch:army`: `armyQuota` | inverse 0,6–1,4, floor 0,2 | da `armyShare` 0,3–0,7 di T53 riportato alla quota |
+| `batch:scout`: `armyQuota` | inverse 0,6–1,4, floor 0,5 | prima taratura |
+| punto: `threat` | lineare 0–1 (minaccia / minimo a terra) | prima taratura |
+| punto: `choke` / `position` / `resources` | lineare 0–1 floor 0,4 / 0–0,8 floor 0,3 / 0–1 floor 0,4 | prima taratura |
+| minimo a terra | 1 raider (il suo metallo) | compito |
+| `AIR_LEAST` / `AIR_SEEN_LEAST` | 0,5 / 1 del raider | prima taratura (1 dopo la partita c) |
+| `AIR_UNSEEN` | 9000 frame (5 min) | prima taratura |
+| `AIR_INCOME`, `MEX_METAL`, `COMMANDER_METAL` | 15 / 2 / 2 metallo al secondo | prima taratura (BARb non ha una soglia per il lab d'aerei: il suo `income_tier` 30 di armap sceglie solo il mix di unità) |
+| `CHOKE_SIDE` | 1,1 | prima taratura |
+| `DEFENCE_FRAMES` / `DEFENCE_RETRY` | 30 / 1800 frame | prima taratura |
+| torre: `towerDps` / `towerRange` / `hp` | lineare 0–1, floor 0,3 / 0,5 / 0,5 | prima taratura |
+| torre: `cost` | inverse 8–30 s di income, floor 0,05 (armllt piena fino a ~10 di income, armhlt da ~15, armguard mai presto) | prima taratura |
+| `COMMANDER_FRONT` | 1500 elmo | prima taratura |
+| `returns` | inverse 0,1–0,4, floor 0,1 (prima 0,15–0,6: armpw 63% delle scelte) | prima taratura, dalla partita (a) |
+| STAI | — | la sua difesa era a liste fisse (`turtle`), niente da riprendere |
+
+**Partita (a)**: SGO contro SimpleAI (`j_sgo_vs_simpleai.txt`, Comet, 15 min, strada 3). **Nessun vincitore**; unità costruite **237 contro 74**; uccisioni / morti **58 / 59** (T53: 269/78, 44/92); danni 48189 fatti / 26965 subiti.
+- Torri (tutte su gruppi di mex, mai base né choke): armllt ai frame 8464, 8643, 9391, 12480, 12589, 12853, 14922, 17469, 19001, 21202, 24031; **AA armcir** a 16078 e 22688. Costruttori: armcom ×5 (distanza 68–3391), armck ×8 (174–3111).
+- Quota difesa / torri (comprese quelle dell'apertura) min 2/4/6/8/10/12/14: 0,00/0 · 0,05/1 · 0,07/3 · 0,10/6 · 0,08/8 · 0,05/11 · 0,12/13.
+- Aria: `unseen` a 9031, spenta a 10864 (base rivista), **`seen` a 15986** (SimpleAI fa aerei) → prima AA 16078.
+- Scelte del lab (scelte / unità / metallo): armpw **41%** / 64% / 39%, armham 22/13/20, armwar 19/6/18, armrock 17/15/21 (T53: armpw 55% delle scelte). Con la curva `returns` iniziale (0,15–0,6): armpw 63% delle scelte, 86% delle unità.
+- Apertura: lab 1807, **nessun `energyUp`**: il comandante resta su `energyUntilUp` fino a builder1 (2541) perché ora conta l'assistenza (T53 1855); nano 3677, fine 4066.
+- Energia < 100: **13/60** (T53 6/60). Eccesso di metallo min 5 / 10 / 15: **0 / 17,3 / 42,7** (T53 0 / 25,8 / 70,8).
+
+**Partita (b)**: 3 SGO FFA (`i_3sgo_ffa.txt`, Comet, 10 min). Nessun vincitore; team 2 (leg) eliminato (50 costruite, 50 morte), come in T53.
+
+| | team 0 arm | team 1 cor | team 2 leg |
+| --- | --- | --- | --- |
+| lab / energyUp / builder1 / fine apertura | 1852 / – / 2583 / 10271 | 2106 / 2524 / 2711 / 7992 | 2016 / – / 2699 / 6117 |
+| torri | armllt ×6 (10620–17411) | corllt ×2, corhllt ×3 | leglht ×4 (8725–9548), poi distrutte |
+| quota difesa min 6 / 8 / 10 | 0,10 / 0,06 / 0,06 | 0,08 / 0,05 / 0,07 | 0,04 / 0,00 / – |
+| aria | `unseen` 9036, `income` 15627 | `unseen` 9037 | `unseen` 9038 |
+| scelte (scelte / unità) | armpw 63%/81%, armham 18, armrock 9, armwar 9 | corak **40%**/57%, corthud 33, corstorm 26 | leggob **57%**/71%, legcen, legkark, leglob 14 |
+| energia < 100 (T53) | 6/40 (12) | 14/40 (13) | 5/40 (10) |
+| eccesso di metallo min 5 / 10 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+Partite brevi: 7–15 scelte per team, quote poco stabili. In una prima FFA (curva `returns` vecchia) la prima AA fu **legrl** del team 2 al frame 9551, col fatto `unseen`.
+
+**Partita (c), con aria nemica**: SGO (cor) contro **BARb con i lab di terra e mare tolti** (`disabledunits=corlab+corvp+corhp+corsy+corfhp+coramsub`: fa solo aerei), Comet, 15 min. Startscript `k_sgo_vs_barb_air.txt` (nella scratchpad, non nel repo). Nessun vincitore; 199 contro 119 costruite; uccisioni/morti 11/39.
+- Aria: `unseen` 9005, **`seen` 13620**; **prima AA cormadsam a 17040**. Torri: corhllt ×6, cormadsam ×1. Quota difesa 0,00–0,14.
+- Con `AIR_SEEN_LEAST` 0,5 (prima prova, stessa partita): aerei visti a ~20000 e **nessuna AA in 15 minuti**: a terra c'era sempre un punto scoperto con minaccia 1 contro 0,5 dell'aria.
+- Il lab risponde agli aerei: corcrash (AA) 57% delle scelte. Eccesso di metallo 0 / 52,1 / 78,5; energia < 100 31/60.
+
+**Tempi**: `TacticTM` **0,282 ms** in media, 1,2 al massimo (a; T53 0,198); 0,237 (b); 0,282 (c). Una scelta di `CompositionTM` 0,058 ms in media, 0,083 al massimo (a); fino a 0,21 (b). `Init` di SGO **2,06 s** (a; T53 2,0): `ArmyGM` 14,8 ms, `LotsGM` 0,7 ms. 0 errori di SGO nelle partite.
+
+**Problemi**
+- **La quota della difesa non arriva a 0,20** (0,05–0,14): una torre per punto e per strato, e i punti sono pochi (solo gruppi di mex; base e choke mai scelti su Comet: choke 0, base con `position` 0). Con metallo in eccesso dal minuto 10 le torri non lo spendono.
+- **`unseen` scatta in tutte le partite al minuto 5** (nessuno scout vede la base nemica prima): il minimo d'aria è acceso quasi sempre da lì. Con 0,5 non porta AA se a terra resta un punto scoperto.
+- **`energyUp`** con l'assistenza del comandante spesso non arriva prima di builder1; energia < 100 più frequente di T53 nella partita (a) (13/60 contro 6/60), meno in FFA.
+- **armpw/leggob ancora alti nelle unità** (lotti da 5): sotto il 45% delle scelte in (a), ma il 64% delle unità.
+- **Mai torri sui choke** su Comet: `ControlAM` non ne dà con valore > 0 nel nostro territorio.
+
+**Domande**
+- `AIR_SEEN_LEAST` 1 (minimo d'aria pari a un raider quando si vedono aerei) va bene, o l'aria deve contare la minaccia aerea vista (`EnemyAM`) invece di un minimo?
+- `AIR_UNSEEN` 9000 frame: alzarlo, o togliere il fatto `unseen` finché non ci sono scout che guardano le basi?
+- Quota difesa 20% irraggiungibile con «1 torre per punto»: va bene così (la quota è un tetto), o la difesa deve spendere fino alla quota (più torri per punto, torri più grosse, punti in più)?
+- Quote delle unità: contarle per scelta, per numero o per metallo?
+
 ### T53 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (dps da `common/weapons.lua` perché i parametri di STAI non esistono più in BAR: accettato; scout per soglie assolute: accettato dall'utente; `energyUntilUp` con l'assistenza del comandante e rendimenti decrescenti: in T54)
 
 **Fatto**: i punti 1–8, in cinque commit di codice: «SGO ArmyGM: …» (`army_gm.lua`, `army_lists.lua` → `army_exceptions.lua`, spec), «SGO LotsGM: …» (`lots_gm.lua`, `behaviours.lua`, `attack_b.lua`, spec), «SGO CompositionTM: …» (`composition_tm.lua` nuovo, `modules.lua`, `spec/support/sgo_team.lua`, spec nuovo), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO LabsTM: …» (`labs_tm.lua`, spec); questo è il commit «Handoff». Loader, `shard_runtime/`, STAI e `Shard/` non toccati. `STATS` acceso solo per le partite, spento in tutti i moduli; `FORCE_ROAD = {}`. Controlli: `lx test` **3547 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok (16 file); `luacheck` 0 / 0 in 16 file; EmmyLua: 0 warning e 0 errori nei file toccati (solo hint; i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
