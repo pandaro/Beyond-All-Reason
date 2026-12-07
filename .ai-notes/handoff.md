@@ -51,6 +51,45 @@ Branch **`sgo1`**. Solo `SGO/`, i suoi spec e `.ai-notes/tools/startscripts/`. C
 
 ## Risultati
 
+### T57a (agente locale, 7 dicembre 2026)
+
+**Fatto**: sei commit di codice: «SGO BuildersTM: the half of the commander…» (A1), «SGO EnemyAM: …» (A2), «SGO MapGM: …» (`NetworkShare`), «SGO BuildingsTM: …» (`LabSite`), «SGO TacticTM: …» (file nuovo `tactic_labs.lua`, incluso in fondo a `tactic_tm.lua`, e spec `tactic_labs_spec.lua`), «SGO BuildersTM: the lab chosen…» (`builders_tm.lua`, `behaviours.lua`). Startscript nuovi `o_labs_shore.txt`, `o_labs_comet.txt`, `o_labs_horus.txt` (SGO arm contro SGO cor). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
+Controlli: `lx test` **3632 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 771; `.emmyrc.json` ripristinato; StyLua ok, `luacheck` 0/0 in 13 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **A1**: `ourHalf` = più vicino alla nostra partenza che a quella di ogni nemico **vivo** (`GetTeamInfo` isDead) **e** distanza dalla partenza ≤ `BuildersTM.COMMANDER_REACH` (1) × distanza partenza–centro mappa.
+- **A2**: `EnemyAM:drop` ricorda il metallo solo se la cella dell'ultimo turno è `ours` o `contested` per `TerritoryAM:TerritoryAt(layer, cella)` (layer G/A/S dell'unità).
+- **Tipo di lab** (`tactic_labs.lua`, parametri in cima): candidati = lab del `BUILDS` del comandante con `isFactory`, `techLevel < 2` (gli hover sono 1.5) e senza unità aeree (`Toolbox.MakesAir`). Ogni lab si valuta **nel posto dove BuildingsTM lo aprirebbe** (`LabSite`: nucleo o `bestCandidate`, niente preso): senza posto è fuori (`out=place`: cantiere navale e piattaforma hover galleggiante senza acqua entro `LAB_REACH`). Per ogni unità dell'esercito (`LotsGM` army): `MapGM:NetworkShare` (parte delle celle e degli spot della sua componente) e parte dei bersagli raggiunti; medie sulle unità. `vote` = media di area e spot, ciascuna sul miglior lab (STAI); considerazioni `vote` lineare 0→1, `reach` lineare 0→0,5 (veto a 0); per `HOVER_WEIGHT` = 0,05 se più di metà dell'esercito è `hov`. A parità vince l'ID più basso. Bersagli: quelli dell'ultima scelta di `CompositionTM`, altrimenti le partenze dei nemici vivi.
+  - Primo lab (`FirstLab`, chiamato da `BuildersTM:setFaction`): se tutti sono a 0, il miglior `vote × peso` fra quelli con posto; se nessuno, il lab di `FactionLists`. Riga `[SGO lab] team=… frame=… choice=first chose=… <lab>:<score>(vote=…>…,reach=…>…,weight=…)` sempre scritta (il prefisso `[SGO lab]` era già usato da `LabsTM`, per questo `choice=`).
+  - `BuildersTM.FACTION` è ora una **copia per team** con `lab` = lab scelto e `builder` = il costruttore più economico che fa (`FactionLists` non cambia). I controlli «è un nostro lab» (`labPosition`, `closestLab`, `labFinished`) valgono per ogni lab (`isFactory`). `behaviours.lua` mette `LabsB` su ogni lab non aereo che il comandante costruisce e `BuildersB` sui loro costruttori.
+- **Opzione `lab`** (famiglia build, `pending` 1, peso 1, input `newLab`): 1 solo se c'è almeno un lab pronto e **ogni** lab pronto ha la riga `none reaches`/`none hits` per `army` (`CompositionTM.UNREACHED`); sceglie fra gli altri tipi (esclusi quelli che abbiamo) con la stessa utility, senza ripiego; scelta rifatta ogni `LAB_RECHECK` = 900 frame, riga `choice=none reaches` quando cambia. La esegue `BuildersTM:tryNewLab`.
+
+**Voto dei lab** (avvio di 1 minuto; arm e cor uguali in tutte e tre):
+
+| mappa | scelto | bot | veicoli | hover | navale / hover galleggiante |
+| --- | --- | --- | --- | --- | --- |
+| Shore_to_Shore_V3 | lab bot | 0,15–0,21 (vote 0,36–0,41, reach 0,20–0,25) | 0,11 (reach 0,17) | 0,05 (vote 1, reach 1) | fuori: nessun posto in acqua vicino |
+| Comet Catcher Remake 1.8 | lab bot | 1,00 | 0,97 | 0,05 | fuori |
+| Eye of Horus 1.7.1 | lab bot | 1,00 | 0,92 | 0,05 | fuori |
+
+Su Shore_to_Shore arrivano solo le unità anfibie del lab bot (un quarto); il lab hover arriva a tutto ma resta a 0,05.
+
+**Partita** (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima, `STATS` acceso in `BuildersTM` e `TacticTM` per la partita):
+- Lab: tutte e tre le SGO **lab bot** (0,84–0,85 contro veicoli 0,75–0,76, hover 0,05). Nessuna riga `none reaches`: l'opzione `lab` non è mai scattata.
+- **Vivi a 30 minuti: solo BARb 6 e 7.** Morti (ultimo minuto con unità): SGO leg (2) al **12**, STAI 1 al 15, SGO cor (0) e arm (3) al **16**, STAI 4 al 23, BARb 5 al 27. Peggio di T56 (arm vivo a 30).
+- Comandanti: tutti e tre morti (deathmode com). Si sono fermati a lavorare in base più volte (27 righe `[SGO commander] … home`: dopo ogni stop un mex della metà si libera e lo riprende). Ultime posizioni note: cor 3873,6867 (min 15), leg 3699,3456 (min 10), arm 7200,6112 (min 16). Nessun mex lontano come in T56; sono morti con la base.
+- `advantage` ai minuti 5 / 10 / 15 / 20: cor 0,42 · 0,35 · 0,16 · morto; leg 0,70 · 0,99 · morto; arm 0,51 · 0,93 · 0,15 · morto. (T56: cor 0,41 · 0,44 · 0,10; leg 0,54 · 0,61 · 0,59; arm 0,46 · 0,17 · 0,07.) Picchi sopra 1 al minuto 6–7, 9, 11 e 14. Più alto di T56 nei minuti 5–10 per leg e arm; ancora quasi sempre sotto 1.
+- Tempi: `TacticTM` **0,247 ms** in media, 3,2 al massimo (T56 0,240 / 2,2); `BuildersTM` 0,046 / 4,2. `Init`: `ArmyGM` 23 ms, `MapGM` 1188, `BuildGM` 2625, `PlacesGM` 550. Errori di SGO: nessuno.
+
+**Problemi**
+- Le tre SGO muoiono entro il minuto 16 nella FFA a 8, con il comandante in base: la causa non è più la metà del comandante, ma la base che non regge (come in T56 per cor e leg).
+- La scelta `LabSite` dipende dalla cella del lab entro `LAB_REACH` (2 celle): su Shore_to_Shore il cantiere navale è fuori perché l'acqua è più lontana.
+- `newLab` usa i bersagli dell'ultima scelta di `CompositionTM` (quelli dell'ultimo lab che ha scelto).
+
+**Domande**
+- `HOVER_WEIGHT` = 0,05 va bene? Con questo valore l'hover vince solo se nessun altro lab ha un voto sopra 0,05 e arriva a qualcosa.
+- Il cantiere navale deve stare entro 2 celle dalla partenza (come gli altri lab) o va bene un raggio più largo per l'acqua?
+
 ### T56 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: comandante contro i nemici vivi e fino al centro mappa, memoria solo dei nemici nel nostro territorio o al confine, prova in T57a)
 
 **Fatto**: parti A, B e C in cinque commit di codice: «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO BuildingsTM: …» (`places_gm.lua`, `buildings_tm.lua`, `army_gm.lua`, `builders_b.lua`, `labs_b.lua`, spec di buildings e labs), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO BuildersTM: …» (`builders_tm.lua`, spec); questo è il commit «Handoff», con lo startscript nuovo `n_dsd8_ffa8.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli (acceso solo per la partita, con una sonda temporanea delle celle in `BuildingsTM`, tolta). Controlli: `lx test` **3618 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 757 ok; `.emmyrc.json` ripristinato; StyLua ok (17 file); `luacheck` 0 / 0 in 17 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
