@@ -27,6 +27,7 @@ local DATA = {
 	{ "armfig", "fighter", 73, 289.2, 430, 0, 138.9 },
 	{ "armatlas", "transport", 68, 207, 430, 0, 0 },
 	{ "corbw", "gunship", 58, 270, 430, 0, 0 }, -- it paralyzes: no dps
+	{ "armzeus", "attack", 40, 50, 380, 100, 0 }, -- invented: cheaper than armpw, of a lab of level 2
 }
 local LABS = {
 	armlab = { "armck", "armrectr", "armflea", "armpw", "armrock", "armjeth", "armham", "armwar", "armfark" },
@@ -34,7 +35,9 @@ local LABS = {
 	leglab = { "leggob" },
 	armvp = { "armfav", "armflash" },
 	armap = { "armpeep", "armfig", "armatlas", "corbw" },
+	armalab = { "armzeus" },
 }
+local LEVEL_2 = { armalab = true } ---@type table<string, boolean>
 
 describe("SGO LotsGM", function()
 	local env ---@type table
@@ -66,6 +69,8 @@ describe("SGO LotsGM", function()
 			table.sort(BUILDS)
 			add({
 				name = lab,
+				side = string.sub(lab, 1, 3),
+				techLevel = LEVEL_2[lab] and 2 or 1,
 				metalCost = 500,
 				category = "factory",
 				isImmobile = true,
@@ -158,6 +163,19 @@ describe("SGO LotsGM", function()
 
 		it("are made for the factories only", function()
 			assert.is_nil(lotsgm:Candidates(ids.armpw, "army"))
+		end)
+	end)
+
+	describe("the raider of a side", function()
+		it("is the cheapest unit of the army of its labs of level 1 that hits the ground", function()
+			assert.equal("armpw", lotsgm:Raider("arm").name) -- not armfig (air only), armzeus (level 2), armflea (scout)
+			assert.equal("corak", lotsgm:Raider("cor").name)
+			assert.equal("leggob", lotsgm:Raider("leg").name)
+		end)
+
+		it("is none for a side without labs", function()
+			assert.is_nil(lotsgm:Raider("scav"))
+			assert.is_nil(lotsgm:Raider("scav")) -- made once
 		end)
 	end)
 end)

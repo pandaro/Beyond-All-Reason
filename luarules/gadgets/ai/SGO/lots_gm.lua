@@ -110,3 +110,26 @@ function LotsGM:Candidates(labDefId, purpose)
 	local LISTS = self.CANDIDATES[labDefId]
 	return LISTS and LISTS[purpose]
 end
+
+--the raider of a side: of the army of its labs of level 1, the cheapest that hits the ground; nil if none. Made once
+function LotsGM:Raider(side)
+	self.RAIDERS = self.RAIDERS or {} ---@type table<string, table|false>
+	local RAIDER = self.RAIDERS[side]
+	if RAIDER == nil then
+		RAIDER = false
+		local DEFS = self.ai.armygm.DEFS
+		for labDefId, LISTS in pairs(self.CANDIDATES) do
+			local LAB = DEFS[labDefId]
+			if LAB.side == side and LAB.techLevel < 2 then
+				for _, defId in ipairs(LISTS.army or {}) do
+					local UNIT = DEFS[defId]
+					if UNIT.DPS.G > 0 and (not RAIDER or UNIT.metalCost < RAIDER.metalCost) then
+						RAIDER = UNIT
+					end
+				end
+			end
+		end
+		self.RAIDERS[side] = RAIDER
+	end
+	return RAIDER or nil
+end
