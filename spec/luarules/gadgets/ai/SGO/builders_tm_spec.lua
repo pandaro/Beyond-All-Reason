@@ -194,10 +194,14 @@ describe("SGO BuildersTM and BuildersB", function()
 		describe("of defence", function()
 			local POINT_X, POINT_Z = 1000, 700
 
-			-- a group of extractors of ours at 1000, 700, with the threat of a raider at least (armpw, 54): the
-			-- defence the first intent; CompositionTM chooses the tower
+			-- a group of extractors of ours at 1000, 700 with TOWER_SPOTS metal spots, with the threat of a raider at
+			-- least (armpw, 54): the defence the first intent; CompositionTM chooses the tower
 			before_each(function()
 				SgoTeam.loadLabs(world)
+				world.ai.mapgm.METALS = {}
+				for n = 1, 3 do
+					world.ai.mapgm.METALS[n] = { x = POINT_X, y = 10, z = POINT_Z }
+				end
 				local i = world.grid:RawPosToIndex(POINT_X, POINT_Z)
 				world.points[1] = {
 					kind = "group",

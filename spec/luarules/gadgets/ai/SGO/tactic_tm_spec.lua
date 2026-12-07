@@ -79,10 +79,15 @@ describe("SGO TacticTM", function()
 
 	describe("the score", function()
 		it("is the product of the considerations by the weight of the profile", function()
-			turnAt(0) -- three spots free, the energy full, the metal low: the considerations of mex at 1
-			assert.are.equal(0.8, intent("mex").score)
-			assert.are.same({ 3, 1, 0.2 }, intent("mex").VALUES)
-			assert.are.same({ 1, 1, 1 }, intent("mex").RESULTS)
+			-- three spots free, the energy full, the metal low: the considerations of mex at 1; no army on either side,
+			-- an advantage of 1
+			turnAt(0)
+			local even = 0.7 + 0.3 * (1 - 0.2 / 0.7)
+			local MEX = intent("mex") --[[@as table]]
+			assert.near(0.8 * even, MEX.score, 1e-9)
+			assert.are.same({ 3, 1, 0.2, 1 }, MEX.VALUES)
+			assert.are.same({ 1, 1, 1 }, { MEX.RESULTS[1], MEX.RESULTS[2], MEX.RESULTS[3] })
+			assert.near(even, MEX.RESULTS[4], 1e-9)
 		end)
 
 		it("is 0 with a consideration at 0, a veto: the intent is not counted", function()
@@ -253,6 +258,9 @@ describe("SGO TacticTM", function()
 				end,
 				Queued = function()
 					return 0
+				end,
+				ArmyMetal = function()
+					return 0, 0
 				end,
 			}
 		end)
@@ -551,6 +559,12 @@ describe("SGO TacticTM", function()
 
 	describe("the defence", function()
 		local nextID = 2000
+		local METALS ---@type table[] the metal spots that a tower covers, apart from the ones of the team
+
+		before_each(function()
+			METALS = {}
+			world.ai.mapgm.METALS = METALS
+		end)
 		local function finished(name, frame)
 			nextID = nextID + 1
 			world.frame = frame
@@ -569,7 +583,11 @@ describe("SGO TacticTM", function()
 			return world.grid:RawPosToIndex(x, z)
 		end
 
+		-- a group of ours at x, z with fields.spots metal spots there (TOWER_SPOTS without)
 		local function group(x, z, fields)
+			for _ = 1, fields and fields.spots or 3 do
+				METALS[#METALS + 1] = { x = x, y = 10, z = z }
+			end
 			local POINT = {
 				kind = "group",
 				POS = { x = x, z = z },
@@ -580,7 +598,9 @@ describe("SGO TacticTM", function()
 				SCORES = { bot = { position = 0.5 } },
 			}
 			for field, value in pairs(fields or {}) do
-				POINT[field] = value
+				if field ~= "spots" then
+					POINT[field] = value
+				end
 			end
 			world.points[#world.points + 1] = POINT
 			world.resources[POINT.INDEX] = 1
@@ -588,7 +608,7 @@ describe("SGO TacticTM", function()
 		end
 
 		local function choke(x, z, ratio)
-			local POINT = group(x, z, { kind = "choke", mtype = "bot", value = 0.04, COUNT = { ours = 0 } })
+			local POINT = group(x, z, { kind = "choke", mtype = "bot", value = 0.04, COUNT = { ours = 0 }, spots = 0 })
 			POINT.SCORES.bot.position = 0.9
 			world.ratios[POINT.INDEX] = ratio
 			return POINT
@@ -638,7 +658,7 @@ describe("SGO TacticTM", function()
 				assert.is_nil(tactictm.air)
 			end)
 
-			it("of the air is AIR_SEEN_LEAST of the ground with planes or a lab of planes seen", function()
+			it("of the air is the air threat seen once planes or their lab were seen, at least a raider", function()
 				world.ai.enemyam.AirSeen = function()
 					return 300, "lab:armap"
 				end
@@ -650,6 +670,12 @@ describe("SGO TacticTM", function()
 					tactictm.airFirst,
 					tactictm.airFirstWhy,
 				})
+				world.enemyAir = 200
+				lookAt(401)
+				assert.are.equal(200, tactictm.LEAST.A)
+				world.enemyAir = 30
+				lookAt(402)
+				assert.are.equal(54, tactictm.LEAST.A) -- AIR_SEEN_LEAST of the raider
 			end)
 
 			it("of the air is AIR_LEAST of the ground with an enemy income that may afford planes", function()
@@ -664,17 +690,23 @@ describe("SGO TacticTM", function()
 				assert.same({ "income", 27 }, { tactictm.air, tactictm.LEAST.A })
 			end)
 
-			it("of the air is on with a start of the enemy not seen for AIR_UNSEEN", function()
+			it("of the air is on with a start of the enemy not seen for AIR_UNSEEN only with the income", function()
 				local enemyStart = world.ai.ecoam:StartOf(SgoTeam.ENEMY_TEAM)
-				local age = 9000
+				local age, extractors = 9001, 0
 				world.ai.scoutedam.Age = function(_, i)
 					return i == enemyStart and age or 0
 				end
+				world.ai.enemyam.Extractors = function()
+					return extractors
+				end
 				lookAt(0)
-				assert.is_nil(tactictm.air)
-				age = 9001
+				assert.is_nil(tactictm.air) -- not seen alone is not enough
+				extractors = 7
 				lookAt(1)
-				assert.are.equal("unseen", tactictm.air)
+				assert.same({ "income+unseen", 27 }, { tactictm.air, tactictm.LEAST.A })
+				age = 9000
+				lookAt(2)
+				assert.are.equal("income", tactictm.air)
 			end)
 
 			it("of the air is 0 with an ally of the air, whatever is seen", function()
@@ -755,6 +787,56 @@ describe("SGO TacticTM", function()
 				lookAt(1 + 1800)
 				assert.are.equal("group", tactictm:DefenceTarget().kind)
 			end)
+
+			it(
+				"is worth a tower with TOWER_SPOTS metal spots in its range, or as a choke, the front or the base",
+				function()
+					local POINT = group(1000, 700, { spots = 2, threat = 108 })
+					lookAt(0)
+					assert.are.equal("base", tactictm:DefenceTarget().kind) -- never a tower for one extractor
+					group(200, 700, { spots = 2, threat = 108 })
+					local range = tactictm.TOWER_RANGE.G
+					assert.is_true(range > 0)
+					METALS[#METALS + 1] = { x = 200 + range, y = 10, z = 700 } -- at the edge of the range of the tower
+					METALS[#METALS + 1] = { x = 200 + range + 1, y = 10, z = 700 }
+					lookAt(1)
+					local TARGET = tactictm:DefenceTarget()
+					assert.same({ "group", 200, 3 }, { TARGET.kind, TARGET.x, TARGET.spots })
+					world.points[2] = nil
+					tactictm.OPENING.frontX, tactictm.OPENING.frontZ = POINT.POS.x, POINT.POS.z
+					lookAt(2)
+					TARGET = tactictm:DefenceTarget()
+					assert.same({ "group", 1000, 2 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
+				end
+			)
+		end)
+
+		describe("the advantage", function()
+			it("is our army over the enemy's, in metal, both with ADVANTAGE_EVEN", function()
+				lookAt(0)
+				assert.are.equal(1, tactictm.VALUES.advantage)
+				world.ai.labstm.armyMetal, world.enemyArmy = 900, 300
+				lookAt(1)
+				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
+			end)
+
+			it("ahead, takes the towers away; behind, wants them, and the eco before the lots of the army", function()
+				group(1000, 700, { threat = 108 })
+				lookAt(0)
+				local even = {}
+				for _, name in ipairs({ "defence", "mex", "batch:army" }) do
+					even[name] = intent(name).score
+				end
+				assert.is_true(even.defence > 0)
+				world.ai.labstm.armyMetal = 1200 -- 1500 / 300: ahead
+				lookAt(1)
+				assert.are.equal(0, intent("defence").score)
+				world.ai.labstm.armyMetal, world.enemyArmy = 0, 1200 -- 300 / 1500: behind
+				lookAt(2)
+				assert.is_true(intent("defence").score > even.defence)
+				assert.is_true(intent("mex").score > even.mex)
+				assert.is_true(intent("batch:army").score < even["batch:army"])
+			end)
 		end)
 
 		describe("the hold of the army", function()
@@ -787,9 +869,9 @@ describe("SGO TacticTM", function()
 				lookAt(0)
 				local builder = world.ai.builderstm.BUILDERS[20]
 				assert.are.equal(
-					"[SGO defence] team=1 frame=0 point=group:1000,700 layer=G seen=0 least=G:54,A:0 raider=armpw score=0.30"
-						.. " why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00 tower=armllt"
-						.. " score=0.76 builder=20:armck distance=800 share=0.20/0.20 air=off",
+					"[SGO defence] team=1 frame=0 point=group:1000,700 layer=G spots=3 seen=0 least=G:54,A:0 raider=armpw"
+						.. " score=0.30 why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00"
+						.. " tower=armllt score=0.76 builder=20:armck distance=800 share=0.20/0.20 air=off advantage=1.00",
 					tactictm:DefenceText(builder, ids.armllt, { score = 0.76 }, tactictm:DefenceTarget(), 800)
 				)
 			end
@@ -816,8 +898,8 @@ describe("SGO TacticTM", function()
 			local INTENTS = tactictm:Intents()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
-				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.80,energy:0.51,army:hold:0.50"
-					.. " why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00$",
+				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.73,energy:0.51,army:hold:0.50"
+					.. " why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00,advantage:1.00>0.91$",
 				world.echoes[#world.echoes]
 			)
 		end)

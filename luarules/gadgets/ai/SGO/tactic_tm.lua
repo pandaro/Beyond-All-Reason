@@ -1,4 +1,6 @@
 shard_include("openings")
+shard_include("toolbox")
+shard_include("debug_gm")
 
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
 --considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the
@@ -30,9 +32,10 @@ local BUILDERS_MAX = 7
 local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the defence of the points (fronts, chokes, groups of extractors, the base): one tower for a point and a layer, the army
 --for more. The threat of a point is never under the least of the layer of the role of the team: on the ground the
---threat of a raider of the enemy (LotsGM:Raider); in the air AIR_LEAST of it, only without an ally of the air, and
---only once planes, or a lab of planes, of the enemy were seen (then AIR_SEEN_LEAST of it), or its income may afford
---planes, or one of its bases was not seen for AIR_UNSEEN
+--threat of a raider of the enemy (LotsGM:Raider); in the air, only without an ally of the air: once planes, or a lab
+--of planes, of the enemy were seen, the threat of the air seen now (EnemyAM:AirMetal), never under AIR_SEEN_LEAST of
+--the raider; else AIR_LEAST of the raider when the income of the enemy may afford planes (with one of its bases not seen
+--for AIR_UNSEEN or without: not seen alone is not enough)
 local AIR_LEAST = 0.5
 local AIR_SEEN_LEAST = 1 --with less, a point with no tower on the ground always wins over one for the air
 local AIR_UNSEEN = 9000 --frames
@@ -42,6 +45,13 @@ local COMMANDER_METAL = 2 --and of its commander
 local CHOKE_SIDE = 1.1 --a choke is ours to defend while its path from our base is at most this over the enemy's
 local DEFENCE_FRAMES = 30 --frames between two looks at the points to defend
 local DEFENCE_RETRY = 1800 --frames a point where no tower could be placed is left out
+--the user: never a tower for one extractor. A point is worth a tower if the tower covers more things, at least
+--TOWER_SPOTS metal spots in its range from the point, or if it is a choke, the front or the base
+local TOWER_SPOTS = 3
+--the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
+--guessed on the radar, both with ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind,
+--towers, and the eco before the army
+local ADVANTAGE_EVEN = 300
 --the considerations of a point and a layer (see INPUTS.defenceNeed): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
 --(0); resources, of its cell over the richest (1 for the base). Vetoes: the territory of the enemy, a point that the
@@ -71,6 +81,7 @@ local OPTIONS = {
 			{ input = "spots", curve = "linear", from = 0, to = 2 },
 			{ input = "energyLevel", curve = "linear", from = 0.1, to = 0.3, floor = 0.4 },
 			{ input = "metalLevel", curve = "inverse", from = 0.5, to = 1, floor = 0.3 },
+			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.7 }, --behind, the eco first
 		},
 	},
 	{
@@ -155,6 +166,7 @@ local OPTIONS = {
 				},
 			},
 			{ input = "nanos", curve = "inverse", from = 0, to = 16, floor = 0.3 },
+			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.7 },
 		},
 	},
 	{
@@ -177,6 +189,7 @@ local OPTIONS = {
 			{ input = "defenceQuota", curve = "inverse", from = 0.6, to = 1.4 },
 			{ input = "defenceNeed", curve = "linear", from = 0, to = 0.3 }, --the score of the best point
 			{ input = "metalLevel", curve = "linear", from = 0, to = 0.2, floor = 0.3 },
+			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5 }, --ahead, no towers: a veto from 1.5
 		},
 	},
 	{
@@ -187,6 +200,7 @@ local OPTIONS = {
 			--STAI techs and countCheck: fewer builders than wanted for the lab (BUILDERS_MIN to BUILDERS_MAX)
 			{ input = "labBuilders", curve = "inverse", from = -1, to = 0 },
 			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.7 },
+			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.6 }, --behind, the eco first
 		},
 	},
 	{
@@ -196,6 +210,7 @@ local OPTIONS = {
 		CONSIDERATIONS = {
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
 			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
+			{ input = "advantage", curve = "linear", from = 0.5, to = 1, floor = 0.6 }, --behind, fewer lots of the army
 		},
 	},
 	{
@@ -238,8 +253,9 @@ local OPTIONS = {
 }
 
 --of every role: the weight of every option (an option without one is not done); the shares of the metal spent that
---the team aims at, in the opening and after it (the user, 7 December 2026; later moved by the events of the battle); the
---layer of the threat that is never under its least
+--the team aims at, in the opening and after it (the user, 7 December 2026; later moved by the events of the battle). The
+--one of the defence is a ceiling, TEMPORARY and only a guide, not a target to spend: the towers come from the advantage
+--and the points. The layer of the threat that is never under its least
 local PROFILES = {
 	generalist = {
 		SHARES = {
@@ -290,6 +306,7 @@ local INPUT_ORDER = {
 	"builders",
 	"scouts",
 	"fighters",
+	"advantage",
 	"armyShare",
 	"defenceShare",
 	"armyQuota",
@@ -410,6 +427,7 @@ function TacticTM:Init()
 	self.gapCount = 0 ---@type integer
 	self.BUILDERS = { who = "builders" } --who the line of the builders is about
 	self.nextStats = STATS_FRAMES ---@type integer
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	local wind = (Game.windMax or 0) - (Game.windMin or 0)
 	self.storageMost = STORAGE_LEAST + math.floor(wind * STORAGE_PER_WIND) ---@type integer energy storages at most
 	self:initOpening()
@@ -1201,6 +1219,13 @@ function INPUTS.baseThreat(self)
 	return most
 end
 
+--our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the mobile enemies that shoot seen or
+--guessed (EnemyAM:ArmyMetal), both with ADVANTAGE_EVEN
+function INPUTS.advantage(self)
+	local _, ours = self.ai.labstm:ArmyMetal(0)
+	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyMetal() + ADVANTAGE_EVEN)
+end
+
 function INPUTS.armyForce(self, GROUP) --the metal of the group of the army; of the strongest without one
 	return self.ai.attacktm:Force(GROUP)
 end
@@ -1244,6 +1269,14 @@ function TacticTM:initDefence()
 	self.bestChoke = 0 ---@type number
 	self.holdX, self.holdZ = nil, nil ---@type number?, number? where the army holds: a point with a tower, or the base
 	self.holdThreat, self.holdPosition = 0, 0 ---@type number, number of the point of the hold
+	self.TOWER_RANGE = { G = 0, A = 0 } ---@type table<string, number> of the tower the builders make, at the last look
+	---@type table<string, table<table|string, table>> layer -> POINT (or "base") -> x, z, range and the spots in it
+	self.SPOTS_IN = { G = {}, A = {} }
+	self.frontX, self.frontZ = nil, nil ---@type number?, number? the front point, at the last look
+	--for the drawings: the points looked at, scored (kind, x, z, layer, score, spots), used again
+	self.DRAWN = {} ---@type table[]
+	self.drawnCount = 0 ---@type integer
+	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 end
 
 --the threat of a raider of the enemy (in metal, as ThreatAM): the cheapest of the raiders of the sides of the enemy
@@ -1281,8 +1314,8 @@ function TacticTM:groundLeast()
 end
 
 --what turns the least threat of the air on: planes or a lab of planes of the enemy seen (seen), the income of an enemy
---team that may afford planes (income), a start of the enemy not seen for AIR_UNSEEN (unseen); nil with none of them,
---or with an ally of the air
+--team that may afford planes (income), and with it a start of the enemy not seen for AIR_UNSEEN (income+unseen); nil
+--with none of them, or with an ally of the air. A start not seen without the income turns nothing on
 function TacticTM:airFact()
 	local ai = self.ai ---@type table
 	if ai.alliesam:AirAlly(self.teamId) then
@@ -1296,16 +1329,16 @@ function TacticTM:airFact()
 	for _ in pairs(enemyam.ENEMY_TEAMS) do
 		teams = teams + 1
 	end
-	if teams > 0 and enemyam:Extractors() * MEX_METAL / teams + COMMANDER_METAL >= AIR_INCOME then
-		return "income"
+	if teams == 0 or enemyam:Extractors() * MEX_METAL / teams + COMMANDER_METAL < AIR_INCOME then
+		return nil
 	end
 	for teamId in pairs(enemyam.ENEMY_TEAMS) do
 		local i = ai.ecoam:StartOf(teamId)
 		if i and ai.scoutedam:Age(i) > AIR_UNSEEN then
-			return "unseen"
+			return "income+unseen"
 		end
 	end
-	return nil
+	return "income"
 end
 
 function TacticTM:lookAir() --the fact of the air now, its line when it changes
@@ -1349,8 +1382,12 @@ function TacticTM:lookDefence()
 	end
 	self:lookAir()
 	local least = self:groundLeast()
-	local air = self.air == "seen" and AIR_SEEN_LEAST or self.air and AIR_LEAST or 0
-	self.LEAST.G, self.LEAST.A = least, air * least
+	self.LEAST.G, self.LEAST.A = least, self:airLeast(least)
+	for _, layer in ipairs(DEFENDED_LAYERS) do
+		self.TOWER_RANGE[layer] = self:towerRange(BUILDER, layer)
+	end
+	self.frontX, self.frontZ = self:FrontPoint()
+	self.drawnCount = 0
 	local mtype, POINTS = BUILDER.mtype, self.ai.controlam:Points()
 	self.bestChoke = 0
 	for _, POINT in ipairs(POINTS) do
@@ -1367,6 +1404,44 @@ function TacticTM:lookDefence()
 			self:lookPoint(POINT.kind, POINT, POINT.POS.x, POINT.POS.z, POINT.INDEX, BUILDER, baseX, baseZ)
 		end
 	end
+	self:DrawDebug()
+end
+
+--the least threat of the air: with planes seen the threat of the air seen now, at least AIR_SEEN_LEAST of the raider;
+--AIR_LEAST of it for the income of the enemy; 0 else
+function TacticTM:airLeast(raider)
+	if self.air == "seen" then
+		return math.max(AIR_SEEN_LEAST * raider, self.ai.enemyam:AirMetal())
+	end
+	return self.air and AIR_LEAST * raider or 0
+end
+
+function TacticTM:towerRange(BUILDER, layer) --of the tower that the builder makes for the layer, 0 if none
+	local compositiontm = self.ai.compositiontm
+	local defId = compositiontm and compositiontm:ChooseTower(BUILDER, layer)
+	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
+	return UNIT and UNIT.RANGE[layer] or 0
+end
+
+--the metal spots in the range of the tower of the layer from x, z, counted again only when the point moves or the range
+--changes; and whether the point is worth a tower: TOWER_SPOTS of them, or a choke, the front or the base
+function TacticTM:worth(kind, POINT, x, z, layer)
+	local range, CACHE = self.TOWER_RANGE[layer], self.SPOTS_IN[layer]
+	local key = POINT or "base"
+	local SEEN = CACHE[key]
+	if not SEEN or SEEN.range ~= range or SEEN.x ~= x or SEEN.z ~= z then
+		local count, reach = 0, range * range
+		for _, spot in ipairs(range > 0 and self.ai.mapgm.METALS or {}) do
+			if (spot.x - x) ^ 2 + (spot.z - z) ^ 2 <= reach then
+				count = count + 1
+			end
+		end
+		SEEN = SEEN or {}
+		SEEN.range, SEEN.x, SEEN.z, SEEN.count = range, x, z, count
+		CACHE[key] = SEEN
+	end
+	local special = kind == "base" or kind == "choke" or x == self.frontX and z == self.frontZ
+	return SEEN.count, special or SEEN.count >= TOWER_SPOTS
 end
 
 --a point that the team defends: not of the enemy; a group of extractors or a geo with some of ours, or contested; a choke
@@ -1452,7 +1527,8 @@ function TacticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	for _, layer in ipairs(DEFENDED_LAYERS) do
 		local seen = layer == "G" and seenGround or self:airSeenAt(i)
 		local threat = ground > 0 and math.max(seen, self.LEAST[layer]) / ground or 0
-		if threat > 0 and not self:Covered(layer, x, z) then
+		local spots, worth = self:worth(kind, POINT, x, z, layer)
+		if threat > 0 and worth and not self:Covered(layer, x, z) then
 			local C, VALUES, RESULTS = self.CANDIDATE, self.CANDIDATE.VALUES, self.CANDIDATE.RESULTS
 			VALUES[1], VALUES[2], VALUES[3], VALUES[4] = threat, choke, position, resources
 			local score = 1.0 ---@type number
@@ -1460,9 +1536,12 @@ function TacticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 				RESULTS[n] = TacticTM.Curve(CONSIDERATION, VALUES[n])
 				score = score * RESULTS[n]
 			end
-			C.score = score
+			C.score, C.spots = score, spots
 			if score > self.TARGET.score then
 				self:keepTarget(kind, POINT, x, z, i, layer, seen)
+			end
+			if self.drawDebug then
+				self:drawn(kind, x, z, layer, score, spots)
 			end
 		end
 	end
@@ -1476,13 +1555,15 @@ function TacticTM:keepTarget(kind, POINT, x, z, i, layer, seen)
 	local TARGET, C = self.TARGET, self.CANDIDATE ---@type table, table
 	TARGET.kind, TARGET.POINT, TARGET.x, TARGET.z, TARGET.i = kind, POINT, x, z, i
 	TARGET.layer, TARGET.seen, TARGET.least, TARGET.score = layer, seen, self.LEAST[layer], C.score
+	TARGET.spots = C.spots
 	for n = 1, #POINT_CONSIDERATIONS do
 		TARGET.VALUES[n], TARGET.RESULTS[n] = C.VALUES[n], C.RESULTS[n]
 	end
 	self.hasTarget = true
 end
 
---the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score; nil if none.
+--the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score, the metal spots in
+--the range of its tower; nil if none.
 --Do not change it
 function TacticTM:DefenceTarget()
 	self:refresh(false)
@@ -1506,8 +1587,8 @@ function TacticTM:HoldPoint()
 	return self.holdX, self.holdZ
 end
 
---"[SGO defence] team=1 frame=9000 point=choke:1500,2300 layer=G seen=0 least=G:43,A:0 score=0.40 why=threat:1.00>1.00,...
---tower=armllt score=0.76 builder=12:armck distance=800 share=0.05/0.20 air=off"
+--"[SGO defence] team=1 frame=9000 point=choke:1500,2300 layer=G spots=1 seen=0 least=G:43,A:0 score=0.40 why=threat:...
+--tower=armllt score=0.76 builder=12:armck distance=800 share=0.05/0.20 air=off advantage=0.80"
 function TacticTM:DefenceLine(builder, defId, TOWER_RECORD, TARGET, distance)
 	if STATS then
 		Spring.Echo(self:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance))
@@ -1520,14 +1601,15 @@ function TacticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --
 		WHY[n] = string.format("%s:%.2f>%.2f", C.input, TARGET.VALUES[n], TARGET.RESULTS[n])
 	end
 	return string.format(
-		"[SGO defence] team=%d frame=%d point=%s:%d,%d layer=%s seen=%d least=G:%d,A:%d raider=%s score=%.2f why=%s"
-			.. " tower=%s score=%.2f builder=%d:%s distance=%d share=%.2f/%.2f air=%s",
+		"[SGO defence] team=%d frame=%d point=%s:%d,%d layer=%s spots=%d seen=%d least=G:%d,A:%d raider=%s score=%.2f"
+			.. " why=%s tower=%s score=%.2f builder=%d:%s distance=%d share=%.2f/%.2f air=%s advantage=%.2f",
 		self.teamId,
 		spGetGameFrame(),
 		TARGET.kind,
 		TARGET.x,
 		TARGET.z,
 		TARGET.layer,
+		TARGET.spots or 0,
 		TARGET.seen,
 		self.LEAST.G,
 		self.LEAST.A,
@@ -1541,7 +1623,8 @@ function TacticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --
 		distance,
 		self.VALUES.defenceShare,
 		self:Shares().defence,
-		self.air or "off"
+		self.air or "off",
+		self.VALUES.advantage or 0
 	)
 end
 
@@ -1601,6 +1684,74 @@ function TacticTM:UnitBuilt(_, unitDefId, teamId)
 	self.spentEnergy = self.spentEnergy + energy
 end
 
+-- debug drawing: the decisions
+
+local COLOURS = Toolbox.COLOURS
+local CHANNEL = DebugGM.CHANNELS.tactictm ---@type integer of the drawings
+--the events of the opening in the order they come, for its state
+local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "builder3", "nano", "llt" } ---@type string[]
+
+function TacticTM:drawn(kind, x, z, layer, score, spots) --a point looked at, for the drawings
+	local n = self.drawnCount + 1
+	local DRAWN = self.DRAWN[n] or {}
+	self.DRAWN[n], self.drawnCount = DRAWN, n
+	DRAWN.kind, DRAWN.x, DRAWN.z, DRAWN.layer, DRAWN.score, DRAWN.spots = kind, x, z, layer, score, spots
+end
+
+--at every look at the points: the points scored for a tower and the one chosen, the front, where the army holds, the
+--state of the opening and the first option to build, with the advantage
+function TacticTM:DrawDebug()
+	if not DebugGM.Clear(self) then
+		return
+	end
+	local POS = self.DRAW_POS
+	for n = 1, self.drawnCount do
+		local DRAWN = self.DRAWN[n] --[[@as table]]
+		POS.x, POS.z = DRAWN.x, DRAWN.z
+		local label = string.format("%s %s %.2f spots %d", DRAWN.kind, DRAWN.layer, DRAWN.score, DRAWN.spots)
+		self.map:DrawPoint(POS, DRAWN.layer == "A" and COLOURS.aqua or COLOURS.yellow, label, CHANNEL)
+	end
+	local TARGET = self.TARGET
+	if self.hasTarget then
+		POS.x, POS.z = TARGET.x, TARGET.z
+		local label = string.format("defend %s %s %.2f", TARGET.kind, TARGET.layer, TARGET.score)
+		self.map:DrawCircle(POS, 200, COLOURS.red, label, false, CHANNEL)
+	end
+	if self.frontX then
+		POS.x, POS.z = self.frontX, self.frontZ
+		self.map:DrawCircle(POS, 260, COLOURS.purple, "front", false, CHANNEL)
+	end
+	if self.holdX then
+		POS.x, POS.z = self.holdX, self.holdZ
+		self.map:DrawCircle(POS, 140, COLOURS.green, "hold", false, CHANNEL)
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if baseX then
+		POS.x, POS.z = baseX, baseZ
+		self.map:DrawPoint(POS, COLOURS.white, self:stateText(), CHANNEL)
+	end
+end
+
+--"opening road 2 at builder1 | build mex 0.80 | advantage 1.20 | air off"
+function TacticTM:stateText()
+	local OPENING, step = self.OPENING, "-"
+	for _, event in ipairs(OPENING_EVENTS) do
+		if OPENING.EVENTS[event] then
+			step = event
+		end
+	end
+	local first = self:firstBuild()
+	return string.format(
+		"opening road %d %s | build %s %.2f | advantage %.2f | air %s",
+		OPENING.road,
+		OPENING.over and "over" or "at " .. step,
+		first and first.name or "-",
+		first and first.score or 0,
+		self.VALUES.advantage or 0,
+		self.air or "off"
+	)
+end
+
 -- the stats
 
 --"[SGO tactic] team=1 frame=900 who=lab:600 chose=batch:light top=batch:light:0.62,batch:builder:0.40,...
@@ -1649,7 +1800,7 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	Spring.Echo(
 		string.format(
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f defence_share=%.2f defence_need=%.2f towers=%d"
-				.. " least=G:%d,A:%d air=%s builders=%d fighters=%d scouts=%d nanos=%d"
+				.. " advantage=%.2f least=G:%d,A:%d air=%s builders=%d fighters=%d scouts=%d nanos=%d"
 				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
 				.. " energy_ahead=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
@@ -1658,6 +1809,7 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			VALUES.defenceShare,
 			VALUES.defenceNeed,
 			self:towerCount(),
+			VALUES.advantage,
 			self.LEAST.G,
 			self.LEAST.A,
 			self.air or "off",
