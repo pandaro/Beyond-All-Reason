@@ -13,6 +13,7 @@ describe("SGO StaticAM", function()
 	local territory ---@type table<integer, string?> cell -> state of the land
 	local points ---@type table[] the POINTS of ControlAM
 	local lines ---@type table[] what DrawLine drew
+	local zones ---@type table<integer, integer?> cell -> its zone of ZonesGM; none without zones
 
 	local function cell(X, Z)
 		return world.grid:GridToIndex(X, Z)
@@ -25,7 +26,7 @@ describe("SGO StaticAM", function()
 
 	-- the ground of bot from ROWS, a string for every Z, # out of it; a diagonal step needs a cell at a side
 	local function ground(ROWS)
-		local grid = world.grid
+		local grid = world.grid ---@type table
 		local NETWORKS = grid:NewDense()
 		for i = 1, grid.gridArea do
 			local X, Z = grid:IndexToGrid(i)
@@ -54,7 +55,7 @@ describe("SGO StaticAM", function()
 	-- StaticAM on a map of ROWS, with the modules it reads made up, and the real PathGM
 	local function map(ROWS)
 		static, world = SgoAlly.new("static_am", "StaticAM", #ROWS[1], #ROWS)
-		territory, points, lines = {}, {}, {}
+		territory, points, lines, zones = {}, {}, {}, {}
 		static.map.DrawLine = function(_, from, to, colour, label)
 			lines[#lines + 1] = { from, to, colour, label }
 		end
@@ -90,6 +91,17 @@ describe("SGO StaticAM", function()
 				return {}
 			end,
 		}
+		ally.zonesgm = {
+			Zones = function()
+				return next(zones) and { true } or {}
+			end,
+			CellZone = function(_, i)
+				return zones[i] or 0
+			end,
+			Zone = function(_, id)
+				return id > 0 and { kind = "land" } or nil
+			end,
+		}
 		SgoAlly.add(world, "path_gm", "PathGM")
 	end
 
@@ -101,6 +113,11 @@ describe("SGO StaticAM", function()
 	local function cover(X, Z, metal)
 		world.ally.coveram.COVER.G:Set(cell(X, Z), metal)
 		world.ally.coveram.version = world.ally.coveram.version + 1
+	end
+
+	local function turn() -- the territory changed: the entries are chosen again
+		world.ally.controlam.VERSION.G = world.ally.controlam.VERSION.G + 1
+		static:Update()
 	end
 
 	local function choke(X, Z)
@@ -153,7 +170,7 @@ describe("SGO StaticAM", function()
 
 		it("halves all when it goes over the cap, and drops the cells left under 1 metal", function()
 			map({ "........" })
-			local BIG = { metalCost = 600000, maxRange = 300, isImmobile = false }
+			local BIG = { metalCost = 120000, maxRange = 300, isImmobile = false }
 			local factor = 1 + CLOSE_GAIN / (1 + FAR_CELLS) -- no territory
 			seen(3, 1, BIG)
 			static:Update()
@@ -161,7 +178,7 @@ describe("SGO StaticAM", function()
 			static:addTraffic(cell(5, 1), 1.5)
 			static:Update()
 			assert.equal(1, static.halvings)
-			assert.near(600000 * factor, static:Traffic(cell(3, 1)), 1e-6) -- two turns, halved
+			assert.near(120000 * factor, static:Traffic(cell(3, 1)), 1e-6) -- two turns, halved
 			assert.same({ 0, { cell(3, 1) } }, { static:Traffic(cell(5, 1)), static.HOT })
 		end)
 	end)
@@ -192,10 +209,63 @@ describe("SGO StaticAM", function()
 			assert.same({ cell(3, 1), cell(12, 1) }, static:Entries())
 			world.deadTeams[ENEMY] = true
 			static:Update()
+			assert.same({ cell(3, 1), cell(12, 1) }, static:Entries()) -- no event
+			turn()
 			assert.same({ cell(3, 1) }, static:Entries())
 			seen(8, 1)
 			static:Update()
 			assert.same({ cell(8, 1) }, static:Entries())
+		end)
+
+		it("are never in the zone of a target of ours, and chosen again when the targets change zone", function()
+			map({ "............" })
+			for X = 1, 12 do
+				zones[cell(X, 1)] = X <= 6 and 1 or 2
+			end
+			world.starts[OURS] = position(1, 1)
+			seen(5, 1)
+			seen(5, 1)
+			seen(9, 1)
+			static:Update()
+			assert.same({ cell(9, 1) }, static:Entries())
+			points[1] = { kind = "group", COUNT = { ours = 1 }, INDEX = cell(11, 1), ENTRY = { bot = cell(11, 1) } }
+			static:Update()
+			assert.same({}, static:Entries()) -- none away, and no enemy start
+		end)
+
+		it("are chosen again only when the traffic changed by more than ENTRY_CHANGE, or the territory", function()
+			map({ "................" })
+			static:addTraffic(cell(3, 1), 100)
+			static:Update()
+			static:addTraffic(cell(10, 1), 20)
+			static:Update()
+			assert.same({ cell(3, 1) }, static:Entries())
+			static:addTraffic(cell(10, 1), 1)
+			static:Update()
+			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
+			static:addTraffic(cell(15, 1), 1)
+			static:Update()
+			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
+			turn()
+			assert.same({ cell(3, 1), cell(10, 1), cell(15, 1) }, static:Entries())
+		end)
+	end)
+
+	describe("the version", function()
+		it("grows when the entries, the paths or the weak points change", function()
+			map({ "........." })
+			world.starts[OURS] = position(9, 1)
+			seen(1, 1)
+			static:Update()
+			local version = static.version
+			assert.is_true(version > 0)
+			static:Update()
+			cover(5, 1, 0) -- the paths again, the same
+			static:Update()
+			assert.equal(version, static.version)
+			cover(5, 1, 300)
+			static:Update()
+			assert.is_true(static.version > version)
 		end)
 	end)
 
@@ -250,7 +320,7 @@ describe("SGO StaticAM", function()
 			assert.equal(2, static.dijkstras)
 			seen(9, 1)
 			seen(9, 1) -- another, apart
-			static:Update()
+			turn()
 			assert.same({ 3, { cell(1, 3), cell(9, 1) } }, { static.dijkstras, static:Entries() })
 			points[1] = { kind = "group", COUNT = { ours = 1 }, ENTRY = { bot = cell(5, 1) } }
 			static:Update()
@@ -283,8 +353,8 @@ describe("SGO StaticAM", function()
 			assert.same({ "choke", NECK, 2, 200 }, { WEAK[1].kind, WEAK[1].POINT, WEAK[1].paths, WEAK[1].cover })
 			assert.same({ "cell", cell(8, 2), 1 }, { WEAK[2].kind, WEAK[2].INDEX, WEAK[2].paths })
 			assert.same({ "cell", cell(9, 2), 1 }, { WEAK[3].kind, WEAK[3].INDEX, WEAK[3].paths })
-			assert.same({ AWAY, 0 }, { WEAK[4].POINT, WEAK[4].paths })
-			assert.equal(4, #WEAK)
+			assert.equal(3, #WEAK) -- not the choke with no path
+			assert.is_not_nil(AWAY)
 		end)
 	end)
 

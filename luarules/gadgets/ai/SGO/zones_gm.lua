@@ -62,6 +62,7 @@ function ZonesGM:Init()
 	self.CHOKES = {} ---@type table[]
 	self.ZONE = {} ---@type integer[] square of FINE, fz * sideX + fx + 1 (from 0) -> its zone, 0 if none
 	self.RUNS = nil ---@type integer[]? of the drawings: first cell, last cell and zone of every run of a row of cells
+	self.CELL_ZONES = {} ---@type table<integer, integer?> cell of the grid -> CellZone, once asked
 	local FINE = self.ai.mapgm and self.ai.mapgm.FINE
 	local bit = FINE and FINE.BIT[MTYPE]
 	if not bit then
@@ -93,6 +94,17 @@ function ZonesGM:ZoneAt(x, z) --the zone at x, z, 0 on an obstacle or out of the
 		return 0
 	end
 	return self.ZONE[fz * FINE.sideX + fx + 1]
+end
+
+function ZonesGM:CellZone(i) --the zone of the cell i of the grid (cellZone), 0 if none
+	local zone = self.CELL_ZONES[i]
+	if not zone then
+		local grid, FINE = self.ai.gridgm, self.FINE
+		local X, Z = grid:IndexToGrid(i)
+		zone = FINE and self:cellZone(X, Z, grid.gridSize / FINE.size) or 0
+		self.CELL_ZONES[i] = zone
+	end
+	return zone
 end
 
 function ZonesGM:Zone(id) --the ZONE with this id, nil if none

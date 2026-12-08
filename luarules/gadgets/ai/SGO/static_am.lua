@@ -9,9 +9,11 @@ StaticAM = class(Module)
 local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
 --TEMPORARY: an enemy in our territory adds 1 + CLOSE_GAIN times its metal to the traffic, at d cells 1 + CLOSE_GAIN / (1 + d)
 local CLOSE_GAIN = 3
-local TRAFFIC_CAP = 1000000 --TEMPORARY, metal: over this in all, all the traffic halves, so the old counts less
+local TRAFFIC_CAP = 200000 --TEMPORARY, metal: over this in all, all the traffic halves, so the old counts less
 local TRAFFIC_LEAST = 1 --metal: less in a cell after a halving is no traffic
 local ENTRIES = 5
+--TEMPORARY: the entries are chosen again when the traffic in all changed by more than this part since the last choice
+local ENTRY_CHANGE = 0.2
 local ENTRY_SPACING = 3 --TEMPORARY, cells: two entries are farther than this from each other
 local BORDER = 2 --TEMPORARY, cells: a choke outside our territory this close to it is on the border
 local COVER_WEIGHT = 120 --TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
@@ -51,11 +53,16 @@ function StaticAM:Init()
 	self.SOURCES = {} ---@type integer[] of NEAR
 	self.territoryVersion = -1 ---@type integer the one of ControlAM for NEAR
 	self.baseCells = nil ---@type integer[]? the bases of ControlAM for NEAR
-	self.ENTRY_CELLS, self.NEXT_ENTRIES = {}, {} ---@type integer[], integer[] in order of index
+	--the entries are in order of index
+	self.ENTRY_CELLS, self.NEXT_ENTRIES = {}, {} ---@type integer[], integer[]
 	self.TARGET_CELLS, self.NEXT_TARGETS = {}, {} ---@type integer[], integer[]
 	self.TARGET_KINDS, self.NEXT_KINDS = {}, {} ---@type string[], string[] base, group or eco
 	self.TARGETS = {} ---@type table[] kind and INDEX
-	self.BREACH = {} ---@type table<integer, table> target cell -> cost and CELLS, from the entry to it
+	self.TARGET_ZONES, self.NEXT_ZONES = {}, {} ---@type table<integer, boolean?>, table<integer, boolean?> with a target
+	self.entryTotal = nil ---@type number? the traffic at the last choice of the entries, nil to choose again
+	self.entryTerritory = -1 ---@type integer the version of ControlAM at that choice
+	self.version = 0 ---@type integer another number when the entries, the paths or Weak() change, for StaticTM
+	self.BREACH = {} ---@type table<integer, table?> target cell -> cost and CELLS, from the entry to it
 	self.COSTS = grid:NewDense() --of a step into a cell, by its cover
 	self.PATHS = grid:NewDense() --how many cheapest paths go through a cell
 	self.PATH_CELLS = {} ---@type integer[] the cells with PATHS
@@ -70,10 +77,12 @@ end
 function StaticAM:Update()
 	self:near()
 	self:count()
-	local GROUND = self.ai.controlam.GROUNDS[MTYPE]
+	local GROUND = self.ai.controlam.GROUNDS[MTYPE] ---@type table?
 	if GROUND and GROUND.ready then
-		self:lookEntries(GROUND)
 		self:lookTargets(GROUND)
+		if self:entriesDue() then
+			self:lookEntries(GROUND)
+		end
 		if self.stale or self.ai.coveram.version ~= self.coverVersion then
 			self:penetrate(GROUND)
 		end
@@ -106,7 +115,7 @@ function StaticAM:Breach(i)
 end
 
 --the chokes of the land (kind choke, POINT of ControlAM) and the cells of our territory (kind cell) on the paths: INDEX,
---paths through it and cover. The most paths first, then the least cover
+--paths through it, at least 1, and cover. The most paths first, then the least cover
 function StaticAM:Weak()
 	return self.WEAK
 end
@@ -161,7 +170,7 @@ end
 
 function StaticAM:halve() --an event, not a clock
 	local TRAFFIC, HOT = self.TRAFFIC, self.HOT
-	local kept, total = 0, 0
+	local kept, total = 0, 0 ---@type integer, number
 	for n = 1, #HOT do
 		local i = HOT[n]
 		local left = TRAFFIC:Get(i) * 0.5
@@ -201,8 +210,29 @@ local function clear(list)
 	end
 end
 
---the ENTRIES hottest cells out of our territory on the ground, apart; without traffic, where the enemies started and the
---chokes on the border. A new set makes the paths again
+function StaticAM:bump()
+	self.version = self.version % MAX_VERSION + 1
+end
+
+--the events of a new choice of the entries: the traffic in all, with the hits, the territory, and the zones of the
+--targets (an entry is never in one of them)
+function StaticAM:entriesDue()
+	local total = self.total
+	local DAMAGE = self.ai.damageam.DAMAGE
+	for _, i in ipairs(DAMAGE.LIST) do
+		local CELL = DAMAGE:GetMarked(i)
+		total = total + (CELL and CELL.G or 0)
+	end
+	local territory, last = self.ai.controlam.VERSION.G, self.entryTotal
+	if last and territory == self.entryTerritory and math.abs(total - last) <= ENTRY_CHANGE * last then
+		return false
+	end
+	self.entryTotal, self.entryTerritory = total, territory
+	return true
+end
+
+--the ENTRIES hottest cells out of our territory on the ground, in a land zone with no target of ours, apart; without
+--traffic, where the enemies started and the chokes on the border. A new set makes the paths again
 function StaticAM:lookEntries(GROUND)
 	local NEXT = self.NEXT_ENTRIES
 	clear(NEXT)
@@ -221,6 +251,7 @@ function StaticAM:lookEntries(GROUND)
 	if not sameList(NEXT, self.ENTRY_CELLS) then
 		self.NEXT_ENTRIES, self.ENTRY_CELLS = self.ENTRY_CELLS, NEXT
 		self.stale = true
+		self:bump()
 	end
 end
 
@@ -236,8 +267,20 @@ function StaticAM:hottest(GROUND, LIST, best)
 	return best
 end
 
-function StaticAM:canEnter(GROUND, i) --on the ground, out of our territory, apart from the entries chosen
-	if GROUND.NETWORKS:Get(i) == 0 then
+--in a zone of the land of ZonesGM with no target of ours; every cell on a map without zones
+function StaticAM:isAway(i)
+	local zonesgm = self.ai.zonesgm
+	if #zonesgm:Zones() == 0 then
+		return true
+	end
+	local zone = zonesgm:CellZone(i)
+	local ZONE = zonesgm:Zone(zone)
+	return ZONE ~= nil and ZONE.kind == "land" and not self.TARGET_ZONES[zone]
+end
+
+--on the ground, out of our territory and of the zones of the targets, apart from the entries chosen
+function StaticAM:canEnter(GROUND, i)
+	if GROUND.NETWORKS:Get(i) == 0 or not self:isAway(i) then
 		return false
 	end
 	local state = self.ai.controlam:TerritoryAt("G", i)
@@ -322,6 +365,27 @@ function StaticAM:lookTargets(GROUND)
 		self.TARGETS[n] = { kind = KINDS[n], INDEX = i }
 	end
 	self.stale = true
+	self:lookZones()
+end
+
+function StaticAM:lookZones() --the zones of the targets; other ones choose the entries again
+	local zonesgm, ZONES = self.ai.zonesgm, self.NEXT_ZONES
+	for zone in pairs(ZONES) do
+		ZONES[zone] = nil
+	end
+	local changed = false
+	for _, i in ipairs(self.TARGET_CELLS) do
+		local zone = zonesgm:CellZone(i)
+		ZONES[zone] = true
+		changed = changed or not self.TARGET_ZONES[zone]
+	end
+	for zone in pairs(self.TARGET_ZONES) do
+		changed = changed or not ZONES[zone]
+	end
+	if changed then
+		self.TARGET_ZONES, self.NEXT_ZONES = ZONES, self.TARGET_ZONES
+		self.entryTotal = nil
+	end
 end
 
 function StaticAM:addTarget(i, kind) --once each cell
@@ -347,6 +411,7 @@ function StaticAM:penetrate(GROUND)
 	local pathgm = self.ai.pathgm
 	pathgm:Dijkstra(GROUND.LINKS, self.ENTRY_CELLS, self.COSTS)
 	self:clearPaths()
+	local BREACH, WEAK = self.BREACH, self.WEAK
 	self.BREACH = {}
 	for _, i in ipairs(self.TARGET_CELLS) do
 		if pathgm.DISTANCE[i] < FAR then
@@ -354,6 +419,9 @@ function StaticAM:penetrate(GROUND)
 		end
 	end
 	self:weak()
+	if not self:samePaths(BREACH, WEAK) then
+		self:bump()
+	end
 	self:EchoDebug("paths", #self.ENTRY_CELLS, "entries", #self.TARGET_CELLS, "targets")
 end
 
@@ -394,6 +462,30 @@ function StaticAM:pathTo(i) --the cells from the entry to i, counted in PATHS
 	return CELLS
 end
 
+function StaticAM:samePaths(BREACH, WEAK) --the paths and the weak points are the ones of before
+	if #WEAK ~= #self.WEAK then
+		return false
+	end
+	for n, OLD in ipairs(WEAK) do
+		local NEW = self.WEAK[n] --[[@as table]]
+		if OLD.INDEX ~= NEW.INDEX or OLD.kind ~= NEW.kind or OLD.paths ~= NEW.paths or OLD.cover ~= NEW.cover then
+			return false
+		end
+	end
+	for i, OLD in pairs(BREACH) do
+		local NEW = self.BREACH[i]
+		if not NEW or NEW.cost ~= OLD.cost or not sameList(OLD.CELLS, NEW.CELLS) then
+			return false
+		end
+	end
+	for i in pairs(self.BREACH) do
+		if not BREACH[i] then
+			return false
+		end
+	end
+	return true
+end
+
 local function weaker(A, B)
 	if A.paths ~= B.paths then
 		return A.paths > B.paths
@@ -409,8 +501,8 @@ function StaticAM:weak()
 	local COVER, PATHS, control = self.ai.coveram.COVER.G, self.PATHS, self.ai.controlam
 	local WEAK = {} ---@type table[]
 	for _, POINT in ipairs(control:Points()) do
-		if POINT.kind == "choke" then
-			local i = POINT.INDEX
+		local i = POINT.INDEX
+		if POINT.kind == "choke" and PATHS:Get(i) > 0 then
 			WEAK[#WEAK + 1] = { kind = "choke", INDEX = i, POINT = POINT, paths = PATHS:Get(i), cover = COVER:Get(i) }
 		end
 	end
@@ -526,7 +618,7 @@ function StaticAM:drawRun(first, last, colour)
 end
 
 function StaticAM:drawEntries()
-	local grid = self.ai.gridgm
+	local grid = self.ai.gridgm ---@type table
 	for _, i in ipairs(self.ENTRY_CELLS) do
 		local label = string.format("entry %d", math.floor(self:Traffic(i)))
 		self.map:DrawCircle(grid.CELLS[i].POS, grid.gridSizeHalf, COLOURS.purple, label, false, CHANNEL)
@@ -535,11 +627,11 @@ end
 
 --a line for every straight stretch of a path, the cost at its target
 function StaticAM:drawBreach()
-	local CELLS = self.ai.gridgm.CELLS
+	local CELLS = self.ai.gridgm.CELLS --[[@as table]]
 	for _, TARGET in ipairs(self.TARGETS) do
 		local cost, PATH = self:Breach(TARGET.INDEX)
 		if cost then
-			local from, step = 1, nil
+			local from, step = 1, nil ---@type integer, number?
 			for n = 2, #PATH do
 				local next = PATH[n] - PATH[n - 1]
 				if step and next ~= step then
@@ -556,7 +648,7 @@ end
 
 function StaticAM:drawWeak() --the chokes that paths go through
 	for _, WEAK in ipairs(self.WEAK) do
-		if WEAK.kind == "choke" and WEAK.paths > 0 then
+		if WEAK.kind == "choke" then
 			local label = string.format("weak %d paths cover %d", WEAK.paths, WEAK.cover)
 			self.map:DrawPoint(WEAK.POINT.POS, COLOURS.red, label, CHANNEL)
 		end
