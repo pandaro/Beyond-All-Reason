@@ -41,7 +41,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Parametri est
 
 ## Risultati
 
-### T57b (agente locale, 8 dicembre 2026)
+### T57b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e spec; in partita il T2 non parte su DSD; metallo in eccesso fra i minuti 7 e 11: all'utente)
 
 Eseguito con **Opus 5.5**.
 
