@@ -1194,6 +1194,38 @@ describe("SGO MapGM", function()
 			end
 		)
 
+		it(
+			"is sea where the highest corner of all its 4 squares is deeper than a bot walks, on maps made by chance",
+			function()
+				for seed = 1, 2 do
+					local world = completed(randomWorld(seed))
+					local FINE = boot(world).FINE
+					local seaLevel = -EXAMPLES.armck.moveDef.depth
+					local sea = 0
+					for fz = 0, FINE.sideZ - 1 do
+						for fx = 0, FINE.sideX - 1 do
+							local all = true
+							for qz = 2 * fz, 2 * fz + 1 do
+								for qx = 2 * fx, 2 * fx + 1 do
+									local highest = -math.huge
+									for _, corner in ipairs({ { 0, 0 }, { 8, 0 }, { 0, 8 }, { 8, 8 } }) do
+										highest =
+											math.max(highest, world.height(qx * 8 + corner[1], qz * 8 + corner[2]))
+									end
+									all = all and highest < seaLevel
+								end
+							end
+							sea = sea + (all and 1 or 0)
+							local code = FINE.PASS[fz * FINE.sideX + fx + 1]
+							assert.equal(all, code % (2 * FINE.seaBit) >= FINE.seaBit)
+						end
+					end
+					assert.same({ 2, 20, sea }, { FINE.seaBit, FINE.seaDepth, FINE.seaSquares })
+					assert.is_true(sea > 0)
+				end
+			end
+		)
+
 		it("does not pass out of the map, nor for a mtype it does not have; the commander has no components", function()
 			local mapgm = boot({})
 			assert.is_nil(mapgm.CLASSES.com)

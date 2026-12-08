@@ -13,8 +13,12 @@ local SPOT_LINK = 512
 local FINE_SQUARES = 2
 local FINE_MTYPES = { "com" } ---@type string[] the mtypes of FINE: bit 1, 2... of its codes
 --the mtypes of FINE alone, scanned for FINE with no components and no networks, and their example. com: the commander,
---amphibious, goes where almost every land unit goes; COMMANDERBOT is the moveDef of the commanders of every faction
+--amphibious, goes where almost every land unit goes; COMMANDERBOT is the moveDef of the commanders of every faction.
+--A mtype with the rules of a class already scanned is read from its rows
 local FINE_EXAMPLES = { com = "armcom" } ---@type table<string, string>
+--SEA_DEPTH, elmos: water deeper than this is sea in FINE, the depth of the moveDef of this unit: where a bot walks the
+--water is still land for the war on land
+local SEA_EXAMPLE = "armck"
 
 local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }
 local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; air has none, it passes everywhere
@@ -252,22 +256,52 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 		self.NETWORKS[mtype] = grid:NewDense(unitName and 0 or 1)
 		self.NETWORK_DATA[mtype] = { AREA = { unitName == nil and grid.gridArea or nil }, METALS = {}, GEOS = {} }
 	end
+	local FINE_OF = {} ---@type table<string, table> mtype of FINE -> the class whose rows say where it passes
 	for _, mtype in ipairs(FINE_MTYPES) do
 		local defID = FINE_EXAMPLES[mtype] and self:exampleID(FINE_EXAMPLES[mtype])
 		if defID then
 			local CLASS = self:moveClass(mtype, defID)
-			CLASS.fineOnly = true
-			SCANNED[#SCANNED + 1] = CLASS
+			FINE_OF[mtype] = self:sameRules(SCANNED, CLASS)
+			if not FINE_OF[mtype] then
+				CLASS.fineOnly = true
+				SCANNED[#SCANNED + 1] = CLASS
+				FINE_OF[mtype] = CLASS
+			end
+		else
+			FINE_OF[mtype] = self.CLASSES[mtype] and not self.CLASSES[mtype].everywhere and self.CLASSES[mtype] or nil
 		end
 	end
-	self:newFine(SCANNED)
-	self:scanSquares(SCANNED)
+	local SEA = self:newFine(FINE_OF)
+	self:scanSquares(SCANNED, SEA)
+	self.FINE.seaSquares = SEA.fineSquares
 	for _, CLASS in ipairs(SCANNED) do
 		if CLASS.fineOnly then
 			CLASS.SCAN, CLASS.FINE_COUNT = nil, nil
 		else
 			self:components(CLASS)
 			self:steps(CLASS)
+		end
+	end
+end
+
+local function sameKeys(A, B) --every key of A is in B
+	for key in pairs(A) do
+		if B[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+function MapGM:sameRules(CLASSES, CLASS) --the first of CLASSES that passes where CLASS passes by the same rules, or nil
+	for _, OTHER in ipairs(CLASSES) do
+		local same = OTHER.kind == CLASS.kind and OTHER.maxSlope == CLASS.maxSlope and OTHER.depth == CLASS.depth
+		if
+			same
+			and sameKeys(OTHER.STOPS or {}, CLASS.STOPS or {})
+			and sameKeys(CLASS.STOPS or {}, OTHER.STOPS or {})
+		then
+			return OTHER
 		end
 	end
 end
@@ -359,7 +393,7 @@ function MapGM:newScan(CLASS)
 	}
 end
 
-function MapGM:scanSquares(CLASSES)
+function MapGM:scanSquares(CLASSES, SEA) --SEA: the runs of the sea, made from the heights, as newFine returns it
 	local sideX, sideZ = self.squaresX, self.squaresZ
 	local TOP, BOTTOM, HEIGHTS, SLOPES, TYPES = {}, {}, {}, {}, {} --TOP and BOTTOM: the corners, by square from 0
 	local readTypes = false
@@ -367,16 +401,33 @@ function MapGM:scanSquares(CLASSES)
 		readTypes = readTypes or CLASS.STOPS ~= nil
 		self:newScan(CLASS)
 	end
+	local SEA_A, SEA_B, seaLevel = SEA.SCAN.A, SEA.SCAN.B, -SEA.depth
 	Toolbox.ReadCorners(TOP, TOP, 0, sideX, sideZ, 0)
 	for qz = 0, sideZ - 1 do
 		Toolbox.ReadCorners(BOTTOM, TOP, qz + 1, sideX, sideZ, 0)
 		local left = TOP[0] > BOTTOM[0] and TOP[0] or BOTTOM[0]
+		local n, open = 0, false --the runs of the sea, as rowRuns makes them
 		for qx = 0, sideX - 1 do
 			local top, bottom = TOP[qx + 1], BOTTOM[qx + 1]
 			local right = top > bottom and top or bottom
-			HEIGHTS[qx] = left > right and left or right
+			local height = left > right and left or right
+			HEIGHTS[qx] = height
 			left = right
+			if (height < seaLevel) ~= open then
+				open = not open
+				if open then
+					n = n + 1
+					SEA_A[n] = qx
+				else
+					SEA_B[n] = qx - 1
+				end
+			end
 		end
+		if open then
+			SEA_B[n] = sideX - 1
+		end
+		SEA.SCAN.n = n
+		self:fineRow(SEA, qz)
 		if qz % SLOPE_SQUARES == 0 then
 			self:readSlopes(qz * SQUARE + SLOPE_SQUARE / 2, SLOPES, readTypes and TYPES)
 		end
@@ -510,8 +561,9 @@ end
 -- FINE: the passable squares of some mtypes on a finer grid than the cells, for the passages narrower than a cell
 
 --FINE: size, its elmos on a side; sideX, sideZ, its squares; PASS, by square fz * sideX + fx + 1 (from 0), the sum of
---the bits of the mtypes that pass on all its squares of 8 elmos; BIT, mtype -> its bit
-function MapGM:newFine(CLASSES)
+--the bits of the mtypes that pass on all its squares of 8 elmos, and of seaBit if they are all sea; BIT, mtype -> its
+--bit; seaBit, after the bits of the mtypes; seaDepth, SEA_DEPTH; seaSquares, the squares of the sea
+function MapGM:newFine(FINE_OF) --FINE, and the class of the sea for scanSquares
 	local sideX, sideZ = math.floor(self.squaresX / FINE_SQUARES), math.floor(self.squaresZ / FINE_SQUARES)
 	self.FINE = { size = FINE_SQUARES * SQUARE, sideX = sideX, sideZ = sideZ, PASS = {}, BIT = {} }
 	for k = 1, sideX * sideZ do
@@ -519,27 +571,42 @@ function MapGM:newFine(CLASSES)
 	end
 	for n, mtype in ipairs(FINE_MTYPES) do
 		self.FINE.BIT[mtype] = 2 ^ (n - 1)
-		for _, CLASS in ipairs(CLASSES) do
-			if CLASS.mtype == mtype then
-				CLASS.fineBit = 2 ^ (n - 1)
-				CLASS.FINE_COUNT = {} ---@type integer[] fx -> the passable squares in the row of FINE being scanned
-				for fx = 0, sideX - 1 do
-					CLASS.FINE_COUNT[fx] = 0
-				end
-			end
+		if FINE_OF[mtype] then
+			self:fineCounts(FINE_OF[mtype], 2 ^ (n - 1))
+		end
+	end
+	local defID = self:exampleID(SEA_EXAMPLE)
+	--SCAN as a class has it, for fineRow; with no example no square is sea
+	local SEA = { SCAN = { A = {}, B = {}, n = 0 }, depth = defID and UnitDefs[defID].moveDef.depth or math.huge }
+	self:fineCounts(SEA, 2 ^ #FINE_MTYPES)
+	self.FINE.seaBit, self.FINE.seaDepth = SEA.fineBit, SEA.depth
+	return SEA
+end
+
+function MapGM:fineCounts(CLASS, bit) --the rows of CLASS give bit to the squares of FINE where it passes
+	CLASS.fineBit = (CLASS.fineBit or 0) + bit
+	CLASS.fineSquares = 0
+	if not CLASS.FINE_COUNT then
+		--fx -> in the row of FINE being scanned, the change at fx of the rows where a run covers all of a square of
+		--FINE: their sum from 0 to fx is the number of those rows for fx
+		CLASS.FINE_COUNT = {} ---@type integer[]
+		for fx = 0, self.FINE.sideX do
+			CLASS.FINE_COUNT[fx] = 0
 		end
 	end
 end
 
-function MapGM:fineRow(CLASS, qz) --the passable squares of the runs of the row qz in their squares of FINE
-	local COUNT, A, B = CLASS.FINE_COUNT, CLASS.SCAN.A, CLASS.SCAN.B
+--the squares of FINE all inside a run of the row qz; at the last row of a row of FINE, the squares covered so in all its
+--rows pass. The runs are as long as they can be, so a square of FINE covered by two runs is not
+function MapGM:fineRow(CLASS, qz)
+	local CHANGE, A, B = CLASS.FINE_COUNT, CLASS.SCAN.A, CLASS.SCAN.B
 	local sideX = self.FINE.sideX
 	for k = 1, CLASS.SCAN.n do
-		local a, b = A[k], B[k]
-		local first, last = math.floor(a / FINE_SQUARES), math.min(math.floor(b / FINE_SQUARES), sideX - 1)
-		for fx = first, last do
-			local from, to = math.max(a, fx * FINE_SQUARES), math.min(b, fx * FINE_SQUARES + FINE_SQUARES - 1)
-			COUNT[fx] = COUNT[fx] + to - from + 1
+		local first, after = math.ceil(A[k] / FINE_SQUARES), math.floor((B[k] + 1) / FINE_SQUARES)
+		after = after < sideX and after or sideX
+		if first < after then
+			CHANGE[first] = CHANGE[first] + 1
+			CHANGE[after] = CHANGE[after] - 1
 		end
 	end
 	if qz % FINE_SQUARES ~= FINE_SQUARES - 1 then
@@ -549,14 +616,18 @@ function MapGM:fineRow(CLASS, qz) --the passable squares of the runs of the row 
 	if fz >= self.FINE.sideZ then
 		return
 	end
-	local PASS, all, bit = self.FINE.PASS, FINE_SQUARES * FINE_SQUARES, CLASS.fineBit
-	local base = fz * sideX + 1
+	local PASS, bit = self.FINE.PASS, CLASS.fineBit
+	local base, squares, rows = fz * sideX + 1, CLASS.fineSquares, 0
 	for fx = 0, sideX - 1 do
-		if COUNT[fx] == all then
+		rows = rows + CHANGE[fx]
+		CHANGE[fx] = 0
+		if rows == FINE_SQUARES then
 			PASS[base + fx] = PASS[base + fx] + bit
+			squares = squares + 1
 		end
-		COUNT[fx] = 0
 	end
+	CHANGE[sideX] = 0
+	CLASS.fineSquares = squares
 end
 
 function MapGM:FinePasses(mtype, fx, fz) --mtype passes on the square fx, fz of FINE (from 0); false out of it, or not in FINE
