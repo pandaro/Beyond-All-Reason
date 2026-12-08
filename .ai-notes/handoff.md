@@ -45,6 +45,42 @@ L'utente controlla a occhio (`sgodebug 4 on`, `sgodebug threatam off`, `sgodebug
 
 ## Risultati
 
+### T60 (agente locale, 8 dicembre 2026)
+
+**Fatto**: un commit «SGO StaticAM: …»: `static_am.lua` (ambito ally, dopo `ControlAM` in `modules.lua` e in `SGO.MScheduler`), spec nuovo (12 casi), `CoverAM.version`, `ControlAM:NearNetwork` pubblica (era `nearNetwork`), `staticam` sul canale 4 di `DebugGM`. Framework, widget e STAI non toccati.
+Controlli: `lx test` **3609 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 e EmmyLua senza warning né errori nei 9 file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Lettura di `EnemyAM`**: la sua `LIST`, senza funzione nuova: ogni voce ha già `set`, `UNIT`, `INDEX` e `layer` del turno, mentre `ENEMY_MOBILE.ARMED` mescola i fantasmi con quelli in vista. Contano i nemici `los`, mobili, con `maxRange > 0`, sullo strato G (terra e navi: il percorso è solo di terra).
+- **Vicinanza**: `GridGM:Distances` dalle celle `ours` (strato G) e dalle basi di `ControlAM`, rifatta quando cambia `VERSION.G` o la base; fattore `1 + CLOSE_GAIN / (1 + celle)`, `CLOSE_GAIN = 3`. `Traffic(i)` aggiunge `DAMAGE.G` della cella, letto ogni volta.
+- **Ingressi**: fuori dal territorio vuol dire «neutral» o «enemy» (il contestato no), più `ENTRY_SPACING = 3` celle fra due ingressi, altrimenti i 5 più caldi stanno tutti nella stessa macchia. Senza traffico: le partenze dei nemici vivi e i choke fuori dal territorio a non più di `BORDER = 2` celle, senza limite di numero.
+- **Bersagli**: partenze delle squadre vive dell'alleanza, gruppi con `COUNT.ours > 0`, `INDEX` dei nuclei di `EcoAM` (si leggono già, kind `eco`). **In più rispetto al compito**: il Dijkstra si rifà anche quando cambiano i bersagli, altrimenti un bersaglio nuovo resta senza percorso.
+- **Costo**: passo 12/17 + `round(COVER_WEIGHT × COVER.G / massimo di COVER.G)`, `COVER_WEIGHT = 120` (10 passi dritti).
+- **Ritmo**: `CoverAM.version` (cambia a ogni torre fatta o persa, anche dove la cella era già coperta: `CHANGED` di `ControlAM` vede solo i passaggi da e verso 0).
+- **`Weak()`**: choke (cella `INDEX`) e celle `ours` sui percorsi; ordine: percorsi decrescenti, copertura crescente, choke prima delle celle, indice.
+- **Disegno** (`sgodebug staticam traffic|entries|breach|weak on|off`, tutti accesi): traffico a 3 livelli, un rettangolo per tratto di riga; ingressi cerchi viola; percorsi una linea azzurra per tratto dritto, freccia e costo sul bersaglio; choke con percorsi > 0.
+
+**Problema trovato in prova**: nella prima partita `StaticAM` non era in `SGO.MScheduler` e girava a ogni frame: 138 858 chiamate, 26,6 s in tutto, 0,19 ms di media. Aggiunto dopo `ControlAM`, quindi la partita è stata rifatta (spec di `MapGM` aggiornato).
+
+**FFA a 8 su DSD** (seconda partita, 3 SGO, 2 STAI, 3 BARb; arriva al minuto 30, vince il BARb della squadra 6): nessun errore di SGO né del loader.
+
+| ally | min | ingressi | choke più vulnerabile | buco verso la base | Dijkstra (cumulati) |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 5 | 2 | 259: 0 percorsi, copertura 0 | 132 | 16 |
+| 2 | 5 | 3 | 259: 0 / 0 | 293 | 19 |
+| 3 | 5 | 1 | 259: 0 / 0 | 161 | 17 |
+| 0 | 10 | 5 | 259: 0 / 0 | 89 | 32 |
+| 2 | 10 | 5 | 259: 0 / 0 | 161 | 36 |
+| 3 | 10 | 5 | 259: 0 / 0 | 0 (un ingresso nella base) | 34 |
+| 0, 2, 3 | 20 | 5 | 259: 0 / 0 | nessuno: 0 bersagli, squadre morte | 53, 43, 52 |
+
+Dimezzamenti: 0 (nella prima partita, con l'errore del ritmo, 7–58). `StaticAM`: 2703 chiamate, media **0,346 ms**, massimo 3,3, 0,93 s in tutto (`ControlAM` 0,139 / 7,9; `TacticTM` 0,257 / 7,6). Nella prima partita, al minuto 20 l'ally 0 aveva un choke (388) su 2 percorsi con copertura 0.
+
+**Domande**
+- Nella seconda partita, su DSD nessun percorso passa da un choke: il primo di `Weak()` è sempre il choke 259 con 0 percorsi. Gli ingressi sono vicini alle basi (costi da 0 a 300, cioè meno di 25 passi), dentro la zona della base. Va bene così, o un ingresso dovrebbe stare oltre i choke (per esempio in un'altra zona di `ZonesGM`)?
+- Con il ritmo a turni `TRAFFIC_CAP = 1 000 000` non si raggiunge in 30 minuti: lo abbasso (per esempio a 200 000)?
+- La media di 0,35 ms è più del doppio di quella di `ControlAM`: il grosso dovrebbe essere la scelta degli ingressi (5 giri su traffico e danni, con `TerritoryAt`) a ogni turno. Non l'ho misurata pezzo per pezzo.
+
 ### T59 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (risposta: il valore del choke solo dalla larghezza va bene per ora; la posizione e la vulnerabilità le peserà `StaticTM`, con i dati di `StaticAM`)
 
 **Fatto**: quattro commit su `sgo1`: «SGO ControlAM: …» (territorio dentro, choke di terra da `ZonesGM`, analisi dei passaggi tolta; `territory_am.lua` e spec via; chiamanti `CoverAM`, `ThreatAM`, `EcoAM`, `EnemyAM`, `BuildingsTM` su `controlam`), «SGO TacticTM: …», «SGO EconomyTM: …», «SGO ZonesGM: …» (canale 2, strati, tratti; `DebugGM`). Framework, widget, STAI non toccati.
