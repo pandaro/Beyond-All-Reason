@@ -41,6 +41,62 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Parametri est
 
 ## Risultati
 
+### T57b (agente locale, 8 dicembre 2026)
+
+Eseguito con **Opus 5.5**.
+
+**Fatto** (5 commit):
+- `EconomyTM.LevelPart` (parte media dello stoccaggio piena).
+- `FactionLists`: mex2, fusion e aconverter per arm, cor e leg.
+- `BuildingsTM`: `Upgrades`, `TakeUpgrade` e `UpgradeCount` (mex T2 sopra i nostri mex T1). Fusion e convertitori avanzati vanno nelle lettere T2/ADVANCED dei nuclei; il lab T2 evita le celle dei nuclei.
+- `BuildersTM`:
+  - `CommanderMay`, la regola provvisoria (`COMMANDER_HALF`, commento TEMPORARY), usata in radar, difesa, aiuto, prima torre e mex;
+  - ruolo `advanced`: 3 mex T2, poi le intenzioni;
+  - reclaim del lab T1.
+- `TacticTM`, con un file nuovo `tactic_t2.lua`:
+  - opzioni `lab:t2`, `mex2`, `fusion` e `aconverter`;
+  - coda del lab T2 in `Openings.T2_LAB_QUEUE`: costruttore, poi un secondo costruttore dopo 3 mex T2 (o se il primo è morto);
+  - `LabToReclaim`;
+  - riga `[SGO t2]` (eventi `chose`, `batch`, `builder`, `started`, `finished`, `reclaim`, `reclaimed`).
+- `behaviours.lua` dà LabsB/BuildersB ai lab T2 e ai loro costruttori. CompositionTM sul lab T2 sceglie i candidati T2 (spec).
+
+Controlli:
+- `lx test` 3645 ok, 1 pending, anche con `--shuffle` (`.emmyrc.json` ripristinato);
+- StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati;
+- `run_engine_tests.sh` ok;
+- spec nuovo `tactic_t2_spec.lua`, 13 casi, più un caso della regola del comandante in `builders_tm_spec.lua`.
+
+**Scelte da confermare**
+- Lab T2: il più economico di livello ≥ 2, non aereo, fra quelli che costruisce il costruttore T1. Posto: quello dei lab, porta verso il centro, fuori dalle celle dei nostri nuclei (la L di «LNE» è il lab T1). Fusion nelle lettere E/A, convertitori avanzati nelle lettere C/E.
+- `lab:t2`:
+  - eccesso di metallo su 2 minuti: `metalHeld` 0,4 → 0,7 oppure `metalSurplus` 1,1 → 1,4;
+  - redditi: metallo 12 → 18, energia 250 → 350;
+  - veto con `baseDanger` 1 → 1,5 (minaccia sulla base / forza del gruppo più forte, 0 sotto 100);
+  - una volta sola.
+- Su DSD ho abbassato le soglie dei redditi (erano 15 → 25 e 500 → 700, simili a STAI), perché in partita l'energia non supera ~410 e il metallo resta fra 8 e 25.
+- Fusion: con almeno un costruttore T2, se l'energia prodotta è minore di quella usata (`energyFlow` 0,95 → 1,1) o lo stoccaggio è sotto 0,2 → 0,3.
+- Reclaim del lab T1: metallo sotto il 5% ora e in media su 1 minuto, con il lab T2 pronto che produce; si toglie il lab T1 pronto con l'ID più basso.
+- `T2_FIRST_MEX` = 3; il secondo costruttore arriva quando ne sono partiti 3.
+
+**FFA a 8 su DSD, 30 minuti** (non deterministiche; sonde temporanee, tolte).
+
+| | lab T2 | comandanti SGO morti (minuto, distanza dalla partenza, lavoro) | basi SGO finite | `TacticTM` media / max ms |
+| --- | --- | --- | --- | --- |
+| soglie 15→25 / 500→700 | mai | 11,2 (959, assist) · 11,4 (263, defence) · 16,1 (208, storage) | 12–17 | 0,219 / 3,9 |
+| soglie 12→18 / 250→350 | mai | 14,9 (196, wind) · 14,9 (218, mex) · 15,8 (1301, mex) | ~16 | 0,278 / 5,4 |
+
+- **Comandanti:** con la regola della metà muoiono fra l'11° e il 16° minuto, contro il 4,8–7,7 di T62; quasi sempre vicino alla partenza, quando cade la base.
+- **Perché non c'è T2:**
+  - con le soglie vecchie il veto viene sempre dai redditi (energia massima ~410);
+  - con le nuove il punteggio di `lab:t2` arriva al massimo a 0,65 (squadra 2, minuto 8,1: metalSurplus 1,42, metallo 15,6, energia 463), ma vincono altre intenzioni, e dopo il minuto 15 le basi cadono.
+- Nessun costruttore T2, mex T2, fusion, convertitore avanzato o reclaim in partita: li provano solo gli spec.
+- **Eccesso di metallo:** c'è anche qui. Lo stoccaggio è pieno a metà fra i minuti 7 e 10 (la partita 1, senza sonde, aveva 2593 di metallo al minuto 10), e `metalSurplus` è 1,2–2,0 fra i minuti 7 e 11.
+- Errori: solo nella sonda (formato di `baseDanger` = ∞), tolta. Nessun errore del codice del compito.
+
+**Domande**
+- Il T2 su DSD non parte: le basi SGO vivono poco e hanno un'economia piccola. (a) Abbasso ancora le soglie o alzo il peso di `lab:t2` (oggi 1); (b) lo provo prima su una mappa dove SGO sopravvive (Comet, 1 contro 1); (c) aspetto che l'economia T1 cresca?
+- `baseDanger` vale ∞ senza forza: va bene come veto, ma chi lo formatta con `%.2f` cade. Lo limito a un numero grande?
+
 ### T62 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (su Comet funziona: fase 2 al minuto 1,6–3,4, mex al 10 fino a 18+5; su DSD la zona 1 fa morire il comandante: domanda all'utente)
 
 Eseguito con **Opus 5.5**.
