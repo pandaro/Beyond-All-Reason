@@ -275,6 +275,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				twoZones(false)
 				SgoTeam.place(world, 30, "armmex", cell(4, 3), POINT_X, POINT_Z) -- an extractor of ours: the zone is ours
 				SgoTeam.finished(world, 30)
+				world.deadTeams[SgoTeam.ENEMY_TEAM] = true -- the point is closer to its start
 				world.units[10].x, world.units[10].z = 1000, 650
 				commander.ready, commander.waiting = true, true
 				builder:OwnerBuilt()
@@ -475,6 +476,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.deadTeams[SgoTeam.ENEMY_TEAM] = true -- the spot is closer to its start
 			commander:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)
@@ -492,11 +494,28 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
 			twoZones(false)
+			world.deadTeams[SgoTeam.ENEMY_TEAM] = true
 			commander:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 			assert.are.equal(2, world.ai.tactictm:NextZone())
 			assert.are.equal("expansion", commander.need)
 		end)
+
+		it(
+			"never sends the commander to a spot closer to the start of a living enemy than to ours, in our area",
+			function()
+				buildingstm:TakeSpot(1, ids.armmex, 103)
+				buildingstm:TakeSpot(2, ids.armmex, 104)
+				twoZones(false) -- the zone of the last spot is NEXT: our area, but 120 elmos from the enemy, 692 from us
+				commander:OwnerBuilt()
+				assert.are_not.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
+				assert.is_true(world.ai.tactictm:InOurArea(1000, 700))
+				assert.is_false(builderstm:CommanderMay(1000, 700))
+				assert.is_true(builderstm:CommanderMay(600, 400))
+				builder:OwnerBuilt() -- a builder goes there
+				assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+			end
+		)
 
 		it("makes a builder in a block of ours leave it by the corridor before it goes to another cell", function()
 			buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
@@ -861,6 +880,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			if state < 0 then
 				buildingstm:Release(-3, -state)
 			end
+			world.deadTeams[SgoTeam.ENEMY_TEAM] = true -- the spot is closer to its start
 			builderstm:Ready(commander)
 			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
 			assert.are.equal("expansion", commander.need)

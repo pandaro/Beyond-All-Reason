@@ -17,6 +17,11 @@ local BASE_REACH = 1500
 --spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of StaticTM in our area. The
 --commander works only in our area (TacticTM:InOurArea): if it dies the game is over
 local ECO_SHARE = 1 / 3
+--TEMPORARY, the user (8 December 2026): the commander works also only where it is closer to our start than to the start
+--of every living enemy (CommanderMay). On Death Valley one zone of ZonesGM holds nearly the whole map and the starts of
+--the enemies, so our area did not keep the commander from the middle: it died at minute 5 to 8. Out when ZonesGM splits
+--such maps well
+local COMMANDER_HALF = true
 local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -36,6 +41,8 @@ local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
 local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetTeamInfo = Spring.GetTeamInfo
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -170,9 +177,14 @@ end
 
 function BuildersTM:Ready(builder) --built, or its job is over: the next job. A builder of the labs out tells the opening
 	local built = not builder.ready
+	local tactictm = self.ai.tactictm ---@type table
 	builder.ready = true
 	self:release(builder)
-	local event = built and not builder.isCommander and self.ai.tactictm:BuilderOut(builder)
+	local advanced = TacticTM.IsAdvanced(builder.UNIT)
+	local event = built and not builder.isCommander and not advanced and tactictm:BuilderOut(builder)
+	if built and advanced then
+		tactictm:T2BuilderOut(builder)
+	end
 	self:assign(builder)
 	if event then
 		self:OpeningChanged()
@@ -199,6 +211,27 @@ function BuildersTM:Planned(layer, x, z)
 		end
 	end
 	return false
+end
+
+--the commander may work at x, z: in our area (TacticTM:InOurArea) and, with COMMANDER_HALF, closer to our start than to
+--the start of every living enemy
+function BuildersTM:CommanderMay(x, z)
+	if not self.ai.tactictm:InOurArea(x, z) then
+		return false
+	end
+	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
+	if not COMMANDER_HALF or not startX or not startZ then
+		return true
+	end
+	local ours = (x - startX) ^ 2 + (z - startZ) ^ 2
+	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		local enemyX, _, enemyZ = spGetTeamStartPosition(teamId)
+		local _, _, isDead = spGetTeamInfo(teamId, false)
+		if not isDead and enemyX and enemyZ and enemyX >= 0 and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
+			return false
+		end
+	end
+	return true
 end
 
 function BuildersTM:Doing(job) --the builders on the job of the opening
@@ -312,15 +345,17 @@ function BuildersTM:assign(builder)
 	end
 end
 
---eco or expansion (see ECO_SHARE): the commander is of the expansion; of the other builders, in the order they came,
---the first ECO_SHARE are eco
+--eco or expansion (see ECO_SHARE): the commander is of the expansion; of the other builders of level 1, in the order
+--they came, the first ECO_SHARE are eco. An advanced builder is advanced
 function BuildersTM:RoleOf(builder)
 	if builder.isCommander then
 		return "expansion"
+	elseif TacticTM.IsAdvanced(builder.UNIT) then
+		return "advanced"
 	end
 	local count, place = 0, 0
 	for _, other in ipairs(self.LIST) do
-		if not other.isCommander then
+		if not other.isCommander and not TacticTM.IsAdvanced(other.UNIT) then
 			count = count + 1
 			place = other == builder and count or place
 		end
@@ -328,15 +363,52 @@ function BuildersTM:RoleOf(builder)
 	return place <= math.floor(count * ECO_SHARE) and "eco" or "expansion"
 end
 
---the job of the role, taken: true if so. In the opening, the first intent it can do; after it, an eco builder takes the
---intents but the extractors, and one of the expansion its own jobs (expansionJob)
+--the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
+--(advancedJob). In the opening, the first intent it can do; after it, an eco builder takes the intents but the
+--extractors, and one of the expansion its own jobs (expansionJob)
 function BuildersTM:roleJob(builder)
-	if not self.ai.tactictm:OpeningOver() then
+	if self:tryReclaimLab(builder) then
+		return true
+	elseif TacticTM.IsAdvanced(builder.UNIT) then
+		return self:advancedJob(builder)
+	elseif not self.ai.tactictm:OpeningOver() then
 		return self:intentJob(builder, false)
 	elseif self:RoleOf(builder) == "eco" then
 		return self:intentJob(builder, true)
 	end
 	return self:expansionJob(builder)
+end
+
+--the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the intents it can do: mex2,
+--fusion, aconverter
+function BuildersTM:advancedJob(builder)
+	if self.ai.tactictm:FirstT2Mex(builder) and self:tryMex2(builder) then
+		builder.need = "t2first"
+		return true
+	end
+	return self:intentJob(builder, false)
+end
+
+--the T1 lab that TacticTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
+--not once it is dead (LABS), as LabsTM hears of it after this module
+function BuildersTM:tryReclaimLab(builder)
+	local labId = self.ai.tactictm:LabToReclaim()
+	local x, _, z = spGetUnitPosition(builder.id)
+	local labX, _, labZ = spGetUnitPosition(labId or 0)
+	if not labId or not self.LABS[labId] or not x or not labX then
+		return false
+	elseif not self:mayHelp(builder, x, z, labX, labZ) then
+		return false
+	end
+	for _, other in ipairs(self.LIST) do
+		if other.job == "reclaim" and other.buildingID == labId then
+			return false
+		end
+	end
+	builder:Reclaim(labId, nil, nil, labX, labZ)
+	builder.need = "reclaimLab"
+	self.ai.tactictm:ReclaimStarted(builder, labId)
+	return true
 end
 
 --the first tower of NEXT, else a spot where TacticTM expands, else a tower of StaticTM in our area, else the intents but
@@ -376,6 +448,8 @@ function BuildersTM:tryFirstTower(builder)
 	if not defID or not builderX or not self:builds(builder, defID) then
 		return false
 	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
+		return false
+	elseif builder.isCommander and not self:CommanderMay(x, z) then
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
@@ -523,7 +597,7 @@ end
 
 --the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
 --from the base, the extractors and the radars only, if a builder is near the base
-local FAR_JOBS = { mex = true, radar = true, defence = true } ---@type table<string, boolean>
+local FAR_JOBS = { mex = true, mex2 = true, radar = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local INTENTS, count = self.ai.tactictm:Intents()
 	local far = self:farFromBase(builder)
@@ -580,12 +654,18 @@ function BuildersTM:tryIntent(builder, INTENT)
 		return self:tryDefence(builder, INTENT)
 	elseif job == "lab" then
 		return self:tryNewLab(builder, INTENT)
+	elseif job == "t2lab" then
+		return self:tryT2Lab(builder, INTENT)
+	elseif job == "mex2" then
+		return self:tryMex2(builder)
 	end
 	local defID = self.DEFS[job]
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	elseif job == "radar" then
 		return self:tryRadar(builder)
+	elseif job == "fusion" or job == "aconverter" then
+		return self:tryPlace(builder, job, defID)
 	end
 	return self:tryNear(builder, job, "mix", defID)
 end
@@ -601,6 +681,58 @@ function BuildersTM:tryNewLab(builder, INTENT)
 		return false
 	end
 	builder:Build("lab", key, defID, x, z)
+	return true
+end
+
+--the advanced lab of TacticTM (T2Lab), while fewer than pending are under way; in a cell of the role lab
+function BuildersTM:tryT2Lab(builder, INTENT)
+	local defID = self.ai.tactictm:T2Lab()
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	local key, x, z = self.ai.buildingstm:Place("lab", defID, builder.id, builder.UNIT)
+	if not key then
+		return false
+	end
+	builder:Build("lab", key, defID, x, z)
+	self.ai.tactictm:T2LabTaken(builder, defID, INTENT)
+	return true
+end
+
+--an advanced extractor on the extractor of ours (BuildingsTM:Upgrades) closest by road of the closest ones in a straight
+--line: the engine reclaims the one below when it is finished
+function BuildersTM:tryMex2(builder)
+	local defID = self.DEFS.mex2
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not defID or not x or not self:builds(builder, defID) then
+		return false
+	end
+	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
+	local count = buildingstm:Upgrades(defID, builder.UNIT, x, z, SPOTS)
+	if count == 0 then
+		return false
+	end
+	local first = self:closestByRoad(builder, x, z, math.min(count, ROAD_CHOICES))
+	for attempt = 0, count - 1 do
+		local n = attempt == 0 and first or attempt < first and attempt or attempt + 1
+		if n <= count then
+			local key, spotX, spotZ = buildingstm:TakeUpgrade(SPOTS[n], defID, builder.id)
+			if key then
+				builder:Build("mex2", key, defID, spotX, spotZ)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the building of the job in a cell of a role of its own (BuildingsTM:Place: the nuclei of EcoAM first)
+function BuildersTM:tryPlace(builder, job, defID)
+	local key, x, z = self.ai.buildingstm:Place(job, defID, builder.id, builder.UNIT)
+	if not key then
+		return false
+	end
+	builder:Build(job, key, defID, x, z)
 	return true
 end
 
@@ -629,7 +761,7 @@ end
 function BuildersTM:tryRadar(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
-	if x == nil or gapX == nil or builder.isCommander and not self.ai.tactictm:InOurArea(gapX, gapZ) then
+	if x == nil or gapX == nil or builder.isCommander and not self:CommanderMay(gapX, gapZ) then
 		return false
 	end
 	return self:tryOutpost(builder, "radar", gapX, gapZ)
@@ -804,7 +936,7 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX or not self:builds(builder, defID) then
 		return false
-	elseif builder.isCommander and not self.ai.tactictm:InOurArea(x, z) then
+	elseif builder.isCommander and not self:CommanderMay(x, z) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
@@ -909,13 +1041,16 @@ function BuildersTM:spotsFor(builder, centreX, centreZ, reach)
 end
 
 --the spot closest by road of the closest ones in a straight line; within reach of centreX, centreZ if given; where
---TacticTM expands with expansion; in our area for the commander
+--TacticTM expands with expansion; where the commander may work (CommanderMay) for the commander
 function BuildersTM:tryMex(builder, centreX, centreZ, reach, expansion)
 	local buildingstm = self.ai.buildingstm
 	local SPOTS = self.SPOT_LIST
+	if not self:builds(builder, self.DEFS.mex or 0) then
+		return false
+	end
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
 	if expansion or builder.isCommander then
-		count = self:keepArea(SPOTS, count, expansion)
+		count = self:keepArea(SPOTS, count, expansion, builder.isCommander)
 	end
 	if count == 0 then
 		return false
@@ -934,12 +1069,15 @@ function BuildersTM:tryMex(builder, centreX, centreZ, reach, expansion)
 	return false
 end
 
---of the first count spots of the list, in order, the ones where TacticTM expands with expansion, else in our area
-function BuildersTM:keepArea(SPOTS, count, expansion)
+--of the first count spots of the list, in order, the ones where TacticTM expands with expansion, else in our area; for
+--the commander, also where it may work (CommanderMay)
+function BuildersTM:keepArea(SPOTS, count, expansion, commander)
 	local tactictm, kept = self.ai.tactictm, 0 ---@type table, integer
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
-		if expansion and tactictm:InExpansion(spotX, spotZ) or not expansion and tactictm:InOurArea(spotX, spotZ) then
+		local area = expansion and tactictm:InExpansion(spotX, spotZ)
+			or not expansion and tactictm:InOurArea(spotX, spotZ)
+		if area and (not commander or self:CommanderMay(spotX, spotZ)) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end
@@ -1049,7 +1187,7 @@ end
 
 --the builder at x, z reaches the target at targetX, targetZ; the commander only in our area
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ)
-	if builder.isCommander and not self.ai.tactictm:InOurArea(targetX, targetZ) then
+	if builder.isCommander and not self:CommanderMay(targetX, targetZ) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
@@ -1162,6 +1300,8 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		builder:Bind(unitID)
 		if builder.opening then
 			self.ai.tactictm:OpeningBuilt(builder.need, unitID)
+		elseif builder.job == "mex2" then
+			self.ai.tactictm:T2MexStarted(builder)
 		end
 	end
 end
@@ -1201,10 +1341,10 @@ function BuildersTM:UnitDead(unit)
 	self:freeBound(unitID)
 end
 
---the builders that made or helped the building go on; one that reclaimed it builds the nano turret on its place
+--the builders that made or helped the building go on; one that reclaimed a panel builds the nano turret on its place
 function BuildersTM:freeBound(unitID)
 	for _, builder in ipairs(self.LIST) do
-		if builder.buildingID == unitID and builder.job == "reclaim" then
+		if builder.buildingID == unitID and builder.job == "reclaim" and builder.nanoID then
 			local key, defID, x, z = builder.key, builder.nanoID, builder.x, builder.z
 			builder:Build("nano", key, defID, x, z)
 			builder.need = "buildpower"
