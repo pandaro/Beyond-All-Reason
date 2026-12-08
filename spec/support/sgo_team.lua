@@ -159,10 +159,11 @@ local ADVANCED = {
 		buildTime = 9500,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmoho", "armfus", "armmmkr", "armlab", "armalab" },
+		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab" },
 	},
 	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
 	{ name = "armfus", category = "energy", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
+	{ name = "armafus", category = "energy", isImmobile = true, metalCost = 9700, xsize = 14, zsize = 14 },
 	{
 		name = "armmmkr",
 		category = "metal",

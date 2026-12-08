@@ -145,44 +145,60 @@ describe("SGO the level 2", function()
 	end)
 
 	describe("the option lab:t2", function()
-		it("is wanted with the metal in excess that lasts and the incomes over their thresholds", function()
-			economy(0.8, 1, 30, 800)
-			assert.are.equal(1, intent("lab:t2").score)
+		it("is wanted with the metal in excess that lasts, the incomes only lowering it", function()
+			local weight = tactictm.WEIGHTS["lab:t2"]
+			economy(0.8, 1.5, 30, 800)
+			assert.are.equal(weight, intent("lab:t2").score)
 			economy(0.2, 1, 30, 800) -- the metal does not stay
 			assert.are.equal(0, intent("lab:t2").score)
-			economy(0.2, 1.5, 30, 800) -- more is made than spent
-			assert.are.equal(1, intent("lab:t2").score)
-			economy(0.8, 1, 10, 800) -- the metal income is low
+			economy(0.2, 1.5, 30, 800) -- more is made than spent, but the storage is empty
 			assert.are.equal(0, intent("lab:t2").score)
-			economy(0.8, 1, 30, 200) -- the energy income is low
+			economy(0.8, 1, 30, 800) -- the storage full, but as much is spent as made: the metal of the start
 			assert.are.equal(0, intent("lab:t2").score)
+			economy(0.8, 1.5, 5, 100) -- both incomes low: no veto
+			assert.is_true(math.abs(weight * 0.49 - intent("lab:t2").score) < 1e-9)
+		end)
+
+		it("is the first intent to build with the metal in excess and low incomes", function()
+			world.energy = 100 -- the energy short: the energy is an intent too
+			economy(0.8, 1.5, 5, 100)
+			assert.are.equal("lab:t2", tactictm:firstBuild().name)
+			local energy = intent("energy").score
+			assert.is_true(energy > 0 and energy < intent("lab:t2").score)
 		end)
 
 		it(
 			"is vetoed when the base is about to fall, and wanted when we are a bit behind with the base safe",
 			function()
 				world.enemyArmy = 3000 -- behind
-				economy(0.8, 1, 30, 800)
+				local weight = tactictm.WEIGHTS["lab:t2"]
+				economy(0.8, 1.5, 30, 800)
 				assert.is_true(tactictm.VALUES.advantage < 1)
-				assert.are.equal(1, intent("lab:t2").score)
+				assert.are.equal(weight, intent("lab:t2").score)
 				world.threat[cell(2, 2)] = 600 -- on the base, for our builder
 				world.ai.attacktm.Force = function()
 					return 300
 				end
-				economy(0.8, 1, 30, 800)
+				economy(0.8, 1.5, 30, 800)
 				assert.are.equal(2, tactictm.VALUES.baseDanger)
 				assert.are.equal(0, intent("lab:t2").score)
 				world.ai.attacktm.Force = function()
 					return 1200
 				end
-				economy(0.8, 1, 30, 800)
-				assert.are.equal(1, intent("lab:t2").score)
+				economy(0.8, 1.5, 30, 800)
+				assert.are.equal(weight, intent("lab:t2").score)
+				world.ai.attacktm.Force = function()
+					return 0
+				end
+				economy(0.8, 1.5, 30, 800) -- no force: the most, a veto too
+				assert.are.equal(10, tactictm.VALUES.baseDanger)
+				assert.are.equal(0, intent("lab:t2").score)
 			end
 		)
 
 		it("is wanted once: not while an advanced lab of ours is there or under way", function()
 			buildingstm:Place("lab", ids.armalab, 99, world.ai.armygm.UNITS.armck)
-			economy(0.8, 1, 30, 800)
+			economy(0.8, 1.5, 30, 800)
 			assert.are.equal(1, tactictm.VALUES.t2Labs)
 			assert.are.equal(0, intent("lab:t2").score)
 		end)
@@ -191,7 +207,7 @@ describe("SGO the level 2", function()
 			for i = 1, world.grid.gridArea do
 				world.owners[i] = i ~= cell(1, 2) and SgoTeam.TEAM or nil
 			end
-			economy(0.8, 1, 30, 800)
+			economy(0.8, 1.5, 30, 800)
 			local con = builder("armck", 400, 400)
 			assert.is_true(builderstm:tryIntent(con, intent("lab:t2")))
 			assert.are.equal(-ids.armalab, (orderOf(con.id)))
@@ -331,6 +347,142 @@ describe("SGO the level 2", function()
 			economy(0.01, 1, 30, 800)
 			world.units[T2.id].building = nil
 			assert.is_nil(tactictm:LabToReclaim())
+		end)
+	end)
+
+	describe("the advanced nuclei", function()
+		local ADVANCED ---@type table "CCC / ANA / CCC" on the cells 2 to 4, 1 to 3: its N in 3, 2
+		local SECOND ---@type table "A / N / C" on the cells 1, 1 to 3
+
+		local function nucleus(kind, X, Z, ROWS)
+			local NUCLEUS = { kind = kind, INDEX = 0, CELLS = {}, LETTERS = {} }
+			for dz, row in ipairs(ROWS) do
+				for dx = 1, #row do
+					local i = cell(X + dx - 1, Z + dz - 1)
+					NUCLEUS.CELLS[#NUCLEUS.CELLS + 1] = i
+					NUCLEUS.LETTERS[#NUCLEUS.LETTERS + 1] = row:sub(dx, dx)
+					NUCLEUS.INDEX = row:sub(dx, dx) == "N" and i or NUCLEUS.INDEX
+				end
+			end
+			return NUCLEUS
+		end
+
+		local con ---@type table an advanced builder of ours
+
+		before_each(function()
+			ADVANCED = nucleus("ADVANCED", 2, 1, { "CCC", "ANA", "CCC" })
+			SECOND = nucleus("ADVANCED", 1, 1, { "A", "N", "C" })
+			world.nuclei = { ADVANCED, SECOND }
+			tactictm.WEIGHTS["lab:t2"] = 0 -- the advanced lab apart
+			economy(0.1, 1, 30, 2000) -- the energy full, and the metal not in excess
+			economy(0.1, 1, 30, 2000)
+		end)
+
+		local function advancedBuilder()
+			con = builder("armack", 300, 100)
+			tactictm:T2BuilderOut(con)
+		end
+
+		local function turn(held, surplus) -- the economy, then the turn of TacticTM
+			economy(held, surplus, 30, 2000)
+			tactictm:watchNuclei()
+			tactictm:refresh(true)
+		end
+
+		local function letterOf(x, z) -- of the cell at x, z in ADVANCED
+			local i = world.grid:RawPosToIndex(x, z)
+			for n, j in ipairs(ADVANCED.CELLS) do
+				if j == i then
+					return ADVANCED.LETTERS[n]
+				end
+			end
+		end
+
+		it("opens with an advanced builder and the metal in excess that lasts", function()
+			turn(0.8, 1.5) -- no advanced builder
+			assert.are.equal(0, #tactictm:OpenNuclei())
+			advancedBuilder()
+			turn(0.1, 1) -- the metal does not stay
+			assert.are.equal(0, #tactictm:OpenNuclei())
+			turn(0.8, 1.5)
+			assert.are.same({ ADVANCED }, tactictm:OpenNuclei())
+			assert.are.equal(1, tactictm.VALUES.nucleusStep)
+			assert.are.equal(1, #lines("event=nucleus state=open index=" .. cell(3, 2) .. " open=1 fusions=0 nanos=0"))
+		end)
+
+		it("is filled in order: its fusion, its cell of nano turrets full, then its advanced converters", function()
+			advancedBuilder()
+			turn(0.8, 1.5)
+			assert.are.equal(0, intent("nucleus:nano").score)
+			assert.are.equal(0, intent("aconverter").score)
+			assert.is_true(intent("fusion").score > 0) -- with the energy not needed
+			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			local command, x, z = orderOf(con.id)
+			assert.are.same({ -ids.armfus, "A" }, { command, letterOf(x, z) })
+			make("armfus", x, z, con.id)
+			assert.are.equal(1, #lines("event=fusion unit=%d+ name=armfus state=filling"))
+			turn(0.8, 1.5)
+			assert.are.equal(2, tactictm.VALUES.nucleusStep)
+			assert.are.equal(0, intent("aconverter").score)
+			assert.is_false(builderstm:tryIntent(con, intent("nucleus:nano"))) -- it builds no nano turret
+			local NANO = intent("nucleus:nano") ---@type table
+			NANO.OPTION.pending = 16 -- the builders here take the next ones on their own too
+			local nanos = 0
+			while tactictm.VALUES.nucleusStep == 2 do
+				nextID = nextID + 1 -- a builder that takes no job of its own: only this one
+				SgoTeam.place(world, nextID, "armck", 1, 900, 100) -- in a C cell, not opened yet
+				local worker = SgoTeam.behaviour(world, nextID)
+				assert.is_true(builderstm:tryIntent(worker, intent("nucleus:nano")))
+				command, x, z = orderOf(worker.id)
+				assert.are.same({ -ids.armnanotc, "N" }, { command, letterOf(x, z) })
+				make("armnanotc", x, z, worker.id)
+				nanos = nanos + 1
+				turn(0.8, 1.5)
+			end
+			assert.are.equal(nanos, #lines("event=nano unit=%d+ name=armnanotc"))
+			assert.matches("nanos=16 ", lines("event=nano")[nanos]) -- the cell full, with the ones promised
+			assert.are.equal(3, tactictm.VALUES.nucleusStep)
+			assert.is_true(intent("aconverter").score > 0)
+			assert.is_true(builderstm:tryIntent(con, intent("aconverter")))
+			command, x, z = orderOf(con.id)
+			assert.are.same({ -ids.armmmkr, "C" }, { command, letterOf(x, z) })
+			make("armmmkr", x, z, con.id)
+			assert.are.equal(1, #lines("event=aconverter unit=%d+ name=armmmkr"))
+		end)
+
+		it("makes the advanced fusion when the energy is needed", function()
+			advancedBuilder()
+			turn(0.8, 1.5)
+			world.energy = 100
+			economy(0.8, 1.5, 30, 2000)
+			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			local command, x, z = orderOf(con.id)
+			assert.are.same({ -ids.armafus, "A" }, { command, letterOf(x, z) })
+			make("armafus", x, z, con.id, true) -- under way: the next is the fusion
+			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			command, x, z = orderOf(con.id)
+			assert.are.same({ -ids.armfus, "A" }, { command, letterOf(x, z) })
+		end)
+
+		it("opens another one only with the first full and the metal still in excess", function()
+			world.siteless[ids.armnanotc], world.siteless[ids.armmmkr] = true, true -- no room but for the fusions
+			world.ai.placesgm.PLACES, world.ai.placesgm.NANOS = {}, {} -- made at its load
+			advancedBuilder()
+			turn(0.8, 1.5)
+			assert.are.equal(1, tactictm.VALUES.nucleusStep)
+			turn(0.8, 1.5)
+			assert.are.equal(1, #tactictm:OpenNuclei()) -- the first is not full
+			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			local _, x, z = orderOf(con.id)
+			make("armfus", x, z, con.id)
+			turn(0.1, 1)
+			assert.are.equal(0, tactictm.VALUES.nucleusStep)
+			assert.are.equal(1, #lines("event=nucleus state=full index=" .. cell(3, 2)))
+			assert.are.equal(1, #tactictm:OpenNuclei()) -- the metal does not stay
+			turn(0.8, 1.5)
+			assert.are.same({ ADVANCED, SECOND }, tactictm:OpenNuclei())
+			assert.are.equal(1, #lines("event=nucleus state=open index=" .. cell(1, 2) .. " open=2"))
+			assert.are.equal(1, tactictm.VALUES.nucleusStep)
 		end)
 	end)
 end)

@@ -38,6 +38,23 @@ local ADVANTAGE_EVEN = 300
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto.
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
+--the metal in excess that lasts, the strong consideration of the level 2 (the user, T57c): it stays high in the
+--storage and more is made than spent; either alone is the metal of the start, or noise on an empty storage (Comet,
+--T57c). Of lab:t2 and of the advanced nuclei (tactic_t2.lua)
+local METAL_HELD = {
+	all = {
+		{ input = "metalHeld", curve = "linear", from = 0.3, to = 0.6 },
+		{ input = "metalSurplus", curve = "linear", from = 1.05, to = 1.3 },
+	},
+}
+--the energy is needed (STAI _fus_: E.income < E.usage * 1.25 or E.full < 0.5; the user: under the use or under 25%)
+local ENERGY_NEEDED = {
+	any = {
+		{ input = "energyFlow", curve = "inverse", from = 0.95, to = 1.1 },
+		{ input = "energyLevel", curve = "inverse", from = 0.2, to = 0.3 },
+	},
+}
+TacticTM.METAL_HELD, TacticTM.ENERGY_NEEDED = METAL_HELD, ENERGY_NEEDED
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, pendingShort
 --while the energy is short), batch (type: the purpose of LotsGM; which unit is for CompositionTM), army (mode: what
 --AttackTM does)
@@ -175,17 +192,12 @@ local OPTIONS = {
 		family = "build",
 		job = "t2lab",
 		pending = 1,
-		CONSIDERATIONS = { --the user: on events, the metal in excess that lasts and the incomes over thresholds (STAI
-			--labshst.lua: E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
+		CONSIDERATIONS = { --the user: on the metal in excess that lasts; the incomes only lower it (STAI labshst.lua:
+			--E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
 			{ input = "t2Labs", curve = "inverse", from = 0, to = 1 }, --one advanced lab, once for now
-			{
-				any = { --the metal stays high in the storage, or more is made than spent
-					{ input = "metalHeld", curve = "linear", from = 0.4, to = 0.7 },
-					{ input = "metalSurplus", curve = "linear", from = 1.1, to = 1.4 },
-				},
-			},
-			{ input = "metalIncome", curve = "soft", from = 12, to = 18 }, --DSD (T57b): 8-25 by minute 10
-			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
+			METAL_HELD,
+			{ input = "metalIncome", curve = "soft", from = 8, to = 14, floor = 0.7 }, --DSD (T57b): 8-25 by minute 10
+			{ input = "energyIncome", curve = "soft", from = 150, to = 300, floor = 0.7 }, --DSD: at most 410 by 15
 			--the user: no T2 when the base is about to fall, the threat on it over our force; a bit behind but safe, T2
 			{ input = "baseDanger", curve = "inverse", from = 1, to = 1.5 },
 		},
@@ -205,14 +217,9 @@ local OPTIONS = {
 		family = "build",
 		job = "fusion",
 		pending = 1,
-		CONSIDERATIONS = { --STAI _fus_: E.income < E.usage * 1.25 or E.full < 0.5; the user: under the use or under 25%
+		CONSIDERATIONS = { --the energy is needed, or the advanced nucleus that we fill wants its first fusions
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
-			{
-				any = {
-					{ input = "energyFlow", curve = "inverse", from = 0.95, to = 1.1 },
-					{ input = "energyLevel", curve = "inverse", from = 0.2, to = 0.3 },
-				},
-			},
+			{ any = { ENERGY_NEEDED, { input = "nucleusFusion", curve = "linear", from = 0, to = 1 } } },
 			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
 		},
 	},
@@ -227,6 +234,18 @@ local OPTIONS = {
 			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
 			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
 			{ input = "aconverted", curve = "inverse", from = 0.7, to = 0.8 },
+			--the coordinator: in the C cells of the advanced nucleus that we fill, once its nanos are all there
+			{ input = "nucleusConverters", curve = "linear", from = 0, to = 1 },
+		},
+	},
+	{
+		name = "nucleus:nano",
+		family = "build",
+		job = "anano",
+		pending = 2,
+		CONSIDERATIONS = { --the cell N of the advanced nucleus that we fill, after its fusions, while the energy holds
+			{ input = "nucleusNanos", curve = "linear", from = 0, to = 1 },
+			{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 }, --as buildpower
 		},
 	},
 	{
@@ -310,10 +329,11 @@ local PROFILES = {
 			radar = 0.5,
 			defence = 1,
 			lab = 1,
-			["lab:t2"] = 1,
+			["lab:t2"] = 2.5,
 			mex2 = 0.9,
 			fusion = 1,
 			aconverter = 0.6,
+			["nucleus:nano"] = 0.9,
 			["batch:builder"] = 1,
 			["batch:army"] = 1,
 			["batch:scout"] = 1,
@@ -366,6 +386,10 @@ local INPUT_ORDER = {
 	"t2Builders",
 	"metalHeld",
 	"metalSurplus",
+	"nucleusStep",
+	"nucleusFusion",
+	"nucleusNanos",
+	"nucleusConverters",
 	"upgrades",
 	"armyForce",
 	"attackRatio",
@@ -610,6 +634,7 @@ function TacticTM:Update()
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
 	self:watchOpening()
+	self:watchNuclei()
 	self:lookZones()
 	self:DrawDebug()
 	if STATS and self.valuesFrame >= self.nextStats then
@@ -1316,7 +1341,7 @@ function TacticTM:UnitCreated(unit, unitDefId, teamId)
 	end
 	local unitID = unit:ID()
 	self:zoneCreated(UNIT)
-	self:t2Created(unitDefId)
+	self:t2Created(unitID, unitDefId)
 	if (UNIT.radarDistance or 0) >= RADAR_LEAST then
 		self.RADARS[unitID] = UNIT.radarDistance
 	end
