@@ -56,6 +56,59 @@ L'utente controlla a occhio su Comet (`sgodebug 9 on`, `sgodebug attacktm off`):
 
 ## Risultati
 
+### T58b (agente locale, 8 dicembre 2026)
+
+**Fatto**: due commit di codice: «SGO MapGM: …» (`com` su FINE), «SGO ZonesGM: …» (`zones_gm.lua` nuovo, spec, `modules.lua`, canale 9 in `debug_gm.lua`; `barrier_tm.lua` e il suo spec rinominati `.backup`). Nessuno usa più `BarrierTM` (anche `tactic_tm_spec.lua` non lo nomina: verificato con grep). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento, `FINE_SQUARES` = 2.
+Controlli: `lx test` **3643 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 6 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`; nessun errore di SGO negli avvii.
+
+**Scelte**
+- **`com` solo classe e riga fine, senza reti** (`FINE_EXAMPLES`, `CLASS.fineOnly`: niente `joinRow`, componenti, passi; non è in `CLASSES`). Il mtype intero costava troppo su DSD: `MapGM` senza griglia fine 1139 ms, con `com` intero 1350–1356 (**+215 ms**); su Comet 552–556 → 659–672 (+110). Con la sola classe: DSD 1291 (+150), Comet 647–658 (+95). Il risparmio è piccolo: quasi tutto il costo è la lettura della riga per una classe in più.
+- **Livelli con code** (Vincent–Soille): a ogni distanza prima i quadratini vicini a una zona, in coda (larghezza), poi le macchie rimaste fanno una zona ciascuna. Senza, un altopiano di pari distanza si spezzava in zone finte.
+- **Larghezza** = (2·d/10 − 1) × lato del quadratino: due volte la distanza dal centro del quadratino al bordo dell'ostacolo. Esatta per un passaggio dispari, sotto di un quadratino per uno pari.
+- Il quadratino conteso va alla zona del vicino più largo; il primo contatto di una coppia è il suo collo più largo (i livelli scendono). **Prima `MERGE_WIDTH`, poi `MIN_ZONE`** a giri, la più piccola per prima; una zona piccola **senza vicini** non è una zona (0). Il centro di una zona unita è il punto più largo.
+- **Estremi del choke**: l'ostacolo più vicino al punto del collo e il più vicino dall'altra parte, sul loro bordo.
+- Un mex su un ostacolo prende la zona di un quadratino entro 2.
+- `ZONE` resta in memoria, un numero per quadratino (16 elmo: Comet 196 608, DSD 409 600, Horus 172 032; circa 16 B l'uno).
+- Disegno: celle col colore della zona, choke rossi con la larghezza, centri «zone n: m mex». `STATS` (riga `[SGO zones]`) come in T58a.
+- **Difetto trovato e corretto**: la chiave di una coppia `a · 2^24 + b` perde precisione con i float dell'engine (contatti persi, errore su DSD). Ora tabelle annidate. I primi numeri a 16 elmo (Comet 9 zone) erano falsati da questo.
+
+**Misure** (avvii di 1 minuto, codice finale; «Init» = somma delle righe `[Shard timer]` di `Init`; memoria dal timer, in buona parte temporanea):
+
+16 elmo (`FINE_SQUARES` 2)
+
+| mappa | `ZonesGM` | memoria | `MapGM` | memoria | `Init` | zone | choke | larghezze min / mediana / max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 209–218 ms | 16,7 MB | 647–658 ms | 9,1 MB | ~2,5 s | 1 | 0 | — |
+| DSD 8 Way | 433 ms | 33,4 MB | 1291 ms | 19,1 MB | ~4,9 s | 1 | 0 | — |
+| Eye of Horus | 182 ms | 16,8 MB | 565 ms | 9,6 MB | ~2,2 s | 4 | 4 | 150 / 227 / 496 |
+
+32 elmo (`FINE_SQUARES` 4)
+
+| mappa | `ZonesGM` | memoria | `MapGM` | memoria | `Init` | zone | choke | larghezze min / mediana / max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 52 ms | 4,2 MB | 628 ms | 6,1 MB | ~2,3 s | 1 | 0 | — |
+| DSD 8 Way | 109 ms | 8,5 MB | 1255 ms | 13,0 MB | ~4,5 s | 1 | 0 | — |
+| Eye of Horus | 45 ms | 4,3 MB | 556 ms | 6,6 MB | ~2,0 s | 5 | 5 | 160 / 300 / 505 |
+
+Con `BarrierTM` tolto l'`Init` di Comet passa da ~6,4 s a ~2,5 s.
+
+Sensibilità a `MERGE_WIDTH` (prova a parte, 16 elmo, poi rimesso a 512):
+
+| `MERGE_WIDTH` | Comet zone / choke | Horus zone / choke |
+| --- | --- | --- |
+| 512 | 1 / 0 | 4 / 4 |
+| 1024 | 23 / 51 (118 / 764 / 988) | 24 / 45 (73 / 592 / 1008) |
+| nessuna unione | 52 / 101 (48 / 777 / 1654) | 44 / 82 (48 / 636 / 1641) |
+
+**Problemi**
+- **Con 512 Comet e DSD sono una zona sola**: i colli fra le pozze sono quasi tutti larghi (mediana 600–780 elmo), e l'unione sopra 512 le lega in catena; i choke stretti ci sono, ma fra zone già unite per un'altra via. Il comandante anfibio apre anche l'acqua (DSD). Così su Comet a occhio non c'è niente da vedere.
+- A 32 elmo le larghezze vanno a passi di 64 elmo e i passaggi stretti si chiudono (un quadratino passa solo se passano tutti i suoi 16).
+- `MapGM` con `com` resta sopra i 150 ms su DSD anche senza reti (+150).
+
+**Domande**
+- `MERGE_WIDTH`: alzarlo (1024 dà 23 zone su Comet) o una regola relativa (unire se il collo è almeno una parte, per esempio 0,8, della larghezza della zona più stretta delle due)? Per il controllo a occhio su Comet conviene provare con 1024 (`sgodebug 9 on`, `sgodebug attacktm off`).
+- 16 o 32 elmo? A 16 `ZonesGM` costa 4 volte (433 ms su DSD).
+
 ### T58a (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e misure; il confronto a vista con l'immagine di Comet lo fa l'utente)
 
 **Fatto**: tre commit di codice: «SGO MapGM: …» (griglia fine), «SGO BarrierTM: …» (file nuovo `barrier_tm.lua`, `modules.lua`, canale in `debug_gm.lua`, spec), «SGO TerritoryAM: …» (scritta solo sulle celle non neutrali). Startscript nuovo `p_barriers_comet.txt` (8 SGO su Comet, 4 ospitate). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
