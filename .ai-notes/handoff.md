@@ -21,26 +21,28 @@
 
 ## Compito attuale
 
-### T61b — `StaticTM` sceglie con `StaticAM`, a eventi; correzioni di `StaticAM` (Opus 5.5, impegno medium)
+### T62 — espansione per zone, il comandante nelle zone nostre (Opus 5.5, impegno medium)
 
-*Perché medium*: logica fra due moduli già al loro posto, regole decise qui sotto con l'utente.
+*Perché medium*: logica fra più moduli, disegno deciso qui sotto con l'utente.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Risultati corti.** Esegui con **Opus 5.5** (T61b è stato fatto con Sonnet: se il modello è un altro, scrivilo nella prima riga dei risultati).
 
-1. **`StaticAM`, correzioni** (dopo T60, approvate dall'utente):
-   - **ingressi** solo in una **zona di terra di `ZonesGM` dove non c'è nessun nostro bersaglio** (base, gruppo con mex nostri, nucleo eco): così i percorsi attraversano i choke verso le nostre zone; il ripiego senza traffico resta (partenze nemiche, choke di confine);
-   - **`Weak()`** non mette i choke con 0 percorsi;
-   - **`TRAFFIC_CAP`** = 200 000;
-   - **gli ingressi si riscelgono solo a evento**: quando il traffico totale è cambiato di più di `ENTRY_CHANGE` (0,2) dall'ultima scelta, o cambia il territorio (`ControlAM`), non a ogni turno;
-   - un numero di versione (`StaticAM.version`) che cresce quando cambiano ingressi, percorsi o `Weak()`;
-   - i 15 warning di EmmyLua in `static_am.lua` (e i 4 del suo spec) a 0.
-2. **`StaticTM`, punteggio con `StaticAM`**: ai candidati di oggi (base, choke, gruppi) si aggiungono le considerazioni **vulnerabilità** (percorsi che passano dal punto, da `Weak()`, normalizzati sul massimo) e **buco** (la cella del punto è su un `Breach` verso un nostro bersaglio). Le altre considerazioni restano.
-   - **1 LLT per choke per partire** (utente): un choke di confine senza nessuna torre nostra o alleata viene prima di ogni seconda torre altrove, a parità di vulnerabilità; una seconda torre sullo stesso choke solo con la regola della minaccia di oggi.
-   - Valori di partenza e curve in cima al file, nello stile di `TacticTM`.
-3. **`StaticTM` a eventi, niente timer** (utente): via `DEFENCE_FRAMES`. Si guardano di nuovo i punti quando: una torre nostra o alleata è fatta o persa (`CoverAM.version`), cambia `StaticAM.version`, cambia il territorio, cambia il fatto dell'aria (`EnemyAM`), un bersaglio è preso (`Taken`) o fallito (`Failed`, con la sua attesa di oggi: se è un timer, trasformalo in evento e motiva). Se ti serve un evento in più, scrivi quale e perché.
-4. **Prova**: spec (un choke senza torre batte una seconda torre; un punto sul buco batte uno fuori; nessuno sguardo nuovo senza eventi; ingressi fuori dalle zone dei bersagli). Una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): righe `[SGO defence]` per tipo di punto (contro T61a: 40 choke, 11 gruppi), choke con la prima LLT, ingressi (in che zona), primo di `Weak()` con i suoi percorsi, sguardi di `StaticTM` (contro le 8215 chiamate di T61a), tempi medi e massimi di `StaticAM` e `StaticTM`, vivi al minuto 30, errori.
+**Perché** (utente, 7–8 dicembre 2026): si espande **ad aree**: prima i mex liberi delle zone dove sei, poi la zona vicina; tutti vanno lì, prendono i mex e mettono le torri che servono; quando c'è la prima LLT si passa alla successiva. `TacticTM` **decide**, `StaticTM` **sa** se una zona è chiusa, `BuildersTM` **fa**.
 
-L'utente controlla a occhio: canale 4 (`StaticAM`) e canale 8 (`StaticTM`).
+1. **`StaticTM:Closed(zone)`**: vero se ogni choke di terra della zona verso una zona che non è nostra ha copertura di terra nostra o alleata (`CoverAM`, strato G) sulla cella del collo.
+2. **`TacticTM`, zone nostre e PROSSIMA** (solo terra; il mare dopo):
+   - **zone nostre** = la zona della nostra partenza + le zone di terra con almeno un nostro mex;
+   - **fase 1**: finché nelle zone nostre ci sono mex liberi raggiungibili, l'espansione resta lì;
+   - **fase 2**: **PROSSIMA** = la zona di terra vicina per choke (`ZonesGM:Neighbours`) con l'utilità migliore. Considerazioni: mex liberi (+), choke nuovi da chiudere (−), distanza dalla base (−), traffico di `StaticAM` nella zona (−); veto se la zona è territorio nemico o la minaccia di terra supera la nostra forza (le soglie di oggi). Curve e pesi in cima al file, nello stile di `TacticTM`;
+   - **passaggio** (utente): la PROSSIMA diventa nostra quando ci sono un nostro mex **e** la prima LLT (una nostra torre finita nella zona o su un suo choke); allora si sceglie la PROSSIMA nuova;
+   - **a eventi, mai a tempo**: si ricalcola quando un nostro mex o una nostra torre è finito o perso, o cambia il territorio (`ControlAM.pointsVersion`);
+   - lettura per gli altri: `OurZones()`, `NextZone()`, `InOurArea(x, z)` (zone nostre + PROSSIMA).
+3. **`BuildersTM`, i costruttori divisi** (utente): **1/3 eco, 2/3 espansione** (`ECO_SHARE`, parametro; con 1 costruttore, espansione; con 3, 1 e 2; con 6, 2 e 4). Un costruttore eco lavora in base come oggi (energia, nano, aiuto); uno di espansione prende i mex della fase 1 o della PROSSIMA (invece del mex libero più vicino) e le torri che `StaticTM` chiede lì. I ruoli veri restano per dopo: questa è solo una divisione per numero.
+4. **Comandante** (utente, nodo 4): la decisione passa a `TacticTM`. Fa **espansione e difesa delle zone in espansione**: lavora solo dove `InOurArea` è vero (al posto di `ourHalf` e `COMMANDER_REACH`, che vanno via).
+5. **Disegno sul canale 8** (`TacticTM`): le zone nostre e la PROSSIMA con il loro stato (chiusa o no), un colore per stato.
+6. **Prova**: spec (fase 1 prima della fase 2; la PROSSIMA con più mex e meno choke vince; il veto; il passaggio alla prima LLT; la divisione dei costruttori; il comandante fuori dall'area non va). Una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima). **Attenzione**: su DSD la zona della partenza è enorme (contiene quasi tutte le basi), quindi la fase 1 dura a lungo: scrivi quando inizia la fase 2. Più **un avvio di 10 minuti su Comet** (`o_labs_comet.txt` o simile, con un nemico), dove le zone sono 13: le zone nostre e le PROSSIME scelte nel tempo. Riporta: mex ai minuti 5, 10, 20 (contro T61b), divisione dei costruttori, comandanti morti e dove, vivi al 30, errori, tempi di `TacticTM`.
+
+L'utente controlla a occhio sul canale 8.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
