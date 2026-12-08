@@ -39,6 +39,30 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Risultati cor
 
 ## Risultati
 
+### T61a (agente locale, 8 dicembre 2026)
+
+**Fatto**: `static_tm.lua` (537 righe, `StaticTM`, team, prima di `TacticTM` in `modules.lua` e in `SGO.MScheduler`); `tactic_tm.lua` da 1922 a 1457 righe; `HoldPoint` in `AttackTM`; `BuildersTM` chiama `Target`, `Taken`, `Failed`, `Line`. **Un solo commit di codice** invece di uno per modulo: i pezzi dipendono l'uno dall'altro e uno stato intermedio non girerebbe.
+
+**Scelte**
+- `StaticTM:Update` guarda i punti nel suo turno (stesso `DEFENCE_FRAMES`); `defenceNeed` chiama `StaticTM:Need`, e `Target` passa da `TacticTM:refresh(false)` come prima.
+- `HoldPoint` legge da `StaticTM:Held()` (i punti dell'ultimo sguardo con una nostra torre, e il centro della base): così i candidati (difendibili, raggiungibili, non falliti) restano scritti una volta sola.
+- `FrontPoint` resta in `TacticTM` (serve all'apertura). `TOWERS`, `IsTower`, `towerCount`, minaccia minima e aria in `StaticTM`; `TacticTM` li legge per quota e righe.
+- Disegno: punti, bersaglio e fronte di `StaticTM` sul canale 8; `TacticTM` tiene solo la riga di stato, ridisegnata nel suo turno. **Il cerchio del punto di tenuta non c'è più**: sul canale 9 `AttackTM` disegnava già la meta `hold` di ogni gruppo.
+- Spec: «shares» e «advantage» restano in `tactic_tm_spec.lua` (provano `TacticTM`), il resto in `static_tm_spec.lua`; aiuto comune `SgoTeam.point`.
+
+**Righe** (aggiunte / tolte): `static_tm.lua` +537; `tactic_tm.lua` +17/−482; `attack_tm.lua` +18/−4; `builders_tm.lua` +7/−7; `ai.lua`, `modules.lua`, `debug_gm.lua`, `enemy_am.lua` +6/−2; `static_tm_spec.lua` +257; `tactic_tm_spec.lua` +6/−260; `sgo_team.lua` +33/−5; altri spec +8/−7.
+
+**Controlli**: `lx test` 3609 ok prima e dopo, 1 pending, anche con `--shuffle`; StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**FFA a 8 su DSD** (30 minuti): nessun errore di SGO né del loader, nessun vincitore. 51 righe `[SGO defence]` di torri: 40 su choke, 11 su gruppi (squadre 0, 2, 3), 0 sulla base; 1 riga dell'aria.
+
+| modulo | chiamate | media ms | massimo ms |
+| --- | --- | --- | --- |
+| `TacticTM` | 13900 | 0,179 | 3,4 |
+| `StaticTM` | 8215 | 0,076 | 7,0 |
+
+**Da sapere**: EmmyLua dà 15 warning in `static_am.lua` e 4 nel suo spec, già in `HEAD` prima di questo compito (T60 diceva 0). Non toccati.
+
 ### T60 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (le tre domande vanno all'utente; le risposte entrano in T61b)
 
 **Fatto**: un commit «SGO StaticAM: …»: `static_am.lua` (ambito ally, dopo `ControlAM` in `modules.lua` e in `SGO.MScheduler`), spec nuovo (12 casi), `CoverAM.version`, `ControlAM:NearNetwork` pubblica (era `nearNetwork`), `staticam` sul canale 4 di `DebugGM`. Framework, widget e STAI non toccati.
