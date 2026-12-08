@@ -16,6 +16,7 @@
 ---@field radar string the radar tower
 ---@field mex2 string the advanced extractor, that the advanced builders build on our extractors
 ---@field fusion string the fusion reactor, that the advanced builders build
+---@field afusion string the advanced fusion reactor, that the advanced builders build when the energy is needed
 ---@field aconverter string the advanced energy converter, that the advanced builders build
 
 ---@type table<string, FactionList>
@@ -36,6 +37,7 @@ FactionLists = {
 		radar = "armrad",
 		mex2 = "armmoho",
 		fusion = "armfus",
+		afusion = "armafus",
 		aconverter = "armmmkr",
 	},
 	cor = {
@@ -54,6 +56,7 @@ FactionLists = {
 		radar = "corrad",
 		mex2 = "cormoho",
 		fusion = "corfus",
+		afusion = "corafus",
 		aconverter = "cormmkr",
 	},
 	leg = {
@@ -72,6 +75,7 @@ FactionLists = {
 		radar = "legrad",
 		mex2 = "legmoho",
 		fusion = "legfus",
+		afusion = "legafus",
 		aconverter = "legadveconv",
 	},
 }
