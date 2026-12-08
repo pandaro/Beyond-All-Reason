@@ -56,7 +56,7 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). **Scritto, da eseguire: T58b** (zone del terreno, `ZonesGM`, Opus 5.5 medium).
 
 Ordine (utente, 7 dicembre 2026; avvertimento: «in una 8v8 le cose cambieranno»; aggiornato l'8 dicembre 2026):
-1. **T58b, zone del terreno** (in `handoff.md`): `ZonesGM` globale, calcolato alla partenza; mobilità del comandante, larghezza dall'ostacolo e «pozze», choke fra zone; `BarrierTM` in `.backup`; canale 9 per ora; misure a 16 e 32 elmo. **Poi si respira** (utente): si guardano i risultati e il debug, poi si decide come avanzare.
+1. **T58b, zone del terreno** (in `handoff.md`): `ZonesGM` globale, calcolato alla partenza; mobilità del comandante, larghezza dall'ostacolo e «pozze», choke fra zone; `BarrierTM` in `.backup`; canale 9 per ora; misure a 16 e 32 elmo. **Poi si respira** (utente): si guardano i risultati e il debug, poi si decide come avanzare. Dopo la prova a vista: **T58d** (utente, 8 dicembre 2026): test base del comandante, dal mare tre macro aree (terra, mare, anfibio), unione relativa 3/4, 16 elmo «spremuto».
 2. **Ossature dei moduli grossi** (utente, 8 dicembre 2026): prima di T58c lo scheletro dei moduli grandi, per evitare sovrapposizioni (`ZonesGM` è globale e statico; poi una parte di team e una d'alleanza). Da studiare insieme.
 3. **T58c, strutturare le difese** (era «tenere la base»; **niente «home»**, utente: si parla di difese; nome da decidere): sulle zone, una parte di team e una d'alleanza; torri sui choke di confine (1 LLT per choke, 20% tetto, regola del vantaggio), espansione alla zona vicina dalla prima LLT, 1 costruttore eco in base, esercito sulla lane, comandante dentro l'area, cantiere navale con raggio d'acqua più largo. Bozza in §5.
 4. **T57b, T2** (bozza e risposte in §5: 1 costruttore T2 → 2–3 mex T2 vicini → il secondo; veto se la base sta per cadere; lab T1 reclamato se c'è fame di metallo).
@@ -147,7 +147,8 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T56 | blocchi eco con corridoio 16, lab verso il centro, nano per cella, reclaim, radar e torretta in base, comandante nella sua metà, memoria del nemico |
 | T57a | tipo di lab dai dati (`tactic_labs.lua`), opzione `lab` quando nessun lab arriva |
 | T58a | barriere e choke fini: `BarrierTM` (taglio minimo su griglia fine a 16 elmo, 3 tappe, choke con larghezza e settore): verificato; ~1 s per team e serve un nemico: superato da T58b |
-| T58b | zone del terreno, `ZonesGM` (mobilità `com` solo sulla griglia fine, pozze a livelli, choke fra zone): verificato; a 512 di `MERGE_WIDTH` Comet e DSD una zona sola, Isthmus mare e coste insieme: unione relativa e acqua da decidere |
+| T58b | zone del terreno, `ZonesGM` (mobilità `com` solo sulla griglia fine, pozze a livelli, choke fra zone): verificato; a 512 di `MERGE_WIDTH` Comet e DSD una zona sola, Isthmus mare e coste insieme |
+| T58d | zone di terra e di mare (coste), unione relativa 0,75 (utente), più veloce a 16 elmo, widget da riavviare: **scritto** (8 dicembre 2026) |
 
 Ordine dei compiti: vedi «Roadmap» (dopo §2).
 

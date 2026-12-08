@@ -21,36 +21,26 @@
 
 ## Compito attuale
 
-### T58b — zone del terreno, `ZonesGM` (Opus 5.5, impegno medium)
+### T58d — zone di terra e di mare, unione relativa, più veloce (Opus 5.5, impegno medium)
 
-*Perché medium*: l'algoritmo è deciso qui sotto con l'utente; si implementa, con poche scelte motivate.
+*Perché medium*: le regole sono decise qui sotto con l'utente; si modifica `ZonesGM` (T58b) e un poco `MapGM`.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). Calcolo nell'**`Init`**. **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec, più il widget dei disegni se serve (punto 5). Commit per modulo. Parametri in cima ai file. **Risultati corti.**
 
-**Perché**: `BarrierTM` (T58a) costa circa 1 s **per team** (fino a 36 Dijkstra), dipende dalle partenze nemiche e senza nemici non calcola niente: con 8 SGO si passano i 10 s di `Init`. L'utente vuole una **lettura generale del terreno**, una volta per partita, uguale per tutti: la mappa divisa in **zone** (spazi aperti chiusi da ostacoli), unite da **choke** (i colli stretti fra due zone).
+**Perché** (prova a vista dell'utente dopo T58b): su Supreme Isthmus il comandante anfibio unisce mare e coste in una zona sola (82 mex); su Comet e DSD l'unione sopra 512 elmo lega tutto in catena: una zona, nessun choke.
 
-1. **Mobilità del comandante** (come faceva l'utente: un passaggio solo, il comandante passa dove passano quasi tutti, anche sott'acqua; l'aria non conta). In `MapGM` un mtype **`com`** con esempio **`armcom`** (moveDef `COMMANDERBOT`, uguale per arm, cor, leg). `FINE_MTYPES = { "com" }`: bot e veicoli non servono più sulla griglia fine. Se il mtype intero (reti, componenti) costa più di ~150 ms in `Init`, fai solo la classe e la riga fine, senza reti, e scrivi i tempi che lo motivano.
-2. **`ZonesGM`** (`zones_gm.lua`, ambito **global**, `internalName` `zonesgm`), nell'`Init`, sulla griglia fine:
-   ```
-   -- 1. larghezza: per ogni quadratino, la distanza dall'ostacolo più vicino (ostacoli e bordo della mappa a 0);
-   --    due scansioni (avanti e indietro, distanza a smusso con passi interi, per esempio 10 / 14)
-   -- 2. pozze: i quadratini dal più largo al più stretto (ordinamento a secchi: le larghezze sono intere)
-   --    nessuna zona vicina   -> zona nuova (un centro largo)
-   --    una zona vicina       -> entra in quella
-   --    due zone diverse A, B -> punto di collo fra A e B: choke[A,B] = il collo più largo visto
-   --                             (larghezza in elmo ~ 2 * distanza), il quadratino va in una delle due
-   -- 3. pulizia
-   --    zona sotto MIN_ZONE            -> unita alla vicina con il collo più largo
-   --    collo sotto LEAST_CHOKE (32)   -> non è un choke
-   --    collo sopra MERGE_WIDTH        -> le due zone sono una sola: unite
-   ```
-   Valori di partenza: `MIN_ZONE` = 4 celle, `MERGE_WIDTH` = 512 elmo, `LEAST_CHOKE` = 32 elmo (tutti `TEMPORARY`).
-3. **Dati e lettura** (nessun calcolo per team): per zona le celle (area), i mex dentro, le zone vicine con i loro choke; per choke il punto, la larghezza, le due zone, gli estremi. Funzioni: `ZoneAt(x, z)`, `Zone(id)`, `Neighbours(id)`, `Chokes()`. Se non calcola niente, lo scrive nel log (`Warn`), mai in silenzio.
-4. **`BarrierTM` va via**: `barrier_tm.lua` e il suo spec rinominati `.backup`; tolto da `modules.lua` e da `DebugGM`; controlla che nessuno lo usi (`tactic_tm_spec.lua` lo nomina).
-5. **Disegno sul canale 9** (per ora, con `AttackTM`; utente: un canale libero, si riporta sul 2 quando è a posto): un colore per zona sulle celle (la zona che ne copre di più), i choke come linee da estremo a estremo con la larghezza, l'id e i mex al centro della zona. Se le forme passano ~2000, solo i choke e i centri.
-6. **Misure**: avvii di 1 minuto su **Comet**, **DSD 8 Way**, **Eye of Horus**, a **16 e a 32 elmo** (`FINE_SQUARES` 2 e 4): tempo e memoria di `ZonesGM` e di `MapGM`, `Init` totale, numero di zone e di choke, larghezze (minima, mediana, massima). Una tabella per risoluzione. Spec: mappe finte con un corridoio (2 zone, 1 choke di larghezza nota), due crateri con un buco, un campo aperto (1 zona), l'unione per `MIN_ZONE` e per `MERGE_WIDTH`.
+1. **Terra e mare** (utente: il test base è il comandante; dal mare si ricavano tre macro aree, terra, mare, anfibio). In `MapGM`, nella stessa scansione della griglia fine (le altezze ci sono già), un dato per quadratino: **mare** = acqua più profonda di `SEA_DEPTH`, il cui valore di partenza è la profondità della moveDef del bot (`armck`: dove cammina un bot l'acqua è ancora terra per la guerra di terra). In `ZonesGM`:
+   - la distanza si misura dagli ostacoli **e dal confine con l'altro tipo** (la larghezza di un istmo si misura dal mare);
+   - le pozze non passano mai da terra a mare: un contatto terra-mare è una **costa**, non un choke e non un'unione;
+   - ogni zona ha `kind` (`"land"`, `"sea"`); per zona le vicine per choke (stesso tipo) e per costa (l'altro tipo).
+   - Le tre macro aree si leggono senza altri calcoli: **terra** = zone `land` e i loro choke; **mare** = zone `sea` e i loro stretti; **anfibio** = tutte, unite anche dalle coste. Funzioni: `ZoneAt(x, z)`, `Zone(id)`, `Neighbours(id)` (choke), `Coasts(id)`, `Zones(kind)`.
+2. **Unione relativa** (utente): via `MERGE_WIDTH`; due zone si uniscono se il collo è almeno `MERGE_RATIO` = **0,75** della larghezza massima della più stretta delle due (la larghezza massima di una zona unita è la più grande delle due). Contatti dal collo più largo al più stretto. Poi `MIN_ZONE` come oggi. Nelle misure scrivi anche minimo, media, mediana e massimo dei colli e del rapporto collo / zona più stretta: l'utente vuole ricavarne il numero giusto.
+3. **Più veloce a 16 elmo** (resta 16): misura prima e dopo `ZonesGM` e la parte `com` di `MapGM` su DSD. Strade da provare (scegli tu, motivando con i numeri): niente tabelle per quadratino (liste piatte riusate), chiave di coppia intera se le zone sono meno di 4096 (`a · 4096 + b` < 2^24, esatta nei float), meno passate sui quadratini, la riga di `com` letta insieme a quella di un'altra classe se le altezze sono le stesse. Il risultato (zone, choke) non deve cambiare a parità di regole: spec prima e dopo.
+4. **Disegno sul canale 9**: zone di terra nei colori di oggi, zone di mare in toni di blu, choke rossi con la larghezza, centro «zone n land|sea: m mex»; le coste non si disegnano.
+5. **Widget da riavviare** (utente: ogni volta deve riavviare «Shard Help: Draw and timer» perché i disegni si vedano; prima non era così). Trova la causa. Se è in SGO o nel framework, correggila; se è nel widget (`luaui/Widgets/shard_help_draw.lua`), correggila con un commit a parte «Shard draw widget: …» (ok dell'utente). Scrivi in due righe la causa.
+6. **Misure**: avvii di 1 minuto su **Comet**, **DSD 8 Way**, **Eye of Horus** e **Supreme Isthmus** (`supreme_isthmus_v2.1`, startscript nuovo): zone `land` e `sea`, choke, larghezze, tempi e memoria di `ZonesGM` e di `MapGM`, `Init` totale. Una tabella a parte con `MERGE_RATIO` 0,6 / 0,75 / 0,9 su Comet e Isthmus (zone e choke). Spec: un istmo fra due mari (2 zone di terra unite da un choke? no: 1 zona di terra larga quanto l'istmo, 2 di mare, coste), due pianure unite da un varco (relativa: 2 zone), una pianura con un passaggio largo quasi quanto lei (1 zona).
 
-L'utente controlla a occhio su Comet (`sgodebug 9 on`, `sgodebug attacktm off`): **non serve un nemico**.
+L'utente controlla a occhio (`sgodebug 9 on`, `sgodebug attacktm off`).
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
