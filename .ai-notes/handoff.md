@@ -46,7 +46,7 @@ L'utente controlla a occhio: canale 4 (`StaticAM`) e canale 8 (`StaticTM`).
 
 ## Risultati
 
-### T61b (agente locale, 8 dicembre 2026)
+### T61b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (eseguito con Sonnet 5.5; morte più presto in 3 partite, da tenere d'occhio; zona 1 di DSD con basi nostre e nemiche: all'utente)
 
 Eseguito con **Sonnet 5.5**, non Opus 5.5.
 

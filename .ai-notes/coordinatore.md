@@ -53,11 +53,11 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 
 ## Roadmap (aggiornata l'8 dicembre 2026; la tiene il coordinatore)
 
-Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). **Scritto, da eseguire: T61b** (`StaticTM` con `StaticAM`, a eventi; Opus 5.5 medium). Fatti anche T59 (pulizia), T60 (`StaticAM`), T61a (`StaticTM`). Fatti anche T58b e T58d (zone del terreno).
+Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). **Nessun compito scritto: prossimo l'espansione per zone (bozza in §5). Fatti anche T59 (pulizia), T60 (`StaticAM`), T61a e T61b (`StaticTM`). Fatti anche T58b e T58d (zone del terreno).
 
 Ordine (aggiornato l'8 dicembre 2026 sera; prima si finiscono i moduli che **sanno** e che **decidono**, gli attuatori dopo; lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx):
 1. ~~T61a~~ fatto.
-2. **T61b** (in corso, Opus 5.5 medium): punteggio della difesa con `StaticAM`, 1 LLT per choke, a eventi; correzioni di `StaticAM` (ingressi fuori dalle zone dei bersagli, tetto 200 000, ingressi a eventi).
+2. ~~T61b~~ fatto (Sonnet 5.5): punteggio della difesa con `StaticAM`, 1 LLT per choke, a eventi; correzioni di `StaticAM` (ingressi fuori dalle zone dei bersagli, tetto 200 000, ingressi a eventi).
 3. **Espansione per zone** (Opus 5.5 medium, piano in discussione): `TacticTM` sceglie la zona dopo, `StaticTM` dice se una zona è chiusa, dalla prima LLT si passa; il comandante dentro le zone nostre (nodo 4).
 4. **T57b, T2** (bozza in §5).
 5. **T57c, cella piena di nano** con fusion e convertitori.
@@ -153,7 +153,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T59 | pulizia: `ControlAM` 919→508 righe (cosa controlliamo, choke da `ZonesGM`, `TerritoryAM` dentro, pronto al frame 140–310 invece di 2000–6200), `EconomyTM` senza `Needs`, `ZonesGM` sul canale 2 (colori su Isthmus: oltre 2000 forme, ora un rettangolo per tratto); FFA a 8: tutte le squadre vive al 30: verificato |
 | T60 | `StaticAM` (traffico, ingressi, un Dijkstra di terra, `Weak`, `Breach`, canale 4; 0,35 ms): verificato; domande: ingressi dentro la zona della base, tetto del traffico, tempo |
 | T61a | `StaticTM` (537 righe), `TacticTM` da 1922 a 1457, `HoldPoint` in `AttackTM`; FFA: 40 difese su choke, 11 su gruppi: verificato |
-| T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi; correzioni di `StaticAM`: **scritto** (8 dicembre 2026) |
+| T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |
 
 Ordine dei compiti: vedi «Roadmap» (dopo §2).
 
