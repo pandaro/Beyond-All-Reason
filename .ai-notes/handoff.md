@@ -46,6 +46,37 @@ L'utente controlla a occhio: canale 4 (`StaticAM`) e canale 8 (`StaticTM`).
 
 ## Risultati
 
+### T61b (agente locale, 8 dicembre 2026)
+
+Eseguito con **Sonnet 5.5**, non Opus 5.5.
+
+**Fatto** (3 commit): `StaticAM` come al punto 1; `StaticTM` con vulnerabilità e buco, choke senza torre prima di una seconda torre, niente timer. Tocca anche `ZonesGM` (`CellZone`), `ControlAM` (`pointsVersion`), `BuildersTM` (`StaticTM:Dropped`).
+Controlli: `lx test` 3617 ok, 1 pending, anche con `--shuffle`; StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati (anche i 19 di T60); `run_engine_tests.sh` ok.
+
+**Scelte da confermare**
+- Curve nuove: vulnerabilità `floor 0,6`, buco `floor 0,8`. Pesano sulla scelta del punto, **non sul bisogno di difesa** che legge `TacticTM` (`Need`): moltiplicate anche lì, le torri scendevano a 15–18 contro 27–47.
+- «Seconda torre» = una torre su un punto già coperto sull'altro strato. Sullo stesso strato il veto di oggi non ne permette mai una seconda: non l'ho cambiato. «Choke di confine» = ogni choke che `StaticTM` difende.
+- Il buco vale anche per la cella del bersaglio stesso (base, gruppo): è la fine del suo percorso.
+- `Failed`: il punto torna quando cambia il territorio o perdiamo un edificio (si libera posto).
+- **Eventi in più**: `ControlAM.pointsVersion` (territorio, mex nostri e posizione dei punti si aggiornano dopo il territorio delle celle); torre nostra iniziata o persa (`CoverAM` vede solo quelle finite); torre abbandonata da un costruttore; per gli ingressi di `StaticAM`, il cambio delle zone dei bersagli (altrimenti un ingresso resta in una zona diventata nostra).
+- Nel traffico totale di `ENTRY_CHANGE` contano anche i danni di `DamageAM`.
+
+**FFA a 8 su DSD**, 3 partite prima (codice di T61a) e 3 dopo; non deterministiche. Nessun errore del loader.
+
+| | torri (choke + gruppi) | entro 10 min | morte delle 3 SGO (minuto) | `StaticAM` media / max ms | `StaticTM` media / max ms |
+| --- | --- | --- | --- | --- | --- |
+| prima | 28+19, 22+5, 32+11 | 22, 17, 18 | 26 16 18 · 22 22 19 · 16 20 21 | 0,37–0,48 / 3,2 | 0,075 / 7,7 |
+| dopo | 21+10, 42+13, 22+11 | 19, 20, 11 | 14 14 10 · 9 23 13 · 12 vince 27 | 0,17–0,33 / 3,2 | 0,012–0,016 / 7,4 |
+
+- Choke con almeno una LLT (squadra, choke): 12, 12, 14.
+- Vivi alla fine: 2, 3, 1 (la terza finisce al 27,5: vince una SGO).
+- Sguardi di `StaticTM` (una partita, prima della correzione del bisogno; stessi eventi): 118, 36, 89 sguardi su 856 turni a squadra.
+- Ingressi (stessa partita): al minuto 5 sono tutti del **ripiego** (7–8, quasi tutti nella zona 1, che ha anche i nostri bersagli); più tardi, per l'ally 0, ingressi dal traffico nelle zone 10, 7 e poi 11. Primo di `Weak()`: choke 388 con 3 percorsi (min 5), choke 1034 con 21 percorsi (min 20).
+
+**Problemi**
+- Le SGO muoiono prima (mediana minuto 14 contro 20). Con 3 partite non so dire se è un effetto di T61b o il caso; non l'ho indagato.
+- Su DSD la zona 1 è enorme e contiene basi nostre e nemiche: il traffico lì non fa mai un ingresso, e si finisce spesso nel ripiego, che non guarda le zone.
+
 ### T61a (agente locale, 8 dicembre 2026) — verificato dal coordinatore (i warning di EmmyLua di `static_am.lua` si correggono in T61b)
 
 **Fatto**: `static_tm.lua` (537 righe, `StaticTM`, team, prima di `TacticTM` in `modules.lua` e in `SGO.MScheduler`); `tactic_tm.lua` da 1922 a 1457 righe; `HoldPoint` in `AttackTM`; `BuildersTM` chiama `Target`, `Taken`, `Failed`, `Line`. **Un solo commit di codice** invece di uno per modulo: i pezzi dipendono l'uno dall'altro e uno stato intermedio non girerebbe.
