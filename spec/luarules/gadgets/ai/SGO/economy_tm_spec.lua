@@ -122,6 +122,24 @@ describe("SGO EconomyTM", function()
 			assert.is_nil(HISTORY[3].energy.level)
 		end)
 
+		it("gives the average level over the storage of the entries of the last minutes that have it", function()
+			assert.is_nil(economytm:LevelPart("metal", 1)) -- no entry
+			world.metalStorage = 1000
+			sample(0)
+			for k = 1, 6 do -- the level read before each sample is of its entry: 100, 200, ... 600 of 1000
+				world.metal = 100 * k
+				turn((k - 1) * PERIOD + 10)
+				sample(k * PERIOD)
+			end
+			turn(6 * PERIOD + 10)
+			assert.are.equal(6, #economytm:History())
+			assert.are.near(0.45, economytm:LevelPart("metal", 1), 1e-9) -- the entries after 900: 300 to 600
+			assert.are.near(0.35, economytm:LevelPart("metal", 10), 1e-9)
+			world.metalStorage = 0
+			turn(7 * PERIOD)
+			assert.is_nil(economytm:LevelPart("metal", 1)) -- no storage
+		end)
+
 		it("grows without a limit: an hour of game is 240 entries", function()
 			local produced = 0
 			sample(0)

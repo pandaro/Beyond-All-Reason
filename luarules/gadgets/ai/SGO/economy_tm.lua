@@ -159,6 +159,29 @@ function EconomyTM:MetalRatio(minutes)
 	return produced / spent
 end
 
+--the average level of the resource over its storage now, in the entries of the history of the last minutes that have
+--it; nil without any, or without a storage
+function EconomyTM:LevelPart(resource, minutes)
+	local HISTORY, storage = self.HISTORY, self.NOW[resource].storage
+	local last = #HISTORY
+	if last == 0 or storage <= 0 then
+		return nil
+	end
+	local from = (HISTORY[last] --[[@as table]]).frame - minutes * MINUTE
+	local sum, seconds = 0, 0 ---@type number, number
+	for n = last, 1, -1 do
+		local ENTRY = HISTORY[n] --[[@as table]]
+		if ENTRY.frame <= from then
+			break
+		end
+		local level = ENTRY[resource].level
+		if level then
+			sum, seconds = sum + level * ENTRY.seconds, seconds + ENTRY.seconds
+		end
+	end
+	return seconds > 0 and sum / seconds / storage or nil
+end
+
 -- the turn
 
 function EconomyTM:Update()
