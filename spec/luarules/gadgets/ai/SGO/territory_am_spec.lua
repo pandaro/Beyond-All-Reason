@@ -162,7 +162,7 @@ describe("SGO TerritoryAM", function()
 		assertFromScratch()
 	end)
 
-	it("draws only when asked, a class, with a colour for every state", function()
+	it("draws only when asked, a class, with a colour for every state and a label only off neutral", function()
 		ours(10, "turret", LAND)
 		assert.same({}, world.drawings)
 
@@ -171,13 +171,20 @@ describe("SGO TerritoryAM", function()
 		theirs(20, "turret", world.grid:GridToIndex(2, 1))
 		assert.same({ "EraseAll", 2 }, world.drawings[1])
 		assert.equal(1 + 12, #world.drawings)
-		local labels = {}
+		local labels, neutral = {}, 0
 		for n = 2, #world.drawings do
-			labels[world.drawings[n][5]] = world.drawings[n][4]
+			local label = world.drawings[n][5] ---@type string?
+			if label then
+				labels[label] = world.drawings[n][4]
+			else
+				neutral = neutral + 1
+				assert.same({ 1, 1, 1, 0.3 }, world.drawings[n][4])
+			end
 		end
 		assert.same({ 1, 1, 0, 0.3 }, labels["W contested"])
 		assert.same({ 1, 0, 0, 0.3 }, labels["W enemy"])
 		assert.same({ 0, 1, 0, 0.3 }, labels["W ours"])
-		assert.same({ 1, 1, 1, 0.3 }, labels["W neutral"])
+		assert.is_nil(labels["W neutral"])
+		assert.is_true(neutral > 0)
 	end)
 end)

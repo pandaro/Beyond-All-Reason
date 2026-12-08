@@ -97,12 +97,7 @@ function TerritoryAM:DrawDebug()
 	local STATE = self.STATE[self.drawLayer]
 	for i = 1, self.ai.gridgm.gridArea do
 		local code = STATE:Get(i)
-		self.ai.gridgm:DrawCell(
-			self.map,
-			i,
-			COLOURS[STATE_COLOURS[code]],
-			self.drawLayer .. " " .. STATES[code],
-			CHANNEL
-		)
+		local label = code ~= NEUTRAL and self.drawLayer .. " " .. STATES[code] or nil --the colour says neutral
+		self.ai.gridgm:DrawCell(self.map, i, COLOURS[STATE_COLOURS[code]], label, CHANNEL)
 	end
 end
