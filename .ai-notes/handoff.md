@@ -46,6 +46,34 @@ L'utente controlla a occhio sul canale 2 (`sgodebug 2 on`, poi gli strati).
 
 ## Risultati
 
+### T59 (agente locale, 8 dicembre 2026)
+
+**Fatto**: quattro commit su `sgo1`: «SGO ControlAM: …» (territorio dentro, choke di terra da `ZonesGM`, analisi dei passaggi tolta; `territory_am.lua` e spec via; chiamanti `CoverAM`, `ThreatAM`, `EcoAM`, `EnemyAM`, `BuildingsTM` su `controlam`), «SGO TacticTM: …», «SGO EconomyTM: …», «SGO ZonesGM: …» (canale 2, strati, tratti; `DebugGM`). Framework, widget, STAI non toccati.
+Controlli: `lx test` **3597 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 e EmmyLua 0 warning, 0 errori nei 23 file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Causa delle celle senza colore su Isthmus**: l'ipotesi è giusta. Isthmus ha 2295 celle con una zona, più 24 choke e 28 zone fanno 2347 forme, oltre `MAX_SHAPES` (2000), quindi si disegnavano solo i choke e i centri; Comet ne ha 807. **Scelta**: un rettangolo per ogni tratto di celle della stessa zona su una riga: Isthmus 366 forme, DSD 221, Comet 159. `MAX_SHAPES` resta come sicurezza.
+- **`DebugGM`**: `ZonesGM` è globale e `ControlAM` è di ally team. Quando un modulo cancella il canale 2, prima si ridisegnavano solo i moduli del suo ambito. Ora si ridisegnano i moduli di ogni ambito che disegnano per la stessa squadra (la squadra si ricava come in `shard_runtime/spring_lua/map.lua`).
+- **Strati**: `sgodebug controlam territory|points on|off` (all'avvio acceso solo `points`; `territory` mostra la classe `drawLayer`, "G"); `sgodebug zonesgm cells|chokes on|off` (all'avvio accesi entrambi).
+- **Choke**: si usano solo quelli fra due zone di terra. `CELLS` è il segmento da un capo al collo e dal collo all'altro capo (così la cella del collo, `INDEX`, è sempre dentro). `UNIT` è l'esempio di `amp`, come per i gruppi. `TacticTM`: un choke vale per `veh`, `bot`, `amp`, `spider`, `hov` (non per `shp`, `sub`, `air`); `Ratio` si calcola su `POINT.INDEX`.
+- **Ordine in `modules.lua`**: invariato. `Changed` arriva solo dagli eventi (`AddTurret`, `AddStatic`), mai durante un `Init`, e gli `Init` di tutti i moduli si fanno prima degli eventi.
+- **`EconomyTM`**: tolto anche `freeSpots`; `defOf` resta, perché lo usa `EnergyKind`. Nella riga di `STATS` restano `energy_kind`, `ratio` e `builders` (`teamStats`).
+
+**Prima e dopo** (`ControlAM`; «lavoro» = i giri dopo l'`Init`, fino a pronto)
+
+| mappa | `Init` prima / dopo | lavoro prima | lavoro dopo | punti dopo: group / geo / choke (prima: choke di tutti i mtype) |
+| --- | --- | --- | --- | --- |
+| Comet | 1 / 0 ms | 190 ms, 78 giri, pronto al frame 2012 | 18 ms, 6 giri, frame 140 | 51 / 0 / 26 (5) |
+| DSD 8 Way | 2 / 1 ms | 330 ms, 110 giri, frame 6238 | 27 ms, 6 giri, frame 310 | 45 / 0 / 12 di 16 (51) |
+| Supreme Isthmus | 2 / 2 ms | 555 ms, 139 giri, frame 4978 | 42 ms, 6 giri, frame 190 | 58 / 4 / 8 di 24 (24) |
+
+Righe tolte / aggiunte: `control_am.lua` −594/+183, spec −1064/+295; `territory_am.lua` −103 e spec −190; `economy_tm.lua` −128/+9, spec −69/+10; `zones_gm.lua` −35/+64, spec −5/+29; `debug_gm.lua` −23/+45, spec −4/+23; `tactic_tm.lua` −4/+6, spec −1/+12; gli altri file da 1 a 8 righe.
+
+**FFA a 8 su DSD** (30 minuti, velocità massima): nessun errore di SGO né del loader; tutte e 8 le squadre vive al minuto 30, nessun vincitore. 29 righe `[SGO defence]`: 20 su un choke (5 choke diversi, squadre 0 e 2), 9 su un gruppo. `ControlAM` in media 0,113 ms, al massimo 7,7; `TacticTM` 0,266 / 3,5. Il gadget del runner ha acceso e spento tutti i disegni (`sgodebug all`) senza errori.
+
+**Domande**
+- Il valore di un choke ora dipende solo dalla larghezza: il più stretto vale 1. Va bene anche quando il più stretto è lontano da tutto?
+
 ### T58d (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice, misure, causa del widget controllata in `shardai.lua` 155)
 
 **Fatto**: due commit, «SGO MapGM: …» (mare su FINE, `com` letto con le righe di `amp`, `fineRow` più veloce; spec) e «SGO ZonesGM: …» (tipi, coste, unione relativa, flood più veloce, disegno; `toolbox.lua`: `navyGlass`, `skyGlass`; spec). Startscript nuovo `.ai-notes/tools/startscripts/q_zones_isthmus.txt` (4 contro 4 su «Supreme Isthmus v2.1»). `STATS` spento. Framework, widget, STAI, `Shard/` non toccati.
