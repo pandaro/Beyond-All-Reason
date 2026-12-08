@@ -46,7 +46,7 @@ L'utente controlla a occhio (`sgodebug 9 on`, `sgodebug attacktm off`).
 
 ## Risultati
 
-### T58d (agente locale, 8 dicembre 2026)
+### T58d (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice, misure, causa del widget controllata in `shardai.lua` 155)
 
 **Fatto**: due commit, «SGO MapGM: …» (mare su FINE, `com` letto con le righe di `amp`, `fineRow` più veloce; spec) e «SGO ZonesGM: …» (tipi, coste, unione relativa, flood più veloce, disegno; `toolbox.lua`: `navyGlass`, `skyGlass`; spec). Startscript nuovo `.ai-notes/tools/startscripts/q_zones_isthmus.txt` (4 contro 4 su «Supreme Isthmus v2.1»). `STATS` spento. Framework, widget, STAI, `Shard/` non toccati.
 Controlli: `lx test` **3645 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 5 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`; nessun errore negli avvii.
