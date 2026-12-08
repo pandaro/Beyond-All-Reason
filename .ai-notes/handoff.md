@@ -21,19 +21,36 @@
 
 ## Compito attuale
 
-### T58a — barriere e choke fini (Opus 5.5, impegno high)
+### T58b — zone del terreno, `ZonesGM` (Opus 5.5, impegno medium)
 
-*Perché high*: algoritmo nuovo su una griglia nuova.
+*Perché medium*: l'algoritmo è deciso qui sotto con l'utente; si implementa, con poche scelte motivate.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file. Calcolo nell'**`Init`** (fino a 10 s complessivi sono ammessi; avvisa sopra). **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). Calcolo nell'**`Init`**. **Risultati corti.**
 
-**Il problema** (prova a vista dell'utente su Comet, 7 dicembre): `ControlAM` vede Comet come una pianura aperta (passaggio 0,00–0,07, strettezza 0,04–0,05, `w1`, nessun choke): a celle da 256 elmo i passaggi fra i crateri, più stretti di una cella, non si vedono. L'utente gioca chiudendo l'area eco con **barriere**: ostacoli naturali (crateri, scogliere, acqua) uniti da bordo a bordo, i cui **buchi sono i choke**; poche torri sui buchi chiudono l'area (immagine `.ai-notes/drafts/comet_catcher_chokes_player1.png`, giocatore 1: linee rossa, blu, verde con i choke sopra).
+**Perché**: `BarrierTM` (T58a) costa circa 1 s **per team** (fino a 36 Dijkstra), dipende dalle partenze nemiche e senza nemici non calcola niente: con 8 SGO si passano i 10 s di `Init`. L'utente vuole una **lettura generale del terreno**, una volta per partita, uguale per tutti: la mappa divisa in **zone** (spazi aperti chiusi da ostacoli), unite da **choke** (i colli stretti fra due zone).
 
-1. **Griglia fine**: la percorribilità di `MapGM` per mobilità (`TERRAIN.PASSABLE`) a quadrati fini (8 o 16 elmo: scegli e misura memoria e tempo), solo per le mobilità di terra del nostro lab (`bot`, `veh`; le altre dopo).
-2. **Barriere**: fra la nostra partenza e ogni partenza nemica, la **linea più stretta che le separa** (taglio minimo sulla griglia fine: ostacoli e bordi della mappa uniti; capacità = larghezza percorribile). I **buchi** del taglio sono i **choke** (posizione, larghezza in elmo, mobilità). Poi le **barriere successive** più lontane dalla nostra base che chiudono più mex (tappe dell'espansione): almeno 3 per base, parametro. In FFA: una barriera per settore (contro i nemici vicini).
-3. **Dati per i moduli dopo** (T58b): per ogni barriera i choke, la larghezza totale (la «lane»), i mex chiusi dentro, l'area in celle. Funzioni di lettura in `ControlAM` (o modulo nuovo, `BarrierGM`/`BarrierAM`: scegli e motiva).
-4. **Disegno** sul canale 2 come **linee**: la barriera (ostacolo-choke-ostacolo) con il choke marcato e la sua larghezza. Più **meno testo**: la scritta di `TerritoryAM` su ogni cella è fastidiosa (utente): solo il colore, la scritta solo se non è neutrale, o niente.
-5. **Prove**: niente partita lunga. Avvii di 1 minuto su **Comet Catcher** (`comet_catcher_remake_1.8`, giocatore 1 come nell'immagine), **DSD 8 Way**, **Eye of Horus**: tempo e memoria dell'`Init`, numero di barriere e choke per base, larghezze. **Uno screenshot non serve**: l'utente controlla a occhio con `sgodebug 2 on` e `sgodebug territoryam off` e confronta con l'immagine. spec: mappe finte con ostacoli noti (un corridoio, due crateri con un buco, acqua) e il taglio atteso.
+1. **Mobilità del comandante** (come faceva l'utente: un passaggio solo, il comandante passa dove passano quasi tutti, anche sott'acqua; l'aria non conta). In `MapGM` un mtype **`com`** con esempio **`armcom`** (moveDef `COMMANDERBOT`, uguale per arm, cor, leg). `FINE_MTYPES = { "com" }`: bot e veicoli non servono più sulla griglia fine. Se il mtype intero (reti, componenti) costa più di ~150 ms in `Init`, fai solo la classe e la riga fine, senza reti, e scrivi i tempi che lo motivano.
+2. **`ZonesGM`** (`zones_gm.lua`, ambito **global**, `internalName` `zonesgm`), nell'`Init`, sulla griglia fine:
+   ```
+   -- 1. larghezza: per ogni quadratino, la distanza dall'ostacolo più vicino (ostacoli e bordo della mappa a 0);
+   --    due scansioni (avanti e indietro, distanza a smusso con passi interi, per esempio 10 / 14)
+   -- 2. pozze: i quadratini dal più largo al più stretto (ordinamento a secchi: le larghezze sono intere)
+   --    nessuna zona vicina   -> zona nuova (un centro largo)
+   --    una zona vicina       -> entra in quella
+   --    due zone diverse A, B -> punto di collo fra A e B: choke[A,B] = il collo più largo visto
+   --                             (larghezza in elmo ~ 2 * distanza), il quadratino va in una delle due
+   -- 3. pulizia
+   --    zona sotto MIN_ZONE            -> unita alla vicina con il collo più largo
+   --    collo sotto LEAST_CHOKE (32)   -> non è un choke
+   --    collo sopra MERGE_WIDTH        -> le due zone sono una sola: unite
+   ```
+   Valori di partenza: `MIN_ZONE` = 4 celle, `MERGE_WIDTH` = 512 elmo, `LEAST_CHOKE` = 32 elmo (tutti `TEMPORARY`).
+3. **Dati e lettura** (nessun calcolo per team): per zona le celle (area), i mex dentro, le zone vicine con i loro choke; per choke il punto, la larghezza, le due zone, gli estremi. Funzioni: `ZoneAt(x, z)`, `Zone(id)`, `Neighbours(id)`, `Chokes()`. Se non calcola niente, lo scrive nel log (`Warn`), mai in silenzio.
+4. **`BarrierTM` va via**: `barrier_tm.lua` e il suo spec rinominati `.backup`; tolto da `modules.lua` e da `DebugGM`; controlla che nessuno lo usi (`tactic_tm_spec.lua` lo nomina).
+5. **Disegno sul canale 9** (per ora, con `AttackTM`; utente: un canale libero, si riporta sul 2 quando è a posto): un colore per zona sulle celle (la zona che ne copre di più), i choke come linee da estremo a estremo con la larghezza, l'id e i mex al centro della zona. Se le forme passano ~2000, solo i choke e i centri.
+6. **Misure**: avvii di 1 minuto su **Comet**, **DSD 8 Way**, **Eye of Horus**, a **16 e a 32 elmo** (`FINE_SQUARES` 2 e 4): tempo e memoria di `ZonesGM` e di `MapGM`, `Init` totale, numero di zone e di choke, larghezze (minima, mediana, massima). Una tabella per risoluzione. Spec: mappe finte con un corridoio (2 zone, 1 choke di larghezza nota), due crateri con un buco, un campo aperto (1 zona), l'unione per `MIN_ZONE` e per `MERGE_WIDTH`.
+
+L'utente controlla a occhio su Comet (`sgodebug 9 on`, `sgodebug attacktm off`): **non serve un nemico**.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
