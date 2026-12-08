@@ -56,7 +56,7 @@ L'utente controlla a occhio su Comet (`sgodebug 9 on`, `sgodebug attacktm off`):
 
 ## Risultati
 
-### T58b (agente locale, 8 dicembre 2026)
+### T58b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e misure; a vista: Comet una zona sola, Isthmus mare e coste in una zona: unione e acqua da decidere con l'utente)
 
 **Fatto**: due commit di codice: «SGO MapGM: …» (`com` su FINE), «SGO ZonesGM: …» (`zones_gm.lua` nuovo, spec, `modules.lua`, canale 9 in `debug_gm.lua`; `barrier_tm.lua` e il suo spec rinominati `.backup`). Nessuno usa più `BarrierTM` (anche `tactic_tm_spec.lua` non lo nomina: verificato con grep). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento, `FINE_SQUARES` = 2.
 Controlli: `lx test` **3643 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 6 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`; nessun errore di SGO negli avvii.
