@@ -1,30 +1,12 @@
 --how the economy of the team goes: now (a short average of what the engine says every second), the history (one entry
 --for every sample of the statistics of the engine, with the average level of the storage, that the engine does not
---keep) and the trends (the slope of the history over a few windows); and from them what the economy needs, that the
---builders do
+--keep) and the trends (the slope of the history over a few windows); and which energy the team makes
 EconomyTM = class(Module)
 
 local SHORT_SECONDS = 15 --the readings of the short average: the last seconds of game
 local TREND_MINUTES = { 1, 5, 10, 0 } ---@type integer[] the windows of the trends, in minutes of game; 0 the whole game
 local ENERGY_SHORT = 0.25 --part of the storage under which the average level of the energy is short
---the needs, TEMPORARY until TacticTM weighs them: the priority of each (the highest first) and how many of its buildings
---may be under way at once (none: no limit). energy: short (EnergyShort), for the buildpower (the metal is there, the
---energy is not), and always a little to grow
----@type table<string, {priority: number, pending: integer?}>
-local NEEDS = {
-	energyShort = { priority = 90, pending = 2 },
-	mex = { priority = 80 },
-	storage = { priority = 70, pending = 1 },
-	buildpower = { priority = 60, pending = 1 },
-	energyBuildpower = { priority = 60, pending = 1 },
-	energyGrow = { priority = 10, pending = 1 },
-}
-local STORAGE_INCOME = 250 --energy a second of income over which the first energy storage is due
-local STORAGES = 1 --energy storages at most, for now
-local BUILDPOWER_METAL = 0.1 --part of the metal storage over which the average level asks for more buildpower
-local BUILDPOWER_RATIO = 1.1 --and metal produced over spent in the last BUILDPOWER_MINUTES of the history over which
-local BUILDPOWER_MINUTES = 1
-local BUILDPOWER_ENERGY = 0.5 --and part of the energy storage over which the average level is enough for it
+local RATIO_MINUTES = 1 --of the history: the metal produced over spent in the line of STATS
 --which energy: FIRST_SOLARS solars, then wind generators if the average wind of the map is over WIND_AVERAGE, else
 --solars; wind generators from the start over WIND_EARLY. Tidal generators in the water, for a builder that makes them, if
 --the tides of the map (Game.tidal) are TIDAL_LEAST or more
@@ -33,8 +15,8 @@ local WIND_EARLY = 12
 local FIRST_SOLARS = 2
 local TIDAL_LEAST = 15
 local STATS_TREND = "income" --the field whose trends the line of STATS writes, with the level's
---a line "[SGO economy]" for every entry of the history, with the short average, the trends, the needs and the need of
---each builder: set it to true, the lines are in infolog.txt
+--a line "[SGO economy]" for every entry of the history, with the short average, the trends and the intent of each
+--builder: set it to true, the lines are in infolog.txt
 local STATS = false ---@type boolean
 
 local RESOURCES = { "metal", "energy" } ---@type ResourceName[]
@@ -46,21 +28,10 @@ local SAMPLE_FIELDS = { income = "Produced", expense = "Used", excess = "Excess"
 local TREND_FIELDS = { "income", "expense", "excess", "level" } ---@type string[]
 local SECOND = 30 --frames: the engine sums income, expense, pull and excess over this, then starts again
 local MINUTE = 1800 --frames
-local NEED_KINDS = { "energyShort", "mex", "storage", "buildpower", "energyBuildpower", "energyGrow" } ---@type string[]
---need -> what the builders build for it: energy is the solar or the wind generator (EnergyKind)
-local NEED_JOBS = {
-	energyShort = "energy",
-	mex = "mex",
-	storage = "storage",
-	buildpower = "buildpower",
-	energyBuildpower = "energy",
-	energyGrow = "energy",
-}
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
 local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 
 function EconomyTM:Name()
 	return "EconomyTM"
@@ -100,16 +71,6 @@ function EconomyTM:Init()
 	self.read = 0 ---@type integer the samples of the engine read
 	self.LAST = nil ---@type table? the totals of the last sample read: a sample of the engine
 	self.readings = 0 ---@type integer
-	--the needs: a record for every kind, the ones that are due in NEED_LIST, the highest priority first
-	self.NEED_OF = {} ---@type table<string, table>
-	self.NEED_LIST = {} ---@type table[]
-	for _, kind in ipairs(NEED_KINDS) do
-		local NEED = NEEDS[kind]
-		self.NEED_OF[kind] = { kind = kind, job = NEED_JOBS[kind], priority = NEED.priority, pending = NEED.pending }
-	end
-	self.needCount = 0 ---@type integer
-	self.needsMade = false ---@type boolean
-	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	self.wind = VFS.Include("common/wind_functions.lua").getAverageWind() ---@type number
 	self.tidal = Game.tidal or 0 ---@type number
 	self:EchoDebug("EconomyTM STOP")
@@ -175,16 +136,6 @@ function EconomyTM:Tidal() --the tides are enough for tidal generators, where th
 	return self.tidal >= TIDAL_LEAST
 end
 
---the needs of the economy now, the highest priority first, and how many: records with kind, job (what builds it:
---mex, energy, storage, buildpower), priority and pending (how many of its buildings may be under way, nil no limit). Do
---not change them
-function EconomyTM:Needs()
-	if not self.needsMade then
-		self:needs()
-	end
-	return self.NEED_LIST, self.needCount
-end
-
 --metal produced over spent in the entries of the history of the last minutes; nil without entries, huge with nothing
 --spent
 function EconomyTM:MetalRatio(minutes)
@@ -217,7 +168,6 @@ function EconomyTM:Update()
 	if second ~= self.second then
 		self.second = second
 		self:readNow(frame)
-		self:needs()
 	end
 end
 
@@ -260,71 +210,9 @@ function EconomyTM:average(resource, frame) --NOW of the resource: the readings 
 	NOW.levelMin, NOW.levelMax = levelMin, levelMax
 end
 
--- the needs
-
---TEMPORARY, until TacticTM: the rules of the user. Extractors while there are free spots that a builder reaches without
---threat; energy when it is short, and always a little; the first energy storage over STORAGE_INCOME; more buildpower when
---the metal is there and spent too slowly, if the energy is enough for it, else energy
-function EconomyTM:needs()
-	self.needsMade = true
-	self.needCount = 0
-	local LIST = self.NEED_LIST
-	for n = #LIST, 1, -1 do
-		LIST[n] = nil
-	end
-	local metal, energy = self.NOW.metal, self.NOW.energy
-	local short = self:EnergyShort()
-	if short then
-		self:addNeed("energyShort")
-	end
-	if self:freeSpots() then
-		self:addNeed("mex")
-	end
-	local storage = self:defOf("storage")
-	if energy.income > STORAGE_INCOME and storage and self.ai.buildingstm:CountOf(storage) < STORAGES then
-		self:addNeed("storage")
-	end
-	local ratio = self:MetalRatio(BUILDPOWER_MINUTES)
-	if metal.level > BUILDPOWER_METAL * metal.storage and ratio and ratio > BUILDPOWER_RATIO then
-		if energy.level > BUILDPOWER_ENERGY * energy.storage then
-			self:addNeed("buildpower")
-		elseif not short then
-			self:addNeed("energyBuildpower")
-		end
-	end
-	if not short then
-		self:addNeed("energyGrow")
-	end
-end
-
-function EconomyTM:addNeed(kind) --in NEED_LIST by priority; of two as high, the first added first
-	local LIST, NEED = self.NEED_LIST, self.NEED_OF[kind]
-	local n = self.needCount + 1
-	while
-		n > 1 and (LIST[n - 1] --[[@as table]]).priority < NEED.priority
-	do
-		LIST[n] = LIST[n - 1]
-		n = n - 1
-	end
-	LIST[n] = NEED
-	self.needCount = self.needCount + 1
-end
-
 function EconomyTM:defOf(kind) --the unit def ID of a building of FactionLists for the team, nil before its side is known
 	local DEFS = self.ai.builderstm.DEFS
 	return DEFS and DEFS[kind]
-end
-
---a spot free for the T1 builder of the team at the start: free, reached, without threat (BuildingsTM:Spots)
-function EconomyTM:freeSpots()
-	local builderstm = self.ai.builderstm
-	local FACTION = builderstm.FACTION
-	local x, _, z = spGetTeamStartPosition(self.teamId)
-	if not FACTION or not x then
-		return false
-	end
-	local UNIT = self.ai.armygm.UNITS[FACTION.builder]
-	return UNIT ~= nil and self.ai.buildingstm:Spots(UNIT, x, z, self.SPOTS) > 0
 end
 
 -- the history
@@ -456,19 +344,12 @@ function EconomyTM:resourceStats(ENTRY, resource) --"metal=income:.. expense:.. 
 	)
 end
 
---"needs=energyShort:90,mex:80 ratio=1.25 builders=12:mex,13:help"; ratio=inf with metal made and none spent
-function EconomyTM:needStats()
-	local LIST, count = self:Needs()
-	local parts = {}
-	for n = 1, count do
-		local NEED = LIST[n] --[[@as table]]
-		parts[n] = NEED.kind .. ":" .. NEED.priority
-	end
-	local ratio = self:MetalRatio(BUILDPOWER_MINUTES)
+--"energy_kind=solar ratio=1.25 builders=12:mex,13:help"; ratio=inf with metal made and none spent
+function EconomyTM:teamStats()
+	local ratio = self:MetalRatio(RATIO_MINUTES)
 	return string.format(
-		"energy_kind=%s needs=%s ratio=%s builders=%s",
+		"energy_kind=%s ratio=%s builders=%s",
 		self:EnergyKind(),
-		count > 0 and table.concat(parts, ",") or "none",
 		ratio == math.huge and "inf" or ratio and string.format("%.2f", ratio) or "-", --format refuses the infinite
 		self.ai.builderstm:NeedStats()
 	)
@@ -484,7 +365,7 @@ function EconomyTM:writeStats()
 			#self.HISTORY,
 			ENTRY.seconds,
 			self:Idle(),
-			self:needStats(),
+			self:teamStats(),
 			self:resourceStats(ENTRY, "metal"),
 			self:resourceStats(ENTRY, "energy")
 		)
