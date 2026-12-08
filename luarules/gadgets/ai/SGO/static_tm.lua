@@ -32,7 +32,8 @@ local TOWER_SPOTS = 3
 --cell over the most; breach, its cell on a path of StaticAM to a target of ours (1) or not (0). Vetoes: the territory
 --of the enemy, a point that the builders do not reach, a tower of ours or of an ally that covers it on the layer.
 --A choke with no tower comes before a second tower (one on a point that a tower covers on the other layer) of no more
---vulnerability, whatever the scores
+--vulnerability, whatever the scores. The last two say where, not how much: the need (Need) is the best score without
+--them
 local POINT_CONSIDERATIONS = {
 	{ input = "threat", curve = "linear", from = 0, to = 1 },
 	{ input = "choke", curve = "linear", from = 0, to = 1, floor = 0.4 },
@@ -85,10 +86,10 @@ function StaticTM:Update()
 	self:lookDefence()
 end
 
---the score of the best point to defend (see lookDefence), 0 if none
+--the best score of a point to defend without the considerations of StaticAM (see lookDefence), 0 if none
 function StaticTM:Need()
 	self:lookDefence()
-	return self.hasTarget and self.TARGET.score or 0
+	return self.hasTarget and self.need or 0
 end
 
 function StaticTM:initDefence()
@@ -100,6 +101,7 @@ function StaticTM:initDefence()
 	self.BARE = { VALUES = {}, RESULTS = {}, score = 0 } ---@type table as TARGET: the best choke with no tower
 	self.CANDIDATE = { VALUES = {}, RESULTS = {} } ---@type table the point that is looked at
 	self.hasTarget = false ---@type boolean
+	self.need = 0 ---@type number of Need, at the last look
 	--the events since the last look at the points: dirty, the ones of the team; the versions of the ones of the others
 	self.dirty = true ---@type boolean
 	self.coverVersion, self.staticVersion = -1, -1 ---@type integer, integer of CoverAM and StaticAM
@@ -274,7 +276,7 @@ function StaticTM:lookDefence()
 	if not self:changed() then
 		return
 	end
-	self.hasTarget, self.TARGET.score, self.BARE.score = false, 0, 0
+	self.hasTarget, self.need, self.TARGET.score, self.BARE.score = false, 0, 0, 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	self.baseX, self.baseZ, self.heldCount = baseX, baseZ, 0
 	local FACTION = self.ai.builderstm.FACTION
@@ -452,6 +454,9 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 			for n, CONSIDERATION in ipairs(POINT_CONSIDERATIONS) do
 				RESULTS[n] = TacticTM.Curve(CONSIDERATION, VALUES[n])
 				score = score * RESULTS[n]
+				if n == VULNERABILITY - 1 then
+					self.need = math.max(self.need, score)
+				end
 			end
 			C.score, C.spots, C.second = score, spots, self:Covered(OTHER_LAYER[layer], x, z)
 			if score > self.TARGET.score then

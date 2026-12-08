@@ -123,6 +123,7 @@ describe("SGO StaticTM", function()
 			local TARGET = statictm:Target()
 			assert.same({ "base", "G", 0, 54 }, { TARGET.kind, TARGET.layer, TARGET.seen, TARGET.least })
 			assert.near(1 * 0.4 * 0.3 * 1 * 0.6 * 0.8, TARGET.score, 1e-9)
+			assert.near(1 * 0.4 * 0.3 * 1, statictm:Need(), 1e-9) -- StaticAM says where, not how much
 		end)
 
 		it("is a choke on our side before a group of ours, and a group before the base", function()
