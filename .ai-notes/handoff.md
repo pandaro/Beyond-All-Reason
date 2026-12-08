@@ -21,26 +21,26 @@
 
 ## Compito attuale
 
-### T58d — zone di terra e di mare, unione relativa, più veloce (Opus 5.5, impegno medium)
+### T59 — pulizia: `ControlAM` sa cosa controlliamo (con `TerritoryAM` dentro), `EconomyTM` senza `Needs`, `ZonesGM` sul canale 2 (Opus 5.5, impegno medium)
 
-*Perché medium*: le regole sono decise qui sotto con l'utente; si modifica `ZonesGM` (T58b) e un poco `MapGM`.
+*Perché medium*: pulizia fra più moduli, disegno deciso qui sotto con l'utente.
 
 Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file. **Risultati corti.**
 
-**Perché** (prova a vista dell'utente dopo T58b): su Supreme Isthmus il comandante anfibio unisce mare e coste in una zona sola (82 mex); su Comet e DSD l'unione sopra 512 elmo lega tutto in catena: una zona, nessun choke.
+**Perché** (utente, 8 dicembre 2026): i moduli si ordinano in tre gruppi, quelli che **sanno**, che **decidono**, che **fanno**; `ControlAM` sa **cosa controlliamo**; meglio un modulo solo dove possibile, ben organizzato. Fuori da `ControlAM` si usano solo `Points`, `Ratio`, `Resources`; metà del file è l'analisi a celle da 256 che `ZonesGM` sostituisce.
 
-1. **Terra e mare** (utente: il test base è il comandante; dal mare si ricavano tre macro aree, terra, mare, anfibio). In `MapGM`, nella stessa scansione della griglia fine (le altezze ci sono già), un dato per quadratino: **mare** = acqua più profonda di `SEA_DEPTH`, il cui valore di partenza è la profondità della moveDef del bot (`armck`: dove cammina un bot l'acqua è ancora terra per la guerra di terra). In `ZonesGM`:
-   - la distanza si misura dagli ostacoli **e dal confine con l'altro tipo** (la larghezza di un istmo si misura dal mare);
-   - le pozze non passano mai da terra a mare: un contatto terra-mare è una **costa**, non un choke e non un'unione;
-   - ogni zona ha `kind` (`"land"`, `"sea"`); per zona le vicine per choke (stesso tipo) e per costa (l'altro tipo).
-   - Le tre macro aree si leggono senza altri calcoli: **terra** = zone `land` e i loro choke; **mare** = zone `sea` e i loro stretti; **anfibio** = tutte, unite anche dalle coste. Funzioni: `ZoneAt(x, z)`, `Zone(id)`, `Neighbours(id)` (choke), `Coasts(id)`, `Zones(kind)`.
-2. **Unione relativa** (utente): via `MERGE_WIDTH`; due zone si uniscono se il collo è almeno `MERGE_RATIO` = **0,75** della larghezza massima della più stretta delle due (la larghezza massima di una zona unita è la più grande delle due). Contatti dal collo più largo al più stretto. Poi `MIN_ZONE` come oggi. Nelle misure scrivi anche minimo, media, mediana e massimo dei colli e del rapporto collo / zona più stretta: l'utente vuole ricavarne il numero giusto.
-3. **Più veloce a 16 elmo** (resta 16): misura prima e dopo `ZonesGM` e la parte `com` di `MapGM` su DSD. Strade da provare (scegli tu, motivando con i numeri): niente tabelle per quadratino (liste piatte riusate), chiave di coppia intera se le zone sono meno di 4096 (`a · 4096 + b` < 2^24, esatta nei float), meno passate sui quadratini, la riga di `com` letta insieme a quella di un'altra classe se le altezze sono le stesse. Il risultato (zone, choke) non deve cambiare a parità di regole: spec prima e dopo.
-4. **Disegno sul canale 9**: zone di terra nei colori di oggi, zone di mare in toni di blu, choke rossi con la larghezza, centro «zone n land|sea: m mex»; le coste non si disegnano.
-5. **Widget da riavviare** (utente: ogni volta deve riavviare «Shard Help: Draw and timer» perché i disegni si vedano; prima non era così). **Trova la causa e scrivila** in due righe. Se è in SGO, correggila; se è nel widget (`luaui/Widgets/shard_help_draw.lua`) o nel framework, **non correggere**: scrivi dove e cosa cambieresti.
-6. **Misure**: avvii di 1 minuto su **Comet**, **DSD 8 Way**, **Eye of Horus** e **Supreme Isthmus** (`supreme_isthmus_v2.1`, startscript nuovo): zone `land` e `sea`, choke, larghezze, tempi e memoria di `ZonesGM` e di `MapGM`, `Init` totale. Una tabella a parte con `MERGE_RATIO` 0,6 / 0,75 / 0,9 su Comet e Isthmus (zone e choke). Spec: un istmo fra due mari (terre ai due capi unite dall'istmo come choke, 2 zone di mare, coste), due pianure unite da un varco (relativa: 2 zone), una pianura con un passaggio largo quasi quanto lei (1 zona).
+1. **`ControlAM`**
+   - **Tiene**: i punti `group` e `geo` e il loro stato (territorio, minaccia, `COUNT` dei mex); basi e distanze per `Ratio` / `Position` (il fronte); `Resources`; in `POINT.SCORES[mtype]` resta solo `position` (lo legge `TacticTM:onFrontier`).
+   - **Cambia**: i punti `choke` vengono dai **choke di terra di `ZonesGM`** (uno per choke: `POS` il punto del collo, `width` in elmo, le due zone, `CELLS` le celle fra i due capi); `value` = larghezza del choke più stretto / la sua larghezza (1 = il più stretto: un varco stretto si chiude con meno torri). Niente `mtype` sul choke: vale per la terra. I choke di mare no (ruolo acqua, dopo).
+   - **Toglie**: passaggi, flusso, strettezza, larghezza, vie, ventaglio, altezze, i suoi choke, `Score`, `Chokes`, e ciò che serviva solo a loro (`visits`, `lines`, `ring`, i giri di lavoro che restano inutili). Il codice tolto non si tiene (regola di SGO).
+   - **Prende `TerritoryAM`**: `TerritoryAt`, `IsHostile`, `Count`, `Changed` identici; i chiamanti (`CoverAM`, `ThreatAM`, `EcoAM`, `BuildingsTM`, `ControlAM` stesso) cambiano solo `territoryam` in `controlam`. `territory_am.lua` e il suo spec via, tolto da `modules.lua` e da `DebugGM`. Attento all'ordine in `modules.lua`: chi chiama `Changed` durante l'`Init` deve trovare `ControlAM` pronto (se serve, ordine nuovo motivato).
+   - **Disegno** sul canale 2, a strati accendibili con `sgodebug controlam <strato> on|off`: `territory` (il colore di `TerritoryAM` di oggi, scritta solo se non neutrale) e `points`.
+2. **`TacticTM`**, ritocco minimo: un punto `choke` senza `mtype` vale per i costruttori di terra (`lookDefence` `bestChoke` e `isDefended`: oggi chiedono `POINT.mtype == mtype`); `Ratio` del choke su `POINT.INDEX`. La difesa vera esce più avanti con `StaticTM`.
+3. **`EconomyTM`**: via `needs`, `Needs`, `addNeed`, `defOf`, `freeSpots` se servono solo a loro, `NEED_LIST`, `NEED_OF` e le righe di statistica dei bisogni: nessuno li legge da T51. Controlla con grep prima di togliere.
+4. **`ZonesGM` sul canale 2** (utente: «prova a portarlo nel 2»), con un suo strato. **E trova perché su Supreme Isthmus le celle non hanno colore e su Comet sì** (l'utente l'ha visto). Ipotesi del coordinatore: oltre `MAX_SHAPES` = 2000 si disegnano solo choke e centri, e Isthmus ha più di 2000 celle. Se è così, correggi senza perdere i colori, per esempio un rettangolo per tratto di celle della stessa zona su ogni riga (meno forme); scrivi in una riga la causa e la scelta.
+5. **Prove**: avvii di 1 minuto su **Comet**, **DSD 8 Way** e **Supreme Isthmus** (`q_zones_isthmus.txt`): `Init` di `ControlAM` prima e dopo, numero di punti per tipo, righe tolte e aggiunte per file, forme del disegno di `ZonesGM` su Isthmus. Poi **una FFA a 8 su DSD** (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima) solo per vedere che niente si rompa: errori di SGO, difese fatte (`[SGO defence]`, punti `choke` usati), vivi al minuto 30. Spec di `ControlAM` aggiornati (punti `choke` da `ZonesGM`, territorio).
 
-L'utente controlla a occhio (`sgodebug 9 on`, `sgodebug attacktm off`).
+L'utente controlla a occhio sul canale 2 (`sgodebug 2 on`, poi gli strati).
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
