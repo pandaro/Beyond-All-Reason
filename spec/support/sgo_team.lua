@@ -381,7 +381,17 @@ local function newAI(world)
 			return world.threat[i] or 0
 		end,
 	}
-	ai.coveram = { version = 0 }
+	-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
+	ai.coveram = {
+		version = 0,
+		COVER = {
+			G = {
+				Get = function(_, i)
+					return world.cover[i] or 0
+				end,
+			},
+		},
+	}
 	-- StaticAM: world.weak (INDEX, paths) and world.breaches (target cell -> the cells of its path)
 	ai.staticam = {
 		version = 0,
@@ -398,6 +408,10 @@ local function newAI(world)
 		Breach = function(_, i)
 			return 0, world.breaches[i]
 		end,
+		-- world.traffic: cell -> the traffic there
+		Traffic = function(_, i)
+			return world.traffic[i] or 0
+		end,
 	}
 	ai.controlam = {
 		VERSION = { G = 0 },
@@ -413,6 +427,10 @@ local function newAI(world)
 		end,
 		Resources = function(_, i)
 			return world.resources[i] or 0
+		end,
+		-- world.territory: cell -> its state, neutral if none
+		TerritoryAt = function(_, _, i)
+			return world.territory[i] or "neutral"
 		end,
 	}
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
@@ -573,6 +591,7 @@ function SgoTeam.new(spots)
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
 	world.weak = {} ---@type table[]
+	world.cover, world.traffic, world.territory = {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
 	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number
@@ -712,6 +731,51 @@ function SgoTeam.loadAttack(world)
 		module:Init()
 	end
 	return world.ai.attacktm
+end
+
+-- ZonesGM, with the zones ZONES (by id: x, z, METALS, the places of their spots in world.spots; kind land unless given)
+-- and the chokes CHOKES (by id: x, z, a, b, its two zones); zoneAt(x, z) the zone there, the zone of a cell at its middle
+function SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
+	for id, ZONE in ipairs(ZONES) do
+		ZONE.id, ZONE.kind, ZONE.NEIGHBOURS = id, ZONE.kind or "land", {}
+		ZONE.METALS = ZONE.METALS or {}
+	end
+	for id, CHOKE in ipairs(CHOKES) do
+		CHOKE.id = id
+		local A, B = ZONES[CHOKE.a], ZONES[CHOKE.b]
+		A.NEIGHBOURS[#A.NEIGHBOURS + 1] = { zone = CHOKE.b, choke = id }
+		B.NEIGHBOURS[#B.NEIGHBOURS + 1] = { zone = CHOKE.a, choke = id }
+	end
+	world.ai.zonesgm = {
+		ZoneAt = function(_, x, z)
+			return zoneAt(x, z)
+		end,
+		CellZone = function(_, i)
+			local POS = world.grid.CELLS[i].POS
+			return zoneAt(POS.x, POS.z)
+		end,
+		Zone = function(_, id)
+			return ZONES[id]
+		end,
+		Zones = function(_, kind)
+			local LIST = {}
+			for _, ZONE in ipairs(ZONES) do
+				if not kind or ZONE.kind == kind then
+					LIST[#LIST + 1] = ZONE
+				end
+			end
+			return LIST
+		end,
+		Neighbours = function(_, id)
+			return ZONES[id] and ZONES[id].NEIGHBOURS or {}
+		end,
+		Chokes = function()
+			return CHOKES
+		end,
+	}
+	if world.ai.tactictm then -- read again
+		world.ai.tactictm:initZones()
+	end
 end
 
 -- a point of ControlAM of ours at x, z, a group unless fields say else, with fields.spots metal spots there (3

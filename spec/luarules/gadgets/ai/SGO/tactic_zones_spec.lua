@@ -1,0 +1,175 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+describe("SGO TacticTM, the expansion by zones", function()
+	local world ---@type table
+	local tactictm ---@type table
+	local statictm ---@type table
+	local builderstm ---@type table
+	local nextID ---@type integer
+
+	-- one spot in zone 1, one in zone 2, two in zone 3
+	local SPOTS = {
+		{ x = 300, y = 10, z = 300 },
+		{ x = 700, y = 10, z = 200 },
+		{ x = 700, y = 10, z = 600 },
+		{ x = 900, y = 10, z = 600 },
+	}
+	-- zone 1 west of x 512, with the start; east of it, 2 north of z 384 and 3 south; 4 has no cell, next to 2 only
+	local ZONES = {
+		{ x = 256, z = 384, METALS = { 1 } },
+		{ x = 768, z = 192, METALS = { 2 } },
+		{ x = 768, z = 576, METALS = { 3, 4 } },
+		{ x = 1000, z = 50, METALS = {} },
+	}
+	local CHOKES = {
+		{ x = 512, z = 200, a = 1, b = 2 },
+		{ x = 512, z = 600, a = 1, b = 3 },
+		{ x = 768, z = 384, a = 2, b = 3 },
+		{ x = 900, z = 100, a = 2, b = 4 },
+	}
+
+	local function zoneAt(x, z)
+		return x < 512 and 1 or z < 384 and 2 or 3
+	end
+
+	local function cell(X, Z)
+		return world.grid:GridToIndex(X, Z)
+	end
+
+	-- a building of ours at x, z, started and finished: its unit ID
+	local function built(name, x, z)
+		nextID = nextID + 1
+		SgoTeam.place(world, nextID, name, 1, x, z)
+		SgoTeam.created(world, nextID)
+		SgoTeam.finished(world, nextID)
+		return nextID
+	end
+
+	local function cover(x, z) -- a turret of the alliance covers the cell of x, z on the ground
+		world.cover[world.grid:RawPosToIndex(x, z)] = 100
+	end
+
+	before_each(function()
+		world = SgoTeam.new(SPOTS)
+		SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
+		local _
+		_, builderstm = SgoTeam.load(world)
+		tactictm, statictm = world.ai.tactictm, world.ai.statictm
+		SgoTeam.place(world, 10, "armcom", cell(2, 2))
+		SgoTeam.behaviour(world, 10)
+		world.flows.energy.income, world.flows.energy.pull = 100, 50
+		world.ai.economytm:Update()
+		tactictm:Update()
+		nextID = 500
+	end)
+
+	describe("the zones", function()
+		it("are first the free spots of our zones: no NEXT while the zone of the start has one", function()
+			assert.are.same({ 1 }, select(2, tactictm:OurZones()))
+			assert.are.equal(1, tactictm:Phase())
+			assert.is_nil(tactictm:NextZone())
+			built("armmex", 300, 300)
+			assert.are.equal(2, tactictm:Phase())
+			assert.is_not_nil(tactictm:NextZone())
+		end)
+
+		it("are looked at again on events only", function()
+			built("armmex", 300, 300)
+			tactictm:NextZone()
+			local looks = tactictm.zoneLooks
+			world.frame = 300
+			tactictm:Update()
+			tactictm:NextZone()
+			assert.are.equal(looks, tactictm.zoneLooks)
+			world.ai.controlam.pointsVersion = 1 -- the territory changed
+			tactictm:Update()
+			assert.are.equal(looks + 1, tactictm.zoneLooks)
+		end)
+
+		it("choose as NEXT the one next to ours with more free spots and fewer chokes to close", function()
+			built("armmex", 300, 300)
+			assert.are.equal(3, tactictm:NextZone()) -- 2 spots and 1 choke against 1 spot and 2 chokes
+			assert.are.same({ 2, 1 }, { tactictm.NEXT_VALUES[1], tactictm.NEXT_VALUES[2] })
+		end)
+
+		it("keep NEXT while its score is over 0, even when another one is better now", function()
+			built("armmex", 300, 300)
+			assert.are.equal(3, tactictm:NextZone())
+			world.traffic[cell(3, 3)] = 500 -- zone 3 worse than zone 2, with a choke less to close
+			cover(900, 100)
+			world.ai.controlam.pointsVersion = 1
+			assert.are.equal(3, tactictm:NextZone())
+			world.threat[cell(4, 2)] = 100 -- a veto
+			world.ai.controlam.pointsVersion = 2
+			assert.are.equal(2, tactictm:NextZone())
+		end)
+
+		it("have a veto in the territory of the enemy, and where the threat is over our force", function()
+			for X = 3, 4 do
+				world.territory[cell(X, 3)] = "enemy" -- half of the cells of zone 3
+			end
+			built("armmex", 300, 300)
+			assert.are.equal(2, tactictm:NextZone())
+			world.territory = {}
+			world.threat[cell(4, 1)] = 100 -- in zone 2, and our army is 0
+			world.ai.controlam.pointsVersion = 1
+			assert.are.equal(3, tactictm:NextZone())
+			world.threat[cell(4, 2)] = 100
+			world.ai.controlam.pointsVersion = 2
+			assert.is_nil(tactictm:NextZone())
+		end)
+
+		it("make NEXT ours with an extractor and the first tower there, and then choose another", function()
+			built("armmex", 300, 300)
+			tactictm:NextZone() -- a turn: NEXT is 3
+			built("armmex", 700, 600)
+			assert.are.equal(3, tactictm:NextZone()) -- an extractor alone: not ours yet
+			assert.is_nil(tactictm:OurZones()[3])
+			assert.are.equal(3, tactictm:FirstTowerZone())
+			built("armllt", 680, 560)
+			assert.is_nil(tactictm:FirstTowerZone())
+			assert.is_true(tactictm:OurZones()[3])
+			assert.are.equal(1, tactictm:Phase()) -- the spot left in zone 3
+			assert.is_nil(tactictm:NextZone())
+			built("armmex", 900, 600)
+			assert.are.equal(2, tactictm:NextZone())
+		end)
+
+		it("count as the first tower one that reaches a choke of NEXT", function()
+			built("armmex", 300, 300)
+			tactictm:NextZone() -- a turn: NEXT is 3
+			built("armmex", 700, 600)
+			built("armllt", 400, 600) -- in zone 1, 112 from the choke to zone 3
+			tactictm:NextZone()
+			assert.is_true(tactictm:OurZones()[3])
+		end)
+
+		it("are drawn: ours, NEXT and their chokes", function()
+			built("armmex", 300, 300)
+			tactictm:Update()
+			tactictm.drawDebug = true
+			world.drawings = {}
+			tactictm:DrawDebug()
+			local LABELS = {}
+			for _, DRAWING in ipairs(world.drawings) do
+				if DRAWING[1] == "DrawCircle" then
+					LABELS[#LABELS + 1] = DRAWING[5]
+				end
+			end
+			assert.are.same({ "ours 1 open phase 2", "next 3 open phase 2" }, LABELS)
+		end)
+	end)
+
+	describe("StaticTM", function()
+		it("says a zone is closed when every choke to a zone not ours is covered on the ground", function()
+			assert.are.equal(2, statictm:OpenChokes(1))
+			assert.is_false(statictm:Closed(1))
+			cover(512, 200)
+			cover(512, 600)
+			assert.is_true(statictm:Closed(1))
+			assert.are.equal(1, statictm:OpenChokes(3)) -- the choke to zone 1, ours, does not count
+		end)
+	end)
+end)

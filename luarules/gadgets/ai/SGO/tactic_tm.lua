@@ -412,6 +412,7 @@ function TacticTM:Init()
 	self.storageMost = STORAGE_LEAST + math.floor(wind * STORAGE_PER_WIND) ---@type integer energy storages at most
 	self:initOpening()
 	self:initLabs()
+	self:initZones()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -538,6 +539,7 @@ function TacticTM:Update()
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
 	self:watchOpening()
+	self:lookZones()
 	self:DrawDebug()
 	if STATS and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
@@ -1253,6 +1255,7 @@ function TacticTM:UnitCreated(unit, unitDefId, teamId)
 		return
 	end
 	local unitID = unit:ID()
+	self:zoneCreated(UNIT)
 	if (UNIT.radarDistance or 0) >= RADAR_LEAST then
 		self.RADARS[unitID] = UNIT.radarDistance
 	end
@@ -1262,6 +1265,7 @@ function TacticTM:UnitDead(unit)
 	local unitID = unit:ID()
 	self.RADARS[unitID] = nil
 	self.OUT_OF_SHARE[unitID] = nil
+	self:zoneDead(unitID)
 end
 
 --the metal and the energy of a unit of ours finished, in the window of the shares; the tower and the radar of the base
@@ -1271,6 +1275,9 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 		return
 	end
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
+	if UNIT and UNIT.isImmobile then
+		self:zoneBuilt(unit:ID(), UNIT)
+	end
 	local metal = UNIT and UNIT.metalCost or 0
 	if metal <= 0 then
 		return
@@ -1296,7 +1303,7 @@ local CHANNEL = DebugGM.CHANNELS.tactictm ---@type integer of the drawings
 --the events of the opening in the order they come, for its state
 local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "builder3", "nano", "llt" } ---@type string[]
 
---the state of the opening and the first option to build, with the advantage, on the base
+--the state of the opening and the first option to build, with the advantage, on the base; the zones of the expansion
 function TacticTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
@@ -1307,6 +1314,7 @@ function TacticTM:DrawDebug()
 		POS.x, POS.z = baseX, baseZ
 		self.map:DrawPoint(POS, COLOURS.white, self:stateText(), CHANNEL)
 	end
+	self:drawZones(self.DRAW_POS)
 end
 
 --"opening road 2 at builder1 | build mex 0.80 | advantage 1.20 | air off"
@@ -1455,3 +1463,4 @@ function TacticTM:OpeningLine(builder, job) --for BuildersTM: a builder of the o
 end
 
 shard_include("tactic_labs")
+shard_include("tactic_zones")
