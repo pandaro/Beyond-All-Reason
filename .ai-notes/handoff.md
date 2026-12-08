@@ -39,7 +39,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in ci
 
 ## Risultati
 
-### T58a (agente locale, 8 dicembre 2026)
+### T58a (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e misure; il confronto a vista con l'immagine di Comet lo fa l'utente)
 
 **Fatto**: tre commit di codice: «SGO MapGM: …» (griglia fine), «SGO BarrierTM: …» (file nuovo `barrier_tm.lua`, `modules.lua`, canale in `debug_gm.lua`, spec), «SGO TerritoryAM: …» (scritta solo sulle celle non neutrali). Startscript nuovo `p_barriers_comet.txt` (8 SGO su Comet, 4 ospitate). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
 Controlli: `lx test` **3644 ok**, 0 falliti, 1 pending, anche con `--shuffle`; spec di SGO 783; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 8 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
