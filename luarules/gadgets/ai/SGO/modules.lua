@@ -14,6 +14,7 @@ shard_include("cover_am")
 shard_include("blobs_am")
 shard_include("eco_am")
 shard_include("control_am")
+shard_include("static_am")
 shard_include("damage_am")
 shard_include("scouted_am")
 shard_include("buildings_tm")
@@ -41,6 +42,7 @@ return {
 	BlobsAM,
 	EcoAM,
 	ControlAM,
+	StaticAM,
 	DamageAM,
 	ScoutedAM,
 	BuildingsTM,

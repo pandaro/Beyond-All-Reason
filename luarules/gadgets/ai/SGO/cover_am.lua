@@ -5,6 +5,7 @@ CoverAM = class(Module) --what our turrets cover, of AIs and humans: AlliesAM te
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.coveram ---@type integer of the drawings
+local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 
 function CoverAM:Name()
 	return "CoverAM"
@@ -24,12 +25,14 @@ function CoverAM:Init()
 	self:EchoDebug("CoverAM START")
 	self.COVER = Toolbox.NewThreat(self.ai.gridgm) --in metal, by the layer the turrets hit
 	self.CHANGED = Toolbox.NewChanged() --the cells of COVER that came to or left 0, for ControlAM
+	self.version = 0 ---@type integer another number when COVER changes, for StaticAM
 	self:EchoDebug("CoverAM STOP")
 end
 
 function CoverAM:AddTurret(TURRET) --UNIT in the cell INDEX
 	self:EchoDebug("add", TURRET.UNIT.name, TURRET.INDEX)
 	Toolbox.AddThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.CHANGED)
+	self.version = self.version % MAX_VERSION + 1
 	self.ai.controlam:Changed(self.CHANGED)
 	self:DrawDebug()
 end
@@ -37,6 +40,7 @@ end
 function CoverAM:RemoveTurret(TURRET)
 	self:EchoDebug("remove", TURRET.UNIT.name, TURRET.INDEX)
 	Toolbox.RemoveThreat(self.ai.gridgm, self.COVER, TURRET.UNIT, TURRET.INDEX, self.CHANGED)
+	self.version = self.version % MAX_VERSION + 1
 	self.ai.controlam:Changed(self.CHANGED)
 	self:DrawDebug()
 end

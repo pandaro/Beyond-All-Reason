@@ -1,0 +1,564 @@
+shard_include("toolbox")
+shard_include("debug_gm")
+
+--where the defence of the alliance has holes: the cells where the armed enemies are often seen (traffic), the entries
+--from there, and the cheapest paths of the land from the entries to what we have, with our turrets as weights. It
+--knows; it decides nothing
+StaticAM = class(Module)
+
+local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
+--TEMPORARY: an enemy in our territory adds 1 + CLOSE_GAIN times its metal to the traffic, at d cells 1 + CLOSE_GAIN / (1 + d)
+local CLOSE_GAIN = 3
+local TRAFFIC_CAP = 1000000 --TEMPORARY, metal: over this in all, all the traffic halves, so the old counts less
+local TRAFFIC_LEAST = 1 --metal: less in a cell after a halving is no traffic
+local ENTRIES = 5
+local ENTRY_SPACING = 3 --TEMPORARY, cells: two entries are farther than this from each other
+local BORDER = 2 --TEMPORARY, cells: a choke outside our territory this close to it is on the border
+local COVER_WEIGHT = 120 --TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
+local FAR = 16777215 --as PathGM: a cell that no path reaches
+local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
+local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+--true: a line [SGO static] for every ally team at these frames (5, 10 and 20 minutes), to measure; false in the commits
+local STATS = false ---@type boolean
+local STATS_FRAMES = { 9000, 18000, 36000 } ---@type integer[]
+local CHANNEL = DebugGM.CHANNELS.staticam ---@type integer of the drawings
+
+function StaticAM:Name()
+	return "StaticAM"
+end
+
+function StaticAM:internalName()
+	return "staticam"
+end
+
+function StaticAM:Scope()
+	return "ally"
+end
+
+function StaticAM:Init()
+	self.DebugEnabled = false ---@type boolean
+	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
+	--the layers of the drawings, each switched apart (/luarules sgodebug staticam <layer> on|off)
+	self.DRAW_LAYER_ORDER = { "traffic", "entries", "breach", "weak" } ---@type string[]
+	self.DRAW_LAYERS = { traffic = true, entries = true, breach = true, weak = true } ---@type table<string, boolean>
+	self:EchoDebug("StaticAM START")
+	local grid = self.ai.gridgm
+	self.TRAFFIC = grid:NewDense() --metal, by how close to our territory
+	self.HOT = {} ---@type integer[] the cells with traffic
+	self.total = 0 ---@type number the traffic of all the cells
+	self.halvings = 0 ---@type integer
+	self.NEAR = grid:NewDense(FAR_CELLS) --cells from our territory, or from our bases
+	self.SOURCES = {} ---@type integer[] of NEAR
+	self.territoryVersion = -1 ---@type integer the one of ControlAM for NEAR
+	self.baseCells = nil ---@type integer[]? the bases of ControlAM for NEAR
+	self.ENTRY_CELLS, self.NEXT_ENTRIES = {}, {} ---@type integer[], integer[] in order of index
+	self.TARGET_CELLS, self.NEXT_TARGETS = {}, {} ---@type integer[], integer[]
+	self.TARGET_KINDS, self.NEXT_KINDS = {}, {} ---@type string[], string[] base, group or eco
+	self.TARGETS = {} ---@type table[] kind and INDEX
+	self.BREACH = {} ---@type table<integer, table> target cell -> cost and CELLS, from the entry to it
+	self.COSTS = grid:NewDense() --of a step into a cell, by its cover
+	self.PATHS = grid:NewDense() --how many cheapest paths go through a cell
+	self.PATH_CELLS = {} ---@type integer[] the cells with PATHS
+	self.WEAK = {} ---@type table[]
+	self.coverVersion = -1 ---@type integer the one of CoverAM at the last paths
+	self.stale = false ---@type boolean the paths are to make again
+	self.dijkstras = 0 ---@type integer
+	self.nextStats = 1 ---@type integer the place in STATS_FRAMES
+	self:EchoDebug("StaticAM STOP")
+end
+
+function StaticAM:Update()
+	self:near()
+	self:count()
+	local GROUND = self.ai.controlam.GROUNDS[MTYPE]
+	if GROUND and GROUND.ready then
+		self:lookEntries(GROUND)
+		self:lookTargets(GROUND)
+		if self.stale or self.ai.coveram.version ~= self.coverVersion then
+			self:penetrate(GROUND)
+		end
+	end
+	self:stats()
+	self:DrawDebug()
+end
+
+-- what the others ask
+
+function StaticAM:Traffic(i) --of the cell i, with the hits taken there (DamageAM)
+	local CELL = self.ai.damageam.DAMAGE:GetMarked(i)
+	return self.TRAFFIC:Get(i) + (CELL and CELL.G or 0)
+end
+
+function StaticAM:Entries() --the cells where the enemy comes from, in order of index
+	return self.ENTRY_CELLS
+end
+
+function StaticAM:Targets() --what the paths go to: kind (base, group or eco) and INDEX
+	return self.TARGETS
+end
+
+--the cheapest path from the entries to the target in the cell i: its cost, and its cells from the entry; nil if none
+function StaticAM:Breach(i)
+	local BREACH = self.BREACH[i]
+	if BREACH then
+		return BREACH.cost, BREACH.CELLS
+	end
+end
+
+--the chokes of the land (kind choke, POINT of ControlAM) and the cells of our territory (kind cell) on the paths: INDEX,
+--paths through it and cover. The most paths first, then the least cover
+function StaticAM:Weak()
+	return self.WEAK
+end
+
+-- the traffic
+
+--NEAR again when the territory or the bases change: EnemyAM reads the list of a turn, enemies come and go every turn
+function StaticAM:near()
+	local control = self.ai.controlam
+	local version, BASES = control.VERSION.G, control.BASES.OURS
+	if version == self.territoryVersion and BASES == self.baseCells then
+		return
+	end
+	self.territoryVersion, self.baseCells = version, BASES
+	local SOURCES = self.SOURCES
+	for n = #SOURCES, 1, -1 do
+		SOURCES[n] = nil
+	end
+	for i = 1, self.ai.gridgm.gridArea do
+		if control:TerritoryAt("G", i) == "ours" then
+			SOURCES[#SOURCES + 1] = i
+		end
+	end
+	for _, i in ipairs(BASES) do
+		SOURCES[#SOURCES + 1] = i
+	end
+	self.ai.gridgm:Distances(SOURCES, self.NEAR)
+end
+
+--the armed mobile enemies of the surface in the los at this turn: the list of EnemyAM has the set, the type and the cell
+--of each, and its layers of metal mix the ghosts with the ones seen
+function StaticAM:count()
+	local NEAR = self.NEAR
+	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
+		local UNIT, i = ENEMY.UNIT, ENEMY.INDEX
+		if ENEMY.set == "los" and UNIT and i and ENEMY.layer == "G" and not UNIT.isImmobile and UNIT.maxRange > 0 then
+			self:addTraffic(i, UNIT.metalCost * (1 + CLOSE_GAIN / (1 + NEAR:Get(i))))
+		end
+	end
+	if self.total > TRAFFIC_CAP then
+		self:halve()
+	end
+end
+
+function StaticAM:addTraffic(i, metal)
+	if self.TRAFFIC:Get(i) == 0 then
+		self.HOT[#self.HOT + 1] = i
+	end
+	self.TRAFFIC:Add(i, metal)
+	self.total = self.total + metal
+end
+
+function StaticAM:halve() --an event, not a clock
+	local TRAFFIC, HOT = self.TRAFFIC, self.HOT
+	local kept, total = 0, 0
+	for n = 1, #HOT do
+		local i = HOT[n]
+		local left = TRAFFIC:Get(i) * 0.5
+		if left < TRAFFIC_LEAST then
+			TRAFFIC:Set(i, 0)
+		else
+			TRAFFIC:Set(i, left)
+			kept, total = kept + 1, total + left
+			HOT[kept] = i
+		end
+	end
+	for n = #HOT, kept + 1, -1 do
+		HOT[n] = nil
+	end
+	self.total = total
+	self.halvings = self.halvings + 1
+	self:EchoDebug("halved", kept, "cells", total)
+end
+
+-- the entries
+
+local function sameList(A, B)
+	if #A ~= #B then
+		return false
+	end
+	for n = 1, #A do
+		if A[n] ~= B[n] then
+			return false
+		end
+	end
+	return true
+end
+
+local function clear(list)
+	for n = #list, 1, -1 do
+		list[n] = nil
+	end
+end
+
+--the ENTRIES hottest cells out of our territory on the ground, apart; without traffic, where the enemies started and the
+--chokes on the border. A new set makes the paths again
+function StaticAM:lookEntries(GROUND)
+	local NEXT = self.NEXT_ENTRIES
+	clear(NEXT)
+	for _ = 1, ENTRIES do
+		local best = self:hottest(GROUND, self.HOT, nil)
+		best = self:hottest(GROUND, self.ai.damageam.DAMAGE.LIST, best)
+		if not best then
+			break
+		end
+		NEXT[#NEXT + 1] = best
+	end
+	if #NEXT == 0 then
+		self:fallbackEntries(GROUND, NEXT)
+	end
+	table.sort(NEXT)
+	if not sameList(NEXT, self.ENTRY_CELLS) then
+		self.NEXT_ENTRIES, self.ENTRY_CELLS = self.ENTRY_CELLS, NEXT
+		self.stale = true
+	end
+end
+
+--of the cells of LIST, the one with most traffic that can be an entry, if it has more than best; of two as hot, the lowest
+function StaticAM:hottest(GROUND, LIST, best)
+	local most = best and self:Traffic(best) or 0
+	for _, i in ipairs(LIST) do
+		local traffic = self:Traffic(i)
+		if (traffic > most or traffic == most and best and i < best) and traffic > 0 and self:canEnter(GROUND, i) then
+			best, most = i, traffic
+		end
+	end
+	return best
+end
+
+function StaticAM:canEnter(GROUND, i) --on the ground, out of our territory, apart from the entries chosen
+	if GROUND.NETWORKS:Get(i) == 0 then
+		return false
+	end
+	local state = self.ai.controlam:TerritoryAt("G", i)
+	if state ~= "neutral" and state ~= "enemy" then
+		return false
+	end
+	local grid, NEXT = self.ai.gridgm, self.NEXT_ENTRIES
+	local X, Z = grid:IndexToGrid(i)
+	for n = 1, #NEXT do
+		local otherX, otherZ = grid:IndexToGrid(NEXT[n])
+		if math.max(math.abs(otherX - X), math.abs(otherZ - Z)) <= ENTRY_SPACING then
+			return false
+		end
+	end
+	return true
+end
+
+function StaticAM:fallbackEntries(GROUND, NEXT)
+	local control, ecoam = self.ai.controlam, self.ai.ecoam
+	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		local _, _, isDead = Spring.GetTeamInfo(teamId, false)
+		local start = not isDead and ecoam:StartOf(teamId)
+		local i = start and control:NearNetwork(GROUND, start)
+		if i then
+			NEXT[#NEXT + 1] = i
+		end
+	end
+	for _, POINT in ipairs(control:Points()) do
+		local i = POINT.ENTRY[MTYPE]
+		local near = self.NEAR:Get(POINT.INDEX)
+		if POINT.kind == "choke" and i and near > 0 and near <= BORDER and self:isOutside(POINT.INDEX) then
+			NEXT[#NEXT + 1] = i
+		end
+	end
+	local last = 0 --once each
+	table.sort(NEXT)
+	for n = 1, #NEXT do
+		if NEXT[n] ~= NEXT[last] then
+			last = last + 1
+			NEXT[last] = NEXT[n]
+		end
+	end
+	for n = #NEXT, last + 1, -1 do
+		NEXT[n] = nil
+	end
+end
+
+function StaticAM:isOutside(i)
+	local state = self.ai.controlam:TerritoryAt("G", i)
+	return state == "neutral" or state == "enemy"
+end
+
+-- the targets: the starts of the teams of the alliance, the groups of spots where we have a spot, the nuclei of EcoAM
+
+function StaticAM:lookTargets(GROUND)
+	local CELLS, KINDS = self.NEXT_TARGETS, self.NEXT_KINDS
+	clear(CELLS)
+	clear(KINDS)
+	local control, ecoam = self.ai.controlam, self.ai.ecoam
+	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
+		local _, _, isDead = Spring.GetTeamInfo(teamId, false)
+		local start = not isDead and ecoam:StartOf(teamId)
+		self:addTarget(start and control:NearNetwork(GROUND, start), "base")
+	end
+	for _, POINT in ipairs(control:Points()) do
+		if POINT.kind == "group" and POINT.COUNT.ours > 0 then
+			self:addTarget(POINT.ENTRY[MTYPE], "group")
+		end
+	end
+	for _, TEAM in ipairs(ecoam.TEAM_LIST) do
+		for _, NUCLEUS in ipairs(ecoam:Nuclei(TEAM.id)) do
+			self:addTarget(control:NearNetwork(GROUND, NUCLEUS.INDEX), "eco")
+		end
+	end
+	if sameList(CELLS, self.TARGET_CELLS) and sameList(KINDS, self.TARGET_KINDS) then
+		return
+	end
+	self.NEXT_TARGETS, self.TARGET_CELLS = self.TARGET_CELLS, CELLS
+	self.NEXT_KINDS, self.TARGET_KINDS = self.TARGET_KINDS, KINDS
+	self.TARGETS = {}
+	for n, i in ipairs(CELLS) do
+		self.TARGETS[n] = { kind = KINDS[n], INDEX = i }
+	end
+	self.stale = true
+end
+
+function StaticAM:addTarget(i, kind) --once each cell
+	local CELLS = self.NEXT_TARGETS
+	if not i then
+		return
+	end
+	for n = 1, #CELLS do
+		if CELLS[n] == i then
+			return
+		end
+	end
+	CELLS[#CELLS + 1] = i
+	self.NEXT_KINDS[#CELLS] = kind
+end
+
+-- the paths: one Dijkstra from all the entries, the cover of the turrets on the steps
+
+function StaticAM:penetrate(GROUND)
+	self.stale, self.coverVersion = false, self.ai.coveram.version
+	self.dijkstras = self.dijkstras + 1
+	self:costs()
+	local pathgm = self.ai.pathgm
+	pathgm:Dijkstra(GROUND.LINKS, self.ENTRY_CELLS, self.COSTS)
+	self:clearPaths()
+	self.BREACH = {}
+	for _, i in ipairs(self.TARGET_CELLS) do
+		if pathgm.DISTANCE[i] < FAR then
+			self.BREACH[i] = { cost = pathgm.DISTANCE[i], CELLS = self:pathTo(i) }
+		end
+	end
+	self:weak()
+	self:EchoDebug("paths", #self.ENTRY_CELLS, "entries", #self.TARGET_CELLS, "targets")
+end
+
+function StaticAM:costs() --COVER_WEIGHT for the cell with most cover of the land, the others by their part of it
+	local COVER, COSTS = self.ai.coveram.COVER.G, self.COSTS
+	local most = COVER:Max()
+	if most <= 0 then
+		COSTS:Clear()
+		return
+	end
+	for i = 1, self.ai.gridgm.gridArea do
+		COSTS:Set(i, math.floor(COVER_WEIGHT * COVER:Get(i) / most + 0.5))
+	end
+end
+
+function StaticAM:clearPaths()
+	local PATHS, LIST = self.PATHS, self.PATH_CELLS
+	for n = #LIST, 1, -1 do
+		PATHS:Set(LIST[n], 0)
+		LIST[n] = nil
+	end
+end
+
+function StaticAM:pathTo(i) --the cells from the entry to i, counted in PATHS
+	local FROM, PATHS, LIST = self.ai.pathgm.FROM, self.PATHS, self.PATH_CELLS
+	local CELLS = {} ---@type integer[]
+	while i ~= 0 do
+		CELLS[#CELLS + 1] = i
+		if PATHS:Add(i, 1) == 1 then
+			LIST[#LIST + 1] = i
+		end
+		i = FROM[i]
+	end
+	local count = #CELLS
+	for n = 1, math.floor(count / 2) do
+		CELLS[n], CELLS[count + 1 - n] = CELLS[count + 1 - n], CELLS[n]
+	end
+	return CELLS
+end
+
+local function weaker(A, B)
+	if A.paths ~= B.paths then
+		return A.paths > B.paths
+	elseif A.cover ~= B.cover then
+		return A.cover < B.cover
+	elseif A.kind ~= B.kind then
+		return A.kind == "choke"
+	end
+	return A.INDEX < B.INDEX
+end
+
+function StaticAM:weak()
+	local COVER, PATHS, control = self.ai.coveram.COVER.G, self.PATHS, self.ai.controlam
+	local WEAK = {} ---@type table[]
+	for _, POINT in ipairs(control:Points()) do
+		if POINT.kind == "choke" then
+			local i = POINT.INDEX
+			WEAK[#WEAK + 1] = { kind = "choke", INDEX = i, POINT = POINT, paths = PATHS:Get(i), cover = COVER:Get(i) }
+		end
+	end
+	for _, i in ipairs(self.PATH_CELLS) do
+		if control:TerritoryAt("G", i) == "ours" then
+			WEAK[#WEAK + 1] = { kind = "cell", INDEX = i, paths = PATHS:Get(i), cover = COVER:Get(i) }
+		end
+	end
+	table.sort(WEAK, weaker)
+	self.WEAK = WEAK
+end
+
+-- the numbers of a test game
+
+function StaticAM:stats()
+	local at = STATS_FRAMES[self.nextStats]
+	if not (STATS and at and self.game:Frame() >= at) then
+		return
+	end
+	self.nextStats = self.nextStats + 1
+	local base = FAR ---@type number the cheapest path to a base
+	for n, i in ipairs(self.TARGET_CELLS) do
+		local cost = self:Breach(i)
+		if self.TARGET_KINDS[n] == "base" and cost then
+			base = math.min(base, cost)
+		end
+	end
+	local choke = "none"
+	for _, WEAK in ipairs(self.WEAK) do
+		if WEAK.kind == "choke" then
+			choke = string.format("%d paths %d cover %d", WEAK.INDEX, WEAK.paths, WEAK.cover)
+			break
+		end
+	end
+	Spring.Echo(
+		string.format(
+			"[SGO static] ally %d frame %d entries %s | weakest choke %s | base breach %s | targets %d dijkstras %d"
+				.. " halvings %d traffic %d cells",
+			self.ai.allyId,
+			self.game:Frame(),
+			table.concat(self.ENTRY_CELLS, ","),
+			choke,
+			base < FAR and tostring(base) or "none",
+			#self.TARGET_CELLS,
+			self.dijkstras,
+			self.halvings,
+			#self.HOT
+		)
+	)
+end
+
+-- debug drawing
+
+local COLOURS = Toolbox.COLOURS
+local LEVEL_COLOURS = { "whiteGlass", "yellowGlass", "redGlass" } ---@type string[] of the traffic, from the lowest
+local LEVELS = #LEVEL_COLOURS
+
+function StaticAM:DrawDebug() --the layers that are on
+	if not DebugGM.Clear(self) then
+		return
+	end
+	if self.DRAW_LAYERS.traffic then
+		self:drawTraffic()
+	end
+	if self.DRAW_LAYERS.entries then
+		self:drawEntries()
+	end
+	if self.DRAW_LAYERS.breach then
+		self:drawBreach()
+	end
+	if self.DRAW_LAYERS.weak then
+		self:drawWeak()
+	end
+end
+
+function StaticAM:level(i, most) --of the traffic of the cell, 0 for none
+	local traffic = self:Traffic(i)
+	return traffic > 0 and math.max(1, math.ceil(LEVELS * traffic / most)) or 0
+end
+
+--a rectangle for every run of cells of the same level on a row, as ZonesGM
+function StaticAM:drawTraffic()
+	local grid = self.ai.gridgm
+	local most = 0 ---@type number
+	for i = 1, grid.gridArea do
+		most = math.max(most, self:Traffic(i))
+	end
+	if most <= 0 then
+		return
+	end
+	for Z = 1, grid.gridSideZ do
+		local level, first = 0, 0
+		for X = 1, grid.gridSideX + 1 do
+			local i = X <= grid.gridSideX and grid:GridToIndex(X, Z) or 0
+			local next = i > 0 and self:level(i, most) or 0
+			if next ~= level then
+				if level > 0 then
+					self:drawRun(first, grid:GridToIndex(X - 1, Z), COLOURS[LEVEL_COLOURS[level]])
+				end
+				level, first = next, i
+			end
+		end
+	end
+end
+
+function StaticAM:drawRun(first, last, colour)
+	local grid = self.ai.gridgm
+	local half = grid.gridSizeHalf
+	local FIRST, LAST = grid.CELLS[first].POS, grid.CELLS[last].POS
+	local corner1 = { x = FIRST.x - half, z = FIRST.z - half }
+	local corner2 = { x = LAST.x + half, z = LAST.z + half }
+	self.map:DrawRectangle(corner1, corner2, colour, nil, true, CHANNEL)
+end
+
+function StaticAM:drawEntries()
+	local grid = self.ai.gridgm
+	for _, i in ipairs(self.ENTRY_CELLS) do
+		local label = string.format("entry %d", math.floor(self:Traffic(i)))
+		self.map:DrawCircle(grid.CELLS[i].POS, grid.gridSizeHalf, COLOURS.purple, label, false, CHANNEL)
+	end
+end
+
+--a line for every straight stretch of a path, the cost at its target
+function StaticAM:drawBreach()
+	local CELLS = self.ai.gridgm.CELLS
+	for _, TARGET in ipairs(self.TARGETS) do
+		local cost, PATH = self:Breach(TARGET.INDEX)
+		if cost then
+			local from, step = 1, nil
+			for n = 2, #PATH do
+				local next = PATH[n] - PATH[n - 1]
+				if step and next ~= step then
+					self.map:DrawLine(CELLS[PATH[from]].POS, CELLS[PATH[n - 1]].POS, COLOURS.aqua, nil, false, CHANNEL)
+					from = n - 1
+				end
+				step = next
+			end
+			local label = string.format("%s %d", TARGET.kind, cost)
+			self.map:DrawLine(CELLS[PATH[from]].POS, CELLS[PATH[#PATH]].POS, COLOURS.aqua, label, true, CHANNEL)
+		end
+	end
+end
+
+function StaticAM:drawWeak() --the chokes that paths go through
+	for _, WEAK in ipairs(self.WEAK) do
+		if WEAK.kind == "choke" and WEAK.paths > 0 then
+			local label = string.format("weak %d paths cover %d", WEAK.paths, WEAK.cover)
+			self.map:DrawPoint(WEAK.POINT.POS, COLOURS.red, label, CHANNEL)
+		end
+	end
+end

@@ -445,7 +445,7 @@ end
 function ControlAM:makeDistances(GROUND, name)
 	clear(self.ENTRIES)
 	for _, i in ipairs(self.BASES[name]) do
-		self.ENTRIES[#self.ENTRIES + 1] = self:nearNetwork(GROUND, i)
+		self.ENTRIES[#self.ENTRIES + 1] = self:NearNetwork(GROUND, i)
 	end
 	local LAYER = GROUND[name]
 	LAYER:Clear()
@@ -456,7 +456,7 @@ function ControlAM:makeDistances(GROUND, name)
 	end
 end
 
-function ControlAM:nearNetwork(GROUND, i) --the cell of the networks closest to i, within BASE_REACH; nil if none
+function ControlAM:NearNetwork(GROUND, i) --the cell of the networks closest to i, within BASE_REACH; nil if none
 	local grid, area = self.ai.gridgm, self.area
 	local X, Z = grid:IndexToGrid(i)
 	local best ---@type integer?

@@ -8,6 +8,7 @@ SGO.MScheduler = {
 	"BlobsAM",
 	"EcoAM",
 	"ControlAM",
+	"StaticAM",
 	"DamageAM",
 	"ScoutedAM",
 	"EconomyTM",

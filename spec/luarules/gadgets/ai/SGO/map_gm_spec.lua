@@ -527,7 +527,7 @@ describe("SGO under shard_null", function()
 		local _, _, ai, recorded = boot({})
 
 		local names = { "EnemyAM", "AlliesAM", "ThreatAM", "CoverAM" }
-		for _, name in ipairs({ "BlobsAM", "EcoAM", "ControlAM", "DamageAM", "ScoutedAM" }) do
+		for _, name in ipairs({ "BlobsAM", "EcoAM", "ControlAM", "StaticAM", "DamageAM", "ScoutedAM" }) do
 			names[#names + 1] = name
 		end
 		for _, name in ipairs(names) do
@@ -542,6 +542,7 @@ describe("SGO under shard_null", function()
 			"BlobsAM",
 			"EcoAM",
 			"ControlAM",
+			"StaticAM",
 			"DamageAM",
 			"ScoutedAM",
 			"EconomyTM",
