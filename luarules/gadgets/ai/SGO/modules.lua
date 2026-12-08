@@ -16,6 +16,7 @@ shard_include("eco_am")
 shard_include("control_am")
 shard_include("damage_am")
 shard_include("scouted_am")
+shard_include("barrier_tm")
 shard_include("buildings_tm")
 shard_include("economy_tm")
 shard_include("tactic_tm")
@@ -43,6 +44,7 @@ return {
 	ControlAM,
 	DamageAM,
 	ScoutedAM,
+	BarrierTM,
 	BuildingsTM,
 	EconomyTM,
 	TacticTM,

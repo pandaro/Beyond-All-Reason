@@ -8,6 +8,7 @@ DebugGM.CHANNELS = {
 	mapgm = 1, --spots, room to build, networks: its layers are switched apart (DRAW_LAYERS)
 	territoryam = 2, --territory and points
 	controlam = 2,
+	barriertm = 2, --the barriers and their chokes
 	enemyam = 3, --the enemy seen
 	blobsam = 3,
 	threatam = 4, --threat and damage
