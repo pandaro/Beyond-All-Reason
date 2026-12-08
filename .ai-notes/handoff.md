@@ -21,31 +21,25 @@
 
 ## Compito attuale
 
-### T60 — `StaticAM`: traffico nemico e test di penetrazione (Opus 5.5, impegno medium)
+### T61a — `StaticTM`: la difesa esce da `TacticTM`, spostamento puro (Sonnet 5.5, impegno medium)
 
-*Perché medium*: modulo nuovo ma disegnato qui sotto con l'utente, sopra strumenti che ci sono già (`EnemyAM`, `DamageAM`, `CoverAM`, `ControlAM`, `ZonesGM`, `PathGM:Dijkstra`).
+*Perché Sonnet medium*: spostamento di codice che c'è già, **stesso comportamento**; il punteggio nuovo arriva in T61b.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. File nuovo `static_am.lua`, classe `StaticAM`, `internalName` `staticam`, ambito **ally**; una voce in `modules.lua` dopo `ControlAM`. Parametri in cima al file (`TEMPORARY` dove sono da provare). **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Risultati corti.**
 
-**Perché** (utente, 8 dicembre 2026): `StaticAM` **sa** dove la difesa dell'alleanza ha dei buchi; `StaticTM` (dopo) **decide** dove mettere le statiche. «Se loro sono sempre lì ci deve essere un motivo»: si pesano le aree dove si vedono spesso nemici, e da lì si fanno test di penetrazione, con le nostre torri come pesi.
+**Perché** (utente, 8 dicembre 2026): i moduli che **decidono** dove vanno le statiche stanno in `StaticTM`; `TacticTM` (1920 righe) decide solo **quanto** spendere in difesa; **le unità mobili restano in `AttackTM`**.
 
-1. **Traffico** (un layer denso per cella): a ogni turno ogni nemico **mobile armato** che `EnemyAM` vede in vista (non solo radar) aggiunge alla sua cella il suo metallo × un fattore di vicinanza (più vicino al nostro territorio di `ControlAM` = di più; `CLOSE_GAIN`). Si aggiungono i colpi presi (`DamageAM`, letto, non copiato). **Il vecchio conta meno senza timer**: quando il totale supera `TRAFFIC_CAP` si dimezza tutto (evento, non orologio). Scegli come leggere le unità di `EnemyAM` (le sue tabelle, o una funzione di lettura nuova lì) e motivalo in una riga.
-2. **Ingressi**: le `ENTRIES` (5) celle più calde **fuori dal nostro territorio** (neutrali o nemiche), raggiungibili da terra. Senza traffico: le partenze nemiche vive e i choke di terra di `ControlAM` sul confine.
-3. **Bersagli**: le basi delle squadre dell'alleanza (le partenze), i gruppi di mex con almeno un mex nostro (`ControlAM` `group`, `COUNT.ours > 0`), le celle eco di `EcoAM` se si leggono senza calcoli nuovi (altrimenti dopo, scritto).
-4. **Penetrazione**: **un solo** `PathGM:Dijkstra` dagli ingressi, sulla rete di terra di `bot` (la più larga), **solo terra per ora**. Costo di un passo = passo (12 / 17) + `COVER_WEIGHT` × copertura di terra (`CoverAM.COVER`, strato G) della cella d'arrivo, normalizzata. Per ogni bersaglio: costo e celle del percorso più economico (**il buco**).
-5. **Vulnerabilità**: per ogni choke di terra di `ControlAM`, quanti percorsi più economici ci passano (la cella del collo è nel percorso) e la sua copertura; per le celle del nostro territorio sui percorsi, la copertura (0 = scoperta). Lettura: `Traffic(i)`, `Entries()`, `Breach(target)`, `Weak()` (choke e celle, i più vulnerabili per primi).
-6. **Ritmo a eventi, mai a tempo**: si ricalcola il Dijkstra solo quando cambia la copertura (`CoverAM` `CHANGED`, torre fatta o persa) o cambia l'insieme degli ingressi; al più un Dijkstra per turno.
-7. **Disegno sul canale 4** (con minaccia e danni), a strati: `traffic` (intensità sulle celle, un rettangolo per tratto come `ZonesGM`), `entries` (cerchi), `breach` (linee dei percorsi), `weak` (choke vulnerabili con il numero dei percorsi).
-8. **Nessuno lo legge ancora**: non cambia il gioco. Spec: mappa finta con due strade verso la base, una coperta da una torre (il percorso prende l'altra); dimezzamento sopra il tetto; ingressi di ripiego senza traffico; un choke su cui passano tutti i percorsi è il primo di `Weak()`.
-9. **Prova**: una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): per ogni SGO ai minuti 5, 10, 20 gli ingressi, il choke più vulnerabile (percorsi e copertura) e il costo del buco verso la base; quante volte si è rifatto il Dijkstra; tempi medi e massimi di `StaticAM`; errori.
-
-L'utente controlla a occhio (`sgodebug 4 on`, `sgodebug threatam off`, `sgodebug damageam off`).
+1. **File nuovo `static_tm.lua`**, classe `StaticTM`, `internalName` `statictm`, ambito **team**, in `modules.lua` prima di `TacticTM` (e in `SGO.MScheduler` se gli altri moduli di team ci sono: controlla, in T60 `StaticAM` mancava e girava a ogni frame). Sposta da `tactic_tm.lua` (circa righe 1281–1675) **tutto ciò che sceglie il punto**: `initDefence` (i campi che servono), `groundLeast`, `airFact`, `lookAir`, `lookDefence`, `airLeast`, `towerRange`, `worth`, `isDefended`, `airSeenAt`, `Covered`, `ownCover`, `lookPoint`, `keepTarget`, `DefenceTarget`, `DefenceTaken`, `DefenceFailed`, `DefenceLine`, `DefenceText`, i parametri in cima che usano solo loro, il disegno della difesa e i campi di `TOWERS` se servono solo a lei. Nomi in `StaticTM`: `Target`, `Taken`, `Failed`, `Line` (e gli interni come sono). **Il comportamento non cambia**: stesso ritmo (`DEFENCE_FRAMES` resta per ora, va via in T61b), stesse regole, stesse righe `[SGO defence]`.
+2. **`TacticTM` tiene**: `Shares`, le quote (`defenceShare`, `defenceQuota`, `spentDefence`, `OUT_OF_SHARE`), l'opzione `defence` e la sua considerazione `defenceNeed`, che legge il punteggio del punto da `StaticTM`. Se un pezzo serve a tutti e due, scegli dove sta e motivalo in una riga.
+3. **`HoldPoint` va in `AttackTM`** (utente): la regola resta la stessa (un punto con una nostra torre, il più minacciato, a parità quello sul fronte; altrimenti la base); `AttackTM` la calcola leggendo i dati che servono (da `StaticTM` o da `ControlAM`, motiva). Il disegno del punto di tenuta, se c'è, va con lei.
+4. **Chiamanti**: `BuildersTM` chiama `StaticTM` (`Target`, `Taken`, `Failed`, `Line`) invece di `TacticTM`; `AttackTM` usa il suo `HoldPoint`. Spec spostati con il codice (`tactic_tm_spec.lua` → `static_tm_spec.lua` per le parti della difesa), nessun caso perso.
+5. **Prova**: spec prima e dopo (stessi casi verdi); una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): errori, righe `[SGO defence]` (quante, su quali tipi di punto), tempi medi e massimi di `TacticTM` e `StaticTM`. Righe tolte e aggiunte per file.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T60 (agente locale, 8 dicembre 2026)
+### T60 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (le tre domande vanno all'utente; le risposte entrano in T61b)
 
 **Fatto**: un commit «SGO StaticAM: …»: `static_am.lua` (ambito ally, dopo `ControlAM` in `modules.lua` e in `SGO.MScheduler`), spec nuovo (12 casi), `CoverAM.version`, `ControlAM:NearNetwork` pubblica (era `nearNetwork`), `staticam` sul canale 4 di `DebugGM`. Framework, widget e STAI non toccati.
 Controlli: `lx test` **3609 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 e EmmyLua senza warning né errori nei 9 file toccati; `run_engine_tests.sh` `RESULT: ok`.
