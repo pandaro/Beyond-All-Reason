@@ -61,6 +61,9 @@ describe("SGO AttackTM and AttackB", function()
 			Resources = function()
 				return 0
 			end,
+			IsHostile = function()
+				return false
+			end,
 		}
 		world.ai.scoutedam = {
 			Age = function(_, i)

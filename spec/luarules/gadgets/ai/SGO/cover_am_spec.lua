@@ -82,7 +82,7 @@ describe("SGO CoverAM", function()
 		assert.equal(12, emptyCells())
 	end)
 
-	it("tells TerritoryAM the cells that come to or go back to 0, by layer, and only those", function()
+	it("tells ControlAM the cells that come to or go back to 0, by layer, and only those", function()
 		local function sorted(list)
 			table.sort(list)
 			return list

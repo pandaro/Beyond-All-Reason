@@ -271,7 +271,7 @@ function EcoAM:resetTeams()
 	self.nextTeam = 0 ---@type integer the place in TEAM_LIST of the last one that looked for a nucleus
 	self.ROLE = {} ---@type table<integer, string?> index -> letter of the cell in its nucleus
 	self.OWNER = {} ---@type table<integer, integer?> index -> team
-	self.territoryVersion = 0 ---@type integer the one of TerritoryAM at the last look
+	self.territoryVersion = 0 ---@type integer the one of ControlAM at the last look
 	self.area = {} ---@type integer[] the cells that findPlace tries
 	self.BEST = {} ---@type table the place that findPlace found
 end
@@ -317,7 +317,7 @@ function EcoAM:lookTeams()
 			self:dropTeam(n)
 		end
 	end
-	local version = self.ai.territoryam.VERSION.G
+	local version = self.ai.controlam.VERSION.G
 	if version ~= self.territoryVersion then --some place may be free again
 		self.territoryVersion = version
 		self:unsettle()
@@ -447,7 +447,7 @@ end
 
 function EcoAM:isLost(NUCLEUS)
 	for _, i in ipairs(NUCLEUS.CELLS) do
-		if self.ai.territoryam:IsHostile("G", i) then
+		if self.ai.controlam:IsHostile("G", i) then
 			return true
 		end
 	end
@@ -456,7 +456,7 @@ end
 
 --for a letter of a nucleus of that kind. ownToo: what the team has counts as free
 function EcoAM:isFree(i, letter, kind, teamId, ownToo)
-	if not self.CAN_BUILD[i] or self.ai.territoryam:IsHostile("G", i) then
+	if not self.CAN_BUILD[i] or self.ai.controlam:IsHostile("G", i) then
 		return false
 	end
 	local owner = self.OWNER[i]
@@ -633,10 +633,10 @@ function EcoAM:makeFront()
 	for n = #FRONT_CELLS, 1, -1 do
 		FRONT_CELLS[n] = nil
 	end
-	local territoryam = self.ai.territoryam
-	local hostile = territoryam:Count("G", "enemy") + territoryam:Count("G", "contested")
+	local controlam = self.ai.controlam
+	local hostile = controlam:Count("G", "enemy") + controlam:Count("G", "contested")
 	for i = 1, hostile > 0 and self.ai.gridgm.gridArea or 0 do
-		if territoryam:IsHostile("G", i) then
+		if controlam:IsHostile("G", i) then
 			FRONT_CELLS[#FRONT_CELLS + 1] = i
 		end
 	end
@@ -766,7 +766,7 @@ function EcoAM:lookCells(ZONE) --the territory and the threat of its cells
 	local BUILDER_UNIT = self.ai.armygm.UNITS[BUILDER]
 	local ours, enemy, threat = false, false, 0
 	for _, i in ipairs(ZONE.GROUP.CELLS) do
-		local territory = self.ai.territoryam:TerritoryAt("G", i)
+		local territory = self.ai.controlam:TerritoryAt("G", i)
 		ours = ours or territory == "ours" or territory == "contested"
 		enemy = enemy or territory == "enemy" or territory == "contested"
 		threat = math.max(threat, self.ai.threatam:ThreatFor(BUILDER_UNIT, i))

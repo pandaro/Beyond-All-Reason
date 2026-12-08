@@ -1,6 +1,6 @@
 -- A team AI of SGO to run BuildingsTM, EconomyTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
--- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, TerritoryAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
+-- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
 -- LotsGM, LabsTM and AttackTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
@@ -381,12 +381,10 @@ local function newAI(world)
 			return world.threat[i] or 0
 		end,
 	}
-	ai.territoryam = {
+	ai.controlam = {
 		IsHostile = function()
 			return false
 		end,
-	}
-	ai.controlam = {
 		Points = function()
 			return world.points
 		end,

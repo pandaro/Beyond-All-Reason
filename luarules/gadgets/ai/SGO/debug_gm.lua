@@ -6,8 +6,7 @@ DebugGM = class(Module) --the chat command that switches the drawings of the mod
 ---@type table<string, integer>
 DebugGM.CHANNELS = {
 	mapgm = 1, --spots, room to build, networks: its layers are switched apart (DRAW_LAYERS)
-	territoryam = 2, --territory and points
-	controlam = 2,
+	controlam = 2, --territory and points
 	enemyam = 3, --the enemy seen
 	blobsam = 3,
 	threatam = 4, --threat and damage

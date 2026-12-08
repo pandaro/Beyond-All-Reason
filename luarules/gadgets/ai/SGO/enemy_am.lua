@@ -11,7 +11,7 @@ local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go n
 local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
 --TEMPORARY, the user: an enemy of the army that leaves the los and the radar is not forgotten at once: its metal is
 --remembered, and halves every ENEMY_MEMORY_HALF frames (the information gets old, it decides nothing), until it is
---seen again, dies, or is under MEMORY_LEAST. Only the ones that left in our territory or a contested one (TerritoryAM,
+--seen again, dies, or is under MEMORY_LEAST. Only the ones that left in our territory or a contested one (ControlAM,
 --in their layer at the last turn): in a free for all the others fight elsewhere
 local ENEMY_MEMORY_HALF = 5400
 local MEMORY_LEAST = 1 --metal
@@ -120,7 +120,7 @@ function EnemyAM:inOurTerritory(ENEMY) --where it was at the last turn
 	if not (ENEMY.INDEX and ENEMY.layer) then
 		return false
 	end
-	local state = self.ai.territoryam:TerritoryAt(ENEMY.layer, ENEMY.INDEX)
+	local state = self.ai.controlam:TerritoryAt(ENEMY.layer, ENEMY.INDEX)
 	return state == "ours" or state == "contested"
 end
 

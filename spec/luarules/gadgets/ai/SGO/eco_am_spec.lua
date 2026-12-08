@@ -45,7 +45,7 @@ describe("SGO EcoAM", function()
 		ally.threatam.ThreatFor = function(_, UNIT, i)
 			return UNIT.name == "armck" and threat[i] or 0
 		end
-		ally.territoryam = {
+		ally.controlam = {
 			VERSION = setmetatable({}, {
 				__index = function(_, class) -- what is in the cells
 					local list = {}

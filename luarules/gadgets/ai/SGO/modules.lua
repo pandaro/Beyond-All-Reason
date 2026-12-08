@@ -11,7 +11,6 @@ shard_include("enemy_am")
 shard_include("allies_am")
 shard_include("threat_am")
 shard_include("cover_am")
-shard_include("territory_am")
 shard_include("blobs_am")
 shard_include("eco_am")
 shard_include("control_am")
@@ -39,7 +38,6 @@ return {
 	AlliesAM,
 	ThreatAM,
 	CoverAM,
-	TerritoryAM,
 	BlobsAM,
 	EcoAM,
 	ControlAM,

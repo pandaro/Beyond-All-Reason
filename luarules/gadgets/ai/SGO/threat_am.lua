@@ -30,7 +30,7 @@ function ThreatAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("ThreatAM START")
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
-	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for TerritoryAM
+	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self:mobile()
 	self:EchoDebug("ThreatAM STOP")
 end
@@ -60,13 +60,13 @@ end
 function ThreatAM:AddStatic(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
 	self:EchoDebug("add", BUILDING.UNIT.name, BUILDING.INDEX)
 	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
-	self.ai.territoryam:Changed(self.CHANGED)
+	self.ai.controlam:Changed(self.CHANGED)
 end
 
 function ThreatAM:RemoveStatic(BUILDING)
 	self:EchoDebug("remove", BUILDING.UNIT.name, BUILDING.INDEX)
 	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.CHANGED)
-	self.ai.territoryam:Changed(self.CHANGED)
+	self.ai.controlam:Changed(self.CHANGED)
 end
 
 -- THREAT_MOBILE: again every round of TURNS, one Spread for all the units of a cell that reach as far at the same layer

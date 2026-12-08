@@ -222,8 +222,8 @@ local function newAlly(world)
 		Scope = function()
 			return "ally"
 		end,
-		territoryam = {
-			Changed = function(_, CHANGED) -- takes the lists as TerritoryAM does, and writes them in world.changed
+		controlam = {
+			Changed = function(_, CHANGED) -- takes the lists as ControlAM does, and writes them in world.changed
 				local changed = {}
 				for layer, list in pairs(CHANGED) do
 					changed[layer] = { table.unpack(list) }

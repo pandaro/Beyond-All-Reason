@@ -1,25 +1,25 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
-ControlAM = class(Module) --the places that count: the spots, the passages of the ground, and who holds them
+--what we control: the territory of every cell, by the armed turrets; the places that count, the groups of metal spots,
+--the geos and the chokes of the land, and who holds them; the front, by the paths from the bases
+ControlAM = class(Module)
 
---of MapGM, but air, that has no passages, and spider, that goes almost everywhere: no chokes
+--of MapGM, with the paths from the bases: air goes straight, spider almost everywhere
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[]
-local LAND_BUILDERS = { "veh", "bot" } ---@type string[] the mtypes that can reach a height
-local SPOT_BUILDER = "amp" --the mtype of the builder that takes a spot, on land or in the water
---the length of a step between two cells, straight and diagonal, as PathGM has them
-local STRAIGHT, DIAGONAL = 12, 17
-local FAN_REACH = 6 --cells to the ring where the ways that open around a cell are counted: 1536 elmos, the size of a base
-local FAN_MOST = 5 --ways: no cell has a better fan score
-local HEIGHT_REACH = 3 --cells around a cell that a height is compared to
+local BUILDER = "amp" --the mtype of the builder that is threatened at a point, on land or in the water
 local BASE_REACH = 6 --cells: a base is on a network no farther than this, the size of a base
-local LEAST_CHOKE = 0.02 --flow x narrowness of a choke
-local MOST_WIDTH = 12 --cells: a wider passage is no choke, 3072 elmos are more than anyone closes
-local CHOKE_REACH = 2 --cells: two chokes are farther than this, and than the width of each
-local SIZES = { height = 600, link = 2400, measure = 200, countWays = 600, paths = 6000 } ---@type table<string, integer> cells, or lines, done in a turn
+local LINKS_SIZE = 2400 --cells linked in a turn
 local ROUND = 20 --turns, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
-local EPSILON = 1e-6 --cells: two widths closer than this are the same, whatever the order of the sum
 local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
+local STATES = { "neutral", "ours", "enemy", "contested" } ---@type string[] of the territory, by the code: 1 + ours + 2 * enemy
+local CODES = {} ---@type table<string, integer> the name of a state -> its code
+for code, name in ipairs(STATES) do
+	CODES[name] = code
+end
+local NEUTRAL = CODES.neutral
+local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local CHANNEL = DebugGM.CHANNELS.controlam ---@type integer of the drawings
 
 function ControlAM:Name()
@@ -37,24 +37,24 @@ end
 function ControlAM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self.drawMtype = "bot" ---@type string
+	--the layers of the drawings, each switched apart (/luarules sgodebug controlam <layer> on|off): the territory of
+	--the class drawLayer, and the points. Only the points at first
+	self.DRAW_LAYER_ORDER = { "territory", "points" } ---@type string[]
+	self.DRAW_LAYERS = { territory = false, points = true } ---@type table<string, boolean>
+	self.drawLayer = "G" ---@type string the class of target whose territory is drawn
 	self:EchoDebug("ControlAM START")
-	self:visits()
-	self:lines()
-	self:ring()
+	self:territory()
 	self:grounds()
 	self:resources()
-	self:heights()
 	self:points()
-	self:jobs()
 	self:bases()
 	self.turn = 0 ---@type integer the place in the round of the last turn
 	self:EchoDebug("ControlAM STOP")
 end
 
-function ControlAM:Update() --the scores of the ground, that never change, and then the state of the points
+function ControlAM:Update() --the links of the grounds, that never change, and then the state of the points
 	if not self.ready then
-		self:nextJob()
+		self:nextLinks()
 		return
 	end
 	self.turn = self.turn % ROUND + 1
@@ -68,106 +68,106 @@ function ControlAM:Update() --the scores of the ground, that never change, and t
 	end
 end
 
--- what the others ask: all the scores go from 0 to 1. What is of a mtype is 0 out of its networks, and until it is ready
+-- what the others ask
 
-function ControlAM:Passage(i, mtype) --the part of the paths between the starts, the groups of spots and the geos that cross the cell
-	local GROUND = self:groundOf(mtype)
-	return GROUND and GROUND.PASSAGE:Get(i) or 0
+function ControlAM:TerritoryAt(class, i) --neutral, ours, enemy or contested: of the cell i, for the target class G, A, S or W
+	return STATES[self:stateOf(class, i)]
 end
 
-function ControlAM:Narrowness(i, mtype) --1 over the cells of the width of the passage, 1 for the ones of a cell or less
-	local GROUND = self:groundOf(mtype)
-	return GROUND and 1 / math.max(1, GROUND.WIDTH:Get(i)) or 0
+function ControlAM:IsHostile(class, i) --enemy or contested
+	return self.ai.threatam.THREAT_STATIC[class]:Get(i) > 0
 end
 
-function ControlAM:Flow(i, mtype) --as Passage, of all the width of the passage: where it is wide each path takes other cells
-	local GROUND = self:groundOf(mtype)
-	return GROUND and GROUND.FLOW:Get(i) or 0
-end
-
-function ControlAM:Ways(i, mtype) --how many ways open around the cell: 2 in a corridor, 1 in the open or in a dead end
-	local GROUND = self:groundOf(mtype)
-	return GROUND and GROUND.WAYS:Get(i) or 0
-end
-
-function ControlAM:Fan(i, mtype) --from the ways: 0 with one or none
-	return math.max(0, math.min(1, (self:Ways(i, mtype) - 1) / (FAN_MOST - 1)))
-end
-
-function ControlAM:Height(i) --over the average around, 1 for the highest; 0 where nothing can be built, or no builder arrives by land
-	return self.HEIGHT:Get(i) / self.highest
+function ControlAM:Count(class, state) --the cells in the state (its name) for the class
+	return self.COUNT[class][CODES[state]]
 end
 
 function ControlAM:Resources(i) --of the metal spots and geos in the cell, 1 for the richest cell
 	return self.RESOURCES:Get(i) / self.richest
 end
 
-function ControlAM:Ratio(i, mtype) --the path from our base over the path from the enemy's: 1 is the frontier; nil without one of them
+--the path from our base over the path from the enemy's: 1 is the frontier; nil without one of them, for a mtype that is
+--not of MTYPES, and until its ground is ready
+function ControlAM:Ratio(i, mtype)
 	local GROUND = self:groundOf(mtype)
 	local ours = GROUND and GROUND.OURS:Get(i) or FAR
 	local enemy = GROUND and GROUND.ENEMY:Get(i) or FAR
 	if ours == FAR or enemy == FAR then
 		return
 	end
-	return (ours + 1) / (enemy + 1) --never 0 over 0: a step is STRAIGHT long
+	return (ours + 1) / (enemy + 1) --never 0 over 0: a step is 12 long
 end
 
-function ControlAM:Position(i, mtype) --1 on the frontier, 0 in the bases
+function ControlAM:Position(i, mtype) --1 on the frontier, 0 in the bases and where there is no Ratio
 	local ratio = self:Ratio(i, mtype)
 	return ratio and math.min(ratio, 1 / ratio) or 0
 end
 
---the scores that Score knows, in order, and the method of each
-local SCORES = { "passage", "narrowness", "flow", "fan", "height", "resources", "position" } ---@type string[]
----@type table<string, string>
-local METHODS = {
-	passage = "Passage",
-	narrowness = "Narrowness",
-	flow = "Flow",
-	fan = "Fan",
-	height = "Height",
-	resources = "Resources",
-	position = "Position",
-}
-
-function ControlAM:Score(i, WEIGHTS, mtype) --the sum of the scores of the cell that are in WEIGHTS, by the weight of each
-	local sum = 0 ---@type number
-	for _, name in ipairs(SCORES) do
-		local weight = WEIGHTS[name]
-		if weight then
-			local method = self[METHODS[name]] --[[@as function]]
-			sum = sum + weight * method(self, i, mtype)
-		end
-	end
-	return sum
-end
-
-local NONE = {} ---@type table[]
-
-function ControlAM:Chokes(mtype) --the points of kind choke of a mtype, the one with more flow x narrowness (value) first
-	local GROUND = self:groundOf(mtype)
-	return GROUND and GROUND.CHOKES or NONE
-end
-
---the groups of spots, the geos and the chokes: kind (group, geo or choke), INDEX, POS, CELLS, SPOTS and what they give: GROUP,
---of MapGM, for a group; mtype, value, width in cells and ORIGIN for a choke, and its CELLS are the ones from side to side
---SCORES: mtype -> the scores, for the mtypes that get there, when they are ready
---The state: territory (ours, enemy, contested, neutral), threat (for who builds or passes there), COUNT of its spots by who has
---them (free, ours, ally, enemy)
+--the groups of spots, the geos and the chokes of the land: kind (group, geo or choke), INDEX, the cell closest to POS,
+--POS, CELLS, SPOTS. A group has its GROUP of MapGM; a choke, of ZonesGM, has width (elmos), ZONES (its two zones), value
+--(the width of the narrowest choke over its width: 1 for the narrowest) and CELLS from end to end through its neck.
+--ENTRY: mtype -> the cell of its scores; SCORES: mtype -> { position = Position there }, for the mtypes that get there
+--when their ground is ready. The state: territory (ours, enemy, contested, neutral), threat (for who builds or passes
+--there), COUNT of its spots by who has them (free, ours, ally, enemy)
 function ControlAM:Points()
 	return self.POINTS
 end
 
--- the grounds: for every mtype the cells of its networks, the passages between them and the scores
+-- the territory: who owns each cell by the armed turrets, in each class of target, from COVER (CoverAM) and
+-- THREAT_STATIC (ThreatAM)
+
+function ControlAM:territory()
+	self.STATE = {} ---@type table<string, table> class -> dense, the code of the state of every cell
+	self.COUNT = {} ---@type table<string, integer[]> class -> the cells in each state, by the code
+	self.VERSION = {} ---@type table<string, integer> class -> another number when a cell changes state
+	for _, layer in ipairs(LAYERS) do
+		self.VERSION[layer] = 0
+		self.STATE[layer] = self.ai.gridgm:NewDense(NEUTRAL)
+		self.COUNT[layer] = { self.ai.gridgm.gridArea, 0, 0, 0 }
+	end
+end
+
+function ControlAM:stateOf(class, i) --the code, from the turrets of both sides
+	local ours = self.ai.coveram.COVER[class]:Get(i) > 0
+	local enemy = self.ai.threatam.THREAT_STATIC[class]:Get(i) > 0
+	return 1 + (ours and 1 or 0) + (enemy and 2 or 0)
+end
+
+--the event: CoverAM and ThreatAM tell the cells that came to or left 0, by class; the lists are empty after
+function ControlAM:Changed(CHANGED)
+	for _, class in ipairs(LAYERS) do
+		local list = CHANGED[class]
+		for n = #list, 1, -1 do
+			self:refresh(class, list[n])
+			list[n] = nil
+		end
+	end
+	self:DrawDebug()
+end
+
+function ControlAM:refresh(class, i)
+	local STATE, COUNT = self.STATE[class], self.COUNT[class]
+	local old, new = STATE:Get(i), self:stateOf(class, i)
+	if new ~= old then
+		COUNT[old] = COUNT[old] - 1
+		COUNT[new] = COUNT[new] + 1
+		STATE:Set(i, new)
+		self.VERSION[class] = self.VERSION[class] % MAX_VERSION + 1
+	end
+end
+
+-- the grounds: for every mtype the cells of its networks, the steps between them and the paths from the bases
 
 function ControlAM:grounds()
 	self.GROUNDS = {} ---@type table<string, any>
 	for _, mtype in ipairs(MTYPES) do
 		self.GROUNDS[mtype] = self:newGround(mtype)
 	end
+	self.ready = false ---@type boolean all the grounds are linked
+	self.job, self.done = 1, 0 ---@type integer, number the mtype whose ground is linked, and its cells done
 end
 
-function ControlAM:groundOf(mtype) --nil for a mtype without passages, or until its scores are made
+function ControlAM:groundOf(mtype) --nil for a mtype without paths, or until its ground is linked
 	local GROUND = self.GROUNDS[mtype]
 	return GROUND and GROUND.ready and GROUND or nil
 end
@@ -176,24 +176,39 @@ function ControlAM:newGround(mtype)
 	local grid = self.ai.gridgm
 	local GROUND = { mtype = mtype, CELLS = {}, ready = false } ---@type table
 	GROUND.NETWORKS = self.ai.mapgm.NETWORKS[mtype] --[[@as any]]
-	GROUND.PASSABLE = self.ai.mapgm.TERRAIN.PASSABLE[mtype] --[[@as any]]
 	for i = 1, grid.gridArea do
 		if GROUND.NETWORKS:Get(i) > 0 then
 			GROUND.CELLS[#GROUND.CELLS + 1] = i
 		end
 	end
 	GROUND.LINKS = {} ---@type table<integer, integer[]> index -> the cells one step from it
-	GROUND.SOURCES, GROUND.IS_SOURCE = {}, {} --the cells that the paths join
-	GROUND.paths = 0 --how many there are
-	GROUND.PASSAGE = grid:NewDense()
-	GROUND.WIDTH = grid:NewDense(math.huge) --of the narrowest line that a path can cross there, in cells
-	GROUND.LINE = grid:NewDense() --which one of AXES it is
-	GROUND.FLOW = grid:NewDense()
-	GROUND.WAYS = grid:NewDense()
 	GROUND.OURS = grid:NewDense(FAR) --the paths from our bases and from the ones of the enemy
 	GROUND.ENEMY = grid:NewDense(FAR)
-	GROUND.CHOKES = {} ---@type table[]
 	return GROUND
+end
+
+--LINKS_SIZE cells of the ground of a mtype a turn, in the order of MTYPES; a ground with all its cells linked is ready,
+--and the points have its scores
+function ControlAM:nextLinks()
+	local GROUND = self.GROUNDS[MTYPES[self.job]]
+	local CELLS = GROUND.CELLS
+	local last = math.min(self.done + LINKS_SIZE, #CELLS)
+	for n = self.done + 1, last do
+		self:link(GROUND, CELLS[n])
+	end
+	self.done = last
+	if last < #CELLS then
+		return
+	end
+	GROUND.ready = true
+	for _, POINT in ipairs(self.POINTS) do
+		self:enterPoint(GROUND, POINT)
+	end
+	self.job, self.done = self.job + 1, 0
+	self.ready = self.job > #MTYPES
+	if self.ready then
+		self:EchoDebug("ready", #self.POINTS, "points")
+	end
 end
 
 --a step goes to a cell of the networks where MapGM links the two cells: a component crosses their border, or for a
@@ -202,248 +217,14 @@ function ControlAM:link(GROUND, i)
 	local near = self.ai.gridgm.NEIGHBOURS[i] ---@type integer[]
 	local list = {} ---@type integer[]
 	for _, j in ipairs(near) do
-		if self:isStep(GROUND, i, j) then
+		if GROUND.NETWORKS:Get(j) > 0 and self.ai.mapgm:Linked(GROUND.mtype, i, j) then
 			list[#list + 1] = j
 		end
 	end
 	GROUND.LINKS[i] = #list == #near and near or list
 end
 
-function ControlAM:isStep(GROUND, i, j)
-	return GROUND.NETWORKS:Get(j) > 0 and self.ai.mapgm:Linked(GROUND.mtype, i, j)
-end
-
--- the narrowness: the lines of the grid in 4 directions, and on each the runs of linked cells of a network, from side to side
-
---X and Z of a step, and the length of it. The diagonal ones have the JUMPS that cross them: which ones, and the Z of their key
-local AXES = {
-	{ dX = 1, dZ = 0, length = 1 },
-	{ dX = 0, dZ = 1, length = 1 },
-	{ dX = 1, dZ = 1, length = DIAGONAL / STRAIGHT, jumps = 2, keyZ = 0 },
-	{ dX = 1, dZ = -1, length = DIAGONAL / STRAIGHT, jumps = 1, keyZ = -1 },
-} ---@type table<integer, table>
-
---where every line of the 4 directions starts, in the order of AXES: of two lines as wide, a cell takes the first
-function ControlAM:lines()
-	local sideX, sideZ = self.ai.gridgm.gridSideX, self.ai.gridgm.gridSideZ
-	self.LINES = {} ---@type table[]
-	for Z = 1, sideZ do
-		self:addLine(1, 1, Z)
-	end
-	for X = 1, sideX do
-		self:addLine(2, X, 1)
-	end
-	for Z = 1, sideZ do
-		self:addLine(3, 1, Z)
-	end
-	for X = 2, sideX do
-		self:addLine(3, X, 1)
-	end
-	for Z = 1, sideZ do
-		self:addLine(4, 1, Z)
-	end
-	for X = 2, sideX do
-		self:addLine(4, X, sideZ)
-	end
-	self.run = {} ---@type integer[] the cells of the run that is looked at
-end
-
-function ControlAM:addLine(axis, X, Z)
-	self.LINES[#self.LINES + 1] = { axis = axis, X = X, Z = Z }
-end
-
-function ControlAM:measure(GROUND, LINE)
-	self:eachRun(GROUND, LINE, self.measureRun)
-end
-
-function ControlAM:sumFlow(GROUND, LINE)
-	self:eachRun(GROUND, LINE, self.sumRun)
-end
-
-function ControlAM:eachRun(GROUND, LINE, look) --look(self, GROUND, axis, n): the run is the first n cells of self.run
-	local grid, NETWORKS, run = self.ai.gridgm, GROUND.NETWORKS, self.run
-	local AXIS = AXES[LINE.axis]
-	local X, Z, n = LINE.X, LINE.Z, 0
-	while grid:IsCellInGrid(X, Z) do
-		local i = grid:GridToIndex(X, Z)
-		if n > 0 and not self:isSameRun(GROUND, run[n], i) then
-			look(self, GROUND, LINE.axis, n)
-			n = 0
-		end
-		if NETWORKS:Get(i) > 0 then
-			n = n + 1
-			run[n] = i
-		end
-		X, Z = X + AXIS.dX, Z + AXIS.dZ
-	end
-	if n > 0 then
-		look(self, GROUND, LINE.axis, n)
-	end
-end
-
---a run goes on from its cell i to the next one, j: j is of the same network and MapGM links the two. Without this a run would
---cross the ground of another component, as a plateau, and count it in its width
-function ControlAM:isSameRun(GROUND, i, j)
-	local NETWORKS = GROUND.NETWORKS
-	return NETWORKS:Get(j) == NETWORKS:Get(i) and self.ai.mapgm:Linked(GROUND.mtype, i, j)
-end
-
---the passable part of the cells of the run and of the two that close it
-function ControlAM:measureRun(GROUND, axis, n)
-	local run, AXIS, PASSABLE = self.run, AXES[axis], GROUND.PASSABLE
-	local width = self:passableAt(GROUND, run[1], -AXIS.dX, -AXIS.dZ)
-	width = width + self:passableAt(GROUND, run[n], AXIS.dX, AXIS.dZ)
-	for k = 1, n do
-		width = width + PASSABLE:Get(run[k])
-	end
-	width = width * AXIS.length
-	for k = 1, n do
-		local i = run[k]
-		if width < GROUND.WIDTH:Get(i) - EPSILON and self:isCrossed(GROUND, i, AXIS) then
-			GROUND.WIDTH:Set(i, width)
-			GROUND.LINE:Set(i, axis)
-		end
-	end
-end
-
-function ControlAM:passableAt(GROUND, i, dX, dZ) --the passable part of the cell so far from i, 0 out of the map
-	local grid = self.ai.gridgm
-	local X, Z = grid:IndexToGrid(i)
-	return grid:IsCellInGrid(X + dX, Z + dZ) and GROUND.PASSABLE:Get(grid:GridToIndex(X + dX, Z + dZ)) or 0
-end
-
---a path can cross the axis there: the ground goes on at both sides of it. Without this the corners would be the narrowest places
-function ControlAM:isCrossed(GROUND, i, AXIS)
-	return self:goesOn(GROUND, i, AXIS.dZ, -AXIS.dX) and self:goesOn(GROUND, i, -AXIS.dZ, AXIS.dX)
-end
-
-function ControlAM:goesOn(GROUND, i, dX, dZ) --to one of the 3 cells around i in that direction
-	if self:isOpen(GROUND, i, dX, dZ) then
-		return true
-	elseif dX == 0 or dZ == 0 then --the two diagonals at its sides
-		return self:isOpen(GROUND, i, dX + dZ, dZ + dX) or self:isOpen(GROUND, i, dX - dZ, dZ - dX)
-	end
-	return self:isOpen(GROUND, i, dX, 0) or self:isOpen(GROUND, i, 0, dZ)
-end
-
-function ControlAM:isOpen(GROUND, i, dX, dZ)
-	local X, Z = self.ai.gridgm:IndexToGrid(i)
-	return self:networkAt(GROUND, X + dX, Z + dZ) > 0
-end
-
---the paths that cross the run: in its cells, and for a diagonal run between two of them or between an end and the side
-function ControlAM:sumRun(GROUND, axis, n)
-	local run, AXIS, PASSAGE = self.run, AXES[axis], GROUND.PASSAGE
-	local sum = 0 ---@type number
-	for k = 1, n do
-		sum = sum + PASSAGE:Get(run[k])
-	end
-	if AXIS.jumps then
-		sum = sum + self:jumpsOf(AXIS, run[1], -1)
-		for k = 1, n do
-			sum = sum + self:jumpsOf(AXIS, run[k], 0)
-		end
-	end
-	for k = 1, n do
-		if GROUND.LINE:Get(run[k]) == axis then
-			GROUND.FLOW:Set(run[k], math.min(1, sum))
-		end
-	end
-end
-
-function ControlAM:jumpsOf(AXIS, i, back) --the ones between the cell i and the next of the run, or the one before with -1
-	local grid = self.ai.gridgm
-	local X, Z = grid:IndexToGrid(i)
-	X, Z = X + back * AXIS.dX, Z + back * AXIS.dZ + AXIS.keyZ
-	return grid:IsCellInGrid(X, Z) and self.JUMPS[AXIS.jumps]:Get(grid:GridToIndex(X, Z)) or 0
-end
-
--- the ways that open around a cell: the parts of the ring at FAN_REACH that are in its network, one after the other
-
-function ControlAM:ring() --the cells of the ring in a circle: GridGM:RingCells gives them row by row
-	self.RING = {} ---@type table<integer, table<integer, integer>> X and Z from its centre
-	local R = FAN_REACH
-	for n = -R, R - 1 do
-		self.RING[#self.RING + 1] = { n, -R }
-	end
-	for n = -R, R - 1 do
-		self.RING[#self.RING + 1] = { R, n }
-	end
-	for n = R, 1 - R, -1 do
-		self.RING[#self.RING + 1] = { n, R }
-	end
-	for n = R, 1 - R, -1 do
-		self.RING[#self.RING + 1] = { -R, n }
-	end
-end
-
-function ControlAM:countWays(GROUND, i)
-	local RING = self.RING
-	local X, Z = self.ai.gridgm:IndexToGrid(i)
-	local network = GROUND.NETWORKS:Get(i)
-	local LAST = RING[#RING]
-	local before = self:networkAt(GROUND, X + LAST[1], Z + LAST[2]) == network
-	local ways, open = 0, 0
-	for n = 1, #RING do
-		local now = self:networkAt(GROUND, X + RING[n][1], Z + RING[n][2]) == network
-		ways = ways + (now and not before and 1 or 0)
-		open = open + (now and 1 or 0)
-		before = now
-	end
-	GROUND.WAYS:Set(i, open == #RING and 1 or ways)
-end
-
-function ControlAM:networkAt(GROUND, X, Z) --0 out of the networks and out of the map
-	local grid = self.ai.gridgm
-	return grid:IsCellInGrid(X, Z) and GROUND.NETWORKS:Get(grid:GridToIndex(X, Z)) or 0
-end
-
--- the heights and the resources, the same for every mtype
-
-function ControlAM:heights()
-	self.HEIGHT = self.ai.gridgm:NewDense()
-	self.highest = math.huge ---@type number elmos over the average around, of the cell with more; never 0
-	self.tallest = 0 ---@type number the same, of the cells looked at
-	self.area = {} ---@type integer[] the cells around one
-	self.REACHED = {} ---@type table<string, table<integer, boolean?>> mtype -> the networks with a start in them
-end
-
-function ControlAM:height(_, i)
-	if self.ai.mapgm.BUILDABLE:Get(i) == 0 or not self:builderArrives(i) then
-		return
-	end
-	local over = self:groundAt(i) - self:groundAround(i)
-	self.HEIGHT:Set(i, math.max(0, over))
-	self.tallest = math.max(self.tallest, over)
-end
-
-function ControlAM:endHeights()
-	self.highest = math.max(1, self.tallest)
-end
-
-function ControlAM:groundAt(i) --the middle height of a cell, the water counts as ground
-	local TERRAIN = self.ai.mapgm.TERRAIN ---@type any
-	return (math.max(0, TERRAIN.LOWEST:Get(i)) + math.max(0, TERRAIN.HIGHEST:Get(i))) / 2
-end
-
-function ControlAM:groundAround(i)
-	local grid, cells = self.ai.gridgm, self.area
-	local X, Z = grid:IndexToGrid(i)
-	local sum, count = 0, grid:AreaCells(X, Z, HEIGHT_REACH, cells) ---@type number, integer
-	for n = 1, count do
-		sum = sum + self:groundAt(cells[n])
-	end
-	return sum / count
-end
-
-function ControlAM:builderArrives(i) --from some start
-	for _, mtype in ipairs(LAND_BUILDERS) do
-		if self.REACHED[mtype][self.GROUNDS[mtype].NETWORKS:Get(i)] then
-			return true
-		end
-	end
-	return false
-end
+-- the resources
 
 function ControlAM:resources() --a geo counts as the average of the metal spots
 	local mapgm = self.ai.mapgm
@@ -464,231 +245,71 @@ function ControlAM:resources() --a geo counts as the average of the metal spots
 	self.richest = most > 0 and most or 1
 end
 
--- what is done in turns, a job after the other: for every item of LIST, some in a turn
-
-function ControlAM:jobs()
-	self.ready = false ---@type boolean the scores that never change are made
-	self.JOBS = {} ---@type table<integer, table>
-	self.job, self.done = 1, 0 ---@type integer, number the one that is made, and the items made of it
-	local ONCE = { 1 }
-	self:addJob("startCells", nil, ONCE, 1)
-	self:addJob("height", nil, self:allCells(), SIZES.height)
-	self:addJob("endHeights", nil, ONCE, 1)
-	for _, mtype in ipairs(MTYPES) do
-		local GROUND = self.GROUNDS[mtype]
-		self:addJob("link", GROUND, GROUND.CELLS, SIZES.link)
-		self:addJob("measure", GROUND, self.LINES, SIZES.measure)
-		self:addJob("countWays", GROUND, GROUND.CELLS, SIZES.countWays)
-		self:addJob("findSources", GROUND, ONCE, 1)
-		self:addJob("countPaths", GROUND, GROUND.SOURCES, math.ceil(SIZES.paths / math.max(1, #GROUND.CELLS)))
-		self:addJob("divide", GROUND, ONCE, 1)
-		self:addJob("sumFlow", GROUND, self.LINES, SIZES.measure)
-		self:addJob("chokes", GROUND, ONCE, 1)
-	end
-end
-
-function ControlAM:addJob(name, GROUND, LIST, size)
-	self.JOBS[#self.JOBS + 1] = { name = name, GROUND = GROUND, LIST = LIST, size = size }
-end
-
-function ControlAM:allCells()
-	local list = {} ---@type integer[]
-	for i = 1, self.ai.gridgm.gridArea do
-		list[i] = i
-	end
-	return list
-end
-
-function ControlAM:nextJob()
-	local JOB = self.JOBS[self.job]
-	local method = self[JOB.name] --[[@as function]]
-	local last = math.min(self.done + JOB.size, #JOB.LIST)
-	for n = self.done + 1, last do
-		method(self, JOB.GROUND, JOB.LIST[n])
-	end
-	self.done = last
-	if last < #JOB.LIST then
-		return
-	end
-	self.job, self.done = self.job + 1, 0
-	if self.job > #self.JOBS then
-		self.ready = true
-		self.JOBS, self.LINES = {}, nil
-		self:EchoDebug("ready", #self.POINTS, "points")
-	end
-end
-
--- the sources of the paths
-
-function ControlAM:startCells() --of every team: no more than what a player sees before the game
-	self.STARTS = {} ---@type integer[]
-	for _, teamId in ipairs(Spring.GetTeamList() or {}) do
-		if teamId ~= Spring.GetGaiaTeamID() then
-			self.STARTS[#self.STARTS + 1] = self.ai.ecoam:StartOf(teamId)
-		end
-	end
-	for _, mtype in ipairs(LAND_BUILDERS) do
-		local NUMBERS = {} ---@type table<integer, boolean?>
-		for _, i in ipairs(self.STARTS) do
-			local n = self.GROUNDS[mtype].NETWORKS:Get(i)
-			NUMBERS[n] = n > 0 or nil
-		end
-		self.REACHED[mtype] = NUMBERS
-	end
-end
-
-function ControlAM:findSources(GROUND)
-	for _, JUMPS in ipairs(self.JUMPS) do
-		JUMPS:Clear()
-	end
-	for _, i in ipairs(self.STARTS) do
-		self:addSource(GROUND, i)
-	end
-	for _, POINT in ipairs(self.POINTS) do
-		if POINT.kind ~= "choke" then
-			self:addSource(GROUND, self:closestCell(POINT.CELLS, POINT.POS, GROUND.NETWORKS))
-		end
-	end
-end
-
-function ControlAM:addSource(GROUND, i) --once, if it is in a network
-	if i and GROUND.NETWORKS:Get(i) > 0 and not GROUND.IS_SOURCE[i] then
-		GROUND.IS_SOURCE[i] = true
-		GROUND.SOURCES[#GROUND.SOURCES + 1] = i
-	end
-end
-
--- the visits of a ground: the shortest paths from some cells to all the others, with PathGM:Dijkstra. The steps of a visit
--- that counts the diagonals as the straight ones would give paths in zigzag, as long as the straight one
-
-function ControlAM:visits()
-	self.JUMPS = { self.ai.gridgm:NewDense(), self.ai.gridgm:NewDense() } ---@type table<integer, any> the paths of the diagonal steps, by their direction, of a ground
-	self.SINGLE = {} ---@type integer[] the source of the visit of countPaths
-	self.THROUGH = {} ---@type table<integer, integer> index -> the paths of this visit that go on from here
-	for i = 1, self.ai.gridgm.gridArea do
-		self.THROUGH[i] = 0
-	end
-end
-
---the paths from a source to all the others: from the farthest cell back, each gives to the one before the paths that end
---there or go on from there. A path crosses the cells between its ends
-function ControlAM:countPaths(GROUND, source)
-	local pathgm = self.ai.pathgm
-	self.SINGLE[1] = source
-	local n = pathgm:Dijkstra(GROUND.LINKS, self.SINGLE)
-	local order, FROM, THROUGH = pathgm.ORDER, pathgm.FROM, self.THROUGH
-	local PASSAGE, IS_SOURCE = GROUND.PASSAGE.VALUES, GROUND.IS_SOURCE
-	for k = n, 2, -1 do
-		local i = order[k]
-		local through, from = THROUGH[i], FROM[i]
-		local paths = through + (IS_SOURCE[i] and 1 or 0)
-		PASSAGE[i] = PASSAGE[i] + through
-		THROUGH[from] = THROUGH[from] + paths
-		THROUGH[i] = 0
-		if paths > 0 then
-			self:addJump(i, from, paths)
-		end
-	end
-	GROUND.paths = GROUND.paths + THROUGH[source]
-	THROUGH[source] = 0
-end
-
-function ControlAM:addJump(i, j, paths) --if the step between them is diagonal; the key is the cell with the lowest X and Z
-	local X, Z = self.ai.gridgm:IndexToGrid(i)
-	local nextX, nextZ = self.ai.gridgm:IndexToGrid(j)
-	if X ~= nextX and Z ~= nextZ then
-		local JUMPS = self.JUMPS[(X < nextX) == (Z < nextZ) and 1 or 2]
-		JUMPS:Add(self.ai.gridgm:GridToIndex(math.min(X, nextX), math.min(Z, nextZ)), paths)
-	end
-end
-
-function ControlAM:divide(GROUND) --by the paths
-	local paths = math.max(1, GROUND.paths)
-	for _, i in ipairs(GROUND.CELLS) do
-		GROUND.PASSAGE:Set(i, GROUND.PASSAGE:Get(i) / paths)
-	end
-	for _, JUMPS in ipairs(self.JUMPS) do
-		for i = 1, self.ai.gridgm.gridArea do
-			JUMPS:Set(i, JUMPS:Get(i) / paths)
-		end
-	end
-end
-
--- the chokes
-
-function ControlAM:chokes(GROUND)
-	GROUND.ready = true --all but these
-	for _, POINT in ipairs(self.POINTS) do
-		self:scorePoint(GROUND, POINT)
-	end
-	for _, i in ipairs(self:chokeCells(GROUND)) do
-		if self:isFarFromChokes(GROUND, i) then
-			GROUND.CHOKES[#GROUND.CHOKES + 1] = self:newChoke(GROUND, i)
-		end
-	end
-	GROUND.LINE = nil --only the flow and the cells of the chokes read it
-	self:EchoDebug(GROUND.mtype, "sources", #GROUND.SOURCES, "paths", GROUND.paths, "chokes", #GROUND.CHOKES)
-end
-
-function ControlAM:chokeCells(GROUND) --a new list of the cells that can be a choke, the best first; of two as good, the one with more paths
-	local list, VALUES, PASSAGE = {}, {}, GROUND.PASSAGE
-	for _, i in ipairs(GROUND.CELLS) do
-		VALUES[i] = GROUND.FLOW:Get(i) / math.max(1, GROUND.WIDTH:Get(i))
-		if VALUES[i] >= LEAST_CHOKE and GROUND.WIDTH:Get(i) <= MOST_WIDTH then
-			list[#list + 1] = i
-		end
-	end
-	table.sort(list, function(i, j)
-		if VALUES[i] ~= VALUES[j] then
-			return VALUES[i] > VALUES[j]
-		elseif PASSAGE:Get(i) ~= PASSAGE:Get(j) then
-			return PASSAGE:Get(i) > PASSAGE:Get(j)
-		end
-		return i < j
-	end)
-	return list
-end
-
---it is the best of its network as far as it is wide: the others there are of the same passage
-function ControlAM:isFarFromChokes(GROUND, i)
-	local grid = self.ai.gridgm
-	local X, Z = grid:IndexToGrid(i)
-	for _, POINT in ipairs(GROUND.CHOKES) do
-		local otherX, otherZ = grid:IndexToGrid(POINT.INDEX)
-		local distance = math.max(math.abs(X - otherX), math.abs(Z - otherZ))
-		local reach = math.max(CHOKE_REACH, POINT.width, GROUND.WIDTH:Get(i))
-		if distance <= reach and GROUND.NETWORKS:Get(i) == GROUND.NETWORKS:Get(POINT.ORIGIN) then
-			return false
-		end
-	end
-	return true
-end
-
 -- the points
+
+local NONE = {} ---@type table[]
 
 function ControlAM:points()
 	self.POINTS = {} ---@type table[]
 	local mapgm = self.ai.mapgm
 	for _, GROUP in ipairs(mapgm.SPOT_GROUPS) do
 		if GROUP.metal > 0 then --the ones of geos only are with the geos
-			local POINT = self:newPoint("group", GROUP.POS, GROUP.CELLS, GROUP.SPOTS, SPOT_BUILDER)
+			local POINT = self:newPoint("group", GROUP.POS, GROUP.CELLS, GROUP.SPOTS)
 			POINT.GROUP = GROUP
 		end
 	end
 	for _, spot in ipairs(mapgm.GEOS) do
 		local i = self.ai.gridgm:PosToIndex(spot)
 		if i then
-			self:newPoint("geo", spot, { i }, { spot }, SPOT_BUILDER)
+			self:newPoint("geo", spot, { i }, { spot })
+		end
+	end
+	self:chokes()
+end
+
+function ControlAM:chokes() --of ZonesGM, between two zones of the land: the ones of the sea are for later
+	local zonesgm = self.ai.zonesgm
+	local LAND = {} ---@type table[]
+	local narrowest = math.huge ---@type number
+	for _, CHOKE in ipairs(zonesgm and zonesgm:Chokes() or NONE) do
+		local ZONE = zonesgm:Zone(CHOKE.a)
+		if ZONE and ZONE.kind == "land" then
+			LAND[#LAND + 1] = CHOKE
+			narrowest = math.min(narrowest, CHOKE.width)
+		end
+	end
+	for _, CHOKE in ipairs(LAND) do
+		local POS = { x = CHOKE.x, z = CHOKE.z }
+		local CELLS = self:cellsOn(CHOKE.x1, CHOKE.z1, POS.x, POS.z, {})
+		self:cellsOn(POS.x, POS.z, CHOKE.x2, CHOKE.z2, CELLS)
+		if #CELLS > 0 then
+			local POINT = self:newPoint("choke", POS, CELLS, NONE)
+			POINT.width = CHOKE.width
+			POINT.ZONES = { CHOKE.a, CHOKE.b }
+			POINT.value = narrowest / CHOKE.width --a narrower passage is closed with fewer towers
 		end
 	end
 end
 
-function ControlAM:newPoint(kind, POS, CELLS, SPOTS, mtype)
+--the cells that the segment from x1, z1 to x2, z2 crosses, in order, added to CELLS if they are not its last one
+function ControlAM:cellsOn(x1, z1, x2, z2, CELLS)
+	local grid = self.ai.gridgm
+	local steps = math.max(1, math.ceil(math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2) / (grid.gridSize / 4)))
+	for n = 0, steps do
+		local i = grid:RawPosToIndex(x1 + (x2 - x1) * n / steps, z1 + (z2 - z1) * n / steps)
+		if i and i ~= CELLS[#CELLS] then
+			CELLS[#CELLS + 1] = i
+		end
+	end
+	return CELLS
+end
+
+function ControlAM:newPoint(kind, POS, CELLS, SPOTS)
 	local POINT = { kind = kind, POS = POS, CELLS = CELLS, SPOTS = SPOTS } ---@type table
-	POINT.INDEX = self:closestCell(CELLS, POS) --the cell closest to POS
-	POINT.ENTRY = {} --mtype -> the cell of its scores
-	POINT.SCORES = {} --mtype -> name of the score -> the score
-	POINT.UNIT = self.ai.armygm.UNITS[self.ai.mapgm.EXAMPLES[mtype]] --the one that is threatened there
+	POINT.INDEX = self:closestCell(CELLS, POS)
+	POINT.ENTRY = {}
+	POINT.SCORES = {}
+	POINT.UNIT = self.ai.armygm.UNITS[self.ai.mapgm.EXAMPLES[BUILDER]] --the one that is threatened there
 	POINT.territory = "neutral"
 	POINT.threat = 0
 	POINT.COUNT = { free = 0, ours = 0, ally = 0, enemy = 0 }
@@ -696,55 +317,11 @@ function ControlAM:newPoint(kind, POS, CELLS, SPOTS, mtype)
 	return POINT
 end
 
-function ControlAM:newChoke(GROUND, i) --in the middle of the cells from side to side
-	local CELLS = self:across(GROUND, i)
-	local middle = CELLS[math.ceil(#CELLS / 2)]
-	local POINT = self:newPoint("choke", self.ai.gridgm.CELLS[middle].POS, CELLS, NONE, GROUND.mtype)
-	POINT.mtype = GROUND.mtype
-	POINT.ORIGIN = i --the cell that it comes from
-	POINT.width = GROUND.WIDTH:Get(i)
-	POINT.value = GROUND.FLOW:Get(i) / math.max(1, POINT.width)
-	self:scorePoint(GROUND, POINT, i)
-	return POINT
-end
-
-function ControlAM:across(GROUND, i) --a new list of the cells of the run of its narrowest line, in a row
-	local AXIS = AXES[GROUND.LINE:Get(i)]
-	local first, list = i, {}
-	repeat
-		i, first = first, self:nextOfRun(GROUND, first, -AXIS.dX, -AXIS.dZ)
-	until not first
-	while i do
-		list[#list + 1] = i
-		i = self:nextOfRun(GROUND, i, AXIS.dX, AXIS.dZ)
-	end
-	return list
-end
-
-function ControlAM:nextOfRun(GROUND, i, dX, dZ) --the cell so far from i, if the run goes on there
-	local grid = self.ai.gridgm
-	local X, Z = grid:IndexToGrid(i)
-	if not grid:IsCellInGrid(X + dX, Z + dZ) then
-		return
-	end
-	local j = grid:GridToIndex(X + dX, Z + dZ)
-	return self:isSameRun(GROUND, i, j) and j or nil
-end
-
-function ControlAM:scorePoint(GROUND, POINT, i) --the scores for a mtype, in the cell i or in the one closest to the middle
-	local mtype = GROUND.mtype
-	if POINT.mtype and POINT.mtype ~= mtype then
-		return
-	end
-	i = i or self:closestCell(POINT.CELLS, POINT.POS, GROUND.NETWORKS)
-	if not i then
-		return
-	end
-	POINT.ENTRY[mtype] = i
-	POINT.SCORES[mtype] = {}
-	for _, name in ipairs(SCORES) do
-		local method = self[METHODS[name]] --[[@as function]]
-		POINT.SCORES[mtype][name] = method(self, i, mtype)
+function ControlAM:enterPoint(GROUND, POINT) --its cell for the mtype of the ground: the one closest to POS in its networks
+	local i = self:closestCell(POINT.CELLS, POINT.POS, GROUND.NETWORKS)
+	if i then
+		POINT.ENTRY[GROUND.mtype] = i
+		POINT.SCORES[GROUND.mtype] = { position = self:Position(i, GROUND.mtype) }
 	end
 end
 
@@ -787,7 +364,7 @@ function ControlAM:lookCells(POINT) --the territory, contested if some cells are
 	local ours, enemy, threat = false, false, 0
 	for _, i in ipairs(POINT.CELLS) do
 		local class = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-		local territory = self.ai.territoryam:TerritoryAt(class, i)
+		local territory = self:TerritoryAt(class, i)
 		ours = ours or territory == "ours" or territory == "contested"
 		enemy = enemy or territory == "enemy" or territory == "contested"
 		threat = math.max(threat, self.ai.threatam:ThreatFor(UNIT, i))
@@ -802,6 +379,7 @@ function ControlAM:bases()
 	self.BASES = { OURS = {}, ENEMY = {} } ---@type table<string, integer[]>
 	self.LOOKED = {} ---@type integer[] the cells of the last look
 	self.ENTRIES = {} ---@type integer[] the cells of the networks where the visit starts
+	self.area = {} ---@type integer[] the cells around a base
 	self.SIDES = {} ---@type table[]
 	for _, mtype in ipairs(MTYPES) do
 		self.SIDES[#self.SIDES + 1] = { GROUND = self.GROUNDS[mtype], name = "OURS", stale = false }
@@ -863,6 +441,7 @@ function ControlAM:nextDistances()
 	end
 end
 
+--the shortest paths from the bases to every cell, with PathGM:Dijkstra: a diagonal step is longer than a straight one
 function ControlAM:makeDistances(GROUND, name)
 	clear(self.ENTRIES)
 	for _, i in ipairs(self.BASES[name]) do
@@ -896,24 +475,34 @@ end
 -- debug drawing
 
 local COLOURS = Toolbox.COLOURS
+local STATE_COLOURS = { "whiteGlass", "greenGlass", "redGlass", "yellowGlass" } ---@type string[] by the code
 local KIND_COLOURS = { group = "white", geo = "yellow", choke = "red" } ---@type table<string, string>
 
-function ControlAM:DrawDebug() --the passage of drawMtype, and the points with their state
+function ControlAM:DrawDebug() --the layers that are on
 	if not DebugGM.Clear(self) then
 		return
 	end
-	local mtype = self.drawMtype
-	for i = 1, self.ai.gridgm.gridArea do
-		local passage = self:Passage(i, mtype)
-		if passage > 0 then
-			local label = string.format("%.2f n%.2f w%d", passage, self:Narrowness(i, mtype), self:Ways(i, mtype))
-			self.ai.gridgm:DrawCell(self.map, i, COLOURS.aquaGlass, label, CHANNEL)
-		end
+	if self.DRAW_LAYERS.territory then
+		self:drawTerritory()
 	end
+	if self.DRAW_LAYERS.points then
+		self:drawPoints()
+	end
+end
+
+function ControlAM:drawTerritory() --of the class drawLayer: a colour for every state, the label only off neutral
+	local STATE = self.STATE[self.drawLayer]
+	for i = 1, self.ai.gridgm.gridArea do
+		local code = STATE:Get(i)
+		local label = code ~= NEUTRAL and self.drawLayer .. " " .. STATES[code] or nil
+		self.ai.gridgm:DrawCell(self.map, i, COLOURS[STATE_COLOURS[code]], label, CHANNEL)
+	end
+end
+
+function ControlAM:drawPoints() --with their state, and the width of a choke
 	for _, POINT in ipairs(self.POINTS) do
-		if not POINT.mtype or POINT.mtype == mtype then
-			local label = string.format("%s %s threat %d", POINT.kind, POINT.territory, POINT.threat)
-			self.map:DrawPoint(POINT.POS, COLOURS[KIND_COLOURS[POINT.kind]], label, CHANNEL)
-		end
+		local kind = POINT.width and string.format("choke %d", POINT.width) or POINT.kind
+		local label = string.format("%s %s threat %d", kind, POINT.territory, POINT.threat)
+		self.map:DrawPoint(POINT.POS, COLOURS[KIND_COLOURS[POINT.kind]], label, CHANNEL)
 	end
 end

@@ -91,7 +91,7 @@ describe("SGO ThreatAM", function()
 			assert.same({ 0, 0, 1080, 180 }, at(threatam.THREAT_STATIC, LAND))
 		end)
 
-		it("tells TerritoryAM the cells that come to or go back to 0, by layer, and only those", function()
+		it("tells ControlAM the cells that come to or go back to 0, by layer, and only those", function()
 			local function sorted(list)
 				table.sort(list)
 				return list

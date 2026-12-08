@@ -996,7 +996,7 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 		end
 	end
 	local _, owner = self.ai.ecoam:CellRole(i)
-	if owner and owner ~= self.teamId or self.ai.territoryam:IsHostile("G", i) then
+	if owner and owner ~= self.teamId or self.ai.controlam:IsHostile("G", i) then
 		return false
 	elseif self.ai.threatam:ThreatFor(UNIT, i) > 0 then
 		return false
