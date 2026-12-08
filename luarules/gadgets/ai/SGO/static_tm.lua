@@ -99,6 +99,8 @@ function StaticTM:initDefence()
 	self.TARGET = { kind = "", POINT = nil, x = 0, z = 0, i = 0, layer = "G", seen = 0, least = 0, score = 0 } ---@type table
 	self.TARGET.VALUES, self.TARGET.RESULTS = {}, {}
 	self.BARE = { VALUES = {}, RESULTS = {}, score = 0 } ---@type table as TARGET: the best choke with no tower
+	--as TARGET: the best point on the ground in zone (NEXT of TacticTM at its last look), for its first tower
+	self.ZONE_TARGET = { VALUES = {}, RESULTS = {}, score = 0, zone = 0 } ---@type table
 	self.CANDIDATE = { VALUES = {}, RESULTS = {} } ---@type table the point that is looked at
 	self.hasTarget = false ---@type boolean
 	self.need = 0 ---@type number of Need, at the last look
@@ -277,6 +279,7 @@ function StaticTM:lookDefence()
 		return
 	end
 	self.hasTarget, self.need, self.TARGET.score, self.BARE.score = false, 0, 0, 0
+	self.ZONE_TARGET.score, self.ZONE_TARGET.zone = 0, self.ai.tactictm.nextZone or 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	self.baseX, self.baseZ, self.heldCount = baseX, baseZ, 0
 	local FACTION = self.ai.builderstm.FACTION
@@ -466,11 +469,23 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 			if kind == "choke" and layer == "G" and not C.second and score > self.BARE.score then
 				self:keepTarget(self.BARE, kind, POINT, x, z, i, layer, seen)
 			end
+			if layer == "G" and score > self.ZONE_TARGET.score and self:inZone(POINT, x, z, self.ZONE_TARGET.zone) then
+				self:keepTarget(self.ZONE_TARGET, kind, POINT, x, z, i, layer, seen)
+			end
 			if self.drawDebug then
 				self:drawn(kind, x, z, layer, score, spots)
 			end
 		end
 	end
+end
+
+function StaticTM:inZone(POINT, x, z, zone) --the point is in the zone, or a choke of it; never in zone 0
+	if zone == 0 then
+		return false
+	elseif POINT and POINT.ZONES then
+		return POINT.ZONES[1] == zone or POINT.ZONES[2] == zone
+	end
+	return self.ai.tactictm:ZoneOf(x, z) == zone
 end
 
 function StaticTM:addHeld(POINT, x, z, i, threat, position)
@@ -506,6 +521,42 @@ end
 function StaticTM:Failed(TARGET) --no tower could be placed for the point: it is left out until retry
 	self.FAILED_POINTS[TARGET.POINT or "base"] = true
 	self:Taken()
+end
+
+--x, z of the point with the best score on the ground in the zone, if it is NEXT (TacticTM): for its first tower. nil if
+--none
+function StaticTM:ZoneTarget(zone)
+	self:lookDefence()
+	local TARGET = self.ZONE_TARGET
+	if TARGET.zone == zone and TARGET.score > 0 then
+		return TARGET.x, TARGET.z
+	end
+end
+
+--the land chokes of the zone to a zone that is not ours (TacticTM:OurZones) with no cover of the land, of ours or of an
+--ally (CoverAM), on the cell of their neck
+function StaticTM:OpenChokes(zone)
+	local zonesgm = self.ai.zonesgm
+	if not zonesgm then
+		return 0
+	end
+	local OURS = self.ai.tactictm:OurZones()
+	local COVER, CHOKES, count = self.ai.coveram.COVER.G, zonesgm:Chokes(), 0 ---@type table, table, integer
+	local grid = self.ai.gridgm
+	for _, NEIGHBOUR in ipairs(zonesgm:Neighbours(zone)) do
+		if not OURS[NEIGHBOUR.zone] then
+			local CHOKE = CHOKES[NEIGHBOUR.choke] ---@type table
+			local i = grid:RawPosToIndex(CHOKE.x, CHOKE.z)
+			if not i or COVER:Get(i) <= 0 then
+				count = count + 1
+			end
+		end
+	end
+	return count
+end
+
+function StaticTM:Closed(zone) --every choke of the land of the zone to a zone not ours is covered (OpenChokes)
+	return self:OpenChokes(zone) == 0
 end
 
 function StaticTM:Dropped() --a builder gave up a tower it had not started (BuildersTM): its point is bare again
