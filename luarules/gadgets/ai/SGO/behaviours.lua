@@ -6,23 +6,32 @@ shard_include("faction_lists")
 shard_include("toolbox")
 
 -- the behaviours of a unit, by unit name: BuildersB on the commanders of every side and on the builders of the labs that
--- they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB on their nano turrets
+-- they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB on their nano turrets. The
+-- same on the advanced labs that those builders build but the ones of planes, and on their builders
 local BEHAVIOURS = {} ---@type table<string, table[]>
+
+local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of level 2 or more if advanced, and their builders
+	for _, name in ipairs(BUILDER and BUILDER.BUILDS or {}) do
+		local LAB = ai.armygm.UNITS[name]
+		local level = LAB and (LAB.techLevel or 1) >= 2
+		if LAB and LAB.isFactory and level == advanced and not Toolbox.MakesAir(LAB, ai.armygm.UNITS) then
+			BEHAVIOURS[name] = { LabsB }
+			for _, defId in ipairs(ai.lotsgm:Candidates(LAB.defId, "builder") or {}) do
+				BEHAVIOURS[ai.armygm.DEFS[defId].name] = { BuildersB }
+				if not advanced then
+					addLabs(ai.armygm.DEFS[defId], true)
+				end
+			end
+		end
+	end
+end
+
 for _, FACTION in pairs(FactionLists) do
 	BEHAVIOURS[FACTION.commander] = { BuildersB }
 	BEHAVIOURS[FACTION.builder] = { BuildersB }
 	BEHAVIOURS[FACTION.lab] = { LabsB }
 	BEHAVIOURS[FACTION.nano] = { NanosB }
-	local COMMANDER = ai.armygm.UNITS[FACTION.commander]
-	for _, name in ipairs(COMMANDER and COMMANDER.BUILDS or {}) do
-		local LAB = ai.armygm.UNITS[name]
-		if LAB and LAB.isFactory and not Toolbox.MakesAir(LAB, ai.armygm.UNITS) then
-			BEHAVIOURS[name] = { LabsB }
-			for _, defId in ipairs(ai.lotsgm:Candidates(LAB.defId, "builder") or {}) do
-				BEHAVIOURS[ai.armygm.DEFS[defId].name] = { BuildersB }
-			end
-		end
-	end
+	addLabs(ai.armygm.UNITS[FACTION.commander], false)
 end
 
 --AttackB on the mobile units that fight: the scouts and the army of LotsGM

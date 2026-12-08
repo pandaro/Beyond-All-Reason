@@ -92,7 +92,7 @@ local OPTIONS = {
 		pending = 1,
 		CONSIDERATIONS = { --STAI _mstor_ without the energy (the user): M.full > 0.75 and M.income > 20, one
 			{ input = "metalLevel", curve = "linear", from = 0.7, to = 0.8 },
-			{ input = "metalIncome", curve = "soft", from = 15, to = 25 },
+			{ input = "metalIncome", curve = "soft", from = 12, to = 18 }, --DSD (T57b): 8-25 by minute 10
 			{ input = "mstorages", curve = "inverse", from = MSTORAGE_MOST - 1, to = MSTORAGE_MOST },
 		},
 	},
@@ -104,7 +104,7 @@ local OPTIONS = {
 		CONSIDERATIONS = { --STAI _convs_: E.income > E.usage * 1.25 and E.full > 0.9 and E.income > 600
 			{ input = "energyFlow", curve = "linear", from = 1.15, to = 1.35 },
 			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
-			{ input = "energyIncome", curve = "soft", from = 500, to = 700 },
+			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
 			--the user: no converter that turns more than 80% of the energy made
 			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
@@ -168,6 +168,65 @@ local OPTIONS = {
 		pending = 1,
 		CONSIDERATIONS = { --the user: another T1 lab only when no lab of ours reaches the targets (tactic_labs.lua)
 			{ input = "newLab", curve = "linear", from = 0, to = 1 },
+		},
+	},
+	{
+		name = "lab:t2",
+		family = "build",
+		job = "t2lab",
+		pending = 1,
+		CONSIDERATIONS = { --the user: on events, the metal in excess that lasts and the incomes over thresholds (STAI
+			--labshst.lua: E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
+			{ input = "t2Labs", curve = "inverse", from = 0, to = 1 }, --one advanced lab, once for now
+			{
+				any = { --the metal stays high in the storage, or more is made than spent
+					{ input = "metalHeld", curve = "linear", from = 0.4, to = 0.7 },
+					{ input = "metalSurplus", curve = "linear", from = 1.1, to = 1.4 },
+				},
+			},
+			{ input = "metalIncome", curve = "soft", from = 12, to = 18 }, --DSD (T57b): 8-25 by minute 10
+			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
+			--the user: no T2 when the base is about to fall, the threat on it over our force; a bit behind but safe, T2
+			{ input = "baseDanger", curve = "inverse", from = 1, to = 1.5 },
+		},
+	},
+	{
+		name = "mex2",
+		family = "build",
+		job = "mex2",
+		pending = 2,
+		CONSIDERATIONS = { --the advanced builders put advanced extractors on ours, the closest and safest first
+			{ input = "upgrades", curve = "linear", from = 0, to = 2 },
+			{ input = "energyLevel", curve = "linear", from = 0.1, to = 0.3, floor = 0.4 },
+		},
+	},
+	{
+		name = "fusion",
+		family = "build",
+		job = "fusion",
+		pending = 1,
+		CONSIDERATIONS = { --STAI _fus_: E.income < E.usage * 1.25 or E.full < 0.5; the user: under the use or under 25%
+			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
+			{
+				any = {
+					{ input = "energyFlow", curve = "inverse", from = 0.95, to = 1.1 },
+					{ input = "energyLevel", curve = "inverse", from = 0.2, to = 0.3 },
+				},
+			},
+			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
+		},
+	},
+	{
+		name = "aconverter",
+		family = "build",
+		job = "aconverter",
+		pending = 1,
+		CONSIDERATIONS = { --the rule of the converters of level 1, on the converters of both levels
+			{ input = "t2Builders", curve = "linear", from = 0, to = 1 },
+			{ input = "energyFlow", curve = "linear", from = 1.15, to = 1.35 },
+			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
+			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
+			{ input = "aconverted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
 	},
 	{
@@ -251,6 +310,10 @@ local PROFILES = {
 			radar = 0.5,
 			defence = 1,
 			lab = 1,
+			["lab:t2"] = 1,
+			mex2 = 0.9,
+			fusion = 1,
+			aconverter = 0.6,
 			["batch:builder"] = 1,
 			["batch:army"] = 1,
 			["batch:scout"] = 1,
@@ -265,8 +328,8 @@ local PROFILES = {
 --(or of the lab that asks: labBuilders)
 ---@type table<string, boolean>
 local GROUP_INPUTS = { armyForce = true, attackRatio = true, defendRatio = true, labBuilders = true }
---the inputs in the order they are worked out: defendRatio reads baseThreat, storagesLeft storages, energyAhead the window
---that armyShare moves, the quotas the shares
+--the inputs in the order they are worked out: defendRatio and baseDanger read baseThreat, storagesLeft storages,
+--energyAhead the window that armyShare moves, the quotas the shares
 local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
@@ -280,6 +343,7 @@ local INPUT_ORDER = {
 	"storagesLeft",
 	"mstorages",
 	"converted",
+	"aconverted",
 	"nanos",
 	"defences",
 	"builders",
@@ -297,6 +361,12 @@ local INPUT_ORDER = {
 	"labBuilders",
 	"newLab",
 	"baseThreat",
+	"baseDanger",
+	"t2Labs",
+	"t2Builders",
+	"metalHeld",
+	"metalSurplus",
+	"upgrades",
 	"armyForce",
 	"attackRatio",
 	"defendRatio",
@@ -413,6 +483,7 @@ function TacticTM:Init()
 	self:initOpening()
 	self:initLabs()
 	self:initZones()
+	self:initT2()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -1039,17 +1110,6 @@ function INPUTS.mstorages(self)
 	return countOf(self, "mstorage")
 end
 
---the part of the energy income that the converters turn into metal, with one more; huge without income
-function INPUTS.converted(self)
-	local defID = self.ai.builderstm.DEFS.converter
-	local UNIT = defID and self.ai.armygm.DEFS[defID]
-	local income = self.ai.economytm:Now("energy", "income")
-	if not UNIT or income <= 0 then
-		return math.huge
-	end
-	return (self.ai.buildingstm:CountOf(defID) + 1) * (UNIT.energyConv or 0) / income
-end
-
 function INPUTS.nanos(self)
 	return countOf(self, "nano")
 end
@@ -1256,6 +1316,7 @@ function TacticTM:UnitCreated(unit, unitDefId, teamId)
 	end
 	local unitID = unit:ID()
 	self:zoneCreated(UNIT)
+	self:t2Created(unitDefId)
 	if (UNIT.radarDistance or 0) >= RADAR_LEAST then
 		self.RADARS[unitID] = UNIT.radarDistance
 	end
@@ -1266,6 +1327,7 @@ function TacticTM:UnitDead(unit)
 	self.RADARS[unitID] = nil
 	self.OUT_OF_SHARE[unitID] = nil
 	self:zoneDead(unitID)
+	self:t2Dead(unitID)
 end
 
 --the metal and the energy of a unit of ours finished, in the window of the shares; the tower and the radar of the base
@@ -1277,6 +1339,7 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile then
 		self:zoneBuilt(unit:ID(), UNIT)
+		self:t2Built(unitDefId)
 	end
 	local metal = UNIT and UNIT.metalCost or 0
 	if metal <= 0 then
@@ -1464,3 +1527,4 @@ end
 
 shard_include("tactic_labs")
 shard_include("tactic_zones")
+shard_include("tactic_t2")
