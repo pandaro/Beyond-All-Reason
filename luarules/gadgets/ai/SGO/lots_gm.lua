@@ -76,11 +76,21 @@ function LotsGM:classify()
 	end
 end
 
-function LotsGM:candidates() --for every lab (a factory of ArmyGM): what it builds of each purpose, by metal cost
+--for every lab (a factory of ArmyGM): what it builds of each purpose, by metal cost; of the builders, the ones that
+--build an extractor of the level of the lab first (coralab: corack before corfast, that builds only the level 1)
+function LotsGM:candidates()
 	local armygm = self.ai.armygm
+	local level = 1
+	local function rank(defId) --0 for a builder of the extractors of the level, else 1
+		return self:buildsMex(armygm.DEFS[defId], level) and 0 or 1
+	end
 	local function cheaper(a, b)
 		local costA, costB = armygm.DEFS[a].metalCost, armygm.DEFS[b].metalCost
 		return costA < costB or costA == costB and a < b
+	end
+	local function better(a, b)
+		local rankA, rankB = rank(a), rank(b)
+		return rankA < rankB or rankA == rankB and cheaper(a, b)
 	end
 	for defId, UNIT in ipairs(armygm.DEFS) do
 		if UNIT.isFactory then
@@ -93,19 +103,30 @@ function LotsGM:candidates() --for every lab (a factory of ArmyGM): what it buil
 					table.insert(LISTS[purpose], built.defId)
 				end
 			end
-			for _, LIST in pairs(LISTS) do
-				table.sort(LIST, cheaper)
+			level = UNIT.techLevel or 1
+			for purpose, LIST in pairs(LISTS) do
+				table.sort(LIST, purpose == "builder" and better or cheaper)
 			end
 			self.CANDIDATES[defId] = LISTS
 		end
 	end
 end
 
+function LotsGM:buildsMex(UNIT, level) --the builder builds an extractor of the level, or more
+	for _, name in ipairs(UNIT.BUILDS) do
+		local BUILT = self.ai.armygm.UNITS[name] ---@type table?
+		if BUILT and BUILT.category == "mex" and (BUILT.techLevel or 1) >= level then
+			return true
+		end
+	end
+	return false
+end
+
 function LotsGM:PurposeOf(defId) --the purpose of the unit, nil if it has none
 	return self.PURPOSE_OF[defId]
 end
 
---the unit def IDs of the purpose that the lab builds, the cheapest first; nil if none
+--the unit def IDs of the purpose that the lab builds, the cheapest first (the builders: see candidates); nil if none
 function LotsGM:Candidates(labDefId, purpose)
 	local LISTS = self.CANDIDATES[labDefId]
 	return LISTS and LISTS[purpose]

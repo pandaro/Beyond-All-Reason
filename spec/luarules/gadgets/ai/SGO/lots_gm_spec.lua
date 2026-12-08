@@ -28,7 +28,12 @@ local DATA = {
 	{ "armatlas", "transport", 68, 207, 430, 0, 0 },
 	{ "corbw", "gunship", 58, 270, 430, 0, 0 }, -- it paralyzes: no dps
 	{ "armzeus", "attack", 40, 50, 380, 100, 0 }, -- invented: cheaper than armpw, of a lab of level 2
+	{ "corack", "con", 450, 36, 380, 0, 0 },
+	{ "corfast", "con", 200, 60, 380, 0, 0 }, -- builds a T1 lab, so a con: only the buildings of level 1
 }
+-- the extractors, and the ones that the builders build: name -> level, builder -> names
+local MEX = { cormex = 1, cormoho = 2 } ---@type table<string, integer>
+local BUILDS_OF = { corack = { "cormex", "cormoho" }, corfast = { "cormex" } } ---@type table<string, string[]>
 local LABS = {
 	armlab = { "armck", "armrectr", "armflea", "armpw", "armrock", "armjeth", "armham", "armwar", "armfark" },
 	corlab = { "corck", "corak", "corstorm" },
@@ -36,8 +41,9 @@ local LABS = {
 	armvp = { "armfav", "armflash" },
 	armap = { "armpeep", "armfig", "armatlas", "corbw" },
 	armalab = { "armzeus" },
+	coralab = { "corack", "corfast" },
 }
-local LEVEL_2 = { armalab = true } ---@type table<string, boolean>
+local LEVEL_2 = { armalab = true, coralab = true } ---@type table<string, boolean>
 
 describe("SGO LotsGM", function()
 	local env ---@type table
@@ -63,6 +69,12 @@ describe("SGO LotsGM", function()
 				isImmobile = false,
 				BUILDS = {},
 			})
+		end
+		for name, level in pairs(MEX) do
+			add({ name = name, category = "mex", techLevel = level, isImmobile = true, BUILDS = {}, DPS = {} })
+		end
+		for name, BUILDS in pairs(BUILDS_OF) do
+			UNITS[name].BUILDS = BUILDS
 		end
 		for lab, LIST in pairs(LABS) do
 			local BUILDS = { table.unpack(LIST) }
@@ -159,6 +171,10 @@ describe("SGO LotsGM", function()
 			assert.is_nil(lotsgm:Candidates(ids.corlab, "scout"))
 			assert.is_nil(lotsgm:Candidates(ids.leglab, "scout"))
 			assert.same({ "corak", "corstorm" }, names("corlab", "army"))
+		end)
+
+		it("are, for the builders, the ones that build the extractors of the level of the lab first", function()
+			assert.same({ "corack", "corfast" }, names("coralab", "builder"))
 		end)
 
 		it("are made for the factories only", function()
