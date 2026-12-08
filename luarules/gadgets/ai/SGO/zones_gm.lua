@@ -47,6 +47,10 @@ end
 function ZonesGM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
+	--the layers of the drawings, each switched apart (/luarules sgodebug zonesgm <layer> on|off): the cells in the
+	--colours of their zones, and the chokes with the centres of the zones
+	self.DRAW_LAYER_ORDER = { "cells", "chokes" } ---@type string[]
+	self.DRAW_LAYERS = { cells = true, chokes = true } ---@type table<string, boolean>
 	self:EchoDebug("ZonesGM START")
 	--ZONE: id; kind, "land" or "sea"; x, z, its widest point; width there, elmos; squares, of FINE; cells, its area in
 	--cells; METALS, the places in MapGM.METALS of its metal spots; NEIGHBOURS, { zone = id, choke = id } of the zones of
@@ -57,7 +61,7 @@ function ZonesGM:Init()
 	--CHOKE: id; x, z, the point of the neck; width, elmos; a, b, its two zones; x1, z1, x2, z2, its ends on the obstacles
 	self.CHOKES = {} ---@type table[]
 	self.ZONE = {} ---@type integer[] square of FINE, fz * sideX + fx + 1 (from 0) -> its zone, 0 if none
-	self.CELL_ZONE = nil ---@type table<integer, integer>? cell -> the zone of its colour in the drawings
+	self.RUNS = nil ---@type integer[]? of the drawings: first cell, last cell and zone of every run of a row of cells
 	local FINE = self.ai.mapgm and self.ai.mapgm.FINE
 	local bit = FINE and FINE.BIT[MTYPE]
 	if not bit then
@@ -735,27 +739,37 @@ local function inTurn(LIST, n) --the colour of the zone n, from 1
 	return LIST[(n - 1) % #LIST + 1]
 end
 
---every cell in the colour of the zone that covers most of it, blue for the sea, the chokes from end to end with their
---width, and at the centre of every zone its id, its kind and its metal spots. Without the cells if the shapes would be
---over MAX_SHAPES
+--every cell in the colour of the zone that covers most of it, blue for the sea, a rectangle for every run of cells of
+--a zone on a row: one for every cell were over MAX_SHAPES on Supreme Isthmus (2304 cells), and only the chokes were
+--drawn. The chokes from end to end with their width, and at the centre of every zone its id, its kind and its metal
+--spots. Without the cells if the shapes would still be over MAX_SHAPES
 function ZonesGM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
 	end
-	local CELL_ZONE = self:cellZones()
-	local cells = 0
-	for _, zone in pairs(CELL_ZONE) do
-		cells = cells + (zone > 0 and 1 or 0)
+	local RUNS = self:runs()
+	if self.DRAW_LAYERS.cells and #RUNS / 3 + #self.CHOKES + #self.ZONES <= MAX_SHAPES then
+		self:drawRuns(RUNS)
 	end
-	if cells + #self.CHOKES + #self.ZONES <= MAX_SHAPES then
-		for i, zone in pairs(CELL_ZONE) do
-			if zone > 0 then
-				local ZONE = self.ZONES[zone] ---@type any
-				local colour = inTurn(ZONE.kind == "sea" and SEA_CYCLE or CYCLE, zone)
-				self.ai.gridgm:DrawCell(self.map, i, colour, nil, CHANNEL)
-			end
-		end
+	if self.DRAW_LAYERS.chokes then
+		self:drawChokes()
 	end
+end
+
+function ZonesGM:drawRuns(RUNS)
+	local grid = self.ai.gridgm
+	local half = grid.gridSizeHalf
+	for n = 1, #RUNS, 3 do
+		local ZONE = self.ZONES[RUNS[n + 2]] ---@type any
+		local colour = inTurn(ZONE.kind == "sea" and SEA_CYCLE or CYCLE, ZONE.id)
+		local FIRST, LAST = grid.CELLS[RUNS[n]].POS, grid.CELLS[RUNS[n + 1]].POS
+		local corner1 = { x = FIRST.x - half, z = FIRST.z - half }
+		local corner2 = { x = LAST.x + half, z = LAST.z + half }
+		self.map:DrawRectangle(corner1, corner2, colour, nil, true, CHANNEL)
+	end
+end
+
+function ZonesGM:drawChokes()
 	for _, CHOKE in ipairs(self.CHOKES) do
 		local from, to = { x = CHOKE.x1, z = CHOKE.z1 }, { x = CHOKE.x2, z = CHOKE.z2 }
 		self.map:DrawLine(from, to, COLOURS.red, string.format("%d", CHOKE.width), false, CHANNEL)
@@ -766,33 +780,48 @@ function ZonesGM:DrawDebug()
 	end
 end
 
-function ZonesGM:cellZones() --cell -> the zone with most squares in it, 0 if none; made the first time
-	if self.CELL_ZONE then
-		return self.CELL_ZONE
+--RUNS, made the first time: on every row of cells, the cells next to each other of the zone with most squares in them
+function ZonesGM:runs()
+	if self.RUNS then
+		return self.RUNS
 	end
 	local grid, FINE = self.ai.gridgm, self.FINE
-	local CELL_ZONE = {} ---@type table<integer, integer>
-	self.CELL_ZONE = CELL_ZONE
+	local RUNS = {} ---@type integer[]
+	self.RUNS = RUNS
 	if not FINE then
-		return CELL_ZONE
+		return RUNS
 	end
 	local side = grid.gridSize / FINE.size
-	for i = 1, grid.gridArea do
-		local X, Z = grid:IndexToGrid(i)
-		local COUNT, best, most = {}, 0, 0 ---@type any, integer, integer
-		for fz = (Z - 1) * side, math.min(Z * side, FINE.sideZ) - 1 do
-			for fx = (X - 1) * side, math.min(X * side, FINE.sideX) - 1 do
-				local zone = self.ZONE[fz * FINE.sideX + fx + 1] or 0
+	for Z = 1, grid.gridSideZ do
+		local zone, first, last = 0, 0, 0
+		for X = 1, grid.gridSideX + 1 do
+			local next = X <= grid.gridSideX and self:cellZone(X, Z, side) or 0
+			if next ~= zone then
 				if zone > 0 then
-					local count = (COUNT[zone] or 0) + 1
-					COUNT[zone] = count
-					if count > most or (count == most and zone < best) then
-						best, most = zone, count
-					end
+					RUNS[#RUNS + 1], RUNS[#RUNS + 2], RUNS[#RUNS + 3] = first, last, zone
+				end
+				zone, first = next, X <= grid.gridSideX and grid:GridToIndex(X, Z) or 0
+			end
+			last = X <= grid.gridSideX and grid:GridToIndex(X, Z) or last
+		end
+	end
+	return RUNS
+end
+
+function ZonesGM:cellZone(X, Z, side) --the zone with most squares of FINE in the cell X, Z (side squares a side), 0 if none
+	local FINE, ZONE = self.FINE, self.ZONE ---@type table, any
+	local COUNT, best, most = {}, 0, 0 ---@type any, integer, integer
+	for fz = (Z - 1) * side, math.min(Z * side, FINE.sideZ) - 1 do
+		for fx = (X - 1) * side, math.min(X * side, FINE.sideX) - 1 do
+			local zone = ZONE[fz * FINE.sideX + fx + 1] or 0
+			if zone > 0 then
+				local count = (COUNT[zone] or 0) + 1
+				COUNT[zone] = count
+				if count > most or (count == most and zone < best) then
+					best, most = zone, count
 				end
 			end
 		end
-		CELL_ZONE[i] = best
 	end
-	return CELL_ZONE
+	return best
 end

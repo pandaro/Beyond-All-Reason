@@ -250,19 +250,43 @@ describe("SGO ZonesGM", function()
 
 			zonesgm.drawDebug = true
 			zonesgm:DrawDebug()
-			assert.same({ "EraseAll", 9 }, zonesgm.drawings[1])
-			local COUNT, LABELS = {}, {}
+			assert.same({ "EraseAll", 2 }, zonesgm.drawings[1])
+			local COUNT, LABELS, cells = {}, {}, 0 ---@type table, table, number
 			for n = 2, #zonesgm.drawings do
 				local DRAWING = zonesgm.drawings[n]
 				COUNT[DRAWING[1]] = (COUNT[DRAWING[1]] or 0) + 1
-				if DRAWING[1] ~= "DrawRectangle" then
+				if DRAWING[1] == "DrawRectangle" then
+					local FROM, TO = DRAWING[2], DRAWING[3]
+					assert.equal(256, TO.z - FROM.z) -- a run of a row
+					cells = cells + (TO.x - FROM.x) / 256
+				else
 					LABELS[#LABELS + 1] = DRAWING[1] == "DrawLine" and DRAWING[5] or DRAWING[4]
 				end
 			end
 			table.sort(LABELS)
 			assert.same({ "80", "zone 1 land: 1 mex", "zone 2 land: 0 mex" }, LABELS)
-			-- 3 x 4 cells of each room, 2 x 2 of the corridor
-			assert.same({ DrawRectangle = 28, DrawLine = 1, DrawPoint = 2 }, COUNT)
+			assert.equal(28, cells) -- 3 x 4 cells of each room, 2 x 2 of the corridor
+			-- a run for each room on every row, and the corridor with the room of its zone
+			assert.same({ DrawRectangle = 8, DrawLine = 1, DrawPoint = 2 }, COUNT)
 		end
 	)
+
+	it("draws its layers apart: the cells, the chokes with the zones", function()
+		local zonesgm = newZonesGM(rooms)
+		zonesgm.drawDebug = true
+		local function kinds()
+			zonesgm.drawings = {}
+			zonesgm:DrawDebug()
+			local COUNT = {}
+			for _, DRAWING in ipairs(zonesgm.drawings) do
+				COUNT[DRAWING[1]] = (COUNT[DRAWING[1]] or 0) + 1
+			end
+			return COUNT
+		end
+		assert.same({ "cells", "chokes" }, zonesgm.DRAW_LAYER_ORDER)
+		zonesgm.DRAW_LAYERS.cells = false
+		assert.same({ EraseAll = 1, DrawLine = 1, DrawPoint = 2 }, kinds())
+		zonesgm.DRAW_LAYERS.cells, zonesgm.DRAW_LAYERS.chokes = true, false
+		assert.same({ EraseAll = 1, DrawRectangle = 8 }, kinds())
+	end)
 end)

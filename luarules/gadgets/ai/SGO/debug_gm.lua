@@ -6,7 +6,8 @@ DebugGM = class(Module) --the chat command that switches the drawings of the mod
 ---@type table<string, integer>
 DebugGM.CHANNELS = {
 	mapgm = 1, --spots, room to build, networks: its layers are switched apart (DRAW_LAYERS)
-	controlam = 2, --territory and points
+	controlam = 2, --what we control: territory and points, and the zones and their chokes
+	zonesgm = 2,
 	enemyam = 3, --the enemy seen
 	blobsam = 3,
 	threatam = 4, --threat and damage
@@ -18,7 +19,6 @@ DebugGM.CHANNELS = {
 	buildingstm = 7, --the base
 	tactictm = 8, --the decisions
 	attacktm = 9, --the army
-	zonesgm = 9, --the zones and their chokes: a free channel while they are tried
 }
 local FIRST, LAST = 1, 9 --the channels that the keys of the widget reach
 
@@ -54,21 +54,61 @@ end
 -- the channels: the widget erases a whole channel of a team, so a module that draws again erases the others there too
 
 local redrawing = false ---@type boolean
+local OTHERS = {} ---@type table[] the modules with drawings, of every scope, while a channel is drawn again
 
---the channel of the module is erased, and the other modules of its scope that are on there draw again
+--the modules of every scope that have drawings, from the object of a scope: the global object, the ones of the ally
+--teams and of the teams of its AIs. In OUT, once each
+local function drawers(global, OUT)
+	local SEEN = {} ---@type table<table, boolean>
+	local function add(container)
+		for _, module in ipairs(container.modules or {}) do
+			if type(module.drawDebug) == "boolean" and not SEEN[module] then
+				SEEN[module] = true
+				OUT[#OUT + 1] = module
+			end
+		end
+	end
+	add(global)
+	for _, team in ipairs(global.AIs or {}) do
+		if team.ally and not SEEN[team.ally] then
+			SEEN[team.ally] = true
+			add(team.ally)
+		end
+		add(team)
+	end
+	return OUT
+end
+
+local function globalOf(container) --the global object, from the object of any scope
+	local first = container.AIs and container.AIs[1]
+	return container.global or first and first.global or container
+end
+
+local function teamOf(container) --the team whose channels the map of the object draws on, as shard_runtime's map says
+	local first = container.AIs and container.AIs[1]
+	return container.id or first and first.id
+end
+
+--the channel of the module is erased, and the other modules that are on there, of any scope that draws for the same
+--team, draw again
 local function eraseChannel(module)
 	local channel = DebugGM.CHANNELS[module:internalName()]
 	if not channel then
 		return
 	end
 	module.map:EraseAll(channel)
+	local team = teamOf(module.ai)
+	for n = #OTHERS, 1, -1 do
+		OTHERS[n] = nil
+	end
 	redrawing = true
-	for _, other in ipairs(module.ai.modules or {}) do
+	for _, other in ipairs(drawers(globalOf(module.ai), OTHERS)) do
 		if
 			other ~= module
 			and other.drawDebug
 			and other.DrawDebug
 			and DebugGM.CHANNELS[other:internalName()] == channel
+			and teamOf(other.ai) == team
 		then
 			local ok, message = pcall(other.DrawDebug, other)
 			if not ok then
@@ -97,24 +137,7 @@ end
 --the modules of every scope that have drawings: ours, the ones of the ally teams and of the teams of the AIs of this
 --type that the client hosts. In OUT, once each
 function DebugGM:Drawers(OUT)
-	local SEEN = {} ---@type table<table, boolean>
-	local function add(container)
-		for _, module in ipairs(container.modules or {}) do
-			if type(module.drawDebug) == "boolean" and not SEEN[module] then
-				SEEN[module] = true
-				OUT[#OUT + 1] = module
-			end
-		end
-	end
-	add(self.ai)
-	for _, team in ipairs(self.ai.AIs or {}) do
-		if team.ally and not SEEN[team.ally] then
-			SEEN[team.ally] = true
-			add(team.ally)
-		end
-		add(team)
-	end
-	return OUT
+	return drawers(self.ai, OUT)
 end
 
 function DebugGM:Switch(module, on) --draw what the module has now, or take its drawings away

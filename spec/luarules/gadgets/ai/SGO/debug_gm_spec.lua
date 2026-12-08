@@ -63,14 +63,16 @@ describe("SGO DebugGM", function()
 		env.VFS.Include(ROOT .. "SGO/debug_gm.lua")
 		debuggm = env.DebugGM()
 		local global, ally = { modules = { debuggm } }, { modules = { { drawDebug = nil } } }
-		local teamA, teamB = { ally = ally, modules = {} }, { ally = ally, modules = {} }
-		global.AIs = { teamA, teamB }
+		local teamA = { id = 1, ally = ally, global = global, modules = {} }
+		local teamB = { id = 2, ally = ally, global = global, modules = {} }
+		global.AIs, ally.AIs = { teamA, teamB }, { teamA, teamB }
 		debuggm.ai = global
 		M = {
 			map = fakeModule("MapGM", global, { "spots", "buildable", "veh" }),
 			threat = fakeModule("ThreatAM", ally),
 			damage = fakeModule("DamageAM", ally),
 			control = fakeModule("ControlAM", ally),
+			zones = fakeModule("ZonesGM", global),
 			A = fakeModule("BuildingsTM", teamA),
 			B = fakeModule("BuildingsTM", teamB),
 		}
@@ -128,6 +130,23 @@ describe("SGO DebugGM", function()
 			assert.same({ { "ThreatAM", 4 } }, erased)
 			assert.same({ "DamageAM", "ThreatAM" }, drawn) -- ControlAM is on channel 2
 		end)
+
+		it("are drawn again by the modules of every scope that draw there for the same team", function()
+			load(true):Init()
+			local otherAlly = { modules = {} }
+			local teamC = { id = 3, ally = otherAlly, global = M.map.ai, modules = {} }
+			otherAlly.AIs = { teamC }
+			table.insert(M.map.ai.AIs, teamC)
+			local other = fakeModule("ControlAM", otherAlly)
+			M.control.drawDebug, M.zones.drawDebug, other.drawDebug = true, true, true
+			M.zones:DrawDebug()
+			assert.same({ { "ZonesGM", 2 } }, erased)
+			assert.same({ "ControlAM", "ZonesGM" }, drawn) -- not the one of team 3
+			erased, drawn = {}, {}
+			M.control:DrawDebug()
+			assert.same({ { "ControlAM", 2 } }, erased)
+			assert.same({ "ZonesGM", "ControlAM" }, drawn)
+		end)
 	end)
 
 	describe("the command", function()
@@ -140,7 +159,7 @@ describe("SGO DebugGM", function()
 			run()
 			assert.are.equal(9, #echoes)
 			assert.are.equal("[SGO debug] 1: mapgm off (spots:on buildable:off veh:off)", echoes[1])
-			assert.are.equal("[SGO debug] 2: controlam off", echoes[2])
+			assert.are.equal("[SGO debug] 2: controlam off, zonesgm off", echoes[2])
 			assert.are.equal("[SGO debug] 3: -", echoes[3])
 			assert.are.equal("[SGO debug] 4: damageam off, threatam off", echoes[4])
 			assert.are.equal("[SGO debug] 7: buildingstm on", echoes[7])
@@ -201,7 +220,7 @@ describe("SGO DebugGM", function()
 				assert.is_false(module.drawDebug)
 			end
 			assert.same({ spots = false, buildable = false, veh = false }, M.map.DRAW_LAYERS)
-			assert.are.equal(6, #erased)
+			assert.are.equal(7, #erased)
 			assert.are.equal("[SGO debug] all the drawings off", echoes[#echoes])
 		end)
 
