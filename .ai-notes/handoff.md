@@ -48,7 +48,7 @@ L'utente controlla a occhio sul canale 8.
 
 ## Risultati
 
-### T62 (agente locale, 8 dicembre 2026)
+### T62 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (su Comet funziona: fase 2 al minuto 1,6–3,4, mex al 10 fino a 18+5; su DSD la zona 1 fa morire il comandante: domanda all'utente)
 
 Eseguito con **Opus 5.5**.
 
