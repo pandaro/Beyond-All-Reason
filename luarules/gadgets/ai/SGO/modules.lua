@@ -6,6 +6,7 @@ shard_include("build_gm")
 shard_include("places_gm")
 shard_include("lots_gm")
 shard_include("path_gm")
+shard_include("zones_gm")
 shard_include("enemy_am")
 shard_include("allies_am")
 shard_include("threat_am")
@@ -16,7 +17,6 @@ shard_include("eco_am")
 shard_include("control_am")
 shard_include("damage_am")
 shard_include("scouted_am")
-shard_include("barrier_tm")
 shard_include("buildings_tm")
 shard_include("economy_tm")
 shard_include("tactic_tm")
@@ -34,6 +34,7 @@ return {
 	PlacesGM,
 	LotsGM,
 	PathGM,
+	ZonesGM,
 	EnemyAM,
 	AlliesAM,
 	ThreatAM,
@@ -44,7 +45,6 @@ return {
 	ControlAM,
 	DamageAM,
 	ScoutedAM,
-	BarrierTM,
 	BuildingsTM,
 	EconomyTM,
 	TacticTM,

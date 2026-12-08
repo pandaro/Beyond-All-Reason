@@ -1,0 +1,230 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+-- ZonesGM on invented maps of squares of 16 elmos, the squares of FINE (MapGM): the real GridGM and a MapGM that has
+-- only FINE and the metal spots. Everything runs in an environment of its own, so no global of the suite changes.
+local SpecEnv = VFS.Include("spec/support/spec_env.lua")
+
+local ROOT = "luarules/gadgets/ai/"
+local SIZE = 16 --elmos on a side of a square of FINE
+local SIDE_X, SIDE_Z = 128, 64 --squares: 2048 x 1024 elmos, 8 x 4 cells
+local COM = 1 --the bit of the commander in the codes of FINE
+
+-- open(fx, fz): true where the commander passes; METALS, the metal spots; mapgm, in place of the one made here
+local function newZonesGM(open, METALS, mapgm)
+	local lines = {}
+	local env = SpecEnv.new({})
+	env.shard_include = function(name)
+		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
+	end
+	for _, name in ipairs({ "class", "aibase", "module" }) do
+		env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
+	end
+	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
+	local grid = env.GridGM()
+	grid.map = {
+		MapDimensions = function()
+			return { x = SIDE_X * SIZE / 8, y = 0, z = SIDE_Z * SIZE / 8 }
+		end,
+		GetGroundHeight = function()
+			return 10
+		end,
+	}
+	grid:Init()
+	local FINE = { size = SIZE, sideX = SIDE_X, sideZ = SIDE_Z, PASS = {}, BIT = { com = COM } }
+	for fz = 0, SIDE_Z - 1 do
+		for fx = 0, SIDE_X - 1 do
+			FINE.PASS[fz * SIDE_X + fx + 1] = open(fx, fz) and COM or 0
+		end
+	end
+	env.VFS.Include(ROOT .. "SGO/zones_gm.lua")
+	local module = env.ZonesGM()
+	module.ai = {
+		gridgm = grid,
+		mapgm = mapgm or { FINE = FINE, METALS = METALS or {} },
+		Name = function()
+			return "SGO"
+		end,
+		Scope = function()
+			return "global"
+		end,
+	}
+	module.game = {
+		SendToConsole = function(_, ...)
+			lines[#lines + 1] = table.concat({ ... }, " ")
+		end,
+	}
+	module.drawings = {}
+	module.map = {}
+	for _, name in ipairs({ "DrawLine", "DrawPoint", "DrawRectangle", "EraseAll" }) do
+		module.map[name] = function(_, ...)
+			module.drawings[#module.drawings + 1] = { name, ... }
+		end
+	end
+	module:Init()
+	return module, lines
+end
+
+local function everywhere()
+	return true
+end
+
+-- two rooms, columns 4 to 47 and 80 to 123, rows 4 to 59; a corridor of the rows 30 to 34 joins them: 80 elmos
+local function rooms(fx, fz)
+	local room = fz >= 4 and fz <= 59 and (fx >= 4 and fx <= 47 or fx >= 80 and fx <= 123)
+	return room or fx > 47 and fx < 80 and fz >= 30 and fz <= 34
+end
+
+-- a wall of the columns 62 to 65 from edge to edge, but for the rows of the gap
+local function wall(first, last)
+	return function(fx, fz)
+		return fx < 62 or fx > 65 or fz >= first and fz <= last
+	end
+end
+
+local function widths(zonesgm) -- of the chokes, in order
+	local LIST = {}
+	for n, CHOKE in ipairs(zonesgm:Chokes()) do
+		LIST[n] = CHOKE.width
+	end
+	table.sort(LIST)
+	return LIST
+end
+
+describe("SGO ZonesGM", function()
+	it("is a global module, and an open field is one zone with no choke", function()
+		local zonesgm = newZonesGM(everywhere)
+
+		assert.same({ "ZonesGM", "zonesgm", "global" }, { zonesgm:Name(), zonesgm:internalName(), zonesgm:Scope() })
+		assert.equal(1, #zonesgm.ZONES)
+		assert.same({}, zonesgm:Chokes())
+		local ZONE = zonesgm:Zone(1)
+		assert.same({ 32, SIDE_X * SIDE_Z, 1008 }, { ZONE.cells, ZONE.squares, ZONE.width }) -- 32 squares from the edge
+		assert.is_true(ZONE.z > 448 and ZONE.z < 576)
+		assert.same({}, zonesgm:Neighbours(1))
+		assert.same({ 1, 1, 0, 0 }, {
+			zonesgm:ZoneAt(0, 0),
+			zonesgm:ZoneAt(2047, 1023),
+			zonesgm:ZoneAt(2048, 0),
+			zonesgm:ZoneAt(-1, 0),
+		})
+	end)
+
+	it("splits two rooms at the corridor between them: one choke as wide as the corridor, from wall to wall", function()
+		local METALS = { { x = 400, z = 500 }, { x = 1600, z = 300 }, { x = 1990, z = 500 }, { x = 1000, z = 100 } }
+		local zonesgm = newZonesGM(rooms, METALS)
+
+		assert.equal(2, #zonesgm.ZONES)
+		local west, east = zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1600, 500)
+		assert.same({ 1, 2 }, { math.min(west, east), math.max(west, east) })
+		assert.equal(0, zonesgm:ZoneAt(1000, 100)) -- the rock between the rooms
+		assert.same({ 80 }, widths(zonesgm))
+		local CHOKE = zonesgm:Chokes()[1]
+		assert.same({ 1, 1, 2 }, { CHOKE.id, CHOKE.a, CHOKE.b })
+		assert.is_true(CHOKE.x > 48 * SIZE and CHOKE.x < 80 * SIZE)
+		assert.equal(520, CHOKE.z) -- the middle row, 32
+		assert.same({ CHOKE.x, CHOKE.x }, { CHOKE.x1, CHOKE.x2 })
+		assert.same({ 480, 560 }, { math.min(CHOKE.z1, CHOKE.z2), math.max(CHOKE.z1, CHOKE.z2) })
+		assert.same({ { zone = east, choke = 1 } }, zonesgm:Neighbours(west))
+		assert.same({ { zone = west, choke = 1 } }, zonesgm:Neighbours(east))
+		-- the third spot is on the rock, a square from the east room; the fourth is far from any room
+		assert.same({ 1 }, zonesgm:Zone(west).METALS)
+		assert.same({ 2, 3 }, zonesgm:Zone(east).METALS)
+		for _, ZONE in ipairs(zonesgm.ZONES) do
+			assert.is_true(ZONE.cells > 9 and ZONE.cells < 10) -- 44 x 56 squares and half of the corridor
+		end
+	end)
+
+	it("splits the field at the hole between two craters, and not at a crack narrower than LEAST_CHOKE", function()
+		local function craters(hole)
+			return function(fx, fz)
+				return (fx - 64) ^ 2 + (fz - 14 - hole) ^ 2 > 256 and (fx - 64) ^ 2 + (fz - 50 + hole) ^ 2 > 256
+			end
+		end
+		-- the craters touch the north and the south edges; between them the rows 31 to 33 of the column 64
+		local zonesgm = newZonesGM(craters(0))
+		assert.equal(2, #zonesgm.ZONES)
+		assert.same({ 48 }, widths(zonesgm))
+		local CHOKE = zonesgm:Chokes()[1]
+		assert.same({ 1032, 520 }, { CHOKE.x, CHOKE.z })
+		assert.is_true(zonesgm:ZoneAt(200, 500) ~= zonesgm:ZoneAt(1800, 500))
+
+		-- closer by one square on each side: the hole is the row 32 only, 16 elmos
+		zonesgm = newZonesGM(craters(1))
+		assert.equal(2, #zonesgm.ZONES)
+		assert.same({}, zonesgm:Chokes())
+		assert.same({}, zonesgm:Neighbours(1))
+	end)
+
+	it("joins a zone under MIN_ZONE to the neighbour with the widest neck", function()
+		-- the east room is a small one, columns 80 to 99 and rows 20 to 39: 400 squares, 1.6 cells
+		local function small(fx, fz)
+			return fx < 80 and rooms(fx, fz) or fx >= 80 and fx <= 99 and fz >= 20 and fz <= 39
+		end
+		local zonesgm = newZonesGM(small)
+
+		assert.equal(1, #zonesgm.ZONES)
+		assert.same({}, zonesgm:Chokes())
+		assert.same({ 1, 1 }, { zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1500, 500) })
+	end)
+
+	it("drops a small zone with no neighbour", function()
+		local function island(fx, fz)
+			return rooms(fx, fz) and fx < 64 or fx >= 100 and fx <= 109 and fz >= 20 and fz <= 29
+		end
+		local zonesgm = newZonesGM(island)
+
+		assert.equal(1, #zonesgm.ZONES)
+		assert.same({ 1, 0 }, { zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1680, 400) })
+	end)
+
+	it("joins two zones with a neck over MERGE_WIDTH: a gap of 31 squares is a choke, of 33 is not", function()
+		local zonesgm = newZonesGM(wall(17, 47)) -- 31 rows: 496 elmos
+		assert.equal(2, #zonesgm.ZONES)
+		assert.same({ 496 }, widths(zonesgm))
+
+		zonesgm = newZonesGM(wall(16, 48)) -- 33 rows: 528 elmos
+		assert.equal(1, #zonesgm.ZONES)
+		assert.same({}, zonesgm:Chokes())
+	end)
+
+	it("says so when it has no squares of FINE, and answers with no zone", function()
+		local zonesgm, lines = newZonesGM(everywhere, nil, { METALS = {} })
+
+		assert.same({ "global SGO ZonesGM Warning: no squares of FINE for com in MapGM: no zones" }, lines)
+		assert.same({ {}, {}, 0 }, { zonesgm.ZONES, zonesgm:Chokes(), zonesgm:ZoneAt(100, 100) })
+		assert.is_nil(zonesgm:Zone(1))
+		assert.same({}, zonesgm:Neighbours(1))
+	end)
+
+	it("says so when the commander passes nowhere", function()
+		local _, lines = newZonesGM(function()
+			return false
+		end)
+
+		assert.same({ "global SGO ZonesGM Warning: no square where com passes: no zones" }, lines)
+	end)
+
+	it(
+		"draws only when asked: the cells of the zones, the chokes with their width, the zones with their spots",
+		function()
+			local zonesgm = newZonesGM(rooms, { { x = 400, z = 500 } })
+			assert.same({}, zonesgm.drawings)
+
+			zonesgm.drawDebug = true
+			zonesgm:DrawDebug()
+			assert.same({ "EraseAll", 9 }, zonesgm.drawings[1])
+			local COUNT, LABELS = {}, {}
+			for n = 2, #zonesgm.drawings do
+				local DRAWING = zonesgm.drawings[n]
+				COUNT[DRAWING[1]] = (COUNT[DRAWING[1]] or 0) + 1
+				if DRAWING[1] ~= "DrawRectangle" then
+					LABELS[#LABELS + 1] = DRAWING[1] == "DrawLine" and DRAWING[5] or DRAWING[4]
+				end
+			end
+			table.sort(LABELS)
+			assert.same({ "80", "zone 1: 1 mex", "zone 2: 0 mex" }, LABELS)
+			-- 3 x 4 cells of each room, 2 x 2 of the corridor
+			assert.same({ DrawRectangle = 28, DrawLine = 1, DrawPoint = 2 }, COUNT)
+		end
+	)
+end)
