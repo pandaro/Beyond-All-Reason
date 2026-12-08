@@ -61,6 +61,7 @@ local UNITS = {
 			"armbeamer",
 			"armhlt",
 			"armrl",
+			"armalab",
 		},
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
@@ -134,6 +135,67 @@ for _, ROW in ipairs(TOWERS) do
 	UNIT.hpMetal = ROW[3] / ROW[2]
 	UNIT.maxRange = math.max(ROW[4], ROW[6])
 end
+
+-- the level 2: the advanced lab that armck builds, its builder and what that builds; near the game
+local ADVANCED = {
+	{
+		name = "armalab",
+		category = "factory",
+		isImmobile = true,
+		isFactory = true,
+		buildSpeed = 300,
+		metalCost = 2600,
+		xsize = 18,
+		zsize = 18,
+		BUILDS = { "armack", "armzeus" },
+	},
+	{
+		name = "armack",
+		category = "con",
+		mtype = "bot",
+		speed = 40,
+		metalCost = 470,
+		energyCost = 6900,
+		buildTime = 9500,
+		xsize = 4,
+		zsize = 4,
+		BUILDS = { "armmoho", "armfus", "armmmkr", "armlab", "armalab" },
+	},
+	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
+	{ name = "armfus", category = "energy", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
+	{
+		name = "armmmkr",
+		category = "metal",
+		isImmobile = true,
+		energyConv = 600,
+		metalCost = 380,
+		xsize = 8,
+		zsize = 8,
+	},
+}
+for _, FIELDS in ipairs(ADVANCED) do ---@cast FIELDS table
+	FIELDS.techLevel = 2
+	UNITS[#UNITS + 1] = FIELDS
+end
+-- what armalab makes that fights, as the ones of armlab: name, metal, hp, speed, sight, range and dps on the ground
+UNITS[#UNITS + 1] = {
+	name = "armzeus",
+	category = "attack",
+	mtype = "bot",
+	techLevel = 2,
+	xsize = 2,
+	zsize = 2,
+	metalCost = 330,
+	hp = 2900,
+	speed = 49,
+	sightDistance = 380,
+	RANGE = { G = 220, A = 0, S = 0, W = 220 },
+	DPS = { G = 230, A = 0, S = 0, W = 230 },
+	DPS_METAL = { G = 230 / 330, A = 0, S = 0, W = 230 / 330 },
+	hpMetal = 2900 / 330,
+	energyCost = 3300,
+	buildTime = 6600,
+}
 
 local function newDefs()
 	local DEFS, ids = {}, {}

@@ -14,6 +14,9 @@
 ---@field mstorage string the metal storage
 ---@field converter string the energy converter, that turns energy into metal
 ---@field radar string the radar tower
+---@field mex2 string the advanced extractor, that the advanced builders build on our extractors
+---@field fusion string the fusion reactor, that the advanced builders build
+---@field aconverter string the advanced energy converter, that the advanced builders build
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -31,6 +34,9 @@ FactionLists = {
 		mstorage = "armmstor",
 		converter = "armmakr",
 		radar = "armrad",
+		mex2 = "armmoho",
+		fusion = "armfus",
+		aconverter = "armmmkr",
 	},
 	cor = {
 		commander = "corcom",
@@ -46,6 +52,9 @@ FactionLists = {
 		mstorage = "cormstor",
 		converter = "cormakr",
 		radar = "corrad",
+		mex2 = "cormoho",
+		fusion = "corfus",
+		aconverter = "cormmkr",
 	},
 	leg = {
 		commander = "legcom",
@@ -61,5 +70,8 @@ FactionLists = {
 		mstorage = "legmstor",
 		converter = "legeconv",
 		radar = "legrad",
+		mex2 = "legmoho",
+		fusion = "legfus",
+		aconverter = "legadveconv",
 	},
 }
