@@ -21,28 +21,21 @@
 
 ## Compito attuale
 
-### T62 — espansione per zone, il comandante nelle zone nostre (Opus 5.5, impegno medium)
+### T57b — il T2; regola provvisoria del comandante (Opus 5.5, impegno high)
 
-*Perché medium*: logica fra più moduli, disegno deciso qui sotto con l'utente.
+*Perché high*: strutture nuove (secondo livello del lab, dei costruttori e dell'eco), fra più moduli.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Risultati corti.** Esegui con **Opus 5.5** (T61b è stato fatto con Sonnet: se il modello è un altro, scrivilo nella prima riga dei risultati).
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Parametri esterni e settabili in cima ai file** (`TEMPORARY` dove sono da provare). **Risultati corti.** Esegui con **Opus 5.5** e scrivi nella prima riga il modello usato.
 
-**Perché** (utente, 7–8 dicembre 2026): si espande **ad aree**: prima i mex liberi delle zone dove sei, poi la zona vicina; tutti vanno lì, prendono i mex e mettono le torri che servono; quando c'è la prima LLT si passa alla successiva. `TacticTM` **decide**, `StaticTM` **sa** se una zona è chiusa, `BuildersTM` **fa**.
-
-1. **`StaticTM:Closed(zone)`**: vero se ogni choke di terra della zona verso una zona che non è nostra ha copertura di terra nostra o alleata (`CoverAM`, strato G) sulla cella del collo.
-2. **`TacticTM`, zone nostre e PROSSIMA** (solo terra; il mare dopo):
-   - **zone nostre** = la zona della nostra partenza + le zone di terra con almeno un nostro mex;
-   - **fase 1**: finché nelle zone nostre ci sono mex liberi raggiungibili, l'espansione resta lì;
-   - **fase 2**: **PROSSIMA** = la zona di terra vicina per choke (`ZonesGM:Neighbours`) con l'utilità migliore. Considerazioni: mex liberi (+), choke nuovi da chiudere (−), distanza dalla base (−), traffico di `StaticAM` nella zona (−); veto se la zona è territorio nemico o la minaccia di terra supera la nostra forza (le soglie di oggi). Curve e pesi in cima al file, nello stile di `TacticTM`;
-   - **passaggio** (utente): la PROSSIMA diventa nostra quando ci sono un nostro mex **e** la prima LLT (una nostra torre finita nella zona o su un suo choke); allora si sceglie la PROSSIMA nuova;
-   - **a eventi, mai a tempo**: si ricalcola quando un nostro mex o una nostra torre è finito o perso, o cambia il territorio (`ControlAM.pointsVersion`);
-   - lettura per gli altri: `OurZones()`, `NextZone()`, `InOurArea(x, z)` (zone nostre + PROSSIMA).
-3. **`BuildersTM`, i costruttori divisi** (utente): **1/3 eco, 2/3 espansione** (`ECO_SHARE`, parametro; con 1 costruttore, espansione; con 3, 1 e 2; con 6, 2 e 4). Un costruttore eco lavora in base come oggi (energia, nano, aiuto); uno di espansione prende i mex della fase 1 o della PROSSIMA (invece del mex libero più vicino) e le torri che `StaticTM` chiede lì. I ruoli veri restano per dopo: questa è solo una divisione per numero.
-4. **Comandante** (utente, nodo 4): la decisione passa a `TacticTM`. Fa **espansione e difesa delle zone in espansione**: lavora solo dove `InOurArea` è vero (al posto di `ourHalf` e `COMMANDER_REACH`, che vanno via).
-5. **Disegno sul canale 8** (`TacticTM`): le zone nostre e la PROSSIMA con il loro stato (chiusa o no), un colore per stato.
-6. **Prova**: spec (fase 1 prima della fase 2; la PROSSIMA con più mex e meno choke vince; il veto; il passaggio alla prima LLT; la divisione dei costruttori; il comandante fuori dall'area non va). Una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima). **Attenzione**: su DSD la zona della partenza è enorme (contiene quasi tutte le basi), quindi la fase 1 dura a lungo: scrivi quando inizia la fase 2. Più **un avvio di 10 minuti su Comet** (`o_labs_comet.txt` o simile, con un nemico), dove le zone sono 13: le zone nostre e le PROSSIME scelte nel tempo. Riporta: mex ai minuti 5, 10, 20 (contro T61b), divisione dei costruttori, comandanti morti e dove, vivi al 30, errori, tempi di `TacticTM`.
-
-L'utente controlla a occhio sul canale 8.
+0. **Comandante, regola provvisoria** (utente, 8 dicembre 2026; via quando `ZonesGM` dividerà bene mappe come DSD): oltre a `InOurArea`, il comandante lavora solo dove è **più vicino alla nostra partenza che a quella di ogni nemico vivo** (il vecchio limite della metà, sempre acceso). In T62 su DSD la zona 1 copre quasi tutta la mappa e il comandante moriva al minuto 5–8 andando ai mex verso il centro. Commento nel codice: provvisoria, e perché.
+1. **Quando** (utente: a evento, parametri esterni): opzione nuova **`lab:t2`** di `TacticTM`, accanto a `lab`. Considerazioni: metallo in eccesso che dura (flusso e livello del metallo di `EconomyTM`), income di metallo sopra soglia, energia sopra soglia (partenza da STAI `labshst.lua` `EconomyToBuildFactories`: +600 di energia per ogni lab dall'ultimo). **Veto** (utente): se la base sta per cadere (minaccia sulla base oltre la forza: `defendRatio` / `baseThreat`) niente T2; se siamo stabili ma un po' indietro (`advantage` sotto 1, base non minacciata) **si va T2**. Una volta sola per ora (un lab T2).
+2. **Quale**: il lab T2 **corrispondente al lab T1 di partenza** (bot → bot avanzati, veicoli → veicoli avanzati, cantiere → cantiere avanzato), dai dati: il lab T2 che sa fare il costruttore T1 del nostro lab. Posto: lo schema `T2` di `EcoAM` (`eco_lists.lua`, «LNE»), porta verso il centro come i lab di T56.
+3. **Costruttori T2** (utente): il lab T2 fa **1 costruttore T2** per primo (coda dati, come le aperture); quel costruttore fa **2–3 mex T2, i più vicini e comodi**; poi il lab ne fa **un altro**; dopo, `labBuilders` con `K_T2` come oggi. Valori di partenza della coda da STAI (`taskshst.lua`, `startLabsParams`, `techs` del livello 2).
+4. **Eco T2**: **mex T2 sopra i mex T1** (il gadget di BAR `unit_mex_upgrade_reclaimer.lua` reclama il T1 quando il T2 è finito: controlla che basti dare l'ordine sul posto), prima i più sicuri e vicini; **fusion** quando l'energia prodotta è sotto l'uso o il magazzino sotto il 25% (partenza STAI `_fus_`), nello schema `T2` / `ADVANCED` di `EcoAM`; **convertitori avanzati** con la regola dei convertitori T1 (energia piena, produzione sopra la spesa, veto oltre l'80% convertito). Lo fanno i costruttori T2 (i T1 non sanno).
+5. **Lab T1 dopo il T2** (utente): **si reclama se c'è fame di metallo** (magazzino di metallo quasi vuoto mentre il lab T2 produce; parametro), altrimenti continua.
+6. **`CompositionTM` sul lab T2**: le candidate T2 dai dati, come T53 (il filtro «solo T1» non vale per il lab T2). Torri T2: no (dopo).
+7. **Riga di log** `[SGO t2]`: quando e perché l'opzione è scattata (considerazioni), lab scelto, costruttori T2, mex T2, fusion, convertitori avanzati, reclaim del lab T1.
+8. **Prova**: spec (scatto e veto dell'opzione; lab T2 corrispondente; coda 1 costruttore → mex T2 → secondo costruttore; reclaim del lab T1 con fame; comandante fuori dalla metà non va). Una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): minuto del lab T2 e perché, costruttori T2, mex T2, fusion, convertitori avanzati, reclaim, eccesso di metallo (contro T62), **comandanti morti e dove** (contro T62: al 5–8), vivi al 30, errori, tempi.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 

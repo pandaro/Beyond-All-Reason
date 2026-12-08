@@ -53,7 +53,7 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 
 ## Roadmap (aggiornata l'8 dicembre 2026; la tiene il coordinatore)
 
-Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). **Nessun compito scritto: prossimo T57b (T2), poi T57c, poi `StrategyAM` (utente, 8 dicembre 2026). Fatti anche T59 (pulizia), T60 (`StaticAM`), T61a e T61b (`StaticTM`). Fatti anche T58b e T58d (zone del terreno).
+Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). ****Scritto, da eseguire: T57b** (T2, regola provvisoria del comandante; Opus 5.5 high). Poi T57c, poi `StrategyAM` (utente, 8 dicembre 2026). Fatti anche T59 (pulizia), T60 (`StaticAM`), T61a e T61b (`StaticTM`). Fatti anche T58b e T58d (zone del terreno).
 
 Ordine (aggiornato l'8 dicembre 2026 notte, utente: «finirei 57b, 57c, poi facciamo lo strategy»; lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx):
 1. **T57b, T2** (bozza in §5, con le risposte dell'utente).
@@ -152,6 +152,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T59 | pulizia: `ControlAM` 919→508 righe (cosa controlliamo, choke da `ZonesGM`, `TerritoryAM` dentro, pronto al frame 140–310 invece di 2000–6200), `EconomyTM` senza `Needs`, `ZonesGM` sul canale 2 (colori su Isthmus: oltre 2000 forme, ora un rettangolo per tratto); FFA a 8: tutte le squadre vive al 30: verificato |
 | T60 | `StaticAM` (traffico, ingressi, un Dijkstra di terra, `Weak`, `Breach`, canale 4; 0,35 ms): verificato; domande: ingressi dentro la zona della base, tetto del traffico, tempo |
 | T61a | `StaticTM` (537 righe), `TacticTM` da 1922 a 1457, `HoldPoint` in `AttackTM`; FFA: 40 difese su choke, 11 su gruppi: verificato |
+| T57b | T2 (lab T2 corrispondente, 1 costruttore T2 → 2–3 mex T2 → secondo, fusion, convertitori avanzati, reclaim del T1 con fame) e regola provvisoria del comandante (metà verso i nemici): **scritto** (8 dicembre 2026) |
 | T62 | espansione per zone (`tactic_zones.lua`, 1/3 eco, 2/3 espansione), comandante nelle zone nostre: verificato; Comet ok, su DSD la zona 1 copre tutto e il comandante muore al 5–8 |
 | T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |
 
