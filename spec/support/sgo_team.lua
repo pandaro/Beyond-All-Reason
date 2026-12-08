@@ -1,11 +1,11 @@
--- A team AI of SGO to run BuildingsTM, EconomyTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
+-- A team AI of SGO to run BuildingsTM, EconomyTM, StaticTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
 -- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
 -- LotsGM, LabsTM and AttackTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
-local TEAM_MODULES = { "buildingstm", "builderstm", "labstm", "tactictm" } -- the modules that hear the events of units
+local TEAM_MODULES = { "buildingstm", "builderstm", "labstm", "statictm", "tactictm" } -- the modules that hear the events of units
 local SQUARE = 8
 
 local SgoTeam = {
@@ -635,7 +635,7 @@ function SgoTeam.new(spots)
 	return world
 end
 
--- PlacesGM, BuildingsTM, EconomyTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
+-- PlacesGM, BuildingsTM, EconomyTM, StaticTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
 -- over at once unless world.opening is true; world.road forces its road (Openings.FORCE_ROAD)
 function SgoTeam.load(world)
 	local env = world.env
@@ -645,12 +645,13 @@ function SgoTeam.load(world)
 	placesgm:Init()
 	env.VFS.Include(ROOT .. "SGO/buildings_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/economy_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/static_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
 	env.Openings.FORCE_ROAD[SgoTeam.TEAM] = world.road
-	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "TacticTM", "BuildersTM" }) do
+	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "StaticTM", "TacticTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
@@ -689,6 +690,32 @@ function SgoTeam.loadAttack(world)
 		module:Init()
 	end
 	return world.ai.attacktm
+end
+
+-- a point of ControlAM of ours at x, z, a group unless fields say else, with fields.spots metal spots there (3
+-- without) in world.ai.mapgm.METALS
+function SgoTeam.point(world, x, z, fields)
+	local METALS = world.ai.mapgm.METALS
+	for _ = 1, fields and fields.spots or 3 do
+		METALS[#METALS + 1] = { x = x, y = 10, z = z }
+	end
+	local POINT = {
+		kind = "group",
+		POS = { x = x, z = z },
+		INDEX = world.grid:RawPosToIndex(x, z),
+		threat = 0,
+		territory = "ours",
+		COUNT = { ours = 1 },
+		SCORES = { bot = { position = 0.5 } },
+	}
+	for field, value in pairs(fields or {}) do
+		if field ~= "spots" then
+			POINT[field] = value
+		end
+	end
+	world.points[#world.points + 1] = POINT
+	world.resources[POINT.INDEX] = 1
+	return POINT
 end
 
 -- a unit of the team, or of teamId: in the middle of the cell i, or at x, z
@@ -744,7 +771,8 @@ function SgoTeam.finished(world, unitID)
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
 	for _, name in ipairs(TEAM_MODULES) do
 		local module = world.ai[name]
-		if module and module.UnitBuilt then -- as the framework: only the modules that want the event (not the fakes)
+		-- only the modules with their own: the one of AIBase asks more of a unit than engineUnit has
+		if module and module.UnitBuilt and module.UnitBuilt ~= world.env.AIBase.UnitBuilt then
 			module:UnitBuilt(engineUnit, world.ids[unit.name], unit.team)
 		end
 	end

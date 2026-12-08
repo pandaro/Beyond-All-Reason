@@ -237,8 +237,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				local other = SgoTeam.behaviour(world, 21)
 				other:OwnerBuilt()
 				assert.are_not.equal("defence", other.need)
-				assert.is_true(world.ai.tactictm:Covered("G", POINT_X, POINT_Z))
-				assert.is_false(world.ai.tactictm:Covered("A", POINT_X, POINT_Z))
+				assert.is_true(world.ai.statictm:Covered("G", POINT_X, POINT_Z))
+				assert.is_false(world.ai.statictm:Covered("A", POINT_X, POINT_Z))
 			end)
 
 			it("are made by the free builder closest to the point: the others take another intent", function()
@@ -272,10 +272,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.enemyam.AirSeen = function()
 					return 10, "plane:armfig"
 				end
-				world.ai.tactictm.TOWERS[500] = { UNIT = world.DEFS[ids.armllt], x = POINT_X, z = POINT_Z + 50 }
+				world.ai.statictm.TOWERS[500] = { UNIT = world.DEFS[ids.armllt], x = POINT_X, z = POINT_Z + 50 }
 				SgoTeam.place(world, 501, "armrad", cell(2, 2)) -- a radar that covers all: the defence is the first intent
 				world.ai.tactictm.RADARS[501] = 5000
-				world.ai.tactictm:DefenceTaken()
+				world.ai.statictm:Taken()
 				needsAt(1)
 				builder:OwnerBuilt()
 				assert.are.equal(-ids.armrl, (orderOf(20)))

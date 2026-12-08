@@ -526,7 +526,7 @@ end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
 --for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator of EconomyTM;
---storage, mstorage, converter: near the middle of the base; defence: a tower for the point of TacticTM; radar: near the
+--storage, mstorage, converter: near the middle of the base; defence: a tower for the point of StaticTM; radar: near the
 --extractor or point out of radar closest to the builder
 function BuildersTM:tryIntent(builder, INTENT)
 	local job = INTENT.job
@@ -699,12 +699,12 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 	)
 end
 
---a tower for the point of TacticTM (DefenceTarget), the one of CompositionTM against its layer: by the free builder
+--a tower for the point of StaticTM (Target), the one of CompositionTM against its layer: by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
 --mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out for a while
 function BuildersTM:tryDefence(builder, INTENT)
-	local tactictm, compositiontm = self.ai.tactictm, self.ai.compositiontm
-	local TARGET = tactictm:DefenceTarget()
+	local statictm, compositiontm = self.ai.statictm, self.ai.compositiontm
+	local TARGET = statictm:Target()
 	if not TARGET or not compositiontm or self:towersUnderWay() >= (INTENT.pending or math.huge) then
 		return false
 	end
@@ -722,12 +722,12 @@ function BuildersTM:tryDefence(builder, INTENT)
 		key = nil
 	end
 	if not key then
-		tactictm:DefenceFailed(TARGET)
+		statictm:Failed(TARGET)
 		return false
 	end
-	tactictm:DefenceLine(builder, defID, RECORD, TARGET, distance)
+	statictm:Line(builder, defID, RECORD, TARGET, distance)
 	builder:Build("defence", key, defID, x, z)
-	tactictm:DefenceTaken()
+	statictm:Taken()
 	return true
 end
 

@@ -18,7 +18,8 @@ DebugGM.CHANNELS = {
 	alliesam = 6, --allies and eco
 	ecoam = 6,
 	buildingstm = 7, --the base
-	tactictm = 8, --the decisions
+	statictm = 8, --the decisions
+	tactictm = 8,
 	attacktm = 9, --the army
 }
 local FIRST, LAST = 1, 9 --the channels that the keys of the widget reach

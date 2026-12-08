@@ -4,7 +4,7 @@ shard_include("debug_gm")
 --what the units that fight do, simply and cheaply: no micro, no paths of its own, one order for a whole group. The
 --units of a movement network (mtype) are a group, gathered at the rally point of the lab. TacticTM says what a group
 --does: it defends the point of ours with the most threat, or attacks the enemy blob that it beats most easily, or holds
---the point that TacticTM gives (one with a tower of ours, or the base), as FIGHT; it goes back to the rally point if the threat around it grows too much.
+--its hold point (one with a tower of ours, or the base), as FIGHT; it goes back to the rally point if the threat around it grows too much.
 --The scouts go each to the cell seen the longest time ago
 AttackTM = class(Module)
 
@@ -196,6 +196,20 @@ function AttackTM:BestRatio(GROUP)
 	return best
 end
 
+--x, z where the army holds: of the points with a tower of ours on the ground (StaticTM:Held), the one with the most
+--threat seen (of two as much, the one more on the frontier); else the middle of the base. nil without a base
+function AttackTM:HoldPoint()
+	local HELD, count, x, z = self.ai.statictm:Held()
+	local threat, position = -1, -1 ---@type number, number
+	for n = 1, count do
+		local POINT = HELD[n] --[[@as table]]
+		if POINT.threat > threat or POINT.threat == threat and POINT.position > position then
+			x, z, threat, position = POINT.x, POINT.z, POINT.threat, POINT.position
+		end
+	end
+	return x, z
+end
+
 --the group takes the intent of TacticTM (its mode: attack, defend, hold) if it finds a goal for it: true if so
 function AttackTM:Accept(INTENT, GROUP)
 	local x, z = GROUP.MEMBERS[1]:Position()
@@ -218,7 +232,7 @@ function AttackTM:Accept(INTENT, GROUP)
 		end
 		counts.attacks = counts.attacks + 1
 	else
-		local holdX, holdZ = self.ai.tactictm:HoldPoint()
+		local holdX, holdZ = self:HoldPoint()
 		if not holdX then
 			return false
 		end
@@ -351,11 +365,11 @@ function AttackTM:retreat(GROUP, frame)
 	end
 end
 
---gone, done, or too long; a hold is over when TacticTM says so, or holds elsewhere. The blob of an attack is there while
+--gone, done, or too long; a hold is over when TacticTM says so, or the hold point moves. The blob of an attack is there while
 --a blob of its kind holds the cell of the goal: its id changes when it joins or splits
 function AttackTM:isGoalOver(GROUP, GOAL, frame)
 	if GOAL.kind == "hold" then
-		local x, z = self.ai.tactictm:HoldPoint()
+		local x, z = self:HoldPoint()
 		return not x or self:distanceSquared(x, z, GOAL.x, GOAL.z) > REACHED * REACHED
 	elseif frame - GOAL.frame > GOAL_FRAMES then
 		return true

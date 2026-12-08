@@ -559,12 +559,11 @@ describe("SGO TacticTM", function()
 
 	describe("the defence", function()
 		local nextID = 2000
-		local METALS ---@type table[] the metal spots that a tower covers, apart from the ones of the team
 
 		before_each(function()
-			METALS = {}
-			world.ai.mapgm.METALS = METALS
+			world.ai.mapgm.METALS = {}
 		end)
+
 		local function finished(name, frame)
 			nextID = nextID + 1
 			world.frame = frame
@@ -575,43 +574,8 @@ describe("SGO TacticTM", function()
 
 		-- the points are looked at again at the frame
 		local function lookAt(frame)
-			tactictm:DefenceTaken()
+			world.ai.statictm:Taken()
 			turnAt(frame)
-		end
-
-		local function cellAt(x, z)
-			return world.grid:RawPosToIndex(x, z)
-		end
-
-		-- a group of ours at x, z with fields.spots metal spots there (TOWER_SPOTS without)
-		local function group(x, z, fields)
-			for _ = 1, fields and fields.spots or 3 do
-				METALS[#METALS + 1] = { x = x, y = 10, z = z }
-			end
-			local POINT = {
-				kind = "group",
-				POS = { x = x, z = z },
-				INDEX = cellAt(x, z),
-				threat = 0,
-				territory = "ours",
-				COUNT = { ours = 1 },
-				SCORES = { bot = { position = 0.5 } },
-			}
-			for field, value in pairs(fields or {}) do
-				if field ~= "spots" then
-					POINT[field] = value
-				end
-			end
-			world.points[#world.points + 1] = POINT
-			world.resources[POINT.INDEX] = 1
-			return POINT
-		end
-
-		local function choke(x, z, ratio)
-			local POINT = group(x, z, { kind = "choke", value = 0.04, COUNT = { ours = 0 }, spots = 0 })
-			POINT.SCORES.bot.position = 0.9
-			world.ratios[POINT.INDEX] = ratio
-			return POINT
 		end
 
 		describe("the shares", function()
@@ -620,7 +584,7 @@ describe("SGO TacticTM", function()
 				assert.same({ eco = 0.4, defence = 0.2, army = 0.4 }, tactictm:Shares())
 				assert.are.equal(1, tactictm.VALUES.defenceQuota) -- nothing spent: its target
 				tactictm.OPENING.over = false
-				group(1000, 700)
+				SgoTeam.point(world, 1000, 700)
 				lookAt(1)
 				assert.same({ eco = 0.5, defence = 0, army = 0.5 }, tactictm:Shares())
 				assert.are.equal(math.huge, tactictm.VALUES.defenceQuota)
@@ -631,7 +595,7 @@ describe("SGO TacticTM", function()
 			it(
 				"give the defence the metal of the towers finished over all, and want fewer over their target",
 				function()
-					group(1000, 700)
+					SgoTeam.point(world, 1000, 700)
 					finished("armck", 10)
 					lookAt(20)
 					local under = intent("defence").score
@@ -641,186 +605,6 @@ describe("SGO TacticTM", function()
 					assert.are.equal(85 / 195 / 0.2, tactictm.VALUES.defenceQuota)
 					assert.is_true(under > 0)
 					assert.are.equal(0, intent("defence").score) -- over 1.4 of its target
-				end
-			)
-		end)
-
-		describe("the least threat", function()
-			it("on the ground is the one of a raider of the enemy: of every side when theirs are not known", function()
-				lookAt(0)
-				assert.are.equal(54, tactictm.LEAST.G) -- armpw: armflea is a scout
-				assert.are.equal("armpw", tactictm.raiderName)
-			end)
-
-			it("of the air is 0 without planes seen, the income for them, or a base of the enemy not seen", function()
-				lookAt(0)
-				assert.are.equal(0, tactictm.LEAST.A)
-				assert.is_nil(tactictm.air)
-			end)
-
-			it("of the air is the air threat seen once planes or their lab were seen, at least a raider", function()
-				world.ai.enemyam.AirSeen = function()
-					return 300, "lab:armap"
-				end
-				world.frame = 300
-				lookAt(400)
-				assert.same({ 54, "seen", 400, "seen:lab:armap" }, {
-					tactictm.LEAST.A,
-					tactictm.air,
-					tactictm.airFirst,
-					tactictm.airFirstWhy,
-				})
-				world.enemyAir = 200
-				lookAt(401)
-				assert.are.equal(200, tactictm.LEAST.A)
-				world.enemyAir = 30
-				lookAt(402)
-				assert.are.equal(54, tactictm.LEAST.A) -- AIR_SEEN_LEAST of the raider
-			end)
-
-			it("of the air is AIR_LEAST of the ground with an enemy income that may afford planes", function()
-				local extractors = 6 -- 6 x 2 + 2: 14
-				world.ai.enemyam.Extractors = function()
-					return extractors
-				end
-				lookAt(0)
-				assert.is_nil(tactictm.air)
-				extractors = 7
-				lookAt(1)
-				assert.same({ "income", 27 }, { tactictm.air, tactictm.LEAST.A })
-			end)
-
-			it("of the air is on with a lower income, AIR_INCOME_UNSEEN, with a start of the enemy not seen", function()
-				local enemyStart = world.ai.ecoam:StartOf(SgoTeam.ENEMY_TEAM)
-				local age, extractors = 9001, 0
-				world.ai.scoutedam.Age = function(_, i)
-					return i == enemyStart and age or 0
-				end
-				world.ai.enemyam.Extractors = function()
-					return extractors
-				end
-				lookAt(0)
-				assert.is_nil(tactictm.air) -- not seen alone is not enough
-				extractors = 4 -- 4 x 2 + 2: 10, under AIR_INCOME
-				lookAt(1)
-				assert.same({ "income+unseen", 27 }, { tactictm.air, tactictm.LEAST.A })
-				age = 9000
-				lookAt(2)
-				assert.is_nil(tactictm.air)
-				extractors = 7
-				lookAt(3)
-				assert.are.equal("income", tactictm.air)
-			end)
-
-			it("of the air is 0 with an ally of the air, whatever is seen", function()
-				world.ai.enemyam.AirSeen = function()
-					return 300, "plane:armfig"
-				end
-				world.airAlly = true
-				lookAt(0)
-				assert.are.equal(0, tactictm.LEAST.A)
-			end)
-		end)
-
-		describe("the point", function()
-			it("is the base without other points: the least threat of the ground over 0", function()
-				lookAt(0)
-				local TARGET = tactictm:DefenceTarget()
-				assert.same({ "base", "G", 0, 54 }, { TARGET.kind, TARGET.layer, TARGET.seen, TARGET.least })
-				assert.near(1 * 0.4 * 0.3 * 1, TARGET.score, 1e-9)
-			end)
-
-			it("is a choke on our side before a group of ours, and a group before the base", function()
-				group(1000, 700, { threat = 20 })
-				choke(200, 650, 1.2) -- on the side of the enemy
-				lookAt(0)
-				assert.are.equal("group", tactictm:DefenceTarget().kind)
-				choke(600, 300, 0.9)
-				lookAt(1)
-				local TARGET = tactictm:DefenceTarget()
-				assert.same({ "choke", 600, 300 }, { TARGET.kind, TARGET.x, TARGET.z })
-			end)
-
-			it("is a choke for the builders of the land only, by the ratio of its cell", function()
-				local POINT = choke(600, 300, 0.9)
-				local list = {}
-				for _, mtype in ipairs({ "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }) do
-					list[#list + 1] = tactictm:isDefended(POINT, mtype)
-				end
-				assert.same({ true, true, true, true, true, false, false, false }, list)
-				world.ratios[POINT.INDEX] = 1.2
-				assert.is_false(tactictm:isDefended(POINT, "bot"))
-			end)
-
-			it("weighs the threat seen over the least, the richness and the place on the frontier", function()
-				local POINT = group(1000, 700, { threat = 108 })
-				world.resources[POINT.INDEX] = 0.5
-				lookAt(0)
-				local TARGET = tactictm:DefenceTarget()
-				assert.same({ 2, 0, 0.5, 0.5 }, TARGET.VALUES)
-				assert.near(1 * 0.4 * (0.3 + 0.7 * 0.625) * 0.7, TARGET.score, 1e-9)
-			end)
-
-			it("is never one of the enemy, without our extractors, or that the builders do not reach", function()
-				group(1000, 700, { territory = "enemy" })
-				group(200, 700, { COUNT = { ours = 0 } })
-				group(600, 700)
-				world.unreachable["600 700"] = true
-				lookAt(0)
-				assert.are.equal("base", tactictm:DefenceTarget().kind)
-			end)
-
-			it("is vetoed on a layer where a tower covers it: the ground by a light laser tower", function()
-				group(1000, 700)
-				tactictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 900 }
-				lookAt(0)
-				assert.is_true(tactictm:Covered("G", 1000, 700))
-				assert.are.equal("base", tactictm:DefenceTarget().kind)
-				world.ai.enemyam.AirSeen = function()
-					return 1, "plane:armfig"
-				end
-				lookAt(1)
-				local TARGET = tactictm:DefenceTarget()
-				assert.same({ "group", "A" }, { TARGET.kind, TARGET.layer })
-			end)
-
-			it("is vetoed by a turret of an ally that covers it", function()
-				group(1000, 700)
-				SgoTeam.place(world, 901, "armllt", 1, 1000, 800, 2)
-				world.turrets[1] = { id = 901, UNIT = world.DEFS[ids.armllt] }
-				lookAt(0)
-				assert.are.equal("base", tactictm:DefenceTarget().kind)
-			end)
-
-			it("is left out for a while when no tower could be placed for it", function()
-				group(1000, 700)
-				lookAt(0)
-				tactictm:DefenceFailed(tactictm:DefenceTarget())
-				lookAt(1)
-				assert.are.equal("base", tactictm:DefenceTarget().kind)
-				lookAt(1 + 1800)
-				assert.are.equal("group", tactictm:DefenceTarget().kind)
-			end)
-
-			it(
-				"is worth a tower with TOWER_SPOTS metal spots in its range, or as a choke, the front or the base",
-				function()
-					local POINT = group(1000, 700, { spots = 2, threat = 108 })
-					lookAt(0)
-					assert.are.equal("base", tactictm:DefenceTarget().kind) -- never a tower for one extractor
-					group(200, 700, { spots = 2, threat = 108 })
-					local range = tactictm.TOWER_RANGE.G
-					assert.is_true(range > 0)
-					METALS[#METALS + 1] = { x = 200 + range, y = 10, z = 700 } -- at the edge of the range of the tower
-					METALS[#METALS + 1] = { x = 200 + range + 1, y = 10, z = 700 }
-					lookAt(1)
-					local TARGET = tactictm:DefenceTarget()
-					assert.same({ "group", 200, 3 }, { TARGET.kind, TARGET.x, TARGET.spots })
-					world.points[2] = nil
-					tactictm.OPENING.frontX, tactictm.OPENING.frontZ = POINT.POS.x, POINT.POS.z
-					lookAt(2)
-					TARGET = tactictm:DefenceTarget()
-					assert.same({ "group", 1000, 2 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
 				end
 			)
 		end)
@@ -838,7 +622,7 @@ describe("SGO TacticTM", function()
 			end)
 
 			it("ahead, takes the towers away; behind, wants them, and the eco before the lots of the army", function()
-				group(1000, 700, { threat = 108 })
+				SgoTeam.point(world, 1000, 700, { threat = 108 })
 				lookAt(0)
 				local even = {}
 				for _, name in ipairs({ "defence", "mex", "batch:army" }) do
@@ -855,44 +639,6 @@ describe("SGO TacticTM", function()
 				assert.is_true(intent("batch:army").score < even["batch:army"])
 			end)
 		end)
-
-		describe("the hold of the army", function()
-			it("is the base without towers, and the point with a tower of ours and the most threat seen", function()
-				group(1000, 700, { threat = 30 })
-				group(200, 700, { threat = 60 })
-				lookAt(0)
-				assert.same({ 384, 384 }, { tactictm:HoldPoint() })
-				tactictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 750 }
-				lookAt(1)
-				assert.same({ 1000, 700 }, { tactictm:HoldPoint() })
-				tactictm.TOWERS[901] = { UNIT = world.DEFS[ids.armllt], x = 200, z = 750 }
-				lookAt(2)
-				assert.same({ 200, 700 }, { tactictm:HoldPoint() })
-			end)
-		end)
-
-		it("keeps its towers, built or under way, until they die", function()
-			SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true
-			SgoTeam.created(world, 950)
-			assert.same({ 500, 500 }, { tactictm.TOWERS[950].x, tactictm.TOWERS[950].z })
-			SgoTeam.dead(world, 950)
-			assert.is_nil(tactictm.TOWERS[950])
-		end)
-
-		it(
-			"has a line for the tower that a builder takes: the point, the threats, why, the tower and the share",
-			function()
-				group(1000, 700)
-				lookAt(0)
-				local builder = world.ai.builderstm.BUILDERS[20]
-				assert.are.equal(
-					"[SGO defence] team=1 frame=0 point=group:1000,700 layer=G spots=3 seen=0 least=G:54,A:0 raider=armpw"
-						.. " score=0.30 why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00"
-						.. " tower=armllt score=0.76 builder=20:armck distance=800 share=0.20/0.20 air=off advantage=1.00",
-					tactictm:DefenceText(builder, ids.armllt, { score = 0.76 }, tactictm:DefenceTarget(), 800)
-				)
-			end
-		)
 	end)
 
 	describe("the cells not seen", function()

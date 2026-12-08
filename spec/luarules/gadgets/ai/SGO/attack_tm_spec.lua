@@ -169,7 +169,7 @@ describe("SGO AttackTM and AttackB", function()
 
 	describe("the force", function()
 		it(
-			"of a small group holds it at the point of TacticTM, the base without towers: the attack scores under the hold",
+			"of a small group holds it at the hold point, the base without towers: the attack scores under the hold",
 			function()
 				army(5) -- 270
 				world.blobs.STATIC[1] = newBlob(1, 900, 600, 10)
@@ -376,7 +376,7 @@ describe("SGO AttackTM and AttackB", function()
 				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 				assert.equal(12, fightsTo(BASE_X, BASE_Z))
 				local tactictm = world.ai.tactictm
-				tactictm.ai.builderstm:setFaction(world.env.FactionLists.arm, "arm")
+				world.ai.builderstm:setFaction(world.env.FactionLists.arm, "arm")
 				world.points[1] = {
 					kind = "group",
 					POS = { x = 900, z = 100 },
@@ -385,7 +385,7 @@ describe("SGO AttackTM and AttackB", function()
 					territory = "ours",
 					COUNT = { ours = 1 },
 				}
-				tactictm.TOWERS[500] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 200 }
+				world.ai.statictm.TOWERS[500] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 200 }
 				turn(31) -- the points are looked at again: the hold moves, and the group leaves the old one
 				turn()
 				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
