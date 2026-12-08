@@ -48,6 +48,43 @@ L'utente controlla a occhio sul canale 8.
 
 ## Risultati
 
+### T62 (agente locale, 8 dicembre 2026)
+
+Eseguito con **Opus 5.5**.
+
+**Fatto** (3 commit): `StaticTM` (`OpenChokes`, `Closed`, `ZoneTarget`); `TacticTM` con la logica in un file nuovo `tactic_zones.lua` (come `tactic_labs.lua`): `OurZones`, `NextZone`, `Phase`, `InOurArea`, `InExpansion`, `FirstTowerZone`, disegno sul canale 8, riga `[SGO zones]` con `ZONE_STATS`; `BuildersTM` (`ECO_SHARE`, `RoleOf`, `expansionJob`, `tryFirstTower`; via `ourHalf`, `keepHalf`, `commanderJob`, `COMMANDER_REACH`). Righe: +976 / −104 (`tactic_zones.lua` 475, spec nuovo 238).
+Controlli: `lx test` 3630 ok, 1 pending, anche con `--shuffle` (`.emmyrc.json` ripristinato); StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati; `run_engine_tests.sh` ok. Lo spec nuovo (14 casi) fallisce su `HEAD` prima del compito; il caso della PROSSIMA stabile fallisce senza la correzione.
+
+**Scelte da confermare**
+- **PROSSIMA stabile**: resta finché il suo punteggio è > 0 (o ha un nostro mex), anche se un'altra zona ora vale di più. Nella prima partita su Comet cambiava (5 → 2) prima di essere presa, e la 5 diventava nostra col mex senza LLT.
+- Una zona con un nostro mex che non è la PROSSIMA è nostra subito, senza LLT (regola «zone nostre»): succede coi mex del fronte dell'apertura (`frontMex`).
+- **Prima LLT** = una qualsiasi nostra torre finita nella zona o con la portata di terra sul collo di un suo choke. Se nella PROSSIMA c'è un nostro mex e nessuna torre (anche in costruzione), un costruttore d'espansione alla volta la fa: sul punto migliore di `StaticTM` nella zona, altrimenti vicino al nostro mex; il posto vale solo se è della zona, altrimenti la zona non si richiede fino al prossimo sguardo. Questa torre **non passa dal punteggio `defence`** (altrimenti con il vantaggio sopra 1,5 non si passerebbe mai).
+- Veti: territorio nemico per la parte delle celle (0,1 → 0,3); minaccia massima per il nostro costruttore nelle celle sopra la forza del gruppo più forte (1 → 1,5, come `RETREAT_RATIO`; forza almeno 1, quindi a inizio partita ogni minaccia è un veto). Mex liberi 0 → veto. Il traffico è sulla zona più trafficata fra le candidate.
+- **Costruttori**: la divisione vale **dopo l'apertura**; prima, come oggi. Eco = intenzioni senza mex. Espansione = prima LLT, mex dove si espande, torre di `StaticTM` se il punto è nell'area, poi le intenzioni senza mex; **con l'energia corta prima le intenzioni** (senza, i costruttori facevano mex nello stallo). Il ruolo è per numero, nell'ordine d'arrivo.
+- In fase 1 la PROSSIMA è nil (salvo una già presa con un nostro mex).
+
+**Comet, 10 minuti, SGO contro SGO** (versione finale): nessun errore, comandanti vivi.
+- Fase 2: squadra 0 al minuto 1,6, squadra 1 al 3,4.
+- PROSSIME, squadra 0: 5 (1,6) → presa al 3,8 → 2 (3,9) → presa al 5,8 → 12 (5,9) → presa al 7,3 → 7 (7,6). Squadra 1: 6 (3,4) → presa al 4,9; poi fase 1 fino al 9,2 → 3.
+- Mex (finiti+in corso) al 5 / 10: squadra 0 8+2 / 18+5; squadra 1 4+3 / 7+3. Divisione al 10: 1 eco e 4 espansione (5 costruttori), 2 e 4 (6).
+- `TacticTM` 0,233 ms di media, 1,1 massimo; `StaticTM` 0,016 / 0,4.
+
+**FFA a 8 su DSD**, 2 partite con T62 e 1 di riferimento su `HEAD` (stesse sonde); non deterministiche. Nessun errore del loader. **Su DSD la fase 2 non parte mai**: tutto è nella zona 1.
+
+| | mex al 5 (squadre 0, 2, 3) | al 10 | al 20 | comandanti SGO morti (minuto) | `TacticTM` media / max ms |
+| --- | --- | --- | --- | --- | --- |
+| `HEAD` | 6+1, 8+2, 5+1 | 17+2, 16+0, 13+2 | 30+4, morta, 11+1 | 16,5 · 20,3 · vivo al 30 | 0,246 / 4,8 |
+| T62, 1 | 8+1, 4+2, 3+2 | morta, morta, 12+3 | morte | 5,7 · 7,7 · 15,6 | 0,291 / 13,3 |
+| T62, 2 | 7+2, morta, 5+4 | morte | morte | 4,8 · 5,4 · 5,9 | 0,272 / 4,0 |
+
+(la prima partita era prima della PROSSIMA stabile, che su DSD non conta: nessuna PROSSIMA.)
+
+**Problema: su DSD il comandante muore presto.** Nella seconda partita tutti e tre muoiono con `need=expansion job=mex`, a 2,0–3,2 km dalla partenza, nella zona 1: `InOurArea` è vero su quasi tutta la mappa, quindi il comandante va ai mex verso il centro e le basi nemiche (prima `ourHalf` lo teneva più vicino della partenza di ogni nemico). Il disegno è quello del compito; il guaio è la zona 1 di DSD.
+
+**Domande**
+- Comandante su DSD: (a) finché `ZonesGM` non divide DSD, tengo per il comandante anche il vecchio limite della metà (più vicino alla nostra partenza che a quella di ogni nemico vivo) quando la zona della partenza contiene altre partenze; (b) oppure prima le prove sui parametri di `ZonesGM` (nota «Zone e partenze»); (c) altro?
+- I picchi di `TacticTM` (13,3 ms, 5 sopra soglia nella prima partita su DSD) non li ho misurati pezzo per pezzo: probabilmente il primo sguardo alle zone (zone di tutte le celle con `CellZone`, una volta a squadra) o `chooseNext` con le celle della zona 1.
+
 ### T61b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (eseguito con Sonnet 5.5; morte più presto in 3 partite, da tenere d'occhio; zona 1 di DSD con basi nostre e nemiche: all'utente)
 
 Eseguito con **Sonnet 5.5**, non Opus 5.5.
