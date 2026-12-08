@@ -7,9 +7,10 @@ local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 local ROOT = "luarules/gadgets/ai/"
 local SIZE = 16 --elmos on a side of a square of FINE
 local SIDE_X, SIDE_Z = 128, 64 --squares: 2048 x 1024 elmos, 8 x 4 cells
-local COM = 1 --the bit of the commander in the codes of FINE
+local COM, SEA = 1, 2 --the bits of the commander and of the sea in the codes of FINE
 
--- open(fx, fz): true where the commander passes; METALS, the metal spots; mapgm, in place of the one made here
+-- open(fx, fz): true where the commander passes on land, "sea" where it passes on the sea; METALS, the metal spots;
+-- mapgm, in place of the one made here
 local function newZonesGM(open, METALS, mapgm)
 	local lines = {}
 	local env = SpecEnv.new({})
@@ -30,10 +31,13 @@ local function newZonesGM(open, METALS, mapgm)
 		end,
 	}
 	grid:Init()
-	local FINE = { size = SIZE, sideX = SIDE_X, sideZ = SIDE_Z, PASS = {}, BIT = { com = COM } }
+	local FINE = { size = SIZE, sideX = SIDE_X, sideZ = SIDE_Z, PASS = {}, BIT = { com = COM }, seaBit = SEA }
+	FINE.seaSquares = 0
 	for fz = 0, SIDE_Z - 1 do
 		for fx = 0, SIDE_X - 1 do
-			FINE.PASS[fz * SIDE_X + fx + 1] = open(fx, fz) and COM or 0
+			local square = open(fx, fz)
+			FINE.PASS[fz * SIDE_X + fx + 1] = square == "sea" and COM + SEA or square and COM or 0
+			FINE.seaSquares = FINE.seaSquares + (square == "sea" and 1 or 0)
 		end
 	end
 	env.VFS.Include(ROOT .. "SGO/zones_gm.lua")
@@ -101,6 +105,8 @@ describe("SGO ZonesGM", function()
 		assert.same({ 32, SIDE_X * SIDE_Z, 1008 }, { ZONE.cells, ZONE.squares, ZONE.width }) -- 32 squares from the edge
 		assert.is_true(ZONE.z > 448 and ZONE.z < 576)
 		assert.same({}, zonesgm:Neighbours(1))
+		assert.same({}, zonesgm:Coasts(1))
+		assert.same({ "land", 1, 0 }, { ZONE.kind, #zonesgm:Zones("land"), #zonesgm:Zones("sea") })
 		assert.same({ 1, 1, 0, 0 }, {
 			zonesgm:ZoneAt(0, 0),
 			zonesgm:ZoneAt(2047, 1023),
@@ -177,14 +183,46 @@ describe("SGO ZonesGM", function()
 		assert.same({ 1, 0 }, { zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1680, 400) })
 	end)
 
-	it("joins two zones with a neck over MERGE_WIDTH: a gap of 31 squares is a choke, of 33 is not", function()
-		local zonesgm = newZonesGM(wall(17, 47)) -- 31 rows: 496 elmos
+	it("joins two zones with a neck at least MERGE_RATIO of the width of the narrower, 1008 elmos here", function()
+		local zonesgm = newZonesGM(wall(14, 49)) -- 36 rows: 560 elmos, 0.56 of the halves of the field
 		assert.equal(2, #zonesgm.ZONES)
-		assert.same({ 496 }, widths(zonesgm))
+		assert.same({ 560 }, widths(zonesgm))
+		assert.same({ 1008, 1008 }, { zonesgm:Zone(1).width, zonesgm:Zone(2).width })
 
-		zonesgm = newZonesGM(wall(16, 48)) -- 33 rows: 528 elmos
+		zonesgm = newZonesGM(wall(6, 57)) -- 52 rows: 816 elmos, 0.81
 		assert.equal(1, #zonesgm.ZONES)
 		assert.same({}, zonesgm:Chokes())
+	end)
+
+	it("splits land and sea: two lands joined by an isthmus, a choke; two seas apart, on the coasts of both", function()
+		-- land in the columns up to 39 and from 88; between them sea, but for the isthmus of the rows 28 to 35
+		local function isthmus(fx, fz)
+			return (fx < 40 or fx >= 88 or fz >= 28 and fz <= 35) or "sea"
+		end
+		local zonesgm = newZonesGM(isthmus, { { x = 1000, z = 100 } })
+
+		local west, east = zonesgm:ZoneAt(300, 500), zonesgm:ZoneAt(1700, 500)
+		local north, south = zonesgm:ZoneAt(1000, 100), zonesgm:ZoneAt(1000, 900)
+		assert.same({ 2, 2, 4 }, { #zonesgm:Zones("land"), #zonesgm:Zones("sea"), #zonesgm:Zones() })
+		assert.same({ "land", "land", "sea", "sea" }, {
+			zonesgm:Zone(west).kind,
+			zonesgm:Zone(east).kind,
+			zonesgm:Zone(north).kind,
+			zonesgm:Zone(south).kind,
+		})
+		assert.is_true(zonesgm:ZoneAt(1000, 500) == west or zonesgm:ZoneAt(1000, 500) == east)
+		assert.same({ 112 }, widths(zonesgm)) -- 8 rows, measured from the sea
+		assert.same({ { zone = east, choke = 1 } }, zonesgm:Neighbours(west))
+		assert.same({}, zonesgm:Neighbours(north))
+		local ZONES = {}
+		for _, COAST in ipairs(zonesgm:Coasts(north)) do
+			ZONES[#ZONES + 1] = COAST.zone
+			assert.is_true(COAST.squares > 0)
+		end
+		table.sort(ZONES)
+		assert.same({ math.min(west, east), math.max(west, east) }, ZONES)
+		assert.equal(2, #zonesgm:Coasts(west))
+		assert.same({ 1 }, zonesgm:Zone(north).METALS)
 	end)
 
 	it("says so when it has no squares of FINE, and answers with no zone", function()
@@ -222,7 +260,7 @@ describe("SGO ZonesGM", function()
 				end
 			end
 			table.sort(LABELS)
-			assert.same({ "80", "zone 1: 1 mex", "zone 2: 0 mex" }, LABELS)
+			assert.same({ "80", "zone 1 land: 1 mex", "zone 2 land: 0 mex" }, LABELS)
 			-- 3 x 4 cells of each room, 2 x 2 of the corridor
 			assert.same({ DrawRectangle = 28, DrawLine = 1, DrawPoint = 2 }, COUNT)
 		end

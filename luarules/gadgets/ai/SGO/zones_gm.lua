@@ -3,26 +3,34 @@ shard_include("debug_gm")
 
 --the zones of the map (the user, 8 December 2026): open spaces closed by obstacles, joined by chokes, the narrow necks
 --between two zones. Read once a game on the squares of FINE (MapGM) where the commander passes, the same for everyone.
---How: the distance of every square from the closest obstacle or edge of the map (chamfer, two scans); then the squares
---from the widest to the narrowest, a level at a time: a square next to no zone starts one, next to one zone joins it,
---next to two zones is a point of their neck, and the first one seen is the widest. Then the zones under MIN_ZONE join
---the neighbour with the widest neck, two zones with a neck over MERGE_WIDTH are one, a neck under LEAST_CHOKE is no choke
+--A square is land or sea (MapGM: sea is water too deep for a bot); a zone is all land or all sea, and a land zone meets a
+--sea zone on a coast, never by a choke. Three areas come from them: the land, the land zones and their chokes; the sea,
+--the sea zones and their straits; the amphibious one, every zone, joined by the coasts too.
+--How: the distance of every square from the closest obstacle, edge of the map or square of the other kind (chamfer, two
+--scans); then the squares from the widest to the narrowest, a level at a time: a square next to no zone of its kind
+--starts one, next to one zone joins it, next to two zones is a point of their neck, and the first one seen is the
+--widest. Then two zones are one if their neck is at least MERGE_RATIO of the widest point of the narrower of the two,
+--the zones under MIN_ZONE join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke
 ZonesGM = class(Module)
 
 local MTYPE = "com" ---@type string of FINE: the commander passes where almost every land unit passes
 local MIN_ZONE = 4 --cells: a smaller zone joins the neighbour with the widest neck. TEMPORARY
-local MERGE_WIDTH = 512 --elmos: two zones with a wider neck are one. TEMPORARY
+--two zones with a neck at least this part of the width of the narrower of the two are one (the user, 8 December
+--2026); the width of the zone they make is the larger of the two. TEMPORARY
+local MERGE_RATIO = 0.75
 local LEAST_CHOKE = 32 --elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
 --a square at most this far from a zone, in squares, gives its zone to a metal spot on an obstacle square
 local SPOT_REACH = 2
 local MAX_SHAPES = 2000 --of the drawings: with more, the chokes and the centres only
 local CHANNEL = DebugGM.CHANNELS.zonesgm ---@type integer of the drawings
---a line "[SGO zones]" when they are made: set it to true, the line is in the infolog
+--lines "[SGO zones]" when they are made: set it to true, the lines are in the infolog
 local STATS = false ---@type boolean
 
 --the cost of a step to a square next on a side and on a corner, in the distances: about 10 times the squares
 local STRAIGHT, DIAGONAL = 10, 14
 local FAR = 2 ^ 30 --the distance of a passable square before the scans
+local LAND, SEA = 1, 2 --the kinds of the squares and of the zones
+local KIND_NAMES = { "land", "sea" }
 
 function ZonesGM:Name()
 	return "ZonesGM"
@@ -40,9 +48,12 @@ function ZonesGM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("ZonesGM START")
-	--ZONE: id; x, z, its widest point; width there, elmos; squares, of FINE; cells, its area in cells; METALS, the
-	--places in MapGM.METALS of its metal spots; NEIGHBOURS, { zone = id, choke = id } of the zones next to it by a choke
+	--ZONE: id; kind, "land" or "sea"; x, z, its widest point; width there, elmos; squares, of FINE; cells, its area in
+	--cells; METALS, the places in MapGM.METALS of its metal spots; NEIGHBOURS, { zone = id, choke = id } of the zones of
+	--its kind next to it by a choke; COASTS, { zone = id, x = x, z = z, squares = n } of the zones of the other kind
+	--next to it, with a point and the number of its squares on the coast between them
 	self.ZONES = {} ---@type table[]
+	self.KINDS = { land = {}, sea = {} } ---@type table<string, table[]> kind -> its ZONES, by id
 	--CHOKE: id; x, z, the point of the neck; width, elmos; a, b, its two zones; x1, z1, x2, z2, its ends on the obstacles
 	self.CHOKES = {} ---@type table[]
 	self.ZONE = {} ---@type integer[] square of FINE, fz * sideX + fx + 1 (from 0) -> its zone, 0 if none
@@ -54,7 +65,7 @@ function ZonesGM:Init()
 		return
 	end
 	self.FINE = FINE
-	local WORK = self:distances(FINE, bit)
+	local WORK = self:distances(FINE, bit) ---@type table
 	self:flood(WORK)
 	self:merge(WORK)
 	self:results(WORK)
@@ -84,9 +95,18 @@ function ZonesGM:Zone(id) --the ZONE with this id, nil if none
 	return self.ZONES[id]
 end
 
-function ZonesGM:Neighbours(id) --the zones next to the zone id by a choke: { zone = id, choke = id }...; empty if none
+function ZonesGM:Zones(kind) --the ZONES of a kind, "land" or "sea", in the order of their ids; every ZONE without it
+	return kind and self.KINDS[kind] or self.ZONES
+end
+
+function ZonesGM:Neighbours(id) --the zones of its kind next to the zone id by a choke: { zone = id, choke = id }...
 	local ZONE = self.ZONES[id]
 	return ZONE and ZONE.NEIGHBOURS or {}
+end
+
+function ZonesGM:Coasts(id) --the zones of the other kind next to the zone id: { zone = id, x = x, z = z, squares = n }...
+	local ZONE = self.ZONES[id]
+	return ZONE and ZONE.COASTS or {}
 end
 
 function ZonesGM:Chokes() --every CHOKE, by id
@@ -96,28 +116,40 @@ end
 -- the distances
 
 --WORK: W, H, the sides of the squares of FINE with a border of obstacles one square wide; the squares are numbered
---pz * W + px + 1 from 0, so that a neighbour is a fixed step; DIST, their distance from the closest obstacle, 0 on one
+--pz * W + px + 1 from 0, so that a neighbour is a fixed step; DIST, their distance from the closest obstacle or square
+--of the other kind, 0 on an obstacle. With sea on the map: KIND, LAND or SEA, 0 on an obstacle; COAST, the squares next
+--to one of the other kind
 function ZonesGM:distances(FINE, bit)
-	local W, H = FINE.sideX + 2, FINE.sideZ + 2
+	local W, H, sideX = FINE.sideX + 2, FINE.sideZ + 2, FINE.sideX
 	local DIST, PASS = {}, FINE.PASS ---@type any, any
 	for k = 1, W * H do
 		DIST[k] = 0
 	end
 	for fz = 0, FINE.sideZ - 1 do
-		local row, base = fz * FINE.sideX, (fz + 1) * W + 2
-		for fx = 0, FINE.sideX - 1 do
+		local row, base = fz * sideX, (fz + 1) * W + 2
+		for fx = 0, sideX - 1 do
 			if PASS[row + fx + 1] % (2 * bit) >= bit then
 				DIST[base + fx] = FAR
 			end
 		end
+	end
+	local WORK = { W = W, H = H, DIST = DIST, size = FINE.size, sideX = sideX, sideZ = FINE.sideZ }
+	if FINE.seaBit and (FINE.seaSquares or 0) > 0 then
+		self:kinds(WORK, FINE)
 	end
 	for pz = 1, H - 2 do --forward: the neighbours before, on the left and above
 		for k = pz * W + 2, pz * W + W - 1 do
 			local d = DIST[k]
 			if d > 0 then
 				local up = k - W
-				d = math.min(d, DIST[k - 1] + STRAIGHT, DIST[up] + STRAIGHT)
-				DIST[k] = math.min(d, DIST[up - 1] + DIAGONAL, DIST[up + 1] + DIAGONAL)
+				local e = DIST[k - 1] + STRAIGHT
+				d = e < d and e or d
+				e = DIST[up] + STRAIGHT
+				d = e < d and e or d
+				e = DIST[up - 1] + DIAGONAL
+				d = e < d and e or d
+				e = DIST[up + 1] + DIAGONAL
+				DIST[k] = e < d and e or d
 			end
 		end
 	end
@@ -126,12 +158,58 @@ function ZonesGM:distances(FINE, bit)
 			local d = DIST[k]
 			if d > 0 then
 				local down = k + W
-				d = math.min(d, DIST[k + 1] + STRAIGHT, DIST[down] + STRAIGHT)
-				DIST[k] = math.min(d, DIST[down - 1] + DIAGONAL, DIST[down + 1] + DIAGONAL)
+				local e = DIST[k + 1] + STRAIGHT
+				d = e < d and e or d
+				e = DIST[down] + STRAIGHT
+				d = e < d and e or d
+				e = DIST[down - 1] + DIAGONAL
+				d = e < d and e or d
+				e = DIST[down + 1] + DIAGONAL
+				DIST[k] = e < d and e or d
 			end
 		end
 	end
-	return { W = W, H = H, DIST = DIST, size = FINE.size, sideX = FINE.sideX, sideZ = FINE.sideZ }
+	return WORK
+end
+
+--KIND of every square; the squares of the sea and of the land next to each other start at the distance of an obstacle
+--next to them, a side of a square is the edge of its kind; each one is in COAST once
+function ZonesGM:kinds(WORK, FINE)
+	local W, DIST, PASS, seaBit = WORK.W, WORK.DIST, FINE.PASS, FINE.seaBit
+	local KIND, COAST = {}, {}
+	WORK.KIND, WORK.COAST = KIND, COAST
+	for k = 1, W * WORK.H do
+		KIND[k] = 0
+	end
+	for fz = 0, WORK.sideZ - 1 do
+		local row, base = fz * WORK.sideX, (fz + 1) * W + 2
+		for fx = 0, WORK.sideX - 1 do
+			if DIST[base + fx] > 0 then
+				KIND[base + fx] = PASS[row + fx + 1] % (2 * seaBit) >= seaBit and SEA or LAND
+			end
+		end
+	end
+	local STEPS = { 1, -1, W, -W, W + 1, W - 1, 1 - W, -1 - W } ---@type any
+	local function seed(k, d)
+		if DIST[k] == FAR then
+			COAST[#COAST + 1] = k
+		end
+		if DIST[k] > d then
+			DIST[k] = d
+		end
+	end
+	for k = W + 2, W * (WORK.H - 1) - 1 do
+		if KIND[k] == SEA then
+			for s = 1, 8 do --on a side, then on a corner
+				local next = k + STEPS[s]
+				if KIND[next] == LAND then
+					local d = s <= 4 and STRAIGHT or DIAGONAL
+					seed(k, d)
+					seed(next, d)
+				end
+			end
+		end
+	end
 end
 
 function ZonesGM:widthOf(d) --elmos: twice the distance from the middle of the square to the edge of the obstacle
@@ -175,27 +253,33 @@ end
 
 -- the flood: the zones grow from their widest point
 
---LABEL, square -> its zone before the merges, -1 while it waits in the queue; PEAK, PEAK_D and AREA, zone -> its first
---square, its distance and its squares; contacts c: CA, CB, the zones a < b; CS, the square; CD, its distance; SEEN,
---a -> b -> the contact of the pair
+--LABEL, square -> its zone before the merges, -1 while it waits in the queue; PEAK, PEAK_D, AREA and ZKIND, zone -> its
+--first square, its distance, its squares and its kind; contacts c: CA, CB, the zones a < b; CS, the square; CD, its
+--distance; SEEN, a -> b -> the contact of the pair. A zone grows only on the squares of its kind
 function ZonesGM:flood(WORK)
 	sortSquares(WORK)
-	local W, DIST, ORDER, LEVELS = WORK.W, WORK.DIST, WORK.ORDER, WORK.LEVELS
-	local LABEL, QUEUE = {}, {}
+	local W, DIST, KIND, ORDER, LEVELS = WORK.W, WORK.DIST, WORK.KIND, WORK.ORDER, WORK.LEVELS
+	local LABEL, QUEUE = {}, {} ---@type any, any
 	for k = 1, W * WORK.H do
 		LABEL[k] = 0
 	end
-	WORK.LABEL, WORK.PEAK, WORK.PEAK_D, WORK.AREA = LABEL, {}, {}, {}
+	local ZKIND, AREA = {}, {} ---@type any, any
+	WORK.LABEL, WORK.PEAK, WORK.PEAK_D, WORK.AREA, WORK.ZKIND = LABEL, {}, {}, AREA, ZKIND
 	WORK.CA, WORK.CB, WORK.CS, WORK.CD, WORK.SEEN = {}, {}, {}, {}, {}
-	WORK.STEPS = { 1, -1, W, -W, W + 1, W - 1, 1 - W, -1 - W }
-	local STEPS = WORK.STEPS
+	local STEPS = { 1, -1, W, -W, W + 1, W - 1, 1 - W, -1 - W }
+	WORK.STEPS = STEPS
 	for l = 1, #LEVELS, 3 do
 		local d, first, last = LEVELS[l], LEVELS[l + 1], LEVELS[l + 2]
+		--a square next to one of the other kind is on the coast, at a distance of DIAGONAL at most: farther, all its
+		--neighbours are of its kind, and the kinds are not read
+		local one = d > DIAGONAL or not KIND
 		local queued = 0
-		for p = first, last do --the squares of the level next to a zone wait in the queue
+		for p = first, last do --the squares of the level next to a zone of their kind wait in the queue
 			local k = ORDER[p]
+			local kind = not one and KIND[k]
 			for s = 1, 8 do
-				if LABEL[k + STEPS[s]] > 0 then
+				local label = LABEL[k + STEPS[s]]
+				if label > 0 and (one or ZKIND[label] == kind) then
 					queued = queued + 1
 					QUEUE[queued] = k
 					LABEL[k] = -1
@@ -204,46 +288,51 @@ function ZonesGM:flood(WORK)
 			end
 		end
 		local head = 1
-		while head <= queued do --they join their zones, and pass them to the squares of the level next to them
+		--they join the zone of their widest neighbour, and pass it to the squares of the level next to them; the other
+		--zones next to a square meet that one there
+		while head <= queued do
 			local k = QUEUE[head]
 			head = head + 1
-			self:join(WORK, k, d)
+			local kind = not one and KIND[k]
+			local zone, best, mixed = 0, -1, false
 			for s = 1, 8 do
 				local next = k + STEPS[s]
-				if LABEL[next] == 0 and DIST[next] == d then
+				local label = LABEL[next]
+				if label > 0 then
+					if one or ZKIND[label] == kind then
+						local distance = DIST[next]
+						if zone == 0 then
+							zone, best = label, distance
+						else
+							mixed = mixed or label ~= zone
+							if distance > best then
+								zone, best = label, distance
+							end
+						end
+					end
+				elseif label == 0 and DIST[next] == d and (one or KIND[next] == kind) then
 					queued = queued + 1
 					QUEUE[queued] = next
 					LABEL[next] = -1
 				end
 			end
+			if mixed then
+				for s = 1, 8 do
+					local label = LABEL[k + STEPS[s]]
+					if label > 0 and label ~= zone and (one or ZKIND[label] == kind) then
+						self:contact(WORK, zone, label, k, d)
+					end
+				end
+			end
+			LABEL[k] = zone
+			AREA[zone] = AREA[zone] + 1
 		end
 		for p = first, last do --the squares left start new zones, one for every patch of them
 			if LABEL[ORDER[p]] == 0 then
-				self:newZone(WORK, ORDER[p], d, QUEUE)
+				self:newZone(WORK, ORDER[p], d, QUEUE, one)
 			end
 		end
 	end
-end
-
---the square k joins the zone of its widest neighbour; every other zone next to it meets that one there
-function ZonesGM:join(WORK, k, d)
-	local LABEL, DIST, STEPS = WORK.LABEL, WORK.DIST, WORK.STEPS
-	local zone, best = 0, -1
-	for s = 1, 8 do
-		local next = k + STEPS[s]
-		local label = LABEL[next]
-		if label > 0 and DIST[next] > best then
-			zone, best = label, DIST[next]
-		end
-	end
-	for s = 1, 8 do
-		local label = LABEL[k + STEPS[s]]
-		if label > 0 and label ~= zone then
-			self:contact(WORK, zone, label, k, d)
-		end
-	end
-	LABEL[k] = zone
-	WORK.AREA[zone] = WORK.AREA[zone] + 1
 end
 
 function ZonesGM:contact(WORK, a, b, k, d) --the first contact of a pair is its widest: the levels go down
@@ -260,10 +349,11 @@ function ZonesGM:contact(WORK, a, b, k, d) --the first contact of a pair is its 
 	WORK.CA[c], WORK.CB[c], WORK.CS[c], WORK.CD[c] = a, b, k, d
 end
 
-function ZonesGM:newZone(WORK, k, d, QUEUE) --a zone for the square k and the squares of its level it reaches
-	local LABEL, DIST, STEPS = WORK.LABEL, WORK.DIST, WORK.STEPS
-	local zone = #WORK.PEAK + 1
-	WORK.PEAK[zone], WORK.PEAK_D[zone] = k, d
+--a zone for the square k and the squares of its level and kind it reaches; one: its neighbours are of its kind
+function ZonesGM:newZone(WORK, k, d, QUEUE, one)
+	local LABEL, DIST, KIND, STEPS = WORK.LABEL, WORK.DIST, WORK.KIND, WORK.STEPS
+	local zone, kind = #WORK.PEAK + 1, KIND and KIND[k] or LAND
+	WORK.PEAK[zone], WORK.PEAK_D[zone], WORK.ZKIND[zone] = k, d, kind
 	LABEL[k] = zone
 	local queued, head = 1, 1
 	QUEUE[1] = k
@@ -272,7 +362,7 @@ function ZonesGM:newZone(WORK, k, d, QUEUE) --a zone for the square k and the sq
 		head = head + 1
 		for s = 1, 8 do
 			local next = square + STEPS[s]
-			if LABEL[next] == 0 and DIST[next] == d then
+			if LABEL[next] == 0 and DIST[next] == d and (one or KIND[next] == kind) then
 				LABEL[next] = zone
 				queued = queued + 1
 				QUEUE[queued] = next
@@ -302,19 +392,21 @@ local function union(WORK, a, b)
 	WORK.AREA[a] = WORK.AREA[a] + WORK.AREA[b]
 end
 
---the zones with a neck over MERGE_WIDTH are one; then the zones under MIN_ZONE join the neighbour with the widest neck,
---again until none is left; a small zone with no neighbour is no zone (DROPPED)
+--two zones with a neck at least MERGE_RATIO of the narrower are one, from the widest neck (the contacts are in that
+--order); then the zones under MIN_ZONE join the neighbour with the widest neck, again until none is left; a small zone
+--with no neighbour of its kind is no zone (DROPPED)
 function ZonesGM:merge(WORK)
 	local PARENT = {}
 	for zone = 1, #WORK.PEAK do
 		PARENT[zone] = zone
 	end
 	WORK.PARENT, WORK.DROPPED = PARENT, {}
-	local CA, CB, CD = WORK.CA, WORK.CB, WORK.CD
+	local CA, CB, CD, PEAK_D = WORK.CA, WORK.CB, WORK.CD, WORK.PEAK_D
 	for c = 1, #CA do
-		if self:widthOf(CD[c]) > MERGE_WIDTH then
-			local a, b = find(PARENT, CA[c]), find(PARENT, CB[c])
-			if a ~= b then
+		local a, b = find(PARENT, CA[c]), find(PARENT, CB[c])
+		if a ~= b then
+			local narrower = PEAK_D[a] < PEAK_D[b] and PEAK_D[a] or PEAK_D[b]
+			if self:widthOf(CD[c]) >= MERGE_RATIO * self:widthOf(narrower) then
 				union(WORK, a, b)
 			end
 		end
@@ -380,8 +472,10 @@ function ZonesGM:results(WORK)
 	for id, root in ipairs(ROOTS) do
 		ID[root] = id
 		local x, z = self:squareCentre(WORK, PEAK[root])
+		local kind = KIND_NAMES[WORK.ZKIND[root]] ---@type string
 		self.ZONES[id] = {
 			id = id,
+			kind = kind,
 			x = x,
 			z = z,
 			width = self:widthOf(PEAK_D[root]),
@@ -389,7 +483,10 @@ function ZonesGM:results(WORK)
 			cells = WORK.AREA[root] * cellArea,
 			METALS = {},
 			NEIGHBOURS = {},
+			COASTS = {},
 		}
+		local OF_KIND = self.KINDS[kind]
+		OF_KIND[#OF_KIND + 1] = self.ZONES[id]
 	end
 	local FINAL = {} ---@type integer[] zone before the merges -> the id of its zone, 0 if dropped
 	for zone = 1, #PEAK do
@@ -397,6 +494,7 @@ function ZonesGM:results(WORK)
 	end
 	self:squareZones(WORK, FINAL)
 	self:chokes(WORK, FINAL)
+	self:coastsOf(WORK, FINAL)
 	self:metals()
 end
 
@@ -454,6 +552,43 @@ function ZonesGM:chokes(WORK, FINAL)
 	end
 end
 
+--the COASTS of every zone, from the squares of COAST: in the order of the other zone, the point is the first square
+function ZonesGM:coastsOf(WORK, FINAL)
+	local COAST, KIND, LABEL, STEPS = WORK.COAST, WORK.KIND, WORK.LABEL, WORK.STEPS
+	if not COAST then
+		return
+	end
+	local OF = {} ---@type table<integer, table<integer, table>> zone -> the other zone -> its entry in COASTS
+	local LAST = {} ---@type table<integer, integer> the other zone -> the last square that counted it
+	for _, k in ipairs(COAST) do
+		local a = FINAL[LABEL[k]] or 0
+		for s = 1, 8 do
+			local next = k + STEPS[s]
+			local kind = KIND[next]
+			local b = kind > 0 and kind ~= KIND[k] and FINAL[LABEL[next]] or 0
+			if a > 0 and b > 0 and LAST[b] ~= k then
+				LAST[b] = k
+				local OF_A = OF[a] or {}
+				OF[a] = OF_A
+				local ENTRY = OF_A[b]
+				if not ENTRY then
+					local x, z = self:squareCentre(WORK, k)
+					ENTRY = { zone = b, x = x, z = z, squares = 0 }
+					OF_A[b] = ENTRY
+					local COASTS = self.ZONES[a].COASTS
+					COASTS[#COASTS + 1] = ENTRY
+				end
+				ENTRY.squares = ENTRY.squares + 1
+			end
+		end
+	end
+	for _, ZONE in ipairs(self.ZONES) do
+		table.sort(ZONE.COASTS, function(one, other)
+			return one.zone < other.zone
+		end)
+	end
+end
+
 --x1, z1, x2, z2 of the choke: the closest obstacle to its square k, and the closest on the other side, on their edge
 function ZonesGM:ends(WORK, CHOKE, k, d)
 	local p = k - 1
@@ -467,15 +602,17 @@ function ZonesGM:ends(WORK, CHOKE, k, d)
 end
 
 --the obstacle square closest to px, pz within reach squares, as a step from it; on the side away from awayX, awayZ if
---given. 0, 0 if none
+--given. 0, 0 if none. A square of the other kind is an obstacle here
 function ZonesGM:closestObstacle(WORK, px, pz, reach, awayX, awayZ)
-	local W, H, DIST = WORK.W, WORK.H, WORK.DIST
+	local W, H, DIST, KIND = WORK.W, WORK.H, WORK.DIST, WORK.KIND
+	local kind = KIND and KIND[pz * W + px + 1]
 	local bestX, bestZ, best = 0, 0, math.huge
 	for dz = math.max(-reach, -pz), math.min(reach, H - 1 - pz) do
 		local row = (pz + dz) * W + px + 1
 		for dx = math.max(-reach, -px), math.min(reach, W - 1 - px) do
 			local distance = dx * dx + dz * dz
-			if distance < best and DIST[row + dx] == 0 and (not awayX or dx * awayX + dz * awayZ < 0) then
+			local obstacle = DIST[row + dx] == 0 or kind and KIND[row + dx] ~= kind
+			if distance < best and obstacle and (not awayX or dx * awayX + dz * awayZ < 0) then
 				bestX, bestZ, best = dx, dz, distance
 			end
 		end
@@ -522,38 +659,65 @@ function ZonesGM:zoneAround(x, z, reach) --the first zone on the ring of squares
 	return 0
 end
 
+local function summary(LIST, format) --"min=… mean=… median=… max=…" of the numbers of LIST, in format
+	table.sort(LIST)
+	local count, sum = #LIST, 0
+	for _, value in ipairs(LIST) do
+		sum = sum + value
+	end
+	local median = LIST[math.floor((count + 1) / 2)] or 0
+	local line = "min=" .. format .. " mean=" .. format .. " median=" .. format .. " max=" .. format
+	return string.format(line, LIST[1] or 0, count > 0 and sum / count or 0, median, LIST[count] or 0)
+end
+
+--the necks before the merges and the chokes, with their width and its part of the width of the narrower of their zones
 function ZonesGM:writeStats(WORK)
 	if not STATS then
 		return
 	end
-	local WIDTHS = {}
+	local NECKS, NECK_RATIOS, WIDTHS, RATIOS = {}, {}, {}, {}
+	local CA, CB, CD, PEAK_D = WORK.CA, WORK.CB, WORK.CD, WORK.PEAK_D
+	for c = 1, #CA do
+		local narrower = math.min(PEAK_D[CA[c]], PEAK_D[CB[c]])
+		NECKS[c], NECK_RATIOS[c] = self:widthOf(CD[c]), self:widthOf(CD[c]) / self:widthOf(narrower)
+	end
 	for n, CHOKE in ipairs(self.CHOKES) do
 		WIDTHS[n] = CHOKE.width
+		RATIOS[n] = CHOKE.width / math.min(self.ZONES[CHOKE.a].width, self.ZONES[CHOKE.b].width)
 	end
-	table.sort(WIDTHS)
-	local FORMAT = "[SGO zones] size=%d squares=%d raw=%d contacts=%d zones=%d chokes=%d width min=%d median=%d max=%d"
-	local count = #WIDTHS
+	local coasts = 0
+	for _, ZONE in ipairs(self.ZONES) do
+		coasts = coasts + #ZONE.COASTS
+	end
+	local FORMAT =
+		"[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d coasts=%d ratio=%.2f"
+	local FINE = self.FINE ---@type table
+	local squares, sea = WORK.sideX * WORK.sideZ, FINE.seaSquares or 0
+	local land, seaZones = #self.KINDS.land, #self.KINDS.sea
 	Spring.Echo(
 		string.format(
 			FORMAT,
 			WORK.size,
-			WORK.sideX * WORK.sideZ,
+			squares,
+			sea,
 			#WORK.PEAK,
-			#WORK.CA,
-			#self.ZONES,
-			count,
-			WIDTHS[1] or 0,
-			WIDTHS[math.floor((count + 1) / 2)] or 0,
-			WIDTHS[count] or 0
+			#CA,
+			land,
+			seaZones,
+			#WIDTHS,
+			coasts / 2,
+			MERGE_RATIO
 		)
 	)
+	Spring.Echo("[SGO zones] necks width " .. summary(NECKS, "%d") .. " ratio " .. summary(NECK_RATIOS, "%.2f"))
+	Spring.Echo("[SGO zones] chokes width " .. summary(WIDTHS, "%d") .. " ratio " .. summary(RATIOS, "%.2f"))
 end
 
 -- debug drawing
 
 local COLOURS = Toolbox.COLOURS
 ---@type table<integer, number[]>
-local CYCLE = { --the colours of the zones, in turn
+local CYCLE = { --the colours of the land zones, in turn
 	COLOURS.redGlass,
 	COLOURS.greenGlass,
 	COLOURS.blueGlass,
@@ -562,9 +726,18 @@ local CYCLE = { --the colours of the zones, in turn
 	COLOURS.purpleGlass,
 	COLOURS.whiteGlass,
 }
+---@type table<integer, number[]>
+local SEA_CYCLE = { COLOURS.blueGlass, COLOURS.navyGlass, COLOURS.aquaGlass, COLOURS.skyGlass } --of the sea zones
 
---every cell in the colour of the zone that covers most of it, the chokes from end to end with their width, and at the
---centre of every zone its id and its metal spots. Without the cells if the shapes would be over MAX_SHAPES
+---@param LIST table<integer, number[]>
+---@param n integer
+local function inTurn(LIST, n) --the colour of the zone n, from 1
+	return LIST[(n - 1) % #LIST + 1]
+end
+
+--every cell in the colour of the zone that covers most of it, blue for the sea, the chokes from end to end with their
+--width, and at the centre of every zone its id, its kind and its metal spots. Without the cells if the shapes would be
+--over MAX_SHAPES
 function ZonesGM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
@@ -577,7 +750,9 @@ function ZonesGM:DrawDebug()
 	if cells + #self.CHOKES + #self.ZONES <= MAX_SHAPES then
 		for i, zone in pairs(CELL_ZONE) do
 			if zone > 0 then
-				self.ai.gridgm:DrawCell(self.map, i, CYCLE[(zone - 1) % #CYCLE + 1], nil, CHANNEL)
+				local ZONE = self.ZONES[zone] ---@type any
+				local colour = inTurn(ZONE.kind == "sea" and SEA_CYCLE or CYCLE, zone)
+				self.ai.gridgm:DrawCell(self.map, i, colour, nil, CHANNEL)
 			end
 		end
 	end
@@ -586,7 +761,7 @@ function ZonesGM:DrawDebug()
 		self.map:DrawLine(from, to, COLOURS.red, string.format("%d", CHOKE.width), false, CHANNEL)
 	end
 	for id, ZONE in ipairs(self.ZONES) do
-		local label = string.format("zone %d: %d mex", id, #ZONE.METALS)
+		local label = string.format("zone %d %s: %d mex", id, ZONE.kind, #ZONE.METALS)
 		self.map:DrawPoint({ x = ZONE.x, z = ZONE.z }, COLOURS.white, label, CHANNEL)
 	end
 end
