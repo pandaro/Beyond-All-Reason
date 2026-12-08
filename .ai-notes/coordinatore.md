@@ -53,11 +53,11 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 
 ## Roadmap (aggiornata l'8 dicembre 2026; la tiene il coordinatore)
 
-Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). **Nessun compito scritto. T57b verificato (T2 non raggiunto in partita): da decidere con l'utente. Poi T57c, poi `StrategyAM`. Fatti anche T59 (pulizia), T60 (`StaticAM`), T61a e T61b (`StaticTM`). Fatti anche T58b e T58d (zone del terreno).
+Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, minimo per strato), T55 debug a canali e statiche secondo il vantaggio, T56 base e celle (blocchi eco, lab verso il centro, nano per cella), T57a tipo di lab, T58a barriere (`BarrierTM`, superato da T58b). ****Scritto, da eseguire: T57c** (T2 che parte davvero + nucleo ADVANCED con la cella piena di nano; Opus 5.5 medium; utente: «come ti pare»). Poi `StrategyAM`. Fatti anche T59 (pulizia), T60 (`StaticAM`), T61a e T61b (`StaticTM`). Fatti anche T58b e T58d (zone del terreno).
 
 Ordine (aggiornato l'8 dicembre 2026 notte, utente: «finirei 57b, 57c, poi facciamo lo strategy»; lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx):
-1. **T57b, T2** (bozza in §5, con le risposte dell'utente).
-2. **T57c, cella piena di nano** con fusion e convertitori.
+1. ~~T57b~~ fatto (il T2 in partita non parte).
+2. **T57c** (in corso): T2 che parte davvero + nucleo ADVANCED (cella piena di nano, fusion, convertitori avanzati).
 3. **`StrategyAM`**: prima la lista degli eventi (insieme), poi ruoli e obiettivi; serve con alleati.
 4. **Combattimento**: `AttackTM` a più gruppi, tattica delle unità.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027; prima il framework, poi l'AI, da decidere se SGO o STAI); poi ruolo aria e acqua, taratura.
@@ -152,6 +152,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T59 | pulizia: `ControlAM` 919→508 righe (cosa controlliamo, choke da `ZonesGM`, `TerritoryAM` dentro, pronto al frame 140–310 invece di 2000–6200), `EconomyTM` senza `Needs`, `ZonesGM` sul canale 2 (colori su Isthmus: oltre 2000 forme, ora un rettangolo per tratto); FFA a 8: tutte le squadre vive al 30: verificato |
 | T60 | `StaticAM` (traffico, ingressi, un Dijkstra di terra, `Weak`, `Breach`, canale 4; 0,35 ms): verificato; domande: ingressi dentro la zona della base, tetto del traffico, tempo |
 | T61a | `StaticTM` (537 righe), `TacticTM` da 1922 a 1457, `HoldPoint` in `AttackTM`; FFA: 40 difese su choke, 11 su gruppi: verificato |
+| T57c | T2 che parte (metallo fermo, redditi non più veto, peso) + nucleo ADVANCED (fusion → 16 nano → convertitori avanzati, fino a 2 nuclei): **scritto** (8 dicembre 2026) |
 | T57b | T2 (`tactic_t2.lua`, lab T2, coda, mex2, fusion, convertitori avanzati, reclaim del T1) e regola provvisoria del comandante: verificato; in partita su DSD il T2 non parte (redditi bassi, basi cadute al 12–17); comandanti morti all'11–16 invece del 5–8; metallo in eccesso fra i minuti 7 e 11 |
 | T62 | espansione per zone (`tactic_zones.lua`, 1/3 eco, 2/3 espansione), comandante nelle zone nostre: verificato; Comet ok, su DSD la zona 1 copre tutto e il comandante muore al 5–8 |
 | T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |

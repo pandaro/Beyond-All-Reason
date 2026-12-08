@@ -21,21 +21,31 @@
 
 ## Compito attuale
 
-### T57b — il T2; regola provvisoria del comandante (Opus 5.5, impegno high)
+### T57c — il T2 che parte davvero e il nucleo ADVANCED (cella piena di nano) (Opus 5.5, impegno medium)
 
-*Perché high*: strutture nuove (secondo livello del lab, dei costruttori e dell'eco), fra più moduli.
+*Perché medium*: lavora su strutture che ci sono già (`tactic_t2.lua`, lo schema ADVANCED di `eco_lists.lua`, la cella di nano di T56, `NanosB`); scelte decise qui sotto.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Parametri esterni e settabili in cima ai file** (`TEMPORARY` dove sono da provare). **Risultati corti.** Esegui con **Opus 5.5** e scrivi nella prima riga il modello usato.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
 
-0. **Comandante, regola provvisoria** (utente, 8 dicembre 2026; via quando `ZonesGM` dividerà bene mappe come DSD): oltre a `InOurArea`, il comandante lavora solo dove è **più vicino alla nostra partenza che a quella di ogni nemico vivo** (il vecchio limite della metà, sempre acceso). In T62 su DSD la zona 1 copre quasi tutta la mappa e il comandante moriva al minuto 5–8 andando ai mex verso il centro. Commento nel codice: provvisoria, e perché.
-1. **Quando** (utente: a evento, parametri esterni): opzione nuova **`lab:t2`** di `TacticTM`, accanto a `lab`. Considerazioni: metallo in eccesso che dura (flusso e livello del metallo di `EconomyTM`), income di metallo sopra soglia, energia sopra soglia (partenza da STAI `labshst.lua` `EconomyToBuildFactories`: +600 di energia per ogni lab dall'ultimo). **Veto** (utente): se la base sta per cadere (minaccia sulla base oltre la forza: `defendRatio` / `baseThreat`) niente T2; se siamo stabili ma un po' indietro (`advantage` sotto 1, base non minacciata) **si va T2**. Una volta sola per ora (un lab T2).
-2. **Quale**: il lab T2 **corrispondente al lab T1 di partenza** (bot → bot avanzati, veicoli → veicoli avanzati, cantiere → cantiere avanzato), dai dati: il lab T2 che sa fare il costruttore T1 del nostro lab. Posto: lo schema `T2` di `EcoAM` (`eco_lists.lua`, «LNE»), porta verso il centro come i lab di T56.
-3. **Costruttori T2** (utente): il lab T2 fa **1 costruttore T2** per primo (coda dati, come le aperture); quel costruttore fa **2–3 mex T2, i più vicini e comodi**; poi il lab ne fa **un altro**; dopo, `labBuilders` con `K_T2` come oggi. Valori di partenza della coda da STAI (`taskshst.lua`, `startLabsParams`, `techs` del livello 2).
-4. **Eco T2**: **mex T2 sopra i mex T1** (il gadget di BAR `unit_mex_upgrade_reclaimer.lua` reclama il T1 quando il T2 è finito: controlla che basti dare l'ordine sul posto), prima i più sicuri e vicini; **fusion** quando l'energia prodotta è sotto l'uso o il magazzino sotto il 25% (partenza STAI `_fus_`), nello schema `T2` / `ADVANCED` di `EcoAM`; **convertitori avanzati** con la regola dei convertitori T1 (energia piena, produzione sopra la spesa, veto oltre l'80% convertito). Lo fanno i costruttori T2 (i T1 non sanno).
-5. **Lab T1 dopo il T2** (utente): **si reclama se c'è fame di metallo** (magazzino di metallo quasi vuoto mentre il lab T2 produce; parametro), altrimenti continua.
-6. **`CompositionTM` sul lab T2**: le candidate T2 dai dati, come T53 (il filtro «solo T1» non vale per il lab T2). Torri T2: no (dopo).
-7. **Riga di log** `[SGO t2]`: quando e perché l'opzione è scattata (considerazioni), lab scelto, costruttori T2, mex T2, fusion, convertitori avanzati, reclaim del lab T1.
-8. **Prova**: spec (scatto e veto dell'opzione; lab T2 corrispondente; coda 1 costruttore → mex T2 → secondo costruttore; reclaim del lab T1 con fame; comandante fuori dalla metà non va). Una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): minuto del lab T2 e perché, costruttori T2, mex T2, fusion, convertitori avanzati, reclaim, eccesso di metallo (contro T62), **comandanti morti e dove** (contro T62: al 5–8), vivi al 30, errori, tempi.
+**Perché** (T57b): in partita il T2 non è mai partito (le soglie dei redditi lo bloccano, e quando il metallo si accumula vince un'altra opzione); fra i minuti 7 e 11 SGO tiene metallo fermo (stoccaggio pieno a metà, `metalSurplus` 1,2–2,0), contro la regola dell'utente (si gioca in stallo di metallo). Il T2 e poi il nucleo ADVANCED devono usare quel metallo.
+
+**A. Parametri del T2** (`lab:t2` in `tactic_tm.lua` e `tactic_t2.lua`)
+1. Scatta soprattutto sul **metallo fermo che dura** (`metalHeld`, `metalSurplus` su `T2_MINUTES`): sono queste le considerazioni forti.
+2. I redditi (metallo, energia) **non sono più un veto**: considerazione morbida (`floor` alto), valori di partenza più bassi di T57b.
+3. Il peso dell'opzione `lab:t2` sale, in modo che con il metallo fermo vinca sulle altre (scrivi a quanto, e perché, guardando i punteggi delle opzioni nei minuti 7–11).
+4. `baseDanger` con un tetto (`BASE_DANGER_MAX`, per esempio 10) invece di ∞; il veto resta (se la base sta per cadere, niente T2).
+
+**B. Nucleo ADVANCED, la cella piena di nano** (schema «CCC / ANA / CCC» di `eco_lists.lua`: N cella di nano, A fusion avanzate, C convertitori avanzati)
+1. **Quando** si apre: c'è almeno un costruttore T2 e il metallo resta fermo (le stesse considerazioni di A.1; parametro); a evento.
+2. **Ordine** (coordinatore): prima la **fusion** (lettera A) per l'energia; poi la **cella N piena di nano**, **16** (`NANO_PER_CELL` di T56, con il corridoio), aggiunte man mano che l'energia regge (regola dell'energia di oggi); poi i **convertitori avanzati** (lettere C) con la regola dei convertitori (energia piena, produzione sopra la spesa, veto oltre l'80% convertito). La fusion avanzata se il costruttore T2 la sa fare e l'energia serve, altrimenti la fusion.
+3. Le nano aiutano lab e costruttori (`NanosB` com'è).
+4. **Più nuclei**: con il nucleo pieno e il metallo ancora fermo se ne apre un altro dove c'è posto, al più `MAX_ADVANCED` (2, parametro).
+5. Riga `[SGO t2]` con gli eventi nuovi (`nucleus`, `nano`, `fusion`, `aconverter`).
+
+**C. Prova**: spec (scatto di `lab:t2` sul metallo fermo con redditi bassi; veto con la base in pericolo; ordine fusion → nano → convertitori; secondo nucleo solo con il primo pieno e metallo fermo). Due partite:
+- **Comet Catcher, 1 contro 1, SGO contro BARb easy, 30 minuti** (startscript nuovo; lì SGO vive abbastanza da arrivare al T2);
+- **FFA a 8 su DSD** (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima).
+Riporta: minuto del lab T2 e il punteggio che l'ha fatto scattare, costruttori T2, mex T2, fusion, nano nella cella, convertitori avanzati, nuclei, metallo fermo fra i minuti 7 e 11 (contro T57b), comandanti morti, vivi al 30 o esito, errori, tempi di `TacticTM`.
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
