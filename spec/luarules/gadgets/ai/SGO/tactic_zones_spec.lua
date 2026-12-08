@@ -172,4 +172,67 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal(1, statictm:OpenChokes(3)) -- the choke to zone 1, ours, does not count
 		end)
 	end)
+
+	describe("the builders", function()
+		local function builders(count) -- of the lab, the commander apart: their roles in order
+			local ROLES = {}
+			for n = 1, count do
+				SgoTeam.place(world, 20 + n, "armck", cell(2, 2))
+				SgoTeam.behaviour(world, 20 + n)
+			end
+			for n = 1, count do
+				ROLES[n] = builderstm:RoleOf(builderstm.BUILDERS[20 + n])
+			end
+			return table.concat(ROLES, ",")
+		end
+
+		it("are a third eco, rounded down, and the commander is of the expansion", function()
+			assert.are.equal("expansion", builderstm:RoleOf(builderstm.BUILDERS[10]))
+			assert.are.equal("expansion", builders(1))
+		end)
+
+		it("are 1 eco and 2 of the expansion with 3, 2 and 4 with 6", function()
+			assert.are.equal("eco,expansion,expansion", builders(3))
+			world = SgoTeam.new(SPOTS)
+			local _
+			_, builderstm = SgoTeam.load(world)
+			assert.are.equal("eco,eco,expansion,expansion,expansion,expansion", builders(6))
+		end)
+
+		it("of the expansion take the spots of our zones, not the closest one", function()
+			SgoTeam.place(world, 21, "armck", 1, 900, 500)
+			local builder = SgoTeam.behaviour(world, 21)
+			builder:OwnerBuilt()
+			assert.are.same({ 300, 300 }, { builder.x, builder.z })
+			assert.are.equal("expansion", builder.need)
+		end)
+
+		it("of the eco do not take the spots", function()
+			for n = 1, 3 do
+				SgoTeam.place(world, 20 + n, "armck", cell(2, 2))
+				SgoTeam.behaviour(world, 20 + n)
+			end
+			local eco = builderstm.BUILDERS[21]
+			eco:OwnerBuilt()
+			assert.are_not.equal(-world.ids.armmex, eco.defID and -eco.defID)
+		end)
+
+		it("of the expansion make the first tower of NEXT, one at a time", function()
+			SgoTeam.loadLabs(world)
+			built("armmex", 300, 300)
+			tactictm:NextZone() -- a turn: NEXT is 3
+			built("armmex", 700, 600)
+			SgoTeam.place(world, 21, "armck", 1, 600, 600)
+			local builder = SgoTeam.behaviour(world, 21)
+			builder:OwnerBuilt()
+			assert.are.equal("firstTower", builder.need)
+			local TOWER = world.DEFS[builder.defID] -- the one of CompositionTM
+			assert.are.equal("turret", TOWER.category)
+			assert.is_true(tactictm:TowerOfZone(3, builder.x, builder.z, TOWER.RANGE.G))
+			SgoTeam.place(world, 22, "armck", 1, 600, 600)
+			local other = SgoTeam.behaviour(world, 22)
+			other:OwnerBuilt()
+			assert.are_not.equal("firstTower", other.need)
+		end)
+	end)
 end)

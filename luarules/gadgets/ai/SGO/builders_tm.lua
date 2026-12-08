@@ -12,12 +12,11 @@ local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is ro
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500
---TEMPORARY, the user: the commander does not go to the front, if it dies the game is over. After the opening it takes
---the spots of our half of the map, the closest first, and then it works in the base: a point is in our half while it
---is closer to our start than to the start of every living enemy, and no farther from our start than COMMANDER_REACH
---times the distance from our start to the middle of the map. Not ControlAM: it has one enemy base, and in a free for
---all the commander went to the side of the others
-BuildersTM.COMMANDER_REACH = 1
+--TEMPORARY, the user: after the opening the builders are split by number, this part of them eco (rounded down: with 3,
+--1; with 6, 2), the others and the commander expansion. An eco builder works in the base; one of the expansion takes the
+--spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of StaticTM in our area. The
+--commander works only in our area (TacticTM:InOurArea): if it dies the game is over
+local ECO_SHARE = 1 / 3
 local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
@@ -37,8 +36,6 @@ local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
 local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
-local spGetTeamInfo = Spring.GetTeamInfo
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -69,7 +66,6 @@ function BuildersTM:Init()
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	self.labFrame = nil ---@type integer? when the lab was finished
-	self.commanderHome = false ---@type boolean the commander took all the spots of our half it could
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
 	self.counts = {
@@ -298,8 +294,7 @@ end
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. With
 --nothing, it waits: written once, and the turns look for a job again
 function BuildersTM:assign(builder)
-	local jobs = self.FACTION and (self:openingJob(builder, nil) or self:commanderJob(builder))
-	if jobs or self.FACTION and self:intentJob(builder, false) then
+	if self.FACTION and (self:openingJob(builder, nil) or self:roleJob(builder)) then
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
 		return
@@ -317,62 +312,103 @@ function BuildersTM:assign(builder)
 	end
 end
 
---the commander after the opening (TEMPORARY): an extractor on the free spot of our half (ourHalf) closest to it. With
---none, it stops there and the intents of the base are its jobs (intentJob, with no extractors): written once
-function BuildersTM:commanderJob(builder)
-	if not builder.isCommander or not self.ai.tactictm:OpeningOver() then
-		return false
-	elseif self:tryMex(builder, nil, nil, nil, true) then
-		self.commanderHome = false
-		builder.need = "half"
-		return true
+--eco or expansion (see ECO_SHARE): the commander is of the expansion; of the other builders, in the order they came,
+--the first ECO_SHARE are eco
+function BuildersTM:RoleOf(builder)
+	if builder.isCommander then
+		return "expansion"
 	end
-	if not self.commanderHome then
-		self.commanderHome = true
-		self:commanderLine(builder)
+	local count, place = 0, 0
+	for _, other in ipairs(self.LIST) do
+		if not other.isCommander then
+			count = count + 1
+			place = other == builder and count or place
+		end
 	end
-	return self:intentJob(builder, true)
+	return place <= math.floor(count * ECO_SHARE) and "eco" or "expansion"
 end
 
---a point is in our half of the map for the commander: see the top of the file
-function BuildersTM:ourHalf(x, z)
-	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
-	if not (startX and startZ) then
+--the job of the role, taken: true if so. In the opening, the first intent it can do; after it, an eco builder takes the
+--intents but the extractors, and one of the expansion its own jobs (expansionJob)
+function BuildersTM:roleJob(builder)
+	if not self.ai.tactictm:OpeningOver() then
+		return self:intentJob(builder, false)
+	elseif self:RoleOf(builder) == "eco" then
+		return self:intentJob(builder, true)
+	end
+	return self:expansionJob(builder)
+end
+
+--the first tower of NEXT, else a spot where TacticTM expands, else a tower of StaticTM in our area, else the intents but
+--the extractors; those first while the energy is short
+function BuildersTM:expansionJob(builder)
+	if self.ai.economytm:EnergyShort() and self:intentJob(builder, true) then
+		return true
+	elseif self:tryFirstTower(builder) then
+		return true
+	elseif self:tryMex(builder, nil, nil, nil, true) then
+		builder.need = "expansion"
 		return true
 	end
-	local ours = (x - startX) ^ 2 + (z - startZ) ^ 2
-	local grid = self.ai.gridgm
-	local reach = BuildersTM.COMMANDER_REACH
-	local middleX, middleZ = grid.elmoMapSizeX / 2 - startX, grid.elmoMapSizeZ / 2 - startZ
-	if ours > reach * reach * (middleX * middleX + middleZ * middleZ) then
+	return self:areaDefence(builder) or self:intentJob(builder, true)
+end
+
+--the first tower of NEXT (TacticTM:FirstTowerZone), if no other builder goes to make it: on the point of StaticTM there
+--(ZoneTarget), else by an extractor of ours there; in a cell of the role outpost, on the free place closest to it, if
+--that place is of the zone (TacticTM:TowerOfZone)
+function BuildersTM:tryFirstTower(builder)
+	local tactictm, compositiontm = self.ai.tactictm, self.ai.compositiontm ---@type table, table?
+	local zone = tactictm:FirstTowerZone()
+	if not zone or not compositiontm then
 		return false
 	end
-	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		local enemyX, _, enemyZ = spGetTeamStartPosition(teamId)
-		local _, _, isDead = spGetTeamInfo(teamId, false)
-		if not isDead and enemyX and enemyZ and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
+	for _, other in ipairs(self.LIST) do
+		if other ~= builder and other.need == "firstTower" and other.job == "defence" and not other.buildingID then
 			return false
 		end
 	end
+	local x, z = self.ai.statictm:ZoneTarget(zone)
+	if not x then
+		x, z = tactictm:ZoneMex(zone)
+	end
+	local defID = x and compositiontm:ChooseTower(builder.UNIT, "G")
+	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	if not defID or not builderX or not self:builds(builder, defID) then
+		return false
+	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
+		return false
+	end
+	local buildingstm = self.ai.buildingstm
+	local key, placeX, placeZ = buildingstm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
+	if key and not tactictm:TowerOfZone(zone, placeX, placeZ, self.ai.armygm.DEFS[defID].RANGE.G) then
+		buildingstm:Release(key, builder.id)
+		key = nil
+	end
+	if not key then
+		tactictm:FirstTowerFailed(zone)
+		return false
+	end
+	builder:Build("defence", key, defID, placeX, placeZ)
+	builder.need = "firstTower"
 	return true
 end
 
---"[SGO commander] team=1 frame=12000 home at 1500,2300 mex=8": the commander took all the spots of our half it could
-function BuildersTM:commanderLine(builder)
-	if not STATS then
-		return
+--the intent of the defence, if the point of StaticTM is in our area (TacticTM:InOurArea): true if the builder takes it
+function BuildersTM:areaDefence(builder)
+	local TARGET = self.ai.statictm:Target()
+	if not TARGET or not self.ai.tactictm:InOurArea(TARGET.x, TARGET.z) then
+		return false
 	end
-	local x, _, z = spGetUnitPosition(builder.id)
-	Spring.Echo(
-		string.format(
-			"[SGO commander] team=%d frame=%d home at %d,%d mex=%d",
-			self.teamId,
-			spGetGameFrame(),
-			x or -1,
-			z or -1,
-			self.ai.buildingstm:Count()
-		)
-	)
+	local INTENTS, count = self.ai.tactictm:Intents()
+	for n = 1, count do
+		local INTENT = INTENTS[n]
+		if INTENT.job == "defence" then
+			local took = self:tryIntent(builder, INTENT)
+			builder.need = took and INTENT.name or builder.need
+			return took
+		end
+	end
+	return false
 end
 
 --the build jobs of the opening, as intents of their own: what they build and how many may be under way
@@ -593,7 +629,7 @@ end
 function BuildersTM:tryRadar(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
-	if x == nil or gapX == nil or builder.isCommander and not self:ourHalf(gapX, gapZ) then
+	if x == nil or gapX == nil or builder.isCommander and not self.ai.tactictm:InOurArea(gapX, gapZ) then
 		return false
 	end
 	return self:tryOutpost(builder, "radar", gapX, gapZ)
@@ -748,7 +784,7 @@ function BuildersTM:towersUnderWay() --the towers of ours not finished, and the 
 end
 
 --the distance of the builder to x, z if it is the free builder closest to it that makes defID and reaches it, nil if
---not: a free builder waits, helps, or is the one that looks for a job; the commander only in our half
+--not: a free builder waits, helps, or is the one that looks for a job; the commander only in our area
 function BuildersTM:closestFree(builder, defID, x, z)
 	local least, best = math.huge, nil ---@type number, table?
 	for _, other in ipairs(self.LIST) do
@@ -768,7 +804,7 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX or not self:builds(builder, defID) then
 		return false
-	elseif builder.isCommander and not self:ourHalf(x, z) then
+	elseif builder.isCommander and not self.ai.tactictm:InOurArea(x, z) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
@@ -872,14 +908,14 @@ function BuildersTM:spotsFor(builder, centreX, centreZ, reach)
 	return self.ai.buildingstm:Spots(builder.UNIT, x, z, self.SPOT_LIST, centreX, centreZ, reach), x, z
 end
 
---the spot closest by road of the closest ones in a straight line; within reach of centreX, centreZ if given; in our
---half (ourHalf) with half, or always for the commander
-function BuildersTM:tryMex(builder, centreX, centreZ, reach, half)
+--the spot closest by road of the closest ones in a straight line; within reach of centreX, centreZ if given; where
+--TacticTM expands with expansion; in our area for the commander
+function BuildersTM:tryMex(builder, centreX, centreZ, reach, expansion)
 	local buildingstm = self.ai.buildingstm
 	local SPOTS = self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
-	if half or builder.isCommander then
-		count = self:keepHalf(SPOTS, count)
+	if expansion or builder.isCommander then
+		count = self:keepArea(SPOTS, count, expansion)
 	end
 	if count == 0 then
 		return false
@@ -898,11 +934,12 @@ function BuildersTM:tryMex(builder, centreX, centreZ, reach, half)
 	return false
 end
 
-function BuildersTM:keepHalf(SPOTS, count) --of the first count spots of the list, the ones in our half, in order
-	local kept = 0
+--of the first count spots of the list, in order, the ones where TacticTM expands with expansion, else in our area
+function BuildersTM:keepArea(SPOTS, count, expansion)
+	local tactictm, kept = self.ai.tactictm, 0 ---@type table, integer
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
-		if self:ourHalf(spotX, spotZ) then
+		if expansion and tactictm:InExpansion(spotX, spotZ) or not expansion and tactictm:InOurArea(spotX, spotZ) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end
@@ -1010,9 +1047,9 @@ function BuildersTM:closestByRoadIn(SET, builder, x, z)
 	return best or IDS[1]
 end
 
---the builder at x, z reaches the target at targetX, targetZ; the commander only in our half
+--the builder at x, z reaches the target at targetX, targetZ; the commander only in our area
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ)
-	if builder.isCommander and not self:ourHalf(targetX, targetZ) then
+	if builder.isCommander and not self.ai.tactictm:InOurArea(targetX, targetZ) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
@@ -1074,7 +1111,7 @@ function BuildersTM:recheck(builder, frame)
 	if builder.opening then
 		took = self:openingJob(builder, builder.need)
 	else
-		took = self:openingJob(builder, nil) or self:intentJob(builder, false)
+		took = self:openingJob(builder, nil) or self:roleJob(builder)
 	end
 	if took then
 		self.counts.leftHelp = self.counts.leftHelp + 1
