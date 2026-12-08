@@ -44,13 +44,13 @@ local PUSH = 4 --squares a unit under a new footprint may be pushed by the engin
 local FAIL_WAIT = 900 --frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
 --the letters of the nuclei of EcoAM (eco_lists.lua) where a cell of the role opens first, by kind of nucleus, in order:
---the lab in the L of the T1 (its INDEX), the fusions in the E of the T2 and the A of the ADVANCED, the advanced
---converters in the C of the ADVANCED and the E of the T2. An advanced lab opens on no cell of a nucleus of ours: they are
---for the economy
+--the lab in the L of the T1 (its INDEX), the fusions in the E of the T2. An advanced nucleus is filled only once
+--TacticTM opens it (PlaceInNucleus): its A and C cells are for the fusions and the advanced converters alone. An
+--advanced lab opens on no cell of a nucleus of ours: they are for the economy
 local NUCLEUS_LETTERS = {
-	fusion = { { "T2", "E" }, { "ADVANCED", "A" } },
-	aconverter = { { "ADVANCED", "C" }, { "T2", "E" } },
+	fusion = { { "T2", "E" } },
 }
+local ADVANCED_LETTERS = { A = "fusion", C = "aconverter" } ---@type table<string, string> letter -> the only role there
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
 --how long the trap test takes: set it to true to have the milliseconds in Stats (BuildersTM writes them)
 local MEASURE = false ---@type boolean
@@ -190,6 +190,56 @@ function BuildingsTM:fill(SQUARES, column, row, wide, deep)
 end
 
 -- what the others ask
+
+--of the cells of the letter in the nucleus of EcoAM: the buildings of ours of defID and otherID on them (built, under
+--way or promised), and if one of them has room for another of defID: a free place in a cell opened for the role and
+--defID, or a cell not opened with places for it
+function BuildingsTM:InNucleus(NUCLEUS, letter, role, defID, otherID)
+	local count, room = 0, false
+	for n, i in ipairs(NUCLEUS.CELLS) do
+		if NUCLEUS.LETTERS[n] == letter then
+			local CELL = self.OPEN:GetMarked(i)
+			if CELL then
+				count = count + countIn(CELL, defID) + (otherID and countIn(CELL, otherID) or 0)
+				room = room or CELL.role == role and CELL.defID == defID and self:hasFree(CELL)
+			else
+				local PLACES = self.ai.placesgm:Places(role, defID, i)
+				room = room or PLACES ~= nil and #PLACES > 0
+			end
+		end
+	end
+	return count, room
+end
+
+function BuildingsTM:hasFree(CELL) --a free place of its own building, not dropped
+	for n, state in ipairs(CELL.STATE) do
+		if state == 0 and not CELL.DROPPED[n] and isOwnKind(CELL, n) then
+			return true
+		end
+	end
+	return false
+end
+
+--a place for defID in the cells of the letter in the nucleus of EcoAM, for the role, promised to builderID of type
+--UNIT: its key and x, z. The first free place of a cell opened for it, or of a cell that may open; nil if none
+function BuildingsTM:PlaceInNucleus(NUCLEUS, letter, role, defID, builderID, UNIT)
+	for n, i in ipairs(NUCLEUS.CELLS) do
+		if NUCLEUS.LETTERS[n] == letter then
+			local CELL = self.OPEN:GetMarked(i)
+			local opens = not CELL and self:canOpen(i, role, defID, UNIT)
+			if opens then
+				self:open(i, role, defID)
+				CELL = self.OPEN:Get(i)
+			end
+			if CELL and CELL.role == role and CELL.defID == defID then
+				local key, x, z = self:takePlace(i, CELL, builderID)
+				if key then
+					return key, x, z
+				end
+			end
+		end
+	end
+end
 
 --a place for defID in a cell of the role for the builder builderID, of type UNIT, promised to it; its key and x, z. The
 --first free place of the first cell of the role opened that has one, or of a new cell; nil if none
@@ -1086,6 +1136,8 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 	if owner and owner ~= self.teamId or self.ai.controlam:IsHostile("G", i) then
 		return false
 	elseif role == "lab" and letter and self:isAdvanced(defID) then
+		return false
+	elseif ADVANCED_LETTERS[letter] and ADVANCED_LETTERS[letter] ~= role then
 		return false
 	elseif self.ai.threatam:ThreatFor(UNIT, i) > 0 then
 		return false
