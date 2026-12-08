@@ -302,6 +302,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local LAB = 600
 
 			before_each(function()
+				world.ai.tactictm.WEIGHTS["lab:t2"] = 0 -- the metal in excess wants the advanced lab first
 				-- metal spent too slowly in the last minute, the incomes for the first nano, and the lab under way
 				world.flows.metal.income, world.flows.energy.income = 15, 120
 				table.insert(world.history, 1, { frame = 0 })

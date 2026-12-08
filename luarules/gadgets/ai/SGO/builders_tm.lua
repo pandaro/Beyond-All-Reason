@@ -658,14 +658,16 @@ function BuildersTM:tryIntent(builder, INTENT)
 		return self:tryT2Lab(builder, INTENT)
 	elseif job == "mex2" then
 		return self:tryMex2(builder)
+	elseif job == "fusion" then
+		return self:tryFusion(builder, INTENT)
+	elseif job == "anano" or job == "aconverter" then
+		return self:tryNucleus(builder, INTENT)
 	end
 	local defID = self.DEFS[job]
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	elseif job == "radar" then
 		return self:tryRadar(builder)
-	elseif job == "fusion" or job == "aconverter" then
-		return self:tryPlace(builder, job, defID)
 	end
 	return self:tryNear(builder, job, "mix", defID)
 end
@@ -724,6 +726,53 @@ function BuildersTM:tryMex2(builder)
 		end
 	end
 	return false
+end
+
+--the fusion of the level 2, or the advanced one if the builder builds it, the energy is needed (TacticTM:EnergyNeeded)
+--and fewer than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in the A cells of
+--our advanced nuclei opened, in order (TacticTM:OpenNuclei), else in a cell of its own (tryPlace)
+function BuildersTM:tryFusion(builder, INTENT)
+	local tactictm = self.ai.tactictm
+	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
+	local wanted = advanced and self:builds(builder, advanced) and tactictm:EnergyNeeded()
+	if wanted and not self:underWay(advanced, INTENT) then
+		defID = advanced
+	end
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	for _, NUCLEUS in ipairs(tactictm:OpenNuclei()) do
+		if self:placeInNucleus(builder, NUCLEUS, "A", "fusion", defID) then
+			return true
+		end
+	end
+	return self:tryPlace(builder, "fusion", defID)
+end
+
+--the jobs in the advanced nucleus that TacticTM fills (CurrentNucleus): the letter of its cells, the role and the kind
+--of FactionLists
+local NUCLEUS_JOBS = {
+	anano = { letter = "N", role = "nano", kind = "nano" },
+	aconverter = { letter = "C", role = "aconverter", kind = "aconverter" },
+}
+
+function BuildersTM:tryNucleus(builder, INTENT)
+	local JOB = NUCLEUS_JOBS[INTENT.job]
+	local defID = self.DEFS[JOB.kind]
+	local NUCLEUS = self.ai.tactictm:CurrentNucleus()
+	if not NUCLEUS or not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	return self:placeInNucleus(builder, NUCLEUS, JOB.letter, JOB.role, defID)
+end
+
+function BuildersTM:placeInNucleus(builder, NUCLEUS, letter, role, defID)
+	local key, x, z = self.ai.buildingstm:PlaceInNucleus(NUCLEUS, letter, role, defID, builder.id, builder.UNIT)
+	if not key then
+		return false
+	end
+	builder:Build(role, key, defID, x, z)
+	return true
 end
 
 --the building of the job in a cell of a role of its own (BuildingsTM:Place: the nuclei of EcoAM first)
