@@ -38,6 +38,7 @@ local EXAMPLES = {
 	armch = { id = 4, moveDef = { smClass = 2, maxSlope = 0.161, depth = 1000000 } },
 	armcs = { id = 5, moveDef = { smClass = 3, maxSlope = 1, depth = 8 } },
 	armacsub = { id = 6, moveDef = { smClass = 3, maxSlope = 1, depth = 15 } },
+	armcom = { id = 10, moveDef = { smClass = 1, maxSlope = 0.412, depth = 5000 } },
 	armshltx = { id = 7 },
 	armshltxuw = { id = 8 },
 }
@@ -50,6 +51,7 @@ local MOVEDEFS = { --mtype -> moveDef of its example
 	hov = EXAMPLES.armch.moveDef,
 	shp = EXAMPLES.armcs.moveDef,
 	sub = EXAMPLES.armacsub.moveDef,
+	com = EXAMPLES.armcom.moveDef,
 }
 local ALL_SPEEDS = { 1, 1, 1, 1 } --of a terrain type: Tank, KBot, Hover, Ship
 
@@ -1164,14 +1166,14 @@ describe("SGO MapGM", function()
 
 	describe("FINE", function()
 		it(
-			"passes for bots and vehicles on a square of 16 elmos where all its 4 squares pass, on maps made by chance",
+			"passes for the commander on a square of 16 elmos where all its 4 squares pass, on maps made by chance",
 			function()
 				for seed = 1, 4 do
 					local world = completed(randomWorld(seed))
 					local mapgm = boot(world)
 					local FINE = mapgm.FINE
 					assert.same({ 16, SQUARES_X / 2, SQUARES_Z / 2 }, { FINE.size, FINE.sideX, FINE.sideZ })
-					for _, mtype in ipairs({ "bot", "veh" }) do
+					for _, mtype in ipairs({ "com" }) do
 						local LABEL = definedComponents(world, MOVEDEFS[mtype])
 						local passing = 0
 						for fz = 0, FINE.sideZ - 1 do
@@ -1192,12 +1194,14 @@ describe("SGO MapGM", function()
 			end
 		)
 
-		it("does not pass out of the map, nor for a mtype it does not have", function()
+		it("does not pass out of the map, nor for a mtype it does not have; the commander has no components", function()
 			local mapgm = boot({})
-			assert.is_true(mapgm:FinePasses("bot", 0, 0))
-			assert.is_false(mapgm:FinePasses("bot", -1, 0))
-			assert.is_false(mapgm:FinePasses("bot", 0, SQUARES_Z / 2))
-			assert.is_false(mapgm:FinePasses("amp", 0, 0))
+			assert.is_nil(mapgm.CLASSES.com)
+			assert.equal(0, mapgm:ComponentAt("com", 100, 100))
+			assert.is_true(mapgm:FinePasses("com", 0, 0))
+			assert.is_false(mapgm:FinePasses("com", -1, 0))
+			assert.is_false(mapgm:FinePasses("com", 0, SQUARES_Z / 2))
+			assert.is_false(mapgm:FinePasses("bot", 0, 0))
 		end)
 	end)
 

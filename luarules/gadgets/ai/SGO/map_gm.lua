@@ -11,7 +11,10 @@ local MAX_METALS = 1024 --with more metal spots the map is a metal map, to simpl
 local SPOT_LINK = 512
 --squares of 8 elmos on a side of a square of FINE: 16 elmos, the footprint of a small bot. TEMPORARY
 local FINE_SQUARES = 2
-local FINE_MTYPES = { "bot", "veh" } ---@type string[] the mtypes of FINE: bit 1, 2... of its codes
+local FINE_MTYPES = { "com" } ---@type string[] the mtypes of FINE: bit 1, 2... of its codes
+--the mtypes of FINE alone, scanned for FINE with no components and no networks, and their example. com: the commander,
+--amphibious, goes where almost every land unit goes; COMMANDERBOT is the moveDef of the commanders of every faction
+local FINE_EXAMPLES = { com = "armcom" } ---@type table<string, string>
 
 local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }
 local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; air has none, it passes everywhere
@@ -249,23 +252,40 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 		self.NETWORKS[mtype] = grid:NewDense(unitName and 0 or 1)
 		self.NETWORK_DATA[mtype] = { AREA = { unitName == nil and grid.gridArea or nil }, METALS = {}, GEOS = {} }
 	end
+	for _, mtype in ipairs(FINE_MTYPES) do
+		local defID = FINE_EXAMPLES[mtype] and self:exampleID(FINE_EXAMPLES[mtype])
+		if defID then
+			local CLASS = self:moveClass(mtype, defID)
+			CLASS.fineOnly = true
+			SCANNED[#SCANNED + 1] = CLASS
+		end
+	end
 	self:newFine(SCANNED)
 	self:scanSquares(SCANNED)
 	for _, CLASS in ipairs(SCANNED) do
-		self:components(CLASS)
-		self:steps(CLASS)
+		if CLASS.fineOnly then
+			CLASS.SCAN, CLASS.FINE_COUNT = nil, nil
+		else
+			self:components(CLASS)
+			self:steps(CLASS)
+		end
 	end
 end
 
-function MapGM:newClass(mtype, unitName) --how the example goes, from its moveDef as the engine has it; nil without it
-	local defID = self:exampleID(unitName)
-	if not defID then
-		return
-	end
+function MapGM:moveClass(mtype, defID) --how the example goes, from its moveDef as the engine has it
 	local moveDef = UnitDefs[defID].moveDef ---@type table smClass, maxSlope and depth as the engine uses them
 	local CLASS = { mtype = mtype, kind = KINDS[moveDef.smClass], maxSlope = moveDef.maxSlope, depth = moveDef.depth }
 	CLASS.defID = defID
 	CLASS.STOPS = self:stoppingTypes(moveDef.smClass)
+	return CLASS
+end
+
+function MapGM:newClass(mtype, unitName) --the class of a mtype, with its components; nil without its example
+	local defID = self:exampleID(unitName)
+	if not defID then
+		return
+	end
+	local CLASS = self:moveClass(mtype, defID)
 	CLASS.CELL_COMPONENTS = {} ---@type table<integer, number[]> index -> component, squares... of the cells with more than one
 	--the parts, numbered cell by cell, the ones of a cell in a row, the largest first
 	CLASS.nodes = 0
@@ -365,7 +385,9 @@ function MapGM:scanSquares(CLASSES)
 			if CLASS.fineBit then
 				self:fineRow(CLASS, qz)
 			end
-			self:joinRow(CLASS, qz)
+			if not CLASS.fineOnly then
+				self:joinRow(CLASS, qz)
+			end
 		end
 		TOP, BOTTOM = BOTTOM, TOP
 	end
