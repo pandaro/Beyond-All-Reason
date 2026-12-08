@@ -43,6 +43,14 @@ local SPOT_REACH = 48 --elmos from a spot to the extractor that takes it
 local PUSH = 4 --squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
 local FAIL_WAIT = 900 --frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
+--the letters of the nuclei of EcoAM (eco_lists.lua) where a cell of the role opens first, by kind of nucleus, in order:
+--the lab in the L of the T1 (its INDEX), the fusions in the E of the T2 and the A of the ADVANCED, the advanced
+--converters in the C of the ADVANCED and the E of the T2. An advanced lab opens on no cell of a nucleus of ours: they are
+--for the economy
+local NUCLEUS_LETTERS = {
+	fusion = { { "T2", "E" }, { "ADVANCED", "A" } },
+	aconverter = { { "ADVANCED", "C" }, { "T2", "E" } },
+}
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
 --how long the trap test takes: set it to true to have the milliseconds in Stats (BuildersTM writes them)
 local MEASURE = false ---@type boolean
@@ -165,6 +173,7 @@ function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 	self.SPOTS = self.ai.mapgm.metalMap and {} or self.ai.mapgm.METALS ---@type table[] on a metal map, none yet
 	self.SPOT_INDEX = {} ---@type table<table, integer> spot -> its place in SPOTS
 	self.SPOT_STATE = {} ---@type integer[] spot -> 0 free, the ID of our extractor, minus the builder that has it
+	self.UPGRADING = {} ---@type table<integer, integer?> spot -> the builder promised an advanced extractor on ours there
 	for k, spot in ipairs(self.SPOTS) do
 		self.SPOT_INDEX[spot] = k
 		self.SPOT_STATE[k] = 0
@@ -471,6 +480,60 @@ function BuildingsTM:TakeSpot(k, defID, builderID)
 	return -k, spot.x, spot.z
 end
 
+--the spots with an extractor of ours finished that the advanced extractor defID may go on (of a lower level, without one
+--promised), safe for a builder of type UNIT at x, z and where it arrives: in OUT by their distance from x, z, the
+--closest first; how many. The engine reclaims the extractor below when the one on top is finished
+--(unit_mex_upgrade_reclaimer.lua)
+function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
+	local DEFS, threatam, mapgm = self.ai.armygm.DEFS, self.ai.threatam, self.ai.mapgm ---@type table, table, table
+	local grid = self.ai.gridgm ---@type table
+	local level = DEFS[defID].techLevel or 1
+	local DISTANCES, count = self.SPOT_DISTANCES, 0
+	for k, spot in ipairs(self.SPOTS) do
+		local state = self.SPOT_STATE[k] --[[@as integer]]
+		local BELOW = state > 0 and self.FINISHED[state] and DEFS[spGetUnitDefID(state) or 0] ---@type table?
+		local lower = BELOW and (BELOW.techLevel or 1) < level
+		local i = lower and not self.UPGRADING[k] and not self:failedLately(-k) and grid:RawPosToIndex(spot.x, spot.z)
+		if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+			count = count + 1
+			local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
+			local n = count
+			while n > 1 and DISTANCES[n - 1] > distance do
+				OUT[n], DISTANCES[n] = OUT[n - 1], DISTANCES[n - 1]
+				n = n - 1
+			end
+			OUT[n], DISTANCES[n] = k, distance
+		end
+	end
+	for n = #OUT, count + 1, -1 do
+		OUT[n] = nil
+	end
+	return count
+end
+
+--the spots with an extractor of ours finished that the advanced extractor defID may go on, anywhere
+function BuildingsTM:UpgradeCount(defID)
+	local DEFS, count = self.ai.armygm.DEFS, 0
+	local level = DEFS[defID].techLevel or 1
+	for k, state in ipairs(self.SPOT_STATE) do
+		local BELOW = state > 0 and self.FINISHED[state] and DEFS[spGetUnitDefID(state) or 0] ---@type table?
+		if BELOW and (BELOW.techLevel or 1) < level and not self.UPGRADING[k] then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+--the spot k of Upgrades promised to builderID for the advanced extractor defID; its key and x, z, nil if the engine says no
+function BuildingsTM:TakeUpgrade(k, defID, builderID)
+	local spot = self.SPOTS[k] ---@type table
+	if self.UPGRADING[k] or spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
+		return
+	end
+	self.UPGRADING[k] = builderID
+	return -k, spot.x, spot.z
+end
+
 function BuildingsTM:Failed(key) --an order failed there: the place is not given for a while
 	self.FAILED[key] = spGetGameFrame()
 end
@@ -481,6 +544,9 @@ function BuildingsTM:failedLately(key)
 end
 
 function BuildingsTM:Release(key, builderID) --the place is free again if builderID still has it
+	if key < 0 and self.UPGRADING[-key] == builderID then
+		self.UPGRADING[-key] = nil
+	end
 	local STATE, n = self:stateOf(key)
 	if STATE and STATE[n] == -builderID then
 		STATE[n] = 0
@@ -729,7 +795,9 @@ end
 -- the cells
 
 function BuildingsTM:openCell(role, defID, UNIT) --the best cell for the role with a place for defID, opened; nil if none
-	local best = self:labNucleus(role, defID, UNIT) or self:bestCandidate(role, defID, UNIT)
+	local best = self:labNucleus(role, defID, UNIT)
+		or self:nucleusCell(role, defID, UNIT)
+		or self:bestCandidate(role, defID, UNIT)
 	if best then
 		self:open(best, role, defID)
 	end
@@ -901,7 +969,7 @@ function BuildingsTM:NanoReach(i)
 end
 
 function BuildingsTM:labNucleus(role, defID, UNIT) --the cell of the lab of the T1 nucleus of EcoAM, if the lab fits there
-	if role ~= "lab" then
+	if role ~= "lab" or self:isAdvanced(defID) then
 		return
 	end
 	for _, NUCLEUS in ipairs(self.ai.ecoam:Nuclei(self.teamId)) do
@@ -909,6 +977,25 @@ function BuildingsTM:labNucleus(role, defID, UNIT) --the cell of the lab of the 
 			return NUCLEUS.INDEX
 		end
 	end
+end
+
+--the first cell of the letters of NUCLEUS_LETTERS for the role in our nuclei of EcoAM that may open; nil if none
+function BuildingsTM:nucleusCell(role, defID, UNIT)
+	local NUCLEI = self.ai.ecoam:Nuclei(self.teamId)
+	for _, PAIR in ipairs(NUCLEUS_LETTERS[role] or {}) do
+		for _, NUCLEUS in ipairs(NUCLEI) do
+			for n, i in ipairs(NUCLEUS.kind == PAIR[1] and NUCLEUS.CELLS or {}) do
+				if NUCLEUS.LETTERS[n] == PAIR[2] and self:canOpen(i, role, defID, UNIT) then
+					return i
+				end
+			end
+		end
+	end
+end
+
+function BuildingsTM:isAdvanced(defID) --a building of level 2 or more
+	local UNIT = self.ai.armygm.DEFS[defID] ---@type table?
+	return UNIT ~= nil and (UNIT.techLevel or 1) >= 2
 end
 
 --the closest to the base of the cells around the start (and the lab) that may open; of two as close, the higher LabScore.
@@ -985,7 +1072,7 @@ end
 
 --not opened, not of another team for EcoAM, ours, without threat for UNIT, on the network of the start for it, with a
 --place; not before the door of a lab of ours, and for a lab with the cell before its door in the map and not opened: the
---way out of the units it makes
+--way out of the units it makes. Not of a nucleus of ours for an advanced lab
 function BuildingsTM:canOpen(i, role, defID, UNIT)
 	if self.OPEN:IsMarked(i) or self:beforeLab(i) then
 		return false
@@ -995,8 +1082,10 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 			return false
 		end
 	end
-	local _, owner = self.ai.ecoam:CellRole(i)
+	local letter, owner = self.ai.ecoam:CellRole(i)
 	if owner and owner ~= self.teamId or self.ai.controlam:IsHostile("G", i) then
+		return false
+	elseif role == "lab" and letter and self:isAdvanced(defID) then
 		return false
 	elseif self.ai.threatam:ThreatFor(UNIT, i) > 0 then
 		return false
@@ -1221,6 +1310,10 @@ function BuildingsTM:UnitCreated(unit, unitDefId, teamId)
 	local key = UNIT.category == "mex" and self:spotKeyAt(x, z) or self:placeKeyAt(x, z, unitDefId)
 	if key then
 		local STATE, n = self:stateOf(key)
+		if key < 0 then
+			local spot = -key --[[@as integer]]
+			self.UPGRADING[spot] = nil
+		end
 		STATE[n] = unitID
 		self.BY_UNIT[unitID] = key
 		self:DrawDebug()
@@ -1243,9 +1336,21 @@ function BuildingsTM:UnitDead(unit)
 	self.BY_UNIT[unitID], self.FINISHED[unitID] = nil, nil
 	local STATE, n = self:stateOf(key)
 	if STATE and STATE[n] == unitID then
-		STATE[n] = 0
+		STATE[n] = self:otherOn(key)
 	end
 	self:DrawDebug()
+end
+
+--the lowest ID of the buildings of ours still on the place of key, 0 if none: the extractor below an advanced one that
+--died before it was finished
+function BuildingsTM:otherOn(key)
+	local found = 0
+	for unitID, other in pairs(self.BY_UNIT) do
+		if other == key and (found == 0 or unitID < found) then
+			found = unitID
+		end
+	end
+	return found
 end
 
 function BuildingsTM:spotKeyAt(x, z) --of the spot within SPOT_REACH of x, z, the closest; nil if none
