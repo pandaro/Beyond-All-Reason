@@ -21,32 +21,31 @@
 
 ## Compito attuale
 
-### T59 — pulizia: `ControlAM` sa cosa controlliamo (con `TerritoryAM` dentro), `EconomyTM` senza `Needs`, `ZonesGM` sul canale 2 (Opus 5.5, impegno medium)
+### T60 — `StaticAM`: traffico nemico e test di penetrazione (Opus 5.5, impegno medium)
 
-*Perché medium*: pulizia fra più moduli, disegno deciso qui sotto con l'utente.
+*Perché medium*: modulo nuovo ma disegnato qui sotto con l'utente, sopra strumenti che ci sono già (`EnemyAM`, `DamageAM`, `CoverAM`, `ControlAM`, `ZonesGM`, `PathGM:Dijkstra`).
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file. **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. File nuovo `static_am.lua`, classe `StaticAM`, `internalName` `staticam`, ambito **ally**; una voce in `modules.lua` dopo `ControlAM`. Parametri in cima al file (`TEMPORARY` dove sono da provare). **Risultati corti.**
 
-**Perché** (utente, 8 dicembre 2026): i moduli si ordinano in tre gruppi, quelli che **sanno**, che **decidono**, che **fanno**; `ControlAM` sa **cosa controlliamo**; meglio un modulo solo dove possibile, ben organizzato. Fuori da `ControlAM` si usano solo `Points`, `Ratio`, `Resources`; metà del file è l'analisi a celle da 256 che `ZonesGM` sostituisce.
+**Perché** (utente, 8 dicembre 2026): `StaticAM` **sa** dove la difesa dell'alleanza ha dei buchi; `StaticTM` (dopo) **decide** dove mettere le statiche. «Se loro sono sempre lì ci deve essere un motivo»: si pesano le aree dove si vedono spesso nemici, e da lì si fanno test di penetrazione, con le nostre torri come pesi.
 
-1. **`ControlAM`**
-   - **Tiene**: i punti `group` e `geo` e il loro stato (territorio, minaccia, `COUNT` dei mex); basi e distanze per `Ratio` / `Position` (il fronte); `Resources`; in `POINT.SCORES[mtype]` resta solo `position` (lo legge `TacticTM:onFrontier`).
-   - **Cambia**: i punti `choke` vengono dai **choke di terra di `ZonesGM`** (uno per choke: `POS` il punto del collo, `width` in elmo, le due zone, `CELLS` le celle fra i due capi); `value` = larghezza del choke più stretto / la sua larghezza (1 = il più stretto: un varco stretto si chiude con meno torri). Niente `mtype` sul choke: vale per la terra. I choke di mare no (ruolo acqua, dopo).
-   - **Toglie**: passaggi, flusso, strettezza, larghezza, vie, ventaglio, altezze, i suoi choke, `Score`, `Chokes`, e ciò che serviva solo a loro (`visits`, `lines`, `ring`, i giri di lavoro che restano inutili). Il codice tolto non si tiene (regola di SGO).
-   - **Prende `TerritoryAM`**: `TerritoryAt`, `IsHostile`, `Count`, `Changed` identici; i chiamanti (`CoverAM`, `ThreatAM`, `EcoAM`, `BuildingsTM`, `ControlAM` stesso) cambiano solo `territoryam` in `controlam`. `territory_am.lua` e il suo spec via, tolto da `modules.lua` e da `DebugGM`. Attento all'ordine in `modules.lua`: chi chiama `Changed` durante l'`Init` deve trovare `ControlAM` pronto (se serve, ordine nuovo motivato).
-   - **Disegno** sul canale 2, a strati accendibili con `sgodebug controlam <strato> on|off`: `territory` (il colore di `TerritoryAM` di oggi, scritta solo se non neutrale) e `points`.
-2. **`TacticTM`**, ritocco minimo: un punto `choke` senza `mtype` vale per i costruttori di terra (`lookDefence` `bestChoke` e `isDefended`: oggi chiedono `POINT.mtype == mtype`); `Ratio` del choke su `POINT.INDEX`. La difesa vera esce più avanti con `StaticTM`.
-3. **`EconomyTM`**: via `needs`, `Needs`, `addNeed`, `defOf`, `freeSpots` se servono solo a loro, `NEED_LIST`, `NEED_OF` e le righe di statistica dei bisogni: nessuno li legge da T51. Controlla con grep prima di togliere.
-4. **`ZonesGM` sul canale 2** (utente: «prova a portarlo nel 2»), con un suo strato. **E trova perché su Supreme Isthmus le celle non hanno colore e su Comet sì** (l'utente l'ha visto). Ipotesi del coordinatore: oltre `MAX_SHAPES` = 2000 si disegnano solo choke e centri, e Isthmus ha più di 2000 celle. Se è così, correggi senza perdere i colori, per esempio un rettangolo per tratto di celle della stessa zona su ogni riga (meno forme); scrivi in una riga la causa e la scelta.
-5. **Prove**: avvii di 1 minuto su **Comet**, **DSD 8 Way** e **Supreme Isthmus** (`q_zones_isthmus.txt`): `Init` di `ControlAM` prima e dopo, numero di punti per tipo, righe tolte e aggiunte per file, forme del disegno di `ZonesGM` su Isthmus. Poi **una FFA a 8 su DSD** (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima) solo per vedere che niente si rompa: errori di SGO, difese fatte (`[SGO defence]`, punti `choke` usati), vivi al minuto 30. Spec di `ControlAM` aggiornati (punti `choke` da `ZonesGM`, territorio).
+1. **Traffico** (un layer denso per cella): a ogni turno ogni nemico **mobile armato** che `EnemyAM` vede in vista (non solo radar) aggiunge alla sua cella il suo metallo × un fattore di vicinanza (più vicino al nostro territorio di `ControlAM` = di più; `CLOSE_GAIN`). Si aggiungono i colpi presi (`DamageAM`, letto, non copiato). **Il vecchio conta meno senza timer**: quando il totale supera `TRAFFIC_CAP` si dimezza tutto (evento, non orologio). Scegli come leggere le unità di `EnemyAM` (le sue tabelle, o una funzione di lettura nuova lì) e motivalo in una riga.
+2. **Ingressi**: le `ENTRIES` (5) celle più calde **fuori dal nostro territorio** (neutrali o nemiche), raggiungibili da terra. Senza traffico: le partenze nemiche vive e i choke di terra di `ControlAM` sul confine.
+3. **Bersagli**: le basi delle squadre dell'alleanza (le partenze), i gruppi di mex con almeno un mex nostro (`ControlAM` `group`, `COUNT.ours > 0`), le celle eco di `EcoAM` se si leggono senza calcoli nuovi (altrimenti dopo, scritto).
+4. **Penetrazione**: **un solo** `PathGM:Dijkstra` dagli ingressi, sulla rete di terra di `bot` (la più larga), **solo terra per ora**. Costo di un passo = passo (12 / 17) + `COVER_WEIGHT` × copertura di terra (`CoverAM.COVER`, strato G) della cella d'arrivo, normalizzata. Per ogni bersaglio: costo e celle del percorso più economico (**il buco**).
+5. **Vulnerabilità**: per ogni choke di terra di `ControlAM`, quanti percorsi più economici ci passano (la cella del collo è nel percorso) e la sua copertura; per le celle del nostro territorio sui percorsi, la copertura (0 = scoperta). Lettura: `Traffic(i)`, `Entries()`, `Breach(target)`, `Weak()` (choke e celle, i più vulnerabili per primi).
+6. **Ritmo a eventi, mai a tempo**: si ricalcola il Dijkstra solo quando cambia la copertura (`CoverAM` `CHANGED`, torre fatta o persa) o cambia l'insieme degli ingressi; al più un Dijkstra per turno.
+7. **Disegno sul canale 4** (con minaccia e danni), a strati: `traffic` (intensità sulle celle, un rettangolo per tratto come `ZonesGM`), `entries` (cerchi), `breach` (linee dei percorsi), `weak` (choke vulnerabili con il numero dei percorsi).
+8. **Nessuno lo legge ancora**: non cambia il gioco. Spec: mappa finta con due strade verso la base, una coperta da una torre (il percorso prende l'altra); dimezzamento sopra il tetto; ingressi di ripiego senza traffico; un choke su cui passano tutti i percorsi è il primo di `Weak()`.
+9. **Prova**: una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): per ogni SGO ai minuti 5, 10, 20 gli ingressi, il choke più vulnerabile (percorsi e copertura) e il costo del buco verso la base; quante volte si è rifatto il Dijkstra; tempi medi e massimi di `StaticAM`; errori.
 
-L'utente controlla a occhio sul canale 2 (`sgodebug 2 on`, poi gli strati).
+L'utente controlla a occhio (`sgodebug 4 on`, `sgodebug threatam off`, `sgodebug damageam off`).
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T59 (agente locale, 8 dicembre 2026)
+### T59 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (risposta: il valore del choke solo dalla larghezza va bene per ora; la posizione e la vulnerabilità le peserà `StaticTM`, con i dati di `StaticAM`)
 
 **Fatto**: quattro commit su `sgo1`: «SGO ControlAM: …» (territorio dentro, choke di terra da `ZonesGM`, analisi dei passaggi tolta; `territory_am.lua` e spec via; chiamanti `CoverAM`, `ThreatAM`, `EcoAM`, `EnemyAM`, `BuildingsTM` su `controlam`), «SGO TacticTM: …», «SGO EconomyTM: …», «SGO ZonesGM: …» (canale 2, strati, tratti; `DebugGM`). Framework, widget, STAI non toccati.
 Controlli: `lx test` **3597 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 e EmmyLua 0 warning, 0 errori nei 23 file toccati; `run_engine_tests.sh` `RESULT: ok`.
