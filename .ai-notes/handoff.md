@@ -21,25 +21,32 @@
 
 ## Compito attuale
 
-### T61a — `StaticTM`: la difesa esce da `TacticTM`, spostamento puro (Sonnet 5.5, impegno medium)
+### T61b — `StaticTM` sceglie con `StaticAM`, a eventi; correzioni di `StaticAM` (Opus 5.5, impegno medium)
 
-*Perché Sonnet medium*: spostamento di codice che c'è già, **stesso comportamento**; il punteggio nuovo arriva in T61b.
+*Perché medium*: logica fra due moduli già al loro posto, regole decise qui sotto con l'utente.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Risultati corti.**
 
-**Perché** (utente, 8 dicembre 2026): i moduli che **decidono** dove vanno le statiche stanno in `StaticTM`; `TacticTM` (1920 righe) decide solo **quanto** spendere in difesa; **le unità mobili restano in `AttackTM`**.
+1. **`StaticAM`, correzioni** (dopo T60, approvate dall'utente):
+   - **ingressi** solo in una **zona di terra di `ZonesGM` dove non c'è nessun nostro bersaglio** (base, gruppo con mex nostri, nucleo eco): così i percorsi attraversano i choke verso le nostre zone; il ripiego senza traffico resta (partenze nemiche, choke di confine);
+   - **`Weak()`** non mette i choke con 0 percorsi;
+   - **`TRAFFIC_CAP`** = 200 000;
+   - **gli ingressi si riscelgono solo a evento**: quando il traffico totale è cambiato di più di `ENTRY_CHANGE` (0,2) dall'ultima scelta, o cambia il territorio (`ControlAM`), non a ogni turno;
+   - un numero di versione (`StaticAM.version`) che cresce quando cambiano ingressi, percorsi o `Weak()`;
+   - i 15 warning di EmmyLua in `static_am.lua` (e i 4 del suo spec) a 0.
+2. **`StaticTM`, punteggio con `StaticAM`**: ai candidati di oggi (base, choke, gruppi) si aggiungono le considerazioni **vulnerabilità** (percorsi che passano dal punto, da `Weak()`, normalizzati sul massimo) e **buco** (la cella del punto è su un `Breach` verso un nostro bersaglio). Le altre considerazioni restano.
+   - **1 LLT per choke per partire** (utente): un choke di confine senza nessuna torre nostra o alleata viene prima di ogni seconda torre altrove, a parità di vulnerabilità; una seconda torre sullo stesso choke solo con la regola della minaccia di oggi.
+   - Valori di partenza e curve in cima al file, nello stile di `TacticTM`.
+3. **`StaticTM` a eventi, niente timer** (utente): via `DEFENCE_FRAMES`. Si guardano di nuovo i punti quando: una torre nostra o alleata è fatta o persa (`CoverAM.version`), cambia `StaticAM.version`, cambia il territorio, cambia il fatto dell'aria (`EnemyAM`), un bersaglio è preso (`Taken`) o fallito (`Failed`, con la sua attesa di oggi: se è un timer, trasformalo in evento e motiva). Se ti serve un evento in più, scrivi quale e perché.
+4. **Prova**: spec (un choke senza torre batte una seconda torre; un punto sul buco batte uno fuori; nessuno sguardo nuovo senza eventi; ingressi fuori dalle zone dei bersagli). Una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): righe `[SGO defence]` per tipo di punto (contro T61a: 40 choke, 11 gruppi), choke con la prima LLT, ingressi (in che zona), primo di `Weak()` con i suoi percorsi, sguardi di `StaticTM` (contro le 8215 chiamate di T61a), tempi medi e massimi di `StaticAM` e `StaticTM`, vivi al minuto 30, errori.
 
-1. **File nuovo `static_tm.lua`**, classe `StaticTM`, `internalName` `statictm`, ambito **team**, in `modules.lua` prima di `TacticTM` (e in `SGO.MScheduler` se gli altri moduli di team ci sono: controlla, in T60 `StaticAM` mancava e girava a ogni frame). Sposta da `tactic_tm.lua` (circa righe 1281–1675) **tutto ciò che sceglie il punto**: `initDefence` (i campi che servono), `groundLeast`, `airFact`, `lookAir`, `lookDefence`, `airLeast`, `towerRange`, `worth`, `isDefended`, `airSeenAt`, `Covered`, `ownCover`, `lookPoint`, `keepTarget`, `DefenceTarget`, `DefenceTaken`, `DefenceFailed`, `DefenceLine`, `DefenceText`, i parametri in cima che usano solo loro, il disegno della difesa e i campi di `TOWERS` se servono solo a lei. Nomi in `StaticTM`: `Target`, `Taken`, `Failed`, `Line` (e gli interni come sono). **Il comportamento non cambia**: stesso ritmo (`DEFENCE_FRAMES` resta per ora, va via in T61b), stesse regole, stesse righe `[SGO defence]`.
-2. **`TacticTM` tiene**: `Shares`, le quote (`defenceShare`, `defenceQuota`, `spentDefence`, `OUT_OF_SHARE`), l'opzione `defence` e la sua considerazione `defenceNeed`, che legge il punteggio del punto da `StaticTM`. Se un pezzo serve a tutti e due, scegli dove sta e motivalo in una riga.
-3. **`HoldPoint` va in `AttackTM`** (utente): la regola resta la stessa (un punto con una nostra torre, il più minacciato, a parità quello sul fronte; altrimenti la base); `AttackTM` la calcola leggendo i dati che servono (da `StaticTM` o da `ControlAM`, motiva). Il disegno del punto di tenuta, se c'è, va con lei.
-4. **Chiamanti**: `BuildersTM` chiama `StaticTM` (`Target`, `Taken`, `Failed`, `Line`) invece di `TacticTM`; `AttackTM` usa il suo `HoldPoint`. Spec spostati con il codice (`tactic_tm_spec.lua` → `static_tm_spec.lua` per le parti della difesa), nessun caso perso.
-5. **Prova**: spec prima e dopo (stessi casi verdi); una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima): errori, righe `[SGO defence]` (quante, su quali tipi di punto), tempi medi e massimi di `TacticTM` e `StaticTM`. Righe tolte e aggiunte per file.
+L'utente controlla a occhio: canale 4 (`StaticAM`) e canale 8 (`StaticTM`).
 
 **Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T61a (agente locale, 8 dicembre 2026)
+### T61a (agente locale, 8 dicembre 2026) — verificato dal coordinatore (i warning di EmmyLua di `static_am.lua` si correggono in T61b)
 
 **Fatto**: `static_tm.lua` (537 righe, `StaticTM`, team, prima di `TacticTM` in `modules.lua` e in `SGO.MScheduler`); `tactic_tm.lua` da 1922 a 1457 righe; `HoldPoint` in `AttackTM`; `BuildersTM` chiama `Target`, `Taken`, `Failed`, `Line`. **Un solo commit di codice** invece di uno per modulo: i pezzi dipendono l'uno dall'altro e uno stato intermedio non girerebbe.
 
