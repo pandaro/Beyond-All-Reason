@@ -51,6 +51,49 @@ Riporta: minuto del lab T2 e il punteggio che l'ha fatto scattare, costruttori T
 
 ## Risultati
 
+### T57c (agente locale, 8 dicembre 2026)
+
+Eseguito con **Opus 5.5**. **Nota: l'utente ha chiesto a metà compito di stringere i test per restare nel budget di token.** Per questo: una sola partita su DSD, EmmyLua non rifatto dopo le ultime correzioni (l'ultimo giro: 0 warning nuovi nei file toccati, dopo le correzioni dei `DEFS`), `lx test` solo nell'ordine normale alla fine (un giro con `--shuffle` prima è caduto solo per la sonda temporanea), niente `run_engine_tests.sh`, comandanti morti non misurati.
+
+**Fatto** (5 commit):
+- `TacticTM`:
+  - `METAL_HELD` (held 0,3→0,6 **e** surplus 1,05→1,3);
+  - redditi di `lab:t2` morbidi (soft 8→14 e 150→300, floor 0,7), peso 2,5;
+  - `baseDanger` al più `BASE_DANGER_MAX` = 10, anche senza forza;
+  - nuclei ADVANCED (`tactic_t2.lua`): `watchNuclei` apre un nucleo di EcoAM a ogni turno, se c'è un costruttore T2, il metallo è fermo (≥ `NUCLEUS_HELD` 0,5), quelli aperti sono pieni e sono meno di `MAX_ADVANCED` (2);
+  - passi del nucleo: fusion nelle A (`NUCLEUS_FUSIONS` 1), poi la N piena di nano, poi i convertitori nelle C, poi pieno;
+  - input `nucleusStep/Fusion/Nanos/Converters`; opzione nuova `nucleus:nano` (peso 0,9, pending 2, energyLevel 0,25→0,35); `fusion` vale anche con `nucleusFusion`, `aconverter` solo con `nucleusConverters`;
+  - righe `[SGO t2]` `nucleus` (open/full/again/lost), `nano`, `fusion`, `aconverter`.
+- `BuildingsTM`: `InNucleus` e `PlaceInNucleus`. Le celle A e C di un nucleo si aprono solo per fusion e convertitori avanzati. Tolte le lettere ADVANCED da `NUCLEUS_LETTERS`.
+- `BuildersTM`:
+  - `tryFusion`: la fusion avanzata se il costruttore la sa fare, l'energia serve e non ce n'è già una in costruzione, altrimenti la fusion; nelle A dei nuclei aperti, altrimenti come prima;
+  - `tryNucleus` per le nano e i convertitori.
+- `FactionLists`: `afusion` (armafus, corafus, legafus).
+- `LotsGM` (non chiesto, necessario): i costruttori che fanno l'estrattore del livello del laboratorio vengono prima. Il coralab faceva solo `corfast`, che non costruisce né moho né fusion.
+
+**Scelte e perché** (dalle partite su Comet):
+1. Metallo: con l'«or» il T2 partiva sul surplus di rumore (1,06) con lo stoccaggio vuoto (punteggio 0,05, minuto 6). Il laboratorio da 2600 di metallo con un reddito di 7,6 non è mai finito e SGO è crollato. All'inizio il metallo iniziale dà held 0,89 con surplus 0,4. Per questo è un «and».
+2. Peso 2,5: con il metallo fermo `lab:t2` vale 1,2–2,4 e supera gli altri (massimo 1,0–1,2) nei minuti 7–11.
+
+**Spec**: 5 casi nuovi in `tactic_t2_spec.lua` (18 in tutto), 1 in `lots_gm_spec.lua`; aggiornati 2 casi di `lab:t2` e il `before_each` di buildpower di `builders_tm_spec.lua`. `lx test`: 3651 ok, 1 pending. StyLua e luacheck: 0/0.
+
+**Partite** (startscript nuovo `r_sgo_vs_barb_easy_comet.txt`; sonde temporanee, tolte):
+
+| | lab T2 (punteggio) | costruttori T2 | mex T2 | fusion | nano nella N | conv. avanzati | nuclei | esito |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet, ultima versione | min 9,1 (1,16), pronto al 13,6 | 2 corack | 6 | corafus + 2 corfus (dal 18,7) | 16 (al 27,3) | 0 (passo raggiunto al 28) | 1 (aperto al 14,5, perso al 29,7) | SGO sconfitto al 29,8 |
+| DSD FFA a 8 | team 0 al 6,5 (1,57); mai finito | 0 | 0 | 0 | 0 | 0 | 0 | 3 SGO vivi al 30 |
+
+- Comet, versioni intermedie: (1) «or» → crollo, sconfitta al 18,6; (2) costruttori corfast → fusion bloccata 16 minuti con 7000 di metallo; (3) fusion avanzata unica in costruzione → passo fusion bloccato dal 22 al 30, 17 moho, nessuna sconfitta.
+- Metallo fermo fra i minuti 7 e 11: Comet sale da 350 a 2000 (stoccaggio pieno dal 9), come in T57b. Il T2 lo usa solo dal 13–14: fino al 30 lo stoccaggio resta pieno (7000–14000).
+- Metallo fermo su DSD: team 0 held 0,45–0,82, metallo ~600–1260; team 2 da 600 a 3285 (surplus 2) ma `baseDanger` = 10 (nessuna forza), quindi veto sul T2; team 3 da 250 a 570.
+- `TacticTM` (sonda): Comet 0,38–0,61 ms in media, al più 3; DSD 0,94–1,22 ms in media, al più 7.
+- Errori dell'AI: nessuno.
+
+**Domande**
+- Il nucleo è lento: la fusion avanzata impiega più di 10 minuti con 1–2 corack, e le nano aspettano l'energia. Faccio aiutare la fusion del nucleo dai costruttori T1, oppure solo fusion normali nel nucleo?
+- Su DSD il team 2 tiene 3000 di metallo, ma il veto viene da `baseDanger` = 10 perché non ha un esercito. Senza forza deve contare come pericolo?
+
 ### T57b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e spec; in partita il T2 non parte su DSD; metallo in eccesso fra i minuti 7 e 11: all'utente)
 
 Eseguito con **Opus 5.5**.
