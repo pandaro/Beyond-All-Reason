@@ -51,7 +51,7 @@ Riporta: minuto del lab T2 e il punteggio che l'ha fatto scattare, costruttori T
 
 ## Risultati
 
-### T57c (agente locale, 8 dicembre 2026)
+### T57c (agente locale, 8 dicembre 2026) — verificato dal coordinatore (controlli ridotti su richiesta dell'utente: shuffle, EmmyLua e run_engine_tests da rifare al prossimo compito; domande all'utente)
 
 Eseguito con **Opus 5.5**. **Nota: l'utente ha chiesto a metà compito di stringere i test per restare nel budget di token.** Per questo: una sola partita su DSD, EmmyLua non rifatto dopo le ultime correzioni (l'ultimo giro: 0 warning nuovi nei file toccati, dopo le correzioni dei `DEFS`), `lx test` solo nell'ordine normale alla fine (un giro con `--shuffle` prima è caduto solo per la sonda temporanea), niente `run_engine_tests.sh`, comandanti morti non misurati.
 
