@@ -381,7 +381,27 @@ local function newAI(world)
 			return world.threat[i] or 0
 		end,
 	}
+	ai.coveram = { version = 0 }
+	-- StaticAM: world.weak (INDEX, paths) and world.breaches (target cell -> the cells of its path)
+	ai.staticam = {
+		version = 0,
+		Weak = function()
+			return world.weak
+		end,
+		Targets = function()
+			local TARGETS = {}
+			for i in pairs(world.breaches) do
+				TARGETS[#TARGETS + 1] = { kind = "base", INDEX = i }
+			end
+			return TARGETS
+		end,
+		Breach = function(_, i)
+			return 0, world.breaches[i]
+		end,
+	}
 	ai.controlam = {
+		VERSION = { G = 0 },
+		pointsVersion = 0,
 		IsHostile = function()
 			return false
 		end,
@@ -552,6 +572,8 @@ function SgoTeam.new(spots)
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
+	world.weak = {} ---@type table[]
+	world.breaches = {} ---@type table<integer, integer[]?>
 	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000

@@ -49,6 +49,8 @@ function ControlAM:Init()
 	self:points()
 	self:bases()
 	self.turn = 0 ---@type integer the place in the round of the last turn
+	--another number when a point changes its territory, our spots or a position, for StaticTM
+	self.pointsVersion = 0 ---@type integer
 	self:EchoDebug("ControlAM STOP")
 end
 
@@ -341,12 +343,20 @@ end
 -- the state of the points
 
 function ControlAM:lookPoints()
+	local changed = false
 	for _, POINT in ipairs(self.POINTS) do
+		local territory, ours = POINT.territory, POINT.COUNT.ours
 		self:countSpots(POINT)
 		self:lookCells(POINT)
+		changed = changed or territory ~= POINT.territory or ours ~= POINT.COUNT.ours
 		for mtype, VALUES in pairs(POINT.SCORES) do
-			VALUES.position = self:Position(POINT.ENTRY[mtype], mtype)
+			local position = self:Position(POINT.ENTRY[mtype], mtype)
+			changed = changed or position ~= VALUES.position
+			VALUES.position = position
 		end
+	end
+	if changed then
+		self.pointsVersion = self.pointsVersion % MAX_VERSION + 1
 	end
 end
 

@@ -544,6 +544,8 @@ describe("SGO TacticTM", function()
 			force = 500
 			world.points = { { POS = { x = 500, z = 600 }, threat = 300, territory = "ours" } }
 			world.ai.controlam = {
+				VERSION = { G = 0 },
+				pointsVersion = 0,
 				Points = function()
 					return world.points
 				end,

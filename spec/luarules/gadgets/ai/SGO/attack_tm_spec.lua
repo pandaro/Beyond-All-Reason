@@ -55,6 +55,8 @@ describe("SGO AttackTM and AttackB", function()
 			end,
 		}
 		world.ai.controlam = {
+			VERSION = { G = 0 },
+			pointsVersion = 0,
 			Points = function()
 				return world.points
 			end,

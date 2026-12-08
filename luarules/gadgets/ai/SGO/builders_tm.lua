@@ -288,7 +288,11 @@ function BuildersTM:release(builder)
 	elseif builder.key and not builder.buildingID then
 		self.ai.buildingstm:Release(builder.key, builder.id)
 	end
+	local dropped = builder.job == "defence" and not builder.buildingID
 	builder:Clear()
+	if dropped then
+		self.ai.statictm:Dropped()
+	end
 end
 
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. With
@@ -701,7 +705,7 @@ end
 
 --a tower for the point of StaticTM (Target), the one of CompositionTM against its layer: by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
---mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out for a while
+--mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (StaticTM:Failed)
 function BuildersTM:tryDefence(builder, INTENT)
 	local statictm, compositiontm = self.ai.statictm, self.ai.compositiontm
 	local TARGET = statictm:Target()

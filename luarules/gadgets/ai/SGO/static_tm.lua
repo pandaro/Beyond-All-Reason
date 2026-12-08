@@ -23,25 +23,30 @@ local COMMANDER_METAL = 2 --and of its commander
 local CHOKE_SIDE = 1.1 --a choke is ours to defend while its path from our base is at most this over the enemy's
 --the mtypes of the builders that defend the chokes of ControlAM, of the land
 local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
-local DEFENCE_FRAMES = 30 --frames between two looks at the points to defend
-local DEFENCE_RETRY = 1800 --frames a point where no tower could be placed is left out
 --the user: never a tower for one extractor. A point is worth a tower if the tower covers more things, at least
 --TOWER_SPOTS metal spots in its range from the point, or if it is a choke, the front or the base
 local TOWER_SPOTS = 3
 --the considerations of a point and a layer (see lookPoint): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
---(0); resources, of its cell over the richest (1 for the base). Vetoes: the territory of the enemy, a point that the
---builders do not reach, a tower of ours or of an ally that covers it on the layer
+--(0); resources, of its cell over the richest (1 for the base); vulnerability, the paths of StaticAM:Weak through its
+--cell over the most; breach, its cell on a path of StaticAM to a target of ours (1) or not (0). Vetoes: the territory
+--of the enemy, a point that the builders do not reach, a tower of ours or of an ally that covers it on the layer.
+--A choke with no tower comes before a second tower (one on a point that a tower covers on the other layer) of no more
+--vulnerability, whatever the scores
 local POINT_CONSIDERATIONS = {
 	{ input = "threat", curve = "linear", from = 0, to = 1 },
 	{ input = "choke", curve = "linear", from = 0, to = 1, floor = 0.4 },
 	{ input = "position", curve = "linear", from = 0, to = 0.8, floor = 0.3 },
 	{ input = "resources", curve = "linear", from = 0, to = 1, floor = 0.4 },
+	{ input = "vulnerability", curve = "linear", from = 0, to = 1, floor = 0.6 },
+	{ input = "breach", curve = "linear", from = 0, to = 1, floor = 0.8 },
 }
+local VULNERABILITY = 5 --its place in POINT_CONSIDERATIONS
 StaticTM.POINT_CONSIDERATIONS = POINT_CONSIDERATIONS
 --the sides of GetTeamInfo -> the start of the names of their units (FactionLists)
 local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<string, string>
 local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
+local OTHER_LAYER = { G = "A", A = "G" } ---@type table<string, string>
 --a line "[SGO defence]" for every tower that a builder takes and every change of the fact of the air. Set it to true,
 --the lines are in infolog.txt
 local STATS = false ---@type boolean
@@ -76,6 +81,7 @@ function StaticTM:Init()
 end
 
 function StaticTM:Update()
+	self:lookAir()
 	self:lookDefence()
 end
 
@@ -91,10 +97,22 @@ function StaticTM:initDefence()
 	--x, z, i (its cell), layer, the threat seen and the least there, score and the values of its considerations
 	self.TARGET = { kind = "", POINT = nil, x = 0, z = 0, i = 0, layer = "G", seen = 0, least = 0, score = 0 } ---@type table
 	self.TARGET.VALUES, self.TARGET.RESULTS = {}, {}
+	self.BARE = { VALUES = {}, RESULTS = {}, score = 0 } ---@type table as TARGET: the best choke with no tower
 	self.CANDIDATE = { VALUES = {}, RESULTS = {} } ---@type table the point that is looked at
 	self.hasTarget = false ---@type boolean
-	self.defenceFrame = -DEFENCE_FRAMES ---@type integer when the points were last looked at
-	self.FAILED_POINTS = {} ---@type table<table|string, integer?> POINT (or "base") -> when no tower could be placed
+	--the events since the last look at the points: dirty, the ones of the team; the versions of the ones of the others
+	self.dirty = true ---@type boolean
+	self.coverVersion, self.staticVersion = -1, -1 ---@type integer, integer of CoverAM and StaticAM
+	self.territoryVersion, self.pointsVersion = -1, -1 ---@type integer, integer of ControlAM
+	self.drawnWith = false ---@type boolean drawDebug at the last look
+	self.looks = 0 ---@type integer
+	--POINT (or "base") where no tower could be placed: left out until the territory changes or a building of ours is lost
+	self.FAILED_POINTS = {} ---@type table<table|string, boolean?>
+	self.BUILDINGS = {} ---@type table<integer, boolean?> unit ID of a building of ours
+	self.PATHS_AT = {} ---@type table<integer, integer?> cell -> paths of StaticAM:Weak, at the last look
+	self.ON_BREACH = {} ---@type table<integer, boolean?> the cells of the paths of StaticAM, at the last look
+	self.mostPaths = 0 ---@type integer
+	self.BUILDER = nil ---@type table? the UNIT of the builder of the last look
 	self.leastGround = nil ---@type number? the threat of a raider of the enemy, once known
 	self.raiderName = "-" ---@type string
 	self.LEAST = { G = 0, A = 0 } ---@type table<string, number> the least threat of every layer, at the last look
@@ -183,12 +201,12 @@ function StaticTM:airFact()
 	return nil
 end
 
-function StaticTM:lookAir() --the fact of the air now, its line when it changes
+function StaticTM:lookAir() --the fact of the air now; when it changes, an event and its line
 	local fact = self:airFact()
 	if fact == self.air then
 		return
 	end
-	self.air = fact
+	self.air, self.dirty = fact, true
 	if fact and not self.airFirst then
 		local _, what = self.ai.enemyam:AirSeen()
 		self.airFirst, self.airFirstWhy = spGetGameFrame(), fact == "seen" and fact .. ":" .. tostring(what) or fact
@@ -207,14 +225,56 @@ function StaticTM:lookAir() --the fact of the air now, its line when it changes
 	end
 end
 
---the points to defend, once every DEFENCE_FRAMES: the best one and its score in TARGET, and the ones the army may hold
+--true if something that the points depend on changed since the last look
+function StaticTM:changed()
+	local control = self.ai.controlam ---@type table
+	if control.VERSION.G ~= self.territoryVersion then
+		self:retry()
+	end
+	return self.dirty
+		or self.drawDebug ~= self.drawnWith
+		or self.ai.coveram.version ~= self.coverVersion
+		or self.ai.staticam.version ~= self.staticVersion
+		or control.VERSION.G ~= self.territoryVersion
+		or control.pointsVersion ~= self.pointsVersion
+end
+
+function StaticTM:retry() --the points where no tower could be placed are looked at again
+	for key in pairs(self.FAILED_POINTS) do
+		self.FAILED_POINTS[key] = nil
+		self.dirty = true
+	end
+end
+
+--the paths through every cell and the cells on a path, from StaticAM
+function StaticTM:lookPaths()
+	local staticam, PATHS_AT, ON_BREACH = self.ai.staticam, self.PATHS_AT, self.ON_BREACH
+	for i in pairs(PATHS_AT) do
+		PATHS_AT[i] = nil
+	end
+	for i in pairs(ON_BREACH) do
+		ON_BREACH[i] = nil
+	end
+	self.mostPaths = 0
+	for _, WEAK in ipairs(staticam:Weak()) do
+		PATHS_AT[WEAK.INDEX] = WEAK.paths
+		self.mostPaths = math.max(self.mostPaths, WEAK.paths)
+	end
+	for _, TARGET in ipairs(staticam:Targets()) do
+		local _, CELLS = staticam:Breach(TARGET.INDEX)
+		for _, i in ipairs(CELLS or {}) do
+			ON_BREACH[i] = true
+		end
+	end
+end
+
+--the points to defend, when something changed (changed): the best one and its score in TARGET, and the ones the army
+--may hold
 function StaticTM:lookDefence()
-	local frame = spGetGameFrame()
-	if frame < self.defenceFrame + DEFENCE_FRAMES then
+	if not self:changed() then
 		return
 	end
-	self.defenceFrame = frame
-	self.hasTarget, self.TARGET.score = false, 0
+	self.hasTarget, self.TARGET.score, self.BARE.score = false, 0, 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	self.baseX, self.baseZ, self.heldCount = baseX, baseZ, 0
 	local FACTION = self.ai.builderstm.FACTION
@@ -222,7 +282,12 @@ function StaticTM:lookDefence()
 	if not BUILDER or not baseX or not baseZ then
 		return
 	end
-	self:lookAir()
+	local control = self.ai.controlam
+	self.dirty, self.drawnWith, self.looks = false, self.drawDebug, self.looks + 1
+	self.coverVersion, self.staticVersion = self.ai.coveram.version, self.ai.staticam.version
+	self.territoryVersion, self.pointsVersion = control.VERSION.G, control.pointsVersion
+	self.BUILDER = BUILDER
+	self:lookPaths()
 	local least = self:groundLeast()
 	self.LEAST.G, self.LEAST.A = least, self:airLeast(least)
 	for _, layer in ipairs(DEFENDED_LAYERS) do
@@ -246,6 +311,7 @@ function StaticTM:lookDefence()
 			self:lookPoint(POINT.kind, POINT, POINT.POS.x, POINT.POS.z, POINT.INDEX, BUILDER, baseX, baseZ)
 		end
 	end
+	self:bareFirst()
 	self:DrawDebug()
 end
 
@@ -348,10 +414,16 @@ function StaticTM:ownCover(layer, x, z)
 	return false
 end
 
+function StaticTM:bareFirst() --the choke with no tower in place of a second tower of no more vulnerability
+	local TARGET, BARE = self.TARGET, self.BARE
+	if BARE.score > 0 and TARGET.second and BARE.VALUES[VULNERABILITY] >= TARGET.VALUES[VULNERABILITY] then
+		self.TARGET, self.BARE = BARE, TARGET
+	end
+end
+
 --a point for every layer: its score in CANDIDATE, kept in TARGET if it is the best so far; held with a tower of ours
 function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
-	local failed = self.FAILED_POINTS[POINT or "base"]
-	if failed and spGetGameFrame() - failed < DEFENCE_RETRY then
+	if self.FAILED_POINTS[POINT or "base"] then
 		return
 	elseif not self.ai.mapgm:Reachable(BUILDER.mtype, baseX, baseZ, x, z) then
 		return
@@ -363,8 +435,10 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	local resources = POINT and self.ai.controlam:Resources(POINT.INDEX) or 1
 	local seenGround = POINT and POINT.threat or self.ai.threatam:ThreatFor(BUILDER, i)
 	if self:ownCover("G", x, z) then
-		self:addHeld(x, z, seenGround, position)
+		self:addHeld(POINT, x, z, i, seenGround, position)
 	end
+	local vulnerability = self.mostPaths > 0 and (self.PATHS_AT[i] or 0) / self.mostPaths or 0
+	local breach = self.ON_BREACH[i] and 1 or 0
 	local ground = self.LEAST.G
 	for _, layer in ipairs(DEFENDED_LAYERS) do
 		local seen = layer == "G" and seenGround or self:airSeenAt(i)
@@ -373,14 +447,19 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 		if threat > 0 and worth and not self:Covered(layer, x, z) then
 			local C, VALUES, RESULTS = self.CANDIDATE, self.CANDIDATE.VALUES, self.CANDIDATE.RESULTS
 			VALUES[1], VALUES[2], VALUES[3], VALUES[4] = threat, choke, position, resources
+			VALUES[VULNERABILITY], VALUES[VULNERABILITY + 1] = vulnerability, breach
 			local score = 1.0 ---@type number
 			for n, CONSIDERATION in ipairs(POINT_CONSIDERATIONS) do
 				RESULTS[n] = TacticTM.Curve(CONSIDERATION, VALUES[n])
 				score = score * RESULTS[n]
 			end
-			C.score, C.spots = score, spots
+			C.score, C.spots, C.second = score, spots, self:Covered(OTHER_LAYER[layer], x, z)
 			if score > self.TARGET.score then
-				self:keepTarget(kind, POINT, x, z, i, layer, seen)
+				self:keepTarget(self.TARGET, kind, POINT, x, z, i, layer, seen)
+				self.hasTarget = true
+			end
+			if kind == "choke" and layer == "G" and not C.second and score > self.BARE.score then
+				self:keepTarget(self.BARE, kind, POINT, x, z, i, layer, seen)
 			end
 			if self.drawDebug then
 				self:drawn(kind, x, z, layer, score, spots)
@@ -389,22 +468,21 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	end
 end
 
-function StaticTM:addHeld(x, z, threat, position)
+function StaticTM:addHeld(POINT, x, z, i, threat, position)
 	local n = self.heldCount + 1
 	local HELD = self.HELD[n] or {}
 	self.HELD[n], self.heldCount = HELD, n
-	HELD.x, HELD.z, HELD.threat, HELD.position = x, z, threat, position
+	HELD.POINT, HELD.i, HELD.x, HELD.z, HELD.threat, HELD.position = POINT, i, x, z, threat, position
 end
 
-function StaticTM:keepTarget(kind, POINT, x, z, i, layer, seen)
-	local TARGET, C = self.TARGET, self.CANDIDATE ---@type table, table
+function StaticTM:keepTarget(TARGET, kind, POINT, x, z, i, layer, seen)
+	local C = self.CANDIDATE ---@type table
 	TARGET.kind, TARGET.POINT, TARGET.x, TARGET.z, TARGET.i = kind, POINT, x, z, i
 	TARGET.layer, TARGET.seen, TARGET.least, TARGET.score = layer, seen, self.LEAST[layer], C.score
-	TARGET.spots = C.spots
+	TARGET.spots, TARGET.second = C.spots, C.second
 	for n = 1, #POINT_CONSIDERATIONS do
 		TARGET.VALUES[n], TARGET.RESULTS[n] = C.VALUES[n], C.RESULTS[n]
 	end
-	self.hasTarget = true
 end
 
 --the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score, the metal spots in
@@ -417,18 +495,26 @@ end
 
 --a builder took the point (BuildersTM): the points are looked at again at the next turn, with its tower planned
 function StaticTM:Taken()
-	self.hasTarget, self.defenceFrame = false, -DEFENCE_FRAMES
+	self.hasTarget, self.dirty = false, true
 end
 
-function StaticTM:Failed(TARGET) --no tower could be placed for the point: it is left out for DEFENCE_RETRY
-	self.FAILED_POINTS[TARGET.POINT or "base"] = spGetGameFrame()
+function StaticTM:Failed(TARGET) --no tower could be placed for the point: it is left out until retry
+	self.FAILED_POINTS[TARGET.POINT or "base"] = true
 	self:Taken()
+end
+
+function StaticTM:Dropped() --a builder gave up a tower it had not started (BuildersTM): its point is bare again
+	self.dirty = true
 end
 
 --the points of the last look with a tower of ours on the ground (do not change them), how many, and x, z of the middle
 --of the base then (nil without one): for AttackTM:HoldPoint
 function StaticTM:Held()
 	self.ai.tactictm:refresh(false)
+	for n = 1, self.heldCount do --the threat of now: the look may be old
+		local HELD = self.HELD[n] --[[@as table]]
+		HELD.threat = HELD.POINT and HELD.POINT.threat or self.ai.threatam:ThreatFor(self.BUILDER, HELD.i)
+	end
 	return self.HELD, self.heldCount, self.baseX, self.baseZ
 end
 
@@ -474,22 +560,34 @@ function StaticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --
 	)
 end
 
--- the events: the towers of ours
+-- the events: the towers and the buildings of ours
 
 function StaticTM:UnitCreated(unit, unitDefId, teamId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if teamId ~= self.teamId or not UNIT or not StaticTM.IsTower(UNIT) then
+	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
 		return
 	end
 	local unitID = unit:ID()
+	self.BUILDINGS[unitID] = true
+	if not StaticTM.IsTower(UNIT) then
+		return
+	end
 	local x, _, z = spGetUnitPosition(unitID)
 	if x then
 		self.TOWERS[unitID] = { UNIT = UNIT, x = x, z = z }
+		self.dirty = true
 	end
 end
 
 function StaticTM:UnitDead(unit)
-	self.TOWERS[unit:ID()] = nil
+	local unitID = unit:ID()
+	if self.TOWERS[unitID] then
+		self.TOWERS[unitID], self.dirty = nil, true
+	end
+	if self.BUILDINGS[unitID] then --room, maybe, for a tower that had none
+		self.BUILDINGS[unitID] = nil
+		self:retry()
+	end
 end
 
 function StaticTM:towerCount() --the towers of ours, built or under way

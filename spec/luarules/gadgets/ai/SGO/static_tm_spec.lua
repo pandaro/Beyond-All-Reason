@@ -29,6 +29,7 @@ describe("SGO StaticTM", function()
 		statictm:Taken()
 		world.frame = frame
 		world.ai.economytm:Update()
+		statictm:Update()
 		world.ai.tactictm:Update()
 	end
 
@@ -121,7 +122,7 @@ describe("SGO StaticTM", function()
 			lookAt(0)
 			local TARGET = statictm:Target()
 			assert.same({ "base", "G", 0, 54 }, { TARGET.kind, TARGET.layer, TARGET.seen, TARGET.least })
-			assert.near(1 * 0.4 * 0.3 * 1, TARGET.score, 1e-9)
+			assert.near(1 * 0.4 * 0.3 * 1 * 0.6 * 0.8, TARGET.score, 1e-9)
 		end)
 
 		it("is a choke on our side before a group of ours, and a group before the base", function()
@@ -151,8 +152,8 @@ describe("SGO StaticTM", function()
 			world.resources[POINT.INDEX] = 0.5
 			lookAt(0)
 			local TARGET = statictm:Target()
-			assert.same({ 2, 0, 0.5, 0.5 }, TARGET.VALUES)
-			assert.near(1 * 0.4 * (0.3 + 0.7 * 0.625) * 0.7, TARGET.score, 1e-9)
+			assert.same({ 2, 0, 0.5, 0.5, 0, 0 }, TARGET.VALUES)
+			assert.near(1 * 0.4 * (0.3 + 0.7 * 0.625) * 0.7 * 0.6 * 0.8, TARGET.score, 1e-9)
 		end)
 
 		it("is never one of the enemy, without our extractors, or that the builders do not reach", function()
@@ -186,14 +187,68 @@ describe("SGO StaticTM", function()
 			assert.are.equal("base", statictm:Target().kind)
 		end)
 
-		it("is left out for a while when no tower could be placed for it", function()
+		it("is left out, when no tower could be placed for it, until the territory changes", function()
 			SgoTeam.point(world, 1000, 700)
 			lookAt(0)
 			statictm:Failed(statictm:Target())
 			lookAt(1)
 			assert.are.equal("base", statictm:Target().kind)
-			lookAt(1 + 1800)
+			lookAt(100000)
+			assert.are.equal("base", statictm:Target().kind) -- no clock
+			world.ai.controlam.VERSION.G = 1
+			lookAt(100001)
 			assert.are.equal("group", statictm:Target().kind)
+		end)
+
+		it("is left out until a building of ours is lost", function()
+			SgoTeam.point(world, 1000, 700)
+			SgoTeam.place(world, 960, "armsolar", 1, 500, 500)
+			SgoTeam.created(world, 960)
+			lookAt(0)
+			statictm:Failed(statictm:Target())
+			lookAt(1)
+			SgoTeam.dead(world, 960)
+			lookAt(2)
+			assert.are.equal("group", statictm:Target().kind)
+		end)
+
+		it("is the one on a path to a target of ours before one off it", function()
+			SgoTeam.point(world, 1000, 700)
+			local POINT = SgoTeam.point(world, 200, 700)
+			lookAt(0)
+			assert.are.equal(1000, statictm:Target().x)
+			world.breaches[POINT.INDEX] = { POINT.INDEX }
+			lookAt(1)
+			local TARGET = statictm:Target()
+			assert.same({ 200, 1 }, { TARGET.x, TARGET.VALUES[6] })
+		end)
+
+		it("weighs the paths through it over the most", function()
+			local POINT = SgoTeam.point(world, 1000, 700)
+			local OTHER = SgoTeam.point(world, 200, 700)
+			world.weak = { { INDEX = OTHER.INDEX, paths = 4 }, { INDEX = POINT.INDEX, paths = 1 } }
+			lookAt(0)
+			local TARGET = statictm:Target()
+			assert.same({ 200, 1 }, { TARGET.x, TARGET.VALUES[5] })
+		end)
+
+		it("is a choke with no tower before a second tower, of no more vulnerability", function()
+			world.ai.enemyam.AirSeen = function()
+				return 1, "plane:armfig"
+			end
+			world.enemyAir = 200
+			local GROUP = SgoTeam.point(world, 1000, 700)
+			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 900 }
+			local NECK = choke(200, 650, 0.9)
+			world.resources[NECK.INDEX], NECK.SCORES.bot.position = 0, 0.1
+			lookAt(0)
+			local TARGET = statictm:Target()
+			assert.same({ "choke", "G" }, { TARGET.kind, TARGET.layer })
+			assert.is_true(statictm.BARE.second and statictm.BARE.score > TARGET.score) -- the second tower scores more
+			world.weak[1] = { INDEX = GROUP.INDEX, paths = 1 }
+			lookAt(1)
+			TARGET = statictm:Target()
+			assert.same({ "group", "A" }, { TARGET.kind, TARGET.layer }) -- more vulnerable
 		end)
 
 		it(
@@ -217,6 +272,50 @@ describe("SGO StaticTM", function()
 				assert.same({ "group", 1000, 2 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
 			end
 		)
+	end)
+
+	describe("the looks", function()
+		it("are made only when something changed", function()
+			SgoTeam.point(world, 1000, 700)
+			lookAt(0)
+			local looks = statictm.looks
+			world.frame = 100000
+			statictm:Update()
+			statictm:Need()
+			statictm:Update()
+			assert.are.equal(looks, statictm.looks)
+			local EVENTS = {
+				function()
+					world.ai.coveram.version = 1
+				end,
+				function()
+					world.ai.staticam.version = 1
+				end,
+				function()
+					world.ai.controlam.VERSION.G = 1
+				end,
+				function()
+					world.ai.controlam.pointsVersion = 1
+				end,
+				function()
+					world.ai.enemyam.AirSeen = function()
+						return 1, "plane:armfig"
+					end
+				end,
+				function()
+					statictm:Taken()
+				end,
+				function()
+					statictm:Dropped()
+				end,
+			}
+			for n, event in ipairs(EVENTS) do
+				event()
+				statictm:Update()
+				statictm:Update()
+				assert.are.equal(looks + n, statictm.looks)
+			end
+		end)
 	end)
 
 	describe("the hold of the army", function()
@@ -249,7 +348,8 @@ describe("SGO StaticTM", function()
 		local builder = world.ai.builderstm.BUILDERS[20]
 		assert.are.equal(
 			"[SGO defence] team=1 frame=0 point=group:1000,700 layer=G spots=3 seen=0 least=G:54,A:0 raider=armpw"
-				.. " score=0.30 why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00"
+				.. " score=0.14 why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00,"
+				.. "vulnerability:0.00>0.60,breach:0.00>0.80"
 				.. " tower=armllt score=0.76 builder=20:armck distance=800 share=0.20/0.20 air=off advantage=1.00",
 			statictm:DefenceText(builder, ids.armllt, { score = 0.76 }, statictm:Target(), 800)
 		)

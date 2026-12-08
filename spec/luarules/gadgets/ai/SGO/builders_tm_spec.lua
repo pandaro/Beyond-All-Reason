@@ -275,7 +275,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.statictm.TOWERS[500] = { UNIT = world.DEFS[ids.armllt], x = POINT_X, z = POINT_Z + 50 }
 				SgoTeam.place(world, 501, "armrad", cell(2, 2)) -- a radar that covers all: the defence is the first intent
 				world.ai.tactictm.RADARS[501] = 5000
-				world.ai.statictm:Taken()
+				world.ai.statictm:Update() -- the air
 				needsAt(1)
 				builder:OwnerBuilt()
 				assert.are.equal(-ids.armrl, (orderOf(20)))
