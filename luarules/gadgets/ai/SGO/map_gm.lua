@@ -9,6 +9,9 @@ local MAX_METALS = 1024 --with more metal spots the map is a metal map, to simpl
 --elmos: two spots no farther than this are in the same group, and so are the spots linked by a chain of them.
 --CAUTION: not under the diagonal of a cell (363), or the spots of one cell could fall in two groups
 local SPOT_LINK = 512
+--squares of 8 elmos on a side of a square of FINE: 16 elmos, the footprint of a small bot. TEMPORARY
+local FINE_SQUARES = 2
+local FINE_MTYPES = { "bot", "veh" } ---@type string[] the mtypes of FINE: bit 1, 2... of its codes
 
 local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }
 local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; air has none, it passes everywhere
@@ -246,6 +249,7 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 		self.NETWORKS[mtype] = grid:NewDense(unitName and 0 or 1)
 		self.NETWORK_DATA[mtype] = { AREA = { unitName == nil and grid.gridArea or nil }, METALS = {}, GEOS = {} }
 	end
+	self:newFine(SCANNED)
 	self:scanSquares(SCANNED)
 	for _, CLASS in ipairs(SCANNED) do
 		self:components(CLASS)
@@ -358,6 +362,9 @@ function MapGM:scanSquares(CLASSES)
 		end
 		for _, CLASS in ipairs(CLASSES) do
 			self:rowRuns(CLASS, HEIGHTS, SLOPES, TYPES)
+			if CLASS.fineBit then
+				self:fineRow(CLASS, qz)
+			end
 			self:joinRow(CLASS, qz)
 		end
 		TOP, BOTTOM = BOTTOM, TOP
@@ -476,6 +483,67 @@ function MapGM:crossZ(SCAN, from, to, qz, node) --squares from, to of the row qz
 	for X = math.floor(from / cellSquares) + 1, math.floor(to / cellSquares) + 1 do
 		addRoot(SCAN.PARENT, SCAN.CROSS_Z, SCAN.MORE_Z, grid:GridToIndex(X, Z), node)
 	end
+end
+
+-- FINE: the passable squares of some mtypes on a finer grid than the cells, for the passages narrower than a cell
+
+--FINE: size, its elmos on a side; sideX, sideZ, its squares; PASS, by square fz * sideX + fx + 1 (from 0), the sum of
+--the bits of the mtypes that pass on all its squares of 8 elmos; BIT, mtype -> its bit
+function MapGM:newFine(CLASSES)
+	local sideX, sideZ = math.floor(self.squaresX / FINE_SQUARES), math.floor(self.squaresZ / FINE_SQUARES)
+	self.FINE = { size = FINE_SQUARES * SQUARE, sideX = sideX, sideZ = sideZ, PASS = {}, BIT = {} }
+	for k = 1, sideX * sideZ do
+		self.FINE.PASS[k] = 0
+	end
+	for n, mtype in ipairs(FINE_MTYPES) do
+		self.FINE.BIT[mtype] = 2 ^ (n - 1)
+		for _, CLASS in ipairs(CLASSES) do
+			if CLASS.mtype == mtype then
+				CLASS.fineBit = 2 ^ (n - 1)
+				CLASS.FINE_COUNT = {} ---@type integer[] fx -> the passable squares in the row of FINE being scanned
+				for fx = 0, sideX - 1 do
+					CLASS.FINE_COUNT[fx] = 0
+				end
+			end
+		end
+	end
+end
+
+function MapGM:fineRow(CLASS, qz) --the passable squares of the runs of the row qz in their squares of FINE
+	local COUNT, A, B = CLASS.FINE_COUNT, CLASS.SCAN.A, CLASS.SCAN.B
+	local sideX = self.FINE.sideX
+	for k = 1, CLASS.SCAN.n do
+		local a, b = A[k], B[k]
+		local first, last = math.floor(a / FINE_SQUARES), math.min(math.floor(b / FINE_SQUARES), sideX - 1)
+		for fx = first, last do
+			local from, to = math.max(a, fx * FINE_SQUARES), math.min(b, fx * FINE_SQUARES + FINE_SQUARES - 1)
+			COUNT[fx] = COUNT[fx] + to - from + 1
+		end
+	end
+	if qz % FINE_SQUARES ~= FINE_SQUARES - 1 then
+		return
+	end
+	local fz = (qz - FINE_SQUARES + 1) / FINE_SQUARES
+	if fz >= self.FINE.sideZ then
+		return
+	end
+	local PASS, all, bit = self.FINE.PASS, FINE_SQUARES * FINE_SQUARES, CLASS.fineBit
+	local base = fz * sideX + 1
+	for fx = 0, sideX - 1 do
+		if COUNT[fx] == all then
+			PASS[base + fx] = PASS[base + fx] + bit
+		end
+		COUNT[fx] = 0
+	end
+end
+
+function MapGM:FinePasses(mtype, fx, fz) --mtype passes on the square fx, fz of FINE (from 0); false out of it, or not in FINE
+	local FINE = self.FINE
+	local bit = FINE.BIT[mtype]
+	if not bit or fx < 0 or fz < 0 or fx >= FINE.sideX or fz >= FINE.sideZ then
+		return false
+	end
+	return FINE.PASS[fz * FINE.sideX + fx + 1] % (2 * bit) >= bit
 end
 
 -- the parts: made at the end of every row of cells, from its runs
@@ -754,6 +822,7 @@ function MapGM:components(CLASS)
 		self:borderComponents(SCAN.CROSS_Z, SCAN.MORE_Z, CLASS.CROSS_Z, CLASS.MORE_Z, PARENT, NUMBER, i)
 	end
 	CLASS.SCAN = nil
+	CLASS.FINE_COUNT = nil
 end
 
 function MapGM:cellComponents(CLASS, NUMBER, i) --the components of the cell i: PASSABLE, NETWORKS and their list
