@@ -608,7 +608,7 @@ describe("SGO TacticTM", function()
 		end
 
 		local function choke(x, z, ratio)
-			local POINT = group(x, z, { kind = "choke", mtype = "bot", value = 0.04, COUNT = { ours = 0 }, spots = 0 })
+			local POINT = group(x, z, { kind = "choke", value = 0.04, COUNT = { ours = 0 }, spots = 0 })
 			POINT.SCORES.bot.position = 0.9
 			world.ratios[POINT.INDEX] = ratio
 			return POINT
@@ -739,6 +739,17 @@ describe("SGO TacticTM", function()
 				lookAt(1)
 				local TARGET = tactictm:DefenceTarget()
 				assert.same({ "choke", 600, 300 }, { TARGET.kind, TARGET.x, TARGET.z })
+			end)
+
+			it("is a choke for the builders of the land only, by the ratio of its cell", function()
+				local POINT = choke(600, 300, 0.9)
+				local list = {}
+				for _, mtype in ipairs({ "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }) do
+					list[#list + 1] = tactictm:isDefended(POINT, mtype)
+				end
+				assert.same({ true, true, true, true, true, false, false, false }, list)
+				world.ratios[POINT.INDEX] = 1.2
+				assert.is_false(tactictm:isDefended(POINT, "bot"))
 			end)
 
 			it("weighs the threat seen over the least, the richness and the place on the frontier", function()

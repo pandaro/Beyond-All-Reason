@@ -45,6 +45,8 @@ local AIR_INCOME_UNSEEN = 10
 local MEX_METAL = 2 --metal a second of an enemy extractor, for its income
 local COMMANDER_METAL = 2 --and of its commander
 local CHOKE_SIDE = 1.1 --a choke is ours to defend while its path from our base is at most this over the enemy's
+--the mtypes of the builders that defend the chokes of ControlAM, of the land
+local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
 local DEFENCE_FRAMES = 30 --frames between two looks at the points to defend
 local DEFENCE_RETRY = 1800 --frames a point where no tower could be placed is left out
 --the user: never a tower for one extractor. A point is worth a tower if the tower covers more things, at least
@@ -1421,7 +1423,7 @@ function TacticTM:lookDefence()
 	local mtype, POINTS = BUILDER.mtype, self.ai.controlam:Points()
 	self.bestChoke = 0
 	for _, POINT in ipairs(POINTS) do
-		if POINT.kind == "choke" and POINT.mtype == mtype then
+		if POINT.kind == "choke" and LAND_BUILDERS[mtype] then
 			self.bestChoke = math.max(self.bestChoke, POINT.value or 0)
 		end
 	end
@@ -1475,15 +1477,15 @@ function TacticTM:worth(kind, POINT, x, z, layer)
 end
 
 --a point that the team defends: not of the enemy; a group of extractors or a geo with some of ours, or contested; a choke
---of the mtype of the builders on our side of the frontier
+--on our side of the frontier, for builders of the land
 function TacticTM:isDefended(POINT, mtype)
 	if POINT.territory == "enemy" then
 		return false
 	elseif POINT.kind == "choke" then
-		if POINT.mtype ~= mtype then
+		if not LAND_BUILDERS[mtype] then
 			return false
 		end
-		local ratio = self.ai.controlam:Ratio(POINT.ORIGIN or POINT.INDEX, mtype)
+		local ratio = self.ai.controlam:Ratio(POINT.INDEX, mtype)
 		return ratio ~= nil and ratio <= CHOKE_SIDE
 	elseif POINT.kind == "group" or POINT.kind == "geo" then
 		return POINT.COUNT.ours > 0 or POINT.territory == "contested"
