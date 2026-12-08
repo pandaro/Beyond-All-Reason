@@ -39,6 +39,43 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in ci
 
 ## Risultati
 
+### T58a (agente locale, 8 dicembre 2026)
+
+**Fatto**: tre commit di codice: «SGO MapGM: …» (griglia fine), «SGO BarrierTM: …» (file nuovo `barrier_tm.lua`, `modules.lua`, canale in `debug_gm.lua`, spec), «SGO TerritoryAM: …» (scritta solo sulle celle non neutrali). Startscript nuovo `p_barriers_comet.txt` (8 SGO su Comet, 4 ospitate). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
+Controlli: `lx test` **3644 ok**, 0 falliti, 1 pending, anche con `--shuffle`; spec di SGO 783; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 8 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Griglia fine** in `MapGM` (`FINE_SQUARES` = 2, `FINE_MTYPES` bot e veh): la scansione legge già le altezze, la riga fine si calcola lì. Un quadrato fine passa se passano tutti i suoi quadrati. Lettura: `MapGM:FinePasses(mtype, fx, fz)`.
+- **16 elmo, non 8**. A 8 elmo su Comet `BarrierTM` costa 3,4–4,6 s e 41–78 MB per team (`MapGM` +3,5 MB in più), con barriere quasi uguali.
+- **Modulo nuovo `BarrierTM`, ambito team**, non `ControlAM`: le barriere dipendono dalla nostra partenza, e i disegni si archiviano per team. Lettura: `Barriers(mtype)` (lista per tappa), `StageAt(mtype, cella)` (prima tappa che chiude la cella, 0 nessuna).
+- **Taglio minimo** = cammino più corto nel duale, da bordo a bordo, con parità degli attraversamenti del segmento nostra partenza → nemico più vicino; Dijkstra a bucket. Costi: passo percorribile 10 / 14 in diagonale, ostacolo 1. Si cercano anche gli **anelli** che chiudono la partenza senza toccare i bordi.
+- **Tappe** (`STAGES` = 3): la tappa n+1 obbliga dentro il gruppo successivo di spot metallo (`SPOT_GROUPS`, solo metallo, entro `SPOT_SIDE` = 0,8) e cresce di `STAGE_STEP` = 512 elmo se c'è posto. «Nostro lato» = partenza alleata più vicina ≤ `SIDE` × nemica.
+- **FFA**: una ricerca per team; ogni choke porta il `sector` (ally team del nemico più vicino). Le ricerche a coppie costavano 5,5 s per team.
+- Dati per T58b: per barriera `CHOKES` (x, z, larghezza, mobilità, settore, estremi), `lane`, `METALS`, `area` (celle), `ring`, `open`, `leaks`. Choke sotto `LEAST_CHOKE` = 32 elmo tolti (`cracks`).
+- Disegno sul canale 2: linee nel colore della tappa, choke con la sua larghezza e un cerchio; `sgodebug barriertm` lo accende, `drawMtype` = bot.
+
+**Misure** (avvii di 1 minuto, griglia a 16 elmo; DSD `n_dsd8_ffa8.txt`, Horus `o_labs_horus.txt`):
+
+| mappa | `BarrierTM` per team | memoria (temporanea) | `MapGM`: con la griglia fine | `Init` totale |
+| --- | --- | --- | --- | --- |
+| Comet, giocatore 1 | 0,86–1,2 s (4 team) | 12–22 MB | +68 ms, +4,1 MB | ~6,4 s |
+| DSD 8 Way | ~1,0 s (3 SGO) | ~19 MB | +100 ms, +8,2 MB | ~7,3 s |
+| Eye of Horus | ~1,25 s | ~16 MB | — | ~4,5 s |
+
+Tutte le mappe: 3 tappe per mobilità, `leaks` 0, `open` false.
+- Comet team 0, bot: lane 2404 / 3703 / 4745 elmo; mex 3 / 6 / 11; area 28,9 / 83,7 / 123,9 celle.
+- DSD: la tappa 1 è un anello (bot lane ~2200, 5 mex); la tappa 3 ~5200 con 21 mex.
+- Horus: tappa 1 bot è un anello di 3340 (2 mex); la tappa 2 ha 15–16 choke, molti piccoli. Veicoli: lane 1887 / 2055 / 2132.
+
+**Problemi**
+- In campo aperto la prima barriera tende a seguire il disco di base (`BASE_RADIUS` 512) invece degli ostacoli.
+- Su Horus troppi choke piccoli: forse serve unire i choke vicini o alzare `LEAST_CHOKE`.
+- L'`Init` totale arriva a ~7,3 s su DSD (sotto i 10).
+
+**Domande**
+- Le linee di Comet corrispondono all'immagine del giocatore 1 (`sgodebug 2 on`, `sgodebug territoryam off`)?
+- Per Horus: unire i choke vicini o alzare la larghezza minima?
+
 ### T57a (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: `HOVER_WEIGHT` 0,05 ok; cantiere navale con un raggio più largo per l'acqua, parametro, da fare con T58b o T57b)
 
 **Fatto**: sei commit di codice: «SGO BuildersTM: the half of the commander…» (A1), «SGO EnemyAM: …» (A2), «SGO MapGM: …» (`NetworkShare`), «SGO BuildingsTM: …» (`LabSite`), «SGO TacticTM: …» (file nuovo `tactic_labs.lua`, incluso in fondo a `tactic_tm.lua`, e spec `tactic_labs_spec.lua`), «SGO BuildersTM: the lab chosen…» (`builders_tm.lua`, `behaviours.lua`). Startscript nuovi `o_labs_shore.txt`, `o_labs_comet.txt`, `o_labs_horus.txt` (SGO arm contro SGO cor). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
