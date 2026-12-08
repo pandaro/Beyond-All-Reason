@@ -46,6 +46,67 @@ L'utente controlla a occhio (`sgodebug 9 on`, `sgodebug attacktm off`).
 
 ## Risultati
 
+### T58d (agente locale, 8 dicembre 2026)
+
+**Fatto**: due commit, «SGO MapGM: …» (mare su FINE, `com` letto con le righe di `amp`, `fineRow` più veloce; spec) e «SGO ZonesGM: …» (tipi, coste, unione relativa, flood più veloce, disegno; `toolbox.lua`: `navyGlass`, `skyGlass`; spec). Startscript nuovo `.ai-notes/tools/startscripts/q_zones_isthmus.txt` (4 contro 4 su «Supreme Isthmus v2.1»). `STATS` spento. Framework, widget, STAI, `Shard/` non toccati.
+Controlli: `lx test` **3645 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 5 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`; nessun errore negli avvii.
+
+**Scelte**
+- **Mare** (`MapGM`): un quadratino fine è mare se tutti i suoi 4 quadratini da 8 elmo hanno l'angolo più alto sotto `−depth` di `armck` (20 elmo: `SEA_EXAMPLE`). Si legge nel giro delle altezze, come tratti per riga; `FINE.seaBit` (dopo i bit dei mtype), `seaDepth`, `seaSquares`.
+- **`com` con le righe di `amp`**: stesse regole (tipo, `maxSlope`, `depth`, tipi di terreno che fermano); se non coincidono, `com` si scandisce da solo come prima (lo provano le mappe casuali dello spec: con i semi pari i tipi differiscono).
+- **Il costo di `com` era `fineRow`**, non la riga: un giro per quadratino fine su ogni riga da 8 elmo, con `math.max/min`. Ora per riga solo gli estremi dei tratti (vettore di differenze), un giro per riga fine.
+- **Tipi in `ZonesGM`**: i quadratini di terra e mare a contatto partono a 10 o 14 (come vicini a un ostacolo); il flood non passa mai da un tipo all'altro; un contatto terra-mare è una costa (`Coasts(id)`: zona, un punto, quadratini sulla costa). `KIND` esiste solo se la mappa ha mare. I tipi si leggono solo ai livelli ≤ 14: più in là un quadratino non ha vicini dell'altro tipo.
+- **Unione relativa**: contatti dal collo più largo (sono già in quell'ordine), `collo ≥ 0,75 × larghezza della più stretta`; poi `MIN_ZONE` come prima. Per i capi di un choke l'altro tipo conta come ostacolo.
+- **Velocità**: flood con un solo giro sui vicini per quadratino (i contatti solo dove ci sono due zone), niente `math.min` nelle distanze. **Chiave intera di coppia: no**, i contatti si cercano solo sui quadratini con due zone (1445 su DSD), le tabelle annidate non pesano. **Srotolare il giro sui vicini**: −14 ms (5%) per 150 righe, scartato.
+- Risultato invariato a parità di regole (prima del mare e dell'unione relativa): zone, choke, pozze e contatti uguali su DSD, Comet e Horus (somma di controllo sui quadratini).
+
+**Prima e dopo** (DSD, avvii di 0–1 minuti)
+
+| | prima | dopo, stesse regole | dopo, con mare e unione relativa |
+| --- | --- | --- | --- |
+| `ZonesGM` | 426–443 ms (distanze 84, flood 339) | 307 ms (70, 220) | 333–351 ms |
+| `MapGM` | 1302 ms (senza griglia fine 1127–1167) | — | 1160–1212 ms (`com` + mare ≈ 40 ms invece di 150) |
+
+**Misure** (avvii di 1 minuto, 16 elmo, `MERGE_RATIO` 0,75; memoria dal timer, in buona parte temporanea)
+
+| mappa | zone terra / mare | choke | coste | choke: larghezza min / media / mediana / max | `ZonesGM` | `MapGM` | `Init` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 13 / 0 | 26 | 0 | 163 / 747 / 764 / 1040 | 137 ms, 16,8 MB | 569 ms, 9,2 MB | 2,3 s |
+| DSD 8 Way | 8 / 4 | 16 | 11 | 112 / 601 / 572 / 918 | 339 ms, 41,9 MB | 1203 ms, 19,1 MB | 4,7 s |
+| Eye of Horus | 8 / 0 | 13 | 0 | 105 / 553 / 611 / 1059 | 131 ms, 16,8 MB | 557 ms, 9,6 MB | 2,2 s |
+| Supreme Isthmus | 15 / 13 | 24 | 16 | 60 / 661 / 630 / 1494 | 521 ms, 83,8 MB | 1750 ms, 37,3 MB | 6,7 s |
+
+Colli e rapporti, per scegliere il numero (colli = tutti i contatti fra pozze prima delle unioni; rapporto = collo / larghezza della più stretta delle due):
+
+| mappa | colli | collo min / media / mediana / max | rapporto dei colli min / media / mediana / max | rapporto dei choke finali |
+| --- | --- | --- | --- | --- |
+| Comet | 682 | 16 / 593 / 592 / 1654 | 0,01 / 0,67 / 0,76 / 1,00 | 0,14 / 0,53 / 0,51 / 0,73 |
+| DSD 8 Way | 1445 | 16 / 729 / 688 / 2428 | 0,01 / 0,69 / 0,82 / 1,00 | 0,09 / 0,46 / 0,46 / 0,75 |
+| Eye of Horus | 849 | 16 / 410 / 188 / 1648 | 0,01 / 0,64 / 0,70 / 1,00 | 0,06 / 0,43 / 0,47 / 0,64 |
+| Supreme Isthmus | 2264 | 16 / 625 / 336 / 2736 | 0,01 / 0,66 / 0,76 / 1,00 | 0,18 / 0,47 / 0,47 / 0,73 |
+
+`MERGE_RATIO` (prova a parte, poi rimesso a 0,75):
+
+| `MERGE_RATIO` | Comet zone / choke | Isthmus terra / mare / choke / coste |
+| --- | --- | --- |
+| 0,6 | 6 / 10 | 13 / 10 / 14 / 14 |
+| 0,75 | 13 / 26 | 15 / 13 / 24 / 16 |
+| 0,9 | 22 / 47 | 22 / 22 / 55 / 22 |
+
+Spec nuovi: istmo fra due mari (2 terre unite dall'istmo con un choke di 112, 2 mari senza vicini per choke, ognuno sulle coste di entrambe le terre); varco di 560 elmo fra due metà larghe 1008 (0,56: 2 zone; con `MERGE_WIDTH` 512 sarebbe stata una); varco di 816 (0,81: 1 zona); mare su FINE su mappe casuali.
+
+**Widget da riavviare** (causa nel framework, non corretta): `ShardAI:Init` (`shard_runtime/shardai.lua:155`) chiama `self.game:DrawDisplay(false)`, che manda `ShardDrawDisplay(false)` al widget se è già acceso: `displayOnOff` diventa `false`, e `Update`, i `Draw*` e `KeyPress` escono subito finché il widget non si ricarica (lì torna `true`); nessuno chiama mai `DrawDisplay(true)`. Probabilmente prima il widget si accendeva dopo l'avvio delle AI (che partono a `GameStart` o al primo evento), e la chiamata non lo trovava. **Correzione proposta** (commit «Shard runtime: …»): in `ShardAI:Init` scrivere `self.drawDebug = false` invece di `self.game:DrawDisplay(false)`; il widget resta com'è.
+
+**Problemi**
+- Isthmus: 2641 pozze iniziali e 13 zone di mare: da guardare a occhio (`sgodebug 9 on`).
+- Memoria di `ZonesGM` su Isthmus 84 MB (5 tabelle da 590 000 quadratini e la loro crescita, temporanee); DSD 42 MB (era 33: `KIND`).
+- Un lago piccolo (zona di mare sotto `MIN_ZONE` senza mare vicino) non è una zona: i suoi quadratini hanno zona 0, come un'isola piccola.
+
+**Domande**
+- `MERGE_RATIO`: 0,75 o un altro valore, dalle tabelle sopra?
+- Il lago piccolo: zona 0 va bene, o deve restare una zona di mare a sé?
+- Il widget: faccio la correzione nel framework in un compito?
+
 ### T58b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e misure; a vista: Comet una zona sola, Isthmus mare e coste in una zona: unione e acqua da decidere con l'utente)
 
 **Fatto**: due commit di codice: «SGO MapGM: …» (`com` su FINE), «SGO ZonesGM: …» (`zones_gm.lua` nuovo, spec, `modules.lua`, canale 9 in `debug_gm.lua`; `barrier_tm.lua` e il suo spec rinominati `.backup`). Nessuno usa più `BarrierTM` (anche `tactic_tm_spec.lua` non lo nomina: verificato con grep). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento, `FINE_SQUARES` = 2.
