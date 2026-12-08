@@ -25,7 +25,7 @@
 
 *Perché medium*: le regole sono decise qui sotto con l'utente; si modifica `ZonesGM` (T58b) e un poco `MapGM`.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec, più il widget dei disegni se serve (punto 5). Commit per modulo. Parametri in cima ai file. **Risultati corti.**
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file. **Risultati corti.**
 
 **Perché** (prova a vista dell'utente dopo T58b): su Supreme Isthmus il comandante anfibio unisce mare e coste in una zona sola (82 mex); su Comet e DSD l'unione sopra 512 elmo lega tutto in catena: una zona, nessun choke.
 
@@ -37,7 +37,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec, più il widget dei disegni se serv
 2. **Unione relativa** (utente): via `MERGE_WIDTH`; due zone si uniscono se il collo è almeno `MERGE_RATIO` = **0,75** della larghezza massima della più stretta delle due (la larghezza massima di una zona unita è la più grande delle due). Contatti dal collo più largo al più stretto. Poi `MIN_ZONE` come oggi. Nelle misure scrivi anche minimo, media, mediana e massimo dei colli e del rapporto collo / zona più stretta: l'utente vuole ricavarne il numero giusto.
 3. **Più veloce a 16 elmo** (resta 16): misura prima e dopo `ZonesGM` e la parte `com` di `MapGM` su DSD. Strade da provare (scegli tu, motivando con i numeri): niente tabelle per quadratino (liste piatte riusate), chiave di coppia intera se le zone sono meno di 4096 (`a · 4096 + b` < 2^24, esatta nei float), meno passate sui quadratini, la riga di `com` letta insieme a quella di un'altra classe se le altezze sono le stesse. Il risultato (zone, choke) non deve cambiare a parità di regole: spec prima e dopo.
 4. **Disegno sul canale 9**: zone di terra nei colori di oggi, zone di mare in toni di blu, choke rossi con la larghezza, centro «zone n land|sea: m mex»; le coste non si disegnano.
-5. **Widget da riavviare** (utente: ogni volta deve riavviare «Shard Help: Draw and timer» perché i disegni si vedano; prima non era così). Trova la causa. Se è in SGO o nel framework, correggila; se è nel widget (`luaui/Widgets/shard_help_draw.lua`), correggila con un commit a parte «Shard draw widget: …» (ok dell'utente). Scrivi in due righe la causa.
+5. **Widget da riavviare** (utente: ogni volta deve riavviare «Shard Help: Draw and timer» perché i disegni si vedano; prima non era così). **Trova la causa e scrivila** in due righe. Se è in SGO, correggila; se è nel widget (`luaui/Widgets/shard_help_draw.lua`) o nel framework, **non correggere**: scrivi dove e cosa cambieresti.
 6. **Misure**: avvii di 1 minuto su **Comet**, **DSD 8 Way**, **Eye of Horus** e **Supreme Isthmus** (`supreme_isthmus_v2.1`, startscript nuovo): zone `land` e `sea`, choke, larghezze, tempi e memoria di `ZonesGM` e di `MapGM`, `Init` totale. Una tabella a parte con `MERGE_RATIO` 0,6 / 0,75 / 0,9 su Comet e Isthmus (zone e choke). Spec: un istmo fra due mari (terre ai due capi unite dall'istmo come choke, 2 zone di mare, coste), due pianure unite da un varco (relativa: 2 zone), una pianura con un passaggio largo quasi quanto lei (1 zona).
 
 L'utente controlla a occhio (`sgodebug 9 on`, `sgodebug attacktm off`).
