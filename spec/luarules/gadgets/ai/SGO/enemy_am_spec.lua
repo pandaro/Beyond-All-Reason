@@ -699,10 +699,10 @@ describe("SGO EnemyAM", function()
 
 			assert.same({ "tier", "class", "bigProject", "bigProject" }, kinds())
 			assert.same({ "nuke", "silo", "finished" }, { last().DATA.kind, last().DATA.name, last().DATA.state })
-			assert.equal(1, enemyam:Player(ENEMY).bigProjects)
+			assert.same({ 1, 1 }, { enemyam:Player(ENEMY).bigProjects, enemyam:Player(ENEMY).BIG.nuke })
 
 			enemyam:UnitDead(world:engineUnit(10))
-			assert.equal(0, enemyam:Player(ENEMY).bigProjects)
+			assert.same({ 0, 0 }, { enemyam:Player(ENEMY).bigProjects, enemyam:Player(ENEMY).BIG.nuke })
 		end)
 
 		it("tells the first level 2 and each class once", function()
@@ -764,6 +764,15 @@ describe("SGO EnemyAM", function()
 			world:place(34, "tank", ENEMY, LAND)
 			enemyam:UnknownHit(34, ENEMY, world.ids.tank)
 			assert.same({ "unknownHit" }, kinds(4))
+		end)
+
+		it("tells which team an unknown enemy hit and where, and puts its new classes there", function()
+			world:place(30, "flak", ENEMY, DEEP)
+			enemyam:UnknownHit(30, ENEMY, world.ids.flak, 1, 100, 200)
+
+			assert.same({ "unknownHit", "class" }, kinds())
+			assert.same({ name = "flak", level = 1, hit = 1, x = 100, z = 200 }, enemyam:Events(0)[1].DATA)
+			assert.same({ class = "antiair", name = "flak", x = 100, z = 200 }, last().DATA)
 		end)
 
 		it("gives no class of the sea to a building in the water", function()

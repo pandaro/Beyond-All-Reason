@@ -36,7 +36,7 @@ local spEcho = Spring.Echo
 ---@class PlayerFacts what a type of unit says of the player that has it
 ---@field level integer 1, 2 or 3
 ---@field LAB table? of a lab: key (kind and level, "bot1"), kind, level
----@field CLASSES string[] T2, T3, mine, cloak, stealth, armedAir, bomber, ship, sub
+---@field CLASSES string[] T2, T3, mine, cloak, stealth, armedAir, bomber, ship, sub, antiair
 ---@field bigProject string? nuke, antinuke, lrpc, tower or experimental
 ---@field eco string? fusion, afusion, aconverter or mex2
 ---@field ecoBuilding boolean a building of the economy: its metal is in the concentrations
@@ -55,10 +55,12 @@ local spEcho = Spring.Echo
 ---@field level integer the highest seen
 ---@field CLASSES table<string, integer> class -> the frame it was first seen
 ---@field bigProjects integer known and alive
+---@field BIG table<string, integer> big project kind -> known and alive
 ---@field ECO table<string, integer> eco kind -> known and alive
 ---@field ECO_FIRST table<string, integer> eco kind -> the frame of the first
 ---@field energy number made by the buildings finished and alive: all of them of an ally, the ones seen of an enemy
 ---@field income number? of an ally, exact, at its last count (AlliesAM)
+---@field metalHeld number? of an ally, the part of its metal storage full at its last count (AlliesAM)
 ---@field energyTier integer 0 under ENERGY_FIRST, then one more every time the energy doubles
 ---@field DEFS table<integer, boolean> the unit def IDs already counted
 ---@field HITS table<integer, boolean> unit def ID -> true, it hit us unknown (EnemyAM)
@@ -109,6 +111,7 @@ local function classesOf(UNIT, level)
 	add(mobile and UNIT.category == "bomber", "bomber")
 	add(mobile and UNIT.mtype == "shp", "ship")
 	add(mobile and UNIT.mtype == "sub", "sub")
+	add(UNIT.mtype ~= "air" and UNIT.RANGE.A > 0, "antiair") --a plane that shoots planes is armedAir
 	return CLASSES
 end
 
@@ -200,6 +203,7 @@ function Players:initPlayers(TEAMS) --a card for every team
 			level = 1,
 			CLASSES = {},
 			bigProjects = 0,
+			BIG = {},
 			ECO = {},
 			ECO_FIRST = {},
 			energy = 0,
@@ -284,7 +288,8 @@ end
 
 -- what a type of unit says, the first time a team has it
 
-function Players:seeDef(CARD, defId, FACTS, DEDUCED) --DEDUCED: the LAB that makes it, of an enemy
+--DEDUCED: the LAB that makes it, of an enemy; x, z: where the unit is, or what it hit, if known
+function Players:seeDef(CARD, defId, FACTS, DEDUCED, x, z)
 	CARD.DEFS[defId] = true
 	local frame = self.game:Frame()
 	if FACTS.level > CARD.level then
@@ -294,7 +299,7 @@ function Players:seeDef(CARD, defId, FACTS, DEDUCED) --DEDUCED: the LAB that mak
 	for _, class in ipairs(FACTS.CLASSES) do
 		if not CARD.CLASSES[class] then
 			CARD.CLASSES[class] = frame
-			self:AddEvent(CARD.team, "class", { class = class, name = self.ai.armygm.DEFS[defId].name })
+			self:AddEvent(CARD.team, "class", { class = class, name = self.ai.armygm.DEFS[defId].name, x = x, z = z })
 		end
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table
@@ -337,6 +342,7 @@ function Players:unitStarted(unitID, CARD, UNIT, FACTS, verb, built, x, z)
 	end
 	if FACTS.bigProject then
 		CARD.bigProjects = CARD.bigProjects + 1
+		CARD.BIG[FACTS.bigProject] = (CARD.BIG[FACTS.bigProject] or 0) + 1
 		self:AddEvent(
 			CARD.team,
 			"bigProject",
@@ -391,6 +397,7 @@ function Players:unitGone(unitID)
 	end
 	if FACTS.bigProject then
 		CARD.bigProjects = CARD.bigProjects - 1
+		CARD.BIG[FACTS.bigProject] = CARD.BIG[FACTS.bigProject] - 1
 	end
 	if FACTS.eco then
 		CARD.ECO[FACTS.eco] = CARD.ECO[FACTS.eco] - 1

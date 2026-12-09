@@ -65,11 +65,11 @@ function DamageAM:received(unit, attacker, damage)
 	if not UNIT or UNIT.category == "object" then
 		return
 	end
-	if attacker and self.ai.enemyam then
-		local attackerID = attacker:ID()
-		self.ai.enemyam:UnknownHit(attackerID, attacker:Team(), spGetUnitDefID(attackerID))
-	end
 	local x, _, z = spGetUnitPosition(unitID)
+	local attackerDef = attacker and spGetUnitDefID(attacker:ID()) ---@type integer?
+	if attacker and self.ai.enemyam then
+		self.ai.enemyam:UnknownHit(attacker:ID(), attacker:Team(), attackerDef, unit:Team(), x, z)
+	end
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
 		return
@@ -77,7 +77,8 @@ function DamageAM:received(unit, attacker, damage)
 	local metal = self:metalOf(UNIT, damage:Damage())
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addDamage(i, layer, metal)
-	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received")
+	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
+	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received", ATTACKER and ATTACKER.name)
 end
 
 function DamageAM:dealt(unit, damage) --by us to an enemy
@@ -91,12 +92,13 @@ function DamageAM:dealt(unit, damage) --by us to an enemy
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
-	self:bigDamage(enemyam, unit:Team(), UNIT, self:metalOf(UNIT, damage:Damage()), x, z, "dealt")
+	self:bigDamage(enemyam, unit:Team(), UNIT, self:metalOf(UNIT, damage:Damage()), x, z, "dealt", nil)
 end
 
 --the metal lost by the units without weapons of a team: an event of the module of the team when it passes
---BIG_DAMAGE_METAL within BIG_DAMAGE_WINDOW from the first hit, then the window starts again
-function DamageAM:bigDamage(module, team, UNIT, metal, x, z, direction)
+--BIG_DAMAGE_METAL within BIG_DAMAGE_WINDOW from the first hit, then the window starts again. attacker: the name of the
+--type of the unit that hit last, when it is known
+function DamageAM:bigDamage(module, team, UNIT, metal, x, z, direction, attacker)
 	if not module or UNIT.maxRange > 0 or UNIT.strikeRange > 0 then
 		return
 	end
@@ -108,7 +110,8 @@ function DamageAM:bigDamage(module, team, UNIT, metal, x, z, direction)
 	end
 	WINDOW.metal = WINDOW.metal + metal
 	if WINDOW.metal >= BIG_DAMAGE_METAL then
-		module:AddEvent(team, "bigDamage", { direction = direction, metal = WINDOW.metal, x = x, z = z })
+		local DATA = { direction = direction, metal = WINDOW.metal, x = x, z = z, attacker = attacker }
+		module:AddEvent(team, "bigDamage", DATA)
 		WINDOW.start, WINDOW.metal = frame, 0
 	end
 end

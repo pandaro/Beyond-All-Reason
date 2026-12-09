@@ -216,7 +216,11 @@ local function newSpring(world)
 		IsUnitInLos = function(unitID)
 			return world.units[unitID].hidden ~= true
 		end,
-		GetTeamResources = function(teamId)
+		GetTeamResources = function(teamId, resource) -- metal: current and storage; energy: the income
+			if resource == "metal" then
+				local METAL = world.metal[teamId] or { 0, 0 }
+				return METAL[1], METAL[2], 0, 0
+			end
 			return 0, 0, 0, world.energy[teamId] or 0
 		end,
 		Echo = function(line)
@@ -310,6 +314,7 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
 	world.territories = {}
 	world.energy, world.echoes = {}, {} -- team -> its energy income; the lines of Spring.Echo
+	world.metal = {} -- team -> { current, storage } of its metal
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false

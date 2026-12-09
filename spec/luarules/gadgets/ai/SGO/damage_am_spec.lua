@@ -194,7 +194,8 @@ describe("SGO DamageAM", function()
 			hit(10, 50)
 
 			assert.same({ "unknownHit", "lab" }, kinds(enemyam)) -- the lab that makes it, deduced
-			assert.same({ name = "tank", level = 1 }, enemyam:Events(0)[1].DATA)
+			local POS = world.grid.CELLS[LAND].POS
+			assert.same({ name = "tank", level = 1, hit = 1, x = POS.x, z = POS.z }, enemyam:Events(0)[1].DATA)
 		end)
 
 		it("tells a big damage to the units without weapons of an ally, within the window", function()
@@ -211,6 +212,7 @@ describe("SGO DamageAM", function()
 			assert.same({ "bigDamage" }, kinds(alliesam))
 			local EVENT = alliesam:Events(0)[1]
 			assert.same({ 2, "received", 1320 }, { EVENT.team, EVENT.DATA.direction, EVENT.DATA.metal })
+			assert.equal("tank", EVENT.DATA.attacker) -- the type of the unit that hit last
 		end)
 
 		it("tells a big damage that we deal to an enemy", function()

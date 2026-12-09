@@ -92,6 +92,8 @@ function AlliesAM:countTeam(teamId) --OWN of the team again, and its part of NEX
 	local CARD = self.PLAYERS[teamId]
 	local _, _, _, income = spGetTeamResources(teamId, "energy")
 	CARD.income = income or 0
+	local metal, storage = spGetTeamResources(teamId, "metal")
+	CARD.metalHeld = storage and storage > 0 and metal / storage or 0
 end
 
 function AlliesAM:isAir(UNIT) --an armed plane, or a lab that makes planes
@@ -191,11 +193,11 @@ function AlliesAM:UnitCreated(unit, unitDefId, teamId)
 		return
 	end
 	local unitID = unit:ID()
+	local x, _, z = spGetUnitPosition(unitID)
 	if not CARD.DEFS[unitDefId] then
-		self:seeDef(CARD, unitDefId, FACTS)
+		self:seeDef(CARD, unitDefId, FACTS, nil, x, z)
 	end
 	if FACTS.tracked and not self.TRACKED[unitID] then
-		local x, _, z = spGetUnitPosition(unitID)
 		self:unitStarted(unitID, CARD, self.ai.armygm.DEFS[unitDefId], FACTS, "placed", false, x, z)
 	end
 end

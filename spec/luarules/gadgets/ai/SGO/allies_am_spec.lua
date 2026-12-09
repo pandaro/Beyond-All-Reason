@@ -313,10 +313,21 @@ describe("SGO AlliesAM", function()
 			assert.matches("^%[SGO event%] lab team 1 ally=1 frame=0 ", loudWorld.echoes[1])
 		end)
 
-		it("reads the exact income of every ally at its count", function()
+		it("reads the exact income and the metal held of every ally at its count", function()
 			world.energy[1], world.energy[2] = 100, 300
+			world.metal[1] = { 250, 1000 }
 			round()
 			assert.same({ 100, 300 }, { alliesam:Player(1).income, alliesam:Player(2).income })
+			assert.same({ 0.25, 0 }, { alliesam:Player(1).metalHeld, alliesam:Player(2).metalHeld })
+		end)
+
+		it("tells where a unit of a new class is", function()
+			world:place(10, "flak", 1, LAND)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.flak, 1)
+
+			local DATA = alliesam:Events(0)[1].DATA
+			local POS = world.grid.CELLS[LAND].POS
+			assert.same({ class = "antiair", name = "flak", x = POS.x, z = POS.z }, DATA)
 		end)
 
 		it("puts an enemy in a tier of the energy of its buildings seen", function()

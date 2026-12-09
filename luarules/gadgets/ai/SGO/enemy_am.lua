@@ -535,14 +535,14 @@ function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
 	if not CARD or not FACTS then
 		return
 	end
+	local x, _, z = spGetUnitPosition(unitID)
 	if not CARD.DEFS[defId] then
-		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil)
+		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil, x, z)
 	end
 	local built = not spGetUnitIsBeingBuilt(unitID)
 	if not FACTS.tracked then
 		return
 	elseif not self.TRACKED[unitID] then
-		local x, _, z = spGetUnitPosition(unitID)
 		self:unitStarted(unitID, CARD, UNIT, FACTS, "seen", built, x, z)
 	elseif built then
 		self:unitFinished(unitID)
@@ -550,8 +550,8 @@ function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
 end
 
 --a unit of ours hit by an enemy neither in the los nor on radar (DamageAM): once for every type of unit of a team. Its
---type says its level
-function EnemyAM:UnknownHit(attackerID, team, defId)
+--type says its level; hit, x, z: the team of the unit hit and where it is
+function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local CARD = self.PLAYERS[team] ---@type PlayerCard?
 	if not CARD or not defId or CARD.HITS[defId] or self.ENEMIES[attackerID] or self.STATICS[attackerID] then
 		return
@@ -559,9 +559,10 @@ function EnemyAM:UnknownHit(attackerID, team, defId)
 	CARD.HITS[defId] = true
 	local FACTS = self:factsOf(defId)
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
-	self:AddEvent(team, "unknownHit", { name = UNIT and UNIT.name or "?", level = FACTS and FACTS.level or 0 })
+	local name = UNIT and UNIT.name or "?"
+	self:AddEvent(team, "unknownHit", { name = name, level = FACTS and FACTS.level or 0, hit = hit, x = x, z = z })
 	if FACTS and not CARD.DEFS[defId] then
-		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil)
+		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil, x, z)
 	end
 end
 
