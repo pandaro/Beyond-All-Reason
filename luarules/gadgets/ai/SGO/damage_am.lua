@@ -7,6 +7,10 @@ local LAYERS = Toolbox.LAYERS ---@type string[]
 local DECAY_FRAMES = 300 --a cell fades every 10 seconds
 local DECAY = 0.9 --what is left of it; with math.floor it reaches 0
 local CHANNEL = DebugGM.CHANNELS.damageam ---@type integer of the drawings
+--TEMPORARY: the metal of the units without weapons (economy, builders, labs) of a team lost within BIG_DAMAGE_WINDOW
+--frames from the first hit that makes a big damage, received by an ally or dealt by us to an enemy (an event)
+local BIG_DAMAGE_METAL = 1000
+local BIG_DAMAGE_WINDOW = 900
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -35,6 +39,7 @@ function DamageAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("DamageAM START")
 	self.DAMAGE = self.ai.gridgm:NewLayer(resetCell)
+	self.WINDOWS = {} ---@type table<integer, table?> team -> { start, the frame of its first hit; metal, lost since }
 	self:EchoDebug("DamageAM STOP")
 end
 
@@ -44,7 +49,40 @@ function DamageAM:Update()
 end
 
 function DamageAM:UnitDamaged(unit, attacker, damage)
-	if unit:AllyTeam() ~= self.ai.allyId or not self:isHit(attacker, damage) then
+	if unit:AllyTeam() == self.ai.allyId then
+		self:received(unit, attacker, damage)
+	elseif attacker and attacker:AllyTeam() == self.ai.allyId then
+		self:dealt(unit, damage)
+	end
+end
+
+function DamageAM:received(unit, attacker, damage)
+	if not self:isHit(attacker, damage) then
+		return
+	end
+	local unitID = unit:ID()
+	local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID)] ---@type table?
+	if not UNIT or UNIT.category == "object" then
+		return
+	end
+	if attacker and self.ai.enemyam then
+		local attackerID = attacker:ID()
+		self.ai.enemyam:UnknownHit(attackerID, attacker:Team(), spGetUnitDefID(attackerID))
+	end
+	local x, _, z = spGetUnitPosition(unitID)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	if not i then
+		return
+	end
+	local metal = self:metalOf(UNIT, damage:Damage())
+	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
+	self:addDamage(i, layer, metal)
+	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received")
+end
+
+function DamageAM:dealt(unit, damage) --by us to an enemy
+	local weapon, enemyam = damage:DamageType(), self.ai.enemyam ---@type integer?, table?
+	if damage.paralyzer or not weapon or weapon < 0 or not (enemyam and enemyam.ENEMY_TEAMS[unit:Team()]) then
 		return
 	end
 	local unitID = unit:ID()
@@ -53,12 +91,26 @@ function DamageAM:UnitDamaged(unit, attacker, damage)
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	if not i then
+	self:bigDamage(enemyam, unit:Team(), UNIT, self:metalOf(UNIT, damage:Damage()), x, z, "dealt")
+end
+
+--the metal lost by the units without weapons of a team: an event of the module of the team when it passes
+--BIG_DAMAGE_METAL within BIG_DAMAGE_WINDOW from the first hit, then the window starts again
+function DamageAM:bigDamage(module, team, UNIT, metal, x, z, direction)
+	if not module or UNIT.maxRange > 0 or UNIT.strikeRange > 0 then
 		return
 	end
-	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	self:addDamage(i, layer, self:metalOf(UNIT, damage:Damage()))
+	local frame = self.game:Frame()
+	local WINDOW = self.WINDOWS[team] or { start = frame, metal = 0 }
+	self.WINDOWS[team] = WINDOW
+	if frame - WINDOW.start > BIG_DAMAGE_WINDOW then
+		WINDOW.start, WINDOW.metal = frame, 0
+	end
+	WINDOW.metal = WINDOW.metal + metal
+	if WINDOW.metal >= BIG_DAMAGE_METAL then
+		module:AddEvent(team, "bigDamage", { direction = direction, metal = WINDOW.metal, x = x, z = z })
+		WINDOW.start, WINDOW.metal = frame, 0
+	end
 end
 
 function DamageAM:isHit(attacker, damage) --not a paralysis, nor a collision or a fall (no weapon), nor a hit of our own side
