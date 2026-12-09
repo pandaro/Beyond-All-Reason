@@ -4,7 +4,7 @@
 
 Questo file serve a riprendere il lavoro in una chat nuova di claude.ai senza perdere niente. Va letto per intero (le sezioni 1–7; la sezione 5 è compatta). La storia dei compiti è in `coordinatore-archivio.md`, da leggere solo con `grep` quando serve un dettaglio. Le note di `.ai-notes/stai/` sono archivio del porting: si leggono solo se serve un dettaglio di un compito passato (S1–S27), salvo lo stile di STAI e `codice-tolto.md`, che valgono ancora (§3).
 
-Messaggio d'avvio per la chat nuova: lo dà l'utente (l'ultimo, del 30 novembre 2026, è nella risposta finale del coordinatore di quel giorno). In breve: verificare prima gli accessi (repo su GitHub con `add_repo`, cartella `~/.spring` sul PC), poi leggere questo file per intero, `handoff.md` e la memoria, poi lo stato git.
+**Avvio di una chat nuova, leggero (utente, 9 dicembre 2026: «ti pago profumatamente»; l'avvio costava ~80k token)**: verificare gli accessi (`add_repo`; la cartella `~/.spring` con `device_list_dir` **solo sulla radice**, mai su cartelle grandi come `maps/` o `output_profilo_mappe/`); leggere questo file; di `handoff.md` basta il compito attuale e l'ultimo risultato (contiene solo quelli: i risultati verificati vanno in `handoff-archivio.md` a ogni verifica); di `decisioni.md` l'indice (`grep -n '^## '`) e un tema solo quando serve; la memoria è corta e rimanda alle note; `git status`/`git log -3`. **Token**: letture con `limit`/`grep`, mai file grandi interi; mai allegare all'utente file grandi con l'@ (il sistema li fa leggere tutti): si prendono dal PC e si riassumono con uno script.
 
 ## 1. Chi siamo e come lavoriamo
 
@@ -61,6 +61,8 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
+**Prossimo compito**: T67, parametri di `ZonesGM` dal profilo della mappa rispetto alle mediane delle mappe (piano in `decisioni.md`, «Terreno»), appena c'è il CSV con la larghezza mediana. È il primo pezzo del punto 4 anticipato.
+
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
 ## 3. Dove sta ogni cosa
@@ -72,6 +74,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 | Codice tolto da STAI (vale ancora) | `.ai-notes/stai/codice-tolto.md`: ogni compito su STAI che toglie codice lo scrive lì |
 | Archivio del porting | `.ai-notes/stai/coordinatore.md`, `.ai-notes/stai/handoff.md` (S1–S27), il resto di `nuovo-stai.md` |
 | Documento di progetto (proposta) | Claude Docs, progetto `5f85f536-af2f-4d89-8d7a-749ef0ff1806`, scheda `44b061b0-261b`, nodo `49784d75-2d21` (link: https://claude.ai/artifact/Co9UCbusct3QXgD2HdpyZF). Copia esportata in `.ai-notes/proposta-architettura.md` (da riesportare quando cambia). |
+| Profilo delle mappe (pagina con tabella e mediane; CSV sul PC in `~/.spring/maps/output_profilo_mappe/profilo_mappe.csv`, script `~/.spring/maps/profilo_mappe.py`) | https://claude.ai/artifact/7WTJxHXTF1feGh2A5miBh1 (9 dicembre 2026; da ripubblicare col CSV finale) |
 | Lavagna del progetto (mappa dei moduli, nodi, roadmap) | https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx (8 dicembre 2026; da tenere aggiornata con la roadmap) |
 | Compiti e risultati | `.ai-notes/handoff.md` (risultati vecchi in `handoff-archivio.md`) |
 | Decisioni dell'utente e note di progetto, per tema | `.ai-notes/decisioni.md` |
