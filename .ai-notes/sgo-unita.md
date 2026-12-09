@@ -719,7 +719,7 @@ I ruoli nuovi sono scelti per somiglianza con le unità arm e cor (descrizione, 
 
 Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 
-### arm (88)
+### arm (79)
 
 | Unità | Nome nel gioco | mtype | Strato | Livello | Categoria | Ruolo | Liste di STAI | Esito |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -745,10 +745,6 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | armdecomlvl9 |  | amp | X | T1 | decoy |  |  |  |
 | armassistdrone | Assist Drone | air | A | T1 | con |  |  |  |
 | armassistdrone_land | Assist Vehicle | amp | X | T1 | con |  |  |  |
-| armhaca | Experimental Construction Aircraft | air | A | T3 | con |  |  |  |
-| armhack | Butler | bot | G | T3 | con |  |  |  |
-| armhacs | Voyager | shp | G | T3 | con |  |  |  |
-| armhacv | Consul | veh | G | T3 | con |  |  |  |
 | armcomboss | Epic Commander - Final Boss | amp | X | T4 | engineer |  |  |  |
 | armfify | Firefly | air | A | T1 | rez |  |  |  |
 | armtorps | Torpedo Ship | shp | G | T1 | attack |  |  |  |
@@ -779,12 +775,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | armdrone | Attack Drone | air | A | T1 | drone |  |  |  |
 | armdroneold | Attack Drone | air | A | T1 | drone |  |  |  |
 | armtdrone | Depth Charge Drone | air | A | T1 | drone |  |  |  |
-| armhaapuw | Advanced Aircraft Plant | sub | S | T2 | factory |  |  |  |
 | armapt3 | Experimental Aircraft Plant | veh | G | T3 | factory |  |  |  |
-| armhaap | Experimental Aircraft Plant | veh | G | T3 | factory |  |  |  |
-| armhalab | Experimental Bot Lab | veh | G | T3 | factory |  |  |  |
-| armhasy | Experimental Shipyard | sub | G | T3 | factory |  |  |  |
-| armhavp | Experimental Vehicle Plant | veh | G | T3 | factory |  |  |  |
 | armnanotc2plat | Advanced Construction Turret | sub | G | T1 | nano |  |  |  |
 | armnanotct2 | Advanced Construction Turret | veh | G | T1 | nano |  |  |  |
 | armrespawn | Base Builder | sub | G | T1 | nano |  |  |  |
@@ -812,7 +803,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | arm_necklace_halloween_broom |  | veh | G | T1 | object |  |  |  |
 | arm_necklace_xmas_santabag |  | veh | G | T1 | object |  |  |  |
 
-### cor (104)
+### cor (95)
 
 | Unità | Nome nel gioco | mtype | Strato | Livello | Categoria | Ruolo | Liste di STAI | Esito |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -837,10 +828,6 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | cordecomlvl9 |  | amp | X | T1 | decoy |  |  |  |
 | corassistdrone | Assist Drone | air | A | T1 | con |  |  |  |
 | corassistdrone_land | Assist Vehicle | amp | X | T1 | con |  |  |  |
-| corhaca | Experimental Construction Aircraft | air | A | T3 | con |  |  |  |
-| corhack | Twitcher | bot | G | T3 | con |  |  |  |
-| corhacs | Pathfinder | shp | G | T3 | con |  |  |  |
-| corhacv | Printer | veh | G | T3 | con |  |  |  |
 | corforge | Forge | veh | G | T2 | engineer |  |  |  |
 | cormandot4 | Epic Commando | amp | X | T2 | engineer |  |  |  |
 | corprinter | Printer | veh | G | T2 | engineer |  |  |  |
@@ -878,12 +865,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | cordroneold | Attack Drone | air | A | T1 | drone |  |  |  |
 | cortdrone | Depth Charge Drone | air | A | T1 | drone |  |  |  |
 | corvacct |  | veh | G | T2 | object |  |  |  |
-| corhaapuw | Advanced Aircraft Plant | sub | S | T2 | factory |  |  |  |
 | corapt3 | Experimental Aircraft Plant | veh | G | T3 | factory |  |  |  |
-| corhaap | Experimental Aircraft Plant | veh | G | T3 | factory |  |  |  |
-| corhalab | Experimental Bot Lab | veh | G | T3 | factory |  |  |  |
-| corhasy | Experimental Shipyard | sub | G | T3 | factory |  |  |  |
-| corhavp | Experimental Vehicle Plant | veh | G | T3 | factory |  |  |  |
 | cornanotc2plat | Advanced Construction Turret | sub | G | T1 | nano |  |  |  |
 | cornanotct2 | Advanced Construction Turret | veh | G | T1 | nano |  |  |  |
 | correspawn | Base Builder | sub | G | T1 | nano |  |  |  |
@@ -921,7 +903,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | cor_leftshoulder_nationwars_ger |  | veh | G | T1 | object |  |  |  |
 | cor_leftshoulder_nationwars_us |  | veh | G | T1 | object |  |  |  |
 
-### leg (72)
+### leg (66)
 
 | Unità | Nome nel gioco | mtype | Strato | Livello | Categoria | Ruolo | Liste di STAI | Esito |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -950,9 +932,6 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | legdecomlvl9 |  | amp | X | T1 | decoy |  |  |  |
 | legassistdrone | Assist Drone | air | A | T1 | con |  |  |  |
 | legassistdrone_land | Assist Vehicle | amp | X | T1 | con |  |  |  |
-| leghaca | Experimental Construction Aircraft | air | A | T2 | con |  |  |  |
-| leghack | Proteus | bot | G | T2 | con |  |  |  |
-| leghacv | Aceso | veh | G | T2 | con |  |  |  |
 | babyleggob |  | bot | G | T1 | attack |  |  |  |
 | babyleglob |  | bot | G | T1 | attack |  |  |  |
 | leggobt3 | Epic Goblin | bot | G | T1 | attack |  |  |  |
@@ -973,9 +952,6 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | legheavydrone | Legion Heavy Drone | air | A | T1 | drone |  |  |  |
 | legheavydronesmall | Legion Heavy Drone | air | A | T1 | drone |  |  |  |
 | legapt3 | Experimental Aircraft Gantry | veh | G | T3 | factory |  |  |  |
-| leghaap | Legion Experimental Aircraft Plant | veh | G | T3 | factory |  |  |  |
-| leghalab | Experimental Bot Lab | veh | G | T3 | factory |  |  |  |
-| leghavp | Experimental Vehicle Plant | veh | G | T3 | factory |  |  |  |
 | legnanotcbase | Base Builder | sub | G | T1 | nano |  |  |  |
 | legmohoconct | Advanced Metal Fortifier | veh | G | T2 | nano |  |  |  |
 | legnanotct2 | Advanced Construction Turret | veh | G | T2 | nano |  |  |  |
@@ -998,7 +974,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | leg_hat_halloween_mask |  | veh | G | T1 | object |  |  |  |
 | legmohobpct | Fortifier | veh | G | T1 | object |  |  |  |
 
-### scav (25)
+### scav (21)
 
 | Unità | Nome nel gioco | mtype | Strato | Livello | Categoria | Ruolo | Liste di STAI | Esito |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1008,12 +984,8 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | armscavengerbossv2_normal |  | amp | X | T1 | attack |  |  |  |
 | armscavengerbossv2_veryeasy |  | amp | X | T1 | attack |  |  |  |
 | armscavengerbossv2_veryhard |  | amp | X | T1 | attack |  |  |  |
-| scavengerbossv4_easy |  | amp | X | T1 | attack |  |  |  |
-| scavengerbossv4_epic |  | amp | X | T1 | attack |  |  |  |
-| scavengerbossv4_hard |  | amp | X | T1 | attack |  |  |  |
-| scavengerbossv4_normal |  | amp | X | T1 | attack |  |  |  |
-| scavengerbossv4_veryeasy |  | amp | X | T1 | attack |  |  |  |
-| scavengerbossv4_veryhard |  | amp | X | T1 | attack |  |  |  |
+| scavengerbossv4 |  | amp | X | T1 | attack |  |  |  |
+| scavengerbossv5 |  | amp | X | T4 | attack |  |  |  |
 | scavmist | Mist | veh | G | T1 | crawler |  |  |  |
 | scavmistxl | Mist | veh | G | T1 | crawler |  |  |  |
 | scavmistxxl | Mist | veh | G | T1 | crawler |  |  |  |
@@ -1160,7 +1132,7 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | raptor_turret_meteor_t4_v1 | Meteor Tentacle | veh | G | T1 | tactical |  |  |  |
 | raptor_turret_brood_t4_v2 | Apex Brood Tentacle | veh | G | T1 | juno |  |  |  |
 
-### unknown (89)
+### unknown (90)
 
 | Unità | Nome nel gioco | mtype | Strato | Livello | Categoria | Ruolo | Liste di STAI | Esito |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1253,3 +1225,4 @@ Unità degli scavenger, sperimentali, evoluzioni dei comandanti, oggetti.
 | lootboxnano_t4_var9 |  | veh | G | T1 | object |  |  |  |
 | lootdroppod_gold | Lootbox Droppod | veh | G | T1 | object |  |  |  |
 | lootdroppod_printer | Lootbox Droppod | veh | G | T1 | object |  |  |  |
+| vision_grant |  | veh | G | T1 | object |  |  |  |
