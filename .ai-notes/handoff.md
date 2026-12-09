@@ -21,31 +21,22 @@
 
 ## Compito attuale
 
-### T68 — zone misurate per area, zona della base, taratura su 11 mappe (Opus 5.5, impegno medium)
+### T69 — partenze come àncore delle zone, zona della base dai metal spot, TMA20X (Opus 5.5, impegno medium)
 
-*Perché opus medio*: cambio locale in `ZonesGM` con il disegno deciso, più una prova su molte mappe.
+*Perché opus medio*: regole nuove dentro le fusioni di `ZonesGM` con il disegno deciso, più una diagnosi in `MapGM`.
 
-Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO ZonesGM: …». Solo `zones_gm.lua`, la sua spec e gli startscript.
+Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO ZonesGM: …», «SGO MapGM: …». Decisione dell'utente: `decisioni.md`, tema «Terreno», prima voce (leggi solo quella).
 
-**Perché** (studio del coordinatore sul terreno vero di DSD, stessa slope map dell'engine):
-- i crateri delle basi sono stanze piene di sassi (gobbe fra 27 e 54°), con una porta verso il centro: misurato col punto più largo, il cratere è largo 723 e la porta 474; la parte più larga della porta è solo un triangolo di 0,08 M elmo², sotto `MIN_ZONE`, quindi il cratere finisce nel centro;
-- le partenze di DSD stanno **esattamente sulla porta** (larghezza locale 470–530): il controllo «partenza → zona» di T67 non dice niente.
-
-1. **Grandezza di una zona per area** (parametro in cima, `MERGE_SIZE = "area"`; `"width"` = il criterio di oggi, per confronto):
-   - due zone si fondono se il collo è almeno `merge` × il **diametro equivalente** della più piccola, `2·√(area/π)`, con l'area **a fine flood** (i quadratini che la zona ha preso, che `ZonesGM` conta già);
-   - una zona fatta da una fusione ha come area la somma; `MIN_ZONE` resta sull'area come oggi;
-   - riporta per DSD l'area delle zone dei crateri: se il centro, entrando dalla porta larga, si prende il cratere durante il flood, il criterio non basta: fermati e scrivi i numeri.
-2. **Zona della base**: `ZonesGM:BaseZone(x, z)` = la zona con più quadratini entro `BASE_RADIUS` (in cima, partenza 512 elmo) da x, z. Riga `[SGO zones] base team=… zone=… share=…%` per ogni partenza (con `STATS`).
-3. **Spec**: criterio per area (una stanza con una porta stretta rispetto all'area resta separata; due campi aperti con un collo largo si fondono), `MERGE_SIZE = "width"` dà il comportamento di oggi, `BaseZone`.
-4. **Taratura**: startscript nuovi in `.ai-notes/tools/startscripts/` (`t_zones_<mappa>.txt`), **10 secondi**, tante squadre quante le partenze della mappa (al più 8), tutte SGO. Mappe (nome dell'archivio; il nome per lo startscript ricavalo tu):
-   `dsd_8_way_1.1`, `comet_catcher_remake_1.8`, `supreme_isthmus_v2.1`, `Pentos_v1`, `dworld_v4`, `tma20x_1.8`, `the_halite_maze_v1.4`, `glacier_pass_1.2`, `sailaway_2`, `eye_of_horus_1.7.1`, `the_tartar_steppe_v1.1`.
-   Ogni mappa due volte, con `MERGE_SIZE` `"area"` e `"width"`. Tabella, una riga per mappa e criterio:
-   - `steep`, `width`, `slope`, `merge`, `minZone`;
-   - zone di terra e di mare, choke;
-   - basi: in quante zone diverse stanno le partenze (con `BaseZone`) e la `share` più bassa;
-   - Init di `ZonesGM` in ms.
-   Niente commenti lunghi: l'utente guarda i disegni in partita sulle mappe che conosce.
-5. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sul file, `run_engine_tests.sh`.
+1. **Àncore** (`ZonesGM`):
+   - partenze della mappa da `Spring.GetMapStartPositions()`; una conta **solo se** una squadra parte davvero entro il `builddistance` del suo comandante (da `UnitDefs`, oggi 145) da essa. Verifica quando sono note le partenze vere rispetto all'`Init` di `ZonesGM`: se non lo sono, scegli tu come (rifare solo le fusioni al primo frame, o altro) e motivalo nei risultati;
+   - **zona dell'àncora** = la zona con il peso maggiore dei suoi metal spot, peso `1/distanza`, entro **metà della distanza dalla partenza più vicina** (nessun raggio fisso: è un dato della mappa). Su DSD le partenze stanno sulla porta del cratere: l'àncora deve finire nel cratere;
+   - **due zone con un'àncora non si fondono mai** (né nelle fusioni per collo né in quelle delle zone piccole);
+   - `BaseZone(x, z)` usa la stessa regola (togli `BASE_RADIUS`).
+2. **`merge.base` da 0,75 a 0,70.**
+3. **TMA20X**: in T68 `com` passa solo su quadratini isolati (nessuna zona), mentre il profilatore lo fa passare sul 50% della mappa in un pezzo (con i tipi di terreno: il 42% dei quadratini ha velocità 0 per `kbot`). Trova la causa in `MapGM` (tipi di terreno? lettura per quadratino? altro). Correggi solo se la causa è chiara e locale; se tocca il disegno di `MapGM`, fermati e scrivi. Altre mappe con tipi che fermano (per la prova): `asteroid_mines_v3`, `sky_isle_v1.1.1`.
+4. **Spec**: àncora con e senza squadra vicina, due àncore che non si fondono, zona dell'àncora dai metal spot.
+5. **Prova** (startscript `t_zones_*` di T68, 10 s; per TMA20X anche uno nuovo per `asteroid_mines_v3`): DSD, Isthmus, DWorld, Horus, Comet, TMA20X. Tabella come T68 (solo `"area"`): zone terra / mare, choke, **partenze in zone diverse**, zona di ogni àncora (cratere o centro su DSD), Init ms.
+6. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
