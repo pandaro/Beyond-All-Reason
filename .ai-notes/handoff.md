@@ -21,52 +21,25 @@
 
 ## Compito attuale
 
-### T63c — `TacticTM` esegue le flag e gli ordini di `StrategyAM` (Opus 5.5, impegno high)
+### T64 — rifinitura dei moduli che decidono (Opus 5.5, impegno medium)
 
-*Perché high*: tocca il cuore delle decisioni del team (quote, pesi, lab), `EconomyTM` per gli ordini urgenti e il regalo del costruttore T2; e corregge la geometria delle lane. Scelte decise qui sotto; dove resta una scelta, motivala.
+*Perché medium*: correzioni piccole su moduli che ci sono, più una regressione da trovare. **Compito breve e poco costoso** (utente): niente lavoro oltre i punti, risultati corti.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Tutto a eventi**, niente timer. **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file. Tutto a eventi. Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
 
-**Decisioni dell'utente**: `coordinatore.md` §5, righe «Flag dei ruoli» e «T63c, risposte dell'utente». Da leggere prima.
+1. **Regressione su Comet** (domanda 3 di T63c): in T57c il lab T2 era al minuto 9,1 e SGO viveva fino al 30; in T63c il lab T2 è al 18,1 e SGO perde al 24,4 contro BARb easy. Gioca **una** partita di riferimento (il commit prima di T63c, `git worktree` per non toccare il branch) e **una** con `HEAD`; trova la causa (candidati: i profili mescolati o `front` 20 da `enemyNoT2`, il blocco urgente, gli ordini `defence` che tolgono metallo, la quota dei lab di ruolo) e correggila. Se la causa è la non determinazione, dillo con i numeri (minuto del T2, metallo nell'esercito al 10 e al 20).
+2. **Ruoli dal tipo della lane** (domanda 1 di T63c): la lane in mare dà `water`, quella di terra `front`, a chi la prende per primo (il più vicino al suo nemico di fronte); `eco` e `air` solo ai team che restano senza una lane propria (lane già presa o sovrapposta). Su Isthmus con 2 SGO per parte: un SGO `front` e uno `water` se le loro lane sono una di terra e una di mare. Spec.
+3. **Fusion prima dell'avanzata**: la fusion avanzata solo dopo almeno `FUSIONS_BEFORE_AFUS` fusion normali (3, parametro; utente 2–4), nucleo ADVANCED compreso.
+4. **Lab dedotti** (`players.lua`): niente deduzione da unità resuscitate o prese da un altro team (scrivi come le riconosci).
+5. **Energia, solo diagnosi**: per i team SGO, energia degli edifici (`Player`) contro reddito vero (`income`) al 5, 10, 20, 30 della partita di Comet, e da dove viene la differenza (comandante, convertitori, metallo trasformato, altro). Nessuna correzione.
 
-**0. Lane: simmetria globale con le diagonali** (`strategy_lanes.lua`; risposta alla domanda 1 di T63b). Su Isthmus (simmetrica nel centro **e** sulla diagonale) il riflesso nel centro manda tutte le lane nel centro. Correzione:
-1. trasformazioni candidate: centro, asse x, asse z, **diagonale x=z, antidiagonale x+z=lato** (le diagonali solo su mappe quadrate);
-2. **una sola volta per partita**: per ogni trasformazione, l'errore = media della distanza fra l'immagine di ogni partenza e la partenza **nemica** più vicina; valgono le trasformazioni con errore entro `FACING_TOLERANCE`;
-3. fra quelle valide vince quella con la **distanza media più corta fra ogni partenza e il suo nemico di fronte** («dritta davanti a te»);
-4. nemico di fronte = la partenza nemica più vicina all'immagine. Lane come oggi (ortogonale, a metà, tagliata su terra o mare).
-Atteso su Isthmus: alcune lane non passano dal centro, e qualcuna cade in mare (`water`, come nel disegno dell'utente: 2 navali e 2 di terra). Riporta le lane di tutti i team, la trasformazione scelta e il suo errore su Isthmus, Comet, DSD.
+**Prova**: spec dei punti 2–4; le due partite di Comet del punto 1 (30 minuti, velocità massima); Isthmus 4 contro 4 **solo l'avvio** (1 minuto) per le flag e le lane del punto 2.
 
-**A. Quote per ruolo** (`PROFILES` di `tactic_tm.lua` c'è già con `generalist`):
-1. profili nuovi `front`, `air`, `eco`, `water`, con `SHARES.after` (eco / defence / army): front 0,3/0,2/0,5; air 0,3/0,15/0,55; eco 0,8/0,1/0,1; water 0,3/0,15/0,55; generalist com'è (0,4/0,2/0,4). `opening` uguale per tutti (quello di oggi). `WEIGHTS` per ruolo: parti da generalist e alza le opzioni del ruolo (motiva i numeri).
-2. **quote e pesi del team = media pesata con `StrategyAM:Flags(team)`** (somma 100); senza `StrategyAM` o in FFA, generalist 100. Si ricalcolano a ogni cambio di flag (evento), non a ogni turno.
-3. **stalli ed espansione**: misura nella prova il tempo in stallo di metallo e di energia e i mex al 5, 10, 20, 30 dei team SGO, da confrontare con T63b. Se il profilo eco 100 fa scendere l'espansione o va in stallo, scrivi perché.
-
-**B. Lab per ruolo**:
-1. soglia `LAB_MIN` per ruolo (parametro; per esempio air 30, water 30): sopra la soglia il ruolo ha il suo lab (air → lab aereo, water → cantiere navale, front → lab di terra di `tactic_labs.lua`); **sotto la soglia niente lab**, ma statiche del ruolo (air → antiaerea statica; water → difese navali se il team tocca il mare).
-2. le unità prodotte si dividono fra i lab dei ruoli in proporzione alle flag (air 50 = circa metà unità aeree).
-3. composizione aerea: soprattutto caccia (`CompositionTM` com'è, filtrata sui lab aerei).
-
-**C. Azioni drastiche**: quando una flag arriva a `DRASTIC` (100, parametro; più avanti forse 90), **una volta**, a evento: i lab che non servono a quel ruolo si **reclamano** (costruttori), e i costruttori lavorano solo per il ruolo. Riga `[SGO tactic] drastic <ruolo>`.
-
-**D. Ordini di `StrategyAM`** (`Orders(team)`):
-1. diventano opzioni forti di `TacticTM`: `antiair` (leggera subito, pesante dopo, T2 se c'è), `antinuke`, `intrusion` (intrusion countermeasure: riconoscila dai campi di `UnitDefs`, motiva), `defence` per tipo (`antiair`, `shield` = scudo al plasma, `naval`, `ground`) attraverso `StaticTM` (il posto lo sceglie lui), `bigProject` (nuke, antinuke, lrpc, sperimentale: il costruttore più adatto, a evento);
-2. livello `urgent`: `EconomyTM` **blocca ogni altra spesa** finché l'ordine non è iniziato e finanziato (scrivi come); `high` e `normal` solo peso; `hold` = l'antiaerea non cresce oltre il minimo;
-3. **`StrategyAM:Close(team, key)`**: `TacticTM` chiude l'ordine quando l'ha eseguito (edificio finito, o unità finite per i lab);
-4. **fuori**: `raid`, `bomb`, `sweep` (sono di attacco: restano aperti, li eseguiranno gli attuatori). `lrpc` come ordine di `ecoCluster` sì (è un edificio).
-
-**E. Il costruttore T2 regalato**: **appena il lab T2 di un team SGO è finito**, **prima** dei propri mex T2, il lab fa un costruttore T2 per **ogni alleato** (SGO, BARb, umani) **senza lab T2** e con **almeno un mex raggiungibile** dal costruttore (stessa mobilità, dalla sua partenza: `ZonesGM` o `PathGM`, motiva) e lo trasferisce con `Spring.TransferUnit` (verifica che si possa dal gadget sincronizzato e come). Una volta per alleato. Riga `[SGO tactic] gift <unità> → team <n>`. Se l'alleato prende il T2 da solo prima, salta.
-
-**F. Prova**: spec (media pesata delle quote; soglia del lab; drastica una volta; `Close`; urgente che blocca; regalo a chi non ha T2 e ha un mex raggiungibile; simmetria con le diagonali su partenze finte di Isthmus). Partite:
-- **Isthmus 4 contro 4** (`s_events_isthmus.txt`, 30 minuti, velocità massima): lane e flag iniziali, lab per team, ordini aperti e chiusi (minuto), regali (minuto, a chi), drastiche, stalli e mex (A.3), esito;
-- **Comet 1 contro 1** (`r_sgo_vs_barb_easy_comet.txt`, 30 minuti): generalist come T57c (minuto del T2, nucleo), niente regressioni;
-- **DSD FFA** solo l'avvio (1 minuto): generalist, 0 errori.
-Riporta i tempi dei gestori nuovi (picco, somma).
-
-**Controlli**: `lx test` nei due ordini (`--shuffle`; `.emmyrc.json` ripristinato), StyLua 2.5.2, EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
+**Controlli**: `lx test` nei due ordini, StyLua 2.5.2, EmmyLua e `luacheck` a 0/0 nei file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T63c (agente locale, 9 dicembre 2026)
+### T63c (agente locale, 9 dicembre 2026) — verificato dal coordinatore (domande: 1 il tipo della lane decide front o water, in T64; 2 ok; 3 sì, in T64: il T2 di Comet da 9,1 a 18,1 e la sconfitta sono da spiegare)
 
 Modello: **Opus 5.5** (impegno high).
 
