@@ -269,29 +269,48 @@ describe("SGO AlliesAM", function()
 			return TIERS
 		end
 
-		it("puts every player in a tier of the energy of its buildings over the mean of the others", function()
+		it("puts every player in an absolute tier of its energy, that doubles from ENERGY_FIRST", function()
 			build(10, "fusion", 1)
-			assert.same({}, tiers()) -- nobody else to compare with
 			build(11, "fusion", 2)
 			build(12, "fusion", 2)
 			build(13, "fusion", 2)
 
-			assert.same({ 1, 5 }, { alliesam:EnergyTier(1), (alliesam:EnergyTier(2)) })
+			assert.same({ 1, 3 }, { alliesam:EnergyTier(1), alliesam:EnergyTier(2) })
 			assert.same({ 750, 2250 }, { alliesam:Player(1).energy, alliesam:Player(2).energy })
-			assert.same({ "1:3", "2:3", "1:2", "2:5", "1:1" }, tiers())
+			assert.same({ "1:1", "2:1", "2:2", "2:3" }, tiers())
 
-			alliesam:UnitDead(world:engineUnit(13)) -- 0.5 and 2, on the bounds: the tiers stay
-			assert.same({ 1, 5, 5 }, { alliesam:EnergyTier(1), (alliesam:EnergyTier(2)), #tiers() })
-
+			alliesam:UnitDead(world:engineUnit(13))
+			alliesam:UnitDead(world:engineUnit(12))
 			alliesam:UnitDead(world:engineUnit(11))
-			alliesam:UnitDead(world:engineUnit(12)) -- nothing left: compared at 0
-			assert.same({ 5, 1 }, { alliesam:EnergyTier(1), (alliesam:EnergyTier(2)) })
+			assert.same({ 1, 0 }, { alliesam:EnergyTier(1), alliesam:EnergyTier(2) })
+			assert.same({ "2:2", "2:1", "2:0" }, { tiers()[5], tiers()[6], tiers()[7] })
 		end)
 
-		it("keeps a tier while the ratio is within TIER_MARGIN of its bounds", function()
-			local NextTier = world.env.Players.NextTier
-			assert.same({ 1, 2, 2 }, { NextTier(1, 0.51), NextTier(1, 0.55), NextTier(nil, 0.51) })
-			assert.same({ 5, 4, 3 }, { NextTier(5, 1.95), NextTier(5, 1.85), NextTier(nil, 1) })
+		it("counts the tiers from 500, and compares no player in tier 0", function()
+			local Players = world.env.Players
+			assert.same({ 0, 1, 1, 2, 4, 5 }, {
+				Players.TierOf(499),
+				Players.TierOf(500),
+				Players.TierOf(999),
+				Players.TierOf(1000),
+				Players.TierOf(4000),
+				Players.TierOf(8000),
+			})
+			assert.same({ 2, -1 }, { Players.TierDifference(3, 1), Players.TierDifference(1, 2) })
+			assert.is_nil(Players.TierDifference(0, 3))
+			assert.is_nil(Players.TierDifference(3, 0))
+		end)
+
+		it("writes a line for every event only with the mod option sgo_event_lines", function()
+			build(10, "lab", 1)
+			assert.same({}, world.echoes)
+
+			SgoAlly.MOD_OPTIONS = { sgo_event_lines = "1" }
+			local loud, loudWorld = SgoAlly.new("allies_am", "AlliesAM")
+			SgoAlly.MOD_OPTIONS = {}
+			loudWorld:place(10, "lab", 1, LAND)
+			loud:UnitCreated(loudWorld:engineUnit(10), loudWorld.ids.lab, 1)
+			assert.matches("^%[SGO event%] lab team 1 ally=1 frame=0 ", loudWorld.echoes[1])
 		end)
 
 		it("reads the exact income of every ally at its count", function()
@@ -300,14 +319,12 @@ describe("SGO AlliesAM", function()
 			assert.same({ 100, 300 }, { alliesam:Player(1).income, alliesam:Player(2).income })
 		end)
 
-		it("compares an ally with the enemies whose energy is known", function()
+		it("puts an enemy in a tier of the energy of its buildings seen", function()
 			local enemyam = SgoAlly.add(world, "enemy_am", "EnemyAM")
-			build(10, "fusion", 1)
-			build(11, "fusion", 2)
 			world:place(20, "fusion", ENEMY, LAND)
 			enemyam:UnitEnteredLos(20, ENEMY, SgoAlly.ALLY, world.ids.fusion)
 
-			assert.same({ 3, 3, 3 }, { alliesam:EnergyTier(1), alliesam:EnergyTier(2), (enemyam:EnergyTier(ENEMY)) })
+			assert.same({ 0, 1 }, { alliesam:EnergyTier(1), enemyam:EnergyTier(ENEMY) })
 		end)
 	end)
 end)

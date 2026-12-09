@@ -11,6 +11,7 @@ local SgoAlly = {
 	LAND = 1, -- cell 1, 1
 	DEEP = 12, -- cell 4, 3: its water is 100 deep
 	SHALLOW = 11, -- cell 4, 2: its water is 20 deep
+	MOD_OPTIONS = {}, -- what Spring.GetModOptions gives, when the modules are read
 }
 
 local ALLY_OF_TEAM = { [0] = 0, [1] = 1, [2] = 1, [9] = 5 }
@@ -220,6 +221,9 @@ local function newSpring(world)
 		end,
 		Echo = function(line)
 			world.echoes[#world.echoes + 1] = line
+		end,
+		GetModOptions = function()
+			return SgoAlly.MOD_OPTIONS
 		end,
 	}
 end

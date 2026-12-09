@@ -709,8 +709,9 @@ describe("SGO EnemyAM", function()
 			seen(10, "fusion", LAND)
 			seen(11, "fusion", LAND)
 
-			assert.same({ "tier", "class", "eco" }, kinds())
+			assert.same({ "tier", "class", "eco", "energyTier", "energyTier" }, kinds())
 			assert.same({ 2, 2 }, { enemyam:Player(ENEMY).level, enemyam:Player(ENEMY).ECO.fusion })
+			assert.equal(2, enemyam:EnergyTier(ENEMY)) -- 1500 energy
 			assert.equal(1500, enemyam:Player(ENEMY).energy)
 		end)
 
@@ -784,7 +785,7 @@ describe("SGO EnemyAM", function()
 			EVENTS = enemyam:Events(MAX + 1)
 			assert.same({ 2, MAX + 2 }, { #EVENTS, EVENTS[1].seq })
 			assert.same({}, (enemyam:Events(MAX + 3)))
-			assert.matches("^%[SGO event%] test team 0 ally=1 frame=0 n=1$", world.echoes[1])
+			assert.same({}, world.echoes) -- no lines without the mod option
 		end)
 	end)
 end)

@@ -9,14 +9,17 @@ local BIG_PROJECT_METAL = 3000
 --a fusion (unitgroup energy, level 2 or more) that makes this much energy or more is advanced: the fusions make 750 to
 --1200, the advanced ones 3000 or more
 local ADVANCED_FUSION_ENERGY = 2000
---the bounds of the energy of a player over the mean of the others: tier 1 under the first, 5 over the last, 3 is even
-local ENERGY_TIERS = { 0.5, 0.8, 1.25, 2 } ---@type number[]
-local TIER_MARGIN = 0.05 --a tier changes only when the ratio passes a bound by this part: no flicker
+--the energy of the first tier; every tier after it doubles: 500, 1000, 2000, 4000... (the user, 9 December 2026).
+--Under it a player is in tier 0, and is not compared with the others
+local ENERGY_FIRST = 500
 local MAX_EVENTS = 256 --kept, the oldest go
---true: a line "[SGO event]" for every event, in the infolog
-local EVENT_LINES = true ---@type boolean
+--true: a line "[SGO event]" for every event, in the infolog. A test game switches it on with the mod option
+--sgo_event_lines = 1 in the [MODOPTIONS] of its start script
+local EVENT_LINES = false ---@type boolean
+local MOD_OPTIONS = Spring.GetModOptions and Spring.GetModOptions() or {}
+EVENT_LINES = EVENT_LINES or tostring(MOD_OPTIONS.sgo_event_lines) == "1"
 
-Players.ENERGY_TIERS = ENERGY_TIERS
+Players.ENERGY_FIRST = ENERGY_FIRST
 Players.MAX_EVENTS = MAX_EVENTS
 
 --the kind of a lab from the movement of the units it makes (ArmyGM.mtypeOf)
@@ -55,10 +58,8 @@ local spEcho = Spring.Echo
 ---@field ECO table<string, integer> eco kind -> known and alive
 ---@field ECO_FIRST table<string, integer> eco kind -> the frame of the first
 ---@field energy number made by the buildings finished and alive: all of them of an ally, the ones seen of an enemy
----@field energyKnown boolean energy was more than 0 once: the others are not compared
 ---@field income number? of an ally, exact, at its last count (AlliesAM)
----@field energyTier integer? 1 to 5, nil while it is not known
----@field ratio number? its energy over the mean of the others at the last tier
+---@field energyTier integer 0 under ENERGY_FIRST, then one more every time the energy doubles
 ---@field DEFS table<integer, boolean> the unit def IDs already counted
 ---@field HITS table<integer, boolean> unit def ID -> true, it hit us unknown (EnemyAM)
 ---@field side string? arm, cor or leg, as the side of ArmyGM (EnemyAM)
@@ -173,22 +174,19 @@ function Players.Facts(UNIT, UNITS) --nil for an object
 	return FACTS
 end
 
-function Players.TierOf(ratio) --1 to 5
-	local tier = 1
-	for _, bound in ipairs(ENERGY_TIERS) do
-		if ratio >= bound then
-			tier = tier + 1
-		end
+function Players.TierOf(energy) --0 under ENERGY_FIRST, 1 up to twice it, 2 up to four times...
+	local tier, bound = 0, ENERGY_FIRST
+	while energy >= bound do
+		tier, bound = tier + 1, bound * 2
 	end
 	return tier
 end
 
-function Players.NextTier(old, ratio) --the old tier while the ratio is within TIER_MARGIN of it
-	local low, high = Players.TierOf(ratio / (1 + TIER_MARGIN)), Players.TierOf(ratio * (1 + TIER_MARGIN))
-	if old and old >= low and old <= high then
-		return old
+--how many tiers a is over b (under, if less than 0); nil if one of them is in tier 0: those are not compared
+function Players.TierDifference(a, b)
+	if a and b and a > 0 and b > 0 then
+		return a - b
 	end
-	return Players.TierOf(ratio)
 end
 
 -- the common part of the modules, from their Init
@@ -205,7 +203,7 @@ function Players:initPlayers(TEAMS) --a card for every team
 			ECO = {},
 			ECO_FIRST = {},
 			energy = 0,
-			energyKnown = false,
+			energyTier = 0,
 			DEFS = {},
 			HITS = {},
 		}
@@ -279,11 +277,9 @@ function Players:Player(team) --read only
 	return self.PLAYERS[team]
 end
 
-function Players:EnergyTier(team) --tier and ratio, nil while not known
+function Players:EnergyTier(team) --nil if the team has no card
 	local CARD = self.PLAYERS[team] ---@type PlayerCard?
-	if CARD then
-		return CARD.energyTier, CARD.ratio
-	end
+	return CARD and CARD.energyTier
 end
 
 -- what a type of unit says, the first time a team has it
@@ -412,52 +408,15 @@ function Players:finished(TRACK) end
 
 function Players:gone(TRACK) end
 
--- the tiers of energy, of the players of both modules: of the buildings, so that an ally and an enemy are compared alike
--- and the wind and the stalls do not make the tiers flicker
+-- the tiers of energy: of the buildings, so that an ally and an enemy are compared alike and the wind and the stalls do
+-- not make the tiers flicker. The bounds are absolute and double: a tier depends on the player alone, and it changes only
+-- when a building finishes or dies, by the whole energy of the building, so it needs no margin against flicker
 
 function Players:addEnergy(CARD, energy)
 	CARD.energy = math.max(0, CARD.energy + energy)
-	CARD.energyKnown = CARD.energyKnown or CARD.energy > 0
-	self:RefreshAllTiers()
-end
-
----@return number, integer
-local function addOthers(module, team, total, count) --the energy of the known players of a module but team
-	for teamId, CARD in pairs(module and module.PLAYERS or {}) do
-		if teamId ~= team and CARD.energyKnown then
-			total, count = total + CARD.energy, count + 1
-		end
-	end
-	return total, count
-end
-
-function Players:meanOfOthers(team) --the mean energy of the known players but team, nil if none
-	local total, count = addOthers(self.ai.enemyam, team, 0, 0)
-	total, count = addOthers(self.ai.alliesam, team, total, count)
-	if count > 0 then
-		return total / count
-	end
-end
-
-function Players:refreshTiers() --of the players of this module: an event for every tier that changes
-	for team, CARD in pairs(self.PLAYERS) do
-		local mean = CARD.energyKnown and self:meanOfOthers(team)
-		if mean then --all the others at 0: even at 0 too, else above them all
-			CARD.ratio = mean > 0 and CARD.energy / mean or (CARD.energy > 0 and ENERGY_TIERS[#ENERGY_TIERS] or 1)
-			local tier = Players.NextTier(CARD.energyTier, CARD.ratio)
-			if tier ~= CARD.energyTier then
-				CARD.energyTier = tier
-				self:AddEvent(team, "energyTier", { tier = tier, ratio = CARD.ratio, energy = CARD.energy })
-			end
-		end
-	end
-end
-
-function Players:RefreshAllTiers() --both modules, after the energy of a player changes
-	if self.ai.enemyam then
-		self.ai.enemyam:refreshTiers()
-	end
-	if self.ai.alliesam then
-		self.ai.alliesam:refreshTiers()
+	local tier = Players.TierOf(CARD.energy)
+	if tier ~= CARD.energyTier then
+		CARD.energyTier = tier
+		self:AddEvent(CARD.team, "energyTier", { tier = tier, energy = CARD.energy })
 	end
 end
