@@ -47,6 +47,31 @@ Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti
 
 ## Risultati
 
+### T70 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5** (impegno medium).
+
+**Fatto**: commit «SGO AttackTM: …» con i tre modi (`MOVE_MODES`, `STEP_SHARE` 0,8, entrambi TEMPORARY). `AttackB:OwnerIdle` → `AttackTM:Idle`; l'arrivo (tappa o meta di attacco/difesa) è deciso dagli idle entro `REACHED` dall'ultimo ordine di gruppo (`serial`). Il controllo «centro entro `REACHED`» di `isGoalOver` non c'è più. Righe `[SGO move]`: modo all'avvio (sempre), `trip` alla fine di ogni attacco, `summary` ogni `STATS_FRAMES`. Startscript `n_dsd8_ffa8_b.txt` (SGO sui team 1 Armada, 4 Cortex, 7 Legion). Spec: 7 nuovi, quello dell'arrivo rifatto sugli idle.
+
+- **Indice della SGO**: `StrategyAM:IsSGO` conosce solo le SGO della propria alleanza: in FFA tutte avrebbero indice 1. Ho usato `Spring.GetTeamList` + `GetTeamLuaAI == "SGO"` (senza le due funzioni, come negli spec di altri moduli, vale `fight`).
+- Le tappe sono le svolte prima della meta; dall'ultima si fa FIGHT. In `escort` il capo riceve un MOVE per svolta (shift dalla seconda); conta solo l'idle del capo **entro `REACHED` dall'ultima svolta**, per non scambiare un idle vecchio (prima che arrivi l'ordine) per un arrivo. Lo stesso per `steps`: contano solo gli idle vicini alla tappa.
+
+| modo | partita | attacchi | arrivati (80%) | frame / 1000 elmo | dispersione | perdite in viaggio | capo morto per primo | kill / perdite del team (unità, min 30) |
+|---|---|---|---|---|---|---|---|---|
+| fight | a (team 0) | 3 | 0 | – | – | 2 | – | 13 / 72 |
+| fight | b (team 1) | 6 | 2 | 377, 339 | 67, 57 | 3 | – | 40 / 52 |
+| steps | a (team 2) | 41 | 2 | 438, 566 | 1004, 263 | 20 | – | 41 / 186 |
+| steps | b (team 4) | 4 | 0 | – | – | 9 | – | 26 / 82 |
+| escort | a (team 3) | 2 | 0 | – | – | 0 | 0 su 0 | 15 / 34 |
+| escort | b (team 7) | 1 | 0 | – | – | 4 | 0 su 1 | 23 / 83 |
+
+Escort: distanza capo–scorta più vicina 150 e 167 di media, 227 al massimo (partita a).
+
+- **Le misure non bastano per decidere**: 57 attacchi, 4 arrivati. **Tutte e sei le SGO muoiono prima del minuto 30**: l'ultimo riepilogo con un gruppo è fra i minuti 8 e 18. Kill e perdite sono quindi in unità e non in metallo: la statistica dell'engine non dà il metallo ucciso.
+- **Causa dei pochi arrivi** (non toccata, fuori compito): ciclo attacco → ritirata. Es.: team 2, frame 15244–15874, quattro volte di fila sul blob 22. `chooseAttack` prende il blob con `threat=173` (minaccia del blob), poi 63 frame dopo `mustRetreat` vede intorno alla meta `threat_goal` 2519–2784 (ThreatAM) contro 1,5 × 1530: ritirata. Nella partita a ci sono 128 ritirate. Il viaggio finisce prima di arrivare in qualunque modo.
+- Controlli: `lx test` 4205 ok, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato. StyLua, luacheck: ok. EmmyLua: nessun avviso sui file toccati. `run_engine_tests.sh`: `RESULT: ok`. Nelle partite nessun errore di SGO (solo quelli soliti dell'engine/grafica). `STATS` torna `false` nel commit.
+- **Domanda**: la prova va ripetuta dopo aver allineato `chooseAttack` a `mustRetreat` (stessa minaccia sui due lati)?
+
 ### T69 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (bug vero di `MapGM`: il tipo di terreno era letto dal valore del metallo; regola delle àncore rafforzata dall'esecutore, motivata; Isthmus asimmetrico e Asteroid Mines senza mex: aperti)
 
 Modello: **Opus 5.5** (impegno medium).
