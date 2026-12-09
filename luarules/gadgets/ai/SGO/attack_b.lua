@@ -27,7 +27,9 @@ function AttackB:Init()
 	self.group = nil ---@type table? the group of AttackTM, none for a scout
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
 	self.targetX, self.targetZ, self.targetFrame = 0, 0, 0 ---@type number, number, integer
+	self.idleSerial = -1 ---@type integer the order of its group after which it was idle last
 	self.PARAMS = { 0, 0, 0 } ---@type number[]
+	self.GUARD = { 0 } ---@type number[]
 	self:SetPriority(PRIORITY)
 	if not spGetUnitIsBeingBuilt(self.id) then --a unit that was there when the AI started
 		self:OwnerBuilt()
@@ -38,6 +40,12 @@ function AttackB:Order(cmdID, x, z) --one order to this unit alone
 	local PARAMS = self.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(self.id, cmdID, PARAMS, 0, "1-1")
+end
+
+function AttackB:Guard(unitID) --this unit alone guards another
+	local GUARD = self.GUARD
+	GUARD[1] = unitID
+	self.game:GiveOrder(self.id, CMD.GUARD, GUARD, 0, "1-1")
 end
 
 function AttackB:Position() --x, z; nil if it is gone
@@ -57,6 +65,12 @@ function AttackB:OwnerBuilt()
 		self.isScout = purpose == "scout"
 	end
 	self.ai.attacktm:Add(self)
+end
+
+function AttackB:OwnerIdle()
+	if self.ready and not self.isScout then
+		self.ai.attacktm:Idle(self)
+	end
 end
 
 function AttackB:OwnerDead()

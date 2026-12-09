@@ -258,7 +258,7 @@ describe("SGO AttackTM and AttackB", function()
 			assert.equal(700, ordersOf(CMD.FIGHT)[13].params[1][3])
 		end)
 
-		it("chooses again when the group has arrived", function()
+		it("chooses again when STEP_SHARE of the group is idle at the goal, not when it is only there", function()
 			local list = army(12)
 			world.blobs.G[1] = newBlob(1, 900, 100, 100)
 			turn()
@@ -266,6 +266,12 @@ describe("SGO AttackTM and AttackB", function()
 				world.units[behaviour.id].x = 900 - REACHED / 2
 			end
 			turn()
+			assert.is_true(attacktm.GROUPS.bot.goal)
+			for n = 1, 9 do
+				list[n]:OwnerIdle()
+			end
+			assert.is_true(attacktm.GROUPS.bot.goal)
+			list[10]:OwnerIdle()
 			assert.is_false(attacktm.GROUPS.bot.goal)
 		end)
 
@@ -482,6 +488,145 @@ describe("SGO AttackTM and AttackB", function()
 			assert.is_false(attacktm.GROUPS.bot.retreating)
 			turn()
 			assert.equal(24, #ordersOf(CMD.FIGHT))
+		end)
+	end)
+
+	describe("the way to an attack", function()
+		local function moveTo(list, x, z, from, to)
+			for n = from or 1, to or #list do
+				world.units[list[n].id].x, world.units[list[n].id].z = x, z
+			end
+		end
+
+		local function idle(list, from, to)
+			for n = from, to do
+				list[n]:OwnerIdle()
+			end
+		end
+
+		before_each(function()
+			world.blobs.G[1] = newBlob(1, 900, 100, 10)
+			world.paths["900 100"] = { 300, 600, 600, 600 } -- two turns before the goal
+		end)
+
+		it(
+			"as steps: MOVE to the whole group, the next turn when STEP_SHARE of it is idle there, FIGHT from the last",
+			function()
+				attacktm.moveMode = "steps"
+				local list = army(12)
+				turn()
+				local moves = ordersOf(CMD.MOVE)
+				assert.equal(12, #moves)
+				assert.same({ 300, 10, 600 }, moves[1].params[1])
+				moveTo(list, 300, 600)
+				idle(list, 1, 9) -- 9 of 12, under 0.8
+				assert.equal(12, #ordersOf(CMD.MOVE))
+				list[10]:OwnerIdle()
+				assert.equal(24, #ordersOf(CMD.MOVE))
+				assert.equal(600, ordersOf(CMD.MOVE)[24].params[1][1])
+				idle(list, 1, 12) -- idle at the old turn: they are not at the new one
+				assert.equal(24, #ordersOf(CMD.MOVE))
+				moveTo(list, 600, 600)
+				idle(list, 1, 10)
+				assert.equal(12, fightsTo(900, 100))
+				assert.is_true(attacktm.GROUPS.bot.goal)
+			end
+		)
+
+		it("as steps: a unit that joins goes to the turn of the group", function()
+			attacktm.moveMode = "steps"
+			army(12)
+			turn()
+			local late = unit("armpw", 150, 150)
+			local order = world.orders[#world.orders]
+			assert.equal(late.id, order.unit)
+			assert.equal(CMD.MOVE, order.commands[1])
+			assert.equal(300, order.params[1][1])
+		end)
+
+		it("as steps, or as an escort: one FIGHT if the path has no turn", function()
+			attacktm.moveMode = "steps"
+			world.paths["900 100"] = nil
+			army(12)
+			turn()
+			assert.equal(12, fightsTo(900, 100))
+			assert.equal(0, #ordersOf(CMD.MOVE))
+		end)
+
+		it("as an escort: the slowest unit leads along the turns, the others GUARD it", function()
+			attacktm.moveMode = "escort"
+			world.DEFS[world.ids.armwar].speed = 46.2 -- as slow as armham: armwar has more health
+			local list = army(10)
+			list[11] = unit("armham")
+			list[12] = unit("armwar")
+			turn()
+			local leader = list[12]
+			assert.equal(leader, attacktm.GROUPS.bot.leader)
+			local queue = world.orders[1]
+			assert.equal(leader.id, queue.unit)
+			assert.same({ CMD.MOVE, CMD.MOVE }, queue.commands)
+			assert.same({ 0, CMD.OPT_SHIFT }, queue.options)
+			assert.same({ 300, 10, 600 }, queue.params[1])
+			assert.same({ 600, 10, 600 }, queue.params[2])
+			local guards = ordersOf(CMD.GUARD)
+			assert.equal(11, #guards)
+			assert.equal(leader.id, guards[1].params[1][1])
+			local late = unit("armpw", 150, 150)
+			assert.equal(late.id, world.orders[#world.orders].unit)
+			assert.equal(12, #ordersOf(CMD.GUARD))
+			assert.equal(leader.id, world.orders[#world.orders].params[1][1])
+		end)
+
+		it("as an escort: FIGHT for all once the leader is idle at the last turn", function()
+			attacktm.moveMode = "escort"
+			local list = army(11)
+			list[12] = unit("armwar")
+			turn()
+			idle(list, 1, 11) -- the guards: nothing
+			list[12]:OwnerIdle() -- not at the last turn
+			assert.equal(0, fightsTo(900, 100))
+			moveTo(list, 600, 600, 12, 12)
+			list[12]:OwnerIdle()
+			assert.equal(12, fightsTo(900, 100))
+		end)
+
+		it("as an escort: a dead leader is replaced, from the turn closest to the new one", function()
+			attacktm.moveMode = "escort"
+			local list = army(10)
+			list[11] = unit("armham")
+			list[12] = unit("armwar")
+			turn()
+			moveTo(list, 550, 600)
+			list[12]:OwnerDead()
+			local leader = list[11]
+			assert.equal(leader, attacktm.GROUPS.bot.leader)
+			local queue = world.orders[#world.orders - 10]
+			assert.equal(leader.id, queue.unit)
+			assert.same({ CMD.MOVE }, queue.commands)
+			assert.same({ 600, 10, 600 }, queue.params[1])
+			assert.equal(11 + 10, #ordersOf(CMD.GUARD))
+			assert.equal(leader.id, world.orders[#world.orders].params[1][1])
+		end)
+
+		it("the mode is the place of the team among the teams of SGO of the match", function()
+			local env = world.env
+			env.Spring.GetTeamList = function()
+				return { 0, 1, 2, 3, 4 }
+			end
+			env.Spring.GetTeamLuaAI = function(team)
+				return (team == 0 or team == 2 or team == 3 or team == 4) and "SGO" or "BARb"
+			end
+			local modes = {}
+			for team = 0, 4 do
+				world.ai.id = team
+				env.VFS.Include("luarules/gadgets/ai/SGO/attack_tm.lua")
+				---@diagnostic disable-next-line: call-non-callable
+				local module = env.AttackTM()
+				module.ai, module.game = world.ai, world.game
+				module:Init()
+				modes[#modes + 1] = module.moveMode
+			end
+			assert.same({ "fight", "fight", "steps", "escort", "fight" }, modes)
 		end)
 	end)
 
