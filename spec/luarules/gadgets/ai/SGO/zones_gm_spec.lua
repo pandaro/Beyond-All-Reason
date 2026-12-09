@@ -9,9 +9,9 @@ local SIZE = 16 --elmos on a side of a square of FINE
 local SIDE_X, SIDE_Z = 128, 64 --squares: 2048 x 1024 elmos, 8 x 4 cells
 local COM, SEA = 1, 2 --the bits of the commander and of the sea in the codes of FINE
 
--- open(fx, fz): true where the commander passes on land, "sea" where it passes on the sea; METALS, the metal spots;
--- mapgm, in place of the one made here
-local function newZonesGM(open, METALS, mapgm)
+-- open(fx, fz): true where the commander passes on land, "sea" where it passes on the sea, and the slope of the square
+-- in degrees, 0 if none; METALS, the metal spots; mapgm, in place of the one made here; PROFILE, of the one made here
+local function newZonesGM(open, METALS, mapgm, PROFILE)
 	local lines = {}
 	local env = SpecEnv.new({})
 	env.shard_include = function(name)
@@ -32,11 +32,12 @@ local function newZonesGM(open, METALS, mapgm)
 	}
 	grid:Init()
 	local FINE = { size = SIZE, sideX = SIDE_X, sideZ = SIDE_Z, PASS = {}, BIT = { com = COM }, seaBit = SEA }
-	FINE.seaSquares = 0
+	FINE.seaSquares, FINE.slopeUnit, FINE.slopeSteps = 0, 4, 10
 	for fz = 0, SIDE_Z - 1 do
 		for fx = 0, SIDE_X - 1 do
-			local square = open(fx, fz)
-			FINE.PASS[fz * SIDE_X + fx + 1] = square == "sea" and COM + SEA or square and COM or 0
+			local square, slope = open(fx, fz)
+			local code = square == "sea" and COM + SEA or square and COM or 0
+			FINE.PASS[fz * SIDE_X + fx + 1] = code + math.floor((slope or 0) * 10 + 0.5) * 4
 			FINE.seaSquares = FINE.seaSquares + (square == "sea" and 1 or 0)
 		end
 	end
@@ -44,7 +45,7 @@ local function newZonesGM(open, METALS, mapgm)
 	local module = env.ZonesGM()
 	module.ai = {
 		gridgm = grid,
-		mapgm = mapgm or { FINE = FINE, METALS = METALS or {} },
+		mapgm = mapgm or { FINE = FINE, METALS = METALS or {}, PROFILE = PROFILE },
 		Name = function()
 			return "SGO"
 		end,
@@ -223,6 +224,62 @@ describe("SGO ZonesGM", function()
 		assert.same({ math.min(west, east), math.max(west, east) }, ZONES)
 		assert.equal(2, #zonesgm:Coasts(west))
 		assert.same({ 1 }, zonesgm:Zone(north).METALS)
+	end)
+
+	describe("parameters", function()
+		local REF = { steep = 14.3, area = 67.1e6 }
+
+		it("are base on a map like the median one, and keep in their limits", function()
+			local zonesgm = newZonesGM(everywhere, nil, nil, REF)
+			assert.same({ 27, 4 }, { zonesgm.slopeLimit, zonesgm.minZone })
+
+			zonesgm = newZonesGM(everywhere, nil, nil, { steep = 4 * 14.3, area = 67.1e6 / 4 })
+			assert.same({ 54, 2 }, { zonesgm.slopeLimit, zonesgm.minZone })
+			zonesgm = newZonesGM(everywhere, nil, nil, { steep = 2 * 14.3, area = 67.1e6 * 100 })
+			assert.is_true(math.abs(zonesgm.slopeLimit - 27 * math.sqrt(2)) < 1e-9)
+			assert.equal(12, zonesgm.minZone)
+			zonesgm = newZonesGM(everywhere, nil, nil, { steep = 0, area = 0 })
+			assert.same({ 27, 2 }, { zonesgm.slopeLimit, zonesgm.minZone })
+		end)
+
+		it("are base with exp 0, whatever the map", function()
+			local zonesgm = newZonesGM(everywhere, nil, nil, { steep = 0, area = 67.1e6 * 9 })
+			zonesgm.PARAMS.merge.exp, zonesgm.PARAMS.minZone.exp = 0, 0
+			zonesgm:Init()
+			assert.same({ 0.75, 4 }, { zonesgm.mergeRatio, zonesgm.minZone })
+		end)
+
+		it("are those of REF without a profile", function()
+			local zonesgm = newZonesGM(everywhere)
+			assert.same({ 14.3, 67.1e6 }, { zonesgm.PROFILE.steep, zonesgm.PROFILE.area })
+			assert.same({ 27, 4 }, { zonesgm.slopeLimit, zonesgm.minZone })
+		end)
+	end)
+
+	-- a strip of flat land, the rows 20 to 29; around it land of 40 degrees above and sea below
+	local function strip(_, fz)
+		if fz >= 20 and fz <= 29 then
+			return true, 0
+		end
+		return fz < 20 or "sea", 40
+	end
+
+	it("measures the width of the map on the land up to 27 degrees, with the sea as an obstacle", function()
+		local zonesgm = newZonesGM(strip)
+		-- 10 rows: 16, 48, 80, 112, 144 elmos from the edges to the middle, the median 80
+		assert.equal(80, zonesgm.PROFILE.width)
+		local merge = 0.75 * math.sqrt(80 / 349)
+		assert.is_true(math.abs(zonesgm.mergeRatio - math.max(0.5, merge)) < 1e-9)
+	end)
+
+	it("leaves out of the zones the land steeper than the limit, and not the sea", function()
+		local zonesgm = newZonesGM(strip, nil, nil, { steep = 14.3, area = 67.1e6 })
+		local flat, steep, sea = zonesgm:ZoneAt(1000, 400), zonesgm:ZoneAt(1000, 100), zonesgm:ZoneAt(1000, 800)
+		assert.same({ "land", 0, "sea" }, { zonesgm:Zone(flat).kind, steep, zonesgm:Zone(sea).kind })
+
+		zonesgm = newZonesGM(strip, nil, nil, { steep = 4 * 14.3, area = 67.1e6 }) -- the limit is 54 degrees
+		steep = zonesgm:ZoneAt(1000, 100)
+		assert.same({ "land", 80 }, { zonesgm:Zone(steep).kind, zonesgm.PROFILE.width })
 	end)
 
 	it("says so when it has no squares of FINE, and answers with no zone", function()

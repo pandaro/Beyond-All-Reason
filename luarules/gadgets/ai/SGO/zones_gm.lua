@@ -9,28 +9,47 @@ shard_include("debug_gm")
 --How: the distance of every square from the closest obstacle, edge of the map or square of the other kind (chamfer, two
 --scans); then the squares from the widest to the narrowest, a level at a time: a square next to no zone of its kind
 --starts one, next to one zone joins it, next to two zones is a point of their neck, and the first one seen is the
---widest. Then two zones are one if their neck is at least MERGE_RATIO of the widest point of the narrower of the two,
---the zones under MIN_ZONE join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke
+--widest. Then two zones are one if their neck is at least merge (PARAMS) of the widest point of the narrower of the two,
+--the zones under minZone join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke.
+--A land square steeper than slope (PARAMS) is an obstacle: a slope a vehicle does not climb is a wall for an army
 ZonesGM = class(Module)
 
+--the parameters come from the map against the maps in general (the user, 9 December 2026): a parameter is
+--base * (the value of the map / its value in REF) ^ exp, kept from min to max; exp = 0 gives base. The values of the map:
+--steep, the percent of the dry land steeper than 27 degrees, and area, elmos squared (MapGM.PROFILE); width, elmos, the
+--median width of the squares where the commander passes on land up to WIDTH_SLOPE (widthOf)
+local REF = { steep = 14.3, width = 349, area = 67.1e6 } --medians of 218 maps (profilo_mappe.py, 9 December 2026)
+local PARAMS = {
+	slope = { base = 27, from = "steep", exp = 0.5, min = 27, max = 54 }, --degrees: the steepest land square of a zone
+	--two zones with a neck at least this part of the width of the narrower of the two are one (the user, 8 December
+	--2026); the width of the zone they make is the larger of the two
+	merge = { base = 0.75, from = "width", exp = 0.5, min = 0.5, max = 0.95 },
+	minZone = { base = 4, from = "area", exp = 0.5, min = 2, max = 12 }, --cells: a smaller zone joins a neighbour
+}
+local WIDTH_SLOPE = 27 --degrees: the steepest square of the width of the map, as the maps of REF have it
 local MTYPE = "com" ---@type string of FINE: the commander passes where almost every land unit passes
-local MIN_ZONE = 4 --cells: a smaller zone joins the neighbour with the widest neck. TEMPORARY
---two zones with a neck at least this part of the width of the narrower of the two are one (the user, 8 December
---2026); the width of the zone they make is the larger of the two. TEMPORARY
-local MERGE_RATIO = 0.75
 local LEAST_CHOKE = 32 --elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
 --a square at most this far from a zone, in squares, gives its zone to a metal spot on an obstacle square
 local SPOT_REACH = 2
 local MAX_SHAPES = 2000 --of the drawings: with more, the chokes and the centres only
 local CHANNEL = DebugGM.CHANNELS.zonesgm ---@type integer of the drawings
 --lines "[SGO zones]" when they are made: set it to true, the lines are in the infolog
-local STATS = false ---@type boolean
+local STATS = true ---@type boolean
 
 --the cost of a step to a square next on a side and on a corner, in the distances: about 10 times the squares
 local STRAIGHT, DIAGONAL = 10, 14
 local FAR = 2 ^ 30 --the distance of a passable square before the scans
 local LAND, SEA = 1, 2 --the kinds of the squares and of the zones
 local KIND_NAMES = { "land", "sea" }
+
+ZonesGM.REF, ZonesGM.PARAMS = REF, PARAMS
+
+--the parameter name for the values of a map in PROFILE
+local function parameter(name, PROFILE)
+	local PARAM = PARAMS[name]
+	local value = PARAM.base * (PROFILE[PARAM.from] / REF[PARAM.from]) ^ PARAM.exp
+	return value < PARAM.min and PARAM.min or value > PARAM.max and PARAM.max or value
+end
 
 function ZonesGM:Name()
 	return "ZonesGM"
@@ -70,7 +89,17 @@ function ZonesGM:Init()
 		return
 	end
 	self.FINE = FINE
-	local WORK = self:distances(FINE, bit) ---@type table
+	--PROFILE: the values of the map for PARAMS, those of REF without a profile of MapGM; slopeLimit, mergeRatio,
+	--minZone: slope, merge, minZone of PARAMS
+	local MAP = self.ai.mapgm.PROFILE or REF
+	self.PROFILE = { steep = MAP.steep, area = MAP.area, width = 0 } ---@type table<string, number>
+	self.slopeLimit = parameter("slope", self.PROFILE)
+	local start = STATS and Spring.GetTimer and Spring.GetTimer()
+	local WORK = self:distances(FINE, bit, WIDTH_SLOPE, true) ---@type table
+	self.PROFILE.width = self:medianWidth(WORK)
+	self.widthMs = start and Spring.DiffTimers(Spring.GetTimer(), start, true) or 0 ---@type number of the pass for the width
+	self.mergeRatio, self.minZone = parameter("merge", self.PROFILE), parameter("minZone", self.PROFILE)
+	WORK = self:distances(FINE, bit, self.slopeLimit, false, WORK.DIST)
 	self:flood(WORK)
 	self:merge(WORK)
 	self:results(WORK)
@@ -134,23 +163,36 @@ end
 --WORK: W, H, the sides of the squares of FINE with a border of obstacles one square wide; the squares are numbered
 --pz * W + px + 1 from 0, so that a neighbour is a fixed step; DIST, their distance from the closest obstacle or square
 --of the other kind, 0 on an obstacle. With sea on the map: KIND, LAND or SEA, 0 on an obstacle; COAST, the squares next
---to one of the other kind
-function ZonesGM:distances(FINE, bit)
+--to one of the other kind. A land square steeper than slope, degrees, is an obstacle, and so is the sea if noSea;
+--DIST, a table of a WORK before, is filled again
+function ZonesGM:distances(FINE, bit, slope, noSea, DIST)
 	local W, H, sideX = FINE.sideX + 2, FINE.sideZ + 2, FINE.sideX
-	local DIST, PASS = {}, FINE.PASS ---@type any, any
-	for k = 1, W * H do
-		DIST[k] = 0
+	local PASS, seaBit, unit = FINE.PASS, FINE.seaBit or 2 ^ 30, FINE.slopeUnit ---@type any, number, number?
+	local steepest = unit and slope * FINE.slopeSteps or 0 --the steps of the slope over the bits; none without unit
+	local floor = math.floor
+	if not DIST then
+		DIST = {}
+		for k = 1, W * H do
+			DIST[k] = 0
+		end
 	end
 	for fz = 0, FINE.sideZ - 1 do
 		local row, base = fz * sideX, (fz + 1) * W + 2
 		for fx = 0, sideX - 1 do
-			if PASS[row + fx + 1] % (2 * bit) >= bit then
-				DIST[base + fx] = FAR
+			local code = PASS[row + fx + 1]
+			local open = code % (2 * bit) >= bit
+			if open then
+				if code % (2 * seaBit) >= seaBit then
+					open = not noSea
+				elseif unit then
+					open = floor(code / unit) <= steepest
+				end
 			end
+			DIST[base + fx] = open and FAR or 0
 		end
 	end
 	local WORK = { W = W, H = H, DIST = DIST, size = FINE.size, sideX = sideX, sideZ = FINE.sideZ }
-	if FINE.seaBit and (FINE.seaSquares or 0) > 0 then
+	if not noSea and FINE.seaBit and (FINE.seaSquares or 0) > 0 then
 		self:kinds(WORK, FINE)
 	end
 	for pz = 1, H - 2 do --forward: the neighbours before, on the left and above
@@ -230,6 +272,26 @@ end
 
 function ZonesGM:widthOf(d) --elmos: twice the distance from the middle of the square to the edge of the obstacle
 	return (2 * d / STRAIGHT - 1) * self.FINE.size
+end
+
+function ZonesGM:medianWidth(WORK) --elmos: the median of widthOf on the squares that pass in WORK, 0 if none
+	local DIST, COUNT, top, count = WORK.DIST, {}, 0, 0 ---@type any, integer[], integer, integer
+	for k = 1, WORK.W * WORK.H do
+		local d = DIST[k]
+		if d > 0 then
+			COUNT[d] = (COUNT[d] or 0) + 1
+			count = count + 1
+			top = d > top and d or top
+		end
+	end
+	local place, seen = math.floor((count + 1) / 2), 0
+	for d = 1, top do
+		seen = seen + (COUNT[d] or 0)
+		if seen >= place then
+			return self:widthOf(d)
+		end
+	end
+	return 0
 end
 
 --ORDER, the passable squares from the farthest from an obstacle to the closest; LEVELS, their distances, d, first, last
@@ -408,8 +470,8 @@ local function union(WORK, a, b)
 	WORK.AREA[a] = WORK.AREA[a] + WORK.AREA[b]
 end
 
---two zones with a neck at least MERGE_RATIO of the narrower are one, from the widest neck (the contacts are in that
---order); then the zones under MIN_ZONE join the neighbour with the widest neck, again until none is left; a small zone
+--two zones with a neck at least merge of the narrower are one, from the widest neck (the contacts are in that
+--order); then the zones under minZone join the neighbour with the widest neck, again until none is left; a small zone
 --with no neighbour of its kind is no zone (DROPPED)
 function ZonesGM:merge(WORK)
 	local PARENT = {}
@@ -422,12 +484,12 @@ function ZonesGM:merge(WORK)
 		local a, b = find(PARENT, CA[c]), find(PARENT, CB[c])
 		if a ~= b then
 			local narrower = PEAK_D[a] < PEAK_D[b] and PEAK_D[a] or PEAK_D[b]
-			if self:widthOf(CD[c]) >= MERGE_RATIO * self:widthOf(narrower) then
+			if self:widthOf(CD[c]) >= self.mergeRatio * self:widthOf(narrower) then
 				union(WORK, a, b)
 			end
 		end
 	end
-	local least = MIN_ZONE * (self.ai.gridgm.gridSize / WORK.size) ^ 2
+	local least = self.minZone * (self.ai.gridgm.gridSize / WORK.size) ^ 2
 	while self:mergeSmall(WORK, least) do
 	end
 end
@@ -722,7 +784,20 @@ function ZonesGM:writeStats(WORK)
 			seaZones,
 			#WIDTHS,
 			coasts / 2,
-			MERGE_RATIO
+			self.mergeRatio
+		)
+	)
+	local PROFILE = self.PROFILE
+	Spring.Echo(
+		string.format(
+			"[SGO zones] profile steep=%.1f width=%d area=%.1fM -> slope=%.1f merge=%.2f minZone=%.1f widthMs=%.1f",
+			PROFILE.steep,
+			PROFILE.width,
+			PROFILE.area / 1e6,
+			self.slopeLimit,
+			self.mergeRatio,
+			self.minZone,
+			self.widthMs
 		)
 	)
 	Spring.Echo("[SGO zones] necks width " .. summary(NECKS, "%d") .. " ratio " .. summary(NECK_RATIOS, "%.2f"))
