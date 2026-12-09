@@ -21,21 +21,42 @@
 
 ## Compito attuale
 
-### T66 — controllo dopo il merge di BAR in `sgo1` (Sonnet 5.5, impegno medium)
+### T67 — parametri di `ZonesGM` dal profilo della mappa (Opus 5.5, impegno medium)
 
-*Perché medium*: controlli e confronti meccanici, nessun codice nuovo.
+*Perché opus medio*: logica fra due moduli (`MapGM`, `ZonesGM`) con il disegno già deciso; serve attenzione a costo e memoria dell'Init.
 
-Branch **`sgo1`**. Esegui con **Sonnet 5.5**; prima riga dei risultati: il modello usato. **Risultati corti.**
+Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO MapGM: …», «SGO ZonesGM: …». Piano e motivi: `decisioni.md`, tema «Terreno», prima voce (leggi solo quella). **Non leggere il CSV delle mappe**: i riferimenti sono qui sotto.
 
-Il coordinatore ha fatto il merge di `beyond-all-reason/master` in `sgo1` (commit `115ec198`, 170 commit, fra cui «December balance Update» #10121 ed «Extra units balance pass» #10242; 0 conflitti). Cambiano i dati delle unità (`alldefs_post.lua`, `unitdefs_post.lua`, 142 file in `units/`), le config di BARb (`behaviour.json`, `factory.json` di tutti i livelli) e il puntatore di `recoil-lua-library`. Tolti 26 tipi (i lab e i costruttori `*ha*` di arm/cor/leg, più `scavengerbossv5` e `vision_grant`): nessuno è citato in `SGO/`, `STAI/`, `Shard/` o nelle spec.
+**Idea dell'utente**: i parametri delle zone emergono dal rapporto fra la mappa attuale e le mappe in generale (mediane di 218 mappe). Ogni numero va in variabili **in cima ai file**, perché l'utente ci giocherà.
 
-1. `git pull`, poi `git submodule update --recursive --force` (skill `submodule-pointer`).
-2. `lx test` (ordine normale e `--shuffle`), `run_engine_tests.sh`; `.emmyrc.json` ripristinato.
-3. **Unità**: elenco grezzo di `ArmyGM` (`DebugEnabled = true` in `ArmyGM:Init`, non committato) su `HEAD` e su `175986b4` (in un worktree), una partita di 1 minuto ciascuna; confronta i due elenchi. Riporta **solo le righe cambiate** (mtype, strato, categoria, `techLevel`, ruolo) e aggiorna quelle righe in `.ai-notes/sgo-unita.md` (con `git add -f`). Controlla anche che ogni nome in `army_lists.lua`, `faction_lists.lua` ed `eco_lists.lua` esista ancora.
-4. **Partita**: una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima). Riporta: errori di SGO e del loader, minuto di morte dei comandanti SGO, squadre vive al 30, minuto del lab T2 di ogni SGO. Una riga di confronto con T62/T61b (comandanti morti al minuto 5–8).
-5. Se un controllo fallisce per il merge, **fermati e scrivi** prima di correggere: nessuna correzione al codice di SGO senza un compito.
+1. **`MapGM`**, nella lettura delle pendenze che fa già (`readSlopes`, un valore per quadratino da 16 = quadratino di FINE):
+   - la pendenza di ogni quadratino di FINE in **gradi veri** (`acos(1 − slope)`, slope dal 4° valore di `GetGroundNormal`, come ora), **impacchettata in `FINE.PASS`** sopra i bit: `PASS = bit + gradi × 2^(numero dei bit)`. Niente tabella nuova (0,4–1 milione di numeri); le letture `% (2*bit) >= bit` restano giuste. Una funzione `MapGM:FineSlope(k)` per leggerla. Se impacchettare si rivela un problema, fermati e scrivi;
+   - il **profilo** (`MapGM.PROFILE`): `steep` = % della terra asciutta (altezza ≥ 0) con pendenza oltre `SLOPE_BANDS[1]` (27); `area` = elmo² della mappa. Le fasce `SLOPE_BANDS = { 27, 54 }` in cima (veicoli, bot, all-terrain: gradi veri, `movedefs.lua` divide per 1,5 e l'engine rimoltiplica).
+2. **`ZonesGM`**, in cima al file:
+   ```
+   REF = { steep = 14.3, width = 349, area = 67.1e6 }  -- mediane di 218 mappe (profilo_mappe.py, 9 dicembre 2026)
+   PARAMS = {
+     slope   = { base = 27,   from = "steep", exp = 0.5, min = 27,  max = 54   }, -- gradi: limite della maschera
+     merge   = { base = 0.75, from = "width", exp = 0.5, min = 0.5, max = 0.95 }, -- MERGE_RATIO
+     minZone = { base = 4,    from = "area",  exp = 0.5, min = 2,   max = 12   }, -- MIN_ZONE, celle
+   }
+   valore = limita(base * (mappa / REF) ^ exp, min, max)   -- exp = 0: il numero fisso di oggi
+   ```
+   `LEAST_CHOKE` resta fisso. Ordine nell'Init:
+   1. `slope` da `steep`;
+   2. **larghezza della mappa** = mediana di `widthOf(d)` sui quadratini della maschera a **27°** (`com` passa, non mare, pendenza ≤ 27), con la stessa `distances`: è la misura del profilatore (`veh_larghezza_mediana`: `(2d − 1) × 16`, bordo della mappa = ostacolo, mediana su tutti i quadratini percorribili); riporta il costo in ms di questo passaggio in più;
+   3. `merge` dalla larghezza, `minZone` dall'area;
+   4. **maschera delle zone** = `com` passa **e** pendenza ≤ `slope` (il mare come oggi); poi flood, merge e risultati come oggi.
+3. **Riga** `[SGO zones] profile steep=… width=… area=… -> slope=… merge=… minZone=…` una volta per partita; `STATS` acceso (fase di sviluppo).
+4. **Spec**: la formula (limiti, `exp = 0` dà `base`), l'impacchettamento (bit e gradi si leggono giusti, anche con pendenza 0 e 90), la maschera con un limite di pendenza.
+5. **Prova**: partite da **1 minuto** con gli startscript che ci sono, su **DSD, Comet, Isthmus, Pentos**. Una tabella, una riga per mappa:
+   - `steep`, `width` e i tre parametri;
+   - zone di terra e di mare, choke;
+   - **controllo con le partenze**: quante partenze stanno in zone diverse e quante condividono una zona (l'utente vorrebbe su DSD una zona centrale e un settore per base);
+   - tempi dell'Init di `MapGM` e di `ZonesGM` prima e dopo, e heap.
 
-Commit solo di `handoff.md` e `sgo-unita.md` («Handoff: T66 results», «SGO notes: …»).
+   Confronta `width` con il profilatore (DSD 336, Comet 411, Isthmus 602, Pentos 330): devono essere vicini, se non lo sono dillo. Il disegno delle zone non serve nei risultati.
+6. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
