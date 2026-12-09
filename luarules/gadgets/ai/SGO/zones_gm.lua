@@ -9,8 +9,8 @@ shard_include("debug_gm")
 --How: the distance of every square from the closest obstacle, edge of the map or square of the other kind (chamfer, two
 --scans); then the squares from the widest to the narrowest, a level at a time: a square next to no zone of its kind
 --starts one, next to one zone joins it, next to two zones is a point of their neck, and the first one seen is the
---widest. Then two zones are one if their neck is at least merge (PARAMS) of the widest point of the narrower of the two,
---the zones under minZone join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke.
+--widest. Then two zones are one if their neck is at least merge (PARAMS) of the size of the smaller of the two
+--(MERGE_SIZE), the zones under minZone join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke.
 --A land square steeper than slope (PARAMS) is an obstacle: a slope a vehicle does not climb is a wall for an army
 ZonesGM = class(Module)
 
@@ -21,11 +21,16 @@ ZonesGM = class(Module)
 local REF = { steep = 14.3, width = 349, area = 67.1e6 } --medians of 218 maps (profilo_mappe.py, 9 December 2026)
 local PARAMS = {
 	slope = { base = 27, from = "steep", exp = 0.5, min = 27, max = 54 }, --degrees: the steepest land square of a zone
-	--two zones with a neck at least this part of the width of the narrower of the two are one (the user, 8 December
-	--2026); the width of the zone they make is the larger of the two
+	--two zones with a neck at least this part of the size of the smaller of the two are one (the user, 8 December
+	--2026; MERGE_SIZE)
 	merge = { base = 0.75, from = "width", exp = 0.5, min = 0.5, max = 0.95 },
 	minZone = { base = 4, from = "area", exp = 0.5, min = 2, max = 12 }, --cells: a smaller zone joins a neighbour
 }
+--the size of a zone for merge (the user, 9 December 2026): "area", the diameter of a circle of its area, 2 * sqrt(area /
+--pi), the area at the end of the flood and the sum of the two after a merge: a room full of rocks with a narrow door
+--stays apart, as the craters of the bases on DSD 8 Way; "width", its widest point, the larger of the two after a merge
+local MERGE_SIZE = "area" ---@type "area"|"width"
+local BASE_RADIUS = 512 --elmos: around a start, the squares that give the zone of its base (BaseZone)
 local WIDTH_SLOPE = 27 --degrees: the steepest square of the width of the map, as the maps of REF have it
 local MTYPE = "com" ---@type string of FINE: the commander passes where almost every land unit passes
 local LEAST_CHOKE = 32 --elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
@@ -42,7 +47,7 @@ local FAR = 2 ^ 30 --the distance of a passable square before the scans
 local LAND, SEA = 1, 2 --the kinds of the squares and of the zones
 local KIND_NAMES = { "land", "sea" }
 
-ZonesGM.REF, ZonesGM.PARAMS = REF, PARAMS
+ZonesGM.REF, ZonesGM.PARAMS, ZonesGM.MERGE_SIZE = REF, PARAMS, MERGE_SIZE
 
 --the parameter name for the values of a map in PROFILE
 local function parameter(name, PROFILE)
@@ -156,6 +161,34 @@ end
 
 function ZonesGM:Chokes() --every CHOKE, by id
 	return self.CHOKES
+end
+
+--the zone of the base at x, z: the one with most squares within BASE_RADIUS, and its part of the squares there that
+--have a zone, from 0 to 1; 0, 0 if none
+function ZonesGM:BaseZone(x, z)
+	local FINE = self.FINE
+	if not FINE then
+		return 0, 0
+	end
+	local size, ZONE, sideX = FINE.size, self.ZONE, FINE.sideX
+	local reach = BASE_RADIUS / size --squares
+	local cx, cz = x / size - 0.5, z / size - 0.5 --x, z in squares, from the middle of the square 0
+	local COUNT, best, most, all = {}, 0, 0, 0 ---@type table<integer, integer>, integer, integer, integer
+	for fz = math.max(0, math.ceil(cz - reach)), math.min(FINE.sideZ - 1, math.floor(cz + reach)) do
+		local dz = fz - cz
+		local half = math.sqrt(math.max(0, reach * reach - dz * dz))
+		for fx = math.max(0, math.ceil(cx - half)), math.min(sideX - 1, math.floor(cx + half)) do
+			local zone = ZONE[fz * sideX + fx + 1] or 0
+			if zone > 0 then
+				local count = (COUNT[zone] or 0) + 1
+				COUNT[zone], all = count, all + 1
+				if count > most or (count == most and zone < best) then
+					best, most = zone, count
+				end
+			end
+		end
+	end
+	return best, all > 0 and most / all or 0
 end
 
 -- the distances
@@ -460,7 +493,7 @@ local function find(PARENT, zone) --the root of the zone, halving the path
 	return zone
 end
 
---two roots become one: the one with the widest point stays, the lowest number on a tie
+--two roots become one: the one with the widest point stays, the lowest number on a tie; its area is the sum
 local function union(WORK, a, b)
 	local PEAK_D = WORK.PEAK_D
 	if PEAK_D[b] > PEAK_D[a] or (PEAK_D[b] == PEAK_D[a] and b < a) then
@@ -470,8 +503,8 @@ local function union(WORK, a, b)
 	WORK.AREA[a] = WORK.AREA[a] + WORK.AREA[b]
 end
 
---two zones with a neck at least merge of the narrower are one, from the widest neck (the contacts are in that
---order); then the zones under minZone join the neighbour with the widest neck, again until none is left; a small zone
+--two zones with a neck at least merge of the size of the smaller are one, from the widest neck (the contacts are in
+--that order); then the zones under minZone join the neighbour with the widest neck, again until none is left; a small zone
 --with no neighbour of its kind is no zone (DROPPED)
 function ZonesGM:merge(WORK)
 	local PARENT = {}
@@ -479,12 +512,12 @@ function ZonesGM:merge(WORK)
 		PARENT[zone] = zone
 	end
 	WORK.PARENT, WORK.DROPPED = PARENT, {}
-	local CA, CB, CD, PEAK_D = WORK.CA, WORK.CB, WORK.CD, WORK.PEAK_D
+	local CA, CB, CD = WORK.CA, WORK.CB, WORK.CD
 	for c = 1, #CA do
 		local a, b = find(PARENT, CA[c]), find(PARENT, CB[c])
 		if a ~= b then
-			local narrower = PEAK_D[a] < PEAK_D[b] and PEAK_D[a] or PEAK_D[b]
-			if self:widthOf(CD[c]) >= self.mergeRatio * self:widthOf(narrower) then
+			local smaller = math.min(self:sizeOf(WORK, a), self:sizeOf(WORK, b))
+			if self:widthOf(CD[c]) >= self.mergeRatio * smaller then
 				union(WORK, a, b)
 			end
 		end
@@ -492,6 +525,13 @@ function ZonesGM:merge(WORK)
 	local least = self.minZone * (self.ai.gridgm.gridSize / WORK.size) ^ 2
 	while self:mergeSmall(WORK, least) do
 	end
+end
+
+function ZonesGM:sizeOf(WORK, root) --elmos: the size of the zone of a root for the merges, as MERGE_SIZE says
+	if ZonesGM.MERGE_SIZE == "width" then
+		return self:widthOf(WORK.PEAK_D[root])
+	end
+	return 2 * math.sqrt(WORK.AREA[root] / math.pi) * WORK.size
 end
 
 function ZonesGM:mergeSmall(WORK, least) --one round of the small zones; true if one joined another
@@ -768,7 +808,7 @@ function ZonesGM:writeStats(WORK)
 		coasts = coasts + #ZONE.COASTS
 	end
 	local FORMAT =
-		"[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d coasts=%d ratio=%.2f"
+		"[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d coasts=%d ratio=%.2f mergeSize=%s"
 	local FINE = self.FINE ---@type table
 	local squares, sea = WORK.sideX * WORK.sideZ, FINE.seaSquares or 0
 	local land, seaZones = #self.KINDS.land, #self.KINDS.sea
@@ -784,7 +824,8 @@ function ZonesGM:writeStats(WORK)
 			seaZones,
 			#WIDTHS,
 			coasts / 2,
-			self.mergeRatio
+			self.mergeRatio,
+			ZonesGM.MERGE_SIZE
 		)
 	)
 	local PROFILE = self.PROFILE
@@ -802,6 +843,26 @@ function ZonesGM:writeStats(WORK)
 	)
 	Spring.Echo("[SGO zones] necks width " .. summary(NECKS, "%d") .. " ratio " .. summary(NECK_RATIOS, "%.2f"))
 	Spring.Echo("[SGO zones] chokes width " .. summary(WIDTHS, "%d") .. " ratio " .. summary(RATIOS, "%.2f"))
+	self:writeBases()
+end
+
+function ZonesGM:writeBases() --the zone of the base of every start, its part of the squares there and its area
+	if not (Spring.GetTeamList and Spring.GetTeamStartPosition) then
+		return
+	end
+	local gaia = Spring.GetGaiaTeamID and Spring.GetGaiaTeamID()
+	local area = self.FINE.size ^ 2 / 1e6
+	for _, team in ipairs(Spring.GetTeamList() or {}) do
+		local x, _, z = Spring.GetTeamStartPosition(team)
+		if team ~= gaia and x and x >= 0 then
+			local zone, share = self:BaseZone(x, z)
+			local ZONE = self.ZONES[zone]
+			local line = "[SGO zones] base team=%d zone=%d share=%d%% area=%.2fM"
+			Spring.Echo(
+				string.format(line, team, zone, math.floor(share * 100 + 0.5), ZONE and ZONE.squares * area or 0)
+			)
+		end
+	end
 end
 
 -- debug drawing

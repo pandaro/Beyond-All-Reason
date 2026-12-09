@@ -10,8 +10,9 @@ local SIDE_X, SIDE_Z = 128, 64 --squares: 2048 x 1024 elmos, 8 x 4 cells
 local COM, SEA = 1, 2 --the bits of the commander and of the sea in the codes of FINE
 
 -- open(fx, fz): true where the commander passes on land, "sea" where it passes on the sea, and the slope of the square
--- in degrees, 0 if none; METALS, the metal spots; mapgm, in place of the one made here; PROFILE, of the one made here
-local function newZonesGM(open, METALS, mapgm, PROFILE)
+-- in degrees, 0 if none; METALS, the metal spots; mapgm, in place of the one made here; PROFILE, of the one made here;
+-- mergeSize, MERGE_SIZE if not the one of the file
+local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize)
 	local lines = {}
 	local env = SpecEnv.new({})
 	env.shard_include = function(name)
@@ -42,6 +43,7 @@ local function newZonesGM(open, METALS, mapgm, PROFILE)
 		end
 	end
 	env.VFS.Include(ROOT .. "SGO/zones_gm.lua")
+	env.ZonesGM.MERGE_SIZE = mergeSize or env.ZonesGM.MERGE_SIZE
 	local module = env.ZonesGM()
 	module.ai = {
 		gridgm = grid,
@@ -184,15 +186,54 @@ describe("SGO ZonesGM", function()
 		assert.same({ 1, 0 }, { zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1680, 400) })
 	end)
 
-	it("joins two zones with a neck at least MERGE_RATIO of the width of the narrower, 1008 elmos here", function()
-		local zonesgm = newZonesGM(wall(14, 49)) -- 36 rows: 560 elmos, 0.56 of the halves of the field
+	it("with MERGE_SIZE width joins two zones with a neck at least merge of the narrower width, 1008 elmos", function()
+		local zonesgm = newZonesGM(wall(14, 49), nil, nil, nil, "width") -- 36 rows: 560 elmos, 0.56 of the halves
 		assert.equal(2, #zonesgm.ZONES)
 		assert.same({ 560 }, widths(zonesgm))
 		assert.same({ 1008, 1008 }, { zonesgm:Zone(1).width, zonesgm:Zone(2).width })
 
-		zonesgm = newZonesGM(wall(6, 57)) -- 52 rows: 816 elmos, 0.81
+		zonesgm = newZonesGM(wall(6, 57), nil, nil, nil, "width") -- 52 rows: 816 elmos, 0.81
 		assert.equal(1, #zonesgm.ZONES)
 		assert.same({}, zonesgm:Chokes())
+	end)
+
+	it("with MERGE_SIZE area joins two open fields with a wide neck, against the diameter of their area", function()
+		-- the halves of the field, about 62 x 64 squares: a circle of their area is about 1130 elmos across
+		local zonesgm = newZonesGM(wall(6, 57), nil, nil, nil, "area") -- 816 elmos: under merge of it
+		assert.equal(2, #zonesgm.ZONES)
+		assert.same({ 816 }, widths(zonesgm))
+
+		zonesgm = newZonesGM(wall(1, 62), nil, nil, nil, "area") -- 976 elmos
+		assert.equal(1, #zonesgm.ZONES)
+		assert.same({}, zonesgm:Chokes())
+	end)
+
+	it("with MERGE_SIZE area keeps apart a room with a door narrow for its area, and width joins it", function()
+		-- the field west of the column 64; east of it, the room of the rows 18 to 37 and the columns 66 to 125, 1200
+		-- squares and 320 elmos wide, through its door, the rows 20 to 35 of the columns 64 and 65: 240 elmos
+		local function room(fx, fz)
+			local door = fz >= 20 and fz <= 35 and (fx == 64 or fx == 65)
+			return fx < 64 or door or fx >= 66 and fx <= 125 and fz >= 18 and fz <= 37
+		end
+		local zonesgm = newZonesGM(room, nil, nil, nil, "area")
+		assert.equal(2, #zonesgm.ZONES)
+		assert.same({ 240 }, widths(zonesgm))
+		assert.is_true(zonesgm:ZoneAt(1600, 440) ~= zonesgm:ZoneAt(400, 440))
+
+		zonesgm = newZonesGM(room, nil, nil, nil, "width") -- 240 elmos against the 304 of the room: 0.79
+		assert.equal(1, #zonesgm.ZONES)
+	end)
+
+	it("gives the zone of a base: the one with most squares around the start, and its share", function()
+		local zonesgm = newZonesGM(rooms)
+		local west = zonesgm:ZoneAt(400, 500)
+		local zone, share = zonesgm:BaseZone(400, 500)
+		assert.same({ west, 1 }, { zone, share })
+		-- on the corridor, closer to the east room: most of its squares around are of the east one
+		zone, share = zonesgm:BaseZone(1100, 520)
+		assert.equal(zonesgm:ZoneAt(1600, 500), zone)
+		assert.is_true(share > 0.5 and share < 1)
+		assert.same({ 0, 0 }, { zonesgm:BaseZone(1000, -2000) })
 	end)
 
 	it("splits land and sea: two lands joined by an isthmus, a choke; two seas apart, on the coasts of both", function()
