@@ -21,54 +21,52 @@
 
 ## Compito attuale
 
-### T63b — `StrategyAM`: flag dei ruoli, lane, reazioni, grandi progetti (Opus 5.5, impegno high)
+### T63c — `TacticTM` esegue le flag e gli ordini di `StrategyAM` (Opus 5.5, impegno high)
 
-*Perché high*: modulo nuovo, il primo che decide dalle schede e dagli eventi di T63a per tutta l'alleanza; geometria delle lane e tabella delle reazioni da costruire. Le scelte di fondo sono decise qui sotto; dove il compito lascia una scelta, motivala nei risultati.
+*Perché high*: tocca il cuore delle decisioni del team (quote, pesi, lab), `EconomyTM` per gli ordini urgenti e il regalo del costruttore T2; e corregge la geometria delle lane. Scelte decise qui sotto; dove resta una scelta, motivala.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Tutto a eventi** (gli eventi di `EnemyAM` e `AlliesAM`, `UnitCreated`/`UnitDead` dei nostri, l'avvio): **niente timer**. Calcoli pesanti solo all'avvio (lane: entro i 10 s dell'init). **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Tutto a eventi**, niente timer. **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
 
-**Decisioni dell'utente**: `coordinatore.md` §5, righe `StrategyAM` dell'8 e 9 dicembre, «Flag dei ruoli» e «T63a, risposte dell'utente». Da leggere prima di cominciare.
+**Decisioni dell'utente**: `coordinatore.md` §5, righe «Flag dei ruoli» e «T63c, risposte dell'utente». Da leggere prima.
 
-**0. Ritocchi di T63a** (`players.lua`, commit a parte):
-1. scaglioni d'energia **assoluti a raddoppi**: `ENERGY_FIRST` 500 (parametro), poi 1000, 2000, 4000, 8000, 16000…; scaglione 0 sotto il primo: lì **non si confronta** con gli altri. Il confronto fra due giocatori è la **differenza di scaglione**. Via la media e l'isteresi se non servono più (motiva).
-2. `EVENT_LINES` spento di default, acceso dallo startscript di prova o da un parametro di prova (scrivi come).
+**0. Lane: simmetria globale con le diagonali** (`strategy_lanes.lua`; risposta alla domanda 1 di T63b). Su Isthmus (simmetrica nel centro **e** sulla diagonale) il riflesso nel centro manda tutte le lane nel centro. Correzione:
+1. trasformazioni candidate: centro, asse x, asse z, **diagonale x=z, antidiagonale x+z=lato** (le diagonali solo su mappe quadrate);
+2. **una sola volta per partita**: per ogni trasformazione, l'errore = media della distanza fra l'immagine di ogni partenza e la partenza **nemica** più vicina; valgono le trasformazioni con errore entro `FACING_TOLERANCE`;
+3. fra quelle valide vince quella con la **distanza media più corta fra ogni partenza e il suo nemico di fronte** («dritta davanti a te»);
+4. nemico di fronte = la partenza nemica più vicina all'immagine. Lane come oggi (ortogonale, a metà, tagliata su terra o mare).
+Atteso su Isthmus: alcune lane non passano dal centro, e qualcuna cade in mare (`water`, come nel disegno dell'utente: 2 navali e 2 di terra). Riporta le lane di tutti i team, la trasformazione scelta e il suo errore su Isthmus, Comet, DSD.
 
-**A. Flag dei ruoli** (per ogni team di SGO dell'alleanza; i BARb e gli umani non si comandano, ma i loro lab e ruoli visibili, da `AlliesAM`, contano):
-1. Flag sempre tutte presenti: `front`, `air`, `eco`, `water`, `generalist`; valori interi che **sommano sempre 100**: dare a una flag vuol dire togliere alle altre (in proporzione, o da una sola: motiva). Il valore è la quota di **metallo, energia e buildpower** della flag (la legge T63c, non qui).
-2. **Assegnazione iniziale**, dalla geometria e dalle zone (`ZonesGM`, `EcoAM:StartOf`): da solo (FFA, o unico SGO senza alleati) → `generalist` 100. Con alleati: **il più vicino al nemico che ha di fronte prende il fronte** (`front`, o `water` se la sua lane è in mare); gli altri, dal più lontano, `eco` e poi `air`; se un alleato ha già un lab aereo, `air` scende (lettura bidirezionale). Ruoli **stabili**: cambiano solo per morte di un team, per un evento che lo richiede, o per le reazioni (B).
-3. Riga `[SGO strategy] flags team <n> front=.. air=.. eco=.. water=.. generalist=..` a ogni cambio.
+**A. Quote per ruolo** (`PROFILES` di `tactic_tm.lua` c'è già con `generalist`):
+1. profili nuovi `front`, `air`, `eco`, `water`, con `SHARES.after` (eco / defence / army): front 0,3/0,2/0,5; air 0,3/0,15/0,55; eco 0,8/0,1/0,1; water 0,3/0,15/0,55; generalist com'è (0,4/0,2/0,4). `opening` uguale per tutti (quello di oggi). `WEIGHTS` per ruolo: parti da generalist e alza le opzioni del ruolo (motiva i numeri).
+2. **quote e pesi del team = media pesata con `StrategyAM:Flags(team)`** (somma 100); senza `StrategyAM` o in FFA, generalist 100. Si ricalcolano a ogni cambio di flag (evento), non a ogni turno.
+3. **stalli ed espansione**: misura nella prova il tempo in stallo di metallo e di energia e i mex al 5, 10, 20, 30 dei team SGO, da confrontare con T63b. Se il profilo eco 100 fa scendere l'espansione o va in stallo, scrivi perché.
 
-**B. Lane** (all'avvio, per ogni team dell'alleanza, SGO e non):
-1. **Nemico di fronte**: la partenza nemica più vicina al **riflesso** della tua partenza (prova il riflesso nel centro e sui due assi della mappa; prendi quello che cade più vicino a una partenza nemica: motiva su Isthmus, Comet, DSD).
-2. **Lane** = segmento **ortogonale** alla congiungente tua partenza → nemico di fronte, centrato **a metà**, lungo quanto il tuo fronte: metà della distanza dagli alleati vicini su ogni lato, al più `LANE_MAX` (parametro; motiva il valore). Tagliato sulle celle della sua mobilità (terra o mare di `ZonesGM`). In mare la lane è tutto il mare della zona d'acqua che incrocia.
-3. `Lane(team)` = segmento, punto medio, tipo (terra/mare). Disegno sul canale **8** (`strategyam = 8` in `DebugGM.CHANNELS`): lane colorate per team, testo con le flag sopra la partenza.
+**B. Lab per ruolo**:
+1. soglia `LAB_MIN` per ruolo (parametro; per esempio air 30, water 30): sopra la soglia il ruolo ha il suo lab (air → lab aereo, water → cantiere navale, front → lab di terra di `tactic_labs.lua`); **sotto la soglia niente lab**, ma statiche del ruolo (air → antiaerea statica; water → difese navali se il team tocca il mare).
+2. le unità prodotte si dividono fra i lab dei ruoli in proporzione alle flag (air 50 = circa metà unità aeree).
+3. composizione aerea: soprattutto caccia (`CompositionTM` com'è, filtrata sui lab aerei).
 
-**C. Reazioni** (tabella evento → reazione, **bidirezionale**, in una tabella dati in cima al file o in `strategy_reactions.lua`): ogni riga è condizione sugli eventi e sulle schede → effetto. Effetti di due tipi: **flag temporanee** (spostano le quote finché la condizione regge, poi tornano) e **ordini urgenti** `Orders(team)` = lista `{kind, level, pos?, since}` (li eseguirà T63c). Righe di partenza (dall'utente):
-- **aria nemica** (`class armedAir`/`bomber`) e nessun `air` nell'alleanza → ordine `antiair` **leggero subito, poi pesante** (T2 se c'è), a chi è più esposto; «si ferma tutto se serve» = livello `urgent`;
-- **missile nucleare** visto o piazzato → ordine `antinuke` subito;
-- **invisibili** (`cloak`, `stealth`) → `intrusion countermeasure` (T2);
-- **mine** → ordine `sweep` (spam di unità piccole sulla zona, o scout economici sacrificabili);
-- **concentrazione di eco nemica** (`ecoCluster`) → ordine `raid` (o bombardamento, o torre a lungo raggio in portata: scegli dalla distanza e dai lab, motiva);
-- **danni a noi** (`bigDamage` ricevuti, `unknownHit`) → ordine `defence` col **tipo** giusto (antiaerea se aereo, scudo al plasma se artiglieria a lungo raggio, ecc.: dal tipo dell'attaccante);
-- **nostra eco indietro** (differenza di scaglione ≥ `ECO_BEHIND`, parametro) → flag `eco` temporanea su;
-- bidirezionali, almeno: nessuna antiaerea nemica vista e noi abbiamo `air` → `air` su; il nemico senza T2 e noi sì → `front` su; nessuna aria nemica da `NO_AIR_MINUTES` → l'antiaerea non cresce oltre il minimo.
-Ogni reazione scatta una volta per evento (non ripetere l'ordine finché il precedente è aperto). Riga `[SGO strategy] react <evento> → <effetto> team <n>`.
+**C. Azioni drastiche**: quando una flag arriva a `DRASTIC` (100, parametro; più avanti forse 90), **una volta**, a evento: i lab che non servono a quel ruolo si **reclamano** (costruttori), e i costruttori lavorano solo per il ruolo. Riga `[SGO tactic] drastic <ruolo>`.
 
-**D. Grandi progetti** (li decide lo stratega): nuke, antinuke, torre a lungo raggio, T3 sperimentale; si aprono con eco dell'alleanza alta (scaglione ≥ `BIG_TIER`) e metallo fermo (`metalHeld` dei team), o subito per l'antinuke (C). Ordine `bigProject` a **un** team (il ruolo `eco`, altrimenti il più lontano dal fronte). Uno alla volta per alleanza.
+**D. Ordini di `StrategyAM`** (`Orders(team)`):
+1. diventano opzioni forti di `TacticTM`: `antiair` (leggera subito, pesante dopo, T2 se c'è), `antinuke`, `intrusion` (intrusion countermeasure: riconoscila dai campi di `UnitDefs`, motiva), `defence` per tipo (`antiair`, `shield` = scudo al plasma, `naval`, `ground`) attraverso `StaticTM` (il posto lo sceglie lui), `bigProject` (nuke, antinuke, lrpc, sperimentale: il costruttore più adatto, a evento);
+2. livello `urgent`: `EconomyTM` **blocca ogni altra spesa** finché l'ordine non è iniziato e finanziato (scrivi come); `high` e `normal` solo peso; `hold` = l'antiaerea non cresce oltre il minimo;
+3. **`StrategyAM:Close(team, key)`**: `TacticTM` chiude l'ordine quando l'ha eseguito (edificio finito, o unità finite per i lab);
+4. **fuori**: `raid`, `bomb`, `sweep` (sono di attacco: restano aperti, li eseguiranno gli attuatori). `lrpc` come ordine di `ecoCluster` sì (è un edificio).
 
-**E. Interfaccia per T63c** (solo lettura): `Flags(team)`, `Lane(team)`, `Orders(team)`, `Facing(team)`. Annotazioni EmmyLua.
+**E. Il costruttore T2 regalato**: **appena il lab T2 di un team SGO è finito**, **prima** dei propri mex T2, il lab fa un costruttore T2 per **ogni alleato** (SGO, BARb, umani) **senza lab T2** e con **almeno un mex raggiungibile** dal costruttore (stessa mobilità, dalla sua partenza: `ZonesGM` o `PathGM`, motiva) e lo trasferisce con `Spring.TransferUnit` (verifica che si possa dal gadget sincronizzato e come). Una volta per alleato. Riga `[SGO tactic] gift <unità> → team <n>`. Se l'alleato prende il T2 da solo prima, salta.
 
-**F. Prova**: spec (somma 100 sempre; assegnazione iniziale su partenze finte; riflesso e nemico di fronte su Isthmus e Comet finti; ogni riga di reazione; un grande progetto alla volta). Partite:
-- **Isthmus 4 contro 4** (`s_events_isthmus.txt`, 2 SGO e 2 BARb medium per parte, 30 minuti, velocità massima): flag iniziali e loro cambi con il minuto, lane di ogni team (estremi), reazioni scattate (evento, minuto, effetto), ordini aperti al 10, 20, 30, grandi progetti;
-- **Comet 1 contro 1** (`r_sgo_vs_barb_easy_comet.txt`), solo l'avvio (1 minuto): `generalist` 100, lane;
-- **DSD FFA** (`n_dsd8_ffa8.txt`), solo l'avvio (1 minuto): tutti `generalist` 100, nessun errore.
-Riporta anche il tempo dell'init delle lane e dei gestori di evento (picco, somma). Gli ordini non sono ancora eseguiti da nessuno: si guarda solo che siano giusti.
+**F. Prova**: spec (media pesata delle quote; soglia del lab; drastica una volta; `Close`; urgente che blocca; regalo a chi non ha T2 e ha un mex raggiungibile; simmetria con le diagonali su partenze finte di Isthmus). Partite:
+- **Isthmus 4 contro 4** (`s_events_isthmus.txt`, 30 minuti, velocità massima): lane e flag iniziali, lab per team, ordini aperti e chiusi (minuto), regali (minuto, a chi), drastiche, stalli e mex (A.3), esito;
+- **Comet 1 contro 1** (`r_sgo_vs_barb_easy_comet.txt`, 30 minuti): generalist come T57c (minuto del T2, nucleo), niente regressioni;
+- **DSD FFA** solo l'avvio (1 minuto): generalist, 0 errori.
+Riporta i tempi dei gestori nuovi (picco, somma).
 
 **Controlli**: `lx test` nei due ordini (`--shuffle`; `.emmyrc.json` ripristinato), StyLua 2.5.2, EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T63b (agente locale, 9 dicembre 2026)
+### T63b (agente locale, 9 dicembre 2026) — verificato dal coordinatore (domande: 1 lane con la simmetria globale e le diagonali, in T63c; 2 `ROLE_SHARE` 100 resta, la difesa la dà il profilo eco; 3 sì, `Close` in T63c)
 
 Modello: **Opus 5.5** (impegno high).
 
