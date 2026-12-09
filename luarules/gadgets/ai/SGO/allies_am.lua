@@ -1,7 +1,8 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("players")
 
-AlliesAM = class(Module) --where the units of the ally team are, of AIs and humans
+AlliesAM = class(Players) --where the units of the ally team are, of AIs and humans
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "TURRETS", "BUILDINGS" } --mobile armed and unarmed, immobile armed and unarmed
@@ -11,6 +12,7 @@ local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spGetTeamResources = Spring.GetTeamResources
 
 function AlliesAM:Name()
 	return "AlliesAM"
@@ -49,6 +51,7 @@ function AlliesAM:Init()
 	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
 	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
 	self:turrets()
+	self:initPlayers(self.TEAMS)
 	self:EchoDebug("AlliesAM STOP")
 end
 
@@ -86,6 +89,9 @@ function AlliesAM:countTeam(teamId) --OWN of the team again, and its part of NEX
 		end
 	end
 	self.AIR[teamId] = air
+	local CARD = self.PLAYERS[teamId]
+	local _, _, _, income = spGetTeamResources(teamId, "energy")
+	CARD.income = income or 0
 end
 
 function AlliesAM:isAir(UNIT) --an armed plane, or a lab that makes planes
@@ -174,6 +180,34 @@ function AlliesAM:dropTurret(n) --out of TURRET_LIST, the last one takes its pla
 		self.TURRETS[unitID] = nil
 	end
 	self.ai.coveram:RemoveTurret(TURRET)
+end
+
+-- the players (Players): what the allies have, exact, from the events of their units
+
+function AlliesAM:UnitCreated(unit, unitDefId, teamId)
+	local CARD = self.PLAYERS[teamId] ---@type PlayerCard?
+	local FACTS = CARD and self:factsOf(unitDefId)
+	if not CARD or not FACTS then
+		return
+	end
+	local unitID = unit:ID()
+	if not CARD.DEFS[unitDefId] then
+		self:seeDef(CARD, unitDefId, FACTS)
+	end
+	if FACTS.tracked and not self.TRACKED[unitID] then
+		local x, _, z = spGetUnitPosition(unitID)
+		self:unitStarted(unitID, CARD, self.ai.armygm.DEFS[unitDefId], FACTS, "placed", false, x, z)
+	end
+end
+
+function AlliesAM:UnitBuilt(unit, unitDefId, teamId)
+	if self.PLAYERS[teamId] then
+		self:unitFinished(unit:ID())
+	end
+end
+
+function AlliesAM:UnitDead(unit)
+	self:unitGone(unit:ID())
 end
 
 -- debug drawing
