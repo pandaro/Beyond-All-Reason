@@ -39,7 +39,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in ci
 
 ## Risultati
 
-### T64 (agente locale, 9 dicembre 2026)
+### T64 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (regressione non riprodotta; energia: SGO lenta, 320 al minuto 10 e 980 al 20 su Comet, da discutere con l'eco)
 
 Modello: **Opus 5.5** (impegno medium). 3 commit: `StrategyAM` (ruoli), `BuildersTM` (fusion), `Players`/`EnemyAM` (lab dedotti).
 
