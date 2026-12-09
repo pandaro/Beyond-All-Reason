@@ -11,10 +11,39 @@ local COM, SEA = 1, 2 --the bits of the commander and of the sea in the codes of
 
 -- open(fx, fz): true where the commander passes on land, "sea" where it passes on the sea, and the slope of the square
 -- in degrees, 0 if none; METALS, the metal spots; mapgm, in place of the one made here; PROFILE, of the one made here;
--- mergeSize, MERGE_SIZE if not the one of the file
-local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize)
+-- mergeSize, MERGE_SIZE if not the one of the file; STARTS, { MAP = { { x, z }... }, TEAMS = { { x, z }... } }, the starts
+-- of the map and of the teams, none if not given: the commanders build within 145 elmos. Returns the module, its lines
+-- to the console and those of Spring.Echo
+local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize, STARTS)
 	local lines = {}
 	local env = SpecEnv.new({})
+	STARTS = STARTS or { MAP = {}, TEAMS = {} }
+	env.UnitDefNames = { armcom = { buildDistance = 145 }, corcom = { buildDistance = 140 } }
+	env.Spring.GetMapStartPositions = function()
+		local POSITIONS = {}
+		for n, START in ipairs(STARTS.MAP) do
+			POSITIONS[n - 1] = { START[1], 0, START[2] }
+		end
+		return POSITIONS
+	end
+	env.Spring.GetGaiaTeamID = function()
+		return #STARTS.TEAMS
+	end
+	env.Spring.GetTeamList = function()
+		local TEAMS = {}
+		for team = 0, #STARTS.TEAMS do
+			TEAMS[#TEAMS + 1] = team
+		end
+		return TEAMS
+	end
+	env.Spring.GetTeamStartPosition = function(team)
+		local START = STARTS.TEAMS[team + 1] or { -100, -100 }
+		return START[1], 0, START[2], START[1] >= 0
+	end
+	local echoes = {}
+	env.Spring.Echo = function(line)
+		echoes[#echoes + 1] = line
+	end
 	env.shard_include = function(name)
 		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
 	end
@@ -68,7 +97,7 @@ local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize)
 		end
 	end
 	module:Init()
-	return module, lines
+	return module, lines, echoes
 end
 
 local function everywhere()
@@ -224,16 +253,70 @@ describe("SGO ZonesGM", function()
 		assert.equal(1, #zonesgm.ZONES)
 	end)
 
-	it("gives the zone of a base: the one with most squares around the start, and its share", function()
-		local zonesgm = newZonesGM(rooms)
-		local west = zonesgm:ZoneAt(400, 500)
-		local zone, share = zonesgm:BaseZone(400, 500)
-		assert.same({ west, 1 }, { zone, share })
-		-- on the corridor, closer to the east room: most of its squares around are of the east one
-		zone, share = zonesgm:BaseZone(1100, 520)
-		assert.equal(zonesgm:ZoneAt(1600, 500), zone)
+	it("gives the zone of a base: where the spots weigh most around it, and its share", function()
+		-- a start of the map in each room, 1400 elmos apart: the radius is 700
+		local METALS = { { x = 680, z = 500 }, { x = 1300, z = 500 }, { x = 1400, z = 500 }, { x = 1600, z = 500 } }
+		local STARTS = { MAP = { { 300, 500 }, { 1700, 500 } }, TEAMS = {} }
+		local zonesgm = newZonesGM(rooms, METALS, nil, nil, nil, STARTS)
+		local west, east = zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1600, 500)
+		assert.is_true(west ~= east)
+		assert.same({ west, 1 }, { zonesgm:BaseZone(400, 500) })
+		-- in the middle of the corridor, 700 elmos from both starts: within 350, the east spot at 300 elmos weighs a bit
+		-- more than the west one at 320
+		local zone, share = zonesgm:BaseZone(1000, 500)
+		assert.equal(east, zone)
 		assert.is_true(share > 0.5 and share < 1)
+		-- no spot within the radius: the zone there
+		assert.same({ west, 0 }, { zonesgm:BaseZone(100, 100) })
 		assert.same({ 0, 0 }, { zonesgm:BaseZone(1000, -2000) })
+	end)
+
+	describe("anchors", function()
+		-- the field of a wall with a gap of 976 elmos: one zone without anchors; a start of the map in each half
+		local METALS = { { x = 400, z = 500 }, { x = 1600, z = 500 } }
+		local MAP = { { 300, 500 }, { 1750, 500 } }
+
+		it("keep apart two zones that hold one each, which would be one", function()
+			assert.equal(1, #newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = {} }).ZONES)
+			local TEAMS = { { 310, 500 }, { 1740, 520 } }
+			local zonesgm, _, echoes = newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = TEAMS })
+			assert.equal(2, #zonesgm.ZONES)
+			assert.same({ 976 }, widths(zonesgm))
+			local ANCHORS = zonesgm.ANCHORS
+			assert.equal(2, #ANCHORS)
+			assert.same({ zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1600, 500) }, { ANCHORS[1].zone, ANCHORS[2].zone })
+			assert.is_true(ANCHORS[1].zone ~= ANCHORS[2].zone)
+			assert.equal(725, ANCHORS[1].radius)
+			assert.equal(ANCHORS[2].zone, (zonesgm:BaseZone(1740, 520)))
+			assert.is_true(table.concat(echoes, "\n"):find("anchors=2 of 2 starts, 2 teams, reach=145", 1, true) ~= nil)
+		end)
+
+		it("count only where a team starts within the build distance of a commander", function()
+			local TEAMS = { { 310, 500 }, { 1750, 700 } } -- 200 elmos from the second start
+			local zonesgm = newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = TEAMS })
+			assert.equal(1, #zonesgm.ANCHORS)
+			assert.equal(1, #zonesgm.ZONES)
+			assert.same({ 300, 500 }, { zonesgm.ANCHORS[1].x, zonesgm.ANCHORS[1].z })
+		end)
+
+		it("take the zone where the spots within the radius weigh most, not the one at the start", function()
+			-- a start in the corridor; the other one 1100 elmos east: radius 550. A spot of the west room at 241
+			-- elmos, three of the east one at about 500 weigh more; one at 1150 elmos is out
+			local SPOTS = {
+				{ x = 700, z = 300 },
+				{ x = 1300, z = 500 },
+				{ x = 1290, z = 400 },
+				{ x = 1290, z = 600 },
+				{ x = 1950, z = 500 },
+			}
+			local STARTS = { MAP = { { 800, 520 }, { 1900, 520 } }, TEAMS = { { 800, 520 } } }
+			local zonesgm = newZonesGM(rooms, SPOTS, nil, nil, nil, STARTS)
+			local ANCHOR = zonesgm.ANCHORS[1]
+			assert.equal(4, ANCHOR.spots)
+			assert.equal(zonesgm:ZoneAt(1300, 500), ANCHOR.zone)
+			assert.is_true(ANCHOR.zone ~= zonesgm:ZoneAt(400, 500))
+			assert.equal(ANCHOR.zone, (zonesgm:BaseZone(800, 520)))
+		end)
 	end)
 
 	it("splits land and sea: two lands joined by an isthmus, a choke; two seas apart, on the coasts of both", function()
@@ -287,7 +370,7 @@ describe("SGO ZonesGM", function()
 			local zonesgm = newZonesGM(everywhere, nil, nil, { steep = 0, area = 67.1e6 * 9 })
 			zonesgm.PARAMS.merge.exp, zonesgm.PARAMS.minZone.exp = 0, 0
 			zonesgm:Init()
-			assert.same({ 0.75, 4 }, { zonesgm.mergeRatio, zonesgm.minZone })
+			assert.same({ 0.70, 4 }, { zonesgm.mergeRatio, zonesgm.minZone })
 		end)
 
 		it("are those of REF without a profile", function()

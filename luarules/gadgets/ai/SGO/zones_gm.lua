@@ -11,7 +11,11 @@ shard_include("debug_gm")
 --starts one, next to one zone joins it, next to two zones is a point of their neck, and the first one seen is the
 --widest. Then two zones are one if their neck is at least merge (PARAMS) of the size of the smaller of the two
 --(MERGE_SIZE), the zones under minZone join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke.
---A land square steeper than slope (PARAMS) is an obstacle: a slope a vehicle does not climb is a wall for an army
+--A land square steeper than slope (PARAMS) is an obstacle: a slope a vehicle does not climb is a wall for an army.
+--Anchors (the user, 9 December 2026: "better many small right ones than a wrong one"): a start of the map where a team
+--starts within the build distance of a commander holds a zone, the one where its metal spots weigh most, 1 / distance,
+--within half the distance to the closest other start of the map; two zones never become one if then it would have
+--metal spots of two anchors
 ZonesGM = class(Module)
 
 --the parameters come from the map against the maps in general (the user, 9 December 2026): a parameter is
@@ -23,14 +27,15 @@ local PARAMS = {
 	slope = { base = 27, from = "steep", exp = 0.5, min = 27, max = 54 }, --degrees: the steepest land square of a zone
 	--two zones with a neck at least this part of the size of the smaller of the two are one (the user, 8 December
 	--2026; MERGE_SIZE)
-	merge = { base = 0.75, from = "width", exp = 0.5, min = 0.5, max = 0.95 },
+	merge = { base = 0.70, from = "width", exp = 0.5, min = 0.5, max = 0.95 },
 	minZone = { base = 4, from = "area", exp = 0.5, min = 2, max = 12 }, --cells: a smaller zone joins a neighbour
 }
 --the size of a zone for merge (the user, 9 December 2026): "area", the diameter of a circle of its area, 2 * sqrt(area /
 --pi), the area at the end of the flood and the sum of the two after a merge: a room full of rocks with a narrow door
 --stays apart, as the craters of the bases on DSD 8 Way; "width", its widest point, the larger of the two after a merge
 local MERGE_SIZE = "area" ---@type "area"|"width"
-local BASE_RADIUS = 512 --elmos: around a start, the squares that give the zone of its base (BaseZone)
+--the commanders of the start: a start of the map is an anchor if a team starts within their build distance from it
+local COMMANDERS = { "armcom", "corcom", "legcom" }
 local WIDTH_SLOPE = 27 --degrees: the steepest square of the width of the map, as the maps of REF have it
 local MTYPE = "com" ---@type string of FINE: the commander passes where almost every land unit passes
 local LEAST_CHOKE = 32 --elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
@@ -54,6 +59,19 @@ local function parameter(name, PROFILE)
 	local PARAM = PARAMS[name]
 	local value = PARAM.base * (PROFILE[PARAM.from] / REF[PARAM.from]) ^ PARAM.exp
 	return value < PARAM.min and PARAM.min or value > PARAM.max and PARAM.max or value
+end
+
+local function commanderReach() --elmos: the largest build distance of COMMANDERS, 0 without UnitDefNames
+	local reach = 0
+	for _, name in ipairs(COMMANDERS) do
+		local def = UnitDefNames and UnitDefNames[name]
+		reach = def and def.buildDistance and def.buildDistance > reach and def.buildDistance or reach
+	end
+	return reach
+end
+
+local function distance(x1, z1, x2, z2)
+	return math.sqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
 end
 
 function ZonesGM:Name()
@@ -87,6 +105,13 @@ function ZonesGM:Init()
 	self.ZONE = {} ---@type integer[] square of FINE, fz * sideX + fx + 1 (from 0) -> its zone, 0 if none
 	self.RUNS = nil ---@type integer[]? of the drawings: first cell, last cell and zone of every run of a row of cells
 	self.CELL_ZONES = {} ---@type table<integer, integer?> cell of the grid -> CellZone, once asked
+	--ANCHOR: x, z, a start of the map; radius, elmos, of its metal spots; spots, how many of them; zone, its id, 0 if
+	--none
+	self.ANCHORS = {} ---@type table[]
+	self.STARTS = {} ---@type table[] the starts of the map, { x = x, z = z }..., in the order of their teams
+	self.TEAM_STARTS = {} ---@type table[] the starts of the teams but Gaia's, { team = id, x = x, z = z }...
+	self.SPOT_ZONE = {} ---@type integer[] place in MapGM.METALS -> the zone of the spot, 0 if none
+	self.reach = commanderReach() ---@type number elmos: a team within it from a start of the map uses it
 	local FINE = self.ai.mapgm and self.ai.mapgm.FINE
 	local bit = FINE and FINE.BIT[MTYPE]
 	if not bit then
@@ -106,6 +131,7 @@ function ZonesGM:Init()
 	self.mergeRatio, self.minZone = parameter("merge", self.PROFILE), parameter("minZone", self.PROFILE)
 	WORK = self:distances(FINE, bit, self.slopeLimit, false, WORK.DIST)
 	self:flood(WORK)
+	self:anchors(WORK)
 	self:merge(WORK)
 	self:results(WORK)
 	self:writeStats(WORK)
@@ -163,32 +189,47 @@ function ZonesGM:Chokes() --every CHOKE, by id
 	return self.CHOKES
 end
 
---the zone of the base at x, z: the one with most squares within BASE_RADIUS, and its part of the squares there that
---have a zone, from 0 to 1; 0, 0 if none
+--the zone of the base at x, z and its part of the weight of the metal spots there, from 0 to 1: within the reach of an
+--anchor its zone; elsewhere the zone where the spots weigh most, 1 / distance, within radiusAt; with no spot the zone
+--at x, z. 0, 0 if none
 function ZonesGM:BaseZone(x, z)
-	local FINE = self.FINE
-	if not FINE then
+	if not self.FINE then
 		return 0, 0
 	end
-	local size, ZONE, sideX = FINE.size, self.ZONE, FINE.sideX
-	local reach = BASE_RADIUS / size --squares
-	local cx, cz = x / size - 0.5, z / size - 0.5 --x, z in squares, from the middle of the square 0
-	local COUNT, best, most, all = {}, 0, 0, 0 ---@type table<integer, integer>, integer, integer, integer
-	for fz = math.max(0, math.ceil(cz - reach)), math.min(FINE.sideZ - 1, math.floor(cz + reach)) do
-		local dz = fz - cz
-		local half = math.sqrt(math.max(0, reach * reach - dz * dz))
-		for fx = math.max(0, math.ceil(cx - half)), math.min(sideX - 1, math.floor(cx + half)) do
-			local zone = ZONE[fz * sideX + fx + 1] or 0
-			if zone > 0 then
-				local count = (COUNT[zone] or 0) + 1
-				COUNT[zone], all = count, all + 1
-				if count > most or (count == most and zone < best) then
-					best, most = zone, count
-				end
+	local held = nil
+	for _, ANCHOR in ipairs(self.ANCHORS) do
+		if distance(x, z, ANCHOR.x, ANCHOR.z) <= self.reach then
+			held = ANCHOR.zone
+			break
+		end
+	end
+	local radius, minimum = self:radiusAt(x, z), self.FINE.size
+	local WEIGHT, best, most, all = {}, 0, 0, 0 ---@type table<integer, number>, integer, number, number
+	for n, spot in ipairs(self.ai.mapgm.METALS or {}) do
+		local d = distance(x, z, spot.x, spot.z)
+		local zone = self.SPOT_ZONE[n] or 0
+		if d <= radius and zone > 0 then
+			local w = 1 / (d > minimum and d or minimum)
+			WEIGHT[zone], all = (WEIGHT[zone] or 0) + w, all + w
+			if WEIGHT[zone] > most or (WEIGHT[zone] == most and zone < best) then
+				best, most = zone, WEIGHT[zone]
 			end
 		end
 	end
-	return best, all > 0 and most / all or 0
+	best = held or (all > 0 and best or self:ZoneAt(x, z))
+	return best, all > 0 and (WEIGHT[best] or 0) / all or 0
+end
+
+--elmos: half the distance from x, z to the closest start of the map farther than reach from it; huge if none
+function ZonesGM:radiusAt(x, z)
+	local closest = math.huge
+	for _, START in ipairs(self.STARTS) do
+		local d = distance(x, z, START.x, START.z)
+		if d > self.reach and d < closest then
+			closest = d
+		end
+	end
+	return closest / 2
 end
 
 -- the distances
@@ -483,6 +524,96 @@ function ZonesGM:newZone(WORK, k, d, QUEUE, one)
 	WORK.AREA[zone] = queued
 end
 
+-- the anchors
+
+--STARTS and TEAM_STARTS from the engine: at the Init of the AIs, at GameStart, the teams have their real starts
+function ZonesGM:starts()
+	local POSITIONS = Spring.GetMapStartPositions and Spring.GetMapStartPositions() or {}
+	local TEAMS = {} ---@type integer[]
+	for team in pairs(POSITIONS) do
+		TEAMS[#TEAMS + 1] = team
+	end
+	table.sort(TEAMS)
+	for _, team in ipairs(TEAMS) do
+		local POSITION = POSITIONS[team] ---@type any { x, y, z }
+		self.STARTS[#self.STARTS + 1] = { x = POSITION[1], z = POSITION[3] }
+	end
+	if not (Spring.GetTeamList and Spring.GetTeamStartPosition) then
+		return
+	end
+	local gaia = Spring.GetGaiaTeamID and Spring.GetGaiaTeamID()
+	for _, team in ipairs(Spring.GetTeamList() or {}) do
+		local x, _, z = Spring.GetTeamStartPosition(team)
+		if team ~= gaia and x and x >= 0 then
+			self.TEAM_STARTS[#self.TEAM_STARTS + 1] = { team = team, x = x, z = z }
+		end
+	end
+end
+
+--the ANCHORS: every start of the map with a team within reach. WEIGHT, zone before the merges -> anchor -> the weight
+--of its metal spots, 1 / distance; with no spot, the zone at the start weighs 1; BEST, anchor -> the root where it
+--weighs most, the zone that holds it (union keeps both up to date)
+function ZonesGM:anchors(WORK)
+	self:starts()
+	WORK.WEIGHT, WORK.BEST = {}, {} ---@type table<integer, table<integer, number>>, table<integer, integer>
+	for _, START in ipairs(self.STARTS) do
+		local used = false
+		for _, TEAM in ipairs(self.TEAM_STARTS) do
+			used = used or distance(START.x, START.z, TEAM.x, TEAM.z) <= self.reach
+		end
+		if used then
+			local ANCHOR = { x = START.x, z = START.z, radius = self:radiusAt(START.x, START.z), spots = 0, zone = 0 }
+			self.ANCHORS[#self.ANCHORS + 1] = ANCHOR
+			self:weigh(WORK, ANCHOR, #self.ANCHORS)
+		end
+	end
+end
+
+function ZonesGM:weigh(WORK, ANCHOR, n) --the WEIGHT of the anchor n in the zones before the merges, and its BEST
+	local WEIGHT, minimum = WORK.WEIGHT, WORK.size
+	local best, most = 0, 0 ---@type integer, number
+	for _, spot in ipairs(self.ai.mapgm.METALS or {}) do
+		local d = distance(ANCHOR.x, ANCHOR.z, spot.x, spot.z)
+		local raw = d <= ANCHOR.radius and self:rawAt(WORK, spot.x, spot.z) or 0
+		if raw > 0 then
+			ANCHOR.spots = ANCHOR.spots + 1
+			local OF_RAW = WEIGHT[raw] or {}
+			WEIGHT[raw] = OF_RAW
+			OF_RAW[n] = (OF_RAW[n] or 0) + 1 / (d > minimum and d or minimum)
+			if OF_RAW[n] > most or (OF_RAW[n] == most and raw < best) then
+				best, most = raw, OF_RAW[n]
+			end
+		end
+	end
+	local start = best == 0 and self:rawAt(WORK, ANCHOR.x, ANCHOR.z) or 0 ---@type integer
+	if start > 0 then
+		best, WEIGHT[start] = start, WEIGHT[start] or {}
+		WEIGHT[start][n] = 1
+	end
+	WORK.BEST[n] = best > 0 and best or nil
+end
+
+--the zone before the merges of the square at x, z, or of the first square at most SPOT_REACH away that has one; 0 if none
+function ZonesGM:rawAt(WORK, x, z)
+	local W, LABEL = WORK.W, WORK.LABEL
+	local fx, fz = math.floor(x / WORK.size), math.floor(z / WORK.size)
+	for reach = 0, SPOT_REACH do
+		for dz = -reach, reach do
+			for dx = -reach, reach do
+				local px, pz = fx + dx, fz + dz
+				local inside = px >= 0 and pz >= 0 and px < WORK.sideX and pz < WORK.sideZ
+				if inside and math.max(math.abs(dx), math.abs(dz)) == reach then
+					local label = LABEL[(pz + 1) * W + px + 2]
+					if label > 0 then
+						return label
+					end
+				end
+			end
+		end
+	end
+	return 0
+end
+
 -- the merges
 
 local function find(PARENT, zone) --the root of the zone, halving the path
@@ -493,7 +624,8 @@ local function find(PARENT, zone) --the root of the zone, halving the path
 	return zone
 end
 
---two roots become one: the one with the widest point stays, the lowest number on a tie; its area is the sum
+--two roots become one: the one with the widest point stays, the lowest number on a tie; its area and its WEIGHT are
+--the sums, and it is the BEST of an anchor that weighs more there than in its BEST before
 local function union(WORK, a, b)
 	local PEAK_D = WORK.PEAK_D
 	if PEAK_D[b] > PEAK_D[a] or (PEAK_D[b] == PEAK_D[a] and b < a) then
@@ -501,21 +633,63 @@ local function union(WORK, a, b)
 	end
 	WORK.PARENT[b] = a
 	WORK.AREA[a] = WORK.AREA[a] + WORK.AREA[b]
+	local WEIGHT, BEST = WORK.WEIGHT, WORK.BEST
+	local OF_A, OF_B = WEIGHT[a], WEIGHT[b]
+	if OF_B then
+		OF_A = OF_A or {}
+		WEIGHT[a], WEIGHT[b] = OF_A, nil
+		for n, weight in pairs(OF_B) do
+			OF_A[n] = (OF_A[n] or 0) + weight
+		end
+	end
+	for n, weight in pairs(OF_A or {}) do
+		local best = BEST[n]
+		if best == a or best == b or weight > WEIGHT[best][n] then
+			BEST[n] = a
+		end
+	end
+end
+
+--two roots with metal spots of two anchors, one in each: they never become one, so neither do two that hold one each
+local function apart(WORK, a, b)
+	local OF_A, OF_B = WORK.WEIGHT[a], WORK.WEIGHT[b]
+	if not (OF_A and OF_B) then
+		return false
+	end
+	for one in pairs(OF_A) do
+		for other in pairs(OF_B) do
+			if one ~= other then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function holds(WORK, root) --the root is the BEST of an anchor
+	for n = 1, WORK.anchors do
+		if WORK.BEST[n] == root then
+			return true
+		end
+	end
+	return false
 end
 
 --two zones with a neck at least merge of the size of the smaller are one, from the widest neck (the contacts are in
 --that order); then the zones under minZone join the neighbour with the widest neck, again until none is left; a small zone
---with no neighbour of its kind is no zone (DROPPED)
+--with no neighbour of its kind and no anchor is no zone (DROPPED); two zones with an anchor each never join
 function ZonesGM:merge(WORK)
 	local PARENT = {}
 	for zone = 1, #WORK.PEAK do
 		PARENT[zone] = zone
 	end
 	WORK.PARENT, WORK.DROPPED = PARENT, {}
+	WORK.WEIGHT, WORK.BEST = WORK.WEIGHT or {}, WORK.BEST or {}
+	WORK.anchors = #self.ANCHORS
 	local CA, CB, CD = WORK.CA, WORK.CB, WORK.CD
 	for c = 1, #CA do
 		local a, b = find(PARENT, CA[c]), find(PARENT, CB[c])
-		if a ~= b then
+		if a ~= b and not apart(WORK, a, b) then
 			local smaller = math.min(self:sizeOf(WORK, a), self:sizeOf(WORK, b))
 			if self:widthOf(CD[c]) >= self.mergeRatio * smaller then
 				union(WORK, a, b)
@@ -537,9 +711,13 @@ end
 function ZonesGM:mergeSmall(WORK, least) --one round of the small zones; true if one joined another
 	local PARENT, AREA, CA, CB, CD = WORK.PARENT, WORK.AREA, WORK.CA, WORK.CB, WORK.CD
 	local WIDEST, OTHER = {}, {} ---@type table<integer, number>, table<integer, integer>
+	local NEXT_TO = {} ---@type table<integer, boolean> root -> it has a neighbour, even one it cannot join
 	for c = 1, #CA do
 		local a, b = find(PARENT, CA[c]), find(PARENT, CB[c])
 		if a ~= b then
+			NEXT_TO[a], NEXT_TO[b] = true, true
+		end
+		if a ~= b and not apart(WORK, a, b) then
 			for _ = 1, 2 do
 				if AREA[a] < least and (WIDEST[a] or -1) < CD[c] then
 					WIDEST[a], OTHER[a] = CD[c], b
@@ -560,10 +738,10 @@ function ZonesGM:mergeSmall(WORK, least) --one round of the small zones; true if
 	local joined = false
 	for _, zone in ipairs(SMALL) do
 		if not OTHER[zone] then
-			WORK.DROPPED[zone] = true
+			WORK.DROPPED[zone] = not NEXT_TO[zone] and not holds(WORK, zone) or nil
 		elseif PARENT[zone] == zone and AREA[zone] < least then
 			local other = find(PARENT, OTHER[zone])
-			if other ~= zone then
+			if other ~= zone and not apart(WORK, zone, other) then
 				union(WORK, zone, other)
 				joined = true
 			end
@@ -609,6 +787,9 @@ function ZonesGM:results(WORK)
 	local FINAL = {} ---@type integer[] zone before the merges -> the id of its zone, 0 if dropped
 	for zone = 1, #PEAK do
 		FINAL[zone] = ID[find(PARENT, zone)] or 0
+	end
+	for n, ANCHOR in ipairs(self.ANCHORS) do
+		ANCHOR.zone = WORK.BEST and WORK.BEST[n] and FINAL[WORK.BEST[n]] or 0
 	end
 	self:squareZones(WORK, FINAL)
 	self:chokes(WORK, FINAL)
@@ -755,6 +936,7 @@ function ZonesGM:metals() --the metal spots of every zone; a spot on an obstacle
 			zone = self:zoneAround(spot.x, spot.z, reach)
 			reach = reach + 1
 		end
+		self.SPOT_ZONE[n] = zone
 		if zone > 0 then
 			local METALS = self.ZONES[zone].METALS
 			METALS[#METALS + 1] = n
@@ -846,22 +1028,25 @@ function ZonesGM:writeStats(WORK)
 	self:writeBases()
 end
 
-function ZonesGM:writeBases() --the zone of the base of every start, its part of the squares there and its area
-	if not (Spring.GetTeamList and Spring.GetTeamStartPosition) then
-		return
-	end
-	local gaia = Spring.GetGaiaTeamID and Spring.GetGaiaTeamID()
+--every anchor, its metal spots and its zone; then the zone of the base of every start of a team, its part of the
+--weight there and its area
+function ZonesGM:writeBases()
 	local area = self.FINE.size ^ 2 / 1e6
-	for _, team in ipairs(Spring.GetTeamList() or {}) do
-		local x, _, z = Spring.GetTeamStartPosition(team)
-		if team ~= gaia and x and x >= 0 then
-			local zone, share = self:BaseZone(x, z)
-			local ZONE = self.ZONES[zone]
-			local line = "[SGO zones] base team=%d zone=%d share=%d%% area=%.2fM"
-			Spring.Echo(
-				string.format(line, team, zone, math.floor(share * 100 + 0.5), ZONE and ZONE.squares * area or 0)
-			)
-		end
+	local FORMAT = "[SGO zones] anchors=%d of %d starts, %d teams, reach=%d"
+	Spring.Echo(string.format(FORMAT, #self.ANCHORS, #self.STARTS, #self.TEAM_STARTS, self.reach))
+	for n, ANCHOR in ipairs(self.ANCHORS) do
+		local ZONE = self.ZONES[ANCHOR.zone]
+		local line = "[SGO zones] anchor=%d x=%d z=%d radius=%d spots=%d zone=%d area=%.2fM"
+		local radius = ANCHOR.radius < math.huge and ANCHOR.radius or -1
+		local zoneArea = ZONE and ZONE.squares * area or 0
+		Spring.Echo(string.format(line, n, ANCHOR.x, ANCHOR.z, radius, ANCHOR.spots, ANCHOR.zone, zoneArea))
+	end
+	for _, TEAM in ipairs(self.TEAM_STARTS) do
+		local zone, share = self:BaseZone(TEAM.x, TEAM.z)
+		local ZONE = self.ZONES[zone]
+		local line = "[SGO zones] base team=%d zone=%d share=%d%% area=%.2fM"
+		local zoneArea = ZONE and ZONE.squares * area or 0
+		Spring.Echo(string.format(line, TEAM.team, zone, math.floor(share * 100 + 0.5), zoneArea))
 	end
 end
 
