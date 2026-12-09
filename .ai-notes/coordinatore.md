@@ -61,7 +61,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: T70 (prova del movimento delle squadre); aperti delle zone dopo T69 (Isthmus asimmetrico, Asteroid Mines senza mex), quando l'utente ha guardato i disegni.
+**Prossimo**: T71 (stessa minaccia per attacco e ritirata, prova del movimento ripetuta a squadre: 3 SGO contro 3 BARb easy su DSD; T70 non conclusivo, 4 arrivi su 57); aperti delle zone dopo T69 (Isthmus asimmetrico, Asteroid Mines senza mex), quando l'utente ha guardato i disegni.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
@@ -161,6 +161,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |
 | T63a–T63c | `Players` (schede ed eventi), `StrategyAM` (flag dei ruoli, lane con simmetria globale, reazioni, grandi progetti), `TacticTM` esegue flag e ordini, regalo del T2: verificato |
 | T65 | `SGO/README.md` (inglese, ~225 righe) e guida del framework con `loader/`: verificato; i `.backup` di `BarrierTM` da togliere prima della PR |
+| T70 | prova del movimento (fight, tappe, capo e scorta; arrivo dagli idle): verificato, dati non conclusivi (4 arrivi su 57: ciclo attacco → ritirata, `chooseAttack` e `mustRetreat` guardano minacce diverse; SGO morte fra il minuto 8 e il 18); capo–scorta 150–170 elmo di media |
 | T69 | partenze come àncore (solo con una squadra entro il `builddistance` del comandante; zona dai mex pesati 1/distanza entro metà della distanza dalla partenza più vicina; niente fusioni che mettono insieme i mex di due àncore), `merge.base` 0,70; **bug di `MapGM`**: `GetGroundInfo` letto male, il tipo di terreno era il metallo (TMA20X da 0 a 18/10 zone): verificato. DSD: 8 àncore in 8 crateri; aperti: Isthmus asimmetrico (ordine delle fusioni), Asteroid Mines senza mex letti |
 | T68 | zone fuse per area (diametro equivalente, `MERGE_SIZE`), `BaseZone`, 11 startscript `t_zones_*` da 10 s: verificato. DSD: 8 crateri separati, ma la partenza sta sulla porta e `BaseZone` dà il centro; `area` dà più zone quasi ovunque (Tartar 54); TMA20X nessuna zona (`com` su quadratini isolati: `MapGM`, forse i tipi di terreno, 41% fermi nel profilatore) |
 | T67 | parametri di `ZonesGM` dal profilo della mappa (`REF`/`PARAMS`, pendenza in `PASS` in decimi di grado, `MapGM.PROFILE`, larghezza sulla maschera a 27°, +45–100 ms): verificato. DSD: 19 zone di terra ma 8 partenze su 8 in una zona (`merge` 0,75: larghezza nella mediana); Comet 27 zone (13 prima), Isthmus 26/29 (15/13): da tarare con l'utente |
