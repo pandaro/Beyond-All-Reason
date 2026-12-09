@@ -61,7 +61,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo compito**: T67, parametri di `ZonesGM` dal profilo della mappa rispetto alle mediane delle mappe (piano in `decisioni.md`, «Terreno»), appena c'è il CSV con la larghezza mediana. È il primo pezzo del punto 4 anticipato.
+**Prossimo**: (1) taratura delle zone con l'utente dopo T67 (DSD ancora una zona per tutte le partenze, Comet e Isthmus troppe zone: `merge.base`, `exp`, o un'altra misura); (2) punto 2 della roadmap, attuatori e combattimento, in una chat nuova con l'avvio leggero.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
@@ -161,6 +161,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |
 | T63a–T63c | `Players` (schede ed eventi), `StrategyAM` (flag dei ruoli, lane con simmetria globale, reazioni, grandi progetti), `TacticTM` esegue flag e ordini, regalo del T2: verificato |
 | T65 | `SGO/README.md` (inglese, ~225 righe) e guida del framework con `loader/`: verificato; i `.backup` di `BarrierTM` da togliere prima della PR |
+| T67 | parametri di `ZonesGM` dal profilo della mappa (`REF`/`PARAMS`, pendenza in `PASS` in decimi di grado, `MapGM.PROFILE`, larghezza sulla maschera a 27°, +45–100 ms): verificato. DSD: 19 zone di terra ma 8 partenze su 8 in una zona (`merge` 0,75: larghezza nella mediana); Comet 27 zone (13 prima), Isthmus 26/29 (15/13): da tarare con l'utente |
 | T66 | merge di `beyond-all-reason/master` in `sgo1` (170 commit, bilanciamento di dicembre, BARb nuovo): test ok, nessuna classe di unità cambiata, 24 tipi tolti e mai citati; DSD: SGO a zero unità al 14–15: verificato |
 | T64 | rifinitura: ruoli dal tipo della lane, 3 fusion prima dell'avanzata, lab dedotti senza resuscitate, diagnosi dell'energia: verificato; **moduli che decidono chiusi** |
 
