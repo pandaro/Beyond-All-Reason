@@ -39,7 +39,7 @@ Commit solo di `handoff.md` e `sgo-unita.md` («Handoff: T66 results», «SGO no
 
 ## Risultati
 
-### T66 (agente locale, 9 dicembre 2026)
+### T66 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (merge pulito; su DSD le SGO cadono al 14–15 invece di 5–8: bilanciamento nuovo o caso, una partita sola)
 
 Modello: **Sonnet 5.5** (impegno medium).
 
