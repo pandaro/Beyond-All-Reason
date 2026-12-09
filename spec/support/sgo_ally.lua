@@ -69,6 +69,16 @@ local UNITS = {
 		maxRange = 0,
 		RANGE = NO_RANGE,
 	},
+	silo = { isImmobile = true, category = "nuke", techLevel = 2, metalCost = 8000, maxRange = 0, RANGE = NO_RANGE },
+	fusion = {
+		isImmobile = true,
+		category = "fusion",
+		techLevel = 2,
+		energyMake = 750,
+		metalCost = 3300,
+		maxRange = 0,
+		RANGE = NO_RANGE,
+	},
 }
 
 -- the index of a name is its unit def ID
@@ -81,6 +91,8 @@ NAMES[#NAMES + 1] = "shipyard"
 NAMES[#NAMES + 1] = "nano"
 NAMES[#NAMES + 1] = "fighter"
 NAMES[#NAMES + 1] = "airlab"
+NAMES[#NAMES + 1] = "silo"
+NAMES[#NAMES + 1] = "fusion"
 
 local function newDefs()
 	local DEFS, ids = {}, {}
@@ -99,6 +111,11 @@ local function newDefs()
 			category = "attack",
 			maxRange = 300,
 			RANGE = { G = 300, A = 0, S = 0, W = 300 },
+			strikeRange = 0,
+			techLevel = 1,
+			energyMake = 0,
+			canCloak = false,
+			stealth = false,
 		}
 		for field, value in pairs(UNITS[name]) do
 			UNIT[field] = value
@@ -195,6 +212,15 @@ local function newSpring(world)
 		IsPosInLos = function(x, y, z, allyId)
 			return world.inLos(x, y, z, allyId)
 		end,
+		IsUnitInLos = function(unitID)
+			return world.units[unitID].hidden ~= true
+		end,
+		GetTeamResources = function(teamId)
+			return 0, 0, 0, world.energy[teamId] or 0
+		end,
+		Echo = function(line)
+			world.echoes[#world.echoes + 1] = line
+		end,
 	}
 end
 
@@ -279,6 +305,7 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
 	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
 	world.territories = {}
+	world.energy, world.echoes = {}, {} -- team -> its energy income; the lines of Spring.Echo
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false
@@ -319,6 +346,9 @@ function SgoAlly.new(file, className, sideX, sideZ)
 			end,
 			AllyTeam = function()
 				return ALLY_OF_TEAM[self.units[unitID].team]
+			end,
+			Team = function()
+				return self.units[unitID].team
 			end,
 		}
 	end

@@ -630,4 +630,161 @@ describe("SGO EnemyAM", function()
 		assert.equal(4, #world.drawings)
 		assert.same({ x = 768, z = 512 }, world.drawings[2][2])
 	end)
+
+	describe("the players", function()
+		local function kinds(from) -- the kinds of the events after from, in a row
+			local KINDS = {}
+			for _, EVENT in ipairs((enemyam:Events(from or 0))) do
+				KINDS[#KINDS + 1] = EVENT.kind
+			end
+			return KINDS
+		end
+
+		local function last()
+			local EVENTS = enemyam:Events(0)
+			return EVENTS[#EVENTS]
+		end
+
+		it("has a card for every enemy team, none for gaia", function()
+			assert.equal(ENEMY, enemyam:Player(ENEMY).team)
+			assert.is_nil(enemyam:Player(GAIA))
+			assert.is_nil(enemyam:Player(1))
+		end)
+
+		it("deduces the lab that makes a unit seen, once", function()
+			seen(10, "ship", DEEP)
+			seen(11, "ship", DEEP)
+
+			local LAB = enemyam:Player(ENEMY).LABS.naval1
+			assert.same({ "naval", 1, "deduced", 0 }, { LAB.kind, LAB.level, LAB.state, LAB.alive })
+			assert.same({ "class", "lab" }, kinds())
+			assert.same({ kind = "naval", level = 1, state = "deduced", name = "ship" }, last().DATA)
+		end)
+
+		it("deduces no lab from a unit of another side: resurrected or taken", function()
+			world.DEFS[world.ids.ship].side = "cor" -- the enemy plays armada
+			seen(10, "ship", DEEP)
+
+			assert.is_nil(enemyam:Player(ENEMY).LABS.naval1)
+			assert.same({ "class" }, kinds())
+		end)
+
+		it("sees a lab started, then finished in the los, and forgets it when it dies", function()
+			world:place(10, "shipyard", ENEMY, DEEP).nanoframe = true
+			see("UnitEnteredLos", 10)
+			assert.same({ "started", 1 }, { enemyam:Player(ENEMY).LABS.naval1.state, #kinds() })
+
+			world.units[10].nanoframe = false
+			enemyam:UnitBuilt(world:engineUnit(10), world.ids.shipyard, ENEMY)
+			assert.same({ "finished", "finished" }, { enemyam:Player(ENEMY).LABS.naval1.state, last().DATA.state })
+
+			enemyam:UnitDead(world:engineUnit(10))
+			assert.same(
+				{ "finished", 0 },
+				{ enemyam:Player(ENEMY).LABS.naval1.state, enemyam:Player(ENEMY).LABS.naval1.alive }
+			)
+		end)
+
+		it("does not see a lab finish out of the los", function()
+			world:place(10, "shipyard", ENEMY, DEEP).nanoframe = true
+			see("UnitEnteredLos", 10)
+			world.units[10].hidden = true
+			enemyam:UnitBuilt(world:engineUnit(10), world.ids.shipyard, ENEMY)
+
+			assert.equal("started", enemyam:Player(ENEMY).LABS.naval1.state)
+		end)
+
+		it("knows a big project from its fields, and counts it while it lives", function()
+			seen(10, "silo", LAND)
+
+			assert.same({ "tier", "class", "bigProject", "bigProject" }, kinds())
+			assert.same({ "nuke", "silo", "finished" }, { last().DATA.kind, last().DATA.name, last().DATA.state })
+			assert.equal(1, enemyam:Player(ENEMY).bigProjects)
+
+			enemyam:UnitDead(world:engineUnit(10))
+			assert.equal(0, enemyam:Player(ENEMY).bigProjects)
+		end)
+
+		it("tells the first level 2 and each class once", function()
+			seen(10, "fusion", LAND)
+			seen(11, "fusion", LAND)
+
+			assert.same({ "tier", "class", "eco" }, kinds())
+			assert.same({ 2, 2 }, { enemyam:Player(ENEMY).level, enemyam:Player(ENEMY).ECO.fusion })
+			assert.equal(1500, enemyam:Player(ENEMY).energy)
+		end)
+
+		it("tells a concentration of the economy in a zone, and again when it grows enough", function()
+			world.ally.zonesgm = {
+				ZoneAt = function()
+					return 7
+				end,
+			}
+			for unitID = 10, 13 do
+				seen(unitID, "mex", LAND) -- 50 metal each
+			end
+			assert.same({}, enemyam:EcoClusters())
+
+			seen(20, "fusion", LAND)
+			seen(21, "fusion", LAND)
+			seen(22, "fusion", LAND)
+
+			local CLUSTERS = enemyam:EcoClusters()
+			assert.same({ 7, 200 + 3 * 3300 }, { CLUSTERS[1].zone, CLUSTERS[1].metal })
+			local told = {}
+			for _, EVENT in ipairs((enemyam:Events(0))) do
+				if EVENT.kind == "ecoCluster" then
+					told[#told + 1] = EVENT.DATA.state .. " " .. EVENT.DATA.metal
+				end
+			end
+			assert.same({ "new 3500", "grown 6800" }, told)
+
+			for unitID = 20, 22 do
+				enemyam:UnitDead(world:engineUnit(unitID))
+			end
+			assert.same({}, enemyam:EcoClusters())
+		end)
+
+		it("tells a hit from an enemy neither in the los nor on radar, once for every type of a team", function()
+			world:place(30, "ship", ENEMY, DEEP)
+			world:place(31, "ship", ENEMY, DEEP)
+			enemyam:UnknownHit(30, ENEMY, world.ids.ship)
+			enemyam:UnknownHit(31, ENEMY, world.ids.ship)
+
+			assert.same({ "unknownHit", "class", "lab" }, kinds())
+			assert.same({ name = "ship", level = 1 }, enemyam:Events(0)[1].DATA)
+
+			seen(32, "tank", LAND)
+			enemyam:UnknownHit(32, ENEMY, world.ids.tank)
+			onRadar(33, "tank", LAND)
+			enemyam:UnknownHit(33, ENEMY, world.ids.tank)
+			assert.equal(0, #kinds(4))
+
+			world:place(34, "tank", ENEMY, LAND)
+			enemyam:UnknownHit(34, ENEMY, world.ids.tank)
+			assert.same({ "unknownHit" }, kinds(4))
+		end)
+
+		it("gives no class of the sea to a building in the water", function()
+			world.DEFS[world.ids.torpedoes].mtype = "sub"
+			seen(10, "torpedoes", DEEP)
+			assert.same({}, enemyam:Player(ENEMY).CLASSES)
+		end)
+
+		it("keeps the last MAX_EVENTS events in a ring, and gives the ones after a seq", function()
+			local MAX = enemyam.MAX_EVENTS
+			for n = 1, MAX + 3 do
+				enemyam:AddEvent(ENEMY, "test", { n = n })
+			end
+
+			local EVENTS, lastSeq = enemyam:Events(0)
+			assert.same({ MAX, 4, MAX + 3 }, { #EVENTS, EVENTS[1].seq, lastSeq })
+			assert.equal(MAX + 3, EVENTS[#EVENTS].DATA.n)
+
+			EVENTS = enemyam:Events(MAX + 1)
+			assert.same({ 2, MAX + 2 }, { #EVENTS, EVENTS[1].seq })
+			assert.same({}, (enemyam:Events(MAX + 3)))
+			assert.matches("^%[SGO event%] test team 0 ally=1 frame=0 n=1$", world.echoes[1])
+		end)
+	end)
 end)

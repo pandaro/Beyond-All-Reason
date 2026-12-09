@@ -100,6 +100,12 @@ describe("SGO ControlAM", function()
 			Zone = function(_, id)
 				return ZONES[id]
 			end,
+			ZoneAt = function()
+				return 0
+			end,
+			CellZone = function()
+				return 0
+			end,
 		}
 		ally.threatam.ThreatFor = function(_, UNIT, i)
 			return threat[UNIT.name .. " " .. i] or 0

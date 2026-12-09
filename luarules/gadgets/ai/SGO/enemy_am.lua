@@ -1,7 +1,8 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("players")
 
-EnemyAM = class(Module) --what we know of the enemies, from the events of the los and of the radar
+EnemyAM = class(Players) --what we know of the enemies, from the events of the los and of the radar
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
@@ -16,11 +17,17 @@ local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not m
 local ENEMY_MEMORY_HALF = 5400
 local MEMORY_LEAST = 1 --metal
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
+--TEMPORARY: the metal of the buildings of the economy seen and alive in a zone of ZonesGM that makes a concentration of
+--the enemy economy, and how much it grows for another event
+local ECO_CLUSTER_METAL = 1500
+local ECO_CLUSTER_GROWTH = 1.5
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetGroundHeight = Spring.GetGroundHeight
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spIsUnitInLos = Spring.IsUnitInLos
 
 function EnemyAM:Name()
 	return "EnemyAM"
@@ -51,6 +58,7 @@ function EnemyAM:Init()
 	--the enemies of the army out of the los and the radar: unit ID -> their metal, and when they left
 	self.MEMORY_METAL, self.MEMORY_FRAME = {}, {} ---@type table<integer, number?>, table<integer, integer?>
 	self.rememberedMetal = 0 ---@type number at the last turn, with the halving
+	self:players()
 	self:EchoDebug("EnemyAM STOP")
 end
 
@@ -63,10 +71,12 @@ end
 
 function EnemyAM:teams() --the teams of the other ally teams, without the critters of gaia
 	self.ENEMY_TEAMS = {} ---@type table<integer, boolean?>
+	self.ENEMY_LIST = {} ---@type integer[] the same in a row
 	local gaia = Spring.GetGaiaTeamID()
 	for _, teamId in ipairs(Spring.GetTeamList() or {}) do
 		if teamId ~= gaia and Spring.GetTeamAllyTeamID(teamId) ~= self.ai.allyId then
 			self.ENEMY_TEAMS[teamId] = true
+			self.ENEMY_LIST[#self.ENEMY_LIST + 1] = teamId
 		end
 	end
 end
@@ -130,6 +140,7 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	end
 	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table
 	self:EchoDebug("enter los", unitID, UNIT.name)
+	self:seePlayer(unitID, unitTeam, unitDefID, UNIT)
 	if UNIT.isImmobile and UNIT.category ~= "object" then
 		self:drop(unitID)
 		self:addStatic(unitID, UNIT)
@@ -234,6 +245,14 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self:drop(unitID)
 	self:forget(unitID)
 	self:removeStatic(unitID)
+	self:unitGone(unitID)
+end
+
+function EnemyAM:UnitBuilt(unit, unitDefId, teamId) --a unit followed that finishes in the los
+	local unitID = unit:ID()
+	if self.ENEMY_TEAMS[teamId] and self.TRACKED[unitID] and spIsUnitInLos(unitID, self.ai.allyId) then
+		self:unitFinished(unitID)
+	end
 end
 
 -- ENEMY_STATIC
@@ -477,6 +496,147 @@ function EnemyAM:unknownLayer(x, y, z) --of a dot of the radar, from its height
 		return "S"
 	end
 	return "G"
+end
+
+-- the players (Players): what the enemies showed, and their events
+
+function EnemyAM:players()
+	self:initPlayers(self.ENEMY_LIST)
+	for teamId, CARD in pairs(self.PLAYERS) do
+		local _, _, _, _, side = Spring.GetTeamInfo(teamId, false)
+		CARD.side = side and string.sub(string.lower(side), 1, 3) or nil --armada, cortex, legion
+	end
+	--zone of ZonesGM -> { zone, metal, x, z of the middle by the metal, told: the metal at its last event }
+	self.ZONE_ECO = {} ---@type table<integer, table?>
+	self.CLUSTERS = {} ---@type table[] the ZONE_ECO over ECO_CLUSTER_METAL, in a row
+	self:deductions()
+end
+
+--unit def ID -> the LAB of the factories that make it, false if they are of more than one kind or level: a unit seen
+--says that such a lab is there. From the buildOptions of every factory of ArmyGM (BUILDS)
+function EnemyAM:deductions()
+	self.DEDUCED = {} ---@type table<integer, table|false>
+	local UNITS = self.ai.armygm.UNITS
+	for defId, UNIT in pairs(self.ai.armygm.DEFS) do
+		local FACTS = UNIT.isFactory and self:factsOf(defId)
+		local LAB = FACTS and FACTS.LAB
+		for _, name in ipairs(LAB and UNIT.BUILDS or {}) do
+			local BUILT = UNITS[name]
+			if BUILT and not BUILT.isImmobile then
+				local OTHER = self.DEDUCED[BUILT.defId]
+				self.DEDUCED[BUILT.defId] = (OTHER == nil or OTHER and OTHER.key == LAB.key) and LAB or false
+			end
+		end
+	end
+end
+
+function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
+	local CARD, FACTS = self.PLAYERS[team], self:factsOf(defId) ---@type PlayerCard?, PlayerFacts|false
+	if not CARD or not FACTS then
+		return
+	end
+	if not CARD.DEFS[defId] then
+		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil)
+	end
+	local built = not spGetUnitIsBeingBuilt(unitID)
+	if not FACTS.tracked then
+		return
+	elseif not self.TRACKED[unitID] then
+		local x, _, z = spGetUnitPosition(unitID)
+		self:unitStarted(unitID, CARD, UNIT, FACTS, "seen", built, x, z)
+	elseif built then
+		self:unitFinished(unitID)
+	end
+end
+
+--a unit of ours hit by an enemy neither in the los nor on radar (DamageAM): once for every type of unit of a team. Its
+--type says its level
+function EnemyAM:UnknownHit(attackerID, team, defId)
+	local CARD = self.PLAYERS[team] ---@type PlayerCard?
+	if not CARD or not defId or CARD.HITS[defId] or self.ENEMIES[attackerID] or self.STATICS[attackerID] then
+		return
+	end
+	CARD.HITS[defId] = true
+	local FACTS = self:factsOf(defId)
+	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
+	self:AddEvent(team, "unknownHit", { name = UNIT and UNIT.name or "?", level = FACTS and FACTS.level or 0 })
+	if FACTS and not CARD.DEFS[defId] then
+		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil)
+	end
+end
+
+function EnemyAM:started(TRACK)
+	if TRACK.FACTS.ecoBuilding then
+		self:addEco(TRACK, TRACK.UNIT.metalCost)
+	end
+end
+
+function EnemyAM:gone(TRACK)
+	if TRACK.FACTS.ecoBuilding then
+		self:addEco(TRACK, -TRACK.UNIT.metalCost)
+	end
+end
+
+function EnemyAM:zoneOf(x, z) --of ZonesGM, of its cell on an obstacle; 0 if none
+	local zonesgm = self.ai.zonesgm
+	if not zonesgm or not x then
+		return 0
+	end
+	local zone = zonesgm:ZoneAt(x, z)
+	if zone == 0 then
+		local i = self.ai.gridgm:RawPosToIndex(x, z)
+		zone = i and zonesgm:CellZone(i) or 0
+	end
+	return zone
+end
+
+function EnemyAM:addEco(TRACK, metal) --to the zone of the building: an event for a new concentration or one grown
+	TRACK.zone = TRACK.zone or self:zoneOf(TRACK.x, TRACK.z)
+	if TRACK.zone == 0 then
+		return
+	end
+	local ECO = self.ZONE_ECO[TRACK.zone]
+		or { zone = TRACK.zone, metal = 0, x = 0, z = 0, told = 0, sumX = 0, sumZ = 0 }
+	self.ZONE_ECO[TRACK.zone] = ECO
+	ECO.metal = math.max(0, ECO.metal + metal)
+	ECO.sumX, ECO.sumZ = ECO.sumX + metal * TRACK.x, ECO.sumZ + metal * TRACK.z
+	if ECO.metal > 0 then
+		ECO.x, ECO.z = ECO.sumX / ECO.metal, ECO.sumZ / ECO.metal
+	else
+		ECO.sumX, ECO.sumZ = 0, 0
+	end
+	if ECO.metal < ECO_CLUSTER_METAL then
+		ECO.told = 0
+	elseif ECO.told == 0 or ECO.metal >= ECO.told * ECO_CLUSTER_GROWTH then
+		local state = ECO.told == 0 and "new" or "grown"
+		ECO.told = ECO.metal
+		self:AddEvent(
+			TRACK.team,
+			"ecoCluster",
+			{ zone = ECO.zone, metal = ECO.metal, x = ECO.x, z = ECO.z, state = state }
+		)
+	end
+	self:listClusters()
+end
+
+function EnemyAM:listClusters()
+	local LIST = self.CLUSTERS
+	for n = #LIST, 1, -1 do
+		LIST[n] = nil
+	end
+	for _, ECO in pairs(self.ZONE_ECO) do
+		if ECO.metal >= ECO_CLUSTER_METAL then
+			LIST[#LIST + 1] = ECO
+		end
+	end
+	table.sort(LIST, function(a, b)
+		return a.zone < b.zone
+	end)
+end
+
+--the concentrations of the enemy economy: { zone, metal, x, z }, by zone. Read only
+function EnemyAM:EcoClusters()
+	return self.CLUSTERS
 end
 
 -- debug drawing
