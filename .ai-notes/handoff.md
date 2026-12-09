@@ -21,28 +21,21 @@
 
 ## Compito attuale
 
-### T65 — README di SGO e guida del framework completata (Sonnet 5.5, impegno medium)
+### T66 — controllo dopo il merge di BAR in `sgo1` (Sonnet 5.5, impegno medium)
 
-*Perché medium*: solo documentazione, dal codice che c'è; nessun cambio di comportamento.
+*Perché medium*: controlli e confronti meccanici, nessun codice nuovo.
 
-Branch **`sgo1`**. Esegui con **Sonnet 5.5**; prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO docs: …» e «Shard docs: …».
+Branch **`sgo1`**. Esegui con **Sonnet 5.5**; prima riga dei risultati: il modello usato. **Risultati corti.**
 
-**Regola**: **solo fatti presi dal codice** (intestazioni e commenti dei file, `Scope()`, `DebugGM.CHANNELS`, parametri in cima). Niente invenzioni, niente piani futuri; dove una cosa è provvisoria (`TEMPORARY`) dillo. Inglese, frasi corte, come `drafts/README.md`.
+Il coordinatore ha fatto il merge di `beyond-all-reason/master` in `sgo1` (commit `115ec198`, 170 commit, fra cui «December balance Update» #10121 ed «Extra units balance pass» #10242; 0 conflitti). Cambiano i dati delle unità (`alldefs_post.lua`, `unitdefs_post.lua`, 142 file in `units/`), le config di BARb (`behaviour.json`, `factory.json` di tutti i livelli) e il puntatore di `recoil-lua-library`. Tolti 26 tipi (i lab e i costruttori `*ha*` di arm/cor/leg, più `scavengerbossv5` e `vision_grant`): nessuno è citato in `SGO/`, `STAI/`, `Shard/` o nelle spec.
 
-**A. `luarules/gadgets/ai/SGO/README.md`** (nuovo, al più ~400 righe):
-1. cos'è SGO (Shard Grid Overview), dove si registra, come si avvia una partita con SGO;
-2. cartella e nomi: suffissi `gm`/`am`/`tm`/`b`, ambiti (una volta per partita, per alleanza sull'host, per team), dipendenze solo verso l'alto;
-3. **i tre gruppi**, una riga per modulo (e per i file d'appoggio: `players.lua`, `strategy_*.lua`, `tactic_*.lua`, `toolbox.lua`, `faction_lists.lua`, `eco_lists.lua`…): **sanno**, **decidono**, **fanno** (tabella o elenco; i gruppi come sulla lavagna: `coordinatore.md` §3 ha l'elenco);
-4. **il giro di una decisione**: eventi dell'engine → schede ed eventi (`Players`) → `StrategyAM` (flag dei ruoli che sommano 100, lane, reazioni, ordini, grandi progetti) → `TacticTM` (utility AI: opzioni, considerazioni, curve, pesi; profili dei ruoli mescolati dalle flag; aperture; T2) → `EconomyTM`, `StaticTM`, `BuildingsTM` → esecutori;
-5. **terreno**: `MapGM` (griglie, reti di mobilità), `ZonesGM` (zone, coste, choke), `ControlAM`, `StaticAM`; le griglie che ci sono davvero (prendi da `.ai-notes/sgo-griglie.md` solo quelle realizzate, con il nome del modulo di oggi);
-6. **debug**: comando `/luarules sgodebug <canale|modulo|modulo layer> on|off`, tabella dei canali da `DebugGM.CHANNELS`, righe di log (`[SGO t2]`, `[SGO strategy]`, `[SGO event]` e la modoption `sgo_event_lines`, …), il widget da riavviare (limite noto);
-7. **convenzioni**: tutto a eventi, niente timer; calcoli pesanti nell'`Init` (fino a circa 10 s); parametri in variabili in cima ai file, `TEMPORARY` quando sono da provare; annotazioni EmmyLua;
-8. **test**: spec in `spec/luarules/gadgets/ai/SGO/`, `lx test`, e in una riga che gli strumenti di partita vivono fuori dal repository (non citare `.ai-notes/`, che non va nella PR);
-9. appendice breve: classi di unità di `ArmyGM` (`mtype`, gruppi, classi G/A/S/W, `techLevel`), riassunte da `.ai-notes/sgo-unita.md` (non l'elenco intero).
+1. `git pull`, poi `git submodule update --recursive --force` (skill `submodule-pointer`).
+2. `lx test` (ordine normale e `--shuffle`), `run_engine_tests.sh`; `.emmyrc.json` ripristinato.
+3. **Unità**: elenco grezzo di `ArmyGM` (`DebugEnabled = true` in `ArmyGM:Init`, non committato) su `HEAD` e su `175986b4` (in un worktree), una partita di 1 minuto ciascuna; confronta i due elenchi. Riporta **solo le righe cambiate** (mtype, strato, categoria, `techLevel`, ruolo) e aggiorna quelle righe in `.ai-notes/sgo-unita.md` (con `git add -f`). Controlla anche che ogni nome in `army_lists.lua`, `faction_lists.lua` ed `eco_lists.lua` esista ancora.
+4. **Partita**: una FFA a 8 su DSD (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima). Riporta: errori di SGO e del loader, minuto di morte dei comandanti SGO, squadre vive al 30, minuto del lab T2 di ogni SGO. Una riga di confronto con T62/T61b (comandanti morti al minuto 5–8).
+5. Se un controllo fallisce per il merge, **fermati e scrivi** prima di correggere: nessuna correzione al codice di SGO senza un compito.
 
-**B. `.ai-notes/drafts/README.md`** (guida del framework): «Files and folders» con `shard_runtime/loader/` (una riga per file: `hosts`, `relay`, `admission`, `types`, `lifecycle`, `delivery`, `unitregistry`, `scheduler`, `timers`, `memstats`, `teamstats`) e i file di `spring_lua/` e `shard_null/` che mancano; controlla che ogni file nominato esista. Una riga che rimanda al README di SGO come esempio di AI grande.
-
-**Controlli**: uno script (non committato) che verifica che ogni percorso e ogni nome di modulo citato nei due file esista nel codice; riportane l'esito. `lx test` non serve (nessun codice).
+Commit solo di `handoff.md` e `sgo-unita.md` («Handoff: T66 results», «SGO notes: …»).
 
 ## Risultati
 
