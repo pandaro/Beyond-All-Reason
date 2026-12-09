@@ -18,6 +18,7 @@
 	[MODOPTIONS]
 	{
 		ai_incomemultiplier = 1;
+		sgo_event_lines = 1;
 		air_rework = 0;
 		allow_enemy_ai_spawn_placement = 0;
 		allowpausegameplay = 1;

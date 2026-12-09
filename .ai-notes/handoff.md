@@ -68,6 +68,103 @@ Riporta anche il tempo dell'init delle lane e dei gestori di evento (picco, somm
 
 ## Risultati
 
+### T63b (agente locale, 9 dicembre 2026)
+
+Modello: **Opus 5.5** (impegno high).
+
+**Fatto** (4 commit):
+- **0. `players.lua`**: scaglioni assoluti, `ENERGY_FIRST` 500 e poi raddoppi (`TierOf`); scaglione 0 sotto 500. Confronto con `TierDifference(a, b)`: `nil` se uno dei due è a 0. Tolte media, `ratio` e isteresi: i confini non si muovono più, e l'energia (degli edifici) cambia solo quando un edificio finisce o muore, sempre di tutta la sua energia. Lo sfarfallio veniva dalla media degli altri, che oggi non c'è più. `EVENT_LINES` spento; lo accende la modoption `sgo_event_lines = 1` nel `[MODOPTIONS]` dello startscript, aggiunta a `s_events_isthmus.txt`. Comet senza modoption: 0 righe `[SGO event]`.
+- **Dati in più per lo stratega** (commit a parte):
+  - gli eventi `class` dicono dov'è l'unità;
+  - classe nuova `antiair`;
+  - `CARD.BIG[tipo]`;
+  - `metalHeld` degli alleati, letto da `AlliesAM` al suo giro;
+  - `unknownHit` dice il team colpito e il punto; `bigDamage` ricevuto dice il tipo dell'attaccante.
+- **`EnemyAM`**: la lista dei cluster si rifà prima dell'evento. Difetto trovato in partita: l'ordine `raid` si chiudeva nello stesso frame.
+- **`StrategyAM`**: `strategy_am.lua`, `strategy_lanes.lua` (geometria), `strategy_reactions.lua` (tabella `EVENTS`/`STATES`).
+  - `Players:AddEvent` chiama `StrategyAM:PlayerEvent`.
+  - La morte di un team si legge da `UnitDead` più `isDead` dell'engine: non c'è un call-in `TeamDied`.
+  - Interfaccia: `Flags`, `Lane`, `Orders`, `Facing`.
+  - Canale 8; righe `[SGO strategy] lane/flags/react/close/dead`.
+
+**Scelte**:
+- **Somma 100**: una flag prende punti dalle altre in proporzione; gli arrotondamenti vanno ai resti maggiori. Così il mix delle altre resta uguale e una flag a 0 resta a 0; se le altre sono tutte a 0, i punti vanno a generalist. Le flag temporanee si ricalcolano ogni volta dalla base più le righe attive: nessuna deriva.
+- **`ROLE_SHARE` 100**: il ruolo iniziale vale 100, come negli esempi dell'utente («eco 100 = solo eco»).
+- **Ruoli**: i team SGO in ordine di distanza dal nemico di fronte. Il più vicino prende front (water se la sua lane è in mare); dal più lontano, eco, poi air, poi gli altri front. Gli alleati non SGO non prendono posti: con un lab aereo coprono air. I ruoli si rivedono alla morte di un team o al lab aereo di un alleato non SGO.
+- **Nemico di fronte**: si provano i riflessi nel centro, in x e in z. I riflessi che cadono entro `FACING_TOLERANCE` 300 elmo dal migliore valgono uguale, e fra loro vince il nemico più vicino alla partenza. Senza questa regola, una mappa simmetrica in due modi dà il nemico in diagonale.
+  - Isthmus: centro (88 elmo dal nemico; diagonale 360; x e z oltre 2500).
+  - Comet: centro (7389,5325 ↔ circa 817,801).
+  - DSD: centro.
+- **Lane**:
+  - un alleato è «di lato» se è più spostato di lato che in avanti; altrimenti non divide il fronte;
+  - `LANE_MAX` 3000 (1500 per lato, circa il fronte di un giocatore su mappe da 8–16);
+  - punti ogni 64 elmo; il tipo è quello della maggioranza dei punti; la lane finisce all'ultimo punto del suo tipo prima di uno dell'altro tipo, e gli ostacoli non la fermano;
+  - in mare la lane arriva fino al bordo.
+- **Ordini**: livelli `urgent`/`high`/`normal`/`hold` (hold = non crescere oltre il minimo). Una chiave per team; i grandi progetti hanno una chiave per alleanza. Si chiudono da soli solo dove lo stratega lo sa:
+  - antinuke: l'alleanza ne ha uno;
+  - raid sul cluster: il cluster è sparito;
+  - grande progetto: ce n'è uno in più del suo tipo;
+  - hold: la condizione non regge più.
+
+  Gli altri restano aperti.
+- **`ecoCluster`**:
+  - `raid` se è entro `RAID_DISTANCE` 3000 dalla nostra partenza più vicina;
+  - altrimenti `bomb` se un SGO ha air;
+  - altrimenti `lrpc` se un SGO di livello 2 lo ha in portata (la portata più corta fra gli LRPC);
+  - altrimenti `raid`.
+- **`defence`**:
+  - attaccante aereo → `antiair`;
+  - LRPC o gittata ≥ `LONG_RANGE` 1100 → `shield`;
+  - nave, sottomarino o arma solo S → `naval`;
+  - il resto → `ground`.
+- **Metallo fermo**: `StrategyAM` (ambito ally) non può leggere `TacticTM` (ambito team): le dipendenze vanno solo verso l'alto. Lo legge quindi `AlliesAM` dall'engine, istantaneo (non la media di 2 minuti).
+- **Grandi progetti**: si aprono quando l'energia degli edifici di tutta l'alleanza arriva allo scaglione `BIG_TIER` 5 (≥ 8000) e un SGO ha `metalHeld` ≥ 0,5. Tipo: quello che l'alleanza ha meno fra lrpc, experimental e nuke. Vanno al team eco, altrimenti al più lontano. L'antinuke passa fuori turno.
+- **«Nessuna aria da 10 minuti»**: l'ultima aria nemica vista si aggiorna a ogni evento di `EnemyAM` con `AirMetal() > 0` o classe aerea. Nessun timer.
+
+**Isthmus 4 contro 4** (30 minuti, nessun vincitore, 0 errori; 207 righe `[SGO event]`):
+
+| team | partenza | di fronte | lane |
+|---|---|---|---|
+| 0 SGO | 7600,4900 | 1 | 6796,6985 → 5485,5412 |
+| 1 SGO | 4600,7400 | 0 | 5485,5412 → 6796,6985 |
+| 2 SGO | 7400,1200 | 3 | 6966,6377 → 5233,5922 |
+| 3 SGO | 4800,11100 | 2 | 5233,5922 → 6966,6377 |
+| 4 BARb | 11600,5000 | 5 | 6469,7590 → 5860,4709 |
+| 5 BARb | 730,7300 | 4 | 5860,4709 → 6469,7590 |
+| 6 BARb | 7955,2412 | 7 | 6874,6511 → 5667,5920 |
+| 7 BARb | 4300,9880 | 6 | 5322,5752 → 6529,6342 |
+
+Tutte di terra, tutte con il riflesso nel centro. Flag iniziali: 0 e 1 front 100; 2 e 3 (i più lontani) eco 100. Unico cambio: team 3 front 20 / eco 80 dal minuto 8,3 (`enemyNoT2`), di nuovo eco 100 al minuto 11,1 (il nemico ha mostrato T2).
+
+| reazione | minuto | effetto |
+|---|---|---|
+| unknownHit | 4,6 / 5,0 / 5,5 / 5,9 | defence:ground ai team 1, 0, 3, 2 |
+| invisible (stealth) | 7,6 / 9,0 | intrusion ai team 0, 1 |
+| enemyNoT2 | 8,3 / 10,6 | front+20 ai team 3, 0 (il team 0 è già a 100: nessun effetto) |
+| noEnemyAir | 10,2 / 10,6 | antiair hold ai 4 team SGO (nessun aereo nemico in tutta la partita) |
+| ecoCluster | 14,1 / 21,9 | raid al team 0 (con il difetto, già corretto: chiuso subito, poi riaperto da «grown») |
+
+Ordini aperti: al minuto 10 defence:ground su tutti e 4, più intrusion su 0 e 1; al 20 e al 30 gli stessi più antiair:hold, e al 30 anche raid sul team 0. **Grandi progetti: nessuno**: l'energia degli edifici dell'alleanza 0 al minuto 30 è circa 3650, scaglione 3, sotto `BIG_TIER` 5 (la stessa poca energia da edifici già vista in T63a).
+
+**Comet 1 contro 1** (1 minuto): generalist 100, lane 3269,4276 → 4938,1851 (centro). **DSD FFA** (1 minuto): i 3 SGO generalist 100, lane dal centro (2↔3, 0↔1), 0 errori.
+
+**Tempi** (`GetTimerMicros`):
+- Init: Isthmus 0,21–0,23 ms per alleanza (di cui lane 0,15–0,16); Comet e DSD 0,08–0,10.
+- `PlayerEvent`: 118 e 88 chiamate, somma 5,5 e 4,1 ms, picco 0,28 ms.
+- `UnitDead`: 1214 chiamate, somma 1,0 e 2,6 ms, picco 0,016 ms.
+
+**Controlli**:
+- `lx test` 3697 ok, 0 falliti, 1 pending, nei due ordini; `.emmyrc.json` ripristinato.
+- StyLua ok; `luacheck` 0/0 in 11 file.
+- EmmyLua: 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove).
+- `run_engine_tests.sh` `RESULT: ok`.
+- Sonde e gadget di prova tolti.
+
+**Domande**:
+1. **Lane su mappe simmetriche rispetto al centro** (Isthmus): il punto a metà fra una partenza e il suo riflesso è sempre il centro. Le 4 lane passano tutte di lì, tutte di terra e sovrapposte: niente lane in mare, quindi niente `water`, e il disegno dell'utente (2 navali + 2 di terra) non esce. Proposta: centrare la lane sulla proiezione della propria partenza sulla linea del fronte fra le due alleanze (la bisettrice fra i loro baricentri), e usare il nemico di fronte solo per la direzione.
+2. `ROLE_SHARE` 100, o un resto a generalist (per esempio 80/20) perché un eco 100 non resti senza difesa?
+3. Gli ordini senza `done` (defence, intrusion, sweep, antiair) restano aperti finché qualcuno li chiude: T63c avrà un `Close(team, key)`?
+
 ### T63a (agente locale, 9 dicembre 2026) — verificato dal coordinatore (le tre domande vanno all'utente; SGO con poca energia da edifici: al compito sull'eco)
 
 Modello: **Opus 5.5** (impegno medium).
