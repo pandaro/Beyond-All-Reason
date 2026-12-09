@@ -1228,6 +1228,38 @@ describe("SGO MapGM", function()
 			end
 		)
 
+		it(
+			"keeps the slope of every square in PASS over its bits, and the steep part of the dry land in PROFILE",
+			function()
+				-- columns of 256 elmos flat, of 30 degrees and vertical, again and again; from x 768 a sea 100 deep
+				local thirty = 1 - math.cos(math.rad(30))
+				local mapgm = boot({
+					height = function(x)
+						return x < 768 and 10 or -100
+					end,
+					slope = function(x)
+						local band = math.floor(x / 256) % 3
+						return band == 0 and 0 or band == 1 and thirty or 1
+					end,
+				})
+				local FINE = mapgm.FINE
+				for fz = 0, FINE.sideZ - 1 do
+					for fx = 0, FINE.sideX - 1 do
+						local k = fz * FINE.sideX + fx + 1
+						local band = math.floor(fx / 16) % 3
+						assert.equal(({ 0, 30, 90 })[band + 1], mapgm:FineSlope(k))
+						assert.equal(fx >= 48, FINE.PASS[k] % (2 * FINE.seaBit) >= FINE.seaBit)
+						if fx < 48 and band ~= 1 then
+							assert.equal(band == 0, mapgm:FinePasses("com", fx, fz))
+						end
+					end
+				end
+				-- dry: the columns of FINE 0 to 47, 32 of them steeper than 27 degrees
+				assert.is_true(math.abs(mapgm.PROFILE.steep - 200 / 3) < 1e-9)
+				assert.same({ ELMO_X * ELMO_Z, { 27, 54 } }, { mapgm.PROFILE.area, mapgm.SLOPE_BANDS })
+			end
+		)
+
 		it("does not pass out of the map, nor for a mtype it does not have; the commander has no components", function()
 			local mapgm = boot({})
 			assert.is_nil(mapgm.CLASSES.com)

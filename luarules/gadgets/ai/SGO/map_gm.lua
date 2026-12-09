@@ -19,6 +19,11 @@ local FINE_EXAMPLES = { com = "armcom" } ---@type table<string, string>
 --SEA_DEPTH, elmos: water deeper than this is sea in FINE, the depth of the moveDef of this unit: where a bot walks the
 --water is still land for the war on land
 local SEA_EXAMPLE = "armck"
+--true degrees: the bands of the slopes, vehicles up to the first, bots up to the second, all-terrain over it (the user,
+--9 December 2026; movedefs.lua divides maxslope by 1.5 and the engine multiplies it again). PROFILE.steep: the part of
+--the dry land steeper than the first
+local SLOPE_BANDS = { 27, 54 } ---@type number[]
+local SLOPE_STEPS = 10 --of a degree: the slope of a square of FINE is kept in PASS as a whole number of these steps
 
 local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }
 local MTYPE_EXAMPLES = { --mtype -> the unit that says where the mtype can go; air has none, it passes everywhere
@@ -71,6 +76,8 @@ function MapGM:Init()
 	self:DrawDebug()
 	self:EchoDebug("MapGM STOP")
 end
+
+MapGM.SLOPE_BANDS = SLOPE_BANDS
 
 -- points of a cell
 
@@ -272,8 +279,13 @@ function MapGM:passable() --the squares where every mtype can go, and the compon
 		end
 	end
 	local SEA = self:newFine(FINE_OF)
+	--PROFILE: steep, the percent of the squares of FINE on dry land (height 0 or more) steeper than SLOPE_BANDS[1];
+	--area, elmos squared of the map. dry, steepSquares: their counts
+	self.PROFILE = { steep = 0, area = grid.elmoMapSizeX * grid.elmoMapSizeZ, dry = 0, steepSquares = 0 }
 	self:scanSquares(SCANNED, SEA)
 	self.FINE.seaSquares = SEA.fineSquares
+	local PROFILE = self.PROFILE
+	PROFILE.steep = PROFILE.dry > 0 and 100 * PROFILE.steepSquares / PROFILE.dry or 0
 	for _, CLASS in ipairs(SCANNED) do
 		if CLASS.fineOnly then
 			CLASS.SCAN, CLASS.FINE_COUNT = nil, nil
@@ -431,6 +443,9 @@ function MapGM:scanSquares(CLASSES, SEA) --SEA: the runs of the sea, made from t
 		if qz % SLOPE_SQUARES == 0 then
 			self:readSlopes(qz * SQUARE + SLOPE_SQUARE / 2, SLOPES, readTypes and TYPES)
 		end
+		if qz % FINE_SQUARES == 0 then
+			self:fineSlopes(qz / FINE_SQUARES, HEIGHTS, SLOPES)
+		end
 		for _, CLASS in ipairs(CLASSES) do
 			self:rowRuns(CLASS, HEIGHTS, SLOPES, TYPES)
 			if CLASS.fineBit then
@@ -461,6 +476,33 @@ function MapGM:readSlopes(z, SLOPES, TYPES)
 			TYPES[qx] = terrainType
 		end
 	end
+end
+
+--the slope of every square of FINE of the row fz in PASS, over the bits, and its count in PROFILE; read on the first
+--row of squares of the row of FINE, at the first square of each square of FINE (the same square of the slope map while
+--FINE_SQUARES is SLOPE_SQUARES)
+function MapGM:fineSlopes(fz, HEIGHTS, SLOPES)
+	local FINE, PROFILE = self.FINE, self.PROFILE
+	if fz >= FINE.sideZ then
+		return
+	end
+	local PASS, unit, base = FINE.PASS, FINE.slopeUnit, fz * FINE.sideX + 1
+	local acos, floor, toDegrees, band = math.acos, math.floor, 180 / math.pi, SLOPE_BANDS[1]
+	local dry, steep = PROFILE.dry, PROFILE.steepSquares
+	for fx = 0, FINE.sideX - 1 do
+		local qx = fx * FINE_SQUARES
+		local slope = SLOPES[qx] --1 - the y of the normal: from 0 to 1
+		slope = slope < 0 and 0 or slope > 1 and 1 or slope
+		local degrees = acos(1 - slope) * toDegrees
+		PASS[base + fx] = PASS[base + fx] + floor(degrees * SLOPE_STEPS + 0.5) * unit
+		if HEIGHTS[qx] >= 0 then
+			dry = dry + 1
+			if degrees > band then
+				steep = steep + 1
+			end
+		end
+	end
+	PROFILE.dry, PROFILE.steepSquares = dry, steep
 end
 
 function MapGM:rowRuns(CLASS, HEIGHTS, SLOPES, TYPES) --the runs of a row in A and B
@@ -561,8 +603,10 @@ end
 -- FINE: the passable squares of some mtypes on a finer grid than the cells, for the passages narrower than a cell
 
 --FINE: size, its elmos on a side; sideX, sideZ, its squares; PASS, by square fz * sideX + fx + 1 (from 0), the sum of
---the bits of the mtypes that pass on all its squares of 8 elmos, and of seaBit if they are all sea; BIT, mtype -> its
---bit; seaBit, after the bits of the mtypes; seaDepth, SEA_DEPTH; seaSquares, the squares of the sea
+--the bits of the mtypes that pass on all its squares of 8 elmos, and of seaBit if they are all sea, plus its slope in
+--steps of a degree times slopeUnit (FineSlope): a reading % (2 * bit) >= bit is still right; BIT, mtype -> its bit;
+--seaBit, after the bits of the mtypes; slopeUnit, the bit after seaBit; slopeSteps, SLOPE_STEPS; seaDepth, SEA_DEPTH;
+--seaSquares, the squares of the sea
 function MapGM:newFine(FINE_OF) --FINE, and the class of the sea for scanSquares
 	local sideX, sideZ = math.floor(self.squaresX / FINE_SQUARES), math.floor(self.squaresZ / FINE_SQUARES)
 	self.FINE = { size = FINE_SQUARES * SQUARE, sideX = sideX, sideZ = sideZ, PASS = {}, BIT = {} }
@@ -580,6 +624,7 @@ function MapGM:newFine(FINE_OF) --FINE, and the class of the sea for scanSquares
 	local SEA = { SCAN = { A = {}, B = {}, n = 0 }, depth = defID and UnitDefs[defID].moveDef.depth or math.huge }
 	self:fineCounts(SEA, 2 ^ #FINE_MTYPES)
 	self.FINE.seaBit, self.FINE.seaDepth = SEA.fineBit, SEA.depth
+	self.FINE.slopeUnit, self.FINE.slopeSteps = 2 ^ (#FINE_MTYPES + 1), SLOPE_STEPS
 	return SEA
 end
 
@@ -637,6 +682,11 @@ function MapGM:FinePasses(mtype, fx, fz) --mtype passes on the square fx, fz of 
 		return false
 	end
 	return FINE.PASS[fz * FINE.sideX + fx + 1] % (2 * bit) >= bit
+end
+
+function MapGM:FineSlope(k) --degrees, in steps of 1 / SLOPE_STEPS: the slope of the square k of FINE, fz * sideX + fx + 1
+	local FINE = self.FINE
+	return math.floor(FINE.PASS[k] / FINE.slopeUnit) / SLOPE_STEPS
 end
 
 -- the parts: made at the end of every row of cells, from its runs
