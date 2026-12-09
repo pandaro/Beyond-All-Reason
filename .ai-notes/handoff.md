@@ -39,6 +39,54 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in ci
 
 ## Risultati
 
+### T64 (agente locale, 9 dicembre 2026)
+
+Modello: **Opus 5.5** (impegno medium). 3 commit: `StrategyAM` (ruoli), `BuildersTM` (fusion), `Players`/`EnemyAM` (lab dedotti).
+
+**1. Regressione su Comet: non si riproduce.** È la non determinazione delle partite. Una partita per versione, contro BARb easy:
+
+| versione | lab T2 | esercito (metallo) al 10 / 20 | esito |
+|---|---|---|---|
+| riferimento `fb6206798d` (prima di T63c) | 10,4 | 2248 / 8844 | vivo al 30 |
+| `HEAD` di T63c (`f30554b23b`) | 9,7 | 2980 / 9912 | **vince** al 24,9 |
+| T64 | 9,5 | 3744 / — | **vince** al 13,6 |
+
+Con lo stesso codice di T63c il T2 passa da 18,1 a 9,7. Il flag `front` 20 da `enemyNoT2` arriva in tutte e tre le partite (fra il minuto 7,3 e il 9,1) e non ritarda il T2. Nessun ordine urgente. Una causa possibile della partita di T63c era il bug dell'ordine chiuso e ripreso subito, corretto dopo quella partita. Nessuna correzione.
+
+**2. Ruoli dal tipo della lane** (`StrategyAM.Roles`, `StrategyLanes.Overlap`):
+- In ordine di distanza dal nemico, un team con una lane propria prende `front` (terra) o `water` (mare).
+- Una lane non è propria se è dello stesso tipo di una già presa e: guarda lo stesso nemico, la incrocia, oppure il suo punto medio sta entro `LANE_OVERLAP` (500 elmo) dall'altra.
+- Due lane che si toccano solo agli estremi (alleati affiancati, o terra che continua in mare su Isthmus: 267 elmo) restano due.
+- I team senza una lane propria prendono `eco`, poi `air`, partendo dal più lontano; dopo, il tipo della loro lane. Se nessun team ha una lane, il più vicino prende `front`.
+- **Isthmus 4v4 (1 min)**: team 0 e 1 `front` 100, team 2 e 3 `water` 100. 0 errori.
+
+**3. Fusion avanzata**: solo con almeno `FUSIONS_BEFORE_AFUS` (3) fusion normali finite (`BuildingsTM:CountOf`). Vale anche nel nucleo, perché passa da `tryFusion`.
+
+**4. Lab dedotti** (`Players:madeByLab`):
+- **Resuscitata**: ha il rules param `resurrected`, letto quando entra nella LOS (`unit_resurrected.lua`; gli zombie lo mettono a 0).
+- **Presa da un altro team**: dopo il frame 0 arriva a `EnemyAM:UnitCreated` già finita. Il loader passa `UnitGiven` come `UnitCreated`, dopo `UnitDead` che la toglie da `GIVEN`.
+- Un tipo visto la prima volta senza venire da un lab può ancora dedurre il lab più tardi, da un'unità fatta da un lab.
+- Limite: un nanoframe ceduto non costruito conta come fatto da un lab.
+
+**5. Energia, diagnosi** (SGO, partita di riferimento, la sola arrivata al 30; con `HEAD` le stesse cifre al 5 e al 10):
+
+| minuto | carta (`Player`) | edifici (engine) | comandante | costruttori mobili | reddito | convertitori (uso) |
+|---|---|---|---|---|---|---|
+| 5 | 140 | 140 | 30 | 14 | 184 | 0 |
+| 10 | 320 | 320 | 30 | 35 | 385 | 0 |
+| 20 | 980 | 980 | 30 | 77 | 1087 | 0 |
+| 30 | 8050 | 8050 | 30 | 42 | 8122 | 280 (5 conv.) |
+
+- La carta coincide con l'energia fatta dagli edifici. Reddito = edifici + comandante (30) + costruttori mobili (14–91).
+- I convertitori non toccano il reddito: la loro energia sta nelle spese.
+- Su Comet il vento non pesa: la media della carta coincide col valore vero.
+
+**Controlli**:
+- `lx test` 3715 ok, 0 falliti, 1 pending, nell'ordine normale e con `--shuffle`.
+- StyLua ok; `luacheck` 0/0 nei 9 file.
+- EmmyLua: nessun warning nuovo nei file toccati. Il warning di `tactic_t2_spec.lua:428` c'era già.
+- `run_engine_tests.sh` `RESULT: ok`. Sonde e worktree tolti.
+
 ### T63c (agente locale, 9 dicembre 2026) — verificato dal coordinatore (domande: 1 il tipo della lane decide front o water, in T64; 2 ok; 3 sì, in T64: il T2 di Comet da 9,1 a 18,1 e la sconfitta sono da spiegare)
 
 Modello: **Opus 5.5** (impegno high).
