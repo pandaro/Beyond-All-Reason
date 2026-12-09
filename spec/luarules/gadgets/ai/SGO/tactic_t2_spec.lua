@@ -450,13 +450,25 @@ describe("SGO the level 2", function()
 			assert.are.equal(1, #lines("event=aconverter unit=%d+ name=armmmkr"))
 		end)
 
-		it("makes the advanced fusion when the energy is needed", function()
+		it("makes the advanced fusion when the energy is needed, after three fusions finished", function()
 			advancedBuilder()
 			turn(0.8, 1.5)
 			world.energy = 100
 			economy(0.8, 1.5, 30, 2000)
+			local CountOf, fusions = buildingstm.CountOf, 2 -- the fusions finished elsewhere
+			buildingstm.CountOf = function(self, defID)
+				if defID == ids.armfus then
+					return fusions, 0
+				end
+				return CountOf(self, defID)
+			end
 			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
-			local command, x, z = orderOf(con.id)
+			local command = orderOf(con.id)
+			assert.are.equal(-ids.armfus, command)
+			fusions = 3
+			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			local x, z
+			command, x, z = orderOf(con.id)
 			assert.are.same({ -ids.armafus, "A" }, { command, letterOf(x, z) })
 			make("armafus", x, z, con.id, true) -- under way: the next is the fusion
 			assert.is_true(builderstm:tryIntent(con, intent("fusion")))

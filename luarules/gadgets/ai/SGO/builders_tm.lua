@@ -12,6 +12,7 @@ local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is ro
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500
+local FUSIONS_BEFORE_AFUS = 3 --fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
 --TEMPORARY, the user: after the opening the builders are split by number, this part of them eco (rounded down: with 3,
 --1; with 6, 2), the others and the commander expansion. An eco builder works in the base; one of the expansion takes the
 --spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of StaticTM in our area. The
@@ -788,13 +789,17 @@ function BuildersTM:tryMex2(builder)
 	return false
 end
 
---the fusion of the level 2, or the advanced one if the builder builds it, the energy is needed (TacticTM:EnergyNeeded)
---and fewer than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in the A cells of
+--the fusion of the level 2, or the advanced one if the builder builds it, the energy is needed (TacticTM:EnergyNeeded),
+--FUSIONS_BEFORE_AFUS fusions are finished and fewer than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in the A cells of
 --our advanced nuclei opened, in order (TacticTM:OpenNuclei), else in a cell of its own (tryPlace)
 function BuildersTM:tryFusion(builder, INTENT)
 	local tactictm = self.ai.tactictm
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
 	local wanted = advanced and self:builds(builder, advanced) and tactictm:EnergyNeeded()
+	if wanted and defID then
+		local fusions, pending = self.ai.buildingstm:CountOf(defID)
+		wanted = fusions - pending >= FUSIONS_BEFORE_AFUS
+	end
 	if wanted and not self:underWay(advanced, INTENT) then
 		defID = advanced
 	end
