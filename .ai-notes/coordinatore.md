@@ -55,7 +55,7 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 
 Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i moduli che **sanno** e che **decidono** sono chiusi (zone, statiche, espansione, T2 e nucleo, `StrategyAM` con flag, lane e reazioni).
 
-1. **Documenti** (T65 in corso, sonnet medio): README di SGO in inglese nel repository, guida del framework completata (`loader/`); note riordinate (fatto: `decisioni.md`, archivi).
+1. ~~**Documenti**~~ fatto (T65): README di SGO in inglese nel repository, guida del framework completata (`loader/`); note riordinate (fatto: `decisioni.md`, archivi).
 2. **Attuatori e combattimento**: `AttackTM` a più gruppi, tattica delle unità, esecuzione degli ordini aperti (`raid`, `bomb`, `sweep`); prima la discussione estesa con l'utente.
 3. **Eco** (dopo gli attuatori, discussione estesa): energia lenta (Comet: 320 al minuto 10, 980 al 20), mex sicuri (l'utente: niente vincoli eccessivi), metallo fermo, stalli del ruolo eco.
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
@@ -157,6 +157,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T62 | espansione per zone (`tactic_zones.lua`, 1/3 eco, 2/3 espansione), comandante nelle zone nostre: verificato; Comet ok, su DSD la zona 1 copre tutto e il comandante muore al 5–8 |
 | T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |
 | T63a–T63c | `Players` (schede ed eventi), `StrategyAM` (flag dei ruoli, lane con simmetria globale, reazioni, grandi progetti), `TacticTM` esegue flag e ordini, regalo del T2: verificato |
+| T65 | `SGO/README.md` (inglese, ~225 righe) e guida del framework con `loader/`: verificato; i `.backup` di `BarrierTM` da togliere prima della PR |
 | T64 | rifinitura: ruoli dal tipo della lane, 3 fusion prima dell'avanzata, lab dedotti senza resuscitate, diagnosi dell'energia: verificato; **moduli che decidono chiusi** |
 
 Ordine dei compiti: vedi «Roadmap» (dopo §2).

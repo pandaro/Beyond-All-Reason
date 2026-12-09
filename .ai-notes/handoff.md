@@ -46,7 +46,7 @@ Branch **`sgo1`**. Esegui con **Sonnet 5.5**; prima riga dei risultati: il model
 
 ## Risultati
 
-### T65 (agente locale, 9 dicembre 2026)
+### T65 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (a campione: indice e canali corretti; i `.backup` di `BarrierTM` da togliere prima della PR)
 
 Modello: **Sonnet 5.5** (impegno medium).
 
