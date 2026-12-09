@@ -15,6 +15,8 @@ local WIND_EARLY = 12
 local FIRST_SOLARS = 2
 local TIDAL_LEAST = 15
 local STATS_TREND = "income" --the field whose trends the line of STATS writes, with the level's
+--TEMPORARY: an urgent order is funded when the metal stored and the income of so many seconds pay what is left of it
+local FUND_SECONDS = 20
 --a line "[SGO economy]" for every entry of the history, with the short average, the trends and the intent of each
 --builder: set it to true, the lines are in infolog.txt
 local STATS = false ---@type boolean
@@ -32,6 +34,7 @@ local MINUTE = 1800 --frames
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
 local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 
 function EconomyTM:Name()
 	return "EconomyTM"
@@ -73,6 +76,7 @@ function EconomyTM:Init()
 	self.readings = 0 ---@type integer
 	self.wind = VFS.Include("common/wind_functions.lua").getAverageWind() ---@type number
 	self.tidal = Game.tidal or 0 ---@type number
+	self.blocked, self.blockedFrame = false, -1 ---@type boolean, integer of Blocked
 	self:EchoDebug("EconomyTM STOP")
 end
 
@@ -115,6 +119,37 @@ end
 function EconomyTM:EnergyShort() --the average level of the energy is under ENERGY_SHORT of the storage
 	local NOW = self.NOW.energy
 	return self.readings > 0 and NOW.level < ENERGY_SHORT * NOW.storage
+end
+
+--every spending but an urgent order stops (TacticTM:Stopped, the labs wait, the free builders help it): while an
+--urgent order of StrategyAM that a builder of ours may do (TacticTM:Urgent) is not started, or its building is not
+--funded: the metal stored and the income of FUND_SECONDS do not pay what is left of it. Once a frame; a line when it
+--changes
+function EconomyTM:Blocked()
+	local frame = spGetGameFrame()
+	if frame == self.blockedFrame then
+		return self.blocked
+	end
+	self.blockedFrame = frame
+	local tactictm = self.ai.tactictm
+	local key, unitID, defId = nil, nil, nil ---@type string?, integer?, integer?
+	if tactictm and tactictm.ORDER_JOBS then
+		key, unitID, defId = tactictm:Urgent()
+	end
+	local blocked = key ~= nil
+	if key and unitID then
+		local _, progress = spGetUnitIsBeingBuilt(unitID)
+		local UNIT = self.ai.armygm.DEFS[defId]
+		local left = (UNIT and UNIT.metalCost or 0) * (1 - (progress or 1))
+		local NOW = self.NOW.metal
+		blocked = NOW.level + NOW.income * FUND_SECONDS < left
+	end
+	if blocked ~= self.blocked then
+		local text = "[SGO economy] team=%d frame=%d blocked=%s order=%s started=%s"
+		Spring.Echo(string.format(text, self.teamId, frame, tostring(blocked), key or "-", tostring(unitID ~= nil)))
+	end
+	self.blocked = blocked
+	return blocked
 end
 
 function EconomyTM:Idle() --the builders of the team without a job
