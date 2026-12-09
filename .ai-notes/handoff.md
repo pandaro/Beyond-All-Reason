@@ -66,6 +66,90 @@ Riporta i tempi dei gestori nuovi (picco, somma).
 
 ## Risultati
 
+### T63c (agente locale, 9 dicembre 2026)
+
+Modello: **Opus 5.5** (impegno high).
+
+**Fatto** (8 commit + 1 di T63c.0 già spinto): `strategy_lanes.lua` (simmetria), `tactic_roles.lua` e `tactic_orders.lua` (nuovi), `tactic_tm.lua`, `tactic_t2.lua`, `economy_tm.lua`, `static_tm.lua`, `builders_tm.lua`, `labs_tm.lua`, `composition_tm.lua`, `behaviours.lua`; spec `tactic_roles_spec.lua` (12 prove) e `strategy_am_spec.lua`.
+
+**Scelte**:
+- **Simmetria**: `FACING_TOLERANCE` 1000. Con 300 su Isthmus vale solo il centro: l'errore della diagonale è 802, perché le immagini dei team 6/7 cadono su partenze non prese. Senza trasformazioni valide vince quella con l'errore minore.
+- **Profili**: pesi di partenza = generalist. front: army/attacco 1,3, difesa 1,2, lab:t2 2. air: lab:role 2, batch esercito 1,3, scout 1,2, difesa 0,8. eco: mex/energia/buildpower 1,2, fusion 1,3, lab:t2 3, costruttori 1,3, esercito 0,6. water = front + lab:role 2. Le flag si leggono solo quando cambia `StrategyAM:FlagsVersion(team)`: TacticTM non può ricevere eventi dall'ambito ally. Così il controllo costa un confronto per turno.
+- **Lab di ruolo**: `LAB_MIN` 30 per front/air/water; sotto la soglia, torri del ruolo (una ogni 10 punti di flag). Esercito diviso con `labRoleQuota`: metallo fatto per tipo di lab (dimezzato ogni 2700 frame) diviso la quota delle flag.
+- **Drastica**: non scatta alla prima lettura (`ROLE_SHARE` 100 parte già da 100). Resta l'ultimo lab che fa costruttori, altrimenti il team resterebbe senza.
+- **Urgente**: `EconomyTM:Blocked()` è vero finché l'edificio non è iniziato e poi finché `metallo + reddito·20 s < costo rimasto`. Mentre è vero: le opzioni non-esercito hanno punteggio 0, i lab aspettano, i costruttori liberi aiutano l'edificio. Chi sta già costruendo finisce il suo lavoro. Se nessun nostro costruttore lo sa fare, non blocca niente.
+- **Intrusion** = edificio con `seismicDistance > 0` (rivelatore sismico: trova chi si muove nascosto). L'antiaerea la eseguo solo con torri, non con unità dei lab. Gli sperimentali restano aperti.
+- **Regalo**: raggiungibilità con `MapGM:Reachable`, dal lab alla partenza dell'alleato e dalla partenza al mex: le stesse reti di mobilità dei costruttori, senza costo di path. Il trasferimento passa da `GameCMD.SHARE_UNIT` sul relay; `cmd_share_unit.lua` (synced) chiama `Spring.TransferUnit`. Se dopo 90 frame il costruttore è ancora nostro, lavora per noi.
+
+**Isthmus 4v4** (30 min, nessun vincitore, 0 errori SGO/loader). Simmetria: diagonale per entrambe le alleanze (centro 63/8391, diagonale 802/7707; x, z e antidiagonale oltre 3900).
+
+| team | lane | di fronte | flag |
+|---|---|---|---|
+| 0 SGO | terra 6796,6985→5485,5412 | 1 | front 100 |
+| 1 SGO | terra 5485,5412→6796,6985 | 0 | front 100 |
+| 2 SGO | **mare** 5317,5619→220,46 | 5 | eco 100 (front 20/eco 80 da 8,3 a 17,5 min) |
+| 3 SGO | **mare** 6917,6620→11960,12242 | 4 | eco 100 |
+| 4/5/6/7 BARb | mare | 3/2/5/4 | — |
+
+- **Lab**: role=front all'avvio per 0 e 1, di nuovo per 0 al minuto 13,9 (aveva perso il lab). Al minuto 30: team 0 nessuno, team 1 coralab, team 2 nessuno, team 3 coralab+corlab.
+- **Ordini**: chiusi con `Close`:
+  - defence:ground: team 0 a 9,5 e 14,0; team 2 a 9,9 e 13,9; team 1 a 10,6, 20,1, 27,1 e 28,0; team 3 a 22,3, 26,8 e 29,2;
+  - intrusion: team 1 a 23,3 (corsd);
+  - aperti: shield del team 1 (iniziato a 28,1), raid (fuori). antiair hold da 10 min.
+  - Nessun urgente in partita.
+- **Regali**: 2→4 (10,3), 2→6 (11,6), 0→4 (12,8), 1→3 (16,2), 1→5 (16,5), 1→7 (17,0).
+- **Drastiche**: 1, eco del team 2 a 17,5 min (reclaim=none: il lab era già perso).
+
+**Difetti trovati in partita e corretti dopo** (non rigiocato, per i token):
+- **Doppio regalo** al team 4: ora si salta chi ha già un'unità T2 (`CARD.level ≥ 2`).
+- **Ordine chiuso ripreso nello stesso frame** da un costruttore libero (un secondo corsd): ora `watchOrders` gira subito dopo `Close`.
+
+Spec per entrambi.
+
+**Stalli** (secondi di stallo metallo/energia nei 30 min) **e mex** (a 5/10/20/30 min). Riferimento = `HEAD` senza T63c, stessa partita:
+
+| team | T63c mex | T63c stallo M/E | rif. mex | rif. stallo M/E |
+|---|---|---|---|---|
+| 0 front | 5/7/8/0 | 41/149 | 5/2/3/1 | 45/170 |
+| 1 front | 6/7/10/9 | 233/222 | 3/4/6/9 | 89/140 |
+| 2 eco | 7/14/5/0 | 0/628 | 5/8/10/5 | 641/813 |
+| 3 eco | 5/10/11/19 | 419/195 | 8/13/11/14 | 0/449 |
+
+Con eco 100 l'espansione sale (team 2: 14 mex al minuto 10; team 3: 19 al minuto 30). Lo stallo di metallo del team 3 viene dalla spesa (quota eco 0,8 su molti cantieri), non dal reddito. Il team 2 (esercito 0,1) ha perso la base al minuto 20, sul lato attaccato. Le partite non sono deterministiche: un confronto solo.
+
+**Comet 1v1** (30 min):
+- simmetria nel centro (errore 22), generalist 100; front 20/generalist 80 dal minuto 14,8 (`enemyNoT2`);
+- lab T2 finito al minuto 18,1; nessun nucleo;
+- **persa contro BARb easy al minuto 24,4**, 0 errori;
+- non ho rifatto il riferimento T57c: da verificare se è una regressione.
+
+**DSD FFA** (1 min): generalist 100 per i 3 SGO, 0 errori. Scelta la diagonale (centro 36/4089, diagonale 725/2643), lane di terra.
+
+**Tempi** (Isthmus, 4 team, 30 min; somma / picco):
+
+| gestore | somma | picco |
+|---|---|---|
+| `RoleLab` | 51 ms | 2,0 ms (`ChooseLab`/`LabSite`, ogni 900 frame) |
+| `watchOrders` | 43 ms | 0,03 ms |
+| `Blocked` | 38 ms (183k chiamate) | 0,03 ms |
+| `INPUTS.orders` | 26 ms | — |
+| `watchRoles` | 9 ms | 0,06 ms |
+| `OrderWeight` | 8 ms | — |
+| `Urgent` | 7 ms | — |
+| `labRoleQuota` | 6 ms | — |
+| `watchGift` | 4 ms | — |
+
+**Controlli**:
+- `lx test` 3711 ok, 0 falliti, 1 pending, nei due ordini; `.emmyrc.json` ripristinato.
+- StyLua ok; `luacheck` 0/0 in 15 file; EmmyLua 0/0 nei file toccati.
+- `run_engine_tests.sh` `RESULT: ok`.
+- Sonde tolte.
+
+**Domande**:
+1. Su Isthmus le lane in mare toccano ai team eco (2, 3), quindi nessun water: i ruoli danno front/water solo al team più vicino. Water va al team con la lane in mare anche se è lontano?
+2. `FACING_TOLERANCE` 1000 sceglie la diagonale anche su DSD: il centro ha errore minore, ma il nemico più lontano. Va bene?
+3. Comet persa a 24,4: rifaccio il riferimento?
+
 ### T63b (agente locale, 9 dicembre 2026) — verificato dal coordinatore (domande: 1 lane con la simmetria globale e le diagonali, in T63c; 2 `ROLE_SHARE` 100 resta, la difesa la dà il profilo eco; 3 sì, `Close` in T63c)
 
 Modello: **Opus 5.5** (impegno high).
