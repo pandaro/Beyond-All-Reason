@@ -209,6 +209,10 @@ local function newDefs()
 			sightDistance = 300,
 			speed = 0,
 			techLevel = 1,
+			shieldRadius = 0,
+			seismicDistance = 0,
+			antiNuke = false,
+			isLRPC = false,
 		}
 		UNIT.DPS = { G = 0, A = 0, S = 0, W = 0 }
 		for field, value in pairs(FIELDS) do
@@ -357,8 +361,10 @@ local function newSpring(world)
 		GetUnitBuildFacing = function(unitID)
 			return world.units[unitID].facing or 0
 		end,
+		-- and its progress: world.units[unitID].progress
 		GetUnitIsBeingBuilt = function(unitID)
-			return world.units[unitID].beingBuilt == true
+			local unit = world.units[unitID]
+			return unit.beingBuilt == true, unit.progress
 		end,
 		GetUnitIsBuilding = function(unitID)
 			return world.units[unitID].building
