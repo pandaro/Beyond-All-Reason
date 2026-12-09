@@ -123,6 +123,9 @@ function StaticTM:initDefence()
 	self.air = nil ---@type string? what turns the least of the air on now: seen, income, unseen; nil if nothing
 	self.airFirst = nil ---@type integer? when it was first on
 	self.airFirstWhy = "-" ---@type string
+	self.airOrder = nil ---@type string? the antiair that the orders of TacticTM ask: more, hold or nil (SetAir)
+	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
+	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
 	self.bestChoke = 0 ---@type number
 	--for the hold of the army (AttackTM:HoldPoint): the middle of the base and the points looked at with a tower of ours
 	--on the ground (x, z, threat seen, position on the frontier), used again
@@ -279,6 +282,7 @@ function StaticTM:lookDefence()
 		return
 	end
 	self.hasTarget, self.need, self.TARGET.score, self.BARE.score = false, 0, 0, 0
+	self.LAYER_BEST.G.score, self.LAYER_BEST.A.score = 0, 0
 	self.ZONE_TARGET.score, self.ZONE_TARGET.zone = 0, self.ai.tactictm.nextZone or 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	self.baseX, self.baseZ, self.heldCount = baseX, baseZ, 0
@@ -321,12 +325,42 @@ function StaticTM:lookDefence()
 end
 
 --the least threat of the air: with planes seen the threat of the air seen now, at least AIR_SEEN_LEAST of the raider;
---AIR_LEAST of it for the income of the enemy; 0 else
+--AIR_LEAST of it for the income of the enemy; 0 else. An order of antiair (more) makes it at least AIR_LEAST of the
+--raider, hold at most that
 function StaticTM:airLeast(raider)
+	local least = 0 ---@type number
 	if self.air == "seen" then
-		return math.max(AIR_SEEN_LEAST * raider, self.ai.enemyam:AirMetal())
+		least = math.max(AIR_SEEN_LEAST * raider, self.ai.enemyam:AirMetal())
+	elseif self.air then
+		least = AIR_LEAST * raider
 	end
-	return self.air and AIR_LEAST * raider or 0
+	if self.airOrder == "more" then
+		least = math.max(least, AIR_LEAST * raider)
+	elseif self.airOrder == "hold" then
+		least = math.min(least, AIR_LEAST * raider)
+	end
+	return least
+end
+
+function StaticTM:SetAir(state) --the antiair that the orders of TacticTM ask: more, hold or nil
+	self.airOrder, self.dirty = state, true
+end
+
+--where the building of an order goes (TacticTM:OrderJob): x, z and the role of the cell of BuildingsTM. A tower of the
+--ground or of the air at the point of its layer with the best score at the last look (outpost), else in the base; a
+--naval tower where the order says (the attack came from there), else in the base; the rest in the base (mix). nil
+--without a base
+function StaticTM:OrderPlace(what, x, z)
+	self:lookDefence()
+	local layer = what == "antiair" and "A" or what == "ground" and "G" or nil
+	local BEST = layer and self.LAYER_BEST[layer]
+	if BEST and BEST.score > 0 then
+		return BEST.x, BEST.z, "outpost"
+	elseif what == "naval" and x then
+		return x, z, "outpost"
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	return baseX, baseZ, "mix"
 end
 
 function StaticTM:towerRange(BUILDER, layer) --of the tower that the builder makes for the layer, 0 if none
@@ -462,6 +496,10 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 				end
 			end
 			C.score, C.spots, C.second = score, spots, self:Covered(OTHER_LAYER[layer], x, z)
+			local BEST = self.LAYER_BEST[layer]
+			if score > BEST.score then
+				BEST.x, BEST.z, BEST.score = x, z, score
+			end
 			if score > self.TARGET.score then
 				self:keepTarget(self.TARGET, kind, POINT, x, z, i, layer, seen)
 				self.hasTarget = true
