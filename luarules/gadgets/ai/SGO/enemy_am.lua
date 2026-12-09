@@ -591,7 +591,8 @@ function EnemyAM:zoneOf(x, z) --of ZonesGM, of its cell on an obstacle; 0 if non
 	return zone
 end
 
-function EnemyAM:addEco(TRACK, metal) --to the zone of the building: an event for a new concentration or one grown
+--to the zone of the building: an event for a new concentration or one grown, after the list of them is made again
+function EnemyAM:addEco(TRACK, metal)
 	TRACK.zone = TRACK.zone or self:zoneOf(TRACK.x, TRACK.z)
 	if TRACK.zone == 0 then
 		return
@@ -606,6 +607,7 @@ function EnemyAM:addEco(TRACK, metal) --to the zone of the building: an event fo
 	else
 		ECO.sumX, ECO.sumZ = 0, 0
 	end
+	self:listClusters()
 	if ECO.metal < ECO_CLUSTER_METAL then
 		ECO.told = 0
 	elseif ECO.told == 0 or ECO.metal >= ECO.told * ECO_CLUSTER_GROWTH then
@@ -617,7 +619,6 @@ function EnemyAM:addEco(TRACK, metal) --to the zone of the building: an event fo
 			{ zone = ECO.zone, metal = ECO.metal, x = ECO.x, z = ECO.z, state = state }
 		)
 	end
-	self:listClusters()
 end
 
 function EnemyAM:listClusters()

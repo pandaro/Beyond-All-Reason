@@ -721,6 +721,14 @@ describe("SGO EnemyAM", function()
 					return 7
 				end,
 			}
+			local HEARD = {} -- what StrategyAM finds in EcoClusters when it hears the event
+			world.ally.strategyam = {
+				PlayerEvent = function(_, module, EVENT)
+					if EVENT.kind == "ecoCluster" then
+						HEARD[#HEARD + 1] = #module:EcoClusters()
+					end
+				end,
+			}
 			for unitID = 10, 13 do
 				seen(unitID, "mex", LAND) -- 50 metal each
 			end
@@ -739,6 +747,7 @@ describe("SGO EnemyAM", function()
 				end
 			end
 			assert.same({ "new 3500", "grown 6800" }, told)
+			assert.same({ 1, 1 }, HEARD)
 
 			for unitID = 20, 22 do
 				enemyam:UnitDead(world:engineUnit(unitID))
