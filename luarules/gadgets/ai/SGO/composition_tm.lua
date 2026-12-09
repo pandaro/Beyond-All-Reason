@@ -6,6 +6,8 @@
 --chooses the tower that a builder makes for the defence of a point (ChooseTower): the best one, not drawn
 CompositionTM = class(Module)
 
+shard_include("toolbox")
+
 --TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
 --the ground over the one of the towers seen; reach the part of the targets that the unit reaches from the lab; returns
@@ -85,6 +87,7 @@ function CompositionTM:Init()
 	self.TOWERS = {}
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
+	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
 	self:EchoDebug("CompositionTM STOP")
 end
 
@@ -112,12 +115,16 @@ function CompositionTM:Choose(rec, purpose)
 	if stand then
 		return self:cheapest(CANDIDATES), 1
 	end
+	local air = purpose == "army" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS)
+	if air then
+		CANDIDATES = self:fighters(rec.UNIT.defId, CANDIDATES)
+	end
 	local start = STATS and Spring.GetTimerMicros() or 0 ---@type any
 	local labX, _, labZ = spGetUnitPosition(rec.id)
 	if not labX then
 		return nil
 	end
-	self:look(labX, labZ)
+	self:look(labX, labZ, air)
 	self:score(CANDIDATES, CONSIDER)
 	local RECORD = self:draw(TOP)
 	if not RECORD then
@@ -137,6 +144,24 @@ function CompositionTM:Choose(rec, purpose)
 		)
 	end
 	return RECORD.UNIT.defId, count
+end
+
+--the army of a lab of planes is mostly fighters (the user, T63c): the planes of its army that shoot planes more than the
+--ground; all of its army if none. Once a lab
+function CompositionTM:fighters(labDefId, CANDIDATES)
+	local LIST = self.FIGHTERS[labDefId]
+	if not LIST then
+		LIST = {}
+		for _, defId in ipairs(CANDIDATES) do
+			local UNIT = self.ai.armygm.DEFS[defId] ---@type table
+			if UNIT.mtype == "air" and UNIT.DPS.A > 0 and UNIT.DPS.A >= UNIT.DPS.G then
+				LIST[#LIST + 1] = defId
+			end
+		end
+		LIST = #LIST > 0 and LIST or CANDIDATES
+		self.FIGHTERS[labDefId] = LIST
+	end
+	return LIST
 end
 
 function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID
@@ -198,11 +223,16 @@ end
 
 -- what the enemy is
 
---the part of the mobile enemies in every layer, the towers seen, and the targets: the enemies and the buildings seen and
---the points of ControlAM contested; the starts of the enemies if nothing is seen
-function CompositionTM:look(labX, labZ)
+--the part of the mobile enemies in every layer (all in the air for the fighters of a lab of planes, air), the towers
+--seen, and the targets: the enemies and the buildings seen and the points of ControlAM contested; the starts of the
+--enemies if nothing is seen
+function CompositionTM:look(labX, labZ, air)
 	self.labX, self.labZ = labX, labZ
 	self:weigh()
+	if air then
+		local WEIGHTS = self.WEIGHTS
+		WEIGHTS.G, WEIGHTS.A, WEIGHTS.S = 0, 1, 0
+	end
 	self:towers()
 	self.targetCount = 0
 	for _, kind in ipairs({ "G", "S", "STATIC" }) do
