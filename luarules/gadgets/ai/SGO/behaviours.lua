@@ -7,7 +7,8 @@ shard_include("toolbox")
 
 -- the behaviours of a unit, by unit name: BuildersB on the commanders of every side and on the builders of the labs that
 -- they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB on their nano turrets. The
--- same on the advanced labs that those builders build but the ones of planes, and on their builders
+-- same on the advanced labs that those builders build but the ones of planes, and on their builders. LabsB on the labs
+-- of planes of level 1 too, for the role of the air
 local BEHAVIOURS = {} ---@type table<string, table[]>
 
 local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of level 2 or more if advanced, and their builders
@@ -26,12 +27,25 @@ local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of lev
 	end
 end
 
+--the labs of planes of level 1 that BUILDER builds: LabsB, for the role of the air (TacticTM:RoleLab); their builders
+--have none, the lab makes only army and scouts
+local function addAirLabs(BUILDER)
+	for _, name in ipairs(BUILDER and BUILDER.BUILDS or {}) do
+		local LAB = ai.armygm.UNITS[name]
+		if LAB and LAB.isFactory and (LAB.techLevel or 1) < 2 and Toolbox.MakesAir(LAB, ai.armygm.UNITS) then
+			BEHAVIOURS[name] = { LabsB }
+		end
+	end
+end
+
 for _, FACTION in pairs(FactionLists) do
 	BEHAVIOURS[FACTION.commander] = { BuildersB }
 	BEHAVIOURS[FACTION.builder] = { BuildersB }
 	BEHAVIOURS[FACTION.lab] = { LabsB }
 	BEHAVIOURS[FACTION.nano] = { NanosB }
 	addLabs(ai.armygm.UNITS[FACTION.commander], false)
+	addAirLabs(ai.armygm.UNITS[FACTION.commander])
+	addAirLabs(ai.armygm.UNITS[FACTION.builder])
 end
 
 --AttackB on the mobile units that fight: the scouts and the army of LotsGM

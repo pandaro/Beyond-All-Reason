@@ -181,6 +181,9 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 	builder.ready = true
 	self:release(builder)
 	local advanced = TacticTM.IsAdvanced(builder.UNIT)
+	if built and advanced and tactictm:GiftOut(builder) then
+		return
+	end
 	local event = built and not builder.isCommander and not advanced and tactictm:BuilderOut(builder)
 	if built and advanced then
 		tactictm:T2BuilderOut(builder)
@@ -324,10 +327,13 @@ function BuildersTM:release(builder)
 	end
 end
 
---the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. With
+--the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. While
+--an urgent order stops the spending (EconomyTM:Blocked), it helps the building of the order, or takes the order. With
 --nothing, it waits: written once, and the turns look for a job again
 function BuildersTM:assign(builder)
-	if self.FACTION and (self:openingJob(builder, nil) or self:roleJob(builder)) then
+	if self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
+		return
+	elseif self.FACTION and (self:openingJob(builder, nil) or self:roleJob(builder)) then
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
 		return
@@ -387,6 +393,19 @@ function BuildersTM:advancedJob(builder)
 		return true
 	end
 	return self:intentJob(builder, false)
+end
+
+--the builder helps the building of the urgent order (TacticTM:Urgent) once it is started, if it reaches it
+function BuildersTM:tryUrgent(builder)
+	local _, unitID = self.ai.tactictm:Urgent()
+	local x, _, z = spGetUnitPosition(builder.id)
+	local targetX, _, targetZ = spGetUnitPosition(unitID or 0)
+	if not unitID or not x or not targetX or not self:mayHelp(builder, x, z, targetX, targetZ) then
+		return false
+	end
+	builder:Assist(unitID, false)
+	builder.need = "urgent"
+	return true
 end
 
 --the T1 lab that TacticTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
@@ -654,6 +673,10 @@ function BuildersTM:tryIntent(builder, INTENT)
 		return self:tryDefence(builder, INTENT)
 	elseif job == "lab" then
 		return self:tryNewLab(builder, INTENT)
+	elseif job == "rolelab" then
+		return self:tryRoleLab(builder, INTENT)
+	elseif job == "order" then
+		return self:tryOrder(builder)
 	elseif job == "t2lab" then
 		return self:tryT2Lab(builder, INTENT)
 	elseif job == "mex2" then
@@ -683,6 +706,43 @@ function BuildersTM:tryNewLab(builder, INTENT)
 		return false
 	end
 	builder:Build("lab", key, defID, x, z)
+	return true
+end
+
+--the lab of a role of TacticTM (RoleLab: of planes, a shipyard, of the land), while fewer than pending are under way
+function BuildersTM:tryRoleLab(builder, INTENT)
+	local defID = self.ai.tactictm:RoleLab()
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	local key, x, z = self.ai.buildingstm:Place("lab", defID, builder.id, builder.UNIT)
+	if not key then
+		return false
+	end
+	builder:Build("lab", key, defID, x, z)
+	return true
+end
+
+--the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where StaticTM says, if
+--the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed)
+function BuildersTM:tryOrder(builder)
+	local tactictm = self.ai.tactictm
+	local JOB, defID, x, z, role = tactictm:OrderJob(builder)
+	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	if not JOB or not builderX or not self:builds(builder, defID) then
+		return false
+	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
+		return false
+	elseif builder.isCommander and not self:CommanderMay(x, z) then
+		return false
+	end
+	local key, placeX, placeZ = self.ai.buildingstm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
+	if not key then
+		tactictm:OrderFailed(JOB)
+		return false
+	end
+	builder:Build("order", key, defID, placeX, placeZ)
+	tactictm:OrderTaken(JOB, builder, defID)
 	return true
 end
 

@@ -51,6 +51,7 @@ function BuildersB:Clear() --no job
 	self.buildingID = nil ---@type integer? the building it made, or helps
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
+	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
 	self.waiting = false
 end
 
