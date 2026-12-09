@@ -39,6 +39,27 @@ Commit solo di `handoff.md` e `sgo-unita.md` («Handoff: T66 results», «SGO no
 
 ## Risultati
 
+### T66 (agente locale, 9 dicembre 2026)
+
+Modello: **Sonnet 5.5** (impegno medium).
+
+**Il merge non ha rotto niente.**
+- `lx test`: 4186 ok, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato. `run_engine_tests.sh`: `RESULT: ok`.
+- **Unità** (`ArmyGM` su `175986b4` e `4b493672`, Legion e `forceallunits` accesi, 1076 → 1049 senza le `_scav`): nessuna riga comune cambia. Il ruolo non esiste più (`army_lists.lua` tolta in `8dcd2cb9`), quindi confronto senza ruolo.
+  - Tolte 24: `{arm,cor}ha{ap,apuw,ca,ck,cs,cv,lab,sy,vp}`, `legha{ap,ca,ck,cv,lab,vp}`; `scavengerbossv4_{veryeasy…veryhard}` diventano una sola `scavengerbossv4` (amp, X, T1, attack).
+  - **Aggiunte, non tolte** come dice il compito: `scavengerbossv5` (amp, X, T4, attack) e `vision_grant` (veh, G, T1, object).
+  - Nomi di `faction_lists.lua` (51) e `army_exceptions.lua` (4): esistono tutti. `eco_lists.lua` non contiene nomi di unità.
+- **FFA a 8 su DSD, 30 minuti**: 0 errori di SGO e del loader (le righe «Error» sono di engine, widget e defs in headless).
+
+| squadra | a zero unità (min) | lab T2 |
+|---|---|---|
+| 0 SGO (Cortex) | 15 | `coralab`, scelto 8,3, iniziato 9,0, finito entro il 10 |
+| 2 SGO (Legion) | 14 | nessuno |
+| 3 SGO (Armada) | 14 | nessuno |
+
+- Vive al 30: STAI 4, BARb 5, 6, 7 (STAI 1 cade al 22).
+- Confronto: le SGO cadono fra il 13 e il 15, contro 4,8–7,7 di T62 e 11–16 della regola della metà (T61b).
+
 ### T65 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (a campione: indice e canali corretti; i `.backup` di `BarrierTM` da togliere prima della PR)
 
 Modello: **Sonnet 5.5** (impegno medium).
