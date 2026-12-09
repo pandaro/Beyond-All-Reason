@@ -468,7 +468,7 @@ function MapGM:readSlopes(z, SLOPES, TYPES)
 			local x = qx * SQUARE + SLOPE_SQUARE / 2
 			slope = select(4, getNormal(x, z))
 			if TYPES then
-				terrainType = select(3, getInfo(x, z))
+				terrainType = getInfo(x, z) --the first value: the engine drops ix, iz (its doc lists them)
 			end
 		end
 		SLOPES[qx] = slope
@@ -1065,7 +1065,7 @@ function MapGM:squarePasses(CLASS, qx, qz) --the rule on the square qx, qz (from
 	local _, _, _, slope = Spring.GetGroundNormal(slopeX, slopeZ)
 	local terrainType = nil
 	if CLASS.STOPS then
-		terrainType = select(3, Spring.GetGroundInfo(slopeX, slopeZ))
+		terrainType = Spring.GetGroundInfo(slopeX, slopeZ) --the first value, the index
 	end
 	return passes(CLASS, height, slope, terrainType)
 end

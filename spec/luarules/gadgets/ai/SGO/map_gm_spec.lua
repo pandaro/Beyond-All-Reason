@@ -137,7 +137,8 @@ local function newSpring(world, recorded)
 		end,
 		GetGroundInfo = function(x, z)
 			recorded.infoCalls = recorded.infoCalls + 1
-			return math.floor(x / 16), math.floor(z / 16), world.terrain(x, z)
+			--as the engine: the index first, then name, metal...; its doc wrongly lists ix, iz before
+			return world.terrain(x, z), "type", 0
 		end,
 		GetTerrainTypeData = function(terrainType)
 			assert.is_true(terrainType >= 0 and terrainType <= 255)
