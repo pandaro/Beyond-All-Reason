@@ -19,10 +19,17 @@ local NUCLEUS_FUSIONS = 1 --fusions in the A cells of a nucleus before its nano 
 local STEP_NONE, STEP_FUSION, STEP_NANO, STEP_CONVERTER, STEP_FULL = 0, 1, 2, 3, 4
 local RECLAIM_LEVEL = 0.05 --part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
 local RECLAIM_MINUTES = 1
+local GIFT_GRACE = 90 --frames for a builder given to an ally to leave the team: later the gift failed, and it is ours
+--the command of BAR that gives a unit to an ally (cmd_share_unit.lua: Spring.TransferUnit in the synced code)
+local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetTeamInfo = Spring.GetTeamInfo
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetTeamUnits = Spring.GetTeamUnits
+local spGetUnitDefID = Spring.GetUnitDefID
 
 local INPUTS = TacticTM.INPUTS
 local NONE = {} ---@type table[]
@@ -48,6 +55,8 @@ end
 ---@field NUCLEI table[] the advanced nuclei of EcoAM opened, in order
 ---@field FULL table<table, boolean?> nucleus -> its line "full" is written
 ---@field CURRENT table? the first of NUCLEI not full, at the last refresh
+---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
+---GIVEN (team -> unit ID), unitID and frame of the last one given, until it leaves
 
 function TacticTM:initT2()
 	---@type SgoT2
@@ -63,6 +72,7 @@ function TacticTM:initT2()
 		NUCLEI = {},
 		FULL = {},
 		CURRENT = nil,
+		GIFT = { TEAMS = nil, asked = 0, GIVEN = {}, unitID = nil, frame = 0 },
 	}
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
 end
@@ -148,7 +158,7 @@ function TacticTM:convertedWith(kind)
 	end
 	local turned = ADDED.energyConv or 0
 	for _, other in ipairs({ "converter", "aconverter" }) do
-		local defId = DEFS[other]
+		local defId = DEFS[other] ---@type integer?
 		if defId then
 			turned = turned + buildingstm:CountOf(defId) * (self.ai.armygm.DEFS[defId].energyConv or 0)
 		end
@@ -234,6 +244,10 @@ function TacticTM:T2Batch(rec, executor)
 		return nil
 	end
 	T2.LAB = T2.LAB or rec
+	local GIFT = T2.LAB == rec and self:giftBatch(rec, executor)
+	if GIFT then
+		return GIFT
+	end
 	local QUEUE = Openings.T2_LAB_QUEUE
 	while T2.LAB == rec and T2.batch < #QUEUE do
 		local BATCH = QUEUE[T2.batch + 1] --[[@as table]]
@@ -289,9 +303,14 @@ function TacticTM:T2LabTaken(builder, defId, INTENT)
 	)
 end
 
---the unit ID of a T1 lab of ours to reclaim: the metal is short (RECLAIM_LEVEL, now and over RECLAIM_MINUTES) while an
---advanced lab of ours makes something; of the ready ones, the lowest ID. nil if none
+--the unit ID of a lab of ours to reclaim: one of a drastic action (DrasticLab) first; else a T1 lab while the metal is
+--short (RECLAIM_LEVEL, now and over RECLAIM_MINUTES) and an advanced lab of ours makes something, of the ready ones the
+--lowest ID. nil if none
 function TacticTM:LabToReclaim()
+	local drastic = self:DrasticLab()
+	if drastic then
+		return drastic
+	end
 	self:refresh(false)
 	if self.VALUES.metalLevel >= RECLAIM_LEVEL then
 		return nil
@@ -316,6 +335,113 @@ function TacticTM:ReclaimStarted(builder, labId) --a builder goes to reclaim the
 		self.T2.reclaimId = labId
 		local text = "lab=%d builder=%d metal_level=%.2f"
 		self:t2Line("reclaim", string.format(text, labId, builder.id, self.VALUES.metalLevel))
+	end
+end
+
+-- the gifts: as soon as our advanced lab is finished, before our own advanced extractors, it makes an advanced builder
+-- for every ally (of SGO, BARb or human) without level 2 that has an extractor the builder reaches from its start;
+-- each is given to its ally as it comes out (GiftOut), once an ally
+
+local GIFT_BATCH = { type = "builder", size = 1 }
+
+--the ally has level 2 (AlliesAM): a lab of level 2 or more, known and alive, or a unit of level 2 ever seen, as the
+--builder that another team of ours gave it
+function TacticTM:hasAdvanced(team)
+	local CARD = self.ai.alliesam:Player(team)
+	if CARD and CARD.level >= 2 then
+		return true
+	end
+	for _, LAB in pairs(CARD and CARD.LABS or NONE) do
+		if LAB.level >= 2 and LAB.alive > 0 then
+			return true
+		end
+	end
+	return false
+end
+
+--an extractor of the team that a unit of mtype reaches from its start, and the start from x, z (MapGM:Reachable: the
+--networks of the mobility of the map, the same that the builders use, without a path)
+function TacticTM:reachesExtractor(team, mtype, x, z)
+	local startX, _, startZ = spGetTeamStartPosition(team)
+	local DEFS = self.ai.armygm.DEFS
+	if not startX or startX < 0 or not self.ai.mapgm:Reachable(mtype, x, z, startX, startZ) then
+		return false
+	end
+	for _, unitID in ipairs(spGetTeamUnits(team) or NONE) do
+		local UNIT = DEFS[spGetUnitDefID(unitID) or 0]
+		if UNIT and (UNIT.extractsMetal or 0) > 0 then
+			local mexX, _, mexZ = spGetUnitPosition(unitID)
+			if mexX and self.ai.mapgm:Reachable(mtype, startX, startZ, mexX, mexZ) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the allies that want an advanced builder, once: alive, without level 2, with an extractor that the builder of
+--the lab reaches. The line "[SGO t2] ... event=gift plan teams=0,4"
+function TacticTM:giftPlan(rec)
+	local GIFT = self.T2.GIFT
+	GIFT.TEAMS = {}
+	local BUILDERS = self.ai.lotsgm:Candidates(rec.UNIT.defId, "builder")
+	local BUILDER = BUILDERS and BUILDERS[1] and self.ai.armygm.DEFS[BUILDERS[1]] ---@type table?
+	local mtype, x, _, z = BUILDER and BUILDER.mtype, spGetUnitPosition(rec.id)
+	for _, team in ipairs(mtype and x and CMD_SHARE_UNIT and self.ai.alliesam.TEAMS or NONE) do
+		local _, _, dead = spGetTeamInfo(team, false)
+		local wants = team ~= self.teamId and not dead and not self:hasAdvanced(team)
+		if wants and self:reachesExtractor(team, mtype, x, z) then
+			GIFT.TEAMS[#GIFT.TEAMS + 1] = team
+		end
+	end
+	self:t2Line("gift", "plan teams=" .. (#GIFT.TEAMS > 0 and table.concat(GIFT.TEAMS, ",") or "none"))
+end
+
+--a batch of one advanced builder for an ally, while fewer were asked than the allies of the plan; nil else
+function TacticTM:giftBatch(rec, executor)
+	local GIFT = self.T2.GIFT
+	if not GIFT.TEAMS then
+		self:giftPlan(rec)
+	end
+	if GIFT.asked < #GIFT.TEAMS and executor:Accept(GIFT_BATCH, rec) then
+		GIFT.asked = GIFT.asked + 1
+		self:t2Line("batch", string.format("lab=%d batch=builderx1 gift=%d", rec.id, GIFT.asked))
+		return GIFT_BATCH
+	end
+end
+
+--an advanced builder is out (BuildersTM:Ready): true if it is given to the first ally of the plan that has had none and
+--still has no level 2 (an ally that made its own, or had a builder of another team of ours, is left out); the line "[SGO tactic] gift armack 1234 -> team 4"
+function TacticTM:GiftOut(builder)
+	local GIFT = self.T2.GIFT
+	for _, team in ipairs(GIFT.TEAMS or NONE) do
+		if not GIFT.GIVEN[team] then
+			local _, _, dead = spGetTeamInfo(team, false)
+			GIFT.GIVEN[team] = builder.id
+			if not dead and not self:hasAdvanced(team) then
+				self.game:GiveOrder(builder.id, CMD_SHARE_UNIT, { team }, 0, "1-1")
+				GIFT.unitID, GIFT.frame = builder.id, spGetGameFrame()
+				self:roleLine("gift", string.format("%s %d -> team %d", builder.UNIT.name, builder.id, team))
+				return true
+			end
+			self:t2Line("gift", string.format("skip team=%d", team))
+		end
+	end
+	return false
+end
+
+--in the turn: a builder given that is still ours after GIFT_GRACE was not taken: it works for us
+function TacticTM:watchGift()
+	local GIFT = self.T2.GIFT
+	if not GIFT.unitID or spGetGameFrame() - GIFT.frame <= GIFT_GRACE then
+		return
+	end
+	local builder = self.ai.builderstm.BUILDERS[GIFT.unitID] ---@type table?
+	GIFT.unitID = nil
+	if builder then
+		self:t2Line("gift", string.format("failed unit=%d", builder.id))
+		self:T2BuilderOut(builder)
+		self.ai.builderstm:Ready(builder)
 	end
 end
 
