@@ -88,10 +88,14 @@ function StrategyAM:teams()
 	for _, LIST in ipairs({ self.ALLY_LIST, self.ENEMY_LIST }) do
 		for _, team in ipairs(LIST) do
 			local x, _, z = spGetTeamStartPosition(team)
-			local ally = select(6, spGetTeamInfo(team, false))
+			local ally = LIST == self.ALLY_LIST and self.ai.allyId or self:allyOf(team)
 			self.STARTS[team] = x and x >= 0 and { team = team, ally = ally, x = x, z = z } or nil
 		end
 	end
+end
+
+function StrategyAM:allyOf(team) --the alliance of an enemy team; -1 for all of them where the engine does not say
+	return spGetTeamInfo and select(6, spGetTeamInfo(team, false)) or -1
 end
 
 function StrategyAM:alive(team)
@@ -143,12 +147,13 @@ function StrategyAM:symmetry()
 			STARTS[#STARTS + 1] = self.STARTS[team]
 		end
 	end
-	local LIST
-	self.SYMMETRY, LIST = StrategyLanes.Symmetry(STARTS, grid.elmoMapSizeX, grid.elmoMapSizeZ)
+	local width, height = grid.elmoMapSizeX, grid.elmoMapSizeZ ---@type number, number
+	local CHOSEN, LIST = StrategyLanes.Symmetry(STARTS, width, height)
+	self.SYMMETRY = CHOSEN
 	local PARTS = {}
 	for n, TRANSFORM in ipairs(LIST) do
-		local mean = TRANSFORM.error < math.huge and TRANSFORM.error or -1
-		local ahead = TRANSFORM.ahead < math.huge and TRANSFORM.ahead or -1
+		local mean, ahead = TRANSFORM.error or math.huge, TRANSFORM.ahead or math.huge
+		mean, ahead = mean < math.huge and mean or -1, ahead < math.huge and ahead or -1
 		PARTS[n] = string.format("%s=%d/%d", TRANSFORM.name, mean, ahead)
 	end
 	local chosen = self.SYMMETRY and self.SYMMETRY.name or "none"

@@ -17,10 +17,17 @@ local FACING_TOLERANCE = 1000
 StrategyLanes.LANE_MAX = LANE_MAX
 StrategyLanes.FACING_TOLERANCE = FACING_TOLERANCE
 
+---@class SgoTransform
+---@field name string centre, x, z, diagonal or antidiagonal
+---@field image fun(x: number, z: number): number, number
+---@field error number? of Symmetry: the mean distance from the image of a start to the closest start of another alliance
+---@field ahead number? of Symmetry: the mean distance from a start to that start
+
 --the transformations of a map of width by height that may be its symmetry: about the centre, about the axis across x (x
 --mirrored), about the axis across z, and on a square map about the diagonal x = z and the other one x + z = width.
---Each: { name, image = fun(x, z): x, z }
+---@return SgoTransform[]
 function StrategyLanes.Transforms(width, height)
+	---@type SgoTransform[]
 	local LIST = {
 		{
 			name = "centre",
@@ -80,6 +87,11 @@ end
 --FACING_TOLERANCE, the one with the shortest ahead: the enemy straight in front; with none, the one of the least error.
 --The chosen one (name, image, error, ahead), and all of them with their numbers, in the order of Transforms; nil without
 --two alliances
+---@param STARTS table[]
+---@param width number
+---@param height number
+---@return SgoTransform? chosen
+---@return SgoTransform[] LIST
 function StrategyLanes.Symmetry(STARTS, width, height)
 	local LIST = StrategyLanes.Transforms(width, height)
 	local anyValid = false
@@ -97,12 +109,14 @@ function StrategyLanes.Symmetry(STARTS, width, height)
 		TRANSFORM.ahead = count > 0 and ahead / count or math.huge
 		anyValid = anyValid or TRANSFORM.error <= FACING_TOLERANCE
 	end
-	local chosen = nil ---@type table?
+	local chosen = nil ---@type SgoTransform?
+	local least = math.huge
 	for _, TRANSFORM in ipairs(LIST) do
-		if anyValid and TRANSFORM.error <= FACING_TOLERANCE then
-			chosen = (not chosen or TRANSFORM.ahead < chosen.ahead) and TRANSFORM or chosen
-		elseif not anyValid and TRANSFORM.error < math.huge then
-			chosen = (not chosen or TRANSFORM.error < chosen.error) and TRANSFORM or chosen
+		local mean, ahead = TRANSFORM.error or math.huge, TRANSFORM.ahead or math.huge
+		if anyValid and mean <= FACING_TOLERANCE then
+			chosen, least = ahead < least and TRANSFORM or chosen, math.min(least, ahead)
+		elseif not anyValid and mean < least then
+			chosen, least = TRANSFORM, mean
 		end
 	end
 	return chosen, LIST
