@@ -58,7 +58,7 @@ Fatti e verificati: T52 aperture, T53 composizione dai dati, T54 difesa (quote, 
 Ordine (aggiornato l'8 dicembre 2026 notte, utente: «finirei 57b, 57c, poi facciamo lo strategy»; lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx):
 1. ~~T57b~~ fatto (il T2 in partita non parte).
 2. ~~T57c~~ fatto (T2 e nucleo ADVANCED; eco da rivedere).
-3. **`StrategyAM`**: ~~T63a~~ fatto `EnemyAM` + `AlliesAM` sanno e mandano eventi; **T63b** `StrategyAM` (flag dei ruoli, lane, reazioni urgenti, grandi progetti); **T63c** `TacticTM` legge le flag.
+3. **`StrategyAM`**: ~~T63a~~ fatto `EnemyAM` + `AlliesAM` sanno e mandano eventi; **T63b** (in corso, opus alto) `StrategyAM` (flag dei ruoli, lane, reazioni urgenti, grandi progetti); **T63c** `TacticTM` legge le flag.
 4. **Combattimento**: `AttackTM` a più gruppi, tattica delle unità.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027; prima il framework, poi l'AI, da decidere se SGO o STAI); poi ruolo aria e acqua, taratura.
 

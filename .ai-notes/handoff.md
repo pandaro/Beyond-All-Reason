@@ -21,34 +21,50 @@
 
 ## Compito attuale
 
-### T63a — `EnemyAM` e `AlliesAM`: cosa sa l'alleanza dei giocatori, ed eventi (Opus 5.5, impegno medium)
+### T63b — `StrategyAM`: flag dei ruoli, lane, reazioni, grandi progetti (Opus 5.5, impegno high)
 
-*Perché medium*: estende due moduli che ci sono già (`enemy_am.lua` con los e radar, `allies_am.lua` con il conto per team), più `DamageAM`; nessuna decisione, solo sapere. Le decisioni (ruoli, reazioni) sono di T63b, non qui.
+*Perché high*: modulo nuovo, il primo che decide dalle schede e dagli eventi di T63a per tutta l'alleanza; geometria delle lane e tabella delle reazioni da costruire. Le scelte di fondo sono decise qui sotto; dove il compito lascia una scelta, motivala nei risultati.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Tutto a eventi** (los, radar, unità create, finite, morte, danneggiate): **niente timer nuovi**. **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Tutto a eventi** (gli eventi di `EnemyAM` e `AlliesAM`, `UnitCreated`/`UnitDead` dei nostri, l'avvio): **niente timer**. Calcoli pesanti solo all'avvio (lane: entro i 10 s dell'init). **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
 
-**Perché**: `StrategyAM` (T63b) decide ruoli e reazioni da **eventi**: ogni informazione nuova sui giocatori. Decisioni dell'utente in `coordinatore.md` §5 (righe `StrategyAM` dell'8 e 9 dicembre): le informazioni nemiche stanno in `EnemyAM`, le alleate in `AlliesAM`; `StrategyAM` legge tutto (niente `EventAM` separato).
+**Decisioni dell'utente**: `coordinatore.md` §5, righe `StrategyAM` dell'8 e 9 dicembre, «Flag dei ruoli» e «T63a, risposte dell'utente». Da leggere prima di cominciare.
 
-**A. Scheda per giocatore** (una per team, nemico in `EnemyAM`, alleato in `AlliesAM`, compresi i team di SGO; i nemici solo da ciò che si è visto, gli alleati esatti):
-1. **lab**: tipo (bot, veicoli, hover, aereo, navale, anfibio…) e livello (T1, T2, T3), iniziato o finito. Per i nemici anche i **lab dedotti**: un'unità vista dice che il lab che la fa c'è (dai `buildOptions` dei lab: scrivi come lo ricavi).
-2. **livello** massimo visto; **classi** viste: T2, T3, mine, invisibili (cloak), stealth, aerei armati, bomber, navi, sottomarini.
-3. **grandi progetti** visti o piazzati: missile nucleare, antinuke, torri a lungo raggio e molto costose (sopra `BIG_PROJECT_METAL`, parametro), T3 sperimentali. Scrivi come li riconosci dai `UnitDefs` (campi, non nomi), motivando.
-4. **eco**: fusion, fusion avanzate, convertitori avanzati, mex T2; **energia prodotta** (alleati esatta; nemici stimata dagli edifici visti e vivi) e **scaglione relativo** = energia / media degli altri giocatori noti (`ENERGY_TIERS`, per esempio < 0,5, 0,5–0,8, 0,8–1,25, 1,25–2, > 2).
-5. **concentrazioni di eco nemica**: per zona di `ZonesGM`, il metallo degli edifici eco visti e vivi; sopra `ECO_CLUSTER_METAL` è una concentrazione (posizione e valore).
+**0. Ritocchi di T63a** (`players.lua`, commit a parte):
+1. scaglioni d'energia **assoluti a raddoppi**: `ENERGY_FIRST` 500 (parametro), poi 1000, 2000, 4000, 8000, 16000…; scaglione 0 sotto il primo: lì **non si confronta** con gli altri. Il confronto fra due giocatori è la **differenza di scaglione**. Via la media e l'isteresi se non servono più (motiva).
+2. `EVENT_LINES` spento di default, acceso dallo startscript di prova o da un parametro di prova (scrivi come).
 
-**B. Eventi** (in ciascun modulo una lista `{frame, team, kind, data}` letta a indice: `Events(from)` rende quelli dopo `from`; tetto `MAX_EVENTS` circolare). Uno per cosa nuova, non a ogni giro:
-- `lab` (iniziato, finito, dedotto), `tier` (primo T2, primo T3), `class` (prima volta di ogni classe del punto A.2), `bigProject` (visto o piazzato; anche finito), `eco` (prima fusion, fusion avanzata, convertitore avanzato, mex T2), `energyTier` (cambio di scaglione), `ecoCluster` (nuova concentrazione o cresciuta oltre una soglia);
-- **`unknownHit`** (da `DamageAM`): colpiti da un'unità che `EnemyAM` non aveva (né in los né in radar): il tipo dell'attaccante, se noto, dice il livello;
-- **`bigDamage`**: danni grandi (sopra `BIG_DAMAGE_METAL` in metallo perso in `BIG_DAMAGE_WINDOW` frame) a unità economiche o disarmate, **ricevuti** (alleati) o **inflitti** (ai nemici).
-- Riga di log `[SGO event] <kind> team <n> <dati>` per ogni evento.
+**A. Flag dei ruoli** (per ogni team di SGO dell'alleanza; i BARb e gli umani non si comandano, ma i loro lab e ruoli visibili, da `AlliesAM`, contano):
+1. Flag sempre tutte presenti: `front`, `air`, `eco`, `water`, `generalist`; valori interi che **sommano sempre 100**: dare a una flag vuol dire togliere alle altre (in proporzione, o da una sola: motiva). Il valore è la quota di **metallo, energia e buildpower** della flag (la legge T63c, non qui).
+2. **Assegnazione iniziale**, dalla geometria e dalle zone (`ZonesGM`, `EcoAM:StartOf`): da solo (FFA, o unico SGO senza alleati) → `generalist` 100. Con alleati: **il più vicino al nemico che ha di fronte prende il fronte** (`front`, o `water` se la sua lane è in mare); gli altri, dal più lontano, `eco` e poi `air`; se un alleato ha già un lab aereo, `air` scende (lettura bidirezionale). Ruoli **stabili**: cambiano solo per morte di un team, per un evento che lo richiede, o per le reazioni (B).
+3. Riga `[SGO strategy] flags team <n> front=.. air=.. eco=.. water=.. generalist=..` a ogni cambio.
 
-**C. Interfaccia per T63b** (solo lettura): `EnemyAM:Player(team)`, `AlliesAM:Player(team)`, `Events(from)`, `EnergyTier(team)`, `EcoClusters()`. Annotazioni EmmyLua sui tipi.
+**B. Lane** (all'avvio, per ogni team dell'alleanza, SGO e non):
+1. **Nemico di fronte**: la partenza nemica più vicina al **riflesso** della tua partenza (prova il riflesso nel centro e sui due assi della mappa; prendi quello che cade più vicino a una partenza nemica: motiva su Isthmus, Comet, DSD).
+2. **Lane** = segmento **ortogonale** alla congiungente tua partenza → nemico di fronte, centrato **a metà**, lungo quanto il tuo fronte: metà della distanza dagli alleati vicini su ogni lato, al più `LANE_MAX` (parametro; motiva il valore). Tagliato sulle celle della sua mobilità (terra o mare di `ZonesGM`). In mare la lane è tutto il mare della zona d'acqua che incrocia.
+3. `Lane(team)` = segmento, punto medio, tipo (terra/mare). Disegno sul canale **8** (`strategyam = 8` in `DebugGM.CHANNELS`): lane colorate per team, testo con le flag sopra la partenza.
 
-**D. Costo**: misura il tempo dei gestori di evento nuovi (picco e somma per minuto) nella partita di prova.
+**C. Reazioni** (tabella evento → reazione, **bidirezionale**, in una tabella dati in cima al file o in `strategy_reactions.lua`): ogni riga è condizione sugli eventi e sulle schede → effetto. Effetti di due tipi: **flag temporanee** (spostano le quote finché la condizione regge, poi tornano) e **ordini urgenti** `Orders(team)` = lista `{kind, level, pos?, since}` (li eseguirà T63c). Righe di partenza (dall'utente):
+- **aria nemica** (`class armedAir`/`bomber`) e nessun `air` nell'alleanza → ordine `antiair` **leggero subito, poi pesante** (T2 se c'è), a chi è più esposto; «si ferma tutto se serve» = livello `urgent`;
+- **missile nucleare** visto o piazzato → ordine `antinuke` subito;
+- **invisibili** (`cloak`, `stealth`) → `intrusion countermeasure` (T2);
+- **mine** → ordine `sweep` (spam di unità piccole sulla zona, o scout economici sacrificabili);
+- **concentrazione di eco nemica** (`ecoCluster`) → ordine `raid` (o bombardamento, o torre a lungo raggio in portata: scegli dalla distanza e dai lab, motiva);
+- **danni a noi** (`bigDamage` ricevuti, `unknownHit`) → ordine `defence` col **tipo** giusto (antiaerea se aereo, scudo al plasma se artiglieria a lungo raggio, ecc.: dal tipo dell'attaccante);
+- **nostra eco indietro** (differenza di scaglione ≥ `ECO_BEHIND`, parametro) → flag `eco` temporanea su;
+- bidirezionali, almeno: nessuna antiaerea nemica vista e noi abbiamo `air` → `air` su; il nemico senza T2 e noi sì → `front` su; nessuna aria nemica da `NO_AIR_MINUTES` → l'antiaerea non cresce oltre il minimo.
+Ogni reazione scatta una volta per evento (non ripetere l'ordine finché il precedente è aperto). Riga `[SGO strategy] react <evento> → <effetto> team <n>`.
 
-**E. Prova**: spec (lab dedotto da un'unità; scaglione d'energia con giocatori finti; `unknownHit`; `bigProject` da un `UnitDef` finto; lista circolare). **Una partita**: **Supreme Isthmus 4 contro 4, per parte 2 SGO e 2 BARb (medium o hard, scrivi quale), posizioni simmetriche, 30 minuti, velocità massima** (startscript nuovo in `.ai-notes/tools/`). Riporta: eventi per tipo e il minuto del primo di ognuno; per un team nemico, la scheda di `EnemyAM` al minuto 30 contro le sue unità vere (sonda temporanea, poi tolta); scaglioni d'energia di tutti al 10, 20, 30; errori; costo del punto D.
+**D. Grandi progetti** (li decide lo stratega): nuke, antinuke, torre a lungo raggio, T3 sperimentale; si aprono con eco dell'alleanza alta (scaglione ≥ `BIG_TIER`) e metallo fermo (`metalHeld` dei team), o subito per l'antinuke (C). Ordine `bigProject` a **un** team (il ruolo `eco`, altrimenti il più lontano dal fronte). Uno alla volta per alleanza.
 
-**Controlli** (anche quelli saltati in T57c): `lx test` **nei due ordini** (`--shuffle`; `.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), **EmmyLua** e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, **`run_engine_tests.sh`**.
+**E. Interfaccia per T63c** (solo lettura): `Flags(team)`, `Lane(team)`, `Orders(team)`, `Facing(team)`. Annotazioni EmmyLua.
+
+**F. Prova**: spec (somma 100 sempre; assegnazione iniziale su partenze finte; riflesso e nemico di fronte su Isthmus e Comet finti; ogni riga di reazione; un grande progetto alla volta). Partite:
+- **Isthmus 4 contro 4** (`s_events_isthmus.txt`, 2 SGO e 2 BARb medium per parte, 30 minuti, velocità massima): flag iniziali e loro cambi con il minuto, lane di ogni team (estremi), reazioni scattate (evento, minuto, effetto), ordini aperti al 10, 20, 30, grandi progetti;
+- **Comet 1 contro 1** (`r_sgo_vs_barb_easy_comet.txt`), solo l'avvio (1 minuto): `generalist` 100, lane;
+- **DSD FFA** (`n_dsd8_ffa8.txt`), solo l'avvio (1 minuto): tutti `generalist` 100, nessun errore.
+Riporta anche il tempo dell'init delle lane e dei gestori di evento (picco, somma). Gli ordini non sono ancora eseguiti da nessuno: si guarda solo che siano giusti.
+
+**Controlli**: `lx test` nei due ordini (`--shuffle`; `.emmyrc.json` ripristinato), StyLua 2.5.2, EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
