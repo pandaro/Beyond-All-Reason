@@ -56,12 +56,12 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i moduli che **sanno** e che **decidono** sono chiusi (zone, statiche, espansione, T2 e nucleo, `StrategyAM` con flag, lane e reazioni).
 
 1. ~~**Documenti**~~ fatto (T65): README di SGO in inglese nel repository, guida del framework completata (`loader/`); note riordinate (fatto: `decisioni.md`, archivi).
-2. **Attuatori e combattimento**: `AttackTM` a più gruppi, tattica delle unità, esecuzione degli ordini aperti (`raid`, `bomb`, `sweep`); prima la discussione estesa con l'utente.
+2. **Attuatori e combattimento** (discussione fatta il 9 dicembre 2026, decisioni in `decisioni.md`, tema «Attuatori e combattimento»): `MilitaryTM`/`MilitaryB` al posto di `AttackTM`/`AttackB`, squadre, missioni in file separati (attack, defense, raid, bomb, airpatrol, scout con sweep, rez; spy dopo). Compiti: **T70** prova del movimento (fight, tappe, capo e scorta) → timeout negli ordini (framework, `shardST1`) → `MilitaryTM` con squadre, interfaccia delle missioni, attack e defense, eventi, ritirata dei feriti → defense con ancore e statiche, concentrazione in `StrategyAM` → movimento scelto in T70 e raid (con scorta ai costruttori) → bomb, airpatrol, scout con sweep → rez (riparazioni, resurrezioni, reclaim). Numeri delle squadre dai dati e dai layer, non da STAI.
 3. **Eco** (dopo gli attuatori, discussione estesa): energia lenta (Comet: 320 al minuto 10, 980 al 20), mex sicuri (l'utente: niente vincoli eccessivi), metallo fermo, stalli del ruolo eco.
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: (1) l'utente guarda i disegni delle zone dopo T69 (aperti: Isthmus asimmetrico, Asteroid Mines senza mex); (2) punto 2 della roadmap, attuatori e combattimento, in una chat nuova con l'avvio leggero.
+**Prossimo**: T70 (prova del movimento delle squadre); aperti delle zone dopo T69 (Isthmus asimmetrico, Asteroid Mines senza mex), quando l'utente ha guardato i disegni.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 

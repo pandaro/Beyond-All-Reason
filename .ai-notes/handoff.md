@@ -21,21 +21,28 @@
 
 ## Compito attuale
 
-### T69 — partenze come àncore delle zone, zona della base dai metal spot, TMA20X (Opus 5.5, impegno medium)
+### T70 — prova del movimento delle squadre: FIGHT, tappe, capo e scorta (Opus 5.5, impegno medium)
 
-*Perché opus medio*: regole nuove dentro le fusioni di `ZonesGM` con il disegno deciso, più una diagnosi in `MapGM`.
+*Perché opus medio*: logica locale in `AttackTM` con il disegno deciso; i percorsi ci sono già (`PathGM:Path`).
 
-Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO ZonesGM: …», «SGO MapGM: …». Decisione dell'utente: `decisioni.md`, tema «Terreno», prima voce (leggi solo quella).
+Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO AttackTM: …». Solo `attack_tm.lua`, `attack_b.lua`, la loro spec e gli startscript. È una **prova**: decide come si muoveranno le squadre di `MilitaryTM` (il prossimo modulo, che sostituirà `AttackTM`), quindi niente rifacimenti oltre a quanto chiesto.
 
-1. **Àncore** (`ZonesGM`):
-   - partenze della mappa da `Spring.GetMapStartPositions()`; una conta **solo se** una squadra parte davvero entro il `builddistance` del suo comandante (da `UnitDefs`, oggi 145) da essa. Verifica quando sono note le partenze vere rispetto all'`Init` di `ZonesGM`: se non lo sono, scegli tu come (rifare solo le fusioni al primo frame, o altro) e motivalo nei risultati;
-   - **zona dell'àncora** = la zona con il peso maggiore dei suoi metal spot, peso `1/distanza`, entro **metà della distanza dalla partenza più vicina** (nessun raggio fisso: è un dato della mappa). Su DSD le partenze stanno sulla porta del cratere: l'àncora deve finire nel cratere;
-   - **due zone con un'àncora non si fondono mai** (né nelle fusioni per collo né in quelle delle zone piccole);
-   - `BaseZone(x, z)` usa la stessa regola (togli `BASE_RADIUS`).
-2. **`merge.base` da 0,75 a 0,70.**
-3. **TMA20X**: in T68 `com` passa solo su quadratini isolati (nessuna zona), mentre il profilatore lo fa passare sul 50% della mappa in un pezzo (con i tipi di terreno: il 42% dei quadratini ha velocità 0 per `kbot`). Trova la causa in `MapGM` (tipi di terreno? lettura per quadratino? altro). Correggi solo se la causa è chiara e locale; se tocca il disegno di `MapGM`, fermati e scrivi. Altre mappe con tipi che fermano (per la prova): `asteroid_mines_v3`, `sky_isle_v1.1.1`.
-4. **Spec**: àncora con e senza squadra vicina, due àncore che non si fondono, zona dell'àncora dai metal spot.
-5. **Prova** (startscript `t_zones_*` di T68, 10 s; per TMA20X anche uno nuovo per `asteroid_mines_v3`): DSD, Isthmus, DWorld, Horus, Comet, TMA20X. Tabella come T68 (solo `"area"`): zone terra / mare, choke, **partenze in zone diverse**, zona di ogni àncora (cratere o centro su DSD), Init ms.
+**Perché** (letto dal coordinatore nell'engine, `MobileCAI.cpp`, `CommandAI.cpp`, `SelectedUnitsAI.cpp`):
+- la velocità di gruppo dell'engine vale solo per gli ordini dei giocatori, non per quelli da Lua;
+- **GUARD** su un'unità che si muove: chi è vicino ne prende la velocità (`StartSlowGuard`), chi è lontano va verso la sua posizione prevista; se il guardato è colpito, ATTACK sull'attaccante entro 40 frame; guardato morto → comando finito → `UnitIdle`;
+- `UnitIdle` arriva nel frame in cui la coda si svuota; il controllo d'arrivo gira ogni 15 frame; arriva anche se il percorso fallisce;
+- FIGHT si ferma su ogni nemico entro gittata + guinzaglio (100 × moveState²): può rallentare;
+- **dubbio dell'utente** su capo e scorta: il capo è sempre davanti, la scorta tiene una distanza minima, quindi il capo è isolato e muore per primo. Va misurato.
+
+1. **Tre modi** per andare al bersaglio di un **attacco** (defend e hold come oggi). Parametro in cima, segnato TEMPORARY: `MOVE_MODES = { "fight", "steps", "escort" }`; la squadra SGO i-esima della partita (team id SGO in ordine, con `StrategyAM:IsSGO`) usa il modo `((i - 1) % 3) + 1`. Riga `[SGO move] team=… mode=…` all'avvio.
+   - `fight`: come oggi, un FIGHT a tutto il gruppo.
+   - `steps`: tappe da `PathGM:Path(mtype, allyId, x, z, goalX, goalZ, OUT, nil, true)` (solo le svolte); MOVE a tutto il gruppo verso la tappa k; si passa alla k+1 quando `STEP_SHARE` (0,8, in cima) dei membri è idle entro `REACHED` della tappa; all'ultima, FIGHT.
+   - `escort`: capo = il membro più lento (a parità il più resistente); riceve le tappe come MOVE in coda (shift); gli altri GUARD sul capo con un ordine di gruppo; le unità nuove fanno GUARD sul capo; idle del capo all'ultima tappa → FIGHT a tutti; capo morto → nuovo capo, tappe dal punto del percorso più vicino.
+   - Rete di sicurezza: `GOAL_FRAMES` come oggi (il timeout dell'engine negli ordini arriverà con un compito del framework).
+2. `AttackB:OwnerIdle` → `AttackTM:Idle(behaviour)`: l'arrivo si decide a evento; il ricalcolo a turni resta solo per minaccia e ritirata.
+3. **Misure** (con `STATS`, righe `[SGO move]`), per ogni attacco: modo, unità, lunghezza del percorso, frame dall'ordine all'arrivo (prima unità e 80% entro `REACHED`), dispersione all'arrivo (distanza massima dal centro), perdite in viaggio. Solo per `escort`: distanza fra il capo e la scorta più vicina (nel riepilogo ogni `STATS_FRAMES`), quante volte il capo muore per primo nella sua squadra.
+4. **Spec**: `steps` passa alla tappa dopo con la quota di idle; `escort` sceglie il capo più lento, manda i GUARD, sostituisce il capo morto.
+5. **Partite**: 2 FFA a 8 su DSD, 30 minuti (`n_dsd8_ffa8.txt` e una copia `n_dsd8_ffa8_b.txt` con le SGO in partenze diverse). Tabella per modo: attacchi, frame all'arrivo per 1000 elmo di percorso, dispersione, perdite in viaggio, capo morto per primo (escort), kill e perdite in metallo del team al minuto 30.
 6. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
