@@ -21,42 +21,31 @@
 
 ## Compito attuale
 
-### T67 — parametri di `ZonesGM` dal profilo della mappa (Opus 5.5, impegno medium)
+### T68 — zone misurate per area, zona della base, taratura su 11 mappe (Opus 5.5, impegno medium)
 
-*Perché opus medio*: logica fra due moduli (`MapGM`, `ZonesGM`) con il disegno già deciso; serve attenzione a costo e memoria dell'Init.
+*Perché opus medio*: cambio locale in `ZonesGM` con il disegno deciso, più una prova su molte mappe.
 
-Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO MapGM: …», «SGO ZonesGM: …». Piano e motivi: `decisioni.md`, tema «Terreno», prima voce (leggi solo quella). **Non leggere il CSV delle mappe**: i riferimenti sono qui sotto.
+Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO ZonesGM: …». Solo `zones_gm.lua`, la sua spec e gli startscript.
 
-**Idea dell'utente**: i parametri delle zone emergono dal rapporto fra la mappa attuale e le mappe in generale (mediane di 218 mappe). Ogni numero va in variabili **in cima ai file**, perché l'utente ci giocherà.
+**Perché** (studio del coordinatore sul terreno vero di DSD, stessa slope map dell'engine):
+- i crateri delle basi sono stanze piene di sassi (gobbe fra 27 e 54°), con una porta verso il centro: misurato col punto più largo, il cratere è largo 723 e la porta 474; la parte più larga della porta è solo un triangolo di 0,08 M elmo², sotto `MIN_ZONE`, quindi il cratere finisce nel centro;
+- le partenze di DSD stanno **esattamente sulla porta** (larghezza locale 470–530): il controllo «partenza → zona» di T67 non dice niente.
 
-1. **`MapGM`**, nella lettura delle pendenze che fa già (`readSlopes`, un valore per quadratino da 16 = quadratino di FINE):
-   - la pendenza di ogni quadratino di FINE in **gradi veri** (`acos(1 − slope)`, slope dal 4° valore di `GetGroundNormal`, come ora), **impacchettata in `FINE.PASS`** sopra i bit: `PASS = bit + gradi × 2^(numero dei bit)`. Niente tabella nuova (0,4–1 milione di numeri); le letture `% (2*bit) >= bit` restano giuste. Una funzione `MapGM:FineSlope(k)` per leggerla. Se impacchettare si rivela un problema, fermati e scrivi;
-   - il **profilo** (`MapGM.PROFILE`): `steep` = % della terra asciutta (altezza ≥ 0) con pendenza oltre `SLOPE_BANDS[1]` (27); `area` = elmo² della mappa. Le fasce `SLOPE_BANDS = { 27, 54 }` in cima (veicoli, bot, all-terrain: gradi veri, `movedefs.lua` divide per 1,5 e l'engine rimoltiplica).
-2. **`ZonesGM`**, in cima al file:
-   ```
-   REF = { steep = 14.3, width = 349, area = 67.1e6 }  -- mediane di 218 mappe (profilo_mappe.py, 9 dicembre 2026)
-   PARAMS = {
-     slope   = { base = 27,   from = "steep", exp = 0.5, min = 27,  max = 54   }, -- gradi: limite della maschera
-     merge   = { base = 0.75, from = "width", exp = 0.5, min = 0.5, max = 0.95 }, -- MERGE_RATIO
-     minZone = { base = 4,    from = "area",  exp = 0.5, min = 2,   max = 12   }, -- MIN_ZONE, celle
-   }
-   valore = limita(base * (mappa / REF) ^ exp, min, max)   -- exp = 0: il numero fisso di oggi
-   ```
-   `LEAST_CHOKE` resta fisso. Ordine nell'Init:
-   1. `slope` da `steep`;
-   2. **larghezza della mappa** = mediana di `widthOf(d)` sui quadratini della maschera a **27°** (`com` passa, non mare, pendenza ≤ 27), con la stessa `distances`: è la misura del profilatore (`veh_larghezza_mediana`: `(2d − 1) × 16`, bordo della mappa = ostacolo, mediana su tutti i quadratini percorribili); riporta il costo in ms di questo passaggio in più;
-   3. `merge` dalla larghezza, `minZone` dall'area;
-   4. **maschera delle zone** = `com` passa **e** pendenza ≤ `slope` (il mare come oggi); poi flood, merge e risultati come oggi.
-3. **Riga** `[SGO zones] profile steep=… width=… area=… -> slope=… merge=… minZone=…` una volta per partita; `STATS` acceso (fase di sviluppo).
-4. **Spec**: la formula (limiti, `exp = 0` dà `base`), l'impacchettamento (bit e gradi si leggono giusti, anche con pendenza 0 e 90), la maschera con un limite di pendenza.
-5. **Prova**: partite da **1 minuto** con gli startscript che ci sono, su **DSD, Comet, Isthmus, Pentos**. Una tabella, una riga per mappa:
-   - `steep`, `width` e i tre parametri;
+1. **Grandezza di una zona per area** (parametro in cima, `MERGE_SIZE = "area"`; `"width"` = il criterio di oggi, per confronto):
+   - due zone si fondono se il collo è almeno `merge` × il **diametro equivalente** della più piccola, `2·√(area/π)`, con l'area **a fine flood** (i quadratini che la zona ha preso, che `ZonesGM` conta già);
+   - una zona fatta da una fusione ha come area la somma; `MIN_ZONE` resta sull'area come oggi;
+   - riporta per DSD l'area delle zone dei crateri: se il centro, entrando dalla porta larga, si prende il cratere durante il flood, il criterio non basta: fermati e scrivi i numeri.
+2. **Zona della base**: `ZonesGM:BaseZone(x, z)` = la zona con più quadratini entro `BASE_RADIUS` (in cima, partenza 512 elmo) da x, z. Riga `[SGO zones] base team=… zone=… share=…%` per ogni partenza (con `STATS`).
+3. **Spec**: criterio per area (una stanza con una porta stretta rispetto all'area resta separata; due campi aperti con un collo largo si fondono), `MERGE_SIZE = "width"` dà il comportamento di oggi, `BaseZone`.
+4. **Taratura**: startscript nuovi in `.ai-notes/tools/startscripts/` (`t_zones_<mappa>.txt`), **10 secondi**, tante squadre quante le partenze della mappa (al più 8), tutte SGO. Mappe (nome dell'archivio; il nome per lo startscript ricavalo tu):
+   `dsd_8_way_1.1`, `comet_catcher_remake_1.8`, `supreme_isthmus_v2.1`, `Pentos_v1`, `dworld_v4`, `tma20x_1.8`, `the_halite_maze_v1.4`, `glacier_pass_1.2`, `sailaway_2`, `eye_of_horus_1.7.1`, `the_tartar_steppe_v1.1`.
+   Ogni mappa due volte, con `MERGE_SIZE` `"area"` e `"width"`. Tabella, una riga per mappa e criterio:
+   - `steep`, `width`, `slope`, `merge`, `minZone`;
    - zone di terra e di mare, choke;
-   - **controllo con le partenze**: quante partenze stanno in zone diverse e quante condividono una zona (l'utente vorrebbe su DSD una zona centrale e un settore per base);
-   - tempi dell'Init di `MapGM` e di `ZonesGM` prima e dopo, e heap.
-
-   Confronta `width` con il profilatore (DSD 336, Comet 411, Isthmus 602, Pentos 330): devono essere vicini, se non lo sono dillo. Il disegno delle zone non serve nei risultati.
-6. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
+   - basi: in quante zone diverse stanno le partenze (con `BaseZone`) e la `share` più bassa;
+   - Init di `ZonesGM` in ms.
+   Niente commenti lunghi: l'utente guarda i disegni in partita sulle mappe che conosce.
+5. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sul file, `run_engine_tests.sh`.
 
 ## Risultati
 
