@@ -21,33 +21,34 @@
 
 ## Compito attuale
 
-### T57c — il T2 che parte davvero e il nucleo ADVANCED (cella piena di nano) (Opus 5.5, impegno medium)
+### T63a — `EnemyAM` e `AlliesAM`: cosa sa l'alleanza dei giocatori, ed eventi (Opus 5.5, impegno medium)
 
-*Perché medium*: lavora su strutture che ci sono già (`tactic_t2.lua`, lo schema ADVANCED di `eco_lists.lua`, la cella di nano di T56, `NanosB`); scelte decise qui sotto.
+*Perché medium*: estende due moduli che ci sono già (`enemy_am.lua` con los e radar, `allies_am.lua` con il conto per team), più `DamageAM`; nessuna decisione, solo sapere. Le decisioni (ruoli, reazioni) sono di T63b, non qui.
 
-Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
+Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in cima ai file (`TEMPORARY` dove sono da provare). **Tutto a eventi** (los, radar, unità create, finite, morte, danneggiate): **niente timer nuovi**. **Risultati corti.** Esegui con **Opus 5.5**; prima riga dei risultati: il modello usato.
 
-**Perché** (T57b): in partita il T2 non è mai partito (le soglie dei redditi lo bloccano, e quando il metallo si accumula vince un'altra opzione); fra i minuti 7 e 11 SGO tiene metallo fermo (stoccaggio pieno a metà, `metalSurplus` 1,2–2,0), contro la regola dell'utente (si gioca in stallo di metallo). Il T2 e poi il nucleo ADVANCED devono usare quel metallo.
+**Perché**: `StrategyAM` (T63b) decide ruoli e reazioni da **eventi**: ogni informazione nuova sui giocatori. Decisioni dell'utente in `coordinatore.md` §5 (righe `StrategyAM` dell'8 e 9 dicembre): le informazioni nemiche stanno in `EnemyAM`, le alleate in `AlliesAM`; `StrategyAM` legge tutto (niente `EventAM` separato).
 
-**A. Parametri del T2** (`lab:t2` in `tactic_tm.lua` e `tactic_t2.lua`)
-1. Scatta soprattutto sul **metallo fermo che dura** (`metalHeld`, `metalSurplus` su `T2_MINUTES`): sono queste le considerazioni forti.
-2. I redditi (metallo, energia) **non sono più un veto**: considerazione morbida (`floor` alto), valori di partenza più bassi di T57b.
-3. Il peso dell'opzione `lab:t2` sale, in modo che con il metallo fermo vinca sulle altre (scrivi a quanto, e perché, guardando i punteggi delle opzioni nei minuti 7–11).
-4. `baseDanger` con un tetto (`BASE_DANGER_MAX`, per esempio 10) invece di ∞; il veto resta (se la base sta per cadere, niente T2).
+**A. Scheda per giocatore** (una per team, nemico in `EnemyAM`, alleato in `AlliesAM`, compresi i team di SGO; i nemici solo da ciò che si è visto, gli alleati esatti):
+1. **lab**: tipo (bot, veicoli, hover, aereo, navale, anfibio…) e livello (T1, T2, T3), iniziato o finito. Per i nemici anche i **lab dedotti**: un'unità vista dice che il lab che la fa c'è (dai `buildOptions` dei lab: scrivi come lo ricavi).
+2. **livello** massimo visto; **classi** viste: T2, T3, mine, invisibili (cloak), stealth, aerei armati, bomber, navi, sottomarini.
+3. **grandi progetti** visti o piazzati: missile nucleare, antinuke, torri a lungo raggio e molto costose (sopra `BIG_PROJECT_METAL`, parametro), T3 sperimentali. Scrivi come li riconosci dai `UnitDefs` (campi, non nomi), motivando.
+4. **eco**: fusion, fusion avanzate, convertitori avanzati, mex T2; **energia prodotta** (alleati esatta; nemici stimata dagli edifici visti e vivi) e **scaglione relativo** = energia / media degli altri giocatori noti (`ENERGY_TIERS`, per esempio < 0,5, 0,5–0,8, 0,8–1,25, 1,25–2, > 2).
+5. **concentrazioni di eco nemica**: per zona di `ZonesGM`, il metallo degli edifici eco visti e vivi; sopra `ECO_CLUSTER_METAL` è una concentrazione (posizione e valore).
 
-**B. Nucleo ADVANCED, la cella piena di nano** (schema «CCC / ANA / CCC» di `eco_lists.lua`: N cella di nano, A fusion avanzate, C convertitori avanzati)
-1. **Quando** si apre: c'è almeno un costruttore T2 e il metallo resta fermo (le stesse considerazioni di A.1; parametro); a evento.
-2. **Ordine** (coordinatore): prima la **fusion** (lettera A) per l'energia; poi la **cella N piena di nano**, **16** (`NANO_PER_CELL` di T56, con il corridoio), aggiunte man mano che l'energia regge (regola dell'energia di oggi); poi i **convertitori avanzati** (lettere C) con la regola dei convertitori (energia piena, produzione sopra la spesa, veto oltre l'80% convertito). La fusion avanzata se il costruttore T2 la sa fare e l'energia serve, altrimenti la fusion.
-3. Le nano aiutano lab e costruttori (`NanosB` com'è).
-4. **Più nuclei**: con il nucleo pieno e il metallo ancora fermo se ne apre un altro dove c'è posto, al più `MAX_ADVANCED` (2, parametro).
-5. Riga `[SGO t2]` con gli eventi nuovi (`nucleus`, `nano`, `fusion`, `aconverter`).
+**B. Eventi** (in ciascun modulo una lista `{frame, team, kind, data}` letta a indice: `Events(from)` rende quelli dopo `from`; tetto `MAX_EVENTS` circolare). Uno per cosa nuova, non a ogni giro:
+- `lab` (iniziato, finito, dedotto), `tier` (primo T2, primo T3), `class` (prima volta di ogni classe del punto A.2), `bigProject` (visto o piazzato; anche finito), `eco` (prima fusion, fusion avanzata, convertitore avanzato, mex T2), `energyTier` (cambio di scaglione), `ecoCluster` (nuova concentrazione o cresciuta oltre una soglia);
+- **`unknownHit`** (da `DamageAM`): colpiti da un'unità che `EnemyAM` non aveva (né in los né in radar): il tipo dell'attaccante, se noto, dice il livello;
+- **`bigDamage`**: danni grandi (sopra `BIG_DAMAGE_METAL` in metallo perso in `BIG_DAMAGE_WINDOW` frame) a unità economiche o disarmate, **ricevuti** (alleati) o **inflitti** (ai nemici).
+- Riga di log `[SGO event] <kind> team <n> <dati>` per ogni evento.
 
-**C. Prova**: spec (scatto di `lab:t2` sul metallo fermo con redditi bassi; veto con la base in pericolo; ordine fusion → nano → convertitori; secondo nucleo solo con il primo pieno e metallo fermo). Due partite:
-- **Comet Catcher, 1 contro 1, SGO contro BARb easy, 30 minuti** (startscript nuovo; lì SGO vive abbastanza da arrivare al T2);
-- **FFA a 8 su DSD** (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima).
-Riporta: minuto del lab T2 e il punteggio che l'ha fatto scattare, costruttori T2, mex T2, fusion, nano nella cella, convertitori avanzati, nuclei, metallo fermo fra i minuti 7 e 11 (contro T57b), comandanti morti, vivi al 30 o esito, errori, tempi di `TacticTM`.
+**C. Interfaccia per T63b** (solo lettura): `EnemyAM:Player(team)`, `AlliesAM:Player(team)`, `Events(from)`, `EnergyTier(team)`, `EcoClusters()`. Annotazioni EmmyLua sui tipi.
 
-**Controlli**: `lx test` nei due ordini (`.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), EmmyLua e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, `run_engine_tests.sh`.
+**D. Costo**: misura il tempo dei gestori di evento nuovi (picco e somma per minuto) nella partita di prova.
+
+**E. Prova**: spec (lab dedotto da un'unità; scaglione d'energia con giocatori finti; `unknownHit`; `bigProject` da un `UnitDef` finto; lista circolare). **Una partita**: **Supreme Isthmus 4 contro 4, per parte 2 SGO e 2 BARb (medium o hard, scrivi quale), posizioni simmetriche, 30 minuti, velocità massima** (startscript nuovo in `.ai-notes/tools/`). Riporta: eventi per tipo e il minuto del primo di ognuno; per un team nemico, la scheda di `EnemyAM` al minuto 30 contro le sue unità vere (sonda temporanea, poi tolta); scaglioni d'energia di tutti al 10, 20, 30; errori; costo del punto D.
+
+**Controlli** (anche quelli saltati in T57c): `lx test` **nei due ordini** (`--shuffle`; `.emmyrc.json` ripristinato), StyLua 2.5.2 (`~/.local/bin/stylua`), **EmmyLua** e `luacheck` 1.2.0 a 0 errori e 0 warning nei file toccati, **`run_engine_tests.sh`**.
 
 ## Risultati
 
