@@ -52,6 +52,66 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in ci
 
 ## Risultati
 
+### T63a (agente locale, 9 dicembre 2026)
+
+Modello: **Opus 5.5** (impegno medium).
+
+**Fatto**: tre commit, uno per modulo. **`players.lua` (nuovo)** è la classe base `Players = class(Module)` da cui derivano `EnemyAM` e `AlliesAM`; non è un modulo caricato. Contiene la scheda, gli eventi e gli scaglioni, in comune fra i due moduli. Parametri in cima ai file, tutti `TEMPORARY`. Tutto avviene a eventi: los, UnitCreated, UnitBuilt, UnitDead, UnitDamaged. Non ci sono timer nuovi: il reddito degli alleati si legge nel giro di conto che `AlliesAM` già fa.
+- **Scheda** (`Player(team)`): `LABS[chiave]` = {kind, level, state deduced/started/finished, alive}, `level`, `CLASSES[classe]` = frame, `bigProjects`, `ECO[eco]`, `energy`, `energyTier`, `ratio`; degli alleati anche `income` (esatto).
+- **Come si riconosce** (campi di `ArmyGM`, non nomi):
+  - tipo di lab: l'`mtype` più frequente fra le unità mobili dei suoi `BUILDS` (bot/spider → bot, veh, hov, air, shp/sub → naval, amp);
+  - livello: `floor(techLevel)` limitato a 1..3;
+  - lab dedotto: dai `BUILDS` di tutte le fabbriche, unità → lab, e solo se tutte le fabbriche che la fanno hanno la stessa chiave; niente deduzione da unità di un altro lato (resuscitate o prese);
+  - grande progetto: `category == "nuke"`, `antiNuke`, `isLRPC`, edificio armato (o con arma a comando) sopra `BIG_PROJECT_METAL` 3000 (le torri T1/T2 costano meno), unità mobile armata di livello 3;
+  - eco, livello ≥ 2: fusion (`category fusion`), avanzata se `energyMake ≥ ADVANCED_FUSION_ENERGY` 2000 (fusion 750–1200, avanzate ≥ 3000), convertitore avanzato, mex2;
+  - classi: T2, T3, mine (`category mine`), cloak (`canCloak`, non il comandante), stealth (non le mine); armedAir, bomber, ship, sub **solo per le unità mobili** (le tidal hanno `mtype` sub).
+- **Energia**: quella degli **edifici finiti e vivi**, per alleati e nemici: tutti quelli degli alleati, quelli visti dei nemici; vento alla media, `tidalGenerator × Game.tidal`. Con il reddito vero gli scaglioni sfarfallavano (vento, stalli), e così si confrontano grandezze simili. Il reddito esatto resta in `income`. Scaglione = energia / media degli altri giocatori noti (con energia > 0 almeno una volta), `ENERGY_TIERS` {0,5; 0,8; 1,25; 2}, isteresi `TIER_MARGIN` 5 %.
+- **Eventi** (`Events(from)` → lista riusata e ultimo `seq`; anello `MAX_EVENTS` 256): `lab`, `tier`, `class`, `bigProject` (placed/seen/finished), `eco` (il primo di ogni tipo), `energyTier`, `ecoCluster` (new/grown: zona di `ZonesGM`, `ECO_CLUSTER_METAL` 1500, `ECO_CLUSTER_GROWTH` 1,5; `EcoClusters()`), `unknownHit` (uno per **tipo** d'attaccante e team: per unità erano 314 in una partita), `bigDamage` (unità disarmate, `BIG_DAMAGE_METAL` 1000 in `BIG_DAMAGE_WINDOW` 900 frame, received in `AlliesAM`, dealt in `EnemyAM`). Riga `[SGO event] <kind> team <n> ally=<a> frame=<f> <dati>` (`EVENT_LINES = true`); ogni alleanza ha i suoi moduli, quindi lo stesso fatto può comparire una volta per alleanza.
+- File: `SGO/players.lua` (nuovo), `enemy_am.lua`, `allies_am.lua`, `damage_am.lua`; spec dei tre moduli, `spec/support/sgo_ally.lua` (campi e unità finte, `Team()`, `Echo`, `IsUnitInLos`, `GetTeamResources`), `control_am_spec.lua` (`ZoneAt`/`CellZone` finti). Startscript `.ai-notes/tools/startscripts/s_events_isthmus.txt`.
+
+**Partita** (Isthmus 4v4: team 0–3 SGO, 4–7 **BARb medium**; partenze 0↔1, 2↔3, 4↔5, 6↔7 simmetriche rispetto al centro; 30 min, nessun vincitore; 0 errori del loader e di SGO). Servite 5 partite: le prime due hanno trovato i difetti già corretti sopra, la terza e la quarta sono finite al minuto 26 e 24. I numeri sono della quinta.
+
+| evento | n | primo (min) |
+|---|---|---|
+| energyTier | 186 | 0,7 |
+| unknownHit | 70 | 2,8 (armflash) |
+| lab | 60 (13 dedotti, 19 iniziati, 28 finiti) | 0,9 |
+| bigDamage | 45 (25 ricevuti, 20 inflitti) | 6,5 |
+| class | 17 (T2 11, stealth 4, cloak 2) | 3,9 |
+| eco | 14 (mex2 9, afusion 3, fusion 1, aconverter 1) | 11,1 |
+| tier | 11 | 8,9 |
+| ecoCluster | 11 (7 nuove, 4 cresciute) | 11,8 |
+| bigProject | 2 (silo, antinuke: piazzati) | 29,8 |
+
+Scheda di `EnemyAM` (alleanza 0) al minuto 30 contro le unità vere:
+
+| team | scheda | vero |
+|---|---|---|
+| 7 BARb | vehicle1 finito 1, vehicle2 dedotto; T2; eco nessuna; energia 130 | vehicle1 e vehicle2 finiti; T2; 1 grande progetto; aconverter 2, mex2 4; reddito 1379 |
+| 5 BARb | bot1 finito, bot2 dedotto, **vehicle1 dedotto**; T2, stealth | bot1, bot2; T2, stealth; 1 grande progetto; mex2 7; reddito 1543 |
+| 3 SGO | bot2 finito, bot1 morto; T2; mex2 2; energia 260 | bot2; T2; afusion 1, fusion 1, mex2 12; reddito 5297 |
+
+La scheda dice il vero, ma vede poco: l'alleanza 0 al minuto 30 è quasi distrutta, e della base nemica vede solo i margini. Due lab «vehicle1» dedotti a team che non li hanno (team 5 da corgator, team 4 da armjanus): sono unità del loro stesso lato, probabilmente resuscitate da relitti di un alleato (hanno rez bot) o lab persi prima. Il controllo del lato non le esclude.
+
+Scaglioni (energia degli edifici; `t:scaglione`). A1 = `AlliesAM` dell'alleanza 1, esatto; E0 = `EnemyAM` dell'alleanza 0, stimato:
+
+| min | A0: 0 / 2 / 4 / 6 | A1: 1 / 3 / 5 / 7 | E0 vede 1 / 3 / 5 / 7 | E1 vede 0 / 2 / 4 / 6 |
+|---|---|---|---|---|
+| 10 | 1 / 5 / 4 / 5 | 1 / 5 / 3 / 5 | 1 / – / 1 / 3 | 1 / – / – / 1 |
+| 20 | 1 / 1 / 5 / 4 | 1 / 5 / 4 / 4 | 1 / 5 / 1 / 3 | 1 / 1 / 1 / 1 |
+| 30 | 1 / 1 / 1 / 1 | 1 / 5 (4600) / 4 / 3 | 1 / 5 / 3 / 5 | 1 / 1 / 1 / 1 |
+
+I team SGO 0 e 1 sono a energia ~0 già al minuto 10: SGO fa poca energia da edifici; da guardare in un compito sull'eco. I 186 cambi di scaglione sono circa 6 per scheda in 30 minuti (16 schede), 63 nei primi 5 minuti, quando i valori sono piccoli.
+
+**Costo** (punto D; gestori nuovi delle 6 istanze: `seePlayer`, `UnitBuilt`, `UnknownHit`, `unitGone`, `UnitCreated`, `UnitDead`, `RefreshAllTiers`, `bigDamage`): **101 ms in 30 minuti**, al massimo 5,9 ms in un minuto, picco di una chiamata 0,72 ms, 140 825 chiamate.
+
+**Controlli**: `lx test` **3670 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 9 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`. Sonde e gadget di prova tolti.
+
+**Domande**:
+1. `EVENT_LINES` è acceso nel commit, come chiede il compito: lo lascio acceso anche nelle partite normali?
+2. Va bene usare l'energia degli edifici al posto del reddito vero per gli scaglioni degli alleati? Il reddito resta in `income`.
+3. I primi minuti danno molti `energyTier` (63 nei primi 5 minuti). Serve una soglia minima di energia prima di confrontare?
+
 ### T57c (agente locale, 8 dicembre 2026) — verificato dal coordinatore (controlli ridotti su richiesta dell'utente: shuffle, EmmyLua e run_engine_tests da rifare al prossimo compito; domande all'utente)
 
 Eseguito con **Opus 5.5**. **Nota: l'utente ha chiesto a metà compito di stringere i test per restare nel budget di token.** Per questo: una sola partita su DSD, EmmyLua non rifatto dopo le ultime correzioni (l'ultimo giro: 0 warning nuovi nei file toccati, dopo le correzioni dei `DEFS`), `lx test` solo nell'ordine normale alla fine (un giro con `--shuffle` prima è caduto solo per la sonda temporanea), niente `run_engine_tests.sh`, comandanti morti non misurati.
