@@ -49,7 +49,7 @@ Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti
 
 ## Risultati
 
-### T68 (agente locale, 9 dicembre 2026)
+### T68 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (crateri di DSD separati: 8 zone; `BaseZone` alla partenza dà il centro; TMA20X senza zone: tipi di terreno?; da guardare i disegni con l'utente)
 
 Modello: **Opus 5.5** (impegno medium).
 
@@ -90,40 +90,4 @@ Modello: **Opus 5.5** (impegno medium).
 - **TMA20X: nessuna zona** con tutti e due i criteri (Warn «no square where com passes»): `com` passa quasi solo su quadratini isolati (59 zone grezze, tutte tolte). È un problema di `MapGM`/`FINE`, non di questo compito: non l'ho toccato.
 - `area` dà più zone quasi ovunque (Pentos da 11 a 25), meno su Isthmus (da 26/29 a 19/18). Il tempo non cambia.
 - Controlli: `lx test` 4195 ok, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato. StyLua e luacheck ok. EmmyLua: solo i 10 suggerimenti di prima. `run_engine_tests.sh`: `RESULT: ok`. Nessun errore di SGO nelle 22 partite.
-
-### T67 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (a campione: `REF`/`PARAMS` in cima, formula, spec; DSD resta una zona per tutte le partenze, Comet e Isthmus si frantumano: all'utente)
-
-Modello: **Opus 5.5** (impegno medium).
-
-**Fatto**: due commit, «SGO MapGM: …» (`bde73664`) e «SGO ZonesGM: …» (`c23f02e7`). Framework, STAI e altri moduli non toccati; `STATS` acceso.
-- **Impacchettamento**: nessun problema, ma in **decimi di grado**: `PASS = bit + round(gradi × 10) × 4` (2 bit: `com` e mare). I gradi interi non bastano: `% (2*bit)` su un numero con decimali dà un resto sbagliato. `FINE.slopeUnit` = 4 e `FINE.slopeSteps` = 10; `MapGM:FineSlope(k)` dà i gradi. Massimo 3603, esatto anche in singola precisione.
-- **Profilo**: `MapGM.PROFILE = { steep, area }`. Come «terra asciutta» uso l'altezza del primo quadratino da 8 di ogni quadratino di FINE (l'angolo più alto, ≥ 0); come pendenza uso il campione della mappa delle pendenze (16 elmo, uno per quadratino di FINE).
-- **`ZonesGM`**: `REF`, `PARAMS` e `WIDTH_SLOPE = 27` in cima al file. La larghezza usa la stessa `distances` con il mare e la terra oltre 27° come ostacoli; il secondo passaggio riusa la tabella `DIST` del primo. Nella maschera delle zone il limite di pendenza vale solo per la terra. Senza `PROFILE` (gli spec vecchi) si usano i valori di `REF`, quindi i parametri restano `base`.
-- **Riga**: `[SGO zones] profile steep=… width=… area=…M -> slope=… merge=… minZone=… widthMs=…`.
-- **Spec**: 6 nuovi (formula, limiti, `exp = 0`, assenza del profilo, larghezza su una striscia, maschera con pendenza; impacchettamento con pendenze 0, 30 e 90 e mare).
-
-**Prova** (partite di 1 minuto; tempi dalle righe `[Shard timer]` di `Init`, prima → dopo su due avvii; memoria = `kb` del timer)
-
-| mappa | steep % | width (profilatore) | slope | merge | minZone | zone terra / mare | choke | partenze |
-|---|---|---|---|---|---|---|---|---|
-| DSD 8 Way | 15,2 | 348 (336) | 27,9 | 0,75 | 5,0 | 19 / 4 | 29 | **8 su 8 nella stessa zona** |
-| Comet | 7,4 | 425 (411) | 27,0 | 0,83 | 3,5 | 27 / 0 | 55 | 2 in zone diverse |
-| Isthmus | 12,7 | 624 (602) | 27,0 | **0,95** (tetto) | 6,0 | 26 / 29 | 77 | 4 sole; 2 coppie di alleati (squadre 1 e 5, 2 e 6) |
-| Pentos | 29,7 | 342 (330) | 38,9 | 0,74 | 5,0 | 11 / 18 | 34 | 5 in zone diverse |
-
-| mappa | `MapGM` ms | `ZonesGM` ms | di cui larghezza | memoria `ZonesGM` |
-|---|---|---|---|---|
-| DSD | 1172 → 1218–1234 | 340 → 390–391 | 61 ms | 41,8 → 42,2 MB |
-| Comet | 573 → 599–606 | 139 → 185–189 | 42 ms | 16,8 → 16,9 MB |
-| Isthmus | 1764 → 1830–1838 | 524 → 621–628 | 90 ms | 83,7 → 77,0 MB |
-| Pentos | 1224 → 1255–1257 | 342 → 395–400 | 59 ms | 42,4 → 42,2 MB |
-
-- `MapGM` non usa memoria in più (stessa tabella). Costa da +30 a +70 ms per gli `acos`, ma un avvio varia fino a 2×.
-- `width`: la nostra è sempre il 3–4% più alta del profilatore, su tutte e quattro le mappe. È vicina; la differenza probabilmente viene dalla distanza chamfer 10/14 contro una distanza euclidea.
-- `steep` coincide con il piano (DSD 27,9° contro 27,6°; Pentos 38,9° contro 38,8°).
-- Controlli: `lx test` 4192 ok, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato. StyLua e luacheck ok. EmmyLua: solo suggerimenti, gli stessi di prima. `run_engine_tests.sh`: `RESULT: ok`. Nessun errore di SGO nelle partite.
-
-**Da notare**:
-- **DSD resta una zona sola per tutte le partenze**: `merge` vale 0,75 perché la larghezza della mappa è nella mediana (348 contro 349). Il centro e i settori si fondono come prima. Per separarli serve un altro numero: `merge.base` più alto o un `exp` diverso.
-- **Isthmus** è larga (624), quindi `merge` arriva al tetto di 0,95 e le zone si frantumano: 26 / 29 contro 15 / 13 di T58d. Anche Comet passa da 13 a 27 zone di terra (`merge` 0,83). Una mappa più aperta fonde meno, come vuole la regola, ma il numero delle zone cresce molto.
 
