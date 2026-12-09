@@ -55,6 +55,8 @@ function StrategyAM:Init()
 	self.lastAir = 0 ---@type integer the frame an enemy was last known in the air
 	self.redraw = false ---@type boolean the flags changed since the last drawing
 	self.OUT = {} ---@type table[] the orders an EVENTS row gives, the same table every time
+	self.VERSION = {} ---@type table<integer, integer> team of SGO -> one more at every change of its flags
+	self:symmetry()
 	self:lanes()
 	self:roles()
 	self:refresh()
@@ -86,7 +88,8 @@ function StrategyAM:teams()
 	for _, LIST in ipairs({ self.ALLY_LIST, self.ENEMY_LIST }) do
 		for _, team in ipairs(LIST) do
 			local x, _, z = spGetTeamStartPosition(team)
-			self.STARTS[team] = x and x >= 0 and { team = team, x = x, z = z } or nil
+			local ally = select(6, spGetTeamInfo(team, false))
+			self.STARTS[team] = x and x >= 0 and { team = team, ally = ally, x = x, z = z } or nil
 		end
 	end
 end
@@ -131,6 +134,29 @@ end
 
 -- the lanes
 
+--the symmetry of the starts of every team, once a game (StrategyLanes.Symmetry), and its line with the error and the
+--ahead of every transformation: "[SGO strategy] symmetry ally=0 chosen=diagonal centre=64/8391 x=4000/6953 ..."
+function StrategyAM:symmetry()
+	local grid, STARTS = self.ai.gridgm, {}
+	for _, LIST in ipairs({ self.ALLY_LIST, self.ENEMY_LIST }) do
+		for _, team in ipairs(LIST) do
+			STARTS[#STARTS + 1] = self.STARTS[team]
+		end
+	end
+	local LIST
+	self.SYMMETRY, LIST = StrategyLanes.Symmetry(STARTS, grid.elmoMapSizeX, grid.elmoMapSizeZ)
+	local PARTS = {}
+	for n, TRANSFORM in ipairs(LIST) do
+		local mean = TRANSFORM.error < math.huge and TRANSFORM.error or -1
+		local ahead = TRANSFORM.ahead < math.huge and TRANSFORM.ahead or -1
+		PARTS[n] = string.format("%s=%d/%d", TRANSFORM.name, mean, ahead)
+	end
+	local chosen = self.SYMMETRY and self.SYMMETRY.name or "none"
+	spEcho(
+		string.format("[SGO strategy] symmetry ally=%d chosen=%s %s", self.ai.allyId, chosen, table.concat(PARTS, " "))
+	)
+end
+
 function StrategyAM:lanes()
 	local grid = self.ai.gridgm
 	local map = { width = grid.elmoMapSizeX, height = grid.elmoMapSizeZ }
@@ -142,8 +168,9 @@ function StrategyAM:lanes()
 		local START = self.STARTS[team]
 		self.LANES[team] = nil
 		local LANE = START
+			and self.SYMMETRY
 			and self:alive(team)
-			and StrategyLanes.Lane(START, ENEMIES, self:startsOf(self.ALLY_LIST, team), map)
+			and StrategyLanes.Lane(START, ENEMIES, self:startsOf(self.ALLY_LIST, team), map, self.SYMMETRY)
 		if START and LANE then
 			self.LANES[team] = LANE
 			spEcho(
@@ -305,6 +332,7 @@ function StrategyAM:applyFlags(team) --BASE with the STATES rows that hold, in t
 	local text = self:flagsText(FLAGS)
 	if not OLD or self:flagsText(OLD) ~= text then
 		self.FLAGS[team] = FLAGS
+		self.VERSION[team] = (self.VERSION[team] or 0) + 1
 		self.redraw = true
 		spEcho(string.format("[SGO strategy] flags team %d %s", team, text))
 	end
@@ -671,6 +699,16 @@ end
 ---@return StrategyOrder[] orders the open orders of a team of SGO, oldest first. Read only
 function StrategyAM:Orders(team)
 	return self.ORDERS[team] or {}
+end
+
+---@return integer version of the flags of a team of SGO: one more at every change, 0 before the first
+function StrategyAM:FlagsVersion(team)
+	return self.VERSION[team] or 0
+end
+
+--the team of SGO did the order of the key (its building finished, or its units): it is closed, with its line
+function StrategyAM:Close(team, key)
+	self:close(team, key)
 end
 
 ---@return integer? team the enemy team a team of the alliance faces

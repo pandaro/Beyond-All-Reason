@@ -1,7 +1,7 @@
---the lanes of StrategyAM (the user, 9 December 2026): the enemy a team faces and the line it holds, from the starts alone,
---once at the start. The enemy it faces is the enemy start closest to the reflection of its own start: the maps are made
---symmetric about the centre or about one of the two axes, and the reflection that falls closest to an enemy start says
---which. The lane is the segment orthogonal to the line from the start to that enemy, halfway, as long as the front of the
+--the lanes of StrategyAM (the user, 9 December 2026): the enemy a team faces and the line it holds, from the starts alone.
+--The map is made symmetric by a transformation (about the centre, an axis, or a diagonal of a square map); the one of the
+--starts is found once a game (Symmetry), and the enemy a team faces is the enemy start closest to the image of its own
+--start. The lane is the segment orthogonal to the line from the start to that enemy, halfway, as long as the front of the
 --team: on each side half the way to the ally next to it there, at most half of LANE_MAX. It is cut to the kind of its
 --middle (land or sea, ZonesGM); a lane in the sea is all the sea it crosses
 StrategyLanes = {}
@@ -9,54 +9,117 @@ StrategyLanes = {}
 --TEMPORARY. Elmos: the longest lane, without allies at its sides. About the front of one player on a map for 8 to 16
 local LANE_MAX = 3000
 local STEP = 64 --elmos between two points of a lane that are read, about two squares of ZonesGM
---elmos: two reflections that fall within this of an enemy start are as good, the start boxes are not exact
-local FACING_TOLERANCE = 300
+--elmos: a transformation whose images of the starts fall on average within this of a start of another alliance is a
+--symmetry of the starts. Isthmus 4 against 4 (T63c): the centre 64, the diagonal 803 (6 of 8 starts within 540, the
+--other two at 1800 and 2360: their images are starts nobody took), the axes about 4000
+local FACING_TOLERANCE = 1000
 
 StrategyLanes.LANE_MAX = LANE_MAX
+StrategyLanes.FACING_TOLERANCE = FACING_TOLERANCE
 
---the three reflections of x, z on a map of width by height: about the centre, about the axis across x (x mirrored) and
---about the axis across z; in OUT, as { x, z, name }
-function StrategyLanes.Reflections(x, z, width, height, OUT)
-	OUT[1] = { x = width - x, z = height - z, name = "centre" }
-	OUT[2] = { x = width - x, z = z, name = "x" }
-	OUT[3] = { x = x, z = height - z, name = "z" }
-	return OUT
+--the transformations of a map of width by height that may be its symmetry: about the centre, about the axis across x (x
+--mirrored), about the axis across z, and on a square map about the diagonal x = z and the other one x + z = width.
+--Each: { name, image = fun(x, z): x, z }
+function StrategyLanes.Transforms(width, height)
+	local LIST = {
+		{
+			name = "centre",
+			image = function(x, z)
+				return width - x, height - z
+			end,
+		},
+		{
+			name = "x",
+			image = function(x, z)
+				return width - x, z
+			end,
+		},
+		{
+			name = "z",
+			image = function(x, z)
+				return x, height - z
+			end,
+		},
+	}
+	if width == height then
+		LIST[4] = {
+			name = "diagonal",
+			image = function(x, z)
+				return z, x
+			end,
+		}
+		LIST[5] = {
+			name = "antidiagonal",
+			image = function(x, z)
+				return width - z, width - x
+			end,
+		}
+	end
+	return LIST
 end
 
 local function distance(ax, az, bx, bz)
 	return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2)
 end
 
---the enemy start closest to a reflection of START, of the reflection that falls closest to one. ENEMIES: { team, x, z }
---by team. A map symmetric both ways has two reflections on enemy starts: of those that fall within FACING_TOLERANCE of
---the closest, the enemy closest to START, the one straight in front. Its team, the name of the reflection, and how far it
---fell from that start; nil without enemies. Of two equal, the first reflection (the centre, then x, then z)
-function StrategyLanes.Facing(START, ENEMIES, width, height)
-	local CANDIDATES, closest = {}, math.huge
-	for _, REFLECTION in ipairs(StrategyLanes.Reflections(START.x, START.z, width, height, {})) do
-		local best, bestDistance = nil, math.huge
-		for _, ENEMY in ipairs(ENEMIES) do
-			local d = distance(REFLECTION.x, REFLECTION.z, ENEMY.x, ENEMY.z)
-			if d < bestDistance then
-				best, bestDistance = ENEMY, d
-			end
-		end
-		CANDIDATES[#CANDIDATES + 1] = { ENEMY = best, name = REFLECTION.name, distance = bestDistance }
-		closest = math.min(closest, bestDistance)
-	end
-	local chosen, ahead = nil, math.huge ---@type table?, number
-	for _, CANDIDATE in ipairs(CANDIDATES) do
-		local ENEMY = CANDIDATE.ENEMY
-		if ENEMY and CANDIDATE.distance <= closest + FACING_TOLERANCE then
-			local d = distance(START.x, START.z, ENEMY.x, ENEMY.z)
-			if d < ahead then
-				chosen, ahead = CANDIDATE, d
-			end
+--of the starts of LIST that are not of the alliance ally, the one closest to x, z and how far; nil if none
+local function closestOther(LIST, ally, x, z)
+	local best, least = nil, math.huge ---@type table?, number
+	for _, OTHER in ipairs(LIST) do
+		local d = OTHER.ally ~= ally and distance(x, z, OTHER.x, OTHER.z) or math.huge
+		if d < least then
+			best, least = OTHER, d
 		end
 	end
-	if chosen then
-		return chosen.ENEMY, chosen.name, chosen.distance
+	return best, least
+end
+
+--the symmetry of the starts, once a game. STARTS: { team, ally, x, z } of every team with a start. For every
+--transformation, its error: the mean distance from the image of every start to the closest start of another alliance;
+--its ahead: the mean distance from every start to that start, the enemy it faces. Of the ones with an error within
+--FACING_TOLERANCE, the one with the shortest ahead: the enemy straight in front; with none, the one of the least error.
+--The chosen one (name, image, error, ahead), and all of them with their numbers, in the order of Transforms; nil without
+--two alliances
+function StrategyLanes.Symmetry(STARTS, width, height)
+	local LIST = StrategyLanes.Transforms(width, height)
+	local anyValid = false
+	for _, TRANSFORM in ipairs(LIST) do
+		local errors, ahead, count = 0, 0, 0 ---@type number, number, integer
+		for _, START in ipairs(STARTS) do
+			local x, z = TRANSFORM.image(START.x, START.z)
+			local ENEMY, d = closestOther(STARTS, START.ally, x, z)
+			if ENEMY then
+				errors, count = errors + d, count + 1
+				ahead = ahead + distance(START.x, START.z, ENEMY.x, ENEMY.z)
+			end
+		end
+		TRANSFORM.error = count > 0 and errors / count or math.huge
+		TRANSFORM.ahead = count > 0 and ahead / count or math.huge
+		anyValid = anyValid or TRANSFORM.error <= FACING_TOLERANCE
 	end
+	local chosen = nil ---@type table?
+	for _, TRANSFORM in ipairs(LIST) do
+		if anyValid and TRANSFORM.error <= FACING_TOLERANCE then
+			chosen = (not chosen or TRANSFORM.ahead < chosen.ahead) and TRANSFORM or chosen
+		elseif not anyValid and TRANSFORM.error < math.huge then
+			chosen = (not chosen or TRANSFORM.error < chosen.error) and TRANSFORM or chosen
+		end
+	end
+	return chosen, LIST
+end
+
+--the enemy start closest to the image of START by TRANSFORM (from Symmetry), and how far it fell from it. ENEMIES: {
+--team, x, z }; nil without enemies
+function StrategyLanes.Facing(START, ENEMIES, TRANSFORM)
+	local x, z = TRANSFORM.image(START.x, START.z)
+	local best, least = nil, math.huge ---@type table?, number
+	for _, ENEMY in ipairs(ENEMIES) do
+		local d = distance(x, z, ENEMY.x, ENEMY.z)
+		if d < least then
+			best, least = ENEMY, d
+		end
+	end
+	return best, least
 end
 
 --how far the lane may go on each side of its middle: half the way to the closest ally on that side, an ally that is more
@@ -110,7 +173,7 @@ end
 
 ---@class StrategyLane
 ---@field facing integer the enemy team it faces
----@field reflection string the reflection that found it: centre, x or z
+---@field reflection string the transformation that found it: centre, x, z, diagonal or antidiagonal
 ---@field kind string land or sea
 ---@field x1 number
 ---@field z1 number
@@ -121,10 +184,11 @@ end
 ---@field distance number from the start to the enemy start it faces
 
 --the lane of a team. START: { x, z }; ENEMIES and ALLIES: { team, x, z }, the allies without the team; map: { width,
---height, kindAt, laneMax }. Nil without enemies or with the enemy on the start
+--height, kindAt, laneMax }; TRANSFORM: the symmetry (Symmetry). Nil without enemies or with the enemy on the start
 ---@return StrategyLane?
-function StrategyLanes.Lane(START, ENEMIES, ALLIES, map)
-	local ENEMY, reflection = StrategyLanes.Facing(START, ENEMIES, map.width, map.height)
+function StrategyLanes.Lane(START, ENEMIES, ALLIES, map, TRANSFORM)
+	local ENEMY = StrategyLanes.Facing(START, ENEMIES, TRANSFORM)
+	local reflection = TRANSFORM.name
 	if not ENEMY then
 		return nil
 	end

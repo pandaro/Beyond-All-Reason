@@ -128,23 +128,80 @@ describe("SGO StrategyAM", function()
 			return OUT
 		end
 
-		it("face the enemy at the reflection about the centre, on a map like Comet", function()
-			local START = { x = 1500, z = 2000 }
-			local ENEMY, reflection = Lanes.Facing(START, enemies({ 6700, 6200 }, { 4000, 7500 }), 8192, 8192)
-			assert.same({ 11, "centre" }, { ENEMY.team, reflection })
+		local CENTRE = { name = "centre" }
+		CENTRE.image = function(x, z)
+			return 10240 - x, 8000 - z
+		end
+
+		-- the starts of Supreme Isthmus 4 against 4 (12288 a side, T63b): ally 0 the even teams, ally 1 the odd ones
+		local ISTHMUS = {
+			{ team = 0, ally = 0, x = 7600, z = 4900 },
+			{ team = 1, ally = 1, x = 4600, z = 7400 },
+			{ team = 2, ally = 0, x = 7400, z = 1200 },
+			{ team = 3, ally = 1, x = 4800, z = 11100 },
+			{ team = 4, ally = 0, x = 11600, z = 5000 },
+			{ team = 5, ally = 1, x = 730, z = 7300 },
+			{ team = 6, ally = 0, x = 7955, z = 2412 },
+			{ team = 7, ally = 1, x = 4300, z = 9880 },
+		}
+
+		it("are the five transformations on a square map, without the diagonals on another", function()
+			local function names(LIST)
+				local OUT = {}
+				for n, TRANSFORM in ipairs(LIST) do
+					OUT[n] = TRANSFORM.name
+				end
+				return OUT
+			end
+			assert.same({ "centre", "x", "z", "diagonal", "antidiagonal" }, names(Lanes.Transforms(100, 100)))
+			assert.same({ "centre", "x", "z" }, names(Lanes.Transforms(100, 80)))
+			local LIST = Lanes.Transforms(100, 100)
+			assert.same({ 70, 90 }, { LIST[4].image(90, 70) })
+			assert.same({ 30, 10 }, { LIST[5].image(90, 70) })
 		end)
 
-		it("face the enemy straight in front on a map symmetric both ways, like Isthmus", function()
-			-- 4 a side, left against right; the reflection about the centre also falls on a start
-			local ENEMIES = enemies({ 9000, 1000 }, { 9000, 3000 }, { 9000, 5000 }, { 9000, 7000 })
-			local ENEMY, reflection = Lanes.Facing({ x = 1240, z = 1000 }, ENEMIES, 10240, 8000)
-			assert.same({ 11, "x" }, { ENEMY.team, reflection })
+		it("find the symmetry of Isthmus: the diagonal, with closer enemies than the centre", function()
+			local CHOSEN, LIST = Lanes.Symmetry(ISTHMUS, 12288, 12288)
+			assert.same("diagonal", CHOSEN.name)
+			local ERRORS = {}
+			for _, TRANSFORM in ipairs(LIST) do
+				ERRORS[TRANSFORM.name] = math.floor(TRANSFORM.error)
+			end
+			assert.is_true(ERRORS.centre < 100 and ERRORS.diagonal < Lanes.FACING_TOLERANCE)
+			assert.is_true(ERRORS.x > 3000 and ERRORS.z > 3000 and ERRORS.antidiagonal > 3000)
+			assert.is_true(CHOSEN.ahead < LIST[1].ahead)
+			local FACING = {}
+			for _, START in ipairs(ISTHMUS) do
+				local ENEMIES = {}
+				for _, OTHER in ipairs(ISTHMUS) do
+					if OTHER.ally ~= START.ally then
+						ENEMIES[#ENEMIES + 1] = OTHER
+					end
+				end
+				FACING[START.team] = Lanes.Facing(START, ENEMIES, CHOSEN).team
+			end
+			assert.same({ [0] = 1, 0, 5, 4, 3, 2, 5, 4 }, FACING)
+		end)
+
+		it("take the transformation of the least error when none is within the tolerance", function()
+			local STARTS = { { team = 0, ally = 0, x = 1000, z = 1000 }, { team = 1, ally = 1, x = 3000, z = 9000 } }
+			local CHOSEN, LIST = Lanes.Symmetry(STARTS, 12288, 12288)
+			local least = math.huge
+			for _, TRANSFORM in ipairs(LIST) do
+				least = math.min(least, TRANSFORM.error)
+			end
+			assert.is_true(least > Lanes.FACING_TOLERANCE)
+			assert.same(least, CHOSEN.error)
+		end)
+
+		it("are none without two alliances", function()
+			assert.is_nil(Lanes.Symmetry({ { team = 0, ally = 0, x = 1, z = 1 } }, 100, 100))
 		end)
 
 		it("go across the line to the enemy, halfway, half the way to the allies at the sides", function()
 			local map = { width = 10240, height = 8000, kindAt = land }
 			local ALLIES = { { team = 2, x = 1240, z = 3000 }, { team = 3, x = 500, z = 1200 } } -- 3 is behind
-			local LANE = Lanes.Lane({ x = 1240, z = 1000 }, enemies({ 9000, 1000 }), ALLIES, map)
+			local LANE = Lanes.Lane({ x = 1240, z = 1000 }, enemies({ 9000, 1000 }), ALLIES, map, CENTRE)
 			assert.same({ 11, "land", 5120, 5120 }, { LANE.facing, LANE.kind, LANE.x1, LANE.x2 })
 			-- every 64 elmos: 960 toward the ally (half the way: 1000), to the edge of the map the other way (LANE_MAX / 2)
 			assert.same({ 40, 1960, 7760 }, { LANE.z1, LANE.z2, LANE.distance })
@@ -158,10 +215,10 @@ describe("SGO StrategyAM", function()
 				return z < 2000 and "land" or "sea"
 			end
 			local map = { width = 10240, height = 8000, kindAt = coast }
-			local LANE = Lanes.Lane({ x = 1000, z = 1000 }, enemies({ 9000, 1000 }), {}, map)
+			local LANE = Lanes.Lane({ x = 1000, z = 1000 }, enemies({ 9000, 1000 }), {}, map, CENTRE)
 			assert.same({ "land", 40, 1960 }, { LANE.kind, LANE.z1, LANE.z2 })
 
-			LANE = Lanes.Lane({ x = 1000, z = 5000 }, enemies({ 9000, 5000 }), {}, map)
+			LANE = Lanes.Lane({ x = 1000, z = 5000 }, enemies({ 9000, 5000 }), {}, map, CENTRE)
 			assert.same("sea", LANE.kind)
 			assert.is_true(LANE.z1 < 2064 and LANE.z1 >= 2000 and LANE.z2 >= 7936)
 		end)
