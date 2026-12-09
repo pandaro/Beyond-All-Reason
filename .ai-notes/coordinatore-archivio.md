@@ -375,3 +375,13 @@ Raccolte dall'utente guardando replay e partite di prova. Sono **constatazioni**
   5. **`TacticTM`**: `batch:light`/`medium`/`heavy`/`antiair` diventano **`batch:army`** (considerazioni prese da quelle di T52); restano `batch:builder` e `batch:scout`. `LabsTM` esegue soltanto: chiede a `CompositionTM` unità e numero. `AttackB` si registra sugli scopi `scout` e `army`.
   6. **Spiegazione**: righe `[SGO composition]` (lab, scelta, prime tre con punteggi, considerazioni della prima) e una riga quando un lab non ha candidate che arrivano; `STATS` spento alla fine.
   7. **Prove**: spec (dps corretto, valori per metallo, scopi dai dati, ogni considerazione, veto di raggiungibilità, distribuzione dell'estrazione, lotti); partite: SGO contro SimpleAI (Comet, 15 min), 3 SGO FFA (Comet, 10 min), e **una partita su una mappa con acqua** da attraversare (l'esecutore sceglie una mappa installata e dice quale). Riporta: unità prodotte per lab e le loro quote, antiaerea con aerei visti, costo medio, righe di esempio, esito contro SimpleAI, ms di `CompositionTM`, `Init`.
+
+## Passaggio (era la §8 di coordinatore.md, spostato il 9 dicembre 2026) dell'8 dicembre 2026 (fine sessione)
+
+- **Stato**: T52–T57a verificati su `sgo1`. Nessun esecutore al lavoro. **T58a scritto in `handoff.md`** (barriere e choke fini, Opus 5.5 high): domani si parte da lì.
+- **Risultati recenti**: prime vittorie contro BARb easy (1v1 su Eye of Horus, T55; FFA a 5 su Pentos vinta da SGO leg, T55). Nella FFA a 8 su DSD (T56, T57a) le SGO muoiono con la base fra i minuti 12 e 16: per questo T58 («tenere la base») prima del T2.
+- **Ordine**: T58a barriere (superato) → T58b zone del terreno → T58c tenere la base (torri sui choke, espansione alla zona vicina; era: barriera dopo con 1 costruttore eco in base, esercito sui choke minacciati, cantiere navale con raggio più largo) → T57b T2 (bozza in §5) → T57c cella di nano → `StrategyAM` → combattimento. Avvertimento dell'utente: in 8v8 cambierà molto.
+- **Note compattate l'8 dicembre**: risultati T50–T55 spostati in `handoff-archivio.md`; bozze dei compiti fatti (T51–T56) in `coordinatore-archivio.md`. Leggere gli archivi solo con `grep`.
+- **Risparmio di token (utente)**: risposte corte; domande in un solo blocco; verifica a strati (risultati + `git diff --stat`, diff completi solo se i numeri insospettiscono); impegno giusto per compito (§2); risultati corti; una partita sola in questa fase (FFA a 8 su DSD 8 Way, 30 min, velocità massima).
+- **`~/.spring`**: l'utente la collega di solito alla chat.
+- **Debug**: `/luarules sgodebug all on|off`, `sgodebug <1-9> on|off`, `sgodebug <modulo> on|off`; widget: **c** poi 1–9.

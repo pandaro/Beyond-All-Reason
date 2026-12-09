@@ -1,3 +1,5 @@
+> **ARCHIVIO (9 dicembre 2026).** Proposta del 22 novembre: utile per il perché delle scelte del framework. La verità sul framework è la guida `drafts/README.md`; la «Roadmap a fasi» è superata (roadmap in `coordinatore.md`).
+
 # Nuovo framework AI Lua per BAR — proposta di architettura
 
 Nov 22, 2026 · @bio

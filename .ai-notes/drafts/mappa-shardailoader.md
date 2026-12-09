@@ -1,3 +1,5 @@
+> **ARCHIVIO (9 dicembre 2026).** Descrive il loader di T6 (1166 righe); oggi `ShardAILoader.lua` ha circa 344 righe e il resto sta in `shard_runtime/loader/`.
+
 # Mappa di `ShardAILoader.lua` (stato dopo T6, 1166 righe)
 
 Scopo: vedere dove sta il disordine prima di decidere come riordinare. Nessuna modifica proposta al comportamento.

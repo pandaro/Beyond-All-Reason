@@ -1,6 +1,478 @@
-# Archivio di handoff.md: risultati da T55 in giù (8 dicembre 2026)
+# Archivio di handoff.md: risultati da T62 in giù (aggiornato il 9 dicembre 2026)
 
 Copia integrale, senza modifiche. Si cerca con `grep -n "### T<n>"` solo se serve un dettaglio di un compito passato.
+
+### T57b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e spec; in partita il T2 non parte su DSD; metallo in eccesso fra i minuti 7 e 11: all'utente)
+
+Eseguito con **Opus 5.5**.
+
+**Fatto** (5 commit):
+- `EconomyTM.LevelPart` (parte media dello stoccaggio piena).
+- `FactionLists`: mex2, fusion e aconverter per arm, cor e leg.
+- `BuildingsTM`: `Upgrades`, `TakeUpgrade` e `UpgradeCount` (mex T2 sopra i nostri mex T1). Fusion e convertitori avanzati vanno nelle lettere T2/ADVANCED dei nuclei; il lab T2 evita le celle dei nuclei.
+- `BuildersTM`:
+  - `CommanderMay`, la regola provvisoria (`COMMANDER_HALF`, commento TEMPORARY), usata in radar, difesa, aiuto, prima torre e mex;
+  - ruolo `advanced`: 3 mex T2, poi le intenzioni;
+  - reclaim del lab T1.
+- `TacticTM`, con un file nuovo `tactic_t2.lua`:
+  - opzioni `lab:t2`, `mex2`, `fusion` e `aconverter`;
+  - coda del lab T2 in `Openings.T2_LAB_QUEUE`: costruttore, poi un secondo costruttore dopo 3 mex T2 (o se il primo è morto);
+  - `LabToReclaim`;
+  - riga `[SGO t2]` (eventi `chose`, `batch`, `builder`, `started`, `finished`, `reclaim`, `reclaimed`).
+- `behaviours.lua` dà LabsB/BuildersB ai lab T2 e ai loro costruttori. CompositionTM sul lab T2 sceglie i candidati T2 (spec).
+
+Controlli:
+- `lx test` 3645 ok, 1 pending, anche con `--shuffle` (`.emmyrc.json` ripristinato);
+- StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati;
+- `run_engine_tests.sh` ok;
+- spec nuovo `tactic_t2_spec.lua`, 13 casi, più un caso della regola del comandante in `builders_tm_spec.lua`.
+
+**Scelte da confermare**
+- Lab T2: il più economico di livello ≥ 2, non aereo, fra quelli che costruisce il costruttore T1. Posto: quello dei lab, porta verso il centro, fuori dalle celle dei nostri nuclei (la L di «LNE» è il lab T1). Fusion nelle lettere E/A, convertitori avanzati nelle lettere C/E.
+- `lab:t2`:
+  - eccesso di metallo su 2 minuti: `metalHeld` 0,4 → 0,7 oppure `metalSurplus` 1,1 → 1,4;
+  - redditi: metallo 12 → 18, energia 250 → 350;
+  - veto con `baseDanger` 1 → 1,5 (minaccia sulla base / forza del gruppo più forte, 0 sotto 100);
+  - una volta sola.
+- Su DSD ho abbassato le soglie dei redditi (erano 15 → 25 e 500 → 700, simili a STAI), perché in partita l'energia non supera ~410 e il metallo resta fra 8 e 25.
+- Fusion: con almeno un costruttore T2, se l'energia prodotta è minore di quella usata (`energyFlow` 0,95 → 1,1) o lo stoccaggio è sotto 0,2 → 0,3.
+- Reclaim del lab T1: metallo sotto il 5% ora e in media su 1 minuto, con il lab T2 pronto che produce; si toglie il lab T1 pronto con l'ID più basso.
+- `T2_FIRST_MEX` = 3; il secondo costruttore arriva quando ne sono partiti 3.
+
+**FFA a 8 su DSD, 30 minuti** (non deterministiche; sonde temporanee, tolte).
+
+| | lab T2 | comandanti SGO morti (minuto, distanza dalla partenza, lavoro) | basi SGO finite | `TacticTM` media / max ms |
+| --- | --- | --- | --- | --- |
+| soglie 15→25 / 500→700 | mai | 11,2 (959, assist) · 11,4 (263, defence) · 16,1 (208, storage) | 12–17 | 0,219 / 3,9 |
+| soglie 12→18 / 250→350 | mai | 14,9 (196, wind) · 14,9 (218, mex) · 15,8 (1301, mex) | ~16 | 0,278 / 5,4 |
+
+- **Comandanti:** con la regola della metà muoiono fra l'11° e il 16° minuto, contro il 4,8–7,7 di T62; quasi sempre vicino alla partenza, quando cade la base.
+- **Perché non c'è T2:**
+  - con le soglie vecchie il veto viene sempre dai redditi (energia massima ~410);
+  - con le nuove il punteggio di `lab:t2` arriva al massimo a 0,65 (squadra 2, minuto 8,1: metalSurplus 1,42, metallo 15,6, energia 463), ma vincono altre intenzioni, e dopo il minuto 15 le basi cadono.
+- Nessun costruttore T2, mex T2, fusion, convertitore avanzato o reclaim in partita: li provano solo gli spec.
+- **Eccesso di metallo:** c'è anche qui. Lo stoccaggio è pieno a metà fra i minuti 7 e 10 (la partita 1, senza sonde, aveva 2593 di metallo al minuto 10), e `metalSurplus` è 1,2–2,0 fra i minuti 7 e 11.
+- Errori: solo nella sonda (formato di `baseDanger` = ∞), tolta. Nessun errore del codice del compito.
+
+**Domande**
+- Il T2 su DSD non parte: le basi SGO vivono poco e hanno un'economia piccola. (a) Abbasso ancora le soglie o alzo il peso di `lab:t2` (oggi 1); (b) lo provo prima su una mappa dove SGO sopravvive (Comet, 1 contro 1); (c) aspetto che l'economia T1 cresca?
+- `baseDanger` vale ∞ senza forza: va bene come veto, ma chi lo formatta con `%.2f` cade. Lo limito a un numero grande?
+
+### T62 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (su Comet funziona: fase 2 al minuto 1,6–3,4, mex al 10 fino a 18+5; su DSD la zona 1 fa morire il comandante: domanda all'utente)
+
+Eseguito con **Opus 5.5**.
+
+**Fatto** (3 commit): `StaticTM` (`OpenChokes`, `Closed`, `ZoneTarget`); `TacticTM` con la logica in un file nuovo `tactic_zones.lua` (come `tactic_labs.lua`): `OurZones`, `NextZone`, `Phase`, `InOurArea`, `InExpansion`, `FirstTowerZone`, disegno sul canale 8, riga `[SGO zones]` con `ZONE_STATS`; `BuildersTM` (`ECO_SHARE`, `RoleOf`, `expansionJob`, `tryFirstTower`; via `ourHalf`, `keepHalf`, `commanderJob`, `COMMANDER_REACH`). Righe: +976 / −104 (`tactic_zones.lua` 475, spec nuovo 238).
+Controlli: `lx test` 3630 ok, 1 pending, anche con `--shuffle` (`.emmyrc.json` ripristinato); StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati; `run_engine_tests.sh` ok. Lo spec nuovo (14 casi) fallisce su `HEAD` prima del compito; il caso della PROSSIMA stabile fallisce senza la correzione.
+
+**Scelte da confermare**
+- **PROSSIMA stabile**: resta finché il suo punteggio è > 0 (o ha un nostro mex), anche se un'altra zona ora vale di più. Nella prima partita su Comet cambiava (5 → 2) prima di essere presa, e la 5 diventava nostra col mex senza LLT.
+- Una zona con un nostro mex che non è la PROSSIMA è nostra subito, senza LLT (regola «zone nostre»): succede coi mex del fronte dell'apertura (`frontMex`).
+- **Prima LLT** = una qualsiasi nostra torre finita nella zona o con la portata di terra sul collo di un suo choke. Se nella PROSSIMA c'è un nostro mex e nessuna torre (anche in costruzione), un costruttore d'espansione alla volta la fa: sul punto migliore di `StaticTM` nella zona, altrimenti vicino al nostro mex; il posto vale solo se è della zona, altrimenti la zona non si richiede fino al prossimo sguardo. Questa torre **non passa dal punteggio `defence`** (altrimenti con il vantaggio sopra 1,5 non si passerebbe mai).
+- Veti: territorio nemico per la parte delle celle (0,1 → 0,3); minaccia massima per il nostro costruttore nelle celle sopra la forza del gruppo più forte (1 → 1,5, come `RETREAT_RATIO`; forza almeno 1, quindi a inizio partita ogni minaccia è un veto). Mex liberi 0 → veto. Il traffico è sulla zona più trafficata fra le candidate.
+- **Costruttori**: la divisione vale **dopo l'apertura**; prima, come oggi. Eco = intenzioni senza mex. Espansione = prima LLT, mex dove si espande, torre di `StaticTM` se il punto è nell'area, poi le intenzioni senza mex; **con l'energia corta prima le intenzioni** (senza, i costruttori facevano mex nello stallo). Il ruolo è per numero, nell'ordine d'arrivo.
+- In fase 1 la PROSSIMA è nil (salvo una già presa con un nostro mex).
+
+**Comet, 10 minuti, SGO contro SGO** (versione finale): nessun errore, comandanti vivi.
+- Fase 2: squadra 0 al minuto 1,6, squadra 1 al 3,4.
+- PROSSIME, squadra 0: 5 (1,6) → presa al 3,8 → 2 (3,9) → presa al 5,8 → 12 (5,9) → presa al 7,3 → 7 (7,6). Squadra 1: 6 (3,4) → presa al 4,9; poi fase 1 fino al 9,2 → 3.
+- Mex (finiti+in corso) al 5 / 10: squadra 0 8+2 / 18+5; squadra 1 4+3 / 7+3. Divisione al 10: 1 eco e 4 espansione (5 costruttori), 2 e 4 (6).
+- `TacticTM` 0,233 ms di media, 1,1 massimo; `StaticTM` 0,016 / 0,4.
+
+**FFA a 8 su DSD**, 2 partite con T62 e 1 di riferimento su `HEAD` (stesse sonde); non deterministiche. Nessun errore del loader. **Su DSD la fase 2 non parte mai**: tutto è nella zona 1.
+
+| | mex al 5 (squadre 0, 2, 3) | al 10 | al 20 | comandanti SGO morti (minuto) | `TacticTM` media / max ms |
+| --- | --- | --- | --- | --- | --- |
+| `HEAD` | 6+1, 8+2, 5+1 | 17+2, 16+0, 13+2 | 30+4, morta, 11+1 | 16,5 · 20,3 · vivo al 30 | 0,246 / 4,8 |
+| T62, 1 | 8+1, 4+2, 3+2 | morta, morta, 12+3 | morte | 5,7 · 7,7 · 15,6 | 0,291 / 13,3 |
+| T62, 2 | 7+2, morta, 5+4 | morte | morte | 4,8 · 5,4 · 5,9 | 0,272 / 4,0 |
+
+(la prima partita era prima della PROSSIMA stabile, che su DSD non conta: nessuna PROSSIMA.)
+
+**Problema: su DSD il comandante muore presto.** Nella seconda partita tutti e tre muoiono con `need=expansion job=mex`, a 2,0–3,2 km dalla partenza, nella zona 1: `InOurArea` è vero su quasi tutta la mappa, quindi il comandante va ai mex verso il centro e le basi nemiche (prima `ourHalf` lo teneva più vicino della partenza di ogni nemico). Il disegno è quello del compito; il guaio è la zona 1 di DSD.
+
+**Domande**
+- Comandante su DSD: (a) finché `ZonesGM` non divide DSD, tengo per il comandante anche il vecchio limite della metà (più vicino alla nostra partenza che a quella di ogni nemico vivo) quando la zona della partenza contiene altre partenze; (b) oppure prima le prove sui parametri di `ZonesGM` (nota «Zone e partenze»); (c) altro?
+- I picchi di `TacticTM` (13,3 ms, 5 sopra soglia nella prima partita su DSD) non li ho misurati pezzo per pezzo: probabilmente il primo sguardo alle zone (zone di tutte le celle con `CellZone`, una volta a squadra) o `chooseNext` con le celle della zona 1.
+
+### T61b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (eseguito con Sonnet 5.5; morte più presto in 3 partite, da tenere d'occhio; zona 1 di DSD con basi nostre e nemiche: all'utente)
+
+Eseguito con **Sonnet 5.5**, non Opus 5.5.
+
+**Fatto** (3 commit): `StaticAM` come al punto 1; `StaticTM` con vulnerabilità e buco, choke senza torre prima di una seconda torre, niente timer. Tocca anche `ZonesGM` (`CellZone`), `ControlAM` (`pointsVersion`), `BuildersTM` (`StaticTM:Dropped`).
+Controlli: `lx test` 3617 ok, 1 pending, anche con `--shuffle`; StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati (anche i 19 di T60); `run_engine_tests.sh` ok.
+
+**Scelte da confermare**
+- Curve nuove: vulnerabilità `floor 0,6`, buco `floor 0,8`. Pesano sulla scelta del punto, **non sul bisogno di difesa** che legge `TacticTM` (`Need`): moltiplicate anche lì, le torri scendevano a 15–18 contro 27–47.
+- «Seconda torre» = una torre su un punto già coperto sull'altro strato. Sullo stesso strato il veto di oggi non ne permette mai una seconda: non l'ho cambiato. «Choke di confine» = ogni choke che `StaticTM` difende.
+- Il buco vale anche per la cella del bersaglio stesso (base, gruppo): è la fine del suo percorso.
+- `Failed`: il punto torna quando cambia il territorio o perdiamo un edificio (si libera posto).
+- **Eventi in più**: `ControlAM.pointsVersion` (territorio, mex nostri e posizione dei punti si aggiornano dopo il territorio delle celle); torre nostra iniziata o persa (`CoverAM` vede solo quelle finite); torre abbandonata da un costruttore; per gli ingressi di `StaticAM`, il cambio delle zone dei bersagli (altrimenti un ingresso resta in una zona diventata nostra).
+- Nel traffico totale di `ENTRY_CHANGE` contano anche i danni di `DamageAM`.
+
+**FFA a 8 su DSD**, 3 partite prima (codice di T61a) e 3 dopo; non deterministiche. Nessun errore del loader.
+
+| | torri (choke + gruppi) | entro 10 min | morte delle 3 SGO (minuto) | `StaticAM` media / max ms | `StaticTM` media / max ms |
+| --- | --- | --- | --- | --- | --- |
+| prima | 28+19, 22+5, 32+11 | 22, 17, 18 | 26 16 18 · 22 22 19 · 16 20 21 | 0,37–0,48 / 3,2 | 0,075 / 7,7 |
+| dopo | 21+10, 42+13, 22+11 | 19, 20, 11 | 14 14 10 · 9 23 13 · 12 vince 27 | 0,17–0,33 / 3,2 | 0,012–0,016 / 7,4 |
+
+- Choke con almeno una LLT (squadra, choke): 12, 12, 14.
+- Vivi alla fine: 2, 3, 1 (la terza finisce al 27,5: vince una SGO).
+- Sguardi di `StaticTM` (una partita, prima della correzione del bisogno; stessi eventi): 118, 36, 89 sguardi su 856 turni a squadra.
+- Ingressi (stessa partita): al minuto 5 sono tutti del **ripiego** (7–8, quasi tutti nella zona 1, che ha anche i nostri bersagli); più tardi, per l'ally 0, ingressi dal traffico nelle zone 10, 7 e poi 11. Primo di `Weak()`: choke 388 con 3 percorsi (min 5), choke 1034 con 21 percorsi (min 20).
+
+**Problemi**
+- Le SGO muoiono prima (mediana minuto 14 contro 20). Con 3 partite non so dire se è un effetto di T61b o il caso; non l'ho indagato.
+- Su DSD la zona 1 è enorme e contiene basi nostre e nemiche: il traffico lì non fa mai un ingresso, e si finisce spesso nel ripiego, che non guarda le zone.
+
+### T61a (agente locale, 8 dicembre 2026) — verificato dal coordinatore (i warning di EmmyLua di `static_am.lua` si correggono in T61b)
+
+**Fatto**: `static_tm.lua` (537 righe, `StaticTM`, team, prima di `TacticTM` in `modules.lua` e in `SGO.MScheduler`); `tactic_tm.lua` da 1922 a 1457 righe; `HoldPoint` in `AttackTM`; `BuildersTM` chiama `Target`, `Taken`, `Failed`, `Line`. **Un solo commit di codice** invece di uno per modulo: i pezzi dipendono l'uno dall'altro e uno stato intermedio non girerebbe.
+
+**Scelte**
+- `StaticTM:Update` guarda i punti nel suo turno (stesso `DEFENCE_FRAMES`); `defenceNeed` chiama `StaticTM:Need`, e `Target` passa da `TacticTM:refresh(false)` come prima.
+- `HoldPoint` legge da `StaticTM:Held()` (i punti dell'ultimo sguardo con una nostra torre, e il centro della base): così i candidati (difendibili, raggiungibili, non falliti) restano scritti una volta sola.
+- `FrontPoint` resta in `TacticTM` (serve all'apertura). `TOWERS`, `IsTower`, `towerCount`, minaccia minima e aria in `StaticTM`; `TacticTM` li legge per quota e righe.
+- Disegno: punti, bersaglio e fronte di `StaticTM` sul canale 8; `TacticTM` tiene solo la riga di stato, ridisegnata nel suo turno. **Il cerchio del punto di tenuta non c'è più**: sul canale 9 `AttackTM` disegnava già la meta `hold` di ogni gruppo.
+- Spec: «shares» e «advantage» restano in `tactic_tm_spec.lua` (provano `TacticTM`), il resto in `static_tm_spec.lua`; aiuto comune `SgoTeam.point`.
+
+**Righe** (aggiunte / tolte): `static_tm.lua` +537; `tactic_tm.lua` +17/−482; `attack_tm.lua` +18/−4; `builders_tm.lua` +7/−7; `ai.lua`, `modules.lua`, `debug_gm.lua`, `enemy_am.lua` +6/−2; `static_tm_spec.lua` +257; `tactic_tm_spec.lua` +6/−260; `sgo_team.lua` +33/−5; altri spec +8/−7.
+
+**Controlli**: `lx test` 3609 ok prima e dopo, 1 pending, anche con `--shuffle`; StyLua ok; `luacheck` 0/0; EmmyLua 0 warning nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**FFA a 8 su DSD** (30 minuti): nessun errore di SGO né del loader, nessun vincitore. 51 righe `[SGO defence]` di torri: 40 su choke, 11 su gruppi (squadre 0, 2, 3), 0 sulla base; 1 riga dell'aria.
+
+| modulo | chiamate | media ms | massimo ms |
+| --- | --- | --- | --- |
+| `TacticTM` | 13900 | 0,179 | 3,4 |
+| `StaticTM` | 8215 | 0,076 | 7,0 |
+
+**Da sapere**: EmmyLua dà 15 warning in `static_am.lua` e 4 nel suo spec, già in `HEAD` prima di questo compito (T60 diceva 0). Non toccati.
+
+### T60 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (le tre domande vanno all'utente; le risposte entrano in T61b)
+
+**Fatto**: un commit «SGO StaticAM: …»: `static_am.lua` (ambito ally, dopo `ControlAM` in `modules.lua` e in `SGO.MScheduler`), spec nuovo (12 casi), `CoverAM.version`, `ControlAM:NearNetwork` pubblica (era `nearNetwork`), `staticam` sul canale 4 di `DebugGM`. Framework, widget e STAI non toccati.
+Controlli: `lx test` **3609 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 e EmmyLua senza warning né errori nei 9 file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Lettura di `EnemyAM`**: la sua `LIST`, senza funzione nuova: ogni voce ha già `set`, `UNIT`, `INDEX` e `layer` del turno, mentre `ENEMY_MOBILE.ARMED` mescola i fantasmi con quelli in vista. Contano i nemici `los`, mobili, con `maxRange > 0`, sullo strato G (terra e navi: il percorso è solo di terra).
+- **Vicinanza**: `GridGM:Distances` dalle celle `ours` (strato G) e dalle basi di `ControlAM`, rifatta quando cambia `VERSION.G` o la base; fattore `1 + CLOSE_GAIN / (1 + celle)`, `CLOSE_GAIN = 3`. `Traffic(i)` aggiunge `DAMAGE.G` della cella, letto ogni volta.
+- **Ingressi**: fuori dal territorio vuol dire «neutral» o «enemy» (il contestato no), più `ENTRY_SPACING = 3` celle fra due ingressi, altrimenti i 5 più caldi stanno tutti nella stessa macchia. Senza traffico: le partenze dei nemici vivi e i choke fuori dal territorio a non più di `BORDER = 2` celle, senza limite di numero.
+- **Bersagli**: partenze delle squadre vive dell'alleanza, gruppi con `COUNT.ours > 0`, `INDEX` dei nuclei di `EcoAM` (si leggono già, kind `eco`). **In più rispetto al compito**: il Dijkstra si rifà anche quando cambiano i bersagli, altrimenti un bersaglio nuovo resta senza percorso.
+- **Costo**: passo 12/17 + `round(COVER_WEIGHT × COVER.G / massimo di COVER.G)`, `COVER_WEIGHT = 120` (10 passi dritti).
+- **Ritmo**: `CoverAM.version` (cambia a ogni torre fatta o persa, anche dove la cella era già coperta: `CHANGED` di `ControlAM` vede solo i passaggi da e verso 0).
+- **`Weak()`**: choke (cella `INDEX`) e celle `ours` sui percorsi; ordine: percorsi decrescenti, copertura crescente, choke prima delle celle, indice.
+- **Disegno** (`sgodebug staticam traffic|entries|breach|weak on|off`, tutti accesi): traffico a 3 livelli, un rettangolo per tratto di riga; ingressi cerchi viola; percorsi una linea azzurra per tratto dritto, freccia e costo sul bersaglio; choke con percorsi > 0.
+
+**Problema trovato in prova**: nella prima partita `StaticAM` non era in `SGO.MScheduler` e girava a ogni frame: 138 858 chiamate, 26,6 s in tutto, 0,19 ms di media. Aggiunto dopo `ControlAM`, quindi la partita è stata rifatta (spec di `MapGM` aggiornato).
+
+**FFA a 8 su DSD** (seconda partita, 3 SGO, 2 STAI, 3 BARb; arriva al minuto 30, vince il BARb della squadra 6): nessun errore di SGO né del loader.
+
+| ally | min | ingressi | choke più vulnerabile | buco verso la base | Dijkstra (cumulati) |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 5 | 2 | 259: 0 percorsi, copertura 0 | 132 | 16 |
+| 2 | 5 | 3 | 259: 0 / 0 | 293 | 19 |
+| 3 | 5 | 1 | 259: 0 / 0 | 161 | 17 |
+| 0 | 10 | 5 | 259: 0 / 0 | 89 | 32 |
+| 2 | 10 | 5 | 259: 0 / 0 | 161 | 36 |
+| 3 | 10 | 5 | 259: 0 / 0 | 0 (un ingresso nella base) | 34 |
+| 0, 2, 3 | 20 | 5 | 259: 0 / 0 | nessuno: 0 bersagli, squadre morte | 53, 43, 52 |
+
+Dimezzamenti: 0 (nella prima partita, con l'errore del ritmo, 7–58). `StaticAM`: 2703 chiamate, media **0,346 ms**, massimo 3,3, 0,93 s in tutto (`ControlAM` 0,139 / 7,9; `TacticTM` 0,257 / 7,6). Nella prima partita, al minuto 20 l'ally 0 aveva un choke (388) su 2 percorsi con copertura 0.
+
+**Domande**
+- Nella seconda partita, su DSD nessun percorso passa da un choke: il primo di `Weak()` è sempre il choke 259 con 0 percorsi. Gli ingressi sono vicini alle basi (costi da 0 a 300, cioè meno di 25 passi), dentro la zona della base. Va bene così, o un ingresso dovrebbe stare oltre i choke (per esempio in un'altra zona di `ZonesGM`)?
+- Con il ritmo a turni `TRAFFIC_CAP = 1 000 000` non si raggiunge in 30 minuti: lo abbasso (per esempio a 200 000)?
+- La media di 0,35 ms è più del doppio di quella di `ControlAM`: il grosso dovrebbe essere la scelta degli ingressi (5 giri su traffico e danni, con `TerritoryAt`) a ogni turno. Non l'ho misurata pezzo per pezzo.
+
+### T59 (agente locale, 8 dicembre 2026) — verificato dal coordinatore (risposta: il valore del choke solo dalla larghezza va bene per ora; la posizione e la vulnerabilità le peserà `StaticTM`, con i dati di `StaticAM`)
+
+**Fatto**: quattro commit su `sgo1`: «SGO ControlAM: …» (territorio dentro, choke di terra da `ZonesGM`, analisi dei passaggi tolta; `territory_am.lua` e spec via; chiamanti `CoverAM`, `ThreatAM`, `EcoAM`, `EnemyAM`, `BuildingsTM` su `controlam`), «SGO TacticTM: …», «SGO EconomyTM: …», «SGO ZonesGM: …» (canale 2, strati, tratti; `DebugGM`). Framework, widget, STAI non toccati.
+Controlli: `lx test` **3597 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 e EmmyLua 0 warning, 0 errori nei 23 file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Causa delle celle senza colore su Isthmus**: l'ipotesi è giusta. Isthmus ha 2295 celle con una zona, più 24 choke e 28 zone fanno 2347 forme, oltre `MAX_SHAPES` (2000), quindi si disegnavano solo i choke e i centri; Comet ne ha 807. **Scelta**: un rettangolo per ogni tratto di celle della stessa zona su una riga: Isthmus 366 forme, DSD 221, Comet 159. `MAX_SHAPES` resta come sicurezza.
+- **`DebugGM`**: `ZonesGM` è globale e `ControlAM` è di ally team. Quando un modulo cancella il canale 2, prima si ridisegnavano solo i moduli del suo ambito. Ora si ridisegnano i moduli di ogni ambito che disegnano per la stessa squadra (la squadra si ricava come in `shard_runtime/spring_lua/map.lua`).
+- **Strati**: `sgodebug controlam territory|points on|off` (all'avvio acceso solo `points`; `territory` mostra la classe `drawLayer`, "G"); `sgodebug zonesgm cells|chokes on|off` (all'avvio accesi entrambi).
+- **Choke**: si usano solo quelli fra due zone di terra. `CELLS` è il segmento da un capo al collo e dal collo all'altro capo (così la cella del collo, `INDEX`, è sempre dentro). `UNIT` è l'esempio di `amp`, come per i gruppi. `TacticTM`: un choke vale per `veh`, `bot`, `amp`, `spider`, `hov` (non per `shp`, `sub`, `air`); `Ratio` si calcola su `POINT.INDEX`.
+- **Ordine in `modules.lua`**: invariato. `Changed` arriva solo dagli eventi (`AddTurret`, `AddStatic`), mai durante un `Init`, e gli `Init` di tutti i moduli si fanno prima degli eventi.
+- **`EconomyTM`**: tolto anche `freeSpots`; `defOf` resta, perché lo usa `EnergyKind`. Nella riga di `STATS` restano `energy_kind`, `ratio` e `builders` (`teamStats`).
+
+**Prima e dopo** (`ControlAM`; «lavoro» = i giri dopo l'`Init`, fino a pronto)
+
+| mappa | `Init` prima / dopo | lavoro prima | lavoro dopo | punti dopo: group / geo / choke (prima: choke di tutti i mtype) |
+| --- | --- | --- | --- | --- |
+| Comet | 1 / 0 ms | 190 ms, 78 giri, pronto al frame 2012 | 18 ms, 6 giri, frame 140 | 51 / 0 / 26 (5) |
+| DSD 8 Way | 2 / 1 ms | 330 ms, 110 giri, frame 6238 | 27 ms, 6 giri, frame 310 | 45 / 0 / 12 di 16 (51) |
+| Supreme Isthmus | 2 / 2 ms | 555 ms, 139 giri, frame 4978 | 42 ms, 6 giri, frame 190 | 58 / 4 / 8 di 24 (24) |
+
+Righe tolte / aggiunte: `control_am.lua` −594/+183, spec −1064/+295; `territory_am.lua` −103 e spec −190; `economy_tm.lua` −128/+9, spec −69/+10; `zones_gm.lua` −35/+64, spec −5/+29; `debug_gm.lua` −23/+45, spec −4/+23; `tactic_tm.lua` −4/+6, spec −1/+12; gli altri file da 1 a 8 righe.
+
+**FFA a 8 su DSD** (30 minuti, velocità massima): nessun errore di SGO né del loader; tutte e 8 le squadre vive al minuto 30, nessun vincitore. 29 righe `[SGO defence]`: 20 su un choke (5 choke diversi, squadre 0 e 2), 9 su un gruppo. `ControlAM` in media 0,113 ms, al massimo 7,7; `TacticTM` 0,266 / 3,5. Il gadget del runner ha acceso e spento tutti i disegni (`sgodebug all`) senza errori.
+
+**Domande**
+- Il valore di un choke ora dipende solo dalla larghezza: il più stretto vale 1. Va bene anche quando il più stretto è lontano da tutto?
+
+### T58d (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice, misure, causa del widget controllata in `shardai.lua` 155)
+
+**Fatto**: due commit, «SGO MapGM: …» (mare su FINE, `com` letto con le righe di `amp`, `fineRow` più veloce; spec) e «SGO ZonesGM: …» (tipi, coste, unione relativa, flood più veloce, disegno; `toolbox.lua`: `navyGlass`, `skyGlass`; spec). Startscript nuovo `.ai-notes/tools/startscripts/q_zones_isthmus.txt` (4 contro 4 su «Supreme Isthmus v2.1»). `STATS` spento. Framework, widget, STAI, `Shard/` non toccati.
+Controlli: `lx test` **3645 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 5 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`; nessun errore negli avvii.
+
+**Scelte**
+- **Mare** (`MapGM`): un quadratino fine è mare se tutti i suoi 4 quadratini da 8 elmo hanno l'angolo più alto sotto `−depth` di `armck` (20 elmo: `SEA_EXAMPLE`). Si legge nel giro delle altezze, come tratti per riga; `FINE.seaBit` (dopo i bit dei mtype), `seaDepth`, `seaSquares`.
+- **`com` con le righe di `amp`**: stesse regole (tipo, `maxSlope`, `depth`, tipi di terreno che fermano); se non coincidono, `com` si scandisce da solo come prima (lo provano le mappe casuali dello spec: con i semi pari i tipi differiscono).
+- **Il costo di `com` era `fineRow`**, non la riga: un giro per quadratino fine su ogni riga da 8 elmo, con `math.max/min`. Ora per riga solo gli estremi dei tratti (vettore di differenze), un giro per riga fine.
+- **Tipi in `ZonesGM`**: i quadratini di terra e mare a contatto partono a 10 o 14 (come vicini a un ostacolo); il flood non passa mai da un tipo all'altro; un contatto terra-mare è una costa (`Coasts(id)`: zona, un punto, quadratini sulla costa). `KIND` esiste solo se la mappa ha mare. I tipi si leggono solo ai livelli ≤ 14: più in là un quadratino non ha vicini dell'altro tipo.
+- **Unione relativa**: contatti dal collo più largo (sono già in quell'ordine), `collo ≥ 0,75 × larghezza della più stretta`; poi `MIN_ZONE` come prima. Per i capi di un choke l'altro tipo conta come ostacolo.
+- **Velocità**: flood con un solo giro sui vicini per quadratino (i contatti solo dove ci sono due zone), niente `math.min` nelle distanze. **Chiave intera di coppia: no**, i contatti si cercano solo sui quadratini con due zone (1445 su DSD), le tabelle annidate non pesano. **Srotolare il giro sui vicini**: −14 ms (5%) per 150 righe, scartato.
+- Risultato invariato a parità di regole (prima del mare e dell'unione relativa): zone, choke, pozze e contatti uguali su DSD, Comet e Horus (somma di controllo sui quadratini).
+
+**Prima e dopo** (DSD, avvii di 0–1 minuti)
+
+| | prima | dopo, stesse regole | dopo, con mare e unione relativa |
+| --- | --- | --- | --- |
+| `ZonesGM` | 426–443 ms (distanze 84, flood 339) | 307 ms (70, 220) | 333–351 ms |
+| `MapGM` | 1302 ms (senza griglia fine 1127–1167) | — | 1160–1212 ms (`com` + mare ≈ 40 ms invece di 150) |
+
+**Misure** (avvii di 1 minuto, 16 elmo, `MERGE_RATIO` 0,75; memoria dal timer, in buona parte temporanea)
+
+| mappa | zone terra / mare | choke | coste | choke: larghezza min / media / mediana / max | `ZonesGM` | `MapGM` | `Init` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 13 / 0 | 26 | 0 | 163 / 747 / 764 / 1040 | 137 ms, 16,8 MB | 569 ms, 9,2 MB | 2,3 s |
+| DSD 8 Way | 8 / 4 | 16 | 11 | 112 / 601 / 572 / 918 | 339 ms, 41,9 MB | 1203 ms, 19,1 MB | 4,7 s |
+| Eye of Horus | 8 / 0 | 13 | 0 | 105 / 553 / 611 / 1059 | 131 ms, 16,8 MB | 557 ms, 9,6 MB | 2,2 s |
+| Supreme Isthmus | 15 / 13 | 24 | 16 | 60 / 661 / 630 / 1494 | 521 ms, 83,8 MB | 1750 ms, 37,3 MB | 6,7 s |
+
+Colli e rapporti, per scegliere il numero (colli = tutti i contatti fra pozze prima delle unioni; rapporto = collo / larghezza della più stretta delle due):
+
+| mappa | colli | collo min / media / mediana / max | rapporto dei colli min / media / mediana / max | rapporto dei choke finali |
+| --- | --- | --- | --- | --- |
+| Comet | 682 | 16 / 593 / 592 / 1654 | 0,01 / 0,67 / 0,76 / 1,00 | 0,14 / 0,53 / 0,51 / 0,73 |
+| DSD 8 Way | 1445 | 16 / 729 / 688 / 2428 | 0,01 / 0,69 / 0,82 / 1,00 | 0,09 / 0,46 / 0,46 / 0,75 |
+| Eye of Horus | 849 | 16 / 410 / 188 / 1648 | 0,01 / 0,64 / 0,70 / 1,00 | 0,06 / 0,43 / 0,47 / 0,64 |
+| Supreme Isthmus | 2264 | 16 / 625 / 336 / 2736 | 0,01 / 0,66 / 0,76 / 1,00 | 0,18 / 0,47 / 0,47 / 0,73 |
+
+`MERGE_RATIO` (prova a parte, poi rimesso a 0,75):
+
+| `MERGE_RATIO` | Comet zone / choke | Isthmus terra / mare / choke / coste |
+| --- | --- | --- |
+| 0,6 | 6 / 10 | 13 / 10 / 14 / 14 |
+| 0,75 | 13 / 26 | 15 / 13 / 24 / 16 |
+| 0,9 | 22 / 47 | 22 / 22 / 55 / 22 |
+
+Spec nuovi: istmo fra due mari (2 terre unite dall'istmo con un choke di 112, 2 mari senza vicini per choke, ognuno sulle coste di entrambe le terre); varco di 560 elmo fra due metà larghe 1008 (0,56: 2 zone; con `MERGE_WIDTH` 512 sarebbe stata una); varco di 816 (0,81: 1 zona); mare su FINE su mappe casuali.
+
+**Widget da riavviare** (causa nel framework, non corretta): `ShardAI:Init` (`shard_runtime/shardai.lua:155`) chiama `self.game:DrawDisplay(false)`, che manda `ShardDrawDisplay(false)` al widget se è già acceso: `displayOnOff` diventa `false`, e `Update`, i `Draw*` e `KeyPress` escono subito finché il widget non si ricarica (lì torna `true`); nessuno chiama mai `DrawDisplay(true)`. Probabilmente prima il widget si accendeva dopo l'avvio delle AI (che partono a `GameStart` o al primo evento), e la chiamata non lo trovava. **Correzione proposta** (commit «Shard runtime: …»): in `ShardAI:Init` scrivere `self.drawDebug = false` invece di `self.game:DrawDisplay(false)`; il widget resta com'è.
+
+**Problemi**
+- Isthmus: 2641 pozze iniziali e 13 zone di mare: da guardare a occhio (`sgodebug 9 on`).
+- Memoria di `ZonesGM` su Isthmus 84 MB (5 tabelle da 590 000 quadratini e la loro crescita, temporanee); DSD 42 MB (era 33: `KIND`).
+- Un lago piccolo (zona di mare sotto `MIN_ZONE` senza mare vicino) non è una zona: i suoi quadratini hanno zona 0, come un'isola piccola.
+
+**Domande**
+- `MERGE_RATIO`: 0,75 o un altro valore, dalle tabelle sopra?
+- Il lago piccolo: zona 0 va bene, o deve restare una zona di mare a sé?
+- Il widget: faccio la correzione nel framework in un compito?
+
+### T58b (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e misure; a vista: Comet una zona sola, Isthmus mare e coste in una zona: unione e acqua da decidere con l'utente)
+
+**Fatto**: due commit di codice: «SGO MapGM: …» (`com` su FINE), «SGO ZonesGM: …» (`zones_gm.lua` nuovo, spec, `modules.lua`, canale 9 in `debug_gm.lua`; `barrier_tm.lua` e il suo spec rinominati `.backup`). Nessuno usa più `BarrierTM` (anche `tactic_tm_spec.lua` non lo nomina: verificato con grep). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento, `FINE_SQUARES` = 2.
+Controlli: `lx test` **3643 ok**, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 6 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`; nessun errore di SGO negli avvii.
+
+**Scelte**
+- **`com` solo classe e riga fine, senza reti** (`FINE_EXAMPLES`, `CLASS.fineOnly`: niente `joinRow`, componenti, passi; non è in `CLASSES`). Il mtype intero costava troppo su DSD: `MapGM` senza griglia fine 1139 ms, con `com` intero 1350–1356 (**+215 ms**); su Comet 552–556 → 659–672 (+110). Con la sola classe: DSD 1291 (+150), Comet 647–658 (+95). Il risparmio è piccolo: quasi tutto il costo è la lettura della riga per una classe in più.
+- **Livelli con code** (Vincent–Soille): a ogni distanza prima i quadratini vicini a una zona, in coda (larghezza), poi le macchie rimaste fanno una zona ciascuna. Senza, un altopiano di pari distanza si spezzava in zone finte.
+- **Larghezza** = (2·d/10 − 1) × lato del quadratino: due volte la distanza dal centro del quadratino al bordo dell'ostacolo. Esatta per un passaggio dispari, sotto di un quadratino per uno pari.
+- Il quadratino conteso va alla zona del vicino più largo; il primo contatto di una coppia è il suo collo più largo (i livelli scendono). **Prima `MERGE_WIDTH`, poi `MIN_ZONE`** a giri, la più piccola per prima; una zona piccola **senza vicini** non è una zona (0). Il centro di una zona unita è il punto più largo.
+- **Estremi del choke**: l'ostacolo più vicino al punto del collo e il più vicino dall'altra parte, sul loro bordo.
+- Un mex su un ostacolo prende la zona di un quadratino entro 2.
+- `ZONE` resta in memoria, un numero per quadratino (16 elmo: Comet 196 608, DSD 409 600, Horus 172 032; circa 16 B l'uno).
+- Disegno: celle col colore della zona, choke rossi con la larghezza, centri «zone n: m mex». `STATS` (riga `[SGO zones]`) come in T58a.
+- **Difetto trovato e corretto**: la chiave di una coppia `a · 2^24 + b` perde precisione con i float dell'engine (contatti persi, errore su DSD). Ora tabelle annidate. I primi numeri a 16 elmo (Comet 9 zone) erano falsati da questo.
+
+**Misure** (avvii di 1 minuto, codice finale; «Init» = somma delle righe `[Shard timer]` di `Init`; memoria dal timer, in buona parte temporanea):
+
+16 elmo (`FINE_SQUARES` 2)
+
+| mappa | `ZonesGM` | memoria | `MapGM` | memoria | `Init` | zone | choke | larghezze min / mediana / max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 209–218 ms | 16,7 MB | 647–658 ms | 9,1 MB | ~2,5 s | 1 | 0 | — |
+| DSD 8 Way | 433 ms | 33,4 MB | 1291 ms | 19,1 MB | ~4,9 s | 1 | 0 | — |
+| Eye of Horus | 182 ms | 16,8 MB | 565 ms | 9,6 MB | ~2,2 s | 4 | 4 | 150 / 227 / 496 |
+
+32 elmo (`FINE_SQUARES` 4)
+
+| mappa | `ZonesGM` | memoria | `MapGM` | memoria | `Init` | zone | choke | larghezze min / mediana / max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Comet | 52 ms | 4,2 MB | 628 ms | 6,1 MB | ~2,3 s | 1 | 0 | — |
+| DSD 8 Way | 109 ms | 8,5 MB | 1255 ms | 13,0 MB | ~4,5 s | 1 | 0 | — |
+| Eye of Horus | 45 ms | 4,3 MB | 556 ms | 6,6 MB | ~2,0 s | 5 | 5 | 160 / 300 / 505 |
+
+Con `BarrierTM` tolto l'`Init` di Comet passa da ~6,4 s a ~2,5 s.
+
+Sensibilità a `MERGE_WIDTH` (prova a parte, 16 elmo, poi rimesso a 512):
+
+| `MERGE_WIDTH` | Comet zone / choke | Horus zone / choke |
+| --- | --- | --- |
+| 512 | 1 / 0 | 4 / 4 |
+| 1024 | 23 / 51 (118 / 764 / 988) | 24 / 45 (73 / 592 / 1008) |
+| nessuna unione | 52 / 101 (48 / 777 / 1654) | 44 / 82 (48 / 636 / 1641) |
+
+**Problemi**
+- **Con 512 Comet e DSD sono una zona sola**: i colli fra le pozze sono quasi tutti larghi (mediana 600–780 elmo), e l'unione sopra 512 le lega in catena; i choke stretti ci sono, ma fra zone già unite per un'altra via. Il comandante anfibio apre anche l'acqua (DSD). Così su Comet a occhio non c'è niente da vedere.
+- A 32 elmo le larghezze vanno a passi di 64 elmo e i passaggi stretti si chiudono (un quadratino passa solo se passano tutti i suoi 16).
+- `MapGM` con `com` resta sopra i 150 ms su DSD anche senza reti (+150).
+
+**Domande**
+- `MERGE_WIDTH`: alzarlo (1024 dà 23 zone su Comet) o una regola relativa (unire se il collo è almeno una parte, per esempio 0,8, della larghezza della zona più stretta delle due)? Per il controllo a occhio su Comet conviene provare con 1024 (`sgodebug 9 on`, `sgodebug attacktm off`).
+- 16 o 32 elmo? A 16 `ZonesGM` costa 4 volte (433 ms su DSD).
+
+### T58a (agente locale, 8 dicembre 2026) — verificato dal coordinatore (codice e misure; il confronto a vista con l'immagine di Comet lo fa l'utente)
+
+**Fatto**: tre commit di codice: «SGO MapGM: …» (griglia fine), «SGO BarrierTM: …» (file nuovo `barrier_tm.lua`, `modules.lua`, canale in `debug_gm.lua`, spec), «SGO TerritoryAM: …» (scritta solo sulle celle non neutrali). Startscript nuovo `p_barriers_comet.txt` (8 SGO su Comet, 4 ospitate). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
+Controlli: `lx test` **3644 ok**, 0 falliti, 1 pending, anche con `--shuffle`; spec di SGO 783; `.emmyrc.json` ripristinato; StyLua ok; `luacheck` 0/0 in 8 file; EmmyLua 0 warning e 0 errori nei file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Griglia fine** in `MapGM` (`FINE_SQUARES` = 2, `FINE_MTYPES` bot e veh): la scansione legge già le altezze, la riga fine si calcola lì. Un quadrato fine passa se passano tutti i suoi quadrati. Lettura: `MapGM:FinePasses(mtype, fx, fz)`.
+- **16 elmo, non 8**. A 8 elmo su Comet `BarrierTM` costa 3,4–4,6 s e 41–78 MB per team (`MapGM` +3,5 MB in più), con barriere quasi uguali.
+- **Modulo nuovo `BarrierTM`, ambito team**, non `ControlAM`: le barriere dipendono dalla nostra partenza, e i disegni si archiviano per team. Lettura: `Barriers(mtype)` (lista per tappa), `StageAt(mtype, cella)` (prima tappa che chiude la cella, 0 nessuna).
+- **Taglio minimo** = cammino più corto nel duale, da bordo a bordo, con parità degli attraversamenti del segmento nostra partenza → nemico più vicino; Dijkstra a bucket. Costi: passo percorribile 10 / 14 in diagonale, ostacolo 1. Si cercano anche gli **anelli** che chiudono la partenza senza toccare i bordi.
+- **Tappe** (`STAGES` = 3): la tappa n+1 obbliga dentro il gruppo successivo di spot metallo (`SPOT_GROUPS`, solo metallo, entro `SPOT_SIDE` = 0,8) e cresce di `STAGE_STEP` = 512 elmo se c'è posto. «Nostro lato» = partenza alleata più vicina ≤ `SIDE` × nemica.
+- **FFA**: una ricerca per team; ogni choke porta il `sector` (ally team del nemico più vicino). Le ricerche a coppie costavano 5,5 s per team.
+- Dati per T58b: per barriera `CHOKES` (x, z, larghezza, mobilità, settore, estremi), `lane`, `METALS`, `area` (celle), `ring`, `open`, `leaks`. Choke sotto `LEAST_CHOKE` = 32 elmo tolti (`cracks`).
+- Disegno sul canale 2: linee nel colore della tappa, choke con la sua larghezza e un cerchio; `sgodebug barriertm` lo accende, `drawMtype` = bot.
+
+**Misure** (avvii di 1 minuto, griglia a 16 elmo; DSD `n_dsd8_ffa8.txt`, Horus `o_labs_horus.txt`):
+
+| mappa | `BarrierTM` per team | memoria (temporanea) | `MapGM`: con la griglia fine | `Init` totale |
+| --- | --- | --- | --- | --- |
+| Comet, giocatore 1 | 0,86–1,2 s (4 team) | 12–22 MB | +68 ms, +4,1 MB | ~6,4 s |
+| DSD 8 Way | ~1,0 s (3 SGO) | ~19 MB | +100 ms, +8,2 MB | ~7,3 s |
+| Eye of Horus | ~1,25 s | ~16 MB | — | ~4,5 s |
+
+Tutte le mappe: 3 tappe per mobilità, `leaks` 0, `open` false.
+- Comet team 0, bot: lane 2404 / 3703 / 4745 elmo; mex 3 / 6 / 11; area 28,9 / 83,7 / 123,9 celle.
+- DSD: la tappa 1 è un anello (bot lane ~2200, 5 mex); la tappa 3 ~5200 con 21 mex.
+- Horus: tappa 1 bot è un anello di 3340 (2 mex); la tappa 2 ha 15–16 choke, molti piccoli. Veicoli: lane 1887 / 2055 / 2132.
+
+**Problemi**
+- In campo aperto la prima barriera tende a seguire il disco di base (`BASE_RADIUS` 512) invece degli ostacoli.
+- Su Horus troppi choke piccoli: forse serve unire i choke vicini o alzare `LEAST_CHOKE`.
+- L'`Init` totale arriva a ~7,3 s su DSD (sotto i 10).
+
+**Domande**
+- Le linee di Comet corrispondono all'immagine del giocatore 1 (`sgodebug 2 on`, `sgodebug territoryam off`)?
+- Per Horus: unire i choke vicini o alzare la larghezza minima?
+
+### T57a (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: `HOVER_WEIGHT` 0,05 ok; cantiere navale con un raggio più largo per l'acqua, parametro, da fare con T58b o T57b)
+
+**Fatto**: sei commit di codice: «SGO BuildersTM: the half of the commander…» (A1), «SGO EnemyAM: …» (A2), «SGO MapGM: …» (`NetworkShare`), «SGO BuildingsTM: …» (`LabSite`), «SGO TacticTM: …» (file nuovo `tactic_labs.lua`, incluso in fondo a `tactic_tm.lua`, e spec `tactic_labs_spec.lua`), «SGO BuildersTM: the lab chosen…» (`builders_tm.lua`, `behaviours.lua`). Startscript nuovi `o_labs_shore.txt`, `o_labs_comet.txt`, `o_labs_horus.txt` (SGO arm contro SGO cor). Loader, `shard_runtime/`, STAI, `Shard/` non toccati; `STATS` spento.
+Controlli: `lx test` **3632 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 771; `.emmyrc.json` ripristinato; StyLua ok, `luacheck` 0/0 in 13 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **A1**: `ourHalf` = più vicino alla nostra partenza che a quella di ogni nemico **vivo** (`GetTeamInfo` isDead) **e** distanza dalla partenza ≤ `BuildersTM.COMMANDER_REACH` (1) × distanza partenza–centro mappa.
+- **A2**: `EnemyAM:drop` ricorda il metallo solo se la cella dell'ultimo turno è `ours` o `contested` per `TerritoryAM:TerritoryAt(layer, cella)` (layer G/A/S dell'unità).
+- **Tipo di lab** (`tactic_labs.lua`, parametri in cima): candidati = lab del `BUILDS` del comandante con `isFactory`, `techLevel < 2` (gli hover sono 1.5) e senza unità aeree (`Toolbox.MakesAir`). Ogni lab si valuta **nel posto dove BuildingsTM lo aprirebbe** (`LabSite`: nucleo o `bestCandidate`, niente preso): senza posto è fuori (`out=place`: cantiere navale e piattaforma hover galleggiante senza acqua entro `LAB_REACH`). Per ogni unità dell'esercito (`LotsGM` army): `MapGM:NetworkShare` (parte delle celle e degli spot della sua componente) e parte dei bersagli raggiunti; medie sulle unità. `vote` = media di area e spot, ciascuna sul miglior lab (STAI); considerazioni `vote` lineare 0→1, `reach` lineare 0→0,5 (veto a 0); per `HOVER_WEIGHT` = 0,05 se più di metà dell'esercito è `hov`. A parità vince l'ID più basso. Bersagli: quelli dell'ultima scelta di `CompositionTM`, altrimenti le partenze dei nemici vivi.
+  - Primo lab (`FirstLab`, chiamato da `BuildersTM:setFaction`): se tutti sono a 0, il miglior `vote × peso` fra quelli con posto; se nessuno, il lab di `FactionLists`. Riga `[SGO lab] team=… frame=… choice=first chose=… <lab>:<score>(vote=…>…,reach=…>…,weight=…)` sempre scritta (il prefisso `[SGO lab]` era già usato da `LabsTM`, per questo `choice=`).
+  - `BuildersTM.FACTION` è ora una **copia per team** con `lab` = lab scelto e `builder` = il costruttore più economico che fa (`FactionLists` non cambia). I controlli «è un nostro lab» (`labPosition`, `closestLab`, `labFinished`) valgono per ogni lab (`isFactory`). `behaviours.lua` mette `LabsB` su ogni lab non aereo che il comandante costruisce e `BuildersB` sui loro costruttori.
+- **Opzione `lab`** (famiglia build, `pending` 1, peso 1, input `newLab`): 1 solo se c'è almeno un lab pronto e **ogni** lab pronto ha la riga `none reaches`/`none hits` per `army` (`CompositionTM.UNREACHED`); sceglie fra gli altri tipi (esclusi quelli che abbiamo) con la stessa utility, senza ripiego; scelta rifatta ogni `LAB_RECHECK` = 900 frame, riga `choice=none reaches` quando cambia. La esegue `BuildersTM:tryNewLab`.
+
+**Voto dei lab** (avvio di 1 minuto; arm e cor uguali in tutte e tre):
+
+| mappa | scelto | bot | veicoli | hover | navale / hover galleggiante |
+| --- | --- | --- | --- | --- | --- |
+| Shore_to_Shore_V3 | lab bot | 0,15–0,21 (vote 0,36–0,41, reach 0,20–0,25) | 0,11 (reach 0,17) | 0,05 (vote 1, reach 1) | fuori: nessun posto in acqua vicino |
+| Comet Catcher Remake 1.8 | lab bot | 1,00 | 0,97 | 0,05 | fuori |
+| Eye of Horus 1.7.1 | lab bot | 1,00 | 0,92 | 0,05 | fuori |
+
+Su Shore_to_Shore arrivano solo le unità anfibie del lab bot (un quarto); il lab hover arriva a tutto ma resta a 0,05.
+
+**Partita** (`n_dsd8_ffa8.txt`, 30 minuti, velocità massima, `STATS` acceso in `BuildersTM` e `TacticTM` per la partita):
+- Lab: tutte e tre le SGO **lab bot** (0,84–0,85 contro veicoli 0,75–0,76, hover 0,05). Nessuna riga `none reaches`: l'opzione `lab` non è mai scattata.
+- **Vivi a 30 minuti: solo BARb 6 e 7.** Morti (ultimo minuto con unità): SGO leg (2) al **12**, STAI 1 al 15, SGO cor (0) e arm (3) al **16**, STAI 4 al 23, BARb 5 al 27. Peggio di T56 (arm vivo a 30).
+- Comandanti: tutti e tre morti (deathmode com). Si sono fermati a lavorare in base più volte (27 righe `[SGO commander] … home`: dopo ogni stop un mex della metà si libera e lo riprende). Ultime posizioni note: cor 3873,6867 (min 15), leg 3699,3456 (min 10), arm 7200,6112 (min 16). Nessun mex lontano come in T56; sono morti con la base.
+- `advantage` ai minuti 5 / 10 / 15 / 20: cor 0,42 · 0,35 · 0,16 · morto; leg 0,70 · 0,99 · morto; arm 0,51 · 0,93 · 0,15 · morto. (T56: cor 0,41 · 0,44 · 0,10; leg 0,54 · 0,61 · 0,59; arm 0,46 · 0,17 · 0,07.) Picchi sopra 1 al minuto 6–7, 9, 11 e 14. Più alto di T56 nei minuti 5–10 per leg e arm; ancora quasi sempre sotto 1.
+- Tempi: `TacticTM` **0,247 ms** in media, 3,2 al massimo (T56 0,240 / 2,2); `BuildersTM` 0,046 / 4,2. `Init`: `ArmyGM` 23 ms, `MapGM` 1188, `BuildGM` 2625, `PlacesGM` 550. Errori di SGO: nessuno.
+
+**Problemi**
+- Le tre SGO muoiono entro il minuto 16 nella FFA a 8, con il comandante in base: la causa non è più la metà del comandante, ma la base che non regge (come in T56 per cor e leg).
+- La scelta `LabSite` dipende dalla cella del lab entro `LAB_REACH` (2 celle): su Shore_to_Shore il cantiere navale è fuori perché l'acqua è più lontana.
+- `newLab` usa i bersagli dell'ultima scelta di `CompositionTM` (quelli dell'ultimo lab che ha scelto).
+
+**Domande**
+- `HOVER_WEIGHT` = 0,05 va bene? Con questo valore l'hover vince solo se nessun altro lab ha un voto sopra 0,05 e arriva a qualcosa.
+- Il cantiere navale deve stare entro 2 celle dalla partenza (come gli altri lab) o va bene un raggio più largo per l'acqua?
+
+### T56 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: comandante contro i nemici vivi e fino al centro mappa, memoria solo dei nemici nel nostro territorio o al confine, prova in T57a)
+
+**Fatto**: parti A, B e C in cinque commit di codice: «SGO EnemyAM: …» (`enemy_am.lua`, spec, `spec/support/sgo_team.lua`), «SGO CompositionTM: …» (`composition_tm.lua`, spec), «SGO BuildingsTM: …» (`places_gm.lua`, `buildings_tm.lua`, `army_gm.lua`, `builders_b.lua`, `labs_b.lua`, spec di buildings e labs), «SGO TacticTM: …» (`tactic_tm.lua`, `openings.lua`, spec), «SGO BuildersTM: …» (`builders_tm.lua`, spec); questo è il commit «Handoff», con lo startscript nuovo `n_dsd8_ffa8.txt`. Loader, `shard_runtime/`, STAI e `Shard/` non toccati; `STATS` spento in tutti i moduli (acceso solo per la partita, con una sonda temporanea delle celle in `BuildingsTM`, tolta). Controlli: `lx test` **3618 ok**, 0 falliti, 1 pending (`def_invariants_spec`), anche con `--shuffle`; spec di SGO 757 ok; `.emmyrc.json` ripristinato; StyLua ok (17 file); `luacheck` 0 / 0 in 17 file; EmmyLua 0 warning e 0 errori nei file toccati (i 15 errori del repo sono altrove); `run_engine_tests.sh` `RESULT: ok`.
+
+**Scelte**
+- **Radar e torretta in base** (A1): **subito dopo `START`**, nel passo `nano` di ogni strada, al costruttore che fa già la LLT (strada 1 il comandante, strade 2 e 3 `builder1`): lavori `baseRadar` e `llt`, il radar prima. Sono fuori dalla quota della difesa (`TacticTM:OpeningBuilt` li segna, `UnitBuilt` non li conta in `spentDefence`). In partita: radar e torretta di base fatti da tutte e tre le SGO fra i frame 6144 e 7510.
+- **Comandante** (A2, `TEMPORARY`): finita l'apertura prende i mex liberi della nostra metà, il più vicino prima (`need = "half"`), poi lavora in base (`intentJob` senza mex) e lo scrive una volta (`[SGO commander] … home at x,z`, con STATS). Nelle strade 2 e 3 i lavori `frontMex`/`frontTower`/`frontRadar` sono solo dei costruttori; per il comandante anche `tryRadar`, `mayDefend` e l'aiuto restano nella nostra metà.
+  - **Metà della mappa**: avevo scelto `ControlAM:Ratio ≤ 1` (cammino dalla nostra base contro quello dalla base nemica). **La partita ha mostrato che in FFA è sbagliato**: `ControlAM` ha **una sola** base nemica (quella di `BlobsAM` appena si vede un edificio), quindi «la nostra metà» era la metà contro un solo nemico. Il comandante cor (team 0) è andato a fare mex a 1872,4000, vicino alla base di leg (team 2), ed è morto lì al minuto ~16; quello di leg ha preso mex più vicini alle partenze di BARb (team 6) e STAI (team 4). **Corretto dopo la partita**: un punto è nostro se è più vicino alla nostra partenza che a quella di **ogni** nemico, vivo o morto (in linea d'aria, pari = del nemico). Spec nuovo: un secondo nemico più vicino al mex blocca il comandante anche quando `ControlAM` dice «nostro» (fallisce con il codice di prima). **Questa correzione non è provata in partita** (regola di una partita sola).
+- **Memoria del nemico** (B3): `EnemyAM` ricorda il metallo di un'unità mobile armata uscita dalla vista o dal radar e lo dimezza ogni `ENEMY_MEMORY_HALF` = 5400 frame (3 minuti, `TEMPORARY`); sotto 1 metallo la dimentica; la dimentica anche quando torna in vista o muore. `advantage` usa `ArmyMetal() + RememberedMetal()`.
+- **Scout di ripiego** (B4): la più economica dell'esercito del lab (metallo, a parità l'ID più basso), 1 a lotto.
+- **`unseen`** (B5): `AIR_INCOME_UNSEEN` = 10. Reddito < 10 → niente; ≥ 15 → `income`; fra 10 e 15 → `income+unseen` solo se una partenza nemica non è vista.
+- **Blocchi** (C6): ogni cella ha una maschera dei lati aperti verso celle dello stesso blocco (stesso ruolo eco e stesso edificio); il corridoio si lascia solo sui lati chiusi. Quando una cella nuova si unisce, le celle vicine rifanno i posti liberi (`relayout`): i posti presi restano, i liberi vecchi diventano `DROPPED` e se ne aggiungono di nuovi, le chiavi non cambiano. `CORRIDOR` = 16 (`TEMPORARY`). Prova di trappola invariata.
+- **Lab** (C7): `PlacesGM:FacingOf(i)` = `GetFacing` di STAI (asse su cui la cella è più lontana dal centro). Posti del lab calcolati solo quando servono (lazy), quelli dal lato della porta prima. La cella davanti alla porta (`Front`) non si apre mai, e un lab non si mette dove quella cella manca o è già aperta. Un solo lab per cella. Il punto di raccolta (`LabsB`) va nella cella libera davanti alla porta (`2 · CORRIDOR + 32`).
+- **Nano** (C8): ogni cella eco si dispone con un posto per una nano (nello spazio libero, o togliendo al massimo `NANO_DROPS` = 2 posti in fondo), salvo che sia già coperta da una nano posata di un'altra cella: coperta vuol dire distanza ≤ raggio − `NANO_COVER` (0,5) · lato della cella (`NanoReach` ≤ 1). Il posto della nano non viene mai tolto da un `relayout`.
+- **Reclaim** (C9): se una cella eco non coperta non ha posto per una nano, `NanoRoom` reclama un pannello nella cella meno coperta (un reclaim alla volta, `[SGO reclaim]` sempre scritto) e poi ci costruisce la nano. Senza motivo (`covered when laid out` o `no room when laid out`) scrive `Warn` («no place for a nano turret without a reason»).
+
+**Valori di partenza**
+
+| parametro | valore | da dove |
+| --- | --- | --- |
+| `PlacesGM.CORRIDOR` | 16 elmo, `TEMPORARY` | utente (24 se si incastrano) |
+| `NANO_DROPS` | 2 posti tolti al massimo per la nano | prima taratura |
+| `NANO_COVER` | 0,5 cella di margine sul raggio | prima taratura |
+| `ENEMY_MEMORY_HALF` | 5400 frame (3 min), `TEMPORARY` | compito |
+| `AIR_INCOME_UNSEEN` | 10 (contro `AIR_INCOME` 15) | compito |
+| metà del comandante | più vicino alla nostra partenza che a ogni partenza nemica | scelta (vedi sopra) |
+
+**Celle negli spec** (stessa mappa finta): solari, 4 celle in un blocco 2×2 **36**, 4 celle separate **16** (prima di T56, corridoio 32: 16). Una cella sola: 4 solari o 16 pale, come prima.
+
+**Partita** (`n_dsd8_ffa8.txt`, DSD 8 Way 1.1, FFA a 8, 30 minuti, velocità massima, STATS acceso). Partenze nell'anello: 3 7 0 4 2 6 1 5. SGO: team 3 arm, team 0 cor, team 2 leg; BARb easy: 7, 6, 5; STAI: 4, 1. **Le SGO non sono mai vicine**: fra 3 e 0 c'è 7, fra 0 e 2 c'è 4, fra 2 e 3 ci sono 6, 1, 5. (Una prima partenza è caduta in 1 s per il nome della mappa, che è «DSD 8 Way 1.1»: non è una partita.)
+- **A 30 minuti nessun vincitore; vivi: BARb team 6** (293 unità, 36 mex) **e SGO arm team 3** (11 unità, 9 mex, un costruttore). Morti (ultimo minuto con unità): STAI 1 al 4, STAI 4 all'8, **SGO cor (0) al 16**, **SGO leg (2) al 17**, BARb 5 al 22, BARb 7 al 27.
+- **Comandanti morti**: cor e leg (deathmode com: con il comandante muore il team), arm vivo a 30 minuti. Cor è morto andando al mex 1872,4000, vicino alla base di leg (errore della metà, vedi sopra).
+- **Mex del comandante dopo l'apertura** (ordini): cor 12, leg 15, arm 7; 5 su 34 erano più vicini alla partenza di un altro nemico (leg 3, cor 1, arm 1), due erano negli angoli della mappa a ~4000 elmo dalla partenza (cor 1480,9976, arm 9976,8776). **Nessuno si è mai fermato** (nessuna riga `[SGO commander]`): con la metà di `ControlAM` c'era sempre un mex libero «nostro».
+- **Pannelli** (la mappa ha vento: pale, niente solari). Posti presi / posti, per blocco:
+  - cor (0): blocco di 3 celle (maschere 1, 10, 4), **53 posti** + 2 nano (11 + 22 + 20); pale 17/29 a 5 min (2 celle), 31/53 a 10, 41/53 a 15, poi base distrutta.
+  - leg (2): blocco di 2 celle (4, 8), **29 posti** + 2 nano (11 + 18); 11/29 a 5, 16/29 a 10, 0 a 15.
+  - arm (3): blocco di 2 celle (1, 2), **29 posti** + 2 nano (10 + 19); 15/29 a 5, 1/29 a 10; le pale rifatte fino a 16 (min 14) e di nuovo distrutte al 15; poi nessuna.
+  - Prima di T56 una cella di pale aveva 16 posti (4×4): il blocco di 3 celle di cor ne ha 53 contro 48; nei blocchi di 2 celle la prima cella, disposta da sola con il posto della nano, ha 10–11 posti, la seconda 18–19 (un lato aperto).
+- **Lab**: cor porta a nord (2), leg a est (1), arm a ovest (3): tutti verso il centro. **Pista d'uscita libera**: in ogni sonda (5, 10, 15, 20, 25, 29, 30 min) la cella davanti alla porta non è mai aperta e non ha edifici di nessun team.
+- **Nano per cella**: cor, 2 posti nano nel blocco di 3 celle (la terza cella coperta, `NanoReach` 0,76), tutte e 2 fatte a 10 min, più 1/1 nella cella del lab; leg 1/2 nel blocco a 5 e 10 min, 1/2 nel lab a 10; arm 0/2 a 5 e 10, 1/2 a 15.
+- **Reclaim**: 0. Nessun `Warn` «no place for a nano turret without a reason».
+- **Costruttori bloccati**: nessuno (`trapped=none` in tutte le 90 righe di `[SGO builders]`). Lavori fermati: 17 mex, 9 defence, 4 wind, 4 nano; 3 «the place is blocked» (mex).
+- **`advantage`** (minuti 2 / 3 / 4 / 5 / 8 / 10 / 12 / 15):
+  - cor 1,43 · 2,00 · 0,75 · 0,41 · 0,37 · 0,44 · 0,22 · 0,10;
+  - leg 1,30 · 2,30 · 0,65 · 0,54 · 0,41 · 0,61 · 0,50 · 0,59;
+  - arm 1,54 · 2,44 · 3,34 · 0,46 · 0,33 · 0,17 · 0,14 · 0,07, poi 0,04–0,92 fino al 30.
+  - T55: quasi sempre sopra 1,5. Ora sopra 1,5 solo nei primi 3–4 minuti, poi sempre sotto 1. Nella FFA la memoria somma gli eserciti di tutti i nemici, anche quelli che combattono fra loro.
+- **Torri e AA** dall'utility (righe `[SGO defence]`):
+  - cor: corllt 1, corhllt 4, AA corrl 1 e cormadsam 5 (aria vista al frame 22389);
+  - leg: leglht 7;
+  - arm: armllt 3, AA armrl 5 (aria vista al frame 17774).
+  - Punti con 1–12 spot nella gittata. Quota della difesa 0,00–0,12 finché il team è vivo; arm 0,36 al minuto 18, quando quasi tutto il resto era distrutto.
+- **Scout**: arm armflea (lab con scout), 4 lotti, 20 unità; cor 8 di 9 lotti fatti, 43 metallo l'uno (corak, il ripiego più economico); leg 4 di 5 fatti, 0 vivi al minuto 15 (lab distrutto).
+- **Energia sotto 100** (righe di `EconomyTM` da vivo): cor 19/67, leg 24/71, arm 63/120. **Eccesso di metallo** (massimo per tratto di 5 minuti): cor 0 sempre; leg 20 / 30 / 57 nei minuti 5–20; arm 21–24 dal minuto 10.
+- **Tempi**: `TacticTM` 0,240 ms in media, 2,2 al massimo; `BuildingsTM` 0,002 ms in media, 0,1 al massimo; `BuildersTM` 0,052, 8,2 al massimo; `AttackTM` 0,581; `ControlAM` 7,7 al massimo.
+  - `Init` globale di SGO: `ArmyGM` 21 ms, `MapGM` 1136, `BuildGM` 2637, `PlacesGM` **558** (~4,35 s in tutto, la mappa più grande finora).
+  - Con il codice di HEAD (partita di misura da 1 minuto, stessa mappa) `PlacesGM` fa 475 ms e 1449 KB, contro 558 ms e 1692 KB ora.
+  - Errori di SGO: nessuno.
+
+**Problemi**
+- La metà del comandante con `ControlAM` (corretta, non provata in gioco): due comandanti su tre sono morti, uno di sicuro fuori dalla sua metà.
+- Le basi di cor e leg sono cadute fra il minuto 10 e il 15 (pale da 41 a 0 per cor), quella di arm due volte; con l'`advantage` basso le torri arrivano, ma sui gruppi di mex lontani e non in base.
+- `advantage` ora quasi sempre sotto 1 in FFA: la memoria somma eserciti di nemici diversi, e un'unità uccisa da un altro team fuori dalla nostra vista resta ricordata fino al dimezzamento.
+- La prima cella di un blocco di pale, disposta da sola con il posto della nano, ha 10–11 posti (16 in una cella piena senza nano); quando arriva la seconda cella si ridispongono solo i suoi posti ancora liberi.
+
+**Domande**
+- Metà del comandante: va bene la linea d'aria contro tutte le partenze nemiche, morti compresi? Oppure solo i nemici vivi, o in più un limite di distanza dalla base, visto che gli angoli della mappa dietro di noi sono a 4000 elmo?
+- `advantage` in FFA: contare la memoria solo per i nemici vicini (per esempio quelli della metà o delle celle di contatto) o dividerla per il numero di nemici vivi?
+- Una partita di prova della correzione del comandante in T57?
 
 ### T55 (agente locale, 7 dicembre 2026) — verificato dal coordinatore (risposte dell'utente: memoria del nemico che cala, scout più economico, soglia d'aria più bassa senza base vista, prove su DSD 8 Way: in T56)
 
