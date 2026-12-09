@@ -6,6 +6,8 @@
 --lab waits (the WAIT of the engine) when TacticTM says so
 LabsTM = class(Module)
 
+shard_include("toolbox")
+
 ---@type table<string, boolean> the purposes that count as fighting
 local FIGHTING = { scout = true, army = true }
 ---@type table<string, boolean> the purposes whose unit and size CompositionTM chooses
@@ -230,7 +232,7 @@ end
 --the lab waits as TacticTM wants: WAIT is a switch of the engine, so it is sent only when the head of the queue is not
 --as wanted, and never while another is on its way. An empty queue makes nothing: it is not made to wait
 function LabsTM:hold(rec, frame)
-	local wanted = self.ai.tactictm:LabWait(rec)
+	local wanted = self.ai.tactictm:LabStopped(rec)
 	if not wanted and not rec.waits and rec.waitFrom == nil then
 		return
 	end
@@ -345,7 +347,9 @@ end
 --the batch that is asked next
 function LabsTM:Accept(INTENT, rec)
 	local purpose = INTENT.type
-	if not COMPOSED[purpose] then
+	if purpose == "builder" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
+		return false --a lab of planes makes the army of the role of the air, its builders have no behaviour
+	elseif not COMPOSED[purpose] then
 		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
 		return CANDIDATES ~= nil and #CANDIDATES > 0
 	end
