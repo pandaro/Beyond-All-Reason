@@ -52,7 +52,7 @@ Branch **`sgo1`**. Solo `SGO/` e i suoi spec. Commit per modulo. Parametri in ci
 
 ## Risultati
 
-### T63a (agente locale, 9 dicembre 2026)
+### T63a (agente locale, 9 dicembre 2026) — verificato dal coordinatore (le tre domande vanno all'utente; SGO con poca energia da edifici: al compito sull'eco)
 
 Modello: **Opus 5.5** (impegno medium).
 
