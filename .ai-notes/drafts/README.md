@@ -42,11 +42,36 @@ luarules/gadgets/ai/shard_runtime/          -- the framework: classes, API, test
     module.lua                              -- Module
     behaviour.lua                           -- Behaviour
     unit.lua                                -- Unit: the per-unit mini AI that holds behaviours
+    unithandler.lua                         -- UnitHandler: optional module that makes the Unit objects
+    perceptionhandler.lua                   -- optional ally module: what the ally team sees
     api.lua                                 -- builds the game and map objects
     ordercodec.lua                          -- the binary format of order messages
+    tablepool.lua                           -- optional pools of reused tables
+    loader/                                 -- the parts of ShardAILoader.lua
+        hosts.lua                           -- the client that runs the AIs of an ally team, and its successor (synced)
+        relay.lua                           -- order messages into engine orders, with the checks (synced)
+        admission.lua                       -- which AI teams may run: 4 of each AI type
+        types.lua                           -- loads the AI types and builds their objects
+        lifecycle.lua                       -- start, stop, catch-up and change of host
+        delivery.lua                        -- calls into the AIs, protected, and the error summary
+        unitregistry.lua                    -- the units of every AI: own, allied, enemy, neutral
+        scheduler.lua                       -- the turns of the modules and behaviours, one a frame
+        timers.lua                          -- how long the calls take
+        memstats.lua                        -- the memory allocated each frame
+        teamstats.lua                       -- how every team is doing, once a minute
     spring_lua/                             -- the real API on top of the engine
+        boot.lua                            -- shard_include and its cache
+        shard.lua                           -- makes the unit and resource objects
+        game.lua, map.lua                   -- the game and map objects
+        unit.lua, unittype.lua, feature.lua -- units, unit definitions, features
+        geo.lua                             -- the geothermal spots
+        damage.lua                          -- the damage object
         outbox.lua                          -- ShardOutbox: the per-AI order queue
+        fakeapi.lua, fakeos.lua             -- Position() and the vector, and os.time for random seeds
     shard_null/                             -- a fake API for tests without the engine
+        boot.lua                            -- the runtime and shard_include outside the engine
+        game.lua, map.lua                   -- the null game and map
+        unit.lua, unittype.lua              -- null units and unit types
 luarules/gadgets/ai/<AIName>/               -- one folder per AI type
     boot.lua                                -- returns the first instance of the AI
     ai.lua                                  -- the AI class
@@ -55,9 +80,9 @@ luarules/gadgets/ai/<AIName>/               -- one folder per AI type
     *hst.lua, *bst.lua                      -- modules and behaviours (naming convention of STAI)
 ```
 
-Two AIs ship with the framework: `Shard`, the small reference AI, and `STAI`.
+Three AIs ship with the framework: `Shard`, the small reference AI, `STAI` and `SGO`. For an example of a large AI, with modules in all three scopes, see the [SGO README](SGO/README.md).
 
-VFS paths are case-insensitive in Recoil, so `shard_include("schedulerhst")` finds `schedulerHST.lua`.
+VFS paths are case-insensitive in Recoil, so `shard_include("EcoHST")` finds `ecohst.lua`.
 
 ## A minimal AI
 
