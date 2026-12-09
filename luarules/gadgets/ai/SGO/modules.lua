@@ -17,6 +17,7 @@ shard_include("control_am")
 shard_include("static_am")
 shard_include("damage_am")
 shard_include("scouted_am")
+shard_include("strategy_am")
 shard_include("buildings_tm")
 shard_include("economy_tm")
 shard_include("static_tm")
@@ -46,6 +47,7 @@ return {
 	StaticAM,
 	DamageAM,
 	ScoutedAM,
+	StrategyAM,
 	BuildingsTM,
 	EconomyTM,
 	StaticTM,

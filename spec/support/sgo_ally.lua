@@ -294,7 +294,7 @@ local function newModule(env, world, className)
 		end,
 	}
 	module.map = {}
-	for _, name in ipairs({ "DrawRectangle", "DrawPoint", "DrawCircle", "EraseAll" }) do
+	for _, name in ipairs({ "DrawRectangle", "DrawPoint", "DrawCircle", "DrawLine", "EraseAll" }) do
 		module.map[name] = function(_, ...)
 			world.drawings[#world.drawings + 1] = { name, ... }
 		end

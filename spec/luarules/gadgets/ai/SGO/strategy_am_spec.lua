@@ -1,0 +1,374 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
+
+local ENEMY = SgoAlly.ENEMY_TEAM
+local SIDE = 40 -- cells a side: a map of 10240 elmos
+
+describe("SGO StrategyAM", function()
+	local world ---@type table
+	local alliesam, enemyam ---@type table, table
+
+	local function newWorld(AIS, STARTS)
+		alliesam, world = SgoAlly.new("allies_am", "AlliesAM", SIDE, SIDE)
+		enemyam = SgoAlly.add(world, "enemy_am", "EnemyAM")
+		world.ally.AIs = AIS
+		for team, POS in pairs(STARTS) do
+			world.starts[team] = { x = POS[1], z = POS[2] }
+		end
+		return SgoAlly.add(world, "strategy_am", "StrategyAM")
+	end
+
+	local function lines(prefix) -- the lines of Spring.Echo that start so
+		local OUT = {}
+		for _, line in ipairs(world.echoes) do
+			if line:sub(1, #prefix) == prefix then
+				OUT[#OUT + 1] = line
+			end
+		end
+		return OUT
+	end
+
+	local function sum(FLAGS)
+		local total = 0
+		for _, value in pairs(FLAGS) do
+			total = total + value
+		end
+		return total
+	end
+
+	describe("the flags", function()
+		local StrategyAM ---@type table
+
+		before_each(function()
+			newWorld({ { id = 1 } }, {})
+			StrategyAM = world.env.StrategyAM
+		end)
+
+		it("give a flag points taken from the others in proportion, and always add up to 100", function()
+			local FLAGS = StrategyAM.FlagsOf("front")
+			assert.same({ front = 100, air = 0, eco = 0, water = 0, generalist = 0 }, FLAGS)
+			StrategyAM.Give(FLAGS, "eco", 20)
+			assert.same({ front = 80, air = 0, eco = 20, water = 0, generalist = 0 }, FLAGS)
+			StrategyAM.Give(FLAGS, "air", 25)
+			assert.same({ front = 60, air = 25, eco = 15, water = 0, generalist = 0 }, FLAGS)
+			StrategyAM.Give(FLAGS, "air", -25) -- given back in proportion
+			assert.same({ front = 80, air = 0, eco = 20, water = 0, generalist = 0 }, FLAGS)
+
+			local names = StrategyAM.FLAG_NAMES
+			for n = 1, 200 do
+				StrategyAM.Give(FLAGS, names[n % #names + 1], (n * 37) % 61 - 30)
+				assert.equal(100, sum(FLAGS))
+				for _, value in pairs(FLAGS) do
+					assert.is_true(value >= 0 and value == math.floor(value))
+				end
+			end
+		end)
+
+		it("give the points of a flag at 100 that goes down to generalist", function()
+			local FLAGS = StrategyAM.Give(StrategyAM.FlagsOf("eco"), "eco", -30)
+			assert.same({ front = 0, air = 0, eco = 70, water = 0, generalist = 30 }, FLAGS)
+		end)
+	end)
+
+	describe("the roles at the start", function()
+		local Roles ---@type function
+
+		before_each(function()
+			newWorld({ { id = 1 } }, {})
+			Roles = world.env.StrategyAM.Roles
+		end)
+
+		local function entries(...) -- distance, kind of every team from 1
+			local OUT = {}
+			for n, ENTRY in ipairs({ ... }) do
+				OUT[n] = { team = n, distance = ENTRY[1], kind = ENTRY[2] or "land" }
+			end
+			return OUT
+		end
+
+		it("are generalist alone, in a free for all or without allies", function()
+			assert.same({ "generalist" }, Roles(entries({ 3000 }), 0, false))
+		end)
+
+		it("give the front to the closest to its enemy, then eco and air from the farthest", function()
+			assert.same({ "front" }, Roles(entries({ 3000 }), 2, false)) -- with allies not of SGO
+			assert.same({ "eco", "front" }, Roles(entries({ 5000 }, { 3000 }), 0, false))
+			assert.same({ "front", "eco", "air" }, Roles(entries({ 3000 }, { 6000 }, { 5000 }), 0, false))
+			assert.same(
+				{ "front", "front", "air", "eco" },
+				Roles(entries({ 3000 }, { 4000 }, { 5000 }, { 6000 }), 0, false)
+			)
+		end)
+
+		it("give water to the front at sea, and no air when an ally has planes", function()
+			assert.same({ "water", "eco", "front" }, Roles(entries({ 3000, "sea" }, { 6000 }, { 5000 }), 0, true))
+		end)
+	end)
+
+	describe("the lanes", function()
+		local Lanes ---@type table
+
+		before_each(function()
+			newWorld({ { id = 1 } }, {})
+			Lanes = world.env.StrategyLanes
+		end)
+
+		local function land(x, z) -- out of the map beyond 10240 by 8000
+			if x >= 0 and z >= 0 and x <= 10240 and z <= 8000 then
+				return "land"
+			end
+		end
+
+		local function enemies(...)
+			local OUT = {}
+			for n, POS in ipairs({ ... }) do
+				OUT[n] = { team = 10 + n, x = POS[1], z = POS[2] }
+			end
+			return OUT
+		end
+
+		it("face the enemy at the reflection about the centre, on a map like Comet", function()
+			local START = { x = 1500, z = 2000 }
+			local ENEMY, reflection = Lanes.Facing(START, enemies({ 6700, 6200 }, { 4000, 7500 }), 8192, 8192)
+			assert.same({ 11, "centre" }, { ENEMY.team, reflection })
+		end)
+
+		it("face the enemy straight in front on a map symmetric both ways, like Isthmus", function()
+			-- 4 a side, left against right; the reflection about the centre also falls on a start
+			local ENEMIES = enemies({ 9000, 1000 }, { 9000, 3000 }, { 9000, 5000 }, { 9000, 7000 })
+			local ENEMY, reflection = Lanes.Facing({ x = 1240, z = 1000 }, ENEMIES, 10240, 8000)
+			assert.same({ 11, "x" }, { ENEMY.team, reflection })
+		end)
+
+		it("go across the line to the enemy, halfway, half the way to the allies at the sides", function()
+			local map = { width = 10240, height = 8000, kindAt = land }
+			local ALLIES = { { team = 2, x = 1240, z = 3000 }, { team = 3, x = 500, z = 1200 } } -- 3 is behind
+			local LANE = Lanes.Lane({ x = 1240, z = 1000 }, enemies({ 9000, 1000 }), ALLIES, map)
+			assert.same({ 11, "land", 5120, 5120 }, { LANE.facing, LANE.kind, LANE.x1, LANE.x2 })
+			-- every 64 elmos: 960 toward the ally (half the way: 1000), to the edge of the map the other way (LANE_MAX / 2)
+			assert.same({ 40, 1960, 7760 }, { LANE.z1, LANE.z2, LANE.distance })
+		end)
+
+		it("are cut where the land ends, and take all the sea they cross at sea", function()
+			local function coast(_, z) -- land under z 2000, sea over it, out of the map beyond 8000
+				if z < 0 or z > 8000 then
+					return nil
+				end
+				return z < 2000 and "land" or "sea"
+			end
+			local map = { width = 10240, height = 8000, kindAt = coast }
+			local LANE = Lanes.Lane({ x = 1000, z = 1000 }, enemies({ 9000, 1000 }), {}, map)
+			assert.same({ "land", 40, 1960 }, { LANE.kind, LANE.z1, LANE.z2 })
+
+			LANE = Lanes.Lane({ x = 1000, z = 5000 }, enemies({ 9000, 5000 }), {}, map)
+			assert.same("sea", LANE.kind)
+			assert.is_true(LANE.z1 < 2064 and LANE.z1 >= 2000 and LANE.z2 >= 7936)
+		end)
+	end)
+
+	describe("the module", function()
+		local strategyam ---@type table
+
+		it("is an ally module named strategyam", function()
+			strategyam = newWorld({ { id = 1 } }, {})
+			assert.same(
+				{ "StrategyAM", "strategyam", "ally" },
+				{ strategyam:Name(), strategyam:internalName(), strategyam:Scope() }
+			)
+		end)
+
+		it("gives the front to the only SGO with allies, and the lane to every team", function()
+			strategyam = newWorld(
+				{ { id = 1 } },
+				{ [1] = { 1000, 3000 }, [2] = { 1000, 7000 }, [ENEMY] = { 9240, 3000 } }
+			)
+			assert.same({ front = 100, air = 0, eco = 0, water = 0, generalist = 0 }, strategyam:Flags(1))
+			assert.is_nil(strategyam:Flags(2)) -- not of SGO
+			assert.same({ ENEMY, 9240, 3000 }, { strategyam:Facing(1) })
+			assert.same({ ENEMY, "land" }, { strategyam:Lane(2).facing, strategyam:Lane(2).kind })
+			assert.same(
+				{ "[SGO strategy] flags team 1 front=100 air=0 eco=0 water=0 generalist=0" },
+				lines("[SGO strategy] flags")
+			)
+			assert.equal(2, #lines("[SGO strategy] lane"))
+		end)
+
+		it("makes a team alone a generalist, and one left alone too", function()
+			strategyam = newWorld(
+				{ { id = 1 }, { id = 2 } },
+				{ [1] = { 1000, 3000 }, [2] = { 3000, 3000 }, [ENEMY] = { 9240, 3000 } }
+			)
+			assert.same({ 100, 100 }, { strategyam:Flags(2).front, strategyam:Flags(1).eco })
+
+			world:place(10, "tank", 1, 1)
+			world.deadTeams[1] = true
+			strategyam:UnitDead(world:engineUnit(10))
+			assert.same({ generalist = 100 }, { generalist = strategyam:Flags(2).generalist })
+			assert.same({}, strategyam:Orders(1))
+		end)
+
+		it("draws the lanes and the flags only when asked", function()
+			strategyam = newWorld({ { id = 1 } }, { [1] = { 1000, 3000 }, [ENEMY] = { 9240, 3000 } })
+			strategyam:DrawDebug()
+			assert.same({}, world.drawings)
+
+			strategyam.drawDebug = true
+			strategyam:DrawDebug()
+			assert.same({ "EraseAll", 8 }, world.drawings[1])
+			assert.same({ "DrawLine", "DrawPoint" }, { world.drawings[2][1], world.drawings[3][1] })
+		end)
+	end)
+
+	describe("the reactions", function()
+		local strategyam ---@type table
+
+		before_each(function()
+			strategyam = newWorld(
+				{ { id = 1 } },
+				{ [1] = { 1000, 3000 }, [2] = { 1000, 7000 }, [ENEMY] = { 9240, 3000 } }
+			)
+		end)
+
+		local function event(module, team, kind, DATA)
+			module:AddEvent(team, kind, DATA)
+		end
+
+		local function orders(team)
+			local OUT = {}
+			for _, ORDER in ipairs(strategyam:Orders(team or 1)) do
+				OUT[#OUT + 1] = ORDER.kind
+					.. ":"
+					.. (ORDER.size or ORDER.type or ORDER.project or "")
+					.. ":"
+					.. ORDER.level
+			end
+			return OUT
+		end
+
+		it("answer enemy planes without air of ours with antiair, light at once then heavy, once", function()
+			event(enemyam, ENEMY, "class", { class = "bomber", name = "plane" })
+			assert.same({ "antiair:light:urgent", "antiair:heavy:high" }, orders())
+			event(enemyam, ENEMY, "class", { class = "armedAir", name = "fighter" })
+			assert.equal(2, #orders())
+			assert.same(
+				{ "[SGO strategy] react enemyAir -> antiair:light urgent team 1" },
+				{ lines("[SGO strategy] react")[1] }
+			)
+		end)
+
+		it("answer no enemy planes when an ally has a lab of planes", function()
+			world.DEFS[world.ids.airlab].BUILDS = { "fighter" }
+			world:place(10, "airlab", 2, 1)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.airlab, 2)
+			event(enemyam, ENEMY, "class", { class = "bomber", name = "plane" })
+			assert.same({}, orders())
+		end)
+
+		it("answer a nuclear silo with an antinuke at once, until the alliance has one", function()
+			world:place(20, "silo", ENEMY, 5)
+			enemyam:UnitEnteredLos(20, ENEMY, SgoAlly.ALLY, world.ids.silo)
+			assert.same({ "bigProject:antinuke:urgent" }, orders())
+			alliesam:Player(2).BIG.antinuke = 1
+			event(alliesam, 2, "bigProject", { kind = "antinuke", state = "placed" })
+			assert.same({}, orders())
+		end)
+
+		it("answer units that hide with the intrusion countermeasure, and mines with a sweep where they are", function()
+			event(enemyam, ENEMY, "class", { class = "cloak", name = "spy" })
+			event(enemyam, ENEMY, "class", { class = "mine", name = "mine", x = 2000, z = 3000 })
+			assert.same({ "intrusion::high", "sweep::high" }, orders())
+			assert.same({ 2000, 3000 }, { strategyam:Orders(1)[2].x, strategyam:Orders(1)[2].z })
+		end)
+
+		it("answer a concentration of the enemy economy with a raid when it is close, until it is gone", function()
+			world.ally.enemyam.CLUSTERS = { { zone = 3, metal = 2000, x = 3000, z = 3000 } }
+			event(enemyam, ENEMY, "ecoCluster", { zone = 3, metal = 2000, x = 3000, z = 3000, state = "new" })
+			event(enemyam, ENEMY, "ecoCluster", { zone = 3, metal = 3000, x = 3000, z = 3000, state = "grown" })
+			assert.same({ "raid::normal" }, orders())
+
+			world.ally.enemyam.CLUSTERS = {}
+			event(enemyam, ENEMY, "class", { class = "T2", name = "tank" })
+			assert.same({}, orders())
+		end)
+
+		it("answer a far concentration by bombing it with air, else a long range cannon in range", function()
+			strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("air")
+			world.ally.enemyam.CLUSTERS = { { zone = 3 }, { zone = 4 } }
+			strategyam:refresh() -- the flags of the role at once
+			event(enemyam, ENEMY, "ecoCluster", { zone = 3, metal = 2000, x = 9000, z = 3000, state = "new" })
+			assert.same({ "bomb::normal" }, orders())
+
+			strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("front")
+			strategyam:refresh()
+			strategyam.ORDERS[1] = {}
+			strategyam.LRPC_RANGE = 9000
+			alliesam:Player(1).level = 2
+			event(enemyam, ENEMY, "ecoCluster", { zone = 4, metal = 2000, x = 9000, z = 3000, state = "new" })
+			assert.same({ "lrpc::normal" }, orders())
+		end)
+
+		it("answer the damage to us with the defence against the type of the attacker", function()
+			event(
+				alliesam,
+				1,
+				"bigDamage",
+				{ direction = "received", metal = 1000, x = 1, z = 1, attacker = "fighter" }
+			)
+			event(enemyam, ENEMY, "unknownHit", { name = "ship", level = 1, hit = 1, x = 1, z = 1 })
+			event(enemyam, ENEMY, "unknownHit", { name = "tank", level = 1, hit = 2, x = 1000, z = 3000 })
+			event(alliesam, 1, "bigDamage", { direction = "received", metal = 1000, x = 1, z = 1, attacker = "plane" })
+			assert.same({ "defence:antiair:high", "defence:naval:high", "defence:ground:high" }, orders())
+			world.DEFS[world.ids.tank].maxRange = 1200
+			strategyam.ORDERS[1] = {}
+			event(enemyam, ENEMY, "unknownHit", { name = "tank", level = 1, hit = 1, x = 1, z = 1 })
+			assert.same({ "defence:shield:high" }, orders())
+		end)
+
+		it("push eco while our energy is two tiers behind the best enemy, and let it go after", function()
+			enemyam:Player(ENEMY).energyTier = 3
+			alliesam:Player(1).energyTier = 1
+			event(enemyam, ENEMY, "energyTier", { tier = 3 })
+			assert.same({ 80, 20 }, { strategyam:Flags(1).front, strategyam:Flags(1).eco })
+			alliesam:Player(1).energyTier = 2
+			event(alliesam, 1, "energyTier", { tier = 2 })
+			assert.same({ 100, 0 }, { strategyam:Flags(1).front, strategyam:Flags(1).eco })
+		end)
+
+		it(
+			"push air while no enemy antiair is seen and we have air, and the front while we alone have level 2",
+			function()
+				strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("air")
+				event(enemyam, ENEMY, "lab", { kind = "bot", level = 1, state = "seen" })
+				assert.equal(100, strategyam:Flags(1).air) -- 100 already
+
+				alliesam:Player(1).level = 2
+				event(alliesam, 1, "tier", { level = 2 })
+				assert.same({ 80, 20 }, { strategyam:Flags(1).air, strategyam:Flags(1).front })
+				enemyam:Player(ENEMY).level = 2
+				event(enemyam, ENEMY, "tier", { level = 2 })
+				assert.same({ 100, 0 }, { strategyam:Flags(1).air, strategyam:Flags(1).front })
+			end
+		)
+
+		it("hold the antiair at its least without enemy planes for NO_AIR_MINUTES", function()
+			world.frame = 10 * 1800
+			event(enemyam, ENEMY, "lab", { kind = "bot", level = 1, state = "seen" })
+			assert.same({ "antiair::hold" }, orders())
+			event(enemyam, ENEMY, "class", { class = "armedAir", name = "fighter" })
+			assert.same({ "antiair:light:urgent", "antiair:heavy:high" }, orders())
+		end)
+
+		it("open one big project at a time with the energy of the alliance high and metal held", function()
+			alliesam:Player(1).energy, alliesam:Player(2).energy = 4000, 4000
+			alliesam:Player(1).metalHeld = 0.6
+			event(alliesam, 1, "energyTier", { tier = 4 })
+			assert.same({ "bigProject:lrpc:normal" }, orders())
+
+			alliesam:Player(1).BIG.lrpc = 1
+			event(alliesam, 1, "bigProject", { kind = "lrpc", state = "placed" })
+			assert.same({ "bigProject:experimental:normal" }, orders())
+			assert.equal(1, #lines("[SGO strategy] close"))
+		end)
+	end)
+end)

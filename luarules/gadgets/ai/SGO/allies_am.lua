@@ -93,7 +93,7 @@ function AlliesAM:countTeam(teamId) --OWN of the team again, and its part of NEX
 	local _, _, _, income = spGetTeamResources(teamId, "energy")
 	CARD.income = income or 0
 	local metal, storage = spGetTeamResources(teamId, "metal")
-	CARD.metalHeld = storage and storage > 0 and metal / storage or 0
+	CARD.metalHeld = metal and storage and storage > 0 and metal / storage or 0
 end
 
 function AlliesAM:isAir(UNIT) --an armed plane, or a lab that makes planes

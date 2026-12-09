@@ -19,6 +19,7 @@ DebugGM.CHANNELS = {
 	ecoam = 6,
 	buildingstm = 7, --the base
 	statictm = 8, --the decisions
+	strategyam = 8,
 	tactictm = 8,
 	attacktm = 9, --the army
 }

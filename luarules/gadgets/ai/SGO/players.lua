@@ -243,7 +243,8 @@ local function dataText(DATA) --the data of an event in a line: key=value, in th
 	return table.concat(KEYS, " ")
 end
 
-function Players:AddEvent(team, kind, DATA) --DamageAM gives its events here too
+--DamageAM gives its events here too; StrategyAM hears every one at once
+function Players:AddEvent(team, kind, DATA)
 	self.lastEvent = self.lastEvent + 1
 	local frame = self.game:Frame()
 	self.EVENTS[(self.lastEvent - 1) % MAX_EVENTS + 1] =
@@ -259,6 +260,9 @@ function Players:AddEvent(team, kind, DATA) --DamageAM gives its events here too
 				dataText(DATA)
 			)
 		)
+	end
+	if self.ai.strategyam then
+		self.ai.strategyam:PlayerEvent(self, self.EVENTS[(self.lastEvent - 1) % MAX_EVENTS + 1])
 	end
 end
 
