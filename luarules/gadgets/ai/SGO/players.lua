@@ -32,6 +32,8 @@ ECO_CATEGORIES.fusion, ECO_CATEGORIES.estor, ECO_CATEGORIES.mstor = true, true, 
 local LAB_STATES = { deduced = 1, started = 2, finished = 3 } ---@type table<string, integer>
 
 local spEcho = Spring.Echo
+local spGetUnitRulesParam = Spring.GetUnitRulesParam
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 
 ---@class PlayerFacts what a type of unit says of the player that has it
 ---@field level integer 1, 2 or 3
@@ -214,6 +216,7 @@ function Players:initPlayers(TEAMS) --a card for every team
 	end
 	self.FACTS = {} ---@type table<integer, PlayerFacts|false> unit def ID -> its facts, once asked
 	self.TRACKED = {} ---@type table<integer, table?> unit ID -> { team, UNIT, FACTS, finished, x, z }
+	self.GIVEN = {} ---@type table<integer, true?> unit ID -> it came from another team (unitArrived)
 	self.EVENTS = {} ---@type PlayerEvent[] a ring of MAX_EVENTS, by seq
 	self.lastEvent = 0 ---@type integer the seq of the last event
 	self.AFTER = {} ---@type PlayerEvent[] what Events gives, the same table every time
@@ -317,6 +320,25 @@ function Players:seeDef(CARD, defId, FACTS, DEDUCED, x, z)
 			{ kind = DEDUCED.kind, level = DEDUCED.level, state = "deduced", name = UNIT.name }
 		)
 	end
+end
+
+--a unit created for a team: one that is already finished after the start came from another team (given, shared,
+--captured: the loader tells UnitGiven as UnitCreated), not from a lab. Forgotten with the unit (forgetGiven)
+function Players:unitArrived(unitID)
+	if self.game:Frame() > 0 and spGetUnitIsBeingBuilt(unitID) == false then
+		self.GIVEN[unitID] = true
+	end
+end
+
+function Players:forgetGiven(unitID)
+	self.GIVEN[unitID] = nil
+end
+
+--whether a lab of its team made the unit: not if it came from another team (unitArrived), nor if it was resurrected
+--(the rules param resurrected of unit_resurrected.lua and of the zombies, seen in the los). Of a lab only so it says
+--that the team has the lab
+function Players:madeByLab(unitID)
+	return not (self.GIVEN[unitID] or (unitID and spGetUnitRulesParam(unitID, "resurrected") ~= nil))
 end
 
 -- a unit that is followed: labs, big projects, economy

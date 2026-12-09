@@ -207,6 +207,10 @@ local function newSpring(world)
 		GetUnitIsBeingBuilt = function(unitID)
 			return world.units[unitID].nanoframe == true
 		end,
+		GetUnitRulesParam = function(unitID, name) -- unit.RULES: name -> value
+			local unit = world.units[unitID]
+			return unit and unit.RULES and unit.RULES[name]
+		end,
 		GetGroundHeight = function(x, z)
 			return world.groundAt and world.groundAt(x, z) or world.ground
 		end,

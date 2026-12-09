@@ -669,6 +669,25 @@ describe("SGO EnemyAM", function()
 			assert.same({ "class" }, kinds())
 		end)
 
+		it("deduces no lab from a unit of its side resurrected, or given by another team", function()
+			world:place(10, "ship", ENEMY, DEEP).RULES = { resurrected = 1 }
+			see("UnitEnteredLos", 10)
+			assert.is_nil(enemyam:Player(ENEMY).LABS.naval1)
+
+			world.frame = 300
+			world:place(11, "ship", ENEMY, DEEP)
+			enemyam:UnitCreated(world:engineUnit(11), world.ids.ship, ENEMY) -- finished: from another team
+			enemyam:UnitDead(world:engineUnit(10))
+			see("UnitEnteredLos", 11)
+			assert.is_nil(enemyam:Player(ENEMY).LABS.naval1)
+
+			world:place(12, "ship", ENEMY, DEEP).nanoframe = true
+			enemyam:UnitCreated(world:engineUnit(12), world.ids.ship, ENEMY) -- a nanoframe: from a lab
+			world.units[12].nanoframe = false
+			see("UnitEnteredLos", 12)
+			assert.equal("deduced", enemyam:Player(ENEMY).LABS.naval1.state)
+		end)
+
 		it("sees a lab started, then finished in the los, and forgets it when it dies", function()
 			world:place(10, "shipyard", ENEMY, DEEP).nanoframe = true
 			see("UnitEnteredLos", 10)

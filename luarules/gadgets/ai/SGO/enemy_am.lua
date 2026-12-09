@@ -238,8 +238,15 @@ function EnemyAM:UnitLeftRadar(unitID)
 	end
 end
 
+function EnemyAM:UnitCreated(unit, unitDefId, teamId) --of any team, seen or not
+	if self.PLAYERS[teamId] then
+		self:unitArrived(unit:ID())
+	end
+end
+
 function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that changes team enters the los again after this
 	local unitID = unit:ID()
+	self:forgetGiven(unitID)
 	self.ONRADAR[unitID] = nil
 	self.MOVED[unitID] = nil
 	self:drop(unitID)
@@ -536,8 +543,9 @@ function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
-	if not CARD.DEFS[defId] then
-		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil, x, z)
+	local DEDUCED = self:madeByLab(unitID) and self.DEDUCED[defId] or nil --a type seen first not from a lab: again
+	if not CARD.DEFS[defId] or (DEDUCED and not CARD.LABS[DEDUCED.key]) then
+		self:seeDef(CARD, defId, FACTS, DEDUCED, x, z)
 	end
 	local built = not spGetUnitIsBeingBuilt(unitID)
 	if not FACTS.tracked then
@@ -561,8 +569,9 @@ function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
 	local name = UNIT and UNIT.name or "?"
 	self:AddEvent(team, "unknownHit", { name = name, level = FACTS and FACTS.level or 0, hit = hit, x = x, z = z })
-	if FACTS and not CARD.DEFS[defId] then
-		self:seeDef(CARD, defId, FACTS, self.DEDUCED[defId] or nil, x, z)
+	local DEDUCED = self:madeByLab(attackerID) and self.DEDUCED[defId] or nil
+	if FACTS and (not CARD.DEFS[defId] or (DEDUCED and not CARD.LABS[DEDUCED.key])) then
+		self:seeDef(CARD, defId, FACTS, DEDUCED, x, z)
 	end
 end
 
