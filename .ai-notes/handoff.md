@@ -46,6 +46,20 @@ Branch **`sgo1`**. Esegui con **Sonnet 5.5**; prima riga dei risultati: il model
 
 ## Risultati
 
+### T65 (agente locale, 9 dicembre 2026)
+
+Modello: **Sonnet 5.5** (impegno medium).
+
+**Fatto**:
+- `luarules/gadgets/ai/SGO/README.md` (nuovo, ~210 righe), i 9 punti del compito.
+- `drafts/README.md`: «Files and folders» con `loader/`, `spring_lua/`, `shard_null/` e i file mancanti della radice (`unithandler`, `perceptionhandler`, `tablepool`); tre AI, con il rimando al README di SGO (link `SGO/README.md`, valido quando la guida sarà in `luarules/gadgets/ai/README.md`); tolto l'esempio con `schedulerHST.lua`, che non esiste.
+
+**Controlli** (script non committato: file, link e nomi fra apici inversi): nessun percorso o nome inesistente. Le sole segnalazioni sono suffissi (`AM`, `GM`, `TM`, `hst.lua`, `bst.lua`), la chiave `ShortName` dello start script, il nome del gadget senza estensione e i nomi dell'esempio `MyAI`. `lx test` non eseguito (nessun codice).
+
+**Note**:
+- Il widget da riavviare viene da `decisioni.md`.
+- In `SGO/` e nelle spec restano `barrier_tm.lua.backup` e `barrier_tm_spec.lua.backup`: non citati, non toccati.
+
 ### T64 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (regressione non riprodotta; energia: SGO lenta, 320 al minuto 10 e 980 al 20 su Comet, da discutere con l'eco)
 
 Modello: **Opus 5.5** (impegno medium). 3 commit: `StrategyAM` (ruoli), `BuildersTM` (fusion), `Players`/`EnemyAM` (lab dedotti).
