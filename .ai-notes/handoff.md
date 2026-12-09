@@ -94,7 +94,7 @@ Modello: **Opus 5.5** (impegno medium).
 
 **Da notare**:
 - **DSD resta una zona sola per tutte le partenze**: `merge` vale 0,75 perché la larghezza della mappa è nella mediana (348 contro 349). Il centro e i settori si fondono come prima. Per separarli serve un altro numero: `merge.base` più alto o un `exp` diverso.
-- **Isthmus** è larga (624), quindi `merge` arriva al tetto di 0,95 e le zone si frantumano: 26 / 29 contro 15 / 13 di T58. Anche Comet passa da 13 a 27 zone di terra (`merge` 0,83). Una mappa più aperta fonde meno, come vuole la regola, ma il numero delle zone cresce molto.
+- **Isthmus** è larga (624), quindi `merge` arriva al tetto di 0,95 e le zone si frantumano: 26 / 29 contro 15 / 13 di T58d. Anche Comet passa da 13 a 27 zone di terra (`merge` 0,83). Una mappa più aperta fonde meno, come vuole la regola, ma il numero delle zone cresce molto.
 
 ### T66 (agente locale, 9 dicembre 2026) — verificato dal coordinatore (merge pulito; su DSD le SGO cadono al 14–15 invece di 5–8: bilanciamento nuovo o caso, una partita sola)
 
