@@ -13,9 +13,12 @@ local STEP = 64 --elmos between two points of a lane that are read, about two sq
 --symmetry of the starts. Isthmus 4 against 4 (T63c): the centre 64, the diagonal 803 (6 of 8 starts within 540, the
 --other two at 1800 and 2360: their images are starts nobody took), the axes about 4000
 local FACING_TOLERANCE = 1000
+--elmos: a lane whose middle is this close to the lane of an ally is the same lane (Overlap)
+local LANE_OVERLAP = 500
 
 StrategyLanes.LANE_MAX = LANE_MAX
 StrategyLanes.FACING_TOLERANCE = FACING_TOLERANCE
+StrategyLanes.LANE_OVERLAP = LANE_OVERLAP
 
 ---@class SgoTransform
 ---@field name string centre, x, z, diagonal or antidiagonal
@@ -67,6 +70,35 @@ end
 
 local function distance(ax, az, bx, bz)
 	return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2)
+end
+
+local function pointToSegment(px, pz, ax, az, bx, bz)
+	local dx, dz = bx - ax, bz - az
+	local length2 = dx * dx + dz * dz
+	local t = length2 > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length2)) or 0
+	return distance(px, pz, ax + t * dx, az + t * dz)
+end
+
+--whether the segments a1-a2 and b1-b2 cross: each has the ends of the other on its two sides
+local function cross(ax1, az1, ax2, az2, bx1, bz1, bx2, bz2)
+	local function side(ox, oz, ex, ez, px, pz)
+		return (ex - ox) * (pz - oz) - (ez - oz) * (px - ox)
+	end
+	return side(ax1, az1, ax2, az2, bx1, bz1) * side(ax1, az1, ax2, az2, bx2, bz2) < 0
+		and side(bx1, bz1, bx2, bz2, ax1, az1) * side(bx1, bz1, bx2, bz2, ax2, az2) < 0
+end
+
+--whether two lanes are one: of the same kind, they face the same enemy, cross, or the middle of one is within
+--LANE_OVERLAP of the other. The lanes of two allies side by side meet at their ends: those are two
+function StrategyLanes.Overlap(A, B)
+	if A.kind ~= B.kind then
+		return false
+	elseif A.facing == B.facing or cross(A.x1, A.z1, A.x2, A.z2, B.x1, B.z1, B.x2, B.z2) then
+		return true
+	end
+	local ax, az, bx, bz = (A.x1 + A.x2) / 2, (A.z1 + A.z2) / 2, (B.x1 + B.x2) / 2, (B.z1 + B.z2) / 2
+	return math.min(pointToSegment(ax, az, B.x1, B.z1, B.x2, B.z2), pointToSegment(bx, bz, A.x1, A.z1, A.x2, A.z2))
+		< LANE_OVERLAP
 end
 
 --of the starts of LIST that are not of the alliance ally, the one closest to x, z and how far; nil if none

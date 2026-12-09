@@ -79,10 +79,15 @@ describe("SGO StrategyAM", function()
 			Roles = world.env.StrategyAM.Roles
 		end)
 
-		local function entries(...) -- distance, kind of every team from 1
+		-- distance, kind, and the team whose lane it shares (its own otherwise) of every team from 1; the lanes of
+		-- different teams are 2000 apart and face different enemies
+		local function entries(...)
 			local OUT = {}
 			for n, ENTRY in ipairs({ ... }) do
-				OUT[n] = { team = n, distance = ENTRY[1], kind = ENTRY[2] or "land" }
+				local of = ENTRY[3] or n
+				local LANE =
+					{ facing = 10 + of, kind = ENTRY[2] or "land", x1 = 2000 * of, z1 = 0, x2 = 2000 * of, z2 = 1000 }
+				OUT[n] = { team = n, distance = ENTRY[1], kind = ENTRY[2] or "land", LANE = LANE }
 			end
 			return OUT
 		end
@@ -91,18 +96,40 @@ describe("SGO StrategyAM", function()
 			assert.same({ "generalist" }, Roles(entries({ 3000 }), 0, false))
 		end)
 
-		it("give the front to the closest to its enemy, then eco and air from the farthest", function()
+		it("give the front or water to every team with a lane of its own, by the kind of the lane", function()
 			assert.same({ "front" }, Roles(entries({ 3000 }), 2, false)) -- with allies not of SGO
-			assert.same({ "eco", "front" }, Roles(entries({ 5000 }, { 3000 }), 0, false))
-			assert.same({ "front", "eco", "air" }, Roles(entries({ 3000 }, { 6000 }, { 5000 }), 0, false))
+			assert.same({ "front", "water" }, Roles(entries({ 5000 }, { 3000, "sea" }), 0, false))
+			local ENTRIES = entries({ 3000 }, { 4000, "sea" }) -- the sea lane goes on from the end of the land one
+			ENTRIES[2].LANE.x1, ENTRIES[2].LANE.z1, ENTRIES[2].LANE.x2, ENTRIES[2].LANE.z2 = 2100, 1100, 2100, 6000
+			assert.same({ "front", "water" }, Roles(ENTRIES, 0, false))
 			assert.same(
-				{ "front", "front", "air", "eco" },
-				Roles(entries({ 3000 }, { 4000 }, { 5000 }, { 6000 }), 0, false)
+				{ "front", "front", "water", "front" },
+				Roles(entries({ 3000 }, { 4000 }, { 5000, "sea" }, { 6000 }), 0, false)
 			)
 		end)
 
-		it("give water to the front at sea, and no air when an ally has planes", function()
-			assert.same({ "water", "eco", "front" }, Roles(entries({ 3000, "sea" }, { 6000 }, { 5000 }), 0, true))
+		it("give the lane to the closest, then eco and air from the farthest to the teams without one", function()
+			assert.same({ "eco", "front" }, Roles(entries({ 5000, "land", 2 }, { 3000 }), 0, false))
+			assert.same(
+				{ "water", "eco", "air" },
+				Roles(entries({ 3000, "sea" }, { 6000, "sea", 1 }, { 5000, "sea", 1 }), 0, false)
+			)
+			assert.same(
+				{ "front", "front", "air", "eco" },
+				Roles(entries({ 3000 }, { 4000, "land", 1 }, { 5000, "land", 1 }, { 6000, "land", 1 }), 0, false)
+			)
+		end)
+
+		it("take a lane that overlaps one taken as the same, and no air when an ally has planes", function()
+			local ENTRIES = entries({ 3000 }, { 4000 }, { 5000 })
+			ENTRIES[2].LANE.x1, ENTRIES[2].LANE.x2 = 2300, 2300 -- 300 from the lane of team 1, facing another enemy
+			assert.same({ "front", "eco", "front" }, Roles(ENTRIES, 0, true))
+		end)
+
+		it("give the front to the closest when no team has a lane", function()
+			local ENTRIES = entries({ 3000 }, { 5000 })
+			ENTRIES[1].LANE, ENTRIES[2].LANE = nil, nil
+			assert.same({ "front", "eco" }, Roles(ENTRIES, 0, false))
 		end)
 	end)
 
@@ -144,6 +171,20 @@ describe("SGO StrategyAM", function()
 			{ team = 6, ally = 0, x = 7955, z = 2412 },
 			{ team = 7, ally = 1, x = 4300, z = 9880 },
 		}
+
+		it("are one when of a kind they face one enemy, cross, or a middle is within LANE_OVERLAP", function()
+			local function lane(facing, x1, z1, x2, z2, kind)
+				return { facing = facing, kind = kind or "land", x1 = x1, z1 = z1, x2 = x2, z2 = z2 }
+			end
+			local A = lane(1, 0, 0, 0, 1000)
+			local near, far = Lanes.LANE_OVERLAP - 1, Lanes.LANE_OVERLAP + 1
+			assert.is_true(Lanes.Overlap(A, lane(1, 5000, 0, 5000, 1000)))
+			assert.is_true(Lanes.Overlap(A, lane(2, -500, 500, 500, 500)))
+			assert.is_true(Lanes.Overlap(A, lane(2, near, 0, near, 1000)))
+			assert.is_false(Lanes.Overlap(A, lane(2, far, 0, far, 1000)))
+			assert.is_false(Lanes.Overlap(A, lane(2, 0, 1000, 0, 2000))) -- side by side, meeting at an end
+			assert.is_false(Lanes.Overlap(A, lane(1, -500, 500, 500, 500, "sea")))
+		end)
 
 		it("are the five transformations on a square map, without the diagonals on another", function()
 			local function names(LIST)

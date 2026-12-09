@@ -209,10 +209,11 @@ end
 
 -- the roles and the flags
 
---the role of every team of SGO alive. ENTRIES: { team, distance to the enemy it faces, kind of its lane }; allies: the
---other teams of the alliance alive; airCovered: an ally not of SGO has a lab of planes. Alone, generalist; else the closest
---to its enemy takes the front (water if its lane is at sea), and from the farthest the others take eco, then air (not if
---it is covered), then the front
+--the role of every team of SGO alive. ENTRIES: { team, distance to the enemy it faces, kind of its lane, LANE }; allies:
+--the other teams of the alliance alive; airCovered: an ally not of SGO has a lab of planes. Alone, generalist. Else, from
+--the closest to its enemy, a team whose lane is its own (no lane taken before is the same, StrategyLanes.Overlap) takes
+--it: front on land, water at sea. The others, from the farthest, take eco, then air (not if it is covered), then the
+--kind of their lane. Without any lane of its own, the closest takes the front
 ---@return table<integer, string>
 function StrategyAM.Roles(ENTRIES, allies, airCovered)
 	local ROLES = {}
@@ -223,13 +224,27 @@ function StrategyAM.Roles(ENTRIES, allies, airCovered)
 	table.sort(ENTRIES, function(a, b)
 		return a.distance < b.distance or (a.distance == b.distance and a.team < b.team)
 	end)
+	local TAKEN, WITHOUT = {}, {} ---@type StrategyLane[], table[]
+	for _, ENTRY in ipairs(ENTRIES) do
+		local own = ENTRY.LANE ~= nil
+		for _, LANE in ipairs(TAKEN) do
+			own = own and not StrategyLanes.Overlap(ENTRY.LANE, LANE)
+		end
+		if own then
+			TAKEN[#TAKEN + 1] = ENTRY.LANE
+			ROLES[ENTRY.team] = ENTRY.kind == "sea" and "water" or "front"
+		else
+			WITHOUT[#WITHOUT + 1] = ENTRY
+		end
+	end
 	local BACK = { "eco" } ---@type string[]
 	if not airCovered then
 		BACK[2] = "air"
 	end
-	for n = #ENTRIES, 1, -1 do
-		local ENTRY = ENTRIES[n]
-		local back = n > 1 and BACK[#ENTRIES - n + 1]
+	local first = #TAKEN == 0 and 1 or 0 --nobody took a lane: the closest takes the front
+	for n = #WITHOUT, 1, -1 do
+		local ENTRY = WITHOUT[n]
+		local back = n > first and BACK[#WITHOUT - n + 1]
 		ROLES[ENTRY.team] = back or (ENTRY.kind == "sea" and "water" or "front")
 	end
 	return ROLES
@@ -305,7 +320,8 @@ function StrategyAM:roles() --the BASE flags of every team of SGO alive, from th
 	for _, team in ipairs(self.ALLY_LIST) do
 		local LANE = self.LANES[team]
 		if self.SGO[team] and self:alive(team) then
-			ENTRIES[#ENTRIES + 1] = { team = team, distance = LANE and LANE.distance or 0, kind = LANE and LANE.kind }
+			ENTRIES[#ENTRIES + 1] =
+				{ team = team, distance = LANE and LANE.distance or 0, kind = LANE and LANE.kind, LANE = LANE }
 		elseif self:alive(team) then
 			allies = allies + 1
 		end
