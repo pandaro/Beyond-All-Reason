@@ -56,6 +56,17 @@
 
 ## Risultati
 
+### T75 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte 0** — `2b1fdc7aab` («SGO MilitaryTM: end of the round of orders»), file nuovo `military_engage.lua`.
+- Attacco all'arrivo: **engaged** (non più `endsOnArrival`) finché il bersaglio è lì; nessun ordine finché il blob resta entro `REACHED` dalla meta; oltre, **un FIGHT** al turno e la meta lo segue (blob irraggiungibile: fine «over»). Fine dell'attacco: blob sparito, o `QUIET_FRAMES` 300 senza contatto (un colpo preso è contatto) con la squadra alla meta.
+- **Un ordine per squadra per turno** per costruzione: `MilitaryTM:mayOrder`; gli eventi (Idle: passo, fine dell'escort, fine della caccia; LOS: caccia; morte del capo; unità nuova che fa scegliere) non ordinano una squadra che ha già avuto un ordine nel turno: lo fa il turno (`MilitaryMove.Check`, caccia arrivata). Scelta: rinviare al turno invece di scartare l'ordine (perché: lo stato resta coerente, si perde al più un turno).
+- Contatori: `orders` per viaggio nella riga `mission`, `orders=` e `orders_turn_most=` in `military` (e nel summary di `STATS`), `engaged=` fra gli stati.
+- Spec: 4 nuovi (fanno fallire il codice di prima: 8 falliti con `HEAD~1`), 7 aggiornati (un `turn()` fra un ordine e l'evento che ne darebbe un altro).
+- Controlli: `lx test` 4251 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua: solo i soliti hint «implicit self»; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
