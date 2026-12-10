@@ -21,29 +21,31 @@
 
 ## Compito attuale
 
-### T72 — timeout negli ordini del framework (Sonnet 5.5, impegno high)
+### T73a — `MilitaryTM`: scheletro, squadre, missioni attack, defense e scout (Opus 5.5, impegno high)
 
-*Perché sonnet alto*: un campo in più in un formato che esiste già, lungo una strada nota (outbox → codec → relay); tanti file ma nessun disegno nuovo.
+*Perché opus alto*: strutture nuove (squadre con stati, interfaccia delle missioni, famiglia di `TacticTM`) su più moduli.
 
-**Due branch.** Il codice va su **`shardST1`** (framework), in commit che iniziano con «Shard …»; poi `git merge shardST1` in **`sgo1`** (`shardST1` è già antenato di `sgo1`: il merge porta solo questo lavoro). I risultati in `handoff.md` su `sgo1`. Prima riga dei risultati: il modello usato. **Risultati corti.** STAI e SGO non si toccano.
+Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO MilitaryTM: …» (più commit se aiuta a leggere). Disegno approvato dall'utente: `decisioni.md`, tema «Attuatori e combattimento» (righe del 9 e 10 dicembre). Framework e STAI non si toccano. **T73b** farà dopo: feriti e riparazione, divisione per `need`, supporto agganciato, ancore di `StaticTM` + `BaseZone`, defense a eventi LOS: qui no.
 
-**Perché**: le squadre di `MilitaryTM` decideranno a eventi (`UnitIdle`) senza timer propri; la rete di sicurezza per un'unità bloccata è il **timeout dell'engine** (letto dal coordinatore in `LuaUtils.cpp`): un ordine con un timeout, **frame assoluto**, viene scartato dopo quel frame, poi arriva `UnitIdle`; solo per le unità mobili. Si passa così:
-- `Spring.GiveOrderToUnit(unitID, cmdID, params, options, timeout)` e `Spring.GiveOrderToUnitArray(units, cmdID, params, options, timeout)` (`ParseCommand`: il timeout è il valore dopo le opzioni);
-- `Spring.GiveOrderArrayToUnit`: ogni comando `{ cmdID, params, options, timeout }` (`ParseCommandTable`, campo 4).
-
-1. **API**: `game:GiveOrder(id, cmd, params, options, method, timeout)`; `timeout` facoltativo, frame assoluto come nell'engine; con i metodi ad array (`2-1`, `2-2`) un numero o un array, come `options`. Senza timeout tutto come oggi (STAI non cambia).
-2. **Formato, versione 3** (`ordercodec.lua`): un **timeout U32** in ogni record (0 = nessuno), dopo `n` e prima dei parametri, sia negli ordini sia nei gruppi. Aggiorna il commento del formato in cima.
-3. **Relay**: rifiuta il record con un timeout diverso da 0 e non maggiore del frame di emissione (la regola di rifiuto come le altre); passa il timeout alle tre chiamate dell'engine.
-4. **`shard_null`**: la stessa firma.
-5. **Test**:
-   - spec di `ordercodec` (andata e ritorno con e senza timeout, ordini e gruppi), del relay se esiste, di `game:GiveOrder` con i metodi ad array;
-   - **prova nell'engine** con `run_engine_tests.sh` (o un gadget di controllo in `.ai-notes/tools/`, come per i compiti del framework): un'unità riceve un MOVE lontano con timeout a frame + 60 e diventa idle entro una manciata di frame da lì; senza timeout no.
-6. **Guida del framework** (`luarules/gadgets/ai/README.md` o la bozza in `.ai-notes/drafts/README.md`, dove sta oggi la descrizione di `GiveOrder` e del formato): il parametro e la versione 3.
-7. Controlli soliti su `shardST1` e di nuovo su `sgo1` dopo il merge: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`. Push di tutti e due i branch.
+1. **Rinomina** con `git mv`: `attack_tm.lua` → `military_tm.lua` (`MilitaryTM`), `attack_b.lua` → `military_b.lua` (`MilitaryB`), spec compresa. Tutti i riferimenti: `ai.lua`, `modules.lua`, `behaviours.lua`, canale `attacktm` di `DebugGM` → `militarytm`, `tactic_tm.lua`, `tactic_t2.lua`, `tactic_zones.lua`, commenti di `static_tm.lua`, `SGO/README.md`.
+2. **File nuovi**:
+   - `military_move.lua`: i tre modi di T70 (`fight`, `steps`, `escort`) come funzioni sulla squadra; **la missione dice il suo modo** (parametro nel file della missione; attack e defense `fight`). Togli la prova per team (`MOVE_MODES` per indice di SGO).
+   - `military_attack.lua`, `military_defense.lua` (con dentro il vecchio hold: l'ancora è il punto di difesa o il punto di hold), `military_scout.lua` (gli scout come oggi, da soli). Ogni missione è una tabella con le stesse voci: l'opzione per `TacticTM` (considerazioni), quali unità accetta, `need` (forza che serve), scelta della meta, modo di movimento, quando è finita. Codice e numeri di oggi portati così come sono (`blobRisk`, `chooseDefence`, `HoldPoint`, scout).
+3. **Famiglia `military`**: le opzioni `army:attack`, `army:defend`, `army:hold` di `TacticTM` diventano `military:attack`, `military:defense` (hold dentro), e i loro ingressi (`armyForce`, `attackRatio`, `defendRatio`) vanno nei file delle missioni; `TacticTM` tiene il motore dei punteggi e le quote di produzione. Le missioni registrano opzioni e ingressi prima che `TacticTM` costruisca le famiglie: se l'ordine dei moduli non lo permette, scrivi come l'hai risolto.
+4. **Squadre** (al posto del gruppo per `mtype`), più d'una per `mtype`:
+   - **forming** al rally (come oggi): un'unità nuova entra nella squadra in formazione del suo `mtype`; la squadra prova `Pick(squad, "military")` a ogni unità nuova; `Accept` se forza ≥ `need`; accettata, **diventa active** e le unità che arrivano dopo fanno una squadra nuova in formazione;
+   - **active**: **tiene la meta** (niente `Keeps` né nuovo `Pick` in viaggio). Finisce solo per: missione finita (`over`), ritirata (`mustRetreat` come oggi), **timeout senza arrivo** (idle lontano dalla meta), **difesa urgente della base** (la minaccia sulla base oltre `URGENT_THREAT`, in cima: la squadra attiva più vicina che arriva alla base passa a defense);
+   - **retreating**: MOVE al rally, poi si unisce alla squadra in formazione che è lì.
+   - L'arrivo da `UnitIdle` come in T70. Per la defense l'arrivo **non** chiude la missione (il loop dei «defend» di T70 sparisce): finisce quando la minaccia dell'ancora scende sotto `DEFEND_THREAT` o quando il punto di hold si sposta.
+5. **Timeout** (T72): ogni MOVE e FIGHT di squadra e di scout con timeout = frame + strada / velocità della più lenta × `TIMEOUT_FACTOR` (2) + `TIMEOUT_MARGIN` (300 frame), in cima. Togli `GOAL_FRAMES` e `SCOUT_FRAMES`.
+6. **Righe** con `STATS` (`[SGO military]`): per ogni viaggio missione, unità, forza, arrivata sì/no, frame per 1000 elmo, perdite in viaggio, **come è finito** (over, ritirata, timeout, urgente); riepilogo ogni `STATS_FRAMES` (squadre per stato).
+7. **Spec**: stati della squadra (forming → active → retreating → forming), meta tenuta in viaggio, fine per timeout e per urgenza, defense che non finisce all'arrivo, registrazione delle opzioni `military`.
+8. **Partite** (nuova regola dell'utente: poche, mappe diverse, **8v8**): **2 partite su Supreme Isthmus**, 30 minuti, **8 SGO alleate contro 8 BARb easy** (fazioni a rotazione), la seconda con i lati scambiati; startscript `q_isthmus_8v8_a.txt` e `_b.txt`. Scrivi: le mappe da 16 partenze che hai in `~/.spring/maps` (nome dell'archivio), il **tempo reale** di una partita. Tabella: viaggi per missione, arrivati %, come sono finiti, kill e perdite in unità, esito e minuto.
+9. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T72 (agente locale, 10 dicembre 2026)
+### T72 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: relay, rifiuto del timeout scaduto, 0 → nil; prova nell'engine: idle ~11 frame dopo il timeout, coerente con lo `SlowUpdate` ogni 15)
 
 Modello: **Sonnet 5.5**.
 
