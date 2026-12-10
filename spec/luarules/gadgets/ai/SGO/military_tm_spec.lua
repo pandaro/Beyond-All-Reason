@@ -910,7 +910,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn(150)
 			local pattern = "^%[SGO bb%] %d+ 1 engage squad=1 mtype=bot mission=attack start=%d+ end=%d+ ours=%d+"
 				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat"
-				.. " unseen=0$"
+				.. " unseen=0 by=hit place=way base=338 known=2 hold=0$"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -943,7 +943,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.frame = world.frame + 300 -- no damage in the last two windows: as before, huge
 			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, world.frame))
 			militarytm:disengage(SQUAD, "quiet", world.frame)
-			assert.equal(1, #lines(" how=quiet unseen=1$"))
+			assert.equal(1, #lines(" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0$"))
 		end)
 
 		it("ends quiet without contact for QUIET_FRAMES, and goes on to its goal", function()

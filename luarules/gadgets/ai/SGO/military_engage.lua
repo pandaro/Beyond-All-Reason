@@ -73,6 +73,7 @@ function MilitaryTM:newFight()
 		unseen = false, --the enemy measured from the damage taken (EstimateEngaged)
 		turrets = 0, --how many turrets of ours are in it
 		blobs = 0, --how many blobs of the enemy
+		known = 0, --how many of them with units seen
 	}
 	self.FIGHT = FIGHT
 	return FIGHT
@@ -149,6 +150,7 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer)
 			if BLOB == TARGET or self:inFight(BLOB, x, z) then
 				FIGHT.blobs = FIGHT.blobs + 1
 				local KNOWN = BLOB.KNOWN
+				FIGHT.known = FIGHT.known + (KNOWN.count > 0 and 1 or 0)
 				for n = 1, #LAYERS do
 					local threatLayer = LAYERS[n]
 					DPS[threatLayer] = DPS[threatLayer] + KNOWN.DPS[threatLayer]
@@ -175,7 +177,7 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	zero(FIGHT.OUR_HP)
 	zero(FIGHT.ENEMY_DPS)
 	zero(FIGHT.ENEMY_HP)
-	FIGHT.turrets, FIGHT.blobs = 0, 0
+	FIGHT.turrets, FIGHT.blobs, FIGHT.known = 0, 0, 0
 	self:addSquad(FIGHT, SQUAD, x, z)
 	local layer = self:layerAt(SQUAD, x, z)
 	local force = SQUAD.force > 0 and SQUAD.force or 1
@@ -232,11 +234,12 @@ function MilitaryTM:engages(SQUAD) --active, and its mission engages
 	return SQUAD.state == "active" and SQUAD.MISSION ~= false and SQUAD.MISSION.ENGAGE ~= false
 end
 
-function MilitaryTM:engage(SQUAD, frame) --the squad is engaged from this frame, if it was not
+--the squad is engaged from this frame, if it was not; by: what started it (hit, seen, near, arrive), for the black box
+function MilitaryTM:engage(SQUAD, frame, by)
 	SQUAD.contactFrame = frame
 	if not SQUAD.engaged and self:engages(SQUAD) then
 		SQUAD.engaged = frame
-		self:startEngagement(SQUAD, frame)
+		self:startEngagement(SQUAD, frame, by)
 	end
 end
 
@@ -249,7 +252,7 @@ end
 
 --a unit of the squad is hit: a contact, that engages it
 function MilitaryTM:Contact(SQUAD, frame)
-	self:engage(SQUAD, frame)
+	self:engage(SQUAD, frame, "hit")
 end
 
 --engaged with no contact for QUIET_FRAMES: an enemy blob within its reach (enemyNear) is a contact now
@@ -303,7 +306,7 @@ function MilitaryTM:seenNear(x, z, frame)
 		if self:engages(SQUAD) then
 			local reach = self:squadRange(SQUAD) + ENGAGE_MARGIN
 			if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= reach * reach then
-				self:engage(SQUAD, frame)
+				self:engage(SQUAD, frame, "seen")
 			end
 		end
 	end
@@ -405,7 +408,7 @@ end
 --another mission) under EXIT, where its back is not to the wall, makes it retreat (true)
 function MilitaryTM:turnOnTheWay(SQUAD, frame)
 	if self:enemyNear(SQUAD) then
-		self:engage(SQUAD, frame)
+		self:engage(SQUAD, frame, "near")
 		return false
 	end
 	local GOAL, TARGET = SQUAD.GOAL, self:goalTarget(SQUAD)
@@ -565,7 +568,9 @@ end
 
 -- the record of an engagement (its line is in the black box)
 
-function MilitaryTM:startEngagement(SQUAD, frame) --what the fight was at its start
+--what the fight was at its start: for the black box also what started it, where the squad was (SquadPlace), how far
+--from the base centre, and how many blobs with units seen were in it
+function MilitaryTM:startEngagement(SQUAD, frame, by)
 	local RECORD = SQUAD.ENGAGEMENT
 	local estimate = self:EstimateEngaged(SQUAD, frame)
 	local FIGHT = self.FIGHT or self:newFight()
@@ -573,7 +578,29 @@ function MilitaryTM:startEngagement(SQUAD, frame) --what the fight was at its st
 	RECORD.unseen = FIGHT.unseen
 	RECORD.ours, RECORD.enemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
 	RECORD.units, RECORD.lost, RECORD.killed = #SQUAD.MEMBERS, 0, 0
+	RECORD.by, RECORD.place, RECORD.known = by or "", self:SquadPlace(SQUAD), FIGHT.known
+	RECORD.base = self:BaseDistance(SQUAD.centreX, SQUAD.centreZ)
 	self.ENGAGED.started = self.ENGAGED.started + 1
+end
+
+--where an active squad is: chase (a garrison after an enemy), wait (for its force), anchor (a garrison there), goal
+--(arrived), way (on its way); else its state (forming, retreating)
+function MilitaryTM:SquadPlace(SQUAD)
+	if SQUAD.state ~= "active" then
+		return SQUAD.state
+	elseif SQUAD.chase then
+		return "chase"
+	elseif SQUAD.waiting then
+		return "wait"
+	elseif SQUAD.arrived then
+		return SQUAD.GOAL.hold and "anchor" or "goal"
+	end
+	return "way"
+end
+
+function MilitaryTM:BaseDistance(x, z) --elmos from the base centre, -1 without one
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	return baseX and mathSqrt(self:distanceSquared(x, z, baseX, baseZ)) or -1
 end
 
 function MilitaryTM:noteEngagement(SQUAD, estimate) --the lowest estimate of it, and an attacker not seen in it
@@ -595,7 +622,7 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local RECORD = SQUAD.ENGAGEMENT
 	local text = string.format(
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
-			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d",
+			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d",
 		SQUAD.id,
 		SQUAD.mtype,
 		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.TRIP.mission,
@@ -611,7 +638,12 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		RECORD.lost,
 		RECORD.killed,
 		how,
-		RECORD.unseen and 1 or 0
+		RECORD.unseen and 1 or 0,
+		RECORD.by,
+		RECORD.place,
+		math.floor(RECORD.base),
+		RECORD.known,
+		SQUAD.GOAL.hold and 1 or 0
 	)
 	DebugGM.BB(frame, self.teamId, "engage", text)
 end

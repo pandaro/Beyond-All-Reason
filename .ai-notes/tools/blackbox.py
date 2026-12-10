@@ -5,7 +5,7 @@ Uso: .ai-notes/tools/blackbox.py <infolog> [<infolog> ...]
 
 Le righe le scrive SGO con DebugGM.BLACKBOX = true (luarules/gadgets/ai/SGO/debug_gm.lua):
 "[SGO bb] <frame> <team> <tipo> chiave=valore ...", tipi hit, lost, kill, intruder, response, tower, mission,
-military, engage, wounded_dead, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER" di engine_game_gadget.lua, se c'è; senza, la
+military, engage, wounded_dead, fallen, anchor, interpose, hunt, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER" di engine_game_gadget.lua, se c'è; senza, la
 partita è "aperta" e conta quanti team sono vivi per parte (dead= delle righe team).
 
 Per ogni team SGO: minuto della prima torre; mex, energia e costruttori persi entro il minuto 10 (e dove: base,
@@ -15,7 +15,10 @@ metallo al minuto 10 e 20 (metallo/s nel minuto prima) contro la media dei nemic
 strada (ultima riga military). Stima contro esito: gli ingaggi (righe engage) per fascia della stima d'ingresso, e
 come sono finiti (vinti: bersaglio sparito o quiete; ritirata; squadra morta; altro), con il metallo ucciso/perso
 vicino; quelli sotto 0,8 e quelli con un attaccante non visto (unseen). Strade che evitano e attese per missione
-(avoided, waited delle righe mission). Ultima riga: la partita intera.
+(avoided, waited delle righe mission). Ultima riga: la partita intera. In fondo, per tutte le partite, la diagnosi
+di T77: gli ingaggi sotto 0,8 per missione, stato della squadra, unità, distanza dalla base e chi ha iniziato, e le
+unità dell'esercito morte (righe fallen) per stato, unità, missione, ingaggio e distanza. Per ogni partita le ancore
+nuove per tipo, le interposizioni e le cacce con i loro esiti (righe anchor, interpose, hunt).
 """
 
 import re
@@ -237,6 +240,139 @@ def engage_summary(rows):
     ]
 
 
+def units_band(units):
+    units = int(num(units))
+    return "1" if units <= 1 else "2" if units == 2 else "3–5" if units <= 5 else "6+"
+
+
+def base_band(distance):
+    distance = num(distance, -1)
+    if distance < 0:
+        return "?"
+    for high, name in ((1500, "<1500"), (3000, "1500–3000"), (5000, "3000–5000")):
+        if distance < high:
+            return name
+    return "≥5000"
+
+
+def mission_of(data):
+    mission = data.get("mission", "?")
+    return "hold" if mission == "defense" and data.get("hold") == "1" else mission
+
+
+def starter(data):
+    """who started it: hit with nothing seen in the fight (them, unseen), hit with something seen, seen, near, arrive"""
+    by = data.get("by", "?")
+    if by == "hit":
+        return "colpo, niente visto" if data.get("known") == "0" else "colpo, nemico visto"
+    return by
+
+
+ASPECTS = (
+    ("missione", mission_of),
+    ("stato della squadra", lambda d: d.get("place", "?")),
+    ("unità", lambda d: units_band(d.get("units"))),
+    ("distanza dalla base", lambda d: base_band(d.get("base"))),
+    ("chi ha iniziato", starter),
+)
+
+
+def diagnosis(rows, fallen):
+    """T77 D: where the engagements under 0.8 come from, by aspect; and the units of the army lost, by place"""
+    low = [d for d in rows if num(d.get("estimate")) < 0.8 and "place" in d]
+    if not low:
+        return []
+    out = ["Diagnosi degli ingaggi sotto 0,8 (%d su %d con i campi nuovi)" % (len(low), sum("place" in d for d in rows)), ""]
+    for title, key in ASPECTS:
+        groups = defaultdict(list)
+        every = Counter(key(d) for d in rows if "place" in d)
+        for d in low:
+            groups[key(d)].append(d)
+        out.append("| %s | sotto 0,8 | %% di questi | %% del gruppo | vinti | ucciso/perso |" % title)
+        out.append("|---|---|---|---|---|---|")
+        for name, part in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            won = sum(d.get("how") in WON for d in part)
+            killed = sum(num(d.get("killed")) for d in part)
+            lost = sum(num(d.get("lost")) for d in part)
+            out.append(
+                "| %s | %d | %.0f%% | %.0f%% | %d | %d/%d |"
+                % (name, len(part), 100 * len(part) / len(low), 100 * len(part) / every[name], won, killed, lost)
+            )
+        out.append("")
+    if fallen:
+        metal = sum(num(d.get("metal")) for d in fallen)
+        out.append("Unità dell'esercito morte: %d, metallo %d" % (len(fallen), metal))
+        out.append("")
+        for title, key in (
+            ("stato", lambda d: d.get("place", "?")),
+            ("unità nella squadra", lambda d: units_band(d.get("units")) if d.get("units") != "0" else "0"),
+            ("missione", lambda d: d.get("mission", "?")),
+            ("in ingaggio", lambda d: "sì" if d.get("engaged") == "1" else "no"),
+            ("distanza dalla base", lambda d: base_band(d.get("base"))),
+        ):
+            groups = defaultdict(list)
+            for d in fallen:
+                groups[key(d)].append(d)
+            out.append(
+                "%s: " % title
+                + ", ".join(
+                    "%s %d (%.0f%% del metallo)" % (name, len(part), 100 * sum(num(d.get("metal")) for d in part) / metal)
+                    for name, part in sorted(groups.items(), key=lambda kv: -len(kv[1]))
+                )
+            )
+        out.append("")
+    return out
+
+
+def defense_steps(*games):
+    """T77: anchors by kind (new ones, and their garrison when they changed), interpositions and hunts with how they
+    ended"""
+    anchors, garrisons = Counter(), defaultdict(list)
+    interposes, inter_engaged = Counter(), 0
+    hunts, hunt_why = Counter(), Counter()
+    for game in games:
+        for team in game.sgo:
+            for _, d in game.rows(team, "anchor"):
+                if d.get("event") == "new":
+                    anchors[d.get("kind", "?")] += 1
+                garrisons[d.get("kind", "?")].append(num(d.get("garrison")))
+            for _, d in game.rows(team, "interpose"):
+                interposes[d.get("how", "?")] += 1
+                inter_engaged += d.get("engaged") == "1"
+            for _, d in game.rows(team, "hunt"):
+                hunts[d.get("how", "?")] += 1
+                hunt_why[d.get("why", "?")] += 1
+    out = []
+    if anchors:
+        out.append(
+            "Ancore nuove per tipo: "
+            + ", ".join(
+                "%s %d (guarnigione mediana %d)" % (k, v, statistics.median(garrisons[k]) if garrisons[k] else 0)
+                for k, v in anchors.most_common()
+            )
+        )
+    total = sum(interposes.values())
+    out.append(
+        "Interposizioni: %d (in ingaggio %d)%s"
+        % (total, inter_engaged, "; " + ", ".join("%s %d" % kv for kv in interposes.most_common()) if total else "")
+    )
+    total = sum(hunts.values())
+    out.append(
+        "Cacce: %d (%s)%s"
+        % (
+            total,
+            ", ".join("%s %d" % kv for kv in hunt_why.most_common()) or "-",
+            "; " + ", ".join("%s %d" % kv for kv in hunts.most_common()) if total else "",
+        )
+    )
+    out.append("")
+    return out
+
+
+def fallen_of(*games):
+    return [data for game in games for team in game.sgo for _, data in game.rows(team, "fallen")]
+
+
 def page(game):
     out = []
     minutes = game.last_frame / FRAMES_PER_MINUTE
@@ -341,6 +477,7 @@ def page(game):
         out.append("")
 
     out += estimate_table(engagements(game))
+    out += defense_steps(game)
 
     # the counts of MilitaryTM, last line military of every team, summed
     keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "split", "attached", "aa_attack", "chases")
@@ -417,6 +554,8 @@ def main(paths):
     if len(games) > 1:
         print()
         print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games))))
+    print()
+    print("\n".join(diagnosis(engagements(*games), fallen_of(*games))))
     return 0
 
 

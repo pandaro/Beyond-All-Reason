@@ -218,6 +218,10 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			lost = 0,
 			killed = 0,
 			unseen = false, --an attacker not seen was measured in it
+			by = "", --what started it, where the squad was, how far from the base, blobs seen in it
+			place = "",
+			base = 0,
+			known = 0,
 		},
 		--the damage it took: in the window from hurtStart, and in the one before (military_engage.lua)
 		hurtStart = 0,
@@ -374,6 +378,9 @@ end
 
 function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	self.counts.lost = self.counts.lost + 1
+	if DebugGM.BLACKBOX then
+		self:fallen(behaviour)
+	end
 	if MilitaryTM.MISSIONS.scout.Accepts(behaviour) then
 		self:removeScout(behaviour)
 		return
@@ -391,6 +398,34 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		SQUAD.TRIP.lost = SQUAD.TRIP.lost + 1
 	end
 	self:leave(behaviour, "dead")
+end
+
+--the line fallen of the black box: the unit, its metal, where it was (SquadPlace of its squad, or scout, support,
+--wounded), the units of its squad, its mission (hold for a garrison), engaged or not, how far from the base centre
+function MilitaryTM:fallen(behaviour)
+	local SQUAD, place = behaviour.squad, "none"
+	if behaviour.isScout then
+		place = "scout"
+	elseif behaviour.wounded then
+		place = "wounded"
+	elseif behaviour.support then
+		place = "support"
+	elseif SQUAD then
+		place = self:SquadPlace(SQUAD)
+	end
+	local x, z = behaviour:Position()
+	local mission = SQUAD and SQUAD.MISSION and (SQUAD.GOAL.hold and "hold" or SQUAD.MISSION.name) or "-"
+	local text = string.format(
+		"def=%s metal=%d place=%s units=%d mission=%s engaged=%d base=%d",
+		behaviour.UNIT.name or "?",
+		behaviour.UNIT.metalCost,
+		place,
+		SQUAD and #SQUAD.MEMBERS or 0,
+		mission,
+		SQUAD and SQUAD.engaged and 1 or 0,
+		x and mathFloor(self:BaseDistance(x, z)) or -1
+	)
+	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end
 
 --the unit is out of its squad (dead, or to be repaired); the squad is gone with its last unit, its trip ended as how
@@ -475,7 +510,7 @@ function MilitaryTM:arrive(SQUAD, frame)
 		return
 	end
 	if SQUAD.MISSION.engagesOnArrival then
-		self:engage(SQUAD, frame)
+		self:engage(SQUAD, frame, "arrive")
 	end
 end
 
