@@ -912,6 +912,48 @@ describe("Shard AI loader unsynced side", function()
 		assert.is_nil(countBy(heard(loader, "UnitBuilt"), "owner")[o.team0])
 	end)
 
+	it("stops an AI whose team died, and drops its ally object once no AI is left in it", function()
+		local loader = started()
+		local o = objects(loader)
+		local Shard = loader.env.Shard
+
+		loader.gadget:TeamDied(2)
+		loader.gadget:GameFrame(1)
+		addUnit(loader, 300, 3)
+
+		assert.is_nil(Shard.AIsByTeamID[2])
+		assert.is_nil(Shard.alliesByAllyID[1])
+		assert.equal(o.ally0, Shard.alliesByAllyID[0][1])
+		assert.equal(1, echoesWith(loader, "AI team 2 died: stopped on this client"))
+		assert.is_nil(countBy(heard(loader, "Update"), "owner")[o.team2])
+		local created = countBy(heard(loader, "UnitCreated"), "owner")
+		assert.is_nil(created[o.team2])
+		assert.is_nil(created[o.ally1])
+		assert.equal(1, created[o.ally0])
+	end)
+
+	it("gives a new global object to an AI of a type none of whose AIs is left here", function()
+		local world = defaultWorld()
+		world.hosts[2] = 1
+		local loader = started(world)
+		local Shard = loader.env.Shard
+		local oldGlobal = Shard.globals[1]
+
+		loader.gadget:TeamDied(0)
+		loader.gadget:TeamDied(1)
+		assert.same({}, Shard.globals)
+		assert.is_nil(Shard.types.SpecAI)
+
+		loader.world.frame = 100
+		loader.syncActions.shard_host("shard_host", 2, 0)
+
+		local team2 = Shard.AIsByTeamID[2]
+		assert.equal(1, #Shard.globals)
+		assert.equal(Shard.globals[1], team2.global)
+		assert.are_not.equal(oldGlobal, team2.global)
+		assert.is_true(team2.global.loaded)
+	end)
+
 	it("does not call an object none of whose modules wants the event, not even Prepare", function()
 		local loader = started()
 		local o = objects(loader)

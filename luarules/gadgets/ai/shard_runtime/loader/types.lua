@@ -293,6 +293,16 @@ local function MarkTypeFailed(aiName, reason)
 	Shard.types[aiName] = nil
 end
 
+--- A type none of whose AIs is left on this client: its global object goes, and an AI of the type that comes later
+--- reads the type again, with a new global object
+local function ForgetType(aiName)
+	local aiType = Shard.types[aiName]
+	if aiType ~= nil then
+		RemoveValue(Shard.globals, aiType.global)
+	end
+	Shard.types[aiName] = nil
+end
+
 --- Loads the AI of team id; an error leaves it unloaded, and the other AIs and LuaRules go on
 local function LoadAI(id)
 	local aiName = aiTeams[id]
@@ -330,6 +340,7 @@ return {
 	SeedAIs = SeedAIs,
 	LoadAI = LoadAI,
 	MarkTypeFailed = MarkTypeFailed,
+	ForgetType = ForgetType,
 	RemoveValue = RemoveValue,
 	RemoveAlly = RemoveAlly,
 }

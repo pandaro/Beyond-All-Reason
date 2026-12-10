@@ -32,6 +32,7 @@ local LoadAI ---@type fun(id: integer): table?
 local MarkTypeFailed ---@type fun(aiName: string, reason: string)
 local RemoveValue ---@type fun(list: table, value: any)
 local RemoveAlly ---@type fun(ally: table)
+local ForgetType ---@type fun(aiName: string)
 local Types ---@type table
 local Changed ---@type fun()
 local AIAdded ---@type fun(thisAI: table)
@@ -46,6 +47,7 @@ local function Setup(context)
 	MarkTypeFailed = Types.MarkTypeFailed
 	RemoveValue = Types.RemoveValue
 	RemoveAlly = Types.RemoveAlly
+	ForgetType = Types.ForgetType
 	Call = context.Delivery.Call
 	SetCatchUpTargets = context.Delivery.SetCatchUpTargets
 	SetUnitTableTargets = context.UnitRegistry.SetUnitTableTargets
@@ -67,7 +69,8 @@ local function AddAI(id)
 	return thisAI
 end
 
--- the AI of teamID stops here: no more events nor updates, and its queued orders are dropped
+-- the AI of teamID stops here: no more events nor updates, and its queued orders are dropped; its ally and
+-- global objects go with their last AI
 local function StopAI(teamID, reason)
 	local thisAI = Shard.AIsByTeamID[teamID]
 	if thisAI == nil then
@@ -79,6 +82,12 @@ local function StopAI(teamID, reason)
 	RemoveValue(Shard.AIs, thisAI)
 	RemoveValue(thisAI.ally.AIs, thisAI)
 	RemoveValue(thisAI.global.AIs, thisAI)
+	if thisAI.ally.AIs[1] == nil then
+		RemoveAlly(thisAI.ally)
+	end
+	if thisAI.global.AIs[1] == nil then
+		ForgetType(thisAI.fullname)
+	end
 	for i = 1, #Shard.AIs do
 		Shard.AIs[i].index = i
 	end
@@ -226,6 +235,10 @@ local function HostChanged(_, teamID, hostPlayerID)
 	end
 end
 
+local function StopDeadTeam(teamID)
+	StopAI(teamID, "died")
+end
+
 local function RelayRejected(_, teamID, count)
 	local thisAI = hosting and Shard.AIsByTeamID[teamID]
 	if thisAI then
@@ -278,6 +291,7 @@ return {
 	StartAIsOnce = StartAIsOnce,
 	CatchUpAfterReload = CatchUpAfterReload,
 	HostChanged = HostChanged,
+	StopDeadTeam = StopDeadTeam,
 	RelayRejected = RelayRejected,
 	FlushOrders = FlushOrders,
 	SetGameID = SetGameID,
