@@ -269,6 +269,7 @@ end
 --the units of FROM go to INTO; each gets the order of INTO if it has a goal. FROM is gone
 function MilitaryTM:merge(FROM, INTO)
 	self:endTrip(FROM, "over", spGetGameFrame())
+	self:disengage(FROM, "over", spGetGameFrame())
 	local MEMBERS = FROM.MEMBERS
 	for n = 1, #MEMBERS do
 		local behaviour = MEMBERS[n]

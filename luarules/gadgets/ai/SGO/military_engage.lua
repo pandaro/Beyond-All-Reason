@@ -33,6 +33,10 @@ local GUESS_LAYER = { STATIC = "G", G = "G", A = "A", S = "S" } ---@type table<s
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitTeam = Spring.GetUnitTeam
+local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local mathSqrt = math.sqrt
 local mathMax = math.max
 
@@ -522,8 +526,65 @@ function MilitaryTM:noteEngagement(SQUAD, estimate) --the lowest estimate of it
 	RECORD.least = math.min(RECORD.least, estimate)
 end
 
---how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over, timeout, urgent, repair)
+--how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over: its target is gone; timeout,
+--urgent, repair). The black box has its line engage: the squad, its start and end, the forces then (damage a second
+--times health, in thousands), the estimate then and the lowest, the courage, the units then and now, the metal lost
+--and killed near it meanwhile, how it ended
 function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local ENGAGED = self.ENGAGED
 	ENGAGED[how] = (ENGAGED[how] or 0) + 1
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local RECORD = SQUAD.ENGAGEMENT
+	local text = string.format(
+		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
+			.. " units=%d left=%d lost=%d killed=%d how=%s",
+		SQUAD.id,
+		SQUAD.mtype,
+		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.TRIP.mission,
+		RECORD.frame,
+		frame,
+		math.floor(RECORD.ours / 1000),
+		math.floor(RECORD.enemy / 1000),
+		math.min(RECORD.estimate, 99),
+		math.min(RECORD.least, 99),
+		RECORD.courage,
+		RECORD.units,
+		#SQUAD.MEMBERS,
+		RECORD.lost,
+		RECORD.killed,
+		how
+	)
+	DebugGM.BB(frame, self.teamId, "engage", text)
+end
+
+--a unit dies, of any team (for the black box only): its metal is lost (of our alliance) or killed (of the enemy) in
+--every engagement of ours within ENGAGE_RADIUS of it
+function MilitaryTM:UnitDead(unit)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local unitID = unit:ID()
+	local defID, team = spGetUnitDefID(unitID), spGetUnitTeam(unitID)
+	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
+	if not UNIT or not team or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
+		return
+	end
+	local x, _, z = spGetUnitPosition(unitID)
+	if not x then
+		return
+	end
+	local ours, enemy = spGetUnitAllyTeam(unitID) == self.ai.allyId, self.ai.enemyam.ENEMY_TEAMS[team] ~= nil
+	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	for _, SQUAD in ipairs(self.SQUADS) do
+		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+			local RECORD = SQUAD.ENGAGEMENT
+			if ours then
+				RECORD.lost = RECORD.lost + UNIT.metalCost
+			elseif enemy then
+				RECORD.killed = RECORD.killed + UNIT.metalCost
+			end
+		end
+	end
 end

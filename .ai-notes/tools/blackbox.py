@@ -5,14 +5,16 @@ Uso: .ai-notes/tools/blackbox.py <infolog> [<infolog> ...]
 
 Le righe le scrive SGO con DebugGM.BLACKBOX = true (luarules/gadgets/ai/SGO/debug_gm.lua):
 "[SGO bb] <frame> <team> <tipo> chiave=valore ...", tipi hit, lost, kill, intruder, response, tower, mission,
-military, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER" di engine_game_gadget.lua, se c'è; senza, la
+military, engage, wounded_dead, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER" di engine_game_gadget.lua, se c'è; senza, la
 partita è "aperta" e conta quanti team sono vivi per parte (dead= delle righe team).
 
 Per ogni team SGO: minuto della prima torre; mex, energia e costruttori persi entro il minuto 10 (e dove: base,
 zona nostra, fuori); intrusi entro il minuto 10 e quanti con risposta; mediana dei secondi di risposta; reddito di
 metallo al minuto 10 e 20 (metallo/s nel minuto prima) contro la media dei nemici; metallo ucciso/perso ai minuti
-10, 20, 30; viaggi per missione e come sono finiti; feriti ritirati/tornati (ultima riga military). Ultima riga:
-la partita intera.
+10, 20, 30; viaggi per missione, unità per viaggio (mediana) e come sono finiti; feriti ritirati/tornati/morti per
+strada (ultima riga military). Stima contro esito: gli ingaggi (righe engage) per fascia della stima d'ingresso, e
+come sono finiti (vinti: bersaglio sparito o quiete; ritirata; squadra morta; altro), con il metallo ucciso/perso
+vicino. Ultima riga: la partita intera.
 """
 
 import re
@@ -25,6 +27,9 @@ BB = re.compile(r"\[SGO bb\] (\d+) (-?\d+) (\w+) ?(.*)$")
 OVER = re.compile(r"\[SHARD-GAME\] GAME OVER frame (\d+) minute ([\d.]+) winning ally teams: ?(.*)$")
 LOST_CLASSES = ("mex", "energy", "builder")
 WHERES = ("base", "zone", "out")
+# the bands of the estimate at the start of an engagement (99: nothing armed against it)
+BANDS = ((0, 0.8), (0.8, 1.2), (1.2, 2), (2, 5), (5, 99), (99, None))
+WON = ("over", "quiet")
 
 
 def fields(text):
@@ -123,13 +128,14 @@ class Game:
         return sum(num(d.get("metal")) for _, d in self.rows(team, kind, minute))
 
     def missions(self, team):
-        """mission -> [trips, arrived, Counter of ends]"""
-        out = defaultdict(lambda: [0, 0, Counter()])
+        """mission -> [trips, arrived, Counter of ends, [units of every trip]]"""
+        out = defaultdict(lambda: [0, 0, Counter(), []])
         for _, data in self.rows(team, "mission"):
             entry = out[data.get("mission", "?")]
             entry[0] += 1
             entry[1] += data.get("arrived") == "yes"
             entry[2][data.get("end", "?")] += 1
+            entry[3].append(int(num(data.get("units"))))
         return out
 
     def counts(self, team):
@@ -164,6 +170,46 @@ def lost_text(lost):
         where = "/".join(str(lost[c][w]) for w in WHERES)
         parts.append("%d (%s)" % (total, where))
     return " · ".join(parts)
+
+
+def engagements(*games):
+    """the engage lines of the teams of SGO of the games"""
+    return [data for game in games for team in game.sgo for _, data in game.rows(team, "engage")]
+
+
+def band_of(estimate):
+    for low, high in BANDS:
+        if high is None or estimate < high:
+            return (low, high)
+    return BANDS[-1]
+
+
+def estimate_table(rows):
+    """stima contro esito: per band of the estimate at the start, how the engagements ended and the metal near"""
+    if not rows:
+        return []
+    table = {band: [Counter(), 0, 0] for band in BANDS}
+    for data in rows:
+        entry = table[band_of(num(data.get("estimate")))]
+        how = data.get("how", "?")
+        entry[0]["won" if how in WON else how if how in ("retreat", "dead") else "other"] += 1
+        entry[1] += num(data.get("killed"))
+        entry[2] += num(data.get("lost"))
+    out = ["Stima contro esito (%d ingaggi)" % len(rows), ""]
+    out.append("| stima | ingaggi | vinti | ritirata | morti | altro | ucciso/perso |")
+    out.append("|---|---|---|---|---|---|---|")
+    for band in BANDS:
+        ends, killed, lost = table[band]
+        total = sum(ends.values())
+        if not total:
+            continue
+        name = "≥ %g" % band[0] if band[1] is None else "%g–%g" % band
+        out.append(
+            "| %s | %d | %d | %d | %d | %d | %d/%d |"
+            % (name, total, ends["won"], ends["retreat"], ends["dead"], ends["other"], killed, lost)
+        )
+    out.append("")
+    return out
 
 
 def page(game):
@@ -232,27 +278,39 @@ def page(game):
     out.append("")
 
     # the missions, all the teams of SGO
-    missions = defaultdict(lambda: [0, 0, Counter()])
+    missions = defaultdict(lambda: [0, 0, Counter(), []])
     for team in game.sgo:
-        for name, (trips, arrived, ends) in game.missions(team).items():
+        for name, (trips, arrived, ends, units) in game.missions(team).items():
             missions[name][0] += trips
             missions[name][1] += arrived
             missions[name][2].update(ends)
+            missions[name][3] += units
     if missions:
-        out.append("| missione | viaggi | arrivati | come finiti |")
-        out.append("|---|---|---|---|")
+        out.append("| missione | viaggi | arrivati | unità per viaggio (mediana) | come finiti |")
+        out.append("|---|---|---|---|---|")
         for name in sorted(missions, key=lambda n: -missions[n][0]):
-            trips, arrived, ends = missions[name]
+            trips, arrived, ends, units = missions[name]
             ends_text = ", ".join("%s %d" % (k, v) for k, v in ends.most_common())
-            out.append("| %s | %d | %d | %s |" % (name, trips, arrived, ends_text))
+            median = statistics.median(units) if units else None
+            out.append("| %s | %d | %d | %s | %s |" % (name, trips, arrived, fmt(median, "%g"), ends_text))
         out.append("")
 
+    out += estimate_table(engagements(game))
+
     # the counts of MilitaryTM, last line military of every team, summed
-    keys = ("wounded", "repaired", "unrepaired", "split", "attached", "aa_attack", "chases")
+    keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "split", "attached", "aa_attack", "chases")
+    keys += ("orders", "engagements")
     summed = Counter()
+    most = 0
     for team in game.sgo:
-        summed.update({k: v for k, v in game.counts(team).items() if k in keys})
-    out.append("Contatori MilitaryTM (somma): " + ", ".join("%s %d" % (k, summed[k]) for k in keys))
+        counts = game.counts(team)
+        summed.update({k: v for k, v in counts.items() if k in keys})
+        most = max(most, counts.get("orders_turn_most", 0))
+    out.append(
+        "Contatori MilitaryTM (somma): "
+        + ", ".join("%s %d" % (k, summed[k]) for k in keys)
+        + "; ordini per squadra in un turno, al massimo %d" % most
+    )
     out.append("")
 
     # the whole game
@@ -306,10 +364,14 @@ def main(paths):
     if not paths:
         print(__doc__.strip(), file=sys.stderr)
         return 2
-    for n, path in enumerate(paths):
+    games = [Game(path) for path in paths]
+    for n, game in enumerate(games):
         if n:
             print()
-        print(page(Game(path)))
+        print(page(game))
+    if len(games) > 1:
+        print()
+        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games))))
     return 0
 
 

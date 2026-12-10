@@ -717,6 +717,25 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal("retreating", SQUAD.state)
 		end)
 
+		it("has its line engage in the black box, with the metal lost and killed near it meanwhile", function()
+			world.env.DebugGM.BLACKBOX = true
+			enemy(400, 100, 800) -- 0.64 with the target
+			list[1]:OwnerDamaged(nil)
+			local function dies(unitID) -- every unit, of any team: MilitaryTM:UnitDead
+				militarytm:UnitDead(SgoTeam.engineUnit(world, unitID))
+			end
+			SgoTeam.place(world, 900, "armwar", 1, 300, 100, SgoTeam.ENEMY_TEAM)
+			dies(900) -- killed: 270
+			SgoTeam.place(world, 901, "armwar", 1, 1000, 700, SgoTeam.ENEMY_TEAM)
+			dies(901) -- too far
+			dies(list[12].id) -- lost: 54, least 0.54 with 11
+			list[12]:OwnerDead()
+			turn(150)
+			local pattern = "^%[SGO bb%] %d+ 1 engage squad=1 mtype=bot mission=attack start=%d+ end=%d+ ours=%d+"
+				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat$"
+			assert.equal(1, #lines(pattern))
+		end)
+
 		it("ends quiet without contact for QUIET_FRAMES, and goes on to its goal", function()
 			list[1]:OwnerDamaged(nil)
 			turn(299)

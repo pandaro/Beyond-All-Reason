@@ -391,6 +391,15 @@ local function newSpring(world)
 			local unit = world.units[unitID]
 			return unit and world.ids[unit.name]
 		end,
+		GetUnitTeam = function(unitID)
+			local unit = world.units[unitID]
+			return unit and unit.team
+		end,
+		-- the enemy team is of another ally team, every other of ours
+		GetUnitAllyTeam = function(unitID)
+			local unit = world.units[unitID]
+			return unit and (unit.team == SgoTeam.ENEMY_TEAM and SgoTeam.ALLY + 1 or SgoTeam.ALLY)
+		end,
 		-- health and the most: world.units[unitID].health, 100 without; nil if it is gone
 		GetUnitHealth = function(unitID)
 			local unit = world.units[unitID]
