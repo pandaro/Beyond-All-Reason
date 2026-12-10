@@ -82,6 +82,28 @@ Modello: **Opus 5.5**.
 - ATG a 10 minuti, radar per squadra (media di 8) e copertura: senza la LLT+radar dell'apertura (`T79p2_*`) 0 al minuto 3 e 5, 2,75 e 0,35 al 9,5; con (`T79p2b_*`) 1,0 e 0,16 al 2, 3 e 5, 1,1 al 5,5, 3,0 e 0,37 al 9,5. L'utility sceglie il radar dal minuto 3 (dopo l'apertura): `radar:0.67` sopra mex ed energia.
 
 
+**Parte 3** — `24d13087be` («Tools: the Hellas Basin 8v8 startscripts and the scouts and radars in the black box»). Riga `scout` già nella parte 0, riga `know` ogni 900 frame; `blackbox.py`: per minuto area vista, comandanti+lab visti, scout vivi/voluti/prodotti (vivi + morti), radar e copertura; scout morti e metallo contro il morto fuori ingaggio; viaggi a una cella e aggressioni con gli esiti; il morto fuori ingaggio per stato c'era già (T78).
+
+**Parte 4** — **solo Hellas a** (`T79_v_hellas_8v8_a_*`): Hellas b e Ascendancy a non giocate, fermate dall'utente («troppo tempo, devo avanzare»). Nessun errore Lua. Valori per team SGO (media degli 8).
+
+| | Hellas a |
+|---|---|
+| scout prodotti entro 5 / 10 | 3,1 / 14,2 (35 entro 20) |
+| area raggiungibile vista 3 / 5 / 10 | 0,23 / 0,49 / 0,60 |
+| comandanti+lab visti 3 / 5 / 10 | 0,13 / 0,25 / 0,44 |
+| scout morti | 437, 21,6 k metallo = 26% del morto fuori ingaggio (T77 ATG 19%, T78 Ascendancy 17 / 12%) |
+| viaggi a una cella | 2065: pericolo 896, colpiti 479, morti 429, arrivati 232 |
+| aggressioni (uccisioni) | 36 (8): colpiti 14, deboli 13, gone 1 |
+| radar 5 / 10 / 20 (copertura) | 1,4 / 3,2 / 5,1 (0,10 / 0,21 / 0,27) |
+| risposta mediana agli intrusi | 26 s (85% con risposta) |
+| ucciso/perso 10 / 20 / 30 | 3,4 k/9,6 k · 18,5 k/36,3 k · 53,4 k/217 k |
+| esito | persa al minuto 29 |
+
+- Lettura: l'area si ferma a 0,60 e gli avvistamenti a 0,44 (lab in fondo alle basi), quindi i voluti restano ~4,4 e lo scout muore e si rifà di continuo: 35 prodotti a team entro 20 minuti, la quota sul morto fuori ingaggio sale da 12–19% a 26%.
+- Da decidere: un tetto agli scout rifatti (per esempio per perdite al minuto) o l'area «abbastanza» misurata su ciò che gli scout raggiungono senza pericolo; i radar crescono (5 a team al minuto 20) ma coprono poco (27%).
+
+**Parte 5** — nessun codice Lua cambiato dopo la parte 2 (i controlli sono lì); `blackbox.py` provato sugli infolog di T79.
+
 ### T78 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: C1 funziona, fuori ingaggio da 80% a 58–67%, feriti da 40% a 3–11%; cacce riuscite 17–27; raid primo abbozzo: arrivi 1%, `steps` il modo migliore; da rivedere bersaglio e uscita per un esercito)
 
 Modello: **Opus 5.5**.
