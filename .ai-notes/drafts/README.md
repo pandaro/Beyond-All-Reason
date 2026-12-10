@@ -33,7 +33,7 @@ The design behind these choices is in the architecture proposal. This guide only
 **Stable.**
 
 ```
-luarules/gadgets/ShardAILoader.lua          -- the gadget that finds AI teams, runs them and relays their orders
+luarules/gadgets/ai_shard_loader.lua         -- the gadget that finds AI teams, runs them and relays their orders
 luarules/gadgets/ai/shard_runtime/          -- the framework: classes, API, test doubles
     class.lua                               -- class()
     aibase.lua                              -- AIBase: the base of every Shard object
@@ -42,15 +42,15 @@ luarules/gadgets/ai/shard_runtime/          -- the framework: classes, API, test
     module.lua                              -- Module
     behaviour.lua                           -- Behaviour
     unit.lua                                -- Unit: the per-unit mini AI that holds behaviours
-    unithandler.lua                         -- UnitHandler: optional module that makes the Unit objects
-    perceptionhandler.lua                   -- optional ally module: what the ally team sees
+    unithandler.lua                         -- UnitHandler: the optional module that keeps a Unit per unit
+    perceptionhandler.lua                   -- PerceptionHandler: the optional module of what an ally team sees
+    tablepool.lua                           -- reusable tables for code that runs every frame
     api.lua                                 -- builds the game and map objects
     ordercodec.lua                          -- the binary format of order messages
-    tablepool.lua                           -- optional pools of reused tables
-    loader/                                 -- the parts of ShardAILoader.lua
+    loader/                                 -- the loader's parts: types, lifecycle, delivery, relay, scheduler…
         hosts.lua                           -- the client that runs the AIs of an ally team, and its successor (synced)
         relay.lua                           -- order messages into engine orders, with the checks (synced)
-        admission.lua                       -- which AI teams may run: 4 of each AI type
+        admission.lua                       -- which AI teams may run, for each AI type
         types.lua                           -- loads the AI types and builds their objects
         lifecycle.lua                       -- start, stop, catch-up and change of host
         delivery.lua                        -- calls into the AIs, protected, and the error summary
@@ -67,7 +67,6 @@ luarules/gadgets/ai/shard_runtime/          -- the framework: classes, API, test
         geo.lua                             -- the geothermal spots
         damage.lua                          -- the damage object
         outbox.lua                          -- ShardOutbox: the per-AI order queue
-        fakeapi.lua, fakeos.lua             -- Position() and the vector, and os.time for random seeds
     shard_null/                             -- a fake API for tests without the engine
         boot.lua                            -- the runtime and shard_include outside the engine
         game.lua, map.lua                   -- the null game and map
@@ -197,7 +196,7 @@ Consequences for AI authors:
 - Code at the top level of a file runs once per AI type, not once per AI. Per-AI state belongs in `Init()`, not at file level.
 - A table returned by a file (like the list in `modules.lua`) is shared by every AI of that type: read it, do not modify it.
 
-The function behind this is `shard_generate_include_func(runtime_path, ai_path, env)` in `spring_lua/boot.lua`. Without `env` it behaves as in the old Shard: no cache, files run in the caller's environment every time.
+The function behind this is `shard_generate_include_func(runtime_path, ai_path, env)` in `spring_lua/boot.lua`. Without `env` there is no cache: files run in the caller's environment every time.
 
 ## The AI object
 
@@ -256,7 +255,9 @@ How it looks from the code:
 - In a global module, `self.ai` is the `ShardGlobal`. It has `AIs` (all AIs of this type on this client), and reaches only global modules.
 - Dependencies go one way only: team → ally → global.
 - Each module receives an event once, from the object that owns it. An ally module hears `UnitEnteredLos` once per ally team, not once per AI.
-- A shared module has no team of its own: `self.ai.id` and `self.game:GetTeamID()` do not apply. Use `self.ai.allyId` or loop over `self.ai.AIs`.
+- A shared module has no team of its own: `self.ai.id` and `self.game:GetTeamID()` are `nil`, and `self.game:GetResourceByName()` returns `nil`. Use `self.ai.allyId` or loop over `self.ai.AIs`.
+- A global module has no ally team either: `UnitBuilt` is not split into `MyUnitBuilt` and the others for it (an ally module gets `FriendlyUnitBuilt` and `EnemyUnitBuilt`). A global module that wants finished units overrides `UnitBuilt` itself.
+- A `ShardAlly` lives while it has AIs on this client: when its last AI stops, it goes. When the last AI of a type stops, its `ShardGlobal` goes too, and an AI of that type that comes later (a change of host) gets a new one, which runs `Init()` again.
 
 Behaviours are always per team: they belong to one unit.
 
@@ -287,18 +288,19 @@ The engine's events reach the AI as method calls. `ShardAI` forwards each one to
 | `GameMessage(text)` | the message | |
 | `UnitCreated(unit, unitDefId, teamId, builderId)` | `unit` is a `ShardUnit` | A unit starts being built. |
 | `UnitBuilt(unit, unitDefId, teamId)` | | A unit is finished. `AIBase` splits it into `MyUnitBuilt(unit)`, `FriendlyUnitBuilt(unit)`, `EnemyUnitBuilt(unit)` and `NeutralUnitBuilt(unit)`; override those, or `UnitBuilt` itself. |
-| `UnitGiven(unit)` | | A unit changes owner. `AIBase` turns it into `UnitCreated` plus `UnitBuilt`. |
+| `UnitGiven(unit, unitDefId, teamId, oldTeamId)` | | A unit changes team; every object hears it. `AIBase` turns it into `UnitCreated` and, if the unit is finished, `UnitBuilt` (so `MyUnitBuilt` for the new owner). A module that overrides `UnitGiven` gets only that call. |
 | `UnitDead(unit)` | | |
 | `UnitIdle(unit)` | | The unit has no more orders. |
-| `UnitDamaged(unit, attacker, damage)` | `damage` is a damage object | |
+| `UnitDamaged(unit, attacker, damage)` | `damage` is a damage object | The damage object is the same for every event, filled again each time: read it during the event, copy what you keep. `Direction()` and `WeaponType()` are `nil` when the event has no projectile or weapon. |
 | `UnitEnteredLos`, `UnitLeftLos`, `UnitEnteredRadar`, `UnitLeftRadar` | `(unitID, unitTeam, allyTeam, unitDefID)` | Raw engine IDs, not `ShardUnit` objects. |
-| `UnitMoveFailed(unit)` | | **Never delivered in BAR**: the engine sends it only to synced code and BAR does not enable it. Do not rely on it. |
+
+There is no `UnitMoveFailed` (nor `OwnerMoveFailed` for behaviours): the engine does not send it to BAR's gadgets. A unit whose move fails ends up idle: watch `UnitIdle`.
 
 **Who receives an event.** An event reaches only the modules that override its method; the list is built after `Init()` (so a method assigned in `Init()` counts) and again after `AddModule`. `UnitBuilt` also reaches modules that override only `MyUnitBuilt`, `FriendlyUnitBuilt`, `EnemyUnitBuilt` or `NeutralUnitBuilt`; `UnitGiven` reaches the modules that want `UnitCreated` or `UnitBuilt`. An object none of whose modules wants an event is not called at all. Order: global modules first, then ally modules, then team modules, and within each object the order of `modules.lua`. Events about a unit that no longer exists are not delivered.
 
 ### Scheduler
 
-By default every module's `Update()` runs every frame, as in the old Shard. An AI can instead run some modules in turns by listing them in its class:
+By default every module's `Update()` runs every frame. An AI can instead run some modules in turns by listing them in its class:
 
 ```lua
 MyAI.MScheduler = { "EcoHST", "AttackHST" } -- names returned by Name()
@@ -399,9 +401,9 @@ Positions are tables `{ x = …, y = …, z = … }`.
 **`game`** (`self.game`): the game and this AI's team.
 
 - Identity and time: `GetTeamID()`, `GetAllyTeamID()`, `Frame()`, `IsPaused()`, `GameName()`.
-- Units: `GetUnits()`, `GetFriendlies()`, `GetEnemies()`, `GetUnitByID(id)`, `GetTypeByName(name)`, `getUnitsInCylinder(pos, range)`, `GetTeamUnitDefCount(team, unitDefID)`, `GetTeamUnitsByDefs(team, unitDefIDs)`, `GetUnitSeparation(id1, id2, d2d, surface)`, `GetUnitLos(id, bitmask)`.
+- Units: `GetUnits()`, `GetFriendlies()`, `GetEnemies()`, `GetUnitByID(id)`, `GetTypeByName(name)`, `getUnitsInCylinder(pos, range)`, `GetTeamUnitDefCount(team, unitDefID)`, `GetTeamUnitsByDefs(team, unitDefIDs)`, `GetUnitSeparation(id1, id2, d2d, surface)`, `GetUnitLos(id, raw)` (raw bits unless `raw` is `false`).
 - Statistics: `GetTeamStats(teamID)`, the last sample of the engine's statistics history of a team (defaults to this AI's team; `nil` if there is none): metal and energy used, produced, excess, received, sent; damage dealt and received; units produced, died, received, sent, captured, killed. The sample is live and each call allocates the engine's tables: do not call it every frame.
-- Resources: `GetResourceByName("metal")`, `GetResource(index)`, `GetResources()`, `GetResourceCount()`. A resource has `currentLevel`, `storage`, `pull`, `income`, `expense`, `share`, `sent`, `received`.
+- Resources: `GetResourceByName("metal")`, `GetResource(index)` (1 metal, 2 energy), `GetResources()` (both), `GetResourceCount()`. A resource has the fields of `Spring.GetTeamResources`: `currentLevel`, `storage`, `pull`, `income`, `expense`, `share`, `sent`, `received`. Each `game` keeps one table per resource and fills it again at every call: copy a number to keep it. `nil` for an unknown name and for an object without a team (ally, global).
 - Output: `SendToConsole(...)`, `AddMarker(position, label)`, `DrawDisplay(on)`.
 
 **`map`** (`self.map`): the map.
@@ -416,8 +418,8 @@ Positions are tables `{ x = …, y = …, z = … }`.
 **`ShardUnit`** (the engine unit, `self.unit:Internal()` in a behaviour):
 
 - Identity: `ID()`, `Name()`, `Type()`, `Team()`, `AllyTeam()`, `IsMine(team)`, `IsFriendly(allyTeam)`, `IsEnemy(allyTeam)`, `isNeutral()`, `IsAlive()`.
-- State: `GetPosition()`, `GetHealth()`, `GetMaxHealth()`, `IsBeingBuilt()`, `BuildProgress()`, `CurrentCommand()`, `GetUnitCommands(count)`, `IsCloaked()`, `Stunned()`.
-- Orders: `Move(p)`, `AttackMove(p)`, `Patrol(p)`, `Attack(unit)`, `AttackPos(p)`, `Guard(unit)`, `Repair(unit)`, `Build(type, p, facing)`, `Reclaim(thing)`, `AreaReclaim(p, radius)`, `Stop()`, `HoldFire()`, `FireAtWill()`, `HoldPosition()`, `Roam()`, `SelfDestruct()`, and others in `spring_lua/unit.lua`.
+- State: `GetPosition()`, `GetHealth()`, `GetMaxHealth()`, `GetHealthParams()` (the five values of `Spring.GetUnitHealth` and health / max health), `IsBeingBuilt()`, `BuildProgress()`, `CurrentCommand()`, `GetUnitCommands(count)`, `IsCloaked()`, `Stunned()`, `GetLos(allyTeamID, raw)` (the LOS state for that ally team, raw bits unless `raw` is `false`), `GetFacing()` (its build facing: 0 south, 1 east, 2 north, 3 west).
+- Orders: `Move(p)`, `AttackMove(p)`, `Patrol(p)`, `Attack(unit)`, `AttackPos(p)`, `Guard(unit)`, `Repair(unit)`, `Build(type, p, facing)` (a type or a unit name), `Reclaim(thing)` and `Resurrect(thing)` (a unit or a feature), `AreaReclaim(p, radius)`, `AreaResurrect(p, radius)`, `ManualFire(p)` (also `DGun(p)`), `Stop()`, `HoldFire()`, `FireAtWill()`, `HoldPosition()`, `Roam()`, `SelfDestruct()`, and others in `spring_lua/unit.lua`. There is no morph order: no BAR gadget handles one.
 
 **`ShardUnitType`** (`unit:Type()`, `game:GetTypeByName(name)`): read-only data from the unit definition: `Name()`, `ID()`, `IsBuilder()`, `IsFactory()`, `CanBuild(type)`, `CanMove()`, `CanFly()`, `Extractor()`, `BuildCostMetal()`, `BuildCostEnergy()`, `BuildTime()`, `Health()`, `LosRadius()`, and more in `spring_lua/unittype.lua`.
 
@@ -440,13 +442,14 @@ unit:Move({ x = 100, y = 0, z = 200 })
 
 - `params` is `nil`, a number, an array of numbers (at most 255), or a position `{ x, y, z }`.
 - `options` is a `CMD.OPT_*` bit mask, or an array of names: `"shift"`, `"alt"`, `"ctrl"`, `"meta"`, `"right"`.
-- `timeout` (sixth argument, optional) is a game frame, absolute as in the engine: after it a mobile unit drops the order, goes on with its queue and, when the queue is empty, raises `UnitIdle`. `nil` or `0` is no timeout. With `"2-1"` and `"2-2"` it is one frame for all the commands or an array with one entry per command. Buildings ignore it. The synced side rejects an order whose timeout is not after the frame the message was sent in.
-- A call with the wrong shape is dropped with a warning; no order of it is queued.
+- `timeout` (sixth argument, optional) is a game frame, absolute as in the engine, below 2^31: after it a mobile unit drops the order, goes on with its queue and, when the queue is empty, raises `UnitIdle`. `nil` or `0` is no timeout. With `"2-1"` and `"2-2"` it is one frame for all the commands or an array with one entry per command. Buildings ignore it. The synced side rejects an order whose timeout is not after the game frame at which the message arrives, so leave a margin.
+- A param that is NaN or infinite drops the order with a warning (the synced side would reject it too).
+- A call with the wrong shape is dropped with a warning and returns `false`; no order of it is queued.
 - The order methods of `ShardUnit` (`Move`, `Build`, `Attack`…) go through the same path as `"1-1"`.
 
 Orders are not given at once: they go to the AI's queue (`ShardOutbox`). Once per frame the queue sends one compact binary message with at most 20 records; the rest waits for the next frames, in order. The records of a `"2-1"` or `"1-2"` call are never split across two messages. The synced side of the loader checks that the message comes from the player hosting the AI and that every unit belongs to the AI's team, then gives the orders to the engine.
 
-A record is an order for one unit or a group: one command for up to 255 units (`MAX_UNITS_PER_GROUP`). `"1-2"` writes one group, and more than 255 units make more groups; the synced side gives a group with `Spring.GiveOrderToUnitArray`, after dropping the units that are not valid or not of the team. A single unit is written as an order. At most 20 records go in one message (`MAX_ORDERS_PER_MESSAGE` in `ordercodec.lua`, where the format, version 3, is defined: each record carries its timeout, 0 for none): a call whose records must stay together and are more than 20 (`"2-1"` with 21 or more commands, or `"1-2"` with more than 5100 units) is refused whole and lost. `"2-2"` is one order per unit, and the orders may go in different messages.
+A record is an order for one unit or a group: one command for up to 255 units (`MAX_UNITS_PER_GROUP`). `"1-2"` writes one group, and more than 255 units make more groups; the synced side gives a group with `Spring.GiveOrderToUnitArray`, after dropping the units that are not valid or not of the team. A single unit is written as an order. At most 20 records go in one message (`MAX_ORDERS_PER_MESSAGE` in `ordercodec.lua`, where the format, version 3, is defined: each record carries its timeout, 0 for none): `"2-1"` takes at most 20 commands and `"1-2"` at most 5100 units (20 records of 255). A larger call is dropped whole when it is made: `GiveOrder` returns `false` and a warning says how many records it had. `"2-2"` is one order per unit, and the orders may go in different messages.
 
 Engine limits (Recoil 2026.09.03): a Lua message holds at most 65,528 bytes, and a longer one raises a Lua error and is not sent; the largest message the format allows (20 groups of 255 parameters and 255 units) is 30,896 bytes. Unit IDs are below 32,000, so the group marker 65535 is never a unit. The server takes about 32 KB per loop from each player and delays the rest: the AIs hosted by one player share that.
 
@@ -522,7 +525,7 @@ These apply to the framework and are recommended for AIs.
 
 - Do not create tables in code that runs every frame: reuse them. Garbage collection is the engine's, and short-lived tables make it run more often.
 - Never call `collectgarbage("collect")`: a full collection can stop the game for tens of milliseconds.
-- Spread heavy work across frames: the scheduler gives each AI a time budget.
+- Spread heavy work across frames: list the heavy modules in `MScheduler` (see [Scheduler](#scheduler)), or count frames in `Update()`.
 
 ## How an AI runs in a game
 
@@ -530,9 +533,11 @@ These apply to the framework and are recommended for AIs.
 
 **Registering an AI.** An AI is offered in the lobby when `luaai.lua`, at the root of the game, lists its name, and `luarules/gadgets/ai/<name>/boot.lua` exists. The name in `luaai.lua` must match the folder name.
 
-**Where it runs.** `ShardAILoader.lua` has two halves:
+**Where it runs.** `ai_shard_loader.lua` has two halves:
 
 - The **unsynced** half runs the AIs. It runs only on one client per ally team, the **host**, registered by the synced half in the team rules param `aiHostPlayer`. At first the host is the player who added the AI in the lobby. If that player leaves, another active player of the same ally team takes over, then any active player, then a spectator; the lowest player ID wins, so every client agrees. The new host loads the AI and replays the existing units to it; the old host stops it.
+
+**When it stops.** The host stops an AI whose team dies (`TeamDied`). A host that falls more than 900 frames behind the game (its orders would all be rejected) stops all its AIs; once it is back within 150 frames it starts them again as new instances, which hear the existing units as after a change of host. Their memory is lost.
 - The **synced** half runs on every client. It never runs AI code: it only checks and applies the orders.
 
 **Start-up.** On the host, each AI type is loaded once, then its objects are created and initialised in this order: the `ShardGlobal`, the `ShardAlly` of each ally team, the team AIs. A container without modules of its own scope gets no events and no updates.
@@ -543,16 +548,16 @@ These apply to the framework and are recommended for AIs.
 
 - it comes from the player registered as host of that team;
 - its sequence number is higher than the last one, and its emission frame is not in the future, not older than 900 frames (30 seconds), and not older than the previous message's;
-- the team sent at most 2 messages for that emission frame, with at most 4,000 orders each;
+- the team sent at most 2 messages for that emission frame, with at most 20 records each;
 - the message is not cut short.
 
-Each order is then given only if its unit exists and belongs to the AI's team; other orders of the same message still go through. Rejected orders are counted and reported back to the AI's host; totals are printed at the end of the game.
+Each record is then given only if its unit exists and belongs to the AI's team (for a group, only its units that do), its timeout is 0 or after the current game frame and below 2^31, and its params are finite numbers; other records of the same message still go through. Rejected orders are counted and reported back to the AI's host; totals are printed at the end of the game.
 
-**Events.** See [Events](#events): only to the modules that want them. Among team AIs, `UnitCreated` goes only to the unit's owner (as in the old Shard). Line of sight and radar events go to the `ShardAlly` of the ally team concerned and to every team AI.
+**Events.** See [Events](#events): only to the modules that want them. Among team AIs, `UnitCreated` goes only to the unit's owner. Line of sight and radar events go to the `ShardAlly` of the ally team concerned and to every team AI.
 
 **Units known to an AI.** The loader keeps, for every team AI, the sets `ownUnitIds`, `friendlyUnitIds`, `alliedUnitIds`, `enemyUnitIds`, `neutralUnitIds` (Gaia's units are neutral). `game:GetUnits()`, `GetFriendlies()` and `GetEnemies()` read them, and they see every unit on the map: the framework does not filter them. `shard_runtime/perceptionhandler.lua` is an optional ally-scope module, one per ally team and shared by its AIs: the sets `los` and `radar` (`[unitID] = true`) and the functions `Sees(unitID)` and `OnRadar(unitID)`, filled from the line of sight and radar events and emptied by `UnitDead`. When the AI starts in a running game, or its host changes, the loader replays the sight events for the units already seen. An AI lists it in `modules.lua` after `shard_include("perceptionhandler")`, replaces it with a file of the same name in its own folder, or does without it.
 
-**Errors.** Every call from the loader to an object runs protected. An error while loading an AI or in `Init()` stops that AI (and, for a shared object, the AIs that use it); the game goes on. An error during the game is printed with its traceback the first time it happens and only counted afterwards; the AI keeps running. Errors are told apart by object, event and message, and at the end of the game the log lists each of them with how many times and in which frames it happened.
+**Errors.** Every call from the loader to an object runs protected. An error while loading an AI or in `Init()` stops that AI (and, for a shared object, the AIs that use it); the game goes on. An error during the game is printed with its traceback the first time it happens and only counted afterwards; the AI keeps running, and a module that fails in an event does not stop the modules after it from hearing that event. Errors are told apart by object, module, event and message (`[AI Loader] error in <object>, <Module>:<event>: …`); past 100 different errors a new one is only counted. At the end of the game the log lists each of them with how many times and in which frames it happened.
 
 **End of the game.** `GameEnd()` is called on every object.
 

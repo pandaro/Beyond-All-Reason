@@ -32,11 +32,21 @@ function UnitHandler:AIRepresentation(engineUnit)
 	if engineUnit == nil or engineUnit.destroyed then
 		return nil
 	end
-	local unit = self.units[engineUnit:ID()]
-	if unit == nil and engineUnit:Team() == self.game:GetTeamID() then
+	local unitID = engineUnit:ID()
+	local unit = self.units[unitID]
+	if unit == nil and self:IsOwnUnit(engineUnit, unitID) then
 		unit = self:NewUnit(engineUnit)
 	end
 	return unit
+end
+
+-- the loader's table of the team's units, kept before every event, spares asking the engine
+function UnitHandler:IsOwnUnit(engineUnit, unitID)
+	local ownUnitIds = self.ai.ownUnitIds
+	if ownUnitIds ~= nil then
+		return ownUnitIds[unitID] == true
+	end
+	return engineUnit:Team() == self.game:GetTeamID()
 end
 
 function UnitHandler:NewUnit(engineUnit)

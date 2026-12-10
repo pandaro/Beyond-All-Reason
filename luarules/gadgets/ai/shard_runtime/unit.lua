@@ -37,9 +37,7 @@ local function ReportDeadUnitEvent(deadUnit, eventUnit)
 	)
 end
 
--- TEMPORARY (T21): remove when the framework work is done. Down to ProtectedOwnerDead's end; Unit:UnitDead then
--- calls behaviour:OwnerDead() itself. The loader's protected call is around the whole event: without this one, an
--- error in an OwnerDead would skip the ones after it and leave the dead unit with its behaviours.
+-- each OwnerDead in a protected call of its own: an error in one must not leave the dead unit with its behaviours
 local traceback = debug and debug.traceback
 local dyingBehaviour = nil ---@type table? an upvalue, so that the call allocates nothing
 local tracedErrors = {} ---@type table<string, true> by behaviour and message
@@ -89,7 +87,6 @@ end
 
 -- The election rule STAI was written for: the first behaviour of the list wins unless a later one has a
 -- priority above zero and above the best so far, so a unit always has a behaviour, even when all of them
--- return zero or less. A nil priority after the first one is an error.
 local function LegacyElection(self)
 	local bestBehaviour = nil
 	local bestScore = -1
@@ -120,14 +117,14 @@ function Unit:Init()
 		-- on this before calling Init
 		--
 		-- @see Unit:SetEngineRepresentation
-		self:Warn("Shard Unit:Init revieved a nil engineUnit :(")
+		self:Warn("Shard Unit:Init received a nil engineUnit :(")
 	end
 	self.behaviours = {}
 	self.nextBehaviour = nil
 	self.activeBehaviour = nil
 end
 
---- Tell the unit AI which unit it's coontrolling
+--- Tell the unit AI which unit it is controlling
 --
 -- This is how it knows which unit it is
 --
@@ -166,13 +163,9 @@ function Unit:Update()
 	local scheduler = ai and ai.scheduler
 	if inTurns == nil or scheduler == nil then
 		for k, behaviour in pairs(self.behaviours) do
-			--self.game:StartTimer(behaviour:Name() .. ' Unit')
-			--tracyZoneBeginMem('STAI:'..behaviour:Name())
 			local startTimer, startKb = BeginBehaviour()
 			behaviour:Update()
 			EndBehaviour(startTimer, startKb, self.ai, behaviour, "Update")
-			--tracyZoneEndMem('STAI:'..behaviour:Name())
-			--self.game:StopTimer(behaviour:Name() .. ' Unit')
 		end
 		return
 	end
@@ -189,69 +182,43 @@ function Unit:Update()
 			EndBehaviour(startTimer, startKb, self.ai, behaviour, "Update")
 		end
 	end
-	--  		RAM = gcinfo() - RAM
-	--  		if RAM > 0 then
-	--  			Spring.Echo(--[[behaviour:Name(),]]self:Internal():Name(), RAM , 'RAM')
-	-- 		end
 end
 
-function Unit:GameEnd()
-	for k, v in pairs(self.behaviours) do
+-- calls method on every behaviour of the unit, active or not
+local function TellBehaviours(self, method, a, b, c, d)
+	for _, behaviour in ipairs(self.behaviours) do
 		local startTimer, startKb = BeginBehaviour()
-		v:GameEnd()
-		EndBehaviour(startTimer, startKb, self.ai, v, "GameEnd")
+		behaviour[method](behaviour, a, b, c, d)
+		EndBehaviour(startTimer, startKb, self.ai, behaviour, method)
 	end
 end
 
-function Unit:UnitCreated(unit, unitDefId, teamId, builderId)
-	if unit then -- TEMPORARY FIX
-		if unit.engineID == self.engineID then
-			for k, v in pairs(self.behaviours) do
-				--self.game:StartTimer(v:Name() .. 'OCreated')
-				local startTimer, startKb = BeginBehaviour()
-				v:OwnerCreated(unit, unitDefId, teamId, builderId)
-				EndBehaviour(startTimer, startKb, self.ai, v, "OwnerCreated")
-				-- 				self.game:StopTimer(v:Name() .. 'OCreated')
-			end
-		end
-		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'Created')
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitCreated(unit, unitDefId, teamId, builderId)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitCreated")
-			--self.game:StopTimer(v:Name() .. 'Created')
+function Unit:GameEnd()
+	TellBehaviours(self, "GameEnd")
+end
 
+function Unit:UnitCreated(unit, unitDefId, teamId, builderId)
+	if unit then
+		if unit.engineID == self.engineID then
+			TellBehaviours(self, "OwnerCreated", unit, unitDefId, teamId, builderId)
 		end
+		TellBehaviours(self, "UnitCreated", unit, unitDefId, teamId, builderId)
 	end
 end
 
 function Unit:UnitBuilt(unit)
 	if unit.engineID == self.engineID then
 		self:ElectBehaviour()
-		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'Ubuilt')
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerBuilt()
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerBuilt")
-			-- 			self.game:StopTimer(v:Name() .. 'Ubuilt')
-		end
+		TellBehaviours(self, "OwnerBuilt")
 	else
-		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'Obuilt')
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitBuilt(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitBuilt")
-			-- 			self.game:StopTimer(v:Name() .. 'Obuilt')
-		end
+		TellBehaviours(self, "UnitBuilt", unit)
 	end
 end
 
 function Unit:UnitDead(unit)
-
 	if unit.engineID == self.engineID then
 		---@diagnostic disable-next-line: unnecessary-if
 		if self.behaviours then
-			-- game:SendToConsole("unit died, removing behaviours", self.engineID, self:Internal():Name())
 			for k, v in pairs(self.behaviours) do
 				local startTimer, startKb = BeginBehaviour()
 				ProtectedOwnerDead(self, v)
@@ -268,69 +235,23 @@ function Unit:UnitDead(unit)
 			end
 			return
 		end
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitDead(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitDead")
-		end
+		TellBehaviours(self, "UnitDead", unit)
 	end
 end
 
 function Unit:UnitDamaged(unit, attacker, damage)
 	if unit.engineID == self.engineID then
-		-- 		--self.game:StartTimer(v:Name() .. 'G')
-		for k, v in pairs(self.behaviours) do
-
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerDamaged(attacker, damage)
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerDamaged")
-
-		end
+		TellBehaviours(self, "OwnerDamaged", attacker, damage)
 	else
-		for k, v in pairs(self.behaviours) do
-
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitDamaged(unit, attacker, damage)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitDamaged")
-
-		end
-		-- 		--self.game:StopTimer(v:Name() .. 'G')
+		TellBehaviours(self, "UnitDamaged", unit, attacker, damage)
 	end
 end
 
 function Unit:UnitIdle(unit)
 	if unit.engineID == self.engineID then
-		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'I')
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerIdle()
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerIdle")
-			--self.game:StopTimer(v:Name() .. 'I')
-		end
+		TellBehaviours(self, "OwnerIdle")
 	else
-		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'I')
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitIdle(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitIdle")
-			--self.game:StopTimer(v:Name() .. 'I')
-		end
-	end
-end
-
-function Unit:UnitMoveFailed(unit)
-	if unit.engineID == self.engineID then
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerMoveFailed()
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerMoveFailed")
-		end
-	else
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitMoveFailed(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitMoveFailed")
-		end
+		TellBehaviours(self, "UnitIdle", unit)
 	end
 end
 

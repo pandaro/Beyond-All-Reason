@@ -31,14 +31,6 @@ function Behaviour:UnitIdle(unit) end
 
 function Behaviour:OwnerIdle() end
 
-function Behaviour:UnitMoveFailed(unit)
-	self:UnitIdle(unit)
-end
-
-function Behaviour:OwnerMoveFailed()
-	self:OwnerIdle()
-end
-
 function Behaviour:SetUnit(unit)
 	self.unit = unit
 	self.engineID = unit.engineID

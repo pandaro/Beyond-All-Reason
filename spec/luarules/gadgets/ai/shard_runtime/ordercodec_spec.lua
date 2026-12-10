@@ -310,6 +310,18 @@ describe("ShardOutbox", function()
 		assert.equal(5, echoesWith(world, "dropped"))
 	end)
 
+	it("drops an order with a param that is not a number or is infinite, with a warning", function()
+		local world = loadOrders()
+		local outbox = world.env.ShardOutbox(4)
+
+		assert.is_false(outbox:Queue(1, CMD.MOVE, { 1, 0 / 0, 3 }, 0))
+		assert.is_false(outbox:Queue(2, CMD.MOVE, math.huge, 0))
+		assert.is_false(outbox:QueueGroup({ 3, 4 }, CMD.MOVE, { x = 1, y = -math.huge, z = 3 }, 0))
+
+		assert.is_nil(flush(world, outbox))
+		assert.equal(3, echoesWith(world, "is not finite"))
+	end)
+
 	it("sends at most 20 orders a message, in order, without losing or repeating any", function()
 		local world = loadOrders()
 		local outbox = world.env.ShardOutbox(4)
@@ -359,18 +371,20 @@ describe("ShardOutbox", function()
 		assert.equal(100, second.orders[7].unit)
 	end)
 
-	it("sends a group larger than 20 orders alone", function()
+	it("drops a group of more than 20 records whole, with a warning, and leaves the queue as before it", function()
 		local world = loadOrders()
 		local outbox = world.env.ShardOutbox(4)
+		outbox:Queue(100, CMD.STOP, nil, 0)
 		outbox:BeginGroup()
 		for _ = 1, 21 do
 			outbox:Queue(99, -300, 0, 0)
 		end
-		outbox:EndGroup()
-		outbox:Queue(100, CMD.STOP, nil, 0)
 
-		assert.equal(21, #flush(world, outbox).orders)
+		assert.is_false(outbox:EndGroup())
+
+		assert.equal(1, echoesWith(world, "group of 21 records"))
 		assert.same({ 100 }, units(flush(world, outbox)))
+		assert.is_nil(flush(world, outbox))
 	end)
 
 	it("drops a whole group when one of its orders is dropped", function()
@@ -598,6 +612,36 @@ describe("game:GiveOrder", function()
 		assert.is_nil(flush(world, outbox))
 	end)
 
+	it("'2-1' sends 20 commands in one message and drops 21 whole, with one warning", function()
+		local commands = {}
+		for i = 1, 21 do
+			commands[i] = CMD.STOP
+		end
+		outbox:Queue(100, CMD.STOP, nil, 0)
+
+		assert.is_false(game:GiveOrder(7, commands, nil, nil, "2-1"))
+		assert.equal(1, echoesWith(world, "group of 21 records"))
+		assert.same({ 100 }, units(flush(world, outbox)))
+		assert.is_nil(flush(world, outbox))
+
+		commands[21] = nil
+		assert.is_true(game:GiveOrder(7, commands, nil, nil, "2-1"))
+		assert.equal(20, #flush(world, outbox).orders)
+		assert.is_nil(flush(world, outbox))
+	end)
+
+	it("'1-2' sends 5100 units as 20 records in one message and drops 5101 whole", function()
+		assert.is_true(game:GiveOrder(range(1, 5100), CMD.STOP, nil, 0, "1-2"))
+		local decoded = flush(world, outbox)
+		assert.equal(20, #decoded.orders)
+		assert.same(range(4846, 5100), decoded.orders[20].units)
+		assert.is_nil(flush(world, outbox))
+
+		assert.is_false(game:GiveOrder(range(1, 5101), CMD.STOP, nil, 0, "1-2"))
+		assert.equal(1, echoesWith(world, "group of 21 records"))
+		assert.is_nil(flush(world, outbox))
+	end)
+
 	it("'1-2' drops the units that are not valid and says so", function()
 		assert.is_false(game:GiveOrder({ 3, 65535, 2 }, CMD.MOVE, nil, 0, "1-2"))
 
@@ -700,5 +744,15 @@ describe("game:GiveOrder timeout", function()
 
 		assert.is_nil(flush(world, outbox))
 		assert.equal(4, echoesWith(world, "dropped"))
+	end)
+
+	it("takes a timeout up to the last frame the engine can name, and drops one past it", function()
+		local world, outbox = setup()
+
+		assert.is_false(world.game:GiveOrder(5, CMD.STOP, nil, 0, "1-1", 2 ^ 31))
+		assert.equal(1, echoesWith(world, "is not a game frame"))
+		assert.is_true(world.game:GiveOrder(5, CMD.STOP, nil, 0, "1-1", 2 ^ 31 - 1))
+
+		assert.equal(2 ^ 31 - 1, flush(world, outbox).orders[1].timeout)
 	end)
 end)

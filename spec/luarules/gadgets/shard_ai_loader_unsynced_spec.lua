@@ -3,7 +3,7 @@
 
 local newVFS = require("spec/support/fake_vfs")
 
-local LOADER_PATH = "luarules/gadgets/ShardAILoader.lua"
+local LOADER_PATH = "luarules/gadgets/ai_shard_loader.lua"
 local CODEC_PATH = "luarules/gadgets/ai/shard_runtime/ordercodec.lua"
 local FIXTURE_PATHS = {
 	["luarules/gadgets/ai/SpecAI/"] = "spec/fixtures/shard_ai/",
@@ -17,6 +17,10 @@ local FIXTURE_PATHS = {
 	["luarules/gadgets/ai/BehavAI/behaviourfactory.lua"] = "spec/fixtures/shard_ai/behaviourfactory.lua",
 	["luarules/gadgets/ai/PercAI/"] = "spec/fixtures/shard_ai/",
 	["luarules/gadgets/ai/PercAI/modules.lua"] = "spec/fixtures/shard_ai_perception/modules.lua",
+	["luarules/gadgets/ai/MultiAI/"] = "spec/fixtures/shard_ai/",
+	["luarules/gadgets/ai/MultiAI/modules.lua"] = "spec/fixtures/shard_ai_scheduled/modules.lua",
+	["luarules/gadgets/ai/GivenAI/"] = "spec/fixtures/shard_ai/",
+	["luarules/gadgets/ai/GivenAI/modules.lua"] = "spec/fixtures/shard_ai_given/modules.lua",
 }
 
 local CMD = { STOP = 0, MOVE = 10, OPT_META = 4, OPT_RIGHT = 16, OPT_SHIFT = 32, OPT_CTRL = 64, OPT_ALT = 128 }
@@ -67,7 +71,7 @@ local function realPath(path)
 	return foundPath or path
 end
 
--- Loads ShardAILoader.lua as unsynced code over a fake engine; the gadget table is its environment.
+-- Loads ai_shard_loader.lua as unsynced code over a fake engine; the gadget table is its environment.
 local function loadLoader(world)
 	world = world or defaultWorld()
 	local loader = { world = world, echoes = {}, sent = {}, syncActions = {} }
@@ -120,6 +124,10 @@ local function loadLoader(world)
 			return 0
 		end
 		return collectgarbage(option, ...)
+	end
+	-- debug.traceback of the loader's files, when the spec replaces it to count the calls
+	if world.traceback ~= nil then
+		env.debug = { traceback = world.traceback }
 	end
 	env.gcinfo = function()
 		if world.heap ~= nil then
@@ -227,6 +235,11 @@ local function loadLoader(world)
 		GetUnitTeam = function(unitID)
 			return world.units[unitID] and world.units[unitID].team
 		end,
+		-- world.units[unitID].beingBuilt for a unit under construction
+		GetUnitIsBeingBuilt = function(unitID)
+			local unit = world.units[unitID]
+			return unit ~= nil and unit.beingBuilt == true, 1
+		end,
 		GetUnitAllyTeam = function(unitID)
 			return world.teams[world.units[unitID].team].allyId
 		end,
@@ -282,6 +295,18 @@ local function heard(loader, event)
 	return list
 end
 
+-- the names of the units the modules heard in UnitCreated for unitID, after the log entry `mark`
+local function createdNames(loader, mark, unitID)
+	local names = {}
+	for i = mark + 1, #loader.log do
+		local entry = loader.log[i]
+		if entry[1] == "UnitCreated" and entry[4]:ID() == unitID then
+			names[#names + 1] = entry[4]:Name()
+		end
+	end
+	return names
+end
+
 local function countBy(list, key)
 	local counts = {}
 	for _, entry in ipairs(list) do
@@ -325,7 +350,7 @@ local function objects(loader)
 	}
 end
 
-describe("ShardAILoader unsynced side", function()
+describe("Shard AI loader unsynced side", function()
 	it("leaves no function of the loader in the environment of an AI type, nor in _G", function()
 		local loader = started()
 		local env = loader.env
@@ -535,7 +560,7 @@ describe("ShardAILoader unsynced side", function()
 		loader.gadget:GameFrame(11)
 
 		assert.equal(2, calls)
-		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, Update"))
+		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, SpecTeamModule:Update"))
 		assert.equal(1, echoesWith(loader, "spec failure"))
 		local counts = countBy(heard(loader, "Update"), "owner")
 		assert.equal(2, counts[o.team0])
@@ -544,7 +569,7 @@ describe("ShardAILoader unsynced side", function()
 
 		loader.world.frame = 910
 		loader.gadget:GameFrame(910)
-		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, Update"))
+		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, SpecTeamModule:Update"))
 	end)
 
 	describe("error list", function()
@@ -603,7 +628,10 @@ describe("ShardAILoader unsynced side", function()
 
 			assert.equal(1, echoesWith(loader, "same failure\nstack traceback"))
 			assert.equal(1, echoesWith(loader, "[AI Loader] errors in this game, 1 different:"))
-			assert.equal(1, echoesWith(loader, "[AI Loader] SpecAI team 1, Update: 50 times, frames 1 to 50: "))
+			assert.equal(
+				1,
+				echoesWith(loader, "[AI Loader] SpecAI team 1, SpecTeamModule:Update: 50 times, frames 1 to 50: ")
+			)
 		end)
 
 		it("lists the errors in the order they first happened", function()
@@ -621,13 +649,13 @@ describe("ShardAILoader unsynced side", function()
 
 			local listed = {}
 			for _, line in ipairs(loader.echoes) do
-				local label = string.match(line, "^%[AI Loader%] (SpecAI team %d), Update: %d+ times")
+				local label = string.match(line, "^%[AI Loader%] (SpecAI team %d), SpecTeamModule:Update: %d+ times")
 				if label then
 					listed[#listed + 1] = label
 				end
 			end
 			assert.same({ "SpecAI team 0", "SpecAI team 2" }, listed)
-			assert.equal(1, echoesWith(loader, "SpecAI team 2, Update: 2 times, frames 5 to 6"))
+			assert.equal(1, echoesWith(loader, "SpecAI team 2, SpecTeamModule:Update: 2 times, frames 5 to 6"))
 		end)
 
 		it("lists the errors at GameOver, before Shutdown", function()
@@ -640,7 +668,10 @@ describe("ShardAILoader unsynced side", function()
 			run(loader, 1, 2)
 			loader.gadget:GameOver({ 0 })
 
-			assert.equal(1, echoesWith(loader, "[AI Loader] SpecAI team 1, Update: 2 times, frames 1 to 2: "))
+			assert.equal(
+				1,
+				echoesWith(loader, "[AI Loader] SpecAI team 1, SpecTeamModule:Update: 2 times, frames 1 to 2: ")
+			)
 		end)
 
 		it("lists nothing when there was no error", function()
@@ -651,6 +682,168 @@ describe("ShardAILoader unsynced side", function()
 			loader.gadget:Shutdown()
 
 			assert.equal(0, echoesWith(loader, "errors in this game"))
+		end)
+	end)
+
+	describe("with a unit given to an AI", function()
+		-- team 0 is GivenAI: speccreatedbuilt redefines UnitCreated and MyUnitBuilt, specgivenonly UnitGiven
+		local function given(beingBuilt)
+			local world = defaultWorld()
+			world.teams[0].luaAI = "GivenAI"
+			local loader = started(world)
+			world.units[300] = { team = 0, beingBuilt = beingBuilt }
+			loader.gadget:UnitTaken(300, 1, 3, 0)
+			loader.gadget:UnitGiven(300, 1, 0, 3)
+			return loader
+		end
+
+		local function calls(loader, module)
+			local list = {}
+			for _, entry in ipairs(loader.log) do
+				if entry[2] == module then
+					list[#list + 1] = entry[1]
+				end
+			end
+			return list
+		end
+
+		it("hands a finished unit UnitCreated, then UnitBuilt, as AIBase:UnitGiven calls them", function()
+			local loader = given(false)
+
+			assert.same({ "UnitCreated", "MyUnitBuilt" }, calls(loader, "speccreatedbuilt"))
+			assert.equal(300, heard(loader, "MyUnitBuilt")[1].args[1]:ID())
+		end)
+
+		it(
+			"hands UnitGiven once, with the unit, its type, the new team and the old one, to a module that redefines it",
+			function()
+				local loader = given(false)
+
+				assert.same({ "UnitGiven" }, calls(loader, "specgivenonly"))
+				local entry = heard(loader, "UnitGiven")[1]
+				assert.equal(300, entry.args[1]:ID())
+				assert.same({ 1, 0, 3 }, { entry.args[2], entry.args[3], entry.args[4] })
+			end
+		)
+
+		it("hands a unit under construction UnitCreated only", function()
+			local loader = given(true)
+
+			assert.same({ "UnitCreated" }, calls(loader, "speccreatedbuilt"))
+		end)
+	end)
+
+	describe("with a module that fails", function()
+		-- team 0 is MultiAI, whose team modules are specteam, specteamb and specteamc, called in that order
+		local function multiWorld()
+			local world = defaultWorld()
+			world.teams[0].luaAI = "MultiAI"
+			return world
+		end
+
+		local function failingIn(event)
+			return {
+				[event] = function(module)
+					if module.ai.id == 0 and module:internalName() == "specteamb" then
+						error("module failure")
+					end
+				end,
+			}
+		end
+
+		local function heardBy(loader, event, teamID)
+			local counts = {}
+			for _, entry in ipairs(heard(loader, event)) do
+				if entry.owner.id == teamID then
+					counts[entry.module] = (counts[entry.module] or 0) + 1
+				end
+			end
+			return counts
+		end
+
+		it("runs the modules before and after it in Update, every frame, and lists the error once", function()
+			local loader = started(multiWorld(), failingIn("Update"))
+
+			for n = 1, 5 do
+				loader.world.frame = n
+				loader.gadget:GameFrame(n)
+			end
+			loader.gadget:Shutdown()
+
+			local counts = heardBy(loader, "Update", 0)
+			assert.equal(5, counts.specteam)
+			assert.equal(5, counts.specteamb)
+			assert.equal(5, counts.specteamc)
+			assert.equal(1, echoesWith(loader, "[AI Loader] error in MultiAI team 0, SpecTeamModuleB:Update: "))
+			assert.equal(1, echoesWith(loader, "[AI Loader] errors in this game, 1 different:"))
+			assert.equal(
+				1,
+				echoesWith(loader, "[AI Loader] MultiAI team 0, SpecTeamModuleB:Update: 5 times, frames 1 to 5")
+			)
+		end)
+
+		it("runs the modules after it for a unit event", function()
+			local loader = started(multiWorld(), failingIn("UnitIdle"))
+			loader.world.units[100] = { team = 0 }
+
+			loader.gadget:UnitIdle(100, 1, 0)
+			loader.gadget:UnitIdle(100, 1, 0)
+
+			local counts = heardBy(loader, "UnitIdle", 0)
+			assert.equal(2, counts.specteam)
+			assert.equal(2, counts.specteamb)
+			assert.equal(2, counts.specteamc)
+			assert.equal(1, echoesWith(loader, "[AI Loader] error in MultiAI team 0, SpecTeamModuleB:UnitIdle: "))
+		end)
+
+		it("still drops the AI when the error is in Init", function()
+			local loader = started(multiWorld(), failingIn("Init"))
+			loader.gadget:GameFrame(1)
+
+			local Shard = loader.env.Shard
+			assert.is_nil(Shard.AIsByTeamID[0])
+			assert.equal(1, echoesWith(loader, "AI team 0 failed to initialise: stopped on this client"))
+			assert.is_nil(heardBy(loader, "Init", 0).specteamc)
+		end)
+
+		it("writes the traceback of an error that comes back ten times once", function()
+			local world = multiWorld()
+			local tracebacks = 0
+			world.traceback = function(text)
+				tracebacks = tracebacks + 1
+				return tostring(text) .. "\nstack traceback: spec"
+			end
+			local loader = started(world, failingIn("Update"))
+
+			for n = 1, 10 do
+				loader.world.frame = n
+				loader.gadget:GameFrame(n)
+			end
+
+			assert.equal(1, tracebacks)
+			assert.equal(1, echoesWith(loader, "module failure\nstack traceback: spec"))
+		end)
+
+		it("lists at most 100 different errors one by one, and counts the others", function()
+			local world = multiWorld()
+			local loader = started(world, {
+				Update = function(module)
+					if module.ai.id == 0 and module:internalName() == "specteamb" then
+						error("failure at frame " .. world.frame)
+					end
+				end,
+			})
+
+			for n = 1, 105 do
+				loader.world.frame = n
+				loader.gadget:GameFrame(n)
+			end
+			loader.gadget:Shutdown()
+
+			assert.equal(100, echoesWith(loader, "[AI Loader] error in MultiAI team 0, SpecTeamModuleB:Update: "))
+			assert.equal(1, echoesWith(loader, "[AI Loader] 100 different errors: the next ones are only counted"))
+			assert.equal(100, echoesWith(loader, "[AI Loader] MultiAI team 0, SpecTeamModuleB:Update: 1 times"))
+			assert.equal(1, echoesWith(loader, "[AI Loader] and 5 more errors"))
 		end)
 	end)
 
@@ -729,6 +922,202 @@ describe("ShardAILoader unsynced side", function()
 		assert.equal(0, #loader.sent)
 		assert.is_nil(countBy(heard(loader, "Update"), "owner")[o.team0])
 		assert.is_nil(countBy(heard(loader, "UnitBuilt"), "owner")[o.team0])
+	end)
+
+	it("stops an AI whose team died, and drops its ally object once no AI is left in it", function()
+		local loader = started()
+		local o = objects(loader)
+		local Shard = loader.env.Shard
+
+		loader.gadget:TeamDied(2)
+		loader.gadget:GameFrame(1)
+		addUnit(loader, 300, 3)
+
+		assert.is_nil(Shard.AIsByTeamID[2])
+		assert.is_nil(Shard.alliesByAllyID[1])
+		assert.equal(o.ally0, Shard.alliesByAllyID[0][1])
+		assert.equal(1, echoesWith(loader, "AI team 2 died: stopped on this client"))
+		assert.is_nil(countBy(heard(loader, "Update"), "owner")[o.team2])
+		local created = countBy(heard(loader, "UnitCreated"), "owner")
+		assert.is_nil(created[o.team2])
+		assert.is_nil(created[o.ally1])
+		assert.equal(1, created[o.ally0])
+	end)
+
+	it("gives a new global object to an AI of a type none of whose AIs is left here", function()
+		local world = defaultWorld()
+		world.hosts[2] = 1
+		local loader = started(world)
+		local Shard = loader.env.Shard
+		local oldGlobal = Shard.globals[1]
+
+		loader.gadget:TeamDied(0)
+		loader.gadget:TeamDied(1)
+		assert.same({}, Shard.globals)
+		assert.is_nil(Shard.types.SpecAI)
+
+		loader.world.frame = 100
+		loader.syncActions.shard_host("shard_host", 2, 0)
+
+		local team2 = Shard.AIsByTeamID[2]
+		assert.equal(1, #Shard.globals)
+		assert.equal(Shard.globals[1], team2.global)
+		assert.are_not.equal(oldGlobal, team2.global)
+		assert.is_true(team2.global.loaded)
+	end)
+
+	it(
+		"hands a unit ID reused while its only AI was hosted elsewhere to the new unit, when the AI comes back",
+		function()
+			local world = defaultWorld()
+			world.hosts = { [0] = 0, [1] = 1, [2] = 1 }
+			local loader = started(world)
+			addUnit(loader, 100, 0)
+			loader.world.frame = 100
+			loader.gadget:GameFrame(100)
+			loader.world.hosts[0] = 1
+			loader.syncActions.shard_host("shard_host", 0, 1)
+			loader.world.units[100] = { team = 0, defID = 2 }
+			loader.world.hosts[0] = 0
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.syncActions.shard_host("shard_host", 0, 0)
+
+			local names = createdNames(loader, mark, 100)
+			assert.is_true(#names > 0)
+			for _, name in ipairs(names) do
+				assert.equal("otherunit", name)
+			end
+		end
+	)
+
+	it("keeps the cached units while another AI is still hosted here", function()
+		local world = defaultWorld()
+		world.hosts = { [0] = 0, [1] = 0, [2] = 1 }
+		local loader = started(world)
+		local Shard = loader.env.Shard
+		addUnit(loader, 100, 0)
+		local unit = Shard.unitsByID[100]
+
+		loader.world.hosts[1] = 1
+		loader.syncActions.shard_host("shard_host", 1, 1)
+
+		assert.is_not_nil(unit)
+		assert.equal(unit, Shard.unitsByID[100])
+		assert.equal(unit, Shard.AIsByTeamID[0].game:GetUnitByID(100))
+	end)
+
+	describe("on a client that falls behind the game", function()
+		local function lagging()
+			local loader = started()
+			addUnit(loader, 100, 0)
+			loader.world.frame = 1000
+			loader.gadget:GameFrame(1000)
+			return loader
+		end
+
+		it("keeps its AIs while it is less than 900 frames behind", function()
+			local loader = lagging()
+			local team0 = loader.env.Shard.AIsByTeamID[0]
+
+			loader.gadget:GameProgress(1030)
+			loader.gadget:GameProgress(1900)
+
+			assert.equal(team0, loader.env.Shard.AIsByTeamID[0])
+			assert.equal(3, #loader.env.Shard.AIs)
+		end)
+
+		it("stops every AI past 900 frames behind: no module hears anything and no order leaves", function()
+			local loader = lagging()
+			local o = objects(loader)
+			o.team0.outbox:Queue(100, CMD.STOP, nil, 0)
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1901)
+			loader.world.frame = 1001
+			loader.gadget:GameFrame(1001)
+			addUnit(loader, 101, 1)
+
+			assert.same({}, loader.env.Shard.AIs)
+			assert.equal(mark, #loader.log)
+			assert.equal(0, #loader.sent)
+			assert.equal(3, echoesWith(loader, "fell behind the game: stopped on this client"))
+		end)
+
+		it("starts new AIs once 150 frames or less behind, which hear the units that exist", function()
+			local loader = lagging()
+			local old = objects(loader)
+			local seq = old.team0.outbox.seq + 3
+			old.team0.outbox.seq = seq
+			loader.gadget:GameProgress(1901)
+			loader.world.frame = 1800
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1950)
+
+			local o = objects(loader)
+			assert.equal(3, #loader.env.Shard.AIs)
+			assert.are_not.equal(old.team0, o.team0)
+			assert.are_not.equal(old.global, o.global)
+			assert.equal(seq, o.team0.outbox.seq)
+			local created = {}
+			for i = mark + 1, #loader.log do
+				local entry = loader.log[i]
+				if entry[1] == "UnitCreated" and entry[4]:ID() == 100 then
+					created[entry[3]] = true
+				end
+			end
+			assert.is_true(created[o.team0])
+			assert.is_true(created[o.global])
+		end)
+
+		it("hands a unit ID reused while it was stopped to the new unit, with its type, on resuming", function()
+			local loader = lagging()
+			loader.gadget:GameProgress(1901)
+			loader.world.units[100] = { team = 0, defID = 2 }
+			loader.world.frame = 1800
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1950)
+
+			local names = createdNames(loader, mark, 100)
+			assert.is_true(#names > 0)
+			for _, name in ipairs(names) do
+				assert.equal("otherunit", name)
+			end
+		end)
+
+		it("has no unit for an ID that died while it was stopped, on resuming", function()
+			local loader = lagging()
+			loader.gadget:GameProgress(1901)
+			loader.world.units[100] = nil
+			loader.world.frame = 1800
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1950)
+
+			assert.is_nil(loader.env.Shard.AIsByTeamID[0].game:GetUnitByID(100))
+			assert.same({}, createdNames(loader, mark, 100))
+		end)
+
+		it("hosts nothing on resuming for a team whose host moved to another player meanwhile", function()
+			local loader = lagging()
+			loader.gadget:GameProgress(1901)
+			loader.world.hosts[0] = 1
+			loader.syncActions.shard_host("shard_host", 0, 1)
+
+			loader.gadget:GameProgress(1050)
+
+			local Shard = loader.env.Shard
+			assert.is_nil(Shard.AIsByTeamID[0])
+			assert.is_not_nil(Shard.AIsByTeamID[1])
+			assert.equal(2, #Shard.AIs)
+		end)
 	end)
 
 	it("does not call an object none of whose modules wants the event, not even Prepare", function()
@@ -2257,7 +2646,7 @@ describe("ShardAILoader unsynced side", function()
 				1,
 				echoesWith(
 					loader,
-					"3 STAIs using 350 MB RAM > 350 MB limit, performing garbage collection and adjusting limit to 450 MB"
+					"3 AIs using 350 MB RAM > 350 MB limit, performing garbage collection and adjusting limit to 450 MB"
 				)
 			)
 

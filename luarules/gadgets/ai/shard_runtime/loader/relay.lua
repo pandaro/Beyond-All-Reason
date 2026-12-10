@@ -22,7 +22,9 @@ local MAX_ORDERS_PER_MESSAGE = OrderCodec.MAX_ORDERS_PER_MESSAGE
 local MAX_UNITS_PER_GROUP = OrderCodec.MAX_UNITS_PER_GROUP
 local GROUP_UNIT = OrderCodec.GROUP_UNIT
 local MAX_MESSAGES_PER_FRAME = 2 -- per team and emission frame, never per arrival frame
-local MAX_FRAME_AGE = 900 -- oldest accepted emission frame, in frames
+local MAX_FRAME_AGE = OrderCodec.MAX_FRAME_AGE
+local TIMEOUT_END = 2 ^ 31 -- the engine reads a timeout as a signed 32-bit frame
+local INFINITY = math.huge
 
 local lastSeq = {} ---@type table<integer, number?> teamID -> last accepted seq
 local lastFrame = {} ---@type table<integer, number?> teamID -> emission frame of the last accepted message
@@ -87,16 +89,27 @@ local function GiveOrders(unitID)
 	cmdCount = 0
 end
 
+local function IsFinite(value)
+	return value == value and value ~= INFINITY and value ~= -INFINITY
+end
+
+-- the params of a record, and whether they are all finite numbers
 local function ReadParams(msg, paramCount, paramsPosition)
 	if paramCount == 1 then
-		return spUnpackF32(msg, paramsPosition)
+		local value = spUnpackF32(msg, paramsPosition)
+		return value, IsFinite(value)
 	elseif paramCount > 1 then
 		---@diagnostic disable-next-line: redundant-parameter
 		local values = spUnpackF32(msg, paramsPosition, paramCount) --[[@as table]]
 		values.n = nil -- the engine reads params with next() too: keep only the values
-		return values
+		for i = 1, paramCount do
+			if not IsFinite(values[i]) then
+				return values, false
+			end
+		end
+		return values, true
 	end
-	return nil
+	return nil, true
 end
 
 -- one command for the units of a group that are valid and of the team, in one engine call; the units rejected
@@ -106,6 +119,10 @@ local function GiveGroup(msg, teamID, cmdID, options, timeout, paramCount, param
 	end
 	if unitCount == 0 then
 		return 0
+	end
+	local params, finite = ReadParams(msg, paramCount, paramsPosition)
+	if not finite then
+		return unitCount
 	end
 	---@diagnostic disable-next-line: redundant-parameter
 	local units = spUnpackU16(msg, unitsPosition, unitCount) --[[@as integer[] ]]
@@ -124,7 +141,7 @@ local function GiveGroup(msg, teamID, cmdID, options, timeout, paramCount, param
 	end
 	if allowed > 0 then
 		---@diagnostic disable-next-line: param-type-mismatch
-		spGiveOrderToUnitArray(units, cmdID, ReadParams(msg, paramCount, paramsPosition), options, timeout)
+		spGiveOrderToUnitArray(units, cmdID, params, options, timeout)
 		relayCounter.orders = relayCounter.orders + allowed
 		relayCounter.groups = relayCounter.groups + 1
 	end
@@ -133,8 +150,7 @@ end
 
 -- message -----------------------------------------------------------------------------------------------------
 
--- every check of the header, in order; the team, its orders, where they start and the emission frame, or nil when
--- rejected
+-- every check of the header, in order; the team, its orders and where they start, or nil when rejected
 local function CheckHeader(msg, playerID)
 	local version, teamID, seq, frame, count, position = unpackHeader(msg)
 	if version == nil then
@@ -176,12 +192,13 @@ local function CheckHeader(msg, playerID)
 		messagesInFrame[teamID] = 1
 	end
 	lastSeq[teamID] = seq
-	return teamID, count, position, frame
+	return teamID, count, position
 end
 
 -- the records of a message, each unit of an order checked once; a record cut short and the ones after it are rejected,
--- and so is a record whose timeout is not after the emission frame
-local function GiveMessageOrders(msg, teamID, count, position, frame)
+-- and so is a record whose timeout is past or beyond the engine's frames, or whose params are not all finite
+local function GiveMessageOrders(msg, teamID, count, position)
+	local now = spGetGameFrame()
 	local currentUnit = nil
 	local unitAllowed = false
 	local rejectedOrders = 0
@@ -191,7 +208,7 @@ local function GiveMessageOrders(msg, teamID, count, position, frame)
 			rejectedOrders = rejectedOrders + count - i + 1
 			break
 		end
-		local expired = timeout ~= 0 and timeout <= frame
+		local expired = timeout ~= 0 and (timeout <= now or timeout >= TIMEOUT_END)
 		-- the engine takes a timeout of 0 as a frame already past: none is nil
 		if timeout == 0 then
 			timeout = nil
@@ -227,8 +244,12 @@ local function GiveMessageOrders(msg, teamID, count, position, frame)
 				currentUnit = unitID
 				unitAllowed = spValidUnitID(unitID) and spGetUnitTeam(unitID) == teamID
 			end
+			local params, finite = nil, false
 			if unitAllowed and not expired then
-				AddOrder(cmdID, ReadParams(msg, paramCount, paramsPosition), options, timeout)
+				params, finite = ReadParams(msg, paramCount, paramsPosition)
+			end
+			if finite then
+				AddOrder(cmdID, params, options, timeout)
 			else
 				rejectedOrders = rejectedOrders + 1
 			end
@@ -250,9 +271,9 @@ local function Receive(msg, playerID)
 		return false
 	end
 	relayCounter.messages = relayCounter.messages + 1
-	local teamID, count, position, frame = CheckHeader(msg, playerID)
+	local teamID, count, position = CheckHeader(msg, playerID)
 	if teamID ~= nil then
-		GiveMessageOrders(msg, teamID, count, position, frame)
+		GiveMessageOrders(msg, teamID, count, position)
 	end
 	return true
 end

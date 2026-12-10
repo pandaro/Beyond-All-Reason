@@ -1,8 +1,12 @@
 ---@class ShardGame
 ---@field ai table the object whose game this is, set by its Init
 ---@field warnedNoOutbox boolean?
+---@field resources table<string, table> the table of each resource, refilled at each call
+---@field resourceList table[] metal and energy, for GetResources
 local game = {}
---game_engine
+
+game.resources = { metal = {}, energy = {} }
+game.resourceList = { game.resources.metal, game.resources.energy }
 
 -- prints 'message' to ingame chat console
 function game:SendToConsole(...)
@@ -12,11 +16,6 @@ end
 
 function game:Frame() -- returns int/game frame number
 	return Spring.GetGameFrame() -- Spring Gadget API
-end
-
-function game:Test() -- debug
-	Spring.Echo("Testing API")
-	return true
 end
 
 function game:IsPaused() -- if the game is paused, returns true
@@ -34,14 +33,10 @@ function game:GetTypeByName(typename) -- returns unittype
 end
 
 function game:GetUnitLos(id, bitmask)
-	bitmask = bitmask or true
+	if bitmask == nil then
+		bitmask = true
+	end
 	return Spring.GetUnitLosState(id, self.ai.allyId, bitmask)
-
-end
-
-function game:ConfigFolderPath() -- returns string with path to the folder
-	return "luarules/gadgets/ai/" .. self:GameName() .. "/"
-	-- return game_engine:ConfigFolderPath()
 end
 
 function game:ReadFile(filename) -- returns string with file contents
@@ -54,7 +49,6 @@ end
 
 function game:GetTeamID()
 	return self.ai.id
-	-- return Spring.GetMyTeamID()
 end
 
 function game:GetAllyTeamID()
@@ -127,68 +121,51 @@ function game:AddMarker(position, label) -- adds a marker
 	Spring.MarkerAddPoint(position.x, position.y, position.z, label)
 	return true
 end
--- 		gadgetHandler:AddSyncAction('ShardDrawDisplay', sdDisplay)
--- 		gadgetHandler:AddSyncAction('ShardStartTimer', sStartTimer)
--- 		gadgetHandler:AddSyncAction('ShardStopTimer', sStopTimer)
-function game:StartTimer(name)
-	--return SendToUnsynced('ShardStartTimer',name)
-	if Script.LuaUI("ShardStartTimer") then
-		Script.LuaUI.ShardStartTimer(name)
-	end
-end
-
-function game:StopTimer(name)
-	--return SendToUnsynced('ShardStopTimer',name)
-	if Script.LuaUI("ShardStopTimer") then
-		Script.LuaUI.ShardStopTimer(name)
-	end
-end
 function game:DrawDisplay(onOff)
 	self.ai.drawDebug = onOff
-	--return SendToUnsynced('ShardDrawDisplay',onOff)
 	if Script.LuaUI("ShardDrawDisplay") then
 		Script.LuaUI.ShardDrawDisplay(onOff)
 	end
 end
 
-function game:SendToContent(stringvar) -- returns a string passed from any lua gadgets
-	-- doesn't make a lot of sense if we're already in the lua environment, needs discussin
-	return false --game_engine:SendToContent(stringvar)
+--- The resources of this AI's team: the field names are the engine's (Spring.GetTeamResources)
+--
+-- The table of a resource is filled again and handed back at the next call for that resource: copy a number to
+-- keep it. Nil for an unknown name and for an object without a team (ally, global).
+---@param name string "metal" or "energy"
+---@return table?
+function game:GetResourceByName(name)
+	local teamID = self.ai.id
+	local resource = self.resources[name]
+	if resource == nil and type(name) == "string" then
+		name = string.lower(name)
+		resource = self.resources[name]
+	end
+	if teamID == nil or resource == nil then
+		return nil
+	end
+	local currentLevel, storage, pull, income, expense, share, sent, received =
+		Spring.GetTeamResources(teamID, name --[[@as ResourceName]])
+	resource.currentLevel = currentLevel
+	resource.storage = storage
+	resource.pull = pull
+	resource.income = income
+	resource.expense = expense
+	resource.share = share
+	resource.sent = sent
+	resource.received = received
+	return resource
 end
 
-function game:GetResource(idx) --  returns a Resource object
-	local currentLevel, storage, pull, income, expense, share, sent, received =
-		Spring.GetTeamResources(self.ai.id, Shard.resourceIds[idx])
-	return Shard:shardify_resource({
-		currentLevel = currentLevel,
-		storage = storage,
-		pull = pull,
-		income = income,
-		expense = expense,
-		share = share,
-		sent = sent,
-		received = received,
-	})
+--- The resource at idx of Shard.resourceIds (1 metal, 2 energy), as GetResourceByName
+---@param idx integer
+---@return table?
+function game:GetResource(idx)
+	return self:GetResourceByName(Shard.resourceIds[idx])
 end
 
 function game:GetResourceCount() -- return the number of resources
-	return 2 --game_engine:GetResourceCount()
-end
-
-function game:GetResourceByName(name) -- returns a Resource object, takes the name of the resource
-	name = string.lower(name)
-	local currentLevel, storage, pull, income, expense, share, sent, received =
-		Spring.GetTeamResources(self.ai.id, name --[[@as ResourceName]])
-	return Shard:shardify_resource({
-		currentLevel = currentLevel,
-		storage = storage,
-		pull = pull,
-		income = income,
-		expense = expense,
-		share = share,
-		sent = sent,
-		received = received,
-	})
+	return 2
 end
 
 --- The last sample of the engine's statistics history of a team, with its totals since the start of the game.
@@ -237,14 +214,6 @@ local function timeoutEntry(timeout, i)
 	return timeout
 end
 
--- The timeout of the command at `i`: its entry of an array, or the one value given for them all.
-local function timeoutEntry(timeout, i)
-	if type(timeout) == "table" then
-		return timeout[i]
-	end
-	return timeout
-end
-
 --- Queues orders in the outbox of this AI, with the methods of STAI's Tool:GiveOrder
 --
 -- '1-1': one command to one unit: id, cmd, params and options of the command
@@ -257,6 +226,9 @@ end
 --
 -- timeout: nil, or the game frame, absolute as in the engine, after which a mobile unit drops the order and goes
 -- on with its queue; with '2-1' and '2-2' one for all or an array with an entry per command
+--
+-- A call travels in one message of at most 20 records: '2-1' takes at most 20 commands, '1-2' at most 5100 units
+-- (records of 255); a larger call is dropped whole, with a warning
 --
 -- @return boolean whether every order was queued
 function game:GiveOrder(id, cmd, params, options, method, timeout)
@@ -311,25 +283,14 @@ function game:Pause() -- pauses the game
 	Spring.SendCommands("pause")
 end
 
-function game:GetResources() -- returns a table of Resource objects, takes the name of the resource
-	return { self:GetResource(1), self:GetResource(2) }
-
-	--[[local rcount = game_engine:GetResourceCount()
-		if(rcount > 0) then
-
-			local resources = {}
-
-			for i = 0,rcount do
-				local res = game:GetResource(i)
-				if res.name ~= "" then
-					resources[res.name] = res
-				end
-			end
-			return resources
-		else
-			return nil
-		end]]
-	--
+--- Metal and energy, as GetResourceByName; the list is the same table at every call
+---@return table[]?
+function game:GetResources()
+	if self:GetResourceByName("metal") == nil then
+		return nil
+	end
+	self:GetResourceByName("energy")
+	return self.resourceList
 end
 
 return game

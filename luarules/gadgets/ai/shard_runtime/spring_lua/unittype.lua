@@ -1,4 +1,3 @@
-
 ShardUnitType = class(function(a, id)
 	a.id = id
 	a.def = UnitDefs[id]
@@ -108,7 +107,7 @@ function ShardUnitType:CanRestore()
 end
 
 function ShardUnitType:CanRepair()
-	return self.def.canCloak
+	return self.def.canRepair
 end
 
 function ShardUnitType:CanReclaim()
@@ -120,7 +119,7 @@ function ShardUnitType:CanResurrect()
 end
 
 function ShardUnitType:CanCapture()
-	return self.def.canCloak
+	return self.def.canCapture
 end
 
 function ShardUnitType:CanAssist()

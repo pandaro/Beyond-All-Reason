@@ -1,4 +1,4 @@
----@diagnostic disable: undefined-field, need-check-nil, inject-field
+---@diagnostic disable: undefined-field, need-check-nil, inject-field, call-non-callable
 
 local RUNTIME_PATH = "luarules/gadgets/ai/shard_runtime/"
 local RUNTIME_FILES = { "class", "aibase", "module", "shardai", "shardally", "shardglobal" }
@@ -333,6 +333,10 @@ describe("ShardAI targeted events", function()
 			IsMine = function()
 				return true
 			end,
+
+			IsBeingBuilt = function()
+				return false
+			end,
 		}
 	end
 
@@ -348,8 +352,8 @@ describe("ShardAI targeted events", function()
 
 		assert.same({ "dead1 UnitDead", "dead2 UnitDead" }, calls)
 		assert.same({ "dead1", "dead2" }, names(ai.handlers.UnitDead))
-		assert.same({}, ai.handlers.UnitMoveFailed)
-		assert.is_false(ai:WantsEvent("UnitMoveFailed"))
+		assert.same({}, ai.handlers.UnitDamaged)
+		assert.is_false(ai:WantsEvent("UnitDamaged"))
 		assert.is_true(ai:WantsEvent("UnitIdle"))
 	end)
 
@@ -431,5 +435,71 @@ describe("ShardAI targeted events", function()
 
 		assert.equal(before, after)
 		assert.equal(1001, count)
+	end)
+end)
+
+describe("AIBase:UnitBuilt", function()
+	-- an AIBase whose game has the team and ally team given; the unit is of team 1, ally team 0
+	local function sorting(teamID, allyTeamID)
+		local runtime = loadRuntime()
+		local heard = {}
+		local base = runtime.env.AIBase()
+		base.game = {
+			GetTeamID = function()
+				return teamID
+			end,
+			GetAllyTeamID = function()
+				return allyTeamID
+			end,
+		}
+		for _, event in ipairs({ "MyUnitBuilt", "FriendlyUnitBuilt", "EnemyUnitBuilt", "NeutralUnitBuilt" }) do
+			base[event] = function()
+				heard[#heard + 1] = event
+			end
+		end
+		local unit = {
+			IsMine = function(_, team)
+				return team == 1
+			end,
+			IsFriendly = function(_, allyTeam)
+				return allyTeam == 0
+			end,
+			IsEnemy = function(_, allyTeam)
+				return allyTeam ~= 0
+			end,
+			isNeutral = function()
+				return false
+			end,
+		}
+		base:UnitBuilt(unit, 5, 1)
+		return heard
+	end
+
+	it("calls MyUnitBuilt for a unit of the team", function()
+		assert.same({ "MyUnitBuilt" }, sorting(1, 0))
+	end)
+
+	it("calls FriendlyUnitBuilt or EnemyUnitBuilt for an ally object, by ally team", function()
+		assert.same({ "FriendlyUnitBuilt" }, sorting(nil, 0))
+		assert.same({ "EnemyUnitBuilt" }, sorting(nil, 1))
+	end)
+
+	it("calls none of the four for a global object, which has no ally team", function()
+		assert.same({}, sorting(nil, nil))
+	end)
+end)
+
+describe("ShardAI:Init", function()
+	it("warns that it found no modules when modules.lua returns nothing", function()
+		local runtime = loadRuntime()
+		local ai = newObject(runtime, runtime.env.ShardAI, nil, { id = 0 })
+		local warnings = {}
+		function ai:Warn(text)
+			warnings[#warnings + 1] = text
+		end
+
+		ai:Init()
+
+		assert.same({ "Shard found no modules :( Who will control the units now?" }, warnings)
 	end)
 end)

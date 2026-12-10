@@ -3,7 +3,7 @@
 
 local newVFS = require("spec/support/fake_vfs")
 
-local LOADER_PATH = "luarules/gadgets/ShardAILoader.lua"
+local LOADER_PATH = "luarules/gadgets/ai_shard_loader.lua"
 local CODEC_PATH = "luarules/gadgets/ai/shard_runtime/ordercodec.lua"
 
 local CMD_STOP = 0
@@ -32,7 +32,7 @@ local function defaultWorld()
 	}
 end
 
--- Loads ShardAILoader.lua as synced code over a fake engine and returns what it did.
+-- Loads ai_shard_loader.lua as synced code over a fake engine and returns what it did.
 local function loadLoader(world)
 	world = world or defaultWorld()
 	local recorded = { orders = {}, groups = {}, arrays = {}, toUnsynced = {}, rulesParams = {}, echoes = {} }
@@ -52,7 +52,7 @@ local function loadLoader(world)
 		end
 		return false
 	end
-	env.Game = { maxUnits = 32000 }
+	env.Game = { maxUnits = world.maxUnits or 32000 }
 	env.gadget = {}
 	env.gadgetHandler = {
 		IsSyncedCode = function()
@@ -195,7 +195,18 @@ local function started(world)
 	return loader
 end
 
-describe("ShardAILoader synced relay", function()
+describe("Shard AI loader synced relay", function()
+	it("runs with as many units as the order format can name, and not with one more", function()
+		local world = defaultWorld()
+		world.maxUnits = 65535
+		assert.is_not_false(loadLoader(world).loaded)
+
+		world.maxUnits = 65536
+		local loader = loadLoader(world)
+		assert.is_false(loader.loaded)
+		assert.is_truthy(loader.echoes[#loader.echoes]:find("does not fit the order format", 1, true))
+	end)
+
 	it("gives the host's orders, consecutive orders of a unit in one array call that is emptied after", function()
 		local loader = started()
 
@@ -580,20 +591,53 @@ describe("ShardAILoader synced relay", function()
 		assert.is_nil(loader.groups[2].timeout)
 	end)
 
-	it("rejects a record whose timeout is not after the emission frame, and gives the others", function()
+	it("rejects a record whose timeout is not after the current frame, and gives the others", function()
 		local loader = started()
 		local codec = loader.codec
-		local text = codec.PackHeader(0, 1, 999, 4)
+		local text = codec.PackHeader(0, 1, 999, 5)
 			.. codec.PackOrder(100, CMD_STOP, 0, nil, 0, 999)
 			.. codec.PackGroup(CMD_STOP, 0, nil, 0, { 100, 101 }, 2, 998)
 			.. codec.PackOrder(101, CMD_MOVE, 0, { 1, 2, 3 }, 3, 1000)
+			.. codec.PackOrder(101, CMD_MOVE, 0, { 4, 5, 6 }, 3, 1001)
 			.. codec.PackOrder(101, CMD_STOP, 0, nil, 0, 1)
 
 		receive(loader, 0, text)
 
 		assert.equal(1, #loader.orders)
-		assert.same({ { CMD_MOVE, { 1, 2, 3 }, 0, 1000 } }, loader.orders[1].cmds)
+		assert.same({ { CMD_MOVE, { 4, 5, 6 }, 0, 1001 } }, loader.orders[1].cmds)
 		assert.equal(0, #loader.groups)
+		assert.same({ { "shard_relay_rejected", 0, 5 } }, loader.toUnsynced)
+	end)
+
+	it("rejects a record whose timeout does not fit the engine's frame numbers", function()
+		local loader = started()
+		local codec = loader.codec
+		local text = codec.PackHeader(0, 1, 1000, 2)
+			.. codec.PackOrder(100, CMD_STOP, 0, nil, 0, 2 ^ 31)
+			.. codec.PackOrder(101, CMD_STOP, 0, nil, 0, 2 ^ 31 - 1)
+
+		receive(loader, 0, text)
+
+		assert.same({ { unit = 101, cmds = { { CMD_STOP, nil, 0, 2 ^ 31 - 1 } } } }, loader.orders)
+		assert.same({ { "shard_relay_rejected", 0, 1 } }, loader.toUnsynced)
+	end)
+
+	it("rejects an order or a group with a param that is not a number or is infinite", function()
+		local loader = started()
+		local codec = loader.codec
+		local text = codec.PackHeader(0, 1, 1000, 5)
+			.. codec.PackOrder(100, CMD_MOVE, 0, { 1, 0 / 0, 3 }, 3)
+			.. codec.PackOrder(100, CMD_MOVE, 0, { math.huge }, 1)
+			.. codec.PackGroup(CMD_MOVE, 0, { 1, 2, -math.huge }, 3, { 100, 101 }, 2)
+			.. codec.PackOrder(101, CMD_MOVE, 0, { 1, 2, 3 }, 3)
+			.. codec.PackGroup(CMD_MOVE, 0, { 4, 5, 6 }, 3, { 100, 101 }, 2)
+
+		receive(loader, 0, text)
+
+		assert.same({ { CMD_MOVE, { 1, 2, 3 }, 0 } }, loader.orders[1].cmds)
+		assert.equal(1, #loader.orders)
+		assert.equal(1, #loader.groups)
+		assert.same({ 4, 5, 6 }, loader.groups[1].params)
 		assert.same({ { "shard_relay_rejected", 0, 4 } }, loader.toUnsynced)
 	end)
 
@@ -605,7 +649,7 @@ describe("ShardAILoader synced relay", function()
 	end)
 end)
 
-describe("ShardAILoader host registry", function()
+describe("Shard AI loader host registry", function()
 	local function hostParams(loader)
 		local hosts = {}
 		for _, param in ipairs(loader.rulesParams) do
@@ -662,7 +706,7 @@ describe("ShardAILoader host registry", function()
 	end)
 end)
 
-describe("ShardAILoader synced environment", function()
+describe("Shard AI loader synced environment", function()
 	it("leaves no function of the relay or the host registry in the gadget environment, nor in _G", function()
 		local loader = started()
 		local names = { "Relay", "Hosts", "RegisterHosts", "ChooseSuccessor", "AddOrder", "GiveOrders", "Reject" }
@@ -681,7 +725,7 @@ describe("ShardAILoader synced environment", function()
 	end)
 end)
 
-describe("ShardAILoader start", function()
+describe("Shard AI loader start", function()
 	it("deactivates itself without Shard AIs", function()
 		local world = defaultWorld()
 		for _, team in pairs(world.teams) do

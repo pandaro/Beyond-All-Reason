@@ -35,11 +35,13 @@ local OrderCodec = {
 	MAX_PARAMS = 255,
 	MAX_ORDERS = 65535,
 	-- the outbox writes at most this many records a message and the relay rejects a message with more; each order
-	-- costs the engine about 4.2 us on every client (phase 0), a group counts as one record
+	-- costs the engine about 4.2 us on every client, a group counts as one record
 	MAX_ORDERS_PER_MESSAGE = 20,
 	-- the unitID that marks a group record
 	GROUP_UNIT = 65535,
 	MAX_UNITS_PER_GROUP = 255,
+	-- the relay rejects a message whose emission frame is older than this, in frames
+	MAX_FRAME_AGE = 900,
 }
 
 local MAGIC = OrderCodec.MAGIC

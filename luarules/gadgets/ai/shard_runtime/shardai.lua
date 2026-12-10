@@ -37,7 +37,6 @@ local EVENTS = {
 	"UnitLeftLos",
 	"UnitEnteredRadar",
 	"UnitLeftRadar",
-	"UnitMoveFailed",
 	"GameEnd",
 }
 local EVENTS_CALLED = {
@@ -109,7 +108,7 @@ function ShardAI:LoadModule(moduleClass)
 		self:Warn(
 			"CRITICAL ERROR: The module with the name "
 				.. name
-				.. " has no internal name! Tis is necesssary and not optional, declare an internalName() function on that module immediatley."
+				.. " has no internal name! This is necessary and not optional, declare an internalName() function on that module immediately."
 		)
 		self:Warn("Skipping the loading of " .. name)
 		return
@@ -144,7 +143,6 @@ function ShardAI:Init()
 		self:Warn(self:Name() .. " Init called multiple times")
 		return
 	end
-	--tracyZoneBeginMem("ShardAI:Init")
 
 	self.loaded = true --[[@as boolean?]]
 	self.game = self.api.game --[[@as table]]
@@ -162,7 +160,7 @@ function ShardAI:Init()
 	local modules = self.api.shard_include("modules")
 	self.modules = {}
 
-	if next(modules) ~= nil then
+	if type(modules) == "table" and next(modules) ~= nil then
 		for i, m in ipairs(modules) do
 			self:LoadModule(m)
 		end
@@ -178,12 +176,10 @@ function ShardAI:Init()
 				tracy.ZoneEnd()
 			end
 		end
-
 	else
 		self:Warn("Shard found no modules :( Who will control the units now?")
 	end
 	self:BuildHandlers()
-	--tracyZoneEndMem()
 end
 
 --- For every event, the modules that want it, in the order of modules.lua; built after Init and AddModule
@@ -236,7 +232,6 @@ function ShardAI:WantsEvent(event)
 end
 
 function ShardAI:Prepare()
-	--tracyZoneBeginMem("ShardAI:Prepare")
 	---@diagnostic disable: global-in-non-module
 	ai = self
 	game = self.api.game
@@ -246,32 +241,33 @@ function ShardAI:Prepare()
 	if self.loaded ~= true then
 		self:Init()
 	end
-	--tracyZoneEndMem()
 end
 
-function ShardAI:Update()
-	if self.gameend == true then
+--- Calls event on the modules that want it, in the order of modules.lua, from the module at `first` (1 if nil)
+--
+-- While a module runs, dispatchNext is the position of the one after it: when the module raises an error, the
+-- loader goes on from there (loader/delivery.lua).
+function ShardAI:Dispatch(event, a, b, c, d, first)
+	if self.gameend == true and event ~= "GameEnd" then
 		return
 	end
-
-	----tracyZoneBeginMem("ShardAI:Update")
-	--self.game:StartTimer('UPDATE')
-	for i, m in ipairs(self.handlers.Update) do
-		--self.game:StartTimer(m:Name() .. ' hst')
-		--tracyZoneBeginMem('STAI'..m:Name())
-		--local RAM = gcinfo()
+	local handlers = self.handlers[event]
+	for i = first or 1, #handlers do
+		local m = handlers[i]
+		self.dispatchNext = i + 1
 		local startTimer, outerModule, startKb = BeginModule(m)
-		m:Update()
-		EndModule(startTimer, outerModule, startKb, self, m, "Update")
-		--RAM =  gcinfo() -RAM
-		--if RAM > 0 then
-		--	print (RAM,m:Name())
-		--end
-		--tracyZoneEndMem('STAI'..m:Name())
-		--self.game:StopTimer(m:Name() .. ' hst')
+		m[event](m, a, b, c, d)
+		EndModule(startTimer, outerModule, startKb, self, m, event)
 	end
-	----tracyZoneEndMem()
-	--self.game:StopTimer('UPDATE')
+	self.dispatchNext = nil
+end
+
+for _, event in ipairs(EVENTS) do
+	if event ~= "GameEnd" then
+		ShardAI[event] = function(self, a, b, c, d)
+			self:Dispatch(event, a, b, c, d)
+		end
+	end
 end
 
 --- The turn of one module of MScheduler: position is its place in the list
@@ -287,256 +283,9 @@ function ShardAI:ScheduledUpdate(position)
 	end
 end
 
-function ShardAI:GameMessage(text)
-	if self.gameend == true then
-		return
-	end
-	for i, m in ipairs(self.handlers.GameMessage) do
-		--self.game:StartTimer(m:Name() .. ' M')
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:GameMessage(text)
-		EndModule(startTimer, outerModule, startKb, self, m, "GameMessage")
-		--self.game:StopTimer(m:Name() .. ' M')
-	end
-end
-
-function ShardAI:UnitCreated(unit, unitDefId, teamId, builderId)
-	if self.gameend == true then
-		return
-	end
-	if unit == nil then
-		self:Warn("shard found nil engineunit")
-		return
-	end
-	if (self.modules == nil) or (#self.modules == 0) then
-		self:Warn("No modules found in AI")
-		return
-	end
-
-	--tracyZoneBeginMem("ShardAI:UnitCreated")
-	for i, m in ipairs(self.handlers.UnitCreated) do
-		--self.game:StartTimer(m:Name() .. ' C')
-
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitCreated(unit, unitDefId, teamId, builderId)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitCreated")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' C')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitBuilt(engineunit, unitDefId, teamId)
-	if self.gameend == true then
-		return
-	end
-	if engineunit == nil then
-		self:Warn("shard-warning: unitbuilt engineunit nil ")
-		return
-	end
-
-	--tracyZoneBeginMem("ShardAI:UnitBuilt")
-	for i, m in ipairs(self.handlers.UnitBuilt) do
-		--self.game:StartTimer(m:Name() .. ' B')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitBuilt(engineunit, unitDefId, teamId)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitBuilt")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' B')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitGiven(engineunit, unitDefId, teamId)
-	if self.gameend == true then
-		return
-	end
-	if engineunit == nil then
-		return
-	end
-	for i, m in ipairs(self.handlers.UnitGiven) do
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitGiven(engineunit, unitDefId, teamId)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitGiven")
-	end
-end
-
-function ShardAI:UnitDead(engineunit)
-	if self.gameend == true then
-		return
-	end
-	if engineunit == nil then
-		return
-	end
-	--tracyZoneBeginMem("ShardAI:UnitDead")
-	for i, m in ipairs(self.handlers.UnitDead) do
-		--self.game:StartTimer(m:Name() .. ' D')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitDead(engineunit)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitDead")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' D')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitIdle(engineunit)
-	if self.gameend == true then
-		return
-	end
-	if engineunit == nil then
-		self:Warn("shard-warning: idle engineunit nil")
-		return
-	end
-	--tracyZoneBeginMem("ShardAI:UnitIdle")
-
-	for i, m in ipairs(self.handlers.UnitIdle) do
-		--self.game:StartTimer(m:Name() .. ' I')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitIdle(engineunit)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitIdle")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' I')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitDamaged(engineunit, engineattacker, enginedamage)
-	if self.gameend == true then
-		return
-	end
-	if engineunit == nil then
-		return
-	end
-	--tracyZoneBeginMem("ShardAI:UnitDamaged")
-	-- self.game:SendToConsole("UnitDamage for " .. enginedamage:Damage())
-	for i, m in ipairs(self.handlers.UnitDamaged) do
-		--self.game:StartTimer(m:Name() .. ' G')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitDamaged(engineunit, engineattacker, enginedamage)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitDamaged")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' G')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
-	if self.gameend == true then
-		return
-	end
-	if unitID == nil then
-		return
-	end
-	--tracyZoneBeginMem("ShardAI:UnitEnteredLos")
-	-- self.game:SendToConsole("UnitDamage for " .. enginedamage:Damage())
-	for i, m in ipairs(self.handlers.UnitEnteredLos) do
-		--self.game:StartTimer(m:Name() .. ' G')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitEnteredLos")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' G')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitLeftLos(unitID, unitTeam, allyTeam, unitDefID)
-	if self.gameend == true then
-		return
-	end
-	if unitID == nil then
-		return
-	end
-	-- self.game:SendToConsole("UnitDamage for " .. enginedamage:Damage())
-	--tracyZoneBeginMem("ShardAI:UnitLeftLos")
-	for i, m in ipairs(self.handlers.UnitLeftLos) do
-		--self.game:StartTimer(m:Name() .. ' G')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitLeftLos(unitID, unitTeam, allyTeam, unitDefID)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitLeftLos")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' G')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitEnteredRadar(unitID, unitTeam, allyTeam, unitDefID)
-	if self.gameend == true then
-		return
-	end
-	if unitID == nil then
-		return
-	end
-	-- self.game:SendToConsole("UnitDamage for " .. enginedamage:Damage())
-	--tracyZoneBeginMem("ShardAI:UnitEnteredRadar")
-	for i, m in ipairs(self.handlers.UnitEnteredRadar) do
-		--self.game:StartTimer(m:Name() .. ' G')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitEnteredRadar(unitID, unitTeam, allyTeam, unitDefID)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitEnteredRadar")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' G')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitLeftRadar(unitID, unitTeam, allyTeam, unitDefID)
-	if self.gameend == true then
-		return
-	end
-	if unitID == nil then
-		return
-	end
-	--tracyZoneBeginMem("ShardAI:UnitLeftRadar")
-	-- self.game:SendToConsole("UnitDamage for " .. enginedamage:Damage())
-	for i, m in ipairs(self.handlers.UnitLeftRadar) do
-		--self.game:StartTimer(m:Name() .. ' G')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitLeftRadar(unitID, unitTeam, allyTeam, unitDefID)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitLeftRadar")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' G')
-	end
-	--tracyZoneEndMem()
-end
-
-function ShardAI:UnitMoveFailed(engineunit)
-	if self.gameend == true then
-		return
-	end
-	if engineunit == nil then
-		return
-	end
-	--tracyZoneBeginMem("ShardAI:UnitMoveFailed")
-	for i, m in ipairs(self.handlers.UnitMoveFailed) do
-		--self.game:StartTimer(m:Name() .. ' F')
-		--tracyZoneBeginMem(m:Name())
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:UnitMoveFailed(engineunit)
-		EndModule(startTimer, outerModule, startKb, self, m, "UnitMoveFailed")
-		--tracyZoneEndMem()
-		--self.game:StopTimer(m:Name() .. ' F')
-	end
-	--tracyZoneEndMem()
-end
-
 function ShardAI:GameEnd()
 	self.gameend = true --[[@as boolean?]]
-	for i, m in ipairs(self.handlers.GameEnd) do
-		local startTimer, outerModule, startKb = BeginModule(m)
-		m:GameEnd()
-		EndModule(startTimer, outerModule, startKb, self, m, "GameEnd")
-	end
+	self:Dispatch("GameEnd")
 end
 
 --- Adds a module after Init

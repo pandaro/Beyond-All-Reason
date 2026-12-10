@@ -6,7 +6,7 @@ local function GetGeos()
 		local featureID = features[ct]
 		local featureDefID = Spring.GetFeatureDefID(featureID)
 		if FeatureDefs[featureDefID].geoThermal == true then
-			local x, y, z = Spring.GetFeaturePosition(featureID)
+			local x, _, z = Spring.GetFeaturePosition(featureID)
 			local spot = {
 				x = x,
 				z = z,

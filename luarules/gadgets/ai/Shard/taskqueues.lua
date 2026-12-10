@@ -3,11 +3,6 @@
 ]]
 --
 
-math.randomseed(os.time())
-math.random()
-math.random()
-math.random()
-
 function CoreWindSolar(taskqueuebehaviour)
 	if taskqueuebehaviour.ai.map:AverageWind() > 10 then
 		return "corwind"

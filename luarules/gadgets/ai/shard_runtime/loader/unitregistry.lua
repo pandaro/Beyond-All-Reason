@@ -101,6 +101,12 @@ local function ExpireDeadUnits(frame)
 	end
 end
 
+--- Empties the ring of dead units
+local function ForgetDeadUnits()
+	deadIDs, deadUnits, deadExpiry = {}, {}, {}
+	deadCapacity, deadHead, deadCount = 0, 1, 0
+end
+
 return {
 	NewUnitTables = NewUnitTables,
 	SetUnitTableTargets = SetUnitTableTargets,
@@ -108,4 +114,5 @@ return {
 	RemoveFromUnitTables = RemoveFromUnitTables,
 	UnitDied = UnitDied,
 	ExpireDeadUnits = ExpireDeadUnits,
+	ForgetDeadUnits = ForgetDeadUnits,
 }

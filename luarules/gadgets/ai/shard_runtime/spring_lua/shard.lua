@@ -1,24 +1,9 @@
 local Shard = {}
 
 Shard.resourceIds = { "metal", "energy" }
-Shard.resourceKeyAliases = {
-	currentLevel = "reserves",
-	storage = "capacity",
-	expense = "usage",
-}
 Shard.unitsByID = {}
 Shard.unittypesByID = {}
 Shard.featuresByID = {}
-Shard.shardResource = {}
-
-function Shard:shardify_resource(luaResource)
-	for key, value in pairs(luaResource) do
-		local newKey = self.resourceKeyAliases[key] or key
-		Shard.shardResource[newKey] = value
-	end
-	return Shard.shardResource
-end
-
 -- A unit that died stays a while, marked destroyed, as the loader keeps it; once the engine gives its ID to a new
 -- unit, the new one takes its place. The ID of a dying unit stays valid, and events still name it (as an attacker):
 -- it keeps the marked one. An ID that is neither cached nor valid has no unit.
@@ -46,10 +31,20 @@ function Shard:unshardify_unit(unitID)
 	self.unitsByID[unitID] = nil
 end
 
+--- Forgets every cached unit and feature: the next call asks the engine again
+function Shard:ForgetUnitsAndFeatures()
+	self.unitsByID = {}
+	self.featuresByID = {}
+end
+
 function Shard:shardify_unittype(unitDefID)
 	if not unitDefID then
 		Spring.Echo(
-			'shard: error: shardify_unittype recieved "' .. unitDefID .. '" of type "' .. type(unitDefID) .. '" '
+			'shard: error: shardify_unittype received "'
+				.. tostring(unitDefID)
+				.. '" of type "'
+				.. type(unitDefID)
+				.. '"'
 		)
 		return nil
 	end
@@ -61,9 +56,14 @@ function Shard:shardify_unittype(unitDefID)
 	return self.unittypesByID[unitDefID]
 end
 
+--- The damage of the current UnitDamaged event: the same object for every event, valid only during the event
 function Shard:shardify_damage(damage, weaponDefID, paralyzer, projectileID, engineAttacker)
-	---@diagnostic disable-next-line: call-non-callable
-	local sharddamage = ShardSpringDamage()
+	local sharddamage = self.damage
+	if sharddamage == nil then
+		---@diagnostic disable-next-line: call-non-callable
+		sharddamage = ShardSpringDamage()
+		self.damage = sharddamage
+	end
 	sharddamage:Init(damage, weaponDefID, paralyzer, projectileID, engineAttacker)
 	return sharddamage
 end

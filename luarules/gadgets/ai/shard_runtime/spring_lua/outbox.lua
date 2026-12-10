@@ -2,7 +2,7 @@
 --
 -- Orders wait here until Flush turns the oldest ones into one binary message (see ordercodec.lua). A queue entry is
 -- an order or a group record (one command for several units). Every entry belongs to a group, the entries of one
--- call: a group never spans two messages.
+-- call: a group never spans two messages, and one of more than MAX_ORDERS_PER_MESSAGE records is dropped whole.
 --
 -- Fields: teamID, the team the orders are for; the queue arrays below are reused, never rebuilt.
 
@@ -17,10 +17,10 @@ local MAX_UNITS_PER_GROUP = OrderCodec.MAX_UNITS_PER_GROUP
 local U8_END = 2 ^ 8
 local S32_START = -2 ^ 31
 local S32_END = 2 ^ 31
-local U32_END = 2 ^ 32
 local packHeader = OrderCodec.PackHeader
 local packOrder = OrderCodec.PackOrder
 local packGroup = OrderCodec.PackGroup
+local INFINITY = math.huge
 local tableConcat = table.concat
 local spEcho = Spring.Echo
 
@@ -110,8 +110,12 @@ local function writeParams(slot, params)
 		end
 	end
 	for i = 1, count do
-		if type(slot[i]) ~= "number" then
-			return nil, "param " .. i .. " is a " .. type(slot[i])
+		local value = slot[i]
+		if type(value) ~= "number" then
+			return nil, "param " .. i .. " is a " .. type(value)
+		end
+		if value ~= value or value == INFINITY or value == -INFINITY then
+			return nil, "param " .. i .. " is not finite"
 		end
 	end
 	local tail = count + 1
@@ -127,7 +131,7 @@ local function writeCommand(outbox, index, cmdID, params, options, timeout)
 	if not isInteger(cmdID, S32_START, S32_END) then
 		return nil, nil, "command ID is not an S32"
 	end
-	if timeout ~= nil and not isInteger(timeout, 0, U32_END) then
+	if timeout ~= nil and not isInteger(timeout, 0, S32_END) then
 		return nil, nil, "timeout " .. tostring(timeout) .. " is not a game frame"
 	end
 	local mask, reason = optionsMask(options)
@@ -228,6 +232,17 @@ function ShardOutbox:Queue(unitID, cmdID, params, options, timeout)
 	return true
 end
 
+-- Drops the group that starts at `groupStart` when it has more records than a message holds; whether it fits.
+local function keepIfFits(outbox, groupStart)
+	local records = outbox.last - groupStart + 1
+	if records <= MAX_ORDERS_PER_MESSAGE then
+		return true
+	end
+	outbox:Warn("group of " .. records .. " records dropped: a message holds at most " .. MAX_ORDERS_PER_MESSAGE)
+	outbox.last = groupStart - 1
+	return false
+end
+
 -- Queues the record at `index`: an order for one unit, a group for more; `list` holds `count` units.
 local function commitGroup(outbox, index, cmdID, mask, paramCount, timeout, list, count)
 	local tail = count + 1
@@ -261,12 +276,14 @@ end
 -- @param params nil, a number, an array of at most 255 numbers or a position table {x, y, z}
 -- @param options nil, a CMD.OPT_* mask or an array of names: "shift", "alt", "ctrl", "meta", "right"
 -- @param timeout nil or the game frame after which the engine drops the order, 0 for none
--- @return boolean whether every unit was queued
+-- @return boolean whether every unit was queued; outside BeginGroup and EndGroup, more than
+-- MAX_ORDERS_PER_MESSAGE records drop the call whole
 function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options, timeout)
 	if self.groupFailed then
 		return false
 	end
-	local index = self.last + 1
+	local firstIndex = self.last + 1
+	local index = firstIndex
 	local mask, paramCount, reason = writeCommand(self, index, cmdID, params, options, timeout)
 	if reason ~= nil then
 		self:Warn("order " .. tostring(cmdID) .. " for " .. #unitIDs .. " units dropped: " .. reason)
@@ -275,7 +292,8 @@ function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options, timeout)
 		end
 		return false
 	end
-	if not self.grouping then
+	local ownGroup = not self.grouping
+	if ownGroup then
 		self.groupCounter = self.groupCounter + 1
 	end
 	local list = self.unitLists[index]
@@ -308,6 +326,9 @@ function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options, timeout)
 	if count > 0 then
 		commitGroup(self, index, cmdID, mask, paramCount, timeout, list, count)
 	end
+	if ownGroup and not keepIfFits(self, firstIndex) then
+		return false
+	end
 	if dropped > 0 then
 		self:Warn(
 			"order " .. tostring(cmdID) .. ": " .. dropped .. " of " .. #unitIDs .. " units dropped: not a unit ID"
@@ -325,13 +346,16 @@ function ShardOutbox:BeginGroup()
 	self.groupFailed = false
 end
 
---- Ends a group; if one of its orders was dropped, the whole group is
+--- Ends a group; if one of its orders was dropped, or it has more than MAX_ORDERS_PER_MESSAGE records, the whole
+-- group is
 --
 -- @return boolean whether the group stays queued
 function ShardOutbox:EndGroup()
 	local kept = not self.groupFailed
 	if not kept then
 		self.last = self.groupStart - 1
+	else
+		kept = keepIfFits(self, self.groupStart)
 	end
 	self.grouping = false
 	self.groupFailed = false
@@ -360,9 +384,8 @@ local function dropFirst(outbox, count)
 	outbox.last = remaining
 end
 
---- Sends the oldest records as one message, at most MAX_ORDERS_PER_MESSAGE of them unless a single group is larger
---
--- A larger group goes alone in one message, which the relay rejects whole.
+--- Sends the oldest records as one message, at most MAX_ORDERS_PER_MESSAGE of them; a group that would not fit
+-- after the records already taken waits for the next message
 --
 -- @param frame integer the current game frame, written as the emission frame
 -- @param send function called with the message

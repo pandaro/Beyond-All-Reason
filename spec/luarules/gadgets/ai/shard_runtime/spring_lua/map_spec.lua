@@ -18,6 +18,7 @@ end
 
 -- Loads map.lua with the game rules params given, as api_resource_spot_finder sets them.
 local function loadMap(rulesParams, calls)
+	calls = calls or {}
 	local env = setmetatable({
 		shard_include = function()
 			return {}
@@ -29,8 +30,12 @@ local function loadMap(rulesParams, calls)
 			GetGroundHeight = function()
 				return 7
 			end,
+			TestMoveOrder = function(...)
+				calls[#calls + 1] = { name = "TestMoveOrder", args = { ... } }
+				return true
+			end,
 		},
-		Script = { LuaUI = recordLuaUI(calls or {}) },
+		Script = { LuaUI = recordLuaUI(calls) },
 	}, { __index = _G })
 	local chunk = assert(loadfile(MAP_PATH))
 	setfenv(chunk, env)
@@ -98,5 +103,16 @@ describe("map drawings", function()
 
 		assert.equal("ShardDrawAddRectangle", calls[1].name)
 		assert.is_nil(calls[1].args[8])
+	end)
+end)
+
+describe("map:TestMoveOrder", function()
+	it("passes the position as x, y, z", function()
+		local calls = {}
+		local map = loadMap({}, calls)
+
+		map:TestMoveOrder(5, { x = 1, y = 2, z = 3 })
+
+		assert.same({ 5, 1, 2, 3 }, calls[1].args)
 	end)
 end)

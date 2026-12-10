@@ -6,7 +6,7 @@ function gadget:GetInfo()
 		desc = "Shard by AF for Spring Lua",
 		author = "eronoobos, based on gadget by raaar, and original AI by AF, maintained by Pandaro(bio)",
 		date = "November 2026",
-		license = "GPL",
+		license = "GNU GPL, v2 or later",
 		layer = 999999,
 		enabled = true,
 	}
@@ -26,6 +26,8 @@ local AI_PATH = "luarules/gadgets/ai/"
 local RUNTIME_PATH = "luarules/gadgets/ai/shard_runtime"
 local LOADER_PATH = RUNTIME_PATH .. "/loader/"
 
+local OrderCodec = VFS.Include(RUNTIME_PATH .. "/ordercodec.lua")
+
 -- teams whose Lua AI has a Shard boot.lua
 local aiTeams = {}
 local shardEnabled = false
@@ -43,9 +45,9 @@ if not shardEnabled then
 	return false
 end
 
--- unit IDs travel as U16 in the order messages
+-- unit IDs travel as U16 in the order messages, below the value that marks a group
 ---@diagnostic disable-next-line: unnecessary-if
-if Game.maxUnits > 65536 then
+if Game.maxUnits > OrderCodec.GROUP_UNIT then
 	spEcho("[AI Loader] Game.maxUnits does not fit the order format: ShardLua bot Deactivated!")
 	return false
 end
@@ -64,9 +66,6 @@ if gadgetHandler:IsSyncedCode() then
 	function gadget:Initialize()
 		-- before the game starts players may still be connecting: keep the hosts chosen in the lobby
 		Hosts.Register(nil, spGetGameFrame() > 0)
-		-- UnitMoveFailed: the engine sends it only to synced code, only for unit defs watched with
-		-- Script.SetWatchUnit, and luarules/gadgets.lua keeps it among the commented optional call-ins.
-		-- Until both change the AIs do not receive it (the old loader did not forward it either).
 	end
 
 	function gadget:GameStart()
@@ -215,7 +214,7 @@ else
 		end
 		RemoveFromUnitTables(unitId)
 		if unit ~= nil then
-			-- kept a while, with its type and name, then dropped: the old loader kept every dead unit forever
+			-- kept a while, with its type and name, for the events that still name it, then dropped
 			UnitDied(unitId, unit, spGetGameFrame())
 		end
 	end
@@ -268,7 +267,8 @@ else
 		RemoveFromUnitTables(unitId)
 	end
 
-	-- as the old loader did: every object hears UnitCreated for a unit that changed team
+	-- the unit changed side for every AI, so every object hears of it again: AIBase:UnitGiven calls UnitCreated and,
+	-- for a finished unit, UnitBuilt
 	function gadget:UnitGiven(unitId, unitDefId, teamId, oldTeamId)
 		if not IsHosting() then
 			return
@@ -277,7 +277,7 @@ else
 		AddToUnitTables(unitId, teamId)
 		local unit = Shard:shardify_unit(unitId)
 		if unit ~= nil then
-			DeliverToAll("UnitCreated", unit, unitDefId, teamId, oldTeamId)
+			DeliverToAll("UnitGiven", unit, unitDefId, teamId, oldTeamId)
 		end
 	end
 
@@ -315,7 +315,16 @@ else
 		end
 	end
 
-	-- the old loader never forwarded the end of the game: GameEnd() did not reach the modules
+	function gadget:GameProgress(serverFrameNum)
+		Lifecycle.ServerFrame(serverFrameNum)
+	end
+
+	function gadget:TeamDied(teamID)
+		if IsHosting() then
+			Lifecycle.StopDeadTeam(teamID)
+		end
+	end
+
 	function gadget:GameOver(winningAllyTeams)
 		if not IsHosting() then
 			return

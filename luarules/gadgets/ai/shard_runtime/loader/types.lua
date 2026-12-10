@@ -95,8 +95,7 @@ local function SetGameHash(gameID)
 	gameHash = HashGameID(gameID)
 end
 
---- The seeds of the game and of each AI, from the GameID: the old Shard.randomseed was the sum of the bytes,
---- the same for every AI
+--- The seeds of the game and of each AI, from the GameID: every AI gets a seed of its own
 local function SeedAIs(gameID)
 	Shard.gameID = gameID
 	Shard.randomseed = gameHash
@@ -120,8 +119,8 @@ local function SetSchedule(target, aiType)
 	end
 end
 
--- api.lua builds a new game and map for every object, as before: it must not go through the AI
--- type's include, which runs each file once
+-- api.lua builds a new game and map for every object: it must not go through the AI type's include, which runs
+-- each file once
 local function NewAPI(aiType)
 	shard_include = runtimeInclude
 	local api = VFS.Include(RUNTIME_PATH .. "/api.lua")
@@ -293,6 +292,16 @@ local function MarkTypeFailed(aiName, reason)
 	Shard.types[aiName] = nil
 end
 
+--- A type none of whose AIs is left on this client: its global object goes, and an AI of the type that comes later
+--- reads the type again, with a new global object
+local function ForgetType(aiName)
+	local aiType = Shard.types[aiName]
+	if aiType ~= nil then
+		RemoveValue(Shard.globals, aiType.global)
+	end
+	Shard.types[aiName] = nil
+end
+
 --- Loads the AI of team id; an error leaves it unloaded, and the other AIs and LuaRules go on
 local function LoadAI(id)
 	local aiName = aiTeams[id]
@@ -330,6 +339,7 @@ return {
 	SeedAIs = SeedAIs,
 	LoadAI = LoadAI,
 	MarkTypeFailed = MarkTypeFailed,
+	ForgetType = ForgetType,
 	RemoveValue = RemoveValue,
 	RemoveAlly = RemoveAlly,
 }

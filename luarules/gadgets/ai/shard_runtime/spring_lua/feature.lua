@@ -1,10 +1,10 @@
-
 ShardSpringFeature = class(function(a)
 	--
 end)
 
 function ShardSpringFeature:Init(id)
 	self.id = id
+	self.className = "feature"
 	self.defID = Spring.GetFeatureDefID(id)
 	self.def = FeatureDefs[self.defID] --[[@as table]]
 	self.name = self.def.name
