@@ -173,6 +173,107 @@ describe("SGO DamageAM", function()
 		assert.equal(2, #world.drawings)
 	end)
 
+	describe("the black box", function()
+		local zone ---@type integer what the fake TacticTM of team 1 gives for every place
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			zone = 3
+			world.ally.AIs[1].tactictm = {
+				startZone = 3,
+				OURS = { [3] = true, [4] = true },
+				ZoneOf = function()
+					return zone
+				end,
+			}
+		end)
+
+		local function dead(unitID)
+			damageam:UnitDead(world:engineUnit(unitID))
+		end
+
+		it("writes a line hit of a unit of a team of SGO, one in BB_HIT_FRAMES at most for a unit", function()
+			world:place(10, "tank", 1, LAND)
+			world:place(11, "tank", 2, LAND) -- not of SGO
+			local POS = world.grid.CELLS[LAND].POS
+			hit(10, 50)
+			hit(11, 50)
+			world.frame = 89
+			hit(10, 50)
+			local line = string.format("[SGO bb] 0 1 hit def=tank x=%d z=%d attacker=tank damage=50", POS.x, POS.z)
+			assert.same({ line }, world.echoes)
+
+			world.frame = 90
+			hit(10, 20, false)
+			assert.equal(2, #world.echoes)
+			assert.truthy(world.echoes[2]:find("^%[SGO bb%] 90 1 hit def=tank .* attacker=%? damage=20$"))
+		end)
+
+		it("writes a line lost with the class, the place for the team and the unit that hit last", function()
+			world:place(10, "mex", 1, LAND)
+			world:place(11, "commander", 1, LAND)
+			world:place(12, "turret", 1, LAND)
+			world:place(13, "geo", 1, LAND)
+			world:place(14, "lab", 1, LAND)
+			hit(10, 10)
+			world.frame = 50
+			dead(10)
+			zone = 4
+			dead(11)
+			zone = 0
+			dead(12)
+			dead(13)
+			dead(14)
+
+			local POS = world.grid.CELLS[LAND].POS
+			assert.equal(
+				string.format(
+					"[SGO bb] 50 1 lost def=mex class=mex x=%d z=%d where=base attacker=tank metal=50",
+					POS.x,
+					POS.z
+				),
+				world.echoes[2]
+			)
+			local WHAT = {}
+			for n = 3, #world.echoes do
+				WHAT[#WHAT + 1] = world.echoes[n]:match("class=(%a+)") .. " " .. world.echoes[n]:match("where=(%a+)")
+			end
+			assert.same({ "builder zone", "tower out", "energy out", "other out" }, WHAT)
+		end)
+
+		it("writes nothing of a unit under construction, of another team, or with the black box off", function()
+			world:place(10, "tank", 1, LAND).nanoframe = true
+			world:place(11, "tank", 2, LAND)
+			world:place(12, "tank", 1, LAND)
+			dead(10)
+			dead(11)
+			world.env.DebugGM.BLACKBOX = false
+			dead(12)
+			hit(12, 50)
+
+			assert.same({}, world.echoes)
+		end)
+
+		it("writes a line kill for the team of ours that hit an enemy last, and a response to its intruder", function()
+			SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world.env.DebugGM.BLACKBOX = true -- the file of EnemyAM read debug_gm.lua again
+			world:place(20, "tank", ENEMY, LAND)
+			world:place(21, "tank", 1, LAND)
+			world.ally.enemyam:UnitEnteredLos(20, ENEMY, SgoAlly.ALLY, world.ids.tank)
+			world.frame = 40
+			hit(20, 30, 21)
+			hit(20, 30, 21)
+			dead(20)
+
+			local POS = world.grid.CELLS[LAND].POS
+			assert.same({
+				string.format("[SGO bb] 0 1 intruder unit=20 def=tank x=%d z=%d where=base", POS.x, POS.z),
+				"[SGO bb] 40 1 response unit=20 def=tank frames=40 by=damage",
+				string.format("[SGO bb] 40 1 kill def=tank class=army x=%d z=%d metal=100", POS.x, POS.z),
+			}, world.echoes)
+		end)
+	end)
+
 	describe("the events", function()
 		local enemyam, alliesam ---@type table, table
 

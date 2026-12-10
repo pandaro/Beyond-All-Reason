@@ -1438,6 +1438,9 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	if UNIT and UNIT.isImmobile then
 		self:zoneBuilt(unit:ID(), UNIT)
 		self:t2Built(unitDefId)
+		if DebugGM.BLACKBOX and StaticTM.IsTower(UNIT) then
+			self:bbTower(unit:ID(), UNIT)
+		end
 	end
 	self:orderBuilt(unit:ID())
 	local metal = UNIT and UNIT.metalCost or 0
@@ -1456,6 +1459,15 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	self.spentArmy = self.spentArmy + (army and metal or 0)
 	self.spentDefence = self.spentDefence + (defence and metal or 0)
 	self.spentEnergy = self.spentEnergy + energy
+end
+
+function TacticTM:bbTower(unitID, UNIT) --the black box (DebugGM.BLACKBOX): a tower of ours finished, and where
+	local x, _, z = spGetUnitPosition(unitID)
+	if x then
+		local where = DebugGM.WhereFor(self.ai, x, z, false) or "out"
+		local text = string.format("def=%s x=%d z=%d where=%s", UNIT.name, x, z, where)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "tower", text)
+	end
 end
 
 -- debug drawing: the decisions

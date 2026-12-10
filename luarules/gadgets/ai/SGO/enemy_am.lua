@@ -21,6 +21,7 @@ local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --the enemy economy, and how much it grows for another event
 local ECO_CLUSTER_METAL = 1500
 local ECO_CLUSTER_GROWTH = 1.5
+local BB_SCAN_FRAMES = 30 --the black box (DebugGM.BLACKBOX): the mobile enemies are looked at for intruders this often
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
@@ -59,11 +60,18 @@ function EnemyAM:Init()
 	self.MEMORY_METAL, self.MEMORY_FRAME = {}, {} ---@type table<integer, number?>, table<integer, integer?>
 	self.rememberedMetal = 0 ---@type number at the last turn, with the halving
 	self:players()
+	--the black box: team of SGO of ours -> unit ID of an enemy that was an intruder of it -> the frame of its line
+	--intruder, false once it had its line response
+	self.INTRUDED = {} ---@type table<integer, table<integer, integer|false|nil>>
+	self.bbScan = 0 ---@type integer the frame of the next look for intruders
 	self:EchoDebug("EnemyAM STOP")
 end
 
 function EnemyAM:Update()
 	self:countMobiles()
+	if DebugGM.BLACKBOX then
+		self:bbScanIntruders()
+	end
 	self:DrawDebug()
 end
 
@@ -154,6 +162,9 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		self.MOVED[unitID] = not UNIT.isImmobile or nil
 		self:put(unitID, "los", UNIT) --an object too, so that it is not taken for an unknown dot
 	end
+	if DebugGM.BLACKBOX then
+		self:bbIntruder(unitID, UNIT)
+	end
 end
 
 --the first enemy that flies, or lab that makes one, seen: for the defence against the air (StaticTM)
@@ -226,6 +237,9 @@ function EnemyAM:UnitEnteredRadar(unitID, unitTeam)
 	self.ONRADAR[unitID] = true
 	if not self.ENEMIES[unitID] and not self.STATICS[unitID] then
 		self:put(unitID, "radar")
+		if DebugGM.BLACKBOX then
+			self:bbIntruder(unitID, nil)
+		end
 	end
 end
 
@@ -253,6 +267,72 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self:forget(unitID)
 	self:removeStatic(unitID)
 	self:unitGone(unitID)
+	for _, INTRUDED in pairs(self.INTRUDED) do
+		INTRUDED[unitID] = nil
+	end
+end
+
+-- the black box (DebugGM.BLACKBOX)
+
+--an enemy seen (UNIT nil: a dot of the radar) is an intruder of a team of SGO of ours the first time it is seen, or
+--found at a look, in the base or a zone of that team or near one of its builders (DebugGM.WhereFor): the line intruder,
+--once for the unit and the team. Not the planes and the objects: the measure is the answer of the army on the ground
+function EnemyAM:bbIntruder(unitID, UNIT)
+	if UNIT and (UNIT.mtype == "air" or UNIT.category == "object") then
+		return
+	end
+	local x, _, z = spGetUnitPosition(unitID)
+	if not x then
+		return
+	end
+	local frame = self.game:Frame()
+	for _, AI in ipairs(self.ai.AIs or {}) do
+		local INTRUDED = self.INTRUDED[AI.id]
+		if not INTRUDED then
+			INTRUDED = {}
+			self.INTRUDED[AI.id] = INTRUDED
+		end
+		if INTRUDED[unitID] == nil then
+			local where = DebugGM.WhereFor(AI, x, z, true)
+			if where then
+				INTRUDED[unitID] = frame
+				local text = string.format(
+					"unit=%d def=%s x=%d z=%d where=%s",
+					unitID,
+					UNIT and UNIT.name or "radar",
+					x,
+					z,
+					where
+				)
+				DebugGM.BB(frame, AI.id, "intruder", text)
+			end
+		end
+	end
+end
+
+function EnemyAM:bbScanIntruders() --every BB_SCAN_FRAMES, the mobile enemies in the los or on the radar
+	local frame = self.game:Frame()
+	if frame < self.bbScan then
+		return
+	end
+	self.bbScan = frame + BB_SCAN_FRAMES
+	for _, ENEMY in ipairs(self.LIST) do
+		self:bbIntruder(ENEMY.id, ENEMY.UNIT)
+	end
+end
+
+--a team of ours hit an enemy (DamageAM): to every team of SGO of ours whose intruder it is, the line response, once,
+--with the frames since its line intruder
+function EnemyAM:BBResponse(unitID, UNIT)
+	local frame = self.game:Frame()
+	for team, INTRUDED in pairs(self.INTRUDED) do
+		local since = INTRUDED[unitID]
+		if since then
+			INTRUDED[unitID] = false
+			local text = string.format("unit=%d def=%s frames=%d by=damage", unitID, UNIT.name, frame - since)
+			DebugGM.BB(frame, team, "response", text)
+		end
+	end
 end
 
 function EnemyAM:UnitBuilt(unit, unitDefId, teamId) --a unit followed that finishes in the los

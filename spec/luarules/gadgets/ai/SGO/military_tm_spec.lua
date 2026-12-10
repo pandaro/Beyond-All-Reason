@@ -1094,5 +1094,25 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " aa_attack=0 chases=0 supports=0 repairing=0"
 			assert.equal(1, #lines(pattern))
 		end)
+
+		it("are in the black box too: a line mission at the end of a trip, a line military every minute", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.statictm.leastGround = 150
+			army(3)
+			militarytm:Update()
+			local SQUAD = militarytm.SQUADS[1]
+			SQUAD.TRIP.road, SQUAD.TRIP.arrived = 2000, 300
+			militarytm:endTrip(SQUAD, "over", 1000)
+			world.frame = 1800
+			militarytm:Update()
+
+			local pattern = "^%[SGO bb%] 1000 1 mission mission=hold mtype=bot squad=1 units=3 force=%d+ road=2000"
+				.. " arrived=yes frames_per_1000=150 lost=0 end=over$"
+			assert.equal(1, #lines(pattern))
+			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d retreating=%d squads=bot:3:%a+ scouts=0"
+				.. " trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0$"
+			assert.equal(1, #lines(pattern))
+			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
+		end)
 	end)
 end)

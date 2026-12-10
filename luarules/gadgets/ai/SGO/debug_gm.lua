@@ -31,6 +31,25 @@ local COMMAND = "sgodebug"
 local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug <module> [<layer>] on|off,"
 	.. " sgodebug (the list)"
 
+--the black box (the user: "not visual debug, but written debug"): lines "[SGO bb] <frame> <team> <kind> key=value ..."
+--of what happens in a game, to read it in writing; they are the measures of the tuning too (.ai-notes/taratura.md),
+--and .ai-notes/tools/blackbox.py makes a page of them. The kinds: hit, lost and kill (DamageAM), intruder and response
+--(EnemyAM), tower (TacticTM), mission and military (MilitaryTM), team (DebugGM, of every team). false in the commit
+DebugGM.BLACKBOX = false ---@type boolean
+DebugGM.BB_HIT_FRAMES = 90 --frames at least between two lines hit of the same unit
+DebugGM.BB_NEAR = 600 --elmos from a builder of ours within which an enemy is an intruder
+local BB_TEAM_FRAMES = 1800 --a line team of every team every minute
+--the classes of the lines lost: categories of ArmyGM
+local ENERGY = { solar = true, wind = true, tidal = true, fusion = true, geo = true, estor = true } ---@type table<string, boolean>
+local BUILDERS = { con = true, engineer = true, rez = true, commander = true } ---@type table<string, boolean>
+
+local spGetGameFrame = Spring.GetGameFrame
+local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
+local spGetTeamUnits = Spring.GetTeamUnits
+local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+
 function DebugGM:Name()
 	return "DebugGM"
 end
@@ -51,7 +70,139 @@ function DebugGM:Init()
 			self:Command(WORDS)
 		end, HELP)
 	end
+	self.nextTeams = BB_TEAM_FRAMES ---@type integer the frame of the next lines team
+	self.TEAM_AI = {} ---@type table<integer, string> team -> what plays it, for the lines team
 	self:EchoDebug("DebugGM STOP")
+end
+
+-- the black box
+
+function DebugGM.BB(frame, team, kind, text) --a line of the black box
+	Spring.Echo(string.format("[SGO bb] %d %d %s %s", frame, team, kind, text))
+end
+
+function DebugGM.ClassOf(UNIT) --of a unit of ArmyGM in the lines lost: mex, energy, builder, tower, army or other
+	local category = UNIT.category
+	if category == "mex" then
+		return "mex"
+	elseif ENERGY[category] then
+		return "energy"
+	elseif BUILDERS[category] then
+		return "builder"
+	elseif UNIT.isImmobile and (UNIT.maxRange or 0) > 0 then
+		return "tower"
+	elseif not UNIT.isImmobile then
+		return "army"
+	end
+	return "other"
+end
+
+function DebugGM.TeamAI(ally, team) --the AI of SGO of the team, from the object of its ally team; nil if none
+	for _, AI in ipairs(ally.AIs or {}) do
+		if AI.id == team then
+			return AI
+		end
+	end
+	return nil
+end
+
+--where x, z is for the team AI of SGO: "base" in the zone of its base, "zone" in a zone of ours (TacticTM:OurZones),
+--"builder" within BB_NEAR of one of its builders (only if builders); nil elsewhere
+function DebugGM.WhereFor(AI, x, z, builders)
+	local tactictm = AI.tactictm ---@type table?
+	if tactictm then
+		local zone = tactictm:ZoneOf(x, z)
+		local militarytm = AI.militarytm ---@type table?
+		local base = militarytm and militarytm.baseZone or 0
+		base = base > 0 and base or tactictm.startZone or 0
+		if zone > 0 and zone == base then
+			return "base"
+		elseif zone > 0 and tactictm.OURS[zone] then
+			return "zone"
+		end
+	end
+	local builderstm = AI.builderstm ---@type table?
+	if builders and builderstm then
+		local near = DebugGM.BB_NEAR * DebugGM.BB_NEAR
+		for unitID in pairs(builderstm.BUILDERS) do
+			local bx, _, bz = spGetUnitPosition(unitID)
+			if bx and (bx - x) ^ 2 + (bz - z) ^ 2 <= near then
+				return "builder"
+			end
+		end
+	end
+	return nil
+end
+
+--once a minute, the line team of every team but gaia, from the engine's statistics (the totals since the start) and
+--its units: ally, who plays it, dead, metal and energy produced and used, metal excess, units killed and died, damage
+--dealt and received, the metal of its army (the units of the purpose army of LotsGM, built)
+function DebugGM:Update()
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local frame = spGetGameFrame()
+	if frame < self.nextTeams then
+		return
+	end
+	self.nextTeams = frame - frame % BB_TEAM_FRAMES + BB_TEAM_FRAMES
+	local gaia = Spring.GetGaiaTeamID()
+	for _, team in ipairs(Spring.GetTeamList() or {}) do
+		if team ~= gaia then
+			DebugGM.BB(frame, team, "team", self:teamText(team))
+		end
+	end
+end
+
+function DebugGM:teamAI(team) --the Lua AI, the short name of a native AI, or human
+	local name = self.TEAM_AI[team]
+	if not name then
+		local luaAI = Spring.GetTeamLuaAI(team)
+		local _, _, _, shortName = Spring.GetAIInfo(team)
+		name = (luaAI and luaAI ~= "") and luaAI or shortName or "human"
+		self.TEAM_AI[team] = name
+	end
+	return name
+end
+
+function DebugGM:armyMetal(team)
+	local lotsgm = self.ai.lotsgm ---@type table?
+	if not lotsgm then
+		return 0
+	end
+	local DEFS, metal = self.ai.armygm.DEFS, 0 ---@type table, number
+	for _, unitID in ipairs(spGetTeamUnits(team) or {}) do
+		local defID = spGetUnitDefID(unitID)
+		local UNIT = defID and DEFS[defID] ---@type table?
+		if UNIT and lotsgm:PurposeOf(defID) == "army" and not spGetUnitIsBeingBuilt(unitID) then
+			metal = metal + UNIT.metalCost
+		end
+	end
+	return metal
+end
+
+function DebugGM:teamText(team)
+	local count = spGetTeamStatsHistory(team) --[[@as integer?]]
+	local SAMPLE = count and count > 0 and (spGetTeamStatsHistory(team, count, count) or {})[1]
+	local S = (SAMPLE or {}) --[[@as table]]
+	local _, _, dead, _, _, ally = Spring.GetTeamInfo(team, false)
+	return string.format(
+		"ally=%d ai=%s dead=%d metal_produced=%d metal_used=%d energy_produced=%d energy_used=%d metal_excess=%d"
+			.. " units_killed=%d units_died=%d damage_dealt=%d damage_received=%d army_metal=%d",
+		ally or -1,
+		self:teamAI(team),
+		dead and 1 or 0,
+		S.metalProduced or 0,
+		S.metalUsed or 0,
+		S.energyProduced or 0,
+		S.energyUsed or 0,
+		S.metalExcess or 0,
+		S.unitsKilled or 0,
+		S.unitsDied or 0,
+		S.damageDealt or 0,
+		S.damageReceived or 0,
+		self:armyMetal(team)
+	)
 end
 
 -- the channels: the widget erases a whole channel of a team, so a module that draws again erases the others there too

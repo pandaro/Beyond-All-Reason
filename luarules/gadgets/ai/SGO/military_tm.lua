@@ -30,7 +30,8 @@ local TIMEOUT_MARGIN = 300
 local STATS_FRAMES = 1800 --frames between two summaries of STATS
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 --lines "[SGO military]" at the end of every trip of a squad (its mission, units, force, arrived, frames per 1000
---elmos, losses on the way, how it ended) and a summary every STATS_FRAMES: set it to true, the lines are in infolog.txt
+--elmos, losses on the way, how it ended) and a summary every STATS_FRAMES: set it to true, the lines are in infolog.txt.
+--The black box (DebugGM.BLACKBOX) has the same lines, mission and military
 local STATS = false ---@type boolean
 MilitaryTM.RETREAT_RATIO, MilitaryTM.REACHED = RETREAT_RATIO, REACHED
 --how a trip ends: its mission is over, the squad retreats, it does not arrive in time, the base needs it, it is dead,
@@ -493,9 +494,14 @@ function MilitaryTM:Update()
 		self.nextDraw = frame + DRAW_FRAMES
 		self:DrawDebug()
 	end
-	if STATS and frame >= self.nextStats then
+	if (STATS or DebugGM.BLACKBOX) and frame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
-		self:writeSummary(frame)
+		if STATS then
+			self:writeSummary(frame)
+		end
+		if DebugGM.BLACKBOX then
+			DebugGM.BB(frame, self.teamId, "military", self:summaryText())
+		end
 	end
 end
 
@@ -760,29 +766,30 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	self.TRIPS[mission] = (self.TRIPS[mission] or 0) + 1
 	self.ARRIVED[mission] = (self.ARRIVED[mission] or 0) + (TRIP.arrived >= 0 and 1 or 0)
 	self.ENDED[how] = (self.ENDED[how] or 0) + 1
-	if not STATS then
+	if not (STATS or DebugGM.BLACKBOX) then
 		return
 	end
 	local road = TRIP.road < math.huge and TRIP.road or -1
 	local pace = (TRIP.arrived >= 0 and road > 0) and mathFloor(TRIP.arrived * 1000 / road) or -1
-	Spring.Echo(
-		string.format(
-			"[SGO military] team=%d frame=%d trip mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s"
-				.. " frames_per_1000=%d lost=%d end=%s",
-			self.teamId,
-			frame,
-			TRIP.mission,
-			SQUAD.mtype,
-			SQUAD.id,
-			TRIP.units,
-			TRIP.force,
-			mathFloor(road),
-			TRIP.arrived >= 0 and "yes" or "no",
-			pace,
-			TRIP.lost,
-			how
-		)
+	local text = string.format(
+		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d end=%s",
+		TRIP.mission,
+		SQUAD.mtype,
+		SQUAD.id,
+		TRIP.units,
+		TRIP.force,
+		mathFloor(road),
+		TRIP.arrived >= 0 and "yes" or "no",
+		pace,
+		TRIP.lost,
+		how
 	)
+	if STATS then
+		Spring.Echo(string.format("[SGO military] team=%d frame=%d trip %s", self.teamId, frame, text))
+	end
+	if DebugGM.BLACKBOX then
+		DebugGM.BB(frame, self.teamId, "mission", text)
+	end
 end
 
 function MilitaryTM:totals() --the units the team killed and lost so far, from the last sample of the engine (they add up)
@@ -793,6 +800,10 @@ function MilitaryTM:totals() --the units the team killed and lost so far, from t
 end
 
 function MilitaryTM:writeSummary(frame)
+	Spring.Echo(string.format("[SGO military] team=%d frame=%d summary %s", self.teamId, frame, self:summaryText()))
+end
+
+function MilitaryTM:summaryText() --the squads by state and what they do, the scouts, the trips, the counts
 	local STATE_COUNT = self.STATE_COUNT
 	for _, state in ipairs(STATES) do
 		STATE_COUNT[state] = 0
@@ -813,25 +824,21 @@ function MilitaryTM:writeSummary(frame)
 		ends[#ends + 1] = string.format("%s:%d", how, self.ENDED[how])
 	end
 	local killed, died = self:totals()
-	Spring.Echo(
-		string.format(
-			"[SGO military] team=%d frame=%d summary forming=%d active=%d retreating=%d squads=%s scouts=%d trips=%s"
-				.. " ends=%s lost=%d scouted=%d team_killed=%d team_died=%d %s",
-			self.teamId,
-			frame,
-			STATE_COUNT.forming,
-			STATE_COUNT.active,
-			STATE_COUNT.retreating,
-			#parts > 0 and table.concat(parts, ",") or "-",
-			#self.SCOUTS,
-			#trips > 0 and table.concat(trips, ",") or "-",
-			table.concat(ends, ","),
-			self.counts.lost,
-			self.counts.scouted,
-			killed,
-			died,
-			self:CountsText()
-		)
+	return string.format(
+		"forming=%d active=%d retreating=%d squads=%s scouts=%d trips=%s ends=%s lost=%d scouted=%d team_killed=%d"
+			.. " team_died=%d %s",
+		STATE_COUNT.forming,
+		STATE_COUNT.active,
+		STATE_COUNT.retreating,
+		#parts > 0 and table.concat(parts, ",") or "-",
+		#self.SCOUTS,
+		#trips > 0 and table.concat(trips, ",") or "-",
+		table.concat(ends, ","),
+		self.counts.lost,
+		self.counts.scouted,
+		killed,
+		died,
+		self:CountsText()
 	)
 end
 

@@ -41,6 +41,91 @@ describe("SGO EnemyAM", function()
 		return { LAYERS.G:Get(i), LAYERS.A:Get(i), LAYERS.S:Get(i) }
 	end
 
+	describe("the black box", function()
+		local zone ---@type integer what the fake TacticTM of team 1 gives for every place
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			zone = 0
+			world.ally.AIs[1].tactictm = {
+				startZone = 3,
+				OURS = { [3] = true, [4] = true },
+				ZoneOf = function()
+					return zone
+				end,
+			}
+			world.ally.AIs[1].builderstm = { BUILDERS = { [30] = true } }
+			world:place(30, "con", 1, DEEP)
+		end)
+
+		local function wheres()
+			local WHERE = {}
+			for _, line in ipairs(world.echoes) do
+				WHERE[#WHERE + 1] = line:match("unit=(%d+) def=(%a+)") .. " " .. line:match("where=(%a+)")
+			end
+			return WHERE
+		end
+
+		it("writes a line intruder of an enemy seen in a zone of ours, once, not of a plane", function()
+			zone = 4
+			seen(10, "tank", LAND)
+			seen(11, "fighter", LAND)
+			onRadar(12, "tank", LAND)
+			see("UnitLeftLos", 10)
+			see("UnitEnteredLos", 10)
+
+			local POS = world.grid.CELLS[LAND].POS
+			assert.equal(
+				string.format("[SGO bb] 0 1 intruder unit=10 def=tank x=%d z=%d where=zone", POS.x, POS.z),
+				world.echoes[1]
+			)
+			assert.equal(2, #world.echoes)
+			assert.truthy(world.echoes[2]:find("unit=12 def=radar", 1, true))
+		end)
+
+		it(
+			"finds the enemy that comes near a builder of ours, or in the base, at a look every BB_SCAN_FRAMES",
+			function()
+				seen(10, "tank", LAND)
+				seen(11, "tank", LAND)
+				assert.same({}, world.echoes)
+
+				world:place(10, "tank", ENEMY, DEEP)
+				enemyam:Update()
+				zone = 3
+				world.frame = 29
+				enemyam:Update()
+				assert.same({ "10 builder" }, wheres())
+
+				world.frame = 30
+				enemyam:Update()
+				assert.same({ "10 builder", "11 base" }, wheres())
+			end
+		)
+
+		it("writes a line response once, at the first hit of ours, and forgets a dead intruder", function()
+			zone = 3
+			seen(10, "tank", LAND)
+			world.frame = 100
+			enemyam:BBResponse(10, world.DEFS[world.ids.tank])
+			enemyam:BBResponse(10, world.DEFS[world.ids.tank])
+			assert.equal("[SGO bb] 100 1 response unit=10 def=tank frames=100 by=damage", world.echoes[2])
+			assert.equal(2, #world.echoes)
+
+			enemyam:UnitDead(world:engineUnit(10))
+			assert.is_nil(enemyam.INTRUDED[1][10])
+		end)
+
+		it("writes nothing with the black box off", function()
+			world.env.DebugGM.BLACKBOX = false
+			zone = 3
+			seen(10, "tank", LAND)
+			enemyam:Update()
+
+			assert.same({}, world.echoes)
+		end)
+	end)
+
 	it("is an ally module named enemyam", function()
 		assert.same({ "EnemyAM", "enemyam", "ally" }, { enemyam:Name(), enemyam:internalName(), enemyam:Scope() })
 	end)

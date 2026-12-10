@@ -12,6 +12,9 @@ describe("SGO DebugGM", function()
 	local erased ---@type table[] the calls of EraseAll: module name, channel
 	local drawn ---@type string[] the modules that drew
 	local M ---@type table<string, table> the fake modules by a short name
+	local frame ---@type integer the frame of the game
+	-- the teams for the lines team: 0 and 1, and gaia 2; the units of team 1 (ID -> def ID, built), at 0, 0
+	local UNITS = { [5] = { 1, true }, [6] = { 1, false }, [7] = { 2, true } }
 
 	-- a module of the container that draws as the modules of SGO do; LAYERS: its layers in order, the first one on
 	local function fakeModule(name, container, LAYERS)
@@ -50,6 +53,44 @@ describe("SGO DebugGM", function()
 				Echo = function(line)
 					echoes[#echoes + 1] = line
 				end,
+				GetGameFrame = function()
+					return frame
+				end,
+				GetGaiaTeamID = function()
+					return 2
+				end,
+				GetTeamList = function()
+					return { 0, 1, 2 }
+				end,
+				GetTeamStatsHistory = function(team, from)
+					if not from then
+						return team == 1 and 2 or 0
+					end
+					return { { metalProduced = 300.6, metalUsed = 250, unitsKilled = 3, unitsDied = 1 } }
+				end,
+				GetTeamInfo = function(team)
+					return team, 0, team == 0, false, "", team
+				end,
+				GetTeamLuaAI = function(team)
+					return team == 1 and "SGO" or ""
+				end,
+				GetAIInfo = function(team)
+					if team == 0 then
+						return 0, "BARb", 0, "BARb"
+					end
+				end,
+				GetTeamUnits = function(team)
+					return team == 1 and { 5, 6, 7 } or {}
+				end,
+				GetUnitDefID = function(unitID)
+					return UNITS[unitID][1]
+				end,
+				GetUnitIsBeingBuilt = function(unitID)
+					return not UNITS[unitID][2]
+				end,
+				GetUnitPosition = function()
+					return 0, 0, 0
+				end,
 			},
 			gadgetHandler = gadgetHandler and {
 				AddChatAction = function(_, name, func)
@@ -82,6 +123,86 @@ describe("SGO DebugGM", function()
 	local function run(...)
 		registered.sgodebug("sgodebug", "", { ... }, 0)
 	end
+
+	describe("the black box", function()
+		before_each(function()
+			load(false):Init()
+			frame = 0
+		end)
+
+		it("sorts a unit in the classes of the lines lost", function()
+			local CLASSES = {}
+			for _, UNIT in ipairs({
+				{ category = "mex", isImmobile = true },
+				{ category = "wind", isImmobile = true },
+				{ category = "solar", isImmobile = true },
+				{ category = "con" },
+				{ category = "commander" },
+				{ category = "llt", isImmobile = true, maxRange = 400 },
+				{ category = "tank" },
+				{ category = "lab", isImmobile = true, maxRange = 0 },
+			}) do
+				CLASSES[#CLASSES + 1] = env.DebugGM.ClassOf(UNIT)
+			end
+			assert.same({ "mex", "energy", "energy", "builder", "builder", "tower", "army", "other" }, CLASSES)
+		end)
+
+		it("tells where a place is for a team: its base, a zone of ours, near a builder, or nowhere", function()
+			local AI = {
+				id = 1,
+				tactictm = {
+					startZone = 2,
+					OURS = { [2] = true, [5] = true },
+					ZoneOf = function(_, x)
+						return x < 100 and 2 or x < 200 and 5 or 0
+					end,
+				},
+				militarytm = { baseZone = 0 }, -- not known yet: the zone of the start
+				builderstm = { BUILDERS = { [5] = true } }, -- at 0, 0
+			}
+			local function where(x, z, builders)
+				return env.DebugGM.WhereFor(AI, x, z, builders)
+			end
+			assert.same({ "base", "zone" }, { where(50, 0, true), where(150, 0, true) })
+			assert.same({ "builder", nil }, { where(300, 400, true), where(300, 600, true) })
+			assert.is_nil(where(300, 400, false))
+			AI.militarytm.baseZone = 5
+			assert.equal("base", where(150, 0, true))
+			assert.equal(AI, env.DebugGM.TeamAI({ AIs = { { id = 0 }, AI } }, 1))
+		end)
+
+		it("writes a line team of every team but gaia every minute, only when it is on", function()
+			debuggm.ai.armygm = { DEFS = { { metalCost = 100 }, { metalCost = 40 } } }
+			debuggm.ai.lotsgm = {
+				PurposeOf = function(_, defID)
+					return defID == 1 and "army" or "eco"
+				end,
+			}
+			frame = 1800
+			debuggm:Update()
+			assert.same({}, echoes)
+
+			env.DebugGM.BLACKBOX = true
+			frame = 1799
+			debuggm:Update()
+			assert.same({}, echoes)
+			frame = 1801
+			debuggm:Update()
+			assert.same({
+				"[SGO bb] 1801 0 team ally=0 ai=BARb dead=1 metal_produced=0 metal_used=0 energy_produced=0 energy_used=0"
+					.. " metal_excess=0 units_killed=0 units_died=0 damage_dealt=0 damage_received=0 army_metal=0",
+				"[SGO bb] 1801 1 team ally=1 ai=SGO dead=0 metal_produced=300 metal_used=250 energy_produced=0"
+					.. " energy_used=0 metal_excess=0 units_killed=3 units_died=1 damage_dealt=0 damage_received=0"
+					.. " army_metal=100",
+			}, echoes)
+			frame = 3599
+			debuggm:Update()
+			assert.equal(2, #echoes)
+			frame = 3600
+			debuggm:Update()
+			assert.equal(4, #echoes)
+		end)
+	end)
 
 	it("registers one chat action in the engine, and none without it", function()
 		load(true):Init()
