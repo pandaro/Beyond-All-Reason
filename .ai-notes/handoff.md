@@ -21,38 +21,30 @@
 
 ## Compito attuale
 
-### T75 — ingaggio: stima dello scontro, squadre grandi quanto serve, fine del giro di ordini, feriti (Opus 5.5, impegno high)
+### T76 — squadre grandi quanto la strada, concentrazione, contatti evitati in viaggio, attaccante non visto, feriti (Opus 5.5, impegno high)
 
-*Perché opus alto*: stato nuovo delle squadre, stima nuova usata in scelta e in combattimento, su più moduli; lungo e **senza l'utente**.
+*Perché opus alto*: scelta del bersaglio, viaggio e ingaggio cambiano insieme, con un ingresso nuovo di `StrategyAM`; lungo e **senza l'utente**.
 
-**Regole come T74: niente domande** (scelta più coerente con `decisioni.md` — tema «Attuatori e combattimento», «Idee dal panorama», piano d'integrazione — e con `.ai-notes/attuatori.md`, scritta con il perché in una riga); se una parte si blocca, spenta o tornata indietro, perché, e avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: 0, 1, 2, 3, 6, 4, 5. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano.
+**Regole come T74–T75: niente domande** (scelta più coerente con `decisioni.md` — «Attuatori e combattimento», «Idee dal panorama» — e con `.ai-notes/attuatori.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: 0, 1, 2, 3, 5, 4. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`.
 
-**Perché** (scatola nera di T74, DWorld 8v8): ucciso / perso **1 : 3** prima e dopo le torri; **una sola unità per viaggio d'attacco** (mediana; limite di divisione 1,5 × max(need, un raider) con `need` da `blobRisk`); **34% dei viaggi d'attacco parte già sul bersaglio** → arrivo al frame dopo → «over» (`endsOnArrival`) → nuovo `Pick` sullo stesso blob → **un ordine a frame** (squadra 29 del team 0: 259 viaggi); viaggi lunghi che non arrivano (mediana 5698 elmo, 887 ritirate in viaggio); feriti: 1108 ritirati, 22% tornano riparati.
+**Perché** (T75, «stima contro esito», 3357 ingaggi): con stima d'ingresso ≥ 1,2 gli scontri vanno in pari, ma **il 78% parte sotto 0,8** (contatti subiti in viaggio o da intrusi) e lì si perde 3 : 1; squadre d'attacco di 1–2 unità (mediana), **arrivi 3,5%**, metà in ritirata; feriti ritirati **morti in strada 1110 su 1599**; 249 ingaggi con stima «enorme» (= niente di noto ci colpisce: nemici non visti) vinti solo al 42%.
 
-**0. Fine del giro di ordini**: l'attacco **non finisce all'arrivo** se il blob c'è ancora: la squadra passa a **engaged** (parte 2) e non riceve ordini nuovi finché il bersaglio non si sposta oltre `REACHED`. Regola generale: **al più un ordine per squadra per turno** (contatore nelle righe `mission`/`military`). Spec che fallisce con il codice di oggi.
+**0. Squadre grandi quanto la strada**: il `Need` dell'attacco è il **massimo** fra la stima al bersaglio (come oggi) e la stima contro i blob noti (visti o radar) entro `ENGAGE_RADIUS` dal **percorso** (`PathGM:Path`, solo le svolte, campionato ogni `ROUTE_STEP` elmo). Stesso conto in scelta, `Accept` e divisione. Spec: un bersaglio debole dietro un blob forte chiede la forza del blob forte.
 
-**1. Sapere**:
-- `BlobsAM`: nello stesso ciclo di `KNOWN.THREAT`, `KNOWN.DPS[strato]` (danni al secondo che il blob fa a ogni strato, da `ArmyGM`) e `KNOWN.HP[strato]` (punti vita del blob per strato in cui sta); statiche comprese.
-- `Toolbox.Lanchester(dpsA, hpA, dpsB, hpB)`: funzione pura; forza = dps × hp (legge del quadrato); restituisce il rapporto delle forze e la parte che resta al vincitore (`sqrt(1 − Fperdente / Fvincitore)`). Spec con casi a mano.
+**1. Concentrazione** (decisione dell'utente: «una squadra è un rischio con più fronti, un vantaggio quando si è deciso dove sfondare»; la decide `StrategyAM`, la legge `MilitaryTM`):
+- `StrategyAM:Concentration(team)` 0–1: bassa con molti fronti (FFA, nemici in più direzioni, molti punti nostri minacciati), alta con una lane assegnata (`strategy_lanes.lua`) o un grande bersaglio. Prima versione semplice, dai dati che `StrategyAM` ha già; scrivi la formula.
+- `MilitaryTM`: bersagli d'attacco contemporanei per team al più `1 + round((1 − c) × (ATTACK_TARGETS − 1))` (`ATTACK_TARGETS` in cima); una squadra in formazione con un bersaglio già preso **si unisce** a chi ci va (fusione all'arrivo) invece di sceglierne un altro.
+- **Le guarnigioni partecipano** (utente: «la miglior difesa è l'attacco»): un attacco accettato può prendere le unità delle guarnigioni più vicine alla strada, lasciando il minimo solo alle ancore con un blob nemico entro `ANCHOR_RADIUS`.
 
-**2. `military_engage.lua`** (dentro `MilitaryTM`):
-- **engaged**: si apre a evento (un membro colpito, `OwnerDamaged`; un nemico in vista entro la gittata massima della squadra + `ENGAGE_MARGIN`), si chiude dopo `QUIET_FRAMES` senza contatto (torna active) o con la ritirata.
-- **stima** a ogni turno di una squadra ingaggiata: squadra (dps contro gli strati del nemico, hp) **più le nostre torri vicine** contro i blob entro `ENGAGE_RADIUS` (statiche comprese); potenza nemica × **coraggio**: un fattore che scende verso 0,5 con il numero di nemici armati vivi in campo (`EnemyAM`; BARb `threat range scaling`).
-- **isteresi**: si resta finché la stima è sopra `EXIT` (0,8) e comunque per `MIN_ENGAGE`; un attacco parte solo sopra `ENTER` (1,2).
-- **scorciatoie**: nella zona della base (`ZonesGM:BaseZone`) o sotto le nostre torri (`CoverAM`) non ci si ritira («back to the wall»); metallo in overflow (`EconomyTM`) ed esercito sopra la soglia → niente ritirata («banzai»).
-- **`RetreatPoint(SQUAD)`** in ordine: una nostra statica fuori portata dei nemici vicini → indietro lungo il percorso della squadra fino a stima accettabile → una squadra nostra vicina (fusione) → rally.
-- `mustRetreat` in viaggio: si ritira solo se la stima del **bersaglio** (con i dati nuovi) scende sotto `EXIT`, non per la minaccia di passaggio.
-- Parametri della missione (`ENGAGE` nella tabella della missione): attack come sopra; defense con «back to the wall» sempre vicino all'ancora; scout non ingaggia.
+**2. Vedere prima, evitare i contatti cattivi in viaggio**: a ogni cambio dei blob (o al turno della squadra in viaggio), i blob entro `AVOID_RADIUS` dal resto del percorso: se la stima contro di loro è sotto `EXIT`, la squadra **non va a sbatterci**: nuovo percorso con i costi della minaccia (`PathGM` con COSTS dallo strato di minaccia della squadra: `ThreatAM` o un costo dai blob, scegli e motiva) se ce n'è uno con stima ≥ `EXIT`, altrimenti **si ferma ad aspettare** rinforzi in un punto sicuro (`RetreatPoint` senza tornare al rally) e riparte quando la sua forza basta, con timeout. Riga `mission` con `avoided=` e `waited=`.
 
-**3. Forza che serve dalla stessa stima**: `Need` dell'attacco = la forza con cui `Lanchester` dà almeno `ENTER` contro il bersaglio (con le statiche vicine e il coraggio), al posto di `blobRisk` / `ATTACK_RATIO`, in scelta, `Accept` e divisione. Un solo modo di contare in scelta e combattimento (lezione di T70–T71). Le squadre in formazione aspettano di arrivarci (i blob troppo forti non si scelgono, come oggi).
+**3. Attaccante non visto**: in un ingaggio, se la stima non trova nemici noti che ci colpiscono ma la squadra prende danni, la forza nemica si stima dai **danni presi** (dps nemico ≈ danno subito al secondo negli ultimi `HURT_FRAMES`, vita nemica ≈ quella della squadra per lo stesso dps) invece di «enorme»; la riga `engage` scrive `unseen=1`.
 
-**4. Feriti**: si va a riparare solo se una nano nostra è entro `REPAIR_REACH` (in cima, `--@tune`) o se la squadra si ritira comunque; altrimenti l'unità resta nella squadra. Riga e contatore: feriti morti mentre vanno a riparare. Perdite in viaggio: contano anche i feriti della squadra morti durante il viaggio (T74: «da rivedere»).
+**4. Feriti**: un ferito esce dalla squadra **solo** se una torretta nano nostra è entro `REPAIR_REACH` dalla **sua posizione**; con la squadra in ritirata va con lei, non verso la nano lontana. Contatore `wounded_dead` come T75.
 
-**5. Scatola nera**: riga `engage` (squadra, team, frame d'inizio e fine, potenza nostra e nemica, stima all'inizio, coraggio, metallo perso e ucciso entro `ENGAGE_RADIUS` durante, come è finito: vinto, ritirata, morti, quiete) e in `blackbox.py` una sezione **stima contro esito** (fasce di stima → quanti vinti / ritirati / morti, metallo ucciso/perso): servirà a tarare `ENTER`, `EXIT` e il coraggio (`.ai-notes/taratura.md`).
+**5. Partite** (`BLACKBOX` acceso solo in locale; mappe 8v8 controllate dal coordinatore sul sito di BAR — DWorld è solo FFA e non si usa più): **All That Glitters a e b** (`s_atg_8v8.txt` e una copia `_b` con i lati scambiati) e **Supreme Isthmus a** (`q_isthmus_8v8_a.txt`); 8 SGO contro 8 BARb easy, 30 minuti. Tabella come T75 più: arrivi %, `avoided`/`waited`, ingaggi sotto 0,8 (% e ucciso/perso), `unseen`; la sezione stima contro esito (somma); confronto con ATG di T75. Due righe di lettura.
 
-**6. Partite** (`BLACKBOX` acceso solo in locale): **DWorld a e b** (gli startscript di T74, per confrontare con la «dopo» di T74) **e 1 partita su una mappa nuova da 16** (All That Glitters, se c'è). Tabella: per partita metallo ucciso / perso al 10, 20, 30 (contro T74 «dopo»), unità per viaggio d'attacco (mediana), viaggi d'attacco, ordini per squadra per turno (massimo), feriti ritirati / riparati / morti in strada, esito; la sezione stima contro esito (somma). Due righe di lettura.
-
-**7. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`; numeri nuovi in cima con `--@tune`.
+**6. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 

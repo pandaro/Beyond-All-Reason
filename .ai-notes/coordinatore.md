@@ -72,7 +72,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: proposta T76 (dopo T75): concentrazione e squadre grandi quanto la strada (non solo il bersaglio), evitare i contatti cattivi in viaggio (vedere prima, percorso pesato con i blob), attaccante non visto stimato dai danni presi, feriti; poi la scala della difesa (ancore dal traffico, interposizione, caccia) come in `.ai-notes/attuatori.md` §10.
+**Prossimo**: **T76** in handoff (need dalla strada, concentrazione, guarnigioni negli attacchi, contatti evitati in viaggio, attaccante non visto, feriti; ATG a/b + Isthmus); poi la scala della difesa (ancore dal traffico normalizzato a 1 decimale, interposizione, caccia) come in `.ai-notes/attuatori.md` §10.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
