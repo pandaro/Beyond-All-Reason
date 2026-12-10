@@ -72,6 +72,14 @@ Branch **`sgo1`** (parte 0 su **`shardST1`**, poi merge). Prima riga dei risulta
 
 ## Risultati
 
+### T73b + T74 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte 0** — `40bbee9256` su `shardST1` («Shard loader: limit of 16 AIs per type»), merge `bb5fc48c8d` in `sgo1`.
+- `MAX_INSTANCES_PER_AI_TYPE` 4 → **16** (commento: tutte le partenze delle mappe più grandi). Spec: 17 squadre dello stesso tipo, la 17ª non parte (unsynced) e il relay rifiuta i suoi messaggi (synced).
+- Controlli: `lx test` 2868 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore e chiuso (partita b e `--shuffle` aggiunti il 10 dicembre; scelte (1)–(7) accettate per ora; limite di 4 AI per tipo → T74, parte 0)
 
 Modello: **Opus 5.5**. Chiuso in anticipo per i token; partita b e `--shuffle` aggiunti dopo.
