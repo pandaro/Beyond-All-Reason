@@ -17,6 +17,9 @@ local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle
 --frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
 local WAIT_GRACE = 90 --@tune 45 180
 local STATS_FRAMES = 1800 --frames between two lines of STATS
+--a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
+--and corhunt): ScoutKind
+local RADAR_PLANE = 2000 --@tune 1500 2400 elmos
 --a line "[SGO labs]" every STATS_FRAMES with what the labs of the team did: set it to true, the lines are in
 --infolog.txt. They come with the events, so there is none while nothing happens
 local STATS = false ---@type boolean
@@ -45,6 +48,9 @@ function LabsTM:Init()
 	self.OF = {} ---@type table<integer, string?> unit ID -> its purpose, of the units of the team that have one
 	self.MADE = {} ---@type table<integer, table?> unit ID -> its batch, of the units in a lab
 	self.COUNT = {} ---@type table<string, number> the units of each purpose, alive or in a lab
+	--the scouts by their kind (ScoutKind), alive or in a lab, and ordered
+	self.SCOUT_KINDS = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
+	self.SCOUT_QUEUED = { ground = 0, air = 0, radar = 0 } ---@type table<string, number>
 	self.METAL = {} ---@type table<string, number> and their metal
 	self.QUEUED = {} ---@type table<string, number> the units of each purpose ordered, not in a lab yet
 	--the kinds: the mobility and the level of a unit (kindOfDef), for the builders that a lab wants
@@ -100,6 +106,10 @@ function LabsTM:count(unitID, defId, purpose, change)
 	self.KIND_OF[unitID] = change > 0 and kind or nil
 	self.DEF_OF[unitID] = change > 0 and defId or nil
 	self.COUNT[purpose] = self.COUNT[purpose] + change
+	if purpose == "scout" and UNIT then
+		local scoutKind = LabsTM.ScoutKind(UNIT)
+		self.SCOUT_KINDS[scoutKind] = self.SCOUT_KINDS[scoutKind] + change
+	end
 	self.METAL[purpose] = self.METAL[purpose] + change * (UNIT and UNIT.metalCost or 0)
 	local KINDS = purpose == "builder" and self.BUILDERS or FIGHTING[purpose] and self.FIGHTERS
 	if KINDS and kind then
@@ -152,6 +162,32 @@ function LabsTM:AirMetal()
 		end
 	end
 	return air, bombers
+end
+
+--the kind of a scout (T81): ground, air (a plane) or radar (a plane with RADAR_PLANE of radar or more)
+function LabsTM.ScoutKind(UNIT)
+	if UNIT.mtype ~= "air" then
+		return "ground"
+	end
+	return (UNIT.radarDistance or 0) >= RADAR_PLANE and "radar" or "air"
+end
+
+function LabsTM:Scouts(kind) --the scouts of the kind, alive, in a lab or ordered
+	return self.SCOUT_KINDS[kind] + self.SCOUT_QUEUED[kind]
+end
+
+function LabsTM:ScoutKindOfLab(rec) --of the scouts that the lab makes: of the first of its candidates
+	local CANDIDATES = self.ai.compositiontm:Candidates(rec.UNIT.defId, "scout")
+	local UNIT = CANDIDATES and CANDIDATES[1] and self.ai.armygm.DEFS[CANDIDATES[1]] ---@type table?
+	return UNIT and LabsTM.ScoutKind(UNIT) or "ground"
+end
+
+function LabsTM:queueScouts(typeName, defId, change) --the scouts ordered, by their kind
+	local UNIT = typeName == "scout" and self.ai.armygm.DEFS[defId] ---@type table?
+	if UNIT then
+		local kind = LabsTM.ScoutKind(UNIT)
+		self.SCOUT_QUEUED[kind] = self.SCOUT_QUEUED[kind] + change
+	end
 end
 
 --the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
@@ -364,6 +400,7 @@ function LabsTM:clear(rec) --no batch in the lab
 	for n = #BATCHES, 1, -1 do
 		local batch = BATCHES[n]
 		self.QUEUED[batch.type] = self.QUEUED[batch.type] - (batch.size - batch.entered)
+		self:queueScouts(batch.type, batch.defId, batch.entered - batch.size)
 		BATCHES[n] = nil
 	end
 end
@@ -442,6 +479,7 @@ function LabsTM:ask(rec)
 	rec.BATCHES[#rec.BATCHES + 1] =
 		{ lab = rec, type = typeName, defId = defId, size = size, entered = 0, out = 0, chained = false }
 	self.QUEUED[typeName] = self.QUEUED[typeName] + size
+	self:queueScouts(typeName, defId, size)
 	self.ORDERED[typeName] = self.ORDERED[typeName] + 1
 	rec.orderFrame = frame
 	rec.b:Order(defId, size)
@@ -497,6 +535,7 @@ end
 function LabsTM:entered(rec, batch, unitID) --the lab starts a unit of the batch
 	batch.entered = batch.entered + 1
 	self.QUEUED[batch.type] = self.QUEUED[batch.type] - 1
+	self:queueScouts(batch.type, batch.defId, -1)
 	self.MADE[unitID] = batch
 	self:started(rec)
 	self:chain(rec, batch)

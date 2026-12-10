@@ -160,10 +160,13 @@ function MilitaryTM:AirGo()
 	local air = self.ai.labstm:AirMetal()
 	local ratio = antiair / mathMax(air, AIR_STOP_LEAST)
 	local go = mathMax(0, math.min(1, (AIR_STOP_TO - ratio) / (AIR_STOP_TO - AIR_STOP_FROM)))
-	if math.abs(go - self.airStopLine) >= AIR_STOP_STEP or go ~= self.airStopLine and (go == 0 or go == 1) then
+	local changed = math.abs(go - self.airStopLine) >= AIR_STOP_STEP or go ~= self.airStopLine and (go == 0 or go == 1)
+	if changed then
 		self.airStopLine = go
-		local text = string.format("go=%.2f antiair=%d air=%d ratio=%.2f", go, antiair, air, ratio)
-		DebugGM.BB(frame, self.teamId, "airstop", text)
+		if DebugGM.BLACKBOX then
+			local text = string.format("go=%.2f antiair=%d air=%d ratio=%.2f", go, antiair, air, ratio)
+			DebugGM.BB(frame, self.teamId, "airstop", text)
+		end
 	end
 	self.airStopGo, self.airAntiair = go, antiair
 	return go

@@ -685,6 +685,32 @@ describe("SGO TacticTM", function()
 		end)
 	end)
 
+	describe("the scouts of a lab", function()
+		it("are over the ones wanted of their kind: of the air half of the ground, the radar planes few", function()
+			local ScoutKind = world.env.LabsTM.ScoutKind
+			assert.same({ "ground", "air", "radar" }, {
+				ScoutKind({ mtype = "bot", radarDistance = 0 }),
+				ScoutKind({ mtype = "air", radarDistance = 1140 }), -- armpeep
+				ScoutKind({ mtype = "air", radarDistance = 2500 }), -- armawac
+			})
+			local labstm, kind = world.ai.labstm, "ground"
+			labstm.SCOUT_KINDS.ground, labstm.SCOUT_KINDS.air, labstm.SCOUT_QUEUED.radar = 2, 1, 1
+			labstm.ScoutKindOfLab = function()
+				return kind
+			end
+			world.ai.militarytm.ScoutWant = function()
+				return 4
+			end
+			local INPUTS, LAB = world.env.TacticTM.INPUTS, { BATCHES = {} } ---@type table, table
+			local ratios = {}
+			for _, name in ipairs({ "ground", "air", "radar" }) do
+				kind = name
+				ratios[#ratios + 1] = INPUTS.scoutRatio(tactictm, LAB)
+			end
+			assert.same({ 2 / 4, 1 / (0.5 * 4), 1 / 1 }, ratios)
+		end)
+	end)
+
 	describe("the radars", function()
 		it("are wanted at the anchors of the defence and at the entries ours or contested, out of radar", function()
 			world.ai.militarytm.ANCHORS = { { x = 900, z = 600 } }

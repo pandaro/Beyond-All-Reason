@@ -51,6 +51,9 @@ local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
 local AGGRESS_LEFT = 1800 --@tune 900 3600 frames a prey given up is not attacked again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local LINE_STEP = 256 --elmos between two points of the straight line of a plane looked at for threat
+--the radar planes (T81, LabsTM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
+local RADAR_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks of a radar plane at its point
+local RADAR_BACK = 400 --@tune 200 800 elmos of a step back from the front toward the base, out of the antiair
 local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
 local SCOUTS_PUSH = 4 --@tune 2 8 more scouts wanted while we know nothing
 local AREA_ENOUGH = 0.8 --@tune 0.6 0.95 part of the cells reached ever seen from which the area is known
@@ -147,6 +150,8 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.dangerFrame, scout.pickWait = -DANGER_GAP, 0 ---@type integer, integer
 	scout.TRIP = { on = false, frame = 0, cell = 0, value = 0, road = 0, aggressFrame = 0, prey = "" }
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
+	scout.radarPlane = LabsTM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
+	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
 end
 
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
@@ -192,7 +197,9 @@ function MilitaryTM:turnScouts(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
-		if x then
+		if x and scout.radarPlane then
+			self:turnRadar(scout, x, z, frame)
+		elseif x then
 			if scout.aggress then
 				self:turnAggress(scout, frame)
 			end
@@ -217,6 +224,43 @@ function MilitaryTM:turnScouts(frame)
 				end
 			end
 		end
+	end
+end
+
+--a radar plane is a radar that flies: over the front point of TacticTM, or the first point on the line from it back to
+--the base (a step of RADAR_BACK) out of the antiair of the enemy (ThreatAM, for the plane); the base without a front.
+--Again every RADAR_LOOK_FRAMES, at once when it is in danger or hit; a MOVE and a line radar when its point moves by
+--SCOUT_REACH or more
+function MilitaryTM:turnRadar(scout, x, z, frame)
+	if frame < scout.radarLook then
+		return
+	end
+	scout.radarLook = frame + RADAR_LOOK_FRAMES
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not baseX then
+		return
+	end
+	local frontX, frontZ = self.ai.tactictm:FrontPoint()
+	frontX, frontZ = frontX or baseX, frontZ or baseZ
+	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
+	local steps = mathMax(1, math.ceil(mathSqrt(self:distanceSquared(frontX, frontZ, baseX, baseZ)) / RADAR_BACK))
+	local toX, toZ, back = baseX, baseZ, steps ---@type number, number, integer
+	for s = 0, steps do
+		local px, pz = frontX + (baseX - frontX) * s / steps, frontZ + (baseZ - frontZ) * s / steps
+		local i = gridgm:RawPosToIndex(px, pz)
+		if i and threatam:ThreatFor(scout.UNIT, i) <= 0 then
+			toX, toZ, back = px, pz, s
+			break
+		end
+	end
+	if scout.radarX and self:distanceSquared(toX, toZ, scout.radarX, scout.radarZ) < SCOUT_REACH * SCOUT_REACH then
+		return
+	end
+	scout.radarX, scout.radarZ = toX, toZ
+	scout:Order(CMD.MOVE, toX, toZ, self:unitTimeout(scout, x, z, toX, toZ))
+	if DebugGM.BLACKBOX then
+		local text = string.format("unit=%d name=%s x=%d z=%d back=%d", scout.id, scout.UNIT.name, toX, toZ, back)
+		DebugGM.BB(frame, self.teamId, "radar", text)
 	end
 end
 
@@ -551,7 +595,10 @@ end
 --the scout leaves its trip or its attack and picks again at once (once every DANGER_GAP frames); how: danger (seen)
 --or hit
 function MilitaryTM:scoutDanger(scout, frame, how)
-	if frame - scout.dangerFrame < DANGER_GAP then
+	if scout.radarPlane then --it looks at its point again
+		scout.radarLook = 0
+		return
+	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
 	end
 	scout.dangerFrame = frame

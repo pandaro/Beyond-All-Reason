@@ -1945,6 +1945,35 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_nil(scout.squad)
 		end)
 
+		it("as a radar plane flies over the front, back toward the base out of the antiair", function()
+			world.env.DebugGM.BLACKBOX = true
+			local scout = unit("armflea", 100, 100)
+			scout.radarPlane = true
+			world.ai.tactictm.FrontPoint = function()
+				return 896, 640
+			end
+			world.ai.buildingstm.BaseCentre = function()
+				return 128, 128
+			end
+			world.threat[cell(4, 3)] = 100 -- the antiair at the front: a step of RADAR_BACK back, of three
+			turn()
+			local order = world.orders[#world.orders]
+			assert.same({ CMD.MOVE, 640 }, { order.commands[1], order.params[1][1] })
+			assert.near(128 + 512 * 2 / 3, order.params[1][3], 1e-9)
+			assert.is_nil(scout.targetCell) -- no cell to scout
+			assert.equal(1, #lines("^%[SGO bb%] %d+ 1 radar unit=%d+ name=armflea x=640 z=469 back=1$"))
+			world.threat[cell(4, 3)] = nil
+			local count = #world.orders
+			turn()
+			assert.equal(count, #world.orders) -- not before RADAR_LOOK_FRAMES
+			militarytm:scoutDanger(scout, world.frame, "hit")
+			turn()
+			assert.same(
+				{ 896, 640 },
+				{ world.orders[#world.orders].params[1][1], world.orders[#world.orders].params[1][3] }
+			)
+		end)
+
 		it("goes to the cell seen the longest time ago, as MOVE with a timeout", function()
 			local scout = unit("armflea", 100, 100)
 			world.ages[cell(3, 2)] = 5000

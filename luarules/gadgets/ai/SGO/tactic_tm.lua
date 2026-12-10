@@ -18,6 +18,8 @@ local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent a
 local ENERGY_PER_METAL = 10 --@tune 5 20 the energy a metal of what is built, before anything is finished
 local OLD = 5400 --@tune 2700 10800 frames: a cell not seen for longer is unscouted
 local CELLS_PER_TURN = 256 --@tune 128 512 cells looked at in a turn for the unscouted ones
+local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
+local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
 --map (Game.windMax - Game.windMin): the wind makes the energy go up and down
 local STORAGE_LEAST = 1 --@tune 1 2
@@ -398,7 +400,7 @@ TacticTM.PROFILES = PROFILES
 --the inputs that depend on the group of the army that asks: the others are the same for the whole team
 --(or of the lab that asks: labBuilders)
 ---@type table<string, boolean>
-local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true } --and the ones of the missions of MilitaryTM (AddInput)
+local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of MilitaryTM (AddInput)
 --the inputs in the order they are worked out: defendRatio and baseDanger read baseThreat, storagesLeft storages,
 --energyAhead the window that armyShare moves, the quotas the shares
 local INPUT_ORDER = {
@@ -1201,8 +1203,21 @@ function INPUTS.scouts(self)
 	return units(self, "scout")
 end
 
-function INPUTS.scoutRatio(self) --the scouts over the ones wanted (MilitaryTM:ScoutWant)
-	return self.VALUES.scouts / math.max(self.ai.militarytm:ScoutWant(), 1)
+--the scouts over the ones wanted (MilitaryTM:ScoutWant); of the lab that asks, of the kind it makes (T81, LabsTM:
+--ScoutKind): of the ground over the ones wanted, of the air over AIR_SCOUT_SHARE of them, radar planes over RADAR_PLANES
+function INPUTS.scoutRatio(self, rec)
+	local want = math.max(self.ai.militarytm:ScoutWant(), 1)
+	if not (rec and rec.BATCHES) then
+		return self.VALUES.scouts / want
+	end
+	local labstm = self.ai.labstm
+	local kind = labstm:ScoutKindOfLab(rec)
+	if kind == "air" then
+		return labstm:Scouts("air") / (AIR_SCOUT_SHARE * want)
+	elseif kind == "radar" then
+		return labstm:Scouts("radar") / RADAR_PLANES
+	end
+	return labstm:Scouts("ground") / want
 end
 
 function INPUTS.fighters(self)
