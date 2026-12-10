@@ -262,13 +262,13 @@ def page(game):
         frame, winners = game.over
         result = "%s al minuto %.1f" % ("vinta" if sgo_ally in winners else "persa", frame / FRAMES_PER_MINUTE)
     else:
-        result = "aperta al minuto %.1f" % minutes
-    result += ", vivi SGO %d/%d, nemici %d/%d" % (
-        game.alive(game.sgo),
-        len(game.sgo),
-        game.alive(enemies),
-        len(enemies),
-    )
+        result = "aperta al minuto %.1f, vivi SGO %d/%d, nemici %d/%d" % (
+            minutes,
+            game.alive(game.sgo),
+            len(game.sgo),
+            game.alive(enemies),
+            len(enemies),
+        )
 
     def avg(values):
         return sum(values) / len(values) if values else None

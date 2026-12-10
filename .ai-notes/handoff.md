@@ -94,7 +94,7 @@ Modello: **Opus 5.5**.
 - Spec: 30 nuovi o riscritti in `military_tm_spec.lua` (divisione, join con divisione, blob preso, ancore, caccia, zona della base, timeout della caccia, supporto, antiaerea, feriti), anchors in `static_tm_spec.lua` (al posto di `HoldPoint`, tolta).
 - Controlli: `lx test` 4231 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua: nessun avviso sui file toccati (solo i soliti hint «implicit self»); `run_engine_tests.sh` `RESULT: ok`; partita di prova di 4 minuti su DWorld 8v8: 8 SGO partite, nessun errore.
 
-**Parte 2** — scatola nera («SGO: black box»). Interruttore `DebugGM.BLACKBOX` in cima a `debug_gm.lua` (**false** nel commit). Righe `[SGO bb] <frame> <team> <tipo> chiave=valore …`:
+**Parte 2** — `5642f83fe5` («SGO: black box»). Interruttore `DebugGM.BLACKBOX` in cima a `debug_gm.lua` (**false** nel commit). Righe `[SGO bb] <frame> <team> <tipo> chiave=valore …`:
 
 | tipo | chi | chiavi | scelta (perché) |
 |---|---|---|---|
@@ -112,6 +112,74 @@ Modello: **Opus 5.5**.
 - Prova: partita DWorld a di 11 minuti con la scatola accesa: 2807 righe, nessun errore Lua, pagina completa.
 - Spec: 12 nuovi (formati, classi, limite hit, dove, intrusi una volta, risposta una volta, righe team ogni minuto, mission/military).
 - Controlli: `lx test` 4243 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso sui file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
+**Parte 4** — misura «prima» (codice delle parti 0–2, `BLACKBOX` acceso solo in locale): DWorld 8v8, 8 SGO contro 8 BARb easy, 30 minuti; a 283 s, b 235 s di tempo reale; nessun errore Lua. Pagine di `blackbox.py` (persi ≤10 = quanti (base/zona/fuori); ucciso/perso in metallo; reddito in metallo/s nel minuto prima):
+
+#### Partita a (SGO a ovest): 30.0 minuti, team SGO 0 3 4 6 9 11 12 14
+
+| team | 1ª torre (min) | persi ≤10: mex · energia · costr. (base/zona/fuori) | intrusi ≤10 (risposta) | risposta mediana s | reddito 10 (nemici) | reddito 20 (nemici) | ucciso/perso 10 | 20 | 30 | viaggi | feriti/riparati/non rip. |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 11.1 | 4 (1/3/0) · 1 (1/0/0) · 4 (0/0/4) | 48 (48) | 45 | 25.0 (16.0) | 22.6 (21.3) | 1064/3009 | 2103/12018 | 4803/25224 | 759 | 63/8/3 |
+| 3 | 4.9 | 3 (3/0/0) · 24 (24/0/0) · 3 (2/0/1) | 28 (27) | 23 | 4.7 (16.0) | 0.0 (21.3) | 1921/4929 | 2441/9642 | 2441/9642 | 140 | 37/4/3 |
+| 4 | 6.2 | 1 (0/1/0) · 0 (0/0/0) · 3 (0/0/3) | 91 (60) | 30 | 17.2 (16.0) | 0.1 (21.3) | 982/710 | 5515/14539 | 5515/14539 | 138 | 71/3/4 |
+| 6 | 5.6 | 0 (0/0/0) · 0 (0/0/0) · 2 (0/0/2) | 49 (28) | 34 | 16.5 (16.0) | 45.8 (21.3) | 0/280 | 1078/5328 | 6994/29049 | 292 | 188/28/20 |
+| 9 | 3.2 | 0 (0/0/0) · 0 (0/0/0) · 3 (0/1/2) | 55 (53) | 30 | 23.9 (16.0) | 17.1 (21.3) | 0/480 | 6715/11743 | 12609/24973 | 419 | 284/72/0 |
+| 11 | 4.5 | 0 (0/0/0) · 0 (0/0/0) · 4 (0/0/4) | 55 (45) | 28 | 24.5 (16.0) | 26.3 (21.3) | 43/710 | 5889/11896 | 14063/35167 | 451 | 379/74/6 |
+| 12 | 3.4 | 6 (6/0/0) · 28 (28/0/0) · 3 (0/0/3) | 34 (34) | 26 | 3.4 (16.0) | 0.7 (21.3) | 1953/4083 | 3548/13719 | 3591/13779 | 202 | 43/0/7 |
+| 14 | 4.2 | 10 (7/3/0) · 36 (36/0/0) · 5 (0/1/4) | 49 (48) | 35 | 2.0 (16.0) | 0.0 (21.3) | 1286/4548 | 1581/10246 | 1581/10246 | 95 | 43/1/10 |
+
+| missione | viaggi | arrivati | come finiti |
+|---|---|---|---|
+| attack | 2168 | 793 | over 1169, retreat 887, repair 71, urgent 40, timeout 1 |
+| hold | 219 | 89 | retreat 182, repair 13, over 13, urgent 10, timeout 1 |
+| defense | 109 | 16 | retreat 63, over 43, repair 2, timeout 1 |
+
+Contatori MilitaryTM (somma): wounded 1108, repaired 190, unrepaired 53, split 788, attached 308, aa_attack 130, chases 81
+
+**Partita**: 1ª torre media 5.4 min (8/8 team); persi ≤10 24 (17/7/0) · 89 (89/0/0) · 27 (2/2/23); intrusi ≤10 409, con risposta 343 (84%); risposta mediana 31 s; reddito SGO 10 14.6 (nemici 16.0), 20 14.1 (nemici 21.3); ucciso/perso 10 7249/18749, 20 28870/89131, 30 51597/162619; esito aperta al minuto 30.0, vivi SGO 8/8, nemici 8/8
+
+
+#### Partita b (SGO a est): 26.7 minuti, team SGO 1 2 5 7 8 10 13 15
+
+| team | 1ª torre (min) | persi ≤10: mex · energia · costr. (base/zona/fuori) | intrusi ≤10 (risposta) | risposta mediana s | reddito 10 (nemici) | reddito 20 (nemici) | ucciso/perso 10 | 20 | 30 | viaggi | feriti/riparati/non rip. |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3.1 | 2 (2/0/0) · 0 (0/0/0) · 5 (0/0/5) | 47 (43) | 44 | 13.2 (16.4) | 0.0 (23.9) | 324/1173 | 3377/12470 | 3377/12675 | 106 | 44/2/1 |
+| 2 | 4.8 | 2 (0/1/1) · 0 (0/0/0) · 3 (0/2/1) | 47 (45) | 29 | 20.7 (16.4) | 23.1 (23.9) | 451/589 | 1937/7552 | 6706/29813 | 372 | 242/46/14 |
+| 5 | 5.3 | 1 (0/1/0) · 0 (0/0/0) · 4 (0/0/4) | 41 (40) | 17 | 22.1 (16.4) | 8.7 (23.9) | 390/600 | 3953/12215 | 5538/27203 | 372 | 226/43/15 |
+| 7 | 3.2 | 6 (6/0/0) · 20 (20/0/0) · 4 (1/0/3) | 46 (41) | 37 | 9.3 (16.4) | 0.0 (23.9) | 753/3282 | 3453/8737 | 3453/8882 | 26 | 26/4/2 |
+| 8 | 5.1 | 2 (2/0/0) · 19 (19/0/0) · 5 (0/0/5) | 44 (44) | 24 | 13.9 (16.4) | 11.2 (23.9) | 431/2345 | 4917/14301 | 5747/16673 | 259 | 77/16/11 |
+| 10 | 3.5 | 0 (0/0/0) · 0 (0/0/0) · 2 (0/0/2) | 24 (24) | 38 | 20.8 (16.4) | 4.9 (23.9) | 150/1060 | 863/15442 | 3495/20601 | 2749 | 100/12/3 |
+| 13 | 6.0 | 6 (5/1/0) · 25 (25/0/0) · 6 (3/0/3) | 38 (38) | 49 | 0.1 (16.4) | 0.0 (23.9) | 1505/7849 | 1635/7966 | 1635/7966 | 60 | 23/1/3 |
+| 15 | 3.4 | 3 (2/1/0) · 0 (0/0/0) · 12 (0/9/3) | 94 (84) | 77 | 18.7 (16.4) | 31.8 (23.9) | 379/2434 | 2562/11426 | 4987/25911 | 225 | 105/12/10 |
+
+| missione | viaggi | arrivati | come finiti |
+|---|---|---|---|
+| attack | 3747 | 2533 | over 2759, retreat 884, repair 69, urgent 31, timeout 4 |
+| hold | 288 | 120 | retreat 242, repair 33, urgent 7, over 6 |
+| defense | 134 | 32 | over 79, retreat 55 |
+
+Contatori MilitaryTM (somma): wounded 843, repaired 136, unrepaired 59, split 748, attached 29, aa_attack 4, chases 100
+
+**Partita**: 1ª torre media 4.3 min (8/8 team); persi ≤10 22 (17/4/1) · 64 (64/0/0) · 41 (4/11/26); intrusi ≤10 381, con risposta 359 (94%); risposta mediana 34 s; reddito SGO 10 14.9 (nemici 16.4), 20 10.0 (nemici 23.9); ucciso/perso 10 4383/19332, 20 22697/90109, 30 34938/149724; esito persa al minuto 26.7
+
+Tabella T73b (somma degli 8 SGO, ultima riga `military`):
+
+| partita | feriti ritirati | tornati riparati / non riparati | squadre divise | supporti agganciati | antiaeree con un attacco | cacce delle guarnigioni | viaggi attack / hold / defense |
+|---|---|---|---|---|---|---|---|
+| a | 1108 | 190 / 53 | 788 | 308 | 130 | 81 | 2168 / 219 / 109 |
+| b | 843 | 136 / 59 | 748 | 29 | 4 | 100 | 3747 / 288 / 134 |
+
+- I feriti che tornano sono pochi (a 22%, b 23%): gli altri muoiono mentre vanno a riparare o restano feriti a fine partita.
+- Perdite in viaggio = 0 in tutti i viaggi: un'unità sotto 0,5 esce dalla squadra come ferita prima di morire, quindi la misura di T73a (903) non è più confrontabile (scelta da rivedere: contare anche i feriti morti).
+
+**Parte 3** — diagnosi (righe `mission` della partita a; non corretto):
+
+| domanda | perché, con i numeri |
+|---|---|
+| attacchi tanti e brevi | 736 viaggi d'attacco su 2168 (34%) partono con il bersaglio già entro `REACHED` (350 elmo): l'unità è ferma lì al frame dopo (arrivo mediano 1 frame), `endsOnArrival` → «over» → `afterMission` rifà `Pick` dallo stesso posto e riprende lo stesso blob, con un FIGHT nuovo. Il giro va a eventi (`Idle`), non a turni: la squadra 29 del team 0 fa 259 viaggi, uno per frame (intervallo mediano fra due viaggi della stessa squadra: 2 frame), cioè un ordine a frame. |
+| | Le squadre d'attacco sono piccole (unità per viaggio mediana 1; 1268 viaggi con una sola unità: limite di divisione 1,5 × max(need, un raider)) e i viaggi lunghi non arrivano: strada mediana 5698 elmo per i non arrivati contro 62 per gli arrivati; 887 finiscono in ritirata (`mustRetreat` in viaggio). |
+| timeout dell'hold (T73a 82 e 38) | Dedotto dal codice di T73a: all'hold arrivato la squadra rifaceva `Pick` a ogni turno (scelta (2)); ogni `Pick` è un viaggio nuovo con un FIGHT verso un punto entro `REACHED` e un timeout di strada × 2 / velocità + 300 frame, cioè circa 300 frame; con FIGHT le unità ingaggiano e non sono ferme (idle) entro `REACHED` per `STEP_SHARE` → nessun arrivo in 10 s → timeout. |
+| | Prova a contrario: con le ancore (parte 1, `Pick` dell'hold tolto) i timeout dell'hold sono 1 su 219 (a) e 0 su 288 (b); ora l'hold finisce in ritirata (a 182 su 219): le guarnigioni sono di 1 unità (mediana) e la minaccia all'ancora le supera. |
 
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore e chiuso (partita b e `--shuffle` aggiunti il 10 dicembre; scelte (1)–(7) accettate per ora; limite di 4 AI per tipo → T74, parte 0)
 
