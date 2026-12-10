@@ -21,41 +21,31 @@
 
 ## Compito attuale
 
-### T81 — aria da tutte le parti: caccia, bombardieri, gunship, antiaerea (mobile, fissa, produzione), stop dell'aria, sweep (Opus 5.5, impegno high)
+**Prima di assegnarlo** (passaggio al nuovo coordinatore, 10 dicembre 2026): l'utente fa il merge della **revisione del framework** (altro agente, worktree `~/shard-review`, rapporto `~/shard-review-rapporto.md`) e poi si riparte puliti: il nuovo coordinatore controlla che il merge non tocchi ciò che questo compito usa, aggiorna il numero se serve, e lo assegna.
 
-*Perché opus alto*: missioni nuove dell'aria, produzione e antiaerea su più moduli; lungo e **senza l'utente**.
+### T82 — composizione contro BARb e unità ferme in base che non intervengono (Opus 5.5, impegno high)
 
-**Regole come T74–T80: niente domande** (scelta più coerente con `decisioni.md` — «Attuatori e combattimento», «Idee dal panorama» n. 12, decisioni sull'aria di T63c — e con `.ai-notes/attuatori.md` §3 e §12, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: R, D, 1, 4, 2, 5, 3, 6. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog in `~/.spring/infologs/sgo/` con `SGO_TASK=T81`. **Al più due partite** (regola dell'utente).
+*Perché opus alto*: diagnosi su più partite e correzioni in produzione (`CompositionTM`) e in `MilitaryTM`; lungo e **senza l'utente**.
 
-**Cosa c'è**: ruolo `air` di `StrategyAM` (bandiere) e lab aerei che fanno per lo più caccia (`CompositionTM:fighters`, utente in T63c); ordini `antiair` (light/heavy) → `StaticTM:SetAir`; ordini `bomb` aperti da `strategy_reactions.lua` se una squadra SGO ha l'aria, **ma nessuno li esegue**; in `MilitaryTM` gli aerei fanno squadre d'esercito per `mtype` aria con attack e defense (decisione del 10 dicembre, «fino alle loro missioni»); antiaerea mobile agganciata alle squadre d'attacco (T73b, `AA_PER_ATTACK`); scout aerei con la missione scout (T79).
+**Regole come T74–T81: niente domande** (scelta più coerente con `decisioni.md` e `.ai-notes/attuatori.md` §11–12, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: D1, D2, 1, 2. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog in `~/.spring/infologs/sgo/` con `SGO_TASK=T82`. **Una sola partita di prova** (utente). La concentrazione fra alleati è **sospesa** (utente: due SGO lontane attraverserebbero la mappa per lo stesso bersaglio; la ripensa lui).
 
-**R. Resti di T80, prima dell'aria** (piccoli): (a) un raid **per strada** se ne va solo se un nemico viene **verso** la squadra e la raggiunge prima del bersaglio, non per un esercito vicino (T80: 398 raid su 453 usciti per strada, mediana 9,5 s); (b) la ritirata va al **punto sicuro più vicino** (`RetreatPoint`: torre, ancora coperta, squadra vicina), il rally solo se non c'è altro (T80: 75–80% delle morti in ritirata verso il rally, oltre 20 s di strada). Scrivi cosa cambia.
+**Perché**: da T74 il combattimento resta **1 : 3** in metallo ucciso/perso, anche negli ingaggi scelti (stima ≥ 1,2) siamo solo in pari; e l'utente vede **unità ferme in base che stentano a intervenire** (`attuatori.md` §11).
 
-**D. Diagnosi** (prima di cambiare, sugli infolog di T78–T80 se ci sono righe utili, altrimenti dalle prime partite di questo compito): quanti aerei facciamo e di che tipo, cosa fanno, come muoiono (antiaerea fissa, caccia nemici), quanta aria nemica vediamo e cosa ci distrugge, quanto uccide la nostra antiaerea. Tabella corta.
+**D1. Diagnosi della composizione** (sugli infolog di T78–T81 in `~/.spring/infologs/sgo/`, righe `fallen`, `engage`, `composition`; aggiungi righe se mancano): per fazione e livello, **cosa produciamo** (tipi, metallo, quote: raider, pesanti, antiaerea, artiglieria, supporto) e **cosa produce BARb** (dai nemici visti, `EnemyAM`), e per tipo nostro: metallo perso, metallo ucciso negli ingaggi in cui c'era, dps e hp per metallo (`ArmyGM`). Domande: produciamo unità che valgono meno a parità di metallo? troppe leggere o troppo poco varie? rispondiamo a ciò che schiera il nemico (contro-unità)? Tabella corta e tre righe di lettura.
 
-**1. Caccia, missione `airpatrol`** (`military_airpatrol.lua`): i caccia (aerei che colpiscono l'aria più della terra, come `CompositionTM:fighters`) in PATROL sopra ciò che va protetto (base, ancore, squadre nostre che prendono danni dall'aria, fronte), dove la minaccia aerea nemica vista è più alta; **reazione a evento** all'aria nemica vista (intercetto, poi di nuovo in pattuglia); non attaccano la terra; evitano l'antiaerea nemica (strato A di `ThreatAM`).
+**D2. Diagnosi delle unità ferme**: per ogni nemico visto entro `BASE_REACT` (in cima, per esempio 2000) dalla nostra roba, quante nostre unità armate libere (in formazione, all'ancora, al rally) erano entro quella distanza, **quanto ci hanno messo a muoversi** e perché non si sono mosse (stato della squadra, `Need` non raggiunto, turno, `mayOrder`, fuori dal raggio dell'ancora `ANCHOR_RADIUS`, nessun evento). Tabella corta.
 
-**1b. Caccia, regole dell'utente** (10 dicembre 2026): intercettano l'aria nemica **puntando su bombardieri e gunship, non sui caccia** (innocui per noi); **scortano i bombardieri** restandogli intorno (GUARD sul capo della squadra di bombardieri o PATROL intorno a lei) per tutto il viaggio.
+**1. Correzione della composizione**, la più chiara dalla diagnosi D1 (per esempio: valore per metallo nella scelta delle unità, contro-unità a ciò che il nemico schiera, quote fra tipi); scrivi cosa e perché.
 
-**2. Bombardieri, missione `bomb`** (`military_bomb.lua`): gli ordini `bomb` di `StrategyAM` (concentrazione di eco nemica) e, senza ordine, eco nemica preziosa lontana dall'antiaerea; squadre di **unità uguali** partite insieme (come i raid, T80); percorso che evita l'antiaerea (COSTS dallo strato A), ATTACK sull'edificio **che fa più «boom»** (utente): la scelta del bersaglio usa l'esplosione alla morte degli edifici (dai dati delle unità, `ArmyGM`: danno e raggio dell'esplosione) **e la reazione a catena** (gli edifici vicini dentro il raggio che a loro volta esplodono): fusion, advanced fusion, geotermiche di livello 1 e 2, convertitori; **una concentrazione di fusion e advanced fusion è il bersaglio migliore**; le fabbriche sono bersagli buoni ma non i migliori; poi ritorno; con la scorta dei caccia se la minaccia aerea nemica lungo la strada è alta (se facile). Numeri dai dati e dai layer (decisione: non quelli di STAI).
+**2. Unità pronte a intervenire**, la correzione più chiara dalla D2 (per esempio: **ogni unità armata libera** — in formazione, all'ancora, al rally — reagisce **a evento** a un nemico visto vicino alla nostra roba entro `BASE_REACT`, se la stima locale lo regge, senza aspettare il `Need` della squadra né il turno; poi torna); scrivi cosa e perché.
 
-**2b. Scout aerei** (utente): quelli di **livello 1** fanno la missione scout (T79) e **ne servono la metà di quelli di terra** (voluti aerei = 0,5 × voluti di terra); al **livello 2** si usano gli aerei radar/sonar, **che costano**: pochi, come radar volanti sopra il fronte, lontani dall'antiaerea, non per esplorare a caso. Scrivi quali unità sono per fazione.
+**3. Partita** (una sola, utente): **All That Glitters a** (confronto con T81), 8 SGO contro 8 BARb easy, 30 minuti. Tabella: composizione nostra contro BARb (quote), metallo ucciso/perso per tipo, tempo di reazione delle unità ferme (mediana), ingaggi sotto 0,8, metallo ucciso/perso al 10, 20, 30, esito. Due righe di lettura.
 
-**3. Gunship**: aerei che colpiscono la terra e non sono bombardieri: squadre come l'esercito (attack, defense) **o raid** se veloci (stesse regole del raid di T80); scegli e motiva.
-
-**4. Antiaerea**: (a) **produzione** in `CompositionTM`: domanda di antiaerea mobile come `RaidWant` (aria nemica vista, danni presi dall'aria dalle nostre squadre, `DamageAM`), curva scritta; (b) agganciata alle squadre d'attacco come in T73b, e anche alle guarnigioni delle ancore che prendono danni dall'aria; (c) **fissa**: `StaticTM` mette l'antiaerea dove ci colpiscono dall'aria (danni aerei per cella) oltre che per gli ordini `antiair`; controlla che le due cose non si contraddicano.
-
-**5. Stop dell'aria** (BARb `aa_threat`): quando l'antiaerea nemica (metallo delle statiche e mobili che colpiscono l'aria, visto o ricordato) supera una quota della nostra aria, la produzione d'aria cala (peso del ruolo `air` e dei lab aerei in `TacticTM`, `CompositionTM`); si riprende quando scende. Curva scritta.
-
-**6. Sweep** (decisione: sweep = scout): gli ordini `sweep` di `StrategyAM` (zone con mine) li esegue la missione scout con l'unità più economica che passa sopra la zona (qualche MOVE che la attraversa); riga `sweep`.
-
-**7. Scatola nera e partite**: righe `air` (missione, bersaglio, esito), `bomb`, `airpatrol` (intercetti), antiaerea prodotta e uccisioni; `blackbox.py`: aerei per tipo, morti e cause, aria nemica vista, uccisioni della nostra antiaerea, bombe e metallo eco ucciso. **Due partite**: **Eight Horses a** e **All That Glitters a** (confronto con T80), 8 SGO contro 8 BARb easy, 30 minuti. Tabella e due righe di lettura.
-
-**8. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
+**4. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T81 (agente locale, 10 dicembre 2026)
+### T81 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: caccia non più con la terra, antiaerea mobile su domanda, stop dell'aria; bombardieri tutti persi senza bersaglio per antiaerea non vista; ATG persa al 23,7)
 
 Modello: **Opus 5.5**.
 

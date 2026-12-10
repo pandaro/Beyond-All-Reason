@@ -75,7 +75,34 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: **T81** in handoff (resti di T80: uscita del raid per strada, ritirata al punto sicuro; poi l'aria da tutte le parti); poi concentrazione; unità ferme in base (§11); combattimento 1 : 3 (composizione?).
+**Prossimo**: passaggio a un nuovo coordinatore (10 dicembre 2026). L'utente fa il merge della revisione del framework, poi si riparte puliti. In handoff è pronto **T82** (composizione contro BARb e unità ferme in base; una partita): assegnarlo dopo il merge. Criticità aperte, in ordine d'urgenza, nella sezione «Criticità aperte» qui sotto.
+
+## Criticità aperte (10 dicembre 2026, fine giornata; per il nuovo coordinatore)
+
+**Urgenti** (dicono se SGO può battere BARb):
+1. **Combattimento 1 : 3** in metallo ucciso/perso da T74 a T81, in quasi tutte le partite; anche negli ingaggi scelti (stima ≥ 1,2) solo in pari. Causa da trovare: composizione (cosa produciamo contro cosa produce BARb), qualità per metallo, dispersione. → **T82, parte D1**.
+2. **Unità ferme in base che non intervengono** (visto dall'utente, `attuatori.md` §11). → **T82, parte D2**.
+3. **Partite perse su All That Glitters** (T78 al 29,6, T80 al 23,3, T81 al 23,7): la difesa cede vicino alla base (T80: 180 ingaggi sotto 0,8, ucciso/perso 20 k / 144 k).
+4. **Bombardieri** (T81): 6 su 6 persi senza uccidere il bersaglio: antiaerea nemica non vista (rischio 0), stesso bersaglio ripreso dopo una squadra morta, scorta di 1 caccia. Correggere: memoria del bersaglio fallito, rischio stimato anche per l'antiaerea non vista, scorta solo con abbastanza caccia.
+
+**Importanti**:
+5. **Ritirata e ritorni a casa**: 23–27% del metallo dell'esercito morto fuori ingaggio (T80); T81 R(b) ha aggiunto i punti sicuri lungo la strada: da misurare.
+6. **Raid**: in T80 non arrivavano (escono per strada); T81 R(a) li fa uscire solo per chi li raggiunge: da misurare. Ordini `raid` di `StrategyAM` mai nati (solo dall'evento `cluster`).
+7. **Scout**: ancora 16–31% del morto fuori ingaggio (T80); lab nemici in fondo alle basi mai visti (avvistamenti ~0,44).
+8. **Costo di `MilitaryTM`**: 0,075–0,13 ms a chiamata in T77, **0,31 ms (max 47,6) in T81**: guardarlo prima che cresca ancora.
+9. **Difesa di un punto** con 6+ unità che parte sotto 0,8 (26% in T77): T78 C2 usa la stima, da misurare.
+
+**In sospeso (decisioni dell'utente)**:
+10. **Concentrazione fra alleati**: sospesa, la ripensa l'utente (§13 di `attuatori.md`).
+11. **Rez**: nessun behaviour; prima una discussione estesa con l'utente (decisioni in `decisioni.md`, «Rez»).
+12. **Suite di taratura** (`taratura.md`): dopo le integrazioni, di notte; ~180 costanti `--@tune` da rivedere con l'utente.
+
+**Igiene**:
+13. Branch remoto `sgo1-coord-notes` da cancellare (il proxy del coordinatore non può); `.ai-notes/prompt-revisione-framework.md` usato dall'altro agente (tenere o togliere dopo il merge).
+14. Funzioni mai chiamate elencate in T74 (`GridGM`, `MapGM`, `BuildGM`, …): decidere prima della PR.
+15. **PR verso BAR** (obiettivo ~8 gennaio 2027): dopo il merge della revisione del framework, branch pulito senza `.ai-notes/`, prima il framework.
+
+**Come si lavora** (riassunto per chi arriva): bozze del compito dopo nel clone del coordinatore (`compito-prossimo.md`), in handoff solo al «fatto»; compiti lunghi per l'esecutore senza l'utente (regole d'autonomia in testa a ogni compito), **una o al più due partite** per compito su mappe 8v8 già sul PC (`mappe-8v8.md`), infolog in `~/.spring/infologs/sgo/` (il coordinatore li legge con gli strumenti del dispositivo, `~/.spring` connessa), verifiche dai risultati e a campione nel codice.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
@@ -176,6 +203,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T63a–T63c | `Players` (schede ed eventi), `StrategyAM` (flag dei ruoli, lane con simmetria globale, reazioni, grandi progetti), `TacticTM` esegue flag e ordini, regalo del T2: verificato |
 | T65 | `SGO/README.md` (inglese, ~225 righe) e guida del framework con `loader/`: verificato; i `.backup` di `BarrierTM` da togliere prima della PR |
 | T73a | `MilitaryTM`/`MilitaryB` (rinomina), squadre forming/active/retreating, missioni attack/defense(+hold)/scout in file propri, famiglia `military` (`TacticTM.AddOption`/`AddInput`), timeout su ogni ordine: verificato e chiuso. Isthmus 8v8: arrivi in attacco 61% (a) e 26% (b) (T71: 9%), 792 attacchi brevi, kill/perdite 437/2127 (a) e 375/1756 (b), nessun vincitore; 8v8 = 438 s reali; `admission.lua` ammette 4 AI per tipo (alzato solo in locale) |
+| T81 | resti di T80 (raid esce per strada solo per chi lo raggiunge; `RetreatPoint` con i punti della strada); aria: `military_air.lua` (airpatrol, intercetti di bombardieri e gunship, scorta), `military_bomb.lua` («boom» a catena dai dati), gunship nell'esercito, antiaerea mobile su domanda (`AAWant`) agganciata a squadre e guarnigioni colpite, torri dove l'aria colpisce, stop dell'aria (`AirGo`), bombardieri dai lab aerei, scout aerei (metà di quelli di terra) e aerei radar sul fronte, sweep: verificato. ATG a persa al 23,7; caccia morti 15 (erano 115); **bombardieri: 6 su 6 persi senza uccidere il bersaglio** (antiaerea non vista, stesso bersaglio ripreso) |
 | T80 | raid di un tipo, isolato e gratis, partenza insieme, sorpresa e uscita; scout per area sicura e perdite; niente ritirata da un nemico più veloce: verificato. Scout dimezzati; raid escono per strada (arrivi ~0%); ritirata 23–27%, morti verso il rally; Eight Horses aperta, ATG persa al 23,3 |
 | T79 | scout per valore delle celle, attorno al pericolo, aggressione a ciò che è indifeso; scout voluti dalla quota d'area raggiungibile vista e da comandanti/lab visti (7 → 3), `heavy` in `CompositionTM`; più radar (ancore, ingressi, meno energia all'inizio, radar dopo la LLT): verificato. Hellas a persa al 29; area vista ferma a 0,60, avvistamenti 0,44; **scout morti 26% del morto fuori ingaggio** (si rifanno di continuo); radar 5 a team al 20, copertura 27% |
 | T78 | correzioni (feriti con la squadra, difesa con la stima, caccia raggiungibile, ritirata prima e più corta) e primo raid (raider dai dati: armpw, corak, leggob; `military_raid.lua`, scorte, `RAID_SHARE` 0,3, `RaidWant` in `CompositionTM`, tre modi a turno): verificato. Fuori ingaggio 58–67% (era 80%), feriti 3–11% (era 40%), prima causa ora la ritirata 22–28%; raid: arrivi 1%, lasciati per un esercito 52%, `steps` migliore (ucciso/perso 2,43); ATG a persa al 29,6, Ascendancy a e b aperte |
