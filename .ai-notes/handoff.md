@@ -43,6 +43,28 @@
 
 ## Risultati
 
+### T72 (agente locale, 10 dicembre 2026)
+
+Modello: **Sonnet 5.5**.
+
+**Fatto**: «Shard runtime: timeout in the orders of the AI» (`8ba0f72753`) su `shardST1`, poi merge in `sgo1` senza conflitti. `game:GiveOrder(id, cmd, params, options, method, timeout)`; formato versione 3 (timeout U32 in ogni record, `PackOrder`/`PackGroup` lo prendono come ultimo argomento facoltativo, `UnpackOrder` lo restituisce per ultimo); il relay rifiuta il record con timeout non maggiore del frame di emissione e passa `nil` per 0; guida (`.ai-notes/drafts/README.md`) aggiornata. STAI e SGO non toccati.
+
+- **Prova nell'engine**: gadget di controllo `.ai-notes/tools/order_timeout_gadget.lua` (`run_order_timeout.sh`), messaggi binari veri attraverso un relay suo, ordini al frame 30:
+
+| caso (chiamata dell'engine) | timeout | idle al frame |
+|---|---|---|
+| un ordine (`GiveOrderToUnit`) | 90 | 101 |
+| due ordini in coda (`GiveOrderArrayToUnit`) | 90, 120 | 131 |
+| gruppo di 2 (`GiveOrderToUnitArray`) | 90 | 101, 102 |
+| senza timeout | – | mai fino a 300 |
+| timeout = frame di emissione | rifiutato | nessun ordine |
+
+  Con un secondo ordine in coda senza timeout, allo scadere del primo (frame 104) l'unità passa al secondo, senza `UnitIdle`.
+- `shard_null` non aveva `game:GiveOrder`: aggiunto, ritorna `false`.
+- Nei metodi ad array un numero vale per tutti i comandi (`options` invece lì rifiuta il numero). `ShardUnit:Move` e simili non prendono il timeout: solo `game:GiveOrder`.
+- Messaggio più grande: 30.896 byte (era 30.816).
+- Controlli su `shardST1` e `sgo1`: `lx test` 0 falliti nei due ordini (2868 e 4214 ok, 1 pending); StyLua e luacheck ok; EmmyLua sui file toccati solo suggerimenti; `run_engine_tests.sh` e `run_order_timeout.sh` ok.
+
 ### T71 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `blobRisk` in `chooseAttack` e `BestRatio`, rischio in `chooseDefence`; ciclo sparito, arrivi ancora 7 su 75: le mete finiscono per le scelte di `TacticTM` e dei blob, non per il movimento; loop dei «defend» da T70)
 
 Modello: **Sonnet 5.5**.
