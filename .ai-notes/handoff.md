@@ -47,6 +47,33 @@
 
 ## Risultati
 
+### T80 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+Codice: `e140f3f54b` («SGO MilitaryTM: raids of one kind to what is isolated and free, …»), un commit per le parti 0–3 (toccano gli stessi file); `blackbox.py` esteso (non committato: in `.ai-notes/tools/`, tracciato, va con il prossimo push dei risultati).
+
+**Parte 0 — bersaglio** (`military_raid.lua`, in cima al file). Bersagli: edifici eco nemici visti, **radar**, costruttori in vista; con un ordine `raid` aperto quelli entro `RAID_ORDER_RADIUS` dal suo punto.
+- valore = metallo dei bersagli entro `RAID_GROUP` 600 (lui compreso: una concentrazione vale di più)
+- guardia = `RAID_RISK_HALF` 100 / (100 + rischio `ThreatAM` lì)
+- lontananza = t / (t + `RAID_ARMY_HALF` 20 s), t = secondi perché il blob mobile armato più vicino entri a `ENGAGE_RADIUS` dal bersaglio, alla sua velocità misurata (almeno `ARMY_SPEED` 50 elmo/s); 1 senza eserciti visti
+- sicurezza = `RAID_DANGER_HALF` 800 / (800 + elmo della strada cara di `RaidCosts` dentro la portata dei blob che sparano)
+- **punteggio = valore × guardia × lontananza × sicurezza / (secondi di strada alla velocità dei raider + `RAID_TIME` 30)**
+- dei `RAID_CHOICES` 4 migliori in linea d'aria si guarda la strada; scartati quelli per cui **non siamo in tempo** (strada + uccisione, salute / dps dei raider, ≥ t) e quelli la cui need supera la forza. Tolti `RAID_PERIPHERY` e `RAID_NEAR` (la periferia la sostituisce la lontananza dagli eserciti).
+
+**Parte 1 — squadre di un solo tipo**. `Fits(behaviour, SQUAD)`: raider del tipo con più metallo nella squadra (`raidKind`); gli altri tipi restano in formazione e fanno altre squadre (`splitUnfit` passa la squadra). Partenza: se un'unità è a più di `RAID_GATHER` 300 dall'unità centrale, MOVE di raduno lì (fase `gather`, finita all'arrivo di `STEP_SHARE` o al timeout); poi **ogni unità ha tutta la strada cara in coda** (MOVE di svolta in svolta, alla fine ATTACK sul bersaglio se in vista, altrimenti FIGHT), un timeout: nessuna attesa per strada. `RAID_MODES`, `MilitaryMove.route`, `Strike` e lo spread delle scorte via.
+
+**Parte 2 — sorpresa e uscita**. A ogni turno, dove il raid combatte (alla squadra se ingaggiata o entro `ENGAGE_RADIUS` dal bersaglio, altrimenti al bersaglio): stima con i blob in arrivo sotto `RAID_ENTER` = sorpresa (alla partenza era ≥ `RAID_ENTER`). **In tempo** se secondi per arrivare + per uccidere < secondi d'arrivo dell'esercito e < secondi perché ciò che c'è già uccida un raider (salute / dps nemico nello scontro): si resta (conta `stayed`, il turno d'ingaggio non fa ritirare); **altrimenti via tutti insieme subito**: bersaglio escluso `LEFT_FRAMES`, nuovo bersaglio da dove è (il filtro «in tempo» e la lontananza lo portano lontano da loro), altrimenti a casa lungo la strada cara (coda di MOVE, stato `retreating`). «Svantaggioso all'arrivo» è il caso «non in tempo» con le statiche che sparano già.
+- **Ordini `raid` mai nati**: l'evento `ecoCluster` scatta 1–2 volte a partita e per un cluster a più di `RAID_DISTANCE` dalle nostre partenze la risposta era `bomb` (c'è sempre un team SGO con flag aria), ma **nessun modulo esegue gli ordini `bomb`**. Corretto: `BOMBS = false` (TEMPORARY in `strategy_am.lua`) finché non c'è la missione bomb; un cluster lontano si attacca con un raid (o lrpc, eseguito da `tactic_orders`).
+
+**Parte S — scout**. Area = quota vista delle celle raggiunte **dalla base senza pericolo**: flood (`ScoutedAM:SafeSeenShare`, nuovo) attraverso le celle del componente con minaccia per lo scout ≤ `SAFE_THREAT` 0. Curva: voluti = max(`SCOUTS_LEAST` 1, (3 + 4 × spinta) / (1 + `SCOUT_LOSS_WEIGHT` 1 × perdita)), perdita = scout morti negli ultimi `SCOUT_LOSS_FRAMES` 3600 / scout vivi (almeno 1): con tanti morti recenti quanti vivi i voluti si dimezzano; 1 vivo e 6 morti → 7/7 = 1. Riga `know` con `loss`.
+
+**Parte 3 — ritirata**. Morti in ritirata in T78 (tre partite, ogni morto abbinato all'ultima ritirata della sua squadra per team e unità), metallo: allontanandosi dalla base di oltre 300 elmo 28%, **tardiva** (entro 5 s) 24%, **lunga** (oltre 20 s) 24%, **inseguita** (5–20 s) 21%, non abbinati 2%; per missione: defense 25,9 k, raid 18,9 k, attack 6,1 k. «Attraverso il nemico» non si vede dalle righe di T78. Scelta: **non ritirarsi se il nemico è più veloce** (`outrun`: un blob mobile armato nello scontro o in arrivo con velocità misurata > `OUTRUN` 1 × l'unità più lenta) → ritirata solo verso una nostra torre entro `RETREAT_TURRET` 800, altrimenti si combatte (conta `stood`). Perché: copre tardiva, inseguita e lunga (69%), cioè chi viene raggiunto mentre scappa e non spara. Riga `fallen` con `back` (dove andava), `since` (frame dalla ritirata) e `squad`, per misurarlo.
+
+**Controlli** (parti 0–3): `lx test` 4330 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`); spec nuovi 7 (un tipo di raider; raduno e coda della strada; concentrazione; filtro «in tempo», con controllo negativo: senza il filtro il test fallisce; sorpresa: avanti in tempo, poi via tutti e a casa; ritirata da un nemico più veloce: resta, poi verso la torre; scout voluti con le perdite e area senza minaccia), `SafeSeenShare` in `scouted_am_spec`, `ClusterAnswer` adattato; StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
+**Parte 4** — in corso.
+
 ### T79 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati; partite b e Ascendancy fermate dall'utente; da correggere: scout morti e rifatti, 26% del morto fuori ingaggio → parte S di T80)
 
 Modello: **Opus 5.5**.

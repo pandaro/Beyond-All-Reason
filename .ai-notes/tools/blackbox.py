@@ -22,6 +22,8 @@ nuove per tipo, le interposizioni e le cacce con i loro esiti (righe anchor, int
 movimento, da soli o con un ordine, e le scorte (righe raid, T78), i mex nemici uccisi e il metallo morto fuori ingaggio.
 Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
 prodotti, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
+T80: come finiscono i raid (danno e via, scappati in tempo o con perdite, persi), i tipi di raider, e i morti in
+ritirata per tempo dalla ritirata e destinazione (righe fallen con back e since); la perdita di scout nelle righe know.
 """
 
 import re
@@ -394,7 +396,7 @@ def raid_steps(*games):
             " | capo-scorta | come finiti |"
         )
         out.append("|---|---|---|---|---|---|---|---|---|")
-        order = ["fight", "steps", "escort", "route", "da soli", "con ordine", "guard"]
+        order = ["fight", "steps", "escort", "route", "raid", "da soli", "con ordine", "guard"]
         for name in sorted(groups, key=lambda n: order.index(n) if n in order else 99):
             part = groups[name]
             arrived = [d for d in part if d.get("arrived") == "yes"]
@@ -422,6 +424,19 @@ def raid_steps(*games):
                 )
             )
         out.append("")
+        raids = [d for name, part in groups.items() if name not in ("guard", "da soli", "con ordine") for d in part]
+        if raids:
+            ends = Counter(raid_end(d) for d in raids)
+            out.append(
+                "Come finiscono i raid (T80): %s; dopo una sorpresa andati avanti in tempo: %d"
+                % (
+                    ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / len(raids)) for k, v in ends.most_common()),
+                    sum(1 for d in raids if num(d.get("stayed")) > 0),
+                )
+            )
+            kinds = Counter(d.get("def", "?") for d in raids)
+            out.append("Raider per tipo: %s" % ", ".join("%s %d" % kv for kv in kinds.most_common()))
+            out.append("")
     out.append("Mex nemici uccisi: %d" % mex)
     fallen = [d for d in fallen_of(*games) if d.get("engaged") != "1"]
     metal = sum(num(d.get("metal")) for d in fallen)
@@ -432,6 +447,46 @@ def raid_steps(*games):
         out.append(
             "Metallo dell'esercito morto fuori ingaggio: %d (%s)"
             % (metal, ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / metal) for k, v in sorted(by.items(), key=lambda kv: -kv[1])))
+        )
+    out.append("")
+    return out
+
+
+def raid_end(d):
+    """T80: how a raid ended: danno e via (its target gone: chain), scappati in tempo (left, no raider lost), scappati
+    con perdite, persi (the squad dead), altro"""
+    how, lost, units = d.get("how", "?"), num(d.get("lost")), num(d.get("units"), 1)
+    if how == "dead" or lost >= units:
+        return "persi"
+    if how == "chain":
+        return "danno e via"
+    if how == "left":
+        return "scappati in tempo" if lost == 0 else "scappati con perdite"
+    return "altro (%s)" % how
+
+
+def retreat_steps(*games):
+    """T80: the army units dead retreating (fallen place=retreating): by the seconds since the retreat started and by
+    where it went (back), with their metal"""
+    rows = [d for d in fallen_of(*games) if d.get("place") == "retreating"]
+    if not rows:
+        return []
+    total = sum(num(d.get("metal")) for d in rows) or 1
+
+    def band(d):
+        since = num(d.get("since"), -1)
+        if since < 0:
+            return "?"
+        return "entro 5 s" if since <= 150 else "5-20 s" if since <= 600 else "oltre 20 s"
+
+    out = []
+    for name, key in (("tempo dalla ritirata", band), ("verso", lambda d: d.get("back", "?"))):
+        by = defaultdict(float)
+        for d in rows:
+            by[key(d)] += num(d.get("metal"))
+        out.append(
+            "Morti in ritirata per %s: %s"
+            % (name, ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / total) for k, v in sorted(by.items(), key=lambda kv: -kv[1])))
         )
     out.append("")
     return out
@@ -458,8 +513,10 @@ def scout_steps(*games):
     if not any(game.rows(team, "know") for game, team in teams):
         return out
     last = max(game.last_frame for game in games) / FRAMES_PER_MINUTE
-    out.append("| min | area vista | comandanti+lab visti | scout vivi (voluti) | prodotti | radar | copertura radar |")
-    out.append("|---|---|---|---|---|---|---|")
+    out.append(
+        "| min | area vista | comandanti+lab visti | scout vivi (voluti) | prodotti | perdita | radar | copertura radar |"
+    )
+    out.append("|---|---|---|---|---|---|---|---|")
     for m in range(1, int(last) + 1):
         rows, produced = [], []
         for game, team in teams:
@@ -475,7 +532,7 @@ def scout_steps(*games):
             return sum(num(d.get(key)) for d in rows) / len(rows)
 
         out.append(
-            "| %d | %.2f | %.2f | %.1f (%.1f) | %.1f | %.1f | %.3f |"
+            "| %d | %.2f | %.2f | %.1f (%.1f) | %.1f | %.2f | %.1f | %.3f |"
             % (
                 m,
                 mean("area"),
@@ -483,6 +540,7 @@ def scout_steps(*games):
                 mean("scouts"),
                 mean("want"),
                 sum(produced) / len(produced),
+                mean("loss"),
                 mean("radars"),
                 mean("radar_cover"),
             )
@@ -621,6 +679,7 @@ def page(game):
     out += estimate_table(engagements(game))
     out += defense_steps(game)
     out += raid_steps(game)
+    out += retreat_steps(game)
     out += scout_steps(game)
 
     # the counts of MilitaryTM, last line military of every team, summed
@@ -697,7 +756,7 @@ def main(paths):
         print(page(game))
     if len(games) > 1:
         print()
-        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games)) + raid_steps(*games) + scout_steps(*games)))
+        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games)) + raid_steps(*games) + retreat_steps(*games) + scout_steps(*games)))
     print()
     print("\n".join(diagnosis(engagements(*games), fallen_of(*games))))
     return 0
