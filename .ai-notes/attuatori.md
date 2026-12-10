@@ -135,3 +135,7 @@ Domande per l'utente (prima versione, superata dalle risposte sopra):
 - **All'inizio spingere di più su scout e raid** (utente; per gli scout: calano con la quota d'area vista — solo quella raggiungibile — e con comandanti e lab nemici visti; scopo: sapere chi c'è e dove, e infastidire; con l'area raggiungibile vista e lab e comandanti visti non si insiste più sugli scout; anche i raider vedono; la quota dei raider NON cala con quanto sappiamo («noooo attento»); poi si produce roba più grossa): nella produzione dei primi minuti (`CompositionTM`, apertura) e nelle missioni, quote più alte di scout e raider all'inizio, che calano con la fase.
 - **Le unità devono stare pronte a intervenire** (utente; vedi §11, unità ferme in base che stentano): guarnigioni e squadre in formazione reagiscono subito a eventi (intrusi, colpi, interposizione), non al turno lento.
 - **Servono più radar** (utente): più radar (copertura della nostra territorio e verso il nemico; chi li decide: `StaticTM`/`BuildingsTM` e le quote), perché interposizione, caccia, scout e raid dipendono da cosa vediamo.
+
+## 13. Concentrazione fra alleati: sospesa (utente, 10 dicembre 2026)
+
+«Questa cosa è molto X: se due AI SGO sono distanti, una attraversa tutta la mappa per arrivare allo stesso obiettivo… lasciala in sospeso, rifaccio». La concentrazione resta quella di T76 (per team); la versione d'alleanza la ripensa l'utente. Prima: composizione contro BARb e unità ferme in base (T82).
