@@ -48,6 +48,16 @@
 
 ## Risultati
 
+### T76 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte 0** — `9eee31e45a` («SGO MilitaryTM: the need of an attack along its road»), file nuovo `military_route.lua`.
+- `Need` dell'attacco = massimo fra il need al bersaglio (come T75) e quello degli scontri **lungo la strada**: `PathGM:Path` (solo le svolte) campionato a ogni svolta e ogni `ROUTE_STEP` 400 elmo (`--@tune` 200 800); in ogni punto con un blob (visto o radar) nel suo scontro, che non sia il bersaglio, il need della stima lì (`Estimate` + `NeedOfFight`). Stesso conto in scelta (`BestRatio`, `chooseAttack`), `Accept`, divisione e `taken` (tutto passa da `blobNeed`).
+- Costo: il percorso si chiede solo ai blob il cui need al solo bersaglio passa già il filtro (`targetNeed`); i need di una squadra restano per il frame (`SQUAD.NEEDS`), perché la scelta li chiede due volte.
+- Spec: 1 nuovo (bersaglio debole dietro un blob forte: niente attacco con il blob da 800, attacco con need del blob da 400; strada che gira al largo: solo il need del bersaglio), 1 aggiornato (`targetNeed`).
+- Controlli: `lx test` 4279 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; ATG 6 minuti senza errori, `MilitaryTM` 0,245 ms a chiamata (0,167 in T75).
+
 ### T75 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `mayOrder`, `Estimate` in `military_engage.lua`; stima ≥ 99 = «niente di noto ci colpisce», cioè colpi da nemici non visti; scelte delle parti 0–5 accettate)
 
 Modello: **Opus 5.5**.
