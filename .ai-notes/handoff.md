@@ -55,6 +55,18 @@
 
 ## Risultati
 
+### T78 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte C** — `6b36e3549e` («SGO MilitaryTM: the wounded go with their squad, …»).
+- **C1**: niente più uscita da soli al colpo (`Damaged` conta solo il colpo). Si va a riparare con la squadra: in ritirata e al punto di ritirata (`WoundedRetreat`, come prima) e quando la squadra è ferma all'ancora (guarnigione arrivata, non ingaggiata, né caccia né interposizione; o squadra che si forma lì) con una nano entro `REPAIR_REACH` dall'ancora (`WoundedAtAnchor`, a ogni turno). Anche i supporti che seguono la squadra. Un'unità tornata non riparata non riparte finché non è colpita di nuovo (sennò andrebbe e tornerebbe a ogni turno).
+- **C2**: `chooseDefence` prende un punto solo se la squadra lo **regge**: sotto le nostre torri (muro) o stima ≥ `EXIT` con le squadre che lo difendono già (stima × ((forza + loro) / forza)², legge del quadrato: sennò un rinforzo piccolo non raggiungerebbe mai il punto). `Need` di un punto = metallo per stima `EXIT` (`NeedOfFight(SQUAD, EXIT)`), almeno un raider; sotto le torri solo il raider. Un punto sopra soglia che non si regge → in quella scelta solo ancore sotto le nostre torri (senza nessuna: la base). Tolto `RETREAT_RATIO`.
+- **C3**: `HUNT_SPEED` 1,3 (`--@tune 1.3 2`); cacciatore più lento solo se la preda va verso di lui o verso la base (velocità dell'engine, `GetUnitVelocity`) e il punto d'intercetto è a ≤ `HUNT_INTERCEPT` 600 di strada del cacciatore. Preda solo radar: velocità misurata. Riga `hunt` con `reachable=fast|intercept|both`.
+- **C4**: la stima della squadra ingaggiata conta anche i blob mobili che vengono verso di lei ed entrano in `ENGAGE_RADIUS` entro `ARRIVE_FRAMES` 150 (nuovo, `--@tune 90 300`). `RetreatPoint`: il più vicino sicuro fra torre (più vicina del rally), **ancora coperta** (nuovo tipo `anchor`) e squadra entro `RETREAT_JOIN`; poi la strada, poi il rally. Unità di valore davanti: **non fatto**, perché la ritirata è un ordine solo per tutta la squadra a turno e le unità a gittata lunga sono le più lente: per metterle davanti servirebbe fermare le altre (un secondo ordine per squadra).
+- Spec: 5 nuovi (feriti all'ancora; non da ingaggiati; punto retto con la stima e sua need; ancore coperte dopo un punto non retto; blob in arrivo; ritirata al più vicino fra torre, ancora coperta, squadra), 6 adattati. Stub `GetUnitVelocity` in `spec/support/sgo_team.lua`.
+- Controlli: `lx test` 4303 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`. ATG a 10 minuti con `BLACKBOX`: nessun errore Lua, `MilitaryTM` 0,096 ms a chiamata (max 10,6); `fallen` 124, nessuno `wounded` (scout 69, way 20, hunt 18, retreating 8); cacce 91: killed 29, escaped 8, timeout 43, cacciatore morto 11 (T77 ATG a 30 minuti: 3 su 95); ritirate: anche verso ancore coperte.
+
 ### T77 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati e dall'infolog sul PC; diagnosi accettata: 80% del metallo dell'esercito muore fuori ingaggio, feriti 40%; ingaggi cattivi difensivi vicino alla base; regola della forza minima delle guarnigioni accettata)
 
 Modello: **Opus 5.5**.
