@@ -2,7 +2,7 @@
 
 *Perché opus alto*: diagnosi su più partite e correzioni in produzione (`CompositionTM`) e in `MilitaryTM`; lungo e **senza l'utente**.
 
-**Regole come T74–T81: niente domande** (scelta più coerente con `decisioni.md` e `.ai-notes/attuatori.md` §11–12, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: D1, D2, 1, 2. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog in `~/.spring/infologs/sgo/` con `SGO_TASK=T82`. **Al più due partite.** La concentrazione fra alleati è **sospesa** (utente: due SGO lontane attraverserebbero la mappa per lo stesso bersaglio; la ripensa lui).
+**Regole come T74–T81: niente domande** (scelta più coerente con `decisioni.md` e `.ai-notes/attuatori.md` §11–12, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: D1, D2, 1, 2. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog in `~/.spring/infologs/sgo/` con `SGO_TASK=T82`. **Una sola partita di prova** (utente). La concentrazione fra alleati è **sospesa** (utente: due SGO lontane attraverserebbero la mappa per lo stesso bersaglio; la ripensa lui).
 
 **Perché**: da T74 il combattimento resta **1 : 3** in metallo ucciso/perso, anche negli ingaggi scelti (stima ≥ 1,2) siamo solo in pari; e l'utente vede **unità ferme in base che stentano a intervenire** (`attuatori.md` §11).
 
@@ -14,6 +14,6 @@
 
 **2. Unità pronte a intervenire**, la correzione più chiara dalla D2 (per esempio: **ogni unità armata libera** — in formazione, all'ancora, al rally — reagisce **a evento** a un nemico visto vicino alla nostra roba entro `BASE_REACT`, se la stima locale lo regge, senza aspettare il `Need` della squadra né il turno; poi torna); scrivi cosa e perché.
 
-**3. Partite**: **All That Glitters a** (confronto con T81) e **Eight Horses a** (confronto con T80), 8 SGO contro 8 BARb easy, 30 minuti. Tabella: composizione nostra contro BARb (quote), metallo ucciso/perso per tipo, tempo di reazione delle unità ferme (mediana), ingaggi sotto 0,8, metallo ucciso/perso al 10, 20, 30, esito. Due righe di lettura.
+**3. Partita** (una sola, utente): **All That Glitters a** (confronto con T81), 8 SGO contro 8 BARb easy, 30 minuti. Tabella: composizione nostra contro BARb (quote), metallo ucciso/perso per tipo, tempo di reazione delle unità ferme (mediana), ingaggi sotto 0,8, metallo ucciso/perso al 10, 20, 30, esito. Due righe di lettura.
 
 **4. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
