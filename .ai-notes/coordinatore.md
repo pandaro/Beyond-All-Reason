@@ -60,6 +60,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 2. **Attuatori e combattimento** (decisioni in `decisioni.md`, tema «Attuatori e combattimento»). Fatti: T70–T72 (prove del movimento, stessa minaccia, timeout negli ordini), T73a (scheletro di `MilitaryTM`). Ordine (riordinato il 10 dicembre 2026):
    - **T73b** feriti e riparazione, divisione per need, supporto e antiaerea nelle squadre d'attacco, ancore della defense, defense a eventi LOS, diagnosi degli attacchi brevi (opus medio; in handoff);
    - **T74** framework (`shardST1`, poi merge): limite di AI per tipo in `admission.lua` più alto o configurabile, per le prove 8v8 (sonnet medio; serve l'ok dell'utente);
+   - **T74b «ingaggio»** (proposta del 10 dicembre, idee 1–6 e 8 del panorama in `decisioni.md`): stima dello scontro alla Lanchester per le squadre in contatto, isteresi, destinazioni di ritirata in ordine, scorciatoie, coraggio in proporzione alla folla, registro degli scontri (opus alto; da discutere con l'utente);
    - **T75** defense sotto il tiro di statiche (attaccare / fuori portata / chiedere bomb o lrpc a `StrategyAM`) e **concentrazione** in `StrategyAM` (opus medio);
    - **T76** movimento a percorso pesato con la minaccia + **raid** (eco debole, con ordine o da soli, scorta ai costruttori mentre aspettano), confronto escort/steps/fight lì (opus alto);
    - **T77** bomb, airpatrol, scout con sweep (opus medio);
