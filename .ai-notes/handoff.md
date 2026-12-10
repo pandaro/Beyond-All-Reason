@@ -21,31 +21,25 @@
 
 ## Compito attuale
 
-### T73a — `MilitaryTM`: scheletro, squadre, missioni attack, defense e scout (Opus 5.5, impegno high)
+### T73b — `MilitaryTM`: feriti, divisione per need, supporto e antiaerea, ancore, defense a eventi (Opus 5.5, impegno medium)
 
-*Perché opus alto*: strutture nuove (squadre con stati, interfaccia delle missioni, famiglia di `TacticTM`) su più moduli.
+*Perché opus medio*: logica fra più moduli sopra uno scheletro fermo (T73a).
 
-Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO MilitaryTM: …» (più commit se aiuta a leggere). Disegno approvato dall'utente: `decisioni.md`, tema «Attuatori e combattimento» (righe del 9 e 10 dicembre). Framework e STAI non si toccano. **T73b** farà dopo: feriti e riparazione, divisione per `need`, supporto agganciato, ancore di `StaticTM` + `BaseZone`, defense a eventi LOS: qui no.
+Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti** (l'utente è a fine settimana di token). Commit «SGO MilitaryTM: …». Disegno in `decisioni.md`, tema «Attuatori e combattimento» (9–10 dicembre). Framework e STAI non si toccano; per le prove 8v8 alza **solo in locale** il limite di `loader/admission.lua` come in T73a (non committarlo: compito T74).
 
-1. **Rinomina** con `git mv`: `attack_tm.lua` → `military_tm.lua` (`MilitaryTM`), `attack_b.lua` → `military_b.lua` (`MilitaryB`), spec compresa. Tutti i riferimenti: `ai.lua`, `modules.lua`, `behaviours.lua`, canale `attacktm` di `DebugGM` → `militarytm`, `tactic_tm.lua`, `tactic_t2.lua`, `tactic_zones.lua`, commenti di `static_tm.lua`, `SGO/README.md`.
-2. **File nuovi**:
-   - `military_move.lua`: i tre modi di T70 (`fight`, `steps`, `escort`) come funzioni sulla squadra; **la missione dice il suo modo** (parametro nel file della missione; attack e defense `fight`). Togli la prova per team (`MOVE_MODES` per indice di SGO).
-   - `military_attack.lua`, `military_defense.lua` (con dentro il vecchio hold: l'ancora è il punto di difesa o il punto di hold), `military_scout.lua` (gli scout come oggi, da soli). Ogni missione è una tabella con le stesse voci: l'opzione per `TacticTM` (considerazioni), quali unità accetta, `need` (forza che serve), scelta della meta, modo di movimento, quando è finita. Codice e numeri di oggi portati così come sono (`blobRisk`, `chooseDefence`, `HoldPoint`, scout).
-3. **Famiglia `military`**: le opzioni `army:attack`, `army:defend`, `army:hold` di `TacticTM` diventano `military:attack`, `military:defense` (hold dentro), e i loro ingressi (`armyForce`, `attackRatio`, `defendRatio`) vanno nei file delle missioni; `TacticTM` tiene il motore dei punteggi e le quote di produzione. Le missioni registrano opzioni e ingressi prima che `TacticTM` costruisca le famiglie: se l'ordine dei moduli non lo permette, scrivi come l'hai risolto.
-4. **Squadre** (al posto del gruppo per `mtype`), più d'una per `mtype`:
-   - **forming** al rally (come oggi): un'unità nuova entra nella squadra in formazione del suo `mtype`; la squadra prova `Pick(squad, "military")` a ogni unità nuova; `Accept` se forza ≥ `need`; accettata, **diventa active** e le unità che arrivano dopo fanno una squadra nuova in formazione;
-   - **active**: **tiene la meta** (niente `Keeps` né nuovo `Pick` in viaggio). Finisce solo per: missione finita (`over`), ritirata (`mustRetreat` come oggi), **timeout senza arrivo** (idle lontano dalla meta), **difesa urgente della base** (la minaccia sulla base oltre `URGENT_THREAT`, in cima: la squadra attiva più vicina che arriva alla base passa a defense);
-   - **retreating**: MOVE al rally, poi si unisce alla squadra in formazione che è lì.
-   - L'arrivo da `UnitIdle` come in T70. Per la defense l'arrivo **non** chiude la missione (il loop dei «defend» di T70 sparisce): finisce quando la minaccia dell'ancora scende sotto `DEFEND_THREAT` o quando il punto di hold si sposta.
-5. **Timeout** (T72): ogni MOVE e FIGHT di squadra e di scout con timeout = frame + strada / velocità della più lenta × `TIMEOUT_FACTOR` (2) + `TIMEOUT_MARGIN` (300 frame), in cima. Togli `GOAL_FRAMES` e `SCOUT_FRAMES`.
-6. **Righe** con `STATS` (`[SGO military]`): per ogni viaggio missione, unità, forza, arrivata sì/no, frame per 1000 elmo, perdite in viaggio, **come è finito** (over, ritirata, timeout, urgente); riepilogo ogni `STATS_FRAMES` (squadre per stato).
-7. **Spec**: stati della squadra (forming → active → retreating → forming), meta tenuta in viaggio, fine per timeout e per urgenza, defense che non finisce all'arrivo, registrazione delle opzioni `military`.
-8. **Partite** (nuova regola dell'utente: poche, mappe diverse, **8v8**): **2 partite su Supreme Isthmus**, 30 minuti, **8 SGO alleate contro 8 BARb easy** (fazioni a rotazione), la seconda con i lati scambiati; startscript `q_isthmus_8v8_a.txt` e `_b.txt`. Scrivi: le mappe da 16 partenze che hai in `~/.spring/maps` (nome dell'archivio), il **tempo reale** di una partita. Tabella: viaggi per missione, arrivati %, come sono finiti, kill e perdite in unità, esito e minuto.
-9. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
+0. **Chiudi T73a**: `lx test --shuffle`; leggi la partita b di T73a e aggiungi la sua riga alla tabella di T73a (una riga).
+1. **Feriti** (micro livello 1): `MilitaryB:OwnerDamaged` → salute sotto `RETREAT_HEALTH` (0,5, valore base di BARb `behaviour.json`) → l'unità esce dalla squadra e va con MOVE (timeout) alla **torretta nano nostra più vicina** (in PATROL ripara da sola), senza nano al rally; lista corta delle unità in riparazione guardata a turni; sopra `REPAIRED_HEALTH` (0,9) torna nella squadra in formazione del suo `mtype`.
+2. **Divisione per need**: all'`Accept`, le unità oltre `SPLIT` × `need` (1,5) restano in formazione (squadra nuova); prima le più economiche.
+3. **Supporto agganciato**: radar, jammer, scudo, targeting e antiaerea mobili (categorie di `ArmyGM`) non fanno squadra: si agganciano alla squadra attiva dello stesso `mtype` più vicina e la seguono (GUARD sul capo o FIGHT con la squadra: scegli e motiva). **Antiaerea nelle squadre d'attacco** (utente): solo se `StrategyAM` sa che c'è aria nemica **e** le squadre d'attacco hanno preso danni dall'aria (`OwnerDamaged`, attaccante aereo), 1–2 per squadra (`AA_PER_ATTACK`, in cima). La produzione delle antiaeree mobili **non** si tocca qui.
+4. **Ancore della defense**: i punti tenuti di `StaticTM` più la zona della base (`ZonesGM:BaseZone`); le squadre di defense restano all'ancora e fanno FIGHT a evento quando un nemico entra in vista (`UnitEnteredLos`) entro `ANCHOR_RADIUS` (in cima) dall'ancora, poi tornano all'ancora. Togli il `Pick` a ogni turno all'hold (scelta (2) di T73a) se le ancore lo rendono inutile; scrivi cosa hai fatto.
+5. **Diagnosi, senza correggere**: perché in T73a gli attacchi sono 792 con viaggi brevi (156 frame / 1000 elmo) e 903 perdite in viaggio; perché 82 timeout dell'hold. Due righe ciascuno, con i numeri.
+6. **Spec** per 1–4.
+7. **Partite**: **2 su All That Glitters** (`all_that_glitters_v2.2.3`), 8 SGO contro 8 BARb easy, 30 minuti, lati scambiati nella seconda; startscript `r_atg_8v8_a.txt` / `_b.txt`. Tabella come T73a più: feriti ritirati / tornati, antiaeree agganciate, kill e perdite in unità, esito.
+8. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T73a (agente locale, 10 dicembre 2026)
+### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore, parziale (scelte (1)–(7) accettate per ora; da chiudere in T73b: partita b, `--shuffle`; limite di 4 AI per tipo in `admission.lua` → T74)
 
 Modello: **Opus 5.5**. **Incompleto**: chiuso in anticipo per i token; partita b non letta.
 

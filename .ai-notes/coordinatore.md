@@ -57,12 +57,19 @@ Le decisioni tecniche numerate (ambiti, host, relay, ordini, consegna, scheduler
 Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i moduli che **sanno** e che **decidono** sono chiusi (zone, statiche, espansione, T2 e nucleo, `StrategyAM` con flag, lane e reazioni).
 
 1. ~~**Documenti**~~ fatto (T65): README di SGO in inglese nel repository, guida del framework completata (`loader/`); note riordinate (fatto: `decisioni.md`, archivi).
-2. **Attuatori e combattimento** (discussione fatta il 9 dicembre 2026, decisioni in `decisioni.md`, tema «Attuatori e combattimento»): `MilitaryTM`/`MilitaryB` al posto di `AttackTM`/`AttackB`, squadre, missioni in file separati (attack, defense, raid, bomb, airpatrol, scout con sweep, rez; spy dopo). Compiti: **T70** prova del movimento (fight, tappe, capo e scorta) → timeout negli ordini (framework, `shardST1`) → `MilitaryTM` con squadre, interfaccia delle missioni, attack e defense, eventi, ritirata dei feriti → defense con ancore e statiche, concentrazione in `StrategyAM` → movimento scelto in T70 e raid (con scorta ai costruttori) → bomb, airpatrol, scout con sweep → rez (riparazioni, resurrezioni, reclaim). Numeri delle squadre dai dati e dai layer, non da STAI.
+2. **Attuatori e combattimento** (decisioni in `decisioni.md`, tema «Attuatori e combattimento»). Fatti: T70–T72 (prove del movimento, stessa minaccia, timeout negli ordini), T73a (scheletro di `MilitaryTM`). Ordine (riordinato il 10 dicembre 2026):
+   - **T73b** feriti e riparazione, divisione per need, supporto e antiaerea nelle squadre d'attacco, ancore della defense, defense a eventi LOS, diagnosi degli attacchi brevi (opus medio; in handoff);
+   - **T74** framework (`shardST1`, poi merge): limite di AI per tipo in `admission.lua` più alto o configurabile, per le prove 8v8 (sonnet medio; serve l'ok dell'utente);
+   - **T75** defense sotto il tiro di statiche (attaccare / fuori portata / chiedere bomb o lrpc a `StrategyAM`) e **concentrazione** in `StrategyAM` (opus medio);
+   - **T76** movimento a percorso pesato con la minaccia + **raid** (eco debole, con ordine o da soli, scorta ai costruttori mentre aspettano), confronto escort/steps/fight lì (opus alto);
+   - **T77** bomb, airpatrol, scout con sweep (opus medio);
+   - **T78** **rez** (FIGHT con ALT secondo le regole dell'utente, luoghi degli scontri, numero dalla fase e dai relitti, uno dietro ogni attacco) + produzione delle antiaeree mobili in `CompositionTM` (opus medio). Domanda aperta: protezione dei rez (proposta: dietro la squadra, si ritirano per primi; liberi solo dove la minaccia è bassa).
+   - Prove: 8v8, 2 partite, mappa nuova a ogni compito (Isthmus fatta; ATG in T73b; poi DWorld, Tartar, Forge, Tabula, Melting Glacier).
 3. **Eco** (dopo gli attuatori, discussione estesa): energia lenta (Comet: 320 al minuto 10, 980 al 20), mex sicuri (l'utente: niente vincoli eccessivi), metallo fermo, stalli del ruolo eco.
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: T73a (`MilitaryTM`: scheletro, squadre, attack/defense/scout; 8v8 su Isthmus), poi T73b (feriti, divisione per `need`, supporto, ancore, defense a eventi LOS); aperti delle zone dopo T69 (Isthmus asimmetrico, Asteroid Mines senza mex), quando l'utente ha guardato i disegni.
+**Prossimo**: T73b (in handoff, pronto); poi T74–T78 come nella roadmap. Settimana di token dell'utente finita il 10 dicembre 2026: riprendere con l'avvio leggero.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
@@ -162,6 +169,7 @@ Aggiornata l'8 dicembre 2026. Sotto: la tabella dei compiti, poi **solo le decis
 | T61b | `StaticTM` sceglie con `StaticAM` (vulnerabilità, buchi, 1 LLT per choke), a eventi (36–118 sguardi su 856 turni; `StaticTM` 0,014 ms); correzioni di `StaticAM`: verificato (eseguito con Sonnet 5.5). Aperti: in 3+3 partite le SGO muoiono prima (mediana 14 contro 20, forse il caso); su DSD la zona 1 contiene basi nostre e nemiche e gli ingressi finiscono nel ripiego |
 | T63a–T63c | `Players` (schede ed eventi), `StrategyAM` (flag dei ruoli, lane con simmetria globale, reazioni, grandi progetti), `TacticTM` esegue flag e ordini, regalo del T2: verificato |
 | T65 | `SGO/README.md` (inglese, ~225 righe) e guida del framework con `loader/`: verificato; i `.backup` di `BarrierTM` da togliere prima della PR |
+| T73a | `MilitaryTM`/`MilitaryB` (rinomina), squadre forming/active/retreating, missioni attack/defense(+hold)/scout in file propri, famiglia `military` (`TacticTM.AddOption`/`AddInput`), timeout su ogni ordine: verificato, parziale (partita b non letta). Isthmus 8v8: arrivi in attacco 61% (T71: 9%), 792 attacchi brevi, kill/perdite 437/2127; 8v8 = 438 s reali; `admission.lua` ammette 4 AI per tipo (alzato solo in locale) |
 | T72 | timeout negli ordini (framework, `shardST1` → merge in `sgo1`): `game:GiveOrder(…, timeout)`, formato v3 (U32 per record), relay rifiuta i timeout scaduti; prova nell'engine: idle ~11 frame dopo il timeout: verificato |
 | T71 | stessa minaccia per scelta e ritirata (`blobRisk`, anche in difesa): verificato; 3 SGO contro 3 BARb easy su DSD: BARb vince al 14; ritirate da 128 a 30/6, arrivi 7 su 75 (le mete cambiano prima: nuovo attacco 33, hold 16, difesa 11); escort: capo–scorta ~77 di media, capo mai morto per primo (0 su 2), dispersione 226–286; fight 264–1988; steps 69 ma più perdite; loop dei «defend» (174–191 per SGO) da T70 |
 | T70 | prova del movimento (fight, tappe, capo e scorta; arrivo dagli idle): verificato, dati non conclusivi (4 arrivi su 57: ciclo attacco → ritirata, `chooseAttack` e `mustRetreat` guardano minacce diverse; SGO morte fra il minuto 8 e il 18); capo–scorta 150–170 elmo di media |
