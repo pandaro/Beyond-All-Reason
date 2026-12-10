@@ -1,16 +1,18 @@
 --the hunt of MilitaryTM (step 2 of the defense): an intruder (EnemyAM: an enemy of the ground seen or on the radar in
 --a zone of ours or near a builder) or the attacker of a builder of ours (BuildersB) is hunted by the armed units of the
 --garrisons closest to it (not the squads on their way, not the commander, no planes), HUNTERS at most and until their
---metal is the one of the intruder: units that hit its layer and reach it (speed HUNT_SPEED times its own, or within
---HUNT_INTERCEPT of it), within HUNT_REACH. They leave their garrison, ATTACK it if it is seen (FIGHT to it if it is on
+--metal is the one of the intruder: units that hit its layer and reach it, within HUNT_REACH: speed HUNT_SPEED times its
+--own (fast), or, slower, the prey comes toward them or toward our base and they meet it on its way going HUNT_INTERCEPT
+--at most (intercept). No hunt of a scout faster than the hunters that goes elsewhere (T78: 3 killed of 95 hunts): the
+--turrets and the interposition are for it. They leave their garrison, ATTACK it if it is seen (FIGHT to it if it is on
 --the radar only), for HUNT_FRAMES at most, and then go back to their garrison (or form). The enemy scouts are hunted
 --too. With few units the hunt comes first: its hunters come from the garrisons that stand for a blob as well
 --(military_interpose.lua). The black box has a line hunt at its end: killed, escaped, hunter dead, timeout
 
 --TEMPORARY: the numbers of the hunt
 local HUNTERS = 2 --@tune 1 2 the most units of a hunt
-local HUNT_SPEED = 1.1 --@tune 0.8 1.5 speed of a hunter over the one of the intruder from which it reaches it
-local HUNT_INTERCEPT = 600 --@tune 300 1200 elmos from the intruder within which a slower hunter can intercept it
+local HUNT_SPEED = 1.3 --@tune 1.3 2 speed of a hunter over the one of the intruder from which it reaches it
+local HUNT_INTERCEPT = 600 --@tune 300 1200 elmos that a slower hunter goes to meet an intruder that comes toward it
 local HUNT_REACH = 3000 --@tune 1500 6000 elmos from the intruder within which a unit of a garrison may hunt it
 local HUNT_FRAMES = 450 --@tune 300 900 frames of a hunt, its timeout
 local HUNT_ORDER_FRAMES = 60 --@tune 30 120 frames between two orders of a hunter, while its prey moves
@@ -20,6 +22,9 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitVelocity = Spring.GetUnitVelocity
+local mathSqrt = math.sqrt
+local FRAMES = 30 --a second
 
 function MilitaryTM:initHunts()
 	self.INTRUDERS, self.INTRUDER_FRAME = {}, {} ---@type integer[], table<integer, integer?> unit IDs, and when told
@@ -28,6 +33,8 @@ function MilitaryTM:initHunts()
 	self.HUNTED = {} ---@type table<integer, table?> unit ID of a prey -> its hunt
 	self.HUNT_ENDS = {} ---@type table<string, integer>
 	self.ATTACK_PARAMS = { 0 } ---@type number[]
+	--the prey looked at: where, its velocity (elmos a second), its speed, toward our base or not; reused
+	self.PREY = { x = 0, z = 0, vx = 0, vz = 0, speed = 0, toBase = false } ---@type table
 end
 
 -- the events
@@ -102,8 +109,34 @@ function MilitaryTM:preyLayer(UNIT, x, z)
 	return Toolbox.ThreatLayerAt(UNIT, depth)
 end
 
---a unit of a garrison that may hunt the prey: armed for its layer, not a plane, fast enough or near enough, in reach
-function MilitaryTM:mayHunt(behaviour, layer, speed, x, z)
+--the elmos that a hunter at hx, hz going at speed (elmos a second) goes to meet the prey PREY on its way; nil if it
+--never meets it
+local function interceptRoad(hx, hz, speed, PREY)
+	local dx, dz, vx, vz = PREY.x - hx, PREY.z - hz, PREY.vx, PREY.vz
+	--|d + v t| = speed t: a t^2 + b t + c = 0
+	local a, b, c = vx * vx + vz * vz - speed * speed, 2 * (dx * vx + dz * vz), dx * dx + dz * dz
+	local t = nil ---@type number?
+	if math.abs(a) < 1e-6 then
+		t = b < 0 and -c / b or nil
+	else
+		local delta = b * b - 4 * a * c
+		if delta < 0 then
+			return nil
+		end
+		local root = mathSqrt(delta)
+		local first, second = (-b - root) / (2 * a), (-b + root) / (2 * a)
+		if first > second then
+			first, second = second, first
+		end
+		t = first >= 0 and first or second >= 0 and second or nil
+	end
+	return t and speed * t
+end
+
+--how a unit of a garrison may hunt the prey PREY: armed for its layer, not a plane, in reach, and fast (its speed
+--HUNT_SPEED times the one of the prey) or intercept (the prey comes toward it or toward our base, and it meets it going
+--HUNT_INTERCEPT at most); false if it may not; and the distance squared
+function MilitaryTM:mayHunt(behaviour, layer, PREY)
 	local UNIT = behaviour.UNIT
 	if UNIT.mtype == "air" or (UNIT.THREAT[layer] or 0) <= 0 or behaviour.wounded then
 		return false
@@ -112,12 +145,32 @@ function MilitaryTM:mayHunt(behaviour, layer, speed, x, z)
 	if not hx then
 		return false
 	end
+	local x, z = PREY.x, PREY.z
 	local distance = self:distanceSquared(hx, hz, x, z)
-	if distance > HUNT_REACH * HUNT_REACH then
+	if distance > HUNT_REACH * HUNT_REACH or not self.ai.mapgm:Reachable(UNIT.mtype, hx, hz, x, z) then
 		return false
 	end
-	local fast = (UNIT.speed or 0) >= HUNT_SPEED * speed or distance <= HUNT_INTERCEPT * HUNT_INTERCEPT
-	return fast and self.ai.mapgm:Reachable(UNIT.mtype, hx, hz, x, z), distance
+	local speed = UNIT.speed or 0
+	if speed >= HUNT_SPEED * PREY.speed then
+		return "fast", distance
+	end
+	local toward = (hx - x) * PREY.vx + (hz - z) * PREY.vz > 0
+	if not (toward or PREY.toBase) then
+		return false
+	end
+	local road = interceptRoad(hx, hz, speed, PREY)
+	return road ~= nil and road <= HUNT_INTERCEPT and "intercept", distance
+end
+
+--the prey in PREY: where it is, its velocity, its speed (of its unit, else the one measured), toward our base or not
+function MilitaryTM:lookPrey(unitID, UNIT, x, z)
+	local PREY = self.PREY
+	local vx, _, vz = spGetUnitVelocity(unitID)
+	PREY.x, PREY.z, PREY.vx, PREY.vz = x, z, (vx or 0) * FRAMES, (vz or 0) * FRAMES
+	PREY.speed = UNIT and UNIT.speed or mathSqrt(PREY.vx * PREY.vx + PREY.vz * PREY.vz)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	PREY.toBase = baseX ~= nil and (baseX - x) * PREY.vx + (baseZ - z) * PREY.vz > 0
+	return PREY
 end
 
 --the garrisons (not engaged) give their units closest to the prey that may hunt it, HUNTERS at most and until their
@@ -127,18 +180,19 @@ function MilitaryTM:startHunt(unitID, frame)
 	if not x or (UNIT and (UNIT.mtype == "air" or UNIT.category == "object")) then
 		return false
 	end
-	local layer, speed = self:preyLayer(UNIT, x, z), UNIT and UNIT.speed or 0
+	local layer, PREY = self:preyLayer(UNIT, x, z), self:lookPrey(unitID, UNIT, x, z)
 	local metal = UNIT and UNIT.metalCost or self.ai.enemyam:UnknownMetal()
+	local reachable = "" ---@type string how its hunters reach it: fast, intercept, or both
 	local HUNT = nil ---@type table?
 	local DEFENSE = MilitaryTM.MISSIONS.defense
 	while not HUNT or #HUNT.HUNTERS < HUNTERS and HUNT.metal < metal do
-		local best, closest = nil, math.huge ---@type table?, number
+		local best, closest, how = nil, math.huge, "" ---@type table?, number, string
 		for _, SQUAD in ipairs(self.SQUADS) do
 			if SQUAD.MISSION == DEFENSE and SQUAD.GOAL.hold and SQUAD.arrived and not SQUAD.engaged then
 				for _, behaviour in ipairs(SQUAD.MEMBERS) do
-					local may, distance = self:mayHunt(behaviour, layer, speed, x, z)
+					local may, distance = self:mayHunt(behaviour, layer, PREY)
 					if may and distance < closest then
-						best, closest = behaviour, distance
+						best, closest, how = behaviour, distance, may
 					end
 				end
 			end
@@ -148,10 +202,12 @@ function MilitaryTM:startHunt(unitID, frame)
 		end
 		HUNT = HUNT or self:newHunt(unitID, frame, metal)
 		self:addHunter(HUNT, best)
+		reachable = (reachable == "" or reachable == how) and how or "both"
 	end
 	if not HUNT then
 		return false
 	end
+	HUNT.reachable = reachable
 	self:huntOrders(HUNT, seen, x, z, frame)
 	return true
 end
@@ -165,6 +221,7 @@ function MilitaryTM:newHunt(unitID, frame, metal)
 		preyMetal = metal,
 		HUNTERS = {},
 		hunters = 0, --how many it had
+		reachable = "", --how its hunters reach the prey: fast, intercept, both
 		lastOrder = -1000,
 		lastX = 0,
 		lastZ = 0,
@@ -245,7 +302,7 @@ function MilitaryTM:endHunt(HUNT, how, frame)
 	end
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"prey=%d why=%s metal=%d hunters=%d left=%d metal_hunters=%d frames=%d how=%s",
+			"prey=%d why=%s metal=%d hunters=%d left=%d metal_hunters=%d frames=%d reachable=%s how=%s",
 			HUNT.prey,
 			HUNT.why,
 			HUNT.preyMetal,
@@ -253,6 +310,7 @@ function MilitaryTM:endHunt(HUNT, how, frame)
 			left,
 			HUNT.metal,
 			frame - HUNT.frame,
+			HUNT.reachable,
 			how
 		)
 		DebugGM.BB(frame, self.teamId, "hunt", text)

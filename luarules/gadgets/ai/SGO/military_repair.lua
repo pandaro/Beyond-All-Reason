@@ -1,7 +1,9 @@
---the wounded of MilitaryTM (micro of level 1): a unit hit under RETREAT_HEALTH leaves its squad (or the squad it
---follows) only if a nano turret of ours is within REPAIR_REACH of where it is; else it stays in the squad, and goes with
---it when it retreats (not to a nano turret far away). At every retreat and at its retreat point, the units of the squad
---under RETREAT_HEALTH with a nano turret within REPAIR_REACH leave it (WoundedRetreat). It goes, as MOVE with a timeout, near the closest nano
+--the wounded of MilitaryTM (micro of level 1): a unit hit under RETREAT_HEALTH never leaves its squad alone (T78: 40%
+--of the metal of the army died as wounded out of their squad); it goes to be repaired only with its squad: when the
+--squad retreats, and at its retreat point (WoundedRetreat), if a nano turret of ours is within REPAIR_REACH of the unit;
+--and when the squad stands still at its anchor (a garrison there, not engaged, or a squad that forms there) with a nano
+--turret within REPAIR_REACH of the anchor (WoundedAtAnchor). The supports that follow the squad go with it the same
+--way. It goes, as MOVE with a timeout, near the closest nano
 --turret of ours, which repairs it on its patrol (NanosB); with none, to the rally point of its network. A wounded
 --unit that dies on its way is counted (woundedDead, a line wounded_dead in the black box), and as lost on the trip it
 --left. The short list of the wounded is looked at every turn: over
@@ -55,8 +57,8 @@ end
 -- the wounded
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown;
---the damage): the squad counts it (military_engage.lua) and is in contact; under RETREAT_HEALTH the unit goes to be
---repaired if a nano turret of ours is within REPAIR_REACH of it
+--the damage): the squad counts it (military_engage.lua) and is in contact. The unit stays in its squad, whatever its
+--health: it goes to be repaired with the squad (WoundedRetreat, WoundedAtAnchor)
 function MilitaryTM:Damaged(behaviour, attacker, damage)
 	self:hitBy(behaviour, attacker)
 	local SQUAD = behaviour.squad
@@ -65,15 +67,14 @@ function MilitaryTM:Damaged(behaviour, attacker, damage)
 		self:Hurt(SQUAD, damage or 0, frame)
 		self:Contact(SQUAD, frame)
 	end
-	if behaviour.wounded or not (SQUAD or behaviour.support) or not self:hurt(behaviour) then
-		return
-	end
-	if self:nanoWithin(behaviour, REPAIR_REACH) then
-		self:wound(behaviour)
-	end
+	behaviour.unrepaired = false --back unrepaired, it may go again once hit again
 end
 
-function MilitaryTM:hurt(behaviour) --its health under RETREAT_HEALTH: the health then, false if not
+--its health under RETREAT_HEALTH: the health then, false if not (and for a unit back unrepaired, not hit since)
+function MilitaryTM:hurt(behaviour)
+	if behaviour.unrepaired then
+		return false
+	end
 	local health, maxHealth = spGetUnitHealth(behaviour.id)
 	return health ~= nil and health < RETREAT_HEALTH * maxHealth and health
 end
@@ -103,8 +104,8 @@ function MilitaryTM:wound(behaviour)
 	self:toRepair(behaviour)
 end
 
---the squad retreats, or is at its retreat point: its units under RETREAT_HEALTH with a nano turret of ours within
---REPAIR_REACH go to be repaired; the others go with it (the squad can be gone after this)
+--the squad retreats, or is at its retreat point: its units, and the supports that follow it, under RETREAT_HEALTH with
+--a nano turret of ours within REPAIR_REACH go to be repaired; the others go with it (the squad can be gone after this)
 function MilitaryTM:WoundedRetreat(SQUAD)
 	local MEMBERS = SQUAD.MEMBERS
 	for n = #MEMBERS, 1, -1 do
@@ -113,6 +114,62 @@ function MilitaryTM:WoundedRetreat(SQUAD)
 			self:wound(behaviour)
 		end
 	end
+	self:woundSupports(SQUAD, nil, nil)
+end
+
+--the supports that follow the squad, under RETREAT_HEALTH, with a nano turret of ours within REPAIR_REACH of them (of
+--x, z if given)
+function MilitaryTM:woundSupports(SQUAD, x, z)
+	local SUPPORTS = self.SUPPORTS
+	for n = #SUPPORTS, 1, -1 do
+		local support = SUPPORTS[n]
+		if support.attached == SQUAD and not support.wounded and self:hurt(support) then
+			if x and self:nanoNear(x, z) or not x and self:nanoWithin(support, REPAIR_REACH) then
+				self:wound(support)
+			end
+		end
+	end
+end
+
+function MilitaryTM:nanoNear(x, z) --a nano turret of ours within REPAIR_REACH of x, z
+	local nano = self:closestNano(x, z)
+	return nano ~= nil and self:distanceSquared(x, z, nano.x, nano.z) <= REPAIR_REACH * REPAIR_REACH
+end
+
+--where the squad stands still: the anchor of a garrison that has arrived (not engaged, not chasing, not standing for a
+--blob), or the place where it forms once there; nil if it does not stand still
+function MilitaryTM:standsAt(SQUAD)
+	if SQUAD.state == "forming" then
+		local x, z = SQUAD.rallyX, SQUAD.rallyZ
+		if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
+			return x, z
+		end
+		return nil, nil
+	end
+	local GOAL = SQUAD.GOAL
+	local still = SQUAD.state == "active" and GOAL.hold and SQUAD.arrived and not SQUAD.engaged
+	if still and not SQUAD.chase and not SQUAD.interpose then
+		return GOAL.x, GOAL.z
+	end
+	return nil, nil
+end
+
+--the squad stands still at its anchor (standsAt) with a nano turret of ours within REPAIR_REACH of it: its units and
+--supports under RETREAT_HEALTH go to be repaired; true if the squad is gone after this
+function MilitaryTM:WoundedAtAnchor(SQUAD)
+	local x, z = self:standsAt(SQUAD)
+	if not x or #self.NANOS == 0 or not self:nanoNear(x, z) then
+		return false
+	end
+	local MEMBERS = SQUAD.MEMBERS
+	for n = #MEMBERS, 1, -1 do
+		local behaviour = MEMBERS[n]
+		if behaviour and self:hurt(behaviour) then
+			self:wound(behaviour)
+		end
+	end
+	self:woundSupports(SQUAD, x, z)
+	return SQUAD.gone
 end
 
 --a wounded unit is dead: counted, its line, and lost on the trip it left if that trip goes on
@@ -214,6 +271,7 @@ function MilitaryTM:healed(behaviour, repaired)
 	else
 		self.counts.unrepaired = self.counts.unrepaired + 1
 	end
+	behaviour.unrepaired = not repaired
 	if not behaviour.support then
 		self:toSquad(behaviour, false)
 	end

@@ -4,11 +4,14 @@
 --or when it retreats. Engaged, it gets no new order while its target stays within REACHED of the goal, and follows it
 --with one FIGHT once it goes farther. At every turn of an engaged squad the fight is estimated (Estimate): the squad
 --and our turrets within ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS, times the courage, with the square
---law of Lanchester; it stays while the estimate is EXIT or more, and for MIN_ENGAGE at least, else it retreats. It does
+--law of Lanchester, and the mobile blobs that come toward it and are within ENGAGE_RADIUS in ARRIVE_FRAMES (arriving:
+--the retreat is decided before they are there); it stays while the estimate is EXIT or more, and for MIN_ENGAGE at
+--least, else it retreats. It does
 --not retreat in the zone of the base or under our turrets ("back to the wall"), nor with the metal in overflow and an
 --army over BANZAI_ARMY times the one of an enemy team ("banzai"). On the way, it retreats only if the estimate at its
---target is under EXIT. Where to (RetreatPoint): a turret of ours out of reach of the enemies of the fight, else back
---along its road until the estimate is ENTER, else a squad of ours near (it joins it), else the rally point. The
+--target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours, an anchor under our turrets
+--and a squad of ours near (it joins it), else back along its road until the estimate is ENTER, else the rally point.
+--The units of value (long range) do not go first: one order a turn for the whole squad, and they are the slowest. The
 --attack needs the force with which the estimate is ENTER (NeedAt). A mission says how its squads engage (ENGAGE).
 --Engaged, a squad that nothing known hurts but takes damage has an attacker not seen: the force of the enemy is
 --measured from the damage it took in the last HURT_FRAMES (EstimateEngaged), instead of huge
@@ -27,10 +30,12 @@ local COURAGE_CROWD = 40 --@tune 20 80
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
 local HURT_FRAMES = 150 --@tune 60 300 frames of the windows of the damage taken that measure an attacker not seen
+local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward an engaged squad is in its fight
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
+local MOBILE_KINDS = { G = true, A = true, S = true } ---@type table<string, boolean>
 --the layer of the health of a dot of the radar, by the kind of its blob
 local GUESS_LAYER = { STATIC = "G", G = "G", A = "A", S = "S" } ---@type table<string, string>
 
@@ -74,6 +79,7 @@ function MilitaryTM:newFight()
 		turrets = 0, --how many turrets of ours are in it
 		blobs = 0, --how many blobs of the enemy
 		known = 0, --how many of them with units seen
+		arriving = 0, --how many of them out of the fight, arriving
 	}
 	self.FIGHT = FIGHT
 	return FIGHT
@@ -140,14 +146,34 @@ function MilitaryTM:inFight(BLOB, x, z)
 	return self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
 end
 
---the blobs of the enemy in the fight at x, z, and TARGET wherever it is: what they know (the health of the ones that
---shoot: the others do not fight back), and their dots of the radar as units as good for their metal as the squad (dps
---on its layer, health)
-function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer)
+--the mobile blob comes toward x, z and is within ENGAGE_RADIUS of it (its radius too) in ARRIVE_FRAMES, at its velocity
+function MilitaryTM:arriving(BLOB, x, z)
+	local VELOCITY = BLOB.VELOCITY
+	local vx, vz = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0
+	local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
+	local toward, speed2 = dx * vx + dz * vz, vx * vx + vz * vz
+	if toward >= 0 or speed2 <= 0 then
+		return false
+	end
+	local t = math.min(-toward / speed2, ARRIVE_FRAMES / 30) ---@type number the closest it gets, in seconds
+	local reach = self.ENGAGE_RADIUS + BLOB.radius
+	dx, dz = dx + vx * t, dz + vz * t
+	return dx * dx + dz * dz <= reach * reach
+end
+
+--the blobs of the enemy in the fight at x, z, and TARGET wherever it is, and the mobile ones arriving if arrivals:
+--what they know (the health of the ones that shoot: the others do not fight back), and their dots of the radar as
+--units as good for their metal as the squad (dps on its layer, health)
+function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer, arrivals)
 	local DPS, HP, blobsam = FIGHT.ENEMY_DPS, FIGHT.ENEMY_HP, self.ai.blobsam
 	for _, kind in ipairs(KINDS) do
+		local mobile = arrivals and MOBILE_KINDS[kind]
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if BLOB == TARGET or self:inFight(BLOB, x, z) then
+			local near = BLOB == TARGET or self:inFight(BLOB, x, z)
+			if not near and mobile and self:arriving(BLOB, x, z) then
+				near, FIGHT.arriving = true, FIGHT.arriving + 1
+			end
+			if near then
 				FIGHT.blobs = FIGHT.blobs + 1
 				local KNOWN = BLOB.KNOWN
 				FIGHT.known = FIGHT.known + (KNOWN.count > 0 and 1 or 0)
@@ -166,10 +192,10 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer)
 end
 
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is): the squad and our turrets within
---ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS, the force of the enemy times the courage. Its estimate
---is the ratio of the forces (Toolbox.Lanchester), huge if nothing there hurts us. In self.FIGHT, used again: read it
---before the next one
-function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
+--ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS (and the mobile ones arriving, if arrivals), the force of
+--the enemy times the courage. Its estimate is the ratio of the forces (Toolbox.Lanchester), huge if nothing there
+--hurts us. In self.FIGHT, used again: read it before the next one
+function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals)
 	local FIGHT = self.FIGHT or self:newFight()
 	zero(FIGHT.SQUAD_DPS)
 	zero(FIGHT.SQUAD_HP)
@@ -177,14 +203,14 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	zero(FIGHT.OUR_HP)
 	zero(FIGHT.ENEMY_DPS)
 	zero(FIGHT.ENEMY_HP)
-	FIGHT.turrets, FIGHT.blobs, FIGHT.known = 0, 0, 0
+	FIGHT.turrets, FIGHT.blobs, FIGHT.known, FIGHT.arriving = 0, 0, 0, 0
 	self:addSquad(FIGHT, SQUAD, x, z)
 	local layer = self:layerAt(SQUAD, x, z)
 	local force = SQUAD.force > 0 and SQUAD.force or 1
 	--the squad on itself, by its metal: what a dot of the radar is worth
 	local selfDps, squadHp = dpsOn(FIGHT.SQUAD_DPS, FIGHT.SQUAD_HP)
 	FIGHT.selfDps, FIGHT.unseen = selfDps, false
-	self:addEnemies(FIGHT, x, z, TARGET, selfDps / force, squadHp / force, layer)
+	self:addEnemies(FIGHT, x, z, TARGET, selfDps / force, squadHp / force, layer, arrivals)
 	self:addTurrets(FIGHT, x, z)
 	local OUR_DPS, OUR_HP = FIGHT.OUR_DPS, FIGHT.OUR_HP
 	for n = 1, #LAYERS do
@@ -205,10 +231,10 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	return FIGHT.estimate
 end
 
---the metal that a squad like this one needs to estimate ENTER in the fight just estimated (self.FIGHT): the force of
---the squad grows with the square of its metal, the turrets stay; 0 if the turrets are enough, huge if the squad hurts
---nothing there
-function MilitaryTM:NeedOfFight(SQUAD)
+--the metal that a squad like this one needs to estimate ratio (ENTER if nil) in the fight just estimated (self.FIGHT):
+--the force of the squad grows with the square of its metal, the turrets stay; 0 if the turrets are enough, huge if the
+--squad hurts nothing there
+function MilitaryTM:NeedOfFight(SQUAD, ratio)
 	local FIGHT = self.FIGHT or self:newFight()
 	local enemy = FIGHT.enemyDps * FIGHT.courage * FIGHT.enemyHp
 	if enemy <= 0 then
@@ -220,8 +246,8 @@ function MilitaryTM:NeedOfFight(SQUAD)
 		return math.huge
 	end
 	local turretDps, turretHp = FIGHT.ourDps - FIGHT.squadDps, FIGHT.ourHp - FIGHT.squadHp
-	--(dps m + turretDps)(hp m + turretHp) = ENTER enemy, for the metal m
-	local a, b, c = dps * hp, dps * turretHp + hp * turretDps, turretDps * turretHp - ENTER * enemy
+	--(dps m + turretDps)(hp m + turretHp) = ratio enemy, for the metal m
+	local a, b, c = dps * hp, dps * turretHp + hp * turretDps, turretDps * turretHp - (ratio or ENTER) * enemy
 	if c >= 0 then
 		return 0
 	end
@@ -334,11 +360,12 @@ function MilitaryTM:HurtDps(SQUAD, frame)
 	return (SQUAD.hurtLast + SQUAD.hurtNow) * 30 / (frame - SQUAD.hurtStart + HURT_FRAMES)
 end
 
---the fight of an engaged squad at its middle (Estimate). If nothing known hurts it but it takes damage, the attacker
+--the fight of an engaged squad at its middle (Estimate), the blobs arriving too. If nothing known hurts it but it takes
+--damage, the attacker
 --is not seen: its damage a second is the one the squad took (HurtDps), its health the one of the squad for that damage
 --(as good as the squad), and the estimate the square law of the two, the courage too
 function MilitaryTM:EstimateEngaged(SQUAD, frame)
-	local estimate = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD))
+	local estimate = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD), true)
 	local FIGHT = self.FIGHT or self:newFight()
 	if estimate < math.huge or FIGHT.selfDps <= 0 then
 		return estimate
@@ -367,6 +394,10 @@ function MilitaryTM:atWall(SQUAD, x, z)
 	if self.baseZone > 0 and self.ai.zonesgm:ZoneAt(x, z) == self.baseZone then
 		return true
 	end
+	return self:UnderTurrets(SQUAD, x, z)
+end
+
+function MilitaryTM:UnderTurrets(SQUAD, x, z) --our turrets cover x, z in the layer of the squad there (CoverAM)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	return i ~= nil and self.ai.coveram.COVER[self:layerAt(SQUAD, x, z)]:Get(i) > 0
 end
@@ -445,29 +476,41 @@ function MilitaryTM:safeAt(SQUAD, x, z)
 	return self:outOfReach(SQUAD, x, z) and self:Estimate(SQUAD, x, z, nil) >= ENTER
 end
 
---where a squad retreats, in order: the closest turret of ours, nearer than the rally point, that it reaches and that
---is safe; back along its road to the rally point, the first turn of the path that is safe; the closest squad of ours
---of its network within RETREAT_JOIN that is safe (it joins it there); the rally point. x, z, the kind (turret, road,
---squad, rally), and the squad to join
+--where a squad retreats: the closest safe place (safeAt) that it reaches, of a turret of ours and an anchor under our
+--turrets (UnderTurrets) nearer than the rally point, and a squad of ours of its network within RETREAT_JOIN (it joins
+--it there); else back along its road to the rally point, the first turn of the path that is safe; else the rally point.
+--x, z, the kind (turret, anchor, squad, road, rally), and the squad to join
 function MilitaryTM:RetreatPoint(SQUAD)
 	local x, z = SQUAD.centreX, SQUAD.centreZ
-	local RALLY, mapgm, mtype = self.RALLY[SQUAD.mtype], self.ai.mapgm, SQUAD.mtype
+	local RALLY, mtype = self.RALLY[SQUAD.mtype], SQUAD.mtype
 	local rallyX, rallyZ = RALLY and RALLY.x or SQUAD.rallyX, RALLY and RALLY.z or SQUAD.rallyZ
+	local BEST = self.RETREAT_BEST ---@type table
 	local rally = self:distanceSquared(x, z, rallyX, rallyZ)
-	local bestX, bestZ, closest = nil, nil, rally ---@type number?, number?, number
+	BEST.x, BEST.z, BEST.kind, BEST.JOIN, BEST.distance = nil, nil, "", nil, math.huge
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
 		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
-		if turretX then
-			local distance = self:distanceSquared(x, z, turretX, turretZ)
-			if distance < closest and mapgm:Reachable(mtype, x, z, turretX, turretZ) then
-				if self:safeAt(SQUAD, turretX, turretZ) then
-					bestX, bestZ, closest = turretX, turretZ, distance
-				end
+		if turretX and self:distanceSquared(x, z, turretX, turretZ) < rally then
+			self:retreatCandidate(SQUAD, turretX, turretZ, "turret", nil)
+		end
+	end
+	for k = 1, self:Anchors() do
+		local ANCHOR = self.ANCHORS[k] --[[@as table]]
+		local nearer = self:distanceSquared(x, z, ANCHOR.x, ANCHOR.z) < rally
+		if nearer and self:UnderTurrets(SQUAD, ANCHOR.x, ANCHOR.z) then
+			self:retreatCandidate(SQUAD, ANCHOR.x, ANCHOR.z, "anchor", nil)
+		end
+	end
+	local near = RETREAT_JOIN * RETREAT_JOIN
+	for _, OTHER in ipairs(self.SQUADS) do
+		if OTHER ~= SQUAD and OTHER.mtype == mtype and OTHER.state ~= "retreating" and #OTHER.MEMBERS > 0 then
+			if self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ) < near then
+				self:retreatCandidate(SQUAD, OTHER.centreX, OTHER.centreZ, "squad", OTHER)
 			end
 		end
 	end
-	if bestX then
-		return bestX, bestZ, "turret", nil
+	local kind = BEST.kind ---@type string set by retreatCandidate
+	if kind ~= "" then
+		return BEST.x, BEST.z, kind, BEST.JOIN
 	end
 	local PATH = self.PATH
 	local count = self.ai.pathgm:Path(mtype, self.ai.allyId, x, z, rallyX, rallyZ, PATH)
@@ -477,19 +520,20 @@ function MilitaryTM:RetreatPoint(SQUAD)
 			return pointX, pointZ, "road", nil
 		end
 	end
-	local JOIN, near = nil, RETREAT_JOIN * RETREAT_JOIN ---@type table?, number
-	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= SQUAD and OTHER.mtype == mtype and OTHER.state ~= "retreating" and #OTHER.MEMBERS > 0 then
-			local distance = self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
-			if distance < near and self:safeAt(SQUAD, OTHER.centreX, OTHER.centreZ) then
-				JOIN, near = OTHER, distance
-			end
-		end
-	end
-	if JOIN then
-		return JOIN.centreX, JOIN.centreZ, "squad", JOIN
-	end
 	return rallyX, rallyZ, "rally", nil
+end
+
+--the place x, z is the retreat point (RETREAT_BEST) if it is closer to the squad than the best so far, it reaches it
+--and it is safe there
+function MilitaryTM:retreatCandidate(SQUAD, x, z, kind, JOIN)
+	local BEST = self.RETREAT_BEST
+	local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)
+	if distance >= BEST.distance or not self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z) then
+		return
+	end
+	if self:safeAt(SQUAD, x, z) then
+		BEST.x, BEST.z, BEST.kind, BEST.JOIN, BEST.distance = x, z, kind, JOIN, distance
+	end
 end
 
 --MOVE to its retreat point (RetreatPoint)

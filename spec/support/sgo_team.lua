@@ -391,6 +391,14 @@ local function newSpring(world)
 			local unit = world.units[unitID]
 			return unit and world.ids[unit.name]
 		end,
+		-- elmos a frame: world.units[id].vx, vz (0 if not set)
+		GetUnitVelocity = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				local vx, vz = unit.vx or 0, unit.vz or 0
+				return vx, 0, vz, math.sqrt(vx * vx + vz * vz)
+			end
+		end,
 		-- nil for a unit that is not there, true while it dies (world.units[id].dying), else false
 		GetUnitIsDead = function(unitID)
 			local unit = world.units[unitID]

@@ -60,8 +60,14 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
 end
 
-function MISSION.Need(tm, _, GOAL) --the threat of the anchor, at least the one of a raider of the enemy
-	return tm:anchorNeed(GOAL, tm.ai.statictm:groundLeast())
+--of an anchor its threat, at least the one of a raider of the enemy (anchorNeed); of a point what the estimate there
+--needs (pointNeed)
+function MISSION.Need(tm, SQUAD, GOAL)
+	local least = tm.ai.statictm:groundLeast()
+	if GOAL.hold then
+		return tm:anchorNeed(GOAL, least)
+	end
+	return tm:pointNeed(SQUAD, GOAL, least)
 end
 
 function MISSION.Choose(tm, SQUAD, x, z, GOAL) --the point to defend, else an anchor that needs a garrison
@@ -197,14 +203,19 @@ function MilitaryTM:garrisonOf(mtype, x, z, EXCEPT)
 end
 
 --of the anchors that the squad reaches whose garrison has less than their need (anchorNeed), the one that lacks the
---most; of two that lack as much, the closest. In GOAL
+--most; of two that lack as much, the closest. After a point that the squad does not hold (outmatched), only the anchors
+--under our turrets, or the base without one (sheltered). In GOAL
 function MilitaryTM:chooseAnchor(SQUAD, x, z, GOAL)
 	local least, mapgm = self.ai.statictm:groundLeast(), self.ai.mapgm
 	local best, most, closest = nil, 0, math.huge ---@type table?, number, number
+	local covered = self.outmatched and self:coveredAnchors(SQUAD)
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
 		local distance = self:distanceSquared(x, z, ANCHOR.x, ANCHOR.z)
 		local lack = self:anchorNeed(ANCHOR, least) - self:garrison(SQUAD, ANCHOR.x, ANCHOR.z)
+		if covered and not self:sheltered(SQUAD, ANCHOR, covered) then
+			lack = 0
+		end
 		if lack > most or lack > 0 and lack == most and distance < closest then
 			if mapgm:Reachable(SQUAD.mtype, x, z, ANCHOR.x, ANCHOR.z) then
 				best, most, closest = ANCHOR, lack, distance
@@ -217,6 +228,24 @@ function MilitaryTM:chooseAnchor(SQUAD, x, z, GOAL)
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold, GOAL.anchor = best.x, best.z, 0, false, true, best.kind
 	GOAL.threat, GOAL.road = best.threat, 0
 	return true
+end
+
+--how many anchors our turrets cover (UnderTurrets)
+function MilitaryTM:coveredAnchors(SQUAD)
+	local count = 0
+	for k = 1, self:Anchors() do
+		local ANCHOR = self.ANCHORS[k] --[[@as table]]
+		count = count + (self:UnderTurrets(SQUAD, ANCHOR.x, ANCHOR.z) and 1 or 0)
+	end
+	return count
+end
+
+--an anchor where a squad that holds no point goes (outmatched): one under our turrets; with none (covered 0), the base
+function MilitaryTM:sheltered(SQUAD, ANCHOR, covered)
+	if covered > 0 then
+		return self:UnderTurrets(SQUAD, ANCHOR.x, ANCHOR.z)
+	end
+	return ANCHOR.kind == "base"
 end
 
 -- the garrisons fight what comes near their anchor
@@ -277,18 +306,23 @@ function MilitaryTM:endChase(SQUAD) --FIGHT back to the anchor
 end
 
 --the point of ours (territory ours or contested) with the most threat, if it is at or over the threshold (DefendThreat)
---and over 0, that the squad reaches and does not have to leave at once: under what makes it retreat both the threat of
---the point and what the squad risks there (the point counts it for a builder, in the layer of the builder). In GOAL
+--and over 0, that the squad reaches and holds (holds): its estimate there (Estimate: our turrets near, the courage) EXIT
+--or more, or our turrets cover it (back to the wall, T75). A point over the threshold that the squad does not hold
+--makes the anchors of this choice the ones under our turrets (outmatched, chooseAnchor). In GOAL
 function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
-	local mapgm, mtype = self.ai.mapgm, SQUAD.mtype
-	local limit = MilitaryTM.RETREAT_RATIO * SQUAD.force
+	local mapgm, mtype = self.ai.mapgm, SQUAD.mtype ---@type table, string
 	local best, bestThreat, threshold = nil, 0, self:DefendThreat() ---@type table?, number, number
+	self.outmatched = false
 	for _, POINT in ipairs(self.ai.controlam:Points()) do
 		local mine = POINT.territory == "ours" or POINT.territory == "contested"
-		if mine and POINT.threat > bestThreat and POINT.threat >= threshold and POINT.threat < limit then
-			local risk = self:threatAt(SQUAD, POINT.POS.x, POINT.POS.z)
-			if risk <= limit and mapgm:Reachable(mtype, x, z, POINT.POS.x, POINT.POS.z) then
-				best, bestThreat = POINT, POINT.threat
+		if mine and POINT.threat > bestThreat and POINT.threat >= threshold then
+			local pointX, pointZ = POINT.POS.x, POINT.POS.z
+			if mapgm:Reachable(mtype, x, z, pointX, pointZ) then
+				if self:holds(SQUAD, pointX, pointZ) then
+					best, bestThreat = POINT, POINT.threat
+				else
+					self.outmatched = true
+				end
 			end
 		end
 	end
@@ -298,4 +332,38 @@ function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold = best.POS.x, best.POS.z, 0, best, false
 	GOAL.threat, GOAL.road = best.threat, 0
 	return true
+end
+
+--the squad holds x, z: our turrets cover it (the wall), or its estimate there is EXIT or more, with the squads of its
+--network that defend it already (the force of the square law grows with the square of the metal)
+function MilitaryTM:holds(SQUAD, x, z)
+	if self:UnderTurrets(SQUAD, x, z) then
+		return true
+	end
+	local force = SQUAD.force > 0 and SQUAD.force or 1
+	local together = (force + self:defendersAt(SQUAD, x, z)) / force
+	return self:Estimate(SQUAD, x, z, nil) * together * together >= MilitaryTM.EXIT
+end
+
+--the force of the squads of the network of the squad that defend the point x, z, but the squad
+function MilitaryTM:defendersAt(SQUAD, x, z)
+	local DEFENSE, near, force = MilitaryTM.MISSIONS.defense, MilitaryTM.REACHED * MilitaryTM.REACHED, 0
+	for _, OTHER in ipairs(self.SQUADS) do
+		if OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == DEFENSE and not OTHER.GOAL.hold then
+			if self:distanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
+				force = force + OTHER.force
+			end
+		end
+	end
+	return force
+end
+
+--the need of a point to defend: what the estimate there needs to be EXIT (NeedOfFight), at least least (a raider of
+--the enemy); under our turrets only least (the wall)
+function MilitaryTM:pointNeed(SQUAD, GOAL, least)
+	if self:UnderTurrets(SQUAD, GOAL.x, GOAL.z) then
+		return least
+	end
+	self:Estimate(SQUAD, GOAL.x, GOAL.z, nil)
+	return math.max(self:NeedOfFight(SQUAD, MilitaryTM.EXIT), least)
 end
