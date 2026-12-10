@@ -5,7 +5,7 @@ Uso: .ai-notes/tools/blackbox.py <infolog> [<infolog> ...]
 
 Le righe le scrive SGO con DebugGM.BLACKBOX = true (luarules/gadgets/ai/SGO/debug_gm.lua):
 "[SGO bb] <frame> <team> <tipo> chiave=valore ...", tipi hit, lost, kill, intruder, response, tower, mission,
-military, engage, wounded_dead, fallen, anchor, interpose, hunt, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER" di engine_game_gadget.lua, se c'è; senza, la
+military, engage, wounded_dead, fallen, anchor, interpose, hunt, raid, team. L'esito viene dalla riga "[SHARD-GAME] GAME OVER" di engine_game_gadget.lua, se c'è; senza, la
 partita è "aperta" e conta quanti team sono vivi per parte (dead= delle righe team).
 
 Per ogni team SGO: minuto della prima torre; mex, energia e costruttori persi entro il minuto 10 (e dove: base,
@@ -18,7 +18,8 @@ vicino; quelli sotto 0,8 e quelli con un attaccante non visto (unseen). Strade c
 (avoided, waited delle righe mission). Ultima riga: la partita intera. In fondo, per tutte le partite, la diagnosi
 di T77: gli ingaggi sotto 0,8 per missione, stato della squadra, unità, distanza dalla base e chi ha iniziato, e le
 unità dell'esercito morte (righe fallen) per stato, unità, missione, ingaggio e distanza. Per ogni partita le ancore
-nuove per tipo, le interposizioni e le cacce con i loro esiti (righe anchor, interpose, hunt).
+nuove per tipo, le interposizioni e le cacce con i loro esiti (righe anchor, interpose, hunt); i raid per modo di
+movimento, da soli o con un ordine, e le scorte (righe raid, T78), i mex nemici uccisi e il metallo morto fuori ingaggio.
 """
 
 import re
@@ -369,6 +370,71 @@ def defense_steps(*games):
     return out
 
 
+def raid_steps(*games):
+    """T78: the raids (lines raid) by way of moving, alone or with an order of StrategyAM, and the escorts (mode guard):
+    how many, arrived, frames per 1000 elmos, raiders lost on the way, metal killed near them and of it the enemy eco,
+    killed/lost (the metal lost: raiders lost times the metal of one, force/units), how they ended, leader-escort
+    distance; the enemy mex killed; the army metal dead out of an engagement, by state"""
+    groups = defaultdict(list)
+    mex = 0
+    for game in games:
+        for team in game.sgo:
+            for _, d in game.rows(team, "raid"):
+                mode = d.get("mode", "?")
+                groups[mode].append(d)
+                if mode != "guard":
+                    groups["con ordine" if d.get("order", "-") != "-" else "da soli"].append(d)
+            mex += sum(d.get("class") == "mex" for _, d in game.rows(team, "kill"))
+    out = []
+    if groups:
+        out.append(
+            "| raid | quanti | arrivati (%) | frame per 1000 elmo, mediana | raider persi | ucciso (eco) | ucciso/perso"
+            " | capo-scorta | come finiti |"
+        )
+        out.append("|---|---|---|---|---|---|---|---|---|")
+        order = ["fight", "steps", "escort", "route", "da soli", "con ordine", "guard"]
+        for name in sorted(groups, key=lambda n: order.index(n) if n in order else 99):
+            part = groups[name]
+            arrived = [d for d in part if d.get("arrived") == "yes"]
+            pace = [num(d.get("frames_per_1000")) for d in arrived if num(d.get("frames_per_1000"), -1) >= 0]
+            lost = sum(num(d.get("lost")) for d in part)
+            lost_metal = sum(num(d.get("lost")) * num(d.get("force")) / max(num(d.get("units"), 1), 1) for d in part)
+            killed = sum(num(d.get("killed")) for d in part)
+            eco = sum(num(d.get("eco")) for d in part)
+            spread = [num(d.get("spread")) for d in part if num(d.get("spread"), -1) >= 0]
+            ends = Counter(d.get("how", "?") for d in part)
+            out.append(
+                "| %s | %d | %d (%.0f%%) | %s | %d | %d (%d) | %s | %s | %s |"
+                % (
+                    "scorte (guard)" if name == "guard" else name,
+                    len(part),
+                    len(arrived),
+                    100 * len(arrived) / len(part),
+                    fmt(statistics.median(pace) if pace else None, "%.0f"),
+                    lost,
+                    killed,
+                    eco,
+                    fmt(killed / lost_metal if lost_metal else None, "%.2f"),
+                    fmt(statistics.median(spread) if spread else None, "%.0f"),
+                    ", ".join("%s %d" % kv for kv in ends.most_common()),
+                )
+            )
+        out.append("")
+    out.append("Mex nemici uccisi: %d" % mex)
+    fallen = [d for d in fallen_of(*games) if d.get("engaged") != "1"]
+    metal = sum(num(d.get("metal")) for d in fallen)
+    if fallen:
+        by = defaultdict(float)
+        for d in fallen:
+            by[d.get("place", "?")] += num(d.get("metal"))
+        out.append(
+            "Metallo dell'esercito morto fuori ingaggio: %d (%s)"
+            % (metal, ", ".join("%s %d (%.0f%%)" % (k, v, 100 * v / metal) for k, v in sorted(by.items(), key=lambda kv: -kv[1])))
+        )
+    out.append("")
+    return out
+
+
 def fallen_of(*games):
     return [data for game in games for team in game.sgo for _, data in game.rows(team, "fallen")]
 
@@ -478,6 +544,7 @@ def page(game):
 
     out += estimate_table(engagements(game))
     out += defense_steps(game)
+    out += raid_steps(game)
 
     # the counts of MilitaryTM, last line military of every team, summed
     keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "split", "attached", "aa_attack", "chases")
@@ -553,7 +620,7 @@ def main(paths):
         print(page(game))
     if len(games) > 1:
         print()
-        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games))))
+        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games)) + raid_steps(*games)))
     print()
     print("\n".join(diagnosis(engagements(*games), fallen_of(*games))))
     return 0
