@@ -333,6 +333,10 @@ describe("ShardAI targeted events", function()
 			IsMine = function()
 				return true
 			end,
+
+			IsBeingBuilt = function()
+				return false
+			end,
 		}
 	end
 

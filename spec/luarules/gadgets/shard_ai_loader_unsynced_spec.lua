@@ -19,6 +19,8 @@ local FIXTURE_PATHS = {
 	["luarules/gadgets/ai/PercAI/modules.lua"] = "spec/fixtures/shard_ai_perception/modules.lua",
 	["luarules/gadgets/ai/MultiAI/"] = "spec/fixtures/shard_ai/",
 	["luarules/gadgets/ai/MultiAI/modules.lua"] = "spec/fixtures/shard_ai_scheduled/modules.lua",
+	["luarules/gadgets/ai/GivenAI/"] = "spec/fixtures/shard_ai/",
+	["luarules/gadgets/ai/GivenAI/modules.lua"] = "spec/fixtures/shard_ai_given/modules.lua",
 }
 
 local CMD = { STOP = 0, MOVE = 10, OPT_META = 4, OPT_RIGHT = 16, OPT_SHIFT = 32, OPT_CTRL = 64, OPT_ALT = 128 }
@@ -232,6 +234,11 @@ local function loadLoader(world)
 		end,
 		GetUnitTeam = function(unitID)
 			return world.units[unitID] and world.units[unitID].team
+		end,
+		-- world.units[unitID].beingBuilt for a unit under construction
+		GetUnitIsBeingBuilt = function(unitID)
+			local unit = world.units[unitID]
+			return unit ~= nil and unit.beingBuilt == true, 1
 		end,
 		GetUnitAllyTeam = function(unitID)
 			return world.teams[world.units[unitID].team].allyId
@@ -663,6 +670,54 @@ describe("Shard AI loader unsynced side", function()
 			loader.gadget:Shutdown()
 
 			assert.equal(0, echoesWith(loader, "errors in this game"))
+		end)
+	end)
+
+	describe("with a unit given to an AI", function()
+		-- team 0 is GivenAI: speccreatedbuilt redefines UnitCreated and MyUnitBuilt, specgivenonly UnitGiven
+		local function given(beingBuilt)
+			local world = defaultWorld()
+			world.teams[0].luaAI = "GivenAI"
+			local loader = started(world)
+			world.units[300] = { team = 0, beingBuilt = beingBuilt }
+			loader.gadget:UnitTaken(300, 1, 3, 0)
+			loader.gadget:UnitGiven(300, 1, 0, 3)
+			return loader
+		end
+
+		local function calls(loader, module)
+			local list = {}
+			for _, entry in ipairs(loader.log) do
+				if entry[2] == module then
+					list[#list + 1] = entry[1]
+				end
+			end
+			return list
+		end
+
+		it("hands a finished unit UnitCreated, then UnitBuilt, as AIBase:UnitGiven calls them", function()
+			local loader = given(false)
+
+			assert.same({ "UnitCreated", "MyUnitBuilt" }, calls(loader, "speccreatedbuilt"))
+			assert.equal(300, heard(loader, "MyUnitBuilt")[1].args[1]:ID())
+		end)
+
+		it(
+			"hands UnitGiven once, with the unit, its type, the new team and the old one, to a module that redefines it",
+			function()
+				local loader = given(false)
+
+				assert.same({ "UnitGiven" }, calls(loader, "specgivenonly"))
+				local entry = heard(loader, "UnitGiven")[1]
+				assert.equal(300, entry.args[1]:ID())
+				assert.same({ 1, 0, 3 }, { entry.args[2], entry.args[3], entry.args[4] })
+			end
+		)
+
+		it("hands a unit under construction UnitCreated only", function()
+			local loader = given(true)
+
+			assert.same({ "UnitCreated" }, calls(loader, "speccreatedbuilt"))
 		end)
 	end)
 

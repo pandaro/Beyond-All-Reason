@@ -93,6 +93,9 @@ local function engineUnit(id, team, name)
 		Name = function()
 			return name or "worker"
 		end,
+		IsBeingBuilt = function()
+			return false
+		end,
 	}
 end
 
@@ -118,6 +121,20 @@ describe("Shard runtime UnitHandler", function()
 		assert.same({ 1 }, created)
 		assert.equal(worker, handler.units[1]:Internal())
 		assert.same({ "1:OwnerCreated:1", "1:UnitCreated:1", "1:OwnerBuilt" }, log)
+	end)
+
+	it("hears a finished unit given to the team as created and built, and elects its behaviour", function()
+		local worker = engineUnit(1)
+		local addBehaviours = handler.behaviourFactory.AddBehaviours
+		function handler.behaviourFactory:AddBehaviours(unit)
+			addBehaviours(self, unit)
+			unit.behaviours[1]:SetPriority(50)
+		end
+
+		handler:UnitGiven(worker, 10, OWN_TEAM, OWN_TEAM + 1)
+
+		assert.same({ "1:OwnerCreated:1", "1:UnitCreated:1", "1:OwnerBuilt" }, log)
+		assert.equal(handler.units[1].behaviours[1], handler.units[1].nextBehaviour)
 	end)
 
 	it("tells an event to the Unit concerned only", function()

@@ -265,7 +265,8 @@ else
 		RemoveFromUnitTables(unitId)
 	end
 
-	-- as the old loader did: every object hears UnitCreated for a unit that changed team
+	-- the unit changed side for every AI, so every object hears of it again: AIBase:UnitGiven calls UnitCreated and,
+	-- for a finished unit, UnitBuilt
 	function gadget:UnitGiven(unitId, unitDefId, teamId, oldTeamId)
 		if not IsHosting() then
 			return
@@ -274,7 +275,7 @@ else
 		AddToUnitTables(unitId, teamId)
 		local unit = Shard:shardify_unit(unitId)
 		if unit ~= nil then
-			DeliverToAll("UnitCreated", unit, unitDefId, teamId, oldTeamId)
+			DeliverToAll("UnitGiven", unit, unitDefId, teamId, oldTeamId)
 		end
 	end
 

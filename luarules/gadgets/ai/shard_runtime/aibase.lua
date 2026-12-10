@@ -42,9 +42,12 @@ function AIBase:EnemyUnitBuilt(engineunit) end
 
 function AIBase:NeutralUnitBuilt(engineunit) end
 
-function AIBase:UnitGiven(engineunit)
-	self:UnitCreated(engineunit)
-	self:UnitBuilt(engineunit)
+-- a unit that changed team is new to every AI: created, and built when it is finished
+function AIBase:UnitGiven(engineunit, unitDefId, teamId, oldTeamId)
+	self:UnitCreated(engineunit, unitDefId, teamId)
+	if not engineunit:IsBeingBuilt() then
+		self:UnitBuilt(engineunit, unitDefId, teamId)
+	end
 end
 
 function AIBase:UnitDead(engineunit) end
