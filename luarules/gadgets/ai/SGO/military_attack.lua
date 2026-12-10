@@ -4,12 +4,17 @@
 --the courage), the same count as in the fight, and the same along the road to it (military_route.lua); at the goal
 --the squad is engaged, and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind
 --holds the cell of the goal, or when the squad at the goal has no contact for a while. A blob that the squads of attack going there
---already have SPLIT times the need of (MilitaryTM:Full) is not chosen again. Its option and inputs are in TacticTM
+--already have SPLIT times the need of (MilitaryTM:Full) is not chosen again; one that they have less than its need of
+--needs what they lack, and the squad joins them (military_squads.lua). The team attacks at most TargetLimit targets at
+--once (the concentration of StrategyAM): at the limit a squad only joins one of them, whole. An attack taken takes the
+--garrisons near its road (military_squads.lua). Its option and inputs are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
 local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
 local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
+--the most targets of attack of a team at once, with the concentration of StrategyAM at 0 (StrategyAM:Concentration)
+local ATTACK_TARGETS = 4 --@tune 2 8
 
 local MISSION = {
 	name = "attack",
@@ -36,7 +41,9 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
 end
 
-function MISSION.Need(_, _, GOAL) --the force with which the estimate at the blob is ENTER (chooseAttack)
+--the force with which the estimate at the blob and along the road is ENTER, less what the attacks going there have at
+--the blob (chooseAttack)
+function MISSION.Need(_, _, GOAL)
 	return GOAL.need
 end
 
@@ -65,14 +72,93 @@ TacticTM.AddOption(MISSION.OPTION)
 
 -- the choice of a goal
 
---the lowest need over the force of the squad of the enemy blobs that it reaches from where its first unit is, and
---that the attacks going there do not have already; of all the squads without one. Huge if none. The need along the
---road (blobNeed, military_route.lua) is asked only of the blobs whose need at the target alone is under the best
+--the targets of attack of the team at once: 1 with the concentration of StrategyAM at 1, ATTACK_TARGETS at 0; for the
+--frame
+function MilitaryTM:TargetLimit()
+	local frame = Spring.GetGameFrame()
+	if self.limitFrame ~= frame then
+		local strategyam = self.ai.strategyam ---@type table?
+		local concentration = strategyam and strategyam:Concentration(self.teamId) or 0
+		self.limitFrame = frame
+		self.targetLimit = 1 + math.floor((1 - concentration) * (ATTACK_TARGETS - 1) + 0.5)
+	end
+	return self.targetLimit
+end
+
+--the goal of the attack of OTHER is the blob, or its cell
+local function goesTo(OTHER, blobId, cell)
+	local GOAL = OTHER.GOAL
+	return OTHER.MISSION == MISSION and (GOAL.blobId == blobId or GOAL.cell == cell)
+end
+
+--the targets that the attacks of the team but SQUAD go to: how many different ones (by blob or cell)
+function MilitaryTM:targetCount(SQUAD)
+	local SQUADS, count = self.SQUADS, 0
+	for n, OTHER in ipairs(SQUADS) do
+		if OTHER ~= SQUAD and OTHER.MISSION == MISSION then
+			local new = true
+			for k = 1, n - 1 do
+				local BEFORE = SQUADS[k]
+				if BEFORE ~= SQUAD and goesTo(BEFORE, OTHER.GOAL.blobId, OTHER.GOAL.cell) then
+					new = false
+					break
+				end
+			end
+			count = count + (new and 1 or 0)
+		end
+	end
+	return count
+end
+
+--the force of the squads of attack but SQUAD that go to the blob blobId or to the cell, and the one of them to join:
+--the strongest that joins no other (else the strongest); 0, nil if none
+function MilitaryTM:attackThere(SQUAD, blobId, cell)
+	local force, LEAD = 0, nil ---@type number, table?
+	for _, OTHER in ipairs(self.SQUADS) do
+		if OTHER ~= SQUAD and goesTo(OTHER, blobId, cell) then
+			force = force + OTHER.force
+			local leads = not OTHER.joining
+			if not LEAD or leads and LEAD.joining or leads == not LEAD.joining and OTHER.force > LEAD.force then
+				LEAD = OTHER
+			end
+		end
+	end
+	return force, LEAD
+end
+
+--the blob as a target of the squad at x, z, if its ratio is limit at most: the need at the target less what the attacks
+--going there have (it joins them), or the need of its road if more (it goes alone till it joins), over the force. At the limit of the targets (atLimit) only a blob that our attacks go to; else
+--not one that they have SPLIT times the need of (MilitaryTM:Full). The need along the road (blobNeed,
+--military_route.lua) is asked only if the need at the target alone passes. The ratio, the need, the force there and the
+--squad to join; nil if not. The need is the one of a squad alone, what it lacks the one with the attacks there
+function MilitaryTM:candidate(SQUAD, BLOB, x, z, limit, atLimit)
+	local there, LEAD = self:attackThere(SQUAD, BLOB.id, self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z))
+	local force = SQUAD.force
+	if atLimit and not LEAD or math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, 0) / force > limit then
+		return nil
+	end
+	if not self.ai.mapgm:Reachable(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
+		return nil
+	end
+	local need, road = self:blobNeed(SQUAD, BLOB, x, z)
+	local lacks = math.max(need - there, road, 0) ---@type number
+	local ratio = lacks / force
+	if ratio > limit or not atLimit and there > 0 and self:Full(there, need) then
+		return nil
+	end
+	return ratio, need, lacks, LEAD
+end
+
+--the lowest ratio (candidate) of the enemy blobs that the squad reaches from where its first unit is; without a squad,
+--of the squads that form (the others keep their goal). Huge if none. The blobs are looked at in the order of what the
+--squad lacks at the target alone, the least first, while that is under the best: the road costs a path
 function MilitaryTM:BestRatio(SQUAD)
 	if not SQUAD then
 		local best = math.huge
 		for _, OTHER in ipairs(self.SQUADS) do
-			best = math.min(best, self:BestRatio(OTHER))
+			if OTHER.state == "forming" then
+				best = math.min(best, self:BestRatio(OTHER))
+			end
 		end
 		return best
 	end
@@ -84,62 +170,67 @@ function MilitaryTM:BestRatio(SQUAD)
 	if not x or SQUAD.force <= 0 then
 		return math.huge
 	end
-	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam ---@type table, table
-	local best = math.huge
+	local blobsam, best = self.ai.blobsam, math.huge ---@type table, number
+	local atLimit = self:targetCount(SQUAD) >= self:TargetLimit()
+	local BLOBS, LOW, count = self.ORDER_BLOBS, self.ORDER_LOW, 0
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if self:targetNeed(SQUAD, BLOB) / SQUAD.force < best then
-				if mapgm:Reachable(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
-					local need = self:blobNeed(SQUAD, BLOB, x, z)
-					if need / SQUAD.force < best and not self:taken(SQUAD, BLOB, need) then
-						best = need / SQUAD.force
-					end
-				end
+			local there = self:attackThere(SQUAD, BLOB.id, self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z))
+			local low = math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, 0) / SQUAD.force --what it lacks at least
+			if low < math.huge then
+				count = count + 1
+				BLOBS[count], LOW[count] = BLOB, low
 			end
 		end
+	end
+	while true do
+		local next = 0
+		for n = 1, count do
+			if LOW[n] < best and (next == 0 or LOW[n] < LOW[next]) then
+				next = n
+			end
+		end
+		if next == 0 then
+			break
+		end
+		LOW[next] = math.huge
+		local ratio = self:candidate(SQUAD, BLOBS[next], x, z, best, atLimit)
+		if ratio and ratio < best then
+			best = ratio
+		end
+	end
+	for n = 1, count do
+		BLOBS[n] = nil
 	end
 	return best
 end
 
---the squads of attack but SQUAD that go to the blob, or to its cell, have what it needs, and more
-function MilitaryTM:taken(SQUAD, BLOB, need)
-	local cell, force = self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z), 0
-	for _, OTHER in ipairs(self.SQUADS) do
-		local GOAL = OTHER.GOAL
-		if OTHER ~= SQUAD and OTHER.MISSION == MISSION and (GOAL.blobId == BLOB.id or GOAL.cell == cell) then
-			force = force + OTHER.force
-		end
-	end
-	return force > 0 and self:Full(force, need)
-end
-
---the blob of the enemy that the network of the squad reaches with the lowest need over the force, 1 at most: the
---force is enough; of the ones as good as that, the closest by road. In GOAL: where, the blob, its need and the road
+--the blob of the enemy that the network of the squad reaches with the lowest ratio (candidate), 1 at most: the force
+--is enough; of the ones as good as that, the closest by road. In GOAL: where, the blob, the need there (threat) and
+--what it lacks (need), the road. The squad to join is self.LEAD; self.joinWhole if it is at the limit of the targets
+--(the whole squad joins: no split)
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
-	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam
-	local mtype, force = SQUAD.mtype, SQUAD.force
+	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
 	local bestRatio = self:BestRatio(SQUAD)
 	if bestRatio > 1 then
 		return false
 	end
 	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
-	local TIED_NEEDS = self.TIED_NEEDS
+	local TIED_NEEDS, TIED_LACKS, TIED_LEADS = self.TIED_NEEDS, self.TIED_LACKS, self.TIED_LEADS
 	local limit = math.min(bestRatio + RATIO_TIE, 1) ---@type number
+	local atLimit = self:targetCount(SQUAD) >= self:TargetLimit()
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if
-				self:targetNeed(SQUAD, BLOB) / force <= limit and mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
-			then
-				local need = self:blobNeed(SQUAD, BLOB, x, z)
-				if need / force <= limit and not self:taken(SQUAD, BLOB, need) then
-					tied = tied + 1
-					TIED_BLOBS[tied], TIED[tied] = BLOB, self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-					TIED_KINDS[tied], TIED_NEEDS[tied] = kind, need
-				end
+			local ratio, need, lacks, LEAD = self:candidate(SQUAD, BLOB, x, z, limit, atLimit)
+			if ratio then
+				tied = tied + 1
+				TIED_BLOBS[tied], TIED[tied] = BLOB, self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+				TIED_KINDS[tied], TIED_NEEDS[tied], TIED_LACKS[tied], TIED_LEADS[tied] =
+					kind, need, lacks, LEAD or false
 			end
 		end
 	end
-	local chosen, chosenRoad, chosenKind, chosenNeed = nil, math.huge, "", 0 ---@type table?, number, string, number
+	local chosen, chosenRoad, best = nil, math.huge, 0 ---@type table?, number, integer
 	for _ = 1, math.min(ROAD_CHOICES, tied) do --the closest in a straight line first, each once
 		local closest = 1
 		for n = 2, tied do
@@ -151,19 +242,20 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 		TIED[closest] = math.huge
 		local road = self:roadLength(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
 		if road < chosenRoad then
-			chosen, chosenRoad = BLOB, road
-			chosenKind = TIED_KINDS[closest] --[[@as string]]
-			chosenNeed = TIED_NEEDS[closest] --[[@as number]]
+			chosen, chosenRoad, best = BLOB, road, closest
 		end
 	end
+	local chosenKind, chosenNeed, chosenLacks = TIED_KINDS[best], TIED_NEEDS[best], TIED_LACKS[best]
+	self.LEAD, self.joinWhole = TIED_LEADS[best] or false, atLimit and TIED_LEADS[best] ~= false
 	for n = 1, tied do
-		TIED_BLOBS[n] = nil
+		TIED_BLOBS[n], TIED_LEADS[n] = nil, nil
 	end
 	if not chosen then
+		self.LEAD, self.joinWhole = false, false
 		return false
 	end
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold = chosen.POS.x, chosen.POS.z, chosen.id, false, false
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
-	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenNeed, chosenRoad
+	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenLacks, chosenRoad
 	return true
 end

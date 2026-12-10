@@ -429,12 +429,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(0, fightsTo(900, 100))
 			assert.equal("forming", squadOf(list[1]).state)
 			world.blobs.G[2] = newBlob(2, 500, 100, 400) -- needs 438
-			turn()
+			turn(31) -- the needs are kept for 30 frames
 			local SQUAD = squadOf(list[1])
 			assert.equal(12, fightsTo(900, 100))
 			assert.is_true(math.abs(SQUAD.GOAL.need - 400 * math.sqrt(1.2)) < 1e-6)
 			world.paths["900 100"] = { 100, 700, 900, 700 } -- round it: only the need at the target
-			world.frame = world.frame + 1 -- the needs are kept for the frame
+			world.frame = world.frame + 30 -- the needs are kept for 30 frames
 			assert.is_true(
 				math.abs(militarytm:blobNeed(SQUAD, world.blobs.G[1], 100, 100) - 10 * math.sqrt(1.2)) < 1e-6
 			)
@@ -510,6 +510,113 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, militarytm.ARRIVED.attack or 0 + (SQUAD.TRIP.arrived >= 0 and 1 or 0))
 			assert.equal("attack", SQUAD.MISSION.name)
 			assert.equal(0, militarytm.ENDED.over)
+		end)
+	end)
+
+	describe("the concentration", function()
+		before_each(function()
+			noAnchors()
+			noSplit()
+			militarytm.ENGAGE_RADIUS = 100
+		end)
+
+		-- StrategyAM with this concentration for the team
+		local function concentration(value)
+			world.ai.strategyam = {
+				Concentration = function()
+					return value
+				end,
+			}
+		end
+
+		it("attacks 1 + (1 - c) × 3 targets at once at most: at the limit a squad joins one, whole", function()
+			concentration(1)
+			assert.equal(1, militarytm:TargetLimit())
+			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110
+			local first = army(3) -- 162
+			local SQUAD = squadOf(first[1])
+			assert.same({ "attack", 1 }, { SQUAD.MISSION.name, SQUAD.GOAL.blobId })
+			world.blobs.G[2] = newBlob(2, 500, 700, 1) -- much weaker, but a second target
+			local late = unit("armpw")
+			local LATE = squadOf(late)
+			assert.same({ "attack", 1, SQUAD }, { LATE.MISSION.name, LATE.GOAL.blobId, LATE.joining })
+			assert.equal(0, LATE.GOAL.need) -- the attack there has what it needs
+			concentration(0)
+			world.frame = world.frame + 1
+			assert.equal(4, militarytm:TargetLimit())
+			local other = unit("armpw")
+			assert.equal(2, squadOf(other).GOAL.blobId)
+		end)
+
+		it("makes a squad that takes a target already taken join the attack there, with what it lacks", function()
+			world.blobs.G[1] = newBlob(1, 900, 100, 400) -- needs 438
+			local list = army(9) -- 486
+			local SQUAD = squadOf(list[1])
+			moveTo(list, 300, 100)
+			world.blobs.G[1] = newBlob(1, 900, 100, 600) -- now needs 657: 171 lacking
+			local late = army(4) -- 216, at 100, 100
+			local LATE = squadOf(late[1])
+			assert.same({ 1, SQUAD }, { LATE.GOAL.blobId, LATE.joining })
+			assert.is_true(math.abs(LATE.GOAL.need - (600 * math.sqrt(1.2) - 486)) < 1e-6)
+			turn() -- 200 apart: one squad
+			assert.same({ true, 13, 1 }, { LATE.gone, membersOf(SQUAD), militarytm.counts.joined })
+			assert.equal(1, militarytm.ENDED.joined)
+		end)
+
+		it(
+			"joins at the goal; alone once the squad it joins is no longer on that attack, it is too weak there",
+			function()
+				world.blobs.G[1] = newBlob(1, 900, 100, 400)
+				local list = army(9)
+				local SQUAD = squadOf(list[1])
+				moveTo(list, 900, 700) -- 600 from the goal, 800 from the late ones
+				world.blobs.G[1] = newBlob(1, 900, 100, 600)
+				local late = army(4)
+				local LATE = squadOf(late[1])
+				moveTo(late, 900, 100)
+				idle(late)
+				assert.same({ true, 13 }, { LATE.gone, membersOf(SQUAD) })
+
+				late = army(4)
+				LATE = squadOf(late[1])
+				assert.equal(SQUAD, LATE.joining)
+				militarytm:endMission(SQUAD, "retreat", world.frame)
+				militarytm:goBack(SQUAD)
+				turn()
+				assert.same({ false, "retreating" }, { LATE.joining, LATE.state })
+			end
+		)
+
+		it("takes the garrisons near its road, but the need of an anchor with an enemy near", function()
+			militarytm.ANCHOR_RADIUS = 300
+			world.ai.statictm.Held = function()
+				return {}, 0, BASE_X, BASE_Z
+			end
+			militarytm.anchorsFrame = -1
+			world.ai.statictm.leastGround = 250
+			local garrison = army(5) -- 270: the base
+			atHold(garrison)
+			turn()
+			local GARRISON = squadOf(garrison[1])
+			world.ai.statictm.leastGround = 100 -- the base needs 100 now
+			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110
+			world.blobs.S[1] = newBlob(2, 500, 500, 0) -- 164 from the base: the base keeps 100
+			world.blobs.S[1].KNOWN.count = 0 -- a dot of the radar: no contact
+			local list = army(3) -- 162
+			local SQUAD = squadOf(list[1])
+			assert.equal("attack", SQUAD.MISSION.name)
+			assert.same(
+				{ 2, "defense", 1 },
+				{ membersOf(GARRISON), GARRISON.MISSION.name, militarytm.counts.garrisoned }
+			)
+			local REST = militarytm.SQUADS[#militarytm.SQUADS]
+			assert.same({ 3, "attack", SQUAD }, { membersOf(REST), REST.MISSION.name, REST.joining })
+
+			world.blobs.S = {} -- gone: the whole garrison goes
+			turn()
+			local more = army(3)
+			assert.equal("attack", squadOf(more[1]).MISSION.name)
+			assert.same({ true, 2 }, { GARRISON.MISSION.name == "attack", militarytm.counts.garrisoned })
 		end)
 	end)
 
@@ -1486,10 +1593,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.frame = 1800
 			militarytm:writeSummary(1800)
 			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=0 active=1 engaged=0 retreating=0"
-				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0"
+				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
 				.. " attached=0"
-				.. " aa_attack=0 chases=0 supports=0 repairing=0 orders=1 orders_turn_most=1"
+				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -1508,7 +1615,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 end=over$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 orders=%d+"
+				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 orders=%d+"
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off

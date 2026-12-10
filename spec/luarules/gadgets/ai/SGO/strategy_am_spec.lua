@@ -306,6 +306,33 @@ describe("SGO StrategyAM", function()
 			assert.same({}, strategyam:Orders(1))
 		end)
 
+		it("concentrates the attacks of a team with its lane, less with open defences, at least with a raid", function()
+			strategyam = newWorld({ { id = 1 } }, { [1] = { 1000, 3000 }, [ENEMY] = { 9240, 3000 } })
+			assert.equal(1, strategyam:Concentration(1))
+			strategyam.ORDERS[1] = { { kind = "defence" } }
+			assert.is_true(math.abs(strategyam:Concentration(1) - 1 / 1.5) < 1e-9)
+			strategyam.ORDERS[1][2] = { kind = "raid" }
+			assert.equal(0.8, strategyam:Concentration(1))
+			strategyam.ORDERS[1] = {}
+			strategyam.LANES[1] = nil
+			assert.equal(0.5, strategyam:Concentration(1))
+			assert.equal(0, strategyam:Concentration(2)) -- no start
+		end)
+
+		it("concentrates less with enemies in more directions, and in a free for all", function()
+			strategyam = newWorld({ { id = 1 } }, { [1] = { 1000, 3000 }, [ENEMY] = { 9240, 3000 } })
+			strategyam.ENEMY_LIST = { ENEMY, 5 }
+			strategyam.STARTS[5] = { team = 5, x = 1000, z = 9000 } -- across: the mean of the directions is 0.71
+			strategyam.allyOf = function(_, _)
+				return 0
+			end
+			assert.is_true(math.abs(strategyam:Concentration(1) - math.sqrt(0.5)) < 1e-9)
+			strategyam.allyOf = function(_, team)
+				return team
+			end
+			assert.is_true(math.abs(strategyam:Concentration(1) - math.sqrt(0.5) / 2) < 1e-9)
+		end)
+
 		it("draws the lanes and the flags only when asked", function()
 			strategyam = newWorld({ { id = 1 } }, { [1] = { 1000, 3000 }, [ENEMY] = { 9240, 3000 } })
 			strategyam:DrawDebug()

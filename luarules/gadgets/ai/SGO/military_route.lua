@@ -2,11 +2,13 @@
 --target and the needs of the fights along its road: at every point of the road (the turns of the path of PathGM, and
 --a point every ROUTE_STEP elmos between them) with a blob of the enemy in its fight (within ENGAGE_RADIUS, seen or as
 --dots of the radar), the force with which the estimate there is ENTER (military_engage.lua). So a weak target behind a
---strong blob needs the force of the strong blob. The needs of a squad are kept for the frame: the choice asks them
---twice
+--strong blob needs the force of the strong blob. The needs of a squad are kept for NEEDS_FRAMES while it stays within
+--REACHED of where they were measured: the inputs of TacticTM ask them at every frame. A squad that joins an attack
+--needs at the target only what the attack lacks, but all the need of its road
 
 --TEMPORARY: the numbers of the road
 local ROUTE_STEP = 400 --@tune 200 800 elmos between two points of a road where the fight is estimated
+local NEEDS_FRAMES = 30 --frames the needs of a squad are kept (a cost, not a choice)
 
 local mathSqrt = math.sqrt
 local mathMax = math.max
@@ -65,32 +67,52 @@ function MilitaryTM:routeNeed(SQUAD, TARGET, count)
 	return need
 end
 
+--the needs of the squad kept are still good for it at x, z: else they are forgotten
+function MilitaryTM:keptNeeds(SQUAD, x, z)
+	local frame = Spring.GetGameFrame()
+	local near = self:distanceSquared(x, z, SQUAD.needsX, SQUAD.needsZ) <= MilitaryTM.REACHED * MilitaryTM.REACHED
+	if frame - SQUAD.needsFrame < NEEDS_FRAMES and near then
+		return
+	end
+	SQUAD.needsFrame, SQUAD.needsX, SQUAD.needsZ = frame, x, z
+	local NEEDS, ROADS, TARGETS = SQUAD.NEEDS, SQUAD.ROADS, SQUAD.TARGETS
+	for id in pairs(TARGETS) do
+		NEEDS[id], ROADS[id], TARGETS[id] = nil, nil, nil
+	end
+end
+
 --the force (metal) that a squad like this one needs at the blob alone: the one with which the estimate of the fight
---at the blob is ENTER (MilitaryTM:Estimate, NeedOfFight)
-function MilitaryTM:targetNeed(SQUAD, BLOB)
+--at the blob is ENTER (MilitaryTM:Estimate, NeedOfFight). Kept in SQUAD.TARGETS if x, z are given (keptNeeds)
+function MilitaryTM:targetNeed(SQUAD, BLOB, x, z)
+	local TARGETS = SQUAD.TARGETS
+	if x then
+		self:keptNeeds(SQUAD, x, z)
+		local need = TARGETS[BLOB.id]
+		if need then
+			return need
+		end
+	end
 	self:Estimate(SQUAD, BLOB.POS.x, BLOB.POS.z, BLOB)
-	return self:NeedOfFight(SQUAD)
+	local need = self:NeedOfFight(SQUAD)
+	if x then
+		TARGETS[BLOB.id] = need
+	end
+	return need
 end
 
 --the force that the squad at x, z needs to attack the blob: the highest of the need at the blob and along the road to
---it (routeNeed). Kept in SQUAD.NEEDS for the frame
+--it (routeNeed); and the need of the road alone. Kept in SQUAD.NEEDS and SQUAD.ROADS (keptNeeds)
 function MilitaryTM:blobNeed(SQUAD, BLOB, x, z)
-	local NEEDS, frame = SQUAD.NEEDS, Spring.GetGameFrame()
-	if SQUAD.needsFrame ~= frame then
-		SQUAD.needsFrame = frame
-		for id in pairs(NEEDS) do
-			NEEDS[id] = nil
-		end
+	local NEEDS, ROADS = SQUAD.NEEDS, SQUAD.ROADS
+	local need = self:targetNeed(SQUAD, BLOB, x, z)
+	if NEEDS[BLOB.id] then
+		return NEEDS[BLOB.id], ROADS[BLOB.id]
 	end
-	local need = NEEDS[BLOB.id]
-	if need then
-		return need
-	end
-	need = self:targetNeed(SQUAD, BLOB)
+	local road = 0
 	if need < math.huge then
-		local count = self:RoutePoints(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z)
-		need = mathMax(need, self:routeNeed(SQUAD, BLOB, count))
+		road = self:routeNeed(SQUAD, BLOB, self:RoutePoints(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z))
+		need = mathMax(need, road)
 	end
-	NEEDS[BLOB.id] = need
-	return need
+	NEEDS[BLOB.id], ROADS[BLOB.id] = need, road
+	return need, road
 end

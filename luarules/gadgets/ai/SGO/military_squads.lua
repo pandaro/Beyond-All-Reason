@@ -1,5 +1,7 @@
 --the squads of MilitaryTM beyond forming and joining (military_tm.lua): the split of a squad that takes a mission with
---more force than it needs, and the support. A support unit (radar, jammer, targeting, antiair, a shield: categories of
+--more force than it needs, the squads of one attack that become one, and the support. A squad that takes an attack that
+--others go to already joins them (it goes to the target, and becomes one with the squad it joins once within
+--JOIN_REACH of it, or at the goal); an attack taken takes the garrisons near its road (pullGarrisons). A support unit (radar, jammer, targeting, antiair, a shield: categories of
 --ArmyGM) makes no squad: it guards a unit of the closest active squad that it reaches, and finds another when that one
 --is gone. An antiair goes with a squad of attack only if StrategyAM knows of enemy planes and a plane has hit a squad
 --of attack, AA_PER_ATTACK at most a squad; else with the other missions
@@ -7,6 +9,9 @@
 --TEMPORARY: the numbers of the squads
 local SPLIT = 1.5 --@tune 1 3 force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
 local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack
+local JOIN_REACH = 600 --@tune 350 1200 elmos between two squads of one attack within which they become one
+local GARRISON_ROAD = 1500 --@tune 750 3000 elmos from the road of an attack within which a garrison goes with it
+local THREAT_KINDS = { "STATIC", "G", "S" } --the blobs of BlobsAM near an anchor that keep its garrison there
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
 ---@type table<string, boolean>
 local SUPPORT = { radar = true, jammer = true, targeting = true, antiair = true }
@@ -32,11 +37,19 @@ local function dearerFirst(a, b)
 	return a.UNIT.metalCost > b.UNIT.metalCost
 end
 
---the squad takes a mission that needs need, where there is force already: its units beyond the split limit leave it,
---the cheapest first, while what is left is at the limit or more. They make a new squad that forms (placeRest), its
---return; nil if none leaves
+--the squad takes a mission that needs need, where there is force already: its units beyond the split limit leave it
+--(splitOff), and make a new squad that forms (placeRest), its return; nil if none leaves
 function MilitaryTM:split(SQUAD, need, there)
-	local keep = self:splitLimit(need) - there
+	local REST = self:splitOff(SQUAD, self:splitLimit(need) - there)
+	if REST then
+		self.counts.split = self.counts.split + 1
+	end
+	return REST
+end
+
+--the units of the squad leave it, the cheapest first, while what is left is keep or more: a new squad that forms, its
+--return; nil if none leaves
+function MilitaryTM:splitOff(SQUAD, keep)
 	local MEMBERS = SQUAD.MEMBERS
 	if #MEMBERS < 2 or SQUAD.force <= keep then
 		return nil
@@ -56,7 +69,6 @@ function MilitaryTM:split(SQUAD, need, there)
 	end
 	if REST then
 		SQUAD.dirty = true
-		self.counts.split = self.counts.split + 1
 	end
 	return REST
 end
@@ -71,6 +83,122 @@ function MilitaryTM:placeRest(REST, wasForming)
 		self.FORMING[REST.mtype] = REST
 	elseif self:centre(REST) then
 		self:goBack(REST)
+	end
+end
+
+-- one attack, one squad
+
+--the squad takes the attack of LEAD, and joins it once near (JoinNow): to its goal, as LEAD goes
+function MilitaryTM:joinAttack(SQUAD, LEAD)
+	local GOAL, frame = SQUAD.GOAL, spGetGameFrame()
+	for key, value in pairs(LEAD.GOAL) do
+		GOAL[key] = value
+	end
+	if self.FORMING[SQUAD.mtype] == SQUAD then
+		self.FORMING[SQUAD.mtype] = nil
+	end
+	SQUAD.state, SQUAD.MISSION, SQUAD.arrived, SQUAD.chase, SQUAD.joining = "active", LEAD.MISSION, false, false, LEAD
+	self:centre(SQUAD)
+	GOAL.road = self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z)
+	MilitaryMove.Go(self, SQUAD, SQUAD.centreX, SQUAD.centreZ)
+	self:startTrip(SQUAD, frame)
+end
+
+--the squad that it joins is still on the same attack: they become one if they are within JOIN_REACH of each other, or
+--the squad is at the goal (true); else it goes on alone
+function MilitaryTM:JoinNow(SQUAD)
+	local LEAD, GOAL = SQUAD.joining, SQUAD.GOAL
+	local same = LEAD.MISSION == SQUAD.MISSION and (LEAD.GOAL.blobId == GOAL.blobId or LEAD.GOAL.cell == GOAL.cell)
+	if LEAD.gone or LEAD.state ~= "active" or not same then
+		SQUAD.joining = false
+		return false
+	end
+	local near = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, LEAD.centreX, LEAD.centreZ)
+		<= JOIN_REACH * JOIN_REACH
+	if not near and not SQUAD.arrived then
+		return false
+	end
+	self.counts.joined = self.counts.joined + 1
+	self:merge(SQUAD, LEAD, "joined")
+	return true
+end
+
+--a garrison of the network mtype that may go with an attack: at its anchor, not fighting, with no order in this turn
+function MilitaryTM:isGarrison(OTHER, mtype)
+	local DEFENSE = MilitaryTM.MISSIONS.defense
+	return OTHER.mtype == mtype
+		and OTHER.MISSION == DEFENSE
+		and OTHER.GOAL.hold
+		and OTHER.arrived
+		and not OTHER.engaged
+		and not OTHER.chase
+		and #OTHER.MEMBERS > 0
+		and self:mayOrder(OTHER)
+end
+
+--a blob of the enemy (not of planes) within ANCHOR_RADIUS of the anchor of the goal, its radius too
+function MilitaryTM:anchorThreatened(GOAL)
+	local blobsam = self.ai.blobsam
+	for _, kind in ipairs(THREAT_KINDS) do
+		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+			local reach = self.ANCHOR_RADIUS + BLOB.radius
+			if self:distanceSquared(GOAL.x, GOAL.z, BLOB.POS.x, BLOB.POS.z) <= reach * reach then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the squared distance from x, z to the closest of the first count points of ROUTE
+function MilitaryTM:routeDistance(x, z, count)
+	local ROUTE, least = self.ROUTE, math.huge
+	for n = 1, count do
+		least = math.min(least, self:distanceSquared(x, z, ROUTE[2 * n - 1], ROUTE[2 * n]))
+	end
+	return least
+end
+
+--the squad takes an attack: the garrisons of its network whose middle is within GARRISON_ROAD of its road go with it,
+--the closest first, while the force that goes to its target is under SPLIT times the need there (the most an attack
+--takes, MilitaryTM:Full). A garrison whose anchor has a blob of the enemy within ANCHOR_RADIUS keeps the need of the
+--anchor (the user: the best defense is the attack). Each joins the squad (joinAttack)
+function MilitaryTM:pullGarrisons(SQUAD)
+	local GOAL, DEFENSE = SQUAD.GOAL, MilitaryTM.MISSIONS.defense
+	local room = self:splitLimit(GOAL.threat) - SQUAD.force - self:attackThere(SQUAD, GOAL.blobId, GOAL.cell)
+	if room <= 0 then
+		return
+	end
+	local count = self:RoutePoints(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z)
+	local turn, frame = self.turn, spGetGameFrame()
+	while room > 0 do
+		local best, closest = nil, GARRISON_ROAD * GARRISON_ROAD ---@type table?, number
+		for _, OTHER in ipairs(self.SQUADS) do
+			if OTHER.pulledTurn ~= turn and self:isGarrison(OTHER, SQUAD.mtype) then
+				local distance = self:routeDistance(OTHER.centreX, OTHER.centreZ, count)
+				if distance <= closest then
+					best, closest = OTHER, distance
+				end
+			end
+		end
+		if not best then
+			return
+		end
+		best.pulledTurn = turn
+		local keep = self:anchorThreatened(best.GOAL) and DEFENSE.Need(self, best, best.GOAL) or 0
+		keep = math.max(keep, best.force - room)
+		local JOINER = nil ---@type table?
+		if keep <= 0 then
+			self:endMission(best, "over", frame)
+			JOINER = best
+		else
+			JOINER = self:splitOff(best, keep)
+		end
+		if JOINER then
+			room = room - JOINER.force
+			self.counts.garrisoned = self.counts.garrisoned + 1
+			self:joinAttack(JOINER, SQUAD)
+		end
 	end
 end
 

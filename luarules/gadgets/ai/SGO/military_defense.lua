@@ -11,6 +11,8 @@
 local DEFEND_THREAT = 150 --@tune 75 300 threat at a point of ours over which a squad goes to defend it
 local ANCHOR_RADIUS = 700 --@tune 350 1400 elmos from its anchor within which a garrison fights an enemy that comes into sight
 
+MilitaryTM.ANCHOR_RADIUS = ANCHOR_RADIUS
+
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt

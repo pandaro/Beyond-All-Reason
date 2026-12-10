@@ -38,11 +38,11 @@ local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 local STATS = false ---@type boolean
 MilitaryTM.RETREAT_RATIO, MilitaryTM.REACHED = RETREAT_RATIO, REACHED
 --how a trip ends: its mission is over, the squad retreats, it does not arrive in time, the base needs it, it is dead,
---its last units went to be repaired
-local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair" }
+--its last units went to be repaired, it joined the squad of its attack (military_squads.lua)
+local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair", "joined" }
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
 --and back unrepaired, wounded dead on the way, squads split, supports and antiair with an attack attached, chases of a
---garrison
+--garrison, squads joined to an attack and garrisons that went with one
 local COUNTS = {
 	"lost",
 	"scouted",
@@ -54,10 +54,12 @@ local COUNTS = {
 	"attached",
 	"aaAttack",
 	"chases",
+	"joined",
+	"garrisoned",
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
-local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "repair" }
+local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "repair", "joined" }
 local RETREAT_KINDS = { "turret", "road", "squad", "rally" }
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
@@ -99,6 +101,12 @@ function MilitaryTM:Init()
 	---@type number[], table[], string[] the blobs as good as the best one, how far they are, and their kinds
 	self.TIED, self.TIED_BLOBS, self.TIED_KINDS = {}, {}, {}
 	self.TIED_NEEDS = {} ---@type number[] the force that they need (military_attack.lua)
+	---@type number[], table[] what a squad that joins lacks, and the squad to join (false if none)
+	self.TIED_LACKS, self.TIED_LEADS = {}, {}
+	---@type table[], number[] the blobs of BestRatio, and the ratio of their need at the target alone
+	self.ORDER_BLOBS, self.ORDER_LOW = {}, {}
+	self.LEAD, self.joinWhole = false, false ---@type table|false, boolean the join of the last chooseAttack
+	self.limitFrame, self.targetLimit = -1, 1 ---@type integer, integer TargetLimit, for the frame
 	--the goal that a mission chooses for a squad before the squad takes it
 	self.NEXT = {
 		x = 0,
@@ -207,6 +215,8 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			killed = 0,
 		},
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
+		joining = false, --the squad of the same attack that it joins once near (military_squads.lua)
+		pulledTurn = -1, --the turn it was looked at as a garrison to join an attack
 		chaseX = 0,
 		chaseZ = 0,
 		timeout = 0, --the frame after which the last order to the squad is dropped
@@ -230,8 +240,14 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			lost = 0,
 			orders = 0,
 		},
-		NEEDS = {}, --blob id -> the force that an attack on it needs, for the frame needsFrame (military_route.lua)
-		needsFrame = -1,
+		--blob id -> the force that an attack on it needs, at the target and on the road, the road alone, the target alone:
+		--measured at the frame needsFrame from needsX, needsZ (military_route.lua)
+		NEEDS = {},
+		ROADS = {},
+		TARGETS = {},
+		needsFrame = -1000,
+		needsX = 0,
+		needsZ = 0,
 		who = "military:" .. mtype .. ":" .. self.squadCount, --for the lines of TacticTM
 	}
 	self.SQUADS[#self.SQUADS + 1] = SQUAD
@@ -269,10 +285,11 @@ function MilitaryTM:addMember(SQUAD, behaviour)
 	SQUAD.dirty = true
 end
 
---the units of FROM go to INTO; each gets the order of INTO if it has a goal. FROM is gone
-function MilitaryTM:merge(FROM, INTO)
-	self:endTrip(FROM, "over", spGetGameFrame())
-	self:disengage(FROM, "over", spGetGameFrame())
+--the units of FROM go to INTO; each gets the order of INTO if it has a goal. FROM is gone, its trip ended as how
+--(over if nil)
+function MilitaryTM:merge(FROM, INTO, how)
+	self:endTrip(FROM, how or "over", spGetGameFrame())
+	self:disengage(FROM, how or "over", spGetGameFrame())
 	local MEMBERS = FROM.MEMBERS
 	for n = 1, #MEMBERS do
 		local behaviour = MEMBERS[n]
@@ -436,6 +453,9 @@ function MilitaryTM:arrive(SQUAD, frame)
 	if TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
 	end
+	if SQUAD.joining and self:JoinNow(SQUAD) then
+		return
+	end
 	if SQUAD.MISSION.engagesOnArrival then
 		self:engage(SQUAD, frame)
 	end
@@ -485,6 +505,7 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 		return false
 	end
 	local NEXT = self.NEXT
+	self.LEAD, self.joinWhole = false, false
 	if not MISSION.Choose(self, SQUAD, x, z, NEXT) then
 		return false
 	end
@@ -512,7 +533,8 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	if not urgent and SQUAD.force < need then
 		return false
 	end
-	local REST = not urgent and self:split(SQUAD, need, 0) or nil
+	local LEAD, whole = self.LEAD, self.joinWhole
+	local REST = not urgent and not whole and self:split(SQUAD, need, 0) or nil
 	local frame = spGetGameFrame()
 	if SQUAD.MISSION then
 		self:endMission(SQUAD, "over", frame)
@@ -531,7 +553,11 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	self:centre(SQUAD)
 	MilitaryMove.Go(self, SQUAD, x, z)
 	self:startTrip(SQUAD, frame)
+	SQUAD.joining = LEAD
 	self:placeRest(REST, wasForming)
+	if MISSION == MilitaryTM.MISSIONS.attack then
+		self:pullGarrisons(SQUAD)
+	end
 	return true
 end
 
@@ -603,6 +629,8 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 	elseif SQUAD.MISSION.Over(self, SQUAD, SQUAD.GOAL, frame) or SQUAD.arrived and SQUAD.MISSION.endsOnArrival then
 		self:endMission(SQUAD, "over", frame)
 		self:afterMission(SQUAD)
+	elseif SQUAD.joining and self:JoinNow(SQUAD) then
+		return
 	elseif SQUAD.chase and (frame >= SQUAD.timeout or self:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ)) then
 		self:endChase(SQUAD)
 	elseif self:quiet(SQUAD, frame) then
@@ -626,6 +654,7 @@ function MilitaryTM:endMission(SQUAD, how, frame)
 	self:endTrip(SQUAD, how, frame)
 	self:disengage(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader, SQUAD.chase = false, false, "", false, false
+	SQUAD.joining = false
 	self.ai.tactictm:Release(SQUAD)
 end
 
@@ -950,7 +979,7 @@ function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
-			.. " repairing=%d"
+			.. " repairing=%d joined=%d garrisoned=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
@@ -962,6 +991,8 @@ function MilitaryTM:CountsText()
 		C.chases,
 		#self.SUPPORTS,
 		#self.WOUNDED,
+		C.joined,
+		C.garrisoned,
 		self.orders,
 		self.turnOrdersMost,
 		self.ENGAGED.started,

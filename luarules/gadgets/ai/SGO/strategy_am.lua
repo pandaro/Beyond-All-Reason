@@ -22,6 +22,13 @@ local BIG_TIER = 5 --@tune 3 10 the tier of energy of all the alliance together 
 local BIG_HELD = 0.5 --@tune 0.25 1 and the part of the metal storage full of one team of SGO at least
 local BIG_PROJECTS = { "lrpc", "experimental", "nuke" } --the kinds, the one the alliance has fewest of first
 local CHANNEL = DebugGM.CHANNELS.strategyam ---@type integer of the drawings
+--the concentration of the attacks of a team (Concentration): the part of it that a team without a lane keeps, the share
+--that every open order of defence of the team takes away (1 / (1 + THREATENED) each), and the least with an open raid
+--of a concentration of the enemy economy
+local NO_LANE = 0.5 --@tune 0.25 1
+local THREATENED = 0.5 --@tune 0.25 1
+local BIG_TARGET = 0.8 --@tune 0.5 1
+local NONE = {} ---@type table[] no orders
 
 StrategyAM.FLAG_NAMES = FLAG_NAMES
 
@@ -746,6 +753,56 @@ function StrategyAM:Facing(team)
 	if START then
 		return LANE.facing, START.x, START.z
 	end
+end
+
+--how much a team of the alliance concentrates its attacks, 0 to 1: few targets at once with 1, many with 0 (the user,
+--9 December 2026: a squad is a risk with many fronts, an advantage once it is decided where to break through). From
+--its start, the directions of the enemies alive (the length of the mean of the unit vectors to their starts: 1 all on
+--one side, 0 all round) over the alliances of the enemy alive (a free for all has more fronts); NO_LANE of it without a
+--lane; over 1 + THREATENED for every open order of defence of the team (our things hit by an attacker); BIG_TARGET at
+--least with an open raid of a concentration of the enemy economy. 0 without a start or enemies
+---@return number concentration
+function StrategyAM:Concentration(team)
+	local START = self.STARTS[team]
+	if not START then
+		return 0
+	end
+	local sumX, sumZ, count, alliances = 0, 0, 0, 0 ---@type number, number, integer, integer
+	local ENEMY_LIST = self.ENEMY_LIST
+	for n, enemy in ipairs(ENEMY_LIST) do
+		local ENEMY = self:alive(enemy) and self.STARTS[enemy]
+		if ENEMY then
+			local d = math.sqrt((ENEMY.x - START.x) ^ 2 + (ENEMY.z - START.z) ^ 2)
+			if d > 0 then
+				sumX, sumZ, count = sumX + (ENEMY.x - START.x) / d, sumZ + (ENEMY.z - START.z) / d, count + 1
+			end
+			local ally, first = self:allyOf(enemy), true
+			for k = 1, n - 1 do --the first enemy alive of its alliance counts it
+				local OTHER = ENEMY_LIST[k]
+				if self:alive(OTHER) and self.STARTS[OTHER] and self:allyOf(OTHER) == ally then
+					first = false
+					break
+				end
+			end
+			alliances = alliances + (first and 1 or 0)
+		end
+	end
+	if count == 0 then
+		return 0
+	end
+	local concentration = math.sqrt(sumX * sumX + sumZ * sumZ) / count / alliances
+	if not self.LANES[team] then
+		concentration = concentration * NO_LANE
+	end
+	local raid = false
+	for _, ORDER in ipairs(self.ORDERS[team] or NONE) do
+		if ORDER.kind == "defence" then
+			concentration = concentration / (1 + THREATENED)
+		elseif ORDER.kind == "raid" then
+			raid = true
+		end
+	end
+	return raid and math.max(concentration, BIG_TARGET) or concentration
 end
 
 -- debug drawing: the lanes in a colour for every team, the flags over the starts of the teams of SGO
