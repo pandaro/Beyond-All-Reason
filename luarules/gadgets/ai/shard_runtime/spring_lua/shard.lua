@@ -34,7 +34,11 @@ end
 function Shard:shardify_unittype(unitDefID)
 	if not unitDefID then
 		Spring.Echo(
-			'shard: error: shardify_unittype recieved "' .. unitDefID .. '" of type "' .. type(unitDefID) .. '" '
+			'shard: error: shardify_unittype received "'
+				.. tostring(unitDefID)
+				.. '" of type "'
+				.. type(unitDefID)
+				.. '"'
 		)
 		return nil
 	end

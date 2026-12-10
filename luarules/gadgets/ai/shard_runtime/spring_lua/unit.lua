@@ -4,8 +4,14 @@ ShardUnit = class(function(a, id)
 	a.className = "unit"
 	local udefid = Spring.GetUnitDefID(id)
 	a.UnitDefID = udefid
-	a.type = ShardUnitType(udefid)
+	a.type = Shard:shardify_unittype(udefid)
 end)
+
+-- the type of a unit def name, nil for an unknown name
+local function TypeByName(name)
+	local def = UnitDefNames[name]
+	return def and Shard:shardify_unittype(def.id)
+end
 
 function ShardUnit:Unit_to_id(unit)
 	local gid = unit
@@ -88,9 +94,12 @@ function ShardUnit:IsAlive()
 	end
 end
 
-function ShardUnit:GetLos(bitmask)
-	bitmask = bitmask or true
-	return Spring.GetUnitLosState(self.id, self:GetUnitAllyTeam(), bitmask)
+--- The LOS state of the unit for an ally team: the raw bits unless raw is false
+function ShardUnit:GetLos(allyTeamID, raw)
+	if raw == nil then
+		raw = true
+	end
+	return Spring.GetUnitLosState(self.id, allyTeamID, raw)
 end
 
 function ShardUnit:IsCloaked()
@@ -110,7 +119,7 @@ function ShardUnit:GetCurrentBuildPower()
 end
 
 function ShardUnit:IsBlocking()
-	return Spring.GetUnitBlocking(self.unitid)
+	return Spring.GetUnitBlocking(self.id)
 end
 
 function ShardUnit:CurrentStockpile()
@@ -136,10 +145,6 @@ end
 
 function ShardUnit:IsBeingBuilt()
 	return Spring.GetUnitIsBeingBuilt(self.id)
-end
-
-function ShardUnit:IsMorphing()
-	return false
 end
 
 function ShardUnit:CanAssistBuilding(unit) -- IUnit* unit) -- the unit that is under construction to help with
@@ -244,7 +249,7 @@ function ShardUnit:Repair(unit)
 end
 
 function ShardUnit:DGun(p)
-	return self:AltAttack(p)
+	return self:ManualFire(p)
 end
 
 function ShardUnit:ManualFire(p)
@@ -274,7 +279,10 @@ end
 
 function ShardUnit:Build(t, p, f, opts) -- IUnitType*
 	if type(t) == "string" then
-		t = game:GetTypeByName(t)
+		t = TypeByName(t)
+		if t == nil then
+			return
+		end
 	end
 
 	opts = opts or { 0 }
@@ -299,7 +307,7 @@ function ShardUnit:AreaReclaim(p, radius) --Position p, double radius)
 	self:SyncOrder(self.id, CMD.RECLAIM, { p.x, p.y, p.z, radius }, 0)
 end
 
-function ShardUnit:Ressurect(thing) --IMapFeature* mapFeature)
+function ShardUnit:Resurrect(thing) --IMapFeature* mapFeature)
 	if not thing then
 		return
 	end
@@ -314,10 +322,6 @@ end
 
 function ShardUnit:AreaResurrect(p, radius) --Position p, double radius)
 	self:SyncOrder(self.id, CMD.RESURRECT, { p.x, p.y, p.z, radius }, 0)
-end
-
-function ShardUnit:AreaRESURRECT(p, radius) --Position p, double radius)
-	return self:AreaResurrect(p, radius)
 end
 
 function ShardUnit:AttackPos(pos)
@@ -348,10 +352,6 @@ end
 
 function ShardUnit:AreaCapture(p, radius)
 	self:SyncOrder(self.id, CMD.CAPTURE, { p.x, p.y, p.z, radius }, 0)
-end
-
-function ShardUnit:MorphInto(type)
-	self:SyncOrder(self.id, GameCMD.MORPH, { self.id }, 0)
 end
 
 function ShardUnit:HoldFire()
@@ -411,7 +411,7 @@ function ShardUnit:GetRawPos()
 	return bpx, bpy, bpz
 end
 
-function ShardUnit:GetHealtsParams()
+function ShardUnit:GetHealthParams()
 	local health, maxHealth, paralyzeDamage, captureProgress, buildProgress = Spring.GetUnitHealth(self.id)
 	return health, maxHealth, paralyzeDamage, captureProgress, buildProgress, health --[[@as number]] / maxHealth
 end
@@ -451,22 +451,22 @@ end
 
 function ShardUnit:CanBuild(uType)
 	if type(uType) == "string" then
-		uType = game:GetTypeByName(uType)
+		uType = TypeByName(uType)
+		if uType == nil then
+			return false
+		end
 	end
 	return self:Type():CanBuild(uType)
 end
 
-function ShardUnit:GetFacing(id)
-	return Spring.GetUnitBuildFacing(id)
-	-- 	0, "s", "south"
-	--     1, "e", "east"
-	--     2, "n", "north"
-	--     3, "w", "west"
+--- The build facing of the unit: 0 south, 1 east, 2 north, 3 west
+function ShardUnit:GetFacing()
+	return Spring.GetUnitBuildFacing(self.id)
 end
 
 function ShardUnit:GetResourceUsage(idx)
 	local metalMake, metalUse, energyMake, energyUse = Spring.GetUnitResources(self.id)
-	local SResourceTransfer = { gameframe = Spring.GameFrame(), rate = 1 }
+	local SResourceTransfer = { gameframe = Spring.GetGameFrame(), rate = 1 }
 	if Shard.resourceIds[idx] == "metal" then
 		SResourceTransfer.generation = metalMake
 		SResourceTransfer.consumption = metalUse
@@ -499,7 +499,7 @@ function ShardUnit:DrawHighlight(color, label, channel)
 			self.id,
 			{ color[1], color[2], color[3], color[4] },
 			label,
-			ai.game:GetTeamID(),
+			Spring.GetUnitTeam(self.id),
 			channel
 		)
 	end
@@ -513,7 +513,7 @@ function ShardUnit:EraseHighlight(color, label, channel)
 			self.id,
 			{ color[1], color[2], color[3], color[4] },
 			label,
-			ai.game:GetTeamID(),
+			Spring.GetUnitTeam(self.id),
 			channel
 		)
 	end

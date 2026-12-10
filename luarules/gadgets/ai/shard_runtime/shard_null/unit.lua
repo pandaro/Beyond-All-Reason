@@ -97,10 +97,6 @@ function ShardUnit:IsBeingBuilt()
 	return false
 end
 
-function ShardUnit:IsMorphing()
-	return false
-end
-
 function ShardUnit:CanAssistBuilding(unit) -- IUnit* unit) -- the unit that is under construction to help with
 	return true -- not sure when this would not be true in Spring
 	-- return false
@@ -164,7 +160,7 @@ function ShardUnit:Repair(unit)
 end
 
 function ShardUnit:DGun(p)
-	return self:AltAttack(p)
+	return self:ManualFire(p)
 end
 
 function ShardUnit:ManualFire(p)
@@ -203,7 +199,7 @@ function ShardUnit:AreaReclaim(p, radius)
 	return true
 end
 
-function ShardUnit:Ressurect(thing)
+function ShardUnit:Resurrect(thing)
 	return true
 end
 
@@ -232,10 +228,6 @@ function ShardUnit:Capture(unit)
 end
 
 function ShardUnit:AreaCapture(p, radius)
-	return true
-end
-
-function ShardUnit:MorphInto(type)
 	return true
 end
 

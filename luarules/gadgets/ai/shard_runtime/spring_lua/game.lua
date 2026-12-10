@@ -33,9 +33,10 @@ function game:GetTypeByName(typename) -- returns unittype
 end
 
 function game:GetUnitLos(id, bitmask)
-	bitmask = bitmask or true
+	if bitmask == nil then
+		bitmask = true
+	end
 	return Spring.GetUnitLosState(id, self.ai.allyId, bitmask)
-
 end
 
 function game:ReadFile(filename) -- returns string with file contents

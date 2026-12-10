@@ -17,6 +17,10 @@ local function loadGame(ai, calls)
 				calls[#calls + 1] = { teamID, name }
 				return unpack(RESOURCES[name])
 			end,
+			GetUnitLosState = function(unitID, allyTeamID, raw)
+				calls[#calls + 1] = { unitID, allyTeamID, raw }
+				return 0
+			end,
 		},
 	}, { __index = _G })
 	local chunk = assert(loadfile(GAME_PATH))
@@ -69,6 +73,16 @@ describe("game resources", function()
 		local game = loadGame({ id = 3 }, {})
 
 		assert.equal(game:GetResourceByName("energy"), game:GetResourceByName("energy"))
+	end)
+
+	it("leave GetUnitLos raw unless told otherwise", function()
+		local calls = {}
+		local game = loadGame({ id = 3, allyId = 1 }, calls)
+
+		game:GetUnitLos(40)
+		game:GetUnitLos(41, false)
+
+		assert.same({ { 40, 1, true }, { 41, 1, false } }, calls)
 	end)
 
 	it("are nil for an object without a team and for an unknown name", function()

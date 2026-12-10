@@ -68,7 +68,7 @@ function map:CanBuildHere(unittype, position) -- returns boolean
 end
 
 function map:TestMoveOrder(UnitDefID, p) -- returns boolean
-	return Spring.TestMoveOrder(UnitDefID, p.x, p.z, p.y)
+	return Spring.TestMoveOrder(UnitDefID, p.x, p.y, p.z)
 end
 
 function map:RequestPath(moveClass, POS1, POS2, radius) -- returns a path
