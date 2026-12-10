@@ -2561,7 +2561,7 @@ describe("Shard AI loader unsynced side", function()
 				1,
 				echoesWith(
 					loader,
-					"3 STAIs using 350 MB RAM > 350 MB limit, performing garbage collection and adjusting limit to 450 MB"
+					"3 AIs using 350 MB RAM > 350 MB limit, performing garbage collection and adjusting limit to 450 MB"
 				)
 			)
 

@@ -17,6 +17,11 @@ local gcInfo = gcinfo
 
 local REPORT_FRAMES = 1800 -- one line a minute
 local PEAK_FRAMES = 300 -- how often the peak heap is read
+local SAFETY_NET_FRAMES = 121 -- how often the safety net reads the Lua memory
+-- the limits of the safety net, in KB
+local BASE_MEM_LIMIT = 200000
+local PER_AI_MEM_LIMIT = 50000
+local MAX_MEM_LIMIT = 1000000
 
 local measuring = SHARD_MEM_STATS
 local frameStart = false ---@type number|false memory at the start of the frame being measured
@@ -25,10 +30,7 @@ local largest = 0 ---@type number
 local frames = 0
 local peak = 0 -- the peak heap at the end of the game, also when SHARD_MEM_STATS is off
 
--- in KB
-local basememlimit = 200000
-local pershardmemlimit = 50000
-local garbagelimit = basememlimit -- in kilobytes, will adjust upwards as needed
+local garbageLimit = BASE_MEM_LIMIT -- in KB, grows as needed
 local numShards = 0
 
 local function AddFrame(allocated)
@@ -74,14 +76,14 @@ end
 
 --- The limit grows for every AI this client runs
 local function AIAdded(thisAI)
-	garbagelimit = math.min(1000000, garbagelimit + pershardmemlimit)
+	garbageLimit = math.min(MAX_MEM_LIMIT, garbageLimit + PER_AI_MEM_LIMIT)
 	spEcho(
 		string.format(
 			"AI %d (%s) using %d MB RAM, adjusting limit to %d MB",
 			thisAI.id,
 			thisAI.fullname,
-			basememlimit / 1000,
-			garbagelimit / 1000
+			BASE_MEM_LIMIT / 1000,
+			garbageLimit / 1000
 		)
 	)
 	numShards = numShards + 1
@@ -89,23 +91,23 @@ end
 
 --- Called in GameFrame after the AIs' Update
 local function SafetyNet(n)
-	if n % 121 == 0 then
+	if n % SAFETY_NET_FRAMES == 0 then
 		local ramuse = gcInfo()
-		if ramuse > garbagelimit then
+		if ramuse > garbageLimit then
 			-- safety net against out-of-memory crashes
 			collectGarbage("collect")
 			local notgarbagemem = gcInfo()
-			local newgarbagelimit = math.min(1000000, notgarbagemem + basememlimit + pershardmemlimit * numShards) -- peak 1 GB
+			local newLimit = math.min(MAX_MEM_LIMIT, notgarbagemem + BASE_MEM_LIMIT + PER_AI_MEM_LIMIT * numShards)
 			spEcho(
 				string.format(
-					"%d STAIs using %d MB RAM > %d MB limit, performing garbage collection and adjusting limit to %d MB",
+					"%d AIs using %d MB RAM > %d MB limit, performing garbage collection and adjusting limit to %d MB",
 					numShards,
 					math.floor(ramuse / 1000),
-					math.floor(garbagelimit / 1000),
-					math.floor(newgarbagelimit / 1000)
+					math.floor(garbageLimit / 1000),
+					math.floor(newLimit / 1000)
 				)
 			)
-			garbagelimit = newgarbagelimit
+			garbageLimit = newLimit
 		end
 	end
 end

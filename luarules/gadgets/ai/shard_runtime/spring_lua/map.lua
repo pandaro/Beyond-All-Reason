@@ -14,19 +14,28 @@ local math_sqrt = math.sqrt
 local math_pi = math.pi
 local Spring_GetGroundHeight = Spring.GetGroundHeight
 
+-- FindClosestBuildSite: the rings of candidate sites, in elmos
+local BUILD_SITE_SEARCH_RADIUS = 500
+local BUILD_SITE_SPACING = 50
+local BUILD_SITE_FIRST_RING = 50
+local PATH_RADIUS = 8 -- how close to the goal a path must end, in elmos
+local WAYPOINT_RADIUS = 64 -- how close to a waypoint a unit counts as there, in elmos
+local PATH_END_SLACK = 1.1 -- a path whose next waypoint is within this many radii of the goal reaches it
+local ELMOS_PER_SQUARE = 8
+
 function map:FindClosestBuildSite(unittype, builderpos, searchradius, minimumdistance, validFunction) -- returns Position
 	-- validFunction takes a position and returns a position or nil if the position is not valid
 	validFunction = validFunction or function(position)
 		return position
 	end
-	searchradius = searchradius or 500
-	minimumdistance = minimumdistance or 50
+	searchradius = searchradius or BUILD_SITE_SEARCH_RADIUS
+	minimumdistance = minimumdistance or BUILD_SITE_SPACING
 	local twicePi = math_pi * 2
 	local angleIncMult = twicePi / minimumdistance
 	local bx, bz = builderpos.x, builderpos.z
 	local maxX = Game.mapSizeX --[[@as number]]
 	local maxZ = Game.mapSizeZ --[[@as number]]
-	for radius = 50, searchradius, minimumdistance do
+	for radius = BUILD_SITE_FIRST_RING, searchradius, minimumdistance do
 		local angleInc = radius * twicePi * angleIncMult
 		local initAngle = math_random() * twicePi
 		for angle = initAngle, initAngle + twicePi, angleInc do
@@ -72,8 +81,7 @@ function map:TestMoveOrder(UnitDefID, p) -- returns boolean
 end
 
 function map:RequestPath(moveClass, POS1, POS2, radius) -- returns a path
-
-	radius = radius or 8
+	radius = radius or PATH_RADIUS
 	if not moveClass then
 		return
 	end
@@ -92,14 +100,13 @@ function map:RequestPath(moveClass, POS1, POS2, radius) -- returns a path
 		return
 	end
 	return waypoints, pathStartIdx
-
 end
 
 function map:GetPathObject(moveID, start_x, start_y, start_z, end_x, end_y, end_z, radius)
 	if not moveID or not start_x or not start_y or not start_z or not end_x or not end_y or not end_z then
 		return
 	end
-	radius = radius or 8
+	radius = radius or PATH_RADIUS
 	return Spring.RequestPath(moveID, start_x, start_y, start_z, end_x, end_y, end_z, radius)
 end
 
@@ -108,7 +115,7 @@ function map:TestPath(moveID, start_x, start_y, start_z, end_x, end_y, end_z, ra
 	if not pathObject then
 		return
 	end
-	radius = radius or 64
+	radius = radius or WAYPOINT_RADIUS
 	local nextPositionX, nextPositionY, nextPositionZ = self:NextPath(pathObject, end_x, end_y, end_z, radius)
 	if not nextPositionX then
 		return
@@ -119,7 +126,7 @@ function map:TestPath(moveID, start_x, start_y, start_z, end_x, end_y, end_z, ra
 		local y = end_y - nextPositionY
 		local z = end_z - nextPositionZ
 		local dist = math_sqrt((x * x) + (y * y) + (z * z))
-		if dist <= radius * 1.1 then
+		if dist <= radius * PATH_END_SLACK then
 			return dist, nextPositionX, nextPositionY, nextPositionZ
 		end
 	end
@@ -137,7 +144,7 @@ function map:NextPath(pathObject, posx, posy, posz, radius)
 	if not pathObject or not posx or not posy or not posz then
 		return
 	end
-	radius = radius or 64
+	radius = radius or WAYPOINT_RADIUS
 	local nextPositionX, nextPositionY, nextPositionZ = pathObject:Next(posx, posy, posz, radius)
 	return nextPositionX, nextPositionY, nextPositionZ
 end
@@ -146,7 +153,7 @@ function map:PathTest(moveID, start_x, start_y, start_z, end_x, end_y, end_z, ra
 	if not moveID or not start_x or not start_y or not start_z or not end_x or not end_y or not end_z then
 		return
 	end
-	radius = radius or 8
+	radius = radius or PATH_RADIUS
 	if Spring.RequestPath(moveID, start_x, start_y, start_z, end_x, end_y, end_z, radius) then
 		return true
 	end
@@ -240,8 +247,8 @@ end
 
 function map:MapDimensions() -- returns a Position holding the dimensions of the map
 	return {
-		x = Game.mapSizeX / 8,
-		z = Game.mapSizeZ / 8,
+		x = Game.mapSizeX / ELMOS_PER_SQUARE,
+		z = Game.mapSizeZ / ELMOS_PER_SQUARE,
 		y = 0,
 	}
 end
