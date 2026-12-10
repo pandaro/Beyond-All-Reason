@@ -112,7 +112,7 @@ function Toolbox.ThreatLayerAt(UNIT, depth) --the layer of threat for a unit of 
 end
 
 --the threat of a unit is full up to its range: the weight at the range, see GridGM:Spread
-Toolbox.THREAT_EDGE = 1
+Toolbox.THREAT_EDGE = 1 --@tune 0.5 1
 local MIN_THREAT = 0.5 --of a cell, in metal: less is what the floats leave when a threat is taken away
 
 function Toolbox.NewChanged() --the lists of CHANGED, empty

@@ -7,7 +7,7 @@ local LAYERS = Toolbox.LAYERS ---@type string[]
 local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATIC = "STATIC" --the kind of the immobile ones: the others are the layers
 --a kind a turn, and then turns without mobile ones: slower than THREAT_MOBILE, that has a round of 4 turns
-local ROUND = 6
+local ROUND = 6 --@tune 3 12
 local FRAMES = 30 --a second
 local CHANNEL = DebugGM.CHANNELS.blobsam ---@type integer of the drawings
 

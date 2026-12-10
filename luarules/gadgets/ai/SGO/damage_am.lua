@@ -4,13 +4,13 @@ shard_include("debug_gm")
 DamageAM = class(Module) --where the units of the ally team are hit
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
-local DECAY_FRAMES = 300 --a cell fades every 10 seconds
-local DECAY = 0.9 --what is left of it; with math.floor it reaches 0
+local DECAY_FRAMES = 300 --@tune 150 600 a cell fades every 10 seconds
+local DECAY = 0.9 --@tune 0.45 1 what is left of it; with math.floor it reaches 0
 local CHANNEL = DebugGM.CHANNELS.damageam ---@type integer of the drawings
 --TEMPORARY: the metal of the units without weapons (economy, builders, labs) of a team lost within BIG_DAMAGE_WINDOW
 --frames from the first hit that makes a big damage, received by an ally or dealt by us to an enemy (an event)
-local BIG_DAMAGE_METAL = 1000
-local BIG_DAMAGE_WINDOW = 900
+local BIG_DAMAGE_METAL = 1000 --@tune 500 2000
+local BIG_DAMAGE_WINDOW = 900 --@tune 450 1800
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition

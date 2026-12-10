@@ -9,7 +9,7 @@ PlacesGM = class(Module)
 --a cell opened for a role is a block filled without gaps, with a corridor of CORRIDOR elmos on every side that nothing
 --is built on: two cells side by side leave 2 * CORRIDOR between their blocks. The user: 16 is little, but try it; if
 --the builders get stuck, 24. TEMPORARY
-PlacesGM.CORRIDOR = 16
+PlacesGM.CORRIDOR = 16 --@tune 8 32
 PlacesGM.SQUARE = 16 --elmos: the squares of the places, the grid of the footprints
 PlacesGM.FACING = 0 --south: of every building but the labs, whose door faces the middle of the map (FacingOf)
 --the sides of a cell, the bits of a mask of the sides that are open: no corridor there, the block goes on in the cell
@@ -22,7 +22,7 @@ PlacesGM.DOOR_Z = { [0] = 1, 0, -1, 0 } ---@type table<integer, integer>
 --places of a role that is not here (lab, mix: single buildings of BuildingsTM, of any footprint), of open sides or with
 --a nano turret are made the first time asked for
 PlacesGM.ROLES = { solar = "solar", wind = "wind", nano = "nano" } ---@type table<string, string>
-local NANO_DROPS = 2 --places of the energy that a block may give up to make room for a nano turret
+local NANO_DROPS = 2 --@tune 1 4 places of the energy that a block may give up to make room for a nano turret
 
 local CORRIDOR, SQUARE, FACING = PlacesGM.CORRIDOR, PlacesGM.SQUARE, PlacesGM.FACING
 local WEST, EAST, NORTH, SOUTH = PlacesGM.WEST, PlacesGM.EAST, PlacesGM.NORTH, PlacesGM.SOUTH

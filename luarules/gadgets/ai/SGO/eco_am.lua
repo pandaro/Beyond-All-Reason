@@ -8,12 +8,12 @@ local KINDS = { "T1", "T2", "ADVANCED" } ---@type string[] of the layouts, in th
 local ONE = { T1 = true, T2 = true } ---@type table<string, boolean?> with the lab in the anchor: a team has one of them
 --a cell is to build on where more than this part of it has room for a T3 lab: 4 of the 5 points of MapGM.BUILDABLE
 --TODO on land only: the nuclei under water (MapGM.BUILDABLE_SUB) come later
-local ROOM = 0.75
-local REACH = 6 --cells from the anchor to the nanos of an advanced nucleus: 1536 elmos, the size of a base
+local ROOM = 0.75 --@tune 0.375 1
+local REACH = 6 --@tune 3 12 cells from the anchor to the nanos of an advanced nucleus: 1536 elmos, the size of a base
 --turns of a round: about 5 seconds when SGO is alone, 10 with another AI of the scheduler. What it looks at is slower: an
 --extractor takes as long to be built, and a nucleus is chosen once
-local ROUND = 20
-local SPOT_REACH = 100 --elmos from a spot to the extractor that takes it, about the extractor radius of the maps
+local ROUND = 20 --@tune 10 40
+local SPOT_REACH = 100 --@tune 50 200 elmos from a spot to the extractor that takes it, about the extractor radius of the maps
 local BUILDER = "armck" --who is threatened in a zone of metal: a land builder
 local COMMANDER = "armcom" --the builder of a team without a lab: the commanders all move in the same way
 local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings

@@ -19,28 +19,28 @@ Openings = {
 	--TEMPORARY, all the numbers: a first tuning, to be measured
 	ROAD_WEIGHTS = { 1, 1, 1 }, --the chance of every road, drawn at the start
 	FORCE_ROAD = {}, --team ID -> road, only for the tests: empty in a game
-	START_MEX = 3, --extractors of the start at most
-	START_MEX_LEAST = 2, --extractors of the start that are taken a longer walk away
-	MEX_WALK = 12, --seconds of walk of the commander to the next extractor of the start
-	MEX_WALK_LEAST = 25, --and to the first START_MEX_LEAST
-	START_ENERGY = 2, --energy buildings before the lab
+	START_MEX = 3, --@tune 2 6 extractors of the start at most
+	START_MEX_LEAST = 2, --@tune 1 4 extractors of the start that are taken a longer walk away
+	MEX_WALK = 12, --@tune 6 24 seconds of walk of the commander to the next extractor of the start
+	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
+	START_ENERGY = 2, --@tune 1 4 energy buildings before the lab
 	--the energy grows again after the lab: its income over what is asked, with what the labs that build nothing now ask
 	--when they build, at least ENERGY_UP, and its storage at least ENERGY_UP_LEVEL full
-	ENERGY_UP = 1,
-	ENERGY_UP_LEVEL = 0.2,
-	CONVERTERS = 1, --energy converters of the opening at most
-	OVERFLOW = 0.9, --part of the energy storage over which the energy overflows: a converter
-	MSTORAGE_LEVEL = 0.75, --part of the metal storage over which a metal storage is due
-	LAB_OFF_METAL = 0.2, --part of the metal storage under which the lab waits (wait poor)
-	FRONT_MEX = 2, --extractors near the front
-	FRONT_TOWERS = 2, --light laser towers near the front
-	FRONT_RADARS = 1,
-	FRONT_REACH = 700, --elmos from the front point where its extractors are
-	FRONT_POSITION = 0.7, --ControlAM:Position from which a point is on the frontier
+	ENERGY_UP = 1, --@tune 0.5 2
+	ENERGY_UP_LEVEL = 0.2, --@tune 0.1 0.4
+	CONVERTERS = 1, --@tune 1 2 energy converters of the opening at most
+	OVERFLOW = 0.9, --@tune 0.45 1 part of the energy storage over which the energy overflows: a converter
+	MSTORAGE_LEVEL = 0.75, --@tune 0.375 1 part of the metal storage over which a metal storage is due
+	LAB_OFF_METAL = 0.2, --@tune 0.1 0.4 part of the metal storage under which the lab waits (wait poor)
+	FRONT_MEX = 2, --@tune 1 4 extractors near the front
+	FRONT_TOWERS = 2, --@tune 1 4 light laser towers near the front
+	FRONT_RADARS = 1, --@tune 1 2
+	FRONT_REACH = 700, --@tune 350 1400 elmos from the front point where its extractors are
+	FRONT_POSITION = 0.7, --@tune 0.35 1 ControlAM:Position from which a point is on the frontier
 	--the level 2 (TacticTM, tactic_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
 	--started them, or is dead), then the utility (STAI taskshst.lua, startLabsParams: techs of level 2, min 1 to 3)
-	T2_FIRST_MEX = 3,
+	T2_FIRST_MEX = 3, --@tune 2 6
 	T2_LAB_QUEUE = {
 		{ type = "builder", size = 1 },
 		{ type = "builder", size = 1, after = "mex" },

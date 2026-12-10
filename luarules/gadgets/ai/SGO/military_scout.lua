@@ -2,7 +2,7 @@
 --MOVE with a timeout, and chooses another once there or once the order is dropped (one choice a turn). It is not an
 --option of TacticTM: the scouts are made for it (batch:scout)
 
-local SCOUT_REACH = 150 --elmos from its cell where a scout has arrived
+local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
 
 local MISSION = {
 	name = "scout",

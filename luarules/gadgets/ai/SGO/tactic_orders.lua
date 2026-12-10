@@ -10,8 +10,8 @@
 local ORDER_WEIGHTS = { urgent = 6, high = 3, normal = 1.5 }
 ---@type table<string, integer>
 local LEVEL_RANK = { urgent = 1, high = 2, normal = 3 }
-local ROLE_TOWER_FLAG = 10 --a tower of a role under its LAB_MIN for every so many points of its flag
-local FAIL_FRAMES = 900 --frames an order that found no place is not tried again
+local ROLE_TOWER_FLAG = 10 --@tune 5 20 a tower of a role under its LAB_MIN for every so many points of its flag
+local FAIL_FRAMES = 900 --@tune 450 1800 frames an order that found no place is not tried again
 --the kinds of the orders that a building does: antiair (light or heavy), defence (by type), intrusion, the big projects
 --and the long range cannon of an economy far away
 local BUILT = { antiair = true, defence = true, intrusion = true, bigProject = true, lrpc = true } ---@type table<string, boolean>

@@ -7,27 +7,27 @@ shard_include("openings")
 --TacticTM that it can do; with none, it helps the lab or a construction
 BuildersTM = class(Module)
 
-local LAB_NANOS = 1 --nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
-local LAB_TOWERS = 1 --light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
+local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
+local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes
-local BASE_REACH = 1500
-local FUSIONS_BEFORE_AFUS = 3 --fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
+local BASE_REACH = 1500 --@tune 750 3000
+local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
 --TEMPORARY, the user: after the opening the builders are split by number, this part of them eco (rounded down: with 3,
 --1; with 6, 2), the others and the commander expansion. An eco builder works in the base; one of the expansion takes the
 --spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of StaticTM in our area. The
 --commander works only in our area (TacticTM:InOurArea): if it dies the game is over
-local ECO_SHARE = 1 / 3
+local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
 --TEMPORARY, the user (8 December 2026): the commander works also only where it is closer to our start than to the start
 --of every living enemy (CommanderMay). On Death Valley one zone of ZonesGM holds nearly the whole map and the starts of
 --the enemies, so our area did not keep the commander from the middle: it died at minute 5 to 8. Out when ZonesGM splits
 --such maps well
 local COMMANDER_HALF = true
-local HELP_RECHECK = 300 --frames a builder that helps goes on before it looks at the intents again
-local OPENING_RECHECK = 150 --and a builder that helps in the opening, before it looks at the jobs before its own
-local ROAD_CHOICES = 3 --the closest spots in a straight line whose path is measured: the closest by road is taken
-local ORDER_GRACE = 30 --frames for an order to reach a builder: later, without its command, the order failed
-local RETRIES = 2 --builders without a job that look for one again in a turn
+local HELP_RECHECK = 300 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
+local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
+local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
+local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
+local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a turn
 local STATS_FRAMES = 1800 --frames between two lines of STATS
 --a line "[SGO builders]" every STATS_FRAMES with what the builders of the team did: set it to true, the lines are in
 --infolog.txt. MEASURE adds the milliseconds of the paths of the choice of the spots, and of the trap test of BuildingsTM

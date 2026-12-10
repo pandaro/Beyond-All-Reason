@@ -7,9 +7,9 @@ LotsGM.PURPOSES = { "builder", "rez", "scout", "army" } ---@type string[]
 
 --TEMPORARY, the thresholds of a scout: a first tuning on the T1 units. Fast, far sighted and with little dps (the dps per
 --metal does not tell: armflea has the most of armlab)
-local SCOUT_SPEED = 120 --elmos a second at least: armflea 132, armfav 168, corfav 153, legscout 160; armpw 87
-local SCOUT_SIGHT = 550 --elmos at least: armflea 600, armfav 635, armpeep 865; corak 520
-local SCOUT_DPS = 50 --at most, on the layer it hits the most: armflea 40, armfav 35; armpw 90
+local SCOUT_SPEED = 120 --@tune 60 240 elmos a second at least: armflea 132, armfav 168, corfav 153, legscout 160; armpw 87
+local SCOUT_SIGHT = 550 --@tune 275 1100 elmos at least: armflea 600, armfav 635, armpeep 865; corak 520
+local SCOUT_DPS = 50 --@tune 25 100 at most, on the layer it hits the most: armflea 40, armfav 35; armpw 90
 --the categories of ArmyGM of the mobile units that never make an army, even if armed
 ---@type table<string, boolean>
 local NOT_ARMY = {

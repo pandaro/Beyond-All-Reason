@@ -9,13 +9,13 @@
 StrategyReactions = {}
 
 --TEMPORARY, all the numbers
-local ECO_BEHIND = 2 --tiers of energy of the best enemy known over ours that make our economy behind
-local ECO_PUSH = 20 --the points of the flags each row moves
-local AIR_PUSH = 20
-local FRONT_PUSH = 20
-local NO_AIR_MINUTES = 10 --without enemies in the air seen for so long, the antiair holds at its least
-local RAID_DISTANCE = 3000 --elmos from our closest start: an enemy economy closer is raided by land
-local LONG_RANGE = 1100 --elmos: an attacker that shoots this far is artillery, a plasma shield stops it
+local ECO_BEHIND = 2 --@tune 1 4 tiers of energy of the best enemy known over ours that make our economy behind
+local ECO_PUSH = 20 --@tune 10 40 the points of the flags each row moves
+local AIR_PUSH = 20 --@tune 10 40
+local FRONT_PUSH = 20 --@tune 10 40
+local NO_AIR_MINUTES = 10 --@tune 5 20 without enemies in the air seen for so long, the antiair holds at its least
+local RAID_DISTANCE = 3000 --@tune 1500 6000 elmos from our closest start: an enemy economy closer is raided by land
+local LONG_RANGE = 1100 --@tune 550 2200 elmos: an attacker that shoots this far is artillery, a plasma shield stops it
 
 StrategyReactions.NO_AIR_MINUTES = NO_AIR_MINUTES
 StrategyReactions.RAID_DISTANCE = RAID_DISTANCE

@@ -15,9 +15,11 @@ StrategyAM = class(Module)
 
 local FLAG_NAMES = { "front", "air", "eco", "water", "generalist" } ---@type string[]
 --TEMPORARY, all the numbers. The share of the flag of its role that a team gets at the start, the rest to generalist
-local ROLE_SHARE = 100
-local BIG_TIER = 5 ---@type integer the tier of energy of all the alliance together (Players.TierOf) that opens a big project
-local BIG_HELD = 0.5 ---@type number and the part of the metal storage full of one team of SGO at least
+local ROLE_SHARE = 100 --@tune 50 100
+---@type integer
+local BIG_TIER = 5 --@tune 3 10 the tier of energy of all the alliance together (Players.TierOf) that opens a big project
+---@type number
+local BIG_HELD = 0.5 --@tune 0.25 1 and the part of the metal storage full of one team of SGO at least
 local BIG_PROJECTS = { "lrpc", "experimental", "nuke" } --the kinds, the one the alliance has fewest of first
 local CHANNEL = DebugGM.CHANNELS.strategyam ---@type integer of the drawings
 

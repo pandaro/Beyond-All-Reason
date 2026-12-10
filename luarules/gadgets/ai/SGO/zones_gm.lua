@@ -36,11 +36,11 @@ local PARAMS = {
 local MERGE_SIZE = "area" ---@type "area"|"width"
 --the commanders of the start: a start of the map is an anchor if a team starts within their build distance from it
 local COMMANDERS = { "armcom", "corcom", "legcom" }
-local WIDTH_SLOPE = 27 --degrees: the steepest square of the width of the map, as the maps of REF have it
+local WIDTH_SLOPE = 27 --@tune 14 54 degrees: the steepest square of the width of the map, as the maps of REF have it
 local MTYPE = "com" ---@type string of FINE: the commander passes where almost every land unit passes
-local LEAST_CHOKE = 32 --elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
+local LEAST_CHOKE = 32 --@tune 16 64 elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
 --a square at most this far from a zone, in squares, gives its zone to a metal spot on an obstacle square
-local SPOT_REACH = 2
+local SPOT_REACH = 2 --@tune 1 4
 local MAX_SHAPES = 2000 --of the drawings: with more, the chokes and the centres only
 local CHANNEL = DebugGM.CHANNELS.zonesgm ---@type integer of the drawings
 --lines "[SGO zones]" when they are made: set it to true, the lines are in the infolog

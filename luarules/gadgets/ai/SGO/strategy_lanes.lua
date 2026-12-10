@@ -7,14 +7,14 @@
 StrategyLanes = {}
 
 --TEMPORARY. Elmos: the longest lane, without allies at its sides. About the front of one player on a map for 8 to 16
-local LANE_MAX = 3000
-local STEP = 64 --elmos between two points of a lane that are read, about two squares of ZonesGM
+local LANE_MAX = 3000 --@tune 1500 6000
+local STEP = 64 --@tune 32 128 elmos between two points of a lane that are read, about two squares of ZonesGM
 --elmos: a transformation whose images of the starts fall on average within this of a start of another alliance is a
 --symmetry of the starts. Isthmus 4 against 4 (T63c): the centre 64, the diagonal 803 (6 of 8 starts within 540, the
 --other two at 1800 and 2360: their images are starts nobody took), the axes about 4000
-local FACING_TOLERANCE = 1000
+local FACING_TOLERANCE = 1000 --@tune 500 2000
 --elmos: a lane whose middle is this close to the lane of an ally is the same lane (Overlap)
-local LANE_OVERLAP = 500
+local LANE_OVERLAP = 500 --@tune 250 1000
 
 StrategyLanes.LANE_MAX = LANE_MAX
 StrategyLanes.FACING_TOLERANCE = FACING_TOLERANCE

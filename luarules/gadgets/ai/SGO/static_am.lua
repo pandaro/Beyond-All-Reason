@@ -8,15 +8,15 @@ StaticAM = class(Module)
 
 local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
 --TEMPORARY: an enemy in our territory adds 1 + CLOSE_GAIN times its metal to the traffic, at d cells 1 + CLOSE_GAIN / (1 + d)
-local CLOSE_GAIN = 3
-local TRAFFIC_CAP = 200000 --TEMPORARY, metal: over this in all, all the traffic halves, so the old counts less
-local TRAFFIC_LEAST = 1 --metal: less in a cell after a halving is no traffic
-local ENTRIES = 5
+local CLOSE_GAIN = 3 --@tune 2 6
+local TRAFFIC_CAP = 200000 --@tune 100000 400000 TEMPORARY, metal: over this in all, all the traffic halves, so the old counts less
+local TRAFFIC_LEAST = 1 --@tune 0.5 2 metal: less in a cell after a halving is no traffic
+local ENTRIES = 5 --@tune 3 10
 --TEMPORARY: the entries are chosen again when the traffic in all changed by more than this part since the last choice
-local ENTRY_CHANGE = 0.2
-local ENTRY_SPACING = 3 --TEMPORARY, cells: two entries are farther than this from each other
-local BORDER = 2 --TEMPORARY, cells: a choke outside our territory this close to it is on the border
-local COVER_WEIGHT = 120 --TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
+local ENTRY_CHANGE = 0.2 --@tune 0.1 0.4
+local ENTRY_SPACING = 3 --@tune 2 6 TEMPORARY, cells: two entries are farther than this from each other
+local BORDER = 2 --@tune 1 4 TEMPORARY, cells: a choke outside our territory this close to it is on the border
+local COVER_WEIGHT = 120 --@tune 60 240 TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
 local FAR = 16777215 --as PathGM: a cell that no path reaches
 local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
 local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24

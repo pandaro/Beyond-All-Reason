@@ -4,7 +4,7 @@ shard_include("debug_gm")
 ScoutedAM = class(Module) --when we last saw every cell
 
 --20 to 35 us a turn, 0.1% of a frame. With a turn every 4 frames, the 2304 cells of a 12288 x 12288 map take 72 frames
-local CELLS_PER_TURN = 128
+local CELLS_PER_TURN = 128 --@tune 64 256
 local OLD = 5400 --frames: the debug drawing shows the cells not seen for 3 minutes
 local CHANNEL = DebugGM.CHANNELS.scoutedam ---@type integer of the drawings
 

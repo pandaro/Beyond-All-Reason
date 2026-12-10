@@ -8,8 +8,8 @@
 --the same anchor joins the one there. Its option and input are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
-local DEFEND_THREAT = 150 --threat at a point of ours over which a squad goes to defend it
-local ANCHOR_RADIUS = 700 --elmos from its anchor within which a garrison fights an enemy that comes into sight
+local DEFEND_THREAT = 150 --@tune 75 300 threat at a point of ours over which a squad goes to defend it
+local ANCHOR_RADIUS = 700 --@tune 350 1400 elmos from its anchor within which a garrison fights an enemy that comes into sight
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame

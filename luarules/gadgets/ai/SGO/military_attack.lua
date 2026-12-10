@@ -4,9 +4,9 @@
 --already have SPLIT times the need of (MilitaryTM:Full) is not chosen again. Its option and inputs are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
-local ATTACK_RATIO = 0.7 --threat of a blob over the force of the squad under which the squad attacks it
-local RATIO_TIE = 0.1 --blobs whose ratio is this near to the best one are told apart by the road
-local ROAD_CHOICES = 3 --the closest of them in a straight line whose road is measured
+local ATTACK_RATIO = 0.7 --@tune 0.35 1.4 threat of a blob over the force of the squad under which the squad attacks it
+local RATIO_TIE = 0.1 --@tune 0.05 0.2 blobs whose ratio is this near to the best one are told apart by the road
+local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
 
 local MISSION = {

@@ -8,7 +8,7 @@ LabsB = class(Behaviour)
 local PRIORITY = 100 --of the behaviours of a lab, the one that has it
 --elmos from the door: across the corridor of the cell of the lab and the one of the cell before its door, that is kept
 --free (BuildingsTM), and a little into it
-local RALLY_REACH = 2 * PlacesGM.CORRIDOR + 32
+local RALLY_REACH = 2 * PlacesGM.CORRIDOR + 32 --@tune 32 128
 local DOOR_X, DOOR_Z = PlacesGM.DOOR_X, PlacesGM.DOOR_Z
 
 local spGetUnitPosition = Spring.GetUnitPosition

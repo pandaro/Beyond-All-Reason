@@ -9,9 +9,9 @@ shard_include("toolbox")
 --builders work only for the role (Stopped)
 --TEMPORARY, all the numbers
 local LAB_MIN = { front = 30, air = 30, water = 30 } ---@type table<string, integer> the flag of a role that has its lab
-local DRASTIC = 100 --the flag that makes a drastic action, once a role
-local ROLE_HALF_LIFE = 2700 --frames: the army made by the labs of every role counts half after so long (labRoleQuota)
-local ROLE_RECHECK = 900 --frames between two choices of the lab of a role
+local DRASTIC = 100 --@tune 50 100 the flag that makes a drastic action, once a role
+local ROLE_HALF_LIFE = 2700 --@tune 1350 5400 frames: the army made by the labs of every role counts half after so long (labRoleQuota)
+local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab of a role
 --the kind of lab of every role: of the land, of planes, a shipyard; and the flags each kind serves
 local LAB_KIND = { front = "land", eco = "land", generalist = "land", air = "air", water = "water" } ---@type table<string, string>
 local LAB_KINDS = { "land", "air", "water" } ---@type string[]

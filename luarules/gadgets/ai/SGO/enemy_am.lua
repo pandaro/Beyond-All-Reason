@@ -7,20 +7,20 @@ EnemyAM = class(Players) --what we know of the enemies, from the events of the l
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
-local FLYING = 50 --elmos over the ground or the water: a dot of the radar this high flies
-local UNDER = 15 --elmos under the water: a dot this low is submerged, subs go no shallower
-local STILL = 0.1 --elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
+local FLYING = 50 --@tune 25 100 elmos over the ground or the water: a dot of the radar this high flies
+local UNDER = 15 --@tune 8 30 elmos under the water: a dot this low is submerged, subs go no shallower
+local STILL = 0.1 --@tune 0.05 0.2 elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
 --TEMPORARY, the user: an enemy of the army that leaves the los and the radar is not forgotten at once: its metal is
 --remembered, and halves every ENEMY_MEMORY_HALF frames (the information gets old, it decides nothing), until it is
 --seen again, dies, or is under MEMORY_LEAST. Only the ones that left in our territory or a contested one (ControlAM,
 --in their layer at the last turn): in a free for all the others fight elsewhere
-local ENEMY_MEMORY_HALF = 5400
-local MEMORY_LEAST = 1 --metal
+local ENEMY_MEMORY_HALF = 5400 --@tune 2700 10800
+local MEMORY_LEAST = 1 --@tune 0.5 2 metal
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --TEMPORARY: the metal of the buildings of the economy seen and alive in a zone of ZonesGM that makes a concentration of
 --the enemy economy, and how much it grows for another event
-local ECO_CLUSTER_METAL = 1500
-local ECO_CLUSTER_GROWTH = 1.5
+local ECO_CLUSTER_METAL = 1500 --@tune 750 3000
+local ECO_CLUSTER_GROWTH = 1.5 --@tune 1.1 3
 local BB_SCAN_FRAMES = 30 --the black box (DebugGM.BLACKBOX): the mobile enemies are looked at for intruders this often
 
 local spGetUnitPosition = Spring.GetUnitPosition

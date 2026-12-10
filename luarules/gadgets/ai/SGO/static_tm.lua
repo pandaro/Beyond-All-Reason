@@ -13,21 +13,21 @@ StaticTM = class(Module)
 --the raider; else AIR_LEAST of the raider when the income of the enemy may afford planes: AIR_INCOME, or
 --AIR_INCOME_UNSEEN with one of its bases not seen for AIR_UNSEEN (its extractors there are not counted). Not seen alone
 --is not enough
-local AIR_LEAST = 0.5
-local AIR_SEEN_LEAST = 1 --with less, a point with no tower on the ground always wins over one for the air
-local AIR_UNSEEN = 9000 --frames
-local AIR_INCOME = 15 --metal a second of an enemy team, estimated: its extractors seen and its commander
-local AIR_INCOME_UNSEEN = 10
-local MEX_METAL = 2 --metal a second of an enemy extractor, for its income
-local COMMANDER_METAL = 2 --and of its commander
-local CHOKE_SIDE = 1.1 --a choke is ours to defend while its path from our base is at most this over the enemy's
+local AIR_LEAST = 0.5 --@tune 0.25 1
+local AIR_SEEN_LEAST = 1 --@tune 0.5 2 with less, a point with no tower on the ground always wins over one for the air
+local AIR_UNSEEN = 9000 --@tune 4500 18000 frames
+local AIR_INCOME = 15 --@tune 8 30 metal a second of an enemy team, estimated: its extractors seen and its commander
+local AIR_INCOME_UNSEEN = 10 --@tune 5 20
+local MEX_METAL = 2 --@tune 1 4 metal a second of an enemy extractor, for its income
+local COMMANDER_METAL = 2 --@tune 1 4 and of its commander
+local CHOKE_SIDE = 1.1 --@tune 1 2.2 a choke is ours to defend while its path from our base is at most this over the enemy's
 --the mtypes of the builders that defend the chokes of ControlAM, of the land
 local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
 --the user: never a tower for one extractor. A point is worth a tower if the tower covers more things, at least
 --TOWER_SPOTS metal spots in its range from the point, or if it is a choke, the front or the base (the user, 10 December
 --2026: "where you take 2 or 3, put them"). A group of extractors of ours as big gets its tower from the builder that
 --made the last one (GroupTower)
-local TOWER_SPOTS = 2
+local TOWER_SPOTS = 2 --@tune 2 3
 --the considerations of a point and a layer (see lookPoint): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
 --(0); resources, of its cell over the richest (1 for the base); vulnerability, the paths of StaticAM:Weak through its

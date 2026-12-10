@@ -17,16 +17,16 @@ shard_include("military_move")
 MilitaryTM = class(Module)
 
 --TEMPORARY: the numbers of the squads. Force and threat are in metal, as ThreatAM counts
-local RETREAT_RATIO = 1.5 --threat around the squad or its goal over its force over which it goes back
-local REACHED = 350 --elmos from its goal (or from the rally point, in a retreat) where a squad has arrived
-local STEP_SHARE = 0.8 --share of the units of a squad idle within REACHED of its goal, or step, that reaches it
+local RETREAT_RATIO = 1.5 --@tune 0.75 3 threat around the squad or its goal over its force over which it goes back
+local REACHED = 350 --@tune 175 700 elmos from its goal (or from the rally point, in a retreat) where a squad has arrived
+local STEP_SHARE = 0.8 --@tune 0.4 1 share of the units of a squad idle within REACHED of its goal, or step, that reaches it
 --the threat on the base (TacticTM baseThreat) over which the closest active squad that reaches it goes to defend it,
 --whatever it does, while no squad defends a point
-local URGENT_THREAT = 400
+local URGENT_THREAT = 400 --@tune 200 800
 --the timeout of every MOVE and FIGHT: the frame of the order, and the road over the speed of the slowest unit by
 --TIMEOUT_FACTOR, and TIMEOUT_MARGIN frames
-local TIMEOUT_FACTOR = 2
-local TIMEOUT_MARGIN = 300
+local TIMEOUT_FACTOR = 2 --@tune 1 4
+local TIMEOUT_MARGIN = 300 --@tune 150 600
 local STATS_FRAMES = 1800 --frames between two summaries of STATS
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 --lines "[SGO military]" at the end of every trip of a squad (its mission, units, force, arrived, frames per 1000

@@ -40,13 +40,13 @@ local CONSIDERATIONS = {
 	},
 }
 CompositionTM.CONSIDERATIONS = CONSIDERATIONS
-local TOP = 3 --the candidates among which the unit is drawn
-local DRAW_POWER = 1 --the chance of a candidate is its score to this power
-local LOT_METAL = 300 --the metal of a lot: its units are this over the cost of one, between LOT_MIN and LOT_MAX
-local LOT_MIN = 1
-local LOT_MAX = 5
-local INCOME_LEAST = 1 --metal a second: the income under it counts as this
-local NO_TOWERS = 2 --the outrange when no tower is seen: over every curve
+local TOP = 3 --@tune 2 6 the candidates among which the unit is drawn
+local DRAW_POWER = 1 --@tune 0.5 2 the chance of a candidate is its score to this power
+local LOT_METAL = 300 --@tune 150 600 the metal of a lot: its units are this over the cost of one, between LOT_MIN and LOT_MAX
+local LOT_MIN = 1 --@tune 1 2
+local LOT_MAX = 5 --@tune 3 10
+local INCOME_LEAST = 1 --@tune 0.5 2 metal a second: the income under it counts as this
+local NO_TOWERS = 2 --@tune 1 4 the outrange when no tower is seen: over every curve
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
 --a line "[SGO composition]" at every choice: the unit, how many, the first TOP with their scores, the considerations of
 --the one chosen, the part of the mobile enemies in every layer and the time of the choice. Set it to true, the lines are

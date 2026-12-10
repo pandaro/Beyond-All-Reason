@@ -5,13 +5,13 @@ shard_include("toolbox")
 Players = class(Module)
 
 --TEMPORARY, all the numbers. A building that shoots by itself or by order and costs more metal is a big project
-local BIG_PROJECT_METAL = 3000
+local BIG_PROJECT_METAL = 3000 --@tune 1500 6000
 --a fusion (unitgroup energy, level 2 or more) that makes this much energy or more is advanced: the fusions make 750 to
 --1200, the advanced ones 3000 or more
-local ADVANCED_FUSION_ENERGY = 2000
+local ADVANCED_FUSION_ENERGY = 2000 --@tune 1000 4000
 --the energy of the first tier; every tier after it doubles: 500, 1000, 2000, 4000... (the user, 9 December 2026).
 --Under it a player is in tier 0, and is not compared with the others
-local ENERGY_FIRST = 500
+local ENERGY_FIRST = 500 --@tune 250 1000
 local MAX_EVENTS = 256 --kept, the oldest go
 --true: a line "[SGO event]" for every event, in the infolog. A test game switches it on with the mod option
 --sgo_event_lines = 1 in the [MODOPTIONS] of its start script

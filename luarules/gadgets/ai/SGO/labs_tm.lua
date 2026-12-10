@@ -12,10 +12,10 @@ shard_include("toolbox")
 local FIGHTING = { scout = true, army = true }
 ---@type table<string, boolean> the purposes whose unit and size CompositionTM chooses
 local COMPOSED = { scout = true, army = true }
-local RETRY_FRAMES = 300 --frames between two times that the labs that had nothing to ask try again
-local ORDER_GRACE = 30 --frames for an order to reach a lab: an idle lab sooner than this is the one before the order
+local RETRY_FRAMES = 300 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
+local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 --frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
-local WAIT_GRACE = 90
+local WAIT_GRACE = 90 --@tune 45 180
 local STATS_FRAMES = 1800 --frames between two lines of STATS
 --a line "[SGO labs]" every STATS_FRAMES with what the labs of the team did: set it to true, the lines are in
 --infolog.txt. They come with the events, so there is none while nothing happens

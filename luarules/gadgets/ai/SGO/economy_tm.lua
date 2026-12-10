@@ -3,20 +3,20 @@
 --keep) and the trends (the slope of the history over a few windows); and which energy the team makes
 EconomyTM = class(Module)
 
-local SHORT_SECONDS = 15 --the readings of the short average: the last seconds of game
+local SHORT_SECONDS = 15 --@tune 8 30 the readings of the short average: the last seconds of game
 local TREND_MINUTES = { 1, 5, 10, 0 } ---@type integer[] the windows of the trends, in minutes of game; 0 the whole game
-local ENERGY_SHORT = 0.25 --part of the storage under which the average level of the energy is short
+local ENERGY_SHORT = 0.25 --@tune 0.125 0.5 part of the storage under which the average level of the energy is short
 local RATIO_MINUTES = 1 --of the history: the metal produced over spent in the line of STATS
 --which energy: FIRST_SOLARS solars, then wind generators if the average wind of the map is over WIND_AVERAGE, else
 --solars; wind generators from the start over WIND_EARLY. Tidal generators in the water, for a builder that makes them, if
 --the tides of the map (Game.tidal) are TIDAL_LEAST or more
-local WIND_AVERAGE = 7.5
-local WIND_EARLY = 12
-local FIRST_SOLARS = 2
-local TIDAL_LEAST = 15
+local WIND_AVERAGE = 7.5 --@tune 3.75 15
+local WIND_EARLY = 12 --@tune 6 24
+local FIRST_SOLARS = 2 --@tune 1 4
+local TIDAL_LEAST = 15 --@tune 8 30
 local STATS_TREND = "income" --the field whose trends the line of STATS writes, with the level's
 --TEMPORARY: an urgent order is funded when the metal stored and the income of so many seconds pay what is left of it
-local FUND_SECONDS = 20
+local FUND_SECONDS = 20 --@tune 10 40
 --a line "[SGO economy]" for every entry of the history, with the short average, the trends and the intent of each
 --builder: set it to true, the lines are in infolog.txt
 local STATS = false ---@type boolean

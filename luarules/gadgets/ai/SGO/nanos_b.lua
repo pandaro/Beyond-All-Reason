@@ -7,7 +7,7 @@ NanosB = class(Behaviour)
 local PRIORITY = 100 --of the behaviours of a nano turret, the one that has it
 --elmos from the turret to the other end of its patrol: a patrol starts from where the unit is, and a patrol point closer
 --than 17 elmos to it cancels both (CCommandAI::GiveAllowedCommand, COMMAND_CANCEL_DIST): the turret would stop
-local PATROL_REACH = 32
+local PATROL_REACH = 32 --@tune 16 64
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt

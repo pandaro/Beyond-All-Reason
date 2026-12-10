@@ -5,8 +5,8 @@
 --of attack, AA_PER_ATTACK at most a squad; else with the other missions
 
 --TEMPORARY: the numbers of the squads
-local SPLIT = 1.5 --force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
-local AA_PER_ATTACK = 2 --antiair units at most with a squad of attack
+local SPLIT = 1.5 --@tune 1 3 force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
+local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
 ---@type table<string, boolean>
 local SUPPORT = { radar = true, jammer = true, targeting = true, antiair = true }

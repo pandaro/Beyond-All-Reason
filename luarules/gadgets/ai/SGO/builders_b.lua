@@ -3,7 +3,7 @@
 BuildersB = class(Behaviour)
 
 local PRIORITY = 100 --of the behaviours of a builder, the one that has it
-local EXIT_REACH = 64 --elmos around the middle of the corridor where a free square is looked for, to leave a block
+local EXIT_REACH = 64 --@tune 32 128 elmos around the middle of the corridor where a free square is looked for, to leave a block
 local ORDER_NEVER = 1000000 --frames: a builder that had no order had its last one this long before the start
 
 local spGetUnitPosition = Spring.GetUnitPosition

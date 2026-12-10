@@ -15,8 +15,8 @@ local LAB_CONSIDERATIONS = {
 	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 }
 TacticTM.LAB_CONSIDERATIONS = LAB_CONSIDERATIONS
-local HOVER_WEIGHT = 0.05
-local LAB_RECHECK = 900 --frames between two choices of another lab, while no lab of ours reaches the targets
+local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
+local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another lab, while no lab of ours reaches the targets
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition

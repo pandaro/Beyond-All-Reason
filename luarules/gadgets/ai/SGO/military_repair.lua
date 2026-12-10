@@ -5,10 +5,10 @@
 --with no health won for REPAIR_STALL frames, it is back unrepaired
 
 --TEMPORARY: the numbers of the repair
-local RETREAT_HEALTH = 0.5 --share of its health under which a unit goes to be repaired (BARb behaviour.json, retreat)
-local REPAIRED_HEALTH = 0.9 --share of its health over which it is back
-local REPAIR_STALL = 450 --frames idle where it is repaired, with no health won, after which it is back unrepaired
-local NANO_NEAR = 0.5 --share of the build distance of a nano turret, from it, where the unit waits
+local RETREAT_HEALTH = 0.5 --@tune 0.25 0.75 share of its health under which a unit goes to be repaired (BARb behaviour.json, retreat)
+local REPAIRED_HEALTH = 0.9 --@tune 0.6 1 share of its health over which it is back
+local REPAIR_STALL = 450 --@tune 225 900 frames idle where it is repaired, with no health won, after which it is back unrepaired
+local NANO_NEAR = 0.5 --@tune 0.25 1 share of the build distance of a nano turret, from it, where the unit waits
 
 local spGetUnitHealth = Spring.GetUnitHealth
 local spGetUnitPosition = Spring.GetUnitPosition

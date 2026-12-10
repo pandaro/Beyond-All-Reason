@@ -13,28 +13,28 @@ TacticTM = class(Module)
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
 --STAI (STAI/taskshst.lua, startRolesParams; STAI/labsbst.lua, countCheck): a threshold of STAI is the middle of a curve,
 --an "or" of STAI a consideration any
-local COMMIT = 0.3 --an intent of a lab or of a group is left for another whose score is this part over it
-local ARMY_MINUTES = 3 --the window of the shares of the metal spent and of the energy a metal, in minutes of game
-local ENERGY_PER_METAL = 10 --the energy a metal of what is built, before anything is finished
-local OLD = 5400 --frames: a cell not seen for longer is unscouted
-local CELLS_PER_TURN = 256 --cells looked at in a turn for the unscouted ones
+local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
+local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
+local ENERGY_PER_METAL = 10 --@tune 5 20 the energy a metal of what is built, before anything is finished
+local OLD = 5400 --@tune 2700 10800 frames: a cell not seen for longer is unscouted
+local CELLS_PER_TURN = 256 --@tune 128 512 cells looked at in a turn for the unscouted ones
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
 --map (Game.windMax - Game.windMin): the wind makes the energy go up and down
-local STORAGE_LEAST = 1
-local STORAGE_PER_WIND = 0.1
-local MSTORAGE_MOST = 1 --metal storages at most (STAI _mstor_: 1)
+local STORAGE_LEAST = 1 --@tune 1 2
+local STORAGE_PER_WIND = 0.1 --@tune 0.05 0.2
+local MSTORAGE_MOST = 1 --@tune 1 2 metal storages at most (STAI _mstor_: 1)
 --builders wanted for a lab: the units that fight of the mobility and of the level of its builders over K, between
 --BUILDERS_MIN and BUILDERS_MAX (STAI: techs, numeric min 1, mtype 5, max 3; the user: 3 to 7, more than 10 is wrong)
-local K_T1 = 5
-local K_T2 = 7
-local BUILDERS_MIN = 1
-local BUILDERS_MAX = 7
-local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a radar for the cover of the extractors
+local K_T1 = 5 --@tune 3 10
+local K_T2 = 7 --@tune 4 14
+local BUILDERS_MIN = 1 --@tune 1 2
+local BUILDERS_MAX = 7 --@tune 4 10
+local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that the memory of EnemyAM still holds (RememberedMetal), both with
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
 --army
-local ADVANTAGE_EVEN = 300
+local ADVANTAGE_EVEN = 300 --@tune 150 600
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
 --ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).

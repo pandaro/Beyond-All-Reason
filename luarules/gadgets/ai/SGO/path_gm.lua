@@ -4,9 +4,9 @@ PathGM = class(Module) --the shortest paths on the cells: from some cells to all
 local STRAIGHT, DIAGONAL = 12, 17
 local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local SQUARE = Game.squareSize --elmos: the squares where the engine tells whether a unit can go
-local MARGIN = 3 --squares a waypoint keeps from the ends of a stretch of a portal, if the stretch has room
-local PASSES = 4 --times the points on the portals are pulled, one way and the other
-local TURN = 32 --elmos a path of turns only may stay away from the waypoints it leaves out
+local MARGIN = 3 --@tune 2 6 squares a waypoint keeps from the ends of a stretch of a portal, if the stretch has room
+local PASSES = 4 --@tune 2 8 times the points on the portals are pulled, one way and the other
+local TURN = 32 --@tune 16 64 elmos a path of turns only may stay away from the waypoints it leaves out
 
 function PathGM:Name()
 	return "PathGM"

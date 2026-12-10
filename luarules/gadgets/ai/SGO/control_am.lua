@@ -8,9 +8,9 @@ ControlAM = class(Module)
 --of MapGM, with the paths from the bases: air goes straight, spider almost everywhere
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[]
 local BUILDER = "amp" --the mtype of the builder that is threatened at a point, on land or in the water
-local BASE_REACH = 6 --cells: a base is on a network no farther than this, the size of a base
-local LINKS_SIZE = 2400 --cells linked in a turn
-local ROUND = 20 --turns, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
+local BASE_REACH = 6 --@tune 3 12 cells: a base is on a network no farther than this, the size of a base
+local LINKS_SIZE = 2400 --@tune 1200 4800 cells linked in a turn
+local ROUND = 20 --@tune 10 40 turns, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
 local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATES = { "neutral", "ours", "enemy", "contested" } ---@type string[] of the territory, by the code: 1 + ours + 2 * enemy

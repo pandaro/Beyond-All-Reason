@@ -9,17 +9,17 @@ shard_include("openings")
 --cells, then its cell N full of nano turrets, then the advanced converters of its C cells; with it full and the metal
 --still in excess, another one. A line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
-local T2_MINUTES = 2 --the window of the metal in excess that lasts (metalHeld, metalSurplus)
-local BASE_SAFE = 100 --the threat on the base under which it is not in danger at all (baseDanger)
-local BASE_DANGER_MAX = 10 --baseDanger without a force, or over it: a veto all the same
-local MAX_ADVANCED = 2 --advanced nuclei opened at most
-local NUCLEUS_HELD = 0.5 --the least of the metal in excess (TacticTM.METAL_HELD) for an advanced nucleus to open
-local NUCLEUS_FUSIONS = 1 --fusions in the A cells of a nucleus before its nano turrets
+local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
+local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
+local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
+local MAX_ADVANCED = 2 --@tune 1 4 advanced nuclei opened at most
+local NUCLEUS_HELD = 0.5 --@tune 0.25 1 the least of the metal in excess (TacticTM.METAL_HELD) for an advanced nucleus to open
+local NUCLEUS_FUSIONS = 1 --@tune 1 2 fusions in the A cells of a nucleus before its nano turrets
 --the steps of an advanced nucleus: none open or all full, its fusions, its nano turrets, its converters, full
 local STEP_NONE, STEP_FUSION, STEP_NANO, STEP_CONVERTER, STEP_FULL = 0, 1, 2, 3, 4
-local RECLAIM_LEVEL = 0.05 --part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
-local RECLAIM_MINUTES = 1
-local GIFT_GRACE = 90 --frames for a builder given to an ally to leave the team: later the gift failed, and it is ours
+local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
+local RECLAIM_MINUTES = 1 --@tune 1 2
+local GIFT_GRACE = 90 --@tune 45 180 frames for a builder given to an ally to leave the team: later the gift failed, and it is ours
 --the command of BAR that gives a unit to an ally (cmd_share_unit.lua: Spring.TransferUnit in the synced code)
 local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 

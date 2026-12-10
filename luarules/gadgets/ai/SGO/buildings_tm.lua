@@ -16,7 +16,7 @@ local isOpen = PlacesGM.IsOpen
 local ECO = { solar = true, wind = true } ---@type table<string, boolean>
 --TEMPORARY: a nano turret reaches a cell when the middle of the cell is within its build distance less this part of a
 --cell: most of the cell, not only its middle
-local NANO_COVER = 0.5
+local NANO_COVER = 0.5 --@tune 0.25 1
 --the cells next to a cell that join it in a block: the step on X and Z, the side of the cell open to it, and its side
 --open to the cell
 local JOINS = {
@@ -25,12 +25,12 @@ local JOINS = {
 	{ 0, -1, NORTH, SOUTH },
 	{ 0, 1, SOUTH, NORTH },
 }
-local SOLAR_REACH = 2 --cells around the start where a cell of solars may open
-local LAB_SOLAR_REACH = 1 --and around the lab
-local LAB_REACH = 2 --cells around the start where the lab goes when the nucleus of EcoAM has no room for it
-local MIX_REACH = 1 --cells around the lab where a cell of the role mix may open (single buildings of any footprint)
-local NANO_REACH = 1 --cells around the lab where a cell of nano turrets may open
-local NANO_PER_CELL = 16 --nano turrets at most in a cell of the role nano
+local SOLAR_REACH = 2 --@tune 1 4 cells around the start where a cell of solars may open
+local LAB_SOLAR_REACH = 1 --@tune 1 2 and around the lab
+local LAB_REACH = 2 --@tune 1 4 cells around the start where the lab goes when the nucleus of EcoAM has no room for it
+local MIX_REACH = 1 --@tune 1 2 cells around the lab where a cell of the role mix may open (single buildings of any footprint)
+local NANO_REACH = 1 --@tune 1 2 cells around the lab where a cell of nano turrets may open
+local NANO_PER_CELL = 16 --@tune 8 32 nano turrets at most in a cell of the role nano
 --cells around a point where a cell of the role may open, and where its cells opened count, for PlaceNear: the role
 --outpost holds the buildings out of the base (radars, towers near the front)
 local NEAR_REACH = { outpost = 1 } ---@type table<string, integer>
@@ -38,10 +38,10 @@ local OUT_OF_BASE = { mix = true, outpost = true } ---@type table<string, boolea
 --the own places used of a cell of the role: one lab a cell, so that no other lab is before its door
 local ROLE_LIMIT = { nano = NANO_PER_CELL, lab = 1 } ---@type table<string, integer>
 local EXTRA_ROLE = "mix" --the role of PlacesGM whose places a building takes in a cell of another building
-local BASE_MEX_REACH = 600 --elmos from the start: the extractors there are the commander's, the energy goes near them
-local SPOT_REACH = 48 --elmos from a spot to the extractor that takes it
-local PUSH = 4 --squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
-local FAIL_WAIT = 900 --frames a place where an order failed is not given again
+local BASE_MEX_REACH = 600 --@tune 300 1200 elmos from the start: the extractors there are the commander's, the energy goes near them
+local SPOT_REACH = 48 --@tune 24 96 elmos from a spot to the extractor that takes it
+local PUSH = 4 --@tune 2 8 squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
+local FAIL_WAIT = 900 --@tune 450 1800 frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
 --the letters of the nuclei of EcoAM (eco_lists.lua) where a cell of the role opens first, by kind of nucleus, in order:
 --the lab in the L of the T1 (its INDEX), the fusions in the E of the T2. An advanced nucleus is filled only once

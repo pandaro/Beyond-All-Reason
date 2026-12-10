@@ -3,14 +3,14 @@ shard_include("debug_gm")
 
 MapGM = class(Module)
 
-local SAMPLE_STEP = 32 --elmos between two samples of the ground of a cell: about the narrowest building
-local PASSABLE_FRACTION = 0.5 --a cell is in the network of its main component where more than this part of it passes
-local MAX_METALS = 1024 --with more metal spots the map is a metal map, to simplify
+local SAMPLE_STEP = 32 --@tune 16 64 elmos between two samples of the ground of a cell: about the narrowest building
+local PASSABLE_FRACTION = 0.5 --@tune 0.25 1 a cell is in the network of its main component where more than this part of it passes
+local MAX_METALS = 1024 --@tune 512 2048 with more metal spots the map is a metal map, to simplify
 --elmos: two spots no farther than this are in the same group, and so are the spots linked by a chain of them.
 --CAUTION: not under the diagonal of a cell (363), or the spots of one cell could fall in two groups
-local SPOT_LINK = 512
+local SPOT_LINK = 512 --@tune 363 1024
 --squares of 8 elmos on a side of a square of FINE: 16 elmos, the footprint of a small bot. TEMPORARY
-local FINE_SQUARES = 2
+local FINE_SQUARES = 2 --@tune 1 4
 local FINE_MTYPES = { "com" } ---@type string[] the mtypes of FINE: bit 1, 2... of its codes
 --the mtypes of FINE alone, scanned for FINE with no components and no networks, and their example. com: the commander,
 --amphibious, goes where almost every land unit goes; COMMANDERBOT is the moveDef of the commanders of every faction.
