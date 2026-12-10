@@ -279,7 +279,7 @@ describe("SGO ZonesGM", function()
 		it("keep apart two zones that hold one each, which would be one", function()
 			assert.equal(1, #newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = {} }).ZONES)
 			local TEAMS = { { 310, 500 }, { 1740, 520 } }
-			local zonesgm, _, echoes = newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = TEAMS })
+			local zonesgm = newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = TEAMS })
 			assert.equal(2, #zonesgm.ZONES)
 			assert.same({ 976 }, widths(zonesgm))
 			local ANCHORS = zonesgm.ANCHORS
@@ -288,7 +288,7 @@ describe("SGO ZonesGM", function()
 			assert.is_true(ANCHORS[1].zone ~= ANCHORS[2].zone)
 			assert.equal(725, ANCHORS[1].radius)
 			assert.equal(ANCHORS[2].zone, (zonesgm:BaseZone(1740, 520)))
-			assert.is_true(table.concat(echoes, "\n"):find("anchors=2 of 2 starts, 2 teams, reach=145", 1, true) ~= nil)
+			assert.equal(145, zonesgm.reach) -- the build distance of the commander
 		end)
 
 		it("count only where a team starts within the build distance of a commander", function()

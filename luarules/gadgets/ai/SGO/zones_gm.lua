@@ -44,7 +44,7 @@ local SPOT_REACH = 2
 local MAX_SHAPES = 2000 --of the drawings: with more, the chokes and the centres only
 local CHANNEL = DebugGM.CHANNELS.zonesgm ---@type integer of the drawings
 --lines "[SGO zones]" when they are made: set it to true, the lines are in the infolog
-local STATS = true ---@type boolean
+local STATS = false ---@type boolean
 
 --the cost of a step to a square next on a side and on a corner, in the distances: about 10 times the squares
 local STRAIGHT, DIAGONAL = 10, 14

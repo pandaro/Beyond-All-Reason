@@ -617,27 +617,6 @@ function TacticTM:Pick(who, family, executor, CONTEXT)
 	return nil
 end
 
---the intent of who is still good: not vetoed, and beaten by more than COMMIT by none that did not fail at its pick
-function TacticTM:Keeps(who, family, CONTEXT)
-	local current = self.CHOSEN[who]
-	if not current then
-		return false
-	end
-	local LIST = self:scoreFamily(family, CONTEXT)
-	if current.score <= 0 then
-		return false
-	end
-	local FAILED = self.FAILED[who]
-	for n = 1, #LIST do
-		local RECORD = LIST[n]
-		local beats = RECORD ~= current and RECORD.score > (1 + COMMIT) * current.score
-		if beats and not (FAILED and FAILED[RECORD.name]) then
-			return false
-		end
-	end
-	return true
-end
-
 function TacticTM:Release(who) --its intent is over (done or failed), or who is dead: the next pick is a new one
 	self.CHOSEN[who], self.FAILED[who] = nil, nil
 	if who == self.OPENING.LAB and not self.OPENING.over then

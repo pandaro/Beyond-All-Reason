@@ -519,10 +519,8 @@ describe("SGO TacticTM", function()
 		it("keeps its intent while another beats it by no more than COMMIT", function()
 			assert.are.equal("military:attack", pick())
 			force = 560 -- attack 0.38, the hold of defense 0.42: 10% more
-			assert.is_true(tactictm:Keeps(GROUP, "military", GROUP))
 			assert.are.equal("military:attack", pick())
 			force = 500 -- attack 0.23, the hold of defense 0.45: 95% more
-			assert.is_false(tactictm:Keeps(GROUP, "military", GROUP))
 			assert.are.equal("military:defense", pick())
 		end)
 
@@ -536,7 +534,6 @@ describe("SGO TacticTM", function()
 		it("leaves an intent that is vetoed", function()
 			assert.are.equal("military:attack", pick())
 			ratio = 1 -- no blob it beats
-			assert.is_false(tactictm:Keeps(GROUP, "military", GROUP))
 			assert.are.equal("military:defense", pick())
 		end)
 
@@ -553,7 +550,6 @@ describe("SGO TacticTM", function()
 			executor.refused["military:defense"] = true
 			world.frame = 1
 			assert.are.equal("military:attack", pick())
-			assert.is_true(tactictm:Keeps(GROUP, "military", GROUP))
 			executor.refused["military:defense"] = nil
 			assert.are.equal("military:defense", pick())
 		end)
