@@ -37,6 +37,27 @@ Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti
 
 ## Risultati
 
+### T71 (agente locale, 10 dicembre 2026)
+
+Modello: **Sonnet 5.5**.
+
+**Fatto**: commit «SGO AttackTM: …». Nuova `blobRisk` = `max(blobThreat, threatAt(blob))`, usata da `chooseAttack` e anche da `BestRatio` (altrimenti il confronto coi pari merito scarterebbe tutto; quindi cambia anche il punteggio dell'attacco in `TacticTM`). `chooseDefence` **aveva lo stesso scarto**: `POINT.threat` è quella del costruttore anfibio, nel suo strato; ora serve anche `threatAt(GROUP, punto) <= 1,5 × forza`. Spec: 2 nuovi. Startscript `p_dsd_3sgo_3barb_a.txt` / `_b.txt`: SGO sulle partenze 0, 2, 4 (a) e 1, 3, 5 (b), 6 e 7 vuote.
+
+| modo (fazione) | partita | attacchi | arrivati (80%) | frame / 1000 elmo | dispersione | perdite in viaggio | capo morto per primo | capo–scorta media / max | ritirate in attacco / tutte | kill / perdite (unità) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fight (Armada) | a | 12 | 1 | 643 | 1232 | 32 | – | – | 2 / 9 | 41 / 116 |
+| fight (Armada) | b | 15 | 3 | 717, 387, 699 | 533, 264, 1988 | 4 | – | – | 1 / 1 | 34 / 89 |
+| steps (Cortex) | a | 10 | 1 | 573 | 69 | 19 | – | – | 3 / 12 | 36 / 80 |
+| steps (Cortex) | b | 15 | 0 | – | – | 8 | – | – | 1 / 5 | 19 / 85 |
+| escort (Legion) | a | 4 | 1 | (1213, tratta di 89 elmo) | 286 | 2 | 0 su 1 | 75 / 165 | 1 / 9 | 21 / 79 |
+| escort (Legion) | b | 19 | 1 | 625 | 226 | 10 | 0 su 1 | 79 / 172 | 0 / 0 | 19 / 89 |
+
+- **Esito**: vincono i BARb in tutte e due (min 14,5 e 14,1). Con `deathmode=com` e alleati le tre SGO cadono insieme alla fine; kill e perdite sono all'ultimo riepilogo (min 14).
+- **Il ciclo attacco → ritirata è sparito** (T70: 128 ritirate in una partita; ora 30 in a e 6 in b), **ma gli arrivi restano pochi: 7 su 75**. Come finiscono gli altri 68: nuovo attacco 33, hold 16, difesa 11, ritirata 8. Ipotesi, non verificata: il blob mobile lascia la cella della meta (in b le tre squadre chiudono il viaggio nello stesso frame).
+- **Le misure non bastano ancora per scegliere un modo**; inoltre modo e fazione coincidono in entrambe le partite.
+- **Problema visto, non toccato** (viene da T70): in b ogni SGO fa 174–191 «defend»: arrivata al punto, gli idle la danno per raggiunta, e al turno dopo sceglie lo stesso punto (una ogni ~27 frame).
+- Controlli: `lx test` 4207 ok, 0 falliti, 1 pending, anche con `--shuffle`; `.emmyrc.json` ripristinato. StyLua e luacheck ok; EmmyLua sui due file solo suggerimenti già presenti. `run_engine_tests.sh`: `RESULT: ok`. Nelle partite solo gli errori soliti dell'engine/grafica. `STATS` torna `false` nel commit.
+
 ### T70 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: modi, capo e scorta, arrivo dagli idle; dati non conclusivi: 4 arrivi su 57 attacchi, ciclo attacco → ritirata confermato nel codice: `chooseAttack` usa la minaccia del blob, `mustRetreat` quella di `ThreatAM` sulla meta)
 
 Modello: **Opus 5.5** (impegno medium).
