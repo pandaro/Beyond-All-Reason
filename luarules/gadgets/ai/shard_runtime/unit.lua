@@ -186,51 +186,38 @@ function Unit:Update()
 	end
 end
 
-function Unit:GameEnd()
-	for k, v in pairs(self.behaviours) do
+-- calls method on every behaviour of the unit, active or not
+local function TellBehaviours(self, method, a, b, c, d)
+	for _, behaviour in ipairs(self.behaviours) do
 		local startTimer, startKb = BeginBehaviour()
-		v:GameEnd()
-		EndBehaviour(startTimer, startKb, self.ai, v, "GameEnd")
+		behaviour[method](behaviour, a, b, c, d)
+		EndBehaviour(startTimer, startKb, self.ai, behaviour, method)
 	end
+end
+
+function Unit:GameEnd()
+	TellBehaviours(self, "GameEnd")
 end
 
 function Unit:UnitCreated(unit, unitDefId, teamId, builderId)
 	if unit then -- TEMPORARY FIX
 		if unit.engineID == self.engineID then
-			for k, v in pairs(self.behaviours) do
-				local startTimer, startKb = BeginBehaviour()
-				v:OwnerCreated(unit, unitDefId, teamId, builderId)
-				EndBehaviour(startTimer, startKb, self.ai, v, "OwnerCreated")
-			end
+			TellBehaviours(self, "OwnerCreated", unit, unitDefId, teamId, builderId)
 		end
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitCreated(unit, unitDefId, teamId, builderId)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitCreated")
-
-		end
+		TellBehaviours(self, "UnitCreated", unit, unitDefId, teamId, builderId)
 	end
 end
 
 function Unit:UnitBuilt(unit)
 	if unit.engineID == self.engineID then
 		self:ElectBehaviour()
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerBuilt()
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerBuilt")
-		end
+		TellBehaviours(self, "OwnerBuilt")
 	else
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitBuilt(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitBuilt")
-		end
+		TellBehaviours(self, "UnitBuilt", unit)
 	end
 end
 
 function Unit:UnitDead(unit)
-
 	if unit.engineID == self.engineID then
 		---@diagnostic disable-next-line: unnecessary-if
 		if self.behaviours then
@@ -250,47 +237,23 @@ function Unit:UnitDead(unit)
 			end
 			return
 		end
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitDead(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitDead")
-		end
+		TellBehaviours(self, "UnitDead", unit)
 	end
 end
 
 function Unit:UnitDamaged(unit, attacker, damage)
 	if unit.engineID == self.engineID then
-		for k, v in pairs(self.behaviours) do
-
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerDamaged(attacker, damage)
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerDamaged")
-
-		end
+		TellBehaviours(self, "OwnerDamaged", attacker, damage)
 	else
-		for k, v in pairs(self.behaviours) do
-
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitDamaged(unit, attacker, damage)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitDamaged")
-
-		end
+		TellBehaviours(self, "UnitDamaged", unit, attacker, damage)
 	end
 end
 
 function Unit:UnitIdle(unit)
 	if unit.engineID == self.engineID then
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerIdle()
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerIdle")
-		end
+		TellBehaviours(self, "OwnerIdle")
 	else
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitIdle(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitIdle")
-		end
+		TellBehaviours(self, "UnitIdle", unit)
 	end
 end
 
