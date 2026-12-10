@@ -107,6 +107,23 @@ Modello: **Opus 5.5**.
 
 **Parte 4** — righe `anchor` (nuova/sparita), `interpose`, `hunt` nei commit sopra; `blackbox.py` (in `0e251c0333`): ancore nuove per tipo con guarnigione mediana, interposizioni ed esiti, cacce per causa ed esiti; intrusi ≤ 10 con risposta %, risposta mediana, mex/energia/costruttori persi ≤ 10 c'erano già. Nota: le ancore «base» cambiano spesso chiave perché il centro della base si sposta (righe new/gone in più).
 
+**Parte 5** — 8 SGO contro 8 BARb easy, 30 minuti, `BLACKBOX` acceso solo in locale (rimesso a `false`); infolog in `~/.spring/infologs/sgo/T77_*`. Nessun errore Lua.
+
+| | Tartar a | Tartar b | ATG a | ATG a T76 |
+|---|---|---|---|---|
+| risposta mediana · intrusi ≤10 con risposta | 47 s · 258/261 (99%) | 30 s · 171/172 (99%) | 37 s · 265/265 (100%) | 33 s · 344/351 (98%) |
+| persi ≤10: mex · energia · costruttori | 22 · 8 · 17 | 18 · 1 · 14 | 13 · 0 · 23 | 22 · 1 · 21 |
+| interposizioni (in ingaggio) | 93 (19) | 171 (63) | 175 (74) | — |
+| cacce: killed / escaped / timeout / cacciatore morto | 5 / 13 / 25 / 5 | 28 / 43 / 73 / 6 | 3 / 18 / 72 / 2 | — |
+| ucciso/perso 10 | 3131/5760 | 3568/5008 | 2838/8404 | 3912/8017 |
+| ucciso/perso 20 | 27067/108002 | 30739/70870 | 27421/76250 | 25074/80947 |
+| ucciso/perso 30 | 56467/222654 | 100195/224354 | 70595/202970 | 43350/181479 |
+| ingaggi sotto 0,8 | 43% | 45% | 75% | 69% (D, tutte) |
+| esito | persa al 29,6 | aperta, 8/8 vivi | aperta, 8/8 vivi | persa al 25,4 |
+| `MilitaryTM` media · max · picchi | 0,133 · 51 · 97 ms | 0,131 · 60 · 126 ms | 0,075 · 35 · 214 ms | 0,064 · 31 · 134 ms |
+
+Lettura: su ATG la difesa tiene di più (aperta al 30 invece che persa al 25,4; mex persi ≤10 da 22 a 13; rapporto a 30 da 0,24 a 0,35), ma la risposta mediana non scende (37 s contro 33) e le cacce finiscono quasi tutte in timeout o fuga (killed 3 su 95): con `HUNT_SPEED` 1,1 i cacciatori raramente raggiungono gli esploratori, e su Tartar a la risposta resta lenta (47 s). Sotto 0,8 su ATG gli ingaggi sono ancora tre su quattro, quasi tutti per strada e vicino alla base (vedi Tartar a: way 77%, near 82%). I prossimi passi sono quelli: caccia solo a prede raggiungibili, e una squadra per strada che non accetta lo scontro con il nemico «vicino al turno».
+
 ### T76 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati; nessun miglioramento del combattimento: 72% degli ingaggi ancora sotto 0,8, arrivi 2–6%; le strade evitate toccano pochi viaggi: i contatti cattivi non sono quelli visti prima di partire)
 
 Modello: **Opus 5.5**.
