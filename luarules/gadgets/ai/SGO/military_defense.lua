@@ -21,6 +21,7 @@ local MISSION = {
 	endsOnArrival = false,
 	engagesOnArrival = false,
 	follows = false,
+	ENGAGE = { wallAtGoal = true, wallRadius = ANCHOR_RADIUS }, --at its anchor, its back is to the wall
 	joins = true,
 	OPTION = {
 		name = "military:defense",
@@ -176,19 +177,24 @@ end
 
 -- the garrisons fight what comes near their anchor
 
---an enemy that comes into the sight of the ally team (not a plane, nor an object): the garrisons that have arrived and
---do not chase, whose anchor is within ANCHOR_RADIUS of it (the base: or it is in the zone of the base), FIGHT there
+--an enemy that comes into the sight of the ally team (not an object): a contact of the squads near it
+--(military_engage.lua); not a plane, the garrisons that have arrived and do not chase, whose anchor is within
+--ANCHOR_RADIUS of it (the base: or it is in the zone of the base), FIGHT there
 function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	local enemyam = self.ai.enemyam ---@type table?
 	if allyTeam ~= self.ai.allyId or not (enemyam and enemyam.ENEMY_TEAMS[unitTeam]) then
 		return
 	end
 	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table?
-	if not UNIT or UNIT.category == "object" or UNIT.mtype == "air" then
+	if not UNIT or UNIT.category == "object" then
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
 	if not x then
+		return
+	end
+	self:seenNear(x, z, spGetGameFrame())
+	if UNIT.mtype == "air" then
 		return
 	end
 	local DEFENSE, radius = MilitaryTM.MISSIONS.defense, ANCHOR_RADIUS * ANCHOR_RADIUS

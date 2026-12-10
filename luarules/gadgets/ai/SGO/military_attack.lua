@@ -16,6 +16,7 @@ local MISSION = {
 	endsOnArrival = false,
 	engagesOnArrival = true, --at the goal the squad is engaged
 	follows = true, --the goal follows the blob
+	ENGAGE = { wallAtGoal = false }, --military_engage.lua
 	joins = false,
 	OPTION = {
 		name = "military:attack",

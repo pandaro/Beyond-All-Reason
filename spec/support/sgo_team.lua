@@ -243,6 +243,14 @@ local function newDefs()
 		for field, value in pairs(FIELDS) do
 			UNIT[field] = value
 		end
+		-- as ArmyGM: the metal as threat in every layer that it reaches
+		UNIT.RANGE = UNIT.RANGE or { G = 0, A = 0, S = 0, W = 0 }
+		UNIT.metalCost, UNIT.hp = UNIT.metalCost or 0, UNIT.hp or 0
+		UNIT.THREAT, UNIT.maxRange = {}, UNIT.maxRange or 0
+		for layer, range in pairs(UNIT.RANGE) do
+			UNIT.THREAT[layer] = range > 0 and UNIT.metalCost or 0
+			UNIT.maxRange = math.max(UNIT.maxRange, range)
+		end
 		DEFS[defId], ids[UNIT.name] = UNIT, defId
 	end
 	return DEFS, ids
@@ -568,6 +576,10 @@ local function newAI(world)
 		-- the metal of the mobile enemies that shoot, and of the ones in the air: world.enemyArmy, world.enemyAir
 		ArmyMetal = function()
 			return world.enemyArmy or 0
+		end,
+		-- the armed enemies alive in the field: world.enemyCount
+		ArmyCount = function()
+			return world.enemyCount or 0
 		end,
 		AirMetal = function()
 			return world.enemyAir or 0

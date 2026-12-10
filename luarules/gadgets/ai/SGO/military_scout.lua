@@ -8,6 +8,7 @@ local MISSION = {
 	name = "scout",
 	mode = "move", --of military_move.lua, to one unit
 	endsOnArrival = true,
+	ENGAGE = false, --a scout does not engage
 	joins = false,
 	OPTION = nil,
 }
