@@ -108,7 +108,7 @@ function ShardAI:LoadModule(moduleClass)
 		self:Warn(
 			"CRITICAL ERROR: The module with the name "
 				.. name
-				.. " has no internal name! Tis is necesssary and not optional, declare an internalName() function on that module immediatley."
+				.. " has no internal name! This is necessary and not optional, declare an internalName() function on that module immediately."
 		)
 		self:Warn("Skipping the loading of " .. name)
 		return

@@ -117,14 +117,14 @@ function Unit:Init()
 		-- on this before calling Init
 		--
 		-- @see Unit:SetEngineRepresentation
-		self:Warn("Shard Unit:Init revieved a nil engineUnit :(")
+		self:Warn("Shard Unit:Init received a nil engineUnit :(")
 	end
 	self.behaviours = {}
 	self.nextBehaviour = nil
 	self.activeBehaviour = nil
 end
 
---- Tell the unit AI which unit it's coontrolling
+--- Tell the unit AI which unit it is controlling
 --
 -- This is how it knows which unit it is
 --
