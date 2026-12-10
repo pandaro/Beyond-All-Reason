@@ -67,6 +67,11 @@ Modello: **Opus 5.5**.
 - Spec: 4 nuovi (fanno fallire il codice di prima: 8 falliti con `HEAD~1`), 7 aggiornati (un `turn()` fra un ordine e l'evento che ne darebbe un altro).
 - Controlli: `lx test` 4251 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua: solo i soliti hint «implicit self»; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 1** — `aa7c5ef06f` («SGO: blobs know dps and health, Toolbox.Lanchester»).
+- `BlobsAM`, nello stesso ciclo di `THREAT`: `KNOWN.DPS[strato]` (come la minaccia: intera in ogni strato colpito, solo dove l'unità ha minaccia: niente LRPC né oggetti), `KNOWN.HP[strato]` (nello strato di minaccia dove sta, `Toolbox.ThreatLayerAt`), statiche comprese. **In più** `KNOWN.ARMED_HP` (la vita delle sole armate): la stima usa questa (perché: la vita di lab e mex non risponde al fuoco; con `HP` intero 6 pawn contro 1 LLT + lab + 5 mex davano 1,07, cioè «non attaccare»).
+- `Toolbox.Lanchester(dpsA, hpA, dpsB, hpB)` → rapporto delle forze (dps × hp), parte che resta al vincitore `sqrt(1 − perdente/vincitore)`; enorme se colpisce solo A, 0 se solo B, 1 se nessuno. Spec nuovo `toolbox_spec.lua` (5 casi a mano), 5 spec in `blobs_am_spec.lua` (fixture: dps = 1/10 del metallo).
+- Controlli: `lx test` 4257 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
