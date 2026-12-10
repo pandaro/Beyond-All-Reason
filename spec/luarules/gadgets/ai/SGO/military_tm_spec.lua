@@ -1637,8 +1637,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("leaves out a target that the army of the enemy comes to before the raid can kill it", function()
 			mex(801, 300, 100)
-			world.blobs.G[1] = newBlob(1, -600, 100, 54) -- 2 seconds from 801 at ARMY_SPEED, the raid needs 2.7
-			world.unreachable["-600 100"] = true -- not a target of an attack
+			world.blobs.G[1] = newBlob(1, -510, 100, 54) -- 0.2 s from the fight of 801 at ARMY_SPEED, the kill needs 0.37
+			world.unreachable["-510 100"] = true -- not a target of an attack
 			local SQUAD = squadOf(army(3)[1])
 			assert.equal("forming", SQUAD.state)
 			world.blobs.G[1].POS.x = -1000 -- 10 seconds: in time

@@ -13,17 +13,19 @@
 --         RaidCosts) within the reach of the blobs that shoot
 --  score = value * guard * away * safe / (seconds of the road at the speed of the raiders + RAID_TIME)
 --The RAID_CHOICES best by the score with a straight road and no danger have their road looked at; the best of them that
---the raiders reach, whose need they have and where they are in time (the road and the kill, the health of the target
---over the dps of the raiders, before the army comes) is the goal. The need: the force with which the estimate at the
+--the raiders reach, whose need they have and where they are in time (the kill, the health of the target over the dps
+--of the raiders, before the army comes: the user, "il tempo per uccidere il bersaglio è minore del tempo d'arrivo dei
+--nemici"; the road is in the score) is the goal. The need: the force with which the estimate at the
 --target is RAID_ENTER, at least RAID_UNITS raiders.
 --The way: the squad gathers first at its middle unit (MOVE, if one is farther than RAID_GATHER), then every unit has the
 --whole dearer road in its queue, MOVE from turn to turn, and at the end ATTACK on the target if it is in sight, else
 --FIGHT there (queueRoad).
---Surprise and exit, at every turn (what we see changes): the estimate where it fights (at the target on the way, the
---mobile blobs arriving too) under RAID_ENTER means more than we thought is there. The raid goes on only if it is in
---time: the seconds to the target and to kill it under the seconds for the army to come and under the seconds for what
---is there to kill a raider; else all leave together at once (left): to the next target that it is in time for, far
---from them, or home along the dearer road. Once the target is gone it chains: the next target from where it is.
+--Surprise and exit, at every turn (what we see changes): the estimate at the squad (the mobile blobs arriving too)
+--under RAID_ENTER means more than we thought is there. Within ENGAGE_RADIUS of its target the raid goes on only if it
+--is in time: the seconds to kill the target under the seconds for the army to come and under the seconds for what is
+--there to kill a raider; else, and on the way, all leave together at once (left): to the next target that it is in
+--time for, far from them, or home along the dearer road. Once the target is gone it chains: the next target from where
+--it is.
 --With no target, ESCORT_UNITS raiders GUARD a builder of ours that builds farther than ESCORT_DISTANCE from the base
 --centre, until it comes back within half of that, dies, or a target is there. Raids and escorts take RAID_SHARE of the
 --metal of our squads at most: the cheap and fast units are most of the army of level 1. The black box has a line raid
@@ -550,7 +552,7 @@ function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, d
 		if self.ai.mapgm:Reachable(SQUAD.mtype, x, z, TARGET.x, TARGET.z) then
 			local road, danger = self:raidRoadOf(SQUAD, x, z, TARGET.x, TARGET.z)
 			local seconds = road / speed
-			if seconds + killTime(TARGET.id, TARGET.UNIT, dps) < TARGET.army then
+			if killTime(TARGET.id, TARGET.UNIT, dps) < TARGET.army then
 				local score = TARGET.worth * RAID_DANGER_HALF / (RAID_DANGER_HALF + danger) / (seconds + RAID_TIME)
 				if score > bestScore then
 					local need = self:raidNeed(SQUAD, TARGET.x, TARGET.z, cheapest)
@@ -679,21 +681,16 @@ end
 
 -- surprise and exit
 
---where the raid fights: at the squad if it is engaged or within ENGAGE_RADIUS of its target, else at the target. There
---the estimate (the mobile blobs arriving too) under RAID_ENTER is a surprise: the raid goes on if it is in time
---(raidInTime: true, the turn is done), else all leave together (raidLeave: true). False if no surprise, or with its back
---to the wall
+--the estimate at the squad (the mobile blobs arriving too) under RAID_ENTER is a surprise: within ENGAGE_RADIUS of its
+--target the raid goes on if it is in time (raidInTime: true, the turn is done); else, and on the way, all leave
+--together (raidLeave: true). False if no surprise, or with its back to the wall
 function MilitaryTM:raidExit(SQUAD, frame)
 	local GOAL, x, z = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
-	local far = mathSqrt(self:distanceSquared(x, z, GOAL.x, GOAL.z))
-	local there = SQUAD.engaged ~= false or far <= self.ENGAGE_RADIUS
-	if not there then
-		x, z = GOAL.x, GOAL.z
-	end
 	if self:atWall(SQUAD, x, z) or self:Estimate(SQUAD, x, z, nil, true) >= RAID_ENTER then
 		return false
 	end
-	if self:raidInTime(SQUAD, x, z, there and 0 or far) then
+	local there = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	if there and self:raidInTime(SQUAD, x, z) then
 		SQUAD.RAID.stayed = SQUAD.RAID.stayed + 1
 		return SQUAD.engaged ~= false --the turn of an engaged squad would retreat
 	end
@@ -701,14 +698,14 @@ function MilitaryTM:raidExit(SQUAD, frame)
 	return true
 end
 
---in time at x, z, far elmos away: the seconds to get there and to kill the target (the raiders of its kind on its
---health) are under the seconds for the army of the enemy to come (armyTime) and under the seconds for what is there now
---to kill a raider (its health over the damage a second of the enemy in the fight)
-function MilitaryTM:raidInTime(SQUAD, x, z, far)
-	local _, _, _, speed, dps = self:fitForce(SQUAD, MISSION.Fits)
+--in time at x, z: the seconds to kill the target (the raiders of its kind on its health) are under the seconds for the
+--army of the enemy to come (armyTime) and under the seconds for what is there now to kill a raider (its health over
+--the damage a second of the enemy in the fight)
+function MilitaryTM:raidInTime(SQUAD, x, z)
+	local _, _, _, _, dps = self:fitForce(SQUAD, MISSION.Fits)
 	local GOAL, enemyam = SQUAD.GOAL, self.ai.enemyam ---@type table, table
 	local TARGET = GOAL.raidId > 0 and (enemyam.ENEMIES[GOAL.raidId] or enemyam.STATICS[GOAL.raidId]) ---@type table?
-	local seconds = (speed > 0 and far / speed or 0) + killTime(GOAL.raidId, TARGET and TARGET.UNIT, dps)
+	local seconds = killTime(GOAL.raidId, TARGET and TARGET.UNIT, dps)
 	if seconds >= self:armyTime(x, z) then
 		return false
 	end
