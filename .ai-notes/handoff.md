@@ -82,6 +82,13 @@ Modello: **Opus 5.5**.
 - Spec: 1 nuovo (stima dai danni 81 = (1080/120)², finestra successiva, paralizzante ignorato, di nuovo enorme senza danni recenti, riga con `unseen=1`), 1 riga aggiornata.
 - Controlli: `lx test` 4289 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; ATG 10 minuti con `BLACKBOX`: nessun errore, `MilitaryTM` 0,093 ms, 2 ingaggi `unseen=1` su 121.
 
+Ordine: la parte 4 prima della 5 (perché, come in T75: le partite misurano i feriti morti in strada).
+
+**Parte 4** — `0de2b5249f` («SGO MilitaryTM: a wounded unit leaves its squad only for a nano turret near»), in `military_repair.lua`.
+- Sotto `RETREAT_HEALTH` l'unità esce dalla squadra **solo** con una torretta nano nostra entro `REPAIR_REACH` dalla sua posizione (tolta la condizione «la squadra si ritira»). In una ritirata va con la squadra (`WoundedRetreat` prende solo i feriti con una nano vicina) e al punto di ritirata (`backThere`) esce se lì una nano è vicina. Contatore `wounded_dead` come T75.
+- Spec: 1 riscritto (resta in squadra anche nella ritirata, con una nano lontana; esce al rally con una nano vicina), 1 adattato (il ripiego al rally ora solo se la nano non c'è più).
+- Controlli: `lx test` 4289 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T75 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `mayOrder`, `Estimate` in `military_engage.lua`; stima ≥ 99 = «niente di noto ci colpisce», cioè colpi da nemici non visti; scelte delle parti 0–5 accettate)
 
 Modello: **Opus 5.5**.
