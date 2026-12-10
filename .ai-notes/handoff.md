@@ -87,6 +87,13 @@ Modello: **Opus 5.5**.
 - Spec: 19 nuovi (ingaggio, stima con torri, puntini, coraggio, isteresi, muro, banzai, viaggio, quiete, `RetreatPoint` nei quattro casi, arrivo e fusione), 6 riscritti (le ritirate ora vengono dai blob, non da `ThreatAM`). Fixture: `THREAT` e `maxRange` alle unità di `sgo_team.lua`, `ArmyCount`.
 - Controlli: `lx test` 4274 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; partita DWorld a di 6 minuti: nessun errore dell'AI.
 
+**Parte 3** — `54e56c7c37` («SGO MilitaryTM: the need of an attack from the estimate»).
+- `Need` dell'attacco = il metallo con cui la stima al blob (blob + blob e torri nostre entro `ENGAGE_RADIUS` + coraggio) vale `ENTER`: la forza della squadra cresce col quadrato del metallo (dps e vita per metallo della squadra stessa), le torri restano; forma chiusa di `(d·m + D)(h·m + H) = ENTER · forza nemica`. 0 se bastano le torri, enorme se la squadra non colpisce nulla lì.
+- Stesso conto in scelta (`BestRatio` = need / forza, si sceglie il più basso, al più 1: la squadra in formazione aspetta di arrivarci), `Accept`, divisione (`SPLIT × max(need, raider)`) e blob già presi (`taken`). Tolti `ATTACK_RATIO` e `blobRisk` (la minaccia di `ThreatAM` alla meta non conta più nell'attacco). Curva di `attackRatio` in `TacticTM`: inversa da 0,3 a 1 (era 0,2–0,7 sul vecchio rapporto, 0,7 ↔ 1). `RATIO_TIE` 0,1 → 0,15 (stessa scala).
+- `ENGAGE_RADIUS` letto come `self.ENGAGE_RADIUS` (gli spec lo abbassano: la mappa finta è 1024 × 768).
+- Spec: 1 nuovo (need con e senza torre, blob innocuo), 6 riscritti con i numeri nuovi (need = √1,2 × minaccia per blob «come armpw»; la torre vicina ora è un blob, non `ThreatAM`).
+- Controlli: `lx test` 4275 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; DWorld a 6 minuti senza errori, `MilitaryTM` media 0,167 ms a chiamata (0,143 con la parte 2).
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
