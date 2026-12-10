@@ -52,6 +52,20 @@
 
 ## Risultati
 
+### T79 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte 0** — `f86939663a` («SGO MilitaryTM: the scouts go by the value of the cells, …»), `military_scout.lua` riscritto.
+- **Valore** = età (frame dall'ultima vista, al più `SCOUT_AGE_MOST` 5400) × importanza; importanza = base × nemico × ingresso × partenza × mai vista: base `IMP_EMPTY` 0,5 sul bordo della mappa e sull'acqua (se nient'altro), nemico `IMP_ENEMY` 3 in una zona di `ZonesGM` con un edificio nemico visto (base ed espansioni), ingresso `IMP_ENTRY` 2 (`StaticAM:Entries`), partenza 1 + `IMP_START` 1,5 per ciascuno fra comandante e lab non ancora visti della squadra, entro `START_RADIUS` 1200 (il massimo fra le partenze vicine: col prodotto su ATG le partenze vicine davano 1024×), mai vista `IMP_NEVER` 2. **Punteggio** = valore / (frame di strada in linea d'aria alla sua velocità + `SCOUT_TIME` 300). Dei `SCOUT_CHOICES` 6 migliori (non presi da un altro scout, senza minaccia, fuori dai pericoli) il primo raggiungibile; aereo: il primo con la linea dritta senza minaccia.
+- **Percorso**: `PathGM` con i costi dei blob che sparano (`BlobCosts`, tolto da `RaidCosts` e condiviso) + i pericoli; tappe MOVE in coda (`2-1`), un timeout. Aereo: dritto (PathGM manda gli aerei dritti).
+- **Pericolo** (evento, `MilitaryTM:UnitEnteredLos` e colpo allo scout in `MilitaryB:OwnerDamaged`): un nemico che lo può colpire visto entro gittata + `DANGER_MARGIN` 200 dallo scout o dai prossimi `DANGER_AHEAD` 1500 elmo del percorso → posto evitato `DANGER_FRAMES` 450, nuova scelta subito (al più una ogni `DANGER_GAP` 90 frame); un nemico dentro un pericolo già noto alla scelta non conta. Correzioni dopo due prove ATG da 10 minuti: con tutto il percorso e senza «già noto» 998 cambi su 1061 viaggi e 7 arrivi.
+- **Aggressione**: scout armato (`THREAT.G` > 0), ogni 60 frame, bersaglio in vista entro `AGGRESS_RADIUS` 600 × (1 + spinta) con stima dello scout da solo ≥ `ENTER` (nessun armato: enorme); prima costruttori, eco e radar; ATTACK con timeout `AGGRESS_FRAMES` 450; fine: killed, gone, timeout, weak (stima sotto `ENTER`), danger/hit, dead; un bersaglio lasciato non si riprende per `AGGRESS_LEFT` 1800.
+- `EnemyAM:Sighted(team)`: comandante e lab di una squadra visti (una volta).
+- Riga `scout` nella scatola nera (fine viaggio: cella, valore, strada, durata, come; fine aggressione: preda, durata, esito).
+- Spec: 6 nuovi (ingresso e zona nemica sopra una cella più vecchia; fattore delle partenze; percorso in coda; pericolo e cambio subito; aggressione a un costruttore indifeso e ripresa; niente aggressione con un blob armato vicino), `Sighted` in `enemy_am_spec`. Controlli: `lx test` 4321 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+- ATG a 10 minuti con `BLACKBOX` (terza prova, `T79p0c_*`): nessun errore Lua, `MilitaryTM` 0,143 ms (max 17); viaggi: arrivati 8, pericolo 147 (mediana 496 frame di viaggio), colpito 62, aggressione 11, morti 56; scout morti 59.
+
 ### T78 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: C1 funziona, fuori ingaggio da 80% a 58–67%, feriti da 40% a 3–11%; cacce riuscite 17–27; raid primo abbozzo: arrivi 1%, `steps` il modo migliore; da rivedere bersaglio e uscita per un esercito)
 
 Modello: **Opus 5.5**.
