@@ -126,7 +126,7 @@ Modello: **Opus 5.5**.
 | AirGo minimo | — | 0,00 (antiaerea nemica fino a 3,8 k) |
 
 - Lettura: i caccia non muoiono più con la terra (15 contro 115) e l'antiaerea mobile prodotta su domanda abbatte quasi tutta l'aria nemica uccisa; lo stop dell'aria scatta presto (antiaerea nemica 0,7–0,9 k contro i nostri 0–500).
-- I bombardieri invece muoiono tutti senza uccidere il bersaglio (6 su 6): la strada evita l'antiaerea vista ma il bersaglio è dentro la base nemica; da rivedere (rischio al bersaglio, scorta mai partita: nessun intercetto, i caccia restano in pattuglia). La partita resta persa come in T80, con meno perdite a metà partita.
+- I bombardieri invece muoiono tutti senza uccidere il bersaglio (6 su 6, tutti legkam di un team, 3 volte lo stesso corhp e 3 lo stesso armgeo, quasi sempre con `risk=0`): l'antiaerea che li uccide non era vista, quindi né la strada né la scelta la evitano, e lo stesso bersaglio viene ripreso dopo una squadra morta; scorta partita 2 volte con 1 caccia, nessun intercetto. Da rivedere: un bersaglio dove una squadra è morta va escluso per un po'. La partita resta persa come in T80, con meno perdite a metà partita.
 
 ### T80 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: scout dimezzati; raid che escono per strada, ritirata verso il rally lontano → parte R di T81)
 
