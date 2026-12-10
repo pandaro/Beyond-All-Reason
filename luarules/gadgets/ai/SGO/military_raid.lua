@@ -12,6 +12,7 @@
 --  safe = RAID_DANGER_HALF / (RAID_DANGER_HALF + danger), danger: the elmos of its road (PathGM with the costs of
 --         RaidCosts) within the reach of the blobs that shoot
 --  score = value * guard * away * safe / (seconds of the road at the speed of the raiders + RAID_TIME)
+--A builder is a target only within RAID_BUILDER_SECONDS in a straight line: farther, it is gone when the raid comes.
 --The RAID_CHOICES best by the score with a straight road and no danger have their road looked at; the best of them that
 --the raiders reach, whose need they have and where they are in time (the kill, the health of the target over the dps
 --of the raiders, before the army comes: the user, "il tempo per uccidere il bersaglio è minore del tempo d'arrivo dei
@@ -42,6 +43,7 @@ local ARMY_SPEED = 50 --@tune 30 90 elmos a second of an army of the enemy whose
 local RAID_DANGER_HALF = 800 --@tune 400 1600 elmos of a road within the reach of blobs that shoot at which a target is worth half
 local RAID_TIME = 30 --@tune 15 60 seconds added to the road: the closest targets are not all
 local RAID_CHOICES = 4 --@tune 2 8 the best targets by score whose road and need are looked at
+local RAID_BUILDER_SECONDS = 20 --@tune 10 40 seconds in a straight line within which a builder is a target: it moves
 local RAID_GATHER = 300 --@tune 150 600 elmos from its middle unit beyond which a unit makes the squad gather before it goes
 local RAID_ARRIVED = 400 --@tune 200 800 elmos from its target within which a raid has arrived (the line raid)
 local RAID_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the targets of the team
@@ -459,11 +461,14 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 	if not i or speed <= 0 then --at the edge of the map
 		return 0
 	end
+	local far = mathSqrt(self:distanceSquared(x, z, TARGET.x, TARGET.z))
+	if TARGET.kind == "builder" and far / speed > RAID_BUILDER_SECONDS then --it will be gone
+		return 0
+	end
 	local guard = RAID_RISK_HALF / (RAID_RISK_HALF + self.ai.threatam:ThreatFor(SQUAD.UNIT, i))
 	local army = TARGET.army
 	local away = army >= HUGE and 1 or army / (army + RAID_ARMY_HALF)
 	TARGET.worth = TARGET.value * guard * away
-	local far = mathSqrt(self:distanceSquared(x, z, TARGET.x, TARGET.z))
 	return TARGET.worth / (far / speed + RAID_TIME)
 end
 
