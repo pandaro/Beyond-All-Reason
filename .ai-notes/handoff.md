@@ -21,34 +21,46 @@
 
 ## Compito attuale
 
-### T76 — squadre grandi quanto la strada, concentrazione, contatti evitati in viaggio, attaccante non visto, feriti (Opus 5.5, impegno high)
+### T77 — scala della difesa: traffico normalizzato, ancore dal traffico e dalle zone, interposizione, caccia (Opus 5.5, impegno high)
 
-*Perché opus alto*: scelta del bersaglio, viaggio e ingaggio cambiano insieme, con un ingresso nuovo di `StrategyAM`; lungo e **senza l'utente**.
+*Perché opus alto*: griglia di `StaticAM` cambiata e letta da più moduli, ancore nuove, due comportamenti nuovi a eventi; lungo e **senza l'utente**.
 
-**Regole come T74–T75: niente domande** (scelta più coerente con `decisioni.md` — «Attuatori e combattimento», «Idee dal panorama» — e con `.ai-notes/attuatori.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: 0, 1, 2, 3, 5, 4. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`.
+**Regole come T74–T76: niente domande** (scelta più coerente con `.ai-notes/attuatori.md` §5 e §10 — decisioni dell'utente del 10 dicembre 2026 — e con `decisioni.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: D, 0, 1, 3, 2, 4, 5. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Il comandante resta fuori (utente: non caccia).
 
-**Perché** (T75, «stima contro esito», 3357 ingaggi): con stima d'ingresso ≥ 1,2 gli scontri vanno in pari, ma **il 78% parte sotto 0,8** (contatti subiti in viaggio o da intrusi) e lì si perde 3 : 1; squadre d'attacco di 1–2 unità (mediana), **arrivi 3,5%**, metà in ritirata; feriti ritirati **morti in strada 1110 su 1599**; 249 ingaggi con stima «enorme» (= niente di noto ci colpisce: nemici non visti) vinti solo al 42%.
+**Prima di tutto, parte D (diagnosi, sugli infolog con `BLACKBOX` di T76: ATG a, ATG b, Isthmus a)**: da dove vengono gli ingaggi con stima d'ingresso **sotto 0,8** (72% in T76, 212 k uccisi contro 500 k persi)? Tabella per missione (attack, defense, scout, caccia), stato della squadra (in formazione, in viaggio, al bersaglio, all'ancora, ferita in strada), **unità nella squadra** (1, 2, 3–5, 6+), distanza dalla nostra base (fasce), **chi ha iniziato** (colpo preso prima che noi vedessimo il nemico, o nemico visto prima). Aggiungi a `blackbox.py` quello che serve. Poi **una regola dalla diagnosi**, se è chiara: se la maggior parte nasce da squadre di 1–2 unità ferme (formazione, ancore), le guarnigioni e le squadre in formazione hanno una **forza minima** (la stima contro il blob nemico medio visto nel nostro territorio ≥ `EXIT`) e le ancore di questo compito sono **al più quante il nostro esercito ne riempie** con quella forza (le altre restano senza guarnigione); scrivi cosa hai deciso e perché. Questa regola vale per tutte le parti sotto.
 
-**0. Squadre grandi quanto la strada**: il `Need` dell'attacco è il **massimo** fra la stima al bersaglio (come oggi) e la stima contro i blob noti (visti o radar) entro `ENGAGE_RADIUS` dal **percorso** (`PathGM:Path`, solo le svolte, campionato ogni `ROUTE_STEP` elmo). Stesso conto in scelta, `Accept` e divisione. Spec: un bersaglio debole dietro un blob forte chiede la forza del blob forte.
+**0. Traffico normalizzato** (`StaticAM`; utente: «annotare il valore assoluto della griglia con il traffico più pesante ed assegnarle valore 1 e le altre di conseguenza»; «arrotonda i float a 1 decimale così ci sono max 9 scaglioni e quelli troppo bassi vanno a zero»):
+- si tiene il traffico assoluto per cella e il massimo; chi legge riceve la **quota** = traffico / massimo **arrotondata a 1 decimale** (sotto 0,05 → 0);
+- via il dimezzamento (`halve`), `TRAFFIC_CAP`, `TRAFFIC_LEAST`;
+- `Entries`, `Breach`, `Weak`, `StaticTM` e chiunque legga il traffico usano la quota; le soglie che ne derivano diventano quote (scrivi quali e i valori).
+- Spec: massimo = 1, arrotondamento, sotto 0,05 = 0, ingressi uguali a prima su un caso semplice.
 
-**1. Concentrazione** (decisione dell'utente: «una squadra è un rischio con più fronti, un vantaggio quando si è deciso dove sfondare»; la decide `StrategyAM`, la legge `MilitaryTM`):
-- `StrategyAM:Concentration(team)` 0–1: bassa con molti fronti (FFA, nemici in più direzioni, molti punti nostri minacciati), alta con una lane assegnata (`strategy_lanes.lua`) o un grande bersaglio. Prima versione semplice, dai dati che `StrategyAM` ha già; scrivi la formula.
-- `MilitaryTM`: bersagli d'attacco contemporanei per team al più `1 + round((1 − c) × (ATTACK_TARGETS − 1))` (`ATTACK_TARGETS` in cima); una squadra in formazione con un bersaglio già preso **si unisce** a chi ci va (fusione all'arrivo) invece di sceglierne un altro.
-- **Le guarnigioni partecipano** (utente: «la miglior difesa è l'attacco»): un attacco accettato può prendere le unità delle guarnigioni più vicine alla strada, lasciando il minimo solo alle ancore con un blob nemico entro `ANCHOR_RADIUS`.
+**1. Ancore nuove della defense** (nome *anchor*, guarnigione *garrison*, come oggi in `military_defense.lua`):
+- tipi in più: **buco** (celle dei percorsi `Breach` con quota di traffico ≥ `ANCHOR_TRAFFIC`, non coperte dalle nostre torri — `CoverAM` —, vicino alla nostra roba che il percorso raggiunge; al più `BREACH_ANCHORS` per team, le più trafficate e distanziate) e **zona d'espansione** (zone nostre di `ZonesGM`/`tactic_zones`, anche lontane: un'ancora al loro centro o al loro ingresso più trafficato);
+- **all'inizio il traffico è zero**: finché la quota non c'è, ancore a raggiera intorno alla base verso le partenze nemiche (`ZonesGM`, lane di `StrategyAM`), `RADIAL_ANCHORS` in cima; poi passano al traffico;
+- le **squadre in formazione si formano sull'ancora** più scoperta invece che al rally (le unità nuove ci vanno); quando raggiungono il `Need` della missione partono, e l'ancora si riempie con le unità dopo (T76 lascia agli attacchi le guarnigioni senza nemici vicini: resta così);
+- **soglia della difesa relativa**: `DEFEND_THREAT` fisso → `max(minaccia del più piccolo nemico armato visto, DEFEND_SHARE × metallo del nostro esercito)` (utente: «all'inizio una unità fa tanto male»).
 
-**2. Vedere prima, evitare i contatti cattivi in viaggio**: a ogni cambio dei blob (o al turno della squadra in viaggio), i blob entro `AVOID_RADIUS` dal resto del percorso: se la stima contro di loro è sotto `EXIT`, la squadra **non va a sbatterci**: nuovo percorso con i costi della minaccia (`PathGM` con COSTS dallo strato di minaccia della squadra: `ThreatAM` o un costo dai blob, scegli e motiva) se ce n'è uno con stima ≥ `EXIT`, altrimenti **si ferma ad aspettare** rinforzi in un punto sicuro (`RetreatPoint` senza tornare al rally) e riparte quando la sua forza basta, con timeout. Riga `mission` con `avoided=` e `waited=`.
+**2. Interposizione** (utente: «se hai unità e vedi roba nel radar ti metti tra loro e la roba, almeno all'inizio ma comunque sempre se non subisci danno»):
+- un blob nemico di terra (visto o radar) entro `INTERPOSE_RADIUS` dalla nostra roba (mex, energia, costruttori, base) e non già in ingaggio con noi → la guarnigione più vicina che ci arriva si mette **fra il blob e la roba più vicina a lui**, sul percorso (o sul segmento), a gittata della squadra + `INTERPOSE_MARGIN` dalla roba;
+- si ricalcola quando i blob cambiano (non a ogni turno se nulla è cambiato); finisce quando il blob se ne va o non è più vicino; **se prende danni decide l'ingaggio** (T75), anche se la squadra è più debole (blocca, ritarda, vede);
+- riga `interpose` nella scatola nera (blob, roba, squadra, esito).
 
-**3. Attaccante non visto**: in un ingaggio, se la stima non trova nemici noti che ci colpiscono ma la squadra prende danni, la forza nemica si stima dai **danni presi** (dps nemico ≈ danno subito al secondo negli ultimi `HURT_FRAMES`, vita nemica ≈ quella della squadra per lo stesso dps) invece di «enorme»; la riga `engage` scrive `unseen=1`.
+**3. Caccia** (gradino 2):
+- l'intruso di `EnemyAM` (oggi solo scatola nera) diventa un **evento vero** per `MilitaryTM`; in più `BuildersB:OwnerDamaged` → `MilitaryTM` (costruttore colpito);
+- partono **1–2 unità armate libere più vicine dalle guarnigioni** (non squadre in viaggio, non il comandante), che colpiscono lo strato dell'intruso e lo raggiungono (velocità ≥ `HUNT_SPEED` × la sua, o lo intercettano), ATTACK sull'unità se vista, FIGHT sul punto se solo radar, timeout corto, poi di nuovo all'ancora; gli scout nemici si cacciano; niente aerei;
+- **priorità con poche unità**: caccia > interposizione > guarnigione;
+- riga `hunt` (intruso, cacciatori, esito: ucciso, scappato, cacciatore morto, timeout).
 
-**4. Feriti**: un ferito esce dalla squadra **solo** se una torretta nano nostra è entro `REPAIR_REACH` dalla **sua posizione**; con la squadra in ritirata va con lei, non verso la nano lontana. Contatore `wounded_dead` come T75.
+**4. Scatola nera e script**: righe `anchor` (al cambio: tipo, x, z, need, guarnigione), `interpose`, `hunt`; in `blackbox.py`: ancore per tipo, interposizioni ed esiti, cacce ed esiti, e come in T74 intrusi entro il minuto 10 con risposta %, **risposta mediana**, mex/energia/costruttori persi entro il minuto 10.
 
-**5. Partite** (`BLACKBOX` acceso solo in locale; mappe 8v8 controllate dal coordinatore sul sito di BAR — DWorld è solo FFA e non si usa più): **All That Glitters a e b** (`s_atg_8v8.txt` e una copia `_b` con i lati scambiati) e **Supreme Isthmus a** (`q_isthmus_8v8_a.txt`); 8 SGO contro 8 BARb easy, 30 minuti. Tabella come T75 più: arrivi %, `avoided`/`waited`, ingaggi sotto 0,8 (% e ucciso/perso), `unseen`; la sezione stima contro esito (somma); confronto con ATG di T75. Due righe di lettura.
+**5. Partite** (`BLACKBOX` acceso solo in locale; mappe 8v8 controllate dal coordinatore sul sito di BAR): **The Tartar Steppe a e b** (6v6–8v8, palude piatta; startscript nuovi `u_tartar_8v8_a.txt` / `_b.txt`, lati scambiati) e **All That Glitters a** (confronto con T76); 8 SGO contro 8 BARb easy, 30 minuti. Tabella: risposta mediana e intrusi con risposta %, mex/energia/costruttori persi ≤ 10, interposizioni e cacce con esiti, metallo ucciso/perso al 10, 20, 30, esito; confronto con ATG di T76. Due righe di lettura.
 
 **6. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T76 (agente locale, 10 dicembre 2026)
+### T76 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati; nessun miglioramento del combattimento: 72% degli ingaggi ancora sotto 0,8, arrivi 2–6%; le strade evitate toccano pochi viaggi: i contatti cattivi non sono quelli visti prima di partire)
 
 Modello: **Opus 5.5**.
 
