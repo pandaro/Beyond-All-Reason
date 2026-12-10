@@ -2067,18 +2067,21 @@ describe("ShardAILoader unsynced side", function()
 	end)
 
 	describe("with the limit of AIs per type", function()
-		it("lets four teams of a type run in the game", function()
+		it("lets sixteen teams of a type run in the game", function()
 			local world = defaultWorld()
 			world.maxInstancesPerAIType = nil
 			world.teams[3].luaAI = "SpecAI"
-			world.teams[5] = { allyId = 1, luaAI = "SpecAI" }
 			world.hosts[3] = 0
-			world.hosts[5] = 0
+			for teamID = 5, 17 do
+				world.teams[teamID] = { allyId = teamID % 2, luaAI = "SpecAI" }
+				world.hosts[teamID] = 0
+			end
 			local loader = started(world)
 
-			assert.equal(4, #loader.env.Shard.AIs)
-			assert.is_nil(loader.env.Shard.AIsByTeamID[5])
-			assert.equal(1, echoesWith(loader, "AI team 5 not started: 4 SpecAI AIs already in this game"))
+			assert.equal(16, #loader.env.Shard.AIs)
+			assert.is_table(loader.env.Shard.AIsByTeamID[16])
+			assert.is_nil(loader.env.Shard.AIsByTeamID[17])
+			assert.equal(1, echoesWith(loader, "AI team 17 not started: 16 SpecAI AIs already in this game"))
 		end)
 
 		it("leaves the third team of a type without AI and writes why", function()

@@ -244,30 +244,31 @@ describe("ShardAILoader synced relay", function()
 		assert.same({ sender = 3 }, rejections(loader))
 	end)
 
-	-- five STAI teams; unit 500 is of the fifth one, hosted by player 1
-	local function fiveTeamsWorld()
+	-- seventeen STAI teams (one over the limit of 16); unit 500 is of the last one, team 17, hosted by player 1
+	local function seventeenTeamsWorld()
 		local world = defaultWorld()
-		world.teams[4] = { allyId = 0, luaAI = "STAI", host = 0 }
-		world.teams[5] = { allyId = 1, luaAI = "STAI", host = 1 }
-		world.units[500] = 5
+		for teamID = 4, 17 do
+			world.teams[teamID] = { allyId = teamID % 2, luaAI = "STAI", host = teamID % 2 }
+		end
+		world.units[500] = 17
 		return world
 	end
 
 	it("rejects the messages of a team beyond the limit of AIs per type in the game, from its own host", function()
-		local loader = started(fiveTeamsWorld())
+		local loader = started(seventeenTeamsWorld())
 
-		assert.is_true(receive(loader, 1, message(loader, 5, 1, 1000, { { 500, CMD_STOP } })))
+		assert.is_true(receive(loader, 1, message(loader, 17, 1, 1000, { { 500, CMD_STOP } })))
 
 		assert.equal(0, #loader.orders)
 		assert.same({ excluded = 1 }, rejections(loader))
 	end)
 
 	it("counts each AI type on its own in the relay", function()
-		local world = fiveTeamsWorld()
-		world.teams[5].luaAI = "OtherAI"
+		local world = seventeenTeamsWorld()
+		world.teams[17].luaAI = "OtherAI"
 		local loader = started(world)
 
-		receive(loader, 1, message(loader, 5, 1, 1000, { { 500, CMD_STOP } }))
+		receive(loader, 1, message(loader, 17, 1, 1000, { { 500, CMD_STOP } }))
 
 		assert.equal(1, #loader.orders)
 		assert.same({}, rejections(loader))
