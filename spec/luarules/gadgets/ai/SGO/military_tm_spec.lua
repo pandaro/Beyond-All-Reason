@@ -2515,6 +2515,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 orders=%d+"
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
+			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"
+				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0%.00 aa_mobile=0 aa_towers=0 intercepts=0 bombs=0 bombed=0$"
+			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
 		end)
 	end)

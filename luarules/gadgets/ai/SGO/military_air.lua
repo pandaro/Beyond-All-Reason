@@ -172,6 +172,51 @@ function MilitaryTM:AirGo()
 	return go
 end
 
+--the line air of the black box, every minute (T81): our planes of the army by kind (alive or in a lab) and their metal,
+--the scouts of the air and the radar planes, the metal of the planes of the enemy in sight (EnemyAM) and of its antiair
+--(AirGo), AirGo, AAWant, our mobile antiair (its metal) and our towers that hit planes, the intercepts, the bombings and
+--their targets killed
+function MilitaryTM:AirText()
+	local labstm, DEFS = self.ai.labstm, self.ai.armygm.DEFS ---@type table, table
+	local fighters, bombers, gunships = 0, 0, 0
+	for defId, metal in pairs(labstm.ARMY_METAL or {}) do
+		local UNIT = DEFS[defId] ---@type table?
+		local kind = UNIT and MilitaryTM.AirKind(UNIT)
+		local count = UNIT and kind and math.floor(metal / UNIT.metalCost + 0.5) or 0
+		if kind == "fighter" then
+			fighters = fighters + count
+		elseif kind == "bomber" then
+			bombers = bombers + count
+		elseif kind == "gunship" then
+			gunships = gunships + count
+		end
+	end
+	local towers = 0
+	for _, TOWER in pairs(self.ai.statictm.TOWERS or {}) do
+		towers = towers + (TOWER.UNIT.RANGE.A > 0 and 1 or 0)
+	end
+	local C, go, aaWant = self.counts, self:AirGo(), self:AAWant()
+	return string.format(
+		"fighters=%d bombers=%d gunships=%d air_metal=%d air_scouts=%d radar_planes=%d enemy_air=%d enemy_aa=%d"
+			.. " go=%.2f aa_want=%.2f aa_mobile=%d aa_towers=%d intercepts=%d bombs=%d bombed=%d",
+		fighters,
+		bombers,
+		gunships,
+		labstm:AirMetal(),
+		labstm:Scouts("air"),
+		labstm:Scouts("radar"),
+		self.ai.enemyam:AirMetal(),
+		self.airAntiair,
+		go,
+		aaWant,
+		labstm:AntiairMetal(),
+		towers,
+		C.intercepts,
+		C.bombs,
+		C.bombed
+	)
+end
+
 -- the mission airpatrol
 
 local MISSION = {

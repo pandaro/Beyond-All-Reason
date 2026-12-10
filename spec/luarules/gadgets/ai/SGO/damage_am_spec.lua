@@ -269,9 +269,30 @@ describe("SGO DamageAM", function()
 			assert.same({
 				string.format("[SGO bb] 0 1 intruder unit=20 def=tank x=%d z=%d where=base", POS.x, POS.z),
 				"[SGO bb] 40 1 response unit=20 def=tank frames=40 by=damage",
-				string.format("[SGO bb] 40 1 kill def=tank class=army x=%d z=%d metal=100", POS.x, POS.z),
+				string.format("[SGO bb] 40 1 kill def=tank class=army x=%d z=%d metal=100 killer=tank", POS.x, POS.z),
 			}, world.echoes)
 		end)
+
+		it(
+			"are a line aakill for a plane killed by a unit or a tower of ours of the ground that hits planes",
+			function()
+				SgoAlly.add(world, "enemy_am", "EnemyAM")
+				world.env.DebugGM.BLACKBOX = true
+				world:place(30, "fighter", ENEMY, LAND)
+				world:place(31, "flak", 1, LAND)
+				world.ally.enemyam:UnitEnteredLos(30, ENEMY, SgoAlly.ALLY, world.ids.fighter)
+				world.frame = 40
+				hit(30, 30, 31)
+				dead(30)
+				local found = 0
+				for _, line in ipairs(world.echoes) do
+					if line == "[SGO bb] 40 1 aakill def=fighter metal=90 killer=flak static=yes" then
+						found = found + 1
+					end
+				end
+				assert.equal(1, found)
+			end
+		)
 	end)
 
 	describe("the events", function()

@@ -46,6 +46,7 @@ function DamageAM:Init()
 	--the black box (DebugGM.BLACKBOX): of our units, the frame of the last line hit and the name of the unit that hit
 	--last; of the enemies, the team of ours that hit last
 	self.HIT_LINE, self.HIT_BY, self.DEALER = {}, {}, {} ---@type table<integer, integer?>, table<integer, string?>, table<integer, integer?>
+	self.DEALER_DEF = {} ---@type table<integer, integer?> of the enemies: the unit def ID of ours that hit last
 	self:EchoDebug("DamageAM STOP")
 end
 
@@ -114,6 +115,7 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 	self:bigDamage(enemyam, unit:Team(), UNIT, self:metalOf(UNIT, damage:Damage()), x, z, "dealt", nil)
 	if DebugGM.BLACKBOX then
 		self.DEALER[unitID] = attacker:Team()
+		self.DEALER_DEF[unitID] = spGetUnitDefID(attacker:ID())
 		enemyam:BBResponse(unitID, UNIT)
 	end
 end
@@ -136,12 +138,14 @@ end
 
 --a unit of a team of SGO of ours is dead (built, not an object): the line lost, with its class, where it was for its
 --team (DebugGM.WhereFor, "out" elsewhere) and the unit that hit it last ("?" if none); an enemy that a team of ours hit
---last: the line kill of that team
+--last: the line kill of that team, with the unit that hit it (killer); a plane killed by an antiair of the ground (a
+--unit or a building that hits planes, not a plane) the line aakill too (T81)
 function DamageAM:bbDead(unitID)
 	local team, defID = spGetUnitTeam(unitID), spGetUnitDefID(unitID)
 	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
-	local attacker, dealer = self.HIT_BY[unitID], self.DEALER[unitID]
+	local attacker, dealer, dealerDef = self.HIT_BY[unitID], self.DEALER[unitID], self.DEALER_DEF[unitID]
 	self.HIT_LINE[unitID], self.HIT_BY[unitID], self.DEALER[unitID] = nil, nil, nil
+	self.DEALER_DEF[unitID] = nil
 	if not team or not UNIT or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
 		return
 	end
@@ -162,9 +166,28 @@ function DamageAM:bbDead(unitID)
 		)
 		DebugGM.BB(frame, team, "lost", text)
 	elseif dealer and x and DebugGM.TeamAI(self.ai, dealer) then
-		local text =
-			string.format("def=%s class=%s x=%d z=%d metal=%d", UNIT.name, DebugGM.ClassOf(UNIT), x, z, UNIT.metalCost)
+		local KILLER = dealerDef and self.ai.armygm.DEFS[dealerDef] ---@type table?
+		local killer = KILLER and KILLER.name or "?"
+		local text = string.format(
+			"def=%s class=%s x=%d z=%d metal=%d killer=%s",
+			UNIT.name,
+			DebugGM.ClassOf(UNIT),
+			x,
+			z,
+			UNIT.metalCost,
+			killer
+		)
 		DebugGM.BB(frame, dealer, "kill", text)
+		if UNIT.mtype == "air" and KILLER and KILLER.mtype ~= "air" and KILLER.RANGE.A > 0 then
+			text = string.format(
+				"def=%s metal=%d killer=%s static=%s",
+				UNIT.name,
+				UNIT.metalCost,
+				killer,
+				KILLER.isImmobile and "yes" or "no"
+			)
+			DebugGM.BB(frame, dealer, "aakill", text)
+		end
 	end
 end
 

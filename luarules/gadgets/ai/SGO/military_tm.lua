@@ -791,6 +791,7 @@ function MilitaryTM:Update()
 		end
 		if DebugGM.BLACKBOX then
 			DebugGM.BB(frame, self.teamId, "military", self:summaryText())
+			DebugGM.BB(frame, self.teamId, "air", self:AirText())
 		end
 	end
 	if DebugGM.BLACKBOX then
