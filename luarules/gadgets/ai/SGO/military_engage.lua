@@ -24,7 +24,7 @@ local COURAGE_LEAST = 0.5 --@tune 0.4 1
 local COURAGE_CROWD = 40 --@tune 20 80
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
-MilitaryTM.ENTER, MilitaryTM.EXIT = ENTER, EXIT
+MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
@@ -106,7 +106,7 @@ end
 --the turrets of our alliance (AlliesAM) within ENGAGE_RADIUS of x, z
 function MilitaryTM:addTurrets(FIGHT, x, z)
 	local DPS, HP, mapgm = FIGHT.OUR_DPS, FIGHT.OUR_HP, self.ai.mapgm ---@type table, table, table
-	local radius = ENGAGE_RADIUS * ENGAGE_RADIUS
+	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
 		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
 		if turretX and self:distanceSquared(x, z, turretX, turretZ) <= radius then
@@ -126,7 +126,7 @@ end
 
 --the blob is in the fight at x, z: within ENGAGE_RADIUS of it, the radius of the blob too
 function MilitaryTM:inFight(BLOB, x, z)
-	local reach = ENGAGE_RADIUS + BLOB.radius
+	local reach = self.ENGAGE_RADIUS + BLOB.radius
 	return self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
 end
 

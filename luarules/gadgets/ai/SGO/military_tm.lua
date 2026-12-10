@@ -85,6 +85,7 @@ function MilitaryTM:Init()
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	---@type number[], table[], string[] the blobs as good as the best one, how far they are, and their kinds
 	self.TIED, self.TIED_BLOBS, self.TIED_KINDS = {}, {}, {}
+	self.TIED_NEEDS = {} ---@type number[] the force that they need (military_attack.lua)
 	--the goal that a mission chooses for a squad before the squad takes it
 	self.NEXT = {
 		x = 0,
@@ -96,6 +97,7 @@ function MilitaryTM:Init()
 		hold = false,
 		anchor = "",
 		threat = 0,
+		need = 0,
 		road = 0,
 	}
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
@@ -165,6 +167,7 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			hold = false,
 			anchor = "",
 			threat = 0,
+			need = 0, --of an attack: the force that it needs
 			road = 0,
 		},
 		arrived = false, --STEP_SHARE of it was idle at the goal

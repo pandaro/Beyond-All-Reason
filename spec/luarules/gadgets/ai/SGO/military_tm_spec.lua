@@ -370,6 +370,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		before_each(function()
 			noAnchors()
 			noSplit()
+			militarytm.ENGAGE_RADIUS = 100 -- every blob alone: it needs sqrt(ENTER) times its threat
 		end)
 
 		it("is taken by the squad that forms once the force is enough: the whole squad, one FIGHT each", function()
@@ -382,19 +383,19 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ "active", "attack" }, { SQUAD.state, SQUAD.MISSION.name })
 		end)
 
-		it("is not taken when the blob is over ATTACK_RATIO of the force", function()
-			local list = army(5) -- 270: the limit is 189
-			world.blobs.STATIC[1] = newBlob(1, 900, 600, 200)
+		it("is not taken when the blob needs more than the force: the estimate there would be under ENTER", function()
+			local list = army(5) -- 270
+			world.blobs.STATIC[1] = newBlob(1, 900, 600, 250) -- needs 274
 			turn()
 			assert.equal(0, fightsTo(900, 600))
 			assert.equal("forming", squadOf(list[1]).state)
 		end)
 
-		it("chooses the weakest blob that the network reaches, if it is under ATTACK_RATIO of the force", function()
-			army(12) -- 648: the limit is 453
-			world.blobs.STATIC[1] = newBlob(1, 900, 100, 400) -- 0.62
+		it("chooses the blob that the network reaches with the least need over the force, 1 at most", function()
+			army(12) -- 648
+			world.blobs.STATIC[1] = newBlob(1, 900, 100, 400) -- needs 438: 0.68
 			world.blobs.STATIC[2] = newBlob(2, 900, 700, 2000) -- too strong
-			world.blobs.G[1] = newBlob(3, 500, 700, 100) -- 0.15
+			world.blobs.G[1] = newBlob(3, 500, 700, 100) -- 0.17
 			world.blobs.G[2] = newBlob(4, 100, 700, 5) -- the weakest, but nobody gets there
 			world.unreachable["100 700"] = true
 			turn()
@@ -403,7 +404,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("attacks nothing if every blob is too strong", function()
 			local list = army(12)
-			world.blobs.STATIC[1] = newBlob(1, 900, 100, 460)
+			world.blobs.STATIC[1] = newBlob(1, 900, 100, 600) -- needs 657
 			turn()
 			assert.equal(0, fightsTo(900, 100))
 			assert.equal("forming", squadOf(list[1]).state)
@@ -412,8 +413,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("does not attack a weak blob next to a strong tower, and attacks a weak one that is alone", function()
 			army(12)
 			world.blobs.STATIC[1] = newBlob(1, 900, 100, 10)
+			world.blobs.STATIC[2] = newBlob(4, 950, 100, 2000) -- the tower, in the fight at the first blob
 			world.blobs.G[1] = newBlob(2, 500, 700, 100)
-			world.threat[cell(4, 1)] = 600 -- the tower, where the first blob is: under what makes it retreat
 			turn()
 			assert.equal(12, fightsTo(500, 700))
 			assert.equal(0, fightsTo(900, 100))
@@ -430,7 +431,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("takes the weaker blob before the closer one if they differ by more than the tie", function()
 			army(12)
-			world.blobs.G[1] = newBlob(1, 300, 100, 300) -- 0.46
+			world.blobs.G[1] = newBlob(1, 300, 100, 300) -- 0.51
 			world.blobs.G[2] = newBlob(2, 900, 100, 50) -- 0.08
 			turn()
 			assert.equal(12, fightsTo(900, 100))
@@ -439,7 +440,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("does not take a blob that the attacks going there have SPLIT times the need of", function()
 			militarytm.splitLimit = nil
 			local list = army(12) -- 648
-			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 143: 214 at most
+			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110: 164 at most
 			turn()
 			local SQUAD, REST = squadOf(list[1]), militarytm.FORMING.bot
 			assert.same({ "attack", 4 }, { SQUAD.MISSION.name, membersOf(SQUAD) })
@@ -610,6 +611,22 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			assert.equal(world.frame, SQUAD.engaged)
 		end)
+
+		it(
+			"gives an attack the need with which the estimate at its target is ENTER, our turrets near counted",
+			function()
+				enemy(400, 100, 648)
+				local need = militarytm:blobNeed(SQUAD, world.blobs.G[2]) -- sqrt(1.2) × 648
+				assert.is_true(math.abs(need - 648 * math.sqrt(1.2)) < 1e-6)
+				SgoTeam.place(world, 500, "armllt", 1, 300, 300)
+				world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(2, 2) }
+				need = militarytm:blobNeed(SQUAD, world.blobs.G[2])
+				local dps, hp = 1080 / 648, 4440 / 648 -- (dps m + 56)(hp m + 680) = 1.2 × 1080 × 4440
+				assert.is_true(math.abs((dps * need + 56) * (hp * need + 680) - 1.2 * 1080 * 4440) < 1e-3)
+				world.blobs.G[2] = newBlob(2, 400, 100, 0)
+				assert.equal(0, militarytm:blobNeed(SQUAD, world.blobs.G[2]))
+			end
+		)
 
 		it("estimates the squad and our turrets near against the blobs near, and the target wherever it is", function()
 			enemy(600, 100, 324) -- a quarter of the force: 4

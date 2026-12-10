@@ -1,12 +1,13 @@
---the mission attack of MilitaryTM: the enemy blob that the squad beats most easily (its risk over the force under
---ATTACK_RATIO; of the ones as good, the closest by road), as FIGHT. It needs the risk over ATTACK_RATIO; at the goal
+--the mission attack of MilitaryTM: the enemy blob that the squad beats most easily (the force it needs there over the
+--force of the squad, 1 at most; of the ones as good, the closest by road), as FIGHT. It needs the force with which the
+--estimate of the fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near, times
+--the courage), the same count as in the fight; at the goal
 --the squad is engaged, and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind
 --holds the cell of the goal, or when the squad at the goal has no contact for a while. A blob that the squads of attack going there
 --already have SPLIT times the need of (MilitaryTM:Full) is not chosen again. Its option and inputs are in TacticTM
 
---TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
-local ATTACK_RATIO = 0.7 --@tune 0.35 1.4 threat of a blob over the force of the squad under which the squad attacks it
-local RATIO_TIE = 0.1 --@tune 0.05 0.2 blobs whose ratio is this near to the best one are told apart by the road
+--TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
+local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
 local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
 
@@ -24,7 +25,7 @@ local MISSION = {
 		mode = "attack",
 		CONSIDERATIONS = {
 			{ input = "armyForce", curve = "logistic", mid = 600, slope = 0.012 },
-			{ input = "attackRatio", curve = "inverse", from = 0.2, to = 0.7 },
+			{ input = "attackRatio", curve = "inverse", from = 0.3, to = 1 },
 			{ input = "baseThreat", curve = "inverse", from = 100, to = 400, floor = 0.2 },
 		},
 	},
@@ -35,8 +36,8 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
 end
 
-function MISSION.Need(_, _, GOAL) --the force under which the risk of the blob is over ATTACK_RATIO
-	return GOAL.threat / ATTACK_RATIO
+function MISSION.Need(_, _, GOAL) --the force with which the estimate at the blob is ENTER (chooseAttack)
+	return GOAL.need
 end
 
 function MISSION.Choose(tm, SQUAD, x, z, GOAL)
@@ -56,7 +57,7 @@ TacticTM.AddInput("armyForce", function(tactic, SQUAD) --the metal of the squad
 	return tactic.ai.militarytm:Force(SQUAD)
 end, true)
 
-TacticTM.AddInput("attackRatio", function(tactic, SQUAD) --the risk of the weakest blob that it reaches over its force
+TacticTM.AddInput("attackRatio", function(tactic, SQUAD) --the need of the easiest blob that it reaches over its force
 	return tactic.ai.militarytm:BestRatio(SQUAD)
 end, true)
 
@@ -64,18 +65,15 @@ TacticTM.AddOption(MISSION.OPTION)
 
 -- the choice of a goal
 
-function MilitaryTM:blobThreat(BLOB, layer) --what the units in the layer risk against the blob: what it shoots and the dots
-	return BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.metal
+--the force (metal) that a squad like this one needs to attack the blob: the one with which the estimate of the fight
+--at the blob is ENTER (MilitaryTM:Estimate, NeedOfFight)
+function MilitaryTM:blobNeed(SQUAD, BLOB)
+	self:Estimate(SQUAD, BLOB.POS.x, BLOB.POS.z, BLOB)
+	return self:NeedOfFight(SQUAD)
 end
 
---what the squad risks if it attacks the blob: the blob, or what shoots where it is (towers and units near it) if that
---is more, as mustRetreat counts it at the goal
-function MilitaryTM:blobRisk(SQUAD, BLOB, layer)
-	return math.max(self:blobThreat(BLOB, layer), self:threatAt(SQUAD, BLOB.POS.x, BLOB.POS.z))
-end
-
---the lowest risk (blobRisk) over the force of the squad of the enemy blobs that it reaches from where its first unit
---is; of all the squads without one. Huge if none
+--the lowest need over the force of the squad of the enemy blobs that it reaches from where its first unit is, and
+--that the attacks going there do not have already; of all the squads without one. Huge if none
 function MilitaryTM:BestRatio(SQUAD)
 	if not SQUAD then
 		local best = math.huge
@@ -93,14 +91,13 @@ function MilitaryTM:BestRatio(SQUAD)
 		return math.huge
 	end
 	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam ---@type table, table
-	local layer = self:layerAt(SQUAD, x, z)
 	local best = math.huge
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local risk = self:blobRisk(SQUAD, BLOB, layer)
-			local ratio = risk / SQUAD.force
+			local need = self:blobNeed(SQUAD, BLOB)
+			local ratio = need / SQUAD.force
 			if ratio < best and mapgm:Reachable(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
-				if not self:taken(SQUAD, BLOB, risk) then
+				if not self:taken(SQUAD, BLOB, need) then
 					best = ratio
 				end
 			end
@@ -109,8 +106,8 @@ function MilitaryTM:BestRatio(SQUAD)
 	return best
 end
 
---the squads of attack but SQUAD that go to the blob, or to its cell, have what it needs (its risk), and more
-function MilitaryTM:taken(SQUAD, BLOB, risk)
+--the squads of attack but SQUAD that go to the blob, or to its cell, have what it needs, and more
+function MilitaryTM:taken(SQUAD, BLOB, need)
 	local cell, force = self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z), 0
 	for _, OTHER in ipairs(self.SQUADS) do
 		local GOAL = OTHER.GOAL
@@ -118,34 +115,34 @@ function MilitaryTM:taken(SQUAD, BLOB, risk)
 			force = force + OTHER.force
 		end
 	end
-	return force > 0 and self:Full(force, risk / ATTACK_RATIO)
+	return force > 0 and self:Full(force, need)
 end
 
---the blob of the enemy that the network of the squad reaches with the lowest risk over the force, under
---ATTACK_RATIO; of the ones as good as that, the closest by road. In GOAL: where, the blob, its risk and the road
+--the blob of the enemy that the network of the squad reaches with the lowest need over the force, 1 at most: the
+--force is enough; of the ones as good as that, the closest by road. In GOAL: where, the blob, its need and the road
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam
 	local mtype, force = SQUAD.mtype, SQUAD.force
-	local layer = self:layerAt(SQUAD, x, z)
 	local bestRatio = self:BestRatio(SQUAD)
-	if bestRatio >= ATTACK_RATIO then
+	if bestRatio > 1 then
 		return false
 	end
 	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
+	local TIED_NEEDS = self.TIED_NEEDS
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local risk = self:blobRisk(SQUAD, BLOB, layer)
-			local ratio = risk / force
-			if ratio <= bestRatio + RATIO_TIE and ratio < ATTACK_RATIO then
-				if mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) and not self:taken(SQUAD, BLOB, risk) then
+			local need = self:blobNeed(SQUAD, BLOB)
+			local ratio = need / force
+			if ratio <= bestRatio + RATIO_TIE and ratio <= 1 then
+				if mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) and not self:taken(SQUAD, BLOB, need) then
 					tied = tied + 1
 					TIED_BLOBS[tied], TIED[tied] = BLOB, self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-					TIED_KINDS[tied] = kind
+					TIED_KINDS[tied], TIED_NEEDS[tied] = kind, need
 				end
 			end
 		end
 	end
-	local chosen, chosenRoad, chosenKind = nil, math.huge, "" ---@type table?, number, string
+	local chosen, chosenRoad, chosenKind, chosenNeed = nil, math.huge, "", 0 ---@type table?, number, string, number
 	for _ = 1, math.min(ROAD_CHOICES, tied) do --the closest in a straight line first, each once
 		local closest = 1
 		for n = 2, tied do
@@ -157,7 +154,9 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 		TIED[closest] = math.huge
 		local road = self:roadLength(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
 		if road < chosenRoad then
-			chosen, chosenRoad, chosenKind = BLOB, road, TIED_KINDS[closest] --[[@as string]]
+			chosen, chosenRoad = BLOB, road
+			chosenKind = TIED_KINDS[closest] --[[@as string]]
+			chosenNeed = TIED_NEEDS[closest] --[[@as number]]
 		end
 	end
 	for n = 1, tied do
@@ -168,6 +167,6 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	end
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold = chosen.POS.x, chosen.POS.z, chosen.id, false, false
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
-	GOAL.threat, GOAL.road = self:blobRisk(SQUAD, chosen, layer), chosenRoad
+	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenNeed, chosenRoad
 	return true
 end
