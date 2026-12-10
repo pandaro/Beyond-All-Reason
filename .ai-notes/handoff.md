@@ -67,6 +67,19 @@ Modello: **Opus 5.5**.
 - Spec: 5 nuovi (feriti all'ancora; non da ingaggiati; punto retto con la stima e sua need; ancore coperte dopo un punto non retto; blob in arrivo; ritirata al più vicino fra torre, ancora coperta, squadra), 6 adattati. Stub `GetUnitVelocity` in `spec/support/sgo_team.lua`.
 - Controlli: `lx test` 4303 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`. ATG a 10 minuti con `BLACKBOX`: nessun errore Lua, `MilitaryTM` 0,096 ms a chiamata (max 10,6); `fallen` 124, nessuno `wounded` (scout 69, way 20, hunt 18, retreating 8); cacce 91: killed 29, escaped 8, timeout 43, cacciatore morto 11 (T77 ATG a 30 minuti: 3 su 95); ritirate: anche verso ancore coperte.
 
+**Parte 0** — `18cc65a62f` («SGO ArmyGM: the raiders, …»).
+- `UNIT.raider` in `ArmyGM:raiders()`: unità d'esercito di terra (categoria `attack`, non aria, ufficiale) che colpisce terra, con velocità ≥ `RAIDER_SPEED` 1,2 × la mediana e metallo ≤ `RAIDER_COST` 1 × la mediana dell'esercito dello stesso livello (`floor(techLevel)`) e `mtype`; le copie scav non entrano nelle mediane. La riga di debug di un'unità dice `raider`.
+- Raider dal motore (partita da 0 minuti), terra e mare:
+
+| fazione | livello 1 | livello 2 |
+|---|---|---|
+| Armada | bot: armflea, armpw; veh: armflash, armfav; hov: armsh; shp: armdecade | bot: armfast, armfido; veh: armlatnk, armgremlin; hov: armamph; shp: armlship |
+| Cortex | bot: corak; veh: corgator, corfav; hov: corsh; shp: coresupp | bot: corpyro; veh: correap; amp: corsala, corseal; shp: corfship |
+| Legion | bot: leggob; veh: leghades, legscout; hov: legsh | bot: legstr, legbart; veh: legmrv, legaskirmtank; shp: leganavyantiswarm |
+
+- Da guardare: anche gli scout veloci ed economici (armflea, armfav, corfav, legscout) escono raider; al livello 2 qualche unità non da raid (armfido, correap, legaskirmtank) perché il gruppo è piccolo e la mediana bassa.
+- Spec: 1 nuovo (raider per livello e mtype, non l'antiaerea, copia scav marcata ma fuori dalle mediane). Controlli: `lx test` 4304 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck, EmmyLua ok.
+
 ### T77 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati e dall'infolog sul PC; diagnosi accettata: 80% del metallo dell'esercito muore fuori ingaggio, feriti 40%; ingaggi cattivi difensivi vicino alla base; regola della forza minima delle guarnigioni accettata)
 
 Modello: **Opus 5.5**.
