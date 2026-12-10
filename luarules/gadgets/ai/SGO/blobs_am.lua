@@ -107,7 +107,7 @@ end
 
 local function newBlob()
 	local BLOB = { CELLS = {}, POS = {}, VELOCITY = {} }
-	BLOB.KNOWN = { THREAT = {}, RANGE = {} }
+	BLOB.KNOWN = { THREAT = {}, RANGE = {}, DPS = {}, HP = {}, ARMED_HP = {} }
 	BLOB.GUESS = {}
 	return BLOB
 end
@@ -126,6 +126,9 @@ local function resetBlob(BLOB)
 	KNOWN.factory = false
 	zeroLayers(KNOWN.THREAT) --metal, by the layer they hit: whole in each
 	zeroLayers(KNOWN.RANGE) --the longest, of the buildings only
+	zeroLayers(KNOWN.DPS) --damage a second, by the layer they hit: whole in each, as THREAT
+	zeroLayers(KNOWN.HP) --health, by the layer of threat where they are (Toolbox.ThreatLayerAt): in one only
+	zeroLayers(KNOWN.ARMED_HP) --the same of the ones that shoot: what fights back (MilitaryTM:Estimate)
 	GUESS.count, GUESS.metal = 0, 0 --dots of the radar
 end
 
@@ -155,7 +158,7 @@ function BlobsAM:makeMobiles(layer) --where EnemyAM counted them
 	for _, ENEMY in ipairs(self.FOUND) do
 		local BLOB = KIND.OWNER[ENEMY.INDEX]
 		if ENEMY.UNIT then
-			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z)
+			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z, ENEMY.INDEX)
 		else
 			self:addGuess(BLOB, guess, ENEMY.x, ENEMY.z)
 		end
@@ -175,7 +178,7 @@ function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar t
 	end
 	self:regions(KIND)
 	for _, i in ipairs(enemyam.ENEMY_STATIC.LIST) do
-		self:addBuildings(KIND.OWNER[i], enemyam.ENEMY_STATIC:Get(i).BUILDINGS)
+		self:addBuildings(KIND.OWNER[i], enemyam.ENEMY_STATIC:Get(i).BUILDINGS, i)
 	end
 	for _, ENEMY in ipairs(self.FOUND) do
 		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY.metal, ENEMY.x, ENEMY.z)
@@ -220,7 +223,9 @@ local function addMetal(BLOB, metal, x, z) --POS is the sum of the places until 
 	BLOB.POS.z = BLOB.POS.z + metal * z
 end
 
-function BlobsAM:addKnown(BLOB, UNIT, x, z)
+--a unit or a building seen, at x, z in the cell i: its metal, its threat and its damage a second where it has threat
+--(ArmyGM: none for what reaches everywhere), its health in the layer of threat of where it is
+function BlobsAM:addKnown(BLOB, UNIT, x, z, i)
 	addMetal(BLOB, UNIT.metalCost, x, z)
 	local KNOWN = BLOB.KNOWN
 	KNOWN.count = KNOWN.count + 1
@@ -229,10 +234,19 @@ function BlobsAM:addKnown(BLOB, UNIT, x, z)
 	else
 		KNOWN.unarmed = KNOWN.unarmed + UNIT.metalCost
 	end
-	local THREAT, THREAT_OF_UNIT = KNOWN.THREAT, UNIT.THREAT
+	local THREAT, THREAT_OF_UNIT, DPS, DPS_OF_UNIT = KNOWN.THREAT, UNIT.THREAT, KNOWN.DPS, UNIT.DPS
 	for n = 1, #THREAT_LAYERS do
 		local layer = THREAT_LAYERS[n]
-		THREAT[layer] = THREAT[layer] + THREAT_OF_UNIT[layer]
+		local threat = THREAT_OF_UNIT[layer]
+		THREAT[layer] = THREAT[layer] + threat
+		if threat > 0 then
+			DPS[layer] = DPS[layer] + DPS_OF_UNIT[layer]
+		end
+	end
+	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
+	KNOWN.HP[layer] = KNOWN.HP[layer] + UNIT.hp
+	if UNIT.maxRange > 0 then
+		KNOWN.ARMED_HP[layer] = KNOWN.ARMED_HP[layer] + UNIT.hp
 	end
 end
 
@@ -242,11 +256,11 @@ function BlobsAM:addGuess(BLOB, metal, x, z)
 	BLOB.GUESS.metal = BLOB.GUESS.metal + metal
 end
 
-function BlobsAM:addBuildings(BLOB, BUILDINGS)
+function BlobsAM:addBuildings(BLOB, BUILDINGS, i) --of the cell i
 	local KNOWN = BLOB.KNOWN
 	for _, BUILDING in ipairs(BUILDINGS) do
 		local UNIT = BUILDING.UNIT
-		self:addKnown(BLOB, UNIT, BUILDING.POS.x, BUILDING.POS.z)
+		self:addKnown(BLOB, UNIT, BUILDING.POS.x, BUILDING.POS.z, i)
 		KNOWN.factory = KNOWN.factory or UNIT.isFactory
 		for _, layer in ipairs(THREAT_LAYERS) do
 			KNOWN.RANGE[layer] = math.max(KNOWN.RANGE[layer], UNIT.RANGE[layer])

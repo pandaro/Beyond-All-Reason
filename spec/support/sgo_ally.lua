@@ -18,7 +18,8 @@ local ALLY_OF_TEAM = { [0] = 0, [1] = 1, [2] = 1, [9] = 5 }
 
 local NO_RANGE = { G = 0, A = 0, S = 0, W = 0 }
 
--- name -> the fields of ArmyGM's UNIT that differ from a ground unit of 100 metal and 500 hp, armed on the ground
+-- name -> the fields of ArmyGM's UNIT that differ from a ground unit of 100 metal and 500 hp, armed on the ground (its
+-- dps: a tenth of its metal in every layer it shoots)
 local UNITS = {
 	tank = {},
 	con = { maxRange = 0, RANGE = NO_RANGE, metalCost = 60 },
@@ -121,9 +122,10 @@ local function newDefs()
 		for field, value in pairs(UNITS[name]) do
 			UNIT[field] = value
 		end
-		UNIT.THREAT = {}
+		UNIT.THREAT, UNIT.DPS = {}, {} -- a tenth of its metal of damage a second where it shoots
 		for layer, range in pairs(UNIT.RANGE) do
 			UNIT.THREAT[layer] = range > 0 and UNIT.metalCost or 0
+			UNIT.DPS[layer] = range > 0 and UNIT.metalCost / 10 or 0
 		end
 		DEFS[UNIT.defId], ids[name] = UNIT, UNIT.defId
 	end

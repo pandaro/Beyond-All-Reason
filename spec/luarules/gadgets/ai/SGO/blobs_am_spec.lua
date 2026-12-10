@@ -163,10 +163,35 @@ describe("SGO BlobsAM", function()
 
 			assert.same({ 3, 2800, 60 }, { BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed })
 			assert.same({ 2800, 0, 2700, 2800 }, SgoAlly.gasw(BLOB.KNOWN.THREAT))
+			assert.same({ 280, 0, 270, 280 }, SgoAlly.gasw(BLOB.KNOWN.DPS)) -- as the threat: whole in each layer
+			assert.same({ 1500, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.HP)) -- the health of the known ones where they are
+			assert.same({ 1000, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.ARMED_HP)) -- of the ones that shoot
 			assert.same({ count = 2, metal = 100 }, BLOB.GUESS)
 			assert.equal(2960, BLOB.metal)
 			assert.equal(2860 / 2960, BLOB.reliability)
 		end)
+
+		it(
+			"has the health of every unit in the layer of threat of where it is: afloat, submerged, in the air",
+			function()
+				seen(10, "amphibious", 1) -- on land: G
+				seen(13, "plane", 4)
+				for unitID, place in pairs({ [11] = { "amphibious", SgoAlly.DEEP }, [12] = { "ship", SgoAlly.SHALLOW } }) do
+					world:place(unitID, place[1], ENEMY, place[2]) -- in the deep water: S; afloat: W
+					enemyam:UnitEnteredLos(unitID, ENEMY, ALLY, world.ids[place[1]])
+				end
+				round()
+				local HP = { G = 0, A = 0, S = 0, W = 0 }
+				for _, kind in ipairs({ "G", "A", "S" }) do
+					for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+						for layer, hp in pairs(BLOB.KNOWN.HP) do
+							HP[layer] = HP[layer] + hp
+						end
+					end
+				end
+				assert.same({ 500, 500, 500, 500 }, SgoAlly.gasw(HP))
+			end
+		)
 
 		it("counts a ghost as known", function()
 			seen(10, "tank", 1)
@@ -700,6 +725,9 @@ describe("SGO BlobsAM", function()
 				BLOB.KNOWN.factory,
 			})
 			assert.same({ 300, 400, 0, 300 }, SgoAlly.gasw(BLOB.KNOWN.THREAT))
+			assert.same({ 30, 40, 0, 30 }, SgoAlly.gasw(BLOB.KNOWN.DPS))
+			assert.same({ 2000, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.HP))
+			assert.same({ 1000, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.ARMED_HP))
 			assert.same({ 500, 900, 0, 500 }, SgoAlly.gasw(BLOB.KNOWN.RANGE))
 			assert.same({ count = 1, metal = 50 }, BLOB.GUESS)
 			assert.equal(1450 / 1500, BLOB.reliability)
@@ -736,6 +764,9 @@ describe("SGO BlobsAM", function()
 			assert.same({ 1, 0, 50, false }, { KNOWN.count, KNOWN.armed, KNOWN.unarmed, KNOWN.factory })
 			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.RANGE))
 			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.THREAT))
+			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.DPS))
+			assert.same({ 500, 0, 0, 0 }, SgoAlly.gasw(KNOWN.HP))
+			assert.same({ 0, 0, 0, 0 }, SgoAlly.gasw(KNOWN.ARMED_HP))
 		end)
 
 		it("is made again only when it changed, at the turn after", function()

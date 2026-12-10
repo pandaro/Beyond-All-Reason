@@ -111,6 +111,20 @@ function Toolbox.ThreatLayerAt(UNIT, depth) --the layer of threat for a unit of 
 	return layer
 end
 
+--the square law of Lanchester between two sides that fire at each other, A and B: the force of a side is its damage a
+--second times its health. The ratio of the force of A over the one of B (huge if only A hurts, 0 if only B does, 1 if
+--neither does), and the share of its units that the winner keeps, sqrt(1 - loser / winner) (1 if one side, or neither,
+--hurts)
+function Toolbox.Lanchester(dpsA, hpA, dpsB, hpB)
+	local forceA, forceB = dpsA * hpA, dpsB * hpB
+	if forceB <= 0 then
+		return forceA > 0 and math.huge or 1, 1
+	elseif forceA <= 0 then
+		return 0, 1
+	end
+	return forceA / forceB, math.sqrt(1 - math.min(forceA, forceB) / math.max(forceA, forceB))
+end
+
 --the threat of a unit is full up to its range: the weight at the range, see GridGM:Spread
 Toolbox.THREAT_EDGE = 1 --@tune 0.5 1
 local MIN_THREAT = 0.5 --of a cell, in metal: less is what the floats leave when a threat is taken away
