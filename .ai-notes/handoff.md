@@ -37,7 +37,7 @@ Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti
 
 ## Risultati
 
-### T71 (agente locale, 10 dicembre 2026)
+### T71 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `blobRisk` in `chooseAttack` e `BestRatio`, rischio in `chooseDefence`; ciclo sparito, arrivi ancora 7 su 75: le mete finiscono per le scelte di `TacticTM` e dei blob, non per il movimento; loop dei «defend» da T70)
 
 Modello: **Sonnet 5.5**.
 
