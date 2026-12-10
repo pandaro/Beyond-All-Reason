@@ -244,6 +244,9 @@ function ShardAI:Prepare()
 end
 
 --- Calls event on the modules that want it, in the order of modules.lua, from the module at `first` (1 if nil)
+--
+-- While a module runs, dispatchNext is the position of the one after it: when the module raises an error, the
+-- loader goes on from there (loader/delivery.lua).
 function ShardAI:Dispatch(event, a, b, c, d, first)
 	if self.gameend == true and event ~= "GameEnd" then
 		return
@@ -251,10 +254,12 @@ function ShardAI:Dispatch(event, a, b, c, d, first)
 	local handlers = self.handlers[event]
 	for i = first or 1, #handlers do
 		local m = handlers[i]
+		self.dispatchNext = i + 1
 		local startTimer, outerModule, startKb = BeginModule(m)
 		m[event](m, a, b, c, d)
 		EndModule(startTimer, outerModule, startKb, self, m, event)
 	end
+	self.dispatchNext = nil
 end
 
 for _, event in ipairs(EVENTS) do

@@ -17,6 +17,8 @@ local FIXTURE_PATHS = {
 	["luarules/gadgets/ai/BehavAI/behaviourfactory.lua"] = "spec/fixtures/shard_ai/behaviourfactory.lua",
 	["luarules/gadgets/ai/PercAI/"] = "spec/fixtures/shard_ai/",
 	["luarules/gadgets/ai/PercAI/modules.lua"] = "spec/fixtures/shard_ai_perception/modules.lua",
+	["luarules/gadgets/ai/MultiAI/"] = "spec/fixtures/shard_ai/",
+	["luarules/gadgets/ai/MultiAI/modules.lua"] = "spec/fixtures/shard_ai_scheduled/modules.lua",
 }
 
 local CMD = { STOP = 0, MOVE = 10, OPT_META = 4, OPT_RIGHT = 16, OPT_SHIFT = 32, OPT_CTRL = 64, OPT_ALT = 128 }
@@ -120,6 +122,10 @@ local function loadLoader(world)
 			return 0
 		end
 		return collectgarbage(option, ...)
+	end
+	-- debug.traceback of the loader's files, when the spec replaces it to count the calls
+	if world.traceback ~= nil then
+		env.debug = { traceback = world.traceback }
 	end
 	env.gcinfo = function()
 		if world.heap ~= nil then
@@ -535,7 +541,7 @@ describe("Shard AI loader unsynced side", function()
 		loader.gadget:GameFrame(11)
 
 		assert.equal(2, calls)
-		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, Update"))
+		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, SpecTeamModule:Update"))
 		assert.equal(1, echoesWith(loader, "spec failure"))
 		local counts = countBy(heard(loader, "Update"), "owner")
 		assert.equal(2, counts[o.team0])
@@ -544,7 +550,7 @@ describe("Shard AI loader unsynced side", function()
 
 		loader.world.frame = 910
 		loader.gadget:GameFrame(910)
-		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, Update"))
+		assert.equal(1, echoesWith(loader, "[AI Loader] error in SpecAI team 1, SpecTeamModule:Update"))
 	end)
 
 	describe("error list", function()
@@ -603,7 +609,10 @@ describe("Shard AI loader unsynced side", function()
 
 			assert.equal(1, echoesWith(loader, "same failure\nstack traceback"))
 			assert.equal(1, echoesWith(loader, "[AI Loader] errors in this game, 1 different:"))
-			assert.equal(1, echoesWith(loader, "[AI Loader] SpecAI team 1, Update: 50 times, frames 1 to 50: "))
+			assert.equal(
+				1,
+				echoesWith(loader, "[AI Loader] SpecAI team 1, SpecTeamModule:Update: 50 times, frames 1 to 50: ")
+			)
 		end)
 
 		it("lists the errors in the order they first happened", function()
@@ -621,13 +630,13 @@ describe("Shard AI loader unsynced side", function()
 
 			local listed = {}
 			for _, line in ipairs(loader.echoes) do
-				local label = string.match(line, "^%[AI Loader%] (SpecAI team %d), Update: %d+ times")
+				local label = string.match(line, "^%[AI Loader%] (SpecAI team %d), SpecTeamModule:Update: %d+ times")
 				if label then
 					listed[#listed + 1] = label
 				end
 			end
 			assert.same({ "SpecAI team 0", "SpecAI team 2" }, listed)
-			assert.equal(1, echoesWith(loader, "SpecAI team 2, Update: 2 times, frames 5 to 6"))
+			assert.equal(1, echoesWith(loader, "SpecAI team 2, SpecTeamModule:Update: 2 times, frames 5 to 6"))
 		end)
 
 		it("lists the errors at GameOver, before Shutdown", function()
@@ -640,7 +649,10 @@ describe("Shard AI loader unsynced side", function()
 			run(loader, 1, 2)
 			loader.gadget:GameOver({ 0 })
 
-			assert.equal(1, echoesWith(loader, "[AI Loader] SpecAI team 1, Update: 2 times, frames 1 to 2: "))
+			assert.equal(
+				1,
+				echoesWith(loader, "[AI Loader] SpecAI team 1, SpecTeamModule:Update: 2 times, frames 1 to 2: ")
+			)
 		end)
 
 		it("lists nothing when there was no error", function()
@@ -651,6 +663,120 @@ describe("Shard AI loader unsynced side", function()
 			loader.gadget:Shutdown()
 
 			assert.equal(0, echoesWith(loader, "errors in this game"))
+		end)
+	end)
+
+	describe("with a module that fails", function()
+		-- team 0 is MultiAI, whose team modules are specteam, specteamb and specteamc, called in that order
+		local function multiWorld()
+			local world = defaultWorld()
+			world.teams[0].luaAI = "MultiAI"
+			return world
+		end
+
+		local function failingIn(event)
+			return {
+				[event] = function(module)
+					if module.ai.id == 0 and module:internalName() == "specteamb" then
+						error("module failure")
+					end
+				end,
+			}
+		end
+
+		local function heardBy(loader, event, teamID)
+			local counts = {}
+			for _, entry in ipairs(heard(loader, event)) do
+				if entry.owner.id == teamID then
+					counts[entry.module] = (counts[entry.module] or 0) + 1
+				end
+			end
+			return counts
+		end
+
+		it("runs the modules before and after it in Update, every frame, and lists the error once", function()
+			local loader = started(multiWorld(), failingIn("Update"))
+
+			for n = 1, 5 do
+				loader.world.frame = n
+				loader.gadget:GameFrame(n)
+			end
+			loader.gadget:Shutdown()
+
+			local counts = heardBy(loader, "Update", 0)
+			assert.equal(5, counts.specteam)
+			assert.equal(5, counts.specteamb)
+			assert.equal(5, counts.specteamc)
+			assert.equal(1, echoesWith(loader, "[AI Loader] error in MultiAI team 0, SpecTeamModuleB:Update: "))
+			assert.equal(1, echoesWith(loader, "[AI Loader] errors in this game, 1 different:"))
+			assert.equal(
+				1,
+				echoesWith(loader, "[AI Loader] MultiAI team 0, SpecTeamModuleB:Update: 5 times, frames 1 to 5")
+			)
+		end)
+
+		it("runs the modules after it for a unit event", function()
+			local loader = started(multiWorld(), failingIn("UnitIdle"))
+			loader.world.units[100] = { team = 0 }
+
+			loader.gadget:UnitIdle(100, 1, 0)
+			loader.gadget:UnitIdle(100, 1, 0)
+
+			local counts = heardBy(loader, "UnitIdle", 0)
+			assert.equal(2, counts.specteam)
+			assert.equal(2, counts.specteamb)
+			assert.equal(2, counts.specteamc)
+			assert.equal(1, echoesWith(loader, "[AI Loader] error in MultiAI team 0, SpecTeamModuleB:UnitIdle: "))
+		end)
+
+		it("still drops the AI when the error is in Init", function()
+			local loader = started(multiWorld(), failingIn("Init"))
+			loader.gadget:GameFrame(1)
+
+			local Shard = loader.env.Shard
+			assert.is_nil(Shard.AIsByTeamID[0])
+			assert.equal(1, echoesWith(loader, "AI team 0 failed to initialise: stopped on this client"))
+			assert.is_nil(heardBy(loader, "Init", 0).specteamc)
+		end)
+
+		it("writes the traceback of an error that comes back ten times once", function()
+			local world = multiWorld()
+			local tracebacks = 0
+			world.traceback = function(text)
+				tracebacks = tracebacks + 1
+				return tostring(text) .. "\nstack traceback: spec"
+			end
+			local loader = started(world, failingIn("Update"))
+
+			for n = 1, 10 do
+				loader.world.frame = n
+				loader.gadget:GameFrame(n)
+			end
+
+			assert.equal(1, tracebacks)
+			assert.equal(1, echoesWith(loader, "module failure\nstack traceback: spec"))
+		end)
+
+		it("lists at most 100 different errors one by one, and counts the others", function()
+			local world = multiWorld()
+			local loader = started(world, {
+				Update = function(module)
+					if module.ai.id == 0 and module:internalName() == "specteamb" then
+						error("failure at frame " .. world.frame)
+					end
+				end,
+			})
+
+			for n = 1, 105 do
+				loader.world.frame = n
+				loader.gadget:GameFrame(n)
+			end
+			loader.gadget:Shutdown()
+
+			assert.equal(100, echoesWith(loader, "[AI Loader] error in MultiAI team 0, SpecTeamModuleB:Update: "))
+			assert.equal(1, echoesWith(loader, "[AI Loader] 100 different errors: the next ones are only counted"))
+			assert.equal(100, echoesWith(loader, "[AI Loader] MultiAI team 0, SpecTeamModuleB:Update: 1 times"))
+			assert.equal(1, echoesWith(loader, "[AI Loader] and 5 more errors"))
 		end)
 	end)
 

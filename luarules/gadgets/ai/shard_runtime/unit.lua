@@ -37,9 +37,7 @@ local function ReportDeadUnitEvent(deadUnit, eventUnit)
 	)
 end
 
--- TEMPORARY (T21): remove when the framework work is done. Down to ProtectedOwnerDead's end; Unit:UnitDead then
--- calls behaviour:OwnerDead() itself. The loader's protected call is around the whole event: without this one, an
--- error in an OwnerDead would skip the ones after it and leave the dead unit with its behaviours.
+-- each OwnerDead in a protected call of its own: an error in one must not leave the dead unit with its behaviours
 local traceback = debug and debug.traceback
 local dyingBehaviour = nil ---@type table? an upvalue, so that the call allocates nothing
 local tracedErrors = {} ---@type table<string, true> by behaviour and message
@@ -200,7 +198,7 @@ function Unit:GameEnd()
 end
 
 function Unit:UnitCreated(unit, unitDefId, teamId, builderId)
-	if unit then -- TEMPORARY FIX
+	if unit then
 		if unit.engineID == self.engineID then
 			TellBehaviours(self, "OwnerCreated", unit, unitDefId, teamId, builderId)
 		end

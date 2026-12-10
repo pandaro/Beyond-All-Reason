@@ -1,21 +1,27 @@
 -- Calls from the loader into the AI objects (global, ally team and team), on the hosting client. Unsynced.
 --
--- Every call goes through Call: Prepare() and then the method, in xpcall, so that an error stops only that
--- call. Errors are told apart by object, call-in and message (the first line, with file and line): the first
--- time with its traceback, then only counted; WriteErrorSummary lists them all once at the end.
+-- Every call goes through Call: Prepare() and then the method, in xpcall. When a module fails in an event, the
+-- error is written and the event goes on with the modules after it (ShardAI:Dispatch); an error elsewhere stops
+-- only that call. Errors are told apart by object, module, call-in and message (the first line, with file and
+-- line): the first time with its traceback, then only counted, up to MAX_DISTINCT_ERRORS different ones;
+-- WriteErrorSummary lists them all once at the end.
 --
 -- An event reaches an object only when one of its modules wants it (ShardAI:WantsEvent), global -> ally team ->
--- team. Provisional, as the old loader did: every object whose modules want Update() runs it every frame (but
--- the modules that run in turns, scheduler.lua), and a unit event reaches every object, whether or not its ally
--- team can see the unit; only the sight events (LOS and radar) go to the ally objects of the ally team concerned,
--- and to every AI.
+-- team. Every object whose modules want Update() runs it every frame (but the modules that run in turns,
+-- scheduler.lua), and a unit event reaches every object, whether or not its ally team can see the unit; only the
+-- sight events (LOS and radar) go to the ally objects of the ally team concerned, and to every AI.
 
 local spEcho = Spring.Echo
 local spGetGameFrame = Spring.GetGameFrame
 local traceback = debug and debug.traceback
 
+-- past this many different errors, a new one is only counted: a message with a changing number in it would
+-- otherwise fill the log and the memory
+local MAX_DISTINCT_ERRORS = 100
+
 local errorsByKey = {} -- "<object>|<call-in>|<message>" -> error record
 local errorList = {} ---@type table[] error records, in the order they first happened
+local uncountedErrors = 0 -- errors past MAX_DISTINCT_ERRORS that have no record
 local errorSummaryWritten = false
 local catchUpTargets = nil -- while catching up, only these objects hear the events
 
@@ -23,6 +29,7 @@ local catchUpTargets = nil -- while catching up, only these objects hear the eve
 local callTarget ---@type any
 local callName ---@type any
 local callA, callB, callC, callD
+local callFirst ---@type integer? the module the event goes on from after an error
 
 -- errors ------------------------------------------------------------------------------------------------
 
@@ -36,11 +43,32 @@ local function ObjectLabel(target)
 	return tostring(target.fullname) .. " team " .. tostring(target.id)
 end
 
-local function ReportError(target, name, err)
-	local text = tostring(err)
+-- the module that was running the event when the error came, as ShardAI:Dispatch leaves it; nil outside an event
+local function FailedModule(target, name)
+	local nextPosition = target.dispatchNext
+	local handlers = target.handlers
+	local modules = nextPosition ~= nil and handlers ~= nil and handlers[name] or nil
+	return modules and modules[nextPosition - 1]
+end
+
+-- the call-in, with the module that failed in it when there is one
+local function CallInLabel(target, name)
+	local module = FailedModule(target, name)
+	if module == nil then
+		return name
+	end
+	return tostring(module:Name()) .. ":" .. name
+end
+
+local function ErrorKey(target, name, err)
 	local label = ObjectLabel(target)
-	local message = string.match(text, "^[^\n]*")
-	local key = label .. "|" .. name .. "|" .. message
+	local callIn = CallInLabel(target, name)
+	local message = string.match(tostring(err), "^[^\n]*")
+	return label .. "|" .. callIn .. "|" .. message, label, callIn, message
+end
+
+local function ReportError(target, name, err)
+	local key, label, callIn, message = ErrorKey(target, name, err)
 	local frame = spGetGameFrame()
 	local record = errorsByKey[key]
 	if record ~= nil then
@@ -48,10 +76,17 @@ local function ReportError(target, name, err)
 		record.last = frame
 		return
 	end
-	record = { label = label, callIn = name, message = message, count = 1, first = frame, last = frame }
+	if #errorList >= MAX_DISTINCT_ERRORS then
+		uncountedErrors = uncountedErrors + 1
+		if uncountedErrors == 1 then
+			spEcho("[AI Loader] " .. MAX_DISTINCT_ERRORS .. " different errors: the next ones are only counted")
+		end
+		return
+	end
+	record = { label = label, callIn = callIn, message = message, count = 1, first = frame, last = frame }
 	errorsByKey[key] = record
 	errorList[#errorList + 1] = record
-	spEcho("[AI Loader] error in " .. label .. ", " .. name .. ": " .. text)
+	spEcho("[AI Loader] error in " .. label .. ", " .. callIn .. ": " .. tostring(err))
 end
 
 --- Lists every error of the game once; later calls write nothing
@@ -78,9 +113,18 @@ local function WriteErrorSummary()
 			)
 		)
 	end
+	if uncountedErrors > 0 then
+		spEcho("[AI Loader] and " .. uncountedErrors .. " more errors")
+	end
 end
 
+--- The error with its traceback; inside a Call, only the text when the error is already written or past the limit
 local function WithTraceback(err)
+	if callTarget ~= nil then
+		if #errorList >= MAX_DISTINCT_ERRORS or errorsByKey[ErrorKey(callTarget, callName, err)] ~= nil then
+			return tostring(err)
+		end
+	end
 	---@diagnostic disable-next-line: unnecessary-if
 	if traceback then
 		return traceback(tostring(err), 2)
@@ -97,17 +141,32 @@ local function ProtectedCall()
 	end
 end
 
---- Prepare() and then target[name](...): an error is written and stops only this call
----@return boolean ok
+local function ProtectedDispatch()
+	callTarget:Dispatch(callName, callA, callB, callC, callD, callFirst)
+end
+
+--- Prepare() and then target[name](...): an error is written and stops only this call, but an error of a module
+--- in an event, after which the event goes on with the next modules
+---@return boolean ok false when there was an error
 local function Call(target, name, a, b, c, d)
 	local savedTarget, savedName, savedA, savedB, savedC, savedD = callTarget, callName, callA, callB, callC, callD
+	local savedFirst = callFirst
 	callTarget, callName, callA, callB, callC, callD = target, name, a, b, c, d
 	local ok, err = xpcall(ProtectedCall, WithTraceback)
-	callTarget, callName, callA, callB, callC, callD = savedTarget, savedName, savedA, savedB, savedC, savedD
-	if not ok then
+	local failed = not ok
+	while not ok do
 		ReportError(target, name, err)
+		local nextPosition = target.dispatchNext
+		target.dispatchNext = nil
+		if nextPosition == nil or target.handlers == nil or target.handlers[name] == nil then
+			break
+		end
+		callFirst = nextPosition
+		ok, err = xpcall(ProtectedDispatch, WithTraceback)
 	end
-	return ok
+	callTarget, callName, callA, callB, callC, callD = savedTarget, savedName, savedA, savedB, savedC, savedD
+	callFirst = savedFirst
+	return not failed
 end
 
 -- whether a module of the object wants the event; an object not initialised yet is called, and Prepare() runs Init()
