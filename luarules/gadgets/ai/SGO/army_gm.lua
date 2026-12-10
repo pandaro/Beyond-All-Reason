@@ -36,6 +36,9 @@ local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local SURFACE_TARGETS = { "surface", "notsub", "notair", "notship", "empable" } --a weapon for one of these hits the surface
 local AFLOAT_TARGETS = { "surface", "notsub", "notair", "nothover", "empable" } --and for one of these what floats
 local MIN_DAMAGE = 1 --the weapons that only spawn, aim or scan do 1 or less
+--TEMPORARY: a raider is fast and cheap among the army of its level and network (the user: from the data, not from lists)
+local RAIDER_SPEED = 1.2 --@tune 1 1.5 speed over the median of the army of its level and mtype from which a unit is fast
+local RAIDER_COST = 1 --@tune 0.6 1.5 metal over the median of the army of its level and mtype up to which a unit is cheap
 
 function ArmyGM:Name()
 	return "ArmyGM"
@@ -56,6 +59,7 @@ function ArmyGM:Init()
 	self:builds()
 	self:classify()
 	self:threats()
+	self:raiders()
 	self:features()
 	self:EchoUnits()
 	self:EchoDebug("ArmyGM STOP")
@@ -546,6 +550,52 @@ function ArmyGM:disarm(UNIT) --raptors, meteors, test units...: no range, no thr
 	UNIT.maxRange = 0
 end
 
+-- raiders
+
+local function median(LIST) --of the numbers, sorted here; 0 if none
+	local count = #LIST
+	if count == 0 then
+		return 0
+	end
+	table.sort(LIST)
+	local half = math.floor(count / 2)
+	return count % 2 == 1 and LIST[half + 1] or (LIST[half] + LIST[half + 1]) / 2
+end
+
+local function armyGroup(UNIT) --the level and the network of a unit of the army of the ground, nil for the others
+	if UNIT.official and UNIT.category == "attack" and UNIT.mtype ~= "air" then
+		return math.floor(UNIT.techLevel) .. ":" .. UNIT.mtype
+	end
+	return nil
+end
+
+--the raiders (UNIT.raider): the units of the army of the ground (category attack, not of the air, official) that hit the
+--ground, with speed RAIDER_SPEED times the median of the army of their level (1, 1.5 with 1, 2...) and mtype or more,
+--and metal RAIDER_COST times its median or less. The scavenger copies are not in the medians
+function ArmyGM:raiders()
+	local SPEEDS, COSTS = {}, {} ---@type table<string, number[]>, table<string, number[]>
+	for _, UNIT in ipairs(self.DEFS) do
+		local group = armyGroup(UNIT)
+		UNIT.raider = false
+		if group and not isScavCopy(UNIT.name) then
+			SPEEDS[group] = SPEEDS[group] or {}
+			COSTS[group] = COSTS[group] or {}
+			table.insert(SPEEDS[group], UNIT.speed)
+			table.insert(COSTS[group], UNIT.metalCost)
+		end
+	end
+	local SPEED, COST = {}, {} ---@type table<string, number>, table<string, number>
+	for group, LIST in pairs(SPEEDS) do
+		SPEED[group], COST[group] = median(LIST), median(COSTS[group])
+	end
+	for _, UNIT in ipairs(self.DEFS) do
+		local group = armyGroup(UNIT)
+		if group and SPEED[group] and UNIT.DPS.G > 0 then
+			UNIT.raider = UNIT.speed >= RAIDER_SPEED * SPEED[group] and UNIT.metalCost <= RAIDER_COST * COST[group]
+		end
+	end
+end
+
 -- FEATURES
 
 function ArmyGM:features() --the metal and the energy of every feature, and the unit it is the wreck of
@@ -569,6 +619,7 @@ function ArmyGM:EchoUnits() --one line for every unit: set DebugEnabled to true 
 		return
 	end
 	for _, UNIT in ipairs(self.DEFS) do
-		self:EchoDebug(UNIT.name, UNIT.side, UNIT.mtype, UNIT.LAYER, "T" .. UNIT.techLevel, UNIT.category)
+		local category = UNIT.category .. (UNIT.raider and " raider" or "")
+		self:EchoDebug(UNIT.name, UNIT.side, UNIT.mtype, UNIT.LAYER, "T" .. UNIT.techLevel, category)
 	end
 end

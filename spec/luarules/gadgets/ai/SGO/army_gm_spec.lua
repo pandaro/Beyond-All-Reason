@@ -752,6 +752,31 @@ describe("SGO ArmyGM", function()
 		assert.is_nil(FEATURES.rock.unitName)
 	end)
 
+	it("marks as raider the army of the ground fast and cheap for its level and mtype, that hits the ground", function()
+		local function bot(name, speed, metal, changes)
+			return unit(
+				name,
+				merged({ class = "bot2", speed = speed, metalCost = metal, weapons = { gun() } }, changes)
+			)
+		end
+		local UNITS = newArmy({
+			bot("armslow", 40, 100),
+			bot("armmid", 60, 100), -- the medians of the bots of level 1: speed 70, metal 100
+			bot("armquick", 84, 100), -- 1.2 × 70, 100: a raider
+			bot("armdear", 80, 150),
+			bot("armflak", 90, 50, { weapons = { flak(), flak({ damages = { [DEFAULT] = 0, [VTOL] = 80 } }) } }),
+			bot("armbig", 90, 50, { params = { techlevel = "2" } }), -- alone at level 2: its own median
+			unit("armtank", { class = "tank3", speed = 90, metalCost = 50, weapons = { gun() } }), -- alone as veh
+			bot("armquick_scav", 84, 100),
+		}).UNITS
+		local raiders = {}
+		for _, name in ipairs({ "armslow", "armmid", "armquick", "armdear", "armflak", "armbig", "armtank" }) do
+			raiders[#raiders + 1] = UNITS[name].raider
+		end
+		assert.same({ false, false, true, false, false, false, false }, raiders)
+		assert.is_true(UNITS.armquick_scav.raider)
+	end)
+
 	it("writes one line for every unit, only with the debug on", function()
 		local army, lines = newArmy({ unit("armpw", { class = "bot2", weapons = { gun() } }), unit("armx") })
 		assert.same({}, lines)
