@@ -41,7 +41,7 @@ Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti
 
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore, parziale (scelte (1)–(7) accettate per ora; da chiudere in T73b: partita b, `--shuffle`; limite di 4 AI per tipo in `admission.lua` → T74)
 
-Modello: **Opus 5.5**. **Incompleto**: chiuso in anticipo per i token; partita b non letta.
+Modello: **Opus 5.5**. Chiuso in anticipo per i token; partita b e `--shuffle` aggiunti dopo.
 
 **Fatto**: `9a099f6470` (solo rinomina con `git mv`, canale `militarytm`) e `f53e7df259` (squadre, missioni, timeout). File nuovi `military_move.lua`, `military_attack.lua`, `military_defense.lua`, `military_scout.lua`; startscript `q_isthmus_8v8_a.txt` / `_b.txt`.
 
@@ -52,17 +52,20 @@ Modello: **Opus 5.5**. **Incompleto**: chiuso in anticipo per i token; partita b
 - **Mappe da 16 partenze** in `~/.spring/maps` (conteggio di `startPos` in `mapinfo.lua`): 71 archivi, fra cui `supreme_isthmus_v2.1.sd7`, `all_that_glitters_v2.2.3.sd7`, `dworld_v4.sd7`, `the_tartar_steppe_v1.1.sd7`, `forge_v2.3.sd7`, `tabula_remake_1.5.1.sd7`, `melting_glacier_v1.1.2.sd7` (lista completa nel conteggio, rifacibile).
 - **Tempo reale** di una partita 8v8 di 30 minuti a velocità massima: **438 s** (con 4 SGO: 134 s).
 
-Partita **a** (8 SGO sulle partenze pari, Isthmus, 30 min; la b è girata ma **non è letta**):
+Partite su Isthmus, 30 minuti, 8 SGO contro 8 BARb easy: **a** SGO sulle partenze pari, **b** sulle dispari (fazioni a rotazione).
 
 | missione | viaggi | arrivati | frame / 1000 elmo | perdite in viaggio | come sono finiti |
 |---|---|---|---|---|---|
-| attack | 792 | 488 (61%) | 156 | 903 | over 637, ritirata 123, urgente 28, timeout 2, morte 2 |
-| defense | 200 | 43 (21%) | 687 | 299 | over 167, ritirata 29, timeout 4 |
-| hold | 282 | 109 (38%) | 698 | 21 | over 158, timeout 82, ritirata 21, urgente 21 |
+| a: attack | 792 | 488 (61%) | 156 | 903 | over 637, ritirata 123, urgente 28, timeout 2, morte 2 |
+| a: defense | 200 | 43 (21%) | 687 | 299 | over 167, ritirata 29, timeout 4 |
+| a: hold | 282 | 109 (38%) | 698 | 21 | over 158, timeout 82, ritirata 21, urgente 21 |
+| b: attack | 444 | 119 (26%) | 250 | 683 | over 243, ritirata 157, urgente 36, morte 7, timeout 1 |
+| b: defense | 173 | 28 (16%) | 1037 | 200 | over 132, ritirata 30, timeout 11 |
+| b: hold | 252 | 125 (49%) | 471 | 34 | over 168, timeout 38, ritirata 24, urgente 21, morte 1 |
 
-Kill / perdite (unità, 8 SGO): 437 / 2127. Esito: nessun vincitore a 30 minuti. Gli arrivi in attacco salgono dal 9% di T71 al 61%. Da guardare: 792 viaggi sono tanti (frame / 1000 elmo 156 = viaggi brevi, forse attacchi ripetuti a blob vicini); 82 timeout dell'hold.
+Kill / perdite (unità, 8 SGO): a 437 / 2127, b 375 / 1756. Esito: nessun vincitore a 30 minuti in tutte e due. Gli arrivi in attacco salgono dal 9% di T71 al 61% (a) e 26% (b): il lato conta molto. Da guardare: molti viaggi (frame / 1000 elmo bassi = viaggi brevi, forse attacchi ripetuti a blob vicini); i timeout dell'hold (82 in a, 38 in b). Tempo reale: a 438 s, b 336 s. La correzione di `idleSerial` (un'unità che entra in una squadra non porta l'idle della vecchia) è arrivata dopo la prima prova a 4 SGO: c'è in a e in b.
 
-- Controlli: `lx test` 4212 ok, 0 falliti, 1 pending (un solo ordine, `--shuffle` non rifatto); StyLua, luacheck ok; EmmyLua nessun avviso sui file toccati; `run_engine_tests.sh` `RESULT: ok`. `STATS` torna `false`. Non fatti: seconda partita (lettura), `--shuffle`.
+- Controlli: `lx test` 4212 ok, 0 falliti, 1 pending, anche con `--shuffle`; StyLua, luacheck ok; EmmyLua nessun avviso sui file toccati; `run_engine_tests.sh` `RESULT: ok`. `STATS` torna `false`.
 
 ### T72 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: relay, rifiuto del timeout scaduto, 0 → nil; prova nell'engine: idle ~11 frame dopo il timeout, coerente con lo `SlowUpdate` ogni 15)
 
