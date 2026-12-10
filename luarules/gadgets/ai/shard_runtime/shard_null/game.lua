@@ -55,6 +55,10 @@ function game:GetTeamID()
 	return 0
 end
 
+function game:GetAllyTeamID()
+	return 0
+end
+
 function game:GetEnemies()
 	return {}
 end

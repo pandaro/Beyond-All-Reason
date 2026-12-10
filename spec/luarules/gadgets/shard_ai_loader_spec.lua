@@ -52,7 +52,7 @@ local function loadLoader(world)
 		end
 		return false
 	end
-	env.Game = { maxUnits = 32000 }
+	env.Game = { maxUnits = world.maxUnits or 32000 }
 	env.gadget = {}
 	env.gadgetHandler = {
 		IsSyncedCode = function()
@@ -196,6 +196,17 @@ local function started(world)
 end
 
 describe("Shard AI loader synced relay", function()
+	it("runs with as many units as the order format can name, and not with one more", function()
+		local world = defaultWorld()
+		world.maxUnits = 65535
+		assert.is_not_false(loadLoader(world).loaded)
+
+		world.maxUnits = 65536
+		local loader = loadLoader(world)
+		assert.is_false(loader.loaded)
+		assert.is_truthy(loader.echoes[#loader.echoes]:find("does not fit the order format", 1, true))
+	end)
+
 	it("gives the host's orders, consecutive orders of a unit in one array call that is emptied after", function()
 		local loader = started()
 

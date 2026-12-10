@@ -26,6 +26,8 @@ local AI_PATH = "luarules/gadgets/ai/"
 local RUNTIME_PATH = "luarules/gadgets/ai/shard_runtime"
 local LOADER_PATH = RUNTIME_PATH .. "/loader/"
 
+local OrderCodec = VFS.Include(RUNTIME_PATH .. "/ordercodec.lua")
+
 -- teams whose Lua AI has a Shard boot.lua
 local aiTeams = {}
 local shardEnabled = false
@@ -43,9 +45,9 @@ if not shardEnabled then
 	return false
 end
 
--- unit IDs travel as U16 in the order messages
+-- unit IDs travel as U16 in the order messages, below the value that marks a group
 ---@diagnostic disable-next-line: unnecessary-if
-if Game.maxUnits > 65536 then
+if Game.maxUnits > OrderCodec.GROUP_UNIT then
 	spEcho("[AI Loader] Game.maxUnits does not fit the order format: ShardLua bot Deactivated!")
 	return false
 end

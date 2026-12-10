@@ -160,7 +160,7 @@ function ShardAI:Init()
 	local modules = self.api.shard_include("modules")
 	self.modules = {}
 
-	if next(modules) ~= nil then
+	if type(modules) == "table" and next(modules) ~= nil then
 		for i, m in ipairs(modules) do
 			self:LoadModule(m)
 		end

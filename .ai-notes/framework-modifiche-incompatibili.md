@@ -24,3 +24,5 @@ Per chi adegua un'AI scritta per il framework di `shardST1` (`40bbee9`), per ese
 | `ShardUnit:DGun` | chiamava `AltAttack`, che non esiste | è `ManualFire` | nessuno (prima dava errore) |
 | `ShardUnitType:CanRepair`, `CanCapture` | leggevano `canCloak` | leggono `canRepair` e `canCapture` | nessuno, salvo chi contava sul valore sbagliato |
 | `game:GetUnitLos(id, false)` | `false` diventava `true` | `false` resta `false` (stato non grezzo) | nessuno |
+| `UnitBuilt` nei moduli globali | `AIBase:UnitBuilt` chiamava `IsMine(nil)`/`IsFriendly(nil)`: un modulo globale sentiva `EnemyUnitBuilt` per ogni unità | un oggetto globale (senza ally team) non sente nessuno dei quattro (`MyUnitBuilt`, `FriendlyUnitBuilt`, `EnemyUnitBuilt`, `NeutralUnitBuilt`); un oggetto ally sente `Friendly`/`Enemy` | un modulo globale ridefinisce `UnitBuilt` e smista da sé |
+| `AIBase:UnitDamaged` | firma `(engineunit, enginedamage)` (il secondo era in realtà l'attaccante) | `(engineunit, engineattacker, enginedamage)`, come il loader la chiama | nessun cambio nel comportamento; leggere i nomi giusti |

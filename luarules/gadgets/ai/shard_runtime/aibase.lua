@@ -22,12 +22,20 @@ function AIBase:GameMessage(text) end
 
 function AIBase:UnitCreated(unit, unitDefId, teamId, builderId) end
 
-function AIBase:UnitBuilt(engineunit)
-	if engineunit:IsMine(self.game:GetTeamID()) then
+-- sorts the unit by the object's team and ally team: a global object has neither, and hears none of the four
+function AIBase:UnitBuilt(engineunit, unitDefId, teamId)
+	local teamID = self.game:GetTeamID()
+	if teamID ~= nil and engineunit:IsMine(teamID) then
 		self:MyUnitBuilt(engineunit)
-	elseif engineunit:IsFriendly(self.game:GetAllyTeamID()) then
+		return
+	end
+	local allyTeamID = self.game:GetAllyTeamID()
+	if allyTeamID == nil then
+		return
+	end
+	if engineunit:IsFriendly(allyTeamID) then
 		self:FriendlyUnitBuilt(engineunit)
-	elseif engineunit:IsEnemy(self.game:GetAllyTeamID()) then
+	elseif engineunit:IsEnemy(allyTeamID) then
 		self:EnemyUnitBuilt(engineunit)
 	elseif engineunit:isNeutral() then
 		self:NeutralUnitBuilt(engineunit)
@@ -54,7 +62,7 @@ function AIBase:UnitDead(engineunit) end
 
 function AIBase:UnitIdle(engineunit) end
 
-function AIBase:UnitDamaged(engineunit, enginedamage) end
+function AIBase:UnitDamaged(engineunit, engineattacker, enginedamage) end
 
 function AIBase:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID) end
 
