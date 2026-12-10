@@ -229,6 +229,22 @@ local function arrayEntry(array, i)
 	return nil
 end
 
+-- The timeout of the command at `i`: its entry of an array, or the one value given for them all.
+local function timeoutEntry(timeout, i)
+	if type(timeout) == "table" then
+		return timeout[i]
+	end
+	return timeout
+end
+
+-- The timeout of the command at `i`: its entry of an array, or the one value given for them all.
+local function timeoutEntry(timeout, i)
+	if type(timeout) == "table" then
+		return timeout[i]
+	end
+	return timeout
+end
+
 --- Queues orders in the outbox of this AI, with the methods of STAI's Tool:GiveOrder
 --
 -- '1-1': one command to one unit: id, cmd, params and options of the command
@@ -239,8 +255,11 @@ end
 --
 -- params: nil, a number, an array of numbers or a position table; options: a CMD.OPT_* mask or an array of names
 --
+-- timeout: nil, or the game frame, absolute as in the engine, after which a mobile unit drops the order and goes
+-- on with its queue; with '2-1' and '2-2' one for all or an array with an entry per command
+--
 -- @return boolean whether every order was queued
-function game:GiveOrder(id, cmd, params, options, method)
+function game:GiveOrder(id, cmd, params, options, method, timeout)
 	local outbox = self.ai and self.ai.outbox ---@type ShardOutbox?
 	if outbox == nil then
 		if not self.warnedNoOutbox then
@@ -250,7 +269,7 @@ function game:GiveOrder(id, cmd, params, options, method)
 		return false
 	end
 	if method == "1-1" then
-		return outbox:Queue(id, cmd, params, options)
+		return outbox:Queue(id, cmd, params, options, timeout)
 	elseif method == "2-1" then
 		if type(cmd) ~= "table" or (params ~= nil and type(params) ~= "table") or type(options) == "number" then
 			warnOrders(self, "GiveOrder '2-1' takes arrays of commands, params and options; orders dropped")
@@ -258,7 +277,7 @@ function game:GiveOrder(id, cmd, params, options, method)
 		end
 		outbox:BeginGroup()
 		for i = 1, #cmd do
-			outbox:Queue(id, cmd[i], arrayEntry(params, i), arrayEntry(options, i))
+			outbox:Queue(id, cmd[i], arrayEntry(params, i), arrayEntry(options, i), timeoutEntry(timeout, i))
 		end
 		return outbox:EndGroup()
 	elseif method == "1-2" then
@@ -266,7 +285,7 @@ function game:GiveOrder(id, cmd, params, options, method)
 			warnOrders(self, "GiveOrder '1-2' takes an array of units and one command; orders dropped")
 			return false
 		end
-		return outbox:QueueGroup(id, cmd, params, options)
+		return outbox:QueueGroup(id, cmd, params, options, timeout)
 	elseif method == "2-2" then
 		if
 			type(id) ~= "table"
@@ -279,7 +298,8 @@ function game:GiveOrder(id, cmd, params, options, method)
 		end
 		local queued = true
 		for i = 1, math.min(#id, #cmd) do
-			queued = outbox:Queue(id[i], cmd[i], arrayEntry(params, i), arrayEntry(options, i)) and queued
+			local frameLimit = timeoutEntry(timeout, i)
+			queued = outbox:Queue(id[i], cmd[i], arrayEntry(params, i), arrayEntry(options, i), frameLimit) and queued
 		end
 		return queued
 	end

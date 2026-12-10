@@ -39,7 +39,8 @@ local function worstCase(frame)
 			groupParams(group),
 			OrderCodec.MAX_PARAMS,
 			groupUnits(group),
-			OrderCodec.MAX_UNITS_PER_GROUP
+			OrderCodec.MAX_UNITS_PER_GROUP,
+			frame + group
 		)
 	end
 	return table.concat(pieces)
@@ -54,6 +55,7 @@ end
 
 -- Gives the message to a relay of its own, whose engine calls are recorded, and checks what it orders
 local function assertRelayed(message, playerID, gameFrame)
+	local _, _, _, frame = OrderCodec.UnpackHeader(message)
 	local given = {}
 	local rejected = 0
 	local env = setmetatable({}, { __index = getfenv(1) })
@@ -67,7 +69,7 @@ local function assertRelayed(message, playerID, gameFrame)
 		GetUnitTeam = function()
 			return TEAM
 		end,
-		GiveOrderToUnitArray = function(units, cmdID, params, options)
+		GiveOrderToUnitArray = function(units, cmdID, params, options, timeout)
 			local unitsCopy, paramsCopy = {}, {}
 			for key, value in pairs(units) do
 				unitsCopy[key] = value
@@ -75,7 +77,8 @@ local function assertRelayed(message, playerID, gameFrame)
 			for key, value in pairs(params) do
 				paramsCopy[key] = value
 			end
-			given[#given + 1] = { units = unitsCopy, cmdID = cmdID, params = paramsCopy, options = options }
+			given[#given + 1] =
+				{ units = unitsCopy, cmdID = cmdID, params = paramsCopy, options = options, timeout = timeout }
 		end,
 	}, { __index = Spring })
 	env.SendToUnsynced = function(_, _, count)
@@ -92,6 +95,7 @@ local function assertRelayed(message, playerID, gameFrame)
 	for group, call in ipairs(given) do
 		assertEqual(-group, call.cmdID, "cmdID of group " .. group)
 		assertEqual(group, call.options, "options of group " .. group)
+		assertEqual(frame + group, call.timeout, "timeout of group " .. group)
 		assertArray(groupParams(group), call.params, "params of group " .. group)
 		assertArray(groupUnits(group), call.units, "units of group " .. group)
 	end
@@ -99,7 +103,7 @@ end
 
 local function test()
 	local message = worstCase(100)
-	assertEqual(30816, #message, "worst case size")
+	assertEqual(30896, #message, "worst case size")
 	assert(#message <= MAX_LUA_MESSAGE, "the worst case does not fit in an engine message")
 	assertRelayed(message, 0, 100)
 end

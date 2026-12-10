@@ -17,6 +17,7 @@ local MAX_UNITS_PER_GROUP = OrderCodec.MAX_UNITS_PER_GROUP
 local U8_END = 2 ^ 8
 local S32_START = -2 ^ 31
 local S32_END = 2 ^ 31
+local U32_END = 2 ^ 32
 local packHeader = OrderCodec.PackHeader
 local packOrder = OrderCodec.PackOrder
 local packGroup = OrderCodec.PackGroup
@@ -122,9 +123,12 @@ local function writeParams(slot, params)
 end
 
 -- Checks the command of the record at `index` and writes its params there; the mask, the param count, or nil and why.
-local function writeCommand(outbox, index, cmdID, params, options)
+local function writeCommand(outbox, index, cmdID, params, options, timeout)
 	if not isInteger(cmdID, S32_START, S32_END) then
 		return nil, nil, "command ID is not an S32"
+	end
+	if timeout ~= nil and not isInteger(timeout, 0, U32_END) then
+		return nil, nil, "timeout " .. tostring(timeout) .. " is not a game frame"
 	end
 	local mask, reason = optionsMask(options)
 	if reason ~= nil then
@@ -150,6 +154,7 @@ end
 ---@field commands integer[]
 ---@field options integer[]
 ---@field paramCounts integer[]
+---@field timeouts integer[]
 ---@field params number[][]
 ---@field groups integer[]
 ---@field groupCounter integer
@@ -167,6 +172,7 @@ ShardOutbox = class(function(outbox, teamID)
 	outbox.commands = {}
 	outbox.options = {}
 	outbox.paramCounts = {}
+	outbox.timeouts = {} -- 0 for none
 	outbox.params = {} -- one reused array per queue index
 	outbox.groups = {}
 	outbox.groupCounter = 0
@@ -188,8 +194,9 @@ end
 -- @param cmdID integer
 -- @param params nil, a number, an array of at most 255 numbers or a position table {x, y, z}
 -- @param options nil, a CMD.OPT_* mask or an array of names: "shift", "alt", "ctrl", "meta", "right"
+-- @param timeout nil or the game frame after which the engine drops the order, 0 for none
 -- @return boolean whether the order was queued; when not, a warning says why
-function ShardOutbox:Queue(unitID, cmdID, params, options)
+function ShardOutbox:Queue(unitID, cmdID, params, options, timeout)
 	if self.groupFailed then
 		return false
 	end
@@ -198,7 +205,7 @@ function ShardOutbox:Queue(unitID, cmdID, params, options)
 	if not isInteger(unitID, 0, GROUP_UNIT) then
 		reason = "unit ID is not a U16 below " .. GROUP_UNIT
 	else
-		mask, paramCount, reason = writeCommand(self, index, cmdID, params, options)
+		mask, paramCount, reason = writeCommand(self, index, cmdID, params, options, timeout)
 	end
 	if reason ~= nil then
 		self:Warn("order " .. tostring(cmdID) .. " for unit " .. tostring(unitID) .. " dropped: " .. reason)
@@ -215,13 +222,14 @@ function ShardOutbox:Queue(unitID, cmdID, params, options)
 	self.commands[index] = cmdID
 	self.options[index] = mask
 	self.paramCounts[index] = paramCount
+	self.timeouts[index] = timeout or 0
 	self.groups[index] = self.groupCounter
 	self.last = index
 	return true
 end
 
 -- Queues the record at `index`: an order for one unit, a group for more; `list` holds `count` units.
-local function commitGroup(outbox, index, cmdID, mask, paramCount, list, count)
+local function commitGroup(outbox, index, cmdID, mask, paramCount, timeout, list, count)
 	local tail = count + 1
 	while list[tail] ~= nil do
 		list[tail] = nil
@@ -237,6 +245,7 @@ local function commitGroup(outbox, index, cmdID, mask, paramCount, list, count)
 	outbox.commands[index] = cmdID
 	outbox.options[index] = mask
 	outbox.paramCounts[index] = paramCount
+	outbox.timeouts[index] = timeout or 0
 	outbox.groups[index] = outbox.groupCounter
 	outbox.last = index
 end
@@ -251,13 +260,14 @@ end
 -- @param cmdID integer
 -- @param params nil, a number, an array of at most 255 numbers or a position table {x, y, z}
 -- @param options nil, a CMD.OPT_* mask or an array of names: "shift", "alt", "ctrl", "meta", "right"
+-- @param timeout nil or the game frame after which the engine drops the order, 0 for none
 -- @return boolean whether every unit was queued
-function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options)
+function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options, timeout)
 	if self.groupFailed then
 		return false
 	end
 	local index = self.last + 1
-	local mask, paramCount, reason = writeCommand(self, index, cmdID, params, options)
+	local mask, paramCount, reason = writeCommand(self, index, cmdID, params, options, timeout)
 	if reason ~= nil then
 		self:Warn("order " .. tostring(cmdID) .. " for " .. #unitIDs .. " units dropped: " .. reason)
 		if self.grouping then
@@ -281,9 +291,9 @@ function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options)
 			dropped = dropped + 1
 		else
 			if count == MAX_UNITS_PER_GROUP then
-				commitGroup(self, index, cmdID, mask, paramCount, list, count)
+				commitGroup(self, index, cmdID, mask, paramCount, timeout, list, count)
 				index = index + 1
-				mask, paramCount = writeCommand(self, index, cmdID, params, options)
+				mask, paramCount = writeCommand(self, index, cmdID, params, options, timeout)
 				list = self.unitLists[index]
 				if list == nil then
 					list = {}
@@ -296,7 +306,7 @@ function ShardOutbox:QueueGroup(unitIDs, cmdID, params, options)
 		end
 	end
 	if count > 0 then
-		commitGroup(self, index, cmdID, mask, paramCount, list, count)
+		commitGroup(self, index, cmdID, mask, paramCount, timeout, list, count)
 	end
 	if dropped > 0 then
 		self:Warn(
@@ -334,6 +344,7 @@ local function dropFirst(outbox, count)
 	local units, commands, options = outbox.units, outbox.commands, outbox.options
 	local paramCounts, params, groups = outbox.paramCounts, outbox.params, outbox.groups
 	local unitCounts, unitLists = outbox.unitCounts, outbox.unitLists
+	local timeouts = outbox.timeouts
 	for i = 1, remaining do
 		local from = count + i
 		units[i] = units[from]
@@ -342,6 +353,7 @@ local function dropFirst(outbox, count)
 		commands[i] = commands[from]
 		options[i] = options[from]
 		paramCounts[i] = paramCounts[from]
+		timeouts[i] = timeouts[from]
 		groups[i] = groups[from]
 		params[i], params[from] = params[from], params[i]
 	end
@@ -384,11 +396,13 @@ function ShardOutbox:Flush(frame, send)
 	local units, commands, options, paramCounts, params =
 		self.units, self.commands, self.options, self.paramCounts, self.params
 	local unitCounts, unitLists = self.unitCounts, self.unitLists
+	local timeouts = self.timeouts
 	for i = 1, count do
 		if unitCounts[i] == 0 then
-			parts[i + 1] = packOrder(units[i], commands[i], options[i], params[i], paramCounts[i])
+			parts[i + 1] = packOrder(units[i], commands[i], options[i], params[i], paramCounts[i], timeouts[i])
 		else
-			parts[i + 1] = packGroup(commands[i], options[i], params[i], paramCounts[i], unitLists[i], unitCounts[i])
+			parts[i + 1] =
+				packGroup(commands[i], options[i], params[i], paramCounts[i], unitLists[i], unitCounts[i], timeouts[i])
 		end
 	end
 	local message = tableConcat(parts, "", 1, count + 1)

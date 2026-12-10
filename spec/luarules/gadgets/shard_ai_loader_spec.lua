@@ -105,10 +105,10 @@ local function loadLoader(world)
 		GetUnitTeam = function(unitID)
 			return world.units[unitID]
 		end,
-		GiveOrderToUnit = function(unitID, cmdID, params, options)
-			recorded.orders[#recorded.orders + 1] = { unit = unitID, cmds = { { cmdID, params, options } } }
+		GiveOrderToUnit = function(unitID, cmdID, params, options, timeout)
+			recorded.orders[#recorded.orders + 1] = { unit = unitID, cmds = { { cmdID, params, options, timeout } } }
 		end,
-		GiveOrderToUnitArray = function(unitIDs, cmdID, params, options)
+		GiveOrderToUnitArray = function(unitIDs, cmdID, params, options, timeout)
 			local copy = {}
 			for i, unitID in ipairs(unitIDs) do
 				copy[i] = unitID
@@ -119,13 +119,14 @@ local function loadLoader(world)
 				cmd = cmdID,
 				params = params,
 				options = options,
+				timeout = timeout,
 				after = #recorded.orders,
 			}
 		end,
 		GiveOrderArrayToUnit = function(unitID, array)
 			local cmds = {}
 			for i, cmd in ipairs(array) do
-				cmds[i] = { cmd[1], cmd[2], cmd[3] }
+				cmds[i] = { cmd[1], cmd[2], cmd[3], cmd[4] }
 			end
 			recorded.orders[#recorded.orders + 1] = { unit = unitID, cmds = cmds, array = array }
 		end,
@@ -419,7 +420,7 @@ describe("ShardAILoader synced relay", function()
 			{ 101, CMD_STOP },
 		})
 
-		receive(loader, 0, string.sub(text, 1, #text - 8 - 2))
+		receive(loader, 0, string.sub(text, 1, #text - 12 - 2))
 
 		assert.equal(1, #loader.orders)
 		assert.equal(0, #loader.groups)
@@ -525,7 +526,7 @@ describe("ShardAILoader synced relay", function()
 		local loader = started()
 		local VFS = loader.VFS
 		local valid = message(loader, 0, 1, 1000, { { 100, CMD_STOP } })
-		local wrongVersion = "AIFw" .. VFS.PackU8(3, 0) .. string.sub(valid, 7)
+		local wrongVersion = "AIFw" .. VFS.PackU8(2, 0) .. string.sub(valid, 7)
 
 		assert.is_true(receive(loader, 0, wrongVersion))
 		assert.is_true(receive(loader, 0, string.sub(valid, 1, 15)))
@@ -553,11 +554,46 @@ describe("ShardAILoader synced relay", function()
 		local text =
 			message(loader, 0, 1, 1000, { { 100, CMD_STOP }, { 101, CMD_MOVE, { 1, 2, 3 } }, { 101, CMD_STOP } })
 
-		receive(loader, 0, string.sub(text, 1, #text - 9))
+		receive(loader, 0, string.sub(text, 1, #text - 13))
 
 		assert.same({ unit = 100, cmds = { { CMD_STOP, nil, 0 } } }, loader.orders[1])
 		assert.equal(1, #loader.orders)
 		assert.same({ { "shard_relay_rejected", 0, 2 } }, loader.toUnsynced)
+	end)
+
+	it("passes the timeout of an order to the three engine calls, nothing for a timeout of 0", function()
+		local loader = started()
+		local codec = loader.codec
+		local text = codec.PackHeader(0, 1, 1000, 5)
+			.. codec.PackOrder(100, CMD_STOP, 0, nil, 0, 1001)
+			.. codec.PackOrder(101, CMD_MOVE, 0, { 1, 2, 3 }, 3, 1060)
+			.. codec.PackOrder(101, CMD_STOP, 32, nil, 0, 0)
+			.. codec.PackGroup(CMD_STOP, 0, nil, 0, { 100, 101 }, 2, 1090)
+			.. codec.PackGroup(CMD_STOP, 0, nil, 0, { 100, 101 }, 2)
+
+		receive(loader, 0, text)
+
+		assert.same({ { CMD_STOP, nil, 0, 1001 } }, loader.orders[1].cmds)
+		assert.same({ { CMD_MOVE, { 1, 2, 3 }, 0, 1060 }, { CMD_STOP, nil, 32 } }, loader.orders[2].cmds)
+		assert.equal(1090, loader.groups[1].timeout)
+		assert.is_nil(loader.groups[2].timeout)
+	end)
+
+	it("rejects a record whose timeout is not after the emission frame, and gives the others", function()
+		local loader = started()
+		local codec = loader.codec
+		local text = codec.PackHeader(0, 1, 999, 4)
+			.. codec.PackOrder(100, CMD_STOP, 0, nil, 0, 999)
+			.. codec.PackGroup(CMD_STOP, 0, nil, 0, { 100, 101 }, 2, 998)
+			.. codec.PackOrder(101, CMD_MOVE, 0, { 1, 2, 3 }, 3, 1000)
+			.. codec.PackOrder(101, CMD_STOP, 0, nil, 0, 1)
+
+		receive(loader, 0, text)
+
+		assert.equal(1, #loader.orders)
+		assert.same({ { CMD_MOVE, { 1, 2, 3 }, 0, 1000 } }, loader.orders[1].cmds)
+		assert.equal(0, #loader.groups)
+		assert.same({ { "shard_relay_rejected", 0, 4 } }, loader.toUnsynced)
 	end)
 
 	it("leaves a message without the magic to other gadgets", function()
