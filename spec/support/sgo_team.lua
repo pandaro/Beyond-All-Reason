@@ -1,7 +1,7 @@
 -- A team AI of SGO to run BuildingsTM, EconomyTM, StaticTM, TacticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
 -- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
--- LotsGM, LabsTM and AttackTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
+-- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
 local ROOT = "luarules/gadgets/ai/"
@@ -562,7 +562,7 @@ local function newAI(world)
 			},
 		},
 	}
-	-- no purposes, no lab and no army until loadLabs and loadAttack
+	-- no purposes, no lab and no army until loadLabs and loadMilitary
 	ai.lotsgm = {
 		PurposeOf = function()
 			return nil
@@ -597,7 +597,7 @@ local function newAI(world)
 			return nil
 		end,
 	}
-	ai.attacktm = {
+	ai.militarytm = {
 		Force = function()
 			return 0
 		end,
@@ -787,19 +787,19 @@ function SgoTeam.loadLabs(world)
 	return world.ai.labstm
 end
 
--- LotsGM and AttackTM, with their Init done on the world as it is (after load); the modules that AttackTM asks are the
+-- LotsGM and MilitaryTM, with their Init done on the world as it is (after load); the modules that MilitaryTM asks are the
 -- fakes the spec puts in world.ai
-function SgoTeam.loadAttack(world)
+function SgoTeam.loadMilitary(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
-	env.VFS.Include(ROOT .. "SGO/attack_tm.lua")
-	env.VFS.Include(ROOT .. "SGO/attack_b.lua")
-	for _, className in ipairs({ "LotsGM", "AttackTM" }) do
+	env.VFS.Include(ROOT .. "SGO/military_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/military_b.lua")
+	for _, className in ipairs({ "LotsGM", "MilitaryTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
 	end
-	return world.ai.attacktm
+	return world.ai.militarytm
 end
 
 -- ZonesGM, with the zones ZONES (by id: x, z, METALS, the places of their spots in world.spots; kind land unless given)

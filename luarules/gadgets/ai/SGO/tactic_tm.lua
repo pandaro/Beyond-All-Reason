@@ -6,7 +6,7 @@ shard_include("debug_gm")
 --considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the
 --option in the profile of the team, and a consideration at 0 is a veto. The intents are the options by score. The
 --executors do them and do not decide: a builder takes the first intent to build that it can do (BuildersTM), a lab
---(LabsTM) and a group of the army (AttackTM) pick theirs here and keep it while it is not beaten by more than COMMIT
+--(LabsTM) and a group of the army (MilitaryTM) pick theirs here and keep it while it is not beaten by more than COMMIT
 TacticTM = class(Module)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -56,7 +56,7 @@ local ENERGY_NEEDED = {
 TacticTM.METAL_HELD, TacticTM.ENERGY_NEEDED = METAL_HELD, ENERGY_NEEDED
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, pendingShort
 --while the energy is short), batch (type: the purpose of LotsGM; which unit is for CompositionTM), army (mode: what
---AttackTM does)
+--MilitaryTM does)
 local OPTIONS = {
 	{
 		name = "mex",
@@ -1389,15 +1389,15 @@ function INPUTS.advantage(self)
 end
 
 function INPUTS.armyForce(self, GROUP) --the metal of the group of the army; of the strongest without one
-	return self.ai.attacktm:Force(GROUP)
+	return self.ai.militarytm:Force(GROUP)
 end
 
 function INPUTS.attackRatio(self, GROUP) --the threat of the weakest blob that it reaches over its force
-	return self.ai.attacktm:BestRatio(GROUP)
+	return self.ai.militarytm:BestRatio(GROUP)
 end
 
 function INPUTS.defendRatio(self, GROUP) --the threat on the base over the force
-	local force = self.ai.attacktm:Force(GROUP)
+	local force = self.ai.militarytm:Force(GROUP)
 	return force > 0 and self.VALUES.baseThreat / force or math.huge
 end
 

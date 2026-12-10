@@ -551,7 +551,7 @@ describe("SGO under shard_null", function()
 			"TacticTM",
 			"BuildersTM",
 			"LabsTM",
-			"AttackTM",
+			"MilitaryTM",
 		}
 		assert.same(scheduled, ai.MScheduler)
 		assert.same({}, warnings(recorded.lines))

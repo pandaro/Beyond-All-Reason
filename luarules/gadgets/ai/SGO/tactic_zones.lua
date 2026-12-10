@@ -11,14 +11,14 @@ shard_include("debug_gm")
 --its chokes to zones not ours without cover of the land (StaticTM:OpenChokes); distance, from the middle of the base to
 --its widest point, over the diagonal of the map; traffic, of StaticAM in its cells over the most of the zones looked at;
 --enemy, the part of its cells in the territory of the enemy; threat, the most for our builder in its cells over the
---force of our strongest group (AttackTM:Force). TEMPORARY, all the numbers
+--force of our strongest group (MilitaryTM:Force). TEMPORARY, all the numbers
 local ZONE_CONSIDERATIONS = {
 	{ input = "spots", curve = "linear", from = 0, to = 4 }, --no free spot, a veto
 	{ input = "chokes", curve = "inverse", from = 0, to = 4, floor = 0.3 },
 	{ input = "distance", curve = "inverse", from = 0, to = 1, floor = 0.2 },
 	{ input = "traffic", curve = "inverse", from = 0, to = 1, floor = 0.4 },
 	{ input = "enemy", curve = "inverse", from = 0.1, to = 0.3 }, --a veto from 0.3 on
-	{ input = "threat", curve = "inverse", from = 1, to = 1.5 }, --a veto from 1.5 on, as the retreat of AttackTM
+	{ input = "threat", curve = "inverse", from = 1, to = 1.5 }, --a veto from 1.5 on, as the retreat of MilitaryTM
 }
 TacticTM.ZONE_CONSIDERATIONS = ZONE_CONSIDERATIONS
 --a line "[SGO zones]" when the phase or NEXT changes: set it to true, the lines are in infolog.txt
@@ -324,7 +324,7 @@ function TacticTM:scoreZone(ZONE, BUILDER, baseX, baseZ, mostTraffic)
 	VALUES[3] = math.sqrt((ZONE.x - baseX) ^ 2 + (ZONE.z - baseZ) ^ 2) / diagonal
 	VALUES[4] = mostTraffic > 0 and self:zoneTraffic(ZONE.id) / mostTraffic or 0
 	VALUES[5] = #CELLS > 0 and enemy / #CELLS or 0
-	VALUES[6] = threat > 0 and threat / math.max(self.ai.attacktm:Force(nil), 1) or 0
+	VALUES[6] = threat > 0 and threat / math.max(self.ai.militarytm:Force(nil), 1) or 0
 	local score = 1 ---@type number
 	for n, C in ipairs(ZONE_CONSIDERATIONS) do
 		score = score * TacticTM.Curve(C, VALUES[n])

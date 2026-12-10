@@ -321,17 +321,17 @@ describe("SGO StaticTM", function()
 
 	describe("the hold of the army", function()
 		it("is the base without towers, and the point with a tower of ours and the most threat seen", function()
-			SgoTeam.loadAttack(world)
+			SgoTeam.loadMilitary(world)
 			SgoTeam.point(world, 1000, 700, { threat = 30 })
 			SgoTeam.point(world, 200, 700, { threat = 60 })
 			lookAt(0)
-			assert.same({ 384, 384 }, { world.ai.attacktm:HoldPoint() })
+			assert.same({ 384, 384 }, { world.ai.militarytm:HoldPoint() })
 			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 750 }
 			lookAt(1)
-			assert.same({ 1000, 700 }, { world.ai.attacktm:HoldPoint() })
+			assert.same({ 1000, 700 }, { world.ai.militarytm:HoldPoint() })
 			statictm.TOWERS[901] = { UNIT = world.DEFS[ids.armllt], x = 200, z = 750 }
 			lookAt(2)
-			assert.same({ 200, 700 }, { world.ai.attacktm:HoldPoint() })
+			assert.same({ 200, 700 }, { world.ai.militarytm:HoldPoint() })
 		end)
 	end)
 

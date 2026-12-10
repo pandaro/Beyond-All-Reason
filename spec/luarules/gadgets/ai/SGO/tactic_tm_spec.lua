@@ -482,7 +482,7 @@ describe("SGO TacticTM", function()
 
 		before_each(function()
 			force, ratio = 1000, 0
-			world.ai.attacktm = {
+			world.ai.militarytm = {
 				Force = function()
 					return force
 				end,

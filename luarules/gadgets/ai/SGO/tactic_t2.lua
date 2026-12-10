@@ -126,7 +126,7 @@ function INPUTS.baseDanger(self)
 	if threat < BASE_SAFE then
 		return 0
 	end
-	local force = self.ai.attacktm:Force(nil)
+	local force = self.ai.militarytm:Force(nil)
 	return force > 0 and math.min(threat / force, BASE_DANGER_MAX) or BASE_DANGER_MAX
 end
 

@@ -7,9 +7,9 @@ local REACHED = 350
 local GOAL_FRAMES = 5400
 local SCOUT_FRAMES = 2700
 
-describe("SGO AttackTM and AttackB", function()
+describe("SGO MilitaryTM and MilitaryB", function()
 	local world ---@type table
-	local attacktm ---@type table
+	local militarytm ---@type table
 	local nextID ---@type integer
 
 	local function cell(X, Z)
@@ -30,7 +30,7 @@ describe("SGO AttackTM and AttackB", function()
 	before_each(function()
 		world = SgoTeam.new({})
 		SgoTeam.load(world)
-		-- the modules of the ally team that AttackTM asks
+		-- the modules of the ally team that MilitaryTM asks
 		world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {} }, {}, {}
 		world.ai.blobsam = {
 			Blobs = function(_, kind)
@@ -80,7 +80,7 @@ describe("SGO AttackTM and AttackB", function()
 			},
 		}
 		SgoTeam.loadLabs(world)
-		attacktm = SgoTeam.loadAttack(world)
+		militarytm = SgoTeam.loadMilitary(world)
 		world.DEFS[world.ids.armtank].metalCost = 80
 		for _, UNIT in ipairs(world.DEFS) do
 			UNIT.LAYER = "G"
@@ -88,11 +88,11 @@ describe("SGO AttackTM and AttackB", function()
 		nextID = 100
 	end)
 
-	-- a unit that fights, out of its lab at x, z; with its AttackB
+	-- a unit that fights, out of its lab at x, z; with its MilitaryB
 	local function unit(name, x, z)
 		nextID = nextID + 1
 		SgoTeam.place(world, nextID, name, 1, x or 100, z or 100)
-		local behaviour = SgoTeam.behaviour(world, nextID, "AttackB")
+		local behaviour = SgoTeam.behaviour(world, nextID, "MilitaryB")
 		return behaviour
 	end
 
@@ -117,7 +117,7 @@ describe("SGO AttackTM and AttackB", function()
 
 	local function turn(frames)
 		world.frame = world.frame + (frames or 11)
-		attacktm:Update()
+		militarytm:Update()
 	end
 
 	-- the FIGHT orders to x, z
@@ -146,26 +146,26 @@ describe("SGO AttackTM and AttackB", function()
 			army(2)
 			unit("armtank")
 			unit("armflea")
-			assert.is_not_nil(attacktm.GROUPS.bot)
-			assert.is_not_nil(attacktm.GROUPS.veh)
-			assert.equal(2, #attacktm.GROUPS.bot.MEMBERS)
-			assert.equal(1, #attacktm.GROUPS.veh.MEMBERS)
-			assert.equal(1, #attacktm.SCOUTS)
-			assert.equal(108, attacktm.GROUPS.bot.force)
-			assert.equal(80, attacktm.GROUPS.veh.force)
+			assert.is_not_nil(militarytm.GROUPS.bot)
+			assert.is_not_nil(militarytm.GROUPS.veh)
+			assert.equal(2, #militarytm.GROUPS.bot.MEMBERS)
+			assert.equal(1, #militarytm.GROUPS.veh.MEMBERS)
+			assert.equal(1, #militarytm.SCOUTS)
+			assert.equal(108, militarytm.GROUPS.bot.force)
+			assert.equal(80, militarytm.GROUPS.veh.force)
 		end)
 
 		it("takes the force away, and forgets the goal, when its units die", function()
 			local list = army(12)
 			world.blobs.STATIC[1] = newBlob(1, 900, 600, 10)
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.goal)
+			assert.is_true(militarytm.GROUPS.bot.goal)
 			for _, behaviour in ipairs(list) do
 				behaviour:OwnerDead()
 			end
-			assert.equal(0, attacktm.GROUPS.bot.force)
-			assert.is_false(attacktm.GROUPS.bot.goal)
-			assert.equal(12, attacktm.counts.lost)
+			assert.equal(0, militarytm.GROUPS.bot.force)
+			assert.is_false(militarytm.GROUPS.bot.goal)
+			assert.equal(12, militarytm.counts.lost)
 		end)
 	end)
 
@@ -178,8 +178,8 @@ describe("SGO AttackTM and AttackB", function()
 				turn()
 				assert.equal(5, #world.orders)
 				assert.equal(5, fightsTo(BASE_X, BASE_Z))
-				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
-				assert.equal(1, attacktm.counts.holds)
+				assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
+				assert.equal(1, militarytm.counts.holds)
 			end
 		)
 
@@ -191,7 +191,7 @@ describe("SGO AttackTM and AttackB", function()
 			assert.equal(12, #orders)
 			assert.equal(900, orders[1].params[1][1])
 			assert.equal(600, orders[1].params[1][3])
-			assert.equal(1, attacktm.counts.attacks)
+			assert.equal(1, militarytm.counts.attacks)
 		end)
 
 		it("gives no second order while the group goes", function()
@@ -224,7 +224,7 @@ describe("SGO AttackTM and AttackB", function()
 			turn()
 			assert.equal(12, fightsTo(BASE_X, BASE_Z))
 			assert.equal(12, #ordersOf(CMD.FIGHT))
-			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
 		end)
 
 		it("does not attack a weak blob next to a strong tower, and attacks a weak one that is alone", function()
@@ -259,10 +259,10 @@ describe("SGO AttackTM and AttackB", function()
 			army(12)
 			world.blobs.G[1] = newBlob(1, 900, 100, 100)
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.goal)
+			assert.is_true(militarytm.GROUPS.bot.goal)
 			world.blobs.G = { newBlob(2, 100, 700, 100) }
 			turn()
-			assert.is_false(attacktm.GROUPS.bot.goal)
+			assert.is_false(militarytm.GROUPS.bot.goal)
 			turn()
 			assert.equal(100, ordersOf(CMD.FIGHT)[13].params[1][1])
 			assert.equal(700, ordersOf(CMD.FIGHT)[13].params[1][3])
@@ -276,13 +276,13 @@ describe("SGO AttackTM and AttackB", function()
 				world.units[behaviour.id].x = 900 - REACHED / 2
 			end
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.goal)
+			assert.is_true(militarytm.GROUPS.bot.goal)
 			for n = 1, 9 do
 				list[n]:OwnerIdle()
 			end
-			assert.is_true(attacktm.GROUPS.bot.goal)
+			assert.is_true(militarytm.GROUPS.bot.goal)
 			list[10]:OwnerIdle()
-			assert.is_false(attacktm.GROUPS.bot.goal)
+			assert.is_false(militarytm.GROUPS.bot.goal)
 		end)
 
 		it("chooses again when the goal takes too long", function()
@@ -290,7 +290,7 @@ describe("SGO AttackTM and AttackB", function()
 			world.blobs.G[1] = newBlob(1, 900, 100, 100)
 			turn()
 			turn(GOAL_FRAMES + 1)
-			assert.is_false(attacktm.GROUPS.bot.goal)
+			assert.is_false(militarytm.GROUPS.bot.goal)
 		end)
 	end)
 
@@ -310,7 +310,7 @@ describe("SGO AttackTM and AttackB", function()
 			turn()
 			local order = ordersOf(CMD.FIGHT)[1]
 			assert.equal(300, order.params[1][1])
-			assert.equal(1, attacktm.counts.defends)
+			assert.equal(1, militarytm.counts.defends)
 		end)
 
 		it("does not defend under DEFEND_THREAT, or what is not ours, or what it does not reach", function()
@@ -323,10 +323,10 @@ describe("SGO AttackTM and AttackB", function()
 			turn()
 			assert.equal(12, fightsTo(BASE_X, BASE_Z)) -- the hold, at none of the points
 			assert.equal(12, #ordersOf(CMD.FIGHT))
-			assert.equal(0, attacktm.counts.defends)
-			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			assert.equal(0, militarytm.counts.defends)
+			assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
 			turn() -- the defence it failed does not take the hold away
-			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
 		end)
 
 		it("does not go where the threat would make it retreat at once", function()
@@ -334,7 +334,7 @@ describe("SGO AttackTM and AttackB", function()
 			point(500, 600, 1000)
 			turn()
 			assert.equal(0, fightsTo(500, 600))
-			assert.equal(0, attacktm.counts.defends)
+			assert.equal(0, militarytm.counts.defends)
 		end)
 
 		it("does not go where the group risks more than the point counts", function()
@@ -342,17 +342,17 @@ describe("SGO AttackTM and AttackB", function()
 			point(500, 600, 200)
 			world.threat[world.grid:RawPosToIndex(500, 600)] = 1000
 			turn()
-			assert.equal(0, attacktm.counts.defends)
+			assert.equal(0, militarytm.counts.defends)
 		end)
 
 		it("is over when the threat of the point is gone", function()
 			army(12)
 			local POINT = point(500, 600, 200)
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.goal)
+			assert.is_true(militarytm.GROUPS.bot.goal)
 			POINT.threat = 0
 			turn()
-			assert.is_false(attacktm.GROUPS.bot.goal)
+			assert.is_false(militarytm.GROUPS.bot.goal)
 		end)
 	end)
 
@@ -369,8 +369,8 @@ describe("SGO AttackTM and AttackB", function()
 			turn()
 			world.blobs.G = { newBlob(7, 900, 100, 100) } -- joined, or split: the same place, another id
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.goal)
-			assert.equal(1, attacktm.GROUPS.bot.GOAL.blobId)
+			assert.is_true(militarytm.GROUPS.bot.goal)
+			assert.equal(1, militarytm.GROUPS.bot.GOAL.blobId)
 			assert.equal(12, #ordersOf(CMD.FIGHT))
 		end)
 
@@ -381,15 +381,15 @@ describe("SGO AttackTM and AttackB", function()
 				world.blobs.G[1] = newBlob(1, 900, 100, 10)
 				local POINT = point(500, 600, 120) -- under the defence, and it weakens the attack a little
 				turn()
-				assert.equal("attack", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal("attack", militarytm.GROUPS.bot.GOAL.kind)
 				POINT.threat = 160 -- the defence is 0.12 against 0.55: not enough
 				turn()
-				assert.is_true(attacktm.GROUPS.bot.goal)
+				assert.is_true(militarytm.GROUPS.bot.goal)
 				POINT.threat = 300
 				turn()
-				assert.is_false(attacktm.GROUPS.bot.goal)
+				assert.is_false(militarytm.GROUPS.bot.goal)
 				turn()
-				assert.equal("defend", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal("defend", militarytm.GROUPS.bot.GOAL.kind)
 				assert.equal(500, ordersOf(CMD.FIGHT)[13].params[1][1])
 			end
 		)
@@ -399,7 +399,7 @@ describe("SGO AttackTM and AttackB", function()
 			function()
 				army(12)
 				turn()
-				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
 				assert.equal(12, fightsTo(BASE_X, BASE_Z))
 				local tactictm = world.ai.tactictm
 				world.ai.builderstm:setFaction(world.env.FactionLists.arm, "arm")
@@ -414,7 +414,7 @@ describe("SGO AttackTM and AttackB", function()
 				world.ai.statictm.TOWERS[500] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 200 }
 				turn(31) -- the points are looked at again: the hold moves, and the group leaves the old one
 				turn()
-				assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+				assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
 				assert.equal(12, fightsTo(900, 100))
 				unit("armpw")
 				assert.equal(13, fightsTo(900, 100))
@@ -424,17 +424,17 @@ describe("SGO AttackTM and AttackB", function()
 		it("hold until the threat around the group makes it retreat", function()
 			army(12)
 			turn()
-			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
+			assert.equal("hold", militarytm.GROUPS.bot.GOAL.kind)
 			world.threat[cell(1, 1)] = 1000
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.retreating)
+			assert.is_true(militarytm.GROUPS.bot.retreating)
 		end)
 
 		it("are let go at a retreat, and when the group is empty", function()
 			local list = army(12)
 			world.blobs.G[1] = newBlob(1, 900, 100, 100)
 			turn()
-			local GROUP = attacktm.GROUPS.bot
+			local GROUP = militarytm.GROUPS.bot
 			assert.is_not_nil(world.ai.tactictm.CHOSEN[GROUP])
 			world.threat[cell(1, 1)] = 1000
 			turn()
@@ -463,9 +463,9 @@ describe("SGO AttackTM and AttackB", function()
 			local orders = ordersOf(CMD.MOVE)
 			assert.equal(12, #orders)
 			assert.equal(100, orders[1].params[1][1])
-			assert.is_true(attacktm.GROUPS.bot.retreating)
-			assert.is_false(attacktm.GROUPS.bot.goal)
-			assert.equal(1, attacktm.counts.retreats)
+			assert.is_true(militarytm.GROUPS.bot.retreating)
+			assert.is_false(militarytm.GROUPS.bot.goal)
+			assert.equal(1, militarytm.counts.retreats)
 		end)
 
 		it("goes back if the threat around its goal grows", function()
@@ -495,7 +495,7 @@ describe("SGO AttackTM and AttackB", function()
 			end
 			world.threat[cell(3, 1)] = 1000
 			turn()
-			assert.is_true(attacktm.GROUPS.bot.retreating)
+			assert.is_true(militarytm.GROUPS.bot.retreating)
 			turn()
 			assert.equal(12, #ordersOf(CMD.FIGHT))
 			for _, behaviour in ipairs(list) do
@@ -503,7 +503,7 @@ describe("SGO AttackTM and AttackB", function()
 			end
 			world.threat[cell(3, 1)] = nil
 			turn()
-			assert.is_false(attacktm.GROUPS.bot.retreating)
+			assert.is_false(militarytm.GROUPS.bot.retreating)
 			turn()
 			assert.equal(24, #ordersOf(CMD.FIGHT))
 		end)
@@ -530,7 +530,7 @@ describe("SGO AttackTM and AttackB", function()
 		it(
 			"as steps: MOVE to the whole group, the next turn when STEP_SHARE of it is idle there, FIGHT from the last",
 			function()
-				attacktm.moveMode = "steps"
+				militarytm.moveMode = "steps"
 				local list = army(12)
 				turn()
 				local moves = ordersOf(CMD.MOVE)
@@ -547,12 +547,12 @@ describe("SGO AttackTM and AttackB", function()
 				moveTo(list, 600, 600)
 				idle(list, 1, 10)
 				assert.equal(12, fightsTo(900, 100))
-				assert.is_true(attacktm.GROUPS.bot.goal)
+				assert.is_true(militarytm.GROUPS.bot.goal)
 			end
 		)
 
 		it("as steps: a unit that joins goes to the turn of the group", function()
-			attacktm.moveMode = "steps"
+			militarytm.moveMode = "steps"
 			army(12)
 			turn()
 			local late = unit("armpw", 150, 150)
@@ -563,7 +563,7 @@ describe("SGO AttackTM and AttackB", function()
 		end)
 
 		it("as steps, or as an escort: one FIGHT if the path has no turn", function()
-			attacktm.moveMode = "steps"
+			militarytm.moveMode = "steps"
 			world.paths["900 100"] = nil
 			army(12)
 			turn()
@@ -572,14 +572,14 @@ describe("SGO AttackTM and AttackB", function()
 		end)
 
 		it("as an escort: the slowest unit leads along the turns, the others GUARD it", function()
-			attacktm.moveMode = "escort"
+			militarytm.moveMode = "escort"
 			world.DEFS[world.ids.armwar].speed = 46.2 -- as slow as armham: armwar has more health
 			local list = army(10)
 			list[11] = unit("armham")
 			list[12] = unit("armwar")
 			turn()
 			local leader = list[12]
-			assert.equal(leader, attacktm.GROUPS.bot.leader)
+			assert.equal(leader, militarytm.GROUPS.bot.leader)
 			local queue = world.orders[1]
 			assert.equal(leader.id, queue.unit)
 			assert.same({ CMD.MOVE, CMD.MOVE }, queue.commands)
@@ -596,7 +596,7 @@ describe("SGO AttackTM and AttackB", function()
 		end)
 
 		it("as an escort: FIGHT for all once the leader is idle at the last turn", function()
-			attacktm.moveMode = "escort"
+			militarytm.moveMode = "escort"
 			local list = army(11)
 			list[12] = unit("armwar")
 			turn()
@@ -609,7 +609,7 @@ describe("SGO AttackTM and AttackB", function()
 		end)
 
 		it("as an escort: a dead leader is replaced, from the turn closest to the new one", function()
-			attacktm.moveMode = "escort"
+			militarytm.moveMode = "escort"
 			local list = army(10)
 			list[11] = unit("armham")
 			list[12] = unit("armwar")
@@ -617,7 +617,7 @@ describe("SGO AttackTM and AttackB", function()
 			moveTo(list, 550, 600)
 			list[12]:OwnerDead()
 			local leader = list[11]
-			assert.equal(leader, attacktm.GROUPS.bot.leader)
+			assert.equal(leader, militarytm.GROUPS.bot.leader)
 			local queue = world.orders[#world.orders - 10]
 			assert.equal(leader.id, queue.unit)
 			assert.same({ CMD.MOVE }, queue.commands)
@@ -637,9 +637,9 @@ describe("SGO AttackTM and AttackB", function()
 			local modes = {}
 			for team = 0, 4 do
 				world.ai.id = team
-				env.VFS.Include("luarules/gadgets/ai/SGO/attack_tm.lua")
+				env.VFS.Include("luarules/gadgets/ai/SGO/military_tm.lua")
 				---@diagnostic disable-next-line: call-non-callable
-				local module = env.AttackTM()
+				local module = env.MilitaryTM()
 				module.ai, module.game = world.ai, world.game
 				module:Init()
 				modes[#modes + 1] = module.moveMode
@@ -658,7 +658,7 @@ describe("SGO AttackTM and AttackB", function()
 			assert.equal(13, #orders)
 			assert.equal(late.id, orders[13].unit)
 			assert.equal(900, orders[13].params[1][1])
-			assert.equal(13, #attacktm.GROUPS.bot.MEMBERS)
+			assert.equal(13, #militarytm.GROUPS.bot.MEMBERS)
 		end)
 
 		it("gets no order if the group waits where it stands", function()
@@ -686,8 +686,8 @@ describe("SGO AttackTM and AttackB", function()
 			local scout = unit("armpw")
 			local other = unit("armpw")
 			assert.same({ true, false }, { scout.isScout, other.isScout })
-			assert.same({ scout }, attacktm.SCOUTS)
-			assert.are.equal(1, #attacktm.GROUPS.bot.MEMBERS)
+			assert.same({ scout }, militarytm.SCOUTS)
+			assert.are.equal(1, #militarytm.GROUPS.bot.MEMBERS)
 		end)
 
 		it("goes to the cell seen the longest time ago", function()
@@ -742,7 +742,7 @@ describe("SGO AttackTM and AttackB", function()
 			world.ages[cell(3, 2)] = 0
 			turn()
 			assert.equal(cell(4, 3), scout.targetCell)
-			assert.equal(1, attacktm.counts.scouted)
+			assert.equal(1, militarytm.counts.scouted)
 			turn(SCOUT_FRAMES + 1)
 			assert.is_not_nil(scout.targetCell)
 			assert.equal(3, #world.orders)
@@ -753,8 +753,8 @@ describe("SGO AttackTM and AttackB", function()
 			world.ages[cell(3, 2)] = 5000
 			turn()
 			scout:OwnerDead()
-			assert.is_nil(attacktm.CLAIMED[cell(3, 2)])
-			assert.equal(0, #attacktm.SCOUTS)
+			assert.is_nil(militarytm.CLAIMED[cell(3, 2)])
+			assert.equal(0, #militarytm.SCOUTS)
 		end)
 	end)
 
@@ -763,7 +763,7 @@ describe("SGO AttackTM and AttackB", function()
 			army(3)
 			unit("armflea")
 			world.frame = 1800
-			attacktm:writeSummary(1800)
+			militarytm:writeSummary(1800)
 			assert.equal(1, #lines("%[SGO attack%] team=1 frame=1800 summary groups=bot:3 scouts=1"))
 		end)
 	end)

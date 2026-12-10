@@ -1,7 +1,7 @@
 shard_include("builders_b")
 shard_include("labs_b")
 shard_include("nanos_b")
-shard_include("attack_b")
+shard_include("military_b")
 shard_include("faction_lists")
 shard_include("toolbox")
 
@@ -48,13 +48,13 @@ for _, FACTION in pairs(FactionLists) do
 	addAirLabs(ai.armygm.UNITS[FACTION.builder])
 end
 
---AttackB on the mobile units that fight: the scouts and the army of LotsGM
+--MilitaryB on the mobile units that fight: the scouts and the army of LotsGM
 local FIGHTING = { scout = true, army = true } ---@type table<string, boolean>
 for defId, purpose in pairs(ai.lotsgm.PURPOSE_OF) do
 	local name = ai.armygm.DEFS[defId].name
 	if FIGHTING[purpose] == true then
 		BEHAVIOURS[name] = BEHAVIOURS[name] or {}
-		table.insert(BEHAVIOURS[name], AttackB)
+		table.insert(BEHAVIOURS[name], MilitaryB)
 	end
 end
 return BEHAVIOURS

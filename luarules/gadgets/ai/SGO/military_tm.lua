@@ -6,7 +6,7 @@ shard_include("debug_gm")
 --does: it defends the point of ours with the most threat, or attacks the enemy blob that it beats most easily, or holds
 --its hold point (one with a tower of ours, or the base), as FIGHT; it goes back to the rally point if the threat around it grows too much.
 --The scouts go each to the cell seen the longest time ago
-AttackTM = class(Module)
+MilitaryTM = class(Module)
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_THREAT = 150 --threat at a point of ours over which the group goes to defend it
@@ -39,25 +39,25 @@ local spGetTeamList = Spring.GetTeamList
 local spGetTeamLuaAI = Spring.GetTeamLuaAI
 local mathSqrt = math.sqrt
 
-function AttackTM:Name()
-	return "AttackTM"
+function MilitaryTM:Name()
+	return "MilitaryTM"
 end
 
-function AttackTM:internalName()
-	return "attacktm"
+function MilitaryTM:internalName()
+	return "militarytm"
 end
 
-function AttackTM:Scope()
+function MilitaryTM:Scope()
 	return "team"
 end
 
-function AttackTM:Init()
+function MilitaryTM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("AttackTM START")
+	self:EchoDebug("MilitaryTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.GROUPS = {} ---@type table<string, table> mtype -> its group
 	self.GROUP_LIST = {} ---@type table[] the same in a row
-	self.SCOUTS = {} ---@type table[] the AttackB of the scouts
+	self.SCOUTS = {} ---@type table[] the MilitaryB of the scouts
 	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of the orders of a group
 	self.PATH = {} ---@type number[] what PathGM:Path gives
@@ -76,11 +76,11 @@ function AttackTM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.nextDraw = 0 ---@type integer
 	self.DRAW_FROM, self.DRAW_TO = { x = 0, z = 0 }, { x = 0, z = 0 } ---@type table, table
-	self:EchoDebug("AttackTM STOP")
+	self:EchoDebug("MilitaryTM STOP")
 end
 
 --TEMPORARY: the mode of this team, by its place among the teams of SGO of the match; fight without teams (the specs)
-function AttackTM:chooseMoveMode()
+function MilitaryTM:chooseMoveMode()
 	if not spGetTeamList or not spGetTeamLuaAI then
 		return MOVE_MODES[1]
 	end
@@ -96,13 +96,13 @@ function AttackTM:chooseMoveMode()
 	return MOVE_MODES[1]
 end
 
--- the units: AttackB tells when one is there, when it is idle and when it dies
+-- the units: MilitaryB tells when one is there, when it is idle and when it dies
 
-function AttackTM:newGroup(mtype, UNIT)
+function MilitaryTM:newGroup(mtype, UNIT)
 	local GROUP = {
 		mtype = mtype,
 		UNIT = UNIT, --one of its units: where it is and what it risks
-		MEMBERS = {}, --the AttackB
+		MEMBERS = {}, --the MilitaryB
 		IDS = {}, --their unit IDs, for the orders
 		dirty = false, --IDS are not the ones of MEMBERS
 		force = 0, --metal of its units
@@ -120,7 +120,7 @@ function AttackTM:newGroup(mtype, UNIT)
 		STEPS = {}, --the turns of the path, x and z; the last one is the goal
 		steps = 0, --the turns before the goal
 		step = 0, --the one it goes to
-		leader = false, --the AttackB that the others guard, in an escort
+		leader = false, --the MilitaryB that the others guard, in an escort
 		ESCORT_IDS = {}, --the unit IDs but the leader's
 		serial = 0, --of the last order to the whole group: its units idle since then have it
 		--the measures of the way to an attack, for STATS
@@ -146,7 +146,7 @@ function AttackTM:newGroup(mtype, UNIT)
 	return GROUP
 end
 
-function AttackTM:Add(behaviour) --a unit that fights is there (a lab made it)
+function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	if behaviour.isScout then
 		self.SCOUTS[#self.SCOUTS + 1] = behaviour
 		return
@@ -172,7 +172,7 @@ function AttackTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	end
 end
 
-function AttackTM:Remove(behaviour) --a unit that fights is dead
+function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	self.counts.lost = self.counts.lost + 1
 	if behaviour.isScout then
 		self:release(behaviour)
@@ -224,7 +224,7 @@ end
 
 --a unit of a group has nothing more to do: the group has reached its step, or its goal, when STEP_SHARE of its units
 --are idle there; the leader of an escort at the last turn sends the group to FIGHT
-function AttackTM:Idle(behaviour)
+function MilitaryTM:Idle(behaviour)
 	local GROUP = behaviour.group
 	if not GROUP or not GROUP.goal or GROUP.retreating then
 		return
@@ -245,7 +245,7 @@ end
 
 --the step, or the goal (not of a hold), is reached when STEP_SHARE of the units are idle within REACHED of it since the
 --last order to the group: the group goes to the next step, or FIGHTs from the last one, or chooses again at the goal
-function AttackTM:checkReached(GROUP)
+function MilitaryTM:checkReached(GROUP)
 	local GOAL = GROUP.GOAL
 	local x, z = GOAL.x, GOAL.z
 	if GROUP.phase == "steps" then
@@ -278,7 +278,7 @@ end
 
 -- what TacticTM asks
 
-function AttackTM:Force(GROUP) --the metal of the units of the group; of the strongest group without one
+function MilitaryTM:Force(GROUP) --the metal of the units of the group; of the strongest group without one
 	if GROUP then
 		return GROUP.force
 	end
@@ -291,7 +291,7 @@ end
 
 --the lowest risk (blobRisk) over the force of the group of the enemy blobs that it reaches from where its first unit
 --is; of all the groups without one. Huge if none
-function AttackTM:BestRatio(GROUP)
+function MilitaryTM:BestRatio(GROUP)
 	if not GROUP then
 		local best = math.huge
 		for _, OTHER in ipairs(self.GROUP_LIST) do
@@ -323,7 +323,7 @@ end
 
 --x, z where the army holds: of the points with a tower of ours on the ground (StaticTM:Held), the one with the most
 --threat seen (of two as much, the one more on the frontier); else the middle of the base. nil without a base
-function AttackTM:HoldPoint()
+function MilitaryTM:HoldPoint()
 	local HELD, count, x, z = self.ai.statictm:Held()
 	local threat, position = -1, -1 ---@type number, number
 	for n = 1, count do
@@ -336,7 +336,7 @@ function AttackTM:HoldPoint()
 end
 
 --the group takes the intent of TacticTM (its mode: attack, defend, hold) if it finds a goal for it: true if so
-function AttackTM:Accept(INTENT, GROUP)
+function MilitaryTM:Accept(INTENT, GROUP)
 	local x, z = GROUP.MEMBERS[1]:Position()
 	if not x then
 		return false
@@ -378,14 +378,14 @@ function AttackTM:Accept(INTENT, GROUP)
 	return true
 end
 
-function AttackTM:distanceSquared(x1, z1, x2, z2)
+function MilitaryTM:distanceSquared(x1, z1, x2, z2)
 	local dx, dz = x1 - x2, z1 - z2
 	return dx * dx + dz * dz
 end
 
 -- the turn
 
-function AttackTM:Update()
+function MilitaryTM:Update()
 	local frame = spGetGameFrame()
 	local LIST = self.GROUP_LIST
 	for n = 1, #LIST do
@@ -402,7 +402,7 @@ function AttackTM:Update()
 	end
 end
 
-function AttackTM:rebuild(GROUP) --IDS from MEMBERS, used again
+function MilitaryTM:rebuild(GROUP) --IDS from MEMBERS, used again
 	local MEMBERS, IDS = GROUP.MEMBERS, GROUP.IDS
 	for n = 1, #MEMBERS do
 		IDS[n] = MEMBERS[n].id
@@ -414,7 +414,7 @@ function AttackTM:rebuild(GROUP) --IDS from MEMBERS, used again
 end
 
 --the middle of the units of the group, and where the first of them is (a place it really stands on); false if none
-function AttackTM:centre(GROUP)
+function MilitaryTM:centre(GROUP)
 	local MEMBERS = GROUP.MEMBERS
 	local sumX, sumZ = 0, 0 ---@type number, number
 	local count = 0
@@ -431,7 +431,7 @@ function AttackTM:centre(GROUP)
 	return true
 end
 
-function AttackTM:order(GROUP, cmdID, x, z) --to the whole group, as one order
+function MilitaryTM:order(GROUP, cmdID, x, z) --to the whole group, as one order
 	if GROUP.dirty then
 		self:rebuild(GROUP)
 	end
@@ -443,14 +443,14 @@ end
 
 -- the way to an attack
 
-function AttackTM:fight(GROUP) --the whole group FIGHTs to its goal
+function MilitaryTM:fight(GROUP) --the whole group FIGHTs to its goal
 	GROUP.phase = ""
 	self:order(GROUP, CMD.FIGHT, GROUP.GOAL.x, GROUP.GOAL.z)
 end
 
 --the group at x, z goes to its attack along the turns of its path, as steps or as an escort; false if the path has no
 --turn before the goal
-function AttackTM:travel(GROUP, x, z)
+function MilitaryTM:travel(GROUP, x, z)
 	local GOAL, STEPS = GROUP.GOAL, GROUP.STEPS
 	local count = self.ai.pathgm:Path(GROUP.mtype, self.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, nil, true)
 	if count < 2 then
@@ -466,7 +466,7 @@ function AttackTM:travel(GROUP, x, z)
 	return true
 end
 
-function AttackTM:slowest(GROUP) --the AttackB of the slowest unit of the group; of two as slow, the one with more health
+function MilitaryTM:slowest(GROUP) --the MilitaryB of the slowest unit of the group; of two as slow, the one with more health
 	local MEMBERS = GROUP.MEMBERS
 	local best = MEMBERS[1]
 	for n = 2, #MEMBERS do
@@ -479,7 +479,7 @@ function AttackTM:slowest(GROUP) --the AttackB of the slowest unit of the group;
 end
 
 --the leader goes along the turns from the step first, as MOVE in its queue; the others GUARD it
-function AttackTM:escort(GROUP, first)
+function MilitaryTM:escort(GROUP, first)
 	local leader, STEPS = GROUP.leader, GROUP.STEPS
 	GROUP.step = first
 	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
@@ -514,7 +514,7 @@ function AttackTM:escort(GROUP, first)
 end
 
 --the leader of an escort is dead: the slowest of the others leads, from the turn of the path closest to it
-function AttackTM:newLeader(GROUP)
+function MilitaryTM:newLeader(GROUP)
 	local leader = self:slowest(GROUP)
 	local x, z = leader:Position()
 	if not x then
@@ -532,7 +532,7 @@ function AttackTM:newLeader(GROUP)
 	self:escort(GROUP, first)
 end
 
-function AttackTM:join(GROUP, behaviour) --a unit that comes to a group that has a goal: what the group does
+function MilitaryTM:join(GROUP, behaviour) --a unit that comes to a group that has a goal: what the group does
 	local GOAL = GROUP.GOAL
 	if GROUP.phase == "steps" then
 		behaviour:Order(CMD.MOVE, GROUP.STEPS[2 * GROUP.step - 1], GROUP.STEPS[2 * GROUP.step])
@@ -543,7 +543,7 @@ function AttackTM:join(GROUP, behaviour) --a unit that comes to a group that has
 	end
 end
 
-function AttackTM:dropGoal(GROUP, frame) --the group has no goal: the next one is for the next turn
+function MilitaryTM:dropGoal(GROUP, frame) --the group has no goal: the next one is for the next turn
 	if GROUP.TRIP.on and self:centre(GROUP) then
 		self:measure(GROUP, frame)
 	end
@@ -552,7 +552,7 @@ function AttackTM:dropGoal(GROUP, frame) --the group has no goal: the next one i
 	self.ai.tactictm:Release(GROUP)
 end
 
-function AttackTM:turnGroup(GROUP, frame)
+function MilitaryTM:turnGroup(GROUP, frame)
 	if #GROUP.MEMBERS == 0 or not self:centre(GROUP) then
 		return
 	end
@@ -579,16 +579,16 @@ function AttackTM:turnGroup(GROUP, frame)
 	tactictm:Pick(GROUP, "army", self, GROUP)
 end
 
-function AttackTM:threatAt(GROUP, x, z) --what the group risks at x, z
+function MilitaryTM:threatAt(GROUP, x, z) --what the group risks at x, z
 	return self.ai.threatam:ThreatFor(GROUP.UNIT, self.ai.gridgm:RawPosToIndex(x, z))
 end
 
-function AttackTM:mustRetreat(GROUP, GOAL) --the threat around the group, or around its goal, is too much for its force
+function MilitaryTM:mustRetreat(GROUP, GOAL) --the threat around the group, or around its goal, is too much for its force
 	local limit = RETREAT_RATIO * GROUP.force
 	return self:threatAt(GROUP, GROUP.centreX, GROUP.centreZ) > limit or self:threatAt(GROUP, GOAL.x, GOAL.z) > limit
 end
 
-function AttackTM:retreat(GROUP, frame)
+function MilitaryTM:retreat(GROUP, frame)
 	self:dropGoal(GROUP, frame)
 	GROUP.retreating, GROUP.retreatFrame = true, frame
 	self.counts.retreats = self.counts.retreats + 1
@@ -612,7 +612,7 @@ end
 --gone, or too long (the arrival is told by the units idle there: checkReached); a hold is over when TacticTM says so,
 --or the hold point moves. The blob of an attack is there while a blob of its kind holds the cell of the goal: its id
 --changes when it joins or splits
-function AttackTM:isGoalOver(GOAL, frame)
+function MilitaryTM:isGoalOver(GOAL, frame)
 	if GOAL.kind == "hold" then
 		local x, z = self:HoldPoint()
 		return not x or self:distanceSquared(x, z, GOAL.x, GOAL.z) > REACHED * REACHED
@@ -627,7 +627,7 @@ end
 
 -- the choice of a goal
 
-function AttackTM:goalLine(GROUP, frame, threat, road)
+function MilitaryTM:goalLine(GROUP, frame, threat, road)
 	local GOAL = GROUP.GOAL
 	Spring.Echo(
 		string.format(
@@ -650,7 +650,7 @@ end
 --the point of ours (territory ours or contested) with the most threat, if it is over DEFEND_THREAT, that the group
 --reaches and does not have to leave at once: under what makes it retreat both the threat of the point and what the
 --group risks there (the point counts it for a builder, in the layer of the builder)
-function AttackTM:chooseDefence(GROUP, x, z, GOAL)
+function MilitaryTM:chooseDefence(GROUP, x, z, GOAL)
 	local mapgm, mtype = self.ai.mapgm, GROUP.mtype
 	local limit = RETREAT_RATIO * GROUP.force
 	local best, bestThreat = nil, DEFEND_THREAT - 1
@@ -670,24 +670,24 @@ function AttackTM:chooseDefence(GROUP, x, z, GOAL)
 	return true
 end
 
-function AttackTM:blobThreat(BLOB, layer) --what the units in the layer risk against the blob: what it shoots and the dots
+function MilitaryTM:blobThreat(BLOB, layer) --what the units in the layer risk against the blob: what it shoots and the dots
 	return BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.metal
 end
 
 --what the group risks if it attacks the blob: the blob, or what shoots where it is (towers and units near it) if that
 --is more, as mustRetreat counts it at the goal
-function AttackTM:blobRisk(GROUP, BLOB, layer)
+function MilitaryTM:blobRisk(GROUP, BLOB, layer)
 	return math.max(self:blobThreat(BLOB, layer), self:threatAt(GROUP, BLOB.POS.x, BLOB.POS.z))
 end
 
-function AttackTM:layerAt(GROUP, x, z) --the layer of threat for the group at x, z
+function MilitaryTM:layerAt(GROUP, x, z) --the layer of threat for the group at x, z
 	local depth = self.ai.mapgm.TERRAIN.DEPTH:Get(self.ai.gridgm:RawPosToIndex(x, z))
 	return Toolbox.ThreatLayerAt(GROUP.UNIT, depth)
 end
 
 --the blob of the enemy that the network of the group reaches with the lowest threat over the force, under ATTACK_RATIO;
 --of the ones as good as that, the closest by road. found, threat and road
-function AttackTM:chooseAttack(GROUP, x, z, GOAL)
+function MilitaryTM:chooseAttack(GROUP, x, z, GOAL)
 	local mapgm, blobsam = self.ai.mapgm, self.ai.blobsam
 	local mtype, force = GROUP.mtype, GROUP.force
 	local layer = self:layerAt(GROUP, x, z)
@@ -734,7 +734,7 @@ function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 	return true, self:blobRisk(GROUP, chosen, layer), chosenRoad
 end
 
-function AttackTM:roadLength(mtype, x, z, toX, toZ) --elmos along the path of PathGM, huge if there is none
+function MilitaryTM:roadLength(mtype, x, z, toX, toZ) --elmos along the path of PathGM, huge if there is none
 	local PATH = self.PATH
 	local count = self.ai.pathgm:Path(mtype, self.ai.allyId, x, z, toX, toZ, PATH)
 	if count == 0 then
@@ -752,14 +752,14 @@ end
 
 -- the scouts
 
-function AttackTM:release(scout) --the cell of the scout is free for the others
+function MilitaryTM:release(scout) --the cell of the scout is free for the others
 	if scout.targetCell and self.CLAIMED[scout.targetCell] == scout.id then
 		self.CLAIMED[scout.targetCell] = nil
 	end
 	scout.targetCell = nil
 end
 
-function AttackTM:turnScouts(frame)
+function MilitaryTM:turnScouts(frame)
 	local picked = false --one choice a turn: it looks at every cell
 	local SCOUTS = self.SCOUTS
 	for n = 1, #SCOUTS do
@@ -784,7 +784,7 @@ end
 
 --the cell that nobody has seen for the longest time (of two, the closer) that the scout reaches and that has no threat,
 --and that no other scout goes to
-function AttackTM:pickCell(scout, x, z, frame)
+function MilitaryTM:pickCell(scout, x, z, frame)
 	self:release(scout)
 	local gridgm = self.ai.gridgm ---@type table
 	local scoutedam, threatam, mapgm = self.ai.scoutedam, self.ai.threatam, self.ai.mapgm ---@type table, table, table
@@ -816,10 +816,10 @@ end
 -- debug drawing: the groups, what they do and where, and the scouts
 
 local COLOURS = Toolbox.COLOURS ---@type table<string, number[]>
-local CHANNEL = DebugGM.CHANNELS.attacktm ---@type integer of the drawings
+local CHANNEL = DebugGM.CHANNELS.militarytm ---@type integer of the drawings
 local GOAL_COLOURS = { attack = COLOURS.red, defend = COLOURS.yellow, hold = COLOURS.green } ---@type table<string, number[]>
 
-function AttackTM:DrawDebug()
+function MilitaryTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
 	end
@@ -851,7 +851,7 @@ end
 
 -- the stats
 
-function AttackTM:startTrip(GROUP, frame, road)
+function MilitaryTM:startTrip(GROUP, frame, road)
 	local TRIP = GROUP.TRIP
 	TRIP.on, TRIP.frame, TRIP.units, TRIP.length = true, frame, #GROUP.MEMBERS, road
 	TRIP.first, TRIP.most, TRIP.spread, TRIP.lost = -1, -1, 0, 0
@@ -861,7 +861,7 @@ end
 
 --how many units are within REACHED of the goal, after the centre is made: the frames to the first one and to
 --STEP_SHARE of them, and then how spread they are; in an escort, how far the closest guard is from the leader
-function AttackTM:measure(GROUP, frame)
+function MilitaryTM:measure(GROUP, frame)
 	local TRIP, GOAL, MEMBERS = GROUP.TRIP, GROUP.GOAL, GROUP.MEMBERS
 	local leader = GROUP.phase == "escort" and GROUP.leader
 	local leaderX, leaderZ = nil, nil ---@type number?, number?
@@ -895,7 +895,7 @@ function AttackTM:measure(GROUP, frame)
 	end
 end
 
-function AttackTM:endTrip(GROUP, frame) --the line of the way to an attack, arrived or not
+function MilitaryTM:endTrip(GROUP, frame) --the line of the way to an attack, arrived or not
 	local TRIP, trips = GROUP.TRIP, self.trips
 	if not TRIP.on then
 		return
@@ -926,14 +926,14 @@ function AttackTM:endTrip(GROUP, frame) --the line of the way to an attack, arri
 	)
 end
 
-function AttackTM:totals() --the units the team killed and lost so far, from the last sample of the engine (they add up)
+function MilitaryTM:totals() --the units the team killed and lost so far, from the last sample of the engine (they add up)
 	local count = spGetTeamStatsHistory(self.teamId) --[[@as integer?]]
 	local SAMPLE = count and count > 0 and (spGetTeamStatsHistory(self.teamId, count, count) or {})[1]
 	local FIELDS = (SAMPLE or {}) --[[@as table]]
 	return FIELDS.unitsKilled or 0, FIELDS.unitsDied or 0
 end
 
-function AttackTM:writeSummary(frame)
+function MilitaryTM:writeSummary(frame)
 	local parts = {}
 	for _, GROUP in ipairs(self.GROUP_LIST) do
 		parts[#parts + 1] = string.format("%s:%d", GROUP.mtype, #GROUP.MEMBERS)

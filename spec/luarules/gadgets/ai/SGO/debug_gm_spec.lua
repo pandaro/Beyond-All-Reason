@@ -120,7 +120,7 @@ describe("SGO DebugGM", function()
 			for name, channel in pairs(CHANNELS) do
 				assert.is_true(channel >= 1 and channel <= 9 and channel % 1 == 0, name)
 			end
-			assert.same({ 1, 8, 9 }, { CHANNELS.mapgm, CHANNELS.tactictm, CHANNELS.attacktm })
+			assert.same({ 1, 8, 9 }, { CHANNELS.mapgm, CHANNELS.tactictm, CHANNELS.militarytm })
 		end)
 
 		it("are erased whole: a module that draws draws again the others of its scope on its channel", function()

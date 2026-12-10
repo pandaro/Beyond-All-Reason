@@ -82,8 +82,8 @@ Support files: `strategy_lanes.lua` and `strategy_reactions.lua` (for `StrategyA
 | `LabsTM` | orders the batches of the labs |
 | `LabsB` | behaviour of a lab |
 | `NanosB` | behaviour of a nano turret: it patrols, so it helps, repairs and reclaims |
-| `AttackTM` | groups the army by movement type and moves the groups and the scouts |
-| `AttackB` | behaviour of a unit that fights |
+| `MilitaryTM` | groups the army by movement type and moves the groups and the scouts |
+| `MilitaryB` | behaviour of a unit that fights |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side). `UnitHandler` comes from the framework.
 
@@ -108,7 +108,7 @@ Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfac
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`EconomyTM`, `StaticTM`, `BuildingsTM`** give the facts and the places.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` and `AttackTM` pick theirs and keep it while it is not beaten by a margin.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` and `MilitaryTM` pick theirs and keep it while it is not beaten by a margin.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
 
@@ -165,7 +165,7 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | 6 | `alliesam`, `ecoam` |
 | 7 | `buildingstm` |
 | 8 | `statictm`, `strategyam`, `tactictm` |
-| 9 | `attacktm` |
+| 9 | `militarytm` |
 
 ### Log lines
 
@@ -192,7 +192,7 @@ Other lines are off: set `STATS` (`ZONE_STATS` in `tactic_zones.lua`) to `true` 
 | `[SGO composition]` | `composition_tm.lua` |
 | `[SGO economy]` | `economy_tm.lua` |
 | `[SGO defence]` | `static_tm.lua` |
-| `[SGO attack]` | `attack_tm.lua` |
+| `[SGO attack]` | `military_tm.lua` |
 | `[SGO zones]` | `zones_gm.lua`, `tactic_zones.lua` |
 | `[SGO static]` | `static_am.lua` |
 

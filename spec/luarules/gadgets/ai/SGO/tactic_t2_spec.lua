@@ -176,18 +176,18 @@ describe("SGO the level 2", function()
 				assert.is_true(tactictm.VALUES.advantage < 1)
 				assert.are.equal(weight, intent("lab:t2").score)
 				world.threat[cell(2, 2)] = 600 -- on the base, for our builder
-				world.ai.attacktm.Force = function()
+				world.ai.militarytm.Force = function()
 					return 300
 				end
 				economy(0.8, 1.5, 30, 800)
 				assert.are.equal(2, tactictm.VALUES.baseDanger)
 				assert.are.equal(0, intent("lab:t2").score)
-				world.ai.attacktm.Force = function()
+				world.ai.militarytm.Force = function()
 					return 1200
 				end
 				economy(0.8, 1.5, 30, 800)
 				assert.are.equal(weight, intent("lab:t2").score)
-				world.ai.attacktm.Force = function()
+				world.ai.militarytm.Force = function()
 					return 0
 				end
 				economy(0.8, 1.5, 30, 800) -- no force: the most, a veto too

@@ -25,7 +25,7 @@ shard_include("tactic_tm")
 shard_include("composition_tm")
 shard_include("builders_tm")
 shard_include("labs_tm")
-shard_include("attack_tm")
+shard_include("military_tm")
 shard_include("debug_gm")
 
 return {
@@ -55,7 +55,7 @@ return {
 	CompositionTM,
 	BuildersTM,
 	LabsTM,
-	AttackTM,
+	MilitaryTM,
 	DebugGM,
 	UnitHandler,
 }
