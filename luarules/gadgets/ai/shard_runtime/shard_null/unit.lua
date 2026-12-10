@@ -1,4 +1,3 @@
-
 ShardUnit = class(function(a, id)
 	a.id = id
 	a.className = "unit"

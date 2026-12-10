@@ -1,4 +1,3 @@
-
 ShardUnitType = class(function(a, id)
 	a.id = id
 	a.def = UnitDefs[id]

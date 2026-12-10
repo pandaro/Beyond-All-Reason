@@ -1,4 +1,3 @@
-
 AIBase = class(function(a)
 	--
 end)
