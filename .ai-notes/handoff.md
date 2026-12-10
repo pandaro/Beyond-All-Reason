@@ -94,6 +94,25 @@ Modello: **Opus 5.5**.
 - Spec: 30 nuovi o riscritti in `military_tm_spec.lua` (divisione, join con divisione, blob preso, ancore, caccia, zona della base, timeout della caccia, supporto, antiaerea, feriti), anchors in `static_tm_spec.lua` (al posto di `HoldPoint`, tolta).
 - Controlli: `lx test` 4231 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua: nessun avviso sui file toccati (solo i soliti hint «implicit self»); `run_engine_tests.sh` `RESULT: ok`; partita di prova di 4 minuti su DWorld 8v8: 8 SGO partite, nessun errore.
 
+**Parte 2** — scatola nera («SGO: black box»). Interruttore `DebugGM.BLACKBOX` in cima a `debug_gm.lua` (**false** nel commit). Righe `[SGO bb] <frame> <team> <tipo> chiave=valore …`:
+
+| tipo | chi | chiavi | scelta (perché) |
+|---|---|---|---|
+| `hit` | `DamageAM` | def, x, z, attacker (def o `?`), damage | ≤ 1 riga per unità ogni `BB_HIT_FRAMES` 90; solo team SGO |
+| `lost` | `DamageAM:UnitDead` | def, class (mex, energy, builder, tower, army, other), x, z, where (base, zone, out), attacker, metal | attacker = ultimo che l'ha colpita (anche fra righe hit saltate); niente nanoframe né oggetti |
+| `kill` | `DamageAM:UnitDead` | def, class, x, z, metal | **in più**: al team SGO che ha colpito per ultimo il nemico (serve al metallo ucciso dello script) |
+| `intruder` | `EnemyAM` | unit, def (o `radar`), x, z, where (base, zone, builder) | la prima volta che il nemico è visto **o trovato** (giro ogni 30 frame dei nemici mobili) nella base, in una zona nostra (`TacticTM.OURS`) o entro `BB_NEAR` 600 da un nostro costruttore; una volta per unità e team; **non gli aerei** (la misura è la risposta a terra) |
+| `response` | `EnemyAM:BBResponse` | unit, def, frames, by | evento usato: **il primo danno di qualunque team del nostro ally team** (`by=damage`); la morte per mano nostra viene sempre dopo un danno |
+| `tower` | `TacticTM:UnitBuilt` | def, x, z, where | **in più**: per il minuto della prima torre |
+| `mission` | `MilitaryTM:endTrip` | le chiavi della riga trip di `STATS` | stesso testo; `STATS` resta a parte |
+| `military` | `MilitaryTM` ogni minuto | le chiavi del summary di `STATS` (contatori T73b compresi) | **in più**: feriti/divisione/supporto dello script |
+| `team` | `DebugGM` ogni minuto, tutti i team tranne gaia | ally, ai, dead, metallo e energia prodotti/usati, metal_excess, units_killed/died, damage_dealt/received, army_metal | statistiche dell'engine (`GetTeamStatsHistory`); army_metal = unità costruite con scopo `army` di `LotsGM` |
+
+- Script `.ai-notes/tools/blackbox.py <infolog>…`: per partita una tabella per team SGO (1ª torre, persi ≤ 10 per classe e dove, intrusi ≤ 10 e con risposta, risposta mediana, reddito 10/20 contro la media dei nemici, ucciso/perso 10/20/30, viaggi, feriti), una tabella delle missioni (somma), i contatori di `MilitaryTM`, una riga della partita. Esito da `GAME OVER`; senza, «aperta» con i team vivi per parte.
+- Prova: partita DWorld a di 11 minuti con la scatola accesa: 2807 righe, nessun errore Lua, pagina completa.
+- Spec: 12 nuovi (formati, classi, limite hit, dove, intrusi una volta, risposta una volta, righe team ogni minuto, mission/military).
+- Controlli: `lx test` 4243 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso sui file toccati; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore e chiuso (partita b e `--shuffle` aggiunti il 10 dicembre; scelte (1)–(7) accettate per ora; limite di 4 AI per tipo → T74, parte 0)
 
 Modello: **Opus 5.5**. Chiuso in anticipo per i token; partita b e `--shuffle` aggiunti dopo.
