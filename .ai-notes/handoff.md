@@ -51,7 +51,7 @@
 
 Modello: **Opus 5.5**.
 
-Codice: `e140f3f54b` («SGO MilitaryTM: raids of one kind to what is isolated and free, …»), un commit per le parti 0–3 (toccano gli stessi file); `blackbox.py` esteso (non committato: in `.ai-notes/tools/`, tracciato, va con il prossimo push dei risultati).
+Codice: `e140f3f54b` («SGO MilitaryTM: raids of one kind to what is isolated and free, …»), un commit per le parti 0–3 (toccano gli stessi file); `blackbox.py` esteso (committato con i risultati, `5896d0de7d`). Durante la parte 4, dopo partenze fermate: `4fa4d03797` (in tempo = uccisione < arrivo dell'esercito; per strada via solo se deboli alla squadra), `2a63ccb909` (il raid lascia solo da sé, niente ritirate generiche), `272eb4f413` (costruttore bersaglio solo entro `RAID_BUILDER_SECONDS` 20); Eight Horses giocata prima di quest'ultimo.
 
 **Parte 0 — bersaglio** (`military_raid.lua`, in cima al file). Bersagli: edifici eco nemici visti, **radar**, costruttori in vista; con un ordine `raid` aperto quelli entro `RAID_ORDER_RADIUS` dal suo punto.
 - valore = metallo dei bersagli entro `RAID_GROUP` 600 (lui compreso: una concentrazione vale di più)
@@ -72,7 +72,27 @@ Codice: `e140f3f54b` («SGO MilitaryTM: raids of one kind to what is isolated an
 
 **Controlli** (parti 0–3): `lx test` 4330 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`); spec nuovi 7 (un tipo di raider; raduno e coda della strada; concentrazione; filtro «in tempo», con controllo negativo: senza il filtro il test fallisce; sorpresa: avanti in tempo, poi via tutti e a casa; ritirata da un nemico più veloce: resta, poi verso la torre; scout voluti con le perdite e area senza minaccia), `SafeSeenShare` in `scouted_am_spec`, `ClusterAnswer` adattato; StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
-**Parte 4** — in corso.
+**Parte 4** — 8 SGO contro 8 BARb easy, 30 minuti, `BLACKBOX`; nessun errore Lua. Script nuovo `w_eighthorses_8v8_a.txt` (da Hellas a, `MapName=Eight Horses 1.2`).
+
+| | Eight Horses a | ATG a | confronto |
+|---|---|---|---|
+| scout prodotti a 10 / 20 min (per team) | 7,2 / 16,5 | 10,5 / 26,1 | T79 Hellas a 14,2 / 35 |
+| scout morti (metallo, % del morto fuori ingaggio) | 228 (7,7 k, 31%) | 236 (6,3 k, 16%) | T79 Hellas a 437 (21,6 k, 26%) |
+| raid da soli / con ordine | 453 / 0 | 15 / 0 | T78 ATG a 463 / 0 |
+| arrivati | 1 (0,1%) | 0 | T78 1% |
+| come finiscono | scappati in tempo 80%, con perdite 7%, danno e via 7%, persi 1%, urgent 5% | scappati in tempo 73%, danno e via 13%, urgent 13% | |
+| eco nemica uccisa dai raid; mex nemici uccisi (tutti) | 750; 2 | 0; 2 | T78 ATG a 2465; 12 |
+| ucciso/perso dei raid | 2,04 | — (0 raider persi, ucciso 473) | T78 ATG a 2,48 |
+| scorte (morte) | 230 (63) | 130 (34) | |
+| morto in ritirata (% del metallo dell'esercito) | 12,4 k (27%): oltre 20 s 43%, entro 5 s 34%; verso il rally 75% | 13,0 k (23%): oltre 20 s 56%, 5–20 s 32%; rally 80% | T78 ATG a 22% |
+| `stood` (non ritirati da un nemico più veloce) | 212 | 19 | |
+| ucciso/perso 10 / 20 / 30 | 905/4834 · 14214/34894 · 39360/81086 | 6077/9530 · 33654/117355 · 40890/165729 (a 23,3) | T78 ATG a 6413/11349 · 34694/78178 · 62493/218141 |
+| esito | aperta, 8/8 | persa al 23,3 | T78 ATG a persa al 29,6 |
+
+- Lettura 1: il raid non arriva più perché **esce per strada**: su Eight Horses 398 su 453 `left`, mediana 9,5 s dalla partenza su 7,8 km di strada (la stima alla squadra con i blob in arrivo scende sotto `RAID_ENTER` per qualunque esercito incontrato) e la scelta seguente riparte verso un altro bersaglio dietro il fronte; su ATG il filtro «in tempo» lascia solo 15 raid (gli eserciti sono vicini a ogni bersaglio) e i raider restano scorte. Correzione proposta: per strada via solo se il nemico viene **verso** la squadra e la raggiunge prima del bersaglio, non per un esercito vicino; ordini `raid` ancora 0 e senza righe di `StrategyAM` nella scatola nera non si vede se `ecoCluster` scatta: serve una riga `order`.
+- Lettura 2: scout dimezzati (prodotti e metallo morto: 6–8 k contro 21,6 k), ma la quota sul fuori ingaggio di Eight Horses resta 31% perché il resto è sceso. La ritirata non cala (23–27% contro 22%): `outrun` tiene a combattere (212 / 19 volte) e le morti si spostano sulla **lunga strada verso il rally** (oltre 20 s 43–56%, rally 75–80%); su ATG la partita si perde con la difesa (180 ingaggi sotto 0,8, ucciso/perso 20 k / 144 k).
+
+Controlli dopo l'ultimo codice (`272eb4f413`, `87be20bb03`): `lx test` 4331 ok, 0 falliti, 1 pending; StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`. Infolog: `~/.spring/infologs/sgo/T80_w_eighthorses_8v8_a_2026-12-10_21-49-52.txt`, `T80_s_atg_8v8_2026-12-10_22-05-16.txt` (le due prove Eight Horses fermate: `…21-38-20`, `…21-45-49`).
 
 ### T79 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati; partite b e Ascendancy fermate dall'utente; da correggere: scout morti e rifatti, 26% del morto fuori ingaggio → parte S di T80)
 
