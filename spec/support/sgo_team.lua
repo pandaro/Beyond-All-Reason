@@ -663,6 +663,9 @@ local function newAI(world)
 		ArmyMetal = function()
 			return 0, 0
 		end,
+		RaiderMetal = function()
+			return 0, 0
+		end,
 		PurposeOfUnit = function()
 			return nil
 		end,
@@ -675,6 +678,9 @@ local function newAI(world)
 			return math.huge
 		end,
 		RaidReady = function()
+			return 0
+		end,
+		RaidWant = function()
 			return 0
 		end,
 		AddNano = function() end,

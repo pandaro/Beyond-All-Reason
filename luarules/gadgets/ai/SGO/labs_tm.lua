@@ -116,6 +116,17 @@ function LabsTM:ArmyMetal(defId)
 	return self.ARMY_METAL[defId] or 0, self.armyMetal
 end
 
+--the metal of the raiders of the army of the team (ArmyGM), alive or in a lab, and of all the army
+function LabsTM:RaiderMetal()
+	local DEFS, metal = self.ai.armygm.DEFS, 0 ---@type table, number
+	for defId, part in pairs(self.ARMY_METAL) do
+		if DEFS[defId].raider then
+			metal = metal + part
+		end
+	end
+	return metal, self.armyMetal
+end
+
 --the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
 --scout), else of LotsGM; nil if none
 function LabsTM:PurposeOfUnit(unitID)

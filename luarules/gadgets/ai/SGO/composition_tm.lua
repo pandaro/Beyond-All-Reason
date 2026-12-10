@@ -24,6 +24,10 @@ local CONSIDERATIONS = {
 		{ input = "cost", curve = "inverse", from = 5, to = 11, floor = 0.2 },
 		{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 		{ input = "returns", curve = "inverse", from = 0.1, to = 0.4, floor = 0.1 },
+		--the raiders while the team lacks them (T78): lack, for a raider, and 1 - lack for the others; lack is the part of
+		--the share of raiders that MilitaryTM wants (RaidWant) that the army has not: 1 with none, 0 with enough or with
+		--no demand of raids. Twice the score of the others with no raider and the demand, half with enough of them
+		{ input = "raid", curve = "linear", from = 0, to = 1, floor = 0.5 },
 	},
 	scout = {
 		{ input = "speed", curve = "linear", from = 0, to = 1, floor = 0.3 },
@@ -88,6 +92,7 @@ function CompositionTM:Init()
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
 	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
+	self.raidLackPart = 0 ---@type number the part of the raiders wanted that the army has not, at the last choice
 	self:EchoDebug("CompositionTM STOP")
 end
 
@@ -256,6 +261,16 @@ function CompositionTM:look(labX, labZ, air)
 	for mtype in pairs(self.REACH) do
 		self.REACH[mtype] = nil
 	end
+	self:raidLack()
+end
+
+--the part of the raiders wanted (MilitaryTM:RaidWant, a share of the metal of the army) that the army has not: 1 with
+--no raider, 0 with enough of them or with no demand of raids
+function CompositionTM:raidLack()
+	local want = self.ai.militarytm:RaidWant()
+	local metal, total = self.ai.labstm:RaiderMetal()
+	local share = total > 0 and metal / total or 0
+	self.raidLackPart = want > 0 and math.max(0, want - share) / want or 0
 end
 
 function CompositionTM:addTarget(x, z)
@@ -352,6 +367,10 @@ end
 function INPUTS.returns(self, UNIT) --the part of the metal of the army that is of the unit; 0 without an army
 	local metal, total = self.ai.labstm:ArmyMetal(UNIT.defId)
 	return total > 0 and metal / total or 0
+end
+
+function INPUTS.raid(self, UNIT) --the lack of raiders, for a raider; what is not lacking, for the others
+	return UNIT.raider and self.raidLackPart or 1 - self.raidLackPart
 end
 
 function INPUTS.towerDps(self, UNIT)
