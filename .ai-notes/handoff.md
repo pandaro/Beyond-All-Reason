@@ -56,7 +56,7 @@
 
 ## Risultati
 
-### T75 (agente locale, 10 dicembre 2026)
+### T75 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `mayOrder`, `Estimate` in `military_engage.lua`; stima ≥ 99 = «niente di noto ci colpisce», cioè colpi da nemici non visti; scelte delle parti 0–5 accettate)
 
 Modello: **Opus 5.5**.
 
