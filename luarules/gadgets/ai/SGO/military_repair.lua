@@ -53,13 +53,16 @@ end
 
 -- the wounded
 
---a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown):
---under RETREAT_HEALTH it goes to be repaired if a nano turret of ours is within REPAIR_REACH, or its squad retreats
-function MilitaryTM:Damaged(behaviour, attacker)
+--a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown;
+--the damage): the squad counts it (military_engage.lua) and is in contact; under RETREAT_HEALTH the unit goes to be
+--repaired if a nano turret of ours is within REPAIR_REACH, or its squad retreats
+function MilitaryTM:Damaged(behaviour, attacker, damage)
 	self:hitBy(behaviour, attacker)
 	local SQUAD = behaviour.squad
 	if SQUAD then
-		self:Contact(SQUAD, spGetGameFrame())
+		local frame = spGetGameFrame()
+		self:Hurt(SQUAD, damage or 0, frame)
+		self:Contact(SQUAD, frame)
 	end
 	if behaviour.wounded or not (SQUAD or behaviour.support) or not self:hurt(behaviour) then
 		return

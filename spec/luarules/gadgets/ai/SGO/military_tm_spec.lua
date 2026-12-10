@@ -909,8 +909,41 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			list[12]:OwnerDead()
 			turn(150)
 			local pattern = "^%[SGO bb%] %d+ 1 engage squad=1 mtype=bot mission=attack start=%d+ end=%d+ ours=%d+"
-				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat$"
+				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat"
+				.. " unseen=0$"
 			assert.equal(1, #lines(pattern))
+		end)
+
+		it("measures an attacker not seen from the damage taken, when nothing known hurts the squad", function()
+			local function damageOf(amount) -- as the framework gives it (ShardSpringDamage)
+				return {
+					Damage = function()
+						return amount
+					end,
+				}
+			end
+			world.env.DebugGM.BLACKBOX = true
+			local KNOWN = world.blobs.G[1].KNOWN -- the target shoots nothing
+			KNOWN.DPS.G, KNOWN.DPS.W = 0, 0
+			world.frame = 1000
+			list[1]:OwnerDamaged(nil, damageOf(600)) -- 600 in 150 frames: 120 a second, the squad 1080 on its like
+			assert.equal(world.frame, SQUAD.engaged)
+			assert.is_true(math.abs(SQUAD.ENGAGEMENT.estimate - (1080 / 120) ^ 2) < 1e-6)
+			assert.is_true(SQUAD.ENGAGEMENT.unseen)
+			turn(160) -- the next window: the one before had 600, counted as HURT_FRAMES
+			assert.is_true(math.abs(militarytm.FIGHT.estimate - (1080 / 120) ^ 2) < 1e-6)
+			list[1]:OwnerDamaged(nil, damageOf(300)) -- 900 in 150 + 0 frames: 180 a second
+			list[1]:OwnerDamaged(nil, {
+				paralyzer = true,
+				Damage = function() -- not a damage to health
+					return 1000
+				end,
+			})
+			assert.is_true(math.abs(militarytm:EstimateEngaged(SQUAD, world.frame) - (1080 / 180) ^ 2) < 1e-6)
+			world.frame = world.frame + 300 -- no damage in the last two windows: as before, huge
+			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, world.frame))
+			militarytm:disengage(SQUAD, "quiet", world.frame)
+			assert.equal(1, #lines(" how=quiet unseen=1$"))
 		end)
 
 		it("ends quiet without contact for QUIET_FRAMES, and goes on to its goal", function()

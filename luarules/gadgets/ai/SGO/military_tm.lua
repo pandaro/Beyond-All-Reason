@@ -217,7 +217,12 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			units = 0,
 			lost = 0,
 			killed = 0,
+			unseen = false, --an attacker not seen was measured in it
 		},
+		--the damage it took: in the window from hurtStart, and in the one before (military_engage.lua)
+		hurtStart = 0,
+		hurtNow = 0,
+		hurtLast = 0,
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
 		joining = false, --the squad of the same attack that it joins once near (military_squads.lua)
 		--on the way (military_route.lua): the last look at its road, on a road that avoids, the frame it waits since

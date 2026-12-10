@@ -9,7 +9,9 @@
 --army over BANZAI_ARMY times the one of an enemy team ("banzai"). On the way, it retreats only if the estimate at its
 --target is under EXIT. Where to (RetreatPoint): a turret of ours out of reach of the enemies of the fight, else back
 --along its road until the estimate is ENTER, else a squad of ours near (it joins it), else the rally point. The
---attack needs the force with which the estimate is ENTER (NeedAt). A mission says how its squads engage (ENGAGE)
+--attack needs the force with which the estimate is ENTER (NeedAt). A mission says how its squads engage (ENGAGE).
+--Engaged, a squad that nothing known hurts but takes damage has an attacker not seen: the force of the enemy is
+--measured from the damage it took in the last HURT_FRAMES (EstimateEngaged), instead of huge
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a squad is no longer engaged
@@ -24,6 +26,7 @@ local COURAGE_LEAST = 0.5 --@tune 0.4 1
 local COURAGE_CROWD = 40 --@tune 20 80
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
+local HURT_FRAMES = 150 --@tune 60 300 frames of the windows of the damage taken that measure an attacker not seen
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
@@ -66,6 +69,8 @@ function MilitaryTM:newFight()
 		enemyHp = 0,
 		courage = 1,
 		estimate = 1,
+		selfDps = 0, --of the squad on units like its own
+		unseen = false, --the enemy measured from the damage taken (EstimateEngaged)
 		turrets = 0, --how many turrets of ours are in it
 		blobs = 0, --how many blobs of the enemy
 	}
@@ -176,6 +181,7 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET)
 	local force = SQUAD.force > 0 and SQUAD.force or 1
 	--the squad on itself, by its metal: what a dot of the radar is worth
 	local selfDps, squadHp = dpsOn(FIGHT.SQUAD_DPS, FIGHT.SQUAD_HP)
+	FIGHT.selfDps, FIGHT.unseen = selfDps, false
 	self:addEnemies(FIGHT, x, z, TARGET, selfDps / force, squadHp / force, layer)
 	self:addTurrets(FIGHT, x, z)
 	local OUR_DPS, OUR_HP = FIGHT.OUR_DPS, FIGHT.OUR_HP
@@ -303,6 +309,47 @@ function MilitaryTM:seenNear(x, z, frame)
 	end
 end
 
+-- the attacker not seen
+
+--the damage taken by the squad, in windows of HURT_FRAMES: the one now (from hurtStart) and the one before
+function MilitaryTM:hurtWindow(SQUAD, frame)
+	local elapsed = frame - SQUAD.hurtStart
+	if elapsed >= HURT_FRAMES then
+		SQUAD.hurtLast = elapsed < 2 * HURT_FRAMES and SQUAD.hurtNow or 0
+		SQUAD.hurtNow, SQUAD.hurtStart = 0, frame
+	end
+end
+
+function MilitaryTM:Hurt(SQUAD, damage, frame) --a unit of the squad took damage
+	self:hurtWindow(SQUAD, frame)
+	SQUAD.hurtNow = SQUAD.hurtNow + damage
+end
+
+--the damage a second that the squad took in this window and the one before
+function MilitaryTM:HurtDps(SQUAD, frame)
+	self:hurtWindow(SQUAD, frame)
+	return (SQUAD.hurtLast + SQUAD.hurtNow) * 30 / (frame - SQUAD.hurtStart + HURT_FRAMES)
+end
+
+--the fight of an engaged squad at its middle (Estimate). If nothing known hurts it but it takes damage, the attacker
+--is not seen: its damage a second is the one the squad took (HurtDps), its health the one of the squad for that damage
+--(as good as the squad), and the estimate the square law of the two, the courage too
+function MilitaryTM:EstimateEngaged(SQUAD, frame)
+	local estimate = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD))
+	local FIGHT = self.FIGHT or self:newFight()
+	if estimate < math.huge or FIGHT.selfDps <= 0 then
+		return estimate
+	end
+	local hurt = self:HurtDps(SQUAD, frame)
+	if hurt <= 0 then
+		return estimate
+	end
+	FIGHT.unseen, FIGHT.ourDps, FIGHT.ourHp = true, FIGHT.selfDps, FIGHT.squadHp
+	FIGHT.enemyDps, FIGHT.enemyHp = hurt, hurt * FIGHT.squadHp / FIGHT.selfDps
+	FIGHT.estimate = Toolbox.Lanchester(FIGHT.ourDps, FIGHT.ourHp, hurt * FIGHT.courage, FIGHT.enemyHp)
+	return FIGHT.estimate
+end
+
 -- the turn of an engaged squad
 
 --its back is to the wall: at its anchor (a defense), in the zone of the base, or under our turrets
@@ -344,7 +391,7 @@ end
 
 --the turn of an engaged squad: the fight is estimated; under EXIT after MIN_ENGAGE, it retreats if it may (true)
 function MilitaryTM:turnEngaged(SQUAD, frame)
-	local estimate = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD))
+	local estimate = self:EstimateEngaged(SQUAD, frame)
 	self:noteEngagement(SQUAD, estimate)
 	if frame - SQUAD.engaged < MIN_ENGAGE or estimate >= EXIT or not self:mayRetreat(SQUAD) then
 		return false
@@ -516,23 +563,25 @@ end
 
 function MilitaryTM:startEngagement(SQUAD, frame) --what the fight was at its start
 	local RECORD = SQUAD.ENGAGEMENT
-	local estimate = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD))
+	local estimate = self:EstimateEngaged(SQUAD, frame)
 	local FIGHT = self.FIGHT or self:newFight()
 	RECORD.frame, RECORD.estimate, RECORD.courage, RECORD.least = frame, estimate, FIGHT.courage, estimate
+	RECORD.unseen = FIGHT.unseen
 	RECORD.ours, RECORD.enemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
 	RECORD.units, RECORD.lost, RECORD.killed = #SQUAD.MEMBERS, 0, 0
 	self.ENGAGED.started = self.ENGAGED.started + 1
 end
 
-function MilitaryTM:noteEngagement(SQUAD, estimate) --the lowest estimate of it
+function MilitaryTM:noteEngagement(SQUAD, estimate) --the lowest estimate of it, and an attacker not seen in it
 	local RECORD = SQUAD.ENGAGEMENT
 	RECORD.least = math.min(RECORD.least, estimate)
+	RECORD.unseen = RECORD.unseen or (self.FIGHT ~= nil and self.FIGHT.unseen)
 end
 
 --how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over: its target is gone; timeout,
 --urgent, repair). The black box has its line engage: the squad, its start and end, the forces then (damage a second
 --times health, in thousands), the estimate then and the lowest, the courage, the units then and now, the metal lost
---and killed near it meanwhile, how it ended
+--and killed near it meanwhile, how it ended, and whether an attacker not seen was measured in it (unseen)
 function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local ENGAGED = self.ENGAGED
 	ENGAGED[how] = (ENGAGED[how] or 0) + 1
@@ -542,7 +591,7 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local RECORD = SQUAD.ENGAGEMENT
 	local text = string.format(
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
-			.. " units=%d left=%d lost=%d killed=%d how=%s",
+			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d",
 		SQUAD.id,
 		SQUAD.mtype,
 		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.TRIP.mission,
@@ -557,7 +606,8 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		#SQUAD.MEMBERS,
 		RECORD.lost,
 		RECORD.killed,
-		how
+		how,
+		RECORD.unseen and 1 or 0
 	)
 	DebugGM.BB(frame, self.teamId, "engage", text)
 end
