@@ -108,6 +108,26 @@ Modello: **Opus 5.5**.
 - Un ordine `sweep` aperto (mine viste) prende lo **scout di terra più economico** libero (non radar, non in attacco, non in un altro sweep) che raggiunge il punto: lascia il viaggio e fa 4 MOVE a zigzag attraverso la zona (da `SWEEP_RADIUS` 300 prima del punto a 300 oltre, mezzo raggio di lato), timeout sulla strada. Pericoli e colpi non lo fermano (è lì per perdersi). Fine all'ultimo punto o al timeout; stesso punto non prima di `SWEEP_AGAIN` 3600. Riga `sweep` (unità, metallo, frame, come).
 - Spec: 1 nuovo. `lx test` 4348 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 7, scatola nera e partita** — `39f4916a57` («SGO black box: the line air every minute, the killer in the line kill, and the line aakill»), `b05168bc9f` (`blackbox.py`: sezione «Aria» per partita).
+- Righe nuove: `air` ogni minuto (aerei per tipo, scout aerei e radar, aria e antiaerea nemiche, AirGo, AAWant, nostra antiaerea mobile e torri, intercetti, bombardamenti); `kill` con `killer=`; `aakill` (aereo nemico ucciso da nostra antiaerea di terra, `static=`); `airstop`, `radar`, `sweep` dalle parti 5, 2b, 6.
+- **Una sola partita** (richiesta dell'utente durante il lavoro): ATG a (`s_atg_8v8.txt`), 8 SGO contro 8 BARb easy, `BLACKBOX` acceso solo in locale. Infolog `~/.spring/infologs/sgo/T81_s_atg_8v8_2026-12-10_23-53-01.txt`. Nessun errore Lua; `MilitaryTM` 0,313 ms a chiamata (max 47,6).
+
+| ATG a | T80 | T81 |
+|---|---|---|
+| esito | persa al minuto 23,3 | persa al minuto 23,7 |
+| ucciso/perso 10 · 20 · fine | 6,1 k/9,5 k · 33,7 k/117 k · 40,9 k/166 k | 5,5 k/6,9 k · 23,7 k/78 k · 37,6 k/185 k |
+| reddito SGO 20 (nemici) | 8,8 (23,1) | 19,5 (17,7) |
+| nostri aerei morti (metallo) | 121 (5,2 k) | 40 (2,2 k): bombardieri 25, caccia 15 |
+| aerei al massimo (somma dei team) | — | caccia 15, bombardieri 4, scout aerei 3, radar 0 |
+| aerei nemici uccisi (metallo) | 38 (2,2 k) | 21 (1,6 k), 20 dalla nostra antiaerea mobile |
+| antiaerea nostra al massimo | — | mobile 5,4 k metallo (1,4 k un team), torri 3 |
+| bombardamenti (bersaglio ucciso) | — | 6 (0), tutte le squadre morte; eco uccisa 150 |
+| intercetti, sweep, aerei radar | — | 0, 0, 0 |
+| AirGo minimo | — | 0,00 (antiaerea nemica fino a 3,8 k) |
+
+- Lettura: i caccia non muoiono più con la terra (15 contro 115) e l'antiaerea mobile prodotta su domanda abbatte quasi tutta l'aria nemica uccisa; lo stop dell'aria scatta presto (antiaerea nemica 0,7–0,9 k contro i nostri 0–500).
+- I bombardieri invece muoiono tutti senza uccidere il bersaglio (6 su 6): la strada evita l'antiaerea vista ma il bersaglio è dentro la base nemica; da rivedere (rischio al bersaglio, scorta mai partita: nessun intercetto, i caccia restano in pattuglia). La partita resta persa come in T80, con meno perdite a metà partita.
+
 ### T80 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: scout dimezzati; raid che escono per strada, ritirata verso il rally lontano → parte R di T81)
 
 Modello: **Opus 5.5**.
