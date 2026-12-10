@@ -1,5 +1,20 @@
 local game = {}
---game_engine
+
+local function EmptyResource()
+	return {
+		currentLevel = 0,
+		storage = 0,
+		pull = 0,
+		income = 0,
+		expense = 0,
+		share = 0,
+		sent = 0,
+		received = 0,
+	}
+end
+
+game.resources = { metal = EmptyResource(), energy = EmptyResource() }
+game.resourceList = { game.resources.metal, game.resources.energy }
 
 -- prints 'message' to ingame chat console
 function game:SendToConsole(...)
@@ -61,33 +76,15 @@ function game:AddMarker(position, label) -- adds a marker
 end
 
 function game:GetResource(idx) --  returns a Resource object
-	return Shard:shardify_resource({
-		currentLevel = 0,
-		storage = 0,
-		pull = 0,
-		income = 0,
-		expense = 0,
-		share = 0,
-		sent = 0,
-		received = 0,
-	})
+	return self.resourceList[idx]
 end
 
 function game:GetResourceCount() -- return the number of resources
-	return 0
+	return 2
 end
 
 function game:GetResourceByName(name) -- returns a Resource object, takes the name of the resource
-	return Shard:shardify_resource({
-		currentLevel = 0,
-		storage = 0,
-		pull = 0,
-		income = 0,
-		expense = 0,
-		share = 0,
-		sent = 0,
-		received = 0,
-	})
+	return self.resources[name]
 end
 
 ---@param teamID integer?
@@ -101,7 +98,7 @@ function game:GetUnitByID(unit_id) -- returns a Shard unit when given an engine 
 end
 
 function game:GetResources() -- returns a table of Resource objects, takes the name of the resource
-	return {}
+	return self.resourceList
 end
 
 return game

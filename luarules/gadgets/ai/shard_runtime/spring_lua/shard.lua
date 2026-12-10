@@ -1,24 +1,9 @@
 local Shard = {}
 
 Shard.resourceIds = { "metal", "energy" }
-Shard.resourceKeyAliases = {
-	currentLevel = "reserves",
-	storage = "capacity",
-	expense = "usage",
-}
 Shard.unitsByID = {}
 Shard.unittypesByID = {}
 Shard.featuresByID = {}
-Shard.shardResource = {}
-
-function Shard:shardify_resource(luaResource)
-	for key, value in pairs(luaResource) do
-		local newKey = self.resourceKeyAliases[key] or key
-		Shard.shardResource[newKey] = value
-	end
-	return Shard.shardResource
-end
-
 -- A unit that died stays a while, marked destroyed, as the loader keeps it; once the engine gives its ID to a new
 -- unit, the new one takes its place. The ID of a dying unit stays valid, and events still name it (as an attacker):
 -- it keeps the marked one. An ID that is neither cached nor valid has no unit.

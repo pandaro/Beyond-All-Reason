@@ -1,7 +1,12 @@
 ---@class ShardGame
 ---@field ai table the object whose game this is, set by its Init
 ---@field warnedNoOutbox boolean?
+---@field resources table<string, table> the table of each resource, refilled at each call
+---@field resourceList table[] metal and energy, for GetResources
 local game = {}
+
+game.resources = { metal = {}, energy = {} }
+game.resourceList = { game.resources.metal, game.resources.energy }
 
 -- prints 'message' to ingame chat console
 function game:SendToConsole(...)
@@ -122,39 +127,36 @@ function game:DrawDisplay(onOff)
 	end
 end
 
-function game:GetResource(idx) --  returns a Resource object
-	local currentLevel, storage, pull, income, expense, share, sent, received =
-		Spring.GetTeamResources(self.ai.id, Shard.resourceIds[idx])
-	return Shard:shardify_resource({
-		currentLevel = currentLevel,
-		storage = storage,
-		pull = pull,
-		income = income,
-		expense = expense,
-		share = share,
-		sent = sent,
-		received = received,
-	})
+--- The resources of this AI's team: the field names are the engine's (Spring.GetTeamResources)
+--
+-- The table of a resource is filled again and handed back at the next call for that resource: copy a number to
+-- keep it. Nil for an unknown name and for an object without a team (ally, global).
+---@param name string "metal" or "energy"
+---@return table?
+function game:GetResourceByName(name)
+	local teamID = self.ai.id
+	local resource = self.resources[name]
+	if resource == nil and type(name) == "string" then
+		name = string.lower(name)
+		resource = self.resources[name]
+	end
+	if teamID == nil or resource == nil then
+		return nil
+	end
+	resource.currentLevel, resource.storage, resource.pull, resource.income, resource.expense, resource.share, resource.sent, resource.received =
+		Spring.GetTeamResources(teamID, name --[[@as ResourceName]])
+	return resource
+end
+
+--- The resource at idx of Shard.resourceIds (1 metal, 2 energy), as GetResourceByName
+---@param idx integer
+---@return table?
+function game:GetResource(idx)
+	return self:GetResourceByName(Shard.resourceIds[idx])
 end
 
 function game:GetResourceCount() -- return the number of resources
 	return 2
-end
-
-function game:GetResourceByName(name) -- returns a Resource object, takes the name of the resource
-	name = string.lower(name)
-	local currentLevel, storage, pull, income, expense, share, sent, received =
-		Spring.GetTeamResources(self.ai.id, name --[[@as ResourceName]])
-	return Shard:shardify_resource({
-		currentLevel = currentLevel,
-		storage = storage,
-		pull = pull,
-		income = income,
-		expense = expense,
-		share = share,
-		sent = sent,
-		received = received,
-	})
 end
 
 --- The last sample of the engine's statistics history of a team, with its totals since the start of the game.
@@ -269,8 +271,14 @@ function game:Pause() -- pauses the game
 	Spring.SendCommands("pause")
 end
 
-function game:GetResources() -- returns a table of Resource objects, takes the name of the resource
-	return { self:GetResource(1), self:GetResource(2) }
+--- Metal and energy, as GetResourceByName; the list is the same table at every call
+---@return table[]?
+function game:GetResources()
+	if self:GetResourceByName("metal") == nil then
+		return nil
+	end
+	self:GetResourceByName("energy")
+	return self.resourceList
 end
 
 return game
