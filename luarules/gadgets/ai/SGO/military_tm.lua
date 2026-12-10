@@ -130,6 +130,8 @@ function MilitaryTM:Init()
 	self.NANOS = {} ---@type table[] the NanosB of our nano turrets, built
 	self.ANCHORS = {} ---@type table[] of the defense at this frame: x, z, threat, kind ("base", "held"); reused
 	self.anchorCount, self.anchorsFrame = 0, -1 ---@type integer, integer
+	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
+	self:initAnchors()
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
 	self.airHitFrame = nil ---@type integer? the first hit of a plane on a unit of a squad of attack
@@ -177,6 +179,7 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		gone = false, --empty, or joined to another squad
 		rallyX = RALLY and RALLY.x or 0,
 		rallyZ = RALLY and RALLY.z or 0,
+		formAnchor = false, --it forms at an anchor, not at the rally point of the lab (military_anchors.lua)
 		centreX = 0,
 		centreZ = 0,
 		MISSION = false, --of an active squad, until it is over
@@ -281,6 +284,7 @@ function MilitaryTM:forming(mtype, UNIT) --the squad that forms at the rally poi
 	if not SQUAD then
 		SQUAD = self:newSquad(mtype, UNIT)
 		self.FORMING[mtype] = SQUAD
+		self:formingRally(SQUAD)
 	end
 	return SQUAD
 end
@@ -340,7 +344,7 @@ function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 		RALLY.x, RALLY.z = x, z
 		self.RALLY[mtype] = RALLY
 		local SQUAD = self.FORMING[mtype]
-		if SQUAD then
+		if SQUAD and not SQUAD.formAnchor then
 			SQUAD.rallyX, SQUAD.rallyZ = x, z
 		end
 	end
@@ -650,6 +654,9 @@ function MilitaryTM:Update()
 			DebugGM.BB(frame, self.teamId, "military", self:summaryText())
 		end
 	end
+	if DebugGM.BLACKBOX then
+		self:AnchorLines(frame)
+	end
 end
 
 function MilitaryTM:pick(SQUAD) --the squad picks a mission of TacticTM; a squad joined to another lets its intent go
@@ -721,15 +728,19 @@ function MilitaryTM:afterMission(SQUAD) --its mission is over: another from wher
 	end
 end
 
-function MilitaryTM:goBack(SQUAD) --MOVE to the rally point of its network
-	local RALLY = self.RALLY[SQUAD.mtype]
-	if RALLY then
+--MOVE to where the squad of its network forms (an anchor, military_anchors.lua), else to the rally point of its network
+function MilitaryTM:goBack(SQUAD)
+	local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
+	if FORMING and FORMING ~= SQUAD then
+		SQUAD.rallyX, SQUAD.rallyZ = FORMING.rallyX, FORMING.rallyZ
+	elseif RALLY then
 		SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
 	end
 	self:back(SQUAD, SQUAD.rallyX, SQUAD.rallyZ, "rally", nil)
 end
 
---back at the rally point (or its order dropped): it joins the squad that forms there, or forms itself
+--back where the squads form (or its order dropped): it joins the squad that forms, or forms itself, at the anchor that
+--lacks the most garrison (it goes there) or where it is
 function MilitaryTM:toForming(SQUAD)
 	local FORMING = self.FORMING[SQUAD.mtype]
 	if FORMING and FORMING ~= SQUAD then
@@ -738,6 +749,11 @@ function MilitaryTM:toForming(SQUAD)
 	end
 	SQUAD.state = "forming"
 	self.FORMING[SQUAD.mtype] = SQUAD
+	self:formingRally(SQUAD)
+	local far = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED
+	if SQUAD.formAnchor and far and self:mayOrder(SQUAD) then
+		self:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ, math.huge)
+	end
 end
 
 --the threat on the base is over URGENT_THREAT and no squad defends a point: the closest active squad to the middle of
@@ -1077,4 +1093,5 @@ shard_include("military_squads")
 shard_include("military_repair")
 shard_include("military_attack")
 shard_include("military_defense")
+shard_include("military_anchors")
 shard_include("military_scout")

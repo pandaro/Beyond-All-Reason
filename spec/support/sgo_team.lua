@@ -391,6 +391,13 @@ local function newSpring(world)
 			local unit = world.units[unitID]
 			return unit and world.ids[unit.name]
 		end,
+		-- nil for a unit that is not there, true while it dies (world.units[id].dying), else false
+		GetUnitIsDead = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				return unit.dying == true
+			end
+		end,
 		GetUnitTeam = function(unitID)
 			local unit = world.units[unitID]
 			return unit and unit.team
@@ -572,6 +579,8 @@ local function newAI(world)
 	ai.enemyam = {
 		LIST = world.enemies,
 		STATICS = world.statics,
+		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
+		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
 		UnknownMetal = function()
 			return 50
@@ -713,6 +722,7 @@ function SgoTeam.new(spots)
 	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
 	world.unreachable, world.badSites, world.paths, world.costPaths = {}, {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
+	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
 	world.weak = {} ---@type table[]

@@ -229,7 +229,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	end)
 
 	describe("the squads", function()
-		it("form at the rally point, one for every network of movement, and none for the scouts", function()
+		it("form at the rally point without an anchor, one for every network, none for the scouts", function()
+			noAnchors()
 			world.ai.statictm.leastGround = 1000 -- no squad takes a mission: they stay forming
 			army(2)
 			local tank = unit("armtank")
@@ -1070,10 +1071,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_false(squadOf(list[1]).GOAL.hold)
 		end)
 
-		it("does not defend under DEFEND_THREAT, or what is not ours, or what it does not reach", function()
+		it("does not defend under its threshold, or what is not ours, or what it does not reach", function()
 			noAnchors()
-			local list = army(12)
-			point(500, 600, 100)
+			local list = army(12) -- 648: the threshold is 64.8
+			point(500, 600, 60)
 			point(300, 600, 300, "enemy")
 			point(100, 600, 300)
 			world.unreachable["100 600"] = true
@@ -1107,7 +1108,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			assert.same({ "defense", false }, { SQUAD.MISSION.name, SQUAD.GOAL.hold })
 			assert.equal(12, fightsTo(500, 600))
-			POINT.threat = 100
+			POINT.threat = 60 -- under 64.8, the threshold of an army of 648
 			turn()
 			assert.equal(1, militarytm.ENDED.over)
 			assert.equal("retreating", SQUAD.state) -- nothing else to do: back to the rally point
@@ -1131,8 +1132,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	end)
 
 	describe("the anchors", function()
-		-- a point of ours held by a tower of ours at 900, 100, with its threat
+		-- a point of ours held by a tower of ours at 900, 100, with its threat (under the threshold of the defense: an
+		-- anchor, not a point to defend)
 		local function heldPoint(threat)
+			world.ai.enemyam.leastArmed = 100
 			world.ai.builderstm:setFaction(world.env.FactionLists.arm, "arm")
 			world.points[1] = {
 				kind = "group",
@@ -1146,8 +1149,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn(31) -- the points are looked at again
 		end
 
-		it("are taken by the one with the most threat first, each up to its need; the rest forms", function()
-			heldPoint(30)
+		it("are taken by the one that lacks the most first, each up to its need; the rest forms", function()
+			heldPoint(50) -- it lacks 50, the base 40
 			local list = army(3)
 			assert.same({ true, 900, 100, "held" }, {
 				squadOf(list[1]).GOAL.hold,
@@ -1171,7 +1174,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("end the garrison of an anchor that is no longer one: it picks again", function()
-			heldPoint(30)
+			heldPoint(50)
 			local list = army(1)
 			assert.equal(900, squadOf(list[1]).GOAL.x)
 			world.ai.statictm.TOWERS[500] = nil
@@ -1235,6 +1238,146 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
+	describe("the anchors of the holes, the zones and the radial ones", function()
+		-- one zone of ours for the whole map, the zone of the base: our things are in our zones
+		local function oneZone()
+			SgoTeam.zones(world, { { x = 384, z = 384 } }, {}, function()
+				return 1
+			end)
+			world.ai.zonesgm.BaseZone = function()
+				return 1, 1
+			end
+			militarytm.anchorsFrame, militarytm.extraFrame, militarytm.baseX = -1, -1, nil
+			militarytm.extraRoom = function(_, _) -- an army that fills them all
+				return math.huge
+			end
+		end
+
+		local function anchorsOf(kind)
+			local found = {}
+			for k = 1, militarytm:Anchors() do
+				local ANCHOR = militarytm.ANCHORS[k]
+				if ANCHOR.kind == kind then
+					found[#found + 1] = ANCHOR
+				end
+			end
+			return found
+		end
+
+		it(
+			"are the busiest cell of a path to our things with no cover of our towers, from 0.3 of the traffic",
+			function()
+				oneZone()
+				-- the path from an entry at 1, 3 to our thing at 4, 1
+				world.breaches[cell(4, 1)] = { cell(1, 3), cell(3, 3), cell(4, 2), cell(4, 1) }
+				world.traffic[cell(4, 2)], world.traffic[cell(3, 3)] = 0.6, 0.2
+				local HOLES = anchorsOf("breach")
+				assert.equal(1, #HOLES)
+				local POS = world.grid.CELLS[cell(4, 2)].POS
+				assert.same({ POS.x, POS.z }, { HOLES[1].x, HOLES[1].z })
+				world.cover[cell(4, 2)] = 100 -- a tower of ours covers it: no hole, the next is under 0.3
+				militarytm.anchorsFrame, militarytm.extraFrame = -1, -1
+				assert.equal(0, #anchorsOf("breach"))
+			end
+		)
+
+		it("are radial toward the enemy while no hole has traffic, and only then", function()
+			oneZone()
+			world.ai.strategyam = {
+				Facing = function()
+					return SgoTeam.ENEMY_TEAM, 384 + 2000, 384
+				end,
+			}
+			local RADIAL = anchorsOf("radial")
+			assert.is_true(#RADIAL >= 1)
+			assert.is_true(RADIAL[1].x > BASE_X) -- toward the enemy
+			world.breaches[cell(4, 1)] = { cell(1, 3), cell(4, 2), cell(4, 1) }
+			world.traffic[cell(4, 2)] = 1
+			militarytm.anchorsFrame, militarytm.extraFrame = -1, -1
+			assert.same({ 0, 1 }, { #anchorsOf("radial"), #anchorsOf("breach") })
+		end)
+
+		it("are at the busiest choke of a zone of ours to a zone not ours, else at its widest point", function()
+			SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 900, z = 600 }, { x = 900, z = 100 } }, {
+				{ x = 700, z = 600, a = 1, b = 2 },
+				{ x = 900, z = 350, a = 2, b = 3 },
+			}, function(x, z)
+				return x < 600 and 1 or z > 350 and 2 or 3
+			end)
+			world.ai.zonesgm.BaseZone = function()
+				return 1, 1
+			end
+			world.ai.tactictm.OurZones = function()
+				return { [1] = true, [2] = true }, { 1, 2 }
+			end
+			militarytm.anchorsFrame, militarytm.extraFrame = -1, -1
+			militarytm.extraRoom = function(_, _)
+				return math.huge
+			end
+			local ZONES = anchorsOf("zone")
+			assert.same({ 1, 900, 600 }, { #ZONES, ZONES[1] and ZONES[1].x, ZONES[1] and ZONES[1].z })
+			world.traffic[world.grid:RawPosToIndex(900, 350)] = 0.5 -- the choke to zone 3, not ours
+			militarytm.anchorsFrame, militarytm.extraFrame = -1, -1
+			ZONES = anchorsOf("zone")
+			assert.same({ 900, 350 }, { ZONES[1].x, ZONES[1].z })
+		end)
+
+		it("make the squads form at the anchor that lacks the most garrison, not at the rally point", function()
+			world.ai.statictm.leastGround = 1000 -- the base lacks it all
+			local list = army(1)
+			local SQUAD = militarytm.FORMING.bot
+			assert.same({ true, BASE_X, BASE_Z }, { SQUAD.formAnchor, SQUAD.rallyX, SQUAD.rallyZ })
+			list[2] = unit("armpw") -- from the lab: to the anchor
+			assert.equal(CMD.MOVE, world.orders[#world.orders].commands[1])
+			assert.same(
+				{ BASE_X, BASE_Z },
+				{ world.orders[#world.orders].params[1][1], world.orders[#world.orders].params[1][3] }
+			)
+		end)
+	end)
+
+	describe("the threshold of the defense", function()
+		it("is the threat of the smallest armed enemy seen, at least DEFEND_SHARE of our army", function()
+			noAnchors()
+			noSplit()
+			local list = army(12) -- 648: the threshold is at least 64.8
+			point(500, 600, 60)
+			turn()
+			assert.equal(0, fightsTo(500, 600)) -- under 64.8
+			world.ai.enemyam.leastArmed = 100
+			point(300, 600, 90)
+			turn()
+			assert.equal(0, fightsTo(300, 600)) -- under the smallest enemy
+			world.ai.enemyam.leastArmed = 50
+			turn()
+			assert.equal(12, fightsTo(300, 600))
+			assert.equal("defense", squadOf(list[1]).MISSION.name)
+		end)
+	end)
+
+	describe("the least force of a garrison", function()
+		it("estimates EXIT against the mean blob seen in our zones, and limits the new anchors to the army", function()
+			SgoTeam.zones(world, { { x = 384, z = 384 } }, {}, function()
+				return 1
+			end)
+			world.ai.zonesgm.BaseZone = function()
+				return 1, 1
+			end
+			militarytm.anchorsFrame, militarytm.extraFrame = -1, -1
+			assert.equal(0, militarytm:MinForce()) -- no blob seen yet
+			world.blobs.G[1] = newBlob(1, 500, 500, 100)
+			world.blobs.G[2] = newBlob(2, 600, 500, 300)
+			militarytm.extraFrame = -1
+			militarytm:Anchors()
+			assert.near(200 * math.sqrt(0.8), militarytm:MinForce(), 1e-6) -- no enemy counted: courage 1
+			assert.near(200 * math.sqrt(0.8), militarytm:anchorNeed({ threat = 0 }, 40), 1e-6)
+			assert.equal(0, militarytm:extraRoom(1)) -- no army: no anchor beyond the base
+			world.ai.statictm.leastGround = 10
+			army(12) -- 648: 3 of 178.9, the base and 2 more
+			assert.equal(2, militarytm:extraRoom(1))
+		end)
+	end)
+
 	describe("the urgent defense of the base", function()
 		before_each(function()
 			noAnchors()
@@ -1295,6 +1438,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it(
 			"as steps: MOVE to the whole squad, the next turn when STEP_SHARE of it is idle there, FIGHT from the last",
 			function()
+				noAnchors()
 				world.ai.statictm.leastGround = 1000
 				local list = army(12)
 				attack(list, "steps")
@@ -1478,7 +1622,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("without an active squad goes to the rally point once, and follows the first one that is active", function()
 			world.ai.statictm.leastGround = 1000
-			army(1)
+			unit("armpw", BASE_X, BASE_Z) -- at the anchor where it forms: no order
 			local radar = unit("armmark", 900, 600)
 			assert.equal(CMD.MOVE, world.orders[#world.orders].commands[1])
 			turn()

@@ -57,6 +57,7 @@ function EnemyAM:Init()
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
 	self.armyCount = 0 ---@type integer the same, in units
+	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
 	--the enemies of the army out of the los and the radar: unit ID -> their metal, and when they left
 	self.MEMORY_METAL, self.MEMORY_FRAME = {}, {} ---@type table<integer, number?>, table<integer, integer?>
 	self.rememberedMetal = 0 ---@type number at the last turn, with the halving
@@ -159,6 +160,8 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	else
 		if UNIT.mtype == "air" and UNIT.category ~= "object" then
 			self:airSeen("plane", UNIT.name)
+		elseif UNIT.category ~= "object" and (UNIT.maxRange or 0) > 0 and UNIT.metalCost > 0 then
+			self.leastArmed = math.min(self.leastArmed, UNIT.metalCost)
 		end
 		self.MOVED[unitID] = not UNIT.isImmobile or nil
 		self:put(unitID, "los", UNIT) --an object too, so that it is not taken for an unknown dot

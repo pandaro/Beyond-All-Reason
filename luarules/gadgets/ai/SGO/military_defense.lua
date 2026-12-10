@@ -1,14 +1,16 @@
---the mission defense of MilitaryTM, with the hold in it: the goal is the point of ours with the most threat over
---DEFEND_THREAT, as FIGHT; without one, an anchor that has less garrison than it needs. The anchors are the base (its
---centre, and its zone of ZonesGM) and the points held by a tower of ours (StaticTM:Held); an anchor needs its threat, at
---least the one of a raider of the enemy, and takes up to SPLIT times that (military_squads.lua). The arrival does not
---end it: a point is over when its threat goes under DEFEND_THREAT, an anchor when it is no longer one. A garrison stays
+--the mission defense of MilitaryTM, with the hold in it: the goal is the point of ours with the most threat at or over
+--the threshold of the defense (DefendThreat: the threat of the smallest armed enemy seen, at least DEFEND_SHARE of the
+--metal of our army; the user: at the start a unit hurts a lot), as FIGHT; without one, the anchor whose garrison lacks
+--the most of its need. The anchors are the base (its centre, and its zone of ZonesGM), the points held by a tower of
+--ours (StaticTM:Held) and the ones of military_anchors.lua (holes, zones, radial); an anchor needs its threat, at least
+--the one of a raider of the enemy, and takes up to SPLIT times that (military_squads.lua). The arrival does not end it:
+--a point is over when its threat goes under the threshold, an anchor when it is no longer one. A garrison stays
 --at its anchor: an enemy that comes into sight (UnitEnteredLos) within ANCHOR_RADIUS of it, or in the zone of the base
 --for the base, makes it FIGHT there, and back to the anchor once there or once the order is dropped. A squad that takes
 --the same anchor joins the one there. Its option and input are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
-local DEFEND_THREAT = 150 --@tune 75 300 threat at a point of ours over which a squad goes to defend it
+local DEFEND_SHARE = 0.1 --@tune 0.05 0.2 share of the metal of our army: the least threshold of the defense
 local ANCHOR_RADIUS = 700 --@tune 350 1400 elmos from its anchor within which a garrison fights an enemy that comes into sight
 
 MilitaryTM.ANCHOR_RADIUS = ANCHOR_RADIUS
@@ -59,7 +61,7 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 end
 
 function MISSION.Need(tm, _, GOAL) --the threat of the anchor, at least the one of a raider of the enemy
-	return math.max(GOAL.threat, tm.ai.statictm:groundLeast())
+	return tm:anchorNeed(GOAL, tm.ai.statictm:groundLeast())
 end
 
 function MISSION.Choose(tm, SQUAD, x, z, GOAL) --the point to defend, else an anchor that needs a garrison
@@ -70,7 +72,7 @@ function MISSION.Over(tm, _, GOAL)
 	if GOAL.hold then
 		return tm:anchorAt(GOAL.x, GOAL.z) == nil
 	end
-	return GOAL.POINT.threat < DEFEND_THREAT
+	return GOAL.POINT.threat <= 0 or GOAL.POINT.threat < tm:DefendThreat()
 end
 
 -- the input of TacticTM (armyForce is of military_attack.lua)
@@ -87,7 +89,8 @@ TacticTM.AddOption(MISSION.OPTION)
 -- the anchors
 
 --the anchors of this frame: the base centre (with the threat of the point held there, if any), then the points held
---by a tower of ours farther than REACHED from it. In ANCHORS, reused; their count
+--by a tower of ours farther than REACHED from it, then the ones of military_anchors.lua farther than REACHED from
+--these, as many as extraRoom says. In ANCHORS, reused; their count
 function MilitaryTM:Anchors()
 	local frame = spGetGameFrame()
 	if self.anchorsFrame == frame then
@@ -110,7 +113,43 @@ function MilitaryTM:Anchors()
 			self:addAnchor(HELD_POINT.x, HELD_POINT.z, HELD_POINT.threat, "held")
 		end
 	end
+	local EXTRA, extras = self:extraAnchors(baseX, baseZ)
+	local fixed = self.anchorCount
+	local room = self:extraRoom(fixed)
+	for k = 1, extras do
+		local ANCHOR = EXTRA[k] --[[@as table]]
+		local apart = true
+		for n = 1, fixed do
+			local FIXED = ANCHORS[n] --[[@as table]]
+			apart = apart and self:distanceSquared(ANCHOR.x, ANCHOR.z, FIXED.x, FIXED.z) > near
+		end
+		if apart and self.anchorCount - fixed < room then
+			self:addAnchor(ANCHOR.x, ANCHOR.z, ANCHOR.threat, ANCHOR.kind)
+		end
+	end
 	return self.anchorCount
+end
+
+--the need of the garrison of an anchor: its threat, at least least (a raider of the enemy) and MinForce
+--(military_anchors.lua)
+function MilitaryTM:anchorNeed(ANCHOR, least)
+	return math.max(ANCHOR.threat, least, self:MinForce())
+end
+
+--the threshold of the defense: the threat of the smallest armed enemy on the ground seen (EnemyAM), at least
+--DEFEND_SHARE of the metal of our squads; once a frame
+function MilitaryTM:DefendThreat()
+	local frame = spGetGameFrame()
+	if self.defendFrame ~= frame then
+		local army = 0 ---@type number
+		for _, SQUAD in ipairs(self.SQUADS) do
+			army = army + SQUAD.force
+		end
+		local least = self.ai.enemyam.leastArmed ---@type number
+		self.defendFrame = frame
+		self.defendThreat = math.max(least < math.huge and least or 0, DEFEND_SHARE * army)
+	end
+	return self.defendThreat
 end
 
 function MilitaryTM:addAnchor(x, z, threat, kind)
@@ -141,9 +180,14 @@ end
 
 --the force of the garrisons of the network of the squad at the anchor x, z, but the squad
 function MilitaryTM:garrison(SQUAD, x, z)
+	return self:garrisonOf(SQUAD.mtype, x, z, SQUAD)
+end
+
+--the force of the garrisons of the network mtype at the anchor x, z, but the squad EXCEPT (nil: none)
+function MilitaryTM:garrisonOf(mtype, x, z, EXCEPT)
 	local DEFENSE, near, force = MilitaryTM.MISSIONS.defense, MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == DEFENSE and OTHER.GOAL.hold then
+		if OTHER ~= EXCEPT and OTHER.mtype == mtype and OTHER.MISSION == DEFENSE and OTHER.GOAL.hold then
 			if self:distanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
 				force = force + OTHER.force
 			end
@@ -152,20 +196,18 @@ function MilitaryTM:garrison(SQUAD, x, z)
 	return force
 end
 
---of the anchors that the squad reaches whose garrison has less than their need (their threat, at least a raider of the
---enemy), the one with the most threat; of two as much, the closest. In GOAL
+--of the anchors that the squad reaches whose garrison has less than their need (anchorNeed), the one that lacks the
+--most; of two that lack as much, the closest. In GOAL
 function MilitaryTM:chooseAnchor(SQUAD, x, z, GOAL)
 	local least, mapgm = self.ai.statictm:groundLeast(), self.ai.mapgm
-	local best, bestThreat, closest = nil, -1, math.huge ---@type table?, number, number
+	local best, most, closest = nil, 0, math.huge ---@type table?, number, number
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
 		local distance = self:distanceSquared(x, z, ANCHOR.x, ANCHOR.z)
-		if ANCHOR.threat > bestThreat or ANCHOR.threat == bestThreat and distance < closest then
-			local need = math.max(ANCHOR.threat, least)
-			if self:garrison(SQUAD, ANCHOR.x, ANCHOR.z) < need then
-				if mapgm:Reachable(SQUAD.mtype, x, z, ANCHOR.x, ANCHOR.z) then
-					best, bestThreat, closest = ANCHOR, ANCHOR.threat, distance
-				end
+		local lack = self:anchorNeed(ANCHOR, least) - self:garrison(SQUAD, ANCHOR.x, ANCHOR.z)
+		if lack > most or lack > 0 and lack == most and distance < closest then
+			if mapgm:Reachable(SQUAD.mtype, x, z, ANCHOR.x, ANCHOR.z) then
+				best, most, closest = ANCHOR, lack, distance
 			end
 		end
 	end
@@ -234,16 +276,16 @@ function MilitaryTM:endChase(SQUAD) --FIGHT back to the anchor
 	)
 end
 
---the point of ours (territory ours or contested) with the most threat, if it is over DEFEND_THREAT, that the squad
---reaches and does not have to leave at once: under what makes it retreat both the threat of the point and what the
---squad risks there (the point counts it for a builder, in the layer of the builder). In GOAL
+--the point of ours (territory ours or contested) with the most threat, if it is at or over the threshold (DefendThreat)
+--and over 0, that the squad reaches and does not have to leave at once: under what makes it retreat both the threat of
+--the point and what the squad risks there (the point counts it for a builder, in the layer of the builder). In GOAL
 function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
 	local mapgm, mtype = self.ai.mapgm, SQUAD.mtype
 	local limit = MilitaryTM.RETREAT_RATIO * SQUAD.force
-	local best, bestThreat = nil, DEFEND_THREAT - 1
+	local best, bestThreat, threshold = nil, 0, self:DefendThreat() ---@type table?, number, number
 	for _, POINT in ipairs(self.ai.controlam:Points()) do
 		local mine = POINT.territory == "ours" or POINT.territory == "contested"
-		if mine and POINT.threat > bestThreat and POINT.threat < limit then
+		if mine and POINT.threat > bestThreat and POINT.threat >= threshold and POINT.threat < limit then
 			local risk = self:threatAt(SQUAD, POINT.POS.x, POINT.POS.z)
 			if risk <= limit and mapgm:Reachable(mtype, x, z, POINT.POS.x, POINT.POS.z) then
 				best, bestThreat = POINT, POINT.threat
