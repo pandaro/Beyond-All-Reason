@@ -1,6 +1,6 @@
 # Mappe 8v8 per le prove (elenco del sito di BAR filtrato 8V8, incollato dall'utente il 10 dicembre 2026)
 
-Regola (utente): le mappe delle prove si scelgono da qui, a rotazione, poche partite per compito; prima di usarne una nuova si guarda la sua pagina sul sito (`https://www.beyondallreason.info/map/<nome>`). **DWorld non c'è: è solo FFA.**
+Regola (utente): le mappe delle prove si scelgono da qui, **solo fra quelle già sul PC** («usa le mappe che ho già»: colonna archivio diversa da `—`), a rotazione, poche partite per compito; prima di usarne una nuova si guarda la sua pagina sul sito (`https://www.beyondallreason.info/map/<nome>`). **DWorld non c'è: è solo FFA.**
 
 Colonne: giocatori massimi, squadre massime (2 = mappa a due squadre, la scelta per 8 SGO contro 8 BARb), dimensioni, modi del sito, archivio in `~/.spring/maps` (`—` = non c'è).
 
