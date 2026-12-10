@@ -1342,11 +1342,25 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, #militarytm.WOUNDED)
 		end)
 
+		it("stay in their squad without a nano turret within REPAIR_REACH, and go when the squad retreats", function()
+			world.ai.statictm.leastGround = 100
+			local list = army(2)
+			moveTo(list, 384, 384)
+			hit(list[1], 40)
+			local SQUAD = squadOf(list[1])
+			assert.same({ 0, 2 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
+			turn()
+			militarytm:goBack(SQUAD)
+			assert.same({ 1, 1 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
+		end)
+
 		it("go to the rally point without a nano turret, and to one built since once idle there", function()
 			world.ai.statictm.leastGround = 100
 			local list = army(2)
 			moveTo(list, 384, 384)
 			hit(list[1], 40)
+			turn()
+			militarytm:goBack(squadOf(list[1]))
 			local order = world.orders[#world.orders]
 			assert.same({ CMD.MOVE, 100, 100 }, { order.commands[1], order.params[1][1], order.params[1][3] })
 			nano(600, 100)
@@ -1360,6 +1374,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("are back in the squad that forms once over REPAIRED_HEALTH", function()
 			world.ai.statictm.leastGround = 100
 			local list = army(2)
+			nano(600, 100)
 			hit(list[1], 40)
 			world.units[list[1].id].health = 85
 			turn()
@@ -1374,6 +1389,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("are back unrepaired when idle with no health won for REPAIR_STALL frames", function()
 			world.ai.statictm.leastGround = 100
 			local list = army(2)
+			nano(600, 100)
 			hit(list[1], 40)
 			turn(1000) -- on the way: it waits
 			assert.equal(1, #militarytm.WOUNDED)
@@ -1387,15 +1403,32 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("leave the list when they die; the last unit of a squad ends its trip as repair", function()
 			local list = army(1) -- the base
+			nano(600, 100)
 			hit(list[1], 40)
 			assert.equal(1, militarytm.ENDED.repair)
 			assert.equal(0, #militarytm.SQUADS)
 			list[1]:OwnerDead()
 			assert.equal(0, #militarytm.WOUNDED)
+			assert.equal(1, militarytm.counts.woundedDead)
+		end)
+
+		it("count as lost on the trip they left when they die on the way, with a line wounded_dead", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.statictm.leastGround = 100
+			local list = army(2) -- the base
+			local SQUAD = squadOf(list[1])
+			nano(600, 100)
+			hit(list[1], 40)
+			world.frame = world.frame + 30
+			list[1]:OwnerDead()
+			assert.equal(1, SQUAD.TRIP.lost)
+			local pattern = "^%[SGO bb%] %d+ 1 wounded_dead def=armpw at=nano frames=30 far=%d+ x=100 z=100$"
+			assert.equal(1, #lines(pattern))
 		end)
 
 		it("as support stop following, and follow again once repaired", function()
 			local list = army(1)
+			nano(600, 100)
 			local radar = unit("armmark")
 			hit(radar, 40)
 			assert.same({ false, true }, { radar.attached, radar.wounded })
@@ -1415,7 +1448,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:writeSummary(1800)
 			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=0 active=1 engaged=0 retreating=0"
 				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0"
-				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 split=0 attached=0"
+				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
+				.. " attached=0"
 				.. " aa_attack=0 chases=0 supports=0 repairing=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)

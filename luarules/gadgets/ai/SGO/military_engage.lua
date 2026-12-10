@@ -445,12 +445,14 @@ function MilitaryTM:retreat(SQUAD)
 	self:back(SQUAD, x, z, kind, JOIN)
 end
 
---MOVE to x, z, retreating; there (Idle) or once the order is dropped, it is back (backThere)
+--MOVE to x, z, retreating, its wounded to be repaired; there (Idle) or once the order is dropped, it is back
+--(backThere)
 function MilitaryTM:back(SQUAD, x, z, kind, JOIN)
 	SQUAD.state = "retreating"
 	SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin = x, z, kind, JOIN or false
 	local road = self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z)
 	self:Order(SQUAD, CMD.MOVE, x, z, road)
+	self:WoundedRetreat(SQUAD)
 end
 
 --at its retreat point: at the rally point it forms (or joins the squad that forms); it joins the squad it retreated to

@@ -41,8 +41,20 @@ MilitaryTM.RETREAT_RATIO, MilitaryTM.REACHED = RETREAT_RATIO, REACHED
 --its last units went to be repaired
 local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair" }
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
---and back unrepaired, squads split, supports and antiair with an attack attached, chases of a garrison
-local COUNTS = { "lost", "scouted", "wounded", "repaired", "unrepaired", "split", "attached", "aaAttack", "chases" }
+--and back unrepaired, wounded dead on the way, squads split, supports and antiair with an attack attached, chases of a
+--garrison
+local COUNTS = {
+	"lost",
+	"scouted",
+	"wounded",
+	"repaired",
+	"unrepaired",
+	"woundedDead",
+	"split",
+	"attached",
+	"aaAttack",
+	"chases",
+}
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
 local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "repair" }
@@ -328,6 +340,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		return
 	end
 	if behaviour.wounded then
+		self:woundedDead(behaviour)
 		self:unwound(behaviour)
 	end
 	if behaviour.support then
@@ -932,11 +945,13 @@ end
 function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
-		"wounded=%d repaired=%d unrepaired=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d repairing=%d"
+		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
+			.. " repairing=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
 		C.unrepaired,
+		C.woundedDead,
 		C.split,
 		C.attached,
 		C.aaAttack,

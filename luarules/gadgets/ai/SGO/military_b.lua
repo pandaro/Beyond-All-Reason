@@ -32,6 +32,8 @@ function MilitaryB:Init()
 	self.health, self.repairFrame = 0, 0 ---@type number, integer of a wounded unit: the most health seen, and when
 	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired
 	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
+	self.repairX, self.repairZ, self.woundFrame = 0, 0, 0 ---@type number, number, integer where it goes, and when
+	self.tripSquad, self.tripFrame = false, 0 ---@type table|false, integer of a wounded unit: the trip it left
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
