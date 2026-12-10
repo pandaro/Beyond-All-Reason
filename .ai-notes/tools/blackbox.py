@@ -20,6 +20,8 @@ di T77: gli ingaggi sotto 0,8 per missione, stato della squadra, unità, distanz
 unità dell'esercito morte (righe fallen) per stato, unità, missione, ingaggio e distanza. Per ogni partita le ancore
 nuove per tipo, le interposizioni e le cacce con i loro esiti (righe anchor, interpose, hunt); i raid per modo di
 movimento, da soli o con un ordine, e le scorte (righe raid, T78), i mex nemici uccisi e il metallo morto fuori ingaggio.
+Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
+prodotti, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
 """
 
 import re
@@ -435,6 +437,80 @@ def raid_steps(*games):
     return out
 
 
+def know_at(game, team, minute):
+    """the fields of the last line know of the team at or before that minute, None if none"""
+    last = None
+    for frame, data in game.rows(team, "know"):
+        if frame > minute * FRAMES_PER_MINUTE:
+            break
+        last = data
+    return last
+
+
+def scout_steps(*games):
+    """T79: the scouts and the radars. Per minute (mean of the teams of SGO, lines know): the part of the area reached
+    from the base seen, commanders and labs of the enemies sighted (sight), scouts alive and wanted, radars and the part
+    of the map they cover. Scouts produced by the minute (alive plus dead), scouts dead (fallen place=scout) and their
+    metal against the army metal dead out of engagement, the trips to a cell and how they ended, the aggressions and
+    how they ended"""
+    out = []
+    teams = [(game, team) for game in games for team in game.sgo]
+    if not any(game.rows(team, "know") for game, team in teams):
+        return out
+    last = max(game.last_frame for game in games) / FRAMES_PER_MINUTE
+    out.append("| min | area vista | comandanti+lab visti | scout vivi (voluti) | prodotti | radar | copertura radar |")
+    out.append("|---|---|---|---|---|---|---|")
+    for m in range(1, int(last) + 1):
+        rows, produced = [], []
+        for game, team in teams:
+            data = know_at(game, team, m)
+            if data:
+                rows.append(data)
+                dead = sum(1 for _, d in game.rows(team, "fallen", m) if d.get("place") == "scout")
+                produced.append(num(data.get("scouts")) + dead)
+        if not rows:
+            continue
+
+        def mean(key):
+            return sum(num(d.get(key)) for d in rows) / len(rows)
+
+        out.append(
+            "| %d | %.2f | %.2f | %.1f (%.1f) | %.1f | %.1f | %.3f |"
+            % (
+                m,
+                mean("area"),
+                mean("sight"),
+                mean("scouts"),
+                mean("want"),
+                sum(produced) / len(produced),
+                mean("radars"),
+                mean("radar_cover"),
+            )
+        )
+    out.append("")
+    fallen = [d for game, team in teams for _, d in game.rows(team, "fallen") if d.get("engaged") != "1"]
+    scouts = [d for d in fallen if d.get("place") == "scout"]
+    metal = sum(num(d.get("metal")) for d in fallen)
+    scout_metal = sum(num(d.get("metal")) for d in scouts)
+    trips = [d for game, team in teams for _, d in game.rows(team, "scout")]
+    cells = [d for d in trips if d.get("kind") == "cell"]
+    aggress = [d for d in trips if d.get("kind") == "aggress"]
+    out.append(
+        "Scout morti %d, metallo %d (%s del metallo dell'esercito morto fuori ingaggio, %d)"
+        % (len(scouts), scout_metal, fmt(100 * scout_metal / metal if metal else None, "%.0f%%"), metal)
+    )
+    out.append(
+        "Viaggi a una cella %d: %s"
+        % (len(cells), ", ".join("%s %d" % kv for kv in Counter(d.get("how", "?") for d in cells).most_common()))
+    )
+    out.append(
+        "Aggressioni %d: %s"
+        % (len(aggress), ", ".join("%s %d" % kv for kv in Counter(d.get("how", "?") for d in aggress).most_common()))
+    )
+    out.append("")
+    return out
+
+
 def fallen_of(*games):
     return [data for game in games for team in game.sgo for _, data in game.rows(team, "fallen")]
 
@@ -545,6 +621,7 @@ def page(game):
     out += estimate_table(engagements(game))
     out += defense_steps(game)
     out += raid_steps(game)
+    out += scout_steps(game)
 
     # the counts of MilitaryTM, last line military of every team, summed
     keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "split", "attached", "aa_attack", "chases")
@@ -620,7 +697,7 @@ def main(paths):
         print(page(game))
     if len(games) > 1:
         print()
-        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games)) + raid_steps(*games)))
+        print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games)) + raid_steps(*games) + scout_steps(*games)))
     print()
     print("\n".join(diagnosis(engagements(*games), fallen_of(*games))))
     return 0
