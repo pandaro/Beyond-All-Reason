@@ -3,7 +3,7 @@
 
 local newVFS = require("spec/support/fake_vfs")
 
-local LOADER_PATH = "luarules/gadgets/ShardAILoader.lua"
+local LOADER_PATH = "luarules/gadgets/ai_shard_loader.lua"
 local CODEC_PATH = "luarules/gadgets/ai/shard_runtime/ordercodec.lua"
 local FIXTURE_PATHS = {
 	["luarules/gadgets/ai/SpecAI/"] = "spec/fixtures/shard_ai/",
@@ -67,7 +67,7 @@ local function realPath(path)
 	return foundPath or path
 end
 
--- Loads ShardAILoader.lua as unsynced code over a fake engine; the gadget table is its environment.
+-- Loads ai_shard_loader.lua as unsynced code over a fake engine; the gadget table is its environment.
 local function loadLoader(world)
 	world = world or defaultWorld()
 	local loader = { world = world, echoes = {}, sent = {}, syncActions = {} }
@@ -325,7 +325,7 @@ local function objects(loader)
 	}
 end
 
-describe("ShardAILoader unsynced side", function()
+describe("Shard AI loader unsynced side", function()
 	it("leaves no function of the loader in the environment of an AI type, nor in _G", function()
 		local loader = started()
 		local env = loader.env

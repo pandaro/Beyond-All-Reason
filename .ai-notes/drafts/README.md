@@ -33,7 +33,7 @@ The design behind these choices is in the architecture proposal. This guide only
 **Stable.**
 
 ```
-luarules/gadgets/ShardAILoader.lua          -- the gadget that finds AI teams, runs them and relays their orders
+luarules/gadgets/ai_shard_loader.lua         -- the gadget that finds AI teams, runs them and relays their orders
 luarules/gadgets/ai/shard_runtime/          -- the framework: classes, API, test doubles
     class.lua                               -- class()
     aibase.lua                              -- AIBase: the base of every Shard object
@@ -505,7 +505,7 @@ These apply to the framework and are recommended for AIs.
 
 **Registering an AI.** An AI is offered in the lobby when `luaai.lua`, at the root of the game, lists its name, and `luarules/gadgets/ai/<name>/boot.lua` exists. The name in `luaai.lua` must match the folder name.
 
-**Where it runs.** `ShardAILoader.lua` has two halves:
+**Where it runs.** `ai_shard_loader.lua` has two halves:
 
 - The **unsynced** half runs the AIs. It runs only on one client per ally team, the **host**, registered by the synced half in the team rules param `aiHostPlayer`. At first the host is the player who added the AI in the lobby. If that player leaves, another active player of the same ally team takes over, then any active player, then a spectator; the lowest player ID wins, so every client agrees. The new host loads the AI and replays the existing units to it; the old host stops it.
 - The **synced** half runs on every client. It never runs AI code: it only checks and applies the orders.

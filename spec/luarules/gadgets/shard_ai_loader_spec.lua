@@ -3,7 +3,7 @@
 
 local newVFS = require("spec/support/fake_vfs")
 
-local LOADER_PATH = "luarules/gadgets/ShardAILoader.lua"
+local LOADER_PATH = "luarules/gadgets/ai_shard_loader.lua"
 local CODEC_PATH = "luarules/gadgets/ai/shard_runtime/ordercodec.lua"
 
 local CMD_STOP = 0
@@ -32,7 +32,7 @@ local function defaultWorld()
 	}
 end
 
--- Loads ShardAILoader.lua as synced code over a fake engine and returns what it did.
+-- Loads ai_shard_loader.lua as synced code over a fake engine and returns what it did.
 local function loadLoader(world)
 	world = world or defaultWorld()
 	local recorded = { orders = {}, groups = {}, arrays = {}, toUnsynced = {}, rulesParams = {}, echoes = {} }
@@ -195,7 +195,7 @@ local function started(world)
 	return loader
 end
 
-describe("ShardAILoader synced relay", function()
+describe("Shard AI loader synced relay", function()
 	it("gives the host's orders, consecutive orders of a unit in one array call that is emptied after", function()
 		local loader = started()
 
@@ -605,7 +605,7 @@ describe("ShardAILoader synced relay", function()
 	end)
 end)
 
-describe("ShardAILoader host registry", function()
+describe("Shard AI loader host registry", function()
 	local function hostParams(loader)
 		local hosts = {}
 		for _, param in ipairs(loader.rulesParams) do
@@ -662,7 +662,7 @@ describe("ShardAILoader host registry", function()
 	end)
 end)
 
-describe("ShardAILoader synced environment", function()
+describe("Shard AI loader synced environment", function()
 	it("leaves no function of the relay or the host registry in the gadget environment, nor in _G", function()
 		local loader = started()
 		local names = { "Relay", "Hosts", "RegisterHosts", "ChooseSuccessor", "AddOrder", "GiveOrders", "Reject" }
@@ -681,7 +681,7 @@ describe("ShardAILoader synced environment", function()
 	end)
 end)
 
-describe("ShardAILoader start", function()
+describe("Shard AI loader start", function()
 	it("deactivates itself without Shard AIs", function()
 		local world = defaultWorld()
 		for _, team in pairs(world.teams) do
