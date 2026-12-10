@@ -954,6 +954,87 @@ describe("Shard AI loader unsynced side", function()
 		assert.is_true(team2.global.loaded)
 	end)
 
+	describe("on a client that falls behind the game", function()
+		local function lagging()
+			local loader = started()
+			addUnit(loader, 100, 0)
+			loader.world.frame = 1000
+			loader.gadget:GameFrame(1000)
+			return loader
+		end
+
+		it("keeps its AIs while it is less than 900 frames behind", function()
+			local loader = lagging()
+			local team0 = loader.env.Shard.AIsByTeamID[0]
+
+			loader.gadget:GameProgress(1030)
+			loader.gadget:GameProgress(1900)
+
+			assert.equal(team0, loader.env.Shard.AIsByTeamID[0])
+			assert.equal(3, #loader.env.Shard.AIs)
+		end)
+
+		it("stops every AI past 900 frames behind: no module hears anything and no order leaves", function()
+			local loader = lagging()
+			local o = objects(loader)
+			o.team0.outbox:Queue(100, CMD.STOP, nil, 0)
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1901)
+			loader.world.frame = 1001
+			loader.gadget:GameFrame(1001)
+			addUnit(loader, 101, 1)
+
+			assert.same({}, loader.env.Shard.AIs)
+			assert.equal(mark, #loader.log)
+			assert.equal(0, #loader.sent)
+			assert.equal(3, echoesWith(loader, "fell behind the game: stopped on this client"))
+		end)
+
+		it("starts new AIs once 150 frames or less behind, which hear the units that exist", function()
+			local loader = lagging()
+			local old = objects(loader)
+			local seq = old.team0.outbox.seq + 3
+			old.team0.outbox.seq = seq
+			loader.gadget:GameProgress(1901)
+			loader.world.frame = 1800
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1950)
+
+			local o = objects(loader)
+			assert.equal(3, #loader.env.Shard.AIs)
+			assert.are_not.equal(old.team0, o.team0)
+			assert.are_not.equal(old.global, o.global)
+			assert.equal(seq, o.team0.outbox.seq)
+			local created = {}
+			for i = mark + 1, #loader.log do
+				local entry = loader.log[i]
+				if entry[1] == "UnitCreated" and entry[4]:ID() == 100 then
+					created[entry[3]] = true
+				end
+			end
+			assert.is_true(created[o.team0])
+			assert.is_true(created[o.global])
+		end)
+
+		it("hosts nothing on resuming for a team whose host moved to another player meanwhile", function()
+			local loader = lagging()
+			loader.gadget:GameProgress(1901)
+			loader.world.hosts[0] = 1
+			loader.syncActions.shard_host("shard_host", 0, 1)
+
+			loader.gadget:GameProgress(1050)
+
+			local Shard = loader.env.Shard
+			assert.is_nil(Shard.AIsByTeamID[0])
+			assert.is_not_nil(Shard.AIsByTeamID[1])
+			assert.equal(2, #Shard.AIs)
+		end)
+	end)
+
 	it("does not call an object none of whose modules wants the event, not even Prepare", function()
 		local loader = started()
 		local o = objects(loader)

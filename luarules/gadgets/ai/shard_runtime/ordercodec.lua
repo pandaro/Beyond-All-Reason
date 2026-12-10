@@ -40,6 +40,8 @@ local OrderCodec = {
 	-- the unitID that marks a group record
 	GROUP_UNIT = 65535,
 	MAX_UNITS_PER_GROUP = 255,
+	-- the relay rejects a message whose emission frame is older than this, in frames
+	MAX_FRAME_AGE = 900,
 }
 
 local MAGIC = OrderCodec.MAGIC

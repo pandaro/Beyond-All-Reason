@@ -22,7 +22,7 @@ local MAX_ORDERS_PER_MESSAGE = OrderCodec.MAX_ORDERS_PER_MESSAGE
 local MAX_UNITS_PER_GROUP = OrderCodec.MAX_UNITS_PER_GROUP
 local GROUP_UNIT = OrderCodec.GROUP_UNIT
 local MAX_MESSAGES_PER_FRAME = 2 -- per team and emission frame, never per arrival frame
-local MAX_FRAME_AGE = 900 -- oldest accepted emission frame, in frames
+local MAX_FRAME_AGE = OrderCodec.MAX_FRAME_AGE
 
 local lastSeq = {} ---@type table<integer, number?> teamID -> last accepted seq
 local lastFrame = {} ---@type table<integer, number?> teamID -> emission frame of the last accepted message

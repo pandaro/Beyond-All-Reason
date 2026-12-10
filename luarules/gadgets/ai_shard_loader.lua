@@ -314,6 +314,10 @@ else
 	end
 
 	-- the old loader never forwarded the end of the game: GameEnd() did not reach the modules
+	function gadget:GameProgress(serverFrameNum)
+		Lifecycle.ServerFrame(serverFrameNum)
+	end
+
 	function gadget:TeamDied(teamID)
 		if IsHosting() then
 			Lifecycle.StopDeadTeam(teamID)

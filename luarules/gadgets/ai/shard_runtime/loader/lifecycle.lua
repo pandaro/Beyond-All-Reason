@@ -2,7 +2,15 @@
 --
 -- Starts the objects global -> ally team -> team and drops an object whose Init() fails with the AIs that rely
 -- on it, stops an AI, catches up with the units that already exist after a reload or a change of host, follows
--- the changes of host the synced side reports, and sends each AI's orders.
+-- the changes of host the synced side reports, stops the AIs while this client lags far behind the game, and sends
+-- each AI's orders.
+
+local OrderCodec = VFS.Include("luarules/gadgets/ai/shard_runtime/ordercodec.lua")
+
+-- frames behind the server: past SUSPEND_BEHIND the relay would reject every message of this client, so its AIs
+-- stop; they start again, from the units, once it is back within RESUME_BEHIND
+local SUSPEND_BEHIND = OrderCodec.MAX_FRAME_AGE
+local RESUME_BEHIND = 150
 
 local spEcho = Spring.Echo
 local spGetGameFrame = Spring.GetGameFrame
@@ -20,6 +28,8 @@ local spGetUnitLosState = Spring.GetUnitLosState
 local myPlayerID = spGetMyPlayerID()
 local hosting = false -- this client runs at least one AI
 local started = false -- the AIs have been initialised
+local suspended = false -- this client fell too far behind the game: its AIs are stopped
+local resumeSeq = {} -- teamID -> last seq of the AI stopped by the suspension, which the relay still expects to grow
 
 -- given by Setup
 local gadget ---@type table the gadget, whose call-ins CatchUp calls
@@ -211,7 +221,7 @@ end
 
 -- the synced side moved an AI team to another host, because its host left the game
 local function HostChanged(_, teamID, hostPlayerID)
-	if aiTeams[teamID] == nil then
+	if aiTeams[teamID] == nil or suspended then
 		return
 	end
 	local hostedHere = Shard ~= nil and Shard.AIsByTeamID[teamID] ~= nil
@@ -246,13 +256,50 @@ local function RelayRejected(_, teamID, count)
 	end
 end
 
--- the teams this client hosts, by the aiHostPlayer team rules param of the synced side
+-- the teams this client hosts and does not run yet, by the aiHostPlayer team rules param of the synced side
 local function AddHostedAIs()
 	for i = 1, #teamList do
 		local id = teamList[i]
-		if aiTeams[id] ~= nil and spGetTeamRulesParam(id, "aiHostPlayer") == myPlayerID then
+		local hostedHere = Shard ~= nil and Shard.AIsByTeamID[id] ~= nil
+		if aiTeams[id] ~= nil and not hostedHere and spGetTeamRulesParam(id, "aiHostPlayer") == myPlayerID then
 			AddAI(id)
 		end
+	end
+end
+
+local function Suspend()
+	suspended = true
+	local AIs = Shard.AIs
+	for i = #AIs, 1, -1 do
+		local thisAI = AIs[i]
+		resumeSeq[thisAI.id] = thisAI.outbox.seq
+		StopAI(thisAI.id, "fell behind the game")
+	end
+end
+
+local function Resume()
+	suspended = false
+	AddHostedAIs()
+	for teamID, seq in pairs(resumeSeq) do
+		local thisAI = Shard.AIsByTeamID[teamID]
+		if thisAI ~= nil then
+			thisAI.outbox.seq = seq
+		end
+		resumeSeq[teamID] = nil
+	end
+	if hosting and spGetGameFrame() > 0 then
+		CatchUp(StartAIs())
+	end
+end
+
+--- The server's frame, from GameProgress: stops the AIs when this client falls too far behind, and starts them
+--- again once it has caught up
+local function ServerFrame(serverFrame)
+	local behind = serverFrame - spGetGameFrame()
+	if not suspended and hosting and behind > SUSPEND_BEHIND then
+		Suspend()
+	elseif suspended and behind <= RESUME_BEHIND then
+		Resume()
 	end
 end
 
@@ -291,6 +338,7 @@ return {
 	StartAIsOnce = StartAIsOnce,
 	CatchUpAfterReload = CatchUpAfterReload,
 	HostChanged = HostChanged,
+	ServerFrame = ServerFrame,
 	StopDeadTeam = StopDeadTeam,
 	RelayRejected = RelayRejected,
 	FlushOrders = FlushOrders,
