@@ -70,6 +70,35 @@ Modello: **Opus 5.5**.
 - `run_engine_game.sh` non cancella più l'infolog (uno più vecchio dell'avvio non è della partita: «no infolog of this game»); a fine partita lo copia in `~/.spring/infologs/sgo/<SGO_TASK o prova>_<startscript>_<data-ora>.txt` (cartella cambiabile con `INFOLOG_ARCHIVE`) e l'ultima riga del riepilogo dice dove. `run_engine_tests.sh` non lo cancellava: invariato.
 - Lì anche i tre di T76 (`T76_s_atg_8v8_…`, `T76_s_atg_8v8_b_…`, `T76_q_isthmus_8v8_a_…`, con `BLACKBOX`); provato con una partita da 0 minuti (`prova_s_atg_8v8_…`).
 
+**Parte D** — `0e251c0333` («SGO MilitaryTM: the black box says where an engagement started and where an army unit fell»).
+- Le righe `engage` di T76 non dicevano stato, distanza né chi aveva iniziato: aggiunti `by` (hit, seen, near = nemico visto vicino al turno, arrive), `place` (way, anchor, goal, chase, wait), `base` (elmo dal centro della base), `known` (blob visti nello scontro), `hold`; riga nuova `fallen` per ogni unità dell'esercito morta. Rigiocate ATG a, ATG b, Isthmus a (codice di T76 + righe nuove; `T77D_*` in `~/.spring/infologs/sgo/`). `blackbox.py`: diagnosi in fondo («Tutte le partite»).
+- Ingaggi sotto 0,8: 890 su 1283 (69%), 140 k uccisi contro 414 k persi.
+
+| aspetto | ripartizione degli ingaggi sotto 0,8 |
+|---|---|
+| missione | hold (guarnigioni) 55%, defense di un punto 39%, attack 6% |
+| stato | in viaggio 63%, all'ancora 31%, caccia della guarnigione 5% |
+| unità | 1: 47%, 2: 12%, 3–5: 10%, 6+: 31% |
+| distanza dalla base | < 1500: 67%, 1500–3000: 23%, oltre: 10% |
+| chi ha iniziato | nemico visto vicino (turno) 94%, colpo con nemico visto 4%, colpo senza nemico visto 0% |
+
+- Incroci principali: defense in viaggio con 6+ unità 26%; hold all'ancora con 1 unità 22%; hold in viaggio verso l'ancora con 1 unità 16%. Squadre di 1–2 unità: 59% (ferme all'ancora: 27%). Unità morte (2746, 160 k metallo): feriti fuori squadra 40% del metallo, scout 19%, in ritirata 14%; l'80% del metallo muore fuori ingaggio.
+- **Regola**: la maggior parte viene da guarnigioni di 1–2 unità (ferme o in viaggio verso l'ancora) → forza minima delle guarnigioni `MinForce` = metallo del blob medio visto nelle nostre zone × √(`EXIT` × coraggio) (stima `EXIT` contro un blob buono quanto noi per metallo, Lanchester), dentro il `Need` di ancore e punti; ancore nuove al più `floor(esercito / max(MinForce, raider)) − ancore fisse`. Perché: è la regola del compito e copre il 51% (hold di 1–2 unità). Da guardare (non toccato): la defense di un punto parte con 6+ unità e sta sotto 0,8 nel 26% dei casi (scelta del punto fino a `RETREAT_RATIO` 1,5 × la forza).
+
+**Parte 0** — `05cc092e02` («SGO StaticAM: the traffic is read as a share of the busiest cell»).
+- Traffico in metallo per cella (`TrafficMetal`, con i colpi di `DamageAM`) e massimo `most` (il traffico solo cresce: tenuto in `addTraffic`; i colpi riletti a ogni turno). `Traffic(i)` = quota arrotondata a 0,1, sotto 0,05 = 0. Via `halve`, `TRAFFIC_CAP`, `TRAFFIC_LEAST`.
+- Lettori: ingressi = celle con quota > 0 (parità: più metallo, poi indice più basso); `TacticTM:zoneTraffic` era già un rapporto; `StaticTM` non legge il traffico. Soglie nuove in quota: `ANCHOR_TRAFFIC` 0,3 (parte 1). Disegno a livelli dalla quota.
+- Spec: quota (max 1, 0,34 → 0,3, 0,36 → 0,4, 0,049 → 0, 0,051 → 0,1, nuovo massimo), colpi, ingressi uguali a prima sul caso «hottest cells», cella sotto 0,05 non è ingresso.
+
+**Parte 1** — `50efda93fc` («SGO MilitaryTM: anchors at the holes, in our zones and radial; squads form at an anchor»), file nuovo `military_anchors.lua`.
+- Ancore nuove (ricalcolate ogni `EXTRA_FRAMES` 150 o al cambio di versione di `StaticAM`): **breach** = cella più trafficata (quota ≥ `ANCHOR_TRAFFIC` 0,3, copertura `CoverAM` 0) entro `BREACH_REACH` 2000 dalla nostra roba sul suo percorso `Breach` (roba nelle nostre zone, `DebugGM.WhereFor`), al più `BREACH_ANCHORS` 3, distanti `ANCHOR_SPACING` 800; **zone** = per ogni zona nostra (non della base) la strozzatura verso una zona non nostra con più traffico, altrimenti il punto più largo; **radial** = `RADIAL_ANCHORS` 3 a `RADIAL_DISTANCE` 1200 dalla base, `RADIAL_SPREAD` 0,6 rad attorno alla direzione del nemico (lane di `StrategyAM`, altrimenti media delle partenze), solo finché nessun buco ha traffico.
+- Limite e forza minima della parte D. `chooseAnchor` sceglie l'ancora a cui manca di più (prima: più minaccia).
+- **Formazione sull'ancora**: la squadra che si forma prende come rally l'ancora a cui manca più guarnigione (raggiungibile), altrimenti il rally del laboratorio; le unità nuove ci vanno; chi torna (`goBack`) va dove si forma.
+- **Soglia della difesa** `DefendThreat` = max(metallo del più piccolo nemico armato di terra visto, `EnemyAM.leastArmed`; `DEFEND_SHARE` 0,1 × metallo delle nostre squadre); via `DEFEND_THREAT`.
+- Righe `anchor` (nuova/sparita: tipo, x, z, need, guarnigione).
+- Spec: 5 nuovi (buco e copertura, radiali e passaggio ai buchi, zone, formazione sull'ancora, soglia, forza minima e limite), 7 adattati (forma al rally solo senza ancore; soglia 64,8 di un esercito di 648; ancore per mancanza).
+- Controlli: `lx test` 4295 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`; con `BLACKBOX` spento); StyLua, luacheck ok; EmmyLua nessun avviso nuovo nei file toccati; `run_engine_tests.sh` `RESULT: ok`; ATG 8 minuti senza errori Lua, `MilitaryTM` 0,132 ms a chiamata (max 8,3).
+
 ### T76 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati; nessun miglioramento del combattimento: 72% degli ingaggi ancora sotto 0,8, arrivi 2–6%; le strade evitate toccano pochi viaggi: i contatti cattivi non sono quelli visti prima di partire)
 
 Modello: **Opus 5.5**.
