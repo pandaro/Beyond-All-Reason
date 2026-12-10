@@ -31,6 +31,12 @@ function Shard:unshardify_unit(unitID)
 	self.unitsByID[unitID] = nil
 end
 
+--- Forgets every cached unit and feature: the next call asks the engine again
+function Shard:ForgetUnitsAndFeatures()
+	self.unitsByID = {}
+	self.featuresByID = {}
+end
+
 function Shard:shardify_unittype(unitDefID)
 	if not unitDefID then
 		Spring.Echo(

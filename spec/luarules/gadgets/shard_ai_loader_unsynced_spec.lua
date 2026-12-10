@@ -295,6 +295,18 @@ local function heard(loader, event)
 	return list
 end
 
+-- the names of the units the modules heard in UnitCreated for unitID, after the log entry `mark`
+local function createdNames(loader, mark, unitID)
+	local names = {}
+	for i = mark + 1, #loader.log do
+		local entry = loader.log[i]
+		if entry[1] == "UnitCreated" and entry[4]:ID() == unitID then
+			names[#names + 1] = entry[4]:Name()
+		end
+	end
+	return names
+end
+
 local function countBy(list, key)
 	local counts = {}
 	for _, entry in ipairs(list) do
@@ -954,6 +966,48 @@ describe("Shard AI loader unsynced side", function()
 		assert.is_true(team2.global.loaded)
 	end)
 
+	it(
+		"hands a unit ID reused while its only AI was hosted elsewhere to the new unit, when the AI comes back",
+		function()
+			local world = defaultWorld()
+			world.hosts = { [0] = 0, [1] = 1, [2] = 1 }
+			local loader = started(world)
+			addUnit(loader, 100, 0)
+			loader.world.frame = 100
+			loader.gadget:GameFrame(100)
+			loader.world.hosts[0] = 1
+			loader.syncActions.shard_host("shard_host", 0, 1)
+			loader.world.units[100] = { team = 0, defID = 2 }
+			loader.world.hosts[0] = 0
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.syncActions.shard_host("shard_host", 0, 0)
+
+			local names = createdNames(loader, mark, 100)
+			assert.is_true(#names > 0)
+			for _, name in ipairs(names) do
+				assert.equal("otherunit", name)
+			end
+		end
+	)
+
+	it("keeps the cached units while another AI is still hosted here", function()
+		local world = defaultWorld()
+		world.hosts = { [0] = 0, [1] = 0, [2] = 1 }
+		local loader = started(world)
+		local Shard = loader.env.Shard
+		addUnit(loader, 100, 0)
+		local unit = Shard.unitsByID[100]
+
+		loader.world.hosts[1] = 1
+		loader.syncActions.shard_host("shard_host", 1, 1)
+
+		assert.is_not_nil(unit)
+		assert.equal(unit, Shard.unitsByID[100])
+		assert.equal(unit, Shard.AIsByTeamID[0].game:GetUnitByID(100))
+	end)
+
 	describe("on a client that falls behind the game", function()
 		local function lagging()
 			local loader = started()
@@ -1018,6 +1072,37 @@ describe("Shard AI loader unsynced side", function()
 			end
 			assert.is_true(created[o.team0])
 			assert.is_true(created[o.global])
+		end)
+
+		it("hands a unit ID reused while it was stopped to the new unit, with its type, on resuming", function()
+			local loader = lagging()
+			loader.gadget:GameProgress(1901)
+			loader.world.units[100] = { team = 0, defID = 2 }
+			loader.world.frame = 1800
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1950)
+
+			local names = createdNames(loader, mark, 100)
+			assert.is_true(#names > 0)
+			for _, name in ipairs(names) do
+				assert.equal("otherunit", name)
+			end
+		end)
+
+		it("has no unit for an ID that died while it was stopped, on resuming", function()
+			local loader = lagging()
+			loader.gadget:GameProgress(1901)
+			loader.world.units[100] = nil
+			loader.world.frame = 1800
+			loader.log[#loader.log + 1] = { "mark" }
+			local mark = #loader.log
+
+			loader.gadget:GameProgress(1950)
+
+			assert.is_nil(loader.env.Shard.AIsByTeamID[0].game:GetUnitByID(100))
+			assert.same({}, createdNames(loader, mark, 100))
 		end)
 
 		it("hosts nothing on resuming for a team whose host moved to another player meanwhile", function()

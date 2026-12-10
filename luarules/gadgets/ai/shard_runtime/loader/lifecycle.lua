@@ -38,6 +38,7 @@ local teamList ---@type integer[]
 local Call ---@type fun(target: table, name: string, ...): boolean
 local SetCatchUpTargets ---@type fun(targets: table?)
 local SetUnitTableTargets ---@type fun(targets: table?)
+local ForgetDeadUnits ---@type fun()
 local LoadAI ---@type fun(id: integer): table?
 local MarkTypeFailed ---@type fun(aiName: string, reason: string)
 local RemoveValue ---@type fun(list: table, value: any)
@@ -61,6 +62,7 @@ local function Setup(context)
 	Call = context.Delivery.Call
 	SetCatchUpTargets = context.Delivery.SetCatchUpTargets
 	SetUnitTableTargets = context.UnitRegistry.SetUnitTableTargets
+	ForgetDeadUnits = context.UnitRegistry.ForgetDeadUnits
 	Changed = context.Scheduler.Changed
 	AIAdded = context.MemStats.AIAdded
 end
@@ -102,6 +104,11 @@ local function StopAI(teamID, reason)
 		Shard.AIs[i].index = i
 	end
 	hosting = Shard.AIs[1] ~= nil
+	if not hosting then
+		-- no event reaches the caches until an AI is hosted again, and meanwhile unit IDs die and are reused
+		Shard:ForgetUnitsAndFeatures()
+		ForgetDeadUnits()
+	end
 	Changed()
 end
 
