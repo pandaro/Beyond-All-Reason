@@ -108,6 +108,30 @@ Ordine delle parti: 4 e 5 prima della 6 (perché: le partite misurano feriti mor
 - Spec: 1 nuovo (riga engage con perdita, uccisione vicina e una lontana non contata).
 - Controlli: `lx test` 4278 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 6** — partite (codice fino alla parte 5, `BLACKBOX` acceso solo in locale; 8 SGO contro 8 BARb easy, 30 minuti; a 410 s, b 248 s, ATG 241 s; nessun errore Lua). Startscript nuovo `s_atg_8v8.txt`: All That Glitters v2.2.3, partenze fisse, SGO a nord (team pari), BARb a sud. T74 «dopo» rifatta con il `blackbox.py` nuovo sugli infolog salvati.
+
+| partita | ucciso / perso al 10 | al 20 | al 30 | unità per viaggio d'attacco (mediana) | viaggi d'attacco (arrivati) | ordini per squadra per turno (max) | feriti ritirati / riparati / morti in strada | esito |
+|---|---|---|---|---|---|---|---|---|
+| a T74 dopo | 6833 / 14971 | 30967 / 98647 | 56248 / 155654 | 1 | 2162 (540) | — | 1086 / 183 / — | aperta |
+| **a** | 9979 / 10837 | 42885 / 72318 | **92611 / 143357** | 2 | 1417 (50) | 1 | 545 / 147 / 337 | aperta |
+| b T74 dopo | 5325 / 8987 | 36231 / 93021 | 64248 / 197036 | 1 | 7586 (5988) | — | 1177 / 130 / — | aperta |
+| **b** | 9897 / 20695 | 29429 / 89730 | 42387 / 199698 | 1 | 944 (37) | 1 | 451 / 98 / 311 | **persa al 24,3** |
+| **ATG** | 5226 / 8495 | 27412 / 91621 | 45029 / 186380 | 2 | 1095 (21) | 1 | 603 / 96 / 462 | **persa al 26,0** |
+
+Stima contro esito, somma delle tre (3357 ingaggi; vinti = bersaglio sparito o quiete):
+
+| stima d'ingresso | ingaggi | vinti | ritirata | morti | altro | ucciso / perso |
+|---|---|---|---|---|---|---|
+| < 0,8 | 2608 | 716 | 1443 | 152 | 297 | 264358 / 745299 |
+| 0,8–1,2 | 55 | 21 | 29 | 3 | 2 | 5802 / 8404 |
+| 1,2–2 | 95 | 39 | 49 | 2 | 5 | 16807 / 14048 |
+| 2–5 | 134 | 67 | 54 | 3 | 10 | 22659 / 17004 |
+| 5–99 | 216 | 131 | 65 | 2 | 18 | 20082 / 24499 |
+| ≥ 99 | 249 | 105 | 112 | 16 | 16 | 17450 / 22787 |
+
+- Lettura: gli ingaggi con stima ≥ 1,2 chiudono in pari (77 k uccisi / 78 k persi, vinti 45–60%); il **78% degli ingaggi parte sotto 0,8** (contatti subiti: colpi in viaggio, intrusi, non scelti) e porta il 3 : 1 delle perdite, che la ritirata dopo `MIN_ENGAGE` non salva. a migliora (0,65 contro 0,36), b e ATG perse (0,21 e 0,24): una partita per lato, non deterministiche.
+- Un ordine per squadra per turno tiene (max 1) e gli attacchi ripetuti spariscono (viaggi 2162 e 7586 → 1417 e 944), ma le squadre d'attacco restano piccole (mediana 1–2) e **quasi non arrivano** (3,5% contro 25% e 79%: metà finisce in ritirata); i feriti ritirati muoiono quasi tutti in strada (1110 contro 341 riparati).
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
