@@ -495,6 +495,9 @@ describe("SGO TacticTM", function()
 				ScoutWant = function()
 					return 3
 				end,
+				Known = function()
+					return 0
+				end,
 			}
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)
@@ -673,6 +676,34 @@ describe("SGO TacticTM", function()
 			end
 			turnAt(0) -- the 12 cells in a turn
 			assert.are.equal(0.5, tactictm.VALUES.unscouted)
+		end)
+	end)
+
+	describe("the radars", function()
+		it("are wanted at the anchors of the defence and at the entries ours or contested, out of radar", function()
+			world.ai.militarytm.ANCHORS = { { x = 900, z = 600 } }
+			world.ai.militarytm.Anchors = function()
+				return 1
+			end
+			local CELL = world.grid:GridToIndex(4, 1)
+			world.ai.staticam.Entries = function()
+				return { CELL, world.grid:GridToIndex(1, 3) }
+			end
+			world.territory[CELL] = "contested" -- the other one is neutral
+			turnAt(0)
+			assert.are.equal(2, tactictm.VALUES.radarGaps)
+			assert.same({ 900, 600, 896, 128 }, tactictm.GAPS)
+		end)
+
+		it("ask less energy while we know little", function()
+			turnAt(0)
+			local level = tactictm.VALUES.energyLevel
+			assert.near(level + 0.3, tactictm.VALUES.radarEnergy, 1e-9)
+			world.ai.militarytm.Known = function()
+				return 1
+			end
+			turnAt(30)
+			assert.near(tactictm.VALUES.energyLevel, tactictm.VALUES.radarEnergy, 1e-9)
 		end)
 	end)
 

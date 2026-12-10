@@ -74,6 +74,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			IsHostile = function()
 				return false
 			end,
+			TerritoryAt = function()
+				return "neutral"
+			end,
 		}
 		world.ai.scoutedam = {
 			Age = function(_, i)

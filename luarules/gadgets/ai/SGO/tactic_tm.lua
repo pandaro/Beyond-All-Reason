@@ -30,6 +30,9 @@ local K_T2 = 7 --@tune 4 14
 local BUILDERS_MIN = 1 --@tune 1 2
 local BUILDERS_MAX = 7 --@tune 4 10
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
+--the energy level of the radar is this more while we know little (T79, the user: "more radars"; a radar costs little,
+--and the interposition, the hunts, the scouts and the raids live on what we see): radarEnergy
+local RADAR_EARLY = 0.3 --@tune 0.1 0.5
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that the memory of EnemyAM still holds (RememberedMetal), both with
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
@@ -161,9 +164,11 @@ local OPTIONS = {
 		family = "build",
 		job = "radar",
 		pending = 1,
-		CONSIDERATIONS = { --STAI _radar_: E.full > 0.5, near the extractors, away from the other radars
+		--STAI _radar_: E.full > 0.5, near the extractors, away from the other radars. T79: the gaps are the anchors and
+		--the entries too, and the energy asked is less while we know little (radarEnergy)
+		CONSIDERATIONS = {
 			{ input = "radarGaps", curve = "linear", from = 0, to = 3 },
-			{ input = "energyLevel", curve = "linear", from = 0.4, to = 0.6 },
+			{ input = "radarEnergy", curve = "linear", from = 0.4, to = 0.6 },
 		},
 	},
 	{
@@ -321,7 +326,7 @@ local GENERALIST = {
 	mstorage = 0.6,
 	converter = 0.6,
 	buildpower = 0.9,
-	radar = 0.5,
+	radar = 0.8, --T79: more radars (0.5 before)
 	defence = 1,
 	lab = 1,
 	["lab:role"] = 1,
@@ -422,6 +427,7 @@ local INPUT_ORDER = {
 	"energyAhead",
 	"unscouted",
 	"radarGaps",
+	"radarEnergy",
 	"defenceNeed",
 	"labBuilders",
 	"labRoleQuota",
@@ -1279,7 +1285,9 @@ local function addGap(self, x, z)
 	end
 end
 
---our extractors and the points of ControlAM ours or contested that no radar of ours reaches: their places in GAPS
+--our extractors, the points of ControlAM ours or contested, the anchors of the defence (MilitaryTM: the base, the points
+--held, the holes of the traffic, the zones, the radials) and the entries of StaticAM in our territory or contested
+--(toward the enemy) that no radar of ours reaches: their places in GAPS
 function INPUTS.radarGaps(self)
 	self.gapCount = 0
 	local buildingstm = self.ai.buildingstm
@@ -1294,7 +1302,24 @@ function INPUTS.radarGaps(self)
 			addGap(self, POINT.POS.x, POINT.POS.z)
 		end
 	end
+	local militarytm = self.ai.militarytm
+	local ANCHORS = militarytm.ANCHORS
+	for k = 1, ANCHORS and militarytm:Anchors() or 0 do
+		addGap(self, ANCHORS[k].x, ANCHORS[k].z)
+	end
+	local staticam, controlam, CELLS = self.ai.staticam, self.ai.controlam, self.ai.gridgm.CELLS
+	for _, i in ipairs(staticam.Entries and staticam:Entries() or {}) do
+		local territory = controlam:TerritoryAt("G", i)
+		if territory == "ours" or territory == "contested" then
+			addGap(self, CELLS[i].POS.x, CELLS[i].POS.z)
+		end
+	end
 	return self.gapCount
+end
+
+--the energy level, RADAR_EARLY more while we know little (1 - MilitaryTM:Known())
+function INPUTS.radarEnergy(self)
+	return self.VALUES.energyLevel + RADAR_EARLY * (1 - self.ai.militarytm:Known())
 end
 
 --the builders of the mobility and level of the ones of the lab, alive or ordered, minus the ones wanted: the units that

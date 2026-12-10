@@ -55,11 +55,13 @@ Openings = {
 		{ type = "builder", size = 1 },
 	},
 	--the start, the same for every road
-	START = { --the light laser tower of the base right after the lab and the first energy (the user, 10 December 2026)
+	--the light laser tower of the base right after the lab and the first energy (the user, 10 December 2026), and the
+	--radar of the base (T79: more radars, early; it was at the event nano)
+	START = {
 		{
 			on = "start",
 			who = "commander",
-			JOBS = { "startMex", "startEnergy", "lab", "llt", "energyUntilUp", "assistLab" },
+			JOBS = { "startMex", "startEnergy", "lab", "llt", "baseRadar", "energyUntilUp", "assistLab" },
 		},
 		{ on = "start", who = "lab", wait = "never" },
 	},

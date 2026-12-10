@@ -708,16 +708,36 @@ function MilitaryTM:enemiesSighted()
 	return teams > 0 and seen / (2 * teams) or 1
 end
 
-function MilitaryTM:knowLine(frame) --the line know of the black box: what we know, and the scouts
+--the line know of the black box: what we know, the scouts, our radars (TacticTM), the part of the cells of the map
+--that they reach and the gaps of radarGaps
+function MilitaryTM:knowLine(frame)
 	self:ScoutWant()
+	local tactictm, gridgm = self.ai.tactictm, self.ai.gridgm ---@type table, table
+	local radars, covered = 0, 0
+	for _ in pairs(tactictm.RADARS or {}) do
+		radars = radars + 1
+	end
+	for i = 1, gridgm.gridArea do
+		local POS = gridgm.CELLS[i].POS --[[@as table]]
+		for unitID, reach in pairs(tactictm.RADARS or {}) do
+			local x, _, z = spGetUnitPosition(unitID)
+			if x and self:distanceSquared(x, z, POS.x, POS.z) <= reach * reach then
+				covered = covered + 1
+				break
+			end
+		end
+	end
 	local text = string.format(
-		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d dangers=%d %s",
+		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d dangers=%d radars=%d radar_cover=%.3f radar_gaps=%d %s",
 		self.scoutArea,
 		self.scoutSight,
 		self.scoutKnown,
 		self.scoutWant,
 		#self.SCOUTS,
 		#self.DANGERS,
+		radars,
+		covered / gridgm.gridArea,
+		(tactictm.VALUES or {}).radarGaps or 0,
 		self:ScoutEndsText()
 	)
 	DebugGM.BB(frame, self.teamId, "know", text)
