@@ -89,6 +89,34 @@ Ordine: la parte 4 prima della 5 (perché, come in T75: le partite misurano i fe
 - Spec: 1 riscritto (resta in squadra anche nella ritirata, con una nano lontana; esce al rally con una nano vicina), 1 adattato (il ripiego al rally ora solo se la nano non c'è più).
 - Controlli: `lx test` 4289 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 5** — partite (codice fino alla parte 4, `BLACKBOX` acceso solo in locale; 8 SGO contro 8 BARb easy, 30 minuti; nessun errore Lua; `MilitaryTM` 0,064 / 0,065 / 0,075 ms a chiamata, max 28,8 / 31,1 / 15,0 ms). Startscript nuovo `s_atg_8v8_b.txt` (ATG con i lati scambiati: SGO a sud, team dispari). `blackbox.py`: arrivi in %, strade che evitano / attese, mediana delle unità senza i viaggi finiti «joined», ingaggi sotto 0,8 e `unseen`.
+
+| partita | ucciso / perso al 10 | al 20 | al 30 | unità per viaggio d'attacco, mediana (senza joined) | viaggi d'attacco (arrivati, %) | ordini per squadra per turno (max) | feriti ritirati / riparati / morti in strada | avoided / waited | ingaggi sotto 0,8 (% , ucciso / perso) | unseen | esito |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ATG T75 | 5226 / 8495 | 27412 / 91621 | 45029 / 186380 | 2 | 1095 (21, 1,9%) | 1 | 603 / 96 / 462 | — | — | — | persa al 26,0 |
+| **ATG a** | 3912 / 8017 | 25074 / 80947 | 43350 / 181479 | 1 (2) | 513 (22, 4,3%) | 1 | 471 / 104 / 291 | 17 / 29 | 70%, 45394 / 130099 | 19 | **persa al 25,4** |
+| **ATG b** | 3442 / 9782 | 31612 / 81558 | 65162 / 186926 | 2 (2) | 506 (30, 5,9%) | 1 | 459 / 104 / 303 | 25 / 62 | 79%, 88980 / 237634 | 29 | aperta |
+| Isthmus a T75 | 9979 / 10837 | 42885 / 72318 | 92611 / 143357 | 2 | 1417 (50, 3,5%) | 1 | 545 / 147 / 337 | — | — | — | aperta |
+| **Isthmus a** | 3234 / 3841 | 23099 / 37525 | 52533 / 97928 | 1 (1) | 821 (16, 1,9%) | 1 | 153 / 46 / 93 | 7 / 26 | 62%, 77259 / 132219 | 26 | aperta |
+
+Fine degli attacchi: ATG a retreat 174, over 166, joined 138; ATG b retreat 194, joined 134, over 112; Isthmus a joined 342, over 331, retreat 125.
+
+Stima contro esito, somma delle tre partite (1640 ingaggi):
+
+| stima d'ingresso | ingaggi | vinti | ritirata | morti | altro | ucciso / perso |
+|---|---|---|---|---|---|---|
+| 0–0,8 | 1186 | 444 | 543 | 55 | 144 | 211633 / 499952 |
+| 0,8–1,2 | 26 | 10 | 15 | 0 | 1 | 3310 / 3719 |
+| 1,2–2 | 33 | 22 | 10 | 0 | 1 | 7111 / 2475 |
+| 2–5 | 73 | 48 | 19 | 1 | 5 | 13866 / 15758 |
+| 5–99 | 160 | 108 | 33 | 6 | 13 | 14909 / 9986 |
+| ≥ 99 | 162 | 103 | 40 | 9 | 10 | 13948 / 19838 |
+
+Con attaccante non visto (`unseen`): 74 ingaggi, vinti 35, ucciso / perso 17493 / 37035.
+
+- Lettura: ATG come in T75 (0,24, persa al 25,4 contro 26,0), b aperta a 0,35, Isthmus a 0,54 contro 0,65 (una partita per lato, non deterministiche). Il **72% degli ingaggi parte ancora sotto 0,8** (78% in T75) e porta 212 k uccisi contro 500 k persi; strade evitate e attese toccano pochi viaggi (49 e 117 su 1840), e gli attacchi arrivano ancora al 2–6%.
+- Metà dei viaggi d'attacco di T75 (513 contro 1095 in ATG; il 27–42% finisce unito a un'altra squadra) e meno feriti morti in strada (291 contro 462); i contatti che fanno le perdite non sono quelli che la strada vede prima di partire.
+
 ### T75 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `mayOrder`, `Estimate` in `military_engage.lua`; stima ≥ 99 = «niente di noto ci colpisce», cioè colpi da nemici non visti; scelte delle parti 0–5 accettate)
 
 Modello: **Opus 5.5**.

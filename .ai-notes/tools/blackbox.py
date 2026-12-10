@@ -14,7 +14,8 @@ metallo al minuto 10 e 20 (metallo/s nel minuto prima) contro la media dei nemic
 10, 20, 30; viaggi per missione, unità per viaggio (mediana) e come sono finiti; feriti ritirati/tornati/morti per
 strada (ultima riga military). Stima contro esito: gli ingaggi (righe engage) per fascia della stima d'ingresso, e
 come sono finiti (vinti: bersaglio sparito o quiete; ritirata; squadra morta; altro), con il metallo ucciso/perso
-vicino. Ultima riga: la partita intera.
+vicino; quelli sotto 0,8 e quelli con un attaccante non visto (unseen). Strade che evitano e attese per missione
+(avoided, waited delle righe mission). Ultima riga: la partita intera.
 """
 
 import re
@@ -128,14 +129,19 @@ class Game:
         return sum(num(d.get("metal")) for _, d in self.rows(team, kind, minute))
 
     def missions(self, team):
-        """mission -> [trips, arrived, Counter of ends, [units of every trip]]"""
-        out = defaultdict(lambda: [0, 0, Counter(), []])
+        """mission -> [trips, arrived, Counter of ends, [units of every trip], roads that avoid, waits, [units of the
+        trips that did not end joined to another squad]]"""
+        out = defaultdict(lambda: [0, 0, Counter(), [], 0, 0, []])
         for _, data in self.rows(team, "mission"):
             entry = out[data.get("mission", "?")]
             entry[0] += 1
             entry[1] += data.get("arrived") == "yes"
             entry[2][data.get("end", "?")] += 1
             entry[3].append(int(num(data.get("units"))))
+            entry[4] += int(num(data.get("avoided")))
+            entry[5] += int(num(data.get("waited")))
+            if data.get("end") != "joined":
+                entry[6].append(int(num(data.get("units"))))
         return out
 
     def counts(self, team):
@@ -209,7 +215,26 @@ def estimate_table(rows):
             % (name, total, ends["won"], ends["retreat"], ends["dead"], ends["other"], killed, lost)
         )
     out.append("")
+    out += engage_summary(rows)
     return out
+
+
+def engage_summary(rows):
+    """the engagements that start under 0.8, and the ones with an attacker not seen (T76)"""
+    low = [d for d in rows if num(d.get("estimate")) < 0.8]
+    unseen = [d for d in rows if d.get("unseen") == "1"]
+
+    def text(part):
+        won = sum(d.get("how") in WON for d in part)
+        killed = sum(num(d.get("killed")) for d in part)
+        lost = sum(num(d.get("lost")) for d in part)
+        return "%d, vinti %d, ucciso/perso %d/%d" % (len(part), won, killed, lost)
+
+    return [
+        "Ingaggi sotto 0,8: %s (%.0f%% degli ingaggi); con attaccante non visto (unseen): %s"
+        % (text(low), 100 * len(low) / len(rows), text(unseen)),
+        "",
+    ]
 
 
 def page(game):
@@ -278,28 +303,48 @@ def page(game):
     out.append("")
 
     # the missions, all the teams of SGO
-    missions = defaultdict(lambda: [0, 0, Counter(), []])
+    missions = defaultdict(lambda: [0, 0, Counter(), [], 0, 0, []])
     for team in game.sgo:
-        for name, (trips, arrived, ends, units) in game.missions(team).items():
+        for name, (trips, arrived, ends, units, avoided, waited, alone) in game.missions(team).items():
             missions[name][0] += trips
             missions[name][1] += arrived
             missions[name][2].update(ends)
             missions[name][3] += units
+            missions[name][4] += avoided
+            missions[name][5] += waited
+            missions[name][6] += alone
     if missions:
-        out.append("| missione | viaggi | arrivati | unità per viaggio (mediana) | come finiti |")
-        out.append("|---|---|---|---|---|")
+        out.append(
+            "| missione | viaggi | arrivati (%) | unità per viaggio, mediana (senza joined) | strade che evitano / attese"
+            " | come finiti |"
+        )
+        out.append("|---|---|---|---|---|---|")
         for name in sorted(missions, key=lambda n: -missions[n][0]):
-            trips, arrived, ends, units = missions[name]
+            trips, arrived, ends, units, avoided, waited, alone = missions[name]
             ends_text = ", ".join("%s %d" % (k, v) for k, v in ends.most_common())
             median = statistics.median(units) if units else None
-            out.append("| %s | %d | %d | %s | %s |" % (name, trips, arrived, fmt(median, "%g"), ends_text))
+            median_alone = statistics.median(alone) if alone else None
+            out.append(
+                "| %s | %d | %d (%.1f%%) | %s (%s) | %d / %d | %s |"
+                % (
+                    name,
+                    trips,
+                    arrived,
+                    100 * arrived / trips,
+                    fmt(median, "%g"),
+                    fmt(median_alone, "%g"),
+                    avoided,
+                    waited,
+                    ends_text,
+                )
+            )
         out.append("")
 
     out += estimate_table(engagements(game))
 
     # the counts of MilitaryTM, last line military of every team, summed
     keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "split", "attached", "aa_attack", "chases")
-    keys += ("orders", "engagements")
+    keys += ("orders", "engagements", "joined", "garrisoned", "avoided", "waited")
     summed = Counter()
     most = 0
     for team in game.sgo:
