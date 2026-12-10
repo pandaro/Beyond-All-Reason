@@ -137,6 +137,23 @@ describe("Shard runtime UnitHandler", function()
 		assert.equal(handler.units[1].behaviours[1], handler.units[1].nextBehaviour)
 	end)
 
+	it("tells another team's unit apart by the AI's ownUnitIds, without asking the engine its team", function()
+		handler.ai.ownUnitIds = { [1] = true }
+		local teamAsked = 0
+		local other = engineUnit(2, OWN_TEAM + 1)
+		function other.Team()
+			teamAsked = teamAsked + 1
+			return OWN_TEAM + 1
+		end
+
+		handler:UnitIdle(other)
+		handler:UnitCreated(engineUnit(1), 10, OWN_TEAM)
+
+		assert.equal(0, teamAsked)
+		assert.is_nil(handler.units[2])
+		assert.is_not_nil(handler.units[1])
+	end)
+
 	it("tells an event to the Unit concerned only", function()
 		local first, second = engineUnit(1), engineUnit(2)
 		handler:UnitCreated(first, 10, OWN_TEAM)

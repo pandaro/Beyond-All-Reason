@@ -50,9 +50,14 @@ function Shard:shardify_unittype(unitDefID)
 	return self.unittypesByID[unitDefID]
 end
 
+--- The damage of the current UnitDamaged event: the same object for every event, valid only during the event
 function Shard:shardify_damage(damage, weaponDefID, paralyzer, projectileID, engineAttacker)
-	---@diagnostic disable-next-line: call-non-callable
-	local sharddamage = ShardSpringDamage()
+	local sharddamage = self.damage
+	if sharddamage == nil then
+		---@diagnostic disable-next-line: call-non-callable
+		sharddamage = ShardSpringDamage()
+		self.damage = sharddamage
+	end
 	sharddamage:Init(damage, weaponDefID, paralyzer, projectileID, engineAttacker)
 	return sharddamage
 end

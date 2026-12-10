@@ -12,11 +12,18 @@ function ShardSpringDamage:Init(damage, weaponDefID, paralyzer, projectileID, en
 	self.projectileID = projectileID
 	self.attacker = engineAttacker
 	self.gameframe = spGetGameFrame()
+	self.direction = nil
 	if projectileID then
-		local dx, dy, dz = spGetProjectileDirection(projectileID)
-		self.direction = { x = dx, y = dy, z = dz }
+		local direction = self.directionTable
+		if direction == nil then
+			direction = {}
+			self.directionTable = direction
+		end
+		direction.x, direction.y, direction.z = spGetProjectileDirection(projectileID)
+		self.direction = direction
 	end
 	self.damageType = weaponDefID
+	self.weaponType = nil
 	if weaponDefID then
 		local weaponDef = WeaponDefs[weaponDefID] ---@type table?
 		if weaponDef then
