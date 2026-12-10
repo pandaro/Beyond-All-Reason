@@ -74,7 +74,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: **T77** in handoff (parte D: diagnosi degli ingaggi sotto 0,8 e forza minima delle guarnigioni; poi traffico normalizzato, ancore dal traffico e dalle zone, interposizione, caccia; Tartar a/b + ATG a).
+**Prossimo**: T77 in corso (diagnosi, difesa a scala); poi, ordine dell'utente: **raid** (T78, bozza in `compito-prossimo.md`) → **scout** → **aria** → **concentrazione**; appunti dell'utente (spingere su scout e raid all'inizio, unità pronte a intervenire, più radar) in `.ai-notes/attuatori.md` §11–12.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 

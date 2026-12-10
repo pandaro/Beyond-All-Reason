@@ -128,3 +128,10 @@ Domande per l'utente (prima versione, superata dalle risposte sopra):
 ## 11. Problemi aperti visti dall'utente
 
 - **Unità ferme in base che stentano a intervenire** (utente, 10 dicembre 2026: «un errore che vedo ancora è che le unità ferme in base stentano ad intervenire, ma ce ne occupiamo dopo»): dopo il raid. Collegato a guarnigioni, caccia e interposizione (T77) e alla soglia della difesa.
+
+## 12. Ordine deciso dall'utente (10 dicembre 2026) e appunti
+
+- **Ordine**: **raid** (T78, bozza in `compito-prossimo.md`) → **scout** (compito a sé: percorso pesato con la minaccia; valore della cella = età × importanza — zone ed espansioni nemiche, ingressi, mai viste —; cambio di meta se compare minaccia; righe `scout` nella scatola nera; lo sweep con l'aria) → **aria** (airpatrol, bomb, antiaerea nelle squadre e nella produzione, stop dell'aria, sweep) → **concentrazione completa** (coordinamento fra alleati sulla stessa lane o bersaglio, fronti contati davvero, richieste di bomb/lrpc contro le statiche).
+- **All'inizio spingere di più su scout e raid** (utente): nella produzione dei primi minuti (`CompositionTM`, apertura) e nelle missioni, quote più alte di scout e raider all'inizio, che calano con la fase.
+- **Le unità devono stare pronte a intervenire** (utente; vedi §11, unità ferme in base che stentano): guarnigioni e squadre in formazione reagiscono subito a eventi (intrusi, colpi, interposizione), non al turno lento.
+- **Servono più radar** (utente): più radar (copertura della nostra territorio e verso il nemico; chi li decide: `StaticTM`/`BuildingsTM` e le quote), perché interposizione, caccia, scout e raid dipendono da cosa vediamo.
