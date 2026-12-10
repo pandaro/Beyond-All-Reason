@@ -45,6 +45,31 @@ Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti
 
 ## Risultati
 
+### T73a (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**. **Incompleto**: chiuso in anticipo per i token; partita b non letta.
+
+**Fatto**: `9a099f6470` (solo rinomina con `git mv`, canale `militarytm`) e `f53e7df259` (squadre, missioni, timeout). File nuovi `military_move.lua`, `military_attack.lua`, `military_defense.lua`, `military_scout.lua`; startscript `q_isthmus_8v8_a.txt` / `_b.txt`.
+
+- **Registrazione**: `TacticTM.AddOption` / `AddInput` (con lo stesso nome sostituiscono), chiamate dai file delle missioni al caricamento; `military_tm.lua` le include in fondo e `modules.lua` lo carica dopo `tactic_tm.lua`, quindi prima di ogni `Init`. Negli spec `sgo_team.load` include `military_tm.lua` dopo `tactic_tm.lua`. Famiglie create dalle opzioni.
+- **Hold dentro defense**: una sola opzione `military:defense` = `any{ defend di prima, hold }`; per tenere il peso 0,5 dell'hold ho aggiunto a `TacticTM.Curve` un `ceiling` facoltativo (gli stessi punteggi di prima).
+- **Scelte non scritte nel compito** (da verificare): (1) una squadra che prende la stessa ancora di defense **si unisce** alla squadra già lì (senza questo l'esercito si spezzava in squadre da 1–2 unità in hold e non attaccava mai); (2) all'hold, una volta arrivata, la squadra rifà `Pick` a ogni turno (lì aspetta un'opzione migliore); (3) fine «over» → nuovo `Pick` da dove si trova, altrimenti torna al rally; timeout → torna al rally; (4) urgenza: `URGENT_THREAT` 400 su `baseThreat`, una sola squadra alla volta, salta il controllo di `need`; (5) `need` minimo = `StaticTM:groundLeast()`; (6) `Force(nil)` = metallo della rete di movimento più forte (tutte le sue squadre); (7) `Release` di `TacticTM` cancella anche `FAILED`.
+- **Limite del framework**: `loader/admission.lua` ammette **4 AI per tipo**: alla prima partita a erano partite solo 4 SGO su 8. Per le prove l'ho portato a 8 **solo in locale** (come dice il commento del file), poi rimesso a 4: non committato. Domanda: serve un compito «Shard …» per un limite più alto o configurabile?
+- **Mappe da 16 partenze** in `~/.spring/maps` (conteggio di `startPos` in `mapinfo.lua`): 71 archivi, fra cui `supreme_isthmus_v2.1.sd7`, `all_that_glitters_v2.2.3.sd7`, `dworld_v4.sd7`, `the_tartar_steppe_v1.1.sd7`, `forge_v2.3.sd7`, `tabula_remake_1.5.1.sd7`, `melting_glacier_v1.1.2.sd7` (lista completa nel conteggio, rifacibile).
+- **Tempo reale** di una partita 8v8 di 30 minuti a velocità massima: **438 s** (con 4 SGO: 134 s).
+
+Partita **a** (8 SGO sulle partenze pari, Isthmus, 30 min; la b è girata ma **non è letta**):
+
+| missione | viaggi | arrivati | frame / 1000 elmo | perdite in viaggio | come sono finiti |
+|---|---|---|---|---|---|
+| attack | 792 | 488 (61%) | 156 | 903 | over 637, ritirata 123, urgente 28, timeout 2, morte 2 |
+| defense | 200 | 43 (21%) | 687 | 299 | over 167, ritirata 29, timeout 4 |
+| hold | 282 | 109 (38%) | 698 | 21 | over 158, timeout 82, ritirata 21, urgente 21 |
+
+Kill / perdite (unità, 8 SGO): 437 / 2127. Esito: nessun vincitore a 30 minuti. Gli arrivi in attacco salgono dal 9% di T71 al 61%. Da guardare: 792 viaggi sono tanti (frame / 1000 elmo 156 = viaggi brevi, forse attacchi ripetuti a blob vicini); 82 timeout dell'hold.
+
+- Controlli: `lx test` 4212 ok, 0 falliti, 1 pending (un solo ordine, `--shuffle` non rifatto); StyLua, luacheck ok; EmmyLua nessun avviso sui file toccati; `run_engine_tests.sh` `RESULT: ok`. `STATS` torna `false`. Non fatti: seconda partita (lettura), `--shuffle`.
+
 ### T72 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: relay, rifiuto del timeout scaduto, 0 → nil; prova nell'engine: idle ~11 frame dopo il timeout, coerente con lo `SlowUpdate` ogni 15)
 
 Modello: **Sonnet 5.5**.
