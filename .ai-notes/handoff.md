@@ -94,6 +94,14 @@ Modello: **Opus 5.5**.
 - Spec: 1 nuovo (need con e senza torre, blob innocuo), 6 riscritti con i numeri nuovi (need = √1,2 × minaccia per blob «come armpw»; la torre vicina ora è un blob, non `ThreatAM`).
 - Controlli: `lx test` 4275 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; DWorld a 6 minuti senza errori, `MilitaryTM` media 0,167 ms a chiamata (0,143 con la parte 2).
 
+Ordine delle parti: 4 e 5 prima della 6 (perché: le partite misurano feriti morti in strada e stima contro esito, che vengono da 4 e 5).
+
+**Parte 4** — `d459c21634` («SGO MilitaryTM: the wounded go only to a nano near or with the retreat»).
+- Sotto `RETREAT_HEALTH` l'unità esce solo se una torretta nano nostra è entro `REPAIR_REACH` 1500 (`--@tune` 750 3000, in cima a `military_repair.lua`) o se la sua squadra si ritira (anche dopo: `WoundedRetreat` in ogni ritirata prende i membri feriti); altrimenti resta e combatte. Stesso criterio per il supporto (nano vicina).
+- Contatore `wounded_dead=` nelle righe `military` e riga **`wounded_dead`** (def, at nano/rally, frames dal ferimento, far = distanza che mancava, x, z) nella scatola nera. Un ferito morto in strada conta nelle perdite (`lost`) del viaggio da cui è uscito, se quel viaggio è ancora in corso.
+- Spec: 2 nuovi (resta senza nano e parte con la ritirata; morto in strada con riga e perdita del viaggio), 5 aggiornati (una nano vicina).
+- Controlli: `lx test` 4277 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
