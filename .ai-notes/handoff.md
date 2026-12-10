@@ -75,6 +75,12 @@ Modello: **Opus 5.5**.
 - Spec: 3 nuovi (curva di `ScoutWant`, `SeenShare`, `heavy`), 3 adattati (riga composition, coda d'apertura, stub). Controlli: `lx test` 4323 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 - ATG a 10 minuti (`T79p1_*`): nessun errore; voluti 7 → 5,8 al minuto 2,5 → 4 dal minuto 6 (area 0,80, avvistati 0,44: i lab in fondo alle basi non si vedono, la spinta resta 0,26); scout vivi in tutto 4–9 (8 squadre), 89 morti; viaggi arrivati 59, pericolo 196, colpito 78, aggressioni 27 (uccisi 2).
 
+**Parte 2** — `f08bc0733a` («SGO TacticTM: more radars, …»).
+- **Regole**: buchi di `radarGaps` (fuori dal raggio di un nostro radar) = mex nostri e punti nostri o contesi (come prima) + **ancore** della difesa (`MilitaryTM:Anchors`: base, punti tenuti, buchi del traffico, zone, radiali) + **ingressi** di `StaticAM` in territorio nostro o conteso (verso il nemico; il fronte conteso c'era già coi punti). Energia: `radarEnergy` = livello d'energia + `RADAR_EARLY` 0,3 × (1 − noto), stessa curva 0,4–0,6 (all'inizio basta 0,1–0,3 di livello). Peso `radar` 0,5 → 0,8. Apertura: il comandante fa `baseRadar` subito dopo la LLT della partenza (prima arrivava all'evento `nano`, dopo il minuto 5). Radar mobili agganciati alle squadre: già come supporti (T73b), invariati.
+- Riga `know` con radar, copertura (quota di celle della mappa sotto un nostro radar) e buchi.
+- Spec: 2 nuovi (buchi da ancore e ingressi; energia più bassa con poco noto), 1 adattato (apertura: radar dopo la LLT). Controlli: `lx test` 4325 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+- ATG a 10 minuti, radar per squadra (media di 8) e copertura: senza la LLT+radar dell'apertura (`T79p2_*`) 0 al minuto 3 e 5, 2,75 e 0,35 al 9,5; con (`T79p2b_*`) 1,0 e 0,16 al 2, 3 e 5, 1,1 al 5,5, 3,0 e 0,37 al 9,5. L'utility sceglie il radar dal minuto 3 (dopo l'apertura): `radar:0.67` sopra mex ed energia.
+
 
 ### T78 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: C1 funziona, fuori ingaggio da 80% a 58–67%, feriti da 40% a 3–11%; cacce riuscite 17–27; raid primo abbozzo: arrivi 1%, `steps` il modo migliore; da rivedere bersaglio e uscita per un esercito)
 
