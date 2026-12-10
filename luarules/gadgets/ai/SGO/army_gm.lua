@@ -77,6 +77,17 @@ function ArmyGM:units() --what we know of every unit, by name and by unit def ID
 	end
 end
 
+--the explosion at its death (T81, the targets of the bombers): its damage (the default one), its radius and how much of
+--the damage is left at the edge (edgeEffectiveness); 0 without one
+local function deathBoom(UNIT, unitDef)
+	local name = unitDef.deathExplosion
+	local weaponDef = name and WeaponDefNames and WeaponDefNames[name] ---@type table?
+	local DAMAGES = weaponDef and weaponDef.damages
+	UNIT.boomDamage = DAMAGES and DAMAGES[0] or 0
+	UNIT.boomRadius = weaponDef and weaponDef.damageAreaOfEffect or 0
+	UNIT.boomEdge = weaponDef and weaponDef.edgeEffectiveness or 0
+end
+
 function ArmyGM:newUnit(defId, unitDef)
 	local UNIT = {}
 	UNIT.name = unitDef.name
@@ -90,6 +101,7 @@ function ArmyGM:newUnit(defId, unitDef)
 	self:economy(UNIT, unitDef, PARAMS)
 	self:sensors(UNIT, unitDef)
 	self:weapons(UNIT, unitDef)
+	deathBoom(UNIT, unitDef)
 	self:exceptions(UNIT)
 	return UNIT
 end

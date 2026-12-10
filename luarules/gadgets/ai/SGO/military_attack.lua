@@ -42,6 +42,8 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
 end
 
+MISSION.Fits = MilitaryTM.NotAirMission --not the fighters nor the bombers: they have missions of their own (T81)
+
 --the force with which the estimate at the blob and along the road is ENTER, less what the attacks going there have at
 --the blob (chooseAttack)
 function MISSION.Need(_, _, GOAL)

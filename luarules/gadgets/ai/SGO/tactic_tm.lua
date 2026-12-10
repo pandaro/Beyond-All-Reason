@@ -342,6 +342,8 @@ local GENERALIST = {
 	["military:attack"] = 1,
 	["military:defense"] = 1.2,
 	["military:raid"] = 1.5, --T78: the raiders raid while there is a target or a builder to escort
+	["military:airpatrol"] = 2, --T81: the fighters and the bombers have missions of their own, first
+	["military:bomb"] = 2,
 }
 local OPENING_SHARES = { eco = 0.4, defence = 0.2, army = 0.4 } --the same for every role (the user)
 

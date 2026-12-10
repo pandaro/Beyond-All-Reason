@@ -144,6 +144,9 @@ function MilitaryMove.Join(tm, SQUAD, behaviour)
 	if not x then
 		return
 	end
+	if SQUAD.MISSION and SQUAD.MISSION.Join and SQUAD.MISSION.Join(tm, SQUAD, behaviour) then --its own way
+		return
+	end
 	local GOAL = SQUAD.GOAL
 	if SQUAD.phase == "steps" then
 		local stepX, stepZ = SQUAD.STEPS[2 * SQUAD.step - 1], SQUAD.STEPS[2 * SQUAD.step]

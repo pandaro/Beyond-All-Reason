@@ -12,7 +12,17 @@ local SgoTeam = {
 	TEAM = 1, -- the team of the AI, in ally team 1
 	ALLY = 1,
 	ENEMY_TEAM = 0,
-	CMD = { WAIT = 5, MOVE = 10, FIGHT = 16, PATROL = 15, GUARD = 25, REPAIR = 40, RECLAIM = 90, OPT_SHIFT = 32 },
+	CMD = {
+		WAIT = 5,
+		MOVE = 10,
+		FIGHT = 16,
+		PATROL = 15,
+		GUARD = 25,
+		ATTACK = 20,
+		REPAIR = 40,
+		RECLAIM = 90,
+		OPT_SHIFT = 32,
+	},
 }
 
 -- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID. What armlab makes has the data of the
@@ -221,6 +231,19 @@ UNITS[#UNITS + 1] = {
 	speed = 250,
 	RANGE = { G = 180, A = 0, S = 0, W = 0 },
 	DPS = { G = 300, A = 0, S = 0, W = 0 },
+}
+
+UNITS[#UNITS + 1] = { -- a fighter (T81)
+	name = "armfig",
+	category = "fighter",
+	mtype = "air",
+	xsize = 2,
+	zsize = 2,
+	metalCost = 73,
+	hp = 300,
+	speed = 290,
+	RANGE = { G = 0, A = 680, S = 0, W = 0 },
+	DPS = { G = 0, A = 139, S = 0, W = 0 },
 }
 
 local function newDefs()
@@ -683,6 +706,12 @@ local function newAI(world)
 		RaidReady = function()
 			return 0
 		end,
+		FightersReady = function()
+			return 0
+		end,
+		BombersReady = function()
+			return 0
+		end,
 		RaidWant = function()
 			return 0
 		end,
@@ -709,6 +738,17 @@ local function newAI(world)
 		end,
 		NearestFree = function(_, _, _, x, z)
 			return x, z
+		end,
+		-- the road of the air (MilitaryTM:AirRoad): the cells of world.airChain, else none (a straight line)
+		CHAIN = {},
+		AStar = function()
+			return world.airChain and #world.airChain or nil
+		end,
+		chain = function(self)
+			for n, i in ipairs(world.airChain) do
+				self.CHAIN[n] = i
+			end
+			return #world.airChain
 		end,
 		HalfFootprint = function()
 			return 16

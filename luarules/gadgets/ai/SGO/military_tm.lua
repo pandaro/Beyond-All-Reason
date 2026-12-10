@@ -62,6 +62,9 @@ local COUNTS = {
 	"hunts",
 	"raids",
 	"stood", --squads that stayed in a fight under EXIT: the enemy is faster (military_engage.lua)
+	"intercepts", --of the patrols of fighters (military_air.lua)
+	"bombs", --missions of the bombers, and their targets killed (military_bomb.lua)
+	"bombed",
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
@@ -69,6 +72,28 @@ local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "
 local RETREAT_KINDS = { "turret", "anchor", "squad", "road", "rally" }
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
+--the categories of ArmyGM of the planes and their kind of the air (military_air.lua)
+---@type table<string, string>
+local AIR_KINDS = { fighter = "fighter", bomber = "bomber", gunship = "gunship" }
+
+--the kind of a plane: fighter, bomber (that hits the ground: a bomber with no damage there is none), gunship; nil else
+function MilitaryTM.AirKind(UNIT)
+	if UNIT.mtype ~= "air" then
+		return nil
+	end
+	local kind = AIR_KINDS[UNIT.category]
+	if kind == "bomber" and (UNIT.DPS and UNIT.DPS.G or 0) <= 0 then
+		return nil
+	end
+	return kind
+end
+
+--the Fits of the missions of the ground (attack, defense): not a fighter nor a bomber, which have missions of their own
+--(military_air.lua, military_bomb.lua)
+function MilitaryTM.NotAirMission(behaviour)
+	local kind = MilitaryTM.AirKind(behaviour.UNIT)
+	return kind ~= "fighter" and kind ~= "bomber"
+end
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
@@ -132,6 +157,11 @@ function MilitaryTM:Init()
 		raidId = 0,
 		raidOrder = "",
 		builder = 0,
+		airEscort = 0, --of the planes (military_air.lua, military_bomb.lua): the squad of bombers that it escorts,
+		airPressure = 0, --the pressure of the air of the enemy at its patrol point, its target of the bombs
+		bombId = 0,
+		bombName = "",
+		bombValue = 0,
 	}
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
@@ -144,7 +174,10 @@ function MilitaryTM:Init()
 	self:initInterpose()
 	self:initHunts()
 	self:initRaids()
+	self:initBombs()
 	self:initScouts()
+	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
+	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
@@ -218,7 +251,32 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			raidId = 0,
 			raidOrder = "",
 			builder = 0,
+			airEscort = 0, --of the planes (military_air.lua, military_bomb.lua)
+			airPressure = 0,
+			bombId = 0,
+			bombName = "",
+			bombValue = 0,
 		},
+		--of a patrol of fighters, for its lines (military_air.lua): its intercept (target 0 if none), the unit it guards
+		AIR = {
+			on = false,
+			frame = 0,
+			look = 0,
+			kind = "",
+			units = 0,
+			intercepts = 0,
+			killed = 0,
+			target = 0,
+			targetName = "",
+			targetMetal = 0,
+			targetFrame = 0,
+			guarded = 0,
+		},
+		--of a squad of bombers, for its line (military_bomb.lua)
+		BOMB = { on = false, frame = 0, units = 0, force = 0, target = "", value = 0, order = "", risk = 0, def = "" },
+		bombKind = false, --the kind of its bombers, at the frame bombKindFrame with bombKindCount units
+		bombKindFrame = -1,
+		bombKindCount = 0,
 		--of a raid, for its line (military_raid.lua)
 		RAID = {
 			on = false,
@@ -1180,4 +1238,6 @@ shard_include("military_anchors")
 shard_include("military_interpose")
 shard_include("military_hunt")
 shard_include("military_raid")
+shard_include("military_air")
+shard_include("military_bomb")
 shard_include("military_scout")

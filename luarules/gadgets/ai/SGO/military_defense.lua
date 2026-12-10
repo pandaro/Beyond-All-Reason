@@ -60,6 +60,8 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
 end
 
+MISSION.Fits = MilitaryTM.NotAirMission --not the fighters nor the bombers: they have missions of their own (T81)
+
 --of an anchor its threat, at least the one of a raider of the enemy (anchorNeed); of a point what the estimate there
 --needs (pointNeed)
 function MISSION.Need(tm, SQUAD, GOAL)
@@ -269,6 +271,10 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	self:seenNear(x, z, spGetGameFrame())
 	self:ScoutSeen(UNIT, x, z, spGetGameFrame())
 	if UNIT.mtype == "air" then
+		local kind = MilitaryTM.AirKind(UNIT)
+		if kind == "bomber" or kind == "gunship" then --the patrols of fighters intercept it (military_air.lua)
+			self:AirSeen(spGetGameFrame())
+		end
 		return
 	end
 	local DEFENSE, radius = MilitaryTM.MISSIONS.defense, ANCHOR_RADIUS * ANCHOR_RADIUS

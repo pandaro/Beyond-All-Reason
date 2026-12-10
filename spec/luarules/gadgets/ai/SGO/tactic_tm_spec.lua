@@ -492,6 +492,12 @@ describe("SGO TacticTM", function()
 				RaidReady = function()
 					return 0
 				end,
+				FightersReady = function()
+					return 0
+				end,
+				BombersReady = function()
+					return 0
+				end,
 				ScoutWant = function()
 					return 3
 				end,

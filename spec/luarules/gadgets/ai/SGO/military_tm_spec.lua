@@ -224,8 +224,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				names[#names + 1] = RECORD.name
 			end
 			table.sort(names)
-			assert.same({ "military:attack", "military:defense", "military:raid" }, names)
-			for _, input in ipairs({ "armyForce", "attackRatio", "defendRatio", "raidReady" }) do
+			assert.same(
+				{ "military:airpatrol", "military:attack", "military:bomb", "military:defense", "military:raid" },
+				names
+			)
+			local INPUTS = { "armyForce", "attackRatio", "defendRatio", "raidReady", "fightersReady", "bombersReady" }
+			for _, input in ipairs(INPUTS) do
 				assert.is_function(world.ai.tactictm.INPUTS[input])
 			end
 		end)
@@ -236,7 +240,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			for _, RECORD in ipairs(world.ai.tactictm.INTENTS) do
 				count = count + (RECORD.family == "military" and 1 or 0)
 			end
-			assert.equal(3, count)
+			assert.equal(5, count)
 		end)
 	end)
 
@@ -2425,6 +2429,136 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
+		end)
+	end)
+
+	describe("the air", function()
+		-- a plane of the enemy in sight at x, z
+		local function plane(id, name, x, z)
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+			local ENEMY = { id = id, UNIT = world.DEFS[world.ids[name]], set = "los" }
+			world.enemies[#world.enemies + 1] = ENEMY
+			world.enemyUnits[id] = ENEMY
+			militarytm:UnitEnteredLos(id, SgoTeam.ENEMY_TEAM, SgoTeam.ALLY, world.ids[name])
+		end
+
+		-- the last order of a unit
+		local function lastOrder(behaviour)
+			for n = #world.orders, 1, -1 do
+				if world.orders[n].unit == behaviour.id then
+					return world.orders[n]
+				end
+			end
+		end
+
+		-- a building of the enemy seen at x, z, with its health and the explosion at its death
+		local function building(id, name, x, z, hp, damage, radius)
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+			local UNIT = world.DEFS[world.ids[name]]
+			UNIT.hp, UNIT.boomDamage, UNIT.boomRadius, UNIT.boomEdge = hp, damage, radius, 0
+			world.statics[id] = { id = id, UNIT = UNIT, POS = { x = x, z = z } }
+		end
+
+		it("the fighters patrol over the base from the army of the ground; the bombers wait for BOMB_UNITS", function()
+			local list = { unit("armfig"), unit("armfig"), unit("armpw"), unit("armthund") }
+			local SQUAD = squadOf(list[1])
+			assert.same({ "airpatrol", 2, BASE_X, BASE_Z }, { -- the second joins the first one at its point
+				SQUAD.MISSION and SQUAD.MISSION.name,
+				membersOf(SQUAD),
+				SQUAD.GOAL.x,
+				SQUAD.GOAL.z,
+			})
+			assert.same({ CMD.MOVE, CMD.PATROL }, lastOrder(list[1]).commands)
+			assert.is_true(squadOf(list[3]) ~= SQUAD and squadOf(list[4]) ~= SQUAD)
+			assert.is_not_true(squadOf(list[4]).MISSION and squadOf(list[4]).MISSION.name == "bomb") -- no target
+		end)
+
+		it("intercepts a bomber or a gunship near, not a fighter nor one under the antiair of the enemy", function()
+			world.env.DebugGM.BLACKBOX = true
+			local list = { unit("armfig"), unit("armfig") }
+			local SQUAD = squadOf(list[1])
+			assert.same({ "airpatrol", 2 }, { SQUAD.MISSION and SQUAD.MISSION.name, membersOf(SQUAD) })
+			plane(900, "armfig", BASE_X + 500, BASE_Z) -- a fighter: harmless
+			turn()
+			assert.equal(0, SQUAD.AIR.target)
+			world.threat[world.grid:RawPosToIndex(BASE_X + 600, BASE_Z)] = 100
+			plane(901, "armthund", BASE_X + 600, BASE_Z) -- under the antiair of the enemy
+			turn()
+			assert.equal(0, SQUAD.AIR.target)
+			plane(902, "armthund", BASE_X, BASE_Z + 300) -- the event: at once, the squad had no order in this turn
+			assert.same({ 902, CMD.ATTACK }, { SQUAD.AIR.target, lastOrder(list[1]).commands[1] })
+			world.units[902].dying = true
+			turn()
+			assert.same({ 0, CMD.PATROL }, { SQUAD.AIR.target, lastOrder(list[1]).commands[2] })
+			assert.equal(1, #lines(" airpatrol squad=%d+ intercept=armthund metal=145 units=2 frames=%d+ how=killed$"))
+		end)
+
+		it("the bombers take the building whose death kills the most around it, the chain too", function()
+			local FUSION, LAB = world.DEFS[world.ids.armfus], world.DEFS[world.ids.armlab]
+			FUSION.category, LAB.category, LAB.metalCost = "fusion", "factory", 600
+			building(800, "armfus", 800, 400, 3800, 2650, 240) -- 3350
+			building(801, "armfus", 950, 400, 3800, 2650, 240) -- 150 from the first: 990 of damage, it lives
+			building(802, "armmakr", 850, 450, 160, 600, 100) -- 70 from the first: it dies, and its 600 too
+			building(803, "armlab", 300, 400, 3000, 670, 170) -- closer, alone, worth half: 300
+			militarytm:Booms()
+			local BOOM, fusion, converter = militarytm.BOOM, 0, 0
+			for k = 1, militarytm.boomCount do
+				fusion = BOOM.ID[k] == 800 and k or fusion
+				converter = BOOM.ID[k] == 802 and k or converter
+			end
+			assert.equal(3350 + BOOM.VALUE[converter], militarytm:BoomValue(fusion)) -- the other fusion lives
+			world.DEFS[world.ids.armfus].hp = 900 -- now it dies too: the chain
+			militarytm.boomFrame = -math.huge
+			militarytm:Booms()
+			assert.equal(2 * 3350 + BOOM.VALUE[converter], militarytm:BoomValue(fusion))
+			local list = { unit("armthund"), unit("armthund"), unit("armthund") }
+			local SQUAD = squadOf(list[1])
+			assert.same(
+				{ "bomb", 800, 3 },
+				{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.bombId, membersOf(SQUAD) }
+			)
+			local order = lastOrder(list[1])
+			assert.same({ CMD.ATTACK, 800, 400 }, {
+				order.commands[#order.commands],
+				order.params[#order.commands][1],
+				order.params[#order.commands][3],
+			})
+		end)
+
+		it("its road goes around the antiair: a turn where the cells change direction", function()
+			world.airChain = { cell(1, 1), cell(2, 2), cell(3, 2), cell(4, 2) }
+			local count, risk = militarytm:AirRoad(world.DEFS[world.ids.armthund], 100, 100, 900, 400)
+			local POS = world.grid.CELLS[cell(2, 2)].POS
+			assert.same({ 2, POS.x, POS.z, 900, 400, 0 }, {
+				count,
+				militarytm.AIR_ROAD[1],
+				militarytm.AIR_ROAD[2],
+				militarytm.AIR_ROAD[3],
+				militarytm.AIR_ROAD[4],
+				risk,
+			})
+		end)
+
+		it("the fighters escort the bombers that go: GUARD on the first one, as many as them", function()
+			building(800, "armfus", 800, 400, 3800, 2650, 240)
+			world.DEFS[world.ids.armfus].category = "fusion"
+			local bombers = { unit("armthund"), unit("armthund"), unit("armthund") }
+			local BOMBERS = squadOf(bombers[1])
+			assert.equal("bomb", BOMBERS.MISSION and BOMBERS.MISSION.name)
+			local fighters = { unit("armfig"), unit("armfig"), unit("armfig"), unit("armfig") }
+			local SQUAD = squadOf(fighters[1])
+			assert.same(
+				{ "airpatrol", BOMBERS.id, 3 },
+				{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.airEscort, membersOf(SQUAD) }
+			)
+			assert.same({ CMD.GUARD, BOMBERS.MEMBERS[1].id }, {
+				lastOrder(fighters[1]).commands[1],
+				lastOrder(fighters[1]).params[1][1],
+			})
+			world.statics[800] = nil -- bombed: the bombers go home, then the escort is over, the fighters patrol
+			turn()
+			turn()
+			assert.same({ "airpatrol", 0 }, { SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.airEscort })
 		end)
 	end)
 end)

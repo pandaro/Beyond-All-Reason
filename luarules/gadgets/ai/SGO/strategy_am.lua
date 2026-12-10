@@ -22,9 +22,9 @@ local BIG_TIER = 5 --@tune 3 10 the tier of energy of all the alliance together 
 local BIG_HELD = 0.5 --@tune 0.25 1 and the part of the metal storage full of one team of SGO at least
 local BIG_PROJECTS = { "lrpc", "experimental", "nuke" } --the kinds, the one the alliance has fewest of first
 local CHANNEL = DebugGM.CHANNELS.strategyam ---@type integer of the drawings
---TEMPORARY (T80): no mission of MilitaryTM bombs yet, so an order bomb was never done (T78: the 3 concentrations seen
---went to bomb, and no order raid was ever open). False: a far concentration is raided, or hit by a long range cannon
-local BOMBS = false ---@type boolean
+--an order bomb is done by the mission bomb of MilitaryTM (T81; false in T80, when no mission bombed): false, a far
+--concentration is raided, or hit by a long range cannon
+local BOMBS = true ---@type boolean
 --the concentration of the attacks of a team (Concentration): the part of it that a team without a lane keeps, the share
 --that every open order of defence of the team takes away (1 / (1 + THREATENED) each), and the least with an open raid
 --of a concentration of the enemy economy

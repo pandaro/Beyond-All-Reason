@@ -29,11 +29,12 @@ function DamageAM:Scope()
 	return "ally"
 end
 
-local function resetCell(CELL) --the damage in metal, by the layer of the units hit
+local function resetCell(CELL) --the damage in metal, by the layer of the units hit; air: of it, the one by planes
 	CELL.frame = 0 --of the first hit, then of the last fading
 	for _, layer in ipairs(LAYERS) do
 		CELL[layer] = 0
 	end
+	CELL.air = 0
 end
 
 function DamageAM:Init()
@@ -89,6 +90,10 @@ function DamageAM:received(unit, attacker, damage)
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addDamage(i, layer, metal)
 	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
+	if ATTACKER and ATTACKER.mtype == "air" then
+		local CELL = self.DAMAGE:Get(i)
+		CELL.air = CELL.air + metal
+	end
 	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received", ATTACKER and ATTACKER.name)
 	if DebugGM.BLACKBOX then
 		self:bbHit(unitID, unit:Team(), UNIT, x, z, ATTACKER and ATTACKER.name or "?", damage:Damage())
@@ -227,7 +232,29 @@ function DamageAM:fadeCell(CELL) --return what is left
 		CELL[layer] = math.floor(CELL[layer] * DECAY)
 		left = left + CELL[layer]
 	end
-	return left
+	CELL.air = math.floor(CELL.air * DECAY)
+	return left + CELL.air
+end
+
+--the damage by planes (metal destroyed, fading) in the cells within radius of x, z; without x, in all the cells
+function DamageAM:AirDamage(x, z, radius)
+	local DAMAGE, gridgm, total = self.DAMAGE, self.ai.gridgm, 0
+	local LIST, reach = DAMAGE.LIST, radius and radius * radius or 0
+	for n = 1, #LIST do
+		local i = LIST[n]
+		local CELL = DAMAGE:GetMarked(i)
+		if CELL and CELL.air > 0 then
+			if not x then
+				total = total + CELL.air
+			else
+				local POS = gridgm.CELLS[i].POS
+				if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= reach then
+					total = total + CELL.air
+				end
+			end
+		end
+	end
+	return total
 end
 
 -- debug drawing
