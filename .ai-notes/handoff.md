@@ -101,6 +101,33 @@ Modello: **Opus 5.5**.
 - `CompositionTM`, considerazione `raid` dell'esercito: mancanza = (voluta − attuale) / voluta, tra 0 e 1 (attuale = metallo raider / metallo esercito, `LabsTM:RaiderMetal`); un raider prende la mancanza, gli altri 1 − mancanza, curva lineare con pavimento 0,5: senza raider e con domanda i raider valgono il doppio degli altri, con abbastanza raider (o senza domanda) la metà.
 - Spec: 2 nuovi (domanda e curva in `MilitaryTM`; considerazione in `CompositionTM`), riga `composition` con `raid:`. Controlli parti 2–3: `lx test` 4313 ok, 0 falliti, 1 pending (tre ordini, con `BLACKBOX` spento); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 4** — script `s_ascendancy_8v8_a.txt` / `_b.txt` (da ATG: partenze pari a ovest, dispari a est; b a lati scambiati), `blackbox.py` con la sezione raid (per modo, da soli / con ordine, scorte; ucciso = metallo nemico morto entro `ENGAGE_RADIUS` dalla squadra, perso = raider persi × metallo di uno), mex nemici uccisi e metallo morto fuori ingaggio per stato. Tre partite da 30 minuti con `BLACKBOX` (`T78_*` in `~/.spring/infologs/sgo/`): nessun errore Lua; `MilitaryTM` 0,103 / 0,149 / 0,106 ms (max 36 / 55 / 27).
+
+| | ATG a | ATG a T77 | Ascendancy a | Ascendancy b |
+|---|---|---|---|---|
+| morto fuori ingaggio (% del metallo dell'esercito) | 67%: ritirata 22, scout 19, feriti 11, forming 11 | 80% (3 partite): feriti 40, scout 19, ritirata 14 | 64%: ritirata 28, scout 17, forming 7, caccia 4, feriti 4 | 58%: ritirata 24, scout 12, supporti 10, forming 7, feriti 3 |
+| ingaggi sotto 0,8 (3 partite) | 1638 su 2263 (72%): raid 46%, defense 29%, hold 20%, attack 6% | 69%: hold 55, defense 39, attack 6 | | |
+| cacce (killed) | 110 (17) | 95 (3) | 213 (27) | 171 (24) |
+| raid da soli / con ordine | 463 / 0 | — | 893 / 0 | 433 / 0 |
+| eco nemica uccisa dai raid | 2465 | — | 350 | 1161 |
+| ucciso/perso dei raid | 2,48 | — | 1,88 | 1,61 |
+| mex nemici uccisi | 12 | — | 4 | 6 |
+| scorte (in ritirata) | 276 (223) | — | 221 (149) | 131 (94) |
+| ucciso/perso 10 | 6413/11349 | 2838/8404 | 2738/6478 | 4951/6415 |
+| ucciso/perso 20 | 34694/78178 | 27421/76250 | 19594/65137 | 23503/87240 |
+| ucciso/perso 30 | 62493/218141 | 70595/202970 | 55180/163014 | 40100/133100 |
+| esito | persa al 29,6 | aperta, 8/8 | aperta, 8/8 | aperta, 8/8 |
+
+| modo (3 partite) | raid | arrivati | frame per 1000 elmo | raider persi | ucciso (eco) | ucciso/perso | capo–scorta |
+|---|---|---|---|---|---|---|---|
+| fight | 627 | 5 (1%) | 274 | 180 | 16365 (1085) | 1,88 | — |
+| steps | 591 | 8 (1%) | 258 | 104 | 16704 (1883) | 2,43 | — |
+| escort | 571 | 4 (1%) | 302 | 180 | 15870 (1008) | 1,82 | 180 |
+
+Finiscono: lasciati per un esercito 52%, ritirata 30%, catena 10%. Nessun raid con ordine: gli ordini `raid` nascono solo dall'evento `cluster` di `StrategyAM`; non verificato se in queste partite è scattato.
+
+Lettura: C1 funziona (fuori ingaggio da 80% a 58–67%, feriti da 40% a 3–11%; cacce riuscite da 3 su 95 a 17–27), ma ora la prima causa è la ritirata (22–28%) e ATG a va peggio di T77 (persa al 29,6). Il raid così non rende: arriva l'1% delle volte (lasciato o in ritirata prima del bersaglio), fa il 46% degli ingaggi sotto 0,8 e uccide 22 mex in tre partite; fra i modi `steps` è il migliore (meno raider persi, ucciso/perso 2,43), `fight` ed `escort` si equivalgono. Prima di produrre più raider va rivista la scelta del bersaglio (dietro il fronte nemico) e l'uscita per un esercito.
+
 ### T77 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati e dall'infolog sul PC; diagnosi accettata: 80% del metallo dell'esercito muore fuori ingaggio, feriti 40%; ingaggi cattivi difensivi vicino alla base; regola della forza minima delle guarnigioni accettata)
 
 Modello: **Opus 5.5**.
