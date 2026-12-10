@@ -62,6 +62,14 @@
 
 ## Risultati
 
+### T77 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte L** — `fed1d796a0` («Tools: the game runner keeps every infolog in ~/.spring/infologs/sgo»).
+- `run_engine_game.sh` non cancella più l'infolog (uno più vecchio dell'avvio non è della partita: «no infolog of this game»); a fine partita lo copia in `~/.spring/infologs/sgo/<SGO_TASK o prova>_<startscript>_<data-ora>.txt` (cartella cambiabile con `INFOLOG_ARCHIVE`) e l'ultima riga del riepilogo dice dove. `run_engine_tests.sh` non lo cancellava: invariato.
+- Lì anche i tre di T76 (`T76_s_atg_8v8_…`, `T76_s_atg_8v8_b_…`, `T76_q_isthmus_8v8_a_…`, con `BLACKBOX`); provato con una partita da 0 minuti (`prova_s_atg_8v8_…`).
+
 ### T76 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati; nessun miglioramento del combattimento: 72% degli ingaggi ancora sotto 0,8, arrivi 2–6%; le strade evitate toccano pochi viaggi: i contatti cattivi non sono quelli visti prima di partire)
 
 Modello: **Opus 5.5**.
