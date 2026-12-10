@@ -17,10 +17,10 @@ local MAX_UNITS_PER_GROUP = OrderCodec.MAX_UNITS_PER_GROUP
 local U8_END = 2 ^ 8
 local S32_START = -2 ^ 31
 local S32_END = 2 ^ 31
-local U32_END = 2 ^ 32
 local packHeader = OrderCodec.PackHeader
 local packOrder = OrderCodec.PackOrder
 local packGroup = OrderCodec.PackGroup
+local INFINITY = math.huge
 local tableConcat = table.concat
 local spEcho = Spring.Echo
 
@@ -110,8 +110,12 @@ local function writeParams(slot, params)
 		end
 	end
 	for i = 1, count do
-		if type(slot[i]) ~= "number" then
-			return nil, "param " .. i .. " is a " .. type(slot[i])
+		local value = slot[i]
+		if type(value) ~= "number" then
+			return nil, "param " .. i .. " is a " .. type(value)
+		end
+		if value ~= value or value == INFINITY or value == -INFINITY then
+			return nil, "param " .. i .. " is not finite"
 		end
 	end
 	local tail = count + 1
@@ -127,7 +131,7 @@ local function writeCommand(outbox, index, cmdID, params, options, timeout)
 	if not isInteger(cmdID, S32_START, S32_END) then
 		return nil, nil, "command ID is not an S32"
 	end
-	if timeout ~= nil and not isInteger(timeout, 0, U32_END) then
+	if timeout ~= nil and not isInteger(timeout, 0, S32_END) then
 		return nil, nil, "timeout " .. tostring(timeout) .. " is not a game frame"
 	end
 	local mask, reason = optionsMask(options)

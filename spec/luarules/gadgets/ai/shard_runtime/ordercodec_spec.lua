@@ -310,6 +310,18 @@ describe("ShardOutbox", function()
 		assert.equal(5, echoesWith(world, "dropped"))
 	end)
 
+	it("drops an order with a param that is not a number or is infinite, with a warning", function()
+		local world = loadOrders()
+		local outbox = world.env.ShardOutbox(4)
+
+		assert.is_false(outbox:Queue(1, CMD.MOVE, { 1, 0 / 0, 3 }, 0))
+		assert.is_false(outbox:Queue(2, CMD.MOVE, math.huge, 0))
+		assert.is_false(outbox:QueueGroup({ 3, 4 }, CMD.MOVE, { x = 1, y = -math.huge, z = 3 }, 0))
+
+		assert.is_nil(flush(world, outbox))
+		assert.equal(3, echoesWith(world, "is not finite"))
+	end)
+
 	it("sends at most 20 orders a message, in order, without losing or repeating any", function()
 		local world = loadOrders()
 		local outbox = world.env.ShardOutbox(4)
@@ -732,5 +744,15 @@ describe("game:GiveOrder timeout", function()
 
 		assert.is_nil(flush(world, outbox))
 		assert.equal(4, echoesWith(world, "dropped"))
+	end)
+
+	it("takes a timeout up to the last frame the engine can name, and drops one past it", function()
+		local world, outbox = setup()
+
+		assert.is_false(world.game:GiveOrder(5, CMD.STOP, nil, 0, "1-1", 2 ^ 31))
+		assert.equal(1, echoesWith(world, "is not a game frame"))
+		assert.is_true(world.game:GiveOrder(5, CMD.STOP, nil, 0, "1-1", 2 ^ 31 - 1))
+
+		assert.equal(2 ^ 31 - 1, flush(world, outbox).orders[1].timeout)
 	end)
 end)
