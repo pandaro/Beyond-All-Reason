@@ -54,6 +54,10 @@ local LINE_STEP = 256 --elmos between two points of the straight line of a plane
 --the radar planes (T81, LabsTM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
 local RADAR_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks of a radar plane at its point
 local RADAR_BACK = 400 --@tune 200 800 elmos of a step back from the front toward the base, out of the antiair
+--the sweep (T81): an order sweep of StrategyAM (mines seen) is done by the cheapest scout of the ground, a few MOVE across
+--the zone; it is not swept again for SWEEP_AGAIN frames
+local SWEEP_RADIUS = 300 --@tune 150 600 elmos from the point of the order that the sweep crosses
+local SWEEP_AGAIN = 3600 --@tune 1800 7200 frames
 local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
 local SCOUTS_PUSH = 4 --@tune 2 8 more scouts wanted while we know nothing
 local AREA_ENOUGH = 0.8 --@tune 0.6 0.95 part of the cells reached ever seen from which the area is known
@@ -128,6 +132,8 @@ function MilitaryTM:initScouts()
 	self.SCOUT_ENDS = {} ---@type table<string, integer> how the trips of the scouts ended
 	self.AGGRESS_ENDS = {} ---@type table<string, integer> how their attacks ended
 	self.AGGRESS_LEFT = {} ---@type table<integer, integer?> unit ID of a prey given up -> when
+	self.SWEPT = {} ---@type table<string, integer> "x:z" of an order sweep -> when a scout went to sweep it
+	self.SWEEP_ENDS = {} ---@type table<string, integer> how the sweeps ended
 	--of the last ScoutWant: the push, what we know, the area and the sight, the scouts wanted, when
 	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 0, 0, 0, 0 ---@type number, number, number, number
 	self.scoutWant, self.scoutWantFrame = SCOUTS_BASE + SCOUTS_PUSH, -SCOUT_LOOK_FRAMES ---@type number, integer
@@ -152,6 +158,8 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.armed = (scout.UNIT.THREAT.G or 0) > 0 ---@type boolean it hits the ground
 	scout.radarPlane = LabsTM.ScoutKind(scout.UNIT) == "radar" ---@type boolean
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
+	scout.sweep = false ---@type boolean it sweeps a zone (sweepX, sweepZ: the last point; sweepFrame: since)
+	scout.sweepX, scout.sweepZ, scout.sweepFrame = 0, 0, 0 ---@type number, number, integer
 end
 
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
@@ -168,6 +176,9 @@ function MilitaryTM:removeScout(scout) --it is dead
 		self:endAggress(scout, "dead", frame)
 	end
 	self:endScoutTrip(scout, "dead", frame)
+	if scout.sweep then
+		self:endSweep(scout, "dead", frame)
+	end
 	self:release(scout)
 	local SCOUTS = self.SCOUTS
 	for n = 1, #SCOUTS do
@@ -194,11 +205,16 @@ function MilitaryTM:turnScouts(frame)
 		self.nextKnow = frame + KNOW_FRAMES
 		self:knowLine(frame)
 	end
+	if look then
+		self:sweepOrders(frame)
+	end
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
 		if x and scout.radarPlane then
 			self:turnRadar(scout, x, z, frame)
+		elseif x and scout.sweep then
+			self:turnSweep(scout, x, z, frame)
 		elseif x then
 			if scout.aggress then
 				self:turnAggress(scout, frame)
@@ -261,6 +277,87 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 	if DebugGM.BLACKBOX then
 		local text = string.format("unit=%d name=%s x=%d z=%d back=%d", scout.id, scout.UNIT.name, toX, toZ, back)
 		DebugGM.BB(frame, self.teamId, "radar", text)
+	end
+end
+
+-- the sweep
+
+--every open order sweep not swept for SWEEP_AGAIN takes the cheapest scout of the ground that is not on another sweep or
+--attacking, and that reaches its point
+function MilitaryTM:sweepOrders(frame)
+	local strategyam = self.ai.strategyam ---@type table?
+	for _, ORDER in ipairs(strategyam and strategyam.Orders and strategyam:Orders(self.teamId) or {}) do
+		local key = ORDER.kind == "sweep" and ORDER.x and string.format("%d:%d", ORDER.x, ORDER.z)
+		if key and frame - (self.SWEPT[key] or -SWEEP_AGAIN) >= SWEEP_AGAIN then
+			local best ---@type table?
+			for _, scout in ipairs(self.SCOUTS) do
+				local x, z = scout:Position()
+				local free = not scout.sweep and not scout.aggress and not scout.radarPlane
+				local cheaper = not best or scout.UNIT.metalCost < best.UNIT.metalCost
+				if x and free and cheaper and scout.UNIT.mtype ~= "air" then
+					if self.ai.mapgm:Reachable(scout.UNIT.mtype, x, z, ORDER.x, ORDER.z) then
+						best = scout
+					end
+				end
+			end
+			if best then
+				self.SWEPT[key] = frame
+				self:sweep(best, ORDER.x, ORDER.z, frame)
+			end
+		end
+	end
+end
+
+--the scout leaves its trip and crosses the zone: from its side, MOVE to four points in a zigzag, the last one beyond
+function MilitaryTM:sweep(scout, x, z, frame)
+	local sx, sz = scout:Position()
+	self:endScoutTrip(scout, "sweep", frame)
+	self:release(scout)
+	local dx, dz = x - sx, z - sz
+	local length = mathMax(1, mathSqrt(dx * dx + dz * dz))
+	dx, dz = dx / length * SWEEP_RADIUS, dz / length * SWEEP_RADIUS
+	local gridgm = self.ai.gridgm ---@type table
+	local sizeX, sizeZ = gridgm.elmoMapSizeX or math.huge, gridgm.elmoMapSizeZ or math.huge ---@type number, number
+	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
+	local road, lastX, lastZ = 0, sx, sz ---@type number, number, number
+	for k = 1, 4 do
+		local along, side = (2 * k - 5) / 3, k % 2 == 1 and 0.5 or -0.5 --from -1 to 1 along, one side and the other
+		local px = mathMax(0, mathMin(sizeX, x + dx * along - dz * side))
+		local pz = mathMax(0, mathMin(sizeZ, z + dz * along + dx * side))
+		local POINT = PARAMS[k] or {}
+		POINT[1], POINT[2], POINT[3] = px, spGetGroundHeight(px, pz), pz
+		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
+		road, lastX, lastZ = road + mathSqrt((px - lastX) ^ 2 + (pz - lastZ) ^ 2), px, pz
+	end
+	for k = #CMDS, 5, -1 do
+		CMDS[k], OPTS[k] = nil, nil
+	end
+	scout.sweep, scout.sweepX, scout.sweepZ, scout.sweepFrame = true, lastX, lastZ, frame
+	scout.timeout = self:Timeout(scout.UNIT.speed or 0, road)
+	self.game:GiveOrder(scout.id, CMDS, PARAMS, OPTS, "2-1", scout.timeout)
+end
+
+function MilitaryTM:turnSweep(scout, x, z, frame) --at the last point, or the timeout: the scout scouts again
+	if self:distanceSquared(x, z, scout.sweepX, scout.sweepZ) <= SCOUT_REACH * SCOUT_REACH then
+		self:endSweep(scout, "arrived", frame)
+	elseif frame > scout.timeout then
+		self:endSweep(scout, "timeout", frame)
+	end
+end
+
+function MilitaryTM:endSweep(scout, how, frame) --the line sweep of the black box
+	scout.sweep = false
+	self.SWEEP_ENDS[how] = (self.SWEEP_ENDS[how] or 0) + 1
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"unit=%d name=%s metal=%d frames=%d how=%s",
+			scout.id,
+			scout.UNIT.name,
+			scout.UNIT.metalCost,
+			frame - scout.sweepFrame,
+			how
+		)
+		DebugGM.BB(frame, self.teamId, "sweep", text)
 	end
 end
 
@@ -597,6 +694,8 @@ end
 function MilitaryTM:scoutDanger(scout, frame, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
+		return
+	elseif scout.sweep then --it goes on: it is there to be lost
 		return
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return

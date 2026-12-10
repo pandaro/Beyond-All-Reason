@@ -1974,6 +1974,41 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			)
 		end)
 
+		it("the cheapest of the ground sweeps the zone of an order sweep, across it, once in a while", function()
+			world.env.DebugGM.BLACKBOX = true
+			local cheap, other = unit("armflea", 100, 100), unit("armflea", 200, 100)
+			world.DEFS[world.ids.armflea].metalCost = 21
+			other.UNIT = { name = "dear", metalCost = 50, mtype = "bot", speed = 100 }
+			local ORDER = { kind = "sweep", level = "high", x = 640, z = 384 }
+			world.ai.strategyam = {
+				Orders = function()
+					return { ORDER }
+				end,
+				Facing = function() end,
+			}
+			turn()
+			assert.is_true(cheap.sweep)
+			assert.is_false(other.sweep)
+			local order ---@type table
+			for _, ORDER_GIVEN in ipairs(world.orders) do
+				if ORDER_GIVEN.unit == cheap.id then
+					order = ORDER_GIVEN
+				end
+			end
+			assert.same({ CMD.MOVE, CMD.MOVE, CMD.MOVE, CMD.MOVE }, order.commands)
+			-- from its side to the other one: the first point 300 before the point of the order, the last 300 beyond
+			local first, last = order.params[1], order.params[4]
+			assert.is_true(first[1] < 640 and last[1] > 640)
+			world.units[cheap.id].x, world.units[cheap.id].z = cheap.sweepX, cheap.sweepZ
+			world.frame = world.frame + 300
+			turn()
+			assert.is_false(cheap.sweep)
+			assert.equal(1, #lines("^%[SGO bb%] %d+ 1 sweep unit=%d+ name=armflea metal=21 frames=%d+ how=arrived$"))
+			world.frame = world.frame + 300
+			turn()
+			assert.is_false(cheap.sweep) -- not again before SWEEP_AGAIN
+		end)
+
 		it("goes to the cell seen the longest time ago, as MOVE with a timeout", function()
 			local scout = unit("armflea", 100, 100)
 			world.ages[cell(3, 2)] = 5000
