@@ -92,6 +92,12 @@ Modello: **Opus 5.5**.
 - (c) **Fissa**: in `StaticTM` i danni aerei entro `AIR_DAMAGE_RADIUS` 1000 da un punto sono minaccia d'aria vista lì (`AIR_DAMAGE_WEIGHT` 1); i punti si riguardano quando il totale cambia di `AIR_DAMAGE_CHANGE` 100. Le torri degli ordini `antiair` usano lo stesso punto migliore dello strato A (`OrderPlace`), quindi le due cose vanno nello stesso posto; `hold` limita solo il minimo, come per gli aerei visti.
 - Spec: 3 nuovi (domanda e lack; guarnigione colpita, due al massimo; torre d'aria dove ci colpiscono e ordine lì), 3 adattati (righe). `lx test` 4342 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 5, stop dell'aria** — `32bea21792` («SGO air stop: fewer planes while the antiair of the enemy is over a share of ours, …»).
+- `MilitaryTM:AirGo` (0–1, ogni `AIR_STOP_FRAMES` 300): r = antiaerea nemica / max(metallo dei nostri aerei d'esercito, `AIR_STOP_LEAST` 300). Antiaerea nemica = metallo degli edifici visti e vivi che colpiscono l'aria + mobili di terra che la colpiscono, visti, poi ricordati a metà ogni `AA_MEMORY_HALF` 5400 fuori vista, fino alla morte. **Curva**: 1 fino a r = `AIR_STOP_FROM` 1,5, 0 da `AIR_STOP_TO` 4, retta fra i due (r = 2,75 → 0,5); la produzione torna quando r scende. Riga `airstop` a ogni cambio di `AIR_STOP_STEP` 0,25 e a 0 e 1.
+- `TacticTM`: la bandiera `air` × AirGo nella quota dei lab per ruolo (`labRoleQuota`: a 0 il lab d'aria non produce) e nella scelta del lab del ruolo (`RoleLab`: nessun nuovo lab d'aria sotto `LAB_MIN`).
+- `CompositionTM`: un lab d'aria faceva **solo caccia** (T63c), quindi la missione bomb non aveva bombardieri. Ora fa i suoi bombardieri mentre sono sotto `BOMB_SHARE` 0,35 × AirGo del metallo dei nostri aerei, con un edificio nemico da bombardare (`Booms`) e almeno un aereo già fatto; altrimenti caccia. A stop pieno, solo caccia (difendono sopra di noi, lontano dall'antiaerea). Gunship: nessun cambio (non prodotti dai lab d'aria, come prima).
+- Spec: 3 nuovi (curva con memoria e morte, riga; quota e lab del ruolo; bombardieri o caccia). `lx test` 4345 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T80 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: scout dimezzati; raid che escono per strada, ritirata verso il rally lontano → parte R di T81)
 
 Modello: **Opus 5.5**.
