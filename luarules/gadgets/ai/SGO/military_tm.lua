@@ -95,6 +95,7 @@ function MilitaryTM:Init()
 	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of the orders of a squad
 	self.PATH = {} ---@type number[] what PathGM:Path gives
+	self.ROUTE = {} ---@type number[] the points of a road, x and z in a row (military_route.lua)
 	---@type number[], table[], string[] the blobs as good as the best one, how far they are, and their kinds
 	self.TIED, self.TIED_BLOBS, self.TIED_KINDS = {}, {}, {}
 	self.TIED_NEEDS = {} ---@type number[] the force that they need (military_attack.lua)
@@ -229,6 +230,8 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			lost = 0,
 			orders = 0,
 		},
+		NEEDS = {}, --blob id -> the force that an attack on it needs, for the frame needsFrame (military_route.lua)
+		needsFrame = -1,
 		who = "military:" .. mtype .. ":" .. self.squadCount, --for the lines of TacticTM
 	}
 	self.SQUADS[#self.SQUADS + 1] = SQUAD
@@ -976,6 +979,7 @@ function MilitaryTM:keyedText(COUNT, KEYS) --"a:1,b:0" of the keys in order
 end
 
 shard_include("military_engage")
+shard_include("military_route")
 shard_include("military_squads")
 shard_include("military_repair")
 shard_include("military_attack")

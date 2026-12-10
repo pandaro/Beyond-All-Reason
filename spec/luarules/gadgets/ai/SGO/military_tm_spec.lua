@@ -420,6 +420,26 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(0, fightsTo(900, 100))
 		end)
 
+		it("needs the force of a strong blob on the road to a weak target", function()
+			local list = army(12) -- 648
+			world.blobs.G[1] = newBlob(1, 900, 100, 10) -- weak, at the end of the road from 100, 100
+			world.blobs.G[2] = newBlob(2, 500, 100, 800) -- on the road, a point of it: needs 876
+			world.unreachable["500 100"] = true -- not a target itself
+			turn()
+			assert.equal(0, fightsTo(900, 100))
+			assert.equal("forming", squadOf(list[1]).state)
+			world.blobs.G[2] = newBlob(2, 500, 100, 400) -- needs 438
+			turn()
+			local SQUAD = squadOf(list[1])
+			assert.equal(12, fightsTo(900, 100))
+			assert.is_true(math.abs(SQUAD.GOAL.need - 400 * math.sqrt(1.2)) < 1e-6)
+			world.paths["900 100"] = { 100, 700, 900, 700 } -- round it: only the need at the target
+			world.frame = world.frame + 1 -- the needs are kept for the frame
+			assert.is_true(
+				math.abs(militarytm:blobNeed(SQUAD, world.blobs.G[1], 100, 100) - 10 * math.sqrt(1.2)) < 1e-6
+			)
+		end)
+
 		it("takes the closest by road of the blobs as weak as the best", function()
 			army(12)
 			world.blobs.G[1] = newBlob(1, 300, 100, 100) -- close in a straight line, but the road goes round
@@ -616,15 +636,15 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			"gives an attack the need with which the estimate at its target is ENTER, our turrets near counted",
 			function()
 				enemy(400, 100, 648)
-				local need = militarytm:blobNeed(SQUAD, world.blobs.G[2]) -- sqrt(1.2) × 648
+				local need = militarytm:targetNeed(SQUAD, world.blobs.G[2]) -- sqrt(1.2) × 648
 				assert.is_true(math.abs(need - 648 * math.sqrt(1.2)) < 1e-6)
 				SgoTeam.place(world, 500, "armllt", 1, 300, 300)
 				world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(2, 2) }
-				need = militarytm:blobNeed(SQUAD, world.blobs.G[2])
+				need = militarytm:targetNeed(SQUAD, world.blobs.G[2])
 				local dps, hp = 1080 / 648, 4440 / 648 -- (dps m + 56)(hp m + 680) = 1.2 × 1080 × 4440
 				assert.is_true(math.abs((dps * need + 56) * (hp * need + 680) - 1.2 * 1080 * 4440) < 1e-3)
 				world.blobs.G[2] = newBlob(2, 400, 100, 0)
-				assert.equal(0, militarytm:blobNeed(SQUAD, world.blobs.G[2]))
+				assert.equal(0, militarytm:targetNeed(SQUAD, world.blobs.G[2]))
 			end
 		)
 
