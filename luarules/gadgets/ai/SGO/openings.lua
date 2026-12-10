@@ -54,8 +54,12 @@ Openings = {
 		{ type = "builder", size = 1 },
 	},
 	--the start, the same for every road
-	START = {
-		{ on = "start", who = "commander", JOBS = { "startMex", "startEnergy", "lab", "energyUntilUp", "assistLab" } },
+	START = { --the light laser tower of the base right after the lab and the first energy (the user, 10 December 2026)
+		{
+			on = "start",
+			who = "commander",
+			JOBS = { "startMex", "startEnergy", "lab", "llt", "energyUntilUp", "assistLab" },
+		},
 		{ on = "start", who = "lab", wait = "never" },
 	},
 	ROADS = {

@@ -172,11 +172,10 @@ local OPTIONS = {
 		job = "defence",
 		pending = 2,
 		CONSIDERATIONS = {
-			--the share of the defence over its target: a veto from 1.4 on, and with no target (the opening)
+			--the share of the defence over its target: a veto from 1.4 on, and with no target
 			{ input = "defenceQuota", curve = "inverse", from = 0.6, to = 1.4 },
 			{ input = "defenceNeed", curve = "linear", from = 0, to = 0.3 }, --the score of the best point
 			{ input = "metalLevel", curve = "linear", from = 0, to = 0.2, floor = 0.3 },
-			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5 }, --ahead, no towers: a veto from 1.5
 		},
 	},
 	{
@@ -304,9 +303,10 @@ local OPTIONS = {
 }
 
 --of every role: the weight of every option (an option without one is not done); the shares of the metal spent that
---the team aims at, in the opening and after it (the user, 7 and 9 December 2026: eco, defence, army). The one of the
---defence is a ceiling, TEMPORARY and only a guide, not a target to spend: the towers come from the advantage and the
---points. The layer of the threat that is never under its least. The team mixes them by its flags (tactic_roles.lua).
+--the team aims at, in the opening and after it (the user, 7, 9 and 10 December 2026: eco, defence, army). The one of
+--the defence is a target to spend (the user: "if you have a budget of 20%, use it in the best place"): the option
+--defence is wanted fully under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of StaticTM
+--want towers. The layer of the threat that is never under its least. The team mixes them by its flags (tactic_roles.lua).
 --The weights of a role are the ones of generalist with its own options up (TEMPORARY, to be measured):
 --front: the army and the lots of the army 1.3, the towers 1.2 (it holds the lane), lab:t2 2 (its army comes first);
 --air: the lots 1.3 (they go to the lab of planes, split by the flags), lab:role 2 (the lab of planes), the towers 0.8;
@@ -335,7 +335,7 @@ local GENERALIST = {
 	["military:attack"] = 1,
 	["military:defense"] = 1.2,
 }
-local OPENING_SHARES = { eco = 0.5, defence = 0, army = 0.5 } --the same for every role (the user)
+local OPENING_SHARES = { eco = 0.4, defence = 0.2, army = 0.4 } --the same for every role (the user)
 
 local function profile(eco, defence, army, MORE) --generalist with the weights of MORE instead
 	local WEIGHTS = {}

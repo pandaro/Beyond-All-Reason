@@ -446,10 +446,10 @@ describe("SGO TacticTM", function()
 			return tactictm.VALUES.armyShare
 		end
 
-		it("is its target with nothing finished: 0.5 in the opening, 0.4 after it", function()
+		it("is its target with nothing finished: 0.4 in the opening and after it", function()
 			assert.are.equal(0.4, share(0))
 			tactictm.OPENING.over = false
-			assert.are.equal(0.5, share(1))
+			assert.are.equal(0.4, share(1))
 		end)
 
 		it("is the metal of the units that fight over the metal of all, in the last ARMY_MINUTES", function()
@@ -581,18 +581,35 @@ describe("SGO TacticTM", function()
 		end
 
 		describe("the shares", function()
-			it("are 0 for the defence in the opening, a veto; after it eco 40, defence 20, army 40", function()
-				turnAt(0)
-				assert.same({ eco = 0.4, defence = 0.2, army = 0.4 }, tactictm:Shares())
-				assert.are.equal(1, tactictm.VALUES.defenceQuota) -- nothing spent: its target
-				tactictm.OPENING.over = false
-				SgoTeam.point(world, 1000, 700)
-				lookAt(1)
-				assert.same({ eco = 0.5, defence = 0, army = 0.5 }, tactictm:Shares())
-				assert.are.equal(math.huge, tactictm.VALUES.defenceQuota)
-				assert.is_true(tactictm.VALUES.defenceNeed > 0)
-				assert.are.equal(0, intent("defence").score)
-			end)
+			it(
+				"are eco 40, defence 20, army 40 in the opening and after it: the defence is spent from the start",
+				function()
+					turnAt(0)
+					assert.same({ eco = 0.4, defence = 0.2, army = 0.4 }, tactictm:Shares())
+					assert.are.equal(1, tactictm.VALUES.defenceQuota) -- nothing spent: its target
+					tactictm.OPENING.over = false
+					SgoTeam.point(world, 1000, 700)
+					lookAt(1)
+					assert.same({ eco = 0.4, defence = 0.2, army = 0.4 }, tactictm:Shares())
+					assert.are.equal(1, tactictm.VALUES.defenceQuota)
+					assert.is_true(tactictm.VALUES.defenceNeed > 0)
+					assert.is_true(intent("defence").score > 0)
+				end
+			)
+
+			it(
+				"want the towers fully under 0.6 of the target of the defence, half at it, none from 1.4 of it",
+				function()
+					turnAt(0)
+					local QUOTA = intent("defence").OPTION.CONSIDERATIONS[1]
+					assert.are.equal("defenceQuota", QUOTA.input)
+					local wanted = {}
+					for _, share in ipairs({ 0.12, 0.2, 0.28 }) do
+						wanted[#wanted + 1] = world.env.TacticTM.Curve(QUOTA, share / 0.2)
+					end
+					assert.are.same({ 1, 0.5, 0 }, { wanted[1], math.floor(wanted[2] * 1000 + 0.5) / 1000, wanted[3] })
+				end
+			)
 
 			it(
 				"give the defence the metal of the towers finished over all, and want fewer over their target",
@@ -623,7 +640,7 @@ describe("SGO TacticTM", function()
 				assert.are.equal(1200 / 900, tactictm.VALUES.advantage)
 			end)
 
-			it("ahead, takes the towers away; behind, wants them, and the eco before the lots of the army", function()
+			it("does not change the towers; behind, wants the eco before the lots of the army", function()
 				SgoTeam.point(world, 1000, 700, { threat = 108 })
 				lookAt(0)
 				local even = {}
@@ -633,10 +650,10 @@ describe("SGO TacticTM", function()
 				assert.is_true(even.defence > 0)
 				world.ai.labstm.armyMetal = 1200 -- 1500 / 300: ahead
 				lookAt(1)
-				assert.are.equal(0, intent("defence").score)
+				assert.are.equal(even.defence, intent("defence").score)
 				world.ai.labstm.armyMetal, world.enemyArmy = 0, 1200 -- 300 / 1500: behind
 				lookAt(2)
-				assert.is_true(intent("defence").score > even.defence)
+				assert.are.equal(even.defence, intent("defence").score)
 				assert.is_true(intent("mex").score > even.mex)
 				assert.is_true(intent("batch:army").score < even["batch:army"])
 			end)

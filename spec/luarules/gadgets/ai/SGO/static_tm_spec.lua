@@ -253,24 +253,24 @@ describe("SGO StaticTM", function()
 		end)
 
 		it(
-			"is worth a tower with TOWER_SPOTS metal spots in its range, or as a choke, the front or the base",
+			"is worth a tower with TOWER_SPOTS (2) metal spots in its range, or as a choke, the front or the base",
 			function()
-				local POINT = SgoTeam.point(world, 1000, 700, { spots = 2, threat = 108 })
+				local POINT = SgoTeam.point(world, 1000, 700, { spots = 1, threat = 108 })
 				lookAt(0)
 				assert.are.equal("base", statictm:Target().kind) -- never a tower for one extractor
-				SgoTeam.point(world, 200, 700, { spots = 2, threat = 108 })
+				SgoTeam.point(world, 200, 700, { spots = 1, threat = 108 })
 				local range = statictm.TOWER_RANGE.G
 				assert.is_true(range > 0)
-				METALS[#METALS + 1] = { x = 200 + range, y = 10, z = 700 } -- at the edge of the range of the tower
-				METALS[#METALS + 1] = { x = 200 + range + 1, y = 10, z = 700 }
+				METALS[#METALS + 1] = { x = 200 - range, y = 10, z = 700 } -- at the edge of the range of the tower
+				METALS[#METALS + 1] = { x = 200 - range - 1, y = 10, z = 700 }
 				lookAt(1)
 				local TARGET = statictm:Target()
-				assert.same({ "group", 200, 3 }, { TARGET.kind, TARGET.x, TARGET.spots })
+				assert.same({ "group", 200, 2 }, { TARGET.kind, TARGET.x, TARGET.spots })
 				world.points[2] = nil
 				world.ai.tactictm.OPENING.frontX, world.ai.tactictm.OPENING.frontZ = POINT.POS.x, POINT.POS.z
 				lookAt(2)
 				TARGET = statictm:Target()
-				assert.same({ "group", 1000, 2 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
+				assert.same({ "group", 1000, 1 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
 			end
 		)
 	end)

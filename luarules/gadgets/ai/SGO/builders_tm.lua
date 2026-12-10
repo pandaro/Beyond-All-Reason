@@ -180,6 +180,9 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 	local built = not builder.ready
 	local tactictm = self.ai.tactictm ---@type table
 	builder.ready = true
+	if builder.job == "mex" and builder.need ~= "startMex" then --the tower of its group, at its next job (groupTower)
+		builder.mexX, builder.mexZ = builder.x, builder.z
+	end
 	self:release(builder)
 	local advanced = TacticTM.IsAdvanced(builder.UNIT)
 	if built and advanced and tactictm:GiftOut(builder) then
@@ -334,6 +337,8 @@ end
 function BuildersTM:assign(builder)
 	if self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
 		return
+	elseif self.FACTION and self:groupTower(builder) then
+		return
 	elseif self.FACTION and (self:openingJob(builder, nil) or self:roleJob(builder)) then
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
@@ -484,6 +489,39 @@ function BuildersTM:tryFirstTower(builder)
 	end
 	builder:Build("defence", key, defID, placeX, placeZ)
 	builder.need = "firstTower"
+	return true
+end
+
+--the user (10 December 2026): "if the builder goes to make a mex, then it must make a tower". The builder that has
+--just made an extractor (Ready) makes the tower of its group, if the group is worth one (StaticTM:GroupTower): the
+--tower that StaticTM would choose (CompositionTM:ChooseTower), in a cell of the role outpost, on the free place closest
+--to the middle of the group within the range of the tower. Once: the next job looks at the intents again. Not after
+--the extractors of the start (the tower of the base comes after the lab, Openings)
+function BuildersTM:groupTower(builder)
+	local x, z = builder.mexX, builder.mexZ
+	builder.mexX, builder.mexZ = nil, nil
+	local compositiontm = self.ai.compositiontm ---@type table?
+	local defID = x and compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
+	if not defID or not self:builds(builder, defID) then
+		return false
+	end
+	local range = self.ai.armygm.DEFS[defID].RANGE.G
+	local middleX, middleZ = self.ai.statictm:GroupTower(x, z, range)
+	if not middleX or not self:mayDefend(builder, defID, middleX, middleZ) then
+		return false
+	end
+	local buildingstm = self.ai.buildingstm
+	local key, placeX, placeZ = buildingstm:PlaceNear("outpost", defID, builder.id, builder.UNIT, middleX, middleZ)
+	if key and (placeX - middleX) ^ 2 + (placeZ - middleZ) ^ 2 > range * range then
+		buildingstm:Release(key, builder.id)
+		key = nil
+	end
+	if not key then
+		return false
+	end
+	builder:Build("defence", key, defID, placeX, placeZ)
+	builder.need = "groupTower"
+	self.ai.statictm:Taken()
 	return true
 end
 
