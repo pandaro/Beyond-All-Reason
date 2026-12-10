@@ -98,6 +98,7 @@ function MilitaryTM:joinAttack(SQUAD, LEAD)
 		self.FORMING[SQUAD.mtype] = nil
 	end
 	SQUAD.state, SQUAD.MISSION, SQUAD.arrived, SQUAD.chase, SQUAD.joining = "active", LEAD.MISSION, false, false, LEAD
+	SQUAD.avoidFrame, SQUAD.avoiding, SQUAD.waiting = frame, false, false
 	self:centre(SQUAD)
 	GOAL.road = self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z)
 	MilitaryMove.Go(self, SQUAD, SQUAD.centreX, SQUAD.centreZ)

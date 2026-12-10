@@ -620,6 +620,56 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
+	describe("the bad contacts on the way", function()
+		local SQUAD, list ---@type table, table
+
+		-- 12 armpw (648) attack a weak blob at 900, 100 from 100, 100; then a blob of 800 comes on the road at 500, 100:
+		-- the estimate there is (648 / 800) squared, 0.66
+		before_each(function()
+			noAnchors()
+			noSplit()
+			militarytm.ENGAGE_RADIUS, militarytm.AVOID_RADIUS = 100, 150
+			list = army(12)
+			SQUAD = squadOf(list[1])
+			world.blobs.G[1] = newBlob(1, 900, 100, 10)
+			turn()
+			world.blobs.G[2] = newBlob(2, 500, 100, 800)
+		end)
+
+		it("make the squad take a road that avoids them, as steps", function()
+			world.costPaths["900 100"] = { 100, 700, 900, 700 }
+			turn(91)
+			local order = world.orders[#world.orders]
+			assert.same({ CMD.MOVE, 100, 700 }, { order.commands[1], order.params[1][1], order.params[1][3] })
+			assert.same(
+				{ "steps", true, 1, 1 },
+				{ SQUAD.phase, SQUAD.avoiding, militarytm.counts.avoided, SQUAD.TRIP.avoided }
+			)
+		end)
+
+		it("make it wait where it is without such a road, and go on once its force is enough", function()
+			turn(91)
+			local order = world.orders[#world.orders]
+			assert.same({ CMD.MOVE, 100, 100 }, { order.commands[1], order.params[1][1], order.params[1][3] })
+			assert.same({ "wait", world.frame, 1 }, { SQUAD.phase, SQUAD.waiting, militarytm.counts.waited })
+			idle(list) -- waiting there is not arriving
+			assert.is_false(SQUAD.arrived)
+			turn(91)
+			assert.equal(order, world.orders[#world.orders])
+			world.blobs.G[2] = newBlob(2, 500, 100, 400) -- 2.6
+			turn(91)
+			assert.same({ false, "" }, { SQUAD.waiting, SQUAD.phase })
+			assert.equal(24, fightsTo(900, 100))
+		end)
+
+		it("make it give up after WAIT_FRAMES", function()
+			turn(91)
+			turn(1801)
+			assert.same({ 1, "attack" }, { militarytm.ENDED.timeout, SQUAD.TRIP.mission })
+			assert.is_false(SQUAD.waiting)
+		end)
+	end)
+
 	describe("the end of the round of orders", function()
 		before_each(function()
 			noAnchors()
@@ -1596,7 +1646,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
 				.. " attached=0"
-				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 orders=1 orders_turn_most=1"
+				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -1612,10 +1662,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:Update()
 
 			local pattern = "^%[SGO bb%] 1000 1 mission mission=hold mtype=bot squad=1 units=3 force=%d+ road=2000"
-				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 end=over$"
+				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 orders=%d+"
+				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 orders=%d+"
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off

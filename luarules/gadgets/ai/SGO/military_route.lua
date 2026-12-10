@@ -4,25 +4,43 @@
 --dots of the radar), the force with which the estimate there is ENTER (military_engage.lua). So a weak target behind a
 --strong blob needs the force of the strong blob. The needs of a squad are kept for NEEDS_FRAMES while it stays within
 --REACHED of where they were measured: the inputs of TacticTM ask them at every frame. A squad that joins an attack
---needs at the target only what the attack lacks, but all the need of its road
+--needs at the target only what the attack lacks, but all the need of its road.
+--On the way (the missions that avoid: attack), every AVOID_FRAMES the rest of the road is looked at: a point of it with
+--a blob of the enemy within AVOID_RADIUS, but the target and the blobs in its fight, where the estimate is under EXIT
+--is a bad contact. The squad does not go there: it takes a road where every step into a cell within AVOID_RADIUS of
+--those blobs costs AVOID_COST more (PathGM with COSTS: the blobs, which the estimate counts, not ThreatAM, which does not
+--know their health), as steps, if that road has no bad contact; else it waits at a safe place (RetreatPoint, but where
+--it is instead of the rally point) for its force to be enough (joins, military_squads.lua), and goes on once its road
+--has no bad contact; after WAIT_FRAMES it gives up (timeout)
 
 --TEMPORARY: the numbers of the road
 local ROUTE_STEP = 400 --@tune 200 800 elmos between two points of a road where the fight is estimated
 local NEEDS_FRAMES = 30 --frames the needs of a squad are kept (a cost, not a choice)
+local AVOID_RADIUS = 800 --@tune 400 1600 elmos from a point of the road within which a blob is a contact on the way
+local AVOID_FRAMES = 90 --@tune 45 180 frames between two looks at the road of a squad on its way
+local AVOID_COST = 60 --@tune 24 240 added to a step into a cell near a bad contact (a straight step is 12)
+local WAIT_FRAMES = 1800 --@tune 900 3600 frames a squad waits for its force to be enough before it gives up
+MilitaryTM.AVOID_RADIUS = AVOID_RADIUS
 
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathCeil = math.ceil
 
-local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
+--the blobs of BlobsAM on a road: not the planes, which go anywhere (the engagement and the antiair answer them)
+local KINDS = { "STATIC", "G", "S" }
 
 --the points of the road from x, z to toX, toZ (PathGM, the turns only), at every turn and every ROUTE_STEP elmos
 --between them, the last at toX, toZ: in ROUTE as x, z in a row, used again. How many; 0 without a path
 function MilitaryTM:RoutePoints(mtype, x, z, toX, toZ)
-	local PATH, ROUTE = self.PATH, self.ROUTE
-	local count = self.ai.pathgm:Path(mtype, self.ai.allyId, x, z, toX, toZ, PATH, nil, true)
+	local count = self.ai.pathgm:Path(mtype, self.ai.allyId, x, z, toX, toZ, self.PATH, nil, true)
+	return self:routeOf(x, z, self.PATH, 1, count)
+end
+
+--the points of the road from x, z along the waypoints first to last of PATH (x, z in a row), as RoutePoints
+function MilitaryTM:routeOf(x, z, PATH, first, last)
+	local ROUTE = self.ROUTE
 	local n, lastX, lastZ = 0, x, z ---@type integer, number, number
-	for k = 1, count do
+	for k = first, last do
 		local pointX = PATH[2 * k - 1] --[[@as number]]
 		local pointZ = PATH[2 * k] --[[@as number]]
 		local length = mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
@@ -40,7 +58,8 @@ function MilitaryTM:RoutePoints(mtype, x, z, toX, toZ)
 	return n
 end
 
---a blob of the enemy but BUT is in the fight at x, z (military_engage.lua: within ENGAGE_RADIUS and its radius)
+--a blob of the enemy on the ground or at sea but BUT is in the fight at x, z (military_engage.lua: within
+--ENGAGE_RADIUS and its radius)
 function MilitaryTM:blobInFight(x, z, BUT)
 	local blobsam = self.ai.blobsam
 	for _, kind in ipairs(KINDS) do
@@ -115,4 +134,131 @@ function MilitaryTM:blobNeed(SQUAD, BLOB, x, z)
 	end
 	NEEDS[BLOB.id], ROADS[BLOB.id] = need, road
 	return need, road
+end
+
+-- on the way
+
+--the first count points of ROUTE but those in the fight at the goal (of the target): one with a blob of the enemy
+--within AVOID_RADIUS where the estimate of the squad is under EXIT. Its x, z; nil if none
+function MilitaryTM:badContact(SQUAD, count)
+	local GOAL, blobsam = SQUAD.GOAL, self.ai.blobsam
+	local ROUTE, goal = self.ROUTE, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	for n = 1, count do
+		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
+		if self:distanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, self.AVOID_RADIUS) then
+			if self:Estimate(SQUAD, x, z, nil) < self.EXIT then
+				return x, z
+			end
+		end
+	end
+	return nil
+end
+
+--a blob of the enemy within reach of x, z, its radius too
+function MilitaryTM:blobWithin(blobsam, x, z, reach)
+	for _, kind in ipairs(KINDS) do
+		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+			local far = reach + BLOB.radius
+			if self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the costs of a road that avoids the bad contacts of the first count points of ROUTE: AVOID_COST in the cells within
+--AVOID_RADIUS of the blobs near them (not in the fight at the goal); a layer of GridGM, used again
+function MilitaryTM:avoidCosts(SQUAD, count)
+	local gridgm, blobsam = self.ai.gridgm, self.ai.blobsam
+	local COSTS = self.AVOID_COSTS or gridgm:NewDense(0)
+	self.AVOID_COSTS = COSTS
+	COSTS:Clear()
+	local GOAL, ROUTE, CELLS = SQUAD.GOAL, self.ROUTE, self.AVOID_CELLS
+	local goal = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	for n = 1, count do
+		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
+		if self:distanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, self.AVOID_RADIUS) then
+			if self:Estimate(SQUAD, x, z, nil) < self.EXIT then
+				for _, kind in ipairs(KINDS) do
+					for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+						local far = self.AVOID_RADIUS + BLOB.radius
+						if self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
+							local X, Z = gridgm:RawPosToGrid(BLOB.POS.x, 0, BLOB.POS.z)
+							for k = 1, gridgm:AreaCells(X, Z, gridgm:RangeInCells(far), CELLS) do
+								COSTS:Set(CELLS[k], AVOID_COST)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return COSTS
+end
+
+--the squad on its way to the goal of an attack, at its turn every AVOID_FRAMES: a bad contact on the rest of its road
+--makes it take a road that avoids it, or wait (true: it had an order, or waits). The rest of its road: the steps left,
+--on a road that avoids; else the path to the goal
+function MilitaryTM:TurnOnTheRoad(SQUAD, frame)
+	if not SQUAD.MISSION.avoids or SQUAD.arrived then
+		return false
+	end
+	if frame - SQUAD.avoidFrame < AVOID_FRAMES then
+		return SQUAD.waiting ~= false
+	end
+	SQUAD.avoidFrame = frame
+	local GOAL, x, z = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
+	local count ---@type integer
+	if SQUAD.phase == "steps" and SQUAD.avoiding then
+		count = self:routeOf(x, z, SQUAD.STEPS, SQUAD.step, SQUAD.steps + 1)
+	else
+		count = self:RoutePoints(SQUAD.mtype, x, z, GOAL.x, GOAL.z)
+	end
+	if not self:badContact(SQUAD, count) then
+		if SQUAD.waiting then --its force is enough now: on
+			SQUAD.waiting = false
+			MilitaryMove.Go(self, SQUAD, x, z)
+			return true
+		end
+		return false
+	end
+	local COSTS = self:avoidCosts(SQUAD, count)
+	local STEPS = SQUAD.STEPS
+	local steps = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, COSTS, true)
+	if steps >= 2 and not self:badContact(SQUAD, self:routeOf(x, z, STEPS, 1, steps)) then
+		self:avoid(SQUAD, x, z, steps)
+		return true
+	end
+	if SQUAD.waiting then
+		if frame - SQUAD.waiting >= WAIT_FRAMES then
+			self:endMission(SQUAD, "timeout", frame)
+			self:afterMission(SQUAD)
+		end
+		return true
+	end
+	self:wait(SQUAD, frame)
+	return true
+end
+
+--along the road that avoids, of count waypoints in STEPS, as steps (military_move.lua)
+function MilitaryTM:avoid(SQUAD, x, z, count)
+	SQUAD.waiting, SQUAD.avoiding = false, true
+	self.counts.avoided = self.counts.avoided + 1
+	SQUAD.TRIP.avoided = SQUAD.TRIP.avoided + 1
+	MilitaryMove.Steps(self, SQUAD, x, z, count)
+end
+
+--it waits for its force to be enough, MOVE to a safe place: the retreat point (RetreatPoint) but the rally point, where
+--it is instead
+function MilitaryTM:wait(SQUAD, frame)
+	self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, nil) --the fight that RetreatPoint is out of
+	local x, z, kind = self:RetreatPoint(SQUAD)
+	if kind == "rally" then
+		x, z = SQUAD.centreX, SQUAD.centreZ
+	end
+	SQUAD.waiting, SQUAD.waitX, SQUAD.waitZ, SQUAD.phase, SQUAD.avoiding = frame, x, z, "wait", false
+	self.counts.waited = self.counts.waited + 1
+	SQUAD.TRIP.waited = SQUAD.TRIP.waited + 1
+	self:Order(SQUAD, CMD.MOVE, x, z, self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z))
 end

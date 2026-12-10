@@ -661,9 +661,10 @@ local function newAI(world)
 		RemoveNano = function() end,
 	}
 	ai.pathgm = {
-		-- straight, or by the waypoints of world.paths["x z"]
-		Path = function(_, _, _, _, _, x2, z2, OUT)
-			local WAYPOINTS = world.paths[x2 .. " " .. z2] or {}
+		-- straight, or by the waypoints of world.paths["x z"]; with costs, of world.costPaths["x z"] if there
+		Path = function(_, _, _, _, _, x2, z2, OUT, COSTS)
+			local key = x2 .. " " .. z2
+			local WAYPOINTS = COSTS and world.costPaths[key] or world.paths[key] or {}
 			for n, value in ipairs(WAYPOINTS) do
 				OUT[n] = value
 			end
@@ -710,7 +711,7 @@ function SgoTeam.new(spots)
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
 	world.starts[SgoTeam.ENEMY_TEAM] = { x = 128 + 3 * 256, z = 128 + 2 * 256 } -- cell 4, 3
 	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
-	world.unreachable, world.badSites, world.paths = {}, {}, {}
+	world.unreachable, world.badSites, world.paths, world.costPaths = {}, {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}

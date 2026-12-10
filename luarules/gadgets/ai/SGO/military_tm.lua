@@ -42,7 +42,7 @@ MilitaryTM.RETREAT_RATIO, MilitaryTM.REACHED = RETREAT_RATIO, REACHED
 local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair", "joined" }
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
 --and back unrepaired, wounded dead on the way, squads split, supports and antiair with an attack attached, chases of a
---garrison, squads joined to an attack and garrisons that went with one
+--garrison, squads joined to an attack and garrisons that went with one, roads that avoid a bad contact and waits
 local COUNTS = {
 	"lost",
 	"scouted",
@@ -56,6 +56,8 @@ local COUNTS = {
 	"chases",
 	"joined",
 	"garrisoned",
+	"avoided",
+	"waited",
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
@@ -98,6 +100,8 @@ function MilitaryTM:Init()
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of the orders of a squad
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	self.ROUTE = {} ---@type number[] the points of a road, x and z in a row (military_route.lua)
+	self.AVOID_COSTS = nil ---@type table? the costs of a road that avoids, a dense layer of GridGM (military_route.lua)
+	self.AVOID_CELLS = {} ---@type integer[] the cells near a blob to avoid
 	---@type number[], table[], string[] the blobs as good as the best one, how far they are, and their kinds
 	self.TIED, self.TIED_BLOBS, self.TIED_KINDS = {}, {}, {}
 	self.TIED_NEEDS = {} ---@type number[] the force that they need (military_attack.lua)
@@ -216,6 +220,13 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		},
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
 		joining = false, --the squad of the same attack that it joins once near (military_squads.lua)
+		--on the way (military_route.lua): the last look at its road, on a road that avoids, the frame it waits since
+		--(false if not) and where
+		avoidFrame = 0,
+		avoiding = false,
+		waiting = false,
+		waitX = 0,
+		waitZ = 0,
 		pulledTurn = -1, --the turn it was looked at as a garrison to join an attack
 		chaseX = 0,
 		chaseZ = 0,
@@ -239,6 +250,8 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			arrived = -1,
 			lost = 0,
 			orders = 0,
+			avoided = 0, --roads that avoid a bad contact
+			waited = 0, --waits for the force
 		},
 		--blob id -> the force that an attack on it needs, at the target and on the road, the road alone, the target alone:
 		--measured at the frame needsFrame from needsX, needsZ (military_route.lua)
@@ -550,6 +563,7 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 		self.FORMING[SQUAD.mtype] = nil
 	end
 	SQUAD.state, SQUAD.MISSION, SQUAD.arrived = "active", MISSION, false
+	SQUAD.avoidFrame, SQUAD.avoiding, SQUAD.waiting = frame, false, false
 	self:centre(SQUAD)
 	MilitaryMove.Go(self, SQUAD, x, z)
 	self:startTrip(SQUAD, frame)
@@ -641,6 +655,8 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		end
 	elseif self:engages(SQUAD) and self:turnOnTheWay(SQUAD, frame) then
 		return
+	elseif self:TurnOnTheRoad(SQUAD, frame) then
+		return
 	elseif not SQUAD.arrived and frame >= SQUAD.timeout then
 		self:endMission(SQUAD, "timeout", frame)
 		self:goBack(SQUAD)
@@ -654,7 +670,7 @@ function MilitaryTM:endMission(SQUAD, how, frame)
 	self:endTrip(SQUAD, how, frame)
 	self:disengage(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader, SQUAD.chase = false, false, "", false, false
-	SQUAD.joining = false
+	SQUAD.joining, SQUAD.avoiding, SQUAD.waiting = false, false, false
 	self.ai.tactictm:Release(SQUAD)
 end
 
@@ -877,6 +893,7 @@ function MilitaryTM:startTrip(SQUAD, frame)
 	local TRIP, GOAL = SQUAD.TRIP, SQUAD.GOAL
 	TRIP.on, TRIP.mission, TRIP.frame = true, GOAL.hold and "hold" or SQUAD.MISSION.name, frame
 	TRIP.units, TRIP.force, TRIP.road, TRIP.arrived, TRIP.lost = #SQUAD.MEMBERS, SQUAD.force, GOAL.road, -1, 0
+	TRIP.avoided, TRIP.waited = 0, 0
 	TRIP.orders = SQUAD.orderTurn == self.turn and SQUAD.turnOrders or 0 --the order that starts it
 end
 
@@ -897,7 +914,8 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	local road = TRIP.road < math.huge and TRIP.road or -1
 	local pace = (TRIP.arrived >= 0 and road > 0) and mathFloor(TRIP.arrived * 1000 / road) or -1
 	local text = string.format(
-		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d orders=%d end=%s",
+		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d orders=%d"
+			.. " avoided=%d waited=%d end=%s",
 		TRIP.mission,
 		SQUAD.mtype,
 		SQUAD.id,
@@ -908,6 +926,8 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 		pace,
 		TRIP.lost,
 		TRIP.orders,
+		TRIP.avoided,
+		TRIP.waited,
 		how
 	)
 	if STATS then
@@ -979,7 +999,7 @@ function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
-			.. " repairing=%d joined=%d garrisoned=%d"
+			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
@@ -993,6 +1013,8 @@ function MilitaryTM:CountsText()
 		#self.WOUNDED,
 		C.joined,
 		C.garrisoned,
+		C.avoided,
+		C.waited,
 		self.orders,
 		self.turnOrdersMost,
 		self.ENGAGED.started,

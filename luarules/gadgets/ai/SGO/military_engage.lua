@@ -504,6 +504,9 @@ function MilitaryTM:follow(SQUAD)
 		return true
 	end
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.cell = x, z, BLOB.id, self.ai.gridgm:RawPosToIndex(x, z)
+	if SQUAD.waiting then --it waits for its force: its goal follows, it does not (military_route.lua)
+		return false
+	end
 	SQUAD.arrived = false
 	self:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 	return true

@@ -1,7 +1,8 @@
 --how a squad of MilitaryTM goes to the goal of its mission; the mission says the mode (T70). fight: one FIGHT to the
 --whole squad; move: one MOVE to the whole squad; steps: MOVE to the whole squad from turn to turn of its path, FIGHT
 --from the last turn; escort: the slowest unit goes along the turns and the others GUARD it, FIGHT to all once it is
---at the last turn. Every MOVE and FIGHT has a timeout (MilitaryTM:Order); GUARD has none. An event does not order a
+--at the last turn. A squad that avoids a bad contact goes as steps along its own road (Steps); one that waits
+--(military_route.lua) stays where it waits. Every MOVE and FIGHT has a timeout (MilitaryTM:Order); GUARD has none. An event does not order a
 --squad that had an order in this turn: the turn does it (Check)
 MilitaryMove = {}
 
@@ -44,6 +45,13 @@ function MilitaryMove.travel(tm, SQUAD, x, z, mode)
 		MilitaryMove.escort(tm, SQUAD, 1)
 	end
 	return true
+end
+
+--as steps along the count waypoints already in STEPS (the last is the goal), from x, z
+function MilitaryMove.Steps(tm, SQUAD, x, z, count)
+	local STEPS = SQUAD.STEPS
+	SQUAD.steps, SQUAD.step, SQUAD.phase, SQUAD.leader = count - 1, 1, "steps", false
+	tm:Order(SQUAD, CMD.MOVE, STEPS[1], STEPS[2], distance(x, z, STEPS[1], STEPS[2]))
 end
 
 function MilitaryMove.slowest(SQUAD) --the MilitaryB of the slowest unit; of two as slow, the one with more health
@@ -133,6 +141,8 @@ function MilitaryMove.Join(tm, SQUAD, behaviour)
 		behaviour:Order(CMD.MOVE, stepX, stepZ, tm:unitTimeout(behaviour, x, z, stepX, stepZ))
 	elseif SQUAD.phase == "escort" and SQUAD.leader then
 		behaviour:Guard(SQUAD.leader.id)
+	elseif SQUAD.phase == "wait" then
+		behaviour:Order(CMD.MOVE, SQUAD.waitX, SQUAD.waitZ, tm:unitTimeout(behaviour, x, z, SQUAD.waitX, SQUAD.waitZ))
 	else
 		local cmdID = SQUAD.MISSION.mode == "move" and CMD.MOVE or CMD.FIGHT
 		behaviour:Order(cmdID, GOAL.x, GOAL.z, tm:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z))
@@ -154,7 +164,7 @@ function MilitaryMove.Idle(tm, SQUAD, behaviour)
 		end
 		return true
 	end
-	return false
+	return SQUAD.phase == "wait"
 end
 
 --the leader of an escort, idle since its order within REACHED of the last turn: FIGHT for all from there
