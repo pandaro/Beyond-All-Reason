@@ -75,6 +75,13 @@ Modello: **Opus 5.5**.
 - Spec: 3 nuovi (strada che evita a tappe; attesa dov'è, niente arrivo, ripartenza quando il blob si indebolisce; rinuncia dopo `WAIT_FRAMES`), 2 righe aggiornate.
 - Controlli: `lx test` 4288 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; ATG 12 minuti con `BLACKBOX`: nessun errore, `MilitaryTM` 0,075 ms, per team `joined` 12–24, `garrisoned` 0–2, `avoided` 0–3, `waited` 0–9; attacchi 431, arrivati 7, fine: over 207, joined 121, retreat 94.
 
+**Parte 3** — `d9ff2e0dc7` («SGO MilitaryTM: an attacker not seen is measured from the damage taken»), in `military_engage.lua`.
+- La squadra somma i danni presi (`MilitaryB` li legge dal danno del framework, `ShardSpringDamage:Damage()`, paralizzanti esclusi) in finestre di `HURT_FRAMES` 150 (`--@tune` 60 300): quella corrente e la precedente.
+- Ingaggiata (`EstimateEngaged`, all'inizio e a ogni turno), se la stima non trova nemici noti che la colpiscono (enorme) ma ha preso danni: dps nemico = danni delle due finestre al secondo (la precedente contata lunga `HURT_FRAMES`), vita nemica = quella della squadra per quel dps (`hurt × hp / dps` della squadra su unità come le sue), stima = Lanchester delle due, con il coraggio: `(dps squadra / dps subito)² / coraggio`. Riga `engage` con `unseen=1` se è successo almeno una volta nell'ingaggio.
+- Problema trovato in partita: il framework passa il danno come oggetto, non come numero (lo spec passava un numero); corretto in `MilitaryB`, lo spec ora usa un oggetto come quello del framework.
+- Spec: 1 nuovo (stima dai danni 81 = (1080/120)², finestra successiva, paralizzante ignorato, di nuovo enorme senza danni recenti, riga con `unseen=1`), 1 riga aggiornata.
+- Controlli: `lx test` 4289 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; ATG 10 minuti con `BLACKBOX`: nessun errore, `MilitaryTM` 0,093 ms, 2 ingaggi `unseen=1` su 121.
+
 ### T75 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `mayOrder`, `Estimate` in `military_engage.lua`; stima ≥ 99 = «niente di noto ci colpisce», cioè colpi da nemici non visti; scelte delle parti 0–5 accettate)
 
 Modello: **Opus 5.5**.
