@@ -289,8 +289,8 @@ function AttackTM:Force(GROUP) --the metal of the units of the group; of the str
 	return most
 end
 
---the lowest threat over the force of the group of the enemy blobs that it reaches from where its first unit is; of
---all the groups without one. Huge if none
+--the lowest risk (blobRisk) over the force of the group of the enemy blobs that it reaches from where its first unit
+--is; of all the groups without one. Huge if none
 function AttackTM:BestRatio(GROUP)
 	if not GROUP then
 		local best = math.huge
@@ -312,7 +312,7 @@ function AttackTM:BestRatio(GROUP)
 	local best = math.huge
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local ratio = self:blobThreat(BLOB, layer) / GROUP.force
+			local ratio = self:blobRisk(GROUP, BLOB, layer) / GROUP.force
 			if ratio < best and mapgm:Reachable(GROUP.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
 				best = ratio
 			end
@@ -648,7 +648,8 @@ function AttackTM:goalLine(GROUP, frame, threat, road)
 end
 
 --the point of ours (territory ours or contested) with the most threat, if it is over DEFEND_THREAT, that the group
---reaches and does not have to leave at once (under what makes it retreat)
+--reaches and does not have to leave at once: under what makes it retreat both the threat of the point and what the
+--group risks there (the point counts it for a builder, in the layer of the builder)
 function AttackTM:chooseDefence(GROUP, x, z, GOAL)
 	local mapgm, mtype = self.ai.mapgm, GROUP.mtype
 	local limit = RETREAT_RATIO * GROUP.force
@@ -656,7 +657,8 @@ function AttackTM:chooseDefence(GROUP, x, z, GOAL)
 	for _, POINT in ipairs(self.ai.controlam:Points()) do
 		local mine = POINT.territory == "ours" or POINT.territory == "contested"
 		if mine and POINT.threat > bestThreat and POINT.threat < limit then
-			if mapgm:Reachable(mtype, x, z, POINT.POS.x, POINT.POS.z) then
+			local risk = self:threatAt(GROUP, POINT.POS.x, POINT.POS.z)
+			if risk <= limit and mapgm:Reachable(mtype, x, z, POINT.POS.x, POINT.POS.z) then
 				best, bestThreat = POINT, POINT.threat
 			end
 		end
@@ -670,6 +672,12 @@ end
 
 function AttackTM:blobThreat(BLOB, layer) --what the units in the layer risk against the blob: what it shoots and the dots
 	return BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.metal
+end
+
+--what the group risks if it attacks the blob: the blob, or what shoots where it is (towers and units near it) if that
+--is more, as mustRetreat counts it at the goal
+function AttackTM:blobRisk(GROUP, BLOB, layer)
+	return math.max(self:blobThreat(BLOB, layer), self:threatAt(GROUP, BLOB.POS.x, BLOB.POS.z))
 end
 
 function AttackTM:layerAt(GROUP, x, z) --the layer of threat for the group at x, z
@@ -690,7 +698,7 @@ function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local ratio = self:blobThreat(BLOB, layer) / force
+			local ratio = self:blobRisk(GROUP, BLOB, layer) / force
 			if ratio <= bestRatio + RATIO_TIE and ratio < ATTACK_RATIO then
 				if mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
 					tied = tied + 1
@@ -723,7 +731,7 @@ function AttackTM:chooseAttack(GROUP, x, z, GOAL)
 	end
 	GOAL.kind, GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = "attack", chosen.POS.x, chosen.POS.z, chosen.id, false
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
-	return true, self:blobThreat(chosen, layer), chosenRoad
+	return true, self:blobRisk(GROUP, chosen, layer), chosenRoad
 end
 
 function AttackTM:roadLength(mtype, x, z, toX, toZ) --elmos along the path of PathGM, huge if there is none

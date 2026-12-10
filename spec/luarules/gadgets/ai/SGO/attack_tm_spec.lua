@@ -227,6 +227,16 @@ describe("SGO AttackTM and AttackB", function()
 			assert.equal("hold", attacktm.GROUPS.bot.GOAL.kind)
 		end)
 
+		it("does not attack a weak blob next to a strong tower, and attacks a weak one that is alone", function()
+			army(12) -- 648: the limit is 453
+			world.blobs.STATIC[1] = newBlob(1, 900, 100, 10)
+			world.blobs.G[1] = newBlob(2, 500, 700, 100)
+			world.threat[cell(4, 1)] = 600 -- the tower, where the first blob is: under what makes it retreat
+			turn()
+			assert.equal(12, fightsTo(500, 700))
+			assert.equal(0, fightsTo(900, 100))
+		end)
+
 		it("takes the closest by road of the blobs as weak as the best", function()
 			army(12)
 			world.blobs.G[1] = newBlob(1, 300, 100, 100) -- close in a straight line, but the road goes round
@@ -324,6 +334,14 @@ describe("SGO AttackTM and AttackB", function()
 			point(500, 600, 1000)
 			turn()
 			assert.equal(0, fightsTo(500, 600))
+			assert.equal(0, attacktm.counts.defends)
+		end)
+
+		it("does not go where the group risks more than the point counts", function()
+			army(12)
+			point(500, 600, 200)
+			world.threat[world.grid:RawPosToIndex(500, 600)] = 1000
+			turn()
 			assert.equal(0, attacktm.counts.defends)
 		end)
 
