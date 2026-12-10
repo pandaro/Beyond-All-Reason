@@ -180,6 +180,11 @@ function MilitaryTM:Init()
 	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
 	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
 	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -math.huge ---@type number, number, number military_air.lua
+	--of AirGo (military_air.lua): its value, at its last line, when, the antiair of the enemy in metal
+	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
+	self.airStopFrame, self.airAntiair = -math.huge, 0 ---@type number, number
+	--the mobile antiair of the enemy seen: unit ID -> the frame it was last seen, its metal
+	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0

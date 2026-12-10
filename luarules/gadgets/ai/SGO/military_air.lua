@@ -21,6 +21,13 @@
 local AA_SHARE = 0.2 --@tune 0.1 0.35 the most of the metal of the army that the mobile antiair is (AAWant)
 local AA_WANT_HALF = 600 --@tune 300 1500 metal of the demand of antiair at which half of AA_SHARE is wanted
 local AA_LOOK_FRAMES = 150 --@tune 60 300 frames between two looks at the demand of antiair
+--the stop of the air (AirGo): the antiair of the enemy over the metal of our planes
+local AIR_STOP_FROM = 1.5 --@tune 1 3 the ratio up to which the planes are made in full
+local AIR_STOP_TO = 4 --@tune 2 8 the ratio from which no plane is made
+local AIR_STOP_LEAST = 300 --@tune 150 600 metal: our planes count at least this
+local AIR_STOP_FRAMES = 300 --@tune 150 600 frames between two looks
+local AIR_STOP_STEP = 0.25 --@tune 0.1 0.5 a change of AirGo this big has its line airstop
+local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames: a mobile antiair of the enemy out of sight counts half after so long
 local AIR_RISK = 0 --@tune 0 300 the threat of the antiair of the enemy (ThreatAM, A) over which a plane does not go
 local PATROL_RADIUS = 1500 --@tune 750 3000 elmos from a point of ours within which the air of the enemy presses on it
 local PATROL_SPAN = 600 --@tune 300 1200 elmos of the patrol, from its point toward the middle of the map
@@ -116,6 +123,50 @@ function MilitaryTM:AAWant()
 	end
 	self.aaWant, self.aaDemand, self.aaWantFrame = AA_SHARE * demand / (demand + AA_WANT_HALF), demand, frame
 	return self.aaWant
+end
+
+--the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (the metal of its buildings that
+--hit planes, seen and alive, and of its mobile units of the ground that hit planes, seen, then remembered halving every
+--AA_MEMORY_HALF out of sight, until they die) over the metal of our planes (LabsTM:AirMetal, at least AIR_STOP_LEAST):
+--1 up to AIR_STOP_FROM, 0 from AIR_STOP_TO, a line between; the planes are made again as the ratio falls. TacticTM
+--weighs the flag of the air by it, CompositionTM the bombers. Every AIR_STOP_FRAMES; a line airstop at every change of
+--AIR_STOP_STEP
+function MilitaryTM:AirGo()
+	local frame = spGetGameFrame()
+	if frame - self.airStopFrame < AIR_STOP_FRAMES then
+		return self.airStopGo
+	end
+	self.airStopFrame = frame
+	local enemyam, SEEN, METAL = self.ai.enemyam, self.AA_SEEN, self.AA_METAL ---@type table, table, table
+	local antiair = 0 ---@type number
+	for _, BUILDING in pairs(enemyam.STATICS) do
+		if BUILDING.UNIT.RANGE.A > 0 then
+			antiair = antiair + BUILDING.UNIT.metalCost
+		end
+	end
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local UNIT = ENEMY.UNIT
+		if UNIT and UNIT.mtype ~= "air" and not UNIT.isImmobile and UNIT.RANGE.A > 0 then
+			SEEN[ENEMY.id], METAL[ENEMY.id] = frame, UNIT.metalCost
+		end
+	end
+	for id, seen in pairs(SEEN) do
+		if spGetUnitIsDead(id) ~= false then
+			SEEN[id], METAL[id] = nil, nil
+		else
+			antiair = antiair + METAL[id] * 0.5 ^ ((frame - seen) / AA_MEMORY_HALF)
+		end
+	end
+	local air = self.ai.labstm:AirMetal()
+	local ratio = antiair / mathMax(air, AIR_STOP_LEAST)
+	local go = mathMax(0, math.min(1, (AIR_STOP_TO - ratio) / (AIR_STOP_TO - AIR_STOP_FROM)))
+	if math.abs(go - self.airStopLine) >= AIR_STOP_STEP or go ~= self.airStopLine and (go == 0 or go == 1) then
+		self.airStopLine = go
+		local text = string.format("go=%.2f antiair=%d air=%d ratio=%.2f", go, antiair, air, ratio)
+		DebugGM.BB(frame, self.teamId, "airstop", text)
+	end
+	self.airStopGo, self.airAntiair = go, antiair
+	return go
 end
 
 -- the mission airpatrol

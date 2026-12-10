@@ -58,6 +58,9 @@ local LOT_MAX = 5 --@tune 3 10
 local INCOME_LEAST = 1 --@tune 0.5 2 metal a second: the income under it counts as this
 local NO_TOWERS = 2 --@tune 1 4 the outrange when no tower is seen: over every curve
 local HEAVY = 0.5 --@tune 0.25 0.75 of heavy: how much less the cheapest unit is worth once we know everything
+--the bombers of a lab of planes (T81): the most of the metal of our planes that they are, with a building of the enemy to
+--bomb (MilitaryTM:Booms) and by the stop of the air (MilitaryTM:AirGo); never before a fighter
+local BOMB_SHARE = 0.35 --@tune 0.2 0.5
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
 --a line "[SGO composition]" at every choice: the unit, how many, the first TOP with their scores, the considerations of
 --the one chosen, the part of the mobile enemies in every layer and the time of the choice. Set it to true, the lines are
@@ -99,6 +102,7 @@ function CompositionTM:Init()
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
 	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
+	self.BOMBERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its bombers
 	self.raidLackPart = 0 ---@type number the part of the raiders wanted that the army has not, at the last choice
 	self.aaLackPart = 0 ---@type number the same of the mobile antiair
 	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
@@ -130,15 +134,16 @@ function CompositionTM:Choose(rec, purpose)
 		return self:cheapest(CANDIDATES), 1
 	end
 	local air = purpose == "army" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS)
+	local bombers = false
 	if air then
-		CANDIDATES = self:fighters(rec.UNIT.defId, CANDIDATES)
+		CANDIDATES, bombers = self:airArmy(rec.UNIT.defId, CANDIDATES)
 	end
 	local start = STATS and Spring.GetTimerMicros() or 0 ---@type any
 	local labX, _, labZ = spGetUnitPosition(rec.id)
 	if not labX then
 		return nil
 	end
-	self:look(labX, labZ, air)
+	self:look(labX, labZ, air and not bombers)
 	self:heavyOf(CANDIDATES)
 	self:score(CANDIDATES, CONSIDER)
 	local RECORD = self:draw(TOP)
@@ -159,6 +164,37 @@ function CompositionTM:Choose(rec, purpose)
 		)
 	end
 	return RECORD.UNIT.defId, count
+end
+
+--the army of a lab of planes: its bombers while the team lacks them (bombLack), and true; else its fighters
+function CompositionTM:airArmy(labDefId, CANDIDATES)
+	local BOMBERS = self.BOMBERS[labDefId]
+	if not BOMBERS then
+		BOMBERS = {}
+		for _, defId in ipairs(CANDIDATES) do
+			local UNIT = self.ai.armygm.DEFS[defId] ---@type table
+			if UNIT.mtype == "air" and UNIT.category == "bomber" and UNIT.DPS.G > 0 then
+				BOMBERS[#BOMBERS + 1] = defId
+			end
+		end
+		self.BOMBERS[labDefId] = BOMBERS
+	end
+	if #BOMBERS > 0 and self:bombLack() then
+		return BOMBERS, true
+	end
+	return self:fighters(labDefId, CANDIDATES), false
+end
+
+--the bombers are under BOMB_SHARE of the metal of our planes, by AirGo, with a building of the enemy to bomb; never
+--without planes (the fighters first)
+function CompositionTM:bombLack()
+	local militarytm = self.ai.militarytm ---@type table
+	if not (militarytm.Booms and militarytm:Booms() > 0) then
+		return false
+	end
+	local air, bombers = self.ai.labstm:AirMetal()
+	local go = militarytm.AirGo and militarytm:AirGo() or 1
+	return air > 0 and bombers / air < BOMB_SHARE * go
 end
 
 --the army of a lab of planes is mostly fighters (the user, T63c): the planes of its army that shoot planes more than the

@@ -176,6 +176,24 @@ describe("SGO the roles and the orders of the team", function()
 			flags({ front = 100 })
 			assert.are.equal(math.huge, INPUTS.labRoleQuota(tactictm, AIR)) -- no flag of its kind
 		end)
+
+		it("weighs the flag of the air by the stop of the air (MilitaryTM:AirGo)", function()
+			addPlanes()
+			local go = 0.5
+			world.ai.militarytm.AirGo = function()
+				return go
+			end
+			flags({ front = 50, air = 50 })
+			local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
+			LAND.ready, AIR.ready = true, true
+			make("armpw", 384, 200, LAND.id)
+			local INPUTS = world.env.TacticTM.INPUTS ---@type table
+			assert.are.near(1.5, INPUTS.labRoleQuota(tactictm, LAND), 1e-9) -- all of it over 50 of 75
+			go = 0
+			assert.are.equal(math.huge, INPUTS.labRoleQuota(tactictm, AIR))
+			flags({ air = 100 })
+			assert.is_nil(tactictm:RoleLab()) -- no lab of planes while the air is stopped
+		end)
 	end)
 
 	describe("the drastic action", function()

@@ -139,6 +139,21 @@ function LabsTM:AntiairMetal()
 	return metal, self.armyMetal
 end
 
+--the metal of the planes of the army of the team, alive or in a lab, and of its bombers (with damage on the ground)
+function LabsTM:AirMetal()
+	local DEFS, air, bombers = self.ai.armygm.DEFS, 0, 0 ---@type table, number, number
+	for defId, part in pairs(self.ARMY_METAL) do
+		local UNIT = DEFS[defId] ---@type table
+		if UNIT.mtype == "air" then
+			air = air + part
+			if UNIT.category == "bomber" and UNIT.DPS.G > 0 then
+				bombers = bombers + part
+			end
+		end
+	end
+	return air, bombers
+end
+
 --the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
 --scout), else of LotsGM; nil if none
 function LabsTM:PurposeOfUnit(unitID)

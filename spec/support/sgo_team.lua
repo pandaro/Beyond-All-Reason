@@ -695,6 +695,9 @@ local function newAI(world)
 		AntiairMetal = function()
 			return 0, 0
 		end,
+		AirMetal = function()
+			return 0, 0
+		end,
 		PurposeOfUnit = function()
 			return nil
 		end,

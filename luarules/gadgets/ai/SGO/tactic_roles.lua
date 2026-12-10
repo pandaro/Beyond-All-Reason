@@ -109,12 +109,18 @@ function TacticTM:Flags() --the flags of the team now: do not change them
 	return self.FLAGS
 end
 
-function TacticTM:flagOfKind(kind) --the flags that a kind of lab serves
+--the flags that a kind of lab serves; of the air, by the stop of the air (MilitaryTM:AirGo, T81)
+function TacticTM:flagOfKind(kind)
 	local total = 0
 	for _, role in ipairs(ROLE_NAMES) do
 		total = total + (LAB_KIND[role] == kind and (self.FLAGS[role] or 0) or 0)
 	end
-	return total
+	return kind == "air" and total * self:airGo() or total
+end
+
+function TacticTM:airGo() --MilitaryTM:AirGo, 1 without it
+	local militarytm = self.ai.militarytm ---@type table?
+	return militarytm and militarytm.AirGo and militarytm:AirGo() or 1
 end
 
 -- the kinds of the labs
@@ -209,9 +215,9 @@ function TacticTM:RoleLab()
 	end
 	self.roleLabFrame = frame + ROLE_RECHECK
 	local before = self.roleLabId
-	local chosen, chosenRole, best = nil, nil, 0 ---@type integer?, string?, integer
+	local chosen, chosenRole, best = nil, nil, 0 ---@type integer?, string?, number
 	for _, role in ipairs(LAB_ROLES) do
-		local flag = self.FLAGS[role] or 0
+		local flag = (self.FLAGS[role] or 0) * (role == "air" and self:airGo() or 1)
 		local allowed = not self.drasticRole or self.drasticRole == role
 		if allowed and flag >= LAB_MIN[role] and flag > best and not self:hasLabOf(LAB_KIND[role]) then
 			local defId = self:labOfKind(LAB_KIND[role])

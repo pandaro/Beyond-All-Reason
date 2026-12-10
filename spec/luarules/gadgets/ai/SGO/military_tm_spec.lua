@@ -2496,6 +2496,34 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_not_true(squadOf(list[4]).MISSION and squadOf(list[4]).MISSION.name == "bomb") -- no target
 		end)
 
+		it("stops when the antiair of the enemy, the mobile one remembered, is over a share of our planes", function()
+			world.env.DebugGM.BLACKBOX = true
+			local air = 300
+			world.ai.labstm.AirMetal = function()
+				return air, 0
+			end
+			assert.equal(1, militarytm:AirGo())
+			for id = 960, 969 do -- 1250 of mobile antiair: 4.17 times our planes
+				SgoTeam.place(world, id, "armjeth", 1, 900, 100, SgoTeam.ENEMY_TEAM)
+				world.enemies[#world.enemies + 1] = { id = id, UNIT = world.DEFS[world.ids.armjeth], set = "los" }
+			end
+			world.frame = 300
+			assert.equal(0, militarytm:AirGo())
+			assert.equal(1, #lines("^%[SGO bb%] 300 1 airstop go=0%.00 antiair=1250 air=300 ratio=4%.17$"))
+			for n = #world.enemies, 1, -1 do -- out of sight: remembered, half after AA_MEMORY_HALF
+				world.enemies[n] = nil
+			end
+			world.frame = 300 + 5400
+			assert.near((4 - 625 / 300) / 2.5, militarytm:AirGo(), 1e-9)
+			for id = 960, 969 do
+				world.units[id].dying = true
+			end
+			world.frame = 300 + 5400 + 300
+			assert.equal(1, militarytm:AirGo()) -- dead: the air goes again
+			air = 0
+			assert.equal(1, militarytm:AirGo()) -- the same until the next look
+		end)
+
 		it("intercepts a bomber or a gunship near, not a fighter nor one under the antiair of the enemy", function()
 			world.env.DebugGM.BLACKBOX = true
 			local list = { unit("armfig"), unit("armfig") }

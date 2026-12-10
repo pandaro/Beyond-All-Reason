@@ -136,6 +136,34 @@ describe("SGO CompositionTM", function()
 			end
 		)
 
+		it("of a lab of planes are its bombers under their share of our planes, else its fighters", function()
+			local militarytm, labstm = world.ai.militarytm, world.ai.labstm
+			local CANDIDATES = { ids.armfig, ids.armthund }
+			local air, bombers, booms, go = 0, 0, 0, 1 ---@type number, number, number, number
+			labstm.AirMetal = function()
+				return air, bombers
+			end
+			militarytm.Booms = function()
+				return booms
+			end
+			militarytm.AirGo = function()
+				return go
+			end
+			local function chosen()
+				local LIST, bombing = compositiontm:airArmy(9999, CANDIDATES)
+				return { LIST[1], bombing }
+			end
+			assert.same({ ids.armfig, false }, chosen()) -- nothing to bomb
+			booms = 1
+			assert.same({ ids.armfig, false }, chosen()) -- no plane yet: a fighter first
+			air = 300
+			assert.same({ ids.armthund, true }, chosen())
+			bombers = 100 -- a third of our planes: under 0.35
+			assert.same({ ids.armthund, true }, chosen())
+			go = 0.5 -- the air half stopped: 0.175
+			assert.same({ ids.armfig, false }, chosen())
+		end)
+
 		it("are the bigger ones once we know who is there and where, but the raiders", function()
 			world.DEFS[ids.armpw].raider = true
 			choose()
