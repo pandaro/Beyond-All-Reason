@@ -594,12 +594,13 @@ describe("SGO LabsTM and LabsB", function()
 			for _, BATCH in ipairs(world.env.Openings.LAB_QUEUE) do
 				local COMMANDS = batches()[#batches()]
 				SIZES[#SIZES + 1] = #COMMANDS
-				assert.are.equal(BATCH.type == "builder" and -ids.armck or -ids.armpw, COMMANDS[1])
+				local NAMES = { builder = "armck", scout = "armflea", army = "armpw" }
+				assert.are.equal(-ids[NAMES[BATCH.type]], COMMANDS[1])
 				for _ = 1, #COMMANDS do
-					produce(BATCH.type == "builder" and "armck" or "armpw", true)
+					produce(NAMES[BATCH.type], true)
 				end
 			end
-			assert.are.same({ 1, 3, 1, 5, 1 }, SIZES)
+			assert.are.same({ 1, 2, 3, 1, 5, 1 }, SIZES)
 			assert.are.equal(#world.env.Openings.LAB_QUEUE + 1, #batches())
 		end)
 	end)

@@ -49,6 +49,27 @@ describe("SGO ScoutedAM", function()
 		assert.equal(100, scoutedam:Age(3))
 	end)
 
+	it("knows the part of the cells that a mtype reaches that was ever seen, all of them for a plane", function()
+		scoutedam.ai.mapgm = {
+			ComponentAt = function()
+				return 1
+			end,
+			ComponentsIn = function(_, _, i, OUT) -- the component 1 in the cells 1 to 4, the 2 in the others
+				OUT[1], OUT[2] = i <= 4 and 1 or 2, 10
+				return 1
+			end,
+		}
+		world.visible = { [2] = true, [7] = true }
+		turnAt(40)
+		assert.equal(0.25, scoutedam:SeenShare("bot", 100, 100))
+		assert.equal(2 / 12, scoutedam:SeenShare("air", 100, 100))
+		world.visible = { [3] = true }
+		turnAt(80)
+		assert.equal(0.25, scoutedam:SeenShare("bot", 100, 100)) -- kept for a while
+		world.frame = 400
+		assert.equal(0.5, scoutedam:SeenShare("bot", 100, 100))
+	end)
+
 	it("looks at the cells in order, each once a turn on a map smaller than a turn", function()
 		turnAt(1)
 

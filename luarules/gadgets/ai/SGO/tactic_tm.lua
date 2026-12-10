@@ -295,7 +295,9 @@ local OPTIONS = {
 		family = "batch",
 		type = "scout",
 		CONSIDERATIONS = {
-			{ input = "scouts", curve = "inverse", from = 0, to = 3 },
+			--the scouts over the ones wanted (MilitaryTM:ScoutWant, T79: more while we know little); before T79, scouts from
+			--0 to 3
+			{ input = "scoutRatio", curve = "inverse", from = 0, to = 1 },
 			{ input = "unscouted", curve = "linear", from = 0, to = 0.3, floor = 0.2 },
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.5 },
 		},
@@ -410,6 +412,7 @@ local INPUT_ORDER = {
 	"defences",
 	"builders",
 	"scouts",
+	"scoutRatio",
 	"fighters",
 	"advantage",
 	"armyShare",
@@ -1046,7 +1049,7 @@ function TacticTM:OpeningBatch(rec, executor)
 	local QUEUE = Openings.LAB_QUEUE
 	while OPENING.batch < #QUEUE do
 		OPENING.batch = OPENING.batch + 1
-		local BATCH = QUEUE[OPENING.batch]
+		local BATCH = QUEUE[OPENING.batch] --[[@as table]]
 		if executor:Accept(BATCH, rec) then
 			self:jobLine("lab", rec.id, "batch:" .. BATCH.type .. "x" .. BATCH.size)
 			return BATCH
@@ -1188,6 +1191,10 @@ end
 
 function INPUTS.scouts(self)
 	return units(self, "scout")
+end
+
+function INPUTS.scoutRatio(self) --the scouts over the ones wanted (MilitaryTM:ScoutWant)
+	return self.VALUES.scouts / math.max(self.ai.militarytm:ScoutWant(), 1)
 end
 
 function INPUTS.fighters(self)

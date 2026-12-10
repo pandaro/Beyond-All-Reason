@@ -48,6 +48,7 @@ Openings = {
 	--the batches of the first lab, in order; then the utility
 	LAB_QUEUE = {
 		{ type = "builder", size = 1 },
+		{ type = "scout", size = 2 }, --T79: who is there and where, early
 		{ type = "army", size = 3 },
 		{ type = "builder", size = 1 },
 		{ type = "army", size = 5 },

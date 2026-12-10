@@ -577,6 +577,9 @@ local function newAI(world)
 		Age = function()
 			return 0
 		end,
+		SeenShare = function()
+			return 0
+		end,
 	}
 	ai.blobsam = {
 		Blobs = function(_, kind)
@@ -681,6 +684,13 @@ local function newAI(world)
 			return 0
 		end,
 		RaidWant = function()
+			return 0
+		end,
+		-- the scouts wanted, and what we know (0 to 1): the level before T79
+		ScoutWant = function()
+			return 3
+		end,
+		Known = function()
 			return 0
 		end,
 		AddNano = function() end,

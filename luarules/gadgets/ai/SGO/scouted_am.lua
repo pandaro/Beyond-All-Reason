@@ -6,6 +6,7 @@ ScoutedAM = class(Module) --when we last saw every cell
 --20 to 35 us a turn, 0.1% of a frame. With a turn every 4 frames, the 2304 cells of a 12288 x 12288 map take 72 frames
 local CELLS_PER_TURN = 128 --@tune 64 256
 local OLD = 5400 --frames: the debug drawing shows the cells not seen for 3 minutes
+local SHARE_FRAMES = 300 --frames a share of SeenShare is kept
 local CHANNEL = DebugGM.CHANNELS.scoutedam ---@type integer of the drawings
 
 local spIsPosInLos = Spring.IsPosInLos
@@ -28,6 +29,9 @@ function ScoutedAM:Init()
 	self:EchoDebug("ScoutedAM START")
 	self.SCOUTED = self.ai.gridgm:NewDense() --the last frame the centre of the cell was in los, 0 if never
 	self.cursor = 0 ---@type integer the last cell looked at
+	--"mtype component" -> the cells where the component of mtype is (SeenShare), its share seen and when
+	self.REACHED, self.SHARE, self.SHARE_FRAME = {}, {}, {} ---@type table<string, integer[]>, table<string, number>, table<string, integer>
+	self.COMPONENTS = {} ---@type integer[] of MapGM:ComponentsIn, used again
 	self:EchoDebug("ScoutedAM STOP")
 end
 
@@ -52,6 +56,39 @@ end
 
 function ScoutedAM:Age(i) --the frames since the cell i was last seen, the whole game if never
 	return self.game:Frame() - self.SCOUTED:Get(i)
+end
+
+--the part of the cells that mtype reaches from x, z (its component of MapGM is there; all of them for a plane) that were
+--ever seen, 0 to 1; kept SHARE_FRAMES. The cells of a component are found once a game
+function ScoutedAM:SeenShare(mtype, x, z)
+	local mapgm, frame = self.ai.mapgm, self.game:Frame() ---@type table, integer
+	local component = mtype == "air" and 1 or mapgm:ComponentAt(mtype, x, z)
+	local key = mtype .. " " .. component
+	if self.SHARE_FRAME[key] and frame - self.SHARE_FRAME[key] < SHARE_FRAMES then
+		return self.SHARE[key]
+	end
+	local CELLS = self.REACHED[key] or self:reached(mtype, component)
+	self.REACHED[key] = CELLS
+	local seen = 0
+	for n = 1, #CELLS do
+		seen = seen + (self.SCOUTED:Get(CELLS[n]) > 0 and 1 or 0)
+	end
+	self.SHARE[key], self.SHARE_FRAME[key] = #CELLS > 0 and seen / #CELLS or 1, frame
+	return self.SHARE[key]
+end
+
+function ScoutedAM:reached(mtype, component) --the cells where the component of mtype is, in a row
+	local CELLS, OUT, mapgm = {}, self.COMPONENTS, self.ai.mapgm ---@type integer[], integer[], table
+	for i = 1, self.ai.gridgm.gridArea do
+		local there = mtype == "air"
+		for k = 1, there and 0 or mapgm:ComponentsIn(mtype, i, OUT) do
+			there = there or OUT[2 * k - 1] == component
+		end
+		if there then
+			CELLS[#CELLS + 1] = i
+		end
+	end
+	return CELLS
 end
 
 -- debug drawing

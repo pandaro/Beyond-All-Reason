@@ -16,7 +16,14 @@
 --the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is ENTER or more (huge: nothing
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of TacticTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
---and of every attack
+--and of every attack, and a line know every KNOW_FRAMES.
+--How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
+--December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
+--  area = the part of the cells that our scouts reach from the base ever seen (ScoutedAM:SeenShare): the raiders and
+--  everything else of the alliance see too; sight = the commanders and labs of the enemy teams alive seen, over two
+--  for each of them (EnemyAM:Sighted)
+--  known = (min(1, area / AREA_ENOUGH) + min(1, sight / SIGHT_ENOUGH)) / 2, push = 1 - known
+--  wanted = SCOUTS_BASE + SCOUTS_PUSH * push: 7 at the start, 3 (the level before T79) once we know enough
 
 --TEMPORARY: the numbers of the scouts
 local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
@@ -40,6 +47,11 @@ local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
 local AGGRESS_LEFT = 1800 --@tune 900 3600 frames a prey given up is not attacked again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local LINE_STEP = 256 --elmos between two points of the straight line of a plane looked at for threat
+local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
+local SCOUTS_PUSH = 4 --@tune 2 8 more scouts wanted while we know nothing
+local AREA_ENOUGH = 0.8 --@tune 0.6 0.95 part of the cells reached ever seen from which the area is known
+local SIGHT_ENOUGH = 0.9 --@tune 0.6 1 part of the commanders and labs of the enemies alive seen from which they are known
+local KNOW_FRAMES = 900 --frames between two lines know of the black box
 --the prey first: the builders and the economy of the enemy, its radars
 ---@type table<string, boolean>
 local PREY = {
@@ -105,7 +117,10 @@ function MilitaryTM:initScouts()
 	self.SCOUT_ENDS = {} ---@type table<string, integer> how the trips of the scouts ended
 	self.AGGRESS_ENDS = {} ---@type table<string, integer> how their attacks ended
 	self.AGGRESS_LEFT = {} ---@type table<integer, integer?> unit ID of a prey given up -> when
-	self.scoutPush = 0 ---@type number the push of the last ScoutWant
+	--of the last ScoutWant: the push, what we know, the area and the sight, the scouts wanted, when
+	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 0, 0, 0, 0 ---@type number, number, number, number
+	self.scoutWant, self.scoutWantFrame = SCOUTS_BASE + SCOUTS_PUSH, -SCOUT_LOOK_FRAMES ---@type number, integer
+	self.nextKnow = 0 ---@type integer the frame of the next line know
 end
 
 function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for the estimate
@@ -152,6 +167,10 @@ function MilitaryTM:turnScouts(frame)
 	local look = frame - self.scoutPreyLook >= SCOUT_LOOK_FRAMES
 	if look then
 		self.scoutPreyLook = frame
+	end
+	if DebugGM.BLACKBOX and frame >= self.nextKnow then
+		self.nextKnow = frame + KNOW_FRAMES
+		self:knowLine(frame)
 	end
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
@@ -628,6 +647,80 @@ function MilitaryTM:endAggress(scout, how, frame) --the attack ends: a prey give
 		DebugGM.BB(frame, self.teamId, "scout", text)
 	end
 	scout.aggress = false
+end
+
+-- how many scouts
+
+--the scouts wanted (see the top of the file), again every SCOUT_LOOK_FRAMES
+function MilitaryTM:ScoutWant()
+	local frame = spGetGameFrame()
+	if frame - self.scoutWantFrame < SCOUT_LOOK_FRAMES then
+		return self.scoutWant
+	end
+	self.scoutWantFrame = frame
+	local area, sight = self:areaSeen(), self:enemiesSighted()
+	local known = (mathMin(1, area / AREA_ENOUGH) + mathMin(1, sight / SIGHT_ENOUGH)) / 2
+	self.scoutArea, self.scoutSight, self.scoutKnown, self.scoutPush = area, sight, known, 1 - known
+	self.scoutWant = SCOUTS_BASE + SCOUTS_PUSH * self.scoutPush
+	return self.scoutWant
+end
+
+function MilitaryTM:Known() --0 to 1, of ScoutWant
+	self:ScoutWant()
+	return self.scoutKnown
+end
+
+--the part of the cells reached from the base ever seen, by the movement of our scouts on the ground (of the first
+--one; a bot without any), or of the air if all of them fly
+function MilitaryTM:areaSeen()
+	local mtype = nil ---@type string?
+	for _, scout in ipairs(self.SCOUTS) do
+		if scout.UNIT.mtype ~= "air" then
+			mtype = scout.UNIT.mtype
+			break
+		end
+		mtype = "air"
+	end
+	local x, z = self.ai.buildingstm:BaseCentre()
+	if not x then
+		local sx, _, sz = Spring.GetTeamStartPosition(self.teamId)
+		x, z = sx, sz
+	end
+	if not x or x < 0 then
+		return 0
+	end
+	return self.ai.scoutedam:SeenShare(mtype or "bot", x, z)
+end
+
+--the commanders and labs of the enemy teams alive seen, over two for each team: 0 to 1
+function MilitaryTM:enemiesSighted()
+	local enemyam, strategyam = self.ai.enemyam, self.ai.strategyam ---@type table, table?
+	if not enemyam.Sighted then
+		return 0
+	end
+	local seen, teams = 0, 0
+	for _, team in ipairs(enemyam.ENEMY_LIST or {}) do
+		if not (strategyam and strategyam.DEAD[team]) then
+			local commander, lab = enemyam:Sighted(team)
+			seen, teams = seen + (commander and 1 or 0) + (lab and 1 or 0), teams + 1
+		end
+	end
+	return teams > 0 and seen / (2 * teams) or 1
+end
+
+function MilitaryTM:knowLine(frame) --the line know of the black box: what we know, and the scouts
+	self:ScoutWant()
+	local text = string.format(
+		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d dangers=%d %s",
+		self.scoutArea,
+		self.scoutSight,
+		self.scoutKnown,
+		self.scoutWant,
+		#self.SCOUTS,
+		#self.DANGERS,
+		self:ScoutEndsText()
+	)
+	DebugGM.BB(frame, self.teamId, "know", text)
 end
 
 -- the record

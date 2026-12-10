@@ -79,6 +79,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			Age = function(_, i)
 				return world.ages[i] or 100
 			end,
+			-- the part of the area reached that was seen: world.seen
+			SeenShare = function()
+				return world.seen or 0
+			end,
 		}
 		world.ai.mapgm.TERRAIN = {
 			DEPTH = {
@@ -1871,6 +1875,23 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(2, #world.orders)
 			turn(1)
 			assert.equal(3, #world.orders)
+		end)
+
+		it("are wanted as 3 + 4 * (1 - what we know): area reached seen, commanders and labs seen", function()
+			world.ai.enemyam.ENEMY_LIST = { SgoTeam.ENEMY_TEAM }
+			local commander, lab = false, false
+			world.ai.enemyam.Sighted = function()
+				return commander, lab
+			end
+			world.seen = 0
+			assert.equal(7, militarytm:ScoutWant())
+			world.frame = world.frame + 60
+			world.seen, commander = 0.4, true -- known (0.5 + 0.5 / 0.9) / 2
+			assert.near(3 + 4 * (1 - (0.5 + 0.5 / 0.9) / 2), militarytm:ScoutWant(), 1e-9)
+			world.frame = world.frame + 60
+			world.seen, lab = 0.9, true
+			assert.equal(3, militarytm:ScoutWant())
+			assert.equal(1, militarytm:Known())
 		end)
 
 		it("leaves its cell to the others when it dies", function()

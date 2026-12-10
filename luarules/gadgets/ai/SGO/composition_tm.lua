@@ -28,6 +28,9 @@ local CONSIDERATIONS = {
 		--the share of raiders that MilitaryTM wants (RaidWant) that the army has not: 1 with none, 0 with enough or with
 		--no demand of raids. Twice the score of the others with no raider and the demand, half with enough of them
 		{ input = "raid", curve = "linear", from = 0, to = 1, floor = 0.5 },
+		--bigger units once we know who is there and where (T79): 1 - HEAVY * known * (1 - metal over the dearest
+		--candidate), known of MilitaryTM (0 to 1); 1 for a raider (their share is the raid's) and with known 0
+		{ input = "heavy", curve = "linear", from = 0, to = 1 },
 	},
 	scout = {
 		{ input = "speed", curve = "linear", from = 0, to = 1, floor = 0.3 },
@@ -51,6 +54,7 @@ local LOT_MIN = 1 --@tune 1 2
 local LOT_MAX = 5 --@tune 3 10
 local INCOME_LEAST = 1 --@tune 0.5 2 metal a second: the income under it counts as this
 local NO_TOWERS = 2 --@tune 1 4 the outrange when no tower is seen: over every curve
+local HEAVY = 0.5 --@tune 0.25 0.75 of heavy: how much less the cheapest unit is worth once we know everything
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
 --a line "[SGO composition]" at every choice: the unit, how many, the first TOP with their scores, the considerations of
 --the one chosen, the part of the mobile enemies in every layer and the time of the choice. Set it to true, the lines are
@@ -93,6 +97,7 @@ function CompositionTM:Init()
 	self.UNREACHED = {}
 	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
 	self.raidLackPart = 0 ---@type number the part of the raiders wanted that the army has not, at the last choice
+	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
 	self:EchoDebug("CompositionTM STOP")
 end
 
@@ -130,6 +135,7 @@ function CompositionTM:Choose(rec, purpose)
 		return nil
 	end
 	self:look(labX, labZ, air)
+	self:heavyOf(CANDIDATES)
 	self:score(CANDIDATES, CONSIDER)
 	local RECORD = self:draw(TOP)
 	if not RECORD then
@@ -273,6 +279,15 @@ function CompositionTM:raidLack()
 	self.raidLackPart = want > 0 and math.max(0, want - share) / want or 0
 end
 
+function CompositionTM:heavyOf(CANDIDATES) --for heavy: what we know, and the metal of the dearest candidate
+	local militarytm, DEFS = self.ai.militarytm, self.ai.armygm.DEFS ---@type table, table
+	self.heavyWeight = HEAVY * (militarytm.Known and militarytm:Known() or 0)
+	self.mostMetal = 1
+	for _, defId in ipairs(CANDIDATES) do
+		self.mostMetal = math.max(self.mostMetal, DEFS[defId].metalCost)
+	end
+end
+
 function CompositionTM:addTarget(x, z)
 	local n = self.targetCount + 1
 	self.TARGETS[2 * n - 1], self.TARGETS[2 * n], self.targetCount = x, z, n
@@ -371,6 +386,13 @@ end
 
 function INPUTS.raid(self, UNIT) --the lack of raiders, for a raider; what is not lacking, for the others
 	return UNIT.raider and self.raidLackPart or 1 - self.raidLackPart
+end
+
+function INPUTS.heavy(self, UNIT) --1 - HEAVY * known * (1 - its metal over the dearest candidate); 1 for a raider
+	if UNIT.raider then
+		return 1
+	end
+	return 1 - self.heavyWeight * (1 - UNIT.metalCost / self.mostMetal)
 end
 
 function INPUTS.towerDps(self, UNIT)

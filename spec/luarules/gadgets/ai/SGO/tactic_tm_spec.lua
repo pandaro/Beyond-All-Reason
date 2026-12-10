@@ -492,6 +492,9 @@ describe("SGO TacticTM", function()
 				RaidReady = function()
 					return 0
 				end,
+				ScoutWant = function()
+					return 3
+				end,
 			}
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)
