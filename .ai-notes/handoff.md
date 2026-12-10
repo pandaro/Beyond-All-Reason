@@ -21,41 +21,38 @@
 
 ## Compito attuale
 
-### T78 — correzioni dalla diagnosi di T77 (feriti, difesa con la stima, caccia, ritirata) e prima versione del raid (Opus 5.5, impegno high)
+### T79 — vedere: scout (percorso, valore delle celle, pericolo e aggressione, spinta all'inizio) e più radar (Opus 5.5, impegno high)
 
-*Perché opus alto*: correzioni su ingaggio e difesa più una missione nuova con percorsi pesati, classe nuova dai dati, produzione e confronto di movimento; lungo e **senza l'utente**.
+*Perché opus alto*: missione scout rifatta, produzione nuova che cambia con la fase, radar con regole nuove; lungo e **senza l'utente**.
 
-**Regole come T74–T77: niente domande** (scelta più coerente con `decisioni.md` — «Attuatori e combattimento»: raid, «i raider scortano i costruttori mentre attendono un ordine», «niente numeri di STAI come base», «non sempre un rez dietro un raid» — e con `.ai-notes/attuatori.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: C, 0, 1, 4, 2, 3. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog delle prove in `~/.spring/infologs/sgo/` (parte L di T77).
+**Regole come T74–T78: niente domande** (scelta più coerente con `.ai-notes/attuatori.md` §12 — ordine e appunti dell'utente del 10 dicembre 2026 — e con `decisioni.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: 0, 1, 2, 4, 3. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog delle prove in `~/.spring/infologs/sgo/` con `SGO_TASK=T79`.
 
-**Parte C, correzioni dalla diagnosi di T77** (decise dall'utente il 10 dicembre 2026: «procedi con correzioni + abbozzo raid»). Dati (infolog `T77D_*` e `T77_*` in `~/.spring/infologs/sgo/`): l'80% del metallo dell'esercito muore **fuori dagli ingaggi**: **feriti usciti dalla squadra 40%**, scout 19%, in ritirata 14%; gli ingaggi sotto 0,8 sono **difensivi** (hold 55%, defense di un punto 39%, attack 6%), 67% entro 1500 dalla base, 63% in viaggio; le cacce prendono poco (ATG: killed 3 su 95).
-- **C1 feriti**: un ferito **non esce più da solo** dalla squadra; va a riparare solo con la squadra (quando la squadra si ritira, o quando la squadra è ferma all'ancora e una nano è entro `REPAIR_REACH` dall'ancora). Contatore e riga come prima.
-- **C2 difesa di un punto con la stima**: la scelta del punto da difendere e l'`Accept` usano la stima d'ingaggio (`Estimate`, con le nostre torri vicine e il coraggio) **≥ `EXIT`**, non più «fino a `RETREAT_RATIO` 1,5 × la forza»; vicino alle nostre torri vale il muro (T75). Se nessun punto si regge, le squadre restano sulle ancore coperte dalle torri.
-- **C3 caccia solo a prede raggiungibili**: si caccia una preda solo se i cacciatori la raggiungono davvero (velocità ≥ `HUNT_SPEED` × la sua **con `HUNT_SPEED` almeno 1,3**, oppure la preda viene verso di loro / verso la nostra roba e il punto d'intercetto è entro `HUNT_INTERCEPT`); niente caccia a scout più veloci dei cacciatori (li lasciamo alle torri e all'interposizione). Riga `hunt` con `reachable=`.
-- **C4 ritirata decisa prima e più corta**: la ritirata parte quando la stima scende sotto `EXIT` **contando anche i nemici che arrivano** (blob mobili in avvicinamento entro `ENGAGE_RADIUS`), e va al **punto sicuro più vicino** di `RetreatPoint` (torre nostra, ancora coperta, squadra vicina) prima del rally lontano; le unità di valore (gittata lunga) davanti nella ritirata se è facile, altrimenti scrivi perché no.
-- Spec per C1–C4. Misura nella parte 4: metallo morto fuori ingaggio per causa (feriti, ritirata, scout) contro T77.
+**Perché**: in T77 gli **scout sono il 19% del metallo dell'esercito morto**; la missione scout è quella portata in T73a: cella vista da più tempo (solo l'età), sicura solo all'arrivo, MOVE dritto, nessuna reazione a ciò che vede; in produzione al più ~3 scout (`batch:scout`, `scouts` inversa 0–3); i radar si fanno con `radarGaps` solo con energia oltre 0,4–0,6 (`TacticTM`, valori da STAI) e la LLT/radar della base. Utente: «all'inizio deve spingere di più su scout e raid», «cambio di meta se c'è un pericolo, aggressione se qualcosa è indifeso», «servono più radar», «calano con la percentuale di area scoutata e con l'avvistamento di commander e lab».
 
-**Cosa c'è**: `StrategyAM` apre ordini `raid` contro le concentrazioni di eco nemica vicine (`RAID_DISTANCE` in `strategy_reactions.lua`), ma **nessuno li esegue**; `LotsGM` conosce «il raider di una fazione» (il più economico del livello 1 che colpisce terra); in `ArmyGM` le unità d'esercito di terra sono tutte `attack`.
+**0. Missione scout** (`military_scout.lua`):
+- **Valore della cella** = età × importanza: più alta per zone ed espansioni nemiche (`ZonesGM`, `EnemyAM`), ingressi (`StaticAM:Entries`), partenze nemiche non viste, zone mai viste; più bassa per celle vuote lontane da tutto (mare per uno scout di terra, angoli). Distanza come costo (valore / tempo di strada). Scrivi la formula.
+- **Percorso pesato con la minaccia** (`PathGM` con COSTS, come i raid di T78) al posto del MOVE dritto; tappe in coda.
+- **Pericolo**: un nemico armato che lo minaccia sul resto del percorso (blob nuovi o vicini) → cambia meta o percorso subito (evento), non al prossimo turno.
+- **Aggressione se indifeso**: uno scout **armato** che vede un costruttore, un mex, un radar o un'unità nemica senza minaccia intorno che lo possa reggere (stima d'ingaggio ≥ `ENTER`, o nessun nemico armato entro `ENGAGE_RADIUS`) lo attacca, poi riprende il giro; timeout corto.
+- Gli scout aerei: stessa logica con lo strato aria (minaccia antiaerea).
 
-**0. Raider dai dati**: una classe (o un flag) **raider** in `ArmyGM` dai dati delle unità, non da liste: veloce (velocità ≥ `RAIDER_SPEED` × la mediana delle unità d'esercito dello stesso livello e `mtype`) ed economica (costo ≤ `RAIDER_COST` × la mediana), che colpisce terra. Scrivi quali unità escono per fazione (Armada, Cortex, Legion), livello 1 e 2. Spec.
+**1. Spinta all'inizio** (utente, 10 dicembre 2026: «calano con la percentuale di area scoutata e con l'avvistamento di commander e lab; ci saranno zone dove non possono andare, ma il concetto all'inizio è capire chi c'è e dove è e cercare di infastidire»):
+- quanti scout volere non dipende dal tempo ma da **quanto sappiamo**: cala con la **quota di area vista** (`ScoutedAM`), contata **solo sulle celle che gli scout possono raggiungere** (per `mtype`: le zone dove non possono andare non contano), e con **quanti comandanti e lab nemici abbiamo visto** (su quanti nemici ci sono: `EnemyAM`); quando sappiamo chi c'è e dove, si torna al livello di oggi.
+- considerazione nuova in `batch:scout` (o nella curva di `scouts`) con questi due ingressi; nell'apertura se serve (`openings.lua`). Scrivi la curva.
+- **lo scopo dei primi minuti** è sapere chi c'è e dove e **infastidire**: nel valore delle celle (parte 0) comandanti e lab nemici non ancora visti valgono di più finché non li vediamo; l'aggressione su ciò che è indifeso vale soprattutto all'inizio (costruttori ed eco nemica dei primi minuti).
+- **Quando basta**: con l'area raggiungibile vista quasi tutta e quasi tutti i lab e i comandanti nemici visti, la spinta sugli scout finisce (non si insiste oltre); anche **i raider vedono** (contano nell'area vista e negli avvistamenti come gli scout), quindi riducono il bisogno di scout. **La quota dei raider non si tocca qui** (utente: «noooo attento»). Ad un certo punto si produce roba più grossa, non solo scout (`CompositionTM`, quote dell'esercito); scrivi la curva.
 
-**1. Missione `military_raid.lua`** (stessa interfaccia delle altre):
-- `Fits`: solo raider.
-- `Goal`: l'ordine `raid` aperto di `StrategyAM` (con il suo livello); senza ordine, **da soli**: eco nemica nota (mex, energia, costruttori isolati; `BlobsAM`/`EnemyAM`) scelta per valore / (rischio + 1), preferendo la periferia (lontana dal centro nemico) e i bersagli non difesi.
-- `Need`: la stima d'ingaggio contro le difese del bersaglio (statiche comprese), con parametri d'ingaggio **del raid**: `ENTER` più alto, e **niente scontri con eserciti**: un blob mobile nemico armato che si avvicina oltre la stima → si lascia il bersaglio per il prossimo (non ritirata al rally).
-- Movimento `route`: percorso pesato con la minaccia (`PathGM` con COSTS, come T76), MOVE lungo le tappe, FIGHT/ATTACK solo sul bersaglio (prima i mex e i costruttori); dopo, **catena** al bersaglio eco vicino successivo.
-- **In attesa di un bersaglio**: i raider **scortano i costruttori nostri che si espandono** (GUARD su un costruttore che costruisce lontano dalla base o in una zona nuova), uno o due per costruttore.
+**2. Più radar**: radar non solo per buchi di copertura vicino ai mex: anche sulle **ancore** (`military_anchors.lua`: buchi del traffico, zone, radiali) e **verso il nemico** (ingressi, fronte), con la soglia d'energia più bassa all'inizio (un radar costa poco e serve all'interposizione e alla caccia); radar mobili agganciati alle squadre come già previsto (T73b). Scrivi le regole e i valori.
 
-**2. I tre modi di movimento a confronto** (dal 9 dicembre: «vediamo così se non aspettano troppo e poi vediamo se il fight non rallenta»; T70–T71 non conclusive): solo per il raid, parametro TEMPORARY che dà a ogni squadra di raid un modo (`fight`, `steps`, `escort`) a rotazione; righe con modo, tempo per 1000 elmo, arrivati %, perdite in viaggio, distanza capo–scorta (escort).
+**3. Scatola nera**: riga `scout` (scout, meta e valore, arrivato / cambiato per pericolo / aggressione e esito / morto, durata); `blackbox.py`: scout morti e metallo, mete raggiunte, aggressioni ed esiti, celle viste al minuto (da `ScoutedAM` se si può), radar per minuto e copertura; e come in T77 il metallo morto fuori ingaggio per causa.
 
-**3. Produzione**: `CompositionTM` produce raider quando ci sono bersagli di raid (ordini aperti o eco nemica nota non difesa) e costruttori da scortare, in proporzione (curve, non numeri fissi); scrivi la curva.
-
-**4. Scatola nera, script e partite**: riga `raid` (bersaglio, tipo, metallo ucciso, perdite, durata, modo, come è finito: catena, lasciato, morti, timeout); `blackbox.py`: metallo eco nemico ucciso dai raid, rapporto ucciso/perso dei raid, per modo. **Partite** (mappe 8v8 già sul PC, `.ai-notes/mappe-8v8.md`; `SGO_TASK=T78`): **Ascendancy a e b** (18×16, lati scambiati) e **All That Glitters a** (confronto con T77); 8 SGO contro 8 BARb easy, 30 minuti. Tabella: metallo morto fuori ingaggio per causa (contro T77), ingaggi sotto 0,8 per missione, cacce ed esiti, raid (con ordine / da soli), metallo eco nemica ucciso, ucciso/perso dei raid, per modo di movimento, mex nemici uccisi, scorte ai costruttori, metallo ucciso/perso totale al 10, 20, 30, esito. Due righe di lettura.
+**4. Partite** (mappe 8v8 già sul PC, `.ai-notes/mappe-8v8.md`, mappa nuova): **Hellas Basin a e b** (20×16, lati scambiati) e **Ascendancy a** (confronto con T78); 8 SGO contro 8 BARb easy, 30 minuti. Tabella: scout prodotti entro 5 e 10 minuti, quota d'area raggiungibile vista e comandanti/lab nemici visti al 3, 5, 10, scout morti (metallo, % del morto fuori ingaggio, contro T77/T78), mete raggiunte, aggressioni (uccisi), radar al 5, 10, 20, risposta mediana agli intrusi, metallo ucciso/perso al 10, 20, 30, esito. Due righe di lettura.
 
 **5. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T78 (agente locale, 10 dicembre 2026)
+### T78 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: C1 funziona, fuori ingaggio da 80% a 58–67%, feriti da 40% a 3–11%; cacce riuscite 17–27; raid primo abbozzo: arrivi 1%, `steps` il modo migliore; da rivedere bersaglio e uscita per un esercito)
 
 Modello: **Opus 5.5**.
 
