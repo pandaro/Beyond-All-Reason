@@ -22,6 +22,9 @@ local BIG_TIER = 5 --@tune 3 10 the tier of energy of all the alliance together 
 local BIG_HELD = 0.5 --@tune 0.25 1 and the part of the metal storage full of one team of SGO at least
 local BIG_PROJECTS = { "lrpc", "experimental", "nuke" } --the kinds, the one the alliance has fewest of first
 local CHANNEL = DebugGM.CHANNELS.strategyam ---@type integer of the drawings
+--TEMPORARY (T80): no mission of MilitaryTM bombs yet, so an order bomb was never done (T78: the 3 concentrations seen
+--went to bomb, and no order raid was ever open). False: a far concentration is raided, or hit by a long range cannon
+local BOMBS = false ---@type boolean
 --the concentration of the attacks of a team (Concentration): the part of it that a team without a lane keeps, the share
 --that every open order of defence of the team takes away (1 / (1 + THREATENED) each), and the least with an open raid
 --of a concentration of the enemy economy
@@ -667,8 +670,8 @@ function StrategyAM:EnemyLevel() --the highest of the enemies alive
 end
 
 --how to hit a concentration of the enemy economy at x, z: raid by land if it is close to one of our starts; else bomb
---if a team of SGO has air; else a long range cannon if one of level 2 has it in range; else raid all the same. The kind
---and the team
+--if a team of SGO has air (and BOMBS); else a long range cannon if one of level 2 has it in range; else raid all the
+--same. The kind and the team
 function StrategyAM:ClusterAnswer(x, z)
 	local close = self:Exposed(x, z)
 	local START = close and self.STARTS[close]
@@ -683,7 +686,7 @@ function StrategyAM:ClusterAnswer(x, z)
 			airTeam, air = team, flag
 		end
 	end
-	if airTeam then
+	if airTeam and BOMBS then
 		return "bomb", airTeam
 	end
 	if close and self:Level(close) >= 2 and d <= self:lrpcRange() then

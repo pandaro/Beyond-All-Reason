@@ -417,21 +417,24 @@ describe("SGO StrategyAM", function()
 			assert.same({}, orders())
 		end)
 
-		it("answer a far concentration by bombing it with air, else a long range cannon in range", function()
-			strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("air")
-			world.ally.enemyam.CLUSTERS = { { zone = 3 }, { zone = 4 } }
-			strategyam:refresh() -- the flags of the role at once
-			event(enemyam, ENEMY, "ecoCluster", { zone = 3, metal = 2000, x = 9000, z = 3000, state = "new" })
-			assert.same({ "bomb::normal" }, orders())
+		it(
+			"answer a far concentration with a raid while no mission bombs, else a long range cannon in range",
+			function()
+				strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("air")
+				world.ally.enemyam.CLUSTERS = { { zone = 3 }, { zone = 4 } }
+				strategyam:refresh() -- the flags of the role at once
+				event(enemyam, ENEMY, "ecoCluster", { zone = 3, metal = 2000, x = 9000, z = 3000, state = "new" })
+				assert.same({ "raid::normal" }, orders()) -- air, but BOMBS is false
 
-			strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("front")
-			strategyam:refresh()
-			strategyam.ORDERS[1] = {}
-			strategyam.LRPC_RANGE = 9000
-			alliesam:Player(1).level = 2
-			event(enemyam, ENEMY, "ecoCluster", { zone = 4, metal = 2000, x = 9000, z = 3000, state = "new" })
-			assert.same({ "lrpc::normal" }, orders())
-		end)
+				strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("front")
+				strategyam:refresh()
+				strategyam.ORDERS[1] = {}
+				strategyam.LRPC_RANGE = 9000
+				alliesam:Player(1).level = 2
+				event(enemyam, ENEMY, "ecoCluster", { zone = 4, metal = 2000, x = 9000, z = 3000, state = "new" })
+				assert.same({ "lrpc::normal" }, orders())
+			end
+		)
 
 		it("answer the damage to us with the defence against the type of the attacker", function()
 			event(

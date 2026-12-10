@@ -19,11 +19,15 @@
 --and of every attack, and a line know every KNOW_FRAMES.
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
 --December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
---  area = the part of the cells that our scouts reach from the base ever seen (ScoutedAM:SeenShare): the raiders and
---  everything else of the alliance see too; sight = the commanders and labs of the enemy teams alive seen, over two
---  for each of them (EnemyAM:Sighted)
+--  area = the part of the cells that our scouts reach from the base without danger ever seen (ScoutedAM:SafeSeenShare:
+--  from the base through the cells where the threat for the scout is SAFE_THREAT or less; T80, the user: "se hai
+--  scoutato tutta l'area raggiungibile non insisti oltremodo"): the raiders and everything else of the alliance see
+--  too; sight = the commanders and labs of the enemy teams alive seen, over two for each of them (EnemyAM:Sighted)
 --  known = (min(1, area / AREA_ENOUGH) + min(1, sight / SIGHT_ENOUGH)) / 2, push = 1 - known
---  wanted = SCOUTS_BASE + SCOUTS_PUSH * push: 7 at the start, 3 (the level before T79) once we know enough
+--  loss = the scouts dead in the last SCOUT_LOSS_FRAMES over the scouts alive (1 at least)
+--  wanted = max(SCOUTS_LEAST, (SCOUTS_BASE + SCOUTS_PUSH * push) / (1 + SCOUT_LOSS_WEIGHT * loss)): 7 at the start, 3
+--  once we know enough; half as many when as many died lately as are alive: those that die faster than they see are
+--  not made again
 
 --TEMPORARY: the numbers of the scouts
 local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
@@ -51,6 +55,10 @@ local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
 local SCOUTS_PUSH = 4 --@tune 2 8 more scouts wanted while we know nothing
 local AREA_ENOUGH = 0.8 --@tune 0.6 0.95 part of the cells reached ever seen from which the area is known
 local SIGHT_ENOUGH = 0.9 --@tune 0.6 1 part of the commanders and labs of the enemies alive seen from which they are known
+local SAFE_THREAT = 0 --@tune 0 100 the threat for a scout in a cell (ThreatAM) over which the cell is a danger for the area
+local SCOUT_LOSS_FRAMES = 3600 --@tune 1800 7200 frames in which the scouts dead count for the loss
+local SCOUT_LOSS_WEIGHT = 1 --@tune 0.5 2 how much the loss divides the scouts wanted
+local SCOUTS_LEAST = 1 --@tune 0 2 scouts wanted at least
 local KNOW_FRAMES = 900 --frames between two lines know of the black box
 --the prey first: the builders and the economy of the enemy, its radars
 ---@type table<string, boolean>
@@ -120,6 +128,14 @@ function MilitaryTM:initScouts()
 	--of the last ScoutWant: the push, what we know, the area and the sight, the scouts wanted, when
 	self.scoutPush, self.scoutKnown, self.scoutArea, self.scoutSight = 0, 0, 0, 0 ---@type number, number, number, number
 	self.scoutWant, self.scoutWantFrame = SCOUTS_BASE + SCOUTS_PUSH, -SCOUT_LOOK_FRAMES ---@type number, integer
+	self.SCOUT_DEATHS = {} ---@type integer[] the frames our scouts died at, the oldest first
+	self.scoutLoss = 0 ---@type number of the last ScoutWant
+	self.safeUnit = nil ---@type table? the scout whose threat makes a cell a danger, for the area
+	--the cell i is not a danger for safeUnit (SafeSeenShare)
+	---@param i integer
+	self.SAFE = function(i)
+		return self.ai.threatam:ThreatFor(self.safeUnit, i) <= SAFE_THREAT
+	end
 	self.nextKnow = 0 ---@type integer the frame of the next line know
 end
 
@@ -142,6 +158,7 @@ end
 
 function MilitaryTM:removeScout(scout) --it is dead
 	local frame = spGetGameFrame()
+	self.SCOUT_DEATHS[#self.SCOUT_DEATHS + 1] = frame
 	if scout.aggress then
 		self:endAggress(scout, "dead", frame)
 	end
@@ -661,7 +678,13 @@ function MilitaryTM:ScoutWant()
 	local area, sight = self:areaSeen(), self:enemiesSighted()
 	local known = (mathMin(1, area / AREA_ENOUGH) + mathMin(1, sight / SIGHT_ENOUGH)) / 2
 	self.scoutArea, self.scoutSight, self.scoutKnown, self.scoutPush = area, sight, known, 1 - known
-	self.scoutWant = SCOUTS_BASE + SCOUTS_PUSH * self.scoutPush
+	local DEATHS = self.SCOUT_DEATHS
+	while DEATHS[1] and DEATHS[1] <= frame - SCOUT_LOSS_FRAMES do
+		table.remove(DEATHS, 1)
+	end
+	self.scoutLoss = #DEATHS / mathMax(#self.SCOUTS, 1)
+	local want = (SCOUTS_BASE + SCOUTS_PUSH * self.scoutPush) / (1 + SCOUT_LOSS_WEIGHT * self.scoutLoss)
+	self.scoutWant = mathMax(SCOUTS_LEAST, want)
 	return self.scoutWant
 end
 
@@ -670,16 +693,15 @@ function MilitaryTM:Known() --0 to 1, of ScoutWant
 	return self.scoutKnown
 end
 
---the part of the cells reached from the base ever seen, by the movement of our scouts on the ground (of the first
---one; a bot without any), or of the air if all of them fly
+--the part of the cells reached from the base without danger (SAFE) ever seen, by the movement of our scouts on the
+--ground (of the first one), or of the air if all of them fly; without scouts, of all the cells that a bot reaches
 function MilitaryTM:areaSeen()
-	local mtype = nil ---@type string?
+	local mtype, UNIT = nil, nil ---@type string?, table?
 	for _, scout in ipairs(self.SCOUTS) do
-		if scout.UNIT.mtype ~= "air" then
-			mtype = scout.UNIT.mtype
+		mtype, UNIT = scout.UNIT.mtype, scout.UNIT
+		if mtype ~= "air" then
 			break
 		end
-		mtype = "air"
 	end
 	local x, z = self.ai.buildingstm:BaseCentre()
 	if not x then
@@ -688,8 +710,11 @@ function MilitaryTM:areaSeen()
 	end
 	if not x or x < 0 then
 		return 0
+	elseif not UNIT then
+		return self.ai.scoutedam:SeenShare("bot", x, z)
 	end
-	return self.ai.scoutedam:SeenShare(mtype or "bot", x, z)
+	self.safeUnit = UNIT
+	return self.ai.scoutedam:SafeSeenShare(mtype, x, z, self.SAFE)
 end
 
 --the commanders and labs of the enemy teams alive seen, over two for each team: 0 to 1
@@ -728,12 +753,14 @@ function MilitaryTM:knowLine(frame)
 		end
 	end
 	local text = string.format(
-		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d dangers=%d radars=%d radar_cover=%.3f radar_gaps=%d %s",
+		"area=%.2f sight=%.2f known=%.2f want=%.1f scouts=%d loss=%.2f dangers=%d radars=%d radar_cover=%.3f"
+			.. " radar_gaps=%d %s",
 		self.scoutArea,
 		self.scoutSight,
 		self.scoutKnown,
 		self.scoutWant,
 		#self.SCOUTS,
+		self.scoutLoss,
 		#self.DANGERS,
 		radars,
 		covered / gridgm.gridArea,

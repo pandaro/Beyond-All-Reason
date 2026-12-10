@@ -61,6 +61,7 @@ local COUNTS = {
 	"interposed",
 	"hunts",
 	"raids",
+	"stood", --squads that stayed in a fight under EXIT: the enemy is faster (military_engage.lua)
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
@@ -231,10 +232,13 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			order = "",
 			mode = "",
 			look = 0, --the last look of an escort at the targets
-			spread = 0, --the distances of the units from the leader, as escort, and how many looks
-			samples = 0,
+			def = "", --the kind of its raiders
+			stayed = 0, --the turns it went on after a surprise, in time
 		},
-		raidMode = false, --the way of a raid (military_move.lua), false for its own
+		raidKind = false, --the kind of its raiders, at the frame raidKindFrame, with raidKindCount units of raidKindForce
+		raidKindFrame = -1,
+		raidKindCount = 0,
+		raidKindForce = 0,
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not
 		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
@@ -245,6 +249,7 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		backZ = 0,
 		backKind = "",
 		backJoin = false,
+		backFrame = 0, --when it started to retreat
 		--the engagement: its start, the estimate then and the lowest since, the courage, the forces then, the units
 		--then, and the metal lost and killed near it since (military_engage.lua)
 		ENGAGEMENT = {
@@ -450,7 +455,8 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 end
 
 --the line fallen of the black box: the unit, its metal, where it was (SquadPlace of its squad, or scout, support,
---wounded), the units of its squad, its mission (hold for a garrison), engaged or not, how far from the base centre
+--wounded), the units of its squad, its mission (hold for a garrison), engaged or not, how far from the base centre;
+--retreating, where to (back) and since how many frames (since, -1 if not retreating), and its squad
 function MilitaryTM:fallen(behaviour)
 	local SQUAD, place = behaviour.squad, "none"
 	if behaviour.isScout then
@@ -466,15 +472,19 @@ function MilitaryTM:fallen(behaviour)
 	end
 	local x, z = behaviour:Position()
 	local mission = SQUAD and SQUAD.MISSION and (SQUAD.GOAL.hold and "hold" or SQUAD.MISSION.name) or "-"
+	local back = SQUAD and SQUAD.state == "retreating"
 	local text = string.format(
-		"def=%s metal=%d place=%s units=%d mission=%s engaged=%d base=%d",
+		"def=%s metal=%d place=%s units=%d mission=%s engaged=%d base=%d back=%s since=%d squad=%d",
 		behaviour.UNIT.name or "?",
 		behaviour.UNIT.metalCost,
 		place,
 		SQUAD and #SQUAD.MEMBERS or 0,
 		mission,
 		SQUAD and SQUAD.engaged and 1 or 0,
-		x and mathFloor(self:BaseDistance(x, z)) or -1
+		x and mathFloor(self:BaseDistance(x, z)) or -1,
+		back and SQUAD.backKind or "-",
+		back and spGetGameFrame() - SQUAD.backFrame or -1,
+		SQUAD and SQUAD.id or 0
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end
@@ -1123,7 +1133,7 @@ function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
-			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d"
+			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d stood=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
@@ -1142,6 +1152,7 @@ function MilitaryTM:CountsText()
 		C.interposed,
 		C.hunts,
 		C.raids,
+		C.stood,
 		self.orders,
 		self.turnOrdersMost,
 		self.ENGAGED.started,

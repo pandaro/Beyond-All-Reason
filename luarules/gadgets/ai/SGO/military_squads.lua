@@ -73,13 +73,13 @@ function MilitaryTM:splitOff(SQUAD, keep)
 	return REST
 end
 
---the units of the squad that do not fit its mission (Fits of military_raid.lua) leave it: a new squad that forms, its
---return; nil if none leaves
+--the units of the squad that do not fit its mission (Fits of military_raid.lua: the raiders of its kind) leave it: a
+--new squad that forms, its return; nil if none leaves
 function MilitaryTM:splitUnfit(SQUAD, Fits)
 	local MEMBERS, REST = SQUAD.MEMBERS, nil ---@type table[], table?
 	for n = #MEMBERS, 1, -1 do
 		local behaviour = MEMBERS[n]
-		if not Fits(behaviour) then
+		if not Fits(behaviour, SQUAD) then
 			table.remove(MEMBERS, n)
 			SQUAD.force = SQUAD.force - behaviour.UNIT.metalCost
 			REST = REST or self:newSquad(SQUAD.mtype, behaviour.UNIT)

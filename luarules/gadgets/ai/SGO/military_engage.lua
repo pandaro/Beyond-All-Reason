@@ -11,6 +11,9 @@
 --army over BANZAI_ARMY times the one of an enemy team ("banzai"). On the way, it retreats only if the estimate at its
 --target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours, an anchor under our turrets
 --and a squad of ours near (it joins it), else back along its road until the estimate is ENTER, else the rally point.
+--An enemy in the fight faster than the slowest unit of the squad (outrun, T80: in T78 the units that fell retreating
+--were caught: 24% within 5 s, 21% in 5 to 20 s, 24% after 20 s) makes it stay and fight, or retreat only to a turret
+--of ours within RETREAT_TURRET: who runs does not shoot.
 --The units of value (long range) do not go first: one order a turn for the whole squad, and they are the slowest. The
 --attack needs the force with which the estimate is ENTER (NeedAt). A mission says how its squads engage (ENGAGE).
 --Engaged, a squad that nothing known hurts but takes damage has an attacker not seen: the force of the enemy is
@@ -31,6 +34,8 @@ local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the 
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
 local HURT_FRAMES = 150 --@tune 60 300 frames of the windows of the damage taken that measure an attacker not seen
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward an engaged squad is in its fight
+local RETREAT_TURRET = 800 --@tune 400 1600 elmos from the squad within which a turret of ours is where it goes from a faster enemy
+local OUTRUN = 1 --@tune 0.8 1.5 the speed of an enemy over the one of the slowest unit of the squad times this outruns it
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
@@ -430,9 +435,51 @@ function MilitaryTM:turnEngaged(SQUAD, frame)
 	if frame - SQUAD.engaged < MIN_ENGAGE or estimate >= EXIT or not self:mayRetreat(SQUAD) then
 		return false
 	end
+	if self:outrun(SQUAD) then --it would be caught: to a turret of ours near, else it fights
+		local x, z = self:turretNear(SQUAD)
+		if not x then
+			self.counts.stood = self.counts.stood + 1
+			return false
+		end
+		self:endMission(SQUAD, "retreat", frame)
+		self.RETREATS.turret = self.RETREATS.turret + 1
+		self:back(SQUAD, x, z, "turret", nil)
+		return true
+	end
 	self:endMission(SQUAD, "retreat", frame)
 	self:retreat(SQUAD)
 	return true
+end
+
+--an armed mobile blob of the enemy in the fight of the squad, or arriving, goes faster than OUTRUN times its slowest
+--unit (its speed measured by BlobsAM)
+function MilitaryTM:outrun(SQUAD)
+	local x, z, speed = SQUAD.centreX, SQUAD.centreZ, self:slowestSpeed(SQUAD) * OUTRUN
+	for kind in pairs(MOBILE_KINDS) do
+		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
+			local armed = BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0
+			if armed and (BLOB.speed or 0) > speed and (self:inFight(BLOB, x, z) or self:arriving(BLOB, x, z)) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+--the closest turret of ours within RETREAT_TURRET of the squad that it reaches: x, z; nil if none
+function MilitaryTM:turretNear(SQUAD)
+	local x, z, mapgm = SQUAD.centreX, SQUAD.centreZ, self.ai.mapgm
+	local bestX, bestZ, closest = nil, nil, RETREAT_TURRET * RETREAT_TURRET ---@type number?, number?, number
+	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
+		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
+		if turretX then
+			local distance = self:distanceSquared(x, z, turretX, turretZ)
+			if distance <= closest and mapgm:Reachable(SQUAD.mtype, x, z, turretX, turretZ) then
+				bestX, bestZ, closest = turretX, turretZ, distance
+			end
+		end
+	end
+	return bestX, bestZ
 end
 
 --on the way, not engaged: an enemy near engages it; the estimate at the target (the blob of an attack, the goal of
@@ -553,7 +600,7 @@ end
 --MOVE to x, z, retreating, its wounded to be repaired; there (Idle) or once the order is dropped, it is back
 --(backThere)
 function MilitaryTM:back(SQUAD, x, z, kind, JOIN)
-	SQUAD.state = "retreating"
+	SQUAD.state, SQUAD.backFrame = "retreating", spGetGameFrame()
 	SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin = x, z, kind, JOIN or false
 	local road = self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z)
 	self:Order(SQUAD, CMD.MOVE, x, z, road)

@@ -32,6 +32,19 @@ function ScoutedAM:Init()
 	--"mtype component" -> the cells where the component of mtype is (SeenShare), its share seen and when
 	self.REACHED, self.SHARE, self.SHARE_FRAME = {}, {}, {} ---@type table<string, integer[]>, table<string, number>, table<string, integer>
 	self.COMPONENTS = {} ---@type integer[] of MapGM:ComponentsIn, used again
+	self.IN = {} ---@type table<string, table<integer, boolean>> "mtype component" -> its cells, as a set (SafeSeenShare)
+	self.SAFE_CELLS = {} ---@type integer[] the cells of the last SafeSeenShare, used again
+	--of the flood of SafeSeenShare: the cells of the component, the cells it may cross, the cell it starts from
+	self.safeIn, self.safeStart = {}, 0 ---@type table<integer, boolean>, integer
+	---@param _ integer
+	---@return boolean
+	self.safeCross = function(_)
+		return false
+	end
+	---@param i integer
+	self.acceptSafe = function(i)
+		return i == self.safeStart or self.safeIn[i] == true and self.safeCross(i) == true
+	end
 	self:EchoDebug("ScoutedAM STOP")
 end
 
@@ -75,6 +88,35 @@ function ScoutedAM:SeenShare(mtype, x, z)
 	end
 	self.SHARE[key], self.SHARE_FRAME[key] = #CELLS > 0 and seen / #CELLS or 1, frame
 	return self.SHARE[key]
+end
+
+--the part of the cells that mtype reaches from x, z (as SeenShare) through cells where Cross(i) is true (the cell of
+--x, z whatever it is) that were ever seen, 0 to 1; 1 if none. Not kept: the caller keeps it (Cross is its own)
+function ScoutedAM:SafeSeenShare(mtype, x, z, Cross)
+	local gridgm, mapgm = self.ai.gridgm, self.ai.mapgm ---@type table, table
+	local start = gridgm:RawPosToIndex(x, z)
+	if not start then
+		return 0
+	end
+	local component = mtype == "air" and 1 or mapgm:ComponentAt(mtype, x, z)
+	local key = mtype .. " " .. component
+	local CELLS = self.REACHED[key] or self:reached(mtype, component)
+	self.REACHED[key] = CELLS
+	local IN = self.IN[key]
+	if not IN then
+		IN = {}
+		for n = 1, #CELLS do
+			IN[CELLS[n]] = true
+		end
+		self.IN[key] = IN
+	end
+	self.safeIn, self.safeCross, self.safeStart = IN, Cross, start
+	local SAFE, count = gridgm:Flood(start, self.acceptSafe, self.SAFE_CELLS)
+	local seen = 0
+	for n = 1, count do
+		seen = seen + (self.SCOUTED:Get(SAFE[n]) > 0 and 1 or 0)
+	end
+	return count > 0 and seen / count or 1
 end
 
 function ScoutedAM:reached(mtype, component) --the cells where the component of mtype is, in a row

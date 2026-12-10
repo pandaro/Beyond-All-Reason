@@ -1,37 +1,55 @@
---the mission raid of MilitaryTM (T78): only the raiders (ArmyGM: fast and cheap for their level) take it; the others
---of the squad stay forming. Its goal is the enemy economy: in an open order raid of StrategyAM (a concentration of it,
---with its level) the best target within RAID_ORDER_RADIUS of the order (the order point itself if none is known);
---without one, alone, the best known: a building of the economy (mex, energy, storage) or a builder seen, of value over
---(risk + 1) (ThreatAM: the turrets too), farther from the centre of the enemy (its start) the better, nearer to the
---squad the better. It needs the force with which the estimate at the target is RAID_ENTER (higher than the ENTER of an
---attack), at least RAID_UNITS raiders. It goes along a path that the blobs of the enemy that shoot make dearer (PathGM
---with COSTS, as T76), as MOVE from turn to turn, and strikes at the target: ATTACK on it if seen, else FIGHT. Once the
---target is gone it chains: it picks again from where it is, the closest good target first. No fight with an army: an
---armed mobile blob in its fight or arriving with which the estimate is under RAID_ENTER makes it leave the target for
---another (left, and the target is not taken again for LEFT_FRAMES), not a retreat to the rally point. With no target,
---ESCORT_UNITS raiders GUARD a builder of ours that builds farther than ESCORT_DISTANCE from the base centre, until it
---comes back within half of that, dies, or a target is there. Raids and escorts take RAID_SHARE of the metal of our
---squads at most: the cheap and fast units are most of the army of level 1. The black box has a line raid at the end
---of every raid
+--the mission raid of MilitaryTM (T78; T80: as the user made them, 10 December 2026). Only the raiders (ArmyGM: fast
+--and cheap for their level) take it, and a squad of raid is of one kind of unit: the kind of raider with the most metal
+--in the squad (raidKind); the others stay forming, and other kinds make other squads. The same speed, the same road and
+--the same start keep them together: no waits on the way ("i raid sono veloci").
+--The targets: what is isolated and free (the economy of the enemy, its radars, its builders in sight), and the
+--concentrations of its economy if a safe road reaches them; in an open order raid of StrategyAM, those within
+--RAID_ORDER_RADIUS of its point (the point itself if none is known). The score of a target for the squad:
+--  value = the metal of the targets within RAID_GROUP of it, itself too (a concentration is worth more)
+--  guard = RAID_RISK_HALF / (RAID_RISK_HALF + risk), risk: the threat where it is (ThreatAM, the turrets too)
+--  away = army / (army + RAID_ARMY_HALF), army: the seconds for the closest armed mobile blob of the enemy to come
+--         within ENGAGE_RADIUS of it, at its speed (ARMY_SPEED at least); 1 without one
+--  safe = RAID_DANGER_HALF / (RAID_DANGER_HALF + danger), danger: the elmos of its road (PathGM with the costs of
+--         RaidCosts) within the reach of the blobs that shoot
+--  score = value * guard * away * safe / (seconds of the road at the speed of the raiders + RAID_TIME)
+--The RAID_CHOICES best by the score with a straight road and no danger have their road looked at; the best of them that
+--the raiders reach, whose need they have and where they are in time (the road and the kill, the health of the target
+--over the dps of the raiders, before the army comes) is the goal. The need: the force with which the estimate at the
+--target is RAID_ENTER, at least RAID_UNITS raiders.
+--The way: the squad gathers first at its middle unit (MOVE, if one is farther than RAID_GATHER), then every unit has the
+--whole dearer road in its queue, MOVE from turn to turn, and at the end ATTACK on the target if it is in sight, else
+--FIGHT there (queueRoad).
+--Surprise and exit, at every turn (what we see changes): the estimate where it fights (at the target on the way, the
+--mobile blobs arriving too) under RAID_ENTER means more than we thought is there. The raid goes on only if it is in
+--time: the seconds to the target and to kill it under the seconds for the army to come and under the seconds for what
+--is there to kill a raider; else all leave together at once (left): to the next target that it is in time for, far
+--from them, or home along the dearer road. Once the target is gone it chains: the next target from where it is.
+--With no target, ESCORT_UNITS raiders GUARD a builder of ours that builds farther than ESCORT_DISTANCE from the base
+--centre, until it comes back within half of that, dies, or a target is there. Raids and escorts take RAID_SHARE of the
+--metal of our squads at most: the cheap and fast units are most of the army of level 1. The black box has a line raid
+--at the end of every raid
 
 --TEMPORARY: the numbers of the raid. Force and value are in metal
-local RAID_ENTER = 1.6 --@tune 1.2 2.5 estimate at the target over which a raid goes, and under which an army makes it leave
+local RAID_ENTER = 1.6 --@tune 1.2 2.5 estimate at the target over which a raid goes, and under which it must be in time
 local RAID_UNITS = 3 --@tune 2 6 raiders at least in a raid (their metal, of the cheapest)
 local RAID_ORDER_RADIUS = 1500 --@tune 750 3000 elmos from the point of an order of StrategyAM where its targets are
-local RAID_PERIPHERY = 1500 --@tune 750 3000 elmos from the centre of the enemy at which a target is worth half
-local RAID_NEAR = 2000 --@tune 1000 4000 elmos from the squad at which a target is worth half
-local RAID_CHOICES = 4 --@tune 2 8 the best targets by score whose estimate is measured
+local RAID_GROUP = 600 --@tune 300 1200 elmos from a target within which the other targets add their metal to its value
+local RAID_RISK_HALF = 100 --@tune 50 300 the threat (metal) where a target is at which it is worth half
+local RAID_ARMY_HALF = 20 --@tune 10 40 seconds for an army of the enemy to come to a target at which it is worth half
+local ARMY_SPEED = 50 --@tune 30 90 elmos a second of an army of the enemy whose speed is not measured (it stands)
+local RAID_DANGER_HALF = 800 --@tune 400 1600 elmos of a road within the reach of blobs that shoot at which a target is worth half
+local RAID_TIME = 30 --@tune 15 60 seconds added to the road: the closest targets are not all
+local RAID_CHOICES = 4 --@tune 2 8 the best targets by score whose road and need are looked at
+local RAID_GATHER = 300 --@tune 150 600 elmos from its middle unit beyond which a unit makes the squad gather before it goes
 local RAID_ARRIVED = 400 --@tune 200 800 elmos from its target within which a raid has arrived (the line raid)
 local RAID_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the targets of the team
-local LEFT_FRAMES = 900 --@tune 450 1800 frames a target left for an army is not taken again
+local LEFT_FRAMES = 900 --@tune 450 1800 frames a target left is not taken again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
 local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (BlobsAM knows the range of buildings)
+local ROUTE_STEP = 400 --elmos between two points of a road whose danger is measured
 local ESCORT_UNITS = 2 --@tune 1 2 raiders that guard a builder
 local ESCORT_DISTANCE = 2000 --@tune 1000 4000 elmos from the base centre beyond which a builder is escorted
---TEMPORARY (T78, part 2): every squad of raid gets one of the ways in turn, to compare them (the user, 9 December 2026:
---"vediamo così se non aspettano troppo e poi vediamo se il fight non rallenta"); false: route for all
-local RAID_MODES = { "fight", "steps", "escort" } ---@type string[]|false
 local RAID_SHARE = 0.3 --@tune 0.15 0.5 share of the metal of our squads at most in raids and escorts (the raiders are most of the army of level 1)
 local RAID_WANT_HALF = 4 --@tune 2 8 the demand of raids at which the raiders wanted are half of RAID_SHARE (RaidWant)
 local RAID_ORDER_DEMAND = 3 --@tune 1 6 the demand of an open order raid of StrategyAM, as undefended targets
@@ -52,15 +70,19 @@ local BUILDERS = { con = true, engineer = true } ---@type table<string, boolean>
 local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
 
 local spGetGameFrame = Spring.GetGameFrame
+local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
+local spGetUnitHealth = Spring.GetUnitHealth
 local mathSqrt = math.sqrt
 local mathMax = math.max
+local mathMin = math.min
+local HUGE = math.huge
 
 local MISSION = {
 	name = "raid",
-	mode = "route", --of military_move.lua: along a path made dearer by the blobs that shoot
+	mode = "raid", --its own way (MISSION.Go): gathered, then the dearer road in the queue of every unit
 	endsOnArrival = false,
 	engagesOnArrival = true,
 	follows = false,
@@ -78,12 +100,41 @@ local MISSION = {
 }
 MilitaryTM.MISSIONS.raid = MISSION
 
+--the kind of raider of the squad: the name of its raiders with the most metal (of two as much, the first name); kept
+--while the squad has the same units at the frame. False if it has none
+local function raidKind(SQUAD)
+	local MEMBERS, frame = SQUAD.MEMBERS, spGetGameFrame()
+	if SQUAD.raidKindFrame == frame and SQUAD.raidKindCount == #MEMBERS and SQUAD.raidKindForce == SQUAD.force then
+		return SQUAD.raidKind
+	end
+	local best, most = false, 0 ---@type string|false, number
+	for n = 1, #MEMBERS do
+		local UNIT = MEMBERS[n].UNIT
+		local name = UNIT.name
+		if UNIT.raider == true and not MEMBERS[n].isScout and name ~= best then
+			local metal = 0 ---@type number
+			for k = 1, #MEMBERS do
+				if MEMBERS[k].UNIT.name == name and not MEMBERS[k].isScout then
+					metal = metal + MEMBERS[k].UNIT.metalCost
+				end
+			end
+			if metal > most or metal == most and best and name < best then
+				best, most = name, metal
+			end
+		end
+	end
+	SQUAD.raidKind, SQUAD.raidKindFrame, SQUAD.raidKindCount, SQUAD.raidKindForce = best, frame, #MEMBERS, SQUAD.force
+	return best
+end
+
 function MISSION.Accepts(behaviour) --a squad with a raider in it: the raiders take it
 	return behaviour ~= nil and not behaviour.isScout
 end
 
-function MISSION.Fits(behaviour) --a raider
-	return behaviour.UNIT.raider == true and not behaviour.isScout
+--a raider, of the kind of the squad (raidKind) if a squad is given
+function MISSION.Fits(behaviour, SQUAD)
+	local UNIT = behaviour.UNIT
+	return UNIT.raider == true and not behaviour.isScout and (SQUAD == nil or UNIT.name == raidKind(SQUAD))
 end
 
 function MISSION.Need(_, _, GOAL)
@@ -111,49 +162,27 @@ function MISSION.Units(_, _, GOAL)
 	return GOAL.builder > 0 and ESCORT_UNITS or nil
 end
 
---the way: GUARD the builder for an escort; else along the dearer path (military_move.lua), as the way of the squad
---(RAID_MODES: one in turn for every squad, kept while it raids)
+--the way: GUARD the builder for an escort; else gathered, then along the dearer road (raidStart)
 function MISSION.Go(tm, SQUAD)
 	local GOAL = SQUAD.GOAL
 	if GOAL.builder <= 0 then
-		if RAID_MODES and not SQUAD.raidMode then
-			tm.raidModeTurn = tm.raidModeTurn % #RAID_MODES + 1
-			SQUAD.raidMode = RAID_MODES[tm.raidModeTurn]
-		end
-		return false
+		tm:raidStart(SQUAD)
+		return true
 	end
 	SQUAD.phase, SQUAD.arrived = "guard", true --an escort never arrives: it follows
 	if SQUAD.dirty then
 		tm:rebuild(SQUAD)
 	end
 	tm:CountOrder(SQUAD)
-	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, math.huge
+	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, HUGE
 	tm.GUARD_PARAMS[1] = GOAL.builder
 	tm.game:GiveOrder(SQUAD.IDS, CMD.GUARD, tm.GUARD_PARAMS, 0, "1-2")
 	return true
 end
 
---at the target: ATTACK it if it is in sight, else FIGHT there (false)
-function MISSION.Strike(tm, SQUAD)
-	local GOAL = SQUAD.GOAL
-	local ENEMY = GOAL.raidId > 0 and tm.ai.enemyam.ENEMIES[GOAL.raidId] ---@type table?
-	if not ENEMY or ENEMY.set ~= "los" then
-		return false
-	end
-	if SQUAD.dirty then
-		tm:rebuild(SQUAD)
-	end
-	tm:CountOrder(SQUAD)
-	SQUAD.serial = SQUAD.serial + 1
-	local far = mathSqrt(tm:distanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z))
-	SQUAD.timeout = tm:Timeout(tm:slowestSpeed(SQUAD), far)
-	tm.ATTACK_PARAMS[1] = GOAL.raidId
-	tm.game:GiveOrder(SQUAD.IDS, CMD.ATTACK, tm.ATTACK_PARAMS, 0, "1-2", SQUAD.timeout)
-	return true
-end
-
---at its turn: an army that it cannot fight makes it leave the target; an escort ends once its raiders could take a
---target, looked at every RAID_LOOK_FRAMES (true: the turn is done). A raid within RAID_ARRIVED of its target has arrived
+--at its turn: an escort ends once its raiders could take a target, looked at every RAID_LOOK_FRAMES. A raid within
+--RAID_ARRIVED of its target has arrived; a surprise that it is not in time for makes all leave (raidExit); a squad
+--that gathers goes once STEP_SHARE of it is there, or its order is dropped. True: the turn is done
 function MISSION.Turn(tm, SQUAD, frame)
 	local GOAL = SQUAD.GOAL
 	if GOAL.builder > 0 then
@@ -169,24 +198,21 @@ function MISSION.Turn(tm, SQUAD, frame)
 		end
 		return false
 	end
-	if SQUAD.phase == "escort" and SQUAD.leader then
-		tm:escortSpread(SQUAD)
-	end
 	local TRIP = SQUAD.TRIP --its arrival, for the line raid: it ATTACKs there, it is never idle at the goal
 	local near = tm:distanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z) <= RAID_ARRIVED * RAID_ARRIVED
 	if near and TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
 	end
-	if tm:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) or not tm:armyNear(SQUAD) then
-		return false
+	if tm:raidExit(SQUAD, frame) then
+		return true
 	end
-	if tm:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, nil, true) >= RAID_ENTER then
-		return false
+	if SQUAD.phase == "gather" then
+		if tm:IdleAt(SQUAD, SQUAD.waitX, SQUAD.waitZ) or frame >= SQUAD.timeout then
+			tm:raidRoad(SQUAD)
+		end
+		return true
 	end
-	tm.RAID_LEFT[GOAL.raidId] = frame
-	tm:endMission(SQUAD, "left", frame)
-	tm:afterMission(SQUAD)
-	return true
+	return false
 end
 
 --its trip ended (how: ENDS of military_tm.lua): the line raid of the black box
@@ -201,11 +227,11 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 		return
 	end
 	local TRIP = SQUAD.TRIP
-	local road = TRIP.road < math.huge and math.floor(TRIP.road) or -1
+	local road = TRIP.road < HUGE and math.floor(TRIP.road) or -1
 	local arrived = TRIP.on and TRIP.arrived or -1 --the frames to the target, -1 if it did not arrive
 	local text = string.format(
 		"squad=%d target=%s kind=%s order=%s units=%d force=%d killed=%d eco=%d lost=%d frames=%d mode=%s road=%d"
-			.. " arrived=%s frames_per_1000=%d spread=%d how=%s",
+			.. " arrived=%s frames_per_1000=%d def=%s stayed=%d how=%s",
 		SQUAD.id,
 		RAID.target,
 		RAID.kind,
@@ -220,7 +246,8 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 		road,
 		arrived >= 0 and "yes" or "no",
 		(arrived >= 0 and road > 0) and math.floor(arrived * 1000 / road) or -1,
-		RAID.samples > 0 and math.floor(RAID.spread / RAID.samples) or -1,
+		RAID.def,
+		RAID.stayed,
 		how == "over" and (RAID.kind == "escort" and "escort" or "chain") or how
 	)
 	DebugGM.BB(frame, tm.teamId, "raid", text)
@@ -230,12 +257,12 @@ end
 function MISSION.Started(tm, SQUAD, frame)
 	local RAID, GOAL = SQUAD.RAID, SQUAD.GOAL
 	RAID.on, RAID.frame, RAID.units, RAID.force, RAID.look = true, frame, #SQUAD.MEMBERS, SQUAD.force, frame
-	RAID.killed, RAID.eco = 0, 0
+	RAID.killed, RAID.eco, RAID.stayed = 0, 0, 0
 	RAID.kind = GOAL.builder > 0 and "escort" or GOAL.raidKind
 	RAID.target = GOAL.builder > 0 and tostring(GOAL.builder) or tostring(GOAL.raidId)
 	RAID.order = GOAL.raidOrder ~= "" and GOAL.raidOrder or "-"
-	RAID.mode = RAID.kind == "escort" and "guard" or SQUAD.raidMode or "route"
-	RAID.spread, RAID.samples = 0, 0
+	RAID.mode = RAID.kind == "escort" and "guard" or "raid"
+	RAID.def = raidKind(SQUAD) or "-"
 	tm.counts.raids = tm.counts.raids + 1
 end
 
@@ -265,23 +292,6 @@ function MilitaryTM:raidsFull(SQUAD)
 		end
 	end
 	return raids >= RAID_SHARE * army
-end
-
---the mean distance of the units of an escort from its leader, for the line raid
-function MilitaryTM:escortSpread(SQUAD)
-	local x, z = SQUAD.leader:Position()
-	if not x then
-		return
-	end
-	local RAID, MEMBERS = SQUAD.RAID, SQUAD.MEMBERS
-	local sum = 0 ---@type number
-	for n = 1, #MEMBERS do
-		local mx, mz = MEMBERS[n]:Position()
-		if mx then
-			sum = sum + mathSqrt(self:distanceSquared(x, z, mx, mz))
-		end
-	end
-	RAID.spread, RAID.samples = RAID.spread + sum / mathMax(#MEMBERS - 1, 1), RAID.samples + 1
 end
 
 -- what CompositionTM asks
@@ -319,17 +329,17 @@ end
 -- the targets of the team
 
 function MilitaryTM:initRaids()
-	self.RAID_TARGETS = {} ---@type table[] the targets of the team at the last look, the best first: reused
+	self.RAID_TARGETS = {} ---@type table[] the targets of the team at the last look: reused
 	self.raidTargetCount, self.raidLook = 0, -RAID_LOOK_FRAMES ---@type integer, integer
 	self.RAID_LEFT = {} ---@type table<integer, integer?> unit ID of a target left -> when
 	self.RAID_ENDS = {} ---@type table<string, integer> how the raids ended
+	self.RAID_SCORES = {} ---@type number[] of the targets, for the squad that chooses
 	self.raidCostsFrame = 0 ---@type integer
-	self.raidModeTurn = 0 ---@type integer the last of RAID_MODES given
 	self.raidWant, self.raidDemand, self.raidWantFrame = 0, 0, -RAID_LOOK_FRAMES ---@type number, number, integer
 	self.ATTACK_PARAMS = self.ATTACK_PARAMS or { 0 } ---@type number[]
 end
 
---the target is alive and known: a building of the economy seen, or a builder in sight or on the radar
+--the target is alive and known: a building seen, or a builder in sight or on the radar
 function MilitaryTM:targetAlive(unitID, kind)
 	local enemyam = self.ai.enemyam
 	if kind == "builder" then
@@ -348,37 +358,34 @@ function MilitaryTM:orderOpen(key) --the order of StrategyAM of the team with th
 	return false
 end
 
---a target of the team: where, its unit, kind (mex, eco, builder), value and how far from the centre of the enemy
-function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind, enemyX, enemyZ)
+--a target of the team: where, its unit, kind (mex, eco, radar, builder), its metal and the seconds for the army of the
+--enemy to come there (armyTime)
+function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind)
 	local n = self.raidTargetCount + 1
 	local TARGET = self.RAID_TARGETS[n] or {}
 	self.RAID_TARGETS[n], self.raidTargetCount = TARGET, n
-	local periphery = 1 ---@type number
-	if enemyX then
-		local d = mathSqrt(self:distanceSquared(x, z, enemyX, enemyZ))
-		periphery = d / (d + RAID_PERIPHERY)
-	end
 	TARGET.id, TARGET.x, TARGET.z, TARGET.kind, TARGET.UNIT = unitID, x, z, kind, UNIT
-	TARGET.value = UNIT.metalCost * periphery
+	TARGET.value, TARGET.army, TARGET.worth = UNIT.metalCost, self:armyTime(x, z), 0
 end
 
---the targets of the team, every RAID_LOOK_FRAMES: the buildings of the economy seen and the builders in sight
+--the targets of the team, every RAID_LOOK_FRAMES: the buildings of the economy and the radars seen, and the builders in
+--sight; the value of each is the metal of the targets within RAID_GROUP of it, itself too
 function MilitaryTM:RaidTargets()
 	local frame = spGetGameFrame()
 	if frame - self.raidLook < RAID_LOOK_FRAMES then
 		return self.raidTargetCount
 	end
 	self.raidLook, self.raidTargetCount = frame, 0
-	local strategyam, enemyam = self.ai.strategyam, self.ai.enemyam ---@type table?, table
-	local enemyX, enemyZ = nil, nil ---@type number?, number?
-	if strategyam then
-		_, enemyX, enemyZ = strategyam:Facing(self.teamId)
-	end
+	local enemyam = self.ai.enemyam
 	for unitID, BUILDING in pairs(enemyam.STATICS) do
 		local UNIT = BUILDING.UNIT
-		if ECONOMY[UNIT.category] and (self.RAID_LEFT[unitID] or -LEFT_FRAMES) <= frame - LEFT_FRAMES then
-			local kind = UNIT.category == "mex" and "mex" or "eco"
-			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind, enemyX, enemyZ)
+		local category = UNIT.category
+		if
+			(ECONOMY[category] or category == "radar")
+			and (self.RAID_LEFT[unitID] or -LEFT_FRAMES) <= frame - LEFT_FRAMES
+		then
+			local kind = category == "mex" and "mex" or category == "radar" and "radar" or "eco"
+			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind)
 		end
 	end
 	for _, ENEMY in ipairs(enemyam.LIST) do
@@ -387,14 +394,38 @@ function MilitaryTM:RaidTargets()
 			local left = (self.RAID_LEFT[ENEMY.id] or -LEFT_FRAMES) > frame - LEFT_FRAMES
 			local x, _, z = spGetUnitPosition(ENEMY.id)
 			if x and not left then
-				self:addRaidTarget(ENEMY.id, UNIT, x, z, "builder", enemyX, enemyZ)
+				self:addRaidTarget(ENEMY.id, UNIT, x, z, "builder")
 			end
 		end
 	end
-	for n = #self.RAID_TARGETS, self.raidTargetCount + 1, -1 do
-		self.RAID_TARGETS[n] = nil
+	local TARGETS, count = self.RAID_TARGETS, self.raidTargetCount
+	for n = #TARGETS, count + 1, -1 do
+		TARGETS[n] = nil
 	end
-	return self.raidTargetCount
+	local group = RAID_GROUP * RAID_GROUP
+	for n = 1, count do
+		local TARGET = TARGETS[n] --[[@as table]]
+		for k = n + 1, count do
+			local OTHER = TARGETS[k] --[[@as table]]
+			if self:distanceSquared(TARGET.x, TARGET.z, OTHER.x, OTHER.z) <= group then
+				TARGET.value, OTHER.value = TARGET.value + OTHER.UNIT.metalCost, OTHER.value + TARGET.UNIT.metalCost
+			end
+		end
+	end
+	return count
+end
+
+--the seconds for the closest armed mobile blob of the enemy on the ground to come within ENGAGE_RADIUS of x, z (its
+--radius too), at its speed, ARMY_SPEED at least; 0 if it is there, huge without one
+function MilitaryTM:armyTime(x, z)
+	local least = HUGE
+	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+		if BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0 then
+			local far = mathSqrt(self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)) - self.ENGAGE_RADIUS - BLOB.radius
+			least = mathMin(least, mathMax(far, 0) / mathMax(BLOB.speed or 0, ARMY_SPEED))
+		end
+	end
+	return least
 end
 
 --the open order raid of the team, the highest level first (urgent, high, normal), nil if none
@@ -409,9 +440,10 @@ function MilitaryTM:raidOrder()
 	return best
 end
 
---the score of the target for the squad at x, z: its value over (risk + 1), less the farther it is; 0 out of an order
---(ORDER: within RAID_ORDER_RADIUS of its point), dead, or left for an army
-function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER)
+--the score of the target for the squad at x, z with a straight road and no danger: its worth (value * guard * away, in
+--TARGET.worth) over the seconds of the road at speed and RAID_TIME; 0 out of an order (ORDER: within
+--RAID_ORDER_RADIUS of its point), dead, or left
+function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 	local left = self.RAID_LEFT[TARGET.id]
 	if left and spGetGameFrame() - left < LEFT_FRAMES or not self:targetAlive(TARGET.id, TARGET.kind) then
 		return 0
@@ -421,24 +453,29 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER)
 		return 0
 	end
 	local i = self.ai.gridgm:RawPosToIndex(TARGET.x, TARGET.z)
-	if not i then --at the edge of the map
+	if not i or speed <= 0 then --at the edge of the map
 		return 0
 	end
-	local risk = self.ai.threatam:ThreatFor(SQUAD.UNIT, i)
+	local guard = RAID_RISK_HALF / (RAID_RISK_HALF + self.ai.threatam:ThreatFor(SQUAD.UNIT, i))
+	local army = TARGET.army
+	local away = army >= HUGE and 1 or army / (army + RAID_ARMY_HALF)
+	TARGET.worth = TARGET.value * guard * away
 	local far = mathSqrt(self:distanceSquared(x, z, TARGET.x, TARGET.z))
-	return TARGET.value / (risk + 1) * RAID_NEAR / (RAID_NEAR + far)
+	return TARGET.worth / (far / speed + RAID_TIME)
 end
 
---the metal of the raiders of the squad, the metal of its cheapest raider, and how many
+--of the raiders of the squad (of its kind): their metal, the metal of the cheapest, how many, their speed (of the
+--slowest, elmos a second) and their damage a second on the ground
 function MilitaryTM:fitForce(SQUAD, Fits)
-	local force, cheapest, count = 0, math.huge, 0 ---@type number, number, integer
+	local force, cheapest, count, speed, dps = 0, HUGE, 0, HUGE, 0 ---@type number, number, integer, number, number
 	for _, behaviour in ipairs(SQUAD.MEMBERS) do
-		if Fits(behaviour) then
-			local metal = behaviour.UNIT.metalCost
-			force, cheapest, count = force + metal, math.min(cheapest, metal), count + 1
+		if Fits(behaviour, SQUAD) then
+			local UNIT = behaviour.UNIT
+			force, cheapest, count = force + UNIT.metalCost, mathMin(cheapest, UNIT.metalCost), count + 1
+			speed, dps = mathMin(speed, UNIT.speed or 0), dps + (UNIT.DPS and UNIT.DPS.G or 0)
 		end
 	end
-	return force, cheapest, count
+	return force, cheapest, count, speed < HUGE and speed or 0, dps
 end
 
 function MilitaryTM:fitCount(SQUAD, Fits)
@@ -453,15 +490,26 @@ function MilitaryTM:raidNeed(SQUAD, x, z, cheapest)
 	return mathMax(self:NeedOfFight(SQUAD, RAID_ENTER), RAID_UNITS * cheapest)
 end
 
---the best target (raidScore) whose need the raiders of the squad have, of the RAID_CHOICES best by score, that the
---squad reaches; in the order of StrategyAM if one is open (its point if it has no target known). In GOAL; false if none
+--the seconds for dps to kill the unit (its health now, else the whole one of UNIT); 0 without one, huge without dps
+local function killTime(unitID, UNIT, dps)
+	if unitID <= 0 or not UNIT then
+		return 0
+	elseif dps <= 0 then
+		return HUGE
+	end
+	local health = spGetUnitHealth(unitID)
+	return (health or UNIT.hp or 0) / dps
+end
+
+--the best target (see the top of the file) whose need the raiders of the squad have and that they are in time for; in
+--the order of StrategyAM if one is open (its point if it has no target known). In GOAL; false if none
 function MilitaryTM:chooseRaid(SQUAD, x, z, GOAL)
-	local force, cheapest, count = self:fitForce(SQUAD, MISSION.Fits)
+	local force, cheapest, count, speed, dps = self:fitForce(SQUAD, MISSION.Fits)
 	if count == 0 or self:raidsFull(SQUAD) then
 		return false
 	end
 	local ORDER = self:raidOrder()
-	local TARGET, need = self:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest)
+	local TARGET, need = self:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, dps)
 	local tx, tz, kind, id = nil, nil, "", 0 ---@type number?, number?, string, integer
 	if TARGET then
 		tx, tz, kind, id = TARGET.x, TARGET.z, TARGET.kind, TARGET.id
@@ -478,35 +526,64 @@ function MilitaryTM:chooseRaid(SQUAD, x, z, GOAL)
 	return true
 end
 
---of the targets of the team, the RAID_CHOICES best by score for the squad; the first whose need is the force or less
---and that the squad reaches; and its need
-function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest)
-	local TARGETS, count = self.RAID_TARGETS, self:RaidTargets()
-	local SCORES = self.RAID_SCORES or {}
-	self.RAID_SCORES = SCORES
+--of the targets of the team, the RAID_CHOICES best by raidScore for the squad; of them, the best by the score with
+--the road (see the top of the file) that the squad reaches, whose need is the force or less and that it is in time
+--for. The target and its need
+function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, dps)
+	local TARGETS, count, SCORES = self.RAID_TARGETS, self:RaidTargets(), self.RAID_SCORES
 	for n = 1, count do
-		SCORES[n] = self:raidScore(SQUAD, TARGETS[n], x, z, ORDER)
+		SCORES[n] = self:raidScore(SQUAD, TARGETS[n], x, z, ORDER, speed)
 	end
-	for _ = 1, math.min(RAID_CHOICES, count) do
-		local best = 0
+	local BEST, bestScore, bestNeed = nil, 0, 0 ---@type table?, number, number
+	for _ = 1, mathMin(RAID_CHOICES, count) do
+		local k = 0
 		for n = 1, count do
-			if SCORES[n] > 0 and (best == 0 or SCORES[n] > SCORES[best]) then
-				best = n
+			if SCORES[n] > 0 and (k == 0 or SCORES[n] > SCORES[k]) then
+				k = n
 			end
 		end
-		if best == 0 then
+		if k == 0 then
 			break
 		end
-		SCORES[best] = 0
-		local TARGET = TARGETS[best] --[[@as table]]
+		SCORES[k] = 0
+		local TARGET = TARGETS[k] --[[@as table]]
 		if self.ai.mapgm:Reachable(SQUAD.mtype, x, z, TARGET.x, TARGET.z) then
-			local need = self:raidNeed(SQUAD, TARGET.x, TARGET.z, cheapest)
-			if need <= force then
-				return TARGET, need
+			local road, danger = self:raidRoadOf(SQUAD, x, z, TARGET.x, TARGET.z)
+			local seconds = road / speed
+			if seconds + killTime(TARGET.id, TARGET.UNIT, dps) < TARGET.army then
+				local score = TARGET.worth * RAID_DANGER_HALF / (RAID_DANGER_HALF + danger) / (seconds + RAID_TIME)
+				if score > bestScore then
+					local need = self:raidNeed(SQUAD, TARGET.x, TARGET.z, cheapest)
+					if need <= force then
+						BEST, bestScore, bestNeed = TARGET, score, need
+					end
+				end
 			end
 		end
 	end
-	return nil, 0
+	return BEST, bestNeed
+end
+
+--the road of the squad from x, z to toX, toZ along the path that RaidCosts makes dearer: its length, and the elmos of
+--it within the reach of the blobs that shoot (in a dearer cell), measured every ROUTE_STEP
+function MilitaryTM:raidRoadOf(SQUAD, x, z, toX, toZ)
+	local PATH, COSTS, gridgm = self.PATH, self:RaidCosts(), self.ai.gridgm
+	local count = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, x, z, toX, toZ, PATH, COSTS, true)
+	local length, danger, lastX, lastZ = 0, 0, x, z ---@type number, number, number, number
+	for n = 1, count do
+		local pointX = PATH[2 * n - 1] --[[@as number]]
+		local pointZ = PATH[2 * n] --[[@as number]]
+		local far = mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
+		local steps = mathMax(1, math.ceil(far / ROUTE_STEP))
+		for s = 1, steps do
+			local i = gridgm:RawPosToIndex(lastX + (pointX - lastX) * s / steps, lastZ + (pointZ - lastZ) * s / steps)
+			if i and COSTS:Get(i) > 0 then
+				danger = danger + far / steps
+			end
+		end
+		length, lastX, lastZ = length + far, pointX, pointZ
+	end
+	return length, danger
 end
 
 function MilitaryTM:raidGoal(GOAL, x, z, need, kind, id, order, builder)
@@ -520,13 +597,153 @@ function MilitaryTM:raidTargetFor(SQUAD)
 	if self:raidOrder() then
 		return true
 	end
+	local _, _, _, speed = self:fitForce(SQUAD, MISSION.Fits)
 	local TARGETS = self.RAID_TARGETS
 	for n = 1, self:RaidTargets() do
-		if self:raidScore(SQUAD, TARGETS[n], SQUAD.centreX, SQUAD.centreZ, nil) > 0 then
+		if self:raidScore(SQUAD, TARGETS[n], SQUAD.centreX, SQUAD.centreZ, nil, speed) > 0 then
 			return true
 		end
 	end
 	return nil
+end
+
+-- the way
+
+--the squad goes: it gathers first at its middle unit (the closest to its middle) if a unit is farther than
+--RAID_GATHER from it, else along the road at once
+function MilitaryTM:raidStart(SQUAD)
+	local MEMBERS = SQUAD.MEMBERS
+	local gatherX, gatherZ, closest = SQUAD.centreX, SQUAD.centreZ, HUGE
+	for n = 1, #MEMBERS do
+		local x, z = MEMBERS[n]:Position()
+		local distance = x and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) or HUGE
+		if distance < closest then
+			gatherX, gatherZ, closest = x, z, distance
+		end
+	end
+	for n = 1, #MEMBERS do
+		local x, z = MEMBERS[n]:Position()
+		if x and self:distanceSquared(x, z, gatherX, gatherZ) > RAID_GATHER * RAID_GATHER then
+			SQUAD.phase, SQUAD.waitX, SQUAD.waitZ = "gather", gatherX, gatherZ
+			self:Order(SQUAD, CMD.MOVE, gatherX, gatherZ, HUGE)
+			return
+		end
+	end
+	self:raidRoad(SQUAD)
+end
+
+--along the dearer road to the target, in the queue of every unit: ATTACK on it at the end if it is in sight, else FIGHT
+function MilitaryTM:raidRoad(SQUAD)
+	local GOAL = SQUAD.GOAL
+	local ENEMY = GOAL.raidId > 0 and self.ai.enemyam.ENEMIES[GOAL.raidId] ---@type table?
+	SQUAD.phase = "raid"
+	self:queueRoad(SQUAD, GOAL.x, GOAL.z, CMD.FIGHT, (ENEMY and ENEMY.set == "los") and GOAL.raidId or 0)
+end
+
+--every unit of the squad has the road from the middle of the squad to x, z, along the path that RaidCosts makes dearer,
+--in its queue: MOVE from turn to turn, and at x, z the command last, or ATTACK on attackId if not 0. One timeout, for
+--the road at the speed of the slowest unit
+function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
+	local STEPS, fromX, fromZ = SQUAD.STEPS, SQUAD.centreX, SQUAD.centreZ
+	local count = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, fromX, fromZ, x, z, STEPS, self:RaidCosts(), true)
+	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
+	local length, lastX, lastZ, n = 0, fromX, fromZ, 0 ---@type number, number, number, integer
+	for k = 1, count - 1 do --the turns; the last point of the path is x, z
+		local pointX, pointZ = STEPS[2 * k - 1], STEPS[2 * k]
+		n = n + 1
+		local POINT = PARAMS[n] or {}
+		POINT[1], POINT[2], POINT[3] = pointX, spGetGroundHeight(pointX, pointZ), pointZ
+		CMDS[n], PARAMS[n], OPTS[n] = CMD.MOVE, POINT, n == 1 and 0 or CMD.OPT_SHIFT
+		length, lastX, lastZ = length + mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2), pointX, pointZ
+	end
+	length = length + mathSqrt((x - lastX) ^ 2 + (z - lastZ) ^ 2)
+	n = n + 1
+	local POINT = PARAMS[n] or {}
+	if attackId > 0 then
+		POINT[1], POINT[2], POINT[3], CMDS[n] = attackId, nil, nil, CMD.ATTACK
+	else
+		POINT[1], POINT[2], POINT[3], CMDS[n] = x, spGetGroundHeight(x, z), z, last
+	end
+	PARAMS[n], OPTS[n] = POINT, n == 1 and 0 or CMD.OPT_SHIFT
+	for k = #CMDS, n + 1, -1 do
+		CMDS[k], OPTS[k] = nil, nil
+	end
+	self:CountOrder(SQUAD)
+	SQUAD.serial = SQUAD.serial + 1
+	SQUAD.timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
+	local MEMBERS = SQUAD.MEMBERS
+	for k = 1, #MEMBERS do
+		self.game:GiveOrder(MEMBERS[k].id, CMDS, PARAMS, OPTS, "2-1", SQUAD.timeout)
+	end
+end
+
+-- surprise and exit
+
+--where the raid fights: at the squad if it is engaged or within ENGAGE_RADIUS of its target, else at the target. There
+--the estimate (the mobile blobs arriving too) under RAID_ENTER is a surprise: the raid goes on if it is in time
+--(raidInTime: true, the turn is done), else all leave together (raidLeave: true). False if no surprise, or with its back
+--to the wall
+function MilitaryTM:raidExit(SQUAD, frame)
+	local GOAL, x, z = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
+	local far = mathSqrt(self:distanceSquared(x, z, GOAL.x, GOAL.z))
+	local there = SQUAD.engaged ~= false or far <= self.ENGAGE_RADIUS
+	if not there then
+		x, z = GOAL.x, GOAL.z
+	end
+	if self:atWall(SQUAD, x, z) or self:Estimate(SQUAD, x, z, nil, true) >= RAID_ENTER then
+		return false
+	end
+	if self:raidInTime(SQUAD, x, z, there and 0 or far) then
+		SQUAD.RAID.stayed = SQUAD.RAID.stayed + 1
+		return SQUAD.engaged ~= false --the turn of an engaged squad would retreat
+	end
+	self:raidLeave(SQUAD, frame)
+	return true
+end
+
+--in time at x, z, far elmos away: the seconds to get there and to kill the target (the raiders of its kind on its
+--health) are under the seconds for the army of the enemy to come (armyTime) and under the seconds for what is there now
+--to kill a raider (its health over the damage a second of the enemy in the fight)
+function MilitaryTM:raidInTime(SQUAD, x, z, far)
+	local _, _, _, speed, dps = self:fitForce(SQUAD, MISSION.Fits)
+	local GOAL, enemyam = SQUAD.GOAL, self.ai.enemyam ---@type table, table
+	local TARGET = GOAL.raidId > 0 and (enemyam.ENEMIES[GOAL.raidId] or enemyam.STATICS[GOAL.raidId]) ---@type table?
+	local seconds = (speed > 0 and far / speed or 0) + killTime(GOAL.raidId, TARGET and TARGET.UNIT, dps)
+	if seconds >= self:armyTime(x, z) then
+		return false
+	end
+	self:Estimate(SQUAD, x, z, nil) --what is there now
+	local FIGHT = self.FIGHT or self:newFight()
+	local enemyDps = FIGHT.enemyDps * FIGHT.courage
+	return enemyDps <= 0 or seconds < (SQUAD.UNIT.hp or 0) / enemyDps
+end
+
+--all the squad leaves its target together, at once: to the next target that it is in time for (far from the enemy that
+--came), else home along the dearer road
+function MilitaryTM:raidLeave(SQUAD, frame)
+	local GOAL = SQUAD.GOAL
+	if GOAL.raidId > 0 then
+		self.RAID_LEFT[GOAL.raidId] = frame
+	end
+	self:endMission(SQUAD, "left", frame)
+	if not self:assign(SQUAD, MISSION, false) then
+		self:raidHome(SQUAD)
+	end
+end
+
+--home along the dearer road, retreating: to where the squad of its network forms, else to its rally point (goBack)
+function MilitaryTM:raidHome(SQUAD)
+	local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
+	if FORMING and FORMING ~= SQUAD then
+		SQUAD.rallyX, SQUAD.rallyZ = FORMING.rallyX, FORMING.rallyZ
+	elseif RALLY then
+		SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
+	end
+	SQUAD.state, SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin =
+		"retreating", SQUAD.rallyX, SQUAD.rallyZ, "rally", false
+	SQUAD.backFrame = spGetGameFrame()
+	self:queueRoad(SQUAD, SQUAD.rallyX, SQUAD.rallyZ, CMD.MOVE, 0)
+	self:WoundedRetreat(SQUAD)
 end
 
 -- the escort of the builders
@@ -559,7 +776,7 @@ end
 --nil if none
 function MilitaryTM:escortFor(SQUAD, x, z)
 	x, z = x or SQUAD.centreX, z or SQUAD.centreZ
-	local best, closest = nil, math.huge ---@type table?, number
+	local best, closest = nil, HUGE ---@type table?, number
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		if self:escorted(builder.id) and self:escortsOf(builder.id) < ESCORT_UNITS then
 			local bx, _, bz = spGetUnitPosition(builder.id)
@@ -581,22 +798,6 @@ function MilitaryTM:chooseEscort(SQUAD, x, z, GOAL) --in GOAL; false if no build
 	local bx, _, bz = spGetUnitPosition(builder.id)
 	self:raidGoal(GOAL, bx, bz, cheapest, "escort", 0, "", builder.id)
 	return true
-end
-
--- the army that a raid does not fight
-
---an armed mobile blob of the enemy on the ground that comes toward the squad, in its fight or arriving
-function MilitaryTM:armyNear(SQUAD)
-	local x, z = SQUAD.centreX, SQUAD.centreZ
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
-		local armed = BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0
-		local VELOCITY = BLOB.VELOCITY
-		local toward = VELOCITY and (BLOB.POS.x - x) * VELOCITY.x + (BLOB.POS.z - z) * VELOCITY.z < 0
-		if armed and toward and (self:inFight(BLOB, x, z) or self:arriving(BLOB, x, z)) then
-			return true
-		end
-	end
-	return false
 end
 
 -- the road

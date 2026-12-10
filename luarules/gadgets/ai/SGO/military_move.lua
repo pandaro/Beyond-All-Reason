@@ -13,17 +13,15 @@ local function distance(x1, z1, x2, z2)
 	return mathSqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
 end
 
---the squad at x, z goes to the goal of its mission (its own way first, MISSION.Go); steps and escort as fight if the
---path has no turn before the goal; route as steps along a path that the blobs that shoot make dearer (a raid)
+--the squad at x, z goes to the goal of its mission (its own way first, MISSION.Go: a raid); steps and escort as fight
+--if the path has no turn before the goal
 function MilitaryMove.Go(tm, SQUAD, x, z)
 	local MISSION = SQUAD.MISSION
 	if MISSION.Go and MISSION.Go(tm, SQUAD, x, z) then
 		return
 	end
-	local mode = SQUAD.raidMode or MISSION.mode
+	local mode = MISSION.mode
 	if (mode == "steps" or mode == "escort") and MilitaryMove.travel(tm, SQUAD, x, z, mode) then
-		return
-	elseif mode == "route" and MilitaryMove.route(tm, SQUAD, x, z) then
 		return
 	end
 	local GOAL = SQUAD.GOAL
@@ -41,12 +39,10 @@ function MilitaryMove.Fight(tm, SQUAD, fromX, fromZ)
 	tm:Order(SQUAD, CMD.FIGHT, GOAL.x, GOAL.z, distance(fromX, fromZ, GOAL.x, GOAL.z))
 end
 
---along the turns of the path from x, z (of a raid: the dearer one), as steps or as an escort; false if the path has no
---turn before the goal
+--along the turns of the path from x, z, as steps or as an escort; false if the path has no turn before the goal
 function MilitaryMove.travel(tm, SQUAD, x, z, mode)
 	local GOAL, STEPS = SQUAD.GOAL, SQUAD.STEPS
-	local COSTS = SQUAD.MISSION.mode == "route" and tm:RaidCosts() or nil --a raid: the dearer path, whatever its way
-	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, COSTS, true)
+	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, nil, true)
 	if count < 2 then
 		return false
 	end
@@ -57,19 +53,6 @@ function MilitaryMove.travel(tm, SQUAD, x, z, mode)
 		SQUAD.leader = MilitaryMove.slowest(SQUAD)
 		MilitaryMove.escort(tm, SQUAD, 1)
 	end
-	return true
-end
-
---as steps along the path to the goal that RaidCosts makes dearer (military_raid.lua); false if it has no turn before
---the goal
-function MilitaryMove.route(tm, SQUAD, x, z)
-	local GOAL = SQUAD.GOAL
-	local COSTS = tm:RaidCosts()
-	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, SQUAD.STEPS, COSTS, true)
-	if count < 2 then
-		return false
-	end
-	MilitaryMove.Steps(tm, SQUAD, x, z, count)
 	return true
 end
 
@@ -169,7 +152,7 @@ function MilitaryMove.Join(tm, SQUAD, behaviour)
 		behaviour:Guard(SQUAD.leader.id)
 	elseif SQUAD.phase == "guard" then
 		behaviour:Guard(GOAL.builder)
-	elseif SQUAD.phase == "wait" then
+	elseif SQUAD.phase == "wait" or SQUAD.phase == "gather" then --a raid gathers there (military_raid.lua)
 		behaviour:Order(CMD.MOVE, SQUAD.waitX, SQUAD.waitZ, tm:unitTimeout(behaviour, x, z, SQUAD.waitX, SQUAD.waitZ))
 	else
 		local cmdID = SQUAD.MISSION.mode == "move" and CMD.MOVE or CMD.FIGHT

@@ -70,6 +70,30 @@ describe("SGO ScoutedAM", function()
 		assert.equal(0.5, scoutedam:SeenShare("bot", 100, 100))
 	end)
 
+	it("knows the part seen of the cells that a mtype reaches without crossing what it may not cross", function()
+		scoutedam.ai.mapgm = {
+			ComponentAt = function()
+				return 1
+			end,
+			ComponentsIn = function(_, _, _, OUT) -- all in the component 1
+				OUT[1], OUT[2] = 1, 10
+				return 1
+			end,
+		}
+		local grid = world.grid ---@type table
+		local WALL =
+			{ [grid:GridToIndex(2, 1)] = true, [grid:GridToIndex(2, 2)] = true, [grid:GridToIndex(2, 3)] = true }
+		local function Cross(i)
+			return not WALL[i]
+		end
+		world.visible = { [grid:GridToIndex(1, 2)] = true, [grid:GridToIndex(3, 1)] = true }
+		turnAt(40)
+		local x, _, z = grid:GridToRawPos(1, 1)
+		assert.equal(1 / 3, scoutedam:SafeSeenShare("bot", x, z, Cross)) -- the column X 1 only, one seen of three
+		WALL = {}
+		assert.equal(2 / 12, scoutedam:SafeSeenShare("bot", x, z, Cross))
+	end)
+
 	it("looks at the cells in order, each once a turn on a map smaller than a turn", function()
 		turnAt(1)
 
