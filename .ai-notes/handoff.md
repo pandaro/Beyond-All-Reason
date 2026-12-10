@@ -21,19 +21,25 @@
 
 ## Compito attuale
 
-### T71 — attacco e ritirata con la stessa minaccia, prova del movimento a squadre (Sonnet 5.5, impegno high)
+### T72 — timeout negli ordini del framework (Sonnet 5.5, impegno high)
 
-*Perché sonnet alto*: correzione piccola in un modulo, più due partite e una tabella.
+*Perché sonnet alto*: un campo in più in un formato che esiste già, lungo una strada nota (outbox → codec → relay); tanti file ma nessun disegno nuovo.
 
-Branch **`sgo1`**. Prima riga dei risultati: il modello usato. **Risultati corti.** Commit «SGO AttackTM: …». Solo `attack_tm.lua`, la sua spec e gli startscript. `MOVE_MODES` e le righe `[SGO move]` di T70 restano come sono.
+**Due branch.** Il codice va su **`shardST1`** (framework), in commit che iniziano con «Shard …»; poi `git merge shardST1` in **`sgo1`** (`shardST1` è già antenato di `sgo1`: il merge porta solo questo lavoro). I risultati in `handoff.md` su `sgo1`. Prima riga dei risultati: il modello usato. **Risultati corti.** STAI e SGO non si toccano.
 
-**Perché**: in T70 solo 4 attacchi su 57 sono arrivati. `chooseAttack` sceglie il blob con la minaccia del blob (`blobThreat`: `KNOWN.THREAT` + `GUESS.metal`), mentre `mustRetreat` guarda la minaccia di `ThreatAM` intorno alla meta (con torri e unità vicine): la squadra parte e dopo pochi frame si ritira (128 ritirate in una partita). In più, in FFA a 8 le SGO muoiono fra il minuto 8 e il 18: troppo presto per misurare.
+**Perché**: le squadre di `MilitaryTM` decideranno a eventi (`UnitIdle`) senza timer propri; la rete di sicurezza per un'unità bloccata è il **timeout dell'engine** (letto dal coordinatore in `LuaUtils.cpp`): un ordine con un timeout, **frame assoluto**, viene scartato dopo quel frame, poi arriva `UnitIdle`; solo per le unità mobili. Si passa così:
+- `Spring.GiveOrderToUnit(unitID, cmdID, params, options, timeout)` e `Spring.GiveOrderToUnitArray(units, cmdID, params, options, timeout)` (`ParseCommand`: il timeout è il valore dopo le opzioni);
+- `Spring.GiveOrderArrayToUnit`: ogni comando `{ cmdID, params, options, timeout }` (`ParseCommandTable`, campo 4).
 
-1. **Stessa minaccia sui due lati**: in `chooseAttack` il rapporto di un blob è `max(blobThreat, threatAt(GROUP, x, z del blob)) / forza`. Guarda se `chooseDefence` ha lo stesso scarto rispetto a `mustRetreat`: se sì correggilo con la stessa regola, se no scrivi perché.
-2. **Spec**: un blob debole vicino a una torre forte non viene scelto; un blob debole isolato sì.
-3. **Prova** (velocità massima, 30 minuti), formato deciso dall'utente per questa prova: **3 SGO alleate contro 3 BARb easy su DSD**, una SGO per fazione (Armada, Cortex, Legion). Le SGO su **tre partenze vicine**, i BARb sulle **tre di fronte** (scegline gli indici guardando le partenze della mappa); due partenze vuote. Startscript nuovi `p_dsd_3sgo_3barb_a.txt` e `_b.txt`: nel secondo i due lati si scambiano. Righe `[SGO move]` accese (`STATS`), spente nel commit.
-4. **Tabella** per modo e partita, come in T70: attacchi, arrivati (80%), frame per 1000 elmo, dispersione, perdite in viaggio, capo morto per primo (escort), distanza capo–scorta, **ritirate**, kill e perdite in unità al minuto 30 (o alla morte), minuto della morte della SGO se muore. Una riga sull'esito della partita.
-5. Controlli soliti: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
+1. **API**: `game:GiveOrder(id, cmd, params, options, method, timeout)`; `timeout` facoltativo, frame assoluto come nell'engine; con i metodi ad array (`2-1`, `2-2`) un numero o un array, come `options`. Senza timeout tutto come oggi (STAI non cambia).
+2. **Formato, versione 3** (`ordercodec.lua`): un **timeout U32** in ogni record (0 = nessuno), dopo `n` e prima dei parametri, sia negli ordini sia nei gruppi. Aggiorna il commento del formato in cima.
+3. **Relay**: rifiuta il record con un timeout diverso da 0 e non maggiore del frame di emissione (la regola di rifiuto come le altre); passa il timeout alle tre chiamate dell'engine.
+4. **`shard_null`**: la stessa firma.
+5. **Test**:
+   - spec di `ordercodec` (andata e ritorno con e senza timeout, ordini e gruppi), del relay se esiste, di `game:GiveOrder` con i metodi ad array;
+   - **prova nell'engine** con `run_engine_tests.sh` (o un gadget di controllo in `.ai-notes/tools/`, come per i compiti del framework): un'unità riceve un MOVE lontano con timeout a frame + 60 e diventa idle entro una manciata di frame da lì; senza timeout no.
+6. **Guida del framework** (`luarules/gadgets/ai/README.md` o la bozza in `.ai-notes/drafts/README.md`, dove sta oggi la descrizione di `GiveOrder` e del formato): il parametro e la versione 3.
+7. Controlli soliti su `shardST1` e di nuovo su `sgo1` dopo il merge: `lx test` nei due ordini, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`. Push di tutti e due i branch.
 
 ## Risultati
 

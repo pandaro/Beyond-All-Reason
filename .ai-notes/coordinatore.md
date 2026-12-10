@@ -61,7 +61,7 @@ Lavagna: https://claude.ai/artifact/5FQGmB3VeNRpwkTYzrgDZx. Fatti fino a T64: i 
 4. **Taratura**: zone per parametri con il profilo delle mappe; comandante su DSD; canale 2 di debug; `DrawDisplay`; algoritmo stimolo → risposta per le flag.
 5. Chiusura e **PR verso BAR** (~8 gennaio 2027).
 
-**Prossimo**: T71 (stessa minaccia per attacco e ritirata, prova del movimento ripetuta a squadre: 3 SGO contro 3 BARb easy su DSD; T70 non conclusivo, 4 arrivi su 57); aperti delle zone dopo T69 (Isthmus asimmetrico, Asteroid Mines senza mex), quando l'utente ha guardato i disegni.
+**Prossimo**: T72 (timeout negli ordini, framework su `shardST1`, poi merge in `sgo1`), poi T73 (`MilitaryTM` con squadre, missioni attack e defense; i tre modi di movimento restano parametri da confrontare lì); aperti delle zone dopo T69 (Isthmus asimmetrico, Asteroid Mines senza mex), quando l'utente ha guardato i disegni.
 
 **Rimandata**: la «misura contro Barb» come compito a sé, quando lo dice l'utente.
 
