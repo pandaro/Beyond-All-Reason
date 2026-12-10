@@ -1680,7 +1680,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			"takes a builder of the enemy in sight only within RAID_BUILDER_SECONDS: farther, it will be gone",
 			function()
 				world.DEFS[world.ids.armpw].speed = 40 -- 20 seconds: 800 elmos
-			SgoTeam.place(world, 900, "armck", 1, 100 + 40 * 21, 100, SgoTeam.ENEMY_TEAM)
+				SgoTeam.place(world, 900, "armck", 1, 100 + 40 * 21, 100, SgoTeam.ENEMY_TEAM)
 				world.enemies[1] = { id = 900, UNIT = world.DEFS[world.ids.armck], set = "los" }
 				world.enemyUnits[900] = world.enemies[1]
 				local SQUAD = squadOf(army(3)[1])
