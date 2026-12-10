@@ -100,3 +100,21 @@ Righe a eventi, accese per la domanda del momento e spente nel commit: colpi pre
 ## 9. Taratura complessiva
 
 In `.ai-notes/taratura.md` (da fare dopo le integrazioni; la convenzione `--@tune` vale da subito, approvata dall'utente il 10 dicembre 2026: «mi fido della convenzione»).
+
+## 10. Scala della difesa: proposta per la discussione (coordinatore, 10 dicembre 2026, durante T75)
+
+Cosa c'è dopo T73b/T74: guarnigioni sulle **ancore** (centro della base + punti tenuti di `StaticTM`), FIGHT a evento su un nemico in vista entro `ANCHOR_RADIUS` (700), ritorno all'ancora; difesa di un punto sopra `DEFEND_THREAT` 150 (fisso); squadre in formazione **al rally**; intrusi rilevati solo per la scatola nera (`EnemyAM`, giro ogni 30 frame).
+
+Proposta (file nuovo, nome a scelta dell'utente, per esempio `military_pickets.lua`, accanto a `military_defense.lua`):
+- **Gradino 0, picchetti**: le squadre **si formano sul picchetto** invece che al rally (le unità nuove vanno al picchetto più scoperto); picchetti = ingressi (`StaticAM:Entries`) sul bordo delle zone nostre + punti a raggiera intorno alla base, quanti la zona e gli ingressi chiedono, più fitti verso il nemico (`StrategyAM`, lane), preferiti sotto le nostre torri (`CoverAM`). Quando una squadra raggiunge il `need` della sua missione parte, e il picchetto si riempie con le unità dopo. Un ordine solo quando ci si mette.
+- **Gradino 1, interposizione** (regola dell'utente): un blob (anche solo radar) vicino alla nostra roba → la squadra di picchetto più vicina si mette fra il blob e la roba più vicina a lui, a gittata + margine dalla roba; ricalcolo quando `BlobsAM` cambia (numero di versione); se prende danni decide l'ingaggio (T75). Anche se è più debole: blocca, ritarda e vede.
+- **Gradino 2, caccia**: intruso (l'evento di `EnemyAM`, oggi solo scatola nera, diventa vero) o costruttore colpito (`BuildersB:OwnerDamaged` → `MilitaryTM`) → 1–2 unità armate libere più vicine **dai picchetti** (non dalle squadre in viaggio), che colpiscono lo strato dell'intruso e lo raggiungono (velocità), ATTACK/FIGHT con timeout corto, poi di nuovo al picchetto. Gli scout nemici si cacciano (si nega l'informazione). Niente aerei (antiaerea fissa e airpatrol).
+- **Gradini 3 e 4**: ingaggio (T75) e difesa urgente (c'è).
+- **Soglia della difesa** relativa: `max(minaccia del più piccolo nemico armato visto, DEFEND_SHARE × metallo del nostro esercito)` al posto di 150.
+- Priorità con poche unità: caccia > interposizione > picchetto.
+
+Domande per l'utente:
+1. Picchetti = squadre in formazione (si formano lì) o unità di guardia fisse a parte?
+2. Picchetti anche nelle zone d'espansione lontane, o solo intorno alla base e agli ingressi?
+3. Il **comandante** caccia gli scout vicini alla base (in BAR lo si fa spesso col d-gun) o resta fuori (regola: comandante a parte)?
+4. Nome del file.
