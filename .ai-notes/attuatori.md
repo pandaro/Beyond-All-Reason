@@ -124,3 +124,7 @@ Domande per l'utente (prima versione, superata dalle risposte sopra):
 2. Picchetti anche nelle zone d'espansione lontane, o solo intorno alla base e agli ingressi?
 3. Il **comandante** caccia gli scout vicini alla base (in BAR lo si fa spesso col d-gun) o resta fuori (regola: comandante a parte)?
 4. Nome del file.
+
+## 11. Problemi aperti visti dall'utente
+
+- **Unità ferme in base che stentano a intervenire** (utente, 10 dicembre 2026: «un errore che vedo ancora è che le unità ferme in base stentano ad intervenire, ma ce ne occupiamo dopo»): dopo il raid. Collegato a guarnigioni, caccia e interposizione (T77) e alla soglia della difesa.
