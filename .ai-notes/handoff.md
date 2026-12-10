@@ -206,6 +206,26 @@ Tabella T73b (somma degli 8 SGO, ultima riga `military`):
 - Lettura: la LLT della base dopo il lab e le torri dei gruppi (59 e 43 torri contro 29 e 25) dimezzano le perdite dell'economia entro il minuto 10 (mex 46 → 26, energia 153 → 58) e portano il reddito sopra quello dei nemici (al 20: 21,8 e 25,9 contro 14,1 e 10,0); b non è più persa.
 - Il combattimento non cambia: ucciso / perso al 30 resta circa 1 : 3 (0,36 e 0,33 contro 0,32 e 0,23), le risposte agli intrusi sono simili; una partita per lato e partite non deterministiche (seme dal GameID): differenze piccole sono rumore.
 
+**Parte 7** — `da3c35b7b9` («SGO: cleanup: ZonesGM stats off, TacticTM:Keeps removed») e `192c8cf33b` («SGO: @tune ranges»).
+- `zones_gm.lua` `STATS` → false (lo spec delle ancore leggeva la riga: ora legge `zonesgm.reach`). `TacticTM:Keeps` tolta; `COMMIT` resta (lo usa `Pick`); spec: tolti gli assert su `Keeps`, restano quelli su `Pick`.
+- Funzioni mai chiamate (non tolte):
+
+| funzioni | perché esistono |
+|---|---|
+| `GridGM`: `Flood`, `GetCell`, `GridToRawPos`, `PosToCell`, `PosToGrid`, `RawPosToCell`, `RingCells`, `isInMap` | API generale della griglia, ereditata da STAI |
+| `MapGM`: `ComponentsIn`, `FinePasses`, `FineSlope`, `LinkedBy`, `PointIn` | API della griglia fine e delle componenti, per i percorsi (rinviati) |
+| `BuildGM`: `Fits`, `Height`, `Snap` | la regola di costruzione dell'engine per un punto, per i piazzamenti fuori dalle celle |
+| `EcoAM:MetalZones` | i gruppi di spot di un team con stato e minaccia, per chi espande |
+| `EconomyTM:History` | la storia delle letture dell'economia, per chi la vuole leggere |
+| `players.lua: Events` | lettura del bus degli eventi dei giocatori (lo usano solo gli spec) |
+| `tactic_zones: Phase` | la fase dell'espansione (1 spot liberi nelle nostre zone, 2 NEXT) |
+| `ZonesGM:Coasts` | le coste fra zone di terra e di mare, per le zone di mare |
+| `behaviourfactory: AddBehaviours` | **è chiamata**: dal framework (`shard_runtime/unithandler.lua:49`), non da SGO |
+
+- `--@tune`: **178 costanti segnate** (base metà–doppio, interi arrotondati, quote dentro 0–1); **saltate 49**: engine 21 (frame, byte, `MAX_VERSION`/`FAR` 2^24, quadrati e mappe dell'engine), gioco 2 (`MIN_DAMAGE`, `DEEP` di `movedefs`), enumerazioni/indici/codici/costanti di calcolo 12 (`PRIORITY`, `VULNERABILITY`, `KEY_STEP`, `EDGE`, `MIN_THREAT`…), debug/statistiche/scatola nera 14 (`STATS_FRAMES`, `BB_*`, `MAX_SHAPES`, `OLD` di `ScoutedAM` che è solo del disegno, `MAX_EVENTS`); più 4 assegnazioni multiple di enumerazioni e le liste di dati, non contate. `BIG_TIER` e `BIG_HELD`: il `---@type` passa alla riga sopra.
+- Intervalli non standard (13): `SPLIT` 1–3, `CHOKE_SIDE` 1–2,2, `ECO_CLUSTER_GROWTH` 1,1–3 (sotto 1 il significato si rovescia); `RETREAT_HEALTH` 0,25–0,75 e `REPAIRED_HEALTH` 0,6–1 (uno sotto l'altro); `ROLE_SHARE` e `DRASTIC` 50–100 (punti di una bandiera, 100 al più); `SPOT_LINK` 363–1024 (non sotto la diagonale di una cella, dal suo commento); `BUILDERS_MAX` 4–10, `AA_PER_ATTACK` 1–2, `TOWER_SPOTS` 2–3, `FUSIONS_BEFORE_AFUS` 2–4 (dall'utente); `Toolbox.THREAT_EDGE` 0,5–1 (un peso).
+- Controlli: `lx test` 4247 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok (tutti i file di SGO); EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; partita DWorld a di 3 minuti senza errori.
+
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore e chiuso (partita b e `--shuffle` aggiunti il 10 dicembre; scelte (1)–(7) accettate per ora; limite di 4 AI per tipo → T74, parte 0)
 
 Modello: **Opus 5.5**. Chiuso in anticipo per i token; partita b e `--shuffle` aggiunti dopo.
