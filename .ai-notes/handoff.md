@@ -66,6 +66,16 @@ Modello: **Opus 5.5**.
 - Spec: 6 nuovi (ingresso e zona nemica sopra una cella più vecchia; fattore delle partenze; percorso in coda; pericolo e cambio subito; aggressione a un costruttore indifeso e ripresa; niente aggressione con un blob armato vicino), `Sighted` in `enemy_am_spec`. Controlli: `lx test` 4321 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 - ATG a 10 minuti con `BLACKBOX` (terza prova, `T79p0c_*`): nessun errore Lua, `MilitaryTM` 0,143 ms (max 17); viaggi: arrivati 8, pericolo 147 (mediana 496 frame di viaggio), colpito 62, aggressione 11, morti 56; scout morti 59.
 
+**Parte 1** — `53060a225b` («SGO MilitaryTM: the scouts wanted fall with what we know, then bigger units»).
+- **Curva**: voluti = `SCOUTS_BASE` 3 + `SCOUTS_PUSH` 4 × spinta; spinta = 1 − noto; noto = (min(1, area / `AREA_ENOUGH` 0,8) + min(1, avvistati / `SIGHT_ENOUGH` 0,9)) / 2. Area = quota delle celle che i nostri scout raggiungono dalla base (componente di `MapGM` del loro `mtype`, `bot` senza scout, tutte per l'aria) mai viste (`ScoutedAM:SeenShare`, tenuta 300 frame): la vista di tutta l'alleanza conta, raider compresi. Avvistati = comandanti e lab visti / (2 × squadre nemiche vive) (`EnemyAM:Sighted`). 7 all'inizio, 3 (il livello di prima) con tutto noto.
+- `batch:scout`: considerazione `scoutRatio` (scout / voluti, inversa da 0 a 1) al posto di `scouts` inversa 0–3; con 3 voluti è la stessa curva. Apertura: `{ type = "scout", size = 2 }` dopo il primo costruttore (lab senza scout: il più economico dell'esercito).
+- La spinta allarga anche il raggio d'aggressione (×(1 + spinta)). Quota dei raider **non toccata**.
+- **Roba più grossa**: `CompositionTM`, considerazione dell'esercito `heavy` = 1 − `HEAVY` 0,5 × noto × (1 − metallo / metallo del candidato più caro), curva lineare 0–1; 1 per i raider e con noto 0. Con tutto noto un'unità che costa metà della più cara vale 0,75.
+- Riga `know` ogni 900 frame (area, avvistati, noto, voluti, scout, pericoli, esiti).
+- Spec: 3 nuovi (curva di `ScoutWant`, `SeenShare`, `heavy`), 3 adattati (riga composition, coda d'apertura, stub). Controlli: `lx test` 4323 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+- ATG a 10 minuti (`T79p1_*`): nessun errore; voluti 7 → 5,8 al minuto 2,5 → 4 dal minuto 6 (area 0,80, avvistati 0,44: i lab in fondo alle basi non si vedono, la spinta resta 0,26); scout vivi in tutto 4–9 (8 squadre), 89 morti; viaggi arrivati 59, pericolo 196, colpito 78, aggressioni 27 (uccisi 2).
+
+
 ### T78 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: C1 funziona, fuori ingaggio da 80% a 58–67%, feriti da 40% a 3–11%; cacce riuscite 17–27; raid primo abbozzo: arrivi 1%, `steps` il modo migliore; da rivedere bersaglio e uscita per un esercito)
 
 Modello: **Opus 5.5**.
