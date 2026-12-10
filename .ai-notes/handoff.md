@@ -55,6 +55,16 @@
 
 ## Risultati
 
+### T81 (agente locale, 10 dicembre 2026)
+
+Modello: **Opus 5.5**.
+
+**Parte R** — `4040fe3cc6` («SGO MilitaryTM: a raid leaves on the way only for an enemy that catches it; …»).
+- Diagnosi sugli infolog di T80 (morti in ritirata, metallo, per come è finita l'ultima missione della squadra): le morti «verso il rally» erano per lo più **ritorni a casa senza scontro** (`goBack` dopo una missione finita, una squadra che si forma lontano, uno split: EH 6,1 k, ATG 4,6 k), **raid usciti** mandati al rally (EH 2,9 k, ATG 0,7 k) e **ritirate vere senza un posto sicuro** (ATG 5,1 k, EH 0,3 k).
+- (a) Per strada il raid guarda solo un blob mobile armato che **viene verso** la squadra (velocità verso di lei) ed entra in `ENGAGE_RADIUS` (+ raggio) **prima che la squadra arrivi** al bersaglio (linea dritta alla velocità dei raider, la squadra come ferma; `raidCaught`); allora la stima con gli arrivi sotto `RAID_ENTER` → via. Un esercito vicino e fermo, o che arriva dopo, non fa uscire. Al bersaglio invariato (in tempo).
+- (b) `RetreatPoint`: il più vicino sicuro fra torre, ancora coperta, squadra **e il primo punto sicuro della strada verso il rally**, ora un punto ogni `ROUTE_STEP` 400 (`RoutePoints`, prima solo le svolte e solo se nient'altro); il rally solo se nessuno. Il raid uscito senza un nuovo bersaglio va lì (lungo la strada cara), non più al rally. Il ritorno a casa senza scontro (`goBack`) ha il tipo `home` nella riga `fallen` (`back=home`), per non confonderlo con le ritirate.
+- Spec: 2 nuovi (per strada solo per chi raggiunge; punto della strada più vicino di una torre), 2 adattati. `lx test` 4334 ok, 0 falliti, 1 pending (normale, `SPEC_ORDER=reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T80 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: scout dimezzati; raid che escono per strada, ritirata verso il rally lontano → parte R di T81)
 
 Modello: **Opus 5.5**.
