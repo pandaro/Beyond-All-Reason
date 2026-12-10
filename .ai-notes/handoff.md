@@ -98,6 +98,12 @@ Modello: **Opus 5.5**.
 - `CompositionTM`: un lab d'aria faceva **solo caccia** (T63c), quindi la missione bomb non aveva bombardieri. Ora fa i suoi bombardieri mentre sono sotto `BOMB_SHARE` 0,35 × AirGo del metallo dei nostri aerei, con un edificio nemico da bombardare (`Booms`) e almeno un aereo già fatto; altrimenti caccia. A stop pieno, solo caccia (difendono sopra di noi, lontano dall'antiaerea). Gunship: nessun cambio (non prodotti dai lab d'aria, come prima).
 - Spec: 3 nuovi (curva con memoria e morte, riga; quota e lab del ruolo; bombardieri o caccia). `lx test` 4345 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 2b, scout aerei** — `057ec8bd00` («SGO scouts of the air: …»; con la riga `airstop` ora solo con la scatola nera).
+- Tipo dello scout (`LabsTM.ScoutKind`): terra; aereo; **aereo radar** con radar ≥ `RADAR_PLANE` 2000 elmo. Per fazione (dai dati): livello 1 armpeep (radar 1140), corfink (1120); Legion nessuno scout aereo di livello 1 (il lab d'aria fa scout del suo esercito); livello 2, radar armawac (2500, sonar 1200), corawac (2400), legwhisper (2400); idrovolanti armsehak (2250) e corhunt (2200), radar anche loro.
+- Livello 1: missione scout com'era (gli aerei vanno già dritti fuori dalla minaccia). Voluti: `scoutRatio` ora è per il lab che chiede, del tipo che fa: terra / voluti di `ScoutWant`; aerei / (`AIR_SCOUT_SHARE` 0,5 × voluti); radar / `RADAR_PLANES` 1 (pochi). Conti per tipo vivi, nel lab e ordinati (`LabsTM:Scouts`).
+- Livello 2: l'aereo radar non cerca celle: sta sopra il punto di fronte di `TacticTM`, o sul primo punto della linea verso la base (un passo ogni `RADAR_BACK` 400) fuori dall'antiaerea nemica (`ThreatAM`); la base senza fronte. Riguarda ogni `RADAR_LOOK_FRAMES` 300, subito se in pericolo o colpito; riga `radar` a ogni spostamento.
+- Spec: 2 nuovi (rapporto per tipo; aereo radar indietro dall'antiaerea, poi al fronte). `lx test` 4347 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T80 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: scout dimezzati; raid che escono per strada, ritirata verso il rally lontano → parte R di T81)
 
 Modello: **Opus 5.5**.
