@@ -102,6 +102,12 @@ Ordine delle parti: 4 e 5 prima della 6 (perché: le partite misurano feriti mor
 - Spec: 2 nuovi (resta senza nano e parte con la ritirata; morto in strada con riga e perdita del viaggio), 5 aggiornati (una nano vicina).
 - Controlli: `lx test` 4277 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 5** — `690857725d` («SGO MilitaryTM: the line engage of the black box, and the estimate against the outcome»).
+- Riga **`engage`** a ogni fine d'ingaggio: squad, mtype, mission, start, end, ours/enemy (forze dps × hp, in migliaia), estimate (all'inizio) e least (la più bassa), courage, units/left, lost/killed (metallo morto entro `ENGAGE_RADIUS` dal centro della squadra durante l'ingaggio, da `MilitaryTM:UnitDead`, solo con `BLACKBOX`), how. Stima enorme scritta 99. Una fusione chiude l'ingaggio della squadra assorbita («over»).
+- `blackbox.py`: sezione **«Stima contro esito»** per partita e, con più infolog, sommata («Tutte le partite»): fasce della stima d'ingresso (< 0,8, 0,8–1,2, 1,2–2, 2–5, 5–99, ≥ 99) → vinti (over o quiet), ritirata, morti, altro, metallo ucciso/perso; unità per viaggio (mediana) nella tabella delle missioni; `wounded_dead`, `orders`, `engagements` e il massimo di `orders_turn_most` nei contatori.
+- Spec: 1 nuovo (riga engage con perdita, uccisione vicina e una lontana non contata).
+- Controlli: `lx test` 4278 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
