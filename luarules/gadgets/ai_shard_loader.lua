@@ -64,9 +64,6 @@ if gadgetHandler:IsSyncedCode() then
 	function gadget:Initialize()
 		-- before the game starts players may still be connecting: keep the hosts chosen in the lobby
 		Hosts.Register(nil, spGetGameFrame() > 0)
-		-- UnitMoveFailed: the engine sends it only to synced code, only for unit defs watched with
-		-- Script.SetWatchUnit, and luarules/gadgets.lua keeps it among the commented optional call-ins.
-		-- Until both change the AIs do not receive it (the old loader did not forward it either).
 	end
 
 	function gadget:GameStart()

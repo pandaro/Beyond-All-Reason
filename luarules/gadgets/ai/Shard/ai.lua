@@ -10,6 +10,12 @@ function ShardBasic:internalName()
 	return "shard"
 end
 
+-- the task queues draw from math.random: the seed the loader derives from the game makes a game replay the same
+function ShardBasic:Init()
+	math.randomseed(self.randomseed or 1)
+	ShardAI.Init(self)
+end
+
 -- The modules named here run in turns, one module of one AI a frame, as the loader's scheduler hands them out;
 -- the others (UnitHandler, which runs the behaviours, and Sleep, which counts frames) get Update every frame.
 ShardBasic.MScheduler = { "AttackHandler", "PlacementHandler" }

@@ -13,23 +13,6 @@ local math_random = math.random
 local math_sqrt = math.sqrt
 local math_pi = math.pi
 local Spring_GetGroundHeight = Spring.GetGroundHeight
--- function map:FindClosestBuildSite(unittype,builderpos, searchradius, minimumdistance)
--- function map:CanBuildHere(unittype,position)
--- function map:GetMapFeatures()
--- function map:GetMapFeaturesAt(position,radius)
--- function map:SpotCount()
--- function map:GetSpot(idx)
--- function map:GetMetalSpots()
--- function map:MapDimensions()
--- function map:MapName()
--- function map:AverageWind()
--- function map:MinimumWindSpeed()
--- function map:MaximumWindSpeed()
--- function map:TidalStrength()
--- function map:MaximumHeight()
--- function map:MinimumHeight()
-
--- ###################
 
 function map:FindClosestBuildSite(unittype, builderpos, searchradius, minimumdistance, validFunction) -- returns Position
 	-- validFunction takes a position and returns a position or nil if the position is not valid
@@ -47,10 +30,6 @@ function map:FindClosestBuildSite(unittype, builderpos, searchradius, minimumdis
 		local angleInc = radius * twicePi * angleIncMult
 		local initAngle = math_random() * twicePi
 		for angle = initAngle, initAngle + twicePi, angleInc do
-			local realAngle = angle + 0 --[[@as number]]
-			if realAngle > twicePi then
-				realAngle = realAngle - twicePi
-			end
 			local dx, dz = radius * math_cos(angle), radius * math_sin(angle)
 			local x, z = bx + dx, bz + dz
 			if x < 0 then
@@ -85,7 +64,6 @@ end
 function map:CanBuildHere(unittype, position) -- returns boolean
 	local newX, newY, newZ = Spring.Pos2BuildPos(unittype:ID(), position.x, position.y, position.z)
 	local blocked = Spring.TestBuildOrder(unittype:ID(), newX, newY, newZ, 1) == 0
-	-- Spring.Echo(unittype:Name(), newX, newY, newZ, blocked)
 	return not blocked, { x = newX, y = newY, z = newZ }
 end
 
@@ -97,25 +75,20 @@ function map:RequestPath(moveClass, POS1, POS2, radius) -- returns a path
 
 	radius = radius or 8
 	if not moveClass then
-		--Spring.Echo('RequestPath receive a nil moveClass',moveClass)
 		return
 	end
 	if not POS1 or not POS2 then
-		--Spring.Echo('RequestPath receive a nil POS1',POS1,POS2)
 		return
 	end
 	local metapath = Spring.RequestPath(moveClass, POS1.x, POS1.y, POS1.z, POS2.x, POS2.y, POS2.z, radius)
 	if not metapath then
-		--Spring.Echo(unitName,'no path found',POS1.x,POS1.z,POS2.x,POS2.z)
 		return
 	end
 	local waypoints, pathStartIdx = metapath:GetPathWayPoints()
 	if not waypoints then
-		--Spring.Echo(unitName,'no waypoints found',POS1.x,POS1.z,POS2.x,POS2.z)
 		return
 	end
 	if #waypoints == 0 then
-		--Spring.Echo(unitName,'path have 0 lenght',POS1.x,POS1.z,POS2.x,POS2.z)
 		return
 	end
 	return waypoints, pathStartIdx
@@ -146,55 +119,10 @@ function map:TestPath(moveID, start_x, start_y, start_z, end_x, end_y, end_z, ra
 		local y = end_y - nextPositionY
 		local z = end_z - nextPositionZ
 		local dist = math_sqrt((x * x) + (y * y) + (z * z))
-		--Spring.MarkerAddPoint(nextPositionX, nextPositionY, nextPositionZ,'$: '..uname)
-		--Spring.Echo(dist,'next to target position:',start_x, start_y, start_z, end_x, end_y, end_z,nextPositionX,nextPositionY,nextPositionZ)
 		if dist <= radius * 1.1 then
 			return dist, nextPositionX, nextPositionY, nextPositionZ
 		end
 	end
-	--[[local tx = end_x - start_x
-	local tz = end_z - start_z
-	local tDist = math.sqrt( (tx*tx) + (tz*tz) )
-	tDist = tDist - 64
-	local reversPathObject = self:GetPathObject(moveID,  end_x, end_y, end_z,start_x, start_y, start_z,tDist)
-	local nextPositionX,nextPositionY,nextPositionZ = self:NextPath(reversPathObject,start_x, start_y, start_z)
-	if nextPositionX and nextPositionY and nextPositionZ then
-		nextPositionY = self:GetGroundHeight(nextPositionX,nextPositionZ)
-		local x = end_x - nextPositionX
-		local y = end_y - nextPositionY
-		local z = end_z - nextPositionZ
-		
-		local dist = math.sqrt( (x*x) + (y*y)+ (z*z) )
-		Spring.MarkerAddPoint(nextPositionX, nextPositionY, nextPositionZ,'revers: '..uname)
-		Spring.Echo(dist,'revers to target position:',start_x, start_y, start_z, end_x, end_y, end_z,nextPositionX,nextPositionY,nextPositionZ)
-		if dist <= radius * 1.1 then
-			return dist,nextPositionX,nextPositionY,nextPositionZ
-		end
-	end
-	local wp = self:GetPathWaypoints(reversPathObject)
-
-	Spring.Echo('revpathway:',wp)]]
-
-	--[[local blocking = Spring.GetUnitsInCylinder(end_x, end_z, 10)
-	if blocking then
-		print('blocking units:',#blocking)
-		for i=1, 4 do
-			nextPositionX,nextPositionY,nextPositionZ = self:NextPath(pathObject,end_x+math.random(-10,10), end_y, end_z+math.random(-10,10),radius)
-			if not nextPositionX then return end
-			if nextPositionX and nextPositionY and nextPositionZ then
-				nextPositionY = self:GetGroundHeight(nextPositionX,nextPositionZ)
-				local x = end_x - nextPositionX
-				local y = end_y - nextPositionY
-				local z = end_z - nextPositionZ
-				local dist = math.sqrt( (x*x) + (y*y)+ (z*z) )
-				Spring.MarkerAddPoint(nextPositionX, nextPositionY, nextPositionZ,'random: '..uname)
-				Spring.Echo(dist,'next to target position:',start_x, start_y, start_z, end_x, end_y, end_z,nextPositionX,nextPositionY,nextPositionZ)
-				if dist <= radius * 1.1 then
-					return dist,nextPositionX,nextPositionY,nextPositionZ
-				end
-			end
-		end
-	end]]
 	local wp = self:GetPathWaypoints(pathObject)
 	wp = wp[#wp]
 	wp[2] = Spring.GetGroundHeight(wp[1], wp[3])
@@ -202,8 +130,6 @@ function map:TestPath(moveID, start_x, start_y, start_z, end_x, end_y, end_z, ra
 	local y = end_y - wp[2]
 	local z = end_z - wp[3]
 	local dist = math_sqrt((x * x) + (y * y) + (z * z))
-	--Spring.MarkerAddPoint(wp[1],wp[2],wp[3],'& '..uname)
-	--Spring.Echo(dist,'last in complete path:',start_x, start_y, start_z, end_x, end_y, end_z,wp[1],wp[2],wp[3])
 	return dist, wp[1], wp[2], wp[3]
 end
 
@@ -351,12 +277,12 @@ function map:MaximumWindSpeed() -- returns maximum wind speed
 end
 
 function map:MaximumHeight() -- returns maximum map height
-	local minHeight, maxHeight = Spring.GetGroundExtremes()
+	local _, maxHeight = Spring.GetGroundExtremes()
 	return maxHeight
 end
 
 function map:MinimumHeight() -- returns minimum map height
-	local minHeight, maxHeight = Spring.GetGroundExtremes()
+	local minHeight = Spring.GetGroundExtremes()
 	return minHeight
 end
 
@@ -394,7 +320,6 @@ function map:DrawRectangle(pos1, pos2, color, label, filled, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawAddRectangle', pos1.x, pos1.z, pos2.x, pos2.z, color[1], color[2], color[3], color[4], label, filled, self.ai.game:GetTeamID(), channel)
 end
 
 function map:EraseRectangle(pos1, pos2, color, label, filled, channel)
@@ -413,7 +338,6 @@ function map:EraseRectangle(pos1, pos2, color, label, filled, channel)
 			channel
 		)
 	end
-	--return SendToUnsynced('ShardDrawEraseRectangle', pos1.x, pos1.z, pos2.x, pos2.z, color[1], color[2], color[3], color[4], label, filled, self.ai.game:GetTeamID(), channel)
 end
 
 function map:DrawCircle(pos, radius, color, label, filled, channel)
@@ -431,7 +355,6 @@ function map:DrawCircle(pos, radius, color, label, filled, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawAddCircle', pos.x, pos.z, radius, color[1], color[2], color[3], color[4], label, filled, self.ai.game:GetTeamID(), channel)
 end
 
 function map:EraseCircle(pos, radius, color, label, filled, channel)
@@ -449,7 +372,6 @@ function map:EraseCircle(pos, radius, color, label, filled, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawEraseCircle', pos.x, pos.z, radius, color[1], color[2], color[3], color[4], label, filled, self.ai.game:GetTeamID(), channel)
 end
 
 function map:DrawLine(pos1, pos2, color, label, arrow, channel)
@@ -468,7 +390,6 @@ function map:DrawLine(pos1, pos2, color, label, arrow, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawAddLine', pos1.x, pos1.z, pos2.x, pos2.z, color[1], color[2], color[3], color[4], label, arrow, self.ai.game:GetTeamID(), channel)
 end
 
 function map:EraseLine(pos1, pos2, color, label, arrow, channel)
@@ -487,7 +408,6 @@ function map:EraseLine(pos1, pos2, color, label, arrow, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawEraseLine', pos1.x, pos1.z, pos2.x, pos2.z, color[1], color[2], color[3], color[4], label, arrow, self.ai.game:GetTeamID(), channel)
 end
 
 function map:DrawPoint(pos, color, label, channel)
@@ -503,7 +423,6 @@ function map:DrawPoint(pos, color, label, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawAddPoint', pos.x, pos.z, color[1], color[2], color[3], color[4], label, self.ai.game:GetTeamID(), channel)
 end
 
 function map:ErasePoint(pos, color, label, channel)
@@ -519,7 +438,6 @@ function map:ErasePoint(pos, color, label, channel)
 			channel
 		)
 	end
-	--SendToUnsynced('ShardDrawErasePoint', pos.x, pos.z, color[1], color[2], color[3], color[4], label, self.ai.game:GetTeamID(), channel)
 end
 
 function map:EraseAll(channel)
@@ -527,25 +445,20 @@ function map:EraseAll(channel)
 	if Script.LuaUI("ShardDrawClearShapes") then
 		Script.LuaUI.ShardDrawClearShapes(drawTeam(self.ai), channel)
 	end
-	--Script.LuaUI.ShardDrawClearShapes(self.ai.game:GetTeamID(), channel)
-	--SendToUnsynced('ShardDrawClearShapes', self.ai.game:GetTeamID(), channel)
 end
 
 function map:DisplayDrawings(onOff)
 	if Script.LuaUI("ShardDrawDisplay") then
 		Script.LuaUI.ShardDrawDisplay(onOff)
 	end
-	--SendToUnsynced('ShardDrawDisplay', onOff)
 end
 
 function map:SaveTable(tableinput, tablename, filename)
 	if Script.LuaUI("ShardSaveTable") then
 		Script.LuaUI.ShardSaveTable(tableinput, tablename, filename)
 	end
-	--SendToUnsynced('ShardSaveTable',tableinput, tablename, filename)
 end
 
 -- END DRAWING FUNCTIONS
 
--- game.map = map
 return map

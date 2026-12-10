@@ -30,7 +30,7 @@ function AttackerBehaviour:OwnerIdle()
 end
 
 function AttackerBehaviour:AttackCell(cell)
-	p = api.Position()
+	p = self.ai.api.Position()
 	p.x = cell.posx
 	p.z = cell.posz
 	p.y = 0

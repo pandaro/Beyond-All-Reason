@@ -348,8 +348,8 @@ describe("ShardAI targeted events", function()
 
 		assert.same({ "dead1 UnitDead", "dead2 UnitDead" }, calls)
 		assert.same({ "dead1", "dead2" }, names(ai.handlers.UnitDead))
-		assert.same({}, ai.handlers.UnitMoveFailed)
-		assert.is_false(ai:WantsEvent("UnitMoveFailed"))
+		assert.same({}, ai.handlers.UnitDamaged)
+		assert.is_false(ai:WantsEvent("UnitDamaged"))
 		assert.is_true(ai:WantsEvent("UnitIdle"))
 	end)
 

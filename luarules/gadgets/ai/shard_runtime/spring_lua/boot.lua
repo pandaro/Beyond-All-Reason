@@ -87,9 +87,6 @@ function shard_include(file)
 	return
 end
 
-os = shard_include("spring_lua/fakeos")
-api = shard_include("spring_lua/fakeapi")
-
 local runtime_includes = {
 	"spring_lua/shard",
 	"class",
@@ -105,6 +102,6 @@ local runtime_includes = {
 	"spring_lua/outbox",
 }
 
-for key, include in ipairs(runtime_includes) do
-	local result = shard_include(include)
+for _, include in ipairs(runtime_includes) do
+	shard_include(include)
 end

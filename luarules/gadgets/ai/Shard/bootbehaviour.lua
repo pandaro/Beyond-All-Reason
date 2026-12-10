@@ -8,9 +8,6 @@
 
 BootBehaviour = class(Behaviour)
 
-local CMD_MOVE_STATE = 50
-local MOVESTATE_HOLDPOS = 0
-
 function BootBehaviour:Init()
 	self.waiting = true
 	local u = self.unit:Internal()
@@ -71,8 +68,6 @@ end
 function BootBehaviour:SetMoveState()
 	local thisUnit = self.unit
 	if thisUnit then
-		local floats = api.vectorFloat()
-		floats:push_back(MOVESTATE_HOLDPOS)
-		thisUnit:Internal():ExecuteCustomCommand(CMD_MOVE_STATE, floats)
+		thisUnit:Internal():HoldPosition()
 	end
 end

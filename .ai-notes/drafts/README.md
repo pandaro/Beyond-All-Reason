@@ -267,7 +267,6 @@ The engine's events reach the AI as method calls. `ShardAI` forwards each one to
 | `UnitIdle(unit)` | | The unit has no more orders. |
 | `UnitDamaged(unit, attacker, damage)` | `damage` is a damage object | |
 | `UnitEnteredLos`, `UnitLeftLos`, `UnitEnteredRadar`, `UnitLeftRadar` | `(unitID, unitTeam, allyTeam, unitDefID)` | Raw engine IDs, not `ShardUnit` objects. |
-| `UnitMoveFailed(unit)` | | **Never delivered in BAR**: the engine sends it only to synced code and BAR does not enable it. Do not rely on it. |
 
 **Who receives an event.** An event reaches only the modules that override its method; the list is built after `Init()` (so a method assigned in `Init()` counts) and again after `AddModule`. `UnitBuilt` also reaches modules that override only `MyUnitBuilt`, `FriendlyUnitBuilt`, `EnemyUnitBuilt` or `NeutralUnitBuilt`; `UnitGiven` reaches the modules that want `UnitCreated` or `UnitBuilt`. An object none of whose modules wants an event is not called at all. Order: global modules first, then ally modules, then team modules, and within each object the order of `modules.lua`. Events about a unit that no longer exists are not delivered.
 

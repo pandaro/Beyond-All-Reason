@@ -2,7 +2,6 @@
 ---@field ai table the object whose game this is, set by its Init
 ---@field warnedNoOutbox boolean?
 local game = {}
---game_engine
 
 -- prints 'message' to ingame chat console
 function game:SendToConsole(...)
@@ -12,11 +11,6 @@ end
 
 function game:Frame() -- returns int/game frame number
 	return Spring.GetGameFrame() -- Spring Gadget API
-end
-
-function game:Test() -- debug
-	Spring.Echo("Testing API")
-	return true
 end
 
 function game:IsPaused() -- if the game is paused, returns true
@@ -39,11 +33,6 @@ function game:GetUnitLos(id, bitmask)
 
 end
 
-function game:ConfigFolderPath() -- returns string with path to the folder
-	return "luarules/gadgets/ai/" .. self:GameName() .. "/"
-	-- return game_engine:ConfigFolderPath()
-end
-
 function game:ReadFile(filename) -- returns string with file contents
 	return VFS.LoadFile(filename)
 end
@@ -54,7 +43,6 @@ end
 
 function game:GetTeamID()
 	return self.ai.id
-	-- return Spring.GetMyTeamID()
 end
 
 function game:GetAllyTeamID()
@@ -127,33 +115,11 @@ function game:AddMarker(position, label) -- adds a marker
 	Spring.MarkerAddPoint(position.x, position.y, position.z, label)
 	return true
 end
--- 		gadgetHandler:AddSyncAction('ShardDrawDisplay', sdDisplay)
--- 		gadgetHandler:AddSyncAction('ShardStartTimer', sStartTimer)
--- 		gadgetHandler:AddSyncAction('ShardStopTimer', sStopTimer)
-function game:StartTimer(name)
-	--return SendToUnsynced('ShardStartTimer',name)
-	if Script.LuaUI("ShardStartTimer") then
-		Script.LuaUI.ShardStartTimer(name)
-	end
-end
-
-function game:StopTimer(name)
-	--return SendToUnsynced('ShardStopTimer',name)
-	if Script.LuaUI("ShardStopTimer") then
-		Script.LuaUI.ShardStopTimer(name)
-	end
-end
 function game:DrawDisplay(onOff)
 	self.ai.drawDebug = onOff
-	--return SendToUnsynced('ShardDrawDisplay',onOff)
 	if Script.LuaUI("ShardDrawDisplay") then
 		Script.LuaUI.ShardDrawDisplay(onOff)
 	end
-end
-
-function game:SendToContent(stringvar) -- returns a string passed from any lua gadgets
-	-- doesn't make a lot of sense if we're already in the lua environment, needs discussin
-	return false --game_engine:SendToContent(stringvar)
 end
 
 function game:GetResource(idx) --  returns a Resource object
@@ -172,7 +138,7 @@ function game:GetResource(idx) --  returns a Resource object
 end
 
 function game:GetResourceCount() -- return the number of resources
-	return 2 --game_engine:GetResourceCount()
+	return 2
 end
 
 function game:GetResourceByName(name) -- returns a Resource object, takes the name of the resource
@@ -227,14 +193,6 @@ local function arrayEntry(array, i)
 		return array[i]
 	end
 	return nil
-end
-
--- The timeout of the command at `i`: its entry of an array, or the one value given for them all.
-local function timeoutEntry(timeout, i)
-	if type(timeout) == "table" then
-		return timeout[i]
-	end
-	return timeout
 end
 
 -- The timeout of the command at `i`: its entry of an array, or the one value given for them all.
@@ -313,23 +271,6 @@ end
 
 function game:GetResources() -- returns a table of Resource objects, takes the name of the resource
 	return { self:GetResource(1), self:GetResource(2) }
-
-	--[[local rcount = game_engine:GetResourceCount()
-		if(rcount > 0) then
-
-			local resources = {}
-
-			for i = 0,rcount do
-				local res = game:GetResource(i)
-				if res.name ~= "" then
-					resources[res.name] = res
-				end
-			end
-			return resources
-		else
-			return nil
-		end]]
-	--
 end
 
 return game

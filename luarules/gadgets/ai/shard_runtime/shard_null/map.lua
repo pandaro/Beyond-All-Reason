@@ -96,20 +96,6 @@ end
 
 -- DRAWING FUNCTIONS
 
-local function dataToString(...)
-	local data = { ... }
-	local str = ""
-	for i = 1, #data do
-		local d = data[i]
-		str = str .. "|" .. tostring(d)
-	end
-	return str
-end
-
-local function SendToUnsynced(command, ...)
-	--
-end
-
 function map:DrawRectangle(pos1, pos2, color, label, filled, channel)
 	--
 end

@@ -61,8 +61,6 @@ function AIBase:UnitEnteredRadar(unitID, unitTeam, allyTeam, unitDefID) end
 
 function AIBase:UnitLeftRadar(unitID, unitTeam, allyTeam, unitDefID) end
 
-function AIBase:UnitMoveFailed(engineunit) end
-
 function AIBase:SetAI(ai)
 	self.ai = ai
 	self.game = ai.game

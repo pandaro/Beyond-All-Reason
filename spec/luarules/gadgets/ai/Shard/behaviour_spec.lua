@@ -25,7 +25,6 @@ describe("Shard Behaviour", function()
 			"OwnerDead",
 			"OwnerDamaged",
 			"OwnerIdle",
-			"OwnerMoveFailed",
 		}) do
 			assert.is_function(Behaviour[name], name)
 		end

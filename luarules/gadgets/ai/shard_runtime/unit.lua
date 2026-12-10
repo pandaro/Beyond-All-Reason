@@ -89,7 +89,6 @@ end
 
 -- The election rule STAI was written for: the first behaviour of the list wins unless a later one has a
 -- priority above zero and above the best so far, so a unit always has a behaviour, even when all of them
--- return zero or less. A nil priority after the first one is an error.
 local function LegacyElection(self)
 	local bestBehaviour = nil
 	local bestScore = -1
@@ -166,13 +165,9 @@ function Unit:Update()
 	local scheduler = ai and ai.scheduler
 	if inTurns == nil or scheduler == nil then
 		for k, behaviour in pairs(self.behaviours) do
-			--self.game:StartTimer(behaviour:Name() .. ' Unit')
-			--tracyZoneBeginMem('STAI:'..behaviour:Name())
 			local startTimer, startKb = BeginBehaviour()
 			behaviour:Update()
 			EndBehaviour(startTimer, startKb, self.ai, behaviour, "Update")
-			--tracyZoneEndMem('STAI:'..behaviour:Name())
-			--self.game:StopTimer(behaviour:Name() .. ' Unit')
 		end
 		return
 	end
@@ -189,10 +184,6 @@ function Unit:Update()
 			EndBehaviour(startTimer, startKb, self.ai, behaviour, "Update")
 		end
 	end
-	--  		RAM = gcinfo() - RAM
-	--  		if RAM > 0 then
-	--  			Spring.Echo(--[[behaviour:Name(),]]self:Internal():Name(), RAM , 'RAM')
-	-- 		end
 end
 
 function Unit:GameEnd()
@@ -207,19 +198,15 @@ function Unit:UnitCreated(unit, unitDefId, teamId, builderId)
 	if unit then -- TEMPORARY FIX
 		if unit.engineID == self.engineID then
 			for k, v in pairs(self.behaviours) do
-				--self.game:StartTimer(v:Name() .. 'OCreated')
 				local startTimer, startKb = BeginBehaviour()
 				v:OwnerCreated(unit, unitDefId, teamId, builderId)
 				EndBehaviour(startTimer, startKb, self.ai, v, "OwnerCreated")
-				-- 				self.game:StopTimer(v:Name() .. 'OCreated')
 			end
 		end
 		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'Created')
 			local startTimer, startKb = BeginBehaviour()
 			v:UnitCreated(unit, unitDefId, teamId, builderId)
 			EndBehaviour(startTimer, startKb, self.ai, v, "UnitCreated")
-			--self.game:StopTimer(v:Name() .. 'Created')
 
 		end
 	end
@@ -229,19 +216,15 @@ function Unit:UnitBuilt(unit)
 	if unit.engineID == self.engineID then
 		self:ElectBehaviour()
 		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'Ubuilt')
 			local startTimer, startKb = BeginBehaviour()
 			v:OwnerBuilt()
 			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerBuilt")
-			-- 			self.game:StopTimer(v:Name() .. 'Ubuilt')
 		end
 	else
 		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'Obuilt')
 			local startTimer, startKb = BeginBehaviour()
 			v:UnitBuilt(unit)
 			EndBehaviour(startTimer, startKb, self.ai, v, "UnitBuilt")
-			-- 			self.game:StopTimer(v:Name() .. 'Obuilt')
 		end
 	end
 end
@@ -251,7 +234,6 @@ function Unit:UnitDead(unit)
 	if unit.engineID == self.engineID then
 		---@diagnostic disable-next-line: unnecessary-if
 		if self.behaviours then
-			-- game:SendToConsole("unit died, removing behaviours", self.engineID, self:Internal():Name())
 			for k, v in pairs(self.behaviours) do
 				local startTimer, startKb = BeginBehaviour()
 				ProtectedOwnerDead(self, v)
@@ -278,7 +260,6 @@ end
 
 function Unit:UnitDamaged(unit, attacker, damage)
 	if unit.engineID == self.engineID then
-		-- 		--self.game:StartTimer(v:Name() .. 'G')
 		for k, v in pairs(self.behaviours) do
 
 			local startTimer, startKb = BeginBehaviour()
@@ -294,42 +275,21 @@ function Unit:UnitDamaged(unit, attacker, damage)
 			EndBehaviour(startTimer, startKb, self.ai, v, "UnitDamaged")
 
 		end
-		-- 		--self.game:StopTimer(v:Name() .. 'G')
 	end
 end
 
 function Unit:UnitIdle(unit)
 	if unit.engineID == self.engineID then
 		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'I')
 			local startTimer, startKb = BeginBehaviour()
 			v:OwnerIdle()
 			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerIdle")
-			--self.game:StopTimer(v:Name() .. 'I')
 		end
 	else
 		for k, v in pairs(self.behaviours) do
-			--self.game:StartTimer(v:Name() .. 'I')
 			local startTimer, startKb = BeginBehaviour()
 			v:UnitIdle(unit)
 			EndBehaviour(startTimer, startKb, self.ai, v, "UnitIdle")
-			--self.game:StopTimer(v:Name() .. 'I')
-		end
-	end
-end
-
-function Unit:UnitMoveFailed(unit)
-	if unit.engineID == self.engineID then
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:OwnerMoveFailed()
-			EndBehaviour(startTimer, startKb, self.ai, v, "OwnerMoveFailed")
-		end
-	else
-		for k, v in pairs(self.behaviours) do
-			local startTimer, startKb = BeginBehaviour()
-			v:UnitMoveFailed(unit)
-			EndBehaviour(startTimer, startKb, self.ai, v, "UnitMoveFailed")
 		end
 	end
 end

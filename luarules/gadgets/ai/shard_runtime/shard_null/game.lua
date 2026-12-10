@@ -11,22 +11,12 @@ function game:Frame() -- returns int/game frame number
 	return 0
 end
 
-function game:Test() -- debug
-	print("Testing API")
-	return true
-end
-
 function game:IsPaused() -- if the game is paused, returns true
 	return true
 end
 
 function game:GetTypeByName(typename) -- returns unittype
 	return nil
-end
-
-function game:ConfigFolderPath() -- returns string with path to the folder
-	return "luarules/gadgets/ai/" .. self:GameName() .. "/"
-	-- return game_engine:ConfigFolderPath()
 end
 
 function game:ReadFile(filename) -- returns string with file contents
@@ -67,10 +57,6 @@ function game:GameName() -- returns the shortname of this game
 end
 
 function game:AddMarker(position, label) -- adds a marker
-	return false
-end
-
-function game:SendToContent(stringvar) -- returns a string passed from any lua gadgets
 	return false
 end
 

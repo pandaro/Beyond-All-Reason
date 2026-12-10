@@ -53,13 +53,6 @@ function TaskQueueBehaviour:OwnerIdle(unit)
 	self:OnToNextTask()
 end
 
-function TaskQueueBehaviour:OwnerMoveFailed(unit)
-	if not self:IsActive() then
-		return
-	end
-	self:OwnerIdle(unit)
-end
-
 function TaskQueueBehaviour:OwnerDead()
 	if self.waiting ~= nil then
 		for k, v in pairs(self.waiting) do
@@ -198,7 +191,7 @@ function TaskQueueBehaviour:HandleActionTask(task)
 		self.unit:Internal():Move(task.position)
 	elseif action == "moverelative" then
 		local upos = unit:GetPosition()
-		local newpos = api.Position()
+		local newpos = self.ai.api.Position()
 		newpos.x = upos.x + task.position.x
 		newpos.y = upos.y + task.position.y
 		newpos.z = upos.z + task.position.z
@@ -207,7 +200,7 @@ function TaskQueueBehaviour:HandleActionTask(task)
 		self.unit:Internal():MoveAndFire(task.position)
 	elseif action == "fightrelative" then
 		local upos = self.unit:Internal():GetPosition()
-		local newpos = api.Position()
+		local newpos = self.ai.api.Position()
 		newpos.x = upos.x + task.position.x
 		newpos.y = upos.y + task.position.y
 		newpos.z = upos.z + task.position.z
@@ -216,7 +209,7 @@ function TaskQueueBehaviour:HandleActionTask(task)
 		self.unit:Internal():MoveAndPatrol(task.position)
 	elseif action == "patrolrelative" then
 		local upos = self.unit:Internal():GetPosition()
-		local newpos = api.Position()
+		local newpos = self.ai.api.Position()
 		newpos.x = upos.x + task.position.x
 		newpos.y = upos.y + task.position.y
 		newpos.z = upos.z + task.position.z
