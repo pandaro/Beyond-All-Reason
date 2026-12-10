@@ -114,7 +114,10 @@ Proposta (file nuovo, nome a scelta dell'utente, per esempio `military_pickets.l
 - **Soglia della difesa** relativa: `max(minaccia del più piccolo nemico armato visto, DEFEND_SHARE × metallo del nostro esercito)` al posto di 150.
 - Priorità con poche unità: caccia > interposizione > picchetto.
 
-Domande per l'utente:
+**Risposte dell'utente (10 dicembre 2026)**: il nome «picchetti» non gli piace; il **comandante non caccia** gli scout; posti **anche nelle zone d'espansione lontane** («teoricamente sì»); **unità di guardia fisse, purché si possano usare anche per attaccare** («la miglior difesa è l'attacco»); domanda: la griglia del traffico decade? Risposta del coordinatore (letto in `static_am.lua`): **decade a evento, non a tempo**: quando il traffico totale supera `TRAFFIC_CAP` (200000 di metallo) tutte le celle si dimezzano (`halve`, «an event, not a clock»), e sotto `TRAFFIC_LEAST` (1) una cella torna a zero; con poco traffico quindi i vecchi passaggi restano a lungo.
+**Proposta che ne segue**: niente nome nuovo: i posti diventano **ancore** della missione defense che c'è già (oggi base e punti tenuti), con due tipi in più: **buchi** (celle dei percorsi `Breach` con traffico alto, scoperte dalle torri) e **zone d'espansione**; le guarnigioni sono le unità di guardia fisse; **un attacco può prendere unità dalle guarnigioni** (le più vicine al bersaglio, lasciando il minimo solo dove il buco è attivo, cioè con traffico recente o un blob vicino). `TRAFFIC_CAP` **proporzionato alla partita** (al metallo dell'esercito nemico visto, `EnemyAM`) invece che fisso, così il dimezzamento arriva prima nelle partite piccole; l'interposizione usa i blob di adesso (`BlobsAM`), la griglia solo per dove stare.
+
+Domande per l'utente (prima versione, superata dalle risposte sopra):
 1. Picchetti = squadre in formazione (si formano lì) o unità di guardia fisse a parte?
 2. Picchetti anche nelle zone d'espansione lontane, o solo intorno alla base e agli ingressi?
 3. Il **comandante** caccia gli scout vicini alla base (in BAR lo si fa spesso col d-gun) o resta fuori (regola: comandante a parte)?
