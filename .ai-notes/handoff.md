@@ -72,6 +72,21 @@ Modello: **Opus 5.5**.
 - `Toolbox.Lanchester(dpsA, hpA, dpsB, hpB)` → rapporto delle forze (dps × hp), parte che resta al vincitore `sqrt(1 − perdente/vincitore)`; enorme se colpisce solo A, 0 se solo B, 1 se nessuno. Spec nuovo `toolbox_spec.lua` (5 casi a mano), 5 spec in `blobs_am_spec.lua` (fixture: dps = 1/10 del metallo).
 - Controlli: `lx test` 4257 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 2** — `0eefdd37e4` («SGO MilitaryTM: engagement»). In cima a `military_engage.lua`: `QUIET_FRAMES` 300, `ENGAGE_MARGIN` 200, `ENGAGE_RADIUS` 800, `ENTER` 1,2, `EXIT` 0,8, `MIN_ENGAGE` 150, `COURAGE_LEAST` 0,5, `COURAGE_CROWD` 40, `BANZAI_ARMY` 1,5, `RETREAT_JOIN` 1500 (tutti `--@tune`).
+
+| punto | scelta (perché) |
+|---|---|
+| engaged | **campo** `SQUAD.engaged` (frame d'inizio) di una squadra active, non uno stato nuovo (perché: tiene missione e meta, come `chase`; gli stati restano tre). Si apre con un colpo preso, un nemico in vista (LOS, aerei compresi) entro gittata massima + margine, o al turno con un blob **visto** (non solo radar) entro quella distanza; si chiude con la quiete o con la fine della missione |
+| stima | squadra + **torri dell'alleanza** (`AlliesAM.TURRET_LIST`, anche umane) entro `ENGAGE_RADIUS` contro i blob (statiche comprese) entro `ENGAGE_RADIUS` + raggio del blob, e il bersaglio ovunque sia. Dps di una parte sull'altra distribuito come la vita dell'altra negli strati; vita nemica = `ARMED_HP`; i **puntini radar** contano come unità buone quanto la squadra per metallo (perché: senza informazioni, neutro). Niente che ci colpisca → stima enorme |
+| coraggio | `0,5 + 0,5 × CROWD / (CROWD + n)`, n = `EnemyAM:ArmyCount()` (nuovo: le unità di `ArmyMetal`); 40 nemici → 0,75 |
+| isteresi | ingaggiata: si ritira se dopo `MIN_ENGAGE` la stima è sotto `EXIT`; in viaggio: solo se la stima **al bersaglio** è sotto `EXIT` (`mustRetreat` con la minaccia di passaggio tolta). `ENTER` usato dalla parte 3 e dai posti sicuri |
+| scorciatoie | muro: zona della base, cella con copertura di torri nostre (`CoverAM`) nello strato della squadra, defense entro `ANCHOR_RADIUS` dall'ancora; banzai: `excess` di metallo > 0 e esercito ≥ 1,5 × esercito medio di un team nemico (`ArmyMetal` / team nemici) |
+| `RetreatPoint` | 1) torre nostra più vicina, **più vicina del rally**, raggiungibile, fuori dal raggio della mischia e con stima ≥ `ENTER`; 2) primo punto del percorso verso il rally con lo stesso «sicuro»; 3) squadra della stessa rete entro `RETREAT_JOIN`, sicura (fusione all'arrivo); 4) rally. All'arrivo in 1–2 la squadra è in formazione lì e sceglie al turno; se non trova nulla va al rally (perché: con il `Need` della parte 3 non riprende un bersaglio che non batte) |
+| righe | `military`: `engagements=`, `engage_ends=` (quiet, retreat, dead, over, timeout, urgent, repair), `retreats=` (turret, road, squad, rally) |
+
+- Spec: 19 nuovi (ingaggio, stima con torri, puntini, coraggio, isteresi, muro, banzai, viaggio, quiete, `RetreatPoint` nei quattro casi, arrivo e fusione), 6 riscritti (le ritirate ora vengono dai blob, non da `ThreatAM`). Fixture: `THREAT` e `maxRange` alle unità di `sgo_team.lua`, `ArmyCount`.
+- Controlli: `lx test` 4274 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`; partita DWorld a di 6 minuti: nessun errore dell'AI.
+
 ### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
