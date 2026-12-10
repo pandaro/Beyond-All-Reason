@@ -13,10 +13,17 @@ local function distance(x1, z1, x2, z2)
 	return mathSqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
 end
 
---the squad at x, z goes to the goal of its mission; steps and escort as fight if the path has no turn before the goal
+--the squad at x, z goes to the goal of its mission (its own way first, MISSION.Go); steps and escort as fight if the
+--path has no turn before the goal; route as steps along a path that the blobs that shoot make dearer (a raid)
 function MilitaryMove.Go(tm, SQUAD, x, z)
-	local mode = SQUAD.MISSION.mode
+	local MISSION = SQUAD.MISSION
+	if MISSION.Go and MISSION.Go(tm, SQUAD, x, z) then
+		return
+	end
+	local mode = SQUAD.raidMode or MISSION.mode
 	if (mode == "steps" or mode == "escort") and MilitaryMove.travel(tm, SQUAD, x, z, mode) then
+		return
+	elseif mode == "route" and MilitaryMove.route(tm, SQUAD, x, z) then
 		return
 	end
 	local GOAL = SQUAD.GOAL
@@ -24,9 +31,13 @@ function MilitaryMove.Go(tm, SQUAD, x, z)
 	tm:Order(SQUAD, mode == "move" and CMD.MOVE or CMD.FIGHT, GOAL.x, GOAL.z, GOAL.road)
 end
 
-function MilitaryMove.Fight(tm, SQUAD, fromX, fromZ) --the whole squad FIGHTs to its goal from fromX, fromZ
+--the whole squad FIGHTs to its goal from fromX, fromZ (or strikes its target, MISSION.Strike)
+function MilitaryMove.Fight(tm, SQUAD, fromX, fromZ)
 	local GOAL = SQUAD.GOAL
 	SQUAD.phase = ""
+	if SQUAD.MISSION.Strike and SQUAD.MISSION.Strike(tm, SQUAD) then
+		return
+	end
 	tm:Order(SQUAD, CMD.FIGHT, GOAL.x, GOAL.z, distance(fromX, fromZ, GOAL.x, GOAL.z))
 end
 
@@ -44,6 +55,19 @@ function MilitaryMove.travel(tm, SQUAD, x, z, mode)
 		SQUAD.leader = MilitaryMove.slowest(SQUAD)
 		MilitaryMove.escort(tm, SQUAD, 1)
 	end
+	return true
+end
+
+--as steps along the path to the goal that RaidCosts makes dearer (military_raid.lua); false if it has no turn before
+--the goal
+function MilitaryMove.route(tm, SQUAD, x, z)
+	local GOAL = SQUAD.GOAL
+	local COSTS = tm:RaidCosts()
+	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, SQUAD.STEPS, COSTS, true)
+	if count < 2 then
+		return false
+	end
+	MilitaryMove.Steps(tm, SQUAD, x, z, count)
 	return true
 end
 
@@ -141,6 +165,8 @@ function MilitaryMove.Join(tm, SQUAD, behaviour)
 		behaviour:Order(CMD.MOVE, stepX, stepZ, tm:unitTimeout(behaviour, x, z, stepX, stepZ))
 	elseif SQUAD.phase == "escort" and SQUAD.leader then
 		behaviour:Guard(SQUAD.leader.id)
+	elseif SQUAD.phase == "guard" then
+		behaviour:Guard(GOAL.builder)
 	elseif SQUAD.phase == "wait" then
 		behaviour:Order(CMD.MOVE, SQUAD.waitX, SQUAD.waitZ, tm:unitTimeout(behaviour, x, z, SQUAD.waitX, SQUAD.waitZ))
 	else

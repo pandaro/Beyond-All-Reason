@@ -212,8 +212,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				names[#names + 1] = RECORD.name
 			end
 			table.sort(names)
-			assert.same({ "military:attack", "military:defense" }, names)
-			for _, input in ipairs({ "armyForce", "attackRatio", "defendRatio" }) do
+			assert.same({ "military:attack", "military:defense", "military:raid" }, names)
+			for _, input in ipairs({ "armyForce", "attackRatio", "defendRatio", "raidReady" }) do
 				assert.is_function(world.ai.tactictm.INPUTS[input])
 			end
 		end)
@@ -224,7 +224,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			for _, RECORD in ipairs(world.ai.tactictm.INTENTS) do
 				count = count + (RECORD.family == "military" and 1 or 0)
 			end
-			assert.equal(2, count)
+			assert.equal(3, count)
 		end)
 	end)
 
@@ -1509,6 +1509,120 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
+	describe("the raid", function()
+		before_each(function()
+			noAnchors()
+			world.DEFS[world.ids.armpw].raider = true
+			world.DEFS[world.ids.armmex].metalCost = 50
+		end)
+
+		-- an extractor of the enemy, seen, at x, z
+		local function mex(id, x, z)
+			SgoTeam.place(world, id, "armmex", 1, x, z, SgoTeam.ENEMY_TEAM)
+			world.statics[id] = { id = id, UNIT = world.DEFS[world.ids.armmex], POS = { x = x, z = z } }
+		end
+
+		it(
+			"takes a target of the enemy economy with its raiders, RAID_UNITS at least; the others stay forming",
+			function()
+				mex(800, 900, 700)
+				local list = army(2)
+				assert.equal("forming", squadOf(list[1]).state) -- two raiders: under RAID_UNITS
+				list[3] = unit("armham") -- not a raider
+				list[4] = unit("armpw")
+				local SQUAD = squadOf(list[1])
+				assert.same({ "raid", 3, "mex", 800 }, {
+					SQUAD.MISSION and SQUAD.MISSION.name,
+					membersOf(SQUAD),
+					SQUAD.GOAL.raidKind,
+					SQUAD.GOAL.raidId,
+				})
+				assert.equal("forming", squadOf(list[3]).state)
+				assert.equal(3, fightsTo(900, 700))
+			end
+		)
+
+		it("takes the targets of an open order raid of StrategyAM, else the point of the order", function()
+			mex(801, 1000, 150)
+			local ORDER = { kind = "raid", level = "normal", x = 1000, z = 100, key = "cluster:5" }
+			world.ai.strategyam = {
+				Orders = function()
+					return { ORDER }
+				end,
+				Facing = function()
+					return nil
+				end,
+				Concentration = function()
+					return 0
+				end,
+				Lane = function()
+					return nil
+				end,
+			}
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			assert.same({ 801, "cluster:5" }, { SQUAD.GOAL.raidId, SQUAD.GOAL.raidOrder })
+			world.statics[801] = nil
+			turn()
+			assert.same({ "order", 1000, 100 }, { SQUAD.GOAL.raidKind, SQUAD.GOAL.x, SQUAD.GOAL.z })
+		end)
+
+		it("goes along the path made dearer by the blobs that shoot, as MOVE from turn to turn", function()
+			mex(800, 900, 700)
+			world.costPaths["900 700"] = { 500, 100 }
+			local list = army(3)
+			assert.same({ "steps", 3 }, { squadOf(list[1]).phase, #ordersOf(CMD.MOVE) })
+		end)
+
+		it("chains once its target is gone: the next one from where it is", function()
+			mex(800, 900, 700)
+			mex(801, 1000, 700)
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			local first = SQUAD.GOAL.raidId
+			world.statics[first] = nil
+			turn()
+			assert.same({ "raid", first == 800 and 801 or 800 }, { SQUAD.MISSION.name, SQUAD.GOAL.raidId })
+		end)
+
+		it("leaves its target for an army arriving with which the estimate is under RAID_ENTER", function()
+			world.env.DebugGM.BLACKBOX = true
+			mex(800, 900, 700)
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			moveTo(list, 600, 500)
+			world.blobs.G[1] = newBlob(1, 600 + 900, 500, 162) -- (162 / 162)²: 1, under RAID_ENTER
+			world.blobs.G[1].VELOCITY = { x = -100, z = 0 }
+			turn()
+			assert.equal(1, militarytm.ENDED.left)
+			assert.is_false(SQUAD.MISSION and SQUAD.MISSION.name == "raid" and SQUAD.GOAL.raidId == 800)
+			assert.equal(1, #lines(" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 .* how=left$"))
+		end)
+
+		it("without a target, escorts a builder of ours that builds far from the base, until it is back", function()
+			SgoTeam.place(world, 700, "armck", 1, 384, 2600)
+			world.units[700].building = 9
+			table.insert(world.ai.builderstm.LIST, { id = 700, UNIT = world.DEFS[world.ids.armck] })
+			army(6, "armham") -- not raiders: they stay forming, and the raids are under RAID_SHARE of the army
+			local list = army(3) -- one at a time: each of the first two guards it alone
+			local SQUAD = squadOf(list[1])
+			assert.same(
+				{ "raid", 700, "guard" },
+				{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.builder, SQUAD.phase }
+			)
+			assert.same(
+				{ 2, 2, "forming" },
+				{ militarytm:escortsOf(700), #ordersOf(CMD.GUARD), squadOf(list[3]).state }
+			)
+			world.units[700].building = nil -- between two buildings: the escort goes on
+			turn()
+			assert.equal("raid", SQUAD.MISSION and SQUAD.MISSION.name)
+			world.units[700].z = 384 + 900 -- back within half ESCORT_DISTANCE of the base
+			turn()
+			assert.is_false(SQUAD.MISSION and SQUAD.MISSION.name == "raid")
+		end)
+	end)
+
 	describe("the urgent defense of the base", function()
 		before_each(function()
 			noAnchors()
@@ -1989,10 +2103,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.frame = 1800
 			militarytm:writeSummary(1800)
 			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=0 active=1 engaged=0 retreating=0"
-				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0"
+				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0,left:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
 				.. " attached=0"
-				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 orders=1 orders_turn_most=1"
+				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -2011,7 +2125,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 orders=%d+"
+				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 orders=%d+"
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off

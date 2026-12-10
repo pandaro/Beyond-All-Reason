@@ -502,7 +502,14 @@ function MilitaryTM:RetreatPoint(SQUAD)
 	end
 	local near = RETREAT_JOIN * RETREAT_JOIN
 	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= SQUAD and OTHER.mtype == mtype and OTHER.state ~= "retreating" and #OTHER.MEMBERS > 0 then
+		local raid = OTHER.MISSION and OTHER.MISSION.name == "raid" --it goes on, the units that join it do not fit
+		if
+			OTHER ~= SQUAD
+			and OTHER.mtype == mtype
+			and OTHER.state ~= "retreating"
+			and #OTHER.MEMBERS > 0
+			and not raid
+		then
 			if self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ) < near then
 				self:retreatCandidate(SQUAD, OTHER.centreX, OTHER.centreZ, "squad", OTHER)
 			end
@@ -715,6 +722,9 @@ function MilitaryTM:UnitDead(unit)
 		return
 	end
 	local ours, enemy = spGetUnitAllyTeam(unitID) == self.ai.allyId, self.ai.enemyam.ENEMY_TEAMS[team] ~= nil
+	if enemy then
+		self:raidKill(UNIT, x, z)
+	end
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then

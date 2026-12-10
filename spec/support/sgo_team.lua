@@ -674,6 +674,9 @@ local function newAI(world)
 		BestRatio = function()
 			return math.huge
 		end,
+		RaidReady = function()
+			return 0
+		end,
 		AddNano = function() end,
 		RemoveNano = function() end,
 	}

@@ -39,7 +39,7 @@ local STATS = false ---@type boolean
 MilitaryTM.REACHED = REACHED
 --how a trip ends: its mission is over, the squad retreats, it does not arrive in time, the base needs it, it is dead,
 --its last units went to be repaired, it joined the squad of its attack (military_squads.lua)
-local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair", "joined" }
+local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair", "joined", "left" }
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
 --and back unrepaired, wounded dead on the way, squads split, supports and antiair with an attack attached, chases of a
 --garrison, squads joined to an attack and garrisons that went with one, roads that avoid a bad contact and waits
@@ -60,10 +60,11 @@ local COUNTS = {
 	"waited",
 	"interposed",
 	"hunts",
+	"raids",
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
-local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "repair", "joined" }
+local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "repair", "joined", "left" }
 local RETREAT_KINDS = { "turret", "anchor", "squad", "road", "rally" }
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
@@ -126,6 +127,10 @@ function MilitaryTM:Init()
 		threat = 0,
 		need = 0,
 		road = 0,
+		raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, the key of its order, a builder
+		raidId = 0,
+		raidOrder = "",
+		builder = 0,
 	}
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
@@ -137,6 +142,7 @@ function MilitaryTM:Init()
 	self:initAnchors()
 	self:initInterpose()
 	self:initHunts()
+	self:initRaids()
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
@@ -206,7 +212,26 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			threat = 0,
 			need = 0, --of an attack: the force that it needs
 			road = 0,
+			raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, its order, the builder it guards
+			raidId = 0,
+			raidOrder = "",
+			builder = 0,
 		},
+		--of a raid, for its line (military_raid.lua)
+		RAID = {
+			on = false,
+			frame = 0,
+			units = 0,
+			force = 0,
+			killed = 0,
+			eco = 0,
+			kind = "",
+			target = "",
+			order = "",
+			mode = "",
+			look = 0, --the last look of an escort at the targets
+		},
+		raidMode = false, --the way of a raid (military_move.lua), false for its own
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not
 		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
@@ -564,6 +589,8 @@ function MilitaryTM:Accept(INTENT, SQUAD)
 	local MISSION = MilitaryTM.MISSIONS[INTENT.mode]
 	if not MISSION or not MISSION.Accepts(SQUAD.MEMBERS[1]) then
 		return false
+	elseif MISSION.Fits and self:fitCount(SQUAD, MISSION.Fits) == 0 then
+		return false
 	end
 	return self:assign(SQUAD, MISSION, false)
 end
@@ -607,11 +634,17 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 			end
 		end
 	end
-	if not urgent and SQUAD.force < need then
+	local force = MISSION.Fits and self:fitForce(SQUAD, MISSION.Fits) or SQUAD.force
+	if not urgent and force < need then
 		return false
 	end
 	local LEAD, whole = self.LEAD, self.joinWhole
+	local UNFIT = MISSION.Fits and self:splitUnfit(SQUAD, MISSION.Fits) or nil
+	local most = MISSION.Units and MISSION.Units(self, SQUAD, NEXT)
 	local REST = not urgent and not whole and self:split(SQUAD, need, 0) or nil
+	if most and #SQUAD.MEMBERS > most then
+		REST = self:keepUnits(SQUAD, most, REST)
+	end
 	local frame = spGetGameFrame()
 	if SQUAD.MISSION then
 		self:endMission(SQUAD, "over", frame)
@@ -631,7 +664,11 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	self:centre(SQUAD)
 	MilitaryMove.Go(self, SQUAD, x, z)
 	self:startTrip(SQUAD, frame)
+	if MISSION.Started then
+		MISSION.Started(self, SQUAD, frame)
+	end
 	SQUAD.joining = LEAD
+	self:placeRest(UNFIT, wasForming)
 	self:placeRest(REST, wasForming)
 	if MISSION == MilitaryTM.MISSIONS.attack then
 		self:pullGarrisons(SQUAD)
@@ -712,6 +749,8 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 	elseif SQUAD.MISSION.Over(self, SQUAD, SQUAD.GOAL, frame) or SQUAD.arrived and SQUAD.MISSION.endsOnArrival then
 		self:endMission(SQUAD, "over", frame)
 		self:afterMission(SQUAD)
+	elseif SQUAD.MISSION.Turn and SQUAD.MISSION.Turn(self, SQUAD, frame) then
+		return
 	elseif SQUAD.joining and self:JoinNow(SQUAD) then
 		return
 	elseif SQUAD.chase and (frame >= SQUAD.timeout or self:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ)) then
@@ -979,6 +1018,9 @@ end
 --the line of the trip to the goal of a mission, arrived or not, and how it ended (ENDS)
 function MilitaryTM:endTrip(SQUAD, how, frame)
 	local TRIP = SQUAD.TRIP
+	if SQUAD.MISSION and SQUAD.MISSION.Ended then
+		SQUAD.MISSION.Ended(self, SQUAD, how, frame)
+	end
 	if not TRIP.on then
 		return
 	end
@@ -1078,7 +1120,7 @@ function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
-			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d"
+			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
@@ -1096,6 +1138,7 @@ function MilitaryTM:CountsText()
 		C.waited,
 		C.interposed,
 		C.hunts,
+		C.raids,
 		self.orders,
 		self.turnOrdersMost,
 		self.ENGAGED.started,
@@ -1121,4 +1164,5 @@ shard_include("military_defense")
 shard_include("military_anchors")
 shard_include("military_interpose")
 shard_include("military_hunt")
+shard_include("military_raid")
 shard_include("military_scout")

@@ -489,6 +489,9 @@ describe("SGO TacticTM", function()
 				BestRatio = function()
 					return ratio
 				end,
+				RaidReady = function()
+					return 0
+				end,
 			}
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)

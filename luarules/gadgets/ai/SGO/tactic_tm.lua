@@ -334,6 +334,7 @@ local GENERALIST = {
 	["batch:scout"] = 1,
 	["military:attack"] = 1,
 	["military:defense"] = 1.2,
+	["military:raid"] = 1.5, --T78: the raiders raid while there is a target or a builder to escort
 }
 local OPENING_SHARES = { eco = 0.4, defence = 0.2, army = 0.4 } --the same for every role (the user)
 

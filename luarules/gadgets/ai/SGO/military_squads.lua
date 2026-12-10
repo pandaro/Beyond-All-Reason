@@ -73,6 +73,40 @@ function MilitaryTM:splitOff(SQUAD, keep)
 	return REST
 end
 
+--the units of the squad that do not fit its mission (Fits of military_raid.lua) leave it: a new squad that forms, its
+--return; nil if none leaves
+function MilitaryTM:splitUnfit(SQUAD, Fits)
+	local MEMBERS, REST = SQUAD.MEMBERS, nil ---@type table[], table?
+	for n = #MEMBERS, 1, -1 do
+		local behaviour = MEMBERS[n]
+		if not Fits(behaviour) then
+			table.remove(MEMBERS, n)
+			SQUAD.force = SQUAD.force - behaviour.UNIT.metalCost
+			REST = REST or self:newSquad(SQUAD.mtype, behaviour.UNIT)
+			self:addMember(REST, behaviour)
+		end
+	end
+	if REST then
+		SQUAD.dirty = true
+	end
+	return REST
+end
+
+--the squad keeps its most dearest units: the others go to REST (made if nil), its return
+function MilitaryTM:keepUnits(SQUAD, most, REST)
+	local MEMBERS = SQUAD.MEMBERS
+	table.sort(MEMBERS, dearerFirst)
+	while #MEMBERS > most do
+		local behaviour = MEMBERS[#MEMBERS]
+		MEMBERS[#MEMBERS] = nil
+		SQUAD.force = SQUAD.force - behaviour.UNIT.metalCost
+		REST = REST or self:newSquad(SQUAD.mtype, behaviour.UNIT)
+		self:addMember(REST, behaviour)
+	end
+	SQUAD.dirty = true
+	return REST
+end
+
 --the units that a split left: the squad that forms at the rally point if the squad that split was that one and there
 --is none now; else back to the rally point, where they join the one that forms
 function MilitaryTM:placeRest(REST, wasForming)
@@ -250,6 +284,9 @@ end
 --AA_PER_ATTACK antiair at most there
 function MilitaryTM:mayFollow(support, SQUAD)
 	if SQUAD.gone or SQUAD.state == "forming" or #SQUAD.MEMBERS == 0 then
+		return false
+	end
+	if SQUAD.MISSION and SQUAD.MISSION.name == "raid" then --too slow for a raid
 		return false
 	end
 	local attack = SQUAD.MISSION and SQUAD.MISSION.name == "attack"
