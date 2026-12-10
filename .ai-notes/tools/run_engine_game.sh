@@ -12,6 +12,8 @@
 #   -g REGEX  also print the lines that match this regex (awk syntax), added to the usual filter
 #   The startscript (see .ai-notes/tools/startscripts/) has @QUIT_FRAME@ where the game must end, in debugcommands.
 # Environment: ENGINE_DIR, WRITE_DIR as in run_engine_tests.sh (default write dir: ${TMPDIR:-/tmp}/shard-engine-game).
+#   SGO_TASK  the task of the trial (for example T77, default "prova"): at the end a copy of the infolog is kept in
+#             ~/.spring/infologs/sgo/<task>_<startscript>_<date-time>.txt (INFOLOG_ARCHIVE changes the folder)
 # The loader's memory lines and timer lines have their switches in the code (loader/memstats.lua, loader/timers.lua).
 set -u
 
@@ -138,9 +140,11 @@ follow() {
 
 CONSOLE="$WRITE_DIR/engine_game_console.txt"
 : > "$CONSOLE"
-if [ "$TEMP_WRITE_DIR" = "1" ]; then
-	rm -f "$WRITE_DIR/infolog.txt"
-fi
+INFOLOG_ARCHIVE="${INFOLOG_ARCHIVE:-$SPRING_HOME/infologs/sgo}"
+ARCHIVED="$INFOLOG_ARCHIVE/${SGO_TASK:-prova}_$(basename "$STARTSCRIPT" .txt)_$(date +%Y-%m-%d_%H-%M-%S).txt"
+# the infolog is not deleted: the engine rewrites it, and one older than the start is not this game's
+marker="$WRITE_DIR/.engine_game_started"
+touch "$marker"
 started=$(date +%s)
 stdbuf -oL -eL "$ENGINE_DIR/spring-headless" --isolation --write-dir "$WRITE_DIR" "$WRITE_DIR/game_startscript.txt" \
 	> "$CONSOLE" 2>&1 &
@@ -162,9 +166,13 @@ duration=$(($(date +%s) - started))
 cleanup
 
 INFOLOG="$WRITE_DIR/infolog.txt"
-if [ ! -f "$INFOLOG" ]; then
-	echo "engine exit status: $status after $duration s; no infolog, see $CONSOLE"
+if [ ! -f "$INFOLOG" ] || [ "$marker" -nt "$INFOLOG" ]; then
+	echo "engine exit status: $status after $duration s; no infolog of this game, see $CONSOLE"
 	exit 1
+fi
+mkdir -p "$INFOLOG_ARCHIVE"
+if ! cp "$INFOLOG" "$ARCHIVED"; then
+	ARCHIVED="(copy failed)"
 fi
 lines() {
 	grep -E "$1" "$INFOLOG" | sed -E 's/^\[t=[^]]*\]\[f=[^]]*\] //'
@@ -230,3 +238,4 @@ else
 		echo "winner: ally team $ally (${names:-teams unknown}) at minute $minute"
 	done
 fi
+echo "--- infolog kept in $ARCHIVED"
