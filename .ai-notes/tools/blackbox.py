@@ -22,6 +22,7 @@ nuove per tipo, le interposizioni e le cacce con i loro esiti (righe anchor, int
 movimento, da soli o con un ordine, e le scorte (righe raid, T78), i mex nemici uccisi e il metallo morto fuori ingaggio.
 Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
 prodotti, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
+T81: l'aria per partita (righe air, lost, kill, aakill, bomb, airpatrol, sweep, radar).
 T80: come finiscono i raid (danno e via, scappati in tempo o con perdite, persi), i tipi di raider, e i morti in
 ritirata per tempo dalla ritirata e destinazione (righe fallen con back e since); la perdita di scout nelle righe know.
 """
@@ -38,6 +39,17 @@ LOST_CLASSES = ("mex", "energy", "builder")
 WHERES = ("base", "zone", "out")
 # the bands of the estimate at the start of an engagement (99: nothing armed against it)
 BANDS = ((0, 0.8), (0.8, 1.2), (1.2, 2), (2, 5), (5, 99), (99, None))
+
+# T81: the planes and the antiair by name (from the engine, partita da 0 minuti)
+FIGHTERS = set("armfig corveng legfig armsfig corsfig armhawk corvamp legvenator legionnaire".split())
+BOMBERS = set("armthund corshad armsb corsb legkam legspbomber armpnix corhurc armliche legphoenix legnap".split())
+GUNSHIPS = set("armkam corcut armsaber legmos armbrawl corape armblade corcrwh legfort".split())
+AIR_SCOUTS = set("armpeep corfink armsehak corhunt legspradarsonarplane armawac corawac legwhisper".split())
+PLANES = FIGHTERS | BOMBERS | GUNSHIPS | AIR_SCOUTS
+ANTIAIR = set(
+    "armjeth corcrash legaabot armah corah legah armaak coraak armyork corsent legvflak armrl corrl legrl cormadsam"
+    " armferret legrhapsis armcir corerad leglupara armflak corflak legflak armmercury corscreamer leglraa".split()
+)
 WON = ("over", "quiet")
 
 
@@ -569,6 +581,69 @@ def scout_steps(*games):
     return out
 
 
+def air_page(game):
+    """T81: the air of the teams of SGO (summed): the most planes by kind at a minute (lines air), our planes dead by
+    kind and who killed them (lines lost), the most metal of planes of the enemy in sight and of its antiair, the planes
+    of the enemy killed and the ones by our antiair (lines kill, aakill), the bombings and the economy killed by our
+    bombers, the intercepts, the least AirGo, our antiair (mobile metal, towers), the sweeps and the radar planes"""
+    teams = game.sgo
+    if not any(game.rows(t, "air") for t in teams):
+        return []
+
+    def most(key):
+        return sum(max((num(d.get(key)) for _, d in game.rows(t, "air")), default=0) for t in teams)
+
+    def top(key):
+        return max((num(d.get(key)) for t in teams for _, d in game.rows(t, "air")), default=0)
+
+    lost = [d for t in teams for _, d in game.rows(t, "lost") if d.get("def") in PLANES]
+
+    def kind_of(name):
+        return (
+            "caccia" if name in FIGHTERS else "bombardieri" if name in BOMBERS else "gunship" if name in GUNSHIPS
+            else "scout" if name in AIR_SCOUTS else "altro"
+        )
+
+    def cause(name):
+        name = (name or "?").split(":")[0]
+        return "antiaerea" if name in ANTIAIR else "caccia" if name in FIGHTERS else "?" if name == "?" else "altro"
+
+    kills = [d for t in teams for _, d in game.rows(t, "kill")]
+    planes_killed = [d for d in kills if d.get("def") in PLANES]
+    aakills = [d for t in teams for _, d in game.rows(t, "aakill")]
+    bombs = [d for t in teams for _, d in game.rows(t, "bomb")]
+    eco = [d for d in kills if d.get("killer") in BOMBERS and d.get("class") in ("mex", "energy")]
+    patrols = [d for t in teams for _, d in game.rows(t, "airpatrol")]
+    intercepts = [d for d in patrols if "intercept" in d]
+    sweeps = [d for t in teams for _, d in game.rows(t, "sweep")]
+    radars = [d for t in teams for _, d in game.rows(t, "radar")]
+    go = min((num(d.get("go"), 1) for t in teams for _, d in game.rows(t, "air")), default=1)
+
+    def by(rows, key, f=lambda v: v):
+        return ", ".join("%s %d" % kv for kv in Counter(f(d.get(key)) for d in rows).most_common()) or "-"
+
+    def metal(rows):
+        return sum(num(d.get("metal")) for d in rows)
+
+    return [
+        "**Aria** (T81): aerei al massimo caccia %d, bombardieri %d, gunship %d, scout aerei %d, aerei radar %d;"
+        % (most("fighters"), most("bombers"), most("gunships"), most("air_scouts"), most("radar_planes")),
+        "nostri aerei morti %d (%d metallo): %s; uccisi da %s;" % (len(lost), metal(lost), by(lost, "def", kind_of), by(lost, "attacker", cause)),
+        "aria nemica in vista al massimo %d metallo, antiaerea nemica al massimo %d; AirGo minimo %.2f;"
+        % (top("enemy_air"), top("enemy_aa"), go),
+        "aerei nemici uccisi %d (%d metallo), dalla nostra antiaerea %d (%d metallo; fissa %d, mobile %d);"
+        % (
+            len(planes_killed), metal(planes_killed), len(aakills), metal(aakills),
+            sum(d.get("static") == "yes" for d in aakills), sum(d.get("static") == "no" for d in aakills),
+        ),
+        "antiaerea nostra al massimo mobile %d metallo, torri %d;" % (most("aa_mobile"), most("aa_towers")),
+        "bombardamenti %d, bersaglio ucciso %d; eco uccisa dai bombardieri %d (%d metallo); intercetti %d (%s);"
+        % (len(bombs), sum(d.get("killed") == "yes" for d in bombs), len(eco), metal(eco), len(intercepts), by(intercepts, "how")),
+        "sweep %d (%s); spostamenti degli aerei radar %d." % (len(sweeps), by(sweeps, "how"), len(radars)),
+        "",
+    ]
+
+
 def fallen_of(*games):
     return [data for game in games for team in game.sgo for _, data in game.rows(team, "fallen")]
 
@@ -754,6 +829,10 @@ def main(paths):
         if n:
             print()
         print(page(game))
+        air = air_page(game)
+        if air:
+            print()
+            print("\n".join(air))
     if len(games) > 1:
         print()
         print("\n".join(["## Tutte le partite", ""] + estimate_table(engagements(*games)) + raid_steps(*games) + retreat_steps(*games) + scout_steps(*games)))
