@@ -82,7 +82,7 @@ Support files: `strategy_lanes.lua` and `strategy_reactions.lua` (for `StrategyA
 | `LabsTM` | orders the batches of the labs |
 | `LabsB` | behaviour of a lab |
 | `NanosB` | behaviour of a nano turret: it patrols, so it helps, repairs and reclaims |
-| `MilitaryTM` | squads of the army by movement type, their missions (`military_attack.lua`, `military_defense.lua`, `military_scout.lua`) and how they move (`military_move.lua`) |
+| `MilitaryTM` | squads of the army by movement type, their missions (`military_attack.lua`, `military_defense.lua`, `military_scout.lua`), how they move (`military_move.lua`), split and support (`military_squads.lua`) and the wounded (`military_repair.lua`) |
 | `MilitaryB` | behaviour of a unit that fights |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side). `UnitHandler` comes from the framework.

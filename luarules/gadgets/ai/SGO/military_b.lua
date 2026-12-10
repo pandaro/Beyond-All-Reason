@@ -24,7 +24,14 @@ function MilitaryB:Init()
 	--a unit of the army made for a lot of scouts is a scout: LabsTM knows it once the unit is in the lab
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
 	self.ready = false ---@type boolean built
-	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout
+	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
+	self.support = false ---@type boolean it follows a squad, makes none (MilitaryTM.IsSupport)
+	self.attached, self.guarded = false, false ---@type table|false, table|false of a support: the squad, the unit
+	self.waiting = false ---@type boolean of a support with no squad: on its way to the rally point, or there
+	self.wounded = false ---@type boolean being repaired (military_repair.lua)
+	self.health, self.repairFrame = 0, 0 ---@type number, integer of a wounded unit: the most health seen, and when
+	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired
+	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
@@ -71,6 +78,12 @@ end
 function MilitaryB:OwnerIdle()
 	if self.ready and not self.isScout then
 		self.ai.militarytm:Idle(self)
+	end
+end
+
+function MilitaryB:OwnerDamaged(attacker)
+	if self.ready and not self.isScout then
+		self.ai.militarytm:Damaged(self, attacker)
 	end
 end
 

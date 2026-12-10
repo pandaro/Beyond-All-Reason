@@ -127,7 +127,7 @@ function StaticTM:initDefence()
 	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
 	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
 	self.bestChoke = 0 ---@type number
-	--for the hold of the army (MilitaryTM:HoldPoint): the middle of the base and the points looked at with a tower of ours
+	--for the anchors of the army (MilitaryTM:Anchors): the middle of the base and the points looked at with a tower of ours
 	--on the ground (x, z, threat seen, position on the frontier), used again
 	self.baseX, self.baseZ = nil, nil ---@type number?, number?
 	self.HELD = {} ---@type table[]
@@ -602,7 +602,7 @@ function StaticTM:Dropped() --a builder gave up a tower it had not started (Buil
 end
 
 --the points of the last look with a tower of ours on the ground (do not change them), how many, and x, z of the middle
---of the base then (nil without one): for MilitaryTM:HoldPoint
+--of the base then (nil without one): for MilitaryTM:Anchors
 function StaticTM:Held()
 	self.ai.tactictm:refresh(false)
 	for n = 1, self.heldCount do --the threat of now: the look may be old

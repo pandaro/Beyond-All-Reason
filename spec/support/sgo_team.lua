@@ -197,6 +197,31 @@ UNITS[#UNITS + 1] = {
 	energyCost = 3300,
 	buildTime = 6600,
 }
+-- a radar bot (support of the army) and a plane that hits the ground, near the game
+UNITS[#UNITS + 1] = {
+	name = "armmark",
+	category = "radar",
+	mtype = "bot",
+	xsize = 2,
+	zsize = 2,
+	metalCost = 50,
+	hp = 300,
+	speed = 50,
+	radarDistance = 2200,
+	RANGE = { G = 0, A = 0, S = 0, W = 0 },
+}
+UNITS[#UNITS + 1] = {
+	name = "armthund",
+	category = "bomber",
+	mtype = "air",
+	xsize = 2,
+	zsize = 2,
+	metalCost = 145,
+	hp = 1100,
+	speed = 250,
+	RANGE = { G = 180, A = 0, S = 0, W = 0 },
+	DPS = { G = 300, A = 0, S = 0, W = 0 },
+}
 
 local function newDefs()
 	local DEFS, ids = {}, {}
@@ -357,6 +382,13 @@ local function newSpring(world)
 		GetUnitDefID = function(unitID)
 			local unit = world.units[unitID]
 			return unit and world.ids[unit.name]
+		end,
+		-- health and the most: world.units[unitID].health, 100 without; nil if it is gone
+		GetUnitHealth = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				return unit.health or 100, 100
+			end
 		end,
 		GetUnitBuildFacing = function(unitID)
 			return world.units[unitID].facing or 0
@@ -604,6 +636,8 @@ local function newAI(world)
 		BestRatio = function()
 			return math.huge
 		end,
+		AddNano = function() end,
+		RemoveNano = function() end,
 	}
 	ai.pathgm = {
 		-- straight, or by the waypoints of world.paths["x z"]

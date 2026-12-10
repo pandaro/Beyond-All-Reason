@@ -30,10 +30,6 @@ function MISSION.Over(tm, scout, x, z, frame) --there, or the order dropped
 	return arrived or frame > scout.timeout, arrived
 end
 
-function MISSION.Repick()
-	return false
-end
-
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
 	if scout.targetCell and self.CLAIMED[scout.targetCell] == scout.id then
 		self.CLAIMED[scout.targetCell] = nil

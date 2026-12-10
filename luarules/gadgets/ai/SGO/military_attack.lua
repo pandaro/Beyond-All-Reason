@@ -1,6 +1,7 @@
 --the mission attack of MilitaryTM: the enemy blob that the squad beats most easily (its risk over the force under
 --ATTACK_RATIO; of the ones as good, the closest by road), as FIGHT. It needs the risk over ATTACK_RATIO, and it is over
---at the goal, or when no blob of its kind holds the cell of the goal. Its option and inputs are in TacticTM
+--at the goal, or when no blob of its kind holds the cell of the goal. A blob that the squads of attack going there
+--already have SPLIT times the need of (MilitaryTM:Full) is not chosen again. Its option and inputs are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local ATTACK_RATIO = 0.7 --threat of a blob over the force of the squad under which the squad attacks it
@@ -42,10 +43,6 @@ end
 function MISSION.Over(tm, _, GOAL)
 	local blobsam = tm.ai.blobsam ---@type table
 	return blobsam:BlobByID(GOAL.blobId) == nil and blobsam:BlobAt(GOAL.blobKind, GOAL.cell) == nil
-end
-
-function MISSION.Repick()
-	return false
 end
 
 -- the inputs of TacticTM: of the squad that picks, or of the strongest network of movement without one (the mission
@@ -96,13 +93,28 @@ function MilitaryTM:BestRatio(SQUAD)
 	local best = math.huge
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local ratio = self:blobRisk(SQUAD, BLOB, layer) / SQUAD.force
+			local risk = self:blobRisk(SQUAD, BLOB, layer)
+			local ratio = risk / SQUAD.force
 			if ratio < best and mapgm:Reachable(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
-				best = ratio
+				if not self:taken(SQUAD, BLOB, risk) then
+					best = ratio
+				end
 			end
 		end
 	end
 	return best
+end
+
+--the squads of attack but SQUAD that go to the blob, or to its cell, have what it needs (its risk), and more
+function MilitaryTM:taken(SQUAD, BLOB, risk)
+	local cell, force = self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z), 0
+	for _, OTHER in ipairs(self.SQUADS) do
+		local GOAL = OTHER.GOAL
+		if OTHER ~= SQUAD and OTHER.MISSION == MISSION and (GOAL.blobId == BLOB.id or GOAL.cell == cell) then
+			force = force + OTHER.force
+		end
+	end
+	return force > 0 and self:Full(force, risk / ATTACK_RATIO)
 end
 
 --the blob of the enemy that the network of the squad reaches with the lowest risk over the force, under
@@ -118,9 +130,10 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local ratio = self:blobRisk(SQUAD, BLOB, layer) / force
+			local risk = self:blobRisk(SQUAD, BLOB, layer)
+			local ratio = risk / force
 			if ratio <= bestRatio + RATIO_TIE and ratio < ATTACK_RATIO then
-				if mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
+				if mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) and not self:taken(SQUAD, BLOB, risk) then
 					tied = tied + 1
 					TIED_BLOBS[tied], TIED[tied] = BLOB, self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 					TIED_KINDS[tied] = kind

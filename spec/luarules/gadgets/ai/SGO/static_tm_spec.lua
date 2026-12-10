@@ -319,19 +319,30 @@ describe("SGO StaticTM", function()
 		end)
 	end)
 
-	describe("the hold of the army", function()
-		it("is the base without towers, and the point with a tower of ours and the most threat seen", function()
-			SgoTeam.loadMilitary(world)
+	describe("the anchors of the army", function()
+		-- x, z, threat and kind of every anchor of MilitaryTM at this frame
+		local function anchors(militarytm)
+			local list = {}
+			for n = 1, militarytm:Anchors() do
+				local ANCHOR = militarytm.ANCHORS[n]
+				list[n] = { ANCHOR.x, ANCHOR.z, ANCHOR.threat, ANCHOR.kind }
+			end
+			return list
+		end
+
+		it("are the base, and the points with a tower of ours with their threat seen", function()
+			local militarytm = SgoTeam.loadMilitary(world)
 			SgoTeam.point(world, 1000, 700, { threat = 30 })
 			SgoTeam.point(world, 200, 700, { threat = 60 })
 			lookAt(0)
-			assert.same({ 384, 384 }, { world.ai.militarytm:HoldPoint() })
+			assert.same({ { 384, 384, 0, "base" } }, anchors(militarytm))
 			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 750 }
 			lookAt(1)
-			assert.same({ 1000, 700 }, { world.ai.militarytm:HoldPoint() })
+			assert.same({ { 384, 384, 0, "base" }, { 1000, 700, 30, "held" } }, anchors(militarytm))
 			statictm.TOWERS[901] = { UNIT = world.DEFS[ids.armllt], x = 200, z = 750 }
 			lookAt(2)
-			assert.same({ 200, 700 }, { world.ai.militarytm:HoldPoint() })
+			assert.equal(3, #anchors(militarytm))
+			assert.same({ 200, 700, 60, "held" }, anchors(militarytm)[3])
 		end)
 	end)
 
