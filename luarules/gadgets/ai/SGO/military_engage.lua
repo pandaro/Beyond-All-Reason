@@ -527,8 +527,9 @@ function MilitaryTM:safeAt(SQUAD, x, z)
 end
 
 --where a squad retreats: the closest safe place (safeAt) that it reaches, of a turret of ours and an anchor under our
---turrets (UnderTurrets) nearer than the rally point, and a squad of ours of its network within RETREAT_JOIN (it joins
---it there); else back along its road to the rally point, the first turn of the path that is safe; else the rally point.
+--turrets (UnderTurrets) nearer than the rally point, a squad of ours of its network within RETREAT_JOIN (it joins it
+--there), and the first safe point of its road to the rally point (a point every ROUTE_STEP, RoutePoints: T81, in T80
+--75-80% of the units dead retreating went to the rally point, more than 20 s away); the rally point only if none.
 --x, z, the kind (turret, anchor, squad, road, rally), and the squad to join
 function MilitaryTM:RetreatPoint(SQUAD)
 	local x, z = SQUAD.centreX, SQUAD.centreZ
@@ -565,17 +566,20 @@ function MilitaryTM:RetreatPoint(SQUAD)
 			end
 		end
 	end
-	local kind = BEST.kind ---@type string set by retreatCandidate
+	local ROUTE = self.ROUTE
+	for n = 1, self:RoutePoints(mtype, x, z, rallyX, rallyZ) - 1 do --the last one is the rally point
+		local pointX, pointZ = ROUTE[2 * n - 1], ROUTE[2 * n]
+		if self:distanceSquared(x, z, pointX, pointZ) >= BEST.distance then
+			break
+		end
+		if self:safeAt(SQUAD, pointX, pointZ) then
+			BEST.x, BEST.z, BEST.kind, BEST.JOIN, BEST.distance = pointX, pointZ, "road", nil, 0
+			break
+		end
+	end
+	local kind = BEST.kind ---@type string set by retreatCandidate, or the road
 	if kind ~= "" then
 		return BEST.x, BEST.z, kind, BEST.JOIN
-	end
-	local PATH = self.PATH
-	local count = self.ai.pathgm:Path(mtype, self.ai.allyId, x, z, rallyX, rallyZ, PATH)
-	for n = 1, count - 1 do --the last one is the rally point
-		local pointX, pointZ = PATH[2 * n - 1], PATH[2 * n]
-		if self:safeAt(SQUAD, pointX, pointZ) then
-			return pointX, pointZ, "road", nil
-		end
 	end
 	return rallyX, rallyZ, "rally", nil
 end
@@ -618,7 +622,7 @@ function MilitaryTM:backThere(SQUAD)
 		return
 	end
 	local JOIN = SQUAD.backJoin
-	if SQUAD.backKind == "rally" then
+	if SQUAD.backKind == "rally" or SQUAD.backKind == "home" then
 		self:toForming(SQUAD)
 	elseif JOIN and not JOIN.gone and JOIN.mtype == SQUAD.mtype and JOIN.state ~= "retreating" then
 		self:merge(SQUAD, JOIN)

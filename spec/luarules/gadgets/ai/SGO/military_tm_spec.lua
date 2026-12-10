@@ -1061,7 +1061,15 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal("forming", SQUAD.state)
 			world.blobs.G = {}
 			turn()
-			assert.same({ "retreating", "rally" }, { SQUAD.state, SQUAD.backKind })
+			assert.same({ "retreating", "home" }, { SQUAD.state, SQUAD.backKind }) -- back home, not a retreat
+		end)
+
+		it("takes the first safe point of its road if closer than a turret: the rally point only if none", function()
+			SgoTeam.place(world, 500, "armllt", 1, 150, 350) -- 790 from the squad, nearer than the rally point
+			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(1, 3) }
+			assert.same({ 150, 350, "turret" }, { militarytm:RetreatPoint(SQUAD) })
+			world.paths["100 100"] = { 500, 100, 150, 100 } -- a point every ROUTE_STEP: 500 is in the fight, 150 not
+			assert.same({ 150, 100, "road" }, { militarytm:RetreatPoint(SQUAD) }) -- 750 from the squad
 		end)
 
 		it("joins the squad it retreated to, there", function()
@@ -1703,6 +1711,24 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ "active", "raid" }, { SQUAD.state, SQUAD.MISSION and SQUAD.MISSION.name })
 		end)
 
+		it("on the way, leaves only for an enemy that comes toward it and reaches it before its target", function()
+			mex(800, 1000, 100)
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			assert.same({ "raid", 800 }, { SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.raidId })
+			moveTo(list, 150, 100) -- 850 from the target: on the way
+			world.blobs.G[1] = newBlob(1, 150, 600, 162) -- an army near, (162 / 162)²: 1, under RAID_ENTER; it stands
+			turn()
+			assert.same({ "raid", 0 }, { SQUAD.MISSION and SQUAD.MISSION.name, militarytm.ENDED.left or 0 })
+			world.blobs.G[1].POS.z = 3000 -- far, and it comes: there long after the raid
+			world.blobs.G[1].VELOCITY = { x = 0, z = -10 }
+			turn()
+			assert.same({ "raid", 0 }, { SQUAD.MISSION and SQUAD.MISSION.name, militarytm.ENDED.left or 0 })
+			world.blobs.G[1].POS.z = 600 -- near, and it comes: it catches the raid
+			turn()
+			assert.equal(1, militarytm.ENDED.left)
+		end)
+
 		it(
 			"surprised by an army, goes on if it is in time, else all leave together, home along the dearer road",
 			function()
@@ -1720,7 +1746,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				)
 				world.blobs.G[1].POS.x = 600 + 700 -- there already: not in time
 				turn()
-				assert.same({ 1, "retreating", "rally" }, { militarytm.ENDED.left, SQUAD.state, SQUAD.backKind })
+				-- to the closest safe place: the first point of its road out of the fight
+				assert.same({ 1, "retreating", "road" }, { militarytm.ENDED.left, SQUAD.state, SQUAD.backKind })
 				assert.equal(1, militarytm.RAID_LEFT[800] and 1 or 0)
 				assert.equal(
 					1,

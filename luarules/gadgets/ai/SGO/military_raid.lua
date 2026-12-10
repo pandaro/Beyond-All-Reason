@@ -72,6 +72,7 @@ local ECONOMY = {
 }
 local BUILDERS = { con = true, engineer = true } ---@type table<string, boolean>
 local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
+local CAUGHT_KINDS = { "G", "A", "S" } --the mobile blobs that may catch a raid on its way (raidCaught)
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
@@ -688,20 +689,51 @@ end
 -- surprise and exit
 
 --the estimate at the squad (the mobile blobs arriving too) under RAID_ENTER is a surprise: within ENGAGE_RADIUS of its
---target the raid goes on if it is in time (raidInTime: true, the turn is done); else, and on the way, all leave
---together (raidLeave: true). False if no surprise, or with its back to the wall
+--target the raid goes on if it is in time (raidInTime: true, the turn is done); else all leave together (raidLeave:
+--true). On the way only an enemy that comes toward the squad and reaches it before the target (raidCaught) is looked
+--at, not an army near it (T81: in T80 398 raids of 453 left on the way, 9.5 s after the start). False if no surprise,
+--or with its back to the wall
 function MilitaryTM:raidExit(SQUAD, frame)
 	local GOAL, x, z = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
-	if self:atWall(SQUAD, x, z) or self:Estimate(SQUAD, x, z, nil, true) >= RAID_ENTER then
+	local there = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	if self:atWall(SQUAD, x, z) or not there and not self:raidCaught(SQUAD, x, z) then
 		return false
 	end
-	local there = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	if self:Estimate(SQUAD, x, z, nil, true) >= RAID_ENTER then
+		return false
+	end
 	if there and self:raidInTime(SQUAD, x, z) then
 		SQUAD.RAID.stayed = SQUAD.RAID.stayed + 1
 		return SQUAD.engaged ~= false --the turn of an engaged squad would retreat
 	end
 	self:raidLeave(SQUAD, frame)
 	return true
+end
+
+--an armed mobile blob of the enemy comes toward the squad at x, z and is within ENGAGE_RADIUS of it (its radius too)
+--before the squad is at its target, at the speed of its raiders (in a straight line; the squad as if it stood)
+function MilitaryTM:raidCaught(SQUAD, x, z)
+	local _, _, _, speed = self:fitForce(SQUAD, MISSION.Fits)
+	local GOAL = SQUAD.GOAL
+	local seconds = speed > 0 and mathSqrt(self:distanceSquared(x, z, GOAL.x, GOAL.z)) / speed or HUGE
+	local blobsam = self.ai.blobsam
+	for n = 1, #CAUGHT_KINDS do
+		for _, BLOB in ipairs(blobsam:Blobs(CAUGHT_KINDS[n])) do
+			local VELOCITY = BLOB.VELOCITY
+			local vx, vz = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0
+			local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
+			local toward = dx * vx + dz * vz
+			if toward < 0 and (BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0) then
+				local reach = self.ENGAGE_RADIUS + BLOB.radius
+				local a, c = vx * vx + vz * vz, dx * dx + dz * dz - reach * reach
+				local disc = toward * toward - a * c --of a t^2 + 2 toward t + c = 0
+				if c <= 0 or disc >= 0 and (-toward - mathSqrt(disc)) / a < seconds then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 --in time at x, z: the seconds to kill the target (the raiders of its kind on its health) are under the seconds for the
@@ -734,18 +766,23 @@ function MilitaryTM:raidLeave(SQUAD, frame)
 	end
 end
 
---home along the dearer road, retreating: to where the squad of its network forms, else to its rally point (goBack)
+--back along the dearer road, retreating: to the closest safe place (RetreatPoint: a turret, an anchor under our
+--turrets, a squad, a safe point of the road; T81), else to where the squad of its network forms, else to its rally point
 function MilitaryTM:raidHome(SQUAD)
-	local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
-	if FORMING and FORMING ~= SQUAD then
-		SQUAD.rallyX, SQUAD.rallyZ = FORMING.rallyX, FORMING.rallyZ
-	elseif RALLY then
-		SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
+	local x, z, kind, JOIN = self:RetreatPoint(SQUAD)
+	if kind == "rally" then
+		local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
+		if FORMING and FORMING ~= SQUAD then
+			SQUAD.rallyX, SQUAD.rallyZ = FORMING.rallyX, FORMING.rallyZ
+		elseif RALLY then
+			SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
+		end
+		x, z = SQUAD.rallyX, SQUAD.rallyZ
 	end
-	SQUAD.state, SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin =
-		"retreating", SQUAD.rallyX, SQUAD.rallyZ, "rally", false
+	self.RETREATS[kind] = self.RETREATS[kind] + 1
+	SQUAD.state, SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin = "retreating", x, z, kind, JOIN or false
 	SQUAD.backFrame = spGetGameFrame()
-	self:queueRoad(SQUAD, SQUAD.rallyX, SQUAD.rallyZ, CMD.MOVE, 0)
+	self:queueRoad(SQUAD, x, z, CMD.MOVE, 0)
 	self:WoundedRetreat(SQUAD)
 end
 

@@ -803,7 +803,8 @@ function MilitaryTM:afterMission(SQUAD) --its mission is over: another from wher
 	end
 end
 
---MOVE to where the squad of its network forms (an anchor, military_anchors.lua), else to the rally point of its network
+--MOVE to where the squad of its network forms (an anchor, military_anchors.lua), else to the rally point of its network:
+--back home, not a retreat from a fight (its kind "home", for the line fallen: T81)
 function MilitaryTM:goBack(SQUAD)
 	local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
 	if FORMING and FORMING ~= SQUAD then
@@ -811,7 +812,7 @@ function MilitaryTM:goBack(SQUAD)
 	elseif RALLY then
 		SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
 	end
-	self:back(SQUAD, SQUAD.rallyX, SQUAD.rallyZ, "rally", nil)
+	self:back(SQUAD, SQUAD.rallyX, SQUAD.rallyZ, "home", nil)
 end
 
 --back where the squads form (or its order dropped): it joins the squad that forms, or forms itself, at the anchor that
