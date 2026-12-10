@@ -95,8 +95,7 @@ local function SetGameHash(gameID)
 	gameHash = HashGameID(gameID)
 end
 
---- The seeds of the game and of each AI, from the GameID: the old Shard.randomseed was the sum of the bytes,
---- the same for every AI
+--- The seeds of the game and of each AI, from the GameID: every AI gets a seed of its own
 local function SeedAIs(gameID)
 	Shard.gameID = gameID
 	Shard.randomseed = gameHash
@@ -120,8 +119,8 @@ local function SetSchedule(target, aiType)
 	end
 end
 
--- api.lua builds a new game and map for every object, as before: it must not go through the AI
--- type's include, which runs each file once
+-- api.lua builds a new game and map for every object: it must not go through the AI type's include, which runs
+-- each file once
 local function NewAPI(aiType)
 	shard_include = runtimeInclude
 	local api = VFS.Include(RUNTIME_PATH .. "/api.lua")

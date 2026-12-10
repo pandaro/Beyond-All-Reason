@@ -1,8 +1,8 @@
 -- The turns of the modules and of the behaviours, one scheduler for every AI hosted on this client. Unsynced.
 --
 -- Only for the AI types whose class declares MScheduler, a list of module names: the modules listed there run
--- in turns, one module of one object a frame, and no longer in the Update of every frame (ShardAI:BuildHandlers).
--- A type without MScheduler is not touched: its modules get Update every frame, as before.
+-- in turns, one module of one object a frame, and not in the Update of every frame (ShardAI:BuildHandlers).
+-- A type without MScheduler is not touched: its modules get Update every frame.
 --
 -- The turns go as in STAI's SchedulerHST: for each position of the list, every hosted AI that declares it, then
 -- the next position; after the last one the list starts again. A module of the ally or global scope gets one

@@ -214,7 +214,7 @@ else
 		end
 		RemoveFromUnitTables(unitId)
 		if unit ~= nil then
-			-- kept a while, with its type and name, then dropped: the old loader kept every dead unit forever
+			-- kept a while, with its type and name, for the events that still name it, then dropped
 			UnitDied(unitId, unit, spGetGameFrame())
 		end
 	end
@@ -315,7 +315,6 @@ else
 		end
 	end
 
-	-- the old loader never forwarded the end of the game: GameEnd() did not reach the modules
 	function gadget:GameProgress(serverFrameNum)
 		Lifecycle.ServerFrame(serverFrameNum)
 	end

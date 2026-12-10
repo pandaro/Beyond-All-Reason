@@ -6,7 +6,7 @@
 -- the AIs allocate in GameFrame. A step of the incremental garbage collector in the middle of a frame lowers
 -- that frame's figure, even below zero. Off, it costs one check per frame.
 --
--- The safety net of the old loader, always on: every 121 frames, a full collection when the Lua memory is above
+-- The safety net, always on: every 121 frames, a full collection when the Lua memory is above
 -- a limit that starts at 200 MB and grows by 50 MB for every AI.
 
 local SHARD_MEM_STATS = true
@@ -25,7 +25,7 @@ local largest = 0 ---@type number
 local frames = 0
 local peak = 0 -- the peak heap at the end of the game, also when SHARD_MEM_STATS is off
 
--- in KB, as in the old loader
+-- in KB
 local basememlimit = 200000
 local pershardmemlimit = 50000
 local garbagelimit = basememlimit -- in kilobytes, will adjust upwards as needed
@@ -72,7 +72,7 @@ local function EndFrame(n)
 	end
 end
 
---- The limit grows for every AI this client runs, as when the old loader set up an AI
+--- The limit grows for every AI this client runs
 local function AIAdded(thisAI)
 	garbagelimit = math.min(1000000, garbagelimit + pershardmemlimit)
 	spEcho(
@@ -92,7 +92,7 @@ local function SafetyNet(n)
 	if n % 121 == 0 then
 		local ramuse = gcInfo()
 		if ramuse > garbagelimit then
-			-- safety net against out-of-memory crashes, as in the old loader
+			-- safety net against out-of-memory crashes
 			collectGarbage("collect")
 			local notgarbagemem = gcInfo()
 			local newgarbagelimit = math.min(1000000, notgarbagemem + basememlimit + pershardmemlimit * numShards) -- peak 1 GB

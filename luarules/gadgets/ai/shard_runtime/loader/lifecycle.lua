@@ -105,7 +105,7 @@ local function StopAI(teamID, reason)
 	Changed()
 end
 
--- Init() runs on the first Prepare(), as in Shard; an object whose Init() failed goes to `failed`
+-- Init() runs on the first Prepare(); an object whose Init() failed goes to `failed`
 local function StartObject(target, fresh, failed)
 	if target.loaded == true then
 		return
@@ -177,15 +177,15 @@ local function IsHosting()
 	return hosting
 end
 
---- The first event or the first frame starts the AIs, as the lazy Init() of Prepare() did
+--- The first event or the first frame starts the AIs
 local function StartAIsOnce()
 	if not started then
 		StartAIs()
 	end
 end
 
--- regenerate the events of the units that already exist, as the old loader did after a reload;
--- only the objects in targets hear them
+-- regenerate the events of the units that already exist, for AIs that start in a running game; only the objects
+-- in targets hear them
 local function CatchUp(targets)
 	SetCatchUpTargets(targets)
 	SetUnitTableTargets(targets)
@@ -196,7 +196,7 @@ local function CatchUp(targets)
 		local teamID = spGetUnitTeam(unitID) --[[@as integer]]
 		---@diagnostic disable-next-line: need-check-nil
 		gadget:UnitCreated(unitID, unitDefID, teamID)
-		-- the old loader reported nanoframes as finished too
+		-- a unit whose build progress is unknown counts as finished
 		local _, _, _, _, buildProgress = spGetUnitHealth(unitID)
 		if buildProgress == nil or buildProgress >= 1 then
 			---@diagnostic disable-next-line: need-check-nil
@@ -309,7 +309,6 @@ local function CatchUpAfterReload()
 		CatchUp(StartAIs())
 		return
 	end
-	-- clean start, as in the old loader
 	collectgarbage("collect")
 end
 

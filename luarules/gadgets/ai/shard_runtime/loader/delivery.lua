@@ -214,8 +214,8 @@ local function DeliverToAIs(name, a, b, c, d)
 	end
 end
 
---- Among the AIs only the owner of the unit, as the old loader did for UnitCreated: STAI's modules take
---- UnitCreated for a unit of their own team (BuildingsHST blocks the ground of any structure it hears of)
+--- Among the AIs only the owner of the unit: STAI's modules take UnitCreated for a unit of their own team
+--- (BuildingsHST blocks the ground of any structure it hears of)
 local function DeliverToOwner(teamID, name, a, b, c, d)
 	local thisAI = Shard.AIsByTeamID[teamID]
 	if thisAI ~= nil then
