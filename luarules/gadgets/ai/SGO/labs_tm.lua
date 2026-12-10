@@ -127,6 +127,18 @@ function LabsTM:RaiderMetal()
 	return metal, self.armyMetal
 end
 
+--the metal of the mobile antiair of the army of the team (category antiair of ArmyGM), alive or in a lab, and of all
+--the army
+function LabsTM:AntiairMetal()
+	local DEFS, metal = self.ai.armygm.DEFS, 0 ---@type table, number
+	for defId, part in pairs(self.ARMY_METAL) do
+		if DEFS[defId].category == "antiair" then
+			metal = metal + part
+		end
+	end
+	return metal, self.armyMetal
+end
+
 --the purpose of a unit of the team, alive or in a lab: of its batch (a unit of the army made for a lot of scouts is a
 --scout), else of LotsGM; nil if none
 function LabsTM:PurposeOfUnit(unitID)

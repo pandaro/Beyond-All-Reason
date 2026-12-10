@@ -53,6 +53,7 @@ local COUNTS = {
 	"split",
 	"attached",
 	"aaAttack",
+	"aaGarrison", --antiair with a garrison that planes hit (military_squads.lua)
 	"chases",
 	"joined",
 	"garrisoned",
@@ -178,6 +179,7 @@ function MilitaryTM:Init()
 	self:initScouts()
 	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
 	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
+	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -math.huge ---@type number, number, number military_air.lua
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
@@ -227,6 +229,8 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		force = 0, --metal of its units
 		state = "forming", --forming, active, retreating
 		gone = false, --empty, or joined to another squad
+		airHit = false, --planes hit it, or its anchor if a garrison, at airHitFrame (military_squads.lua)
+		airHitFrame = -1,
 		rallyX = RALLY and RALLY.x or 0,
 		rallyZ = RALLY and RALLY.z or 0,
 		formAnchor = false, --it forms at an anchor, not at the rally point of the lab (military_anchors.lua)
@@ -1191,7 +1195,8 @@ end
 function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
-		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
+		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d aa_garrison=%d"
+			.. " chases=%d supports=%d"
 			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d stood=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
@@ -1201,6 +1206,7 @@ function MilitaryTM:CountsText()
 		C.split,
 		C.attached,
 		C.aaAttack,
+		C.aaGarrison,
 		C.chases,
 		#self.SUPPORTS,
 		#self.WOUNDED,

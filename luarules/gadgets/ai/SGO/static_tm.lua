@@ -18,6 +18,12 @@ local AIR_SEEN_LEAST = 1 --@tune 0.5 2 with less, a point with no tower on the g
 local AIR_UNSEEN = 9000 --@tune 4500 18000 frames
 local AIR_INCOME = 15 --@tune 8 30 metal a second of an enemy team, estimated: its extractors seen and its commander
 local AIR_INCOME_UNSEEN = 10 --@tune 5 20
+--where planes hit us (T81): the damage by planes (DamageAM, in metal, fading) within AIR_DAMAGE_RADIUS of a point is
+--threat of the air seen there, AIR_DAMAGE_WEIGHT a metal; the points are looked at again when the damage of the whole
+--ally team changes by AIR_DAMAGE_CHANGE
+local AIR_DAMAGE_RADIUS = 1000 --@tune 500 2000 elmos
+local AIR_DAMAGE_WEIGHT = 1 --@tune 0.5 2
+local AIR_DAMAGE_CHANGE = 100 --@tune 50 300 metal
 local MEX_METAL = 2 --@tune 1 4 metal a second of an enemy extractor, for its income
 local COMMANDER_METAL = 2 --@tune 1 4 and of its commander
 local CHOKE_SIDE = 1.1 --@tune 1 2.2 a choke is ours to defend while its path from our base is at most this over the enemy's
@@ -126,6 +132,7 @@ function StaticTM:initDefence()
 	self.airFirst = nil ---@type integer? when it was first on
 	self.airFirstWhy = "-" ---@type string
 	self.airOrder = nil ---@type string? the antiair that the orders of TacticTM ask: more, hold or nil (SetAir)
+	self.airDamage = 0 ---@type number the damage by planes to the ally team (DamageAM) at the last look at the points
 	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
 	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
 	self.bestChoke = 0 ---@type number
@@ -211,6 +218,11 @@ function StaticTM:airFact()
 end
 
 function StaticTM:lookAir() --the fact of the air now; when it changes, an event and its line
+	local damageam = self.ai.damageam ---@type table?
+	local damage = damageam and damageam.AirDamage and damageam:AirDamage() or 0
+	if math.abs(damage - self.airDamage) >= AIR_DAMAGE_CHANGE or damage == 0 and self.airDamage > 0 then
+		self.airDamage, self.dirty = damage, true
+	end
 	local fact = self:airFact()
 	if fact == self.air then
 		return
@@ -436,6 +448,13 @@ function StaticTM:isDefended(POINT, mtype)
 	return false
 end
 
+function StaticTM:airDamageAt(x, z) --the damage by planes near x, z as threat of the air, AIR_DAMAGE_WEIGHT a metal
+	if self.airDamage <= 0 then
+		return 0
+	end
+	return AIR_DAMAGE_WEIGHT * self.ai.damageam:AirDamage(x, z, AIR_DAMAGE_RADIUS)
+end
+
 --the threat of the air seen around the cell i: the armed planes and the dots of the radar in the air, in metal
 function StaticTM:airSeenAt(i)
 	local MOBILE = self.ai.enemyam.ENEMY_MOBILE
@@ -508,7 +527,7 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	local breach = self.ON_BREACH[i] and 1 or 0
 	local ground = self.LEAST.G
 	for _, layer in ipairs(DEFENDED_LAYERS) do
-		local seen = layer == "G" and seenGround or self:airSeenAt(i)
+		local seen = layer == "G" and seenGround or self:airSeenAt(i) + self:airDamageAt(x, z)
 		local threat = ground > 0 and math.max(seen, self.LEAST[layer]) / ground or 0
 		local spots, worth = self:worth(kind, POINT, x, z, layer)
 		if threat > 0 and worth and not self:Covered(layer, x, z) then

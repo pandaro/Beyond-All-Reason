@@ -180,6 +180,27 @@ describe("SGO StaticTM", function()
 			assert.same({ "group", "A" }, { TARGET.kind, TARGET.layer })
 		end)
 
+		it("is on the air where planes hit us, and the towers of the orders of antiair go there too", function()
+			SgoTeam.point(world, 1000, 700)
+			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 900 }
+			local damage = 0
+			world.ai.damageam = {
+				AirDamage = function(_, x, z, radius)
+					if not x or (x - 1000) ^ 2 + (z - 700) ^ 2 <= radius * radius then
+						return damage
+					end
+					return 0
+				end,
+			}
+			lookAt(0)
+			assert.are.equal("base", statictm:Target().kind) -- no planes, no damage: no air
+			damage = 300
+			lookAt(1) -- the damage changed: a look again
+			local TARGET = statictm:Target()
+			assert.same({ "group", "A", 300 }, { TARGET.kind, TARGET.layer, TARGET.seen })
+			assert.same({ 1000, 700, "outpost" }, { statictm:OrderPlace("antiair") })
+		end)
+
 		it("is vetoed by a turret of an ally that covers it", function()
 			SgoTeam.point(world, 1000, 700)
 			SgoTeam.place(world, 901, "armllt", 1, 1000, 800, 2)

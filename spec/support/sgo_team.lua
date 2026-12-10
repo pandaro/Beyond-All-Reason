@@ -692,6 +692,9 @@ local function newAI(world)
 		RaiderMetal = function()
 			return 0, 0
 		end,
+		AntiairMetal = function()
+			return 0, 0
+		end,
 		PurposeOfUnit = function()
 			return nil
 		end,
@@ -713,6 +716,9 @@ local function newAI(world)
 			return 0
 		end,
 		RaidWant = function()
+			return 0
+		end,
+		AAWant = function()
 			return 0
 		end,
 		-- the scouts wanted, and what we know (0 to 1): the level before T79

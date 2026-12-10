@@ -18,6 +18,9 @@
 --The black box: a line airpatrol at the end of every intercept and of every mission
 
 --TEMPORARY: the numbers of the air. Metal as ThreatAM counts
+local AA_SHARE = 0.2 --@tune 0.1 0.35 the most of the metal of the army that the mobile antiair is (AAWant)
+local AA_WANT_HALF = 600 --@tune 300 1500 metal of the demand of antiair at which half of AA_SHARE is wanted
+local AA_LOOK_FRAMES = 150 --@tune 60 300 frames between two looks at the demand of antiair
 local AIR_RISK = 0 --@tune 0 300 the threat of the antiair of the enemy (ThreatAM, A) over which a plane does not go
 local PATROL_RADIUS = 1500 --@tune 750 3000 elmos from a point of ours within which the air of the enemy presses on it
 local PATROL_SPAN = 600 --@tune 300 1200 elmos of the patrol, from its point toward the middle of the map
@@ -87,6 +90,32 @@ function MilitaryTM:AirPressure(x, z)
 		pressure = pressure + DAMAGE_WEIGHT * damageam:AirDamage(x, z, PATROL_RADIUS)
 	end
 	return pressure
+end
+
+-- what CompositionTM asks
+
+--the share of the metal of the army that the mobile antiair should be (T81), a curve of the demand: AA_SHARE * demand /
+--(demand + AA_WANT_HALF), 0 without demand, half of AA_SHARE at AA_WANT_HALF, AA_SHARE at the most. The demand: the
+--metal of the bombers and gunships of the enemy in sight, and the damage that planes did to the ally team (DamageAM,
+--fading), DAMAGE_WEIGHT a metal. Again every AA_LOOK_FRAMES
+function MilitaryTM:AAWant()
+	local frame = spGetGameFrame()
+	if frame - self.aaWantFrame < AA_LOOK_FRAMES then
+		return self.aaWant
+	end
+	local demand, SEEN = 0, self.AIR_SEEN ---@type number, table[]
+	for n = 1, self:EnemyAir() do
+		local PLANE = SEEN[n] --[[@as table]]
+		if PLANE.kind == "bomber" or PLANE.kind == "gunship" then
+			demand = demand + PLANE.UNIT.metalCost
+		end
+	end
+	local damageam = self.ai.damageam ---@type table?
+	if damageam and damageam.AirDamage then
+		demand = demand + DAMAGE_WEIGHT * damageam:AirDamage()
+	end
+	self.aaWant, self.aaDemand, self.aaWantFrame = AA_SHARE * demand / (demand + AA_WANT_HALF), demand, frame
+	return self.aaWant
 end
 
 -- the mission airpatrol

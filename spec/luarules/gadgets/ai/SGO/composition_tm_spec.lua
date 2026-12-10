@@ -114,6 +114,28 @@ describe("SGO CompositionTM", function()
 			assert.same({ 0.5, 1 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no demand: lack 0
 		end)
 
+		it(
+			"are the mobile antiair while the army lacks the share of it that MilitaryTM wants, else the others",
+			function()
+				world.DEFS[ids.armjeth].category = "antiair"
+				world.ai.militarytm.AAWant = function()
+					return 0.2
+				end
+				choose()
+				assert.same({ 1, 0.5 }, { result("armjeth", "aa"), result("armwar", "aa") }) -- no antiair: lack 1
+				local labstm = world.ai.labstm
+				labstm.ARMY_METAL[ids.armjeth], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
+				assert.same({ 150, 1000 }, { labstm:AntiairMetal() })
+				choose()
+				assert.near(0.5 + 0.5 * 0.25, result("armjeth", "aa"), 1e-9) -- 0.15 of 0.2: lack 0.25
+				world.ai.militarytm.AAWant = function()
+					return 0
+				end
+				choose()
+				assert.same({ 0.5, 1 }, { result("armjeth", "aa"), result("armwar", "aa") }) -- no demand: lack 0
+			end
+		)
+
 		it("are the bigger ones once we know who is there and where, but the raiders", function()
 			world.DEFS[ids.armpw].raider = true
 			choose()
@@ -361,7 +383,7 @@ describe("SGO CompositionTM", function()
 			assert.matches(
 				"^%[SGO composition%] team=1 lab=600 name=armlab frame=0 purpose=army chose=armpw x5 metal=54"
 					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"
-					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00,raid:1%.00>1%.00,heavy:1%.00>1%.00 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0"
+					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00,raid:1%.00>1%.00,aa:1%.00>1%.00,heavy:1%.00>1%.00 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0"
 					.. " ms=0%.250$",
 				world.echoes[#world.echoes]
 			)

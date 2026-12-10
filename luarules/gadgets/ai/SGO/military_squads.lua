@@ -4,11 +4,14 @@
 --JOIN_REACH of it, or at the goal); an attack taken takes the garrisons near its road (pullGarrisons). A support unit (radar, jammer, targeting, antiair, a shield: categories of
 --ArmyGM) makes no squad: it guards a unit of the closest active squad that it reaches, and finds another when that one
 --is gone. An antiair goes with a squad of attack only if StrategyAM knows of enemy planes and a plane has hit a squad
---of attack, AA_PER_ATTACK at most a squad; else with the other missions
+--of attack, AA_PER_ATTACK at most a squad; else with the other missions of the ground. A squad that planes hit (an
+--attack while airOnAttacks, a garrison with damage by planes within AA_ANCHOR_RADIUS of its anchor, DamageAM) comes
+--first for an antiair, AA_PER_ATTACK at most a squad too, and calls the antiair of the quiet ones (T81)
 
 --TEMPORARY: the numbers of the squads
 local SPLIT = 1.5 --@tune 1 3 force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
-local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack
+local AA_ANCHOR_RADIUS = 1200 --@tune 600 2000 elmos from the anchor of a garrison within which planes hit it (DamageAM)
+local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack, or with a garrison that planes hit
 local JOIN_REACH = 600 --@tune 350 1200 elmos between two squads of one attack within which they become one
 local GARRISON_ROAD = 1500 --@tune 750 3000 elmos from the road of an attack within which a garrison goes with it
 local THREAT_KINDS = { "STATIC", "G", "S" } --the blobs of BlobsAM near an anchor that keep its garrison there
@@ -263,8 +266,12 @@ function MilitaryTM:turnSupports() --every support that is not with a squad it m
 	local SUPPORTS = self.SUPPORTS
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
-		if not support.wounded and not self:followsWell(support) then
-			self:attach(support)
+		if not support.wounded then
+			if not self:followsWell(support) then
+				self:attach(support)
+			elseif support.UNIT.category == "antiair" and not self:airHit(support.attached) then
+				self:attach(support, true) --a squad that planes hit calls it
+			end
 		end
 	end
 end
@@ -280,20 +287,38 @@ function MilitaryTM:airOnAttacks() --StrategyAM knows of enemy planes, and a pla
 	return self.airHitFrame ~= nil and strategyam ~= nil and strategyam:LastAir() ~= nil
 end
 
---an active squad (or one that goes back with it) with units; an antiair only with an attack while airOnAttacks, and
---AA_PER_ATTACK antiair at most there
+--planes hit the squad: an attack while airOnAttacks, a garrison with damage by planes within AA_ANCHOR_RADIUS of its
+--anchor (DamageAM); once a frame
+function MilitaryTM:airHit(SQUAD)
+	local frame = spGetGameFrame()
+	if SQUAD.airHitFrame == frame then
+		return SQUAD.airHit
+	end
+	local name, hit = SQUAD.MISSION and SQUAD.MISSION.name, false ---@type string?, boolean
+	if name == "attack" then
+		hit = self:airOnAttacks()
+	elseif name == "defense" then
+		local damageam = self.ai.damageam ---@type table?
+		hit = damageam ~= nil and damageam:AirDamage(SQUAD.GOAL.x, SQUAD.GOAL.z, AA_ANCHOR_RADIUS) > 0
+	end
+	SQUAD.airHit, SQUAD.airHitFrame = hit, frame
+	return hit
+end
+
+--an active squad (or one that goes back with it) with units, of the ground; an antiair only with an attack while
+--airOnAttacks, and AA_PER_ATTACK antiair at most with a squad that planes hit
 function MilitaryTM:mayFollow(support, SQUAD)
 	if SQUAD.gone or SQUAD.state == "forming" or #SQUAD.MEMBERS == 0 then
 		return false
 	end
-	if SQUAD.MISSION and SQUAD.MISSION.name == "raid" then --too slow for a raid
+	local name = SQUAD.MISSION and SQUAD.MISSION.name
+	if name == "raid" or name == "airpatrol" or name == "bomb" then --too slow for a raid, and planes
 		return false
 	end
-	local attack = SQUAD.MISSION and SQUAD.MISSION.name == "attack"
-	if support.UNIT.category ~= "antiair" or not attack then
+	if support.UNIT.category ~= "antiair" then
 		return true
-	elseif not self:airOnAttacks() then
-		return false
+	elseif not self:airHit(SQUAD) then
+		return name ~= "attack"
 	end
 	local count = 0
 	for _, OTHER in ipairs(self.SUPPORTS) do
@@ -305,23 +330,30 @@ function MilitaryTM:mayFollow(support, SQUAD)
 end
 
 --the closest active squad that it may follow and reaches: it guards its leader, or its first unit; with none, it goes
---to the rally point of its network, once
-function MilitaryTM:attach(support)
+--to the rally point of its network, once. An antiair takes first the closest that planes hit (airHit); only those with
+--hit, and with none it stays where it is
+function MilitaryTM:attach(support, hit)
 	local x, z = support:Position()
 	if not x then
 		return
 	end
 	local mapgm, mtype = self.ai.mapgm, support.UNIT.mtype
-	local best, closest = nil, math.huge ---@type table?, number
+	local antiair = support.UNIT.category == "antiair"
+	local best, closest, bestHit = nil, math.huge, false ---@type table?, number, boolean
 	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.state == "active" and self:mayFollow(support, SQUAD) then
+		local squadHit = antiair and SQUAD.state == "active" and self:airHit(SQUAD)
+		local wanted = SQUAD.state == "active" and (squadHit or not hit and not bestHit)
+		if wanted and self:mayFollow(support, SQUAD) then
 			local distance = self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ)
-			if distance < closest and mapgm:Reachable(mtype, x, z, SQUAD.centreX, SQUAD.centreZ) then
-				best, closest = SQUAD, distance
+			local better = squadHit and not bestHit or distance < closest
+			if better and mapgm:Reachable(mtype, x, z, SQUAD.centreX, SQUAD.centreZ) then
+				best, closest, bestHit = SQUAD, distance, squadHit
 			end
 		end
 	end
-	if not best then
+	if hit and not best then
+		return
+	elseif not best then
 		support.attached, support.guarded = false, false
 		self:supportWaits(support, x, z)
 		return
@@ -330,8 +362,10 @@ function MilitaryTM:attach(support)
 	support.attached, support.guarded, support.waiting = best, guarded, false
 	support:Guard(guarded.id)
 	self.counts.attached = self.counts.attached + 1
-	if support.UNIT.category == "antiair" and best.MISSION.name == "attack" then
+	if antiair and best.MISSION.name == "attack" then
 		self.counts.aaAttack = self.counts.aaAttack + 1
+	elseif bestHit then
+		self.counts.aaGarrison = self.counts.aaGarrison + 1
 	end
 end
 
