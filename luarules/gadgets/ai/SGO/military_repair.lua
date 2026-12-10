@@ -53,6 +53,9 @@ end
 --under RETREAT_HEALTH it goes to be repaired
 function MilitaryTM:Damaged(behaviour, attacker)
 	self:hitBy(behaviour, attacker)
+	if behaviour.squad then
+		self:Contact(behaviour.squad, spGetGameFrame())
+	end
 	if behaviour.wounded or not (behaviour.squad or behaviour.support) then
 		return
 	end

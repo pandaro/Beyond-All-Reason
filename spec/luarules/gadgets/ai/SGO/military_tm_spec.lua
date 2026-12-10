@@ -458,19 +458,97 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, militarytm.ENDED.over)
 		end)
 
-		it("is over when STEP_SHARE of the squad is idle at the goal, not when it is only there", function()
+		it("is engaged when STEP_SHARE of the squad is idle at the goal, not when it is only there", function()
 			local list = army(12)
 			world.blobs.G[1] = newBlob(1, 900, 100, 100)
 			turn()
 			local SQUAD = squadOf(list[1])
 			moveTo(list, 900 - REACHED / 2, 100)
 			turn()
-			assert.equal("attack", SQUAD.MISSION.name)
+			assert.is_false(SQUAD.engaged)
 			idle(list, 1, 9)
-			assert.equal("attack", SQUAD.MISSION.name)
+			assert.is_false(SQUAD.engaged)
 			list[10]:OwnerIdle()
-			assert.equal(1, militarytm.ARRIVED.attack)
+			assert.equal(world.frame, SQUAD.engaged)
+			assert.equal("attack", SQUAD.MISSION.name)
+			assert.equal(0, militarytm.ENDED.over)
+		end)
+	end)
+
+	describe("the end of the round of orders", function()
+		before_each(function()
+			noAnchors()
+			noSplit()
+		end)
+
+		-- the squad of 12 attacks a blob at 300, 100, within REACHED of where it is: at the goal from the start
+		local function onTheGoal()
+			local list = army(12)
+			world.blobs.G[1] = newBlob(1, 300, 100, 100)
+			turn()
+			return list, squadOf(list[1])
+		end
+
+		it(
+			"an attack that starts on its goal is engaged there, and gets no new order however often it is idle",
+			function()
+				local list, SQUAD = onTheGoal()
+				for _ = 1, 3 do
+					idle(list)
+				end
+				turn()
+				idle(list)
+				turn()
+				assert.equal(12, #ordersOf(CMD.FIGHT))
+				assert.same({ "attack", true }, { SQUAD.MISSION.name, SQUAD.engaged ~= false })
+				assert.equal(0, militarytm.ENDED.over)
+				assert.equal(1, militarytm.turnOrdersMost)
+			end
+		)
+
+		it("follows its target with one FIGHT at the turn once it goes beyond REACHED of the goal", function()
+			local list, SQUAD = onTheGoal()
+			idle(list)
+			world.blobs.G[1].POS.x = 300 + REACHED - 50
+			turn()
+			assert.equal(12, #ordersOf(CMD.FIGHT))
+			world.blobs.G[1].POS.x = 900
+			turn()
+			assert.equal(12, fightsTo(900, 100))
+			assert.same({ 900, false }, { SQUAD.GOAL.x, SQUAD.arrived })
+			turn()
+			assert.equal(24, #ordersOf(CMD.FIGHT))
+		end)
+
+		it("ends an attack at its goal after QUIET_FRAMES without contact: a hit is a contact", function()
+			local list, SQUAD = onTheGoal()
+			idle(list)
+			turn(200)
+			list[3]:OwnerDamaged(nil) -- a contact
+			turn(200)
+			assert.equal("attack", SQUAD.MISSION.name)
+			turn(120)
 			assert.equal(1, militarytm.ENDED.over)
+			assert.is_false(SQUAD.engaged)
+		end)
+
+		it("gives a squad at most one order a turn: what an event cannot order waits for the turn", function()
+			world.ai.statictm.Held = nil -- the base is an anchor
+			militarytm.anchorsFrame = -1
+			local list = army(1) -- the garrison of the base: its order in this turn
+			atHold(list)
+			seen(904, "armpw", 600, 384) -- no chase in this turn
+			assert.is_false(squadOf(list[1]).chase)
+			turn()
+			seen(905, "armpw", 600, 384)
+			assert.equal(1, fightsTo(600, 384))
+			moveTo(list, 600, 384)
+			idle(list) -- there: back to the base at the turn
+			assert.equal(1, fightsTo(BASE_X, BASE_Z))
+			turn()
+			assert.equal(2, fightsTo(BASE_X, BASE_Z))
+			assert.equal(1, militarytm.turnOrdersMost)
+			assert.equal(3, militarytm.orders)
 		end)
 	end)
 
@@ -642,6 +720,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			seen(900, "armpw", 600, 384) -- not arrived yet
 			assert.is_false(SQUAD.chase)
 			atHold(list)
+			turn() -- the order of the garrison was in the turn before
 			seen(901, "armthund", 600, 384) -- a plane
 			seen(902, "armpw", 600, 384, 0) -- in the sight of another ally team
 			seen(903, "armpw", 384, 1100) -- too far
@@ -653,6 +732,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(0, fightsTo(700, 384))
 			moveTo(list, 600, 384)
 			idle(list)
+			turn() -- the chase had its order in this turn
 			assert.is_false(SQUAD.chase)
 			assert.equal(2, fightsTo(BASE_X, BASE_Z))
 		end)
@@ -678,6 +758,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("send a chase whose order is dropped back to the anchor", function()
 			local list = army(1)
 			atHold(list)
+			turn()
 			seen(904, "armpw", 600, 384)
 			local timeout = ordersOf(CMD.FIGHT)[2].timeout
 			turn(timeout - world.frame)
@@ -753,6 +834,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.equal(12, #moves)
 				assert.same({ 300, 10, 600 }, moves[1].params[1])
 				moveTo(list, 300, 600)
+				turn() -- the order was in the turn before
 				idle(list, 1, 9)
 				assert.equal(12, #ordersOf(CMD.MOVE))
 				list[10]:OwnerIdle()
@@ -760,6 +842,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.equal(600, ordersOf(CMD.MOVE)[24].params[1][1])
 				moveTo(list, 600, 600)
 				idle(list, 1, 10)
+				assert.equal(0, fightsTo(900, 100)) -- an order in this turn already: at the turn
+				turn()
 				assert.equal(12, fightsTo(900, 100))
 				assert.equal("attack", squadOf(list[1]).MISSION.name)
 			end
@@ -801,6 +885,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local list = army(11)
 			list[12] = unit("armwar")
 			attack(list, "escort")
+			turn()
 			idle(list, 1, 11) -- the guards: nothing
 			moveTo(list, 100, 100, 12, 12)
 			list[12]:OwnerIdle() -- not at the last turn
@@ -816,6 +901,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			list[11] = unit("armham")
 			list[12] = unit("armwar")
 			attack(list, "escort")
+			turn()
 			moveTo(list, 550, 600)
 			list[12]:OwnerDead()
 			local leader = list[11]
@@ -1088,10 +1174,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			unit("armflea")
 			world.frame = 1800
 			militarytm:writeSummary(1800)
-			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=0 active=1 retreating=0"
+			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=0 active=1 engaged=0 retreating=0"
 				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 split=0 attached=0"
-				.. " aa_attack=0 chases=0 supports=0 repairing=0"
+				.. " aa_attack=0 chases=0 supports=0 repairing=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -1107,10 +1193,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:Update()
 
 			local pattern = "^%[SGO bb%] 1000 1 mission mission=hold mtype=bot squad=1 units=3 force=%d+ road=2000"
-				.. " arrived=yes frames_per_1000=150 lost=0 end=over$"
+				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 end=over$"
 			assert.equal(1, #lines(pattern))
-			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d retreating=%d squads=bot:3:%a+ scouts=0"
-				.. " trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0$"
+			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
+				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 orders=%d+"
+				.. " orders_turn_most=1$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
 		end)

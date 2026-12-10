@@ -1,7 +1,8 @@
 --how a squad of MilitaryTM goes to the goal of its mission; the mission says the mode (T70). fight: one FIGHT to the
 --whole squad; move: one MOVE to the whole squad; steps: MOVE to the whole squad from turn to turn of its path, FIGHT
 --from the last turn; escort: the slowest unit goes along the turns and the others GUARD it, FIGHT to all once it is
---at the last turn. Every MOVE and FIGHT has a timeout (MilitaryTM:Order); GUARD has none
+--at the last turn. Every MOVE and FIGHT has a timeout (MilitaryTM:Order); GUARD has none. An event does not order a
+--squad that had an order in this turn: the turn does it (Check)
 MilitaryMove = {}
 
 local spGetGroundHeight = Spring.GetGroundHeight
@@ -80,6 +81,7 @@ function MilitaryMove.escort(tm, SQUAD, first)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	SQUAD.timeout = tm:Timeout(leader.UNIT.speed or 0, length)
+	tm:CountOrder(SQUAD)
 	tm.game:GiveOrder(leader.id, CMDS, PARAMS, OPTS, "2-1", SQUAD.timeout)
 	local IDS, MEMBERS = SQUAD.ESCORT_IDS, SQUAD.MEMBERS
 	local guards = 0
@@ -142,20 +144,42 @@ end
 --escort idle at the last turn sends the squad to FIGHT
 function MilitaryMove.Idle(tm, SQUAD, behaviour)
 	if SQUAD.phase == "escort" then
-		if behaviour == SQUAD.leader then
-			local x, z = behaviour:Position()
-			local STEPS, last = SQUAD.STEPS, SQUAD.steps
-			local lastX, lastZ = STEPS[2 * last - 1], STEPS[2 * last]
-			if x and distance(x, z, lastX, lastZ) <= MilitaryTM.REACHED then
-				MilitaryMove.Fight(tm, SQUAD, lastX, lastZ)
-			end
+		if behaviour == SQUAD.leader and tm:mayOrder(SQUAD) then
+			MilitaryMove.checkLeader(tm, SQUAD)
 		end
 		return true
 	elseif SQUAD.phase == "steps" then
-		MilitaryMove.checkStep(tm, SQUAD)
+		if tm:mayOrder(SQUAD) then
+			MilitaryMove.checkStep(tm, SQUAD)
+		end
 		return true
 	end
 	return false
+end
+
+--the leader of an escort, idle since its order within REACHED of the last turn: FIGHT for all from there
+function MilitaryMove.checkLeader(tm, SQUAD)
+	local leader = SQUAD.leader
+	local x, z = leader:Position()
+	local STEPS, last = SQUAD.STEPS, SQUAD.steps
+	local lastX, lastZ = STEPS[2 * last - 1], STEPS[2 * last]
+	if x and leader.idleSerial == SQUAD.serial and distance(x, z, lastX, lastZ) <= MilitaryTM.REACHED then
+		MilitaryMove.Fight(tm, SQUAD, lastX, lastZ)
+	end
+end
+
+--at the turn, what the events could not order: an escort without a leader takes one, its leader at the last turn
+--FIGHTs; steps go on from a step reached
+function MilitaryMove.Check(tm, SQUAD)
+	if SQUAD.phase == "escort" then
+		if not SQUAD.leader then
+			MilitaryMove.newLeader(tm, SQUAD)
+		else
+			MilitaryMove.checkLeader(tm, SQUAD)
+		end
+	elseif SQUAD.phase == "steps" then
+		MilitaryMove.checkStep(tm, SQUAD)
+	end
 end
 
 function MilitaryMove.checkStep(tm, SQUAD) --as steps: to the next turn, or FIGHT from the last, once at this one
@@ -173,13 +197,12 @@ function MilitaryMove.checkStep(tm, SQUAD) --as steps: to the next turn, or FIGH
 	end
 end
 
-function MilitaryMove.Dead(tm, SQUAD, behaviour) --a unit of the squad is dead (out of it already)
+--a unit of the squad is dead (out of it already): a new leader, or the step checked, now or at the turn
+function MilitaryMove.Dead(tm, SQUAD, behaviour)
 	if behaviour == SQUAD.leader then
 		SQUAD.leader = false
-		if SQUAD.phase == "escort" then
-			MilitaryMove.newLeader(tm, SQUAD)
-		end
-	elseif SQUAD.phase == "steps" then
-		MilitaryMove.checkStep(tm, SQUAD)
+	end
+	if tm:mayOrder(SQUAD) then
+		MilitaryMove.Check(tm, SQUAD)
 	end
 end

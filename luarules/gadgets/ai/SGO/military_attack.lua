@@ -1,6 +1,7 @@
 --the mission attack of MilitaryTM: the enemy blob that the squad beats most easily (its risk over the force under
---ATTACK_RATIO; of the ones as good, the closest by road), as FIGHT. It needs the risk over ATTACK_RATIO, and it is over
---at the goal, or when no blob of its kind holds the cell of the goal. A blob that the squads of attack going there
+--ATTACK_RATIO; of the ones as good, the closest by road), as FIGHT. It needs the risk over ATTACK_RATIO; at the goal
+--the squad is engaged, and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind
+--holds the cell of the goal, or when the squad at the goal has no contact for a while. A blob that the squads of attack going there
 --already have SPLIT times the need of (MilitaryTM:Full) is not chosen again. Its option and inputs are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
@@ -12,7 +13,9 @@ local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an atta
 local MISSION = {
 	name = "attack",
 	mode = "fight", --of military_move.lua
-	endsOnArrival = true,
+	endsOnArrival = false,
+	engagesOnArrival = true, --at the goal the squad is engaged
+	follows = true, --the goal follows the blob
 	joins = false,
 	OPTION = {
 		name = "military:attack",

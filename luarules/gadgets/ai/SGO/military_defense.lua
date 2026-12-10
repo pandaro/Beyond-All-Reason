@@ -19,6 +19,8 @@ local MISSION = {
 	name = "defense",
 	mode = "fight", --of military_move.lua
 	endsOnArrival = false,
+	engagesOnArrival = false,
+	follows = false,
 	joins = true,
 	OPTION = {
 		name = "military:defense",
@@ -199,7 +201,7 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 				zone = zone or self.ai.zonesgm:ZoneAt(x, z)
 				near = zone == self.baseZone
 			end
-			if near then
+			if near and self:mayOrder(SQUAD) then
 				self:chase(SQUAD, x, z)
 			end
 		end

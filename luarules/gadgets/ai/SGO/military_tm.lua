@@ -8,7 +8,8 @@ shard_include("military_move")
 --when its force is at least what the mission needs; the units beyond SPLIT times the need stay forming
 --(military_squads.lua). Then it is active: it keeps its goal until the mission is over, the threat makes it retreat, it
 --does not arrive in time (the timeout of its orders), or the base needs it urgently; the units that come later make a
---new squad. A retreating squad goes back to the rally point and joins the squad that forms there. The support (radar,
+--new squad. At its goal, or in contact, it is engaged (military_engage.lua): no new order while its target stays within
+--REACHED of the goal. A squad gets at most one order a turn: what an event cannot order waits for the turn. A retreating squad goes back to the rally point and joins the squad that forms there. The support (radar,
 --jammer, shield, targeting, antiair) makes no squad: it guards a unit of an active squad (military_squads.lua). A
 --wounded unit leaves its squad to be repaired and forms again once repaired (military_repair.lua). The missions are in
 --their own files (military_attack.lua, military_defense.lua, military_scout.lua), the ways to go in military_move.lua.
@@ -41,7 +42,7 @@ local ENDS = { "over", "retreat", "timeout", "urgent", "dead", "repair" }
 --and back unrepaired, squads split, supports and antiair with an attack attached, chases of a garrison
 local COUNTS = { "lost", "scouted", "wounded", "repaired", "unrepaired", "split", "attached", "aaAttack", "chases" }
 MilitaryTM.COUNTS = COUNTS
-local STATES = { "forming", "active", "retreating" }
+local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
 
 local spGetGameFrame = Spring.GetGameFrame
@@ -104,6 +105,9 @@ function MilitaryTM:Init()
 	---@type integer[], table[], integer[] the queue of the leader of an escort: commands, params, options
 	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
 	self.nextStats = STATS_FRAMES ---@type integer
+	self.turn = 0 ---@type integer the turns so far: the orders of a squad are counted by turn
+	self.turnOrdersMost = 0 ---@type integer the most orders that a squad had in a turn (1, by construction)
+	self.orders = 0 ---@type integer the orders to whole squads so far
 	self.counts = {} ---@type table<string, number> of COUNTS
 	for _, name in ipairs(COUNTS) do
 		self.counts[name] = 0
@@ -156,6 +160,10 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			road = 0,
 		},
 		arrived = false, --STEP_SHARE of it was idle at the goal
+		engaged = false, --the frame it was engaged (military_engage.lua), false if not
+		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
+		orderTurn = -1, --the turn of its last order (MilitaryTM.turn)
+		turnOrders = 0, --its orders in that turn
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
 		chaseX = 0,
 		chaseZ = 0,
@@ -169,7 +177,17 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		leader = false, --the MilitaryB that the others guard, in an escort
 		ESCORT_IDS = {}, --the unit IDs but the leader's
 		--the trip to the goal of a mission, for STATS
-		TRIP = { on = false, mission = "", frame = 0, units = 0, force = 0, road = 0, arrived = -1, lost = 0 },
+		TRIP = {
+			on = false,
+			mission = "",
+			frame = 0,
+			units = 0,
+			force = 0,
+			road = 0,
+			arrived = -1,
+			lost = 0,
+			orders = 0,
+		},
 		who = "military:" .. mtype .. ":" .. self.squadCount, --for the lines of TacticTM
 	}
 	self.SQUADS[#self.SQUADS + 1] = SQUAD
@@ -269,7 +287,7 @@ function MilitaryTM:toSquad(behaviour, pick)
 			self:unitTimeout(behaviour, x, z, SQUAD.rallyX, SQUAD.rallyZ)
 		)
 	end
-	if pick then
+	if pick and self:mayOrder(SQUAD) then
 		self:pick(SQUAD)
 	end
 end
@@ -322,7 +340,7 @@ end
 
 --a unit of a squad has nothing more to do: the squad has reached its step (military_move.lua), its goal, the place of
 --its chase, or the rally point of its retreat when STEP_SHARE of its units are idle there. A wounded unit is at the
---place of its repair
+--place of its repair. What needs an order waits for the turn if the squad had one in this turn
 function MilitaryTM:Idle(behaviour)
 	if behaviour.wounded then
 		self:repairIdle(behaviour)
@@ -334,7 +352,7 @@ function MilitaryTM:Idle(behaviour)
 	end
 	behaviour.idleSerial = SQUAD.serial
 	if SQUAD.chase then
-		if self:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ) then
+		if self:mayOrder(SQUAD) and self:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ) then
 			self:endChase(SQUAD)
 		end
 	elseif SQUAD.state == "retreating" then
@@ -363,15 +381,16 @@ function MilitaryTM:IdleAt(SQUAD, x, z)
 	return #MEMBERS > 0 and idle >= STEP_SHARE * #MEMBERS
 end
 
-function MilitaryTM:arrive(SQUAD, frame) --at the goal: the trip is measured; an attack is over there
+--at the goal: the trip is measured; an attack is engaged there (its end, if its mission ends at the arrival, is for
+--the turn: no order here)
+function MilitaryTM:arrive(SQUAD, frame)
 	SQUAD.arrived = true
 	local TRIP = SQUAD.TRIP
 	if TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
 	end
-	if SQUAD.MISSION.endsOnArrival then
-		self:endMission(SQUAD, "over", frame)
-		self:afterMission(SQUAD)
+	if SQUAD.MISSION.engagesOnArrival then
+		self:engage(SQUAD, frame)
 	end
 end
 
@@ -478,6 +497,7 @@ end
 
 function MilitaryTM:Update()
 	local frame = spGetGameFrame()
+	self.turn = self.turn + 1
 	self:Anchors()
 	self:urgent()
 	local SQUADS = self.SQUADS
@@ -512,11 +532,14 @@ function MilitaryTM:pick(SQUAD) --the squad picks a mission of TacticTM; a squad
 	end
 end
 
---forming, it picks a mission; active, it keeps its goal until it must retreat, its mission is over or its last order
---is dropped before it arrives (a garrison at its anchor stays there: no new pick); a chase whose order is dropped goes
---back to the anchor; retreating, it forms again when the order to the rally point is dropped (it is back: Idle)
+--forming, it picks a mission; active, it keeps its goal until it must retreat, its mission is over (or it has
+--arrived and the mission ends there), it was engaged and the contact is over (quiet), or its last order is dropped
+--before it arrives (a garrison at its anchor stays there: no new pick); a chase whose order is dropped, or that is
+--there, goes back to the anchor; an attack follows its target that went beyond REACHED of the goal; what the events
+--could not order on the way is done (military_move.lua). Retreating, it forms again when the order to the rally point
+--is dropped (it is back: Idle). Nothing if the squad had an order in this turn already
 function MilitaryTM:turnSquad(SQUAD, frame)
-	if #SQUAD.MEMBERS == 0 or not self:centre(SQUAD) then
+	if #SQUAD.MEMBERS == 0 or not self:centre(SQUAD) or not self:mayOrder(SQUAD) then
 		return
 	end
 	if SQUAD.state == "forming" then
@@ -528,20 +551,25 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 	elseif self:mustRetreat(SQUAD) then
 		self:endMission(SQUAD, "retreat", frame)
 		self:goBack(SQUAD)
-	elseif SQUAD.MISSION.Over(self, SQUAD, SQUAD.GOAL, frame) then
+	elseif SQUAD.MISSION.Over(self, SQUAD, SQUAD.GOAL, frame) or SQUAD.arrived and SQUAD.MISSION.endsOnArrival then
 		self:endMission(SQUAD, "over", frame)
 		self:afterMission(SQUAD)
-	elseif SQUAD.chase and frame >= SQUAD.timeout then
+	elseif self:quiet(SQUAD, frame) then
+		self:afterQuiet(SQUAD, frame)
+	elseif SQUAD.chase and (frame >= SQUAD.timeout or self:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ)) then
 		self:endChase(SQUAD)
 	elseif not SQUAD.arrived and frame >= SQUAD.timeout then
 		self:endMission(SQUAD, "timeout", frame)
 		self:goBack(SQUAD)
+	elseif not self:follow(SQUAD) then
+		MilitaryMove.Check(self, SQUAD)
 	end
 end
 
 --the trip of the mission ends (how: ENDS), and its intent: the squad has no goal
 function MilitaryTM:endMission(SQUAD, how, frame)
 	self:endTrip(SQUAD, how, frame)
+	self:disengage(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader, SQUAD.chase = false, false, "", false, false
 	self.ai.tactictm:Release(SQUAD)
 end
@@ -591,7 +619,7 @@ function MilitaryTM:urgent()
 		if SQUAD.MISSION == DEFENSE and not SQUAD.GOAL.hold then
 			return
 		end
-		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 then
+		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self:mayOrder(SQUAD) then
 			local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
 			if
 				distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
@@ -658,6 +686,24 @@ function MilitaryTM:unitTimeout(behaviour, x, z, toX, toZ) --of a unit alone, in
 	return self:Timeout(behaviour.UNIT.speed or 0, mathSqrt(self:distanceSquared(x, z, toX, toZ)))
 end
 
+--the squad had no order in this turn
+function MilitaryTM:mayOrder(SQUAD)
+	return SQUAD.orderTurn ~= self.turn
+end
+
+--an order to the whole squad (Order, an escort) is counted: by turn, by trip and in all
+function MilitaryTM:CountOrder(SQUAD)
+	if SQUAD.orderTurn ~= self.turn then
+		SQUAD.orderTurn, SQUAD.turnOrders = self.turn, 0
+	end
+	SQUAD.turnOrders = SQUAD.turnOrders + 1
+	self.turnOrdersMost = math.max(self.turnOrdersMost, SQUAD.turnOrders)
+	self.orders = self.orders + 1
+	if SQUAD.TRIP.on then
+		SQUAD.TRIP.orders = SQUAD.TRIP.orders + 1
+	end
+end
+
 --to the whole squad, as one order, with its timeout for length elmos (from its middle in a straight line, if huge: no
 --path) at the speed of the slowest unit
 function MilitaryTM:Order(SQUAD, cmdID, x, z, length)
@@ -667,6 +713,7 @@ function MilitaryTM:Order(SQUAD, cmdID, x, z, length)
 	if SQUAD.dirty then
 		self:rebuild(SQUAD)
 	end
+	self:CountOrder(SQUAD)
 	SQUAD.serial = SQUAD.serial + 1
 	SQUAD.timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
 	local PARAMS = self.PARAMS
@@ -753,6 +800,7 @@ function MilitaryTM:startTrip(SQUAD, frame)
 	local TRIP, GOAL = SQUAD.TRIP, SQUAD.GOAL
 	TRIP.on, TRIP.mission, TRIP.frame = true, GOAL.hold and "hold" or SQUAD.MISSION.name, frame
 	TRIP.units, TRIP.force, TRIP.road, TRIP.arrived, TRIP.lost = #SQUAD.MEMBERS, SQUAD.force, GOAL.road, -1, 0
+	TRIP.orders = SQUAD.orderTurn == self.turn and SQUAD.turnOrders or 0 --the order that starts it
 end
 
 --the line of the trip to the goal of a mission, arrived or not, and how it ended (ENDS)
@@ -772,7 +820,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	local road = TRIP.road < math.huge and TRIP.road or -1
 	local pace = (TRIP.arrived >= 0 and road > 0) and mathFloor(TRIP.arrived * 1000 / road) or -1
 	local text = string.format(
-		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d end=%s",
+		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d orders=%d end=%s",
 		TRIP.mission,
 		SQUAD.mtype,
 		SQUAD.id,
@@ -782,6 +830,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 		TRIP.arrived >= 0 and "yes" or "no",
 		pace,
 		TRIP.lost,
+		TRIP.orders,
 		how
 	)
 	if STATS then
@@ -811,6 +860,7 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	local parts = {}
 	for _, SQUAD in ipairs(self.SQUADS) do
 		STATE_COUNT[SQUAD.state] = STATE_COUNT[SQUAD.state] + 1
+		STATE_COUNT.engaged = STATE_COUNT.engaged + (SQUAD.engaged and 1 or 0)
 		local doing = SQUAD.MISSION and (SQUAD.GOAL.hold and "hold" or SQUAD.MISSION.name) or SQUAD.state
 		parts[#parts + 1] = string.format("%s:%d:%s", SQUAD.mtype, #SQUAD.MEMBERS, doing)
 	end
@@ -825,10 +875,11 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	end
 	local killed, died = self:totals()
 	return string.format(
-		"forming=%d active=%d retreating=%d squads=%s scouts=%d trips=%s ends=%s lost=%d scouted=%d team_killed=%d"
-			.. " team_died=%d %s",
+		"forming=%d active=%d engaged=%d retreating=%d squads=%s scouts=%d trips=%s ends=%s lost=%d scouted=%d"
+			.. " team_killed=%d team_died=%d %s",
 		STATE_COUNT.forming,
 		STATE_COUNT.active,
+		STATE_COUNT.engaged,
 		STATE_COUNT.retreating,
 		#parts > 0 and table.concat(parts, ",") or "-",
 		#self.SCOUTS,
@@ -842,12 +893,14 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	)
 end
 
---"wounded=2 repaired=1 unrepaired=0 split=3 attached=1 aa_attack=0 chases=4 supports=1 repairing=1": the counts of
---the squads (COUNTS but lost and scouted) and the supports and units being repaired now, for the summary and the black box
+--"wounded=2 repaired=1 unrepaired=0 split=3 attached=1 aa_attack=0 chases=4 supports=1 repairing=1 orders=40
+--orders_turn_most=1": the counts of the squads (COUNTS but lost and scouted), the supports and units being repaired now,
+--the orders to whole squads and the most of them that a squad had in a turn, for the summary and the black box
 function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
-		"wounded=%d repaired=%d unrepaired=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d repairing=%d",
+		"wounded=%d repaired=%d unrepaired=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d repairing=%d"
+			.. " orders=%d orders_turn_most=%d",
 		C.wounded,
 		C.repaired,
 		C.unrepaired,
@@ -856,10 +909,13 @@ function MilitaryTM:CountsText()
 		C.aaAttack,
 		C.chases,
 		#self.SUPPORTS,
-		#self.WOUNDED
+		#self.WOUNDED,
+		self.orders,
+		self.turnOrdersMost
 	)
 end
 
+shard_include("military_engage")
 shard_include("military_squads")
 shard_include("military_repair")
 shard_include("military_attack")
