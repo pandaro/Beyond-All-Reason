@@ -152,9 +152,9 @@ describe("SGO StaticAM", function()
 			world.ally.enemyam.LIST[#world.ally.enemyam.LIST + 1] =
 				{ set = "los", UNIT = world.DEFS[1], INDEX = cell(4, 1), layer = "S" }
 			static:Update()
-			assert.near(100 * (1 + CLOSE_GAIN / 5), static:Traffic(cell(5, 1)), 1e-9)
-			assert.near(100 * (1 + CLOSE_GAIN / 2), static:Traffic(cell(2, 1)), 1e-9)
-			assert.same({ 0, 0 }, { static:Traffic(cell(3, 1)), static:Traffic(cell(4, 1)) })
+			assert.near(100 * (1 + CLOSE_GAIN / 5), static:TrafficMetal(cell(5, 1)), 1e-9)
+			assert.near(100 * (1 + CLOSE_GAIN / 2), static:TrafficMetal(cell(2, 1)), 1e-9)
+			assert.same({ 0, 0 }, { static:TrafficMetal(cell(3, 1)), static:TrafficMetal(cell(4, 1)) })
 		end)
 
 		it("adds the hits taken, read from DamageAM", function()
@@ -163,23 +163,40 @@ describe("SGO StaticAM", function()
 			DAMAGE:Get(cell(6, 1)).G = 40
 			DAMAGE:Mark(cell(6, 1))
 			static:Update()
-			assert.equal(40, static:Traffic(cell(6, 1)))
+			assert.equal(40, static:TrafficMetal(cell(6, 1)))
+			assert.same({ 40, 1 }, { static.most, static:Traffic(cell(6, 1)) })
 			DAMAGE:Get(cell(6, 1)).G = 10
-			assert.equal(10, static:Traffic(cell(6, 1)))
+			assert.equal(10, static:TrafficMetal(cell(6, 1)))
+			static:Update()
+			assert.same({ 10, 1 }, { static.most, static:Traffic(cell(6, 1)) }) -- the hits change by themselves
 		end)
 
-		it("halves all when it goes over the cap, and drops the cells left under 1 metal", function()
+		it("is read as the share of the busiest cell, in tenths, 0 under 0.05, and never halves", function()
 			map({ "........" })
 			local BIG = { metalCost = 120000, maxRange = 300, isImmobile = false }
 			local factor = 1 + CLOSE_GAIN / (1 + FAR_CELLS) -- no territory
+			assert.equal(0, static:Traffic(cell(3, 1))) -- no traffic at all
 			seen(3, 1, BIG)
 			static:Update()
-			assert.equal(0, static.halvings)
-			static:addTraffic(cell(5, 1), 1.5)
 			static:Update()
-			assert.equal(1, static.halvings)
-			assert.near(120000 * factor, static:Traffic(cell(3, 1)), 1e-6) -- two turns, halved
-			assert.same({ 0, { cell(3, 1) } }, { static:Traffic(cell(5, 1)), static.HOT })
+			assert.near(240000 * factor, static:TrafficMetal(cell(3, 1)), 1e-6) -- two turns, whole
+			assert.equal(1, static:Traffic(cell(3, 1)))
+			local most = static.most
+			static:addTraffic(cell(5, 1), 0.34 * most) -- 0.34: 0.3
+			static:addTraffic(cell(6, 1), 0.36 * most) -- 0.36: 0.4
+			static:addTraffic(cell(7, 1), 0.049 * most) -- under 0.05: none
+			static:addTraffic(cell(8, 1), 0.051 * most) -- 0.1
+			assert.same(
+				{ 0.3, 0.4, 0, 0.1 },
+				{
+					static:Traffic(cell(5, 1)),
+					static:Traffic(cell(6, 1)),
+					static:Traffic(cell(7, 1)),
+					static:Traffic(cell(8, 1)),
+				}
+			)
+			static:addTraffic(cell(5, 1), 2 * most) -- the busiest now: 2.34, and 1 / 2.34 is 0.4
+			assert.same({ 1, 0.4 }, { static:Traffic(cell(5, 1)), static:Traffic(cell(3, 1)) })
 		end)
 	end)
 
@@ -243,9 +260,12 @@ describe("SGO StaticAM", function()
 			static:addTraffic(cell(10, 1), 1)
 			static:Update()
 			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
-			static:addTraffic(cell(15, 1), 1)
+			static:addTraffic(cell(15, 1), 4)
 			static:Update()
 			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
+			turn() -- chosen again, but 4 of 100 is under 0.05: no entry
+			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
+			static:addTraffic(cell(15, 1), 2)
 			turn()
 			assert.same({ cell(3, 1), cell(10, 1), cell(15, 1) }, static:Entries())
 		end)

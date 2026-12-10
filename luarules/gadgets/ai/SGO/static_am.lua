@@ -3,14 +3,14 @@ shard_include("debug_gm")
 
 --where the defence of the alliance has holes: the cells where the armed enemies are often seen (traffic), the entries
 --from there, and the cheapest paths of the land from the entries to what we have, with our turrets as weights. It
---knows; it decides nothing
+--knows; it decides nothing. The traffic of a cell is kept in metal and read as its share of the cell with the most (the
+--user, 10 December 2026: the busiest cell is 1, the others in proportion), rounded to a tenth: at most 10 steps, and
+--under 0.05 it is 0. Nothing is forgotten: the enemies of now are the blobs of BlobsAM
 StaticAM = class(Module)
 
 local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
 --TEMPORARY: an enemy in our territory adds 1 + CLOSE_GAIN times its metal to the traffic, at d cells 1 + CLOSE_GAIN / (1 + d)
 local CLOSE_GAIN = 3 --@tune 2 6
-local TRAFFIC_CAP = 200000 --@tune 100000 400000 TEMPORARY, metal: over this in all, all the traffic halves, so the old counts less
-local TRAFFIC_LEAST = 1 --@tune 0.5 2 metal: less in a cell after a halving is no traffic
 local ENTRIES = 5 --@tune 3 10
 --TEMPORARY: the entries are chosen again when the traffic in all changed by more than this part since the last choice
 local ENTRY_CHANGE = 0.2 --@tune 0.1 0.4
@@ -47,8 +47,9 @@ function StaticAM:Init()
 	local grid = self.ai.gridgm
 	self.TRAFFIC = grid:NewDense() --metal, by how close to our territory
 	self.HOT = {} ---@type integer[] the cells with traffic
-	self.total = 0 ---@type number the traffic of all the cells
-	self.halvings = 0 ---@type integer
+	self.total = 0 ---@type number the traffic of all the cells, in metal
+	self.most = 0 ---@type number the most traffic of a cell, in metal, the hits taken there too: its share is 1
+	self.mostAlone = 0 ---@type number the same without the hits
 	self.NEAR = grid:NewDense(FAR_CELLS) --cells from our territory, or from our bases
 	self.SOURCES = {} ---@type integer[] of NEAR
 	self.territoryVersion = -1 ---@type integer the one of ControlAM for NEAR
@@ -93,9 +94,18 @@ end
 
 -- what the others ask
 
-function StaticAM:Traffic(i) --of the cell i, with the hits taken there (DamageAM)
+function StaticAM:TrafficMetal(i) --of the cell i in metal, with the hits taken there (DamageAM)
 	local CELL = self.ai.damageam.DAMAGE:GetMarked(i)
 	return self.TRAFFIC:Get(i) + (CELL and CELL.G or 0)
+end
+
+--of the cell i, as its share of the most of a cell (TrafficMetal), 0 to 1 in tenths: under 0.05 it is 0
+function StaticAM:Traffic(i)
+	local most = self.most
+	if most <= 0 then
+		return 0
+	end
+	return math.min(math.floor(10 * self:TrafficMetal(i) / most + 0.5) / 10, 1)
 end
 
 function StaticAM:Entries() --the cells where the enemy comes from, in order of index
@@ -155,39 +165,25 @@ function StaticAM:count()
 			self:addTraffic(i, UNIT.metalCost * (1 + CLOSE_GAIN / (1 + NEAR:Get(i))))
 		end
 	end
-	if self.total > TRAFFIC_CAP then
-		self:halve()
-	end
+	self:mostTraffic()
 end
 
 function StaticAM:addTraffic(i, metal)
 	if self.TRAFFIC:Get(i) == 0 then
 		self.HOT[#self.HOT + 1] = i
 	end
-	self.TRAFFIC:Add(i, metal)
+	local traffic = self.TRAFFIC:Add(i, metal)
+	self.mostAlone, self.most = math.max(self.mostAlone, traffic), math.max(self.most, traffic)
 	self.total = self.total + metal
 end
 
-function StaticAM:halve() --an event, not a clock
-	local TRAFFIC, HOT = self.TRAFFIC, self.HOT
-	local kept, total = 0, 0 ---@type integer, number
-	for n = 1, #HOT do
-		local i = HOT[n]
-		local left = TRAFFIC:Get(i) * 0.5
-		if left < TRAFFIC_LEAST then
-			TRAFFIC:Set(i, 0)
-		else
-			TRAFFIC:Set(i, left)
-			kept, total = kept + 1, total + left
-			HOT[kept] = i
-		end
+--the most of a cell with the hits: the traffic alone only grows (addTraffic), the hits of DamageAM change by themselves
+function StaticAM:mostTraffic()
+	local DAMAGE, most = self.ai.damageam.DAMAGE, self.mostAlone
+	for _, i in ipairs(DAMAGE.LIST) do
+		most = math.max(most, self:TrafficMetal(i))
 	end
-	for n = #HOT, kept + 1, -1 do
-		HOT[n] = nil
-	end
-	self.total = total
-	self.halvings = self.halvings + 1
-	self:EchoDebug("halved", kept, "cells", total)
+	self.most = most
 end
 
 -- the entries
@@ -255,13 +251,21 @@ function StaticAM:lookEntries(GROUND)
 	end
 end
 
---of the cells of LIST, the one with most traffic that can be an entry, if it has more than best; of two as hot, the lowest
+--of the cells of LIST, the one with the largest share of the traffic (over 0) that can be an entry, if it has more than
+--best; of two as large, the one with more metal, then the lowest
 function StaticAM:hottest(GROUND, LIST, best)
-	local most = best and self:Traffic(best) or 0
+	local most, metal = 0, 0 ---@type number, number
+	if best then
+		most, metal = self:Traffic(best), self:TrafficMetal(best)
+	end
 	for _, i in ipairs(LIST) do
 		local traffic = self:Traffic(i)
-		if (traffic > most or traffic == most and best and i < best) and traffic > 0 and self:canEnter(GROUND, i) then
-			best, most = i, traffic
+		if traffic > 0 and traffic >= most then
+			local cellMetal = self:TrafficMetal(i)
+			local more = traffic > most or cellMetal > metal or cellMetal == metal and best ~= nil and i < best
+			if more and self:canEnter(GROUND, i) then
+				best, most, metal = i, traffic, cellMetal
+			end
 		end
 	end
 	return best
@@ -540,7 +544,7 @@ function StaticAM:stats()
 	Spring.Echo(
 		string.format(
 			"[SGO static] ally %d frame %d entries %s | weakest choke %s | base breach %s | targets %d dijkstras %d"
-				.. " halvings %d traffic %d cells",
+				.. " most %d traffic %d cells",
 			self.ai.allyId,
 			self.game:Frame(),
 			table.concat(self.ENTRY_CELLS, ","),
@@ -548,7 +552,7 @@ function StaticAM:stats()
 			base < FAR and tostring(base) or "none",
 			#self.TARGET_CELLS,
 			self.dijkstras,
-			self.halvings,
+			self.most,
 			#self.HOT
 		)
 	)
@@ -578,26 +582,22 @@ function StaticAM:DrawDebug() --the layers that are on
 	end
 end
 
-function StaticAM:level(i, most) --of the traffic of the cell, 0 for none
+function StaticAM:level(i) --of the share of the traffic of the cell, 0 for none
 	local traffic = self:Traffic(i)
-	return traffic > 0 and math.max(1, math.ceil(LEVELS * traffic / most)) or 0
+	return traffic > 0 and math.max(1, math.ceil(LEVELS * traffic)) or 0
 end
 
 --a rectangle for every run of cells of the same level on a row, as ZonesGM
 function StaticAM:drawTraffic()
 	local grid = self.ai.gridgm
-	local most = 0 ---@type number
-	for i = 1, grid.gridArea do
-		most = math.max(most, self:Traffic(i))
-	end
-	if most <= 0 then
+	if self.most <= 0 then
 		return
 	end
 	for Z = 1, grid.gridSideZ do
 		local level, first = 0, 0
 		for X = 1, grid.gridSideX + 1 do
 			local i = X <= grid.gridSideX and grid:GridToIndex(X, Z) or 0
-			local next = i > 0 and self:level(i, most) or 0
+			local next = i > 0 and self:level(i) or 0
 			if next ~= level then
 				if level > 0 then
 					self:drawRun(first, grid:GridToIndex(X - 1, Z), COLOURS[LEVEL_COLOURS[level]])
@@ -620,7 +620,7 @@ end
 function StaticAM:drawEntries()
 	local grid = self.ai.gridgm ---@type table
 	for _, i in ipairs(self.ENTRY_CELLS) do
-		local label = string.format("entry %d", math.floor(self:Traffic(i)))
+		local label = string.format("entry %.1f", self:Traffic(i))
 		self.map:DrawCircle(grid.CELLS[i].POS, grid.gridSizeHalf, COLOURS.purple, label, false, CHANNEL)
 	end
 end
