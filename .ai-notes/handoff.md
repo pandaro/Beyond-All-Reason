@@ -194,6 +194,18 @@ Tabella T73b (somma degli 8 SGO, ultima riga `military`):
 - Spec: 3 nuovi (torre del gruppo, nessuna torre con spot mancante o promesso o con torre nostra, nessuna dopo i mex di partenza) e la curva di `defenceQuota`; riscritti quelli dell'apertura (LLT dopo il lab), delle quote, dell'`advantage` (non cambia più le torri) e di `TOWER_SPOTS`.
 - Controlli: `lx test` 4247 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo (resta quello vecchio di `tryFusion`, «unnecessary-if»); `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 6** — misura «dopo» (codice fino alla parte 5, stessi startscript, `BLACKBOX` acceso solo in locale; a 327 s, b 286 s; nessun errore Lua):
+
+| partita | 1ª torre (min, media SGO) | mex / energia persi ≤10 | intrusi con risposta | reddito al 10 (nemici) | metallo ucciso / perso al 30 | esito |
+|---|---|---|---|---|---|---|
+| a prima | 5,4 | 24 / 89 | 84% | 14,6 (16,0) | 51597 / 162619 | aperta |
+| a dopo | 1,3 | 14 / 29 | 91% | 17,0 (15,1) | 56248 / 155654 | aperta |
+| b prima | 4,3 | 22 / 64 | 94% | 14,9 (16,4) | 34938 / 149724 (al 26,7) | persa al 26,7 |
+| b dopo | 1,5 | 12 / 29 | 90% | 17,9 (16,8) | 64248 / 197036 | aperta |
+
+- Lettura: la LLT della base dopo il lab e le torri dei gruppi (59 e 43 torri contro 29 e 25) dimezzano le perdite dell'economia entro il minuto 10 (mex 46 → 26, energia 153 → 58) e portano il reddito sopra quello dei nemici (al 20: 21,8 e 25,9 contro 14,1 e 10,0); b non è più persa.
+- Il combattimento non cambia: ucciso / perso al 30 resta circa 1 : 3 (0,36 e 0,33 contro 0,32 e 0,23), le risposte agli intrusi sono simili; una partita per lato e partite non deterministiche (seme dal GameID): differenze piccole sono rumore.
+
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore e chiuso (partita b e `--shuffle` aggiunti il 10 dicembre; scelte (1)–(7) accettate per ora; limite di 4 AI per tipo → T74, parte 0)
 
 Modello: **Opus 5.5**. Chiuso in anticipo per i token; partita b e `--shuffle` aggiunti dopo.
