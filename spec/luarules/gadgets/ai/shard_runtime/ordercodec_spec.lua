@@ -46,7 +46,8 @@ local function decode(world, message)
 	local version, teamID, seq, frame, count, position = codec.UnpackHeader(message)
 	local decoded = { version = version, teamID = teamID, seq = seq, frame = frame, orders = {} }
 	for i = 1, count do
-		local unitID, cmdID, options, paramCount, paramsPosition, nextPosition = codec.UnpackOrder(message, position)
+		local unitID, cmdID, options, paramCount, paramsPosition, nextPosition, timeout =
+			codec.UnpackOrder(message, position)
 		assert.is_not_nil(unitID, "order " .. i .. " runs past the message")
 		local params = {}
 		if paramCount > 0 then
@@ -54,6 +55,9 @@ local function decode(world, message)
 			params.n = nil
 		end
 		decoded.orders[i] = { unit = unitID, cmd = cmdID, options = options, params = params }
+		if timeout ~= 0 then
+			decoded.orders[i].timeout = timeout
+		end
 		if unitID == codec.GROUP_UNIT then
 			local unitCount, unitsPosition, afterGroup = codec.UnpackGroupUnits(message, nextPosition)
 			assert.is_not_nil(unitCount, "group " .. i .. " runs past the message")
@@ -143,7 +147,7 @@ describe("OrderCodec", function()
 
 		local decoded = decode(world, message)
 
-		assert.equal(2, decoded.version)
+		assert.equal(3, decoded.version)
 		assert.equal(7, decoded.teamID)
 		assert.equal(123456, decoded.seq)
 		assert.equal(9000, decoded.frame)
@@ -199,7 +203,7 @@ describe("OrderCodec", function()
 		assert.same({ 65534 }, decoded.orders[4].units)
 		assert.same({ 77 }, decoded.orders[4].params)
 		assert.equal(255, codec.MAX_UNITS_PER_GROUP)
-		assert.equal(10 + 12 + 2 * 255, #codec.PackGroup(CMD.MOVE, 0, { 1, 2, 3 }, 3, all, 255))
+		assert.equal(14 + 12 + 2 * 255, #codec.PackGroup(CMD.MOVE, 0, { 1, 2, 3 }, 3, all, 255))
 	end)
 
 	it("reads nothing from a group whose count or units run past the end of the message", function()
@@ -215,9 +219,28 @@ describe("OrderCodec", function()
 		assert.equal(3, groupUnits(group))
 		assert.is_nil(groupUnits(string.sub(group, 1, #group - 1)))
 		assert.is_nil(groupUnits(string.sub(group, 1, #group - 6)))
-		assert.is_nil(groupUnits(string.sub(group, 1, 21)))
-		assert.is_nil(groupUnits(string.sub(group, 1, 20)))
-		assert.is_nil(codec.UnpackOrder(header .. string.sub(group, 1, 19), 17))
+		assert.is_nil(groupUnits(string.sub(group, 1, 25)))
+		assert.is_nil(groupUnits(string.sub(group, 1, 24)))
+		assert.is_nil(codec.UnpackOrder(header .. string.sub(group, 1, 23), 17))
+	end)
+
+	it("reads back the timeout of orders and groups, 0 when none is given", function()
+		local world = loadOrders()
+		local codec = world.codec
+		local message = codec.PackHeader(1, 1, 1, 4)
+			.. codec.PackOrder(5, CMD.MOVE, 0, { 1, 2, 3 }, 3, 16777216)
+			.. codec.PackGroup(CMD.STOP, 0, nil, 0, { 7, 8 }, 2, 90)
+			.. codec.PackGroup(CMD.STOP, 0, nil, 0, { 7, 8 }, 2)
+			.. codec.PackOrder(6, CMD.STOP, 0, nil, 0)
+
+		local decoded = decode(world, message)
+
+		assert.equal(16777216, decoded.orders[1].timeout)
+		assert.same({ 1, 2, 3 }, decoded.orders[1].params)
+		assert.equal(90, decoded.orders[2].timeout)
+		assert.same({ 7, 8 }, decoded.orders[2].units)
+		assert.is_nil(decoded.orders[3].timeout)
+		assert.is_nil(decoded.orders[4].timeout)
 	end)
 
 	it("reads nothing from a short header or an order cut short", function()
@@ -227,7 +250,7 @@ describe("OrderCodec", function()
 		local order = codec.PackOrder(5, CMD.MOVE, 0, { 1, 2, 3 }, 3)
 
 		assert.is_nil(codec.UnpackHeader(string.sub(header, 1, 15)))
-		assert.is_nil(codec.UnpackOrder(header .. string.sub(order, 1, 7), 17))
+		assert.is_nil(codec.UnpackOrder(header .. string.sub(order, 1, 11), 17))
 		assert.is_nil(codec.UnpackOrder(header .. string.sub(order, 1, #order - 1), 17))
 		assert.is_false(codec.IsOrderMessage("@Shard[STGO]"))
 	end)
@@ -613,5 +636,69 @@ describe("game:GiveOrder", function()
 		assert.is_false(game:GiveOrder(2, CMD.STOP, nil, 0, "1-1"))
 
 		assert.equal(1, #warnings)
+	end)
+end)
+
+describe("game:GiveOrder timeout", function()
+	local function setup()
+		local world = loadOrders()
+		local outbox = world.env.ShardOutbox(2)
+		world.game.ai = { outbox = outbox }
+		return world, outbox
+	end
+
+	local function timeouts(decoded)
+		local list = {}
+		for i, order in ipairs(decoded.orders) do
+			list[i] = order.timeout or 0
+		end
+		return list
+	end
+
+	it("sends the timeout of one order and of one command for several units", function()
+		local world, outbox = setup()
+
+		assert.is_true(world.game:GiveOrder(5, CMD.MOVE, { 1, 2, 3 }, 0, "1-1", 900))
+		assert.is_true(world.game:GiveOrder({ 6, 7 }, CMD.STOP, nil, 0, "1-2", 901))
+		assert.is_true(world.game:GiveOrder(8, CMD.STOP, nil, 0, "1-1"))
+
+		assert.same({ 900, 901, 0 }, timeouts(flush(world, outbox)))
+	end)
+
+	it("takes with '2-1' and '2-2' one timeout for all or one per command", function()
+		local world, outbox = setup()
+
+		assert.is_true(world.game:GiveOrder(5, { CMD.STOP, CMD.STOP }, nil, nil, "2-1", 900))
+		assert.is_true(world.game:GiveOrder(5, { CMD.STOP, CMD.STOP }, nil, nil, "2-1", { 901, 902 }))
+		assert.is_true(world.game:GiveOrder({ 6, 7 }, { CMD.STOP, CMD.STOP }, nil, nil, "2-2", 903))
+		assert.is_true(world.game:GiveOrder({ 6, 7 }, { CMD.STOP, CMD.STOP }, nil, nil, "2-2", { [2] = 904 }))
+
+		assert.same({ 900, 900, 901, 902, 903, 903, 0, 904 }, timeouts(flush(world, outbox)))
+	end)
+
+	it("keeps the timeouts of every record of a large group and of the orders that wait", function()
+		local world, outbox = setup()
+
+		world.game:GiveOrder(range(1, 300), CMD.STOP, nil, 0, "1-2", 900)
+		for unitID = 1, 20 do
+			world.game:GiveOrder(unitID, CMD.STOP, nil, 0, "1-1", 1000 + unitID)
+		end
+
+		local first, second = flush(world, outbox), flush(world, outbox)
+		assert.equal(900, first.orders[1].timeout)
+		assert.equal(900, first.orders[2].timeout)
+		assert.same({ 1019, 1020 }, timeouts(second))
+	end)
+
+	it("drops an order whose timeout is not a game frame", function()
+		local world, outbox = setup()
+
+		assert.is_false(world.game:GiveOrder(5, CMD.STOP, nil, 0, "1-1", -1))
+		assert.is_false(world.game:GiveOrder(5, CMD.STOP, nil, 0, "1-1", 1.5))
+		assert.is_false(world.game:GiveOrder({ 6, 7 }, CMD.STOP, nil, 0, "1-2", { 900 }))
+		assert.is_false(world.game:GiveOrder(5, { CMD.STOP, CMD.STOP }, nil, nil, "2-1", { 900, "x" }))
+
+		assert.is_nil(flush(world, outbox))
+		assert.equal(4, echoesWith(world, "dropped"))
 	end)
 end)

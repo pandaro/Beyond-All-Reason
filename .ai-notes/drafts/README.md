@@ -427,6 +427,7 @@ Positions are tables `{ x = …, y = …, z = … }`.
 self.game:GiveOrder(unitID, CMD.MOVE, { x = 100, y = 0, z = 200 }, 0, "1-1")
 self.game:GiveOrder(factoryID, { -defA, -defB }, { 0, 0 }, { 0, 0 }, "2-1")
 self.game:GiveOrder({ id1, id2 }, CMD.STOP, nil, 0, "1-2")
+self.game:GiveOrder(unitID, CMD.MOVE, { 100, 0, 200 }, 0, "1-1", self.game:Frame() + 300)
 unit:Move({ x = 100, y = 0, z = 200 })
 ```
 
@@ -439,14 +440,15 @@ unit:Move({ x = 100, y = 0, z = 200 })
 
 - `params` is `nil`, a number, an array of numbers (at most 255), or a position `{ x, y, z }`.
 - `options` is a `CMD.OPT_*` bit mask, or an array of names: `"shift"`, `"alt"`, `"ctrl"`, `"meta"`, `"right"`.
+- `timeout` (sixth argument, optional) is a game frame, absolute as in the engine: after it a mobile unit drops the order, goes on with its queue and, when the queue is empty, raises `UnitIdle`. `nil` or `0` is no timeout. With `"2-1"` and `"2-2"` it is one frame for all the commands or an array with one entry per command. Buildings ignore it. The synced side rejects an order whose timeout is not after the frame the message was sent in.
 - A call with the wrong shape is dropped with a warning; no order of it is queued.
 - The order methods of `ShardUnit` (`Move`, `Build`, `Attack`…) go through the same path as `"1-1"`.
 
 Orders are not given at once: they go to the AI's queue (`ShardOutbox`). Once per frame the queue sends one compact binary message with at most 20 records; the rest waits for the next frames, in order. The records of a `"2-1"` or `"1-2"` call are never split across two messages. The synced side of the loader checks that the message comes from the player hosting the AI and that every unit belongs to the AI's team, then gives the orders to the engine.
 
-A record is an order for one unit or a group: one command for up to 255 units (`MAX_UNITS_PER_GROUP`). `"1-2"` writes one group, and more than 255 units make more groups; the synced side gives a group with `Spring.GiveOrderToUnitArray`, after dropping the units that are not valid or not of the team. A single unit is written as an order. At most 20 records go in one message (`MAX_ORDERS_PER_MESSAGE` in `ordercodec.lua`, where the format is defined): a call whose records must stay together and are more than 20 (`"2-1"` with 21 or more commands, or `"1-2"` with more than 5100 units) is refused whole and lost. `"2-2"` is one order per unit, and the orders may go in different messages.
+A record is an order for one unit or a group: one command for up to 255 units (`MAX_UNITS_PER_GROUP`). `"1-2"` writes one group, and more than 255 units make more groups; the synced side gives a group with `Spring.GiveOrderToUnitArray`, after dropping the units that are not valid or not of the team. A single unit is written as an order. At most 20 records go in one message (`MAX_ORDERS_PER_MESSAGE` in `ordercodec.lua`, where the format, version 3, is defined: each record carries its timeout, 0 for none): a call whose records must stay together and are more than 20 (`"2-1"` with 21 or more commands, or `"1-2"` with more than 5100 units) is refused whole and lost. `"2-2"` is one order per unit, and the orders may go in different messages.
 
-Engine limits (Recoil 2026.09.03): a Lua message holds at most 65,528 bytes, and a longer one raises a Lua error and is not sent; the largest message the format allows (20 groups of 255 parameters and 255 units) is 30,816 bytes. Unit IDs are below 32,000, so the group marker 65535 is never a unit. The server takes about 32 KB per loop from each player and delays the rest: the AIs hosted by one player share that.
+Engine limits (Recoil 2026.09.03): a Lua message holds at most 65,528 bytes, and a longer one raises a Lua error and is not sent; the largest message the format allows (20 groups of 255 parameters and 255 units) is 30,896 bytes. Unit IDs are below 32,000, so the group marker 65535 is never a unit. The server takes about 32 KB per loop from each player and delays the rest: the AIs hosted by one player share that.
 
 **Perception** is up to the AI. `game` does not filter: `GetEnemies()` returns every enemy unit. An AI that should see only what its ally team sees keeps track of it from the line of sight and radar events. The framework offers a small module for this, `PerceptionHandler` (see [Units known to an AI](#how-an-ai-runs-in-a-game)); an AI can use it, write its own, or cheat. The example AI uses it: `AttackHandler` attacks only enemies in line of sight.
 

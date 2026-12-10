@@ -41,6 +41,11 @@ function game:DrawDisplay(onOff) -- shows the AI's debug drawings; nothing to sh
 	return false
 end
 
+-- orders go nowhere outside the engine
+function game:GiveOrder(id, cmd, params, options, method, timeout)
+	return false
+end
+
 function game:GetTeamID()
 	return 0
 end

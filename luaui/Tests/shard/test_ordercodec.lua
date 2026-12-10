@@ -56,7 +56,7 @@ local function test_round_trip()
 		position = nextPosition
 	end
 	assertEqual(#message + 1, position, "end of the message")
-	assertEqual(nil, OrderCodec.UnpackOrder(string.sub(message, 1, #message - 1), position - 8), "cut order")
+	assertEqual(nil, OrderCodec.UnpackOrder(string.sub(message, 1, #message - 1), position - 12), "cut order")
 end
 
 local function test_group_round_trip()
@@ -93,7 +93,20 @@ local function test_group_round_trip()
 	end
 end
 
+local function test_timeout()
+	local message = OrderCodec.PackHeader(3, 1, 1, 2)
+		.. OrderCodec.PackGroup(CMD.STOP, 0, nil, 0, { 5, 6 }, 2, 16777216)
+		.. OrderCodec.PackOrder(7, CMD.STOP, 0, nil, 0)
+	local _, _, _, _, _, position = OrderCodec.UnpackHeader(message)
+	local _, _, _, _, _, nextPosition, timeout = OrderCodec.UnpackOrder(message, position)
+	assertEqual(16777216, timeout, "group timeout")
+	local _, _, afterGroup = OrderCodec.UnpackGroupUnits(message, nextPosition)
+	local _, _, _, _, _, _, none = OrderCodec.UnpackOrder(message, afterGroup)
+	assertEqual(0, none, "no timeout")
+end
+
 function test()
+	test_timeout()
 	test_byte_order()
 	test_round_trip()
 	test_group_round_trip()
