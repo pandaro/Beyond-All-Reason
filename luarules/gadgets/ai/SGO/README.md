@@ -82,7 +82,7 @@ Support files: `strategy_lanes.lua` and `strategy_reactions.lua` (for `StrategyA
 | `LabsTM` | orders the batches of the labs |
 | `LabsB` | behaviour of a lab |
 | `NanosB` | behaviour of a nano turret: it patrols, so it helps, repairs and reclaims |
-| `MilitaryTM` | groups the army by movement type and moves the groups and the scouts |
+| `MilitaryTM` | squads of the army by movement type, their missions (`military_attack.lua`, `military_defense.lua`, `military_scout.lua`) and how they move (`military_move.lua`) |
 | `MilitaryB` | behaviour of a unit that fights |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side). `UnitHandler` comes from the framework.
@@ -100,7 +100,7 @@ Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfac
    - Big projects: one at a time for the alliance.
    - Humans and other AIs are seen, not commanded.
 3. **`TacticTM`** (team) is a utility AI. Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
-   - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and army modes (`army:attack`, `army:defend`, `army:hold`).
+   - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army (`military:attack`, `military:defense`), that the mission files add.
    - The flags mix the profiles of the roles (`TacticTM.PROFILES`): weights and shares of eco, defence and army.
    - A role with a flag of 30 or more has a lab of its own (`front`, `air`, `water`); under that, towers of the role.
    - The opening (`openings.lua`) is played on events, then the utility decides alone.
@@ -108,7 +108,7 @@ Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfac
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`EconomyTM`, `StaticTM`, `BuildingsTM`** give the facts and the places.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` and `MilitaryTM` pick theirs and keep it while it is not beaten by a margin.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad of `MilitaryTM` forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
 
@@ -192,7 +192,7 @@ Other lines are off: set `STATS` (`ZONE_STATS` in `tactic_zones.lua`) to `true` 
 | `[SGO composition]` | `composition_tm.lua` |
 | `[SGO economy]` | `economy_tm.lua` |
 | `[SGO defence]` | `static_tm.lua` |
-| `[SGO attack]` | `military_tm.lua` |
+| `[SGO military]` | `military_tm.lua` |
 | `[SGO zones]` | `zones_gm.lua`, `tactic_zones.lua` |
 | `[SGO static]` | `static_am.lua` |
 

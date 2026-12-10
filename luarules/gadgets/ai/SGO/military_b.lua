@@ -24,10 +24,11 @@ function MilitaryB:Init()
 	--a unit of the army made for a lot of scouts is a scout: LabsTM knows it once the unit is in the lab
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
 	self.ready = false ---@type boolean built
-	self.group = nil ---@type table? the group of MilitaryTM, none for a scout
+	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout
 	self.targetCell = nil ---@type integer? of a scout: the cell it goes to
-	self.targetX, self.targetZ, self.targetFrame = 0, 0, 0 ---@type number, number, integer
-	self.idleSerial = -1 ---@type integer the order of its group after which it was idle last
+	---@type number, number, integer of a scout: where it goes, and when its order is dropped
+	self.targetX, self.targetZ, self.timeout = 0, 0, 0
+	self.idleSerial = -1 ---@type integer the order of its squad after which it was idle last
 	self.PARAMS = { 0, 0, 0 } ---@type number[]
 	self.GUARD = { 0 } ---@type number[]
 	self:SetPriority(PRIORITY)
@@ -36,10 +37,10 @@ function MilitaryB:Init()
 	end
 end
 
-function MilitaryB:Order(cmdID, x, z) --one order to this unit alone
+function MilitaryB:Order(cmdID, x, z, timeout) --one order to this unit alone, dropped after the frame timeout
 	local PARAMS = self.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
-	self.game:GiveOrder(self.id, cmdID, PARAMS, 0, "1-1")
+	self.game:GiveOrder(self.id, cmdID, PARAMS, 0, "1-1", timeout)
 end
 
 function MilitaryB:Guard(unitID) --this unit alone guards another

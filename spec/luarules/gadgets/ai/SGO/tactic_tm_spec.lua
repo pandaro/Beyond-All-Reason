@@ -476,7 +476,7 @@ describe("SGO TacticTM", function()
 	end)
 
 	describe("a pick", function()
-		local GROUP = { who = "army:bot" }
+		local GROUP = { who = "military:bot:1" }
 		local executor ---@type table
 		local force, ratio ---@type number, number
 
@@ -499,45 +499,45 @@ describe("SGO TacticTM", function()
 		end)
 
 		local function pick()
-			local RECORD = tactictm:Pick(GROUP, "army", executor, GROUP)
+			local RECORD = tactictm:Pick(GROUP, "military", executor, GROUP)
 			return RECORD and RECORD.name
 		end
 
 		it("is the best intent of the family that the executor does", function()
-			assert.are.equal("army:attack", pick())
-			executor.refused["army:attack"] = true
-			assert.are.equal("army:hold", pick())
-			assert.are.same({ "army:attack", "army:attack", "army:hold" }, executor.asked)
+			assert.are.equal("military:attack", pick())
+			executor.refused["military:attack"] = true
+			assert.are.equal("military:defense", pick())
+			assert.are.same({ "military:attack", "military:attack", "military:defense" }, executor.asked)
 		end)
 
 		it("is none when the executor does none, or all are vetoed", function()
-			executor.refused["army:attack"], executor.refused["army:hold"] = true, true
+			executor.refused["military:attack"], executor.refused["military:defense"] = true, true
 			assert.is_nil(pick())
 			assert.is_nil(tactictm.CHOSEN[GROUP])
 		end)
 
 		it("keeps its intent while another beats it by no more than COMMIT", function()
-			assert.are.equal("army:attack", pick())
-			force = 560 -- attack 0.38, hold 0.42: 10% more
-			assert.is_true(tactictm:Keeps(GROUP, "army", GROUP))
-			assert.are.equal("army:attack", pick())
-			force = 500 -- attack 0.23, hold 0.45: 95% more
-			assert.is_false(tactictm:Keeps(GROUP, "army", GROUP))
-			assert.are.equal("army:hold", pick())
+			assert.are.equal("military:attack", pick())
+			force = 560 -- attack 0.38, the hold of defense 0.42: 10% more
+			assert.is_true(tactictm:Keeps(GROUP, "military", GROUP))
+			assert.are.equal("military:attack", pick())
+			force = 500 -- attack 0.23, the hold of defense 0.45: 95% more
+			assert.is_false(tactictm:Keeps(GROUP, "military", GROUP))
+			assert.are.equal("military:defense", pick())
 		end)
 
 		it("is new after the intent is let go: the best one", function()
-			assert.are.equal("army:attack", pick())
+			assert.are.equal("military:attack", pick())
 			force = 560
 			tactictm:Release(GROUP)
-			assert.are.equal("army:hold", pick())
+			assert.are.equal("military:defense", pick())
 		end)
 
 		it("leaves an intent that is vetoed", function()
-			assert.are.equal("army:attack", pick())
+			assert.are.equal("military:attack", pick())
 			ratio = 1 -- no blob it beats
-			assert.is_false(tactictm:Keeps(GROUP, "army", GROUP))
-			assert.are.equal("army:hold", pick())
+			assert.is_false(tactictm:Keeps(GROUP, "military", GROUP))
+			assert.are.equal("military:defense", pick())
 		end)
 
 		it("is kept against an intent that the executor failed at its pick", function()
@@ -550,12 +550,12 @@ describe("SGO TacticTM", function()
 					return world.points
 				end,
 			}
-			executor.refused["army:defend"] = true
+			executor.refused["military:defense"] = true
 			world.frame = 1
-			assert.are.equal("army:hold", pick())
-			assert.is_true(tactictm:Keeps(GROUP, "army", GROUP))
-			executor.refused["army:defend"] = nil
-			assert.are.equal("army:defend", pick())
+			assert.are.equal("military:attack", pick())
+			assert.is_true(tactictm:Keeps(GROUP, "military", GROUP))
+			executor.refused["military:defense"] = nil
+			assert.are.equal("military:defense", pick())
 		end)
 	end)
 
@@ -663,7 +663,7 @@ describe("SGO TacticTM", function()
 			local INTENTS = tactictm:Intents()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
-				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.73,energy:0.51,army:hold:0.50"
+				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.73,energy:0.51,military:defense:0.50"
 					.. " why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00,advantage:1.00>0.91$",
 				world.echoes[#world.echoes]
 			)

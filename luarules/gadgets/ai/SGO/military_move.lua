@@ -1,0 +1,185 @@
+--how a squad of MilitaryTM goes to the goal of its mission; the mission says the mode (T70). fight: one FIGHT to the
+--whole squad; move: one MOVE to the whole squad; steps: MOVE to the whole squad from turn to turn of its path, FIGHT
+--from the last turn; escort: the slowest unit goes along the turns and the others GUARD it, FIGHT to all once it is
+--at the last turn. Every MOVE and FIGHT has a timeout (MilitaryTM:Order); GUARD has none
+MilitaryMove = {}
+
+local spGetGroundHeight = Spring.GetGroundHeight
+local mathSqrt = math.sqrt
+
+local function distance(x1, z1, x2, z2)
+	return mathSqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
+end
+
+--the squad at x, z goes to the goal of its mission; steps and escort as fight if the path has no turn before the goal
+function MilitaryMove.Go(tm, SQUAD, x, z)
+	local mode = SQUAD.MISSION.mode
+	if (mode == "steps" or mode == "escort") and MilitaryMove.travel(tm, SQUAD, x, z, mode) then
+		return
+	end
+	local GOAL = SQUAD.GOAL
+	SQUAD.phase = ""
+	tm:Order(SQUAD, mode == "move" and CMD.MOVE or CMD.FIGHT, GOAL.x, GOAL.z, GOAL.road)
+end
+
+function MilitaryMove.Fight(tm, SQUAD, fromX, fromZ) --the whole squad FIGHTs to its goal from fromX, fromZ
+	local GOAL = SQUAD.GOAL
+	SQUAD.phase = ""
+	tm:Order(SQUAD, CMD.FIGHT, GOAL.x, GOAL.z, distance(fromX, fromZ, GOAL.x, GOAL.z))
+end
+
+--along the turns of the path from x, z, as steps or as an escort; false if the path has no turn before the goal
+function MilitaryMove.travel(tm, SQUAD, x, z, mode)
+	local GOAL, STEPS = SQUAD.GOAL, SQUAD.STEPS
+	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, nil, true)
+	if count < 2 then
+		return false
+	end
+	SQUAD.steps, SQUAD.step, SQUAD.phase = count - 1, 1, mode
+	if mode == "steps" then
+		tm:Order(SQUAD, CMD.MOVE, STEPS[1], STEPS[2], distance(x, z, STEPS[1], STEPS[2]))
+	else
+		SQUAD.leader = MilitaryMove.slowest(SQUAD)
+		MilitaryMove.escort(tm, SQUAD, 1)
+	end
+	return true
+end
+
+function MilitaryMove.slowest(SQUAD) --the MilitaryB of the slowest unit; of two as slow, the one with more health
+	local MEMBERS = SQUAD.MEMBERS
+	local best = MEMBERS[1]
+	for n = 2, #MEMBERS do
+		local UNIT, BEST = MEMBERS[n].UNIT, best.UNIT
+		if UNIT.speed < BEST.speed or UNIT.speed == BEST.speed and (UNIT.hp or 0) > (BEST.hp or 0) then
+			best = MEMBERS[n]
+		end
+	end
+	return best
+end
+
+--the leader goes along the turns from the step first, as MOVE in its queue with one timeout for the whole way; the
+--others GUARD it
+function MilitaryMove.escort(tm, SQUAD, first)
+	local leader, STEPS = SQUAD.leader, SQUAD.STEPS
+	SQUAD.step = first
+	local CMDS, PARAMS, OPTS = tm.QUEUE_CMDS, tm.QUEUE_PARAMS, tm.QUEUE_OPTS
+	local lastX, lastZ = leader:Position()
+	local length, count = 0, 0 ---@type number, integer
+	for k = first, SQUAD.steps do
+		count = count + 1
+		local x, z = STEPS[2 * k - 1], STEPS[2 * k]
+		local POINT = PARAMS[count] or {}
+		POINT[1], POINT[2], POINT[3] = x, spGetGroundHeight(x, z), z
+		CMDS[count], PARAMS[count], OPTS[count] = CMD.MOVE, POINT, count == 1 and 0 or CMD.OPT_SHIFT
+		if lastX then
+			length = length + distance(lastX, lastZ, x, z)
+		end
+		lastX, lastZ = x, z
+	end
+	for k = #CMDS, count + 1, -1 do
+		CMDS[k], OPTS[k] = nil, nil
+	end
+	SQUAD.timeout = tm:Timeout(leader.UNIT.speed or 0, length)
+	tm.game:GiveOrder(leader.id, CMDS, PARAMS, OPTS, "2-1", SQUAD.timeout)
+	local IDS, MEMBERS = SQUAD.ESCORT_IDS, SQUAD.MEMBERS
+	local guards = 0
+	for n = 1, #MEMBERS do
+		if MEMBERS[n] ~= leader then
+			guards = guards + 1
+			IDS[guards] = MEMBERS[n].id
+		end
+	end
+	for n = #IDS, guards + 1, -1 do
+		IDS[n] = nil
+	end
+	SQUAD.serial = SQUAD.serial + 1
+	if guards > 0 then
+		tm.GUARD_PARAMS[1] = leader.id
+		tm.game:GiveOrder(IDS, CMD.GUARD, tm.GUARD_PARAMS, 0, "1-2")
+	end
+end
+
+--the leader of an escort is dead: the slowest of the others leads, from the turn of the path closest to it
+function MilitaryMove.newLeader(tm, SQUAD)
+	local leader = MilitaryMove.slowest(SQUAD)
+	local x, z = leader:Position()
+	if not x then
+		MilitaryMove.Fight(tm, SQUAD, SQUAD.centreX, SQUAD.centreZ)
+		return
+	end
+	local STEPS, first, closest = SQUAD.STEPS, SQUAD.step, math.huge
+	for k = 1, SQUAD.steps do
+		local far = distance(x, z, STEPS[2 * k - 1], STEPS[2 * k])
+		if far < closest then
+			first, closest = k, far
+		end
+	end
+	SQUAD.leader = leader
+	MilitaryMove.escort(tm, SQUAD, first)
+end
+
+--a unit that comes to an active squad: what the squad does (to the step, GUARD the leader, or to the goal), with its
+--own timeout
+function MilitaryMove.Join(tm, SQUAD, behaviour)
+	local x, z = behaviour:Position()
+	if not x then
+		return
+	end
+	local GOAL = SQUAD.GOAL
+	if SQUAD.phase == "steps" then
+		local stepX, stepZ = SQUAD.STEPS[2 * SQUAD.step - 1], SQUAD.STEPS[2 * SQUAD.step]
+		behaviour:Order(CMD.MOVE, stepX, stepZ, tm:unitTimeout(behaviour, x, z, stepX, stepZ))
+	elseif SQUAD.phase == "escort" and SQUAD.leader then
+		behaviour:Guard(SQUAD.leader.id)
+	else
+		local cmdID = SQUAD.MISSION.mode == "move" and CMD.MOVE or CMD.FIGHT
+		behaviour:Order(cmdID, GOAL.x, GOAL.z, tm:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z))
+	end
+end
+
+--a unit of the squad is idle: on the way as steps or escort, the movement takes it (true). The step is reached when
+--STEP_SHARE of the units are idle there (MilitaryTM:IdleAt): the next one, or FIGHT from the last; the leader of an
+--escort idle at the last turn sends the squad to FIGHT
+function MilitaryMove.Idle(tm, SQUAD, behaviour)
+	if SQUAD.phase == "escort" then
+		if behaviour == SQUAD.leader then
+			local x, z = behaviour:Position()
+			local STEPS, last = SQUAD.STEPS, SQUAD.steps
+			local lastX, lastZ = STEPS[2 * last - 1], STEPS[2 * last]
+			if x and distance(x, z, lastX, lastZ) <= MilitaryTM.REACHED then
+				MilitaryMove.Fight(tm, SQUAD, lastX, lastZ)
+			end
+		end
+		return true
+	elseif SQUAD.phase == "steps" then
+		MilitaryMove.checkStep(tm, SQUAD)
+		return true
+	end
+	return false
+end
+
+function MilitaryMove.checkStep(tm, SQUAD) --as steps: to the next turn, or FIGHT from the last, once at this one
+	local STEPS, step = SQUAD.STEPS, SQUAD.step
+	local x, z = STEPS[2 * step - 1], STEPS[2 * step]
+	if not tm:IdleAt(SQUAD, x, z) then
+		return
+	end
+	if step >= SQUAD.steps then
+		MilitaryMove.Fight(tm, SQUAD, x, z)
+	else
+		SQUAD.step = step + 1
+		local toX, toZ = STEPS[2 * step + 1], STEPS[2 * step + 2]
+		tm:Order(SQUAD, CMD.MOVE, toX, toZ, distance(x, z, toX, toZ))
+	end
+end
+
+function MilitaryMove.Dead(tm, SQUAD, behaviour) --a unit of the squad is dead (out of it already)
+	if behaviour == SQUAD.leader then
+		SQUAD.leader = false
+		if SQUAD.phase == "escort" then
+			MilitaryMove.newLeader(tm, SQUAD)
+		end
+	elseif SQUAD.phase == "steps" then
+		MilitaryMove.checkStep(tm, SQUAD)
+	end
+end

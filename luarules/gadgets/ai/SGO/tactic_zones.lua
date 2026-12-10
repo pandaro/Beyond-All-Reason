@@ -11,7 +11,7 @@ shard_include("debug_gm")
 --its chokes to zones not ours without cover of the land (StaticTM:OpenChokes); distance, from the middle of the base to
 --its widest point, over the diagonal of the map; traffic, of StaticAM in its cells over the most of the zones looked at;
 --enemy, the part of its cells in the territory of the enemy; threat, the most for our builder in its cells over the
---force of our strongest group (MilitaryTM:Force). TEMPORARY, all the numbers
+--force of our strongest network of movement (MilitaryTM:Force). TEMPORARY, all the numbers
 local ZONE_CONSIDERATIONS = {
 	{ input = "spots", curve = "linear", from = 0, to = 4 }, --no free spot, a veto
 	{ input = "chokes", curve = "inverse", from = 0, to = 4, floor = 0.3 },

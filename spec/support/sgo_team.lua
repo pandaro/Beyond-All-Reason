@@ -712,8 +712,8 @@ function SgoTeam.new(spots)
 		SendToConsole = function(_, ...)
 			world.lines[#world.lines + 1] = { ... }
 		end,
-		GiveOrder = function(_, unitID, cmd, params, options, method)
-			local order = { unit = unitID, method = method }
+		GiveOrder = function(_, unitID, cmd, params, options, method, timeout)
+			local order = { unit = unitID, method = method, timeout = timeout }
 			if method == "1-2" then --the same command to an array of units: an order for each
 				for _, id in ipairs(unitID) do
 					world.orders[#world.orders + 1] = {
@@ -722,6 +722,7 @@ function SgoTeam.new(spots)
 						commands = { cmd },
 						params = { { table.unpack(params) } },
 						options = { options },
+						timeout = timeout,
 					}
 				end
 				return true
@@ -757,6 +758,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/economy_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/static_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/tactic_tm.lua")
+	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the missions add their options to TacticTM before its Init
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")

@@ -6,7 +6,8 @@ shard_include("debug_gm")
 --considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the
 --option in the profile of the team, and a consideration at 0 is a veto. The intents are the options by score. The
 --executors do them and do not decide: a builder takes the first intent to build that it can do (BuildersTM), a lab
---(LabsTM) and a group of the army (MilitaryTM) pick theirs here and keep it while it is not beaten by more than COMMIT
+--(LabsTM) and a squad of the army (MilitaryTM) pick theirs here; a lab keeps it while it is not beaten by more than
+--COMMIT, a squad until its mission is over
 TacticTM = class(Module)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. The starting values of the economy come from the rules of
@@ -35,7 +36,8 @@ local RADAR_LEAST = 1000 --elmos of radar from which a building of ours is a rad
 --army
 local ADVANTAGE_EVEN = 300
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
---ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto.
+--ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
+--ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 --the metal in excess that lasts, the strong consideration of the level 2 (the user, T57c): it stays high in the
 --storage and more is made than spent; either alone is the metal of the start, or noise on an empty storage (Comet,
@@ -55,8 +57,8 @@ local ENERGY_NEEDED = {
 }
 TacticTM.METAL_HELD, TacticTM.ENERGY_NEEDED = METAL_HELD, ENERGY_NEEDED
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, pendingShort
---while the energy is short), batch (type: the purpose of LotsGM; which unit is for CompositionTM), army (mode: what
---MilitaryTM does)
+--while the energy is short), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
+--(mode: the mission of MilitaryTM) is added by the files of the missions (AddOption), with their inputs (AddInput)
 local OPTIONS = {
 	{
 		name = "mex",
@@ -299,33 +301,6 @@ local OPTIONS = {
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.5 },
 		},
 	},
-	{
-		name = "army:attack",
-		family = "army",
-		mode = "attack",
-		CONSIDERATIONS = {
-			{ input = "armyForce", curve = "logistic", mid = 600, slope = 0.012 },
-			{ input = "attackRatio", curve = "inverse", from = 0.2, to = 0.7 },
-			{ input = "baseThreat", curve = "inverse", from = 100, to = 400, floor = 0.2 },
-		},
-	},
-	{
-		name = "army:defend",
-		family = "army",
-		mode = "defend",
-		CONSIDERATIONS = {
-			{ input = "baseThreat", curve = "soft", from = 150, to = 250 },
-			{ input = "defendRatio", curve = "inverse", from = 0.5, to = 1.5 },
-		},
-	},
-	{
-		name = "army:hold",
-		family = "army",
-		mode = "hold",
-		CONSIDERATIONS = {
-			{ input = "armyForce", curve = "inverse", from = 400, to = 1200, floor = 0.2 },
-		},
-	},
 }
 
 --of every role: the weight of every option (an option without one is not done); the shares of the metal spent that
@@ -357,9 +332,8 @@ local GENERALIST = {
 	["batch:builder"] = 1,
 	["batch:army"] = 1,
 	["batch:scout"] = 1,
-	["army:attack"] = 1,
-	["army:defend"] = 1.2,
-	["army:hold"] = 0.5,
+	["military:attack"] = 1,
+	["military:defense"] = 1.2,
 }
 local OPENING_SHARES = { eco = 0.5, defence = 0, army = 0.5 } --the same for every role (the user)
 
@@ -379,7 +353,7 @@ local PROFILES = {
 	generalist = profile(0.4, 0.2, 0.4, {}),
 	front = profile(0.3, 0.2, 0.5, {
 		["batch:army"] = 1.3,
-		["army:attack"] = 1.3,
+		["military:attack"] = 1.3,
 		defence = 1.2,
 		["lab:t2"] = 2,
 	}),
@@ -398,12 +372,12 @@ local PROFILES = {
 		["nucleus:nano"] = 1.2,
 		["batch:builder"] = 1.3,
 		["batch:army"] = 0.6,
-		["army:attack"] = 0.6,
+		["military:attack"] = 0.6,
 		defence = 0.8,
 	}),
 	water = profile(0.3, 0.15, 0.55, {
 		["batch:army"] = 1.3,
-		["army:attack"] = 1.3,
+		["military:attack"] = 1.3,
 		defence = 1.2,
 		["lab:role"] = 2,
 		["lab:t2"] = 2,
@@ -414,8 +388,7 @@ TacticTM.PROFILES = PROFILES
 --the inputs that depend on the group of the army that asks: the others are the same for the whole team
 --(or of the lab that asks: labBuilders)
 ---@type table<string, boolean>
-local GROUP_INPUTS =
-	{ armyForce = true, attackRatio = true, defendRatio = true, labBuilders = true, labRoleQuota = true }
+local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true } --and the ones of the missions of MilitaryTM (AddInput)
 --the inputs in the order they are worked out: defendRatio and baseDanger read baseThreat, storagesLeft storages,
 --energyAhead the window that armyShare moves, the quotas the shares
 local INPUT_ORDER = {
@@ -462,11 +435,7 @@ local INPUT_ORDER = {
 	"nucleusConverters",
 	"upgrades",
 	"orders",
-	"armyForce",
-	"attackRatio",
-	"defendRatio",
-} ---@type string[]
-local FAMILIES = { "build", "batch", "army" } ---@type string[]
+} ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
 local MINUTE = 1800 --frames
@@ -506,7 +475,7 @@ local CURVES = {
 --the value from 0 to 1 of a consideration C for the datum x
 function TacticTM.Curve(C, x)
 	local floor = C.floor or 0
-	return floor + (1 - floor) * CURVES[C.curve](C, x)
+	return floor + ((C.ceiling or 1) - floor) * CURVES[C.curve](C, x)
 end
 
 --the road of the opening for a draw r from 0 to 1: each road has the part of the draws of its weight
@@ -547,12 +516,10 @@ function TacticTM:Init()
 	self.INTENTS = {} ---@type table[] the options scored for the team, the highest first
 	self.intentCount = 0 ---@type integer the ones over 0
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
-	for _, family in ipairs(FAMILIES) do
-		self.FAMILIES[family] = {}
-	end
 	for rank, OPTION in ipairs(OPTIONS) do
 		self.INTENTS[#self.INTENTS + 1] = self:newRecord(OPTION, rank)
-		local LIST = self.FAMILIES[OPTION.family]
+		local LIST = self.FAMILIES[OPTION.family] or {}
+		self.FAMILIES[OPTION.family] = LIST
 		LIST[#LIST + 1] = self:newRecord(OPTION, rank)
 	end
 	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
@@ -672,7 +639,7 @@ function TacticTM:Keeps(who, family, CONTEXT)
 end
 
 function TacticTM:Release(who) --its intent is over (done or failed), or who is dead: the next pick is a new one
-	self.CHOSEN[who] = nil
+	self.CHOSEN[who], self.FAILED[who] = nil, nil
 	if who == self.OPENING.LAB and not self.OPENING.over then
 		self:EndOpening("lab lost")
 	end
@@ -768,6 +735,10 @@ end
 function TacticTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT, the highest first
 	self:refresh(false)
 	local LIST = self.FAMILIES[family]
+	if not LIST then --no option of the family is there
+		LIST = {}
+		self.FAMILIES[family] = LIST
+	end
 	for n = 1, #LIST do
 		self:score(LIST[n], CONTEXT)
 	end
@@ -1388,25 +1359,37 @@ function INPUTS.advantage(self)
 	return (ours + ADVANTAGE_EVEN) / (enemyam:ArmyMetal() + enemyam:RememberedMetal() + ADVANTAGE_EVEN)
 end
 
-function INPUTS.armyForce(self, GROUP) --the metal of the group of the army; of the strongest without one
-	return self.ai.militarytm:Force(GROUP)
-end
-
-function INPUTS.attackRatio(self, GROUP) --the threat of the weakest blob that it reaches over its force
-	return self.ai.militarytm:BestRatio(GROUP)
-end
-
-function INPUTS.defendRatio(self, GROUP) --the threat on the base over the force
-	local force = self.ai.militarytm:Force(GROUP)
-	return force > 0 and self.VALUES.baseThreat / force or math.huge
-end
-
 --the score of the best point to defend (StaticTM), 0 if none
 function INPUTS.defenceNeed(self)
 	return self.ai.statictm:Need()
 end
 
 TacticTM.INPUTS = INPUTS
+
+--an option of another module (the missions of MilitaryTM), before the Init of TacticTM: after the ones here, in the
+--order they come; one of the same name takes its place
+function TacticTM.AddOption(OPTION)
+	for n, OTHER in ipairs(OPTIONS) do
+		if OTHER.name == OPTION.name then
+			OPTIONS[n] = OPTION
+			return
+		end
+	end
+	OPTIONS[#OPTIONS + 1] = OPTION
+end
+
+--an input of another module, worked out after the ones here, in the order they come; perGroup if it depends on who
+--picks (its CONTEXT)
+function TacticTM.AddInput(name, INPUT, perGroup)
+	INPUTS[name] = INPUT
+	GROUP_INPUTS[name] = perGroup or nil
+	for _, other in ipairs(INPUT_ORDER) do
+		if other == name then
+			return
+		end
+	end
+	INPUT_ORDER[#INPUT_ORDER + 1] = name
+end
 
 -- the shares
 
