@@ -359,18 +359,20 @@ describe("ShardOutbox", function()
 		assert.equal(100, second.orders[7].unit)
 	end)
 
-	it("sends a group larger than 20 orders alone", function()
+	it("drops a group of more than 20 records whole, with a warning, and leaves the queue as before it", function()
 		local world = loadOrders()
 		local outbox = world.env.ShardOutbox(4)
+		outbox:Queue(100, CMD.STOP, nil, 0)
 		outbox:BeginGroup()
 		for _ = 1, 21 do
 			outbox:Queue(99, -300, 0, 0)
 		end
-		outbox:EndGroup()
-		outbox:Queue(100, CMD.STOP, nil, 0)
 
-		assert.equal(21, #flush(world, outbox).orders)
+		assert.is_false(outbox:EndGroup())
+
+		assert.equal(1, echoesWith(world, "group of 21 records"))
 		assert.same({ 100 }, units(flush(world, outbox)))
+		assert.is_nil(flush(world, outbox))
 	end)
 
 	it("drops a whole group when one of its orders is dropped", function()
@@ -595,6 +597,36 @@ describe("game:GiveOrder", function()
 		local decoded = flush(world, outbox)
 
 		assert.same(range(1, 40), decoded.orders[1].units)
+		assert.is_nil(flush(world, outbox))
+	end)
+
+	it("'2-1' sends 20 commands in one message and drops 21 whole, with one warning", function()
+		local commands = {}
+		for i = 1, 21 do
+			commands[i] = CMD.STOP
+		end
+		outbox:Queue(100, CMD.STOP, nil, 0)
+
+		assert.is_false(game:GiveOrder(7, commands, nil, nil, "2-1"))
+		assert.equal(1, echoesWith(world, "group of 21 records"))
+		assert.same({ 100 }, units(flush(world, outbox)))
+		assert.is_nil(flush(world, outbox))
+
+		commands[21] = nil
+		assert.is_true(game:GiveOrder(7, commands, nil, nil, "2-1"))
+		assert.equal(20, #flush(world, outbox).orders)
+		assert.is_nil(flush(world, outbox))
+	end)
+
+	it("'1-2' sends 5100 units as 20 records in one message and drops 5101 whole", function()
+		assert.is_true(game:GiveOrder(range(1, 5100), CMD.STOP, nil, 0, "1-2"))
+		local decoded = flush(world, outbox)
+		assert.equal(20, #decoded.orders)
+		assert.same(range(4846, 5100), decoded.orders[20].units)
+		assert.is_nil(flush(world, outbox))
+
+		assert.is_false(game:GiveOrder(range(1, 5101), CMD.STOP, nil, 0, "1-2"))
+		assert.equal(1, echoesWith(world, "group of 21 records"))
 		assert.is_nil(flush(world, outbox))
 	end)
 

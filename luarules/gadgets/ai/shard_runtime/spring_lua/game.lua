@@ -218,6 +218,9 @@ end
 -- timeout: nil, or the game frame, absolute as in the engine, after which a mobile unit drops the order and goes
 -- on with its queue; with '2-1' and '2-2' one for all or an array with an entry per command
 --
+-- A call travels in one message of at most 20 records: '2-1' takes at most 20 commands, '1-2' at most 5100 units
+-- (records of 255); a larger call is dropped whole, with a warning
+--
 -- @return boolean whether every order was queued
 function game:GiveOrder(id, cmd, params, options, method, timeout)
 	local outbox = self.ai and self.ai.outbox ---@type ShardOutbox?
