@@ -21,58 +21,42 @@
 
 ## Compito attuale
 
-### T73b + T74 — `MilitaryTM` (feriti, divisione, supporto, ancore), scatola nera, torri dei primi minuti prima e dopo, pulizia (Opus 5.5, impegno high)
+### T75 — ingaggio: stima dello scontro, squadre grandi quanto serve, fine del giro di ordini, feriti (Opus 5.5, impegno high)
 
-*Perché opus alto*: lavoro lungo (3 ore o più) su più moduli e sul framework, **senza l'utente**.
+*Perché opus alto*: stato nuovo delle squadre, stima nuova usata in scelta e in combattimento, su più moduli; lungo e **senza l'utente**.
 
-**L'utente non c'è: non fare domande.** Quando c'è una scelta, prendi quella più coerente con `decisioni.md` (tema «Attuatori e combattimento», 9–10 dicembre 2026) e con il piano globale **`.ai-notes/attuatori.md`**, e scrivila nei risultati con il perché in una riga. Se una parte si blocca dopo un tentativo ragionevole, lasciala spenta o tornala indietro, scrivi perché e **passa alla successiva**. **Scrivi i risultati e pusha dopo ogni parte** (il coordinatore non lavora intanto), così il lavoro fatto resta anche se ti fermi. Se il tempo o i token non bastano, l'ordine di priorità è: 0, 1, 2, 4, 3, 5, 6, 7.
+**Regole come T74: niente domande** (scelta più coerente con `decisioni.md` — tema «Attuatori e combattimento», «Idee dal panorama», piano d'integrazione — e con `.ai-notes/attuatori.md`, scritta con il perché in una riga); se una parte si blocca, spenta o tornata indietro, perché, e avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: 0, 1, 2, 3, 6, 4, 5. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano.
 
-Branch **`sgo1`** (parte 0 su **`shardST1`**, poi merge). Prima riga dei risultati: il modello usato. **Risultati corti**: tabelle e righe, niente racconto. Un commit per parte («SGO …», «Shard …»). STAI non si tocca; il framework solo nella parte 0. La parte 0 di T73b (chiudere T73a) è fatta.
+**Perché** (scatola nera di T74, DWorld 8v8): ucciso / perso **1 : 3** prima e dopo le torri; **una sola unità per viaggio d'attacco** (mediana; limite di divisione 1,5 × max(need, un raider) con `need` da `blobRisk`); **34% dei viaggi d'attacco parte già sul bersaglio** → arrivo al frame dopo → «over» (`endsOnArrival`) → nuovo `Pick` sullo stesso blob → **un ordine a frame** (squadra 29 del team 0: 259 viaggi); viaggi lunghi che non arrivano (mediana 5698 elmo, 887 ritirate in viaggio); feriti: 1108 ritirati, 22% tornano riparati.
 
-**0. Framework, limite delle AI per tipo** (`shardST1`, poi `git merge shardST1` in `sgo1`): `MAX_INSTANCES_PER_AI_TYPE` di `loader/admission.lua` da 4 a **16** (prove 8v8 e prove con sole SGO sulle mappe da 16; utente: «metti il limite dove ti pare»); commento e spec.
+**0. Fine del giro di ordini**: l'attacco **non finisce all'arrivo** se il blob c'è ancora: la squadra passa a **engaged** (parte 2) e non riceve ordini nuovi finché il bersaglio non si sposta oltre `REACHED`. Regola generale: **al più un ordine per squadra per turno** (contatore nelle righe `mission`/`military`). Spec che fallisce con il codice di oggi.
 
-**1. `MilitaryTM`, il resto di T73b** (niente partite qui: le misura la parte 4):
-- **Feriti** (micro livello 1): `MilitaryB:OwnerDamaged` → salute sotto `RETREAT_HEALTH` (0,5, il valore base di BARb `behaviour.json`) → l'unità esce dalla squadra e va con MOVE (timeout) alla **torretta nano nostra più vicina** (in PATROL ripara da sola), senza nano al rally; lista corta delle unità in riparazione guardata a turni; sopra `REPAIRED_HEALTH` (0,9) torna nella squadra in formazione del suo `mtype`.
-- **Divisione per need**: all'`Accept`, le unità oltre `SPLIT` × `need` (1,5) restano in formazione (squadra nuova), prima le più economiche.
-- **Supporto agganciato**: radar, jammer, scudo, targeting e antiaerea mobili (categorie di `ArmyGM`) non fanno squadra: si agganciano alla squadra attiva dello stesso `mtype` più vicina e la seguono (GUARD sul capo o FIGHT con la squadra: scegli tu). **Antiaerea nelle squadre d'attacco** (utente): solo se `StrategyAM` sa che c'è aria nemica **e** le squadre d'attacco hanno preso danni dall'aria, 1–2 per squadra (`AA_PER_ATTACK`). La produzione non si tocca.
-- **Ancore della defense**: i punti tenuti di `StaticTM` più la zona della base (`ZonesGM:BaseZone`); le squadre di defense restano all'ancora e fanno FIGHT a evento quando un nemico entra in vista (`UnitEnteredLos`) entro `ANCHOR_RADIUS` dall'ancora, poi tornano all'ancora. Togli il `Pick` a ogni turno dell'hold (scelta (2) di T73a) se le ancore lo rendono inutile.
-- `MilitaryTM:Update` passa oggi **tutte** le squadre a ogni chiamata: se il framework la chiama a ogni frame, passa a una squadra per turno (o al turno dello scheduler: guarda `MScheduler` in `shardai.lua`) e scrivi cosa hai fatto.
-- Spec per ogni punto.
+**1. Sapere**:
+- `BlobsAM`: nello stesso ciclo di `KNOWN.THREAT`, `KNOWN.DPS[strato]` (danni al secondo che il blob fa a ogni strato, da `ArmyGM`) e `KNOWN.HP[strato]` (punti vita del blob per strato in cui sta); statiche comprese.
+- `Toolbox.Lanchester(dpsA, hpA, dpsB, hpB)`: funzione pura; forza = dps × hp (legge del quadrato); restituisce il rapporto delle forze e la parte che resta al vincitore (`sqrt(1 − Fperdente / Fvincitore)`). Spec con casi a mano.
 
-**2. Scatola nera** (utente: «non debug visivi, ma debug scritti»):
-- Un solo interruttore `DebugGM.BLACKBOX` (in cima a `debug_gm.lua`, **false nel commit**). Righe a formato fisso `[SGO bb] frame team tipo chiave=valore …` (saranno anche le misure della taratura, `.ai-notes/taratura.md`):
-  - `hit` (`DamageAM`): nostra unità colpita: def, x, z, attaccante (def o `?`), danno; al più una riga per unità ogni `BB_HIT_FRAMES` (90);
-  - `intruder` (`EnemyAM`): nemico visto la prima volta (vista o radar) in una zona nostra (`ZonesGM`), nella zona della base o entro `BB_NEAR` da un nostro costruttore: def o `radar`, x, z, dove;
-  - `lost`: nostra unità distrutta: def, classe (`mex`, `energy`, `builder`, `tower`, `army`, `other`), x, z, attaccante;
-  - `response`: frame fra `intruder` e il primo danno che gli facciamo (o la sua morte per mano nostra): scrivi quale evento hai potuto usare;
-  - `mission`: le righe dei viaggi di `MilitaryTM` (oggi `STATS`) nello stesso formato;
-  - `team`: ogni minuto, per **tutti** i team (anche BARb), dalle statistiche dell'engine leggibili dal lato sincronizzato (verifica cosa si può): metallo prodotto e usato, unità uccise e perse, metallo dell'esercito se c'è.
-- Script **`.ai-notes/tools/blackbox.py infolog`** → **una pagina per partita**: per ogni SGO minuto della prima torre, mex/energia/costruttori persi entro il minuto 10 (quanti e dove), intrusi entro il minuto 10 e quanti con risposta, risposta mediana in secondi, reddito al minuto 10 e 20 contro la media dei nemici, metallo ucciso/perso ai minuti 10, 20, 30, viaggi per missione e come sono finiti, feriti ritirati/tornati, esito; in fondo una riga per tutta la partita.
-- Spec per le righe (formato, classi, limite delle `hit`).
+**2. `military_engage.lua`** (dentro `MilitaryTM`):
+- **engaged**: si apre a evento (un membro colpito, `OwnerDamaged`; un nemico in vista entro la gittata massima della squadra + `ENGAGE_MARGIN`), si chiude dopo `QUIET_FRAMES` senza contatto (torna active) o con la ritirata.
+- **stima** a ogni turno di una squadra ingaggiata: squadra (dps contro gli strati del nemico, hp) **più le nostre torri vicine** contro i blob entro `ENGAGE_RADIUS` (statiche comprese); potenza nemica × **coraggio**: un fattore che scende verso 0,5 con il numero di nemici armati vivi in campo (`EnemyAM`; BARb `threat range scaling`).
+- **isteresi**: si resta finché la stima è sopra `EXIT` (0,8) e comunque per `MIN_ENGAGE`; un attacco parte solo sopra `ENTER` (1,2).
+- **scorciatoie**: nella zona della base (`ZonesGM:BaseZone`) o sotto le nostre torri (`CoverAM`) non ci si ritira («back to the wall»); metallo in overflow (`EconomyTM`) ed esercito sopra la soglia → niente ritirata («banzai»).
+- **`RetreatPoint(SQUAD)`** in ordine: una nostra statica fuori portata dei nemici vicini → indietro lungo il percorso della squadra fino a stima accettabile → una squadra nostra vicina (fusione) → rally.
+- `mustRetreat` in viaggio: si ritira solo se la stima del **bersaglio** (con i dati nuovi) scende sotto `EXIT`, non per la minaccia di passaggio.
+- Parametri della missione (`ENGAGE` nella tabella della missione): attack come sopra; defense con «back to the wall» sempre vicino all'ancora; scout non ingaggia.
 
-**3. Diagnosi** (dalle righe della parte 4, prima partita): perché in T73a gli attacchi erano tanti e brevi (792, 156 frame / 1000 elmo, 903 perdite in viaggio) e perché i timeout dell'hold (82 e 38). Due righe ciascuno, con i numeri. **Non correggere**: è per il prossimo compito.
+**3. Forza che serve dalla stessa stima**: `Need` dell'attacco = la forza con cui `Lanchester` dà almeno `ENTER` contro il bersaglio (con le statiche vicine e il coraggio), al posto di `blobRisk` / `ATTACK_RATIO`, in scelta, `Accept` e divisione. Un solo modo di contare in scelta e combattimento (lezione di T70–T71). Le squadre in formazione aspettano di arrivarci (i blob troppo forti non si scelgono, come oggi).
 
-**4. Misura «prima»** (codice con le parti 0–2): **2 partite 8v8 su DWorld** (archivio fra le mappe da 16 partenze; se non c'è, la prima da 16 della tua lista), 8 SGO contro 8 BARb easy (fazioni a rotazione), 30 minuti, la seconda con i lati scambiati; startscript `s_dworld_8v8_a.txt` / `_b.txt`, `BLACKBOX` acceso solo in locale. Risultati: la pagina dello script di ciascuna (corta) e una tabella di T73b (feriti ritirati / tornati, squadre divise, supporti e antiaeree agganciati, viaggi per missione).
+**4. Feriti**: si va a riparare solo se una nano nostra è entro `REPAIR_REACH` (in cima, `--@tune`) o se la squadra si ritira comunque; altrimenti l'unità resta nella squadra. Riga e contatore: feriti morti mentre vanno a riparare. Perdite in viaggio: contano anche i feriti della squadra morti durante il viaggio (T74: «da rivedere»).
 
-**5. Primi minuti, lato torri** (utente, 10 dicembre 2026: «dove ne prendi 2 o 3 mettili», «se il costruttore va a fare un mex poi la deve fare una torre», «se hai un budget del 20% lo usi nel miglior posto, perdere mex all'inizio o energia è punitivo»):
-- `StaticTM`: `TOWER_SPOTS` da 3 a **2**.
-- `BuildersTM` (con `StaticTM` e `tactic_zones.lua`): il costruttore che fa i mex di un gruppo che vale una torre mette **la torre in coda dopo l'ultimo mex del gruppo** (la torre dai dati, come `StaticTM` oggi); niente se il gruppo ha già una torre nostra finita o in costruzione.
-- `TacticTM`: `OPENING_SHARES` da `{ eco 0.5, defence 0, army 0.5 }` a **`{ eco 0.4, defence 0.2, army 0.4 }`**; la quota della difesa è **da spendere** (oggi «tetto, solo una guida»): sistema il commento e controlla che `defenceQuota` la faccia spendere fino al 20%. **Togli** la considerazione `advantage` dall'opzione `defence`.
-- `openings.lua`: il job `llt` (LLT della base) **subito dopo il lab e la prima energia**, non più dopo la nano; la fine dell'apertura (nano + LLT) non cambia.
-- Spec per ciascun punto.
+**5. Scatola nera**: riga `engage` (squadra, team, frame d'inizio e fine, potenza nostra e nemica, stima all'inizio, coraggio, metallo perso e ucciso entro `ENGAGE_RADIUS` durante, come è finito: vinto, ritirata, morti, quiete) e in `blackbox.py` una sezione **stima contro esito** (fasce di stima → quanti vinti / ritirati / morti, metallo ucciso/perso): servirà a tarare `ENTER`, `EXIT` e il coraggio (`.ai-notes/taratura.md`).
 
-**6. Misura «dopo»**: le stesse 2 partite (stessi startscript). **Tabella prima/dopo** per partita: minuto della prima torre (media delle SGO), mex ed energia persi entro il minuto 10, intrusi con risposta %, reddito al minuto 10, metallo ucciso/perso al 30, esito. Due righe di lettura.
+**6. Partite** (`BLACKBOX` acceso solo in locale): **DWorld a e b** (gli startscript di T74, per confrontare con la «dopo» di T74) **e 1 partita su una mappa nuova da 16** (All That Glitters, se c'è). Tabella: per partita metallo ucciso / perso al 10, 20, 30 (contro T74 «dopo»), unità per viaggio d'attacco (mediana), viaggi d'attacco, ordini per squadra per turno (massimo), feriti ritirati / riparati / morti in strada, esito; la sezione stima contro esito (somma). Due righe di lettura.
 
-**7. Pulizia** (revisione del coordinatore, 10 dicembre 2026):
-- `zones_gm.lua`: `STATS` è rimasto **acceso** nel codice: false.
-- `TacticTM:Keeps` non lo chiama più nessuno: toglilo, con ciò che serve solo a lui. Le altre funzioni mai chiamate (`GridGM`, `MapGM`, `BuildGM`, `EcoAM:MetalZones`, `EconomyTM:History`, `players.lua: Events`, `tactic_zones: Phase`, `ZonesGM:Coasts`, `behaviourfactory: AddBehaviours`) **non toglierle**: elencale con una parola sul perché esistono. `StaticAM:Entries` resta (servirà ai picchetti).
-- **Convenzione `--@tune`** (approvata dall'utente): ogni costante numerica tarabile in cima ai file di SGO prende nel commento `--@tune min max` (es. `local EXIT = 0.8 --@tune 0.5 1.2`). Intervallo di base metà–doppio del valore (interi arrotondati, quote e probabilità dentro 0–1), diverso dove il significato lo chiede. **Non** si segnano liste di dati, costanti dell'engine o del gioco, enumerazioni, interruttori. Commit a sé «SGO: @tune ranges». Risultati: quante segnate, quante saltate per tipo, i casi con intervallo non standard.
-
-**Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`. Push di `shardST1` e `sgo1`.
+**7. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`; numeri nuovi in cima con `--@tune`.
 
 ## Risultati
 
-### T73b + T74 (agente locale, 10 dicembre 2026)
+### T73b + T74 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (a campione: `endsOnArrival` dell'attacco confermato come causa del giro di un ordine a frame; `BLACKBOX` false; 178 `@tune`; scelte delle parti 1, 2, 5 accettate)
 
 Modello: **Opus 5.5**.
 
