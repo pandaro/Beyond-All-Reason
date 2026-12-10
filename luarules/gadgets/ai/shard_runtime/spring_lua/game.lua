@@ -144,8 +144,16 @@ function game:GetResourceByName(name)
 	if teamID == nil or resource == nil then
 		return nil
 	end
-	resource.currentLevel, resource.storage, resource.pull, resource.income, resource.expense, resource.share, resource.sent, resource.received =
+	local currentLevel, storage, pull, income, expense, share, sent, received =
 		Spring.GetTeamResources(teamID, name --[[@as ResourceName]])
+	resource.currentLevel = currentLevel
+	resource.storage = storage
+	resource.pull = pull
+	resource.income = income
+	resource.expense = expense
+	resource.share = share
+	resource.sent = sent
+	resource.received = received
 	return resource
 end
 
