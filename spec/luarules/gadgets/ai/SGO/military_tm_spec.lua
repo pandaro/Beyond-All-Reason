@@ -1378,6 +1378,73 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
+	describe("the interposition", function()
+		it(
+			"puts the closest garrison between a blob of the ground and our closest thing, and back once gone",
+			function()
+				world.env.DebugGM.BLACKBOX = true
+				local list = army(1)
+				atHold(list)
+				turn()
+				local SQUAD = squadOf(list[1])
+				world.ai.builderstm.BUILDERS[700] = true
+				SgoTeam.place(world, 700, "armck", 1, 384, 900) -- a builder of ours
+				world.blobs.G[1] = newBlob(7, 384, 1700, 50) -- 800 from the builder
+				world.ai.blobsam.KINDS = { G = { frame = 1 } }
+				turn()
+				local range = militarytm:squadRange(SQUAD)
+				assert.same({ 7, 1 }, { SQUAD.interpose, fightsTo(384, 900 + range + 100) })
+				world.blobs.G[1] = nil
+				world.ai.blobsam.KINDS.G.frame = 2
+				turn()
+				assert.is_false(SQUAD.interpose)
+				assert.equal(2, fightsTo(BASE_X, BASE_Z))
+				assert.equal(1, #lines(" interpose squad=%d+ blob=7 metal=50 what=builder .* how=gone$"))
+			end
+		)
+	end)
+
+	describe("the hunt", function()
+		it("sends the closest armed unit of a garrison after an intruder, and back to it after", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.statictm.leastGround = 100 -- one garrison of two
+			local list = army(2)
+			atHold(list)
+			turn()
+			local SQUAD = squadOf(list[1])
+			SgoTeam.place(world, 900, "armflea", 1, 384, 700, SgoTeam.ENEMY_TEAM)
+			world.enemyUnits[900] = { set = "los", UNIT = world.DEFS[world.ids.armflea] }
+			militarytm:Intruder(900)
+			turn()
+			assert.equal(1, membersOf(SQUAD)) -- one hunter: as much metal as the flea, or more
+			local hunter = list[1].hunt and list[1] or list[2]
+			assert.is_truthy(hunter.hunt)
+			assert.equal(1, #ordersOf(CMD.ATTACK))
+			world.units[900], world.enemyUnits[900] = nil, nil -- dead
+			turn()
+			assert.is_false(hunter.hunt)
+			assert.equal(2, membersOf(SQUAD))
+			assert.equal(1, #lines(" hunt prey=900 why=intruder .* hunters=1 left=1 .* how=killed$"))
+		end)
+
+		it("hunts the attacker of a builder of ours, but not a plane", function()
+			local list = army(1)
+			atHold(list)
+			turn()
+			SgoTeam.place(world, 901, "armthund", 1, 384, 700, SgoTeam.ENEMY_TEAM)
+			world.enemyUnits[901] = { set = "los", UNIT = world.DEFS[world.ids.armthund] }
+			militarytm:BuilderHit(SgoTeam.engineUnit(world, 901))
+			turn()
+			assert.equal(0, #ordersOf(CMD.ATTACK))
+			SgoTeam.place(world, 902, "armpw", 1, 384, 700, SgoTeam.ENEMY_TEAM)
+			world.enemyUnits[902] = { set = "radar" }
+			militarytm:BuilderHit(SgoTeam.engineUnit(world, 902))
+			turn()
+			assert.is_truthy(list[1].hunt)
+			assert.equal(1, fightsTo(384, 700)) -- on the radar only: FIGHT to it
+		end)
+	end)
+
 	describe("the urgent defense of the base", function()
 		before_each(function()
 			noAnchors()
@@ -1839,7 +1906,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
 				.. " attached=0"
-				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 orders=1 orders_turn_most=1"
+				.. " aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -1858,7 +1925,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 orders=%d+"
+				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 orders=%d+"
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off

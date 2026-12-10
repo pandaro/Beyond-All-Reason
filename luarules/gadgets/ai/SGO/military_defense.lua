@@ -245,7 +245,7 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	local zone = nil ---@type integer?
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local GOAL = SQUAD.GOAL
-		if SQUAD.MISSION == DEFENSE and GOAL.hold and SQUAD.arrived and not SQUAD.chase then
+		if SQUAD.MISSION == DEFENSE and GOAL.hold and SQUAD.arrived and not SQUAD.chase and not SQUAD.interpose then
 			local near = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= radius
 			if not near and GOAL.anchor == "base" and self.baseZone > 0 then
 				zone = zone or self.ai.zonesgm:ZoneAt(x, z)

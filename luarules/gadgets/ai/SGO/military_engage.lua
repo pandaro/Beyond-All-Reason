@@ -581,15 +581,21 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.by, RECORD.place, RECORD.known = by or "", self:SquadPlace(SQUAD), FIGHT.known
 	RECORD.base = self:BaseDistance(SQUAD.centreX, SQUAD.centreZ)
 	self.ENGAGED.started = self.ENGAGED.started + 1
+	if SQUAD.interpose then
+		SQUAD.INTERPOSE.engaged = true
+	end
 end
 
---where an active squad is: chase (a garrison after an enemy), wait (for its force), anchor (a garrison there), goal
+--where an active squad is: chase (a garrison after an enemy), interpose (a garrison between a blob and our things),
+--wait (for its force), anchor (a garrison there), goal
 --(arrived), way (on its way); else its state (forming, retreating)
 function MilitaryTM:SquadPlace(SQUAD)
 	if SQUAD.state ~= "active" then
 		return SQUAD.state
 	elseif SQUAD.chase then
 		return "chase"
+	elseif SQUAD.interpose then
+		return "interpose"
 	elseif SQUAD.waiting then
 		return "wait"
 	elseif SQUAD.arrived then

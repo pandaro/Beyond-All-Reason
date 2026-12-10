@@ -133,6 +133,7 @@ function MilitaryTM:isGarrison(OTHER, mtype)
 		and OTHER.arrived
 		and not OTHER.engaged
 		and not OTHER.chase
+		and not OTHER.interpose
 		and #OTHER.MEMBERS > 0
 		and self:mayOrder(OTHER)
 end

@@ -58,6 +58,8 @@ local COUNTS = {
 	"garrisoned",
 	"avoided",
 	"waited",
+	"interposed",
+	"hunts",
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
@@ -132,6 +134,9 @@ function MilitaryTM:Init()
 	self.anchorCount, self.anchorsFrame = 0, -1 ---@type integer, integer
 	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
 	self:initAnchors()
+	self:initInterpose()
+	self:initHunts()
+	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
 	self.airHitFrame = nil ---@type integer? the first hit of a plane on a unit of a squad of attack
@@ -231,6 +236,11 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		hurtNow = 0,
 		hurtLast = 0,
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
+		--the blob that a garrison stands for (false if none), where it stands, and the record (military_interpose.lua)
+		interpose = false,
+		interX = 0,
+		interZ = 0,
+		INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false },
 		joining = false, --the squad of the same attack that it joins once near (military_squads.lua)
 		--on the way (military_route.lua): the last look at its road, on a road that avoids, the frame it waits since
 		--(false if not) and where
@@ -397,6 +407,9 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		self:removeSupport(behaviour)
 		return
 	end
+	if behaviour.hunt then
+		self:hunterDead(behaviour)
+	end
 	local SQUAD = behaviour.squad
 	if SQUAD and SQUAD.TRIP.on then
 		SQUAD.TRIP.lost = SQUAD.TRIP.lost + 1
@@ -410,6 +423,8 @@ function MilitaryTM:fallen(behaviour)
 	local SQUAD, place = behaviour.squad, "none"
 	if behaviour.isScout then
 		place = "scout"
+	elseif behaviour.hunt then
+		place = "hunt"
 	elseif behaviour.wounded then
 		place = "wounded"
 	elseif behaviour.support then
@@ -453,6 +468,7 @@ function MilitaryTM:leave(behaviour, how)
 	if #MEMBERS == 0 then
 		self:endTrip(SQUAD, how, spGetGameFrame())
 		self:disengage(SQUAD, how, spGetGameFrame())
+		self:endInterpose(SQUAD, how, spGetGameFrame())
 		self:removeSquad(SQUAD)
 	elseif SQUAD.state == "active" then
 		MilitaryMove.Dead(self, SQUAD, behaviour)
@@ -631,6 +647,8 @@ function MilitaryTM:Update()
 	self.turn = self.turn + 1
 	self:Anchors()
 	self:urgent()
+	self:Hunts(frame)
+	self:Interpose(frame)
 	local SQUADS = self.SQUADS
 	for n = #SQUADS, 1, -1 do
 		local SQUAD = SQUADS[n]
@@ -716,6 +734,7 @@ end
 function MilitaryTM:endMission(SQUAD, how, frame)
 	self:endTrip(SQUAD, how, frame)
 	self:disengage(SQUAD, how, frame)
+	self:endInterpose(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader, SQUAD.chase = false, false, "", false, false
 	SQUAD.joining, SQUAD.avoiding, SQUAD.waiting = false, false, false
 	self.ai.tactictm:Release(SQUAD)
@@ -1055,7 +1074,7 @@ function MilitaryTM:CountsText()
 	local C = self.counts
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d chases=%d supports=%d"
-			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d"
+			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
@@ -1071,6 +1090,8 @@ function MilitaryTM:CountsText()
 		C.garrisoned,
 		C.avoided,
 		C.waited,
+		C.interposed,
+		C.hunts,
 		self.orders,
 		self.turnOrdersMost,
 		self.ENGAGED.started,
@@ -1094,4 +1115,6 @@ shard_include("military_repair")
 shard_include("military_attack")
 shard_include("military_defense")
 shard_include("military_anchors")
+shard_include("military_interpose")
+shard_include("military_hunt")
 shard_include("military_scout")

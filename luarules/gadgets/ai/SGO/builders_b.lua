@@ -132,6 +132,13 @@ function BuildersB:OwnerDead()
 	self.ai.builderstm:Remove(self)
 end
 
+function BuildersB:OwnerDamaged(attacker) --attacker: the unit of the framework, nil if unknown; MilitaryTM hunts it
+	local militarytm = self.ai.militarytm ---@type table?
+	if militarytm then
+		militarytm:BuilderHit(attacker)
+	end
+end
+
 --an idle builder gets no job from here: with a job it waits for the events of its building, and the turns of BuildersTM
 --find the orders that failed. Idle means a problem, or the end of the game: written and counted
 function BuildersB:OwnerIdle()
