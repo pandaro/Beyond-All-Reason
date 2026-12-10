@@ -21,48 +21,41 @@
 
 ## Compito attuale
 
-### T77 — scala della difesa: traffico normalizzato, ancore dal traffico e dalle zone, interposizione, caccia (Opus 5.5, impegno high)
+### T78 — correzioni dalla diagnosi di T77 (feriti, difesa con la stima, caccia, ritirata) e prima versione del raid (Opus 5.5, impegno high)
 
-*Perché opus alto*: griglia di `StaticAM` cambiata e letta da più moduli, ancore nuove, due comportamenti nuovi a eventi; lungo e **senza l'utente**.
+*Perché opus alto*: correzioni su ingaggio e difesa più una missione nuova con percorsi pesati, classe nuova dai dati, produzione e confronto di movimento; lungo e **senza l'utente**.
 
-**Regole come T74–T76: niente domande** (scelta più coerente con `.ai-notes/attuatori.md` §5 e §10 — decisioni dell'utente del 10 dicembre 2026 — e con `decisioni.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: L, D, 0, 1, 3, 2, 4, 5. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Il comandante resta fuori (utente: non caccia).
+**Regole come T74–T77: niente domande** (scelta più coerente con `decisioni.md` — «Attuatori e combattimento»: raid, «i raider scortano i costruttori mentre attendono un ordine», «niente numeri di STAI come base», «non sempre un rez dietro un raid» — e con `.ai-notes/attuatori.md`, scritta con il perché in una riga); parte bloccata → spenta o tornata indietro, perché, avanti; **risultati e push dopo ogni parte**; priorità se manca tempo: C, 0, 1, 4, 2, 3. Branch **`sgo1`**. Prima riga: il modello. **Risultati corti.** Framework e STAI non si toccano. Numeri nuovi in cima con `--@tune`. Infolog delle prove in `~/.spring/infologs/sgo/` (parte L di T77).
 
-**Primissima cosa, parte L (infolog delle prove, utente)**: `run_engine_game.sh` (e `run_engine_tests.sh` se fa lo stesso) **non cancella più** l'infolog e a fine partita ne salva una copia in **`~/.spring/infologs/sgo/<compito>_<startscript>_<data-ora>.txt`** (il compito da una variabile d'ambiente, per esempio `SGO_TASK=T77`, altrimenti `prova`); il riepilogo a fine script stampa il percorso. Salva lì anche gli infolog di T76 che hai ancora. Un commit a sé. Da qui in poi ogni partita di prova resta lì (il coordinatore li legge da solo).
+**Parte C, correzioni dalla diagnosi di T77** (decise dall'utente il 10 dicembre 2026: «procedi con correzioni + abbozzo raid»). Dati (infolog `T77D_*` e `T77_*` in `~/.spring/infologs/sgo/`): l'80% del metallo dell'esercito muore **fuori dagli ingaggi**: **feriti usciti dalla squadra 40%**, scout 19%, in ritirata 14%; gli ingaggi sotto 0,8 sono **difensivi** (hold 55%, defense di un punto 39%, attack 6%), 67% entro 1500 dalla base, 63% in viaggio; le cacce prendono poco (ATG: killed 3 su 95).
+- **C1 feriti**: un ferito **non esce più da solo** dalla squadra; va a riparare solo con la squadra (quando la squadra si ritira, o quando la squadra è ferma all'ancora e una nano è entro `REPAIR_REACH` dall'ancora). Contatore e riga come prima.
+- **C2 difesa di un punto con la stima**: la scelta del punto da difendere e l'`Accept` usano la stima d'ingaggio (`Estimate`, con le nostre torri vicine e il coraggio) **≥ `EXIT`**, non più «fino a `RETREAT_RATIO` 1,5 × la forza»; vicino alle nostre torri vale il muro (T75). Se nessun punto si regge, le squadre restano sulle ancore coperte dalle torri.
+- **C3 caccia solo a prede raggiungibili**: si caccia una preda solo se i cacciatori la raggiungono davvero (velocità ≥ `HUNT_SPEED` × la sua **con `HUNT_SPEED` almeno 1,3**, oppure la preda viene verso di loro / verso la nostra roba e il punto d'intercetto è entro `HUNT_INTERCEPT`); niente caccia a scout più veloci dei cacciatori (li lasciamo alle torri e all'interposizione). Riga `hunt` con `reachable=`.
+- **C4 ritirata decisa prima e più corta**: la ritirata parte quando la stima scende sotto `EXIT` **contando anche i nemici che arrivano** (blob mobili in avvicinamento entro `ENGAGE_RADIUS`), e va al **punto sicuro più vicino** di `RetreatPoint` (torre nostra, ancora coperta, squadra vicina) prima del rally lontano; le unità di valore (gittata lunga) davanti nella ritirata se è facile, altrimenti scrivi perché no.
+- Spec per C1–C4. Misura nella parte 4: metallo morto fuori ingaggio per causa (feriti, ritirata, scout) contro T77.
 
-**Prima di tutto, parte D (diagnosi, sugli infolog con `BLACKBOX` di T76: ATG a, ATG b, Isthmus a; se non li hai più, rigioca quelle tre partite con `BLACKBOX` acceso e salvali come nella parte L)**: da dove vengono gli ingaggi con stima d'ingresso **sotto 0,8** (72% in T76, 212 k uccisi contro 500 k persi)? Tabella per missione (attack, defense, scout, caccia), stato della squadra (in formazione, in viaggio, al bersaglio, all'ancora, ferita in strada), **unità nella squadra** (1, 2, 3–5, 6+), distanza dalla nostra base (fasce), **chi ha iniziato** (colpo preso prima che noi vedessimo il nemico, o nemico visto prima). Aggiungi a `blackbox.py` quello che serve. Poi **una regola dalla diagnosi**, se è chiara: se la maggior parte nasce da squadre di 1–2 unità ferme (formazione, ancore), le guarnigioni e le squadre in formazione hanno una **forza minima** (la stima contro il blob nemico medio visto nel nostro territorio ≥ `EXIT`) e le ancore di questo compito sono **al più quante il nostro esercito ne riempie** con quella forza (le altre restano senza guarnigione); scrivi cosa hai deciso e perché. Questa regola vale per tutte le parti sotto.
+**Cosa c'è**: `StrategyAM` apre ordini `raid` contro le concentrazioni di eco nemica vicine (`RAID_DISTANCE` in `strategy_reactions.lua`), ma **nessuno li esegue**; `LotsGM` conosce «il raider di una fazione» (il più economico del livello 1 che colpisce terra); in `ArmyGM` le unità d'esercito di terra sono tutte `attack`.
 
-**0. Traffico normalizzato** (`StaticAM`; utente: «annotare il valore assoluto della griglia con il traffico più pesante ed assegnarle valore 1 e le altre di conseguenza»; «arrotonda i float a 1 decimale così ci sono max 9 scaglioni e quelli troppo bassi vanno a zero»):
-- si tiene il traffico assoluto per cella e il massimo; chi legge riceve la **quota** = traffico / massimo **arrotondata a 1 decimale** (sotto 0,05 → 0);
-- via il dimezzamento (`halve`), `TRAFFIC_CAP`, `TRAFFIC_LEAST`;
-- `Entries`, `Breach`, `Weak`, `StaticTM` e chiunque legga il traffico usano la quota; le soglie che ne derivano diventano quote (scrivi quali e i valori).
-- Spec: massimo = 1, arrotondamento, sotto 0,05 = 0, ingressi uguali a prima su un caso semplice.
+**0. Raider dai dati**: una classe (o un flag) **raider** in `ArmyGM` dai dati delle unità, non da liste: veloce (velocità ≥ `RAIDER_SPEED` × la mediana delle unità d'esercito dello stesso livello e `mtype`) ed economica (costo ≤ `RAIDER_COST` × la mediana), che colpisce terra. Scrivi quali unità escono per fazione (Armada, Cortex, Legion), livello 1 e 2. Spec.
 
-**1. Ancore nuove della defense** (nome *anchor*, guarnigione *garrison*, come oggi in `military_defense.lua`):
-- tipi in più: **buco** (celle dei percorsi `Breach` con quota di traffico ≥ `ANCHOR_TRAFFIC`, non coperte dalle nostre torri — `CoverAM` —, vicino alla nostra roba che il percorso raggiunge; al più `BREACH_ANCHORS` per team, le più trafficate e distanziate) e **zona d'espansione** (zone nostre di `ZonesGM`/`tactic_zones`, anche lontane: un'ancora al loro centro o al loro ingresso più trafficato);
-- **all'inizio il traffico è zero**: finché la quota non c'è, ancore a raggiera intorno alla base verso le partenze nemiche (`ZonesGM`, lane di `StrategyAM`), `RADIAL_ANCHORS` in cima; poi passano al traffico;
-- le **squadre in formazione si formano sull'ancora** più scoperta invece che al rally (le unità nuove ci vanno); quando raggiungono il `Need` della missione partono, e l'ancora si riempie con le unità dopo (T76 lascia agli attacchi le guarnigioni senza nemici vicini: resta così);
-- **soglia della difesa relativa**: `DEFEND_THREAT` fisso → `max(minaccia del più piccolo nemico armato visto, DEFEND_SHARE × metallo del nostro esercito)` (utente: «all'inizio una unità fa tanto male»).
+**1. Missione `military_raid.lua`** (stessa interfaccia delle altre):
+- `Fits`: solo raider.
+- `Goal`: l'ordine `raid` aperto di `StrategyAM` (con il suo livello); senza ordine, **da soli**: eco nemica nota (mex, energia, costruttori isolati; `BlobsAM`/`EnemyAM`) scelta per valore / (rischio + 1), preferendo la periferia (lontana dal centro nemico) e i bersagli non difesi.
+- `Need`: la stima d'ingaggio contro le difese del bersaglio (statiche comprese), con parametri d'ingaggio **del raid**: `ENTER` più alto, e **niente scontri con eserciti**: un blob mobile nemico armato che si avvicina oltre la stima → si lascia il bersaglio per il prossimo (non ritirata al rally).
+- Movimento `route`: percorso pesato con la minaccia (`PathGM` con COSTS, come T76), MOVE lungo le tappe, FIGHT/ATTACK solo sul bersaglio (prima i mex e i costruttori); dopo, **catena** al bersaglio eco vicino successivo.
+- **In attesa di un bersaglio**: i raider **scortano i costruttori nostri che si espandono** (GUARD su un costruttore che costruisce lontano dalla base o in una zona nuova), uno o due per costruttore.
 
-**2. Interposizione** (utente: «se hai unità e vedi roba nel radar ti metti tra loro e la roba, almeno all'inizio ma comunque sempre se non subisci danno»):
-- un blob nemico di terra (visto o radar) entro `INTERPOSE_RADIUS` dalla nostra roba (mex, energia, costruttori, base) e non già in ingaggio con noi → la guarnigione più vicina che ci arriva si mette **fra il blob e la roba più vicina a lui**, sul percorso (o sul segmento), a gittata della squadra + `INTERPOSE_MARGIN` dalla roba;
-- si ricalcola quando i blob cambiano (non a ogni turno se nulla è cambiato); finisce quando il blob se ne va o non è più vicino; **se prende danni decide l'ingaggio** (T75), anche se la squadra è più debole (blocca, ritarda, vede);
-- riga `interpose` nella scatola nera (blob, roba, squadra, esito).
+**2. I tre modi di movimento a confronto** (dal 9 dicembre: «vediamo così se non aspettano troppo e poi vediamo se il fight non rallenta»; T70–T71 non conclusive): solo per il raid, parametro TEMPORARY che dà a ogni squadra di raid un modo (`fight`, `steps`, `escort`) a rotazione; righe con modo, tempo per 1000 elmo, arrivati %, perdite in viaggio, distanza capo–scorta (escort).
 
-**3. Caccia** (gradino 2):
-- l'intruso di `EnemyAM` (oggi solo scatola nera) diventa un **evento vero** per `MilitaryTM`; in più `BuildersB:OwnerDamaged` → `MilitaryTM` (costruttore colpito);
-- partono **1–2 unità armate libere più vicine dalle guarnigioni** (non squadre in viaggio, non il comandante), che colpiscono lo strato dell'intruso e lo raggiungono (velocità ≥ `HUNT_SPEED` × la sua, o lo intercettano), ATTACK sull'unità se vista, FIGHT sul punto se solo radar, timeout corto, poi di nuovo all'ancora; gli scout nemici si cacciano; niente aerei;
-- **priorità con poche unità**: caccia > interposizione > guarnigione;
-- riga `hunt` (intruso, cacciatori, esito: ucciso, scappato, cacciatore morto, timeout).
+**3. Produzione**: `CompositionTM` produce raider quando ci sono bersagli di raid (ordini aperti o eco nemica nota non difesa) e costruttori da scortare, in proporzione (curve, non numeri fissi); scrivi la curva.
 
-**4. Scatola nera e script**: righe `anchor` (al cambio: tipo, x, z, need, guarnigione), `interpose`, `hunt`; in `blackbox.py`: ancore per tipo, interposizioni ed esiti, cacce ed esiti, e come in T74 intrusi entro il minuto 10 con risposta %, **risposta mediana**, mex/energia/costruttori persi entro il minuto 10.
+**4. Scatola nera, script e partite**: riga `raid` (bersaglio, tipo, metallo ucciso, perdite, durata, modo, come è finito: catena, lasciato, morti, timeout); `blackbox.py`: metallo eco nemico ucciso dai raid, rapporto ucciso/perso dei raid, per modo. **Partite** (mappe 8v8 già sul PC, `.ai-notes/mappe-8v8.md`; `SGO_TASK=T78`): **Ascendancy a e b** (18×16, lati scambiati) e **All That Glitters a** (confronto con T77); 8 SGO contro 8 BARb easy, 30 minuti. Tabella: metallo morto fuori ingaggio per causa (contro T77), ingaggi sotto 0,8 per missione, cacce ed esiti, raid (con ordine / da soli), metallo eco nemica ucciso, ucciso/perso dei raid, per modo di movimento, mex nemici uccisi, scorte ai costruttori, metallo ucciso/perso totale al 10, 20, 30, esito. Due righe di lettura.
 
-**5. Partite** (`BLACKBOX` acceso solo in locale; mappe 8v8 controllate dal coordinatore sul sito di BAR): **The Tartar Steppe a e b** (6v6–8v8, palude piatta; startscript nuovi `u_tartar_8v8_a.txt` / `_b.txt`, lati scambiati) e **All That Glitters a** (confronto con T76); 8 SGO contro 8 BARb easy, 30 minuti. Tabella: risposta mediana e intrusi con risposta %, mex/energia/costruttori persi ≤ 10, interposizioni e cacce con esiti, metallo ucciso/perso al 10, 20, 30, esito; confronto con ATG di T76. Due righe di lettura.
-
-**6. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
+**5. Controlli** dopo ogni parte con codice: `lx test` nei due ordini e con `--shuffle`, StyLua, luacheck, EmmyLua sui file toccati, `run_engine_tests.sh`.
 
 ## Risultati
 
-### T77 (agente locale, 10 dicembre 2026)
+### T77 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati e dall'infolog sul PC; diagnosi accettata: 80% del metallo dell'esercito muore fuori ingaggio, feriti 40%; ingaggi cattivi difensivi vicino alla base; regola della forza minima delle guarnigioni accettata)
 
 Modello: **Opus 5.5**.
 
