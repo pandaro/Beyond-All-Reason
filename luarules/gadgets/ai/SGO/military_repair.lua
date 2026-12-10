@@ -1,6 +1,7 @@
 --the wounded of MilitaryTM (micro of level 1): a unit hit under RETREAT_HEALTH leaves its squad (or the squad it
---follows) if a nano turret of ours is within REPAIR_REACH of it, or once its squad retreats anyway (the retreat takes
---its wounded: WoundedRetreat); else it stays in the squad. It goes, as MOVE with a timeout, near the closest nano
+--follows) only if a nano turret of ours is within REPAIR_REACH of where it is; else it stays in the squad, and goes with
+--it when it retreats (not to a nano turret far away). At every retreat and at its retreat point, the units of the squad
+--under RETREAT_HEALTH with a nano turret within REPAIR_REACH leave it (WoundedRetreat). It goes, as MOVE with a timeout, near the closest nano
 --turret of ours, which repairs it on its patrol (NanosB); with none, to the rally point of its network. A wounded
 --unit that dies on its way is counted (woundedDead, a line wounded_dead in the black box), and as lost on the trip it
 --left. The short list of the wounded is looked at every turn: over
@@ -55,7 +56,7 @@ end
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown;
 --the damage): the squad counts it (military_engage.lua) and is in contact; under RETREAT_HEALTH the unit goes to be
---repaired if a nano turret of ours is within REPAIR_REACH, or its squad retreats
+--repaired if a nano turret of ours is within REPAIR_REACH of it
 function MilitaryTM:Damaged(behaviour, attacker, damage)
 	self:hitBy(behaviour, attacker)
 	local SQUAD = behaviour.squad
@@ -67,7 +68,7 @@ function MilitaryTM:Damaged(behaviour, attacker, damage)
 	if behaviour.wounded or not (SQUAD or behaviour.support) or not self:hurt(behaviour) then
 		return
 	end
-	if SQUAD and SQUAD.state == "retreating" or self:nanoWithin(behaviour, REPAIR_REACH) then
+	if self:nanoWithin(behaviour, REPAIR_REACH) then
 		self:wound(behaviour)
 	end
 end
@@ -102,12 +103,13 @@ function MilitaryTM:wound(behaviour)
 	self:toRepair(behaviour)
 end
 
---the squad retreats: its units under RETREAT_HEALTH go to be repaired (the squad can be gone after this)
+--the squad retreats, or is at its retreat point: its units under RETREAT_HEALTH with a nano turret of ours within
+--REPAIR_REACH go to be repaired; the others go with it (the squad can be gone after this)
 function MilitaryTM:WoundedRetreat(SQUAD)
 	local MEMBERS = SQUAD.MEMBERS
 	for n = #MEMBERS, 1, -1 do
 		local behaviour = MEMBERS[n]
-		if behaviour and self:hurt(behaviour) then
+		if behaviour and self:hurt(behaviour) and self:nanoWithin(behaviour, REPAIR_REACH) then
 			self:wound(behaviour)
 		end
 	end

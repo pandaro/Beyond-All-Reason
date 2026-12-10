@@ -509,6 +509,10 @@ end
 --at its retreat point: at the rally point it forms (or joins the squad that forms); it joins the squad it retreated to
 --if that one is still near; elsewhere it forms there, and picks again at its turn (else it goes to the rally point)
 function MilitaryTM:backThere(SQUAD)
+	self:WoundedRetreat(SQUAD)
+	if SQUAD.gone then
+		return
+	end
 	local JOIN = SQUAD.backJoin
 	if SQUAD.backKind == "rally" then
 		self:toForming(SQUAD)

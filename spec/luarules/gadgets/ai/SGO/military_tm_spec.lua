@@ -1571,34 +1571,50 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, #militarytm.WOUNDED)
 		end)
 
-		it("stay in their squad without a nano turret within REPAIR_REACH, and go when the squad retreats", function()
-			world.ai.statictm.leastGround = 100
-			local list = army(2)
-			moveTo(list, 384, 384)
-			hit(list[1], 40)
-			local SQUAD = squadOf(list[1])
-			assert.same({ 0, 2 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
-			turn()
-			militarytm:goBack(SQUAD)
-			assert.same({ 1, 1 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
-		end)
+		it(
+			"stay in their squad without a nano turret within REPAIR_REACH, also when it retreats; leave it there",
+			function()
+				world.ai.statictm.leastGround = 100
+				local list = army(2)
+				moveTo(list, 384, 384)
+				nano(384 + 1600, 384) -- out of reach
+				hit(list[1], 40)
+				local SQUAD = squadOf(list[1])
+				assert.same({ 0, 2 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
+				turn()
+				militarytm:goBack(SQUAD) -- with the squad, not to the nano turret far away
+				assert.same({ 0, 2 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
+				local back = 0
+				for _, order in ipairs(ordersOf(CMD.MOVE)) do
+					back = back + ((order.params[1][1] == 100 and order.params[1][3] == 100) and 1 or 0)
+				end
+				assert.equal(2, back) -- both, to the rally point
+				nano(300, 100) -- near the rally point
+				moveTo(list, 100, 100)
+				idle(list)
+				assert.same({ 1, 1 }, { #militarytm.WOUNDED, membersOf(SQUAD) })
+			end
+		)
 
-		it("go to the rally point without a nano turret, and to one built since once idle there", function()
-			world.ai.statictm.leastGround = 100
-			local list = army(2)
-			moveTo(list, 384, 384)
-			hit(list[1], 40)
-			turn()
-			militarytm:goBack(squadOf(list[1]))
-			local order = world.orders[#world.orders]
-			assert.same({ CMD.MOVE, 100, 100 }, { order.commands[1], order.params[1][1], order.params[1][3] })
-			nano(600, 100)
-			turn()
-			assert.equal(order, world.orders[#world.orders - 1]) -- the patrol of the nano turret is the last
-			list[1]:OwnerIdle()
-			turn()
-			assert.same({ CMD.MOVE, "nano" }, { world.orders[#world.orders].commands[1], list[1].repairAt })
-		end)
+		it(
+			"go to the rally point without a nano turret (it was lost), and to one built since once idle there",
+			function()
+				world.ai.statictm.leastGround = 100
+				local list = army(2)
+				moveTo(list, 384, 384)
+				hit(list[1], 40)
+				turn()
+				militarytm:wound(list[1])
+				local order = world.orders[#world.orders]
+				assert.same({ CMD.MOVE, 100, 100 }, { order.commands[1], order.params[1][1], order.params[1][3] })
+				nano(600, 100)
+				turn()
+				assert.equal(order, world.orders[#world.orders - 1]) -- the patrol of the nano turret is the last
+				list[1]:OwnerIdle()
+				turn()
+				assert.same({ CMD.MOVE, "nano" }, { world.orders[#world.orders].commands[1], list[1].repairAt })
+			end
+		)
 
 		it("are back in the squad that forms once over REPAIRED_HEALTH", function()
 			world.ai.statictm.leastGround = 100
