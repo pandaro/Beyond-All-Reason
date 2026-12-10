@@ -230,6 +230,8 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			order = "",
 			mode = "",
 			look = 0, --the last look of an escort at the targets
+			spread = 0, --the distances of the units from the leader, as escort, and how many looks
+			samples = 0,
 		},
 		raidMode = false, --the way of a raid (military_move.lua), false for its own
 		arrived = false, --STEP_SHARE of it was idle at the goal

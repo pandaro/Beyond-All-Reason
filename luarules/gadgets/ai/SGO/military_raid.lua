@@ -21,6 +21,7 @@ local RAID_ORDER_RADIUS = 1500 --@tune 750 3000 elmos from the point of an order
 local RAID_PERIPHERY = 1500 --@tune 750 3000 elmos from the centre of the enemy at which a target is worth half
 local RAID_NEAR = 2000 --@tune 1000 4000 elmos from the squad at which a target is worth half
 local RAID_CHOICES = 4 --@tune 2 8 the best targets by score whose estimate is measured
+local RAID_ARRIVED = 400 --@tune 200 800 elmos from its target within which a raid has arrived (the line raid)
 local RAID_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the targets of the team
 local LEFT_FRAMES = 900 --@tune 450 1800 frames a target left for an army is not taken again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
@@ -28,7 +29,12 @@ local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where 
 local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (BlobsAM knows the range of buildings)
 local ESCORT_UNITS = 2 --@tune 1 2 raiders that guard a builder
 local ESCORT_DISTANCE = 2000 --@tune 1000 4000 elmos from the base centre beyond which a builder is escorted
+--TEMPORARY (T78, part 2): every squad of raid gets one of the ways in turn, to compare them (the user, 9 December 2026:
+--"vediamo così se non aspettano troppo e poi vediamo se il fight non rallenta"); false: route for all
+local RAID_MODES = { "fight", "steps", "escort" } ---@type string[]|false
 local RAID_SHARE = 0.3 --@tune 0.15 0.5 share of the metal of our squads at most in raids and escorts (the raiders are most of the army of level 1)
+local RAID_WANT_HALF = 4 --@tune 2 8 the demand of raids at which the raiders wanted are half of RAID_SHARE (RaidWant)
+local RAID_ORDER_DEMAND = 3 --@tune 1 6 the demand of an open order raid of StrategyAM, as undefended targets
 --the categories of ArmyGM of the enemy economy that a raid takes, and of the builders
 ---@type table<string, boolean>
 local ECONOMY = {
@@ -105,10 +111,15 @@ function MISSION.Units(_, _, GOAL)
 	return GOAL.builder > 0 and ESCORT_UNITS or nil
 end
 
---the way: GUARD the builder for an escort; else along the dearer path (military_move.lua)
+--the way: GUARD the builder for an escort; else along the dearer path (military_move.lua), as the way of the squad
+--(RAID_MODES: one in turn for every squad, kept while it raids)
 function MISSION.Go(tm, SQUAD)
 	local GOAL = SQUAD.GOAL
 	if GOAL.builder <= 0 then
+		if RAID_MODES and not SQUAD.raidMode then
+			tm.raidModeTurn = tm.raidModeTurn % #RAID_MODES + 1
+			SQUAD.raidMode = RAID_MODES[tm.raidModeTurn]
+		end
 		return false
 	end
 	SQUAD.phase, SQUAD.arrived = "guard", true --an escort never arrives: it follows
@@ -142,7 +153,7 @@ function MISSION.Strike(tm, SQUAD)
 end
 
 --at its turn: an army that it cannot fight makes it leave the target; an escort ends once its raiders could take a
---target, looked at every RAID_LOOK_FRAMES (true: the turn is done)
+--target, looked at every RAID_LOOK_FRAMES (true: the turn is done). A raid within RAID_ARRIVED of its target has arrived
 function MISSION.Turn(tm, SQUAD, frame)
 	local GOAL = SQUAD.GOAL
 	if GOAL.builder > 0 then
@@ -157,6 +168,14 @@ function MISSION.Turn(tm, SQUAD, frame)
 			return true
 		end
 		return false
+	end
+	if SQUAD.phase == "escort" and SQUAD.leader then
+		tm:escortSpread(SQUAD)
+	end
+	local TRIP = SQUAD.TRIP --its arrival, for the line raid: it ATTACKs there, it is never idle at the goal
+	local near = tm:distanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z) <= RAID_ARRIVED * RAID_ARRIVED
+	if near and TRIP.on and TRIP.arrived < 0 then
+		TRIP.arrived = frame - TRIP.frame
 	end
 	if tm:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) or not tm:armyNear(SQUAD) then
 		return false
@@ -181,8 +200,12 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
+	local TRIP = SQUAD.TRIP
+	local road = TRIP.road < math.huge and math.floor(TRIP.road) or -1
+	local arrived = TRIP.on and TRIP.arrived or -1 --the frames to the target, -1 if it did not arrive
 	local text = string.format(
-		"squad=%d target=%s kind=%s order=%s units=%d force=%d killed=%d eco=%d lost=%d frames=%d mode=%s how=%s",
+		"squad=%d target=%s kind=%s order=%s units=%d force=%d killed=%d eco=%d lost=%d frames=%d mode=%s road=%d"
+			.. " arrived=%s frames_per_1000=%d spread=%d how=%s",
 		SQUAD.id,
 		RAID.target,
 		RAID.kind,
@@ -194,6 +217,10 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 		SQUAD.TRIP.lost,
 		frame - RAID.frame,
 		RAID.mode,
+		road,
+		arrived >= 0 and "yes" or "no",
+		(arrived >= 0 and road > 0) and math.floor(arrived * 1000 / road) or -1,
+		RAID.samples > 0 and math.floor(RAID.spread / RAID.samples) or -1,
 		how == "over" and (RAID.kind == "escort" and "escort" or "chain") or how
 	)
 	DebugGM.BB(frame, tm.teamId, "raid", text)
@@ -207,7 +234,8 @@ function MISSION.Started(tm, SQUAD, frame)
 	RAID.kind = GOAL.builder > 0 and "escort" or GOAL.raidKind
 	RAID.target = GOAL.builder > 0 and tostring(GOAL.builder) or tostring(GOAL.raidId)
 	RAID.order = GOAL.raidOrder ~= "" and GOAL.raidOrder or "-"
-	RAID.mode = SQUAD.raidMode or "route"
+	RAID.mode = RAID.kind == "escort" and "guard" or SQUAD.raidMode or "route"
+	RAID.spread, RAID.samples = 0, 0
 	tm.counts.raids = tm.counts.raids + 1
 end
 
@@ -239,6 +267,55 @@ function MilitaryTM:raidsFull(SQUAD)
 	return raids >= RAID_SHARE * army
 end
 
+--the mean distance of the units of an escort from its leader, for the line raid
+function MilitaryTM:escortSpread(SQUAD)
+	local x, z = SQUAD.leader:Position()
+	if not x then
+		return
+	end
+	local RAID, MEMBERS = SQUAD.RAID, SQUAD.MEMBERS
+	local sum = 0 ---@type number
+	for n = 1, #MEMBERS do
+		local mx, mz = MEMBERS[n]:Position()
+		if mx then
+			sum = sum + mathSqrt(self:distanceSquared(x, z, mx, mz))
+		end
+	end
+	RAID.spread, RAID.samples = RAID.spread + sum / mathMax(#MEMBERS - 1, 1), RAID.samples + 1
+end
+
+-- what CompositionTM asks
+
+--the share of the metal of the army that the raiders should be, a curve of the demand of raids: RAID_SHARE * demand /
+--(demand + RAID_WANT_HALF), 0 without demand, half of RAID_SHARE at RAID_WANT_HALF, RAID_SHARE at the most. The demand:
+--the targets of the team with no threat where they are, RAID_ORDER_DEMAND for an open order raid, and the builders of
+--ours to escort. Again every RAID_LOOK_FRAMES
+function MilitaryTM:RaidWant()
+	local frame = spGetGameFrame()
+	if frame - self.raidWantFrame < RAID_LOOK_FRAMES then
+		return self.raidWant
+	end
+	local TARGETS, gridgm, threatam = self.RAID_TARGETS, self.ai.gridgm, self.ai.threatam ---@type table, table, table
+	local demand = 0 ---@type number
+	for n = 1, self:RaidTargets() do
+		local TARGET = TARGETS[n] --[[@as table]]
+		local i = gridgm:RawPosToIndex(TARGET.x, TARGET.z)
+		if i and threatam:ThreatFor(TARGET.UNIT, i) <= 0 then
+			demand = demand + 1
+		end
+	end
+	if self:raidOrder() then
+		demand = demand + RAID_ORDER_DEMAND
+	end
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
+		if self:escorted(builder.id) then
+			demand = demand + 1
+		end
+	end
+	self.raidWant, self.raidDemand, self.raidWantFrame = RAID_SHARE * demand / (demand + RAID_WANT_HALF), demand, frame
+	return self.raidWant
+end
+
 -- the targets of the team
 
 function MilitaryTM:initRaids()
@@ -247,6 +324,8 @@ function MilitaryTM:initRaids()
 	self.RAID_LEFT = {} ---@type table<integer, integer?> unit ID of a target left -> when
 	self.RAID_ENDS = {} ---@type table<string, integer> how the raids ended
 	self.raidCostsFrame = 0 ---@type integer
+	self.raidModeTurn = 0 ---@type integer the last of RAID_MODES given
+	self.raidWant, self.raidDemand, self.raidWantFrame = 0, 0, -RAID_LOOK_FRAMES ---@type number, number, integer
 	self.ATTACK_PARAMS = self.ATTACK_PARAMS or { 0 } ---@type number[]
 end
 
@@ -279,7 +358,7 @@ function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind, enemyX, enemyZ)
 		local d = mathSqrt(self:distanceSquared(x, z, enemyX, enemyZ))
 		periphery = d / (d + RAID_PERIPHERY)
 	end
-	TARGET.id, TARGET.x, TARGET.z, TARGET.kind = unitID, x, z, kind
+	TARGET.id, TARGET.x, TARGET.z, TARGET.kind, TARGET.UNIT = unitID, x, z, kind, UNIT
 	TARGET.value = UNIT.metalCost * periphery
 end
 

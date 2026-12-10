@@ -1570,8 +1570,36 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("goes along the path made dearer by the blobs that shoot, as MOVE from turn to turn", function()
 			mex(800, 900, 700)
 			world.costPaths["900 700"] = { 500, 100 }
+			militarytm.raidModeTurn = 1 -- the next of RAID_MODES: steps
 			local list = army(3)
 			assert.same({ "steps", 3 }, { squadOf(list[1]).phase, #ordersOf(CMD.MOVE) })
+		end)
+
+		it("gives every raid squad the next way of RAID_MODES, kept while it raids", function()
+			mex(800, 900, 700)
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			assert.same({ "fight", "", 3 }, { SQUAD.raidMode, SQUAD.phase, #ordersOf(CMD.FIGHT) })
+			turn()
+			assert.same({ "fight", 1 }, { SQUAD.raidMode, militarytm.raidModeTurn })
+		end)
+
+		it("wants raiders by the demand of raids: the targets with no threat, an open order raid", function()
+			mex(800, 900, 700)
+			mex(801, 300, 100)
+			world.threat[world.ai.gridgm:RawPosToIndex(300, 100)] = 5
+			assert.near(0.3 * 1 / (1 + 4), militarytm:RaidWant(), 1e-9) -- RAID_SHARE * 1 / (1 + RAID_WANT_HALF)
+			local ORDER = { kind = "raid", level = "normal", x = 1000, z = 100, key = "cluster:5" }
+			world.ai.strategyam = {
+				Orders = function()
+					return { ORDER }
+				end,
+				Facing = function()
+					return nil
+				end,
+			}
+			militarytm.raidWantFrame = -1000
+			assert.near(0.3 * 4 / (4 + 4), militarytm:RaidWant(), 1e-9) -- and RAID_ORDER_DEMAND
 		end)
 
 		it("chains once its target is gone: the next one from where it is", function()
@@ -1596,7 +1624,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			assert.equal(1, militarytm.ENDED.left)
 			assert.is_false(SQUAD.MISSION and SQUAD.MISSION.name == "raid" and SQUAD.GOAL.raidId == 800)
-			assert.equal(1, #lines(" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 .* how=left$"))
+			assert.equal(
+				1,
+				#lines(" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 .* arrived=yes .* how=left$")
+			)
 		end)
 
 		it("without a target, escorts a builder of ours that builds far from the base, until it is back", function()

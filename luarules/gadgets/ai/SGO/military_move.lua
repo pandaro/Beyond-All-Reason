@@ -41,10 +41,12 @@ function MilitaryMove.Fight(tm, SQUAD, fromX, fromZ)
 	tm:Order(SQUAD, CMD.FIGHT, GOAL.x, GOAL.z, distance(fromX, fromZ, GOAL.x, GOAL.z))
 end
 
---along the turns of the path from x, z, as steps or as an escort; false if the path has no turn before the goal
+--along the turns of the path from x, z (of a raid: the dearer one), as steps or as an escort; false if the path has no
+--turn before the goal
 function MilitaryMove.travel(tm, SQUAD, x, z, mode)
 	local GOAL, STEPS = SQUAD.GOAL, SQUAD.STEPS
-	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, nil, true)
+	local COSTS = SQUAD.MISSION.mode == "route" and tm:RaidCosts() or nil --a raid: the dearer path, whatever its way
+	local count = tm.ai.pathgm:Path(SQUAD.mtype, tm.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, COSTS, true)
 	if count < 2 then
 		return false
 	end
