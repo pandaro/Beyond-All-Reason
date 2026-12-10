@@ -181,6 +181,19 @@ Tabella T73b (somma degli 8 SGO, ultima riga `military`):
 | timeout dell'hold (T73a 82 e 38) | Dedotto dal codice di T73a: all'hold arrivato la squadra rifaceva `Pick` a ogni turno (scelta (2)); ogni `Pick` è un viaggio nuovo con un FIGHT verso un punto entro `REACHED` e un timeout di strada × 2 / velocità + 300 frame, cioè circa 300 frame; con FIGHT le unità ingaggiano e non sono ferme (idle) entro `REACHED` per `STEP_SHARE` → nessun arrivo in 10 s → timeout. |
 | | Prova a contrario: con le ancore (parte 1, `Pick` dell'hold tolto) i timeout dell'hold sono 1 su 219 (a) e 0 su 288 (b); ora l'hold finisce in ritirata (a 182 su 219): le guarnigioni sono di 1 unità (mediana) e la minaccia all'ancora le supera. |
 
+**Parte 5** — `d6b94b2400` («SGO: towers of the first minutes»).
+
+| punto | fatto | scelta (perché) |
+|---|---|---|
+| `TOWER_SPOTS` | 3 → **2** | — |
+| torre del gruppo | `BuildersTM:Ready` dopo un job `mex` ricorda il posto; al job dopo (`groupTower`, prima dell'apertura e dei ruoli) `StaticTM:GroupTower`: gruppo = gli spot entro la gittata a terra della torre (`CompositionTM:ChooseTower`) dal mex fatto; torre se sono ≥ 2, **tutti** con un nostro estrattore finito o in costruzione (quindi è l'ultimo del gruppo) e nessuna torre nostra (finita, in costruzione o in viaggio: `Planned`) copre il centro; posto `outpost` più vicino al centro, entro la gittata | gruppo dalla gittata del mex appena fatto (non dai punti di `ControlAM`: un gruppo per ogni mex, senza dati nuovi); **non dopo i mex di partenza** del comandante (altrimenti la torre arriva prima del lab; la base ha la sua LLT); uno spot solo promesso non conta: la torre la fa chi finisce l'ultimo |
+| quote | `OPENING_SHARES` → eco 0,4, difesa 0,2, esercito 0,4 | `defenceQuota` (inversa 0,6 → 1,4): con obiettivo 0,2 l'opzione `defence` vale 1 fino al 12% speso, 0,5 al 20%, veto dal 28%: spende fino al 20% e oltre di poco (spec) |
+| `advantage` | tolta dall'opzione `defence` | commento delle quote: la difesa è un obiettivo da spendere |
+| apertura | job `llt` dopo `lab` nel passo di partenza del comandante (`startMex, startEnergy, lab, llt, energyUntilUp, assistLab`) | la fine (nano + LLT) non cambia; **conseguenza**: nella strada 3 l'apertura finisce con la nano, prima del secondo costruttore, che quindi non fa più i job del fronte (spec riscritto) |
+
+- Spec: 3 nuovi (torre del gruppo, nessuna torre con spot mancante o promesso o con torre nostra, nessuna dopo i mex di partenza) e la curva di `defenceQuota`; riscritti quelli dell'apertura (LLT dopo il lab), delle quote, dell'`advantage` (non cambia più le torri) e di `TOWER_SPOTS`.
+- Controlli: `lx test` 4247 ok, 0 falliti, 1 pending (normale, `reverse`, `--shuffle`); StyLua, luacheck ok; EmmyLua nessun avviso nuovo (resta quello vecchio di `tryFusion`, «unnecessary-if»); `run_engine_tests.sh` `RESULT: ok`.
+
 ### T73a (agente locale, 10 dicembre 2026) — verificato dal coordinatore e chiuso (partita b e `--shuffle` aggiunti il 10 dicembre; scelte (1)–(7) accettate per ora; limite di 4 AI per tipo → T74, parte 0)
 
 Modello: **Opus 5.5**. Chiuso in anticipo per i token; partita b e `--shuffle` aggiunti dopo.
