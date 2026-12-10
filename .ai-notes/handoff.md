@@ -104,6 +104,10 @@ Modello: **Opus 5.5**.
 - Livello 2: l'aereo radar non cerca celle: sta sopra il punto di fronte di `TacticTM`, o sul primo punto della linea verso la base (un passo ogni `RADAR_BACK` 400) fuori dall'antiaerea nemica (`ThreatAM`); la base senza fronte. Riguarda ogni `RADAR_LOOK_FRAMES` 300, subito se in pericolo o colpito; riga `radar` a ogni spostamento.
 - Spec: 2 nuovi (rapporto per tipo; aereo radar indietro dall'antiaerea, poi al fronte). `lx test` 4347 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
 
+**Parte 6, sweep** — `8a499eb482` («SGO sweep: the cheapest scout of the ground crosses the zone of an order sweep»).
+- Un ordine `sweep` aperto (mine viste) prende lo **scout di terra più economico** libero (non radar, non in attacco, non in un altro sweep) che raggiunge il punto: lascia il viaggio e fa 4 MOVE a zigzag attraverso la zona (da `SWEEP_RADIUS` 300 prima del punto a 300 oltre, mezzo raggio di lato), timeout sulla strada. Pericoli e colpi non lo fermano (è lì per perdersi). Fine all'ultimo punto o al timeout; stesso punto non prima di `SWEEP_AGAIN` 3600. Riga `sweep` (unità, metallo, frame, come).
+- Spec: 1 nuovo. `lx test` 4348 ok, 0 falliti, 1 pending (tre ordini); StyLua, luacheck ok; EmmyLua nessun avviso nuovo; `run_engine_tests.sh` `RESULT: ok`.
+
 ### T80 (agente locale, 10 dicembre 2026) — verificato dal coordinatore (dai risultati: scout dimezzati; raid che escono per strada, ritirata verso il rally lontano → parte R di T81)
 
 Modello: **Opus 5.5**.
