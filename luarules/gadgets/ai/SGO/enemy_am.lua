@@ -66,6 +66,8 @@ function EnemyAM:Init()
 	--the black box), false once it had its line response
 	self.INTRUDED = {} ---@type table<integer, table<integer, integer|false|nil>>
 	self.intruderScan = 0 ---@type integer the frame of the next look for intruders
+	--enemy team -> the frame its commander, and a lab of it, were first seen (T79: what the scouts look for first)
+	self.COMMANDER_SEEN, self.LAB_SEEN = {}, {} ---@type table<integer, integer?>, table<integer, integer?>
 	self:EchoDebug("EnemyAM STOP")
 end
 
@@ -149,6 +151,11 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table
 	self:EchoDebug("enter los", unitID, UNIT.name)
 	self:seePlayer(unitID, unitTeam, unitDefID, UNIT)
+	if UNIT.category == "commander" then
+		self.COMMANDER_SEEN[unitTeam] = self.COMMANDER_SEEN[unitTeam] or self.game:Frame()
+	elseif UNIT.isFactory then
+		self.LAB_SEEN[unitTeam] = self.LAB_SEEN[unitTeam] or self.game:Frame()
+	end
 	if UNIT.isImmobile and UNIT.category ~= "object" then
 		self:drop(unitID)
 		self:addStatic(unitID, UNIT)
@@ -176,6 +183,10 @@ end
 
 function EnemyAM:AirSeen() --when and what, nil if never
 	return self.airFrame, self.airWhy
+end
+
+function EnemyAM:Sighted(team) --its commander was seen, a lab of it was seen (once, by the los of the alliance)
+	return self.COMMANDER_SEEN[team] ~= nil, self.LAB_SEEN[team] ~= nil
 end
 
 function EnemyAM:Extractors() --the enemy extractors seen, alive

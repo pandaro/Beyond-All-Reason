@@ -604,13 +604,21 @@ end
 --the costs of a road of a raid: ROUTE_COST in the cells within the range of a blob that shoots (ROUTE_REACH at least)
 --and ROUTE_MARGIN; a layer of GridGM, used again, made again every RAID_LOOK_FRAMES
 function MilitaryTM:RaidCosts()
-	local gridgm, blobsam, frame = self.ai.gridgm, self.ai.blobsam, spGetGameFrame()
+	local gridgm, frame = self.ai.gridgm, spGetGameFrame()
 	local COSTS = self.RAID_COSTS or gridgm:NewDense(0)
 	if self.RAID_COSTS and frame - self.raidCostsFrame < RAID_LOOK_FRAMES then
 		return COSTS
 	end
 	self.RAID_COSTS, self.raidCostsFrame = COSTS, frame
 	COSTS:Clear()
+	self:BlobCosts(COSTS, ROUTE_COST)
+	return COSTS
+end
+
+--cost in COSTS in the cells within the range of a blob that shoots on the ground (ROUTE_REACH at least) and
+--ROUTE_MARGIN: of the roads of the raids and of the scouts (military_scout.lua)
+function MilitaryTM:BlobCosts(COSTS, cost)
+	local gridgm, blobsam = self.ai.gridgm, self.ai.blobsam
 	local CELLS = self.AVOID_CELLS
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
@@ -619,12 +627,11 @@ function MilitaryTM:RaidCosts()
 				local reach = mathMax(KNOWN.RANGE.G, ROUTE_REACH) + ROUTE_MARGIN + BLOB.radius
 				local X, Z = gridgm:RawPosToGrid(BLOB.POS.x, 0, BLOB.POS.z)
 				for k = 1, gridgm:AreaCells(X, Z, gridgm:RangeInCells(reach), CELLS) do
-					COSTS:Set(CELLS[k], ROUTE_COST)
+					COSTS:Set(CELLS[k], cost)
 				end
 			end
 		end
 	end
-	return COSTS
 end
 
 -- the record

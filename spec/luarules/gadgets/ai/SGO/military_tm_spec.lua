@@ -1881,6 +1881,108 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_nil(militarytm.CLAIMED[cell(3, 2)])
 			assert.equal(0, #militarytm.SCOUTS)
 		end)
+
+		it(
+			"takes a cell where the enemy comes from, or in a zone with a building of the enemy, over an older one",
+			function()
+				local scout = unit("armflea", 100, 100)
+				world.ages[cell(2, 2)] = 1000
+				world.ages[cell(3, 2)] = 1000
+				world.ages[cell(4, 3)] = 1600
+				turn()
+				assert.equal(cell(2, 2), scout.targetCell) -- the closest, (4, 3) is on the border
+				scout:OwnerDead()
+				local second = unit("armflea", 100, 100)
+				world.ai.staticam.Entries = function()
+					return { cell(3, 2) }
+				end
+				militarytm.scoutLook = -math.huge
+				turn()
+				assert.equal(cell(3, 2), second.targetCell)
+				second:OwnerDead()
+				local third = unit("armflea", 100, 100)
+				world.ai.staticam.Entries = nil
+				SgoTeam.zones(world, { { x = 896, z = 640 }, { x = 256, z = 256 } }, {}, function(x)
+					return x > 768 and 1 or 2
+				end)
+				world.statics[950] = { id = 950, UNIT = world.DEFS[world.ids.armmex], POS = { x = 896, z = 640 } }
+				world.statics[950].INDEX = cell(4, 3)
+				militarytm.scoutLook = -math.huge
+				turn()
+				assert.equal(cell(4, 3), third.targetCell)
+			end
+		)
+
+		it("values the cells near an enemy start more for each of its commander and lab not seen yet", function()
+			world.ai.strategyam = { STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, DEAD = {} }
+			world.ai.enemyam.ENEMY_LIST = { SgoTeam.ENEMY_TEAM }
+			local commander, lab = true, false
+			world.ai.enemyam.Sighted = function()
+				return commander, lab
+			end
+			local IMP = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }
+			militarytm:startValues(world.grid, IMP)
+			assert.equal(2.5, IMP[cell(4, 3)]) -- 1 + 1.5 for the lab
+			commander, lab = true, true
+			militarytm:startValues(world.grid, IMP)
+			assert.equal(2.5, IMP[cell(4, 3)])
+		end)
+
+		it("goes along the dearer path, its waypoints in its queue, with one timeout", function()
+			local scout = unit("armflea", 100, 100)
+			world.ages[cell(3, 2)] = 5000
+			world.costPaths["640 384"] = { 384, 128 }
+			turn()
+			local order = world.orders[1]
+			assert.same({ CMD.MOVE, CMD.MOVE }, order.commands)
+			assert.same({ 384, 128 }, { order.params[1][1], order.params[1][3] })
+			assert.same({ 640, 384 }, { order.params[2][1], order.params[2][3] })
+			assert.same({ 0, CMD.OPT_SHIFT }, order.options)
+			assert.equal(scout.timeout, order.timeout)
+		end)
+
+		it("picks again at once when an enemy that can hit it is seen on its road, and avoids the place", function()
+			local scout = unit("armflea", 100, 100)
+			world.ages[cell(3, 2)] = 5000
+			world.ages[cell(2, 2)] = 4000
+			turn()
+			assert.equal(cell(3, 2), scout.targetCell)
+			seen(900, "armflea", 760, 300)
+			assert.equal(cell(2, 2), scout.targetCell)
+			assert.equal(1, #militarytm.DANGERS)
+			assert.equal(1, militarytm.SCOUT_ENDS.danger)
+			local orders = #world.orders
+			seen(901, "armck", 600, 300) -- unarmed: no danger
+			assert.equal(orders, #world.orders)
+		end)
+
+		it("attacks a builder of the enemy that nothing defends, then picks again", function()
+			local scout = unit("armflea", 100, 100)
+			SgoTeam.place(world, 900, "armck", 1, 300, 300, SgoTeam.ENEMY_TEAM)
+			local ENEMY = { id = 900, set = "los", UNIT = world.DEFS[world.ids.armck] }
+			world.enemies[1], world.enemyUnits[900] = ENEMY, ENEMY
+			turn()
+			assert.equal(900, scout.aggress)
+			local attacks = ordersOf(CMD.ATTACK)
+			assert.same({ 1, 900 }, { #attacks, attacks[1].params[1][1] })
+			world.units[900] = nil
+			world.ages[cell(3, 2)] = 5000
+			turn()
+			assert.is_false(scout.aggress)
+			assert.equal(1, militarytm.AGGRESS_ENDS.killed)
+			assert.equal(cell(3, 2), scout.targetCell)
+		end)
+
+		it("does not attack what an armed blob near it defends", function()
+			local scout = unit("armflea", 100, 100)
+			SgoTeam.place(world, 900, "armck", 1, 300, 300, SgoTeam.ENEMY_TEAM)
+			local ENEMY = { id = 900, set = "los", UNIT = world.DEFS[world.ids.armck] }
+			world.enemies[1], world.enemyUnits[900] = ENEMY, ENEMY
+			world.blobs.G[1] = newBlob(1, 350, 300, 200)
+			world.blobs.G[1].KNOWN.RANGE = { G = 180, A = 0, S = 0, W = 180 }
+			turn()
+			assert.is_false(scout.aggress)
+		end)
 	end)
 
 	describe("the support", function()

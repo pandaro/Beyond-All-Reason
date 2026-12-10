@@ -730,6 +730,14 @@ describe("SGO EnemyAM", function()
 			return EVENTS[#EVENTS]
 		end
 
+		it("knows whether the commander and a lab of a team were seen", function()
+			assert.same({ false, false }, { enemyam:Sighted(ENEMY) })
+			seen(10, "commander", LAND)
+			assert.same({ true, false }, { enemyam:Sighted(ENEMY) })
+			seen(11, "shipyard", DEEP)
+			assert.same({ true, true }, { enemyam:Sighted(ENEMY) })
+		end)
+
 		it("has a card for every enemy team, none for gaia", function()
 			assert.equal(ENEMY, enemyam:Player(ENEMY).team)
 			assert.is_nil(enemyam:Player(GAIA))

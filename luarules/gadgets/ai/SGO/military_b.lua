@@ -86,7 +86,9 @@ function MilitaryB:OwnerIdle()
 end
 
 function MilitaryB:OwnerDamaged(attacker, damage) --damage: of the framework (ShardSpringDamage), nil if unknown
-	if self.ready and not self.isScout then
+	if self.ready and self.isScout and self.SOLO then --a scout picks again (military_scout.lua)
+		self.ai.militarytm:ScoutHit(self, attacker)
+	elseif self.ready and not self.isScout then
 		local amount = damage and not damage.paralyzer and damage:Damage() or 0
 		self.ai.militarytm:Damaged(self, attacker, amount)
 	end

@@ -267,6 +267,7 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 		return
 	end
 	self:seenNear(x, z, spGetGameFrame())
+	self:ScoutSeen(UNIT, x, z, spGetGameFrame())
 	if UNIT.mtype == "air" then
 		return
 	end

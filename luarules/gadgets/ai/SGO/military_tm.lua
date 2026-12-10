@@ -16,7 +16,7 @@ shard_include("military_move")
 --wounded unit goes to be repaired only with its squad (a retreat, a garrison at its anchor) and forms again once
 --repaired (military_repair.lua). The missions are in
 --their own files (military_attack.lua, military_defense.lua, military_scout.lua), the ways to go in military_move.lua.
---The scouts go each to the cell seen the longest time ago, alone. Update runs in the turns of the scheduler (MScheduler
+--The scouts go each alone to the cell of the best value (military_scout.lua). Update runs in the turns of the scheduler (MScheduler
 --of ai.lua), one turn a round of the modules: every squad at every turn
 MilitaryTM = class(Module)
 
@@ -143,6 +143,7 @@ function MilitaryTM:Init()
 	self:initInterpose()
 	self:initHunts()
 	self:initRaids()
+	self:initScouts()
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
@@ -374,7 +375,7 @@ end
 
 function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	if MilitaryTM.MISSIONS.scout.Accepts(behaviour) then
-		self.SCOUTS[#self.SCOUTS + 1] = behaviour
+		self:addScout(behaviour)
 		return
 	end
 	local UNIT = behaviour.UNIT
