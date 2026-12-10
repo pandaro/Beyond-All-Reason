@@ -1676,6 +1676,14 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ "raid", first == 800 and 801 or 800 }, { SQUAD.MISSION.name, SQUAD.GOAL.raidId })
 		end)
 
+		it("does not retreat on the way for the estimate at its target: it judges there, on arrival", function()
+			mex(800, 900, 700)
+			local SQUAD = squadOf(army(3)[1])
+			world.blobs.STATIC[1] = newBlob(1, 900, 600, 400) -- turrets seen at the target after it left: 0.16
+			turn()
+			assert.same({ "active", "raid" }, { SQUAD.state, SQUAD.MISSION and SQUAD.MISSION.name })
+		end)
+
 		it(
 			"surprised by an army, goes on if it is in time, else all leave together, home along the dearer road",
 			function()

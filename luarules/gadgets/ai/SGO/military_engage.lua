@@ -432,7 +432,7 @@ end
 function MilitaryTM:turnEngaged(SQUAD, frame)
 	local estimate = self:EstimateEngaged(SQUAD, frame)
 	self:noteEngagement(SQUAD, estimate)
-	if frame - SQUAD.engaged < MIN_ENGAGE or estimate >= EXIT or not self:mayRetreat(SQUAD) then
+	if frame - SQUAD.engaged < MIN_ENGAGE or estimate >= EXIT or not self:mayRetreat(SQUAD) or SQUAD.MISSION.leaves then
 		return false
 	end
 	if self:outrun(SQUAD) then --it would be caught: to a turret of ours near, else it fights
@@ -487,6 +487,9 @@ end
 function MilitaryTM:turnOnTheWay(SQUAD, frame)
 	if self:enemyNear(SQUAD) then
 		self:engage(SQUAD, frame, "near")
+		return false
+	end
+	if SQUAD.MISSION.leaves then --it leaves on its own (a raid)
 		return false
 	end
 	local GOAL, TARGET = SQUAD.GOAL, self:goalTarget(SQUAD)

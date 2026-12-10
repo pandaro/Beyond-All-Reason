@@ -91,6 +91,7 @@ local MISSION = {
 	ENGAGE = { wallAtGoal = false },
 	avoids = false,
 	joins = false,
+	leaves = true, --no retreat of military_engage.lua: it leaves on its own (raidExit)
 	OPTION = {
 		name = "military:raid",
 		family = "military",
