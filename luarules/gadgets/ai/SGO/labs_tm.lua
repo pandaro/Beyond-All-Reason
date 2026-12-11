@@ -442,8 +442,7 @@ function LabsTM:Accept(INTENT, rec)
 	if purpose == "builder" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
 		return false --a lab of planes makes the army of the role of the air, its builders have no behaviour
 	elseif not COMPOSED[purpose] then
-		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
-		return CANDIDATES ~= nil and #CANDIDATES > 0
+		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose) ~= nil
 	end
 	local defId, count = self.ai.compositiontm:Choose(rec, purpose)
 	rec.chosen, rec.chosenDefId, rec.chosenCount = defId and purpose, defId, count
@@ -451,11 +450,10 @@ function LabsTM:Accept(INTENT, rec)
 end
 
 --the unit def ID of a batch of the purpose for the lab and its size; nil if there is none: the choice of Accept, else of
---CompositionTM; the cheapest builder or rez, one
+--CompositionTM (Builder for a builder or a rez)
 function LabsTM:unitOf(rec, purpose)
 	if not COMPOSED[purpose] then
-		local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, purpose)
-		return CANDIDATES and CANDIDATES[1], 1
+		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose)
 	elseif rec.chosen == purpose then
 		return rec.chosenDefId, rec.chosenCount
 	end

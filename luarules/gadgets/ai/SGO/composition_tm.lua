@@ -119,6 +119,13 @@ function CompositionTM:Candidates(labDefId, purpose)
 	return CANDIDATES, false
 end
 
+--the unit def ID of a lot of a purpose that is not composed (builder, rez) for the lab of labDefId, and one: the first of
+--the candidates of LotsGM, the cheapest; nil if the lab builds none
+function CompositionTM:Builder(labDefId, purpose)
+	local CANDIDATES = self.ai.lotsgm:Candidates(labDefId, purpose)
+	return CANDIDATES and CANDIDATES[1], 1
+end
+
 --the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LabsTM); nil if
 --the lab builds none of the purpose, or none that reaches a target or hits the enemies seen
 function CompositionTM:Choose(rec, purpose)
