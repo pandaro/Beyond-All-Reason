@@ -124,13 +124,12 @@ function MilitaryTM:addSquad(FIGHT, SQUAD, x, z)
 	end
 end
 
---the turrets of our alliance (AlliesAM) within ENGAGE_RADIUS of x, z
+--the turrets of our alliance (AlliesAM, their places in its register) within ENGAGE_RADIUS of x, z
 function MilitaryTM:addTurrets(FIGHT, x, z)
 	local DPS, HP, mapgm = FIGHT.OUR_DPS, FIGHT.OUR_HP, self.ai.mapgm ---@type table, table, table
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
-		if turretX and self:distanceSquared(x, z, turretX, turretZ) <= radius then
+		if self:distanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
 			local UNIT = TURRET.UNIT
 			FIGHT.turrets = FIGHT.turrets + 1
 			for k = 1, #LAYERS do
@@ -476,12 +475,10 @@ function MilitaryTM:turretNear(SQUAD)
 	local x, z, mapgm = SQUAD.centreX, SQUAD.centreZ, self.ai.mapgm
 	local bestX, bestZ, closest = nil, nil, RETREAT_TURRET * RETREAT_TURRET ---@type number?, number?, number
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
-		if turretX then
-			local distance = self:distanceSquared(x, z, turretX, turretZ)
-			if distance <= closest and mapgm:Reachable(SQUAD.mtype, x, z, turretX, turretZ) then
-				bestX, bestZ, closest = turretX, turretZ, distance
-			end
+		local turretX, turretZ = TURRET.x, TURRET.z
+		local distance = self:distanceSquared(x, z, turretX, turretZ)
+		if distance <= closest and mapgm:Reachable(SQUAD.mtype, x, z, turretX, turretZ) then
+			bestX, bestZ, closest = turretX, turretZ, distance
 		end
 	end
 	return bestX, bestZ
@@ -544,9 +541,8 @@ function MilitaryTM:RetreatPoint(SQUAD)
 	local rally = self:distanceSquared(x, z, rallyX, rallyZ)
 	BEST.x, BEST.z, BEST.kind, BEST.JOIN, BEST.distance = nil, nil, "", nil, math.huge
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
-		if turretX and self:distanceSquared(x, z, turretX, turretZ) < rally then
-			self:retreatCandidate(SQUAD, turretX, turretZ, "turret", nil)
+		if self:distanceSquared(x, z, TURRET.x, TURRET.z) < rally then
+			self:retreatCandidate(SQUAD, TURRET.x, TURRET.z, "turret", nil)
 		end
 	end
 	for k = 1, self:Anchors() do

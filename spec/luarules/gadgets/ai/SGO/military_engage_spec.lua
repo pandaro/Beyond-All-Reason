@@ -194,7 +194,13 @@ describe("SGO military_engage", function()
 			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
 			assert.equal(1, militarytm.counts.stood)
 			SgoTeam.place(world, 500, "armllt", 1, 300, 300)
-			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = M.cell(2, 2) }
+			world.turrets[1] = {
+				id = 500,
+				x = world.units[500].x,
+				z = world.units[500].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = M.cell(2, 2),
+			}
 			assert.same({ 300, 300 }, { militarytm:turretNear(SQUAD) })
 			assert.is_true(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
 			assert.same({ "retreating", "turret" }, { SQUAD.state, SQUAD.backKind })

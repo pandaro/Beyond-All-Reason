@@ -620,7 +620,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				local need = militarytm:targetNeed(SQUAD, world.blobs.G[2]) -- sqrt(1.2) × 648
 				assert.is_true(math.abs(need - 648 * math.sqrt(1.2)) < 1e-6)
 				SgoTeam.place(world, 500, "armllt", 1, 300, 300)
-				world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(2, 2) }
+				world.turrets[1] = {
+					id = 500,
+					x = world.units[500].x,
+					z = world.units[500].z,
+					UNIT = world.DEFS[world.ids.armllt],
+					INDEX = cell(2, 2),
+				}
 				need = militarytm:targetNeed(SQUAD, world.blobs.G[2])
 				local dps, hp = 1080 / 648, 4440 / 648 -- (dps m + 56)(hp m + 680) = 1.2 × 1080 × 4440
 				assert.is_true(math.abs((dps * need + 56) * (hp * need + 680) - 1.2 * 1080 * 4440) < 1e-3)
@@ -636,7 +642,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil))
 			assert.is_true(militarytm:Estimate(SQUAD, 200, 100, world.blobs.G[3]) < 0.1) -- the target counts
 			SgoTeam.place(world, 500, "armllt", 1, 300, 300)
-			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(2, 2) }
+			world.turrets[1] = {
+				id = 500,
+				x = world.units[500].x,
+				z = world.units[500].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = cell(2, 2),
+			}
 			local estimate = (1080 + 56) * (4440 + 680) / (540 * 2220)
 			assert.is_true(math.abs(militarytm:Estimate(SQUAD, 200, 100, nil) - estimate) < 1e-9)
 			assert.equal(1, militarytm.FIGHT.turrets)
@@ -690,7 +702,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn(300)
 			assert.same({ "active", 1 }, { SQUAD.state, militarytm.counts.stood })
 			SgoTeam.place(world, 500, "armllt", 1, 200, 600)
-			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(1, 3) }
+			world.turrets[1] = {
+				id = 500,
+				x = world.units[500].x,
+				z = world.units[500].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = cell(1, 3),
+			}
 			turn()
 			assert.same({ "retreating", "turret", 200, 600 }, { SQUAD.state, SQUAD.backKind, SQUAD.backX, SQUAD.backZ })
 		end)
@@ -842,14 +860,32 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("goes to the closest turret of ours, nearer than the rally point, out of reach of the fight", function()
 			SgoTeam.place(world, 500, "armllt", 1, 200, 250)
 			SgoTeam.place(world, 501, "armllt", 1, 600, 100) -- 400 from the blob: in its fight
-			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(1, 1) }
-			world.turrets[2] = { id = 501, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(3, 1) }
+			world.turrets[1] = {
+				id = 500,
+				x = world.units[500].x,
+				z = world.units[500].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = cell(1, 1),
+			}
+			world.turrets[2] = {
+				id = 501,
+				x = world.units[501].x,
+				z = world.units[501].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = cell(3, 1),
+			}
 			assert.same({ 200, 250, "turret" }, { militarytm:RetreatPoint(SQUAD) })
 		end)
 
 		it("goes to the closest of a turret, an anchor under our turrets and a squad near, all safe", function()
 			SgoTeam.place(world, 500, "armllt", 1, 150, 300) -- 776 from the squad
-			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(1, 2) }
+			world.turrets[1] = {
+				id = 500,
+				x = world.units[500].x,
+				z = world.units[500].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = cell(1, 2),
+			}
 			local OTHER =
 				{ mtype = "bot", state = "active", MEMBERS = { list[1] }, force = 54, centreX = 200, centreZ = 400 }
 			militarytm.SQUADS[#militarytm.SQUADS + 1] = OTHER
@@ -890,7 +926,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("takes the first safe point of its road if closer than a turret: the rally point only if none", function()
 			SgoTeam.place(world, 500, "armllt", 1, 150, 350) -- 790 from the squad, nearer than the rally point
-			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = cell(1, 3) }
+			world.turrets[1] = {
+				id = 500,
+				x = world.units[500].x,
+				z = world.units[500].z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = cell(1, 3),
+			}
 			assert.same({ 150, 350, "turret" }, { militarytm:RetreatPoint(SQUAD) })
 			world.paths["100 100"] = { 500, 100, 150, 100 } -- a point every ROUTE_STEP: 500 is in the fight, 150 not
 			assert.same({ 150, 100, "road" }, { militarytm:RetreatPoint(SQUAD) }) -- 750 from the squad
