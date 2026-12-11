@@ -28,6 +28,8 @@ shard_include("labs_tm")
 shard_include("military_tm")
 shard_include("debug_gm")
 
+Profile.Install() --nothing with the profile off
+
 return {
 	GridGM,
 	ArmyGM,
