@@ -2,6 +2,7 @@ shard_include("faction_lists")
 
 shard_include("openings")
 shard_include("debug_gm")
+shard_include("schedule")
 
 --who builds and where each builder goes: the builders of the team, the job of each, the constructions they help. A free
 --builder does the first job of the opening that it can do (TacticTM:OpeningJobs), else the first intent to build of
@@ -23,7 +24,7 @@ local HELP_RECHECK = 300 --@tune 150 600 frames a builder that helps goes on bef
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
-local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a turn
+local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
@@ -1305,16 +1306,17 @@ end
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	local retries = 0
+	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	for _, builder in ipairs(self.LIST) do
 		--one not ready waits for its OwnerBuilt, that the framework gives to a unit given or there before the AI too
 		if builder.ready and builder.waiting then
-			if retries < RETRIES then
+			if retries < allowed then
 				retries = retries + 1
 				self:assign(builder)
 			end
 		elseif builder.ready then
 			local recheck = builder.opening and OPENING_RECHECK or HELP_RECHECK
-			if builder.helping and frame - builder.checkFrame > recheck and retries < RETRIES then
+			if builder.helping and frame - builder.checkFrame > recheck and retries < allowed then
 				retries = retries + 1
 				self:recheck(builder, frame)
 			end

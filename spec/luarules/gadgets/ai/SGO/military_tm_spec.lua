@@ -1975,7 +1975,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.ages[cell(3, 2)] = 5000
 			world.ages[cell(4, 3)] = 4000
 			turn()
-			turn()
+			assert.is_nil(second.targetCell) -- one pick a step
+			turn(world.env.Schedule.STEP - 1)
+			assert.is_nil(second.targetCell)
+			turn(1)
 			assert.equal(cell(3, 2), first.targetCell)
 			assert.equal(cell(4, 3), second.targetCell)
 		end)
@@ -1988,12 +1991,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(cell(3, 2), scout.targetCell)
 			world.units[scout.id].x, world.units[scout.id].z = 640, 384
 			world.ages[cell(3, 2)] = 0
-			turn()
+			turn(world.env.Schedule.STEP)
 			assert.equal(cell(4, 3), scout.targetCell)
 			assert.equal(1, militarytm.counts.scouted)
 			turn(scout.timeout - world.frame)
 			assert.equal(2, #world.orders)
-			turn(1)
+			turn(world.env.Schedule.STEP) -- over, and the pick of the next step
 			assert.equal(3, #world.orders)
 		end)
 
@@ -2056,7 +2059,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 					return { cell(3, 2) }
 				end
 				militarytm.scoutLook = -math.huge
-				turn()
+				turn(world.env.Schedule.STEP)
 				assert.equal(cell(3, 2), second.targetCell)
 				second:OwnerDead()
 				local third = unit("armflea", 100, 100)
@@ -2067,7 +2070,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				world.statics[950] = { id = 950, UNIT = world.DEFS[world.ids.armmex], POS = { x = 896, z = 640 } }
 				world.statics[950].INDEX = cell(4, 3)
 				militarytm.scoutLook = -math.huge
-				turn()
+				turn(world.env.Schedule.STEP)
 				assert.equal(cell(4, 3), third.targetCell)
 			end
 		)
@@ -2162,7 +2165,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ 1, 900 }, { #attacks, attacks[1].params[1][1] })
 			world.units[900] = nil
 			world.ages[cell(3, 2)] = 5000
-			turn()
+			turn(world.env.Schedule.STEP)
 			assert.is_false(scout.aggress)
 			assert.equal(1, militarytm.AGGRESS_ENDS.killed)
 			assert.equal(cell(3, 2), scout.targetCell)

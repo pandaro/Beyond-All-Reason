@@ -97,7 +97,7 @@ describe("SGO EcoAM", function()
 
 	local function turns(count)
 		for _ = 1, count do
-			ecoam:Update()
+			world:turn(ecoam)
 		end
 	end
 
@@ -207,6 +207,15 @@ describe("SGO EcoAM", function()
 	it("is an ally module named ecoam", function()
 		load()
 		assert.same({ "EcoAM", "ecoam", "ally" }, { ecoam:Name(), ecoam:internalName(), ecoam:Scope() })
+	end)
+
+	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
+		load()
+		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
+		local stepsAt = SgoAlly.stepsAt
+		assert.same({ 1, 1, 1 }, stepsAt(world, ecoam, { 0, 57, 114 })) -- the 8v8 before the calendar: as then
+		assert.same({ 0, 0, 0, 1, 0, 0, 0, 1 }, stepsAt(world, ecoam, { 129, 144, 159, 174, 189, 204, 219, 234 }))
+		assert.same({ 2, 3, 3 }, stepsAt(world, ecoam, { 384, 534, 684 })) -- every 150 frames
 	end)
 
 	it("knows nothing of a team that is not of SGO, or before its first turn", function()

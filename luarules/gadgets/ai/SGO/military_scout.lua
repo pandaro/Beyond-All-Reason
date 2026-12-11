@@ -163,6 +163,7 @@ function MilitaryTM:initScouts()
 		return self.ai.threatam:ThreatFor(self.safeUnit, i) <= SAFE_THREAT
 	end
 	self.nextKnow = 0 ---@type integer the frame of the next line know
+	self.scoutStepFrame = nil ---@type integer? the frame the picks reached (Schedule.Steps)
 end
 
 function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for the estimate
@@ -209,10 +210,12 @@ end
 
 -- the turn
 
---an attack goes on or ends; a trip over (arrived, or its order dropped) picks again, one pick a turn (it looks at
---every cell; a scout that found none waits SCOUT_LOOK_FRAMES); every SCOUT_LOOK_FRAMES an armed scout looks for prey
+--an attack goes on or ends; a trip over (arrived, or its order dropped) picks again, one pick a step of
+--Schedule.STEP frames (it looks at every cell; a scout that found none waits SCOUT_LOOK_FRAMES); every
+--SCOUT_LOOK_FRAMES an armed scout looks for prey
 function MilitaryTM:turnScouts(frame)
-	local picked = false
+	local picks = Schedule.Steps(self, "scoutStepFrame", frame) --the picks owed since the last turn
+	local picked = 0
 	local SCOUTS = self.SCOUTS
 	local look = frame - self.scoutPreyLook >= SCOUT_LOOK_FRAMES
 	if look then
@@ -251,8 +254,8 @@ function MilitaryTM:turnScouts(frame)
 			if look and scout.armed and not scout.aggress then
 				self:preyFor(scout, x, z, frame)
 			end
-			if not scout.aggress and not scout.targetCell and not picked and frame >= scout.pickWait then
-				picked = true
+			if not scout.aggress and not scout.targetCell and picked < picks and frame >= scout.pickWait then
+				picked = picked + 1
 				if not MISSION.Choose(self, scout, x, z) then --none for it now: the others pick first
 					scout.pickWait = frame + SCOUT_LOOK_FRAMES
 				end

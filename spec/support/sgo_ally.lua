@@ -376,6 +376,12 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	}
 	world.grid:Init()
 
+	-- a turn of a module that does its work in steps (Schedule.Steps): the frames of one step go by, then its Update
+	function world:turn(module)
+		self.frame = self.frame + env.Schedule.STEP
+		module:Update()
+	end
+
 	-- a unit in the middle of the cell i, or moved there
 	function world:place(unitID, name, team, i, y)
 		local POS = self.grid.CELLS[i].POS
@@ -459,6 +465,23 @@ function SgoAlly.register(world, TEAMS)
 end
 
 -- the G, A and S of a table, in a row
+-- the steps that every Update of a module that works in steps (Schedule.Steps) does, its turns at FRAMES: its step
+-- only counted
+function SgoAlly.stepsAt(world, module, FRAMES)
+	local count, step = 0, module.step
+	module.step = function()
+		count = count + 1
+	end
+	local STEPS = {}
+	for n, frame in ipairs(FRAMES) do
+		world.frame, count = frame, 0
+		module:Update()
+		STEPS[n] = count
+	end
+	module.step = step
+	return STEPS
+end
+
 function SgoAlly.gas(LAYERS)
 	return { LAYERS.G, LAYERS.A, LAYERS.S }
 end

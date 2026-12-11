@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("schedule")
 
 --what we control: the territory of every cell, by the armed turrets; the places that count, the groups of metal spots,
 --the geos and the chokes of the land, and who holds them; the front, by the paths from the bases
@@ -9,8 +10,8 @@ ControlAM = class(Module)
 local MTYPES = { "veh", "bot", "amp", "hov", "shp", "sub" } ---@type string[]
 local BUILDER = "amp" --the mtype of the builder that is threatened at a point, on land or in the water
 local BASE_REACH = 6 --@tune 3 12 cells: a base is on a network no farther than this, the size of a base
-local LINKS_SIZE = 2400 --@tune 1200 4800 cells linked in a turn
-local ROUND = 20 --@tune 10 40 turns, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
+local LINKS_SIZE = 2400 --@tune 1200 4800 cells linked in a step (a step every Schedule.STEP frames)
+local ROUND = 20 --@tune 10 40 steps, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
 local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATES = { "neutral", "ours", "enemy", "contested" } ---@type string[] of the territory, by the code: 1 + ours + 2 * enemy
@@ -54,13 +55,20 @@ function ControlAM:Init()
 	self:points()
 	self:bases()
 	self.TEAM_PLACES = {} ---@type table<integer, table> team of SGO -> what it told of its places (teamPlaces)
-	self.turn = 0 ---@type integer the place in the round of the last turn
+	self.turn = 0 ---@type integer the place in the round of the last step
+	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	--another number when a point changes its territory, our spots or a position, for PlacementTM
 	self.pointsVersion = 0 ---@type integer
 	self:EchoDebug("ControlAM STOP")
 end
 
-function ControlAM:Update() --the links of the grounds, that never change, and then the state of the points
+function ControlAM:Update() --the steps owed since the last turn
+	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
+		self:step()
+	end
+end
+
+function ControlAM:step() --the links of the grounds, that never change, and then the state of the points
 	if not self.ready then
 		self:nextLinks()
 		return
@@ -298,7 +306,7 @@ function ControlAM:newGround(mtype)
 	return GROUND
 end
 
---LINKS_SIZE cells of the ground of a mtype a turn, in the order of MTYPES; a ground with all its cells linked is ready,
+--LINKS_SIZE cells of the ground of a mtype a step, in the order of MTYPES; a ground with all its cells linked is ready,
 --and the points have its scores
 function ControlAM:nextLinks()
 	local GROUND = self.GROUNDS[MTYPES[self.job]]
@@ -492,7 +500,7 @@ function ControlAM:lookCells(POINT) --the territory, contested if some cells are
 	POINT.territory = enemy and (ours and "contested" or "enemy") or ours and "ours" or "neutral"
 end
 
--- the bases: the paths from them are made again only when they move, a ground and a side a turn
+-- the bases: the paths from them are made again only when they move, a ground and a side a step
 
 function ControlAM:bases()
 	self.BASES = { OURS = {}, ENEMY = {} } ---@type table<string, integer[]>

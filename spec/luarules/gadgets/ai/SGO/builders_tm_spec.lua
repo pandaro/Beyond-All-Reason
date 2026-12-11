@@ -423,7 +423,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			needsAt(HELP_RECHECK)
 			builderstm:Update()
 			assert.are.same({ CMD.GUARD, LAB }, { orderOf(20) })
-			needsAt(HELP_RECHECK + 1)
+			needsAt(HELP_RECHECK + 1) -- due, but the retries of this step are spent
+			builderstm:Update()
+			assert.are.same({ CMD.GUARD, LAB }, { orderOf(20) })
+			needsAt(HELP_RECHECK + world.env.Schedule.STEP) -- the retries of the next step
 			builderstm:Update()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
 			assert.is_false(builder.helping)

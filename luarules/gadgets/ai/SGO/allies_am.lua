@@ -1,17 +1,19 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("players")
+shard_include("schedule")
 
 --the units of the ally team, of AIs and humans: the one register of them in SGO, and where they are.
 --
 --The register has a card for every unit of every team of the alliance: its ID, team, type (the UNIT of ArmyGM),
 --whether it is finished, whether it came from another team, and for a building its place, cell and footprint, read
 --from the engine once, when the unit comes. A mobile unit has no place in its card: who wants it asks the engine.
---A card comes with the events (UnitCreated, UnitBuilt, UnitGiven, UnitDead), and the count of a team, one a turn, makes
---the register right without them: a unit counted that has no card gets one, a card whose unit no count of the round
---found goes at the end of the round. An ally module hears the events of every unit of the game, of the humans and of
---the other AIs too (the loader delivers them to every ally object: DeliverToShared of loader/delivery.lua), from the
---first event or frame on; the count is there for what happens before, and for a unit whose ID came back without them.
+--A card comes with the events (UnitCreated, UnitBuilt, UnitGiven, UnitDead), and the count of a team, one a step (a
+--step every Schedule.STEP frames), makes the register right without them: a unit counted that has no card gets one, a
+--card whose unit no count of the round found goes at the end of the round. An ally module hears the events of every
+--unit of the game, of the humans and of the other AIs too (the loader delivers them to every ally object:
+--DeliverToShared of loader/delivery.lua), from the first event or frame on; the count is there for what happens before,
+--and for a unit whose ID came back without them.
 --A dead unit leaves its lists at once, and its card can still be read (Unit) until the next turn of the module: the
 --modules of a team hear of the death after this one.
 --
@@ -64,6 +66,7 @@ function AlliesAM:Init()
 	local grid = self.ai.gridgm
 	self.TEAMS = Spring.GetTeamList(self.ai.allyId) or {} ---@type integer[]
 	self.turn = 1 --the place in TEAMS of the next team to count
+	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.OWN = {} ---@type table<integer, table> team -> sparse layer
 	self.AIR = {} ---@type table<integer, boolean> team -> it has a lab that makes planes, or armed planes, at its last count
 	for _, teamId in ipairs(self.TEAMS) do
@@ -77,8 +80,14 @@ function AlliesAM:Init()
 	self:EchoDebug("AlliesAM STOP")
 end
 
-function AlliesAM:Update() --one team a turn, ALLY is ready when all of them are counted
+function AlliesAM:Update() --the dead of the last turn forgotten, then the steps owed since it
 	self:forgetDead()
+	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
+		self:step()
+	end
+end
+
+function AlliesAM:step() --one team a step, ALLY is ready when all of them are counted
 	local teamId = self.TEAMS[self.turn]
 	if not teamId then
 		return

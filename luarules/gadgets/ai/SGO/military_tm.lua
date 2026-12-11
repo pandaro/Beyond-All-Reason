@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("schedule")
 shard_include("squads_tm")
 
 --what the units that fight do, simply and cheaply: no micro, no paths of its own, one order for a whole squad.

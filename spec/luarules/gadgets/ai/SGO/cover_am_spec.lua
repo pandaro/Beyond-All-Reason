@@ -16,8 +16,8 @@ describe("SGO CoverAM", function()
 	end)
 
 	local function round() -- a turn for each of teams 1 and 2
-		alliesam:Update()
-		alliesam:Update()
+		world:turn(alliesam)
+		world:turn(alliesam)
 	end
 
 	local function cover(i)

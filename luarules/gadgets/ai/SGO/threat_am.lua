@@ -1,13 +1,14 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("schedule")
 
 ThreatAM = class(Module) --where the enemies shoot, in metal, by the layer they hit
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 --elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
 local UNKNOWN_RANGE = 600 --@tune 300 1200
---THREAT_MOBILE is made again a layer a turn: with 1000 mobile enemies all over a 12288 x 12288 map, all of them in one turn
---take 4.5 ms. S is the first, in the turn of the grouping, because it is the cheapest
+--THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
+--12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
 --where a dot of the radar is -> the layers it may hit: on the ground G, on the water W, under it S and W, in the air A
 local UNKNOWN_HITS = { G = { "G" }, W = { "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
@@ -35,7 +36,13 @@ function ThreatAM:Init()
 	self:EchoDebug("ThreatAM STOP")
 end
 
-function ThreatAM:Update()
+function ThreatAM:Update() --the steps owed since the last turn
+	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
+		self:step()
+	end
+end
+
+function ThreatAM:step()
 	self.turn = self.turn % #TURNS + 1
 	if self.turn == 1 then
 		self:groupMobiles()
@@ -73,7 +80,8 @@ end
 
 function ThreatAM:mobile()
 	self.THREAT_MOBILE = Toolbox.NewThreat(self.ai.gridgm)
-	self.turn = 0 ---@type integer the place in TURNS of the last turn
+	self.turn = 0 ---@type integer the place in TURNS of the last step
+	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.TOUCHED = {} ---@type table<string, integer[]> layer -> the cells of THREAT_MOBILE that are not 0
 	self.GROUPS = {} ---@type table<string, table[]> layer -> the groups: range in cells, CELLS and the METAL in each
 	self.GROUP_OF = {} ---@type table<string, table<integer, table>> layer -> range in cells -> GROUP

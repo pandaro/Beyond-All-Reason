@@ -14,8 +14,8 @@ describe("SGO AlliesAM", function()
 	end)
 
 	local function round() -- a turn for each of teams 1 and 2
-		alliesam:Update()
-		alliesam:Update()
+		world:turn(alliesam)
+		world:turn(alliesam)
 	end
 
 	local function own(teamId, i)
@@ -28,6 +28,14 @@ describe("SGO AlliesAM", function()
 
 	it("is an ally module named alliesam", function()
 		assert.same({ "AlliesAM", "alliesam", "ally" }, { alliesam:Name(), alliesam:internalName(), alliesam:Scope() })
+	end)
+
+	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
+		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
+		local stepsAt = SgoAlly.stepsAt
+		assert.same({ 1, 1, 1 }, stepsAt(world, alliesam, { 0, 57, 114 })) -- the 8v8 before the calendar: as then
+		assert.same({ 0, 0, 0, 1, 0, 0, 0, 1 }, stepsAt(world, alliesam, { 129, 144, 159, 174, 189, 204, 219, 234 }))
+		assert.same({ 2, 3, 3 }, stepsAt(world, alliesam, { 384, 534, 684 })) -- every 150 frames
 	end)
 
 	it("counts armed and unarmed, mobile and immobile apart, by layer", function()
@@ -97,16 +105,16 @@ describe("SGO AlliesAM", function()
 	it("counts one team a turn, and ALLY changes when all of them are counted", function()
 		world:place(10, "tank", 1, LAND)
 		world:place(11, "tank", 2, LAND)
-		alliesam:Update()
+		world:turn(alliesam)
 		assert.same({ 100, 0, 0 }, gas(own(1, LAND).ARMED))
 		assert.is_nil(own(2, LAND))
 		assert.is_nil(ally(LAND))
 
-		alliesam:Update()
+		world:turn(alliesam)
 		assert.same({ 200, 0, 0 }, gas(ally(LAND).ARMED))
 
 		world:place(11, "tank", 2, 5)
-		alliesam:Update()
+		world:turn(alliesam)
 		assert.same({ 200, 0, 0 }, gas(ally(LAND).ARMED))
 	end)
 
@@ -156,10 +164,10 @@ describe("SGO AlliesAM", function()
 		it("tells CoverAM a turret of any team of the alliance once, when the round ends", function()
 			world:place(10, "turret", 1, LAND)
 			world:place(11, "flak", 2, 5)
-			alliesam:Update()
+			world:turn(alliesam)
 			assert.same({}, world.calls)
 
-			alliesam:Update()
+			world:turn(alliesam)
 			assert.same({ { "AddTurret", "flak", 5 }, { "AddTurret", "turret", LAND } }, world.calls)
 			assert.same({}, roundCalls())
 			assert.same({}, roundCalls())
@@ -258,7 +266,7 @@ describe("SGO AlliesAM", function()
 				ids(alliesam:At(LAND)),
 				ids(alliesam.TURRET_LIST),
 			})
-			alliesam:Update() -- the modules of the team heard of it: the card is gone
+			world:turn(alliesam) -- the modules of the team heard of it: the card is gone
 			assert.is_nil(alliesam:Unit(10))
 		end)
 
@@ -320,9 +328,9 @@ describe("SGO AlliesAM", function()
 		it("a unit of a team without events: its card at the count of its team", function()
 			world:place(10, "turret", 2, LAND)
 			world:place(11, "tank", 2, LAND).nanoframe = true
-			alliesam:Update() -- team 1
+			world:turn(alliesam) -- team 1
 			assert.is_nil(alliesam:Unit(10))
-			alliesam:Update() -- team 2
+			world:turn(alliesam) -- team 2
 			assert.same({ true, false }, { alliesam:Unit(10).finished, alliesam:Unit(11).finished })
 			world.units[11].nanoframe = nil
 			round()
@@ -334,9 +342,9 @@ describe("SGO AlliesAM", function()
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 2)
 			round()
 			world.units[10] = nil
-			alliesam:Update()
+			world:turn(alliesam)
 			assert.is_false(alliesam:Unit(10).dead)
-			alliesam:Update()
+			world:turn(alliesam)
 			assert.is_true(alliesam:Unit(10).dead)
 			assert.same({}, ids(alliesam:List(2, "BUILDING")))
 		end)
@@ -346,7 +354,7 @@ describe("SGO AlliesAM", function()
 			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
 			local OLD = alliesam:Unit(10)
 			world:place(10, "mex", 1, 5)
-			alliesam:Update()
+			world:turn(alliesam)
 			local CARD = alliesam:Unit(10)
 			assert.same({ true, "mex", 5 }, { OLD.dead, CARD.UNIT.name, CARD.INDEX })
 			assert.same({ { 10 }, {} }, { ids(alliesam:List(1, "mex")), ids(alliesam:List(1, "ARMED")) })

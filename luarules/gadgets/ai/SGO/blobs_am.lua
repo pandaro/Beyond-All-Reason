@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("schedule")
 
 BlobsAM = class(Module) --the enemies in lumps: the mobile ones by layer, and all that is immobile in one kind
 
@@ -8,8 +9,8 @@ local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATIC = "STATIC" --the kind of the immobile ones: the others are the layers
 --the ground, where the squads fight, is made again at every turn (SGO 3, task 6: made once a round, its blobs were up
 --to 11 s old in a game of 8 SGO, and the estimate of a fight fell when they were made again, in 55 engagements out of
---61 that fell); the other layers a kind a turn, and then turns without them: slower than THREAT_MOBILE, that has a round
---of 4 turns
+--61 that fell); the other layers a kind a step, a step every Schedule.STEP frames, and then steps without them: slower
+--than THREAT_MOBILE, that has a round of 4 steps
 local GROUND = "G"
 local OTHER_LAYERS = { "A", "S" } ---@type string[]
 local ROUND = 6 --@tune 3 12
@@ -34,20 +35,31 @@ function BlobsAM:Init()
 	self:EchoDebug("BlobsAM START")
 	self:kinds()
 	self:resetBlobs()
-	self.turn = 0 ---@type integer the place in the round of the last turn
+	self.turn = 0 ---@type integer the place in the round of the last step
+	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.staticVersion = 0 ---@type integer the one of EnemyAM that the immobile blobs were made from
 	self.ENEMY_BASE = nil ---@type table? x, z and metal: the centre of all the immobile blobs. CAUTION: to judge in game, it can mislead
 	self.BASE = {} --the table of ENEMY_BASE
 	self:EchoDebug("BlobsAM STOP")
 end
 
-function BlobsAM:Update()
+function BlobsAM:Update() --what changes at every turn, then the steps owed since the last one
+	self:look()
+	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
+		self:step()
+	end
+end
+
+function BlobsAM:look() --the immobile ones when they changed, and the ground
 	local version = self.ai.enemyam.staticVersion
 	if version ~= self.staticVersion then --only when they changed
 		self.staticVersion = version
 		self:makeStatics()
 	end
 	self:makeMobiles(GROUND)
+end
+
+function BlobsAM:step() --a kind of the other layers, or the drawings, or nothing
 	self.turn = self.turn % ROUND + 1
 	local layer = OTHER_LAYERS[self.turn]
 	if layer then

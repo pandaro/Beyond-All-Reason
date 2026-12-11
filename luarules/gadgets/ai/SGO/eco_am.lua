@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("eco_lists")
+shard_include("schedule")
 
 EcoAM = class(Module) --where the economy goes: the regions to build on, the nuclei of every team and the zones of metal
 
@@ -10,8 +11,8 @@ local ONE = { T1 = true, T2 = true } ---@type table<string, boolean?> with the l
 --TODO on land only: the nuclei under water (MapGM.BUILDABLE_SUB) come later
 local ROOM = 0.75 --@tune 0.375 1
 local REACH = 6 --@tune 3 12 cells from the anchor to the nanos of an advanced nucleus: 1536 elmos, the size of a base
---turns of a round: about 5 seconds when SGO is alone, 10 with another AI of the scheduler. What it looks at is slower: an
---extractor takes as long to be built, and a nucleus is chosen once
+--steps of a round, a step every Schedule.STEP frames: 38 seconds. What it looks at is slower: an extractor takes as
+--long to be built, and a nucleus is chosen once
 local ROUND = 20 --@tune 10 40
 local SPOT_REACH = 100 --@tune 50 200 elmos from a spot to the extractor that takes it, about the extractor radius of the maps
 local BUILDER = "armck" --who is threatened in a zone of metal: a land builder
@@ -49,11 +50,18 @@ function EcoAM:Init()
 	self:resetTeams()
 	self:front()
 	self:zones()
-	self.turn = 0 ---@type integer the place in the round of the last turn
+	self.turn = 0 ---@type integer the place in the round of the last step
+	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self:EchoDebug("EcoAM STOP")
 end
 
-function EcoAM:Update() --the teams, the zones, and then a nucleus a turn
+function EcoAM:Update() --the steps owed since the last turn
+	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
+		self:step()
+	end
+end
+
+function EcoAM:step() --the teams, the zones, and then a nucleus a step
 	self.turn = self.turn % ROUND + 1
 	if self.turn == 1 then
 		self:lookTeams()
@@ -499,7 +507,7 @@ function EcoAM:isReached(TEAM, VARIANT, CELL) --by the builders of the team, fro
 	return true
 end
 
--- the choice of the nuclei: one for a team a turn, so that the teams that are close take the room in turns
+-- the choice of the nuclei: one for a team a step, so that the teams that are close take the room in turns
 
 function EcoAM:searchNext()
 	for _ = 1, #self.TEAM_LIST do
@@ -603,7 +611,7 @@ function EcoAM:takePlace(TEAM) --the place in BEST becomes a nucleus
 	self:EchoDebug("nucleus", TEAM.id, NUCLEUS.kind, CELL.X, CELL.Z, "front", NUCLEUS.front, "base", NUCLEUS.base)
 end
 
--- the front: made only for a turn that has a place to compare, once a round
+-- the front: made only for a step that has a place to compare, once a round
 
 function EcoAM:front()
 	self.FRONT = self.ai.gridgm:NewDense(self.ai.gridgm.gridSideMax) --in cells, the side of the map without a front

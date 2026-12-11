@@ -166,14 +166,14 @@ describe("SGO ControlAM", function()
 			if control.ready then
 				return
 			end
-			control:Update()
+			control:step()
 		end
 		error("never ready")
 	end
 
 	local function round()
 		for _ = 1, ROUND do
-			control:Update()
+			control:step()
 		end
 	end
 
@@ -181,6 +181,14 @@ describe("SGO ControlAM", function()
 		open(4, 3)
 		load()
 		assert.same({ "ControlAM", "controlam", "ally" }, { control:Name(), control:internalName(), control:Scope() })
+	end)
+
+	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
+		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
+		local stepsAt = SgoAlly.stepsAt
+		assert.same({ 1, 1, 1 }, stepsAt(world, control, { 0, 57, 114 })) -- the 8v8 before the calendar: as then
+		assert.same({ 0, 0, 0, 1, 0, 0, 0, 1 }, stepsAt(world, control, { 129, 144, 159, 174, 189, 204, 219, 234 }))
+		assert.same({ 2, 3, 3 }, stepsAt(world, control, { 384, 534, 684 })) -- every 150 frames
 	end)
 
 	it("tells where a place is for a team of SGO: its base, a zone of its, near a builder, or nowhere", function()
@@ -226,16 +234,16 @@ describe("SGO ControlAM", function()
 			count = count + 1
 			return method(...)
 		end
-		control:Update()
+		control:step()
 		assert.same({ 2400, false }, { count, control.GROUNDS.veh.ready })
 		assert.is_nil(POINT.ENTRY.veh)
-		control:Update()
+		control:step()
 		assert.same({ 3000, true, false }, { count, control.GROUNDS.veh.ready, control.GROUNDS.bot.ready })
 		assert.same({ cell(30, 25), { position = 0 } }, { POINT.ENTRY.veh, POINT.SCORES.veh })
 		assert.is_nil(POINT.ENTRY.bot)
 		local turns = 2
 		while not control.ready do
-			control:Update()
+			control:step()
 			turns = turns + 1
 		end
 		assert.same({ 12, 3000 * 6 }, { turns, count })
@@ -412,14 +420,14 @@ describe("SGO ControlAM", function()
 			round()
 			assert.same({}, made)
 			world.ally.ecoam.TEAM_LIST[1].ANCHOR = cell(2, 2)
-			control:Update()
+			control:step()
 			assert.same({}, made)
-			control:Update()
+			control:step()
 			assert.same({ "veh OURS" }, made)
-			control:Update()
+			control:step()
 			assert.same({ "veh OURS", "bot OURS" }, made)
 			for _ = 5, ROUND do
-				control:Update()
+				control:step()
 			end
 			local all = {}
 			for n, mtype in ipairs(MTYPES) do
@@ -596,8 +604,8 @@ describe("SGO ControlAM", function()
 
 		local function ours(unitID, name, i) -- a turret of the alliance, seen by AlliesAM
 			here:place(unitID, name, 1, i)
-			alliesam:Update()
-			alliesam:Update()
+			here:turn(alliesam)
+			here:turn(alliesam)
 		end
 
 		local function theirs(unitID, name, i) -- a building of the enemy, in los
@@ -610,8 +618,8 @@ describe("SGO ControlAM", function()
 				enemyam:UnitDead(here:engineUnit(unitID))
 			end
 			here.units[unitID] = nil
-			alliesam:Update()
-			alliesam:Update()
+			here:turn(alliesam)
+			here:turn(alliesam)
 		end
 
 		local function states(i) -- the state in G, A, S and W
