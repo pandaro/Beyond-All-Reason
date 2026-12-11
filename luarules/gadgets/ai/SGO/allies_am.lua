@@ -320,6 +320,7 @@ function AlliesAM:remove(CARD)
 		return
 	end
 	CARD.dead = true
+	self:Unpromise(CARD.id) --of a builder whose team did not end it
 	self:unlinkTeam(CARD)
 	unlink(self.ALL, CARD, "allSlot")
 	unlink(self.TURRET_LIST, CARD, "turretSlot")

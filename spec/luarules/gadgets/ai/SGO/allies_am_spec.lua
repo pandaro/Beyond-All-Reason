@@ -383,6 +383,21 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:PromiseOn(POS.x + 200, POS.z, 0, 0, 1))
 		end)
 
+		it("ends the promise of a builder that dies or changes team, if its team does not", function()
+			local POS = world.grid.CELLS[LAND].POS
+			world:place(50, "con", 2, LAND)
+			alliesam:UnitCreated(world:engineUnit(50), world.ids.con, 2)
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16)
+			alliesam:UnitDead(world:engineUnit(50))
+			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1))
+			world:place(51, "con", 2, LAND)
+			alliesam:UnitCreated(world:engineUnit(51), world.ids.con, 2)
+			alliesam:Promise(2, 51, POS.x, POS.z, 16, 16)
+			world.units[51].team = 1
+			alliesam:UnitGiven(world:engineUnit(51), world.ids.con, 1)
+			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1))
+		end)
+
 		it("gives PathGM its list of the labs at Init: PathGM reads it as it is", function()
 			local LIST = world.allyLabs[SgoAlly.ALLY]
 			assert.equal(alliesam.LAB_LIST, LIST)
