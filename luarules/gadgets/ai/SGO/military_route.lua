@@ -260,5 +260,11 @@ function MilitaryTM:wait(SQUAD, frame)
 	SQUAD.waiting, SQUAD.waitX, SQUAD.waitZ, SQUAD.phase, SQUAD.avoiding = frame, x, z, "wait", false
 	self.counts.waited = self.counts.waited + 1
 	SQUAD.TRIP.waited = SQUAD.TRIP.waited + 1
-	self:Order(SQUAD, CMD.MOVE, x, z, self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z))
+	self:Order(
+		SQUAD,
+		CMD.MOVE,
+		x,
+		z,
+		self.ai.pathgm:RoadLength(SQUAD.mtype, self.ai.allyId, SQUAD.centreX, SQUAD.centreZ, x, z)
+	)
 end

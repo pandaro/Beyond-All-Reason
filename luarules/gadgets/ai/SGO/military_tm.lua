@@ -137,6 +137,8 @@ function MilitaryTM:Init()
 	self.TIED_NEEDS = {} ---@type number[] the force that they need (military_attack.lua)
 	---@type number[], table[] what a squad that joins lacks, and the squad to join (false if none)
 	self.TIED_LACKS, self.TIED_LEADS = {}, {}
+	---@type integer[], number[], number[] the closest of the tied in a straight line: their place in TIED, x, z
+	self.CHOICE, self.CHOICE_X, self.CHOICE_Z = {}, {}, {}
 	---@type table[], number[] the blobs of BestRatio, and the ratio of their need at the target alone
 	self.ORDER_BLOBS, self.ORDER_LOW = {}, {}
 	self.LEAD, self.joinWhole = false, false ---@type table|false, boolean the join of the last chooseAttack
@@ -734,7 +736,7 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 		GOAL[key] = value
 	end
 	if GOAL.road <= 0 then
-		GOAL.road = self:roadLength(SQUAD.mtype, x, z, GOAL.x, GOAL.z)
+		GOAL.road = self.ai.pathgm:RoadLength(SQUAD.mtype, self.ai.allyId, x, z, GOAL.x, GOAL.z)
 	end
 	if wasForming then
 		self.FORMING[SQUAD.mtype] = nil
@@ -1060,22 +1062,6 @@ function MilitaryTM:layerAt(SQUAD, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	local depth = i and self.ai.mapgm.TERRAIN.DEPTH:Get(i) or 0
 	return Toolbox.ThreatLayerAt(SQUAD.UNIT, depth)
-end
-
-function MilitaryTM:roadLength(mtype, x, z, toX, toZ) --elmos along the path of PathGM, huge if there is none
-	local PATH = self.PATH
-	local count = self.ai.pathgm:Path(mtype, self.ai.allyId, x, z, toX, toZ, PATH)
-	if count == 0 then
-		return math.huge
-	end
-	local length, lastX, lastZ = 0, x, z ---@type number, number, number
-	for n = 1, count do
-		local pointX = PATH[2 * n - 1] --[[@as number]]
-		local pointZ = PATH[2 * n] --[[@as number]]
-		length = length + mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
-		lastX, lastZ = pointX, pointZ
-	end
-	return length
 end
 
 -- debug drawing: the squads, what they do and where, and the scouts

@@ -8,6 +8,9 @@ local MARGIN = 3 --@tune 2 6 squares a waypoint keeps from the ends of a stretch
 local PASSES = 4 --@tune 2 8 times the points on the portals are pulled, one way and the other
 local TURN = 32 --@tune 16 64 elmos a path of turns only may stay away from the waypoints it leaves out
 local EMPTY = {} --the labs of an alliance that gave none
+--the paths with no costs are kept (Path): the parts kept are as many as this many times the most nodes of a search; then
+--they are forgotten all together. A cost, not a choice
+local MEMO_GRAPHS = 4
 
 function PathGM:Name()
 	return "PathGM"
@@ -51,6 +54,14 @@ function PathGM:Init()
 	self.LABS = {} ---@type number[] the footprints of the labs: x1, z1, x2, z2 in a row
 	self.labs = 0 ---@type number
 	self.ALLY_LABS = {} ---@type table<integer, table[]> ally team -> the cards of its labs (AllyLabs)
+	--the paths with no costs: the parts and their steps are made by MapGM in Init and do not change, so a search
+	--between the same parts gives the same parts again
+	self.MEMO = {} ---@type table<table, table<number, integer>> class -> from * memoKey + to -> its place in MEMO_PARTS
+	self.MEMO_PARTS = {} ---@type integer[] the paths kept: how many parts, then the parts from the start
+	self.memoKey = nodes + 1 ---@type integer
+	self.memoSize = MEMO_GRAPHS * nodes ---@type number the places of MEMO_PARTS
+	self.memoUsed = 0 ---@type integer
+	self.ROAD = {} ---@type number[] the path of RoadLength
 end
 
 -- the searches
@@ -234,8 +245,8 @@ function PathGM:Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
 		count = self:straight(x1, z1, x2, z2, OUT)
 	else
 		local from, to = mapgm:PartAt(mtype, x1, z1), mapgm:PartAt(mtype, x2, z2)
-		if self:AStar(CLASS.NEAR, from, to, COSTS, CLASS.CELL) then --always, on a component
-			local length = self:chain(from, to)
+		local length = self:chainOf(CLASS, from, to, COSTS)
+		if length > 0 then --always, on a component
 			local portals = self:findPortals(CLASS, length)
 			self:pull(portals, x1, z1, x2, z2)
 			count = self:waypoints(length, x2, z2, OUT)
@@ -253,6 +264,87 @@ function PathGM:Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
 		OUT[k] = nil
 	end
 	return count
+end
+
+--the parts of the shortest path from the part from to the part to of CLASS in CHAIN, with COSTS: how many, 0 if there
+--is none. With no COSTS from the paths kept, else a search kept
+function PathGM:chainOf(CLASS, from, to, COSTS)
+	if COSTS then
+		return self:AStar(CLASS.NEAR, from, to, COSTS, CLASS.CELL) and self:chain(from, to) or 0
+	end
+	local MEMO = self.MEMO[CLASS] or {} ---@type table<number, integer>
+	self.MEMO[CLASS] = MEMO
+	local key = from * self.memoKey + to
+	local place = MEMO[key] ---@type integer?
+	if place then
+		return self:recall(place)
+	end
+	local length = self:AStar(CLASS.NEAR, from, to, nil, CLASS.CELL) and self:chain(from, to) or 0
+	self:keep(MEMO, key, length)
+	return length
+end
+
+function PathGM:recall(place) --the path kept at place of MEMO_PARTS in CHAIN; how many parts
+	local PARTS, CHAIN = self.MEMO_PARTS, self.CHAIN
+	local length = PARTS[place]
+	for k = 1, length do
+		CHAIN[k] = PARTS[place + k]
+	end
+	return length
+end
+
+function PathGM:keep(MEMO, key, length) --the first length parts of CHAIN, at key of MEMO; with no room, all are forgotten
+	if self.memoUsed + length + 1 > self.memoSize then
+		self:forget()
+		if length + 1 > self.memoSize then
+			return
+		end
+	end
+	local PARTS, CHAIN, place = self.MEMO_PARTS, self.CHAIN, self.memoUsed + 1
+	PARTS[place] = length
+	for k = 1, length do
+		PARTS[place + k] = CHAIN[k]
+	end
+	MEMO[key], self.memoUsed = place, place + length
+end
+
+function PathGM:forget() --the paths kept: the tables stay
+	for _, MEMO in pairs(self.MEMO) do
+		for key in pairs(MEMO) do
+			MEMO[key] = nil
+		end
+	end
+	self.memoUsed = 0
+end
+
+--elmos along the path of mtype for a unit of allyId from x, z to toX, toZ (Path, with COSTS); huge if there is none
+function PathGM:RoadLength(mtype, allyId, x, z, toX, toZ, COSTS)
+	local ROAD = self.ROAD
+	local count = self:Path(mtype, allyId, x, z, toX, toZ, ROAD, COSTS)
+	if count == 0 then
+		return math.huge
+	end
+	local length, lastX, lastZ = 0, x, z ---@type number, number, number
+	for n = 1, count do
+		local pointX = ROAD[2 * n - 1] --[[@as number]]
+		local pointZ = ROAD[2 * n] --[[@as number]]
+		length = length + math.sqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
+		lastX, lastZ = pointX, pointZ
+	end
+	return length
+end
+
+--of the count points XS[n], ZS[n], in the order given, the closest by road from x, z (RoadLength): its place and the
+--length of its road; the first of two as close. 0 and huge if none has a road
+function PathGM:ClosestByRoad(mtype, allyId, x, z, XS, ZS, count)
+	local best, least = 0, math.huge
+	for n = 1, count do
+		local length = self:RoadLength(mtype, allyId, x, z, XS[n], ZS[n])
+		if length < least then
+			best, least = n, length
+		end
+	end
+	return best, least
 end
 
 function PathGM:chain(from, to) --the nodes of the last path in CHAIN, from from to to; how many

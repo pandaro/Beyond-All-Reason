@@ -234,8 +234,9 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 			end
 		end
 	end
-	local chosen, chosenRoad, best = nil, math.huge, 0 ---@type table?, number, integer
-	for _ = 1, math.min(ROAD_CHOICES, tied) do --the closest in a straight line first, each once
+	local CHOICE, CHOICE_X, CHOICE_Z = self.CHOICE, self.CHOICE_X, self.CHOICE_Z
+	local choices = math.min(ROAD_CHOICES, tied)
+	for k = 1, choices do --the closest in a straight line first, each once
 		local closest = 1
 		for n = 2, tied do
 			if TIED[n] < TIED[closest] then
@@ -244,11 +245,11 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 		end
 		local BLOB = TIED_BLOBS[closest] --[[@as table]]
 		TIED[closest] = math.huge
-		local road = self:roadLength(mtype, x, z, BLOB.POS.x, BLOB.POS.z)
-		if road < chosenRoad then
-			chosen, chosenRoad, best = BLOB, road, closest
-		end
+		CHOICE[k], CHOICE_X[k], CHOICE_Z[k] = closest, BLOB.POS.x, BLOB.POS.z
 	end
+	local k, chosenRoad = self.ai.pathgm:ClosestByRoad(mtype, self.ai.allyId, x, z, CHOICE_X, CHOICE_Z, choices)
+	local best = k > 0 and CHOICE[k] or 0 ---@type integer
+	local chosen = TIED_BLOBS[best] ---@type table?
 	local chosenKind, chosenNeed, chosenLacks = TIED_KINDS[best], TIED_NEEDS[best], TIED_LACKS[best]
 	self.LEAD, self.joinWhole = TIED_LEADS[best] or false, atLimit and TIED_LEADS[best] ~= false
 	for n = 1, tied do

@@ -874,6 +874,14 @@ local function newAI(world)
 			OUT[#WAYPOINTS + 1], OUT[#WAYPOINTS + 2] = x2, z2
 			return #WAYPOINTS / 2 + 1
 		end,
+		-- the lengths of the roads of the paths above, as PathGM measures them
+		ROAD = {},
+		RoadLength = function(...)
+			return world.env.PathGM.RoadLength(...)
+		end,
+		ClosestByRoad = function(...)
+			return world.env.PathGM.ClosestByRoad(...)
+		end,
 		NearestFree = function(_, _, _, x, z)
 			return x, z
 		end,
@@ -976,6 +984,7 @@ function SgoTeam.new(spots)
 		env.VFS.Include(ROOT .. "shard_runtime/" .. name .. ".lua")
 	end
 	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
+	env.VFS.Include(ROOT .. "SGO/path_gm.lua") -- its road lengths, on the paths of the fake PathGM
 	world.grid = env.GridGM()
 	world.grid.map = {
 		MapDimensions = function()

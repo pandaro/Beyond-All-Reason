@@ -137,7 +137,7 @@ function MilitaryTM:joinAttack(SQUAD, LEAD)
 	SQUAD.state, SQUAD.MISSION, SQUAD.arrived, SQUAD.chase, SQUAD.joining = "active", LEAD.MISSION, false, false, LEAD
 	SQUAD.avoidFrame, SQUAD.avoiding, SQUAD.waiting = frame, false, false
 	self:centre(SQUAD)
-	GOAL.road = self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z)
+	GOAL.road = self.ai.pathgm:RoadLength(SQUAD.mtype, self.ai.allyId, SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z)
 	MilitaryMove.Go(self, SQUAD, SQUAD.centreX, SQUAD.centreZ)
 	self:startTrip(SQUAD, frame)
 end

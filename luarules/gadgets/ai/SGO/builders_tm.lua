@@ -75,7 +75,7 @@ function BuildersTM:Init()
 	self.HELP_IDS = {} ---@type integer[] the constructions closest in a straight line, for the help
 	self.HELP_DISTANCES = {} ---@type number[]
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
-	self.PATH = {} ---@type number[] what PathGM:Path gives
+	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
@@ -1294,14 +1294,12 @@ function BuildersTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST
 		return 1
 	end
 	local start = DebugGM.LINES.buildersMeasure and Spring.GetTimerMicros() or nil
-	local best, least = 1, math.huge
+	local XS, ZS = self.ROAD_XS, self.ROAD_ZS
 	for n = 1, count do
-		local spotX, spotZ = self.ai.buildingstm:SpotAt(self.SPOT_LIST[n])
-		local length = self:roadLength(builder, x, z, spotX, spotZ)
-		if length < least then
-			best, least = n, length
-		end
+		XS[n], ZS[n] = self.ai.buildingstm:SpotAt(self.SPOT_LIST[n])
 	end
+	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.allyId, x, z, XS, ZS, count)
+	best = best > 0 and best or 1
 	local counts = self.counts
 	counts.paths = counts.paths + count
 	counts.roadDiffers = counts.roadDiffers + (best == 1 and 0 or 1)
@@ -1309,22 +1307,6 @@ function BuildersTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST
 		counts.pathMs = counts.pathMs + Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
 	end
 	return best
-end
-
-function BuildersTM:roadLength(builder, x, z, toX, toZ) --elmos along the path of PathGM, huge if there is none
-	local PATH = self.PATH
-	local count = self.ai.pathgm:Path(builder.UNIT.mtype, self.ai.allyId, x, z, toX, toZ, PATH)
-	if count == 0 then
-		return math.huge
-	end
-	local length, lastX, lastZ = 0, x, z ---@type number, number, number
-	for n = 1, count do
-		local pointX = PATH[2 * n - 1] --[[@as number]]
-		local pointZ = PATH[2 * n] --[[@as number]]
-		length = length + math.sqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
-		lastX, lastZ = pointX, pointZ
-	end
-	return length
 end
 
 --with no intent it can do: the lab of ours that makes something, else the construction of ours closest by road, else the
@@ -1375,15 +1357,13 @@ function BuildersTM:closestByRoadIn(SET, builder, x, z)
 	if count <= 1 then
 		return count == 1 and IDS[1] or nil
 	end
-	local best, least = nil, math.huge ---@type integer?, number
+	local XS, ZS = self.ROAD_XS, self.ROAD_ZS
 	for n = 1, count do
 		local targetX, _, targetZ = spGetUnitPosition(IDS[n] --[[@as integer]])
-		local length = self:roadLength(builder, x, z, targetX, targetZ)
-		if length < least then
-			best, least = IDS[n], length
-		end
+		XS[n], ZS[n] = targetX, targetZ
 	end
-	return best or IDS[1]
+	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.allyId, x, z, XS, ZS, count) ---@type integer
+	return IDS[math.max(best, 1)]
 end
 
 --the builder at x, z reaches the target at targetX, targetZ; the commander only in our area

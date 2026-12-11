@@ -610,7 +610,7 @@ end
 function MilitaryTM:back(SQUAD, x, z, kind, JOIN)
 	SQUAD.state, SQUAD.backFrame = "retreating", spGetGameFrame()
 	SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin = x, z, kind, JOIN or false
-	local road = self:roadLength(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z)
+	local road = self.ai.pathgm:RoadLength(SQUAD.mtype, self.ai.allyId, SQUAD.centreX, SQUAD.centreZ, x, z)
 	self:Order(SQUAD, CMD.MOVE, x, z, road)
 	self:WoundedRetreat(SQUAD)
 end

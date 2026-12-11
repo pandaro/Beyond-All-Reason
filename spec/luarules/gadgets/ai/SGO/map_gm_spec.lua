@@ -1622,6 +1622,72 @@ describe("SGO PathGM on MapGM", function()
 		assert.same({ 1400, 384 }, OUT)
 	end)
 
+	describe("the paths kept", function()
+		-- the searches of A* that ai.pathgm makes from now on
+		local function searches(ai)
+			local SEARCHES, AStar = { n = 0 }, ai.pathgm.AStar
+			ai.pathgm.AStar = function(...)
+				SEARCHES.n = SEARCHES.n + 1
+				return AStar(...)
+			end
+			return SEARCHES
+		end
+
+		it("make no search for a path with no costs between the same parts, and the same waypoints", function()
+			local _, _, ai = boot(cutCell())
+			local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+			local FIRST = { unpack(OUT, 1, 2 * count) }
+			local SEARCHES = searches(ai)
+
+			assert.equal(count, ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT))
+			assert.same(FIRST, OUT)
+			assert.equal(count, ai.pathgm:Path("veh", 1, 136, 392, 648, 392, OUT)) -- the same parts
+			assert.same({ 648, 392 }, { OUT[2 * count - 1], OUT[2 * count] })
+			assert.equal(0, SEARCHES.n)
+			ai.pathgm:Path("veh", 1, 640, 384, 128, 384, OUT) -- the other way
+			ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT, ai.gridgm:NewDense(0)) -- with costs
+			ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT, ai.gridgm:NewDense(0))
+			assert.equal(3, SEARCHES.n)
+		end)
+
+		it("are forgotten all together when they are too many, and found again as they were", function()
+			local _, _, ai = boot(cutCell())
+			local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+			local FIRST = { unpack(OUT, 1, 2 * count) }
+			ai.pathgm.memoSize = ai.pathgm.memoUsed + 1 -- the next one does not fit
+			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
+			assert.equal(0, next(ai.pathgm.MEMO[ai.mapgm.CLASSES.veh]) and 1 or 0)
+			local SEARCHES = searches(ai)
+
+			assert.equal(count, ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT))
+			assert.same(FIRST, OUT)
+			assert.equal(1, SEARCHES.n)
+		end)
+
+		it("measure a road: elmos along the path, huge without one", function()
+			local _, _, ai = boot(ring(34, 61))
+
+			assert.equal(math.huge, ai.pathgm:RoadLength("veh", 1, 128, 384, centre(40), centre(40)))
+			assert.equal(72, ai.pathgm:RoadLength("veh", 1, 128, 384, 200, 384))
+			local count = ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT)
+			local length, x, z = 0, 128, 384
+			for k = 1, count do
+				length = length + math.sqrt((OUT[2 * k - 1] - x) ^ 2 + (OUT[2 * k] - z) ^ 2)
+				x, z = OUT[2 * k - 1], OUT[2 * k]
+			end
+			assert.equal(length, ai.pathgm:RoadLength("veh", 1, 128, 384, 640, 384))
+		end)
+
+		it("choose of some points the closest by road, the first of two as close; 0 if none has a road", function()
+			local _, _, ai = boot(ring(34, 61))
+			local XS, ZS = { centre(40), 640, 200, 200 }, { centre(40), 384, 384, 384 }
+
+			assert.same({ 3, 72 }, { ai.pathgm:ClosestByRoad("veh", 1, 128, 384, XS, ZS, 4) })
+			assert.same({ 2 }, { (ai.pathgm:ClosestByRoad("veh", 1, 128, 384, XS, ZS, 2)) })
+			assert.same({ 0, math.huge }, { ai.pathgm:ClosestByRoad("veh", 1, 128, 384, XS, ZS, 1) })
+		end)
+	end)
+
 	it("goes straight in the air, a waypoint for every cell", function()
 		local _, _, ai = boot({})
 
