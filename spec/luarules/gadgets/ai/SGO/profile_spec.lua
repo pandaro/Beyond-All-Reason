@@ -60,6 +60,7 @@ describe("SGO Profile", function()
 				SPRING.GetGameFrame()
 			end
 			T.MISSIONS = { attack = { Choose = T.Inner } }
+			env.Profile.Watch({ "T.Inner", "T.Outer" })
 			env.Profile.WrapTable("T", T, 1, {})
 			T.Outer()
 			assert.are.same({ "done", 2 }, { T.Outer() })
@@ -69,7 +70,10 @@ describe("SGO Profile", function()
 		local function lines(kind)
 			local LIST = {}
 			for _, line in ipairs(env.Profile.Lines(300, 0.002)) do
-				if string.find(line, " " .. kind .. " rank=", 1, true) then
+				if
+					string.find(line, " " .. kind .. " rank=", 1, true)
+					or string.find(line, " " .. kind .. " fn=", 1, true)
+				then
 					LIST[#LIST + 1] = line
 				end
 			end
@@ -110,11 +114,21 @@ describe("SGO Profile", function()
 			assert.equal("[SGO profile] frame=300 spring rank=1 name=GetUnitPosition calls=3004", lines("spring")[1])
 		end)
 
-		it("writes a head with the step of the clock", function()
+		it("writes a head with the time in SGO and the step of the clock", function()
 			assert.matches(
-				"^%[SGO profile%] frame=300 head functions=3 engine_calls=7 clock_step_ms=0.002 ",
+				"^%[SGO profile%] frame=300 head functions=3 engine_calls=7 sgo_ms=16.0 clock_step_ms=0.002 ",
 				env.Profile.Lines(300, 0.002)[1]
 			)
+		end)
+
+		it("counts the calls of the functions watched by caller: the wrapped one under them, - if none", function()
+			T.MISSIONS.attack.Choose() -- not watched under this name
+			T.Inner()
+			assert.are.same({
+				"[SGO profile] frame=300 caller fn=T.Inner rank=1 from=T.Outer calls=2 of=3",
+				"[SGO profile] frame=300 caller fn=T.Inner rank=2 from=- calls=1 of=3",
+				"[SGO profile] frame=300 caller fn=T.Outer rank=1 from=- calls=2 of=2",
+			}, lines("caller"))
 		end)
 	end)
 end)
