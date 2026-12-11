@@ -3,9 +3,8 @@ shard_include("debug_gm")
 
 ScoutedAM = class(Module) --when we last saw every cell, and the part of the map not seen for a while
 
---A look at every cell (a sweep) takes SWEEP_FRAMES, whatever the cadence of the turns: the turns of an ally module come
---every 15 frames with one SGO and every 57 with eight (one module a frame, all of them in a row), so the cells of a
---turn are the part of the map for the frames since the last one. The first turn looks at all of them. The age of a
+--A look at every cell (a sweep) takes SWEEP_FRAMES, whatever the period of the module (SCHEDULE of ai.lua): the cells
+--of a turn are the part of the map for the frames since the last one. The first turn looks at all of them. The age of a
 --cell is known within a sweep
 local SWEEP_FRAMES = 900 --@tune 450 1800
 local UNSCOUTED_AGE = 5400 --@tune 2700 10800 frames: a cell not seen for longer is unscouted (and drawn so)

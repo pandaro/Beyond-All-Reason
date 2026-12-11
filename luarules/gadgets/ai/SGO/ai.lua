@@ -2,8 +2,8 @@ shard_include("profile") --first: the count of the calls to the engine starts be
 
 SGO = class(ShardAI)
 
---the turns of the scheduler of the framework (shard_runtime/loader/scheduler.lua): none. Every module gets Update in
---every frame, and the modules of SCHEDULE run in the frames of their period (schedule.lua)
+--no module in the turns of the framework: every module gets Update in every frame, and the modules of SCHEDULE run in
+--the frames of their period (schedule.lua)
 SGO.MScheduler = {}
 
 --the calendar of the modules: the module, the method that runs, the period in frames (from 15 up). A module can have

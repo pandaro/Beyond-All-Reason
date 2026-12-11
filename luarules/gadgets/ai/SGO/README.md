@@ -11,14 +11,15 @@ SGO is an experimental AI for Beyond All Reason, written in Lua on the [Shard](.
 
 1. [Folder and names](#folder-and-names)
 2. [The three roles](#the-three-roles)
-3. [The register of the units](#the-register-of-the-units)
-4. [The path of a decision](#the-path-of-a-decision)
-5. [The army](#the-army)
-6. [Terrain and grids](#terrain-and-grids)
-7. [Debugging](#debugging)
-8. [Conventions](#conventions)
-9. [Tests](#tests)
-10. [Appendix: unit classes](#appendix-unit-classes)
+3. [The pace](#the-pace)
+4. [The register of the units](#the-register-of-the-units)
+5. [The path of a decision](#the-path-of-a-decision)
+6. [The army](#the-army)
+7. [Terrain and grids](#terrain-and-grids)
+8. [Debugging](#debugging)
+9. [Conventions](#conventions)
+10. [Tests](#tests)
+11. [Appendix: unit classes](#appendix-unit-classes)
 
 ## Folder and names
 
@@ -33,7 +34,7 @@ The suffix of a module says its scope, the suffix `B` marks a behaviour.
 
 Dependencies go upwards only: team modules read ally and global ones, ally modules read global ones. Only the owner writes its data.
 
-`modules.lua` lists the modules in the order of their `Init`. The modules in `SGO.MScheduler` (`ai.lua`) run in turns, one a frame.
+`modules.lua` lists the modules in the order of their `Init`. When a module runs is in [The pace](#the-pace).
 
 ## The three roles
 
@@ -122,6 +123,25 @@ Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfac
 
 A queue of commands to one unit (`"2-1"` of `game:GiveOrder`) travels in one message of the outbox, which holds at most 20 records (`ORDER_RECORDS` in `order_queue.lua`; the framework gives no constant for it). Every queue of SGO goes through `OrderQueue.Give`: it sends the first 20 commands and keeps the rest in the behaviour of the unit, and `OrderQueue.GiveRest` sends the next part when the unit is idle where the part ends. A road is never thinned out. An order that the outbox refuses (`GiveOrder` returns false) is not counted as given: the squad or the unit keeps no order, timeout or phase from it, and a line `[SGO order]` says who and what.
 
+## The pace
+
+SGO does not use the scheduler of the framework: `SGO.MScheduler` (`ai.lua`) is empty, so every module gets `Update` in every frame, and `schedule.lua` wraps the `Update` of the modules in `SGO.SCHEDULE` (`ai.lua`) so that each entry runs only in the frames of its period. The pace of a module is the same with one SGO or eight.
+
+- An entry is a module, a method and a period in frames, from 15 up (`Schedule.MIN_PERIOD`). A module can have more entries, each with its period. A module out of the table runs every frame, if it has an `Update`.
+- An entry runs when `(frame + phase) % period == 0`. The phase comes from the order of arrival: the objects in the order of the loader (global, ally, team), the entries in the order of the table; the k-th entry of a period runs in the frames that leave k. Two entries of the same period, of one team or of two, share a frame only when there are more of them than frames in the period.
+- There is no limit of time: a frame runs all the entries that are due. With `DebugGM.LINES.schedule` on, a line `[SGO schedule]` every minute gives the most turns and the most milliseconds of the calendar in one frame, and the totals of that minute.
+
+| Period (frames) | Entries |
+| --- | --- |
+| 15 | `EnemyAM`, `BlobsAM`, `MilitaryTM:React` |
+| 30 | `ThreatAM`, `AlliesAM`, `DamageAM`, `ScoutedAM`, `EconomyTM`, `BuildersTM`, `LabsTM` |
+| 60 | `ControlAM`, `StaticAM`, `TacticTM`, `PlacementTM`, `MilitaryTM:Plan` |
+| 150 | `EcoAM` |
+
+Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `ThreatAM`, `AlliesAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
+
+The army has two paces. `MilitaryTM:Plan` (60 frames) does the army (anchors, intruders, hunts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` (15 frames) turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+
 ## The register of the units
 
 `AlliesAM` is the one perceiver of the units of the alliance. It has a card for every unit of every team of the ally team, SGO or not:
@@ -129,7 +149,7 @@ A queue of commands to one unit (`"2-1"` of `game:GiveOrder`) travels in one mes
 - `id`, `team`, `defId`, `UNIT` (of `ArmyGM`), `finished`, `given` (it came from another team), `dead`;
 - for a building, `x`, `z`, its cell `INDEX` and its footprint `halfX`, `halfZ`, read from the engine once, when it comes. A mobile unit has no place in its card: who wants it asks the engine.
 
-The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a turn makes the register right without them: a unit counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
+The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a step makes the register right without them: a unit counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
 
 The modules hear an event after `AlliesAM`, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
 
@@ -314,6 +334,7 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `militaryStats` | `[SGO military]` | every trip of a squad, a summary every minute | no |
 | `zonesStats` | `[SGO zones]` | zones, necks, chokes and anchors when made | no |
 | `event` | `[SGO event]` | every event of the players | no |
+| `schedule` | `[SGO schedule]` | the most turns and milliseconds of the calendar in one frame, every minute ([The pace](#the-pace)) | yes |
 
 The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script turns `event` on too.
 
@@ -330,7 +351,7 @@ Two switches stand apart, at the top of `debug_gm.lua`:
 
 ## Conventions
 
-- Events, not timers. A module acts when the engine or another module tells it something. What has to be looked at again and again goes in turns of the scheduler, a little at a time.
+- Events, not timers. A module acts when the engine or another module tells it something. What has to be looked at again and again goes in the calendar (`SCHEDULE`), a little at a time.
 - Heavy work that depends on the map or on the unit data is done once, in `Init` (up to about 10 seconds).
 - Parameters are local variables at the top of each file. The ones still to be tried in games are marked `TEMPORARY`.
 - Types are written with EmmyLua annotations.
