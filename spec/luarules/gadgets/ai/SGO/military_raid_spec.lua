@@ -175,8 +175,8 @@ describe("SGO military_raid", function()
 			militarytm:RaidTargets()
 			local TARGET = militarytm.RAID_TARGETS[1]
 			assert.near(50 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87), 1e-9)
-			world.threat[world.grid:RawPosToIndex(900, 100)] = 100 -- guard 0.5
-			TARGET.army = 20 -- away 0.5
+			world.threat[world.grid:RawPosToIndex(900, 100)] = RAID_RISK_HALF -- guard 0.5
+			TARGET.army = RAID_ARMY_HALF -- away 0.5
 			assert.near(12.5 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87), 1e-9)
 			assert.equal(12.5, TARGET.worth)
 			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, { x = 900, z = 100 + 1501 }, 87))
