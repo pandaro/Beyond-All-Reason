@@ -66,6 +66,7 @@ DebugGM.LINES = {
 	militaryStats = false, --[SGO military] every trip of a squad and a summary every minute (MilitaryTM)
 	zonesStats = false, --[SGO zones] the zones, necks, chokes and anchors when they are made (ZonesGM)
 	event = false, --[SGO event] every event of the players (Players)
+	mark = true, --not a line: a marker "SGO <team>" on the map, for this client, at the commander of a team of SGO
 }
 --the classes of the lines lost: categories of ArmyGM
 local ENERGY = { solar = true, wind = true, tidal = true, fusion = true, geo = true, estor = true } ---@type table<string, boolean>
@@ -99,6 +100,7 @@ function DebugGM:Init()
 	end
 	self.nextTeams = BB_TEAM_FRAMES ---@type integer the frame of the next lines team
 	self.TEAM_AI = {} ---@type table<integer, string> team -> what plays it, for the lines team
+	self.MARKED = {} ---@type table<integer, boolean> the teams of SGO whose commander has its marker (mark)
 	self:EchoDebug("DebugGM STOP")
 end
 
@@ -154,6 +156,23 @@ function DebugGM:Update()
 		if team ~= gaia then
 			DebugGM.BB(frame, team, "team", self:teamText(team))
 		end
+	end
+end
+
+--the marker of a team of SGO (LINES.mark): "SGO" and the team, on the map where its commander is when it comes, once,
+--for this client only
+function DebugGM:UnitCreated(unit, unitDefId, teamId)
+	if not DebugGM.LINES.mark or self.MARKED[teamId] then
+		return
+	end
+	local UNIT = self.ai.armygm.DEFS[unitDefId]
+	if not UNIT or UNIT.category ~= "commander" or self:teamAI(teamId) ~= "SGO" then
+		return
+	end
+	local x, y, z = Spring.GetUnitPosition(unit:ID())
+	if x then
+		self.MARKED[teamId] = true
+		Spring.MarkerAddPoint(x, y, z, "SGO " .. teamId, true)
 	end
 end
 

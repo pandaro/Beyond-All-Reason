@@ -9,6 +9,7 @@ describe("SGO DebugGM", function()
 	local debuggm ---@type table
 	local registered ---@type table the chat actions: name -> function
 	local echoes ---@type string[]
+	local markers ---@type table[] the markers on the map: x, y, z, text, only for this client
 	local erased ---@type table[] the calls of EraseAll: module name, channel
 	local drawn ---@type string[] the modules that drew
 	local M ---@type table<string, table> the fake modules by a short name
@@ -47,11 +48,14 @@ describe("SGO DebugGM", function()
 
 	-- gadgetHandler: what the AI environment has in the engine, nil under shard_null
 	local function load(gadgetHandler)
-		registered, echoes, erased, drawn = {}, {}, {}, {}
+		registered, echoes, erased, drawn, markers = {}, {}, {}, {}, {}
 		env = SpecEnv.new({
 			Spring = {
 				Echo = function(line)
 					echoes[#echoes + 1] = line
+				end,
+				MarkerAddPoint = function(x, y, z, text, localOnly)
+					markers[#markers + 1] = { x, y, z, text, localOnly }
 				end,
 				GetGameFrame = function()
 					return frame
@@ -88,8 +92,8 @@ describe("SGO DebugGM", function()
 				GetUnitIsBeingBuilt = function(unitID)
 					return not UNITS[unitID][2]
 				end,
-				GetUnitPosition = function()
-					return 0, 0, 0
+				GetUnitPosition = function(unitID)
+					return unitID * 10, 5, unitID * 20
 				end,
 			},
 			gadgetHandler = gadgetHandler and {
@@ -189,6 +193,37 @@ describe("SGO DebugGM", function()
 		end)
 	end)
 
+	describe("the mark", function()
+		-- the commanders: def 3; team 1 is of SGO, team 0 of BARb
+		local function created(unitID, defID, team)
+			debuggm:UnitCreated({
+				ID = function()
+					return unitID
+				end,
+			}, defID, team)
+		end
+
+		before_each(function()
+			load(false):Init()
+			debuggm.ai.armygm = { DEFS = { { category = "con" }, { category = "mex" }, { category = "commander" } } }
+		end)
+
+		it("puts «SGO» and the team on the map at the commander of a team of SGO, once, for this client only", function()
+			created(40, 1, 1) -- not a commander
+			created(41, 3, 0) -- of BARb
+			assert.same({}, markers)
+			created(42, 3, 1)
+			created(43, 3, 1) -- once
+			assert.same({ { 420, 5, 840, "SGO 1", true } }, markers)
+		end)
+
+		it("puts nothing with its switch off", function()
+			env.DebugGM.LINES.mark = false
+			created(42, 3, 1)
+			assert.same({}, markers)
+		end)
+	end)
+
 	describe("the switches of the lines", function()
 		it("are in one table: the rare events on, the measures off", function()
 			load(false)
@@ -199,7 +234,10 @@ describe("SGO DebugGM", function()
 			end
 			table.sort(ON)
 			table.sort(OFF)
-			assert.same({ "composition", "economy", "idle", "lab", "order", "reclaim", "strategy", "t2", "tactic" }, ON)
+			assert.same(
+				{ "composition", "economy", "idle", "lab", "mark", "order", "reclaim", "strategy", "t2", "tactic" },
+				ON
+			)
 			assert.same({
 				"buildersMeasure",
 				"buildersStats",
