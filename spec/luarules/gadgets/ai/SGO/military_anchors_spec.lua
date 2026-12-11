@@ -337,8 +337,8 @@ describe("SGO military_anchors", function()
 			assert.equal(0, #M.lines("event=gone"))
 			world.frame = world.frame + EXTRA_FRAMES
 			militarytm:AnchorLines(world.frame)
-			-- the place of a gone one is the one of its key: 64 elmos
-			local gone = #M.lines("anchor kind=held x=896 z=64 need=0 garrison=0 event=gone")
+			-- the place of a gone one is the one it had when it came
+			local gone = #M.lines("anchor kind=held x=900 z=100 need=0 garrison=0 event=gone")
 			assert.same({ 1, 2 }, { gone, #M.lines("event=new") })
 		end)
 	end)

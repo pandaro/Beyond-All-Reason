@@ -49,6 +49,7 @@ function MilitaryTM:initAnchors()
 	self.BREACH_CANDIDATES, self.CANDIDATE_TRAFFIC = {}, {} ---@type integer[], table<integer, number?>
 	self.RADIAL_SHARES = { 1, 0.5 } ---@type number[] of RADIAL_DISTANCE, in order
 	self.ANCHOR_KEYS, self.anchorLineFrame = {}, 0 ---@type table<string, boolean>, integer of the black box
+	self.ANCHOR_X, self.ANCHOR_Z = {}, {} ---@type table<string, number>, table<string, number> the place of a key
 	--the blobs of the ground of the enemy seen in our zones at the looks: their metal in all, and how many
 	self.blobMetal, self.blobCount = 0, 0 ---@type number, integer
 	local TRAFFIC = self.CANDIDATE_TRAFFIC
@@ -362,14 +363,16 @@ function MilitaryTM:AnchorLines(frame)
 		local key = string.format("%s:%d:%d", ANCHOR.kind, ANCHOR.x / 64, ANCHOR.z / 64)
 		if KEYS[key] == nil then
 			self:anchorLine(frame, ANCHOR.kind, ANCHOR.x, ANCHOR.z, self:anchorNeed(ANCHOR, least), "new")
+			self.ANCHOR_X[key], self.ANCHOR_Z[key] = ANCHOR.x, ANCHOR.z
 		end
 		KEYS[key] = true
 	end
 	for key, alive in pairs(KEYS) do
 		if not alive then
 			KEYS[key] = nil
-			local kind, x, z = string.match(key, "^(%a+):(%-?%d+):(%-?%d+)$")
-			self:anchorLine(frame, kind, (tonumber(x) or 0) * 64, (tonumber(z) or 0) * 64, 0, "gone")
+			local kind = string.match(key, "^(%a+):")
+			self:anchorLine(frame, kind, self.ANCHOR_X[key], self.ANCHOR_Z[key], 0, "gone")
+			self.ANCHOR_X[key], self.ANCHOR_Z[key] = nil, nil
 		end
 	end
 end
