@@ -197,7 +197,7 @@ describe("SGO the level 2", function()
 		)
 
 		it("is wanted once: not while an advanced lab of ours is there or under way", function()
-			buildingstm:Place("lab", ids.armalab, 99, world.ai.armygm.UNITS.armck)
+			world.ai.placementtm:Place("lab", ids.armalab, 99, world.ai.armygm.UNITS.armck)
 			economy(0.8, 1.5, 30, 800)
 			assert.are.equal(1, tactictm.VALUES.t2Labs)
 			assert.are.equal(0, intent("lab:t2").score)

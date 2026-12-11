@@ -31,7 +31,7 @@ local LAB_REACH = 2 --@tune 1 4 cells around the start where the lab goes when t
 local MIX_REACH = 1 --@tune 1 2 cells around the lab where a cell of the role mix may open (single buildings of any footprint)
 local NANO_REACH = 1 --@tune 1 2 cells around the lab where a cell of nano turrets may open
 local NANO_PER_CELL = 16 --@tune 8 32 nano turrets at most in a cell of the role nano
---cells around a point where a cell of the role may open, and where its cells opened count, for PlaceNear: the role
+--cells around a point where a cell of the role may open, and where its cells opened count, for PlacementTM:PlaceNear: the role
 --outpost holds the buildings out of the base (radars, towers near the front)
 local NEAR_REACH = { outpost = 1 } ---@type table<string, integer>
 local OUT_OF_BASE = { mix = true, outpost = true } ---@type table<string, boolean> roles not in the middle of the base
@@ -43,15 +43,14 @@ local SPOT_REACH = 48 --@tune 24 96 elmos from a spot to the extractor that take
 local PUSH = 4 --@tune 2 8 squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
 local FAIL_WAIT = 900 --@tune 450 1800 frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
---the letters of the nuclei of EcoAM (eco_lists.lua) where a cell of the role opens first, by kind of nucleus, in order:
---the lab in the L of the T1 (its INDEX), the fusions in the E of the T2. An advanced nucleus is filled only once
---TacticTM opens it (PlaceInNucleus): its A and C cells are for the fusions and the advanced converters alone. An
---advanced lab opens on no cell of a nucleus of ours: they are for the economy
-local NUCLEUS_LETTERS = {
-	fusion = { { "T2", "E" } },
-}
+--an advanced nucleus of EcoAM is filled only once TacticTM opens it (PlacementTM:PlaceInNucleus): its A and C cells are
+--for the fusions and the advanced converters alone. An advanced lab opens on no cell of a nucleus of ours: they are for
+--the economy
 local ADVANCED_LETTERS = { A = "fusion", C = "aconverter" } ---@type table<string, string> letter -> the only role there
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
+local NO_PLACES = {} --of a cell where PlacesGM has none for a building
+--for PlacementTM, that chooses the cell and the place
+BuildingsTM.NEAR_REACH, BuildingsTM.ECO, BuildingsTM.KEY_STEP = NEAR_REACH, ECO, KEY_STEP
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -156,7 +155,7 @@ end
 
 function BuildingsTM:scratch() --tables used again by every call
 	self.CANDIDATES = {} ---@type integer[] the cells that may open
-	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
+
 	self.AREA = {} ---@type integer[]
 	self.BLOCKED = {} ---@type boolean[] the squares of a cell with a building on them, or that will have one
 	self.FITS = {} ---@type boolean[] the squares where the top left of a unit fits
@@ -217,126 +216,6 @@ function BuildingsTM:hasFree(CELL) --a free place of its own building, not dropp
 		end
 	end
 	return false
-end
-
---a place for defID in the cells of the letter in the nucleus of EcoAM, for the role, promised to builderID of type
---UNIT: its key and x, z. The first free place of a cell opened for it, or of a cell that may open; nil if none
-function BuildingsTM:PlaceInNucleus(NUCLEUS, letter, role, defID, builderID, UNIT)
-	for n, i in ipairs(NUCLEUS.CELLS) do
-		if NUCLEUS.LETTERS[n] == letter then
-			local CELL = self.OPEN:GetMarked(i)
-			local opens = not CELL and self:canOpen(i, role, defID, UNIT)
-			if opens then
-				self:open(i, role, defID)
-				CELL = self.OPEN:Get(i)
-			end
-			if CELL and CELL.role == role and CELL.defID == defID then
-				local key, x, z = self:takePlace(i, CELL, builderID)
-				if key then
-					return key, x, z
-				end
-			end
-		end
-	end
-end
-
---a place for defID in a cell of the role for the builder builderID, of type UNIT, promised to it; its key and x, z. The
---first free place of the first cell of the role opened that has one, or of a new cell; nil if none
-function BuildingsTM:Place(role, defID, builderID, UNIT)
-	local OPEN = self.OPEN
-	for _, i in ipairs(OPEN.LIST) do
-		local CELL = OPEN:Get(i)
-		if CELL.role == role and CELL.defID == defID then
-			local key, x, z = self:takePlace(i, CELL, builderID)
-			if key then
-				return key, x, z
-			end
-		end
-	end
-	local i = self:openCell(role, defID, UNIT)
-	if i then
-		return self:takePlace(i, OPEN:Get(i), builderID)
-	end
-end
-
---x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT, nil if none:
---nothing is taken
-function BuildingsTM:LabSite(defID, UNIT)
-	local i = self:labNucleus("lab", defID, UNIT) or self:bestCandidate("lab", defID, UNIT)
-	local PLACES = i and self.ai.placesgm:Places("lab", defID, i)
-	if PLACES and #PLACES >= 2 then
-		return PLACES[1], PLACES[2]
-	end
-end
-
---the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra
---place there), or else of the cell, among the ones that may open, that has the closest one. For a role of NEAR_REACH,
---only the cells near x, z
-function BuildingsTM:PlaceNear(role, defID, builderID, UNIT, x, z)
-	local OPEN, CELLS, count = self.OPEN, self.NEAR_CELLS, 0
-	local reach = NEAR_REACH[role]
-	local grid = self.ai.gridgm
-	local here = grid:RawPosToIndex(x, z)
-	if not here then --out of the grid, or on its edge: no cell to be near
-		return nil
-	end
-	local X, Z = grid:IndexToGrid(here)
-	for _, i in ipairs(OPEN.LIST) do
-		local cellX, cellZ = grid:IndexToGrid(i)
-		local near = not reach or math.abs(cellX - X) <= reach and math.abs(cellZ - Z) <= reach
-		if near and OPEN:Get(i).role == role then
-			count = count + 1
-			CELLS[count] = i
-		end
-	end
-	local key, placeX, placeZ = self:takeNearest(CELLS, count, defID, builderID, x, z)
-	if key then
-		return key, placeX, placeZ
-	end
-	local i = self:openNear(role, defID, UNIT, x, z)
-	if i then
-		CELLS[1] = i
-		return self:takeNearest(CELLS, 1, defID, builderID, x, z)
-	end
-end
-
---the same, an extra place in a cell of the lab, the closest to x, z, while the cell has fewer than most of defID
-function BuildingsTM:PlaceInLab(defID, builderID, x, z, most)
-	local OPEN, CELLS = self.OPEN, self.NEAR_CELLS
-	for _, i in ipairs(OPEN.LIST) do
-		local CELL = OPEN:Get(i)
-		if CELL.role == "lab" and countIn(CELL, defID) < most then
-			CELLS[1] = i
-			local key, placeX, placeZ = self:takeNearest(CELLS, 1, defID, builderID, x, z)
-			if key then
-				return key, placeX, placeZ
-			end
-		end
-	end
-end
-
---a place kept for the nano turret defID in a cell of the energy, free, the closest to x, z, promised to builderID: its
---key and x, z; nil if none
-function BuildingsTM:PlaceNano(defID, builderID, x, z)
-	local best, bestN, least = nil, nil, math.huge ---@type integer?, integer?, number
-	for _, i in ipairs(self.OPEN.LIST) do
-		local CELL = self.OPEN:Get(i)
-		for n = CELL.base + 1, ECO[CELL.role] and #CELL.STATE or 0 do
-			local placeX, placeZ, placeDefID = placeAt(CELL, n)
-			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n)
-			local distance = (placeX - x) ^ 2 + (placeZ - z) ^ 2
-			if placeDefID == defID and free and distance < least then
-				best, bestN, least = i, n, distance
-			end
-		end
-	end
-	if best and bestN then
-		local key, placeX, placeZ = self:tryPlace(best, self.OPEN:Get(best), bestN, builderID)
-		if not key then
-			self:Failed(best * KEY_STEP + bestN)
-		end
-		return key, placeX, placeZ
-	end
 end
 
 --of the cells of the energy of ours that no nano turret reaches (NanoReach over 1) and that have no place for one, the
@@ -751,6 +630,56 @@ function BuildingsTM:stateOf(key) --the STATE that holds the place of key, and i
 	return CELL and CELL.STATE, n
 end
 
+local function addPlace(LIST, count, i, n, distance) --the place n of the cell i at the end of LIST, with its distance
+	count = count + 1
+	local PLACE = LIST[count] or {}
+	LIST[count] = PLACE
+	PLACE.i, PLACE.n, PLACE.score = i, n, -distance
+	return count
+end
+
+--the free places for defID of the first count cells of CELLS that no order failed on lately, with their distance from
+--x, z: in LIST from 1, each with i (the cell), n (its place) and score (minus the distance squared); how many. In a cell
+--of another building, the places of PlacesGM for defID there are extra places: n is minus their place in that list
+function BuildingsTM:FreePlaces(CELLS, count, defID, x, z, LIST)
+	local free = 0
+	for k = 1, count do
+		local i = CELLS[k] --[[@as integer]]
+		local CELL = self.OPEN:Get(i)
+		if CELL.defID == defID then
+			for n = 1, CELL.base do
+				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n) then
+					local placeX, placeZ = placeAt(CELL, n)
+					free = addPlace(LIST, free, i, n, (placeX - x) ^ 2 + (placeZ - z) ^ 2)
+				end
+			end
+		else
+			local PLACES = self.ai.placesgm:Places(EXTRA_ROLE, defID, i) or NO_PLACES
+			for m = 1, #PLACES / 2 do
+				free = addPlace(LIST, free, i, -m, (PLACES[2 * m - 1] - x) ^ 2 + (PLACES[2 * m] - z) ^ 2)
+			end
+		end
+	end
+	return free
+end
+
+--the places kept for the nano turret defID in the cells of the energy, free, with their distance from x, z: in LIST as
+--FreePlaces gives them, by cell in the order they were opened; how many
+function BuildingsTM:NanoPlaces(defID, x, z, LIST)
+	local count = 0
+	for _, i in ipairs(self.OPEN.LIST) do
+		local CELL = self.OPEN:Get(i)
+		for n = CELL.base + 1, ECO[CELL.role] and #CELL.STATE or 0 do
+			local placeX, placeZ, placeDefID = placeAt(CELL, n)
+			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n)
+			if placeDefID == defID and free then
+				count = addPlace(LIST, count, i, n, (placeX - x) ^ 2 + (placeZ - z) ^ 2)
+			end
+		end
+	end
+	return count
+end
+
 --the first free place of the building of the cell (isOwnKind) that is not dropped, promised to builderID
 function BuildingsTM:takePlace(i, CELL, builderID)
 	local STATE, DROPPED = CELL.STATE, CELL.DROPPED
@@ -761,49 +690,6 @@ function BuildingsTM:takePlace(i, CELL, builderID)
 			if key then
 				return key, x, z
 			end
-		end
-	end
-end
-
---of the free places for defID of the first count cells of CELLS, the closest to x, z that is allowed, promised to
---builderID. In a cell of another building, the places of PlacesGM for defID there are extra places (minus their place in
---that list)
-function BuildingsTM:takeNearest(CELLS, count, defID, builderID, x, z)
-	local ORDER = {} ---@type [integer, integer, number][] cell, place, distance squared
-	for k = 1, count do
-		local i = CELLS[k] --[[@as integer]]
-		local CELL = self.OPEN:Get(i)
-		if CELL.defID == defID then
-			for n = 1, CELL.base do
-				if CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n) then
-					local placeX, placeZ = placeAt(CELL, n)
-					ORDER[#ORDER + 1] = { i, n, (placeX - x) ^ 2 + (placeZ - z) ^ 2 }
-				end
-			end
-		else
-			local PLACES = self.ai.placesgm:Places(EXTRA_ROLE, defID, i) or {}
-			for m = 1, #PLACES / 2 do
-				ORDER[#ORDER + 1] = { i, -m, (PLACES[2 * m - 1] - x) ^ 2 + (PLACES[2 * m] - z) ^ 2 }
-			end
-		end
-	end
-	table.sort(ORDER, function(a, b)
-		if a[3] ~= b[3] then
-			return a[3] < b[3]
-		end
-		return a[1] * KEY_STEP + a[2] < b[1] * KEY_STEP + b[2]
-	end)
-	for _, PLACE in ipairs(ORDER) do
-		local i = PLACE[1] --[[@as integer]]
-		local n = PLACE[2] --[[@as integer]]
-		local key, placeX, placeZ ---@type integer?, number?, number?
-		if n > 0 then
-			key, placeX, placeZ = self:tryPlace(i, self.OPEN:Get(i), n, builderID)
-		else
-			key, placeX, placeZ = self:tryExtra(i, self.OPEN:Get(i), defID, -n, builderID)
-		end
-		if key then
-			return key, placeX, placeZ
 		end
 	end
 end
@@ -896,37 +782,6 @@ function BuildingsTM:beforeDoor(CELL, n, other, x, z, apartX, apartZ)
 end
 
 -- the cells
-
-function BuildingsTM:openCell(role, defID, UNIT) --the best cell for the role with a place for defID, opened; nil if none
-	local best = self:labNucleus(role, defID, UNIT)
-		or self:nucleusCell(role, defID, UNIT)
-		or self:bestCandidate(role, defID, UNIT)
-	if best then
-		self:open(best, role, defID)
-	end
-	return best
-end
-
---of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none
-function BuildingsTM:openNear(role, defID, UNIT, x, z)
-	local best, least = nil, math.huge ---@type integer?, number
-	for k = 1, self:candidates(role, x, z) do
-		local i = self.CANDIDATES[k] --[[@as integer]]
-		if self:canOpen(i, role, defID, UNIT) then
-			local PLACES = self.ai.placesgm:Places(role, defID, i)
-			for n = 1, #PLACES / 2 do
-				local distance = (PLACES[2 * n - 1] - x) ^ 2 + (PLACES[2 * n] - z) ^ 2
-				if distance < least then
-					best, least = i, distance
-				end
-			end
-		end
-	end
-	if best then
-		self:open(best, role, defID)
-	end
-	return best
-end
 
 --the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them. A lab faces the middle of the
 --map (PlacesGM:FacingOf). A cell of the energy joins the cells of the same building next to it in one block: the sides
@@ -1071,61 +926,9 @@ function BuildingsTM:NanoReach(i)
 	return least
 end
 
-function BuildingsTM:labNucleus(role, defID, UNIT) --the cell of the lab of the T1 nucleus of EcoAM, if the lab fits there
-	if role ~= "lab" or self:isAdvanced(defID) then
-		return
-	end
-	for _, NUCLEUS in ipairs(self.ai.ecoam:Nuclei(self.teamId)) do
-		if NUCLEUS.kind == "T1" and self:canOpen(NUCLEUS.INDEX, role, defID, UNIT) then
-			return NUCLEUS.INDEX
-		end
-	end
-end
-
---the first cell of the letters of NUCLEUS_LETTERS for the role in our nuclei of EcoAM that may open; nil if none
-function BuildingsTM:nucleusCell(role, defID, UNIT)
-	local NUCLEI = self.ai.ecoam:Nuclei(self.teamId)
-	for _, PAIR in ipairs(NUCLEUS_LETTERS[role] or {}) do
-		for _, NUCLEUS in ipairs(NUCLEI) do
-			for n, i in ipairs(NUCLEUS.kind == PAIR[1] and NUCLEUS.CELLS or {}) do
-				if NUCLEUS.LETTERS[n] == PAIR[2] and self:canOpen(i, role, defID, UNIT) then
-					return i
-				end
-			end
-		end
-	end
-end
-
 function BuildingsTM:isAdvanced(defID) --a building of level 2 or more
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table?
 	return UNIT ~= nil and (UNIT.techLevel or 1) >= 2
-end
-
---the closest to the base of the cells around the start (and the lab) that may open; of two as close, the higher LabScore.
---For the energy, one next to a block of the same building first: the blocks grow
-function BuildingsTM:bestCandidate(role, defID, UNIT)
-	local count = self:candidates(role)
-	local baseX, baseZ = self:basePoint()
-	if not baseX or not baseZ then
-		return
-	end
-	local CELLS = self.ai.gridgm.CELLS ---@type table<integer, table>
-	local ecoam = self.ai.ecoam ---@type table
-	local best, least, bestScore, bestJoins = nil, math.huge, 0, false ---@type integer?, number, number, boolean
-	for k = 1, count do
-		local i = self.CANDIDATES[k] --[[@as integer]]
-		if self:canOpen(i, role, defID, UNIT) then
-			local POS = CELLS[i].POS ---@type table
-			local distance = (POS.x - baseX) ^ 2 + (POS.z - baseZ) ^ 2
-			local score = (role == "lab" and ecoam:LabScore(i, self.teamId) or 0) --[[@as number]]
-			local joins = ECO[role] == true and self:joined(i, role, defID) ~= nil
-			local closer = distance < least or distance == least and score > bestScore
-			if joins and not bestJoins or joins == bestJoins and closer then
-				best, least, bestScore, bestJoins = i, distance, score, joins
-			end
-		end
-	end
-	return best
 end
 
 --the cells around the start, and the lab for the energy, in CANDIDATES; for the roles mix and nano around the lab, or

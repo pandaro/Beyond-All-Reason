@@ -97,7 +97,7 @@ function TacticTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 		VALUES = {},
 		RESULTS = {},
 	}
-	REC.x, REC.z = self.ai.buildingstm:LabSite(UNIT.defId, COMMANDER)
+	REC.x, REC.z = self.ai.placementtm:LabSite(UNIT.defId, COMMANDER)
 	local ARMY = self.ai.lotsgm:Candidates(UNIT.defId, "army") or {}
 	if not REC.x then
 		REC.out = "place"

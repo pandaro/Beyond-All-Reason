@@ -551,7 +551,7 @@ function BuildersTM:tryFirstTower(builder)
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
-	local key, placeX, placeZ = buildingstm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
 	if key and not tactictm:TowerOfZone(zone, placeX, placeZ, self.ai.armygm.DEFS[defID].RANGE.G) then
 		buildingstm:Release(key, builder.id)
 		key = nil
@@ -584,7 +584,8 @@ function BuildersTM:groupTower(builder)
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
-	local key, placeX, placeZ = buildingstm:PlaceNear("outpost", defID, builder.id, builder.UNIT, middleX, middleZ)
+	local key, placeX, placeZ =
+		self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, middleX, middleZ)
 	if key and (placeX - middleX) ^ 2 + (placeZ - middleZ) ^ 2 > range * range then
 		buildingstm:Release(key, builder.id)
 		key = nil
@@ -717,7 +718,7 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	if not defID or not self:builds(builder, defID) then
 		return false
 	end
-	local key, placeX, placeZ = self.ai.buildingstm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
 	if not key then
 		return false
 	end
@@ -812,7 +813,7 @@ function BuildersTM:tryNewLab(builder, INTENT)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	local key, x, z = self.ai.buildingstm:Place("lab", defID, builder.id, builder.UNIT)
+	local key, x, z = self.ai.placementtm:Place("lab", defID, builder.id, builder.UNIT)
 	if not key then
 		return false
 	end
@@ -826,7 +827,7 @@ function BuildersTM:tryRoleLab(builder, INTENT)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	local key, x, z = self.ai.buildingstm:Place("lab", defID, builder.id, builder.UNIT)
+	local key, x, z = self.ai.placementtm:Place("lab", defID, builder.id, builder.UNIT)
 	if not key then
 		return false
 	end
@@ -847,7 +848,7 @@ function BuildersTM:tryOrder(builder)
 	elseif builder.isCommander and not self:CommanderMay(x, z) then
 		return false
 	end
-	local key, placeX, placeZ = self.ai.buildingstm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
 	if not key then
 		tactictm:OrderFailed(JOB)
 		return false
@@ -863,7 +864,7 @@ function BuildersTM:tryT2Lab(builder, INTENT)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	local key, x, z = self.ai.buildingstm:Place("lab", defID, builder.id, builder.UNIT)
+	local key, x, z = self.ai.placementtm:Place("lab", defID, builder.id, builder.UNIT)
 	if not key then
 		return false
 	end
@@ -942,7 +943,7 @@ function BuildersTM:tryNucleus(builder, INTENT)
 end
 
 function BuildersTM:placeInNucleus(builder, NUCLEUS, letter, role, defID)
-	local key, x, z = self.ai.buildingstm:PlaceInNucleus(NUCLEUS, letter, role, defID, builder.id, builder.UNIT)
+	local key, x, z = self.ai.placementtm:PlaceInNucleus(NUCLEUS, letter, role, defID, builder.id, builder.UNIT)
 	if not key then
 		return false
 	end
@@ -950,9 +951,9 @@ function BuildersTM:placeInNucleus(builder, NUCLEUS, letter, role, defID)
 	return true
 end
 
---the building of the job in a cell of a role of its own (BuildingsTM:Place: the nuclei of EcoAM first)
+--the building of the job in a cell of a role of its own (PlacementTM:Place: the nuclei of EcoAM first)
 function BuildersTM:tryPlace(builder, job, defID)
-	local key, x, z = self.ai.buildingstm:Place(job, defID, builder.id, builder.UNIT)
+	local key, x, z = self.ai.placementtm:Place(job, defID, builder.id, builder.UNIT)
 	if not key then
 		return false
 	end
@@ -1029,7 +1030,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 	if not x or not z then
 		return false
 	end
-	local key, placeX, placeZ = buildingstm:PlaceInLab(defID, builder.id, x, z, LAB_NANOS)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceInLab(defID, builder.id, x, z, LAB_NANOS)
 	if not key then
 		key, placeX, placeZ = self:ecoNano(builder, defID, x, z)
 		if key == true then
@@ -1037,7 +1038,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 		end
 	end
 	if not key then
-		key, placeX, placeZ = buildingstm:PlaceNear("nano", defID, builder.id, builder.UNIT, x, z)
+		key, placeX, placeZ = self.ai.placementtm:PlaceNear("nano", defID, builder.id, builder.UNIT, x, z)
 	end
 	if key then
 		builder:Build("nano", key, defID, placeX, placeZ)
@@ -1046,12 +1047,12 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 	return false
 end
 
---the place of a nano turret in a cell of the energy (BuildingsTM:PlaceNano), the closest to x, z: its key and x, z. With
+--the place of a nano turret in a cell of the energy (PlacementTM:PlaceNano), the closest to x, z: its key and x, z. With
 --none, room in the cell that a nano turret reaches the least (NanoGap): a free place of it, or a panel to reclaim, one
 --at a time; true if the builder goes to reclaim it
 function BuildersTM:ecoNano(builder, defID, x, z)
 	local buildingstm = self.ai.buildingstm
-	local key, placeX, placeZ = buildingstm:PlaceNano(defID, builder.id, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNano(defID, builder.id, x, z)
 	if key then
 		return key, placeX, placeZ
 	end
@@ -1062,7 +1063,7 @@ function BuildersTM:ecoNano(builder, defID, x, z)
 	local room, why, panel, nanoKey, panelX, panelZ = buildingstm:NanoRoom(i, defID, builder.id)
 	self:reclaimLine(builder, i, room, why, panel)
 	if room == "place" then
-		return buildingstm:PlaceNano(defID, builder.id, x, z)
+		return self.ai.placementtm:PlaceNano(defID, builder.id, x, z)
 	elseif room == "reclaim" then
 		builder:Reclaim(panel, nanoKey, defID, panelX, panelZ)
 		return true
@@ -1114,7 +1115,7 @@ function BuildersTM:tryDefence(builder, INTENT)
 	end
 	local buildingstm = self.ai.buildingstm
 	local role = TARGET.kind == "base" and "mix" or "outpost"
-	local key, x, z = buildingstm:PlaceNear(role, defID, builder.id, builder.UNIT, TARGET.x, TARGET.z)
+	local key, x, z = placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, TARGET.x, TARGET.z)
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
 	if key and (x - TARGET.x) ^ 2 + (z - TARGET.z) ^ 2 > range * range then
 		buildingstm:Release(key, builder.id)
@@ -1188,7 +1189,7 @@ function BuildersTM:tryNear(builder, kind, role, defID)
 	if not x then
 		return false
 	end
-	local key, placeX, placeZ = buildingstm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
 	if not key then
 		return false
 	end
@@ -1205,7 +1206,7 @@ function BuildersTM:tryJob(builder, job)
 		return self:tryTower(builder)
 	end
 	local defID = self.DEFS[job]
-	local key, x, z = self.ai.buildingstm:Place(job, defID, builder.id, builder.UNIT)
+	local key, x, z = self.ai.placementtm:Place(job, defID, builder.id, builder.UNIT)
 	if not key then
 		return false
 	end
@@ -1222,7 +1223,7 @@ function BuildersTM:tryTower(builder)
 		return false
 	end
 	local defID = self.DEFS.llt
-	local key, placeX, placeZ = buildingstm:PlaceInLab(defID, builder.id, x, z, LAB_TOWERS)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceInLab(defID, builder.id, x, z, LAB_TOWERS)
 	if not key then
 		return self:tryNear(builder, "llt", "mix", defID)
 	end

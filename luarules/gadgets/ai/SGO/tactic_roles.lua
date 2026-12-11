@@ -199,7 +199,7 @@ function TacticTM:labOfKind(kind)
 	end
 	local COMMANDER = self.ai.armygm.UNITS[self.ai.builderstm.FACTION.commander]
 	for _, LAB in ipairs(self:labsOfKind(kind)) do
-		if self.ai.buildingstm:LabSite(LAB.defId, COMMANDER) then
+		if self.ai.placementtm:LabSite(LAB.defId, COMMANDER) then
 			return LAB.defId
 		end
 	end

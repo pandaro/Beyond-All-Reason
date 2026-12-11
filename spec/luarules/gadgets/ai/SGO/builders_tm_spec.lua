@@ -88,8 +88,8 @@ describe("SGO BuildersTM and BuildersB", function()
 
 	-- two solars promised to other builders: the energy is not short, there are two under way
 	local function twoSolars()
-		buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
-		buildingstm:Place("solar", ids.armsolar, 102, world.ai.armygm.UNITS.armck)
+		world.ai.placementtm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
+		world.ai.placementtm:Place("solar", ids.armsolar, 102, world.ai.armygm.UNITS.armck)
 	end
 
 	-- a building of the team made by builderID at x, z, under way
@@ -164,7 +164,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
 			for unitID = 501, 502 do -- two solars of another builder, finished
-				local _, x, z = buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
+				local _, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
 				create(unitID, "armsolar", x, z, 101)
 				SgoTeam.finished(world, unitID)
 			end
@@ -309,7 +309,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				table.insert(world.history, 2, { frame = 4 * PERIOD, metalProduced = 150, metalUsed = 100 })
 				needsAt(4 * PERIOD + 10)
 				spotsTaken()
-				local _, x, z = buildingstm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
+				local _, x, z = world.ai.placementtm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
 				create(LAB, "armlab", x, z, 99)
 			end)
 
@@ -357,14 +357,14 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		before_each(function()
 			spotsTaken()
-			buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck) -- the energy to grow is under way
+			world.ai.placementtm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck) -- the energy to grow is under way
 			commander:OwnerDead() -- no other builder to help
 			world.units[10] = nil
 		end)
 
 		-- the lab of the team, finished, making a unit when making is true
 		local function lab(making)
-			local _, x, z = buildingstm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
+			local _, x, z = world.ai.placementtm:Place("lab", ids.armlab, 99, world.ai.armygm.UNITS.armck)
 			create(LAB, "armlab", x, z, 99)
 			SgoTeam.finished(world, LAB)
 			world.units[LAB].building = making and 999 or nil
@@ -518,7 +518,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		)
 
 		it("makes a builder in a block of ours leave it by the corridor before it goes to another cell", function()
-			buildingstm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
+			world.ai.placementtm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
 			buildingstm:TakeSpot(1, ids.armmex, 102)
 			buildingstm:TakeSpot(2, ids.armmex, 103)
 			world.units[20].x, world.units[20].z = 470, 300 -- in the block of the cell 2, 2, close to its east side

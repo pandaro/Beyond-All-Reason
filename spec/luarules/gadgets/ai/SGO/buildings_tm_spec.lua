@@ -133,7 +133,7 @@ describe("SGO BuildingsTM", function()
 
 		it("are shared by the teams: taking one changes the state of the team, not the list", function()
 			local before = #world.ai.placesgm:Places("solar", ids.armsolar, cell(2, 2))
-			local key = buildingstm:Place("solar", ids.armsolar, 100, COMMANDER)
+			local key = world.ai.placementtm:Place("solar", ids.armsolar, 100, COMMANDER)
 			assert.is_not_nil(key)
 			local CELL = buildingstm.OPEN:Get(math.floor(key / 256))
 			local i = math.floor(key / 256)
@@ -150,24 +150,24 @@ describe("SGO BuildingsTM", function()
 
 		it("of the lab is the one of the T1 nucleus of EcoAM when the lab fits there", function()
 			world.nuclei = { { kind = "T1", INDEX = cell(3, 1) } }
-			local key = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local key = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			assert.are.equal(cell(3, 1), math.floor(key / 256))
 			assert.are.equal("lab", buildingstm.OPEN:Get(cell(3, 1)).role)
 		end)
 
 		it("without a nucleus, the closest to the start", function()
-			local key, x, z = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local key, x, z = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			assert.are.equal(cell(2, 2), math.floor(key / 256))
 			assert.are.same({ 448, 320 }, { x, z })
 			assert.are.equal(1, buildingstm:FacingOf(key)) -- east, to the middle of the map
 		end)
 
 		it("of a lab has one lab, and the cell before its door is never opened", function()
-			buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
-			local second = buildingstm:Place("lab", ids.armlab, 101, COMMANDER)
+			world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
+			local second = world.ai.placementtm:Place("lab", ids.armlab, 101, COMMANDER)
 			assert.are_not.equal(cell(2, 2), math.floor(second / 256))
 			for n = 1, 12 do
-				local key = buildingstm:Place("solar", ids.armsolar, 110 + n, COMMANDER)
+				local key = world.ai.placementtm:Place("solar", ids.armsolar, 110 + n, COMMANDER)
 				assert.is_true(key == nil or math.floor(key / 256) ~= cell(3, 2))
 			end
 			assert.is_false(buildingstm.OPEN:IsMarked(cell(3, 2)))
@@ -175,7 +175,7 @@ describe("SGO BuildingsTM", function()
 
 		it("of a lab is not one whose cell before the door is opened", function()
 			buildingstm:open(cell(3, 2), "solar", ids.armsolar)
-			local key = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local key = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			assert.are_not.equal(cell(2, 2), math.floor(key / 256))
 		end)
 
@@ -183,7 +183,7 @@ describe("SGO BuildingsTM", function()
 			"of the energy next to each other are one block: the sides between them open, the corridor around",
 			function()
 				local placesgm = world.ai.placesgm
-				buildingstm:Place("solar", ids.armsolar, 101, COMMANDER) -- the first place of the cell 2, 2: 312, 312
+				world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER) -- the first place of the cell 2, 2: 312, 312
 				buildingstm:open(cell(1, 2), "solar", ids.armsolar)
 				local FIRST, SECOND = buildingstm.OPEN:Get(cell(2, 2)), buildingstm.OPEN:Get(cell(1, 2))
 				assert.are.same({ placesgm.WEST, placesgm.EAST }, { FIRST.mask, SECOND.mask })
@@ -194,16 +194,16 @@ describe("SGO BuildingsTM", function()
 					free = free + ((state == 0 and not FIRST.DROPPED[n]) and 1 or 0)
 				end
 				assert.are.equal(4, free) -- 3 solars on the row below, and the nano turret, kept: it may reach the next cell
-				local key, x, z = buildingstm:Place("solar", ids.armsolar, 102, COMMANDER)
+				local key, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER)
 				assert.are.same({ cell(2, 2), 296, 392 }, { math.floor(key / 256), x, z })
 			end
 		)
 
 		it("of the energy grow next to a block of theirs first", function()
 			for n = 1, 4 do
-				buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+				world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
 			end
-			local key = buildingstm:Place("solar", ids.armsolar, 105, COMMANDER)
+			local key = world.ai.placementtm:Place("solar", ids.armsolar, 105, COMMANDER)
 			local X, Z = world.grid:IndexToGrid(math.floor(key / 256))
 			assert.are.equal(1, math.abs(X - 2) + math.abs(Z - 2))
 		end)
@@ -211,7 +211,7 @@ describe("SGO BuildingsTM", function()
 		it("is not one of another team, nor one with threat", function()
 			world.owners[cell(2, 2)] = 2
 			world.threat[cell(1, 2)] = 5
-			local key = buildingstm:Place("solar", ids.armsolar, 100, COMMANDER)
+			local key = world.ai.placementtm:Place("solar", ids.armsolar, 100, COMMANDER)
 			local i = math.floor(key / 256)
 			assert.are_not.equal(cell(2, 2), i)
 			assert.are_not.equal(cell(1, 2), i)
@@ -220,7 +220,7 @@ describe("SGO BuildingsTM", function()
 		it("of the solars fill one after the other, the first opened first", function()
 			local keys = {}
 			for n = 1, 5 do
-				keys[n] = buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+				keys[n] = world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
 			end
 			for n = 1, 4 do
 				assert.are.equal(cell(2, 2) * 256 + n, keys[n])
@@ -236,77 +236,80 @@ describe("SGO BuildingsTM", function()
 		end)
 
 		it("is promised to one builder until it is released", function()
-			local first = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
-			local second = buildingstm:Place("solar", ids.armsolar, 102, COMMANDER)
+			local first = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
+			local second = world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER)
 			assert.are_not.equal(first, second)
 			buildingstm:Release(first, 102) -- not its own: nothing changes
-			assert.are_not.equal(first, buildingstm:Place("solar", ids.armsolar, 103, COMMANDER))
+			assert.are_not.equal(first, world.ai.placementtm:Place("solar", ids.armsolar, 103, COMMANDER))
 			buildingstm:Release(first, 101)
-			assert.are.equal(first, buildingstm:Place("solar", ids.armsolar, 104, COMMANDER))
+			assert.are.equal(first, world.ai.placementtm:Place("solar", ids.armsolar, 104, COMMANDER))
 		end)
 
 		it("is not promised where a building of an allied team stands", function()
-			local key, x, z = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
+			local key, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
 			buildingstm:Release(key, 101)
 			SgoTeam.place(world, 600, "armllt", 1, x + 4, z, TEAM + 1)
-			local other, otherX, otherZ = buildingstm:Place("solar", ids.armsolar, 102, COMMANDER)
+			local other, otherX, otherZ = world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER)
 			assert.are_not.equal(key, other)
 			-- apart from the tower: 40 elmos of half a solar and 8 of half a tower
 			assert.is_true(math.abs(otherX - (x + 4)) >= 48 or math.abs(otherZ - z) >= 48)
 		end)
 
 		it("is taken by the building made there, and free when the building dies", function()
-			local key, x, z = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
+			local key, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
 			build(500, "armsolar", x, z, true)
 			assert.are.same({ 1, 1 }, { buildingstm:Count("solar") })
 			buildingstm:Release(key, 101) -- the building is there: the place stays taken
-			assert.are_not.equal(key, buildingstm:Place("solar", ids.armsolar, 102, COMMANDER))
+			assert.are_not.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER))
 			buildingstm:UnitBuilt(SgoTeam.engineUnit(world, 500))
 			assert.are.same({ 2, 1 }, { buildingstm:Count("solar") })
 			buildingstm:UnitDead(SgoTeam.engineUnit(world, 500))
 			assert.are.same({ 1, 1 }, { buildingstm:Count("solar") })
-			assert.are.equal(key, buildingstm:Place("solar", ids.armsolar, 103, COMMANDER))
+			assert.are.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 103, COMMANDER))
 		end)
 
 		it("where the engine says no is not given", function()
 			world.blocked = function(_, x, z)
 				return x == 312 and z == 312
 			end
-			local _, x, z = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
+			local _, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
 			assert.are.same({ 392, 312 }, { x, z })
 		end)
 
 		it("where an order failed is not given for a while", function()
-			local key = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
+			local key = world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
 			buildingstm:Release(key, 101)
 			buildingstm:Failed(key)
-			assert.are_not.equal(key, buildingstm:Place("solar", ids.armsolar, 102, COMMANDER))
+			assert.are_not.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 102, COMMANDER))
 			world.frame = FAIL_WAIT
-			assert.are.equal(key, buildingstm:Place("solar", ids.armsolar, 103, COMMANDER))
+			assert.are.equal(key, world.ai.placementtm:Place("solar", ids.armsolar, 103, COMMANDER))
 		end)
 
 		-- cell 2, 2 in squares of 16 from 0: the solars take columns and rows 1-5 and 6-10; a builder of 2 squares at
 		-- 11-12, 7-8 has an extractor of the enemy above, below and on its right: the last solar closes it in on the left
 		it("that would close in a unit of ours in the block is skipped", function()
 			for n = 1, 3 do
-				local _, x, z = buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+				local _, x, z = world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
 				build(500 + n, "armsolar", x, z)
 			end
 			build(601, "armmex", 448, 352, false, ENEMY)
 			build(602, "armmex", 448, 416, false, ENEMY)
 			build(603, "armmex", 480, 384, false, ENEMY)
 			SgoTeam.place(world, 700, "armck", 1, 448, 384)
-			local key = buildingstm:Place("solar", ids.armsolar, 104, COMMANDER)
+			local key = world.ai.placementtm:Place("solar", ids.armsolar, 104, COMMANDER)
 			assert.are_not.equal(cell(2, 2), math.floor(key / 256))
 			assert.are.equal(1, buildingstm:Stats().skipped)
 			assert.is_false(buildingstm:Trapped(448, 384, ids.armck))
 			world.units[700] = nil -- the cell is laid out again with the next one, west of it: a new place there
-			assert.are.equal(cell(2, 2), math.floor(buildingstm:Place("solar", ids.armsolar, 105, COMMANDER) / 256))
+			assert.are.equal(
+				cell(2, 2),
+				math.floor(world.ai.placementtm:Place("solar", ids.armsolar, 105, COMMANDER) / 256)
+			)
 		end)
 
 		it("on a unit of ours that the engine can push out is given", function()
 			SgoTeam.place(world, 700, "armck", 1, 330, 330)
-			assert.are.equal(cell(2, 2) * 256 + 1, buildingstm:Place("solar", ids.armsolar, 101, COMMANDER))
+			assert.are.equal(cell(2, 2) * 256 + 1, world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER))
 			assert.are.equal(1, buildingstm:Stats().floods)
 		end)
 
@@ -315,7 +318,7 @@ describe("SGO BuildingsTM", function()
 			build(602, "armmex", 464, 416, false, ENEMY)
 			build(603, "armmex", 496, 384, false, ENEMY)
 			build(604, "armmex", 432, 384, false, ENEMY)
-			buildingstm:Place("solar", ids.armsolar, 101, COMMANDER) -- opens the cell
+			world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER) -- opens the cell
 			assert.is_true(buildingstm:Trapped(464, 384, ids.armck))
 			assert.is_false(buildingstm:Trapped(330, 330, ids.armck))
 		end)
@@ -340,45 +343,46 @@ describe("SGO BuildingsTM", function()
 		end
 
 		it("of a cell of the role mix take buildings of other footprints, on no place taken", function()
-			local tower, towerX, towerZ = buildingstm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
-			local storage, storageX, storageZ = buildingstm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
+			local tower, towerX, towerZ = world.ai.placementtm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
+			local storage, storageX, storageZ =
+				world.ai.placementtm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
 			local i = math.floor(tower / 256)
 			assert.are.equal(i, math.floor(storage / 256))
 			assert.are.equal(ids.armllt, buildingstm.OPEN:Get(i).defID)
 			assert.is_true(apart(towerX, towerZ, "armllt", storageX, storageZ, "armestor"))
 			assert.are.same({ 1, 1 }, { buildingstm:CountOf(ids.armestor) })
 			assert.are.same({ 1, 1 }, { buildingstm:CountOf(ids.armllt) })
-			local other, otherX, otherZ = buildingstm:PlaceNear("mix", ids.armestor, 103, BUILDER, 384, 384)
+			local other, otherX, otherZ = world.ai.placementtm:PlaceNear("mix", ids.armestor, 103, BUILDER, 384, 384)
 			assert.are_not.equal(storage, other)
 			assert.is_true(apart(otherX, otherZ, "armestor", storageX, storageZ, "armestor"))
 			assert.is_true(apart(otherX, otherZ, "armestor", towerX, towerZ, "armllt"))
 		end)
 
 		it("near a point on the edge of the map or out of it are none, not the ones of the first cell", function()
-			local key = buildingstm:PlaceNear("outpost", ids.armllt, 101, BUILDER, 128, 128)
+			local key = world.ai.placementtm:PlaceNear("outpost", ids.armllt, 101, BUILDER, 128, 128)
 			assert.are.equal(1, key and math.floor(key / 256))
-			assert.is_nil(buildingstm:PlaceNear("outpost", ids.armllt, 102, BUILDER, 0, 128))
-			assert.is_nil(buildingstm:PlaceNear("outpost", ids.armllt, 103, BUILDER, -300, 128))
+			assert.is_nil(world.ai.placementtm:PlaceNear("outpost", ids.armllt, 102, BUILDER, 0, 128))
+			assert.is_nil(world.ai.placementtm:PlaceNear("outpost", ids.armllt, 103, BUILDER, -300, 128))
 		end)
 
 		it("are taken by the building made there, and free again when it dies", function()
-			buildingstm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
-			local key, x, z = buildingstm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
+			world.ai.placementtm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
+			local key, x, z = world.ai.placementtm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
 			build(500, "armestor", x, z, true)
 			buildingstm:Release(key, 102)
 			assert.are.same({ 1, 1 }, { buildingstm:CountOf(ids.armestor) })
 			buildingstm:UnitDead(SgoTeam.engineUnit(world, 500))
 			assert.are.same({ 0, 0 }, { buildingstm:CountOf(ids.armestor) })
-			assert.are.equal(key, buildingstm:PlaceNear("mix", ids.armestor, 103, BUILDER, x, z))
+			assert.are.equal(key, world.ai.placementtm:PlaceNear("mix", ids.armestor, 103, BUILDER, x, z))
 		end)
 
 		it("of the cell of the lab take as many of a building as asked, off the lab", function()
-			local lab, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
-			local nano, x, z = buildingstm:PlaceInLab(ids.armnanotc, 101, labX, labZ, 1)
+			local lab, labX, labZ = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
+			local nano, x, z = world.ai.placementtm:PlaceInLab(ids.armnanotc, 101, labX, labZ, 1)
 			assert.are.equal(math.floor(lab / 256), math.floor(nano / 256))
 			assert.is_true(apart(x, z, "armnanotc", labX, labZ, "armlab"))
-			assert.is_nil(buildingstm:PlaceInLab(ids.armnanotc, 102, labX, labZ, 1))
-			assert.is_not_nil(buildingstm:PlaceInLab(ids.armllt, 102, labX, labZ, 1))
+			assert.is_nil(world.ai.placementtm:PlaceInLab(ids.armnanotc, 102, labX, labZ, 1))
+			assert.is_not_nil(world.ai.placementtm:PlaceInLab(ids.armllt, 102, labX, labZ, 1))
 			assert.are.same({ 1, 1 }, { buildingstm:Count("lab") }) -- the own places only
 		end)
 
@@ -388,29 +392,29 @@ describe("SGO BuildingsTM", function()
 					world.badSites[x .. " " .. z] = true
 				end
 			end
-			local _, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local _, labX, labZ = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			assert.are.same({ 384, 320 }, { labX, labZ })
-			local _, x, z = buildingstm:PlaceInLab(ids.armnanotc, 101, 480, labZ, 1)
+			local _, x, z = world.ai.placementtm:PlaceInLab(ids.armnanotc, 101, 480, labZ, 1)
 			assert.is_true(x <= labX or math.abs(z - labZ) >= half("armlab") + half("armnanotc"))
 		end)
 
 		it("are none in a cell of the lab that has no room", function()
-			assert.is_nil(buildingstm:PlaceInLab(ids.armnanotc, 101, 432, 432, 1)) -- no lab yet
+			assert.is_nil(world.ai.placementtm:PlaceInLab(ids.armnanotc, 101, 432, 432, 1)) -- no lab yet
 		end)
 	end)
 
 	describe("the cells of nano turrets", function()
 		it("open around the lab and fill with nano turrets", function()
 			load()
-			local _, labX, labZ = buildingstm:Place("lab", ids.armlab, 100, COMMANDER)
+			local _, labX, labZ = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			local BUILDER = world.ai.armygm.UNITS.armck
-			local key = buildingstm:PlaceNear("nano", ids.armnanotc, 101, BUILDER, labX, labZ)
+			local key = world.ai.placementtm:PlaceNear("nano", ids.armnanotc, 101, BUILDER, labX, labZ)
 			local i = math.floor(key / 256)
 			assert.are.equal("nano", buildingstm.OPEN:Get(i).role)
 			assert.are.equal(16, buildingstm.OPEN:Get(i).base) -- 4 by 4 in the block
 			assert.are.equal(
 				i,
-				math.floor(buildingstm:PlaceNear("nano", ids.armnanotc, 102, BUILDER, labX, labZ) / 256)
+				math.floor(world.ai.placementtm:PlaceNear("nano", ids.armnanotc, 102, BUILDER, labX, labZ) / 256)
 			)
 		end)
 	end)
@@ -456,12 +460,12 @@ describe("SGO BuildingsTM", function()
 		it("are built on their place, the closest one, and the solars never take it", function()
 			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
 			for n = 1, 4 do
-				buildingstm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+				world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
 			end
 			assert.are.same({ { 456, 296, 0 } }, nanosIn(cell(2, 2)))
-			local key, x, z = buildingstm:PlaceNano(ids.armnanotc, 105, 384, 384)
+			local key, x, z = world.ai.placementtm:PlaceNano(ids.armnanotc, 105, 384, 384)
 			assert.are.same({ cell(2, 2), 456, 296 }, { math.floor(key / 256), x, z })
-			assert.is_nil(buildingstm:PlaceNano(ids.armnanotc, 106, 384, 384))
+			assert.is_nil(world.ai.placementtm:PlaceNano(ids.armnanotc, 106, 384, 384))
 		end)
 
 		it("in a cell without a place, take a free place of the energy, else a panel to reclaim", function()
@@ -520,7 +524,7 @@ describe("SGO BuildingsTM", function()
 	describe("the corridor", function()
 		before_each(function()
 			load()
-			buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
+			world.ai.placementtm:Place("solar", ids.armsolar, 101, COMMANDER)
 		end)
 
 		it("is out of the block", function()
@@ -638,7 +642,7 @@ describe("SGO BuildingsTM", function()
 	end)
 
 	describe("the places chosen, one ask after the other", function()
-		local WHO = "buildingstm" -- the module that chooses them
+		local WHO = "placementtm" -- the module that chooses them
 		local GOT ---@type table[]
 
 		local function ask(name, ...)

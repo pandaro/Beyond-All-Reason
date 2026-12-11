@@ -99,13 +99,13 @@ function TacticTM:roleTowers(role)
 	return have < wanted
 end
 
-function TacticTM:TouchesSea() --a shipyard of ours would have a place (BuildingsTM:LabSite), once known
+function TacticTM:TouchesSea() --a shipyard of ours would have a place (PlacementTM:LabSite), once known
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	if self.touchesSea == nil and FACTION then
 		local COMMANDER = self.ai.armygm.UNITS[FACTION.commander]
 		self.touchesSea = false
 		for _, LAB in ipairs(self:labsOfKind("water")) do
-			self.touchesSea = self.touchesSea or self.ai.buildingstm:LabSite(LAB.defId, COMMANDER) ~= nil
+			self.touchesSea = self.touchesSea or self.ai.placementtm:LabSite(LAB.defId, COMMANDER) ~= nil
 		end
 	end
 	return self.touchesSea == true

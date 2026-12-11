@@ -87,6 +87,7 @@ function PlacementTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:initDefence()
+	self:initPlaces()
 	self:EchoDebug("PlacementTM STOP")
 end
 
@@ -726,3 +727,4 @@ function PlacementTM:DrawDebug()
 		self.map:DrawCircle(POS, 260, COLOURS.purple, "front", false, CHANNEL)
 	end
 end
+shard_include("placement_places")
