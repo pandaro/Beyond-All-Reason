@@ -23,6 +23,20 @@ local RADIAL_DISTANCE = 1200 --@tune 600 2400 elmos from the base centre
 local RADIAL_SPREAD = 0.6 --@tune 0.3 1 radians between two radial anchors
 local EXTRA_FRAMES = 150 --@tune 60 300 frames between two looks at the anchors of this file, and at the blobs in our zones
 local MTYPE = "bot" --the ground of the paths of StaticAM
+--the radial anchors in the order they enter: the middle one (toward the enemy) first, then the sides, the closer first
+--(SGO 3, task 2: in the order of their angles the middle one was never apart from the first)
+local RADIAL_ORDER = {} ---@type integer[]
+for k = 1, RADIAL_ANCHORS do
+	RADIAL_ORDER[k] = k
+end
+table.sort(RADIAL_ORDER, function(a, b)
+	local middle = (RADIAL_ANCHORS + 1) / 2
+	local offA, offB = math.abs(a - middle), math.abs(b - middle)
+	if offA ~= offB then
+		return offA < offB
+	end
+	return a < b
+end)
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -234,7 +248,7 @@ function MilitaryTM:radialAnchors(baseX, baseZ)
 	end
 	local grid, mapgm = self.ai.gridgm, self.ai.mapgm ---@type table, table
 	local angle = math.atan2(dirZ, dirX)
-	for k = 1, RADIAL_ANCHORS do
+	for _, k in ipairs(RADIAL_ORDER) do
 		local offset = (k - (RADIAL_ANCHORS + 1) / 2) * RADIAL_SPREAD
 		local cos, sin = math.cos(angle + offset), math.sin(angle + offset)
 		for _, share in ipairs(self.RADIAL_SHARES) do

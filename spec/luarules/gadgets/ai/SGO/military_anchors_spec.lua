@@ -197,24 +197,28 @@ describe("SGO military_anchors", function()
 			assert.is_nil(militarytm:enemyDirection(BASE_X, BASE_Z + 50))
 		end)
 
-		it(
-			"RADIAL_SPREAD apart at RADIAL_DISTANCE: the middle one is nearer than ANCHOR_SPACING to the first",
-			function()
-				world.grid.elmoMapSizeX, world.grid.elmoMapSizeZ = 10000, 10000
-				world.ai.strategyam = {
-					Facing = function()
-						return SgoTeam.ENEMY_TEAM, 5000, 5000
-					end,
-				}
-				militarytm:radialAnchors(5000 - RADIAL_DISTANCE * 2, 5000)
-				local LIST = extras()
-				assert.equal(2, #LIST) -- 2 x 1200 x sin(0.3) = 709: the one toward the enemy is not apart
-				local x0 = 5000 - RADIAL_DISTANCE * 2
-				assert.near(x0 + math.cos(-RADIAL_SPREAD) * RADIAL_DISTANCE, LIST[1][1], 1e-6)
-				assert.near(x0 + math.cos(RADIAL_SPREAD) * RADIAL_DISTANCE, LIST[2][1], 1e-6)
-				assert.near(5000 + math.sin(RADIAL_SPREAD) * RADIAL_DISTANCE, LIST[2][2], 1e-6)
-			end
-		)
+		it("the middle one, toward the enemy, enters first; a side one only ANCHOR_SPACING apart from it", function()
+			world.grid.elmoMapSizeX, world.grid.elmoMapSizeZ = 10000, 10000
+			world.ai.strategyam = {
+				Facing = function()
+					return SgoTeam.ENEMY_TEAM, 5000, 5000
+				end,
+			}
+			local x0 = 5000 - RADIAL_DISTANCE * 2
+			militarytm:radialAnchors(x0, 5000)
+			local LIST = extras()
+			assert.equal(1, #LIST) -- 2 x 1200 x sin(0.3) = 709 from the sides: they are not apart
+			assert.same({ x0 + RADIAL_DISTANCE, 5000 }, { LIST[1][1], LIST[1][2] })
+			-- the middle one where the ground does not reach, nor half as far: the sides enter
+			world.unreachable[(x0 + RADIAL_DISTANCE) .. " 5000"] = true
+			world.unreachable[(x0 + RADIAL_DISTANCE / 2) .. " 5000"] = true
+			militarytm.extraCount = 0
+			militarytm:radialAnchors(x0, 5000)
+			LIST = extras()
+			assert.equal(2, #LIST)
+			assert.near(x0 + math.cos(-RADIAL_SPREAD) * RADIAL_DISTANCE, LIST[1][1], 1e-6)
+			assert.near(5000 + math.sin(RADIAL_SPREAD) * RADIAL_DISTANCE, LIST[2][2], 1e-6)
+		end)
 
 		it("half as far where the ground does not reach; none without a base or a direction", function()
 			world.grid.elmoMapSizeX, world.grid.elmoMapSizeZ = 10000, 10000
@@ -226,11 +230,9 @@ describe("SGO military_anchors", function()
 					return SgoTeam.ENEMY_TEAM, 9000, 5000
 				end,
 			}
-			local x = 5000 + math.cos(-RADIAL_SPREAD) * RADIAL_DISTANCE
-			local z = 5000 + math.sin(-RADIAL_SPREAD) * RADIAL_DISTANCE
-			world.unreachable[x .. " " .. z] = true
+			world.unreachable[(5000 + RADIAL_DISTANCE) .. " 5000"] = true
 			militarytm:radialAnchors(5000, 5000)
-			assert.near(5000 + math.cos(-RADIAL_SPREAD) * RADIAL_DISTANCE / 2, extras()[1][1], 1e-6)
+			assert.same({ 5000 + RADIAL_DISTANCE / 2, 5000 }, { extras()[1][1], extras()[1][2] })
 		end)
 
 		it("only while no hole has traffic", function()
