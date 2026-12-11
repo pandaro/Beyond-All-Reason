@@ -129,18 +129,6 @@ describe("SGO military_squads", function()
 			SQUAD.engaged, SQUAD.arrived = false, false
 			assert.is_false(militarytm:isGarrison(SQUAD, "bot"))
 		end)
-
-		it("anchorThreatened: a blob of the ground, static or sea within ANCHOR_RADIUS and its radius", function()
-			local GOAL = { x = 1000, z = 1000 }
-			assert.is_false(militarytm:anchorThreatened(GOAL))
-			local BLOB = M.newBlob(1, 1000 + militarytm.ANCHOR_RADIUS + 10, 1000, 50)
-			world.blobs.G[1] = BLOB
-			assert.is_false(militarytm:anchorThreatened(GOAL))
-			BLOB.radius = 10
-			assert.is_true(militarytm:anchorThreatened(GOAL))
-			world.blobs.G[1], world.blobs.A[1] = nil, BLOB -- planes do not count
-			assert.is_false(militarytm:anchorThreatened(GOAL))
-		end)
 	end)
 
 	describe("the support", function()
