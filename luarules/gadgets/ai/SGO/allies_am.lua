@@ -2,16 +2,37 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("players")
 
-AlliesAM = class(Players) --where the units of the ally team are, of AIs and humans
+--the units of the ally team, of AIs and humans: the one register of them in SGO, and where they are.
+--
+--The register has a card for every unit of every team of the alliance: its ID, team, type (the UNIT of ArmyGM),
+--whether it is finished, whether it came from another team, and for a building its place, cell and footprint, read
+--from the engine once, when the unit comes. A mobile unit has no place in its card: who wants it asks the engine.
+--A card comes with the events (UnitCreated, UnitBuilt, UnitGiven, UnitDead), and the count of a team, one a turn, makes
+--the register right without them: a unit counted that has no card gets one, a card whose unit no count of the round
+--found goes at the end of the round. An ally module hears the events of every unit of the game, of the humans and of
+--the other AIs too (the loader delivers them to every ally object: DeliverToShared of loader/delivery.lua), from the
+--first event or frame on; the count is there for what happens before, and for a unit whose ID came back without them.
+--A dead unit leaves its lists at once, and its card can still be read (Unit) until the next turn of the module: the
+--modules of a team hear of the death after this one.
+--
+--The cards are read by unit (Unit), by team and key (List), and by cell (At); the lists are the register's own, read
+--only. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
+--(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
+--of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
+--counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that PathGM holds
+AlliesAM = class(Players)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local KINDS = { "ARMED", "UNARMED", "TURRETS", "BUILDINGS" } --mobile armed and unarmed, immobile armed and unarmed
 local CHANNEL = DebugGM.CHANNELS.alliesam ---@type integer of the drawings
+local SQUARE = 8 --elmos of a square of the footprint
+local EMPTY = {} --the list of a key that no unit has
 
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spGetUnitBuildFacing = Spring.GetUnitBuildFacing
 local spGetTeamResources = Spring.GetTeamResources
 
 function AlliesAM:Name()
@@ -50,12 +71,13 @@ function AlliesAM:Init()
 	end
 	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
 	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
-	self:turrets()
+	self:register()
 	self:initPlayers(self.TEAMS)
 	self:EchoDebug("AlliesAM STOP")
 end
 
 function AlliesAM:Update() --one team a turn, ALLY is ready when all of them are counted
+	self:forgetDead()
 	local teamId = self.TEAMS[self.turn]
 	if not teamId then
 		return
@@ -65,6 +87,7 @@ function AlliesAM:Update() --one team a turn, ALLY is ready when all of them are
 	if self.turn > #self.TEAMS then
 		self.turn = 1
 		self:swapAlly()
+		self:reconcile()
 		self:compareTurrets()
 		self:DrawDebug()
 	end
@@ -76,16 +99,17 @@ function AlliesAM:swapAlly()
 	self:EchoDebug("ally cells", #self.ALLY.LIST)
 end
 
-function AlliesAM:countTeam(teamId) --OWN of the team again, and its part of NEXT_ALLY
+--OWN of the team again, and its part of NEXT_ALLY; every unit counted has its card, seen in this round
+function AlliesAM:countTeam(teamId)
 	local OWN = self.OWN[teamId]
 	OWN:Clear()
 	local air = false
 	local units = spGetTeamUnits(teamId) or {}
 	for _, unitID in ipairs(units) do
-		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID)] ---@type table?
-		if UNIT and UNIT.category ~= "object" and not spGetUnitIsBeingBuilt(unitID) then
-			self:countUnit(unitID, UNIT, OWN)
-			air = air or self:isAir(UNIT)
+		local CARD = self:counted(unitID, spGetUnitDefID(unitID), teamId)
+		if CARD and CARD.finished then
+			self:countUnit(CARD, OWN)
+			air = air or self:isAir(CARD.UNIT)
 		end
 	end
 	self.AIR[teamId] = air
@@ -112,9 +136,12 @@ function AlliesAM:AirAlly(teamId) --another team of the alliance has planes or m
 	return false
 end
 
-function AlliesAM:countUnit(unitID, UNIT, OWN)
-	local x, _, z = spGetUnitPosition(unitID)
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
+function AlliesAM:countUnit(CARD, OWN) --a building where its card says, a mobile unit where it is now
+	local UNIT, i = CARD.UNIT, CARD.INDEX
+	if not UNIT.isImmobile then
+		local x, _, z = spGetUnitPosition(CARD.id)
+		i = x and self.ai.gridgm:RawPosToIndex(x, z)
+	end
 	if not i then --a plane can leave the map
 		return
 	end
@@ -122,9 +149,6 @@ function AlliesAM:countUnit(unitID, UNIT, OWN)
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self:addMetal(OWN, i, kind, layer, UNIT.metalCost)
 	self:addMetal(self.NEXT_ALLY, i, kind, layer, UNIT.metalCost)
-	if kind == "TURRETS" then
-		self:seeTurret(unitID, UNIT, i)
-	end
 end
 
 function AlliesAM:kindOf(UNIT)
@@ -140,76 +164,323 @@ function AlliesAM:addMetal(LAYER, i, kind, layer, metal)
 	LAYER:Mark(i)
 end
 
--- the turrets, for CoverAM: the units of the human allies give no events when they are made
+-- the register
 
-function AlliesAM:turrets() --of every team of the alliance, as they were at the last round
-	self.TURRETS = {} ---@type table<integer, table?> unit ID -> TURRET
-	self.TURRET_LIST = {} ---@type table[] the same in a row, and the ones that are gone until the round ends
-	self.round = 1 ---@type integer
-end
-
-function AlliesAM:seeTurret(unitID, UNIT, i) --it is there at this round
-	local TURRET = self.TURRETS[unitID]
-	if not TURRET or TURRET.UNIT ~= UNIT or TURRET.INDEX ~= i then --another unit can have the ID of a dead one
-		TURRET = { id = unitID, UNIT = UNIT, INDEX = i, covers = false } --covers: CoverAM knows it
-		self.TURRETS[unitID] = TURRET
-		self.TURRET_LIST[#self.TURRET_LIST + 1] = TURRET
+--the keys of the lists of a type of unit: its category, and BUILDING, ARMED, RADAR of a building
+function AlliesAM:keysOf(UNIT)
+	local KEYS = self.KEYS_OF[UNIT.defId]
+	if not KEYS then
+		KEYS = { UNIT.category }
+		if UNIT.isImmobile then
+			KEYS[#KEYS + 1] = "BUILDING"
+			if UNIT.maxRange > 0 then
+				KEYS[#KEYS + 1] = "ARMED"
+			end
+			if (UNIT.radarDistance or 0) > 0 then
+				KEYS[#KEYS + 1] = "RADAR"
+			end
+		end
+		self.KEYS_OF[UNIT.defId] = KEYS
 	end
-	TURRET.round = self.round
+	return KEYS
 end
 
-function AlliesAM:compareTurrets() --tell CoverAM the turrets that this round has more or less than the last one
-	local LIST = self.TURRET_LIST
-	for n = #LIST, 1, -1 do --backward: dropTurret moves the last one
-		local TURRET = LIST[n]
-		if TURRET.round ~= self.round then
-			self:dropTurret(n)
-		elseif not TURRET.covers then
-			TURRET.covers = true
-			self.ai.coveram:AddTurret(TURRET)
+function AlliesAM:register()
+	self.UNITS = {} ---@type table<integer, table?> unit ID -> its card
+	self.ALL = {} ---@type table[] the cards in a row, the oldest first
+	self.LISTS = {} ---@type table<integer, table<string, table[]>> team -> key -> its cards
+	for _, teamId in ipairs(self.TEAMS) do
+		self.LISTS[teamId] = {}
+	end
+	self.AT = {} ---@type table<integer, table[]?> cell -> the cards of the buildings in it
+	self.TURRET_LIST = {} ---@type table[] the armed buildings of the alliance, finished and in the map
+	self.LAB_LIST = {} ---@type table[] the labs of the alliance, built or under way
+	self.GONE = {} ---@type table[] the turrets that CoverAM knows and that are gone: told at the end of the round
+	self.DEAD = {} ---@type table[] the cards of the units dead since the last turn
+	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
+	self.round = 1 ---@type integer the rounds of the counts, from 1
+end
+
+local function link(LIST, CARD, slot) --CARD at the end of LIST, its place in CARD[slot]
+	LIST[#LIST + 1] = CARD
+	CARD[slot] = #LIST
+end
+
+local function unlink(LIST, CARD, slot) --out of LIST, the last one takes its place
+	local n, last = CARD[slot], #LIST
+	if not n or LIST[n] ~= CARD then
+		return
+	end
+	local LAST = LIST[last]
+	LIST[last] = nil
+	if n ~= last then
+		LIST[n], LAST[slot] = LAST, n
+	end
+	CARD[slot] = nil
+end
+
+local function linkKey(TEAM_LISTS, key, CARD)
+	local LIST = TEAM_LISTS[key] or {}
+	TEAM_LISTS[key] = LIST
+	LIST[#LIST + 1] = CARD
+	CARD.SLOTS[key] = #LIST
+end
+
+local function unlinkKey(TEAM_LISTS, key, CARD)
+	local LIST, n = TEAM_LISTS[key], CARD.SLOTS[key]
+	if not LIST or not n or LIST[n] ~= CARD then
+		return
+	end
+	local last = #LIST
+	local LAST = LIST[last]
+	LIST[last] = nil
+	if n ~= last then
+		LIST[n], LAST.SLOTS[key] = LAST, n
+	end
+	CARD.SLOTS[key] = nil
+end
+
+function AlliesAM:linkTeam(CARD) --in the lists of its team
+	local TEAM_LISTS = self.LISTS[CARD.team]
+	for _, key in ipairs(self:keysOf(CARD.UNIT)) do
+		linkKey(TEAM_LISTS, key, CARD)
+	end
+	if not CARD.finished then
+		linkKey(TEAM_LISTS, "UNFINISHED", CARD)
+	end
+end
+
+function AlliesAM:unlinkTeam(CARD)
+	local TEAM_LISTS = self.LISTS[CARD.team]
+	for _, key in ipairs(self:keysOf(CARD.UNIT)) do
+		unlinkKey(TEAM_LISTS, key, CARD)
+	end
+	unlinkKey(TEAM_LISTS, "UNFINISHED", CARD)
+end
+
+--the place of a building, once: x, z, its cell, and the half sides of its footprint as it faces
+function AlliesAM:place(CARD)
+	local UNIT = CARD.UNIT
+	local x, _, z = spGetUnitPosition(CARD.id)
+	CARD.x, CARD.z = x, z
+	CARD.INDEX = x and self.ai.gridgm:RawPosToIndex(x, z) or nil
+	local halfX, halfZ = (UNIT.xsize or 0) * SQUARE / 2, (UNIT.zsize or 0) * SQUARE / 2
+	if (spGetUnitBuildFacing(CARD.id) or 0) % 2 == 1 then --facing east or west
+		halfX, halfZ = halfZ, halfX
+	end
+	CARD.halfX, CARD.halfZ = halfX, halfZ
+end
+
+--a card for a unit of a team of the alliance (nil for a team out of it, or an object); given: it came from another team
+function AlliesAM:enter(unitID, defId, teamId, given)
+	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
+	if not UNIT or UNIT.category == "object" or not self.LISTS[teamId] then
+		return nil
+	end
+	local CARD = { id = unitID, team = teamId, defId = defId, UNIT = UNIT, finished = false, given = given == true }
+	CARD.seen, CARD.dead, CARD.covers, CARD.SLOTS = self.round, false, false, {}
+	if UNIT.isImmobile then
+		self:place(CARD)
+		if CARD.INDEX then
+			local AT = self.AT[CARD.INDEX] or {}
+			self.AT[CARD.INDEX] = AT
+			link(AT, CARD, "cellSlot")
+		end
+		if UNIT.isFactory then
+			link(self.LAB_LIST, CARD, "labSlot")
 		end
 	end
-	self.round = self.round % 2 + 1 --only this round and the last one matter
+	self.UNITS[unitID] = CARD
+	link(self.ALL, CARD, "allSlot")
+	self:linkTeam(CARD)
+	if not spGetUnitIsBeingBuilt(unitID) then
+		self:finish(CARD)
+	end
+	return CARD
 end
 
-function AlliesAM:dropTurret(n) --out of TURRET_LIST, the last one takes its place
-	local LIST = self.TURRET_LIST
-	local TURRET = LIST[n] ---@type table
-	LIST[n] = LIST[#LIST]
-	LIST[#LIST] = nil
-	local unitID = TURRET.id ---@type integer
-	if self.TURRETS[unitID] == TURRET then --not another unit with its ID
-		self.TURRETS[unitID] = nil
+function AlliesAM:finish(CARD) --once
+	if CARD.finished then
+		return
 	end
-	self.ai.coveram:RemoveTurret(TURRET)
+	CARD.finished = true
+	unlinkKey(self.LISTS[CARD.team], "UNFINISHED", CARD)
+	if CARD.UNIT.isImmobile and CARD.UNIT.maxRange > 0 and CARD.INDEX then
+		link(self.TURRET_LIST, CARD, "turretSlot")
+	end
+end
+
+--out of every list; readable until the next turn. A turret that CoverAM knows is told at the end of the round
+function AlliesAM:remove(CARD)
+	if CARD.dead then
+		return
+	end
+	CARD.dead = true
+	self:unlinkTeam(CARD)
+	unlink(self.ALL, CARD, "allSlot")
+	unlink(self.TURRET_LIST, CARD, "turretSlot")
+	unlink(self.LAB_LIST, CARD, "labSlot")
+	if CARD.INDEX and self.AT[CARD.INDEX] then
+		unlink(self.AT[CARD.INDEX], CARD, "cellSlot")
+	end
+	if CARD.covers then
+		self.GONE[#self.GONE + 1] = CARD
+	end
+	self.DEAD[#self.DEAD + 1] = CARD
+end
+
+function AlliesAM:forgetDead() --the cards of the dead units are not read any more
+	local DEAD = self.DEAD
+	for n = #DEAD, 1, -1 do
+		local CARD = DEAD[n]
+		if self.UNITS[CARD.id] == CARD then
+			self.UNITS[CARD.id] = nil
+		end
+		DEAD[n] = nil
+	end
+end
+
+--the card of a unit counted in the team: a new one if it has none, or if its ID is of a unit of another type now (the
+--old one went with no event); seen in this round, finished if the engine says so; nil for an object
+function AlliesAM:counted(unitID, defId, teamId)
+	local CARD = self.UNITS[unitID]
+	if CARD and (CARD.dead or CARD.defId ~= defId) then
+		self:remove(CARD)
+		CARD = nil
+	end
+	if not CARD then
+		return self:enter(unitID, defId, teamId, false)
+	end
+	if CARD.team ~= teamId then --it went to another team of the alliance, with no event
+		self:unlinkTeam(CARD)
+		CARD.team = teamId
+		self:linkTeam(CARD)
+	end
+	CARD.seen = self.round
+	if not CARD.finished and not spGetUnitIsBeingBuilt(unitID) then
+		self:finish(CARD)
+	end
+	return CARD
+end
+
+function AlliesAM:reconcile() --at the end of a round: the cards that no count of the round found go
+	local ALL = self.ALL
+	for n = #ALL, 1, -1 do
+		local CARD = ALL[n]
+		if CARD.seen < self.round then
+			self:remove(CARD)
+		end
+	end
+	self.round = self.round + 1
+end
+
+--tell CoverAM the turrets that are new since the last round, then the ones that are gone
+function AlliesAM:compareTurrets()
+	local LIST = self.TURRET_LIST
+	for n = #LIST, 1, -1 do
+		local CARD = LIST[n]
+		if not CARD.covers then
+			CARD.covers = true
+			self.ai.coveram:AddTurret(CARD)
+		end
+	end
+	local GONE = self.GONE
+	for n = 1, #GONE do
+		self.ai.coveram:RemoveTurret(GONE[n])
+		GONE[n] = nil
+	end
+end
+
+--the card of a unit of the alliance (UNITS: id, team, defId, UNIT, finished, given; x, z, INDEX, halfX, halfZ of a
+--building), nil if none; a dead one until the next turn of the module (dead true). Read only
+function AlliesAM:Unit(unitID)
+	return self.UNITS[unitID]
+end
+
+--the cards of the units of the team with the key (a category of ArmyGM, BUILDING, ARMED, RADAR, UNFINISHED). CAUTION:
+--the list of the register, read only and not kept: it changes with the units
+function AlliesAM:List(teamId, key)
+	local TEAM_LISTS = self.LISTS[teamId]
+	return TEAM_LISTS and TEAM_LISTS[key] or EMPTY
+end
+
+--the cards of the buildings of the alliance in the cell i; read only, not kept
+function AlliesAM:At(i)
+	return self.AT[i] or EMPTY
 end
 
 -- the players (Players): what the allies have, exact, from the events of their units
 
+--a card for the unit, a new one if its ID was of another unit: given, it came from another team
+function AlliesAM:entered(unitID, unitDefId, teamId, given)
+	local CARD = self.UNITS[unitID]
+	if CARD and not CARD.dead and CARD.defId == unitDefId and CARD.team == teamId then
+		CARD.given = CARD.given or given
+		return CARD
+	end
+	if CARD then
+		self:remove(CARD)
+	end
+	return self:enter(unitID, unitDefId, teamId, given)
+end
+
 function AlliesAM:UnitCreated(unit, unitDefId, teamId)
+	local unitID = unit:ID()
+	self:playerUnit(unitID, unitDefId, teamId, self:entered(unitID, unitDefId, teamId, false))
+end
+
+--a unit that changed team: dead for the old one (UnitDead, from UnitTaken), new for this one, built if finished
+function AlliesAM:UnitGiven(unit, unitDefId, teamId)
+	local unitID = unit:ID()
+	local CARD = self:entered(unitID, unitDefId, teamId, true)
+	self:playerUnit(unitID, unitDefId, teamId, CARD)
+	if CARD and CARD.finished then
+		self:unitFinished(unitID)
+	end
+end
+
+function AlliesAM:UnitBuilt(unit, unitDefId, teamId)
+	local unitID = unit:ID()
+	local CARD = self.UNITS[unitID]
+	if CARD and not CARD.dead then
+		self:finish(CARD)
+	elseif self.LISTS[teamId] then --its creation went unheard
+		self:entered(unitID, unitDefId, teamId, false)
+	end
+	if self.PLAYERS[teamId] then
+		self:unitFinished(unitID)
+	end
+end
+
+function AlliesAM:UnitDead(unit)
+	local unitID = unit:ID()
+	local CARD = self.UNITS[unitID]
+	if CARD then
+		self:remove(CARD)
+	end
+	self:unitGone(unitID)
+end
+
+--the player of the team learns of the unit; the place of a building from its card
+function AlliesAM:playerUnit(unitID, unitDefId, teamId, UNIT_CARD)
 	local CARD = self.PLAYERS[teamId] ---@type PlayerCard?
 	local FACTS = CARD and self:factsOf(unitDefId)
 	if not CARD or not FACTS then
 		return
 	end
-	local unitID = unit:ID()
-	local x, _, z = spGetUnitPosition(unitID)
+	local x, z ---@type number?, number?
+	if UNIT_CARD and UNIT_CARD.UNIT.isImmobile then
+		x, z = UNIT_CARD.x, UNIT_CARD.z
+	else
+		local unitX, _, unitZ = spGetUnitPosition(unitID)
+		x, z = unitX, unitZ
+	end
 	if not CARD.DEFS[unitDefId] then
 		self:seeDef(CARD, unitDefId, FACTS, nil, x, z)
 	end
 	if FACTS.tracked and not self.TRACKED[unitID] then
 		self:unitStarted(unitID, CARD, self.ai.armygm.DEFS[unitDefId], FACTS, "placed", false, x, z)
 	end
-end
-
-function AlliesAM:UnitBuilt(unit, unitDefId, teamId)
-	if self.PLAYERS[teamId] then
-		self:unitFinished(unit:ID())
-	end
-end
-
-function AlliesAM:UnitDead(unit)
-	self:unitGone(unit:ID())
 end
 
 -- debug drawing

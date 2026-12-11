@@ -189,11 +189,15 @@ local function newSpring(world)
 		GetUnitDefID = function(unitID)
 			return world.ids[world.units[unitID].name]
 		end,
-		GetUnitPosition = function(unitID)
+		GetUnitPosition = function(unitID) -- world.positionReads: unit ID -> the calls for it
+			world.positionReads[unitID] = (world.positionReads[unitID] or 0) + 1
 			local unit = world.units[unitID]
 			if unit then
 				return unit.x, unit.y, unit.z
 			end
+		end,
+		GetUnitBuildFacing = function(unitID)
+			return world.units[unitID] and world.units[unitID].facing or 0
 		end,
 		GetUnitVelocity = function(unitID) -- an immobile unit stands still, a mobile one moves unless it has a speed
 			local unit = world.units[unitID]
@@ -317,6 +321,7 @@ end
 ---@return table world
 function SgoAlly.new(file, className, sideX, sideZ)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
+	world.positionReads = {}
 	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
 	world.territories = {}
 	world.energy, world.echoes = {}, {} -- team -> its energy income; the lines of Spring.Echo

@@ -62,7 +62,8 @@ describe("SGO AlliesAM", function()
 		round()
 		assert.is_true(alliesam:AirAlly(1))
 		assert.is_false(alliesam:AirAlly(2))
-		world.units[13].nanoframe = true -- being built: not yet
+		world.units[13] = nil
+		world:place(14, "airlab", 2, LAND).nanoframe = true -- being built: not yet
 		round()
 		assert.is_false(alliesam:AirAlly(1))
 	end)
@@ -186,7 +187,7 @@ describe("SGO AlliesAM", function()
 
 			assert.same({ { "RemoveTurret", "turret", 8 }, { "RemoveTurret", "turret", 6 } }, roundCalls())
 			assert.equal(2, #alliesam.TURRET_LIST)
-			assert.same({ true, false }, { alliesam.TURRETS[10] ~= nil, alliesam.TURRETS[11] ~= nil })
+			assert.same({ true, true }, { alliesam:Unit(10) ~= nil, alliesam:Unit(11).dead })
 			assert.same({}, roundCalls())
 		end)
 
@@ -208,10 +209,144 @@ describe("SGO AlliesAM", function()
 			world:place(10, "flak", 1, LAND)
 			assert.same({ { "AddTurret", "flak", LAND }, { "RemoveTurret", "turret", LAND } }, roundCalls())
 
+			alliesam:UnitDead(world:engineUnit(10)) -- the same type in another place: the events tell it
 			world:place(10, "flak", 1, 5)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.flak, 1)
 			assert.same({ { "AddTurret", "flak", 5 }, { "RemoveTurret", "flak", LAND } }, roundCalls())
-			assert.equal("flak", alliesam.TURRETS[10].UNIT.name)
+			assert.equal("flak", alliesam:Unit(10).UNIT.name)
 			assert.same({}, roundCalls())
+		end)
+	end)
+
+	describe("the register", function()
+		local function ids(LIST) -- the unit IDs of a list of cards, in order
+			local IDS = {}
+			for n, CARD in ipairs(LIST) do
+				IDS[n] = CARD.id
+			end
+			table.sort(IDS)
+			return IDS
+		end
+
+		it("a unit created, finished, dead: its card, in the lists of its team, then out", function()
+			world:place(10, "turret", 1, LAND).nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
+			local CARD = alliesam:Unit(10)
+			assert.same(
+				{ 10, 1, "turret", false, false },
+				{ CARD.id, CARD.team, CARD.UNIT.name, CARD.finished, CARD.given }
+			)
+			assert.same({ world.units[10].x, world.units[10].z, LAND }, { CARD.x, CARD.z, CARD.INDEX })
+			assert.same({ { 10 }, { 10 }, { 10 }, {} }, {
+				ids(alliesam:List(1, "BUILDING")),
+				ids(alliesam:List(1, "ARMED")),
+				ids(alliesam:List(1, "UNFINISHED")),
+				ids(alliesam.TURRET_LIST),
+			})
+			assert.same({ { 10 }, {} }, { ids(alliesam:At(LAND)), ids(alliesam:List(2, "BUILDING")) })
+			world.units[10].nanoframe = nil
+			alliesam:UnitBuilt(world:engineUnit(10), world.ids.turret, 1)
+			assert.same(
+				{ true, {}, { 10 } },
+				{ CARD.finished, ids(alliesam:List(1, "UNFINISHED")), ids(alliesam.TURRET_LIST) }
+			)
+			alliesam:UnitDead(world:engineUnit(10))
+			world.units[10] = nil
+			assert.same({ true, {}, {}, {} }, {
+				alliesam:Unit(10).dead,
+				ids(alliesam:List(1, "BUILDING")),
+				ids(alliesam:At(LAND)),
+				ids(alliesam.TURRET_LIST),
+			})
+			alliesam:Update() -- the modules of the team heard of it: the card is gone
+			assert.is_nil(alliesam:Unit(10))
+		end)
+
+		it("lists by the category of ArmyGM, and only the teams of the alliance", function()
+			world:place(10, "mex", 1, LAND)
+			world:place(11, "mex", 2, LAND)
+			world:place(12, "tank", 1, 5)
+			world:place(13, "mex", ENEMY, LAND)
+			for unitID = 10, 13 do
+				local unit = world.units[unitID]
+				alliesam:UnitCreated(world:engineUnit(unitID), world.ids[unit.name], unit.team)
+			end
+			assert.same({ { 10 }, { 11 }, { 12 }, { 10, 11 } }, {
+				ids(alliesam:List(1, "mex")),
+				ids(alliesam:List(2, "mex")),
+				ids(alliesam:List(1, "attack")),
+				ids(alliesam:At(LAND)),
+			})
+			assert.same({ nil, nil }, { alliesam:Unit(13), alliesam:Unit(12).x })
+		end)
+
+		it("a unit given, finished or not: it came from another team", function()
+			world:place(10, "lab", 1, LAND)
+			world:place(11, "nano", 1, 5).nanoframe = true
+			alliesam:UnitGiven(world:engineUnit(10), world.ids.lab, 1, 2)
+			alliesam:UnitGiven(world:engineUnit(11), world.ids.nano, 1, ENEMY)
+			assert.same({ true, true }, { alliesam:Unit(10).given, alliesam:Unit(10).finished })
+			assert.same({ true, false }, { alliesam:Unit(11).given, alliesam:Unit(11).finished })
+			world:place(12, "lab", 1, 6)
+			alliesam:UnitCreated(world:engineUnit(12), world.ids.lab, 1)
+			assert.is_false(alliesam:Unit(12).given)
+		end)
+
+		it("a unit of a team without events: its card at the count of its team", function()
+			world:place(10, "turret", 2, LAND)
+			world:place(11, "tank", 2, LAND).nanoframe = true
+			alliesam:Update() -- team 1
+			assert.is_nil(alliesam:Unit(10))
+			alliesam:Update() -- team 2
+			assert.same({ true, false }, { alliesam:Unit(10).finished, alliesam:Unit(11).finished })
+			world.units[11].nanoframe = nil
+			round()
+			assert.is_true(alliesam:Unit(11).finished)
+		end)
+
+		it("a unit gone without an event: its card goes at the end of the round that did not find it", function()
+			world:place(10, "turret", 2, LAND)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 2)
+			round()
+			world.units[10] = nil
+			alliesam:Update()
+			assert.is_false(alliesam:Unit(10).dead)
+			alliesam:Update()
+			assert.is_true(alliesam:Unit(10).dead)
+			assert.same({}, ids(alliesam:List(2, "BUILDING")))
+		end)
+
+		it("an ID that comes back for another unit with no event: a new card", function()
+			world:place(10, "turret", 1, LAND)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
+			local OLD = alliesam:Unit(10)
+			world:place(10, "mex", 1, 5)
+			alliesam:Update()
+			local CARD = alliesam:Unit(10)
+			assert.same({ true, "mex", 5 }, { OLD.dead, CARD.UNIT.name, CARD.INDEX })
+			assert.same({ { 10 }, {} }, { ids(alliesam:List(1, "mex")), ids(alliesam:List(1, "ARMED")) })
+		end)
+
+		it("reads the place of a building once, and the one of a mobile unit at every count", function()
+			world:place(10, "turret", 1, LAND)
+			world:place(11, "tank", 1, LAND)
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.turret, 1)
+			alliesam:UnitCreated(world:engineUnit(11), world.ids.tank, 1)
+			for _ = 1, 3 do
+				round()
+			end
+			assert.same({ 1, 4 }, { world.positionReads[10], world.positionReads[11] })
+		end)
+
+		it("the footprint of a building as it faces", function()
+			world.DEFS[world.ids.lab].xsize, world.DEFS[world.ids.lab].zsize = 6, 4
+			world:place(10, "lab", 1, LAND)
+			world:place(11, "lab", 1, 5).facing = 1
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.lab, 1)
+			alliesam:UnitCreated(world:engineUnit(11), world.ids.lab, 1)
+			local A, B = alliesam:Unit(10), alliesam:Unit(11)
+			assert.same({ 24, 16, 16, 24 }, { A.halfX, A.halfZ, B.halfX, B.halfZ })
+			assert.same({ 10, 11 }, ids(alliesam.LAB_LIST))
 		end)
 	end)
 
