@@ -23,6 +23,9 @@ movimento, da soli o con un ordine, e le scorte (righe raid, T78), i mex nemici 
 Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
 prodotti, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
 T81: l'aria per partita (righe air, lost, kill, aakill, bomb, airpatrol, sweep, radar).
+Con --stima come primo argomento (SGO 3, compito 6): solo la stima d'ingresso contro ucciso/perso per fascia, di
+tutte le partite insieme, e perché la stima cade durante l'ingaggio (campi turrets, blobs, lturrets, lblobs, lunits,
+lours, lenemy, moved, lframes, lage delle righe engage).
 T80: come finiscono i raid (danno e via, scappati in tempo o con perdite, persi), i tipi di raider, e i morti in
 ritirata per tempo dalla ritirata e destinazione (righe fallen con back e since); la perdita di scout nelle righe know.
 """
@@ -255,6 +258,82 @@ def engage_summary(rows):
         % (text(low), 100 * len(low) / len(rows), text(unseen)),
         "",
     ]
+
+
+# SGO 3, task 6: the estimate at the start against the outcome, in finer bands, and why it falls in the engagement
+CALIBRATION_BANDS = ((0, 0.5), (0.5, 0.8), (0.8, 1.2), (1.2, 2), (2, 3), (3, 5), (5, 10), (10, 99), (99, None))
+FALL = 0.25  # an engagement falls: its lowest estimate under this share of the one at the start
+
+
+def band_name(band):
+    return "≥ %g" % band[0] if band[1] is None else "%g–%g" % band
+
+
+def calibration_bands(rows):
+    """band -> (engagements, metal killed, metal lost) for the bands of the estimate at the start"""
+    table = {band: [0, 0, 0] for band in CALIBRATION_BANDS}
+    for data in rows:
+        estimate = num(data.get("estimate"))
+        band = next(b for b in CALIBRATION_BANDS if b[1] is None or estimate < b[1])
+        entry = table[band]
+        entry[0] += 1
+        entry[1] += num(data.get("killed"))
+        entry[2] += num(data.get("lost"))
+    return table
+
+
+def calibration_table(rows, title="Stima contro esito per fascia"):
+    """the bands of the estimate at the start: engagements, metal killed/lost near; where it says 1 it should trade even"""
+    out = ["%s (%d ingaggi)" % (title, len(rows)), "", "| stima d'ingresso | ingaggi | ucciso | perso | ucciso/perso |"]
+    out.append("|---|---|---|---|---|")
+    for band, (count, killed, lost) in calibration_bands(rows).items():
+        if count:
+            ratio = "%.2f" % (killed / lost) if lost else "–"
+            out.append("| %s | %d | %d | %d | %s |" % (band_name(band), count, killed, lost, ratio))
+    out.append("")
+    return out
+
+
+def fell(data):
+    estimate = num(data.get("estimate"))
+    return 0 < estimate and num(data.get("least")) < FALL * estimate
+
+
+def falls(rows):
+    """the engagements that start at 2 or more (under 99) and fall (FALL): what was different at the lowest estimate,
+    from the fields of SGO 3 task 6 (turrets, blobs, lturrets, lblobs, lunits, lours, lenemy, moved); the drop of the
+    estimate split in the part of our side (ours/lours) and the one of the enemy (lenemy/enemy)"""
+    rows = [d for d in rows if 2 <= num(d.get("estimate")) < 99 and "lenemy" in d]
+    fallen = [d for d in rows if fell(d)]
+    out = ["Perché la stima cade (ingaggi da 2 a 99 con i campi del compito 6: %d; cadono sotto %g: %d)"
+           % (len(rows), FALL, len(fallen)), ""]
+    if not fallen:
+        return out
+    causes = Counter()
+    for d in fallen:
+        ours, lours = max(num(d.get("ours")), 1), max(num(d.get("lours")), 1)
+        enemy, lenemy = max(num(d.get("enemy")), 1), max(num(d.get("lenemy")), 1)
+        shrink, grow = ours / lours, lenemy / enemy
+        causes["nemico cresciuto più del nostro calo" if grow >= shrink else "nostro calo più della crescita nemica"] += 1
+        causes["blob nemici in più"] += num(d.get("lblobs")) > num(d.get("blobs"))
+        causes["torrette nostre in meno"] += num(d.get("lturrets")) < num(d.get("turrets"))
+        causes["unità della squadra perse"] += num(d.get("lunits")) < num(d.get("units"))
+        causes["squadra spostata oltre 400 elmos"] += num(d.get("moved")) > 400
+        causes["nemico non visto"] += d.get("unseen") == "1"
+        if "lage" in d:  # 6b: the blobs of the ground were made again between the start and the lowest estimate
+            causes["blob della terra rifatti prima del punto più basso"] += num(d.get("lframes")) > num(d.get("lage"))
+    out.append("| al punto più basso | ingaggi | quota |")
+    out.append("|---|---|---|")
+    for name, count in causes.most_common():
+        out.append("| %s | %d | %.0f%% |" % (name, count, 100 * count / len(fallen)))
+    killed = sum(num(d.get("killed")) for d in fallen)
+    lost = sum(num(d.get("lost")) for d in fallen)
+    allLost = sum(num(d.get("lost")) for d in rows)
+    out.append("")
+    out.append("Cadute: ucciso/perso %d/%d; del metallo perso negli ingaggi da 2 a 99, %.0f%% è in quelli che cadono."
+               % (killed, lost, 100 * lost / allLost if allLost else 0))
+    out.append("")
+    return out
 
 
 def units_band(units):
@@ -824,6 +903,10 @@ def main(paths):
     if not paths:
         print(__doc__.strip(), file=sys.stderr)
         return 2
+    if paths[0] == "--stima":  # SGO 3, task 6: only the estimate against the outcome, of all the games
+        rows = engagements(*[Game(path) for path in paths[1:]])
+        print("\n".join(calibration_table(rows) + falls(rows)))
+        return 0
     games = [Game(path) for path in paths]
     for n, game in enumerate(games):
         if n:
