@@ -385,6 +385,8 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		NEEDS = {},
 		ROADS = {},
 		TARGETS = {},
+		--the needs at the points of its roads in the frame, for its force: hash -> n, and x, z, need (military_route.lua)
+		ROAD_MEMO = { AT = {}, X = {}, Z = {}, NEED = {}, frame = -1, force = -1, count = 0 },
 		needsFrame = -1000,
 		needsX = 0,
 		needsZ = 0,

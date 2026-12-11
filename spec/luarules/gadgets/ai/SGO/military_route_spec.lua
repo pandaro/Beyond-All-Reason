@@ -92,6 +92,20 @@ describe("SGO military_route", function()
 			assert.near(300 * ROOT, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
 			assert.equal(0, militarytm:routeNeed(SQUAD, TARGET, 0))
 		end)
+
+		it("routeNeed: the need at a point is kept for the frame and the force of the squad, for any road", function()
+			local TARGET = enemy(900, 100, 50)
+			local BLOB = enemy(500, 150, 300)
+			militarytm:RoutePoints("bot", 100, 100, 900, 100)
+			assert.near(300 * ROOT, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
+			strength(BLOB, 400)
+			assert.near(300 * ROOT, militarytm:routeNeed(SQUAD, nil, 2), 1e-6) -- the same points, another road
+			world.frame = world.frame + 1
+			assert.near(400 * ROOT, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
+			strength(BLOB, 500)
+			SQUAD.force = SQUAD.force + 1
+			assert.is_true(militarytm:routeNeed(SQUAD, TARGET, 2) > 400 * ROOT)
+		end)
 	end)
 
 	describe("the needs kept", function()

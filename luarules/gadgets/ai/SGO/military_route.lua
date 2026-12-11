@@ -21,6 +21,7 @@ local AVOID_FRAMES = 90 --@tune 45 180 frames between two looks at the road of a
 local AVOID_COST = 60 --@tune 24 240 added to a step into a cell near a bad contact (a straight step is 12)
 local WAIT_FRAMES = 1800 --@tune 900 3600 frames a squad waits for its force to be enough before it gives up
 MilitaryTM.AVOID_RADIUS = AVOID_RADIUS
+local MEMO_KEY = 65536 --x times this plus z: the hash of a point of a road (an elmo of x is more than a map of z)
 
 local mathSqrt = math.sqrt
 local mathMax = math.max
@@ -79,9 +80,34 @@ function MilitaryTM:routeNeed(SQUAD, TARGET, count)
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
 		if self:blobInFight(x, z, TARGET) then
-			self:Estimate(SQUAD, x, z, nil)
-			need = mathMax(need, self:NeedOfFight(SQUAD))
+			need = mathMax(need, self:roadPointNeed(SQUAD, x, z))
 		end
+	end
+	return need
+end
+
+--the need of the fight of the squad at a point of a road (Estimate with no target, NeedOfFight), kept for the frame
+--while its force is the same: the roads to several targets from where the squad is go through the same points. The
+--key is a hash of the point, which is checked: another point with the same key is not kept
+function MilitaryTM:roadPointNeed(SQUAD, x, z)
+	local MEMO, frame = SQUAD.ROAD_MEMO, Spring.GetGameFrame()
+	if MEMO.frame ~= frame or MEMO.force ~= SQUAD.force then
+		for key in pairs(MEMO.AT) do
+			MEMO.AT[key] = nil
+		end
+		MEMO.frame, MEMO.force, MEMO.count = frame, SQUAD.force, 0
+	end
+	local key = x * MEMO_KEY + z
+	local n = MEMO.AT[key]
+	if n and MEMO.X[n] == x and MEMO.Z[n] == z then
+		return MEMO.NEED[n]
+	end
+	self:Estimate(SQUAD, x, z, nil)
+	local need = self:NeedOfFight(SQUAD)
+	if not n then
+		n = MEMO.count + 1
+		MEMO.count, MEMO.AT[key] = n, n
+		MEMO.X[n], MEMO.Z[n], MEMO.NEED[n] = x, z, need
 	end
 	return need
 end
