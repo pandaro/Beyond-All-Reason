@@ -193,6 +193,25 @@ describe("SGO BlobsAM", function()
 			end
 		)
 
+		it(
+			"tells how much of it can be within a radius of a place in a time: the armed units seen at the speed"
+				.. " of their type, the dots of the radar at the speed given",
+			function()
+				world.DEFS[world.ids.tank].speed = 100
+				seen(10, "tank", 1) -- at 128
+				seen(11, "tank", 2) -- at 384
+				seen(12, "con", 2) -- unarmed: not in the share
+				onRadar(13, "tank", 3) -- at 640, worth 30
+				round()
+				local BLOB = blobsam:Blobs("G")[1]
+				assert.same({ 0.5, 0 }, { blobsam:Reach(BLOB, 0, 128, 200, 0, 50) })
+				assert.same({ 1, 0 }, { blobsam:Reach(BLOB, 0, 128, 200, 2, 50) }) -- 400 in 2 s
+				assert.same({ 1, 1 }, { blobsam:Reach(BLOB, 0, 128, 200, 2, 300) })
+				assert.same({ 0, 0 }, { blobsam:Reach(BLOB, 5000, 128, 200, 2, 300) })
+				assert.same({ 1, 1 }, { blobsam:Reach(BLOB, 384, 128, 300, 0, 0) })
+			end
+		)
+
 		it("counts a ghost as known", function()
 			seen(10, "tank", 1)
 			enemyam:UnitEnteredRadar(10, ENEMY)

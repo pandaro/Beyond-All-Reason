@@ -77,6 +77,38 @@ function BlobsAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end
 
+--how much of the blob can be within radius of x, z in seconds, from where its members were when it was made: the
+--share of the metal of its armed units seen, each at the speed of its type, and the share of the metal of its dots of
+--the radar, at dotSpeed (elmos a second); 0 where it has none
+---@return number armed, number dots
+function BlobsAM:Reach(BLOB, x, z, radius, seconds, dotSpeed)
+	local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
+	local far = radius + BLOB.spread + seconds * math.max(BLOB.fastest, dotSpeed)
+	if dx * dx + dz * dz > far * far then
+		return 0, 0
+	end
+	local MEMBERS = BLOB.MEMBERS
+	local X, Z, SPEED, METAL, ARMED, DOT =
+		MEMBERS.X, MEMBERS.Z, MEMBERS.SPEED, MEMBERS.METAL, MEMBERS.ARMED, MEMBERS.DOT
+	local armed, dots = 0, 0
+	for n = 1, MEMBERS.count do
+		local dot = DOT[n]
+		if dot or ARMED[n] then
+			local reach = radius + (dot and dotSpeed or SPEED[n]) * seconds
+			dx, dz = X[n] - x, Z[n] - z
+			if dx * dx + dz * dz <= reach * reach then
+				if dot then
+					dots = dots + METAL[n]
+				else
+					armed = armed + METAL[n]
+				end
+			end
+		end
+	end
+	local KNOWN, GUESS = BLOB.KNOWN, BLOB.GUESS
+	return KNOWN.armed > 0 and armed / KNOWN.armed or 0, GUESS.metal > 0 and dots / GUESS.metal or 0
+end
+
 -- kinds
 
 function BlobsAM:kinds()
@@ -119,6 +151,9 @@ local function newBlob()
 	local BLOB = { CELLS = {}, POS = {}, VELOCITY = {} }
 	BLOB.KNOWN = { THREAT = {}, RANGE = {}, DPS = {}, HP = {}, ARMED_HP = {} }
 	BLOB.GUESS = {}
+	--what it holds, one by one (Reach): where, the speed of its type (elmos a second), its metal, armed or not, a dot
+	--of the radar or not; count of them
+	BLOB.MEMBERS = { count = 0, X = {}, Z = {}, SPEED = {}, METAL = {}, ARMED = {}, DOT = {} }
 	return BLOB
 end
 
@@ -140,6 +175,20 @@ local function resetBlob(BLOB)
 	zeroLayers(KNOWN.HP) --health, by the layer of threat where they are (Toolbox.ThreatLayerAt): in one only
 	zeroLayers(KNOWN.ARMED_HP) --the same of the ones that shoot: what fights back (MilitaryTM:Estimate)
 	GUESS.count, GUESS.metal = 0, 0 --dots of the radar
+	BLOB.MEMBERS.count = 0
+	BLOB.fastest = 0 --the speed of its fastest unit seen
+	BLOB.spread = 0 --elmos from its centre to its farthest member
+end
+
+local function addMember(BLOB, x, z, speed, metal, armed, dot)
+	local MEMBERS = BLOB.MEMBERS
+	local n = MEMBERS.count + 1
+	MEMBERS.count = n
+	MEMBERS.X[n], MEMBERS.Z[n], MEMBERS.SPEED[n], MEMBERS.METAL[n] = x, z, speed, metal
+	MEMBERS.ARMED[n], MEMBERS.DOT[n] = armed, dot
+	if speed > BLOB.fastest then
+		BLOB.fastest = speed
+	end
 end
 
 function BlobsAM:takeBlob()
@@ -237,6 +286,7 @@ end
 --(ArmyGM: none for what reaches everywhere), its health in the layer of threat of where it is
 function BlobsAM:addKnown(BLOB, UNIT, x, z, i)
 	addMetal(BLOB, UNIT.metalCost, x, z)
+	addMember(BLOB, x, z, UNIT.speed or 0, UNIT.metalCost, UNIT.maxRange > 0, false)
 	local KNOWN = BLOB.KNOWN
 	KNOWN.count = KNOWN.count + 1
 	if UNIT.maxRange > 0 then
@@ -262,6 +312,7 @@ end
 
 function BlobsAM:addGuess(BLOB, metal, x, z)
 	addMetal(BLOB, metal, x, z)
+	addMember(BLOB, x, z, 0, metal, false, true)
 	BLOB.GUESS.count = BLOB.GUESS.count + 1
 	BLOB.GUESS.metal = BLOB.GUESS.metal + metal
 end
@@ -328,6 +379,12 @@ function BlobsAM:measure(BLOB) --centre, reliability and radius
 		farthest = math.max(farthest, dx * dx + dz * dz)
 	end
 	BLOB.radius = math.sqrt(farthest) + self.ai.gridgm.gridSizeHalf
+	local MEMBERS, spread = BLOB.MEMBERS, 0 ---@type table, number squared
+	for n = 1, MEMBERS.count do
+		local dx, dz = MEMBERS.X[n] - POS.x, MEMBERS.Z[n] - POS.z
+		spread = math.max(spread, dx * dx + dz * dz)
+	end
+	BLOB.spread = math.sqrt(spread)
 end
 
 local function isBetter(OLD, BEST) --more cells in common; of two with as many, the biggest

@@ -20,6 +20,11 @@ describe("SGO military_engage", function()
 		return BLOB
 	end
 
+	-- the armed units seen of the blob, all at this speed, at these x (z 100)
+	local function members(BLOB, speed, ...)
+		M.members(BLOB, speed, 100, ...)
+	end
+
 	-- a squad of 12 armpw (648 metal: 1080 dps, 4440 hp, range 180) active on a mission made up to 3000, 3000, at 200,
 	-- 100
 	before_each(function()
@@ -45,18 +50,77 @@ describe("SGO military_engage", function()
 			assert.same({ 1, 1, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.known, militarytm.FIGHT.turrets })
 		end)
 
-		it("counts a mobile blob that comes toward it within ARRIVE_FRAMES, only when asked", function()
-			local BLOB = enemy(200 + militarytm.ENGAGE_RADIUS + 300, 100, 324)
-			BLOB.VELOCITY = { x = -100, z = 0 } -- 5 s at most: it gets 500 closer
-			assert.is_true(militarytm:arriving(BLOB, 200, 100))
-			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil, false))
-			assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, true))
-			assert.equal(1, militarytm.FIGHT.arriving)
-			BLOB.VELOCITY.x = 100 -- it goes away
-			assert.is_false(militarytm:arriving(BLOB, 200, 100))
-			BLOB.VELOCITY = nil
-			assert.is_false(militarytm:arriving(BLOB, 200, 100))
+		describe("with the arrivals: a mobile blob counts for the part of it that can be in the fight", function()
+			-- with 324 of the enemy at 400, 100: the estimate is 4, and the fight lasts 2220 / 1080 s
+			it(
+				"a wide blob that touches the fight with units far and slow counts little, whole without arrivals",
+				function()
+					enemy(400, 100, 324)
+					local BLOB = enemy(1300, 100, 324)
+					BLOB.radius = 350
+					members(BLOB, 10, 950, 1300, 1500, 1600)
+					assert.is_true(militarytm:inFight(BLOB, 200, 100))
+					assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, false))
+					-- a quarter of it: 405 against 648
+					assert.near(2.56, militarytm:Estimate(SQUAD, 200, 100, nil, true), 1e-9)
+					assert.same({ 2, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.arriving })
+				end
+			)
+
+			it("the same blob with fast units counts more: those that are there before the end of the fight", function()
+				enemy(400, 100, 324)
+				local BLOB = enemy(1300, 100, 324)
+				BLOB.radius = 350
+				members(BLOB, 200, 950, 1300, 1500, 1600)
+				-- the quarter in it now: the fight lasts 2775 / 1080 s, in which 3 of the 4 are in it
+				assert.near(64 / 49, militarytm:Estimate(SQUAD, 200, 100, nil, true), 1e-9)
+				assert.near(2775 / 1080, militarytm.FIGHT.seconds, 1e-9)
+			end)
+
+			it("a blob out of the fight that can be in it before its end counts, one that cannot does not", function()
+				enemy(400, 100, 324)
+				local BLOB = enemy(1300, 100, 324)
+				members(BLOB, 200, 1300) -- 1100 from it: in 2.06 s it is 411 closer
+				assert.is_false(militarytm:inFight(BLOB, 200, 100))
+				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, false))
+				assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, true))
+				assert.near(2220 / 1080, militarytm.FIGHT.seconds, 1e-9)
+				assert.same({ 2, 1 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.arriving })
+				members(BLOB, 50, 1300) -- 103 closer
+				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, true))
+				assert.same({ 1, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.arriving })
+			end)
+
+			it("the dots of the radar come at the speed of the squad (87: 179 closer in 2.06 s)", function()
+				enemy(400, 100, 324)
+				local BLOB = enemy(1150, 100, 0) -- 950 from it, only dots of the radar
+				BLOB.KNOWN.count, BLOB.GUESS.metal = 0, 324
+				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, false))
+				assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, true))
+				BLOB.POS.x = 1200 -- 1000 from it
+				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, true))
+			end)
+
+			it("with nothing in the fight, the fight lasts nothing and nothing arrives", function()
+				local BLOB = enemy(1300, 100, 324)
+				members(BLOB, 1000, 1300)
+				assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil, true))
+				assert.same({ 0, 0 }, { militarytm.FIGHT.seconds, militarytm.FIGHT.blobs })
+			end)
 		end)
+
+		it(
+			"arriving (for the outrun): a mobile blob that comes toward it within ARRIVE_FRAMES at its velocity",
+			function()
+				local BLOB = enemy(200 + militarytm.ENGAGE_RADIUS + 300, 100, 324)
+				BLOB.VELOCITY = { x = -100, z = 0 } -- 5 s at most: it gets 500 closer
+				assert.is_true(militarytm:arriving(BLOB, 200, 100))
+				BLOB.VELOCITY.x = 100 -- it goes away
+				assert.is_false(militarytm:arriving(BLOB, 200, 100))
+				BLOB.VELOCITY = nil
+				assert.is_false(militarytm:arriving(BLOB, 200, 100))
+			end
+		)
 
 		it("NeedOfFight: the metal with which the estimate would be the ratio; 0 with no enemy", function()
 			enemy(400, 100, 324)

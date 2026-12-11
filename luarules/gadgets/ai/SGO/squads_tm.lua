@@ -237,6 +237,11 @@ function SquadsTM:newSquad(mtype, UNIT)
 				leastInBlobs = 0,
 				leastSeen = 0,
 				leastAge = 0,
+				--how long the fight lasts in the estimate, in seconds, then and at the lowest; those arriving at the
+				--lowest
+				seconds = 0,
+				leastSeconds = 0,
+				leastArriving = 0,
 			},
 			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of a garrison (military_interpose.lua)
 		},

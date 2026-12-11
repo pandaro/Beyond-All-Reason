@@ -721,17 +721,15 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it(
-			"counts the mobile blobs that come toward it within ARRIVE_FRAMES: it retreats before they are there",
+			"counts the part of a mobile blob that can be in the fight before it is over: it retreats before they are there",
 			function()
-				enemy(400, 100, 324) -- 4: it stays
+				enemy(400, 100, 324) -- 4: it stays; the fight lasts 2220 / 1080 s
 				enemy(200 + 800 + 400, 100, 800) -- out of the fight, 400 beyond ENGAGE_RADIUS
+				M.members(world.blobs.G[3], 100, 100, 1400) -- 206 closer by the end of the fight
 				turn()
 				turn(300)
 				assert.equal("active", SQUAD.state)
-				world.blobs.G[3].VELOCITY = { x = 100, z = 0 } -- away from it
-				turn()
-				assert.equal("active", SQUAD.state)
-				world.blobs.G[3].VELOCITY = { x = -100, z = 0 } -- toward it: in its fight in 4 seconds
+				M.members(world.blobs.G[3], 200, 100, 1400) -- 411 closer: in it
 				turn()
 				assert.equal("retreating", SQUAD.state)
 			end
@@ -796,7 +794,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat"
 				.. " unseen=0 by=hit place=way base=338 known=2 hold=0 turrets=0 blobs=2 arriving=0 lturrets=0 lblobs=2"
 				.. " lknown=2 lunits=11 lours=4029 lenemy=7492 lframes=150 moved=0 inblobs=%d+ seen=%d+ age=%d+ linblobs=%d+ lseen=%d+ lage=%d+"
-				.. " slost=54 ekill=270 elost=54 bkill=0 blost=0 early=54 searly=54$"
+				.. " slost=54 ekill=270 elost=54 bkill=0 blost=0 early=54 searly=54 tfight=[%d.]+ ltfight=[%d.]+ larriving=%d+$"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -872,7 +870,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(
 				1,
 				#lines(
-					" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0 turrets=0 .* lage=%d+ slost=.* searly=%d+$"
+					" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0 turrets=0 .* lage=%d+ slost=.* larriving=%d+$"
 				)
 			)
 		end)
@@ -1666,14 +1664,19 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				local list = army(3)
 				local SQUAD = squadOf(list[1])
 				moveTo(list, 600, 500)
-				world.blobs.G[1] = newBlob(1, 600 + 900, 500, 162) -- (162 / 162)²: 1, under RAID_ENTER
-				world.blobs.G[1].VELOCITY = { x = -50, z = 0 } -- in 2 seconds; the mex dies in 100 / 270
+				-- a turret of 54 in its fight, on the side of the enemy: the fight lasts 370 / 270 s, in which an army
+				-- of 162 at 100 elmos a second 900 from it comes into it, (162 / 216)²: under RAID_ENTER; it is there
+				-- in 2 seconds (at ARMY_SPEED), the mex dies in 100 / 270
+				world.blobs.STATIC[1] = newBlob(2, 600 + 750, 500, 54)
+				world.blobs.G[1] = newBlob(1, 600 + 900, 500, 162)
+				M.members(world.blobs.G[1], 100, 500, 600 + 900)
 				turn()
 				assert.same(
 					{ "raid", 1, 0 },
 					{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.LOG.raid.stayed, militarytm.ENDED.left }
 				)
 				world.blobs.G[1].POS.x = 600 + 700 -- there already: not in time
+				M.members(world.blobs.G[1], 100, 500, 600 + 700)
 				turn()
 				-- to the closest safe place: the first point of its road out of the fight
 				assert.same({ 1, "retreating", "road" }, { militarytm.ENDED.left, SQUAD.state, SQUAD.backKind })
