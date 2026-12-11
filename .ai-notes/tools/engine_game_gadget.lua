@@ -121,6 +121,84 @@ function gadget:UnitCreated(unitID)
 	reuseMax = math.max(reuseMax or gap, gap)
 end
 
+-- the build ladder of the teams of a Lua AI (read by .ai-notes/tools/scaletta.py): a line for every building finished,
+-- and the finished buildings by type at minutes 5, 10 and 15
+local LADDER_MINUTES = { [5] = true, [10] = true, [15] = true }
+local ladderClass = {}
+for unitDefID, unitDef in pairs(UnitDefs) do
+	if unitDef.isImmobile then
+		local level = tonumber(unitDef.customParams and unitDef.customParams.techlevel) or 1
+		if unitDef.isFactory then
+			ladderClass[unitDefID] = level >= 2 and "lab2" or "lab"
+		elseif (unitDef.extractsMetal or 0) > 0 then
+			ladderClass[unitDefID] = "mex"
+		elseif unitDef.isBuilder then
+			ladderClass[unitDefID] = "nano"
+		elseif #(unitDef.weapons or {}) > 0 then
+			ladderClass[unitDefID] = "tower"
+		else
+			ladderClass[unitDefID] = "other"
+		end
+	end
+end
+
+local function luaAIOf(teamID)
+	local luaAI = Spring.GetTeamLuaAI(teamID) or ""
+	return luaAI ~= "" and luaAI or nil
+end
+
+function gadget:UnitFinished(unitID, unitDefID, teamID)
+	local class = ladderClass[unitDefID]
+	local luaAI = class and luaAIOf(teamID)
+	if luaAI then
+		Spring.Echo(
+			string.format(
+				"%s built frame=%d team=%d ai=%s class=%s def=%s",
+				TAG,
+				Spring.GetGameFrame(),
+				teamID,
+				luaAI,
+				class,
+				UnitDefs[unitDefID].name
+			)
+		)
+	end
+end
+
+local function ladderCounts(minute)
+	for _, teamID in ipairs(Spring.GetTeamList()) do
+		local luaAI = luaAIOf(teamID)
+		if luaAI then
+			local count = {}
+			for _, unitID in ipairs(Spring.GetTeamUnits(teamID) or {}) do
+				local unitDefID = Spring.GetUnitDefID(unitID)
+				if ladderClass[unitDefID] and not Spring.GetUnitIsBeingBuilt(unitID) then
+					local name = UnitDefs[unitDefID].name
+					count[name] = (count[name] or 0) + 1
+				end
+			end
+			local names = {}
+			for name in pairs(count) do
+				names[#names + 1] = name
+			end
+			table.sort(names)
+			for i, name in ipairs(names) do
+				names[i] = name .. "=" .. count[name]
+			end
+			Spring.Echo(
+				string.format(
+					"%s buildings minute=%d team=%d ai=%s %s",
+					TAG,
+					minute,
+					teamID,
+					luaAI,
+					table.concat(names, " ")
+				)
+			)
+		end
+	end
+end
+
 function gadget:GameOver(winningAllyTeams)
 	local frame = Spring.GetGameFrame()
 	report("SUMMARY")
@@ -151,5 +229,8 @@ function gadget:GameFrame(n)
 		)
 	elseif n > 0 and n % FRAMES_PER_MINUTE == 0 and n < END_FRAME then
 		report(string.format("minute %2d", n / FRAMES_PER_MINUTE))
+	end
+	if n > 0 and n % FRAMES_PER_MINUTE == 0 and LADDER_MINUTES[n / FRAMES_PER_MINUTE] then
+		ladderCounts(n / FRAMES_PER_MINUTE)
 	end
 end
