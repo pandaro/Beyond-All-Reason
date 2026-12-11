@@ -1,11 +1,18 @@
 """The SGO suite: games of SGO against BARb, data collection only. It never changes the code of SGO.
 
 Commands (the launcher `suite` runs this file with the Python of ~/.spring/sgo-suite/venv):
-  suite corri [--profilo easy] [--gruppi 1v1,2v2,...] [--giri N] [--specchio] [--riferimento]
-                     the loop, one game at a time, until stopped
+  suite via [--profilo easy] [--gruppi 1v1,2v2,...] [--giri N] [--specchio] [--riferimento] [--solo-coda]
+            [--senza-controllore] [--controllo SECONDI]
+                     the loop in tmux (session "suite", window "corsa") and its controller (window "controllore"):
+                     first the cards of the queue, then the free rounds
+  suite corri [the same options of the loop]   the loop itself, in this terminal
   suite stop [ora]   stop after the game running ("ora": now, the game running is lost and played again)
   suite stato        what runs, what was played last
   suite guarda [gruppo]   the next game (of that group) with graphics, at normal speed
+
+A card is a JSON file in coda/ (see LEGGIMI.md): its games, played in order, a card after the other in order of
+name; a card left halfway goes on from the game after the last one finished. When its games are over, its
+summaries go to dati/<card>/ and the card to coda/fatte/.
 
 A free round is one game per group (1v1, 2v2, 3v3, 4v4, 5v5, 8v8, FFA), the map drawn from the pool without repeats,
 sides alternated, factions in turn, SGO against BARb of the profile given. The commit is the one of the branch sgo1
@@ -17,6 +24,7 @@ clone is fetched from the real repository (remote "vero") and checked out at the
 tree, undone after the game. The engine runs isolated (--isolation --write-dir), its games/ holds only the clone.
 """
 import argparse
+import collections
 import datetime
 import fcntl
 import glob
@@ -25,6 +33,7 @@ import json
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -50,6 +59,13 @@ RUNNING_FILE = os.path.join(SUITE, "in_corso.json")
 STOPPED_FILE = os.path.join(SUITE, "fermata.json")  # why the suite stopped; removed at the next start
 SUITE_LOCK = os.path.join(SUITE, "suite.lock")  # held by the loop while it lives
 JOURNAL = os.path.join(SUITE, "partite.jsonl")  # one line per game played, every attempt
+QUEUE = os.path.join(SUITE, "coda")  # the cards of the jobs, played in order of name
+DONE = os.path.join(QUEUE, "fatte")
+DISCARDED = os.path.join(QUEUE, "scartate")  # cards that cannot be read or played, with the reason
+OPTIONS_FILE = os.path.join(SUITE, "opzioni.json")  # the options of the last `suite via`, for `suite rilancia`
+ERRORS_FILE = os.path.join(SUITE, "suite.err")  # what the loop writes on stderr
+SESSION = "suite"  # the tmux session: window "corsa" (the loop) and "controllore"
+SUMMARY_KINDS = ("termometro", "scaletta", "perso", "tempi")
 # the changes of the clone's working tree, undone after every game
 OBSERVER = "luarules/gadgets/suite_observer.lua"
 CONTROL = "luarules/gadgets/dbg_shard_engine_game.lua"
@@ -346,6 +362,219 @@ def next_free_plan(state, pool, options):
     return plan
 
 
+# ---------- the queue ----------
+
+def parse_startscript(name):
+    """The map and the teams (team, ally, fazione, ai, profilo) of a startscript of .ai-notes/tools/startscripts."""
+    text = open(os.path.join(TOOLS, "startscripts", name + ".txt")).read()
+    found = re.search(r"MapName=([^;]*);", text)
+    if not found or "@QUIT_FRAME@" not in text:
+        raise ValueError(f"startscript {name}: senza MapName o senza @QUIT_FRAME@")
+    teams = {}
+    for match in re.finditer(r"\[TEAM(\d+)\]\s*\{([^}]*)\}", text):
+        side, ally = re.search(r"Side=([^;]*);", match.group(2)), re.search(r"AllyTeam=(\d+);", match.group(2))
+        teams[int(match.group(1))] = {"team": int(match.group(1)), "ally": int(ally.group(1)) if ally else 0,
+                                      "fazione": side.group(1).strip() if side else "", "ai": "", "profilo": ""}
+    headers = list(re.finditer(r"\[(AI|TEAM|ALLYTEAM|PLAYER)(\d+)\]", text))
+    for index, match in enumerate(headers):
+        if match.group(1) != "AI":
+            continue
+        segment = text[match.end(): headers[index + 1].start() if index + 1 < len(headers) else len(text)]
+        team, short = re.search(r"\bTeam=(\d+);", segment), re.search(r"ShortName=([^;]*);", segment)
+        profile = re.search(r"profile=([^;]*);", segment)
+        if team and int(team.group(1)) in teams:
+            teams[int(team.group(1))].update(ai=short.group(1).strip() if short else "",
+                                             profilo=profile.group(1).strip() if profile else "")
+    return found.group(1).strip(), [teams[team] for team in sorted(teams)]
+
+
+def group_of(teams):
+    sizes = collections.Counter(t["ally"] for t in teams)
+    if len(sizes) == 2 and len(set(sizes.values())) == 1:
+        size = next(iter(sizes.values()))
+        return f"{size}v{size}"
+    if all(count == 1 for count in sizes.values()):
+        return f"ffa{len(sizes)}"
+    return "v".join(str(sizes[ally]) for ally in sorted(sizes))
+
+
+def pool_boxes(pool, group, map_name):
+    """The start boxes of a map from the pool; a strip on the left and one on the right if the map is not there."""
+    if group.startswith("ffa"):
+        return None
+    for entry in pool["groups"].get(group, []):
+        if entry["map"] == map_name:
+            return entry["boxes"]
+    return [[0, 0, 0.25, 1], [0.75, 0, 1, 1]]
+
+
+def card_name(path):
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def load_card(path, pool):
+    """A card of the queue and its games in the order they are played; ValueError (or KeyError, TypeError) if it
+    is wrong."""
+    with open(path) as file:
+        card = json.load(file)
+    name = card_name(path)
+    labels = card.get("commit")
+    if not isinstance(labels, dict) or not labels:
+        raise ValueError("«commit» dev'essere un oggetto: etichetta → commit")
+    for kind in card.get("riassunti", []):
+        if kind not in SUMMARY_KINDS:
+            raise ValueError(f"riassunto sconosciuto: {kind} (si può: {', '.join(SUMMARY_KINDS)})")
+    games = []
+    for number, serie in enumerate(card["serie"], 1):
+        serie_name = serie.get("nome", str(number))
+        commits = serie.get("commit", list(labels))
+        commits = [commits] if isinstance(commits, str) else commits
+        for label in commits:
+            if label not in labels:
+                raise ValueError(f"serie {serie_name}: commit {label} non è tra quelli della scheda")
+        reps, minutes = int(serie.get("ripetizioni", 1)), int(serie["minuti"])
+        if serie.get("alterna_commit", True):
+            order = [(n, label) for n in range(reps) for label in commits]
+        else:
+            order = [(n, label) for label in commits for n in range(reps)]
+        alternate_sides = serie.get("alterna_lati", True)
+        scripts = serie.get("startscript")
+        if scripts:
+            scripts = [scripts] if isinstance(scripts, str) else scripts
+            parsed = {script: parse_startscript(script) for script in scripts}
+        else:
+            group, map_name = serie["formato"], serie["mappa"]
+            if group not in GROUPS[:-1] and not re.fullmatch(r"ffa\d+", group):
+                raise ValueError(f"serie {serie_name}: formato sconosciuto {group}")
+            boxes = serie.get("boxes") or pool_boxes(pool, group, map_name)
+            profile = serie.get("profilo_barb", card.get("profilo_barb", BARB_PROFILE))
+        for n, label in order:
+            base = {"tipo": "scheda", "scheda": name, "serie": serie_name, "ripetizione": n + 1,
+                    "etichetta_commit": label, "ref": str(labels[label]), "limite_min": minutes,
+                    "scatola_nera": bool(card.get("scatola_nera", True)), "modo": "normale"}
+            if scripts:
+                script = scripts[n % len(scripts)] if alternate_sides else scripts[0]
+                map_name, teams = parsed[script]
+                plan = base | {"startscript": script, "mappa": map_name, "squadre": teams, "gruppo": group_of(teams),
+                               "boxes": None}
+            else:
+                side = (int(serie.get("lato", 0)) + (n if alternate_sides else 0)) % 2
+                rng = random.Random(f"{name}/{serie_name}/{n}")
+                plan = generated_plan(group, map_name, boxes, minutes, side, n, profile, rng) | base
+                plan["profilo_barb"] = profile
+            games.append(plan)
+    if not games:
+        raise ValueError("nessuna partita")
+    return card, games
+
+
+def discard(path, error):
+    os.makedirs(DISCARDED, exist_ok=True)
+    target = os.path.join(DISCARDED, os.path.basename(path))
+    shutil.move(path, target)
+    with open(target + ".perché", "w") as file:
+        file.write(f"{error}\n")
+    log(f"scheda {card_name(path)} scartata, in coda/scartate: {error}")
+
+
+def journal():
+    games = []
+    if os.path.exists(JOURNAL):
+        with open(JOURNAL) as file:
+            for line in file:
+                try:
+                    games.append(json.loads(line))
+                except ValueError:
+                    pass
+    return games
+
+
+def run_tool(arguments, target):
+    with open(target, "w") as file:
+        subprocess.run([sys.executable, "-B", *arguments], stdout=file, stderr=subprocess.STDOUT, cwd=TOOLS)
+
+
+def summarize(name, card, out):
+    """The summaries of a card in dati/<card>/: partite.tsv (every attempt) and, for every series, the tools asked
+    (termometro and scaletta: the first commit against each other; perso and tempi: one per commit), on the
+    infologs of the games that played to their end with data."""
+    os.makedirs(out, exist_ok=True)
+    games = [g for g in journal() if g.get("scheda") == name]
+    columns = ("indice", "serie", "ripetizione", "etichetta_commit", "commit", "startscript", "mappa", "tentativo",
+               "partita_id", "esito", "dati", "durata_reale_s", "ram_max_mb", "controlli")
+    with open(os.path.join(out, "partite.tsv"), "w") as file:
+        file.write("\t".join(columns) + "\n")
+        for g in games:
+            file.write("\t".join("; ".join(g[c]) if isinstance(g.get(c), list) else
+                                 "" if g.get(c) is None else str(g[c]) for c in columns) + "\n")
+    usable = {g["indice"]: g for g in games if g.get("dati") and g["esito"] in PLAYED and g.get("infolog")}
+    temporary = os.path.join(SUITE, "lavoro", f"riassunto-{name}")
+    shutil.rmtree(temporary, ignore_errors=True)
+    os.makedirs(temporary)
+    files = collections.defaultdict(list)  # (serie, label) -> infologs
+    for g in sorted(usable.values(), key=lambda g: g["indice"]):
+        path = os.path.join(temporary, f"{g['serie']}-{g['etichetta_commit']}-{g['ripetizione']:02d}_{g['partita_id']}.txt")
+        with gzip.open(g["infolog"], "rb") as packed, open(path, "wb") as plain:
+            shutil.copyfileobj(packed, plain)
+        files[(g["serie"], g["etichetta_commit"])].append(path)
+    for serie in dict.fromkeys(g["serie"] for g in usable.values()):
+        labels = [label for label in card["commit"] if files.get((serie, label))]
+        for kind in card.get("riassunti", []):
+            if kind in ("termometro", "scaletta"):
+                tool = os.path.join(TOOLS, kind + ".py")
+                first = files[(serie, labels[0])]
+                if len(labels) == 1:
+                    run_tool([tool, *first], os.path.join(out, f"{serie}-{kind}-{labels[0]}.txt"))
+                for label in labels[1:]:
+                    run_tool([tool, *first, "--", *files[(serie, label)]],
+                             os.path.join(out, f"{serie}-{kind}-{labels[0]}-{label}.txt"))
+            else:
+                tool = [os.path.join(TOOLS, "blackbox.py"), "--perso"] if kind == "perso" else [
+                    os.path.join(TOOLS, "tempi.py")]
+                for label in labels:
+                    run_tool([*tool, *files[(serie, label)]], os.path.join(out, f"{serie}-{kind}-{label}.txt"))
+    shutil.rmtree(temporary, ignore_errors=True)
+
+
+def next_card_plan(state, pool):
+    """The next game of the queue, None when the queue is empty. A card whose games are all played gets its
+    summaries and moves to coda/fatte; a card that cannot be read, or whose commits are not there, to
+    coda/scartate."""
+    for path in sorted(glob.glob(os.path.join(QUEUE, "*.json"))):
+        name = card_name(path)
+        try:
+            card, games = load_card(path, pool)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            discard(path, error)
+            continue
+        cards = state.setdefault("schede", {})
+        progress = cards.setdefault(name, {"fatte": []})
+        left = [index for index in range(len(games)) if index not in progress["fatte"]]
+        if not left:
+            summarize(name, card, os.path.join(SUITE, "dati", name))
+            os.makedirs(DONE, exist_ok=True)
+            shutil.move(path, os.path.join(DONE, os.path.basename(path)))
+            state.setdefault("schede_finite", {})[name] = cards.pop(name) | {"finita": now().isoformat(timespec="seconds")}
+            log(f"scheda {name} finita: riassunti in dati/{name}, la scheda in coda/fatte")
+            continue
+        if progress.get("riferimenti") != card["commit"]:
+            try:
+                fetch_clone()
+                progress["commit"] = {label: resolve(ref) for label, ref in card["commit"].items()}
+            except (subprocess.CalledProcessError, SuiteError) as error:
+                cards.pop(name)
+                discard(path, error)
+                continue
+            progress.update(riferimenti=card["commit"], inizio=now().isoformat(timespec="seconds"))
+            log(f"scheda {name}: {len(games)} partite, " + ", ".join(
+                f"{label} {sha[:10]}" for label, sha in progress["commit"].items()))
+        index = left[0]
+        plan = games[index] | {"indice": index, "commit": progress["commit"][games[index]["etichetta_commit"]],
+                               "blocco": f"scheda-{name}"}
+        return plan
+    return None
+
+
 # ---------- a game ----------
 
 def write_script(game, path):
@@ -618,6 +847,15 @@ def watch_request(plan):
     return {"guarda": request}
 
 
+def done(state, plan):
+    """The game of the plan is over (played, or left out): the next one comes after it."""
+    if plan["tipo"] == "scheda":
+        progress = state["schede"][plan["scheda"]]
+        progress["fatte"] = sorted(set(progress["fatte"]) | {plan["indice"]})
+    else:
+        state.pop("libera", None)
+
+
 def run_suite(args):
     os.makedirs(SUITE, exist_ok=True)
     lock = take_suite_lock()
@@ -634,7 +872,8 @@ def run_suite(args):
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda *_: control.update(stop_now=True))
     options = {"profilo": args.profilo, "gruppi": args.gruppi.split(",") if args.gruppi else list(GROUPS),
-               "giri": args.giri, "specchio": args.specchio, "riferimento": args.riferimento}
+               "giri": args.giri, "specchio": args.specchio, "riferimento": args.riferimento,
+               "solo_coda": args.solo_coda}
     pool = json.load(open(os.path.join(SUITE_TOOLS, "pool.json")))
     state = load_json(STATE_FILE, {})
     state["giri_fatti"] = 0
@@ -647,8 +886,9 @@ def run_suite(args):
     if state.get("blocco_commit") != sha:
         state.update({"blocco": f"{now():%Y%m%d}-{sha[:8]}", "blocco_commit": sha})
     state["libera_commit"] = sha
-    log(f"suite avviata: commit {sha[:10]} di {BRANCH}, gruppi {','.join(options['gruppi'])}, BARb {args.profilo}"
-        f"{', specchio' if args.specchio else ''}{', riferimento' if args.riferimento else ''}")
+    log(f"suite avviata: giri liberi al commit {sha[:10]} di {BRANCH}, gruppi {','.join(options['gruppi'])}, "
+        f"BARb {args.profilo}{', specchio' if args.specchio else ''}{', riferimento' if args.riferimento else ''}"
+        f"{', solo la coda' if args.solo_coda else ''}")
     attempts = state.setdefault("tentativi", {})
     try:
         while True:
@@ -666,12 +906,19 @@ def run_suite(args):
                     "commit": state["libera_commit"], "blocco": state["blocco"]}
                 state["libera"] = plan
             else:
-                plan = next_free_plan(state, pool, options)
+                plan = next_card_plan(state, pool)
+                if plan is None and options["solo_coda"]:
+                    stopped("coda finita (--solo-coda)")
+                    break
+                plan = plan or next_free_plan(state, pool, options)
             if plan is None:
                 stopped(f"fatti i {options['giri']} giri chiesti")
                 break
             plan["dal_vivo"] = bool(live)
-            key = f"libera:{plan['giro']}:{plan['gruppo']}:{plan['mappa']}"
+            if plan["tipo"] == "scheda":
+                key = f"scheda:{plan['scheda']}:{plan['indice']}"
+            else:
+                key = f"libera:{plan['giro']}:{plan['gruppo']}:{plan['mappa']}"
             attempt = attempts.get(key, 0) + 1
             attempts[key] = attempt
             save_json(STATE_FILE, state)
@@ -686,7 +933,7 @@ def run_suite(args):
                 stopped(f"memoria libera sotto il {RAM_FREE_SHARE:.0%} durante {game['partita_id']}: "
                         "la partita è stata fermata e non ne parte un'altra")
                 break
-            state.pop("libera", None)
+            done(state, plan)
             attempts.pop(key, None)
     except SuiteError as error:
         stopped(str(error))
@@ -702,6 +949,80 @@ def run_suite(args):
 
 # ---------- commands ----------
 
+def tmux(*args):
+    return subprocess.run(["tmux", *args], capture_output=True, text=True)
+
+
+def start_window(name, command):
+    """A window of the tmux session of the suite running the command (an old window of that name goes first)."""
+    if tmux("has-session", "-t", SESSION).returncode == 0:
+        windows = tmux("list-windows", "-t", SESSION, "-F", "#{window_name}").stdout.split()
+        if name in windows:
+            tmux("kill-window", "-t", f"{SESSION}:{name}")
+    if tmux("has-session", "-t", SESSION).returncode == 0:
+        tmux("new-window", "-d", "-t", f"{SESSION}:", "-n", name, "-c", SUITE, command)
+    else:
+        tmux("new-session", "-d", "-s", SESSION, "-n", name, "-c", SUITE, command)
+
+
+def start_loop(loop_args):
+    command = shlex.join([os.path.join(SUITE_TOOLS, "suite"), "corri", *loop_args]) + f" 2>> {shlex.quote(ERRORS_FILE)}"
+    start_window("corsa", command)
+
+
+def check_queue(pool):
+    """Every card of the queue read as the loop will read it: the problems, if any."""
+    problems = []
+    for path in sorted(glob.glob(os.path.join(QUEUE, "*.json"))):
+        try:
+            _, games = load_card(path, pool)
+            print(f"  scheda {card_name(path)}: {len(games)} partite")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            problems.append(f"scheda {card_name(path)}: {error}")
+    return problems
+
+
+def loop_args(args):
+    out = ["--profilo", args.profilo]
+    if args.gruppi:
+        out += ["--gruppi", args.gruppi]
+    if args.giri:
+        out += ["--giri", str(args.giri)]
+    out += [flag for flag, on in (("--specchio", args.specchio), ("--riferimento", args.riferimento),
+                                  ("--solo-coda", args.solo_coda)) if on]
+    return out
+
+
+def go(args):
+    if alive():
+        print("la suite gira già")
+        return 0
+    pool = json.load(open(os.path.join(SUITE_TOOLS, "pool.json")))
+    print("coda:")
+    problems = check_queue(pool)
+    if problems:
+        print("non parto, la coda ha problemi:\n  " + "\n  ".join(problems))
+        return 1
+    if not args.solo_coda:
+        print(f"poi giri liberi, gruppi {args.gruppi or ','.join(GROUPS)}, BARb {args.profilo}")
+    save_json(OPTIONS_FILE, {"corri": loop_args(args), "controllo": args.controllo})
+    state = load_json(STATE_FILE, {})
+    state["rilanci_di_fila"] = 0
+    save_json(STATE_FILE, state)
+    start_loop(loop_args(args))
+    print(f"partita: tmux attach -t {SESSION}; stato: suite stato; log: {os.path.join(SUITE, 'suite.log')}")
+    return 0
+
+
+def add_loop_options(parser):
+    parser.add_argument("--profilo", default=BARB_PROFILE, help="profile of BARb in the free rounds")
+    parser.add_argument("--gruppi", default="", help="groups of a free round, comma separated (default all)")
+    parser.add_argument("--giri", type=int, default=0, help="free rounds before stopping (0: until stopped)")
+    parser.add_argument("--specchio", action="store_true", help="every free game followed by its mirror")
+    parser.add_argument("--riferimento", action="store_true", help="free games of BARb against BARb")
+    parser.add_argument("--solo-coda", action="store_true", help="stop when the queue is over, no free rounds")
+
+
 def status():
     print("suite: " + ("gira" if alive() else "ferma"))
     stop = load_json(STOPPED_FILE, None)
@@ -710,6 +1031,13 @@ def status():
     running = load_json(RUNNING_FILE, {})
     if isinstance(running, dict) and running.get("partita") and alive():
         print(f"  in corso: {running['partita']} {running['mappa']}, {running['secondi']} s, {running['ram_mb']} MB")
+    state = load_json(STATE_FILE, {})
+    print("coda:")
+    for path in sorted(glob.glob(os.path.join(QUEUE, "*.json"))):
+        progress = state.get("schede", {}).get(card_name(path), {})
+        print(f"  {card_name(path)}: {len(progress.get('fatte', []))} partite fatte")
+    if state.get("libera_commit"):
+        print(f"giri liberi: commit {state['libera_commit'][:10]}, giro {state.get('giri', 0)}")
     print("ultime partite:")
     if os.path.exists(JOURNAL):
         for line in open(JOURNAL).readlines()[-8:]:
@@ -721,11 +1049,11 @@ def main():
     parser = argparse.ArgumentParser(prog="suite")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("corri", help="the loop; usually through `suite via`")
-    run.add_argument("--profilo", default=BARB_PROFILE, help="profile of BARb in the free rounds")
-    run.add_argument("--gruppi", default="", help="groups of a free round, comma separated (default all)")
-    run.add_argument("--giri", type=int, default=0, help="free rounds before stopping (0: until stopped)")
-    run.add_argument("--specchio", action="store_true", help="every free game followed by its mirror")
-    run.add_argument("--riferimento", action="store_true", help="free games of BARb against BARb")
+    add_loop_options(run)
+    start = sub.add_parser("via", help="the loop and its controller in tmux")
+    add_loop_options(start)
+    start.add_argument("--senza-controllore", action="store_true")
+    start.add_argument("--controllo", type=int, default=900, help="seconds between two checks of the controller")
     stop = sub.add_parser("stop")
     stop.add_argument("ora", nargs="?", default="")
     watch = sub.add_parser("guarda")
@@ -735,6 +1063,8 @@ def main():
     os.makedirs(SUITE, exist_ok=True)
     if args.command == "corri":
         return run_suite(args)
+    if args.command == "via":
+        return go(args)
     if args.command == "stop":
         with open(STOP_FILE, "w") as file:
             file.write("ora" if args.ora == "ora" else "fine")
