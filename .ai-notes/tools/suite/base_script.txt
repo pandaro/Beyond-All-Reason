@@ -1,4 +1,4 @@
-// Night suite: base startscript; suite.py fills in the map, the start type, the time limit and the teams. From prova_box_atg_8v8.txt.
+// The suite: base startscript of a generated game; suite.py fills in the map, the start type, the time limit and the teams.
 [GAME]
 {
 	MapName=@MAP@;

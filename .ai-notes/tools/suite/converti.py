@@ -147,9 +147,11 @@ def main(game_dir, manifest_path, out_dir):
     game_id = manifest["partita_id"]
     os.makedirs(out_dir, exist_ok=True)
 
+    tables = {}
     for name in OBSERVER_TABLES:
         table = read_csv(os.path.join(game_dir, f"suite_{name}.csv"))
         if table is not None:
+            tables[name] = table
             pq.write_table(with_game(table, game_id), os.path.join(out_dir, f"{name}.parquet"))
 
     end = read_csv(os.path.join(game_dir, "suite_fine.csv"))
@@ -179,7 +181,33 @@ def main(game_dir, manifest_path, out_dir):
     if errors:
         pq.write_table(pa.Table.from_pylist(errors), os.path.join(out_dir, "errori.parquet"))
     write_blackbox(os.path.join(game_dir, "infolog.txt"), game_id, out_dir)
+    write_summary(tables, manifest, end_frame, errors, out_dir)
     return end_frame
+
+
+def write_summary(tables, manifest, end_frame, errors, out_dir):
+    """riassunto.json, for the suite and its controller: the last frame, the snapshot rows, for every team the units
+    finished by kind (edifici: economy, factories and defences; esercito; costruttori), the errors by source."""
+    kinds = {"eco": "edifici", "fabbrica": "edifici", "difesa": "edifici", "esercito": "esercito",
+             "costruttore": "costruttori"}
+    category = {}
+    if "tipi" in tables:
+        category = dict(zip(tables["tipi"].column("def_id").to_pylist(), tables["tipi"].column("categoria").to_pylist()))
+    teams = {str(t["team"]): {"ai": t["ai"], "edifici": 0, "esercito": 0, "costruttori": 0} for t in manifest["squadre"]}
+    if "unita_eventi" in tables:
+        events = tables["unita_eventi"]
+        for event, def_id, team in zip(events.column("evento").to_pylist(), events.column("def_id").to_pylist(),
+                                       events.column("team").to_pylist()):
+            kind = kinds.get(category.get(def_id))
+            if event == "finita" and kind and str(team) in teams:
+                teams[str(team)][kind] += 1
+    by_source = {}
+    for row in errors:
+        by_source[row["fonte"]] = by_source.get(row["fonte"], 0) + row["volte"]
+    summary = {"frame_fine": end_frame, "snapshot": tables["snapshot"].num_rows if "snapshot" in tables else 0,
+               "squadre": teams, "errori": by_source}
+    with open(os.path.join(out_dir, "riassunto.json"), "w") as file:
+        json.dump(summary, file, indent=1)
 
 
 if __name__ == "__main__":
