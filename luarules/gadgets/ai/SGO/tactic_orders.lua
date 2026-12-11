@@ -92,7 +92,7 @@ function TacticTM:roleTowers(role)
 		return false
 	end
 	local wanted, have = math.ceil(flag / ROLE_TOWER_FLAG), 0
-	for _, TOWER in pairs(self.ai.statictm.TOWERS) do
+	for _, TOWER in ipairs(self.ai.statictm:Towers()) do
 		local RANGE = TOWER.UNIT.RANGE
 		have = have + ((role == "air" and RANGE.A > 0 or role == "water" and RANGE.S > 0) and 1 or 0)
 	end

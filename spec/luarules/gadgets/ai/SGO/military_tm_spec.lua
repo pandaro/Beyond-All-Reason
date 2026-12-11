@@ -1090,7 +1090,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				territory = "ours",
 				COUNT = { ours = 1 },
 			}
-			world.ai.statictm.TOWERS[500] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 200 }
+			SgoTeam.place(world, 500, "armllt", 1, 900, 200)
 			turn(31) -- the points are looked at again
 		end
 
@@ -1133,7 +1133,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			heldPoint(50)
 			local list = army(1)
 			assert.equal(900, squadOf(list[1]).GOAL.x)
-			world.ai.statictm.TOWERS[500] = nil
+			world.units[500] = nil
 			world.ai.statictm:Taken() -- a tower event: the points are looked at again
 			turn(31)
 			turn()

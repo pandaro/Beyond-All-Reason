@@ -192,7 +192,7 @@ function MilitaryTM:AirText()
 		end
 	end
 	local towers = 0
-	for _, TOWER in pairs(self.ai.statictm.TOWERS or {}) do
+	for _, TOWER in ipairs(self.ai.statictm:Towers()) do
 		towers = towers + (TOWER.UNIT.RANGE.A > 0 and 1 or 0)
 	end
 	local C, go, aaWant = self.counts, self:AirGo(), self:AAWant()

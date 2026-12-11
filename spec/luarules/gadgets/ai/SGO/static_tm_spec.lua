@@ -168,7 +168,7 @@ describe("SGO StaticTM", function()
 
 		it("is vetoed on a layer where a tower covers it: the ground by a light laser tower", function()
 			SgoTeam.point(world, 1000, 700)
-			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 900 }
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			lookAt(0)
 			assert.is_true(statictm:Covered("G", 1000, 700))
 			assert.are.equal("base", statictm:Target().kind)
@@ -182,7 +182,7 @@ describe("SGO StaticTM", function()
 
 		it("is on the air where planes hit us, and the towers of the orders of antiair go there too", function()
 			SgoTeam.point(world, 1000, 700)
-			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 900 }
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			local damage = 0
 			world.ai.damageam = {
 				AirDamage = function(_, x, z, radius)
@@ -261,7 +261,7 @@ describe("SGO StaticTM", function()
 			end
 			world.enemyAir = 200
 			local GROUP = SgoTeam.point(world, 1000, 700)
-			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 900 }
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			local NECK = choke(200, 650, 0.9)
 			world.resources[NECK.INDEX], NECK.SCORES.bot.position = 0, 0.1
 			lookAt(0)
@@ -358,23 +358,47 @@ describe("SGO StaticTM", function()
 			SgoTeam.point(world, 200, 700, { threat = 60 })
 			lookAt(0)
 			assert.same({ { 384, 384, 0, "base" } }, anchors(militarytm))
-			statictm.TOWERS[900] = { UNIT = world.DEFS[ids.armllt], x = 1000, z = 750 }
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 750)
 			lookAt(1)
 			assert.same({ { 384, 384, 0, "base" }, { 1000, 700, 30, "held" } }, anchors(militarytm))
-			statictm.TOWERS[901] = { UNIT = world.DEFS[ids.armllt], x = 200, z = 750 }
+			SgoTeam.place(world, 901, "armllt", 1, 200, 750)
 			lookAt(2)
 			assert.equal(3, #anchors(militarytm))
 			assert.same({ 200, 700, 60, "held" }, anchors(militarytm)[3])
 		end)
 	end)
 
-	it("keeps its towers, built or under way, until they die", function()
-		SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true
-		SgoTeam.created(world, 950)
-		assert.same({ 500, 500 }, { statictm.TOWERS[950].x, statictm.TOWERS[950].z })
-		SgoTeam.dead(world, 950)
-		assert.is_nil(statictm.TOWERS[950])
-	end)
+	it(
+		"has for towers the ones of the team in the register, built or under way, and looks again when one comes or dies",
+		function()
+			SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true
+			SgoTeam.place(world, 951, "armllt", 1, 700, 500, SgoTeam.TEAM + 1) -- of an ally
+			SgoTeam.place(world, 952, "armmex", 1, 900, 500)
+			lookAt(0)
+			SgoTeam.created(world, 950)
+			assert.is_true(statictm.dirty)
+			local TOWERS = statictm:Towers()
+			assert.same({ 1, 950, 500, 500 }, { #TOWERS, TOWERS[1].id, TOWERS[1].x, TOWERS[1].z })
+			assert.equal(1, statictm:towerCount())
+			lookAt(1)
+			SgoTeam.dead(world, 950)
+			assert.is_true(statictm.dirty)
+			assert.equal(0, statictm:towerCount())
+		end
+	)
+
+	it(
+		"lets a point where no tower had a place be looked at again when a building of ours dies, not one of an ally",
+		function()
+			statictm.FAILED_POINTS.base = true
+			SgoTeam.place(world, 951, "armmex", 1, 700, 500, SgoTeam.TEAM + 1)
+			SgoTeam.dead(world, 951)
+			assert.is_true(statictm.FAILED_POINTS.base)
+			SgoTeam.place(world, 952, "armmex", 1, 900, 500)
+			SgoTeam.dead(world, 952)
+			assert.is_nil(statictm.FAILED_POINTS.base)
+		end
+	)
 
 	it("has a line for the tower that a builder takes: the point, the threats, why, the tower and the share", function()
 		SgoTeam.point(world, 1000, 700)

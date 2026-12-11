@@ -56,13 +56,13 @@ StaticTM.POINT_CONSIDERATIONS = POINT_CONSIDERATIONS
 local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<string, string>
 local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
 local OTHER_LAYER = { G = "A", A = "G" } ---@type table<string, string>
+local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTeamInfo = Spring.GetTeamInfo
 
-function StaticTM.IsTower(UNIT)
-	return UNIT.isImmobile and UNIT.category == "turret"
+function StaticTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
+	return UNIT.isImmobile and UNIT.category == TOWER_KEY
 end
 
 function StaticTM:Name()
@@ -98,7 +98,6 @@ function StaticTM:Need()
 end
 
 function StaticTM:initDefence()
-	self.TOWERS = {} ---@type table<integer, table?> unit ID of a tower of ours, built or under way -> UNIT, x, z
 	--the point to defend with the best score: kind (base, group, geo, choke), POINT of ControlAM (nil for the base),
 	--x, z, i (its cell), layer, the threat seen and the least there, score and the values of its considerations
 	self.TARGET = { kind = "", POINT = nil, x = 0, z = 0, i = 0, layer = "G", seen = 0, least = 0, score = 0 } ---@type table
@@ -117,7 +116,6 @@ function StaticTM:initDefence()
 	self.looks = 0 ---@type integer
 	--POINT (or "base") where no tower could be placed: left out until the territory changes or a building of ours is lost
 	self.FAILED_POINTS = {} ---@type table<table|string, boolean?>
-	self.BUILDINGS = {} ---@type table<integer, boolean?> unit ID of a building of ours
 	self.PATHS_AT = {} ---@type table<integer, integer?> cell -> paths of StaticAM:Weak, at the last look
 	self.ON_BREACH = {} ---@type table<integer, boolean?> the cells of the paths of StaticAM, at the last look
 	self.mostPaths = 0 ---@type integer
@@ -470,12 +468,7 @@ end
 
 --a tower covers x, z on the layer: of ours, built or under way, of a builder of ours on its way to make one, or of an ally
 function StaticTM:Covered(layer, x, z)
-	for _, TOWER in pairs(self.TOWERS) do
-		if inRange(TOWER.UNIT, layer, TOWER.x, TOWER.z, x, z) then
-			return true
-		end
-	end
-	if self.ai.builderstm:Planned(layer, x, z) then
+	if self:ownCover(layer, x, z) or self.ai.builderstm:Planned(layer, x, z) then
 		return true
 	end
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do --their places in the register
@@ -488,8 +481,8 @@ end
 
 --a tower of ours covers x, z on the layer
 function StaticTM:ownCover(layer, x, z)
-	for _, TOWER in pairs(self.TOWERS) do
-		if inRange(TOWER.UNIT, layer, TOWER.x, TOWER.z, x, z) then
+	for _, TOWER in ipairs(self:Towers()) do
+		if TOWER.x and inRange(TOWER.UNIT, layer, TOWER.x, TOWER.z, x, z) then
 			return true
 		end
 	end
@@ -697,42 +690,34 @@ function StaticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --
 	)
 end
 
--- the events: the towers and the buildings of ours
+-- the towers and the buildings of ours: their cards in the register of AlliesAM; the events, for the looks
 
-function StaticTM:UnitCreated(unit, unitDefId, teamId)
+--the towers of ours, built or under way: the cards of AlliesAM (UNIT, x, z). CAUTION: its list, read only, not kept
+function StaticTM:Towers()
+	return self.ai.alliesam:List(self.teamId, TOWER_KEY)
+end
+
+function StaticTM:UnitCreated(_, unitDefId, teamId) --a tower of ours: the points are looked at again
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
-		return
-	end
-	local unitID = unit:ID()
-	self.BUILDINGS[unitID] = true
-	if not StaticTM.IsTower(UNIT) then
-		return
-	end
-	local x, _, z = spGetUnitPosition(unitID)
-	if x then
-		self.TOWERS[unitID] = { UNIT = UNIT, x = x, z = z }
+	if teamId == self.teamId and UNIT and StaticTM.IsTower(UNIT) then
 		self.dirty = true
 	end
 end
 
+--a building of ours: room, maybe, for a tower that had none; its card is read until the next turn of AlliesAM
 function StaticTM:UnitDead(unit)
-	local unitID = unit:ID()
-	if self.TOWERS[unitID] then
-		self.TOWERS[unitID], self.dirty = nil, true
+	local CARD = self.ai.alliesam:Unit(unit:ID()) ---@type table?
+	if not CARD or CARD.team ~= self.teamId or not CARD.UNIT.isImmobile then
+		return
 	end
-	if self.BUILDINGS[unitID] then --room, maybe, for a tower that had none
-		self.BUILDINGS[unitID] = nil
-		self:retry()
+	if StaticTM.IsTower(CARD.UNIT) then
+		self.dirty = true
 	end
+	self:retry()
 end
 
 function StaticTM:towerCount() --the towers of ours, built or under way
-	local count = 0
-	for _ in pairs(self.TOWERS) do
-		count = count + 1
-	end
-	return count
+	return #self:Towers()
 end
 
 -- debug drawing: the points of the defence

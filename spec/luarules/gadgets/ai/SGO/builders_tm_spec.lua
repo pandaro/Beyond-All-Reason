@@ -288,7 +288,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.enemyam.AirSeen = function()
 					return 10, "plane:armfig"
 				end
-				world.ai.statictm.TOWERS[500] = { UNIT = world.DEFS[ids.armllt], x = POINT_X, z = POINT_Z + 50 }
+				SgoTeam.place(world, 500, "armllt", 1, POINT_X, POINT_Z + 50)
 				SgoTeam.place(world, 501, "armrad", cell(2, 2)) -- a radar that covers all: the defence is the first intent
 				world.ai.statictm:Update() -- the air
 				needsAt(1)
