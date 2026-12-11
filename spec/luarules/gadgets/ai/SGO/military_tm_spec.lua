@@ -795,8 +795,49 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local pattern = "^%[SGO bb%] %d+ 1 engage squad=1 mtype=bot mission=attack start=%d+ end=%d+ ours=%d+"
 				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat"
 				.. " unseen=0 by=hit place=way base=338 known=2 hold=0 turrets=0 blobs=2 arriving=0 lturrets=0 lblobs=2"
-				.. " lknown=2 lunits=11 lours=4029 lenemy=7492 lframes=150 moved=0 inblobs=%d+ seen=%d+ age=%d+ linblobs=%d+ lseen=%d+ lage=%d+$"
+				.. " lknown=2 lunits=11 lours=4029 lenemy=7492 lframes=150 moved=0 inblobs=%d+ seen=%d+ age=%d+ linblobs=%d+ lseen=%d+ lage=%d+"
+				.. " slost=54 ekill=270 elost=54 bkill=0 blost=0 early=54 searly=54$"
 			assert.equal(1, #lines(pattern))
+		end)
+
+		it("shares a death among the engaged squads near it, the mobile and armed apart from the buildings", function()
+			world.env.DebugGM.BLACKBOX = true
+			list[1]:OwnerDamaged(nil)
+			local function dies(unitID, name, teamId)
+				SgoTeam.place(world, unitID, name, 1, 250, 100, teamId)
+				militarytm:UnitDead(SgoTeam.engineUnit(world, unitID))
+			end
+			local OTHER = { -- another squad engaged near: only what the count reads
+				engaged = world.frame,
+				centreX = 300,
+				centreZ = 100,
+				LOG = { ENGAGEMENT = { frame = world.frame }, raid = { on = false } },
+			}
+			for _, field in ipairs({ "lost", "killed", "armedLost", "armedKilled", "buildingsLost", "buildingsKilled" }) do
+				OTHER.LOG.ENGAGEMENT[field] = 0
+			end
+			OTHER.LOG.ENGAGEMENT.earlyLost = 0
+			militarytm.SQUADS[#militarytm.SQUADS + 1] = OTHER
+			dies(900, "armwar", SgoTeam.ENEMY_TEAM) -- 270
+			dies(901, "armllt", SgoTeam.ENEMY_TEAM)
+			dies(902, "armllt") -- ours
+			dies(903, "armwar") -- ours, mobile and armed
+			table.remove(militarytm.SQUADS)
+			local tower = world.DEFS[world.ids.armllt].metalCost
+			for _, RECORD in ipairs({ SQUAD.LOG.ENGAGEMENT, OTHER.LOG.ENGAGEMENT }) do
+				assert.same({ 270 + tower, 270 + tower, 135, 135, tower / 2, tower / 2, 135 }, {
+					RECORD.killed,
+					RECORD.lost,
+					RECORD.armedKilled,
+					RECORD.armedLost,
+					RECORD.buildingsKilled,
+					RECORD.buildingsLost,
+					RECORD.earlyLost,
+				})
+			end
+			world.frame = world.frame + 150 -- past MIN_ENGAGE: lost, not early
+			dies(904, "armwar")
+			assert.same({ 405, 135 }, { SQUAD.LOG.ENGAGEMENT.armedLost, SQUAD.LOG.ENGAGEMENT.earlyLost })
 		end)
 
 		it("measures an attacker not seen from the damage taken, when nothing known hurts the squad", function()
@@ -830,7 +871,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:disengage(SQUAD, "quiet", world.frame)
 			assert.equal(
 				1,
-				#lines(" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0 turrets=0 .* lage=%d+$")
+				#lines(
+					" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0 turrets=0 .* lage=%d+ slost=.* searly=%d+$"
+				)
 			)
 		end)
 

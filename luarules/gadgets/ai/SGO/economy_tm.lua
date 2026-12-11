@@ -272,6 +272,18 @@ function EconomyTM:defOf(kind) --the unit def ID of a building of FactionLists f
 	return DEFS and DEFS[kind]
 end
 
+--the units the team killed and lost so far, from the last sample of the engine (the one still summing); 0, 0 without
+--one
+---@return integer killed, integer died
+function EconomyTM:UnitTotals()
+	local count = spGetTeamStatsHistory(self.teamId) --[[@as integer?]]
+	local SAMPLE = count and count > 0 and (spGetTeamStatsHistory(self.teamId, count, count) or {})[1]
+	if not SAMPLE then
+		return 0, 0
+	end
+	return SAMPLE.unitsKilled or 0, SAMPLE.unitsDied or 0
+end
+
 -- the history
 
 --the samples of the engine not read yet, all of them: the last one is still summing (its frame is now), the others are

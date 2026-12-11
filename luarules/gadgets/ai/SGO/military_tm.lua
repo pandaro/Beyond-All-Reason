@@ -313,6 +313,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	self.counts.lost = self.counts.lost + 1
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
+		self:memberLost(behaviour)
 	end
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.alone and MISSION.Accepts(behaviour) then
@@ -1020,11 +1021,6 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	end
 end
 
-function MilitaryTM:totals() --the units the team killed and lost so far, from the last sample of the engine (they add up)
-	local FIELDS = (self.game:GetTeamStats(self.teamId) or {}) --[[@as table]]
-	return FIELDS.unitsKilled or 0, FIELDS.unitsDied or 0
-end
-
 function MilitaryTM:writeSummary(frame)
 	DebugGM.Line(string.format("[SGO military] team=%d frame=%d summary %s", self.teamId, frame, self:summaryText()))
 end
@@ -1050,7 +1046,7 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	for _, how in ipairs(ENDS) do
 		ends[#ends + 1] = string.format("%s:%d", how, self.ENDED[how])
 	end
-	local killed, died = self:totals()
+	local killed, died = self.ai.economytm:UnitTotals()
 	return string.format(
 		"forming=%d active=%d engaged=%d retreating=%d squads=%s scouts=%d trips=%s ends=%s lost=%d scouted=%d"
 			.. " team_killed=%d team_died=%d %s",

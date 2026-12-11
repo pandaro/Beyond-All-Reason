@@ -30,6 +30,19 @@ describe("SGO EconomyTM", function()
 		table.insert(world.history, #world.history, SAMPLE)
 	end
 
+	it(
+		"gives the units the team killed and lost so far, from the last sample of the engine, the one summing",
+		function()
+			assert.same({ 0, 0 }, { economytm:UnitTotals() })
+			sample(PERIOD, { unitsKilled = 2, unitsDied = 1 })
+			world.history[#world.history].unitsKilled = 5
+			world.history[#world.history].unitsDied = 3
+			assert.same({ 5, 3 }, { economytm:UnitTotals() })
+			world.history = {}
+			assert.same({ 0, 0 }, { economytm:UnitTotals() })
+		end
+	)
+
 	describe("now", function()
 		it("is the average of the readings of the last 15 seconds, with the least and the most level", function()
 			world.flows.metal.income = 4

@@ -270,24 +270,44 @@ def band_name(band):
     return "≥ %g" % band[0] if band[1] is None else "%g–%g" % band
 
 
-def calibration_bands(rows):
+def exchange(data, clean):
+    """killed and lost of an engagement: with clean the count of SGO 4 (A2: mobile and armed units only, a death
+    shared among the engaged squads of the team near it: ekill, elost), else the old one (killed, lost: all the metal
+    dead within ENGAGE_RADIUS, of every squad near it)"""
+    if clean:
+        return num(data.get("ekill")), num(data.get("elost"))
+    return num(data.get("killed")), num(data.get("lost"))
+
+
+def clean_count(rows):
+    """True if every engagement has the clean count (SGO 4, A2), and the words that say which count is used"""
+    have = sum("ekill" in d for d in rows)
+    if rows and have == len(rows):
+        return True, "conto pulito (ekill/elost: nemici e nostri mobili e armati, diviso fra le squadre ingaggiate vicine)"
+    return False, "conto vecchio (killed/lost: tutto il metallo morto entro ENGAGE_RADIUS)%s" % (
+        "; %d ingaggi su %d hanno il conto pulito: per usarlo, solo partite con i campi nuovi" % (have, len(rows)) if have else "")
+
+
+def calibration_bands(rows, clean=False):
     """band -> (engagements, metal killed, metal lost) for the bands of the estimate at the start"""
     table = {band: [0, 0, 0] for band in CALIBRATION_BANDS}
     for data in rows:
         estimate = num(data.get("estimate"))
         band = next(b for b in CALIBRATION_BANDS if b[1] is None or estimate < b[1])
         entry = table[band]
+        killed, lost = exchange(data, clean)
         entry[0] += 1
-        entry[1] += num(data.get("killed"))
-        entry[2] += num(data.get("lost"))
+        entry[1] += killed
+        entry[2] += lost
     return table
 
 
 def calibration_table(rows, title="Stima contro esito per fascia"):
     """the bands of the estimate at the start: engagements, metal killed/lost near; where it says 1 it should trade even"""
-    out = ["%s (%d ingaggi)" % (title, len(rows)), "", "| stima d'ingresso | ingaggi | ucciso | perso | ucciso/perso |"]
+    clean, words = clean_count(rows)
+    out = ["%s (%d ingaggi; %s)" % (title, len(rows), words), "", "| stima d'ingresso | ingaggi | ucciso | perso | ucciso/perso |"]
     out.append("|---|---|---|---|---|")
-    for band, (count, killed, lost) in calibration_bands(rows).items():
+    for band, (count, killed, lost) in calibration_bands(rows, clean).items():
         if count:
             ratio = "%.2f" % (killed / lost) if lost else "–"
             out.append("| %s | %d | %d | %d | %s |" % (band_name(band), count, killed, lost, ratio))
@@ -298,15 +318,17 @@ def calibration_table(rows, title="Stima contro esito per fascia"):
 def curve(rows, date):
     """the measured curve as Lua data (SGO 3, task 6): for each band of the estimate at the start with engagements,
     the median estimate in it and the killed/lost there; with the date and the number of engagements it comes from"""
-    out = ["-- the estimate at the start against the killed/lost measured: %s, %d engagements, .ai-notes/tools/blackbox.py --curva"
-           % (date, len(rows)), "local ESTIMATE_CURVE = {"]
+    clean, words = clean_count(rows)
+    out = ["-- the estimate at the start against the killed/lost measured: %s, %d engagements, %s,"
+           " .ai-notes/tools/blackbox.py --curva" % (date, len(rows), "clean count" if clean else "old count"),
+           "-- %s" % words, "local ESTIMATE_CURVE = {"]
     for band in CALIBRATION_BANDS:
         if band[1] is None:
             continue  # nothing armed known: no estimate to correct
         part = [d for d in rows if band[0] <= num(d.get("estimate")) < band[1]]
-        lost = sum(num(d.get("lost")) for d in part)
+        lost = sum(exchange(d, clean)[1] for d in part)
         if part and lost > 0:
-            killed = sum(num(d.get("killed")) for d in part)
+            killed = sum(exchange(d, clean)[0] for d in part)
             middle = statistics.median(num(d.get("estimate")) for d in part)
             out.append("\t{ %.2f, %.2f }, -- %s, %d engagements" % (middle, killed / lost, band_name(band), len(part)))
     out.append("}")
@@ -345,12 +367,16 @@ def falls(rows):
     out.append("|---|---|---|")
     for name, count in causes.most_common():
         out.append("| %s | %d | %.0f%% |" % (name, count, 100 * count / len(fallen)))
-    killed = sum(num(d.get("killed")) for d in fallen)
-    lost = sum(num(d.get("lost")) for d in fallen)
-    allLost = sum(num(d.get("lost")) for d in rows)
+    clean, words = clean_count(rows)
+    killed = sum(exchange(d, clean)[0] for d in fallen)
+    lost = sum(exchange(d, clean)[1] for d in fallen)
+    allLost = sum(exchange(d, clean)[1] for d in rows)
+    held = [d for d in rows if not fell(d)]
+    heldKilled, heldLost = sum(exchange(d, clean)[0] for d in held), sum(exchange(d, clean)[1] for d in held)
     out.append("")
-    out.append("Cadute: ucciso/perso %d/%d; del metallo perso negli ingaggi da 2 a 99, %.0f%% è in quelli che cadono."
-               % (killed, lost, 100 * lost / allLost if allLost else 0))
+    out.append("Cadute (%s): ucciso/perso %d/%d; del metallo perso negli ingaggi da 2 a 99, %.0f%% è in quelli che cadono;"
+               " quelli che reggono scambiano %s." % (words, killed, lost, 100 * lost / allLost if allLost else 0,
+                                                       "%.2f" % (heldKilled / heldLost) if heldLost else "–"))
     out.append("")
     return out
 

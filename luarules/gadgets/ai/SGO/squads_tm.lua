@@ -199,6 +199,16 @@ function SquadsTM:newSquad(mtype, UNIT)
 				units = 0,
 				lost = 0,
 				killed = 0,
+				--the count without what is not of the fight (endEngagement): lost by the squad, mobile and armed
+				--killed and lost, buildings killed and lost, shared among the engaged squads near a death; lost in the
+				--first MIN_ENGAGE frames, of ours mobile and armed and of the squad
+				squadLost = 0,
+				armedKilled = 0,
+				armedLost = 0,
+				buildingsKilled = 0,
+				buildingsLost = 0,
+				earlyLost = 0,
+				earlySquadLost = 0,
 				unseen = false, --an attacker not seen was measured in it
 				by = "", --what started it, where the squad was, how far from the base, blobs seen in it
 				place = "",

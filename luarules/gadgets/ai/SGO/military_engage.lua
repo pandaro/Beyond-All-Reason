@@ -930,6 +930,8 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.unseen = FIGHT.unseen
 	RECORD.ours, RECORD.enemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
 	RECORD.units, RECORD.lost, RECORD.killed = #SQUAD.MEMBERS, 0, 0
+	RECORD.squadLost, RECORD.armedKilled, RECORD.armedLost = 0, 0, 0
+	RECORD.buildingsKilled, RECORD.buildingsLost, RECORD.earlyLost, RECORD.earlySquadLost = 0, 0, 0, 0
 	RECORD.by, RECORD.place, RECORD.known = by or "", self:SquadPlace(SQUAD), FIGHT.known
 	RECORD.base = self:BaseDistance(SQUAD.centreX, SQUAD.centreZ)
 	RECORD.turrets, RECORD.blobs, RECORD.arriving = FIGHT.turrets, FIGHT.blobs, FIGHT.arriving
@@ -1012,7 +1014,11 @@ end
 --and killed near it meanwhile, how it ended, and whether an attacker not seen was measured in it (unseen); then our
 --turrets, the enemy blobs and those arriving in the fight at the start, and at the lowest estimate (least*: turrets,
 --blobs, those seen, units of the squad, the forces, the frames since the start, the elmos the squad went); the metal of
---the mobile enemies on the ground in the blobs and seen by EnemyAM, and the age of the blobs, then and at the lowest
+--the mobile enemies on the ground in the blobs and seen by EnemyAM, and the age of the blobs, then and at the lowest.
+--Last, the count without what is not of the fight: the metal of the units of the squad lost (slost), of the mobile and
+--armed enemies killed and of ours lost (ekill, elost), of the buildings of both (bkill, blost), each death shared among
+--the engaged squads of the team near it; and what was lost while the squad could not retreat, in its first MIN_ENGAGE
+--frames (early: of ours mobile and armed; searly: of the squad)
 function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local ENGAGED = self.ENGAGED
 	ENGAGED[how] = (ENGAGED[how] or 0) + 1
@@ -1024,7 +1030,8 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
 			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d"
 			.. " turrets=%d blobs=%d arriving=%d lturrets=%d lblobs=%d lknown=%d lunits=%d lours=%d lenemy=%d"
-			.. " lframes=%d moved=%d inblobs=%d seen=%d age=%d linblobs=%d lseen=%d lage=%d",
+			.. " lframes=%d moved=%d inblobs=%d seen=%d age=%d linblobs=%d lseen=%d lage=%d"
+			.. " slost=%d ekill=%d elost=%d bkill=%d blost=%d early=%d searly=%d",
 		SQUAD.id,
 		SQUAD.mtype,
 		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.LOG.TRIP.mission,
@@ -1062,23 +1069,71 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		RECORD.age,
 		math.floor(RECORD.leastInBlobs),
 		math.floor(RECORD.leastSeen),
-		RECORD.leastAge
+		RECORD.leastAge,
+		math.floor(RECORD.squadLost),
+		math.floor(RECORD.armedKilled),
+		math.floor(RECORD.armedLost),
+		math.floor(RECORD.buildingsKilled),
+		math.floor(RECORD.buildingsLost),
+		math.floor(RECORD.earlyLost),
+		math.floor(RECORD.earlySquadLost)
 	)
 	DebugGM.BB(frame, self.teamId, "engage", text)
 end
 
 --a unit died at x, z (for the black box only, MilitaryTM:UnitDead): its metal is lost (of our alliance) or killed (of
---the enemy) in every engagement of ours within ENGAGE_RADIUS of it
+--the enemy) in every engagement of ours within ENGAGE_RADIUS of it; and in equal parts among them, for the count of
+--the mobile and armed units and of the buildings apart (endEngagement)
 function MilitaryTM:engageDeath(UNIT, x, z, ours, enemy)
-	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
-	for _, SQUAD in ipairs(self.SQUADS) do
+	if not ours and not enemy then
+		return
+	end
+	local radius, SQUADS, near = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS, self.SQUADS, 0
+	for _, SQUAD in ipairs(SQUADS) do
+		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+			near = near + 1
+		end
+	end
+	if near == 0 then
+		return
+	end
+	local share, building = UNIT.metalCost / near, UNIT.isImmobile
+	local armed, frame = not building and UNIT.maxRange > 0, spGetGameFrame()
+	for _, SQUAD in ipairs(SQUADS) do
 		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
 			local RECORD = SQUAD.LOG.ENGAGEMENT
 			if ours then
 				RECORD.lost = RECORD.lost + UNIT.metalCost
-			elseif enemy then
+				if building then
+					RECORD.buildingsLost = RECORD.buildingsLost + share
+				elseif armed then
+					RECORD.armedLost = RECORD.armedLost + share
+					if frame - RECORD.frame < MIN_ENGAGE then
+						RECORD.earlyLost = RECORD.earlyLost + share
+					end
+				end
+			else
 				RECORD.killed = RECORD.killed + UNIT.metalCost
+				if building then
+					RECORD.buildingsKilled = RECORD.buildingsKilled + share
+				elseif armed then
+					RECORD.armedKilled = RECORD.armedKilled + share
+				end
 			end
 		end
+	end
+end
+
+--a unit of an engaged squad is dead (for the black box only, MilitaryTM:Remove): its metal is lost by the squad, and
+--early if in the first MIN_ENGAGE frames of the engagement
+function MilitaryTM:memberLost(behaviour)
+	local SQUAD = behaviour.squad
+	if not SQUAD or not SQUAD.engaged or behaviour.support or behaviour.isScout then
+		return
+	end
+	local RECORD, metal = SQUAD.LOG.ENGAGEMENT, behaviour.UNIT.metalCost
+	RECORD.squadLost = RECORD.squadLost + metal
+	if spGetGameFrame() - RECORD.frame < MIN_ENGAGE then
+		RECORD.earlySquadLost = RECORD.earlySquadLost + metal
 	end
 end
