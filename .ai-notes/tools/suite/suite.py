@@ -265,18 +265,27 @@ def kill(run):
             pass
 
 
+def whole_lines(path):
+    """The lines of a file that end with a newline: a game stopped halfway leaves the last one cut."""
+    try:
+        with open(path) as file:
+            text = file.read()
+    except OSError:
+        return []
+    return text[: text.rfind("\n") + 1].splitlines()
+
+
 def outcome(run, returncode, forced):
     if forced:
         return forced
     end_file = os.path.join(run["dir"], "suite_fine.csv")
     teams_file = os.path.join(run["dir"], "suite_squadre_oss.csv")
     reason, frame = None, 0
-    if os.path.exists(end_file):
-        rows = open(end_file).read().split("\n")
-        if len(rows) > 1 and rows[1]:
-            frame, reason = int(rows[1].split(",")[0]), rows[1].split(",")[1]
-    if reason == "gameover" and os.path.exists(teams_file):
-        winners = [r.split(",") for r in open(teams_file).read().split("\n")[1:] if r]
+    rows = whole_lines(end_file)
+    if len(rows) > 1:
+        frame, reason = int(rows[1].split(",")[0]), rows[1].split(",")[1]
+    if reason == "gameover":
+        winners = [r.split(",") for r in whole_lines(teams_file)[1:]]
         won = {r[2] for r in winners if r[7] == "1"}
         if "SGO" in won and "BARb" not in won:
             return "vittoria_sgo"

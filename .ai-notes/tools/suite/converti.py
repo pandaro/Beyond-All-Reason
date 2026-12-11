@@ -3,6 +3,7 @@
 Usage: converti.py <game write dir> <manifest.json> <output dir>
 Reads the CSV files written by suite_observer.lua (suite_<table>.csv), the driver's
 manifest and the infolog; writes one parquet file per table, each with the game id.
+A CSV file is read up to its last whole line (a game stopped halfway cuts the last one).
 """
 import json
 import os
@@ -19,11 +20,20 @@ ERROR_WORD = re.compile(r"error", re.IGNORECASE)
 NUMBERS = re.compile(r"\d+")
 
 
+def complete_lines(path):
+    """The text of a file up to its last whole line: a game stopped halfway leaves the last line cut."""
+    if not os.path.exists(path):
+        return b""
+    with open(path, "rb") as file:
+        data = file.read()
+    return data[: data.rfind(b"\n") + 1]
+
+
 def read_csv(path):
-    if not os.path.exists(path) or os.path.getsize(path) == 0:
+    data = complete_lines(path)
+    if not data:
         return None
-    table = pacsv.read_csv(path)
-    return table if table.num_rows > 0 else table
+    return pacsv.read_csv(pa.BufferReader(data))
 
 
 def with_game(table, game_id):
