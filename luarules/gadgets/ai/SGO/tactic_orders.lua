@@ -23,7 +23,8 @@ local INPUTS = TacticTM.INPUTS
 function TacticTM:initOrders()
 	self.ORDER_JOBS = {} ---@type table[] the orders that a building does, the first to do first: of StrategyAM and of the role
 	self.jobCount = 0 ---@type integer
-	--key -> the builder that goes to do it (builderId, defId), then its building (unitID); failed: the frame it found no place
+	--key -> the builder that goes to do it (builderId, defId), then its building (unitID); one with no place is in the
+	--trace (FAILED, kind order) instead
 	self.ORDER_STATE = {} ---@type table<string, table?>
 	--the orders of the roles under their LAB_MIN: towers against the air, and in the water if we touch it
 	self.ROLE_JOBS = {
@@ -195,11 +196,9 @@ end
 function TacticTM:busy(JOB) --a builder of ours goes to do the order, or its building is under way; or it failed lately
 	local STATE = self.ORDER_STATE[JOB.key]
 	if not STATE then
-		return false
+		return Trace.Failed(self.FAILED, "order", JOB.key, spGetGameFrame())
 	elseif STATE.unitID then
 		return true
-	elseif STATE.failed then
-		return spGetGameFrame() - STATE.failed < FAIL_FRAMES
 	end
 	local builder = self.ai.builderstm.BUILDERS[STATE.builderId] ---@type table?
 	return builder ~= nil and builder.orderKey == JOB.key
@@ -263,12 +262,14 @@ end
 
 function TacticTM:OrderTaken(JOB, builder, defId) --a builder goes to do the order
 	self.ORDER_STATE[JOB.key] = { builderId = builder.id, defId = defId }
+	Trace.Forget(self.FAILED, "order", JOB.key)
 	builder.orderKey = JOB.key
 	self:orderLine("taken", JOB.key, defId, builder.id)
 end
 
 function TacticTM:OrderFailed(JOB) --no place for the order: it is not tried for FAIL_FRAMES
-	self.ORDER_STATE[JOB.key] = { failed = spGetGameFrame() }
+	self.ORDER_STATE[JOB.key] = nil
+	Trace.Fail(self.FAILED, "order", JOB.key, spGetGameFrame() + FAIL_FRAMES)
 end
 
 --the urgent order of StrategyAM that a builder of ours may do, the first: its key, and the unit ID and def ID of its
@@ -279,7 +280,7 @@ function TacticTM:Urgent()
 		if JOB.level == "urgent" and not JOB.internal and self:doable(JOB) then
 			local key = JOB.key ---@type string
 			local STATE = self.ORDER_STATE[key]
-			if not (STATE and STATE.failed and spGetGameFrame() - STATE.failed < FAIL_FRAMES) then
+			if not Trace.Failed(self.FAILED, "order", key, spGetGameFrame()) then
 				return key, STATE and STATE.unitID, STATE and STATE.defId
 			end
 		end

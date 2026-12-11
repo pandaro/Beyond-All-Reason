@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("utility")
+shard_include("trace")
 shard_include("debug_gm")
 
 --where the static defences go: the points (fronts, chokes, groups of extractors, the base), the one that a tower is
@@ -122,7 +123,7 @@ function PlacementTM:initDefence()
 	self.drawnWith = false ---@type boolean drawDebug at the last look
 	self.looks = 0 ---@type integer
 	--POINT (or "base") where no tower could be placed: left out until the territory changes or a building of ours is lost
-	self.FAILED_POINTS = {} ---@type table<table|string, boolean?>
+	self.FAILED = Trace.New("point")
 	self.PATHS_AT = {} ---@type table<integer, integer?> cell -> paths of StaticAM:Weak, at the last look
 	self.ON_BREACH = {} ---@type table<integer, boolean?> the cells of the paths of StaticAM, at the last look
 	self.mostPaths = 0 ---@type integer
@@ -264,8 +265,7 @@ function PlacementTM:changed()
 end
 
 function PlacementTM:retry() --the points where no tower could be placed are looked at again
-	for key in pairs(self.FAILED_POINTS) do
-		self.FAILED_POINTS[key] = nil
+	if Trace.Clear(self.FAILED, "point") then
 		self.dirty = true
 	end
 end
@@ -490,7 +490,7 @@ end
 
 --a point for every layer: its score in CANDIDATE, kept in TARGET if it is the best so far; held with a tower of ours
 function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
-	if self.FAILED_POINTS[POINT or "base"] then
+	if Trace.Failed(self.FAILED, "point", POINT or "base", spGetGameFrame()) then
 		return
 	elseif not self.ai.mapgm:Reachable(BUILDER.mtype, baseX, baseZ, x, z) then
 		return
@@ -579,7 +579,7 @@ function PlacementTM:Taken()
 end
 
 function PlacementTM:Failed(TARGET) --no tower could be placed for the point: it is left out until retry
-	self.FAILED_POINTS[TARGET.POINT or "base"] = true
+	Trace.Fail(self.FAILED, "point", TARGET.POINT or "base", math.huge)
 	self:Taken()
 end
 

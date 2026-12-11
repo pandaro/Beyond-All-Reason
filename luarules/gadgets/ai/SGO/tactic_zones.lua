@@ -41,7 +41,7 @@ function TacticTM:initZones()
 	self.ZONE_MEXES = {} ---@type table<integer, integer?> zone -> our extractors finished in it
 	self.TOWER_ZONES = {} ---@type table<integer, integer[]?> unit ID of a tower of ours, finished -> its zones
 	self.ZONE_TOWERS = {} ---@type table<integer, integer?> zone -> our towers finished in it or on its chokes
-	self.FIRST_FAILED = {} ---@type table<integer, boolean?> zone where no first tower could be placed, until the next look
+
 	self.SPOT_ZONE = {} ---@type table<integer, integer?> metal spot of MapGM -> its zone
 	self.ZONE_CELLS = {} ---@type table<integer, integer[]> zone -> its cells of the grid
 	self.startZone = 0 ---@type integer
@@ -151,7 +151,7 @@ end
 --else
 function TacticTM:FirstTowerZone()
 	local zone = self:NextZone()
-	if not zone or (self.ZONE_MEXES[zone] or 0) == 0 or self.FIRST_FAILED[zone] then
+	if not zone or (self.ZONE_MEXES[zone] or 0) == 0 or Trace.Failed(self.FAILED, "zone", zone, spGetGameFrame()) then
 		return nil
 	end
 	for _, TOWER in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
@@ -163,7 +163,7 @@ function TacticTM:FirstTowerZone()
 end
 
 function TacticTM:FirstTowerFailed(zone) --no place for the first tower there: not asked again until the next look
-	self.FIRST_FAILED[zone] = true
+	Trace.Fail(self.FAILED, "zone", zone, math.huge)
 end
 
 function TacticTM:ZoneMex(zone) --x, z of an extractor of ours finished in the zone, nil if none
@@ -189,9 +189,7 @@ function TacticTM:lookZones()
 		return
 	end
 	self.zonesDirty, self.zonesPointsVersion, self.zoneLooks = false, control.pointsVersion, self.zoneLooks + 1
-	for zone in pairs(self.FIRST_FAILED) do
-		self.FIRST_FAILED[zone] = nil
-	end
+	Trace.Clear(self.FAILED, "zone")
 	local OURS, before = self.OURS, self.nextZone
 	for zone in pairs(OURS) do
 		OURS[zone] = nil

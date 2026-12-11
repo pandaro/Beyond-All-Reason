@@ -401,13 +401,13 @@ describe("SGO PlacementTM", function()
 	it(
 		"lets a point where no tower had a place be looked at again when a building of ours dies, not one of an ally",
 		function()
-			placementtm.FAILED_POINTS.base = true
+			placementtm:Failed({})
 			SgoTeam.place(world, 951, "armmex", 1, 700, 500, SgoTeam.TEAM + 1)
 			SgoTeam.dead(world, 951)
-			assert.is_true(placementtm.FAILED_POINTS.base)
+			assert.are.equal(math.huge, placementtm.FAILED.point.base)
 			SgoTeam.place(world, 952, "armmex", 1, 900, 500)
 			SgoTeam.dead(world, 952)
-			assert.is_nil(placementtm.FAILED_POINTS.base)
+			assert.is_nil(placementtm.FAILED.point.base)
 		end
 	)
 

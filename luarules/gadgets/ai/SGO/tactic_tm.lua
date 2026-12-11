@@ -1,6 +1,7 @@
 shard_include("openings")
 shard_include("toolbox")
 shard_include("utility")
+shard_include("trace")
 shard_include("debug_gm")
 
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
@@ -494,7 +495,8 @@ function TacticTM:Init()
 		LIST[#LIST + 1] = self:newRecord(OPTION, rank)
 	end
 	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
-	self.FAILED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
+	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
+	self.FAILED = Trace.New("order", "zone") --the orders with no place, the zones with no place for their first tower
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
@@ -549,10 +551,10 @@ end
 --than COMMIT; else the best one that it does. nil if none
 function TacticTM:Pick(who, family, executor, CONTEXT)
 	local LIST = self:scoreFamily(family, CONTEXT)
-	local FAILED = self.FAILED[who] or {}
-	self.FAILED[who] = FAILED
-	for name in pairs(FAILED) do
-		FAILED[name] = nil
+	local REFUSED = self.REFUSED[who] or {}
+	self.REFUSED[who] = REFUSED
+	for name in pairs(REFUSED) do
+		REFUSED[name] = nil
 	end
 	local current = self.CHOSEN[who]
 	local currentScore = current and current.score or 0
@@ -570,16 +572,16 @@ function TacticTM:Pick(who, family, executor, CONTEXT)
 			if executor:Accept(kept, who) then
 				return self:chose(who, kept, LIST)
 			end
-			FAILED[kept.name] = true
+			REFUSED[kept.name] = true
 		end
 		if RECORD == current then
 			current = nil
 		end
-		if not FAILED[RECORD.name] then
+		if not REFUSED[RECORD.name] then
 			if executor:Accept(RECORD, who) then
 				return self:chose(who, RECORD, LIST)
 			end
-			FAILED[RECORD.name] = true
+			REFUSED[RECORD.name] = true
 		end
 	end
 	self.CHOSEN[who] = nil
@@ -587,7 +589,7 @@ function TacticTM:Pick(who, family, executor, CONTEXT)
 end
 
 function TacticTM:Release(who) --its intent is over (done or failed), or who is dead: the next pick is a new one
-	self.CHOSEN[who], self.FAILED[who] = nil, nil
+	self.CHOSEN[who], self.REFUSED[who] = nil, nil
 	if who == self.OPENING.LAB and not self.OPENING.over then
 		self:EndOpening("lab lost")
 	end

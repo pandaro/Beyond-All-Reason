@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("trace")
 shard_include("debug_gm")
 shard_include("faction_lists")
 shard_include("places_gm")
@@ -139,7 +140,7 @@ function BuildingsTM:Init()
 	self.OPEN = grid:NewLayer(resetCell) --the cells opened for a role, in the order they were opened
 	self.BY_UNIT = {} ---@type table<integer, integer?> unit ID of a building of ours on a place -> its place
 	self.FINISHED = {} ---@type table<integer, boolean?> the same, built
-	self.FAILED = {} ---@type table<integer, integer?> place -> the frame an order failed there
+	self.FAILED = Trace.New("place") --place -> the frame until which an order that failed there keeps it out
 	self.NANOS = {} ---@type table<integer, number?> unit def ID of a nano turret of FactionLists -> its build distance
 	for _, FACTION in pairs(FactionLists) do
 		local UNIT = self.ai.armygm.UNITS[FACTION.nano] ---@type table?
@@ -521,12 +522,11 @@ function BuildingsTM:TakeUpgrade(k, defID, builderID)
 end
 
 function BuildingsTM:Failed(key) --an order failed there: the place is not given for a while
-	self.FAILED[key] = spGetGameFrame()
+	Trace.Fail(self.FAILED, "place", key, spGetGameFrame() + FAIL_WAIT)
 end
 
 function BuildingsTM:failedLately(key)
-	local frame = self.FAILED[key]
-	return frame ~= nil and spGetGameFrame() - frame < FAIL_WAIT
+	return Trace.Failed(self.FAILED, "place", key, spGetGameFrame())
 end
 
 function BuildingsTM:Release(key, builderID) --the place is free again if builderID still has it
