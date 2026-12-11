@@ -835,6 +835,19 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, militarytm.FIGHT.turrets)
 		end)
 
+		it("estimates on the edge of the map and out of it as on land, with no error", function()
+			world.DEFS[world.ids.armpw].LAYER = "X" -- its layer depends on the water there
+			world.ai.mapgm.TERRAIN.DEPTH.Get = function(_, i) -- as a dense layer of GridGM: nothing out of the grid
+				return i and 0
+			end
+			for _, x in ipairs({ 0, -300 }) do
+				assert.equal("G", militarytm:layerAt(SQUAD, x, 100))
+				assert.equal(math.huge, militarytm:Estimate(SQUAD, x, 100, nil))
+			end
+			enemy(0, 100, 324)
+			assert.is_true(militarytm:BestRatio(SQUAD) < math.huge) -- the blob there is a target as any other
+		end)
+
 		it("counts the dots of the radar of a blob as units as good for their metal as the squad", function()
 			enemy(600, 100, 0)
 			world.blobs.G[2].GUESS.metal = 324

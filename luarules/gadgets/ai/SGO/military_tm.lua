@@ -1039,8 +1039,10 @@ function MilitaryTM:threatAt(SQUAD, x, z) --what the squad risks at x, z
 	return self.ai.threatam:ThreatFor(SQUAD.UNIT, self.ai.gridgm:RawPosToIndex(x, z))
 end
 
-function MilitaryTM:layerAt(SQUAD, x, z) --the layer of threat for the squad at x, z
-	local depth = self.ai.mapgm.TERRAIN.DEPTH:Get(self.ai.gridgm:RawPosToIndex(x, z))
+--the layer of threat for the squad at x, z; out of the grid (its edge too: RawPosToIndex) as on land
+function MilitaryTM:layerAt(SQUAD, x, z)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local depth = i and self.ai.mapgm.TERRAIN.DEPTH:Get(i) or 0
 	return Toolbox.ThreatLayerAt(SQUAD.UNIT, depth)
 end
 

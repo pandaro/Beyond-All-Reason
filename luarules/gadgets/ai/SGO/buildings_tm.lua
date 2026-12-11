@@ -277,7 +277,11 @@ function BuildingsTM:PlaceNear(role, defID, builderID, UNIT, x, z)
 	local OPEN, CELLS, count = self.OPEN, self.NEAR_CELLS, 0
 	local reach = NEAR_REACH[role]
 	local grid = self.ai.gridgm
-	local X, Z = grid:IndexToGrid(grid:RawPosToIndex(x, z) or 1)
+	local here = grid:RawPosToIndex(x, z)
+	if not here then --out of the grid, or on its edge: no cell to be near
+		return nil
+	end
+	local X, Z = grid:IndexToGrid(here)
 	for _, i in ipairs(OPEN.LIST) do
 		local cellX, cellZ = grid:IndexToGrid(i)
 		local near = not reach or math.abs(cellX - X) <= reach and math.abs(cellZ - Z) <= reach

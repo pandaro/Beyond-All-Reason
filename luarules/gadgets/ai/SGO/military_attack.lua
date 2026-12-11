@@ -88,7 +88,8 @@ function MilitaryTM:TargetLimit()
 	return self.targetLimit
 end
 
---the goal of the attack of OTHER is the blob, or its cell
+--the goal of the attack of OTHER is the blob, or its cell; a cell nil (the blob out of the grid, or on its edge:
+--RawPosToIndex) matches none, the blob still does
 local function goesTo(OTHER, blobId, cell)
 	local GOAL = OTHER.GOAL
 	return OTHER.MISSION == MISSION and (GOAL.blobId == blobId or GOAL.cell == cell)

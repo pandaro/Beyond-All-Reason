@@ -344,6 +344,13 @@ describe("SGO BuildingsTM", function()
 			assert.is_true(apart(otherX, otherZ, "armestor", towerX, towerZ, "armllt"))
 		end)
 
+		it("near a point on the edge of the map or out of it are none, not the ones of the first cell", function()
+			local key = buildingstm:PlaceNear("outpost", ids.armllt, 101, BUILDER, 128, 128)
+			assert.are.equal(1, key and math.floor(key / 256))
+			assert.is_nil(buildingstm:PlaceNear("outpost", ids.armllt, 102, BUILDER, 0, 128))
+			assert.is_nil(buildingstm:PlaceNear("outpost", ids.armllt, 103, BUILDER, -300, 128))
+		end)
+
 		it("are taken by the building made there, and free again when it dies", function()
 			buildingstm:PlaceNear("mix", ids.armllt, 101, BUILDER, 384, 384)
 			local key, x, z = buildingstm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
