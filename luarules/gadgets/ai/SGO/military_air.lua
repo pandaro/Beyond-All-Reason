@@ -38,7 +38,6 @@ local ESCORT_FIGHTERS = 2 --@tune 1 4 fighters at least with an escort
 local DAMAGE_WEIGHT = 1 --@tune 0.5 3 the weight of a metal of the damage by planes against a metal of planes seen
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetGroundHeight = Spring.GetGroundHeight
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local HUGE = math.huge
@@ -496,8 +495,8 @@ function MilitaryTM:airGo(SQUAD)
 	end
 	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
 	local FROM, TO = PARAMS[1] or {}, PARAMS[2] or {}
-	FROM[1], FROM[2], FROM[3] = GOAL.x, spGetGroundHeight(GOAL.x, GOAL.z), GOAL.z
-	TO[1], TO[2], TO[3] = toX, spGetGroundHeight(toX, toZ), toZ
+	FROM[1], FROM[2], FROM[3] = GOAL.x, self.squadstm:Ground(GOAL.x, GOAL.z), GOAL.z
+	TO[1], TO[2], TO[3] = toX, self.squadstm:Ground(toX, toZ), toZ
 	CMDS[1], PARAMS[1], OPTS[1] = CMD.MOVE, FROM, 0
 	CMDS[2], PARAMS[2], OPTS[2] = CMD.PATROL, TO, CMD.OPT_SHIFT
 	for k = #CMDS, 3, -1 do

@@ -75,10 +75,6 @@ local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
 local CAUGHT_KINDS = { "G", "A", "S" } --the mobile blobs that may catch a raid on its way (raidCaught)
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetGroundHeight = Spring.GetGroundHeight
-local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitIsDead = Spring.GetUnitIsDead
-local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
@@ -673,7 +669,7 @@ function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
 		local pointX, pointZ = STEPS[2 * k - 1], STEPS[2 * k]
 		n = n + 1
 		local POINT = PARAMS[n] or {}
-		POINT[1], POINT[2], POINT[3] = pointX, spGetGroundHeight(pointX, pointZ), pointZ
+		POINT[1], POINT[2], POINT[3] = pointX, self.squadstm:Ground(pointX, pointZ), pointZ
 		CMDS[n], PARAMS[n], OPTS[n] = CMD.MOVE, POINT, n == 1 and 0 or CMD.OPT_SHIFT
 		length, lastX, lastZ = length + mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2), pointX, pointZ
 	end
@@ -683,7 +679,7 @@ function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
 	if attackId > 0 then
 		POINT[1], POINT[2], POINT[3], CMDS[n] = attackId, nil, nil, CMD.ATTACK
 	else
-		POINT[1], POINT[2], POINT[3], CMDS[n] = x, spGetGroundHeight(x, z), z, last
+		POINT[1], POINT[2], POINT[3], CMDS[n] = x, self.squadstm:Ground(x, z), z, last
 	end
 	PARAMS[n], OPTS[n] = POINT, n == 1 and 0 or CMD.OPT_SHIFT
 	for k = #CMDS, n + 1, -1 do
@@ -797,16 +793,17 @@ end
 
 --a builder of ours that builds farther than ESCORT_DISTANCE from the base centre
 function MilitaryTM:escorted(builderId)
-	local x, _, z = spGetUnitPosition(builderId)
-	if not x or spGetUnitIsDead(builderId) ~= false then
+	local squadstm = self.squadstm ---@type table
+	local x, z = squadstm:Where(builderId)
+	if not x or not squadstm:Alive(builderId) then
 		return false
 	end
-	return self:BaseDistance(x, z) > ESCORT_DISTANCE and spGetUnitIsBuilding(builderId) ~= nil
+	return self:BaseDistance(x, z) > ESCORT_DISTANCE and squadstm:Building(builderId)
 end
 
 function MilitaryTM:escortGoesOn(builderId) --the builder escorted is alive and farther than half ESCORT_DISTANCE
-	local x, _, z = spGetUnitPosition(builderId)
-	return x ~= nil and spGetUnitIsDead(builderId) == false and self:BaseDistance(x, z) > ESCORT_DISTANCE / 2
+	local x, z = self.squadstm:Where(builderId)
+	return x ~= nil and self.squadstm:Alive(builderId) and self:BaseDistance(x, z) > ESCORT_DISTANCE / 2
 end
 
 function MilitaryTM:escortsOf(builderId) --the raiders that guard the builder
@@ -826,7 +823,7 @@ function MilitaryTM:escortFor(SQUAD, x, z)
 	local best, closest = nil, HUGE ---@type table?, number
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		if self:escorted(builder.id) and self:escortsOf(builder.id) < ESCORT_UNITS then
-			local bx, _, bz = spGetUnitPosition(builder.id)
+			local bx, bz = self.squadstm:Where(builder.id)
 			local distance = self:distanceSquared(x, z, bx, bz)
 			if distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, x, z, bx, bz) then
 				best, closest = builder, distance
@@ -842,7 +839,7 @@ function MilitaryTM:chooseEscort(SQUAD, x, z, GOAL) --in GOAL; false if no build
 	if not builder then
 		return false
 	end
-	local bx, _, bz = spGetUnitPosition(builder.id)
+	local bx, bz = self.squadstm:Where(builder.id)
 	self:raidGoal(GOAL, bx, bz, cheapest, "escort", 0, "", builder.id)
 	return true
 end

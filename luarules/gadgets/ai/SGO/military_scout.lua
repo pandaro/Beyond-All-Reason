@@ -83,7 +83,6 @@ local PREY = {
 local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak" }
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetGroundHeight = Spring.GetGroundHeight
 local mathSqrt = math.sqrt
 local mathMin = math.min
 local mathMax = math.max
@@ -344,7 +343,7 @@ function MilitaryTM:sweep(scout, x, z, frame)
 		local px = mathMax(0, mathMin(sizeX, x + dx * along - dz * side))
 		local pz = mathMax(0, mathMin(sizeZ, z + dz * along + dx * side))
 		local POINT = PARAMS[k] or {}
-		POINT[1], POINT[2], POINT[3] = px, spGetGroundHeight(px, pz), pz
+		POINT[1], POINT[2], POINT[3] = px, self.squadstm:Ground(px, pz), pz
 		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
 		road, lastX, lastZ = road + mathSqrt((px - lastX) ^ 2 + (pz - lastZ) ^ 2), px, pz
 	end
@@ -557,7 +556,7 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	for k = 1, count do
 		local px, pz = ROUTE[2 * k - 1], ROUTE[2 * k]
 		local POINT = PARAMS[k] or {}
-		POINT[1], POINT[2], POINT[3] = px, spGetGroundHeight(px, pz), pz
+		POINT[1], POINT[2], POINT[3] = px, self.squadstm:Ground(px, pz), pz
 		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
 		length = length + mathSqrt((px - lastX) ^ 2 + (pz - lastZ) ^ 2)
 		lastX, lastZ = px, pz
@@ -873,11 +872,7 @@ function MilitaryTM:areaSeen()
 			break
 		end
 	end
-	local x, z = self.ai.buildingstm:BaseCentre()
-	if not x then
-		local sx, _, sz = Spring.GetTeamStartPosition(self.teamId)
-		x, z = sx, sz
-	end
+	local x, z = self.ai.buildingstm:BaseCentre() --nil only without a start
 	if not x or x < 0 then
 		return 0
 	elseif not UNIT then

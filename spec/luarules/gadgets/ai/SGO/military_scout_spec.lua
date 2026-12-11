@@ -435,13 +435,13 @@ describe("SGO military_scout", function()
 	end)
 
 	describe("how many scouts", function()
-		it("areaSeen: from the base centre, else the start; 0 without either; of a bot without scouts", function()
+		it("areaSeen: from the base centre (none only without a start); 0 without; of a bot without scouts", function()
 			world.seen = 0.3
 			world.ai.buildingstm.BaseCentre = function() end
-			world.starts = {}
 			assert.equal(0, militarytm:areaSeen())
-			world.starts[world.teamId or 0] = { x = 300, z = 300 }
-			world.starts[militarytm.teamId] = { x = 300, z = 300 }
+			world.ai.buildingstm.BaseCentre = function()
+				return 300, 300
+			end
 			assert.equal(0.3, militarytm:areaSeen())
 			assert.equal(scout.UNIT, militarytm.safeUnit)
 			militarytm.SCOUTS = {}

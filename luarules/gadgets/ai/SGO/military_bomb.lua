@@ -30,7 +30,6 @@ local CHAIN_MOST = 40 --buildings in a chain at most (a cost, not a choice)
 local AIR_COST = 60 --@tune 24 240 added to a step into a cell under the antiair of the enemy (a straight step is 12)
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetGroundHeight = Spring.GetGroundHeight
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
@@ -449,9 +448,9 @@ function MilitaryTM:bombRoad(SQUAD)
 		local POINT = PARAMS[k] or {}
 		length, lastX, lastZ = length + mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2), pointX, pointZ
 		if k < count then
-			POINT[1], POINT[2], POINT[3], CMDS[k] = pointX, spGetGroundHeight(pointX, pointZ), pointZ, CMD.MOVE
+			POINT[1], POINT[2], POINT[3], CMDS[k] = pointX, self.squadstm:Ground(pointX, pointZ), pointZ, CMD.MOVE
 		else --on its place: a building out of sight is not a target the engine takes
-			POINT[1], POINT[2], POINT[3], CMDS[k] = pointX, spGetGroundHeight(pointX, pointZ), pointZ, CMD.ATTACK
+			POINT[1], POINT[2], POINT[3], CMDS[k] = pointX, self.squadstm:Ground(pointX, pointZ), pointZ, CMD.ATTACK
 		end
 		PARAMS[k], OPTS[k] = POINT, k == 1 and 0 or CMD.OPT_SHIFT
 	end

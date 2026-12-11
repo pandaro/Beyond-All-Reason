@@ -19,7 +19,6 @@ local REPAIR_STALL = 450 --@tune 225 900 frames idle where it is repaired, with 
 local NANO_NEAR = 0.5 --@tune 0.25 1 share of the build distance of a nano turret, from it, where the unit waits
 local REPAIR_REACH = 1500 --@tune 750 3000 elmos from a wounded unit within which a nano turret of ours makes it go
 
-local spGetUnitHealth = Spring.GetUnitHealth
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
@@ -76,7 +75,7 @@ function MilitaryTM:hurt(behaviour)
 	if behaviour.unrepaired then
 		return false
 	end
-	local health, maxHealth = spGetUnitHealth(behaviour.id)
+	local health, maxHealth = self.squadstm:Health(behaviour.id)
 	return health ~= nil and health < RETREAT_HEALTH * maxHealth and health
 end
 
@@ -238,7 +237,7 @@ function MilitaryTM:turnWounded(frame)
 	local WOUNDED = self.WOUNDED
 	for n = #WOUNDED, 1, -1 do
 		local behaviour = WOUNDED[n]
-		local health, maxHealth = spGetUnitHealth(behaviour.id)
+		local health, maxHealth = self.squadstm:Health(behaviour.id)
 		if health then
 			if health >= REPAIRED_HEALTH * maxHealth then
 				self:healed(behaviour, true)

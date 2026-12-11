@@ -11,7 +11,6 @@
 local INTERPOSE_RADIUS = 1500 --@tune 800 3000 elmos from a thing of ours within which a blob of the ground is met
 local INTERPOSE_MARGIN = 100 --@tune 50 300 elmos beyond the range of the squad, from the thing of ours
 
-local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local mathMin = math.min
 
@@ -30,7 +29,7 @@ function MilitaryTM:lookStuff()
 		self:addStuff(CARD.x, CARD.z, CARD.UNIT.name)
 	end
 	for unitID in pairs(self.ai.builderstm.BUILDERS) do
-		local x, _, z = spGetUnitPosition(unitID)
+		local x, z = self.squadstm:Where(unitID)
 		self:addStuff(x, z, "builder")
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()

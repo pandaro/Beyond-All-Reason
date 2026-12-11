@@ -127,12 +127,6 @@ function MilitaryTM.NotAirMission(behaviour)
 end
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitDefID = Spring.GetUnitDefID
-local spGetUnitTeam = Spring.GetUnitTeam
-local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
-local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
 local mathFloor = math.floor
 local mathMin = math.min
 
@@ -626,7 +620,7 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	if not UNIT or UNIT.category == "object" then
 		return
 	end
-	local x, _, z = spGetUnitPosition(unitID)
+	local x, z = enemyam:Where(unitID)
 	if not x then
 		return
 	end
@@ -642,22 +636,21 @@ function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 end
 
 --a unit dies, of any team (for the black box only): an enemy is killed for the missions (MISSION.Killed), and for the
---engagements near it (military_engage.lua)
+--engagements near it (military_engage.lua). What it was, from the unit of the framework
 function MilitaryTM:UnitDead(unit)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local unitID = unit:ID()
-	local defID, team = spGetUnitDefID(unitID), spGetUnitTeam(unitID)
-	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
-	if not UNIT or not team or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
+	local TYPE, team = unit:Type(), unit:Team()
+	local UNIT = TYPE and self.ai.armygm.DEFS[TYPE:ID()] ---@type table?
+	if not UNIT or not team or UNIT.category == "object" or unit:IsBeingBuilt() then
 		return
 	end
-	local x, _, z = spGetUnitPosition(unitID)
+	local x, _, z = unit:GetRawPos()
 	if not x then
 		return
 	end
-	local ours, enemy = spGetUnitAllyTeam(unitID) == self.ai.allyId, self.ai.enemyam.ENEMY_TEAMS[team] ~= nil
+	local ours, enemy = unit:AllyTeam() == self.ai.allyId, self.ai.enemyam.ENEMY_TEAMS[team] ~= nil
 	if enemy then
 		for _, MISSION in ipairs(self.MISSION_LIST) do
 			if MISSION.Killed then
@@ -922,7 +915,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 		outcome
 	)
 	if DebugGM.LINES.militaryStats then
-		Spring.Echo(string.format("[SGO military] team=%d frame=%d trip %s", self.teamId, frame, text))
+		DebugGM.Line(string.format("[SGO military] team=%d frame=%d trip %s", self.teamId, frame, text))
 	end
 	if DebugGM.BLACKBOX then
 		DebugGM.BB(frame, self.teamId, "mission", text)
@@ -930,14 +923,12 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 end
 
 function MilitaryTM:totals() --the units the team killed and lost so far, from the last sample of the engine (they add up)
-	local count = spGetTeamStatsHistory(self.teamId) --[[@as integer?]]
-	local SAMPLE = count and count > 0 and (spGetTeamStatsHistory(self.teamId, count, count) or {})[1]
-	local FIELDS = (SAMPLE or {}) --[[@as table]]
+	local FIELDS = (self.game:GetTeamStats(self.teamId) or {}) --[[@as table]]
 	return FIELDS.unitsKilled or 0, FIELDS.unitsDied or 0
 end
 
 function MilitaryTM:writeSummary(frame)
-	Spring.Echo(string.format("[SGO military] team=%d frame=%d summary %s", self.teamId, frame, self:summaryText()))
+	DebugGM.Line(string.format("[SGO military] team=%d frame=%d summary %s", self.teamId, frame, self:summaryText()))
 end
 
 function MilitaryTM:summaryText() --the squads by state and what they do, the scouts, the trips, the counts

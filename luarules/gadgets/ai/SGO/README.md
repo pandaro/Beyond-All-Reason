@@ -48,7 +48,7 @@ Dependencies go upwards only: team modules read ally and global ones, ally modul
 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army) |
 | `PathGM` | global | shortest paths on the cells, kept for each pair of cells while the costs are the same |
 | `ZonesGM` | global | zones (open spaces), chokes between them, coasts |
-| `EnemyAM` | ally | the enemies, from the sight and radar events |
+| `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen, the intruders published for each team) |
 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below) |
 | `ThreatAM` | ally | where the enemies shoot, in metal, by layer |
 | `DamageAM` | ally | where our units are hit |
@@ -70,6 +70,7 @@ Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a ca
 | `CompositionTM` | team | which unit a lab makes, and how many; which tower |
 | `StaticTM` | team | where the towers go |
 | `BuildingsTM` | team | which cells are opened, which place a building takes |
+| `MilitaryTM` | team | the missions of the army: which mission for a squad, its target, the force it needs, whether to engage or retreat and where; it hears how each mission came out and keeps a trace of the failures. It gives no order and reads nothing of the engine but the frame |
 | `EconomyTM` | team | not a decision: how the economy goes, and which energy to make |
 
 Support files: `strategy_lanes.lua` and `strategy_reactions.lua` (for `StrategyAM`); `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua`, `tactic_t2.lua` and `tactic_orders.lua` (methods of `TacticTM`); `openings.lua` (the openings, as data).
@@ -83,10 +84,12 @@ Support files: `strategy_lanes.lua` and `strategy_reactions.lua` (for `StrategyA
 | `LabsTM` | orders the batches of the labs |
 | `LabsB` | behaviour of a lab |
 | `NanosB` | behaviour of a nano turret: it patrols, so it helps, repairs and reclaims |
-| `MilitaryTM` | squads of the army by movement type and their missions; `military_tm.lua` and 14 files of methods (below) |
-| `MilitaryB` | behaviour of a unit that fights |
+| `SquadsTM` | the squads of the army as objects: members, forming, merge and split, supports, the way to the goal, the orders and their timeouts, the outcome of a trip told back to `MilitaryTM`. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_split.lua`, `squads_supports.lua`, `squads_move.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
+| `MilitaryB` | behaviour of a unit that fights: its events go to `MilitaryTM`, its orders through `SquadsTM` |
 
-The 14 files of `MilitaryTM`:
+The army has three roles. `EnemyAM` perceives (for the alliance), `MilitaryTM` decides, `SquadsTM` executes. `MilitaryTM` says what (mission, goal, road to keep or avoid, engage or retreat toward where); `SquadsTM` does it and says how it went. The state of a mission is the mission's (`SQUAD.STATE[name]`); the core of `MilitaryTM` names no mission, it asks their fields and hooks (`MISSION.*`).
+
+The 13 files of `MilitaryTM` beyond `military_tm.lua`:
 
 | File | What it holds |
 | --- | --- |
@@ -99,8 +102,7 @@ The 14 files of `MilitaryTM`:
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad and the estimate of a fight; retreat, banzai |
 | `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
-| `military_move.lua` | how a squad goes to its goal: the modes fight, move, steps, escort |
-| `military_squads.lua` | the split, the squads of one attack that become one, the garrisons taken on the road, the support |
+| `military_squads.lua` | when to split, the squads of one attack that become one, the garrisons taken on the road |
 | `military_hunt.lua` | the hunt of an intruder or of the attacker of a builder, by the units near it |
 | `military_interpose.lua` | a garrison that stands between an enemy blob and our things |
 | `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
@@ -164,7 +166,7 @@ The modules of a team no longer keep a copy of these units: `StaticTM` has no to
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`EconomyTM`, `StaticTM`, `BuildingsTM`** give the facts and the places.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad of `MilitaryTM` forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the force with which the estimate of the fight is `ENTER` (1.2). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming. An urgent mission skips the need.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the force with which the estimate of the fight is `ENTER` (1.2). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming. An urgent mission skips the need.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
 

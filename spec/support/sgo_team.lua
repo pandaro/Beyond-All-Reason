@@ -1019,6 +1019,14 @@ function SgoTeam.new(spots)
 		Frame = function()
 			return world.frame
 		end,
+		-- as the framework: the last sample of GetTeamStatsHistory, nil without one
+		GetTeamStats = function(_, teamID)
+			local count = world.env.Spring.GetTeamStatsHistory(teamID)
+			if not count or count < 1 then
+				return nil
+			end
+			return world.env.Spring.GetTeamStatsHistory(teamID, count)[1]
+		end,
 		GetTeamID = function()
 			return SgoTeam.TEAM
 		end,
@@ -1234,9 +1242,27 @@ end
 
 -- the unit as the framework gives it in the events
 function SgoTeam.engineUnit(world, unitID)
+	local Spring = world.env.Spring
 	return {
 		ID = function()
 			return unitID
+		end,
+		Type = function()
+			local defID = Spring.GetUnitDefID(unitID)
+			return defID and {
+				ID = function()
+					return defID
+				end,
+			}
+		end,
+		Team = function()
+			return Spring.GetUnitTeam(unitID)
+		end,
+		AllyTeam = function()
+			return Spring.GetUnitAllyTeam(unitID)
+		end,
+		GetRawPos = function()
+			return Spring.GetUnitPosition(unitID)
 		end,
 		Name = function()
 			return world.units[unitID].name

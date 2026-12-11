@@ -21,6 +21,9 @@ local TIMEOUT_MARGIN = 300 --@tune 150 600
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitIsDead = Spring.GetUnitIsDead
+local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
+local spGetUnitHealth = Spring.GetUnitHealth
 local mathSqrt = math.sqrt
 local mathFloor = math.floor
 local mathMin = math.min
@@ -402,6 +405,30 @@ function SquadsTM:Outcome(SQUAD, how)
 		return gone and "gone" or "success"
 	end
 	return OUTCOMES[how] or "interrupted"
+end
+
+-- what the executor reads of the engine for the decider (SGO 3): our units and the ground; MilitaryTM does not read it
+
+function SquadsTM:Ground(x, z) --the height of the ground at x, z, for the points of an order
+	return spGetGroundHeight(x, z)
+end
+
+function SquadsTM:Where(unitID) --x, z of a unit of ours now; nil if it is gone
+	local x, _, z = spGetUnitPosition(unitID)
+	return x, z
+end
+
+function SquadsTM:Alive(unitID) --neither dead nor dying
+	return spGetUnitIsDead(unitID) == false
+end
+
+function SquadsTM:Building(unitID) --it builds something now
+	return spGetUnitIsBuilding(unitID) ~= nil
+end
+
+function SquadsTM:Health(unitID) --its health and its whole health; nil if it is gone
+	local health, maxHealth = spGetUnitHealth(unitID)
+	return health, maxHealth
 end
 
 -- the orders

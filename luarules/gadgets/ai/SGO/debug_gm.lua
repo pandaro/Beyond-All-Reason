@@ -108,6 +108,10 @@ function DebugGM.BB(frame, team, kind, text) --a line of the black box
 	Spring.Echo(string.format("[SGO bb] %d %d %s %s", frame, team, kind, text))
 end
 
+function DebugGM.Line(text) --a line of the log (the summaries and the lines of the modules)
+	Spring.Echo(text)
+end
+
 function DebugGM.ClassOf(UNIT) --of a unit of ArmyGM in the lines lost: mex, energy, builder, tower, army or other
 	local category = UNIT.category
 	if category == "mex" then
