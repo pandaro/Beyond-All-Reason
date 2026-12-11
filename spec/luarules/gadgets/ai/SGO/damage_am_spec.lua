@@ -229,7 +229,8 @@ describe("SGO DamageAM", function()
 			local POS = world.grid.CELLS[LAND].POS
 			assert.equal(
 				string.format(
-					"[SGO bb] 50 1 lost def=mex class=mex x=%d z=%d where=base attacker=tank metal=50",
+					"[SGO bb] 50 1 lost def=mex class=mex x=%d z=%d where=base attacker=tank metal=50 unit=10 cat=mex"
+						.. " terr=ours by=unit",
 					POS.x,
 					POS.z
 				),
@@ -240,6 +241,38 @@ describe("SGO DamageAM", function()
 				WHAT[#WHAT + 1] = world.echoes[n]:match("class=(%a+)") .. " " .. world.echoes[n]:match("where=(%a+)")
 			end
 			assert.same({ "builder zone", "tower out", "energy out", "other out" }, WHAT)
+		end)
+
+		it("tells in the line lost its unit, its category, the territory of its cell and what hit it last", function()
+			world:place(2, "turret", ENEMY, 5)
+			world:place(3, "fighter", ENEMY, 5)
+			world.DEFS[world.ids.con].category = "con"
+			world.DEFS[world.ids.lab].category = "factory"
+			world:place(10, "con", 1, LAND)
+			world:place(11, "lab", 1, LAND)
+			world:place(12, "tank", 1, LAND)
+			world:place(13, "commander", 1, LAND)
+			world.territories["G " .. LAND] = "contested"
+			hit(10, 10, 2)
+			hit(11, 10, 3)
+			hit(12, 10)
+			dead(10)
+			dead(11)
+			dead(12)
+			dead(13)
+			local WHAT = {}
+			for _, line in ipairs(world.echoes) do
+				local unit, cat, terr, by = line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+)$")
+				if unit then
+					WHAT[#WHAT + 1] = table.concat({ unit, cat, terr, by }, " ")
+				end
+			end
+			assert.same({
+				"10 con contested tower",
+				"11 factory contested air",
+				"12 attack contested unit",
+				"13 commander contested ?",
+			}, WHAT)
 		end)
 
 		it("writes nothing of a unit under construction, of another team, or with the black box off", function()

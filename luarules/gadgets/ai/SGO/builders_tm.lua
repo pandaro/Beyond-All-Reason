@@ -353,6 +353,30 @@ function BuildersTM:IdleLine(builder, reason)
 	)
 end
 
+--a builder of ours is dead: the line bdead of the black box, with its job and need then, its role, and how far it was
+--from the base centre, in elmos and in parts of the diagonal of the map (-1 without a base centre)
+function BuildersTM:BBDead(builder)
+	local x, _, z = spGetUnitPosition(builder.id)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local base = -1
+	if x and baseX then
+		base = math.sqrt((x - baseX) ^ 2 + (z - baseZ) ^ 2)
+	end
+	local gridgm = self.ai.gridgm
+	local diagonal = math.sqrt(gridgm.elmoMapSizeX ^ 2 + gridgm.elmoMapSizeZ ^ 2)
+	local text = string.format(
+		"unit=%d def=%s job=%s need=%s role=%s base=%d part=%.3f",
+		builder.id,
+		builder.UNIT.name,
+		tostring(builder.job),
+		tostring(builder.need),
+		self:RoleOf(builder),
+		base,
+		base < 0 and -1 or base / diagonal
+	)
+	DebugGM.BB(spGetGameFrame(), self.teamId, "bdead", text)
+end
+
 function BuildersTM:NeedStats() --"12:mex,13:help": the intent of every builder, for the line of EconomyTM
 	local parts = {}
 	for n, builder in ipairs(self.LIST) do

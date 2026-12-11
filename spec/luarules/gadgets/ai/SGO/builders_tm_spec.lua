@@ -608,6 +608,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.promises[10])
 		end)
 
+		it("write a line bdead of a builder that dies: its job, need and role, how far from the base centre", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.frame = 77
+			local job, need = commander.job, commander.need
+			local x, z = world.units[10].x, world.units[10].z
+			local baseX, baseZ = buildingstm:BaseCentre()
+			local base = math.sqrt((x - baseX) ^ 2 + (z - baseZ) ^ 2)
+			local diagonal = math.sqrt(world.grid.elmoMapSizeX ^ 2 + world.grid.elmoMapSizeZ ^ 2)
+			commander:OwnerDead()
+			local line = string.format(
+				"[SGO bb] 77 %d bdead unit=10 def=armcom job=%s need=%s role=expansion base=%d part=%.3f",
+				SgoTeam.TEAM,
+				job,
+				need,
+				base,
+				base / diagonal
+			)
+			assert.equal("mex", job)
+			assert.same({ line }, world.echoes)
+		end)
+
 		it("of another building of the builder do not bind it", function()
 			create(500, "armsolar", 328, 328, 10)
 			assert.is_nil(commander.buildingID)

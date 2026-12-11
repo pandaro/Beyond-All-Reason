@@ -145,6 +145,9 @@ function BuildersB:OwnerBuilt()
 end
 
 function BuildersB:OwnerDead()
+	if DebugGM.BLACKBOX then
+		self.ai.builderstm:BBDead(self)
+	end
 	self.ai.builderstm:Remove(self)
 end
 
