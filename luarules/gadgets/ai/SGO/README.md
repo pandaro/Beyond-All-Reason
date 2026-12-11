@@ -11,12 +11,13 @@ SGO is an experimental AI for Beyond All Reason, written in Lua on the [Shard](.
 
 1. [Folder and names](#folder-and-names)
 2. [The three groups](#the-three-groups)
-3. [The path of a decision](#the-path-of-a-decision)
-4. [Terrain and grids](#terrain-and-grids)
-5. [Debugging](#debugging)
-6. [Conventions](#conventions)
-7. [Tests](#tests)
-8. [Appendix: unit classes](#appendix-unit-classes)
+3. [The register of the units](#the-register-of-the-units)
+4. [The path of a decision](#the-path-of-a-decision)
+5. [Terrain and grids](#terrain-and-grids)
+6. [Debugging](#debugging)
+7. [Conventions](#conventions)
+8. [Tests](#tests)
+9. [Appendix: unit classes](#appendix-unit-classes)
 
 ## Folder and names
 
@@ -45,17 +46,17 @@ Dependencies go upwards only: team modules read ally and global ones, ally modul
 | `BuildGM` | global | where the terrain lets every building stand, by the engine's rule |
 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army) |
-| `PathGM` | global | shortest paths on the cells |
+| `PathGM` | global | shortest paths on the cells, kept for each pair of cells while the costs are the same |
 | `ZonesGM` | global | zones (open spaces), chokes between them, coasts |
 | `EnemyAM` | ally | the enemies, from the sight and radar events |
-| `AlliesAM` | ally | the units of the ally team, AIs and humans |
+| `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below) |
 | `ThreatAM` | ally | where the enemies shoot, in metal, by layer |
 | `DamageAM` | ally | where our units are hit |
-| `ScoutedAM` | ally | when every cell was last seen |
+| `ScoutedAM` | ally | when every cell was last seen, and the part of the map not seen for a while |
 | `CoverAM` | ally | what our turrets cover |
 | `BlobsAM` | ally | the enemies in lumps |
 | `EcoAM` | ally | the regions to build on, the economy nuclei of the teams, the zones of metal |
-| `ControlAM` | ally | territory, the points that count, the front |
+| `ControlAM` | ally | territory, the points that count, the front; where a point is for a team of SGO |
 | `StaticAM` | ally | where the defence has holes: traffic, entries, cheapest paths to what we have |
 
 Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `toolbox.lua` holds helpers with no state. `eco_lists.lua` holds the layouts of the economy used by `EcoAM`.
@@ -104,13 +105,49 @@ The 14 files of `MilitaryTM`:
 | `military_interpose.lua` | a garrison that stands between an enemy blob and our things |
 | `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
 
-Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side). `UnitHandler` comes from the framework.
+Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side), `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below). `UnitHandler` comes from the framework.
 
-`DebugGM` and `Profile` (`profile.lua`) are tools, in none of the three groups.
+`DebugGM` and `Profile` (`profile.lua`) are tools, in none of the three groups. No decision of the game reads `DebugGM`: with `REGISTER_COMMAND` and `BLACKBOX` off the game is the same.
+
+### Queues of orders
+
+A queue of commands to one unit (`"2-1"` of `game:GiveOrder`) travels in one message of the outbox, which holds at most 20 records (`ORDER_RECORDS` in `order_queue.lua`; the framework gives no constant for it). Every queue of SGO goes through `OrderQueue.Give`: it sends the first 20 commands and keeps the rest in the behaviour of the unit, and `OrderQueue.GiveRest` sends the next part when the unit is idle where the part ends. A road is never thinned out. An order that the outbox refuses (`GiveOrder` returns false) is not counted as given: the squad or the unit keeps no order, timeout or phase from it, and a line `[SGO order]` says who and what.
+
+## The register of the units
+
+`AlliesAM` is the one perceiver of the units of the alliance. It has a card for every unit of every team of the ally team, SGO or not:
+
+- `id`, `team`, `defId`, `UNIT` (of `ArmyGM`), `finished`, `given` (it came from another team), `dead`;
+- for a building, `x`, `z`, its cell `INDEX` and its footprint `halfX`, `halfZ`, read from the engine once, when it comes. A mobile unit has no place in its card: who wants it asks the engine.
+
+The cards come from the events `UnitCreated`, `UnitBuilt`, `UnitGiven` and `UnitDead`. An ally module hears the events of every unit of the game, of humans and other AIs too. The count of one team a turn makes the register right without them: a unit counted with no card gets one, a card whose unit no count of the round found goes. The count also makes the metal of the allies by cell (`ALLY`, `OWN`). An ID that the engine gives again after a death gets a new card.
+
+The modules hear an event after `AlliesAM`, so the card is already right. A dead unit leaves the lists at once; its card stays readable, with `dead` true, until the next turn of `AlliesAM`.
+
+| Reading | What |
+| --- | --- |
+| `Unit(id)` | the card of the unit, nil if none |
+| `List(team, key)` | the cards of the team with the key: a `category` of `ArmyGM`, or `BUILDING`, `ARMED`, `RADAR`, `UNFINISHED` |
+| `At(i)` | the cards of the buildings in the cell `i` |
+| `BuildingOn(x, z, halfX, halfZ, skipTeam)` | a building of another team whose footprint overlaps |
+| `Promise`, `Unpromise`, `PromiseOn` | a place a builder of the alliance goes to build on, until it is there or its job ends |
+| `TURRET_LIST`, `LAB_LIST` | the armed buildings finished, the labs built or under way (given to `PathGM` at `Init`) |
+
+The lists belong to the register: read them, do not keep them or write to them. They have no order.
+
+The modules of a team no longer keep a copy of these units: `StaticTM` has no towers nor buildings of its own, `TacticTM` no radars, `MilitaryTM` no nano turrets, `BuildersTM` no labs nor constructions, `EcoAM` no extractors, `PathGM` no labs nor teams. A place of ours already taken by another team of the alliance, or by an enemy building that `EnemyAM` sees, is not proposed (`BuildingsTM:TakenBy`). What a module still keeps is its own state: the job of a builder (`BuildersTM.BUILDERS`), the batches of a lab (`LabsTM`), the places of the cells (`BuildingsTM`), the spending of the team (`TacticTM`, which reads from the card whether the team built the unit).
+
+### Where a point is, for a team
+
+`ControlAM:WhereFor(team, x, z, builders)` says if a point is, for one team of SGO, in the zone of its base, in one of its zones, within `BUILDER_NEAR` cells of one of its builders, or nowhere. The team tells what it holds: `TacticTM` its zones and its start (`TeamZones`, `TeamStart`), `MilitaryTM` the zone of its base (`TeamBase`), `BuildersTM` its builders (`TeamBuilder`). `ControlAM` asks the engine where the builders are once a frame. `EnemyAM` uses it for the intruders, `MilitaryTM` for the garrisons and the anchors of the breaches, the black box for its lines.
+
+### The cells not seen
+
+`ScoutedAM` looks at every cell once in `SWEEP_FRAMES` frames, whatever the cadence of its turns, and keeps the frame it was last seen (`Age`). At the end of a sweep, `Unscouted()` is the part of the cells not seen for `UNSCOUTED_AGE` frames. It is the input `unscouted` of `TacticTM`.
 
 ## The path of a decision
 
-1. **Engine events** reach the modules. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
+1. **Engine events** reach the modules, the ones of the ally team first. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
 2. **`StrategyAM`** (ally) acts at events only.
    - Every team of SGO has the flags `front`, `air`, `eco`, `water`, `generalist`. They add up to 100 and are its share of metal, energy and buildpower.
    - A lane is the line a team holds, orthogonal to the line to the enemy it faces. It comes from the start positions and the symmetry of the map.
@@ -152,6 +189,7 @@ All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured
 | `COVER` | `CoverAM` | ally | the same, from our turrets |
 | `DAMAGE` | `DamageAM` | ally | damage taken |
 | `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
+| `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
 | blobs | `BlobsAM` | ally | lumps of enemies |
 | `REGIONS`, nuclei, `ZONES` | `EcoAM` | ally | where to build, nuclei of each team, zones of metal |
 | territory, points | `ControlAM` | ally | see above |
@@ -193,13 +231,14 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | Switch | Line | What | On |
 | --- | --- | --- | --- |
 | `strategy` | `[SGO strategy]` | symmetry, lanes, a team dead, flags, reactions, orders closed | yes |
-| `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it | yes |
+| `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it, and whose | yes |
 | `lab` | `[SGO lab]` | the choice of a kind of lab, a lab with nothing to ask | yes |
 | `reclaim` | `[SGO reclaim]` | room made for a nano turret | yes |
 | `economy` | `[SGO economy]` | the spending blocked, and free again | yes |
 | `tactic` | `[SGO tactic]` | roles, gifts, orders of `StrategyAM` | yes |
 | `t2` | `[SGO t2]` | the steps of level 2 | yes |
 | `composition` | `[SGO composition]` | a lab whose candidates reach or hit nothing | yes |
+| `order` | `[SGO order]` | an order that the outbox refused: who, what | yes |
 | `tacticStats` | `[SGO tactic]`, `[SGO opening]` | every choice of an executor, a summary every minute | no |
 | `zoneStats` | `[SGO zones]` | the phase or next zone of the expansion | no |
 | `compositionStats` | `[SGO composition]` | every unit chosen | no |
@@ -224,7 +263,7 @@ Two switches stand apart, at the top of `debug_gm.lua`:
 
 ### Profile
 
-`profile.lua` measures every function of SGO in a game. It is off in the commit (`PROFILE = false` at its top) and then costs nothing. On, it wraps the functions of the tables of SGO (classes of modules and behaviours, helper tables, two levels down) and counts for each its calls, its own time, its time in all and its longest call, and the calls to the engine by function. The local functions of a file are not wrapped: their time is the own time of their caller. The table goes out as `[SGO profile]` lines at minutes 10 and 20, just before a timed game quits, and at the end of the game. The clock is `GetTimerMicros`, whose step grows with the time the process has run: for short functions trust the calls, not the milliseconds.
+`profile.lua` measures every function of SGO in a game. It is off in the commit (`PROFILE = false` at its top) and then costs nothing. On, it wraps the functions of the tables of SGO (classes of modules and behaviours, helper tables, two levels down) and counts for each its calls, its own time, its time in all and its longest call, and the calls to the engine by function. The local functions of a file are not wrapped: their time is the own time of their caller. For the short list `WATCHED` at its top it also counts the calls by caller (the function of SGO above in the stack), and writes the first ten. The table goes out as `[SGO profile]` lines at minutes 10 and 20, just before a timed game quits, and at the end of the game; the head line has the time measured in SGO in all. The clock is `GetTimerMicros`, whose step grows with the time the process has run: for short functions trust the calls, not the milliseconds.
 
 ## Conventions
 
