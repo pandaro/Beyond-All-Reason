@@ -212,11 +212,13 @@ describe("SGO military_attack", function()
 			assert.near(200 * ROOT / 648, militarytm:BestRatio(SQUAD), 1e-6)
 		end)
 
-		it("without a squad is the lowest of the squads that form", function()
+		it("of the team is the lowest of the squads that form, as they got it last", function()
 			enemy(1, 900, 600, 100)
-			assert.near(100 * ROOT / 648, militarytm:BestRatio(nil), 1e-6)
+			assert.equal(math.huge, militarytm:FormingRatio())
+			militarytm:BestRatio(SQUAD)
+			assert.near(100 * ROOT / 648, militarytm:FormingRatio(), 1e-6)
 			SQUAD.state = "active"
-			assert.equal(math.huge, militarytm:BestRatio(nil))
+			assert.equal(math.huge, militarytm:FormingRatio())
 		end)
 	end)
 

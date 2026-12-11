@@ -77,15 +77,17 @@ function MISSION.Over(tm, _, GOAL)
 	return blobsam:BlobByID(GOAL.blobId) == nil and blobsam:BlobAt(GOAL.blobKind, GOAL.cell) == nil
 end
 
--- the inputs of TacticTM: of the squad that picks, or of the strongest network of movement without one (the mission
--- defense reads armyForce too)
+-- the inputs of TacticTM: of the squad that picks; without one (the intents of the team), armyForce of the strongest
+-- network of movement and attackRatio of the squads that form, as they got it last (the mission defense reads armyForce
+-- too)
 
 TacticTM.AddInput("armyForce", function(tactic, SQUAD) --the metal of the squad
 	return tactic.ai.militarytm:Force(SQUAD)
 end, true)
 
 TacticTM.AddInput("attackRatio", function(tactic, SQUAD) --the need of the easiest blob that it reaches over its force
-	return tactic.ai.militarytm:BestRatio(SQUAD)
+	local militarytm = tactic.ai.militarytm
+	return SQUAD and militarytm:BestRatio(SQUAD) or militarytm:FormingRatio()
 end, true)
 
 TacticTM.AddOption(MISSION.OPTION)
@@ -170,19 +172,26 @@ function MilitaryTM:candidate(SQUAD, BLOB, x, z, limit, atLimit)
 	return ratio, need, lacks, LEAD
 end
 
---the lowest ratio (candidate) of the enemy blobs that the squad reaches from where its first unit is; without a squad,
---of the squads that form (the others keep their goal). Huge if none. The blobs are looked at in the order of what the
---squad lacks at the target alone, the least first, while that is under the best: the road costs a path
+--the lowest ratio (candidate) of the enemy blobs that the squad reaches from where its first unit is, huge if none;
+--kept in SQUAD.bestRatio (FormingRatio). The blobs are looked at in the order of what the squad lacks at the target
+--alone, the least first, while that is under the best: the road costs a path
 function MilitaryTM:BestRatio(SQUAD)
-	if not SQUAD then
-		local best = math.huge
-		for _, OTHER in ipairs(self.SQUADS) do
-			if OTHER.state == "forming" then
-				best = math.min(best, self:BestRatio(OTHER))
-			end
+	SQUAD.bestRatio = self:bestRatio(SQUAD)
+	return SQUAD.bestRatio
+end
+
+--the lowest BestRatio of the squads that form (the others keep their goal), as each got it last; huge if none
+function MilitaryTM:FormingRatio()
+	local best = math.huge
+	for _, SQUAD in ipairs(self.SQUADS) do
+		if SQUAD.state == "forming" then
+			best = math.min(best, SQUAD.bestRatio)
 		end
-		return best
 	end
+	return best
+end
+
+function MilitaryTM:bestRatio(SQUAD)
 	local anchor = SQUAD.MEMBERS[1]
 	local x, z = nil, nil ---@type number?, number?
 	if anchor then

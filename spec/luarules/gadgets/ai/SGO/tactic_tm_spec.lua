@@ -584,6 +584,9 @@ describe("SGO TacticTM", function()
 				BestRatio = function()
 					return ratio
 				end,
+				FormingRatio = function()
+					return ratio
+				end,
 				RaidReady = function()
 					return 0
 				end,

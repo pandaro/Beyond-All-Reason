@@ -167,6 +167,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		needsFrame = -1000,
 		needsX = 0,
 		needsZ = 0,
+		bestRatio = math.huge, --of its last MilitaryTM:BestRatio (military_attack.lua)
 		--the state of each mission that has one, written by its file only: STATE[name of the mission] (MISSION.NewState)
 		STATE = {},
 		--what only the lines need (DebugGM.LINES.militaryStats, DebugGM.BLACKBOX): the trip, the engagement, the
