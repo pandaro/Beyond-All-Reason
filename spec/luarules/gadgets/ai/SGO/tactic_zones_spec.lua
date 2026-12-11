@@ -192,13 +192,13 @@ describe("SGO TacticTM, the expansion by zones", function()
 				SgoTeam.behaviour(world, 20 + n)
 			end
 			for n = 1, count do
-				ROLES[n] = builderstm:RoleOf(builderstm.BUILDERS[20 + n])
+				ROLES[n] = world.ai.tactictm:BuilderRole(builderstm.BUILDERS[20 + n])
 			end
 			return table.concat(ROLES, ",")
 		end
 
 		it("are a third eco, rounded down, and the commander is of the expansion", function()
-			assert.are.equal("expansion", builderstm:RoleOf(builderstm.BUILDERS[10]))
+			assert.are.equal("expansion", world.ai.tactictm:BuilderRole(builderstm.BUILDERS[10]))
 			assert.are.equal("expansion", builders(1))
 		end)
 

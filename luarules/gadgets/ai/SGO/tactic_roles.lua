@@ -12,6 +12,11 @@ local LAB_MIN = { front = 30, air = 30, water = 30 } ---@type table<string, inte
 local DRASTIC = 100 --@tune 50 100 the flag that makes a drastic action, once a role
 local ROLE_HALF_LIFE = 2700 --@tune 1350 5400 frames: the army made by the labs of every role counts half after so long (labRoleQuota)
 local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab of a role
+--TEMPORARY, the user: after the opening the builders are split by number, this part of them eco (rounded down: with 3,
+--1; with 6, 2), the others and the commander expansion. An eco builder works in the base; one of the expansion takes the
+--spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of PlacementTM in our area. The
+--commander works only in our area (TacticTM:InOurArea): if it dies the game is over
+local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
 --the kind of lab of every role: of the land, of planes, a shipyard; and the flags each kind serves
 local LAB_KIND = { front = "land", eco = "land", generalist = "land", air = "air", water = "water" } ---@type table<string, string>
 local LAB_KINDS = { "land", "air", "water" } ---@type string[]
@@ -333,6 +338,24 @@ function TacticTM:DrasticLab() --a lab of ours to reclaim for a drastic action, 
 		end
 	end
 	return found
+end
+
+--the role of a builder of BuildersTM, eco or expansion (see ECO_SHARE): the commander is of the expansion; of the other
+--builders of level 1, in the order they came, the first ECO_SHARE are eco. An advanced builder is advanced
+function TacticTM:BuilderRole(builder)
+	if builder.isCommander then
+		return "expansion"
+	elseif TacticTM.IsAdvanced(builder.UNIT) then
+		return "advanced"
+	end
+	local count, place = 0, 0
+	for _, other in ipairs(self.ai.builderstm.LIST) do
+		if not other.isCommander and not TacticTM.IsAdvanced(other.UNIT) then
+			count = count + 1
+			place = other == builder and count or place
+		end
+	end
+	return place <= math.floor(count * ECO_SHARE) and "eco" or "expansion"
 end
 
 function TacticTM:roleDead(unitID)

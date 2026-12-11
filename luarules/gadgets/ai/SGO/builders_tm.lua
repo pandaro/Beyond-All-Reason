@@ -13,12 +13,7 @@ local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500 --@tune 750 3000
-local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
---TEMPORARY, the user: after the opening the builders are split by number, this part of them eco (rounded down: with 3,
---1; with 6, 2), the others and the commander expansion. An eco builder works in the base; one of the expansion takes the
---spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of PlacementTM in our area. The
---commander works only in our area (TacticTM:InOurArea): if it dies the game is over
-local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
+
 --TEMPORARY, the user (8 December 2026): the commander works also only where it is closer to our start than to the start
 --of every living enemy (CommanderMay). On Death Valley one zone of ZonesGM holds nearly the whole map and the starts of
 --the enemies, so our area did not keep the commander from the middle: it died at minute 5 to 8. Out when ZonesGM splits
@@ -367,7 +362,7 @@ function BuildersTM:BBDead(builder)
 		builder.UNIT.name,
 		tostring(builder.job),
 		tostring(builder.need),
-		self:RoleOf(builder),
+		self.ai.tactictm:BuilderRole(builder),
 		base,
 		base < 0 and -1 or base / diagonal
 	)
@@ -424,24 +419,6 @@ function BuildersTM:assign(builder)
 	end
 end
 
---eco or expansion (see ECO_SHARE): the commander is of the expansion; of the other builders of level 1, in the order
---they came, the first ECO_SHARE are eco. An advanced builder is advanced
-function BuildersTM:RoleOf(builder)
-	if builder.isCommander then
-		return "expansion"
-	elseif TacticTM.IsAdvanced(builder.UNIT) then
-		return "advanced"
-	end
-	local count, place = 0, 0
-	for _, other in ipairs(self.LIST) do
-		if not other.isCommander and not TacticTM.IsAdvanced(other.UNIT) then
-			count = count + 1
-			place = other == builder and count or place
-		end
-	end
-	return place <= math.floor(count * ECO_SHARE) and "eco" or "expansion"
-end
-
 --the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
 --(advancedJob). In the opening, the first intent it can do; after it, an eco builder takes the intents but the
 --extractors, and one of the expansion its own jobs (expansionJob)
@@ -452,7 +429,7 @@ function BuildersTM:roleJob(builder)
 		return self:advancedJob(builder)
 	elseif not self.ai.tactictm:OpeningOver() then
 		return self:intentJob(builder, false)
-	elseif self:RoleOf(builder) == "eco" then
+	elseif self.ai.tactictm:BuilderRole(builder) == "eco" then
 		return self:intentJob(builder, true)
 	end
 	return self:expansionJob(builder)
@@ -912,17 +889,13 @@ function BuildersTM:tryMex2(builder)
 	return true
 end
 
---the fusion of the level 2, or the advanced one if the builder builds it, the energy is needed (TacticTM:EnergyNeeded),
---FUSIONS_BEFORE_AFUS fusions are finished and fewer than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in the A cells of
+--the fusion of the level 2, or the advanced one if the builder builds it, TacticTM wants it (AdvancedFusion) and fewer
+--than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in the A cells of
 --our advanced nuclei opened, in order (TacticTM:OpenNuclei), else in a cell of its own (tryPlace)
 function BuildersTM:tryFusion(builder, INTENT)
 	local tactictm = self.ai.tactictm
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
-	local wanted = advanced and self:builds(builder, advanced) and tactictm:EnergyNeeded()
-	if wanted and defID then
-		local fusions, pending = self.ai.buildingstm:CountOf(defID)
-		wanted = fusions - pending >= FUSIONS_BEFORE_AFUS
-	end
+	local wanted = advanced and self:builds(builder, advanced) and tactictm:AdvancedFusion(defID)
 	if wanted and not self:underWay(advanced, INTENT) then
 		defID = advanced
 	end

@@ -15,6 +15,7 @@ local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: 
 local MAX_ADVANCED = 2 --@tune 1 4 advanced nuclei opened at most
 local NUCLEUS_HELD = 0.5 --@tune 0.25 1 the least of the metal in excess (TacticTM.METAL_HELD) for an advanced nucleus to open
 local NUCLEUS_FUSIONS = 1 --@tune 1 2 fusions in the A cells of a nucleus before its nano turrets
+local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
 --the steps of an advanced nucleus: none open or all full, its fusions, its nano turrets, its converters, full
 local STEP_NONE, STEP_FUSION, STEP_NANO, STEP_CONVERTER, STEP_FULL = 0, 1, 2, 3, 4
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
@@ -233,6 +234,18 @@ end
 function TacticTM:EnergyNeeded() --the energy rule of the fusion (TacticTM.ENERGY_NEEDED) is over 0
 	self:refresh(false)
 	return (Utility.Consider(TacticTM.ENERGY_NEEDED, TacticTM.ReadInput, self, nil)) > 0
+end
+
+--the advanced fusion rather than the fusion fusionDefID (nil: none): the energy is needed (EnergyNeeded) and
+--FUSIONS_BEFORE_AFUS fusions are finished
+function TacticTM:AdvancedFusion(fusionDefID)
+	if not self:EnergyNeeded() then
+		return false
+	elseif not fusionDefID then
+		return true
+	end
+	local fusions, pending = self.ai.buildingstm:CountOf(fusionDefID)
+	return fusions - pending >= FUSIONS_BEFORE_AFUS
 end
 
 --the next batch of Openings.T2_LAB_QUEUE for the lab, if it is the advanced lab that asked first: the first that
