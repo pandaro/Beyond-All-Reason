@@ -76,21 +76,21 @@ end
 --the highest need of the fights at the first count points of ROUTE with a blob in them but the target (its fight is
 --counted at the target); 0 if none
 function MilitaryTM:routeNeed(SQUAD, TARGET, count)
-	local ROUTE, need = self.ROUTE, 0
+	local ROUTE, need, frame = self.ROUTE, 0, Spring.GetGameFrame()
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
 		if self:blobInFight(x, z, TARGET) then
-			need = mathMax(need, self:roadPointNeed(SQUAD, x, z))
+			need = mathMax(need, self:roadPointNeed(SQUAD, x, z, frame))
 		end
 	end
 	return need
 end
 
 --the need of the fight of the squad at a point of a road (Estimate with no target, NeedOfFight), kept for the frame
---while its force is the same: the roads to several targets from where the squad is go through the same points. The
---key is a hash of the point, which is checked: another point with the same key is not kept
-function MilitaryTM:roadPointNeed(SQUAD, x, z)
-	local MEMO, frame = SQUAD.ROAD_MEMO, Spring.GetGameFrame()
+--(the one now) while its force is the same: the roads to several targets from where the squad is go through the same
+--points. The key is a hash of the point, which is checked: another point with the same key is not kept
+function MilitaryTM:roadPointNeed(SQUAD, x, z, frame)
+	local MEMO = SQUAD.ROAD_MEMO
 	if MEMO.frame ~= frame or MEMO.force ~= SQUAD.force then
 		for key in pairs(MEMO.AT) do
 			MEMO.AT[key] = nil
