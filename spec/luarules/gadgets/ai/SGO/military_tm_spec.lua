@@ -9,213 +9,20 @@ local TIMEOUT_MARGIN = 300
 describe("SGO MilitaryTM and MilitaryB", function()
 	local world ---@type table
 	local militarytm ---@type table
-	local nextID ---@type integer
 
-	local function cell(X, Z)
-		return world.grid:GridToIndex(X, Z)
-	end
-
-	-- a blob as BlobsAM makes it: the threat that it holds against the layer G, and where; as armpw for its metal (54
-	-- metal, 90 dps on the ground, 370 hp): against a squad of armpw the estimate is (force / threat) squared
-	local function newBlob(id, x, z, threat)
-		local dps, hp = threat * 90 / 54, threat * 370 / 54
-		return {
-			id = id,
-			metal = threat,
-			radius = 0,
-			POS = { x = x, z = z },
-			KNOWN = {
-				count = 1,
-				THREAT = { G = threat, A = 0, S = 0, W = 0 },
-				DPS = { G = dps, A = 0, S = 0, W = dps },
-				RANGE = { G = 0, A = 0, S = 0, W = 0 },
-				HP = { G = hp, A = 0, S = 0, W = 0 },
-				ARMED_HP = { G = hp, A = 0, S = 0, W = 0 },
-			},
-			GUESS = { metal = 0 },
-		}
-	end
+	local M ---@type table the military world of SgoTeam and its helpers
+	local cell, newBlob, unit, army, ordersOf, turn, fightsTo, moveTo, idle
+	local atHold, point, squadOf, lines, noAnchors, noSplit, membersOf, seen
+	local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
 
 	before_each(function()
-		world = SgoTeam.new({})
-		SgoTeam.load(world)
-		-- the modules of the ally team that MilitaryTM asks
-		world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
-		world.ai.blobsam = {
-			Blobs = function(_, kind)
-				return world.blobs[kind]
-			end,
-			BlobByID = function(_, id)
-				for _, list in pairs(world.blobs) do
-					for _, BLOB in ipairs(list) do
-						if BLOB.id == id then
-							return BLOB
-						end
-					end
-				end
-			end,
-			-- a blob holds the cell of its centre
-			BlobAt = function(_, kind, i)
-				for _, BLOB in ipairs(world.blobs[kind]) do
-					if world.grid:RawPosToIndex(BLOB.POS.x, BLOB.POS.z) == i then
-						return BLOB
-					end
-				end
-			end,
-		}
-		world.ai.controlam = {
-			VERSION = { G = 0 },
-			pointsVersion = 0,
-			Points = function()
-				return world.points
-			end,
-			Resources = function()
-				return 0
-			end,
-			IsHostile = function()
-				return false
-			end,
-			TerritoryAt = function()
-				return "neutral"
-			end,
-		}
-		world.ai.scoutedam = {
-			Age = function(_, i)
-				return world.ages[i] or 100
-			end,
-			-- the part of the area reached that was seen: world.seen; without danger too (world.Cross: what it may cross)
-			SeenShare = function()
-				return world.seen or 0
-			end,
-			SafeSeenShare = function(_, _, _, _, Cross)
-				world.Cross = Cross
-				return world.seen or 0
-			end,
-		}
-		world.ai.mapgm.TERRAIN = {
-			DEPTH = {
-				Get = function()
-					return 0
-				end,
-			},
-		}
-		SgoTeam.loadLabs(world)
-		militarytm = SgoTeam.loadMilitary(world)
-		world.DEFS[world.ids.armtank].metalCost = 80
-		for _, UNIT in ipairs(world.DEFS) do
-			UNIT.LAYER = "G"
-		end
-		world.ai.statictm.leastGround = 40 -- a raider of the enemy: the least that a defense needs
-		nextID = 100
+		M = SgoTeam.military()
+		world, militarytm = M.world, M.militarytm
+		cell, newBlob, unit, army, ordersOf, turn, fightsTo, moveTo, idle =
+			M.cell, M.newBlob, M.unit, M.army, M.ordersOf, M.turn, M.fightsTo, M.moveTo, M.idle
+		atHold, point, squadOf, lines, noAnchors, noSplit, membersOf, seen =
+			M.atHold, M.point, M.squadOf, M.lines, M.noAnchors, M.noSplit, M.membersOf, M.seen
 	end)
-
-	-- a unit that fights, out of its lab at x, z; with its MilitaryB
-	local function unit(name, x, z)
-		nextID = nextID + 1
-		SgoTeam.place(world, nextID, name, 1, x or 100, z or 100)
-		local behaviour = SgoTeam.behaviour(world, nextID, "MilitaryB")
-		return behaviour
-	end
-
-	-- n units of armpw (54 metal each), together at 100, 100
-	local function army(n, name)
-		local list = {}
-		for k = 1, n do
-			list[k] = unit(name or "armpw")
-		end
-		return list
-	end
-
-	local function ordersOf(command)
-		local list = {}
-		for _, order in ipairs(world.orders) do
-			if order.commands[1] == command then
-				list[#list + 1] = order
-			end
-		end
-		return list
-	end
-
-	local function turn(frames)
-		world.frame = world.frame + (frames or 11)
-		militarytm:Update()
-	end
-
-	-- the FIGHT orders to x, z
-	local function fightsTo(x, z)
-		local count = 0
-		for _, order in ipairs(ordersOf(CMD.FIGHT)) do
-			count = count + ((order.params[1][1] == x and order.params[1][3] == z) and 1 or 0)
-		end
-		return count
-	end
-
-	local function moveTo(list, x, z, from, to)
-		for n = from or 1, to or #list do
-			world.units[list[n].id].x, world.units[list[n].id].z = x, z
-		end
-	end
-
-	local function idle(list, from, to)
-		for n = from or 1, to or #list do
-			list[n]:OwnerIdle()
-		end
-	end
-
-	local BASE_X, BASE_Z = 384, 384 -- the middle of the base: the start of the team, with no buildings: the hold point
-
-	-- the units at the hold point, idle there: their squad has arrived, and picks again at its next turn
-	local function atHold(list)
-		moveTo(list, BASE_X, BASE_Z)
-		idle(list)
-	end
-
-	-- a point of ours with the threat on it
-	local function point(x, z, threat, territory)
-		local POINT = { POS = { x = x, z = z }, threat = threat, territory = territory or "ours" }
-		world.points[#world.points + 1] = POINT
-		return POINT
-	end
-
-	local function squadOf(behaviour)
-		return behaviour.squad
-	end
-
-	local function lines(pattern)
-		local found = {}
-		for _, line in ipairs(world.echoes) do
-			if string.find(line, pattern) then
-				found[#found + 1] = line
-			end
-		end
-		return found
-	end
-
-	-- no anchor for the defense (no base, no point held): the squads form until an attack or a point to defend
-	local function noAnchors()
-		world.ai.statictm.Held = function()
-			return {}, 0, nil, nil
-		end
-		militarytm.anchorsFrame = -1
-	end
-
-	-- no split: a squad that takes a mission takes it whole, and a blob or an anchor is never full
-	local function noSplit()
-		militarytm.splitLimit = function()
-			return math.huge
-		end
-	end
-
-	-- how many units the squad has
-	local function membersOf(SQUAD)
-		return #SQUAD.MEMBERS
-	end
-
-	-- an enemy unit at x, z, that comes into the sight of the ally team
-	local function seen(unitID, name, x, z, allyTeam)
-		SgoTeam.place(world, unitID, name, 1, x, z, SgoTeam.ENEMY_TEAM)
-		militarytm:UnitEnteredLos(unitID, SgoTeam.ENEMY_TEAM, allyTeam or SgoTeam.ALLY, world.ids[name])
-	end
 
 	describe("the options of TacticTM", function()
 		it("are the family military, that the files of the missions add, with their inputs", function()
@@ -1962,7 +1769,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 	describe("the scouts", function()
 		it("are also the units of the army that LabsTM made for a lot of scouts", function()
-			local scoutID = nextID + 1
+			local scoutID = M.nextID + 1
 			world.ai.labstm.PurposeOfUnit = function(_, unitID)
 				return unitID == scoutID and "scout" or nil
 			end
@@ -2396,9 +2203,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the wounded", function()
 		-- a nano turret of ours, built, at x, z
 		local function nano(x, z)
-			nextID = nextID + 1
-			SgoTeam.place(world, nextID, "armnanotc", 1, x, z)
-			return SgoTeam.behaviour(world, nextID, "NanosB")
+			local id = M.newID()
+			SgoTeam.place(world, id, "armnanotc", 1, x, z)
+			return SgoTeam.behaviour(world, id, "NanosB")
 		end
 
 		local function hit(behaviour, health)
@@ -2791,6 +2598,142 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			turn()
 			assert.same({ "airpatrol", 0 }, { SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.airEscort })
+		end)
+	end)
+	describe("the core, method by method", function()
+		-- a mission made up: its goal at x, z, its need; Over says what MISSION.over says
+		local function mission(need, x, z, joins)
+			local MISSION = { name = "made", mode = "fight", joins = joins, over = false }
+			function MISSION.Accepts()
+				return true
+			end
+			function MISSION.Choose(_, _, _, _, NEXT)
+				NEXT.x, NEXT.z, NEXT.road, NEXT.hold, NEXT.POINT, NEXT.blobId = x, z, 0, false, false, 0
+				return true
+			end
+			function MISSION.Need()
+				return need
+			end
+			function MISSION.Over()
+				return MISSION.over
+			end
+			return MISSION
+		end
+
+		local function nextTurn() -- the squads may have an order again
+			militarytm.turn = militarytm.turn + 1
+		end
+
+		before_each(function()
+			noAnchors()
+			world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		end)
+
+		it("assign: the squad goes only with the force of the need, whole up to SPLIT times it", function()
+			local list = army(4) -- 216
+			local SQUAD = squadOf(list[1])
+			local orders = #world.orders
+			assert.is_false(militarytm:assign(SQUAD, mission(217, 2000, 2000), false))
+			assert.same({ "forming", 4, orders }, { SQUAD.state, membersOf(SQUAD), #world.orders })
+			assert.is_true(militarytm:assign(SQUAD, mission(216, 2000, 2000), false))
+			assert.same({ "active", 4, 2000, 2000 }, { SQUAD.state, membersOf(SQUAD), SQUAD.GOAL.x, SQUAD.GOAL.z })
+			assert.equal(4, fightsTo(2000, 2000)) -- one order to the whole squad: a FIGHT each
+			assert.is_nil(militarytm.FORMING.bot)
+		end)
+
+		it("assign: split leaves the cheapest beyond SPLIT times the need, forming at the rally point", function()
+			local list = army(3)
+			list[4] = unit("armwar") -- 270: 432 in all
+			local SQUAD = squadOf(list[1])
+			world.ai.statictm.leastGround = 40
+			assert.is_true(militarytm:assign(SQUAD, mission(100, 2000, 2000), false)) -- keeps 150 at least
+			assert.same({ 1, 270 }, { membersOf(SQUAD), SQUAD.force })
+			local REST = militarytm.FORMING.bot
+			assert.same({ "forming", 3, 162 }, { REST.state, membersOf(REST), REST.force })
+		end)
+
+		it("assign: urgent skips the need and the split", function()
+			local list = army(2)
+			local SQUAD = squadOf(list[1])
+			world.ai.statictm.leastGround = 40
+			assert.is_true(militarytm:assign(SQUAD, mission(5000, 2000, 2000), true))
+			assert.same({ "active", 2 }, { SQUAD.state, membersOf(SQUAD) })
+			assert.is_nil(militarytm.FORMING.bot)
+		end)
+
+		it("assign: keeps the same goal with no order, and joins the squad of the mission there", function()
+			local MISSION = mission(100, 2000, 2000, true)
+			local first = army(2)
+			local FIRST = squadOf(first[1])
+			assert.is_true(militarytm:assign(FIRST, MISSION, false))
+			local orders = #world.orders
+			assert.is_true(militarytm:assign(FIRST, MISSION, false)) -- the same goal: nothing to do
+			assert.equal(orders, #world.orders)
+			local second = unit("armpw")
+			local SECOND = squadOf(second)
+			MISSION.Need = function()
+				return 1000 -- 162 there with it: not enough
+			end
+			assert.is_false(militarytm:assign(SECOND, MISSION, false))
+			MISSION.Need = function()
+				return 150
+			end
+			assert.is_true(militarytm:assign(SECOND, MISSION, false))
+			assert.same({ 3, true }, { membersOf(FIRST), SECOND.gone })
+		end)
+
+		it("turnSquad: an active squad whose mission is over goes back to the rally point", function()
+			local list = army(2)
+			local SQUAD = squadOf(list[1])
+			local MISSION = mission(100, 2000, 2000)
+			militarytm:assign(SQUAD, MISSION, false)
+			nextTurn()
+			MISSION.over = true
+			militarytm:turnSquad(SQUAD, world.frame)
+			assert.same({ "retreating", "home", false }, { SQUAD.state, SQUAD.backKind, SQUAD.MISSION })
+		end)
+
+		it("turnSquad: an active squad not there at its timeout goes back; a retreat at its timeout is back", function()
+			local list = army(2)
+			local SQUAD = squadOf(list[1])
+			militarytm:assign(SQUAD, mission(100, 2000, 2000), false)
+			nextTurn()
+			militarytm:turnSquad(SQUAD, SQUAD.timeout - 1)
+			assert.equal("active", SQUAD.state)
+			nextTurn()
+			militarytm:turnSquad(SQUAD, SQUAD.timeout)
+			assert.same({ "retreating", false }, { SQUAD.state, SQUAD.MISSION })
+			nextTurn()
+			militarytm:turnSquad(SQUAD, SQUAD.timeout)
+			assert.same({ "forming", SQUAD }, { SQUAD.state, militarytm.FORMING.bot })
+		end)
+
+		it("turnSquad: nothing for a squad that had an order in this turn", function()
+			local list = army(2)
+			local SQUAD = squadOf(list[1])
+			local MISSION = mission(100, 2000, 2000)
+			militarytm:assign(SQUAD, MISSION, false)
+			MISSION.over = true
+			militarytm:turnSquad(SQUAD, world.frame)
+			assert.same({ "active", MISSION }, { SQUAD.state, SQUAD.MISSION })
+		end)
+
+		it("leave: the force goes down with each unit, and the squad is gone with the last", function()
+			local list = army(3)
+			local SQUAD = squadOf(list[1])
+			militarytm:leave(list[1], "dead")
+			assert.same({ 2, 108, 2 }, { membersOf(SQUAD), SQUAD.force, militarytm.UNITS_OF.bot })
+			militarytm:leave(list[2], "dead")
+			militarytm:leave(list[3], "dead")
+			assert.same({ 0, true, 0 }, { membersOf(SQUAD), SQUAD.gone, #militarytm.SQUADS })
+			assert.is_nil(list[3].squad)
+		end)
+
+		it("Timeout: the road over the speed, twice, and TIMEOUT_MARGIN; the margin alone without a speed", function()
+			world.frame = 1000
+			assert.equal(1000 + 400 / 40 * 30 * 2 + TIMEOUT_MARGIN, militarytm:Timeout(40, 400))
+			assert.equal(1000 + TIMEOUT_MARGIN, militarytm:Timeout(0, 400))
+			assert.equal(1000 + TIMEOUT_MARGIN, militarytm:Timeout(40, math.huge))
 		end)
 	end)
 end)

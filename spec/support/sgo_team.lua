@@ -1143,4 +1143,222 @@ function SgoTeam.dead(world, unitID)
 	world.units[unitID] = nil
 end
 
+-- the middle of the base of the team in SgoTeam.military: its start, with no buildings: the hold point
+SgoTeam.BASE_X, SgoTeam.BASE_Z = 384, 384
+
+-- MilitaryTM on the fake world, with the modules of the ally team that it asks made up, and the helpers of its specs:
+-- M.world, M.militarytm, and the functions below
+function SgoTeam.military()
+	local M = {}
+	local world = SgoTeam.new({})
+	M.world = world
+	function M.cell(X, Z)
+		return world.grid:GridToIndex(X, Z)
+	end
+
+	-- a blob as BlobsAM makes it: the threat that it holds against the layer G, and where; as armpw for its metal (54
+	-- metal, 90 dps on the ground, 370 hp): against a squad of armpw the estimate is (force / threat) squared
+	function M.newBlob(id, x, z, threat)
+		local dps, hp = threat * 90 / 54, threat * 370 / 54
+		return {
+			id = id,
+			metal = threat,
+			radius = 0,
+			POS = { x = x, z = z },
+			KNOWN = {
+				count = 1,
+				THREAT = { G = threat, A = 0, S = 0, W = 0 },
+				DPS = { G = dps, A = 0, S = 0, W = dps },
+				RANGE = { G = 0, A = 0, S = 0, W = 0 },
+				HP = { G = hp, A = 0, S = 0, W = 0 },
+				ARMED_HP = { G = hp, A = 0, S = 0, W = 0 },
+			},
+			GUESS = { metal = 0 },
+		}
+	end
+
+	SgoTeam.load(world)
+	-- the modules of the ally team that MilitaryTM asks
+	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
+	world.ai.blobsam = {
+		Blobs = function(_, kind)
+			return world.blobs[kind]
+		end,
+		BlobByID = function(_, id)
+			for _, list in pairs(world.blobs) do
+				for _, BLOB in ipairs(list) do
+					if BLOB.id == id then
+						return BLOB
+					end
+				end
+			end
+		end,
+		-- a blob holds the cell of its centre
+		BlobAt = function(_, kind, i)
+			for _, BLOB in ipairs(world.blobs[kind]) do
+				if world.grid:RawPosToIndex(BLOB.POS.x, BLOB.POS.z) == i then
+					return BLOB
+				end
+			end
+		end,
+	}
+	world.ai.controlam = {
+		VERSION = { G = 0 },
+		pointsVersion = 0,
+		Points = function()
+			return world.points
+		end,
+		Resources = function()
+			return 0
+		end,
+		IsHostile = function()
+			return false
+		end,
+		TerritoryAt = function()
+			return "neutral"
+		end,
+	}
+	world.ai.scoutedam = {
+		Age = function(_, i)
+			return world.ages[i] or 100
+		end,
+		-- the part of the area reached that was seen: world.seen; without danger too (world.Cross: what it may cross)
+		SeenShare = function()
+			return world.seen or 0
+		end,
+		SafeSeenShare = function(_, _, _, _, Cross)
+			world.Cross = Cross
+			return world.seen or 0
+		end,
+	}
+	world.ai.mapgm.TERRAIN = {
+		DEPTH = {
+			Get = function()
+				return 0
+			end,
+		},
+	}
+	SgoTeam.loadLabs(world)
+	local militarytm = SgoTeam.loadMilitary(world)
+	M.militarytm = militarytm
+	world.DEFS[world.ids.armtank].metalCost = 80
+	for _, UNIT in ipairs(world.DEFS) do
+		UNIT.LAYER = "G"
+	end
+	world.ai.statictm.leastGround = 40 -- a raider of the enemy: the least that a defense needs
+	M.nextID = 100
+
+	-- a unit that fights, out of its lab at x, z; with its MilitaryB
+	function M.unit(name, x, z)
+		local id = M.newID()
+		SgoTeam.place(world, id, name, 1, x or 100, z or 100)
+		local behaviour = SgoTeam.behaviour(world, id, "MilitaryB")
+		return behaviour
+	end
+
+	-- n units of armpw (54 metal each), together at 100, 100
+	function M.army(n, name)
+		local list = {}
+		for k = 1, n do
+			list[k] = M.unit(name or "armpw")
+		end
+		return list
+	end
+
+	function M.ordersOf(command)
+		local list = {}
+		for _, order in ipairs(world.orders) do
+			if order.commands[1] == command then
+				list[#list + 1] = order
+			end
+		end
+		return list
+	end
+
+	function M.turn(frames)
+		world.frame = world.frame + (frames or 11)
+		militarytm:Update()
+	end
+
+	-- the FIGHT orders to x, z
+	function M.fightsTo(x, z)
+		local count = 0
+		for _, order in ipairs(M.ordersOf(SgoTeam.CMD.FIGHT)) do
+			count = count + ((order.params[1][1] == x and order.params[1][3] == z) and 1 or 0)
+		end
+		return count
+	end
+
+	function M.moveTo(list, x, z, from, to)
+		for n = from or 1, to or #list do
+			world.units[list[n].id].x, world.units[list[n].id].z = x, z
+		end
+	end
+
+	function M.idle(list, from, to)
+		for n = from or 1, to or #list do
+			list[n]:OwnerIdle()
+		end
+	end
+
+	-- the units at the hold point, idle there: their squad has arrived, and picks again at its next turn
+	function M.atHold(list)
+		M.moveTo(list, SgoTeam.BASE_X, SgoTeam.BASE_Z)
+		M.idle(list)
+	end
+
+	-- a point of ours with the threat on it
+	function M.point(x, z, threat, territory)
+		local POINT = { POS = { x = x, z = z }, threat = threat, territory = territory or "ours" }
+		world.points[#world.points + 1] = POINT
+		return POINT
+	end
+
+	function M.squadOf(behaviour)
+		return behaviour.squad
+	end
+
+	function M.lines(pattern)
+		local found = {}
+		for _, line in ipairs(world.echoes) do
+			if string.find(line, pattern) then
+				found[#found + 1] = line
+			end
+		end
+		return found
+	end
+
+	-- no anchor for the defense (no base, no point held): the squads form until an attack or a point to defend
+	function M.noAnchors()
+		world.ai.statictm.Held = function()
+			return {}, 0, nil, nil
+		end
+		militarytm.anchorsFrame = -1
+	end
+
+	-- no split: a squad that takes a mission takes it whole, and a blob or an anchor is never full
+	function M.noSplit()
+		militarytm.splitLimit = function()
+			return math.huge
+		end
+	end
+
+	-- how many units the squad has
+	function M.membersOf(SQUAD)
+		return #SQUAD.MEMBERS
+	end
+
+	-- an enemy unit at x, z, that comes into the sight of the ally team
+	function M.seen(unitID, name, x, z, allyTeam)
+		SgoTeam.place(world, unitID, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+		militarytm:UnitEnteredLos(unitID, SgoTeam.ENEMY_TEAM, allyTeam or SgoTeam.ALLY, world.ids[name])
+	end
+
+	function M.newID() -- the ID of a new unit of ours
+		M.nextID = M.nextID + 1
+		return M.nextID
+	end
+	return M
+end
+
 return SgoTeam
