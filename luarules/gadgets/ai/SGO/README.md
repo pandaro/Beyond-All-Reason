@@ -13,11 +13,12 @@ SGO is an experimental AI for Beyond All Reason, written in Lua on the [Shard](.
 2. [The three groups](#the-three-groups)
 3. [The register of the units](#the-register-of-the-units)
 4. [The path of a decision](#the-path-of-a-decision)
-5. [Terrain and grids](#terrain-and-grids)
-6. [Debugging](#debugging)
-7. [Conventions](#conventions)
-8. [Tests](#tests)
-9. [Appendix: unit classes](#appendix-unit-classes)
+5. [The army](#the-army)
+6. [Terrain and grids](#terrain-and-grids)
+7. [Debugging](#debugging)
+8. [Conventions](#conventions)
+9. [Tests](#tests)
+10. [Appendix: unit classes](#appendix-unit-classes)
 
 ## Folder and names
 
@@ -166,9 +167,57 @@ The modules of a team no longer keep a copy of these units: `StaticTM` has no to
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`EconomyTM`, `StaticTM`, `BuildingsTM`** give the facts and the places.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the force with which the estimate of the fight is `ENTER` (1.2). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming. An urgent mission skips the need.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the force with which the estimate of the fight is `ENTER` (1.2). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming. A squad waits for its force until a deadline ([The deadlines](#the-deadlines)). An urgent mission skips the need.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
+
+## The army
+
+Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), the intruders of each team in a ring that `MilitaryTM` reads at its turn; `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `MilitaryTM` (team) decides: it reads nothing of the engine but the frame. `SquadsTM` (team) executes: it is the one module that gives orders to the army, and it reads the engine for our units and the ground.
+
+### The defense
+
+The force gathers where it has cover (decision 19). A garrison holds an anchor (`military_anchors.lua`): the base, the breaches of the defence, the chokes of our zones, the radial anchors toward the enemy while no breach has traffic. An anchor needs `anchorNeed`: its threat, at least a raider of the enemy and `MinForce` (the force that estimates `EXIT` against the mean blob seen in our zones). The squads form at the anchor that lacks the most garrison; with none, under a turret of ours near the door of the lab.
+
+A squad with its back to the wall (the zone of the base, under our turrets, at the anchor it holds) never leaves the base. Under `EXIT` it gathers at once: it joins the closest squad of the defense of its network if together they estimate `EXIT` or more; else it goes back to the closest place covered by a turret of ours that is farther from the enemy; else it stays and fights. A squad that forms, hit or with an enemy blob in reach, does the same.
+
+An attack takes the garrisons near its road while its force is under `SPLIT` times its need (`pullGarrisons`); a garrison whose anchor has an enemy blob within `ANCHOR_RADIUS` keeps the need of the anchor. The rule that an attack leaves whole, with a share of the enemy army and only while no anchor that it reaches lacks garrison, was tried again in SGO 3 (task 7) and taken back: the defense lost more.
+
+### The outcome and the trace
+
+When a trip ends, `SquadsTM:Outcome` says how the mission came out and `MilitaryTM` tells the mission (`MISSION.Ended(tm, SQUAD, how, frame, outcome)`):
+
+| Outcome | From how the trip ended |
+| --- | --- |
+| `success` | over (`gone` if its target went away unharmed: `MISSION.Gone`) |
+| `retreat` | a retreat, a raid that left its target, a gathering at the wall |
+| `destroyed` | the squad died |
+| `expired` | its order timed out |
+| `refused` | it timed out after an order that the outbox refused in the trip |
+| `interrupted` | the base needed it, a repair, a join |
+
+`retreat`, `destroyed`, `expired` and `refused` are failures. A failure goes to the trace of its mission (`MilitaryTM:Fail`, kinds `raid`, `aggress`, `bomb`, `hunt`): the same target is not tried again for as long as the failed try lasted, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). The attack has no trace: its target is a blob, whose id changes.
+
+### The deadlines
+
+| Wait | Deadline | From |
+| --- | --- | --- |
+| a squad that forms, for the force its best mission lacks | yes | the metal it lacks over the metal a second that the labs of its network make (`LabsTM:ArmyRate`), plus the road from the door at its slowest speed; none if no lab makes it. At the deadline it joins a garrison, else the closest squad with a goal |
+| `waiting` on the road | yes | `WAIT_FRAMES` (1800 frames) |
+| `joining` a squad | yes | ends if the squad it joins is gone or changes; else the timeout of the trip (distance over speed) |
+| a support at the rally point | no | it stays with the squad it follows |
+| a wounded unit at a nano turret | in part | `REPAIR_STALL` (450 frames) idle there with no health won; the road to the nano has none of its own |
+
+### The estimate
+
+`MilitaryTM:Estimate` says how many times our force is worth the enemy's in a fight at a point: the squad and our turrets within `ENGAGE_RADIUS` against the enemy blobs within `ENGAGE_RADIUS` (their radius too), with the square law of Lanchester and the courage. `ENTER` (1.2) starts an attack, `EXIT` (0.8) ends an engagement after `MIN_ENGAGE`.
+
+It is not calibrated: measured on 46 games (27,395 engagements, 2026-12-11), the killed/lost near the squad goes from 0.37 (estimate under 0.5) to 0.94 (estimate 10 to 99) and never reaches 1; about half of the engagements that start at 2 or more fall under a quarter of it, when a bigger blob reaches the fight. The measured curve is not applied: it would keep every estimate under `ENTER`. The measure itself counts everything of the alliance that dies near the squad (0.85 even with nothing armed known).
+
+To measure it again, play games with `DebugGM.BLACKBOX = true` and read their infologs:
+
+- `.ai-notes/tools/blackbox.py --stima <infolog>...`: the estimate at the start against killed/lost by band, and why the estimate falls (the `engage` lines: the fight at the start and at its lowest);
+- `.ai-notes/tools/blackbox.py --curva <date> <infolog>...`: the measured curve as Lua data, with the date and the number of engagements.
 
 ## Terrain and grids
 
