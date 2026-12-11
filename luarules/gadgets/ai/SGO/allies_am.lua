@@ -16,7 +16,7 @@ shard_include("players")
 --modules of a team hear of the death after this one.
 --
 --The cards are read by unit (Unit), by team and key (List), and by cell (At); the lists are the register's own, read
---only. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
+--only. TeamCovers and Covers tell whether a place is in range of a tower of a team or of a turret of the alliance. The keys are the category of ArmyGM of the unit, and four more from its fields: BUILDING (immobile), ARMED
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
 --counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that PathGM holds
@@ -407,6 +407,31 @@ end
 function AlliesAM:List(teamId, key)
 	local TEAM_LISTS = self.LISTS[teamId]
 	return TEAM_LISTS and TEAM_LISTS[key] or EMPTY
+end
+
+local function inRange(CARD, layer, x, z)
+	local range = CARD.UNIT.RANGE[layer]
+	return range > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= range * range
+end
+
+--a tower of the team (the category turret of ArmyGM), built or under way and in its place, has x, z in range on the layer
+function AlliesAM:TeamCovers(teamId, layer, x, z)
+	for _, CARD in ipairs(self:List(teamId, "turret")) do
+		if CARD.x and inRange(CARD, layer, x, z) then
+			return true
+		end
+	end
+	return false
+end
+
+--an armed building of the alliance, finished and in the map (TURRET_LIST), has x, z in range on the layer
+function AlliesAM:Covers(layer, x, z)
+	for _, TURRET in ipairs(self.TURRET_LIST) do
+		if inRange(TURRET, layer, x, z) then
+			return true
+		end
+	end
+	return false
 end
 
 --the cards of the buildings of the alliance in the cell i; read only, not kept

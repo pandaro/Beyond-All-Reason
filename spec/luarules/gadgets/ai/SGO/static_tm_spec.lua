@@ -386,13 +386,12 @@ describe("SGO StaticTM", function()
 			assert.is_false(statictm:changed())
 			SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true -- no event: the register has it
 			assert.is_true(statictm:changed())
-			local TOWERS = statictm:Towers()
+			local TOWERS = world.ai.alliesam:List(SgoTeam.TEAM, "turret")
 			assert.same({ 1, 950, 500, 500 }, { #TOWERS, TOWERS[1].id, TOWERS[1].x, TOWERS[1].z })
-			assert.equal(1, statictm:towerCount())
 			lookAt(1)
 			SgoTeam.dead(world, 950)
 			assert.is_true(statictm.dirty)
-			assert.equal(0, statictm:towerCount())
+			assert.equal(0, #world.ai.alliesam:List(SgoTeam.TEAM, "turret"))
 		end
 	)
 

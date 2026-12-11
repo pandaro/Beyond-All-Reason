@@ -152,7 +152,7 @@ function TacticTM:FirstTowerZone()
 	if not zone or (self.ZONE_MEXES[zone] or 0) == 0 or self.FIRST_FAILED[zone] then
 		return nil
 	end
-	for _, TOWER in ipairs(self.ai.statictm:Towers()) do
+	for _, TOWER in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
 		if TOWER.x and self:TowerOfZone(zone, TOWER.x, TOWER.z, TOWER.UNIT.RANGE.G) then
 			return nil
 		end

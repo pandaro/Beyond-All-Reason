@@ -253,7 +253,7 @@ function StaticTM:changed()
 		self:retry()
 	end
 	return self.dirty
-		or #self:Towers() ~= self.towersLooked
+		or #self.ai.alliesam:List(self.teamId, TOWER_KEY) ~= self.towersLooked
 		or self.drawDebug ~= self.drawnWith
 		or self.ai.coveram.version ~= self.coverVersion
 		or self.ai.staticam.version ~= self.staticVersion
@@ -308,7 +308,7 @@ function StaticTM:lookDefence()
 	end
 	local control = self.ai.controlam
 	self.dirty, self.drawnWith, self.looks = false, self.drawDebug, self.looks + 1
-	self.towersLooked = #self:Towers()
+	self.towersLooked = #self.ai.alliesam:List(self.teamId, TOWER_KEY)
 	self.coverVersion, self.staticVersion = self.ai.coveram.version, self.ai.staticam.version
 	self.territoryVersion, self.pointsVersion = control.VERSION.G, control.pointsVersion
 	self.BUILDER = BUILDER
@@ -427,7 +427,10 @@ function StaticTM:GroupTower(x, z, range)
 		return nil
 	end
 	local middleX, middleZ = sumX / count, sumZ / count
-	if self:ownCover("G", middleX, middleZ) or self.ai.builderstm:Planned("G", middleX, middleZ) then
+	if
+		self.ai.alliesam:TeamCovers(self.teamId, "G", middleX, middleZ)
+		or self.ai.builderstm:Planned("G", middleX, middleZ)
+	then
 		return nil
 	end
 	return middleX, middleZ
@@ -468,32 +471,12 @@ function StaticTM:airSeenAt(i)
 	return seen
 end
 
-local function inRange(UNIT, layer, fromX, fromZ, x, z)
-	local range = UNIT.RANGE[layer]
-	return range > 0 and (fromX - x) ^ 2 + (fromZ - z) ^ 2 <= range * range
-end
-
 --a tower covers x, z on the layer: of ours, built or under way, of a builder of ours on its way to make one, or of an ally
 function StaticTM:Covered(layer, x, z)
-	if self:ownCover(layer, x, z) or self.ai.builderstm:Planned(layer, x, z) then
-		return true
-	end
-	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do --their places in the register
-		if inRange(TURRET.UNIT, layer, TURRET.x, TURRET.z, x, z) then
-			return true
-		end
-	end
-	return false
-end
-
---a tower of ours covers x, z on the layer
-function StaticTM:ownCover(layer, x, z)
-	for _, TOWER in ipairs(self:Towers()) do
-		if TOWER.x and inRange(TOWER.UNIT, layer, TOWER.x, TOWER.z, x, z) then
-			return true
-		end
-	end
-	return false
+	local alliesam = self.ai.alliesam
+	return alliesam:TeamCovers(self.teamId, layer, x, z)
+		or self.ai.builderstm:Planned(layer, x, z)
+		or alliesam:Covers(layer, x, z)
 end
 
 function StaticTM:bareFirst() --the choke with no tower in place of a second tower of no more vulnerability
@@ -516,7 +499,7 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	local position = SCORES and SCORES.position or 0
 	local resources = POINT and self.ai.controlam:Resources(POINT.INDEX) or 1
 	local seenGround = POINT and POINT.threat or self.ai.threatam:ThreatFor(BUILDER, i)
-	if self:ownCover("G", x, z) then
+	if self.ai.alliesam:TeamCovers(self.teamId, "G", x, z) then
 		self:addHeld(POINT, x, z, i, seenGround, position)
 	end
 	local vulnerability = self.mostPaths > 0 and (self.PATHS_AT[i] or 0) / self.mostPaths or 0
@@ -695,9 +678,6 @@ end
 -- (changed); a building that dies is heard
 
 --the towers of ours, built or under way: the cards of AlliesAM (UNIT, x, z). CAUTION: its list, read only, not kept
-function StaticTM:Towers()
-	return self.ai.alliesam:List(self.teamId, TOWER_KEY)
-end
 
 --a building of ours: room, maybe, for a tower that had none; its card is read until the next turn of AlliesAM
 function StaticTM:UnitDead(unit)
@@ -709,10 +689,6 @@ function StaticTM:UnitDead(unit)
 		self.dirty = true
 	end
 	self:retry()
-end
-
-function StaticTM:towerCount() --the towers of ours, built or under way
-	return #self:Towers()
 end
 
 -- debug drawing: the points of the defence

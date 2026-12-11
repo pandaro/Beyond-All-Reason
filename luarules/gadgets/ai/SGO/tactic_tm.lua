@@ -1566,7 +1566,7 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			VALUES.armyShare,
 			VALUES.defenceShare,
 			VALUES.defenceNeed,
-			statictm:towerCount(),
+			#self.ai.alliesam:List(self.teamId, "turret"),
 			VALUES.advantage,
 			statictm.LEAST.G,
 			statictm.LEAST.A,

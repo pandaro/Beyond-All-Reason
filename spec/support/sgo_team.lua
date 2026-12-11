@@ -680,6 +680,13 @@ local function newAI(world)
 		Unit = function(_, unitID)
 			return cardOf(world, unitID)
 		end,
+		-- the ones of AlliesAM, on these lists
+		TeamCovers = function(self, ...)
+			return world.env.AlliesAM.TeamCovers(self, ...)
+		end,
+		Covers = function(self, ...)
+			return world.env.AlliesAM.Covers(self, ...)
+		end,
 		-- the card of a building of world.units of the alliance (not of the enemy team, nor of skipTeam) under the
 		-- footprint, as it faces (world.units[id].facing)
 		BuildingOn = function(_, x, z, halfX, halfZ, skipTeam)
@@ -1004,6 +1011,7 @@ function SgoTeam.new(spots)
 	end
 	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
 	env.VFS.Include(ROOT .. "SGO/path_gm.lua") -- its road lengths, on the paths of the fake PathGM
+	env.VFS.Include(ROOT .. "SGO/allies_am.lua") -- its readers of the cover, on the fake register
 	world.grid = env.GridGM()
 	world.grid.map = {
 		MapDimensions = function()

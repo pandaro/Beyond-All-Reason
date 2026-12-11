@@ -280,6 +280,31 @@ describe("SGO AlliesAM", function()
 			assert.same({ nil, nil }, { alliesam:Unit(13), alliesam:Unit(12).x })
 		end)
 
+		it(
+			"has a place in range on a layer: of a tower of the team, built or under way, or of a turret built",
+			function()
+				world.DEFS[world.ids.turret].category = "turret"
+				world:place(10, "turret", 1, LAND).nanoframe = true
+				world:place(11, "flak", 2, LAND)
+				for unitID = 10, 11 do
+					local unit = world.units[unitID]
+					alliesam:UnitCreated(world:engineUnit(unitID), world.ids[unit.name], unit.team)
+				end
+				local x, z = world.units[10].x, world.units[10].z
+				assert.same({ true, false, false, false }, {
+					alliesam:TeamCovers(1, "G", x + 500, z),
+					alliesam:TeamCovers(1, "G", x + 501, z),
+					alliesam:TeamCovers(1, "A", x, z),
+					alliesam:TeamCovers(2, "G", x, z),
+				})
+				assert.same({ false, true, false }, {
+					alliesam:Covers("G", x, z), -- the turret is under way
+					alliesam:Covers("A", x, z + 900),
+					alliesam:Covers("A", x, z + 901),
+				})
+			end
+		)
+
 		it("a unit given, finished or not: it came from another team", function()
 			world:place(10, "lab", 1, LAND)
 			world:place(11, "nano", 1, 5).nanoframe = true
