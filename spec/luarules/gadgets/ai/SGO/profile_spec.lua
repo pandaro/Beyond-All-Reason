@@ -102,6 +102,14 @@ describe("SGO Profile", function()
 			}, lines("spring"))
 		end)
 
+		it("keeps the sums past the carry: the engine's floats are exact only up to 2^24", function()
+			for _ = 1, 3000 do
+				T.Inner()
+			end
+			assert.matches(" fn=T.Inner calls=3002 own_ms=15010.0 total_ms=15010.0 ", lines("own")[1])
+			assert.equal("[SGO profile] frame=300 spring rank=1 name=GetUnitPosition calls=3004", lines("spring")[1])
+		end)
+
 		it("writes a head with the step of the clock", function()
 			assert.matches(
 				"^%[SGO profile%] frame=300 head functions=3 engine_calls=7 clock_step_ms=0.002 ",

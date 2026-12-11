@@ -29,6 +29,9 @@ local TOP_PAIRS = 3 --functions of the engine in the line of a function of SGO
 local DEPTH = 3 --levels of tables from the environment: MilitaryTM, its MISSIONS, a mission
 local OUTSIDE = "-" --the name of the calls to the engine out of a wrapped function
 local STEP_READS = 1000000 --reads of the clock at most, to see its step
+--the numbers of the engine are floats, exact up to 2^24: every sum keeps its part from CARRY on in another table, by
+--CARRY (calls, or ms)
+local CARRY = 1024
 
 local ENV = getfenv(1)
 local spEcho = Spring.Echo
@@ -40,10 +43,32 @@ local diff = Spring.DiffTimers
 Profile.installed = false
 Profile.wrapped = 0 --functions wrapped
 
+local HIGH = {} ---@type table<table, table> of a table of sums: the parts of its sums from CARRY on, by CARRY
+local function sums() --a new table of sums
+	local T = {}
+	HIGH[T] = {}
+	return T
+end
+
+local function add(T, key, value) --value added to the sum key of T
+	local low = (T[key] or 0) + value
+	if low >= CARRY then
+		local whole = math.floor(low / CARRY)
+		local H = HIGH[T]
+		H[key] = (H[key] or 0) + whole
+		low = low - whole * CARRY
+	end
+	T[key] = low
+end
+
+local function sum(T, key) --the sum key of T
+	return (HIGH[T][key] or 0) * CARRY + (T[key] or 0)
+end
+
 local NAMES = { [0] = OUTSIDE } ---@type table<integer, string> by the number of a wrapped function
-local CALLS, OWN, TOTAL, MAX, ENGINE = {}, {}, {}, {}, { [0] = 0 }
-local PAIRS = { [0] = {} } ---@type table<integer, table<string, integer>> calls to each function of the engine
-local ENGINE_CALLS = {} ---@type table<string, integer> by function of the engine
+local CALLS, OWN, TOTAL, MAX, ENGINE = sums(), sums(), sums(), {}, sums()
+local PAIRS = { [0] = sums() } ---@type table<integer, table<string, integer>> calls to each function of the engine
+local ENGINE_CALLS = sums() ---@type table<string, integer> by function of the engine
 local STACK, CHILD = {}, {} --the wrapped functions running, and the time of the wrapped ones they called
 local depth = 0
 local nextReport = 1 ---@type integer the report of REPORT_FRAMES to come
@@ -63,9 +88,9 @@ local function finish(id, start, ...)
 	if depth > 0 then
 		CHILD[depth] = CHILD[depth] + ms
 	end
-	CALLS[id] = CALLS[id] + 1
-	TOTAL[id] = TOTAL[id] + ms
-	OWN[id] = OWN[id] + ms - child
+	add(CALLS, id, 1)
+	add(TOTAL, id, ms)
+	add(OWN, id, ms - child)
 	if ms > MAX[id] then
 		MAX[id] = ms
 	end
@@ -74,7 +99,7 @@ end
 
 function Profile.wrap(name, f) --f measured under name
 	local id = #NAMES + 1
-	NAMES[id], CALLS[id], OWN[id], TOTAL[id], MAX[id], ENGINE[id], PAIRS[id] = name, 0, 0, 0, 0, 0, {}
+	NAMES[id], MAX[id], PAIRS[id] = name, 0, sums()
 	Profile.wrapped = Profile.wrapped + 1
 	return function(...)
 		depth = depth + 1
@@ -88,10 +113,9 @@ function Profile.counted(name, f) --the function name of the engine, counted und
 	ENGINE_CALLS[name] = 0
 	return function(...)
 		local id = depth > 0 and STACK[depth] or 0
-		ENGINE_CALLS[name] = ENGINE_CALLS[name] + 1
-		ENGINE[id] = ENGINE[id] + 1
-		local PAIR = PAIRS[id]
-		PAIR[name] = (PAIR[name] or 0) + 1
+		add(ENGINE_CALLS, name, 1)
+		add(ENGINE, id, 1)
+		add(PAIRS[id], name, 1)
 		return f(...)
 	end
 end
@@ -208,10 +232,10 @@ local function step() --the step of the clock now, ms; 0 if it does not move
 	return ms
 end
 
-local function ranked(first, count, VALUE) --the numbers first..count of the wrapped functions, by VALUE down
-	local ORDER = {}
+local function ranked(first, count, T) --the numbers first..count of the wrapped functions, by their sum of T down
+	local ORDER, VALUE = {}, {}
 	for id = first, count do
-		ORDER[#ORDER + 1] = id
+		ORDER[#ORDER + 1], VALUE[id] = id, sum(T, id)
 	end
 	table.sort(ORDER, function(a, b)
 		return VALUE[a] > VALUE[b] or (VALUE[a] == VALUE[b] and a < b)
@@ -221,8 +245,8 @@ end
 
 local function pairsText(id) --"GetUnitPosition:120,GetUnitDefID:40": the functions of the engine it calls most
 	local LIST = {}
-	for name, calls in pairs(PAIRS[id]) do
-		LIST[#LIST + 1] = { name, calls }
+	for name in pairs(PAIRS[id]) do
+		LIST[#LIST + 1] = { name, sum(PAIRS[id], name) }
 	end
 	table.sort(LIST, function(a, b)
 		return a[2] > b[2] or (a[2] == b[2] and a[1] < b[1])
@@ -240,8 +264,10 @@ function Profile.Lines(frame, stepMs)
 	local LINES = {}
 	local count = #NAMES
 	local engineAll = 0
-	for _, calls in pairs(ENGINE_CALLS) do
-		engineAll = engineAll + calls
+	local FUNCTIONS, CALLED = {}, {}
+	for name in pairs(ENGINE_CALLS) do
+		FUNCTIONS[#FUNCTIONS + 1], CALLED[name] = name, sum(ENGINE_CALLS, name)
+		engineAll = engineAll + CALLED[name]
 	end
 	LINES[1] = string.format(
 		"[SGO profile] frame=%d head functions=%d engine_calls=%d clock_step_ms=%.3f note=ms of short functions are"
@@ -259,11 +285,11 @@ function Profile.Lines(frame, stepMs)
 			frame,
 			rank,
 			NAMES[id],
-			CALLS[id],
-			OWN[id],
-			TOTAL[id],
+			sum(CALLS, id),
+			sum(OWN, id),
+			sum(TOTAL, id),
 			MAX[id],
-			ENGINE[id]
+			sum(ENGINE, id)
 		)
 	end
 	local BY_ENGINE = ranked(0, count, ENGINE)
@@ -274,27 +300,18 @@ function Profile.Lines(frame, stepMs)
 			frame,
 			rank,
 			NAMES[id],
-			ENGINE[id],
-			CALLS[id] or 0,
+			sum(ENGINE, id),
+			sum(CALLS, id),
 			pairsText(id)
 		)
 	end
-	local FUNCTIONS = {}
-	for name in pairs(ENGINE_CALLS) do
-		FUNCTIONS[#FUNCTIONS + 1] = name
-	end
 	table.sort(FUNCTIONS, function(a, b)
-		return ENGINE_CALLS[a] > ENGINE_CALLS[b] or (ENGINE_CALLS[a] == ENGINE_CALLS[b] and a < b)
+		return CALLED[a] > CALLED[b] or (CALLED[a] == CALLED[b] and a < b)
 	end)
 	for rank = 1, math.min(TOP_ENGINE, #FUNCTIONS) do
 		local name = FUNCTIONS[rank]
-		LINES[#LINES + 1] = string.format(
-			"[SGO profile] frame=%d spring rank=%d name=%s calls=%d",
-			frame,
-			rank,
-			name,
-			ENGINE_CALLS[name]
-		)
+		LINES[#LINES + 1] =
+			string.format("[SGO profile] frame=%d spring rank=%d name=%s calls=%d", frame, rank, name, CALLED[name])
 	end
 	return LINES
 end
