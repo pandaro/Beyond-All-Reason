@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# The test bench of SGO: runs a scene of sgo_scene_gadget.lua REPS times, PARALLEL at a time, on the code of a commit,
+# and summarizes them with sgo_scene.py.
+#
+# Usage: .ai-notes/tools/run_sgo_scene.sh [-j PARALLEL] <scene> <reps> [<commit>]
+#   scene   muro, caccia, bombe, attacco, gittata (see the gadget)
+#   reps    how many times (10 for a measure)
+#   commit  the code that plays (default HEAD of this repository)
+#   -j      games at the same time (default 5)
+# The games run on a worktree of the commit (BENCH_DIR/bench/BAR.sdd, detached, checked out again for every run, with
+# DebugGM.BLACKBOX on and the gadget copied in): the working tree of the repository is never touched, and a game of it
+# may run meanwhile. Every game has a write dir of its own whose games/ holds only that worktree.
+# Environment: ENGINE_DIR (default: the newest under ~/.spring/engine), BENCH_DIR (default ~/.spring/sgo-bench),
+#   SGO_TASK the label of the run (default the commit): the infologs are kept in
+#   ~/.spring/infologs/sgo/scene/<label>_<scene>_<n>.txt
+set -u
+
+PARALLEL=5
+while getopts "j:" option; do
+	case "$option" in
+		j) PARALLEL="$OPTARG" ;;
+		*) exit 2 ;;
+	esac
+done
+shift $((OPTIND - 1))
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+	echo "usage: $0 [-j PARALLEL] <scene> <reps> [<commit>]" >&2
+	exit 2
+fi
+SCENE="$1"
+REPS="$2"
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(git -C "$TOOLS" rev-parse --show-toplevel)"
+COMMIT="$(git -C "$REPO" rev-parse --short=10 "${3:-HEAD}")" || exit 2
+SPRING_HOME="${SPRING_HOME:-$HOME/.spring}"
+ENGINE_DIR="${ENGINE_DIR:-$(ls -d "$SPRING_HOME"/engine/*/ | sort | tail -n 1)}"
+BENCH_DIR="${BENCH_DIR:-$SPRING_HOME/sgo-bench}"
+BENCH="$BENCH_DIR/bench/BAR.sdd"
+LABEL="${SGO_TASK:-$COMMIT}"
+ARCHIVE="$SPRING_HOME/infologs/sgo/scene"
+LOCK="$BENCH_DIR/bench.lock"
+
+mkdir -p "$BENCH_DIR" "$ARCHIVE"
+exec 9> "$LOCK"
+if ! flock -n 9; then
+	echo "another run of the bench is going on ($LOCK)" >&2
+	exit 2
+fi
+
+# the worktree of the commit, with the black box on and the gadget in
+if [ ! -e "$BENCH/.git" ]; then
+	git -C "$REPO" worktree add --detach "$BENCH" "$COMMIT" > /dev/null 2>&1 || {
+		echo "cannot make the worktree $BENCH" >&2
+		exit 2
+	}
+fi
+git -C "$BENCH" checkout -q -f --detach "$COMMIT" || exit 2
+sed -i 's/^DebugGM.BLACKBOX = false/DebugGM.BLACKBOX = true/' "$BENCH/luarules/gadgets/ai/SGO/debug_gm.lua"
+grep -q '^DebugGM.BLACKBOX = true' "$BENCH/luarules/gadgets/ai/SGO/debug_gm.lua" || {
+	echo "the black box is not on in $BENCH" >&2
+	exit 2
+}
+cp "$TOOLS/sgo_scene_gadget.lua" "$BENCH/luarules/gadgets/dbg_sgo_scene.lua"
+
+run_one() {
+	local n="$1"
+	local dir="$BENCH_DIR/wd-$SCENE-$n"
+	rm -rf "$dir"
+	mkdir -p "$dir/games"
+	for link in maps packages pool rapid; do
+		if [ -e "$SPRING_HOME/$link" ]; then
+			ln -s "$SPRING_HOME/$link" "$dir/$link"
+		fi
+	done
+	ln -s "$BENCH" "$dir/games/BAR.sdd"
+	cp "$REPO/tools/headless_testing/springsettings.cfg" "$dir/springsettings.cfg"
+	sed -i '/^ShardMemStats/d' "$dir/springsettings.cfg"
+	sed -e "s|@SCENE@|$SCENE|" -e "s|@QUIT_FRAME@|15000|" "$TOOLS/startscripts/x_sgo_scene.txt" > "$dir/start.txt"
+	"$ENGINE_DIR/spring-headless" --isolation --write-dir "$dir" "$dir/start.txt" > "$dir/console.txt" 2>&1
+	cp "$dir/infolog.txt" "$ARCHIVE/${LABEL}_${SCENE}_$n.txt" 2> /dev/null
+}
+
+started=$(date +%s)
+for n in $(seq 1 "$REPS"); do
+	while [ "$(jobs -rp | wc -l)" -ge "$PARALLEL" ]; do
+		sleep 1
+	done
+	run_one "$n" &
+done
+wait
+echo "scene $SCENE, $REPS runs of $COMMIT in $(($(date +%s) - started)) s; infologs in $ARCHIVE/${LABEL}_${SCENE}_*.txt"
+python3 "$TOOLS/sgo_scene.py" "$ARCHIVE/${LABEL}_${SCENE}"_*.txt
