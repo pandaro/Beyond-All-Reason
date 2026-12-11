@@ -240,22 +240,30 @@ describe("SGO BlobsAM", function()
 			assert.equal(200, blobAt("G", 4).metal)
 		end)
 
-		it("makes a layer a turn, and nothing in the others of the round", function()
-			tanks(10, 1)
-			seen(11, "plane", 1)
-			seen(12, "sub", 1)
-			enemyam:Update()
-			local counts = {}
-			for turn = 1, ROUND do
-				blobsam:Update()
-				counts[turn] = { #blobsam:Blobs("G"), #blobsam:Blobs("A"), #blobsam:Blobs("S") }
-			end
-			assert.same({ { 1, 0, 0 }, { 1, 1, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 } }, counts)
+		it(
+			"makes the ground at every turn, the other layers one a turn, and nothing in the others of the round",
+			function()
+				tanks(10, 1)
+				seen(11, "plane", 1)
+				seen(12, "sub", 1)
+				enemyam:Update()
+				local counts = {}
+				for turn = 1, ROUND do
+					blobsam:Update()
+					counts[turn] = { #blobsam:Blobs("G"), #blobsam:Blobs("A"), #blobsam:Blobs("S") }
+				end
+				assert.same({ { 1, 1, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 } }, counts)
 
-			dead(10)
-			blobsam:Update()
-			assert.equal(0, #blobsam:Blobs("G"))
-		end)
+				dead(10)
+				enemyam:Update()
+				blobsam:Update()
+				assert.equal(0, #blobsam:Blobs("G")) -- at the next turn
+				dead(11)
+				enemyam:Update()
+				blobsam:Update()
+				assert.equal(1, #blobsam:Blobs("A")) -- at its turn in the round
+			end
+		)
 	end)
 
 	describe("ids", function()

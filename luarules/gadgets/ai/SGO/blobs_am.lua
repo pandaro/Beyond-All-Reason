@@ -6,7 +6,12 @@ BlobsAM = class(Module) --the enemies in lumps: the mobile ones by layer, and al
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATIC = "STATIC" --the kind of the immobile ones: the others are the layers
---a kind a turn, and then turns without mobile ones: slower than THREAT_MOBILE, that has a round of 4 turns
+--the ground, where the squads fight, is made again at every turn (SGO 3, task 6: made once a round, its blobs were up
+--to 11 s old in a game of 8 SGO, and the estimate of a fight fell when they were made again, in 55 engagements out of
+--61 that fell); the other layers a kind a turn, and then turns without them: slower than THREAT_MOBILE, that has a round
+--of 4 turns
+local GROUND = "G"
+local OTHER_LAYERS = { "A", "S" } ---@type string[]
 local ROUND = 6 --@tune 3 12
 local FRAMES = 30 --a second
 local CHANNEL = DebugGM.CHANNELS.blobsam ---@type integer of the drawings
@@ -42,11 +47,12 @@ function BlobsAM:Update()
 		self.staticVersion = version
 		self:makeStatics()
 	end
+	self:makeMobiles(GROUND)
 	self.turn = self.turn % ROUND + 1
-	local layer = LAYERS[self.turn]
+	local layer = OTHER_LAYERS[self.turn]
 	if layer then
 		self:makeMobiles(layer)
-	elseif self.turn == #LAYERS + 1 then
+	elseif self.turn == #OTHER_LAYERS + 1 then
 		self:DrawDebug()
 	end
 end
@@ -393,6 +399,9 @@ function BlobsAM:velocities(KIND, frames)
 			self:keepVelocity(BLOB, OLD)
 		elseif OLD and frames > 0 then
 			self:measureVelocity(BLOB, OLD, frames)
+		elseif OLD then --made again in the same frame: the velocity of the time before, as it was
+			BLOB.VELOCITY.x, BLOB.VELOCITY.z, BLOB.speed = OLD.VELOCITY.x, OLD.VELOCITY.z, OLD.speed
+			BLOB.keptVelocity = OLD.keptVelocity
 		end
 	end
 	for _, BLOB in ipairs(KIND.BLOBS) do --its tables will be of other blobs
