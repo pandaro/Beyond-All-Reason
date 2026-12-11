@@ -14,6 +14,7 @@ the copy is reused until --aggiorna.
 import argparse
 import datetime
 import glob
+import gzip
 import json
 import os
 import random
@@ -299,6 +300,17 @@ def outcome(run, returncode, forced):
     return "interrotta"
 
 
+def keep_infolog(write_dir, game):
+    """Every infolog is kept, compressed: infolog/<day>/<game id>.txt.gz."""
+    infolog = os.path.join(write_dir, "infolog.txt")
+    if not os.path.exists(infolog):
+        return
+    keep = os.path.join(SUITE, "infolog", game["giorno"])
+    os.makedirs(keep, exist_ok=True)
+    with open(infolog, "rb") as source, gzip.open(os.path.join(keep, game["partita_id"] + ".txt.gz"), "wb") as target:
+        shutil.copyfileobj(source, target)
+
+
 def finalize(run, returncode, forced=None):
     game = run["game"]
     result = outcome(run, returncode, forced)
@@ -316,12 +328,7 @@ def finalize(run, returncode, forced=None):
         target = os.path.join(SUITE, "demo", game["giorno"])
         os.makedirs(target, exist_ok=True)
         shutil.move(demos[0], os.path.join(target, game["partita_id"] + ".sdfz"))
-    if result not in ("vittoria_sgo", "vittoria_barb", "pari", "limite"):
-        keep = os.path.join(SUITE, "infolog", game["giorno"])
-        os.makedirs(keep, exist_ok=True)
-        infolog = os.path.join(run["dir"], "infolog.txt")
-        if os.path.exists(infolog):
-            subprocess.call(["gzip", "-c", infolog], stdout=open(os.path.join(keep, game["partita_id"] + ".txt.gz"), "wb"))
+    keep_infolog(run["dir"], game)
     shutil.rmtree(run["dir"], ignore_errors=True)
     log(f"fine {game['partita_id']}: {result}, {game['durata_reale_s']} s, {run['ram_mb']} MB")
     return game
