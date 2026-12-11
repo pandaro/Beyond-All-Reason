@@ -223,4 +223,151 @@ describe("SGO military_engage", function()
 			assert.is_false(militarytm:safeAt(SQUAD, 300, 100))
 		end)
 	end)
+
+	describe("the wall: a squad under EXIT gathers where it has cover", function()
+		local A ---@type table a garrison of one armpw at 600, 400
+		local WALL_COVER = 0.75
+
+		-- a garrison of the defense of n armpw at its anchor x, z: a squad of its own (the one that forms stays), whose
+		-- units picked no mission as they came
+		local function garrison(n, x, z)
+			local FORMING = militarytm.FORMING.bot
+			militarytm.FORMING.bot = nil
+			militarytm.pick = function() end
+			local units = M.army(n)
+			militarytm.pick = nil
+			M.moveTo(units, x, z)
+			local GARRISON = M.squadOf(units[1])
+			militarytm.FORMING.bot = FORMING
+			GARRISON.state, GARRISON.MISSION = "active", militarytm.MISSIONS.defense
+			local GOAL = GARRISON.GOAL
+			GOAL.hold, GOAL.x, GOAL.z, GOAL.anchor = true, x, z, "base"
+			militarytm:centre(GARRISON)
+			return GARRISON
+		end
+
+		-- a turret of ours (armllt: range 430 on the ground) at x, z, of the team
+		local function turret(id, x, z, teamId)
+			SgoTeam.place(world, id, "armllt", 1, x, z, teamId)
+			world.turrets[#world.turrets + 1] = {
+				id = id,
+				team = teamId or SgoTeam.TEAM,
+				x = x,
+				z = z,
+				UNIT = world.DEFS[world.ids.armllt],
+				INDEX = world.grid:RawPosToIndex(x, z),
+			}
+		end
+
+		before_each(function()
+			SgoTeam.zones(world, { { x = 0, z = 0 } }, {}, function()
+				return 1
+			end)
+			militarytm.baseZone = 1 -- the base everywhere: every place is at the wall
+			A = garrison(1, 600, 400)
+			enemy(800, 400, 200) -- (54 / 200)^2 = 0.07
+			militarytm:Contact(A, 0)
+		end)
+
+		it(
+			"joins the closest squad of defense of its network in its fight, if together they estimate EXIT or more",
+			function()
+				local B = garrison(11, 300, 400) -- (648 / 200)^2 = 10.5
+				assert.is_true(militarytm:turnEngaged(A, 10)) -- before MIN_ENGAGE: it does not wait to die alone
+				assert.is_true(A.gone)
+				assert.same({ 12, 1 }, { #B.MEMBERS, militarytm.counts.gathered })
+			end
+		)
+
+		it("else goes to the closest place covered by a turret of ours farther from the enemy than it is", function()
+			garrison(1, 300, 400) -- together, with the turret: 0.73
+			turret(501, 200, 400)
+			assert.is_true(militarytm:turnEngaged(A, 10))
+			assert.same({ "retreating", "cover", false }, { A.state, A.backKind, A.MISSION })
+			assert.near(200 + 430 * WALL_COVER, A.backX, 1e-6)
+			assert.equal(400, A.backZ)
+			assert.equal(1, militarytm.RETREATS.cover)
+		end)
+
+		it("goes to the turret itself if it is covered already where it is", function()
+			turret(501, 500, 400) -- A within its cover, the turret farther from the enemy
+			assert.is_true(militarytm:turnEngaged(A, 10))
+			assert.same({ 500, 400 }, { A.backX, A.backZ })
+		end)
+
+		it("not to a turret nearer to the enemy: with nothing it stays and fights", function()
+			turret(501, 900, 400)
+			assert.is_false(militarytm:turnEngaged(A, 10))
+			world.turrets[1] = nil
+			assert.is_false(militarytm:turnEngaged(A, MIN_ENGAGE))
+			assert.same({ "active", 0 }, { A.state, A.engaged })
+			assert.equal(1, #A.MEMBERS)
+		end)
+
+		it("over EXIT it stays", function()
+			world.blobs.G = {}
+			enemy(800, 400, 10) -- (54 / 10)^2
+			turret(501, 200, 400)
+			assert.is_false(militarytm:turnEngaged(A, 10))
+		end)
+
+		describe("a squad that forms, attacked", function()
+			local F ---@type table two armpw at the rally point, 100, 100
+
+			before_each(function()
+				world.blobs.G = {}
+				M.moveTo(A.MEMBERS, 3000, 3000) -- out of the fight
+				militarytm:centre(A)
+				F = M.squadOf(M.army(2)[1])
+				militarytm:centre(F)
+				M.nextTurn()
+			end)
+
+			it("is hit and outmatched: it gathers where it has cover (it does not stay still)", function()
+				enemy(300, 100, 200) -- (108 / 200)^2 = 0.29
+				turret(501, 100, 600)
+				militarytm:Contact(F, 20)
+				world.frame = 20
+				militarytm:turnSquad(F, 20)
+				local MOVES = M.ordersOf(SgoTeam.CMD.MOVE)
+				local LAST = MOVES[#MOVES].params[1]
+				assert.same({ 100, "forming", 100 }, { LAST[1], F.state, F.rallyX })
+				assert.near(600 - 430 * WALL_COVER, LAST[3], 1e-6)
+				assert.near(600 - 430 * WALL_COVER, F.rallyZ, 1e-6)
+				assert.equal(1, militarytm.RETREATS.cover)
+			end)
+
+			it(
+				"with a blob in contact over EXIT and no mission, it FIGHTs to it; back once the contact is over",
+				function()
+					enemy(300, 100, 20) -- (108 / 20)^2
+					militarytm.pick = function() end -- no mission
+					world.frame = 20
+					militarytm:turnSquad(F, 20)
+					assert.equal(2, M.fightsTo(300, 100)) -- an order for each unit
+					M.nextTurn()
+					militarytm:turnSquad(F, 40) -- still in contact: no new order
+					assert.equal(2, M.fightsTo(300, 100))
+					world.blobs.G = {}
+					M.nextTurn()
+					world.frame = 40 + QUIET_FRAMES
+					local before = #M.ordersOf(SgoTeam.CMD.MOVE)
+					militarytm:turnSquad(F, 40 + QUIET_FRAMES)
+					local MOVES = M.ordersOf(SgoTeam.CMD.MOVE)
+					assert.equal(before + 2, #MOVES)
+					assert.same({ F.rallyX, F.rallyZ }, { MOVES[#MOVES].params[1][1], MOVES[#MOVES].params[1][3] })
+				end
+			)
+
+			it("joins a squad of defense near, if together they hold", function()
+				enemy(300, 100, 200)
+				local B = garrison(11, 100, 300)
+				militarytm:Contact(F, 20)
+				world.frame = 20
+				militarytm:turnSquad(F, 20)
+				assert.is_true(F.gone)
+				assert.equal(13, #B.MEMBERS)
+			end)
+		end)
+	end)
 end)

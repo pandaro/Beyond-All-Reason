@@ -672,6 +672,7 @@ local function newAI(world)
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
 	ai.alliesam = {
 		TURRET_LIST = world.turrets,
+		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
 		-- the register: a card (id, team, defId, UNIT, x, z, finished) for every unit of world.units, by team and key
 		List = function(_, teamId, key)
 			return registerList(world, teamId, key)
@@ -955,6 +956,7 @@ function SgoTeam.new(spots)
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
+	world.labList = {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
 	world.weak = {} ---@type table[]
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)

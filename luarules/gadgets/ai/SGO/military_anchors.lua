@@ -6,6 +6,7 @@
 --(radial: the lane of StrategyAM, else the starts of the enemies). They are looked at again every EXTRA_FRAMES, or when
 --the paths of StaticAM change. The squads form at the anchor that lacks the most garrison (formingAnchor) instead of
 --the rally point of the lab: the units that come go there, and the squad leaves once it has the need of a mission.
+--With no such anchor they form under a turret of the team near the door of the lab (coveredRally, decision 19).
 --The rule of the diagnosis of T77 (half of the engagements started under EXIT were garrisons of 1 or 2 units): a
 --garrison needs at least the force with which a squad estimates EXIT against the mean blob of the enemy seen in our
 --zones (MinForce, as good for its metal as the squad, with the courage: the metal of the blob times the root of EXIT
@@ -279,8 +280,43 @@ function MilitaryTM:formingRally(SQUAD)
 	if ANCHOR then
 		SQUAD.rallyX, SQUAD.rallyZ = ANCHOR.x, ANCHOR.z
 	elseif RALLY then
-		SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
+		SQUAD.rallyX, SQUAD.rallyZ = self:coveredRally(SQUAD, RALLY.x, RALLY.z)
 	end
+end
+
+local function onLab(LABS, x, z) --x, z is on the footprint of one of the labs
+	for _, LAB in ipairs(LABS) do
+		if math.abs(x - LAB.x) < LAB.halfX and math.abs(z - LAB.z) < LAB.halfZ then
+			return true
+		end
+	end
+	return false
+end
+
+--where a squad forms with no anchor that lacks garrison (decision 19): of the turrets of the team that shoot at its
+--layer, the closest place to the door of the lab at doorX, doorZ within WALL_COVER of the range of one, out of the
+--footprint of every lab of the alliance (else that turret itself), that it reaches; the door if none
+function MilitaryTM:coveredRally(SQUAD, doorX, doorZ)
+	local alliesam, mapgm = self.ai.alliesam, self.ai.mapgm
+	local layer, cover = self:layerAt(SQUAD, doorX, doorZ), MilitaryTM.WALL_COVER
+	local bestX, bestZ, closest = doorX, doorZ, math.huge ---@type number, number, number
+	for _, TURRET in ipairs(alliesam.TURRET_LIST) do
+		local reach = TURRET.team == self.teamId and TURRET.UNIT.RANGE[layer] * cover or 0
+		if reach > 0 then
+			local turretX, turretZ = TURRET.x, TURRET.z
+			local distance = mathSqrt(self:distanceSquared(doorX, doorZ, turretX, turretZ))
+			local share = distance > reach and reach / distance or 1
+			local x, z = turretX + (doorX - turretX) * share, turretZ + (doorZ - turretZ) * share
+			if onLab(alliesam.LAB_LIST, x, z) then
+				x, z = turretX, turretZ
+			end
+			local away = self:distanceSquared(doorX, doorZ, x, z)
+			if away < closest and mapgm:Reachable(SQUAD.mtype, doorX, doorZ, x, z) then
+				bestX, bestZ, closest = x, z, away
+			end
+		end
+	end
+	return bestX, bestZ
 end
 
 -- the black box: a line anchor when an anchor comes (new) or goes (gone), at most every EXTRA_FRAMES

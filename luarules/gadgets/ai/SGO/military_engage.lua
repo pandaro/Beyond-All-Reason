@@ -8,7 +8,11 @@
 --the retreat is decided before they are there); it stays while the estimate is EXIT or more, and for MIN_ENGAGE at
 --least, else it retreats. It does
 --not retreat in the zone of the base or under our turrets ("back to the wall"), nor with the metal in overflow and an
---army over BANZAI_ARMY times the one of an enemy team ("banzai"). On the way, it retreats only if the estimate at its
+--army over BANZAI_ARMY times the one of an enemy team ("banzai"). At the wall under EXIT it gathers at once (gather,
+--decision 19: the force gathers where it has cover): it joins the closest squad of the defense of its network in its
+--fight if together they estimate EXIT or more, else it goes to the closest place covered by a turret of ours (within WALL_COVER
+--of its range) farther from the enemy than it is, else it stays and fights. A squad that forms, hit or with an enemy
+--blob within its reach, does the same; else, with no mission, it FIGHTs to the enemy (turnForming). On the way, it retreats only if the estimate at its
 --target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours, an anchor under our turrets
 --and a squad of ours near (it joins it), else back along its road until the estimate is ENTER, else the rally point.
 --An enemy in the fight faster than the slowest unit of the squad (outrun, T80: in T78 the units that fell retreating
@@ -36,7 +40,9 @@ local HURT_FRAMES = 150 --@tune 60 300 frames of the windows of the damage taken
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward an engaged squad is in its fight
 local RETREAT_TURRET = 800 --@tune 400 1600 elmos from the squad within which a turret of ours is where it goes from a faster enemy
 local OUTRUN = 1 --@tune 0.8 1.5 the speed of an enemy over the one of the slowest unit of the squad times this outruns it
+local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
+MilitaryTM.WALL_COVER = WALL_COVER
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
@@ -195,11 +201,11 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer, ar
 	end
 end
 
---the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is): the squad and our turrets within
---ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS (and the mobile ones arriving, if arrivals), the force of
---the enemy times the courage. Its estimate is the ratio of the forces (Toolbox.Lanchester), huge if nothing there
---hurts us. In self.FIGHT, used again: read it before the next one
-function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals)
+--the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is): the squad (and the squad WITH, if
+--given) and our turrets within ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS (and the mobile ones
+--arriving, if arrivals), the force of the enemy times the courage. Its estimate is the ratio of the forces
+--(Toolbox.Lanchester), huge if nothing there hurts us. In self.FIGHT, used again: read it before the next one
+function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals, WITH)
 	local FIGHT = self.FIGHT or self:newFight()
 	zero(FIGHT.SQUAD_DPS)
 	zero(FIGHT.SQUAD_HP)
@@ -209,8 +215,13 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals)
 	zero(FIGHT.ENEMY_HP)
 	FIGHT.turrets, FIGHT.blobs, FIGHT.known, FIGHT.arriving = 0, 0, 0, 0
 	self:addSquad(FIGHT, SQUAD, x, z)
+	local force = SQUAD.force
+	if WITH then
+		self:addSquad(FIGHT, WITH, x, z)
+		force = force + WITH.force
+	end
 	local layer = self:layerAt(SQUAD, x, z)
-	local force = SQUAD.force > 0 and SQUAD.force or 1
+	force = force > 0 and force or 1
 	--the squad on itself, by its metal: what a dot of the radar is worth
 	local selfDps, squadHp = dpsOn(FIGHT.SQUAD_DPS, FIGHT.SQUAD_HP)
 	FIGHT.selfDps, FIGHT.unseen = selfDps, false
@@ -432,11 +443,18 @@ function MilitaryTM:mayRetreat(SQUAD)
 	return not self:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) and not self:banzai()
 end
 
---the turn of an engaged squad: the fight is estimated; under EXIT after MIN_ENGAGE, it retreats if it may (true)
+--the turn of an engaged squad: the fight is estimated; under EXIT (not in banzai) with its back to the wall it gathers
+--at once (a lone unit there dies before MIN_ENGAGE), elsewhere after MIN_ENGAGE it retreats (true)
 function MilitaryTM:turnEngaged(SQUAD, frame)
 	local estimate = self:EstimateEngaged(SQUAD, frame)
 	self:noteEngagement(SQUAD, estimate)
-	if frame - SQUAD.engaged < MIN_ENGAGE or estimate >= EXIT or not self:mayRetreat(SQUAD) or SQUAD.MISSION.leaves then
+	if estimate >= EXIT or SQUAD.MISSION.leaves or self:banzai() then
+		return false
+	end
+	if self:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) then
+		return self:gather(SQUAD, frame)
+	end
+	if frame - SQUAD.engaged < MIN_ENGAGE then
 		return false
 	end
 	if self:outrun(SQUAD) then --it would be caught: to a turret of ours near, else it fights
@@ -452,6 +470,172 @@ function MilitaryTM:turnEngaged(SQUAD, frame)
 	end
 	self:endMission(SQUAD, "retreat", frame)
 	self:retreat(SQUAD)
+	return true
+end
+
+-- the wall: the force gathers where it has cover
+
+--under EXIT with its back to the wall, or forming and attacked: the squad joins the closest squad of the defense of its
+--network (gatherSquad), else goes to the closest place covered by a turret of ours farther from the enemy (coverPoint):
+--active, it retreats there; forming, it forms there. False if none: it stays and fights
+function MilitaryTM:gather(SQUAD, frame)
+	local OTHER = self:gatherSquad(SQUAD)
+	if OTHER then
+		if SQUAD.MISSION then
+			self:endMission(SQUAD, "gather", frame)
+		end
+		self.counts.gathered = self.counts.gathered + 1
+		self:merge(SQUAD, OTHER, "gather")
+		return true
+	end
+	local x, z = self:coverPoint(SQUAD)
+	if not x then
+		return false
+	end
+	if SQUAD.state ~= "forming" then
+		self.RETREATS.cover = self.RETREATS.cover + 1
+		self:endMission(SQUAD, "gather", frame)
+		self:back(SQUAD, x, z, "cover", nil)
+		return true
+	end
+	local gridgm = self.ai.gridgm
+	local moving = gridgm:RawPosToIndex(x, z) == gridgm:RawPosToIndex(SQUAD.rallyX, SQUAD.rallyZ)
+	if not moving then --a new place: in another cell than where it forms
+		self.RETREATS.cover = self.RETREATS.cover + 1
+		SQUAD.rallyX, SQUAD.rallyZ, SQUAD.formFight = x, z, false
+		self:Order(SQUAD, CMD.MOVE, x, z, math.huge)
+	end
+	return true
+end
+
+--the closest squad of the defense of its network in its fight (within ENGAGE_RADIUS), active, at the wall and reached,
+--if together they estimate EXIT or more in the fight of the squad; nil else
+function MilitaryTM:gatherSquad(SQUAD)
+	local DEFENSE, x, z, mtype = MilitaryTM.MISSIONS.defense, SQUAD.centreX, SQUAD.centreZ, SQUAD.mtype
+	local BEST, closest = nil, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS ---@type table?, number
+	for _, OTHER in ipairs(self.SQUADS) do
+		if
+			OTHER ~= SQUAD
+			and OTHER.MISSION == DEFENSE
+			and OTHER.mtype == mtype
+			and OTHER.state == "active"
+			and #OTHER.MEMBERS > 0
+		then
+			local distance = self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
+			if
+				distance <= closest
+				and self:atWall(OTHER, OTHER.centreX, OTHER.centreZ)
+				and self.ai.mapgm:Reachable(mtype, x, z, OTHER.centreX, OTHER.centreZ)
+			then
+				BEST, closest = OTHER, distance
+			end
+		end
+	end
+	if BEST and self:Estimate(SQUAD, x, z, self:goalTarget(SQUAD), true, BEST) >= EXIT then
+		return BEST
+	end
+	return nil
+end
+
+--the closest enemy blob in the fight of the squad (within ENGAGE_RADIUS of its middle) that hurts its layer; nil if none
+function MilitaryTM:fightEnemy(SQUAD)
+	local x, z, blobsam = SQUAD.centreX, SQUAD.centreZ, self.ai.blobsam
+	local layer = self:layerAt(SQUAD, x, z)
+	local BEST, closest = nil, math.huge ---@type table?, number
+	for _, kind in ipairs(KINDS) do
+		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+			local hurts = BLOB.KNOWN.DPS[layer] > 0 or BLOB.GUESS.metal > 0
+			if hurts and self:inFight(BLOB, x, z) then
+				local distance = self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+				if distance < closest then
+					BEST, closest = BLOB, distance
+				end
+			end
+		end
+	end
+	return BEST
+end
+
+--the closest place covered by a turret of ours (AlliesAM) that the squad reaches, farther than it from the enemy
+--(fightEnemy): of every turret that shoots at the layer of the squad, the closest point within WALL_COVER of its range,
+--and the turret itself. x, z; nil if none, or no enemy known in the fight
+function MilitaryTM:coverPoint(SQUAD)
+	local BLOB = self:fightEnemy(SQUAD)
+	if not BLOB then
+		return nil
+	end
+	local x, z = SQUAD.centreX, SQUAD.centreZ
+	local enemyX, enemyZ = BLOB.POS.x, BLOB.POS.z
+	local away, layer = self:distanceSquared(x, z, enemyX, enemyZ), self:layerAt(SQUAD, x, z)
+	local bestX, bestZ, closest = nil, nil, math.huge ---@type number?, number?, number
+	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
+		local reach = TURRET.UNIT.RANGE[layer] * WALL_COVER
+		if reach > 0 then
+			local turretX, turretZ = TURRET.x, TURRET.z
+			local distance = mathSqrt(self:distanceSquared(x, z, turretX, turretZ))
+			local share = distance > reach and reach / distance or 1
+			local pointX, pointZ = turretX + (x - turretX) * share, turretZ + (z - turretZ) * share
+			local d = self:coverDistance(SQUAD, pointX, pointZ, enemyX, enemyZ, away)
+			if d < closest then
+				bestX, bestZ, closest = pointX, pointZ, d
+			end
+			d = self:coverDistance(SQUAD, turretX, turretZ, enemyX, enemyZ, away)
+			if d < closest then
+				bestX, bestZ, closest = turretX, turretZ, d
+			end
+		end
+	end
+	return bestX, bestZ
+end
+
+--the squared distance from the squad to x, z, if that place is farther than away (squared) from the enemy at enemyX,
+--enemyZ and the squad reaches it; huge else
+function MilitaryTM:coverDistance(SQUAD, x, z, enemyX, enemyZ, away)
+	if self:distanceSquared(x, z, enemyX, enemyZ) <= away then
+		return math.huge
+	end
+	local fromX, fromZ = SQUAD.centreX, SQUAD.centreZ
+	if not self.ai.mapgm:Reachable(SQUAD.mtype, fromX, fromZ, x, z) then
+		return math.huge
+	end
+	return self:distanceSquared(fromX, fromZ, x, z)
+end
+
+--a squad that forms, attacked: a unit hit within QUIET_FRAMES, or an enemy blob within its reach (enemyNear: a
+--contact now). Under EXIT (not in banzai) it gathers (gather: true). Its fight over (formFight), it goes back to where
+--it forms (true). False else: it picks a mission, and fights if it has none (fightForming)
+function MilitaryTM:turnForming(SQUAD, frame)
+	if self:enemyNear(SQUAD) then
+		SQUAD.contactFrame = frame
+	end
+	if SQUAD.contactFrame <= 0 or frame - SQUAD.contactFrame >= QUIET_FRAMES then
+		if SQUAD.formFight then
+			SQUAD.formFight = false
+			self:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ, math.huge)
+			return true
+		end
+		return false
+	end
+	return self:EstimateEngaged(SQUAD, frame) < EXIT and not self:banzai() and self:gather(SQUAD, frame)
+end
+
+--a squad that forms with no mission, not gathered: the closest enemy of its fight within its reach (its longest range
+--and ENGAGE_MARGIN) makes it FIGHT to it, once (formFight, until the contact is over: turnForming). True while it fights
+function MilitaryTM:fightForming(SQUAD)
+	if SQUAD.formFight then
+		return true
+	end
+	local BLOB = self:fightEnemy(SQUAD)
+	if not BLOB then
+		return false
+	end
+	local reach = self:squadRange(SQUAD) + ENGAGE_MARGIN + BLOB.radius
+	if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) > reach * reach then
+		return false
+	end
+	SQUAD.formFight = true
+	self.counts.formFights = self.counts.formFights + 1
+	self:Order(SQUAD, CMD.FIGHT, BLOB.POS.x, BLOB.POS.z, math.huge)
 	return true
 end
 

@@ -285,6 +285,34 @@ describe("SGO military_anchors", function()
 			assert.same({ false, 700, 600 }, { SQUAD.formAnchor, SQUAD.rallyX, SQUAD.rallyZ })
 		end)
 
+		it("formingRally with no anchor: the place covered by a turret of the team closest to the door", function()
+			local SQUAD = M.squadOf(M.army(1)[1])
+			world.ai.statictm.leastGround = 0
+			world.frame = world.frame + 1
+			militarytm.RALLY.bot = { x = 100, z = 100 }
+			local function turret(x, z, teamId) -- an armllt (range 430 on the ground)
+				world.turrets[#world.turrets + 1] = {
+					id = 500 + #world.turrets,
+					team = teamId,
+					x = x,
+					z = z,
+					UNIT = world.DEFS[world.ids.armllt],
+					INDEX = world.grid:RawPosToIndex(x, z),
+				}
+			end
+			turret(600, 100, SgoTeam.TEAM + 1) -- of an ally: not where the squad of the team forms
+			militarytm:formingRally(SQUAD)
+			assert.same({ false, 100, 100 }, { SQUAD.formAnchor, SQUAD.rallyX, SQUAD.rallyZ })
+			turret(600, 100, SgoTeam.TEAM)
+			militarytm:formingRally(SQUAD)
+			assert.near(600 - 430 * militarytm.WALL_COVER, SQUAD.rallyX, 1e-6)
+			assert.equal(100, SQUAD.rallyZ)
+			-- that place on the footprint of a lab: the turret itself
+			world.labList[1] = { x = 300, z = 100, halfX = 48, halfZ = 48 }
+			militarytm:formingRally(SQUAD)
+			assert.same({ 600, 100 }, { SQUAD.rallyX, SQUAD.rallyZ })
+		end)
+
 		it("garrisonAll: the garrisons of every network at the anchor", function()
 			local DEFENSE = militarytm.MISSIONS.defense
 			militarytm.SQUADS[#militarytm.SQUADS + 1] =
