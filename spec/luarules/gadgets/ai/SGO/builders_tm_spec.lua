@@ -595,9 +595,11 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("end the promise of the place to the alliance: when the building is there, or the builder dies", function()
-			local PROMISE = world.promises[10]
+			local PROMISE, UNIT = world.promises[10], world.units[10]
 			assert.are.same({ SgoTeam.TEAM, 300, 300 }, { PROMISE.team, PROMISE.x, PROMISE.z })
 			assert.is_true(PROMISE.halfX > 0 and PROMISE.halfZ > 0)
+			local seconds = math.sqrt((300 - UNIT.x) ^ 2 + (300 - UNIT.z) ^ 2) / commander.UNIT.speed
+			assert.near(world.frame + seconds * 30, PROMISE.arrive, 1e-9) -- when it arrives, in a straight line
 			create(500, "armmex", 300, 300, 10)
 			assert.is_nil(world.promises[10])
 			commander:Build("mex", 2, ids.armmex, 500, 300)

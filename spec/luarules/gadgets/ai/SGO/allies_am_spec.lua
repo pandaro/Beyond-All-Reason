@@ -383,6 +383,13 @@ describe("SGO AlliesAM", function()
 			assert.is_nil(alliesam:PromiseOn(POS.x + 200, POS.z, 0, 0, 1))
 		end)
 
+		it("PromiseOn with a frame: only a promise to a builder that arrives by then", function()
+			local POS = world.grid.CELLS[LAND].POS
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16, 300)
+			assert.equal(50, alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1, 300).builder)
+			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1, 299))
+		end)
+
 		it("ends the promise of a builder that dies or changes team, if its team does not", function()
 			local POS = world.grid.CELLS[LAND].POS
 			world:place(50, "con", 2, LAND)

@@ -685,18 +685,19 @@ local function newAI(world)
 			return world.airAlly == true
 		end,
 		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
-		Promise = function(_, teamId, builderID, x, z, halfX, halfZ)
+		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive)
 			world.promises[builderID] =
-				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ }
+				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, arrive = arrive }
 		end,
 		Unpromise = function(_, builderID)
 			world.promises[builderID] = nil
 		end,
-		PromiseOn = function(_, x, z, halfX, halfZ, skipTeam)
+		PromiseOn = function(_, x, z, halfX, halfZ, skipTeam, by)
 			for _, PROMISE in pairs(world.promises) do
 				local apart = math.abs(PROMISE.x - x) >= PROMISE.halfX + halfX
 					or math.abs(PROMISE.z - z) >= PROMISE.halfZ + halfZ
-				if not apart and PROMISE.team ~= skipTeam then
+				local late = by and PROMISE.arrive > by
+				if not apart and not late and PROMISE.team ~= skipTeam then
 					return PROMISE
 				end
 			end

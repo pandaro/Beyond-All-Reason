@@ -414,10 +414,13 @@ function AlliesAM:At(i)
 	return self.AT[i] or EMPTY
 end
 
-local function overlapIn(LIST, x, z, halfX, halfZ, skipTeam) --the first thing of the list that overlaps; nil if none
+--the first thing of the list that overlaps, of a team other than skipTeam and, with by, that arrives by then (the
+--things with an arrive); nil if none
+local function overlapIn(LIST, x, z, halfX, halfZ, skipTeam, by)
 	for _, THING in ipairs(LIST or EMPTY) do
 		local apart = math.abs(THING.x - x) >= THING.halfX + halfX or math.abs(THING.z - z) >= THING.halfZ + halfZ
-		if not apart and THING.team ~= skipTeam then
+		local late = by and THING.arrive and THING.arrive > by
+		if not apart and not late and THING.team ~= skipTeam then
 			return THING
 		end
 	end
@@ -432,20 +435,22 @@ function AlliesAM:BuildingOn(x, z, halfX, halfZ, skipTeam)
 end
 
 --the promise of a place to a builder of the alliance (Promise) of a team other than skipTeam whose footprint overlaps
---the one of half sides halfX, halfZ at x, z: its PROMISE (team, builder, x, z, halfX, halfZ), nil if none
-function AlliesAM:PromiseOn(x, z, halfX, halfZ, skipTeam)
-	return self:overlapping(self.PROMISES, x, z, halfX, halfZ, skipTeam)
+--the one of half sides halfX, halfZ at x, z, and, with by, that arrives there by that frame: its PROMISE (team,
+--builder, x, z, halfX, halfZ, arrive), nil if none
+function AlliesAM:PromiseOn(x, z, halfX, halfZ, skipTeam, by)
+	return self:overlapping(self.PROMISES, x, z, halfX, halfZ, skipTeam, by)
 end
 
---a builder of the team goes to build at x, z, on a footprint of half sides halfX, halfZ: the place is promised to it
---until Unpromise (its job is over, or its building is there). One promise for a builder
-function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ)
+--a builder of the team goes to build at x, z, on a footprint of half sides halfX, halfZ, where it arrives at the frame
+--arrive: the place is promised to it until Unpromise (its job is over, or its building is there). One for a builder
+function AlliesAM:Promise(teamId, builderID, x, z, halfX, halfZ, arrive)
 	self:Unpromise(builderID)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
 		return
 	end
 	local PROMISE = { team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ, INDEX = i }
+	PROMISE.arrive = arrive
 	local LIST = self.PROMISES[i] or {}
 	self.PROMISES[i] = LIST
 	link(LIST, PROMISE, "cellSlot")
@@ -462,15 +467,15 @@ end
 
 --in CELLS (cell -> a list of things with team, x, z, halfX, halfZ), the first thing of a team other than skipTeam that
 --overlaps the footprint at x, z; in the cell of x, z and the ones around it (a footprint is smaller than a cell)
-function AlliesAM:overlapping(CELLS, x, z, halfX, halfZ, skipTeam)
+function AlliesAM:overlapping(CELLS, x, z, halfX, halfZ, skipTeam, by)
 	local grid = self.ai.gridgm
 	local i = grid:RawPosToIndex(x, z)
 	if not i then
 		return nil
 	end
-	local THING = overlapIn(CELLS[i], x, z, halfX, halfZ, skipTeam)
+	local THING = overlapIn(CELLS[i], x, z, halfX, halfZ, skipTeam, by)
 	for _, j in ipairs(grid.NEIGHBOURS[i]) do
-		THING = THING or overlapIn(CELLS[j], x, z, halfX, halfZ, skipTeam)
+		THING = THING or overlapIn(CELLS[j], x, z, halfX, halfZ, skipTeam, by)
 	end
 	return THING
 end

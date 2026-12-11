@@ -7,6 +7,7 @@ BuildersB = class(Behaviour)
 local PRIORITY = 100 --of the behaviours of a builder, the one that has it
 local EXIT_REACH = 64 --@tune 32 128 elmos around the middle of the corridor where a free square is looked for, to leave a block
 local ORDER_NEVER = 1000000 --frames: a builder that had no order had its last one this long before the start
+local FRAMES = 30 --a second
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGroundHeight = Spring.GetGroundHeight
@@ -71,7 +72,7 @@ function BuildersB:Build(job, key, defID, x, z)
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)
 	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, PARAMS[4])
-	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ)
+	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self:arrival(x, z))
 	self:order(-defID, PARAMS, x, z)
 	self.lastOrder = string.format("%s %d,%d", job, x, z)
 end
@@ -97,6 +98,15 @@ function BuildersB:Reclaim(panelID, key, nanoID, x, z)
 	self.GUARD_PARAMS[1] = panelID
 	self:order(CMD.RECLAIM, self.GUARD_PARAMS, x, z)
 	self.lastOrder = "reclaim " .. panelID
+end
+
+function BuildersB:arrival(x, z) --the frame when it arrives at x, z in a straight line at its speed
+	local unitX, _, unitZ = spGetUnitPosition(self.id)
+	local speed = self.UNIT.speed ---@type number
+	if not unitX or speed <= 0 then
+		return spGetGameFrame()
+	end
+	return spGetGameFrame() + math.sqrt((x - unitX) ^ 2 + (z - unitZ) ^ 2) / speed * FRAMES
 end
 
 function BuildersB:Bind(buildingID) --its building is there: the place is no more a promise

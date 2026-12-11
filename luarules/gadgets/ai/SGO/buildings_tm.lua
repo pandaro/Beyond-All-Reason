@@ -61,6 +61,7 @@ local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetGameFrame = Spring.GetGameFrame
+local FRAMES = 30 --a second
 
 function BuildingsTM:Name()
 	return "BuildingsTM"
@@ -495,18 +496,21 @@ function BuildingsTM:TakenBy(x, z, defID, facing)
 	return nil
 end
 
---a builder of another team of the alliance goes to build where defID would stand at x, z facing so, or on the point x, z
---if defID is nil (AlliesAM:Promise)
-function BuildingsTM:Promised(x, z, defID, facing)
-	local halfX, halfZ = 0, 0
-	if defID then
-		halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
-	end
-	return self.ai.alliesam:PromiseOn(x, z, halfX, halfZ, self.teamId) ~= nil
+--a builder of another team of the alliance goes to build on the point x, z (AlliesAM:Promise) and arrives there by the
+--frame by. Only the spots: one that arrives later finds the place taken on its way, as a builder of ours would; who
+--asks for a place in a cell is not known here
+function BuildingsTM:Promised(x, z, by)
+	return self.ai.alliesam:PromiseOn(x, z, 0, 0, self.teamId, by) ~= nil
+end
+
+local function arrival(UNIT, x, z, spot) --the frame when a builder of type UNIT at x, z arrives at the spot
+	local seconds = UNIT.speed > 0 and math.sqrt((spot.x - x) ^ 2 + (spot.z - z) ^ 2) / UNIT.speed or 0
+	return spGetGameFrame() + seconds * FRAMES
 end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, with no building of another team on them
---(TakenBy) nor promised to a builder of another team (Promised), where it arrives, without threat for it, within reach
+--(TakenBy) nor promised to a builder of another team that arrives first (Promised), where it arrives, without threat
+--for it, within reach
 --elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local ecoam = self.ai.ecoam ---@type table
@@ -517,7 +521,8 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free"
-		local taken = free and (self:TakenBy(spot.x, spot.z) or self:Promised(spot.x, spot.z))
+		local taken = free
+			and (self:TakenBy(spot.x, spot.z) or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot)))
 		if free and not taken and not self:failedLately(-k) then
 			local i = grid:RawPosToIndex(spot.x, spot.z)
 			if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
@@ -833,7 +838,7 @@ function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 	local facing = facingAt(CELL, n)
 	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
 		return false
-	elseif self:TakenBy(x, z, defID, facing) or self:Promised(x, z, defID, facing) then
+	elseif self:TakenBy(x, z, defID, facing) then
 		return false
 	elseif self:overlaps(CELL, n, x, z, defID) then
 		return false
