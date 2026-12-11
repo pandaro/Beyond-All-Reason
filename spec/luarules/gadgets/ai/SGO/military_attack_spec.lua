@@ -173,6 +173,21 @@ describe("SGO military_attack", function()
 				assert.near(lacks / 648, ratio, 1e-6)
 			end
 		)
+
+		it(
+			"lacks all the road even if the attacks there have more than the road needs: wanted (SGO 3, task 2)",
+			function()
+				-- the attacks there may have gone by another road, or be at the target already: the squad crosses
+				-- its road alone, and needs what that road needs
+				local BLOB = enemy(1, 900, 100, 10)
+				enemy(2, 500, 100, 300) -- on the road
+				attack(1, nil, 900, false) -- more than 300 * ROOT, less than SPLIT times the least of the ground
+				local _, need, lacks, LEAD = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
+				assert.near(300 * ROOT, need, 1e-6)
+				assert.near(300 * ROOT, lacks, 1e-6)
+				assert.is_not_nil(LEAD) -- it joins them there
+			end
+		)
 	end)
 
 	describe("BestRatio", function()
