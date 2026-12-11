@@ -41,6 +41,9 @@ local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that 
 local RETREAT_TURRET = 800 --@tune 400 1600 elmos from the squad within which a turret of ours is where it goes from a faster enemy
 local OUTRUN = 1 --@tune 0.8 1.5 the speed of an enemy over the one of the slowest unit of the squad times this outruns it
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
+--the kiting: where a squad of longer range keeps the closest enemy in contact, between the range of the enemy (0) and
+--its own (1)
+local KITE = 0.5 --@tune 0.25 0.75
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
 MilitaryTM.WALL_COVER = WALL_COVER
 
@@ -440,6 +443,66 @@ end
 --it may retreat: not with its back to the wall, nor in banzai
 function MilitaryTM:mayRetreat(SQUAD)
 	return not self:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) and not self:banzai()
+end
+
+-- the kiting (SGO 3, task 8)
+
+--the range of the squad for kiting on the layer: the shortest of its units that shoot there; 0 if none
+function MilitaryTM:kitingRange(SQUAD, layer)
+	local MEMBERS, range = SQUAD.MEMBERS, math.huge
+	for n = 1, #MEMBERS do
+		local reach = MEMBERS[n].UNIT.RANGE[layer] or 0
+		if reach > 0 and reach < range then
+			range = reach
+		end
+	end
+	return range < math.huge and range or 0
+end
+
+--an engaged squad fights at a distance (the user, SGO 3 task 8) when its range (kitingRange) is over the one of the
+--enemies in contact (seen, armed, mobile, not planes, within its range and ENGAGE_MARGIN; their longest range on the
+--layer of the squad) and none of them is faster than its slowest unit; not with its back to the wall (task 1). It keeps
+--the closest of them at KITE between their range and its own: closer, SquadsTM takes it back that far (KeepAway);
+--farther, no order, so it does not chase beyond its range. True if it kites: no other order in this turn; false
+--if it does not, or its road home does not take it that far from them (it fights as without kiting)
+function MilitaryTM:kite(SQUAD)
+	local x, z = SQUAD.centreX, SQUAD.centreZ
+	local layer = self:layerAt(SQUAD, x, z)
+	local range = self:kitingRange(SQUAD, layer)
+	if range <= 0 or self:atWall(SQUAD, x, z) then
+		return false
+	end
+	local enemyam, speed, reach = self.ai.enemyam, self.squadstm:slowestSpeed(SQUAD), range + ENGAGE_MARGIN
+	local SIGHT, closest, enemyRange = enemyam.SIGHT, reach * reach, 0 ---@type table, number, number
+	local ex, ez = nil, nil ---@type number?, number?
+	for n = 1, enemyam:InSight() do
+		local SEEN = SIGHT[n] --[[@as table]]
+		local UNIT = SEEN.UNIT ---@type table
+		if UNIT.mtype ~= "air" and not UNIT.isImmobile and UNIT.maxRange > 0 then
+			local distance = self:distanceSquared(x, z, SEEN.x, SEEN.z)
+			if distance <= reach * reach then
+				if (UNIT.speed or 0) > speed then
+					return false
+				end
+				enemyRange = mathMax(enemyRange, UNIT.RANGE[layer] or 0)
+				if distance <= closest then
+					closest, ex, ez = distance, SEEN.x, SEEN.z
+				end
+			end
+		end
+	end
+	if not ex or enemyRange >= range then
+		return false
+	end
+	local keep = enemyRange + KITE * (range - enemyRange)
+	if closest < keep * keep then
+		if not self.squadstm:KeepAway(SQUAD, ex, ez, keep) then
+			return false
+		end
+		self.counts.kiteBacks = self.counts.kiteBacks + 1
+	end
+	self.counts.kites = self.counts.kites + 1
+	return true
 end
 
 --the turn of an engaged squad: the fight is estimated; under EXIT (not in banzai) with its back to the wall it gathers

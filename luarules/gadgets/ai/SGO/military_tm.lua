@@ -59,6 +59,8 @@ local COUNTS = {
 	"bombed",
 	"gathered", --squads that joined a squad of the defense with their back to the wall (military_engage.lua)
 	"formFights", --squads that form that FIGHT to an enemy in contact
+	"kites", --turns of a squad that fights at a distance, and the ones that took it back (military_engage.lua)
+	"kiteBacks",
 }
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
@@ -787,7 +789,7 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 	elseif self:quiet(SQUAD, frame) then
 		self:afterQuiet(SQUAD, frame)
 	elseif SQUAD.engaged then
-		if not self:turnEngaged(SQUAD, frame) and not self:follow(SQUAD) then
+		if not self:turnEngaged(SQUAD, frame) and not self:kite(SQUAD) and not self:follow(SQUAD) then
 			MilitaryMove.Check(self.squadstm, SQUAD)
 		end
 	elseif self:engages(SQUAD) and self:turnOnTheWay(SQUAD, frame) then
@@ -1080,7 +1082,7 @@ function MilitaryTM:CountsText()
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d split=%d attached=%d aa_attack=%d aa_garrison=%d"
 			.. " chases=%d supports=%d"
 			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d stood=%d"
-			.. " gathered=%d form_fights=%d"
+			.. " gathered=%d form_fights=%d kites=%d kite_backs=%d"
 			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
@@ -1103,6 +1105,8 @@ function MilitaryTM:CountsText()
 		C.stood,
 		C.gathered,
 		C.formFights,
+		C.kites,
+		C.kiteBacks,
 		squadstm.orders,
 		squadstm.turnOrdersMost,
 		self.ENGAGED.started,

@@ -50,6 +50,7 @@ function SquadsTM:Init()
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of the orders of a squad
 	self.GUARD_PARAMS = { 0 } ---@type number[] the unit of an order on a unit to a squad (GUARD, ATTACK)
+	self.PATH = {} ---@type number[] the turns of a road (KeepAway)
 	---@type integer[], table[], integer[] the queue of the leader of an escort: commands, params, options
 	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
 	self.airHitFrame = nil ---@type integer? the first hit of a plane on a unit of a squad of attack
@@ -511,6 +512,31 @@ function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	SQUAD.serial = SQUAD.serial + 1
 	SQUAD.timeout = timeout
 	return true
+end
+
+--MOVE the squad back along its road home (to its rally point) to the first point of it where the enemy at ex, ez,
+--closer than keep, is keep away (the kiting, MilitaryTM:kite); false, no order, if no point of that road is, or the
+--road goes toward the enemy before
+function SquadsTM:KeepAway(SQUAD, ex, ez, keep)
+	local RALLY, PATH = self.RALLY[SQUAD.mtype], self.PATH
+	local toX, toZ = RALLY and RALLY.x or SQUAD.rallyX, RALLY and RALLY.z or SQUAD.rallyZ
+	local fromX, fromZ = SQUAD.centreX, SQUAD.centreZ
+	local count = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, fromX, fromZ, toX, toZ, PATH, nil, true)
+	local road, keepSquared = 0, keep * keep ---@type number, number
+	for n = 1, count do
+		local x = PATH[2 * n - 1] --[[@as number]]
+		local z = PATH[2 * n] --[[@as number]]
+		local dx, dz, fx, fz = x - fromX, z - fromZ, fromX - ex, fromZ - ez
+		local a, b, c = dx * dx + dz * dz, fx * dx + fz * dz, fx * fx + fz * fz - keepSquared
+		if b < 0 then --along this stretch it gets closer to the enemy first
+			return false
+		elseif a > 0 and (x - ex) * (x - ex) + (z - ez) * (z - ez) >= keepSquared then
+			local share = (mathSqrt(b * b - a * c) - b) / a --on this stretch, keep away from the enemy
+			return self:Order(SQUAD, CMD.MOVE, fromX + dx * share, fromZ + dz * share, road + mathSqrt(a) * share)
+		end
+		road, fromX, fromZ = road + mathSqrt(a), x, z
+	end
+	return false
 end
 
 --the same queue of commands (OrderQueue) to every unit of the squad, with one timeout; whether a unit took it

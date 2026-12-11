@@ -2433,7 +2433,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0,left:0,gather:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
 				.. " attached=0"
-				.. " aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 orders=1 orders_turn_most=1"
+				.. " aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -2452,7 +2452,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over outcome=success$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 orders=%d+"
+				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
 				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"
@@ -2553,6 +2553,83 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.ai.statictm.leastGround = 10
 			turn()
 			assert.same({ 0, -1 }, { militarytm.lacking, SQUAD.waitUntil })
+		end)
+	end)
+
+	describe("the kiting (SGO 3, task 8)", function()
+		-- 4 armrock (range 475 on the ground, speed 50.7) at 100, 100, away from the base; their road home is straight
+		-- to the rally point at 0, 100
+		local SQUAD ---@type table
+
+		-- an enemy unit in sight at x, z
+		local function sighted(id, name, x, z)
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+			local ENEMY = { id = id, UNIT = world.DEFS[world.ids[name]], set = "los" }
+			world.enemies[#world.enemies + 1] = ENEMY
+			world.enemyUnits[id] = ENEMY
+		end
+
+		-- the x, z of the last MOVE to the squad, nil if none
+		local function lastMove()
+			local MOVES = ordersOf(CMD.MOVE)
+			local ORDER = MOVES[#MOVES]
+			local POINT = ORDER and ORDER.params[1]
+			return POINT and POINT[1], POINT and POINT[3]
+		end
+
+		before_each(function()
+			noAnchors()
+			world.ai.statictm.leastGround = 1000 -- no mission: the squad stays where it is
+			local list = army(4, "armrock")
+			SQUAD = squadOf(list[1])
+			militarytm.squadstm:centre(SQUAD)
+			militarytm.squadstm.RALLY[SQUAD.mtype] = { x = 0, z = 100 }
+			world.orders = {}
+		end)
+
+		it("keeps an enemy of shorter range that comes between the two ranges, and does not chase it", function()
+			-- armwar: range 325, speed 45. It keeps it at 325 + 0.5 (475 - 325) = 400
+			sighted(901, "armwar", 100 + 600, 100) -- beyond its range: it does not go after it
+			assert.is_true(militarytm:kite(SQUAD))
+			assert.is_nil(lastMove())
+			world.units[901].x = 100 + 450 -- between 400 and its range: it stays and shoots
+			assert.is_true(militarytm:kite(SQUAD))
+			assert.is_nil(lastMove())
+			world.units[901].x = 100 + 300 -- closer: back along its road home to 400 from it
+			assert.is_true(militarytm:kite(SQUAD))
+			local x, z = lastMove()
+			assert.same({ 0, 100 }, { x, z })
+			assert.same({ 3, 1 }, { militarytm.counts.kites, militarytm.counts.kiteBacks })
+		end)
+
+		it("goes back along its road home to the distance it keeps, not toward the enemy", function()
+			sighted(901, "armwar", 100 + 300, 100)
+			militarytm.squadstm.RALLY[SQUAD.mtype] = { x = 100, z = 1100 } -- a road home across the line to the enemy
+			assert.is_true(militarytm:kite(SQUAD))
+			local x, z = lastMove()
+			assert.equal(100, x)
+			assert.is_true(math.abs(math.sqrt((x - 400) ^ 2 + (z - 100) ^ 2) - 400) < 1e-6)
+			world.orders = {}
+			militarytm.squadstm.RALLY[SQUAD.mtype] = { x = 1000, z = 100 } -- home is beyond the enemy: it fights
+			assert.is_false(militarytm:kite(SQUAD))
+			assert.is_nil(lastMove())
+		end)
+
+		it("does not kite an enemy as fast as or faster than its slowest unit, nor one of the same range", function()
+			sighted(901, "armpw", 100 + 150, 100) -- range 180, speed 87
+			assert.is_false(militarytm:kite(SQUAD))
+			world.units[901].x = 100 + 2000 -- out of contact
+			sighted(902, "armrock", 100 + 300, 100) -- the same range
+			assert.is_false(militarytm:kite(SQUAD))
+		end)
+
+		it("does not kite with its back to the wall", function()
+			sighted(901, "armwar", 100 + 300, 100)
+			militarytm.UnderTurrets = function()
+				return true
+			end
+			assert.is_false(militarytm:kite(SQUAD))
+			assert.is_nil(lastMove())
 		end)
 	end)
 

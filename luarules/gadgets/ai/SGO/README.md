@@ -183,6 +183,10 @@ A squad with its back to the wall (the zone of the base, under our turrets, at t
 
 An attack takes the garrisons near its road while its force is under `SPLIT` times its need (`pullGarrisons`); a garrison whose anchor has an enemy blob within `ANCHOR_RADIUS` keeps the need of the anchor. The rule that an attack leaves whole, with a share of the enemy army and only while no anchor that it reaches lacks garrison, was tried again in SGO 3 (task 7) and taken back: the defense lost more.
 
+### Kiting
+
+An engaged squad fights at a distance (`MilitaryTM:kite`) when its range (the shortest of its armed units on its layer) is longer than the one of the enemies in contact (seen by `EnemyAM`, armed, mobile, not planes) and none of them is faster than its slowest unit; never with its back to the wall. It keeps the closest of them at `KITE` (0.5) of the way from their range to its own. Closer, `SquadsTM:KeepAway` takes it back along its road home to that distance; a road home that goes toward the enemy means no kiting. Farther, it gives no order: it does not chase.
+
 ### The outcome and the trace
 
 When a trip ends, `SquadsTM:Outcome` says how the mission came out and `MilitaryTM` tells the mission (`MISSION.Ended(tm, SQUAD, how, frame, outcome)`):
