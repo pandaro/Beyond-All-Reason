@@ -676,11 +676,42 @@ function MilitaryTM:UnitDead(unit)
 	self:engageDeath(UNIT, x, z, ours, enemy)
 end
 
--- the turn
+-- the turn: Plan (the army and the squads out of contact) and React (the squads in contact), each with its period in
+-- the calendar (ai.lua); Update is both in one turn, every squad once
 
 function MilitaryTM:Update()
+	self:turn("all")
+end
+
+function MilitaryTM:Plan() --missions, targets, formation, roads, anchors, hunts, scouts: all but the squads in contact
+	self:turn("plan")
+end
+
+function MilitaryTM:React() --only the squads in contact (inContact): engaged, retreat, gathering, kiting
+	self:turn("react")
+end
+
+--which: "all", "plan" or "react". A squad is turned by the one of its contact; the rest of the army by plan
+function MilitaryTM:turn(which)
 	local frame = spGetGameFrame()
 	self.squadstm:NewTurn()
+	local plan = which ~= "react"
+	if plan then
+		self:planStart(frame)
+	end
+	local SQUADS = self.SQUADS
+	for n = #SQUADS, 1, -1 do
+		local SQUAD = SQUADS[n]
+		if SQUAD and not SQUAD.gone and (which == "all" or (which == "react") == self:inContact(SQUAD, frame)) then
+			self:turnSquad(SQUAD, frame)
+		end
+	end
+	if plan then
+		self:planEnd(frame)
+	end
+end
+
+function MilitaryTM:planStart(frame) --before the squads: anchors, urgent defence, intruders, hunts, interposing
 	self:Anchors()
 	local MISSIONS = self.MISSION_LIST
 	for n = 1, #MISSIONS do
@@ -692,13 +723,10 @@ function MilitaryTM:Update()
 	self:readIntruders()
 	self:Hunts(frame)
 	self:Interpose(frame)
-	local SQUADS = self.SQUADS
-	for n = #SQUADS, 1, -1 do
-		local SQUAD = SQUADS[n]
-		if SQUAD and not SQUAD.gone then
-			self:turnSquad(SQUAD, frame)
-		end
-	end
+end
+
+function MilitaryTM:planEnd(frame) --after the squads: the wounded, the supports, the scouts, drawings, traces, stats
+	local MISSIONS = self.MISSION_LIST
 	self:turnWounded(frame)
 	self.squadstm:turnSupports()
 	for n = 1, #MISSIONS do
@@ -1080,7 +1108,7 @@ function MilitaryTM:CountsText()
 			.. " chases=%d supports=%d"
 			.. " repairing=%d joined=%d garrisoned=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d stood=%d"
 			.. " gathered=%d form_fights=%d kites=%d kite_backs=%d"
-			.. " orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
+			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
 		C.repaired,
 		C.unrepaired,
@@ -1105,6 +1133,7 @@ function MilitaryTM:CountsText()
 		C.kites,
 		C.kiteBacks,
 		squadstm.orders,
+		squadstm.sameOrders,
 		squadstm.turnOrdersMost,
 		self.ENGAGED.started,
 		self:keyedText(self.ENGAGED, ENGAGE_ENDS),

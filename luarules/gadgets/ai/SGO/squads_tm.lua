@@ -57,6 +57,8 @@ function SquadsTM:Init()
 	self.turn = 0 ---@type integer the turns of MilitaryTM so far: the orders of a squad are counted by turn
 	self.turnOrdersMost = 0 ---@type integer the most orders that a squad had in a turn (1, by construction)
 	self.orders = 0 ---@type integer the orders to whole squads so far
+	self.sameOrders = 0 ---@type integer the orders to whole squads not given again: the squad had them (Order)
+	self.otherOrders = 0 ---@type integer the orders of the other kinds so far: to units, on units, queues
 	---@type table<string, integer> supports attached, antiair with an attack, antiair with a garrison that planes hit
 	self.counts = { attached = 0, aaAttack = 0, aaGarrison = 0 }
 end
@@ -118,6 +120,13 @@ function SquadsTM:newSquad(mtype, UNIT)
 		formFight = false, --forming, it FIGHTs to an enemy in contact (military_engage.lua)
 		orderTurn = -1, --the turn of its last order (SquadsTM.turn)
 		turnOrders = 0, --its orders in that turn
+		members = 0, --another number when its units change (rebuild)
+		--its last order to the whole squad (Order): command, point, its units and the orders of the other kinds by then
+		sentCmd = 0,
+		sentX = 0,
+		sentZ = 0,
+		sentMembers = -1,
+		sentOthers = -1,
 		--retreating: where to, the kind of the place (turret, anchor, squad, road, rally) and the squad to join there
 		backX = 0,
 		backZ = 0,
@@ -389,6 +398,7 @@ function SquadsTM:rebuild(SQUAD) --IDS from MEMBERS, used again
 		IDS[n] = nil
 	end
 	SQUAD.dirty = false
+	SQUAD.members = SQUAD.members + 1
 end
 
 --the middle of the units of the squad; false if none is there
@@ -495,10 +505,15 @@ function SquadsTM:mayOrder(SQUAD)
 	return SQUAD.orderTurn ~= self.turn
 end
 
---an order to the whole squad (Order, an escort) is counted: by turn, by trip and in all
-function SquadsTM:CountOrder(SQUAD)
+--an order to the whole squad (Order, an escort) is counted: by turn, by trip and in all. same: the order it had, not
+--given again, counts only for the turn
+function SquadsTM:CountOrder(SQUAD, same)
 	if SQUAD.orderTurn ~= self.turn then
 		SQUAD.orderTurn, SQUAD.turnOrders = self.turn, 0
+	end
+	if same then
+		self.sameOrders = self.sameOrders + 1
+		return
 	end
 	SQUAD.turnOrders = SQUAD.turnOrders + 1
 	self.turnOrdersMost = math.max(self.turnOrdersMost, SQUAD.turnOrders)
@@ -510,7 +525,9 @@ end
 
 --to the whole squad, as one order, with its timeout for length elmos (from its middle in a straight line, if huge: no
 --path) at the speed of the slowest unit. Whether the outbox took it: if not, the squad has no new order (no count, no
---serial, no timeout) and a line says so
+--serial, no timeout) and a line says so. The order that the squad has (same command and point, same units, no order
+--of another kind since, its timeout not past and not earlier than the new one) is not given again: true, counted for
+--the turn only
 function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	if length >= math.huge then
 		length = mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z))
@@ -519,6 +536,18 @@ function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 		self:rebuild(SQUAD)
 	end
 	local timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
+	if
+		SQUAD.sentCmd == cmdID
+		and SQUAD.sentX == x
+		and SQUAD.sentZ == z
+		and SQUAD.sentMembers == SQUAD.members
+		and SQUAD.sentOthers == self.otherOrders
+		and spGetGameFrame() < SQUAD.timeout
+		and timeout <= SQUAD.timeout
+	then
+		self:CountOrder(SQUAD, true)
+		return true
+	end
 	local PARAMS = self.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	if not self.game:GiveOrder(SQUAD.IDS, cmdID, PARAMS, 0, "1-2", timeout) then
@@ -529,6 +558,8 @@ function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	self:CountOrder(SQUAD)
 	SQUAD.serial = SQUAD.serial + 1
 	SQUAD.timeout = timeout
+	SQUAD.sentCmd, SQUAD.sentX, SQUAD.sentZ = cmdID, x, z
+	SQUAD.sentMembers, SQUAD.sentOthers = SQUAD.members, self.otherOrders
 	return true
 end
 
@@ -578,6 +609,7 @@ end
 
 --the same queue of commands (OrderQueue) to every unit of the squad, with one timeout; whether a unit took it
 function SquadsTM:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout)
+	self.otherOrders = self.otherOrders + 1
 	local given, MEMBERS = false, SQUAD.MEMBERS
 	for k = 1, #MEMBERS do
 		given = OrderQueue.Give(MEMBERS[k], CMDS, PARAMS, OPTS, timeout) or given
@@ -590,6 +622,7 @@ end
 
 --one order to the unit alone, at x, z, dropped after the frame timeout
 function SquadsTM:UnitOrder(behaviour, cmdID, x, z, timeout)
+	self.otherOrders = self.otherOrders + 1
 	local PARAMS = behaviour.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(behaviour.id, cmdID, PARAMS, 0, "1-1", timeout)
@@ -597,6 +630,7 @@ end
 
 --one order on a unit (GUARD, ATTACK) to the unit alone, dropped after the frame timeout (nil: never)
 function SquadsTM:UnitOnUnit(behaviour, cmdID, unitID, timeout)
+	self.otherOrders = self.otherOrders + 1
 	local GUARD = behaviour.GUARD
 	GUARD[1] = unitID
 	self.game:GiveOrder(behaviour.id, cmdID, GUARD, 0, "1-1", timeout)
@@ -604,16 +638,19 @@ end
 
 --one order on a unit (GUARD, ATTACK) to the units IDS at once, dropped after the frame timeout (nil: never)
 function SquadsTM:OnUnit(IDS, cmdID, unitID, timeout)
+	self.otherOrders = self.otherOrders + 1
 	self.GUARD_PARAMS[1] = unitID
 	self.game:GiveOrder(IDS, cmdID, self.GUARD_PARAMS, 0, "1-2", timeout)
 end
 
 --a queue of commands to the unit alone (OrderQueue.Give): whether it took it
 function SquadsTM:UnitQueue(behaviour, CMDS, PARAMS, OPTS, timeout)
+	self.otherOrders = self.otherOrders + 1
 	return OrderQueue.Give(behaviour, CMDS, PARAMS, OPTS, timeout)
 end
 
 function SquadsTM:GiveRest(behaviour) --the unit is idle: the rest of its long queue, if any (OrderQueue.GiveRest)
+	self.otherOrders = self.otherOrders + 1
 	return OrderQueue.GiveRest(behaviour)
 end
 

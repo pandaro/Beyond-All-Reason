@@ -76,8 +76,8 @@ describe("SGO military_move", function()
 		it("steps and escort without a turn before the goal go as fight", function()
 			go("steps")
 			assert.same({ 4, "" }, { M.fightsTo(900, 100), SQUAD.phase })
-			again("escort")
-			assert.same({ 8, "" }, { M.fightsTo(900, 100), SQUAD.phase })
+			again("escort") -- the same FIGHT, that the squad has: not given again
+			assert.same({ 4, "", 1 }, { M.fightsTo(900, 100), SQUAD.phase, militarytm.squadstm.sameOrders })
 		end)
 
 		it("steps: MOVE to the whole squad to the first turn; steps counts the turns, not the goal", function()

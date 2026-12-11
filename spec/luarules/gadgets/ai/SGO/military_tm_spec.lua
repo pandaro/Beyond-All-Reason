@@ -570,6 +570,68 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, militarytm.squadstm.turnOrdersMost)
 			assert.equal(3, militarytm.squadstm.orders)
 		end)
+
+		it(
+			"gives a squad the order it has once: again for another point, other units, another kind, or later",
+			function()
+				noAnchors()
+				noSplit()
+				local list = army(3)
+				local SQUAD = squadOf(list[1])
+				local squads = militarytm.squadstm ---@type table
+				local function order(x, length)
+					squads:NewTurn()
+					local before = #world.orders
+					assert.is_true(squads:Order(SQUAD, CMD.MOVE, x, 500, length or 1000))
+					return (#world.orders - before) / 3 -- an order a unit
+				end
+				assert.equal(1, order(500))
+				local timeout = SQUAD.timeout
+				assert.same({ 0, 1 }, { order(500), squads.sameOrders }) -- the one it has: not given again
+				assert.same({ timeout, false }, { SQUAD.timeout, squads:mayOrder(SQUAD) }) -- but a turn with an order
+				assert.equal(1, order(600)) -- another point
+				squads:OnUnit(SQUAD.IDS, CMD.GUARD, list[1].id)
+				assert.equal(1, order(600)) -- after an order of another kind
+				assert.equal(1, order(600, 3000)) -- a later timeout
+				assert.equal(0, order(600, 1000)) -- an earlier one: the order it has is enough
+				SQUAD.dirty = true
+				assert.equal(1, order(600)) -- other units
+				world.frame = SQUAD.timeout
+				assert.equal(1, order(600)) -- its order dropped
+				assert.same({ 6, 2 }, { squads.orders, squads.sameOrders })
+			end
+		)
+
+		it("turns a squad in contact in React, the others and the army in Plan, every squad once in Update", function()
+			noAnchors()
+			noSplit()
+			world.blobs.G[1] = newBlob(1, 1000, 700, 10)
+			local list = army(12)
+			local SQUAD = squadOf(list[1])
+			turn()
+			local TURNED, anchors = {}, 0
+			local turnSquad, Anchors = militarytm.turnSquad, militarytm.Anchors
+			function militarytm.turnSquad(tm, S, frame)
+				TURNED[#TURNED + 1] = S == SQUAD
+				return turnSquad(tm, S, frame)
+			end
+			function militarytm.Anchors(tm)
+				anchors = anchors + 1
+				return Anchors(tm)
+			end
+			militarytm:React()
+			militarytm:Plan()
+			assert.same({ { true }, 1 }, { TURNED, anchors }) -- out of contact: Plan only
+			list[2]:OwnerDamaged(nil)
+			assert.is_truthy(SQUAD.engaged)
+			TURNED = {}
+			militarytm:Plan()
+			militarytm:React()
+			assert.same({ { true }, 2 }, { TURNED, anchors }) -- engaged: React only, and no army there
+			TURNED = {}
+			militarytm:Update()
+			assert.same({ { true }, 3 }, { TURNED, anchors })
+		end)
 	end)
 
 	describe("the engagement", function()
@@ -2482,7 +2544,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " squads=bot:3:hold scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,urgent:0,dead:0,repair:0,joined:0,left:0,gather:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0 split=0"
 				.. " attached=0"
-				.. " aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 orders_turn_most=1"
+				.. " aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -2502,7 +2564,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
 				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
-				.. " orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
+				.. " same_orders=%d+ orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"
 				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0%.00 aa_mobile=0 aa_towers=0 intercepts=0 bombs=0 bombed=0$"
@@ -2698,8 +2760,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 					assert.same({ 0, 100 }, { lastMove() })
 					world.orders = {}
 					assert.is_true(militarytm:turnEngaged(SQUAD, world.frame + 300))
-					assert.same({ 0, 100 }, { lastMove() })
-					assert.same({ 2, 2 }, { militarytm.counts.kites, militarytm.counts.kiteBacks })
+					assert.is_nil(lastMove()) -- back to the same place: the order it has, not given again
+					assert.same({ 2, 2, 1 }, {
+						militarytm.counts.kites,
+						militarytm.counts.kiteBacks,
+						militarytm.squadstm.sameOrders,
+					})
 					assert.is_not.equal("retreating", SQUAD.state)
 				end
 			)

@@ -339,6 +339,15 @@ function MilitaryTM:Contact(SQUAD, frame)
 	self:engage(SQUAD, frame, "hit")
 end
 
+--the squad is in contact, its turn is React's: active and engaged, or forming with a contact within QUIET_FRAMES (as
+--turnForming tells it)
+function MilitaryTM:inContact(SQUAD, frame)
+	if SQUAD.state == "forming" then
+		return SQUAD.contactFrame > 0 and frame - SQUAD.contactFrame < QUIET_FRAMES
+	end
+	return SQUAD.state == "active" and SQUAD.engaged ~= false and SQUAD.engaged ~= nil
+end
+
 --engaged with no contact for QUIET_FRAMES: an enemy blob within its reach (enemyNear) is a contact now
 function MilitaryTM:quiet(SQUAD, frame)
 	if not SQUAD.engaged then
