@@ -64,6 +64,15 @@ MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
 local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "repair", "joined", "left", "gather" }
 local RETREAT_KINDS = { "turret", "anchor", "squad", "road", "rally", "cover" } --cover: it gathers (military_engage.lua)
+--the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. raid: a target left
+--(military_raid.lua); aggress: a prey that a scout gave up (military_scout.lua); bomb: a target whose bombers retreated,
+--died or did not arrive (military_bomb.lua); hunt: a prey whose hunt timed out or lost its hunters (military_hunt.lua)
+local TRACE_KINDS = { "raid", "aggress", "bomb", "hunt" }
+--a failure holds against a squad with less than FORCE_AGAIN times the force that failed (the user: unless something
+--changes: the force, or what is known of the target)
+local FORCE_AGAIN = 2 --@tune 1.5 3
+--the outcomes of a mission that are failures (SquadsTM:Outcome): they go to the trace of their mission, if it has one
+MilitaryTM.FAILURES = { retreat = true, destroyed = true, expired = true, refused = true } ---@type table<string, boolean>
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
 MilitaryTM.distanceSquared = SquadsTM.distanceSquared --one function (squads_tm.lua)
@@ -221,6 +230,13 @@ function MilitaryTM:Init()
 	---@type integer[], table[], integer[] a queue of commands that a mission makes: commands, params, options
 	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
 	self.nextStats = STATS_FRAMES ---@type integer
+	---@type table<string, table<integer, table?>> the trace of the failures: kind -> target -> till, force, known, lost, WHO
+	self.FAILED = {}
+	for _, kind in ipairs(TRACE_KINDS) do
+		self.FAILED[kind] = {}
+	end
+	self.nextForget = STATS_FRAMES ---@type integer the next sweep of the trace
+	self.OUTCOMES = {} ---@type table<string, integer> how the missions came out (SquadsTM:Outcome)
 	---@type table<string, integer> where the retreats went
 	self.RETREATS = { turret = 0, anchor = 0, squad = 0, road = 0, rally = 0, cover = 0 }
 	---@type table the retreat point found so far (military_engage.lua): x, z, kind, JOIN, distance squared; reused
@@ -538,19 +554,63 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	return true
 end
 
---whether the unit is in LEFT (unit ID -> the frame it was left at: a target, a prey given up) since fewer than frames;
---an older entry is removed, so that the units left do not pile up
-function MilitaryTM:LeftLately(LEFT, unitID, frame, frames)
-	local left = LEFT[unitID]
-	if left and frame - left >= frames then
-		LEFT[unitID], left = nil, nil
+-- the trace of the failures (TRACE_KINDS)
+
+--a failure of kind on the target id at frame, that holds for frames: force (of the squad that failed; nil or 0: against
+--any force), known (what was known of the target: another value lets a squad try again; nil: not looked at), lost (the
+--metal it cost), who (the id of the squad that failed: only that one is kept off; nil: all). A failure on a target
+--that still holds adds to it: the latest frame, the most force, the metal lost, the squads
+function MilitaryTM:Fail(kind, id, frame, frames, force, known, lost, who)
+	local TRACE = self.FAILED[kind]
+	local RECORD = TRACE[id]
+	if not RECORD or frame >= RECORD.till then
+		RECORD = RECORD or { WHO = {} }
+		RECORD.force, RECORD.lost, RECORD.known = 0, 0, nil
+		for squad in pairs(RECORD.WHO) do
+			RECORD.WHO[squad] = nil
+		end
+		TRACE[id] = RECORD
 	end
-	return left ~= nil
+	RECORD.till = frame + frames
+	RECORD.force, RECORD.known = math.max(RECORD.force, force or 0), known
+	RECORD.lost = RECORD.lost + (lost or 0)
+	if who then
+		RECORD.WHO[who] = true
+	end
 end
 
-function MilitaryTM:forgetLeft(LEFT, frame, frames) --every entry of LEFT older than frames is removed
-	for unitID in pairs(LEFT) do
-		self:LeftLately(LEFT, unitID, frame, frames)
+--a failure of kind on the target id holds at frame against a squad of this force (nil: any) that knows known of the
+--target (nil: not looked at) and whose id is who (nil: any squad). One past its frame is removed: the trace does not grow
+function MilitaryTM:Failed(kind, id, frame, force, known, who)
+	local TRACE = self.FAILED[kind]
+	local RECORD = TRACE[id]
+	if not RECORD then
+		return false
+	elseif frame >= RECORD.till then
+		TRACE[id] = nil
+		return false
+	end
+	local stronger = force ~= nil and RECORD.force > 0 and force >= FORCE_AGAIN * RECORD.force
+	local changed = known ~= nil and RECORD.known ~= nil and known ~= RECORD.known
+	return not stronger and not changed and (who == nil or RECORD.WHO[who] == true)
+end
+
+--the metal that the failures on the target id cost, while they hold (0 if none)
+---@return number
+function MilitaryTM:FailedCost(kind, id, frame)
+	local RECORD = self.FAILED[kind][id]
+	if RECORD and frame < RECORD.till then
+		return RECORD.lost
+	end
+	return 0
+end
+
+function MilitaryTM:forgetFailed(kind, frame) --every failure of kind past its frame is removed
+	local TRACE = self.FAILED[kind]
+	for id, RECORD in pairs(TRACE) do
+		if frame >= RECORD.till then
+			TRACE[id] = nil
+		end
 	end
 end
 
@@ -642,6 +702,12 @@ function MilitaryTM:Update()
 	if self.drawDebug and frame >= self.nextDraw then
 		self.nextDraw = frame + DRAW_FRAMES
 		self:DrawDebug()
+	end
+	if frame >= self.nextForget then --the failures past their frame, of every kind
+		self.nextForget = frame + STATS_FRAMES
+		for _, kind in ipairs(TRACE_KINDS) do
+			self:forgetFailed(kind, frame)
+		end
 	end
 	if (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) and frame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
@@ -815,16 +881,19 @@ function MilitaryTM:startTrip(SQUAD, frame)
 	TRIP.orders = SQUAD.orderTurn == self.squadstm.turn and SQUAD.turnOrders or 0 --the order that starts it
 end
 
---the line of the trip to the goal of a mission, arrived or not, and how it ended (ENDS)
+--the line of the trip to the goal of a mission, arrived or not, how it ended (ENDS) and its outcome (SquadsTM:Outcome),
+--that its mission hears (MISSION.Ended: a failure goes to its trace)
 function MilitaryTM:endTrip(SQUAD, how, frame)
 	local TRIP = SQUAD.LOG.TRIP
+	local outcome = self.squadstm:Outcome(SQUAD, how)
 	if SQUAD.MISSION and SQUAD.MISSION.Ended then
-		SQUAD.MISSION.Ended(self, SQUAD, how, frame)
+		SQUAD.MISSION.Ended(self, SQUAD, how, frame, outcome)
 	end
 	if not TRIP.on then
 		return
 	end
 	TRIP.on = false
+	self.OUTCOMES[outcome] = (self.OUTCOMES[outcome] or 0) + 1
 	local mission = TRIP.mission
 	self.TRIPS[mission] = (self.TRIPS[mission] or 0) + 1
 	self.ARRIVED[mission] = (self.ARRIVED[mission] or 0) + (TRIP.arrived >= 0 and 1 or 0)
@@ -836,7 +905,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	local pace = (TRIP.arrived >= 0 and road > 0) and mathFloor(TRIP.arrived * 1000 / road) or -1
 	local text = string.format(
 		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d orders=%d"
-			.. " avoided=%d waited=%d end=%s",
+			.. " avoided=%d waited=%d end=%s outcome=%s",
 		TRIP.mission,
 		SQUAD.mtype,
 		SQUAD.id,
@@ -849,7 +918,8 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 		TRIP.orders,
 		TRIP.avoided,
 		TRIP.waited,
-		how
+		how,
+		outcome
 	)
 	if DebugGM.LINES.militaryStats then
 		Spring.Echo(string.format("[SGO military] team=%d frame=%d trip %s", self.teamId, frame, text))

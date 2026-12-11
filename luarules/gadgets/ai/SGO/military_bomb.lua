@@ -35,6 +35,7 @@ local spGetUnitIsDead = Spring.GetUnitIsDead
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
+local mathFloor = math.floor
 local HUGE = math.huge
 local RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> of the levels of an order
 
@@ -122,6 +123,10 @@ function MISSION.Over(tm, _, GOAL) --its target is dead or no longer known
 	return not tm:bombAlive(GOAL.bombId)
 end
 
+function MISSION.Gone(_, SQUAD) --over, and its target is not dead: it went out of what we know
+	return spGetUnitIsDead(SQUAD.GOAL.bombId) == false
+end
+
 function MISSION.Go(tm, SQUAD)
 	tm:bombRoad(SQUAD)
 	return true
@@ -140,7 +145,9 @@ function MISSION.Started(tm, SQUAD, frame)
 	tm.counts.bombs = tm.counts.bombs + 1
 end
 
-function MISSION.Ended(tm, SQUAD, how, frame) --the line bomb of the black box
+--the line bomb of the black box; a failure (FAILURES) goes to the trace of the target, for as long as the trip lasted
+--(BOMB_LOOK_FRAMES at least): its force, its value then, the metal lost
+function MISSION.Ended(tm, SQUAD, how, frame, outcome)
 	local BOMB = SQUAD.LOG.bomb
 	if not BOMB.on then
 		return
@@ -150,9 +157,14 @@ function MISSION.Ended(tm, SQUAD, how, frame) --the line bomb of the black box
 	if killed then
 		tm.counts.bombed = tm.counts.bombed + 1
 	end
+	if MilitaryTM.FAILURES[outcome] then
+		local frames = mathMax(frame - BOMB.frame, BOMB_LOOK_FRAMES)
+		tm:Fail("bomb", SQUAD.GOAL.bombId, frame, frames, BOMB.force, BOMB.value, SQUAD.LOG.TRIP.lost)
+	end
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"squad=%d target=%s value=%d order=%s def=%s units=%d force=%d risk=%d killed=%s lost=%d frames=%d how=%s",
+			"squad=%d target=%s value=%d order=%s def=%s units=%d force=%d risk=%d killed=%s lost=%d frames=%d how=%s"
+				.. " id=%d outcome=%s",
 			SQUAD.id,
 			BOMB.target,
 			BOMB.value,
@@ -164,7 +176,9 @@ function MISSION.Ended(tm, SQUAD, how, frame) --the line bomb of the black box
 			killed and "yes" or "no",
 			SQUAD.LOG.TRIP.lost,
 			frame - BOMB.frame,
-			how
+			how,
+			SQUAD.GOAL.bombId,
+			outcome
 		)
 		DebugGM.BB(frame, tm.teamId, "bomb", text)
 	end
@@ -320,13 +334,17 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	if force < need then
 		return false
 	end
-	local ORDER, BOOM = self:bombOrder(), self.BOOM
+	local ORDER, BOOM, frame = self:bombOrder(), self.BOOM, spGetGameFrame()
 	local CANDIDATES, SCORES, n = self.BOMB_CANDIDATES, self.BOMB_SCORES, 0
 	local orderReach = BOMB_ORDER_RADIUS * BOMB_ORDER_RADIUS
 	for k = 1, self:Booms() do
+		local value = 0 ---@type number
 		if TARGETS[BOOM.CATEGORY[k]] and self:bombAlive(BOOM.ID[k]) then --the look is BOMB_LOOK_FRAMES old
+			value = self:BoomValue(k)
+		end
+		--a target where bombers failed lately is not taken again with less than twice their force, or as it was
+		if value > 0 and not self:Failed("bomb", BOOM.ID[k], frame, force, mathFloor(value)) then
 			local seconds = mathSqrt((BOOM.X[k] - x) ^ 2 + (BOOM.Z[k] - z) ^ 2) / speed
-			local value = self:BoomValue(k)
 			if ORDER and (BOOM.X[k] - ORDER.x) ^ 2 + (BOOM.Z[k] - ORDER.z) ^ 2 <= orderReach then
 				value = value * BOMB_ORDER_BOOST
 			end
@@ -347,7 +365,8 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 		end
 		SCORES[top] = 0
 		local k = CANDIDATES[top]
-		local _, risk = self:AirRoad(SQUAD.UNIT, x, z, BOOM.X[k], BOOM.Z[k])
+		local _, road = self:AirRoad(SQUAD.UNIT, x, z, BOOM.X[k], BOOM.Z[k])
+		local risk = road + self:FailedCost("bomb", BOOM.ID[k], frame) --the road that cost bombers lately is riskier
 		local score = topScore * BOMB_RISK_HALF / (BOMB_RISK_HALF + risk)
 		if score > bestScore then
 			best, bestScore, bestRisk = k, score, risk
@@ -361,7 +380,7 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	end
 	MilitaryTM.AirGoal(GOAL, BOOM.X[best], BOOM.Z[best], 0, 0)
 	GOAL.need, GOAL.threat, GOAL.bombId = need, bestRisk, BOOM.ID[best]
-	GOAL.bombName, GOAL.bombValue = BOOM.NAME[best], self:BoomValue(best)
+	GOAL.bombName, GOAL.bombValue = BOOM.NAME[best], mathFloor(self:BoomValue(best))
 	GOAL.raidOrder = ORDER and (BOOM.X[best] - ORDER.x) ^ 2 + (BOOM.Z[best] - ORDER.z) ^ 2 <= orderReach and ORDER.key
 		or ""
 	return true
@@ -387,6 +406,7 @@ end
 
 --the road of a plane UNIT from x, z to toX, toZ around the antiair of the enemy (A* on the cells with airCosts): its
 --turns in AIR_ROAD (x, z in a row, the last at toX, toZ), how many, and the risk, the antiair summed on its cells
+---@return integer, number
 function MilitaryTM:AirRoad(UNIT, x, z, toX, toZ)
 	local gridgm, pathgm, threatam, ROAD = self.ai.gridgm, self.ai.pathgm, self.ai.threatam, self.AIR_ROAD
 	local from, to = gridgm:RawPosToIndex(x, z), gridgm:RawPosToIndex(toX, toZ)

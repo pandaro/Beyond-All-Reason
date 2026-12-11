@@ -181,7 +181,7 @@ describe("SGO military_raid", function()
 			assert.equal(12.5, TARGET.worth)
 			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, { x = 900, z = 100 + 1501 }, 87))
 			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 0))
-			militarytm.RAID_LEFT[800] = world.frame
+			militarytm:Fail("raid", 800, world.frame, 900)
 			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87))
 		end)
 
@@ -395,8 +395,8 @@ describe("SGO military_raid", function()
 			world.blobs.STATIC[1] = M.newBlob(9, 900, 800, 3000)
 			assert.is_true(militarytm:raidExit(SQUAD, world.frame))
 			assert.same(
-				{ world.frame, 1, "retreating" },
-				{ militarytm.RAID_LEFT[800], militarytm.ENDED.left, SQUAD.state }
+				{ world.frame + 900, 1, "retreating" },
+				{ militarytm.FAILED.raid[800].till, militarytm.ENDED.left, SQUAD.state }
 			)
 		end)
 
@@ -452,7 +452,7 @@ describe("SGO military_raid", function()
 			assert.equal(
 				1,
 				#M.lines(
-					" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 killed=104 eco=50 .* how=chain$"
+					" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 killed=104 eco=50 .* how=chain id=800 outcome=success$"
 				)
 			)
 			assert.equal(1, militarytm.RAID_ENDS.over)

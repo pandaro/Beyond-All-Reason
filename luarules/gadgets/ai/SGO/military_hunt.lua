@@ -188,7 +188,15 @@ function MilitaryTM:startHunt(unitID, frame)
 		local best, closest, how = nil, math.huge, "" ---@type table?, number, string
 		for _, SQUAD in ipairs(self.SQUADS) do
 			local stays = #SQUAD.MEMBERS > 1 --one unit stays at the anchor (SGO 3, task 2)
-			if stays and MilitaryTM.Defends(SQUAD) and SQUAD.GOAL.hold and SQUAD.arrived and not SQUAD.engaged then
+			local failed = self:Failed("hunt", unitID, frame, nil, nil, SQUAD.id) --its hunt of the prey failed lately
+			if
+				stays
+				and MilitaryTM.Defends(SQUAD)
+				and SQUAD.GOAL.hold
+				and SQUAD.arrived
+				and not SQUAD.engaged
+				and not failed
+			then
 				for _, behaviour in ipairs(SQUAD.MEMBERS) do
 					local may, distance = self:mayHunt(behaviour, layer, PREY)
 					if may and distance < closest then
@@ -221,6 +229,7 @@ function MilitaryTM:newHunt(unitID, frame, metal)
 		preyMetal = metal,
 		HUNTERS = {},
 		hunters = 0, --how many it had
+		FROM = {}, --the ids of the garrisons that its hunters left
 		reachable = "", --how its hunters reach the prey: fast, intercept, both
 		lastOrder = -1000,
 		lastX = 0,
@@ -237,6 +246,7 @@ function MilitaryTM:addHunter(HUNT, behaviour) --it leaves its garrison and its 
 	behaviour.huntSquad = SQUAD or false
 	if SQUAD then
 		behaviour.huntX, behaviour.huntZ = SQUAD.GOAL.x, SQUAD.GOAL.z
+		HUNT.FROM[#HUNT.FROM + 1] = SQUAD.id
 	end
 	self.squadstm:leave(behaviour, "hunt")
 	behaviour.hunt = HUNT
@@ -288,7 +298,8 @@ function MilitaryTM:hunterDead(behaviour)
 	end
 end
 
---the hunt is over (how): the hunters go back to their garrison if it still holds its anchor, else they form; its line
+--the hunt is over (how): the hunters go back to their garrison if it still holds its anchor, else they form; a hunt
+--that timed out or lost its hunters is a failure of its garrisons on the prey (the trace); its line
 function MilitaryTM:endHunt(HUNT, how, frame)
 	local HUNTS = self.HUNTS
 	for n = #HUNTS, 1, -1 do
@@ -298,6 +309,11 @@ function MilitaryTM:endHunt(HUNT, how, frame)
 	end
 	self.HUNTED[HUNT.prey] = nil
 	self.HUNT_ENDS[how] = (self.HUNT_ENDS[how] or 0) + 1
+	if how == "timeout" or how == "hunter_dead" then --a failure: its garrisons do not hunt the prey for as long again
+		for _, id in ipairs(HUNT.FROM) do
+			self:Fail("hunt", HUNT.prey, frame, frame - HUNT.frame, 0, nil, 0, id)
+		end
+	end
 	local left = #HUNT.HUNTERS
 	for _, behaviour in ipairs(HUNT.HUNTERS) do
 		self:backFromHunt(behaviour)

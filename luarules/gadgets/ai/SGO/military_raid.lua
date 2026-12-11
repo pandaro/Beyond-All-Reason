@@ -254,14 +254,18 @@ function MISSION.Turn(tm, SQUAD, frame)
 	return false
 end
 
---its trip ended (how: ENDS of military_tm.lua): the line raid of the black box
-function MISSION.Ended(tm, SQUAD, how, frame)
+--its trip ended (how: ENDS of military_tm.lua): a failure (MilitaryTM.FAILURES: it left, retreated, died, did not
+--arrive) goes to the trace of its target for LEFT_FRAMES, against any force; the line raid of the black box
+function MISSION.Ended(tm, SQUAD, how, frame, outcome)
 	local RAID = SQUAD.LOG.raid
 	if not RAID.on then
 		return
 	end
 	RAID.on = false
 	tm.RAID_ENDS[how] = (tm.RAID_ENDS[how] or 0) + 1
+	if MilitaryTM.FAILURES[outcome] and SQUAD.GOAL.raidId > 0 then
+		tm:Fail("raid", SQUAD.GOAL.raidId, frame, LEFT_FRAMES, RAID.force, nil, SQUAD.LOG.TRIP.lost)
+	end
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -270,7 +274,7 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 	local arrived = TRIP.on and TRIP.arrived or -1 --the frames to the target, -1 if it did not arrive
 	local text = string.format(
 		"squad=%d target=%s kind=%s order=%s units=%d force=%d killed=%d eco=%d lost=%d frames=%d mode=%s road=%d"
-			.. " arrived=%s frames_per_1000=%d def=%s stayed=%d how=%s",
+			.. " arrived=%s frames_per_1000=%d def=%s stayed=%d how=%s id=%d outcome=%s",
 		SQUAD.id,
 		RAID.target,
 		RAID.kind,
@@ -287,7 +291,9 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 		(arrived >= 0 and road > 0) and math.floor(arrived * 1000 / road) or -1,
 		RAID.def,
 		RAID.stayed,
-		how == "over" and (RAID.kind == "escort" and "escort" or "chain") or how
+		how == "over" and (RAID.kind == "escort" and "escort" or "chain") or how,
+		SQUAD.GOAL.raidId,
+		outcome
 	)
 	DebugGM.BB(frame, tm.teamId, "raid", text)
 end
@@ -370,7 +376,6 @@ end
 function MilitaryTM:initRaids()
 	self.RAID_TARGETS = {} ---@type table[] the targets of the team at the last look: reused
 	self.raidTargetCount, self.raidLook = 0, -RAID_LOOK_FRAMES ---@type integer, integer
-	self.RAID_LEFT = {} ---@type table<integer, integer?> unit ID of a target left -> when
 	self.RAID_ENDS = {} ---@type table<string, integer> how the raids ended
 	self.RAID_SCORES = {} ---@type number[] of the targets, for the squad that chooses
 	self.raidCostsFrame = 0 ---@type integer
@@ -414,13 +419,12 @@ function MilitaryTM:RaidTargets()
 		return self.raidTargetCount
 	end
 	self.raidLook, self.raidTargetCount = frame, 0
-	local LEFT = self.RAID_LEFT
-	self:forgetLeft(LEFT, frame, LEFT_FRAMES) --the targets left that died or went out of sight too
+	self:forgetFailed("raid", frame) --the targets left that died or went out of sight too
 	local enemyam = self.ai.enemyam
 	for unitID, BUILDING in pairs(enemyam.STATICS) do
 		local UNIT = BUILDING.UNIT
 		local category = UNIT.category
-		if (ECONOMY[category] or category == "radar") and not self:LeftLately(LEFT, unitID, frame, LEFT_FRAMES) then
+		if (ECONOMY[category] or category == "radar") and not self:Failed("raid", unitID, frame) then
 			local kind = category == "mex" and "mex" or category == "radar" and "radar" or "eco"
 			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind)
 		end
@@ -429,7 +433,7 @@ function MilitaryTM:RaidTargets()
 		local UNIT = ENEMY.UNIT
 		if UNIT and BUILDERS[UNIT.category] and ENEMY.set == "los" then
 			local x, _, z = spGetUnitPosition(ENEMY.id)
-			if x and not self:LeftLately(LEFT, ENEMY.id, frame, LEFT_FRAMES) then
+			if x and not self:Failed("raid", ENEMY.id, frame) then
 				self:addRaidTarget(ENEMY.id, UNIT, x, z, "builder")
 			end
 		end
@@ -480,7 +484,7 @@ end
 --TARGET.worth) over the seconds of the road at speed and RAID_TIME; 0 out of an order (ORDER: within
 --RAID_ORDER_RADIUS of its point), dead, or left
 function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
-	local left = self:LeftLately(self.RAID_LEFT, TARGET.id, spGetGameFrame(), LEFT_FRAMES)
+	local left = self:Failed("raid", TARGET.id, spGetGameFrame())
 	if left or not self:targetAlive(TARGET.id, TARGET.kind) then
 		return 0
 	elseif
@@ -763,13 +767,9 @@ function MilitaryTM:raidInTime(SQUAD, x, z)
 	return enemyDps <= 0 or seconds < (SQUAD.UNIT.hp or 0) / enemyDps
 end
 
---all the squad leaves its target together, at once: to the next target that it is in time for (far from the enemy that
---came), else home along the dearer road
+--all the squad leaves its target together, at once (a failure: MISSION.Ended puts the target in the trace): to the next
+--target that it is in time for (far from the enemy that came), else home along the dearer road
 function MilitaryTM:raidLeave(SQUAD, frame)
-	local GOAL = SQUAD.GOAL
-	if GOAL.raidId > 0 then
-		self.RAID_LEFT[GOAL.raidId] = frame
-	end
 	self:endMission(SQUAD, "left", frame)
 	if not self:assign(SQUAD, MISSION, false) then
 		self:raidHome(SQUAD)

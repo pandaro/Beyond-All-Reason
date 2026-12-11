@@ -178,6 +178,39 @@ describe("SGO military_bomb", function()
 			militarytm:chooseBomb(SQUAD, 100, 100, GOAL)
 			assert.same({ 801, 0 }, { GOAL.bombId, GOAL.threat })
 		end)
+
+		it("a bombing failed on its target (SGO 3, task 4): not again with its force; with twice; once over", function()
+			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
+			building(801, "armlab", 300, 400, "factory", 600, 0, 3000, 0, 0)
+			look()
+			militarytm:assign(SQUAD, MISSION, false)
+			assert.equal(801, SQUAD.GOAL.bombId)
+			SQUAD.LOG.TRIP.lost = 145
+			militarytm:endTrip(SQUAD, "retreat", world.frame) -- held BOMB_LOOK_FRAMES at least
+			assert.same({ 1, 435, 300 }, {
+				militarytm.OUTCOMES.retreat,
+				militarytm.FAILED.bomb[801].force,
+				militarytm.FAILED.bomb[801].known,
+			})
+			local GOAL = {}
+			assert.is_true(militarytm:chooseBomb(SQUAD, 100, 100, GOAL))
+			assert.equal(800, GOAL.bombId) -- the same force: not the factory
+			local more = M.army(6, "armthund") -- 870 in one squad: twice the force
+			local TWICE = M.squadOf(more[1])
+			for k = 2, 6 do
+				if more[k].squad ~= TWICE then
+					militarytm.squadstm:leave(more[k], "test")
+					militarytm.UNITS_OF[TWICE.mtype] = militarytm.UNITS_OF[TWICE.mtype] + 1
+					militarytm.squadstm:addMember(TWICE, more[k])
+				end
+			end
+			assert.same({ false, 870 }, { TWICE == SQUAD, (militarytm:fitForce(TWICE, MISSION.Fits)) })
+			assert.is_true(militarytm:chooseBomb(TWICE, 100, 100, GOAL))
+			assert.same({ 801, 145 }, { GOAL.bombId, GOAL.threat }) -- the road that cost 145 is riskier
+			world.frame = world.frame + BOMB_LOOK_FRAMES
+			assert.is_true(militarytm:chooseBomb(SQUAD, 100, 100, GOAL))
+			assert.same({ 801, 0 }, { GOAL.bombId, GOAL.threat })
+		end)
 	end)
 
 	describe("the road of the air", function()

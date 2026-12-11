@@ -249,6 +249,22 @@ describe("SGO military_hunt", function()
 				#M.lines(" hunt prey=900 why=intruder metal=270 hunters=1 left=0 metal_hunters=54 frames=0")
 			)
 		end)
+
+		it("a hunt timed out (SGO 3, task 4): its garrison does not hunt the prey again for as long", function()
+			third()
+			prey(900, "armwar", BASE_X, BASE_Z + 500)
+			local frame = world.frame
+			militarytm:startHunt(900, frame)
+			militarytm:turnHunt(militarytm.HUNTS[1], frame + HUNT_FRAMES)
+			assert.same({ 1, 3 }, { militarytm.HUNT_ENDS.timeout, #SQUAD.MEMBERS })
+			SQUAD.arrived, SQUAD.engaged = true, false
+			assert.same({ true, false }, {
+				militarytm:Failed("hunt", 900, frame + HUNT_FRAMES, nil, nil, SQUAD.id),
+				militarytm:Failed("hunt", 900, frame + HUNT_FRAMES, nil, nil, SQUAD.id + 1), -- another garrison
+			})
+			assert.is_false(militarytm:startHunt(900, frame + 2 * HUNT_FRAMES - 1))
+			assert.is_true(militarytm:startHunt(900, frame + 2 * HUNT_FRAMES))
+		end)
 	end)
 
 	describe("backFromHunt", function()

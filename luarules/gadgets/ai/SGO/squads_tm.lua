@@ -141,6 +141,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		chaseX = 0,
 		chaseZ = 0,
 		timeout = 0, --the frame after which the last order to the squad is dropped
+		refusedFrame = -1, --of the last order to the squad that the outbox refused (Outcome)
 		serial = 0, --of the last order to the whole squad: its units idle since then have it
 		--on the way, as steps or escort (squads_move.lua): the phase, "" once it fights
 		phase = "",
@@ -386,6 +387,23 @@ function SquadsTM:distanceSquared(x1, z1, x2, z2)
 	return dx * dx + dz * dz
 end
 
+--how a mission came out, from how its trip ended (ENDS of MilitaryTM): success (over; gone if its mission says that its
+--target went away unharmed: MISSION.Gone), retreat (a retreat, a raid that left its target, a gathering at the wall),
+--destroyed, expired (its order timed out), refused (it timed out after an order that the outbox refused in the trip),
+--interrupted (the base needed it, a repair, a join)
+local OUTCOMES = { retreat = "retreat", left = "retreat", gather = "retreat", dead = "destroyed", timeout = "expired" }
+
+function SquadsTM:Outcome(SQUAD, how)
+	if how == "timeout" and SQUAD.refusedFrame >= SQUAD.LOG.TRIP.frame then
+		return "refused"
+	elseif how == "over" then
+		local MISSION = SQUAD.MISSION
+		local gone = MISSION and MISSION.Gone and MISSION.Gone(self.ai.militarytm, SQUAD)
+		return gone and "gone" or "success"
+	end
+	return OUTCOMES[how] or "interrupted"
+end
+
 -- the orders
 
 --the frame after which an order along length elmos at speed (elmos a second) is dropped
@@ -431,6 +449,7 @@ function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	if not self.game:GiveOrder(SQUAD.IDS, cmdID, PARAMS, 0, "1-2", timeout) then
 		OrderQueue.Refused(self.ai, "squad", SQUAD.id, cmdID, 1)
+		SQUAD.refusedFrame = spGetGameFrame()
 		return false
 	end
 	self:CountOrder(SQUAD)
@@ -444,6 +463,9 @@ function SquadsTM:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout)
 	local given, MEMBERS = false, SQUAD.MEMBERS
 	for k = 1, #MEMBERS do
 		given = OrderQueue.Give(MEMBERS[k], CMDS, PARAMS, OPTS, timeout) or given
+	end
+	if not given and #MEMBERS > 0 then
+		SQUAD.refusedFrame = spGetGameFrame()
 	end
 	return given
 end

@@ -1424,16 +1424,16 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("forgets a target left once LEFT_FRAMES are over: 1000 of them leave nothing behind", function()
 			mex(900, 800, 400)
 			world.frame = 1000
-			militarytm.RAID_LEFT[900] = 1000
+			militarytm:Fail("raid", 900, 1000, 900)
 			for id = 5001, 5999 do -- left, and gone from sight since
-				militarytm.RAID_LEFT[id] = 1000
+				militarytm:Fail("raid", id, 1000, 900)
 			end
 			militarytm.raidLook = -math.huge
 			assert.equal(0, militarytm:RaidTargets()) -- left a moment ago: not a target
 			world.frame = 1000 + 900
 			militarytm.raidLook = -math.huge
 			assert.equal(1, militarytm:RaidTargets())
-			assert.is_nil(next(militarytm.RAID_LEFT))
+			assert.is_nil(next(militarytm.FAILED.raid))
 		end)
 
 		it(
@@ -1630,11 +1630,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				turn()
 				-- to the closest safe place: the first point of its road out of the fight
 				assert.same({ 1, "retreating", "road" }, { militarytm.ENDED.left, SQUAD.state, SQUAD.backKind })
-				assert.equal(1, militarytm.RAID_LEFT[800] and 1 or 0)
+				assert.equal(1, militarytm.FAILED.raid[800] and 1 or 0)
 				assert.equal(
 					1,
 					#lines(
-						" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 .* arrived=yes .* def=armpw stayed=1 how=left$"
+						" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 .* arrived=yes .* def=armpw stayed=1 how=left id=800 outcome=retreat$"
 					)
 				)
 			end
@@ -2125,16 +2125,16 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.enemies[1], world.enemyUnits[900] = ENEMY, ENEMY
 			world.frame = 1000
 			for id = 5000, 5999 do -- given up, and gone from sight since
-				militarytm.AGGRESS_LEFT[id] = 1000
+				militarytm:Fail("aggress", id, 1000, 1800)
 			end
-			militarytm.AGGRESS_LEFT[900] = 1000
+			militarytm:Fail("aggress", 900, 1000, 1800)
 			turn()
 			assert.is_false(scout.aggress) -- given up a moment ago
 			world.frame = 1000 + 1800
 			militarytm.scoutPreyLook = -math.huge
 			turn(0)
 			assert.equal(900, scout.aggress)
-			assert.is_nil(next(militarytm.AGGRESS_LEFT))
+			assert.is_nil(next(militarytm.FAILED.aggress))
 		end)
 
 		it("does not attack what an armed blob near it defends", function()
@@ -2442,7 +2442,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:Update()
 
 			local pattern = "^%[SGO bb%] 1000 1 mission mission=hold mtype=bot squad=1 units=3 force=%d+ road=2000"
-				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over$"
+				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over outcome=success$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
 				.. " scouts=0 trips=hold:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 chases=0 supports=0 repairing=0 joined=0 garrisoned=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 orders=%d+"
@@ -2453,6 +2453,48 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
 		end)
+
+		it(
+			"the outcome of a trip (SGO 3, task 4): from how it ended; refused after an order refused; counted",
+			function()
+				world.ai.statictm.leastGround = 150
+				army(3)
+				militarytm:Update()
+				local SQUAD, squadstm = militarytm.SQUADS[1], militarytm.squadstm ---@type table, table
+				local OUT = {}
+				for _, how in ipairs({
+					"over",
+					"retreat",
+					"left",
+					"gather",
+					"dead",
+					"timeout",
+					"urgent",
+					"repair",
+					"joined",
+				}) do
+					OUT[#OUT + 1] = squadstm:Outcome(SQUAD, how)
+				end
+				assert.same({
+					"success",
+					"retreat",
+					"retreat",
+					"retreat",
+					"destroyed",
+					"expired",
+					"interrupted",
+					"interrupted",
+					"interrupted",
+				}, OUT)
+				SQUAD.refusedFrame = SQUAD.LOG.TRIP.frame
+				assert.same(
+					{ "refused", "retreat" },
+					{ squadstm:Outcome(SQUAD, "timeout"), squadstm:Outcome(SQUAD, "retreat") }
+				)
+				militarytm:endTrip(SQUAD, "timeout", 1000)
+				assert.same({ refused = 1 }, militarytm.OUTCOMES)
+			end
+		)
 	end)
 
 	describe("the air", function()
@@ -2756,5 +2798,40 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1000 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(0, 400))
 			assert.equal(1000 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(40, math.huge))
 		end)
+
+		it(
+			"the trace of the failures (SGO 3, task 4): it holds till its frame, not with twice the force or else known",
+			function()
+				militarytm:Fail("bomb", 900, 1000, 300, 400, 50, 120)
+				assert.same({ true, true, false, false, true, false }, {
+					militarytm:Failed("bomb", 900, 1000),
+					militarytm:Failed("bomb", 900, 1299, 799, 50),
+					militarytm:Failed("bomb", 900, 1299, 800, 50), -- twice the force
+					militarytm:Failed("bomb", 900, 1299, 400, 51), -- what is known of the target changed
+					militarytm:Failed("bomb", 900, 1299, 400, nil),
+					militarytm:Failed("bomb", 901, 1000),
+				})
+				assert.same(
+					{ 120, 0 },
+					{ militarytm:FailedCost("bomb", 900, 1299), militarytm:FailedCost("bomb", 900, 1300) }
+				)
+				militarytm:Fail("bomb", 900, 1100, 300, 200, 50, 30) -- while it holds: the last frame, the most force, lost added
+				local RECORD = militarytm.FAILED.bomb[900]
+				assert.same({ 1400, 400, 150 }, { RECORD.till, RECORD.force, RECORD.lost })
+				assert.is_false(militarytm:Failed("bomb", 900, 1400))
+				assert.is_nil(militarytm.FAILED.bomb[900]) -- past its frame: removed
+				militarytm:Fail("hunt", 900, 1000, 450, 0, nil, 0, 7) -- of the squad 7 only
+				assert.same({ true, false, true }, {
+					militarytm:Failed("hunt", 900, 1000, nil, nil, 7),
+					militarytm:Failed("hunt", 900, 1000, nil, nil, 8),
+					militarytm:Failed("hunt", 900, 1000),
+				})
+				militarytm:Fail("raid", 900, 1000, 900)
+				militarytm:forgetFailed("raid", 1899)
+				assert.is_table(militarytm.FAILED.raid[900])
+				militarytm:forgetFailed("raid", 1900)
+				assert.is_nil(militarytm.FAILED.raid[900])
+			end
+		)
 	end)
 end)

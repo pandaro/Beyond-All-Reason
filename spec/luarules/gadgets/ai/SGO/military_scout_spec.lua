@@ -368,7 +368,7 @@ describe("SGO military_scout", function()
 				assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame), key)
 				ENEMY[key] = before
 			end
-			militarytm.AGGRESS_LEFT[900] = world.frame - AGGRESS_LEFT + 1
+			militarytm:Fail("aggress", 900, world.frame - AGGRESS_LEFT + 1, AGGRESS_LEFT)
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame + 1))
 		end)
@@ -409,8 +409,8 @@ describe("SGO military_scout", function()
 			ENEMY.set = "radar"
 			militarytm:turnAggress(scout, frame + 1)
 			assert.same(
-				{ false, 1, frame + 1 },
-				{ scout.aggress, militarytm.AGGRESS_ENDS.gone, militarytm.AGGRESS_LEFT[901] }
+				{ false, 1, frame + 1 + AGGRESS_LEFT },
+				{ scout.aggress, militarytm.AGGRESS_ENDS.gone, militarytm.FAILED.aggress[901].till }
 			)
 			ENEMY.set = "los"
 			militarytm:aggress(scout, 901, frame)
@@ -424,9 +424,9 @@ describe("SGO military_scout", function()
 			assert.equal(1, militarytm.AGGRESS_ENDS.weak)
 			militarytm:aggress(scout, 901, frame)
 			world.units[901] = nil
-			militarytm.AGGRESS_LEFT = {}
+			militarytm.FAILED.aggress = {}
 			militarytm:turnAggress(scout, frame + 1)
-			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, militarytm.AGGRESS_LEFT[901] })
+			assert.same({ 1, nil }, { militarytm.AGGRESS_ENDS.killed, militarytm.FAILED.aggress[901] })
 			assert.equal(
 				1,
 				#M.lines(" scout scout=%d+ def=armflea kind=aggress prey=armck frames=1 how=killed push=0.00$")
