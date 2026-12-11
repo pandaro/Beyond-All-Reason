@@ -9,22 +9,22 @@ SGO.MScheduler = {}
 --the calendar of the modules: the module, the method that runs, the period in frames (from 15 up). A module can have
 --more entries; a module out of the table runs every frame
 SGO.SCHEDULE = {
-	{ "EnemyAM", "Update", 57 },
-	{ "AlliesAM", "Update", 57 },
-	{ "ThreatAM", "Update", 57 },
-	{ "BlobsAM", "Update", 57 },
-	{ "EcoAM", "Update", 57 },
-	{ "ControlAM", "Update", 57 },
-	{ "StaticAM", "Update", 57 },
-	{ "DamageAM", "Update", 57 },
-	{ "ScoutedAM", "Update", 57 },
-	{ "EconomyTM", "Update", 57 },
-	{ "PlacementTM", "Update", 57 },
-	{ "TacticTM", "Update", 57 },
-	{ "BuildersTM", "Update", 57 },
-	{ "LabsTM", "Update", 57 },
-	{ "MilitaryTM", "Plan", 57 },
-	{ "MilitaryTM", "React", 57 },
+	{ "EnemyAM", "Update", 15 },
+	{ "AlliesAM", "Update", 30 },
+	{ "ThreatAM", "Update", 30 },
+	{ "BlobsAM", "Update", 15 },
+	{ "EcoAM", "Update", 150 },
+	{ "ControlAM", "Update", 60 },
+	{ "StaticAM", "Update", 60 },
+	{ "DamageAM", "Update", 30 },
+	{ "ScoutedAM", "Update", 30 },
+	{ "EconomyTM", "Update", 30 },
+	{ "PlacementTM", "Update", 60 },
+	{ "TacticTM", "Update", 60 },
+	{ "BuildersTM", "Update", 30 },
+	{ "LabsTM", "Update", 30 },
+	{ "MilitaryTM", "Plan", 60 },
+	{ "MilitaryTM", "React", 15 },
 }
 
 SGO.BScheduler = {}

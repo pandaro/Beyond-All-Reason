@@ -523,27 +523,27 @@ describe("SGO under shard_null", function()
 			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
 			assert.equal(module, ai[string.lower(name)])
 		end
-		local scheduled = {
-			"EnemyAM",
-			"AlliesAM",
-			"ThreatAM",
-			"BlobsAM",
-			"EcoAM",
-			"ControlAM",
-			"StaticAM",
-			"DamageAM",
-			"ScoutedAM",
-			"EconomyTM",
-			"PlacementTM",
-			"TacticTM",
-			"BuildersTM",
-			"LabsTM",
-			"MilitaryTM",
-			"MilitaryTM",
+		local scheduled = { -- module:method period, the army in two paces
+			"EnemyAM:Update 15",
+			"AlliesAM:Update 30",
+			"ThreatAM:Update 30",
+			"BlobsAM:Update 15",
+			"EcoAM:Update 150",
+			"ControlAM:Update 60",
+			"StaticAM:Update 60",
+			"DamageAM:Update 30",
+			"ScoutedAM:Update 30",
+			"EconomyTM:Update 30",
+			"PlacementTM:Update 60",
+			"TacticTM:Update 60",
+			"BuildersTM:Update 30",
+			"LabsTM:Update 30",
+			"MilitaryTM:Plan 60",
+			"MilitaryTM:React 15",
 		}
 		local calendar = {}
 		for n, ENTRY in ipairs(ai.SCHEDULE) do
-			calendar[n] = ENTRY[1]
+			calendar[n] = string.format("%s:%s %d", ENTRY[1], ENTRY[2], ENTRY[3])
 		end
 		assert.same(scheduled, calendar)
 		assert.same({}, ai.MScheduler)
