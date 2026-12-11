@@ -1216,4 +1216,39 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_not_nil(orderOf(20))
 		end)
 	end)
+
+	describe("the places of the jobs, one builder after the other", function()
+		local GOT ---@type table[]
+
+		-- a new builder at the cell X, Z tries the job: what it took, and its last order
+		local function job(unitID, X, Z, try, ...)
+			SgoTeam.place(world, unitID, "armck", cell(X, Z))
+			local other = SgoTeam.behaviour(world, unitID)
+			local took = builderstm[try](builderstm, other, ...)
+			GOT[#GOT + 1] = { try, took, other.key or "none", orderOf(unitID) }
+		end
+
+		it("are these, of every kind of try", function()
+			energyFine()
+			GOT = {}
+			job(30, 3, 3, "tryMex")
+			job(31, 1, 1, "tryMex", 300, 300, 400)
+			job(32, 3, 1, "tryMex")
+			job(33, 3, 3, "tryMex")
+			job(34, 3, 3, "tryTower")
+			job(35, 2, 3, "tryNear", "llt", "mix", ids.armllt)
+			job(36, 2, 3, "tryBuildpower", {})
+			job(37, 1, 2, "tryBuildpower", {})
+			assert.are.same({
+				{ "tryMex", true, -3, -ids.armmex, 1000, 700 },
+				{ "tryMex", true, -1, -ids.armmex, 300, 300 },
+				{ "tryMex", true, -2, -ids.armmex, 500, 300 },
+				{ "tryMex", false, "none" },
+				{ "tryTower", true, 1359, -ids.armllt, 376, 376 },
+				{ "tryNear", true, 1360, -ids.armllt, 392, 376 },
+				{ "tryBuildpower", true, 1539, -ids.armnanotc, 392, 552 },
+				{ "tryBuildpower", true, 1538, -ids.armnanotc, 344, 552 },
+			}, GOT)
+		end)
+	end)
 end)
