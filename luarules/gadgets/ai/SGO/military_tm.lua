@@ -743,6 +743,11 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	SQUAD.avoidFrame, SQUAD.avoiding, SQUAD.waiting = frame, false, false
 	self:centre(SQUAD)
 	MilitaryMove.Go(self, SQUAD, x, z)
+	if SQUAD.gone then --its Go merged it into another squad (a patrol of the air): only what it left out stays to place
+		self:placeRest(UNFIT, wasForming)
+		self:placeRest(REST, wasForming)
+		return true
+	end
 	self:startTrip(SQUAD, frame)
 	if MISSION.Started then
 		MISSION.Started(self, SQUAD, frame)
@@ -1033,10 +1038,6 @@ function MilitaryTM:Order(SQUAD, cmdID, x, z, length)
 	local PARAMS = self.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(SQUAD.IDS, cmdID, PARAMS, 0, "1-2", SQUAD.timeout)
-end
-
-function MilitaryTM:threatAt(SQUAD, x, z) --what the squad risks at x, z
-	return self.ai.threatam:ThreatFor(SQUAD.UNIT, self.ai.gridgm:RawPosToIndex(x, z))
 end
 
 --the layer of threat for the squad at x, z; out of the grid (its edge too: RawPosToIndex) as on land

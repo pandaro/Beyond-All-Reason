@@ -2646,6 +2646,23 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_not_true(squadOf(list[4]).MISSION and squadOf(list[4]).MISSION.name == "bomb") -- no target
 		end)
 
+		it("merges a patrol into the one at its point: nothing is left open on the squad gone", function()
+			local GONE ---@type table?
+			local merge = militarytm.merge
+			militarytm.merge = function(tm, FROM, INTO, how)
+				GONE = FROM
+				return merge(tm, FROM, INTO, how)
+			end
+			local first = unit("armfig")
+			local SQUAD = squadOf(first)
+			local second = unit("armfig")
+			assert.is_true(GONE ~= nil and GONE ~= SQUAD and GONE.gone)
+			assert.same({ SQUAD, 2 }, { squadOf(second), membersOf(SQUAD) })
+			assert.is_false(GONE.TRIP.on) -- no trip started after the merge: it would never end
+			assert.is_false(GONE.AIR.on)
+			assert.is_falsy(GONE.joining)
+		end)
+
 		it("gives the patrol orders no timeout, or a game frame: the outbox drops any other", function()
 			local list = { unit("armfig"), unit("armfig") }
 			assert.equal("airpatrol", squadOf(list[1]).MISSION and squadOf(list[1]).MISSION.name)
