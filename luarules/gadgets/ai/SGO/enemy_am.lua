@@ -253,6 +253,38 @@ function EnemyAM:RememberedMetal()
 	return self.rememberedMetal
 end
 
+--the metal of the mobile enemies of the list with a place, by layer, as parts of the whole in PARTS (layer -> part): a
+--unit seen only on the radar at UnknownMetal; all on G without any
+function EnemyAM:LayerParts(PARTS)
+	local guess, total = self:UnknownMetal(), 0
+	for _, layer in ipairs(LAYERS) do
+		PARTS[layer] = 0
+	end
+	for _, ENEMY in ipairs(self.LIST) do
+		local layer = ENEMY.layer
+		if ENEMY.INDEX and PARTS[layer] and not ENEMY.unknownPlace then
+			local metal = ENEMY.UNIT and ENEMY.UNIT.metalCost or guess
+			PARTS[layer] = PARTS[layer] + metal
+			total = total + metal
+		end
+	end
+	for _, layer in ipairs(LAYERS) do
+		PARTS[layer] = total > 0 and PARTS[layer] / total or layer == "G" and 1 or 0
+	end
+end
+
+function EnemyAM:TowerRange() --the range on the ground of the towers seen, the average by their metal; 0 without one
+	local metal, sum = 0, 0 ---@type number, number
+	for _, BUILDING in pairs(self.STATICS) do
+		local UNIT = BUILDING.UNIT
+		if UNIT.category == "turret" and UNIT.RANGE.G > 0 then
+			metal = metal + UNIT.metalCost
+			sum = sum + UNIT.metalCost * UNIT.RANGE.G
+		end
+	end
+	return metal > 0 and sum / metal or 0
+end
+
 -- what the military of the teams reads of the enemies (SGO 3, task 3.4): read here, once for the alliance
 
 function EnemyAM:military()

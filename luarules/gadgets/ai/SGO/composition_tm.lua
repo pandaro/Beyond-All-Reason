@@ -276,12 +276,13 @@ end
 --enemies if nothing is seen
 function CompositionTM:look(labX, labZ, air)
 	self.labX, self.labZ = labX, labZ
-	self:weigh()
+	local enemyam = self.ai.enemyam
+	enemyam:LayerParts(self.WEIGHTS)
 	if air then
 		local WEIGHTS = self.WEIGHTS
 		WEIGHTS.G, WEIGHTS.A, WEIGHTS.S = 0, 1, 0
 	end
-	self:towers()
+	self.towerRange = enemyam:TowerRange()
 	self.targetCount = 0
 	for _, kind in ipairs({ "G", "S", "STATIC" }) do
 		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
@@ -289,7 +290,7 @@ function CompositionTM:look(labX, labZ, air)
 		end
 	end
 	if self.targetCount == 0 then
-		for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
+		for teamId in pairs(enemyam.ENEMY_TEAMS) do
 			local x, _, z = spGetTeamStartPosition(teamId)
 			if x and x >= 0 then
 				self:addTarget(x, z)
@@ -337,38 +338,6 @@ end
 function CompositionTM:addTarget(x, z)
 	local n = self.targetCount + 1
 	self.TARGETS[2 * n - 1], self.TARGETS[2 * n], self.targetCount = x, z, n
-end
-
-function CompositionTM:weigh() --the metal of the mobile enemies by layer, as parts of the whole; all on G without any
-	local enemyam, WEIGHTS = self.ai.enemyam, self.WEIGHTS
-	local guess = enemyam:UnknownMetal()
-	local total = 0
-	for _, layer in ipairs(LAYERS) do
-		WEIGHTS[layer] = 0
-	end
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		local layer = ENEMY.layer
-		if ENEMY.INDEX and WEIGHTS[layer] and not ENEMY.unknownPlace then
-			local metal = ENEMY.UNIT and ENEMY.UNIT.metalCost or guess
-			WEIGHTS[layer] = WEIGHTS[layer] + metal
-			total = total + metal
-		end
-	end
-	for _, layer in ipairs(LAYERS) do
-		WEIGHTS[layer] = total > 0 and WEIGHTS[layer] / total or layer == "G" and 1 or 0
-	end
-end
-
-function CompositionTM:towers() --the range on the ground of the towers seen, the average by their metal
-	local metal, sum = 0, 0 ---@type number, number
-	for _, BUILDING in pairs(self.ai.enemyam.STATICS) do
-		local UNIT = BUILDING.UNIT
-		if UNIT.category == "turret" and UNIT.RANGE.G > 0 then
-			metal = metal + UNIT.metalCost
-			sum = sum + UNIT.metalCost * UNIT.RANGE.G
-		end
-	end
-	self.towerRange = metal > 0 and sum / metal or 0
 end
 
 function CompositionTM:reachOf(mtype) --the part of the targets that the mtype reaches from the lab, once a choice

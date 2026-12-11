@@ -752,6 +752,12 @@ local function newAI(world)
 		UnknownMetal = function()
 			return 50
 		end,
+		LayerParts = function(self, PARTS)
+			return world.env.EnemyAM.LayerParts(self, PARTS)
+		end,
+		TowerRange = function(self)
+			return world.env.EnemyAM.TowerRange(self)
+		end,
 		AirSeen = function()
 			return nil
 		end,
@@ -1015,6 +1021,7 @@ function SgoTeam.new(spots)
 	env.VFS.Include(ROOT .. "SGO/grid_gm.lua")
 	env.VFS.Include(ROOT .. "SGO/path_gm.lua") -- its road lengths, on the paths of the fake PathGM
 	env.VFS.Include(ROOT .. "SGO/allies_am.lua") -- its readers of the cover, on the fake register
+	env.VFS.Include(ROOT .. "SGO/enemy_am.lua") -- its readers of the enemies seen, on the fake lists
 	world.grid = env.GridGM()
 	world.grid.map = {
 		MapDimensions = function()
