@@ -279,6 +279,43 @@ local function newDefs()
 	return DEFS, ids
 end
 
+-- the keys of the register of AlliesAM that the unit has: its category, BUILDING, ARMED, RADAR, UNFINISHED
+local function hasKey(UNIT, unit, key)
+	if key == "UNFINISHED" then
+		return unit.beingBuilt == true
+	elseif key == "BUILDING" or key == "ARMED" or key == "RADAR" then
+		return UNIT.isImmobile == true
+			and (
+				key == "BUILDING"
+				or key == "ARMED" and (UNIT.maxRange or 0) > 0
+				or key == "RADAR" and (UNIT.radarDistance or 0) > 0
+			)
+	end
+	return UNIT.category == key
+end
+
+-- the cards of the units of world.units of the team with the key, by ID; a card is kept for its unit (world.cards)
+local function registerList(world, teamId, key)
+	local IDS, LIST = {}, {}
+	for unitID, unit in pairs(world.units) do
+		local UNIT = world.DEFS[world.ids[unit.name]]
+		if unit.team == teamId and UNIT and hasKey(UNIT, unit, key) then
+			IDS[#IDS + 1] = unitID
+		end
+	end
+	table.sort(IDS)
+	world.cards = world.cards or {}
+	for _, unitID in ipairs(IDS) do
+		local unit = world.units[unitID]
+		local CARD = world.cards[unitID] or { id = unitID }
+		CARD.team, CARD.defId = unit.team, world.ids[unit.name]
+		CARD.UNIT, CARD.x, CARD.z, CARD.finished = world.DEFS[CARD.defId], unit.x, unit.z, not unit.beingBuilt
+		world.cards[unitID] = CARD
+		LIST[#LIST + 1] = CARD
+	end
+	return LIST
+end
+
 -- BuildGM on flat land: every centre of the grid of 16 elmos where the footprint is in the map fits, but the ones in
 -- world.badSites ("x z"), and none for a unit def ID in world.siteless
 local function newBuildGM(world)
@@ -610,6 +647,10 @@ local function newAI(world)
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
 	ai.alliesam = {
 		TURRET_LIST = world.turrets,
+		-- the register: a card (id, team, defId, UNIT, x, z, finished) for every unit of world.units, by team and key
+		List = function(_, teamId, key)
+			return registerList(world, teamId, key)
+		end,
 		AirAlly = function()
 			return world.airAlly == true
 		end,

@@ -547,7 +547,6 @@ function TacticTM:Init()
 	self.spentAll, self.spentArmy, self.spentEnergy = 0, 0, 0 ---@type number, number, number
 	self.spentDefence = 0 ---@type number
 	self.cursor, self.oldCells, self.unscouted = 0, 0, 0 ---@type integer, integer, number
-	self.RADARS = {} ---@type table<integer, number?> unit ID of a radar of ours, built or under way -> its reach
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
 	self.BUILDERS = { who = "builders" } --who the line of the builders is about
@@ -1310,19 +1309,31 @@ function INPUTS.unscouted(self) --the part of the cells not seen for OLD frames,
 	return self.unscouted
 end
 
---a radar of ours, built or under way, reaches x, z
-local function inRadar(self, x, z)
-	for unitID, reach in pairs(self.RADARS) do
-		local radarX, _, radarZ = spGetUnitPosition(unitID)
-		if radarX and (radarX - x) ^ 2 + (radarZ - z) ^ 2 <= reach * reach then
+--a radar of ours, built or under way (the buildings of the team with RADAR in the register of AlliesAM, with a reach
+--of RADAR_LEAST or more), reaches x, z
+function TacticTM:InRadar(x, z)
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "RADAR")) do
+		local reach = CARD.UNIT.radarDistance
+		if reach >= RADAR_LEAST and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
 			return true
 		end
 	end
 	return false
 end
 
+--our radars, built or under way, that count for InRadar
+function TacticTM:Radars()
+	local count = 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "RADAR")) do
+		if CARD.UNIT.radarDistance >= RADAR_LEAST then
+			count = count + 1
+		end
+	end
+	return count
+end
+
 local function addGap(self, x, z)
-	if not inRadar(self, x, z) then
+	if not self:InRadar(x, z) then
 		local GAPS, n = self.GAPS, self.gapCount + 1
 		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
 	end
@@ -1468,15 +1479,11 @@ function TacticTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	end
 	self:zoneCreated(UNIT)
 	self:t2Created(unitID, unitDefId)
-	if (UNIT.radarDistance or 0) >= RADAR_LEAST then
-		self.RADARS[unitID] = UNIT.radarDistance
-	end
 end
 
 function TacticTM:UnitDead(unit)
 	local unitID = unit:ID()
 	self.OPENING.SLOT_OF[unitID] = nil
-	self.RADARS[unitID] = nil
 	self.OUT_OF_SHARE[unitID] = nil
 	self:zoneDead(unitID)
 	self:t2Dead(unitID)

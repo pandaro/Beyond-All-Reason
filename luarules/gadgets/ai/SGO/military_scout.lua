@@ -889,18 +889,11 @@ end
 function MilitaryTM:knowLine(frame)
 	self:ScoutWant()
 	local tactictm, gridgm = self.ai.tactictm, self.ai.gridgm ---@type table, table
-	local radars, covered = 0, 0
-	for _ in pairs(tactictm.RADARS or {}) do
-		radars = radars + 1
-	end
+	local covered = 0
 	for i = 1, gridgm.gridArea do
 		local POS = gridgm.CELLS[i].POS --[[@as table]]
-		for unitID, reach in pairs(tactictm.RADARS or {}) do
-			local x, _, z = spGetUnitPosition(unitID)
-			if x and self:distanceSquared(x, z, POS.x, POS.z) <= reach * reach then
-				covered = covered + 1
-				break
-			end
+		if tactictm:InRadar(POS.x, POS.z) then
+			covered = covered + 1
 		end
 	end
 	local text = string.format(
@@ -913,7 +906,7 @@ function MilitaryTM:knowLine(frame)
 		#self.SCOUTS,
 		self.scoutLoss,
 		#self.DANGERS,
-		radars,
+		tactictm:Radars(),
 		covered / gridgm.gridArea,
 		(tactictm.VALUES or {}).radarGaps or 0,
 		self:ScoutEndsText()

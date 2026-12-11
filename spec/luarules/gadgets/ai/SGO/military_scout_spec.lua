@@ -500,8 +500,8 @@ describe("SGO military_scout", function()
 
 		it("knowLine: what we know, the scouts, the radars and the part of the map they cover", function()
 			world.env.DebugGM.BLACKBOX = true
-			SgoTeam.place(world, 600, "armrad", 1, 128, 128)
-			world.ai.tactictm.RADARS = { [600] = 300 }
+			-- a radar of the register, of 2000 elmos, out of the map to the west: it reaches the first column (3 cells of 12)
+			SgoTeam.place(world, 600, "armrad", 1, -1700, 128)
 			militarytm:knowLine(world.frame)
 			assert.equal(
 				1,
@@ -509,6 +509,9 @@ describe("SGO military_scout", function()
 					" know area=.* scouts=1 loss=0.00 dangers=0 radars=1 radar_cover=0.250 radar_gaps=0 arrived:0,"
 				)
 			)
+			world.DEFS[world.ids.armrad].radarDistance = 600 -- too short to be a radar of the cover
+			militarytm:knowLine(world.frame)
+			assert.equal(1, #M.lines(" know .* radars=0 radar_cover=0.000 radar_gaps=0 "))
 		end)
 	end)
 end)
