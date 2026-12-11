@@ -461,6 +461,31 @@ describe("SGO TacticTM", function()
 			assert.are.equal(0.4, share(30 + 3 * MINUTE)) -- and all
 		end)
 
+		it("does not count a unit given to us finished: no metal was spent on it", function()
+			local ZONES_BUILT = {}
+			tactictm.zoneBuilt = function(_, unitID)
+				ZONES_BUILT[#ZONES_BUILT + 1] = unitID
+			end
+			finished("armpw", 10)
+			finished("armllt", 10)
+			local function spent()
+				return { tactictm.spentAll, tactictm.spentArmy, tactictm.spentDefence, tactictm.spentEnergy }
+			end
+			local before = spent()
+			assert.same({ 54 + 85, 54, 85 }, { before[1], before[2], before[3] })
+			assert.equal(1, #ZONES_BUILT) -- the tower
+			ZONES_BUILT[1] = nil
+			for id, name in pairs({ [3001] = "armack", [3002] = "armpw", [3003] = "armllt", [3004] = "armmex" }) do
+				SgoTeam.place(world, id, name, 1)
+				SgoTeam.given(world, id, SgoTeam.ENEMY_TEAM + 7)
+			end
+			assert.same(before, spent())
+			table.sort(ZONES_BUILT)
+			assert.same({ 3003, 3004 }, ZONES_BUILT) -- the buildings given still count in their zones
+			finished("armpw", 20) -- built by us: spent as before
+			assert.same({ before[1] + 54, before[2] + 54 }, { tactictm.spentAll, tactictm.spentArmy })
+		end)
+
 		it("over its target makes the labs want fewer units that fight", function()
 			for _ = 1, 5 do
 				finished("armck", 10)

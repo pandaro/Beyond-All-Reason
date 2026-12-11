@@ -1036,6 +1036,9 @@ function SgoTeam.engineUnit(world, unitID)
 		Name = function()
 			return world.units[unitID].name
 		end,
+		IsBeingBuilt = function()
+			return world.units[unitID].beingBuilt == true
+		end,
 	}
 end
 
@@ -1076,6 +1079,25 @@ function SgoTeam.finished(world, unitID)
 		-- only the modules with their own: the one of AIBase asks more of a unit than engineUnit has
 		if module and module.UnitBuilt and module.UnitBuilt ~= world.env.AIBase.UnitBuilt then
 			module:UnitBuilt(engineUnit, world.ids[unit.name], unit.team)
+		end
+	end
+end
+
+-- the unit, now of its team in world.units, was of oldTeam: UnitGiven to the modules that redefine it, else what
+-- AIBase:UnitGiven calls (UnitCreated, then UnitBuilt if it is finished)
+function SgoTeam.given(world, unitID, oldTeam)
+	local unit = world.units[unitID]
+	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	local AIBase = world.env.AIBase
+	for _, name in ipairs(TEAM_MODULES) do
+		local module = world.ai[name]
+		if module and module.UnitGiven ~= AIBase.UnitGiven then
+			module:UnitGiven(engineUnit, world.ids[unit.name], unit.team, oldTeam)
+		elseif module then
+			module:UnitCreated(engineUnit, world.ids[unit.name], unit.team)
+			if not unit.beingBuilt and module.UnitBuilt ~= AIBase.UnitBuilt then
+				module:UnitBuilt(engineUnit, world.ids[unit.name], unit.team)
+			end
 		end
 	end
 end

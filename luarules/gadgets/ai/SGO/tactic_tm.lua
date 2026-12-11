@@ -1457,21 +1457,41 @@ function TacticTM:UnitDead(unit)
 	self:orderDead(unitID)
 end
 
---the metal and the energy of a unit of ours finished, in the window of the shares; the tower and the radar of the base
---of the opening are eco, not defence
+--a unit of ours finished: it is there, and what it cost is spent
 function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	if teamId ~= self.teamId then
 		return
 	end
+	self:unitArrived(unit:ID(), unitDefId)
+	self:countSpent(unit:ID(), unitDefId)
+end
+
+--a unit that changed team is new to us, as the framework tells it (AIBase:UnitGiven); finished, it is there, but no
+--metal was spent on it: it is not in the shares
+function TacticTM:UnitGiven(unit, unitDefId, teamId)
+	self:UnitCreated(unit, unitDefId, teamId)
+	if teamId == self.teamId and not unit:IsBeingBuilt() then
+		self:unitArrived(unit:ID(), unitDefId)
+	end
+end
+
+--a unit of ours finished, built or given: its zone, the level 2, the black box, the order that asked for it
+function TacticTM:unitArrived(unitID, unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile then
-		self:zoneBuilt(unit:ID(), UNIT)
+		self:zoneBuilt(unitID, UNIT)
 		self:t2Built(unitDefId)
 		if DebugGM.BLACKBOX and StaticTM.IsTower(UNIT) then
-			self:bbTower(unit:ID(), UNIT)
+			self:bbTower(unitID, UNIT)
 		end
 	end
-	self:orderBuilt(unit:ID())
+	self:orderBuilt(unitID)
+end
+
+--the metal and the energy of a unit of ours built, in the window of the shares; the tower and the radar of the base
+--of the opening are eco, not defence
+function TacticTM:countSpent(unitID, unitDefId)
+	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	local metal = UNIT and UNIT.metalCost or 0
 	if metal <= 0 then
 		return
@@ -1480,7 +1500,7 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
 	local energy = UNIT and UNIT.energyCost or 0
-	local defence = UNIT ~= nil and StaticTM.IsTower(UNIT) and not self.OUT_OF_SHARE[unit:ID()]
+	local defence = UNIT ~= nil and StaticTM.IsTower(UNIT) and not self.OUT_OF_SHARE[unitID]
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
 	self.SPENT_ENERGY[n], self.SPENT_DEFENCE[n] = energy, defence
 	self.spentLast = n
