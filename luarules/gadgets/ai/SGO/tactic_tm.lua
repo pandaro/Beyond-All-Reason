@@ -1487,22 +1487,17 @@ function TacticTM:UnitDead(unit)
 	self:orderDead(unitID)
 end
 
---a unit of ours finished: it is there, and what it cost is spent
+--a unit of ours finished, built or given (AIBase:UnitGiven tells a unit given as created, and built if it is
+--finished): it is there; what it cost is spent only if the team built it, as its card says (not given)
 function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	if teamId ~= self.teamId then
 		return
 	end
-	self:unitArrived(unit:ID(), unitDefId)
-	self:countSpent(unit:ID(), unitDefId)
-end
-
---a unit that changed team is new to us, as the framework tells it (AIBase:UnitGiven); finished, it is there, but no
---metal was spent on it: it is not in the shares
-function TacticTM:UnitGiven(unit, unitDefId, teamId)
-	self:UnitCreated(unit, unitDefId, teamId)
-	local CARD = self.ai.alliesam:Unit(unit:ID()) ---@type table?
-	if CARD and CARD.team == self.teamId and CARD.finished then
-		self:unitArrived(unit:ID(), unitDefId)
+	local unitID = unit:ID()
+	self:unitArrived(unitID, unitDefId)
+	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
+	if not (CARD and CARD.given) then
+		self:countSpent(unitID, unitDefId)
 	end
 end
 

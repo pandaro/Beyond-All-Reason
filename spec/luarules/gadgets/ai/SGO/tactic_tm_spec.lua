@@ -486,6 +486,22 @@ describe("SGO TacticTM", function()
 			assert.same({ before[1] + 54, before[2] + 54 }, { tactictm.spentAll, tactictm.spentArmy })
 		end)
 
+		-- before the card said given: { 110 + 54 + 85, 54, 85 } and 54 / 249, the tower given under way counted when
+		-- it was finished
+		it("on the same events: built, given finished, given under way then finished by us", function()
+			finished("armck", 10) -- 110, not army
+			finished("armpw", 20) -- 54, army
+			SgoTeam.place(world, 3002, "armpw", 1)
+			SgoTeam.given(world, 3002, SgoTeam.ENEMY_TEAM + 7)
+			SgoTeam.place(world, 3005, "armllt", 1).beingBuilt = true
+			SgoTeam.given(world, 3005, SgoTeam.ENEMY_TEAM + 7)
+			world.frame = 40
+			SgoTeam.finished(world, 3005)
+			local SPENT = { tactictm.spentAll, tactictm.spentArmy, tactictm.spentDefence }
+			assert.same({ 110 + 54, 54, 0 }, SPENT)
+			assert.are.equal(54 / (110 + 54), share(50))
+		end)
+
 		it("over its target makes the labs want fewer units that fight", function()
 			for _ = 1, 5 do
 				finished("armck", 10)

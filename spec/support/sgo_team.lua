@@ -1271,6 +1271,7 @@ end
 -- AIBase:UnitGiven calls (UnitCreated, then UnitBuilt if it is finished)
 function SgoTeam.given(world, unitID, oldTeam)
 	local unit = world.units[unitID]
+	unit.given = true -- as AlliesAM marks its card
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
 	local AIBase = world.env.AIBase
 	for _, name in ipairs(TEAM_MODULES) do
