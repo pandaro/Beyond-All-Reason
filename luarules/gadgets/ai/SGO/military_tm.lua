@@ -1,6 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("military_move")
+shard_include("order_queue")
 
 --what the units that fight do, simply and cheaply: no micro, no paths of its own, one order for a whole squad. The
 --units of a movement network (mtype) gather in a squad at the rally point of the lab (forming); the squad picks a
@@ -1023,7 +1024,8 @@ function MilitaryTM:CountOrder(SQUAD)
 end
 
 --to the whole squad, as one order, with its timeout for length elmos (from its middle in a straight line, if huge: no
---path) at the speed of the slowest unit
+--path) at the speed of the slowest unit. Whether the outbox took it: if not, the squad has no new order (no count, no
+--serial, no timeout) and a line says so
 function MilitaryTM:Order(SQUAD, cmdID, x, z, length)
 	if length >= math.huge then
 		length = mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z))
@@ -1031,12 +1033,26 @@ function MilitaryTM:Order(SQUAD, cmdID, x, z, length)
 	if SQUAD.dirty then
 		self:rebuild(SQUAD)
 	end
-	self:CountOrder(SQUAD)
-	SQUAD.serial = SQUAD.serial + 1
-	SQUAD.timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
+	local timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
 	local PARAMS = self.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
-	self.game:GiveOrder(SQUAD.IDS, cmdID, PARAMS, 0, "1-2", SQUAD.timeout)
+	if not self.game:GiveOrder(SQUAD.IDS, cmdID, PARAMS, 0, "1-2", timeout) then
+		OrderQueue.Refused(self.ai, "squad", SQUAD.id, cmdID, 1)
+		return false
+	end
+	self:CountOrder(SQUAD)
+	SQUAD.serial = SQUAD.serial + 1
+	SQUAD.timeout = timeout
+	return true
+end
+
+--the same queue of commands (OrderQueue) to every unit of the squad, with one timeout; whether a unit took it
+function MilitaryTM:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout)
+	local given, MEMBERS = false, SQUAD.MEMBERS
+	for k = 1, #MEMBERS do
+		given = OrderQueue.Give(MEMBERS[k], CMDS, PARAMS, OPTS, timeout) or given
+	end
+	return given
 end
 
 --the layer of threat for the squad at x, z; out of the grid (its edge too: RawPosToIndex) as on land

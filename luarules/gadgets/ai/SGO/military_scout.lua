@@ -334,8 +334,10 @@ function MilitaryTM:sweep(scout, x, z, frame)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	scout.sweep, scout.sweepX, scout.sweepZ, scout.sweepFrame = true, lastX, lastZ, frame
-	scout.timeout = self:Timeout(scout.UNIT.speed or 0, road)
-	self.game:GiveOrder(scout.id, CMDS, PARAMS, OPTS, "2-1", scout.timeout)
+	local timeout = self:Timeout(scout.UNIT.speed or 0, road)
+	if OrderQueue.Give(scout, CMDS, PARAMS, OPTS, timeout) then
+		scout.timeout = timeout
+	end
 end
 
 function MilitaryTM:turnSweep(scout, x, z, frame) --at the last point, or the timeout: the scout scouts again
@@ -519,7 +521,8 @@ function MilitaryTM:lineSafe(UNIT, x, z, toX, toZ, frame)
 	return true
 end
 
---MOVE along the turns of the dearer path (ScoutCosts), in its queue, with one timeout: the length of the road
+--MOVE along the turns of the dearer path (ScoutCosts), in its queue (OrderQueue), with one timeout: the length of the
+--road, the timeout of the scout once it took the order
 function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	local UNIT, ROUTE = scout.UNIT, scout.ROUTE
 	local COSTS = UNIT.mtype ~= "air" and self:ScoutCosts(frame) or nil
@@ -544,8 +547,10 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	for k = #CMDS, count + 1, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	scout.timeout = self:Timeout(UNIT.speed or 0, length)
-	self.game:GiveOrder(scout.id, CMDS, PARAMS, OPTS, "2-1", scout.timeout)
+	local timeout = self:Timeout(UNIT.speed or 0, length)
+	if OrderQueue.Give(scout, CMDS, PARAMS, OPTS, timeout) then
+		scout.timeout = timeout
+	end
 	return length
 end
 

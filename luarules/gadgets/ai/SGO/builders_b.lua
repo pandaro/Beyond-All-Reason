@@ -1,3 +1,5 @@
+shard_include("order_queue")
+
 --how a builder works: the orders of the job that BuildersTM gives it, and the building it is bound to. The events of the
 --buildings reach it through BuildersTM: a behaviour hears only the events of its own unit
 BuildersB = class(Behaviour)
@@ -114,7 +116,7 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		local MOVE = self.MOVE_PARAMS
 		MOVE[1], MOVE[2], MOVE[3] = freeX, spGetGroundHeight(freeX, freeZ or 0), freeZ
 		self.COMMANDS[2], self.PARAMS[2] = cmdID, params
-		self.game:GiveOrder(self.id, self.COMMANDS, self.PARAMS, self.OPTIONS, "2-1")
+		OrderQueue.Give(self, self.COMMANDS, self.PARAMS, self.OPTIONS, nil)
 		self.ai.builderstm:CountExit()
 	else
 		self.game:GiveOrder(self.id, cmdID, params, 0, "1-1")
@@ -142,6 +144,9 @@ end
 --an idle builder gets no job from here: with a job it waits for the events of its building, and the turns of BuildersTM
 --find the orders that failed. Idle means a problem, or the end of the game: written and counted
 function BuildersB:OwnerIdle()
+	if OrderQueue.GiveRest(self) then
+		return
+	end
 	local builderstm = self.ai.builderstm ---@type table
 	builderstm:IdleLine(self, builderstm:Idle(self))
 end

@@ -1,3 +1,5 @@
+shard_include("order_queue")
+
 --how a unit that fights works: it tells MilitaryTM when it is there (out of the lab, built) and when it dies, and takes
 --the orders of one unit. Where to go is for MilitaryTM
 MilitaryB = class(Behaviour)
@@ -79,7 +81,10 @@ function MilitaryB:OwnerBuilt()
 	self.ai.militarytm:Add(self)
 end
 
-function MilitaryB:OwnerIdle()
+function MilitaryB:OwnerIdle() --the rest of a long queue first (OrderQueue)
+	if OrderQueue.GiveRest(self) then
+		return
+	end
 	if self.ready and not self.isScout then
 		self.ai.militarytm:Idle(self)
 	end

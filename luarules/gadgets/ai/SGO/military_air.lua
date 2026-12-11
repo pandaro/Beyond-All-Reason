@@ -505,9 +505,7 @@ function MilitaryTM:airGo(SQUAD)
 	for k = #CMDS, 3, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	for _, behaviour in ipairs(SQUAD.MEMBERS) do
-		self.game:GiveOrder(behaviour.id, CMDS, PARAMS, OPTS, "2-1")
-	end
+	self:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, nil)
 end
 
 -- the intercept

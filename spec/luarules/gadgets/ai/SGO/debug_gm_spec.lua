@@ -214,7 +214,7 @@ describe("SGO DebugGM", function()
 			end
 			table.sort(ON)
 			table.sort(OFF)
-			assert.same({ "composition", "economy", "idle", "lab", "reclaim", "strategy", "t2", "tactic" }, ON)
+			assert.same({ "composition", "economy", "idle", "lab", "order", "reclaim", "strategy", "t2", "tactic" }, ON)
 			assert.same({
 				"buildersMeasure",
 				"buildersStats",

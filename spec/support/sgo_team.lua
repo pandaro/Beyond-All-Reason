@@ -807,7 +807,7 @@ end
 -- world.metalStorage, world.flows (resource -> the rest of GetTeamResources), world.history (the samples of
 -- GetTeamStatsHistory: frame, metalProduced...), the enemies seen (world.enemies, world.statics: see ai.enemyam),
 -- world.blobs (kind -> the blobs of BlobsAM) and world.points (of ControlAM); what the AI ordered
--- (world.orders: unit, commands, params, options) and echoed. The modules are made with load.
+-- (world.orders: unit, commands, params, options; none, and GiveOrder false, while world.refuseOrders) and echoed. The modules are made with load.
 ---@param spots table[]? the metal spots: x, y, z
 ---@return table world
 function SgoTeam.new(spots)
@@ -888,6 +888,9 @@ function SgoTeam.new(spots)
 			world.lines[#world.lines + 1] = { ... }
 		end,
 		GiveOrder = function(_, unitID, cmd, params, options, method, timeout)
+			if world.refuseOrders then -- the outbox refuses every order
+				return false
+			end
 			local order = { unit = unitID, method = method, timeout = timeout }
 			if method == "1-2" then --the same command to an array of units: an order for each
 				for _, id in ipairs(unitID) do

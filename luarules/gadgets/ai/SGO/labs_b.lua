@@ -1,5 +1,6 @@
 shard_include("places_gm")
 shard_include("debug_gm")
+shard_include("order_queue")
 
 --how a lab works: the rally point of the engine in front of its door, and the orders of a batch, all at once. What to
 --make and when is for LabsTM, which hears of the events of the lab, and of the units it makes, from here and from the
@@ -61,7 +62,8 @@ function LabsB:rally()
 	self.game:GiveOrder(self.id, CMD.MOVE, PARAMS, 0, "1-1")
 end
 
---size units of defID, as one order: the engine puts them one after the other in the queue of the lab
+--size units of defID, as one order (OrderQueue: beyond the records of a message, the rest when the lab is idle): the
+--engine puts them one after the other in the queue of the lab
 function LabsB:Order(defID, size)
 	local COMMANDS = self.COMMANDS
 	for n = size + 1, #COMMANDS do
@@ -70,7 +72,7 @@ function LabsB:Order(defID, size)
 	for n = 1, size do
 		COMMANDS[n] = -defID
 	end
-	self.game:GiveOrder(self.id, COMMANDS, nil, nil, "2-1")
+	OrderQueue.Give(self, COMMANDS, nil, nil, nil)
 end
 
 --the WAIT of the engine, a switch: the lab stops if it goes, goes on if it was stopped
@@ -95,6 +97,9 @@ end
 
 --idle: the queue of the lab is empty. Expected when LabsTM had nothing to ask; otherwise a problem, written and counted
 function LabsB:OwnerIdle()
+	if OrderQueue.GiveRest(self) then
+		return
+	end
 	local reason = self.ai.labstm:Idle(self)
 	if reason and DebugGM.LINES.idle then
 		Spring.Echo(

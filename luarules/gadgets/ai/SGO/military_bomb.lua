@@ -399,8 +399,9 @@ function MilitaryTM:AirRoad(UNIT, x, z, toX, toZ)
 	return n, risk
 end
 
---every bomber of the squad has the road of the air to the target in its queue: MOVE from turn to turn, ATTACK on the
---place of the target at the end. One timeout, for the road at the speed of the slowest
+--every bomber of the squad has the road of the air to the target in its queue (OrderQueue): MOVE from turn to turn,
+--ATTACK on the place of the target at the end. One timeout, for the road at the speed of the slowest; counted if a
+--bomber took it
 function MilitaryTM:bombRoad(SQUAD)
 	local GOAL, fromX, fromZ = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
 	SQUAD.phase = "bomb"
@@ -425,10 +426,10 @@ function MilitaryTM:bombRoad(SQUAD)
 	if SQUAD.dirty then
 		self:rebuild(SQUAD)
 	end
-	self:CountOrder(SQUAD)
-	SQUAD.serial = SQUAD.serial + 1
-	SQUAD.timeout = self:Timeout(mathMax(self:slowestSpeed(SQUAD), 1), length)
-	for _, behaviour in ipairs(SQUAD.MEMBERS) do
-		self.game:GiveOrder(behaviour.id, CMDS, PARAMS, OPTS, "2-1", SQUAD.timeout)
+	local timeout = self:Timeout(mathMax(self:slowestSpeed(SQUAD), 1), length)
+	if self:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout) then
+		self:CountOrder(SQUAD)
+		SQUAD.serial = SQUAD.serial + 1
+		SQUAD.timeout = timeout
 	end
 end

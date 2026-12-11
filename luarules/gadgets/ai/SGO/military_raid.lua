@@ -648,8 +648,8 @@ function MilitaryTM:raidRoad(SQUAD)
 end
 
 --every unit of the squad has the road from the middle of the squad to x, z, along the path that RaidCosts makes dearer,
---in its queue: MOVE from turn to turn, and at x, z the command last, or ATTACK on attackId if not 0. One timeout, for
---the road at the speed of the slowest unit
+--in its queue (OrderQueue): MOVE from turn to turn, and at x, z the command last, or ATTACK on attackId if not 0. One
+--timeout, for the road at the speed of the slowest unit; counted if a unit took it
 function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
 	local STEPS, fromX, fromZ = SQUAD.STEPS, SQUAD.centreX, SQUAD.centreZ
 	local count = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, fromX, fromZ, x, z, STEPS, self:RaidCosts(), true)
@@ -675,12 +675,11 @@ function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
 	for k = #CMDS, n + 1, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	self:CountOrder(SQUAD)
-	SQUAD.serial = SQUAD.serial + 1
-	SQUAD.timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
-	local MEMBERS = SQUAD.MEMBERS
-	for k = 1, #MEMBERS do
-		self.game:GiveOrder(MEMBERS[k].id, CMDS, PARAMS, OPTS, "2-1", SQUAD.timeout)
+	local timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
+	if self:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout) then
+		self:CountOrder(SQUAD)
+		SQUAD.serial = SQUAD.serial + 1
+		SQUAD.timeout = timeout
 	end
 end
 
