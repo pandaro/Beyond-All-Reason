@@ -203,6 +203,21 @@ function SquadsTM:newSquad(mtype, UNIT)
 				place = "",
 				base = 0,
 				known = 0,
+				--what was in the fight then, and at the lowest estimate (SGO 3, task 6): our turrets, the blobs of the
+				--enemy, those arriving, those seen, the units of the squad, the forces, when, how far the squad went
+				turrets = 0,
+				blobs = 0,
+				arriving = 0,
+				x = 0,
+				z = 0,
+				leastTurrets = 0,
+				leastBlobs = 0,
+				leastKnown = 0,
+				leastUnits = 0,
+				leastOurs = 0,
+				leastEnemy = 0,
+				leastFrame = 0,
+				moved = 0,
 			},
 			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of a garrison (military_interpose.lua)
 		},

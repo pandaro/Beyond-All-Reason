@@ -442,7 +442,7 @@ end
 --at once (a lone unit there dies before MIN_ENGAGE), elsewhere after MIN_ENGAGE it retreats (true)
 function MilitaryTM:turnEngaged(SQUAD, frame)
 	local estimate = self:EstimateEngaged(SQUAD, frame)
-	self:noteEngagement(SQUAD, estimate)
+	self:noteEngagement(SQUAD, estimate, frame)
 	if estimate >= EXIT or SQUAD.MISSION.leaves or self:banzai() then
 		return false
 	end
@@ -865,6 +865,9 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.units, RECORD.lost, RECORD.killed = #SQUAD.MEMBERS, 0, 0
 	RECORD.by, RECORD.place, RECORD.known = by or "", self:SquadPlace(SQUAD), FIGHT.known
 	RECORD.base = self:BaseDistance(SQUAD.centreX, SQUAD.centreZ)
+	RECORD.turrets, RECORD.blobs, RECORD.arriving = FIGHT.turrets, FIGHT.blobs, FIGHT.arriving
+	RECORD.x, RECORD.z = SQUAD.centreX, SQUAD.centreZ
+	self:noteLeast(SQUAD, RECORD, frame)
 	self.ENGAGED.started = self.ENGAGED.started + 1
 	if SQUAD.interpose then
 		SQUAD.LOG.INTERPOSE.engaged = true
@@ -894,16 +897,32 @@ function MilitaryTM:BaseDistance(x, z) --elmos from the base centre, -1 without 
 	return baseX and mathSqrt(self:distanceSquared(x, z, baseX, baseZ)) or -1
 end
 
-function MilitaryTM:noteEngagement(SQUAD, estimate) --the lowest estimate of it, and an attacker not seen in it
+--the lowest estimate of it (and the fight then, for the black box), and an attacker not seen in it
+function MilitaryTM:noteEngagement(SQUAD, estimate, frame)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
-	RECORD.least = math.min(RECORD.least, estimate)
+	if estimate < RECORD.least then
+		RECORD.least = estimate
+		self:noteLeast(SQUAD, RECORD, frame)
+	end
 	RECORD.unseen = RECORD.unseen or (self.FIGHT ~= nil and self.FIGHT.unseen)
+end
+
+--the fight just estimated (self.FIGHT) is the one of the lowest estimate of the engagement: what was in it, for the
+--black box (SGO 3, task 6: why the estimate at the start is optimistic)
+function MilitaryTM:noteLeast(SQUAD, RECORD, frame)
+	local FIGHT = self.FIGHT or self:newFight()
+	RECORD.leastTurrets, RECORD.leastBlobs, RECORD.leastKnown = FIGHT.turrets, FIGHT.blobs, FIGHT.known
+	RECORD.leastUnits, RECORD.leastFrame = #SQUAD.MEMBERS, frame
+	RECORD.leastOurs, RECORD.leastEnemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
+	RECORD.moved = mathSqrt(self:distanceSquared(RECORD.x, RECORD.z, SQUAD.centreX, SQUAD.centreZ))
 end
 
 --how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over: its target is gone; timeout,
 --urgent, repair). The black box has its line engage: the squad, its start and end, the forces then (damage a second
 --times health, in thousands), the estimate then and the lowest, the courage, the units then and now, the metal lost
---and killed near it meanwhile, how it ended, and whether an attacker not seen was measured in it (unseen)
+--and killed near it meanwhile, how it ended, and whether an attacker not seen was measured in it (unseen); then our
+--turrets, the enemy blobs and those arriving in the fight at the start, and at the lowest estimate (least*: turrets,
+--blobs, those seen, units of the squad, the forces, the frames since the start, the elmos the squad went)
 function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local ENGAGED = self.ENGAGED
 	ENGAGED[how] = (ENGAGED[how] or 0) + 1
@@ -913,7 +932,9 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
 	local text = string.format(
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
-			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d",
+			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d"
+			.. " turrets=%d blobs=%d arriving=%d lturrets=%d lblobs=%d lknown=%d lunits=%d lours=%d lenemy=%d"
+			.. " lframes=%d moved=%d",
 		SQUAD.id,
 		SQUAD.mtype,
 		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.LOG.TRIP.mission,
@@ -934,7 +955,18 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		RECORD.place,
 		math.floor(RECORD.base),
 		RECORD.known,
-		SQUAD.GOAL.hold and 1 or 0
+		SQUAD.GOAL.hold and 1 or 0,
+		RECORD.turrets,
+		RECORD.blobs,
+		RECORD.arriving,
+		RECORD.leastTurrets,
+		RECORD.leastBlobs,
+		RECORD.leastKnown,
+		RECORD.leastUnits,
+		math.floor(RECORD.leastOurs / 1000),
+		math.floor(RECORD.leastEnemy / 1000),
+		RECORD.leastFrame - RECORD.frame,
+		math.floor(RECORD.moved)
 	)
 	DebugGM.BB(frame, self.teamId, "engage", text)
 end
