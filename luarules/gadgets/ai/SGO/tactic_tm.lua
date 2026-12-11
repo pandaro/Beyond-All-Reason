@@ -1,5 +1,6 @@
 shard_include("openings")
 shard_include("toolbox")
+shard_include("utility")
 shard_include("debug_gm")
 
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
@@ -463,49 +464,6 @@ local SLOTS = { "builder1", "builder2", "builder3" } ---@type string[]
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetUnitPosition = Spring.GetUnitPosition
-local mathExp = math.exp
-
-local function clamp(x)
-	return x < 0 and 0 or x > 1 and 1 or x
-end
-
-local CURVES = {
-	linear = function(C, x)
-		return clamp((x - C.from) / (C.to - C.from))
-	end,
-	inverse = function(C, x)
-		return 1 - clamp((x - C.from) / (C.to - C.from))
-	end,
-	soft = function(C, x)
-		local t = clamp((x - C.from) / (C.to - C.from))
-		return t * t * (3 - 2 * t)
-	end,
-	logistic = function(C, x)
-		return 1 / (1 + mathExp(-C.slope * (x - C.mid)))
-	end,
-}
-
---the value from 0 to 1 of a consideration C for the datum x
-function TacticTM.Curve(C, x)
-	local floor = C.floor or 0
-	return floor + ((C.ceiling or 1) - floor) * CURVES[C.curve](C, x)
-end
-
---the road of the opening for a draw r from 0 to 1: each road has the part of the draws of its weight
-function TacticTM.Road(WEIGHTS, r)
-	local total = 0 ---@type number
-	for _, weight in ipairs(WEIGHTS) do
-		total = total + weight
-	end
-	local at = r * total
-	for road, weight in ipairs(WEIGHTS) do
-		if at < weight then
-			return road
-		end
-		at = at - weight
-	end
-	return #WEIGHTS
-end
 
 function TacticTM:Name()
 	return "TacticTM"
@@ -760,7 +718,7 @@ function TacticTM:Consider(C, CONTEXT)
 		if CONTEXT and GROUP_INPUTS[C.input] then
 			value = (self.INPUTS[C.input] --[[@as fun(self: table, CONTEXT: table): number]])(self, CONTEXT)
 		end
-		return TacticTM.Curve(C, value), value, C.input
+		return Utility.Curve(C, value), value, C.input
 	end
 	local product, best, bestValue, bestInput = 1, nil, 0, "-" ---@type number, number?, number, string
 	for _, SUB in ipairs(LIST) do
@@ -816,7 +774,8 @@ end
 ---@field frontZ number?
 
 function TacticTM:initOpening()
-	local road = Openings.FORCE_ROAD[self.teamId] or TacticTM.Road(Openings.ROAD_WEIGHTS, math.random())
+	local road = Openings.FORCE_ROAD[self.teamId]
+		or Utility.Draw(Openings.ROAD_WEIGHTS, #Openings.ROAD_WEIGHTS, math.random())
 	---@type SgoOpening
 	self.OPENING = {
 		road = road,

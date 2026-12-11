@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("utility")
 shard_include("debug_gm")
 
 --the expansion by the zones of ZonesGM, of the land only (the user, 7-8 December 2026): first the free metal spots of the
@@ -319,7 +320,7 @@ function TacticTM:scoreZone(ZONE, BUILDER, baseX, baseZ, mostTraffic)
 	VALUES[6] = threat > 0 and threat / math.max(self.ai.militarytm:Force(nil), 1) or 0
 	local score = 1 ---@type number
 	for n, C in ipairs(ZONE_CONSIDERATIONS) do
-		score = score * TacticTM.Curve(C, VALUES[n])
+		score = score * Utility.Curve(C, VALUES[n])
 	end
 	return score
 end

@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("utility")
 shard_include("faction_lists")
 
 --the kind of the labs of the team (the user, 7 December 2026): the first lab, and another T1 lab only when no lab of
@@ -156,7 +157,7 @@ function TacticTM:ChooseLab(side, EXCEPT, fallback)
 		REC.VALUES[1], REC.VALUES[2] = REC.vote, REC.reach
 		local score = REC.out and 0 or REC.weight
 		for k, C in ipairs(LAB_CONSIDERATIONS) do
-			REC.RESULTS[k] = TacticTM.Curve(C, REC.VALUES[k])
+			REC.RESULTS[k] = Utility.Curve(C, REC.VALUES[k])
 			score = score * REC.RESULTS[k]
 		end
 		REC.score = score

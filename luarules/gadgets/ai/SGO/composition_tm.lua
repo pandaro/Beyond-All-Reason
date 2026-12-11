@@ -7,6 +7,7 @@
 CompositionTM = class(Module)
 
 shard_include("toolbox")
+shard_include("utility")
 shard_include("debug_gm")
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
@@ -496,7 +497,7 @@ function CompositionTM:score(CANDIDATES, CONSIDER)
 				value = best > 0 and value / best or 0
 				RECORD.VALUES[k] = value
 			end
-			RECORD.RESULTS[k] = TacticTM.Curve(C, value)
+			RECORD.RESULTS[k] = Utility.Curve(C, value)
 			score = score * RECORD.RESULTS[k]
 		end
 		RECORD.score = score
@@ -521,7 +522,7 @@ function CompositionTM:sort() --the records of the choice, the highest score fir
 	end
 end
 
---one of the first top over 0, with a chance of its score to DRAW_POWER: CompositionTM.Draw of the scores and a draw
+--one of the first top over 0, with a chance of its score to DRAW_POWER (Utility.Draw)
 function CompositionTM:draw(top)
 	local count = 0
 	for n = 1, math.min(top, self.recordCount) do
@@ -534,30 +535,8 @@ function CompositionTM:draw(top)
 	if count == 0 then
 		return nil
 	end
-	local n = CompositionTM.Draw(self.RECORDS, count, math.random()) ---@type integer
+	local n = Utility.Draw(self.RECORDS, count, math.random(), "score", DRAW_POWER) ---@type integer
 	return self.RECORDS[n]
-end
-
---the place among the first count of RECORDS (scored, the highest first) for a draw r from 0 to 1: each has the part of
---the draws of its score to DRAW_POWER
----@param RECORDS table[]
----@param count integer
----@param r number
----@return integer
-function CompositionTM.Draw(RECORDS, count, r)
-	local total = 0 ---@type number
-	for n = 1, count do
-		total = total + (RECORDS[n] --[[@as table]]).score ^ DRAW_POWER
-	end
-	local at = r * total
-	for n = 1, count do
-		local weight = (RECORDS[n] --[[@as table]]).score ^ DRAW_POWER
-		if at < weight then
-			return n
-		end
-		at = at - weight
-	end
-	return count
 end
 
 function CompositionTM:reachesAny() --some candidate of the last choice reaches a target

@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("utility")
 shard_include("debug_gm")
 
 --where the static defences go: the points (fronts, chokes, groups of extractors, the base), the one that a tower is
@@ -531,7 +532,7 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 			VALUES[VULNERABILITY], VALUES[VULNERABILITY + 1] = vulnerability, breach
 			local score = 1.0 ---@type number
 			for n, CONSIDERATION in ipairs(POINT_CONSIDERATIONS) do
-				RESULTS[n] = TacticTM.Curve(CONSIDERATION, VALUES[n])
+				RESULTS[n] = Utility.Curve(CONSIDERATION, VALUES[n])
 				score = score * RESULTS[n]
 				if n == VULNERABILITY - 1 then
 					self.need = math.max(self.need, score)

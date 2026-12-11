@@ -49,34 +49,6 @@ describe("SGO TacticTM", function()
 		return list
 	end
 
-	describe("the curves", function()
-		local Curve = function(C, x)
-			return world.env.TacticTM.Curve(C, x)
-		end
-
-		it("are linear and inverse between from and to, and flat outside", function()
-			local C = { curve = "linear", from = 2, to = 6 }
-			assert.are.same({ 0, 0, 0.5, 1, 1 }, { Curve(C, -1), Curve(C, 2), Curve(C, 4), Curve(C, 6), Curve(C, 9) })
-			C.curve = "inverse"
-			assert.are.same({ 1, 0.5, 0 }, { Curve(C, 2), Curve(C, 4), Curve(C, 6) })
-		end)
-
-		it("are soft at both ends of a threshold, and logistic around their middle", function()
-			local SOFT = { curve = "soft", from = 0, to = 10 }
-			assert.are.same({ 0, 0.5, 1 }, { Curve(SOFT, 0), Curve(SOFT, 5), Curve(SOFT, 10) })
-			assert.is_true(Curve(SOFT, 1) < 0.1) -- 0.028: flatter than the line at the ends
-			local LOGISTIC = { curve = "logistic", mid = 600, slope = 0.012 }
-			assert.are.equal(0.5, Curve(LOGISTIC, 600))
-			assert.is_true(Curve(LOGISTIC, 300) < 0.03)
-			assert.is_true(Curve(LOGISTIC, 900) > 0.97)
-		end)
-
-		it("give at least their floor, which takes the veto away", function()
-			local C = { curve = "linear", from = 0, to = 1, floor = 0.4 }
-			assert.are.same({ 0.4, 0.7, 1 }, { Curve(C, 0), Curve(C, 0.5), Curve(C, 1) })
-		end)
-	end)
-
 	describe("the score", function()
 		it("is the product of the considerations by the weight of the profile", function()
 			-- three spots free, the energy full, the metal low: the considerations of mex at 1; no army on either side,
@@ -307,17 +279,6 @@ describe("SGO TacticTM", function()
 	end)
 
 	describe("the road of the opening", function()
-		it("is drawn with the weights of the roads, never one of weight 0", function()
-			local Road = world.env.TacticTM.Road
-			assert.are.equal(1, Road({ 1, 1, 1 }, 0))
-			assert.are.equal(2, Road({ 1, 1, 1 }, 0.34))
-			assert.are.equal(3, Road({ 1, 1, 1 }, 0.99))
-			assert.are.equal(1, Road({ 1, 0, 3 }, 0.2))
-			assert.are.equal(3, Road({ 1, 0, 3 }, 0.25))
-			assert.are.equal(2, Road({ 0, 1, 0 }, 0))
-			assert.are.equal(2, Road({ 0, 1, 0 }, 0.99))
-		end)
-
 		it("is the one of FORCE_ROAD for the team", function()
 			for road = 1, 3 do
 				world = SgoTeam.new(SPOTS)
@@ -657,7 +618,7 @@ describe("SGO TacticTM", function()
 					assert.are.equal("defenceQuota", QUOTA.input)
 					local wanted = {}
 					for _, share in ipairs({ 0.12, 0.2, 0.28 }) do
-						wanted[#wanted + 1] = world.env.TacticTM.Curve(QUOTA, share / 0.2)
+						wanted[#wanted + 1] = world.env.Utility.Curve(QUOTA, share / 0.2)
 					end
 					assert.are.same({ 1, 0.5, 0 }, { wanted[1], math.floor(wanted[2] * 1000 + 0.5) / 1000, wanted[3] })
 				end

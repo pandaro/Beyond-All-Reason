@@ -363,26 +363,6 @@ describe("SGO CompositionTM", function()
 	end)
 
 	describe("the draw", function()
-		local function records(...)
-			local LIST = {}
-			for n, score in ipairs({ ... }) do
-				LIST[n] = { score = score }
-			end
-			return LIST
-		end
-
-		it("gives each of the first a part of the draws of its score", function()
-			local Draw = world.env.CompositionTM.Draw
-			local RECORDS = records(0.8, 0.4, 0.2)
-			local COUNT = { 0, 0, 0 }
-			for k = 0, 999 do
-				local n = Draw(RECORDS, 3, (k + 0.5) / 1000)
-				COUNT[n] = COUNT[n] + 1
-			end
-			assert.same({ 571, 286, 143 }, COUNT) -- 0.8, 0.4 and 0.2 of 1.4
-			assert.are.equal(1, Draw(RECORDS, 1, 0.99))
-		end)
-
 		it("is among the first TOP with a score over 0", function()
 			world.env.math.random = function()
 				return 0.999999
