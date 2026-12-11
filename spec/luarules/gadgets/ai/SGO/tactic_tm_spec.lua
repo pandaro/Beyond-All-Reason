@@ -479,6 +479,42 @@ describe("SGO TacticTM", function()
 			assert.are.equal(0.4, share(30 + 3 * MINUTE)) -- and all
 		end)
 
+		-- the inputs of a team that spent, read one by one after the builder left the window, in an order
+		local function readAll(reverse)
+			world = SgoTeam.new(SPOTS)
+			SgoTeam.load(world)
+			SgoTeam.loadLabs(world)
+			tactictm = world.ai.tactictm
+			SgoTeam.place(world, 20, "armck", 1)
+			SgoTeam.behaviour(world, 20)
+			finished("armck", 10)
+			finished("armpw", 20)
+			finished("armllt", 30)
+			turnAt(40)
+			world.frame = 10 + 3 * MINUTE
+			local NAMES = {}
+			for name in pairs(world.env.TacticTM.INPUTS) do
+				NAMES[#NAMES + 1] = name
+			end
+			table.sort(NAMES, function(a, b)
+				return (a < b) ~= reverse
+			end)
+			local VALUES = {}
+			for _, name in ipairs(NAMES) do
+				VALUES[name] = tactictm:Input(name)
+			end
+			return VALUES
+		end
+
+		it("gives the same inputs read in any order: the window moves before any of them", function()
+			local FORWARD = readAll(false)
+			local BACKWARD = readAll(true)
+
+			assert.are.equal(54 / (54 + 85), FORWARD.armyShare)
+			assert.are.equal(85 / (54 + 85), FORWARD.defenceShare)
+			assert.are.same(FORWARD, BACKWARD)
+		end)
+
 		it("does not count a unit given to us finished: no metal was spent on it", function()
 			local ZONES_BUILT = {}
 			tactictm.zoneBuilt = function(_, unitID)

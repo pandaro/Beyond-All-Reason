@@ -122,7 +122,7 @@ end
 --the threat on the base over the force of our strongest group: 0 under BASE_SAFE, at most BASE_DANGER_MAX, that also
 --without a force
 function INPUTS.baseDanger(self)
-	local threat = self.VALUES.baseThreat
+	local threat = self:Input("baseThreat")
 	if threat < BASE_SAFE then
 		return 0
 	end
@@ -140,7 +140,7 @@ end
 
 function INPUTS.upgrades(self) --our extractors that the advanced extractor may go on, 0 without an advanced builder
 	local defId = self.ai.builderstm.DEFS.mex2
-	if not defId or self.VALUES.t2Builders == 0 then
+	if not defId or self:Input("t2Builders") == 0 then
 		return 0
 	end
 	return self.ai.buildingstm:UpgradeCount(defId)
@@ -190,15 +190,15 @@ function INPUTS.nucleusStep(self)
 end
 
 function INPUTS.nucleusFusion(self)
-	return self.VALUES.nucleusStep == STEP_FUSION and 1 or 0
+	return self:Input("nucleusStep") == STEP_FUSION and 1 or 0
 end
 
 function INPUTS.nucleusNanos(self)
-	return self.VALUES.nucleusStep == STEP_NANO and 1 or 0
+	return self:Input("nucleusStep") == STEP_NANO and 1 or 0
 end
 
 function INPUTS.nucleusConverters(self)
-	return self.VALUES.nucleusStep == STEP_CONVERTER and 1 or 0
+	return self:Input("nucleusStep") == STEP_CONVERTER and 1 or 0
 end
 
 --of an advanced nucleus: STEP_FUSION while its A cells have fewer than NUCLEUS_FUSIONS fusions, of either level, and

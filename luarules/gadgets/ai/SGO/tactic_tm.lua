@@ -400,8 +400,8 @@ TacticTM.PROFILES = PROFILES
 --(or of the lab that asks: labBuilders)
 ---@type table<string, boolean>
 local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of MilitaryTM (AddInput)
---the inputs in the order they are worked out: defendRatio and baseDanger read baseThreat, storagesLeft storages,
---energyAhead the window that armyShare moves, the quotas the shares
+--the inputs in the order they are worked out: an input that reads another one reads it with Input (defendRatio and
+--baseDanger read baseThreat, storagesLeft storages, the quotas the shares), so that they may be read in any order
 local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
@@ -648,6 +648,7 @@ function TacticTM:refresh(force)
 		return
 	end
 	self.valuesFrame = frame
+	self:dropSpent(frame)
 	local VALUES, INPUTS, AT = self.VALUES, self.INPUTS, self.INPUT_FRAME
 	for _, name in ipairs(INPUT_ORDER) do --but the ones worked out alone in the frame (Input), unless forced
 		if force or AT[name] ~= frame then
@@ -669,10 +670,10 @@ end
 
 --the value of an input of the team, worked out once a frame: of the refresh of the frame if there was one, else of
 --this input alone, that the refresh of the frame does not work out again. For who reads one input and needs no intent
---(an input with no effect on the others: not armyShare)
 function TacticTM:Input(name)
 	local frame = spGetGameFrame()
 	if frame ~= self.valuesFrame and frame ~= self.INPUT_FRAME[name] then
+		self:dropSpent(frame)
 		self.VALUES[name] = (self.INPUTS[name] --[[@as fun(self: table): number]])(self)
 		self.INPUT_FRAME[name] = frame
 	end
@@ -1127,7 +1128,7 @@ function INPUTS.storages(self)
 end
 
 function INPUTS.storagesLeft(self) --the energy storages that may still be built
-	return self.storageMost - self.VALUES.storages
+	return self.storageMost - self:Input("storages")
 end
 
 function INPUTS.mstorages(self)
@@ -1160,7 +1161,7 @@ end
 function INPUTS.scoutRatio(self, rec)
 	local want = math.max(self.ai.militarytm:ScoutWant(), 1)
 	if not (rec and rec.BATCHES) then
-		return self.VALUES.scouts / want
+		return self:Input("scouts") / want
 	end
 	local labstm = self.ai.labstm
 	local kind = labstm:ScoutKindOfLab(rec)
@@ -1180,9 +1181,10 @@ function INPUTS.fighters(self)
 	return count
 end
 
---the metal of the units that fight over the metal of everything finished in the last ARMY_MINUTES; its target if none
-function INPUTS.armyShare(self)
-	local from = spGetGameFrame() - ARMY_MINUTES * MINUTE
+--the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
+--read (armyShare, defenceShare and energyAhead read the sums)
+function TacticTM:dropSpent(frame)
+	local from = frame - ARMY_MINUTES * MINUTE
 	local FRAMES = self.SPENT_FRAME
 	while self.spentFirst <= self.spentLast and FRAMES[self.spentFirst] <= from do
 		local n = self.spentFirst
@@ -1199,11 +1201,14 @@ function INPUTS.armyShare(self)
 		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy, self.spentEnergy = 1, 0, 0, 0, 0
 		self.spentDefence = 0
 	end
+end
+
+--the metal of the units that fight over the metal of everything finished in the last ARMY_MINUTES; its target if none
+function INPUTS.armyShare(self)
 	return self.spentAll > 0 and self.spentArmy / self.spentAll or self:Shares().army
 end
 
---the metal of the towers over the metal of everything finished in the last ARMY_MINUTES (after armyShare); its target
---if none
+--the metal of the towers over the metal of everything finished in the last ARMY_MINUTES; its target if none
 function INPUTS.defenceShare(self)
 	return self.spentAll > 0 and self.spentDefence / self.spentAll or self:Shares().defence
 end
@@ -1213,11 +1218,11 @@ local function quota(share, target) --a share over its target; huge with no targ
 end
 
 function INPUTS.armyQuota(self)
-	return quota(self.VALUES.armyShare, self:Shares().army)
+	return quota(self:Input("armyShare"), self:Shares().army)
 end
 
 function INPUTS.defenceQuota(self)
-	return quota(self.VALUES.defenceShare, self:Shares().defence)
+	return quota(self:Input("defenceShare"), self:Shares().defence)
 end
 
 --the energy income over the energy that the metal income spends, at the energy a metal of what was finished in the last
@@ -1300,7 +1305,7 @@ end
 
 --the energy level, RADAR_EARLY more while we know little (1 - MilitaryTM:Known())
 function INPUTS.radarEnergy(self)
-	return self.VALUES.energyLevel + RADAR_EARLY * (1 - self.ai.militarytm:Known())
+	return self:Input("energyLevel") + RADAR_EARLY * (1 - self.ai.militarytm:Known())
 end
 
 --the builders of the mobility and level of the ones of the lab, alive or ordered, minus the ones wanted: the units that

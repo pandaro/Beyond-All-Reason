@@ -130,7 +130,7 @@ end
 
 TacticTM.AddInput("defendRatio", function(tactic, SQUAD) --the threat on the base over the force
 	local force = tactic.ai.militarytm:Force(SQUAD)
-	return force > 0 and tactic.VALUES.baseThreat / force or math.huge
+	return force > 0 and tactic:Input("baseThreat") / force or math.huge
 end, true)
 
 TacticTM.AddOption(MISSION.OPTION)
