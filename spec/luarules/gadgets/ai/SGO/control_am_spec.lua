@@ -183,6 +183,36 @@ describe("SGO ControlAM", function()
 		assert.same({ "ControlAM", "controlam", "ally" }, { control:Name(), control:internalName(), control:Scope() })
 	end)
 
+	it("tells where a place is for a team of SGO: its base, a zone of its, near a builder, or nowhere", function()
+		open(4, 3)
+		load()
+		world.ally.zonesgm.ZoneOf = function(_, x)
+			return x < 100 and 2 or x < 200 and 5 or 0
+		end
+		local function where(x, z, builders)
+			return control:WhereFor(1, x, z, builders)
+		end
+		assert.is_nil(where(50, 0, true)) -- the team told nothing yet
+		-- what its modules tell: the start in the zone 2, the zones 2 and 5, a builder at 0, 0
+		control:TeamStart(1, 2)
+		control:TeamZones(1, { [2] = true, [5] = true })
+		local unit = world:place(5, "con", 1, cell(1, 1))
+		unit.x, unit.z = 0, 0
+		control:TeamBuilder(1, 5, true)
+		assert.same({ "base", "zone" }, { where(50, 0, true), where(150, 0, true) })
+		assert.same({ "builder", nil }, { where(300, 400, true), where(300, 600, true) }) -- within 600 elmos
+		assert.is_nil(where(300, 400, false))
+		assert.equal(1, world.positionReads[5]) -- the builders are placed once a frame
+		world.frame = world.frame + 1
+		where(300, 400, true)
+		assert.equal(2, world.positionReads[5])
+		control:TeamBase(1, 5) -- the base, known: the start is not the base any more
+		assert.same({ "base", "zone" }, { where(150, 0, true), where(50, 0, true) })
+		control:TeamBuilder(1, 5, false)
+		world.frame = world.frame + 1
+		assert.is_nil(where(300, 400, true))
+	end)
+
 	it("links the grounds a mtype after the other, 2400 cells a turn, and only a ground ready has the paths", function()
 		open(60, 50) -- 3000 cells: two turns a ground
 		start(ENEMY, 60, 25)

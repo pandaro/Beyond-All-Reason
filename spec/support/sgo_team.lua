@@ -550,6 +550,20 @@ local function newSpring(world)
 	}
 end
 
+-- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
+-- on CONTROL, a made-up ControlAM of ai
+local PLACES = { "WhereFor", "TeamZones", "TeamStart", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
+local function withPlaces(world, ai, CONTROL)
+	if not world.env.ControlAM then
+		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
+	end
+	for _, name in ipairs(PLACES) do
+		CONTROL[name] = world.env.ControlAM[name]
+	end
+	CONTROL.TEAM_PLACES, CONTROL.ai, CONTROL.game = {}, ai, world.game
+	return CONTROL
+end
+
 local function newAI(world)
 	local ai = {
 		id = SgoTeam.TEAM,
@@ -859,6 +873,7 @@ local function newAI(world)
 			return 16
 		end,
 	}
+	withPlaces(world, ai, ai.controlam)
 	return ai
 end
 
@@ -1078,6 +1093,11 @@ function SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
 			local POS = world.grid.CELLS[i].POS
 			return zoneAt(POS.x, POS.z)
 		end,
+		ZoneOf = function(self, x, z) -- as ZonesGM: of the cell on an obstacle
+			local zone = zoneAt(x, z)
+			local i = zone == 0 and world.grid:RawPosToIndex(x, z)
+			return i and self:CellZone(i) or zone
+		end,
 		Zone = function(_, id)
 			return ZONES[id]
 		end,
@@ -1280,7 +1300,7 @@ function SgoTeam.military()
 			end
 		end,
 	}
-	world.ai.controlam = {
+	world.ai.controlam = withPlaces(world, world.ai, {
 		VERSION = { G = 0 },
 		pointsVersion = 0,
 		Points = function()
@@ -1295,7 +1315,7 @@ function SgoTeam.military()
 		TerritoryAt = function()
 			return "neutral"
 		end,
-	}
+	})
 	world.ai.scoutedam = {
 		Age = function(_, i)
 			return world.ages[i] or 100

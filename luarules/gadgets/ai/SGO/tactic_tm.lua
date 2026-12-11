@@ -1547,7 +1547,7 @@ end
 function TacticTM:bbTower(unitID, UNIT) --the black box (DebugGM.BLACKBOX): a tower of ours finished, and where
 	local x, _, z = spGetUnitPosition(unitID)
 	if x then
-		local where = DebugGM.WhereFor(self.ai, x, z, false) or "out"
+		local where = self.ai.controlam:WhereFor(self.teamId, x, z, false) or "out"
 		local text = string.format("def=%s x=%d z=%d where=%s", UNIT.name, x, z, where)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "tower", text)
 	end

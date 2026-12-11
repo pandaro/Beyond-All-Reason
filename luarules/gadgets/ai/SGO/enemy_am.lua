@@ -320,7 +320,7 @@ end
 -- the intruders
 
 --an enemy seen (UNIT nil: a dot of the radar) is an intruder of a team of SGO of ours the first time it is seen, or
---found at a look, in the base or a zone of that team or near one of its builders (DebugGM.WhereFor), once for the unit
+--found at a look, in the base or a zone of that team or near one of its builders (ControlAM:WhereFor), once for the unit
 --and the team: MilitaryTM of the team hunts it (military_hunt.lua), and the black box has its line intruder. Not the
 --planes and the objects: the answer is the one of the army on the ground
 function EnemyAM:intruder(unitID, UNIT)
@@ -339,7 +339,7 @@ function EnemyAM:intruder(unitID, UNIT)
 			self.INTRUDED[AI.id] = INTRUDED
 		end
 		if INTRUDED[unitID] == nil then
-			local where = DebugGM.WhereFor(AI, x, z, true)
+			local where = self.ai.controlam:WhereFor(AI.id, x, z, true)
 			if where then
 				INTRUDED[unitID] = frame
 				if AI.militarytm then

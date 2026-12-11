@@ -27,6 +27,9 @@ describe("SGO military_anchors", function()
 			tactictm.OUR_LIST[#tactictm.OUR_LIST + 1] = zone
 		end
 		militarytm.baseZone = 1
+		-- as TacticTM and MilitaryTM tell ControlAM
+		world.ai.controlam:TeamZones(SgoTeam.TEAM, tactictm.OURS)
+		world.ai.controlam:TeamBase(SgoTeam.TEAM, 1)
 	end
 
 	local function cellPos(X, Z)

@@ -154,6 +154,15 @@ function ZonesGM:ZoneAt(x, z) --the zone at x, z, 0 on an obstacle or out of the
 	return self.ZONE[fz * FINE.sideX + fx + 1]
 end
 
+function ZonesGM:ZoneOf(x, z) --the zone at x, z, of its cell on an obstacle; 0 if none
+	local zone = self:ZoneAt(x, z)
+	if zone == 0 then
+		local i = self.ai.gridgm:RawPosToIndex(x, z)
+		zone = i and self:CellZone(i) or 0
+	end
+	return zone
+end
+
 function ZonesGM:CellZone(i) --the zone of the cell i of the grid (cellZone), 0 if none
 	local zone = self.CELL_ZONES[i]
 	if not zone then

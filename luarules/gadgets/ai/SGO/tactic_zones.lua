@@ -76,21 +76,14 @@ function TacticTM:readZones(zonesgm) --the zones of the spots and of the cells, 
 	end
 	local x, _, z = spGetTeamStartPosition(self.teamId)
 	self.startZone = x and self:ZoneOf(x, z) or 0
+	self.ai.controlam:TeamStart(self.teamId, self.startZone)
 end
 
 -- what the others ask
 
-function TacticTM:ZoneOf(x, z) --the zone at x, z, of its cell on an obstacle; 0 if none
+function TacticTM:ZoneOf(x, z) --the zone at x, z, of its cell on an obstacle; 0 if none (ZonesGM:ZoneOf)
 	local zonesgm = self.ai.zonesgm
-	if not zonesgm then
-		return 0
-	end
-	local zone = zonesgm:ZoneAt(x, z)
-	if zone == 0 then
-		local i = self.ai.gridgm:RawPosToIndex(x, z)
-		zone = i and zonesgm:CellZone(i) or 0
-	end
-	return zone
+	return zonesgm and zonesgm:ZoneOf(x, z) or 0
 end
 
 --the zones that are ours (zone -> true) and their ids in order, at the last look. Do not change them
@@ -226,6 +219,7 @@ function TacticTM:lookZones()
 			LIST[#LIST + 1] = ZONE.id
 		end
 	end
+	self.ai.controlam:TeamZones(self.teamId, OURS)
 	local phase = self:freeInOurs(zonesgm) > 0 and 1 or 2
 	if phase == 2 and not self.phase2Frame then
 		self.phase2Frame = spGetGameFrame()

@@ -21,6 +21,11 @@ end
 local NEUTRAL = CODES.neutral
 local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 local CHANNEL = DebugGM.CHANNELS.controlam ---@type integer of the drawings
+--cells of the grid from a builder of a team of SGO within which a point is near it, for WhereFor: 600 elmos on the grid
+--of 256, the distance the intruders were measured with
+local BUILDER_NEAR = 2.34375 --@tune 1.5 4
+
+local spGetUnitPosition = Spring.GetUnitPosition
 
 function ControlAM:Name()
 	return "ControlAM"
@@ -48,6 +53,7 @@ function ControlAM:Init()
 	self:resources()
 	self:points()
 	self:bases()
+	self.TEAM_PLACES = {} ---@type table<integer, table> team of SGO -> what it told of its places (teamPlaces)
 	self.turn = 0 ---@type integer the place in the round of the last turn
 	--another number when a point changes its territory, our spots or a position, for StaticTM
 	self.pointsVersion = 0 ---@type integer
@@ -74,6 +80,62 @@ end
 
 function ControlAM:TerritoryAt(class, i) --neutral, ours, enemy or contested: of the cell i, for the target class G, A, S or W
 	return STATES[self:stateOf(class, i)]
+end
+
+--where x, z is for the team of SGO teamId: "base" in the zone of its base (of its start while it has no base), "zone"
+--in a zone of its, "builder" within BUILDER_NEAR cells of one of its builders (only if builders); nil elsewhere. The
+--places of the builders are asked to the engine once a frame
+function ControlAM:WhereFor(teamId, x, z, builders)
+	local TEAM = self.TEAM_PLACES[teamId]
+	if not TEAM then
+		return nil
+	end
+	local zonesgm = self.ai.zonesgm
+	local zone = zonesgm and zonesgm:ZoneOf(x, z) or 0
+	local base = TEAM.base > 0 and TEAM.base or TEAM.start
+	if zone > 0 and zone == base then
+		return "base"
+	elseif zone > 0 and TEAM.ZONES[zone] then
+		return "zone"
+	elseif builders and self:nearBuilder(TEAM, x, z) then
+		return "builder"
+	end
+	return nil
+end
+
+--what the team of SGO tells of its places: the zones it holds (TacticTM, at every look of its zones: zone -> true), the
+--zone of its start (TacticTM, when it knows the zones), the zone of its base (MilitaryTM, when the centre of its base
+--moves; 0 if not known), and its builders (BuildersTM: one came, true, or went, false)
+function ControlAM:TeamZones(teamId, OURS)
+	local ZONES = self:teamPlaces(teamId).ZONES
+	for zone in pairs(ZONES) do
+		ZONES[zone] = nil
+	end
+	for zone, ours in pairs(OURS) do
+		ZONES[zone] = ours
+	end
+end
+
+function ControlAM:TeamStart(teamId, zone)
+	self:teamPlaces(teamId).start = zone
+end
+
+function ControlAM:TeamBase(teamId, zone)
+	self:teamPlaces(teamId).base = zone
+end
+
+function ControlAM:TeamBuilder(teamId, unitID, came)
+	local BUILDERS = self:teamPlaces(teamId).BUILDERS
+	for n, other in ipairs(BUILDERS) do
+		if other == unitID then
+			BUILDERS[n] = BUILDERS[#BUILDERS]
+			BUILDERS[#BUILDERS] = nil
+			break
+		end
+	end
+	if came then
+		BUILDERS[#BUILDERS + 1] = unitID
+	end
 end
 
 function ControlAM:IsHostile(class, i) --enemy or contested
@@ -117,6 +179,53 @@ end
 
 -- the territory: who owns each cell by the armed turrets, in each class of target, from COVER (CoverAM) and
 -- THREAT_STATIC (ThreatAM)
+
+-- the places of the teams of SGO
+
+function ControlAM:teamPlaces(teamId) --made at the first thing the team tells
+	local TEAM = self.TEAM_PLACES[teamId]
+	if not TEAM then
+		TEAM = {
+			ZONES = {}, ---@type table<integer, boolean?> zone -> it is of the team
+			start = 0, ---@type integer
+			base = 0, ---@type integer
+			BUILDERS = {}, ---@type integer[] unit IDs
+			X = {}, ---@type number[] where the builders were at frame, the first placed of them
+			Z = {}, ---@type number[]
+			placed = 0, ---@type integer
+			frame = -1, ---@type integer
+		}
+		self.TEAM_PLACES[teamId] = TEAM
+	end
+	return TEAM
+end
+
+local function placeBuilders(TEAM, frame) --where its builders are now
+	local placed = 0
+	for _, unitID in ipairs(TEAM.BUILDERS) do
+		local x, _, z = spGetUnitPosition(unitID)
+		if x then
+			placed = placed + 1
+			TEAM.X[placed], TEAM.Z[placed] = x, z
+		end
+	end
+	TEAM.placed, TEAM.frame = placed, frame
+end
+
+function ControlAM:nearBuilder(TEAM, x, z) --within BUILDER_NEAR cells of a builder of the team
+	local frame = self.game:Frame()
+	if TEAM.frame ~= frame then
+		placeBuilders(TEAM, frame)
+	end
+	local near = (BUILDER_NEAR * self.ai.gridgm.gridSize) ^ 2
+	local X, Z = TEAM.X, TEAM.Z
+	for k = 1, TEAM.placed do
+		if (X[k] - x) ^ 2 + (Z[k] - z) ^ 2 <= near then
+			return true
+		end
+	end
+	return false
+end
 
 function ControlAM:territory()
 	self.STATE = {} ---@type table<string, table> class -> dense, the code of the state of every cell

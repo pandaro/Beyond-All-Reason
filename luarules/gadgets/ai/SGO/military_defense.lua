@@ -172,6 +172,7 @@ function MilitaryTM:baseZoneAt(x, z) --the zone of the base, looked at again whe
 		self.baseX, self.baseZ = x, z
 		local zonesgm = self.ai.zonesgm ---@type table?
 		self.baseZone = zonesgm and zonesgm:BaseZone(x, z) or 0
+		self.ai.controlam:TeamBase(self.teamId, self.baseZone)
 	end
 end
 

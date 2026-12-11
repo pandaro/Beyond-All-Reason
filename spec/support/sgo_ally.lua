@@ -253,6 +253,25 @@ local function newRecorder(world, methods)
 	return recorder
 end
 
+-- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
+-- on CONTROL, a made-up ControlAM of ally
+local PLACES = { "WhereFor", "TeamZones", "TeamStart", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
+function SgoAlly.withPlaces(world, ally, CONTROL)
+	if not world.env.ControlAM then
+		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
+	end
+	for _, name in ipairs(PLACES) do
+		CONTROL[name] = world.env.ControlAM[name]
+	end
+	CONTROL.TEAM_PLACES, CONTROL.ai = {}, ally
+	CONTROL.game = {
+		Frame = function()
+			return world.frame
+		end,
+	}
+	return CONTROL
+end
+
 local function newAlly(world)
 	local ally = {
 		allyId = SgoAlly.ALLY,
@@ -295,6 +314,7 @@ local function newAlly(world)
 	end
 	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.DEEP, 100)
 	ally.mapgm.TERRAIN.DEPTH:Set(SgoAlly.SHALLOW, 20)
+	SgoAlly.withPlaces(world, ally, ally.controlam)
 	return ally
 end
 

@@ -179,13 +179,14 @@ describe("SGO DamageAM", function()
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
 			zone = 3
-			world.ally.AIs[1].tactictm = {
-				startZone = 3,
-				OURS = { [3] = true, [4] = true },
+			world.ally.zonesgm = {
 				ZoneOf = function()
 					return zone
 				end,
 			}
+			-- what TacticTM of team 1 tells ControlAM: its start in the zone 3, the zones 3 and 4
+			world.ally.controlam:TeamStart(1, 3)
+			world.ally.controlam:TeamZones(1, { [3] = true, [4] = true })
 		end)
 
 		local function dead(unitID)

@@ -45,7 +45,7 @@ describe("SGO EcoAM", function()
 		ally.threatam.ThreatFor = function(_, UNIT, i)
 			return UNIT.name == "armck" and threat[i] or 0
 		end
-		ally.controlam = {
+		ally.controlam = SgoAlly.withPlaces(world, ally, {
 			VERSION = setmetatable({}, {
 				__index = function(_, class) -- what is in the cells
 					local list = {}
@@ -69,7 +69,7 @@ describe("SGO EcoAM", function()
 				end
 				return count
 			end,
-		}
+		})
 		world.starts[ENEMY] = world.grid.CELLS[cell(1, 1)].POS
 		world.env.shard_include("eco_lists")
 		SCHEMES = world.env.EcoLists -- EcoAM reads another copy

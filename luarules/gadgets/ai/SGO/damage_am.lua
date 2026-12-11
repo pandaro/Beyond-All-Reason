@@ -137,7 +137,7 @@ function DamageAM:bbHit(unitID, team, UNIT, x, z, attacker, amount)
 end
 
 --a unit of a team of SGO of ours is dead (built, not an object): the line lost, with its class, where it was for its
---team (DebugGM.WhereFor, "out" elsewhere) and the unit that hit it last ("?" if none); an enemy that a team of ours hit
+--team (ControlAM:WhereFor, "out" elsewhere) and the unit that hit it last ("?" if none); an enemy that a team of ours hit
 --last: the line kill of that team, with the unit that hit it (killer); a plane killed by an antiair of the ground (a
 --unit or a building that hits planes, not a plane) the line aakill too (T81)
 function DamageAM:bbDead(unitID)
@@ -153,7 +153,7 @@ function DamageAM:bbDead(unitID)
 	local frame = self.game:Frame()
 	local AI = DebugGM.TeamAI(self.ai, team)
 	if AI and x then
-		local where = DebugGM.WhereFor(AI, x, z, false) or "out"
+		local where = self.ai.controlam:WhereFor(team, x, z, false) or "out"
 		local text = string.format(
 			"def=%s class=%s x=%d z=%d where=%s attacker=%s metal=%d",
 			UNIT.name,

@@ -37,7 +37,6 @@ local HELP = "SGO drawings: sgodebug all on|off, sgodebug <1-9> on|off, sgodebug
 --(EnemyAM), tower (TacticTM), mission and military (MilitaryTM), team (DebugGM, of every team). false in the commit
 DebugGM.BLACKBOX = false ---@type boolean
 DebugGM.BB_HIT_FRAMES = 90 --frames at least between two lines hit of the same unit
-DebugGM.BB_NEAR = 600 --elmos from a builder of ours within which an enemy is an intruder
 local BB_TEAM_FRAMES = 1800 --a line team of every team every minute
 
 --the lines of SGO in infolog.txt, by family: a family is written only while its switch here is on. In development the
@@ -76,7 +75,6 @@ local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
 local spGetTeamUnits = Spring.GetTeamUnits
 local spGetUnitDefID = Spring.GetUnitDefID
-local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 
 function DebugGM:Name()
@@ -130,34 +128,6 @@ function DebugGM.TeamAI(ally, team) --the AI of SGO of the team, from the object
 	for _, AI in ipairs(ally.AIs or {}) do
 		if AI.id == team then
 			return AI
-		end
-	end
-	return nil
-end
-
---where x, z is for the team AI of SGO: "base" in the zone of its base, "zone" in a zone of ours (TacticTM:OurZones),
---"builder" within BB_NEAR of one of its builders (only if builders); nil elsewhere
-function DebugGM.WhereFor(AI, x, z, builders)
-	local tactictm = AI.tactictm ---@type table?
-	if tactictm then
-		local zone = tactictm:ZoneOf(x, z)
-		local militarytm = AI.militarytm ---@type table?
-		local base = militarytm and militarytm.baseZone or 0
-		base = base > 0 and base or tactictm.startZone or 0
-		if zone > 0 and zone == base then
-			return "base"
-		elseif zone > 0 and tactictm.OURS[zone] then
-			return "zone"
-		end
-	end
-	local builderstm = AI.builderstm ---@type table?
-	if builders and builderstm then
-		local near = DebugGM.BB_NEAR * DebugGM.BB_NEAR
-		for unitID in pairs(builderstm.BUILDERS) do
-			local bx, _, bz = spGetUnitPosition(unitID)
-			if bx and (bx - x) ^ 2 + (bz - z) ^ 2 <= near then
-				return "builder"
-			end
 		end
 	end
 	return nil

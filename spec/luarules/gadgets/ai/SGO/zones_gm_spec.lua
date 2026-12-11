@@ -155,6 +155,8 @@ describe("SGO ZonesGM", function()
 		local west, east = zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1600, 500)
 		assert.same({ 1, 2 }, { math.min(west, east), math.max(west, east) })
 		assert.equal(0, zonesgm:ZoneAt(1000, 100)) -- the rock between the rooms
+		local ROCK = zonesgm.ai.gridgm:RawPosToIndex(1000, 100)
+		assert.same({ west, zonesgm:CellZone(ROCK) }, { zonesgm:ZoneOf(400, 500), zonesgm:ZoneOf(1000, 100) })
 		assert.same({ 80 }, widths(zonesgm))
 		local CHOKE = zonesgm:Chokes()[1]
 		assert.same({ 1, 1, 2 }, { CHOKE.id, CHOKE.a, CHOKE.b })

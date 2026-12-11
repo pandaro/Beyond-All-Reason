@@ -64,14 +64,14 @@ function MilitaryTM:extraAnchors(baseX, baseZ)
 	return self.EXTRA, self.extraCount
 end
 
---the blobs of the ground of the enemy in our zones (DebugGM.WhereFor) at this look, for their mean
+--the blobs of the ground of the enemy in our zones (ControlAM:WhereFor) at this look, for their mean
 function MilitaryTM:lookBlobs()
 	local blobsam = self.ai.blobsam ---@type table?
 	if not blobsam then
 		return
 	end
 	for _, BLOB in ipairs(blobsam:Blobs("G")) do
-		if BLOB.metal > 0 and DebugGM.WhereFor(self.ai, BLOB.POS.x, BLOB.POS.z, false) then
+		if BLOB.metal > 0 and self.ai.controlam:WhereFor(self.teamId, BLOB.POS.x, BLOB.POS.z, false) then
 			self.blobMetal, self.blobCount = self.blobMetal + BLOB.metal, self.blobCount + 1
 		end
 	end
@@ -135,7 +135,7 @@ function MilitaryTM:breachAnchors(staticam)
 	for _, TARGET in ipairs(staticam:Targets()) do
 		local TARGET_POS = grid.CELLS[TARGET.INDEX].POS
 		local _, CELLS = staticam:Breach(TARGET.INDEX)
-		if CELLS and DebugGM.WhereFor(self.ai, TARGET_POS.x, TARGET_POS.z, false) then
+		if CELLS and self.ai.controlam:WhereFor(self.teamId, TARGET_POS.x, TARGET_POS.z, false) then
 			local best, most = nil, 0 ---@type integer?, number
 			for n = #CELLS, 1, -1 do
 				local i = CELLS[n]

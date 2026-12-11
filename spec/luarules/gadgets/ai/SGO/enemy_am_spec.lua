@@ -47,14 +47,16 @@ describe("SGO EnemyAM", function()
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
 			zone = 0
-			world.ally.AIs[1].tactictm = {
-				startZone = 3,
-				OURS = { [3] = true, [4] = true },
+			world.ally.zonesgm = {
 				ZoneOf = function()
 					return zone
 				end,
 			}
-			world.ally.AIs[1].builderstm = { BUILDERS = { [30] = true } }
+			-- what the modules of team 1 tell ControlAM: its start in the zone 3, the zones 3 and 4, a builder
+			local controlam = world.ally.controlam
+			controlam:TeamStart(1, 3)
+			controlam:TeamZones(1, { [3] = true, [4] = true })
+			controlam:TeamBuilder(1, 30, true)
 			world:place(30, "con", 1, DEEP)
 		end)
 
@@ -116,13 +118,20 @@ describe("SGO EnemyAM", function()
 			assert.is_nil(enemyam.INTRUDED[1][10])
 		end)
 
-		it("writes nothing with the black box off", function()
+		it("writes nothing with the black box off, and the team hunts the intruder all the same", function()
+			local HUNTED = {}
+			world.ally.AIs[1].militarytm = {
+				Intruder = function(_, unitID)
+					HUNTED[#HUNTED + 1] = unitID
+				end,
+			}
 			world.env.DebugGM.BLACKBOX = false
 			zone = 3
 			seen(10, "tank", LAND)
 			enemyam:Update()
 
 			assert.same({}, world.echoes)
+			assert.same({ 10 }, HUNTED)
 		end)
 	end)
 

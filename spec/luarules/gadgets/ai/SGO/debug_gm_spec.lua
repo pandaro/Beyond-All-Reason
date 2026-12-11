@@ -147,29 +147,14 @@ describe("SGO DebugGM", function()
 			assert.same({ "mex", "energy", "energy", "builder", "builder", "tower", "army", "other" }, CLASSES)
 		end)
 
-		it("tells where a place is for a team: its base, a zone of ours, near a builder, or nowhere", function()
-			local AI = {
-				id = 1,
-				tactictm = {
-					startZone = 2,
-					OURS = { [2] = true, [5] = true },
-					ZoneOf = function(_, x)
-						return x < 100 and 2 or x < 200 and 5 or 0
-					end,
-				},
-				militarytm = { baseZone = 0 }, -- not known yet: the zone of the start
-				builderstm = { BUILDERS = { [5] = true } }, -- at 0, 0
-			}
-			local function where(x, z, builders)
-				return env.DebugGM.WhereFor(AI, x, z, builders)
+		it(
+			"finds the AI of a team in the object of its ally team; it holds no rule of the game (WhereFor is ControlAM's)",
+			function()
+				local AI = { id = 1 }
+				assert.equal(AI, env.DebugGM.TeamAI({ AIs = { { id = 0 }, AI } }, 1))
+				assert.same({ nil, nil }, { env.DebugGM.WhereFor, env.DebugGM.BB_NEAR })
 			end
-			assert.same({ "base", "zone" }, { where(50, 0, true), where(150, 0, true) })
-			assert.same({ "builder", nil }, { where(300, 400, true), where(300, 600, true) })
-			assert.is_nil(where(300, 400, false))
-			AI.militarytm.baseZone = 5
-			assert.equal("base", where(150, 0, true))
-			assert.equal(AI, env.DebugGM.TeamAI({ AIs = { { id = 0 }, AI } }, 1))
-		end)
+		)
 
 		it("writes a line team of every team but gaia every minute, only when it is on", function()
 			debuggm.ai.armygm = { DEFS = { { metalCost = 100 }, { metalCost = 40 } } }
