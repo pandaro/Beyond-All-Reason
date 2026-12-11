@@ -1558,6 +1558,21 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.statics[id] = { id = id, UNIT = world.DEFS[world.ids.armmex], POS = { x = x, z = z } }
 		end
 
+		it("forgets a target left once LEFT_FRAMES are over: 1000 of them leave nothing behind", function()
+			mex(900, 800, 400)
+			world.frame = 1000
+			militarytm.RAID_LEFT[900] = 1000
+			for id = 5001, 5999 do -- left, and gone from sight since
+				militarytm.RAID_LEFT[id] = 1000
+			end
+			militarytm.raidLook = -math.huge
+			assert.equal(0, militarytm:RaidTargets()) -- left a moment ago: not a target
+			world.frame = 1000 + 900
+			militarytm.raidLook = -math.huge
+			assert.equal(1, militarytm:RaidTargets())
+			assert.is_nil(next(militarytm.RAID_LEFT))
+		end)
+
 		it(
 			"takes a target of the enemy economy with its raiders, RAID_UNITS at least; the others stay forming",
 			function()
@@ -2238,6 +2253,25 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_false(scout.aggress)
 			assert.equal(1, militarytm.AGGRESS_ENDS.killed)
 			assert.equal(cell(3, 2), scout.targetCell)
+		end)
+
+		it("forgets a prey given up once AGGRESS_LEFT is over: 1000 of them leave nothing behind", function()
+			local scout = unit("armflea", 100, 100)
+			SgoTeam.place(world, 900, "armck", 1, 300, 300, SgoTeam.ENEMY_TEAM)
+			local ENEMY = { id = 900, set = "los", UNIT = world.DEFS[world.ids.armck] }
+			world.enemies[1], world.enemyUnits[900] = ENEMY, ENEMY
+			world.frame = 1000
+			for id = 5000, 5999 do -- given up, and gone from sight since
+				militarytm.AGGRESS_LEFT[id] = 1000
+			end
+			militarytm.AGGRESS_LEFT[900] = 1000
+			turn()
+			assert.is_false(scout.aggress) -- given up a moment ago
+			world.frame = 1000 + 1800
+			militarytm.scoutPreyLook = -math.huge
+			turn(0)
+			assert.equal(900, scout.aggress)
+			assert.is_nil(next(militarytm.AGGRESS_LEFT))
 		end)
 
 		it("does not attack what an armed blob near it defends", function()

@@ -756,6 +756,22 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	return true
 end
 
+--whether the unit is in LEFT (unit ID -> the frame it was left at: a target, a prey given up) since fewer than frames;
+--an older entry is removed, so that the units left do not pile up
+function MilitaryTM:LeftLately(LEFT, unitID, frame, frames)
+	local left = LEFT[unitID]
+	if left and frame - left >= frames then
+		LEFT[unitID], left = nil, nil
+	end
+	return left ~= nil
+end
+
+function MilitaryTM:forgetLeft(LEFT, frame, frames) --every entry of LEFT older than frames is removed
+	for unitID in pairs(LEFT) do
+		self:LeftLately(LEFT, unitID, frame, frames)
+	end
+end
+
 function MilitaryTM:distanceSquared(x1, z1, x2, z2)
 	local dx, dz = x1 - x2, z1 - z2
 	return dx * dx + dz * dz

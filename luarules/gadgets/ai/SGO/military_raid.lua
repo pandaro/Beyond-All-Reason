@@ -382,14 +382,13 @@ function MilitaryTM:RaidTargets()
 		return self.raidTargetCount
 	end
 	self.raidLook, self.raidTargetCount = frame, 0
+	local LEFT = self.RAID_LEFT
+	self:forgetLeft(LEFT, frame, LEFT_FRAMES) --the targets left that died or went out of sight too
 	local enemyam = self.ai.enemyam
 	for unitID, BUILDING in pairs(enemyam.STATICS) do
 		local UNIT = BUILDING.UNIT
 		local category = UNIT.category
-		if
-			(ECONOMY[category] or category == "radar")
-			and (self.RAID_LEFT[unitID] or -LEFT_FRAMES) <= frame - LEFT_FRAMES
-		then
+		if (ECONOMY[category] or category == "radar") and not self:LeftLately(LEFT, unitID, frame, LEFT_FRAMES) then
 			local kind = category == "mex" and "mex" or category == "radar" and "radar" or "eco"
 			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind)
 		end
@@ -397,9 +396,8 @@ function MilitaryTM:RaidTargets()
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		if UNIT and BUILDERS[UNIT.category] and ENEMY.set == "los" then
-			local left = (self.RAID_LEFT[ENEMY.id] or -LEFT_FRAMES) > frame - LEFT_FRAMES
 			local x, _, z = spGetUnitPosition(ENEMY.id)
-			if x and not left then
+			if x and not self:LeftLately(LEFT, ENEMY.id, frame, LEFT_FRAMES) then
 				self:addRaidTarget(ENEMY.id, UNIT, x, z, "builder")
 			end
 		end
@@ -450,8 +448,8 @@ end
 --TARGET.worth) over the seconds of the road at speed and RAID_TIME; 0 out of an order (ORDER: within
 --RAID_ORDER_RADIUS of its point), dead, or left
 function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
-	local left = self.RAID_LEFT[TARGET.id]
-	if left and spGetGameFrame() - left < LEFT_FRAMES or not self:targetAlive(TARGET.id, TARGET.kind) then
+	local left = self:LeftLately(self.RAID_LEFT, TARGET.id, spGetGameFrame(), LEFT_FRAMES)
+	if left or not self:targetAlive(TARGET.id, TARGET.kind) then
 		return 0
 	elseif
 		ORDER and self:distanceSquared(TARGET.x, TARGET.z, ORDER.x, ORDER.z) > RAID_ORDER_RADIUS * RAID_ORDER_RADIUS

@@ -207,6 +207,7 @@ function MilitaryTM:turnScouts(frame)
 	end
 	if look then
 		self:sweepOrders(frame)
+		self:forgetLeft(self.AGGRESS_LEFT, frame, AGGRESS_LEFT) --the prey given up that died or went out of sight too
 	end
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
@@ -721,8 +722,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		if ENEMY.set == "los" and UNIT and UNIT.category ~= "object" and UNIT.mtype ~= "air" then
-			local left = self.AGGRESS_LEFT[ENEMY.id]
-			if not left or frame - left >= AGGRESS_LEFT then
+			if not self:LeftLately(self.AGGRESS_LEFT, ENEMY.id, frame, AGGRESS_LEFT) then
 				local ex, _, ez = spGetUnitPosition(ENEMY.id)
 				local distance = ex and self:distanceSquared(x, z, ex, ez) or math.huge
 				local prey = PREY[UNIT.category] == true
@@ -737,10 +737,10 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 	for _, BUILDING in pairs(self.ai.enemyam.STATICS) do
 		if PREY[BUILDING.UNIT.category] and spGetUnitIsDead(BUILDING.id) == false then
 			local POS = BUILDING.POS
-			local left = self.AGGRESS_LEFT[BUILDING.id]
 			local distance = self:distanceSquared(x, z, POS.x, POS.z)
 			local better = not bestPrey or distance < closest
-			if better and distance <= reach * reach and (not left or frame - left >= AGGRESS_LEFT) then
+			local left = self:LeftLately(self.AGGRESS_LEFT, BUILDING.id, frame, AGGRESS_LEFT)
+			if better and distance <= reach * reach and not left then
 				if self:Estimate(scout.SOLO, POS.x, POS.z, nil, true) >= self.ENTER then
 					best, bestPrey, closest = BUILDING.id, true, distance
 				end
