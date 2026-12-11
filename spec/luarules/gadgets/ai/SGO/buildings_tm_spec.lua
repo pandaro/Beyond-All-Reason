@@ -636,4 +636,70 @@ describe("SGO BuildingsTM", function()
 			assert.are.same({ 492, 392 }, { buildingstm:basePoint() })
 		end)
 	end)
+
+	describe("the places chosen, one ask after the other", function()
+		local WHO = "buildingstm" -- the module that chooses them
+		local GOT ---@type table[]
+
+		local function ask(name, ...)
+			local module = world.ai[WHO]
+			return module[name](module, ...)
+		end
+
+		local function add(key, x, z)
+			GOT[#GOT + 1] = { key or "none", x or "none", z or "none" }
+		end
+
+		before_each(function()
+			load()
+			GOT = {}
+		end)
+
+		it("are these, of every kind of ask", function()
+			local BUILDER = world.ai.armygm.UNITS.armck
+			add(ask("LabSite", ids.armlab, COMMANDER))
+			add(ask("Place", "lab", ids.armlab, 100, COMMANDER))
+			for n = 1, 6 do
+				add(ask("Place", "solar", ids.armsolar, 110 + n, COMMANDER))
+			end
+			add(ask("PlaceNano", ids.armnanotc, 120, 384, 384))
+			add(ask("PlaceInLab", ids.armnanotc, 121, 448, 320, 2))
+			add(ask("PlaceInLab", ids.armllt, 122, 448, 320, 1))
+			for n = 1, 3 do
+				add(ask("PlaceNear", "mix", ids.armestor, 130 + n, BUILDER, 384, 384))
+				add(ask("PlaceNear", "outpost", ids.armllt, 140 + n, BUILDER, 900, 700))
+				add(ask("PlaceNear", "nano", ids.armnanotc, 150 + n, BUILDER, 448, 320))
+			end
+			world.nuclei =
+				{ { kind = "T2", INDEX = cell(4, 1), CELLS = { cell(4, 1), cell(5, 1) }, LETTERS = { "E", "E" } } }
+			add(ask("Place", "fusion", ids.armsolar, 160, COMMANDER))
+			add(ask("PlaceInNucleus", world.nuclei[1], "E", "fusion", ids.armsolar, 161, COMMANDER))
+			add(ask("LabSite", ids.armlab, COMMANDER))
+			assert.are.same({
+				{ 448, 320, "none" },
+				{ 1281, 448, 320 },
+				{ 513, 56, 312 },
+				{ 514, 136, 312 },
+				{ 515, 56, 392 },
+				{ 516, 136, 392 },
+				{ 257, 56, 56 },
+				{ 258, 136, 56 },
+				{ 517, 200, 296 },
+				{ 1282, 440, 392 },
+				{ 1283, 392, 328 },
+				{ 1538, 368, 560 },
+				{ 3220, 904, 696 },
+				{ 1040, 440, 184 },
+				{ 1539, 432, 560 },
+				{ 3219, 888, 696 },
+				{ 1039, 392, 184 },
+				{ 1537, 304, 560 },
+				{ 3234, 904, 712 },
+				{ 1038, 344, 184 },
+				{ 2561, 824, 56 },
+				{ 2562, 904, 56 },
+				{ 576, 192, "none" },
+			}, GOT)
+		end)
+	end)
 end)
