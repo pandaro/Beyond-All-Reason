@@ -480,7 +480,7 @@ function MilitaryTM:gather(SQUAD, frame)
 			self:endMission(SQUAD, "gather", frame)
 		end
 		self.counts.gathered = self.counts.gathered + 1
-		self:merge(SQUAD, OTHER, "gather")
+		self.squadstm:merge(SQUAD, OTHER, "gather")
 		return true
 	end
 	local x, z = self:coverPoint(SQUAD)
@@ -498,7 +498,7 @@ function MilitaryTM:gather(SQUAD, frame)
 	if not moving then --a new place: in another cell than where it forms
 		self.RETREATS.cover = self.RETREATS.cover + 1
 		SQUAD.rallyX, SQUAD.rallyZ, SQUAD.formFight = x, z, false
-		self:Order(SQUAD, CMD.MOVE, x, z, math.huge)
+		self.squadstm:Order(SQUAD, CMD.MOVE, x, z, math.huge)
 	end
 	return true
 end
@@ -606,7 +606,7 @@ function MilitaryTM:turnForming(SQUAD, frame)
 	if SQUAD.contactFrame <= 0 or frame - SQUAD.contactFrame >= QUIET_FRAMES then
 		if SQUAD.formFight then
 			SQUAD.formFight = false
-			self:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ, math.huge)
+			self.squadstm:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ, math.huge)
 			return true
 		end
 		return false
@@ -630,14 +630,14 @@ function MilitaryTM:fightForming(SQUAD)
 	end
 	SQUAD.formFight = true
 	self.counts.formFights = self.counts.formFights + 1
-	self:Order(SQUAD, CMD.FIGHT, BLOB.POS.x, BLOB.POS.z, math.huge)
+	self.squadstm:Order(SQUAD, CMD.FIGHT, BLOB.POS.x, BLOB.POS.z, math.huge)
 	return true
 end
 
 --an armed mobile blob of the enemy in the fight of the squad, or arriving, goes faster than OUTRUN times its slowest
 --unit (its speed measured by BlobsAM)
 function MilitaryTM:outrun(SQUAD)
-	local x, z, speed = SQUAD.centreX, SQUAD.centreZ, self:slowestSpeed(SQUAD) * OUTRUN
+	local x, z, speed = SQUAD.centreX, SQUAD.centreZ, self.squadstm:slowestSpeed(SQUAD) * OUTRUN
 	for kind in pairs(MOBILE_KINDS) do
 		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
 			local armed = BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0
@@ -790,7 +790,7 @@ function MilitaryTM:back(SQUAD, x, z, kind, JOIN)
 	SQUAD.state, SQUAD.backFrame = "retreating", spGetGameFrame()
 	SQUAD.backX, SQUAD.backZ, SQUAD.backKind, SQUAD.backJoin = x, z, kind, JOIN or false
 	local road = self.ai.pathgm:RoadLength(SQUAD.mtype, self.ai.allyId, SQUAD.centreX, SQUAD.centreZ, x, z)
-	self:Order(SQUAD, CMD.MOVE, x, z, road)
+	self.squadstm:Order(SQUAD, CMD.MOVE, x, z, road)
 	self:WoundedRetreat(SQUAD)
 end
 
@@ -803,9 +803,9 @@ function MilitaryTM:backThere(SQUAD)
 	end
 	local JOIN = SQUAD.backJoin
 	if SQUAD.backKind == "rally" or SQUAD.backKind == "home" then
-		self:toForming(SQUAD)
+		self.squadstm:toForming(SQUAD)
 	elseif JOIN and not JOIN.gone and JOIN.mtype == SQUAD.mtype and JOIN.state ~= "retreating" then
-		self:merge(SQUAD, JOIN)
+		self.squadstm:merge(SQUAD, JOIN)
 	else
 		SQUAD.state = "forming"
 	end
@@ -847,7 +847,7 @@ function MilitaryTM:follow(SQUAD)
 		return false
 	end
 	SQUAD.arrived = false
-	self:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
+	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 	return true
 end
 

@@ -18,7 +18,7 @@ local ATTACK_TARGETS = 4 --@tune 2 8
 
 local MISSION = {
 	name = "attack",
-	mode = "fight", --of military_move.lua
+	mode = "fight", --of squads_move.lua
 	endsOnArrival = false,
 	engagesOnArrival = true, --at the goal the squad is engaged
 	follows = true, --the goal follows the blob
@@ -26,7 +26,7 @@ local MISSION = {
 	avoids = true, --the bad contacts on the way (military_route.lua)
 	joins = false,
 	pullsGarrisons = true, --taken, it takes the garrisons near its road (military_squads.lua)
-	aaWhenHit = true, --an antiair goes with it only once planes hit the attacks (military_squads.lua)
+	aaWhenHit = true, --an antiair goes with it only once planes hit the attacks (squads_supports.lua)
 	OPTION = {
 		name = "military:attack",
 		family = "military",

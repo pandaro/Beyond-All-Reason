@@ -1,13 +1,10 @@
-shard_include("order_queue")
-
---how a unit that fights works: it tells MilitaryTM when it is there (out of the lab, built) and when it dies, and takes
---the orders of one unit. Where to go is for MilitaryTM
+--how a unit that fights works: it tells MilitaryTM when it is there (out of the lab, built), idle, hit and dead, and
+--takes the orders of one unit through SquadsTM. Where to go is for MilitaryTM
 MilitaryB = class(Behaviour)
 
 local PRIORITY = 100 --of the behaviours of a unit that fights, the one that has it
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetGroundHeight = Spring.GetGroundHeight
 
 function MilitaryB:Name()
 	return "MilitaryB"
@@ -42,21 +39,17 @@ function MilitaryB:Init()
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
 	self.idleSerial = -1 ---@type integer the order of its squad after which it was idle last
-	self.PARAMS = { 0, 0, 0 } ---@type number[]
-	self.GUARD = { 0 } ---@type number[]
+	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)
+	self.GUARD = { 0 } ---@type number[] of its orders on a unit (SquadsTM:UnitOnUnit)
 	self:SetPriority(PRIORITY)
 end
 
 function MilitaryB:Order(cmdID, x, z, timeout) --one order to this unit alone, dropped after the frame timeout
-	local PARAMS = self.PARAMS
-	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
-	self.game:GiveOrder(self.id, cmdID, PARAMS, 0, "1-1", timeout)
+	self.ai.squadstm:UnitOrder(self, cmdID, x, z, timeout)
 end
 
 function MilitaryB:Guard(unitID) --this unit alone guards another
-	local GUARD = self.GUARD
-	GUARD[1] = unitID
-	self.game:GiveOrder(self.id, CMD.GUARD, GUARD, 0, "1-1")
+	self.ai.squadstm:UnitOnUnit(self, CMD.GUARD, unitID)
 end
 
 function MilitaryB:Position() --x, z; nil if it is gone
@@ -79,7 +72,7 @@ function MilitaryB:OwnerBuilt()
 end
 
 function MilitaryB:OwnerIdle() --the rest of a long queue first (OrderQueue)
-	if OrderQueue.GiveRest(self) then
+	if self.ai.squadstm:GiveRest(self) then
 		return
 	end
 	if self.ready and not self.isScout then

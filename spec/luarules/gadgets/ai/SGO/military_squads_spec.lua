@@ -46,40 +46,40 @@ describe("SGO military_squads", function()
 
 		it("splitOff keeps one unit at least", function()
 			local SQUAD = squad(2)
-			local REST = militarytm:splitOff(SQUAD, 0)
+			local REST = militarytm.squadstm:splitOff(SQUAD, 0)
 			assert.same({ 1, 1 }, { #SQUAD.MEMBERS, #REST.MEMBERS })
 		end)
 
 		it("splitUnfit takes out the units that do not fit, whatever they cost", function()
 			local SQUAD = squad(2, 1)
-			local REST = militarytm:splitUnfit(SQUAD, function(behaviour)
+			local REST = militarytm.squadstm:splitUnfit(SQUAD, function(behaviour)
 				return behaviour.UNIT.name == "armpw"
 			end)
 			assert.same({ 2, 108, 1, "armwar" }, { #SQUAD.MEMBERS, SQUAD.force, #REST.MEMBERS, REST.UNIT.name })
-			assert.is_nil(militarytm:splitUnfit(SQUAD, function()
+			assert.is_nil(militarytm.squadstm:splitUnfit(SQUAD, function()
 				return true
 			end))
 		end)
 
 		it("keepUnits keeps the dearest, the others to REST", function()
 			local SQUAD = squad(3, 1)
-			local REST = militarytm:keepUnits(SQUAD, 2, nil)
+			local REST = militarytm.squadstm:keepUnits(SQUAD, 2, nil)
 			assert.same({ 2, 324, 2, 108 }, { #SQUAD.MEMBERS, SQUAD.force, #REST.MEMBERS, REST.force })
 			assert.equal("armwar", SQUAD.MEMBERS[1].UNIT.name)
-			assert.equal(REST, militarytm:keepUnits(SQUAD, 1, REST))
+			assert.equal(REST, militarytm.squadstm:keepUnits(SQUAD, 1, REST))
 			assert.equal(3, #REST.MEMBERS)
 		end)
 
 		it("placeRest: the squad that forms if the one that split formed and none forms now, else home", function()
 			local SQUAD = squad(4)
-			local REST = militarytm:splitOff(SQUAD, 108)
+			local REST = militarytm.squadstm:splitOff(SQUAD, 108)
 			militarytm.FORMING.bot = nil
-			militarytm:placeRest(REST, true)
+			militarytm.squadstm:placeRest(REST, true)
 			assert.equal(REST, militarytm.FORMING.bot)
-			local OTHER = militarytm:splitOff(SQUAD, 54)
-			militarytm:placeRest(OTHER, true) -- one forms already: it goes there
+			local OTHER = militarytm.squadstm:splitOff(SQUAD, 54)
+			militarytm.squadstm:placeRest(OTHER, true) -- one forms already: it goes there
 			assert.same({ "retreating", "home" }, { OTHER.state, OTHER.backKind })
-			militarytm:placeRest(nil, true) -- nothing to place
+			militarytm.squadstm:placeRest(nil, true) -- nothing to place
 		end)
 	end)
 
@@ -149,18 +149,18 @@ describe("SGO military_squads", function()
 			assert.same({ true, false, true }, { radar.support, radar.attached, radar.waiting })
 			assert.equal(1, #militarytm.SUPPORTS)
 			local moves = #M.ordersOf(CMD.MOVE)
-			militarytm:supportWaits(radar, 900, 600)
+			militarytm.squadstm:supportWaits(radar, 900, 600)
 			assert.equal(moves, #M.ordersOf(CMD.MOVE)) -- once
 			local SQUAD = squad(2)
 			militarytm:assign(SQUAD, M.mission(100, 2000, 2000), false)
-			militarytm:attach(radar)
+			militarytm.squadstm:attach(radar)
 			assert.same({ SQUAD, SQUAD.MEMBERS[1], false }, { radar.attached, radar.guarded, radar.waiting })
 			assert.equal(CMD.GUARD, world.orders[#world.orders].commands[1])
 		end)
 
 		it("removeSupport takes it out of the list", function()
 			local radar = M.unit("armmark")
-			militarytm:removeSupport(radar)
+			militarytm.squadstm:removeSupport(radar)
 			assert.same({ 0, false, false }, { #militarytm.SUPPORTS, radar.attached, radar.guarded })
 		end)
 
@@ -169,17 +169,17 @@ describe("SGO military_squads", function()
 			function()
 				local radar, aa = M.unit("armmark"), M.unit("armjeth")
 				local SQUAD = squad(2)
-				assert.is_false(militarytm:mayFollow(radar, SQUAD)) -- forming
+				assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD)) -- forming
 				local MISSION = M.mission(100, 2000, 2000)
 				militarytm:assign(SQUAD, MISSION, false)
-				assert.is_true(militarytm:mayFollow(radar, SQUAD))
-				assert.is_true(militarytm:mayFollow(aa, SQUAD)) -- not an attack
+				assert.is_true(militarytm.squadstm:mayFollow(radar, SQUAD))
+				assert.is_true(militarytm.squadstm:mayFollow(aa, SQUAD)) -- not an attack
 				for _, name in ipairs({ "raid", "airpatrol", "bomb" }) do
 					MISSION.unfollowed = militarytm.MISSIONS[name].unfollowed
-					assert.is_false(militarytm:mayFollow(radar, SQUAD))
+					assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD))
 				end
 				MISSION.unfollowed, MISSION.aaWhenHit = nil, militarytm.MISSIONS.attack.aaWhenHit
-				assert.is_false(militarytm:mayFollow(aa, SQUAD))
+				assert.is_false(militarytm.squadstm:mayFollow(aa, SQUAD))
 			end
 		)
 	end)

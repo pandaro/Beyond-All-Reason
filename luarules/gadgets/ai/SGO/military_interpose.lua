@@ -80,7 +80,7 @@ function MilitaryTM:mayInterpose(SQUAD)
 		and not SQUAD.chase
 		and not SQUAD.interpose
 		and #SQUAD.MEMBERS > 0
-		and self:mayOrder(SQUAD)
+		and self.squadstm:mayOrder(SQUAD)
 end
 
 --the place between the blob and the thing n of ours: from the thing toward the blob, at the range of the squad and
@@ -133,13 +133,13 @@ function MilitaryTM:keepInterposing(SQUAD, blobsam, frame)
 	local n = BLOB and self:stuffNear(BLOB.POS.x, BLOB.POS.z, BLOB.radius)
 	if not BLOB or not n then
 		self:endInterpose(SQUAD, BLOB and "far" or "gone", frame)
-		if self:mayOrder(SQUAD) and not SQUAD.engaged then
+		if self.squadstm:mayOrder(SQUAD) and not SQUAD.engaged then
 			self:endChase(SQUAD)
 		end
 		return
 	end
 	self.INTERPOSED[BLOB.id] = SQUAD
-	if SQUAD.engaged or not self:mayOrder(SQUAD) then
+	if SQUAD.engaged or not self.squadstm:mayOrder(SQUAD) then
 		return
 	end
 	local x, z = self:interposePoint(SQUAD, BLOB, n)
@@ -176,7 +176,7 @@ end
 
 function MilitaryTM:interposeOrder(SQUAD, x, z) --FIGHT to the place, in a straight line
 	SQUAD.interX, SQUAD.interZ = x, z
-	self:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
+	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 end
 
 --the interposition of the squad is over (how: gone, far, retreat, dead, over, hunt...): its line in the black box

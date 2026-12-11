@@ -238,7 +238,7 @@ function MilitaryTM:addHunter(HUNT, behaviour) --it leaves its garrison and its 
 	if SQUAD then
 		behaviour.huntX, behaviour.huntZ = SQUAD.GOAL.x, SQUAD.GOAL.z
 	end
-	self:leave(behaviour, "hunt")
+	self.squadstm:leave(behaviour, "hunt")
 	behaviour.hunt = HUNT
 	HUNT.HUNTERS[#HUNT.HUNTERS + 1] = behaviour
 	HUNT.metal, HUNT.hunters = HUNT.metal + behaviour.UNIT.metalCost, HUNT.hunters + 1
@@ -250,8 +250,7 @@ function MilitaryTM:huntOrders(HUNT, seen, x, z, frame)
 	local timeout = HUNT.frame + HUNT_FRAMES
 	for _, behaviour in ipairs(HUNT.HUNTERS) do
 		if seen then
-			self.ATTACK_PARAMS[1] = HUNT.prey
-			self.game:GiveOrder(behaviour.id, CMD.ATTACK, self.ATTACK_PARAMS, 0, "1-1", timeout)
+			self.squadstm:UnitOnUnit(behaviour, CMD.ATTACK, HUNT.prey, timeout)
 		else
 			behaviour:Order(CMD.FIGHT, x, z, timeout)
 		end
@@ -332,10 +331,9 @@ function MilitaryTM:backFromHunt(behaviour)
 		SQUAD = self:garrisonAt(behaviour.UNIT.mtype, behaviour.huntX, behaviour.huntZ)
 	end
 	if SQUAD then
-		self.UNITS_OF[SQUAD.mtype] = (self.UNITS_OF[SQUAD.mtype] or 0) + 1
-		self:addMember(SQUAD, behaviour)
+		self.squadstm:enlist(behaviour, SQUAD)
 		local GOAL = SQUAD.GOAL
-		behaviour:Order(CMD.FIGHT, GOAL.x, GOAL.z, self:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z))
+		behaviour:Order(CMD.FIGHT, GOAL.x, GOAL.z, self.squadstm:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z))
 	else
 		self:toSquad(behaviour, false)
 	end

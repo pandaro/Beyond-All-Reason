@@ -122,7 +122,7 @@ describe("SGO OrderQueue", function()
 			escort(road(45))
 			local leader = SQUAD.leader ---@type table
 			M.nextTurn()
-			Move.escort(militarytm, SQUAD, 44) -- two turns
+			Move.escort(militarytm.squadstm, SQUAD, 44) -- two turns
 			assert.equal(0, world.env.OrderQueue.Waiting(leader))
 			M.moveTo({ leader }, 100 + 10 * 20, 300)
 			leader:OwnerIdle()
@@ -143,12 +143,12 @@ describe("SGO OrderQueue", function()
 
 	describe("an order refused", function()
 		it("an escort refused leaves the squad with no order: no count, serial, timeout or phase", function()
-			local orders, serial, timeout, phase = militarytm.orders, SQUAD.serial, SQUAD.timeout, SQUAD.phase
+			local orders, serial, timeout, phase = militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout, SQUAD.phase
 			world.refuseOrders = true
 			escort(road(3))
 			assert.same(
 				{ orders, serial, timeout, phase },
-				{ militarytm.orders, SQUAD.serial, SQUAD.timeout, SQUAD.phase }
+				{ militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout, SQUAD.phase }
 			)
 			assert.equal(0, #M.ordersOf(CMD.GUARD))
 			assert.equal(1, #M.lines("%[SGO order%] refused team=1 .* who=MilitaryB id=" .. list[4].id))
@@ -156,15 +156,15 @@ describe("SGO OrderQueue", function()
 
 		it("MilitaryTM:Order refused: false, nothing counted, a line for the squad", function()
 			militarytm:assign(SQUAD, MISSION, false)
-			local orders, serial, timeout = militarytm.orders, SQUAD.serial, SQUAD.timeout
+			local orders, serial, timeout = militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout
 			world.refuseOrders = true
 			M.nextTurn()
-			assert.is_false(militarytm:Order(SQUAD, CMD.FIGHT, 500, 500, 400))
-			assert.same({ orders, serial, timeout }, { militarytm.orders, SQUAD.serial, SQUAD.timeout })
+			assert.is_false(militarytm.squadstm:Order(SQUAD, CMD.FIGHT, 500, 500, 400))
+			assert.same({ orders, serial, timeout }, { militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout })
 			assert.equal(1, #M.lines("%[SGO order%] refused .* who=squad id=" .. SQUAD.id .. " cmd=" .. CMD.FIGHT))
 			world.refuseOrders = false
-			assert.is_true(militarytm:Order(SQUAD, CMD.FIGHT, 500, 500, 400))
-			assert.same({ orders + 1, serial + 1 }, { militarytm.orders, SQUAD.serial })
+			assert.is_true(militarytm.squadstm:Order(SQUAD, CMD.FIGHT, 500, 500, 400))
+			assert.same({ orders + 1, serial + 1 }, { militarytm.squadstm.orders, SQUAD.serial })
 		end)
 
 		it("steps refused keep the step: the next turn tries the same one", function()

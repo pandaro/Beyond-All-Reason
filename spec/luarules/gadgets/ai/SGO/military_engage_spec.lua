@@ -242,7 +242,7 @@ describe("SGO military_engage", function()
 			GARRISON.state, GARRISON.MISSION = "active", militarytm.MISSIONS.defense
 			local GOAL = GARRISON.GOAL
 			GOAL.hold, GOAL.x, GOAL.z, GOAL.anchor = true, x, z, "base"
-			militarytm:centre(GARRISON)
+			militarytm.squadstm:centre(GARRISON)
 			return GARRISON
 		end
 
@@ -317,9 +317,9 @@ describe("SGO military_engage", function()
 			before_each(function()
 				world.blobs.G = {}
 				M.moveTo(A.MEMBERS, 3000, 3000) -- out of the fight
-				militarytm:centre(A)
+				militarytm.squadstm:centre(A)
 				F = M.squadOf(M.army(2)[1])
-				militarytm:centre(F)
+				militarytm.squadstm:centre(F)
 				M.nextTurn()
 			end)
 

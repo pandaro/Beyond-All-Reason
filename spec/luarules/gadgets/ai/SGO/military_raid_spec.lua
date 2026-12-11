@@ -72,7 +72,7 @@ describe("SGO military_raid", function()
 			assert.is_false(MISSION.Fits(ham, nil)) -- not a raider
 			world.DEFS[world.ids.armwar].raider = true
 			local war = M.unit("armwar") -- 270 metal: more than the 3 armpw, its kind wins in the squad
-			militarytm:addMember(SQUAD, war)
+			militarytm.squadstm:addMember(SQUAD, war)
 			world.frame = world.frame + 1
 			assert.same({ false, true }, { MISSION.Fits(list[1], SQUAD), MISSION.Fits(war, SQUAD) })
 			list[1].isScout = true
@@ -321,7 +321,7 @@ describe("SGO military_raid", function()
 			mex(800, 900, 700)
 			militarytm:chooseRaid(SQUAD, 100, 100, SQUAD.GOAL)
 			M.moveTo(list, 100, 401, 3, 3)
-			militarytm:rebuild(SQUAD)
+			militarytm.squadstm:rebuild(SQUAD)
 			militarytm:raidStart(SQUAD)
 			assert.same({ "gather", 100, 100 }, { SQUAD.phase, SQUAD.waitX, SQUAD.waitZ })
 			M.moveTo(list, 100, 100)
@@ -383,7 +383,7 @@ describe("SGO military_raid", function()
 
 		it("raidExit: at the target, a surprise of towers it is in time for stays; else all leave, and home", function()
 			M.moveTo(list, 900, 700)
-			militarytm:centre(SQUAD)
+			militarytm.squadstm:centre(SQUAD)
 			assert.is_false(militarytm:raidExit(SQUAD, world.frame))
 			local TOWER = M.newBlob(9, 900, 800, 300) -- (162 / 300)^2: a surprise; 0.74 s to kill a raider
 			world.blobs.STATIC[1] = TOWER
@@ -402,7 +402,7 @@ describe("SGO military_raid", function()
 
 		it("raidExit: an army there is never in time", function()
 			M.moveTo(list, 900, 700)
-			militarytm:centre(SQUAD)
+			militarytm.squadstm:centre(SQUAD)
 			army(900, 800, 300)
 			assert.is_false(militarytm:raidInTime(SQUAD, 900, 700))
 			assert.is_true(militarytm:raidExit(SQUAD, world.frame))

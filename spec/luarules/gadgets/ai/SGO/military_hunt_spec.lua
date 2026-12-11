@@ -34,9 +34,9 @@ describe("SGO military_hunt", function()
 	-- a third armpw in the garrison, at the base: one stays when two hunt
 	local function third()
 		local behaviour = M.unit("armpw")
-		militarytm:leave(behaviour, "test")
+		militarytm.squadstm:leave(behaviour, "test")
 		militarytm.UNITS_OF.bot = militarytm.UNITS_OF.bot + 1
-		militarytm:addMember(SQUAD, behaviour)
+		militarytm.squadstm:addMember(SQUAD, behaviour)
 		M.moveTo({ behaviour }, BASE_X, BASE_Z)
 		list[3] = behaviour
 	end
@@ -294,7 +294,7 @@ describe("SGO military_hunt", function()
 			militarytm:backFromHunt(list[1])
 			assert.same({ OTHER, 3 }, { list[1].squad, #OTHER.MEMBERS })
 			list[1].huntSquad, list[1].huntX = SQUAD, BASE_X + 2000 -- an anchor with no garrison
-			militarytm:leave(list[1], "test")
+			militarytm.squadstm:leave(list[1], "test")
 			militarytm:backFromHunt(list[1])
 			assert.equal("forming", list[1].squad.state)
 		end)

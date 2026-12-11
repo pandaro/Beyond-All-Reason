@@ -440,11 +440,11 @@ function MilitaryTM:bombRoad(SQUAD)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	if SQUAD.dirty then
-		self:rebuild(SQUAD)
+		self.squadstm:rebuild(SQUAD)
 	end
-	local timeout = self:Timeout(mathMax(self:slowestSpeed(SQUAD), 1), length)
-	if self:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout) then
-		self:CountOrder(SQUAD)
+	local timeout = self.squadstm:Timeout(mathMax(self.squadstm:slowestSpeed(SQUAD), 1), length)
+	if self.squadstm:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout) then
+		self.squadstm:CountOrder(SQUAD)
 		SQUAD.serial = SQUAD.serial + 1
 		SQUAD.timeout = timeout
 	end

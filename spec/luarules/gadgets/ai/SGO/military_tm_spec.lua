@@ -521,7 +521,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.equal(12, #ordersOf(CMD.FIGHT))
 				assert.same({ "attack", true }, { SQUAD.MISSION.name, SQUAD.engaged ~= false })
 				assert.equal(0, militarytm.ENDED.over)
-				assert.equal(1, militarytm.turnOrdersMost)
+				assert.equal(1, militarytm.squadstm.turnOrdersMost)
 			end
 		)
 
@@ -567,8 +567,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, fightsTo(BASE_X, BASE_Z))
 			turn()
 			assert.equal(2, fightsTo(BASE_X, BASE_Z))
-			assert.equal(1, militarytm.turnOrdersMost)
-			assert.equal(3, militarytm.orders)
+			assert.equal(1, militarytm.squadstm.turnOrdersMost)
+			assert.equal(3, militarytm.squadstm.orders)
 		end)
 	end)
 
@@ -853,7 +853,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			moveTo(list, 900, 100)
 			world.blobs.G[2] = newBlob(2, 1000, 100, 1000)
 			turn()
-			militarytm:centre(SQUAD)
+			militarytm.squadstm:centre(SQUAD)
 			militarytm:Estimate(SQUAD, 900, 100, nil)
 		end)
 
@@ -943,7 +943,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local OTHER = squadOf(late)
 			OTHER.state = "active" -- not the one that forms at the rally point
 			militarytm.FORMING.bot = nil
-			militarytm:centre(OTHER)
+			militarytm.squadstm:centre(OTHER)
 			turn(150)
 			assert.same({ "squad", OTHER }, { SQUAD.backKind, SQUAD.backJoin })
 			moveTo(list, 120, 300)
@@ -2158,7 +2158,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, #militarytm.SUPPORTS)
 			local order = world.orders[#world.orders]
 			assert.same({ radar.id, CMD.GUARD, list[1].id }, { order.unit, order.commands[1], order.params[1][1] })
-			assert.equal(1, militarytm.counts.attached)
+			assert.equal(1, militarytm.squadstm.counts.attached)
 			assert.equal(54, squadOf(list[1]).force)
 		end)
 
@@ -2210,7 +2210,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			list[1]:OwnerDamaged(SgoTeam.engineUnit(world, 950))
 			turn()
 			assert.same({ true, true, false }, { aa[1].attached ~= false, aa[2].attached ~= false, aa[3].attached })
-			assert.equal(2, militarytm.counts.aaAttack)
+			assert.equal(2, militarytm.squadstm.counts.aaAttack)
 		end)
 
 		it("as antiair follows a squad of defense", function()
@@ -2232,14 +2232,14 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			}
 			local aa = { unit("armjeth"), unit("armjeth"), unit("armjeth") }
 			assert.same({ list[1], list[1], list[1] }, { aa[1].guarded, aa[2].guarded, aa[3].guarded })
-			assert.equal(0, militarytm.counts.aaGarrison)
+			assert.equal(0, militarytm.squadstm.counts.aaGarrison)
 			air = 100
 			for _, support in ipairs(aa) do
 				support.attached, support.guarded = false, false
 			end
 			turn()
 			assert.same({ true, true, false }, { aa[1].attached ~= false, aa[2].attached ~= false, aa[3].attached })
-			assert.equal(2, militarytm.counts.aaGarrison)
+			assert.equal(2, militarytm.squadstm.counts.aaGarrison)
 		end)
 	end)
 
@@ -2498,8 +2498,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("merges a patrol into the one at its point: nothing is left open on the squad gone", function()
 			local GONE ---@type table?
-			local merge = militarytm.merge
-			militarytm.merge = function(tm, FROM, INTO, how)
+			local merge = militarytm.squadstm.merge
+			militarytm.squadstm.merge = function(tm, FROM, INTO, how)
 				GONE = FROM
 				return merge(tm, FROM, INTO, how)
 			end
@@ -2742,19 +2742,19 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("leave: the force goes down with each unit, and the squad is gone with the last", function()
 			local list = army(3)
 			local SQUAD = squadOf(list[1])
-			militarytm:leave(list[1], "dead")
+			militarytm.squadstm:leave(list[1], "dead")
 			assert.same({ 2, 108, 2 }, { membersOf(SQUAD), SQUAD.force, militarytm.UNITS_OF.bot })
-			militarytm:leave(list[2], "dead")
-			militarytm:leave(list[3], "dead")
+			militarytm.squadstm:leave(list[2], "dead")
+			militarytm.squadstm:leave(list[3], "dead")
 			assert.same({ 0, true, 0 }, { membersOf(SQUAD), SQUAD.gone, #militarytm.SQUADS })
 			assert.is_nil(list[3].squad)
 		end)
 
 		it("Timeout: the road over the speed, twice, and TIMEOUT_MARGIN; the margin alone without a speed", function()
 			world.frame = 1000
-			assert.equal(1000 + 400 / 40 * 30 * 2 + TIMEOUT_MARGIN, militarytm:Timeout(40, 400))
-			assert.equal(1000 + TIMEOUT_MARGIN, militarytm:Timeout(0, 400))
-			assert.equal(1000 + TIMEOUT_MARGIN, militarytm:Timeout(40, math.huge))
+			assert.equal(1000 + 400 / 40 * 30 * 2 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(40, 400))
+			assert.equal(1000 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(0, 400))
+			assert.equal(1000 + TIMEOUT_MARGIN, militarytm.squadstm:Timeout(40, math.huge))
 		end)
 	end)
 end)

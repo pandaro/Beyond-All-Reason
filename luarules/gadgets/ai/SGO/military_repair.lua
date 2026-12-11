@@ -61,7 +61,7 @@ end
 --the damage): the squad counts it (military_engage.lua) and is in contact. The unit stays in its squad, whatever its
 --health: it goes to be repaired with the squad (WoundedRetreat, WoundedAtAnchor)
 function MilitaryTM:Damaged(behaviour, attacker, damage)
-	self:hitBy(behaviour, attacker)
+	self.squadstm:hitBy(behaviour, attacker)
 	local SQUAD = behaviour.squad
 	if SQUAD then
 		local frame = spGetGameFrame()
@@ -95,7 +95,7 @@ function MilitaryTM:wound(behaviour)
 	if behaviour.support then
 		behaviour.attached, behaviour.guarded, behaviour.waiting = false, false, false
 	else
-		self:leave(behaviour, "repair")
+		self.squadstm:leave(behaviour, "repair")
 	end
 	local health = self:hurt(behaviour) or 0
 	behaviour.wounded, behaviour.health, behaviour.repairFrame, behaviour.idleThere = true, health, 0, false
@@ -223,7 +223,7 @@ function MilitaryTM:toRepair(behaviour)
 	end
 	behaviour.repairAt, behaviour.idleThere = nano and "nano" or "rally", false
 	behaviour.repairX, behaviour.repairZ = toX, toZ
-	behaviour:Order(CMD.MOVE, toX, toZ, self:unitTimeout(behaviour, x, z, toX, toZ))
+	behaviour:Order(CMD.MOVE, toX, toZ, self.squadstm:unitTimeout(behaviour, x, z, toX, toZ))
 end
 
 function MilitaryTM:repairIdle(behaviour) --a wounded unit is where it is repaired (or its order was dropped)

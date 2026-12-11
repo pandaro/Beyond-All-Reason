@@ -244,7 +244,7 @@ function MilitaryTM:TurnOnTheRoad(SQUAD, frame)
 	if not self:badContact(SQUAD, count) then
 		if SQUAD.waiting then --its force is enough now: on
 			SQUAD.waiting = false
-			MilitaryMove.Go(self, SQUAD, x, z)
+			MilitaryMove.Go(self.squadstm, SQUAD, x, z)
 			return true
 		end
 		return false
@@ -267,12 +267,12 @@ function MilitaryTM:TurnOnTheRoad(SQUAD, frame)
 	return true
 end
 
---along the road that avoids, of count waypoints in STEPS, as steps (military_move.lua)
+--along the road that avoids, of count waypoints in STEPS, as steps (squads_move.lua)
 function MilitaryTM:avoid(SQUAD, x, z, count)
 	SQUAD.waiting, SQUAD.avoiding = false, true
 	self.counts.avoided = self.counts.avoided + 1
 	SQUAD.LOG.TRIP.avoided = SQUAD.LOG.TRIP.avoided + 1
-	MilitaryMove.Steps(self, SQUAD, x, z, count)
+	MilitaryMove.Steps(self.squadstm, SQUAD, x, z, count)
 end
 
 --it waits for its force to be enough, MOVE to a safe place: the retreat point (RetreatPoint) but the rally point, where
@@ -286,7 +286,7 @@ function MilitaryTM:wait(SQUAD, frame)
 	SQUAD.waiting, SQUAD.waitX, SQUAD.waitZ, SQUAD.phase, SQUAD.avoiding = frame, x, z, "wait", false
 	self.counts.waited = self.counts.waited + 1
 	SQUAD.LOG.TRIP.waited = SQUAD.LOG.TRIP.waited + 1
-	self:Order(
+	self.squadstm:Order(
 		SQUAD,
 		CMD.MOVE,
 		x,

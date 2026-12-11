@@ -23,7 +23,7 @@ describe("SGO military_move", function()
 		world.paths["900 100"] = PATH
 		MISSION.mode = mode
 		M.nextTurn()
-		Move.Go(militarytm, SQUAD, 100, 100)
+		Move.Go(militarytm.squadstm, SQUAD, 100, 100)
 	end
 
 	-- the orders given since the mark, of this command
@@ -90,7 +90,7 @@ describe("SGO military_move", function()
 		it("Steps: along waypoints already there, without a leader", function()
 			SQUAD.STEPS[1], SQUAD.STEPS[2], SQUAD.STEPS[3], SQUAD.STEPS[4] = 500, 500, 900, 100
 			SQUAD.leader = list[4]
-			Move.Steps(militarytm, SQUAD, 100, 100, 2)
+			Move.Steps(militarytm.squadstm, SQUAD, 100, 100, 2)
 			assert.same({ "steps", 1, 1, false }, { SQUAD.phase, SQUAD.steps, SQUAD.step, SQUAD.leader })
 			assert.same({ 500, 10, 500 }, M.ordersOf(CMD.MOVE)[1].params[1])
 		end)
@@ -119,7 +119,7 @@ describe("SGO military_move", function()
 			assert.equal(3, #GUARDS)
 			assert.same({ { list[4].id }, nil }, { GUARDS[1].params[1], GUARDS[1].timeout })
 			M.nextTurn()
-			Move.escort(militarytm, SQUAD, 2) -- from the second turn: a shorter queue
+			Move.escort(militarytm.squadstm, SQUAD, 2) -- from the second turn: a shorter queue
 			assert.same({ { { 600, 10, 600 } }, 2, serial + 1 }, { world.orders[5].params, SQUAD.step, SQUAD.serial })
 		end)
 
@@ -148,7 +148,7 @@ describe("SGO military_move", function()
 				for n = 1, 3 do
 					world.units[list[n].id].x = nil
 				end
-				Move.newLeader(militarytm, SQUAD) -- their units are gone
+				Move.newLeader(militarytm.squadstm, SQUAD) -- their units are gone
 				assert.equal(3, M.fightsTo(900, 100))
 				assert.equal("", SQUAD.phase)
 			end
@@ -159,7 +159,7 @@ describe("SGO military_move", function()
 			M.nextTurn()
 			M.moveTo(list, 550, 600)
 			world.units[list[4].id].x = nil -- the slowest has no position
-			Move.newLeader(militarytm, SQUAD)
+			Move.newLeader(militarytm.squadstm, SQUAD)
 			assert.equal(list[1], SQUAD.leader)
 			assert.equal(0, M.fightsTo(900, 100))
 		end)
@@ -171,7 +171,7 @@ describe("SGO military_move", function()
 			assert.is_false(SQUAD.leader)
 			assert.equal(mark, #world.orders)
 			M.nextTurn()
-			Move.Check(militarytm, SQUAD)
+			Move.Check(militarytm.squadstm, SQUAD)
 			assert.equal(list[1], SQUAD.leader)
 		end)
 
@@ -179,12 +179,12 @@ describe("SGO military_move", function()
 			go("escort", { 300, 600, 600, 600 })
 			M.nextTurn()
 			M.moveTo(list, 600 + REACHED + 1, 600)
-			assert.is_true(Move.Idle(militarytm, SQUAD, list[1])) -- a guard: the movement takes it, no order
+			assert.is_true(Move.Idle(militarytm.squadstm, SQUAD, list[1])) -- a guard: the movement takes it, no order
 			list[4]:OwnerIdle()
 			assert.equal(0, M.fightsTo(900, 100))
 			M.moveTo(list, 600 + REACHED, 600)
 			list[4].idleSerial = SQUAD.serial - 1 -- idle before its last order
-			Move.checkLeader(militarytm, SQUAD)
+			Move.checkLeader(militarytm.squadstm, SQUAD)
 			assert.equal(0, M.fightsTo(900, 100))
 			list[4]:OwnerIdle()
 			assert.equal(4, M.fightsTo(900, 100))
@@ -197,29 +197,29 @@ describe("SGO military_move", function()
 			go("steps", { 300, 600, 600, 600 })
 			M.nextTurn()
 			M.moveTo(list, 300, 600)
-			Move.checkStep(militarytm, SQUAD) -- nobody idle since the order
+			Move.checkStep(militarytm.squadstm, SQUAD) -- nobody idle since the order
 			assert.equal(4, #M.ordersOf(CMD.MOVE))
 			for n = 1, 4 do
 				list[n].idleSerial = SQUAD.serial
 			end
-			Move.checkStep(militarytm, SQUAD)
+			Move.checkStep(militarytm.squadstm, SQUAD)
 			assert.same({ 2, 8 }, { SQUAD.step, #M.ordersOf(CMD.MOVE) })
 			assert.same({ 600, 10, 600 }, M.ordersOf(CMD.MOVE)[8].params[1])
 			M.moveTo(list, 600, 600)
 			for n = 1, 4 do
 				list[n].idleSerial = SQUAD.serial
 			end
-			Move.Check(militarytm, SQUAD)
+			Move.Check(militarytm.squadstm, SQUAD)
 			assert.same({ 4, "" }, { M.fightsTo(900, 100), SQUAD.phase })
 		end)
 
 		it("Idle: the movement takes the unit on steps, escort and wait; not on the way to the goal", function()
 			go("fight")
-			assert.is_false(Move.Idle(militarytm, SQUAD, list[1]))
+			assert.is_false(Move.Idle(militarytm.squadstm, SQUAD, list[1]))
 			SQUAD.phase = "wait"
-			assert.is_true(Move.Idle(militarytm, SQUAD, list[1]))
+			assert.is_true(Move.Idle(militarytm.squadstm, SQUAD, list[1]))
 			again("steps", { 300, 600 })
-			assert.is_true(Move.Idle(militarytm, SQUAD, list[1]))
+			assert.is_true(Move.Idle(militarytm.squadstm, SQUAD, list[1]))
 		end)
 	end)
 
@@ -228,7 +228,7 @@ describe("SGO military_move", function()
 		local function join()
 			local late = M.unit("armpw", 200, 200)
 			local mark = #world.orders
-			Move.Join(militarytm, SQUAD, late)
+			Move.Join(militarytm.squadstm, SQUAD, late)
 			return world.orders[mark + 1], late
 		end
 
@@ -237,7 +237,7 @@ describe("SGO military_move", function()
 			local order = join()
 			assert.same({ CMD.FIGHT, { 900, 10, 100 }, "1-1" }, { order.commands[1], order.params[1], order.method })
 			assert.equal(
-				militarytm:Timeout(world.DEFS[world.ids.armpw].speed, math.sqrt(700 ^ 2 + 100 ^ 2)),
+				militarytm.squadstm:Timeout(world.DEFS[world.ids.armpw].speed, math.sqrt(700 ^ 2 + 100 ^ 2)),
 				order.timeout
 			)
 			MISSION.mode = "move"
@@ -263,11 +263,11 @@ describe("SGO military_move", function()
 			local late = M.unit("armpw", 200, 200)
 			world.units[late.id].x = nil
 			local mark = #world.orders
-			Move.Join(militarytm, SQUAD, late)
+			Move.Join(militarytm.squadstm, SQUAD, late)
 			function MISSION.Join()
 				return true
 			end
-			Move.Join(militarytm, SQUAD, list[1])
+			Move.Join(militarytm.squadstm, SQUAD, list[1])
 			assert.equal(mark, #world.orders)
 		end)
 	end)

@@ -296,7 +296,7 @@ function MISSION.Go(tm, SQUAD) --a patrol joins the one at its point, an escort 
 	local GOAL = SQUAD.GOAL
 	local OTHER = GOAL.airEscort > 0 and tm:bombersEscorted(GOAL.airEscort, SQUAD) or tm:patrolAt(SQUAD)
 	if OTHER then
-		tm:merge(SQUAD, OTHER)
+		tm.squadstm:merge(SQUAD, OTHER)
 		return true
 	end
 	tm:airGo(SQUAD)
@@ -324,12 +324,12 @@ function MISSION.Turn(tm, SQUAD, frame)
 	end
 	local GOAL = SQUAD.GOAL
 	if GOAL.airEscort > 0 then
-		if STATE.guarded ~= tm:escortLeader(GOAL.airEscort) and tm:mayOrder(SQUAD) then
+		if STATE.guarded ~= tm:escortLeader(GOAL.airEscort) and tm.squadstm:mayOrder(SQUAD) then
 			tm:airGo(SQUAD)
 		end
 		return true
 	end
-	if frame - STATE.look < AIR_LOOK_FRAMES or not tm:mayOrder(SQUAD) then
+	if frame - STATE.look < AIR_LOOK_FRAMES or not tm.squadstm:mayOrder(SQUAD) then
 		return true
 	end
 	STATE.look = frame
@@ -498,15 +498,14 @@ function MilitaryTM:airGo(SQUAD)
 	local GOAL, STATE = SQUAD.GOAL, SQUAD.STATE.airpatrol
 	SQUAD.phase, SQUAD.arrived = "air", true
 	if SQUAD.dirty then
-		self:rebuild(SQUAD)
+		self.squadstm:rebuild(SQUAD)
 	end
-	self:CountOrder(SQUAD)
+	self.squadstm:CountOrder(SQUAD)
 	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, HUGE
 	if GOAL.airEscort > 0 then
 		STATE.guarded = self:escortLeader(GOAL.airEscort)
 		if STATE.guarded > 0 then
-			self.GUARD_PARAMS[1] = STATE.guarded
-			self.game:GiveOrder(SQUAD.IDS, CMD.GUARD, self.GUARD_PARAMS, 0, "1-2")
+			self.squadstm:OnUnit(SQUAD.IDS, CMD.GUARD, STATE.guarded)
 		end
 		return
 	end
@@ -528,7 +527,7 @@ function MilitaryTM:airGo(SQUAD)
 	for k = #CMDS, 3, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	self:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, nil)
+	self.squadstm:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, nil)
 end
 
 -- the intercept
@@ -555,12 +554,11 @@ function MilitaryTM:intercept(SQUAD, frame)
 	AIR.targetMetal, AIR.intercepts = best.UNIT.metalCost, AIR.intercepts + 1
 	self.counts.intercepts = self.counts.intercepts + 1
 	if SQUAD.dirty then
-		self:rebuild(SQUAD)
+		self.squadstm:rebuild(SQUAD)
 	end
-	self:CountOrder(SQUAD)
+	self.squadstm:CountOrder(SQUAD)
 	SQUAD.serial = SQUAD.serial + 1
-	self.GUARD_PARAMS[1] = best.id
-	self.game:GiveOrder(SQUAD.IDS, CMD.ATTACK, self.GUARD_PARAMS, 0, "1-2", frame + INTERCEPT_FRAMES)
+	self.squadstm:OnUnit(SQUAD.IDS, CMD.ATTACK, best.id, frame + INTERCEPT_FRAMES)
 	return true
 end
 
@@ -612,7 +610,7 @@ function MilitaryTM:AirSeen(frame)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local patrol = SQUAD.MISSION == MISSION and SQUAD.GOAL.airEscort <= 0 and SQUAD.state == "active"
 		if patrol and SQUAD.STATE.airpatrol.target <= 0 and #SQUAD.MEMBERS > 0 then
-			if self:mayOrder(SQUAD) then
+			if self.squadstm:mayOrder(SQUAD) then
 				self:intercept(SQUAD, frame)
 			else
 				SQUAD.STATE.airpatrol.look = -AIR_LOOK_FRAMES

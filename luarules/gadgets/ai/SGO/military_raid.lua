@@ -211,12 +211,11 @@ function MISSION.Go(tm, SQUAD)
 	end
 	SQUAD.phase, SQUAD.arrived = "guard", true --an escort never arrives: it follows
 	if SQUAD.dirty then
-		tm:rebuild(SQUAD)
+		tm.squadstm:rebuild(SQUAD)
 	end
-	tm:CountOrder(SQUAD)
+	tm.squadstm:CountOrder(SQUAD)
 	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, HUGE
-	tm.GUARD_PARAMS[1] = GOAL.builder
-	tm.game:GiveOrder(SQUAD.IDS, CMD.GUARD, tm.GUARD_PARAMS, 0, "1-2")
+	tm.squadstm:OnUnit(SQUAD.IDS, CMD.GUARD, GOAL.builder)
 	return true
 end
 
@@ -247,7 +246,7 @@ function MISSION.Turn(tm, SQUAD, frame)
 		return true
 	end
 	if SQUAD.phase == "gather" then
-		if tm:IdleAt(SQUAD, SQUAD.waitX, SQUAD.waitZ) or frame >= SQUAD.timeout then
+		if tm.squadstm:IdleAt(SQUAD, SQUAD.waitX, SQUAD.waitZ) or frame >= SQUAD.timeout then
 			tm:raidRoad(SQUAD)
 		end
 		return true
@@ -646,7 +645,7 @@ function MilitaryTM:raidStart(SQUAD)
 		local x, z = MEMBERS[n]:Position()
 		if x and self:distanceSquared(x, z, gatherX, gatherZ) > RAID_GATHER * RAID_GATHER then
 			SQUAD.phase, SQUAD.waitX, SQUAD.waitZ = "gather", gatherX, gatherZ
-			self:Order(SQUAD, CMD.MOVE, gatherX, gatherZ, HUGE)
+			self.squadstm:Order(SQUAD, CMD.MOVE, gatherX, gatherZ, HUGE)
 			return
 		end
 	end
@@ -689,9 +688,9 @@ function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
 	for k = #CMDS, n + 1, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	local timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
-	if self:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout) then
-		self:CountOrder(SQUAD)
+	local timeout = self.squadstm:Timeout(self.squadstm:slowestSpeed(SQUAD), length)
+	if self.squadstm:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout) then
+		self.squadstm:CountOrder(SQUAD)
 		SQUAD.serial = SQUAD.serial + 1
 		SQUAD.timeout = timeout
 	end

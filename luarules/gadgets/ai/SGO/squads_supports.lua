@@ -1,0 +1,165 @@
+--the support of SquadsTM (squads_tm.lua). A support unit (radar, jammer, targeting, antiair, a shield: categories of
+--ArmyGM, MilitaryTM.IsSupport) makes no squad: it guards a unit of the closest active squad that it reaches, and finds
+--another when that one is gone. An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
+--StrategyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
+--missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a garrison
+--with damage by planes within AA_ANCHOR_RADIUS of its anchor, DamageAM) comes first for an antiair, AA_PER_ATTACK at
+--most a squad too, and calls the antiair of the quiet ones (T81)
+
+--TEMPORARY: the numbers of the support
+local AA_ANCHOR_RADIUS = 1200 --@tune 600 2000 elmos from the anchor of a garrison within which planes hit it (DamageAM)
+local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack, or with a garrison that planes hit
+
+local spGetGameFrame = Spring.GetGameFrame
+local spGetUnitDefID = Spring.GetUnitDefID
+
+function SquadsTM:addSupport(behaviour)
+	behaviour.support = true
+	behaviour.attached, behaviour.guarded, behaviour.waiting = false, false, false
+	self.SUPPORTS[#self.SUPPORTS + 1] = behaviour
+	self:attach(behaviour)
+end
+
+function SquadsTM:removeSupport(behaviour) --it is dead
+	local SUPPORTS = self.SUPPORTS
+	for n = 1, #SUPPORTS do
+		if SUPPORTS[n] == behaviour then
+			SUPPORTS[n] = SUPPORTS[#SUPPORTS]
+			SUPPORTS[#SUPPORTS] = nil
+			break
+		end
+	end
+	behaviour.attached, behaviour.guarded = false, false
+end
+
+function SquadsTM:turnSupports() --every support that is not with a squad it may follow looks for one
+	local SUPPORTS = self.SUPPORTS
+	for n = 1, #SUPPORTS do
+		local support = SUPPORTS[n]
+		if not support.wounded then
+			if not self:followsWell(support) then
+				self:attach(support)
+			elseif support.UNIT.category == "antiair" and not self:airHit(support.attached) then
+				self:attach(support, true) --a squad that planes hit calls it
+			end
+		end
+	end
+end
+
+--it guards a unit that is still in its squad, and the squad is one it may follow
+function SquadsTM:followsWell(support)
+	local SQUAD, guarded = support.attached, support.guarded
+	return SQUAD ~= false and guarded ~= false and guarded.squad == SQUAD and self:mayFollow(support, SQUAD)
+end
+
+function SquadsTM:airOnAttacks() --StrategyAM knows of enemy planes, and a plane has hit a squad of attack
+	local strategyam = self.ai.strategyam ---@type table?
+	return self.airHitFrame ~= nil and strategyam ~= nil and strategyam:LastAir() ~= nil
+end
+
+--planes hit the squad: an attack while airOnAttacks, a garrison with damage by planes within AA_ANCHOR_RADIUS of its
+--anchor (DamageAM); once a frame
+function SquadsTM:airHit(SQUAD)
+	local frame = spGetGameFrame()
+	if SQUAD.airHitFrame == frame then
+		return SQUAD.airHit
+	end
+	local MISSION, hit = SQUAD.MISSION or MilitaryTM.NO_MISSION, false ---@type table, boolean
+	if MISSION.aaWhenHit then
+		hit = self:airOnAttacks()
+	elseif MISSION.defends then
+		local damageam = self.ai.damageam ---@type table?
+		hit = damageam ~= nil and damageam:AirDamage(SQUAD.GOAL.x, SQUAD.GOAL.z, AA_ANCHOR_RADIUS) > 0
+	end
+	SQUAD.airHit, SQUAD.airHitFrame = hit, frame
+	return hit
+end
+
+--an active squad (or one that goes back with it) with units, of the ground; an antiair only with an attack while
+--airOnAttacks, and AA_PER_ATTACK antiair at most with a squad that planes hit
+function SquadsTM:mayFollow(support, SQUAD)
+	if SQUAD.gone or SQUAD.state == "forming" or #SQUAD.MEMBERS == 0 then
+		return false
+	end
+	local MISSION = SQUAD.MISSION or MilitaryTM.NO_MISSION
+	if MISSION.unfollowed then --too slow for a raid, and planes
+		return false
+	end
+	if support.UNIT.category ~= "antiair" then
+		return true
+	elseif not self:airHit(SQUAD) then
+		return not MISSION.aaWhenHit
+	end
+	local count = 0
+	for _, OTHER in ipairs(self.SUPPORTS) do
+		if OTHER ~= support and OTHER.attached == SQUAD and OTHER.UNIT.category == "antiair" then
+			count = count + 1
+		end
+	end
+	return count < AA_PER_ATTACK
+end
+
+--the closest active squad that it may follow and reaches: it guards its leader, or its first unit; with none, it goes
+--to the rally point of its network, once. An antiair takes first the closest that planes hit (airHit); only those with
+--hit, and with none it stays where it is
+function SquadsTM:attach(support, hit)
+	local x, z = support:Position()
+	if not x then
+		return
+	end
+	local mapgm, mtype = self.ai.mapgm, support.UNIT.mtype
+	local antiair = support.UNIT.category == "antiair"
+	local best, closest, bestHit = nil, math.huge, false ---@type table?, number, boolean
+	for _, SQUAD in ipairs(self.SQUADS) do
+		local squadHit = antiair and SQUAD.state == "active" and self:airHit(SQUAD)
+		local wanted = SQUAD.state == "active" and (squadHit or not hit and not bestHit)
+		if wanted and self:mayFollow(support, SQUAD) then
+			local distance = self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ)
+			local better = squadHit and not bestHit or distance < closest
+			if better and mapgm:Reachable(mtype, x, z, SQUAD.centreX, SQUAD.centreZ) then
+				best, closest, bestHit = SQUAD, distance, squadHit
+			end
+		end
+	end
+	if hit and not best then
+		return
+	elseif not best then
+		support.attached, support.guarded = false, false
+		self:supportWaits(support, x, z)
+		return
+	end
+	local guarded = best.leader or best.MEMBERS[1]
+	support.attached, support.guarded, support.waiting = best, guarded, false
+	support:Guard(guarded.id)
+	self.counts.attached = self.counts.attached + 1
+	if antiair and best.MISSION.aaWhenHit then
+		self.counts.aaAttack = self.counts.aaAttack + 1
+	elseif bestHit then
+		self.counts.aaGarrison = self.counts.aaGarrison + 1
+	end
+end
+
+function SquadsTM:supportWaits(support, x, z) --to the rally point of its network, if it is far and not on its way
+	local RALLY = self.RALLY[support.UNIT.mtype]
+	if support.waiting or not RALLY then
+		return
+	end
+	support.waiting = true
+	if self:distanceSquared(x, z, RALLY.x, RALLY.z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
+		support:Order(CMD.MOVE, RALLY.x, RALLY.z, self:unitTimeout(support, x, z, RALLY.x, RALLY.z))
+	end
+end
+
+--a unit of a squad of attack is hit (attacker: the unit of the framework, nil if unknown): by a plane, the antiair may
+--go with the attacks (airOnAttacks)
+function SquadsTM:hitBy(behaviour, attacker)
+	local SQUAD = behaviour.squad
+	if self.airHitFrame or not attacker or not (SQUAD and SQUAD.MISSION and SQUAD.MISSION.aaWhenHit) then
+		return
+	end
+	local attackerDefID = spGetUnitDefID(attacker:ID())
+	local ATTACKER = attackerDefID and self.ai.armygm.DEFS[attackerDefID] ---@type table?
+	if ATTACKER and ATTACKER.mtype == "air" then
+		self.airHitFrame = spGetGameFrame()
+	end
+end

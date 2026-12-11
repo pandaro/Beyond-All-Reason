@@ -80,7 +80,7 @@ describe("SGO military_interpose", function()
 			SQUAD.GOAL.hold = false
 			assert.is_false(militarytm:mayInterpose(SQUAD))
 			SQUAD.GOAL.hold = true
-			militarytm:Order(SQUAD, CMD.FIGHT, BASE_X, BASE_Z, 0)
+			militarytm.squadstm:Order(SQUAD, CMD.FIGHT, BASE_X, BASE_Z, 0)
 			assert.is_false(militarytm:mayInterpose(SQUAD))
 		end)
 

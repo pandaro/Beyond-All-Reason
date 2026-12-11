@@ -23,7 +23,7 @@ local mathSqrt = math.sqrt
 
 local MISSION = {
 	name = "defense",
-	mode = "fight", --of military_move.lua
+	mode = "fight", --of squads_move.lua
 	endsOnArrival = false,
 	engagesOnArrival = false,
 	follows = false,
@@ -79,7 +79,7 @@ function MilitaryTM:urgent()
 		if SQUAD.MISSION == MISSION and not SQUAD.GOAL.hold then
 			return
 		end
-		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self:mayOrder(SQUAD) then
+		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self.squadstm:mayOrder(SQUAD) then
 			local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
 			if
 				distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
@@ -315,7 +315,7 @@ function MilitaryTM:garrisonsSee(x, z)
 				zone = zone or self.ai.zonesgm:ZoneAt(x, z)
 				near = zone == self.baseZone
 			end
-			if near and self:mayOrder(SQUAD) then
+			if near and self.squadstm:mayOrder(SQUAD) then
 				self:chase(SQUAD, x, z)
 			end
 		end
@@ -325,13 +325,13 @@ end
 function MilitaryTM:chase(SQUAD, x, z) --FIGHT to x, z in a straight line, with its timeout
 	SQUAD.chase, SQUAD.chaseX, SQUAD.chaseZ = true, x, z
 	self.counts.chases = self.counts.chases + 1
-	self:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
+	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 end
 
 function MilitaryTM:endChase(SQUAD) --FIGHT back to the anchor
 	SQUAD.chase = false
 	local GOAL = SQUAD.GOAL
-	self:Order(
+	self.squadstm:Order(
 		SQUAD,
 		CMD.FIGHT,
 		GOAL.x,

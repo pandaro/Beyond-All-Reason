@@ -93,7 +93,7 @@ local mathFloor = math.floor
 
 local MISSION = {
 	name = "scout",
-	mode = "move", --of military_move.lua, to one unit
+	mode = "move", --of squads_move.lua, to one unit
 	endsOnArrival = true,
 	ENGAGE = false, --a scout does not engage
 	joins = false,
@@ -295,7 +295,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 		return
 	end
 	scout.radarX, scout.radarZ = toX, toZ
-	scout:Order(CMD.MOVE, toX, toZ, self:unitTimeout(scout, x, z, toX, toZ))
+	scout:Order(CMD.MOVE, toX, toZ, self.squadstm:unitTimeout(scout, x, z, toX, toZ))
 	if DebugGM.BLACKBOX then
 		local text = string.format("unit=%d name=%s x=%d z=%d back=%d", scout.id, scout.UNIT.name, toX, toZ, back)
 		DebugGM.BB(frame, self.teamId, "radar", text)
@@ -355,8 +355,8 @@ function MilitaryTM:sweep(scout, x, z, frame)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	scout.sweep, scout.sweepX, scout.sweepZ, scout.sweepFrame = true, lastX, lastZ, frame
-	local timeout = self:Timeout(scout.UNIT.speed or 0, road)
-	if OrderQueue.Give(scout, CMDS, PARAMS, OPTS, timeout) then
+	local timeout = self.squadstm:Timeout(scout.UNIT.speed or 0, road)
+	if self.squadstm:UnitQueue(scout, CMDS, PARAMS, OPTS, timeout) then
 		scout.timeout = timeout
 	end
 end
@@ -568,8 +568,8 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	for k = #CMDS, count + 1, -1 do
 		CMDS[k], OPTS[k] = nil, nil
 	end
-	local timeout = self:Timeout(UNIT.speed or 0, length)
-	if OrderQueue.Give(scout, CMDS, PARAMS, OPTS, timeout) then
+	local timeout = self.squadstm:Timeout(UNIT.speed or 0, length)
+	if self.squadstm:UnitQueue(scout, CMDS, PARAMS, OPTS, timeout) then
 		scout.timeout = timeout
 	end
 	return length
@@ -789,8 +789,7 @@ function MilitaryTM:aggress(scout, unitID, frame) --ATTACK it, for AGGRESS_FRAME
 	local enemyam = self.ai.enemyam ---@type table
 	local ENEMY = enemyam.ENEMIES[unitID] or enemyam.STATICS[unitID] ---@type table?
 	TRIP.prey = ENEMY and ENEMY.UNIT and ENEMY.UNIT.name or "?"
-	self.ATTACK_PARAMS[1] = unitID
-	self.game:GiveOrder(scout.id, CMD.ATTACK, self.ATTACK_PARAMS, 0, "1-1", scout.aggressTimeout)
+	self.squadstm:UnitOnUnit(scout, CMD.ATTACK, unitID, scout.aggressTimeout)
 end
 
 --the prey is dead (killed), out of sight (gone), the attack lasted too long (timeout), or the scout no longer beats it

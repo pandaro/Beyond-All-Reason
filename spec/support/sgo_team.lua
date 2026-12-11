@@ -1112,7 +1112,7 @@ function SgoTeam.loadMilitary(world)
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_b.lua")
-	for _, className in ipairs({ "LotsGM", "MilitaryTM" }) do
+	for _, className in ipairs({ "LotsGM", "SquadsTM", "MilitaryTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
@@ -1538,7 +1538,7 @@ function SgoTeam.military()
 	end
 
 	function M.nextTurn() -- the squads may have an order again
-		militarytm.turn = militarytm.turn + 1
+		militarytm.squadstm.turn = militarytm.squadstm.turn + 1
 	end
 
 	function M.newID() -- the ID of a new unit of ours
