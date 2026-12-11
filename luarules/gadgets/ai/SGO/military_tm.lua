@@ -223,7 +223,6 @@ function MilitaryTM:Init()
 	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
 	self.airStopFrame, self.airAntiair = -math.huge, 0 ---@type number, number
 	--the mobile antiair of the enemy seen: unit ID -> the frame it was last seen, its metal
-	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0

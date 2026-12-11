@@ -22,11 +22,15 @@ local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 local ECO_CLUSTER_METAL = 1500 --@tune 750 3000
 local ECO_CLUSTER_GROWTH = 1.5 --@tune 1.1 3
 local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this often
+--a mobile antiair of the enemy out of sight counts half after so long (Antiair, the stop of the air of MilitaryTM)
+local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames
 local SQUARE = 8 --elmos of a square of the footprint
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
 local spGetUnitIsDead = Spring.GetUnitIsDead
+local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitHealth = Spring.GetUnitHealth
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spIsUnitInLos = Spring.IsUnitInLos
@@ -69,6 +73,7 @@ function EnemyAM:Init()
 	self.intruderScan = 0 ---@type integer the frame of the next look for intruders
 	--enemy team -> the frame its commander, and a lab of it, were first seen (T79: what the scouts look for first)
 	self.COMMANDER_SEEN, self.LAB_SEEN = {}, {} ---@type table<integer, integer?>, table<integer, integer?>
+	self:military()
 	self:EchoDebug("EnemyAM STOP")
 end
 
@@ -107,6 +112,7 @@ end
 function EnemyAM:put(unitID, set, UNIT) --in los, radar (its type is not known: no UNIT) or ghost (seen in los, and on radar since)
 	local ENEMY = self.ENEMIES[unitID]
 	self:forget(unitID)
+	self.sightFrame, self.antiairFrame = -1, -1 --InSight and Antiair are read again
 	if not ENEMY then
 		ENEMY = { id = unitID, place = #self.LIST + 1, army = 0 } --place in LIST; army: its metal in armyMetal
 		self.ENEMIES[unitID] = ENEMY
@@ -125,6 +131,7 @@ function EnemyAM:drop(unitID, remember)
 	if not ENEMY then
 		return
 	end
+	self.sightFrame, self.antiairFrame = -1, -1 --InSight and Antiair are read again
 	if remember and ENEMY.army > 0 and self:inOurTerritory(ENEMY) then
 		self.MEMORY_METAL[unitID], self.MEMORY_FRAME[unitID] = ENEMY.army, self.game:Frame()
 	end
@@ -243,6 +250,96 @@ end
 --at the last turn
 function EnemyAM:RememberedMetal()
 	return self.rememberedMetal
+end
+
+-- what the military of the teams reads of the enemies (SGO 3, task 3.4): read here, once for the alliance
+
+function EnemyAM:military()
+	--the enemies in the los with their unit, where they were at sightFrame (InSight): id, x, z, UNIT; reused
+	self.SIGHT, self.sightFrame, self.sightCount = {}, -1, 0 ---@type table[], integer, integer
+	--the mobile antiair seen (Antiair): unit ID -> the frame it was last seen, its metal
+	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
+	self.antiairFrame, self.antiair = -1, 0 ---@type integer, number
+end
+
+function EnemyAM:Where(unitID) --x, z of the unit now; nil if the engine does not give it
+	local x, _, z = spGetUnitPosition(unitID)
+	return x, z
+end
+
+function EnemyAM:Alive(unitID) --neither dead nor dying
+	return spGetUnitIsDead(unitID) == false
+end
+
+function EnemyAM:Destroyed(unitID) --dead and gone: not alive, and no type
+	return spGetUnitIsDead(unitID) ~= false and not spGetUnitDefID(unitID)
+end
+
+function EnemyAM:Velocity(unitID) --elmos a frame, x and z; 0, 0 if not known
+	local vx, _, vz = spGetUnitVelocity(unitID)
+	return vx or 0, vz or 0
+end
+
+function EnemyAM:Health(unitID) --nil if not known
+	return (spGetUnitHealth(unitID))
+end
+
+--the enemies in the los of the alliance with their unit, where they are at this frame, in SIGHT (id, x, z, UNIT; reused);
+--how many. Once a frame for all the teams, again after a change of the sets (put, drop)
+---@return integer
+function EnemyAM:InSight()
+	local frame = self.game:Frame()
+	if self.sightFrame == frame then
+		return self.sightCount
+	end
+	local SIGHT, count = self.SIGHT, 0
+	for _, ENEMY in ipairs(self.LIST) do
+		local UNIT = ENEMY.UNIT
+		if ENEMY.set == "los" and UNIT then
+			local x, _, z = spGetUnitPosition(ENEMY.id)
+			if x then
+				count = count + 1
+				local SEEN = SIGHT[count] or {}
+				SEEN.id, SEEN.x, SEEN.z, SEEN.UNIT = ENEMY.id, x, z, UNIT
+				SIGHT[count] = SEEN
+			end
+		end
+	end
+	self.sightFrame, self.sightCount = frame, count
+	return count
+end
+
+--the antiair of the enemy, in metal (T81, MilitaryTM:AirGo): its buildings that hit planes, seen and alive, and its
+--mobile units of the ground that hit planes, seen, then remembered halving every AA_MEMORY_HALF out of sight until they
+--die. Once a frame for all the teams, again after a change of the sets or of the buildings
+---@return number
+function EnemyAM:Antiair()
+	local frame = self.game:Frame()
+	if self.antiairFrame == frame then
+		return self.antiair
+	end
+	local SEEN, METAL = self.AA_SEEN, self.AA_METAL
+	local antiair = 0 ---@type number
+	for _, BUILDING in pairs(self.STATICS) do
+		if BUILDING.UNIT.RANGE.A > 0 then
+			antiair = antiair + BUILDING.UNIT.metalCost
+		end
+	end
+	for _, ENEMY in ipairs(self.LIST) do
+		local UNIT = ENEMY.UNIT
+		if UNIT and UNIT.mtype ~= "air" and not UNIT.isImmobile and UNIT.RANGE.A > 0 then
+			SEEN[ENEMY.id], METAL[ENEMY.id] = frame, UNIT.metalCost
+		end
+	end
+	for id, seen in pairs(SEEN) do
+		if spGetUnitIsDead(id) ~= false then
+			SEEN[id], METAL[id] = nil, nil
+		else
+			antiair = antiair + (METAL[id] or 0) * 0.5 ^ ((frame - seen) / AA_MEMORY_HALF)
+		end
+	end
+	self.antiairFrame, self.antiair = frame, antiair
+	return antiair
 end
 
 function EnemyAM:forget(unitID)
@@ -426,6 +523,7 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	if self.STATICS[unitID] then
 		return
 	end
+	self.antiairFrame = -1 --Antiair is read again
 	local x, y, z = spGetUnitPosition(unitID)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if not i then
@@ -448,6 +546,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 	if not BUILDING then
 		return
 	end
+	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
 	self.extractors = self.extractors - (BUILDING.UNIT.category == "mex" and 1 or 0)
 	self:staticChanged()

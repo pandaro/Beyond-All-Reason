@@ -20,10 +20,6 @@ local HUNT_ORDER_FRAMES = 60 --@tune 30 120 frames between two orders of a hunte
 local INTRUDER_FRAMES = 900 --@tune 450 1800 frames after which an intruder that no hunt took is forgotten
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitIsDead = Spring.GetUnitIsDead
-local spGetUnitDefID = Spring.GetUnitDefID
-local spGetUnitVelocity = Spring.GetUnitVelocity
 local mathSqrt = math.sqrt
 local FRAMES = 30 --a second
 
@@ -59,14 +55,15 @@ end
 
 -- the turn
 
---what we know of the prey: its unit of ArmyGM (nil on the radar only), whether it is seen, x, z; nil if it is dead or
---neither seen nor on the radar
+--what we know of the prey (EnemyAM): its unit of ArmyGM (nil on the radar only), whether it is seen, x, z; nil if it is
+--dead or neither seen nor on the radar
 function MilitaryTM:preyNow(unitID)
-	local ENEMY = self.ai.enemyam.ENEMIES[unitID] ---@type table?
-	if not ENEMY or spGetUnitIsDead(unitID) ~= false then
+	local enemyam = self.ai.enemyam ---@type table
+	local ENEMY = enemyam.ENEMIES[unitID] ---@type table?
+	if not ENEMY or not enemyam:Alive(unitID) then
 		return nil
 	end
-	local x, _, z = spGetUnitPosition(unitID)
+	local x, z = enemyam:Where(unitID)
 	if not x then
 		return nil
 	end
@@ -162,11 +159,12 @@ function MilitaryTM:mayHunt(behaviour, layer, PREY)
 	return road ~= nil and road <= HUNT_INTERCEPT and "intercept", distance
 end
 
---the prey in PREY: where it is, its velocity, its speed (of its unit, else the one measured), toward our base or not
+--the prey in PREY: where it is, its velocity (EnemyAM), its speed (of its unit, else the one measured), toward our base
+--or not
 function MilitaryTM:lookPrey(unitID, UNIT, x, z)
 	local PREY = self.PREY
-	local vx, _, vz = spGetUnitVelocity(unitID)
-	PREY.x, PREY.z, PREY.vx, PREY.vz = x, z, (vx or 0) * FRAMES, (vz or 0) * FRAMES
+	local vx, vz = self.ai.enemyam:Velocity(unitID)
+	PREY.x, PREY.z, PREY.vx, PREY.vz = x, z, vx * FRAMES, vz * FRAMES
 	PREY.speed = UNIT and UNIT.speed or mathSqrt(PREY.vx * PREY.vx + PREY.vz * PREY.vz)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	PREY.toBase = baseX ~= nil and (baseX - x) * PREY.vx + (baseZ - z) * PREY.vz > 0
@@ -271,8 +269,7 @@ end
 function MilitaryTM:turnHunt(HUNT, frame)
 	local _, seen, x, z = self:preyNow(HUNT.prey)
 	if not x then
-		local dead = spGetUnitIsDead(HUNT.prey) ~= false and not spGetUnitDefID(HUNT.prey)
-		self:endHunt(HUNT, dead and "killed" or "escaped", frame)
+		self:endHunt(HUNT, self.ai.enemyam:Destroyed(HUNT.prey) and "killed" or "escaped", frame)
 	elseif frame >= HUNT.frame + HUNT_FRAMES then
 		self:endHunt(HUNT, "timeout", frame)
 	elseif

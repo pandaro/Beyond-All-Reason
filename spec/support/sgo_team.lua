@@ -1112,6 +1112,23 @@ function SgoTeam.loadMilitary(world)
 	env.VFS.Include(ROOT .. "SGO/lots_gm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/military_b.lua")
+	-- what the military reads of the enemies (SGO 3, task 3.4): the methods of EnemyAM on the fake, on the world
+	env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
+	local enemyam = world.ai.enemyam
+	for _, name in ipairs({ "military", "Where", "Alive", "Destroyed", "Velocity", "Health", "InSight", "Antiair" }) do
+		enemyam[name] = env.EnemyAM[name]
+	end
+	enemyam.game = world.game
+	enemyam:military()
+	-- the specs change the enemies at any time, without the events of EnemyAM: read again at every call
+	enemyam.InSight = function(self)
+		self.sightFrame = -1
+		return env.EnemyAM.InSight(self)
+	end
+	enemyam.Antiair = function(self)
+		self.antiairFrame = -1
+		return env.EnemyAM.Antiair(self)
+	end
 	for _, className in ipairs({ "LotsGM", "SquadsTM", "MilitaryTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module

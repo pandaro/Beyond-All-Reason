@@ -31,7 +31,6 @@ local AIR_COST = 60 --@tune 24 240 added to a step into a cell under the antiair
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
-local spGetUnitIsDead = Spring.GetUnitIsDead
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
@@ -123,8 +122,8 @@ function MISSION.Over(tm, _, GOAL) --its target is dead or no longer known
 	return not tm:bombAlive(GOAL.bombId)
 end
 
-function MISSION.Gone(_, SQUAD) --over, and its target is not dead: it went out of what we know
-	return spGetUnitIsDead(SQUAD.GOAL.bombId) == false
+function MISSION.Gone(tm, SQUAD) --over, and its target is not dead: it went out of what we know
+	return tm.ai.enemyam:Alive(SQUAD.GOAL.bombId)
 end
 
 function MISSION.Go(tm, SQUAD)
@@ -153,7 +152,7 @@ function MISSION.Ended(tm, SQUAD, how, frame, outcome)
 		return
 	end
 	BOMB.on = false
-	local killed = spGetUnitIsDead(SQUAD.GOAL.bombId) ~= false
+	local killed = not tm.ai.enemyam:Alive(SQUAD.GOAL.bombId)
 	if killed then
 		tm.counts.bombed = tm.counts.bombed + 1
 	end

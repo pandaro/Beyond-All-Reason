@@ -27,7 +27,6 @@ local AIR_STOP_TO = 4 --@tune 2 8 the ratio from which no plane is made
 local AIR_STOP_LEAST = 300 --@tune 150 600 metal: our planes count at least this
 local AIR_STOP_FRAMES = 300 --@tune 150 600 frames between two looks
 local AIR_STOP_STEP = 0.25 --@tune 0.1 0.5 a change of AirGo this big has its line airstop
-local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames: a mobile antiair of the enemy out of sight counts half after so long
 local AIR_RISK = 0 --@tune 0 300 the threat of the antiair of the enemy (ThreatAM, A) over which a plane does not go
 local PATROL_RADIUS = 1500 --@tune 750 3000 elmos from a point of ours within which the air of the enemy presses on it
 local PATROL_SPAN = 600 --@tune 300 1200 elmos of the patrol, from its point toward the middle of the map
@@ -40,34 +39,31 @@ local DAMAGE_WEIGHT = 1 --@tune 0.5 3 the weight of a metal of the damage by pla
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
-local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitIsDead = Spring.GetUnitIsDead
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local HUGE = math.huge
 
 -- the planes of the enemy in sight
 
---the planes of the enemy in the los of the alliance at this frame (EnemyAM): their unit ID, x, z, kind and unit, in
---AIR_SEEN (used again); how many
+--the planes of the enemy in the los of the alliance at this frame (EnemyAM:InSight): their unit ID, x, z, kind and
+--unit, in AIR_SEEN (used again); how many
 function MilitaryTM:EnemyAir()
 	local frame = spGetGameFrame()
 	if self.airSeenFrame == frame then
 		return self.airSeenCount
 	end
 	local SEEN, count = self.AIR_SEEN, 0
-	local enemyam = self.ai.enemyam ---@type table?
-	for _, ENEMY in ipairs(enemyam and enemyam.LIST or {}) do
-		local UNIT = ENEMY.UNIT
-		if ENEMY.set == "los" and UNIT and UNIT.mtype == "air" then
-			local x, _, z = spGetUnitPosition(ENEMY.id)
-			if x then
-				count = count + 1
-				local PLANE = SEEN[count] or {}
-				PLANE.id, PLANE.x, PLANE.z, PLANE.UNIT = ENEMY.id, x, z, UNIT
-				PLANE.kind = MilitaryTM.AirKind(UNIT) or "other"
-				SEEN[count] = PLANE
-			end
+	local enemyam = self.ai.enemyam ---@type table
+	local SIGHT = enemyam.SIGHT ---@type table[]
+	for n = 1, enemyam:InSight() do
+		local ENEMY = SIGHT[n] --[[@as table]]
+		local UNIT = ENEMY.UNIT ---@type table
+		if UNIT.mtype == "air" then
+			count = count + 1
+			local PLANE = SEEN[count] or {}
+			PLANE.id, PLANE.x, PLANE.z, PLANE.UNIT = ENEMY.id, ENEMY.x, ENEMY.z, UNIT
+			PLANE.kind = MilitaryTM.AirKind(UNIT) or "other"
+			SEEN[count] = PLANE
 		end
 	end
 	self.airSeenFrame, self.airSeenCount = frame, count
@@ -125,9 +121,8 @@ function MilitaryTM:AAWant()
 	return self.aaWant
 end
 
---the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (the metal of its buildings that
---hit planes, seen and alive, and of its mobile units of the ground that hit planes, seen, then remembered halving every
---AA_MEMORY_HALF out of sight, until they die) over the metal of our planes (LabsTM:AirMetal, at least AIR_STOP_LEAST):
+--the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (EnemyAM:Antiair, the metal of
+--its antiair seen and remembered) over the metal of our planes (LabsTM:AirMetal, at least AIR_STOP_LEAST):
 --1 up to AIR_STOP_FROM, 0 from AIR_STOP_TO, a line between; the planes are made again as the ratio falls. TacticTM
 --weighs the flag of the air by it, CompositionTM the bombers. Every AIR_STOP_FRAMES; a line airstop at every change of
 --AIR_STOP_STEP
@@ -137,26 +132,7 @@ function MilitaryTM:AirGo()
 		return self.airStopGo
 	end
 	self.airStopFrame = frame
-	local enemyam, SEEN, METAL = self.ai.enemyam, self.AA_SEEN, self.AA_METAL ---@type table, table, table
-	local antiair = 0 ---@type number
-	for _, BUILDING in pairs(enemyam.STATICS) do
-		if BUILDING.UNIT.RANGE.A > 0 then
-			antiair = antiair + BUILDING.UNIT.metalCost
-		end
-	end
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		local UNIT = ENEMY.UNIT
-		if UNIT and UNIT.mtype ~= "air" and not UNIT.isImmobile and UNIT.RANGE.A > 0 then
-			SEEN[ENEMY.id], METAL[ENEMY.id] = frame, UNIT.metalCost
-		end
-	end
-	for id, seen in pairs(SEEN) do
-		if spGetUnitIsDead(id) ~= false then
-			SEEN[id], METAL[id] = nil, nil
-		else
-			antiair = antiair + METAL[id] * 0.5 ^ ((frame - seen) / AA_MEMORY_HALF)
-		end
-	end
+	local antiair = self.ai.enemyam:Antiair() ---@type number
 	local air = self.ai.labstm:AirMetal()
 	local ratio = antiair / mathMax(air, AIR_STOP_LEAST)
 	local go = mathMax(0, math.min(1, (AIR_STOP_TO - ratio) / (AIR_STOP_TO - AIR_STOP_FROM)))
@@ -565,15 +541,15 @@ end
 --how the intercept is over: killed, gone (out of sight), antiair (its target under it), timeout; nil if not
 function MilitaryTM:interceptOver(SQUAD, frame)
 	local STATE = SQUAD.STATE.airpatrol
-	local target = STATE.target
-	if spGetUnitIsDead(target) ~= false then
+	local target, enemyam = STATE.target, self.ai.enemyam ---@type integer, table
+	if not enemyam:Alive(target) then
 		return "killed"
 	end
-	local ENEMY = self.ai.enemyam and self.ai.enemyam.ENEMIES[target] ---@type table?
+	local ENEMY = enemyam.ENEMIES[target] ---@type table?
 	if not ENEMY or ENEMY.set ~= "los" then
 		return "gone"
 	end
-	local x, _, z = spGetUnitPosition(target)
+	local x, z = enemyam:Where(target)
 	if x and self:AirRisk(SQUAD.UNIT, x, z) > AIR_RISK then
 		return "antiair"
 	end

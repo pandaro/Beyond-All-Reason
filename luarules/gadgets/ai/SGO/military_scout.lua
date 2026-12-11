@@ -83,8 +83,6 @@ local PREY = {
 local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak" }
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetGroundHeight = Spring.GetGroundHeight
 local mathSqrt = math.sqrt
 local mathMin = math.min
@@ -704,9 +702,7 @@ function MilitaryTM:ScoutHit(scout, attacker)
 	local x, z = scout:Position()
 	local ax, az ---@type number?, number?
 	if attacker then
-		local unitID = attacker:ID()
-		local ax3, _, az3 = spGetUnitPosition(unitID)
-		ax, az = ax3, az3
+		ax, az = self.ai.enemyam:Where(attacker:ID())
 	end
 	if not x then
 		return
@@ -739,18 +735,22 @@ end
 
 -- the aggression
 
---an enemy in sight within the reach of the armed scout that it beats alone (the prey first, then the closest): it
---attacks it; true if so
+--an enemy in sight (EnemyAM:InSight) within the reach of the armed scout that it beats alone (the prey first, then the
+--closest): it attacks it; true if so
 function MilitaryTM:preyFor(scout, x, z, frame)
 	local reach = AGGRESS_RADIUS * (1 + self.scoutPush)
 	local best, bestPrey, closest = nil, false, math.huge ---@type integer?, boolean, number
-	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
-		local UNIT = ENEMY.UNIT
-		if ENEMY.set == "los" and UNIT and UNIT.category ~= "object" and UNIT.mtype ~= "air" then
+	local enemyam = self.ai.enemyam ---@type table
+	local SIGHT = enemyam.SIGHT ---@type table[]
+	for n = 1, enemyam:InSight() do
+		local ENEMY = SIGHT[n] --[[@as table]]
+		local UNIT = ENEMY.UNIT ---@type table
+		if UNIT.category ~= "object" and UNIT.mtype ~= "air" then
 			if not self:Failed("aggress", ENEMY.id, frame) then
-				local ex, _, ez = spGetUnitPosition(ENEMY.id)
-				local distance = ex and self:distanceSquared(x, z, ex, ez) or math.huge
-				local prey = PREY[UNIT.category] == true
+				local ex, ez = ENEMY.x, ENEMY.z
+				local distance = self:distanceSquared(x, z, ex, ez)
+				local category = UNIT.category ---@type string
+				local prey = PREY[category] == true
 				if distance <= reach * reach and (prey and not bestPrey or prey == bestPrey and distance < closest) then
 					if self:Estimate(scout.SOLO, ex, ez, nil, true) >= self.ENTER then
 						best, bestPrey, closest = ENEMY.id, prey, distance
@@ -759,8 +759,8 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 			end
 		end
 	end
-	for _, BUILDING in pairs(self.ai.enemyam.STATICS) do
-		if PREY[BUILDING.UNIT.category] and spGetUnitIsDead(BUILDING.id) == false then
+	for _, BUILDING in pairs(enemyam.STATICS) do
+		if PREY[BUILDING.UNIT.category] and enemyam:Alive(BUILDING.id) then
 			local POS = BUILDING.POS
 			local distance = self:distanceSquared(x, z, POS.x, POS.z)
 			local better = not bestPrey or distance < closest
@@ -797,7 +797,7 @@ function MilitaryTM:turnAggress(scout, frame)
 	local unitID = scout.aggress --[[@as integer]]
 	local enemyam = self.ai.enemyam ---@type table
 	local how = nil ---@type string?
-	if spGetUnitIsDead(unitID) ~= false then
+	if not enemyam:Alive(unitID) then
 		how = "killed"
 	elseif not enemyam.STATICS[unitID] and (enemyam.ENEMIES[unitID] or {}).set ~= "los" then
 		how = "gone"
@@ -805,7 +805,7 @@ function MilitaryTM:turnAggress(scout, frame)
 		how = "timeout"
 	elseif frame - scout.aggressLook >= SCOUT_LOOK_FRAMES then
 		scout.aggressLook = frame
-		local x, _, z = spGetUnitPosition(unitID)
+		local x, z = enemyam:Where(unitID)
 		if x and self:Estimate(scout.SOLO, x, z, nil, true) < self.ENTER then
 			how = "weak"
 		end

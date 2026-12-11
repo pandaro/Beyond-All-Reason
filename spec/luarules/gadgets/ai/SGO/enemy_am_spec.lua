@@ -674,6 +674,59 @@ describe("SGO EnemyAM", function()
 		end)
 	end)
 
+	describe("what the military reads (SGO 3, task 3.4)", function()
+		it("Where, Alive, Destroyed, Velocity: of the engine, now", function()
+			seen(10, "tank", LAND)
+			local unit = world.units[10]
+			assert.same({ unit.x, unit.z, true, false }, {
+				select(1, enemyam:Where(10)),
+				select(2, enemyam:Where(10)),
+				enemyam:Alive(10),
+				enemyam:Destroyed(10),
+			})
+			assert.same({ 0, 0 }, { enemyam:Velocity(10) })
+			unit.dead = true
+			assert.is_false(enemyam:Alive(10))
+		end)
+
+		it("InSight: the enemies in the los with their unit and place, once a frame, again after a change", function()
+			seen(10, "tank", LAND)
+			seen(11, "plane", LAND)
+			onRadar(12, "tank", LAND)
+			assert.equal(2, enemyam:InSight())
+			assert.same({ 10, "plane" }, { enemyam.SIGHT[1].id, enemyam.SIGHT[2].UNIT.name })
+			local reads = world.positionReads[10]
+			assert.equal(2, enemyam:InSight())
+			assert.equal(reads, world.positionReads[10]) -- the same frame: not read again
+			seen(13, "con", LAND)
+			assert.equal(3, enemyam:InSight())
+			enemyam:UnitLeftLos(11)
+			assert.equal(2, enemyam:InSight())
+			world.units[10].x = world.units[10].x + 50
+			world.frame = world.frame + 1
+			enemyam:InSight()
+			assert.equal(world.units[10].x, enemyam.SIGHT[1].x)
+		end)
+
+		it(
+			"Antiair: its buildings, and its mobile antiair remembered halving every AA_MEMORY_HALF until dead",
+			function()
+				world.DEFS[world.ids.tank].RANGE = { G = 0, A = 300, S = 0, W = 0 } -- 100 metal
+				seen(20, "flak", LAND) -- 400
+				assert.equal(400, enemyam:Antiair())
+				seen(10, "tank", LAND)
+				assert.equal(500, enemyam:Antiair())
+				enemyam:UnitLeftLos(10)
+				world.frame = world.frame + 5400
+				assert.equal(450, enemyam:Antiair())
+				world.units[10].dead = true
+				world.frame = world.frame + 1
+				assert.equal(400, enemyam:Antiair())
+				assert.is_nil(enemyam.AA_SEEN[10])
+			end
+		)
+	end)
+
 	describe("the air", function()
 		it("is seen with the first enemy that flies in the los, once", function()
 			assert.is_nil(enemyam:AirSeen())

@@ -79,7 +79,6 @@ local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
-local spGetUnitHealth = Spring.GetUnitHealth
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
@@ -386,7 +385,7 @@ end
 function MilitaryTM:targetAlive(unitID, kind)
 	local enemyam = self.ai.enemyam
 	if kind == "builder" then
-		return enemyam.ENEMIES[unitID] ~= nil and spGetUnitIsDead(unitID) == false
+		return enemyam.ENEMIES[unitID] ~= nil and enemyam:Alive(unitID)
 	end
 	return enemyam.STATICS[unitID] ~= nil
 end
@@ -412,7 +411,7 @@ function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind)
 end
 
 --the targets of the team, every RAID_LOOK_FRAMES: the buildings of the economy and the radars seen, and the builders in
---sight; the value of each is the metal of the targets within RAID_GROUP of it, itself too
+--sight (EnemyAM:InSight); the value of each is the metal of the targets within RAID_GROUP of it, itself too
 function MilitaryTM:RaidTargets()
 	local frame = spGetGameFrame()
 	if frame - self.raidLook < RAID_LOOK_FRAMES then
@@ -429,13 +428,11 @@ function MilitaryTM:RaidTargets()
 			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind)
 		end
 	end
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		local UNIT = ENEMY.UNIT
-		if UNIT and BUILDERS[UNIT.category] and ENEMY.set == "los" then
-			local x, _, z = spGetUnitPosition(ENEMY.id)
-			if x and not self:Failed("raid", ENEMY.id, frame) then
-				self:addRaidTarget(ENEMY.id, UNIT, x, z, "builder")
-			end
+	local SIGHT = enemyam.SIGHT ---@type table[]
+	for n = 1, enemyam:InSight() do
+		local ENEMY = SIGHT[n] --[[@as table]]
+		if BUILDERS[ENEMY.UNIT.category] and not self:Failed("raid", ENEMY.id, frame) then
+			self:addRaidTarget(ENEMY.id, ENEMY.UNIT, ENEMY.x, ENEMY.z, "builder")
 		end
 	end
 	local TARGETS, count = self.RAID_TARGETS, self.raidTargetCount
@@ -514,15 +511,15 @@ function MilitaryTM:raidNeed(SQUAD, x, z, cheapest)
 	return mathMax(self:NeedOfFight(SQUAD, RAID_ENTER), RAID_UNITS * cheapest)
 end
 
---the seconds for dps to kill the unit (its health now, else the whole one of UNIT); 0 without one, huge without dps
-local function killTime(unitID, UNIT, dps)
+--the seconds for dps to kill the unit (its health now, EnemyAM, else the whole one of UNIT); 0 without one, huge without
+--dps
+local function killTime(enemyam, unitID, UNIT, dps)
 	if unitID <= 0 or not UNIT then
 		return 0
 	elseif dps <= 0 then
 		return HUGE
 	end
-	local health = spGetUnitHealth(unitID)
-	return (health or UNIT.hp or 0) / dps
+	return (enemyam:Health(unitID) or UNIT.hp or 0) / dps
 end
 
 --the best target (see the top of the file) whose need the raiders of the squad have and that they are in time for; in
@@ -574,7 +571,7 @@ function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, d
 		if self.ai.mapgm:Reachable(SQUAD.mtype, x, z, TARGET.x, TARGET.z) then
 			local road, danger = self:raidRoadOf(SQUAD, x, z, TARGET.x, TARGET.z)
 			local seconds = road / speed
-			if killTime(TARGET.id, TARGET.UNIT, dps) < TARGET.army then
+			if killTime(self.ai.enemyam, TARGET.id, TARGET.UNIT, dps) < TARGET.army then
 				local score = TARGET.worth * RAID_DANGER_HALF / (RAID_DANGER_HALF + danger) / (seconds + RAID_TIME)
 				if score > bestScore then
 					local need = self:raidNeed(SQUAD, TARGET.x, TARGET.z, cheapest)
@@ -757,7 +754,7 @@ function MilitaryTM:raidInTime(SQUAD, x, z)
 	local _, _, _, _, dps = self:fitForce(SQUAD, MISSION.Fits)
 	local GOAL, enemyam = SQUAD.GOAL, self.ai.enemyam ---@type table, table
 	local TARGET = GOAL.raidId > 0 and (enemyam.ENEMIES[GOAL.raidId] or enemyam.STATICS[GOAL.raidId]) ---@type table?
-	local seconds = killTime(GOAL.raidId, TARGET and TARGET.UNIT, dps)
+	local seconds = killTime(enemyam, GOAL.raidId, TARGET and TARGET.UNIT, dps)
 	if seconds >= self:armyTime(x, z) then
 		return false
 	end
