@@ -693,59 +693,31 @@ function TacticTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT,
 	return LIST
 end
 
---the product of the considerations by the weight of the profile; the inputs of a group or a lab from CONTEXT. 0 for
---what an urgent order stops (EconomyTM:Blocked) and what a drastic action leaves out (RoleVeto)
+--the datum of an input for a consideration (Utility.Consider): of the group or the lab CONTEXT for the inputs of a
+--group, else the value of the turn
+function TacticTM.ReadInput(self, input, CONTEXT)
+	if CONTEXT and GROUP_INPUTS[input] then
+		return (self.INPUTS[input] --[[@as fun(self: table, CONTEXT: table): number]])(self, CONTEXT)
+	end
+	return self.VALUES[input]
+end
+
+--the product of the considerations by the weight of the profile (Utility.Score); the inputs of a group or a lab from
+--CONTEXT. 0 for what an urgent order stops (EconomyTM:Blocked) and what a drastic action leaves out (RoleVeto)
 function TacticTM:score(RECORD, CONTEXT)
-	local score = self.WEIGHTS[RECORD.name] or 0
+	local weight = self.WEIGHTS[RECORD.name] or 0
 	if self:Stopped(RECORD) then
-		score = 0
+		weight = 0
 	end
-	local VALUES, RESULTS, NAMES = RECORD.VALUES, RECORD.RESULTS, RECORD.NAMES
-	for n, C in ipairs(RECORD.OPTION.CONSIDERATIONS) do
-		local result, value, input = self:Consider(C, CONTEXT)
-		VALUES[n], RESULTS[n], NAMES[n] = value, result, input
-		score = score * result
-	end
-	RECORD.score = score
+	RECORD.score = Utility.Score(RECORD, RECORD.OPTION.CONSIDERATIONS, weight, TacticTM.ReadInput, self, CONTEXT)
 end
 
---what a consideration gives: its curve on its input, the most of the ones of any, the product of the ones of all, with
---its floor; and the datum and the input of the one that decides (the highest of any, the lowest of all)
-function TacticTM:Consider(C, CONTEXT)
-	local LIST = C.any or C.all
-	if not LIST then
-		local value = self.VALUES[C.input]
-		if CONTEXT and GROUP_INPUTS[C.input] then
-			value = (self.INPUTS[C.input] --[[@as fun(self: table, CONTEXT: table): number]])(self, CONTEXT)
-		end
-		return Utility.Curve(C, value), value, C.input
-	end
-	local product, best, bestValue, bestInput = 1, nil, 0, "-" ---@type number, number?, number, string
-	for _, SUB in ipairs(LIST) do
-		local result, value, input = self:Consider(SUB, CONTEXT)
-		product = product * result
-		if not best or (C.any and result > best or C.all and result < best) then
-			best, bestValue, bestInput = result, value, input
-		end
-	end
-	local floor = C.floor or 0
-	return floor + (1 - floor) * (C.any and best or product), bestValue, bestInput
+local function lowerRank(a, b) --of two records as high, the first of OPTIONS first
+	return a.rank < b.rank
 end
 
-local function before(a, b)
-	return a.score > b.score or a.score == b.score and a.rank < b.rank
-end
-
-function TacticTM:sort(LIST) --by score, the highest first; of two as high, the first of OPTIONS first
-	for n = 2, #LIST do
-		local RECORD = LIST[n]
-		local m = n
-		while m > 1 and before(RECORD, LIST[m - 1]) do
-			LIST[m] = LIST[m - 1]
-			m = m - 1
-		end
-		LIST[m] = RECORD
-	end
+function TacticTM:sort(LIST) --by score, the highest first (Utility.Sort); of two as high, the first of OPTIONS first
+	Utility.Sort(LIST, #LIST, lowerRank)
 end
 
 function TacticTM:chose(who, RECORD, LIST)

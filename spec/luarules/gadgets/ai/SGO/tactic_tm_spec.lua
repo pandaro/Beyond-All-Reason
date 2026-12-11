@@ -49,6 +49,56 @@ describe("SGO TacticTM", function()
 		return list
 	end
 
+	it("has these scores, to the last digit, in this order, of the intents and of a family", function()
+		turnAt(0)
+		local LIST, count = tactictm:Intents()
+		local SCORES = {}
+		for n = 1, count do
+			SCORES[n] = { LIST[n].name, LIST[n].score }
+		end
+		assert.same({
+			{ "mex", 0.73142857142857154 },
+			{ "energy", 0.51000000000000001 },
+			{ "military:defense", 0.50000000000000011 },
+			{ "batch:army", 0.29999999999999993 },
+			{ "defence", 0.19999999999999996 },
+			{ "batch:scout", 0.15000000000000002 },
+		}, SCORES)
+		assert.same({ "energyIncome", "energyIncome", "energyTrend", "metalLevel" }, intent("energy").NAMES)
+		local NAMES = {}
+		for n = count + 1, #LIST do
+			NAMES[#NAMES + 1] = LIST[n].name
+		end
+		assert.same({
+			"storage",
+			"mstorage",
+			"converter",
+			"buildpower",
+			"radar",
+			"lab",
+			"lab:role",
+			"lab:t2",
+			"mex2",
+			"fusion",
+			"aconverter",
+			"nucleus:nano",
+			"order",
+			"batch:builder",
+			"military:attack",
+			"military:raid",
+			"military:airpatrol",
+			"military:bomb",
+		}, NAMES)
+		local FAMILY = {}
+		for n, RECORD in ipairs(tactictm:scoreFamily("batch", nil)) do
+			FAMILY[n] = { RECORD.name, RECORD.score }
+		end
+		assert.same(
+			{ { "batch:army", 0.29999999999999993 }, { "batch:scout", 0.15000000000000002 }, { "batch:builder", 0 } },
+			FAMILY
+		)
+	end)
+
 	describe("the score", function()
 		it("is the product of the considerations by the weight of the profile", function()
 			-- three spots free, the energy full, the metal low: the considerations of mex at 1; no army on either side,
@@ -111,20 +161,25 @@ describe("SGO TacticTM", function()
 		local A = { input = "energyLevel", curve = "linear", from = 0, to = 1 }
 		local B = { input = "metalLevel", curve = "linear", from = 0, to = 1 }
 
+		-- a consideration with the inputs of the team
+		local function consider(C)
+			return world.env.Utility.Consider(C, world.env.TacticTM.ReadInput, tactictm, nil)
+		end
+
 		before_each(function()
 			turnAt(0)
 			tactictm.VALUES.energyLevel, tactictm.VALUES.metalLevel = 0.5, 0.8
 		end)
 
 		it("any is the most of them, with its floor, and says the input of the most", function()
-			local result, value, input = tactictm:Consider({ any = { A, B }, floor = 0.2 })
+			local result, value, input = consider({ any = { A, B }, floor = 0.2 })
 			assert.is_near(0.2 + 0.8 * 0.8, result, 1e-9)
 			assert.are.equal(0.8, value)
 			assert.are.equal("metalLevel", input)
 		end)
 
 		it("all is the product of them, and says the input of the least", function()
-			local result, value, input = tactictm:Consider({ all = { A, B } })
+			local result, value, input = consider({ all = { A, B } })
 			assert.is_near(0.4, result, 1e-9)
 			assert.are.equal(0.5, value)
 			assert.are.equal("energyLevel", input)
@@ -271,7 +326,9 @@ describe("SGO TacticTM", function()
 			turnAt(0)
 			fighters = 10
 			tactictm:score(intent("batch:builder"), LAB)
-			assert.is_true(intent("batch:builder").score > 0)
+			local RECORD = intent("batch:builder")
+			assert.same({ 0.75285714285714278, -2, 3, 1 }, { RECORD.score, unpack(RECORD.VALUES) })
+			assert.same({ "labBuilders", "spots", "advantage" }, RECORD.NAMES)
 			builders = 2
 			tactictm:score(intent("batch:builder"), LAB)
 			assert.are.equal(0, intent("batch:builder").score)

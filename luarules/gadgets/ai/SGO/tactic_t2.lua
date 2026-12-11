@@ -232,7 +232,7 @@ end
 
 function TacticTM:EnergyNeeded() --the energy rule of the fusion (TacticTM.ENERGY_NEEDED) is over 0
 	self:refresh(false)
-	return (self:Consider(TacticTM.ENERGY_NEEDED, nil)) > 0
+	return (Utility.Consider(TacticTM.ENERGY_NEEDED, TacticTM.ReadInput, self, nil)) > 0
 end
 
 --the next batch of Openings.T2_LAB_QUEUE for the lab, if it is the advanced lab that asked first: the first that
@@ -467,7 +467,7 @@ function TacticTM:watchNuclei()
 	local VALUES = self.VALUES
 	if VALUES.t2Builders == 0 or #NUCLEI >= MAX_ADVANCED or VALUES.nucleusStep ~= STEP_NONE then
 		return
-	elseif (self:Consider(TacticTM.METAL_HELD, nil)) < NUCLEUS_HELD then
+	elseif (Utility.Consider(TacticTM.METAL_HELD, TacticTM.ReadInput, self, nil)) < NUCLEUS_HELD then
 		return
 	end
 	for _, NUCLEUS in ipairs(OURS) do
