@@ -681,6 +681,7 @@ function MilitaryTM:Update()
 			RoundStart(self, frame)
 		end
 	end
+	self:readIntruders()
 	self:Hunts(frame)
 	self:Interpose(frame)
 	local SQUADS = self.SQUADS

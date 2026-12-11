@@ -197,6 +197,20 @@ describe("SGO military_hunt", function()
 			assert.same({}, militarytm.INTRUDERS)
 		end)
 
+		it("readIntruders: the intrusions of the team that EnemyAM published, once (SGO 3, task 3.5)", function()
+			SQUAD.arrived = false
+			local enemyam = world.ai.enemyam
+			prey(900, "armwar", BASE_X, BASE_Z + 500)
+			prey(901, "armwar", BASE_X, BASE_Z + 600)
+			enemyam:intrusion(900, SgoTeam.TEAM, world.frame - 10)
+			enemyam:intrusion(901, SgoTeam.TEAM + 1, world.frame) -- of another team
+			militarytm:readIntruders()
+			assert.same({ { 900 }, world.frame - 10 }, { militarytm.INTRUDERS, militarytm.INTRUDER_FRAME[900] })
+			militarytm:readIntruders()
+			assert.same({ 900 }, militarytm.INTRUDERS)
+			assert.equal(2, militarytm.intrusionSeq)
+		end)
+
 		it("Hunts: an intruder with hunters leaves the list for its hunt", function()
 			prey(900, "armwar", BASE_X, BASE_Z + 500)
 			militarytm:Intruder(900)

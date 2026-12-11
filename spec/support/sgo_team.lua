@@ -1115,7 +1115,19 @@ function SgoTeam.loadMilitary(world)
 	-- what the military reads of the enemies (SGO 3, task 3.4): the methods of EnemyAM on the fake, on the world
 	env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
 	local enemyam = world.ai.enemyam
-	for _, name in ipairs({ "military", "Where", "Alive", "Destroyed", "Velocity", "Health", "InSight", "Antiair" }) do
+	for _, name in ipairs({
+		"military",
+		"Where",
+		"Alive",
+		"Destroyed",
+		"Velocity",
+		"Health",
+		"InSight",
+		"Antiair",
+		"intrusion",
+		"Intrusions",
+		"Intrusion",
+	}) do
 		enemyam[name] = env.EnemyAM[name]
 	end
 	enemyam.game = world.game

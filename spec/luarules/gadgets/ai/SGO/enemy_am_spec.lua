@@ -118,20 +118,29 @@ describe("SGO EnemyAM", function()
 			assert.is_nil(enemyam.INTRUDED[1][10])
 		end)
 
-		it("writes nothing with the black box off, and the team hunts the intruder all the same", function()
-			local HUNTED = {}
-			world.ally.AIs[1].militarytm = {
-				Intruder = function(_, unitID)
-					HUNTED[#HUNTED + 1] = unitID
-				end,
-			}
-			world.env.DebugGM.BLACKBOX = false
-			zone = 3
-			seen(10, "tank", LAND)
-			enemyam:Update()
+		it(
+			"writes nothing with the black box off, and publishes the intruder all the same (SGO 3, task 3.5)",
+			function()
+				world.env.DebugGM.BLACKBOX = false
+				zone = 3
+				world.frame = 60
+				seen(10, "tank", LAND)
+				enemyam:Update()
 
-			assert.same({}, world.echoes)
-			assert.same({ 10 }, HUNTED)
+				assert.same({}, world.echoes)
+				assert.same({ 1, 1 }, { enemyam:Intrusions(0) })
+				assert.same({ 10, 1, 60 }, { enemyam:Intrusion(1) })
+				assert.same({ 2, 1 }, { enemyam:Intrusions(1) }) -- read: none after
+			end
+		)
+
+		it("keeps the last INTRUSIONS of the intrusions", function()
+			for k = 1, 1030 do
+				enemyam:intrusion(5000 + k, 1, k)
+			end
+			assert.same({ 7, 1030 }, { enemyam:Intrusions(0) })
+			assert.same({ 5007, 1, 7 }, { enemyam:Intrusion(7) })
+			assert.same({ 1021, 1030 }, { enemyam:Intrusions(1020) })
 		end)
 	end)
 

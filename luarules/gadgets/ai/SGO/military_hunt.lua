@@ -26,6 +26,7 @@ local FRAMES = 30 --a second
 function MilitaryTM:initHunts()
 	self.INTRUDERS, self.INTRUDER_FRAME = {}, {} ---@type integer[], table<integer, integer?> unit IDs, and when told
 	self.INTRUDER_WHY = {} ---@type table<integer, string?> intruder or builder (a builder of ours hit)
+	self.intrusionSeq = 0 ---@type integer the last intrusion of EnemyAM read (readIntruders)
 	self.HUNTS = {} ---@type table[] the hunts on: prey, why, frame, HUNTERS (MilitaryB), metal
 	self.HUNTED = {} ---@type table<integer, table?> unit ID of a prey -> its hunt
 	self.HUNT_ENDS = {} ---@type table<string, integer>
@@ -35,8 +36,22 @@ end
 
 -- the events
 
-function MilitaryTM:Intruder(unitID) --EnemyAM: an enemy came into a zone of ours, or near a builder
-	self:addPrey(unitID, "intruder")
+--an enemy came into a zone of ours, or near a builder, at frame (now if nil): EnemyAM published it (readIntruders)
+function MilitaryTM:Intruder(unitID, frame)
+	self:addPrey(unitID, "intruder", frame)
+end
+
+--the intrusions of this team that EnemyAM published since the last turn (SGO 3, task 3.5): the intruders
+function MilitaryTM:readIntruders()
+	local enemyam = self.ai.enemyam ---@type table
+	local first, last = enemyam:Intrusions(self.intrusionSeq)
+	for seq = first, last do
+		local unitID, team, frame = enemyam:Intrusion(seq)
+		if team == self.teamId then
+			self:Intruder(unitID, frame)
+		end
+	end
+	self.intrusionSeq = last
 end
 
 function MilitaryTM:BuilderHit(attacker) --BuildersB: a builder of ours was hit (attacker: the unit of the framework)
@@ -45,12 +60,12 @@ function MilitaryTM:BuilderHit(attacker) --BuildersB: a builder of ours was hit 
 	end
 end
 
-function MilitaryTM:addPrey(unitID, why)
+function MilitaryTM:addPrey(unitID, why, frame) --told at frame, now if nil
 	if self.HUNTED[unitID] or self.INTRUDER_FRAME[unitID] then
 		return
 	end
 	self.INTRUDERS[#self.INTRUDERS + 1] = unitID
-	self.INTRUDER_FRAME[unitID], self.INTRUDER_WHY[unitID] = spGetGameFrame(), why
+	self.INTRUDER_FRAME[unitID], self.INTRUDER_WHY[unitID] = frame or spGetGameFrame(), why
 end
 
 -- the turn

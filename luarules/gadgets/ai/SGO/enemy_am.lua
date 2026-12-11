@@ -22,6 +22,7 @@ local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 local ECO_CLUSTER_METAL = 1500 --@tune 750 3000
 local ECO_CLUSTER_GROWTH = 1.5 --@tune 1.1 3
 local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this often
+local INTRUSIONS = 1024 --the intrusions kept for the teams to read (Intrusions), a ring: the oldest go
 --a mobile antiair of the enemy out of sight counts half after so long (Antiair, the stop of the air of MilitaryTM)
 local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames
 local SQUARE = 8 --elmos of a square of the footprint
@@ -260,6 +261,28 @@ function EnemyAM:military()
 	--the mobile antiair seen (Antiair): unit ID -> the frame it was last seen, its metal
 	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
 	self.antiairFrame, self.antiair = -1, 0 ---@type integer, number
+	--the intrusions published for the teams (SGO 3, task 3.5), a ring of INTRUSIONS by seq: unit ID, team, frame
+	self.INTRUSION_ID, self.INTRUSION_TEAM, self.INTRUSION_FRAME = {}, {}, {} ---@type integer[], integer[], integer[]
+	self.lastIntrusion = 0 ---@type integer
+end
+
+--the unit is an intruder of the team since frame: published for the team to read in its turn (MilitaryTM)
+function EnemyAM:intrusion(unitID, team, frame)
+	local seq = self.lastIntrusion + 1
+	local k = (seq - 1) % INTRUSIONS + 1
+	self.INTRUSION_ID[k], self.INTRUSION_TEAM[k], self.INTRUSION_FRAME[k] = unitID, team, frame
+	self.lastIntrusion = seq
+end
+
+--the seqs of the intrusions after from that are still kept: the first and the last (none if the first is over the last)
+---@return integer, integer
+function EnemyAM:Intrusions(from)
+	return math.max(from + 1, self.lastIntrusion - INTRUSIONS + 1), self.lastIntrusion
+end
+
+function EnemyAM:Intrusion(seq) --of a seq that Intrusions gave: unit ID, team of ours, frame
+	local k = (seq - 1) % INTRUSIONS + 1
+	return self.INTRUSION_ID[k], self.INTRUSION_TEAM[k], self.INTRUSION_FRAME[k]
 end
 
 function EnemyAM:Where(unitID) --x, z of the unit now; nil if the engine does not give it
@@ -439,9 +462,7 @@ function EnemyAM:intruder(unitID, UNIT)
 			local where = self.ai.controlam:WhereFor(AI.id, x, z, true)
 			if where then
 				INTRUDED[unitID] = frame
-				if AI.militarytm then
-					AI.militarytm:Intruder(unitID)
-				end
+				self:intrusion(unitID, AI.id, frame)
 				if DebugGM.BLACKBOX then
 					local text = string.format(
 						"unit=%d def=%s x=%d z=%d where=%s",
