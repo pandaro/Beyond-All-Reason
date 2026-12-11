@@ -369,6 +369,20 @@ describe("SGO AlliesAM", function()
 			end
 		)
 
+		it("PromiseOn: a place promised to a builder of another team, until it is not, one for a builder", function()
+			local POS = world.grid.CELLS[LAND].POS
+			alliesam:Promise(2, 50, POS.x, POS.z, 16, 16)
+			assert.equal(50, alliesam:PromiseOn(POS.x + 31, POS.z, 16, 16, 1).builder)
+			assert.is_nil(alliesam:PromiseOn(POS.x + 32, POS.z, 16, 16, 1)) -- side by side
+			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 2)) -- of the team that asks
+			alliesam:Promise(2, 50, POS.x + 200, POS.z, 16, 16) -- another place: the first is free
+			assert.is_nil(alliesam:PromiseOn(POS.x, POS.z, 16, 16, 1))
+			assert.equal(50, alliesam:PromiseOn(POS.x + 200, POS.z, 0, 0, 1).builder)
+			alliesam:Unpromise(50)
+			alliesam:Unpromise(50)
+			assert.is_nil(alliesam:PromiseOn(POS.x + 200, POS.z, 0, 0, 1))
+		end)
+
 		it("gives PathGM its list of the labs at Init: PathGM reads it as it is", function()
 			local LIST = world.allyLabs[SgoAlly.ALLY]
 			assert.equal(alliesam.LAB_LIST, LIST)

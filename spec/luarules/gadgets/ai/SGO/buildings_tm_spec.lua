@@ -584,6 +584,14 @@ describe("SGO BuildingsTM", function()
 			assert.is_nil(buildingstm:TakenBy(1000, 700))
 		end)
 
+		it("are not the ones promised to a builder of an allied team, until the promise ends", function()
+			world.ai.alliesam:Promise(TEAM + 1, 50, 600, 400, 16, 16)
+			world.ai.alliesam:Promise(TEAM, 51, 400, 600, 16, 16) -- ours: the spot is free for SPOT_STATE to say
+			assert.are.same({ 3, 2 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
+			world.ai.alliesam:Unpromise(50)
+			assert.are.same({ 4, 1 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
+		end)
+
 		it("is promised, taken by its extractor and free again when it dies", function()
 			assert.are.same({ -2, 400, 600 }, { buildingstm:TakeSpot(2, ids.armmex, 101) })
 			assert.is_nil(buildingstm:TakeSpot(2, ids.armmex, 102))

@@ -42,7 +42,8 @@ function BuildersB:Init()
 	self.ai.builderstm:Add(self)
 end
 
-function BuildersB:Clear() --no job
+function BuildersB:Clear() --no job: no place promised to it
+	self.ai.alliesam:Unpromise(self.id)
 	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist, reclaim
 	self.need = nil ---@type string? why: the name of the intent of TacticTM, help, or the job of the opening
 	self.opening = false ---@type boolean the job is of the opening (TacticTM:OpeningJobs)
@@ -69,6 +70,8 @@ function BuildersB:Build(job, key, defID, x, z)
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)
+	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, PARAMS[4])
+	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ)
 	self:order(-defID, PARAMS, x, z)
 	self.lastOrder = string.format("%s %d,%d", job, x, z)
 end
@@ -96,8 +99,9 @@ function BuildersB:Reclaim(panelID, key, nanoID, x, z)
 	self.lastOrder = "reclaim " .. panelID
 end
 
-function BuildersB:Bind(buildingID) --its building is there
+function BuildersB:Bind(buildingID) --its building is there: the place is no more a promise
 	self.buildingID = buildingID
+	self.ai.alliesam:Unpromise(self.id)
 end
 
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor

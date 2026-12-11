@@ -594,6 +594,18 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(1, #builderstm.LIST)
 		end)
 
+		it("end the promise of the place to the alliance: when the building is there, or the builder dies", function()
+			local PROMISE = world.promises[10]
+			assert.are.same({ SgoTeam.TEAM, 300, 300 }, { PROMISE.team, PROMISE.x, PROMISE.z })
+			assert.is_true(PROMISE.halfX > 0 and PROMISE.halfZ > 0)
+			create(500, "armmex", 300, 300, 10)
+			assert.is_nil(world.promises[10])
+			commander:Build("mex", 2, ids.armmex, 500, 300)
+			assert.is_not_nil(world.promises[10])
+			commander:OwnerDead()
+			assert.is_nil(world.promises[10])
+		end)
+
 		it("of another building of the builder do not bind it", function()
 			create(500, "armsolar", 328, 328, 10)
 			assert.is_nil(commander.buildingID)

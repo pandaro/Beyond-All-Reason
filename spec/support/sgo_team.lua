@@ -684,6 +684,24 @@ local function newAI(world)
 		AirAlly = function()
 			return world.airAlly == true
 		end,
+		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
+		Promise = function(_, teamId, builderID, x, z, halfX, halfZ)
+			world.promises[builderID] =
+				{ team = teamId, builder = builderID, x = x, z = z, halfX = halfX, halfZ = halfZ }
+		end,
+		Unpromise = function(_, builderID)
+			world.promises[builderID] = nil
+		end,
+		PromiseOn = function(_, x, z, halfX, halfZ, skipTeam)
+			for _, PROMISE in pairs(world.promises) do
+				local apart = math.abs(PROMISE.x - x) >= PROMISE.halfX + halfX
+					or math.abs(PROMISE.z - z) >= PROMISE.halfZ + halfZ
+				if not apart and PROMISE.team ~= skipTeam then
+					return PROMISE
+				end
+			end
+			return nil
+		end,
 	}
 	ai.scoutedam = {
 		Age = function()
@@ -913,6 +931,7 @@ function SgoTeam.new(spots)
 	world.ratios, world.resources, world.turrets, world.planes, world.sides = {}, {}, {}, {}, {}
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
 	world.weak = {} ---@type table[]
+	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
 	world.cover, world.traffic, world.territory = {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
 	world.shares = {} ---@type table<string, number[]>
