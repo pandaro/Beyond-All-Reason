@@ -2176,6 +2176,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("finds another squad when the unit it guards is gone", function()
+			world.ai.labstm.ArmyRate = function() -- the third one waits for its force (SGO 3, task 5)
+				return 1
+			end
 			world.ai.statictm.leastGround = 100
 			local list = army(2) -- the base
 			world.ai.statictm.leastGround = 1000
@@ -2495,6 +2498,58 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.same({ refused = 1 }, militarytm.OUTCOMES)
 			end
 		)
+	end)
+
+	describe("the wait of a squad that forms (SGO 3, task 5)", function()
+		-- a garrison of 2 at the base, then a squad of one armpw that forms and lacks force: the labs make the army of
+		-- the network at rate metal a second
+		local function late(rate)
+			world.ai.statictm.leastGround = 100
+			local list = army(2)
+			turn()
+			world.ai.statictm.leastGround = 1000
+			world.ai.labstm.ArmyRate = function(_, mtype)
+				return mtype == "bot" and rate or 0
+			end
+			local behaviour = unit("armpw")
+			return squadOf(list[1]), squadOf(behaviour)
+		end
+
+		it("waits as long as the labs take to make what it lacks, then joins the garrison", function()
+			world.env.DebugGM.BLACKBOX = true
+			local GARRISON, SQUAD = late(1000)
+			turn()
+			local WAIT = SQUAD.LOG.WAIT
+			assert.same({ "forming", world.frame }, { SQUAD.state, WAIT.from })
+			assert.equal(WAIT.from + math.floor(WAIT.lacking / 1000 * 30), SQUAD.waitUntil) -- no door: no way to come
+			local turns = 0
+			while world.frame + 11 < SQUAD.waitUntil do
+				M.nextTurn()
+				turn()
+				turns = turns + 1
+			end
+			assert.same({ "forming", 2 }, { SQUAD.state, #GARRISON.MEMBERS })
+			M.nextTurn()
+			turn()
+			assert.same({ true, 3, true }, { SQUAD.gone == true, #GARRISON.MEMBERS, turns > 0 })
+			assert.equal(
+				1,
+				#lines(" wait squad=%d+ mtype=bot units=1 force=54 lacking=%d+ rate=1000.0 frames=%d+ joined=garrison$")
+			)
+		end)
+
+		it("does not wait when no lab makes what it lacks: it joins at once", function()
+			local GARRISON, SQUAD = late(0)
+			turn()
+			assert.same({ true, 3 }, { SQUAD.gone == true, #GARRISON.MEMBERS })
+		end)
+
+		it("does not wait when no mission lacked force", function()
+			local _, SQUAD = late(10)
+			world.ai.statictm.leastGround = 10
+			turn()
+			assert.same({ 0, -1 }, { militarytm.lacking, SQUAD.waitUntil })
+		end)
 	end)
 
 	describe("the air", function()

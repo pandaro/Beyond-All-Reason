@@ -165,6 +165,13 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(-ids.armpw, batches()[2][1])
 		end)
 
+		it("ArmyRate: the metal a second of the army of a network that the labs make (SGO 3, task 5)", function()
+			finishLab()
+			assert.equal(0, labstm:ArmyRate("bot")) -- a builder first
+			produce("armck")
+			assert.same({ 54 / (54 * 20 / 100), 0 }, { labstm:ArmyRate("bot"), labstm:ArmyRate("amp") })
+		end)
+
 		it("counts the builders and the fighters of the kind of the lab, alive, in a lab or ordered", function()
 			wants("builder")
 			finishLab()

@@ -129,6 +129,9 @@ end
 local spGetGameFrame = Spring.GetGameFrame
 local mathFloor = math.floor
 local mathMin = math.min
+local mathSqrt = math.sqrt
+local HUGE = math.huge
+local FRAMES_A_SECOND = 30
 
 function MilitaryTM:Name()
 	return "MilitaryTM"
@@ -212,10 +215,10 @@ function MilitaryTM:Init()
 	end
 	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
 	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
-	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -math.huge ---@type number, number, number military_air.lua
+	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -HUGE ---@type number, number, number military_air.lua
 	--of AirGo (military_air.lua): its value, at its last line, when, the antiair of the enemy in metal
 	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
-	self.airStopFrame, self.airAntiair = -math.huge, 0 ---@type number, number
+	self.airStopFrame, self.airAntiair = -HUGE, 0 ---@type number, number
 	--the mobile antiair of the enemy seen: unit ID -> the frame it was last seen, its metal
 	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
@@ -230,6 +233,8 @@ function MilitaryTM:Init()
 	end
 	self.nextForget = STATS_FRAMES ---@type integer the next sweep of the trace
 	self.OUTCOMES = {} ---@type table<string, integer> how the missions came out (SquadsTM:Outcome)
+	--the metal that the best mission lacked in the last pick (assign: the first one whose need the force did not reach)
+	self.lacking = 0 ---@type number
 	---@type table<string, integer> where the retreats went
 	self.RETREATS = { turret = 0, anchor = 0, squad = 0, road = 0, rally = 0, cover = 0 }
 	---@type table the retreat point found so far (military_engage.lua): x, z, kind, JOIN, distance squared; reused
@@ -435,7 +440,7 @@ end
 --of the units of the squad that fit a mission (Fits: of a raid, the raiders of its kind): their metal, the metal of the cheapest, how many, their speed (of the
 --slowest, elmos a second) and their damage a second on the ground
 function MilitaryTM:fitForce(SQUAD, Fits)
-	local force, cheapest, count, speed, dps = 0, math.huge, 0, math.huge, 0 ---@type number, number, integer, number, number
+	local force, cheapest, count, speed, dps = 0, HUGE, 0, HUGE, 0 ---@type number, number, integer, number, number
 	for _, behaviour in ipairs(SQUAD.MEMBERS) do
 		if Fits(behaviour, SQUAD) then
 			local UNIT = behaviour.UNIT
@@ -443,7 +448,7 @@ function MilitaryTM:fitForce(SQUAD, Fits)
 			speed, dps = mathMin(speed, UNIT.speed or 0), dps + (UNIT.DPS and UNIT.DPS.G or 0)
 		end
 	end
-	return force, cheapest, count, speed < math.huge and speed or 0, dps
+	return force, cheapest, count, speed < HUGE and speed or 0, dps
 end
 
 function MilitaryTM:fitCount(SQUAD, Fits)
@@ -491,6 +496,9 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 			local there = OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == MISSION
 			if there and self:distanceSquared(NEXT.x, NEXT.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near then
 				if not urgent and (SQUAD.force + OTHER.force < need or self:Full(OTHER.force, need)) then
+					if self.lacking <= 0 and SQUAD.force + OTHER.force < need then
+						self.lacking = need - SQUAD.force - OTHER.force
+					end
 					return false
 				end
 				local REST = not urgent and self:split(SQUAD, need, OTHER.force) or nil
@@ -502,6 +510,9 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	end
 	local force = MISSION.Fits and self:fitForce(SQUAD, MISSION.Fits) or SQUAD.force
 	if not urgent and force < need then
+		if self.lacking <= 0 then
+			self.lacking = need - force
+		end
 		return false
 	end
 	local LEAD, whole = self.LEAD, self.joinWhole
@@ -717,7 +728,10 @@ function MilitaryTM:Update()
 	end
 end
 
-function MilitaryTM:pick(SQUAD) --the squad picks a mission of TacticTM; a squad joined to another lets its intent go
+--the squad picks a mission of TacticTM (lacking: the metal the best one lacked); a squad joined to another lets its
+--intent go
+function MilitaryTM:pick(SQUAD)
+	self.lacking = 0
 	self.ai.tactictm:Pick(SQUAD, "military", self, SQUAD)
 	if SQUAD.gone then
 		self.ai.tactictm:Release(SQUAD)
@@ -747,6 +761,9 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		end
 		self:pick(SQUAD)
 		local forming = not SQUAD.gone and SQUAD.state == "forming"
+		if forming and self:waitOver(SQUAD, frame) then
+			return
+		end
 		if forming and self.squadstm:mayOrder(SQUAD) and self:fightForming(SQUAD) then
 			return
 		end
@@ -793,6 +810,85 @@ function MilitaryTM:endMission(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader, SQUAD.chase = false, false, "", false, false
 	SQUAD.joining, SQUAD.avoiding, SQUAD.waiting = false, false, false
 	self.ai.tactictm:Release(SQUAD)
+end
+
+-- the wait of a squad that forms (SGO 3, task 5)
+
+--a squad that forms waits for the force that its best mission lacks (lacking, of the last pick) only as long as the labs
+--take to make it and bring it (waitFrames), from the first turn it lacks it; at the end it joins a squad with a goal
+--(joinGoal), at every turn until it can. Nothing to wait for (no mission lacked force): no wait. True if it joined
+function MilitaryTM:waitOver(SQUAD, frame)
+	local WAIT = SQUAD.LOG.WAIT
+	if self.lacking <= 0 then
+		SQUAD.waitUntil = -1
+		return false
+	elseif SQUAD.waitUntil < 0 then
+		local frames, rate = self:waitFrames(SQUAD, self.lacking)
+		SQUAD.waitUntil = frame + frames
+		WAIT.from, WAIT.lacking, WAIT.rate, WAIT.over = frame, self.lacking, rate, false
+	end
+	if frame < SQUAD.waitUntil then
+		return false
+	end
+	local JOIN = self:joinGoal(SQUAD)
+	if not WAIT.over or JOIN then
+		WAIT.over = true
+		if DebugGM.BLACKBOX then
+			local text = string.format(
+				"squad=%d mtype=%s units=%d force=%d lacking=%d rate=%.1f frames=%d joined=%s",
+				SQUAD.id,
+				SQUAD.mtype,
+				#SQUAD.MEMBERS,
+				SQUAD.force,
+				mathMin(WAIT.lacking, 1e9),
+				WAIT.rate,
+				frame - WAIT.from,
+				JOIN and (MilitaryTM.Defends(JOIN) and "garrison" or "squad") or "no"
+			)
+			DebugGM.BB(frame, self.teamId, "wait", text)
+		end
+	end
+	if not JOIN then
+		return false
+	end
+	self.squadstm:merge(SQUAD, JOIN, "joined")
+	return true
+end
+
+--the frames for the labs to make lacking metal of units of the network of the squad (LabsTM:ArmyRate, metal a second)
+--and for them to come from the door of the network (RALLY) to the squad, at its slowest speed; 0 if no lab makes them
+--or the lack has no end. And the rate
+function MilitaryTM:waitFrames(SQUAD, lacking)
+	local rate = self.ai.labstm:ArmyRate(SQUAD.mtype)
+	if rate <= 0 or lacking >= HUGE then
+		return 0, rate
+	end
+	local seconds = lacking / rate
+	local DOOR, speed = self.RALLY[SQUAD.mtype], self.squadstm:slowestSpeed(SQUAD)
+	if DOOR and speed > 0 then
+		seconds = seconds + mathSqrt(self:distanceSquared(DOOR.x, DOOR.z, SQUAD.centreX, SQUAD.centreZ)) / speed
+	end
+	return mathFloor(seconds * FRAMES_A_SECOND), rate
+end
+
+--the squad of the network with a goal that the squad may join and reaches: active, of a mission that takes its units
+--and that others follow; a garrison first (the defense holds the base), then the closest. nil if none
+function MilitaryTM:joinGoal(SQUAD)
+	local behaviour, x, z = SQUAD.MEMBERS[1], SQUAD.centreX, SQUAD.centreZ
+	local best, bestDefends, closest = nil, false, HUGE ---@type table?, boolean, number
+	for _, OTHER in ipairs(self.SQUADS) do
+		local MISSION = OTHER.MISSION
+		local may = OTHER ~= SQUAD and not OTHER.gone and OTHER.state == "active" and OTHER.mtype == SQUAD.mtype
+		if may and MISSION and not MISSION.unfollowed and MISSION.Accepts(behaviour) then
+			local defends = MilitaryTM.Defends(OTHER)
+			local distance = self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
+			local better = defends and not bestDefends or defends == bestDefends and distance < closest
+			if better and self.ai.mapgm:Reachable(SQUAD.mtype, x, z, OTHER.centreX, OTHER.centreZ) then
+				best, bestDefends, closest = OTHER, defends, distance
+			end
+		end
+	end
+	return best
 end
 
 function MilitaryTM:afterMission(SQUAD) --its mission is over: another from where it is, or back to the rally point
@@ -894,7 +990,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	if not (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) then
 		return
 	end
-	local road = TRIP.road < math.huge and TRIP.road or -1
+	local road = TRIP.road < HUGE and TRIP.road or -1
 	local pace = (TRIP.arrived >= 0 and road > 0) and mathFloor(TRIP.arrived * 1000 / road) or -1
 	local text = string.format(
 		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d orders=%d"

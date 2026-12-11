@@ -124,6 +124,25 @@ function LabsTM:ArmyMetal(defId)
 	return self.ARMY_METAL[defId] or 0, self.armyMetal
 end
 
+--the metal a second of units that fight of the network mtype that the labs make now (SGO 3, task 5): of every lab built,
+--its first batch of the army with units still to come out, at the build speed of the lab (the help of nanos not counted)
+function LabsTM:ArmyRate(mtype)
+	local DEFS, rate = self.ai.armygm.DEFS, 0 ---@type table, number
+	for _, rec in pairs(self.LABS) do
+		if rec.ready and not rec.dead then
+			for _, batch in ipairs(rec.BATCHES) do
+				local UNIT = DEFS[batch.defId] ---@type table?
+				if batch.type == "army" and batch.out < batch.size and UNIT and UNIT.mtype == mtype then
+					local seconds = (UNIT.buildTime or 0) / math.max(rec.UNIT.buildSpeed or 0, 1)
+					rate = rate + (seconds > 0 and UNIT.metalCost / seconds or 0)
+					break
+				end
+			end
+		end
+	end
+	return rate
+end
+
 --the metal of the raiders of the army of the team (ArmyGM), alive or in a lab, and of all the army
 function LabsTM:RaiderMetal()
 	local DEFS, metal = self.ai.armygm.DEFS, 0 ---@type table, number
