@@ -1354,6 +1354,29 @@ function SgoTeam.military()
 		militarytm:UnitEnteredLos(unitID, SgoTeam.ENEMY_TEAM, allyTeam or SgoTeam.ALLY, world.ids[name])
 	end
 
+	-- a mission made up: its goal at x, z, its need; Over says what MISSION.over says
+	function M.mission(need, x, z, joins)
+		local MISSION = { name = "made", mode = "fight", joins = joins, over = false }
+		function MISSION.Accepts()
+			return true
+		end
+		function MISSION.Choose(_, _, _, _, NEXT)
+			NEXT.x, NEXT.z, NEXT.road, NEXT.hold, NEXT.POINT, NEXT.blobId = x, z, 0, false, false, 0
+			return true
+		end
+		function MISSION.Need()
+			return need
+		end
+		function MISSION.Over()
+			return MISSION.over
+		end
+		return MISSION
+	end
+
+	function M.nextTurn() -- the squads may have an order again
+		militarytm.turn = militarytm.turn + 1
+	end
+
 	function M.newID() -- the ID of a new unit of ours
 		M.nextID = M.nextID + 1
 		return M.nextID

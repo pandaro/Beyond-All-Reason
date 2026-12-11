@@ -2600,30 +2600,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ "airpatrol", 0 }, { SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.airEscort })
 		end)
 	end)
+
 	describe("the core, method by method", function()
-		-- a mission made up: its goal at x, z, its need; Over says what MISSION.over says
-		local function mission(need, x, z, joins)
-			local MISSION = { name = "made", mode = "fight", joins = joins, over = false }
-			function MISSION.Accepts()
-				return true
-			end
-			function MISSION.Choose(_, _, _, _, NEXT)
-				NEXT.x, NEXT.z, NEXT.road, NEXT.hold, NEXT.POINT, NEXT.blobId = x, z, 0, false, false, 0
-				return true
-			end
-			function MISSION.Need()
-				return need
-			end
-			function MISSION.Over()
-				return MISSION.over
-			end
-			return MISSION
-		end
-
-		local function nextTurn() -- the squads may have an order again
-			militarytm.turn = militarytm.turn + 1
-		end
-
 		before_each(function()
 			noAnchors()
 			world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
@@ -2633,9 +2611,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local list = army(4) -- 216
 			local SQUAD = squadOf(list[1])
 			local orders = #world.orders
-			assert.is_false(militarytm:assign(SQUAD, mission(217, 2000, 2000), false))
+			assert.is_false(militarytm:assign(SQUAD, M.mission(217, 2000, 2000), false))
 			assert.same({ "forming", 4, orders }, { SQUAD.state, membersOf(SQUAD), #world.orders })
-			assert.is_true(militarytm:assign(SQUAD, mission(216, 2000, 2000), false))
+			assert.is_true(militarytm:assign(SQUAD, M.mission(216, 2000, 2000), false))
 			assert.same({ "active", 4, 2000, 2000 }, { SQUAD.state, membersOf(SQUAD), SQUAD.GOAL.x, SQUAD.GOAL.z })
 			assert.equal(4, fightsTo(2000, 2000)) -- one order to the whole squad: a FIGHT each
 			assert.is_nil(militarytm.FORMING.bot)
@@ -2646,7 +2624,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			list[4] = unit("armwar") -- 270: 432 in all
 			local SQUAD = squadOf(list[1])
 			world.ai.statictm.leastGround = 40
-			assert.is_true(militarytm:assign(SQUAD, mission(100, 2000, 2000), false)) -- keeps 150 at least
+			assert.is_true(militarytm:assign(SQUAD, M.mission(100, 2000, 2000), false)) -- keeps 150 at least
 			assert.same({ 1, 270 }, { membersOf(SQUAD), SQUAD.force })
 			local REST = militarytm.FORMING.bot
 			assert.same({ "forming", 3, 162 }, { REST.state, membersOf(REST), REST.force })
@@ -2656,13 +2634,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local list = army(2)
 			local SQUAD = squadOf(list[1])
 			world.ai.statictm.leastGround = 40
-			assert.is_true(militarytm:assign(SQUAD, mission(5000, 2000, 2000), true))
+			assert.is_true(militarytm:assign(SQUAD, M.mission(5000, 2000, 2000), true))
 			assert.same({ "active", 2 }, { SQUAD.state, membersOf(SQUAD) })
 			assert.is_nil(militarytm.FORMING.bot)
 		end)
 
 		it("assign: keeps the same goal with no order, and joins the squad of the mission there", function()
-			local MISSION = mission(100, 2000, 2000, true)
+			local MISSION = M.mission(100, 2000, 2000, true)
 			local first = army(2)
 			local FIRST = squadOf(first[1])
 			assert.is_true(militarytm:assign(FIRST, MISSION, false))
@@ -2685,9 +2663,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("turnSquad: an active squad whose mission is over goes back to the rally point", function()
 			local list = army(2)
 			local SQUAD = squadOf(list[1])
-			local MISSION = mission(100, 2000, 2000)
+			local MISSION = M.mission(100, 2000, 2000)
 			militarytm:assign(SQUAD, MISSION, false)
-			nextTurn()
+			M.nextTurn()
 			MISSION.over = true
 			militarytm:turnSquad(SQUAD, world.frame)
 			assert.same({ "retreating", "home", false }, { SQUAD.state, SQUAD.backKind, SQUAD.MISSION })
@@ -2696,14 +2674,14 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("turnSquad: an active squad not there at its timeout goes back; a retreat at its timeout is back", function()
 			local list = army(2)
 			local SQUAD = squadOf(list[1])
-			militarytm:assign(SQUAD, mission(100, 2000, 2000), false)
-			nextTurn()
+			militarytm:assign(SQUAD, M.mission(100, 2000, 2000), false)
+			M.nextTurn()
 			militarytm:turnSquad(SQUAD, SQUAD.timeout - 1)
 			assert.equal("active", SQUAD.state)
-			nextTurn()
+			M.nextTurn()
 			militarytm:turnSquad(SQUAD, SQUAD.timeout)
 			assert.same({ "retreating", false }, { SQUAD.state, SQUAD.MISSION })
-			nextTurn()
+			M.nextTurn()
 			militarytm:turnSquad(SQUAD, SQUAD.timeout)
 			assert.same({ "forming", SQUAD }, { SQUAD.state, militarytm.FORMING.bot })
 		end)
@@ -2711,7 +2689,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("turnSquad: nothing for a squad that had an order in this turn", function()
 			local list = army(2)
 			local SQUAD = squadOf(list[1])
-			local MISSION = mission(100, 2000, 2000)
+			local MISSION = M.mission(100, 2000, 2000)
 			militarytm:assign(SQUAD, MISSION, false)
 			MISSION.over = true
 			militarytm:turnSquad(SQUAD, world.frame)
