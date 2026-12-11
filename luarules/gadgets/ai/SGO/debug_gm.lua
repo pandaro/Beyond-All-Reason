@@ -66,6 +66,7 @@ DebugGM.LINES = {
 	militaryStats = false, --[SGO military] every trip of a squad and a summary every minute (MilitaryTM)
 	zonesStats = false, --[SGO zones] the zones, necks, chokes and anchors when they are made (ZonesGM)
 	event = false, --[SGO event] every event of the players (Players)
+	schedule = true, --[SGO schedule] the most turns and ms of the modules in a frame, every minute (Schedule)
 	mark = true, --not a line: a marker "SGO <team>" on the map, for this client, at the commander of a team of SGO
 }
 --the classes of the lines lost: categories of ArmyGM

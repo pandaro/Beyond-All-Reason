@@ -208,14 +208,17 @@ describe("SGO DebugGM", function()
 			debuggm.ai.armygm = { DEFS = { { category = "con" }, { category = "mex" }, { category = "commander" } } }
 		end)
 
-		it("puts «SGO» and the team on the map at the commander of a team of SGO, once, for this client only", function()
-			created(40, 1, 1) -- not a commander
-			created(41, 3, 0) -- of BARb
-			assert.same({}, markers)
-			created(42, 3, 1)
-			created(43, 3, 1) -- once
-			assert.same({ { 420, 5, 840, "SGO 1", true } }, markers)
-		end)
+		it(
+			"puts «SGO» and the team on the map at the commander of a team of SGO, once, for this client only",
+			function()
+				created(40, 1, 1) -- not a commander
+				created(41, 3, 0) -- of BARb
+				assert.same({}, markers)
+				created(42, 3, 1)
+				created(43, 3, 1) -- once
+				assert.same({ { 420, 5, 840, "SGO 1", true } }, markers)
+			end
+		)
 
 		it("puts nothing with its switch off", function()
 			env.DebugGM.LINES.mark = false
@@ -225,7 +228,7 @@ describe("SGO DebugGM", function()
 	end)
 
 	describe("the switches of the lines", function()
-		it("are in one table: the rare events on, the measures off", function()
+		it("are in one table: the rare events on, the measures off but the minute of the calendar", function()
 			load(false)
 			local ON, OFF = {}, {}
 			for family, on in pairs(env.DebugGM.LINES) do
@@ -234,10 +237,19 @@ describe("SGO DebugGM", function()
 			end
 			table.sort(ON)
 			table.sort(OFF)
-			assert.same(
-				{ "composition", "economy", "idle", "lab", "mark", "order", "reclaim", "strategy", "t2", "tactic" },
-				ON
-			)
+			assert.same({
+				"composition",
+				"economy",
+				"idle",
+				"lab",
+				"mark",
+				"order",
+				"reclaim",
+				"schedule",
+				"strategy",
+				"t2",
+				"tactic",
+			}, ON)
 			assert.same({
 				"buildersMeasure",
 				"buildersStats",

@@ -511,7 +511,7 @@ describe("SGO under shard_null", function()
 		assert.same({}, warnings(recorded.lines))
 	end)
 
-	it("the ally object holds the dynamic grids, and runs them in turns", function()
+	it("the ally object holds the dynamic grids, and runs them in the calendar of SGO", function()
 		local _, _, ai, recorded = boot({})
 
 		local names = { "EnemyAM", "AlliesAM", "ThreatAM", "CoverAM" }
@@ -540,7 +540,12 @@ describe("SGO under shard_null", function()
 			"LabsTM",
 			"MilitaryTM",
 		}
-		assert.same(scheduled, ai.MScheduler)
+		local calendar = {}
+		for n, ENTRY in ipairs(ai.SCHEDULE) do
+			calendar[n] = ENTRY[1]
+		end
+		assert.same(scheduled, calendar)
+		assert.same({}, ai.MScheduler)
 		assert.same({}, warnings(recorded.lines))
 	end)
 end)

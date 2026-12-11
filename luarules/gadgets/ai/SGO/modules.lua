@@ -28,8 +28,11 @@ shard_include("labs_tm")
 shard_include("squads_tm")
 shard_include("military_tm")
 shard_include("debug_gm")
+shard_include("schedule")
 
 Profile.Install() --nothing with the profile off
+--the calendar of the modules (ai.lua); without ai.lua, as in the specs of the modules, every module runs every frame
+Schedule.Install(SGO and SGO.SCHEDULE or {}, DebugGM.LINES.schedule)
 
 return {
 	GridGM,

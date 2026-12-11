@@ -6,10 +6,244 @@ local SCHEDULE = "luarules/gadgets/ai/SGO/schedule.lua"
 
 describe("SGO Schedule", function()
 	local env ---@type table
+	local frame ---@type integer the frame of the game
+	local runs ---@type table[] every run: object, method, frame
+	local echoes ---@type string[]
+	local clock ---@type number microseconds
+	local game = {
+		Frame = function()
+			return frame
+		end,
+	}
+
+	-- a class of a module in the environment, whose methods write their runs
+	local function module(name, ...)
+		local class = {}
+		for _, method in ipairs({ ... }) do
+			class[method] = function(self)
+				runs[#runs + 1] = { self, method, frame }
+			end
+		end
+		env[name] = class
+		return class
+	end
+
+	local function object(class, team)
+		return setmetatable({ game = game, team = team }, { __index = class })
+	end
+
+	-- Update of every object in every frame from first to last, as the framework gives it
+	local function play(objects, first, last)
+		for f = first, last do
+			frame = f
+			for _, o in ipairs(objects) do
+				o:Update()
+			end
+		end
+	end
+
+	-- the frames of the runs of an object's method
+	local function framesOf(o, method)
+		local FRAMES = {}
+		for _, run in ipairs(runs) do
+			if run[1] == o and run[2] == method then
+				FRAMES[#FRAMES + 1] = run[3]
+			end
+		end
+		return FRAMES
+	end
+
+	-- the number of runs in each frame
+	local function perFrame()
+		local COUNT = {}
+		for _, run in ipairs(runs) do
+			COUNT[run[3]] = (COUNT[run[3]] or 0) + 1
+		end
+		return COUNT
+	end
 
 	before_each(function()
-		env = SpecEnv.new({ Spring = { Echo = function() end } })
+		runs, echoes, frame, clock = {}, {}, 0, 0
+		env = SpecEnv.new({
+			Spring = {
+				Echo = function(line)
+					echoes[#echoes + 1] = line
+				end,
+				GetTimerMicros = function()
+					return clock
+				end,
+				DiffTimers = function(a, b)
+					return (a - b) / 1000
+				end,
+			},
+		})
 		env.VFS.Include(SCHEDULE)
+	end)
+
+	it("runs an entry once every period exactly, and leaves at once in the other frames", function()
+		local A = object(module("A", "Update"))
+		env.Schedule.Install({ { "A", "Update", 57 } })
+		play({ A }, 1, 400)
+		local FRAMES = framesOf(A, "Update")
+		assert.are.equal(7, #FRAMES)
+		for i = 2, #FRAMES do
+			assert.are.equal(57, FRAMES[i] - FRAMES[i - 1])
+		end
+		assert.are.equal(0, FRAMES[1] % 57) -- the first entry of a period has phase 0
+	end)
+
+	it("gives the k-th entry of a period the frames k, k + period...", function()
+		local A, B, C = object(module("A", "Update")), object(module("B", "Update")), object(module("C", "Update"))
+		env.Schedule.Install({ { "A", "Update", 30 }, { "B", "Update", 30 }, { "C", "Update", 30 } })
+		play({ A, B, C }, 1, 60)
+		assert.are.same({ 30, 60 }, framesOf(A, "Update"))
+		assert.are.same({ 1, 31 }, framesOf(B, "Update"))
+		assert.are.same({ 2, 32 }, framesOf(C, "Update"))
+	end)
+
+	it("never runs two teams of a module in the same frame", function()
+		local class = module("M", "Update")
+		local TEAMS = {}
+		for team = 1, 8 do
+			TEAMS[team] = object(class, team)
+		end
+		env.Schedule.Install({ { "M", "Update", 57 } })
+		play(TEAMS, 0, 57 * 3 - 1)
+		for _, count in pairs(perFrame()) do
+			assert.are.equal(1, count)
+		end
+		for team = 1, 8 do
+			assert.are.equal(3, #framesOf(TEAMS[team], "Update"))
+		end
+	end)
+
+	it("never runs two entries of a period in the same frame, of a team or of two", function()
+		local P, Q = module("P", "Update"), module("Q", "Plan", "React")
+		local TABLE = { { "P", "Update", 30 }, { "Q", "Plan", 30 }, { "Q", "React", 30 } }
+		env.Schedule.Install(TABLE)
+		local objects = { object(P), object(Q, 1), object(Q, 2), object(Q, 3) }
+		play(objects, 0, 89)
+		local COUNT = perFrame()
+		for _, count in pairs(COUNT) do
+			assert.are.equal(1, count)
+		end
+		assert.are.equal(1 + 2 * 3, #runs / 3) -- seven entries, three times each in 90 frames
+	end)
+
+	it("runs the entries of a module with their own periods", function()
+		local Q = object(module("Q", "Plan", "React"))
+		env.Schedule.Install({ { "Q", "Plan", 60 }, { "Q", "React", 15 } })
+		play({ Q }, 1, 120)
+		assert.are.same({ 60, 120 }, framesOf(Q, "Plan"))
+		assert.are.same({ 15, 30, 45, 60, 75, 90, 105, 120 }, framesOf(Q, "React"))
+	end)
+
+	it("runs the method of the class as it was before the calendar, also when it is Update", function()
+		local class = module("A", "Update")
+		local before = class.Update
+		env.Schedule.Install({ { "A", "Update", 15 } })
+		assert.are_not.equal(before, class.Update)
+		play({ object(class) }, 0, 0)
+		assert.are.equal(1, #runs)
+	end)
+
+	it("refuses an entry under 15 frames, not whole, or of a module or method that does not exist", function()
+		module("A", "Update")
+		assert.has_error(function()
+			env.Schedule.Install({ { "A", "Update", 14 } })
+		end)
+		assert.has_error(function()
+			env.Schedule.Install({ { "A", "Update", 30.5 } })
+		end)
+		assert.has_error(function()
+			env.Schedule.Install({ { "B", "Update", 30 } })
+		end)
+		assert.has_error(function()
+			env.Schedule.Install({ { "A", "Plan", 30 } })
+		end)
+		assert.are.equal(15, env.Schedule.MIN_PERIOD)
+	end)
+
+	it("installs once: a second table changes nothing", function()
+		local class = module("A", "Update")
+		env.Schedule.Install({ { "A", "Update", 15 } })
+		local wrapped = class.Update
+		env.Schedule.Install({ { "A", "Update", 30 } })
+		assert.are.equal(wrapped, class.Update)
+	end)
+
+	describe("in SGO", function()
+		local ROOT = "luarules/gadgets/ai/SGO/"
+
+		local function read(file) -- "" for a file of the framework
+			local handle = io.open(ROOT .. file)
+			if not handle then
+				return ""
+			end
+			local text = handle:read("*a")
+			handle:close()
+			return text
+		end
+
+		it("has its table in ai.lua: methods of modules of modules.lua, from 15 frames up; MScheduler empty", function()
+			local AI = read("ai.lua")
+			assert.is_truthy(AI:find("SGO.MScheduler = {}", 1, true))
+			local MODULES = read("modules.lua")
+			local count = 0
+			for name, method, period in AI:gmatch('{ "(%w+)", "(%w+)", (%d+) }') do
+				count = count + 1
+				assert.is_true(tonumber(period) >= 15, name)
+				local found = false
+				for include in MODULES:gmatch('shard_include%("([%w_]+)"%)') do
+					found = found or read(include .. ".lua"):find("function " .. name .. ":" .. method .. "(", 1, true)
+				end
+				assert.is_truthy(found, name .. ":" .. method)
+			end
+			assert.is_true(count >= 15)
+		end)
+
+		it("installs the table of ai.lua where modules.lua is read, and nothing without it", function()
+			local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+			local function source(env)
+				return debug.getinfo(env.EconomyTM.Update, "S").source
+			end
+			local team = SgoTeam.new().env
+			team.SGO = { SCHEDULE = { { "EconomyTM", "Update", 57 } } }
+			team.shard_include("profile")
+			team.shard_include("modules")
+			assert.is_truthy(source(team):find("schedule.lua", 1, true))
+			local other = SgoTeam.new().env
+			other.shard_include("profile")
+			other.shard_include("modules")
+			assert.is_nil(source(other):find("schedule.lua", 1, true))
+		end)
+	end)
+
+	describe("with the measure", function()
+		it("writes no line without it, and reads no clock", function()
+			local A = object(module("A", "Update"))
+			env.Spring.GetTimerMicros = nil
+			env.Schedule.Install({ { "A", "Update", 15 } })
+			play({ A }, 0, 3700)
+			assert.are.equal(0, #echoes)
+		end)
+
+		it("writes a line every minute: the most turns and ms in a frame, the turns and ms of the minute", function()
+			local P = module("P", "Update")
+			P.Update = function()
+				clock = clock + 2000 -- 2 ms a turn
+			end
+			local Q = module("Q", "Update")
+			Q.Update = function()
+				clock = clock + 500
+			end
+			env.Schedule.Install({ { "P", "Update", 60 }, { "Q", "Update", 30 } }, true)
+			-- P in frames 0, 60...; Q of team 1 in 0, 30..., of team 2 in 1, 31...: two turns in frame 0
+			play({ object(P), object(Q, 1), object(Q, 2) }, 0, 1800)
+			assert.are.equal(1, #echoes)
+			-- frames 0 to 1799: 30 turns of P, 60 of each Q
+			assert.are.equal("[SGO schedule] frame=1800 turns_max=2 ms_max=2.50 turns=150 ms=120.0", echoes[1])
+		end)
 	end)
 
 	describe("the steps of a module that splits its work", function()
