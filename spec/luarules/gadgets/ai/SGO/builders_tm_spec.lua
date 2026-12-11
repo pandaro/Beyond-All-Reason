@@ -470,7 +470,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.paths["300 300"] = { 1000, 300 } -- around: much longer
 			commander:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
-			assert.are.equal(1, builderstm.counts.roadDiffers)
+			assert.are.equal(1, world.ai.placementtm.ROAD_COUNTS.roadDiffers)
 		end)
 
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
@@ -1193,13 +1193,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		)
 
-		it("place the nano turret by the lab finished first, else by the one under way", function()
-			assert.is_nil(builderstm:labPosition())
+		it("place the nano turret by the lab finished first, else by the one under way, else the base", function()
+			local placementtm = world.ai.placementtm
+			assert.same({ world.ai.buildingstm:BaseCentre() }, { placementtm:NanoCentre() })
 			create(600, "armlab", 900, 600)
-			assert.same({ 900, 600 }, { builderstm:labPosition() })
+			assert.same({ 900, 600 }, { placementtm:NanoCentre() })
 			create(601, "armlab", 1200, 600)
 			SgoTeam.finished(world, 601)
-			assert.same({ 1200, 600 }, { builderstm:labPosition() })
+			assert.same({ 1200, 600 }, { placementtm:NanoCentre() })
 		end)
 	end)
 

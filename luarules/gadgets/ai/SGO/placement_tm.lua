@@ -88,6 +88,7 @@ function PlacementTM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:initDefence()
 	self:initPlaces()
+	self:initSpots()
 	self:EchoDebug("PlacementTM STOP")
 end
 
@@ -728,3 +729,4 @@ function PlacementTM:DrawDebug()
 	end
 end
 shard_include("placement_places")
+shard_include("placement_spots")

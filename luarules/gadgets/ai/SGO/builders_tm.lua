@@ -9,7 +9,7 @@ shard_include("debug_gm")
 BuildersTM = class(Module)
 
 local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
-local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
+
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes
 local BASE_REACH = 1500 --@tune 750 3000
@@ -26,7 +26,7 @@ local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
 local COMMANDER_HALF = true
 local HELP_RECHECK = 300 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
-local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
+local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a turn
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
@@ -74,7 +74,6 @@ function BuildersTM:Init()
 	self.CAN_BUILD = {} ---@type table<integer, table<integer, boolean>> unit def ID -> the def IDs it builds
 	self.HELP_IDS = {} ---@type integer[] the units to help closest in a straight line, and their places in ROAD_XS, ROAD_ZS
 	self.HELP_DISTANCES = {} ---@type number[]
-	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -85,9 +84,7 @@ function BuildersTM:Init()
 		failed = 0,
 		stalled = 0,
 		exits = 0,
-		paths = 0,
-		pathMs = 0,
-		roadDiffers = 0,
+
 		idleLines = 0,
 		leftHelp = 0,
 		taken = 0,
@@ -583,13 +580,7 @@ function BuildersTM:groupTower(builder)
 	if not middleX or not self:mayDefend(builder, defID, middleX, middleZ) then
 		return false
 	end
-	local buildingstm = self.ai.buildingstm
-	local key, placeX, placeZ =
-		self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, middleX, middleZ)
-	if key and (placeX - middleX) ^ 2 + (placeZ - middleZ) ^ 2 > range * range then
-		buildingstm:Release(key, builder.id)
-		key = nil
-	end
+	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, middleX, middleZ, range)
 	if not key then
 		return false
 	end
@@ -873,31 +864,20 @@ function BuildersTM:tryT2Lab(builder, INTENT)
 	return true
 end
 
---an advanced extractor on the extractor of ours (BuildingsTM:Upgrades) closest by road of the closest ones in a straight
---line: the engine reclaims the one below when it is finished
+--an advanced extractor on the extractor of ours of PlacementTM:Mex2: the engine reclaims the one below when it is
+--finished
 function BuildersTM:tryMex2(builder)
 	local defID = self.DEFS.mex2
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
-	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
-	local count = buildingstm:Upgrades(defID, builder.UNIT, x, z, SPOTS)
-	if count == 0 then
+	local key, spotX, spotZ = self.ai.placementtm:Mex2(builder, defID, x, z)
+	if not key then
 		return false
 	end
-	local first = self:closestByRoad(builder, x, z, math.min(count, ROAD_CHOICES))
-	for attempt = 0, count - 1 do
-		local n = attempt == 0 and first or attempt < first and attempt or attempt + 1
-		if n <= count then
-			local key, spotX, spotZ = buildingstm:TakeUpgrade(SPOTS[n], defID, builder.id)
-			if key then
-				builder:Build("mex2", key, defID, spotX, spotZ)
-				return true
-			end
-		end
-	end
-	return false
+	builder:Build("mex2", key, defID, spotX, spotZ)
+	return true
 end
 
 --the fusion of the level 2, or the advanced one if the builder builds it, the energy is needed (TacticTM:EnergyNeeded),
@@ -1022,11 +1002,7 @@ function BuildersTM:tryBuildpower(builder, INTENT)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	local buildingstm = self.ai.buildingstm
-	local x, z = self:labPosition()
-	if not x then
-		x, z = buildingstm:BaseCentre()
-	end
+	local x, z = self.ai.placementtm:NanoCentre()
 	if not x or not z then
 		return false
 	end
@@ -1113,14 +1089,9 @@ function BuildersTM:tryDefence(builder, INTENT)
 	if not distance then
 		return false
 	end
-	local buildingstm = self.ai.buildingstm
 	local role = TARGET.kind == "base" and "mix" or "outpost"
-	local key, x, z = placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, TARGET.x, TARGET.z)
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
-	if key and (x - TARGET.x) ^ 2 + (z - TARGET.z) ^ 2 > range * range then
-		buildingstm:Release(key, builder.id)
-		key = nil
-	end
+	local key, x, z = placementtm:PlaceWithin(role, defID, builder, TARGET.x, TARGET.z, range)
 	if not key then
 		placementtm:Failed(TARGET)
 		return false
@@ -1169,27 +1140,9 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
 end
 
---x, z of a lab of ours: the first finished in the list of AlliesAM, else the first under way; nil if none
-function BuildersTM:labPosition()
-	local x, z = nil, nil ---@type number?, number?
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, LAB_KEY)) do
-		if CARD.x and CARD.finished then
-			return CARD.x, CARD.z
-		elseif CARD.x and not x then
-			x, z = CARD.x, CARD.z
-		end
-	end
-	return x, z
-end
-
---the building of kind in a cell of the role, on the free place closest to the middle of the base
+--the building of kind in a cell of the role, on the free place closest to the middle of the base (PlacementTM:NearBase)
 function BuildersTM:tryNear(builder, kind, role, defID)
-	local buildingstm = self.ai.buildingstm
-	local x, z = buildingstm:BaseCentre()
-	if not x then
-		return false
-	end
-	local key, placeX, placeZ = self.ai.placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:NearBase(role, defID, builder)
 	if not key then
 		return false
 	end
@@ -1214,18 +1167,12 @@ function BuildersTM:tryJob(builder, job)
 	return true
 end
 
---the light laser tower in the cell of the lab if there is room, else in a cell of the role mix: on the free place
---closest to the middle of the buildings of the base
+--the light laser tower of the base (PlacementTM:BaseTower)
 function BuildersTM:tryTower(builder)
-	local buildingstm = self.ai.buildingstm
-	local x, z = buildingstm:BaseCentre()
-	if not x then
-		return false
-	end
 	local defID = self.DEFS.llt
-	local key, placeX, placeZ = self.ai.placementtm:PlaceInLab(defID, builder.id, x, z, LAB_TOWERS)
+	local key, placeX, placeZ = self.ai.placementtm:BaseTower(defID, builder)
 	if not key then
-		return self:tryNear(builder, "llt", "mix", defID)
+		return false
 	end
 	builder:Build("llt", key, defID, placeX, placeZ)
 	return true
@@ -1260,78 +1207,18 @@ function BuildersTM:closestLab(finished, x, z) --the lab of ours finished, or un
 	return best
 end
 
---the spots the builder may take, in SPOT_LIST, the closest first: within reach of centreX, centreZ if given; how many
-function BuildersTM:spotsFor(builder, centreX, centreZ, reach)
-	local x, _, z = spGetUnitPosition(builder.id)
-	return self.ai.buildingstm:Spots(builder.UNIT, x, z, self.SPOT_LIST, centreX, centreZ, reach), x, z
-end
-
---the spot closest by road of the closest ones in a straight line; within reach of centreX, centreZ if given; where
---TacticTM expands with expansion; where the commander may work (CommanderMay) for the commander
+--an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given; where TacticTM expands with
+--expansion
 function BuildersTM:tryMex(builder, centreX, centreZ, reach, expansion)
-	local buildingstm = self.ai.buildingstm
-	local SPOTS = self.SPOT_LIST
 	if not self:builds(builder, self.DEFS.mex or 0) then
 		return false
 	end
-	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
-	if expansion or builder.isCommander then
-		count = self:keepArea(SPOTS, count, expansion, builder.isCommander)
-	end
-	if count == 0 then
+	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, self.DEFS.mex, centreX, centreZ, reach, expansion)
+	if not key then
 		return false
 	end
-	local first = self:closestByRoad(builder, x, z, math.min(count, ROAD_CHOICES))
-	for attempt = 0, count - 1 do
-		local n = attempt == 0 and first or attempt < first and attempt or attempt + 1
-		if n <= count then
-			local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[n], self.DEFS.mex, builder.id)
-			if key then
-				builder:Build("mex", key, self.DEFS.mex, spotX, spotZ)
-				return true
-			end
-		end
-	end
-	return false
-end
-
---of the first count spots of the list, in order, the ones where TacticTM expands with expansion, else in our area; for
---the commander, also where it may work (CommanderMay)
-function BuildersTM:keepArea(SPOTS, count, expansion, commander)
-	local tactictm, kept = self.ai.tactictm, 0 ---@type table, integer
-	for n = 1, count do
-		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
-		local area = expansion and tactictm:InExpansion(spotX, spotZ)
-			or not expansion and tactictm:InOurArea(spotX, spotZ)
-		if area and (not commander or self:CommanderMay(spotX, spotZ)) then
-			kept = kept + 1
-			SPOTS[kept] = SPOTS[n]
-		end
-	end
-	for n = #SPOTS, kept + 1, -1 do
-		SPOTS[n] = nil
-	end
-	return kept
-end
-
-function BuildersTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST of the closest by road of the first count
-	if count == 1 then
-		return 1
-	end
-	local start = DebugGM.LINES.buildersMeasure and Spring.GetTimerMicros() or nil
-	local XS, ZS = self.ROAD_XS, self.ROAD_ZS
-	for n = 1, count do
-		XS[n], ZS[n] = self.ai.buildingstm:SpotAt(self.SPOT_LIST[n])
-	end
-	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.allyId, x, z, XS, ZS, count)
-	best = best > 0 and best or 1
-	local counts = self.counts
-	counts.paths = counts.paths + count
-	counts.roadDiffers = counts.roadDiffers + (best == 1 and 0 or 1)
-	if start then
-		counts.pathMs = counts.pathMs + Spring.DiffTimers(Spring.GetTimerMicros(), start, true, true)
-	end
-	return best
+	builder:Build("mex", key, self.DEFS.mex, spotX, spotZ)
+	return true
 end
 
 --with no intent it can do: the lab of ours that makes something, else the construction of ours closest by road, else the
@@ -1635,7 +1522,7 @@ function BuildersTM:writeStats(frame)
 			trapped = trapped .. string.format(" %d:%d,%d", builder.id, x, z)
 		end
 	end
-	local counts, TRAPS = self.counts, buildingstm:Stats()
+	local counts, TRAPS, ROADS = self.counts, buildingstm:Stats(), self.ai.placementtm.ROAD_COUNTS
 	Spring.Echo(
 		string.format(
 			"[SGO builders] team=%d frame=%d side=%s lab=%s mex=%d+%d solar=%s wind=%s tide=%s storage=%s"
@@ -1673,9 +1560,9 @@ function BuildersTM:writeStats(frame)
 			TRAPS.floods,
 			TRAPS.skipped,
 			TRAPS.ms,
-			counts.paths,
-			counts.pathMs,
-			counts.roadDiffers,
+			ROADS.paths,
+			ROADS.pathMs,
+			ROADS.roadDiffers,
 			trapped == "" and "none" or trapped
 		)
 	)
