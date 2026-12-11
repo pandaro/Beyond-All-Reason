@@ -697,16 +697,13 @@ describe("SGO TacticTM", function()
 	end)
 
 	describe("the cells not seen", function()
-		it("are a part of the map, at the end of every round of the cells", function()
-			local old = {}
-			world.ai.scoutedam.Age = function(_, i)
-				return old[i] and 6000 or 0
+		it("are the part of the map of ScoutedAM, with no look of its own", function()
+			world.ai.scoutedam.Unscouted = function()
+				return 0.5
 			end
-			for i = 1, 6 do
-				old[i] = true
-			end
-			turnAt(0) -- the 12 cells in a turn
+			turnAt(0)
 			assert.are.equal(0.5, tactictm.VALUES.unscouted)
+			assert.is_nil(tactictm.cursor)
 		end)
 	end)
 

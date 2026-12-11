@@ -725,6 +725,9 @@ local function newAI(world)
 		SeenShare = function()
 			return 0
 		end,
+		Unscouted = function()
+			return 0
+		end,
 	}
 	ai.blobsam = {
 		Blobs = function(_, kind)
@@ -1376,6 +1379,9 @@ function SgoTeam.military()
 	world.ai.scoutedam = {
 		Age = function(_, i)
 			return world.ages[i] or 100
+		end,
+		Unscouted = function()
+			return 0
 		end,
 		-- the part of the area reached that was seen: world.seen; without danger too (world.Cross: what it may cross)
 		SeenShare = function()

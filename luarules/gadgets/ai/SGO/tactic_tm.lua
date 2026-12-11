@@ -16,8 +16,6 @@ TacticTM = class(Module)
 local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local ENERGY_PER_METAL = 10 --@tune 5 20 the energy a metal of what is built, before anything is finished
-local OLD = 5400 --@tune 2700 10800 frames: a cell not seen for longer is unscouted
-local CELLS_PER_TURN = 256 --@tune 128 512 cells looked at in a turn for the unscouted ones
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
@@ -546,7 +544,6 @@ function TacticTM:Init()
 	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
 	self.spentAll, self.spentArmy, self.spentEnergy = 0, 0, 0 ---@type number, number, number
 	self.spentDefence = 0 ---@type number
-	self.cursor, self.oldCells, self.unscouted = 0, 0, 0 ---@type integer, integer, number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
 	self.BUILDERS = { who = "builders" } --who the line of the builders is about
@@ -659,7 +656,6 @@ end
 function TacticTM:Update()
 	self:watchRoles()
 	self:watchOrders()
-	self:look()
 	local first = self:firstBuild()
 	self:refresh(true)
 	local now = self:firstBuild()
@@ -682,21 +678,6 @@ function TacticTM:firstBuild() --the record of the first intent to build, nil if
 		local RECORD = self.INTENTS[n] --[[@as table]]
 		if RECORD.family == "build" then
 			return RECORD
-		end
-	end
-end
-
---the cells not seen for OLD frames: some a turn, and their part of the map at the end of a round
-function TacticTM:look()
-	local area = self.ai.gridgm.gridArea ---@type integer
-	local scoutedam = self.ai.scoutedam ---@type table
-	for _ = 1, math.min(CELLS_PER_TURN, area) do
-		self.cursor = self.cursor % area + 1
-		if scoutedam:Age(self.cursor) > OLD then
-			self.oldCells = self.oldCells + 1
-		end
-		if self.cursor == area then
-			self.unscouted, self.oldCells = self.oldCells / area, 0
 		end
 	end
 end
@@ -1305,8 +1286,8 @@ function INPUTS.energyAhead(self)
 	return income / spent
 end
 
-function INPUTS.unscouted(self) --the part of the cells not seen for OLD frames, at the last round of look
-	return self.unscouted
+function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM
+	return self.ai.scoutedam:Unscouted()
 end
 
 --a radar of ours, built or under way (the buildings of the team with RADAR in the register of AlliesAM, with a reach

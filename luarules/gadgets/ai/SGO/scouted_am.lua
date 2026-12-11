@@ -1,11 +1,14 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
-ScoutedAM = class(Module) --when we last saw every cell
+ScoutedAM = class(Module) --when we last saw every cell, and the part of the map not seen for a while
 
---20 to 35 us a turn, 0.1% of a frame. With a turn every 4 frames, the 2304 cells of a 12288 x 12288 map take 72 frames
-local CELLS_PER_TURN = 128 --@tune 64 256
-local OLD = 5400 --frames: the debug drawing shows the cells not seen for 3 minutes
+--A look at every cell (a sweep) takes SWEEP_FRAMES, whatever the cadence of the turns: the turns of an ally module come
+--every 15 frames with one SGO and every 57 with eight (one module a frame, all of them in a row), so the cells of a
+--turn are the part of the map for the frames since the last one. The first turn looks at all of them. The age of a
+--cell is known within a sweep
+local SWEEP_FRAMES = 900 --@tune 450 1800
+local UNSCOUTED_AGE = 5400 --@tune 2700 10800 frames: a cell not seen for longer is unscouted (and drawn so)
 local SHARE_FRAMES = 300 --frames a share of SeenShare is kept
 local CHANNEL = DebugGM.CHANNELS.scoutedam ---@type integer of the drawings
 
@@ -29,6 +32,9 @@ function ScoutedAM:Init()
 	self:EchoDebug("ScoutedAM START")
 	self.SCOUTED = self.ai.gridgm:NewDense() --the last frame the centre of the cell was in los, 0 if never
 	self.cursor = 0 ---@type integer the last cell looked at
+	self.lastFrame = nil ---@type integer? of the last turn
+	self.oldCells = 0 ---@type integer the cells unscouted in the sweep so far
+	self.unscouted = 0 ---@type number the part of the cells unscouted at the end of the last sweep
 	--"mtype component" -> the cells where the component of mtype is (SeenShare), its share seen and when
 	self.REACHED, self.SHARE, self.SHARE_FRAME = {}, {}, {} ---@type table<string, integer[]>, table<string, number>, table<string, integer>
 	self.COMPONENTS = {} ---@type integer[] of MapGM:ComponentsIn, used again
@@ -48,13 +54,18 @@ function ScoutedAM:Init()
 	self:EchoDebug("ScoutedAM STOP")
 end
 
-function ScoutedAM:Update() --some cells a turn, in order of index, then again from the first
+--the cells of the frames since the last turn, in order of index, then again from the first; at the end of a sweep the
+--part unscouted
+function ScoutedAM:Update()
 	local area = self.ai.gridgm.gridArea ---@type integer
 	local frame = self.game:Frame()
-	for _ = 1, math.min(CELLS_PER_TURN, area) do
+	local elapsed = self.lastFrame and frame - self.lastFrame or SWEEP_FRAMES
+	self.lastFrame = frame
+	for _ = 1, math.min(math.ceil(area * elapsed / SWEEP_FRAMES), area) do
 		self.cursor = self.cursor % area + 1
 		self:look(self.cursor, frame)
 		if self.cursor == area then
+			self.unscouted, self.oldCells = self.oldCells / area, 0
 			self:DrawDebug()
 		end
 	end
@@ -64,7 +75,13 @@ function ScoutedAM:look(i, frame)
 	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
 	if spIsPosInLos(POS.x, POS.y, POS.z, self.ai.allyId) then
 		self.SCOUTED:Set(i, frame)
+	elseif frame - self.SCOUTED:Get(i) > UNSCOUTED_AGE then
+		self.oldCells = self.oldCells + 1
 	end
+end
+
+function ScoutedAM:Unscouted() --the part of the cells not seen for UNSCOUTED_AGE frames, at the end of the last sweep
+	return self.unscouted
 end
 
 function ScoutedAM:Age(i) --the frames since the cell i was last seen, the whole game if never
@@ -143,7 +160,7 @@ function ScoutedAM:DrawDebug()
 	end
 	for i = 1, self.ai.gridgm.gridArea do
 		local age = self:Age(i)
-		if age > OLD then
+		if age > UNSCOUTED_AGE then
 			self.ai.gridgm:DrawCell(self.map, i, COLOURS.blackGlass, math.floor(age / 30) .. "s", CHANNEL)
 		end
 	end

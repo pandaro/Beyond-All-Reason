@@ -2,6 +2,9 @@
 
 local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
+local SWEEP_FRAMES = 900
+local UNSCOUTED_AGE = 5400
+
 describe("SGO ScoutedAM", function()
 	local scoutedam ---@type table
 	local world ---@type table
@@ -35,9 +38,36 @@ describe("SGO ScoutedAM", function()
 		world.visible = { [2] = true, [5] = true }
 		turnAt(40)
 		world.visible = { [5] = true }
-		turnAt(80)
+		turnAt(40 + SWEEP_FRAMES)
 
-		assert.same({ 0, 40, 0, 0, 80 }, { unpack(scoutedam.SCOUTED.VALUES, 1, 5) })
+		assert.same({ 0, 40, 0, 0, 40 + SWEEP_FRAMES }, { unpack(scoutedam.SCOUTED.VALUES, 1, 5) })
+	end)
+
+	it(
+		"looks at every cell at its first turn, then at the part of the map of the frames since the last turn",
+		function()
+			local area = world.grid.gridArea
+			turnAt(40)
+			assert.equal(area, #looks)
+			turnAt(40 + SWEEP_FRAMES / area) -- a cell
+			assert.same({ area + 1, 1 }, { #looks, looks[#looks] })
+			turnAt(40 + SWEEP_FRAMES / area + SWEEP_FRAMES / 2) -- half of them
+			assert.same({ area + 1 + area / 2, 1 + area / 2 }, { #looks, looks[#looks] })
+		end
+	)
+
+	it("has the part of the cells unscouted at the end of a sweep: not seen for UNSCOUTED_AGE", function()
+		local area = world.grid.gridArea
+		world.visible = { [1] = true, [2] = true, [3] = true }
+		turnAt(100)
+		assert.equal(0, scoutedam:Unscouted()) -- the game is younger than UNSCOUTED_AGE
+		world.visible = { [1] = true }
+		turnAt(100 + UNSCOUTED_AGE + 1)
+		local old = 0 -- as TacticTM counted them: the age over UNSCOUTED_AGE
+		for i = 1, area do
+			old = old + (scoutedam:Age(i) > UNSCOUTED_AGE and 1 or 0)
+		end
+		assert.same({ area - 1, (area - 1) / area }, { old, scoutedam:Unscouted() })
 	end)
 
 	it("knows the age of a cell, the whole game if it was never seen", function()
@@ -64,10 +94,13 @@ describe("SGO ScoutedAM", function()
 		assert.equal(0.25, scoutedam:SeenShare("bot", 100, 100))
 		assert.equal(2 / 12, scoutedam:SeenShare("air", 100, 100))
 		world.visible = { [3] = true }
-		turnAt(80)
-		assert.equal(0.25, scoutedam:SeenShare("bot", 100, 100)) -- kept for a while
-		world.frame = 400
+		turnAt(40 + SWEEP_FRAMES)
 		assert.equal(0.5, scoutedam:SeenShare("bot", 100, 100))
+		scoutedam.SCOUTED:Set(4, 50)
+		world.frame = 40 + SWEEP_FRAMES + 299
+		assert.equal(0.5, scoutedam:SeenShare("bot", 100, 100)) -- kept for a while
+		world.frame = 40 + SWEEP_FRAMES + 300
+		assert.equal(0.75, scoutedam:SeenShare("bot", 100, 100))
 	end)
 
 	it("knows the part seen of the cells that a mtype reaches without crossing what it may not cross", function()
@@ -94,37 +127,45 @@ describe("SGO ScoutedAM", function()
 		assert.equal(2 / 12, scoutedam:SafeSeenShare("bot", x, z, Cross))
 	end)
 
-	it("looks at the cells in order, each once a turn on a map smaller than a turn", function()
+	it("looks at the cells in order, each once at the first turn", function()
 		turnAt(1)
 
 		assert.same({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, looks)
 	end)
 
-	it("on a larger map looks at 128 cells a turn, and goes on from the last one, then from the first again", function()
+	it("on a larger map goes on from the last cell looked at, then from the first again", function()
 		local CELLS = world.grid.CELLS
 		for i = 1, 300 do
 			CELLS[i] = { POS = { x = i, y = 0, z = 0 } }
 		end
 		world.grid.gridArea = 300
+		scoutedam.SCOUTED = world.grid:NewDense()
 		world.inLos = function(x)
 			looks[#looks + 1] = x
 			return false
 		end
 		turnAt(1)
-		assert.same({ 128, 1, 128 }, { #looks, looks[1], looks[128] })
-		turnAt(5)
-		turnAt(9)
+		turnAt(1 + 810) -- 810 frames of SWEEP_FRAMES: 270 cells
+		turnAt(1 + 990) -- 60 more
 
-		assert.same({ 384, 300, 1, 84 }, { #looks, looks[300], looks[301], looks[384] })
+		assert.same({ 630, 300, 270, 271, 300, 1, 30 }, {
+			#looks,
+			looks[300],
+			looks[570],
+			looks[571],
+			looks[600],
+			looks[601],
+			looks[630],
+		})
 	end)
 
-	it("draws only when asked, the cells not seen for 3 minutes", function()
+	it("draws only when asked, at the end of a sweep, the cells not seen for 3 minutes", function()
 		world.visible = { [2] = true }
 		turnAt(5401)
 		assert.same({}, world.drawings)
 
 		scoutedam.drawDebug = true
-		turnAt(5402)
+		turnAt(5401 + SWEEP_FRAMES)
 		assert.same({ "EraseAll", 5 }, world.drawings[1])
 		assert.equal(1 + 11, #world.drawings)
 	end)
