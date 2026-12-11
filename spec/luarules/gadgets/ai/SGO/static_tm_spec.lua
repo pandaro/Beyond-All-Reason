@@ -371,12 +371,12 @@ describe("SGO StaticTM", function()
 	it(
 		"has for towers the ones of the team in the register, built or under way, and looks again when one comes or dies",
 		function()
-			SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true
 			SgoTeam.place(world, 951, "armllt", 1, 700, 500, SgoTeam.TEAM + 1) -- of an ally
 			SgoTeam.place(world, 952, "armmex", 1, 900, 500)
 			lookAt(0)
-			SgoTeam.created(world, 950)
-			assert.is_true(statictm.dirty)
+			assert.is_false(statictm:changed())
+			SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true -- no event: the register has it
+			assert.is_true(statictm:changed())
 			local TOWERS = statictm:Towers()
 			assert.same({ 1, 950, 500, 500 }, { #TOWERS, TOWERS[1].id, TOWERS[1].x, TOWERS[1].z })
 			assert.equal(1, statictm:towerCount())

@@ -110,6 +110,7 @@ function StaticTM:initDefence()
 	self.need = 0 ---@type number of Need, at the last look
 	--the events since the last look at the points: dirty, the ones of the team; the versions of the ones of the others
 	self.dirty = true ---@type boolean
+	self.towersLooked = 0 ---@type integer the towers of ours at the last look: one more, or less, is a change
 	self.coverVersion, self.staticVersion = -1, -1 ---@type integer, integer of CoverAM and StaticAM
 	self.territoryVersion, self.pointsVersion = -1, -1 ---@type integer, integer of ControlAM
 	self.drawnWith = false ---@type boolean drawDebug at the last look
@@ -248,6 +249,7 @@ function StaticTM:changed()
 		self:retry()
 	end
 	return self.dirty
+		or #self:Towers() ~= self.towersLooked
 		or self.drawDebug ~= self.drawnWith
 		or self.ai.coveram.version ~= self.coverVersion
 		or self.ai.staticam.version ~= self.staticVersion
@@ -302,6 +304,7 @@ function StaticTM:lookDefence()
 	end
 	local control = self.ai.controlam
 	self.dirty, self.drawnWith, self.looks = false, self.drawDebug, self.looks + 1
+	self.towersLooked = #self:Towers()
 	self.coverVersion, self.staticVersion = self.ai.coveram.version, self.ai.staticam.version
 	self.territoryVersion, self.pointsVersion = control.VERSION.G, control.pointsVersion
 	self.BUILDER = BUILDER
@@ -690,18 +693,12 @@ function StaticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --
 	)
 end
 
--- the towers and the buildings of ours: their cards in the register of AlliesAM; the events, for the looks
+-- the towers and the buildings of ours: their cards in the register of AlliesAM. A tower that comes changes their count
+-- (changed); a building that dies is heard
 
 --the towers of ours, built or under way: the cards of AlliesAM (UNIT, x, z). CAUTION: its list, read only, not kept
 function StaticTM:Towers()
 	return self.ai.alliesam:List(self.teamId, TOWER_KEY)
-end
-
-function StaticTM:UnitCreated(_, unitDefId, teamId) --a tower of ours: the points are looked at again
-	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if teamId == self.teamId and UNIT and StaticTM.IsTower(UNIT) then
-		self.dirty = true
-	end
 end
 
 --a building of ours: room, maybe, for a tower that had none; its card is read until the next turn of AlliesAM
