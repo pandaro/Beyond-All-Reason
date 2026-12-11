@@ -1252,4 +1252,184 @@ describe("SGO BuildersTM and BuildersB", function()
 			}, GOT)
 		end)
 	end)
+
+	describe("the jobs of the intents and of the opening, one builder after the other", function()
+		local GOT, CALLS ---@type table[], string[]
+
+		-- the questions to PlacementTM and TacticTM are written in CALLS: the name, the numbers and the strings
+		local function spy(module, NAMES)
+			for _, name in ipairs(NAMES) do
+				local original = module[name]
+				module[name] = function(self, ...)
+					local ARGS = {}
+					for k = 1, select("#", ...) do
+						local value = select(k, ...)
+						local kind = type(value)
+						ARGS[k] = (kind == "number" or kind == "string") and tostring(value) or kind
+					end
+					CALLS[#CALLS + 1] = name .. "(" .. table.concat(ARGS, ",") .. ")"
+					return original(self, ...)
+				end
+			end
+		end
+
+		-- a new builder at the cell X, Z tries the job (of an intent, or of the opening with opening): what it took,
+		-- its last order and the questions it asked
+		local function try(unitID, X, Z, job, opening)
+			CALLS = {}
+			SgoTeam.place(world, unitID, "armck", cell(X, Z))
+			local other = SgoTeam.behaviour(world, unitID)
+			local took ---@type boolean
+			if opening then
+				took = builderstm:tryOpening(other, job)
+			else
+				local INTENT ---@type table?
+				for _, RECORD in ipairs(world.ai.tactictm:Intents()) do
+					INTENT = INTENT or RECORD.job == job and RECORD or nil
+				end
+				took = builderstm:tryIntent(other, INTENT)
+			end
+			local command, x, z = orderOf(unitID)
+			GOT[#GOT + 1] =
+				{ job, took and true or false, other.key or "none", command, x, z, table.concat(CALLS, " ") }
+		end
+
+		it("are these, of every job", function()
+			energyFine()
+			GOT = {}
+			spy(world.ai.placementtm, {
+				"Place",
+				"PlaceNear",
+				"PlaceInNucleus",
+				"Mex",
+				"Mex2",
+				"NearBase",
+				"BaseTower",
+				"NanoCentre",
+				"PlaceWithin",
+			})
+			spy(world.ai.tactictm, { "NewLab", "RoleLab", "T2Lab", "T2LabTaken", "OrderJob", "FrontPoint" })
+			local INTENT_JOBS = {
+				"mex",
+				"buildpower",
+				"energy",
+				"defence",
+				"lab",
+				"rolelab",
+				"order",
+				"t2lab",
+				"mex2",
+				"fusion",
+				"anano",
+				"aconverter",
+				"storage",
+				"mstorage",
+				"converter",
+				"radar",
+			}
+			local OPENING_JOBS = {
+				"startMex",
+				"startEnergy",
+				"energyUntilUp",
+				"energyShort",
+				"converter",
+				"mstorage",
+				"nano",
+				"lab",
+				"assistLab",
+				"assistNano",
+				"expand",
+				"llt",
+				"baseRadar",
+				"eco",
+				"frontMex",
+				"frontTower",
+				"frontRadar",
+			}
+			local unitID = 40
+			for n, job in ipairs(INTENT_JOBS) do
+				unitID = unitID + 1
+				try(unitID, 1 + n % 3, 1 + math.floor(n / 3) % 3, job, false)
+			end
+			for n, job in ipairs(OPENING_JOBS) do
+				unitID = unitID + 1
+				try(unitID, 1 + n % 3, 1 + math.floor(n / 3) % 3, job, true)
+			end
+			assert.are.same({
+				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil,nil)" },
+				{ "buildpower", true, 1290, -12, 392, 392, "NanoCentre() PlaceNear(nano,12,42,table,384,384)" },
+				{ "energy", true, 513, -4, 56, 312, "Place(solar,4,43,table)" },
+				{ "defence", false, "none", nil, nil, nil, "" },
+				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
+				{ "rolelab", false, "none", nil, nil, nil, "RoleLab()" },
+				{ "order", false, "none", nil, nil, nil, "OrderJob(table)" },
+				{ "t2lab", true, 257, -26, 168, 88, "T2Lab() Place(lab,26,48,table) T2LabTaken(table,26,table)" },
+				{ "mex2", false, "none", nil, nil, nil, "" },
+				{ "fusion", false, "none", nil, nil, nil, "" },
+				{ "anano", false, "none", nil, nil, nil, "" },
+				{ "aconverter", false, "none", nil, nil, nil, "" },
+				{
+					"storage",
+					false,
+					"none",
+					nil,
+					nil,
+					nil,
+					"NearBase(mix,11,table) PlaceNear(mix,11,53,table,384,384)",
+				},
+				{
+					"mstorage",
+					false,
+					"none",
+					nil,
+					nil,
+					nil,
+					"NearBase(mix,14,table) PlaceNear(mix,14,54,table,384,384)",
+				},
+				{
+					"converter",
+					false,
+					"none",
+					nil,
+					nil,
+					nil,
+					"NearBase(mix,15,table) PlaceNear(mix,15,55,table,384,384)",
+				},
+				{ "radar", false, "none", nil, nil, nil, "" },
+				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000,nil)" },
+				{ "startEnergy", true, 514, -4, 136, 312, "Place(solar,4,58,table)" },
+				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
+				{ "energyShort", false, "none", nil, nil, nil, "" },
+				{
+					"converter",
+					false,
+					"none",
+					nil,
+					nil,
+					nil,
+					"NearBase(mix,15,table) PlaceNear(mix,15,61,table,384,384)",
+				},
+				{
+					"mstorage",
+					false,
+					"none",
+					nil,
+					nil,
+					nil,
+					"NearBase(mix,14,table) PlaceNear(mix,14,62,table,384,384)",
+				},
+				{ "nano", false, "none", nil, nil, nil, "" },
+				{ "lab", true, 1793, -5, 576, 192, "Place(lab,5,64,table)" },
+				{ "assistLab", false, "none", nil, nil, nil, "" },
+				{ "assistNano", true, "none", 25, 42, nil, "" },
+				{ "expand", true, -3, 10, 520, 128, "Mex(table,3,nil,nil,nil,nil)" },
+				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
+				{ "baseRadar", true, 2901, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,69,table,384,384)" },
+				{ "eco", false, "none", nil, nil, nil, "" },
+				{ "frontMex", false, "none", nil, nil, nil, "FrontPoint()" },
+				{ "frontTower", false, "none", nil, nil, nil, "FrontPoint()" },
+				{ "frontRadar", false, "none", nil, nil, nil, "FrontPoint()" },
+			}, GOT)
+		end)
+	end)
 end)
