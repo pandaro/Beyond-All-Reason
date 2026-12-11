@@ -98,7 +98,7 @@ describe("SGO the roles and the orders of the team", function()
 		local unit = SgoTeam.place(world, nextID, name, i)
 		unit.beingBuilt = true
 		SgoTeam.created(world, nextID, 10)
-		local behaviour = SgoTeam.behaviour(world, nextID, "LabsB")
+		local behaviour = SgoTeam.arrived(world, nextID, "LabsB")
 		SgoTeam.finished(world, nextID)
 		behaviour:OwnerBuilt()
 		return labstm:Labs()[nextID]

@@ -23,7 +23,7 @@ describe("SGO LabsTM and LabsB", function()
 	local function newLab()
 		local lab = SgoTeam.place(world, LAB_ID, "armlab", cell(2, 2), 432, 432)
 		lab.beingBuilt = true
-		labB = SgoTeam.behaviour(world, LAB_ID, "LabsB")
+		labB = SgoTeam.arrived(world, LAB_ID, "LabsB")
 	end
 
 	local function finishLab()
@@ -143,12 +143,17 @@ describe("SGO LabsTM and LabsB", function()
 			assert.is_true(labstm.LABS[LAB_ID].ready)
 		end)
 
-		it("is ready at once when it was there before the AI", function()
-			SgoTeam.place(world, 601, "armlab", cell(3, 2))
-			SgoTeam.behaviour(world, 601, "LabsB")
-			assert.is_true(labstm.LABS[601].ready)
-			assert.are.equal(2, #ordersOf(601)) -- the rally point and a batch
-		end)
+		it(
+			"there before the AI, or given finished, is ready and gets a batch when the framework says it is built",
+			function()
+				SgoTeam.place(world, 601, "armlab", cell(3, 2))
+				local lab = SgoTeam.behaviour(world, 601, "LabsB")
+				assert.is_false(labstm.LABS[601].ready) -- one way for all: OwnerBuilt
+				lab:OwnerBuilt()
+				assert.is_true(labstm.LABS[601].ready)
+				assert.are.equal(2, #ordersOf(601)) -- the rally point and a batch
+			end
+		)
 	end)
 
 	describe("a batch of one builder", function()

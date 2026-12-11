@@ -18,7 +18,7 @@ describe("SGO military_repair", function()
 	local function nano(x, z)
 		local id = M.newID()
 		SgoTeam.place(world, id, "armnanotc", 1, x, z)
-		return SgoTeam.behaviour(world, id, "NanosB")
+		return SgoTeam.arrived(world, id, "NanosB")
 	end
 
 	local function health(behaviour, value) -- of 100

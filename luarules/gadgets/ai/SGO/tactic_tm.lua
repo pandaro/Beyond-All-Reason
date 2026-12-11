@@ -1504,7 +1504,8 @@ end
 --metal was spent on it: it is not in the shares
 function TacticTM:UnitGiven(unit, unitDefId, teamId)
 	self:UnitCreated(unit, unitDefId, teamId)
-	if teamId == self.teamId and not unit:IsBeingBuilt() then
+	local CARD = self.ai.alliesam:Unit(unit:ID()) ---@type table?
+	if CARD and CARD.team == self.teamId and CARD.finished then
 		self:unitArrived(unit:ID(), unitDefId)
 	end
 end

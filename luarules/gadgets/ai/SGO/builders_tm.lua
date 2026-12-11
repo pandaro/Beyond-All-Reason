@@ -1396,16 +1396,13 @@ function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	local retries = 0
 	for _, builder in ipairs(self.LIST) do
-		if not builder.ready then
-			if not spGetUnitIsBeingBuilt(builder.id) then --no event said it: a unit given, or the AI started late
-				self:Ready(builder)
-			end
-		elseif builder.waiting then
+		--one not ready waits for its OwnerBuilt, that the framework gives to a unit given or there before the AI too
+		if builder.ready and builder.waiting then
 			if retries < RETRIES then
 				retries = retries + 1
 				self:assign(builder)
 			end
-		else
+		elseif builder.ready then
 			local recheck = builder.opening and OPENING_RECHECK or HELP_RECHECK
 			if builder.helping and frame - builder.checkFrame > recheck and retries < RETRIES then
 				retries = retries + 1
@@ -1502,17 +1499,23 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	end
 end
 
+--a building of ours finished: made by us, or given (its card in AlliesAM says it) unfinished or finished. A given one
+--is there and is used (a lab is among the labs), but it is no event of the opening
 function BuildersTM:UnitBuilt(unit)
 	local unitID = unit:ID()
-	if not self.CONSTRUCTIONS[unitID] then
+	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
+	local given = CARD ~= nil and CARD.given and CARD.team == self.teamId and CARD.UNIT.isImmobile
+	if not self.CONSTRUCTIONS[unitID] and not given then
 		return
 	end
 	self.CONSTRUCTIONS[unitID] = nil
 	local defID = spGetUnitDefID(unitID)
 	if self:isLab(defID) then
-		self:labFinished(unitID)
+		self:labFinished(unitID, given)
 	end
-	self:openingEvent(unitID, defID)
+	if not given then
+		self:openingEvent(unitID, defID)
+	end
 	self:freeBound(unitID)
 end
 
@@ -1553,9 +1556,9 @@ function BuildersTM:freeBound(unitID)
 	end
 end
 
-function BuildersTM:labFinished(unitID) --the builders of the team come from it (LabsTM), and help it
+function BuildersTM:labFinished(unitID, given) --the builders of the team come from it (LabsTM), and help it
 	self.LABS[unitID] = true
-	if not self.labFrame then
+	if not given and not self.labFrame then
 		self.labFrame = spGetGameFrame()
 		self.ai.tactictm:OpeningEvent("lab")
 	end

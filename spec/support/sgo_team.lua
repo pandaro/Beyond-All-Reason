@@ -294,7 +294,22 @@ local function hasKey(UNIT, unit, key)
 	return UNIT.category == key
 end
 
--- the cards of the units of world.units of the team with the key, by ID; a card is kept for its unit (world.cards)
+-- the card of the unit of world.units, kept for it (world.cards): given if world.units[unitID].given; nil without one
+local function cardOf(world, unitID)
+	local unit = world.units[unitID]
+	local UNIT = unit and world.DEFS[world.ids[unit.name]]
+	if not UNIT then
+		return nil
+	end
+	world.cards = world.cards or {}
+	local CARD = world.cards[unitID] or { id = unitID }
+	CARD.team, CARD.defId, CARD.UNIT = unit.team, world.ids[unit.name], UNIT
+	CARD.x, CARD.z, CARD.finished, CARD.given = unit.x, unit.z, not unit.beingBuilt, unit.given == true
+	world.cards[unitID] = CARD
+	return CARD
+end
+
+-- the cards of the units of world.units of the team with the key, by ID
 local function registerList(world, teamId, key)
 	local IDS, LIST = {}, {}
 	for unitID, unit in pairs(world.units) do
@@ -304,14 +319,8 @@ local function registerList(world, teamId, key)
 		end
 	end
 	table.sort(IDS)
-	world.cards = world.cards or {}
 	for _, unitID in ipairs(IDS) do
-		local unit = world.units[unitID]
-		local CARD = world.cards[unitID] or { id = unitID }
-		CARD.team, CARD.defId = unit.team, world.ids[unit.name]
-		CARD.UNIT, CARD.x, CARD.z, CARD.finished = world.DEFS[CARD.defId], unit.x, unit.z, not unit.beingBuilt
-		world.cards[unitID] = CARD
-		LIST[#LIST + 1] = CARD
+		LIST[#LIST + 1] = cardOf(world, unitID)
 	end
 	return LIST
 end
@@ -664,6 +673,9 @@ local function newAI(world)
 		-- the register: a card (id, team, defId, UNIT, x, z, finished) for every unit of world.units, by team and key
 		List = function(_, teamId, key)
 			return registerList(world, teamId, key)
+		end,
+		Unit = function(_, unitID)
+			return cardOf(world, unitID)
 		end,
 		-- the card of a building of world.units of the alliance (not of the enemy team, nor of skipTeam) under the
 		-- footprint, as it faces (world.units[id].facing)
@@ -1215,6 +1227,16 @@ function SgoTeam.behaviour(world, unitID, className)
 	return behaviour
 end
 
+-- the behaviour of a unit as the framework makes it when the unit comes (UnitCreated), with its OwnerBuilt at once if
+-- the unit is finished (UnitBuilt: a unit given, or there before the AI)
+function SgoTeam.arrived(world, unitID, className)
+	local behaviour = SgoTeam.behaviour(world, unitID, className)
+	if not world.units[unitID].beingBuilt then
+		behaviour:OwnerBuilt()
+	end
+	return behaviour
+end
+
 -- the events as the framework gives them to the team modules
 function SgoTeam.created(world, unitID, builderID)
 	local unit = world.units[unitID]
@@ -1248,11 +1270,13 @@ function SgoTeam.given(world, unitID, oldTeam)
 	local AIBase = world.env.AIBase
 	for _, name in ipairs(TEAM_MODULES) do
 		local module = world.ai[name]
-		if module and module.UnitGiven ~= AIBase.UnitGiven then
+		if module and module.UnitGiven and module.UnitGiven ~= AIBase.UnitGiven then
 			module:UnitGiven(engineUnit, world.ids[unit.name], unit.team, oldTeam)
-		elseif module then
-			module:UnitCreated(engineUnit, world.ids[unit.name], unit.team)
-			if not unit.beingBuilt and module.UnitBuilt ~= AIBase.UnitBuilt then
+		elseif module then -- the fakes want no event
+			if module.UnitCreated then
+				module:UnitCreated(engineUnit, world.ids[unit.name], unit.team)
+			end
+			if not unit.beingBuilt and module.UnitBuilt and module.UnitBuilt ~= AIBase.UnitBuilt then
 				module:UnitBuilt(engineUnit, world.ids[unit.name], unit.team)
 			end
 		end
@@ -1379,7 +1403,7 @@ function SgoTeam.military()
 	function M.unit(name, x, z)
 		local id = M.newID()
 		SgoTeam.place(world, id, name, 1, x or 100, z or 100)
-		local behaviour = SgoTeam.behaviour(world, id, "MilitaryB")
+		local behaviour = SgoTeam.arrived(world, id, "MilitaryB")
 		return behaviour
 	end
 

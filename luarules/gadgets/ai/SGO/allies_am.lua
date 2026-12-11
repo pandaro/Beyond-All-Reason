@@ -549,8 +549,10 @@ function AlliesAM:playerUnit(unitID, unitDefId, teamId, UNIT_CARD)
 	if not CARD.DEFS[unitDefId] then
 		self:seeDef(CARD, unitDefId, FACTS, nil, x, z)
 	end
-	if FACTS.tracked and not self.TRACKED[unitID] then
-		self:unitStarted(unitID, CARD, self.ai.armygm.DEFS[unitDefId], FACTS, "placed", false, x, z)
+	if FACTS.tracked and not self.TRACKED[unitID] then --a unit given is there as it came: finished, or not
+		local given = UNIT_CARD ~= nil and UNIT_CARD.given
+		local verb, built = given and "given" or "placed", given and UNIT_CARD.finished
+		self:unitStarted(unitID, CARD, self.ai.armygm.DEFS[unitDefId], FACTS, verb, built, x, z)
 	end
 end
 

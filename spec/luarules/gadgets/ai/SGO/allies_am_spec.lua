@@ -454,6 +454,15 @@ describe("SGO AlliesAM", function()
 			assert.equal(0, alliesam:Player(1).ECO.fusion)
 		end)
 
+		it("takes a lab given finished as it came: finished, with no event of a start", function()
+			world:place(10, "lab", 2, LAND)
+			alliesam:UnitGiven(world:engineUnit(10), world.ids.lab, 2, 1)
+
+			assert.same({ "lab 2" }, kinds())
+			assert.equal("finished", alliesam:Events(0)[1].DATA.state)
+			assert.same({ "finished", 1 }, { alliesam:Player(2).LABS.bot1.state, alliesam:Player(2).LABS.bot1.alive })
+		end)
+
 		local function build(unitID, name, team) -- created and finished
 			world:place(unitID, name, team, LAND)
 			alliesam:UnitCreated(world:engineUnit(unitID), world.ids[name], team)

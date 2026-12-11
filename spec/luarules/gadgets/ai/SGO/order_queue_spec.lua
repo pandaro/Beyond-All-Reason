@@ -131,7 +131,7 @@ describe("SGO OrderQueue", function()
 
 		it("a lot of a lab beyond a message: the rest when the lab is idle", function()
 			SgoTeam.place(world, 600, "armlab", M.cell(2, 2), 432, 432)
-			local labB = SgoTeam.behaviour(world, 600, "LabsB")
+			local labB = SgoTeam.arrived(world, 600, "LabsB")
 			local mark = #queuesOf(600) -- the lab ready asked a lot of its own
 			labB:Order(world.ids.armpw, 25)
 			labB:OwnerIdle()

@@ -1103,9 +1103,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.matches("^%[SGO idle%] nano team=1 unit=700 name=armnanotc frame=0$", world.echoes[1])
 		end)
 
-		it("that was there before the AI patrols at once", function()
+		it("that was there before the AI, or given, patrols when the framework says it is built", function()
 			SgoTeam.place(world, 700, "armnanotc", 1, 400, 360)
-			SgoTeam.behaviour(world, 700, "NanosB")
+			local nano = SgoTeam.behaviour(world, 700, "NanosB")
+			assert.are.equal(0, #world.orders) -- one way for all: OwnerBuilt
+			nano:OwnerBuilt()
 			assert.are.same({ CMD.PATROL, 368, 360 }, { orderOf(700) })
 		end)
 	end)
@@ -1119,6 +1121,39 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(orders, #world.orders)
 			assert.is_true(builderstm.LABS[600])
 			assert.is_not_nil(builderstm.labFrame)
+		end)
+
+		it("given finished is among the labs, with no event of the opening; given unfinished, once finished", function()
+			local EVENTS = {}
+			world.ai.tactictm.OpeningEvent = function(_, name)
+				EVENTS[#EVENTS + 1] = name
+			end
+			commander:OwnerBuilt()
+			SgoTeam.place(world, 600, "armlab", 1, 432, 432).given = true
+			SgoTeam.given(world, 600, SgoTeam.TEAM + 1)
+			assert.is_true(builderstm.LABS[600])
+			assert.is_nil(builderstm.labFrame)
+			local LAB = SgoTeam.place(world, 601, "armlab", 1, 632, 432)
+			LAB.given, LAB.beingBuilt = true, true
+			SgoTeam.given(world, 601, SgoTeam.TEAM + 1)
+			assert.is_nil(builderstm.LABS[601])
+			SgoTeam.finished(world, 601)
+			assert.is_true(builderstm.LABS[601])
+			assert.are.same({}, EVENTS)
+		end)
+	end)
+
+	describe("a builder given", function()
+		it("gets a job when the framework says it is built, as one of ours", function()
+			energyFine()
+			commander:OwnerBuilt()
+			SgoTeam.place(world, 20, "armck", 1, 200, 200).given = true
+			local given = SgoTeam.behaviour(world, 20)
+			SgoTeam.given(world, 20, SgoTeam.TEAM + 1)
+			assert.is_nil(orderOf(20))
+			given:OwnerBuilt()
+			assert.is_not_nil(given.job)
+			assert.is_not_nil(orderOf(20))
 		end)
 	end)
 end)

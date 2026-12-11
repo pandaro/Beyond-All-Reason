@@ -354,7 +354,7 @@ function Players:labState(CARD, LAB, state) --an event when it says more than wh
 	self:AddEvent(CARD.team, "lab", { kind = LAB.kind, level = LAB.level, state = state })
 end
 
---a unit of a team followed from now: verb is placed (an ally) or seen (an enemy); built, it is finished already
+--a unit of a team followed from now: verb is placed or given (an ally) or seen (an enemy); built, it is finished already
 function Players:unitStarted(unitID, CARD, UNIT, FACTS, verb, built, x, z)
 	local TRACK = { team = CARD.team, UNIT = UNIT, FACTS = FACTS, finished = false, x = x, z = z }
 	self.TRACKED[unitID] = TRACK

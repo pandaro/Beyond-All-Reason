@@ -15,7 +15,6 @@ local DOOR_X, DOOR_Z = PlacesGM.DOOR_X, PlacesGM.DOOR_Z
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitBuildFacing = Spring.GetUnitBuildFacing
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetGameFrame = Spring.GetGameFrame
 
@@ -39,9 +38,6 @@ function LabsB:Init()
 	self.WAIT_PARAMS = {} ---@type number[]
 	self:SetPriority(PRIORITY)
 	self.ai.labstm:Add(self)
-	if not spGetUnitIsBeingBuilt(self.id) then --a lab that was there when the AI started
-		self:OwnerBuilt()
-	end
 end
 
 --the point in the cell before the door of the lab, where the units that it makes go

@@ -12,7 +12,6 @@ local PRIORITY = 100 --of the behaviours of a nano turret, the one that has it
 local PATROL_REACH = 32 --@tune 16 64
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetGameFrame = Spring.GetGameFrame
 
 function NanosB:Name()
@@ -31,9 +30,6 @@ function NanosB:Init()
 	self.ready = false ---@type boolean built
 	self.PATROL_PARAMS = { 0, 0, 0 } ---@type number[]
 	self:SetPriority(PRIORITY)
-	if not spGetUnitIsBeingBuilt(self.id) then --a nano turret that was there when the AI started
-		self:OwnerBuilt()
-	end
 end
 
 function NanosB:patrol()

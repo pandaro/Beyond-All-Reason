@@ -7,7 +7,6 @@ MilitaryB = class(Behaviour)
 local PRIORITY = 100 --of the behaviours of a unit that fights, the one that has it
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetGroundHeight = Spring.GetGroundHeight
 
 function MilitaryB:Name()
@@ -45,9 +44,6 @@ function MilitaryB:Init()
 	self.PARAMS = { 0, 0, 0 } ---@type number[]
 	self.GUARD = { 0 } ---@type number[]
 	self:SetPriority(PRIORITY)
-	if not spGetUnitIsBeingBuilt(self.id) then --a unit that was there when the AI started
-		self:OwnerBuilt()
-	end
 end
 
 function MilitaryB:Order(cmdID, x, z, timeout) --one order to this unit alone, dropped after the frame timeout
