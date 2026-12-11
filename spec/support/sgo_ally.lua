@@ -260,6 +260,12 @@ local function newAlly(world)
 		AIs = { { id = 1 } }, -- team 2 of the alliance is not of SGO
 		armygm = { DEFS = world.DEFS, UNITS = {} },
 		mapgm = { TERRAIN = { DEPTH = world.grid:NewDense() } },
+		-- the labs of the alliance that AlliesAM gives: world.allyLabs[allyId]
+		pathgm = {
+			AllyLabs = function(_, allyId, LIST)
+				world.allyLabs[allyId] = LIST
+			end,
+		},
 		Name = function()
 			return "ShardAlly"
 		end,
@@ -322,6 +328,7 @@ end
 function SgoAlly.new(file, className, sideX, sideZ)
 	local world = { frame = 0, ground = 10, units = {}, lines = {}, drawings = {}, calls = {}, changed = {} }
 	world.positionReads = {}
+	world.allyLabs = {}
 	world.starts, world.deadTeams = {}, {} -- team -> position, team -> true
 	world.territories = {}
 	world.energy, world.echoes = {}, {} -- team -> its energy income; the lines of Spring.Echo

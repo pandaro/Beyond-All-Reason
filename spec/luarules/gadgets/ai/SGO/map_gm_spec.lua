@@ -55,10 +55,9 @@ local MOVEDEFS = { --mtype -> moveDef of its example
 }
 local ALL_SPEEDS = { 1, 1, 1, 1 } --of a terrain type: Tank, KBot, Hover, Ship
 
-local LAB = { id = 100, isFactory = true, xsize = 12, zsize = 8 } --96 x 64 elmos, facing south
-local LAB_UNIT = 1
+local LAB = { xsize = 12, zsize = 8 } --the lab of world.lab: 96 x 64 elmos, facing south
 
--- the footprint of the two labs in squares of 8 and the moveDefs, as in UnitDefs; not in the array part, so ArmyGM
+-- the footprint of two units in squares of 8 and the moveDefs, as in UnitDefs; not in the array part, so ArmyGM
 -- sees no unit
 local function unitDefs()
 	local DEFS = {
@@ -70,8 +69,7 @@ local function unitDefs()
 			DEFS[example.id] = { moveDef = example.moveDef }
 		end
 	end
-	-- the lab of the world is the only raw entry: pairs sees it, ArmyGM, that reads the array part, does not
-	return setmetatable({ [LAB.id] = LAB }, { __index = DEFS })
+	return setmetatable({}, { __index = DEFS })
 end
 
 local function flat()
@@ -106,19 +104,6 @@ local function newSpring(world, recorded)
 		end,
 		GetTeamStartPosition = function() end, -- no start: the places of the base are not made
 		GetTeamUnits = function() --[[ no units ]]
-		end,
-		GetTeamUnitsByDefs = function(teamId, defIDs)
-			assert.same({ LAB.id }, defIDs)
-			return teamId == 1 and world.lab and { LAB_UNIT } or {}
-		end,
-		GetUnitDefID = function()
-			return LAB.id
-		end,
-		GetUnitPosition = function()
-			return world.lab.x, 10, world.lab.z
-		end,
-		GetUnitBuildFacing = function()
-			return world.lab.facing
 		end,
 		GetGameRulesParam = function(name)
 			local n = string.match(name, "^mex_metal(%d+)$")
@@ -1645,6 +1630,16 @@ describe("SGO PathGM on MapGM", function()
 	end)
 
 	describe("NearestFree", function()
+		-- the lab of world.lab (LAB, facing as world.lab.facing), of the alliance 1 as AlliesAM gives it to PathGM: a
+		-- card with its place and the half sides of its footprint as it faces; again after a change of world.lab
+		local function allyLab(ai, world)
+			local halfX, halfZ = LAB.xsize * 4, LAB.zsize * 4
+			if world.lab.facing % 2 == 1 then
+				halfX, halfZ = halfZ, halfX
+			end
+			ai.pathgm:AllyLabs(1, { { x = world.lab.x, z = world.lab.z, halfX = halfX, halfZ = halfZ } })
+		end
+
 		-- a lab of 96 x 96 elmos at 640, 384
 		local function lab(world)
 			world.blocked = function(x, z)
@@ -1667,11 +1662,13 @@ describe("SGO PathGM on MapGM", function()
 		it("takes no square under the footprint of a lab, of any team, as it faces", function()
 			local world = { lab = { x = 640, z = 384, facing = 0 } }
 			local _, _, ai = boot(world)
+			allyLab(ai, world)
 
 			assert.same({ centre(80), centre(52) }, { ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 256) })
 			local x, z = ai.pathgm:NearestFree("air", 1, 640, 384, nil, 256)
 			assert.is_true(math.abs(x - 640) >= 48 or math.abs(z - 384) >= 32)
 			world.lab.facing = 1 --east: 64 elmos on X, 96 on Z
+			allyLab(ai, world)
 			assert.same({ centre(75), centre(48) }, { ai.pathgm:NearestFree("veh", 1, 624, 384, nil, 256) })
 		end)
 
@@ -1681,6 +1678,7 @@ describe("SGO PathGM on MapGM", function()
 			local count = ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
 			local x, z = OUT[3], OUT[4]
 			world.lab = { x = x, z = z, facing = 0 }
+			allyLab(ai, world)
 
 			assert.equal(count, ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT))
 			assert.is_true(math.abs(OUT[3] - x) >= 48 or math.abs(OUT[4] - z) >= 32)
@@ -1691,6 +1689,7 @@ describe("SGO PathGM on MapGM", function()
 		it("treads on the labs of an enemy alliance and keeps off those of the allies", function()
 			local world = { lab = { x = 640, z = 384, facing = 0 } } --of the team 1, the alliance 1
 			local _, _, ai = boot(world)
+			allyLab(ai, world)
 
 			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("veh", 0, 640, 384, nil, 256) })
 			assert.same({ 640, 384 }, { ai.pathgm:NearestFree("air", 0, 640, 384, nil, 256) })
@@ -1700,6 +1699,7 @@ describe("SGO PathGM on MapGM", function()
 		it("keeps half a footprint off the lab on every side", function()
 			local world = { lab = { x = 640, z = 384, facing = 0 } } --592 to 688 on X, 352 to 416 on Z
 			local _, _, ai = boot(world)
+			allyLab(ai, world)
 
 			for _, half in ipairs({ 0, 8, 16, 40 }) do
 				local x, z = ai.pathgm:NearestFree("veh", 1, 640, 384, nil, 256, half)
@@ -1715,6 +1715,7 @@ describe("SGO PathGM on MapGM", function()
 			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT)
 			local x, z = OUT[3], OUT[4]
 			world.lab = { x = x + 60, z = z, facing = 0 } --the waypoint is off the lab by 12 elmos
+			allyLab(ai, world)
 
 			ai.pathgm:Path("veh", 1, 128, 384, 1400, 384, OUT, nil, nil, 0)
 			assert.same({ x, z }, { OUT[3], OUT[4] })

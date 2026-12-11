@@ -20,6 +20,7 @@ shard_include("players")
 --(immobile, it shoots), RADAR (immobile, with a radar) and UNFINISHED (being built). TURRET_LIST is the armed buildings
 --of the alliance that are finished and in the map, for CoverAM (told at the end of a round, as when it came from the
 --counts) and MilitaryTM; LAB_LIST the labs of the alliance, built or under way, with their footprint, that PathGM holds
+--(given to it at Init: PathGM:AllyLabs) and reads at every search
 AlliesAM = class(Players)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
@@ -199,6 +200,7 @@ function AlliesAM:register()
 	self.DEAD = {} ---@type table[] the cards of the units dead since the last turn
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
 	self.round = 1 ---@type integer the rounds of the counts, from 1
+	self.ai.pathgm:AllyLabs(self.ai.allyId, self.LAB_LIST)
 end
 
 local function link(LIST, CARD, slot) --CARD at the end of LIST, its place in CARD[slot]

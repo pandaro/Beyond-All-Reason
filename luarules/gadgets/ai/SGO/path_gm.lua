@@ -7,6 +7,7 @@ local SQUARE = Game.squareSize --elmos: the squares where the engine tells wheth
 local MARGIN = 3 --@tune 2 6 squares a waypoint keeps from the ends of a stretch of a portal, if the stretch has room
 local PASSES = 4 --@tune 2 8 times the points on the portals are pulled, one way and the other
 local TURN = 32 --@tune 16 64 elmos a path of turns only may stay away from the waypoints it leaves out
+local EMPTY = {} --the labs of an alliance that gave none
 
 function PathGM:Name()
 	return "PathGM"
@@ -49,7 +50,7 @@ function PathGM:Init()
 	self.ENTRY = {} ---@type integer[] place in CHAIN -> the portal that enters its cell
 	self.LABS = {} ---@type number[] the footprints of the labs: x1, z1, x2, z2 in a row
 	self.labs = 0 ---@type number
-	self:factoryDefs()
+	self.ALLY_LABS = {} ---@type table<integer, table[]> ally team -> the cards of its labs (AllyLabs)
 end
 
 -- the searches
@@ -448,54 +449,26 @@ end
 
 -- labs: a unit standing on the footprint of a lab is in the way of its production, even where TestMoveOrder says free
 
-function PathGM:factoryDefs() --the unit defs of the labs, and the teams of every alliance
-	self.FACTORIES = {} ---@type integer[]
-	for defID, unitDef in pairs(UnitDefs) do
-		if unitDef.isFactory then
-			self.FACTORIES[#self.FACTORIES + 1] = defID
-		end
-	end
-	table.sort(self.FACTORIES)
-	local TEAMS = {} ---@type table<integer, integer[]> ally team -> its teams
-	for _, teamId in ipairs(Spring.GetTeamList() or {}) do
-		local allyId = Spring.GetTeamAllyTeamID(teamId) or -1
-		TEAMS[allyId] = TEAMS[allyId] or {}
-		table.insert(TEAMS[allyId], teamId)
-	end
-	self.TEAMS = TEAMS
+--the labs of the ally team allyId, built or under way: LIST is the list that AlliesAM keeps of them (LAB_LIST), read
+--here as it is at every search: cards with x, z and the half sides of the footprint as the lab faces, halfX and halfZ
+function PathGM:AllyLabs(allyId, LIST)
+	self.ALLY_LABS[allyId] = LIST
 end
 
---the footprints of the labs of the teams of allyId in LABS, as they are now, widened by half on every side; the labs of
---the other alliances are not in the way
+--the footprints of the labs of allyId in LABS, widened by half on every side; the labs of the other alliances are not
+--in the way
 function PathGM:findLabs(allyId, half)
 	local LABS = self.LABS
 	local n = 0 ---@type number
-	if #self.FACTORIES > 0 then
-		for _, teamId in ipairs(self.TEAMS[allyId] or {}) do
-			for _, unitID in ipairs(Spring.GetTeamUnitsByDefs(teamId, self.FACTORIES) or {}) do
-				n = self:addLab(LABS, n, unitID, half)
-			end
+	for _, CARD in ipairs(self.ALLY_LABS[allyId] or EMPTY) do
+		if CARD.x then
+			local halfX, halfZ, k = CARD.halfX + half, CARD.halfZ + half, 4 * n
+			LABS[k + 1], LABS[k + 2] = CARD.x - halfX, CARD.z - halfZ
+			LABS[k + 3], LABS[k + 4] = CARD.x + halfX, CARD.z + halfZ
+			n = n + 1
 		end
 	end
 	self.labs = n
-end
-
---the footprint of the unit widened by half, after the n in LABS; how many then
----@return number
-function PathGM:addLab(LABS, n, unitID, half)
-	local x, _, z = Spring.GetUnitPosition(unitID)
-	if not x then
-		return n
-	end
-	local unitDef = UnitDefs[Spring.GetUnitDefID(unitID)] ---@type table
-	local halfX, halfZ = unitDef.xsize * SQUARE / 2, unitDef.zsize * SQUARE / 2
-	if (Spring.GetUnitBuildFacing(unitID) or 0) % 2 == 1 then --facing east or west
-		halfX, halfZ = halfZ, halfX
-	end
-	halfX, halfZ = halfX + half, halfZ + half
-	local k = 4 * n
-	LABS[k + 1], LABS[k + 2], LABS[k + 3], LABS[k + 4] = x - halfX, z - halfZ, x + halfX, z + halfZ
-	return n + 1
 end
 
 function PathGM:onLab(x, z) --true if x, z is on one of the widened footprints of findLabs

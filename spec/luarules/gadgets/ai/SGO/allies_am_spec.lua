@@ -348,6 +348,16 @@ describe("SGO AlliesAM", function()
 			assert.same({ 24, 16, 16, 24 }, { A.halfX, A.halfZ, B.halfX, B.halfZ })
 			assert.same({ 10, 11 }, ids(alliesam.LAB_LIST))
 		end)
+
+		it("gives PathGM its list of the labs at Init: PathGM reads it as it is", function()
+			local LIST = world.allyLabs[SgoAlly.ALLY]
+			assert.equal(alliesam.LAB_LIST, LIST)
+			world:place(10, "lab", 2, LAND).nanoframe = true
+			alliesam:UnitCreated(world:engineUnit(10), world.ids.lab, 2)
+			assert.same({ 10 }, ids(LIST))
+			alliesam:UnitDead(world:engineUnit(10))
+			assert.same({}, ids(LIST))
+		end)
 	end)
 
 	it("draws only when asked, once a round", function()
