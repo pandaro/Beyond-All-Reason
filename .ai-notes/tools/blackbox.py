@@ -25,7 +25,8 @@ prodotti, radar e copertura; scout morti e il loro metallo, viaggi a una cella e
 T81: l'aria per partita (righe air, lost, kill, aakill, bomb, airpatrol, sweep, radar).
 Con --stima come primo argomento (SGO 3, compito 6): solo la stima d'ingresso contro ucciso/perso per fascia, di
 tutte le partite insieme, e perché la stima cade durante l'ingaggio (campi turrets, blobs, lturrets, lblobs, lunits,
-lours, lenemy, moved, lframes, lage delle righe engage).
+lours, lenemy, moved, lframes, lage delle righe engage). Con --curva <data> <infolog>...: la curva misurata come
+dato Lua (stima mediana di ogni fascia e ucciso/perso), con la data e il numero di ingaggi.
 T80: come finiscono i raid (danno e via, scappati in tempo o con perdite, persi), i tipi di raider, e i morti in
 ritirata per tempo dalla ritirata e destinazione (righe fallen con back e since); la perdita di scout nelle righe know.
 """
@@ -291,6 +292,24 @@ def calibration_table(rows, title="Stima contro esito per fascia"):
             ratio = "%.2f" % (killed / lost) if lost else "–"
             out.append("| %s | %d | %d | %d | %s |" % (band_name(band), count, killed, lost, ratio))
     out.append("")
+    return out
+
+
+def curve(rows, date):
+    """the measured curve as Lua data (SGO 3, task 6): for each band of the estimate at the start with engagements,
+    the median estimate in it and the killed/lost there; with the date and the number of engagements it comes from"""
+    out = ["-- the estimate at the start against the killed/lost measured: %s, %d engagements, .ai-notes/tools/blackbox.py --curva"
+           % (date, len(rows)), "local ESTIMATE_CURVE = {"]
+    for band in CALIBRATION_BANDS:
+        if band[1] is None:
+            continue  # nothing armed known: no estimate to correct
+        part = [d for d in rows if band[0] <= num(d.get("estimate")) < band[1]]
+        lost = sum(num(d.get("lost")) for d in part)
+        if part and lost > 0:
+            killed = sum(num(d.get("killed")) for d in part)
+            middle = statistics.median(num(d.get("estimate")) for d in part)
+            out.append("\t{ %.2f, %.2f }, -- %s, %d engagements" % (middle, killed / lost, band_name(band), len(part)))
+    out.append("}")
     return out
 
 
@@ -906,6 +925,10 @@ def main(paths):
     if paths[0] == "--stima":  # SGO 3, task 6: only the estimate against the outcome, of all the games
         rows = engagements(*[Game(path) for path in paths[1:]])
         print("\n".join(calibration_table(rows) + falls(rows)))
+        return 0
+    if paths[0] == "--curva":  # SGO 3, task 6: the curve as Lua data, of all the games (the date first)
+        rows = engagements(*[Game(path) for path in paths[2:]])
+        print("\n".join(curve(rows, paths[1])))
         return 0
     games = [Game(path) for path in paths]
     for n, game in enumerate(games):
