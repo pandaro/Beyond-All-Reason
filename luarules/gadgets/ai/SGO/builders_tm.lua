@@ -90,6 +90,7 @@ function BuildersTM:Init()
 		roadDiffers = 0,
 		idleLines = 0,
 		leftHelp = 0,
+		taken = 0,
 	}
 	self:checkLists()
 	self:EchoDebug("BuildersTM STOP")
@@ -1455,7 +1456,7 @@ function BuildersTM:recheck(builder, frame)
 end
 
 --its command is not there: the order failed (the engine drops a build order on a blocked place without a word), or a
---construction it was bound to stopped
+--construction it was bound to stopped; or a building of another team stands now where it goes to build (placeTaken)
 function BuildersTM:check(builder)
 	local cmdID = spGetUnitCurrentCommand(builder.id)
 	local counts = self.counts
@@ -1474,12 +1475,27 @@ function BuildersTM:check(builder)
 			counts.stalled = counts.stalled + 1
 			builder:Assist(builder.buildingID, false)
 		end
+	elseif self:placeTaken(builder) then
+		self:Ready(builder)
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then
 		counts.failed = counts.failed + 1
 		self:EchoDebug("failed", builder.id, builder.job, builder.x, builder.z, cmdID)
 		self.ai.buildingstm:Failed(builder.key)
 		self:Ready(builder)
 	end
+end
+
+--a building of another team of the alliance, or of the enemy seen, stands now on the place where the builder goes to
+--build (BuildingsTM:TakenBy): counted and written; its job is over
+function BuildersTM:placeTaken(builder)
+	local buildingstm = self.ai.buildingstm
+	local name, whose = buildingstm:TakenBy(builder.x, builder.z, builder.defID, buildingstm:FacingOf(builder.key))
+	if not name then
+		return false
+	end
+	self.counts.taken = self.counts.taken + 1
+	self:IdleLine(builder, string.format("job %s dropped, the place is taken by=%s team=%s", builder.job, name, whose))
+	return true
 end
 
 -- the events: the buildings that the builders make or help, and the lab

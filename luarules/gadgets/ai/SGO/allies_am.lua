@@ -411,6 +411,32 @@ function AlliesAM:At(i)
 	return self.AT[i] or EMPTY
 end
 
+--the card of a building of the alliance, built or under way, of a team other than skipTeam (if given), whose footprint
+--overlaps the one of half sides halfX, halfZ at x, z (0, 0: x, z on its footprint); nil if none. A footprint is
+--smaller than a cell: the buildings of the cell of x, z and of the ones around it
+function AlliesAM:BuildingOn(x, z, halfX, halfZ, skipTeam)
+	local grid = self.ai.gridgm
+	local i = grid:RawPosToIndex(x, z)
+	if not i then
+		return nil
+	end
+	local CARD = self:overlapIn(i, x, z, halfX, halfZ, skipTeam)
+	for _, j in ipairs(grid.NEIGHBOURS[i]) do
+		CARD = CARD or self:overlapIn(j, x, z, halfX, halfZ, skipTeam)
+	end
+	return CARD
+end
+
+function AlliesAM:overlapIn(i, x, z, halfX, halfZ, skipTeam) --the first card of the cell i that overlaps; nil if none
+	for _, CARD in ipairs(self.AT[i] or EMPTY) do
+		local apart = math.abs(CARD.x - x) >= CARD.halfX + halfX or math.abs(CARD.z - z) >= CARD.halfZ + halfZ
+		if not apart and CARD.team ~= skipTeam then
+			return CARD
+		end
+	end
+	return nil
+end
+
 -- the players (Players): what the allies have, exact, from the events of their units
 
 --a card for the unit, a new one if its ID was of another unit: given, it came from another team

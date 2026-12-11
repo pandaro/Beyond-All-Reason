@@ -349,6 +349,26 @@ describe("SGO AlliesAM", function()
 			assert.same({ 10, 11 }, ids(alliesam.LAB_LIST))
 		end)
 
+		it(
+			"BuildingOn: a building of the alliance under a footprint, in its cell or the next ones, until it dies",
+			function()
+				world.DEFS[world.ids.lab].xsize, world.DEFS[world.ids.lab].zsize = 6, 4 -- 24 and 16 elmos from the middle
+				local POS = world.grid.CELLS[LAND].POS
+				world:place(10, "lab", 2, LAND).nanoframe = true
+				alliesam:UnitCreated(world:engineUnit(10), world.ids.lab, 2)
+				assert.is_nil(alliesam:BuildingOn(POS.x + 32, POS.z, 8, 8)) -- side by side
+				assert.equal(10, alliesam:BuildingOn(POS.x + 31, POS.z, 8, 8).id)
+				assert.equal(10, alliesam:BuildingOn(POS.x, POS.z + 23, 8, 8).id)
+				local size = world.grid.gridSize -- from the next cell to the east
+				assert.equal(10, alliesam:BuildingOn(POS.x + size / 2 + 4, POS.z, size / 2 - 8 + 4, 8).id)
+				assert.is_nil(alliesam:BuildingOn(-100, POS.z, 8, 8)) -- out of the map
+				assert.is_nil(alliesam:BuildingOn(POS.x, POS.z, 0, 0, 2)) -- not of the team 2
+				assert.equal(10, alliesam:BuildingOn(POS.x, POS.z, 0, 0, 1).id)
+				alliesam:UnitDead(world:engineUnit(10))
+				assert.is_nil(alliesam:BuildingOn(POS.x, POS.z, 8, 8))
+			end
+		)
+
 		it("gives PathGM its list of the labs at Init: PathGM reads it as it is", function()
 			local LIST = world.allyLabs[SgoAlly.ALLY]
 			assert.equal(alliesam.LAB_LIST, LIST)

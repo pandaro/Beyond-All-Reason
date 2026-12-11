@@ -617,6 +617,19 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(1, builderstm.counts.failed)
 		end)
 
+		it("to a place where a building of another team now stands is dropped on the way, and written", function()
+			world.units[10].cmd = -ids.armmex -- on its way to 300, 300
+			world.frame = ORDER_GRACE + 1
+			SgoTeam.place(world, 600, "armmex", 1, 300, 300, SgoTeam.TEAM + 1)
+			builderstm:Update()
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
+			assert.are.same({ 1, 0 }, { builderstm.counts.taken, builderstm.counts.failed })
+			assert.matches(
+				"job=mex .* reason=job mex dropped, the place is taken by=armmex team=ally$",
+				world.echoes[1]
+			)
+		end)
+
 		it("is given time to arrive", function()
 			world.frame = ORDER_GRACE
 			builderstm:Update()

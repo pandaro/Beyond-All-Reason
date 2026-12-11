@@ -476,8 +476,28 @@ function BuildingsTM:BaseCentre()
 	return x / count, z / count
 end
 
---the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, where it arrives, without threat for it,
---within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many
+--a building of another team of the alliance (the register of AlliesAM) or of the enemy seen (EnemyAM) stands where
+--defID would stand at x, z facing so, or on the point x, z if defID is nil: its name and whose (ally, enemy); nil if
+--none. The buildings of ours are on our places and spots
+function BuildingsTM:TakenBy(x, z, defID, facing)
+	local halfX, halfZ = 0, 0
+	if defID then
+		halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
+	end
+	local CARD = self.ai.alliesam:BuildingOn(x, z, halfX, halfZ, self.teamId)
+	if CARD then
+		return CARD.UNIT.name, "ally"
+	end
+	local BUILDING = self.ai.enemyam:BuildingOn(x, z, halfX, halfZ)
+	if BUILDING then
+		return BUILDING.UNIT.name, "enemy"
+	end
+	return nil
+end
+
+--the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, with no building of another team on them
+--(TakenBy), where it arrives, without threat for it, within reach elmos of cx, cz when given. In OUT by their distance
+--from x, z, the closest first; how many
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local ecoam = self.ai.ecoam ---@type table
 	local mapgm = self.ai.mapgm ---@type table
@@ -486,7 +506,8 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local DISTANCES, count = self.SPOT_DISTANCES, 0
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
-		if near and self.SPOT_STATE[k] == 0 and not self:failedLately(-k) and ecoam:SpotState(spot) == "free" then
+		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free"
+		if free and not self:failedLately(-k) and not self:TakenBy(spot.x, spot.z) then
 			local i = grid:RawPosToIndex(spot.x, spot.z)
 			if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = count + 1
@@ -795,11 +816,13 @@ function BuildingsTM:tryExtra(i, CELL, defID, m, builderID)
 	return i * KEY_STEP + n, x, z
 end
 
---defID may stand on the place n of the cell i at x, z: the engine says yes, it is on no other place taken of the cell,
---not before the door of a lab, and it closes in nobody
+--defID may stand on the place n of the cell i at x, z: the engine says yes, no building of another team is there (see
+--TakenBy), it is on no other place taken of the cell, not before the door of a lab, and it closes in nobody
 function BuildingsTM:allowed(i, CELL, n, x, z, defID)
 	local facing = facingAt(CELL, n)
 	if spTestBuildOrder(defID, x, spGetGroundHeight(x, z), z, facing) == 0 then
+		return false
+	elseif self:TakenBy(x, z, defID, facing) then
 		return false
 	elseif self:overlaps(CELL, n, x, z, defID) then
 		return false

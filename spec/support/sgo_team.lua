@@ -651,6 +651,22 @@ local function newAI(world)
 		List = function(_, teamId, key)
 			return registerList(world, teamId, key)
 		end,
+		-- the card of a building of world.units of the alliance (not of the enemy team, nor of skipTeam) under the
+		-- footprint, as it faces (world.units[id].facing)
+		BuildingOn = function(_, x, z, halfX, halfZ, skipTeam)
+			for _, teamId in ipairs({ SgoTeam.TEAM, SgoTeam.TEAM + 1 }) do
+				for _, CARD in ipairs(teamId ~= skipTeam and registerList(world, teamId, "BUILDING") or {}) do
+					local otherX, otherZ = CARD.UNIT.xsize * SQUARE / 2, CARD.UNIT.zsize * SQUARE / 2
+					if (world.units[CARD.id].facing or 0) % 2 == 1 then
+						otherX, otherZ = otherZ, otherX
+					end
+					if math.abs(CARD.x - x) < otherX + halfX and math.abs(CARD.z - z) < otherZ + halfZ then
+						return CARD
+					end
+				end
+			end
+			return nil
+		end,
 		AirAlly = function()
 			return world.airAlly == true
 		end,
@@ -683,6 +699,24 @@ local function newAI(world)
 		end,
 		Extractors = function()
 			return 0
+		end,
+		-- a BUILDING of world.statics with a place (POS) under the footprint, as the square of its longer side
+		BuildingOn = function(_, x, z, halfX, halfZ)
+			local IDS = {}
+			for unitID, BUILDING in pairs(world.statics) do
+				if BUILDING.POS then
+					IDS[#IDS + 1] = unitID
+				end
+			end
+			table.sort(IDS)
+			for _, unitID in ipairs(IDS) do
+				local BUILDING = world.statics[unitID]
+				local half = math.max(BUILDING.UNIT.xsize or 0, BUILDING.UNIT.zsize or 0) * SQUARE / 2
+				if math.abs(BUILDING.POS.x - x) < half + halfX and math.abs(BUILDING.POS.z - z) < half + halfZ then
+					return BUILDING
+				end
+			end
+			return nil
 		end,
 		-- the metal of the mobile enemies that shoot, and of the ones in the air: world.enemyArmy, world.enemyAir
 		ArmyMetal = function()

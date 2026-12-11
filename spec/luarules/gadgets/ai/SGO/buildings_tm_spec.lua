@@ -245,6 +245,16 @@ describe("SGO BuildingsTM", function()
 			assert.are.equal(first, buildingstm:Place("solar", ids.armsolar, 104, COMMANDER))
 		end)
 
+		it("is not promised where a building of an allied team stands", function()
+			local key, x, z = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
+			buildingstm:Release(key, 101)
+			SgoTeam.place(world, 600, "armllt", 1, x + 4, z, TEAM + 1)
+			local other, otherX, otherZ = buildingstm:Place("solar", ids.armsolar, 102, COMMANDER)
+			assert.are_not.equal(key, other)
+			-- apart from the tower: 40 elmos of half a solar and 8 of half a tower
+			assert.is_true(math.abs(otherX - (x + 4)) >= 48 or math.abs(otherZ - z) >= 48)
+		end)
+
 		it("is taken by the building made there, and free when the building dies", function()
 			local key, x, z = buildingstm:Place("solar", ids.armsolar, 101, COMMANDER)
 			build(500, "armsolar", x, z, true)
@@ -558,6 +568,20 @@ describe("SGO BuildingsTM", function()
 
 		it("are within the reach given", function()
 			assert.are.equal(2, buildingstm:Spots(COMMANDER, 384, 384, OUT, 384, 384, 300))
+		end)
+
+		it("are not the ones with the extractor of an allied team, until it dies, nor of an enemy seen", function()
+			SgoTeam.place(world, 600, "armmex", 1, 604, 396, TEAM + 1) -- before EcoAM knows it
+			assert.are.same({ 3, 2 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
+			assert.are.same({ "armmex", "ally" }, { buildingstm:TakenBy(600, 400) })
+			world.units[600] = nil
+			assert.are.same({ 4, 1 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })
+			local UNIT = world.DEFS[ids.armmex]
+			world.statics[700] = { id = 700, UNIT = UNIT, POS = { x = 400, z = 600 } }
+			assert.are.same({ 3, 1, 4, 3 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), unpack(OUT) })
+			assert.are.same({ "armmex", "enemy" }, { buildingstm:TakenBy(400, 600) })
+			world.units[601] = { name = "armmex", team = TEAM, x = 1000, z = 700 } -- ours: on our spots, not here
+			assert.is_nil(buildingstm:TakenBy(1000, 700))
 		end)
 
 		it("is promised, taken by its extractor and free again when it dies", function()

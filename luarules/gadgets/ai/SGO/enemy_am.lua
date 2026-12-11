@@ -22,6 +22,7 @@ local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 local ECO_CLUSTER_METAL = 1500 --@tune 750 3000
 local ECO_CLUSTER_GROWTH = 1.5 --@tune 1.1 3
 local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this often
+local SQUARE = 8 --elmos of a square of the footprint
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
@@ -191,6 +192,37 @@ end
 
 function EnemyAM:Extractors() --the enemy extractors seen, alive
 	return self.extractors
+end
+
+--a building of the enemy seen, alive, whose footprint overlaps the one of half sides halfX, halfZ at x, z: its BUILDING,
+--nil if none. Its facing is not known: its footprint is the square of its longer side. In the cell of x, z and the ones
+--around it (a footprint is smaller than a cell)
+function EnemyAM:BuildingOn(x, z, halfX, halfZ)
+	local grid = self.ai.gridgm
+	local i = grid:RawPosToIndex(x, z)
+	if not i then
+		return nil
+	end
+	local BUILDING = self:overlapIn(i, x, z, halfX, halfZ)
+	for _, j in ipairs(grid.NEIGHBOURS[i]) do
+		BUILDING = BUILDING or self:overlapIn(j, x, z, halfX, halfZ)
+	end
+	return BUILDING
+end
+
+function EnemyAM:overlapIn(i, x, z, halfX, halfZ) --the first building of the cell i that overlaps; nil if none
+	local CELL = self.ENEMY_STATIC:GetMarked(i)
+	if not CELL then
+		return nil
+	end
+	for _, BUILDING in ipairs(CELL.BUILDINGS) do
+		local UNIT, POS = BUILDING.UNIT, BUILDING.POS
+		local half = math.max(UNIT.xsize or 0, UNIT.zsize or 0) * SQUARE / 2
+		if math.abs(POS.x - x) < half + halfX and math.abs(POS.z - z) < half + halfZ then
+			return BUILDING
+		end
+	end
+	return nil
 end
 
 --the metal of the mobile enemies at the last turn that shoot, seen or a ghost, without the commanders, and of the dots of

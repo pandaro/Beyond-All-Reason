@@ -252,6 +252,16 @@ describe("SGO EnemyAM", function()
 			assert.same({}, enemyam.LIST)
 		end)
 
+		it("BuildingOn: a building seen under a footprint, as the square of its longer side, until it dies", function()
+			world.DEFS[world.ids.lab].xsize, world.DEFS[world.ids.lab].zsize = 6, 4 -- 24 elmos from the middle
+			seen(22, "lab", LAND) -- at 128, 128
+			assert.is_nil(enemyam:BuildingOn(128, 128 + 32, 8, 8))
+			assert.equal(22, enemyam:BuildingOn(128, 128 + 31, 8, 8).id)
+			assert.equal(22, enemyam:BuildingOn(128 + 31, 128, 8, 8).id)
+			enemyam:UnitDead(world:engineUnit(22))
+			assert.is_nil(enemyam:BuildingOn(128, 128, 8, 8))
+		end)
+
 		it("adds a building once, and it stays out of sight and off radar", function()
 			seen(20, "turret", LAND)
 			see("UnitEnteredRadar", 20)
