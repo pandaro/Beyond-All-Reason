@@ -527,17 +527,11 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 		local threat = ground > 0 and math.max(seen, self.LEAST[layer]) / ground or 0
 		local spots, worth = self:worth(kind, POINT, x, z, layer)
 		if threat > 0 and worth and not self:Covered(layer, x, z) then
-			local C, VALUES, RESULTS = self.CANDIDATE, self.CANDIDATE.VALUES, self.CANDIDATE.RESULTS
+			local C, VALUES = self.CANDIDATE, self.CANDIDATE.VALUES
 			VALUES[1], VALUES[2], VALUES[3], VALUES[4] = threat, choke, position, resources
 			VALUES[VULNERABILITY], VALUES[VULNERABILITY + 1] = vulnerability, breach
-			local score = 1.0 ---@type number
-			for n, CONSIDERATION in ipairs(POINT_CONSIDERATIONS) do
-				RESULTS[n] = Utility.Curve(CONSIDERATION, VALUES[n])
-				score = score * RESULTS[n]
-				if n == VULNERABILITY - 1 then
-					self.need = math.max(self.need, score)
-				end
-			end
+			local score = Utility.Score(C, POINT_CONSIDERATIONS, 1.0)
+			self.need = math.max(self.need, Utility.Product(C, VULNERABILITY - 1, 1.0))
 			C.score, C.spots, C.second = score, spots, self:Covered(OTHER_LAYER[layer], x, z)
 			local BEST = self.LAYER_BEST[layer]
 			if score > BEST.score then

@@ -94,6 +94,17 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.same({ 2, 1 }, { tactictm.NEXT_VALUES[1], tactictm.NEXT_VALUES[2] })
 		end)
 
+		it("have these scores, to the last digit", function()
+			built("armmex", 300, 300)
+			assert.same({ 3, 0.27242451114443683 }, { tactictm:NextZone(), tactictm.nextScore })
+			world.traffic[cell(3, 3)] = 500
+			cover(900, 100)
+			world.threat[cell(4, 2)] = 100
+			world.ai.controlam.pointsVersion = 1
+			assert.same({ 2, 0.14433634020241373 }, { tactictm:NextZone(), tactictm.nextScore })
+			assert.same({ 1, 1, 0.37523430180355316, 0, 0, 0 }, tactictm.NEXT_VALUES)
+		end)
+
 		it("keep NEXT while its score is over 0, even when another one is better now", function()
 			built("armmex", 300, 300)
 			assert.are.equal(3, tactictm:NextZone())

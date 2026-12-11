@@ -126,6 +126,15 @@ describe("SGO StaticTM", function()
 			assert.near(1 * 0.4 * 0.3 * 1, statictm:Need(), 1e-9) -- StaticAM says where, not how much
 		end)
 
+		it("has these scores, to the last digit, and the need of the defence", function()
+			lookAt(0)
+			assert.same({ 0.057599999999999998, 0.12 }, { statictm:Target().score, statictm:Need() })
+			local POINT = SgoTeam.point(world, 1000, 700, { threat = 108 })
+			world.resources[POINT.INDEX] = 0.5
+			lookAt(1)
+			assert.same({ 0.099120000000000014, 0.20650000000000002 }, { statictm:Target().score, statictm:Need() })
+		end)
+
 		it("is a choke on our side before a group of ours, and a group before the base", function()
 			SgoTeam.point(world, 1000, 700, { threat = 20 })
 			choke(200, 650, 1.2) -- on the side of the enemy

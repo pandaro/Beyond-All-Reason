@@ -125,10 +125,7 @@ function TacticTM:rateLab(UNIT, COMMANDER, TARGETS, count)
 	return REC
 end
 
-local function better(a, b) --the higher score first; of two as high, the lower unit def ID
-	if a.score ~= b.score then
-		return a.score > b.score
-	end
+local function lowerDefId(a, b) --of two labs as high, the lower unit def ID first
 	return a.UNIT.defId < b.UNIT.defId
 end
 
@@ -151,18 +148,11 @@ function TacticTM:ChooseLab(side, EXCEPT, fallback)
 		end
 	end
 	for _, REC in ipairs(RECORDS) do
-		local area = bestArea > 0 and REC.area / bestArea or 0
-		local spots = bestSpots > 0 and REC.spots / bestSpots or 0
-		REC.vote = (area + spots) / 2
+		REC.vote = (Utility.OverBest(REC.area, bestArea) + Utility.OverBest(REC.spots, bestSpots)) / 2
 		REC.VALUES[1], REC.VALUES[2] = REC.vote, REC.reach
-		local score = REC.out and 0 or REC.weight
-		for k, C in ipairs(LAB_CONSIDERATIONS) do
-			REC.RESULTS[k] = Utility.Curve(C, REC.VALUES[k])
-			score = score * REC.RESULTS[k]
-		end
-		REC.score = score
+		REC.score = Utility.Score(REC, LAB_CONSIDERATIONS, REC.out and 0 or REC.weight)
 	end
-	table.sort(RECORDS, better)
+	Utility.Sort(RECORDS, #RECORDS, lowerDefId)
 	local BEST = RECORDS[1]
 	if BEST and BEST.score > 0 then
 		return BEST.UNIT.defId, RECORDS

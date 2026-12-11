@@ -47,6 +47,7 @@ function TacticTM:initZones()
 	self.startZone = 0 ---@type integer
 	self.ZONE_VALUES = {} ---@type number[] the considerations of the zone scored, by their place
 	self.NEXT_VALUES = {} ---@type number[] and of NEXT, when it was chosen
+	self.ZONE_RECORD = { VALUES = self.ZONE_VALUES, RESULTS = {} } ---@type table the zone scored, for Utility.Score
 	self.nextScore = 0 ---@type number
 end
 
@@ -318,11 +319,7 @@ function TacticTM:scoreZone(ZONE, BUILDER, baseX, baseZ, mostTraffic)
 	VALUES[4] = mostTraffic > 0 and self:zoneTraffic(ZONE.id) / mostTraffic or 0
 	VALUES[5] = #CELLS > 0 and enemy / #CELLS or 0
 	VALUES[6] = threat > 0 and threat / math.max(self.ai.militarytm:Force(nil), 1) or 0
-	local score = 1 ---@type number
-	for n, C in ipairs(ZONE_CONSIDERATIONS) do
-		score = score * Utility.Curve(C, VALUES[n])
-	end
-	return score
+	return Utility.Score(self.ZONE_RECORD, ZONE_CONSIDERATIONS, 1)
 end
 
 --the metal spots of the zone free for us and for EcoAM that our builder reaches from the base; without threat for it

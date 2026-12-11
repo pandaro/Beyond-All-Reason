@@ -77,6 +77,22 @@ describe("SGO TacticTM, the kind of lab", function()
 		assert.are.near(0.05, SCORES.armhp, 1e-9)
 	end)
 
+	it("has these scores, to the last digit, in this order", function()
+		world.siteless[ids.armsy] = true
+		world.shares = { bot = { 0.9, 1 }, veh = { 0.8, 0.9 }, hov = { 1, 1 } }
+		local _, RECORDS = tactictm:ChooseLab("arm", nil, true)
+		local LIST = {}
+		for n, REC in ipairs(RECORDS) do
+			LIST[n] = { REC.UNIT.name, REC.score, REC.out or false }
+		end
+		assert.same({
+			{ "armlab", 0.94999999999999996, false },
+			{ "armvp", 0.85000000000000009, false },
+			{ "armhp", 0.050000000000000003, false },
+			{ "armsy", 0, "place" },
+		}, LIST)
+	end)
+
 	it("on water, takes the shipyard: the land labs reach no target, the hovers are avoided", function()
 		world.stuck = { bot = true, veh = true }
 		world.shares = { bot = { 0.1, 0.1 }, veh = { 0.1, 0.1 }, hov = { 1, 1 }, shp = { 0.8, 0.9 } }
