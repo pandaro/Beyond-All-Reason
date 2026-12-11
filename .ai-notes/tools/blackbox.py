@@ -23,6 +23,9 @@ movimento, da soli o con un ordine, e le scorte (righe raid, T78), i mex nemici 
 Gli scout e i radar (righe know, scout, fallen; T79): per minuto area vista, comandanti e lab visti, scout vivi, voluti e
 prodotti, radar e copertura; scout morti e il loro metallo, viaggi a una cella e aggressioni con i loro esiti.
 T81: l'aria per partita (righe air, lost, kill, aakill, bomb, airpatrol, sweep, radar).
+Con --perso come primo argomento (SGO 4, A1): dove va il metallo perso, di tutte le partite: per classe ai minuti 10 e 20
+(mediana e intervallo), l'esercito per dove è morto, i costruttori (dove, quando, con quale lavoro, uccisi da cosa;
+righe lost e bdead) e gli ingaggi che partono sotto 0,5.
 Con --stima come primo argomento (SGO 3, compito 6): solo la stima d'ingresso contro ucciso/perso per fascia, di
 tutte le partite insieme, e perché la stima cade durante l'ingaggio (campi turrets, blobs, lturrets, lblobs, lunits,
 lours, lenemy, moved, lframes, lage delle righe engage). Con --curva <data> <infolog>...: la curva misurata come
@@ -944,6 +947,215 @@ def page(game):
     return "\n".join(out)
 
 
+# SGO 4, A1: where the metal lost goes. Classes of a building or unit of ours by its name (the lines lost of every
+# game, old ones too: the field cat is newer), and of the unit that hit it last (the field by is newer)
+PERSO_CLASSES = ("costruttori", "esercito", "edifici economici", "torrette", "laboratori", "comandante", "altro")
+COMMANDER = re.compile(r"^(arm|cor|leg)(de)?com(lvl\d+)?$")
+LAB = re.compile(r"^(arm|cor|leg)(lab|alab|vp|avp|ap|aap|sy|asy|hp|fhp|ahp|shltx|gant|gantuw|plat|amsub|apt3|jugg|veh|bot)$")
+ECO_OTHER = re.compile(r"^(arm|cor|leg)(makr|mmkr|fmkr|uwmmm|eeconv|econv|adveconv|mstor|uwadvms|uwms|moho)$")
+MIN_ENGAGE = 150  # frames an engaged squad stays (military_engage.lua)
+
+
+def perso_class(data):
+    """the class of A1 of a line lost"""
+    name, cls = data.get("def", "?"), data.get("class", "other")
+    if COMMANDER.match(name):
+        return "comandante"
+    if cls == "builder":
+        return "costruttori"
+    if cls == "army":
+        return "esercito"
+    if cls in ("mex", "energy") or ECO_OTHER.match(name):
+        return "edifici economici"
+    if cls == "tower":
+        return "torrette"
+    if LAB.match(name):
+        return "laboratori"
+    return "altro"
+
+
+def attacker_kind(data, towers):
+    """unit, tower, air or ?: the field by, else from the name of the attacker"""
+    if "by" in data:
+        return data["by"]
+    name = data.get("attacker", "?")
+    if name == "?":
+        return "?"
+    if name in PLANES:
+        return "air"
+    return "tower" if name in towers else "unit"
+
+
+def spread(values):
+    """median (min–max) of a list, for the tables"""
+    values = [v for v in values if v is not None]
+    if not values:
+        return "–"
+    return "%s (%s–%s)" % tuple(fmt(v, "%.0f") for v in (statistics.median(values), min(values), max(values)))
+
+
+def lost_by_class(game, minute):
+    """class -> metal lost by the teams of SGO of the game by that minute; None if the game ended before"""
+    if game.last_frame < minute * FRAMES_PER_MINUTE:
+        return None
+    out = Counter()
+    for team in game.sgo:
+        for _, data in game.rows(team, "lost", minute):
+            out[perso_class(data)] += num(data.get("metal"))
+    return out
+
+
+def army_split(game, minute):
+    """the army of ours dead (lines fallen) by that minute: in an engagement by mission, in formation, elsewhere by
+    the place of its squad"""
+    out = Counter()
+    for team in game.sgo:
+        for _, data in game.rows(team, "fallen", minute):
+            metal = num(data.get("metal"))
+            if data.get("engaged") == "1":
+                out["ingaggio: " + data.get("mission", "?")] += metal
+            elif data.get("place") == "forming":
+                out["formazione"] += metal
+            else:
+                out["fuori ingaggio: " + data.get("place", "?")] += metal
+    return out
+
+
+def perso(games):
+    """SGO 4, A1: the metal lost by class at minutes 10 and 20 (median and range of the games), the army split by where
+    it died; the builders, where and how they die; the engagements that start under 0.5"""
+    towers = {d.get("def") for g in games for t in g.sgo for _, d in g.rows(t, "lost") if d.get("class") == "tower"}
+    towers |= {"armllt", "corllt", "leglht", "armhlt", "corhlt", "corhllt", "armrl", "corrl", "legrl", "armbeamer",
+               "armclaw", "cormaw", "armguard", "corpun", "armpb", "corvipe", "armamb", "cortoast", "armcir",
+               "corerad", "armferret", "cormadsam", "armflak", "corflak", "armanni", "cordoom"}
+    out = ["# Dove va il metallo perso (%d partite)" % len(games), ""]
+    for minute in (10, 20):
+        tables = [lost_by_class(g, minute) for g in games]
+        tables = [t for t in tables if t is not None]
+        out.append("## Perso per classe al minuto %d (%d partite; somma delle squadre SGO di una partita)" % (minute, len(tables)))
+        out.append("")
+        out.append("| classe | mediana (min–max) | quota della mediana del totale |")
+        out.append("|---|---|---|")
+        totals = [sum(t.values()) for t in tables]
+        middle = statistics.median(totals) if totals else 0
+        for cls in PERSO_CLASSES:
+            values = [t[cls] for t in tables]
+            share = 100 * statistics.median(values) / middle if values and middle else 0
+            out.append("| %s | %s | %.0f%% |" % (cls, spread(values), share))
+        out.append("| **totale** | %s | |" % spread(totals))
+        out.append("")
+        splits = [army_split(g, minute) for g in games if g.last_frame >= minute * FRAMES_PER_MINUTE]
+        keys = sorted({k for t in splits for k in t}, key=lambda k: -statistics.median([t[k] for t in splits]))
+        out.append("Esercito morto (righe fallen) al minuto %d, per dove:" % minute)
+        out.append("")
+        out.append("| dove | mediana (min–max) |")
+        out.append("|---|---|")
+        for key in keys:
+            out.append("| %s | %s |" % (key, spread([t[key] for t in splits])))
+        out.append("| **totale fallen** | %s |" % spread([sum(t.values()) for t in splits]))
+        out.append("")
+    # the builders
+    rows, deads = [], {}
+    for g in games:
+        for team in g.sgo:
+            for frame, data in g.rows(team, "bdead"):
+                deads[(id(g), team, data.get("unit"), frame)] = data
+            for frame, data in g.rows(team, "lost"):
+                if perso_class(data) == "costruttori":
+                    rows.append((g, team, frame, data))
+    metal = sum(num(d.get("metal")) for _, _, _, d in rows)
+    out.append("## I costruttori persi (%d, metallo %d; esclusi i comandanti)" % (len(rows), metal))
+    out.append("")
+
+    def table(title, key, limit=None):
+        groups = defaultdict(lambda: [0, 0])
+        for g, team, frame, data in rows:
+            k = key(g, team, frame, data)
+            if k is None:
+                continue
+            groups[k][0] += 1
+            groups[k][1] += num(data.get("metal"))
+        if not groups:
+            return
+        out.append("| %s | costruttori | metallo | quota del metallo |" % title)
+        out.append("|---|---|---|---|")
+        for k, (count, m) in sorted(groups.items(), key=lambda kv: -kv[1][1])[:limit]:
+            out.append("| %s | %d | %d | %.0f%% |" % (k, count, m, 100 * m / metal if metal else 0))
+        out.append("")
+
+    def bdead(g, team, frame, data):
+        return deads.get((id(g), team, data.get("unit"), frame))
+
+    def minute_band(g, team, frame, data):
+        m = frame / FRAMES_PER_MINUTE
+        return "%02d–%02d" % (5 * int(m // 5), 5 * int(m // 5) + 5)
+
+    def part_band(g, team, frame, data):
+        d = bdead(g, team, frame, data)
+        if not d:
+            return None
+        part = num(d.get("part"), -1)
+        if part < 0:
+            return "?"
+        for high in (0.05, 0.1, 0.2, 0.3):
+            if part < high:
+                return "< %g" % high
+        return "≥ 0.3"
+
+    def job(g, team, frame, data):
+        d = bdead(g, team, frame, data)
+        return d and "%s/%s" % (d.get("job"), d.get("need"))
+
+    table("dove per WhereFor (base, zona nostra, fuori)", lambda g, t, f, d: d.get("where", "?"))
+    table("territorio per ControlAM (campo terr)", lambda g, t, f, d: d.get("terr"))
+    table("minuto", minute_band)
+    table("distanza dalla base, parti della diagonale (riga bdead)", part_band)
+    table("lavoro/bisogno (riga bdead)", job)
+    table("ucciso da", lambda g, t, f, d: attacker_kind(d, towers))
+    table("ucciso da (nome, i primi 12)", lambda g, t, f, d: d.get("attacker", "?"), 12)
+    # the engagements that start under 0.5
+    rows05 = [d for d in engagements(*games) if num(d.get("estimate")) < 0.5]
+    every = engagements(*games)
+    lost05 = sum(num(d.get("lost")) for d in rows05)
+    out.append("## Ingaggi che partono sotto 0,5: %d su %d (%.0f%%); perso vicino %d su %d (conto vecchio)"
+               % (len(rows05), len(every), 100 * len(rows05) / len(every) if every else 0, lost05,
+                  sum(num(d.get("lost")) for d in every)))
+    out.append("")
+    clean = rows05 and all("elost" in d for d in rows05)
+    aspects = (
+        ("missione", mission_of),
+        ("stato (place)", lambda d: d.get("place", "?")),
+        ("unità", lambda d: units_band(d.get("units"))),
+        ("distanza dalla base", lambda d: base_band(d.get("base"))),
+        ("come finisce", lambda d: d.get("how", "?")),
+    )
+    for title, key in aspects:
+        groups = defaultdict(list)
+        for d in rows05:
+            groups[key(d)].append(d)
+        out.append("| %s | ingaggi | perso (vecchio) | ucciso/perso (vecchio) | perso della squadra | perso nei primi %d frame |"
+                   % (title, MIN_ENGAGE))
+        out.append("|---|---|---|---|---|---|")
+        for k, part in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            lost = sum(num(d.get("lost")) for d in part)
+            killed = sum(num(d.get("killed")) for d in part)
+            squad = sum(num(d.get("slost")) for d in part) if all("slost" in d for d in part) else None
+            if all("early" in d for d in part):
+                early = "%d (pulito)" % sum(num(d.get("early")) for d in part)
+            else:
+                early = "%d (ingaggi più corti di %d frame, conto vecchio)" % (
+                    sum(num(d.get("lost")) for d in part if num(d.get("end")) - num(d.get("start")) < MIN_ENGAGE), MIN_ENGAGE)
+            out.append("| %s | %d | %d | %s | %s | %s |" % (k, len(part), lost, "%.2f" % (killed / lost) if lost else "–",
+                                                         fmt(squad, "%d"), early))
+        out.append("")
+    if clean:
+        out.append("Conto pulito (A2) sotto 0,5: ucciso/perso %d/%d, perso della squadra %d, nei primi %d frame %d"
+                   % (sum(num(d.get("ekill")) for d in rows05), sum(num(d.get("elost")) for d in rows05),
+                      sum(num(d.get("slost")) for d in rows05), MIN_ENGAGE, sum(num(d.get("early")) for d in rows05)))
+        out.append("")
+    return out
+
+
 def main(paths):
     if not paths:
         print(__doc__.strip(), file=sys.stderr)
@@ -951,6 +1163,9 @@ def main(paths):
     if paths[0] == "--stima":  # SGO 3, task 6: only the estimate against the outcome, of all the games
         rows = engagements(*[Game(path) for path in paths[1:]])
         print("\n".join(calibration_table(rows) + falls(rows)))
+        return 0
+    if paths[0] == "--perso":  # SGO 4, A1: where the metal lost goes
+        print("\n".join(perso([Game(path) for path in paths[1:]])))
         return 0
     if paths[0] == "--curva":  # SGO 3, task 6: the curve as Lua data, of all the games (the date first)
         rows = engagements(*[Game(path) for path in paths[2:]])
