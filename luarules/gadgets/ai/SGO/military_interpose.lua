@@ -12,7 +12,6 @@ local INTERPOSE_RADIUS = 1500 --@tune 800 3000 elmos from a thing of ours within
 local INTERPOSE_MARGIN = 100 --@tune 50 300 elmos beyond the range of the squad, from the thing of ours
 
 local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitDefID = Spring.GetUnitDefID
 local mathSqrt = math.sqrt
 local mathMin = math.min
 
@@ -23,35 +22,28 @@ function MilitaryTM:initInterpose()
 	self.INTERPOSED = {} ---@type table<integer, table?> blob id -> the squad that stands for it, at this look
 end
 
---our things: the buildings of ours on a place (BuildingsTM), the builders, the base centre
+--our things: the buildings of ours, built or under way (the register of AlliesAM: their places), the builders, the base
+--centre
 function MilitaryTM:lookStuff()
 	self.stuffCount = 0
-	for unitID in pairs(self.ai.buildingstm.BY_UNIT) do
-		self:addStuff(unitID, nil)
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "BUILDING")) do
+		self:addStuff(CARD.x, CARD.z, CARD.UNIT.name)
 	end
 	for unitID in pairs(self.ai.builderstm.BUILDERS) do
-		self:addStuff(unitID, "builder")
+		local x, _, z = spGetUnitPosition(unitID)
+		self:addStuff(x, z, "builder")
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if baseX then
-		local count = self.stuffCount + 1
-		self.STUFF_X[count], self.STUFF_Z[count], self.STUFF_WHAT[count] = baseX, baseZ, "base"
-		self.stuffCount = count
-	end
+	self:addStuff(baseX, baseZ, "base")
 end
 
-function MilitaryTM:addStuff(unitID, what) --what: nil for a building, its name then
-	local x, _, z = spGetUnitPosition(unitID)
+function MilitaryTM:addStuff(x, z, what) --what: the name of a building, builder or base; nothing if x is nil
 	if not x then
 		return
 	end
 	local count = self.stuffCount + 1
-	self.STUFF_X[count], self.STUFF_Z[count], self.stuffCount = x, z, count
-	if not what then
-		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID) or 0] ---@type table?
-		what = UNIT and UNIT.name or "building"
-	end
-	self.STUFF_WHAT[count] = what
+	self.STUFF_X[count], self.STUFF_Z[count], self.STUFF_WHAT[count] = x, z, what
+	self.stuffCount = count
 end
 
 --the thing of ours closest to x, z within INTERPOSE_RADIUS (and the radius of the blob): its place in STUFF, nil if none

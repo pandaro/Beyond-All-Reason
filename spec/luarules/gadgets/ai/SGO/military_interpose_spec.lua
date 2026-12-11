@@ -42,19 +42,22 @@ describe("SGO military_interpose", function()
 	end)
 
 	describe("our things", function()
-		it("lookStuff: the buildings by name, the builders, the base centre; not a unit gone", function()
-			SgoTeam.place(world, 600, "armmex", 1, 700, 100)
-			world.ai.buildingstm.BY_UNIT[600] = {}
-			world.ai.builderstm.BUILDERS[601] = true
-			SgoTeam.place(world, 601, "armck", 1, 100, 700)
-			world.ai.builderstm.BUILDERS[602] = true -- not placed
-			militarytm:lookStuff()
-			local LIST = {}
-			for n = 1, militarytm.stuffCount do
-				LIST[n] = { militarytm.STUFF_X[n], militarytm.STUFF_Z[n], militarytm.STUFF_WHAT[n] }
+		it(
+			"lookStuff: the buildings of the register by name, the builders, the base centre; not a unit gone",
+			function()
+				SgoTeam.place(world, 600, "armmex", 1, 700, 100)
+				SgoTeam.place(world, 603, "armmex", 1, 900, 100, SgoTeam.ENEMY_TEAM) -- not of the team
+				world.ai.builderstm.BUILDERS[601] = true
+				SgoTeam.place(world, 601, "armck", 1, 100, 700)
+				world.ai.builderstm.BUILDERS[602] = true -- not placed
+				militarytm:lookStuff()
+				local LIST = {}
+				for n = 1, militarytm.stuffCount do
+					LIST[n] = { militarytm.STUFF_X[n], militarytm.STUFF_Z[n], militarytm.STUFF_WHAT[n] }
+				end
+				assert.same({ { 700, 100, "armmex" }, { 100, 700, "builder" }, { BASE_X, BASE_Z, "base" } }, LIST)
 			end
-			assert.same({ { 700, 100, "armmex" }, { 100, 700, "builder" }, { BASE_X, BASE_Z, "base" } }, LIST)
-		end)
+		)
 
 		it("stuffNear: the closest within INTERPOSE_RADIUS and the radius of the blob", function()
 			militarytm:lookStuff()
