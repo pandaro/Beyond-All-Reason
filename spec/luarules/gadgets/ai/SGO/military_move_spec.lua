@@ -145,12 +145,24 @@ describe("SGO military_move", function()
 					{ world.orders[mark + 1].unit, world.orders[mark + 1].params }
 				)
 				M.nextTurn()
-				world.units[list[1].id].x = nil
-				Move.newLeader(militarytm, SQUAD) -- its unit is gone
+				for n = 1, 3 do
+					world.units[list[n].id].x = nil
+				end
+				Move.newLeader(militarytm, SQUAD) -- their units are gone
 				assert.equal(3, M.fightsTo(900, 100))
 				assert.equal("", SQUAD.phase)
 			end
 		)
+
+		it("newLeader: the slowest that has a position, not one whose unit is gone (SGO 3, task 2)", function()
+			go("escort", { 300, 600, 600, 600 })
+			M.nextTurn()
+			M.moveTo(list, 550, 600)
+			world.units[list[4].id].x = nil -- the slowest has no position
+			Move.newLeader(militarytm, SQUAD)
+			assert.equal(list[1], SQUAD.leader)
+			assert.equal(0, M.fightsTo(900, 100))
+		end)
 
 		it("Dead after an order in the turn: the squad has no leader till the turn (Check)", function()
 			go("escort", { 300, 600, 600, 600 })

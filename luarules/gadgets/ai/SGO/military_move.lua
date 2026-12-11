@@ -75,13 +75,18 @@ function MilitaryMove.Steps(tm, SQUAD, x, z, count)
 	end
 end
 
-function MilitaryMove.slowest(SQUAD) --the MilitaryB of the slowest unit; of two as slow, the one with more health
+--the MilitaryB of the slowest unit; of two as slow, the one with more health; with placed, of the units that have a
+--position only (nil if none)
+function MilitaryMove.slowest(SQUAD, placed)
 	local MEMBERS = SQUAD.MEMBERS
-	local best = MEMBERS[1]
-	for n = 2, #MEMBERS do
-		local UNIT, BEST = MEMBERS[n].UNIT, best.UNIT
-		if UNIT.speed < BEST.speed or UNIT.speed == BEST.speed and (UNIT.hp or 0) > (BEST.hp or 0) then
-			best = MEMBERS[n]
+	local best = nil ---@type table?
+	for n = 1, #MEMBERS do
+		local member = MEMBERS[n]
+		if not placed or member:Position() then
+			local UNIT, BEST = member.UNIT, best and best.UNIT
+			if not BEST or UNIT.speed < BEST.speed or UNIT.speed == BEST.speed and (UNIT.hp or 0) > (BEST.hp or 0) then
+				best = member
+			end
 		end
 	end
 	return best
@@ -134,11 +139,15 @@ function MilitaryMove.escort(tm, SQUAD, first)
 	return true
 end
 
---the leader of an escort is dead: the slowest of the others leads, from the turn of the path closest to it
+--the leader of an escort is dead: the slowest of the others that has a position leads, from the turn of the path
+--closest to it; none placed, FIGHT from the centre
 function MilitaryMove.newLeader(tm, SQUAD)
-	local leader = MilitaryMove.slowest(SQUAD)
-	local x, z = leader:Position()
-	if not x then
+	local leader = MilitaryMove.slowest(SQUAD, true)
+	local x, z = nil, nil ---@type number?, number?
+	if leader then
+		x, z = leader:Position()
+	end
+	if not leader or not x then
 		MilitaryMove.Fight(tm, SQUAD, SQUAD.centreX, SQUAD.centreZ)
 		return
 	end
