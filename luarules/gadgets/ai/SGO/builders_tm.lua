@@ -16,7 +16,7 @@ local BASE_REACH = 1500 --@tune 750 3000
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
 --TEMPORARY, the user: after the opening the builders are split by number, this part of them eco (rounded down: with 3,
 --1; with 6, 2), the others and the commander expansion. An eco builder works in the base; one of the expansion takes the
---spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of StaticTM in our area. The
+--spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of PlacementTM in our area. The
 --commander works only in our area (TacticTM:InOurArea): if it dies the game is over
 local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
 --TEMPORARY, the user (8 December 2026): the commander works also only where it is closer to our start than to the start
@@ -397,7 +397,7 @@ function BuildersTM:release(builder)
 	local dropped = builder.job == "defence" and not builder.buildingID
 	builder:Clear()
 	if dropped then
-		self.ai.statictm:Dropped()
+		self.ai.placementtm:Dropped()
 	end
 end
 
@@ -509,7 +509,7 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---the first tower of NEXT, else a spot where TacticTM expands, else a tower of StaticTM in our area, else the intents but
+--the first tower of NEXT, else a spot where TacticTM expands, else a tower of PlacementTM in our area, else the intents but
 --the extractors; those first while the energy is short
 function BuildersTM:expansionJob(builder)
 	if self.ai.economytm:EnergyShort() and self:intentJob(builder, true) then
@@ -523,7 +523,7 @@ function BuildersTM:expansionJob(builder)
 	return self:areaDefence(builder) or self:intentJob(builder, true)
 end
 
---the first tower of NEXT (TacticTM:FirstTowerZone), if no other builder goes to make it: on the point of StaticTM there
+--the first tower of NEXT (TacticTM:FirstTowerZone), if no other builder goes to make it: on the point of PlacementTM there
 --(ZoneTarget), else by an extractor of ours there; in a cell of the role outpost, on the free place closest to it, if
 --that place is of the zone (TacticTM:TowerOfZone)
 function BuildersTM:tryFirstTower(builder)
@@ -537,7 +537,7 @@ function BuildersTM:tryFirstTower(builder)
 			return false
 		end
 	end
-	local x, z = self.ai.statictm:ZoneTarget(zone)
+	local x, z = self.ai.placementtm:ZoneTarget(zone)
 	if not x then
 		x, z = tactictm:ZoneMex(zone)
 	end
@@ -566,8 +566,8 @@ function BuildersTM:tryFirstTower(builder)
 end
 
 --the user (10 December 2026): "if the builder goes to make a mex, then it must make a tower". The builder that has
---just made an extractor (Ready) makes the tower of its group, if the group is worth one (StaticTM:GroupTower): the
---tower that StaticTM would choose (CompositionTM:ChooseTower), in a cell of the role outpost, on the free place closest
+--just made an extractor (Ready) makes the tower of its group, if the group is worth one (PlacementTM:GroupTower): the
+--tower that PlacementTM would choose (CompositionTM:ChooseTower), in a cell of the role outpost, on the free place closest
 --to the middle of the group within the range of the tower. Once: the next job looks at the intents again. Not after
 --the extractors of the start (the tower of the base comes after the lab, Openings)
 function BuildersTM:groupTower(builder)
@@ -579,7 +579,7 @@ function BuildersTM:groupTower(builder)
 		return false
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.G
-	local middleX, middleZ = self.ai.statictm:GroupTower(x, z, range)
+	local middleX, middleZ = self.ai.placementtm:GroupTower(x, z, range)
 	if not middleX or not self:mayDefend(builder, defID, middleX, middleZ) then
 		return false
 	end
@@ -594,13 +594,13 @@ function BuildersTM:groupTower(builder)
 	end
 	builder:Build("defence", key, defID, placeX, placeZ)
 	builder.need = "groupTower"
-	self.ai.statictm:Taken()
+	self.ai.placementtm:Taken()
 	return true
 end
 
---the intent of the defence, if the point of StaticTM is in our area (TacticTM:InOurArea): true if the builder takes it
+--the intent of the defence, if the point of PlacementTM is in our area (TacticTM:InOurArea): true if the builder takes it
 function BuildersTM:areaDefence(builder)
-	local TARGET = self.ai.statictm:Target()
+	local TARGET = self.ai.placementtm:Target()
 	if not TARGET or not self.ai.tactictm:InOurArea(TARGET.x, TARGET.z) then
 		return false
 	end
@@ -770,7 +770,7 @@ end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
 --for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator of EconomyTM;
---storage, mstorage, converter: near the middle of the base; defence: a tower for the point of StaticTM; radar: near the
+--storage, mstorage, converter: near the middle of the base; defence: a tower for the point of PlacementTM; radar: near the
 --extractor or point out of radar closest to the builder
 function BuildersTM:tryIntent(builder, INTENT)
 	local job = INTENT.job
@@ -834,7 +834,7 @@ function BuildersTM:tryRoleLab(builder, INTENT)
 	return true
 end
 
---the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where StaticTM says, if
+--the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
 --the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed)
 function BuildersTM:tryOrder(builder)
 	local tactictm = self.ai.tactictm
@@ -1098,12 +1098,12 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 	)
 end
 
---a tower for the point of StaticTM (Target), the one of CompositionTM against its layer: by the free builder
+--a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer: by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
---mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (StaticTM:Failed)
+--mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (PlacementTM:Failed)
 function BuildersTM:tryDefence(builder, INTENT)
-	local statictm, compositiontm = self.ai.statictm, self.ai.compositiontm
-	local TARGET = statictm:Target()
+	local placementtm, compositiontm = self.ai.placementtm, self.ai.compositiontm
+	local TARGET = placementtm:Target()
 	if not TARGET or not compositiontm or self:towersUnderWay() >= (INTENT.pending or math.huge) then
 		return false
 	end
@@ -1121,19 +1121,19 @@ function BuildersTM:tryDefence(builder, INTENT)
 		key = nil
 	end
 	if not key then
-		statictm:Failed(TARGET)
+		placementtm:Failed(TARGET)
 		return false
 	end
-	statictm:Line(builder, defID, RECORD, TARGET, distance)
+	placementtm:Line(builder, defID, RECORD, TARGET, distance)
 	builder:Build("defence", key, defID, x, z)
-	statictm:Taken()
+	placementtm:Taken()
 	return true
 end
 
 function BuildersTM:towersUnderWay() --the towers of ours not finished, and the ones that builders go to make
 	local count = 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
-		count = count + (StaticTM.IsTower(CARD.UNIT) and 1 or 0)
+		count = count + (PlacementTM.IsTower(CARD.UNIT) and 1 or 0)
 	end
 	for _, builder in ipairs(self.LIST) do
 		count = count + ((builder.job == "defence" and not builder.buildingID) and 1 or 0)

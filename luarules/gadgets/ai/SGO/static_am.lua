@@ -66,7 +66,7 @@ function StaticAM:Init()
 	self.TARGET_ZONES, self.NEXT_ZONES = {}, {} ---@type table<integer, boolean?>, table<integer, boolean?> with a target
 	self.entryTotal = nil ---@type number? the traffic at the last choice of the entries, nil to choose again
 	self.entryTerritory = -1 ---@type integer the version of ControlAM at that choice
-	self.version = 0 ---@type integer another number when the entries, the paths or Weak() change, for StaticTM
+	self.version = 0 ---@type integer another number when the entries, the paths or Weak() change, for PlacementTM
 	self.BREACH = {} ---@type table<integer, table?> target cell -> cost and CELLS, from the entry to it
 	self.COSTS = grid:NewDense() --of a step into a cell, by its cover
 	self.PATHS = grid:NewDense() --how many cheapest paths go through a cell

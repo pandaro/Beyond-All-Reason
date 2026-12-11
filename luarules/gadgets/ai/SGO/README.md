@@ -69,7 +69,7 @@ Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a ca
 | `StrategyAM` | ally | the roles of the teams, their lanes, orders, reactions, big projects |
 | `TacticTM` | team | what the team builds, what the labs make, what the army does |
 | `CompositionTM` | team | which unit a lab makes, and how many; which tower |
-| `StaticTM` | team | where the towers go |
+| `PlacementTM` | team | where the towers go |
 | `BuildingsTM` | team | which cells are opened, which place a building takes |
 | `MilitaryTM` | team | the missions of the army: which mission for a squad, its target, the force it needs, whether to engage or retreat and where; it hears how each mission came out and keeps a trace of the failures. It gives no order and reads nothing of the engine but the frame |
 | `EconomyTM` | team | not a decision: how the economy goes, and which energy to make |
@@ -138,7 +138,7 @@ The modules hear an event after `AlliesAM`, so the card is already right. A dead
 
 The lists belong to the register: read them, do not keep them or write to them. They have no order.
 
-The modules of a team no longer keep a copy of these units: `StaticTM` has no towers nor buildings of its own, `TacticTM` no radars, `MilitaryTM` no nano turrets, `BuildersTM` no labs nor constructions, `EcoAM` no extractors, `PathGM` no labs nor teams. A place of ours already taken by another team of the alliance, or by an enemy building that `EnemyAM` sees, is not proposed (`BuildingsTM:TakenBy`). What a module still keeps is its own state: the job of a builder (`BuildersTM.BUILDERS`), the batches of a lab (`LabsTM`), the places of the cells (`BuildingsTM`), the spending of the team (`TacticTM`, which reads from the card whether the team built the unit).
+The modules of a team no longer keep a copy of these units: `PlacementTM` has no towers nor buildings of its own, `TacticTM` no radars, `MilitaryTM` no nano turrets, `BuildersTM` no labs nor constructions, `EcoAM` no extractors, `PathGM` no labs nor teams. A place of ours already taken by another team of the alliance, or by an enemy building that `EnemyAM` sees, is not proposed (`BuildingsTM:TakenBy`). What a module still keeps is its own state: the job of a builder (`BuildersTM.BUILDERS`), the batches of a lab (`LabsTM`), the places of the cells (`BuildingsTM`), the spending of the team (`TacticTM`, which reads from the card whether the team built the unit).
 
 ### Where a point is, for a team
 
@@ -166,7 +166,7 @@ The modules of a team no longer keep a copy of these units: `StaticTM` has no to
    - Level 2 (`tactic_t2.lua`): one advanced lab, an advanced builder, then the advanced nuclei.
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
-4. **`EconomyTM`, `StaticTM`, `BuildingsTM`** give the facts and the places.
+4. **`EconomyTM`, `PlacementTM`, `BuildingsTM`** give the facts and the places.
 5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the force with which the estimate of the fight is `ENTER` (1.2). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming. A squad waits for its force until a deadline ([The deadlines](#the-deadlines)). An urgent mission skips the need.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
@@ -276,7 +276,7 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | 5 | `scoutedam`, `coveram` |
 | 6 | `alliesam`, `ecoam` |
 | 7 | `buildingstm` |
-| 8 | `statictm`, `strategyam`, `tactictm` |
+| 8 | `placementtm`, `strategyam`, `tactictm` |
 | 9 | `militarytm` |
 
 ### Log lines

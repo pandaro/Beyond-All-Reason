@@ -2,9 +2,9 @@
 
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-describe("SGO StaticTM", function()
+describe("SGO PlacementTM", function()
 	local world ---@type table
-	local statictm ---@type table
+	local placementtm ---@type table
 	local ids ---@type table<string, integer>
 	local METALS ---@type table[] the metal spots that a tower covers, apart from the ones of the team
 
@@ -17,7 +17,7 @@ describe("SGO StaticTM", function()
 		ids = world.ids
 		SgoTeam.load(world)
 		SgoTeam.loadLabs(world)
-		statictm = world.ai.statictm
+		placementtm = world.ai.placementtm
 		SgoTeam.place(world, 20, "armck", 1)
 		SgoTeam.behaviour(world, 20) -- the side of the team
 		METALS = {}
@@ -26,10 +26,10 @@ describe("SGO StaticTM", function()
 
 	-- the points are looked at again at the frame, in a turn of EconomyTM and of TacticTM
 	local function lookAt(frame)
-		statictm:Taken()
+		placementtm:Taken()
 		world.frame = frame
 		world.ai.economytm:Update()
-		statictm:Update()
+		placementtm:Update()
 		world.ai.tactictm:Update()
 	end
 
@@ -43,14 +43,14 @@ describe("SGO StaticTM", function()
 	describe("the least threat", function()
 		it("on the ground is the one of a raider of the enemy: of every side when theirs are not known", function()
 			lookAt(0)
-			assert.are.equal(54, statictm.LEAST.G) -- armpw: armflea is a scout
-			assert.are.equal("armpw", statictm.raiderName)
+			assert.are.equal(54, placementtm.LEAST.G) -- armpw: armflea is a scout
+			assert.are.equal("armpw", placementtm.raiderName)
 		end)
 
 		it("of the air is 0 without planes seen, the income for them, or a base of the enemy not seen", function()
 			lookAt(0)
-			assert.are.equal(0, statictm.LEAST.A)
-			assert.is_nil(statictm.air)
+			assert.are.equal(0, placementtm.LEAST.A)
+			assert.is_nil(placementtm.air)
 		end)
 
 		it("of the air is the air threat seen once planes or their lab were seen, at least a raider", function()
@@ -60,17 +60,17 @@ describe("SGO StaticTM", function()
 			world.frame = 300
 			lookAt(400)
 			assert.same({ 54, "seen", 400, "seen:lab:armap" }, {
-				statictm.LEAST.A,
-				statictm.air,
-				statictm.airFirst,
-				statictm.airFirstWhy,
+				placementtm.LEAST.A,
+				placementtm.air,
+				placementtm.airFirst,
+				placementtm.airFirstWhy,
 			})
 			world.enemyAir = 200
 			lookAt(401)
-			assert.are.equal(200, statictm.LEAST.A)
+			assert.are.equal(200, placementtm.LEAST.A)
 			world.enemyAir = 30
 			lookAt(402)
-			assert.are.equal(54, statictm.LEAST.A) -- AIR_SEEN_LEAST of the raider
+			assert.are.equal(54, placementtm.LEAST.A) -- AIR_SEEN_LEAST of the raider
 		end)
 
 		it("of the air is AIR_LEAST of the ground with an enemy income that may afford planes", function()
@@ -79,10 +79,10 @@ describe("SGO StaticTM", function()
 				return extractors
 			end
 			lookAt(0)
-			assert.is_nil(statictm.air)
+			assert.is_nil(placementtm.air)
 			extractors = 7
 			lookAt(1)
-			assert.same({ "income", 27 }, { statictm.air, statictm.LEAST.A })
+			assert.same({ "income", 27 }, { placementtm.air, placementtm.LEAST.A })
 		end)
 
 		it("of the air is on with a lower income, AIR_INCOME_UNSEEN, with a start of the enemy not seen", function()
@@ -95,16 +95,16 @@ describe("SGO StaticTM", function()
 				return extractors
 			end
 			lookAt(0)
-			assert.is_nil(statictm.air) -- not seen alone is not enough
+			assert.is_nil(placementtm.air) -- not seen alone is not enough
 			extractors = 4 -- 4 x 2 + 2: 10, under AIR_INCOME
 			lookAt(1)
-			assert.same({ "income+unseen", 27 }, { statictm.air, statictm.LEAST.A })
+			assert.same({ "income+unseen", 27 }, { placementtm.air, placementtm.LEAST.A })
 			age = 9000
 			lookAt(2)
-			assert.is_nil(statictm.air)
+			assert.is_nil(placementtm.air)
 			extractors = 7
 			lookAt(3)
-			assert.are.equal("income", statictm.air)
+			assert.are.equal("income", placementtm.air)
 		end)
 
 		it("of the air is 0 with an ally of the air, whatever is seen", function()
@@ -113,36 +113,39 @@ describe("SGO StaticTM", function()
 			end
 			world.airAlly = true
 			lookAt(0)
-			assert.are.equal(0, statictm.LEAST.A)
+			assert.are.equal(0, placementtm.LEAST.A)
 		end)
 	end)
 
 	describe("the point", function()
 		it("is the base without other points: the least threat of the ground over 0", function()
 			lookAt(0)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ "base", "G", 0, 54 }, { TARGET.kind, TARGET.layer, TARGET.seen, TARGET.least })
 			assert.near(1 * 0.4 * 0.3 * 1 * 0.6 * 0.8, TARGET.score, 1e-9)
-			assert.near(1 * 0.4 * 0.3 * 1, statictm:Need(), 1e-9) -- StaticAM says where, not how much
+			assert.near(1 * 0.4 * 0.3 * 1, placementtm:Need(), 1e-9) -- StaticAM says where, not how much
 		end)
 
 		it("has these scores, to the last digit, and the need of the defence", function()
 			lookAt(0)
-			assert.same({ 0.057599999999999998, 0.12 }, { statictm:Target().score, statictm:Need() })
+			assert.same({ 0.057599999999999998, 0.12 }, { placementtm:Target().score, placementtm:Need() })
 			local POINT = SgoTeam.point(world, 1000, 700, { threat = 108 })
 			world.resources[POINT.INDEX] = 0.5
 			lookAt(1)
-			assert.same({ 0.099120000000000014, 0.20650000000000002 }, { statictm:Target().score, statictm:Need() })
+			assert.same(
+				{ 0.099120000000000014, 0.20650000000000002 },
+				{ placementtm:Target().score, placementtm:Need() }
+			)
 		end)
 
 		it("is a choke on our side before a group of ours, and a group before the base", function()
 			SgoTeam.point(world, 1000, 700, { threat = 20 })
 			choke(200, 650, 1.2) -- on the side of the enemy
 			lookAt(0)
-			assert.are.equal("group", statictm:Target().kind)
+			assert.are.equal("group", placementtm:Target().kind)
 			choke(600, 300, 0.9)
 			lookAt(1)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ "choke", 600, 300 }, { TARGET.kind, TARGET.x, TARGET.z })
 		end)
 
@@ -150,18 +153,18 @@ describe("SGO StaticTM", function()
 			local POINT = choke(600, 300, 0.9)
 			local list = {}
 			for _, mtype in ipairs({ "veh", "bot", "amp", "spider", "hov", "shp", "sub", "air" }) do
-				list[#list + 1] = statictm:isDefended(POINT, mtype)
+				list[#list + 1] = placementtm:isDefended(POINT, mtype)
 			end
 			assert.same({ true, true, true, true, true, false, false, false }, list)
 			world.ratios[POINT.INDEX] = 1.2
-			assert.is_false(statictm:isDefended(POINT, "bot"))
+			assert.is_false(placementtm:isDefended(POINT, "bot"))
 		end)
 
 		it("weighs the threat seen over the least, the richness and the place on the frontier", function()
 			local POINT = SgoTeam.point(world, 1000, 700, { threat = 108 })
 			world.resources[POINT.INDEX] = 0.5
 			lookAt(0)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ 2, 0, 0.5, 0.5, 0, 0 }, TARGET.VALUES)
 			assert.near(1 * 0.4 * (0.3 + 0.7 * 0.625) * 0.7 * 0.6 * 0.8, TARGET.score, 1e-9)
 		end)
@@ -172,20 +175,20 @@ describe("SGO StaticTM", function()
 			SgoTeam.point(world, 600, 700)
 			world.unreachable["600 700"] = true
 			lookAt(0)
-			assert.are.equal("base", statictm:Target().kind)
+			assert.are.equal("base", placementtm:Target().kind)
 		end)
 
 		it("is vetoed on a layer where a tower covers it: the ground by a light laser tower", function()
 			SgoTeam.point(world, 1000, 700)
 			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			lookAt(0)
-			assert.is_true(statictm:Covered("G", 1000, 700))
-			assert.are.equal("base", statictm:Target().kind)
+			assert.is_true(placementtm:Covered("G", 1000, 700))
+			assert.are.equal("base", placementtm:Target().kind)
 			world.ai.enemyam.AirSeen = function()
 				return 1, "plane:armfig"
 			end
 			lookAt(1)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ "group", "A" }, { TARGET.kind, TARGET.layer })
 		end)
 
@@ -202,12 +205,12 @@ describe("SGO StaticTM", function()
 				end,
 			}
 			lookAt(0)
-			assert.are.equal("base", statictm:Target().kind) -- no planes, no damage: no air
+			assert.are.equal("base", placementtm:Target().kind) -- no planes, no damage: no air
 			damage = 300
 			lookAt(1) -- the damage changed: a look again
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ "group", "A", 300 }, { TARGET.kind, TARGET.layer, TARGET.seen })
-			assert.same({ 1000, 700, "outpost" }, { statictm:OrderPlace("antiair") })
+			assert.same({ 1000, 700, "outpost" }, { placementtm:OrderPlace("antiair") })
 		end)
 
 		it("is vetoed by a turret of an ally that covers it", function()
@@ -216,20 +219,20 @@ describe("SGO StaticTM", function()
 			world.turrets[1] =
 				{ id = 901, x = world.units[901].x, z = world.units[901].z, UNIT = world.DEFS[ids.armllt] }
 			lookAt(0)
-			assert.are.equal("base", statictm:Target().kind)
+			assert.are.equal("base", placementtm:Target().kind)
 		end)
 
 		it("is left out, when no tower could be placed for it, until the territory changes", function()
 			SgoTeam.point(world, 1000, 700)
 			lookAt(0)
-			statictm:Failed(statictm:Target())
+			placementtm:Failed(placementtm:Target())
 			lookAt(1)
-			assert.are.equal("base", statictm:Target().kind)
+			assert.are.equal("base", placementtm:Target().kind)
 			lookAt(100000)
-			assert.are.equal("base", statictm:Target().kind) -- no clock
+			assert.are.equal("base", placementtm:Target().kind) -- no clock
 			world.ai.controlam.VERSION.G = 1
 			lookAt(100001)
-			assert.are.equal("group", statictm:Target().kind)
+			assert.are.equal("group", placementtm:Target().kind)
 		end)
 
 		it("is left out until a building of ours is lost", function()
@@ -237,21 +240,21 @@ describe("SGO StaticTM", function()
 			SgoTeam.place(world, 960, "armsolar", 1, 500, 500)
 			SgoTeam.created(world, 960)
 			lookAt(0)
-			statictm:Failed(statictm:Target())
+			placementtm:Failed(placementtm:Target())
 			lookAt(1)
 			SgoTeam.dead(world, 960)
 			lookAt(2)
-			assert.are.equal("group", statictm:Target().kind)
+			assert.are.equal("group", placementtm:Target().kind)
 		end)
 
 		it("is the one on a path to a target of ours before one off it", function()
 			SgoTeam.point(world, 1000, 700)
 			local POINT = SgoTeam.point(world, 200, 700)
 			lookAt(0)
-			assert.are.equal(1000, statictm:Target().x)
+			assert.are.equal(1000, placementtm:Target().x)
 			world.breaches[POINT.INDEX] = { POINT.INDEX }
 			lookAt(1)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ 200, 1 }, { TARGET.x, TARGET.VALUES[6] })
 		end)
 
@@ -260,7 +263,7 @@ describe("SGO StaticTM", function()
 			local OTHER = SgoTeam.point(world, 200, 700)
 			world.weak = { { INDEX = OTHER.INDEX, paths = 4 }, { INDEX = POINT.INDEX, paths = 1 } }
 			lookAt(0)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ 200, 1 }, { TARGET.x, TARGET.VALUES[5] })
 		end)
 
@@ -274,12 +277,12 @@ describe("SGO StaticTM", function()
 			local NECK = choke(200, 650, 0.9)
 			world.resources[NECK.INDEX], NECK.SCORES.bot.position = 0, 0.1
 			lookAt(0)
-			local TARGET = statictm:Target()
+			local TARGET = placementtm:Target()
 			assert.same({ "choke", "G" }, { TARGET.kind, TARGET.layer })
-			assert.is_true(statictm.BARE.second and statictm.BARE.score > TARGET.score) -- the second tower scores more
+			assert.is_true(placementtm.BARE.second and placementtm.BARE.score > TARGET.score) -- the second tower scores more
 			world.weak[1] = { INDEX = GROUP.INDEX, paths = 1 }
 			lookAt(1)
-			TARGET = statictm:Target()
+			TARGET = placementtm:Target()
 			assert.same({ "group", "A" }, { TARGET.kind, TARGET.layer }) -- more vulnerable
 		end)
 
@@ -288,19 +291,19 @@ describe("SGO StaticTM", function()
 			function()
 				local POINT = SgoTeam.point(world, 1000, 700, { spots = 1, threat = 108 })
 				lookAt(0)
-				assert.are.equal("base", statictm:Target().kind) -- never a tower for one extractor
+				assert.are.equal("base", placementtm:Target().kind) -- never a tower for one extractor
 				SgoTeam.point(world, 200, 700, { spots = 1, threat = 108 })
-				local range = statictm.TOWER_RANGE.G
+				local range = placementtm.TOWER_RANGE.G
 				assert.is_true(range > 0)
 				METALS[#METALS + 1] = { x = 200 - range, y = 10, z = 700 } -- at the edge of the range of the tower
 				METALS[#METALS + 1] = { x = 200 - range - 1, y = 10, z = 700 }
 				lookAt(1)
-				local TARGET = statictm:Target()
+				local TARGET = placementtm:Target()
 				assert.same({ "group", 200, 2 }, { TARGET.kind, TARGET.x, TARGET.spots })
 				world.points[2] = nil
 				world.ai.tactictm.OPENING.frontX, world.ai.tactictm.OPENING.frontZ = POINT.POS.x, POINT.POS.z
 				lookAt(2)
-				TARGET = statictm:Target()
+				TARGET = placementtm:Target()
 				assert.same({ "group", 1000, 1 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
 			end
 		)
@@ -310,12 +313,12 @@ describe("SGO StaticTM", function()
 		it("are made only when something changed", function()
 			SgoTeam.point(world, 1000, 700)
 			lookAt(0)
-			local looks = statictm.looks
+			local looks = placementtm.looks
 			world.frame = 100000
-			statictm:Update()
-			statictm:Need()
-			statictm:Update()
-			assert.are.equal(looks, statictm.looks)
+			placementtm:Update()
+			placementtm:Need()
+			placementtm:Update()
+			assert.are.equal(looks, placementtm.looks)
 			local EVENTS = {
 				function()
 					world.ai.coveram.version = 1
@@ -335,17 +338,17 @@ describe("SGO StaticTM", function()
 					end
 				end,
 				function()
-					statictm:Taken()
+					placementtm:Taken()
 				end,
 				function()
-					statictm:Dropped()
+					placementtm:Dropped()
 				end,
 			}
 			for n, event in ipairs(EVENTS) do
 				event()
-				statictm:Update()
-				statictm:Update()
-				assert.are.equal(looks + n, statictm.looks)
+				placementtm:Update()
+				placementtm:Update()
+				assert.are.equal(looks + n, placementtm.looks)
 			end
 		end)
 	end)
@@ -383,14 +386,14 @@ describe("SGO StaticTM", function()
 			SgoTeam.place(world, 951, "armllt", 1, 700, 500, SgoTeam.TEAM + 1) -- of an ally
 			SgoTeam.place(world, 952, "armmex", 1, 900, 500)
 			lookAt(0)
-			assert.is_false(statictm:changed())
+			assert.is_false(placementtm:changed())
 			SgoTeam.place(world, 950, "armllt", 1, 500, 500).beingBuilt = true -- no event: the register has it
-			assert.is_true(statictm:changed())
+			assert.is_true(placementtm:changed())
 			local TOWERS = world.ai.alliesam:List(SgoTeam.TEAM, "turret")
 			assert.same({ 1, 950, 500, 500 }, { #TOWERS, TOWERS[1].id, TOWERS[1].x, TOWERS[1].z })
 			lookAt(1)
 			SgoTeam.dead(world, 950)
-			assert.is_true(statictm.dirty)
+			assert.is_true(placementtm.dirty)
 			assert.equal(0, #world.ai.alliesam:List(SgoTeam.TEAM, "turret"))
 		end
 	)
@@ -398,13 +401,13 @@ describe("SGO StaticTM", function()
 	it(
 		"lets a point where no tower had a place be looked at again when a building of ours dies, not one of an ally",
 		function()
-			statictm.FAILED_POINTS.base = true
+			placementtm.FAILED_POINTS.base = true
 			SgoTeam.place(world, 951, "armmex", 1, 700, 500, SgoTeam.TEAM + 1)
 			SgoTeam.dead(world, 951)
-			assert.is_true(statictm.FAILED_POINTS.base)
+			assert.is_true(placementtm.FAILED_POINTS.base)
 			SgoTeam.place(world, 952, "armmex", 1, 900, 500)
 			SgoTeam.dead(world, 952)
-			assert.is_nil(statictm.FAILED_POINTS.base)
+			assert.is_nil(placementtm.FAILED_POINTS.base)
 		end
 	)
 
@@ -417,7 +420,7 @@ describe("SGO StaticTM", function()
 				.. " score=0.14 why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00,"
 				.. "vulnerability:0.00>0.60,breach:0.00>0.80"
 				.. " tower=armllt score=0.76 builder=20:armck distance=800 share=0.20/0.20 air=off advantage=1.00",
-			statictm:DefenceText(builder, ids.armllt, { score = 0.76 }, statictm:Target(), 800)
+			placementtm:DefenceText(builder, ids.armllt, { score = 0.76 }, placementtm:Target(), 800)
 		)
 	end)
 end)

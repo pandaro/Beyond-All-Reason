@@ -183,7 +183,7 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	self:intruder(unitID, UNIT)
 end
 
---the first enemy that flies, or lab that makes one, seen: for the defence against the air (StaticTM)
+--the first enemy that flies, or lab that makes one, seen: for the defence against the air (PlacementTM)
 function EnemyAM:airSeen(kind, name)
 	if not self.airFrame then
 		self.airFrame, self.airWhy = self.game:Frame(), kind .. ":" .. name

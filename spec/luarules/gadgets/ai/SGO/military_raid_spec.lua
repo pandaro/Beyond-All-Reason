@@ -55,7 +55,7 @@ describe("SGO military_raid", function()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.raid
 		M.noAnchors()
-		world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		world.DEFS[world.ids.armpw].raider = true
 		world.DEFS[world.ids.armmex].metalCost = 50
 		list = M.army(3)

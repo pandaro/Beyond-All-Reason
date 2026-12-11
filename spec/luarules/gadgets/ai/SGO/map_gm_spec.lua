@@ -534,7 +534,7 @@ describe("SGO under shard_null", function()
 			"DamageAM",
 			"ScoutedAM",
 			"EconomyTM",
-			"StaticTM",
+			"PlacementTM",
 			"TacticTM",
 			"BuildersTM",
 			"LabsTM",

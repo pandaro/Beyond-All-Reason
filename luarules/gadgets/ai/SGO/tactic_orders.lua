@@ -1,9 +1,9 @@
 --the orders (the user, 9 December 2026): the orders of StrategyAM to the team (Orders) and the towers of a role under its
 --LAB_MIN are strong options of TacticTM, the option order: a builder of ours that builds what an order asks (OrderDef)
---makes it where StaticTM says (OrderPlace), and the order is closed (StrategyAM:Close) when its building is finished. The
+--makes it where PlacementTM says (OrderPlace), and the order is closed (StrategyAM:Close) when its building is finished. The
 --weight of the option is of the level of the first order a builder may do (ORDER_WEIGHTS). An urgent order stops every
 --other spending until its building is started and funded (EconomyTM:Blocked); hold keeps the antiair at its least
---(StaticTM:SetAir). Out: the attacks (raid, bomb, sweep), for the actuators, and the experimental units, that a lab SGO
+--(PlacementTM:SetAir). Out: the attacks (raid, bomb, sweep), for the actuators, and the experimental units, that a lab SGO
 --does not run would make
 --TEMPORARY, all the numbers
 ---@type table<string, number> lab:t2, the highest else, 2.5
@@ -32,7 +32,7 @@ function TacticTM:initOrders()
 	}
 	self.ORDER_DEFS = {} ---@type table<string, table<integer, integer|false>> what an order asks -> builder -> its building
 	self.BUILDER_DEFS = {} ---@type table<integer, boolean> the unit def IDs of our builders, at the last look
-	self.airState = nil ---@type string? of the antiair for StaticTM: more, hold or nil
+	self.airState = nil ---@type string? of the antiair for PlacementTM: more, hold or nil
 	self.touchesSea = nil ---@type boolean? a shipyard of ours has a place, once known
 end
 
@@ -76,7 +76,7 @@ function TacticTM:watchOrders()
 	self.jobCount = count
 	if airState ~= self.airState then
 		self.airState = airState
-		self.ai.statictm:SetAir(airState)
+		self.ai.placementtm:SetAir(airState)
 	end
 	self:lookBuilders()
 end
@@ -137,7 +137,7 @@ end
 ---@type table<string, fun(UNIT: table): boolean>
 local TESTS = {
 	naval = function(UNIT)
-		return StaticTM.IsTower(UNIT) and UNIT.RANGE.S > 0
+		return PlacementTM.IsTower(UNIT) and UNIT.RANGE.S > 0
 	end,
 	shield = function(UNIT)
 		return UNIT.shieldRadius > 0
@@ -161,7 +161,7 @@ local function heavyAntiair(BUILDER, UNITS)
 	local best = nil ---@type table?
 	for _, name in ipairs(BUILDER.BUILDS) do
 		local UNIT = UNITS[name]
-		local tower = UNIT and StaticTM.IsTower(UNIT) and (UNIT.techLevel or 1) >= 2 and UNIT.DPS.A > 0
+		local tower = UNIT and PlacementTM.IsTower(UNIT) and (UNIT.techLevel or 1) >= 2 and UNIT.DPS.A > 0
 		if tower and (not best or UNIT.DPS.A > best.DPS.A) then
 			best = UNIT
 		end
@@ -253,7 +253,7 @@ function TacticTM:OrderJob(builder)
 			defId, what = self:OrderDef(JOB, builder.UNIT)
 		end
 		if defId then
-			local x, z, role = self.ai.statictm:OrderPlace(what, JOB.x, JOB.z)
+			local x, z, role = self.ai.placementtm:OrderPlace(what, JOB.x, JOB.z)
 			if x then
 				return JOB, defId, x, z, role
 			end

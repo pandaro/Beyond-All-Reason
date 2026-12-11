@@ -42,7 +42,7 @@ describe("SGO military_attack", function()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.attack
 		M.noAnchors()
-		world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		militarytm.ENGAGE_RADIUS = 100
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
@@ -280,7 +280,7 @@ describe("SGO military_attack", function()
 		end)
 
 		it("departs whole, beyond SPLIT times its need", function()
-			world.ai.statictm.leastGround = 40 -- the least need of a split
+			world.ai.placementtm.leastGround = 40 -- the least need of a split
 			enemy(1, 900, 100, 40)
 			assert.is_true(militarytm:assign(SQUAD, MISSION, false))
 			assert.is_true(SQUAD.GOAL.need * SPLIT < SQUAD.force)
@@ -298,15 +298,15 @@ describe("SGO military_attack", function()
 
 		it("does not leave while an anchor that it reaches lacks garrison (SGO 3, task 7)", function()
 			enemy(1, 900, 100, 40)
-			world.ai.statictm.Held = function() -- the base, with no garrison
+			world.ai.placementtm.Held = function() -- the base, with no garrison
 				return {}, 0, 300, 300
 			end
 			militarytm.anchorsFrame = -1
-			world.ai.statictm.leastGround = 100 -- the need of the base
+			world.ai.placementtm.leastGround = 100 -- the need of the base
 			militarytm.lacking = 0
 			assert.is_false(militarytm:assign(SQUAD, MISSION, false))
 			assert.same({ "forming", math.huge }, { SQUAD.state, militarytm.lacking }) -- no wait for it
-			world.ai.statictm.leastGround = 0 -- the base needs nothing
+			world.ai.placementtm.leastGround = 0 -- the base needs nothing
 			assert.is_true(militarytm:assign(SQUAD, MISSION, false))
 		end)
 

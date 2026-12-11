@@ -7,9 +7,9 @@ shard_include("debug_gm")
 --zone of our start and the land zones with an extractor of ours finished; NEXT becomes ours with an extractor and a tower
 --of ours finished in it or on one of its chokes, and then another one is chosen. Looked at again on events only: an
 --extractor or a tower of ours started, finished or lost, the territory (ControlAM.pointsVersion). TacticTM decides,
---StaticTM knows whether a zone is closed, BuildersTM does it
+--PlacementTM knows whether a zone is closed, BuildersTM does it
 --the considerations of a zone next to ours (see scoreZone): spots, its free metal spots that our builder reaches; chokes,
---its chokes to zones not ours without cover of the land (StaticTM:OpenChokes); distance, from the middle of the base to
+--its chokes to zones not ours without cover of the land (PlacementTM:OpenChokes); distance, from the middle of the base to
 --its widest point, over the diagonal of the map; traffic, of StaticAM in its cells over the most of the zones looked at;
 --enemy, the part of its cells in the territory of the enemy; threat, the most for our builder in its cells over the
 --force of our strongest network of movement (MilitaryTM:Force). TEMPORARY, all the numbers
@@ -231,7 +231,7 @@ function TacticTM:lookZones()
 		self.nextZone = phase == 2 and self:chooseNext(zonesgm, self.nextZone) or nil
 	end
 	if self.nextZone ~= before or phase ~= self.phase then
-		self.ai.statictm:Dropped() --its points of NEXT
+		self.ai.placementtm:Dropped() --its points of NEXT
 		self:zonesLine(passed and before or nil, phase)
 	end
 	self.phase = phase
@@ -314,7 +314,7 @@ function TacticTM:scoreZone(ZONE, BUILDER, baseX, baseZ, mostTraffic)
 	end
 	local diagonal = math.sqrt(grid.elmoMapSizeX ^ 2 + grid.elmoMapSizeZ ^ 2)
 	VALUES[1] = self:zoneSpots(ZONE, BUILDER, baseX, baseZ)
-	VALUES[2] = self.ai.statictm:OpenChokes(ZONE.id)
+	VALUES[2] = self.ai.placementtm:OpenChokes(ZONE.id)
 	VALUES[3] = math.sqrt((ZONE.x - baseX) ^ 2 + (ZONE.z - baseZ) ^ 2) / diagonal
 	VALUES[4] = mostTraffic > 0 and self:zoneTraffic(ZONE.id) / mostTraffic or 0
 	VALUES[5] = #CELLS > 0 and enemy / #CELLS or 0
@@ -353,7 +353,7 @@ local function addTo(COUNTS, zone, step)
 end
 
 function TacticTM:zoneCreated(UNIT) --an extractor or a tower of ours started
-	if UNIT.category == "mex" or StaticTM.IsTower(UNIT) then
+	if UNIT.category == "mex" or PlacementTM.IsTower(UNIT) then
 		self.zonesDirty = true
 	end
 end
@@ -368,7 +368,7 @@ function TacticTM:zoneBuilt(unitID, UNIT) --an extractor or a tower of ours fini
 		self.MEXES[unitID] = zone
 		addTo(self.ZONE_MEXES, zone, 1)
 		self.zonesDirty = true
-	elseif StaticTM.IsTower(UNIT) then
+	elseif PlacementTM.IsTower(UNIT) then
 		local ZONES = {}
 		for _, ZONE in ipairs(self.ai.zonesgm:Zones("land")) do
 			if self:TowerOfZone(ZONE.id, x, z, UNIT.RANGE.G) then
@@ -411,9 +411,9 @@ function TacticTM:drawZones(POS)
 	if not zonesgm then
 		return
 	end
-	local statictm = self.ai.statictm ---@type table
+	local placementtm = self.ai.placementtm ---@type table
 	for _, id in ipairs(self.OUR_LIST) do
-		self:drawZone(zonesgm, id, statictm:Closed(id) and COLOURS.green or COLOURS.yellow, "ours", POS)
+		self:drawZone(zonesgm, id, placementtm:Closed(id) and COLOURS.green or COLOURS.yellow, "ours", POS)
 	end
 	if self.nextZone then
 		self:drawZone(zonesgm, self.nextZone, COLOURS.purple, "next", POS)
@@ -422,7 +422,7 @@ end
 
 function TacticTM:drawZone(zonesgm, id, colour, what, POS)
 	local ZONE = zonesgm:Zone(id)
-	local closed = self.ai.statictm:Closed(id)
+	local closed = self.ai.placementtm:Closed(id)
 	POS.x, POS.z = ZONE.x, ZONE.z
 	local label = string.format("%s %d %s phase %d", what, id, closed and "closed" or "open", self.phase)
 	self.map:DrawCircle(POS, ZONE_RADIUS, colour, label, false, CHANNEL)

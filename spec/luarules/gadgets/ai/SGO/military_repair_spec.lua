@@ -35,7 +35,7 @@ describe("SGO military_repair", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		world.ai.statictm.leastGround = 100
+		world.ai.placementtm.leastGround = 100
 		list = M.army(2)
 		M.atHold(list)
 		M.turn()

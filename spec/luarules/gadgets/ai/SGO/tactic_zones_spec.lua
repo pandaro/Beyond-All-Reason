@@ -5,7 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 describe("SGO TacticTM, the expansion by zones", function()
 	local world ---@type table
 	local tactictm ---@type table
-	local statictm ---@type table
+	local placementtm ---@type table
 	local builderstm ---@type table
 	local nextID ---@type integer
 
@@ -56,7 +56,7 @@ describe("SGO TacticTM, the expansion by zones", function()
 		SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
 		local _
 		_, builderstm = SgoTeam.load(world)
-		tactictm, statictm = world.ai.tactictm, world.ai.statictm
+		tactictm, placementtm = world.ai.tactictm, world.ai.placementtm
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
 		SgoTeam.behaviour(world, 10)
 		world.flows.energy.income, world.flows.energy.pull = 100, 50
@@ -173,14 +173,14 @@ describe("SGO TacticTM, the expansion by zones", function()
 		end)
 	end)
 
-	describe("StaticTM", function()
+	describe("PlacementTM", function()
 		it("says a zone is closed when every choke to a zone not ours is covered on the ground", function()
-			assert.are.equal(2, statictm:OpenChokes(1))
-			assert.is_false(statictm:Closed(1))
+			assert.are.equal(2, placementtm:OpenChokes(1))
+			assert.is_false(placementtm:Closed(1))
 			cover(512, 200)
 			cover(512, 600)
-			assert.is_true(statictm:Closed(1))
-			assert.are.equal(1, statictm:OpenChokes(3)) -- the choke to zone 1, ours, does not count
+			assert.is_true(placementtm:Closed(1))
+			assert.are.equal(1, placementtm:OpenChokes(3)) -- the choke to zone 1, ours, does not count
 		end)
 	end)
 

@@ -55,7 +55,7 @@ function ControlAM:Init()
 	self:bases()
 	self.TEAM_PLACES = {} ---@type table<integer, table> team of SGO -> what it told of its places (teamPlaces)
 	self.turn = 0 ---@type integer the place in the round of the last turn
-	--another number when a point changes its territory, our spots or a position, for StaticTM
+	--another number when a point changes its territory, our spots or a position, for PlacementTM
 	self.pointsVersion = 0 ---@type integer
 	self:EchoDebug("ControlAM STOP")
 end

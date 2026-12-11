@@ -313,7 +313,7 @@ local OPTIONS = {
 --of every role: the weight of every option (an option without one is not done); the shares of the metal spent that
 --the team aims at, in the opening and after it (the user, 7, 9 and 10 December 2026: eco, defence, army). The one of
 --the defence is a target to spend (the user: "if you have a budget of 20%, use it in the best place"): the option
---defence is wanted fully under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of StaticTM
+--defence is wanted fully under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of PlacementTM
 --want towers. The layer of the threat that is never under its least. The team mixes them by its flags (tactic_roles.lua).
 --The weights of a role are the ones of generalist with its own options up (TEMPORARY, to be measured):
 --front: the army and the lots of the army 1.3, the towers 1.2 (it holds the lane), lab:t2 2 (its army comes first);
@@ -1352,9 +1352,9 @@ function INPUTS.advantage(self)
 	return (ours + ADVANTAGE_EVEN) / (enemyam:ArmyMetal() + enemyam:RememberedMetal() + ADVANTAGE_EVEN)
 end
 
---the score of the best point to defend (StaticTM), 0 if none
+--the score of the best point to defend (PlacementTM), 0 if none
 function INPUTS.defenceNeed(self)
-	return self.ai.statictm:Need()
+	return self.ai.placementtm:Need()
 end
 
 TacticTM.INPUTS = INPUTS
@@ -1438,7 +1438,7 @@ function TacticTM:unitArrived(unitID, unitDefId)
 	if UNIT and UNIT.isImmobile then
 		self:zoneBuilt(unitID, UNIT)
 		self:t2Built(unitDefId)
-		if DebugGM.BLACKBOX and StaticTM.IsTower(UNIT) then
+		if DebugGM.BLACKBOX and PlacementTM.IsTower(UNIT) then
 			self:bbTower(unitID, UNIT)
 		end
 	end
@@ -1457,7 +1457,7 @@ function TacticTM:countSpent(unitID, unitDefId)
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
 	local energy = UNIT and UNIT.energyCost or 0
-	local defence = UNIT ~= nil and StaticTM.IsTower(UNIT) and not self.OUT_OF_SHARE[unitID]
+	local defence = UNIT ~= nil and PlacementTM.IsTower(UNIT) and not self.OUT_OF_SHARE[unitID]
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
 	self.SPENT_ENERGY[n], self.SPENT_DEFENCE[n] = energy, defence
 	self.spentLast = n
@@ -1513,7 +1513,7 @@ function TacticTM:stateText()
 		first and first.name or "-",
 		first and first.score or 0,
 		self.VALUES.advantage or 0,
-		self.ai.statictm.air or "off"
+		self.ai.placementtm.air or "off"
 	)
 end
 
@@ -1554,7 +1554,7 @@ end
 
 function TacticTM:writeSummary() --the inputs that tell how the team goes
 	local VALUES = self.VALUES
-	local statictm = self.ai.statictm ---@type table
+	local placementtm = self.ai.placementtm ---@type table
 	Spring.Echo(
 		string.format(
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f defence_share=%.2f defence_need=%.2f towers=%d"
@@ -1568,9 +1568,9 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			VALUES.defenceNeed,
 			#self.ai.alliesam:List(self.teamId, "turret"),
 			VALUES.advantage,
-			statictm.LEAST.G,
-			statictm.LEAST.A,
-			statictm.air or "off",
+			placementtm.LEAST.G,
+			placementtm.LEAST.A,
+			placementtm.air or "off",
 			VALUES.builders,
 			VALUES.fighters,
 			VALUES.scouts,

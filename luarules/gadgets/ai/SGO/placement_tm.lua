@@ -4,7 +4,7 @@ shard_include("debug_gm")
 
 --where the static defences go: the points (fronts, chokes, groups of extractors, the base), the one that a tower is
 --wanted for, and the towers of ours. How much to spend on the defence is for TacticTM, who builds it for BuildersTM
-StaticTM = class(Module)
+PlacementTM = class(Module)
 
 --TEMPORARY, all the numbers: a first tuning, to be measured
 --the defence of the points (fronts, chokes, groups of extractors, the base): one tower for a point and a layer, the army
@@ -52,7 +52,7 @@ local POINT_CONSIDERATIONS = {
 	{ input = "breach", curve = "linear", from = 0, to = 1, floor = 0.8 },
 }
 local VULNERABILITY = 5 --its place in POINT_CONSIDERATIONS
-StaticTM.POINT_CONSIDERATIONS = POINT_CONSIDERATIONS
+PlacementTM.POINT_CONSIDERATIONS = POINT_CONSIDERATIONS
 --the sides of GetTeamInfo -> the start of the names of their units (FactionLists)
 local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<string, string>
 local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
@@ -65,43 +65,43 @@ local NEED_INPUT = "defenceNeed"
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamInfo = Spring.GetTeamInfo
 
-function StaticTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
+function PlacementTM.IsTower(UNIT) --the towers are the buildings of the category TOWER_KEY of ArmyGM
 	return UNIT.isImmobile and UNIT.category == TOWER_KEY
 end
 
-function StaticTM:Name()
-	return "StaticTM"
+function PlacementTM:Name()
+	return "PlacementTM"
 end
 
-function StaticTM:internalName()
-	return "statictm"
+function PlacementTM:internalName()
+	return "placementtm"
 end
 
-function StaticTM:Scope()
+function PlacementTM:Scope()
 	return "team"
 end
 
-function StaticTM:Init()
+function PlacementTM:Init()
 	self.DebugEnabled = false ---@type boolean
-	self:EchoDebug("StaticTM START")
+	self:EchoDebug("PlacementTM START")
 	self.teamId = self.ai.id ---@type integer
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:initDefence()
-	self:EchoDebug("StaticTM STOP")
+	self:EchoDebug("PlacementTM STOP")
 end
 
-function StaticTM:Update()
+function PlacementTM:Update()
 	self:lookAir()
 	self:lookDefence()
 end
 
 --the best score of a point to defend without the considerations of StaticAM (see lookDefence), 0 if none
-function StaticTM:Need()
+function PlacementTM:Need()
 	self:lookDefence()
 	return self.hasTarget and self.need or 0
 end
 
-function StaticTM:initDefence()
+function PlacementTM:initDefence()
 	--the point to defend with the best score: kind (base, group, geo, choke), POINT of ControlAM (nil for the base),
 	--x, z, i (its cell), layer, the threat seen and the least there, score and the values of its considerations
 	self.TARGET = { kind = "", POINT = nil, x = 0, z = 0, i = 0, layer = "G", seen = 0, least = 0, score = 0 } ---@type table
@@ -153,7 +153,7 @@ end
 
 --the threat of a raider of the enemy (in metal, as ThreatAM): the cheapest of the raiders of the sides of the enemy
 --teams, of every side in the game if one of them is not known. 0 without one
-function StaticTM:groundLeast()
+function PlacementTM:groundLeast()
 	if self.leastGround then
 		return self.leastGround
 	end
@@ -189,7 +189,7 @@ end
 --team that may afford planes (income: AIR_INCOME), or a lower one with a start of the enemy not seen for AIR_UNSEEN
 --(income+unseen: AIR_INCOME_UNSEEN); nil with none of them, or with an ally of the air. A start not seen without the
 --income turns nothing on
-function StaticTM:airFact()
+function PlacementTM:airFact()
 	local ai = self.ai ---@type table
 	if ai.alliesam:AirAlly(self.teamId) then
 		return nil
@@ -217,7 +217,7 @@ function StaticTM:airFact()
 	return nil
 end
 
-function StaticTM:lookAir() --the fact of the air now; when it changes, an event and its line
+function PlacementTM:lookAir() --the fact of the air now; when it changes, an event and its line
 	local damageam = self.ai.damageam ---@type table?
 	local damage = damageam and damageam.AirDamage and damageam:AirDamage() or 0
 	if math.abs(damage - self.airDamage) >= AIR_DAMAGE_CHANGE or damage == 0 and self.airDamage > 0 then
@@ -247,7 +247,7 @@ function StaticTM:lookAir() --the fact of the air now; when it changes, an event
 end
 
 --true if something that the points depend on changed since the last look
-function StaticTM:changed()
+function PlacementTM:changed()
 	local control = self.ai.controlam ---@type table
 	if control.VERSION.G ~= self.territoryVersion then
 		self:retry()
@@ -261,7 +261,7 @@ function StaticTM:changed()
 		or control.pointsVersion ~= self.pointsVersion
 end
 
-function StaticTM:retry() --the points where no tower could be placed are looked at again
+function PlacementTM:retry() --the points where no tower could be placed are looked at again
 	for key in pairs(self.FAILED_POINTS) do
 		self.FAILED_POINTS[key] = nil
 		self.dirty = true
@@ -269,7 +269,7 @@ function StaticTM:retry() --the points where no tower could be placed are looked
 end
 
 --the paths through every cell and the cells on a path, from StaticAM
-function StaticTM:lookPaths()
+function PlacementTM:lookPaths()
 	local staticam, PATHS_AT, ON_BREACH = self.ai.staticam, self.PATHS_AT, self.ON_BREACH
 	for i in pairs(PATHS_AT) do
 		PATHS_AT[i] = nil
@@ -292,7 +292,7 @@ end
 
 --the points to defend, when something changed (changed): the best one and its score in TARGET, and the ones the army
 --may hold
-function StaticTM:lookDefence()
+function PlacementTM:lookDefence()
 	if not self:changed() then
 		return
 	end
@@ -343,7 +343,7 @@ end
 --the least threat of the air: with planes seen the threat of the air seen now, at least AIR_SEEN_LEAST of the raider;
 --AIR_LEAST of it for the income of the enemy; 0 else. An order of antiair (more) makes it at least AIR_LEAST of the
 --raider, hold at most that
-function StaticTM:airLeast(raider)
+function PlacementTM:airLeast(raider)
 	local least = 0 ---@type number
 	if self.air == "seen" then
 		least = math.max(AIR_SEEN_LEAST * raider, self.ai.enemyam:AirMetal())
@@ -358,7 +358,7 @@ function StaticTM:airLeast(raider)
 	return least
 end
 
-function StaticTM:SetAir(state) --the antiair that the orders of TacticTM ask: more, hold or nil
+function PlacementTM:SetAir(state) --the antiair that the orders of TacticTM ask: more, hold or nil
 	self.airOrder, self.dirty = state, true
 end
 
@@ -366,7 +366,7 @@ end
 --ground or of the air at the point of its layer with the best score at the last look (outpost), else in the base; a
 --naval tower where the order says (the attack came from there), else in the base; the rest in the base (mix). nil
 --without a base
-function StaticTM:OrderPlace(what, x, z)
+function PlacementTM:OrderPlace(what, x, z)
 	self:lookDefence()
 	local layer = what == "antiair" and "A" or what == "ground" and "G" or nil
 	local BEST = layer and self.LAYER_BEST[layer]
@@ -379,7 +379,7 @@ function StaticTM:OrderPlace(what, x, z)
 	return baseX, baseZ, "mix"
 end
 
-function StaticTM:towerRange(BUILDER, layer) --of the tower that the builder makes for the layer, 0 if none
+function PlacementTM:towerRange(BUILDER, layer) --of the tower that the builder makes for the layer, 0 if none
 	local compositiontm = self.ai.compositiontm
 	local defId = compositiontm and compositiontm:ChooseTower(BUILDER, layer)
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
@@ -388,7 +388,7 @@ end
 
 --the metal spots in the range of the tower of the layer from x, z, counted again only when the point moves or the range
 --changes; and whether the point is worth a tower: TOWER_SPOTS of them, or a choke, the front or the base
-function StaticTM:worth(kind, POINT, x, z, layer)
+function PlacementTM:worth(kind, POINT, x, z, layer)
 	local range, CACHE = self.TOWER_RANGE[layer], self.SPOTS_IN[layer]
 	local key = POINT or "base"
 	local SEEN = CACHE[key]
@@ -411,7 +411,7 @@ end
 --the group; x, z of their middle if they are TOWER_SPOTS or more, every one has an extractor of ours, built or under
 --way, and no tower of ours (built, under way, or that a builder goes to make: BuildersTM:Planned) covers the middle on
 --the ground. nil else
-function StaticTM:GroupTower(x, z, range)
+function PlacementTM:GroupTower(x, z, range)
 	local buildingstm, reach = self.ai.buildingstm, range * range
 	local count, sumX, sumZ = 0, 0, 0
 	for k = 1, buildingstm:SpotCount() do
@@ -438,7 +438,7 @@ end
 
 --a point that the team defends: not of the enemy; a group of extractors or a geo with some of ours, or contested; a choke
 --on our side of the frontier, for builders of the land
-function StaticTM:isDefended(POINT, mtype)
+function PlacementTM:isDefended(POINT, mtype)
 	if POINT.territory == "enemy" then
 		return false
 	elseif POINT.kind == "choke" then
@@ -453,7 +453,7 @@ function StaticTM:isDefended(POINT, mtype)
 	return false
 end
 
-function StaticTM:airDamageAt(x, z) --the damage by planes near x, z as threat of the air, AIR_DAMAGE_WEIGHT a metal
+function PlacementTM:airDamageAt(x, z) --the damage by planes near x, z as threat of the air, AIR_DAMAGE_WEIGHT a metal
 	if self.airDamage <= 0 then
 		return 0
 	end
@@ -461,7 +461,7 @@ function StaticTM:airDamageAt(x, z) --the damage by planes near x, z as threat o
 end
 
 --the threat of the air seen around the cell i: the armed planes and the dots of the radar in the air, in metal
-function StaticTM:airSeenAt(i)
+function PlacementTM:airSeenAt(i)
 	local MOBILE = self.ai.enemyam.ENEMY_MOBILE
 	local ARMED, UNKNOWN = MOBILE.ARMED.A, MOBILE.UNKNOWN.A
 	local seen = ARMED:Get(i) + UNKNOWN:Get(i)
@@ -472,14 +472,14 @@ function StaticTM:airSeenAt(i)
 end
 
 --a tower covers x, z on the layer: of ours, built or under way, of a builder of ours on its way to make one, or of an ally
-function StaticTM:Covered(layer, x, z)
+function PlacementTM:Covered(layer, x, z)
 	local alliesam = self.ai.alliesam
 	return alliesam:TeamCovers(self.teamId, layer, x, z)
 		or self.ai.builderstm:Planned(layer, x, z)
 		or alliesam:Covers(layer, x, z)
 end
 
-function StaticTM:bareFirst() --the choke with no tower in place of a second tower of no more vulnerability
+function PlacementTM:bareFirst() --the choke with no tower in place of a second tower of no more vulnerability
 	local TARGET, BARE = self.TARGET, self.BARE
 	if BARE.score > 0 and TARGET.second and BARE.VALUES[VULNERABILITY] >= TARGET.VALUES[VULNERABILITY] then
 		self.TARGET, self.BARE = BARE, TARGET
@@ -487,7 +487,7 @@ function StaticTM:bareFirst() --the choke with no tower in place of a second tow
 end
 
 --a point for every layer: its score in CANDIDATE, kept in TARGET if it is the best so far; held with a tower of ours
-function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
+function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	if self.FAILED_POINTS[POINT or "base"] then
 		return
 	elseif not self.ai.mapgm:Reachable(BUILDER.mtype, baseX, baseZ, x, z) then
@@ -537,7 +537,7 @@ function StaticTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	end
 end
 
-function StaticTM:inZone(POINT, x, z, zone) --the point is in the zone, or a choke of it; never in zone 0
+function PlacementTM:inZone(POINT, x, z, zone) --the point is in the zone, or a choke of it; never in zone 0
 	if zone == 0 then
 		return false
 	elseif POINT and POINT.ZONES then
@@ -546,14 +546,14 @@ function StaticTM:inZone(POINT, x, z, zone) --the point is in the zone, or a cho
 	return self.ai.tactictm:ZoneOf(x, z) == zone
 end
 
-function StaticTM:addHeld(POINT, x, z, i, threat, position)
+function PlacementTM:addHeld(POINT, x, z, i, threat, position)
 	local n = self.heldCount + 1
 	local HELD = self.HELD[n] or {}
 	self.HELD[n], self.heldCount = HELD, n
 	HELD.POINT, HELD.i, HELD.x, HELD.z, HELD.threat, HELD.position = POINT, i, x, z, threat, position
 end
 
-function StaticTM:keepTarget(TARGET, kind, POINT, x, z, i, layer, seen)
+function PlacementTM:keepTarget(TARGET, kind, POINT, x, z, i, layer, seen)
 	local C = self.CANDIDATE ---@type table
 	TARGET.kind, TARGET.POINT, TARGET.x, TARGET.z, TARGET.i = kind, POINT, x, z, i
 	TARGET.layer, TARGET.seen, TARGET.least, TARGET.score = layer, seen, self.LEAST[layer], C.score
@@ -566,24 +566,24 @@ end
 --the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score, the metal spots in
 --the range of its tower; nil if none.
 --Do not change it
-function StaticTM:Target()
+function PlacementTM:Target()
 	self.ai.tactictm:Input(NEED_INPUT)
 	return self.hasTarget and self.TARGET or nil
 end
 
 --a builder took the point (BuildersTM): the points are looked at again at the next turn, with its tower planned
-function StaticTM:Taken()
+function PlacementTM:Taken()
 	self.hasTarget, self.dirty = false, true
 end
 
-function StaticTM:Failed(TARGET) --no tower could be placed for the point: it is left out until retry
+function PlacementTM:Failed(TARGET) --no tower could be placed for the point: it is left out until retry
 	self.FAILED_POINTS[TARGET.POINT or "base"] = true
 	self:Taken()
 end
 
 --x, z of the point with the best score on the ground in the zone, if it is NEXT (TacticTM): for its first tower. nil if
 --none
-function StaticTM:ZoneTarget(zone)
+function PlacementTM:ZoneTarget(zone)
 	self:lookDefence()
 	local TARGET = self.ZONE_TARGET
 	if TARGET.zone == zone and TARGET.score > 0 then
@@ -593,7 +593,7 @@ end
 
 --the land chokes of the zone to a zone that is not ours (TacticTM:OurZones) with no cover of the land, of ours or of an
 --ally (CoverAM), on the cell of their neck
-function StaticTM:OpenChokes(zone)
+function PlacementTM:OpenChokes(zone)
 	local zonesgm = self.ai.zonesgm
 	if not zonesgm then
 		return 0
@@ -613,17 +613,17 @@ function StaticTM:OpenChokes(zone)
 	return count
 end
 
-function StaticTM:Closed(zone) --every choke of the land of the zone to a zone not ours is covered (OpenChokes)
+function PlacementTM:Closed(zone) --every choke of the land of the zone to a zone not ours is covered (OpenChokes)
 	return self:OpenChokes(zone) == 0
 end
 
-function StaticTM:Dropped() --a builder gave up a tower it had not started (BuildersTM): its point is bare again
+function PlacementTM:Dropped() --a builder gave up a tower it had not started (BuildersTM): its point is bare again
 	self.dirty = true
 end
 
 --the points of the last look with a tower of ours on the ground (do not change them), how many, and x, z of the middle
 --of the base then (nil without one): for MilitaryTM:Anchors
-function StaticTM:Held()
+function PlacementTM:Held()
 	self.ai.tactictm:Input(NEED_INPUT)
 	for n = 1, self.heldCount do --the threat of now: the look may be old
 		local HELD = self.HELD[n] --[[@as table]]
@@ -634,13 +634,13 @@ end
 
 --"[SGO defence] team=1 frame=9000 point=choke:1500,2300 layer=G spots=1 seen=0 least=G:43,A:0 score=0.40 why=threat:...
 --tower=armllt score=0.76 builder=12:armck distance=800 share=0.05/0.20 air=off advantage=0.80"
-function StaticTM:Line(builder, defId, TOWER_RECORD, TARGET, distance)
+function PlacementTM:Line(builder, defId, TOWER_RECORD, TARGET, distance)
 	if DebugGM.LINES.defenceStats then
 		Spring.Echo(self:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance))
 	end
 end
 
-function StaticTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --the line of Line
+function PlacementTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --the line of Line
 	local WHY = {}
 	local tactictm = self.ai.tactictm ---@type table
 	for n, C in ipairs(POINT_CONSIDERATIONS) do
@@ -680,12 +680,12 @@ end
 --the towers of ours, built or under way: the cards of AlliesAM (UNIT, x, z). CAUTION: its list, read only, not kept
 
 --a building of ours: room, maybe, for a tower that had none; its card is read until the next turn of AlliesAM
-function StaticTM:UnitDead(unit)
+function PlacementTM:UnitDead(unit)
 	local CARD = self.ai.alliesam:Unit(unit:ID()) ---@type table?
 	if not CARD or CARD.team ~= self.teamId or not CARD.UNIT.isImmobile then
 		return
 	end
-	if StaticTM.IsTower(CARD.UNIT) then
+	if PlacementTM.IsTower(CARD.UNIT) then
 		self.dirty = true
 	end
 	self:retry()
@@ -694,9 +694,9 @@ end
 -- debug drawing: the points of the defence
 
 local COLOURS = Toolbox.COLOURS
-local CHANNEL = DebugGM.CHANNELS.statictm ---@type integer of the drawings
+local CHANNEL = DebugGM.CHANNELS.placementtm ---@type integer of the drawings
 
-function StaticTM:drawn(kind, x, z, layer, score, spots) --a point looked at, for the drawings
+function PlacementTM:drawn(kind, x, z, layer, score, spots) --a point looked at, for the drawings
 	local n = self.drawnCount + 1
 	local DRAWN = self.DRAWN[n] or {}
 	self.DRAWN[n], self.drawnCount = DRAWN, n
@@ -704,7 +704,7 @@ function StaticTM:drawn(kind, x, z, layer, score, spots) --a point looked at, fo
 end
 
 --at every look at the points: the points scored for a tower and the one chosen, and the front
-function StaticTM:DrawDebug()
+function PlacementTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
 	end

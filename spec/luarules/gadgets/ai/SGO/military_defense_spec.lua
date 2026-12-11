@@ -12,7 +12,7 @@ describe("SGO military_defense", function()
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm, MISSION ---@type table, table, table
 	local SQUAD, list ---@type table, table
-	local HELD, EXTRA, base ---@type table, table, table? what StaticTM holds, the anchors of military_anchors.lua
+	local HELD, EXTRA, base ---@type table, table, table? what PlacementTM holds, the anchors of military_anchors.lua
 
 	-- an enemy blob of this threat (as armpw) at x, z
 	local function enemy(x, z, threat)
@@ -36,14 +36,14 @@ describe("SGO military_defense", function()
 		M.moveTo(list, x, z)
 	end
 
-	-- a squad of 12 armpw (648 metal) forming at 100, 100; StaticTM holds what HELD says, with the base at base
+	-- a squad of 12 armpw (648 metal) forming at 100, 100; PlacementTM holds what HELD says, with the base at base
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.defense
 		M.noAnchors()
 		HELD, EXTRA, base = {}, {}, nil
-		world.ai.statictm.Held = function()
+		world.ai.placementtm.Held = function()
 			return HELD, #HELD, base and base.x, base and base.z
 		end
 		function militarytm.extraAnchors()

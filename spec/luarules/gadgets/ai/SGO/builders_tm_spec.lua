@@ -249,8 +249,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				local other = SgoTeam.behaviour(world, 21)
 				other:OwnerBuilt()
 				assert.are_not.equal("defence", other.need)
-				assert.is_true(world.ai.statictm:Covered("G", POINT_X, POINT_Z))
-				assert.is_false(world.ai.statictm:Covered("A", POINT_X, POINT_Z))
+				assert.is_true(world.ai.placementtm:Covered("G", POINT_X, POINT_Z))
+				assert.is_false(world.ai.placementtm:Covered("A", POINT_X, POINT_Z))
 			end)
 
 			it("are made by the free builder closest to the point: the others take another intent", function()
@@ -290,7 +290,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 				SgoTeam.place(world, 500, "armllt", 1, POINT_X, POINT_Z + 50)
 				SgoTeam.place(world, 501, "armrad", cell(2, 2)) -- a radar that covers all: the defence is the first intent
-				world.ai.statictm:Update() -- the air
+				world.ai.placementtm:Update() -- the air
 				needsAt(1)
 				builder:OwnerBuilt()
 				assert.are.equal(-ids.armrl, (orderOf(20)))
@@ -1090,8 +1090,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm:TakeSpot(1, ids.armmex, 99)
 			madeMex(2)
 			assert.are_not.equal("groupTower", builder.need)
-			assert.is_nil(world.ai.statictm:GroupTower(500, 300, 430))
-			assert.is_nil(world.ai.statictm:GroupTower(1000, 700, 430)) -- a group of one
+			assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430))
+			assert.is_nil(world.ai.placementtm:GroupTower(1000, 700, 430)) -- a group of one
 		end)
 
 		it(
@@ -1099,11 +1099,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			function()
 				extractor(501, 1, true)
 				extractor(502, 2, true)
-				assert.are.same({ 400, 300 }, { world.ai.statictm:GroupTower(500, 300, 430) })
+				assert.are.same({ 400, 300 }, { world.ai.placementtm:GroupTower(500, 300, 430) })
 				madeMex(2, "startMex")
 				assert.are_not.equal("groupTower", builder.need)
 				create(503, "armllt", 420, 320, 99) -- under way
-				assert.is_nil(world.ai.statictm:GroupTower(500, 300, 430))
+				assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430))
 				madeMex(2)
 				assert.are_not.equal("groupTower", builder.need)
 			end

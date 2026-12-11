@@ -646,7 +646,7 @@ describe("SGO TacticTM", function()
 
 		-- the points are looked at again at the frame
 		local function lookAt(frame)
-			world.ai.statictm:Taken()
+			world.ai.placementtm:Taken()
 			turnAt(frame)
 		end
 

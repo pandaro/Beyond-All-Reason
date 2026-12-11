@@ -21,7 +21,7 @@ end
 -- the split
 
 function MilitaryTM:splitLimit(need) --the force of a squad over which its units stay forming
-	return SPLIT * math.max(need, self.ai.statictm:groundLeast())
+	return SPLIT * math.max(need, self.ai.placementtm:groundLeast())
 end
 
 function MilitaryTM:Full(force, need) --a squad of this force has what a mission that needs need asks, and more

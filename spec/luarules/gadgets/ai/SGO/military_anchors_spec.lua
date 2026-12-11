@@ -12,7 +12,7 @@ local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
 describe("SGO military_anchors", function()
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm, tactictm ---@type table, table, table
-	local HELD ---@type table the points that StaticTM holds
+	local HELD ---@type table the points that PlacementTM holds
 
 	-- the zones: 1 west of x = 512 (the base), 2 east; ours as OURS says
 	local function zones(OURS)
@@ -53,7 +53,7 @@ describe("SGO military_anchors", function()
 		tactictm = world.ai.tactictm
 		M.noAnchors()
 		HELD = {}
-		world.ai.statictm.Held = function()
+		world.ai.placementtm.Held = function()
 			return HELD, #HELD, BASE_X, BASE_Z
 		end
 		world.frame = world.frame + 1
@@ -81,9 +81,9 @@ describe("SGO military_anchors", function()
 		it(
 			"extraRoom: what the army fills with the higher of MinForce and the least, beyond the fixed; huge at 0",
 			function()
-				world.ai.statictm.leastGround = 0
+				world.ai.placementtm.leastGround = 0
 				assert.equal(math.huge, militarytm:extraRoom(1))
-				world.ai.statictm.leastGround = 100
+				world.ai.placementtm.leastGround = 100
 				assert.equal(0, militarytm:extraRoom(1))
 				M.army(10) -- 540
 				assert.equal(4, militarytm:extraRoom(1))
@@ -109,7 +109,7 @@ describe("SGO military_anchors", function()
 		it("cellThreat: what a builder of ours risks there, 0 without one", function()
 			world.threat[M.cell(2, 2)] = 7
 			assert.equal(0, militarytm:cellThreat(M.cell(2, 2)))
-			world.ai.statictm.BUILDER = {}
+			world.ai.placementtm.BUILDER = {}
 			assert.equal(7, militarytm:cellThreat(M.cell(2, 2)))
 		end)
 
@@ -257,7 +257,7 @@ describe("SGO military_anchors", function()
 			militarytm.extraAnchors = function()
 				return {}, 0
 			end
-			world.ai.statictm.leastGround = 10
+			world.ai.placementtm.leastGround = 10
 		end)
 
 		it("formingAnchor: the one that lacks the most garrison, the closest of two; nil if none lacks", function()
@@ -271,7 +271,7 @@ describe("SGO military_anchors", function()
 			world.frame = world.frame + 1
 			local ANCHOR = militarytm:formingAnchor("bot", 900, 500) -- all lack the least: the closest reached
 			assert.same({ "held", 100 }, { ANCHOR.kind, ANCHOR.z })
-			world.ai.statictm.leastGround = 0
+			world.ai.placementtm.leastGround = 0
 			world.frame = world.frame + 1
 			assert.is_nil(militarytm:formingAnchor("bot", 900, 500))
 		end)
@@ -280,7 +280,7 @@ describe("SGO military_anchors", function()
 			local list = M.army(1)
 			local SQUAD = M.squadOf(list[1])
 			assert.same({ true, BASE_X, BASE_Z }, { SQUAD.formAnchor, SQUAD.rallyX, SQUAD.rallyZ })
-			world.ai.statictm.leastGround = 0
+			world.ai.placementtm.leastGround = 0
 			world.frame = world.frame + 1
 			militarytm.RALLY.bot = { x = 700, z = 600 }
 			militarytm:formingRally(SQUAD)
@@ -289,7 +289,7 @@ describe("SGO military_anchors", function()
 
 		it("formingRally with no anchor: the place covered by a turret of the team closest to the door", function()
 			local SQUAD = M.squadOf(M.army(1)[1])
-			world.ai.statictm.leastGround = 0
+			world.ai.placementtm.leastGround = 0
 			world.frame = world.frame + 1
 			militarytm.RALLY.bot = { x = 100, z = 100 }
 			local function turret(x, z, teamId) -- an armllt (range 430 on the ground)

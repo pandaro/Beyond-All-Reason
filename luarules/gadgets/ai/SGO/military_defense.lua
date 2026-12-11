@@ -2,7 +2,7 @@
 --the threshold of the defense (DefendThreat: the threat of the smallest armed enemy seen, at least DEFEND_SHARE of the
 --metal of our army; the user: at the start a unit hurts a lot), as FIGHT; without one, the anchor whose garrison lacks
 --the most of its need. The anchors are the base (its centre, and its zone of ZonesGM), the points held by a tower of
---ours (StaticTM:Held) and the ones of military_anchors.lua (holes, zones, radial); an anchor needs its threat, at least
+--ours (PlacementTM:Held) and the ones of military_anchors.lua (holes, zones, radial); an anchor needs its threat, at least
 --the one of a raider of the enemy, and takes up to SPLIT times that (military_squads.lua). The arrival does not end it:
 --a point is over when its threat goes under the threshold, an anchor when it is no longer one. A garrison stays
 --at its anchor: an enemy that comes into sight (UnitEnteredLos) within ANCHOR_RADIUS of it, or in the zone of the base
@@ -108,7 +108,7 @@ MISSION.Fits = MilitaryTM.NotAirMission --not the fighters nor the bombers: they
 --of an anchor its threat, at least the one of a raider of the enemy (anchorNeed); of a point what the estimate there
 --needs (pointNeed)
 function MISSION.Need(tm, SQUAD, GOAL)
-	local least = tm.ai.statictm:groundLeast()
+	local least = tm.ai.placementtm:groundLeast()
 	if GOAL.hold then
 		return tm:anchorNeed(GOAL, least)
 	end
@@ -148,7 +148,7 @@ function MilitaryTM:Anchors()
 		return self.anchorCount
 	end
 	self.anchorsFrame = frame
-	local HELD, count, baseX, baseZ = self.ai.statictm:Held()
+	local HELD, count, baseX, baseZ = self.ai.placementtm:Held()
 	local ANCHORS, near = self.ANCHORS, MilitaryTM.REACHED * MilitaryTM.REACHED
 	self.anchorCount = 0
 	if baseX then
@@ -252,7 +252,7 @@ end
 --most; of two that lack as much, the closest. After a point that the squad does not hold (outmatched), only the anchors
 --under our turrets, or the base without one (sheltered). In GOAL
 function MilitaryTM:chooseAnchor(SQUAD, x, z, GOAL)
-	local least, mapgm = self.ai.statictm:groundLeast(), self.ai.mapgm
+	local least, mapgm = self.ai.placementtm:groundLeast(), self.ai.mapgm
 	local best, most, closest = nil, 0, math.huge ---@type table?, number, number
 	local covered = self.outmatched and self:coveredAnchors(SQUAD)
 	for k = 1, self:Anchors() do

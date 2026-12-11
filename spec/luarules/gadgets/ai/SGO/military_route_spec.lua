@@ -44,7 +44,7 @@ describe("SGO military_route", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		M.noAnchors()
-		world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		militarytm.ENGAGE_RADIUS = 100
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])

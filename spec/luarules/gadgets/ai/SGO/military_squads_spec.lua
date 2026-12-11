@@ -13,7 +13,7 @@ describe("SGO military_squads", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		M.noAnchors()
-		world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 	end)
 
 	-- a forming squad of n armpw (54 each) and the armwar given (270 each), at 100, 100
@@ -28,7 +28,7 @@ describe("SGO military_squads", function()
 	describe("the split", function()
 		it("leaves the cheapest beyond SPLIT times the need (at least groundLeast): a new forming squad", function()
 			local SQUAD = squad(3, 1) -- 432
-			world.ai.statictm.leastGround = 40
+			world.ai.placementtm.leastGround = 40
 			assert.equal(150, militarytm:splitLimit(100))
 			assert.equal(60, militarytm:splitLimit(10)) -- groundLeast is the least need
 			local REST = militarytm:split(SQUAD, 100, 0)
@@ -38,7 +38,7 @@ describe("SGO military_squads", function()
 
 		it("counts the force already there, and leaves nothing under the limit", function()
 			local SQUAD = squad(4) -- 216
-			world.ai.statictm.leastGround = 40
+			world.ai.placementtm.leastGround = 40
 			assert.is_nil(militarytm:split(SQUAD, 200, 0)) -- the limit is 300
 			local REST = militarytm:split(SQUAD, 100, 100) -- 150 - 100 there: 54 is enough
 			assert.same({ 1, 3 }, { #SQUAD.MEMBERS, #REST.MEMBERS })

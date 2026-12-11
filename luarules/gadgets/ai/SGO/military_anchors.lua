@@ -104,7 +104,7 @@ end
 
 --how many anchors of this file our army fills with MinForce each, beyond the fixed ones (count): huge before MinForce
 function MilitaryTM:extraRoom(fixed)
-	local least = math.max(self:MinForce(), self.ai.statictm:groundLeast())
+	local least = math.max(self:MinForce(), self.ai.placementtm:groundLeast())
 	if least <= 0 then
 		return math.huge
 	end
@@ -134,8 +134,8 @@ function MilitaryTM:apartFromExtra(x, z)
 	return true
 end
 
-function MilitaryTM:cellThreat(i) --what a builder of ours risks in the cell i (as StaticTM:Held)
-	local BUILDER = self.ai.statictm.BUILDER ---@type table?
+function MilitaryTM:cellThreat(i) --what a builder of ours risks in the cell i (as PlacementTM:Held)
+	local BUILDER = self.ai.placementtm.BUILDER ---@type table?
 	return BUILDER and self.ai.threatam:ThreatFor(BUILDER, i) or 0
 end
 
@@ -271,7 +271,7 @@ end
 --of the anchors that the network reaches from x, z, the one whose garrison lacks the most of its need (DEFENSE.Need);
 --of two that lack as much, the closest. nil if none lacks any
 function MilitaryTM:formingAnchor(mtype, x, z)
-	local least, mapgm = self.ai.statictm:groundLeast(), self.ai.mapgm
+	local least, mapgm = self.ai.placementtm:groundLeast(), self.ai.mapgm
 	local best, most, closest = nil, 0, math.huge ---@type table?, number, number
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
@@ -354,7 +354,7 @@ function MilitaryTM:AnchorLines(frame)
 		return
 	end
 	self.anchorLineFrame = frame + EXTRA_FRAMES
-	local KEYS, least = self.ANCHOR_KEYS, self.ai.statictm:groundLeast()
+	local KEYS, least = self.ANCHOR_KEYS, self.ai.placementtm:groundLeast()
 	for key in pairs(KEYS) do
 		KEYS[key] = false
 	end

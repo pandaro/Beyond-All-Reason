@@ -31,7 +31,7 @@ describe("SGO military_engage", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		M.noAnchors()
-		world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
 		M.moveTo(list, 200, 100)

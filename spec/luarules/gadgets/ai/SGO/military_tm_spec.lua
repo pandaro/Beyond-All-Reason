@@ -54,7 +54,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the squads", function()
 		it("form at the rally point without an anchor, one for every network, none for the scouts", function()
 			noAnchors()
-			world.ai.statictm.leastGround = 1000 -- no squad takes a mission: they stay forming
+			world.ai.placementtm.leastGround = 1000 -- no squad takes a mission: they stay forming
 			army(2)
 			local tank = unit("armtank")
 			unit("armflea")
@@ -66,7 +66,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("take a mission as soon as the force is enough: then the units that come make a new squad", function()
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local first = unit("armpw")
 			assert.equal("forming", squadOf(first).state)
 			local second = unit("armpw") -- 108: over the raider, the need of the base
@@ -83,10 +83,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("join the garrison of an anchor that has less than its need, up to SPLIT times the need", function()
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2) -- 108: the garrison of the base
 			local SQUAD = squadOf(list[1])
-			world.ai.statictm.leastGround = 200 -- now it needs more
+			world.ai.placementtm.leastGround = 200 -- now it needs more
 			list[3] = unit("armpw") -- 162 with the garrison: under the need
 			assert.equal("forming", squadOf(list[3]).state)
 			list[4] = unit("armpw") -- 216: the two join
@@ -97,11 +97,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("split when they take a mission with more than SPLIT times its need: the cheapest stay forming", function()
-			world.ai.statictm.leastGround = 1000 -- nobody takes the base
+			world.ai.placementtm.leastGround = 1000 -- nobody takes the base
 			local list = army(6)
 			list[7] = unit("armwar") -- 270
 			assert.equal(594, squadOf(list[1]).force)
-			world.ai.statictm.leastGround = 100 -- the base needs 100: 150 at most
+			world.ai.placementtm.leastGround = 100 -- the base needs 100: 150 at most
 			turn()
 			local GARRISON, REST = squadOf(list[7]), militarytm.FORMING.bot
 			assert.same({ "active", 1, 270 }, { GARRISON.state, membersOf(GARRISON), GARRISON.force })
@@ -133,7 +133,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("lose the force when their units die, and are gone with the last one", function()
-			world.ai.statictm.leastGround = 150
+			world.ai.placementtm.leastGround = 150
 			local list = army(3) -- 162: the garrison of the base
 			local SQUAD = squadOf(list[1])
 			list[1]:OwnerDead()
@@ -415,16 +415,16 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("takes the garrisons near its road, but the need of their anchor (SGO 3, task 7)", function()
 			militarytm.ANCHOR_RADIUS = 300
-			world.ai.statictm.Held = function()
+			world.ai.placementtm.Held = function()
 				return {}, 0, BASE_X, BASE_Z
 			end
 			militarytm.anchorsFrame = -1
-			world.ai.statictm.leastGround = 250
+			world.ai.placementtm.leastGround = 250
 			local garrison = army(5) -- 270: the base
 			atHold(garrison)
 			turn()
 			local GARRISON = squadOf(garrison[1])
-			world.ai.statictm.leastGround = 100 -- the base needs 100 now
+			world.ai.placementtm.leastGround = 100 -- the base needs 100 now
 			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110
 			world.blobs.S[1] = newBlob(2, 500, 500, 0) -- 164 from the base
 			world.blobs.S[1].KNOWN.count = 0 -- a dot of the radar: no contact
@@ -558,7 +558,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("gives a squad at most one order a turn: what an event cannot order waits for the turn", function()
-			world.ai.statictm.Held = nil -- the base is an anchor
+			world.ai.placementtm.Held = nil -- the base is an anchor
 			militarytm.anchorsFrame = -1
 			local list = army(1) -- the garrison of the base: its order in this turn
 			atHold(list)
@@ -940,7 +940,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				{ mtype = "bot", state = "active", MEMBERS = { list[1] }, force = 54, centreX = 200, centreZ = 400 }
 			militarytm.SQUADS[#militarytm.SQUADS + 1] = OTHER
 			assert.same({ 200, 400, "squad", OTHER }, { militarytm:RetreatPoint(SQUAD) })
-			world.ai.statictm.Held = function()
+			world.ai.placementtm.Held = function()
 				return {}, 0, 200, 250 -- the base: an anchor 716 from the squad
 			end
 			militarytm.anchorsFrame = -1
@@ -1004,7 +1004,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 	describe("the timeout", function()
 		it("is in every order of a squad: the road over the speed of the slowest unit, twice, and a margin", function()
-			world.ai.statictm.leastGround = 200
+			world.ai.placementtm.leastGround = 200
 			army(2)
 			unit("armham") -- 46.2 elmos a second; 238: the squad takes the base
 			local order = ordersOf(CMD.FIGHT)[3]
@@ -1029,7 +1029,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("does not end a defense that has arrived", function()
-			world.ai.statictm.leastGround = 600
+			world.ai.placementtm.leastGround = 600
 			local list = army(12)
 			atHold(list)
 			turn(5000)
@@ -1169,7 +1169,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("keep their garrison once there: no new pick, whatever comes", function()
-			world.ai.statictm.leastGround = 600
+			world.ai.placementtm.leastGround = 600
 			local list = army(12)
 			atHold(list)
 			world.blobs.G[1] = newBlob(1, 900, 100, 10)
@@ -1184,7 +1184,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local list = army(1)
 			assert.equal(900, squadOf(list[1]).GOAL.x)
 			world.units[500] = nil
-			world.ai.statictm:Taken() -- a tower event: the points are looked at again
+			world.ai.placementtm:Taken() -- a tower event: the points are looked at again
 			turn(31)
 			turn()
 			assert.equal(1, militarytm.ENDED.over)
@@ -1329,7 +1329,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("make the squads form at the anchor that lacks the most garrison, not at the rally point", function()
-			world.ai.statictm.leastGround = 1000 -- the base lacks it all
+			world.ai.placementtm.leastGround = 1000 -- the base lacks it all
 			local list = army(1)
 			local SQUAD = militarytm.FORMING.bot
 			assert.same({ true, BASE_X, BASE_Z }, { SQUAD.formAnchor, SQUAD.rallyX, SQUAD.rallyZ })
@@ -1378,7 +1378,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.near(200 * math.sqrt(0.8), militarytm:MinForce(), 1e-6) -- no enemy counted: courage 1
 			assert.near(200 * math.sqrt(0.8), militarytm:anchorNeed({ threat = 0 }, 40), 1e-6)
 			assert.equal(0, militarytm:extraRoom(1)) -- no army: no anchor beyond the base
-			world.ai.statictm.leastGround = 10
+			world.ai.placementtm.leastGround = 10
 			army(12) -- 648: 3 of 178.9, the base and 2 more
 			assert.equal(2, militarytm:extraRoom(1))
 		end)
@@ -1413,7 +1413,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the hunt", function()
 		it("sends the closest armed unit of a garrison after an intruder, and back to it after", function()
 			world.env.DebugGM.BLACKBOX = true
-			world.ai.statictm.leastGround = 100 -- one garrison of two
+			world.ai.placementtm.leastGround = 100 -- one garrison of two
 			local list = army(2)
 			atHold(list)
 			turn()
@@ -1440,7 +1440,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("hunts the attacker of a builder of ours, but not a plane", function()
-			world.ai.statictm.leastGround = 100 -- one garrison of two: one may hunt, one stays
+			world.ai.placementtm.leastGround = 100 -- one garrison of two: one may hunt, one stays
 			local list = army(2)
 			atHold(list)
 			turn()
@@ -1780,7 +1780,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			"as steps: MOVE to the whole squad, the next turn when STEP_SHARE of it is idle there, FIGHT from the last",
 			function()
 				noAnchors()
-				world.ai.statictm.leastGround = 1000
+				world.ai.placementtm.leastGround = 1000
 				local list = army(12)
 				attack(list, "steps")
 				local moves = ordersOf(CMD.MOVE)
@@ -1805,9 +1805,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("as steps: a unit that joins goes to the turn of the squad", function()
 			militarytm.MISSIONS.defense.mode = "steps"
 			world.paths[BASE_X .. " " .. BASE_Z] = { 200, 300 }
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2) -- 108: the base
-			world.ai.statictm.leastGround = 150 -- it needs more: 225 at most
+			world.ai.placementtm.leastGround = 150 -- it needs more: 225 at most
 			local late = unit("armpw", 150, 150)
 			local order = world.orders[#world.orders]
 			assert.same({ late.id, CMD.MOVE, 200 }, { order.unit, order.commands[1], order.params[1][1] })
@@ -1816,7 +1816,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("as an escort: the slowest unit leads along the turns, the others GUARD it", function()
 			world.DEFS[world.ids.armwar].speed = 46.2 -- as slow as armham: armwar has more health
-			world.ai.statictm.leastGround = 1000
+			world.ai.placementtm.leastGround = 1000
 			local list = army(10)
 			list[11] = unit("armham")
 			list[12] = unit("armwar")
@@ -1834,7 +1834,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("as an escort: FIGHT for all once the leader is idle at the last turn", function()
-			world.ai.statictm.leastGround = 1000
+			world.ai.placementtm.leastGround = 1000
 			local list = army(11)
 			list[12] = unit("armwar")
 			attack(list, "escort")
@@ -1849,7 +1849,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("as an escort: a dead leader is replaced, from the turn closest to the new one", function()
-			world.ai.statictm.leastGround = 1000
+			world.ai.placementtm.leastGround = 1000
 			local list = army(10)
 			list[11] = unit("armham")
 			list[12] = unit("armwar")
@@ -2218,13 +2218,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("without an active squad goes to the rally point once, and follows the first one that is active", function()
-			world.ai.statictm.leastGround = 1000
+			world.ai.placementtm.leastGround = 1000
 			unit("armpw", BASE_X, BASE_Z) -- at the anchor where it forms: no order
 			local radar = unit("armmark", 900, 600)
 			assert.equal(CMD.MOVE, world.orders[#world.orders].commands[1])
 			turn()
 			assert.equal(1, #world.orders)
-			world.ai.statictm.leastGround = 40
+			world.ai.placementtm.leastGround = 40
 			turn()
 			assert.equal(CMD.GUARD, world.orders[#world.orders].commands[1])
 			assert.is_table(radar.attached)
@@ -2234,9 +2234,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.ai.labstm.ArmyRate = function() -- the third one waits for its force (SGO 3, task 5)
 				return 1
 			end
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2) -- the base
-			world.ai.statictm.leastGround = 1000
+			world.ai.placementtm.leastGround = 1000
 			list[3] = unit("armpw")
 			local radar = unit("armmark")
 			assert.equal(list[1], radar.guarded)
@@ -2321,7 +2321,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end
 
 		it("stay in their squad when hit, and leave it at its anchor with a nano turret near it", function()
-			world.ai.statictm.leastGround = 200
+			world.ai.placementtm.leastGround = 200
 			local list = army(4) -- 216: the base
 			local SQUAD = squadOf(list[1])
 			nano(600 + 1600, 100) -- out of reach of the anchor
@@ -2345,7 +2345,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("do not leave a garrison that is engaged", function()
-			world.ai.statictm.leastGround = 200
+			world.ai.placementtm.leastGround = 200
 			local list = army(4)
 			atHold(list)
 			nano(600, 100)
@@ -2357,7 +2357,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it(
 			"stay in their squad without a nano turret within REPAIR_REACH, also when it retreats; leave it there",
 			function()
-				world.ai.statictm.leastGround = 100
+				world.ai.placementtm.leastGround = 100
 				local list = army(2)
 				moveTo(list, 384, 384)
 				nano(384 + 1600, 384) -- out of reach
@@ -2382,7 +2382,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it(
 			"go to the rally point without a nano turret (it was lost), and to one built since once idle there",
 			function()
-				world.ai.statictm.leastGround = 100
+				world.ai.placementtm.leastGround = 100
 				local list = army(2)
 				moveTo(list, 384, 384)
 				hit(list[1], 40)
@@ -2400,7 +2400,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		)
 
 		it("are back in the squad that forms once over REPAIRED_HEALTH", function()
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2)
 			nano(600, 100)
 			wounded(list[1])
@@ -2415,7 +2415,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("are back unrepaired when idle with no health won for REPAIR_STALL frames", function()
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2)
 			nano(600, 100)
 			wounded(list[1])
@@ -2445,7 +2445,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("count as lost on the trip they left when they die on the way, with a line wounded_dead", function()
 			world.env.DebugGM.BLACKBOX = true
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2) -- the base
 			local SQUAD = squadOf(list[1])
 			nano(600, 100)
@@ -2475,7 +2475,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 	describe("the stats", function()
 		it("are a summary of the squads by state, the scouts, the trips and what the team killed and lost", function()
-			world.ai.statictm.leastGround = 150
+			world.ai.placementtm.leastGround = 150
 			army(3)
 			unit("armflea")
 			world.frame = 1800
@@ -2490,7 +2490,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("are in the black box too: a line mission at the end of a trip, a line military every minute", function()
 			world.env.DebugGM.BLACKBOX = true
-			world.ai.statictm.leastGround = 150
+			world.ai.placementtm.leastGround = 150
 			army(3)
 			militarytm:Update()
 			local SQUAD = militarytm.SQUADS[1]
@@ -2515,7 +2515,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it(
 			"the outcome of a trip (SGO 3, task 4): from how it ended; refused after an order refused; counted",
 			function()
-				world.ai.statictm.leastGround = 150
+				world.ai.placementtm.leastGround = 150
 				army(3)
 				militarytm:Update()
 				local SQUAD, squadstm = militarytm.SQUADS[1], militarytm.squadstm ---@type table, table
@@ -2559,10 +2559,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		-- a garrison of 2 at the base, then a squad of one armpw that forms and lacks force: the labs make the army of
 		-- the network at rate metal a second
 		local function late(rate)
-			world.ai.statictm.leastGround = 100
+			world.ai.placementtm.leastGround = 100
 			local list = army(2)
 			turn()
-			world.ai.statictm.leastGround = 1000
+			world.ai.placementtm.leastGround = 1000
 			world.ai.labstm.ArmyRate = function(_, mtype)
 				return mtype == "bot" and rate or 0
 			end
@@ -2601,7 +2601,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("does not wait when no mission lacked force", function()
 			local _, SQUAD = late(10)
-			world.ai.statictm.leastGround = 10
+			world.ai.placementtm.leastGround = 10
 			turn()
 			assert.same({ 0, -1 }, { militarytm.lacking, SQUAD.waitUntil })
 		end)
@@ -2630,7 +2630,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		before_each(function()
 			noAnchors()
-			world.ai.statictm.leastGround = 1000 -- no mission: the squad stays where it is
+			world.ai.placementtm.leastGround = 1000 -- no mission: the squad stays where it is
 			local list = army(4, "armrock")
 			SQUAD = squadOf(list[1])
 			militarytm.squadstm:centre(SQUAD)
@@ -2946,7 +2946,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the core, method by method", function()
 		before_each(function()
 			noAnchors()
-			world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+			world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		end)
 
 		it("assign: the squad goes only with the force of the need, whole up to SPLIT times it", function()
@@ -2965,7 +2965,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local list = army(3)
 			list[4] = unit("armwar") -- 270: 432 in all
 			local SQUAD = squadOf(list[1])
-			world.ai.statictm.leastGround = 40
+			world.ai.placementtm.leastGround = 40
 			assert.is_true(militarytm:assign(SQUAD, M.mission(100, 2000, 2000), false)) -- keeps 150 at least
 			assert.same({ 1, 270 }, { membersOf(SQUAD), SQUAD.force })
 			local REST = militarytm.FORMING.bot
@@ -2975,7 +2975,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("assign: urgent skips the need and the split", function()
 			local list = army(2)
 			local SQUAD = squadOf(list[1])
-			world.ai.statictm.leastGround = 40
+			world.ai.placementtm.leastGround = 40
 			assert.is_true(militarytm:assign(SQUAD, M.mission(5000, 2000, 2000), true))
 			assert.same({ "active", 2 }, { SQUAD.state, membersOf(SQUAD) })
 			assert.is_nil(militarytm.FORMING.bot)
