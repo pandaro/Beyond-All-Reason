@@ -796,6 +796,50 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(second.opening) -- the utility
 		end)
 
+		it("gives the slot of a builder that died to the next one out, the lowest free, with its jobs", function()
+			start(1)
+			throughStart()
+			out(21)
+			local second = out(22)
+			assert.are.equal("builder2", tactictm:OpeningSlot(second))
+			assert.are.same({ -ids.armnanotc }, { (jobOf(22)) })
+			second:OwnerDead()
+			SgoTeam.dead(world, 22) -- before the nano is started
+			local next = out(23)
+			assert.are.equal("builder2", tactictm:OpeningSlot(next))
+			assert.are.same({ -ids.armnanotc }, { (jobOf(23)) })
+			assert.are.equal("nano", next.need)
+			assert.are.equal("builder3", tactictm:OpeningSlot(out(24)))
+			assert.is_nil(tactictm:OpeningSlot(out(25))) -- the three are taken
+		end)
+
+		it("is over when the nano dies while it is built: the utility asks for it", function()
+			start(1)
+			throughStart()
+			out(21)
+			out(22)
+			local cmdID, x, z = jobOf(22)
+			create(700, world.DEFS[-cmdID].name, x, z, 22) -- started, nobody helps it: it decays
+			assert.is_false(tactictm:OpeningOver())
+			SgoTeam.dead(world, 700)
+			assert.is_true(tactictm:OpeningOver())
+		end)
+
+		it("goes on when the builder of the nano dies but the nano is finished: its event as always", function()
+			start(1)
+			throughStart()
+			out(21)
+			local second = out(22)
+			local cmdID, x, z = jobOf(22)
+			create(700, world.DEFS[-cmdID].name, x, z, 22)
+			second:OwnerDead()
+			SgoTeam.dead(world, 22) -- the commander helped: the nano is finished
+			assert.is_false(tactictm:OpeningOver())
+			SgoTeam.finished(world, 700)
+			assert.is_true(tactictm.OPENING.EVENTS.nano)
+			assert.is_true(tactictm:OpeningOver()) -- the tower of the base came after the lab
+		end)
+
 		it("road 2: the third builder goes to the front, never the commander; the other two make the nano", function()
 			start(2)
 			throughStart()

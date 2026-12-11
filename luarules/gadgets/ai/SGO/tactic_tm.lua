@@ -460,6 +460,8 @@ local STATS_FRAMES = 1800 --frames between two summaries of STATS
 local STATS = false ---@type boolean
 --the executors of the opening, for its lines
 local EXECUTORS = { "commander", "builder1", "builder2", "builder3", "lab" } ---@type string[]
+--the slots of the builders of the labs in the opening: a builder out takes the lowest that no builder alive holds
+local SLOTS = { "builder1", "builder2", "builder3" } ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -826,7 +828,7 @@ function TacticTM:initOpening()
 		road = road,
 		STEPS = {}, --the start, then the road
 		EVENTS = { start = true }, --the ones that happened
-		SLOT_OF = {}, --unit ID of a builder of the lab -> builder1, builder2, builder3
+		SLOT_OF = {}, --unit ID of a builder of the lab alive -> builder1, builder2, builder3 (SLOTS)
 		builders = 0, --builders of the labs out so far
 		DONE = {}, --job -> the buildings of the opening started for it
 		batch = 0, --the batches of LAB_QUEUE asked
@@ -994,19 +996,44 @@ function TacticTM:onFrontier(POINT) --its position on the frontier (ControlAM:Po
 	return false
 end
 
---a builder of the labs is out: the first three are the builders of the opening, each its event. True if it is one:
---then BuildersTM gives it its job before the others look again (OpeningChanged)
+--a builder of the labs is out: it takes the lowest slot free (SLOTS), each its event; a slot is free again when its
+--builder dies, and the next one out takes its jobs. True if it took one: then BuildersTM gives it its job before the
+--others look again (OpeningChanged)
 function TacticTM:BuilderOut(builder)
 	local OPENING = self.OPENING
-	if OPENING.over or builder.isCommander or OPENING.SLOT_OF[builder.id] or OPENING.builders >= 3 then
+	if OPENING.over or builder.isCommander or OPENING.SLOT_OF[builder.id] then
+		return false
+	end
+	local slot = self:freeSlot()
+	if not slot then
 		return false
 	end
 	OPENING.builders = OPENING.builders + 1
-	local slot = "builder" .. OPENING.builders
 	OPENING.SLOT_OF[builder.id] = slot
 	OPENING.EVENTS[slot] = true
 	self:openingLine(slot)
 	return true
+end
+
+function TacticTM:freeSlot() --the lowest of SLOTS that no builder alive holds; nil if none
+	for _, slot in ipairs(SLOTS) do
+		local held = false
+		for _, other in pairs(self.OPENING.SLOT_OF) do
+			held = held or other == slot
+		end
+		if not held then
+			return slot
+		end
+	end
+	return nil
+end
+
+--a nano turret of ours died before it was finished: nobody helped it, it decayed or it was killed. Without the event
+--nano the opening is over; the utility asks for the nano
+function TacticTM:NanoLost()
+	if not self.OPENING.EVENTS.nano then
+		self:EndOpening("nano lost")
+	end
 end
 
 --a building of the opening, unitID, was started for the job. The tower and the radar of the base are out of the share
@@ -1449,6 +1476,7 @@ end
 
 function TacticTM:UnitDead(unit)
 	local unitID = unit:ID()
+	self.OPENING.SLOT_OF[unitID] = nil
 	self.RADARS[unitID] = nil
 	self.OUT_OF_SHARE[unitID] = nil
 	self:zoneDead(unitID)

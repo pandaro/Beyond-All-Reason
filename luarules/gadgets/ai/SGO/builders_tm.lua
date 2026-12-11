@@ -63,7 +63,7 @@ function BuildersTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
-	self.CONSTRUCTIONS = {} ---@type table<integer, boolean?> unit ID of a building of ours under way
+	self.CONSTRUCTIONS = {} ---@type table<integer, integer?> unit ID of a building of ours under way -> its unit def ID
 	self.LABS = {} ---@type table<integer, boolean?> unit ID of a lab of ours, built
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
 	self.side = "-" ---@type string
@@ -1445,7 +1445,7 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	local unitID = unit:ID()
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile and spGetUnitIsBeingBuilt(unitID) then
-		self.CONSTRUCTIONS[unitID] = true
+		self.CONSTRUCTIONS[unitID] = unitDefId
 	end
 	local builder = builderId and self.BUILDERS[builderId]
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
@@ -1488,6 +1488,9 @@ end
 
 function BuildersTM:UnitDead(unit)
 	local unitID = unit:ID()
+	if self.CONSTRUCTIONS[unitID] == self.DEFS.nano then --dead before it was finished
+		self.ai.tactictm:NanoLost()
+	end
 	self.CONSTRUCTIONS[unitID] = nil
 	self.LABS[unitID] = nil
 	self:freeBound(unitID)
