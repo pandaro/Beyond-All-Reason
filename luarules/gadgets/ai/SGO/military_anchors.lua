@@ -338,9 +338,9 @@ end
 
 --the force of the garrisons of every network at the anchor x, z
 function MilitaryTM:garrisonAll(x, z)
-	local DEFENSE, near, force = MilitaryTM.MISSIONS.defense, MilitaryTM.REACHED * MilitaryTM.REACHED, 0
+	local near, force = MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.MISSION == DEFENSE and SQUAD.GOAL.hold then
+		if MilitaryTM.Defends(SQUAD) and SQUAD.GOAL.hold then
 			if self:distanceSquared(SQUAD.GOAL.x, SQUAD.GOAL.z, x, z) <= near then
 				force = force + SQUAD.force
 			end

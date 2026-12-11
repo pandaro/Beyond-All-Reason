@@ -124,15 +124,12 @@ describe("SGO military_interpose", function()
 			look()
 			local x, z = militarytm:interposePoint(SQUAD, world.blobs.G[1], militarytm.stuffCount)
 			assert.same({ 7, x, z, 1 }, { SQUAD.interpose, SQUAD.interX, SQUAD.interZ, militarytm.counts.interposed })
-			assert.same(
-				{ 7, 50, "base", false },
-				{
-					SQUAD.LOG.INTERPOSE.blob,
-					SQUAD.LOG.INTERPOSE.metal,
-					SQUAD.LOG.INTERPOSE.what,
-					SQUAD.LOG.INTERPOSE.engaged,
-				}
-			)
+			assert.same({ 7, 50, "base", false }, {
+				SQUAD.LOG.INTERPOSE.blob,
+				SQUAD.LOG.INTERPOSE.metal,
+				SQUAD.LOG.INTERPOSE.what,
+				SQUAD.LOG.INTERPOSE.engaged,
+			})
 			assert.equal(2, #world.orders - mark)
 			assert.equal(SQUAD, militarytm.INTERPOSED[7])
 		end)

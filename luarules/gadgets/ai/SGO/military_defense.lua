@@ -12,10 +12,12 @@
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_SHARE = 0.1 --@tune 0.05 0.2 share of the metal of our army: the least threshold of the defense
 local ANCHOR_RADIUS = 700 --@tune 350 1400 elmos from its anchor within which a garrison fights an enemy that comes into sight
+--the threat on the base (TacticTM baseThreat) over which the closest active squad that reaches it goes to defend it,
+--whatever it does, while no squad defends a point
+local URGENT_THREAT = 400 --@tune 200 800
 
 MilitaryTM.ANCHOR_RADIUS = ANCHOR_RADIUS
 
-local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
 
@@ -27,6 +29,7 @@ local MISSION = {
 	follows = false,
 	ENGAGE = { wallAtGoal = true, wallRadius = ANCHOR_RADIUS }, --at its anchor, its back is to the wall
 	joins = true,
+	defends = true, --MilitaryTM.Defends
 	OPTION = {
 		name = "military:defense",
 		family = "military",
@@ -55,6 +58,46 @@ local MISSION = {
 	},
 }
 MilitaryTM.MISSIONS.defense = MISSION
+
+function MISSION.RoundStart(tm)
+	tm:urgent()
+end
+
+--the threat on the base is over URGENT_THREAT and no squad defends a point: the closest active squad to the middle of
+--the base that reaches it and has a point to defend leaves what it does and defends it
+function MilitaryTM:urgent()
+	local tactictm = self.ai.tactictm ---@type table
+	if tactictm:Input("baseThreat") <= URGENT_THREAT then
+		return
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not baseX then
+		return
+	end
+	local best, closest = nil, math.huge ---@type table?, number
+	for _, SQUAD in ipairs(self.SQUADS) do
+		if SQUAD.MISSION == MISSION and not SQUAD.GOAL.hold then
+			return
+		end
+		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self:mayOrder(SQUAD) then
+			local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
+			if
+				distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
+			then
+				local x, z = SQUAD.MEMBERS[1]:Position()
+				if x and self:chooseDefence(SQUAD, x, z, self.NEXT) then
+					best, closest = SQUAD, distance
+				end
+			end
+		end
+	end
+	if best then
+		self:endMission(best, "urgent", spGetGameFrame())
+		if not self:assign(best, MISSION, true) then
+			self:goBack(best)
+		end
+	end
+end
 
 function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
@@ -194,9 +237,9 @@ end
 
 --the force of the garrisons of the network mtype at the anchor x, z, but the squad EXCEPT (nil: none)
 function MilitaryTM:garrisonOf(mtype, x, z, EXCEPT)
-	local DEFENSE, near, force = MilitaryTM.MISSIONS.defense, MilitaryTM.REACHED * MilitaryTM.REACHED, 0
+	local near, force = MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= EXCEPT and OTHER.mtype == mtype and OTHER.MISSION == DEFENSE and OTHER.GOAL.hold then
+		if OTHER ~= EXCEPT and OTHER.mtype == mtype and OTHER.MISSION == MISSION and OTHER.GOAL.hold then
 			if self:distanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
 				force = force + OTHER.force
 			end
@@ -253,36 +296,20 @@ end
 
 -- the garrisons fight what comes near their anchor
 
---an enemy that comes into the sight of the ally team (not an object): a contact of the squads near it
---(military_engage.lua); not a plane, the garrisons that have arrived and do not chase, whose anchor is within
---ANCHOR_RADIUS of it (the base: or it is in the zone of the base), FIGHT there
-function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
-	local enemyam = self.ai.enemyam ---@type table?
-	if allyTeam ~= self.ai.allyId or not (enemyam and enemyam.ENEMY_TEAMS[unitTeam]) then
-		return
+--an enemy that comes into sight (MilitaryTM:UnitEnteredLos), not a plane: the garrisons that have arrived and do not
+--chase, whose anchor is within ANCHOR_RADIUS of it (the base: or it is in the zone of the base), FIGHT there
+function MISSION.Seen(tm, UNIT, x, z)
+	if UNIT.mtype ~= "air" then
+		tm:garrisonsSee(x, z)
 	end
-	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table?
-	if not UNIT or UNIT.category == "object" then
-		return
-	end
-	local x, _, z = spGetUnitPosition(unitID)
-	if not x then
-		return
-	end
-	self:seenNear(x, z, spGetGameFrame())
-	self:ScoutSeen(UNIT, x, z, spGetGameFrame())
-	if UNIT.mtype == "air" then
-		local kind = MilitaryTM.AirKind(UNIT)
-		if kind == "bomber" or kind == "gunship" then --the patrols of fighters intercept it (military_air.lua)
-			self:AirSeen(spGetGameFrame())
-		end
-		return
-	end
-	local DEFENSE, radius = MilitaryTM.MISSIONS.defense, ANCHOR_RADIUS * ANCHOR_RADIUS
+end
+
+function MilitaryTM:garrisonsSee(x, z)
+	local radius = ANCHOR_RADIUS * ANCHOR_RADIUS
 	local zone = nil ---@type integer?
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local GOAL = SQUAD.GOAL
-		if SQUAD.MISSION == DEFENSE and GOAL.hold and SQUAD.arrived and not SQUAD.chase and not SQUAD.interpose then
+		if SQUAD.MISSION == MISSION and GOAL.hold and SQUAD.arrived and not SQUAD.chase and not SQUAD.interpose then
 			local near = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= radius
 			if not near and GOAL.anchor == "base" and self.baseZone > 0 then
 				zone = zone or self.ai.zonesgm:ZoneAt(x, z)
@@ -355,9 +382,9 @@ end
 
 --the force of the squads of the network of the squad that defend the point x, z, but the squad
 function MilitaryTM:defendersAt(SQUAD, x, z)
-	local DEFENSE, near, force = MilitaryTM.MISSIONS.defense, MilitaryTM.REACHED * MilitaryTM.REACHED, 0
+	local near, force = MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == DEFENSE and not OTHER.GOAL.hold then
+		if OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == MISSION and not OTHER.GOAL.hold then
 			if self:distanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
 				force = force + OTHER.force
 			end

@@ -73,7 +73,7 @@ end
 --a garrison that may stand between: at its anchor, not engaged, chasing or standing for another blob, with no order in
 --this turn
 function MilitaryTM:mayInterpose(SQUAD)
-	return SQUAD.MISSION == MilitaryTM.MISSIONS.defense
+	return MilitaryTM.Defends(SQUAD)
 		and SQUAD.GOAL.hold
 		and SQUAD.arrived
 		and not SQUAD.engaged

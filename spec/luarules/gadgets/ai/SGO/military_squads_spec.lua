@@ -175,10 +175,10 @@ describe("SGO military_squads", function()
 				assert.is_true(militarytm:mayFollow(radar, SQUAD))
 				assert.is_true(militarytm:mayFollow(aa, SQUAD)) -- not an attack
 				for _, name in ipairs({ "raid", "airpatrol", "bomb" }) do
-					MISSION.name = name
+					MISSION.unfollowed = militarytm.MISSIONS[name].unfollowed
 					assert.is_false(militarytm:mayFollow(radar, SQUAD))
 				end
-				MISSION.name = "attack"
+				MISSION.unfollowed, MISSION.aaWhenHit = nil, militarytm.MISSIONS.attack.aaWhenHit
 				assert.is_false(militarytm:mayFollow(aa, SQUAD))
 			end
 		)

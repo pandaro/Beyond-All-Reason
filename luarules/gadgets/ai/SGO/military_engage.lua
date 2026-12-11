@@ -51,11 +51,6 @@ local MOBILE_KINDS = { G = true, A = true, S = true } ---@type table<string, boo
 local GUESS_LAYER = { STATIC = "G", G = "G", A = "A", S = "S" } ---@type table<string, string>
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitPosition = Spring.GetUnitPosition
-local spGetUnitDefID = Spring.GetUnitDefID
-local spGetUnitTeam = Spring.GetUnitTeam
-local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local mathSqrt = math.sqrt
 local mathMax = math.max
 
@@ -511,12 +506,12 @@ end
 --the closest squad of the defense of its network in its fight (within ENGAGE_RADIUS), active, at the wall and reached,
 --if together they estimate EXIT or more in the fight of the squad; nil else
 function MilitaryTM:gatherSquad(SQUAD)
-	local DEFENSE, x, z, mtype = MilitaryTM.MISSIONS.defense, SQUAD.centreX, SQUAD.centreZ, SQUAD.mtype
+	local x, z, mtype = SQUAD.centreX, SQUAD.centreZ, SQUAD.mtype
 	local BEST, closest = nil, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS ---@type table?, number
 	for _, OTHER in ipairs(self.SQUADS) do
 		if
 			OTHER ~= SQUAD
-			and OTHER.MISSION == DEFENSE
+			and MilitaryTM.Defends(OTHER)
 			and OTHER.mtype == mtype
 			and OTHER.state == "active"
 			and #OTHER.MEMBERS > 0
@@ -738,13 +733,13 @@ function MilitaryTM:RetreatPoint(SQUAD)
 	end
 	local near = RETREAT_JOIN * RETREAT_JOIN
 	for _, OTHER in ipairs(self.SQUADS) do
-		local raid = OTHER.MISSION and OTHER.MISSION.name == "raid" --it goes on, the units that join it do not fit
+		local goesOn = OTHER.MISSION and OTHER.MISSION.goesOn --a raid: the units that join it do not fit
 		if
 			OTHER ~= SQUAD
 			and OTHER.mtype == mtype
 			and OTHER.state ~= "retreating"
 			and #OTHER.MEMBERS > 0
-			and not raid
+			and not goesOn
 		then
 			if self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ) < near then
 				self:retreatCandidate(SQUAD, OTHER.centreX, OTHER.centreZ, "squad", OTHER)
@@ -944,26 +939,9 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	DebugGM.BB(frame, self.teamId, "engage", text)
 end
 
---a unit dies, of any team (for the black box only): its metal is lost (of our alliance) or killed (of the enemy) in
---every engagement of ours within ENGAGE_RADIUS of it
-function MilitaryTM:UnitDead(unit)
-	if not DebugGM.BLACKBOX then
-		return
-	end
-	local unitID = unit:ID()
-	local defID, team = spGetUnitDefID(unitID), spGetUnitTeam(unitID)
-	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
-	if not UNIT or not team or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
-		return
-	end
-	local x, _, z = spGetUnitPosition(unitID)
-	if not x then
-		return
-	end
-	local ours, enemy = spGetUnitAllyTeam(unitID) == self.ai.allyId, self.ai.enemyam.ENEMY_TEAMS[team] ~= nil
-	if enemy then
-		self:raidKill(UNIT, x, z)
-	end
+--a unit died at x, z (for the black box only, MilitaryTM:UnitDead): its metal is lost (of our alliance) or killed (of
+--the enemy) in every engagement of ours within ENGAGE_RADIUS of it
+function MilitaryTM:engageDeath(UNIT, x, z, ours, enemy)
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then

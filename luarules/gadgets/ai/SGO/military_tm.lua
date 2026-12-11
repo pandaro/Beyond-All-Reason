@@ -24,9 +24,6 @@ MilitaryTM = class(Module)
 --TEMPORARY: the numbers of the squads. Force and threat are in metal, as ThreatAM counts
 local REACHED = 350 --@tune 175 700 elmos from its goal (or from the rally point, in a retreat) where a squad has arrived
 local STEP_SHARE = 0.8 --@tune 0.4 1 share of the units of a squad idle within REACHED of its goal, or step, that reaches it
---the threat on the base (TacticTM baseThreat) over which the closest active squad that reaches it goes to defend it,
---whatever it does, while no squad defends a point
-local URGENT_THREAT = 400 --@tune 200 800
 --the timeout of every MOVE and FIGHT: the frame of the order, and the road over the speed of the slowest unit by
 --TIMEOUT_FACTOR, and TIMEOUT_MARGIN frames
 local TIMEOUT_FACTOR = 2 --@tune 1 4
@@ -76,6 +73,33 @@ local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "urgent", "
 local RETREAT_KINDS = { "turret", "anchor", "squad", "road", "rally", "cover" } --cover: it gathers (military_engage.lua)
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
+--the core does not name the missions: it asks their fields and calls their hooks. Fields: defends (it holds a point or
+--an anchor: the core pulls its garrisons, gathers with them, hunts from them), pullsGarrisons (taken, it takes the
+--garrisons near its road: military_squads.lua), aaWhenHit (an antiair goes with it only once planes hit it), unfollowed
+--(no support goes with it), goesOn (a retreat does not join it), alone (its units make no squad: AddUnit, RemoveUnit).
+--Hooks of the team, in the order of the names of the missions: Init(tm), RoundStart(tm, frame) and RoundEnd(tm, frame)
+--(the turn, before and after the squads), Seen(tm, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x,
+--z) (an enemy died, black box only). The hooks of a squad (Accepts, Fits, Need, Choose, Over, Units, Go, Join, Turn,
+--Started, Ended, NewState, NewLog) are in the files of the missions
+MilitaryTM.NO_MISSION = {} ---@type table the fields of no mission: all nil
+
+--its mission defends (a point or an anchor)
+function MilitaryTM.Defends(SQUAD)
+	return (SQUAD.MISSION or MilitaryTM.NO_MISSION).defends == true
+end
+
+--the missions in the order of their names: the core calls their hooks in this order
+function MilitaryTM.MissionList()
+	local NAMES, LIST = {}, {} ---@type string[], table[]
+	for name in pairs(MilitaryTM.MISSIONS) do
+		NAMES[#NAMES + 1] = name
+	end
+	table.sort(NAMES)
+	for n, name in ipairs(NAMES) do
+		LIST[n] = MilitaryTM.MISSIONS[name]
+	end
+	return LIST
+end
 --the categories of ArmyGM of the planes and their kind of the air (military_air.lua)
 ---@type table<string, string>
 local AIR_KINDS = { fighter = "fighter", bomber = "bomber", gunship = "gunship" }
@@ -102,9 +126,14 @@ end
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitTeam = Spring.GetUnitTeam
+local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
 local mathSqrt = math.sqrt
 local mathFloor = math.floor
+local mathMin = math.min
 
 function MilitaryTM:Name()
 	return "MilitaryTM"
@@ -131,6 +160,7 @@ function MilitaryTM:Init()
 	self.SCOUTS = {} ---@type table[] the MilitaryB of the scouts
 	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of the orders of a squad
+	self.ATTACK_PARAMS = { 0 } ---@type number[] of an order ATTACK of a unit
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	self.ROUTE = {} ---@type number[] the points of a road, x and z in a row (military_route.lua)
 	self.AVOID_COSTS = nil ---@type table? the costs of a road that avoids, a dense layer of GridGM (military_route.lua)
@@ -178,9 +208,12 @@ function MilitaryTM:Init()
 	self:initAnchors()
 	self:initInterpose()
 	self:initHunts()
-	self:initRaids()
-	self:initBombs()
-	self:initScouts()
+	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
+	for _, MISSION in ipairs(self.MISSION_LIST) do
+		if MISSION.Init then
+			MISSION.Init(self)
+		end
+	end
 	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
 	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
 	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -math.huge ---@type number, number, number military_air.lua
@@ -427,9 +460,11 @@ end
 -- the units: MilitaryB tells when one is there, when it is idle and when it dies
 
 function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
-	if MilitaryTM.MISSIONS.scout.Accepts(behaviour) then
-		self:addScout(behaviour)
-		return
+	for _, MISSION in ipairs(self.MISSION_LIST) do
+		if MISSION.alone and MISSION.Accepts(behaviour) then --it goes alone (the scouts)
+			MISSION.AddUnit(self, behaviour)
+			return
+		end
 	end
 	local UNIT = behaviour.UNIT
 	local mtype = UNIT.mtype
@@ -480,9 +515,11 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
 	end
-	if MilitaryTM.MISSIONS.scout.Accepts(behaviour) then
-		self:removeScout(behaviour)
-		return
+	for _, MISSION in ipairs(self.MISSION_LIST) do
+		if MISSION.alone and MISSION.Accepts(behaviour) then
+			MISSION.RemoveUnit(self, behaviour)
+			return
+		end
 	end
 	if behaviour.wounded then
 		self:woundedDead(behaviour)
@@ -646,6 +683,25 @@ end
 
 --the squad takes the intent of TacticTM (its mode: a mission) if the mission finds a goal for it and its force is
 --enough: true if so
+--of the units of the squad that fit a mission (Fits: of a raid, the raiders of its kind): their metal, the metal of the cheapest, how many, their speed (of the
+--slowest, elmos a second) and their damage a second on the ground
+function MilitaryTM:fitForce(SQUAD, Fits)
+	local force, cheapest, count, speed, dps = 0, math.huge, 0, math.huge, 0 ---@type number, number, integer, number, number
+	for _, behaviour in ipairs(SQUAD.MEMBERS) do
+		if Fits(behaviour, SQUAD) then
+			local UNIT = behaviour.UNIT
+			force, cheapest, count = force + UNIT.metalCost, mathMin(cheapest, UNIT.metalCost), count + 1
+			speed, dps = mathMin(speed, UNIT.speed or 0), dps + (UNIT.DPS and UNIT.DPS.G or 0)
+		end
+	end
+	return force, cheapest, count, speed < math.huge and speed or 0, dps
+end
+
+function MilitaryTM:fitCount(SQUAD, Fits)
+	local _, _, count = self:fitForce(SQUAD, Fits)
+	return count
+end
+
 function MilitaryTM:Accept(INTENT, SQUAD)
 	local MISSION = MilitaryTM.MISSIONS[INTENT.mode]
 	if not MISSION or not MISSION.Accepts(SQUAD.MEMBERS[1]) then
@@ -736,7 +792,7 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	SQUAD.joining = LEAD
 	self:placeRest(UNFIT, wasForming)
 	self:placeRest(REST, wasForming)
-	if MISSION == MilitaryTM.MISSIONS.attack then
+	if MISSION.pullsGarrisons then
 		self:pullGarrisons(SQUAD)
 	end
 	return true
@@ -763,13 +819,74 @@ function MilitaryTM:distanceSquared(x1, z1, x2, z2)
 	return dx * dx + dz * dz
 end
 
+-- the events
+
+--an enemy that comes into the sight of the ally team (not an object): a contact of the squads near it
+--(military_engage.lua), and of every mission (MISSION.Seen)
+function MilitaryTM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
+	local enemyam = self.ai.enemyam ---@type table?
+	if allyTeam ~= self.ai.allyId or not (enemyam and enemyam.ENEMY_TEAMS[unitTeam]) then
+		return
+	end
+	local UNIT = self.ai.armygm.DEFS[unitDefID] ---@type table?
+	if not UNIT or UNIT.category == "object" then
+		return
+	end
+	local x, _, z = spGetUnitPosition(unitID)
+	if not x then
+		return
+	end
+	local frame = spGetGameFrame()
+	self:seenNear(x, z, frame)
+	local MISSIONS = self.MISSION_LIST
+	for n = 1, #MISSIONS do
+		local Seen = MISSIONS[n].Seen
+		if Seen then
+			Seen(self, UNIT, x, z, frame)
+		end
+	end
+end
+
+--a unit dies, of any team (for the black box only): an enemy is killed for the missions (MISSION.Killed), and for the
+--engagements near it (military_engage.lua)
+function MilitaryTM:UnitDead(unit)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local unitID = unit:ID()
+	local defID, team = spGetUnitDefID(unitID), spGetUnitTeam(unitID)
+	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
+	if not UNIT or not team or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
+		return
+	end
+	local x, _, z = spGetUnitPosition(unitID)
+	if not x then
+		return
+	end
+	local ours, enemy = spGetUnitAllyTeam(unitID) == self.ai.allyId, self.ai.enemyam.ENEMY_TEAMS[team] ~= nil
+	if enemy then
+		for _, MISSION in ipairs(self.MISSION_LIST) do
+			if MISSION.Killed then
+				MISSION.Killed(self, UNIT, x, z)
+			end
+		end
+	end
+	self:engageDeath(UNIT, x, z, ours, enemy)
+end
+
 -- the turn
 
 function MilitaryTM:Update()
 	local frame = spGetGameFrame()
 	self.turn = self.turn + 1
 	self:Anchors()
-	self:urgent()
+	local MISSIONS = self.MISSION_LIST
+	for n = 1, #MISSIONS do
+		local RoundStart = MISSIONS[n].RoundStart
+		if RoundStart then
+			RoundStart(self, frame)
+		end
+	end
 	self:Hunts(frame)
 	self:Interpose(frame)
 	local SQUADS = self.SQUADS
@@ -781,7 +898,12 @@ function MilitaryTM:Update()
 	end
 	self:turnWounded(frame)
 	self:turnSupports()
-	self:turnScouts(frame)
+	for n = 1, #MISSIONS do
+		local RoundEnd = MISSIONS[n].RoundEnd
+		if RoundEnd then
+			RoundEnd(self, frame)
+		end
+	end
 	if self.drawDebug and frame >= self.nextDraw then
 		self.nextDraw = frame + DRAW_FRAMES
 		self:DrawDebug()
@@ -910,43 +1032,6 @@ function MilitaryTM:toForming(SQUAD)
 	end
 end
 
---the threat on the base is over URGENT_THREAT and no squad defends a point: the closest active squad to the middle of
---the base that reaches it and has a point to defend leaves what it does and defends it
-function MilitaryTM:urgent()
-	local tactictm = self.ai.tactictm ---@type table
-	if tactictm:Input("baseThreat") <= URGENT_THREAT then
-		return
-	end
-	local DEFENSE = MilitaryTM.MISSIONS.defense
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not baseX then
-		return
-	end
-	local best, closest = nil, math.huge ---@type table?, number
-	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.MISSION == DEFENSE and not SQUAD.GOAL.hold then
-			return
-		end
-		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self:mayOrder(SQUAD) then
-			local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
-			if
-				distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
-			then
-				local x, z = SQUAD.MEMBERS[1]:Position()
-				if x and self:chooseDefence(SQUAD, x, z, self.NEXT) then
-					best, closest = SQUAD, distance
-				end
-			end
-		end
-	end
-	if best then
-		self:endMission(best, "urgent", spGetGameFrame())
-		if not self:assign(best, DEFENSE, true) then
-			self:goBack(best)
-		end
-	end
-end
-
 function MilitaryTM:rebuild(SQUAD) --IDS from MEMBERS, used again
 	local MEMBERS, IDS = SQUAD.MEMBERS, SQUAD.IDS
 	for n = 1, #MEMBERS do
@@ -979,7 +1064,7 @@ end
 function MilitaryTM:slowestSpeed(SQUAD) --the speed of the slowest unit of the squad, in elmos a second
 	local MEMBERS, least = SQUAD.MEMBERS, math.huge
 	for n = 1, #MEMBERS do
-		least = math.min(least, MEMBERS[n].UNIT.speed or 0)
+		least = mathMin(least, MEMBERS[n].UNIT.speed or 0)
 	end
 	return least < math.huge and least or 0
 end
@@ -1079,7 +1164,7 @@ function MilitaryTM:DrawDebug()
 			self.map:DrawCircle(FROM, 150, COLOURS.white, label, false, CHANNEL)
 			TO.x, TO.z = MISSION and GOAL.x or SQUAD.rallyX, MISSION and GOAL.z or SQUAD.rallyZ
 			self.map:DrawLine(FROM, TO, GOAL_COLOURS[doing] or COLOURS.white, doing, true, CHANNEL)
-			if MISSION and MISSION.name == "attack" then
+			if MISSION and MISSION.follows then --its target is a blob
 				local target = "target " .. GOAL.blobKind .. " " .. GOAL.blobId
 				self.map:DrawCircle(TO, 200, COLOURS.red, target, false, CHANNEL)
 			end

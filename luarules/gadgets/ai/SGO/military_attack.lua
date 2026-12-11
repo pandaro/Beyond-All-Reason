@@ -25,6 +25,8 @@ local MISSION = {
 	ENGAGE = { wallAtGoal = false }, --military_engage.lua
 	avoids = true, --the bad contacts on the way (military_route.lua)
 	joins = false,
+	pullsGarrisons = true, --taken, it takes the garrisons near its road (military_squads.lua)
+	aaWhenHit = true, --an antiair goes with it only once planes hit the attacks (military_squads.lua)
 	OPTION = {
 		name = "military:attack",
 		family = "military",

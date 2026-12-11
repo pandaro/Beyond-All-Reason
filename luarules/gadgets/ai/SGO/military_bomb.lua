@@ -48,6 +48,8 @@ local MISSION = {
 	avoids = false,
 	joins = false,
 	leaves = true,
+	unfollowed = true, --planes: no support goes with them
+	escorted = true, --the fighters escort its squads (military_air.lua)
 	OPTION = {
 		name = "military:bomb",
 		family = "military",
@@ -93,6 +95,10 @@ local function bombKind(SQUAD)
 	end
 	STATE.kind, STATE.kindFrame, STATE.kindCount = best, frame, #MEMBERS
 	return best
+end
+
+function MISSION.Init(tm)
+	tm:initBombs()
 end
 
 function MISSION.Accepts(behaviour)

@@ -97,9 +97,30 @@ local MISSION = {
 	endsOnArrival = true,
 	ENGAGE = false, --a scout does not engage
 	joins = false,
+	alone = true, --each goes alone, as a squad of one: AddUnit, RemoveUnit
 	OPTION = nil,
 }
 MilitaryTM.MISSIONS.scout = MISSION
+
+function MISSION.Init(tm)
+	tm:initScouts()
+end
+
+function MISSION.AddUnit(tm, scout)
+	tm:addScout(scout)
+end
+
+function MISSION.RemoveUnit(tm, scout)
+	tm:removeScout(scout)
+end
+
+function MISSION.RoundEnd(tm, frame)
+	tm:turnScouts(frame)
+end
+
+function MISSION.Seen(tm, UNIT, x, z, frame)
+	tm:ScoutSeen(UNIT, x, z, frame)
+end
 
 function MISSION.Accepts(behaviour) --the scouts, and the units of the army that LabsTM made for a lot of scouts
 	return behaviour ~= nil and behaviour.isScout == true

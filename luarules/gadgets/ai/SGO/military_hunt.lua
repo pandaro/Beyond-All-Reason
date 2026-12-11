@@ -33,7 +33,6 @@ function MilitaryTM:initHunts()
 	self.HUNTS = {} ---@type table[] the hunts on: prey, why, frame, HUNTERS (MilitaryB), metal
 	self.HUNTED = {} ---@type table<integer, table?> unit ID of a prey -> its hunt
 	self.HUNT_ENDS = {} ---@type table<string, integer>
-	self.ATTACK_PARAMS = { 0 } ---@type number[]
 	--the prey looked at: where, its velocity (elmos a second), its speed, toward our base or not; reused
 	self.PREY = { x = 0, z = 0, vx = 0, vz = 0, speed = 0, toBase = false } ---@type table
 end
@@ -185,12 +184,11 @@ function MilitaryTM:startHunt(unitID, frame)
 	local metal = UNIT and UNIT.metalCost or self.ai.enemyam:UnknownMetal()
 	local reachable = "" ---@type string how its hunters reach it: fast, intercept, or both
 	local HUNT = nil ---@type table?
-	local DEFENSE = MilitaryTM.MISSIONS.defense
 	while not HUNT or #HUNT.HUNTERS < HUNTERS and HUNT.metal < metal do
 		local best, closest, how = nil, math.huge, "" ---@type table?, number, string
 		for _, SQUAD in ipairs(self.SQUADS) do
 			local stays = #SQUAD.MEMBERS > 1 --one unit stays at the anchor (SGO 3, task 2)
-			if stays and SQUAD.MISSION == DEFENSE and SQUAD.GOAL.hold and SQUAD.arrived and not SQUAD.engaged then
+			if stays and MilitaryTM.Defends(SQUAD) and SQUAD.GOAL.hold and SQUAD.arrived and not SQUAD.engaged then
 				for _, behaviour in ipairs(SQUAD.MEMBERS) do
 					local may, distance = self:mayHunt(behaviour, layer, PREY)
 					if may and distance < closest then
@@ -330,8 +328,7 @@ function MilitaryTM:backFromHunt(behaviour)
 	if not x then
 		return
 	end
-	local DEFENSE = MilitaryTM.MISSIONS.defense
-	if not (SQUAD and not SQUAD.gone and SQUAD.MISSION == DEFENSE and SQUAD.GOAL.hold) then
+	if not (SQUAD and not SQUAD.gone and MilitaryTM.Defends(SQUAD) and SQUAD.GOAL.hold) then
 		SQUAD = self:garrisonAt(behaviour.UNIT.mtype, behaviour.huntX, behaviour.huntZ)
 	end
 	if SQUAD then
@@ -346,10 +343,10 @@ end
 
 --a garrison of the network mtype at the anchor x, z (its goal within REACHED of it); nil if none
 function MilitaryTM:garrisonAt(mtype, x, z)
-	local DEFENSE, near = MilitaryTM.MISSIONS.defense, MilitaryTM.REACHED * MilitaryTM.REACHED
+	local near = MilitaryTM.REACHED * MilitaryTM.REACHED
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local GOAL = SQUAD.GOAL
-		if SQUAD.MISSION == DEFENSE and GOAL.hold and SQUAD.mtype == mtype and #SQUAD.MEMBERS > 0 then
+		if MilitaryTM.Defends(SQUAD) and GOAL.hold and SQUAD.mtype == mtype and #SQUAD.MEMBERS > 0 then
 			if self:distanceSquared(GOAL.x, GOAL.z, x, z) <= near then
 				return SQUAD
 			end

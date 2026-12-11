@@ -95,6 +95,8 @@ local MISSION = {
 	avoids = false,
 	joins = false,
 	leaves = true, --no retreat of military_engage.lua: it leaves on its own (raidExit)
+	goesOn = true, --a retreat does not join it: the units that join it do not fit
+	unfollowed = true, --too fast for the supports
 	OPTION = {
 		name = "military:raid",
 		family = "military",
@@ -155,6 +157,14 @@ local function raidKind(SQUAD)
 	end
 	STATE.kind, STATE.kindFrame, STATE.kindCount, STATE.kindForce = best, frame, #MEMBERS, SQUAD.force
 	return best
+end
+
+function MISSION.Init(tm)
+	tm:initRaids()
+end
+
+function MISSION.Killed(tm, UNIT, x, z)
+	tm:raidKill(UNIT, x, z)
 end
 
 function MISSION.Accepts(behaviour) --a squad with a raider in it: the raiders take it
@@ -366,7 +376,6 @@ function MilitaryTM:initRaids()
 	self.RAID_SCORES = {} ---@type number[] of the targets, for the squad that chooses
 	self.raidCostsFrame = 0 ---@type integer
 	self.raidWant, self.raidDemand, self.raidWantFrame = 0, 0, -RAID_LOOK_FRAMES ---@type number, number, integer
-	self.ATTACK_PARAMS = self.ATTACK_PARAMS or { 0 } ---@type number[]
 end
 
 --the target is alive and known: a building seen, or a builder in sight or on the radar
@@ -493,25 +502,6 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 	local away = army >= HUGE and 1 or army / (army + RAID_ARMY_HALF)
 	TARGET.worth = TARGET.value * guard * away
 	return TARGET.worth / (far / speed + RAID_TIME)
-end
-
---of the raiders of the squad (of its kind): their metal, the metal of the cheapest, how many, their speed (of the
---slowest, elmos a second) and their damage a second on the ground
-function MilitaryTM:fitForce(SQUAD, Fits)
-	local force, cheapest, count, speed, dps = 0, HUGE, 0, HUGE, 0 ---@type number, number, integer, number, number
-	for _, behaviour in ipairs(SQUAD.MEMBERS) do
-		if Fits(behaviour, SQUAD) then
-			local UNIT = behaviour.UNIT
-			force, cheapest, count = force + UNIT.metalCost, mathMin(cheapest, UNIT.metalCost), count + 1
-			speed, dps = mathMin(speed, UNIT.speed or 0), dps + (UNIT.DPS and UNIT.DPS.G or 0)
-		end
-	end
-	return force, cheapest, count, speed < HUGE and speed or 0, dps
-end
-
-function MilitaryTM:fitCount(SQUAD, Fits)
-	local _, _, count = self:fitForce(SQUAD, Fits)
-	return count
 end
 
 --the force that the raiders of the squad need at x, z: the estimate there RAID_ENTER, at least RAID_UNITS of the

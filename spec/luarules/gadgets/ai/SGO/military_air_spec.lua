@@ -49,7 +49,13 @@ describe("SGO military_air", function()
 		for n, unitID in ipairs(IDS) do
 			MEMBERS[n] = { id = unitID }
 		end
-		local OTHER = { id = id, state = "active", MISSION = { name = "bomb" }, MEMBERS = MEMBERS, centreX = 600 }
+		local OTHER = {
+			id = id,
+			state = "active",
+			MISSION = { name = "bomb", escorted = true },
+			MEMBERS = MEMBERS,
+			centreX = 600,
+		}
 		OTHER.centreZ, OTHER.force, OTHER.mtype = 500, 0, "air"
 		militarytm.SQUADS[#militarytm.SQUADS + 1] = OTHER
 		return OTHER
@@ -271,14 +277,11 @@ describe("SGO military_air", function()
 			bombers(77, { 5, 6, 7 })
 			SQUAD.GOAL.airEscort = 77
 			militarytm:airGo(SQUAD)
-			assert.same(
-				{ CMD.GUARD, 5, 5 },
-				{
-					world.orders[#world.orders].commands[1],
-					world.orders[#world.orders].params[1][1],
-					SQUAD.STATE.airpatrol.guarded,
-				}
-			)
+			assert.same({ CMD.GUARD, 5, 5 }, {
+				world.orders[#world.orders].commands[1],
+				world.orders[#world.orders].params[1][1],
+				SQUAD.STATE.airpatrol.guarded,
+			})
 		end)
 	end)
 

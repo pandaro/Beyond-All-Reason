@@ -163,9 +163,8 @@ end
 
 --a garrison of the network mtype that may go with an attack: at its anchor, not fighting, with no order in this turn
 function MilitaryTM:isGarrison(OTHER, mtype)
-	local DEFENSE = MilitaryTM.MISSIONS.defense
 	return OTHER.mtype == mtype
-		and OTHER.MISSION == DEFENSE
+		and MilitaryTM.Defends(OTHER)
 		and OTHER.GOAL.hold
 		and OTHER.arrived
 		and not OTHER.engaged
@@ -203,7 +202,7 @@ end
 --takes, MilitaryTM:Full). A garrison whose anchor has a blob of the enemy within ANCHOR_RADIUS keeps the need of the
 --anchor (the user: the best defense is the attack). Each joins the squad (joinAttack)
 function MilitaryTM:pullGarrisons(SQUAD)
-	local GOAL, DEFENSE = SQUAD.GOAL, MilitaryTM.MISSIONS.defense
+	local GOAL = SQUAD.GOAL
 	local room = self:splitLimit(GOAL.threat) - SQUAD.force - self:attackThere(SQUAD, GOAL.blobId, GOAL.cell)
 	if room <= 0 then
 		return
@@ -224,7 +223,7 @@ function MilitaryTM:pullGarrisons(SQUAD)
 			return
 		end
 		best.pulledTurn = turn
-		local keep = self:anchorThreatened(best.GOAL) and DEFENSE.Need(self, best, best.GOAL) or 0
+		local keep = self:anchorThreatened(best.GOAL) and best.MISSION.Need(self, best, best.GOAL) or 0
 		keep = math.max(keep, best.force - room)
 		local JOINER = nil ---@type table?
 		if keep <= 0 then
@@ -294,10 +293,10 @@ function MilitaryTM:airHit(SQUAD)
 	if SQUAD.airHitFrame == frame then
 		return SQUAD.airHit
 	end
-	local name, hit = SQUAD.MISSION and SQUAD.MISSION.name, false ---@type string?, boolean
-	if name == "attack" then
+	local MISSION, hit = SQUAD.MISSION or MilitaryTM.NO_MISSION, false ---@type table, boolean
+	if MISSION.aaWhenHit then
 		hit = self:airOnAttacks()
-	elseif name == "defense" then
+	elseif MISSION.defends then
 		local damageam = self.ai.damageam ---@type table?
 		hit = damageam ~= nil and damageam:AirDamage(SQUAD.GOAL.x, SQUAD.GOAL.z, AA_ANCHOR_RADIUS) > 0
 	end
@@ -311,14 +310,14 @@ function MilitaryTM:mayFollow(support, SQUAD)
 	if SQUAD.gone or SQUAD.state == "forming" or #SQUAD.MEMBERS == 0 then
 		return false
 	end
-	local name = SQUAD.MISSION and SQUAD.MISSION.name
-	if name == "raid" or name == "airpatrol" or name == "bomb" then --too slow for a raid, and planes
+	local MISSION = SQUAD.MISSION or MilitaryTM.NO_MISSION
+	if MISSION.unfollowed then --too slow for a raid, and planes
 		return false
 	end
 	if support.UNIT.category ~= "antiair" then
 		return true
 	elseif not self:airHit(SQUAD) then
-		return name ~= "attack"
+		return not MISSION.aaWhenHit
 	end
 	local count = 0
 	for _, OTHER in ipairs(self.SUPPORTS) do
@@ -362,7 +361,7 @@ function MilitaryTM:attach(support, hit)
 	support.attached, support.guarded, support.waiting = best, guarded, false
 	support:Guard(guarded.id)
 	self.counts.attached = self.counts.attached + 1
-	if antiair and best.MISSION.name == "attack" then
+	if antiair and best.MISSION.aaWhenHit then
 		self.counts.aaAttack = self.counts.aaAttack + 1
 	elseif bestHit then
 		self.counts.aaGarrison = self.counts.aaGarrison + 1
@@ -384,7 +383,7 @@ end
 --go with the attacks (airOnAttacks)
 function MilitaryTM:hitBy(behaviour, attacker)
 	local SQUAD = behaviour.squad
-	if self.airHitFrame or not attacker or not (SQUAD and SQUAD.MISSION and SQUAD.MISSION.name == "attack") then
+	if self.airHitFrame or not attacker or not (SQUAD and SQUAD.MISSION and SQUAD.MISSION.aaWhenHit) then
 		return
 	end
 	local attackerDefID = spGetUnitDefID(attacker:ID())

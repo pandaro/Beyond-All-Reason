@@ -229,6 +229,7 @@ local MISSION = {
 	avoids = false,
 	joins = false,
 	leaves = true,
+	unfollowed = true, --planes: no support goes with them
 	OPTION = {
 		name = "military:airpatrol",
 		family = "military",
@@ -248,6 +249,14 @@ end
 
 function MISSION.NewLog() --the record of its lines airpatrol (DebugGM.BLACKBOX)
 	return { on = false, frame = 0, kind = "", units = 0, intercepts = 0, killed = 0, targetName = "", targetMetal = 0 }
+end
+
+--a bomber or a gunship of the enemy came into sight (MilitaryTM:UnitEnteredLos): the patrols intercept it
+function MISSION.Seen(tm, UNIT, _, _, frame)
+	local kind = MilitaryTM.AirKind(UNIT)
+	if kind == "bomber" or kind == "gunship" then
+		tm:AirSeen(frame)
+	end
 end
 
 function MISSION.Accepts(behaviour)
@@ -400,7 +409,7 @@ end
 function MilitaryTM:bombersOf(id)
 	for _, OTHER in ipairs(self.SQUADS) do
 		if OTHER.id == id then
-			local bomb = not OTHER.gone and OTHER.state == "active" and OTHER.MISSION and OTHER.MISSION.name == "bomb"
+			local bomb = not OTHER.gone and OTHER.state == "active" and OTHER.MISSION and OTHER.MISSION.escorted
 			return bomb and #OTHER.MEMBERS > 0 and OTHER or nil
 		end
 	end
