@@ -43,18 +43,25 @@ describe("SGO military_repair", function()
 	end)
 
 	describe("the nano turrets", function()
-		it("AddNano where it is (not one gone), RemoveNano, closestNano", function()
+		it("are the ones of the team in the register, finished, that patrol: closestNano", function()
 			local FAR, CLOSE = nano(900, 100), nano(600, 100)
-			assert.same({ FAR, CLOSE }, militarytm.NANOS)
-			assert.equal(CLOSE, militarytm:closestNano(BASE_X, BASE_Z))
-			militarytm:RemoveNano(CLOSE)
-			assert.same({ FAR }, militarytm.NANOS)
-			militarytm:RemoveNano(CLOSE)
-			assert.equal(FAR, militarytm:closestNano(BASE_X, BASE_Z))
-			militarytm:AddNano({ id = 999 })
-			assert.equal(1, #militarytm.NANOS)
-			militarytm.NANOS = {}
+			assert.same({ CLOSE.id, 600, 100 }, {
+				militarytm:closestNano(BASE_X, BASE_Z).id,
+				militarytm:closestNano(BASE_X, BASE_Z).x,
+				militarytm:closestNano(BASE_X, BASE_Z).z,
+			})
+			SgoTeam.dead(world, CLOSE.id)
+			assert.equal(FAR.id, militarytm:closestNano(BASE_X, BASE_Z).id)
+			SgoTeam.place(world, 990, "armnanotc", 1, BASE_X, BASE_Z).beingBuilt = true -- under way
+			SgoTeam.place(world, 991, "armnanotc", 1, BASE_X, BASE_Z, SgoTeam.TEAM + 1) -- of an ally
+			assert.equal(FAR.id, militarytm:closestNano(BASE_X, BASE_Z).id)
+			world.units[990].beingBuilt = nil
+			world.DEFS[world.ids.armnanotc].name = "armnanotct2" -- not the nano of a side: it has no patrol
 			assert.is_nil(militarytm:closestNano(BASE_X, BASE_Z))
+			assert.is_false(militarytm:hasNano())
+			world.DEFS[world.ids.armnanotc].name = "armnanotc"
+			assert.equal(990, militarytm:closestNano(BASE_X, BASE_Z).id)
+			assert.is_true(militarytm:hasNano())
 		end)
 
 		it("nanoWithin a unit, nanoNear a place: within REPAIR_REACH", function()
@@ -94,7 +101,7 @@ describe("SGO military_repair", function()
 
 	describe("the wound", function()
 		it("leaves its squad, keeps the trip on, goes to NANO_NEAR of the closest nano turret", function()
-			local NANO = nano(BASE_X + 600, BASE_Z)
+			nano(BASE_X + 600, BASE_Z)
 			SQUAD.TRIP.on, SQUAD.TRIP.frame = true, 77
 			health(list[1], 40)
 			militarytm:wound(list[1])
@@ -108,8 +115,8 @@ describe("SGO military_repair", function()
 			})
 			assert.same({ list[1] }, militarytm.WOUNDED)
 			assert.equal(1, militarytm.counts.wounded)
-			assert.same({ "nano", NANO.x - NEAR, BASE_Z }, { list[1].repairAt, list[1].repairX, list[1].repairZ })
-			assert.same({ list[1].id, CMD.MOVE, NANO.x - NEAR, BASE_Z }, lastOrder())
+			assert.same({ "nano", BASE_X + 600 - NEAR, BASE_Z }, { list[1].repairAt, list[1].repairX, list[1].repairZ })
+			assert.same({ list[1].id, CMD.MOVE, BASE_X + 600 - NEAR, BASE_Z }, lastOrder())
 		end)
 
 		it("toRepair: where it is if that is near enough; to the rally point of its network without a nano", function()
@@ -188,8 +195,10 @@ describe("SGO military_repair", function()
 	end)
 
 	describe("the turn of the wounded", function()
+		local NANO ---@type table the NanosB of the nano turret of ours
+
 		before_each(function()
-			nano(BASE_X + 600, BASE_Z)
+			NANO = nano(BASE_X + 600, BASE_Z)
 			health(list[1], 40)
 			militarytm:wound(list[1])
 		end)
@@ -216,7 +225,7 @@ describe("SGO military_repair", function()
 		end)
 
 		it("waiting at the rally point, to a nano turret built since", function()
-			militarytm.NANOS = {}
+			SgoTeam.dead(world, NANO.id)
 			militarytm.RALLY.bot = { x = 700, z = 600 }
 			militarytm:toRepair(list[1])
 			militarytm:repairIdle(list[1])

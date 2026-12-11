@@ -168,7 +168,6 @@ function MilitaryTM:Init()
 	}
 	self.SUPPORTS = {} ---@type table[] the MilitaryB of the support units, in a row
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
-	self.NANOS = {} ---@type table[] the NanosB of our nano turrets, built
 	self.ANCHORS = {} ---@type table[] of the defense at this frame: x, z, threat, kind ("base", "held"); reused
 	self.anchorCount, self.anchorsFrame = 0, -1 ---@type integer, integer
 	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame

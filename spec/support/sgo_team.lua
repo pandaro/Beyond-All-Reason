@@ -93,7 +93,7 @@ local UNITS = {
 	{ name = "armllt", category = "turret", isImmobile = true, xsize = 2, zsize = 2 }, -- its weapon: see TOWERS
 	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armestor", category = "energy", isImmobile = true, xsize = 8, zsize = 8 },
-	{ name = "armnanotc", category = "builder", isImmobile = true, buildDistance = 400, xsize = 6, zsize = 6 },
+	{ name = "armnanotc", category = "nano", isImmobile = true, buildDistance = 400, xsize = 6, zsize = 6 },
 	-- the tidal generator stands only where world.water says so (TestBuildOrder)
 	{ name = "armtide", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armmstor", category = "metal", isImmobile = true, xsize = 4, zsize = 4 },

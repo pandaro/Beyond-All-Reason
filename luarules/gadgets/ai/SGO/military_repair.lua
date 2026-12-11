@@ -1,3 +1,5 @@
+shard_include("faction_lists")
+
 --the wounded of MilitaryTM (micro of level 1): a unit hit under RETREAT_HEALTH never leaves its squad alone (T78: 40%
 --of the metal of the army died as wounded out of their squad); it goes to be repaired only with its squad: when the
 --squad retreats, and at its retreat point (WoundedRetreat), if a nano turret of ours is within REPAIR_REACH of the unit;
@@ -18,40 +20,39 @@ local NANO_NEAR = 0.5 --@tune 0.25 1 share of the build distance of a nano turre
 local REPAIR_REACH = 1500 --@tune 750 3000 elmos from a wounded unit within which a nano turret of ours makes it go
 
 local spGetUnitHealth = Spring.GetUnitHealth
-local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
+local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 
--- the nano turrets of ours, from NanosB
+-- the nano turrets of ours that repair: the cards of AlliesAM (x, z, UNIT), finished, of a nano turret of FactionLists,
+-- that NanosB makes patrol (behaviours.lua): one with no orders does not repair (nanos_b.lua)
 
-function MilitaryTM:AddNano(nano) --built
-	local x, _, z = spGetUnitPosition(nano.id)
-	if x then
-		nano.x, nano.z = x, z
-		self.NANOS[#self.NANOS + 1] = nano
-	end
+local function repairs(CARD)
+	local FACTION = FactionLists[CARD.UNIT.side] ---@type table?
+	return CARD.finished and CARD.x ~= nil and FACTION ~= nil and FACTION.nano == CARD.UNIT.name
 end
 
-function MilitaryTM:RemoveNano(nano) --dead
-	local NANOS = self.NANOS
-	for n = 1, #NANOS do
-		if NANOS[n] == nano then
-			NANOS[n] = NANOS[#NANOS]
-			NANOS[#NANOS] = nil
-			return
-		end
-	end
-end
-
-function MilitaryTM:closestNano(x, z) --the NanosB, nil if none
+--the card of the nano turret of ours that repairs closest to x, z; nil if none
+function MilitaryTM:closestNano(x, z)
 	local best, closest = nil, math.huge ---@type table?, number
-	for _, nano in ipairs(self.NANOS) do
-		local distance = self:distanceSquared(x, z, nano.x, nano.z)
-		if distance < closest then
-			best, closest = nano, distance
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, NANO_KEY)) do
+		if repairs(CARD) then
+			local distance = self:distanceSquared(x, z, CARD.x, CARD.z)
+			if distance < closest then
+				best, closest = CARD, distance
+			end
 		end
 	end
 	return best
+end
+
+function MilitaryTM:hasNano() --a nano turret of ours that repairs
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, NANO_KEY)) do
+		if repairs(CARD) then
+			return true
+		end
+	end
+	return false
 end
 
 -- the wounded
@@ -158,7 +159,7 @@ end
 --supports under RETREAT_HEALTH go to be repaired; true if the squad is gone after this
 function MilitaryTM:WoundedAtAnchor(SQUAD)
 	local x, z = self:standsAt(SQUAD)
-	if not x or #self.NANOS == 0 or not self:nanoNear(x, z) then
+	if not x or not self:nanoNear(x, z) then
 		return false
 	end
 	local MEMBERS = SQUAD.MEMBERS
@@ -245,7 +246,7 @@ function MilitaryTM:turnWounded(frame)
 				behaviour.health, behaviour.repairFrame = health, frame
 			elseif behaviour.idleThere and frame - behaviour.repairFrame > REPAIR_STALL then
 				self:healed(behaviour, false)
-			elseif behaviour.idleThere and behaviour.repairAt == "rally" and #self.NANOS > 0 then
+			elseif behaviour.idleThere and behaviour.repairAt == "rally" and self:hasNano() then
 				self:toRepair(behaviour)
 			end
 		end

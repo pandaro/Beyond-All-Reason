@@ -50,14 +50,10 @@ function NanosB:OwnerBuilt()
 	end
 	self.ready = true
 	self:patrol()
-	self.ai.militarytm:AddNano(self) --it repairs the wounded of the army
 end
 
 function NanosB:OwnerDead()
-	if self.ready then
-		self.ready = false
-		self.ai.militarytm:RemoveNano(self)
-	end
+	self.ready = false
 end
 
 --a patrol does not end: idle means a problem, written, and the patrol is given again
