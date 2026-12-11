@@ -503,9 +503,9 @@ function BuildingsTM:Promised(x, z, by)
 	return self.ai.alliesam:PromiseOn(x, z, 0, 0, self.teamId, by) ~= nil
 end
 
-local function arrival(UNIT, x, z, spot) --the frame when a builder of type UNIT at x, z arrives at the spot
+local function arrival(UNIT, x, z, spot, frame) --the frame when a builder of type UNIT at x, z at frame arrives at the spot
 	local seconds = UNIT.speed > 0 and math.sqrt((spot.x - x) ^ 2 + (spot.z - z) ^ 2) / UNIT.speed or 0
-	return spGetGameFrame() + seconds * FRAMES
+	return frame + seconds * FRAMES
 end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, with no building of another team on them
@@ -517,12 +517,12 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local mapgm = self.ai.mapgm ---@type table
 	local threatam = self.ai.threatam ---@type table
 	local grid = self.ai.gridgm ---@type table
-	local DISTANCES, count = self.SPOT_DISTANCES, 0
+	local DISTANCES, count, frame = self.SPOT_DISTANCES, 0, spGetGameFrame()
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free"
 		local taken = free
-			and (self:TakenBy(spot.x, spot.z) or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot)))
+			and (self:TakenBy(spot.x, spot.z) or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame)))
 		if free and not taken and not self:failedLately(-k) then
 			local i = grid:RawPosToIndex(spot.x, spot.z)
 			if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
