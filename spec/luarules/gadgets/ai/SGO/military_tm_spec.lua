@@ -1390,7 +1390,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("hunts the attacker of a builder of ours, but not a plane", function()
-			local list = army(1)
+			world.ai.statictm.leastGround = 100 -- one garrison of two: one may hunt, one stays
+			local list = army(2)
 			atHold(list)
 			turn()
 			SgoTeam.place(world, 901, "armthund", 1, 384, 700, SgoTeam.ENEMY_TEAM)
@@ -1402,7 +1403,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.enemyUnits[902] = { set = "radar" }
 			militarytm:BuilderHit(SgoTeam.engineUnit(world, 902))
 			turn()
-			assert.is_truthy(list[1].hunt)
+			assert.is_truthy(list[1].hunt or list[2].hunt)
 			assert.equal(1, fightsTo(384, 700)) -- on the radar only: FIGHT to it
 		end)
 	end)

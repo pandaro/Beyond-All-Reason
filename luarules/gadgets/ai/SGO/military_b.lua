@@ -32,6 +32,7 @@ function MilitaryB:Init()
 	self.wounded = false ---@type boolean being repaired (military_repair.lua)
 	---@type table|false, table|false the hunt it is in, and the garrison it left for it (military_hunt.lua)
 	self.hunt, self.huntSquad = false, false
+	self.huntX, self.huntZ = 0, 0 ---@type number, number the anchor of that garrison
 	self.health, self.repairFrame = 0, 0 ---@type number, integer of a wounded unit: the most health seen, and when
 	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired
 	self.repairAt = "" ---@type string of a wounded unit: "nano" or "rally"
