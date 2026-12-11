@@ -61,6 +61,46 @@ describe("SGO CompositionTM", function()
 		list[#list + 1] = { id = #list + 1, UNIT = { metalCost = metal }, layer = layer, INDEX = 1, x = 900, z = 640 }
 	end
 
+	it("has these scores, to the last digit, in this order, and this draw", function()
+		local function scores()
+			local LIST = {}
+			for n = 1, compositiontm.recordCount do
+				local RECORD = compositiontm.RECORDS[n]
+				LIST[n] = { RECORD.UNIT.name, RECORD.score }
+			end
+			return LIST
+		end
+		income(20)
+		assert.same({ "armpw", 5 }, { choose() })
+		assert.same({
+			{ "armpw", 0.92351851851851841 },
+			{ "armham", 0.17998090185676396 },
+			{ "armrock", 0.12613669406896549 },
+			{ "armwar", 0.054947300229885067 },
+			{ "armjeth", 0 },
+		}, scores())
+		enemy("G", 300)
+		enemy("A", 100)
+		choose()
+		assert.same({
+			{ "armpw", 0.92351851851851841 },
+			{ "armham", 0.17998090185676396 },
+			{ "armrock", 0.12613669406896549 },
+			{ "armwar", 0.054947300229885081 },
+			{ "armjeth", 0.023890474666666661 },
+		}, scores())
+		local DRAWN = {}
+		for n, r in ipairs({ 0.6, 0.75, 0.9, 0.99 }) do
+			world.env.math.random = function()
+				return r
+			end
+			DRAWN[n] = (choose())
+		end
+		assert.same({ "armpw", "armpw", "armrock", "armrock" }, DRAWN)
+		local defId, RECORD = compositiontm:ChooseTower(world.DEFS[ids.armck], "G")
+		assert.same({ "armbeamer", 0.82043268998881003 }, { world.DEFS[defId].name, RECORD.score })
+	end)
+
 	describe("the units", function()
 		it("are the army of the lab: with nothing seen, the cheap raider that has the most dps per metal", function()
 			assert.same({ "armpw", 5 }, { choose() })

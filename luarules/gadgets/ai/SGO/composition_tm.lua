@@ -470,6 +470,10 @@ function CompositionTM:record(n) --the record of the n-th candidate, made once a
 	return RECORD
 end
 
+local function lowerDefId(a, b) --of two candidates as high, the lower unit def ID first
+	return a.UNIT.defId < b.UNIT.defId
+end
+
 --every candidate scored: the inputs, the relative ones over the best (0 for all if the best is 0: none of them hits the
 --enemies seen), through the curves
 function CompositionTM:score(CANDIDATES, CONSIDER)
@@ -489,37 +493,15 @@ function CompositionTM:score(CANDIDATES, CONSIDER)
 	self.recordCount = #CANDIDATES
 	for n = 1, self.recordCount do
 		local RECORD = self.RECORDS[n] --[[@as table]]
-		local score = 1
+		local VALUES = RECORD.VALUES
 		for k, C in ipairs(CONSIDER) do
-			local value = RECORD.VALUES[k]
 			if RELATIVE[C.input] then
-				local best = BEST[C.input]
-				value = best > 0 and value / best or 0
-				RECORD.VALUES[k] = value
+				VALUES[k] = Utility.OverBest(VALUES[k], BEST[C.input])
 			end
-			RECORD.RESULTS[k] = Utility.Curve(C, value)
-			score = score * RECORD.RESULTS[k]
 		end
-		RECORD.score = score
+		RECORD.score = Utility.Score(RECORD, CONSIDER, 1)
 	end
-	self:sort()
-end
-
-local function before(a, b)
-	return a.score > b.score or a.score == b.score and a.UNIT.defId < b.UNIT.defId
-end
-
-function CompositionTM:sort() --the records of the choice, the highest score first
-	local RECORDS = self.RECORDS
-	for n = 2, self.recordCount do
-		local RECORD = RECORDS[n]
-		local m = n
-		while m > 1 and before(RECORD, RECORDS[m - 1]) do
-			RECORDS[m] = RECORDS[m - 1]
-			m = m - 1
-		end
-		RECORDS[m] = RECORD
-	end
+	Utility.Sort(self.RECORDS, self.recordCount, lowerDefId)
 end
 
 --one of the first top over 0, with a chance of its score to DRAW_POWER (Utility.Draw)
