@@ -126,7 +126,12 @@ describe("SGO military_interpose", function()
 			assert.same({ 7, x, z, 1 }, { SQUAD.interpose, SQUAD.interX, SQUAD.interZ, militarytm.counts.interposed })
 			assert.same(
 				{ 7, 50, "base", false },
-				{ SQUAD.INTERPOSE.blob, SQUAD.INTERPOSE.metal, SQUAD.INTERPOSE.what, SQUAD.INTERPOSE.engaged }
+				{
+					SQUAD.LOG.INTERPOSE.blob,
+					SQUAD.LOG.INTERPOSE.metal,
+					SQUAD.LOG.INTERPOSE.what,
+					SQUAD.LOG.INTERPOSE.engaged,
+				}
 			)
 			assert.equal(2, #world.orders - mark)
 			assert.equal(SQUAD, militarytm.INTERPOSED[7])

@@ -204,7 +204,7 @@ describe("SGO military_route", function()
 				SQUAD.avoiding,
 				SQUAD.waiting,
 				militarytm.counts.avoided,
-				SQUAD.TRIP.avoided,
+				SQUAD.LOG.TRIP.avoided,
 				SQUAD.steps,
 			})
 			assert.same({ 500, 10, 700 }, world.orders[mark + 1].params[1])
@@ -227,7 +227,7 @@ describe("SGO military_route", function()
 					SQUAD.phase,
 					SQUAD.avoiding,
 				})
-				assert.same({ 1, 1 }, { militarytm.counts.waited, SQUAD.TRIP.waited })
+				assert.same({ 1, 1 }, { militarytm.counts.waited, SQUAD.LOG.TRIP.waited })
 				assert.same(
 					{ CMD.MOVE, { 100, 10, 100 } },
 					{ world.orders[mark + 1].commands[1], world.orders[mark + 1].params[1] }

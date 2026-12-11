@@ -59,11 +59,21 @@ local MISSION = {
 }
 MilitaryTM.MISSIONS.bomb = MISSION
 
+--the state of a squad for the bombing: the kind of its bombers (bombKind), at the frame kindFrame with kindCount units
+function MISSION.NewState()
+	return { kind = false, kindFrame = -1, kindCount = 0 }
+end
+
+function MISSION.NewLog() --the record of its line bomb (DebugGM.BLACKBOX)
+	return { on = false, frame = 0, units = 0, force = 0, target = "", value = 0, order = "", risk = 0, def = "" }
+end
+
 --the kind of bomber of the squad: its name with the most metal (of two as much, the first name); false if none
 local function bombKind(SQUAD)
 	local MEMBERS, frame = SQUAD.MEMBERS, spGetGameFrame()
-	if SQUAD.bombKindFrame == frame and SQUAD.bombKindCount == #MEMBERS then
-		return SQUAD.bombKind
+	local STATE = SQUAD.STATE.bomb
+	if STATE.kindFrame == frame and STATE.kindCount == #MEMBERS then
+		return STATE.kind
 	end
 	local best, most = false, 0 ---@type string|false, number
 	for n = 1, #MEMBERS do
@@ -81,7 +91,7 @@ local function bombKind(SQUAD)
 			end
 		end
 	end
-	SQUAD.bombKind, SQUAD.bombKindFrame, SQUAD.bombKindCount = best, frame, #MEMBERS
+	STATE.kind, STATE.kindFrame, STATE.kindCount = best, frame, #MEMBERS
 	return best
 end
 
@@ -117,7 +127,7 @@ function MISSION.Join(tm, SQUAD) --a unit that joins takes the road from where t
 end
 
 function MISSION.Started(tm, SQUAD, frame)
-	local BOMB, GOAL = SQUAD.BOMB, SQUAD.GOAL
+	local BOMB, GOAL = SQUAD.LOG.bomb, SQUAD.GOAL
 	BOMB.on, BOMB.frame, BOMB.units, BOMB.force = true, frame, #SQUAD.MEMBERS, SQUAD.force
 	BOMB.target, BOMB.value, BOMB.order = GOAL.bombName, GOAL.bombValue, GOAL.raidOrder ~= "" and GOAL.raidOrder or "-"
 	BOMB.risk, BOMB.def = GOAL.threat, bombKind(SQUAD) or "-"
@@ -125,7 +135,7 @@ function MISSION.Started(tm, SQUAD, frame)
 end
 
 function MISSION.Ended(tm, SQUAD, how, frame) --the line bomb of the black box
-	local BOMB = SQUAD.BOMB
+	local BOMB = SQUAD.LOG.bomb
 	if not BOMB.on then
 		return
 	end
@@ -146,7 +156,7 @@ function MISSION.Ended(tm, SQUAD, how, frame) --the line bomb of the black box
 			BOMB.force,
 			BOMB.risk,
 			killed and "yes" or "no",
-			SQUAD.TRIP.lost,
+			SQUAD.LOG.TRIP.lost,
 			frame - BOMB.frame,
 			how
 		)

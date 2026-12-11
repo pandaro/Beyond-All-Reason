@@ -391,7 +391,7 @@ describe("SGO military_raid", function()
 			assert.is_false(militarytm:raidExit(SQUAD, world.frame)) -- 0.37 s to kill the mex
 			SQUAD.engaged = world.frame
 			assert.is_true(militarytm:raidExit(SQUAD, world.frame)) -- the turn would retreat
-			assert.same({ 2, "raid" }, { SQUAD.RAID.stayed, SQUAD.MISSION.name })
+			assert.same({ 2, "raid" }, { SQUAD.LOG.raid.stayed, SQUAD.MISSION.name })
 			world.blobs.STATIC[1] = M.newBlob(9, 900, 800, 3000)
 			assert.is_true(militarytm:raidExit(SQUAD, world.frame))
 			assert.same(
@@ -435,18 +435,18 @@ describe("SGO military_raid", function()
 		it("Started and Ended: the record and the line raid; raidKill counts what dies near it", function()
 			world.env.DebugGM.BLACKBOX = true
 			assert.same({ true, "mex", "800", "-", "raid", "armpw", 3 }, {
-				SQUAD.RAID.on,
-				SQUAD.RAID.kind,
-				SQUAD.RAID.target,
-				SQUAD.RAID.order,
-				SQUAD.RAID.mode,
-				SQUAD.RAID.def,
-				SQUAD.RAID.units,
+				SQUAD.LOG.raid.on,
+				SQUAD.LOG.raid.kind,
+				SQUAD.LOG.raid.target,
+				SQUAD.LOG.raid.order,
+				SQUAD.LOG.raid.mode,
+				SQUAD.LOG.raid.def,
+				SQUAD.LOG.raid.units,
 			})
 			militarytm:raidKill(world.DEFS[world.ids.armmex], SQUAD.centreX, SQUAD.centreZ)
 			militarytm:raidKill(world.DEFS[world.ids.armpw], SQUAD.centreX, SQUAD.centreZ)
 			militarytm:raidKill(world.DEFS[world.ids.armpw], 5000, 5000)
-			assert.same({ 104, 50 }, { SQUAD.RAID.killed, SQUAD.RAID.eco })
+			assert.same({ 104, 50 }, { SQUAD.LOG.raid.killed, SQUAD.LOG.raid.eco })
 			world.statics[800] = nil
 			M.turn()
 			assert.equal(
@@ -462,7 +462,7 @@ describe("SGO military_raid", function()
 			builder(700, BASE_X, BASE_Z + ESCORT_DISTANCE + 1, true)
 			world.statics[800] = nil
 			militarytm:endMission(SQUAD, "over", world.frame)
-			SQUAD.GOAL.builder, SQUAD.RAID.look = 700, world.frame
+			SQUAD.GOAL.builder, SQUAD.STATE.raid.look = 700, world.frame
 			SQUAD.MISSION = MISSION
 			assert.is_false(MISSION.Turn(militarytm, SQUAD, world.frame + RAID_LOOK_FRAMES - 1))
 			mex(801, 900, 700)

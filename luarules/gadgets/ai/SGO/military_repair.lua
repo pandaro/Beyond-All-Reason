@@ -90,7 +90,7 @@ end
 --its losses
 function MilitaryTM:wound(behaviour)
 	local SQUAD = behaviour.squad
-	local TRIP = SQUAD and SQUAD.TRIP
+	local TRIP = SQUAD and SQUAD.LOG.TRIP
 	behaviour.tripSquad, behaviour.tripFrame = TRIP and TRIP.on and SQUAD or false, TRIP and TRIP.frame or 0
 	if behaviour.support then
 		behaviour.attached, behaviour.guarded, behaviour.waiting = false, false, false
@@ -177,8 +177,8 @@ end
 function MilitaryTM:woundedDead(behaviour)
 	self.counts.woundedDead = self.counts.woundedDead + 1
 	local SQUAD = behaviour.tripSquad
-	if SQUAD and SQUAD.TRIP.on and SQUAD.TRIP.frame == behaviour.tripFrame then
-		SQUAD.TRIP.lost = SQUAD.TRIP.lost + 1
+	if SQUAD and SQUAD.LOG.TRIP.on and SQUAD.LOG.TRIP.frame == behaviour.tripFrame then
+		SQUAD.LOG.TRIP.lost = SQUAD.LOG.TRIP.lost + 1
 	end
 	if DebugGM.BLACKBOX then
 		local frame, x, z = spGetGameFrame(), behaviour:Position()

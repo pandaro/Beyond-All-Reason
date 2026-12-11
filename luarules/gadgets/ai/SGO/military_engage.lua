@@ -861,7 +861,7 @@ end
 --what the fight was at its start: for the black box also what started it, where the squad was (SquadPlace), how far
 --from the base centre, and how many blobs with units seen were in it
 function MilitaryTM:startEngagement(SQUAD, frame, by)
-	local RECORD = SQUAD.ENGAGEMENT
+	local RECORD = SQUAD.LOG.ENGAGEMENT
 	local estimate = self:EstimateEngaged(SQUAD, frame)
 	local FIGHT = self.FIGHT or self:newFight()
 	RECORD.frame, RECORD.estimate, RECORD.courage, RECORD.least = frame, estimate, FIGHT.courage, estimate
@@ -872,7 +872,7 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.base = self:BaseDistance(SQUAD.centreX, SQUAD.centreZ)
 	self.ENGAGED.started = self.ENGAGED.started + 1
 	if SQUAD.interpose then
-		SQUAD.INTERPOSE.engaged = true
+		SQUAD.LOG.INTERPOSE.engaged = true
 	end
 end
 
@@ -900,7 +900,7 @@ function MilitaryTM:BaseDistance(x, z) --elmos from the base centre, -1 without 
 end
 
 function MilitaryTM:noteEngagement(SQUAD, estimate) --the lowest estimate of it, and an attacker not seen in it
-	local RECORD = SQUAD.ENGAGEMENT
+	local RECORD = SQUAD.LOG.ENGAGEMENT
 	RECORD.least = math.min(RECORD.least, estimate)
 	RECORD.unseen = RECORD.unseen or (self.FIGHT ~= nil and self.FIGHT.unseen)
 end
@@ -915,13 +915,13 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local RECORD = SQUAD.ENGAGEMENT
+	local RECORD = SQUAD.LOG.ENGAGEMENT
 	local text = string.format(
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
 			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d",
 		SQUAD.id,
 		SQUAD.mtype,
-		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.TRIP.mission,
+		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.LOG.TRIP.mission,
 		RECORD.frame,
 		frame,
 		math.floor(RECORD.ours / 1000),
@@ -967,7 +967,7 @@ function MilitaryTM:UnitDead(unit)
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
-			local RECORD = SQUAD.ENGAGEMENT
+			local RECORD = SQUAD.LOG.ENGAGEMENT
 			if ours then
 				RECORD.lost = RECORD.lost + UNIT.metalCost
 			elseif enemy then

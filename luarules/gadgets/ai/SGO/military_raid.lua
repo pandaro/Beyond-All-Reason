@@ -106,12 +106,36 @@ local MISSION = {
 }
 MilitaryTM.MISSIONS.raid = MISSION
 
+--the state of a squad for the raid: the kind of its raiders (raidKind), at the frame kindFrame with kindCount units of
+--kindForce; the last look of an escort at the targets
+function MISSION.NewState()
+	return { kind = false, kindFrame = -1, kindCount = 0, kindForce = 0, look = 0 }
+end
+
+--the record of its line raid (DebugGM.BLACKBOX)
+function MISSION.NewLog()
+	return {
+		on = false,
+		frame = 0,
+		units = 0,
+		force = 0,
+		killed = 0,
+		eco = 0,
+		kind = "",
+		target = "",
+		order = "",
+		mode = "",
+		def = "", --the kind of its raiders
+		stayed = 0, --the turns it went on after a surprise, in time
+	}
+end
+
 --the kind of raider of the squad: the name of its raiders with the most metal (of two as much, the first name); kept
 --while the squad has the same units at the frame. False if it has none
 local function raidKind(SQUAD)
-	local MEMBERS, frame = SQUAD.MEMBERS, spGetGameFrame()
-	if SQUAD.raidKindFrame == frame and SQUAD.raidKindCount == #MEMBERS and SQUAD.raidKindForce == SQUAD.force then
-		return SQUAD.raidKind
+	local MEMBERS, frame, STATE = SQUAD.MEMBERS, spGetGameFrame(), SQUAD.STATE.raid
+	if STATE.kindFrame == frame and STATE.kindCount == #MEMBERS and STATE.kindForce == SQUAD.force then
+		return STATE.kind
 	end
 	local best, most = false, 0 ---@type string|false, number
 	for n = 1, #MEMBERS do
@@ -129,7 +153,7 @@ local function raidKind(SQUAD)
 			end
 		end
 	end
-	SQUAD.raidKind, SQUAD.raidKindFrame, SQUAD.raidKindCount, SQUAD.raidKindForce = best, frame, #MEMBERS, SQUAD.force
+	STATE.kind, STATE.kindFrame, STATE.kindCount, STATE.kindForce = best, frame, #MEMBERS, SQUAD.force
 	return best
 end
 
@@ -192,11 +216,11 @@ end
 function MISSION.Turn(tm, SQUAD, frame)
 	local GOAL = SQUAD.GOAL
 	if GOAL.builder > 0 then
-		local RAID = SQUAD.RAID
-		if frame - RAID.look < RAID_LOOK_FRAMES then
+		local STATE = SQUAD.STATE.raid
+		if frame - STATE.look < RAID_LOOK_FRAMES then
 			return false
 		end
-		RAID.look = frame
+		STATE.look = frame
 		if tm:chooseRaid(SQUAD, SQUAD.centreX, SQUAD.centreZ, tm.NEXT) then --its raiders could raid
 			tm:endMission(SQUAD, "over", frame)
 			tm:afterMission(SQUAD)
@@ -204,7 +228,7 @@ function MISSION.Turn(tm, SQUAD, frame)
 		end
 		return false
 	end
-	local TRIP = SQUAD.TRIP --its arrival, for the line raid: it ATTACKs there, it is never idle at the goal
+	local TRIP = SQUAD.LOG.TRIP --its arrival, for the line raid: it ATTACKs there, it is never idle at the goal
 	local near = tm:distanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z) <= RAID_ARRIVED * RAID_ARRIVED
 	if near and TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
@@ -223,7 +247,7 @@ end
 
 --its trip ended (how: ENDS of military_tm.lua): the line raid of the black box
 function MISSION.Ended(tm, SQUAD, how, frame)
-	local RAID = SQUAD.RAID
+	local RAID = SQUAD.LOG.raid
 	if not RAID.on then
 		return
 	end
@@ -232,7 +256,7 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local TRIP = SQUAD.TRIP
+	local TRIP = SQUAD.LOG.TRIP
 	local road = TRIP.road < HUGE and math.floor(TRIP.road) or -1
 	local arrived = TRIP.on and TRIP.arrived or -1 --the frames to the target, -1 if it did not arrive
 	local text = string.format(
@@ -246,7 +270,7 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 		RAID.force,
 		RAID.killed,
 		RAID.eco,
-		SQUAD.TRIP.lost,
+		SQUAD.LOG.TRIP.lost,
 		frame - RAID.frame,
 		RAID.mode,
 		road,
@@ -261,8 +285,8 @@ end
 
 --it starts: its record
 function MISSION.Started(tm, SQUAD, frame)
-	local RAID, GOAL = SQUAD.RAID, SQUAD.GOAL
-	RAID.on, RAID.frame, RAID.units, RAID.force, RAID.look = true, frame, #SQUAD.MEMBERS, SQUAD.force, frame
+	local RAID, GOAL = SQUAD.LOG.raid, SQUAD.GOAL
+	RAID.on, RAID.frame, RAID.units, RAID.force, SQUAD.STATE.raid.look = true, frame, #SQUAD.MEMBERS, SQUAD.force, frame
 	RAID.killed, RAID.eco, RAID.stayed = 0, 0, 0
 	RAID.kind = GOAL.builder > 0 and "escort" or GOAL.raidKind
 	RAID.target = GOAL.builder > 0 and tostring(GOAL.builder) or tostring(GOAL.raidId)
@@ -700,7 +724,7 @@ function MilitaryTM:raidExit(SQUAD, frame)
 		return false
 	end
 	if there and self:raidInTime(SQUAD, x, z) then
-		SQUAD.RAID.stayed = SQUAD.RAID.stayed + 1
+		SQUAD.LOG.raid.stayed = SQUAD.LOG.raid.stayed + 1
 		return SQUAD.engaged ~= false --the turn of an engaged squad would retreat
 	end
 	self:raidLeave(SQUAD, frame)
@@ -878,7 +902,7 @@ end
 function MilitaryTM:raidKill(UNIT, x, z)
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, SQUAD in ipairs(self.SQUADS) do
-		local RAID = SQUAD.RAID
+		local RAID = SQUAD.LOG.raid
 		if RAID.on and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
 			RAID.killed = RAID.killed + UNIT.metalCost
 			if ECONOMY[UNIT.category] or BUILDERS[UNIT.category] then

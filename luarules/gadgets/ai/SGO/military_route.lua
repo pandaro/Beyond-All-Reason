@@ -271,7 +271,7 @@ end
 function MilitaryTM:avoid(SQUAD, x, z, count)
 	SQUAD.waiting, SQUAD.avoiding = false, true
 	self.counts.avoided = self.counts.avoided + 1
-	SQUAD.TRIP.avoided = SQUAD.TRIP.avoided + 1
+	SQUAD.LOG.TRIP.avoided = SQUAD.LOG.TRIP.avoided + 1
 	MilitaryMove.Steps(self, SQUAD, x, z, count)
 end
 
@@ -285,7 +285,7 @@ function MilitaryTM:wait(SQUAD, frame)
 	end
 	SQUAD.waiting, SQUAD.waitX, SQUAD.waitZ, SQUAD.phase, SQUAD.avoiding = frame, x, z, "wait", false
 	self.counts.waited = self.counts.waited + 1
-	SQUAD.TRIP.waited = SQUAD.TRIP.waited + 1
+	SQUAD.LOG.TRIP.waited = SQUAD.LOG.TRIP.waited + 1
 	self:Order(
 		SQUAD,
 		CMD.MOVE,

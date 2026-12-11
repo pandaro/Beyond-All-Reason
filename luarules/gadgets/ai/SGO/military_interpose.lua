@@ -166,7 +166,7 @@ function MilitaryTM:startInterposing(BLOB, n, frame)
 		return
 	end
 	local x, z = self:interposePoint(best, BLOB, n)
-	local RECORD = best.INTERPOSE
+	local RECORD = best.LOG.INTERPOSE
 	best.interpose, RECORD.frame, RECORD.blob, RECORD.metal = BLOB.id, frame, BLOB.id, BLOB.metal
 	RECORD.what, RECORD.engaged = self.STUFF_WHAT[n], false
 	self.INTERPOSED[BLOB.id] = best
@@ -190,7 +190,7 @@ function MilitaryTM:endInterpose(SQUAD, how, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local RECORD = SQUAD.INTERPOSE
+	local RECORD = SQUAD.LOG.INTERPOSE
 	local text = string.format(
 		"squad=%d blob=%d metal=%d what=%s units=%d force=%d start=%d frames=%d engaged=%d how=%s",
 		SQUAD.id,

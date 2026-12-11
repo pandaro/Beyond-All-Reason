@@ -331,7 +331,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ false, false }, { SQUAD.engaged, SQUAD.arrived })
 			list[10]:OwnerIdle()
 			assert.same({ world.frame, true }, { SQUAD.engaged, SQUAD.arrived })
-			assert.equal(1, militarytm.ARRIVED.attack or 0 + (SQUAD.TRIP.arrived >= 0 and 1 or 0))
+			assert.equal(1, militarytm.ARRIVED.attack or 0 + (SQUAD.LOG.TRIP.arrived >= 0 and 1 or 0))
 			assert.equal("attack", SQUAD.MISSION.name)
 			assert.equal(0, militarytm.ENDED.over)
 		end)
@@ -467,7 +467,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ CMD.MOVE, 100, 700 }, { order.commands[1], order.params[1][1], order.params[1][3] })
 			assert.same(
 				{ "steps", true, 1, 1 },
-				{ SQUAD.phase, SQUAD.avoiding, militarytm.counts.avoided, SQUAD.TRIP.avoided }
+				{ SQUAD.phase, SQUAD.avoiding, militarytm.counts.avoided, SQUAD.LOG.TRIP.avoided }
 			)
 		end)
 
@@ -489,7 +489,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		it("make it give up after WAIT_FRAMES", function()
 			turn(91)
 			turn(1801)
-			assert.same({ 1, "attack" }, { militarytm.ENDED.timeout, SQUAD.TRIP.mission })
+			assert.same({ 1, "attack" }, { militarytm.ENDED.timeout, SQUAD.LOG.TRIP.mission })
 			assert.is_false(SQUAD.waiting)
 		end)
 	end)
@@ -597,7 +597,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			list[2]:OwnerDamaged(nil)
 			assert.equal(world.frame, SQUAD.engaged)
 			assert.equal(1, militarytm.ENGAGED.started)
-			assert.equal(12, SQUAD.ENGAGEMENT.units)
+			assert.equal(12, SQUAD.LOG.ENGAGEMENT.units)
 		end)
 
 		it("opens when an enemy comes into sight within the range of the squad and ENGAGE_MARGIN", function()
@@ -812,8 +812,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.frame = 1000
 			list[1]:OwnerDamaged(nil, damageOf(600)) -- 600 in 150 frames: 120 a second, the squad 1080 on its like
 			assert.equal(world.frame, SQUAD.engaged)
-			assert.is_true(math.abs(SQUAD.ENGAGEMENT.estimate - (1080 / 120) ^ 2) < 1e-6)
-			assert.is_true(SQUAD.ENGAGEMENT.unseen)
+			assert.is_true(math.abs(SQUAD.LOG.ENGAGEMENT.estimate - (1080 / 120) ^ 2) < 1e-6)
+			assert.is_true(SQUAD.LOG.ENGAGEMENT.unseen)
 			turn(160) -- the next window: the one before had 600, counted as HURT_FRAMES
 			assert.is_true(math.abs(militarytm.FIGHT.estimate - (1080 / 120) ^ 2) < 1e-6)
 			list[1]:OwnerDamaged(nil, damageOf(300)) -- 900 in 150 + 0 frames: 180 a second
@@ -1492,7 +1492,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				local SQUAD = squadOf(list[1])
 				assert.same(
 					{ "raid", 3, "armpw", "forming" },
-					{ SQUAD.MISSION and SQUAD.MISSION.name, membersOf(SQUAD), SQUAD.RAID.def, squadOf(rock).state }
+					{ SQUAD.MISSION and SQUAD.MISSION.name, membersOf(SQUAD), SQUAD.LOG.raid.def, squadOf(rock).state }
 				)
 			end
 		)
@@ -1624,7 +1624,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				turn()
 				assert.same(
 					{ "raid", 1, 0 },
-					{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.RAID.stayed, militarytm.ENDED.left }
+					{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.LOG.raid.stayed, militarytm.ENDED.left }
 				)
 				world.blobs.G[1].POS.x = 600 + 700 -- there already: not in time
 				turn()
@@ -2394,7 +2394,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			wounded(list[1])
 			world.frame = world.frame + 30
 			list[1]:OwnerDead()
-			assert.equal(1, SQUAD.TRIP.lost)
+			assert.equal(1, SQUAD.LOG.TRIP.lost)
 			local pattern = "^%[SGO bb%] %d+ 1 wounded_dead def=armpw at=nano frames=30 far=%d+ x=100 z=100$"
 			assert.equal(1, #lines(pattern))
 		end)
@@ -2436,7 +2436,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			army(3)
 			militarytm:Update()
 			local SQUAD = militarytm.SQUADS[1]
-			SQUAD.TRIP.road, SQUAD.TRIP.arrived = 2000, 300
+			SQUAD.LOG.TRIP.road, SQUAD.LOG.TRIP.arrived = 2000, 300
 			militarytm:endTrip(SQUAD, "over", 1000)
 			world.frame = 1800
 			militarytm:Update()
@@ -2508,8 +2508,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local second = unit("armfig")
 			assert.is_true(GONE ~= nil and GONE ~= SQUAD and GONE.gone)
 			assert.same({ SQUAD, 2 }, { squadOf(second), membersOf(SQUAD) })
-			assert.is_false(GONE.TRIP.on) -- no trip started after the merge: it would never end
-			assert.is_false(GONE.AIR.on)
+			assert.is_false(GONE.LOG.TRIP.on) -- no trip started after the merge: it would never end
+			assert.is_false(GONE.LOG.airpatrol.on)
 			assert.is_falsy(GONE.joining)
 		end)
 
@@ -2562,16 +2562,16 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ "airpatrol", 2 }, { SQUAD.MISSION and SQUAD.MISSION.name, membersOf(SQUAD) })
 			plane(900, "armfig", BASE_X + 500, BASE_Z) -- a fighter: harmless
 			turn()
-			assert.equal(0, SQUAD.AIR.target)
+			assert.equal(0, SQUAD.STATE.airpatrol.target)
 			world.threat[world.grid:RawPosToIndex(BASE_X + 600, BASE_Z)] = 100
 			plane(901, "armthund", BASE_X + 600, BASE_Z) -- under the antiair of the enemy
 			turn()
-			assert.equal(0, SQUAD.AIR.target)
+			assert.equal(0, SQUAD.STATE.airpatrol.target)
 			plane(902, "armthund", BASE_X, BASE_Z + 300) -- the event: at once, the squad had no order in this turn
-			assert.same({ 902, CMD.ATTACK }, { SQUAD.AIR.target, lastOrder(list[1]).commands[1] })
+			assert.same({ 902, CMD.ATTACK }, { SQUAD.STATE.airpatrol.target, lastOrder(list[1]).commands[1] })
 			world.units[902].dying = true
 			turn()
-			assert.same({ 0, CMD.PATROL }, { SQUAD.AIR.target, lastOrder(list[1]).commands[2] })
+			assert.same({ 0, CMD.PATROL }, { SQUAD.STATE.airpatrol.target, lastOrder(list[1]).commands[2] })
 			assert.equal(1, #lines(" airpatrol squad=%d+ intercept=armthund metal=145 units=2 frames=%d+ how=killed$"))
 		end)
 

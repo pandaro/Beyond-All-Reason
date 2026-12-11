@@ -240,6 +240,16 @@ local MISSION = {
 }
 MilitaryTM.MISSIONS.airpatrol = MISSION
 
+--the state of a squad for the patrol: the last look, its intercept (target 0 if none) since targetFrame, the unit of the
+--bombers it guards
+function MISSION.NewState()
+	return { look = 0, target = 0, targetFrame = 0, guarded = 0 }
+end
+
+function MISSION.NewLog() --the record of its lines airpatrol (DebugGM.BLACKBOX)
+	return { on = false, frame = 0, kind = "", units = 0, intercepts = 0, killed = 0, targetName = "", targetMetal = 0 }
+end
+
 function MISSION.Accepts(behaviour)
 	return behaviour ~= nil and not behaviour.isScout
 end
@@ -293,9 +303,9 @@ end
 --at its turn: the intercept is looked at (over, or a new one), the escort follows its bombers, the patrol moves to a
 --better point. Always true: no engagement and no timeout for the planes
 function MISSION.Turn(tm, SQUAD, frame)
-	local AIR = SQUAD.AIR
+	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
 	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
-	if AIR.target > 0 then
+	if STATE.target > 0 then
 		local how = tm:interceptOver(SQUAD, frame)
 		if how then
 			tm:endIntercept(SQUAD, how, frame)
@@ -305,15 +315,15 @@ function MISSION.Turn(tm, SQUAD, frame)
 	end
 	local GOAL = SQUAD.GOAL
 	if GOAL.airEscort > 0 then
-		if AIR.guarded ~= tm:escortLeader(GOAL.airEscort) and tm:mayOrder(SQUAD) then
+		if STATE.guarded ~= tm:escortLeader(GOAL.airEscort) and tm:mayOrder(SQUAD) then
 			tm:airGo(SQUAD)
 		end
 		return true
 	end
-	if frame - AIR.look < AIR_LOOK_FRAMES or not tm:mayOrder(SQUAD) then
+	if frame - STATE.look < AIR_LOOK_FRAMES or not tm:mayOrder(SQUAD) then
 		return true
 	end
-	AIR.look = frame
+	STATE.look = frame
 	if tm:intercept(SQUAD, frame) then
 		return true
 	end
@@ -326,8 +336,8 @@ function MISSION.Turn(tm, SQUAD, frame)
 end
 
 function MISSION.Started(_, SQUAD, frame)
-	local AIR = SQUAD.AIR
-	AIR.on, AIR.frame, AIR.look, AIR.intercepts, AIR.killed = true, frame, frame, 0, 0
+	local AIR = SQUAD.LOG.airpatrol
+	AIR.on, AIR.frame, SQUAD.STATE.airpatrol.look, AIR.intercepts, AIR.killed = true, frame, frame, 0, 0
 	AIR.kind = SQUAD.GOAL.airEscort > 0 and "escort" or "patrol"
 	AIR.units = #SQUAD.MEMBERS
 end
@@ -335,12 +345,12 @@ end
 --the line airpatrol of the mission; its units are the most it had, counted at its turns and at its end (SGO 3, task 2:
 --counted at the start they were almost always 1, the others join after)
 function MISSION.Ended(tm, SQUAD, how, frame)
-	local AIR = SQUAD.AIR
+	local AIR = SQUAD.LOG.airpatrol
 	if not AIR.on then
 		return
 	end
 	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
-	if AIR.target > 0 then
+	if SQUAD.STATE.airpatrol.target > 0 then
 		tm:endIntercept(SQUAD, "over", frame)
 	end
 	AIR.on = false
@@ -476,7 +486,7 @@ end
 --toward the middle of the map. The squad never times out (it arrives at once), and its orders have no timeout: the
 --outbox takes only a game frame. One order for each plane: '2-1' takes one unit
 function MilitaryTM:airGo(SQUAD)
-	local GOAL, AIR = SQUAD.GOAL, SQUAD.AIR
+	local GOAL, STATE = SQUAD.GOAL, SQUAD.STATE.airpatrol
 	SQUAD.phase, SQUAD.arrived = "air", true
 	if SQUAD.dirty then
 		self:rebuild(SQUAD)
@@ -484,9 +494,9 @@ function MilitaryTM:airGo(SQUAD)
 	self:CountOrder(SQUAD)
 	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, HUGE
 	if GOAL.airEscort > 0 then
-		AIR.guarded = self:escortLeader(GOAL.airEscort)
-		if AIR.guarded > 0 then
-			self.GUARD_PARAMS[1] = AIR.guarded
+		STATE.guarded = self:escortLeader(GOAL.airEscort)
+		if STATE.guarded > 0 then
+			self.GUARD_PARAMS[1] = STATE.guarded
 			self.game:GiveOrder(SQUAD.IDS, CMD.GUARD, self.GUARD_PARAMS, 0, "1-2")
 		end
 		return
@@ -531,8 +541,8 @@ function MilitaryTM:intercept(SQUAD, frame)
 	if not best then
 		return false
 	end
-	local AIR = SQUAD.AIR
-	AIR.target, AIR.targetName, AIR.targetFrame = best.id, best.UNIT.name, frame
+	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
+	STATE.target, AIR.targetName, STATE.targetFrame = best.id, best.UNIT.name, frame
 	AIR.targetMetal, AIR.intercepts = best.UNIT.metalCost, AIR.intercepts + 1
 	self.counts.intercepts = self.counts.intercepts + 1
 	if SQUAD.dirty then
@@ -547,8 +557,8 @@ end
 
 --how the intercept is over: killed, gone (out of sight), antiair (its target under it), timeout; nil if not
 function MilitaryTM:interceptOver(SQUAD, frame)
-	local AIR = SQUAD.AIR
-	local target = AIR.target
+	local STATE = SQUAD.STATE.airpatrol
+	local target = STATE.target
 	if spGetUnitIsDead(target) ~= false then
 		return "killed"
 	end
@@ -560,14 +570,14 @@ function MilitaryTM:interceptOver(SQUAD, frame)
 	if x and self:AirRisk(SQUAD.UNIT, x, z) > AIR_RISK then
 		return "antiair"
 	end
-	if frame - AIR.targetFrame >= INTERCEPT_FRAMES then
+	if frame - STATE.targetFrame >= INTERCEPT_FRAMES then
 		return "timeout"
 	end
 	return nil
 end
 
 function MilitaryTM:endIntercept(SQUAD, how, frame) --the line airpatrol of the intercept
-	local AIR = SQUAD.AIR
+	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
 	if how == "killed" then
 		AIR.killed = AIR.killed + 1
 	end
@@ -578,12 +588,12 @@ function MilitaryTM:endIntercept(SQUAD, how, frame) --the line airpatrol of the 
 			AIR.targetName,
 			AIR.targetMetal,
 			#SQUAD.MEMBERS,
-			frame - AIR.targetFrame,
+			frame - STATE.targetFrame,
 			how
 		)
 		DebugGM.BB(frame, self.teamId, "airpatrol", text)
 	end
-	AIR.target = 0
+	STATE.target = 0
 end
 
 --a plane of the enemy came into sight (MilitaryTM:UnitEnteredLos): every patrol takes an intercept now if it may have
@@ -592,11 +602,11 @@ function MilitaryTM:AirSeen(frame)
 	self.airSeenFrame = -1
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local patrol = SQUAD.MISSION == MISSION and SQUAD.GOAL.airEscort <= 0 and SQUAD.state == "active"
-		if patrol and SQUAD.AIR.target <= 0 and #SQUAD.MEMBERS > 0 then
+		if patrol and SQUAD.STATE.airpatrol.target <= 0 and #SQUAD.MEMBERS > 0 then
 			if self:mayOrder(SQUAD) then
 				self:intercept(SQUAD, frame)
 			else
-				SQUAD.AIR.look = -AIR_LOOK_FRAMES
+				SQUAD.STATE.airpatrol.look = -AIR_LOOK_FRAMES
 			end
 		end
 	end

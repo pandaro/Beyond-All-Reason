@@ -273,7 +273,11 @@ describe("SGO military_air", function()
 			militarytm:airGo(SQUAD)
 			assert.same(
 				{ CMD.GUARD, 5, 5 },
-				{ world.orders[#world.orders].commands[1], world.orders[#world.orders].params[1][1], SQUAD.AIR.guarded }
+				{
+					world.orders[#world.orders].commands[1],
+					world.orders[#world.orders].params[1][1],
+					SQUAD.STATE.airpatrol.guarded,
+				}
 			)
 		end)
 	end)
@@ -290,11 +294,11 @@ describe("SGO military_air", function()
 				world.threat[world.grid:RawPosToIndex(600, 600)] = 1
 				next(1)
 				assert.is_true(militarytm:intercept(SQUAD, world.frame))
-				local AIR = SQUAD.AIR
+				local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
 				assert.same({ 903, "armthund", world.frame, 145, 1, 1 }, {
-					AIR.target,
+					STATE.target,
 					AIR.targetName,
-					AIR.targetFrame,
+					STATE.targetFrame,
 					AIR.targetMetal,
 					AIR.intercepts,
 					militarytm.counts.intercepts,
@@ -327,7 +331,7 @@ describe("SGO military_air", function()
 			militarytm:intercept(SQUAD, world.frame)
 			world.units[903] = nil
 			assert.is_true(MISSION.Turn(militarytm, SQUAD, world.frame + 30))
-			assert.same({ 0, 1 }, { SQUAD.AIR.target, SQUAD.AIR.killed })
+			assert.same({ 0, 1 }, { SQUAD.STATE.airpatrol.target, SQUAD.LOG.airpatrol.killed })
 			assert.equal(1, #M.lines(" airpatrol squad=%d+ intercept=armthund metal=145 units=2 frames=30 how=killed$"))
 			assert.equal(CMD.PATROL, world.orders[#world.orders].commands[2])
 		end)
@@ -340,7 +344,7 @@ describe("SGO military_air", function()
 				GROUND.state, GROUND.centreX, GROUND.centreZ = "active", BASE_X + 3000, BASE_Z
 				enemy(900, "armthund", BASE_X + 4000, BASE_Z) -- out of the reach of the intercept, near the squad
 				M.nextTurn()
-				local look = SQUAD.AIR.look
+				local look = SQUAD.STATE.airpatrol.look
 				assert.is_true(MISSION.Turn(militarytm, SQUAD, look + AIR_LOOK_FRAMES - 1))
 				assert.equal(BASE_X, SQUAD.GOAL.x)
 				next(1)
@@ -352,20 +356,23 @@ describe("SGO military_air", function()
 		it("AirSeen: a patrol free to order intercepts now; else at its next look", function()
 			enemy(903, "armthund", 700, 600)
 			militarytm:AirSeen(world.frame) -- the patrol had its order in this turn
-			assert.same({ 0, -AIR_LOOK_FRAMES }, { SQUAD.AIR.target, SQUAD.AIR.look })
+			assert.same({ 0, -AIR_LOOK_FRAMES }, { SQUAD.STATE.airpatrol.target, SQUAD.STATE.airpatrol.look })
 			M.nextTurn()
 			militarytm:AirSeen(world.frame)
-			assert.equal(903, SQUAD.AIR.target)
+			assert.equal(903, SQUAD.STATE.airpatrol.target)
 		end)
 
 		it("Started and Ended: the record and the line airpatrol; an intercept on ends over", function()
 			world.env.DebugGM.BLACKBOX = true
-			assert.same({ true, "patrol", 1, 2 }, { SQUAD.AIR.on, SQUAD.AIR.kind, SQUAD.AIR.units, #SQUAD.MEMBERS })
+			assert.same(
+				{ true, "patrol", 1, 2 },
+				{ SQUAD.LOG.airpatrol.on, SQUAD.LOG.airpatrol.kind, SQUAD.LOG.airpatrol.units, #SQUAD.MEMBERS }
+			)
 			enemy(903, "armthund", 700, 600)
 			M.nextTurn()
 			militarytm:intercept(SQUAD, world.frame)
 			MISSION.Ended(militarytm, SQUAD, "timeout", world.frame)
-			assert.same({ false, 0 }, { SQUAD.AIR.on, SQUAD.AIR.target })
+			assert.same({ false, 0 }, { SQUAD.LOG.airpatrol.on, SQUAD.STATE.airpatrol.target })
 			assert.equal(1, #M.lines(" airpatrol squad=%d+ intercept=armthund .* how=over$"))
 			assert.equal(
 				1,
@@ -377,7 +384,7 @@ describe("SGO military_air", function()
 			world.env.DebugGM.BLACKBOX = true
 			M.nextTurn()
 			MISSION.Turn(militarytm, SQUAD, world.frame)
-			assert.equal(2, SQUAD.AIR.units)
+			assert.equal(2, SQUAD.LOG.airpatrol.units)
 			table.remove(SQUAD.MEMBERS) -- one lost
 			MISSION.Ended(militarytm, SQUAD, "timeout", world.frame)
 			assert.equal(1, #M.lines(" airpatrol squad=%d+ mission=patrol units=2 .* how=timeout$"))

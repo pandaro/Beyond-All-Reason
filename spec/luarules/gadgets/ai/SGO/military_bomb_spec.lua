@@ -219,7 +219,7 @@ describe("SGO military_bomb", function()
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			look()
 			militarytm:assign(SQUAD, MISSION, false)
-			local BOMB = SQUAD.BOMB
+			local BOMB = SQUAD.LOG.bomb
 			assert.same(
 				{ true, "armmex", 50, "-", "armthund", 3, 435 },
 				{ BOMB.on, BOMB.target, BOMB.value, BOMB.order, BOMB.def, BOMB.units, BOMB.force }

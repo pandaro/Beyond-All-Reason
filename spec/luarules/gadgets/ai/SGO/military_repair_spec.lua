@@ -102,7 +102,7 @@ describe("SGO military_repair", function()
 	describe("the wound", function()
 		it("leaves its squad, keeps the trip on, goes to NANO_NEAR of the closest nano turret", function()
 			nano(BASE_X + 600, BASE_Z)
-			SQUAD.TRIP.on, SQUAD.TRIP.frame = true, 77
+			SQUAD.LOG.TRIP.on, SQUAD.LOG.TRIP.frame = true, 77
 			health(list[1], 40)
 			militarytm:wound(list[1])
 			assert.same({ true, 40, SQUAD, 77, false, 1 }, {
@@ -238,7 +238,7 @@ describe("SGO military_repair", function()
 
 		it("woundedDead: counted, lost on the trip it left if the trip goes on, its line", function()
 			world.env.DebugGM.BLACKBOX = true
-			local TRIP = SQUAD.TRIP
+			local TRIP = SQUAD.LOG.TRIP
 			list[1].tripSquad, list[1].tripFrame = SQUAD, TRIP.frame
 			TRIP.on, TRIP.lost = true, 0
 			militarytm:woundedDead(list[1])

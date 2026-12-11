@@ -270,46 +270,6 @@ function MilitaryTM:newSquad(mtype, UNIT)
 			bombName = "",
 			bombValue = 0,
 		},
-		--of a patrol of fighters, for its lines (military_air.lua): its intercept (target 0 if none), the unit it guards
-		AIR = {
-			on = false,
-			frame = 0,
-			look = 0,
-			kind = "",
-			units = 0,
-			intercepts = 0,
-			killed = 0,
-			target = 0,
-			targetName = "",
-			targetMetal = 0,
-			targetFrame = 0,
-			guarded = 0,
-		},
-		--of a squad of bombers, for its line (military_bomb.lua)
-		BOMB = { on = false, frame = 0, units = 0, force = 0, target = "", value = 0, order = "", risk = 0, def = "" },
-		bombKind = false, --the kind of its bombers, at the frame bombKindFrame with bombKindCount units
-		bombKindFrame = -1,
-		bombKindCount = 0,
-		--of a raid, for its line (military_raid.lua)
-		RAID = {
-			on = false,
-			frame = 0,
-			units = 0,
-			force = 0,
-			killed = 0,
-			eco = 0,
-			kind = "",
-			target = "",
-			order = "",
-			mode = "",
-			look = 0, --the last look of an escort at the targets
-			def = "", --the kind of its raiders
-			stayed = 0, --the turns it went on after a surprise, in time
-		},
-		raidKind = false, --the kind of its raiders, at the frame raidKindFrame, with raidKindCount units of raidKindForce
-		raidKindFrame = -1,
-		raidKindCount = 0,
-		raidKindForce = 0,
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not
 		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
@@ -322,34 +282,15 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		backKind = "",
 		backJoin = false,
 		backFrame = 0, --when it started to retreat
-		--the engagement: its start, the estimate then and the lowest since, the courage, the forces then, the units
-		--then, and the metal lost and killed near it since (military_engage.lua)
-		ENGAGEMENT = {
-			frame = 0,
-			estimate = 0,
-			least = 0,
-			courage = 1,
-			ours = 0,
-			enemy = 0,
-			units = 0,
-			lost = 0,
-			killed = 0,
-			unseen = false, --an attacker not seen was measured in it
-			by = "", --what started it, where the squad was, how far from the base, blobs seen in it
-			place = "",
-			base = 0,
-			known = 0,
-		},
 		--the damage it took: in the window from hurtStart, and in the one before (military_engage.lua)
 		hurtStart = 0,
 		hurtNow = 0,
 		hurtLast = 0,
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
-		--the blob that a garrison stands for (false if none), where it stands, and the record (military_interpose.lua)
+		--the blob that a garrison stands for (false if none), where it stands (military_interpose.lua)
 		interpose = false,
 		interX = 0,
 		interZ = 0,
-		INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false },
 		joining = false, --the squad of the same attack that it joins once near (military_squads.lua)
 		--on the way (military_route.lua): the last look at its road, on a road that avoids, the frame it waits since
 		--(false if not) and where
@@ -370,20 +311,6 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		step = 0, --the one it goes to
 		leader = false, --the MilitaryB that the others guard, in an escort
 		ESCORT_IDS = {}, --the unit IDs but the leader's
-		--the trip to the goal of a mission, for its lines (DebugGM.LINES.militaryStats, DebugGM.BLACKBOX)
-		TRIP = {
-			on = false,
-			mission = "",
-			frame = 0,
-			units = 0,
-			force = 0,
-			road = 0,
-			arrived = -1,
-			lost = 0,
-			orders = 0,
-			avoided = 0, --roads that avoid a bad contact
-			waited = 0, --waits for the force
-		},
 		--blob id -> the force that an attack on it needs, at the target and on the road, the road alone, the target alone:
 		--measured at the frame needsFrame from needsX, needsZ (military_route.lua)
 		NEEDS = {},
@@ -394,8 +321,55 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		needsFrame = -1000,
 		needsX = 0,
 		needsZ = 0,
+		--the state of each mission that has one, written by its file only: STATE[name of the mission] (MISSION.NewState)
+		STATE = {},
+		--what only the lines need (DebugGM.LINES.militaryStats, DebugGM.BLACKBOX): the trip, the engagement, the
+		--interposition, and the line of each mission that has one: LOG[name of the mission] (MISSION.NewLog)
+		LOG = {
+			--the trip to the goal of a mission, for its lines (DebugGM.LINES.militaryStats, DebugGM.BLACKBOX)
+			TRIP = {
+				on = false,
+				mission = "",
+				frame = 0,
+				units = 0,
+				force = 0,
+				road = 0,
+				arrived = -1,
+				lost = 0,
+				orders = 0,
+				avoided = 0, --roads that avoid a bad contact
+				waited = 0, --waits for the force
+			},
+			--the engagement: its start, the estimate then and the lowest since, the courage, the forces then, the units
+			--then, and the metal lost and killed near it since (military_engage.lua)
+			ENGAGEMENT = {
+				frame = 0,
+				estimate = 0,
+				least = 0,
+				courage = 1,
+				ours = 0,
+				enemy = 0,
+				units = 0,
+				lost = 0,
+				killed = 0,
+				unseen = false, --an attacker not seen was measured in it
+				by = "", --what started it, where the squad was, how far from the base, blobs seen in it
+				place = "",
+				base = 0,
+				known = 0,
+			},
+			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of a garrison (military_interpose.lua)
+		},
 		who = "military:" .. mtype .. ":" .. self.squadCount, --for the lines of TacticTM
 	}
+	for name, MISSION in pairs(MilitaryTM.MISSIONS) do
+		if MISSION.NewState then
+			SQUAD.STATE[name] = MISSION.NewState()
+		end
+		if MISSION.NewLog then
+			SQUAD.LOG[name] = MISSION.NewLog()
+		end
+	end
 	self.SQUADS[#self.SQUADS + 1] = SQUAD
 	return SQUAD
 end
@@ -522,8 +496,8 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		self:hunterDead(behaviour)
 	end
 	local SQUAD = behaviour.squad
-	if SQUAD and SQUAD.TRIP.on then
-		SQUAD.TRIP.lost = SQUAD.TRIP.lost + 1
+	if SQUAD and SQUAD.LOG.TRIP.on then
+		SQUAD.LOG.TRIP.lost = SQUAD.LOG.TRIP.lost + 1
 	end
 	self:leave(behaviour, "dead")
 end
@@ -638,7 +612,7 @@ end
 --the turn: no order here)
 function MilitaryTM:arrive(SQUAD, frame)
 	SQUAD.arrived = true
-	local TRIP = SQUAD.TRIP
+	local TRIP = SQUAD.LOG.TRIP
 	if TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
 	end
@@ -1033,8 +1007,8 @@ function MilitaryTM:CountOrder(SQUAD)
 	SQUAD.turnOrders = SQUAD.turnOrders + 1
 	self.turnOrdersMost = math.max(self.turnOrdersMost, SQUAD.turnOrders)
 	self.orders = self.orders + 1
-	if SQUAD.TRIP.on then
-		SQUAD.TRIP.orders = SQUAD.TRIP.orders + 1
+	if SQUAD.LOG.TRIP.on then
+		SQUAD.LOG.TRIP.orders = SQUAD.LOG.TRIP.orders + 1
 	end
 end
 
@@ -1123,7 +1097,7 @@ end
 -- the stats
 
 function MilitaryTM:startTrip(SQUAD, frame)
-	local TRIP, GOAL = SQUAD.TRIP, SQUAD.GOAL
+	local TRIP, GOAL = SQUAD.LOG.TRIP, SQUAD.GOAL
 	TRIP.on, TRIP.mission, TRIP.frame = true, GOAL.hold and "hold" or SQUAD.MISSION.name, frame
 	TRIP.units, TRIP.force, TRIP.road, TRIP.arrived, TRIP.lost = #SQUAD.MEMBERS, SQUAD.force, GOAL.road, -1, 0
 	TRIP.avoided, TRIP.waited = 0, 0
@@ -1132,7 +1106,7 @@ end
 
 --the line of the trip to the goal of a mission, arrived or not, and how it ended (ENDS)
 function MilitaryTM:endTrip(SQUAD, how, frame)
-	local TRIP = SQUAD.TRIP
+	local TRIP = SQUAD.LOG.TRIP
 	if SQUAD.MISSION and SQUAD.MISSION.Ended then
 		SQUAD.MISSION.Ended(self, SQUAD, how, frame)
 	end
