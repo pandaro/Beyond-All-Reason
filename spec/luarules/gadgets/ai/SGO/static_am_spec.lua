@@ -4,8 +4,7 @@ local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
 
 local ENEMY = SgoAlly.ENEMY_TEAM
 local OURS = 1 -- a team of the alliance
-local CLOSE_GAIN = 3
-local FAR_CELLS = 65535
+local HALF_LIFE = 9000 -- frames: the traffic halves in 5 minutes
 
 describe("SGO StaticAM", function()
 	local static ---@type table
@@ -80,7 +79,7 @@ describe("SGO StaticAM", function()
 				CELL.G, CELL.A, CELL.S = 0, 0, 0
 			end),
 		}
-		ally.enemyam = { LIST = {}, ENEMY_TEAMS = { [ENEMY] = true } }
+		ally.enemyam = { LIST = {}, ENEMIES = {}, ENEMY_TEAMS = { [ENEMY] = true } }
 		ally.ecoam = {
 			TEAM_LIST = {},
 			StartOf = function(_, teamId)
@@ -105,9 +104,33 @@ describe("SGO StaticAM", function()
 		SgoAlly.add(world, "path_gm", "PathGM")
 	end
 
-	local function seen(X, Z, UNIT, set) -- an enemy of EnemyAM at this turn
-		local LIST = world.ally.enemyam.LIST
-		LIST[#LIST + 1] = { set = set or "los", UNIT = UNIT or world.DEFS[1], INDEX = cell(X, Z), layer = "G" }
+	local nextID = 0
+	-- an enemy of EnemyAM from this turn on, until gone: its data, whose INDEX moves it
+	local function seen(X, Z, UNIT, set)
+		local enemyam = world.ally.enemyam
+		nextID = nextID + 1
+		local ENEMY = { id = nextID, set = set or "los", UNIT = UNIT or world.DEFS[1], INDEX = cell(X, Z), layer = "G" }
+		enemyam.LIST[#enemyam.LIST + 1], enemyam.ENEMIES[nextID] = ENEMY, ENEMY
+		return ENEMY
+	end
+
+	local function gone(ENEMY) -- dead, or forgotten by EnemyAM
+		local enemyam = world.ally.enemyam
+		for n, OTHER in ipairs(enemyam.LIST) do
+			if OTHER == ENEMY then
+				table.remove(enemyam.LIST, n)
+				break
+			end
+		end
+		enemyam.ENEMIES[ENEMY.id] = nil
+	end
+
+	local function diagonal() -- of the map, elmos
+		return math.sqrt(world.grid.elmoMapSizeX ^ 2 + world.grid.elmoMapSizeZ ^ 2)
+	end
+
+	local function tenths(share)
+		return math.floor(10 * share + 0.5) / 10
 	end
 
 	local function cover(X, Z, metal)
@@ -149,12 +172,121 @@ describe("SGO StaticAM", function()
 			seen(3, 1, world.DEFS[1], "ghost")
 			seen(3, 1, world.DEFS[2]) -- unarmed
 			seen(3, 1, world.DEFS[6]) -- a turret
-			world.ally.enemyam.LIST[#world.ally.enemyam.LIST + 1] =
-				{ set = "los", UNIT = world.DEFS[1], INDEX = cell(4, 1), layer = "S" }
+			seen(4, 1).layer = "S"
 			static:Update()
-			assert.near(100 * (1 + CLOSE_GAIN / 5), static:TrafficMetal(cell(5, 1)), 1e-9)
-			assert.near(100 * (1 + CLOSE_GAIN / 2), static:TrafficMetal(cell(2, 1)), 1e-9)
+			assert.same({ 100, 100 }, { static:TrafficMetal(cell(5, 1)), static:TrafficMetal(cell(2, 1)) })
 			assert.same({ 0, 0 }, { static:TrafficMetal(cell(3, 1)), static:TrafficMetal(cell(4, 1)) })
+			local side = world.grid.gridSize
+			local far, near = 1 - 4 * side / diagonal(), 1 - side / diagonal() -- the closeness of each
+			assert.same({ 1, tenths(far / near) }, { static:Traffic(cell(2, 1)), static:Traffic(cell(5, 1)) })
+		end)
+
+		it("counts a passage: an enemy that stays in a cell for 60 turns as one that crosses it in a turn", function()
+			map({ "........" })
+			seen(3, 1)
+			local CROSSING = seen(6, 1)
+			static:Update()
+			gone(CROSSING)
+			for _ = 2, 60 do
+				world.frame = world.frame + 15
+				static:Update()
+			end
+			local left = 100 * 0.5 ^ (world.frame / HALF_LIFE)
+			assert.near(left, static:TrafficMetal(cell(3, 1)), 1e-6)
+			assert.near(left, static:TrafficMetal(cell(6, 1)), 1e-6)
+		end)
+
+		it("gives the same grids with turns every 15 frames and every 57, but for the decay", function()
+			local LAST = 57 * 20 -- a frame of both: 15 * 76
+			local DWELL = 120 -- frames of the enemy in each cell, more than a turn: every cell is seen
+			local function crossing(step)
+				map({ "........" })
+				territory[cell(1, 1)] = "ours"
+				local ENEMY = seen(1, 1)
+				for frame = 0, LAST, step do
+					world.frame = frame
+					ENEMY.INDEX = cell(math.min(8, math.floor(frame / DWELL) + 1), 1)
+					static:Update()
+				end
+				local METAL, SHARES = {}, {}
+				for X = 1, 8 do
+					METAL[X], SHARES[X] = static:TrafficMetal(cell(X, 1)), static:Traffic(cell(X, 1))
+				end
+				return METAL, SHARES
+			end
+			local METAL15, SHARES15 = crossing(15)
+			local METAL57, SHARES57 = crossing(57)
+			local late = 1 - 0.5 ^ (57 / HALF_LIFE) -- a passage seen at most a turn of 57 frames late decays less
+			for X = 1, 8 do
+				assert.is_true(METAL15[X] > 0)
+				assert.near(METAL15[X], METAL57[X], late * METAL15[X])
+			end
+			assert.same(SHARES15, SHARES57)
+		end)
+
+		it("forgets slowly: the same flow from the north and then from the south, the north is worth less", function()
+			map({ "...", "...", "..." })
+			local function flow(X, Z)
+				local ENEMIES = {}
+				for n = 1, 5 do
+					ENEMIES[n] = seen(X, Z)
+				end
+				static:Update()
+				for _, ENEMY in ipairs(ENEMIES) do
+					gone(ENEMY)
+				end
+			end
+			flow(2, 1)
+			world.frame = 2 * HALF_LIFE -- two half-lives without a passage in the north
+			flow(2, 3)
+			assert.near(500 / 4, static:TrafficMetal(cell(2, 1)), 1e-6)
+			assert.equal(500, static:TrafficMetal(cell(2, 3)))
+			assert.same({ 0.3, 1 }, { static:Traffic(cell(2, 1)), static:Traffic(cell(2, 3)) })
+		end)
+
+		it("keeps the weight of a passage in a cell that was ours then, when the cell is lost", function()
+			map({ "........" })
+			territory[cell(1, 1)], territory[cell(4, 1)] = "ours", "ours"
+			seen(1, 1)
+			seen(4, 1)
+			static:Update()
+			territory[cell(4, 1)] = nil
+			turn()
+			seen(4, 1) -- 3 cells from our territory now
+			static:Update()
+			local after = 1 - 3 * world.grid.gridSize / diagonal()
+			assert.equal(200, static:TrafficMetal(cell(4, 1)))
+			assert.same({ 1, tenths(1 / (1 + after)) }, { static:Traffic(cell(4, 1)), static:Traffic(cell(1, 1)) })
+		end)
+
+		it("forgets the cell of an enemy gone from EnemyAM, and counts it again when it is back", function()
+			map({ "........" })
+			local ENEMY = seen(3, 1)
+			static:Update()
+			gone(ENEMY)
+			static:Update()
+			assert.is_nil(next(static.PASSED))
+			local enemyam = world.ally.enemyam
+			enemyam.LIST[1], enemyam.ENEMIES[ENEMY.id] = ENEMY, ENEMY
+			static:Update()
+			assert.equal(200, static:TrafficMetal(cell(3, 1)))
+		end)
+
+		it("halves total and most in a half-life, and drops the cells under half a tenth of the most", function()
+			map({ "........" })
+			seen(2, 1)
+			seen(5, 1, { metalCost = 1500, maxRange = 300, isImmobile = false })
+			static:Update()
+			assert.same({ 1600, 1500, 2 }, { static.total, static.most, #static.HOT })
+			world.frame = HALF_LIFE
+			static:Update()
+			assert.same({ 800, 750, 750, 2 }, { static.total, static.most, static.mostAlone, #static.HOT })
+			seen(6, 1, { metalCost = 30000, maxRange = 300, isImmobile = false })
+			static:Update()
+			assert.same({ 0, 3 }, { static:Traffic(cell(2, 1)), #static.HOT }) -- 50 of 30000
+			world.frame = HALF_LIFE + 1 -- out at the next decay, and 5 too: 750 of 30000
+			static:Update()
+			assert.same({ 0, 0, 1 }, { static:TrafficMetal(cell(2, 1)), static:TrafficMetal(cell(5, 1)), #static.HOT })
 		end)
 
 		it("adds the hits taken, read from DamageAM", function()
@@ -171,31 +303,27 @@ describe("SGO StaticAM", function()
 			assert.same({ 10, 1 }, { static.most, static:Traffic(cell(6, 1)) }) -- the hits change by themselves
 		end)
 
-		it("is read as the share of the busiest cell, in tenths, 0 under 0.05, and never halves", function()
+		it("is read as the share of the busiest cell, in tenths, 0 under 0.05", function()
 			map({ "........" })
 			local BIG = { metalCost = 120000, maxRange = 300, isImmobile = false }
-			local factor = 1 + CLOSE_GAIN / (1 + FAR_CELLS) -- no territory
 			assert.equal(0, static:Traffic(cell(3, 1))) -- no traffic at all
 			seen(3, 1, BIG)
 			static:Update()
 			static:Update()
-			assert.near(240000 * factor, static:TrafficMetal(cell(3, 1)), 1e-6) -- two turns, whole
+			assert.equal(120000, static:TrafficMetal(cell(3, 1))) -- one passage; no territory: no weight
 			assert.equal(1, static:Traffic(cell(3, 1)))
 			local most = static.most
-			static:addTraffic(cell(5, 1), 0.34 * most) -- 0.34: 0.3
-			static:addTraffic(cell(6, 1), 0.36 * most) -- 0.36: 0.4
-			static:addTraffic(cell(7, 1), 0.049 * most) -- under 0.05: none
-			static:addTraffic(cell(8, 1), 0.051 * most) -- 0.1
-			assert.same(
-				{ 0.3, 0.4, 0, 0.1 },
-				{
-					static:Traffic(cell(5, 1)),
-					static:Traffic(cell(6, 1)),
-					static:Traffic(cell(7, 1)),
-					static:Traffic(cell(8, 1)),
-				}
-			)
-			static:addTraffic(cell(5, 1), 2 * most) -- the busiest now: 2.34, and 1 / 2.34 is 0.4
+			static:addTraffic(cell(5, 1), 0.34 * most, 1) -- 0.34: 0.3
+			static:addTraffic(cell(6, 1), 0.36 * most, 1) -- 0.36: 0.4
+			static:addTraffic(cell(7, 1), 0.049 * most, 1) -- under 0.05: none
+			static:addTraffic(cell(8, 1), 0.051 * most, 1) -- 0.1
+			assert.same({ 0.3, 0.4, 0, 0.1 }, {
+				static:Traffic(cell(5, 1)),
+				static:Traffic(cell(6, 1)),
+				static:Traffic(cell(7, 1)),
+				static:Traffic(cell(8, 1)),
+			})
+			static:addTraffic(cell(5, 1), 2 * most, 1) -- the busiest now: 2.34, and 1 / 2.34 is 0.4
 			assert.same({ 1, 0.4 }, { static:Traffic(cell(5, 1)), static:Traffic(cell(3, 1)) })
 		end)
 	end)
@@ -252,20 +380,20 @@ describe("SGO StaticAM", function()
 
 		it("are chosen again only when the traffic changed by more than ENTRY_CHANGE, or the territory", function()
 			map({ "................" })
-			static:addTraffic(cell(3, 1), 100)
+			static:addTraffic(cell(3, 1), 100, 1)
 			static:Update()
-			static:addTraffic(cell(10, 1), 20)
+			static:addTraffic(cell(10, 1), 20, 1)
 			static:Update()
 			assert.same({ cell(3, 1) }, static:Entries())
-			static:addTraffic(cell(10, 1), 1)
+			static:addTraffic(cell(10, 1), 1, 1)
 			static:Update()
 			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
-			static:addTraffic(cell(15, 1), 4)
+			static:addTraffic(cell(15, 1), 4, 1)
 			static:Update()
 			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
 			turn() -- chosen again, but 4 of 100 is under 0.05: no entry
 			assert.same({ cell(3, 1), cell(10, 1) }, static:Entries())
-			static:addTraffic(cell(15, 1), 2)
+			static:addTraffic(cell(15, 1), 2, 1)
 			turn()
 			assert.same({ cell(3, 1), cell(10, 1), cell(15, 1) }, static:Entries())
 		end)

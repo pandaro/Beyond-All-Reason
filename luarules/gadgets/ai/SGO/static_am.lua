@@ -1,16 +1,18 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
---where the defence of the alliance has holes: the cells where the armed enemies are often seen (traffic), the entries
+--where the defence of the alliance has holes: the cells where the armed enemies try to pass (traffic), the entries
 --from there, and the cheapest paths of the land from the entries to what we have, with our turrets as weights. It
---knows; it decides nothing. The traffic of a cell is kept in metal and read as its share of the cell with the most (the
---user, 10 December 2026: the busiest cell is 1, the others in proportion), rounded to a tenth: at most 10 steps, and
---under 0.05 it is 0. Nothing is forgotten: the enemies of now are the blobs of BlobsAM
+--knows; it decides nothing. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times
+--how close the cell was to our territory then. The traffic of a cell is read as its share of the cell with the most of
+--the second (the busiest cell is 1, the others in proportion), rounded to a tenth: at most 10 steps, and under 0.05 it
+--is 0. It halves in HALF_LIFE frames of the game: the enemies of now are the blobs of BlobsAM
 StaticAM = class(Module)
 
 local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
---TEMPORARY: an enemy in our territory adds 1 + CLOSE_GAIN times its metal to the traffic, at d cells 1 + CLOSE_GAIN / (1 + d)
-local CLOSE_GAIN = 3 --@tune 2 6
+local HALF_LIFE = 9000 --@tune 3600 18000 frames in which the traffic halves: 5 minutes
+local STEPS = 10 --the share of the traffic is read in tenths
+local LEAST_SHARE = 0.5 / STEPS --under this share of the most a cell reads 0, and it leaves the hot cells
 local ENTRIES = 5 --@tune 3 10
 --TEMPORARY: the entries are chosen again when the traffic in all changed by more than this part since the last choice
 local ENTRY_CHANGE = 0.2 --@tune 0.1 0.4
@@ -44,10 +46,13 @@ function StaticAM:Init()
 	self.DRAW_LAYERS = { traffic = true, entries = true, breach = true, weak = true } ---@type table<string, boolean>
 	self:EchoDebug("StaticAM START")
 	local grid = self.ai.gridgm
-	self.TRAFFIC = grid:NewDense() --metal, by how close to our territory
+	self.TRAFFIC = grid:NewDense() --metal times how close to our territory, at each passage
+	self.METAL = grid:NewDense() --metal, at each passage
 	self.HOT = {} ---@type integer[] the cells with traffic
-	self.total = 0 ---@type number the traffic of all the cells, in metal
-	self.most = 0 ---@type number the most traffic of a cell, in metal, the hits taken there too: its share is 1
+	self.PASSED = {} ---@type table<integer, integer?> enemy -> the cell where it was counted last, while EnemyAM has it
+	self.decayFrame = 0 ---@type integer the frame of the traffic now
+	self.total = 0 ---@type number the traffic of all the cells (TRAFFIC)
+	self.most = 0 ---@type number the most traffic of a cell (TRAFFIC), the hits taken there too: its share is 1
 	self.mostAlone = 0 ---@type number the same without the hits
 	self.NEAR = grid:NewDense(FAR_CELLS) --cells from our territory, or from our bases
 	self.SOURCES = {} ---@type integer[] of NEAR
@@ -76,6 +81,7 @@ end
 
 function StaticAM:Update()
 	self:near()
+	self:decay()
 	self:count()
 	local GROUND = self.ai.controlam.GROUNDS[MTYPE] ---@type table?
 	if GROUND and GROUND.ready then
@@ -93,18 +99,26 @@ end
 
 -- what the others ask
 
-function StaticAM:TrafficMetal(i) --of the cell i in metal, with the hits taken there (DamageAM)
+function StaticAM:hits(i) --taken in the cell i, in metal (DamageAM)
 	local CELL = self.ai.damageam.DAMAGE:GetMarked(i)
-	return self.TRAFFIC:Get(i) + (CELL and CELL.G or 0)
+	return CELL and CELL.G or 0
 end
 
---of the cell i, as its share of the most of a cell (TrafficMetal), 0 to 1 in tenths: under 0.05 it is 0
+function StaticAM:TrafficMetal(i) --of the cell i in metal, with the hits taken there
+	return self.METAL:Get(i) + self:hits(i)
+end
+
+function StaticAM:weighted(i) --of the cell i by how close to our territory, with the hits taken there
+	return self.TRAFFIC:Get(i) + self:hits(i)
+end
+
+--of the cell i, as its share of the most of a cell (weighted), 0 to 1 in tenths: under 0.05 it is 0
 function StaticAM:Traffic(i)
 	local most = self.most
 	if most <= 0 then
 		return 0
 	end
-	return math.min(math.floor(10 * self:TrafficMetal(i) / most + 0.5) / 10, 1)
+	return math.min(math.floor(STEPS * self:weighted(i) / most + 0.5) / STEPS, 1)
 end
 
 function StaticAM:Entries() --the cells where the enemy comes from, in order of index
@@ -154,33 +168,84 @@ function StaticAM:near()
 	self.ai.gridgm:Distances(SOURCES, self.NEAR)
 end
 
---the armed mobile enemies of the surface in the los at this turn: the list of EnemyAM has the set, the type and the cell
---of each, and its layers of metal mix the ghosts with the ones seen
+--1 in our territory, down to 0 at the diagonal of the map from it, as the zones of TacticTM are scored; 1 everywhere
+--without territory nor bases, where no distance is known
+function StaticAM:closeness(i)
+	local cells = self.NEAR:Get(i)
+	if cells >= FAR_CELLS then
+		return 1
+	end
+	local grid = self.ai.gridgm
+	local diagonal = math.sqrt(grid.elmoMapSizeX ^ 2 + grid.elmoMapSizeZ ^ 2)
+	return math.max(0, 1 - cells * grid.gridSize / diagonal)
+end
+
+--the traffic older by the frames since the last turn: it halves in HALF_LIFE; a cell under LEAST_SHARE of the most
+--leaves the hot cells
+function StaticAM:decay()
+	local frame = self.game:Frame()
+	local factor = 0.5 ^ ((frame - self.decayFrame) / HALF_LIFE)
+	self.decayFrame = frame
+	if factor >= 1 then
+		return
+	end
+	local TRAFFIC, METAL, HOT = self.TRAFFIC, self.METAL, self.HOT
+	local least = LEAST_SHARE * self.most * factor
+	local total, most = 0, 0
+	for n = #HOT, 1, -1 do
+		local i = HOT[n]
+		local traffic = TRAFFIC:Get(i) * factor
+		if traffic < least then
+			TRAFFIC:Set(i, 0)
+			METAL:Set(i, 0)
+			HOT[n] = HOT[#HOT]
+			HOT[#HOT] = nil
+		else
+			TRAFFIC:Set(i, traffic)
+			METAL:Set(i, METAL:Get(i) * factor)
+			total, most = total + traffic, math.max(most, traffic)
+		end
+	end
+	self.total, self.mostAlone, self.most = total, most, self.most * factor
+end
+
+--the armed mobile enemies of the surface in the los at this turn that entered another cell: the list of EnemyAM has
+--the set, the type and the cell of each, and its layers of metal mix the ghosts with the ones seen. The cell of an
+--enemy is forgotten with it
 function StaticAM:count()
-	local NEAR = self.NEAR
+	local PASSED = self.PASSED
 	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
 		local UNIT, i = ENEMY.UNIT, ENEMY.INDEX
-		if ENEMY.set == "los" and UNIT and i and ENEMY.layer == "G" and not UNIT.isImmobile and UNIT.maxRange > 0 then
-			self:addTraffic(i, UNIT.metalCost * (1 + CLOSE_GAIN / (1 + NEAR:Get(i))))
+		local armed = UNIT and not UNIT.isImmobile and UNIT.maxRange > 0
+		if ENEMY.set == "los" and armed and i and ENEMY.layer == "G" and PASSED[ENEMY.id] ~= i then
+			PASSED[ENEMY.id] = i
+			self:addTraffic(i, UNIT.metalCost, self:closeness(i))
+		end
+	end
+	local ENEMIES = self.ai.enemyam.ENEMIES
+	for unitID in pairs(PASSED) do
+		if not ENEMIES[unitID] then
+			PASSED[unitID] = nil
 		end
 	end
 	self:mostTraffic()
 end
 
-function StaticAM:addTraffic(i, metal)
-	if self.TRAFFIC:Get(i) == 0 then
+function StaticAM:addTraffic(i, metal, closeness) --a passage of metal in the cell i, closeness 0 to 1
+	if self.METAL:Get(i) == 0 then
 		self.HOT[#self.HOT + 1] = i
 	end
-	local traffic = self.TRAFFIC:Add(i, metal)
+	self.METAL:Add(i, metal)
+	local traffic = self.TRAFFIC:Add(i, metal * closeness)
 	self.mostAlone, self.most = math.max(self.mostAlone, traffic), math.max(self.most, traffic)
-	self.total = self.total + metal
+	self.total = self.total + metal * closeness
 end
 
---the most of a cell with the hits: the traffic alone only grows (addTraffic), the hits of DamageAM change by themselves
+--the most of a cell with the hits: the traffic alone changes in decay and addTraffic, the hits of DamageAM by themselves
 function StaticAM:mostTraffic()
 	local DAMAGE, most = self.ai.damageam.DAMAGE, self.mostAlone
 	for _, i in ipairs(DAMAGE.LIST) do
-		most = math.max(most, self:TrafficMetal(i))
+		most = math.max(most, self:weighted(i))
 	end
 	self.most = most
 end
