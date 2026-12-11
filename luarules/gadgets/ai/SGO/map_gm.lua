@@ -379,6 +379,7 @@ end
 --a run is a stretch of passable squares in a row; the runs that touch on a side are in the same set of a union-find,
 --and a run that touches none of the row before begins a set
 function MapGM:newScan(CLASS)
+	CLASS.ROWS = {} ---@type table<integer, integer[]> row of squares (from 0) -> its runs, kept (keepRow)
 	CLASS.SCAN = {
 		PARENT = {}, --node -> its parent
 		AREA = {}, --node -> the squares counted with it
@@ -403,6 +404,16 @@ function MapGM:newScan(CLASS)
 		PART_ROOT = {}, --part -> the root of its squares
 		BELOW = {}, --X -> column -> the part on the last row of the cell above, 0 if none
 	}
+end
+
+--the runs of the row qz in CLASS.ROWS[qz]: first and last square of each, in a row. squarePasses reads them
+local function keepRow(CLASS, qz)
+	local SCAN, ROW = CLASS.SCAN, {}
+	local A, B = SCAN.A, SCAN.B
+	for k = 1, SCAN.n do
+		ROW[2 * k - 1], ROW[2 * k] = A[k], B[k]
+	end
+	CLASS.ROWS[qz] = ROW
 end
 
 function MapGM:scanSquares(CLASSES, SEA) --SEA: the runs of the sea, made from the heights, as newFine returns it
@@ -452,6 +463,7 @@ function MapGM:scanSquares(CLASSES, SEA) --SEA: the runs of the sea, made from t
 				self:fineRow(CLASS, qz)
 			end
 			if not CLASS.fineOnly then
+				keepRow(CLASS, qz)
 				self:joinRow(CLASS, qz)
 			end
 		end
@@ -1052,22 +1064,25 @@ end
 
 -- reading the components
 
-function MapGM:squarePasses(CLASS, qx, qz) --the rule on the square qx, qz (from 0), read from the engine as the scan does
-	local sideX, sideZ = self.squaresX, self.squaresZ
-	local height = math.max(
-		Toolbox.Corner(qx, qz, sideX, sideZ),
-		Toolbox.Corner(qx + 1, qz, sideX, sideZ),
-		Toolbox.Corner(qx, qz + 1, sideX, sideZ),
-		Toolbox.Corner(qx + 1, qz + 1, sideX, sideZ)
-	)
-	local slopeX = math.floor(qx / SLOPE_SQUARES) * SLOPE_SQUARE + SLOPE_SQUARE / 2
-	local slopeZ = math.floor(qz / SLOPE_SQUARES) * SLOPE_SQUARE + SLOPE_SQUARE / 2
-	local _, _, _, slope = Spring.GetGroundNormal(slopeX, slopeZ)
-	local terrainType = nil
-	if CLASS.STOPS then
-		terrainType = Spring.GetGroundInfo(slopeX, slopeZ) --the first value, the index
+--the square qx, qz (from 0) passes: in a run of its row, as the scan in Init read the terrain. The components are of
+--that terrain too: where it is deformed later both stay as they were
+function MapGM:squarePasses(CLASS, qx, qz)
+	local ROW = CLASS.ROWS[qz]
+	if not ROW then
+		return false
 	end
-	return passes(CLASS, height, slope, terrainType)
+	local low, high = 1, #ROW / 2 --the runs; the last one that begins at qx or before holds it, if any
+	while low <= high do
+		local mid = math.floor((low + high) / 2)
+		if ROW[2 * mid - 1] > qx then
+			high = mid - 1
+		elseif ROW[2 * mid] < qx then
+			low = mid + 1
+		else
+			return true
+		end
+	end
+	return false
 end
 
 function MapGM:ComponentAt(mtype, x, z) --the number of the component of mtype on the square of x, z; 0 if it does not pass

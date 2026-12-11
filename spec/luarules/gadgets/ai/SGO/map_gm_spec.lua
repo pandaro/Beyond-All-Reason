@@ -110,9 +110,11 @@ local function newSpring(world, recorded)
 			return n and tonumber(n) * 100
 		end,
 		GetGroundHeight = function(x, z)
+			recorded.groundCalls = recorded.groundCalls + 1
 			return groundHeight(world, x, z)
 		end,
 		GetGroundNormal = function(x, z)
+			recorded.groundCalls = recorded.groundCalls + 1
 			return 0, 1, 0, world.slope(x, z)
 		end,
 		TestMoveOrder = function(defID, x, y, z, dx, dy, dz, testTerrain, testObjects, centreOnly)
@@ -241,10 +243,10 @@ local function completed(world)
 end
 
 -- Boots SGO on the world; returns the MapGM, the GridGM, the AI and what was recorded: the lines, the drawings, the
--- calls of TestBuildOrder and how many of GetGroundInfo.
+-- calls of TestBuildOrder and how many of GetGroundInfo, and of GetGroundHeight and GetGroundNormal together.
 local function boot(world)
 	completed(world)
-	local recorded = { lines = {}, drawings = {}, buildCalls = {}, moveCalls = {}, infoCalls = 0 }
+	local recorded = { lines = {}, drawings = {}, buildCalls = {}, moveCalls = {}, infoCalls = 0, groundCalls = 0 }
 	local env = newEnv(world, recorded)
 	env.print = function(...)
 		recorded.lines[#recorded.lines + 1] = table.concat({ tostring((...)), select(2, ...) }, " ")
@@ -789,6 +791,32 @@ describe("SGO MapGM", function()
 			assert.is_false(mapgm:Linked("veh", cell(1, 2), cell(2, 2)))
 			assert.is_true(mapgm:Linked("veh", cell(1, 2), cell(2, 1)))
 		end)
+
+		it(
+			"are read after Init from the squares of the scan, as the terrain was then, with no reading of the engine",
+			function()
+				local world = trench(true)
+				local mapgm, _, _, recorded = boot(world)
+				local CLASS, reads = mapgm.CLASSES.veh, recorded.groundCalls
+				world.height = function() -- now all of it is deep
+					return -100
+				end
+
+				assert.same({ 1, 0, 1 }, {
+					mapgm:ComponentAt("veh", 252, 4),
+					mapgm:ComponentAt("veh", 252, 12),
+					mapgm:ComponentAt("veh", 100, 100),
+				})
+				assert.is_true(mapgm:Reachable("veh", 100, 100, 300, 1000))
+				assert.same({ true, false, false, true }, {
+					mapgm:squarePasses(CLASS, 31, 0),
+					mapgm:squarePasses(CLASS, 31, 1),
+					mapgm:squarePasses(CLASS, 31, 5),
+					mapgm:squarePasses(CLASS, 32, 5),
+				})
+				assert.equal(reads, recorded.groundCalls)
+			end
+		)
 
 		it("are not joined by squares that touch only by a corner", function()
 			-- the corners with 40 < X + Z < 44, in squares, are deep: the squares with X + Z = 41 do not pass, and the
