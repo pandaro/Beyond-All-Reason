@@ -269,6 +269,29 @@ describe("SGO the roles and the orders of the team", function()
 			assert.is_false(tactictm:Stopped({ name = "mex", family = "build" }))
 		end)
 
+		it("that found no place is not given for a while, then is given again", function()
+			local con = builder("armck", 384, 384)
+			local ORDER = urgentAntiair()
+			tactictm:OrderTaken(ORDER, con, ids.armrl)
+			assert.is_true(tactictm:busy(ORDER))
+			tactictm:OrderFailed(ORDER)
+			local failed = world.frame
+			assert.are.same({ true }, { tactictm:busy(ORDER), tactictm:Urgent() })
+			world.frame = failed + 899
+			assert.are.same({ true }, { tactictm:busy(ORDER), tactictm:Urgent() })
+			world.frame = failed + 900
+			assert.are.same({ false, "antiair:light" }, { tactictm:busy(ORDER), tactictm:Urgent() })
+			tactictm:OrderTaken(ORDER, con, ids.armrl) -- taken again: busy while the builder goes there
+			assert.is_true(tactictm:busy(ORDER))
+			con.orderKey = nil
+			assert.is_false(tactictm:busy(ORDER))
+			tactictm:OrderFailed(ORDER)
+			world.frame = world.frame + 1
+			make("armrl", 400, 400, con.id)
+			assert.are.same({}, strategy.CLOSED) -- a failed order has no building
+			assert.is_true(tactictm:busy(ORDER))
+		end)
+
 		it("that no builder of ours may do stops nothing", function()
 			urgentAntiair()
 			world.frame = world.frame + 1

@@ -132,6 +132,18 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.is_nil(tactictm:NextZone())
 		end)
 
+		it("with no place for the first tower are not asked for it again until the next look", function()
+			built("armmex", 300, 300)
+			tactictm:NextZone()
+			built("armmex", 700, 600)
+			assert.are.equal(3, tactictm:FirstTowerZone())
+			tactictm:FirstTowerFailed(3)
+			assert.is_nil(tactictm:FirstTowerZone())
+			assert.is_nil(tactictm:FirstTowerZone())
+			tactictm.zonesDirty = true
+			assert.are.equal(3, tactictm:FirstTowerZone())
+		end)
+
 		it("make NEXT ours with an extractor and the first tower there, and then choose another", function()
 			built("armmex", 300, 300)
 			tactictm:NextZone() -- a turn: NEXT is 3
