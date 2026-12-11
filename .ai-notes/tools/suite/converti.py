@@ -4,6 +4,8 @@ Usage: converti.py <game write dir> <manifest.json> <output dir>
 Reads the CSV files written by suite_observer.lua (suite_<table>.csv), the driver's
 manifest and the infolog; writes one parquet file per table, each with the game id.
 A CSV file is read up to its last whole line (a game stopped halfway cuts the last one).
+The table of errors keeps only the lines of KEPT (AI loader, SGO and Shard, outbox, engine crashes), without the
+known noise of NOISE; lines that differ only in numbers are one row, with how many times.
 """
 import json
 import os
@@ -16,7 +18,24 @@ import pyarrow.parquet as pq
 
 OBSERVER_TABLES = ("tipi", "squadre_tick", "unita_eventi", "danni_minuto", "snapshot")
 INFOLOG_LINE = re.compile(r"^\[t=[^\]]*\]\[f=\s*(-?\d+)\]\s*(.*)$")
-ERROR_WORD = re.compile(r"error", re.IGNORECASE)
+# The lines kept in the table of errors, by source: everything else in the infolog is left out.
+KEPT = (
+    ("loader", re.compile(r"\[AI Loader\] (error|.* times, frames )")),  # errors of the AI loader, its summary at the end
+    ("outbox", re.compile(r"Shard outbox team \d+ Warning")),
+    ("lua_ai", re.compile(r'\[string "luarules/gadgets/(ai/|ai_shard_loader)')),  # Lua errors in the code of the AIs
+    ("avviso_ai", re.compile(r", Warning: ")),  # Warn of a module or behaviour of SGO or Shard (AIBase:Warn)
+    ("sgo", re.compile(r"\[SGO order\] refused|\[SGO [a-z]+\].*\b([Ee]rror|failed)\b")),
+    ("shard", re.compile(r"Shard.*([Ee]rror|Warning)")),
+    ("barb", re.compile(r"Skirmish ?AI.*([Cc]rash|[Ee]rror|died)")),
+    ("motore", re.compile(r"Spring has crashed|Segmentation fault|SIGSEGV|SIGABRT|terminate called|Lua panic"
+                          r"|\[Watchdog\]|[Hh]ang detect|[Ss]ync ?[Ee]rror|[Dd]esync")),
+)
+# Known noise, left out even when a line above would keep it: graphics in a headless engine, data warnings of the game.
+NOISE = re.compile("|".join(re.escape(text) for text in (
+    "AdvSky", "ceg_test_projectile", "groundFX texture atlas", "PBR enabler", "gui_pip", "shader error",
+    "Shadows are disabled", "LoadSoundFile", "GetFeatureDef", "WeaponDefs: Unknown tag", "AS::ScanArchive",
+    "ArchiveData", "IsPathOnSpinningDisk", "setfenv: cannot change this environment",
+)))
 NUMBERS = re.compile(r"\d+")
 
 
@@ -41,13 +60,13 @@ def with_game(table, game_id):
 
 
 def error_source(text):
-    if "[AI Loader]" in text or "SGO" in text or "Shard" in text or "shard" in text:
-        return "sgo"
-    if "BARb" in text or "Circuit" in text:
-        return "barb"
-    if "[string" in text or ".lua" in text:
-        return "lua"
-    return "engine"
+    """The source of a line worth keeping, None for the others."""
+    if NOISE.search(text):
+        return None
+    for source, pattern in KEPT:
+        if pattern.search(text):
+            return source
+    return None
 
 
 def read_errors(infolog):
@@ -57,14 +76,17 @@ def read_errors(infolog):
     with open(infolog, encoding="utf-8", errors="replace") as file:
         for line in file:
             match = INFOLOG_LINE.match(line.rstrip("\n"))
-            if not match or not ERROR_WORD.search(match.group(2)):
+            if not match:
                 continue
             frame, text = int(match.group(1)), match.group(2).strip()
+            source = error_source(text)
+            if not source:
+                continue
             key = NUMBERS.sub("#", text)
             if key in groups:
                 groups[key]["volte"] += 1
             else:
-                groups[key] = {"primo_frame": frame, "fonte": error_source(text), "testo": text, "volte": 1}
+                groups[key] = {"primo_frame": frame, "fonte": source, "testo": text, "volte": 1}
     return groups
 
 
