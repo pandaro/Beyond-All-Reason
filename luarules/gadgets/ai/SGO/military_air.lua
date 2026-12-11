@@ -294,6 +294,7 @@ end
 --better point. Always true: no engagement and no timeout for the planes
 function MISSION.Turn(tm, SQUAD, frame)
 	local AIR = SQUAD.AIR
+	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
 	if AIR.target > 0 then
 		local how = tm:interceptOver(SQUAD, frame)
 		if how then
@@ -331,11 +332,14 @@ function MISSION.Started(_, SQUAD, frame)
 	AIR.units = #SQUAD.MEMBERS
 end
 
-function MISSION.Ended(tm, SQUAD, how, frame) --the line airpatrol of the mission
+--the line airpatrol of the mission; its units are the most it had, counted at its turns and at its end (SGO 3, task 2:
+--counted at the start they were almost always 1, the others join after)
+function MISSION.Ended(tm, SQUAD, how, frame)
 	local AIR = SQUAD.AIR
 	if not AIR.on then
 		return
 	end
+	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
 	if AIR.target > 0 then
 		tm:endIntercept(SQUAD, "over", frame)
 	end

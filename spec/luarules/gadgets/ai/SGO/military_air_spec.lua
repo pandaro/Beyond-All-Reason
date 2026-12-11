@@ -360,7 +360,7 @@ describe("SGO military_air", function()
 
 		it("Started and Ended: the record and the line airpatrol; an intercept on ends over", function()
 			world.env.DebugGM.BLACKBOX = true
-			assert.same({ true, "patrol", 1 }, { SQUAD.AIR.on, SQUAD.AIR.kind, SQUAD.AIR.units }) -- the second joined
+			assert.same({ true, "patrol", 1, 2 }, { SQUAD.AIR.on, SQUAD.AIR.kind, SQUAD.AIR.units, #SQUAD.MEMBERS })
 			enemy(903, "armthund", 700, 600)
 			M.nextTurn()
 			militarytm:intercept(SQUAD, world.frame)
@@ -369,8 +369,18 @@ describe("SGO military_air", function()
 			assert.equal(1, #M.lines(" airpatrol squad=%d+ intercept=armthund .* how=over$"))
 			assert.equal(
 				1,
-				#M.lines(" airpatrol squad=%d+ mission=patrol units=1 intercepts=1 killed=0 frames=%d+ how=timeout$")
-			)
+				#M.lines(" airpatrol squad=%d+ mission=patrol units=2 intercepts=1 killed=0 frames=%d+ how=timeout$")
+			) -- the second joined after the start: counted at the end (SGO 3, task 2)
+		end)
+
+		it("its units are the most it had: counted at its turns too, not only at its end", function()
+			world.env.DebugGM.BLACKBOX = true
+			M.nextTurn()
+			MISSION.Turn(militarytm, SQUAD, world.frame)
+			assert.equal(2, SQUAD.AIR.units)
+			table.remove(SQUAD.MEMBERS) -- one lost
+			MISSION.Ended(militarytm, SQUAD, "timeout", world.frame)
+			assert.equal(1, #M.lines(" airpatrol squad=%d+ mission=patrol units=2 .* how=timeout$"))
 		end)
 	end)
 end)
