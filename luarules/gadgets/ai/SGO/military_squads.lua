@@ -8,7 +8,6 @@
 local SPLIT = 1.5 --@tune 1 3 force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
 local JOIN_REACH = 600 --@tune 350 1200 elmos between two squads of one attack within which they become one
 local GARRISON_ROAD = 1500 --@tune 750 3000 elmos from the road of an attack within which a garrison goes with it
-local THREAT_KINDS = { "STATIC", "G", "S" } --the blobs of BlobsAM near an anchor that keep its garrison there
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
 ---@type table<string, boolean>
 local SUPPORT = { radar = true, jammer = true, targeting = true, antiair = true }
@@ -90,20 +89,6 @@ function MilitaryTM:isGarrison(OTHER, mtype)
 		and self.squadstm:mayOrder(OTHER)
 end
 
---a blob of the enemy (not of planes) within ANCHOR_RADIUS of the anchor of the goal, its radius too
-function MilitaryTM:anchorThreatened(GOAL)
-	local blobsam = self.ai.blobsam
-	for _, kind in ipairs(THREAT_KINDS) do
-		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local reach = self.ANCHOR_RADIUS + BLOB.radius
-			if self:distanceSquared(GOAL.x, GOAL.z, BLOB.POS.x, BLOB.POS.z) <= reach * reach then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 --the squared distance from x, z to the closest of the first count points of ROUTE
 function MilitaryTM:routeDistance(x, z, count)
 	local ROUTE, least = self.ROUTE, math.huge
@@ -115,8 +100,9 @@ end
 
 --the squad takes an attack: the garrisons of its network whose middle is within GARRISON_ROAD of its road go with it,
 --the closest first, while the force that goes to its target is under SPLIT times the need there (the most an attack
---takes, MilitaryTM:Full). A garrison whose anchor has a blob of the enemy within ANCHOR_RADIUS keeps the need of the
---anchor (the user: the best defense is the attack). Each joins the squad (joinAttack)
+--takes, MilitaryTM:Full). A garrison keeps the need of its anchor, less the other garrisons there (SGO 3, task 7:
+--the base does not stay under the garrison that its anchors ask; before, only an anchor with a blob of the enemy within
+--ANCHOR_RADIUS kept it). Each joins the squad (joinAttack)
 function MilitaryTM:pullGarrisons(SQUAD)
 	local GOAL = SQUAD.GOAL
 	local room = self:splitLimit(GOAL.threat) - SQUAD.force - self:attackThere(SQUAD, GOAL.blobId, GOAL.cell)
@@ -139,8 +125,9 @@ function MilitaryTM:pullGarrisons(SQUAD)
 			return
 		end
 		best.pulledTurn = turn
-		local keep = self:anchorThreatened(best.GOAL) and best.MISSION.Need(self, best, best.GOAL) or 0
-		keep = math.max(keep, best.force - room)
+		local GARRISON_GOAL = best.GOAL
+		local others = self:garrisonOf(best.mtype, GARRISON_GOAL.x, GARRISON_GOAL.z, best)
+		local keep = math.max(best.MISSION.Need(self, best, GARRISON_GOAL) - others, best.force - room)
 		local JOINER = nil ---@type table?
 		if keep <= 0 then
 			self:endMission(best, "over", frame)
