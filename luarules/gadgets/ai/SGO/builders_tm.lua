@@ -31,10 +31,12 @@ local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: lat
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a turn
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
+--the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
+local LAB_KEY = "factory"
+local UNFINISHED_KEY = "UNFINISHED"
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitDefID = Spring.GetUnitDefID
-local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
@@ -66,13 +68,11 @@ function BuildersTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
-	self.CONSTRUCTIONS = {} ---@type table<integer, integer?> unit ID of a building of ours under way -> its unit def ID
-	self.LABS = {} ---@type table<integer, boolean?> unit ID of a lab of ours, built
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
 	self.side = "-" ---@type string
 	self.DEFS = {} ---@type table<string, integer> what FACTION names -> unit def ID
 	self.CAN_BUILD = {} ---@type table<integer, table<integer, boolean>> unit def ID -> the def IDs it builds
-	self.HELP_IDS = {} ---@type integer[] the constructions closest in a straight line, for the help
+	self.HELP_IDS = {} ---@type integer[] the units to help closest in a straight line, and their places in ROAD_XS, ROAD_ZS
 	self.HELP_DISTANCES = {} ---@type number[]
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
@@ -461,14 +461,17 @@ function BuildersTM:tryUrgent(builder)
 end
 
 --the T1 lab that TacticTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
---not once it is dead (LABS), as LabsTM hears of it after this module
+--a lab of ours finished, by its card: not once it is dead, as LabsTM hears of it after this module
 function BuildersTM:tryReclaimLab(builder)
 	local labId = self.ai.tactictm:LabToReclaim()
 	local x, _, z = spGetUnitPosition(builder.id)
-	local labX, _, labZ = spGetUnitPosition(labId or 0)
-	if not labId or not self.LABS[labId] or not x or not labX then
+	local LAB = labId and self.ai.alliesam:Unit(labId) ---@type table?
+	local ours = LAB ~= nil and not LAB.dead and LAB.team == self.teamId and LAB.finished and LAB.x ~= nil
+	if not labId or not LAB or not ours or not x then
 		return false
-	elseif not self:mayHelp(builder, x, z, labX, labZ) then
+	end
+	local labX, labZ = LAB.x, LAB.z
+	if not self:mayHelp(builder, x, z, labX, labZ) then
 		return false
 	end
 	for _, other in ipairs(self.LIST) do
@@ -666,11 +669,10 @@ function BuildersTM:tryAssist(builder, defID)
 		return false
 	end
 	local best, least = nil, math.huge ---@type integer?, number
-	for unitID in pairs(self.CONSTRUCTIONS) do
-		local targetX, _, targetZ = spGetUnitPosition(unitID)
-		local distance = targetX and (targetX - x) ^ 2 + (targetZ - z) ^ 2 or math.huge
-		if spGetUnitDefID(unitID) == defID and distance < least then
-			best, least = unitID, distance
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
+		local distance = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
+		if CARD.defId == defID and distance < least then
+			best, least = CARD.id, distance
 		end
 	end
 	for unitID, other in pairs(self.BUILDERS) do
@@ -1106,9 +1108,8 @@ end
 
 function BuildersTM:towersUnderWay() --the towers of ours not finished, and the ones that builders go to make
 	local count = 0
-	for unitID in pairs(self.CONSTRUCTIONS) do
-		local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unitID)] ---@type table?
-		count = count + ((UNIT and UNIT.category == "turret") and 1 or 0)
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
+		count = count + (StaticTM.IsTower(CARD.UNIT) and 1 or 0)
 	end
 	for _, builder in ipairs(self.LIST) do
 		count = count + ((builder.job == "defence" and not builder.buildingID) and 1 or 0)
@@ -1143,17 +1144,17 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
 end
 
-function BuildersTM:labPosition() --x, z of a lab of ours, finished or under way; nil if none
-	for _, SET in ipairs({ self.LABS, self.CONSTRUCTIONS }) do
-		for unitID in pairs(SET) do
-			if self:isLab(spGetUnitDefID(unitID)) then
-				local x, _, z = spGetUnitPosition(unitID)
-				if x then
-					return x, z
-				end
-			end
+--x, z of a lab of ours: the first finished in the list of AlliesAM, else the first under way; nil if none
+function BuildersTM:labPosition()
+	local x, z = nil, nil ---@type number?, number?
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, LAB_KEY)) do
+		if CARD.x and CARD.finished then
+			return CARD.x, CARD.z
+		elseif CARD.x and not x then
+			x, z = CARD.x, CARD.z
 		end
 	end
+	return x, z
 end
 
 --the building of kind in a cell of the role, on the free place closest to the middle of the base
@@ -1208,12 +1209,12 @@ end
 --the builder helps the lab: guarded while it is built, and in the opening while it makes something or not
 function BuildersTM:tryLab(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
-	local lab = self:closestLab(self.LABS, x, z)
+	local lab = x and self:closestLab(true, x, z)
 	if lab then
 		builder:Assist(lab, true)
 		return true
 	end
-	lab = self:closestLab(self.CONSTRUCTIONS, x, z)
+	lab = x and self:closestLab(false, x, z)
 	if lab then
 		builder:Assist(lab, false)
 		return true
@@ -1221,14 +1222,13 @@ function BuildersTM:tryLab(builder)
 	return false
 end
 
-function BuildersTM:closestLab(SET, x, z) --of the units of SET, the closest to x, z that is a lab
+function BuildersTM:closestLab(finished, x, z) --the lab of ours finished, or under way, closest to x, z; nil if none
 	local best, least = nil, math.huge ---@type integer?, number
-	for unitID in pairs(SET) do
-		local labX, _, labZ = spGetUnitPosition(unitID)
-		if labX and self:isLab(spGetUnitDefID(unitID)) then
-			local distance = (labX - x) ^ 2 + (labZ - z) ^ 2
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, LAB_KEY)) do
+		if CARD.x and CARD.finished == finished then
+			local distance = (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2
 			if distance < least then
-				best, least = unitID, distance
+				best, least = CARD.id, distance
 			end
 		end
 	end
@@ -1318,12 +1318,12 @@ function BuildersTM:tryHelp(builder)
 	if not x then
 		return false
 	end
-	local target, isLab = self:closestIn(self.LABS, builder, x, z, nil, math.huge), true
+	local target, isLab = self:labWorking(builder, x, z), true
 	if not target then
-		target, isLab = self:closestByRoadIn(self.CONSTRUCTIONS, builder, x, z), false
+		target, isLab = self:constructionToHelp(builder, x, z), false
 	end
 	if not target then
-		target = self:closestByRoadIn(self.BUILDERS, builder, x, z)
+		target = self:builderToHelp(builder, x, z)
 	end
 	if not target then
 		return false
@@ -1333,37 +1333,51 @@ function BuildersTM:tryHelp(builder)
 	return true
 end
 
---of the units of SET that the builder may help, the closest by road of the ROAD_CHOICES closest in a straight line. Of
---BUILDERS, the others that have a building to make
-function BuildersTM:closestByRoadIn(SET, builder, x, z)
-	local IDS, DISTANCES, count = self.HELP_IDS, self.HELP_DISTANCES, 0
-	for unitID, value in pairs(SET) do
-		local targetX, _, targetZ = spGetUnitPosition(unitID)
-		local helpful = SET ~= self.BUILDERS or value ~= builder and value.defID ~= nil
-		if targetX and helpful and self:mayHelp(builder, x, z, targetX, targetZ) then
-			local distance = (targetX - x) ^ 2 + (targetZ - z) ^ 2
-			local n = math.min(count, ROAD_CHOICES - 1) + 1
-			--by insertion, of two as close the lower ID first: SET has no order
-			while n > 1 and (DISTANCES[n - 1] > distance or DISTANCES[n - 1] == distance and IDS[n - 1] > unitID) do
-				IDS[n], DISTANCES[n] = IDS[n - 1], DISTANCES[n - 1]
-				n = n - 1
-			end
-			if n <= ROAD_CHOICES then
-				IDS[n], DISTANCES[n] = unitID, distance
-				count = math.min(count + 1, ROAD_CHOICES)
+--the construction of ours that the builder may help, the closest by road of the closest ones in a straight line; nil
+function BuildersTM:constructionToHelp(builder, x, z)
+	local count = 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
+		if CARD.UNIT.isImmobile and CARD.x and self:mayHelp(builder, x, z, CARD.x, CARD.z) then
+			count = self:roadChoice(count, CARD.id, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2, CARD.x, CARD.z)
+		end
+	end
+	return self:closestByRoadOf(builder, x, z, count)
+end
+
+--the other builder of ours with a building to make that the builder may help, the same way; nil
+function BuildersTM:builderToHelp(builder, x, z)
+	local count = 0
+	for unitID, other in pairs(self.BUILDERS) do
+		if other ~= builder and other.defID ~= nil then
+			local targetX, _, targetZ = spGetUnitPosition(unitID)
+			if targetX and self:mayHelp(builder, x, z, targetX, targetZ) then
+				count = self:roadChoice(count, unitID, (targetX - x) ^ 2 + (targetZ - z) ^ 2, targetX, targetZ)
 			end
 		end
 	end
+	return self:closestByRoadOf(builder, x, z, count)
+end
+
+--the unit at distance (squared) among the ROAD_CHOICES closest in a straight line of HELP_IDS, with its place in
+--ROAD_XS, ROAD_ZS: by insertion, of two as close the lower ID first (the units come in no order); the new count
+function BuildersTM:roadChoice(count, unitID, distance, targetX, targetZ)
+	local IDS, DISTANCES, XS, ZS = self.HELP_IDS, self.HELP_DISTANCES, self.ROAD_XS, self.ROAD_ZS
+	local n = math.min(count, ROAD_CHOICES - 1) + 1
+	while n > 1 and (DISTANCES[n - 1] > distance or DISTANCES[n - 1] == distance and IDS[n - 1] > unitID) do
+		IDS[n], DISTANCES[n], XS[n], ZS[n] = IDS[n - 1], DISTANCES[n - 1], XS[n - 1], ZS[n - 1]
+		n = n - 1
+	end
+	IDS[n], DISTANCES[n], XS[n], ZS[n] = unitID, distance, targetX, targetZ
+	return math.min(count + 1, ROAD_CHOICES)
+end
+
+function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP_IDS, the closest by road; nil if none
 	if count <= 1 then
-		return count == 1 and IDS[1] or nil
+		return count == 1 and self.HELP_IDS[1] or nil
 	end
 	local XS, ZS = self.ROAD_XS, self.ROAD_ZS
-	for n = 1, count do
-		local targetX, _, targetZ = spGetUnitPosition(IDS[n] --[[@as integer]])
-		XS[n], ZS[n] = targetX, targetZ
-	end
 	local best = self.ai.pathgm:ClosestByRoad(builder.UNIT.mtype, self.ai.allyId, x, z, XS, ZS, count) ---@type integer
-	return IDS[math.max(best, 1)]
+	return self.HELP_IDS[math.max(best, 1)]
 end
 
 --the builder at x, z reaches the target at targetX, targetZ; the commander only in our area
@@ -1374,20 +1388,19 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ)
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
 end
 
---of the units of SET, the closest to x, z that the builder may help, if closer than least: the unit, its distance
---squared; or best, least. A lab only while it makes something
-function BuildersTM:closestIn(SET, builder, x, z, best, least)
-	for unitID in pairs(SET) do
-		local targetX, _, targetZ = spGetUnitPosition(unitID)
-		if targetX then
-			local distance = (targetX - x) ^ 2 + (targetZ - z) ^ 2
-			local working = SET ~= self.LABS or spGetUnitIsBuilding(unitID) ~= nil
-			if distance < least and working and self:mayHelp(builder, x, z, targetX, targetZ) then
-				best, least = unitID, distance
+--the lab of ours, finished, that makes something, closest to x, z, that the builder may help; nil if none
+function BuildersTM:labWorking(builder, x, z)
+	local best, least = nil, math.huge ---@type integer?, number
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, LAB_KEY)) do
+		if CARD.x and CARD.finished then
+			local distance = (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2
+			local working = spGetUnitIsBuilding(CARD.id) ~= nil
+			if distance < least and working and self:mayHelp(builder, x, z, CARD.x, CARD.z) then
+				best, least = CARD.id, distance
 			end
 		end
 	end
-	return best, least
+	return best
 end
 
 -- the turn: the orders that failed, the builders without a job or that help, the stats
@@ -1484,10 +1497,6 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		return
 	end
 	local unitID = unit:ID()
-	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if UNIT and UNIT.isImmobile and spGetUnitIsBeingBuilt(unitID) then
-		self.CONSTRUCTIONS[unitID] = unitDefId
-	end
 	local builder = builderId and self.BUILDERS[builderId]
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
@@ -1499,22 +1508,17 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	end
 end
 
---a building of ours finished: made by us, or given (its card in AlliesAM says it) unfinished or finished. A given one
---is there and is used (a lab is among the labs), but it is no event of the opening
+--a building of ours finished, by its card in AlliesAM: made by us, or given unfinished or finished. A given one is there
+--and is used (a lab is among the labs of the list), but it is no event of the opening
 function BuildersTM:UnitBuilt(unit)
 	local unitID = unit:ID()
 	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
-	local given = CARD ~= nil and CARD.given and CARD.team == self.teamId and CARD.UNIT.isImmobile
-	if not self.CONSTRUCTIONS[unitID] and not given then
+	if not CARD or CARD.team ~= self.teamId or not CARD.UNIT.isImmobile then
 		return
 	end
-	self.CONSTRUCTIONS[unitID] = nil
-	local defID = spGetUnitDefID(unitID)
-	if self:isLab(defID) then
-		self:labFinished(unitID, given)
-	end
-	if not given then
-		self:openingEvent(unitID, defID)
+	if not CARD.given then
+		self:labFinished(CARD.defId)
+		self:openingEvent(unitID, CARD.defId)
 	end
 	self:freeBound(unitID)
 end
@@ -1533,13 +1537,14 @@ function BuildersTM:openingEvent(unitID, defID)
 	end
 end
 
+--a building of ours that dies: the nano turret dead before it was finished is lost for the opening; its card is read
+--until the next turn of AlliesAM
 function BuildersTM:UnitDead(unit)
 	local unitID = unit:ID()
-	if self.CONSTRUCTIONS[unitID] == self.DEFS.nano then --dead before it was finished
+	local CARD = self.ai.alliesam:Unit(unitID) ---@type table?
+	if CARD and CARD.team == self.teamId and not CARD.finished and CARD.defId == self.DEFS.nano then
 		self.ai.tactictm:NanoLost()
 	end
-	self.CONSTRUCTIONS[unitID] = nil
-	self.LABS[unitID] = nil
 	self:freeBound(unitID)
 end
 
@@ -1556,9 +1561,8 @@ function BuildersTM:freeBound(unitID)
 	end
 end
 
-function BuildersTM:labFinished(unitID, given) --the builders of the team come from it (LabsTM), and help it
-	self.LABS[unitID] = true
-	if not given and not self.labFrame then
+function BuildersTM:labFinished(defID) --the first lab of ours finished: an event of the opening
+	if self:isLab(defID) and not self.labFrame then
 		self.labFrame = spGetGameFrame()
 		self.ai.tactictm:OpeningEvent("lab")
 	end

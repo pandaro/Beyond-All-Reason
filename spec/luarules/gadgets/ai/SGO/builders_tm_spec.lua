@@ -1119,7 +1119,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local orders = #world.orders
 			SgoTeam.finished(world, 600)
 			assert.are.equal(orders, #world.orders)
-			assert.is_true(builderstm.LABS[600])
+			assert.equal(600, builderstm:closestLab(true, 0, 0))
 			assert.is_not_nil(builderstm.labFrame)
 		end)
 
@@ -1131,15 +1131,54 @@ describe("SGO BuildersTM and BuildersB", function()
 			commander:OwnerBuilt()
 			SgoTeam.place(world, 600, "armlab", 1, 432, 432).given = true
 			SgoTeam.given(world, 600, SgoTeam.TEAM + 1)
-			assert.is_true(builderstm.LABS[600])
+			assert.equal(600, builderstm:closestLab(true, 0, 0))
 			assert.is_nil(builderstm.labFrame)
 			local LAB = SgoTeam.place(world, 601, "armlab", 1, 632, 432)
 			LAB.given, LAB.beingBuilt = true, true
 			SgoTeam.given(world, 601, SgoTeam.TEAM + 1)
-			assert.is_nil(builderstm.LABS[601])
+			assert.equal(601, builderstm:closestLab(false, 632, 432))
 			SgoTeam.finished(world, 601)
-			assert.is_true(builderstm.LABS[601])
+			assert.equal(601, builderstm:closestLab(true, 632, 432))
 			assert.are.same({}, EVENTS)
+		end)
+	end)
+
+	describe("the buildings of ours under way, from the register", function()
+		it("are the towers under way, with the builders that go to make one", function()
+			create(500, "armllt", 900, 600)
+			create(501, "armllt", 1000, 600)
+			SgoTeam.finished(world, 501)
+			SgoTeam.place(world, 502, "armllt", 1, 1100, 600, SgoTeam.TEAM + 1).beingBuilt = true -- of an ally
+			create(503, "armsolar", 1200, 600)
+			assert.equal(1, builderstm:towersUnderWay())
+		end)
+
+		it(
+			"tell the opening of a nano turret lost before it was finished, not of one finished nor of an ally",
+			function()
+				local LOST = 0
+				world.ai.tactictm.NanoLost = function()
+					LOST = LOST + 1
+				end
+				create(500, "armnanotc", 900, 600)
+				create(501, "armnanotc", 1000, 600)
+				SgoTeam.finished(world, 501)
+				SgoTeam.place(world, 502, "armnanotc", 1, 1100, 600, SgoTeam.TEAM + 1).beingBuilt = true
+				SgoTeam.dead(world, 501)
+				SgoTeam.dead(world, 502)
+				assert.equal(0, LOST)
+				SgoTeam.dead(world, 500)
+				assert.equal(1, LOST)
+			end
+		)
+
+		it("place the nano turret by the lab finished first, else by the one under way", function()
+			assert.is_nil(builderstm:labPosition())
+			create(600, "armlab", 900, 600)
+			assert.same({ 900, 600 }, { builderstm:labPosition() })
+			create(601, "armlab", 1200, 600)
+			SgoTeam.finished(world, 601)
+			assert.same({ 1200, 600 }, { builderstm:labPosition() })
 		end)
 	end)
 

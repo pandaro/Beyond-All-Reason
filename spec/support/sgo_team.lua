@@ -294,7 +294,8 @@ local function hasKey(UNIT, unit, key)
 	return UNIT.category == key
 end
 
--- the card of the unit of world.units, kept for it (world.cards): given if world.units[unitID].given; nil without one
+-- the card of the unit of world.units, kept for it (world.cards): given if world.units[unitID].given, dead while the
+-- modules hear of its death (SgoTeam.dead); nil without one
 local function cardOf(world, unitID)
 	local unit = world.units[unitID]
 	local UNIT = unit and world.DEFS[world.ids[unit.name]]
@@ -305,16 +306,17 @@ local function cardOf(world, unitID)
 	local CARD = world.cards[unitID] or { id = unitID }
 	CARD.team, CARD.defId, CARD.UNIT = unit.team, world.ids[unit.name], UNIT
 	CARD.x, CARD.z, CARD.finished, CARD.given = unit.x, unit.z, not unit.beingBuilt, unit.given == true
+	CARD.dead = unit.dead == true
 	world.cards[unitID] = CARD
 	return CARD
 end
 
--- the cards of the units of world.units of the team with the key, by ID
+-- the cards of the units of world.units of the team with the key, by ID; not the dead ones
 local function registerList(world, teamId, key)
 	local IDS, LIST = {}, {}
 	for unitID, unit in pairs(world.units) do
 		local UNIT = world.DEFS[world.ids[unit.name]]
-		if unit.team == teamId and UNIT and hasKey(UNIT, unit, key) then
+		if unit.team == teamId and UNIT and not unit.dead and hasKey(UNIT, unit, key) then
 			IDS[#IDS + 1] = unitID
 		end
 	end
@@ -1283,8 +1285,10 @@ function SgoTeam.given(world, unitID, oldTeam)
 	end
 end
 
+-- the death, as AlliesAM has it before the team modules: out of the lists, its card dead
 function SgoTeam.dead(world, unitID)
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	world.units[unitID].dead = true
 	for _, name in ipairs(TEAM_MODULES) do
 		local module = world.ai[name]
 		if module and module.UnitDead then -- as the framework: only the modules that want the event (not the fakes)
