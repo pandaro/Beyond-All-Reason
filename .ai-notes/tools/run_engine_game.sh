@@ -145,6 +145,12 @@ ARCHIVED="$INFOLOG_ARCHIVE/${SGO_TASK:-prova}_$(basename "$STARTSCRIPT" .txt)_$(
 # the infolog is not deleted: the engine rewrites it, and one older than the start is not this game's
 marker="$WRITE_DIR/.engine_game_started"
 touch "$marker"
+# one engine at a time on the machine (a game takes 5-6 GB): wait while a spring or spring-headless runs, of anyone, or
+# less than FREE_GB of memory is available (default 10)
+while pgrep -x 'spring|spring-headless' > /dev/null \
+	|| [ "$(awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo)" -lt "${FREE_GB:-10}" ]; do
+	sleep 10
+done
 started=$(date +%s)
 stdbuf -oL -eL "$ENGINE_DIR/spring-headless" --isolation --write-dir "$WRITE_DIR" "$WRITE_DIR/game_startscript.txt" \
 	> "$CONSOLE" 2>&1 &

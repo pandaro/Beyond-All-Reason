@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# The test bench of SGO: runs a scene of sgo_scene_gadget.lua REPS times, PARALLEL at a time, on the code of a commit,
-# and summarizes them with sgo_scene.py.
+# The test bench of SGO: runs a scene of sgo_scene_gadget.lua REPS times, one game at a time, on the code of a commit,
+# and summarizes them with sgo_scene.py. A game waits while another engine runs on the machine (spring or
+# spring-headless, of anyone) or less than FREE_GB of memory is available (default 10): a game takes 5-6 GB.
 #
-# Usage: .ai-notes/tools/run_sgo_scene.sh [-j PARALLEL] <scene> <reps> [<commit>]
+# Usage: .ai-notes/tools/run_sgo_scene.sh [-j ignored] <scene> <reps> [<commit>]
 #   scene   muro, caccia, bombe, attacco, gittata, gittata2, costruzione (see the gadget)
 #   reps    how many times (10 for a measure)
 #   commit  the code that plays (default HEAD of this repository)
-#   -j      games at the same time (default 5)
+#   -j      ignored: one game at a time
 # The games run on a worktree of the commit (BENCH_DIR/bench/BAR.sdd, detached, checked out again for every run, with
-# DebugGM.BLACKBOX on and the gadget copied in): the working tree of the repository is never touched, and a game of it
-# may run meanwhile. Every game has a write dir of its own whose games/ holds only that worktree.
+# DebugGM.BLACKBOX on and the gadget copied in): the working tree of the repository is never touched. Every game has a
+# write dir of its own whose games/ holds only that worktree.
 # Environment: ENGINE_DIR (default: the newest under ~/.spring/engine), BENCH_DIR (default ~/.spring/sgo-bench),
 #   SGO_PROFILE not empty: profile.lua on in the worktree (its lines "[SGO profile]" in the infologs),
 #   SGO_ROAD the road of the opening of every SGO (Openings.FORCE_ROAD in the worktree); the scene costruzione has road
@@ -18,16 +19,16 @@
 #   ~/.spring/infologs/sgo/scene/<label>_<scene>_<n>.txt
 set -u
 
-PARALLEL=5
 while getopts "j:" option; do
 	case "$option" in
-		j) PARALLEL="$OPTARG" ;;
+		j) ;;
 		*) exit 2 ;;
 	esac
 done
+FREE_GB="${FREE_GB:-10}"
 shift $((OPTIND - 1))
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-	echo "usage: $0 [-j PARALLEL] <scene> <reps> [<commit>]" >&2
+	echo "usage: $0 [-j ignored] <scene> <reps> [<commit>]" >&2
 	exit 2
 fi
 SCENE="$1"
@@ -102,13 +103,18 @@ run_one() {
 	cp "$dir/infolog.txt" "$ARCHIVE/${LABEL}_${SCENE}_$n.txt" 2> /dev/null
 }
 
+# no other engine on the machine, and FREE_GB of memory available
+wait_free() {
+	while pgrep -x 'spring|spring-headless' > /dev/null \
+		|| [ "$(awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo)" -lt "$FREE_GB" ]; do
+		sleep 10
+	done
+}
+
 started=$(date +%s)
 for n in $(seq 1 "$REPS"); do
-	while [ "$(jobs -rp | wc -l)" -ge "$PARALLEL" ]; do
-		sleep 1
-	done
-	run_one "$n" &
+	wait_free
+	run_one "$n"
 done
-wait
 echo "scene $SCENE, $REPS runs of $COMMIT in $(($(date +%s) - started)) s; infologs in $ARCHIVE/${LABEL}_${SCENE}_*.txt"
 python3 "$TOOLS/sgo_scene.py" "$ARCHIVE/${LABEL}_${SCENE}"_*.txt
