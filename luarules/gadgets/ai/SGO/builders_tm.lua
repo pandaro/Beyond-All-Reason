@@ -43,6 +43,7 @@ local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamInfo = Spring.GetTeamInfo
 local spGetUnitTeam = Spring.GetUnitTeam
+local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
 local spGetFeatureDefID = Spring.GetFeatureDefID
@@ -288,9 +289,10 @@ function BuildersTM:Idle(builder)
 	return "job " .. builder.job .. " stopped"
 end
 
---what blocks the footprint of defID at x, z (facing 0, as the test of Idle), for the line: "cause=fixed by=<name>" for
---a building or a wreck, "cause=mobile by=<name> team=<team>" for a unit that stands there, else "cause=terrain" with
---what BuildGM says of the place now (fits=true, false, or none without a class). Only a measure: nothing acts on it
+--what blocks the footprint of defID at x, z (facing 0, as the test of Idle), for the line: "cause=fixed by=<name>
+--team=<whose>" for a building (whose: ours, ally or enemy) or a wreck (feature), "cause=mobile by=<name> team=<team>"
+--for a unit that stands there, else "cause=terrain" with what BuildGM says of the place now (fits=true, false, or none
+--without a class). Only a measure: nothing acts on it
 function BuildersTM:blockedCause(defID, x, z)
 	local UNIT = self.ai.armygm.DEFS[defID]
 	local halfX, halfZ = UNIT.xsize * SQUARE / 2, UNIT.zsize * SQUARE / 2
@@ -298,14 +300,14 @@ function BuildersTM:blockedCause(defID, x, z)
 	for _, featureID in ipairs(spGetFeaturesInRectangle(x1, z1, x2, z2)) do
 		local FEATURE = self.ai.armygm.FEATURES[FeatureDefs[spGetFeatureDefID(featureID)].name]
 		if FEATURE.blocking then
-			return "cause=fixed by=" .. FEATURE.name
+			return "cause=fixed by=" .. FEATURE.name .. " team=feature"
 		end
 	end
 	local mobile
 	for _, unitID in ipairs(spGetUnitsInRectangle(x1, z1, x2, z2)) do
 		local OTHER = self.ai.armygm.DEFS[spGetUnitDefID(unitID)]
 		if OTHER and OTHER.isImmobile then
-			return "cause=fixed by=" .. OTHER.name
+			return "cause=fixed by=" .. OTHER.name .. " team=" .. self:whose(unitID)
 		end
 		mobile = mobile or unitID
 	end
@@ -315,6 +317,13 @@ function BuildersTM:blockedCause(defID, x, z)
 	end
 	local fits = self.ai.buildgm:ClassOf(defID) and tostring(self.ai.buildgm:Fits(defID, x, z, 0)) or "none"
 	return "cause=terrain fits=" .. fits
+end
+
+function BuildersTM:whose(unitID) --of a unit: ours, ally (another team of the alliance) or enemy
+	if spGetUnitTeam(unitID) == self.teamId then
+		return "ours"
+	end
+	return spGetUnitAllyTeam(unitID) == self.ai.allyId and "ally" or "enemy"
 end
 
 function BuildersTM:CountExit()

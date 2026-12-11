@@ -680,11 +680,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.units[900] = { name = "armtank", team = SgoTeam.ENEMY_TEAM, x = 310, z = 290 }
 			assert.are.equal("cause=mobile by=armtank team=" .. SgoTeam.ENEMY_TEAM, cause())
 			world.units[901] = { name = "armllt", team = SgoTeam.ENEMY_TEAM, x = 316, z = 300 }
-			assert.are.equal("cause=fixed by=armllt", cause())
+			assert.are.equal("cause=fixed by=armllt team=enemy", cause())
+			world.units[901].team = SgoTeam.TEAM
+			assert.are.equal("cause=fixed by=armllt team=ours", cause())
+			world.units[901].team = SgoTeam.TEAM + 1 -- another team of the alliance
+			assert.are.equal("cause=fixed by=armllt team=ally", cause())
 			world.units[900], world.units[901] = nil, nil
 			world.features[1] = { name = "smudge", x = 300, z = 300, blocking = false }
 			world.features[2] = { name = "armtank_dead", x = 300, z = 284, blocking = true }
-			assert.are.equal("cause=fixed by=armtank_dead", cause())
+			assert.are.equal("cause=fixed by=armtank_dead team=feature", cause())
 			world.features[1], world.features[2] = nil, nil
 			world.units[902] = { name = "armllt", team = SgoTeam.ENEMY_TEAM, x = 317, z = 300 }
 			assert.are.equal("cause=terrain fits=false", cause())
