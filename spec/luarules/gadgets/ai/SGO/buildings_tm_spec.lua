@@ -570,6 +570,17 @@ describe("SGO BuildingsTM", function()
 			assert.are.equal(2, buildingstm:Spots(COMMANDER, 384, 384, OUT, 384, 384, 300))
 		end)
 
+		it("ask the registers of the buildings only for the spots free and without threat", function()
+			local ASKED = {}
+			buildingstm.TakenBy = function(_, x, z)
+				ASKED[#ASKED + 1] = x .. " " .. z
+			end
+			buildingstm:TakeSpot(1, ids.armmex, 101)
+			world.threat[world.grid:RawPosToIndex(1000, 700)] = 1
+			assert.are.equal(2, buildingstm:Spots(COMMANDER, 384, 384, OUT))
+			assert.are.same({ "400 600", "100 100" }, ASKED)
+		end)
+
 		it("are not the ones with the extractor of an allied team, until it dies, nor of an enemy seen", function()
 			SgoTeam.place(world, 600, "armmex", 1, 604, 396, TEAM + 1) -- before EcoAM knows it
 			assert.are.same({ 3, 2 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[1] })

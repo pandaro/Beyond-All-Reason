@@ -433,13 +433,21 @@ end
 function BuildingsTM:CountOf(defID)
 	local total, pending = 0, 0
 	for _, i in ipairs(self.OPEN.LIST) do
-		local CELL = self.OPEN:Get(i)
-		for n, state in ipairs(CELL.STATE) do
-			local _, _, placeDefID = placeAt(CELL, n)
-			if state ~= 0 and placeDefID == defID then
-				total = total + 1
-				pending = pending + ((state < 0 or not self.FINISHED[state]) and 1 or 0)
-			end
+		local cellTotal, cellPending = self:countIn(self.OPEN:Get(i), defID)
+		total, pending = total + cellTotal, pending + cellPending
+	end
+	return total, pending
+end
+
+--the same in a cell: its own places only if they are of defID, its extra places one by one (placeAt)
+function BuildingsTM:countIn(CELL, defID)
+	local STATE, EXTRAS, base = CELL.STATE, CELL.EXTRAS, CELL.base
+	local total, pending = 0, 0
+	for n = CELL.defID == defID and 1 or base + 1, #STATE do
+		local state = STATE[n]
+		if state ~= 0 and (n <= base or EXTRAS[3 * (n - base)] == defID) then
+			total = total + 1
+			pending = pending + ((state < 0 or not self.FINISHED[state]) and 1 or 0)
 		end
 	end
 	return total, pending
@@ -508,10 +516,16 @@ local function arrival(UNIT, x, z, spot, frame) --the frame when a builder of ty
 	return frame + seconds * FRAMES
 end
 
---the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, with no building of another team on them
---(TakenBy) nor promised to a builder of another team that arrives first (Promised), where it arrives, without threat
---for it, within reach
---elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many
+--a building of another team on the spot, or a builder of another team that arrives there before the one of type UNIT
+--at x, z at frame
+function BuildingsTM:spotTaken(UNIT, x, z, spot, frame)
+	return self:TakenBy(spot.x, spot.z) ~= nil or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
+end
+
+--the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it, with no building
+--of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
+--arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
+--The cheap questions first: the registers of the buildings are asked only for a spot without threat
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local ecoam = self.ai.ecoam ---@type table
 	local mapgm = self.ai.mapgm ---@type table
@@ -520,12 +534,10 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local DISTANCES, count, frame = self.SPOT_DISTANCES, 0, spGetGameFrame()
 	for k, spot in ipairs(self.SPOTS) do
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
-		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free"
-		local taken = free
-			and (self:TakenBy(spot.x, spot.z) or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame)))
-		if free and not taken and not self:failedLately(-k) then
-			local i = grid:RawPosToIndex(spot.x, spot.z)
-			if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
+		local i = free and grid:RawPosToIndex(spot.x, spot.z)
+		if i and threatam:ThreatFor(UNIT, i) <= 0 and not self:spotTaken(UNIT, x, z, spot, frame) then
+			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = count + 1
 				local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 				local n = count
