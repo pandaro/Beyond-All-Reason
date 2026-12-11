@@ -7,6 +7,7 @@
 LabsTM = class(Module)
 
 shard_include("toolbox")
+shard_include("debug_gm")
 
 ---@type table<string, boolean> the purposes that count as fighting
 local FIGHTING = { scout = true, army = true }
@@ -16,13 +17,10 @@ local RETRY_FRAMES = 300 --@tune 150 600 frames between two times that the labs 
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 --frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
 local WAIT_GRACE = 90 --@tune 45 180
-local STATS_FRAMES = 1800 --frames between two lines of STATS
+local STATS_FRAMES = 1800 --frames between two lines [SGO labs] (DebugGM.LINES.labsStats)
 --a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
 --and corhunt): ScoutKind
 local RADAR_PLANE = 2000 --@tune 1500 2400 elmos
---a line "[SGO labs]" every STATS_FRAMES with what the labs of the team did: set it to true, the lines are in
---infolog.txt. They come with the events, so there is none while nothing happens
-local STATS = false ---@type boolean
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetFactoryCommands = Spring.GetFactoryCommands
@@ -61,7 +59,7 @@ function LabsTM:Init()
 	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units that have a purpose
 	self.ARMY_METAL = {} ---@type table<integer, number?> unit def ID -> the metal of its units
 	self.armyMetal = 0 ---@type number of all of them
-	--for STATS: what the labs did
+	--for the lines [SGO labs] (DebugGM.LINES.labsStats): what the labs did
 	self.ORDERED = {} ---@type table<string, number> batches asked
 	self.OUT = {} ---@type table<string, number> units that came out
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -458,16 +456,18 @@ function LabsTM:ask(rec)
 	if not typeName or not defId or not size then
 		if not rec.nothing then
 			rec.nothing = true
-			Spring.Echo(
-				string.format(
-					"[SGO lab] team=%d unit=%d name=%s frame=%d nothing to ask (wants %s)",
-					self.teamId,
-					rec.id,
-					rec.UNIT.name,
-					spGetGameFrame(),
-					typeName or "-"
+			if DebugGM.LINES.lab then
+				Spring.Echo(
+					string.format(
+						"[SGO lab] team=%d unit=%d name=%s frame=%d nothing to ask (wants %s)",
+						self.teamId,
+						rec.id,
+						rec.UNIT.name,
+						spGetGameFrame(),
+						typeName or "-"
+					)
 				)
-			)
+			end
 		end
 		return false
 	end
@@ -613,8 +613,8 @@ end
 
 -- the stats
 
-function LabsTM:tick()
-	if STATS then
+function LabsTM:tick() --the lines [SGO labs] come with the events: none while nothing happens
+	if DebugGM.LINES.labsStats then
 		local frame = spGetGameFrame()
 		if frame >= self.nextStats then
 			self.nextStats = self.nextStats + STATS_FRAMES

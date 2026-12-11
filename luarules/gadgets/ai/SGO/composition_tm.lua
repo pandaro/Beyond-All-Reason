@@ -7,6 +7,7 @@
 CompositionTM = class(Module)
 
 shard_include("toolbox")
+shard_include("debug_gm")
 
 --TEMPORARY, all the numbers: a first tuning, to be measured. dps, hp, speed and sight are over the best of the
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
@@ -62,11 +63,6 @@ local HEAVY = 0.5 --@tune 0.25 0.75 of heavy: how much less the cheapest unit is
 --bomb (MilitaryTM:Booms) and by the stop of the air (MilitaryTM:AirGo); never before a fighter
 local BOMB_SHARE = 0.35 --@tune 0.2 0.5
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
---a line "[SGO composition]" at every choice: the unit, how many, the first TOP with their scores, the considerations of
---the one chosen, the part of the mobile enemies in every layer and the time of the choice. Set it to true, the lines are
---in infolog.txt. The line of a lab that has no candidate for the purpose, because none reaches a target or none hits
---the enemies seen, is written always, once until it changes
-local STATS = false ---@type boolean
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -138,7 +134,7 @@ function CompositionTM:Choose(rec, purpose)
 	if air then
 		CANDIDATES, bombers = self:airArmy(rec.UNIT.defId, CANDIDATES)
 	end
-	local start = STATS and Spring.GetTimerMicros() or 0 ---@type any
+	local start = DebugGM.LINES.compositionStats and Spring.GetTimerMicros() or 0 ---@type any
 	local labX, _, labZ = spGetUnitPosition(rec.id)
 	if not labX then
 		return nil
@@ -153,7 +149,7 @@ function CompositionTM:Choose(rec, purpose)
 	end
 	self:unreached(rec, purpose, false)
 	local count = self:CountOf(RECORD.UNIT)
-	if STATS then
+	if DebugGM.LINES.compositionStats then
 		self:writeLine(
 			rec,
 			purpose,
@@ -583,7 +579,7 @@ function CompositionTM:unreached(rec, purpose, why)
 		return
 	end
 	LAB[purpose] = why
-	if why then
+	if why and DebugGM.LINES.composition then
 		local WEIGHTS = self.WEIGHTS
 		Spring.Echo(
 			string.format(

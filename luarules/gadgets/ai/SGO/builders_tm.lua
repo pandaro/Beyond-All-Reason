@@ -1,6 +1,7 @@
 shard_include("faction_lists")
 
 shard_include("openings")
+shard_include("debug_gm")
 
 --who builds and where each builder goes: the builders of the team, the job of each, the constructions they help. A free
 --builder does the first job of the opening that it can do (TacticTM:OpeningJobs), else the first intent to build of
@@ -28,11 +29,7 @@ local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the openi
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a turn
-local STATS_FRAMES = 1800 --frames between two lines of STATS
---a line "[SGO builders]" every STATS_FRAMES with what the builders of the team did: set it to true, the lines are in
---infolog.txt. MEASURE adds the milliseconds of the paths of the choice of the spots, and of the trap test of BuildingsTM
-local STATS = false ---@type boolean
-local MEASURE = false ---@type boolean
+local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -293,6 +290,9 @@ end
 --the line of a builder that stops, counted: a problem (idle builders are a serious error), or the end of the game
 function BuildersTM:IdleLine(builder, reason)
 	self.counts.idleLines = self.counts.idleLines + 1
+	if not DebugGM.LINES.idle then
+		return
+	end
 	Spring.Echo(
 		string.format(
 			"[SGO idle] builder team=%d unit=%d name=%s job=%s last=%s frame=%d reason=%s",
@@ -1007,8 +1007,11 @@ function BuildersTM:reclaiming() --a builder of ours reclaims a panel
 end
 
 --"[SGO reclaim] team=1 frame=9000 cell=34 room=reclaim why=covered when laid out panel=5012 builder=12": the room for a
---nano turret in a cell of the energy; always written, it is rare
+--nano turret in a cell of the energy (DebugGM.LINES.reclaim)
 function BuildersTM:reclaimLine(builder, i, room, why, panel)
+	if not DebugGM.LINES.reclaim then
+		return
+	end
 	Spring.Echo(
 		string.format(
 			"[SGO reclaim] team=%d frame=%d cell=%d room=%s why=%s panel=%s builder=%d",
@@ -1244,7 +1247,7 @@ function BuildersTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST
 	if count == 1 then
 		return 1
 	end
-	local start = MEASURE and Spring.GetTimerMicros() or nil
+	local start = DebugGM.LINES.buildersMeasure and Spring.GetTimerMicros() or nil
 	local best, least = 1, math.huge
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(self.SPOT_LIST[n])
@@ -1387,7 +1390,7 @@ function BuildersTM:Update()
 			end
 		end
 	end
-	if STATS and frame >= self.nextStats then
+	if DebugGM.LINES.buildersStats and frame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeStats(frame)
 	end

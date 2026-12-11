@@ -576,5 +576,7 @@ end
 
 --"[SGO t2] team=1 frame=18000 event=chose lab=armalab builder=12 ...": a step of the level 2
 function TacticTM:t2Line(event, text)
-	Spring.Echo(string.format("[SGO t2] team=%d frame=%d event=%s %s", self.teamId, spGetGameFrame(), event, text))
+	if DebugGM.LINES.t2 then
+		Spring.Echo(string.format("[SGO t2] team=%d frame=%d event=%s %s", self.teamId, spGetGameFrame(), event, text))
+	end
 end

@@ -30,12 +30,11 @@ local URGENT_THREAT = 400 --@tune 200 800
 --TIMEOUT_FACTOR, and TIMEOUT_MARGIN frames
 local TIMEOUT_FACTOR = 2 --@tune 1 4
 local TIMEOUT_MARGIN = 300 --@tune 150 600
-local STATS_FRAMES = 1800 --frames between two summaries of STATS
+--frames between two summaries [SGO military] (DebugGM.LINES.militaryStats, with a line at the end of every trip of a
+--squad: its mission, units, force, arrived, frames per 1000 elmos, losses on the way, how it ended) and of the lines
+--mission and military of the black box (DebugGM.BLACKBOX), the same
+local STATS_FRAMES = 1800
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
---lines "[SGO military]" at the end of every trip of a squad (its mission, units, force, arrived, frames per 1000
---elmos, losses on the way, how it ended) and a summary every STATS_FRAMES: set it to true, the lines are in infolog.txt.
---The black box (DebugGM.BLACKBOX) has the same lines, mission and military
-local STATS = false ---@type boolean
 MilitaryTM.REACHED = REACHED
 --how a trip ends: its mission is over, the squad retreats, it does not arrive in time, the base needs it, it is dead,
 --its last units went to be repaired, it joined the squad of its attack (military_squads.lua)
@@ -365,7 +364,7 @@ function MilitaryTM:newSquad(mtype, UNIT)
 		step = 0, --the one it goes to
 		leader = false, --the MilitaryB that the others guard, in an escort
 		ESCORT_IDS = {}, --the unit IDs but the leader's
-		--the trip to the goal of a mission, for STATS
+		--the trip to the goal of a mission, for its lines (DebugGM.LINES.militaryStats, DebugGM.BLACKBOX)
 		TRIP = {
 			on = false,
 			mission = "",
@@ -805,9 +804,9 @@ function MilitaryTM:Update()
 		self.nextDraw = frame + DRAW_FRAMES
 		self:DrawDebug()
 	end
-	if (STATS or DebugGM.BLACKBOX) and frame >= self.nextStats then
+	if (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) and frame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
-		if STATS then
+		if DebugGM.LINES.militaryStats then
 			self:writeSummary(frame)
 		end
 		if DebugGM.BLACKBOX then
@@ -1130,7 +1129,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	self.TRIPS[mission] = (self.TRIPS[mission] or 0) + 1
 	self.ARRIVED[mission] = (self.ARRIVED[mission] or 0) + (TRIP.arrived >= 0 and 1 or 0)
 	self.ENDED[how] = (self.ENDED[how] or 0) + 1
-	if not (STATS or DebugGM.BLACKBOX) then
+	if not (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) then
 		return
 	end
 	local road = TRIP.road < math.huge and TRIP.road or -1
@@ -1152,7 +1151,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 		TRIP.waited,
 		how
 	)
-	if STATS then
+	if DebugGM.LINES.militaryStats then
 		Spring.Echo(string.format("[SGO military] team=%d frame=%d trip %s", self.teamId, frame, text))
 	end
 	if DebugGM.BLACKBOX then

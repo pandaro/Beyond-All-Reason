@@ -264,7 +264,7 @@ end
 function TacticTM:OrderTaken(JOB, builder, defId) --a builder goes to do the order
 	self.ORDER_STATE[JOB.key] = { builderId = builder.id, defId = defId }
 	builder.orderKey = JOB.key
-	self:orderLine("taken", JOB, defId, builder.id)
+	self:orderLine("taken", JOB.key, defId, builder.id)
 end
 
 function TacticTM:OrderFailed(JOB) --no place for the order: it is not tried for FAIL_FRAMES
@@ -292,7 +292,7 @@ function TacticTM:orderCreated(unitID, defId, builderId) --the building of a bui
 	for key, STATE in pairs(self.ORDER_STATE) do
 		if STATE.builderId == builderId and STATE.defId == defId and not STATE.unitID then
 			STATE.unitID = unitID
-			self:orderLine("started", { key = key }, defId, unitID)
+			self:orderLine("started", key, defId, unitID)
 		end
 	end
 end
@@ -302,7 +302,7 @@ function TacticTM:orderBuilt(unitID)
 	for key, STATE in pairs(self.ORDER_STATE) do
 		if STATE.unitID == unitID then
 			self.ORDER_STATE[key] = nil
-			self:orderLine("done", { key = key }, STATE.defId, unitID)
+			self:orderLine("done", key, STATE.defId, unitID)
 			local strategyam = self.ai.strategyam ---@type table?
 			if strategyam and string.sub(key, 1, 5) ~= "role:" then
 				strategyam:Close(self.teamId, key)
@@ -316,14 +316,17 @@ function TacticTM:orderDead(unitID) --the building of an order died before it wa
 	for key, STATE in pairs(self.ORDER_STATE) do
 		if STATE.unitID == unitID then
 			self.ORDER_STATE[key] = nil
-			self:orderLine("lost", { key = key }, STATE.defId, unitID)
+			self:orderLine("lost", key, STATE.defId, unitID)
 		end
 	end
 end
 
---"[SGO tactic] team=1 frame=9000 order taken key=antiair:light unit=armrl id=12": always written, they are few
-function TacticTM:orderLine(event, JOB, defId, id)
+--"[SGO tactic] team=1 frame=9000 order taken key=antiair:light unit=armrl id=12" (DebugGM.LINES.tactic)
+function TacticTM:orderLine(event, key, defId, id)
+	if not DebugGM.LINES.tactic then
+		return
+	end
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
 	local text = "%s key=%s unit=%s id=%d"
-	self:roleLine("order", string.format(text, event, JOB.key, UNIT and UNIT.name or "-", id or 0))
+	self:roleLine("order", string.format(text, event, key, UNIT and UNIT.name or "-", id or 0))
 end

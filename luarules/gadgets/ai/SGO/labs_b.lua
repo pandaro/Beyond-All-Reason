@@ -1,4 +1,5 @@
 shard_include("places_gm")
+shard_include("debug_gm")
 
 --how a lab works: the rally point of the engine in front of its door, and the orders of a batch, all at once. What to
 --make and when is for LabsTM, which hears of the events of the lab, and of the units it makes, from here and from the
@@ -95,7 +96,7 @@ end
 --idle: the queue of the lab is empty. Expected when LabsTM had nothing to ask; otherwise a problem, written and counted
 function LabsB:OwnerIdle()
 	local reason = self.ai.labstm:Idle(self)
-	if reason then
+	if reason and DebugGM.LINES.idle then
 		Spring.Echo(
 			string.format(
 				"[SGO idle] lab team=%d unit=%d name=%s frame=%d reason=%s",

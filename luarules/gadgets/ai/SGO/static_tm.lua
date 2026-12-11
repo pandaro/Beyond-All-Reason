@@ -56,9 +56,6 @@ StaticTM.POINT_CONSIDERATIONS = POINT_CONSIDERATIONS
 local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<string, string>
 local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
 local OTHER_LAYER = { G = "A", A = "G" } ---@type table<string, string>
---a line "[SGO defence]" for every tower that a builder takes and every change of the fact of the air. Set it to true,
---the lines are in infolog.txt
-local STATS = false ---@type boolean
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -232,7 +229,7 @@ function StaticTM:lookAir() --the fact of the air now; when it changes, an event
 		local _, what = self.ai.enemyam:AirSeen()
 		self.airFirst, self.airFirstWhy = spGetGameFrame(), fact == "seen" and fact .. ":" .. tostring(what) or fact
 	end
-	if STATS then
+	if DebugGM.LINES.defenceStats then
 		Spring.Echo(
 			string.format(
 				"[SGO defence] team=%d frame=%d air=%s first=%s:%s",
@@ -662,7 +659,7 @@ end
 --"[SGO defence] team=1 frame=9000 point=choke:1500,2300 layer=G spots=1 seen=0 least=G:43,A:0 score=0.40 why=threat:...
 --tower=armllt score=0.76 builder=12:armck distance=800 share=0.05/0.20 air=off advantage=0.80"
 function StaticTM:Line(builder, defId, TOWER_RECORD, TARGET, distance)
-	if STATS then
+	if DebugGM.LINES.defenceStats then
 		Spring.Echo(self:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance))
 	end
 end

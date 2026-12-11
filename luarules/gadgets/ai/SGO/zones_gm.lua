@@ -43,8 +43,6 @@ local LEAST_CHOKE = 32 --@tune 16 64 elmos: a narrower neck is a crack between o
 local SPOT_REACH = 2 --@tune 1 4
 local MAX_SHAPES = 2000 --of the drawings: with more, the chokes and the centres only
 local CHANNEL = DebugGM.CHANNELS.zonesgm ---@type integer of the drawings
---lines "[SGO zones]" when they are made: set it to true, the lines are in the infolog
-local STATS = false ---@type boolean
 
 --the cost of a step to a square next on a side and on a corner, in the distances: about 10 times the squares
 local STRAIGHT, DIAGONAL = 10, 14
@@ -124,7 +122,7 @@ function ZonesGM:Init()
 	local MAP = self.ai.mapgm.PROFILE or REF
 	self.PROFILE = { steep = MAP.steep, area = MAP.area, width = 0 } ---@type table<string, number>
 	self.slopeLimit = parameter("slope", self.PROFILE)
-	local start = STATS and Spring.GetTimer and Spring.GetTimer()
+	local start = DebugGM.LINES.zonesStats and Spring.GetTimer and Spring.GetTimer()
 	local WORK = self:distances(FINE, bit, WIDTH_SLOPE, true) ---@type table
 	self.PROFILE.width = self:medianWidth(WORK)
 	self.widthMs = start and Spring.DiffTimers(Spring.GetTimer(), start, true) or 0 ---@type number of the pass for the width
@@ -972,7 +970,7 @@ end
 
 --the necks before the merges and the chokes, with their width and its part of the width of the narrower of their zones
 function ZonesGM:writeStats(WORK)
-	if not STATS then
+	if not DebugGM.LINES.zonesStats then
 		return
 	end
 	local NECKS, NECK_RATIOS, WIDTHS, RATIOS = {}, {}, {}, {}

@@ -20,8 +20,7 @@ local COVER_WEIGHT = 120 --@tune 60 240 TEMPORARY: what a step into the cell wit
 local FAR = 16777215 --as PathGM: a cell that no path reaches
 local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
 local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
---true: a line [SGO static] for every ally team at these frames (5, 10 and 20 minutes), to measure; false in the commits
-local STATS = false ---@type boolean
+--the frames of a line [SGO static] for every ally team (5, 10 and 20 minutes), with DebugGM.LINES.staticStats
 local STATS_FRAMES = { 9000, 18000, 36000 } ---@type integer[]
 local CHANNEL = DebugGM.CHANNELS.staticam ---@type integer of the drawings
 
@@ -523,7 +522,7 @@ end
 
 function StaticAM:stats()
 	local at = STATS_FRAMES[self.nextStats]
-	if not (STATS and at and self.game:Frame() >= at) then
+	if not (DebugGM.LINES.staticStats and at and self.game:Frame() >= at) then
 		return
 	end
 	self.nextStats = self.nextStats + 1

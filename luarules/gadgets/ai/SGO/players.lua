@@ -1,4 +1,5 @@
 shard_include("toolbox")
+shard_include("debug_gm")
 
 --the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, and
 --a list of events, one for every new thing, for StrategyAM. Not a module of its own: EnemyAM and AlliesAM are made from it
@@ -13,11 +14,10 @@ local ADVANCED_FUSION_ENERGY = 2000 --@tune 1000 4000
 --Under it a player is in tier 0, and is not compared with the others
 local ENERGY_FIRST = 500 --@tune 250 1000
 local MAX_EVENTS = 256 --kept, the oldest go
---true: a line "[SGO event]" for every event, in the infolog. A test game switches it on with the mod option
---sgo_event_lines = 1 in the [MODOPTIONS] of its start script
-local EVENT_LINES = false ---@type boolean
+--a test game switches the lines [SGO event] on (DebugGM.LINES.event) with the mod option sgo_event_lines = 1 in the
+--[MODOPTIONS] of its start script
 local MOD_OPTIONS = Spring.GetModOptions and Spring.GetModOptions() or {}
-EVENT_LINES = EVENT_LINES or tostring(MOD_OPTIONS.sgo_event_lines) == "1"
+local EVENT_OPTION = tostring(MOD_OPTIONS.sgo_event_lines) == "1"
 
 Players.ENERGY_FIRST = ENERGY_FIRST
 Players.MAX_EVENTS = MAX_EVENTS
@@ -252,7 +252,7 @@ function Players:AddEvent(team, kind, DATA)
 	local frame = self.game:Frame()
 	self.EVENTS[(self.lastEvent - 1) % MAX_EVENTS + 1] =
 		{ seq = self.lastEvent, frame = frame, team = team, kind = kind, DATA = DATA }
-	if EVENT_LINES then
+	if DebugGM.LINES.event or EVENT_OPTION then
 		spEcho(
 			string.format(
 				"[SGO event] %s team %d ally=%d frame=%d %s",

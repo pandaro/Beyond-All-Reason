@@ -138,7 +138,9 @@ end
 
 function StrategyAM:teamDied(team)
 	self.DEAD[team] = true
-	spEcho(string.format("[SGO strategy] dead team %d ally=%d", team, self.ai.allyId))
+	if DebugGM.LINES.strategy then
+		spEcho(string.format("[SGO strategy] dead team %d ally=%d", team, self.ai.allyId))
+	end
 	if self.SGO[team] then
 		self.ORDERS[team] = {}
 	end
@@ -169,9 +171,16 @@ function StrategyAM:symmetry()
 		PARTS[n] = string.format("%s=%d/%d", TRANSFORM.name, mean, ahead)
 	end
 	local chosen = self.SYMMETRY and self.SYMMETRY.name or "none"
-	spEcho(
-		string.format("[SGO strategy] symmetry ally=%d chosen=%s %s", self.ai.allyId, chosen, table.concat(PARTS, " "))
-	)
+	if DebugGM.LINES.strategy then
+		spEcho(
+			string.format(
+				"[SGO strategy] symmetry ally=%d chosen=%s %s",
+				self.ai.allyId,
+				chosen,
+				table.concat(PARTS, " ")
+			)
+		)
+	end
 end
 
 function StrategyAM:lanes()
@@ -190,22 +199,24 @@ function StrategyAM:lanes()
 			and StrategyLanes.Lane(START, ENEMIES, self:startsOf(self.ALLY_LIST, team), map, self.SYMMETRY)
 		if START and LANE then
 			self.LANES[team] = LANE
-			spEcho(
-				string.format(
-					"[SGO strategy] lane team %d ally=%d start %d,%d facing=%d reflection=%s kind=%s from %d,%d to %d,%d",
-					team,
-					self.ai.allyId,
-					START.x,
-					START.z,
-					LANE.facing,
-					LANE.reflection,
-					LANE.kind,
-					LANE.x1,
-					LANE.z1,
-					LANE.x2,
-					LANE.z2
+			if DebugGM.LINES.strategy then
+				spEcho(
+					string.format(
+						"[SGO strategy] lane team %d ally=%d start %d,%d facing=%d reflection=%s kind=%s from %d,%d to %d,%d",
+						team,
+						self.ai.allyId,
+						START.x,
+						START.z,
+						LANE.facing,
+						LANE.reflection,
+						LANE.kind,
+						LANE.x1,
+						LANE.z1,
+						LANE.x2,
+						LANE.z2
+					)
 				)
-			)
+			end
 		end
 	end
 end
@@ -367,7 +378,9 @@ function StrategyAM:applyFlags(team) --BASE with the STATES rows that hold, in t
 		self.FLAGS[team] = FLAGS
 		self.VERSION[team] = (self.VERSION[team] or 0) + 1
 		self.redraw = true
-		spEcho(string.format("[SGO strategy] flags team %d %s", team, text))
+		if DebugGM.LINES.strategy then
+			spEcho(string.format("[SGO strategy] flags team %d %s", team, text))
+		end
 	end
 end
 
@@ -460,7 +473,9 @@ end
 ---@field project string? of bigProject: antinuke, lrpc, experimental, nuke
 
 function StrategyAM:reactLine(why, effect, team)
-	spEcho(string.format("[SGO strategy] react %s -> %s team %d", why, effect, team))
+	if DebugGM.LINES.strategy then
+		spEcho(string.format("[SGO strategy] react %s -> %s team %d", why, effect, team))
+	end
 end
 
 function StrategyAM:isOpen(team, key, alliance)
@@ -496,7 +511,9 @@ function StrategyAM:close(team, key)
 	local LIST = self.ORDERS[team] or {}
 	for n = #LIST, 1, -1 do
 		if LIST[n].key == key then
-			spEcho(string.format("[SGO strategy] close %s team %d", key, team))
+			if DebugGM.LINES.strategy then
+				spEcho(string.format("[SGO strategy] close %s team %d", key, team))
+			end
 			table.remove(LIST, n)
 		end
 	end

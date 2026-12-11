@@ -366,5 +366,7 @@ function TacticTM:rolesLine()
 end
 
 function TacticTM:roleLine(event, text) --"[SGO tactic] team=1 frame=900 drastic air reclaim=5012"
-	Spring.Echo(string.format("[SGO tactic] team=%d frame=%d %s %s", self.teamId, spGetGameFrame(), event, text))
+	if DebugGM.LINES.tactic then
+		Spring.Echo(string.format("[SGO tactic] team=%d frame=%d %s %s", self.teamId, spGetGameFrame(), event, text))
+	end
 end

@@ -453,11 +453,10 @@ local INPUT_ORDER = {
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
 local MINUTE = 1800 --frames
-local STATS_FRAMES = 1800 --frames between two summaries of STATS
---a line "[SGO tactic]" when the choice of an executor changes: the first three options, their scores and the
---considerations of the first; a summary of the inputs every STATS_FRAMES; and a line "[SGO opening]" at every event of
---the opening and every job of its executors. Set it to true, the lines are in infolog.txt
-local STATS = false ---@type boolean
+--frames between two summaries [SGO tactic]; with DebugGM.LINES.tacticStats, a line [SGO tactic] when the choice of an
+--executor changes (the first three options, their scores, the considerations of the first) and a line [SGO opening] at
+--every event of the opening and every job of its executors
+local STATS_FRAMES = 1800
 --the executors of the opening, for its lines
 local EXECUTORS = { "commander", "builder1", "builder2", "builder3", "lab" } ---@type string[]
 --the slots of the builders of the labs in the opening: a builder out takes the lowest that no builder alive holds
@@ -665,7 +664,7 @@ function TacticTM:Update()
 	local first = self:firstBuild()
 	self:refresh(true)
 	local now = self:firstBuild()
-	if STATS and now ~= first and now then
+	if DebugGM.LINES.tacticStats and now ~= first and now then
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
 	self:watchOpening()
@@ -673,7 +672,7 @@ function TacticTM:Update()
 	self:watchGift()
 	self:lookZones()
 	self:DrawDebug()
-	if STATS and self.valuesFrame >= self.nextStats then
+	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeSummary()
 	end
@@ -799,7 +798,7 @@ end
 function TacticTM:chose(who, RECORD, LIST)
 	if self.CHOSEN[who] ~= RECORD then
 		self.CHOSEN[who] = RECORD
-		if STATS then
+		if DebugGM.LINES.tacticStats then
 			self:writeLine(who, RECORD, LIST, nil)
 		end
 	end
@@ -1665,7 +1664,7 @@ end
 --"[SGO opening] team=1 road=2 frame=900 event=builder1 commander=frontMex+frontTower builder1=energyShort+assistLab
 --builder2=- builder3=- lab=never/1": the program of every executor after an event (- none: the utility)
 function TacticTM:openingLine(event)
-	if not STATS then
+	if not DebugGM.LINES.tacticStats then
 		return
 	end
 	local OPENING, PARTS = self.OPENING, {}
@@ -1693,7 +1692,7 @@ function TacticTM:openingLine(event)
 end
 
 function TacticTM:jobLine(who, unitID, job) --what an executor of the opening does
-	if not STATS then
+	if not DebugGM.LINES.tacticStats then
 		return
 	end
 	Spring.Echo(

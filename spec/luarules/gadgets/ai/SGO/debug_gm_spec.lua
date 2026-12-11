@@ -204,6 +204,35 @@ describe("SGO DebugGM", function()
 		end)
 	end)
 
+	describe("the switches of the lines", function()
+		it("are in one table: the rare events on, the measures off", function()
+			load(false)
+			local ON, OFF = {}, {}
+			for family, on in pairs(env.DebugGM.LINES) do
+				local LIST = on and ON or OFF
+				LIST[#LIST + 1] = family
+			end
+			table.sort(ON)
+			table.sort(OFF)
+			assert.same({ "composition", "economy", "idle", "lab", "reclaim", "strategy", "t2", "tactic" }, ON)
+			assert.same({
+				"buildersMeasure",
+				"buildersStats",
+				"buildingsMeasure",
+				"compositionStats",
+				"defenceStats",
+				"economyStats",
+				"event",
+				"labsStats",
+				"militaryStats",
+				"staticStats",
+				"tacticStats",
+				"zoneStats",
+				"zonesStats",
+			}, OFF)
+		end)
+	end)
+
 	it("registers one chat action in the engine, and none without it", function()
 		load(true):Init()
 		assert.is_function(registered.sgodebug)

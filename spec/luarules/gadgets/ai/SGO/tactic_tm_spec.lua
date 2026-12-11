@@ -776,4 +776,79 @@ describe("SGO TacticTM", function()
 			)
 		end)
 	end)
+
+	describe("the switches of the lines", function()
+		-- the family, the line that it writes, and a call that writes one
+		local CASES = {
+			{
+				"tactic",
+				"^%[SGO tactic%] team=1 frame=0 drastic air$",
+				function()
+					tactictm:roleLine("drastic", "air")
+				end,
+			},
+			{
+				"tactic",
+				"^%[SGO tactic%] team=1 frame=0 order done key=raid unit=armllt id=7$",
+				function()
+					tactictm:orderLine("done", "raid", ids.armllt, 7)
+				end,
+			},
+			{
+				"t2",
+				"^%[SGO t2%] team=1 frame=0 event=chose lab=1$",
+				function()
+					tactictm:t2Line("chose", "lab=1")
+				end,
+			},
+			{
+				"lab",
+				"^%[SGO lab%] team=1 frame=0 choice=first chose=none $",
+				function()
+					tactictm:labLine("first", nil, {})
+				end,
+			},
+			{
+				"tacticStats",
+				"^%[SGO opening%] team=1 road=%d frame=0 event=start",
+				function()
+					tactictm:openingLine("start")
+				end,
+			},
+			{
+				"reclaim",
+				"^%[SGO reclaim%] team=1 frame=0 cell=3 room=reclaim why=covered panel=9 builder=20$",
+				function()
+					world.ai.builderstm:reclaimLine({ id = 20 }, 3, "reclaim", "covered", 9)
+				end,
+			},
+			{
+				"idle",
+				"^%[SGO idle%] builder team=1 unit=20 name=armck job=nil last=%- frame=0 reason=r$",
+				function()
+					local builder = { id = 20, UNIT = world.DEFS[ids.armck], lastOrder = "-" }
+					world.ai.builderstm:IdleLine(builder, "r")
+				end,
+			},
+		}
+
+		it("write a family only while its switch is on, the same line as before", function()
+			local LINES = world.env.DebugGM.LINES
+			for _, CASE in ipairs(CASES) do
+				local family, pattern, write = CASE[1], CASE[2], CASE[3]
+				local was = LINES[family]
+				for _, on in ipairs({ false, true }) do
+					world.echoes, world.labLines = {}, {}
+					LINES[family] = on
+					write()
+					local written = #world.echoes > 0 and world.echoes or world.labLines
+					assert.equal(on and 1 or 0, #written, family)
+					if on then
+						assert.matches(pattern, written[1])
+					end
+				end
+				LINES[family] = was
+			end
+		end)
+	end)
 end)

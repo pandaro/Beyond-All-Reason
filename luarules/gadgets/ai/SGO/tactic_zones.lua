@@ -21,8 +21,6 @@ local ZONE_CONSIDERATIONS = {
 	{ input = "threat", curve = "inverse", from = 1, to = 1.5 }, --a veto from 1.5 on, as the retreat of MilitaryTM
 }
 TacticTM.ZONE_CONSIDERATIONS = ZONE_CONSIDERATIONS
---a line "[SGO zones]" when the phase or NEXT changes: set it to true, the lines are in infolog.txt
-local ZONE_STATS = false ---@type boolean
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -451,7 +449,7 @@ end
 --"[SGO zones] team=1 frame=9000 phase=2 ours=1,4 next=7 score=0.42 passed=3 why=spots:3,chokes:1,...": the phase or
 --NEXT changed
 function TacticTM:zonesLine(passed, phase)
-	if not ZONE_STATS then
+	if not DebugGM.LINES.zoneStats then
 		return
 	end
 	local WHY = {}

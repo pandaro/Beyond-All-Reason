@@ -39,6 +39,34 @@ DebugGM.BLACKBOX = false ---@type boolean
 DebugGM.BB_HIT_FRAMES = 90 --frames at least between two lines hit of the same unit
 DebugGM.BB_NEAR = 600 --elmos from a builder of ours within which an enemy is an intruder
 local BB_TEAM_FRAMES = 1800 --a line team of every team every minute
+
+--the lines of SGO in infolog.txt, by family: a family is written only while its switch here is on. In development the
+--families of rare events are on, the measures of a test game off. The black box (BLACKBOX) and the chat command
+--(REGISTER_COMMAND) have their own switches above; the mod option sgo_event_lines = 1 turns event on too
+---@type table<string, boolean>
+DebugGM.LINES = {
+	strategy = true, --[SGO strategy] StrategyAM: symmetry, lanes, a team dead, flags, reactions, orders closed
+	idle = true, --[SGO idle] a builder (BuildersTM), a lab (LabsB) or a nano turret (NanosB) that stops
+	lab = true, --[SGO lab] the choice of a kind of lab (TacticTM), a lab with nothing to ask (LabsTM)
+	reclaim = true, --[SGO reclaim] the room for a nano turret in a cell of the energy (BuildersTM)
+	economy = true, --[SGO economy] the spending blocked, and free again (EconomyTM)
+	tactic = true, --[SGO tactic] the roles, the gifts and the orders of StrategyAM (TacticTM)
+	t2 = true, --[SGO t2] the steps of the level 2 (TacticTM)
+	composition = true, --[SGO composition] a lab whose candidates reach or hit nothing, once until it changes
+	tacticStats = false, --[SGO tactic] every choice of an executor, a summary every minute; [SGO opening] (TacticTM)
+	zoneStats = false, --[SGO zones] the phase or the next zone of the expansion when it changes (TacticTM)
+	compositionStats = false, --[SGO composition] every unit chosen, with the time of the choice (CompositionTM)
+	economyStats = false, --[SGO economy] every entry of the history, with the trends and the intents (EconomyTM)
+	buildersStats = false, --[SGO builders] what the builders did, every minute (BuildersTM)
+	buildersMeasure = false, --the milliseconds of the paths of the choice of the spots, in [SGO builders] (BuildersTM)
+	buildingsMeasure = false, --the milliseconds of the trap test, in [SGO builders] (BuildingsTM)
+	labsStats = false, --[SGO labs] what the labs did, every minute, with their events (LabsTM)
+	defenceStats = false, --[SGO defence] every tower taken, every change of the fact of the air (StaticTM)
+	staticStats = false, --[SGO static] entries, weakest choke and breaches at 5, 10 and 20 minutes (StaticAM)
+	militaryStats = false, --[SGO military] every trip of a squad and a summary every minute (MilitaryTM)
+	zonesStats = false, --[SGO zones] the zones, necks, chokes and anchors when they are made (ZonesGM)
+	event = false, --[SGO event] every event of the players (Players)
+}
 --the classes of the lines lost: categories of ArmyGM
 local ENERGY = { solar = true, wind = true, tidal = true, fusion = true, geo = true, estor = true } ---@type table<string, boolean>
 local BUILDERS = { con = true, engineer = true, rez = true, commander = true } ---@type table<string, boolean>

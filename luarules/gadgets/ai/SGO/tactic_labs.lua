@@ -232,6 +232,9 @@ end
 --"[SGO lab] team=1 frame=0 choice=first chose=armlab armlab:0.62(vote=0.80>0.80,reach=1.00>1.00,weight=1.00)
 --armsy:0.00(out=place) ...": every kind of lab scored, the best first
 function TacticTM:labLine(why, defId, RECORDS)
+	if not DebugGM.LINES.lab then
+		return
+	end
 	local PARTS = {}
 	for n, REC in ipairs(RECORDS) do
 		local WHY = { REC.out and "out=" .. REC.out or nil }

@@ -52,8 +52,6 @@ local NUCLEUS_LETTERS = {
 }
 local ADVANCED_LETTERS = { A = "fusion", C = "aconverter" } ---@type table<string, string> letter -> the only role there
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
---how long the trap test takes: set it to true to have the milliseconds in Stats (BuildersTM writes them)
-local MEASURE = false ---@type boolean
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -689,7 +687,7 @@ function BuildingsTM:Trapped(x, z, unitDefID)
 	return not self:canLeave(x, z, size, left, top)
 end
 
-function BuildingsTM:Stats() --of the trap test: floods, places skipped, milliseconds (MEASURE)
+function BuildingsTM:Stats() --of the trap test: floods, places skipped, milliseconds (DebugGM.LINES.buildingsMeasure)
 	return self.stats
 end
 
@@ -1205,7 +1203,7 @@ function BuildingsTM:traps(i, x, z, defID, facing)
 	if largest == 0 then
 		return false
 	end
-	local start = MEASURE and Spring.GetTimerMicros() or nil
+	local start = DebugGM.LINES.buildingsMeasure and Spring.GetTimerMicros() or nil
 	local unitSize = math.ceil(largest * 8 / SQUARE)
 	self:blockSquares(i, left, top)
 	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, facing)
