@@ -9,6 +9,8 @@ Commands (the launcher `suite` runs this file with the Python of ~/.spring/sgo-s
   suite stop [ora]   stop after the game running ("ora": now, the game running is lost and played again)
   suite stato        what runs, what was played last
   suite guarda [gruppo]   the next game (of that group) with graphics, at normal speed
+  suite scena <nome> [corse] [commit]   a scene of the test bench (run_sgo_scene.sh) on the clone, one run at a time
+                     (default 4 runs, HEAD of the real repository); it waits for the game of the suite in progress
 
 A card is a JSON file in coda/ (see LEGGIMI.md): its games, played in order, a card after the other in order of
 name; a card left halfway goes on from the game after the last one finished. When its games are over, its
@@ -1130,6 +1132,10 @@ def main():
     watch = sub.add_parser("guarda")
     watch.add_argument("gruppo", nargs="?", default="")
     sub.add_parser("stato")
+    scene = sub.add_parser("scena", help="a scene of the test bench on the clone")
+    scene.add_argument("nome")
+    scene.add_argument("corse", nargs="?", default="4")
+    scene.add_argument("commit", nargs="?", default="HEAD")
     args = parser.parse_args()
     os.makedirs(SUITE, exist_ok=True)
     if args.command == "corri":
@@ -1145,6 +1151,9 @@ def main():
             file.write(args.gruppo)
     elif args.command == "stato":
         status()
+    elif args.command == "scena":
+        script = os.path.join(TOOLS, "run_sgo_scene.sh")
+        os.execv(script, [script, args.nome, args.corse, args.commit])
     return 0
 
 
