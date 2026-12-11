@@ -790,7 +790,7 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 	elseif self:quiet(SQUAD, frame) then
 		self:afterQuiet(SQUAD, frame)
 	elseif SQUAD.engaged then
-		if not self:turnEngaged(SQUAD, frame) and not self:kite(SQUAD) and not self:follow(SQUAD) then
+		if not self:turnEngaged(SQUAD, frame) and not self:follow(SQUAD) then
 			MilitaryMove.Check(self.squadstm, SQUAD)
 		end
 	elseif self:engages(SQUAD) and self:turnOnTheWay(SQUAD, frame) then

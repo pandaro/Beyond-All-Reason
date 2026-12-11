@@ -546,13 +546,20 @@ function MilitaryTM:kite(SQUAD)
 	return true
 end
 
---the turn of an engaged squad: the fight is estimated; under EXIT (not in banzai) with its back to the wall it gathers
---at once (a lone unit there dies before MIN_ENGAGE), elsewhere after MIN_ENGAGE it retreats (true)
+--the turn of an engaged squad: the fight is estimated. First it kites (kite), whatever the estimate, while that works:
+--it takes no damage (HurtDps) and has no attacker not seen. Else, under EXIT (not in banzai) with its back to the wall
+--it gathers at once (a lone unit there dies before MIN_ENGAGE), elsewhere after MIN_ENGAGE it retreats; at EXIT or
+--more it kites, if it did not try. True if the turn is done (it kites, gathers or retreats)
 function MilitaryTM:turnEngaged(SQUAD, frame)
 	local estimate = self:EstimateEngaged(SQUAD, frame)
 	self:noteEngagement(SQUAD, estimate, frame)
+	local FIGHT = self.FIGHT or self:newFight()
+	local kiting = not FIGHT.unseen and self:HurtDps(SQUAD, frame) <= 0
+	if kiting and self:kite(SQUAD) then
+		return true
+	end
 	if estimate >= EXIT or SQUAD.MISSION.leaves or self:banzai() then
-		return false
+		return not kiting and self:kite(SQUAD)
 	end
 	if self:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) then
 		return self:gather(SQUAD, frame)

@@ -2677,6 +2677,76 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_false(militarytm:kite(SQUAD))
 			assert.is_nil(lastMove())
 		end)
+
+		describe("engaged", function()
+			-- engaged now, against a blob that makes its estimate under EXIT, with an armwar (range 325) closer than
+			-- the distance it keeps (400)
+			before_each(function()
+				world.blobs.G[1] = newBlob(1, 100 + 300, 100, 2000)
+				sighted(901, "armwar", 100 + 300, 100)
+				SQUAD.engaged, SQUAD.MISSION = world.frame, { leaves = false }
+			end)
+
+			it(
+				"kites before it retreats: under EXIT, in its first MIN_ENGAGE frames and after, not at the wall",
+				function()
+					assert.is_true(militarytm:Estimate(SQUAD, 100, 100, nil, true) < militarytm.EXIT)
+					assert.is_true(militarytm:turnEngaged(SQUAD, world.frame + 1))
+					assert.same({ 0, 100 }, { lastMove() })
+					world.orders = {}
+					assert.is_true(militarytm:turnEngaged(SQUAD, world.frame + 300))
+					assert.same({ 0, 100 }, { lastMove() })
+					assert.same({ 2, 2 }, { militarytm.counts.kites, militarytm.counts.kiteBacks })
+					assert.is_not.equal("retreating", SQUAD.state)
+				end
+			)
+
+			it(
+				"taking damage, it does not kite: the rule without it (in its first MIN_ENGAGE frames, it stays)",
+				function()
+					militarytm:Hurt(SQUAD, 100, world.frame)
+					assert.is_false(militarytm:turnEngaged(SQUAD, world.frame + 1))
+					assert.is_nil(lastMove())
+					assert.equal(0, militarytm.counts.kites)
+				end
+			)
+
+			it("with its back to the wall, it gathers as without kiting", function()
+				militarytm.UnderTurrets = function()
+					return true
+				end
+				local gathered = 0
+				militarytm.gather = function()
+					gathered = gathered + 1
+					return true
+				end
+				assert.is_true(militarytm:turnEngaged(SQUAD, world.frame + 1))
+				assert.same({ 1, 0 }, { gathered, militarytm.counts.kites })
+			end)
+		end)
+
+		it(
+			"asks its road home again only for another place, or from farther than a cell from where it asked",
+			function()
+				local asked, Path = 0, world.ai.pathgm.Path
+				world.ai.pathgm.Path = function(...)
+					asked = asked + 1
+					return Path(...)
+				end
+				militarytm.squadstm.RALLY[SQUAD.mtype] = { x = -2000, z = 100 }
+				sighted(901, "armwar", 100 + 200, 100)
+				assert.is_true(militarytm:kite(SQUAD))
+				SQUAD.centreX = 100 - 100 -- within a cell: the same road
+				assert.is_true(militarytm:kite(SQUAD))
+				assert.same({ 1, -100 }, { asked, (lastMove()) })
+				SQUAD.centreX, world.units[901].x = 100 - 300, 0 -- farther than a cell from where it asked
+				assert.is_true(militarytm:kite(SQUAD))
+				assert.equal(2, asked)
+				militarytm.squadstm.RALLY[SQUAD.mtype] = { x = -3000, z = 100 } -- another place
+				assert.is_true(militarytm:kite(SQUAD))
+				assert.equal(3, asked)
+			end
+		)
 	end)
 
 	describe("the air", function()

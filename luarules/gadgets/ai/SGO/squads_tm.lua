@@ -128,6 +128,8 @@ function SquadsTM:newSquad(mtype, UNIT)
 		hurtStart = 0,
 		hurtNow = 0,
 		hurtLast = 0,
+		--the road home of the last KeepAway: where from and where to, and its turns (count of them, x and z)
+		KEEP = { fromX = 0, fromZ = 0, toX = 0, toZ = 0, count = -1, PATH = {} },
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
 		--the blob that a garrison stands for (false if none), where it stands (military_interpose.lua)
 		interpose = false,
@@ -529,14 +531,33 @@ function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	return true
 end
 
---MOVE the squad back along its road home (to its rally point) to the first point of it where the enemy at ex, ez,
---closer than keep, is keep away (the kiting, MilitaryTM:kite); false, no order, if no point of that road is, or the
---road goes toward the enemy before
+--the road home of the squad from its centre to toX, toZ (its turns in KEEP.PATH, their count): the one of the time
+--before if it went to the same place from within a cell of where the squad is, else asked to PathGM
+function SquadsTM:roadHome(SQUAD, toX, toZ)
+	local KEEP, fromX, fromZ = SQUAD.KEEP, SQUAD.centreX, SQUAD.centreZ
+	local cell = self.ai.gridgm.gridSize
+	local dx, dz = fromX - KEEP.fromX, fromZ - KEEP.fromZ
+	if KEEP.count >= 0 and KEEP.toX == toX and KEEP.toZ == toZ and dx * dx + dz * dz <= cell * cell then
+		return KEEP.count
+	end
+	local PATH = self.PATH
+	local count = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, fromX, fromZ, toX, toZ, PATH, nil, true)
+	local KEPT = KEEP.PATH
+	for n = 1, 2 * count do
+		KEPT[n] = PATH[n]
+	end
+	KEEP.fromX, KEEP.fromZ, KEEP.toX, KEEP.toZ, KEEP.count = fromX, fromZ, toX, toZ, count
+	return count
+end
+
+--MOVE the squad back along its road home (to its rally point, roadHome) to the first point of it where the enemy at
+--ex, ez, closer than keep, is keep away (the kiting, MilitaryTM:kite); false, no order, if no point of that road is, or
+--the road goes toward the enemy before
 function SquadsTM:KeepAway(SQUAD, ex, ez, keep)
-	local RALLY, PATH = self.RALLY[SQUAD.mtype], self.PATH
+	local RALLY = self.RALLY[SQUAD.mtype]
 	local toX, toZ = RALLY and RALLY.x or SQUAD.rallyX, RALLY and RALLY.z or SQUAD.rallyZ
 	local fromX, fromZ = SQUAD.centreX, SQUAD.centreZ
-	local count = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, fromX, fromZ, toX, toZ, PATH, nil, true)
+	local count, PATH = self:roadHome(SQUAD, toX, toZ), SQUAD.KEEP.PATH
 	local road, keepSquared = 0, keep * keep ---@type number, number
 	for n = 1, count do
 		local x = PATH[2 * n - 1] --[[@as number]]
