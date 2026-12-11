@@ -3,7 +3,7 @@
 # and summarizes them with sgo_scene.py.
 #
 # Usage: .ai-notes/tools/run_sgo_scene.sh [-j PARALLEL] <scene> <reps> [<commit>]
-#   scene   muro, caccia, bombe, attacco, gittata (see the gadget)
+#   scene   muro, caccia, bombe, attacco, gittata, gittata2, costruzione (see the gadget)
 #   reps    how many times (10 for a measure)
 #   commit  the code that plays (default HEAD of this repository)
 #   -j      games at the same time (default 5)
@@ -11,6 +11,7 @@
 # DebugGM.BLACKBOX on and the gadget copied in): the working tree of the repository is never touched, and a game of it
 # may run meanwhile. Every game has a write dir of its own whose games/ holds only that worktree.
 # Environment: ENGINE_DIR (default: the newest under ~/.spring/engine), BENCH_DIR (default ~/.spring/sgo-bench),
+#   SGO_PROFILE not empty: profile.lua on in the worktree (its lines "[SGO profile]" in the infologs),
 #   SGO_TASK the label of the run (default the commit): the infologs are kept in
 #   ~/.spring/infologs/sgo/scene/<label>_<scene>_<n>.txt
 set -u
@@ -60,6 +61,13 @@ grep -q '^DebugGM.BLACKBOX = true' "$BENCH/luarules/gadgets/ai/SGO/debug_gm.lua"
 	echo "the black box is not on in $BENCH" >&2
 	exit 2
 }
+if [ -n "${SGO_PROFILE:-}" ]; then
+	sed -i 's/^local PROFILE = false/local PROFILE = true/' "$BENCH/luarules/gadgets/ai/SGO/profile.lua"
+	grep -q '^local PROFILE = true' "$BENCH/luarules/gadgets/ai/SGO/profile.lua" || {
+		echo "the profile is not on in $BENCH" >&2
+		exit 2
+	}
+fi
 cp "$TOOLS/sgo_scene_gadget.lua" "$BENCH/luarules/gadgets/dbg_sgo_scene.lua"
 
 run_one() {
@@ -75,7 +83,7 @@ run_one() {
 	ln -s "$BENCH" "$dir/games/BAR.sdd"
 	cp "$REPO/tools/headless_testing/springsettings.cfg" "$dir/springsettings.cfg"
 	sed -i '/^ShardMemStats/d' "$dir/springsettings.cfg"
-	sed -e "s|@SCENE@|$SCENE|" -e "s|@QUIT_FRAME@|15000|" "$TOOLS/startscripts/x_sgo_scene.txt" > "$dir/start.txt"
+	sed -e "s|@SCENE@|$SCENE|" -e "s|@QUIT_FRAME@|19800|" "$TOOLS/startscripts/x_sgo_scene.txt" > "$dir/start.txt"
 	"$ENGINE_DIR/spring-headless" --isolation --write-dir "$dir" "$dir/start.txt" > "$dir/console.txt" 2>&1
 	cp "$dir/infolog.txt" "$ARCHIVE/${LABEL}_${SCENE}_$n.txt" 2> /dev/null
 }

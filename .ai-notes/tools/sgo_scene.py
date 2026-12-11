@@ -86,8 +86,12 @@ def numbers(run):
         out["bombardamenti"] = len(bombs)
         out["bersaglio ucciso"] = sum(1 for d in bombs if d.get("killed") == "yes")
         out["bombardieri persi"] = sum(num(d.get("lost")) for d in bombs)
-    if scene == "gittata":
+    if scene in ("gittata", "gittata2"):
         out["distanza tenuta"] = num(R.get("keep"), -1)
+    if scene == "gittata2":
+        military = [d for f, k, d in ours if k == "military"]
+        out["kiting (turni)"] = num(military[-1].get("kites")) if military else 0
+        out["arretramenti"] = num(military[-1].get("kite_backs")) if military else 0
     return scene, out
 
 

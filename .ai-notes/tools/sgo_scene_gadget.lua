@@ -3,15 +3,18 @@
 -- At SETUP_FRAME the commanders go, then the units of the scene come at their frames: our turrets and units (the ones
 -- "out of the lab" one at a time, at the door), the enemy and what it does (one thing). Every SAMPLE_FRAMES the fight
 -- is measured; at the end of the scene one line "[SGO scene] result ..." gives the numbers, read by sgo_scene.py with
--- the lines of the black box of SGO. The scene is the mod option sgo_scene (muro, caccia, bombe, attacco, gittata); with
--- no such option this gadget does nothing. Copied to luarules/gadgets/ by run_sgo_scene.sh, never committed there.
+-- the lines of the black box of SGO. The scene is the mod option sgo_scene (muro, caccia, bombe, attacco, gittata,
+-- gittata2, costruzione); with no such option this gadget does nothing. Copied to luarules/gadgets/ by
+-- run_sgo_scene.sh, never committed there. The scene costruzione keeps our commander and has no enemy: SGO builds alone,
+-- and the gadget writes its build ladder as engine_game_gadget.lua does (lines [SHARD-GAME] built and buildings, read
+-- by scaletta.py).
 
 local gadget = gadget ---@type Gadget
 
 local SCENE = (Spring.GetModOptions() or {}).sgo_scene
 local MINUTE = 1800
 -- the minutes of every scene: its numbers are taken then, and the game quits a second later
-local MINUTES = { muro = 4, caccia = 6, bombe = 6, attacco = 5, gittata = 4 }
+local MINUTES = { muro = 4, caccia = 6, bombe = 6, attacco = 5, gittata = 4, gittata2 = 4, costruzione = 10 }
 
 function gadget:GetInfo()
 	return {
@@ -90,22 +93,30 @@ local SCENES = {
 	-- enemy group stronger than any squad alone and weaker than all of them together that comes to the base
 	muro = {
 		frames = MINUTES.muro * MINUTE,
-		WAVES = join({
-			wave(SETUP_FRAME, US, "armllt", 1, -200, -150),
-			wave(SETUP_FRAME, US, "armllt", 1, -200, 150),
-		}, oneByOne(300, 300, 6, US, "armpw", 300, 0), {
-			wave(2250, ENEMY, "corak", 7, 2600, 0, { spread = 60, order = "fight" }),
-		}),
+		WAVES = join(
+			{
+				wave(SETUP_FRAME, US, "armllt", 1, -200, -150),
+				wave(SETUP_FRAME, US, "armllt", 1, -200, 150),
+			},
+			oneByOne(300, 300, 6, US, "armpw", 300, 0),
+			{
+				wave(2250, ENEMY, "corak", 7, 2600, 0, { spread = 60, order = "fight" }),
+			}
+		),
 	},
 	-- the hunt: a garrison, and a fast enemy that does not shoot, comes into our base zone and runs away, again and
 	-- again; it has PREY_HEALTH times its health
 	caccia = {
 		frames = MINUTES.caccia * MINUTE,
-		WAVES = join({
-			wave(SETUP_FRAME, US, "armllt", 1, -200, 0),
-		}, oneByOne(300, 150, 4, US, "armpw", 300, 0), {
-			wave(1800, ENEMY, "corfav", 1, 2600, 400, { order = "prey", preyTo = 700 }),
-		}),
+		WAVES = join(
+			{
+				wave(SETUP_FRAME, US, "armllt", 1, -200, 0),
+			},
+			oneByOne(300, 150, 4, US, "armpw", 300, 0),
+			{
+				wave(1800, ENEMY, "corfav", 1, 2600, 400, { order = "prey", preyTo = 700 }),
+			}
+		),
 	},
 	-- the bombs: a building of the enemy seen (a camera of ours near it), defended by antiair; two bombers of ours
 	-- every minute
@@ -138,6 +149,21 @@ local SCENES = {
 			wave(300, US, "armrock", 6, 300, 0, { spread = 50 }),
 			wave(1200, ENEMY, "corthud", 5, 2600, 0, { spread = 60, order = "fight" }),
 		},
+	},
+	-- the range far from the base: six units of long range (and as fast) out in the field, fifty seconds before a
+	-- stronger group of short range that comes toward them (SGO makes its squads of them: it may not keep all six in one)
+	gittata2 = {
+		frames = MINUTES.gittata2 * MINUTE,
+		WAVES = {
+			wave(300, US, "armrock", 6, 1500, 0, { spread = 50 }),
+			wave(1800, ENEMY, "corthud", 8, 3000, 0, { spread = 60, order = "fight" }),
+		},
+	},
+	-- the build: SGO alone with its commander, no enemy
+	costruzione = {
+		frames = MINUTES.costruzione * MINUTE,
+		keepOurs = true,
+		WAVES = {},
 	},
 }
 
@@ -178,8 +204,10 @@ local function setup()
 	local length = math.sqrt(dx * dx + dz * dz)
 	dirX, dirZ = dx / length, dz / length
 	for _, team in ipairs({ US, ENEMY }) do
-		for _, unitID in ipairs(Spring.GetTeamUnits(team) or {}) do
-			Spring.DestroyUnit(unitID, false, true)
+		if team == ENEMY or not SPEC.keepOurs then
+			for _, unitID in ipairs(Spring.GetTeamUnits(team) or {}) do
+				Spring.DestroyUnit(unitID, false, true)
+			end
 		end
 	end
 	setupDone = true
@@ -220,7 +248,9 @@ local function spawn(W)
 			end
 		end
 	end
-	Spring.Echo(string.format("%s wave frame=%d team=%d name=%s count=%d", TAG, Spring.GetGameFrame(), W.team, W.name, count))
+	Spring.Echo(
+		string.format("%s wave frame=%d team=%d name=%s count=%d", TAG, Spring.GetGameFrame(), W.team, W.name, count)
+	)
 end
 
 -- the prey turns at each end of its way
@@ -289,6 +319,61 @@ local function alive(team)
 	return count
 end
 
+-- the build ladder of the scene costruzione, by the classes of engine_game_gadget.lua: lab (lab2 at tech level 2 or
+-- more), mex, nano (an immobile builder), tower (an immobile one with weapons), other
+local ladderClass = {}
+for unitDefID, unitDef in pairs(UnitDefs) do
+	if unitDef.isImmobile then
+		local level = tonumber(unitDef.customParams and unitDef.customParams.techlevel) or 1
+		if unitDef.isFactory then
+			ladderClass[unitDefID] = level >= 2 and "lab2" or "lab"
+		elseif (unitDef.extractsMetal or 0) > 0 then
+			ladderClass[unitDefID] = "mex"
+		elseif unitDef.isBuilder then
+			ladderClass[unitDefID] = "nano"
+		elseif #(unitDef.weapons or {}) > 0 then
+			ladderClass[unitDefID] = "tower"
+		else
+			ladderClass[unitDefID] = "other"
+		end
+	end
+end
+
+function gadget:UnitFinished(unitID, unitDefID, teamID)
+	local class = SPEC and SPEC.keepOurs and teamID == US and ladderClass[unitDefID]
+	if class then
+		Spring.Echo(
+			string.format(
+				"[SHARD-GAME] built frame=%d team=%d ai=SGO class=%s def=%s",
+				Spring.GetGameFrame(),
+				teamID,
+				class,
+				UnitDefs[unitDefID].name
+			)
+		)
+	end
+end
+
+-- the buildings of ours finished now, by name
+local function ladderCounts(minute)
+	local COUNTS = {}
+	for _, unitID in ipairs(Spring.GetTeamUnits(US) or {}) do
+		local unitDefID = Spring.GetUnitDefID(unitID)
+		if ladderClass[unitDefID] and not Spring.GetUnitIsBeingBuilt(unitID) then
+			local name = UnitDefs[unitDefID].name
+			COUNTS[name] = (COUNTS[name] or 0) + 1
+		end
+	end
+	local parts = {}
+	for name, count in pairs(COUNTS) do
+		parts[#parts + 1] = name .. "=" .. count
+	end
+	table.sort(parts)
+	Spring.Echo(
+		string.format("[SHARD-GAME] buildings minute=%d team=%d ai=SGO %s", minute, US, table.concat(parts, " "))
+	)
+end
+
 function gadget:UnitDestroyed(unitID, unitDefID, unitTeam)
 	if not setupDone or Spring.GetGameFrame() <= SETUP_FRAME then
 		return
@@ -315,6 +400,9 @@ function gadget:GameFrame(frame)
 		if frame % SAMPLE_FRAMES == 0 then
 			turnPrey()
 			sample()
+		end
+		if SPEC.keepOurs and frame % (5 * MINUTE) == 0 then
+			ladderCounts(frame / MINUTE)
 		end
 	end
 	if frame == SPEC.frames then
