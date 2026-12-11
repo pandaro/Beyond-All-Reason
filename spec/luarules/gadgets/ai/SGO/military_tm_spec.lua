@@ -112,7 +112,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal("forming", REST.state)
 		end)
 
-		it("that split away from the rally point send the rest back there; an attack leaves whole", function()
+		it("that split away from the rally point send the rest back there", function()
 			noAnchors()
 			noSplit()
 			local list = army(6) -- 324
@@ -120,13 +120,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			local SQUAD = squadOf(list[1])
 			assert.same({ "attack", 6 }, { SQUAD.MISSION.name, membersOf(SQUAD) })
-			militarytm.splitLimit = nil -- split again
+			militarytm.splitLimit = nil -- split again: the next mission needs 1.5 × 57
 			moveTo(list, 900, 100)
 			world.blobs.G = { newBlob(2, 600, 600, 40) }
 			turn()
-			assert.same({ "attack", 6, 0 }, { SQUAD.MISSION.name, membersOf(SQUAD), militarytm.counts.split })
-			militarytm:assign(SQUAD, M.mission(57, 600, 600), false) -- another mission splits: it needs 1.5 × 57
-			assert.same({ "made", 2 }, { SQUAD.MISSION.name, membersOf(SQUAD) })
+			assert.same({ "attack", 2 }, { SQUAD.MISSION.name, membersOf(SQUAD) })
 			local REST = squadOf(list[6])
 			assert.same({ "retreating", 4 }, { REST.state, membersOf(REST) })
 			assert.equal(4, #ordersOf(CMD.MOVE))
@@ -285,14 +283,14 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("does not take a blob that the attacks going there have SPLIT times the need of", function()
 			militarytm.splitLimit = nil
-			local list = army(4) -- 216
-			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110: 165 is SPLIT times it
+			local list = army(12) -- 648
+			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110: 164 at most
 			turn()
-			local SQUAD = squadOf(list[1])
-			assert.same({ "attack", 4, 0 }, { SQUAD.MISSION.name, membersOf(SQUAD), militarytm.counts.split })
-			local rest = army(8) -- 432: strong enough for the blob, that is taken
+			local SQUAD, REST = squadOf(list[1]), militarytm.FORMING.bot
+			assert.same({ "attack", 4 }, { SQUAD.MISSION.name, membersOf(SQUAD) })
+			assert.equal(8, membersOf(REST)) -- 432: strong enough for the blob, that is taken
 			turn()
-			assert.equal("forming", squadOf(rest[1]).state)
+			assert.equal("forming", REST.state)
 			assert.equal(4, fightsTo(900, 100))
 		end)
 

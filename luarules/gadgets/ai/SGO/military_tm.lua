@@ -676,9 +676,8 @@ end
 
 --the squad takes the mission, from where its first unit is, if the mission finds a goal and the force is enough (or
 --urgent): a defense joins the squad of its network that defends there already, if that one has less than SPLIT times
---the need. A squad that has the same goal keeps it, with no order. Not urgent, the force must also reach the least
---of the mission (MISSION.Least), and its units beyond SPLIT times the need stay forming (split), unless the mission
---leaves whole (MISSION.whole)
+--the need. A squad that has the same goal keeps it, with no order. Not urgent, its units beyond SPLIT times the need
+--stay forming (split)
 function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	local behaviour = SQUAD.MEMBERS[1]
 	local x, z = nil, nil ---@type number?, number?
@@ -715,10 +714,10 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 		end
 	end
 	local force = MISSION.Fits and self:fitForce(SQUAD, MISSION.Fits) or SQUAD.force
-	if not urgent and (force < need or MISSION.Least and force < MISSION.Least(self, SQUAD)) then
+	if not urgent and force < need then
 		return false
 	end
-	local LEAD, whole = self.LEAD, self.joinWhole or MISSION.whole == true
+	local LEAD, whole = self.LEAD, self.joinWhole
 	local UNFIT = MISSION.Fits and self:splitUnfit(SQUAD, MISSION.Fits) or nil
 	local most = MISSION.Units and MISSION.Units(self, SQUAD, NEXT)
 	local REST = not urgent and not whole and self:split(SQUAD, need, 0) or nil

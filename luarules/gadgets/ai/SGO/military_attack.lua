@@ -7,9 +7,7 @@
 --already have SPLIT times the need of (MilitaryTM:Full) is not chosen again; one that they have less than its need of
 --needs what they lack, and the squad joins them (military_squads.lua). The team attacks at most TargetLimit targets at
 --once (the concentration of StrategyAM): at the limit a squad only joins one of them, whole. An attack taken takes the
---garrisons near its road (military_squads.lua). The squad leaves whole, never split, and only with ATTACK_PART of the
---army known of an enemy team at least (none while none is known; urgent skips it): one unit at a time is no attack.
---Its option and inputs are in TacticTM
+--garrisons near its road (military_squads.lua). Its option and inputs are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
 local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
@@ -17,8 +15,6 @@ local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose 
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
 --the most targets of attack of a team at once, with the concentration of StrategyAM at 0 (StrategyAM:Concentration)
 local ATTACK_TARGETS = 4 --@tune 2 8
---the part of the army known of an enemy team (MilitaryTM:EnemyArmyPerTeam) that a squad needs at least to attack
-local ATTACK_PART = 0.5 --@tune 0.25 1
 
 local MISSION = {
 	name = "attack",
@@ -29,7 +25,6 @@ local MISSION = {
 	ENGAGE = { wallAtGoal = false }, --military_engage.lua
 	avoids = true, --the bad contacts on the way (military_route.lua)
 	joins = false,
-	whole = true, --it leaves whole: no split (MilitaryTM:assign)
 	OPTION = {
 		name = "military:attack",
 		family = "military",
@@ -53,11 +48,6 @@ MISSION.Fits = MilitaryTM.NotAirMission --not the fighters nor the bombers: they
 --the blob (chooseAttack)
 function MISSION.Need(_, _, GOAL)
 	return GOAL.need
-end
-
---the least force to leave, besides the need: ATTACK_PART of the army of an enemy team, 0 while none is known
-function MISSION.Least(tm)
-	return ATTACK_PART * tm:EnemyArmyPerTeam()
 end
 
 function MISSION.Choose(tm, SQUAD, x, z, GOAL)
