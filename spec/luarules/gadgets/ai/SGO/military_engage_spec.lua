@@ -1,0 +1,220 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+-- characterization of military_engage.lua: what it does today, method by method
+local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
+
+local QUIET_FRAMES = 300
+local MIN_ENGAGE = 150
+local ENGAGE_MARGIN = 200
+local HURT_FRAMES = 150
+
+describe("SGO military_engage", function()
+	local M ---@type table the military world of SgoTeam
+	local world, militarytm ---@type table, table
+	local SQUAD, list ---@type table, table
+
+	-- an enemy blob of this threat (as armpw) at x, z
+	local function enemy(x, z, threat)
+		local BLOB = M.newBlob(#world.blobs.G + 1, x, z, threat)
+		world.blobs.G[#world.blobs.G + 1] = BLOB
+		return BLOB
+	end
+
+	-- a squad of 12 armpw (648 metal: 1080 dps, 4440 hp, range 180) active on a mission made up to 3000, 3000, at 200,
+	-- 100
+	before_each(function()
+		M = SgoTeam.military()
+		world, militarytm = M.world, M.militarytm
+		M.noAnchors()
+		world.ai.statictm.leastGround = 1000 -- no squad takes the base: they stay forming
+		list = M.army(12)
+		SQUAD = M.squadOf(list[1])
+		M.moveTo(list, 200, 100)
+		militarytm:assign(SQUAD, M.mission(100, 3000, 3000), false)
+		M.nextTurn()
+	end)
+
+	describe("the estimate", function()
+		it("is (our force / theirs) squared, against the blobs within ENGAGE_RADIUS and their radius", function()
+			local BLOB = enemy(200 + militarytm.ENGAGE_RADIUS + 50, 100, 324)
+			assert.is_false(militarytm:inFight(BLOB, 200, 100))
+			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
+			BLOB.radius = 50
+			assert.is_true(militarytm:inFight(BLOB, 200, 100))
+			assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.same({ 1, 1, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.known, militarytm.FIGHT.turrets })
+		end)
+
+		it("counts a mobile blob that comes toward it within ARRIVE_FRAMES, only when asked", function()
+			local BLOB = enemy(200 + militarytm.ENGAGE_RADIUS + 300, 100, 324)
+			BLOB.VELOCITY = { x = -100, z = 0 } -- 5 s at most: it gets 500 closer
+			assert.is_true(militarytm:arriving(BLOB, 200, 100))
+			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil, false))
+			assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, true))
+			assert.equal(1, militarytm.FIGHT.arriving)
+			BLOB.VELOCITY.x = 100 -- it goes away
+			assert.is_false(militarytm:arriving(BLOB, 200, 100))
+			BLOB.VELOCITY = nil
+			assert.is_false(militarytm:arriving(BLOB, 200, 100))
+		end)
+
+		it("NeedOfFight: the metal with which the estimate would be the ratio; 0 with no enemy", function()
+			enemy(400, 100, 324)
+			militarytm:Estimate(SQUAD, 200, 100, nil)
+			assert.near(324 * math.sqrt(1.2), militarytm:NeedOfFight(SQUAD), 1e-6)
+			assert.near(324, militarytm:NeedOfFight(SQUAD, 1), 1e-6)
+			world.blobs.G = {}
+			militarytm:Estimate(SQUAD, 200, 100, nil)
+			assert.equal(0, militarytm:NeedOfFight(SQUAD))
+		end)
+	end)
+
+	describe("the contact", function()
+		it("Contact engages an active squad whose mission engages, once; not a forming one", function()
+			world.frame = 50
+			militarytm:Contact(SQUAD, 50)
+			assert.same({ 50, 50 }, { SQUAD.engaged, SQUAD.contactFrame })
+			militarytm:Contact(SQUAD, 60)
+			assert.same({ 50, 60 }, { SQUAD.engaged, SQUAD.contactFrame })
+			SQUAD.MISSION.ENGAGE = false
+			assert.is_false(militarytm:engages(SQUAD))
+			local OTHER = M.squadOf(M.unit("armpw"))
+			militarytm:Contact(OTHER, 60)
+			assert.is_false(OTHER.engaged)
+		end)
+
+		it("quiet after QUIET_FRAMES without contact; a blob within reach is a contact", function()
+			militarytm:Contact(SQUAD, 0)
+			assert.is_false(militarytm:quiet(SQUAD, QUIET_FRAMES - 1))
+			assert.is_true(militarytm:quiet(SQUAD, QUIET_FRAMES))
+			enemy(200 + 180 + ENGAGE_MARGIN - 10, 100, 10)
+			assert.is_true(militarytm:enemyNear(SQUAD))
+			assert.is_false(militarytm:quiet(SQUAD, QUIET_FRAMES))
+			assert.equal(QUIET_FRAMES, SQUAD.contactFrame)
+		end)
+
+		it("enemyNear: only a blob with units known; seenNear: the squads with the place in reach", function()
+			local BLOB = enemy(200 + 180 + ENGAGE_MARGIN - 10, 100, 10)
+			BLOB.KNOWN.count = 0
+			assert.is_false(militarytm:enemyNear(SQUAD))
+			militarytm:seenNear(200 + 180 + ENGAGE_MARGIN + 10, 100, 70)
+			assert.is_false(SQUAD.engaged)
+			militarytm:seenNear(200 + 180 + ENGAGE_MARGIN - 10, 100, 70)
+			assert.equal(70, SQUAD.engaged)
+		end)
+
+		it(
+			"afterQuiet: no longer engaged; at the goal of a mission that engages on arrival, the mission is over",
+			function()
+				militarytm:Contact(SQUAD, 0)
+				militarytm:afterQuiet(SQUAD, QUIET_FRAMES)
+				assert.same({ false, "active" }, { SQUAD.engaged, SQUAD.state })
+				militarytm:Contact(SQUAD, 0)
+				SQUAD.arrived, SQUAD.MISSION.engagesOnArrival = true, true
+				militarytm:afterQuiet(SQUAD, QUIET_FRAMES)
+				assert.same({ false, "retreating" }, { SQUAD.MISSION, SQUAD.state })
+			end
+		)
+	end)
+
+	describe("the attacker not seen", function()
+		it("is measured from the damage of this window and the one before, as good as the squad", function()
+			militarytm:Contact(SQUAD, 0)
+			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, 10))
+			militarytm:Hurt(SQUAD, 300, 10)
+			local hurt = militarytm:HurtDps(SQUAD, 10)
+			assert.near(300 * 30 / (10 - SQUAD.hurtStart + HURT_FRAMES), hurt, 1e-9)
+			local estimate = militarytm:EstimateEngaged(SQUAD, 10)
+			assert.is_true(militarytm.FIGHT.unseen)
+			assert.near((1080 / hurt) ^ 2, estimate, 1e-6)
+		end)
+
+		it("forgets the damage two windows old", function()
+			militarytm:Hurt(SQUAD, 300, 0)
+			militarytm:Hurt(SQUAD, 0, HURT_FRAMES)
+			assert.is_true(militarytm:HurtDps(SQUAD, HURT_FRAMES) > 0)
+			assert.equal(0, militarytm:HurtDps(SQUAD, 3 * HURT_FRAMES))
+		end)
+	end)
+
+	describe("the turn of an engaged squad", function()
+		before_each(function()
+			militarytm:Contact(SQUAD, 0)
+		end)
+
+		it("stays for MIN_ENGAGE whatever the estimate, then retreats under EXIT", function()
+			enemy(400, 100, 800) -- 0.66
+			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE - 1))
+			assert.is_true(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
+			assert.same({ "retreating", false }, { SQUAD.state, SQUAD.MISSION })
+		end)
+
+		it(
+			"does not retreat with its back to the wall: at a goal held, in the zone of the base, under turrets",
+			function()
+				enemy(400, 100, 800)
+				SQUAD.MISSION.ENGAGE = { wallAtGoal = true, wallRadius = 500 }
+				SQUAD.GOAL.hold, SQUAD.GOAL.x, SQUAD.GOAL.z = true, 300, 100
+				assert.is_true(militarytm:atWall(SQUAD, 200, 100))
+				assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
+				SQUAD.GOAL.hold = false
+				assert.is_false(militarytm:atWall(SQUAD, 200, 100))
+				SgoTeam.zones(world, { { x = 0, z = 0 } }, {}, function()
+					return 1
+				end)
+				militarytm.baseZone = 1
+				assert.is_true(militarytm:atWall(SQUAD, 200, 100))
+				militarytm.baseZone = 0
+				world.cover[world.grid:RawPosToIndex(200, 100)] = 50
+				assert.is_true(militarytm:UnderTurrets(SQUAD, 200, 100))
+				assert.is_false(militarytm:mayRetreat(SQUAD))
+			end
+		)
+
+		it("banzai: in overflow of metal, an army over BANZAI_ARMY times the one of an enemy team", function()
+			world.ai.economytm.Now = function(_, _, what)
+				return what == "excess" and 10 or 0
+			end
+			world.enemyArmy = 648 / 1.5
+			assert.is_true(militarytm:banzai())
+			world.enemyArmy = 648 / 1.5 + 1
+			assert.is_false(militarytm:banzai())
+		end)
+
+		it("a mission that leaves on its own does not retreat here", function()
+			enemy(400, 100, 800)
+			SQUAD.MISSION.leaves = true
+			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
+		end)
+
+		it("against a faster enemy: to a turret of ours near, else it stands", function()
+			local BLOB = enemy(400, 100, 800)
+			BLOB.speed = 1000
+			assert.is_true(militarytm:outrun(SQUAD))
+			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
+			assert.equal(1, militarytm.counts.stood)
+			SgoTeam.place(world, 500, "armllt", 1, 300, 300)
+			world.turrets[1] = { id = 500, UNIT = world.DEFS[world.ids.armllt], INDEX = M.cell(2, 2) }
+			assert.same({ 300, 300 }, { militarytm:turretNear(SQUAD) })
+			assert.is_true(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
+			assert.same({ "retreating", "turret" }, { SQUAD.state, SQUAD.backKind })
+		end)
+	end)
+
+	describe("the retreat", function()
+		it("goes to the rally point when no place near is safe", function()
+			enemy(400, 100, 800)
+			militarytm:Estimate(SQUAD, 200, 100, nil)
+			local x, z, kind = militarytm:RetreatPoint(SQUAD)
+			assert.same({ militarytm.RALLY.bot.x, militarytm.RALLY.bot.z, "rally" }, { x, z, kind })
+		end)
+
+		it("safeAt: out of reach of the fight, and the estimate ENTER or more there", function()
+			enemy(400, 100, 800)
+			assert.is_false(militarytm:outOfReach(SQUAD, 300, 100))
+			assert.is_true(militarytm:outOfReach(SQUAD, 3000, 3000))
+			assert.is_true(militarytm:safeAt(SQUAD, 3000, 3000))
+			assert.is_false(militarytm:safeAt(SQUAD, 300, 100))
+		end)
+	end)
+end)
