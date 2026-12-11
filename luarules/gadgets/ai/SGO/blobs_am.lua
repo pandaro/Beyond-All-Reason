@@ -59,6 +59,10 @@ function BlobsAM:Blobs(kind)
 	return self.KINDS[kind].BLOBS
 end
 
+function BlobsAM:BuiltFrame(kind) --when the blobs of a kind were made
+	return self.KINDS[kind].frame
+end
+
 function BlobsAM:BlobAt(kind, i) --the blob of the kind that holds the cell i, nil if none
 	return self.KINDS[kind].OWNER[i]
 end

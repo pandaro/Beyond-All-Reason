@@ -795,7 +795,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local pattern = "^%[SGO bb%] %d+ 1 engage squad=1 mtype=bot mission=attack start=%d+ end=%d+ ours=%d+"
 				.. " enemy=%d+ estimate=0%.64 least=0%.54 courage=1%.00 units=12 left=11 lost=54 killed=270 how=retreat"
 				.. " unseen=0 by=hit place=way base=338 known=2 hold=0 turrets=0 blobs=2 arriving=0 lturrets=0 lblobs=2"
-				.. " lknown=2 lunits=11 lours=4029 lenemy=7492 lframes=150 moved=0$"
+				.. " lknown=2 lunits=11 lours=4029 lenemy=7492 lframes=150 moved=0 inblobs=%d+ seen=%d+ age=%d+ linblobs=%d+ lseen=%d+ lage=%d+$"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -830,7 +830,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:disengage(SQUAD, "quiet", world.frame)
 			assert.equal(
 				1,
-				#lines(" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0 turrets=0 .* moved=%d+$")
+				#lines(" how=quiet unseen=1 by=hit place=way base=%d+ known=1 hold=0 turrets=0 .* lage=%d+$")
 			)
 		end)
 

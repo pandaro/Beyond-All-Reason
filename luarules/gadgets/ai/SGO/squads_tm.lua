@@ -218,6 +218,14 @@ function SquadsTM:newSquad(mtype, UNIT)
 				leastEnemy = 0,
 				leastFrame = 0,
 				moved = 0,
+				--the metal of the mobile enemies on the ground in the fight: in the blobs (known and guessed), and seen
+				--now by EnemyAM; the frames since the blobs of the ground were made. Then and at the lowest estimate
+				inBlobs = 0,
+				seen = 0,
+				age = 0,
+				leastInBlobs = 0,
+				leastSeen = 0,
+				leastAge = 0,
 			},
 			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of a garrison (military_interpose.lua)
 		},

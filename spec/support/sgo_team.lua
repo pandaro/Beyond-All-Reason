@@ -1383,6 +1383,7 @@ function SgoTeam.military()
 			POS = { x = x, z = z },
 			KNOWN = {
 				count = 1,
+				armed = threat,
 				THREAT = { G = threat, A = 0, S = 0, W = 0 },
 				DPS = { G = dps, A = 0, S = 0, W = dps },
 				RANGE = { G = 0, A = 0, S = 0, W = 0 },
@@ -1416,6 +1417,9 @@ function SgoTeam.military()
 					return BLOB
 				end
 			end
+		end,
+		BuiltFrame = function()
+			return 0
 		end,
 	}
 	world.ai.controlam = withPlaces(world, world.ai, {

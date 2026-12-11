@@ -86,6 +86,7 @@ function MilitaryTM:newFight()
 		blobs = 0, --how many blobs of the enemy
 		known = 0, --how many of them with units seen
 		arriving = 0, --how many of them out of the fight, arriving
+		inBlobs = 0, --the metal of the mobile blobs of the ground in it, armed known and guessed (for the black box)
 	}
 	self.FIGHT = FIGHT
 	return FIGHT
@@ -188,6 +189,9 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer, ar
 					HP[threatLayer] = HP[threatLayer] + KNOWN.ARMED_HP[threatLayer]
 				end
 				local guess = BLOB.GUESS.metal
+				if kind == "G" then
+					FIGHT.inBlobs = FIGHT.inBlobs + KNOWN.armed + guess
+				end
 				DPS[layer] = DPS[layer] + guess * dpsMetal
 				local guessLayer = GUESS_LAYER[kind]
 				HP[guessLayer] = HP[guessLayer] + guess * hpMetal
@@ -208,7 +212,7 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals, WITH)
 	zero(FIGHT.OUR_HP)
 	zero(FIGHT.ENEMY_DPS)
 	zero(FIGHT.ENEMY_HP)
-	FIGHT.turrets, FIGHT.blobs, FIGHT.known, FIGHT.arriving = 0, 0, 0, 0
+	FIGHT.turrets, FIGHT.blobs, FIGHT.known, FIGHT.arriving, FIGHT.inBlobs = 0, 0, 0, 0, 0
 	self:addSquad(FIGHT, SQUAD, x, z)
 	local force = SQUAD.force
 	if WITH then
@@ -867,6 +871,8 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.base = self:BaseDistance(SQUAD.centreX, SQUAD.centreZ)
 	RECORD.turrets, RECORD.blobs, RECORD.arriving = FIGHT.turrets, FIGHT.blobs, FIGHT.arriving
 	RECORD.x, RECORD.z = SQUAD.centreX, SQUAD.centreZ
+	RECORD.inBlobs, RECORD.seen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ)
+	RECORD.age = frame - self.ai.blobsam:BuiltFrame("G")
 	self:noteLeast(SQUAD, RECORD, frame)
 	self.ENGAGED.started = self.ENGAGED.started + 1
 	if SQUAD.interpose then
@@ -915,6 +921,26 @@ function MilitaryTM:noteLeast(SQUAD, RECORD, frame)
 	RECORD.leastUnits, RECORD.leastFrame = #SQUAD.MEMBERS, frame
 	RECORD.leastOurs, RECORD.leastEnemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
 	RECORD.moved = mathSqrt(self:distanceSquared(RECORD.x, RECORD.z, SQUAD.centreX, SQUAD.centreZ))
+	RECORD.leastInBlobs, RECORD.leastSeen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ)
+	RECORD.leastAge = frame - self.ai.blobsam:BuiltFrame("G")
+end
+
+--the metal of the mobile enemies on the ground that EnemyAM counted at its last turn within ENGAGE_RADIUS of x, z: the
+--armed ones seen, and the dots of the radar at the metal it guesses (for the black box: are the blobs late?)
+function MilitaryTM:seenGround(x, z)
+	local enemyam, radius, metal = self.ai.enemyam, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS, 0 ---@type table, number, number
+	local guess = enemyam:UnknownMetal()
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local UNIT = ENEMY.UNIT
+		if ENEMY.INDEX and ENEMY.layer == "G" and self:distanceSquared(x, z, ENEMY.x, ENEMY.z) <= radius then
+			if not UNIT then
+				metal = metal + guess
+			elseif UNIT.maxRange > 0 then
+				metal = metal + UNIT.metalCost
+			end
+		end
+	end
+	return metal
 end
 
 --how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over: its target is gone; timeout,
@@ -922,7 +948,8 @@ end
 --times health, in thousands), the estimate then and the lowest, the courage, the units then and now, the metal lost
 --and killed near it meanwhile, how it ended, and whether an attacker not seen was measured in it (unseen); then our
 --turrets, the enemy blobs and those arriving in the fight at the start, and at the lowest estimate (least*: turrets,
---blobs, those seen, units of the squad, the forces, the frames since the start, the elmos the squad went)
+--blobs, those seen, units of the squad, the forces, the frames since the start, the elmos the squad went); the metal of
+--the mobile enemies on the ground in the blobs and seen by EnemyAM, and the age of the blobs, then and at the lowest
 function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local ENGAGED = self.ENGAGED
 	ENGAGED[how] = (ENGAGED[how] or 0) + 1
@@ -934,7 +961,7 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f courage=%.2f"
 			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d"
 			.. " turrets=%d blobs=%d arriving=%d lturrets=%d lblobs=%d lknown=%d lunits=%d lours=%d lenemy=%d"
-			.. " lframes=%d moved=%d",
+			.. " lframes=%d moved=%d inblobs=%d seen=%d age=%d linblobs=%d lseen=%d lage=%d",
 		SQUAD.id,
 		SQUAD.mtype,
 		SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.LOG.TRIP.mission,
@@ -966,7 +993,13 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		math.floor(RECORD.leastOurs / 1000),
 		math.floor(RECORD.leastEnemy / 1000),
 		RECORD.leastFrame - RECORD.frame,
-		math.floor(RECORD.moved)
+		math.floor(RECORD.moved),
+		math.floor(RECORD.inBlobs),
+		math.floor(RECORD.seen),
+		RECORD.age,
+		math.floor(RECORD.leastInBlobs),
+		math.floor(RECORD.leastSeen),
+		RECORD.leastAge
 	)
 	DebugGM.BB(frame, self.teamId, "engage", text)
 end
