@@ -81,8 +81,7 @@ MilitaryTM.distanceSquared = SquadsTM.distanceSquared --one function (squads_tm.
 --the core does not name the missions: it asks their fields and calls their hooks. Fields: defends (it holds a point or
 --an anchor: the core pulls its garrisons, gathers with them, hunts from them), pullsGarrisons (taken, it takes the
 --garrisons near its road: military_squads.lua), aaWhenHit (an antiair goes with it only once planes hit it: squads_supports.lua), unfollowed
---(no support goes with it), goesOn (a retreat does not join it), alone (its units make no squad: AddUnit, RemoveUnit),
---whole (the squad that takes it leaves whole: no split; with the hook Least, the least force to leave besides the need).
+--(no support goes with it), goesOn (a retreat does not join it), alone (its units make no squad: AddUnit, RemoveUnit).
 --Hooks of the team, in the order of the names of the missions: Init(tm), RoundStart(tm, frame) and RoundEnd(tm, frame)
 --(the turn, before and after the squads), Seen(tm, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x,
 --z) (an enemy died, black box only). The hooks of a squad (Accepts, Fits, Need, Choose, Over, Units, Go, Join, Turn,
@@ -132,7 +131,6 @@ end
 local spGetGameFrame = Spring.GetGameFrame
 local mathFloor = math.floor
 local mathMin = math.min
-local mathMax = math.max
 local mathSqrt = math.sqrt
 local HUGE = math.huge
 local FRAMES_A_SECOND = 30
@@ -473,9 +471,8 @@ end
 
 --the squad takes the mission, from where its first unit is, if the mission finds a goal and the force is enough (or
 --urgent): a defense joins the squad of its network that defends there already, if that one has less than SPLIT times
---the need. A squad that has the same goal keeps it, with no order. Not urgent, the force must also reach the least
---of the mission (MISSION.Least), and its units beyond SPLIT times the need stay forming (split), unless the mission
---leaves whole (MISSION.whole)
+--the need. A squad that has the same goal keeps it, with no order. Not urgent, its units beyond SPLIT times the need
+--stay forming (split)
 function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	local behaviour = SQUAD.MEMBERS[1]
 	local x, z = nil, nil ---@type number?, number?
@@ -515,14 +512,13 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 		end
 	end
 	local force = MISSION.Fits and self:fitForce(SQUAD, MISSION.Fits) or SQUAD.force
-	local least = not urgent and MISSION.Least and MISSION.Least(self, SQUAD, x, z) or 0
-	if not urgent and (force < need or force < least) then
+	if not urgent and force < need then
 		if self.lacking <= 0 then
-			self.lacking = mathMax(need, least) - force
+			self.lacking = need - force
 		end
 		return false
 	end
-	local LEAD, whole = self.LEAD, self.joinWhole or MISSION.whole == true
+	local LEAD, whole = self.LEAD, self.joinWhole
 	local UNFIT = MISSION.Fits and self.squadstm:splitUnfit(SQUAD, MISSION.Fits) or nil
 	local most = MISSION.Units and MISSION.Units(self, SQUAD, NEXT)
 	local REST = not urgent and not whole and self:split(SQUAD, need, 0) or nil
