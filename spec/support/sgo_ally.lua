@@ -392,6 +392,52 @@ function SgoAlly.add(world, file, className)
 	return newModule(world.env, world, className)
 end
 
+-- A made-up AlliesAM for a module that reads the register: the teams of the alliance, and for List the cards (id, team,
+-- defId, UNIT, x, z, finished) of the units of world.units of a team with a key (the category, BUILDING, ARMED, RADAR,
+-- UNFINISHED), by ID, with the places as they are now in world.units
+---@return table alliesam
+function SgoAlly.register(world, TEAMS)
+	local function hasKey(UNIT, unit, key)
+		if key == "UNFINISHED" then
+			return unit.nanoframe == true
+		elseif key == "BUILDING" then
+			return UNIT.isImmobile == true
+		elseif key == "ARMED" then
+			return UNIT.isImmobile == true and (UNIT.maxRange or 0) > 0
+		elseif key == "RADAR" then
+			return UNIT.isImmobile == true and (UNIT.radarDistance or 0) > 0
+		end
+		return UNIT.category == key
+	end
+	return {
+		TEAMS = TEAMS,
+		List = function(_, teamId, key)
+			local IDS, LIST = {}, {}
+			for unitID, unit in pairs(world.units) do
+				local UNIT = world.DEFS[world.ids[unit.name]]
+				if unit.team == teamId and UNIT and hasKey(UNIT, unit, key) then
+					IDS[#IDS + 1] = unitID
+				end
+			end
+			table.sort(IDS)
+			for n, unitID in ipairs(IDS) do
+				local unit = world.units[unitID]
+				local defId = world.ids[unit.name]
+				LIST[n] = {
+					id = unitID,
+					team = unit.team,
+					defId = defId,
+					UNIT = world.DEFS[defId],
+					x = unit.x,
+					z = unit.z,
+					finished = not unit.nanoframe,
+				}
+			end
+			return LIST
+		end,
+	}
+end
+
 -- the G, A and S of a table, in a row
 function SgoAlly.gas(LAYERS)
 	return { LAYERS.G, LAYERS.A, LAYERS.S }

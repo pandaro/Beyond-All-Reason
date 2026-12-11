@@ -36,7 +36,7 @@ describe("SGO EcoAM", function()
 		ally.mapgm.RESOURCES = world.grid:NewLayer(function(CELL)
 			CELL.METALS, CELL.GEOS = {}, {}
 		end)
-		ally.alliesam = { TEAMS = { OURS, ALLIED } }
+		ally.alliesam = SgoAlly.register(world, { OURS, ALLIED })
 		ally.blobsam = {
 			Blobs = function(_, kind)
 				return kind == "G" and blobs or {}

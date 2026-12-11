@@ -240,7 +240,6 @@ end
 function EcoAM:unitTypes() --the unit def IDs to ask the engine for
 	self.FACTORIES = {} ---@type integer[]
 	self.COMMANDERS = {} ---@type integer[]
-	self.EXTRACTORS = {} ---@type integer[] of metal and geothermal
 	self.BUILDER_MTYPE = {} ---@type table<integer, string?> unit def ID of a lab -> the mtype of the first builder it makes
 	for _, UNIT in ipairs(self.ai.armygm.DEFS) do
 		if UNIT.isFactory then
@@ -248,8 +247,6 @@ function EcoAM:unitTypes() --the unit def IDs to ask the engine for
 			self.BUILDER_MTYPE[UNIT.defId] = self:builderMtype(UNIT)
 		elseif UNIT.category == "commander" then
 			self.COMMANDERS[#self.COMMANDERS + 1] = UNIT.defId
-		elseif UNIT.category == "mex" or UNIT.category == "geo" then
-			self.EXTRACTORS[#self.EXTRACTORS + 1] = UNIT.defId
 		end
 	end
 end
@@ -694,8 +691,8 @@ function EcoAM:lookZones()
 	end
 end
 
---one call for each team of the alliance, that gives only its extractors: GetUnitsInCylinder would be one for each spot, with all
---the units there to look at, and the enemies that we do not see. These are the ones of ENEMY_STATIC, without calls
+--the extractors of metal and geothermal of the alliance, built or under way, from the register of AlliesAM (their
+--places), and the ones of the enemy that ENEMY_STATIC has: the spot of each is taken
 function EcoAM:findExtractors()
 	for _, SPOT in pairs(self.SPOT_OF) do
 		SPOT.state, SPOT.team = "free", nil
@@ -708,12 +705,18 @@ function EcoAM:findExtractors()
 			end
 		end
 	end
-	for _, teamId in ipairs(self.ai.alliesam.TEAMS) do
+	local alliesam = self.ai.alliesam
+	for _, teamId in ipairs(alliesam.TEAMS) do
 		local state = self:isOurs(teamId) and "ours" or "ally"
-		local units = spGetTeamUnitsByDefs(teamId, self.EXTRACTORS) or {} ---@type integer[]
-		for _, unitID in ipairs(units) do
-			local x, _, z = spGetUnitPosition(unitID)
-			self:takeSpot(x, z, state, teamId)
+		self:takeSpots(alliesam:List(teamId, "mex"), state, teamId)
+		self:takeSpots(alliesam:List(teamId, "geo"), state, teamId)
+	end
+end
+
+function EcoAM:takeSpots(CARDS, state, teamId) --the extractors of the cards of the register take their spots
+	for _, CARD in ipairs(CARDS) do
+		if CARD.x then
+			self:takeSpot(CARD.x, CARD.z, state, teamId)
 		end
 	end
 end
