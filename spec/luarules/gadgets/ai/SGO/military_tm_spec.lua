@@ -2563,6 +2563,20 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_not_true(squadOf(list[4]).MISSION and squadOf(list[4]).MISSION.name == "bomb") -- no target
 		end)
 
+		it("gives the patrol orders no timeout, or a game frame: the outbox drops any other", function()
+			local list = { unit("armfig"), unit("armfig") }
+			assert.equal("airpatrol", squadOf(list[1]).MISSION and squadOf(list[1]).MISSION.name)
+			local PATROLLED = {}
+			for _, order in ipairs(world.orders) do
+				local timeout = order.timeout
+				assert.is_true(timeout == nil or (timeout ~= math.huge and timeout == math.floor(timeout)))
+				if order.commands[2] == CMD.PATROL then
+					PATROLLED[order.unit] = true -- one order for each plane: '2-1' takes one unit
+				end
+			end
+			assert.same({ [list[1].id] = true, [list[2].id] = true }, PATROLLED)
+		end)
+
 		it("stops when the antiair of the enemy, the mobile one remembered, is over a share of our planes", function()
 			world.env.DebugGM.BLACKBOX = true
 			local air = 300

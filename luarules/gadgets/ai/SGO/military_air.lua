@@ -469,7 +469,8 @@ end
 -- the way
 
 --the order of the squad: GUARD the first unit of its bombers (escort); else from its point PATROL to PATROL_SPAN
---toward the middle of the map. Never a timeout: it arrives at once
+--toward the middle of the map. The squad never times out (it arrives at once), and its orders have no timeout: the
+--outbox takes only a game frame. One order for each plane: '2-1' takes one unit
 function MilitaryTM:airGo(SQUAD)
 	local GOAL, AIR = SQUAD.GOAL, SQUAD.AIR
 	SQUAD.phase, SQUAD.arrived = "air", true
@@ -505,7 +506,7 @@ function MilitaryTM:airGo(SQUAD)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	for _, behaviour in ipairs(SQUAD.MEMBERS) do
-		self.game:GiveOrder(behaviour.id, CMDS, PARAMS, OPTS, "2-1", HUGE)
+		self.game:GiveOrder(behaviour.id, CMDS, PARAMS, OPTS, "2-1")
 	end
 end
 
