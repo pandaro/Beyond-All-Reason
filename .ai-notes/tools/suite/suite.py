@@ -14,6 +14,9 @@ A card is a JSON file in coda/ (see LEGGIMI.md): its games, played in order, a c
 name; a card left halfway goes on from the game after the last one finished. When its games are over, its
 summaries go to dati/<card>/ and the card to coda/fatte/.
 
+A game that crashes (or hangs, or ends with no data) is played again the same; if it crashes again it is left out,
+with a line in saltate.json; three games left out in a row stop the suite.
+
 A free round is one game per group (1v1, 2v2, 3v3, 4v4, 5v5, 8v8, FFA), the map drawn from the pool without repeats,
 sides alternated, factions in turn, SGO against BARb of the profile given. The commit is the one of the branch sgo1
 of the real repository when the suite starts.
@@ -66,6 +69,8 @@ OPTIONS_FILE = os.path.join(SUITE, "opzioni.json")  # the options of the last `s
 ERRORS_FILE = os.path.join(SUITE, "suite.err")  # what the loop writes on stderr
 SESSION = "suite"  # the tmux session: window "corsa" (the loop) and "controllore"
 SUMMARY_KINDS = ("termometro", "scaletta", "perso", "tempi")
+SKIPPED_FILE = os.path.join(SUITE, "saltate.json")  # games left out after two crashes; their map and group are not
+# drawn again in the free rounds until the line is removed by hand
 # the changes of the clone's working tree, undone after every game
 OBSERVER = "luarules/gadgets/suite_observer.lua"
 CONTROL = "luarules/gadgets/dbg_shard_engine_game.lua"
@@ -84,6 +89,10 @@ FREE_GB = 10  # a game starts only with this much memory available and no other 
 RAM_FREE_SHARE = 0.10  # memory always left free while a game runs; below it the game is stopped, and the suite
 # outcomes of a game that played to its end
 PLAYED = ("vittoria_sgo", "vittoria_barb", "vittoria_ally", "pari", "limite")
+# outcomes of a crash (also a game with no data): played again once, then left out
+CRASHED = ("crash", "bloccata", "uscita_anticipata")
+ATTEMPTS = 2  # a game that crashes this many times is left out
+SKIPPED_IN_A_ROW = 3  # games left out one after the other: the suite stops
 
 
 class SuiteError(Exception):
@@ -229,16 +238,28 @@ def constants_hash():
 
 # ---------- free rounds ----------
 
+def skipped_pairs():
+    return {(line.get("mappa"), line.get("gruppo")) for line in load_json(SKIPPED_FILE, [])}
+
+
 def draw(state, pool, group):
+    """A map of the group from its bag, without repeats until the bag is empty; never a map left out in that group
+    (saltate.json). None if every map of the group is left out."""
     bags = state.setdefault("sacchi", {})
-    if not bags.get(group):
+    skipped = skipped_pairs()
+    for _ in range(2):
+        bag = bags.get(group) or []
+        while bag:
+            entry = bag.pop()
+            if (entry["map"], entry["gruppo"]) not in skipped:
+                return entry
         if group == "ffa":
             entries = [{"gruppo": f"ffa{n}", **e} for n in FFA_SIZES for e in pool["groups"][f"ffa{n}"]]
         else:
             entries = [{"gruppo": group, **e} for e in pool["groups"][group]]
         random.shuffle(entries)
         bags[group] = entries
-    return bags[group].pop()
+    return None
 
 
 def team_blocks(teams, boxes):
@@ -323,6 +344,9 @@ def mirror(plan):
 
 def free_plan(state, pool, group, options):
     entry = draw(state, pool, group)
+    if entry is None:
+        log(f"gruppo {group}: tutte le mappe sono saltate, lo lascio")
+        return None
     counters = state.setdefault("contatori", {})
     turn = counters.get(group, 0)
     counters[group] = turn + 1
@@ -335,6 +359,12 @@ def free_plan(state, pool, group, options):
         plan["modo"] = "riferimento"
     plan.update({"tipo": "libera", "giro": state.get("giri", 0), "scatola_nera": True, "profilo_barb": options["profilo"]})
     return plan
+
+
+def draw_possible(state, pool, group):
+    skipped = skipped_pairs()
+    names = [f"ffa{n}" for n in FFA_SIZES] if group == "ffa" else [group]
+    return any((e["map"], name) not in skipped for name in names for e in pool["groups"].get(name, []))
 
 
 def next_free_plan(state, pool, options):
@@ -353,7 +383,12 @@ def next_free_plan(state, pool, options):
             state["giri_fatti"] = state.get("giri_fatti", 0) + 1
             state["giro_gruppi"] = round_left = list(options["gruppi"])
             log(f"giro {state['giri']}")
-        plan = free_plan(state, pool, round_left.pop(0), options)
+        plan = None
+        while plan is None and round_left:
+            plan = free_plan(state, pool, round_left.pop(0), options)
+        if plan is None:
+            return next_free_plan(state, pool, options) if any(draw_possible(state, pool, g) for g in options["gruppi"]) \
+                else None
         if options["specchio"] and plan["modo"] != "riferimento":
             state["specchio_dopo"] = mirror(plan) | {"giro": plan["giro"]}
     plan["commit"] = state["libera_commit"]
@@ -665,16 +700,18 @@ def keep_infolog(write_dir, game):
     return target
 
 
-def last_lines(write_dir, count=25):
-    lines = []
+def last_lines(write_dir, count=15):
+    """For saltate.json: the lines of the infolog (or of the console) that say Fatal, Error or crash, then its last
+    lines."""
     for name in ("infolog.txt", "console.txt"):
         path = os.path.join(write_dir, name)
         if os.path.exists(path):
             with open(path, errors="replace") as file:
-                lines = [line.rstrip("\n") for line in file.readlines()[-count:]]
+                lines = [line.rstrip("\n") for line in file]
             if lines:
-                break
-    return lines
+                alarms = [line for line in lines if re.search(r"Fatal|[Ee]rror|crash", line)]
+                return alarms[:10] + ["..."] + lines[-count:]
+    return []
 
 
 def checks(summary, game):
@@ -717,7 +754,7 @@ def finalize(write_dir, game, result, started, usage):
         target = os.path.join(SUITE, "demo", game["giorno"])
         os.makedirs(target, exist_ok=True)
         shutil.move(demos[0], os.path.join(target, game["partita_id"] + ".sdfz"))
-    game["controlli"] = checks(summary, game) if summary else []
+    game["controlli"] = checks(summary, game) if game["dati"] else []
     game["ultime_righe"] = last_lines(write_dir)
     with open(JOURNAL, "a") as file:
         file.write(json.dumps({k: v for k, v in game.items() if k not in ("squadre", "boxes", "ultime_righe")},
@@ -847,6 +884,20 @@ def watch_request(plan):
     return {"guarda": request}
 
 
+def skip(plan, game):
+    """A line of saltate.json for a game left out after its crashes."""
+    lines = load_json(SKIPPED_FILE, [])
+    lines.append({
+        "ora": now().isoformat(timespec="seconds"), "mappa": plan["mappa"], "gruppo": plan["gruppo"],
+        "startscript": plan.get("startscript"), "scheda": plan.get("scheda"), "commit": plan["commit"],
+        "lati": sorted({t["ally"] for t in plan["squadre"] if t["ai"] == "SGO"}),
+        "squadre": [f"{t['team']} {t['ai']} {t['fazione']} ally {t['ally']}" for t in plan["squadre"]],
+        "esito": game["esito"], "partita": game["partita_id"], "ultime_righe_infolog": game.get("ultime_righe", []),
+    })
+    save_json(SKIPPED_FILE, lines)
+    log(f"saltata {plan['gruppo']} {plan['mappa']} dopo {ATTEMPTS} crash: riga in saltate.json")
+
+
 def done(state, plan):
     """The game of the plan is over (played, or left out): the next one comes after it."""
     if plan["tipo"] == "scheda":
@@ -912,7 +963,7 @@ def run_suite(args):
                     break
                 plan = plan or next_free_plan(state, pool, options)
             if plan is None:
-                stopped(f"fatti i {options['giri']} giri chiesti")
+                stopped(f"giri liberi finiti: fatti i {options['giri']} giri chiesti, o tutte le mappe saltate")
                 break
             plan["dal_vivo"] = bool(live)
             if plan["tipo"] == "scheda":
@@ -933,6 +984,21 @@ def run_suite(args):
                 stopped(f"memoria libera sotto il {RAM_FREE_SHARE:.0%} durante {game['partita_id']}: "
                         "la partita è stata fermata e non ne parte un'altra")
                 break
+            if result in CRASHED or not game["dati"]:
+                if attempt < ATTEMPTS:
+                    log(f"{game['partita_id']}: {result}{'' if game['dati'] else ', senza dati'}: la rigioco uguale")
+                    continue
+                skip(plan, game)
+                done(state, plan)
+                attempts.pop(key, None)
+                state["saltate_di_fila"] = state.get("saltate_di_fila", 0) + 1
+                if state["saltate_di_fila"] >= SKIPPED_IN_A_ROW:
+                    stopped(f"{SKIPPED_IN_A_ROW} partite saltate di fila, l'ultima {plan['gruppo']} {plan['mappa']} "
+                            f"({result}): vedi saltate.json")
+                    break
+                continue
+            state["saltate_di_fila"] = 0
+            state["rilanci_di_fila"] = 0
             done(state, plan)
             attempts.pop(key, None)
     except SuiteError as error:
@@ -1008,6 +1074,7 @@ def go(args):
     save_json(OPTIONS_FILE, {"corri": loop_args(args), "controllo": args.controllo})
     state = load_json(STATE_FILE, {})
     state["rilanci_di_fila"] = 0
+    state["saltate_di_fila"] = 0
     save_json(STATE_FILE, state)
     start_loop(loop_args(args))
     print(f"partita: tmux attach -t {SESSION}; stato: suite stato; log: {os.path.join(SUITE, 'suite.log')}")
@@ -1038,6 +1105,10 @@ def status():
         print(f"  {card_name(path)}: {len(progress.get('fatte', []))} partite fatte")
     if state.get("libera_commit"):
         print(f"giri liberi: commit {state['libera_commit'][:10]}, giro {state.get('giri', 0)}")
+    skipped = load_json(SKIPPED_FILE, [])
+    print(f"saltate: {len(skipped)}")
+    for line in skipped[-5:]:
+        print(f"  {line['ora']} {line['gruppo']} {line['mappa']} ({line['esito']})")
     print("ultime partite:")
     if os.path.exists(JOURNAL):
         for line in open(JOURNAL).readlines()[-8:]:
