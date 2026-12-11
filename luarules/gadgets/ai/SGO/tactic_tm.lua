@@ -526,6 +526,7 @@ function TacticTM:Init()
 	self:initRoles()
 	self.VALUES = {} ---@type table<string, number> input -> its value for the team, at valuesFrame
 	self.valuesFrame = -1 ---@type integer
+	self.INPUT_FRAME = {} ---@type table<string, integer?> input -> the frame it was worked out alone at (Input)
 	self.INTENTS = {} ---@type table[] the options scored for the team, the highest first
 	self.intentCount = 0 ---@type integer the ones over 0
 	self.FAMILIES = {} ---@type table<string, table[]> family -> its options, scored for who picks
@@ -689,9 +690,11 @@ function TacticTM:refresh(force)
 		return
 	end
 	self.valuesFrame = frame
-	local VALUES, INPUTS = self.VALUES, self.INPUTS
-	for _, name in ipairs(INPUT_ORDER) do
-		VALUES[name] = (INPUTS[name] --[[@as fun(self: table): number]])(self)
+	local VALUES, INPUTS, AT = self.VALUES, self.INPUTS, self.INPUT_FRAME
+	for _, name in ipairs(INPUT_ORDER) do --but the ones worked out alone in the frame (Input), unless forced
+		if force or AT[name] ~= frame then
+			VALUES[name] = (INPUTS[name] --[[@as fun(self: table): number]])(self)
+		end
 	end
 	local short = self.ai.economytm:EnergyShort()
 	self.WEIGHTS.order = self:OrderWeight()
@@ -704,6 +707,18 @@ function TacticTM:refresh(force)
 	end
 	self:sort(LIST)
 	self.intentCount = count
+end
+
+--the value of an input of the team, worked out once a frame: of the refresh of the frame if there was one, else of
+--this input alone, that the refresh of the frame does not work out again. For who reads one input and needs no intent
+--(an input with no effect on the others: not armyShare)
+function TacticTM:Input(name)
+	local frame = spGetGameFrame()
+	if frame ~= self.valuesFrame and frame ~= self.INPUT_FRAME[name] then
+		self.VALUES[name] = (self.INPUTS[name] --[[@as fun(self: table): number]])(self)
+		self.INPUT_FRAME[name] = frame
+	end
+	return self.VALUES[name]
 end
 
 function TacticTM:scoreFamily(family, CONTEXT) --its records scored for CONTEXT, the highest first

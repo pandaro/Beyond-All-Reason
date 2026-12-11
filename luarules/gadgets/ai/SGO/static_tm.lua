@@ -57,6 +57,9 @@ local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<
 local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
 local OTHER_LAYER = { G = "A", A = "G" } ---@type table<string, string>
 local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
+--the input of TacticTM that is Need: asked for the look of the frame, once, as the inputs of TacticTM make it (Target,
+--Held). A point taken is looked at again at the next frame
+local NEED_INPUT = "defenceNeed"
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamInfo = Spring.GetTeamInfo
@@ -586,7 +589,7 @@ end
 --the range of its tower; nil if none.
 --Do not change it
 function StaticTM:Target()
-	self.ai.tactictm:refresh(false)
+	self.ai.tactictm:Input(NEED_INPUT)
 	return self.hasTarget and self.TARGET or nil
 end
 
@@ -643,7 +646,7 @@ end
 --the points of the last look with a tower of ours on the ground (do not change them), how many, and x, z of the middle
 --of the base then (nil without one): for MilitaryTM:Anchors
 function StaticTM:Held()
-	self.ai.tactictm:refresh(false)
+	self.ai.tactictm:Input(NEED_INPUT)
 	for n = 1, self.heldCount do --the threat of now: the look may be old
 		local HELD = self.HELD[n] --[[@as table]]
 		HELD.threat = HELD.POINT and HELD.POINT.threat or self.ai.threatam:ThreatFor(self.BUILDER, HELD.i)

@@ -696,6 +696,33 @@ describe("SGO TacticTM", function()
 		end)
 	end)
 
+	describe("an input asked alone", function()
+		it("is worked out once a frame, not again by the refresh of the frame unless forced", function()
+			local INPUTS = world.env.TacticTM.INPUTS
+			local baseThreat, calls = INPUTS.baseThreat, 0
+			INPUTS.baseThreat = function(self)
+				calls = calls + 1
+				return baseThreat(self)
+			end
+			finally(function()
+				INPUTS.baseThreat = baseThreat
+			end)
+			turnAt(10)
+			calls = 0
+			world.frame = 11
+			assert.equal(0, tactictm:Input("baseThreat"))
+			tactictm:Input("baseThreat")
+			tactictm:refresh(false)
+			assert.equal(1, calls)
+			tactictm:refresh(true)
+			assert.equal(2, calls)
+			world.frame = 12
+			tactictm:refresh(false)
+			tactictm:Input("baseThreat")
+			assert.equal(3, calls)
+		end)
+	end)
+
 	describe("the cells not seen", function()
 		it("are the part of the map of ScoutedAM, with no look of its own", function()
 			world.ai.scoutedam.Unscouted = function()

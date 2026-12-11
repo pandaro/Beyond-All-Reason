@@ -926,7 +926,7 @@ end
 --the base that reaches it and has a point to defend leaves what it does and defends it
 function MilitaryTM:urgent()
 	local tactictm = self.ai.tactictm ---@type table
-	if (tactictm.VALUES.baseThreat or 0) <= URGENT_THREAT then
+	if tactictm:Input("baseThreat") <= URGENT_THREAT then
 		return
 	end
 	local DEFENSE = MilitaryTM.MISSIONS.defense
