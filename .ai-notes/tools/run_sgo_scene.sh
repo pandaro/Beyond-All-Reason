@@ -12,6 +12,8 @@
 # may run meanwhile. Every game has a write dir of its own whose games/ holds only that worktree.
 # Environment: ENGINE_DIR (default: the newest under ~/.spring/engine), BENCH_DIR (default ~/.spring/sgo-bench),
 #   SGO_PROFILE not empty: profile.lua on in the worktree (its lines "[SGO profile]" in the infologs),
+#   SGO_ROAD the road of the opening of every SGO (Openings.FORCE_ROAD in the worktree); the scene costruzione has road
+#   1 unless SGO_ROAD says another, so that its runs differ by less than the draw of the road,
 #   SGO_TASK the label of the run (default the commit): the infologs are kept in
 #   ~/.spring/infologs/sgo/scene/<label>_<scene>_<n>.txt
 set -u
@@ -61,6 +63,18 @@ grep -q '^DebugGM.BLACKBOX = true' "$BENCH/luarules/gadgets/ai/SGO/debug_gm.lua"
 	echo "the black box is not on in $BENCH" >&2
 	exit 2
 }
+ROAD="${SGO_ROAD:-}"
+if [ -z "$ROAD" ] && [ "$SCENE" = "costruzione" ]; then
+	ROAD=1
+fi
+if [ -n "$ROAD" ]; then
+	OPENINGS="$BENCH/luarules/gadgets/ai/SGO/openings.lua"
+	sed -i "s/^\tFORCE_ROAD = {},/\tFORCE_ROAD = setmetatable({}, { __index = function() return $ROAD end }),/" "$OPENINGS"
+	grep -q "FORCE_ROAD = setmetatable" "$OPENINGS" || {
+		echo "the road is not forced in $BENCH" >&2
+		exit 2
+	}
+fi
 if [ -n "${SGO_PROFILE:-}" ]; then
 	sed -i 's/^local PROFILE = false/local PROFILE = true/' "$BENCH/luarules/gadgets/ai/SGO/profile.lua"
 	grep -q '^local PROFILE = true' "$BENCH/luarules/gadgets/ai/SGO/profile.lua" || {
