@@ -82,12 +82,31 @@ Support files: `strategy_lanes.lua` and `strategy_reactions.lua` (for `StrategyA
 | `LabsTM` | orders the batches of the labs |
 | `LabsB` | behaviour of a lab |
 | `NanosB` | behaviour of a nano turret: it patrols, so it helps, repairs and reclaims |
-| `MilitaryTM` | squads of the army by movement type, their missions (`military_attack.lua`, `military_defense.lua`, `military_scout.lua`), how they move (`military_move.lua`), split and support (`military_squads.lua`) and the wounded (`military_repair.lua`) |
+| `MilitaryTM` | squads of the army by movement type and their missions; `military_tm.lua` and 14 files of methods (below) |
 | `MilitaryB` | behaviour of a unit that fights |
+
+The 14 files of `MilitaryTM`:
+
+| File | What it holds |
+| --- | --- |
+| `military_attack.lua` | the mission attack: the enemy blob the squad beats most easily, the limit of targets at once |
+| `military_defense.lua` | the mission defense, with the hold: the point of ours with the most threat, the garrisons at the anchors |
+| `military_anchors.lua` | the anchors of the defense beyond the base: breaches, zones, radial anchors, the rally point |
+| `military_raid.lua` | the mission raid: raiders of one kind against what the enemy leaves undefended |
+| `military_air.lua` | the planes: kinds, enemy planes and antiair in sight, the mission airpatrol of the fighters |
+| `military_bomb.lua` | the mission bomb: bombers of one kind against the building worth the most, explosions included |
+| `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
+| `military_engage.lua` | the contact of a squad and the estimate of a fight; retreat, banzai |
+| `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
+| `military_move.lua` | how a squad goes to its goal: the modes fight, move, steps, escort |
+| `military_squads.lua` | the split, the squads of one attack that become one, the garrisons taken on the road, the support |
+| `military_hunt.lua` | the hunt of an intruder or of the attacker of a builder, by the units near it |
+| `military_interpose.lua` | a garrison that stands between an enemy blob and our things |
+| `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side). `UnitHandler` comes from the framework.
 
-`DebugGM` is a tool, in none of the three groups.
+`DebugGM` and `Profile` (`profile.lua`) are tools, in none of the three groups.
 
 ## The path of a decision
 
@@ -100,7 +119,7 @@ Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfac
    - Big projects: one at a time for the alliance.
    - Humans and other AIs are seen, not commanded.
 3. **`TacticTM`** (team) is a utility AI. Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
-   - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army (`military:attack`, `military:defense`), that the mission files add.
+   - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army, that the mission files add: `military:attack`, `military:defense`, `military:raid`, `military:airpatrol`, `military:bomb`.
    - The flags mix the profiles of the roles (`TacticTM.PROFILES`): weights and shares of eco, defence and army.
    - A role with a flag of 30 or more has a lab of its own (`front`, `air`, `water`); under that, towers of the role.
    - The opening (`openings.lua`) is played on events, then the utility decides alone.
@@ -108,7 +127,7 @@ Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfac
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`EconomyTM`, `StaticTM`, `BuildingsTM`** give the facts and the places.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad of `MilitaryTM` forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad of `MilitaryTM` forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the force with which the estimate of the fight is `ENTER` (1.2). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming, except in an attack. An attack leaves whole, and also needs half (`ATTACK_PART`) the army known of an enemy team (`MilitaryTM:EnemyArmyPerTeam`, none while none is known). An urgent mission skips both.
 
 All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured.
 
@@ -118,7 +137,7 @@ All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured
 - `MapGM` also keeps a finer grid (16 elmo squares) where the commander passes, with land and sea.
 - `ZonesGM` reads that finer grid: zones all land or all sea, chokes between zones of the same kind, coasts between land and sea.
 - `ControlAM` gives each cell a territory (ours, enemy, contested, neutral) from the armed turrets, and a state to metal groups, geos and chokes.
-- `StaticAM` records where the armed enemies are often seen and the cheapest paths from there to what we have.
+- `StaticAM` records where the armed enemies pass (traffic) and the cheapest paths from there to what we have. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times how close the cell was to our territory. The traffic of a cell is its share of the busiest cell, in tenths, and halves in `HALF_LIFE` (5 minutes).
 
 | Grid or list | Module | Scope | Content |
 | --- | --- | --- | --- |
@@ -169,34 +188,43 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 
 ### Log lines
 
-Always written (few):
+The lines of SGO in `infolog.txt` go by family. A family is written only while its switch in `DebugGM.LINES` (`debug_gm.lua`) is on. The families of rare events are on, the measures of a test game off.
 
-- `[SGO t2]`: every step of level 2.
-- `[SGO strategy]`: symmetry, lanes, flags, reactions, orders, dead teams.
-- `[SGO tactic] ... order taken`: a builder takes an order.
-- `[SGO idle]`: a builder, a lab or a nano with nothing to do.
-- `[SGO lab]`: the choice of a lab kind, and a lab with nothing to ask.
-- `[SGO reclaim]`: room made for a nano turret.
-- `[SGO composition] ... none`: a lab with no unit to make for a purpose.
-- `[SGO debug]`: the answers of `sgodebug`.
+| Switch | Line | What | On |
+| --- | --- | --- | --- |
+| `strategy` | `[SGO strategy]` | symmetry, lanes, a team dead, flags, reactions, orders closed | yes |
+| `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it | yes |
+| `lab` | `[SGO lab]` | the choice of a kind of lab, a lab with nothing to ask | yes |
+| `reclaim` | `[SGO reclaim]` | room made for a nano turret | yes |
+| `economy` | `[SGO economy]` | the spending blocked, and free again | yes |
+| `tactic` | `[SGO tactic]` | roles, gifts, orders of `StrategyAM` | yes |
+| `t2` | `[SGO t2]` | the steps of level 2 | yes |
+| `composition` | `[SGO composition]` | a lab whose candidates reach or hit nothing | yes |
+| `tacticStats` | `[SGO tactic]`, `[SGO opening]` | every choice of an executor, a summary every minute | no |
+| `zoneStats` | `[SGO zones]` | the phase or next zone of the expansion | no |
+| `compositionStats` | `[SGO composition]` | every unit chosen | no |
+| `economyStats` | `[SGO economy]` | every entry of the history | no |
+| `buildersStats` | `[SGO builders]` | what the builders did, every minute | no |
+| `buildersMeasure`, `buildingsMeasure` | `[SGO builders]` | milliseconds of the choice of spots and of the trap test | no |
+| `labsStats` | `[SGO labs]` | what the labs did, every minute | no |
+| `defenceStats` | `[SGO defence]` | every tower taken, the fact of the air | no |
+| `staticStats` | `[SGO static]` | entries, weakest choke, breaches at 5, 10 and 20 minutes | no |
+| `militaryStats` | `[SGO military]` | every trip of a squad, a summary every minute | no |
+| `zonesStats` | `[SGO zones]` | zones, necks, chokes and anchors when made | no |
+| `event` | `[SGO event]` | every event of the players | no |
 
-`[SGO event]`, one line for every event, is off. The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script turns it on.
+The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script turns `event` on too.
 
-Other lines are off: set `STATS` (`ZONE_STATS` in `tactic_zones.lua`) to `true` at the top of the file.
+Two switches stand apart, at the top of `debug_gm.lua`:
 
-| Line | File |
-| --- | --- |
-| `[SGO builders]` | `builders_tm.lua` |
-| `[SGO labs]` | `labs_tm.lua` |
-| `[SGO tactic]`, `[SGO opening]` | `tactic_tm.lua` |
-| `[SGO composition]` | `composition_tm.lua` |
-| `[SGO economy]` | `economy_tm.lua` |
-| `[SGO defence]` | `static_tm.lua` |
-| `[SGO military]` | `military_tm.lua` |
-| `[SGO zones]` | `zones_gm.lua`, `tactic_zones.lua` |
-| `[SGO static]` | `static_am.lua` |
+- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game (hits, losses, kills, intruders, towers, missions, squads, scouts, a line `team` every minute). They are the measures of a test game.
+- `REGISTER_COMMAND` (on): off, the command `sgodebug` is not registered and nothing of `DebugGM` stays in the game.
 
-The framework writes its own lines (timers, memory, team stats): see `shard_runtime/loader/`.
+`[SGO debug]` gives the answers of `sgodebug`. The framework writes its own lines (timers, memory, team stats): see `shard_runtime/loader/`.
+
+### Profile
+
+`profile.lua` measures every function of SGO in a game. It is off in the commit (`PROFILE = false` at its top) and then costs nothing. On, it wraps the functions of the tables of SGO (classes of modules and behaviours, helper tables, two levels down) and counts for each its calls, its own time, its time in all and its longest call, and the calls to the engine by function. The local functions of a file are not wrapped: their time is the own time of their caller. The table goes out as `[SGO profile]` lines at minutes 10 and 20, just before a timed game quits, and at the end of the game. The clock is `GetTimerMicros`, whose step grows with the time the process has run: for short functions trust the calls, not the milliseconds.
 
 ## Conventions
 
