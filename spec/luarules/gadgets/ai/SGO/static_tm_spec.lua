@@ -204,7 +204,8 @@ describe("SGO StaticTM", function()
 		it("is vetoed by a turret of an ally that covers it", function()
 			SgoTeam.point(world, 1000, 700)
 			SgoTeam.place(world, 901, "armllt", 1, 1000, 800, 2)
-			world.turrets[1] = { id = 901, UNIT = world.DEFS[ids.armllt] }
+			world.turrets[1] =
+				{ id = 901, x = world.units[901].x, z = world.units[901].z, UNIT = world.DEFS[ids.armllt] }
 			lookAt(0)
 			assert.are.equal("base", statictm:Target().kind)
 		end)

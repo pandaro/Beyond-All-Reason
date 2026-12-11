@@ -478,9 +478,8 @@ function StaticTM:Covered(layer, x, z)
 	if self.ai.builderstm:Planned(layer, x, z) then
 		return true
 	end
-	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		local turretX, _, turretZ = spGetUnitPosition(TURRET.id)
-		if turretX and inRange(TURRET.UNIT, layer, turretX, turretZ, x, z) then
+	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do --their places in the register
+		if inRange(TURRET.UNIT, layer, TURRET.x, TURRET.z, x, z) then
 			return true
 		end
 	end
