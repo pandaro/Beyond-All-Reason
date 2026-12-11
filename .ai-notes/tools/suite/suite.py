@@ -33,6 +33,7 @@ STATE_FILE = os.path.join(SUITE, "stato.json")
 STOP_FILE = os.path.join(SUITE, "stop")
 WATCH_FILE = os.path.join(SUITE, "guarda")
 RUNNING_FILE = os.path.join(SUITE, "in_corso.json")
+STOPPED_FILE = os.path.join(SUITE, "fermata.json")  # why the suite stopped by itself; removed at the next start
 
 GROUPS = ("1v1", "2v2", "3v3", "4v4", "5v5", "8v8", "ffa")
 FFA_SIZES = (3, 5, 8, 16)
@@ -43,6 +44,7 @@ RAM_GUESS_MB = dict.fromkeys(GROUPS, 6000)  # 8v8 measured at 5.8 GB, 1v1 at 5.6
 LOAD_SECONDS = 120  # a new game starts only after the others have loaded (or this long has passed)
 STALL_SECONDS = 300  # no new snapshot data for this long: the game is stuck
 POLL_SECONDS = 2
+FREE_GB = 10  # a game starts only with this much memory available and no other engine running
 FRAMES_PER_MINUTE = 1800
 SPEED_COMMANDS = "2:setmaxspeed 100|3:setminspeed 100|"
 
@@ -74,6 +76,16 @@ def save_json(path, data):
     with open(temporary, "w") as file:
         json.dump(data, file, indent=1)
     os.replace(temporary, path)
+
+
+def stopped(reason):
+    """The suite stops by itself: the reason goes to the log and to fermata.json."""
+    log(f"suite ferma: {reason}")
+    save_json(STOPPED_FILE, {"motivo": reason, "ora": now().isoformat(timespec="seconds")})
+
+
+def engine_running():
+    return subprocess.run(["pgrep", "-x", "spring|spring-headless"], stdout=subprocess.DEVNULL).returncode == 0
 
 
 def engine_dir():
@@ -328,7 +340,7 @@ def poll(run):
 
 def run_suite(args):
     os.makedirs(SUITE, exist_ok=True)
-    for path in (STOP_FILE, WATCH_FILE):
+    for path in (STOP_FILE, WATCH_FILE, STOPPED_FILE):
         if os.path.exists(path):
             os.remove(path)
     for stale in glob.glob(os.path.join(SUITE, "lavoro", "*")):
@@ -376,6 +388,12 @@ def run_suite(args):
             log(f"memoria libera sotto il {ram_free_share:.0%}: fermo {newest['game']['partita_id']}")
             kill(newest)
             finalize(newest, -1, "fermata_memoria")
+            for run in running:
+                kill(run)
+                finalize(run, -1, "interrotta")
+            stopped(f"memoria libera sotto il {ram_free_share:.0%} durante {newest['game']['partita_id']}: "
+                    "la partita è stata fermata e non ne parte un'altra")
+            break
         if os.path.exists(WATCH_FILE):
             request = open(WATCH_FILE).read().strip()
             os.remove(WATCH_FILE)
@@ -403,12 +421,9 @@ def run_suite(args):
         if next_group:
             estimate = max(ram_peaks.get(next_group, 0), RAM_GUESS_MB[next_group])
             available, total = memory_mb()
-            # games still loading have not reached their peak: reserve what they will still take
-            pending = sum(max(0, r["estimate_mb"] - r["ram_mb"]) for r in running)
-            settled = all(r["ram_mb"] >= r["estimate_mb"] * 0.8 or time.time() - r["started"] > LOAD_SECONDS for r in running)
-            room = settled and available - pending - estimate >= total * ram_free_share
-            # a game to watch skips the CPU limit but still waits for memory
-            if not running or (room and (live_request or len(running) < slots)):
+            # one engine at a time on the machine, of anyone, and FREE_GB of memory available before a game starts
+            free = not running and not engine_running() and available >= FREE_GB * 1024
+            if free:
                 if next_group in queue:
                     queue.remove(next_group)
                 game = plan_game(state, pool, next_group, bool(live_request))
