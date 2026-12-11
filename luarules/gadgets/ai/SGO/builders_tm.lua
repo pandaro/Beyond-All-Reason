@@ -29,6 +29,7 @@ local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the openi
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a turn
+local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -41,6 +42,10 @@ local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetTeamInfo = Spring.GetTeamInfo
+local spGetUnitTeam = Spring.GetUnitTeam
+local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
+local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
+local spGetFeatureDefID = Spring.GetFeatureDefID
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -265,7 +270,7 @@ function BuildersTM:Waiting() --the builders without a job
 end
 
 --the reason of an idle builder, counted: the order is on its way, it has no job, or its job stopped (the place may be
---blocked now: by a building of the enemy, that nobody saw when the place was given)
+--blocked now, with its cause: see blockedCause)
 function BuildersTM:Idle(builder)
 	local counts = self.counts
 	counts.idle = counts.idle + 1
@@ -277,10 +282,39 @@ function BuildersTM:Idle(builder)
 	elseif builder.defID and not builder.buildingID then
 		local x, z = builder.x, builder.z
 		if spTestBuildOrder(builder.defID, x, spGetGroundHeight(x, z), z, 0) == 0 then
-			return "job " .. builder.job .. " stopped, the place is blocked"
+			return "job " .. builder.job .. " stopped, the place is blocked " .. self:blockedCause(builder.defID, x, z)
 		end
 	end
 	return "job " .. builder.job .. " stopped"
+end
+
+--what blocks the footprint of defID at x, z (facing 0, as the test of Idle), for the line: "cause=fixed by=<name>" for
+--a building or a wreck, "cause=mobile by=<name> team=<team>" for a unit that stands there, else "cause=terrain" with
+--what BuildGM says of the place now (fits=true, false, or none without a class). Only a measure: nothing acts on it
+function BuildersTM:blockedCause(defID, x, z)
+	local UNIT = self.ai.armygm.DEFS[defID]
+	local halfX, halfZ = UNIT.xsize * SQUARE / 2, UNIT.zsize * SQUARE / 2
+	local x1, z1, x2, z2 = x - halfX, z - halfZ, x + halfX, z + halfZ
+	for _, featureID in ipairs(spGetFeaturesInRectangle(x1, z1, x2, z2)) do
+		local FEATURE = self.ai.armygm.FEATURES[FeatureDefs[spGetFeatureDefID(featureID)].name]
+		if FEATURE.blocking then
+			return "cause=fixed by=" .. FEATURE.name
+		end
+	end
+	local mobile
+	for _, unitID in ipairs(spGetUnitsInRectangle(x1, z1, x2, z2)) do
+		local OTHER = self.ai.armygm.DEFS[spGetUnitDefID(unitID)]
+		if OTHER and OTHER.isImmobile then
+			return "cause=fixed by=" .. OTHER.name
+		end
+		mobile = mobile or unitID
+	end
+	if mobile then
+		local OTHER = self.ai.armygm.DEFS[spGetUnitDefID(mobile)]
+		return "cause=mobile by=" .. (OTHER and OTHER.name or "?") .. " team=" .. tostring(spGetUnitTeam(mobile))
+	end
+	local fits = self.ai.buildgm:ClassOf(defID) and tostring(self.ai.buildgm:Fits(defID, x, z, 0)) or "none"
+	return "cause=terrain fits=" .. fits
 end
 
 function BuildersTM:CountExit()

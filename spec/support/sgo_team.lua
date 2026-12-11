@@ -315,6 +315,10 @@ local function newBuildGM(world)
 		end
 		return count
 	end
+	-- the terrain of the place: false in world.badSites, else true with a class
+	function buildgm.Fits(self, defID, x, z)
+		return self:ClassOf(defID) ~= nil and not world.badSites[x .. " " .. z]
+	end
 	return buildgm
 end
 
@@ -474,6 +478,20 @@ local function newSpring(world)
 			table.sort(list)
 			return list
 		end,
+		-- the features: world.features[featureID] = { name =, x =, z =, blocking = }, its own feature def
+		GetFeaturesInRectangle = function(x1, z1, x2, z2)
+			local list = {}
+			for featureID, FEATURE in pairs(world.features) do
+				if FEATURE.x >= x1 and FEATURE.x <= x2 and FEATURE.z >= z1 and FEATURE.z <= z2 then
+					list[#list + 1] = featureID
+				end
+			end
+			table.sort(list)
+			return list
+		end,
+		GetFeatureDefID = function(featureID)
+			return featureID
+		end,
 		-- 0 where world.blocked says so, and for a tidal generator out of world.water; 2 elsewhere (free, or with
 		-- something the engine moves or reclaims)
 		TestBuildOrder = function(defID, x, _, z)
@@ -500,7 +518,7 @@ local function newAI(world)
 		id = SgoTeam.TEAM,
 		allyId = SgoTeam.ALLY,
 		gridgm = world.grid,
-		armygm = { DEFS = world.DEFS, UNITS = {} },
+		armygm = { DEFS = world.DEFS, UNITS = {}, FEATURES = world.FEATURES },
 		Name = function()
 			return "SGO"
 		end,
@@ -822,12 +840,24 @@ function SgoTeam.new(spots)
 		return false
 	end
 	world.DEFS, world.ids = newDefs()
+	world.features = {}
+	-- ArmyGM's FEATURES: by name, of world.features
+	world.FEATURES = setmetatable({}, {
+		__index = function(_, name)
+			for _, FEATURE in pairs(world.features) do
+				if FEATURE.name == name then
+					return FEATURE
+				end
+			end
+		end,
+	})
 	-- the wind of the map: change world.env.Game before load
 	local env = SpecEnv.new({
 		Spring = newSpring(world),
 		UnitDefs = {},
 		CMD = SgoTeam.CMD,
-		Game = { windMin = 0, windMax = 3 },
+		Game = { windMin = 0, windMax = 3, squareSize = 8 },
+		FeatureDefs = world.features,
 	})
 	env.shard_include = function(name)
 		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")

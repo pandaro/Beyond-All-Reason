@@ -660,7 +660,35 @@ describe("SGO BuildersTM and BuildersB", function()
 				return true
 			end
 			commander:OwnerIdle()
-			assert.matches("reason=job mex stopped, the place is blocked$", world.echoes[1])
+			assert.matches("reason=job mex stopped, the place is blocked cause=terrain fits=true$", world.echoes[1])
+		end)
+
+		-- the place of the mex is 300, 300: its footprint is 300 +- 16
+		it("on a place that is blocked now says what blocks it", function()
+			energyFine()
+			commander:OwnerBuilt()
+			world.frame = ORDER_GRACE + 1
+			world.blocked = function()
+				return true
+			end
+			local function cause()
+				world.echoes = {}
+				commander:OwnerIdle()
+				return world.echoes[1]:match("the place is blocked (.*)$")
+			end
+			world.badSites["300 300"] = true
+			assert.are.equal("cause=terrain fits=false", cause())
+			world.units[900] = { name = "armtank", team = SgoTeam.ENEMY_TEAM, x = 310, z = 290 }
+			assert.are.equal("cause=mobile by=armtank team=" .. SgoTeam.ENEMY_TEAM, cause())
+			world.units[901] = { name = "armllt", team = SgoTeam.ENEMY_TEAM, x = 316, z = 300 }
+			assert.are.equal("cause=fixed by=armllt", cause())
+			world.units[900], world.units[901] = nil, nil
+			world.features[1] = { name = "smudge", x = 300, z = 300, blocking = false }
+			world.features[2] = { name = "armtank_dead", x = 300, z = 284, blocking = true }
+			assert.are.equal("cause=fixed by=armtank_dead", cause())
+			world.features[1], world.features[2] = nil, nil
+			world.units[902] = { name = "armllt", team = SgoTeam.ENEMY_TEAM, x = 317, z = 300 }
+			assert.are.equal("cause=terrain fits=false", cause())
 		end)
 	end)
 
