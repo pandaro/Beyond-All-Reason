@@ -220,30 +220,42 @@ function INPUTS.newLab(self) --1 if another T1 lab is wanted (NewLab), else 0
 	return self:NewLab() and 1 or 0
 end
 
---"[SGO lab] team=1 frame=0 choice=first chose=armlab armlab:0.62(vote=0.80>0.80,reach=1.00>1.00,weight=1.00)
---armsy:0.00(out=place) ...": every kind of lab scored, the best first
+local NO_LAB = { score = 0, VALUES = {}, RESULTS = {}, weight = 0 } --the record of no lab chosen, for its line
+
+local function labName(REC)
+	return REC.UNIT.name
+end
+
+--"[SGO lab] team=1 frame=0 who=team chose=armlab score=0.62 top=armlab:0.62,armsy:0.00 why=vote:0.80>0.80,reach:1.00>1.00
+--choice=first weight=1.00 out=armsy:place": the line of the choice (Utility.ChoiceLine), the kinds of lab scored the best
+--first, the ones left out with why
 function TacticTM:labLine(why, defId, RECORDS)
 	if not DebugGM.LINES.lab then
 		return
 	end
-	local PARTS = {}
-	for n, REC in ipairs(RECORDS) do
-		local WHY = { REC.out and "out=" .. REC.out or nil }
-		for k, C in ipairs(REC.out and {} or LAB_CONSIDERATIONS) do
-			WHY[k] = string.format("%s=%.2f>%.2f", C.input, REC.VALUES[k], REC.RESULTS[k])
-		end
-		WHY[#WHY + 1] = string.format("weight=%.2f", REC.weight)
-		PARTS[n] = string.format("%s:%.2f(%s)", REC.UNIT.name, REC.score, table.concat(WHY, ","))
+	local CHOSEN, OUT = NO_LAB, {}
+	for _, REC in ipairs(RECORDS) do
+		CHOSEN = REC.UNIT.defId == defId and REC or CHOSEN
+		OUT[#OUT + 1] = REC.out and REC.UNIT.name .. ":" .. REC.out or nil
 	end
+	local more = string.format("choice=%s weight=%.2f out=%s", why, CHOSEN.weight, table.concat(OUT, ","))
 	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
+	local chose = UNIT and UNIT.name or "none"
+	local CONSIDERATIONS = CHOSEN == NO_LAB and {} or LAB_CONSIDERATIONS
 	Spring.Echo(
-		string.format(
-			"[SGO lab] team=%d frame=%d choice=%s chose=%s %s",
+		Utility.ChoiceLine(
+			"lab",
 			self.teamId,
 			spGetGameFrame(),
-			why,
-			UNIT and UNIT.name or "none",
-			table.concat(PARTS, " ")
+			"team",
+			chose,
+			CHOSEN,
+			CONSIDERATIONS,
+			RECORDS,
+			#RECORDS,
+			labName,
+			nil,
+			more
 		)
 	)
 end

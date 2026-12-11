@@ -136,3 +136,37 @@ function Utility.Draw(LIST, count, r, field, power)
 	end
 	return count
 end
+
+--the line of a choice, the same for every one: "[SGO <family>] team=<team> frame=<frame> who=<who> chose=<chose>
+--score=<score> top=<name:score,...> why=<input:value>result,...>", then more if given. RECORD: the chosen one, scored
+--by Score (its NAMES, else the input of each of CONSIDERATIONS); LIST: the first count looked at, the best first, of
+--which the first TOP_COUNT that keep accepts (all without keep) go in top, named by nameOf
+local TOP_COUNT = 3
+function Utility.ChoiceLine(family, team, frame, who, chose, RECORD, CONSIDERATIONS, LIST, count, nameOf, keep, more)
+	local TOP = {}
+	for n = 1, count do
+		local OTHER = LIST[n]
+		if #TOP >= TOP_COUNT then
+			break
+		elseif not keep or keep(OTHER) then
+			TOP[#TOP + 1] = string.format("%s:%.2f", nameOf(OTHER), OTHER.score)
+		end
+	end
+	local WHY, NAMES = {}, RECORD.NAMES
+	for n, C in ipairs(CONSIDERATIONS) do
+		local input = NAMES and NAMES[n] or C.input or "-"
+		WHY[n] = string.format("%s:%.2f>%.2f", input, RECORD.VALUES[n] or 0, RECORD.RESULTS[n] or 0)
+	end
+	local text = string.format(
+		"[SGO %s] team=%d frame=%d who=%s chose=%s score=%.2f top=%s why=%s",
+		family,
+		team,
+		frame,
+		who,
+		chose,
+		RECORD.score or 0,
+		table.concat(TOP, ","),
+		table.concat(WHY, ",")
+	)
+	return more and text .. " " .. more or text
+end

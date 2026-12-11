@@ -1518,37 +1518,32 @@ end
 
 -- the stats
 
---"[SGO tactic] team=1 frame=900 who=lab:600 chose=batch:light top=batch:light:0.62,batch:builder:0.40,...
---why=armyShare:0.31>0.95,...": the considerations of the first of LIST (of family, if given)
+local function recordName(RECORD)
+	return RECORD.name
+end
+
+--"[SGO tactic] team=1 frame=900 who=lab:600 chose=batch:light score=0.62 top=batch:light:0.62,batch:builder:0.40,...
+--why=armyShare:0.31>0.95,...": the line of the choice (Utility.ChoiceLine), the top of LIST of family, if given
 function TacticTM:writeLine(who, RECORD, LIST, family)
-	local TOP, first = {}, RECORD
-	for n = #LIST, 1, -1 do
-		local OTHER = LIST[n]
-		if not family or OTHER.family == family then
-			first = OTHER
-		end
-	end
-	for n = 1, #LIST do
-		local OTHER = LIST[n]
-		if (not family or OTHER.family == family) and #TOP < 3 then
-			TOP[#TOP + 1] = string.format("%s:%.2f", OTHER.name, OTHER.score)
-		end
-	end
-	local WHY = {}
-	for n = 1, #first.OPTION.CONSIDERATIONS do
-		WHY[n] = string.format("%s:%.2f>%.2f", first.NAMES[n], first.VALUES[n], first.RESULTS[n])
-	end
-	Spring.Echo(
-		string.format(
-			"[SGO tactic] team=%d frame=%d who=%s chose=%s top=%s why=%s",
-			self.teamId,
-			spGetGameFrame(),
-			who.who or "-",
-			RECORD.name,
-			table.concat(TOP, ","),
-			table.concat(WHY, ",")
-		)
+	local keep = family and function(OTHER)
+		return OTHER.family == family
+	end or nil
+	local CONSIDERATIONS = RECORD.OPTION.CONSIDERATIONS
+	local frame = spGetGameFrame()
+	local text = Utility.ChoiceLine(
+		"tactic",
+		self.teamId,
+		frame,
+		who.who or "-",
+		RECORD.name,
+		RECORD,
+		CONSIDERATIONS,
+		LIST,
+		#LIST,
+		recordName,
+		keep
 	)
+	Spring.Echo(text)
 end
 
 function TacticTM:writeSummary() --the inputs that tell how the team goes

@@ -48,6 +48,8 @@ function TacticTM:initZones()
 	self.ZONE_VALUES = {} ---@type number[] the considerations of the zone scored, by their place
 	self.NEXT_VALUES = {} ---@type number[] and of NEXT, when it was chosen
 	self.ZONE_RECORD = { VALUES = self.ZONE_VALUES, RESULTS = {} } ---@type table the zone scored, for Utility.Score
+	---@type table NEXT as a record of Utility, for its line: its values and results when it was chosen
+	self.NEXT_RECORD = { VALUES = self.NEXT_VALUES, RESULTS = {}, score = 0 }
 	self.nextScore = 0 ---@type number
 end
 
@@ -285,6 +287,7 @@ function TacticTM:chooseNext(zonesgm, current)
 					best, bestScore = id, score
 					for n = 1, #ZONE_CONSIDERATIONS do
 						self.NEXT_VALUES[n] = self.ZONE_VALUES[n]
+						self.NEXT_RECORD.RESULTS[n] = self.ZONE_RECORD.RESULTS[n]
 					end
 				end
 			end
@@ -438,28 +441,23 @@ function TacticTM:drawZone(zonesgm, id, colour, what, POS)
 	end
 end
 
---"[SGO zones] team=1 frame=9000 phase=2 ours=1,4 next=7 score=0.42 passed=3 why=spots:3,chokes:1,...": the phase or
---NEXT changed
+--"[SGO zones] team=1 frame=9000 who=team chose=7 score=0.42 top= why=spots:3.00>0.75,chokes:1.00>0.82,... phase=2
+--ours=1,4 passed=3 mex=5": the line of the choice (Utility.ChoiceLine), when the phase or NEXT changed
 function TacticTM:zonesLine(passed, phase)
 	if not DebugGM.LINES.zoneStats then
 		return
 	end
-	local WHY = {}
-	for n, C in ipairs(ZONE_CONSIDERATIONS) do
-		WHY[n] = string.format("%s:%.2f", C.input, self.NEXT_VALUES[n] or 0)
-	end
+	local NEXT = self.NEXT_RECORD
+	NEXT.score = self.nextZone and self.nextScore or 0
+	local more = string.format(
+		"phase=%d ours=%s passed=%s mex=%d",
+		phase,
+		table.concat(self.OUR_LIST, ","),
+		tostring(passed),
+		self.ai.buildingstm:Count()
+	)
+	local frame, chose = spGetGameFrame(), tostring(self.nextZone)
 	Spring.Echo(
-		string.format(
-			"[SGO zones] team=%d frame=%d phase=%d ours=%s next=%s score=%.2f passed=%s mex=%d why=%s",
-			self.teamId,
-			spGetGameFrame(),
-			phase,
-			table.concat(self.OUR_LIST, ","),
-			tostring(self.nextZone),
-			self.nextZone and self.nextScore or 0,
-			tostring(passed),
-			self.ai.buildingstm:Count(),
-			table.concat(WHY, ",")
-		)
+		Utility.ChoiceLine("zones", self.teamId, frame, "team", chose, NEXT, ZONE_CONSIDERATIONS, {}, 0, nil, nil, more)
 	)
 end

@@ -144,4 +144,48 @@ describe("SGO Utility", function()
 			assert.are.equal(2, Utility.Draw(RECORDS, 3, 0.77, "score", 2))
 		end)
 	end)
+
+	describe("the line of a choice", function()
+		it(
+			"has who, the chosen, its score, the best ones kept, and input, value and result of each consideration",
+			function()
+				local CONSIDERATIONS = { { input = "a" }, { input = "b" } }
+				local LIST = {
+					{ name = "x", score = 0.8, kind = 1 },
+					{ name = "y", score = 0.5, kind = 2 },
+					{ name = "z", score = 0.4, kind = 1 },
+					{ name = "w", score = 0.3, kind = 1 },
+					{ name = "v", score = 0.2, kind = 1 },
+				}
+				local RECORD = { score = 0.5, VALUES = { 3, 0.25 }, RESULTS = { 1, 0.5 }, NAMES = { nil, "c" } }
+				local function nameOf(R)
+					return R.name
+				end
+				local function kind1(R)
+					return R.kind == 1
+				end
+				assert.are.equal(
+					"[SGO f] team=1 frame=30 who=lab chose=y score=0.50 top=x:0.80,z:0.40,w:0.30 why=a:3.00>1.00,c:0.25>0.50 n=2",
+					Utility.ChoiceLine("f", 1, 30, "lab", "y", RECORD, CONSIDERATIONS, LIST, 5, nameOf, kind1, "n=2")
+				)
+				assert.are.equal(
+					"[SGO f] team=1 frame=30 who=- chose=none score=0.00 top= why=",
+					Utility.ChoiceLine(
+						"f",
+						1,
+						30,
+						"-",
+						"none",
+						{ VALUES = {}, RESULTS = {} },
+						{},
+						LIST,
+						0,
+						nameOf,
+						nil,
+						nil
+					)
+				)
+			end
+		)
+	end)
 end)

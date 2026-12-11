@@ -416,10 +416,10 @@ describe("SGO PlacementTM", function()
 		lookAt(0)
 		local builder = world.ai.builderstm.BUILDERS[20]
 		assert.are.equal(
-			"[SGO defence] team=1 frame=0 point=group:1000,700 layer=G spots=3 seen=0 least=G:54,A:0 raider=armpw"
-				.. " score=0.14 why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00,"
-				.. "vulnerability:0.00>0.60,breach:0.00>0.80"
-				.. " tower=armllt score=0.76 builder=20:armck distance=800 share=0.20/0.20 air=off advantage=1.00",
+			"[SGO defence] team=1 frame=0 who=20:armck chose=group:1000,700 score=0.14 top="
+				.. " why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00,"
+				.. "vulnerability:0.00>0.60,breach:0.00>0.80 layer=G spots=3 seen=0 least=G:54,A:0 raider=armpw"
+				.. " tower=armllt tower_score=0.76 distance=800 share=0.20/0.20 air=off advantage=1.00",
 			placementtm:DefenceText(builder, ids.armllt, { score = 0.76 }, placementtm:Target(), 800)
 		)
 	end)

@@ -554,8 +554,7 @@ local function newSpring(world)
 		end,
 		-- the lines of the choice of the lab (TacticTM) apart, in world.labLines
 		Echo = function(line)
-			local LINES = string.find(line, "^%[SGO lab%] team=%d+ frame=%d+ choice=") and world.labLines
-				or world.echoes
+			local LINES = string.find(line, "^%[SGO lab%] team=%d+ frame=%d+ who=") and world.labLines or world.echoes
 			LINES[#LINES + 1] = line
 		end,
 	}

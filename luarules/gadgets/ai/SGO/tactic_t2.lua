@@ -291,15 +291,15 @@ function TacticTM:T2LabTaken(builder, defId, INTENT)
 		return
 	end
 	self.T2.written = true
-	local WHY = {}
-	for n = 1, #INTENT.OPTION.CONSIDERATIONS do
-		WHY[n] = string.format("%s=%.2f>%.2f", INTENT.NAMES[n], INTENT.VALUES[n], INTENT.RESULTS[n])
+	if not DebugGM.LINES.t2 then
+		return
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table
-	local text = "lab=%s builder=%d score=%.2f advantage=%.2f why=%s"
-	self:t2Line(
-		"chose",
-		string.format(text, UNIT.name, builder.id, INTENT.score, self.VALUES.advantage, table.concat(WHY, ","))
+	local more = string.format("event=chose advantage=%.2f", self.VALUES.advantage)
+	local CONSIDERATIONS, frame = INTENT.OPTION.CONSIDERATIONS, spGetGameFrame()
+	local who = builder.id .. ":" .. builder.UNIT.name
+	Spring.Echo(
+		Utility.ChoiceLine("t2", self.teamId, frame, who, UNIT.name, INTENT, CONSIDERATIONS, {}, 0, nil, nil, more)
 	)
 end
 

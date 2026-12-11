@@ -531,37 +531,42 @@ end
 
 -- the stats
 
---"[SGO composition] team=0 lab=900 name=armlab frame=3000 purpose=army chose=armpw x6 top=armpw:0.62,armham:0.40,...
---why=dps:1.00>1.00,... enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.120"
+local function unitName(RECORD)
+	return RECORD.UNIT.name
+end
+
+--"[SGO composition] team=0 frame=3000 who=900:armlab chose=armpw score=0.62 top=armpw:0.62,armham:0.40,...
+--why=dps:1.00>1.00,... purpose=army count=6 metal=54 enemy=G:1.00,A:0.00,S:0.00 towers=0 ms=0.120": the line of the
+--choice (Utility.ChoiceLine)
 function CompositionTM:writeLine(rec, purpose, RECORD, count, CONSIDER, ms)
-	local TOP_PARTS, WHY = {}, {}
-	for n = 1, math.min(TOP, self.recordCount) do
-		local OTHER = self.RECORDS[n] --[[@as table]]
-		TOP_PARTS[n] = string.format("%s:%.2f", OTHER.UNIT.name, OTHER.score)
-	end
-	for k, C in ipairs(CONSIDER) do
-		WHY[k] = string.format("%s:%.2f>%.2f", C.input, RECORD.VALUES[k], RECORD.RESULTS[k])
-	end
 	local WEIGHTS = self.WEIGHTS
+	local more = string.format(
+		"purpose=%s count=%d metal=%d enemy=G:%.2f,A:%.2f,S:%.2f towers=%d ms=%.3f",
+		purpose,
+		count,
+		RECORD.UNIT.metalCost,
+		WEIGHTS.G,
+		WEIGHTS.A,
+		WEIGHTS.S,
+		self.towerRange,
+		ms
+	)
+	local who, chose = rec.id .. ":" .. rec.UNIT.name, RECORD.UNIT.name
+	local LIST, top = self.RECORDS, self.recordCount
 	Spring.Echo(
-		string.format(
-			"[SGO composition] team=%d lab=%d name=%s frame=%d purpose=%s chose=%s x%d metal=%d top=%s why=%s"
-				.. " enemy=G:%.2f,A:%.2f,S:%.2f towers=%d ms=%.3f",
+		Utility.ChoiceLine(
+			"composition",
 			self.teamId,
-			rec.id,
-			rec.UNIT.name,
 			spGetGameFrame(),
-			purpose,
-			RECORD.UNIT.name,
-			count,
-			RECORD.UNIT.metalCost,
-			table.concat(TOP_PARTS, ","),
-			table.concat(WHY, ","),
-			WEIGHTS.G,
-			WEIGHTS.A,
-			WEIGHTS.S,
-			self.towerRange,
-			ms
+			who,
+			chose,
+			RECORD,
+			CONSIDER,
+			LIST,
+			top,
+			unitName,
+			nil,
+			more
 		)
 	)
 end

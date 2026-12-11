@@ -634,45 +634,50 @@ function PlacementTM:Held()
 	return self.HELD, self.heldCount, self.baseX, self.baseZ
 end
 
---"[SGO defence] team=1 frame=9000 point=choke:1500,2300 layer=G spots=1 seen=0 least=G:43,A:0 score=0.40 why=threat:...
---tower=armllt score=0.76 builder=12:armck distance=800 share=0.05/0.20 air=off advantage=0.80"
+--"[SGO defence] team=1 frame=9000 who=12:armck chose=choke:1500,2300 score=0.40 top= why=threat:... layer=G spots=1
+--seen=0 least=G:43,A:0 raider=armpw tower=armllt tower_score=0.76 distance=800 share=0.05/0.20 air=off advantage=0.80"
 function PlacementTM:Line(builder, defId, TOWER_RECORD, TARGET, distance)
 	if DebugGM.LINES.defenceStats then
 		Spring.Echo(self:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance))
 	end
 end
 
-function PlacementTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance) --the line of Line
-	local WHY = {}
+--the line of Line: the choice of the point (Utility.ChoiceLine), then the tower and the rest
+function PlacementTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance)
 	local tactictm = self.ai.tactictm ---@type table
-	for n, C in ipairs(POINT_CONSIDERATIONS) do
-		WHY[n] = string.format("%s:%.2f>%.2f", C.input, TARGET.VALUES[n], TARGET.RESULTS[n])
-	end
-	return string.format(
-		"[SGO defence] team=%d frame=%d point=%s:%d,%d layer=%s spots=%d seen=%d least=G:%d,A:%d raider=%s score=%.2f"
-			.. " why=%s tower=%s score=%.2f builder=%d:%s distance=%d share=%.2f/%.2f air=%s advantage=%.2f",
-		self.teamId,
-		spGetGameFrame(),
-		TARGET.kind,
-		TARGET.x,
-		TARGET.z,
+	local more = string.format(
+		"layer=%s spots=%d seen=%d least=G:%d,A:%d raider=%s tower=%s tower_score=%.2f distance=%d share=%.2f/%.2f"
+			.. " air=%s advantage=%.2f",
 		TARGET.layer,
 		TARGET.spots or 0,
 		TARGET.seen,
 		self.LEAST.G,
 		self.LEAST.A,
 		self.raiderName,
-		TARGET.score,
-		table.concat(WHY, ","),
 		self.ai.armygm.DEFS[defId].name,
 		TOWER_RECORD and TOWER_RECORD.score or 0,
-		builder.id,
-		builder.UNIT.name,
 		distance,
 		tactictm.VALUES.defenceShare,
 		tactictm:Shares().defence,
 		self.air or "off",
 		tactictm.VALUES.advantage or 0
+	)
+	local who = builder.id .. ":" .. builder.UNIT.name
+	local chose = string.format("%s:%d,%d", TARGET.kind, TARGET.x, TARGET.z)
+	local frame = spGetGameFrame()
+	return Utility.ChoiceLine(
+		"defence",
+		self.teamId,
+		frame,
+		who,
+		chose,
+		TARGET,
+		POINT_CONSIDERATIONS,
+		{},
+		0,
+		nil,
+		nil,
+		more
 	)
 end
 

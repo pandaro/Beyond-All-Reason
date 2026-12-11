@@ -140,7 +140,11 @@ describe("SGO TacticTM, the kind of lab", function()
 		assert.are.same({ "armsy", "armcs" }, { builderstm.FACTION.lab, builderstm.FACTION.builder })
 		assert.are.same({ ids.armsy, ids.armcs }, { builderstm.DEFS.lab, builderstm.DEFS.builder })
 		assert.are.equal("armlab", world.env.FactionLists.arm.lab)
-		assert.matches("^%[SGO lab%] team=1 frame=0 choice=first chose=armsy armsy:1%.00", world.labLines[1])
+		assert.matches(
+			"^%[SGO lab%] team=1 frame=0 who=team chose=armsy score=1%.00 top=armsy:1%.00",
+			world.labLines[1]
+		)
+		assert.matches(" choice=first ", world.labLines[1])
 	end)
 
 	describe("the option lab", function()
@@ -175,7 +179,7 @@ describe("SGO TacticTM, the kind of lab", function()
 			unreached("reaches")
 			assert.are.equal(1, newLab())
 			assert.are.equal(ids.armvp, tactictm:NewLab())
-			assert.matches("choice=none reaches chose=armvp", world.labLines[#world.labLines])
+			assert.matches("chose=armvp .* choice=none reaches ", world.labLines[#world.labLines])
 			LAB.ready = false
 			assert.are.equal(0, newLab())
 		end)

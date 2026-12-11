@@ -429,10 +429,10 @@ describe("SGO CompositionTM", function()
 			local CONSIDER = world.env.CompositionTM.CONSIDERATIONS.army
 			compositiontm:writeLine(rec, "army", compositiontm.RECORDS[1], 5, CONSIDER, 0.25)
 			assert.matches(
-				"^%[SGO composition%] team=1 lab=600 name=armlab frame=0 purpose=army chose=armpw x5 metal=54"
+				"^%[SGO composition%] team=1 frame=0 who=600:armlab chose=armpw score=0%.%d%d"
 					.. " top=armpw:0%.%d%d,armwar:0%.%d%d,armham:0%.%d%d why=dps:1%.00>1%.00,hp:0%.89>0%.92,outrange:2%.00>1%.00,"
-					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00,raid:1%.00>1%.00,aa:1%.00>1%.00,heavy:1%.00>1%.00 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0"
-					.. " ms=0%.250$",
+					.. "speed:1%.00>1%.00,cost:54%.00>0%.20,reach:1%.00>1%.00,returns:0%.00>1%.00,raid:1%.00>1%.00,aa:1%.00>1%.00,heavy:1%.00>1%.00"
+					.. " purpose=army count=5 metal=54 enemy=G:1%.00,A:0%.00,S:0%.00 towers=0 ms=0%.250$",
 				world.echoes[#world.echoes]
 			)
 		end)

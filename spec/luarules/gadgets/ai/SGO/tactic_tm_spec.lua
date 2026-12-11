@@ -867,8 +867,9 @@ describe("SGO TacticTM", function()
 			local INTENTS = tactictm:Intents()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
-				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy top=mex:0.73,energy:0.51,military:defense:0.50"
-					.. " why=spots:3.00>1.00,energyLevel:1.00>1.00,metalLevel:0.20>1.00,advantage:1.00>0.91$",
+				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy score=0.51"
+					.. " top=mex:0.73,energy:0.51,military:defense:0.50"
+					.. " why=energyIncome:0.00>1.00,energyIncome:0.00>1.00,energyTrend:0.00>0.85,metalLevel:0.20>0.60$",
 				world.echoes[#world.echoes]
 			)
 		end)
@@ -900,7 +901,7 @@ describe("SGO TacticTM", function()
 			},
 			{
 				"lab",
-				"^%[SGO lab%] team=1 frame=0 choice=first chose=none $",
+				"^%[SGO lab%] team=1 frame=0 who=team chose=none score=0.00 top= why= choice=first weight=0.00 out=$",
 				function()
 					tactictm:labLine("first", nil, {})
 				end,
