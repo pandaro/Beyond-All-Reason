@@ -609,8 +609,12 @@ function BuildersTM:areaDefence(builder)
 end
 
 --the build jobs of the opening, as intents of their own: what they build and how many may be under way
+local ENERGY_INTENT = { job = "energy", pending = 2 }
 local OPENING_INTENTS = {
-	energy = { job = "energy", pending = 2 },
+	energy = ENERGY_INTENT,
+	startEnergy = ENERGY_INTENT,
+	energyUntilUp = ENERGY_INTENT,
+	energyShort = ENERGY_INTENT,
 	converter = { job = "converter", pending = 1 },
 	mstorage = { job = "mstorage", pending = 1 },
 	nano = { job = "buildpower", pending = 1 },
@@ -638,44 +642,129 @@ function BuildersTM:openingJob(builder, before)
 	return false
 end
 
+--what a builder does for a job: of an intent of TacticTM (INTENT its record) or of the opening (see Openings; INTENT
+--nil, but for the build jobs of OPENING_INTENTS). True if it took it. A job that is not here builds near the middle of
+--the base (nearBase); a job of the opening that is not here, an outpost toward the front (front)
+local JOBS = {} ---@type table<string, fun(self: table, builder: table, INTENT: table?): boolean>
+
+--the building of FactionLists named as the job near the middle of the base, in a cell of the role mix, while fewer than
+--pending are under way: storage, mstorage, converter
+local function nearBase(self, builder, INTENT)
+	local job = INTENT.job
+	local defID = self.DEFS[job]
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	return self:tryPlace(builder, job, defID, "mix")
+end
+
+--an outpost toward the front point of TacticTM: a light laser tower (frontTower), else a radar (frontRadar)
+local function front(self, builder, _, job)
+	local x, z = self.ai.tactictm:FrontPoint()
+	return x ~= nil and self:tryOutpost(builder, job == "frontTower" and "llt" or "radar", x, z)
+end
+
+function JOBS.frontMex(self, builder) --an extractor near the front point of TacticTM
+	local x, z = self.ai.tactictm:FrontPoint()
+	return x ~= nil and self:tryMex(builder, x, z, Openings.FRONT_REACH)
+end
+
+function JOBS.mex(self, builder)
+	return self:tryMex(builder, nil, nil, nil)
+end
+JOBS.expand = JOBS.mex
+
+function JOBS.buildpower(self, builder, INTENT)
+	return self:tryBuildpower(builder, INTENT)
+end
+
+function JOBS.energy(self, builder, INTENT)
+	return self:tryEnergy(builder, INTENT)
+end
+
+function JOBS.defence(self, builder, INTENT)
+	return self:tryDefence(builder, INTENT)
+end
+
+--another lab of the kind of TacticTM (an intent); in the opening, the lab of FactionLists in a cell of its own
+function JOBS.lab(self, builder, INTENT)
+	if not INTENT then
+		return self:tryPlace(builder, "lab", self.DEFS.lab)
+	end
+	return self:tryLabOf(builder, INTENT, "NewLab")
+end
+
+function JOBS.rolelab(self, builder, INTENT)
+	return self:tryLabOf(builder, INTENT, "RoleLab")
+end
+
+function JOBS.t2lab(self, builder, INTENT)
+	return self:tryLabOf(builder, INTENT, "T2Lab")
+end
+
+function JOBS.order(self, builder)
+	return self:tryOrder(builder)
+end
+
+function JOBS.mex2(self, builder)
+	return self:tryMex2(builder)
+end
+
+function JOBS.fusion(self, builder, INTENT)
+	return self:tryFusion(builder, INTENT)
+end
+
+function JOBS.anano(self, builder, INTENT)
+	return self:tryNucleus(builder, INTENT)
+end
+JOBS.aconverter = JOBS.anano
+
+function JOBS.radar(self, builder, INTENT)
+	local defID = self.DEFS.radar
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+		return false
+	end
+	return self:tryRadar(builder)
+end
+
+--the extractors of the start, within the walk of START_MEX_LEAST, then of MEX_WALK, seconds
+function JOBS.startMex(self, builder)
+	local walk = self.ai.buildingstm:Count() < Openings.START_MEX_LEAST and Openings.MEX_WALK_LEAST or Openings.MEX_WALK
+	local x, _, z = spGetUnitPosition(builder.id)
+	return x ~= nil and self:tryMex(builder, x, z, walk * (builder.UNIT.speed or 0))
+end
+
+function JOBS.assistLab(self, builder)
+	return self:tryLab(builder)
+end
+
+function JOBS.assistNano(self, builder)
+	return self:tryAssist(builder, self.DEFS.nano)
+end
+
+function JOBS.llt(self, builder)
+	return self:Doing("llt") == 0 and self:tryTower(builder)
+end
+
+function JOBS.baseRadar(self, builder)
+	local defID = self.DEFS.radar
+	return defID ~= nil
+		and self:Doing("baseRadar") == 0
+		and self:builds(builder, defID)
+		and self:tryPlace(builder, "radar", defID, "mix")
+end
+
+function JOBS.eco(self, builder)
+	return self:intentJob(builder, true)
+end
+
 --the job of the opening (see Openings), if the builder can do it now: true if so
 function BuildersTM:tryOpening(builder, job)
-	local tactictm = self.ai.tactictm
-	if job == "startMex" then
-		local walk = self.ai.buildingstm:Count() < Openings.START_MEX_LEAST and Openings.MEX_WALK_LEAST
-			or Openings.MEX_WALK
-		local x, _, z = spGetUnitPosition(builder.id)
-		return x ~= nil and self:tryMex(builder, x, z, walk * (builder.UNIT.speed or 0))
-	elseif job == "startEnergy" or job == "energyUntilUp" or job == "energyShort" then
-		return self:tryIntent(builder, OPENING_INTENTS.energy)
-	elseif OPENING_INTENTS[job] then
-		return self:tryIntent(builder, OPENING_INTENTS[job])
-	elseif job == "lab" then
-		return self:tryJob(builder, "lab")
-	elseif job == "assistLab" then
-		return self:tryLab(builder)
-	elseif job == "assistNano" then
-		return self:tryAssist(builder, self.DEFS.nano)
-	elseif job == "expand" then
-		return self:tryMex(builder, nil, nil, nil)
-	elseif job == "llt" then
-		return self:Doing("llt") == 0 and self:tryTower(builder)
-	elseif job == "baseRadar" then
-		local defID = self.DEFS.radar
-		return defID ~= nil
-			and self:Doing("baseRadar") == 0
-			and self:builds(builder, defID)
-			and self:tryNear(builder, "radar", "mix", defID)
-	elseif job == "eco" then
-		return self:intentJob(builder, true)
+	local INTENT = OPENING_INTENTS[job]
+	if INTENT then
+		return self:tryIntent(builder, INTENT)
 	end
-	local x, z = tactictm:FrontPoint()
-	if not x then
-		return false
-	elseif job == "frontMex" then
-		return self:tryMex(builder, x, z, Openings.FRONT_REACH)
-	end
-	return self:tryOutpost(builder, job == "frontTower" and "llt" or "radar", x, z)
+	return (JOBS[job] or front)(self, builder, nil, job)
 end
 
 --the builder helps the construction of defID of ours closest to it, else the builder of ours that goes to build one
@@ -765,64 +854,22 @@ end
 --storage, mstorage, converter: near the middle of the base; defence: a tower for the point of PlacementTM; radar: near the
 --extractor or point out of radar closest to the builder
 function BuildersTM:tryIntent(builder, INTENT)
-	local job = INTENT.job
-	if job == "mex" then
-		return self:tryMex(builder, nil, nil, nil)
-	elseif job == "buildpower" then
-		return self:tryBuildpower(builder, INTENT)
-	elseif job == "energy" then
-		return self:tryEnergy(builder, INTENT)
-	elseif job == "defence" then
-		return self:tryDefence(builder, INTENT)
-	elseif job == "lab" then
-		return self:tryNewLab(builder, INTENT)
-	elseif job == "rolelab" then
-		return self:tryRoleLab(builder, INTENT)
-	elseif job == "order" then
-		return self:tryOrder(builder)
-	elseif job == "t2lab" then
-		return self:tryT2Lab(builder, INTENT)
-	elseif job == "mex2" then
-		return self:tryMex2(builder)
-	elseif job == "fusion" then
-		return self:tryFusion(builder, INTENT)
-	elseif job == "anano" or job == "aconverter" then
-		return self:tryNucleus(builder, INTENT)
-	end
-	local defID = self.DEFS[job]
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
-		return false
-	elseif job == "radar" then
-		return self:tryRadar(builder)
-	end
-	return self:tryNear(builder, job, "mix", defID)
+	return (JOBS[INTENT.job] or nearBase)(self, builder, INTENT)
 end
 
---another lab, of the kind that TacticTM chooses (NewLab), while fewer than pending are under way
-function BuildersTM:tryNewLab(builder, INTENT)
-	local defID = self.ai.tactictm:NewLab()
+--the lab that TacticTM chooses with choose (NewLab: another lab; RoleLab: of planes, a shipyard, of the land; T2Lab:
+--the advanced lab, told to TacticTM when taken), in a cell of its own, while fewer than pending are under way
+function BuildersTM:tryLabOf(builder, INTENT, choose)
+	local tactictm = self.ai.tactictm
+	local defID = tactictm[choose](tactictm)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
-	end
-	local key, x, z = self.ai.placementtm:Place("lab", defID, builder.id, builder.UNIT)
-	if not key then
+	elseif not self:tryPlace(builder, "lab", defID) then
 		return false
 	end
-	builder:Build("lab", key, defID, x, z)
-	return true
-end
-
---the lab of a role of TacticTM (RoleLab: of planes, a shipyard, of the land), while fewer than pending are under way
-function BuildersTM:tryRoleLab(builder, INTENT)
-	local defID = self.ai.tactictm:RoleLab()
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
-		return false
+	if choose == "T2Lab" then
+		tactictm:T2LabTaken(builder, defID, INTENT)
 	end
-	local key, x, z = self.ai.placementtm:Place("lab", defID, builder.id, builder.UNIT)
-	if not key then
-		return false
-	end
-	builder:Build("lab", key, defID, x, z)
 	return true
 end
 
@@ -846,21 +893,6 @@ function BuildersTM:tryOrder(builder)
 	end
 	builder:Build("order", key, defID, placeX, placeZ)
 	tactictm:OrderTaken(JOB, builder, defID)
-	return true
-end
-
---the advanced lab of TacticTM (T2Lab), while fewer than pending are under way; in a cell of the role lab
-function BuildersTM:tryT2Lab(builder, INTENT)
-	local defID = self.ai.tactictm:T2Lab()
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
-		return false
-	end
-	local key, x, z = self.ai.placementtm:Place("lab", defID, builder.id, builder.UNIT)
-	if not key then
-		return false
-	end
-	builder:Build("lab", key, defID, x, z)
-	self.ai.tactictm:T2LabTaken(builder, defID, INTENT)
 	return true
 end
 
@@ -931,13 +963,20 @@ function BuildersTM:placeInNucleus(builder, NUCLEUS, letter, role, defID)
 	return true
 end
 
---the building of the job in a cell of a role of its own (PlacementTM:Place: the nuclei of EcoAM first)
-function BuildersTM:tryPlace(builder, job, defID)
-	local key, x, z = self.ai.placementtm:Place(job, defID, builder.id, builder.UNIT)
+--the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: the nuclei of EcoAM first);
+--with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase)
+function BuildersTM:tryPlace(builder, kind, defID, role)
+	local placementtm = self.ai.placementtm
+	local key, x, z ---@type integer?, number?, number?
+	if role then
+		key, x, z = placementtm:NearBase(role, defID, builder)
+	else
+		key, x, z = placementtm:Place(kind, defID, builder.id, builder.UNIT)
+	end
 	if not key then
 		return false
 	end
-	builder:Build(job, key, defID, x, z)
+	builder:Build(kind, key, defID, x, z)
 	return true
 end
 
@@ -954,12 +993,12 @@ function BuildersTM:tryEnergy(builder, INTENT)
 		return false
 	end
 	local tide = self.DEFS.tide
-	if economytm:Tidal() and tide and self:builds(builder, tide) and self:tryNear(builder, "tide", "mix", tide) then
+	if economytm:Tidal() and tide and self:builds(builder, tide) and self:tryPlace(builder, "tide", tide, "mix") then
 		return true
 	end
 	local kind = economytm:EnergyKind()
 	local defID = self.DEFS[kind]
-	return defID ~= nil and self:builds(builder, defID) and self:tryJob(builder, kind)
+	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, kind, defID)
 end
 
 --a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap)
@@ -1138,33 +1177,6 @@ function BuildersTM:mayDefend(builder, defID, x, z)
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
-end
-
---the building of kind in a cell of the role, on the free place closest to the middle of the base (PlacementTM:NearBase)
-function BuildersTM:tryNear(builder, kind, role, defID)
-	local key, placeX, placeZ = self.ai.placementtm:NearBase(role, defID, builder)
-	if not key then
-		return false
-	end
-	builder:Build(kind, key, defID, placeX, placeZ)
-	return true
-end
-
---true if the builder has the job now: helpLab (it helps the lab), llt, or a building of the role named as its kind in
---FactionLists (lab, solar, wind)
-function BuildersTM:tryJob(builder, job)
-	if job == "helpLab" then
-		return self:tryLab(builder)
-	elseif job == "llt" then
-		return self:tryTower(builder)
-	end
-	local defID = self.DEFS[job]
-	local key, x, z = self.ai.placementtm:Place(job, defID, builder.id, builder.UNIT)
-	if not key then
-		return false
-	end
-	builder:Build(job, key, defID, x, z)
-	return true
 end
 
 --the light laser tower of the base (PlacementTM:BaseTower)

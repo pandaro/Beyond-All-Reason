@@ -1237,7 +1237,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			job(32, 3, 1, "tryMex")
 			job(33, 3, 3, "tryMex")
 			job(34, 3, 3, "tryTower")
-			job(35, 2, 3, "tryNear", "llt", "mix", ids.armllt)
+			job(35, 2, 3, "tryPlace", "llt", ids.armllt, "mix")
 			job(36, 2, 3, "tryBuildpower", {})
 			job(37, 1, 2, "tryBuildpower", {})
 			assert.are.same({
@@ -1246,7 +1246,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "tryMex", true, -2, -ids.armmex, 500, 300 },
 				{ "tryMex", false, "none" },
 				{ "tryTower", true, 1359, -ids.armllt, 376, 376 },
-				{ "tryNear", true, 1360, -ids.armllt, 392, 376 },
+				{ "tryPlace", true, 1360, -ids.armllt, 392, 376 },
 				{ "tryBuildpower", true, 1539, -ids.armnanotc, 392, 552 },
 				{ "tryBuildpower", true, 1538, -ids.armnanotc, 344, 552 },
 			}, GOT)
