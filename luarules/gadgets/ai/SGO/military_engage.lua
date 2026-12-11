@@ -407,20 +407,25 @@ function MilitaryTM:UnderTurrets(SQUAD, x, z) --our turrets cover x, z in the la
 	return i ~= nil and self.ai.coveram.COVER[self:layerAt(SQUAD, x, z)]:Get(i) > 0
 end
 
+--the army of the enemy known (EnemyAM:ArmyMetal) over its teams: the army of an enemy team, on average
+function MilitaryTM:EnemyArmyPerTeam()
+	local enemyam, teams = self.ai.enemyam, 0
+	for _ in pairs(enemyam.ENEMY_TEAMS) do
+		teams = teams + 1
+	end
+	return enemyam:ArmyMetal() / math.max(teams, 1)
+end
+
 --the metal is in overflow and our army is over BANZAI_ARMY times the one of an enemy team, on average
 function MilitaryTM:banzai()
 	if self.ai.economytm:Now("metal", "excess") <= 0 then
 		return false
 	end
-	local enemyam, teams = self.ai.enemyam, 0
-	for _ in pairs(enemyam.ENEMY_TEAMS) do
-		teams = teams + 1
-	end
 	local army = 0
 	for _, SQUAD in ipairs(self.SQUADS) do
 		army = army + SQUAD.force
 	end
-	return army > 0 and army >= BANZAI_ARMY * enemyam:ArmyMetal() / math.max(teams, 1)
+	return army > 0 and army >= BANZAI_ARMY * self:EnemyArmyPerTeam()
 end
 
 --it may retreat: not with its back to the wall, nor in banzai

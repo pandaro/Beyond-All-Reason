@@ -5,6 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local ROOT = math.sqrt(1.2) -- a blob alone needs ROOT times its threat: the estimate there is ENTER
 local SPLIT = 1.5
+local ATTACK_PART = 0.5
 
 describe("SGO military_attack", function()
 	local M ---@type table the military world of SgoTeam
@@ -253,5 +254,38 @@ describe("SGO military_attack", function()
 				assert.equal(2, GOAL.blobId)
 			end
 		)
+	end)
+	describe("the whole squad", function()
+		it("EnemyArmyPerTeam: the army of the enemy known over its teams", function()
+			world.enemyArmy = 900
+			world.ai.enemyam.ENEMY_TEAMS = { [5] = true, [6] = true, [7] = true }
+			assert.equal(300, militarytm:EnemyArmyPerTeam())
+			world.ai.enemyam.ENEMY_TEAMS = {}
+			assert.equal(900, militarytm:EnemyArmyPerTeam())
+		end)
+
+		it("departs whole, beyond SPLIT times its need", function()
+			world.ai.statictm.leastGround = 40 -- the least need of a split
+			enemy(1, 900, 100, 40)
+			assert.is_true(militarytm:assign(SQUAD, MISSION, false))
+			assert.is_true(SQUAD.GOAL.need * SPLIT < SQUAD.force)
+			assert.same({ "attack", 12, 0 }, { SQUAD.MISSION.name, #SQUAD.MEMBERS, militarytm.counts.split })
+		end)
+
+		it("waits for ATTACK_PART of the army known of an enemy team; none without one known", function()
+			enemy(1, 900, 100, 40)
+			world.enemyArmy = 648 / ATTACK_PART + 1
+			assert.is_false(militarytm:assign(SQUAD, MISSION, false))
+			assert.equal("forming", SQUAD.state)
+			world.enemyArmy = 648 / ATTACK_PART
+			assert.is_true(militarytm:assign(SQUAD, MISSION, false))
+		end)
+
+		it("urgent skips the threshold", function()
+			enemy(1, 900, 100, 40)
+			world.enemyArmy = 100000
+			assert.is_true(militarytm:assign(SQUAD, MISSION, true))
+			assert.equal(12, #SQUAD.MEMBERS)
+		end)
 	end)
 end)
