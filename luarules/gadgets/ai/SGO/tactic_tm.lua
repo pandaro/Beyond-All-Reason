@@ -462,7 +462,6 @@ local EXECUTORS = { "commander", "builder1", "builder2", "builder3", "lab" } ---
 local SLOTS = { "builder1", "builder2", "builder3" } ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetUnitPosition = Spring.GetUnitPosition
 
 function TacticTM:Name()
@@ -1072,14 +1071,9 @@ end
 local INPUTS = {} ---@type table<string, fun(self: table, GROUP: table?): number>
 
 function INPUTS.spots(self) --the spots free and safe for the T1 builder of the team from the start
-	local builderstm = self.ai.builderstm
-	local FACTION = builderstm.FACTION
-	local x, _, z = spGetTeamStartPosition(self.teamId)
-	if not FACTION or not x then
-		return 0
-	end
-	local UNIT = self.ai.armygm.UNITS[FACTION.builder]
-	return UNIT and self.ai.buildingstm:Spots(UNIT, x, z, self.SPOTS) or 0
+	local FACTION = self.ai.builderstm.FACTION
+	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder]
+	return UNIT and self.ai.buildingstm:StartSpots(UNIT, self.SPOTS) or 0
 end
 
 local function part(self, resource) --the short average of the level over the storage; 1 before the storage is known

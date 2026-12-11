@@ -401,6 +401,12 @@ function BuildingsTM:spotTaken(UNIT, x, z, spot, frame)
 	return self:TakenBy(spot.x, spot.z) ~= nil or self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
 end
 
+--the spots free for a builder of type UNIT at the start position of the team, as Spots; 0 without one
+function BuildingsTM:StartSpots(UNIT, OUT)
+	local x, _, z = spGetTeamStartPosition(self.teamId)
+	return x and self:Spots(UNIT, x, z, OUT) or 0
+end
+
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it, with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
