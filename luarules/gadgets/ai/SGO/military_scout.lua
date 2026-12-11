@@ -408,8 +408,8 @@ function MilitaryTM:startValues(gridgm, IMP)
 		return
 	end
 	local CELLS, FACTOR = self.AVOID_CELLS, self.START_IMP --[[@as table]]
-	for k = 1, #FACTOR do
-		FACTOR[k] = 1
+	for i in pairs(FACTOR) do --only the cells near a start are in it: # would see none of them
+		FACTOR[i] = 1
 	end
 	for _, team in ipairs(enemyam.ENEMY_LIST or {}) do
 		local START = strategyam.STARTS[team]

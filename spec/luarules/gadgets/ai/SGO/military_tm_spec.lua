@@ -2159,6 +2159,42 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(2.5, IMP[cell(4, 3)])
 		end)
 
+		it("values them as any other again once both are seen, or the team is dead, on a large map", function()
+			world.ai.strategyam = { STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, DEAD = {} }
+			world.ai.enemyam.ENEMY_LIST = { SgoTeam.ENEMY_TEAM }
+			local commander, lab = false, false
+			world.ai.enemyam.Sighted = function()
+				return commander, lab
+			end
+			-- a grid of 100 cells where the start is far from the first cell: the cells near it are 50 to 52
+			local GRID = { gridArea = 100 }
+			function GRID.RawPosToGrid()
+				return 10, 5
+			end
+			function GRID.RangeInCells()
+				return 1
+			end
+			function GRID.AreaCells(_, _, _, _, OUT)
+				OUT[1], OUT[2], OUT[3] = 50, 51, 52
+				return 3
+			end
+			local function look()
+				local IMP = {}
+				for i = 1, GRID.gridArea do
+					IMP[i] = 1
+				end
+				militarytm:startValues(GRID, IMP)
+				return IMP
+			end
+			assert.same({ 4, 4, 1 }, { look()[50], look()[52], look()[1] }) -- 1 + 1.5 for each
+			commander, lab = true, true
+			assert.same({ 1, 1 }, { look()[50], look()[52] })
+			commander, lab = false, false
+			assert.equal(4, look()[51])
+			world.ai.strategyam.DEAD[SgoTeam.ENEMY_TEAM] = true
+			assert.same({ 1, 1 }, { look()[50], look()[52] })
+		end)
+
 		it("goes along the dearer path, its waypoints in its queue, with one timeout", function()
 			local scout = unit("armflea", 100, 100)
 			world.ages[cell(3, 2)] = 5000
