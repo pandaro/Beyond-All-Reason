@@ -6,6 +6,8 @@ manifest and the infolog; writes one parquet file per table, each with the game 
 A CSV file is read up to its last whole line (a game stopped halfway cuts the last one).
 The table of errors keeps only the lines of KEPT (AI loader, SGO and Shard, outbox, engine crashes), without the
 known noise of NOISE; lines that differ only in numbers are one row, with how many times.
+The lines "[SGO bb]" of SGO's black box become one table per kind (bb_<kind>.parquet) and the summary of the
+framework's timers the table timer.parquet, both read with blackbox.py.
 """
 import json
 import os
@@ -15,6 +17,9 @@ import sys
 import pyarrow as pa
 import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import blackbox  # noqa: E402
 
 OBSERVER_TABLES = ("tipi", "squadre_tick", "unita_eventi", "danni_minuto", "snapshot")
 INFOLOG_LINE = re.compile(r"^\[t=[^\]]*\]\[f=\s*(-?\d+)\]\s*(.*)$")
@@ -90,6 +95,53 @@ def read_errors(infolog):
     return groups
 
 
+def typed(value):
+    for kind in (int, float):
+        try:
+            return kind(value)
+        except ValueError:
+            pass
+    return value
+
+
+def table_of(rows):
+    """A table from dicts of strings: a column whose values are all numbers is numeric, the others text."""
+    columns = {}
+    for row in rows:
+        for key in row:
+            columns.setdefault(key, None)
+    data = {}
+    for key in columns:
+        values = [row.get(key) for row in rows]
+        numbers = [typed(v) if isinstance(v, str) else v for v in values]
+        if all(v is None or isinstance(v, (int, float)) for v in numbers):
+            data[key] = numbers if all(v is None or isinstance(v, int) for v in numbers) else [
+                None if v is None else float(v) for v in numbers]
+        else:
+            data[key] = [None if v is None else str(v) for v in values]
+    return pa.table(data)
+
+
+def write_blackbox(infolog, game_id, out_dir):
+    """The lines of SGO's black box, one table per kind (bb_<kind>.parquet), and the summary of the framework's
+    timers (timer.parquet), read with blackbox.py."""
+    if not os.path.exists(infolog):
+        return
+    game = blackbox.Game(infolog)
+    kinds = {}
+    for team, by_kind in game.lines.items():
+        for kind, rows in by_kind.items():
+            kinds.setdefault(kind, []).extend({"partita_id": game_id, "frame": f, "team": team, **d} for f, d in rows)
+    for team, rows in game.team_lines.items():
+        kinds.setdefault("team", []).extend({"partita_id": game_id, "frame": f, "team": team, **d} for f, d in rows)
+    for kind, rows in kinds.items():
+        rows.sort(key=lambda row: (row["frame"], row["team"]))
+        pq.write_table(table_of(rows), os.path.join(out_dir, f"bb_{kind}.parquet"))
+    if game.timers:
+        pq.write_table(table_of([{"partita_id": game_id, **d} for d in game.timers]),
+                       os.path.join(out_dir, "timer.parquet"))
+
+
 def main(game_dir, manifest_path, out_dir):
     manifest = json.load(open(manifest_path))
     game_id = manifest["partita_id"]
@@ -126,6 +178,7 @@ def main(game_dir, manifest_path, out_dir):
     errors = [{"partita_id": game_id, **row} for row in read_errors(os.path.join(game_dir, "infolog.txt")).values()]
     if errors:
         pq.write_table(pa.Table.from_pylist(errors), os.path.join(out_dir, "errori.parquet"))
+    write_blackbox(os.path.join(game_dir, "infolog.txt"), game_id, out_dir)
     return end_frame
 
 

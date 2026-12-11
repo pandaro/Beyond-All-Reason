@@ -42,6 +42,8 @@ from collections import Counter, defaultdict
 FRAMES_PER_MINUTE = 1800
 BB = re.compile(r"\[SGO bb\] (\d+) (-?\d+) (\w+) ?(.*)$")
 OVER = re.compile(r"\[SHARD-GAME\] GAME OVER frame (\d+) minute ([\d.]+) winning ally teams: ?(.*)$")
+# the summary of the framework's timers at the end of a game, one line per module or behaviour
+TIMER = re.compile(r"\[Shard timer summary\] (name=.*)$")
 LOST_CLASSES = ("mex", "energy", "builder")
 WHERES = ("base", "zone", "out")
 # the bands of the estimate at the start of an engagement (99: nothing armed against it)
@@ -83,6 +85,7 @@ class Game:
         self.team_lines = defaultdict(list)  # team -> [(frame, fields)], every team
         self.last_frame = 0
         self.over = None  # (frame, [winning ally teams])
+        self.timers = []  # the fields of every line of the timers' summary, name= first
         with open(path, errors="replace") as handle:
             for line in handle:
                 match = BB.search(line)
@@ -99,6 +102,10 @@ class Game:
                 if match:
                     winners = [int(t) for t in match.group(3).split()]
                     self.over = (int(match.group(1)), winners)
+                    continue
+                match = TIMER.search(line)
+                if match:
+                    self.timers.append(fields(match.group(1)))
         self.ally = {t: int(rows[-1][1].get("ally", -1)) for t, rows in self.team_lines.items()}
         self.ai = {t: rows[-1][1].get("ai", "?") for t, rows in self.team_lines.items()}
         self.sgo = sorted(t for t in set(self.lines) | set(self.team_lines) if self.ai.get(t) == "SGO" or t in self.lines)
