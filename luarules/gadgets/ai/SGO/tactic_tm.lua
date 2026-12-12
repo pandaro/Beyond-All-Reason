@@ -3,6 +3,7 @@ shard_include("toolbox")
 shard_include("utility")
 shard_include("trace")
 shard_include("debug_gm")
+shard_include("strategy_reactions")
 
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
 --considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the

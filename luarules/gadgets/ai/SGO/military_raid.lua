@@ -32,6 +32,8 @@
 --metal of our squads at most: the cheap and fast units are most of the army of level 1. The black box has a line raid
 --at the end of every raid
 
+local LEVEL_RANK = StrategyReactions.LEVEL_RANK
+
 --TEMPORARY: the numbers of the raid. Force and value are in metal
 local RAID_ENTER = 1.6 --@tune 1.2 2.5 estimate at the target over which a raid goes, and under which it must be in time
 local RAID_UNITS = 3 --@tune 2 6 raiders at least in a raid (their metal, of the cheapest)
@@ -464,9 +466,9 @@ end
 --the open order raid of the team, the highest level first (urgent, high, normal), nil if none
 function MilitaryTM:raidOrder()
 	local strategyam = self.ai.strategyam ---@type table?
-	local best, RANK = nil, { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table?, table<string, integer>
+	local best = nil ---@type table?
 	for _, ORDER in ipairs(strategyam and strategyam:Orders(self.teamId) or {}) do
-		if ORDER.kind == "raid" and (not best or (RANK[ORDER.level] or 9) < (RANK[best.level] or 9)) then
+		if ORDER.kind == "raid" and (not best or (LEVEL_RANK[ORDER.level] or 9) < (LEVEL_RANK[best.level] or 9)) then
 			best = ORDER
 		end
 	end

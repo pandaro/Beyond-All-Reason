@@ -496,4 +496,10 @@ describe("SGO StrategyAM", function()
 			assert.equal(1, #lines("[SGO strategy] close"))
 		end)
 	end)
+
+	it("ranks the levels of an order: urgent, high, normal, hold", function()
+		newWorld({ { id = 1 } }, {})
+		local RANK = world.env.StrategyReactions.LEVEL_RANK
+		assert.is_true(RANK.urgent < RANK.high and RANK.high < RANK.normal and RANK.normal < RANK.hold)
+	end)
 end)

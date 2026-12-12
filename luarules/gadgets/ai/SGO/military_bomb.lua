@@ -16,6 +16,8 @@
 --end. Once the target is dead the mission is over: another target, or home. A squad of
 --fighters escorts it (military_air.lua). The black box has a line bomb at the end of every mission
 
+local LEVEL_RANK = StrategyReactions.LEVEL_RANK
+
 --TEMPORARY: the numbers of the bombs. Metal as ThreatAM counts
 local BOMB_UNITS = 3 --@tune 2 6 bombers at least of a squad that bombs (its kind, the cheapest)
 local BOMB_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks at the targets and their chains
@@ -34,7 +36,6 @@ local mathMax = math.max
 local mathMin = math.min
 local mathFloor = math.floor
 local HUGE = math.huge
-local RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> of the levels of an order
 
 local MISSION = {
 	name = "bomb",
@@ -312,7 +313,7 @@ function MilitaryTM:bombOrder()
 	local strategyam = self.ai.strategyam ---@type table?
 	local best = nil ---@type table?
 	for _, ORDER in ipairs(strategyam and strategyam:Orders(self.teamId) or {}) do
-		if ORDER.kind == "bomb" and (not best or (RANK[ORDER.level] or 9) < (RANK[best.level] or 9)) then
+		if ORDER.kind == "bomb" and (not best or (LEVEL_RANK[ORDER.level] or 9) < (LEVEL_RANK[best.level] or 9)) then
 			best = ORDER
 		end
 	end

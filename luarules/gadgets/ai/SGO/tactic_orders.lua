@@ -5,11 +5,11 @@
 --other spending until its building is started and funded (EconomyTM:Blocked); hold keeps the antiair at its least
 --(PlacementTM:SetAir). Out: the attacks (raid, bomb, sweep), for the actuators, and the experimental units, that a lab SGO
 --does not run would make
+local LEVEL_RANK = StrategyReactions.LEVEL_RANK
+
 --TEMPORARY, all the numbers
 ---@type table<string, number> lab:t2, the highest else, 2.5
 local ORDER_WEIGHTS = { urgent = 6, high = 3, normal = 1.5 }
----@type table<string, integer>
-local LEVEL_RANK = { urgent = 1, high = 2, normal = 3 }
 local ROLE_TOWER_FLAG = 10 --@tune 5 20 a tower of a role under its LAB_MIN for every so many points of its flag
 local FAIL_FRAMES = 900 --@tune 450 1800 frames an order that found no place is not tried again
 --the kinds of the orders that a building does: antiair (light or heavy), defence (by type), intrusion, the big projects

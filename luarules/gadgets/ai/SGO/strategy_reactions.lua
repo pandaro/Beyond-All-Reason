@@ -17,6 +17,7 @@ local NO_AIR_MINUTES = 10 --@tune 5 20 without enemies in the air seen for so lo
 local RAID_DISTANCE = 3000 --@tune 1500 6000 elmos from our closest start: an enemy economy closer is raided by land
 local LONG_RANGE = 1100 --@tune 550 2200 elmos: an attacker that shoots this far is artillery, a plasma shield stops it
 
+StrategyReactions.LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first
 StrategyReactions.NO_AIR_MINUTES = NO_AIR_MINUTES
 StrategyReactions.RAID_DISTANCE = RAID_DISTANCE
 StrategyReactions.LONG_RANGE = LONG_RANGE

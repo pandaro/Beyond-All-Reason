@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("strategy_reactions")
 shard_include("schedule")
 shard_include("squads_tm")
 
