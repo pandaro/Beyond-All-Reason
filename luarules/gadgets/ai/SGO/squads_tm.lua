@@ -84,6 +84,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		gone = false, --empty, or joined to another squad
 		airHit = false, --planes hit it, or its anchor if a garrison, at airHitFrame (squads_supports.lua)
 		airHitFrame = -1,
+		airHitRange = 0, --the range on the air of the antiair that asked it
 		rallyX = RALLY and RALLY.x or 0,
 		rallyZ = RALLY and RALLY.z or 0,
 		formAnchor = false, --it forms at an anchor, not at the rally point of the lab (military_anchors.lua)

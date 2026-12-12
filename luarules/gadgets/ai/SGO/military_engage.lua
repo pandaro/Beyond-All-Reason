@@ -1,5 +1,6 @@
 --the contact of the squads of MilitaryTM, and the estimate of a fight. An active squad is engaged on an event (a unit of
---it hit, an enemy that comes into sight within its longest range and ENGAGE_MARGIN), at its turn (an enemy blob there)
+--it hit, an enemy that comes into sight within its reach: its sight, or its range if longer), at its turn (an enemy
+--blob there)
 --and at the goal of an attack while the target is there; it is no longer engaged after QUIET_FRAMES without contact,
 --or when it retreats. Engaged, it gets no new order while its target stays within REACHED of the goal, and follows it
 --with one FIGHT once it goes farther. At every turn of an engaged squad the fight is estimated (Estimate): the squad
@@ -29,7 +30,6 @@
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a squad is no longer engaged
-local ENGAGE_MARGIN = 200 --@tune 100 400 elmos beyond the longest range of the squad where an enemy is a contact
 local ENTER = 1.2 --@tune 1 2 estimate over which an attack starts, and a place is safe
 local EXIT = 0.8 --@tune 0.5 1 estimate under which a squad engaged for MIN_ENGAGE retreats
 local MIN_ENGAGE = 150 --@tune 60 300 frames an engaged squad stays, whatever the estimate
@@ -415,10 +415,20 @@ function MilitaryTM:squadRange(SQUAD) --the longest range of its units
 	return range
 end
 
---an enemy blob that we know of (seen) within the longest range of the squad and ENGAGE_MARGIN of its middle, its
+--the reach of a contact of the squad: where it sees, the longest sight of its units, or range if longer (range: the
+--longest of its units if nil)
+function MilitaryTM:contactReach(SQUAD, range)
+	local MEMBERS, reach = SQUAD.MEMBERS, range or self:squadRange(SQUAD)
+	for n = 1, #MEMBERS do
+		reach = mathMax(reach, MEMBERS[n].UNIT.sightDistance or 0)
+	end
+	return reach
+end
+
+--an enemy blob that we know of (seen) within the reach of a contact of the squad (contactReach) from its middle, its
 --radius too: a contact
 function MilitaryTM:enemyNear(SQUAD)
-	local reach, blobsam = self:squadRange(SQUAD) + ENGAGE_MARGIN, self.ai.blobsam
+	local reach, blobsam = self:contactReach(SQUAD), self.ai.blobsam
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local far = reach + BLOB.radius
@@ -432,12 +442,11 @@ function MilitaryTM:enemyNear(SQUAD)
 	return false
 end
 
---an enemy that comes into sight at x, z: a contact of the active squads that have it within their range and
---ENGAGE_MARGIN
+--an enemy that comes into sight at x, z: a contact of the active squads that have it within their reach (contactReach)
 function MilitaryTM:seenNear(x, z, frame)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if self:engages(SQUAD) then
-			local reach = self:squadRange(SQUAD) + ENGAGE_MARGIN
+			local reach = self:contactReach(SQUAD)
 			if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= reach * reach then
 				self:engage(SQUAD, frame, "seen")
 			end
@@ -550,7 +559,7 @@ function MilitaryTM:kitingRange(SQUAD, layer)
 end
 
 --an engaged squad fights at a distance (the user, SGO 3 task 8) when its range (kitingRange) is over the one of the
---enemies in contact (seen, armed, mobile, not planes, within its range and ENGAGE_MARGIN; their longest range on the
+--enemies in contact (seen, armed, mobile, not planes, within its range or its sight if longer; their longest range on the
 --layer of the squad) and none of them is faster than its slowest unit; not with its back to the wall (task 1). It keeps
 --the closest of them at KITE between their range and its own: closer, SquadsTM takes it back that far (KeepAway);
 --farther, no order, so it does not chase beyond its range. True if it kites: no other order in this turn; false
@@ -562,7 +571,7 @@ function MilitaryTM:kite(SQUAD)
 	if range <= 0 or self:atWall(SQUAD, x, z) then
 		return false
 	end
-	local enemyam, speed, reach = self.ai.enemyam, self.squadstm:slowestSpeed(SQUAD), range + ENGAGE_MARGIN
+	local enemyam, speed, reach = self.ai.enemyam, self.squadstm:slowestSpeed(SQUAD), self:contactReach(SQUAD, range)
 	local SIGHT, closest, enemyRange = enemyam.SIGHT, reach * reach, 0 ---@type table, number, number
 	local ex, ez = nil, nil ---@type number?, number?
 	for n = 1, enemyam:InSight() do
@@ -778,8 +787,8 @@ function MilitaryTM:turnForming(SQUAD, frame)
 	return self:EstimateEngaged(SQUAD, frame) < EXIT and not self:banzai() and self:gather(SQUAD, frame)
 end
 
---a squad that forms with no mission, not gathered: the closest enemy of its fight within its reach (its longest range
---and ENGAGE_MARGIN) makes it FIGHT to it, once (formFight, until the contact is over: turnForming). True while it fights
+--a squad that forms with no mission, not gathered: the closest enemy of its fight within the reach of a contact
+--(contactReach) makes it FIGHT to it, once (formFight, until the contact is over: turnForming). True while it fights
 function MilitaryTM:fightForming(SQUAD)
 	if SQUAD.formFight then
 		return true
@@ -788,7 +797,7 @@ function MilitaryTM:fightForming(SQUAD)
 	if not BLOB then
 		return false
 	end
-	local reach = self:squadRange(SQUAD) + ENGAGE_MARGIN + BLOB.radius
+	local reach = self:contactReach(SQUAD) + BLOB.radius
 	if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) > reach * reach then
 		return false
 	end

@@ -458,8 +458,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	describe("the bad contacts on the way", function()
 		local SQUAD, list ---@type table, table
 
-		-- 12 armpw (648) attack a weak blob at 900, 100 from 100, 100; then a blob of 800 comes on the road at 500, 100:
-		-- the estimate there is (648 / 800) squared, 0.66
+		-- 12 armpw (648) attack a weak blob at 900, 100 from 100, 100; then a blob of 800 comes on the road at 600, 100,
+		-- out of their sight (429): the estimate there is (648 / 800) squared, 0.66
 		before_each(function()
 			noAnchors()
 			noSplit()
@@ -470,7 +470,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			SQUAD = squadOf(list[1])
 			world.blobs.G[1] = newBlob(1, 900, 100, 10)
 			turn()
-			world.blobs.G[2] = newBlob(2, 500, 100, 800)
+			world.blobs.G[2] = newBlob(2, 600, 100, 800)
 		end)
 
 		it("make the squad take a road that avoids them, as steps", function()
@@ -493,7 +493,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_false(SQUAD.arrived)
 			turn(91)
 			assert.equal(order, world.orders[#world.orders])
-			world.blobs.G[2] = newBlob(2, 500, 100, 400) -- 2.6
+			world.blobs.G[2] = newBlob(2, 600, 100, 400) -- 2.6
 			turn(91)
 			assert.same({ false, "" }, { SQUAD.waiting, SQUAD.phase })
 			assert.equal(24, fightsTo(900, 100))
@@ -675,10 +675,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(12, SQUAD.LOG.ENGAGEMENT.units)
 		end)
 
-		it("opens when an enemy comes into sight within the range of the squad and ENGAGE_MARGIN", function()
-			seen(900, "armpw", 200 + 180 + 250, 100) -- 180 + 200 at most
+		it("opens when an enemy comes into sight within the sight of the squad, longer than its range", function()
+			seen(900, "armpw", 200 + 450, 100) -- the sight of armpw, 429, at most (its range is 180)
 			assert.is_false(SQUAD.engaged)
-			seen(901, "armpw", 200 + 180 + 150, 100)
+			seen(901, "armpw", 200 + 400, 100)
 			assert.equal(world.frame, SQUAD.engaged)
 		end)
 
@@ -1786,7 +1786,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.units[700].building = nil -- between two buildings: the escort goes on
 			turn()
 			assert.equal("raid", SQUAD.MISSION and SQUAD.MISSION.name)
-			world.units[700].z = 384 + 900 -- back within half ESCORT_DISTANCE of the base
+			world.units[700].z = 384 + 100 -- back within half ESCORT_DISTANCE of the base (0.17 of the diagonal, 1280)
 			turn()
 			assert.is_false(SQUAD.MISSION and SQUAD.MISSION.name == "raid")
 		end)
@@ -2353,14 +2353,14 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(list[1], aa.guarded)
 		end)
 
-		it("as antiair goes to a garrison that planes hit near its anchor, two at most", function()
+		it("as antiair goes to a garrison that planes hit within its range on the air, two at most", function()
 			local list = army(1) -- the base
 			local air = 0
 			world.ai.damageam = {
 				AirDamage = function(_, x, z, radius)
 					assert.is_number(x)
 					assert.is_number(z)
-					assert.is_number(radius)
+					assert.equal(800, radius) -- the range on the air of armjeth
 					return air
 				end,
 			}
@@ -2716,8 +2716,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 
 		it("keeps an enemy of shorter range that comes between the two ranges, and does not chase it", function()
 			-- armwar: range 325, speed 45. It keeps it at 325 + 0.5 (475 - 325) = 400
-			sighted(901, "armwar", 100 + 600, 100) -- beyond its range: it does not go after it
-			assert.is_true(militarytm:kite(SQUAD))
+			sighted(901, "armwar", 100 + 600, 100) -- beyond its range, its contact (its sight, 380, is shorter): no kite
+			assert.is_false(militarytm:kite(SQUAD))
 			assert.is_nil(lastMove())
 			world.units[901].x = 100 + 450 -- between 400 and its range: it stays and shoots
 			assert.is_true(militarytm:kite(SQUAD))
@@ -2726,7 +2726,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_true(militarytm:kite(SQUAD))
 			local x, z = lastMove()
 			assert.same({ 0, 100 }, { x, z })
-			assert.same({ 3, 1 }, { militarytm.counts.kites, militarytm.counts.kiteBacks })
+			assert.same({ 2, 1 }, { militarytm.counts.kites, militarytm.counts.kiteBacks })
 		end)
 
 		it("goes back along its road home to the distance it keeps, not toward the enemy", function()

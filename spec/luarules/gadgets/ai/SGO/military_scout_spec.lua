@@ -17,7 +17,7 @@ local DANGER_HIT = 600
 local DANGER_FRAMES = 450
 local DANGER_GAP = 90
 local DANGER_AHEAD = 1500
-local AGGRESS_RADIUS = 600
+local SIGHT = 600 -- of armflea, the scout here: the reach of its aggression
 local AGGRESS_FRAMES = 450
 local AGGRESS_LEFT = 1800
 local ROUTE_COST = 60
@@ -339,7 +339,7 @@ describe("SGO military_scout", function()
 	end)
 
 	describe("the aggression", function()
-		it("preyFor: a prey within AGGRESS_RADIUS times 1 + push, the prey before the closest", function()
+		it("preyFor: a prey within the sight of the scout times 1 + push, the prey before the closest", function()
 			enemy(900, "armpw", 300, 100, "raider")
 			enemy(901, "armck", 600, 100, "con")
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
@@ -349,9 +349,12 @@ describe("SGO military_scout", function()
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 			assert.equal(900, scout.aggress)
 			militarytm:endAggress(scout, "killed", world.frame)
-			world.units[900].x = 100 + AGGRESS_RADIUS + 1
+			world.units[900].x = 100 + SIGHT + 1
 			assert.is_false(militarytm:preyFor(scout, 100, 100, world.frame))
 			militarytm.scoutPush = 1
+			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
+			militarytm.scoutPush = 0
+			scout.UNIT = setmetatable({ sightDistance = SIGHT + 10 }, { __index = scout.UNIT }) -- a scout that sees farther
 			assert.is_true(militarytm:preyFor(scout, 100, 100, world.frame))
 		end)
 

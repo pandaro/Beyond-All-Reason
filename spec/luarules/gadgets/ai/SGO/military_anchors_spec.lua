@@ -5,7 +5,8 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local EXIT = 0.8
 local EXTRA_FRAMES = 150
-local RADIAL_DISTANCE = 1200
+local RADIAL_DISTANCE = 4.5 * 256 -- 4.5 cells of 256 elmos
+local ANCHOR_SPACING = 3 * 256 -- 3 cells
 local RADIAL_SPREAD = 0.6
 local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
 
@@ -98,8 +99,8 @@ describe("SGO military_anchors", function()
 		it("addExtra reuses its tables; apartFromExtra: farther than ANCHOR_SPACING from all", function()
 			militarytm:addExtra(100, 100, 5, "zone")
 			local FIRST = militarytm.EXTRA[1]
-			assert.is_true(militarytm:apartFromExtra(900, 100))
-			assert.is_false(militarytm:apartFromExtra(899, 100))
+			assert.is_true(militarytm:apartFromExtra(100 + ANCHOR_SPACING, 100))
+			assert.is_false(militarytm:apartFromExtra(100 + ANCHOR_SPACING - 1, 100))
 			militarytm.extraCount = 0
 			militarytm:addExtra(300, 100, 0, "radial")
 			assert.equal(FIRST, militarytm.EXTRA[1])
@@ -207,7 +208,7 @@ describe("SGO military_anchors", function()
 			local x0 = 5000 - RADIAL_DISTANCE * 2
 			militarytm:radialAnchors(x0, 5000)
 			local LIST = extras()
-			assert.equal(1, #LIST) -- 2 x 1200 x sin(0.3) = 709 from the sides: they are not apart
+			assert.equal(1, #LIST) -- 2 x 1152 x sin(0.3) = 681 from the sides, under 768: they are not apart
 			assert.same({ x0 + RADIAL_DISTANCE, 5000 }, { LIST[1][1], LIST[1][2] })
 			-- the middle one where the ground does not reach, nor half as far: the sides enter
 			world.unreachable[(x0 + RADIAL_DISTANCE) .. " 5000"] = true

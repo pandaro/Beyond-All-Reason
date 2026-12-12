@@ -5,7 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local QUIET_FRAMES = 300
 local MIN_ENGAGE = 150
-local ENGAGE_MARGIN = 200
+local SIGHT = 429 -- of armpw: longer than its range (180), the reach of a contact of a squad of armpw
 local HURT_FRAMES = 150
 
 describe("SGO military_engage", function()
@@ -178,20 +178,26 @@ describe("SGO military_engage", function()
 			militarytm:Contact(SQUAD, 0)
 			assert.is_false(militarytm:quiet(SQUAD, QUIET_FRAMES - 1))
 			assert.is_true(militarytm:quiet(SQUAD, QUIET_FRAMES))
-			enemy(200 + 180 + ENGAGE_MARGIN - 10, 100, 10)
+			enemy(200 + SIGHT - 10, 100, 10)
 			assert.is_true(militarytm:enemyNear(SQUAD))
 			assert.is_false(militarytm:quiet(SQUAD, QUIET_FRAMES))
 			assert.equal(QUIET_FRAMES, SQUAD.contactFrame)
 		end)
 
 		it("enemyNear: only a blob with units known; seenNear: the squads with the place in reach", function()
-			local BLOB = enemy(200 + 180 + ENGAGE_MARGIN - 10, 100, 10)
+			local BLOB = enemy(200 + SIGHT - 10, 100, 10)
 			BLOB.KNOWN.count = 0
 			assert.is_false(militarytm:enemyNear(SQUAD))
-			militarytm:seenNear(200 + 180 + ENGAGE_MARGIN + 10, 100, 70)
+			militarytm:seenNear(200 + SIGHT + 10, 100, 70)
 			assert.is_false(SQUAD.engaged)
-			militarytm:seenNear(200 + 180 + ENGAGE_MARGIN - 10, 100, 70)
+			militarytm:seenNear(200 + SIGHT - 10, 100, 70)
 			assert.equal(70, SQUAD.engaged)
+		end)
+
+		it("contactReach: the longest sight of the squad, or its range if longer", function()
+			assert.equal(SIGHT, militarytm:contactReach(SQUAD))
+			assert.equal(SIGHT, militarytm:contactReach(SQUAD, 300))
+			assert.equal(600, militarytm:contactReach(SQUAD, 600))
 		end)
 
 		it(

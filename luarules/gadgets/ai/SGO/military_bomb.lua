@@ -21,7 +21,7 @@ local LEVEL_RANK = StrategyReactions.LEVEL_RANK
 --TEMPORARY: the numbers of the bombs. Metal as ThreatAM counts
 local BOMB_UNITS = 3 --@tune 2 6 bombers at least of a squad that bombs (its kind, the cheapest)
 local BOMB_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks at the targets and their chains
-local BOMB_ORDER_RADIUS = 1500 --@tune 750 3000 elmos from the point of an order bomb where its targets are
+local BOMB_ORDER_RADIUS = 6 --@tune 3 12 cells from the point of an order bomb where its targets are
 local BOMB_ORDER_BOOST = 2 --@tune 1 4 the score of a target of an order bomb over the others
 local BOMB_RISK_HALF = 300 --@tune 100 1000 the antiair on the road (metal summed on its cells) at which a target is worth half
 local BOMB_TIME = 30 --@tune 15 60 seconds added to the road
@@ -315,7 +315,7 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	end
 	local ORDER, BOOM, frame = self:bombOrder(), self.BOOM, spGetGameFrame()
 	local CANDIDATES, SCORES, n = self.BOMB_CANDIDATES, self.BOMB_SCORES, 0
-	local orderReach = BOMB_ORDER_RADIUS * BOMB_ORDER_RADIUS
+	local orderReach = (BOMB_ORDER_RADIUS * self.ai.gridgm.gridSize) ^ 2
 	for k = 1, self:Booms() do
 		local value = 0 ---@type number
 		if TARGETS[BOOM.CATEGORY[k]] and self:bombAlive(BOOM.ID[k]) then --the look is BOMB_LOOK_FRAMES old

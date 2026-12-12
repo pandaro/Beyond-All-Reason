@@ -13,7 +13,8 @@ local RAID_TIME = 30
 local RAID_SHARE = 0.3
 local RAID_WANT_HALF = 4
 local RAID_LOOK_FRAMES = 60
-local ESCORT_DISTANCE = 2000
+local ESCORT_DISTANCE = 0.17 * 1280 -- of the diagonal of the map of SgoTeam, 1024 x 768
+local RAID_ORDER_RADIUS = 6 * 256 -- 6 cells
 
 describe("SGO military_raid", function()
 	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
@@ -182,7 +183,10 @@ describe("SGO military_raid", function()
 			TARGET.army = RAID_ARMY_HALF -- away 0.5
 			assert.near(12.5 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87), 1e-9)
 			assert.equal(12.5, TARGET.worth)
-			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, { x = 900, z = 100 + 1501 }, 87))
+			assert.equal(
+				0,
+				militarytm:raidScore(SQUAD, TARGET, 100, 100, { x = 900, z = 100 + RAID_ORDER_RADIUS + 1 }, 87)
+			)
 			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 0))
 			militarytm:Fail("raid", 800, world.frame, 900)
 			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87))

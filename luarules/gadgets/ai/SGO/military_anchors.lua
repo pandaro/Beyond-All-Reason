@@ -16,10 +16,10 @@
 --TEMPORARY: the numbers of the anchors
 local ANCHOR_TRAFFIC = 0.3 --@tune 0.1 0.6 share of the traffic (StaticAM) from which a cell of a path is a hole
 local BREACH_ANCHORS = 3 --@tune 1 6 the most anchors of the holes, for a team
-local BREACH_REACH = 2000 --@tune 1000 4000 elmos from the thing of ours within which the hole of its path is looked for
-local ANCHOR_SPACING = 800 --@tune 400 1600 elmos between two anchors
+local BREACH_REACH = 8 --@tune 4 16 cells from the thing of ours within which the hole of its path is looked for
+local ANCHOR_SPACING = 3 --@tune 1.5 6 cells between two anchors
 local RADIAL_ANCHORS = 3 --@tune 2 5 anchors around the base while no hole has traffic
-local RADIAL_DISTANCE = 1200 --@tune 600 2400 elmos from the base centre
+local RADIAL_DISTANCE = 4.5 --@tune 2.5 9 cells from the base centre
 local RADIAL_SPREAD = 0.6 --@tune 0.3 1 radians between two radial anchors
 local EXTRA_FRAMES = 150 --@tune 60 300 frames between two looks at the anchors of this file, and at the blobs in our zones
 local MTYPE = "bot" --the ground of the paths of StaticAM
@@ -124,7 +124,7 @@ end
 
 --x, z is farther than ANCHOR_SPACING from the anchors of EXTRA so far
 function MilitaryTM:apartFromExtra(x, z)
-	local spacing = ANCHOR_SPACING * ANCHOR_SPACING
+	local spacing = (ANCHOR_SPACING * self.ai.gridgm.gridSize) ^ 2
 	for n = 1, self.extraCount do
 		local EXTRA = self.EXTRA[n] --[[@as table]]
 		if Toolbox.DistanceSquared(x, z, EXTRA.x, EXTRA.z) < spacing then
@@ -145,7 +145,7 @@ function MilitaryTM:breachAnchors(staticam)
 	local CANDIDATES, grid = self.BREACH_CANDIDATES, self.ai.gridgm
 	local COVER = self.ai.coveram.COVER.G ---@type table
 	Toolbox.ClearTail(CANDIDATES, 0)
-	local reach = BREACH_REACH * BREACH_REACH
+	local reach = (BREACH_REACH * grid.gridSize) ^ 2
 	for _, TARGET in ipairs(staticam:Targets()) do
 		local TARGET_POS = grid.CELLS[TARGET.INDEX].POS
 		local _, CELLS = staticam:Breach(TARGET.INDEX)
@@ -246,13 +246,13 @@ function MilitaryTM:radialAnchors(baseX, baseZ)
 		return
 	end
 	local grid, mapgm = self.ai.gridgm, self.ai.mapgm ---@type table, table
-	local angle = math.atan2(dirZ, dirX)
+	local angle, distance = math.atan2(dirZ, dirX), RADIAL_DISTANCE * grid.gridSize
 	for _, k in ipairs(RADIAL_ORDER) do
 		local offset = (k - (RADIAL_ANCHORS + 1) / 2) * RADIAL_SPREAD
 		local cos, sin = math.cos(angle + offset), math.sin(angle + offset)
 		for _, share in ipairs(self.RADIAL_SHARES) do
-			local x = math.max(0, math.min(grid.elmoMapSizeX - 1, baseX + cos * RADIAL_DISTANCE * share))
-			local z = math.max(0, math.min(grid.elmoMapSizeZ - 1, baseZ + sin * RADIAL_DISTANCE * share))
+			local x = math.max(0, math.min(grid.elmoMapSizeX - 1, baseX + cos * distance * share))
+			local z = math.max(0, math.min(grid.elmoMapSizeZ - 1, baseZ + sin * distance * share))
 			if mapgm:Reachable(MTYPE, baseX, baseZ, x, z) then
 				if self:apartFromExtra(x, z) then
 					local i = grid:RawPosToIndex(x, z)

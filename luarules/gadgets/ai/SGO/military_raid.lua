@@ -37,7 +37,7 @@ local LEVEL_RANK = StrategyReactions.LEVEL_RANK
 --TEMPORARY: the numbers of the raid. Force and value are in metal
 local RAID_ENTER = 1.6 --@tune 1.2 2.5 estimate at the target over which a raid goes, and under which it must be in time
 local RAID_UNITS = 3 --@tune 2 6 raiders at least in a raid (their metal, of the cheapest)
-local RAID_ORDER_RADIUS = 1500 --@tune 750 3000 elmos from the point of an order of StrategyAM where its targets are
+local RAID_ORDER_RADIUS = 6 --@tune 3 12 cells from the point of an order of StrategyAM where its targets are
 local RAID_GROUP = 600 --@tune 300 1200 elmos from a target within which the other targets add their metal to its value
 local RAID_RISK_HALF = 100 --@tune 50 300 the threat (metal) where a target is at which it is worth half
 local RAID_ARMY_HALF = 20 --@tune 10 40 seconds for an army of the enemy to come to a target at which it is worth half
@@ -54,7 +54,7 @@ local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where 
 local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (BlobsAM knows the range of buildings)
 local ROUTE_STEP = 400 --elmos between two points of a road whose danger is measured
 local ESCORT_UNITS = 2 --@tune 1 2 raiders that guard a builder
-local ESCORT_DISTANCE = 2000 --@tune 1000 4000 elmos from the base centre beyond which a builder is escorted
+local ESCORT_DISTANCE = 0.17 --@tune 0.08 0.34 of the diagonal of the map: from the base centre beyond which a builder is escorted
 local RAID_SHARE = 0.3 --@tune 0.15 0.5 share of the metal of our squads at most in raids and escorts (the raiders are most of the army of level 1)
 local RAID_WANT_HALF = 4 --@tune 2 8 the demand of raids at which the raiders wanted are half of RAID_SHARE (RaidWant)
 local RAID_ORDER_DEMAND = 3 --@tune 1 6 the demand of an open order raid of StrategyAM, as undefended targets
@@ -464,7 +464,8 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 		return 0
 	elseif
 		ORDER
-		and Toolbox.DistanceSquared(TARGET.x, TARGET.z, ORDER.x, ORDER.z) > RAID_ORDER_RADIUS * RAID_ORDER_RADIUS
+		and Toolbox.DistanceSquared(TARGET.x, TARGET.z, ORDER.x, ORDER.z)
+			> (RAID_ORDER_RADIUS * self.ai.gridgm.gridSize) ^ 2
 	then
 		return 0
 	end
@@ -791,12 +792,17 @@ function MilitaryTM:escorted(builderId)
 	if not x or not squadstm:Alive(builderId) then
 		return false
 	end
-	return self:BaseDistance(x, z) > ESCORT_DISTANCE and squadstm:Building(builderId)
+	return self:BaseDistance(x, z) > self:escortDistance() and squadstm:Building(builderId)
+end
+
+function MilitaryTM:escortDistance() --ESCORT_DISTANCE of the diagonal of the map, in elmos
+	local grid = self.ai.gridgm
+	return ESCORT_DISTANCE * Toolbox.Distance(0, 0, grid.elmoMapSizeX, grid.elmoMapSizeZ)
 end
 
 function MilitaryTM:escortGoesOn(builderId) --the builder escorted is alive and farther than half ESCORT_DISTANCE
 	local x, z = self.squadstm:Where(builderId)
-	return x ~= nil and self.squadstm:Alive(builderId) and self:BaseDistance(x, z) > ESCORT_DISTANCE / 2
+	return x ~= nil and self.squadstm:Alive(builderId) and self:BaseDistance(x, z) > self:escortDistance() / 2
 end
 
 function MilitaryTM:escortsOf(builderId) --the raiders that guard the builder

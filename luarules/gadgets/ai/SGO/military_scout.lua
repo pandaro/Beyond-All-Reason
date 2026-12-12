@@ -12,7 +12,7 @@
 --Danger: an enemy that can hit the scout comes into sight within its range and DANGER_MARGIN of the scout or of the
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
 --again at once, at most once every DANGER_GAP frames; an enemy within a danger known when the scout picked its cell
---changes nothing. Aggression: an armed scout attacks an enemy in sight within AGGRESS_RADIUS (more at
+--changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
 --the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is ENTER or more (huge: nothing
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of TacticTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
@@ -38,7 +38,7 @@ local IMP_ENEMY = 3 --@tune 1.5 6 a zone with a building of the enemy seen
 local IMP_ENTRY = 2 --@tune 1 4 a cell where the enemy comes from
 local IMP_START = 1.5 --@tune 0.5 3 for each of the commander and a lab of an enemy team not seen yet, at its start
 local IMP_NEVER = 2 --@tune 1 4 a cell never seen
-local START_RADIUS = 1200 --@tune 600 2400 elmos from an enemy start where its cells are worth more
+local START_RADIUS = 5 --@tune 2 10 cells from an enemy start where its cells are worth more
 local SCOUT_CHOICES = 6 --@tune 3 12 the best cells by score whose road is looked at
 local SCOUT_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the importance and at the prey
 local DANGER_MARGIN = 200 --@tune 100 400 elmos beyond the range of an enemy where the scout is in danger
@@ -46,14 +46,13 @@ local DANGER_HIT = 600 --@tune 300 1200 elmos around a scout hit by an attacker 
 local DANGER_FRAMES = 450 --@tune 225 900 frames a danger is avoided
 local DANGER_GAP = 90 --@tune 30 300 frames between two picks of a scout for a danger
 local DANGER_AHEAD = 1500 --@tune 750 3000 elmos of its road ahead of a scout where an enemy is a danger
-local AGGRESS_RADIUS = 600 --@tune 300 1200 elmos from an armed scout where it attacks what it can beat
 local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
 local AGGRESS_LEFT = 1800 --@tune 900 3600 frames a prey given up is not attacked again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local LINE_STEP = 256 --elmos between two points of the straight line of a plane looked at for threat
 --the radar planes (T81, LabsTM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
 local RADAR_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks of a radar plane at its point
-local RADAR_BACK = 400 --@tune 200 800 elmos of a step back from the front toward the base, out of the antiair
+local RADAR_BACK = 1.5 --@tune 1 3 cells of a step back from the front toward the base, out of the antiair
 --the sweep (T81): an order sweep of StrategyAM (mines seen) is done by the cheapest scout of the ground, a few MOVE across
 --the zone; it is not swept again for SWEEP_AGAIN frames
 local SWEEP_RADIUS = 300 --@tune 150 600 elmos from the point of the order that the sweep crosses
@@ -280,7 +279,10 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 	local frontX, frontZ = self.ai.tactictm:FrontPoint()
 	frontX, frontZ = frontX or baseX, frontZ or baseZ
 	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
-	local steps = mathMax(1, math.ceil(mathSqrt(Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)) / RADAR_BACK))
+	local steps = mathMax(
+		1,
+		math.ceil(mathSqrt(Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)) / (RADAR_BACK * gridgm.gridSize))
+	)
 	local toX, toZ, back = baseX, baseZ, steps ---@type number, number, integer
 	for s = 0, steps do
 		local px, pz = frontX + (baseX - frontX) * s / steps, frontZ + (baseZ - frontZ) * s / steps
@@ -445,7 +447,7 @@ function MilitaryTM:startValues(gridgm, IMP)
 			end
 			if missing > 0 then
 				local X, Z = gridgm:RawPosToGrid(START.x, 0, START.z)
-				for k = 1, gridgm:AreaCells(X, Z, gridgm:RangeInCells(START_RADIUS), CELLS) do
+				for k = 1, gridgm:AreaCells(X, Z, START_RADIUS, CELLS) do
 					local i = CELLS[k]
 					FACTOR[i] = mathMax(FACTOR[i] or 1, 1 + IMP_START * missing)
 				end
@@ -742,7 +744,7 @@ end
 --an enemy in sight (EnemyAM:InSight) within the reach of the armed scout that it beats alone (the prey first, then the
 --closest): it attacks it; true if so
 function MilitaryTM:preyFor(scout, x, z, frame)
-	local reach = AGGRESS_RADIUS * (1 + self.scoutPush)
+	local reach = (scout.UNIT.sightDistance or 0) * (1 + self.scoutPush)
 	local best, bestPrey, closest = nil, false, math.huge ---@type integer?, boolean, number
 	local enemyam = self.ai.enemyam ---@type table
 	local SIGHT = enemyam.SIGHT ---@type table[]

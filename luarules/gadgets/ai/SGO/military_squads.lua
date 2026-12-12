@@ -7,7 +7,7 @@
 
 --TEMPORARY: the numbers of the squads
 local SPLIT = 1.5 --@tune 1 3 force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
-local GARRISON_ROAD = 1500 --@tune 750 3000 elmos from the road of an attack within which a garrison goes with it
+local GARRISON_ROAD = 6 --@tune 3 12 cells from the road of an attack within which a garrison goes with it
 local THREAT_KINDS = { "STATIC", "G", "S" } --the blobs of BlobsAM near an anchor that keep its garrison there
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
 ---@type table<string, boolean>
@@ -126,7 +126,7 @@ function MilitaryTM:pullGarrisons(SQUAD)
 	local count = self:RoutePoints(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z)
 	local turn, frame = self.squadstm.turn, spGetGameFrame()
 	while room > 0 do
-		local best, closest = nil, GARRISON_ROAD * GARRISON_ROAD ---@type table?, number
+		local best, closest = nil, (GARRISON_ROAD * self.ai.gridgm.gridSize) ^ 2 ---@type table?, number
 		for _, OTHER in ipairs(self.SQUADS) do
 			if OTHER.pulledTurn ~= turn and self:isGarrison(OTHER, SQUAD.mtype) then
 				local distance = self:routeDistance(OTHER.centreX, OTHER.centreZ, count)

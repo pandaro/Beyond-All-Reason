@@ -8,7 +8,7 @@
 --  patrol: PATROL over what we protect (the base and the anchors of the defense, the squads of ours on the ground),
 --          where the pressure of the air of the enemy is highest: the metal of its bombers and gunships seen within
 --          PATROL_RADIUS and the damage that planes did to us there (DamageAM, fading); the base if none. Not where
---          the antiair of the enemy (ThreatAM, layer A) is over AIR_RISK. From the point to PATROL_SPAN toward the
+--          the antiair of the enemy (ThreatAM, layer A) is over AIR_RISK. From the point PATROL_SPAN cells toward the
 --          middle of the map, and back
 --Intercept (an event, UnitEnteredLos, and at every AIR_LOOK_FRAMES): a bomber or a gunship of the enemy in sight
 --within INTERCEPT_RADIUS of the patrol point, out of its antiair, ATTACK on it; the fighters of the enemy are left
@@ -29,7 +29,7 @@ local AIR_STOP_FRAMES = 300 --@tune 150 600 frames between two looks
 local AIR_STOP_STEP = 0.25 --@tune 0.1 0.5 a change of AirGo this big has its line airstop
 local AIR_RISK = 0 --@tune 0 300 the threat of the antiair of the enemy (ThreatAM, A) over which a plane does not go
 local PATROL_RADIUS = 1500 --@tune 750 3000 elmos from a point of ours within which the air of the enemy presses on it
-local PATROL_SPAN = 600 --@tune 300 1200 elmos of the patrol, from its point toward the middle of the map
+local PATROL_SPAN = 2.5 --@tune 1 5 cells of the patrol, from its point toward the middle of the map
 local INTERCEPT_RADIUS = 2500 --@tune 1200 4000 elmos from the patrol point within which a plane of the enemy is intercepted
 local INTERCEPT_FRAMES = 900 --@tune 450 1800 frames an intercept lasts at most
 local AIR_LOOK_FRAMES = 90 --@tune 45 180 frames between two looks of a patrol at the air of the enemy
@@ -490,7 +490,7 @@ function MilitaryTM:airGo(SQUAD)
 	local length = mathSqrt(dx * dx + dz * dz)
 	local toX, toZ = GOAL.x, GOAL.z
 	if length > 1 then
-		local span = math.min(PATROL_SPAN, length)
+		local span = math.min(PATROL_SPAN * grid.gridSize, length)
 		toX, toZ = GOAL.x + dx / length * span, GOAL.z + dz / length * span
 	end
 	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
