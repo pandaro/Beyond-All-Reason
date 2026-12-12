@@ -516,7 +516,7 @@ def load_card(path, pool):
             base = {"tipo": "scheda", "scheda": name, "serie": serie_name, "ripetizione": n + 1,
                     "etichetta_commit": label, "ref": str(labels[label]), "limite_min": minutes,
                     "scatola_nera": bool(card.get("scatola_nera", True)), "modo": "normale",
-                    "comandi": bool(serie.get("comandi", card.get("comandi", False)))}
+                    "comandi": bool(serie.get("comandi", card.get("comandi", True)))}
             if scripts:
                 script = scripts[n % len(scripts)] if alternate_sides else scripts[0]
                 map_name, teams = parsed[script]
@@ -972,7 +972,7 @@ def run_suite(args):
         signal.signal(number, lambda number, _: control.update(stop_now=signal.Signals(number).name))
     options = {"profilo": args.profilo, "gruppi": args.gruppi.split(",") if args.gruppi else list(GROUPS),
                "giri": args.giri, "specchio": args.specchio, "riferimento": args.riferimento,
-               "solo_coda": args.solo_coda, "comandi": args.comandi}
+               "solo_coda": args.solo_coda, "comandi": not args.senza_comandi}
     pool = json.load(open(os.path.join(SUITE_TOOLS, "pool.json")))
     state = load_json(STATE_FILE, {})
     state["giri_fatti"] = 0
@@ -1113,7 +1113,7 @@ def loop_args(args):
     if args.giri:
         out += ["--giri", str(args.giri)]
     out += [flag for flag, on in (("--specchio", args.specchio), ("--riferimento", args.riferimento),
-                                  ("--solo-coda", args.solo_coda), ("--comandi", args.comandi)) if on]
+                                  ("--solo-coda", args.solo_coda), ("--senza-comandi", args.senza_comandi)) if on]
     return out
 
 
@@ -1246,7 +1246,8 @@ def add_loop_options(parser):
     parser.add_argument("--specchio", action="store_true", help="every free game followed by its mirror")
     parser.add_argument("--riferimento", action="store_true", help="free games of BARb against BARb")
     parser.add_argument("--solo-coda", action="store_true", help="stop when the queue is over, no free rounds")
-    parser.add_argument("--comandi", action="store_true", help="the table of the commands in the free rounds")
+    parser.add_argument("--senza-comandi", action="store_true",
+                        help="no table of the commands in the free rounds (it costs about 5%% of the time of a game)")
 
 
 def status():
