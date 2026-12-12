@@ -193,6 +193,17 @@ describe("SGO BlobsAM", function()
 			assert.same({ 100, 0, 1 }, { BLOB.KNOWN.armed, BLOB.GUESS.count, BLOB.reliability })
 		end)
 
+		it("counts as known an enemy that hit us out of the los and the radar, where it hit from", function()
+			world:place(10, "tank", ENEMY, cell(1))
+			enemyam:UnknownHit(10, ENEMY, world.ids.tank, 1, 0, 0)
+			world:place(10, "tank", ENEMY, cell(3)) -- it went away, not seen
+			round()
+
+			local BLOB = blobsam:Blobs("G")[1]
+			assert.same({ 100, 0, 1 }, { BLOB.KNOWN.armed, BLOB.GUESS.count, BLOB.reliability })
+			assert.same({ { 1, 1 } }, cells("G")[1])
+		end)
+
 		it("is not reliable at all when it has only dots of the radar", function()
 			onRadar(10, "tank", 1)
 			onRadar(11, "tank", 3)

@@ -788,7 +788,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn(150)
 			local pattern = "^%[SGO bb%] %d+ 1 engage squad=1 mtype=bot mission=attack start=%d+ end=%d+ ours=648"
 				.. " enemy=810 estimate=0%.80 least=0%.73 units=12 left=11 lost=54 killed=270 how=retreat"
-				.. " unseen=0 by=hit place=way base=338 known=2 turrets=0 blobs=2 lturrets=0 lblobs=2"
+				.. " by=hit place=way base=338 known=2 turrets=0 blobs=2 lturrets=0 lblobs=2"
 				.. " lknown=2 lunits=11 lours=594 lenemy=810 lframes=150 moved=0 seen=%d+ age=%d+ lseen=%d+ lage=%d+"
 				.. " slost=54 ekill=270 elost=54 bkill=0 blost=0 early=54 searly=54$"
 			assert.equal(1, #lines(pattern))
@@ -834,7 +834,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ 405, 135 }, { SQUAD.LOG.ENGAGEMENT.armedLost, SQUAD.LOG.ENGAGEMENT.earlyLost })
 		end)
 
-		it("counts an attacker not seen at the metal of its type, when nothing of the enemy is in the fight", function()
+		it("is engaged by an attacker not seen, that is worth no metal of its own in the fight", function()
 			local function damageOf(amount) -- as the framework gives it (ShardSpringDamage)
 				return {
 					Damage = function()
@@ -848,16 +848,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			SgoTeam.place(world, 900, "armwar", 1, 3000, 3000, SgoTeam.ENEMY_TEAM) -- 270, far from the squad
 			list[1]:OwnerDamaged(SgoTeam.engineUnit(world, 900), damageOf(100))
 			assert.equal(world.frame, SQUAD.engaged)
-			assert.equal(648 / 270, SQUAD.LOG.ENGAGEMENT.estimate)
-			assert.is_true(SQUAD.LOG.ENGAGEMENT.unseen)
-			world.frame = world.frame + 300 -- QUIET_FRAMES since the hit: as before, huge
-			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, world.frame))
+			assert.equal(math.huge, SQUAD.LOG.ENGAGEMENT.estimate) -- no hitMetal: EnemyAM and the blobs give it
+			assert.equal(world.DEFS[world.ids.armwar].maxRange, SQUAD.hitRange) -- its circle reaches it
 			militarytm:disengage(SQUAD, "quiet", world.frame)
 			assert.equal(
 				1,
-				#lines(
-					" how=quiet unseen=1 by=hit place=way base=%d+ known=1 turrets=0 .* lage=%d+ slost=.* searly=%d+$"
-				)
+				#lines(" how=quiet by=hit place=way base=%d+ known=1 turrets=0 .* lage=%d+ slost=.* searly=%d+$")
 			)
 		end)
 

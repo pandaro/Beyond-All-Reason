@@ -502,6 +502,70 @@ describe("SGO EnemyAM", function()
 		end)
 	end)
 
+	describe("an enemy that hit us out of the los and the radar", function()
+		local function hitBy(unitID, name, i, team) -- it is at i when it hits a unit of our team 1
+			world:place(unitID, name, team or ENEMY, i)
+			enemyam:UnknownHit(unitID, team or ENEMY, world.ids[name], 1, 0, 0)
+		end
+
+		it("is an enemy with its ID, its type and the place it hit from", function()
+			hitBy(40, "tank", LAND)
+			assert.same({ "hit", "tank", 1 }, { setOf(40), enemyam.ENEMIES[40].UNIT.name, #enemyam.LIST })
+			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
+			assert.equal(100, enemyam:ArmyMetal())
+		end)
+
+		it("is one enemy for every hit of the same unit, and moves to the place of the last one", function()
+			hitBy(40, "tank", LAND)
+			hitBy(40, "tank", 2)
+			assert.equal(1, #enemyam.LIST)
+			assert.same({ 0, 0, 0 }, mobile("ARMED", LAND))
+			assert.same({ 100, 0, 0 }, mobile("ARMED", 2))
+		end)
+
+		it("stays where it hit from, and not where it goes", function()
+			hitBy(40, "tank", LAND)
+			world:place(40, "tank", ENEMY, 2)
+			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
+		end)
+
+		it("goes, mobile, HIT_FRAMES after its last hit", function()
+			world.frame = 1000
+			hitBy(40, "tank", LAND)
+			world.frame = 1200
+			hitBy(40, "tank", LAND)
+			world.frame = 1499
+			enemyam:Update()
+			assert.equal("hit", setOf(40))
+			world.frame = 1500
+			enemyam:Update()
+			assert.same({ nil, 0, 0 }, { setOf(40), #enemyam.LIST, enemyam:RememberedMetal() })
+		end)
+
+		it("stays, a building, until it dies", function()
+			hitBy(41, "turret", LAND)
+			assert.same({ nil, "turret" }, { setOf(41), enemyam.STATICS[41].UNIT.name })
+			world.frame = 100000
+			enemyam:Update()
+			assert.is_not_nil(enemyam.STATICS[41])
+			enemyam:UnitDead(world:engineUnit(41))
+			assert.is_nil(enemyam.STATICS[41])
+		end)
+
+		it("is the same enemy in the los and on the radar, and nothing new from a unit seen", function()
+			hitBy(40, "tank", LAND)
+			see("UnitEnteredRadar", 40)
+			assert.same({ "ghost", "tank", 1 }, { setOf(40), enemyam.ENEMIES[40].UNIT.name, #enemyam.LIST })
+			see("UnitEnteredLos", 40)
+			assert.same({ "los", 1 }, { setOf(40), #enemyam.LIST })
+			hitBy(40, "tank", 2)
+			assert.equal("los", setOf(40))
+			seen(42, "tank", LAND)
+			hitBy(42, "tank", 2)
+			assert.equal("los", setOf(42))
+		end)
+	end)
+
 	describe("ENEMY_MOBILE", function()
 		it("counts the units in los by what they are and their layer", function()
 			seen(10, "tank", LAND)

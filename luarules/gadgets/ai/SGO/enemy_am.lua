@@ -31,6 +31,9 @@ local SQUARE = 8 --elmos of a square of the footprint
 --units of level 2 (DotMetal); one that never moved stays at it, a building of any kind
 local DOT_METAL = 120 --@tune 90 140
 local BB_ENEMY_FRAMES = 1800 --a line enemy of the black box for every team of SGO every minute
+--a mobile enemy that hit us out of the los and the radar stays where it hit from, with its type, for so long after its
+--last hit (a building that hit us stays until it dies)
+local HIT_FRAMES = 300 --@tune 150 600
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
@@ -117,8 +120,8 @@ function EnemyAM:sets()
 	self.ONRADAR = {} ---@type table<integer, boolean?> unit ID -> true, in the los too
 end
 
---in los, radar (its type is not known: no UNIT) or ghost (seen in los, and on radar since); team: its team, kept from
---the first put
+--in los, radar (its type is not known: no UNIT), ghost (seen in los, and on radar since) or hit (it hit us out of the los
+--and the radar: where it hit from, HitAt); team: its team, kept from the first put
 function EnemyAM:put(unitID, set, UNIT, team)
 	local ENEMY = self.ENEMIES[unitID]
 	self:forget(unitID)
@@ -445,7 +448,10 @@ function EnemyAM:UnitEnteredRadar(unitID, unitTeam)
 	end
 	self:EchoDebug("enter radar", unitID)
 	self.ONRADAR[unitID] = true
-	if not self.ENEMIES[unitID] and not self.STATICS[unitID] then
+	local ENEMY = self.ENEMIES[unitID]
+	if ENEMY and ENEMY.set == "hit" then
+		self:put(unitID, "ghost", ENEMY.UNIT)
+	elseif not ENEMY and not self.STATICS[unitID] then
 		self:put(unitID, "radar", nil, unitTeam)
 		self:intruder(unitID, nil)
 	end
@@ -847,7 +853,16 @@ function EnemyAM:countMobile(ENEMY) --add an enemy to its cell, in one kind and 
 		ENEMY.INDEX = nil
 		return
 	end
-	local x, y, z = spGetUnitPosition(ENEMY.id)
+	local x, y, z ---@type number?, number?, number?
+	if ENEMY.set == "hit" then
+		if self.game:Frame() - ENEMY.hitFrame >= HIT_FRAMES then
+			self:drop(ENEMY.id)
+			return
+		end
+		x, z = ENEMY.hitX, ENEMY.hitZ
+	else
+		x, y, z = spGetUnitPosition(ENEMY.id)
+	end
 	if not x then
 		self:drop(ENEMY.id)
 		return
@@ -961,9 +976,9 @@ function EnemyAM:seePlayer(unitID, team, defId, UNIT) --in the los
 	end
 end
 
---a unit of ours hit by an enemy (DamageAM): the attacker is counted for T2Share, once. Then, of an enemy neither in the
---los nor on radar, once for every type of unit of a team: its type says its level; hit, x, z: the team of the unit hit
---and where it is
+--a unit of ours hit by an enemy (DamageAM): the attacker is counted for T2Share, once, and one neither in the los nor
+--on the radar is an enemy (HitAt). Of such an enemy, once for every type of unit of a team, the event unknownHit: its
+--type says its level; hit, x, z: the team of the unit hit and where it is
 function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local CARD = self.PLAYERS[team] ---@type PlayerCard?
 	if not CARD or not defId then
@@ -971,7 +986,12 @@ function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
 	self:seeArmed(attackerID, team, UNIT)
-	if CARD.HITS[defId] or self.ENEMIES[attackerID] or self.STATICS[attackerID] then
+	local ENEMY = self.ENEMIES[attackerID]
+	local unseen = not (ENEMY and ENEMY.set ~= "hit" or self.STATICS[attackerID] or self.ONRADAR[attackerID])
+	if unseen and UNIT then
+		self:HitAt(attackerID, team, UNIT, hit)
+	end
+	if CARD.HITS[defId] or not unseen then
 		return
 	end
 	CARD.HITS[defId] = true
@@ -981,6 +1001,33 @@ function EnemyAM:UnknownHit(attackerID, team, defId, hit, x, z)
 	local DEDUCED = self:madeByLab(attackerID) and self.DEDUCED[defId] or nil
 	if FACTS and (not CARD.DEFS[defId] or (DEDUCED and not CARD.LABS[DEDUCED.key])) then
 		self:seeDef(CARD, defId, FACTS, DEDUCED, x, z)
+	end
+end
+
+--an enemy that hit us out of the los and the radar, of team and type UNIT: one with the same ID, where it is now. A
+--building is a building seen (addStatic), until it dies; a mobile unit is in the set hit, in that place, until
+--HIT_FRAMES after its last hit (countMobile), and it moves to the place of a later hit. Once it is in the los or on
+--the radar it is the same enemy. The black box has the line hitenemy of the team hit (hit), once for the enemy
+function EnemyAM:HitAt(attackerID, team, UNIT, hit)
+	local x, _, z = spGetUnitPosition(attackerID)
+	if not x or UNIT.category == "object" then
+		return
+	end
+	local ENEMY, frame = self.ENEMIES[attackerID], self.game:Frame()
+	local new = not ENEMY and not self.STATICS[attackerID]
+	if UNIT.isImmobile then
+		self:addStatic(attackerID, UNIT)
+	else
+		if not ENEMY then
+			self.MOVED[attackerID] = true
+			self:put(attackerID, "hit", UNIT, team)
+			ENEMY = self.ENEMIES[attackerID] --[[@as table]]
+		end
+		ENEMY.hitX, ENEMY.hitZ, ENEMY.hitFrame = x, z, frame
+	end
+	if new and DebugGM.BLACKBOX and DebugGM.TeamAI(self.ai, hit) then
+		local text = string.format("unit=%d def=%s x=%d z=%d", attackerID, UNIT.name, x, z)
+		DebugGM.BB(frame, hit, "hitenemy", text)
 	end
 end
 

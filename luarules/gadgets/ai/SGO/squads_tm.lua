@@ -115,9 +115,8 @@ function SquadsTM:newSquad(mtype, UNIT)
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not
 		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
-		--the range and the metal of the enemy that hit it last, at hitFrame (military_engage.lua: Circle, EstimateEngaged)
+		--the range of the enemy that hit it last, at hitFrame (military_engage.lua: Circle)
 		hitRange = 0,
-		hitMetal = 0,
 		hitFrame = 0,
 		hurtFrame = -math.huge, --the last frame it took damage (military_engage.lua, the kiting)
 		formFight = false, --forming, it FIGHTs to an enemy in contact (military_engage.lua)
@@ -211,7 +210,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 				buildingsLost = 0,
 				earlyLost = 0,
 				earlySquadLost = 0,
-				unseen = false, --an attacker not seen was measured in it
 				by = "", --what started it, where the squad was, how far from the base, blobs seen in it
 				place = "",
 				base = 0,

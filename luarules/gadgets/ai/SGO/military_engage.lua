@@ -21,9 +21,8 @@
 --The units of value (long range) do not go first: one order a turn for the whole squad, and they are the slowest. The
 --attack needs the metal with which the estimate is ENTER (NeedOfFight). A mission says how its squads engage (ENGAGE).
 --The circle of a squad (Circle) is where it fights: the farthest that one of its armed units reaches with its range,
---its sight or its radar (ArmyGM), and at least the range of the enemy that hit it last, within QUIET_FRAMES.
---Engaged, a squad with nothing of the enemy in its fight that was hit within QUIET_FRAMES has an attacker not seen: the
---metal of the enemy is the one of the dearest that hit it then (EstimateEngaged), instead of none
+--its sight or its radar (ArmyGM), and at least the range of the enemy that hit it last, within QUIET_FRAMES: an
+--attacker not seen is an enemy where it hit from (EnemyAM:HitAt), and so in the fight
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a squad is no longer engaged
@@ -63,7 +62,6 @@ function MilitaryTM:newFight()
 		blobs = 0, --how many blobs of the enemy
 		known = 0, --how many of them with units seen
 		estimate = 1, --ours over enemy, huge with no enemy
-		unseen = false, --the enemy is an attacker not seen (EstimateEngaged)
 	}
 	self.FIGHT = FIGHT
 	return FIGHT
@@ -99,14 +97,14 @@ function MilitaryTM:inCircleOf(SQUAD, x, z, cx, cz) --x, z is within the circle 
 	return Toolbox.DistanceSquared(x, z, cx, cz) <= circle * circle
 end
 
---the enemy that hit the squad (ATTACKER, of ArmyGM) at frame: the circle reaches its range, and an attacker not seen is
---worth its metal; the longest range and the most metal of the ones that hit it within QUIET_FRAMES
+--the enemy that hit the squad (ATTACKER, of ArmyGM) at frame: the circle reaches its range, the longest of the ones that
+--hit it within QUIET_FRAMES
 function MilitaryTM:hitFrom(SQUAD, ATTACKER, frame)
-	local range, metal = ATTACKER.maxRange, ATTACKER.metalCost
+	local range = ATTACKER.maxRange
 	if frame - SQUAD.hitFrame < QUIET_FRAMES then
-		range, metal = mathMax(range, SQUAD.hitRange), mathMax(metal, SQUAD.hitMetal)
+		range = mathMax(range, SQUAD.hitRange)
 	end
-	SQUAD.hitRange, SQUAD.hitMetal, SQUAD.hitFrame = range, metal, frame
+	SQUAD.hitRange, SQUAD.hitFrame = range, frame
 end
 
 --the metal of the turrets of our alliance (AlliesAM, their places in its register) within the circle of the fight of
@@ -169,7 +167,7 @@ end
 function MilitaryTM:Estimate(SQUAD, x, z, TARGET, WITH)
 	local FIGHT = self.FIGHT or self:newFight()
 	local layer = self:layerAt(SQUAD, x, z)
-	FIGHT.radius, FIGHT.squad, FIGHT.unseen = self:Circle(SQUAD), SQUAD.force, false
+	FIGHT.radius, FIGHT.squad = self:Circle(SQUAD), SQUAD.force
 	if WITH then
 		FIGHT.radius, FIGHT.squad = mathMax(FIGHT.radius, self:Circle(WITH)), FIGHT.squad + WITH.force
 	end
@@ -288,18 +286,8 @@ function MilitaryTM:seenNear(x, z, frame)
 	end
 end
 
--- the attacker not seen
-
---the fight of an engaged squad at its middle (Estimate). With nothing of the enemy in it and the squad hit within
---QUIET_FRAMES, the attacker is not seen: the enemy is worth the metal of the dearest that hit it then (hitFrom)
-function MilitaryTM:EstimateEngaged(SQUAD, frame)
-	local value = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD))
-	local FIGHT = self.FIGHT or self:newFight()
-	if FIGHT.enemy > 0 or SQUAD.hitMetal <= 0 or frame - SQUAD.hitFrame >= QUIET_FRAMES then
-		return value
-	end
-	FIGHT.enemy, FIGHT.unseen = SQUAD.hitMetal, true
-	return ratioOf(FIGHT)
+function MilitaryTM:EstimateEngaged(SQUAD) --the fight of an engaged squad at its middle (Estimate)
+	return self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, self:goalTarget(SQUAD))
 end
 
 -- the turn of an engaged squad
@@ -404,14 +392,13 @@ function MilitaryTM:kite(SQUAD)
 end
 
 --the turn of an engaged squad: the fight is estimated. First it kites (kite), whatever the estimate, while that works:
---it took no damage in HURT_FRAMES and has no attacker not seen. Else, under EXIT (not in banzai) with its back to the wall
+--it took no damage in HURT_FRAMES. Else, under EXIT (not in banzai) with its back to the wall
 --it gathers at once (a lone unit there dies before MIN_ENGAGE), elsewhere after MIN_ENGAGE it retreats; at EXIT or
 --more it kites, if it did not try. True if the turn is done (it kites, gathers or retreats)
 function MilitaryTM:turnEngaged(SQUAD, frame)
-	local estimate = self:EstimateEngaged(SQUAD, frame)
+	local estimate = self:EstimateEngaged(SQUAD)
 	self:noteEngagement(SQUAD, estimate, frame)
-	local FIGHT = self.FIGHT or self:newFight()
-	local kiting = not FIGHT.unseen and frame - SQUAD.hurtFrame >= HURT_FRAMES
+	local kiting = frame - SQUAD.hurtFrame >= HURT_FRAMES
 	if kiting and self:kite(SQUAD) then
 		return true
 	end
@@ -583,7 +570,7 @@ function MilitaryTM:turnForming(SQUAD, frame)
 		end
 		return false
 	end
-	return self:EstimateEngaged(SQUAD, frame) < EXIT and not self:banzai() and self:gather(SQUAD, frame)
+	return self:EstimateEngaged(SQUAD) < EXIT and not self:banzai() and self:gather(SQUAD, frame)
 end
 
 --a squad that forms with no mission, not gathered: the closest enemy of its fight within the reach of a contact
@@ -825,10 +812,9 @@ end
 --from the base centre, and how many blobs with units seen were in it
 function MilitaryTM:startEngagement(SQUAD, frame, by)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
-	local estimate = self:EstimateEngaged(SQUAD, frame)
+	local estimate = self:EstimateEngaged(SQUAD)
 	local FIGHT = self.FIGHT or self:newFight()
 	RECORD.frame, RECORD.estimate, RECORD.least = frame, estimate, estimate
-	RECORD.unseen = FIGHT.unseen
 	RECORD.ours, RECORD.enemy = FIGHT.ours, FIGHT.enemy
 	RECORD.units, RECORD.lost, RECORD.killed = #SQUAD.MEMBERS, 0, 0
 	RECORD.squadLost, RECORD.armedKilled, RECORD.armedLost = 0, 0, 0
@@ -866,14 +852,13 @@ function MilitaryTM:BaseDistance(x, z) --elmos from the base centre, -1 without 
 	return baseX and mathSqrt(Toolbox.DistanceSquared(x, z, baseX, baseZ)) or -1
 end
 
---the lowest estimate of it (and the fight then, for the black box), and an attacker not seen in it
+--the lowest estimate of it (and the fight then, for the black box)
 function MilitaryTM:noteEngagement(SQUAD, estimate, frame)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
 	if estimate < RECORD.least then
 		RECORD.least = estimate
 		self:noteLeast(SQUAD, RECORD, frame)
 	end
-	RECORD.unseen = RECORD.unseen or (self.FIGHT ~= nil and self.FIGHT.unseen)
 end
 
 --the fight just estimated (self.FIGHT) is the one of the lowest estimate of the engagement: what was in it, for the
@@ -909,7 +894,7 @@ end
 --how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over: its target is gone; timeout,
 --repair). The black box has its line engage: the squad, its start and end, the two sides then (metal: ours, the
 --squad and our turrets; enemy), the estimate then and the lowest, the units then and now, the metal lost and killed
---near it meanwhile, how it ended, and whether an attacker not seen was counted in it (unseen); then the metal of our
+--near it meanwhile, how it ended; then the metal of our
 --turrets and the enemy blobs in the fight at the start, and at the lowest estimate (least*: turrets, blobs, those seen,
 --units of the squad, the two sides, the frames since the start, the elmos the squad went); the metal of the mobile
 --enemies on the ground seen by EnemyAM, and the age of the blobs, then and at the lowest.
@@ -926,7 +911,7 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
 	local text = string.format(
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f"
-			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d"
+			.. " units=%d left=%d lost=%d killed=%d how=%s by=%s place=%s base=%d known=%d"
 			.. " turrets=%d blobs=%d lturrets=%d lblobs=%d lknown=%d lunits=%d lours=%d lenemy=%d"
 			.. " lframes=%d moved=%d seen=%d age=%d lseen=%d lage=%d"
 			.. " slost=%d ekill=%d elost=%d bkill=%d blost=%d early=%d searly=%d",
@@ -944,7 +929,6 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		RECORD.lost,
 		RECORD.killed,
 		how,
-		RECORD.unseen and 1 or 0,
 		RECORD.by,
 		RECORD.place,
 		math.floor(RECORD.base),

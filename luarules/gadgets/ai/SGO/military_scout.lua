@@ -172,7 +172,6 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 		force = scout.UNIT.metalCost,
 		UNIT = scout.UNIT,
 		hitRange = 0,
-		hitMetal = 0,
 		hitFrame = 0,
 	}
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row

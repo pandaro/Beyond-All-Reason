@@ -75,7 +75,7 @@ describe("SGO military_engage", function()
 			assert.equal(3, militarytm:Estimate(SQUAD, 200, 100, nil))
 			local FIGHT = militarytm.FIGHT
 			assert.same({ 300, 300, 0, 100 }, { FIGHT.ours, FIGHT.squad, FIGHT.turrets, FIGHT.enemy })
-			assert.same({ 1, 1, false }, { FIGHT.blobs, FIGHT.known, FIGHT.unseen })
+			assert.same({ 1, 1 }, { FIGHT.blobs, FIGHT.known })
 		end)
 
 		it("counts the dots of the radar of a blob that hit the layer of the squad: two on the ground, 240", function()
@@ -201,26 +201,19 @@ describe("SGO military_engage", function()
 		)
 	end)
 
-	describe("the attacker not seen", function()
-		it("is the metal of who hit the squad within QUIET_FRAMES, with nothing in the fight", function()
-			militarytm:Contact(SQUAD, 0)
-			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, 10))
-			local ATTACKER = { maxRange = 300, metalCost = 250 }
-			militarytm:hitFrom(SQUAD, ATTACKER, 10)
-			assert.equal(648 / 250, militarytm:EstimateEngaged(SQUAD, 10))
-			assert.same({ 250, true }, { militarytm.FIGHT.enemy, militarytm.FIGHT.unseen })
-			militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 20) -- a cheaper one keeps the dearer
-			assert.equal(250, SQUAD.hitMetal)
-			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, 20 + QUIET_FRAMES))
-			assert.is_false(militarytm.FIGHT.unseen)
-		end)
-
-		it("is not added to a blob in the fight", function()
-			militarytm:hitFrom(SQUAD, { maxRange = 300, metalCost = 250 }, 10)
-			enemy(400, 100, 324)
-			assert.equal(2, militarytm:EstimateEngaged(SQUAD, 10))
-			assert.same({ 324, false }, { militarytm.FIGHT.enemy, militarytm.FIGHT.unseen })
-		end)
+	describe("the enemy that hit the squad", function()
+		it(
+			"makes the circle reach the longest range of who hit it within QUIET_FRAMES, and is worth no metal",
+			function()
+				militarytm:Contact(SQUAD, 0)
+				militarytm:hitFrom(SQUAD, { maxRange = 300, metalCost = 250 }, 10)
+				militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 20) -- a shorter one keeps the longer
+				assert.same({ 300, 20 }, { SQUAD.hitRange, SQUAD.hitFrame })
+				assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD)) -- nothing in the fight: EnemyAM puts it there
+				militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 20 + QUIET_FRAMES)
+				assert.equal(100, SQUAD.hitRange)
+			end
+		)
 	end)
 
 	describe("the turn of an engaged squad", function()

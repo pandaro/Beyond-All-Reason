@@ -271,6 +271,23 @@ describe("SGO ThreatAM", function()
 			assert.same({}, threatam.GROUPS.G[1].CELLS)
 		end)
 
+		it("has an enemy that hit a builder of ours out of the los and the radar, where it hit from", function()
+			local damageam = SgoAlly.add(world, "damage_am", "DamageAM")
+			world:place(10, "con", 1, LAND)
+			world:place(30, "tank", ENEMY, 5)
+			damageam:UnitDamaged(world:engineUnit(10), world:engineUnit(30), {
+				paralyzer = false,
+				Damage = function()
+					return 50
+				end,
+				DamageType = function()
+					return 4
+				end,
+			})
+			round()
+			assert.same(spreadOneByOne({ { "tank", 5 } }), values(threatam.THREAT_MOBILE))
+		end)
+
 		it("takes a dot of the radar for the guess of EnemyAM, in its layer, with a range of 3 cells", function()
 			world.frame = 1800
 			world:place(10, "tank", ENEMY, LAND, 61)
