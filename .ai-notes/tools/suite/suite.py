@@ -87,6 +87,10 @@ SKIPPED_FILE = os.path.join(SUITE, "saltate.json")  # games left out after two c
 OBSERVER = "luarules/gadgets/suite_observer.lua"
 CONTROL = "luarules/gadgets/dbg_shard_engine_game.lua"
 DEBUG_GM = "luarules/gadgets/ai/SGO/debug_gm.lua"
+CORE_MARK = "local newObserver --@CORE@"  # the line of a wrapper of the observer that gets observer_core.lua
+# the columns of a game and of its teams that only a replay fills (null in the games of the suite)
+REPLAY_GAME_KEYS = ("partita_vera", "data_vera", "gioco", "durata_vera_s")
+REPLAY_TEAM_KEYS = ("giocatore", "grado", "abilita", "incertezza")
 
 GROUPS = ("1v1", "2v2", "3v3", "4v4", "5v5", "8v8", "ffa")
 FFA_SIZES = (3, 5, 8, 16)
@@ -221,11 +225,23 @@ def restore_clone():
     git("clean", "-fdq", "--", "luarules")
 
 
-def prepare_clone(sha, blackbox, end_frame):
+def observer_source(wrapper, commands=False):
+    """The observer as the engine reads it: a wrapper (the gadget suite_observer.lua or the widget
+    suite_observer_widget.lua) with observer_core.lua pasted where it says --@CORE@, the commands on if asked."""
+    text = open(os.path.join(SUITE_TOOLS, wrapper)).read()
+    core = open(os.path.join(SUITE_TOOLS, "observer_core.lua")).read()
+    if CORE_MARK not in text:
+        raise SuiteError(f"{wrapper}: manca {CORE_MARK}")
+    text = text.replace(CORE_MARK, "local newObserver = (function()\n" + core + "\nend)()")
+    return re.sub(r"(?m)^local COMMANDS = .*$", f"local COMMANDS = {'true' if commands else 'false'}", text)
+
+
+def prepare_clone(sha, blackbox, end_frame, commands=False):
     """The clone at the commit, with the observer, the control gadget and, if asked, the black box on."""
     git("checkout", "-q", "-f", "--detach", sha)
     git("clean", "-fdq", "--", "luarules")
-    shutil.copy(os.path.join(SUITE_TOOLS, "suite_observer.lua"), os.path.join(CLONE, OBSERVER))
+    with open(os.path.join(CLONE, OBSERVER), "w") as file:
+        file.write(observer_source("suite_observer.lua", commands))
     control = open(os.path.join(TOOLS, "engine_game_gadget.lua")).read()
     control = re.sub(r"(?m)^local END_FRAME = .*$", f"local END_FRAME = {end_frame}", control)
     with open(os.path.join(CLONE, CONTROL), "w") as file:
@@ -369,7 +385,8 @@ def free_plan(state, pool, group, options):
         for t in plan["squadre"]:
             t["ai"], t["profilo"] = "BARb", options["profilo"]
         plan["modo"] = "riferimento"
-    plan.update({"tipo": "libera", "giro": state.get("giri", 0), "scatola_nera": True, "profilo_barb": options["profilo"]})
+    plan.update({"tipo": "libera", "giro": state.get("giri", 0), "scatola_nera": True, "profilo_barb": options["profilo"],
+                 "comandi": options["comandi"]})
     return plan
 
 
@@ -498,7 +515,8 @@ def load_card(path, pool):
         for n, label in order:
             base = {"tipo": "scheda", "scheda": name, "serie": serie_name, "ripetizione": n + 1,
                     "etichetta_commit": label, "ref": str(labels[label]), "limite_min": minutes,
-                    "scatola_nera": bool(card.get("scatola_nera", True)), "modo": "normale"}
+                    "scatola_nera": bool(card.get("scatola_nera", True)), "modo": "normale",
+                    "comandi": bool(serie.get("comandi", card.get("comandi", False)))}
             if scripts:
                 script = scripts[n % len(scripts)] if alternate_sides else scripts[0]
                 map_name, teams = parsed[script]
@@ -814,8 +832,13 @@ def play(plan, control, attempt, key):
     try:
         game = json.loads(json.dumps(plan))
         game.update({"partita_id": f"{now():%Y%m%d-%H%M%S}-{game['gruppo']}-{uuid.uuid4().hex[:6]}",
-                     "tentativo": attempt, "giorno": now().strftime("%Y-%m-%d")})
-        prepare_clone(game["commit"], game.get("scatola_nera", True), game["limite_min"] * FRAMES_PER_MINUTE)
+                     "tentativo": attempt, "giorno": now().strftime("%Y-%m-%d"), "origine": "suite",
+                     "comandi": bool(game.get("comandi"))})
+        game.update({key: None for key in REPLAY_GAME_KEYS})
+        for team in game["squadre"]:
+            team.update({key: None for key in REPLAY_TEAM_KEYS})
+        prepare_clone(game["commit"], game.get("scatola_nera", True), game["limite_min"] * FRAMES_PER_MINUTE,
+                      game["comandi"])
         game.update({"costanti_hash": constants_hash(), "engine": os.path.basename(os.path.normpath(engine_dir())),
                      "inizio": now().isoformat(timespec="seconds")})
         write_dir = write_dir_for(game)
@@ -949,7 +972,7 @@ def run_suite(args):
         signal.signal(number, lambda number, _: control.update(stop_now=signal.Signals(number).name))
     options = {"profilo": args.profilo, "gruppi": args.gruppi.split(",") if args.gruppi else list(GROUPS),
                "giri": args.giri, "specchio": args.specchio, "riferimento": args.riferimento,
-               "solo_coda": args.solo_coda}
+               "solo_coda": args.solo_coda, "comandi": args.comandi}
     pool = json.load(open(os.path.join(SUITE_TOOLS, "pool.json")))
     state = load_json(STATE_FILE, {})
     state["giri_fatti"] = 0
@@ -1090,7 +1113,7 @@ def loop_args(args):
     if args.giri:
         out += ["--giri", str(args.giri)]
     out += [flag for flag, on in (("--specchio", args.specchio), ("--riferimento", args.riferimento),
-                                  ("--solo-coda", args.solo_coda)) if on]
+                                  ("--solo-coda", args.solo_coda), ("--comandi", args.comandi)) if on]
     return out
 
 
@@ -1223,6 +1246,7 @@ def add_loop_options(parser):
     parser.add_argument("--specchio", action="store_true", help="every free game followed by its mirror")
     parser.add_argument("--riferimento", action="store_true", help="free games of BARb against BARb")
     parser.add_argument("--solo-coda", action="store_true", help="stop when the queue is over, no free rounds")
+    parser.add_argument("--comandi", action="store_true", help="the table of the commands in the free rounds")
 
 
 def status():

@@ -21,7 +21,11 @@ import pyarrow.parquet as pq
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import blackbox  # noqa: E402
 
-OBSERVER_TABLES = ("tipi", "squadre_tick", "unita_eventi", "danni_minuto", "snapshot")
+OBSERVER_TABLES = ("tipi", "squadre_tick", "unita_eventi", "danni_minuto", "snapshot", "comandi")
+# the columns added for the replays, last in their tables: where the game comes from (suite or replay), the commands
+# table on or not, the real game of a replay; for every team the player of a replay, rank, skill and its uncertainty
+NEW_GAME_KEYS = ("origine", "comandi", "partita_vera", "data_vera", "gioco", "durata_vera_s")
+NEW_TEAM_KEYS = ("giocatore", "grado", "abilita", "incertezza")
 INFOLOG_LINE = re.compile(r"^\[t=[^\]]*\]\[f=\s*(-?\d+)\]\s*(.*)$")
 # The lines kept in the table of errors, by source: everything else in the infolog is left out.
 KEPT = (
@@ -159,6 +163,8 @@ def main(game_dir, manifest_path, out_dir):
     game = dict(manifest)
     game.pop("squadre", None)
     game["frame_fine"] = end_frame
+    for key in NEW_GAME_KEYS:  # after the columns that were there before them
+        game[key] = game.pop(key, None)
     pq.write_table(pa.Table.from_pylist([game]), os.path.join(out_dir, "partite.parquet"))
 
     observed = {}
@@ -175,6 +181,8 @@ def main(game_dir, manifest_path, out_dir):
             "ai_engine": seen.get("ai_engine"), "frame_eliminata": seen.get("frame_eliminata"),
             "vinto": seen.get("vinto"),
         })
+        for key in NEW_TEAM_KEYS:
+            teams[-1][key] = teams[-1].pop(key, None)
     pq.write_table(pa.Table.from_pylist(teams), os.path.join(out_dir, "squadre.parquet"))
 
     errors = [{"partita_id": game_id, **row} for row in read_errors(os.path.join(game_dir, "infolog.txt")).values()]
