@@ -197,17 +197,28 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("waits for the size of a group, ATTACK_SECONDS of our income, then the whole group goes", function()
-			world.ai.economytm.NOW.metal.income = 10 -- a group of 1000
-			local list = army(16) -- 864
+			world.ai.economytm.NOW.metal.income = 6 -- a group of 600
+			local list = army(11) -- 594
 			world.blobs.STATIC[1] = newBlob(1, 900, 600, 0) -- nothing armed known there
 			turn()
 			assert.equal("forming", squadOf(list[1]).state)
-			for k = 17, 19 do -- 1026
-				list[k] = unit("armpw")
-			end
+			list[12] = unit("armpw") -- 648
 			local SQUAD = squadOf(list[1])
-			assert.same({ "active", "attack", 19 }, { SQUAD.state, SQUAD.MISSION.name, membersOf(SQUAD) })
-			assert.equal(19, fightsTo(900, 600))
+			assert.same({ "active", "attack", 12 }, { SQUAD.state, SQUAD.MISSION.name, membersOf(SQUAD) })
+			assert.equal(12, fightsTo(900, 600))
+			assert.is_nil(militarytm.FORMING.bot) -- no unit stays forming
+		end)
+
+		it("or for 15 units (GROUP_UNITS), whatever their metal", function()
+			world.ai.economytm.NOW.metal.income = 20 -- a group of 2000
+			local list = army(14) -- 756
+			world.blobs.STATIC[1] = newBlob(1, 900, 600, 0) -- nothing armed known there
+			turn()
+			assert.equal("forming", squadOf(list[1]).state)
+			list[15] = unit("armpw") -- 810
+			local SQUAD = squadOf(list[1])
+			assert.same({ "active", "attack", 15 }, { SQUAD.state, SQUAD.MISSION.name, membersOf(SQUAD) })
+			assert.equal(15, fightsTo(900, 600))
 			assert.is_nil(militarytm.FORMING.bot) -- no unit stays forming
 		end)
 

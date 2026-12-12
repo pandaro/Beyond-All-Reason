@@ -242,6 +242,27 @@ describe("SGO military_attack", function()
 		end)
 	end)
 
+	describe("the cap in units of a group", function()
+		it("is 15 with no attack out, 1.2 more for every one (18, 22), 25 at most; then the size is 0", function()
+			world.ai.economytm.NOW.metal.income = 10
+			assert.equal(15, militarytm:GroupUnits(SQUAD))
+			for n = 1, 4 do
+				attack(n, nil, 100, false).state = "active"
+				assert.equal(({ 18, 22, 25, 25 })[n], militarytm:GroupUnits(SQUAD))
+			end
+			militarytm.SQUADS[4].gone = true
+			assert.equal(25, militarytm:GroupUnits(SQUAD)) -- 15 x 1.2 ^ 3 = 25.9
+			militarytm.SQUADS[3].MISSION = false
+			assert.equal(22, militarytm:GroupUnits(SQUAD))
+			assert.equal(1000, militarytm:AttackSize(SQUAD)) -- 12 members
+			for n = 1, 10 do
+				SQUAD.MEMBERS[#SQUAD.MEMBERS + 1] = { isScout = false, n = n }
+			end
+			assert.equal(0, militarytm:AttackSize(SQUAD)) -- 22 members
+			assert.equal(1000, militarytm:AttackSize())
+		end)
+	end)
+
 	describe("BestRatio", function()
 		it("is huge without a blob, without a member, or with no force", function()
 			assert.equal(math.huge, militarytm:BestRatio(SQUAD))
