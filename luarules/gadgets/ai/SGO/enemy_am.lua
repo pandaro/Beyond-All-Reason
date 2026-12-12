@@ -629,7 +629,7 @@ function EnemyAM:countStatic(CELL, BUILDING) --add a building to the numbers of 
 	end
 end
 
-local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local MAX_VERSION = Toolbox.MAX_VERSION
 
 function EnemyAM:staticChanged()
 	self.staticVersion = self.staticVersion % MAX_VERSION + 1

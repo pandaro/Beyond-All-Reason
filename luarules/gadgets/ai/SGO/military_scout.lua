@@ -473,7 +473,7 @@ function MilitaryTM:scoutTop(scout, x, z, frame)
 	local UNIT, CLAIMED, IMP = scout.UNIT, self.CLAIMED, self.SCOUT_IMP
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
 	local CELLS = gridgm.CELLS --[[@as table]]
-	local perFrame = (UNIT.speed or 0) / 30 --elmos a frame
+	local perFrame = (UNIT.speed or 0) / Toolbox.SECOND --elmos a frame
 	local count = 0
 	for i = 1, gridgm.gridArea do
 		if not CLAIMED[i] then

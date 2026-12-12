@@ -21,7 +21,6 @@ local INTRUDER_FRAMES = 900 --@tune 450 1800 frames after which an intruder that
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
-local FRAMES = 30 --a second
 
 function MilitaryTM:initHunts()
 	self.INTRUDERS, self.INTRUDER_FRAME = {}, {} ---@type integer[], table<integer, integer?> unit IDs, and when told
@@ -177,7 +176,7 @@ end
 function MilitaryTM:lookPrey(unitID, UNIT, x, z)
 	local PREY = self.PREY
 	local vx, vz = self.ai.enemyam:Velocity(unitID)
-	PREY.x, PREY.z, PREY.vx, PREY.vz = x, z, vx * FRAMES, vz * FRAMES
+	PREY.x, PREY.z, PREY.vx, PREY.vz = x, z, vx * Toolbox.SECOND, vz * Toolbox.SECOND
 	PREY.speed = UNIT and UNIT.speed or mathSqrt(PREY.vx * PREY.vx + PREY.vz * PREY.vz)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	PREY.toBase = baseX ~= nil and (baseX - x) * PREY.vx + (baseZ - z) * PREY.vz > 0

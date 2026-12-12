@@ -1,5 +1,11 @@
 Toolbox = {} --helpers for every scope: no state, no ai, no game
 
+Toolbox.SECOND = Game.gameSpeed --frames in a second of the game
+Toolbox.MINUTE = 60 * Game.gameSpeed --frames
+--CAUTION: the engine's numbers are floats, integers are exact up to 2^24: the top of a counter that goes around, and a
+--distance farther than any
+Toolbox.MAX_VERSION = 16777215
+
 --elmos of water where an amphibious unit counts as submerged: BAR's land units go no deeper (MAX_SHALLOW of gamedata/movedefs.lua)
 local DEEP = 20
 

@@ -61,7 +61,6 @@ local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local spGetGameFrame = Spring.GetGameFrame
-local FRAMES = 30 --a second
 
 function BuildingsTM:Name()
 	return "BuildingsTM"
@@ -389,7 +388,7 @@ end
 
 local function arrival(UNIT, x, z, spot, frame) --the frame when a builder of type UNIT at x, z at frame arrives at the spot
 	local seconds = UNIT.speed > 0 and Toolbox.Distance(spot.x, spot.z, x, z) / UNIT.speed or 0
-	return frame + seconds * FRAMES
+	return frame + seconds * Toolbox.SECOND
 end
 
 --a building of another team on the spot, or a builder of another team that arrives there before the one of type UNIT

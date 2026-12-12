@@ -133,7 +133,6 @@ local mathFloor = math.floor
 local mathMin = math.min
 local mathSqrt = math.sqrt
 local HUGE = math.huge
-local FRAMES_A_SECOND = 30
 
 function MilitaryTM:Name()
 	return "MilitaryTM"
@@ -899,7 +898,7 @@ function MilitaryTM:waitFrames(SQUAD, lacking)
 	if DOOR and speed > 0 then
 		seconds = seconds + mathSqrt(Toolbox.DistanceSquared(DOOR.x, DOOR.z, SQUAD.centreX, SQUAD.centreZ)) / speed
 	end
-	return mathFloor(seconds * FRAMES_A_SECOND), rate
+	return mathFloor(seconds * Toolbox.SECOND), rate
 end
 
 --the squad of the network with a goal that the squad may join and reaches: active, of a mission that takes its units

@@ -485,7 +485,7 @@ end
 
 --the frame after which an order along length elmos at speed (elmos a second) is dropped
 function SquadsTM:Timeout(speed, length)
-	local frames = (speed > 0 and length < math.huge) and length / speed * 30 * TIMEOUT_FACTOR or 0
+	local frames = (speed > 0 and length < math.huge) and length / speed * Toolbox.SECOND * TIMEOUT_FACTOR or 0
 	return spGetGameFrame() + mathFloor(frames) + TIMEOUT_MARGIN
 end
 

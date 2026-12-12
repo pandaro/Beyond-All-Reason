@@ -168,7 +168,7 @@ function MilitaryTM:arriving(BLOB, x, z)
 	if toward >= 0 or speed2 <= 0 then
 		return false
 	end
-	local t = math.min(-toward / speed2, ARRIVE_FRAMES / 30) ---@type number the closest it gets, in seconds
+	local t = math.min(-toward / speed2, ARRIVE_FRAMES / Toolbox.SECOND) ---@type number the closest it gets, in seconds
 	local reach = self.ENGAGE_RADIUS + BLOB.radius
 	dx, dz = dx + vx * t, dz + vz * t
 	return dx * dx + dz * dz <= reach * reach
@@ -424,7 +424,7 @@ end
 --the damage a second that the squad took in this window and the one before
 function MilitaryTM:HurtDps(SQUAD, frame)
 	self:hurtWindow(SQUAD, frame)
-	return (SQUAD.hurtLast + SQUAD.hurtNow) * 30 / (frame - SQUAD.hurtStart + HURT_FRAMES)
+	return (SQUAD.hurtLast + SQUAD.hurtNow) * Toolbox.SECOND / (frame - SQUAD.hurtStart + HURT_FRAMES)
 end
 
 --the fight of an engaged squad at its middle (Estimate), the blobs arriving too. If nothing known hurts it but it takes

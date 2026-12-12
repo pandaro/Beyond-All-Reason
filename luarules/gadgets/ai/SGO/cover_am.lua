@@ -5,7 +5,7 @@ CoverAM = class(Module) --what our turrets cover, of AIs and humans: AlliesAM te
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.coveram ---@type integer of the drawings
-local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local MAX_VERSION = Toolbox.MAX_VERSION
 
 function CoverAM:Name()
 	return "CoverAM"

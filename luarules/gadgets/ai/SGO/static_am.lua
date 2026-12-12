@@ -19,9 +19,9 @@ local ENTRY_CHANGE = 0.2 --@tune 0.1 0.4
 local ENTRY_SPACING = 3 --@tune 2 6 TEMPORARY, cells: two entries are farther than this from each other
 local BORDER = 2 --@tune 1 4 TEMPORARY, cells: a choke outside our territory this close to it is on the border
 local COVER_WEIGHT = 120 --@tune 60 240 TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
-local FAR = 16777215 --as PathGM: a cell that no path reaches
+local FAR = Toolbox.MAX_VERSION --a cell that no path reaches
 local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
-local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local MAX_VERSION = Toolbox.MAX_VERSION
 --the frames of a line [SGO static] for every ally team (5, 10 and 20 minutes), with DebugGM.LINES.staticStats
 local STATS_FRAMES = { 9000, 18000, 36000 } ---@type integer[]
 local CHANNEL = DebugGM.CHANNELS.staticam ---@type integer of the drawings

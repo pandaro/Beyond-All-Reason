@@ -11,6 +11,15 @@ describe("SGO Toolbox", function()
 		Toolbox = env.Toolbox
 	end)
 
+	it(
+		"has the frames of a second and of a minute from the speed of the game, and the largest exact integer",
+		function()
+			assert.equal(Game.gameSpeed, Toolbox.SECOND)
+			assert.equal(60 * Game.gameSpeed, Toolbox.MINUTE)
+			assert.equal(2 ^ 24 - 1, Toolbox.MAX_VERSION)
+		end
+	)
+
 	describe("Distance", function()
 		it("gives the distance between two points on the map, and its square", function()
 			assert.equal(5, Toolbox.Distance(1, 2, 4, 6))

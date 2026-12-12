@@ -452,7 +452,6 @@ local INPUT_ORDER = {
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
-local MINUTE = 1800 --frames
 --frames between two summaries [SGO tactic]; with DebugGM.LINES.tacticStats, a line [SGO tactic] when the choice of an
 --executor changes (the first three options, their scores, the considerations of the first) and a line [SGO opening] at
 --every event of the opening and every job of its executors
@@ -1178,7 +1177,7 @@ end
 --the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
 --read (armyShare, defenceShare and energyAhead read the sums)
 function TacticTM:dropSpent(frame)
-	local from = frame - ARMY_MINUTES * MINUTE
+	local from = frame - ARMY_MINUTES * Toolbox.MINUTE
 	local FRAMES = self.SPENT_FRAME
 	while self.spentFirst <= self.spentLast and FRAMES[self.spentFirst] <= from do
 		local n = self.spentFirst

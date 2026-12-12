@@ -12,7 +12,7 @@ local BUILDER = "amp" --the mtype of the builder that is threatened at a point, 
 local BASE_REACH = 6 --@tune 3 12 cells: a base is on a network no farther than this, the size of a base
 local LINKS_SIZE = 2400 --@tune 1200 4800 cells linked in a step (a step every Schedule.STEP frames)
 local ROUND = 20 --@tune 10 40 steps, as EcoAM: that is who tells the bases and the spots. More than the mtypes twice, 1 and 1
-local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local FAR = Toolbox.MAX_VERSION
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 local STATES = { "neutral", "ours", "enemy", "contested" } ---@type string[] of the territory, by the code: 1 + ours + 2 * enemy
 local CODES = {} ---@type table<string, integer> the name of a state -> its code
@@ -20,7 +20,7 @@ for code, name in ipairs(STATES) do
 	CODES[name] = code
 end
 local NEUTRAL = CODES.neutral
-local MAX_VERSION = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local MAX_VERSION = Toolbox.MAX_VERSION
 local CHANNEL = DebugGM.CHANNELS.controlam ---@type integer of the drawings
 --cells of the grid from a builder of a team of SGO within which a point is near it, for WhereFor: 600 elmos on the grid
 --of 256, the distance the intruders were measured with

@@ -14,7 +14,6 @@ local STATIC = "STATIC" --the kind of the immobile ones: the others are the laye
 local GROUND = "G"
 local OTHER_LAYERS = { "A", "S" } ---@type string[]
 local ROUND = 6 --@tune 3 12
-local FRAMES = 30 --a second
 local CHANNEL = DebugGM.CHANNELS.blobsam ---@type integer of the drawings
 
 function BlobsAM:Name()
@@ -527,8 +526,8 @@ end
 
 function BlobsAM:measureVelocity(BLOB, OLD, frames) --how far the centre went since the time before
 	local VELOCITY = BLOB.VELOCITY
-	VELOCITY.x = (BLOB.POS.x - OLD.POS.x) * FRAMES / frames
-	VELOCITY.z = (BLOB.POS.z - OLD.POS.z) * FRAMES / frames
+	VELOCITY.x = (BLOB.POS.x - OLD.POS.x) * Toolbox.SECOND / frames
+	VELOCITY.z = (BLOB.POS.z - OLD.POS.z) * Toolbox.SECOND / frames
 	BLOB.speed = math.sqrt(VELOCITY.x * VELOCITY.x + VELOCITY.z * VELOCITY.z)
 end
 

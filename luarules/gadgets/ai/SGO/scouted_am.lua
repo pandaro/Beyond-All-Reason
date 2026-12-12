@@ -160,7 +160,7 @@ function ScoutedAM:DrawDebug()
 	for i = 1, self.ai.gridgm.gridArea do
 		local age = self:Age(i)
 		if age > UNSCOUTED_AGE then
-			self.ai.gridgm:DrawCell(self.map, i, COLOURS.blackGlass, math.floor(age / 30) .. "s", CHANNEL)
+			self.ai.gridgm:DrawCell(self.map, i, COLOURS.blackGlass, math.floor(age / Toolbox.SECOND) .. "s", CHANNEL)
 		end
 	end
 end

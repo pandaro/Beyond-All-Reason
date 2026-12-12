@@ -1,8 +1,9 @@
+shard_include("toolbox")
 PathGM = class(Module) --the shortest paths on the cells: from some cells to all the others, and from a point to another
 
 --the length of a step between two cells, straight and diagonal: integers, 17 / 12 is the root of 2 but for 2 parts in 1000
 local STRAIGHT, DIAGONAL = 12, 17
-local FAR = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
+local FAR = Toolbox.MAX_VERSION
 local SQUARE = Game.squareSize --elmos: the squares where the engine tells whether a unit can go
 local MARGIN = 3 --@tune 2 6 squares a waypoint keeps from the ends of a stretch of a portal, if the stretch has room
 local PASSES = 4 --@tune 2 8 times the points on the portals are pulled, one way and the other

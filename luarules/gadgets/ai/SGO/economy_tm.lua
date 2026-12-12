@@ -27,8 +27,6 @@ local NOW_FIELDS = { "level", "pull", "income", "expense", "excess" } ---@type s
 local HISTORY_FIELDS = { "income", "expense", "excess", "sent", "received" } ---@type string[]
 local SAMPLE_FIELDS = { income = "Produced", expense = "Used", excess = "Excess", sent = "Sent", received = "Received" }
 local TREND_FIELDS = { "income", "expense", "excess", "level" } ---@type string[]
-local SECOND = 30 --frames: the engine sums income, expense, pull and excess over this, then starts again
-local MINUTE = 1800 --frames
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamResources = Spring.GetTeamResources
@@ -178,7 +176,7 @@ function EconomyTM:MetalRatio(minutes)
 	if last == 0 then
 		return nil
 	end
-	local from = (HISTORY[last] --[[@as table]]).frame - minutes * MINUTE
+	local from = (HISTORY[last] --[[@as table]]).frame - minutes * Toolbox.MINUTE
 	local produced, spent = 0, 0 ---@type number, number
 	for n = last, 1, -1 do
 		local ENTRY = HISTORY[n] --[[@as table]]
@@ -201,7 +199,7 @@ function EconomyTM:LevelPart(resource, minutes)
 	if last == 0 or storage <= 0 then
 		return nil
 	end
-	local from = (HISTORY[last] --[[@as table]]).frame - minutes * MINUTE
+	local from = (HISTORY[last] --[[@as table]]).frame - minutes * Toolbox.MINUTE
 	local sum, seconds = 0, 0 ---@type number, number
 	for n = last, 1, -1 do
 		local ENTRY = HISTORY[n] --[[@as table]]
@@ -221,7 +219,7 @@ end
 function EconomyTM:Update()
 	local frame = spGetGameFrame()
 	self:readHistory()
-	local second = math.floor(frame / SECOND)
+	local second = math.floor(frame / Toolbox.SECOND)
 	if second ~= self.second then
 		self.second = second
 		self:readNow(frame)
@@ -246,7 +244,7 @@ end
 
 function EconomyTM:average(resource, frame) --NOW of the resource: the readings of the last SHORT_SECONDS
 	local READINGS, NOW, FRAMES = self.READINGS[resource], self.NOW[resource], self.FRAMES
-	local from = frame - SHORT_SECONDS * SECOND
+	local from = frame - SHORT_SECONDS * Toolbox.SECOND
 	local count, levelMin, levelMax = 0, math.huge, -math.huge
 	for _, field in ipairs(NOW_FIELDS) do
 		NOW[field] = 0
@@ -314,7 +312,7 @@ function EconomyTM:readHistory()
 end
 
 function EconomyTM:addEntry(FROM, TO, levelled) --the values a second between two samples, and the level read meanwhile
-	local seconds = (TO.frame - FROM.frame) / SECOND
+	local seconds = (TO.frame - FROM.frame) / Toolbox.SECOND
 	local ENTRY = { frame = TO.frame, seconds = seconds }
 	for _, resource in ipairs(RESOURCES) do
 		local VALUES = {}
@@ -350,7 +348,7 @@ end
 function EconomyTM:slope(resource, field, minutes)
 	local HISTORY = self.HISTORY
 	local last = HISTORY[#HISTORY].frame
-	local from = minutes > 0 and last - minutes * MINUTE or -math.huge
+	local from = minutes > 0 and last - minutes * Toolbox.MINUTE or -math.huge
 	local count, sumX, sumY = 0, 0, 0 ---@type integer, number, number
 	local first = #HISTORY
 	while
@@ -361,7 +359,7 @@ function EconomyTM:slope(resource, field, minutes)
 	for n = first, #HISTORY do
 		local value = HISTORY[n][resource][field]
 		if value then
-			count, sumX, sumY = count + 1, sumX + HISTORY[n].frame / MINUTE, sumY + value
+			count, sumX, sumY = count + 1, sumX + HISTORY[n].frame / Toolbox.MINUTE, sumY + value
 		end
 	end
 	if count < 2 then
@@ -372,7 +370,7 @@ function EconomyTM:slope(resource, field, minutes)
 	for n = first, #HISTORY do
 		local value = HISTORY[n][resource][field]
 		if value then
-			local dx = HISTORY[n].frame / MINUTE - meanX
+			local dx = HISTORY[n].frame / Toolbox.MINUTE - meanX
 			over, under = over + dx * (value - meanY), under + dx * dx
 		end
 	end

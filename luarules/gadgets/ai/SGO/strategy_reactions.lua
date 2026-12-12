@@ -199,7 +199,7 @@ StrategyReactions.STATES = {
 		name = "noEnemyAir",
 		ORDER = { kind = "antiair", level = "hold", key = "antiair:hold" },
 		holds = function(strategy)
-			return strategy:Frame() - strategy:LastAir() >= NO_AIR_MINUTES * 1800
+			return strategy:Frame() - strategy:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE
 		end,
 	},
 }
