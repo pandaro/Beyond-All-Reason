@@ -654,12 +654,9 @@ end
 
 -- the fields of metal
 
-function EcoAM:fields() --one for every group of spots; a metal map has none
+function EcoAM:fields() --one for every group of spots (on a metal map: a cell, MapGM:spotGroups)
 	self.FIELDS = {} ---@type table[]
 	self.SPOT_OF = {} ---@type table<table, table?> spot of MapGM -> SPOT
-	if self.ai.mapgm.metalMap then
-		return
-	end
 	for n, GROUP in ipairs(self.ai.mapgm.SPOT_GROUPS) do
 		local FIELD = { GROUP = GROUP, SPOTS = {}, COUNT = {} }
 		FIELD.territory = "neutral" --of its cells: contested if they are of both

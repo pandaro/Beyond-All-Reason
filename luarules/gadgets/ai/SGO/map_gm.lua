@@ -69,10 +69,10 @@ function MapGM:Init()
 	self.EXAMPLES = MTYPE_EXAMPLES
 	self:terrain()
 	self:passable()
+	self:buildable() --before the resources: on a metal map the spots are chosen among the cells to build on
 	self:resources()
 	self:spotGroups()
 	self:networks()
-	self:buildable()
 	self:DrawDebug()
 	self:EchoDebug("MapGM STOP")
 end
@@ -1284,21 +1284,58 @@ function MapGM:metalSpots() --a new list of the metal spots, with the metal of e
 	return SPOTS
 end
 
-function MapGM:simplifyMetals(SPOTS) --on a metal map, one spot for every square of 2 x 2 cells
+--a number from the GameID, the same on every client and different from game to game; 1 without one
+local function gameSeed()
+	local id = tostring(Game.gameID or Spring.GetGameRulesParam("GameID") or "")
+	local seed = 0
+	for k = 1, #id do
+		seed = (seed * 31 + string.byte(id, k)) % 2147483646
+	end
+	return seed + 1
+end
+
+--on a metal map (more than MAX_METALS spots), in every square of 2 x 2 cells one cell at random among those with spots
+--where we build (BUILDABLE, BUILDABLE_SUB), with all its spots; the chance from the GameID (gameSeed), for the whole
+--game. The spots stay in their order. Else SPOTS
+function MapGM:simplifyMetals(SPOTS)
 	self.metalMap = #SPOTS > MAX_METALS
 	if not self.metalMap then
 		return SPOTS
 	end
 	local grid = self.ai.gridgm
-	local side = grid.gridSize * 2
-	local taken, kept = {}, {}
+	local HAS = {} ---@type table<integer, true> the cells with a spot
 	for _, spot in ipairs(SPOTS) do
-		local square = math.floor(spot.x / side) * grid.gridSideZ + math.floor(spot.z / side)
-		if not taken[square] then
-			taken[square] = true
+		local i = grid:PosToIndex(spot)
+		if i then
+			HAS[i] = true
+		end
+	end
+	local SQUARES, ORDER = {}, {} ---@type table<integer, integer[]>, integer[] the cells of a square, the squares
+	for i = 1, grid.gridArea do
+		if HAS[i] and (self.BUILDABLE:Get(i) > 0 or self.BUILDABLE_SUB:Get(i) > 0) then
+			local CELL = grid.CELLS[i]
+			local square = math.floor((CELL.X - 1) / 2) * grid.gridSideZ + math.floor((CELL.Z - 1) / 2)
+			local CELLS = SQUARES[square]
+			if not CELLS then
+				CELLS = {}
+				SQUARES[square], ORDER[#ORDER + 1] = CELLS, square
+			end
+			CELLS[#CELLS + 1] = i
+		end
+	end
+	local seed, CHOSEN = gameSeed(), {} ---@type integer, table<integer, true>
+	for _, square in ipairs(ORDER) do
+		local CELLS = SQUARES[square]
+		seed = seed * 16807 % 2147483647 --Park and Miller
+		CHOSEN[CELLS[seed % #CELLS + 1]] = true
+	end
+	local kept = {}
+	for _, spot in ipairs(SPOTS) do
+		if CHOSEN[grid:PosToIndex(spot) or 0] then
 			kept[#kept + 1] = spot
 		end
 	end
+	Spring.Echo("[SGO] metal map: " .. #SPOTS .. " spots, " .. #ORDER .. " cells chosen, " .. #kept .. " spots kept")
 	return kept
 end
 
@@ -1316,15 +1353,40 @@ function MapGM:scanSpots(SPOTS, field) --put the spots in the field list of thei
 	end
 end
 
-function MapGM:spotGroups() --the groups of spots near each other
+--the groups of spots near each other; on a metal map every cell with metal spots (simplifyMetals) is a group, and the
+--geo spots near each other
+function MapGM:spotGroups()
 	self.SPOT_GROUPS = {}
-	if self.metalMap then --TODO the rule for metal maps comes with the control points: until then no group
-		return
-	end
-	for n, SPOTS in ipairs(self:linkSpots(self:spotsInCells(), SPOT_LINK)) do
+	local GROUPS = self.metalMap and self:cellGroups() or self:linkSpots(self:spotsInCells(), SPOT_LINK)
+	for n, SPOTS in ipairs(GROUPS) do
 		self.SPOT_GROUPS[n] = self:newSpotGroup(n, SPOTS)
 	end
 	self:EchoDebug("metals", #self.METALS, "geos", #self.GEOS, "spot groups", #self.SPOT_GROUPS)
+end
+
+function MapGM:cellGroups() --a new list: the metal spots of every cell, in their order, then the chains of geo spots
+	local grid, GROUPS, OF = self.ai.gridgm, {}, {} ---@type table, table[], table<integer, table>
+	for _, spot in ipairs(self.METALS) do
+		local i = grid:PosToIndex(spot)
+		if i then
+			local SPOTS = OF[i]
+			if not SPOTS then
+				SPOTS = {}
+				OF[i], GROUPS[#GROUPS + 1] = SPOTS, SPOTS
+			end
+			SPOTS[#SPOTS + 1] = spot
+		end
+	end
+	local GEOS = {}
+	for _, spot in ipairs(self.GEOS) do
+		if grid:PosToIndex(spot) then
+			GEOS[#GEOS + 1] = spot
+		end
+	end
+	for _, SPOTS in ipairs(self:linkSpots(GEOS, SPOT_LINK)) do
+		GROUPS[#GROUPS + 1] = SPOTS
+	end
+	return GROUPS
 end
 
 function MapGM:spotsInCells() --a new list of the metal and then the geo spots that are in a cell

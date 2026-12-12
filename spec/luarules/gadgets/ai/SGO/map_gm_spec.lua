@@ -196,7 +196,7 @@ end
 -- environment; the null map and game of shard_null get what SGO calls on them.
 local function newEnv(world, recorded)
 	local env = SpecEnv.new({
-		Game = setmetatable({ squareSize = 8, windMin = 0, windMax = 3 }, { __index = Game }),
+		Game = setmetatable({ squareSize = 8, windMin = 0, windMax = 3, gameID = world.gameID }, { __index = Game }),
 		Spring = newSpring(world, recorded),
 		UnitDefs = unitDefs(),
 		FeatureDefs = {},
@@ -1400,35 +1400,75 @@ describe("SGO MapGM", function()
 			assert.same({}, mapgm.RESOURCES.LIST)
 		end)
 
-		it("keeps one metal spot every 2 x 2 cells with more than 1024, and all of them up to 1024", function()
-			local function metalMap(size)
-				local metals = {}
-				for n = 0, size - 1 do
-					metals[n + 1] = { x = 10 + n % 48 * 32, y = 10, z = 10 + math.floor(n / 48) * 32 }
-				end
-				return { metals = metals }
-			end
-
-			assert.equal(1024, #boot(metalMap(1024)).METALS)
-			assert.equal(6, #boot(metalMap(1025)).METALS)
-		end)
-
-		it("makes no spot group on a metal map, with more than 1024 spots", function()
+		-- size spots, 32 elmos apart in rows of 48 from 10, 10: 64 in a full cell; the map has 6 x 4 cells
+		local function metalMap(size, gameID)
 			local metals = {}
-			for n = 0, 1024 do
+			for n = 0, size - 1 do
 				metals[n + 1] = { x = 10 + n % 48 * 32, y = 10, z = 10 + math.floor(n / 48) * 32 }
 			end
-			local mapgm = boot({ metals = metals })
+			return { metals = metals, gameID = gameID }
+		end
+
+		-- the cells of the spots kept, and for each the spots kept in it
+		local function keptCells(mapgm, gridgm)
+			local CELLS = {}
+			for _, spot in ipairs(mapgm.METALS) do
+				local i = gridgm:PosToIndex(spot)
+				CELLS[i] = (CELLS[i] or 0) + 1
+			end
+			return CELLS
+		end
+
+		it("keeps all the spots up to 1024; with more, all the spots of one cell in every square of 2 x 2", function()
+			assert.equal(1024, #boot(metalMap(1024)).METALS)
+			local world = metalMap(1025, "a1b2")
+			local mapgm, gridgm = boot(world)
+			local SQUARES, ALL = {}, {}
+			for _, spot in ipairs(world.metals) do
+				local i = gridgm:PosToIndex(spot)
+				ALL[i] = (ALL[i] or 0) + 1
+			end
+			for i, count in pairs(keptCells(mapgm, gridgm)) do
+				assert.equal(ALL[i], count) -- all of them
+				local X, Z = gridgm:IndexToGrid(i)
+				local square = math.floor((X - 1) / 2) .. " " .. math.floor((Z - 1) / 2)
+				assert.is_nil(SQUARES[square]) -- one cell a square
+				SQUARES[square] = i
+			end
+			local squares = 0
+			for _ in pairs(SQUARES) do
+				squares = squares + 1
+			end
+			assert.equal(6, squares) -- the spots cover 6 x 3 cells
+		end)
+
+		it("chooses the cells by the GameID: the same for the same game", function()
+			local first = keptCells(boot(metalMap(1025, "a1b2")))
+			assert.same(first, keptCells(boot(metalMap(1025, "a1b2"))))
+			local differ = false
+			for _, id in ipairs({ "c3d4", "e5f6", "0789", "ffff" }) do
+				for i in pairs(keptCells(boot(metalMap(1025, id)))) do
+					differ = differ or first[i] == nil
+				end
+			end
+			assert.is_true(differ)
+		end)
+
+		it("makes a group of every cell kept on a metal map, with more than 1024 spots", function()
+			local world = metalMap(1025, "a1b2")
+			local mapgm, gridgm = boot(world)
 
 			assert.is_true(mapgm.metalMap)
-			assert.same({}, mapgm.SPOT_GROUPS)
-			assert.is_true(#mapgm.RESOURCES.LIST > 0)
-			for _, i in ipairs(mapgm.RESOURCES.LIST) do
-				assert.is_nil(mapgm.RESOURCES:Get(i).group)
+			assert.equal(6, #mapgm.SPOT_GROUPS)
+			for _, GROUP in ipairs(mapgm.SPOT_GROUPS) do
+				assert.equal(1, #GROUP.CELLS)
+			end
+			for i in pairs(keptCells(mapgm, gridgm)) do
+				assert.is_not_nil(mapgm.RESOURCES:Get(i).group)
 			end
 
-			metals[1025] = nil
-			local plain = boot({ metals = metals })
+			world.metals[1025] = nil
+			local plain = boot(world)
 			assert.is_false(plain.metalMap)
 			assert.is_true(#plain.SPOT_GROUPS > 0)
 		end)

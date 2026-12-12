@@ -1307,15 +1307,14 @@ describe("SGO EcoAM", function()
 			assert.is_nil(FIELD.team)
 		end)
 
-		it("are none on a metal map, the nuclei are", function()
+		it("are the groups of MapGM on a metal map too (a cell each), and the nuclei are", function()
 			world.ally.mapgm.metalMap = true
 			start(OURS, 10, 10)
 			rectangle(8, 8, 12, 12)
 			group({ { 2, 2 } })
 			load()
 			round()
-			assert.same({}, ecoam:MetalFields(OURS))
-			assert.same({}, ecoam.FIELDS)
+			assert.equal(1, #ecoam.FIELDS)
 			assert.equal("T1", kinds()[1])
 		end)
 

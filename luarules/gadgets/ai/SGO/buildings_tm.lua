@@ -164,7 +164,7 @@ function BuildingsTM:scratch() --tables used again by every call
 end
 
 function BuildingsTM:spots() --the metal spots of MapGM: who has each one
-	self.SPOTS = self.ai.mapgm.metalMap and {} or self.ai.mapgm.METALS ---@type table[] on a metal map, none yet
+	self.SPOTS = self.ai.mapgm.METALS ---@type table[] on a metal map, the ones chosen (MapGM:simplifyMetals)
 	self.SPOT_INDEX = {} ---@type table<table, integer> spot -> its place in SPOTS
 	self.SPOT_STATE = {} ---@type integer[] spot -> 0 free, the ID of our extractor, minus the builder that has it
 	self.UPGRADING = {} ---@type table<integer, integer?> spot -> the builder promised an advanced extractor on ours there
