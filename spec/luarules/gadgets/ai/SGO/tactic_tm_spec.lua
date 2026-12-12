@@ -263,14 +263,27 @@ describe("SGO TacticTM", function()
 	end)
 
 	describe("the storages and the converters", function()
-		it("a metal storage is wanted with the metal high and its income over 20, whatever the energy", function()
-			local VALUES = { metalLevel = 0.9, metalIncome = 30, mstorages = 0, energyLevel = 0, energyIncome = 0 }
-			assert.is_true(scoreWith("mstorage", VALUES) > 0)
-			VALUES.mstorages = 1
-			assert.are.equal(0, scoreWith("mstorage", VALUES))
-			VALUES.mstorages, VALUES.metalIncome = 0, 10
-			assert.are.equal(0, scoreWith("mstorage", VALUES))
-		end)
+		it(
+			"a metal storage is due with the metal over 75%, its income over 20 and the energy income over 200, one",
+			function()
+				local frame = 0
+				local function due(metal, metalIncome, energyIncome)
+					world.metal = metal
+					world.flows.metal.income, world.flows.energy.income = metalIncome, energyIncome
+					frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
+					turnAt(frame)
+					return tactictm.VALUES.mstorageDue == 1 and intent("mstorage").score > 0
+				end
+				assert.is_true(due(800, 21, 201))
+				assert.is_false(due(700, 21, 201))
+				assert.is_false(due(800, 19, 201))
+				assert.is_false(due(800, 21, 199))
+				world.ai.buildingstm.CountOf = function(_, defID)
+					return defID == ids.armmstor and 1 or 0
+				end
+				assert.is_false(due(800, 21, 201))
+			end
+		)
 
 		it("a converter is wanted with the energy overflowing, and not over 80% of the energy converted", function()
 			local VALUES = { energyFlow = 1.5, energyLevel = 1, energyIncome = 800, converted = 0.5 }

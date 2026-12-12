@@ -6,7 +6,7 @@
 --when each is wanted, BuildersTM:tryOpening how it is done):
 --  startMex: the extractors of the start, a short walk away; startEnergy: the first energy buildings; lab: the lab
 --  energyUntilUp: energy until the energy grows again after the lab; energyShort: energy when it is short
---  converter: an energy converter when the energy overflows; mstorage: a metal storage when the metal is high
+--  converter: an energy converter when the energy overflows; mstorage: a metal storage when it is due (TacticTM)
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
 --  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
@@ -28,7 +28,6 @@ Openings = {
 	ENERGY_UP_LEVEL = 0.2, --@tune 0.1 0.4
 	CONVERTERS = 1, --@tune 1 2 energy converters of the opening at most
 	OVERFLOW = 0.9, --@tune 0.45 1 part of the energy storage over which the energy overflows: a converter
-	MSTORAGE_LEVEL = 0.75, --@tune 0.375 1 part of the metal storage over which a metal storage is due
 	FRONT_MEX = 2, --@tune 1 4 extractors near the front
 	FRONT_TOWERS = 2, --@tune 1 4 light laser towers near the front
 	FRONT_RADARS = 1, --@tune 1 2

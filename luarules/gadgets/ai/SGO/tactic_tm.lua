@@ -25,7 +25,12 @@ local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --map (Game.windMax - Game.windMin): the wind makes the energy go up and down
 local STORAGE_LEAST = 1 --@tune 1 2
 local STORAGE_PER_WIND = 0.1 --@tune 0.05 0.2
-local MSTORAGE_MOST = 1 --@tune 1 2 metal storages at most (STAI _mstor_: 1)
+--a metal storage, of STAI (_mstor_, decision 60): the metal level over MSTORAGE_METAL_LEVEL, its income over
+--MSTORAGE_METAL_INCOME and the energy income over MSTORAGE_ENERGY_INCOME, while fewer than MSTORAGE_MOST: no curve
+local MSTORAGE_METAL_LEVEL = 0.75 --@tune 0.5 0.9
+local MSTORAGE_METAL_INCOME = 20 --@tune 10 40
+local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
+local MSTORAGE_MOST = 1 --@tune 1 2
 --builders wanted for a lab: the units that fight of the mobility and of the level of its builders over K, between
 --BUILDERS_MIN and BUILDERS_MAX (STAI: techs, numeric min 1, mtype 5, max 3; the user: 3 to 7, more than 10 is wrong)
 local K_T1 = 5 --@tune 3 10
@@ -112,10 +117,8 @@ local OPTIONS = {
 		family = "build",
 		job = "mstorage",
 		pending = 1,
-		CONSIDERATIONS = { --STAI _mstor_ without the energy (the user): M.full > 0.75 and M.income > 20, one
-			{ input = "metalLevel", curve = "linear", from = 0.7, to = 0.8 },
-			{ input = "metalIncome", curve = "soft", from = 12, to = 18 }, --DSD (T57b): 8-25 by minute 10
-			{ input = "mstorages", curve = "inverse", from = MSTORAGE_MOST - 1, to = MSTORAGE_MOST },
+		CONSIDERATIONS = { --1 or 0: see MSTORAGE_METAL_LEVEL
+			{ input = "mstorageDue", curve = "linear", from = 0, to = 1 },
 		},
 	},
 	{
@@ -414,6 +417,7 @@ local INPUT_ORDER = {
 	"storages",
 	"storagesLeft",
 	"mstorages",
+	"mstorageDue",
 	"converted",
 	"aconverted",
 	"nanos",
@@ -838,7 +842,7 @@ function WANTS.converter(self)
 end
 
 function WANTS.mstorage(self)
-	return countOf(self, "mstorage") < MSTORAGE_MOST and self.VALUES.metalLevel > Openings.MSTORAGE_LEVEL
+	return self.VALUES.mstorageDue == 1
 end
 
 function WANTS.nano(self)
@@ -1100,6 +1104,14 @@ end
 
 function INPUTS.mstorages(self)
 	return countOf(self, "mstorage")
+end
+
+function INPUTS.mstorageDue(self) --1 if a metal storage is due (see MSTORAGE_METAL_LEVEL), else 0
+	local due = self:Input("mstorages") < MSTORAGE_MOST
+		and self:Input("metalLevel") > MSTORAGE_METAL_LEVEL
+		and self:Input("metalIncome") > MSTORAGE_METAL_INCOME
+		and self:Input("energyIncome") > MSTORAGE_ENERGY_INCOME
+	return due and 1 or 0
 end
 
 function INPUTS.nanos(self)
