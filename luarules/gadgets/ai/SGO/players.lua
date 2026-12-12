@@ -274,9 +274,7 @@ end
 ---@return PlayerEvent[], integer
 function Players:Events(from)
 	local AFTER = self.AFTER
-	for n = #AFTER, 1, -1 do
-		AFTER[n] = nil
-	end
+	Toolbox.ClearTail(AFTER, 0)
 	for seq = math.max(from + 1, self.lastEvent - MAX_EVENTS + 1, 1), self.lastEvent do
 		AFTER[#AFTER + 1] = self.EVENTS[(seq - 1) % MAX_EVENTS + 1]
 	end

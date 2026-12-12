@@ -159,9 +159,7 @@ local function distinct(VALUES, descending) --VALUES sorted, each once
 			VALUES[kept] = VALUES[k]
 		end
 	end
-	for k = #VALUES, kept + 1, -1 do
-		VALUES[k] = nil
-	end
+	Toolbox.ClearTail(VALUES, kept)
 	return VALUES
 end
 
@@ -765,9 +763,7 @@ function BuildGM:SitesIn(defID, i, facing, OUT)
 			end
 		end
 	end
-	for k = #OUT, 2 * count + 1, -1 do
-		OUT[k] = nil
-	end
+	Toolbox.ClearTail(OUT, 2 * count)
 	return count
 end
 

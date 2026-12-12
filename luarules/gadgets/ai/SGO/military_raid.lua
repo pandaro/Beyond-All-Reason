@@ -432,9 +432,7 @@ function MilitaryTM:RaidTargets()
 		end
 	end
 	local TARGETS, count = self.RAID_TARGETS, self.raidTargetCount
-	for n = #TARGETS, count + 1, -1 do
-		TARGETS[n] = nil
-	end
+	Toolbox.ClearTail(TARGETS, count)
 	local group = RAID_GROUP * RAID_GROUP
 	for n = 1, count do
 		local TARGET = TARGETS[n] --[[@as table]]

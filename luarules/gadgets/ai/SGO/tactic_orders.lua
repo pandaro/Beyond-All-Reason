@@ -70,9 +70,7 @@ function TacticTM:watchOrders()
 			airState = role == "air" and airState ~= "hold" and "more" or airState
 		end
 	end
-	for n = #JOBS, count + 1, -1 do
-		JOBS[n] = nil
-	end
+	Toolbox.ClearTail(JOBS, count)
 	table.sort(JOBS, earlier)
 	self.jobCount = count
 	if airState ~= self.airState then

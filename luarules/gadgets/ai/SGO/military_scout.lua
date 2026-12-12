@@ -550,9 +550,7 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 	if count == 0 then
 		ROUTE[1], ROUTE[2], count = toX, toZ, 1
 	end
-	for k = #ROUTE, 2 * count + 1, -1 do
-		ROUTE[k] = nil
-	end
+	Toolbox.ClearTail(ROUTE, 2 * count)
 	scout.routeCount = count
 	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
 	local length, lastX, lastZ = 0, x, z ---@type number, number, number

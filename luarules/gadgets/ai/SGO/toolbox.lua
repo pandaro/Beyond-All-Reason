@@ -17,6 +17,12 @@ function Toolbox.DistanceSquared(x1, z1, x2, z2) --the square of Distance, to co
 	return dx * dx + dz * dz
 end
 
+function Toolbox.ClearTail(list, n) --drop what a longer use left in list after n: 0 empties it
+	for k = #list, n + 1, -1 do
+		list[k] = nil
+	end
+end
+
 --the height of the corner v, w of the squares (vertices from 0, sideX + 1 by sideZ + 1), as the heightmap holds it
 function Toolbox.Corner(v, w, sideX, sideZ)
 	local getHeight = Spring.GetGroundHeight

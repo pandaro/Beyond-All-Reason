@@ -154,9 +154,7 @@ function StaticAM:near()
 	end
 	self.territoryVersion, self.baseCells = version, BASES
 	local SOURCES = self.SOURCES
-	for n = #SOURCES, 1, -1 do
-		SOURCES[n] = nil
-	end
+	Toolbox.ClearTail(SOURCES, 0)
 	for i = 1, self.ai.gridgm.gridArea do
 		if control:TerritoryAt("G", i) == "ours" then
 			SOURCES[#SOURCES + 1] = i
@@ -264,12 +262,6 @@ local function sameList(A, B)
 	return true
 end
 
-local function clear(list)
-	for n = #list, 1, -1 do
-		list[n] = nil
-	end
-end
-
 function StaticAM:bump()
 	self.version = self.version % MAX_VERSION + 1
 end
@@ -295,7 +287,7 @@ end
 --traffic, where the enemies started and the chokes on the border. A new set makes the paths again
 function StaticAM:lookEntries(GROUND)
 	local NEXT = self.NEXT_ENTRIES
-	clear(NEXT)
+	Toolbox.ClearTail(NEXT, 0)
 	for _ = 1, ENTRIES do
 		local best = self:hottest(GROUND, self.HOT, nil)
 		best = self:hottest(GROUND, self.ai.damageam.DAMAGE.LIST, best)
@@ -391,9 +383,7 @@ function StaticAM:fallbackEntries(GROUND, NEXT)
 			NEXT[last] = NEXT[n]
 		end
 	end
-	for n = #NEXT, last + 1, -1 do
-		NEXT[n] = nil
-	end
+	Toolbox.ClearTail(NEXT, last)
 end
 
 function StaticAM:isOutside(i)
@@ -405,8 +395,8 @@ end
 
 function StaticAM:lookTargets(GROUND)
 	local CELLS, KINDS = self.NEXT_TARGETS, self.NEXT_KINDS
-	clear(CELLS)
-	clear(KINDS)
+	Toolbox.ClearTail(CELLS, 0)
+	Toolbox.ClearTail(KINDS, 0)
 	local control, ecoam = self.ai.controlam, self.ai.ecoam
 	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
 		local _, _, isDead = Spring.GetTeamInfo(teamId, false)

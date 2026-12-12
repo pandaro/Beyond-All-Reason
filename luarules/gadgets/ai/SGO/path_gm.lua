@@ -260,9 +260,7 @@ function PathGM:Path(mtype, allyId, x1, z1, x2, z2, OUT, COSTS, turnsOnly, half)
 			self:leaveLabs(mtype, allyId, c, count, OUT, half)
 		end
 	end
-	for k = #OUT, 2 * count + 1, -1 do
-		OUT[k] = nil
-	end
+	Toolbox.ClearTail(OUT, 2 * count)
 	return count
 end
 

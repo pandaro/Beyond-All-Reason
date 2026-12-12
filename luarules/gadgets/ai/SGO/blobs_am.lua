@@ -263,9 +263,7 @@ function BlobsAM:start(KIND) --the blobs become the old ones
 	KIND.OWNER, KIND.OLD_OWNER = KIND.OLD_OWNER, KIND.OWNER
 	KIND.CELLS:Clear()
 	local FOUND = self.FOUND
-	for n = #FOUND, 1, -1 do
-		FOUND[n] = nil
-	end
+	Toolbox.ClearTail(FOUND, 0)
 end
 
 function BlobsAM:find(KIND, ENEMY)

@@ -144,9 +144,7 @@ end
 function MilitaryTM:breachAnchors(staticam)
 	local CANDIDATES, grid = self.BREACH_CANDIDATES, self.ai.gridgm
 	local COVER = self.ai.coveram.COVER.G ---@type table
-	for n = #CANDIDATES, 1, -1 do
-		CANDIDATES[n] = nil
-	end
+	Toolbox.ClearTail(CANDIDATES, 0)
 	local reach = BREACH_REACH * BREACH_REACH
 	for _, TARGET in ipairs(staticam:Targets()) do
 		local TARGET_POS = grid.CELLS[TARGET.INDEX].POS

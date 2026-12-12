@@ -27,14 +27,6 @@ end
 
 local MAX_STAMP = 16777215 --CAUTION: the engine's numbers are floats, integers are exact up to 2^24
 
-local function clearTail(list, n) --drop what a longer use left in list after n
-	local k = n + 1
-	while list[k] ~= nil do
-		list[k] = nil
-		k = k + 1
-	end
-end
-
 -- geometry
 
 function GridGM:basicGridInfo() --capture the map size and set the grid geometry
@@ -262,7 +254,9 @@ function GridGM:Flood(i, accept, out, NEIGHBOURS) --the region connected to i wh
 	if accept(i) then
 		n = self:floodFrom(i, accept, out, NEIGHBOURS or self.NEIGHBOURS, self:nextStamp())
 	end
-	clearTail(out, n)
+	for k = #out, n + 1, -1 do
+		out[k] = nil
+	end
 	return out, n
 end
 
@@ -282,7 +276,10 @@ function GridGM:Regions(accept, NEIGHBOURS, OUT, CELLS)
 				count = count + 1
 				local region = REGIONS[count] or {}
 				REGIONS[count] = region
-				clearTail(region, self:floodFrom(i, accept, region, NEIGHBOURS, stamp))
+				local size = self:floodFrom(i, accept, region, NEIGHBOURS, stamp)
+				for k = #region, size + 1, -1 do
+					region[k] = nil
+				end
 			end
 		end
 	end
@@ -329,7 +326,9 @@ function GridGM:AreaCells(X, Z, R, out) --the indexes of the square of cells wit
 			out[n] = self:GridToIndex(cellX, cellZ)
 		end
 	end
-	clearTail(out, n)
+	for k = #out, n + 1, -1 do
+		out[k] = nil
+	end
 	return n
 end
 
@@ -344,7 +343,9 @@ function GridGM:RingCells(X, Z, R, out) --the indexes of the cells exactly R fro
 			end
 		end
 	end
-	clearTail(out, n)
+	for k = #out, n + 1, -1 do
+		out[k] = nil
+	end
 	return n
 end
 

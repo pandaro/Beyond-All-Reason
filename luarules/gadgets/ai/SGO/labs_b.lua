@@ -62,9 +62,7 @@ end
 --engine puts them one after the other in the queue of the lab
 function LabsB:Order(defID, size)
 	local COMMANDS = self.COMMANDS
-	for n = size + 1, #COMMANDS do
-		COMMANDS[n] = nil
-	end
+	Toolbox.ClearTail(COMMANDS, size)
 	for n = 1, size do
 		COMMANDS[n] = -defID
 	end

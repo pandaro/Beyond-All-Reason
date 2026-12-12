@@ -24,6 +24,22 @@ describe("SGO Toolbox", function()
 		end)
 	end)
 
+	describe("ClearTail", function()
+		it("drops what a longer use left in a list after n", function()
+			local LIST = { 1, 2, 3, 4, 5 }
+			Toolbox.ClearTail(LIST, 2)
+			assert.same({ 1, 2 }, LIST)
+		end)
+
+		it("empties the list with 0, and leaves a list as long as n alone", function()
+			local LIST, SAME = { "a", "b" }, { "a", "b" }
+			Toolbox.ClearTail(SAME, 2)
+			Toolbox.ClearTail(LIST, 0)
+			assert.same({}, LIST)
+			assert.same({ "a", "b" }, SAME)
+		end)
+	end)
+
 	describe("Lanchester", function()
 		it("gives the ratio of the forces, damage a second times health, and what the winner keeps", function()
 			-- 10 units of 10 dps and 100 hp against 5 of the same: 4 times the force, sqrt(1 - 1/4) of the units left

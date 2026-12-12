@@ -797,9 +797,7 @@ function TacticTM:OpeningJobs(builder)
 			end
 		end
 	end
-	for n = #JOBS, count + 1, -1 do
-		JOBS[n] = nil
-	end
+	Toolbox.ClearTail(JOBS, count)
 	return JOBS, count
 end
 

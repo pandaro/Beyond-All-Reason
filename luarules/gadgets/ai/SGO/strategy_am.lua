@@ -411,9 +411,7 @@ function StrategyAM:react(from, EVENT) --the EVENTS rows of the event
 	for _, ROW in ipairs(StrategyReactions.EVENTS) do
 		if ROW.from == from and ROW.kind == EVENT.kind and ROW.test(self, EVENT) then
 			local OUT = self.OUT
-			for n = #OUT, 1, -1 do
-				OUT[n] = nil
-			end
+			Toolbox.ClearTail(OUT, 0)
 			ROW.answer(self, EVENT, OUT)
 			for _, SPEC in ipairs(OUT) do
 				self:open(SPEC, ROW)

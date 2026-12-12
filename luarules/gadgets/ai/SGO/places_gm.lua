@@ -236,9 +236,7 @@ function PlacesGM:order(count, facing, isLab)
 	for n = 1, count do
 		ORDER[n] = n
 	end
-	for n = #ORDER, count + 1, -1 do
-		ORDER[n] = nil
-	end
+	Toolbox.ClearTail(ORDER, count)
 	if isLab then
 		sortSites, sortX, sortZ = self.SITES, DOOR_X[facing], DOOR_Z[facing]
 		table.sort(ORDER, doorFirst)

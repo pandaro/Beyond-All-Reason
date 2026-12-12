@@ -91,12 +91,8 @@ local function resetCell(CELL)
 	CELL.EXTRAS = CELL.EXTRAS or {} ---@type number[] x, z, defID of every extra place, in a row
 	CELL.STATE = CELL.STATE or {} ---@type integer[] place -> 0 free, the ID of the building on it, minus the builder that has it
 	CELL.DROPPED = CELL.DROPPED or {} ---@type table<integer, boolean?> place -> never given again
-	for n = #CELL.STATE, 1, -1 do
-		CELL.STATE[n] = nil
-	end
-	for n = #CELL.EXTRAS, 1, -1 do
-		CELL.EXTRAS[n] = nil
-	end
+	Toolbox.ClearTail(CELL.STATE, 0)
+	Toolbox.ClearTail(CELL.EXTRAS, 0)
 	for n in pairs(CELL.DROPPED) do
 		CELL.DROPPED[n] = nil
 	end
@@ -435,9 +431,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 			end
 		end
 	end
-	for n = #OUT, count + 1, -1 do
-		OUT[n] = nil
-	end
+	Toolbox.ClearTail(OUT, count)
 	return count
 end
 
@@ -492,9 +486,7 @@ function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
 			OUT[n], DISTANCES[n] = k, distance
 		end
 	end
-	for n = #OUT, count + 1, -1 do
-		OUT[n] = nil
-	end
+	Toolbox.ClearTail(OUT, count)
 	return count
 end
 
@@ -957,9 +949,7 @@ function BuildingsTM:candidates(role, x, z)
 	if role == "solar" or role == "wind" then
 		count = self:aroundLab(LAB_SOLAR_REACH, count)
 	end
-	for k = #self.CANDIDATES, count + 1, -1 do
-		self.CANDIDATES[k] = nil
-	end
+	Toolbox.ClearTail(self.CANDIDATES, count)
 	return count
 end
 

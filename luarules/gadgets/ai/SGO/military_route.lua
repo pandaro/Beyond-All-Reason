@@ -52,9 +52,7 @@ function MilitaryTM:routeOf(x, z, PATH, first, last)
 		end
 		lastX, lastZ = pointX, pointZ
 	end
-	for k = #ROUTE, 2 * n + 1, -1 do
-		ROUTE[k] = nil
-	end
+	Toolbox.ClearTail(ROUTE, 2 * n)
 	return n
 end
 

@@ -256,9 +256,7 @@ function MilitaryTM:Booms()
 				end
 			end
 		end
-		for j = #NEAR, n + 1, -1 do
-			NEAR[j] = nil
-		end
+		Toolbox.ClearTail(NEAR, n)
 	end
 	return count
 end
@@ -426,9 +424,7 @@ function MilitaryTM:AirRoad(UNIT, x, z, toX, toZ)
 	end
 	n = n + 1
 	ROAD[2 * n - 1], ROAD[2 * n] = toX, toZ
-	for k = #ROAD, 2 * n + 1, -1 do
-		ROAD[k] = nil
-	end
+	Toolbox.ClearTail(ROAD, 2 * n)
 	return n, risk
 end
 

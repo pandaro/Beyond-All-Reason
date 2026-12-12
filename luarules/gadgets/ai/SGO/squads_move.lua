@@ -126,9 +126,7 @@ function MilitaryMove.escort(squads, SQUAD, first)
 			IDS[guards] = MEMBERS[n].id
 		end
 	end
-	for n = #IDS, guards + 1, -1 do
-		IDS[n] = nil
-	end
+	Toolbox.ClearTail(IDS, guards)
 	SQUAD.serial = SQUAD.serial + 1
 	if guards > 0 then
 		squads:OnUnit(IDS, CMD.GUARD, leader.id)

@@ -1162,9 +1162,7 @@ function MapGM:ComponentsIn(mtype, i, OUT) --the components of mtype in the cell
 		OUT[1], OUT[2] = self:mainOf(CLASS, i), self.TERRAIN.PASSABLE[mtype]:Get(i) * cellArea
 		count = 1
 	end
-	for k = #OUT, 2 * count + 1, -1 do
-		OUT[k] = nil
-	end
+	Toolbox.ClearTail(OUT, 2 * count)
 	return count
 end
 
@@ -1517,9 +1515,7 @@ function MapGM:keepInMap(POINTS, halfX, halfZ) --keep in POINTS only the positio
 			kept = kept + 3
 		end
 	end
-	for k = #POINTS, kept + 1, -1 do
-		POINTS[k] = nil
-	end
+	Toolbox.ClearTail(POINTS, kept)
 end
 
 -- debug drawing

@@ -106,9 +106,7 @@ function MilitaryTM:Hunts(frame)
 			self.INTRUDER_FRAME[unitID], self.INTRUDER_WHY[unitID] = nil, nil
 		end
 	end
-	for n = #INTRUDERS, kept + 1, -1 do
-		INTRUDERS[n] = nil
-	end
+	Toolbox.ClearTail(INTRUDERS, kept)
 end
 
 --the layer of threat where the prey is, for the hunters that hit it

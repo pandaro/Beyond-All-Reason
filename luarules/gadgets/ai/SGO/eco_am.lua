@@ -628,9 +628,7 @@ end
 function EcoAM:makeFront()
 	self.frontReady = true
 	local FRONT_CELLS = self.FRONT_CELLS
-	for n = #FRONT_CELLS, 1, -1 do
-		FRONT_CELLS[n] = nil
-	end
+	Toolbox.ClearTail(FRONT_CELLS, 0)
 	local controlam = self.ai.controlam
 	local hostile = controlam:Count("G", "enemy") + controlam:Count("G", "contested")
 	for i = 1, hostile > 0 and self.ai.gridgm.gridArea or 0 do
@@ -681,9 +679,7 @@ function EcoAM:lookZones()
 	end
 	self:findExtractors()
 	for _, TEAM in ipairs(self.TEAM_LIST) do
-		for n = #TEAM.ZONES, 1, -1 do
-			TEAM.ZONES[n] = nil
-		end
+		Toolbox.ClearTail(TEAM.ZONES, 0)
 	end
 	for _, ZONE in ipairs(self.ZONES) do
 		self:countSpots(ZONE)

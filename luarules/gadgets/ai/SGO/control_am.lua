@@ -514,19 +514,13 @@ function ControlAM:bases()
 	end
 end
 
-local function clear(list)
-	for n = #list, 1, -1 do
-		list[n] = nil
-	end
-end
-
 function ControlAM:lookBases()
-	clear(self.LOOKED)
+	Toolbox.ClearTail(self.LOOKED, 0)
 	for _, TEAM in ipairs(self.ai.ecoam.TEAM_LIST) do
 		self.LOOKED[#self.LOOKED + 1] = TEAM.ANCHOR
 	end
 	self:moveBase("OURS")
-	clear(self.LOOKED)
+	Toolbox.ClearTail(self.LOOKED, 0)
 	if self:lookEnemy() then
 		self:moveBase("ENEMY")
 	end
@@ -570,7 +564,7 @@ end
 
 --the shortest paths from the bases to every cell, with PathGM:Dijkstra: a diagonal step is longer than a straight one
 function ControlAM:makeDistances(GROUND, name)
-	clear(self.ENTRIES)
+	Toolbox.ClearTail(self.ENTRIES, 0)
 	for _, i in ipairs(self.BASES[name]) do
 		self.ENTRIES[#self.ENTRIES + 1] = self:NearNetwork(GROUND, i)
 	end

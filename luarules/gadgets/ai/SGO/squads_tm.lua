@@ -394,9 +394,7 @@ function SquadsTM:rebuild(SQUAD) --IDS from MEMBERS, used again
 	for n = 1, #MEMBERS do
 		IDS[n] = MEMBERS[n].id
 	end
-	for n = #IDS, #MEMBERS + 1, -1 do
-		IDS[n] = nil
-	end
+	Toolbox.ClearTail(IDS, #MEMBERS)
 	SQUAD.dirty = false
 	SQUAD.members = SQUAD.members + 1
 end

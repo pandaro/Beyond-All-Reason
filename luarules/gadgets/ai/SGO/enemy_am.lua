@@ -560,9 +560,7 @@ local function resetStatic(CELL)
 	CELL.BUILDINGS = CELL.BUILDINGS or {}
 	CELL.METAL = CELL.METAL or {}
 	CELL.RANGE = CELL.RANGE or {}
-	for n = #CELL.BUILDINGS, 1, -1 do
-		CELL.BUILDINGS[n] = nil
-	end
+	Toolbox.ClearTail(CELL.BUILDINGS, 0)
 	clearStatic(CELL)
 end
 
@@ -916,9 +914,7 @@ end
 
 function EnemyAM:listClusters()
 	local LIST = self.CLUSTERS
-	for n = #LIST, 1, -1 do
-		LIST[n] = nil
-	end
+	Toolbox.ClearTail(LIST, 0)
 	for _, ECO in pairs(self.ZONE_ECO) do
 		if ECO.metal >= ECO_CLUSTER_METAL then
 			LIST[#LIST + 1] = ECO

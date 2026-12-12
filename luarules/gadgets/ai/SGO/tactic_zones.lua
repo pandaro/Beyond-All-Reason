@@ -213,9 +213,7 @@ function TacticTM:lookZones()
 		end
 	end
 	local LIST = self.OUR_LIST
-	for n = #LIST, 1, -1 do
-		LIST[n] = nil
-	end
+	Toolbox.ClearTail(LIST, 0)
 	for _, ZONE in ipairs(zonesgm:Zones("land")) do
 		if OURS[ZONE.id] then
 			LIST[#LIST + 1] = ZONE.id

@@ -74,9 +74,7 @@ function PlacementTM:keepArea(SPOTS, count, expansion, commander)
 			SPOTS[kept] = SPOTS[n]
 		end
 	end
-	for n = #SPOTS, kept + 1, -1 do
-		SPOTS[n] = nil
-	end
+	Toolbox.ClearTail(SPOTS, kept)
 	return kept
 end
 
