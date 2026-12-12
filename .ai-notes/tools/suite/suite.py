@@ -9,6 +9,12 @@ Commands (the launcher `suite` runs this file with the Python of ~/.spring/sgo-s
   suite stop [ora]   stop after the game running ("ora": now, the game running is lost and played again)
   suite stato        what runs, what was played last
   suite guarda [gruppo]   the next game (of that group) with graphics, at normal speed
+  suite controllo    for the controller: the suite alive or not, the games since the last check, memory and disk
+  suite rilancia     for the controller: starts the loop again if it died without a written reason (not a third
+                     time in a row)
+  suite nota <testo|->   a line in note/<day>.md ("-": the lines of stdin; controllore.sh files so the controller's
+                     answer)
+  suite vivo         exit status 0 if the loop runs, 2 if it stopped with a reason, 1 if it died without one
   suite scena <nome> [corse] [commit]   a scene of the test bench (run_sgo_scene.sh) on the clone, one run at a time
                      (default 4 runs, HEAD of the real repository); it waits for the game of the suite in progress
 
@@ -71,6 +77,10 @@ OPTIONS_FILE = os.path.join(SUITE, "opzioni.json")  # the options of the last `s
 ERRORS_FILE = os.path.join(SUITE, "suite.err")  # what the loop writes on stderr
 SESSION = "suite"  # the tmux session: window "corsa" (the loop) and "controllore"
 SUMMARY_KINDS = ("termometro", "scaletta", "perso", "tempi")
+CHECK_FILE = os.path.join(SUITE, "controllore.json")  # when the controller looked last
+NOTES = os.path.join(SUITE, "note")  # the controller's note, one a day
+RELAUNCHES = 2  # relaunches in a row of a suite dead without a reason; the next one is not done
+DISK_GB = 5  # less free disk than this: the suite stops before the next game
 SKIPPED_FILE = os.path.join(SUITE, "saltate.json")  # games left out after two crashes; their map and group are not
 # drawn again in the free rounds until the line is removed by hand
 # the changes of the clone's working tree, undone after every game
@@ -793,7 +803,7 @@ def wait_for_room(control):
     return True
 
 
-def play(plan, control, attempt):
+def play(plan, control, attempt, key):
     """Plays one game of the plan on the clone; returns the finished game (its esito, dati, controlli), or None if
     the suite was stopped before the engine started."""
     if not wait_for_room(control):
@@ -826,7 +836,7 @@ def play(plan, control, attempt):
             save_json(RUNNING_FILE, {"pid": os.getpid(), "battito": now().isoformat(timespec="seconds"),
                                      "partita": game["partita_id"], "mappa": game["mappa"], "gruppo": game["gruppo"],
                                      "scheda": game.get("scheda"), "secondi": round(time.time() - started),
-                                     "ram_mb": usage["ram_mb"]})
+                                     "ram_mb": usage["ram_mb"], "motore_pid": process.pid, "chiave": key})
             size = os.path.getsize(snapshot) if os.path.exists(snapshot) else 0
             if size != last_size:
                 last_size, last_growth = size, time.time()
@@ -918,12 +928,25 @@ def run_suite(args):
     for path in (STOP_FILE, STOPPED_FILE):
         if os.path.exists(path):
             os.remove(path)
+    left = load_json(RUNNING_FILE, {})
+    if isinstance(left, dict) and left.get("motore_pid"):
+        try:
+            with open(f"/proc/{left['motore_pid']}/comm") as file:
+                orphan = file.read().strip() in ("spring", "spring-headless")
+        except OSError:
+            orphan = False
+        if orphan:
+            log(f"il motore della partita {left.get('partita')} gira ancora, senza la suite: lo fermo")
+            try:
+                os.killpg(left["motore_pid"], signal.SIGKILL)
+            except ProcessLookupError:
+                pass
     for stale in glob.glob(os.path.join(SUITE, "lavoro", "*")):
         log(f"cartella rimasta da una suite interrotta, cancellata: {os.path.basename(stale)}")
         shutil.rmtree(stale, ignore_errors=True)
     control = {"stop_now": False}
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda *_: control.update(stop_now=True))
+        signal.signal(number, lambda number, _: control.update(stop_now=signal.Signals(number).name))
     options = {"profilo": args.profilo, "gruppi": args.gruppi.split(",") if args.gruppi else list(GROUPS),
                "giri": args.giri, "specchio": args.specchio, "riferimento": args.riferimento,
                "solo_coda": args.solo_coda}
@@ -943,11 +966,17 @@ def run_suite(args):
         f"BARb {args.profilo}{', specchio' if args.specchio else ''}{', riferimento' if args.riferimento else ''}"
         f"{', solo la coda' if args.solo_coda else ''}")
     attempts = state.setdefault("tentativi", {})
+    if isinstance(left, dict) and left.get("chiave") in attempts:
+        attempts[left["chiave"]] -= 1  # a game cut by the death of the suite is played again as the same attempt
+        log(f"la partita {left.get('partita')} è stata tagliata dalla fine della suite: la rigioco")
     try:
         while True:
             save_json(STATE_FILE, state)
             request = stop_request()
-            if control["stop_now"] or request == "ora":
+            if control["stop_now"]:
+                stopped(f"fermata dal segnale {control['stop_now']}", by_hand=True)
+                break
+            if request == "ora":
                 stopped("stop ora, a mano", by_hand=True)
                 break
             if request == "fine":
@@ -968,6 +997,10 @@ def run_suite(args):
                 stopped(f"giri liberi finiti: fatti i {options['giri']} giri chiesti, o tutte le mappe saltate")
                 break
             plan["dal_vivo"] = bool(live)
+            free_disk = shutil.disk_usage(SUITE).free / 2**30
+            if free_disk < DISK_GB:
+                stopped(f"disco libero {free_disk:.1f} GB, meno di {DISK_GB}: non parte un'altra partita")
+                break
             if plan["tipo"] == "scheda":
                 key = f"scheda:{plan['scheda']}:{plan['indice']}"
             else:
@@ -975,7 +1008,7 @@ def run_suite(args):
             attempt = attempts.get(key, 0) + 1
             attempts[key] = attempt
             save_json(STATE_FILE, state)
-            game = play(plan, control, attempt)
+            game = play(plan, control, attempt, key)
             if game is None:
                 continue
             result = game["esito"]
@@ -1064,6 +1097,10 @@ def loop_args(args):
 def go(args):
     if alive():
         print("la suite gira già")
+        windows = tmux("list-windows", "-t", SESSION, "-F", "#{window_name}").stdout.split()
+        if not args.senza_controllore and "controllore" not in windows:
+            start_window("controllore", f"{shlex.quote(os.path.join(SUITE_TOOLS, 'controllore.sh'))} {args.controllo}")
+            print("avviato il controllore")
         return 0
     pool = json.load(open(os.path.join(SUITE_TOOLS, "pool.json")))
     print("coda:")
@@ -1079,8 +1116,104 @@ def go(args):
     state["saltate_di_fila"] = 0
     save_json(STATE_FILE, state)
     start_loop(loop_args(args))
+    if not args.senza_controllore:
+        start_window("controllore", f"{shlex.quote(os.path.join(SUITE_TOOLS, 'controllore.sh'))} {args.controllo}")
     print(f"partita: tmux attach -t {SESSION}; stato: suite stato; log: {os.path.join(SUITE, 'suite.log')}")
     return 0
+
+
+def loop_state():
+    """0: the loop runs; 2: it stopped with a written reason; 1: it died without one."""
+    if alive():
+        return 0
+    return 2 if os.path.exists(STOPPED_FILE) else 1
+
+
+def check():
+    """What the controller reads: the facts since its last check, the alarms in capitals."""
+    last = load_json(CHECK_FILE, {}).get("ultimo")
+    moment = now()
+    print(f"ora {moment:%Y-%m-%d %H:%M}; controllo precedente: {last or 'nessuno'}")
+    state = load_json(STATE_FILE, {})
+    code = loop_state()
+    if code == 0:
+        running = load_json(RUNNING_FILE, {})
+        beat = running.get("battito")
+        age = (moment - datetime.datetime.fromisoformat(beat)).total_seconds() if beat else None
+        if running.get("partita"):
+            print(f"suite: gira; partita in corso {running['partita']} ({running.get('gruppo')}, {running.get('mappa')}"
+                  f"{', scheda ' + running['scheda'] if running.get('scheda') else ''}) da {running.get('secondi')} s, "
+                  f"{running.get('ram_mb')} MB")
+        else:
+            print("suite: gira, fra due partite (o in attesa di memoria, di un motore che finisce, del clone)")
+        if age is not None and age > 900:
+            print(f"ALLARME: la suite non dà segni da {age / 60:.0f} minuti")
+    elif code == 2:
+        stop = load_json(STOPPED_FILE, {})
+        print(f"suite: FERMA alle {stop.get('ora')}, motivo scritto: {stop.get('motivo')}")
+    else:
+        print("suite: MORTA SENZA MOTIVO: va rilanciata con `suite rilancia`")
+    print(f"rilanci di fila: {state.get('rilanci_di_fila', 0)} (al più {RELAUNCHES})")
+    games = [g for g in journal() if not last or g.get("fine", "") > last]
+    print(f"partite finite dall'ultimo controllo: {len(games)}")
+    for g in games:
+        where = f"scheda {g['scheda']}, {g.get('serie')} {g.get('etichetta_commit')}" if g.get("scheda") else "giro libero"
+        print(f"  - {g['partita_id']} ({where}; {g.get('gruppo')} {g.get('mappa')}): {g['esito']}"
+              f"{'' if g.get('dati') else ', SENZA DATI'}, {g.get('durata_reale_s')} s, {g.get('ram_max_mb')} MB"
+              + "".join(f"; {fact.upper() if fact.startswith(('SGO', 'errori', 'finita')) else fact}"
+                        for fact in g.get("controlli", [])))
+    skipped = [line for line in load_json(SKIPPED_FILE, []) if not last or line.get("ora", "") > last]
+    print(f"partite SALTATE dall'ultimo controllo: {len(skipped)}" if skipped else "partite saltate dall'ultimo controllo: 0")
+    for line in skipped:
+        print(f"  - {line['gruppo']} {line['mappa']} ({line.get('scheda') or 'giro libero'}): {line['esito']}")
+    available, total = memory_mb()
+    disk = shutil.disk_usage(SUITE).free / 2**30
+    memory_text = f"memoria disponibile {available / 1024:.1f} GB su {total / 1024:.1f}"
+    if code != 0 and available < FREE_GB * 1024:
+        memory_text = "MEMORIA BASSA: " + memory_text
+    print(memory_text + f"; disco libero {disk:.0f} GB" + (" (DISCO BASSO)" if disk < 4 * DISK_GB else ""))
+    queue = [card_name(path) for path in sorted(glob.glob(os.path.join(QUEUE, "*.json")))]
+    print(f"coda: {', '.join(queue) if queue else 'vuota'}")
+    save_json(CHECK_FILE, {"ultimo": moment.isoformat(timespec="seconds")})
+
+
+def relaunch():
+    code = loop_state()
+    if code == 0:
+        print("la suite gira: niente da fare")
+        return 0
+    if code == 2:
+        print(f"la suite è ferma con un motivo scritto ({load_json(STOPPED_FILE, {}).get('motivo')}): non la rilancio")
+        return 2
+    state = load_json(STATE_FILE, {})
+    count = state.get("rilanci_di_fila", 0)
+    if count >= RELAUNCHES:
+        stopped(f"morta senza motivo dopo {count} rilanci di fila: non la rilancio più")
+        print(f"NON RILANCIATA: morta senza motivo dopo {count} rilanci di fila; fermata, motivo scritto")
+        return 2
+    state["rilanci_di_fila"] = count + 1
+    save_json(STATE_FILE, state)
+    start_loop(load_json(OPTIONS_FILE, {}).get("corri", []))
+    log(f"rilanciata dal controllore ({count + 1} di fila)")
+    print(f"rilanciata ({count + 1} di fila)")
+    return 0
+
+
+def note(words):
+    """Lines in note/<day>.md, each with the time: the words given, or with "-" the lines of stdin (the answer of
+    the controller, filed by controllore.sh)."""
+    os.makedirs(NOTES, exist_ok=True)
+    path = os.path.join(NOTES, f"{now():%Y-%m-%d}.md")
+    if not os.path.exists(path):
+        with open(path, "w") as file:
+            file.write(f"# Note del controllore, {now():%Y-%m-%d}\n\n")
+    lines = sys.stdin.read().splitlines() if words == ["-"] else [" ".join(words)]
+    lines = [re.sub(r"^\s*([-*•]|\d+\.)\s+", "", line).strip() for line in lines]
+    with open(path, "a") as file:
+        for line in lines:
+            if line:
+                file.write(f"- {now():%H:%M} {line}\n")
+    print(f"scritto in {path}")
 
 
 def add_loop_options(parser):
@@ -1132,6 +1265,11 @@ def main():
     watch = sub.add_parser("guarda")
     watch.add_argument("gruppo", nargs="?", default="")
     sub.add_parser("stato")
+    sub.add_parser("controllo")
+    sub.add_parser("rilancia")
+    words = sub.add_parser("nota")
+    words.add_argument("testo", nargs="+")
+    sub.add_parser("vivo")
     scene = sub.add_parser("scena", help="a scene of the test bench on the clone")
     scene.add_argument("nome")
     scene.add_argument("corse", nargs="?", default="4")
@@ -1151,6 +1289,16 @@ def main():
             file.write(args.gruppo)
     elif args.command == "stato":
         status()
+    elif args.command == "controllo":
+        check()
+    elif args.command == "rilancia":
+        return relaunch()
+    elif args.command == "nota":
+        note(args.testo)
+    elif args.command == "vivo":
+        code = loop_state()
+        print(("gira", "morta senza motivo", "ferma con un motivo scritto")[code])
+        return code
     elif args.command == "scena":
         script = os.path.join(TOOLS, "run_sgo_scene.sh")
         os.execv(script, [script, args.nome, args.corse, args.commit])
