@@ -13,10 +13,11 @@ local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is
 
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
---(InBase): an eco builder works only there, one of the expansion not there (decision 66)
+--(InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance (order 14)
 local BASE_REACH = 1500 --@tune 750 3000
---the intents to build that an eco builder takes (TacticTM:BuilderRole): the jobs of the base; a radar and an order only
---in the base, an order never a tower (tryRadar, tryOrder). The ones of the base that a builder of the expansion leaves
+--the intents to build that an eco builder takes (TacticTM:BuilderRole), by their kind, wherever (order 14): energy,
+--storages, converters, nano turrets, labs. Never a tower, an extractor, an order, a radar. The ones of the base that a
+--builder of the expansion leaves are BASE_JOBS
 local ECO_JOBS = { ---@type table<string, boolean>
 	energy = true,
 	storage = true,
@@ -26,8 +27,19 @@ local ECO_JOBS = { ---@type table<string, boolean>
 	lab = true,
 	rolelab = true,
 	t2lab = true,
-	radar = true,
-	order = true,
+}
+--the categories of ArmyGM of what an eco builder helps (mayHelp): the same kinds as ECO_JOBS
+local ECO_HELP = { ---@type table<string, boolean>
+	factory = true,
+	nano = true,
+	converter = true,
+	wind = true,
+	tidal = true,
+	solar = true,
+	fusion = true,
+	geo = true,
+	estor = true,
+	mstor = true,
 }
 local BASE_JOBS = { ---@type table<string, boolean>
 	storage = true,
@@ -449,9 +461,9 @@ function BuildersTM:assign(builder)
 end
 
 --the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
---(advancedJob). In the opening, the first intent it can do; after it, an eco builder the nano turret first if TacticTM
---wants one (order 13: before its energy and the storages); then energy if its role wants it (TacticTM:RoleEnergy), else
---an eco builder takes the intents but the extractors, and one of the expansion its own jobs (expansionJob)
+--(advancedJob). In the opening, the first intent it can do; after it, energy if its role wants it (TacticTM:RoleEnergy);
+--then an eco builder the nano turret if TacticTM wants one (order 14, pandaro: no energy, no nano), before the storages,
+--else the intents but the extractors; one of the expansion its own jobs (expansionJob)
 function BuildersTM:roleJob(builder)
 	local tactictm = self.ai.tactictm
 	if self:tryReclaimLab(builder) then
@@ -462,10 +474,10 @@ function BuildersTM:roleJob(builder)
 		return self:intentJob(builder, false)
 	end
 	local role = tactictm:BuilderRole(builder)
-	if role == "eco" and self:nanoFirst(builder) then
-		return true
-	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
+	if tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
+		return true
+	elseif role == "eco" and self:nanoFirst(builder) then
 		return true
 	elseif role == "eco" then
 		return self:intentJob(builder, true)
@@ -500,7 +512,8 @@ function BuildersTM:tryUrgent(builder)
 	local _, unitID = self.ai.tactictm:Urgent()
 	local x, _, z = spGetUnitPosition(builder.id)
 	local targetX, _, targetZ = spGetUnitPosition(unitID or 0)
-	if not unitID or not x or not targetX or not self:mayHelp(builder, x, z, targetX, targetZ) then
+	local UNIT = targetX and self.ai.armygm.DEFS[spGetUnitDefID(unitID)]
+	if not unitID or not x or not targetX or not self:mayHelp(builder, x, z, targetX, targetZ, UNIT) then
 		return false
 	end
 	builder:Assist(unitID, false)
@@ -530,7 +543,7 @@ function BuildersTM:tryReclaimLab(builder)
 		return false
 	end
 	local labX, labZ = LAB.x, LAB.z
-	if not self:mayHelp(builder, x, z, labX, labZ) then
+	if not self:mayHelp(builder, x, z, labX, labZ, LAB.UNIT) then
 		return false
 	end
 	for _, other in ipairs(self.LIST) do
@@ -905,7 +918,7 @@ function BuildersTM:InBase(x, z)
 	return not baseX or (x - baseX) ^ 2 + (z - baseZ) ^ 2 <= BASE_REACH * BASE_REACH
 end
 
---the role of the builder that limits where it works (decision 66): eco (only in the base, never towers) or expansion
+--the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP) or expansion
 --(not back to the base for its jobs), of a builder of level 1 after the opening (TacticTM:BuilderRole); nil for the
 --commander, an advanced builder and in the opening
 function BuildersTM:limitOf(builder)
@@ -942,7 +955,7 @@ end
 
 --the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
 --the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed).
---An eco builder only one in the base that is not a tower, one of the expansion not one of the base but a tower. With
+--An eco builder none (order 14), one of the expansion not one of the base but a tower. With
 --key, only that order
 function BuildersTM:tryOrder(builder, key)
 	local tactictm = self.ai.tactictm
@@ -972,11 +985,10 @@ function BuildersTM:orderAllowed(builder, defID, x, z) --by the role of the buil
 	if not limit then
 		return true
 	end
-	local tower = PlacementTM.IsTower(self.ai.armygm.DEFS[defID])
 	if limit == "eco" then
-		return not tower and self:InBase(x, z)
+		return false
 	end
-	return tower or not self:InBase(x, z)
+	return PlacementTM.IsTower(self.ai.armygm.DEFS[defID]) or not self:InBase(x, z)
 end
 
 --an advanced extractor on the extractor of ours of PlacementTM:Mex2: the engine reclaims the one below when it is
@@ -1080,14 +1092,14 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, kind, defID)
 end
 
---a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); by an eco
---builder only in the base
+--a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); never by an eco
+--builder
 function BuildersTM:tryRadar(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
 	if x == nil or gapX == nil or builder.isCommander and not self:CommanderMay(gapX, gapZ) then
 		return false
-	elseif self:limitOf(builder) == "eco" and not self:InBase(gapX, gapZ) then
+	elseif self:limitOf(builder) == "eco" then
 		return false
 	end
 	return self:tryOutpost(builder, "radar", gapX, gapZ)
@@ -1343,7 +1355,7 @@ end
 function BuildersTM:constructionToHelp(builder, x, z)
 	local count = 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
-		if CARD.UNIT.isImmobile and CARD.x and self:mayHelp(builder, x, z, CARD.x, CARD.z) then
+		if CARD.UNIT.isImmobile and CARD.x and self:mayHelp(builder, x, z, CARD.x, CARD.z, CARD.UNIT) then
 			count = self:roadChoice(count, CARD.id, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2, CARD.x, CARD.z)
 		end
 	end
@@ -1356,7 +1368,8 @@ function BuildersTM:builderToHelp(builder, x, z)
 	for unitID, other in pairs(self.BUILDERS) do
 		if other ~= builder and other.defID ~= nil then
 			local targetX, _, targetZ = spGetUnitPosition(unitID)
-			if targetX and self:mayHelp(builder, x, z, targetX, targetZ) then
+			local UNIT = self.ai.armygm.DEFS[other.defID]
+			if targetX and self:mayHelp(builder, x, z, targetX, targetZ, UNIT) then
 				count = self:roadChoice(count, unitID, (targetX - x) ^ 2 + (targetZ - z) ^ 2, targetX, targetZ)
 			end
 		end
@@ -1386,14 +1399,16 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 	return self.HELP_IDS[math.max(best, 1)]
 end
 
---the builder at x, z reaches the target at targetX, targetZ; the commander only in our area; an eco builder only in the
---base, one of the expansion only out of it (limitOf)
-function BuildersTM:mayHelp(builder, x, z, targetX, targetZ)
+--the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only in our area; an eco
+--builder only what is of ECO_HELP, wherever (order 14), one of the expansion only out of the base (limitOf)
+function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 	if builder.isCommander and not self:CommanderMay(targetX, targetZ) then
 		return false
 	end
 	local limit = self:limitOf(builder)
-	if limit and (limit == "eco") ~= self:InBase(targetX, targetZ) then
+	if limit == "eco" and not (UNIT and ECO_HELP[UNIT.category]) then
+		return false
+	elseif limit == "expansion" and self:InBase(targetX, targetZ) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
@@ -1406,7 +1421,7 @@ function BuildersTM:labWorking(builder, x, z)
 		if CARD.x and CARD.finished then
 			local distance = (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2
 			local working = spGetUnitIsBuilding(CARD.id) ~= nil
-			if distance < least and working and self:mayHelp(builder, x, z, CARD.x, CARD.z) then
+			if distance < least and working and self:mayHelp(builder, x, z, CARD.x, CARD.z, CARD.UNIT) then
 				best, least = CARD.id, distance
 			end
 		end

@@ -41,7 +41,9 @@ Openings = {
 		{ type = "builder", size = 1, after = "mex" },
 	},
 	--the batches of the first lab, in order; then the utility
+	--order 14: two builders in a row, the first for the nano, the second to expand
 	LAB_QUEUE = {
+		{ type = "builder", size = 1 },
 		{ type = "builder", size = 1 },
 		{ type = "scout", size = 2 }, --T79: who is there and where, early
 		{ type = "army", size = 3 },

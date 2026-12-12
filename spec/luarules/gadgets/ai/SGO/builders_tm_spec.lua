@@ -364,13 +364,12 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("nano", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 			end)
 
-			it("are taken by an eco builder before the energy of its role (order 13)", function()
+			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
 				world.ai.tactictm.VALUES.energyFlow = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
-				assert.are.equal(-ids.armnanotc, (orderOf(20)))
-				assert.are.equal("buildpower", builder.need)
+				assert.are.equal("energy:eco", builder.need)
 			end)
 
 			it("make two nano turrets at a time", function()
@@ -618,10 +617,10 @@ describe("SGO BuildersTM and BuildersB", function()
 	end)
 
 	describe("the roles (decision 66)", function()
-		it("give an eco builder an order only in the base and never a tower; the expansion none of the base", function()
+		it("give an eco builder no order (order 14); the expansion none of the base", function()
 			eco20()
 			assert.is_false(builderstm:orderAllowed(builder, ids.armllt, 384, 384))
-			assert.is_true(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
+			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
 			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
 			world.ai.tactictm.ECO[20] = nil
 			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
@@ -629,16 +628,20 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
 		end)
 
-		it("let an eco builder help only in the base, one of the expansion only out of it", function()
+		it("let an eco builder help its kinds anywhere (order 14), the expansion only out of the base", function()
 			local x, z = world.units[20].x, world.units[20].z
+			local UNITS = world.ai.armygm.UNITS
 			assert.are.same({ false, true }, {
-				builderstm:mayHelp(builder, x, z, 384, 384),
-				builderstm:mayHelp(builder, x, z, 1950, 1950),
+				builderstm:mayHelp(builder, x, z, 384, 384, UNITS.armsolar),
+				builderstm:mayHelp(builder, x, z, 1950, 1950, UNITS.armsolar),
 			})
 			eco20()
-			assert.are.same({ true, false }, {
-				builderstm:mayHelp(builder, x, z, 384, 384),
-				builderstm:mayHelp(builder, x, z, 1950, 1950),
+			assert.are.same({ true, true, false, false, false }, {
+				builderstm:mayHelp(builder, x, z, 384, 384, UNITS.armsolar),
+				builderstm:mayHelp(builder, x, z, 1950, 1950, UNITS.armestor),
+				builderstm:mayHelp(builder, x, z, 384, 384, UNITS.armllt),
+				builderstm:mayHelp(builder, x, z, 384, 384, UNITS.armmex),
+				builderstm:mayHelp(builder, x, z, 384, 384, UNITS.armrad),
 			})
 		end)
 

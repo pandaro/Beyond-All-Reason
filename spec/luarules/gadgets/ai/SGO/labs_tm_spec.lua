@@ -577,7 +577,7 @@ describe("SGO LabsTM and LabsB", function()
 					produce(NAMES[BATCH.type], true)
 				end
 			end
-			assert.are.same({ 1, 2, 3, 1, 5, 1 }, SIZES)
+			assert.are.same({ 1, 1, 2, 3, 1, 5, 1 }, SIZES)
 			assert.are.equal(#world.env.Openings.LAB_QUEUE + 1, #batches())
 		end)
 	end)

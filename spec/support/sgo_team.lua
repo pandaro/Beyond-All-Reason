@@ -75,7 +75,7 @@ local UNITS = {
 		},
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
-	{ name = "armsolar", category = "energy", isImmobile = true, xsize = 10, zsize = 10 },
+	{ name = "armsolar", category = "solar", isImmobile = true, xsize = 10, zsize = 10 },
 	{
 		name = "armlab",
 		category = "factory",
@@ -91,13 +91,13 @@ local UNITS = {
 	{ name = "armrectr", category = "rez", mtype = "bot", metalCost = 130, xsize = 4, zsize = 4 },
 	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
 	{ name = "armllt", category = "turret", isImmobile = true, xsize = 2, zsize = 2 }, -- its weapon: see TOWERS
-	{ name = "armwin", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
-	{ name = "armestor", category = "energy", isImmobile = true, xsize = 8, zsize = 8 },
+	{ name = "armwin", category = "wind", isImmobile = true, xsize = 6, zsize = 6 },
+	{ name = "armestor", category = "estor", isImmobile = true, xsize = 8, zsize = 8 },
 	{ name = "armnanotc", category = "nano", isImmobile = true, buildDistance = 400, xsize = 6, zsize = 6 },
 	-- the tidal generator stands only where world.water says so (TestBuildOrder)
-	{ name = "armtide", category = "energy", isImmobile = true, xsize = 6, zsize = 6 },
-	{ name = "armmstor", category = "metal", isImmobile = true, xsize = 4, zsize = 4 },
-	{ name = "armmakr", category = "metal", isImmobile = true, energyConv = 70, xsize = 4, zsize = 4 },
+	{ name = "armtide", category = "tidal", isImmobile = true, xsize = 6, zsize = 6 },
+	{ name = "armmstor", category = "mstor", isImmobile = true, xsize = 4, zsize = 4 },
+	{ name = "armmakr", category = "converter", isImmobile = true, energyConv = 70, xsize = 4, zsize = 4 },
 	{ name = "armrad", category = "radar", isImmobile = true, radarDistance = 2000, xsize = 2, zsize = 2 },
 }
 
