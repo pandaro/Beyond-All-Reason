@@ -511,8 +511,8 @@ local function newSpring(world)
 		GetUnitIsBuilding = function(unitID)
 			return world.units[unitID].building
 		end,
-		GetUnitCurrentCommand = function(unitID)
-			return world.units[unitID].cmd
+		GetUnitCurrentCommand = function(unitID) -- and the first parameter: world.units[unitID].cmdParam
+			return world.units[unitID].cmd, nil, nil, world.units[unitID].cmdParam
 		end,
 		-- the head of the queue of a lab: world.units[unitID].queue, a list of commands { id = ... }
 		GetFactoryCommands = function(unitID)

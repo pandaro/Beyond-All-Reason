@@ -224,6 +224,7 @@ function MilitaryTM:Init()
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
 	self:initInterpose()
+	self:initEscort()
 	self:initHunts()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
 	for _, MISSION in ipairs(self.MISSION_LIST) do
@@ -721,6 +722,7 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 		end
 	end
 	self:readIntruders()
+	self:lookEscorts()
 	self:Hunts(frame)
 	self:Interpose(frame)
 end
@@ -766,7 +768,8 @@ function MilitaryTM:pick(SQUAD)
 end
 
 --forming, attacked under EXIT, it gathers (turnForming, military_engage.lua), else it picks a mission (with none, it
---fights an enemy in contact: fightForming; one that formed away from the rally point goes there); active, it keeps
+--fights an enemy in contact: fightForming; else its units escort the builders in expansion: escortSquad; one that
+--formed away from the rally point goes there); active, it keeps
 --its goal until its mission is over (or it has arrived and the mission ends there), it was engaged and the contact is
 --over (quiet), the estimate makes it retreat (engaged, or on the way: military_engage.lua), or its last order is
 --dropped before it arrives; an attack follows its target that went beyond REACHED of the goal; what the events
@@ -788,6 +791,9 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		self:pick(SQUAD)
 		local forming = not SQUAD.gone and SQUAD.state == "forming"
 		if forming and self.squadstm:mayOrder(SQUAD) and self:fightForming(SQUAD) then
+			return
+		end
+		if forming and self.squadstm:mayOrder(SQUAD) and self:escortSquad(SQUAD) then
 			return
 		end
 		local away = forming and self.FORMING[SQUAD.mtype] ~= SQUAD
@@ -1063,6 +1069,7 @@ shard_include("military_repair")
 shard_include("military_attack")
 shard_include("military_defense")
 shard_include("military_interpose")
+shard_include("military_escort")
 shard_include("military_hunt")
 shard_include("military_raid")
 shard_include("military_air")

@@ -120,6 +120,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		hitFrame = 0,
 		hurtFrame = -math.huge, --the last frame it took damage (military_engage.lua, the kiting)
 		formFight = false, --forming, it FIGHTs to an enemy in contact (military_engage.lua)
+		escorting = false, --forming, its units GUARD the builders in expansion (military_escort.lua)
 		recalled = false, --an attack that takes the defense (military_attack.lua, Recall), while it does
 		scout = false, --the scout that goes with an attack (military_scout.lua, the scout with the attack)
 		orderTurn = -1, --the turn of its last order (SquadsTM.turn)

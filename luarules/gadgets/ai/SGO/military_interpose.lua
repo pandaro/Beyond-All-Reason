@@ -70,9 +70,11 @@ function MilitaryTM:blobEngaged(BLOB)
 	return false
 end
 
---a squad that may stand between: one that forms, not engaged nor standing for another blob, with no order in this turn
+--a squad that may stand between: one that forms, not escorting (military_escort.lua), not engaged nor standing for
+--another blob, with no order in this turn
 function MilitaryTM:mayInterpose(SQUAD)
 	return SQUAD.state == "forming"
+		and not SQUAD.escorting
 		and not SQUAD.engaged
 		and not SQUAD.interpose
 		and #SQUAD.MEMBERS > 0
