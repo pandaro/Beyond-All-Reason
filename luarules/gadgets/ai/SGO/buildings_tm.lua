@@ -403,6 +403,18 @@ function BuildingsTM:StartSpots(UNIT, OUT)
 	return x and self:Spots(UNIT, x, z, OUT) or 0
 end
 
+--the spot k after the count ones in OUT, kept by their distance in DISTANCES, the closest first: by insertion, the list
+--is short. The new count
+local function insertByDistance(OUT, DISTANCES, count, k, distance)
+	local n = count + 1
+	while n > 1 and DISTANCES[n - 1] > distance do
+		OUT[n], DISTANCES[n] = OUT[n - 1], DISTANCES[n - 1]
+		n = n - 1
+	end
+	OUT[n], DISTANCES[n] = k, distance
+	return count + 1
+end
+
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it, with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
@@ -419,14 +431,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 		local i = free and grid:RawPosToIndex(spot.x, spot.z)
 		if i and threatam:ThreatFor(UNIT, i) <= 0 and not self:spotTaken(UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-				count = count + 1
-				local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
-				local n = count
-				while n > 1 and DISTANCES[n - 1] > distance do --by insertion: the list is short
-					OUT[n], DISTANCES[n] = OUT[n - 1], DISTANCES[n - 1]
-					n = n - 1
-				end
-				OUT[n], DISTANCES[n] = k, distance
+				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 			end
 		end
 	end
@@ -475,14 +480,7 @@ function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
 		local lower = BELOW and (BELOW.techLevel or 1) < level
 		local i = lower and not self.UPGRADING[k] and not self:failedLately(-k) and grid:RawPosToIndex(spot.x, spot.z)
 		if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-			count = count + 1
-			local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
-			local n = count
-			while n > 1 and DISTANCES[n - 1] > distance do
-				OUT[n], DISTANCES[n] = OUT[n - 1], DISTANCES[n - 1]
-				n = n - 1
-			end
-			OUT[n], DISTANCES[n] = k, distance
+			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 		end
 	end
 	Toolbox.ClearTail(OUT, count)

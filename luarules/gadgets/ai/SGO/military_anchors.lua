@@ -4,7 +4,7 @@
 --busiest, BREACH_ANCHORS at most, apart), the zones of our expansion (zone: its choke to a zone not ours with the most
 --traffic, else its widest point), and, while no hole has traffic, RADIAL_ANCHORS around the base toward the enemy
 --(radial: the lane of StrategyAM, else the starts of the enemies). They are looked at again every EXTRA_FRAMES, or when
---the paths of StaticAM change. The squads form at the anchor that lacks the most garrison (formingAnchor) instead of
+--the paths of StaticAM change. The squads form at the anchor that lacks the most garrison (lackingAnchor) instead of
 --the rally point of the lab: the units that come go there, and the squad leaves once it has the need of a mission.
 --With no such anchor they form under a turret of the team near the door of the lab (coveredRally, decision 19).
 --The rule of the diagnosis of T77 (half of the engagements started under EXIT were garrisons of 1 or 2 units): a
@@ -266,14 +266,18 @@ end
 
 -- the squads form at an anchor
 
---of the anchors that the network reaches from x, z, the one whose garrison lacks the most of its need (DEFENSE.Need);
---of two that lack as much, the closest. nil if none lacks any
-function MilitaryTM:formingAnchor(mtype, x, z)
+--of the anchors that the network reaches from x, z, the one whose garrison (but the squad EXCEPT, nil: none) lacks the
+--most of its need (DEFENSE.Need); of two that lack as much, the closest. With covered (coveredAnchors of EXCEPT), only
+--the sheltered ones lack. nil if none lacks any
+function MilitaryTM:lackingAnchor(mtype, x, z, EXCEPT, covered)
 	local least, mapgm = self.ai.placementtm:groundLeast(), self.ai.mapgm
 	local best, most, closest = nil, 0, math.huge ---@type table?, number, number
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		local lack = self:anchorNeed(ANCHOR, least) - self:garrisonOf(mtype, ANCHOR.x, ANCHOR.z, nil)
+		local lack = self:anchorNeed(ANCHOR, least) - self:garrisonOf(mtype, ANCHOR.x, ANCHOR.z, EXCEPT)
+		if covered and not self:sheltered(EXCEPT, ANCHOR, covered) then
+			lack = 0
+		end
 		local distance = Toolbox.DistanceSquared(x, z, ANCHOR.x, ANCHOR.z)
 		if lack > most or lack > 0 and lack == most and distance < closest then
 			if mapgm:Reachable(mtype, x, z, ANCHOR.x, ANCHOR.z) then
@@ -288,7 +292,7 @@ end
 function MilitaryTM:formingRally(SQUAD)
 	local RALLY = self.RALLY[SQUAD.mtype]
 	local fromX, fromZ = RALLY and RALLY.x or SQUAD.rallyX, RALLY and RALLY.z or SQUAD.rallyZ
-	local ANCHOR = self:formingAnchor(SQUAD.mtype, fromX, fromZ)
+	local ANCHOR = self:lackingAnchor(SQUAD.mtype, fromX, fromZ, nil, false)
 	SQUAD.formAnchor = ANCHOR ~= nil
 	if ANCHOR then
 		SQUAD.rallyX, SQUAD.rallyZ = ANCHOR.x, ANCHOR.z

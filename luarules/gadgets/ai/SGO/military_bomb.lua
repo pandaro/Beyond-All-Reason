@@ -61,39 +61,22 @@ local MISSION = {
 MilitaryTM.MISSIONS.bomb = MISSION
 
 --the state of a squad for the bombing: the kind of its bombers (bombKind), at the frame kindFrame with kindCount units
+--of kindForce
 function MISSION.NewState()
-	return { kind = false, kindFrame = -1, kindCount = 0 }
+	return { kind = false, kindFrame = -1, kindCount = 0, kindForce = 0 }
 end
 
 function MISSION.NewLog() --the record of its line bomb (DebugGM.BLACKBOX)
 	return { on = false, frame = 0, units = 0, force = 0, target = "", value = 0, order = "", risk = 0, def = "" }
 end
 
+local function isBomber(behaviour)
+	return MilitaryTM.AirKind(behaviour.UNIT) == "bomber"
+end
+
 --the kind of bomber of the squad: its name with the most metal (of two as much, the first name); false if none
 local function bombKind(SQUAD)
-	local MEMBERS, frame = SQUAD.MEMBERS, spGetGameFrame()
-	local STATE = SQUAD.STATE.bomb
-	if STATE.kindFrame == frame and STATE.kindCount == #MEMBERS then
-		return STATE.kind
-	end
-	local best, most = false, 0 ---@type string|false, number
-	for n = 1, #MEMBERS do
-		local UNIT = MEMBERS[n].UNIT
-		local name = UNIT.name
-		if MilitaryTM.AirKind(UNIT) == "bomber" and name ~= best then
-			local metal = 0 ---@type number
-			for k = 1, #MEMBERS do
-				if MEMBERS[k].UNIT.name == name then
-					metal = metal + MEMBERS[k].UNIT.metalCost
-				end
-			end
-			if metal > most or metal == most and best and name < best then
-				best, most = name, metal
-			end
-		end
-	end
-	STATE.kind, STATE.kindFrame, STATE.kindCount = best, frame, #MEMBERS
-	return best
+	return MilitaryTM.SquadKind(SQUAD, SQUAD.STATE.bomb, isBomber)
 end
 
 function MISSION.Init(tm)

@@ -252,22 +252,8 @@ end
 --most; of two that lack as much, the closest. After a point that the squad does not hold (outmatched), only the anchors
 --under our turrets, or the base without one (sheltered). In GOAL
 function MilitaryTM:chooseAnchor(SQUAD, x, z, GOAL)
-	local least, mapgm = self.ai.placementtm:groundLeast(), self.ai.mapgm
-	local best, most, closest = nil, 0, math.huge ---@type table?, number, number
 	local covered = self.outmatched and self:coveredAnchors(SQUAD)
-	for k = 1, self:Anchors() do
-		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		local distance = Toolbox.DistanceSquared(x, z, ANCHOR.x, ANCHOR.z)
-		local lack = self:anchorNeed(ANCHOR, least) - self:garrison(SQUAD, ANCHOR.x, ANCHOR.z)
-		if covered and not self:sheltered(SQUAD, ANCHOR, covered) then
-			lack = 0
-		end
-		if lack > most or lack > 0 and lack == most and distance < closest then
-			if mapgm:Reachable(SQUAD.mtype, x, z, ANCHOR.x, ANCHOR.z) then
-				best, most, closest = ANCHOR, lack, distance
-			end
-		end
-	end
+	local best = self:lackingAnchor(SQUAD.mtype, x, z, SQUAD, covered)
 	if not best then
 		return false
 	end

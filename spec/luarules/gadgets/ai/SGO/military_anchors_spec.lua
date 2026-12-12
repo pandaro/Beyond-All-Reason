@@ -260,20 +260,20 @@ describe("SGO military_anchors", function()
 			world.ai.placementtm.leastGround = 10
 		end)
 
-		it("formingAnchor: the one that lacks the most garrison, the closest of two; nil if none lacks", function()
+		it("lackingAnchor: the one that lacks the most garrison, the closest of two; nil if none lacks", function()
 			HELD[1] = { x = 900, z = 100, threat = 300 }
 			HELD[2] = { x = 900, z = 700, threat = 300 }
-			assert.same({ 900, 100 }, { militarytm:formingAnchor("bot", 900, 300).x, 100 })
-			assert.equal(700, militarytm:formingAnchor("bot", 900, 500).z)
+			assert.same({ 900, 100 }, { militarytm:lackingAnchor("bot", 900, 300, nil, false).x, 100 })
+			assert.equal(700, militarytm:lackingAnchor("bot", 900, 500, nil, false).z)
 			world.unreachable["900 700"] = true
-			assert.equal(100, militarytm:formingAnchor("bot", 900, 500).z)
+			assert.equal(100, militarytm:lackingAnchor("bot", 900, 500, nil, false).z)
 			HELD[1].threat, HELD[2].threat = 0, 0
 			world.frame = world.frame + 1
-			local ANCHOR = militarytm:formingAnchor("bot", 900, 500) -- all lack the least: the closest reached
+			local ANCHOR = militarytm:lackingAnchor("bot", 900, 500, nil, false) -- all lack the least: the closest reached
 			assert.same({ "held", 100 }, { ANCHOR.kind, ANCHOR.z })
 			world.ai.placementtm.leastGround = 0
 			world.frame = world.frame + 1
-			assert.is_nil(militarytm:formingAnchor("bot", 900, 500))
+			assert.is_nil(militarytm:lackingAnchor("bot", 900, 500, nil, false))
 		end)
 
 		it("formingRally: the anchor, else the rally point of the lab", function()

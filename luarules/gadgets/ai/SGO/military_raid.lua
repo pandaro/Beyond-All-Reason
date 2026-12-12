@@ -129,31 +129,14 @@ function MISSION.NewLog()
 	}
 end
 
+local function isRaider(behaviour)
+	return behaviour.UNIT.raider == true and not behaviour.isScout
+end
+
 --the kind of raider of the squad: the name of its raiders with the most metal (of two as much, the first name); kept
 --while the squad has the same units at the frame. False if it has none
 local function raidKind(SQUAD)
-	local MEMBERS, frame, STATE = SQUAD.MEMBERS, spGetGameFrame(), SQUAD.STATE.raid
-	if STATE.kindFrame == frame and STATE.kindCount == #MEMBERS and STATE.kindForce == SQUAD.force then
-		return STATE.kind
-	end
-	local best, most = false, 0 ---@type string|false, number
-	for n = 1, #MEMBERS do
-		local UNIT = MEMBERS[n].UNIT
-		local name = UNIT.name
-		if UNIT.raider == true and not MEMBERS[n].isScout and name ~= best then
-			local metal = 0 ---@type number
-			for k = 1, #MEMBERS do
-				if MEMBERS[k].UNIT.name == name and not MEMBERS[k].isScout then
-					metal = metal + MEMBERS[k].UNIT.metalCost
-				end
-			end
-			if metal > most or metal == most and best and name < best then
-				best, most = name, metal
-			end
-		end
-	end
-	STATE.kind, STATE.kindFrame, STATE.kindCount, STATE.kindForce = best, frame, #MEMBERS, SQUAD.force
-	return best
+	return MilitaryTM.SquadKind(SQUAD, SQUAD.STATE.raid, isRaider)
 end
 
 function MISSION.Init(tm)

@@ -135,6 +135,33 @@ local mathMin = math.min
 local mathSqrt = math.sqrt
 local HUGE = math.huge
 
+--the kind of the squad among its members that accept(behaviour) says yes to: their name with the most metal (of two as
+--much, the first name); false if none. Kept in STATE (kind, kindFrame, kindCount, kindForce) while the squad has the
+--same units and force at the frame
+function MilitaryTM.SquadKind(SQUAD, STATE, accept)
+	local MEMBERS, frame = SQUAD.MEMBERS, spGetGameFrame()
+	if STATE.kindFrame == frame and STATE.kindCount == #MEMBERS and STATE.kindForce == SQUAD.force then
+		return STATE.kind
+	end
+	local best, most = false, 0 ---@type string|false, number
+	for n = 1, #MEMBERS do
+		local name = MEMBERS[n].UNIT.name
+		if accept(MEMBERS[n]) and name ~= best then
+			local metal = 0 ---@type number
+			for k = 1, #MEMBERS do
+				if MEMBERS[k].UNIT.name == name and accept(MEMBERS[k]) then
+					metal = metal + MEMBERS[k].UNIT.metalCost
+				end
+			end
+			if metal > most or metal == most and best and name < best then
+				best, most = name, metal
+			end
+		end
+	end
+	STATE.kind, STATE.kindFrame, STATE.kindCount, STATE.kindForce = best, frame, #MEMBERS, SQUAD.force
+	return best
+end
+
 function MilitaryTM:Name()
 	return "MilitaryTM"
 end
