@@ -1090,7 +1090,7 @@ function SgoTeam.new(spots)
 end
 
 -- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
--- over at once unless world.opening is true; world.road forces its road (Openings.FORCE_ROAD)
+-- over at once unless world.opening is true
 function SgoTeam.load(world)
 	local env = world.env
 	env.VFS.Include(ROOT .. "SGO/places_gm.lua")
@@ -1105,7 +1105,6 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
-	env.Openings.FORCE_ROAD[SgoTeam.TEAM] = world.road
 	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "PlacementTM", "TacticTM", "BuildersTM" }) do
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module

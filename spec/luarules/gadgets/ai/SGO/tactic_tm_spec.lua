@@ -386,23 +386,12 @@ describe("SGO TacticTM", function()
 		end)
 	end)
 
-	describe("the road of the opening", function()
-		it("is the one of FORCE_ROAD for the team", function()
-			for road = 1, 3 do
-				world = SgoTeam.new(SPOTS)
-				world.road = road
-				SgoTeam.load(world)
-				assert.are.equal(road, world.ai.tactictm.OPENING.road)
-			end
-		end)
-	end)
-
 	describe("the opening", function()
 		local OPENING ---@type table
 
-		local function open(road)
+		local function open()
 			world = SgoTeam.new(SPOTS)
-			world.road, world.opening = road, true
+			world.opening = true
 			SgoTeam.load(world)
 			tactictm = world.ai.tactictm
 			OPENING = tactictm.OPENING
@@ -414,7 +403,7 @@ describe("SGO TacticTM", function()
 		it(
 			"sees the energy up after the lab with the income over what is asked and what the idle labs ask, and the storage at 20%",
 			function()
-				open(1)
+				open()
 				local NOW, drain = world.ai.economytm.NOW.energy, 0
 				world.ai.labstm.IdleDrain = function()
 					return drain
@@ -433,7 +422,7 @@ describe("SGO TacticTM", function()
 		)
 
 		it("sees the energy up with what the commander asks when it helps the lab, until it helps it", function()
-			open(1)
+			open()
 			local NOW = world.ai.economytm.NOW.energy
 			local power ---@type number?
 			world.ai.labstm.AssistDrain = function(_, buildSpeed)
@@ -452,7 +441,7 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("is over when the nano and the light laser tower are finished, in any order", function()
-			open(1)
+			open()
 			tactictm:OpeningEvent("llt")
 			assert.is_false(tactictm:OpeningOver())
 			tactictm:OpeningEvent("nano")
@@ -460,7 +449,7 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("is over when its lab is let go", function()
-			open(2)
+			open()
 			local LAB = {}
 			OPENING.LAB = LAB
 			tactictm:Release({})
@@ -938,7 +927,7 @@ describe("SGO TacticTM", function()
 			},
 			{
 				"tacticStats",
-				"^%[SGO opening%] team=1 road=%d frame=0 event=start",
+				"^%[SGO opening%] team=1 frame=0 event=start",
 				function()
 					tactictm:openingLine("start")
 				end,

@@ -784,10 +784,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			return orderOf(unitID, command == CMD.MOVE and 2 or 1)
 		end
 
-		-- the team on its road, the energy enough and not overflowing
-		local function start(road)
+		-- the team in its opening, the energy enough and not overflowing
+		local function start()
 			world = SgoTeam.new(SPOTS)
-			world.opening, world.road = true, road
+			world.opening = true
 			ids = world.ids
 			buildingstm, builderstm = SgoTeam.load(world)
 			tactictm = world.ai.tactictm
@@ -823,23 +823,19 @@ describe("SGO BuildersTM and BuildersB", function()
 			return behaviour
 		end
 
-		-- the start: two extractors, two solars, the lab, the tower of the base, a solar until the energy grows, then the
-		-- lab helped. The unit ID of the tower
+		-- the start: two extractors, two solars, the lab, a solar until the energy grows, then the lab helped
 		local function throughStart()
 			commander:OwnerBuilt()
-			done(10)
-			done(10)
-			done(10)
-			done(10)
+			for _ = 1, 4 do
+				done(10)
+			end
 			done(10, LAB)
-			local tower = done(10)
 			needsAt(30) -- the income of energy is over what is asked: it grows again
 			done(10)
-			return tower
 		end
 
 		it("starts with the extractors a short walk away, two energy buildings and the lab", function()
-			start(1)
+			start()
 			commander:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 300, 300 }, { jobOf(10) })
 			assert.are.equal("startMex", commander.need)
@@ -855,21 +851,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("lab", commander.need)
 		end)
 
-		it("makes the tower and the radar of the base, energy until it grows, then helps the lab", function()
-			start(1)
+		it("makes energy after the lab until it grows, then helps the lab: no tower, no radar", function()
+			start()
 			commander:OwnerBuilt()
 			for _ = 1, 4 do
 				done(10)
 			end
 			done(10, LAB)
 			assert.is_true(tactictm.OPENING.EVENTS.lab)
-			assert.are.same({ -ids.armllt }, { (jobOf(10)) }) -- right after the lab and the first energy
-			assert.are.equal("llt", commander.need)
-			done(10)
-			assert.is_true(tactictm.OPENING.EVENTS.llt)
-			assert.are.same({ -ids.armrad }, { (jobOf(10)) })
-			assert.are.equal("baseRadar", commander.need)
-			done(10)
 			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
 			assert.are.equal("energyUntilUp", commander.need)
 			needsAt(30)
@@ -877,156 +866,143 @@ describe("SGO BuildersTM and BuildersB", function()
 			done(10)
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
 			assert.are.equal("assistLab", commander.need)
+			assert.are.equal(0, buildingstm:CountOf(ids.armllt) + buildingstm:CountOf(ids.armrad))
 		end)
 
-		it("road 1: the first builder expands; the second makes the nano, the commander helps it", function()
-			start(1)
+		it("the first builder makes the nano with the commander; then the tower and the radar of the base", function()
+			start()
 			throughStart()
-			world.energy = 950
-			needsAt(20 * 30) -- the energy overflows
 			local first = out(21)
 			assert.are.equal("builder1", tactictm:OpeningSlot(first))
-			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(21) })
-			assert.are.equal("expand", first.need)
-			assert.are.same({ -ids.armmakr }, { (jobOf(10)) }) -- one converter
-			assert.are.equal("converter", commander.need)
-			done(10)
-			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
-			local second = out(22)
-			assert.are.same({ -ids.armnanotc }, { (jobOf(22)) })
-			assert.are.equal("nano", second.need)
-			assert.are.same({ CMD.GUARD, 22 }, { jobOf(10) }) -- it helps the builder that goes to the nano
+			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) })
+			assert.are.equal("nano", first.need)
+			assert.are.same({ CMD.GUARD, 21 }, { jobOf(10) }) -- it helps the builder that goes to the nano
 			assert.are.equal("assistNano", commander.need)
-			done(22)
+			done(21)
 			assert.is_true(tactictm.OPENING.EVENTS.nano)
-			assert.is_true(tactictm:OpeningOver()) -- the tower of the base came after the lab
-			assert.is_false(second.opening) -- the utility
+			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
+			assert.are.equal("llt", commander.need)
+			assert.are.same({ -ids.armrad }, { (jobOf(21)) })
+			assert.are.equal("baseRadar", first.need)
+			assert.is_false(tactictm:OpeningOver())
+			done(10)
+			assert.is_true(tactictm:OpeningOver())
+			assert.is_false(commander.opening) -- the utility: it expands
+		end)
+
+		it("has the commander make energy when it is short, while the first builder goes to the nano", function()
+			start()
+			throughStart()
+			world.energy = 100
+			needsAt(20 * 30) -- the short average of EconomyTM has only the low reading
+			out(21)
+			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
+			assert.are.equal("energyShort", commander.need)
 		end)
 
 		it("gives the slot of a builder that died to the next one out, the lowest free, with its jobs", function()
-			start(1)
+			start()
 			throughStart()
 			out(21)
 			local second = out(22)
 			assert.are.equal("builder2", tactictm:OpeningSlot(second))
-			assert.are.same({ -ids.armnanotc }, { (jobOf(22)) })
+			assert.are.equal("frontMex", second.need)
 			second:OwnerDead()
-			SgoTeam.dead(world, 22) -- before the nano is started
+			SgoTeam.dead(world, 22) -- before the extractor is started
 			local next = out(23)
 			assert.are.equal("builder2", tactictm:OpeningSlot(next))
-			assert.are.same({ -ids.armnanotc }, { (jobOf(23)) })
-			assert.are.equal("nano", next.need)
-			assert.are.equal("builder3", tactictm:OpeningSlot(out(24)))
-			assert.is_nil(tactictm:OpeningSlot(out(25))) -- the three are taken
+			assert.are.equal("frontMex", next.need)
+			assert.is_nil(tactictm:OpeningSlot(out(24))) -- the two are taken
 		end)
 
 		it("is over when the nano dies while it is built: the utility asks for it", function()
-			start(1)
+			start()
 			throughStart()
 			out(21)
-			out(22)
-			local cmdID, x, z = jobOf(22)
-			create(700, world.DEFS[-cmdID].name, x, z, 22) -- started, nobody helps it: it decays
+			local cmdID, x, z = jobOf(21)
+			create(700, world.DEFS[-cmdID].name, x, z, 21) -- started, nobody helps it: it decays
 			assert.is_false(tactictm:OpeningOver())
 			SgoTeam.dead(world, 700)
 			assert.is_true(tactictm:OpeningOver())
 		end)
 
 		it("goes on when the builder of the nano dies but the nano is finished: its event as always", function()
-			start(1)
+			start()
 			throughStart()
-			out(21)
-			local second = out(22)
-			local cmdID, x, z = jobOf(22)
-			create(700, world.DEFS[-cmdID].name, x, z, 22)
-			second:OwnerDead()
-			SgoTeam.dead(world, 22) -- the commander helped: the nano is finished
+			local first = out(21)
+			local cmdID, x, z = jobOf(21)
+			create(700, world.DEFS[-cmdID].name, x, z, 21)
+			first:OwnerDead()
+			SgoTeam.dead(world, 21) -- the commander helped: the nano is finished
 			assert.is_false(tactictm:OpeningOver())
 			SgoTeam.finished(world, 700)
 			assert.is_true(tactictm.OPENING.EVENTS.nano)
-			assert.is_true(tactictm:OpeningOver()) -- the tower of the base came after the lab
+			assert.is_false(tactictm:OpeningOver()) -- the tower of the base is still to come
+			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
 		end)
 
-		it("road 2: the third builder goes to the front, never the commander; the other two make the nano", function()
-			start(2)
+		it("sends the second builder to the front, never the commander", function()
+			start()
 			throughStart()
 			out(21)
-			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) }) -- the energy is fine: it helps the lab
-			assert.are.same({ CMD.GUARD, LAB }, { jobOf(21) })
-			out(22)
-			assert.are.same({ CMD.GUARD, LAB }, { jobOf(22) })
-			local third = out(23)
-			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(23) })
-			assert.are.equal("frontMex", third.need)
-			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) }) -- the first makes the nano, the second helps it
-			assert.are.same({ CMD.GUARD, 21 }, { jobOf(22) })
-			done(23)
-			assert.are.same({ -ids.armllt }, { (jobOf(23)) })
-			assert.are.equal("frontTower", third.need)
-			local tower = done(23)
+			local second = out(22)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(22) })
+			assert.are.equal("frontMex", second.need)
+			done(22)
+			assert.are.same({ -ids.armllt }, { (jobOf(22)) })
+			assert.are.equal("frontTower", second.need)
+			local tower = done(22)
 			assert.are.equal(
 				"outpost",
 				buildingstm.OPEN:Get(world.grid:RawPosToIndex(world.units[tower].x, world.units[tower].z)).role
 			)
-			done(21)
-			assert.is_true(tactictm:OpeningOver())
 			assert.are_not.equal("frontMex", commander.need)
 		end)
 
 		it("frontMex: an extractor within 2.5 cells (FRONT_REACH) of the front point", function()
-			start(2)
+			start()
 			throughStart()
 			out(21)
-			out(22)
 			local reaches, tryMex = {}, builderstm.tryMex
 			builderstm.tryMex = function(self, builder, x, z, reach, ...)
 				reaches[#reaches + 1] = reach
 				return tryMex(self, builder, x, z, reach, ...)
 			end
-			local third = out(23)
-			assert.are.equal("frontMex", third.need)
+			local second = out(22)
+			assert.are.equal("frontMex", second.need)
 			assert.are.same({ 2.5 * 256 }, reaches)
 		end)
 
-		it("road 3: the first builder makes the nano at once, with the help of the commander, and ends it", function()
-			start(3)
-			throughStart()
-			local first = out(21)
-			assert.are.same({ -ids.armnanotc }, { (jobOf(21)) })
-			assert.are.same({ CMD.GUARD, 21 }, { jobOf(10) })
-			done(21)
-			assert.is_true(tactictm:OpeningOver()) -- the tower of the base came after the lab
-			assert.is_false(first.opening)
-		end)
-
 		it("is over with the nano and the tower: every builder takes the intents of the utility", function()
-			start(3)
+			start()
 			throughStart()
 			out(21)
 			done(21)
-			done(21)
+			done(10)
 			assert.is_true(tactictm:OpeningOver())
 			assert.are.equal(0, select(2, tactictm:OpeningJobs(commander)))
 			assert.is_false(commander.opening)
 		end)
 
 		it("leaves the tower and the radar of the base out of the share of the defence", function()
-			start(3)
-			local tower = throughStart()
+			start()
+			throughStart()
 			out(21)
-			done(21)
+			done(21) -- the nano
 			done(21) -- the radar of the base
+			local tower = done(10)
 			assert.are.equal("armllt", world.units[tower].name)
 			assert.are.equal(0, tactictm.spentDefence)
 			assert.is_true(tactictm.spentAll > 0)
 		end)
 
 		it("is followed by the commander taking the spots of our area, then the base", function()
-			start(3)
+			start()
 			twoZones(true) -- the spot at 1000, 700 is in the zone of the enemy
 			throughStart()
 			out(21)
-			done(21) -- the nano: the tower of the base came after the lab
+			done(21)
+			done(10)
 			assert.is_true(tactictm:OpeningOver())
 			assert.are_not.equal(-ids.armmex, (jobOf(10)))
 			twoZones(false)

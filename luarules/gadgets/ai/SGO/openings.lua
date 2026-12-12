@@ -1,5 +1,6 @@
---the openings of a team, as data: what the commander, the first three builders of the labs and the first lab do in the
---first minutes. TacticTM plays them on events and says what they want; BuildersTM and LabsTM do it. The opening is over
+--the opening of a team, as data: what the commander, the first two builders of the labs and the first lab do in the
+--first minutes (the user, 12 December 2026: one opening, to the first nano turret; the commander is the tower of the base
+--while it is there). TacticTM plays them on events and says what they want; BuildersTM and LabsTM do it. The opening is over
 --when a nano turret and a light laser tower in the base are finished: from then on the utility decides alone.
 --A step: from its event on, the executor (who) does the first of its JOBS that is wanted and that it can do; without
 --any, the utility. The last step of an executor whose event happened is its own. The jobs (TacticTM:wantsJob says
@@ -15,8 +16,6 @@
 --  takes the spots of our half of the map (BuildersTM:commanderJob)
 Openings = {
 	--TEMPORARY, all the numbers: a first tuning, to be measured
-	ROAD_WEIGHTS = { 1, 1, 1 }, --the chance of every road, drawn at the start
-	FORCE_ROAD = {}, --team ID -> road, only for the tests: empty in a game
 	START_MEX = 3, --@tune 2 6 extractors of the start at most
 	START_MEX_LEAST = 2, --@tune 1 4 extractors of the start that are taken a longer walk away
 	MEX_WALK = 12, --@tune 6 24 seconds of walk of the commander to the next extractor of the start
@@ -50,42 +49,18 @@ Openings = {
 		{ type = "army", size = 5 },
 		{ type = "builder", size = 1 },
 	},
-	--the start, the same for every road
-	--the light laser tower of the base right after the lab and the first energy (the user, 10 December 2026), and the
-	--radar of the base (T79: more radars, early; it was at the event nano)
-	START = {
+	--the steps: the commander makes the start and helps the lab; the first builder the nano, helped by the commander;
+	--then the commander the tower of the base and the first builder the radar of the base; the second builder the front
+	STEPS = {
 		{
 			on = "start",
 			who = "commander",
-			JOBS = { "startMex", "startEnergy", "lab", "llt", "baseRadar", "energyUntilUp", "assistLab" },
+			JOBS = { "startMex", "startEnergy", "lab", "energyUntilUp", "assistLab" },
 		},
-	},
-	ROADS = {
-		{ --1: the builder expands, the commander helps the lab; the second builder makes the nano
-			{ on = "builder1", who = "commander", JOBS = { "energyShort", "converter", "assistLab" } },
-			{ on = "builder1", who = "builder1", JOBS = { "expand" } },
-			{ on = "builder2", who = "builder2", JOBS = { "nano", "assistNano" } },
-			{ on = "builder2", who = "commander", JOBS = { "energyShort", "assistNano", "assistLab" } },
-			{ on = "nano", who = "commander", JOBS = { "baseRadar", "llt", "energyShort", "assistLab" } },
-			{ on = "nano", who = "builder2" },
-		},
-		{ --2: the third builder goes to the front; the commander and the builders do the base, the builders the nano
-			{ on = "builder1", who = "commander", JOBS = { "energyShort", "converter", "assistLab" } },
-			{ on = "builder1", who = "builder1", JOBS = { "energyShort", "assistLab" } },
-			{ on = "builder2", who = "builder2", JOBS = { "energyShort", "converter", "mstorage", "assistLab" } },
-			{ on = "builder3", who = "builder1", JOBS = { "nano", "assistNano" } },
-			{ on = "builder3", who = "builder2", JOBS = { "nano", "assistNano" } },
-			{ on = "builder3", who = "builder3", JOBS = { "frontMex", "frontTower", "frontRadar", "expand" } },
-			{ on = "nano", who = "commander", JOBS = { "energyShort", "assistLab" } },
-			{ on = "nano", who = "builder1", JOBS = { "baseRadar", "llt", "eco" } },
-			{ on = "nano", who = "builder2", JOBS = { "expand" } },
-		},
-		{ --3: the first builder makes the nano at once; then the second builder goes to the front
-			{ on = "builder1", who = "builder1", JOBS = { "nano", "assistNano" } },
-			{ on = "builder1", who = "commander", JOBS = { "energyShort", "assistNano" } },
-			{ on = "builder2", who = "builder2", JOBS = { "frontMex", "frontTower", "frontRadar", "expand" } },
-			{ on = "nano", who = "commander", JOBS = { "energyShort", "assistLab" } },
-			{ on = "nano", who = "builder1", JOBS = { "baseRadar", "llt", "eco" } },
-		},
+		{ on = "builder1", who = "builder1", JOBS = { "nano", "assistNano" } },
+		{ on = "builder1", who = "commander", JOBS = { "energyShort", "assistNano" } },
+		{ on = "nano", who = "commander", JOBS = { "llt" } },
+		{ on = "nano", who = "builder1", JOBS = { "baseRadar", "eco" } },
+		{ on = "builder2", who = "builder2", JOBS = { "frontMex", "frontTower", "frontRadar", "expand" } },
 	},
 }

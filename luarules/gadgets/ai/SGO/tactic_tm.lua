@@ -460,9 +460,9 @@ local FIGHTING = { scout = true, army = true }
 --every event of the opening and every job of its executors
 local STATS_FRAMES = 1800
 --the executors of the opening, for its lines
-local EXECUTORS = { "commander", "builder1", "builder2", "builder3", "lab" } ---@type string[]
+local EXECUTORS = { "commander", "builder1", "builder2", "lab" } ---@type string[]
 --the slots of the builders of the labs in the opening: a builder out takes the lowest that no builder alive holds
-local SLOTS = { "builder1", "builder2", "builder3" } ---@type string[]
+local SLOTS = { "builder1", "builder2" } ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -733,10 +733,9 @@ function TacticTM:chose(who, RECORD, LIST)
 	return RECORD
 end
 
--- the opening (Openings): a road drawn at the start, its steps on events, the executors in slots
+-- the opening (Openings): its steps on events, the executors in slots
 
 ---@class SgoOpening
----@field road integer
 ---@field STEPS table[]
 ---@field EVENTS table<string, boolean?>
 ---@field SLOT_OF table<integer, string?>
@@ -749,14 +748,11 @@ end
 ---@field frontZ number?
 
 function TacticTM:initOpening()
-	local road = Openings.FORCE_ROAD[self.teamId]
-		or Utility.Draw(Openings.ROAD_WEIGHTS, #Openings.ROAD_WEIGHTS, math.random())
 	---@type SgoOpening
 	self.OPENING = {
-		road = road,
-		STEPS = {}, --the start, then the road
+		STEPS = Openings.STEPS,
 		EVENTS = { start = true }, --the ones that happened
-		SLOT_OF = {}, --unit ID of a builder of the lab alive -> builder1, builder2, builder3 (SLOTS)
+		SLOT_OF = {}, --unit ID of a builder of the lab alive -> builder1, builder2 (SLOTS)
 		builders = 0, --builders of the labs out so far
 		DONE = {}, --job -> the buildings of the opening started for it
 		batch = 0, --the batches of LAB_QUEUE asked
@@ -765,11 +761,6 @@ function TacticTM:initOpening()
 		frontX = nil, --the front point, once found
 		frontZ = nil,
 	}
-	for _, LIST in ipairs({ Openings.START, Openings.ROADS[road] }) do
-		for _, STEP in ipairs(LIST) do
-			self.OPENING.STEPS[#self.OPENING.STEPS + 1] = STEP
-		end
-	end
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
 	self.OUT_OF_SHARE = {} ---@type table<integer, boolean?> unit ID of the tower or radar of the base of the opening
 	self:openingLine("start")
@@ -802,7 +793,7 @@ function TacticTM:OpeningJobs(builder)
 	return JOBS, count
 end
 
-function TacticTM:OpeningSlot(builder) --builder1, builder2, builder3 or commander in the opening; nil
+function TacticTM:OpeningSlot(builder) --builder1, builder2 or commander in the opening; nil
 	if self.OPENING.over then
 		return nil
 	end
@@ -1459,7 +1450,7 @@ end
 local COLOURS = Toolbox.COLOURS
 local CHANNEL = DebugGM.CHANNELS.tactictm ---@type integer of the drawings
 --the events of the opening in the order they come, for its state
-local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "builder3", "nano", "llt" } ---@type string[]
+local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "nano", "llt" } ---@type string[]
 
 --the state of the opening and the first option to build, with the advantage, on the base; the zones of the expansion
 function TacticTM:DrawDebug()
@@ -1475,7 +1466,7 @@ function TacticTM:DrawDebug()
 	self:drawZones(self.DRAW_POS)
 end
 
---"opening road 2 at builder1 | build mex 0.80 | advantage 1.20 | air off"
+--"opening at builder1 | build mex 0.80 | advantage 1.20 | air off"
 function TacticTM:stateText()
 	local OPENING, step = self.OPENING, "-"
 	for _, event in ipairs(OPENING_EVENTS) do
@@ -1485,8 +1476,7 @@ function TacticTM:stateText()
 	end
 	local first = self:firstBuild()
 	return string.format(
-		"opening road %d %s | build %s %.2f | advantage %.2f | air %s",
-		OPENING.road,
+		"opening %s | build %s %.2f | advantage %.2f | air %s",
 		OPENING.over and "over" or "at " .. step,
 		first and first.name or "-",
 		first and first.score or 0,
@@ -1564,8 +1554,8 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	)
 end
 
---"[SGO opening] team=1 road=2 frame=900 event=builder1 commander=frontMex+frontTower builder1=energyShort+assistLab
---builder2=- builder3=- lab=1": the program of every executor after an event (- none: the utility; of the lab, its batch)
+--"[SGO opening] team=1 frame=900 event=builder1 commander=energyShort+assistNano builder1=nano+assistNano builder2=-
+--lab=1": the program of every executor after an event (- none: the utility; of the lab, its batch)
 function TacticTM:openingLine(event)
 	if not DebugGM.LINES.tacticStats then
 		return
@@ -1583,9 +1573,8 @@ function TacticTM:openingLine(event)
 	end
 	Spring.Echo(
 		string.format(
-			"[SGO opening] team=%d road=%d frame=%d event=%s over=%s %s",
+			"[SGO opening] team=%d frame=%d event=%s over=%s %s",
 			self.teamId,
-			OPENING.road,
 			spGetGameFrame(),
 			event,
 			tostring(OPENING.over),
@@ -1600,9 +1589,8 @@ function TacticTM:jobLine(who, unitID, job) --what an executor of the opening do
 	end
 	Spring.Echo(
 		string.format(
-			"[SGO opening] team=%d road=%d frame=%d who=%s unit=%d job=%s",
+			"[SGO opening] team=%d frame=%d who=%s unit=%d job=%s",
 			self.teamId,
-			self.OPENING.road,
 			spGetGameFrame(),
 			who,
 			unitID,
