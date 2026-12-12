@@ -4,7 +4,7 @@
 # spring-headless, of anyone) or less than FREE_GB of memory is available (default 10): a game takes 5-6 GB.
 #
 # Usage: .ai-notes/tools/run_sgo_scene.sh [-j ignored] <scene> <reps> [<commit>]
-#   scene   muro, caccia, bombe, attacco, gittata, gittata2, costruzione (see the gadget)
+#   scene   muro, caccia, bombe, attacco, gittata, gittata2, costruzione, metallo (see the gadget)
 #   reps    how many times (10 for a measure)
 #   commit  the code that plays (default HEAD of this repository)
 #   -j      ignored: one game at a time
@@ -16,8 +16,9 @@
 # Environment: ENGINE_DIR (default: the newest under ~/.spring/engine), SGO_GAME_DIR (default: the clone above),
 #   SCENE_DIR (the write dirs, default ~/.spring/sgo-suite/scene),
 #   SGO_PROFILE not empty: profile.lua on in the clone (its lines "[SGO profile]" in the infologs),
-#   SGO_ROAD the road of the opening of every SGO (Openings.FORCE_ROAD in the clone); the scene costruzione has road
-#   1 unless SGO_ROAD says another, so that its runs differ by less than the draw of the road,
+#   SGO_ROAD the road of the opening of every SGO (Openings.FORCE_ROAD in the clone); the scenes costruzione and
+#   metallo have road 1 unless SGO_ROAD says another, so that its runs differ by less than the draw of the road,
+#   SGO_MAP the map of the games (default Comet Catcher Remake 1.8; for the scene metallo, METAL_MAP below),
 #   SGO_TASK the label of the run (default the commit): the infologs are kept in
 #   ~/.spring/infologs/sgo/scene/<label>_<scene>_<n>.txt
 set -u
@@ -46,6 +47,11 @@ SCENE_DIR="${SCENE_DIR:-$SPRING_HOME/sgo-suite/scene}"
 LABEL="${SGO_TASK:-$COMMIT}"
 ARCHIVE="$SPRING_HOME/infologs/sgo/scene"
 LOCK="$(dirname "$BENCH")/../clone.lock"
+METAL_MAP="Asteroid_Mines_V3" #the metal map of the scene metallo
+MAP="${SGO_MAP:-}"
+if [ -z "$MAP" ] && [ "$SCENE" = "metallo" ]; then
+	MAP="$METAL_MAP"
+fi
 
 if [ ! -e "$BENCH/.git" ]; then
 	echo "the clone $BENCH is not there: git clone $REPO $BENCH" >&2
@@ -75,7 +81,7 @@ grep -q '^DebugGM.BLACKBOX = true' "$BENCH/luarules/gadgets/ai/SGO/debug_gm.lua"
 	exit 2
 }
 ROAD="${SGO_ROAD:-}"
-if [ -z "$ROAD" ] && [ "$SCENE" = "costruzione" ]; then
+if [ -z "$ROAD" ] && { [ "$SCENE" = "costruzione" ] || [ "$SCENE" = "metallo" ]; }; then
 	ROAD=1
 fi
 if [ -n "$ROAD" ]; then
@@ -109,6 +115,9 @@ run_one() {
 	cp "$BENCH/tools/headless_testing/springsettings.cfg" "$dir/springsettings.cfg"
 	sed -i '/^ShardMemStats/d' "$dir/springsettings.cfg"
 	sed -e "s|@SCENE@|$SCENE|" -e "s|@QUIT_FRAME@|19800|" "$TOOLS/startscripts/x_sgo_scene.txt" > "$dir/start.txt"
+	if [ -n "$MAP" ]; then
+		sed -i "s|^\tMapName=.*;|\tMapName=$MAP;|" "$dir/start.txt"
+	fi
 	"$ENGINE_DIR/spring-headless" --isolation --write-dir "$dir" "$dir/start.txt" > "$dir/console.txt" 2>&1
 	cp "$dir/infolog.txt" "$ARCHIVE/${LABEL}_${SCENE}_$n.txt" 2> /dev/null
 }

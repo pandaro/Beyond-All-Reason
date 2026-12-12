@@ -7,7 +7,9 @@ Legge la riga "[SGO scene] result" di sgo_scene_gadget.lua (metallo perso e ucci
 più erano nel combattimento insieme, distanza media dal nemico più vicino sotto i 1200 elmos) e le righe della scatola
 nera di SGO: engage (squadre che hanno combattuto), fallen (morti in formazione), mission (unità per viaggio
 d'attacco), hunt (cacce sulla preda della scena), mission ed engage nella caccia (attacchi e inseguimenti sulla preda,
-l'unico nemico della scena), bomb (bombardamenti e come sono finiti).
+l'unico nemico della scena), bomb (bombardamenti e come sono finiti). Nella scena metallo (costruzione su una metal
+map) le righe "[SGO scene] economy" danno estrattori finiti ed entrata di metallo ai minuti 3 e 5 e gli spot della
+mappa, la riga "[SGO] metal map" di MapGM quelli tenuti (senza: non è una metal map per SGO, li tiene tutti).
 """
 
 import re
@@ -17,6 +19,7 @@ from collections import Counter
 
 BB = re.compile(r"\[SGO bb\] (\d+) (-?\d+) (\w+) ?(.*)$")
 SCENE = re.compile(r"\[SGO scene\] (\w+) ?(.*)$")
+METAL_MAP = re.compile(r"\[SGO\] metal map: (\d+) spots, (\d+) cells chosen, (\d+) spots kept")
 
 
 def fields(text):
@@ -36,7 +39,7 @@ def num(value, default=0.0):
 
 
 def read(path):
-    run = {"path": path, "result": None, "prey": set(), "bb": []}
+    run = {"path": path, "result": None, "prey": set(), "bb": [], "economy": {}, "metal_map": None}
     with open(path, errors="replace") as handle:
         for line in handle:
             match = BB.search(line)
@@ -50,6 +53,12 @@ def read(path):
                     run["result"] = data
                 elif kind == "prey":
                     run["prey"].add(data.get("id"))
+                elif kind == "economy":
+                    run["economy"][int(num(data.get("minute")))] = data
+                continue
+            match = METAL_MAP.search(line)
+            if match and run["metal_map"] is None:
+                run["metal_map"] = [int(g) for g in match.groups()]
     return run
 
 
@@ -92,6 +101,14 @@ def numbers(run):
         military = [d for f, k, d in ours if k == "military"]
         out["kiting (turni)"] = num(military[-1].get("kites")) if military else 0
         out["arretramenti"] = num(military[-1].get("kite_backs")) if military else 0
+    if scene == "metallo":
+        last = run["economy"][max(run["economy"])] if run["economy"] else {}
+        out["spot della mappa"] = num(last.get("spots"))
+        out["spot tenuti"] = run["metal_map"][2] if run["metal_map"] else out["spot della mappa"]
+        for minute in (3, 5):
+            E = run["economy"].get(minute, {})
+            out["estrattori min %d" % minute] = num(E.get("mex"))
+            out["metallo/s min %d" % minute] = num(E.get("income"))
     return scene, out
 
 

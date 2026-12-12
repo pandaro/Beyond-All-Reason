@@ -4,17 +4,18 @@
 -- "out of the lab" one at a time, at the door), the enemy and what it does (one thing). Every SAMPLE_FRAMES the fight
 -- is measured; at the end of the scene one line "[SGO scene] result ..." gives the numbers, read by sgo_scene.py with
 -- the lines of the black box of SGO. The scene is the mod option sgo_scene (muro, caccia, bombe, attacco, gittata,
--- gittata2, costruzione); with no such option this gadget does nothing. Copied to luarules/gadgets/ by
+-- gittata2, costruzione, metallo); with no such option this gadget does nothing. Copied to luarules/gadgets/ by
 -- run_sgo_scene.sh, never committed there. The scene costruzione keeps our commander and has no enemy: SGO builds alone,
 -- and the gadget writes its build ladder as engine_game_gadget.lua does (lines [SHARD-GAME] built and buildings, read
--- by scaletta.py).
+-- by scaletta.py). The scene metallo is costruzione on a metal map (run_sgo_scene.sh) for five minutes, with a line
+-- "[SGO scene] economy" every minute: our extractors finished and the metal income.
 
 local gadget = gadget ---@type Gadget
 
 local SCENE = (Spring.GetModOptions() or {}).sgo_scene
 local MINUTE = 1800
 -- the minutes of every scene: its numbers are taken then, and the game quits a second later
-local MINUTES = { muro = 4, caccia = 6, bombe = 6, attacco = 5, gittata = 4, gittata2 = 4, costruzione = 10 }
+local MINUTES = { muro = 4, caccia = 6, bombe = 6, attacco = 5, gittata = 4, gittata2 = 4, costruzione = 10, metallo = 5 }
 
 function gadget:GetInfo()
 	return {
@@ -163,6 +164,13 @@ local SCENES = {
 	costruzione = {
 		frames = MINUTES.costruzione * MINUTE,
 		keepOurs = true,
+		WAVES = {},
+	},
+	-- the build on a metal map: the same, shorter, with the economy every minute
+	metallo = {
+		frames = MINUTES.metallo * MINUTE,
+		keepOurs = true,
+		economy = true,
 		WAVES = {},
 	},
 }
@@ -374,6 +382,21 @@ local function ladderCounts(minute)
 	)
 end
 
+-- our extractors finished and the metal income now, and the metal spots of the map (api_resource_spot_finder)
+local function economy(minute)
+	local mex = 0
+	for _, unitID in ipairs(Spring.GetTeamUnits(US) or {}) do
+		if ladderClass[Spring.GetUnitDefID(unitID)] == "mex" and not Spring.GetUnitIsBeingBuilt(unitID) then
+			mex = mex + 1
+		end
+	end
+	local _, _, _, income = Spring.GetTeamResources(US, "metal")
+	local spots = Spring.GetGameRulesParam("mex_count") or 0
+	Spring.Echo(
+		string.format("[SGO scene] economy minute=%d mex=%d income=%.2f spots=%d", minute, mex, income or 0, spots)
+	)
+end
+
 function gadget:UnitDestroyed(unitID, unitDefID, unitTeam)
 	if not setupDone or Spring.GetGameFrame() <= SETUP_FRAME then
 		return
@@ -403,6 +426,9 @@ function gadget:GameFrame(frame)
 		end
 		if SPEC.keepOurs and frame % (5 * MINUTE) == 0 then
 			ladderCounts(frame / MINUTE)
+		end
+		if SPEC.economy and frame % MINUTE == 0 then
+			economy(frame / MINUTE)
 		end
 	end
 	if frame == SPEC.frames then
