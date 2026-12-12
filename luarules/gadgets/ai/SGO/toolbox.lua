@@ -23,6 +23,26 @@ function Toolbox.ClearTail(list, n) --drop what a longer use left in list after 
 	end
 end
 
+--sets of nodes, PARENT[node] the parent of the node (itself for a root): the root of the set of node, halving the path
+function Toolbox.Find(PARENT, node)
+	local up = PARENT[node]
+	while up ~= node do
+		local upper = PARENT[up]
+		PARENT[node] = upper
+		node, up = upper, PARENT[upper]
+	end
+	return node
+end
+
+function Toolbox.Union(PARENT, root, other) --two roots: the higher goes under the lower, so a root is the first node of its set
+	if root < other then
+		PARENT[other] = root
+		return root
+	end
+	PARENT[root] = other
+	return other
+end
+
 --the height of the corner v, w of the squares (vertices from 0, sideX + 1 by sideZ + 1), as the heightmap holds it
 function Toolbox.Corner(v, w, sideX, sideZ)
 	local getHeight = Spring.GetGroundHeight

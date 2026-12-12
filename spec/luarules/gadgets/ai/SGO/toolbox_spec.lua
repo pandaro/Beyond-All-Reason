@@ -40,6 +40,23 @@ describe("SGO Toolbox", function()
 		end)
 	end)
 
+	describe("Find and Union", function()
+		it("join two sets under the root of the lower number, and find it from every node", function()
+			local PARENT = { 1, 2, 3, 4 }
+			assert.equal(2, Toolbox.Union(PARENT, 4, 2))
+			assert.equal(1, Toolbox.Union(PARENT, 1, Toolbox.Find(PARENT, 4)))
+			for node = 1, 4 do
+				assert.equal(node == 3 and 3 or 1, Toolbox.Find(PARENT, node))
+			end
+		end)
+
+		it("halve the path: every node on the way goes under its grandparent", function()
+			local PARENT = { 1, 1, 2, 3, 4 }
+			assert.equal(1, Toolbox.Find(PARENT, 5))
+			assert.same({ 1, 1, 1, 3, 3 }, PARENT)
+		end)
+	end)
+
 	describe("Lanchester", function()
 		it("gives the ratio of the forces, damage a second times health, and what the winner keeps", function()
 			-- 10 units of 10 dps and 100 hp against 5 of the same: 4 times the force, sqrt(1 - 1/4) of the units left

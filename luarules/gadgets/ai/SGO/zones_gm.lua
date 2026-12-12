@@ -557,7 +557,7 @@ end
 
 --the ANCHORS: every start of the map with a team within reach. WEIGHT, zone before the merges -> anchor -> the weight
 --of its metal spots, 1 / distance; with no spot, the zone at the start weighs 1; BEST, anchor -> the root where it
---weighs most, the zone that holds it (union keeps both up to date)
+--weighs most, the zone that holds it (joinZones keeps both up to date)
 function ZonesGM:anchors(WORK)
 	self:starts()
 	WORK.WEIGHT, WORK.BEST = {}, {} ---@type table<integer, table<integer, number>>, table<integer, integer>
@@ -621,17 +621,11 @@ end
 
 -- the merges
 
-local function find(PARENT, zone) --the root of the zone, halving the path
-	while PARENT[zone] ~= zone do
-		PARENT[zone] = PARENT[PARENT[zone]]
-		zone = PARENT[zone]
-	end
-	return zone
-end
+local find = Toolbox.Find --the root of a zone
 
 --two roots become one: the one with the widest point stays, the lowest number on a tie; its area and its WEIGHT are
 --the sums, and it is the BEST of an anchor that weighs more there than in its BEST before
-local function union(WORK, a, b)
+local function joinZones(WORK, a, b)
 	local PEAK_D = WORK.PEAK_D
 	if PEAK_D[b] > PEAK_D[a] or (PEAK_D[b] == PEAK_D[a] and b < a) then
 		a, b = b, a
@@ -697,7 +691,7 @@ function ZonesGM:merge(WORK)
 		if a ~= b and not apart(WORK, a, b) then
 			local smaller = math.min(self:sizeOf(WORK, a), self:sizeOf(WORK, b))
 			if self:widthOf(CD[c]) >= self.mergeRatio * smaller then
-				union(WORK, a, b)
+				joinZones(WORK, a, b)
 			end
 		end
 	end
@@ -747,7 +741,7 @@ function ZonesGM:mergeSmall(WORK, least) --one round of the small zones; true if
 		elseif PARENT[zone] == zone and AREA[zone] < least then
 			local other = find(PARENT, OTHER[zone])
 			if other ~= zone and not apart(WORK, zone, other) then
-				union(WORK, zone, other)
+				joinZones(WORK, zone, other)
 				joined = true
 			end
 		end

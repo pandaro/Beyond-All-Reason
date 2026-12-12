@@ -179,24 +179,7 @@ local function passes(CLASS, height, slope, terrainType)
 	return can and not (CLASS.STOPS and CLASS.STOPS[terrainType])
 end
 
-local function find(PARENT, node) --the root of the set of node, halving the path
-	local up = PARENT[node]
-	while up ~= node do
-		local upper = PARENT[up]
-		PARENT[node] = upper
-		node, up = upper, PARENT[upper]
-	end
-	return node
-end
-
-local function union(PARENT, root, other) --two roots: the newer goes under the older, so a root is the first node of its set
-	if root < other then
-		PARENT[other] = root
-		return root
-	end
-	PARENT[root] = other
-	return other
-end
+local find, union = Toolbox.Find, Toolbox.Union
 
 --sets of roots by index: FIRST[index] the first, MORE[index] the others in a list, each with a number in AMOUNT if given
 local function addRoot(PARENT, FIRST, MORE, index, root, AMOUNT, amount)
