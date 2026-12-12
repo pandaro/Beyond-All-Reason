@@ -213,6 +213,7 @@ local OPTIONS = {
 		CONSIDERATIONS = { --the user: on the metal in excess that lasts; the incomes only lower it (STAI labshst.lua:
 			--E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
 			{ input = "t2Labs", curve = "inverse", from = 0, to = 1 }, --one advanced lab, once for now
+			{ input = "t2Due", curve = "linear", from = 0, to = 1 }, --decision 65: the income, never well behind
 			METAL_HELD,
 			{ input = "metalIncome", curve = "soft", from = 8, to = 14, floor = 0.7 }, --DSD (T57b): 8-25 by minute 10
 			{ input = "energyIncome", curve = "soft", from = 150, to = 300, floor = 0.7 }, --DSD: at most 410 by 15
@@ -443,6 +444,7 @@ local INPUT_ORDER = {
 	"baseThreat",
 	"baseDanger",
 	"t2Labs",
+	"t2Due",
 	"t2Builders",
 	"metalHeld",
 	"metalSurplus",

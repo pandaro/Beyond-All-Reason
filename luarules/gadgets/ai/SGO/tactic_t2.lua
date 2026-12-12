@@ -10,6 +10,10 @@ shard_include("openings")
 --still in excess, another one. A line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
+--decision 65 (the user): the advanced lab only with the metal income at T2_INCOME or over, and never well behind: our army
+--(the metal of the armed mobile units, alive or in a lab) under T2_BEHIND of the enemy one that is known (t2Due)
+local T2_INCOME = 25 --@tune 15 40
+local T2_BEHIND = 0.5 --@tune 0.3 0.8
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
 local MAX_ADVANCED = 2 --@tune 1 4 advanced nuclei opened at most
@@ -110,6 +114,17 @@ end
 function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised to a builder
 	local defId = self:T2Lab()
 	return defId and self.ai.buildingstm:CountOf(defId) or 0
+end
+
+--1 if the advanced lab may be asked (see T2_INCOME), else 0: the enemy army known is the one with a place
+--(EnemyAM:ArmyMetal) and the one without (EnemyAM:RememberedMetal)
+function INPUTS.t2Due(self)
+	if self.ai.economytm:Now("metal", "income") < T2_INCOME then
+		return 0
+	end
+	local _, ours = self.ai.labstm:ArmyMetal(0)
+	local enemyam = self.ai.enemyam
+	return ours < T2_BEHIND * (enemyam:ArmyMetal() + enemyam:RememberedMetal()) and 0 or 1
 end
 
 function INPUTS.metalHeld(self) --the average part of the metal storage full over the last T2_MINUTES; 0 without

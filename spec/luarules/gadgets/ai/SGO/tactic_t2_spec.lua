@@ -155,13 +155,25 @@ describe("SGO the level 2", function()
 			assert.are.equal(0, intent("lab:t2").score)
 			economy(0.8, 1, 30, 800) -- the storage full, but as much is spent as made: the metal of the start
 			assert.are.equal(0, intent("lab:t2").score)
-			economy(0.8, 1.5, 5, 100) -- both incomes low: no veto
-			assert.is_true(math.abs(weight * 0.49 - intent("lab:t2").score) < 1e-9)
+			economy(0.8, 1.5, 25, 100) -- the energy income low: no veto
+			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		it("is the first intent to build with the metal in excess and low incomes", function()
+		it("is not wanted with the metal income under 25, nor with our army under half the enemy one", function()
+			local weight = tactictm.WEIGHTS["lab:t2"]
+			economy(0.8, 1.5, 24, 800)
+			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
+			world.ai.labstm.armyMetal, world.enemyArmy = 1000, 2001
+			economy(0.8, 1.5, 25, 800)
+			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
+			world.enemyArmy = 2000
+			economy(0.8, 1.5, 25, 800)
+			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
+		end)
+
+		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy = 100 -- the energy short: the energy is an intent too
-			economy(0.8, 1.5, 5, 100)
+			economy(0.8, 1.5, 25, 100)
 			assert.are.equal("lab:t2", tactictm:firstBuild().name)
 			local energy = intent("energy").score
 			assert.is_true(energy > 0 and energy < intent("lab:t2").score)
@@ -170,7 +182,7 @@ describe("SGO the level 2", function()
 		it(
 			"is vetoed when the base is about to fall, and wanted when we are a bit behind with the base safe",
 			function()
-				world.enemyArmy = 3000 -- behind
+				world.ai.labstm.armyMetal, world.enemyArmy = 1600, 3000 -- behind, not under half
 				local weight = tactictm.WEIGHTS["lab:t2"]
 				economy(0.8, 1.5, 30, 800)
 				assert.is_true(tactictm.VALUES.advantage < 1)
@@ -214,7 +226,10 @@ describe("SGO the level 2", function()
 			assert.are.equal(cell(1, 2), world.grid:RawPosToIndex(con.x, con.z))
 			local LINES = lines("^%[SGO t2%] team=1 frame=%d+ who=" .. con.id .. ":armck chose=armalab ")
 			assert.are.equal(1, #LINES)
-			assert.matches("why=t2Labs:0%.00>1%.00,metalHeld:0%.80>1%.00,metalIncome:30%.00>1%.00", LINES[1])
+			assert.matches(
+				"why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalHeld:0%.80>1%.00,metalIncome:30%.00>1%.00",
+				LINES[1]
+			)
 			assert.matches(" event=chose advantage=", LINES[1])
 		end)
 	end)
