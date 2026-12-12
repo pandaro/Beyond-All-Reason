@@ -420,10 +420,13 @@ function BuildersTM:release(builder)
 end
 
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. While
---an urgent order stops the spending (EconomyTM:Blocked), it helps the building of the order, or takes the order. With
---nothing, it waits: written once, and the turns look for a job again
+--an urgent order stops the spending (EconomyTM:Blocked), it helps the building of the order, or takes the order; an
+--urgent order not started it takes first if it may (urgentOrder). With nothing, it waits: written once, and the turns
+--look for a job again
 function BuildersTM:assign(builder)
 	if self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
+		return
+	elseif self.FACTION and self:urgentOrder(builder) then
 		return
 	elseif self.FACTION and self:groupTower(builder) then
 		return
@@ -501,6 +504,17 @@ function BuildersTM:tryUrgent(builder)
 		return false
 	end
 	builder:Assist(unitID, false)
+	builder.need = "urgent"
+	return true
+end
+
+--the urgent order of TacticTM not started (Urgent), taken by the builder if it is the first order that it may do
+--(tryOrder, by its role): true if so
+function BuildersTM:urgentOrder(builder)
+	local key, unitID = self.ai.tactictm:Urgent()
+	if not key or unitID or not self:tryOrder(builder, key) then
+		return false
+	end
 	builder.need = "urgent"
 	return true
 end
@@ -928,12 +942,13 @@ end
 
 --the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
 --the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed).
---An eco builder only one in the base that is not a tower, one of the expansion not one of the base but a tower
-function BuildersTM:tryOrder(builder)
+--An eco builder only one in the base that is not a tower, one of the expansion not one of the base but a tower. With
+--key, only that order
+function BuildersTM:tryOrder(builder, key)
 	local tactictm = self.ai.tactictm
 	local JOB, defID, x, z, role = tactictm:OrderJob(builder)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
-	if not JOB or not builderX or not self:builds(builder, defID) then
+	if not JOB or not builderX or not self:builds(builder, defID) or key and JOB.key ~= key then
 		return false
 	elseif not self:orderAllowed(builder, defID, x, z) then
 		return false

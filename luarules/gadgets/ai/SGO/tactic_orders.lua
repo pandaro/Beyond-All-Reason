@@ -1,8 +1,9 @@
 --the orders (the user, 9 December 2026): the orders of StrategyAM to the team (Orders) and the towers of a role under its
 --LAB_MIN are strong options of TacticTM, the option order: a builder of ours that builds what an order asks (OrderDef)
 --makes it where PlacementTM says (OrderPlace), and the order is closed (StrategyAM:Close) when its building is finished. The
---weight of the option is of the level of the first order a builder may do (ORDER_WEIGHTS). An urgent order stops every
---other spending until its building is started and funded (EconomyTM:Blocked); hold keeps the antiair at its least
+--weight of the option is of the level of the first order a builder may do (ORDER_WEIGHTS). An urgent order not started
+--is the first job of the builders that may do it; started, it stops every other spending until it is funded
+--(EconomyTM:Blocked); hold keeps the antiair at its least
 --(PlacementTM:SetAir). Out: the attacks (raid, bomb, sweep), for the actuators, and the experimental units, that a lab SGO
 --does not run would make
 local LEVEL_RANK = StrategyReactions.LEVEL_RANK

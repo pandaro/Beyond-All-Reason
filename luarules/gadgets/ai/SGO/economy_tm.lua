@@ -118,10 +118,10 @@ function EconomyTM:EnergyShort() --the average level of the energy is under ENER
 	return self.readings > 0 and NOW.level < ENERGY_SHORT * NOW.storage
 end
 
---every spending but an urgent order stops (TacticTM:Stopped, the labs wait, the free builders help it): while an
---urgent order of StrategyAM that a builder of ours may do (TacticTM:Urgent) is not started, or its building is not
---funded: the metal stored and the income of FUND_SECONDS do not pay what is left of it. Once a frame; a line when it
---changes
+--every spending but an urgent order stops (TacticTM:Stopped, the labs wait, the free builders help it): while the
+--building of an urgent order of StrategyAM that a builder of ours may do (TacticTM:Urgent) is started and not funded:
+--the metal stored and the income of FUND_SECONDS do not pay what is left of it. Not started, it stops nothing (order 13:
+--it is the first job of the builders that may do it, BuildersTM:urgentOrder). Once a frame; a line when it changes
 function EconomyTM:Blocked()
 	local frame = spGetGameFrame()
 	if frame == self.blockedFrame then
@@ -133,7 +133,7 @@ function EconomyTM:Blocked()
 	if tactictm and tactictm.ORDER_JOBS then
 		key, unitID, defId = tactictm:Urgent()
 	end
-	local blocked = key ~= nil
+	local blocked = false
 	if key and unitID then
 		local _, progress = spGetUnitIsBeingBuilt(unitID)
 		local UNIT = self.ai.armygm.DEFS[defId]

@@ -227,6 +227,21 @@ describe("SGO the roles and the orders of the team", function()
 			return strategy.ORDERS[1]
 		end
 
+		-- the urgent order started and not funded (EconomyTM:Blocked), with metal and energy in storage over LAB_STOCK:
+		-- the metal stored, 50 of 100, does not pay the 72 left of the tower
+		local function startedUrgent()
+			local con = builder("armck", 384, 384)
+			tactictm:OrderTaken(urgentAntiair(), con, ids.armrl)
+			world.units[make("armrl", 400, 400, con.id, true)].progress = 0.1
+			local NOW = world.ai.economytm.NOW
+			NOW.metal.level, NOW.metal.storage, NOW.metal.income = 50, 100, 0
+			NOW.energy.level, NOW.energy.storage = 1000, 1000
+			world.frame = world.frame + 1
+			tactictm:watchOrders()
+			assert.is_true(world.ai.economytm:Blocked())
+			return NOW
+		end
+
 		it("is closed when its building is finished; a tower of a role is not", function()
 			local con = builder("armck", 384, 384)
 			local ORDER = urgentAntiair()
@@ -240,7 +255,7 @@ describe("SGO the roles and the orders of the team", function()
 			assert.are.equal(2, #lines("order done key="))
 		end)
 
-		it("urgent, stops every other spending until its building is started and funded", function()
+		it("urgent, stops nothing while not started; started, every other spending until it is funded", function()
 			local con = builder("armck", 384, 384)
 			local economytm = world.ai.economytm
 			local ORDER = urgentAntiair()
@@ -249,8 +264,8 @@ describe("SGO the roles and the orders of the team", function()
 				tactictm:watchOrders()
 				return economytm:Blocked()
 			end
-			assert.is_true(blocked()) -- not started
-			assert.is_true(tactictm:Stopped({ name = "mex", family = "build" }))
+			assert.is_false(blocked()) -- not started (order 13)
+			assert.is_false(tactictm:Stopped({ name = "mex", family = "build" }))
 			assert.is_false(tactictm:Stopped({ name = "order", family = "build" }))
 			tactictm:refresh(true)
 			assert.are.equal(6, tactictm.WEIGHTS.order) -- ORDER_WEIGHTS.urgent
@@ -268,34 +283,29 @@ describe("SGO the roles and the orders of the team", function()
 			assert.is_false(tactictm:Stopped({ name = "mex", family = "build" }))
 		end)
 
+		it("urgent and not started, is the first job of a builder that may do it (order 13)", function()
+			builder("armck", 384, 384) -- the eco: never a tower
+			local ORDER = urgentAntiair()
+			local con = builder("armck", 400, 400)
+			assert.are.equal("urgent", con.need)
+			assert.are.equal("order", con.job)
+			assert.is_true(tactictm:busy(ORDER))
+		end)
+
 		it("urgent, does not stop the batches of the labs with metal and energy in storage", function()
-			builder("armck", 384, 384)
-			urgentAntiair()
-			local economytm = world.ai.economytm
-			world.frame = world.frame + 1
-			tactictm:watchOrders()
-			assert.is_true(economytm:Blocked()) -- not started
-			local NOW = economytm.NOW
-			NOW.metal.level, NOW.metal.storage, NOW.energy.level, NOW.energy.storage = 1000, 1000, 1000, 1000
+			local NOW = startedUrgent()
 			assert.is_false(tactictm:Stopped({ name = "army", family = "batch" }))
 			assert.is_true(tactictm:Stopped({ name = "mex", family = "build" }))
 			NOW.energy.level = 50 -- under LAB_STOCK
 			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
-			NOW.energy.level, NOW.metal.level = 1000, 0
+			NOW.energy.level, NOW.metal.level = 1000, 5
 			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
 		end)
 
 		it("urgent, does not stop the nano turrets with metal and energy in storage (order 13)", function()
-			builder("armck", 384, 384)
-			urgentAntiair()
-			local economytm = world.ai.economytm
-			world.frame = world.frame + 1
-			tactictm:watchOrders()
-			assert.is_true(economytm:Blocked())
-			local NOW = economytm.NOW
-			NOW.metal.level, NOW.metal.storage, NOW.energy.level, NOW.energy.storage = 1000, 1000, 1000, 1000
+			local NOW = startedUrgent()
 			assert.is_false(tactictm:Stopped({ name = "buildpower", family = "build" }))
-			NOW.metal.level = 50 -- under LAB_STOCK
+			NOW.metal.level = 5 -- under LAB_STOCK
 			assert.is_true(tactictm:Stopped({ name = "buildpower", family = "build" }))
 		end)
 
