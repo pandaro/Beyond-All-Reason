@@ -34,8 +34,8 @@ local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 MilitaryTM.REACHED = REACHED
 --how a trip ends: its mission is over, the squad retreats, it does not arrive in time, it is dead, its last units went
 --to be repaired, it joined the squad of its attack (military_squads.lua), it gathered with its back to the wall
---(military_engage.lua)
-local ENDS = { "over", "retreat", "timeout", "dead", "repair", "joined", "left", "gather" }
+--(military_engage.lua), an attack turned to defend (Recall, military_attack.lua)
+local ENDS = { "over", "retreat", "timeout", "dead", "repair", "joined", "left", "gather", "recall" }
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
 --and back unrepaired, wounded dead on the way, squads joined to an attack, roads that avoid a bad contact and waits
 local COUNTS = {
@@ -526,7 +526,7 @@ function MilitaryTM:assign(SQUAD, MISSION)
 	local REST = most and #SQUAD.MEMBERS > most and self.squadstm:keepUnits(SQUAD, most, nil) or nil
 	local frame = spGetGameFrame()
 	if SQUAD.MISSION then
-		self:endMission(SQUAD, "over", frame)
+		self:endMission(SQUAD, SQUAD.recalled and "recall" or "over", frame)
 	end
 	if SQUAD.interpose then --a squad that forms stood for a blob
 		self:endInterpose(SQUAD, "over", frame)

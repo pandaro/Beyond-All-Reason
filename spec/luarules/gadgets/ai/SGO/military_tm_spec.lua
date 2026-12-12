@@ -308,7 +308,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.blobs.G[1] = newBlob(1, 900, 100, 100)
 			turn()
 			world.blobs.G = { newBlob(7, 900, 100, 100), newBlob(8, 500, 700, 1) } -- another, much weaker
-			point(500, 600, 300) -- and a point to defend
+			point(1700, 600, 300) -- and a point to defend, farther than the target: the attack goes on
 			turn()
 			turn()
 			local SQUAD = squadOf(list[1])
@@ -1451,6 +1451,23 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal("defense", HOME.MISSION.name)
 			assert.equal(9, fightsTo(400, 400))
 		end)
+
+		it("calls back an attack near home when the group that forms does not hold the threat", function()
+			local list = army(12) -- 648
+			world.blobs.G[1] = newBlob(1, 1500, 100, 100)
+			turn()
+			local ATTACK = squadOf(list[1])
+			assert.equal("attack", ATTACK.MISSION.name)
+			local home = army(9) -- 486
+			local HOME = squadOf(home[1])
+			world.blobs.G[2] = newBlob(2, 400, 400, 700) -- 486 / 700 under EXIT; 648 / 700 over it
+			point(400, 400, 700)
+			world.ai.tactictm:refresh(true)
+			turn()
+			assert.same({ "forming", "defense" }, { HOME.state, ATTACK.MISSION.name })
+			assert.same({ 400, 400, false }, { ATTACK.GOAL.x, ATTACK.GOAL.z, ATTACK.recalled })
+			assert.equal(21, fightsTo(400, 400)) -- the group that forms fights the enemy in contact too
+		end)
 	end)
 
 	describe("the way", function()
@@ -2180,7 +2197,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.frame = 1800
 			militarytm:writeSummary(1800)
 			local pattern = "%[SGO military%] team=1 frame=1800 summary forming=0 active=1 engaged=0 retreating=0"
-				.. " squads=bot:3:defense scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,dead:0,repair:0,joined:0,left:0,gather:0"
+				.. " squads=bot:3:defense scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,dead:0,repair:0,joined:0,left:0,gather:0,recall:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0"
 				.. " attached=0"
 				.. " aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 interposed=0 hunts=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"

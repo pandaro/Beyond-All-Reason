@@ -52,6 +52,8 @@ describe("SGO military_defense", function()
 				assert.is_false(MISSION.Fits(M.unit("armfig"), SQUAD))
 				SQUAD.state = "active"
 				assert.is_false(MISSION.Fits(list[2], SQUAD))
+				SQUAD.recalled = true -- an attack recalled
+				assert.is_true(MISSION.Fits(list[2], SQUAD))
 			end
 		)
 

@@ -7,7 +7,12 @@
 --or when the squad at the goal has no contact for a while. A blob that squads of attack go to already needs, of the
 --need there, what they lack, and the squad joins them (military_squads.lua). The team attacks at most TargetLimit
 --targets at once (the concentration of StrategyAM): at the limit a squad only joins one of them. Its option and input
---are in TacticTM: the attack is the choice of a squad that has what it needs (attackReady)
+--are in TacticTM: the attack is the choice of a squad that has what it needs (attackReady).
+--The recall: on the way, with a point of ours threatened (MilitaryTM:Threat), the squad goes on while it is closer to
+--its target than to the threat; it turns to defend that point only if it is closer to the threat than to the target,
+--closer to the base centre than to the target (not past half the way), and the squad that forms alone does not hold
+--there (its estimate under EXIT; once it went to defend the point, the squad that defends it). Engaged, it does not
+--turn. In a straight line from the middle of the squad
 
 --the least size of a group of attack, in seconds of our income of metal (EconomyTM): with 3 a second it is 300 of metal,
 --with 30 it is 3000
@@ -53,6 +58,11 @@ end
 
 function MISSION.Choose(tm, SQUAD, x, z, GOAL)
 	return tm:chooseAttack(SQUAD, x, z, GOAL)
+end
+
+--on the way, the recall (Recall): true if the squad turned to defend
+function MISSION.Turn(tm, SQUAD, frame)
+	return tm:Recall(SQUAD, frame)
 end
 
 --the blob is there while a blob of its kind holds the cell of the goal: its id changes when it joins or splits
@@ -279,4 +289,46 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
 	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenLacks, chosenRoad
 	return true
+end
+
+-- the recall
+
+--the attack on the way turns to defend the point of ours threatened (Threat), as the recall says (at the top of the
+--file): the mission defense (military_defense.lua) takes it as the squad that forms, if it finds the point and the
+--force; else the attack goes on. True if it turned; the line recall of the black box
+function MilitaryTM:Recall(SQUAD, frame)
+	if SQUAD.engaged or SQUAD.arrived then
+		return false
+	end
+	local POINT = self:Threat()
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not POINT or not baseX then
+		return false
+	end
+	local x, z, GOAL = SQUAD.centreX, SQUAD.centreZ, SQUAD.GOAL
+	local toTarget = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z)
+	local toThreat = Toolbox.DistanceSquared(x, z, POINT.POS.x, POINT.POS.z)
+	if toThreat >= toTarget or Toolbox.DistanceSquared(x, z, baseX, baseZ) >= toTarget then
+		return false
+	end
+	local HOME = self:defenderOf(POINT, SQUAD.mtype) or self.FORMING[SQUAD.mtype]
+	local home = HOME and HOME ~= SQUAD and self:Estimate(HOME, POINT.POS.x, POINT.POS.z, nil) or 0
+	if home >= MilitaryTM.EXIT then
+		return false
+	end
+	SQUAD.recalled = true
+	local turned = self:assign(SQUAD, MilitaryTM.MISSIONS.defense)
+	SQUAD.recalled = false
+	if turned and DebugGM.BLACKBOX then
+		local text = string.format(
+			"squad=%d units=%d force=%d threat=%d home=%.2f",
+			SQUAD.id,
+			#SQUAD.MEMBERS,
+			SQUAD.force,
+			POINT.threat,
+			math.min(home, 99)
+		)
+		DebugGM.BB(frame, self.teamId, "recall", text)
+	end
+	return turned
 end

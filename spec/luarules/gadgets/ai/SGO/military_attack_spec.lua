@@ -332,4 +332,85 @@ describe("SGO military_attack", function()
 			assert.equal(900, militarytm:EnemyArmyPerTeam())
 		end)
 	end)
+
+	describe("the recall", function()
+		local HOME ---@type table the squad that forms
+		local home ---@type number its estimate at the threat
+		local TURNED ---@type table[] the squad, the mission and recalled, at every assign
+
+		-- an attack on the way from 1000, 100 to the target at 3000, 100; the base at 0, 100; a threat at 800, 100
+		before_each(function()
+			SQUAD.state, SQUAD.MISSION, SQUAD.engaged, SQUAD.arrived = "active", MISSION, false, false
+			SQUAD.GOAL.x, SQUAD.GOAL.z = 3000, 100
+			SQUAD.centreX, SQUAD.centreZ = 1000, 100
+			world.ai.buildingstm.BaseCentre = function()
+				return 0, 100
+			end
+			HOME = { id = 99, mtype = SQUAD.mtype, force = 100, MEMBERS = {} }
+			militarytm.FORMING[SQUAD.mtype] = HOME
+			home = 0.5
+			militarytm.Estimate = function(_, OTHER)
+				return OTHER == HOME and home or 99
+			end
+			TURNED = {}
+			militarytm.assign = function(_, OTHER, NEXT)
+				TURNED[#TURNED + 1] = { OTHER, NEXT.name, OTHER.recalled }
+				return true
+			end
+			M.point(800, 100, 300)
+		end)
+
+		it("goes on when the squad is closer to its target than to the threat", function()
+			SQUAD.centreX = 2500
+			assert.is_false(MISSION.Turn(militarytm, SQUAD, world.frame))
+			assert.same({}, TURNED)
+		end)
+
+		it("turns to defend: closer to the threat and to the base than to the target, the home under EXIT", function()
+			assert.is_true(MISSION.Turn(militarytm, SQUAD, world.frame))
+			assert.same({ { SQUAD, "defense", true } }, TURNED)
+			assert.is_false(SQUAD.recalled)
+		end)
+
+		it("goes on when the squad that forms holds the threat (EXIT or more)", function()
+			home = 0.9
+			assert.is_false(militarytm:Recall(SQUAD, world.frame))
+			assert.same({}, TURNED)
+		end)
+
+		it("goes on past half the way: closer to the target than to the base", function()
+			SQUAD.GOAL.x = 1500
+			SQUAD.centreX = 900
+			assert.is_false(militarytm:Recall(SQUAD, world.frame))
+			assert.same({}, TURNED)
+		end)
+
+		it("does not turn engaged, nor without a threat over the threshold", function()
+			---@diagnostic disable-next-line: assign-type-mismatch
+			SQUAD.engaged = 5 -- the frame it was engaged
+			assert.is_false(militarytm:Recall(SQUAD, world.frame))
+			SQUAD.engaged = false
+			world.points[1].threat = 0
+			assert.is_false(militarytm:Recall(SQUAD, world.frame))
+			assert.same({}, TURNED)
+		end)
+
+		it("asks the squad that defends the point once the one that formed went there", function()
+			local DEFENDER = { mtype = SQUAD.mtype, MISSION = militarytm.MISSIONS.defense, force = 500 }
+			DEFENDER.GOAL = { POINT = world.points[1] }
+			militarytm.SQUADS[#militarytm.SQUADS + 1] = DEFENDER
+			assert.is_false(militarytm:Recall(SQUAD, world.frame)) -- it holds (99)
+			militarytm.Estimate = function(_, OTHER)
+				return OTHER == DEFENDER and 0.5 or 99
+			end
+			assert.is_true(militarytm:Recall(SQUAD, world.frame))
+		end)
+
+		it("goes for the threat with the most metal", function()
+			M.point(3100, 100, 400) -- closer to the target than to the squad: it goes on
+			assert.is_false(militarytm:Recall(SQUAD, world.frame))
+			world.points[2].threat = 200
+			assert.is_true(militarytm:Recall(SQUAD, world.frame))
+		end)
+	end)
 end)

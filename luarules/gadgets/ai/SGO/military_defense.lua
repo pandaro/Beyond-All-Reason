@@ -1,4 +1,5 @@
---the mission defense of MilitaryTM, of the squad that forms only (the force at home): the goal is the point of ours
+--the mission defense of MilitaryTM, of the squad that forms only (the force at home), or of an attack recalled
+--(military_attack.lua, Recall): the goal is the point of ours
 --with the most threat at or over the threshold of the defense (DefendThreat: the threat of the smallest armed enemy
 --seen, at least DEFEND_SHARE of the metal of our army; the user: at the start a unit hurts a lot), that the squad holds,
 --as FIGHT. The arrival does not end it: it is over when the threat of the point goes under the threshold, and the squad
@@ -34,9 +35,9 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout
 end
 
---of the squad that forms, not the fighters nor the bombers: they have missions of their own (T81)
+--of the squad that forms or an attack recalled, not the fighters nor the bombers: they have missions of their own (T81)
 function MISSION.Fits(behaviour, SQUAD)
-	return SQUAD.state == "forming" and MilitaryTM.NotAirMission(behaviour)
+	return (SQUAD.state == "forming" or SQUAD.recalled == true) and MilitaryTM.NotAirMission(behaviour)
 end
 
 --what the estimate at the point needs (pointNeed), at least a raider of the enemy
@@ -80,14 +81,20 @@ end
 
 --a point of ours (territory ours or contested) has a threat over 0, at or over the threshold of the defense
 function MilitaryTM:Threatened()
-	local threshold = self:DefendThreat()
+	return self:Threat() ~= nil
+end
+
+--the point of ours (territory ours or contested) with the most threat, if it is over 0 and at or over the threshold of
+--the defense; nil if none
+function MilitaryTM:Threat()
+	local best, threshold = nil, self:DefendThreat() ---@type table?, number
 	for _, POINT in ipairs(self.ai.controlam:Points()) do
 		local mine = POINT.territory == "ours" or POINT.territory == "contested"
-		if mine and POINT.threat > 0 and POINT.threat >= threshold then
-			return true
+		if mine and POINT.threat > 0 and POINT.threat >= threshold and (not best or POINT.threat > best.threat) then
+			best = POINT
 		end
 	end
-	return false
+	return best
 end
 
 function MilitaryTM:baseZoneAt(x, z) --the zone of the base, looked at again when the base centre moves
@@ -131,6 +138,15 @@ function MilitaryTM:holds(SQUAD, x, z)
 	local force = SQUAD.force > 0 and SQUAD.force or 1
 	local together = (force + self:defendersAt(SQUAD, x, z)) / force
 	return self:Estimate(SQUAD, x, z, nil) * together >= MilitaryTM.EXIT
+end
+
+function MilitaryTM:defenderOf(POINT, mtype) --a squad of the network that defends the point; nil if none
+	for _, SQUAD in ipairs(self.SQUADS) do
+		if SQUAD.mtype == mtype and SQUAD.MISSION == MISSION and SQUAD.GOAL.POINT == POINT then
+			return SQUAD
+		end
+	end
+	return nil
 end
 
 --the force of the squads of the network of the squad that defend the point x, z, but the squad
