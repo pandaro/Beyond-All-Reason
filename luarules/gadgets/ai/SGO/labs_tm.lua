@@ -3,7 +3,7 @@
 --of CompositionTM (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
 --in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
---lab waits (the WAIT of the engine) when TacticTM says so
+--lab waits (the WAIT of the engine) while the metal or the energy is under WAIT_LEVEL of its storage
 LabsTM = class(Module)
 
 shard_include("toolbox")
@@ -17,6 +17,8 @@ local RETRY_FRAMES = 300 --@tune 150 600 frames between two times that the labs 
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 --frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
 local WAIT_GRACE = 90 --@tune 45 180
+--part of the storage under which the metal or the energy makes the labs wait; over it with both, they go on
+local WAIT_LEVEL = 0.1 --@tune 0.05 0.2
 local STATS_FRAMES = 1800 --frames between two lines [SGO labs] (DebugGM.LINES.labsStats)
 --a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
 --and corhunt): ScoutKind
@@ -301,10 +303,17 @@ function LabsTM:Update()
 	end
 end
 
---the lab waits as TacticTM wants: WAIT is a switch of the engine, so it is sent only when the head of the queue is not
---as wanted, and never while another is on its way. An empty queue makes nothing: it is not made to wait
+--the short average of the level of a resource is under WAIT_LEVEL of its storage; never before the storage is known
+function LabsTM:short(resource)
+	local economytm = self.ai.economytm
+	return economytm:Now(resource, "level") < WAIT_LEVEL * economytm:Now(resource, "storage")
+end
+
+--the lab waits while the metal or the energy is short: WAIT is a switch of the engine, so it is sent only when the head
+--of the queue is not as wanted, and never while another is on its way. An empty queue makes nothing: it is not made to
+--wait
 function LabsTM:hold(rec, frame)
-	local wanted = self.ai.tactictm:LabStopped(rec)
+	local wanted = self:short("metal") or self:short("energy")
 	if not wanted and not rec.waits and rec.waitFrom == nil then
 		return
 	end

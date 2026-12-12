@@ -530,7 +530,7 @@ describe("SGO LabsTM and LabsB", function()
 
 		before_each(function()
 			wanted = false
-			world.ai.tactictm.LabWait = function()
+			labstm.short = function(_, _)
 				return wanted
 			end
 			finishLab()
@@ -577,6 +577,69 @@ describe("SGO LabsTM and LabsB", function()
 			world.units[LAB_ID].queue = {}
 			step(1)
 			assert.are.equal(0, waitsSent())
+		end)
+	end)
+
+	describe("the WAIT of the resources", function()
+		local NOW ---@type table
+
+		local function resources(metal, energy) --the levels, over storages of 1000
+			NOW.metal.level, NOW.metal.storage = metal, 1000
+			NOW.energy.level, NOW.energy.storage = energy, 1000
+		end
+
+		local function wants()
+			return labstm:short("metal") or labstm:short("energy")
+		end
+
+		before_each(function()
+			NOW = world.ai.economytm.NOW
+		end)
+
+		it("is wanted with the metal under 10% of its storage, and taken away when it is back over it", function()
+			resources(99, 500)
+			assert.is_true(wants())
+			resources(101, 500)
+			assert.is_false(wants())
+		end)
+
+		it("is wanted with the energy under 10% of its storage, and taken away when it is back over it", function()
+			resources(500, 99)
+			assert.is_true(wants())
+			resources(500, 101)
+			assert.is_false(wants())
+		end)
+
+		it("is never wanted before the storage is known", function()
+			NOW.metal.storage, NOW.energy.storage = 0, 0
+			assert.is_false(wants())
+		end)
+
+		it("is sent to the lab with the metal short, and taken away with the metal back", function()
+			finishLab()
+			world.units[LAB_ID].queue = { { id = -ids.armck } }
+			resources(50, 500)
+			world.frame = world.frame + 1
+			labstm:Update()
+			assert.are.equal(CMD.WAIT, ordersOf(LAB_ID)[#ordersOf(LAB_ID)].commands[1])
+			assert.is_true(labstm:Labs()[LAB_ID].waitFrom == false)
+			world.units[LAB_ID].queue = { { id = CMD.WAIT } }
+			resources(500, 500)
+			world.frame = world.frame + 1
+			labstm:Update()
+			assert.are.equal(2, labstm.counts.waits)
+		end)
+
+		it("is not sent for an urgent order not started, with the resources over 10%", function()
+			finishLab()
+			world.units[LAB_ID].queue = { { id = -ids.armck } }
+			world.ai.economytm.Blocked = function()
+				return true
+			end
+			resources(500, 500)
+			world.frame = world.frame + 1
+			labstm:Update()
+			assert.are.equal(0, labstm.counts.waits)
 		end)
 	end)
 

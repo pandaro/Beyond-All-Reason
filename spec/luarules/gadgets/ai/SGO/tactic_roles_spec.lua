@@ -251,7 +251,6 @@ describe("SGO the roles and the orders of the team", function()
 			end
 			assert.is_true(blocked()) -- not started
 			assert.is_true(tactictm:Stopped({ name = "mex", family = "build" }))
-			assert.is_true(tactictm:LabStopped(labstm:Labs()[0] or {}))
 			assert.is_false(tactictm:Stopped({ name = "order", family = "build" }))
 			tactictm:refresh(true)
 			assert.are.equal(6, tactictm.WEIGHTS.order) -- ORDER_WEIGHTS.urgent

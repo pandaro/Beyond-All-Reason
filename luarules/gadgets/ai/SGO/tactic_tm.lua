@@ -1019,30 +1019,6 @@ function TacticTM:OpeningBatch(rec, executor)
 	end
 end
 
---the lab (a record of LabsTM) is to wait: the lab of the opening, while the nano is wanted and a builder makes it or it is
---under way, always or with the metal under LAB_OFF_METAL as its step says
-function TacticTM:LabWait(rec)
-	local OPENING = self.OPENING
-	if OPENING.over or OPENING.LAB ~= rec then
-		return false
-	end
-	local STEP = self:stepOf("lab")
-	local mode = STEP and STEP.wait
-	if mode ~= "always" and mode ~= "poor" or OPENING.EVENTS.nano then
-		return false
-	end
-	local _, pending = self.ai.buildingstm:CountOf(self.ai.builderstm.DEFS.nano or 0)
-	if pending == 0 and self.ai.builderstm:Doing("nano") == 0 then
-		return false
-	end
-	self:refresh(false)
-	return mode == "always" or self.VALUES.metalLevel < Openings.LAB_OFF_METAL
-end
-
-function TacticTM:LabStopped(rec) --the lab waits: as LabWait, or while an urgent order stops every other spending
-	return self:LabWait(rec) or self.ai.economytm:Blocked()
-end
-
 function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab
 	local OPENING = self.OPENING
 	local up = OPENING.EVENTS.lab and not OPENING.EVENTS.energyUp
@@ -1580,7 +1556,7 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 end
 
 --"[SGO opening] team=1 road=2 frame=900 event=builder1 commander=frontMex+frontTower builder1=energyShort+assistLab
---builder2=- builder3=- lab=never/1": the program of every executor after an event (- none: the utility)
+--builder2=- builder3=- lab=1": the program of every executor after an event (- none: the utility; of the lab, its batch)
 function TacticTM:openingLine(event)
 	if not DebugGM.LINES.tacticStats then
 		return
@@ -1589,8 +1565,8 @@ function TacticTM:openingLine(event)
 	for n, who in ipairs(EXECUTORS) do
 		local STEP = not OPENING.over and self:stepOf(who)
 		local program = "-"
-		if STEP and who == "lab" then
-			program = STEP.wait .. "/" .. OPENING.batch
+		if who == "lab" and not OPENING.over then
+			program = tostring(OPENING.batch)
 		elseif STEP and STEP.JOBS then
 			program = table.concat(STEP.JOBS, "+")
 		end

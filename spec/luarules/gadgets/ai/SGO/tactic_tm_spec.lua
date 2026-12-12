@@ -348,7 +348,6 @@ describe("SGO TacticTM", function()
 
 	describe("the opening", function()
 		local OPENING ---@type table
-		local nanos ---@type integer
 
 		local function open(road)
 			world = SgoTeam.new(SPOTS)
@@ -356,9 +355,8 @@ describe("SGO TacticTM", function()
 			SgoTeam.load(world)
 			tactictm = world.ai.tactictm
 			OPENING = tactictm.OPENING
-			nanos = 0
-			world.ai.builderstm.Doing = function(_, job)
-				return job == "nano" and nanos or 0
+			world.ai.builderstm.Doing = function()
+				return 0
 			end
 		end
 
@@ -418,33 +416,6 @@ describe("SGO TacticTM", function()
 			assert.is_false(tactictm:OpeningOver())
 			tactictm:Release(LAB)
 			assert.is_true(tactictm:OpeningOver())
-		end)
-
-		it("makes the lab wait while the nano is made, on road 3", function()
-			open(3)
-			local LAB = {}
-			OPENING.LAB = LAB
-			assert.is_false(tactictm:LabWait(LAB)) -- wait never at the start
-			OPENING.EVENTS.builder1 = true
-			assert.is_false(tactictm:LabWait(LAB)) -- no nano under way
-			nanos = 1
-			assert.is_true(tactictm:LabWait(LAB))
-			assert.is_false(tactictm:LabWait({}))
-			OPENING.EVENTS.nano = true
-			assert.is_false(tactictm:LabWait(LAB))
-		end)
-
-		it("makes the lab wait while the nano is made only with the metal low, on road 1", function()
-			open(1)
-			local LAB = {}
-			OPENING.LAB = LAB
-			OPENING.EVENTS.builder1, OPENING.EVENTS.builder2 = true, true
-			nanos = 1
-			turnAt(0)
-			tactictm.VALUES.metalLevel = 0.5
-			assert.is_false(tactictm:LabWait(LAB))
-			tactictm.VALUES.metalLevel = 0.1
-			assert.is_true(tactictm:LabWait(LAB))
 		end)
 	end)
 
