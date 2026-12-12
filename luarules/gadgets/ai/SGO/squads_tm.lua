@@ -154,12 +154,10 @@ function SquadsTM:newSquad(mtype, UNIT)
 		waiting = false,
 		waitX = 0,
 		waitZ = 0,
-		pulledTurn = -1, --the turn it was looked at as a garrison to join an attack
 		chaseX = 0,
 		chaseZ = 0,
 		timeout = 0, --the frame after which the last order to the squad is dropped
 		refusedFrame = -1, --of the last order to the squad that the outbox refused (Outcome)
-		waitUntil = -1, --while it forms, the frame its wait for force ends (MilitaryTM:waitOver); -1: no wait
 		serial = 0, --of the last order to the whole squad: its units idle since then have it
 		--on the way, as steps or escort (squads_move.lua): the phase, "" once it fights
 		phase = "",
@@ -198,9 +196,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 				avoided = 0, --roads that avoid a bad contact
 				waited = 0, --waits for the force
 			},
-			--the wait of a squad that forms (MilitaryTM:waitOver): from when, the metal it lacked, the metal a second of
-			--the labs then, its line written
-			WAIT = { from = 0, lacking = 0, rate = 0, over = false },
 			--the engagement: its start, the estimate then and the lowest since, the two sides then (metal), the units
 			--then, and the metal lost and killed near it since (military_engage.lua)
 			ENGAGEMENT = {
@@ -305,9 +300,8 @@ function SquadsTM:enlist(behaviour, SQUAD)
 	return SQUAD
 end
 
-function SquadsTM:formed(SQUAD) --it no longer forms: it took a mission; its wait is over
+function SquadsTM:formed(SQUAD) --it no longer forms: it took a mission
 	self.FORMING[SQUAD.mtype] = nil
-	SQUAD.waitUntil = -1
 end
 
 function SquadsTM:Door(mtype, x, z) --the rally point of the network: the door of its lab, where its first unit came out
@@ -436,7 +430,7 @@ end
 --how a mission came out, from how its trip ended (ENDS of MilitaryTM): success (over; gone if its mission says that its
 --target went away unharmed: MISSION.Gone), retreat (a retreat, a raid that left its target, a gathering at the wall),
 --destroyed, expired (its order timed out), refused (it timed out after an order that the outbox refused in the trip),
---interrupted (the base needed it, a repair, a join)
+--interrupted (a repair, a join)
 local OUTCOMES = { retreat = "retreat", left = "retreat", gather = "retreat", dead = "destroyed", timeout = "expired" }
 
 function SquadsTM:Outcome(SQUAD, how)

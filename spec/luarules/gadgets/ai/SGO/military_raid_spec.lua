@@ -363,7 +363,7 @@ describe("SGO military_raid", function()
 	describe("surprise and exit", function()
 		before_each(function()
 			mex(800, 900, 700)
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			M.nextTurn()
 		end)
 

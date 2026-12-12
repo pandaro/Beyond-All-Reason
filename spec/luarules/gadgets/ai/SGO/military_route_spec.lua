@@ -144,7 +144,7 @@ describe("SGO military_route", function()
 
 	describe("the contacts on the way", function()
 		before_each(function()
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 		end)
 
 		it("badContact: a point of the road near a blob, out of the fight at the goal, under EXIT", function()
@@ -179,7 +179,7 @@ describe("SGO military_route", function()
 		local start ---@type integer the frame of the mission
 
 		before_each(function()
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			start = world.frame
 			M.nextTurn()
 		end)

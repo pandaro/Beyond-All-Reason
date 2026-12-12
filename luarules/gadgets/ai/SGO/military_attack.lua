@@ -1,14 +1,17 @@
 --the mission attack of MilitaryTM: the enemy blob that the squad beats most easily (the force it needs there over the
---force of the squad, 1 at most; of the ones as good, the closest by road), as FIGHT. It needs the metal with which the
---estimate of the fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near), the
---same count as in the fight, and the same along the road to it (military_route.lua); at the goal
---the squad is engaged, and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind
---holds the cell of the goal, or when the squad at the goal has no contact for a while. A blob that the squads of attack going there
---already have SPLIT times the need of (MilitaryTM:Full) is not chosen again; one that they have less than its need of
---needs what they lack, and the squad joins them (military_squads.lua). The team attacks at most TargetLimit targets at
---once (the concentration of StrategyAM): at the limit a squad only joins one of them, whole. An attack taken takes the
---garrisons near its road (military_squads.lua). Its option and inputs are in TacticTM
+--force of the squad, 1 at most; of the ones as good, the closest by road), as FIGHT. The squad goes whole, and only with
+--the size of a group (AttackSize: ATTACK_SECONDS of our income of metal) and the metal with which the estimate of the
+--fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near), the same count as in the
+--fight, and the same along the road to it (military_route.lua), whichever is more; at the goal the squad is engaged,
+--and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind holds the cell of the goal,
+--or when the squad at the goal has no contact for a while. A blob that squads of attack go to already needs, of the
+--need there, what they lack, and the squad joins them (military_squads.lua). The team attacks at most TargetLimit
+--targets at once (the concentration of StrategyAM): at the limit a squad only joins one of them. Its option and input
+--are in TacticTM: the attack is the choice of a squad that has what it needs (attackReady)
 
+--the least size of a group of attack, in seconds of our income of metal (EconomyTM): with 3 a second it is 300 of metal,
+--with 30 it is 3000
+local ATTACK_SECONDS = 100 --@tune 30 200
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
 local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
 local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
@@ -25,16 +28,13 @@ local MISSION = {
 	ENGAGE = { wallAtGoal = false }, --military_engage.lua
 	avoids = true, --the bad contacts on the way (military_route.lua)
 	joins = false,
-	pullsGarrisons = true, --taken, it takes the garrisons near its road (military_squads.lua)
 	aaWhenHit = true, --an antiair goes with it only once planes hit the attacks (squads_supports.lua)
 	OPTION = {
 		name = "military:attack",
 		family = "military",
 		mode = "attack",
 		CONSIDERATIONS = {
-			{ input = "armyForce", curve = "logistic", mid = 600, slope = 0.012 },
-			{ input = "attackRatio", curve = "inverse", from = 0.3, to = 1 },
-			{ input = "baseThreat", curve = "inverse", from = 100, to = 400, floor = 0.2 },
+			{ input = "attackReady", curve = "linear", from = 0, to = 1 },
 		},
 	},
 }
@@ -46,8 +46,8 @@ end
 
 MISSION.Fits = MilitaryTM.NotAirMission --not the fighters nor the bombers: they have missions of their own (T81)
 
---the force with which the estimate at the blob and along the road is ENTER, less what the attacks going there have at
---the blob (chooseAttack)
+--the size of a group, or the force with which the estimate at the blob and along the road is ENTER less what the
+--attacks going there have at the blob, whichever is more (chooseAttack)
 function MISSION.Need(_, _, GOAL)
 	return GOAL.need
 end
@@ -63,21 +63,28 @@ function MISSION.Over(tm, _, GOAL)
 end
 
 -- the inputs of TacticTM: of the squad that picks; without one (the intents of the team), armyForce of the strongest
--- network of movement and attackRatio of the squads that form, as they got it last (the mission defense reads armyForce
+-- network of movement and attackReady of the squads that form, as they got it last (the mission defense reads armyForce
 -- too)
 
 TacticTM.AddInput("armyForce", function(tactic, SQUAD) --the metal of the squad
 	return tactic.ai.militarytm:Force(SQUAD)
 end, true)
 
-TacticTM.AddInput("attackRatio", function(tactic, SQUAD) --the need of the easiest blob that it reaches over its force
+--1 if the squad has what the easiest blob that it reaches needs (its BestRatio is 1 at most), else 0
+TacticTM.AddInput("attackReady", function(tactic, SQUAD)
 	local militarytm = tactic.ai.militarytm
-	return SQUAD and militarytm:BestRatio(SQUAD) or militarytm:FormingRatio()
+	local ratio = SQUAD and militarytm:BestRatio(SQUAD) or militarytm:FormingRatio()
+	return ratio <= 1 and 1 or 0
 end, true)
 
 TacticTM.AddOption(MISSION.OPTION)
 
 -- the choice of a goal
+
+--the least force of a group of attack: ATTACK_SECONDS of our income of metal
+function MilitaryTM:AttackSize()
+	return ATTACK_SECONDS * self.ai.economytm:Now("metal", "income")
+end
 
 --the targets of attack of the team at once: 1 with the concentration of StrategyAM at 1, ATTACK_TARGETS at 0; for the
 --frame
@@ -135,23 +142,23 @@ function MilitaryTM:attackThere(SQUAD, blobId, cell)
 end
 
 --the blob as a target of the squad at x, z, if its ratio is limit at most: the need at the target less what the attacks
---going there have (it joins them), or the need of its road if more (it goes alone till it joins), over the force. At the limit of the targets (atLimit) only a blob that our attacks go to; else
---not one that they have SPLIT times the need of (MilitaryTM:Full). The need along the road (blobNeed,
---military_route.lua) is asked only if the need at the target alone passes. The ratio, the need, the force there and the
---squad to join; nil if not. The need is the one of a squad alone, what it lacks the one with the attacks there
+--going there have (it joins them), the need of its road (it goes alone till it joins) or the size of a group
+--(AttackSize), whichever is more, over the force. At the limit of the targets (atLimit) only a blob that our attacks go
+--to. The need along the road (blobNeed, military_route.lua) is asked only if what it lacks at least passes. The ratio,
+--the need, what it lacks and the squad to join; nil if not. The need is the one of a squad alone at the target
 function MilitaryTM:candidate(SQUAD, BLOB, x, z, limit, atLimit)
 	local there, LEAD = self:attackThere(SQUAD, BLOB.id, self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z))
-	local force = SQUAD.force
-	if atLimit and not LEAD or math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, 0) / force > limit then
+	local force, size = SQUAD.force, self:AttackSize()
+	if atLimit and not LEAD or math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, size, 0) / force > limit then
 		return nil
 	end
 	if not self.ai.mapgm:Reachable(SQUAD.mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
 		return nil
 	end
 	local need, road = self:blobNeed(SQUAD, BLOB, x, z)
-	local lacks = math.max(need - there, road, 0) ---@type number
+	local lacks = math.max(need - there, road, size, 0) ---@type number
 	local ratio = lacks / force
-	if ratio > limit or not atLimit and there > 0 and self:Full(there, need) then
+	if ratio > limit then
 		return nil
 	end
 	return ratio, need, lacks, LEAD
@@ -185,13 +192,13 @@ function MilitaryTM:bestRatio(SQUAD)
 	if not x or SQUAD.force <= 0 then
 		return math.huge
 	end
-	local blobsam, best = self.ai.blobsam, math.huge ---@type table, number
+	local blobsam, best, size = self.ai.blobsam, math.huge, self:AttackSize() ---@type table, number, number
 	local atLimit = self:targetCount(SQUAD) >= self:TargetLimit()
 	local BLOBS, LOW, count = self.ORDER_BLOBS, self.ORDER_LOW, 0
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local there = self:attackThere(SQUAD, BLOB.id, self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z))
-			local low = math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, 0) / SQUAD.force --what it lacks at least
+			local low = math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, size, 0) / SQUAD.force --what it lacks at least
 			if low < math.huge then
 				count = count + 1
 				BLOBS[count], LOW[count] = BLOB, low
@@ -222,8 +229,7 @@ end
 
 --the blob of the enemy that the network of the squad reaches with the lowest ratio (candidate), 1 at most: the force
 --is enough; of the ones as good as that, the closest by road. In GOAL: where, the blob, the need there (threat) and
---what it lacks (need), the road. The squad to join is self.LEAD; self.joinWhole if it is at the limit of the targets
---(the whole squad joins: no split)
+--what it lacks (need), the road. The squad to join is self.LEAD
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
 	local bestRatio = self:BestRatio(SQUAD)
@@ -262,12 +268,12 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local best = k > 0 and CHOICE[k] or 0 ---@type integer
 	local chosen = TIED_BLOBS[best] ---@type table?
 	local chosenKind, chosenNeed, chosenLacks = TIED_KINDS[best], TIED_NEEDS[best], TIED_LACKS[best]
-	self.LEAD, self.joinWhole = TIED_LEADS[best] or false, atLimit and TIED_LEADS[best] ~= false
+	self.LEAD = TIED_LEADS[best] or false
 	for n = 1, tied do
 		TIED_BLOBS[n], TIED_LEADS[n] = nil, nil
 	end
 	if not chosen then
-		self.LEAD, self.joinWhole = false, false
+		self.LEAD = false
 		return false
 	end
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold = chosen.POS.x, chosen.POS.z, chosen.id, false, false

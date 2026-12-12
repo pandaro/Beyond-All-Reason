@@ -49,7 +49,7 @@ describe("SGO OrderQueue", function()
 	local function escort(PATH)
 		world.paths["900 100"] = PATH
 		MISSION.mode = "escort"
-		militarytm:assign(SQUAD, MISSION, false)
+		militarytm:assign(SQUAD, MISSION)
 	end
 
 	before_each(function()
@@ -155,7 +155,7 @@ describe("SGO OrderQueue", function()
 		end)
 
 		it("MilitaryTM:Order refused: false, nothing counted, a line for the squad", function()
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			local orders, serial, timeout = militarytm.squadstm.orders, SQUAD.serial, SQUAD.timeout
 			world.refuseOrders = true
 			M.nextTurn()
@@ -170,7 +170,7 @@ describe("SGO OrderQueue", function()
 		it("steps refused keep the step: the next turn tries the same one", function()
 			world.paths["900 100"] = { 300, 100, 600, 100 }
 			MISSION.mode = "steps"
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			assert.same({ "steps", 1 }, { SQUAD.phase, SQUAD.step })
 			M.moveTo(list, 300, 100)
 			world.refuseOrders = true

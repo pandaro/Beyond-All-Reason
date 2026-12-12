@@ -183,7 +183,7 @@ describe("SGO military_bomb", function()
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			building(801, "armlab", 300, 400, "factory", 600, 0, 3000, 0, 0)
 			look()
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			assert.equal(801, SQUAD.GOAL.bombId)
 			SQUAD.LOG.TRIP.lost = 145
 			militarytm:endTrip(SQUAD, "retreat", world.frame) -- held BOMB_LOOK_FRAMES at least
@@ -235,7 +235,7 @@ describe("SGO military_bomb", function()
 		it("bombRoad: the road in the queue of every bomber, ATTACK on the place at the end; Join the same", function()
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			look()
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			assert.same({ "bomb", "bomb" }, { SQUAD.MISSION.name, SQUAD.phase })
 			local last = world.orders[#world.orders]
 			assert.same(
@@ -251,7 +251,7 @@ describe("SGO military_bomb", function()
 			world.env.DebugGM.BLACKBOX = true
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			look()
-			militarytm:assign(SQUAD, MISSION, false)
+			militarytm:assign(SQUAD, MISSION)
 			local BOMB = SQUAD.LOG.bomb
 			assert.same(
 				{ true, "armmex", 50, "-", "armthund", 3, 435 },

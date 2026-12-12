@@ -112,7 +112,7 @@ The 13 files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad and the estimate of a fight; retreat, banzai |
 | `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
-| `military_squads.lua` | when to split, the squads of one attack that become one, the garrisons taken on the road |
+| `military_squads.lua` | the squads of one attack that become one, which units are support |
 | `military_hunt.lua` | the hunt of an intruder or of the attacker of a builder, by the units near it |
 | `military_interpose.lua` | a garrison that stands between an enemy blob and our things |
 | `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
@@ -193,7 +193,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission when its force is enough, and keeps its goal until the mission is over, it retreats, its orders time out, or the base needs it urgently. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5). Beyond 1.5 times the need (`SPLIT`) its cheapest units stay forming. A squad waits for its force until a deadline ([The deadlines](#the-deadlines)). An urgent mission skips the need.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission, whole, when its force is enough, and keeps its goal until the mission is over, it retreats or its orders time out. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5); for an attack, at least the size of a group too, `ATTACK_SECONDS` (100) seconds of our income of metal (`AttackSize`). An attack is not called back to defend the base.
 
 Every choice of a decider goes through one engine, `Utility` (`utility.lua`): the options of `TacticTM`, the units and towers of `CompositionTM`, the points and places of `PlacementTM`, the zones and the labs. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`, `Product`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). Every choice writes one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result).
 
@@ -208,8 +208,6 @@ Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whethe
 The force gathers where it has cover (decision 19). A garrison holds an anchor (`military_anchors.lua`): the base, the breaches of the defence, the chokes of our zones, the radial anchors toward the enemy while no breach has traffic. An anchor needs `anchorNeed`: its threat, at least a raider of the enemy and `MinForce` (the force that estimates `EXIT` against the mean blob seen in our zones). The squads form at the anchor that lacks the most garrison; with none, under a turret of ours near the door of the lab.
 
 A squad with its back to the wall (the zone of the base, under our turrets, at the anchor it holds) never leaves the base. Under `EXIT` it gathers at once: it joins the closest squad of the defense of its network if together they estimate `EXIT` or more; else it goes back to the closest place covered by a turret of ours that is farther from the enemy; else it stays and fights. A squad that forms, hit or with an enemy blob in reach, does the same.
-
-An attack takes the garrisons near its road while its force is under `SPLIT` times its need (`pullGarrisons`); a garrison whose anchor has an enemy blob within `ANCHOR_RADIUS` keeps the need of the anchor. The rule that an attack leaves whole, with a share of the enemy army and only while no anchor that it reaches lacks garrison, was tried again in SGO 3 (task 7) and taken back: the defense lost more.
 
 ### Kiting
 
@@ -226,7 +224,7 @@ When a trip ends, `SquadsTM:Outcome` says how the mission came out and `Military
 | `destroyed` | the squad died |
 | `expired` | its order timed out |
 | `refused` | it timed out after an order that the outbox refused in the trip |
-| `interrupted` | the base needed it, a repair, a join |
+| `interrupted` | a repair, a join |
 
 `retreat`, `destroyed`, `expired` and `refused` are failures. A failure goes to the trace of its mission (`MilitaryTM:Fail`, kinds `raid`, `aggress`, `bomb`, `hunt`): the same target is not tried again for as long as the failed try lasted, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). The attack has no trace: its target is a blob, whose id changes.
 
@@ -234,7 +232,7 @@ When a trip ends, `SquadsTM:Outcome` says how the mission came out and `Military
 
 | Wait | Deadline | From |
 | --- | --- | --- |
-| a squad that forms, for the force its best mission lacks | yes | the metal it lacks over the metal a second that the labs of its network make (`LabsTM:ArmyRate`), plus the road from the door at its slowest speed; none if no lab makes it. At the deadline it joins a garrison, else the closest squad with a goal |
+| a squad that forms, for the force its best mission lacks | no | it is the force at home: it defends the base while it forms |
 | `waiting` on the road | yes | `WAIT_FRAMES` (1800 frames) |
 | `joining` a squad | yes | ends if the squad it joins is gone or changes; else the timeout of the trip (distance over speed) |
 | a support at the rally point | no | it stays with the squad it follows |

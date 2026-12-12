@@ -616,6 +616,20 @@ describe("SGO TacticTM", function()
 			return RECORD and RECORD.name
 		end
 
+		-- the score of the intent of the family, as the last pick scored it
+		local function score(name)
+			for _, RECORD in ipairs(tactictm.FAMILIES.military) do
+				if RECORD.name == name then
+					return RECORD.score
+				end
+			end
+		end
+
+		-- the weight of the attack, the others of the profile as they are
+		local function weighAttack(weight)
+			tactictm.WEIGHTS = setmetatable({ ["military:attack"] = weight }, { __index = tactictm.WEIGHTS })
+		end
+
 		it("is the best intent of the family that the executor does", function()
 			assert.are.equal("military:attack", pick())
 			executor.refused["military:attack"] = true
@@ -631,27 +645,29 @@ describe("SGO TacticTM", function()
 
 		it("keeps its intent while another beats it by no more than COMMIT", function()
 			assert.are.equal("military:attack", pick())
-			force = 560 -- attack 0.38, the hold of defense 0.42: 10% more
+			local defense = score("military:defense")
+			weighAttack(defense / 1.2) -- the defense 20% more
 			assert.are.equal("military:attack", pick())
-			force = 500 -- attack 0.23, the hold of defense 0.45: 95% more
+			weighAttack(defense / 1.5) -- 50% more
 			assert.are.equal("military:defense", pick())
 		end)
 
 		it("is new after the intent is let go: the best one", function()
 			assert.are.equal("military:attack", pick())
-			force = 560
+			weighAttack(score("military:defense") / 1.2)
 			tactictm:Release(GROUP)
 			assert.are.equal("military:defense", pick())
 		end)
 
 		it("leaves an intent that is vetoed", function()
 			assert.are.equal("military:attack", pick())
-			ratio = 1 -- no blob it beats
+			ratio = 1.1 -- no blob it has what it needs for
 			assert.are.equal("military:defense", pick())
 		end)
 
 		it("is kept against an intent that the executor failed at its pick", function()
 			force = 500
+			weighAttack(0.5)
 			world.points = { { POS = { x = 500, z = 600 }, threat = 300, territory = "ours" } }
 			world.ai.controlam = {
 				VERSION = { G = 0 },

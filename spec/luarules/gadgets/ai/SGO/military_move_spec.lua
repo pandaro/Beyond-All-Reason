@@ -15,7 +15,7 @@ describe("SGO military_move", function()
 	local function go(mode, PATH)
 		world.paths["900 100"] = PATH
 		MISSION.mode = mode
-		militarytm:assign(SQUAD, MISSION, false)
+		militarytm:assign(SQUAD, MISSION)
 	end
 
 	-- the squad on the mission goes again from 100, 100, in this mode, at the next turn (assign keeps a goal taken)

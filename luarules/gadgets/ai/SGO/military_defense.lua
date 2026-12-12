@@ -3,7 +3,7 @@
 --metal of our army; the user: at the start a unit hurts a lot), as FIGHT; without one, the anchor whose garrison lacks
 --the most of its need. The anchors are the base (its centre, and its zone of ZonesGM), the points held by a tower of
 --ours (PlacementTM:Held) and the ones of military_anchors.lua (holes, zones, radial); an anchor needs its threat, at least
---the one of a raider of the enemy, and takes up to SPLIT times that (military_squads.lua). The arrival does not end it:
+--the one of a raider of the enemy. The arrival does not end it:
 --a point is over when its threat goes under the threshold, an anchor when it is no longer one. A garrison stays
 --at its anchor: an enemy that comes into sight (UnitEnteredLos) within its circle of it, or in the zone of the base
 --for the base, makes it FIGHT there, and back to the anchor once there or once the order is dropped. A squad that takes
@@ -11,9 +11,6 @@
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_SHARE = 0.1 --@tune 0.05 0.2 share of the metal of our army: the least threshold of the defense
---the threat on the base (TacticTM baseThreat) over which the closest active squad that reaches it goes to defend it,
---whatever it does, while no squad defends a point
-local URGENT_THREAT = 400 --@tune 200 800
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -55,46 +52,6 @@ local MISSION = {
 	},
 }
 MilitaryTM.MISSIONS.defense = MISSION
-
-function MISSION.RoundStart(tm)
-	tm:urgent()
-end
-
---the threat on the base is over URGENT_THREAT and no squad defends a point: the closest active squad to the middle of
---the base that reaches it and has a point to defend leaves what it does and defends it
-function MilitaryTM:urgent()
-	local tactictm = self.ai.tactictm ---@type table
-	if tactictm:Input("baseThreat") <= URGENT_THREAT then
-		return
-	end
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not baseX then
-		return
-	end
-	local best, closest = nil, math.huge ---@type table?, number
-	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.MISSION == MISSION and not SQUAD.GOAL.hold then
-			return
-		end
-		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self.squadstm:mayOrder(SQUAD) then
-			local distance = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
-			if
-				distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
-			then
-				local x, z = SQUAD.MEMBERS[1]:Position()
-				if x and self:chooseDefence(SQUAD, x, z, self.NEXT) then
-					best, closest = SQUAD, distance
-				end
-			end
-		end
-	end
-	if best then
-		self:endMission(best, "urgent", spGetGameFrame())
-		if not self:assign(best, MISSION, true) then
-			self:goBack(best)
-		end
-	end
-end
 
 function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 	return behaviour ~= nil and not behaviour.isScout

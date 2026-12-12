@@ -4,7 +4,6 @@
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local ENTER = 1.5 -- a blob alone needs ENTER times its threat: the estimate there is ENTER
-local SPLIT = 1.5
 
 describe("SGO military_attack", function()
 	local M ---@type table the military world of SgoTeam
@@ -142,7 +141,7 @@ describe("SGO military_attack", function()
 			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1.2, false))
 		end)
 
-		it("lacks what the attacks there do not have, and joins them; not if they have SPLIT times the need", function()
+		it("lacks what the attacks there do not have, and joins them, whatever they have", function()
 			local BLOB = enemy(1, 900, 600, 100)
 			local cell = world.grid:RawPosToIndex(900, 600)
 			local OTHER = attack(1, cell, 50, false)
@@ -151,9 +150,8 @@ describe("SGO military_attack", function()
 			assert.near(100 * ENTER - 50, lacks, 1e-6)
 			assert.near((100 * ENTER - 50) / 648, ratio, 1e-6)
 			assert.equal(OTHER, LEAD)
-			OTHER.force = SPLIT * 1000 -- the least of the ground is 1000 here
-			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false))
-			assert.is_not_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1, true)) -- at the limit it joins
+			OTHER.force = 5000
+			assert.same({ 0, OTHER }, { select(3, militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)) })
 		end)
 
 		it("at the limit of the targets is only a blob that an attack goes to", function()
@@ -183,13 +181,66 @@ describe("SGO military_attack", function()
 				-- its road alone, and needs what that road needs
 				local BLOB = enemy(1, 900, 100, 10)
 				enemy(2, 500, 100, 300) -- on the road
-				attack(1, nil, 900, false) -- more than 300 * ENTER, less than SPLIT times the least of the ground
+				attack(1, nil, 900, false) -- more than 300 * ENTER
 				local _, need, lacks, LEAD = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
 				assert.near(300 * ENTER, need, 1e-6)
 				assert.near(300 * ENTER, lacks, 1e-6)
 				assert.is_not_nil(LEAD) -- it joins them there
 			end
 		)
+	end)
+
+	describe("the size of a group", function()
+		local function income(value)
+			world.ai.economytm.NOW.metal.income = value
+		end
+
+		it("is ATTACK_SECONDS (100) seconds of our income of metal", function()
+			income(3)
+			assert.equal(300, militarytm:AttackSize())
+			income(10)
+			assert.equal(1000, militarytm:AttackSize())
+		end)
+
+		it("is the least that a candidate lacks: the most of the size and of the need", function()
+			income(20)
+			SQUAD.force = 5000
+			local BLOB = enemy(1, 900, 600, 2000) -- known 2000: the need is 3000
+			local ratio, need, lacks = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
+			assert.near(3000, need, 1e-6)
+			assert.near(3000, lacks, 1e-6)
+			assert.near(3000 / 5000, ratio, 1e-6)
+			BLOB.KNOWN.THREAT.G = 100 -- the need is 150: the size is more
+			world.frame = world.frame + 31 -- the needs are kept for 30 frames
+			local sizeRatio, blobNeed, sizeLacks = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
+			assert.near(150, blobNeed, 1e-6)
+			assert.near(2000, sizeLacks, 1e-6)
+			assert.near(2000 / 5000, sizeRatio, 1e-6)
+		end)
+
+		it(
+			"with an income of 10, a group of 900 does not go, one of 1000 does, even with nothing known there",
+			function()
+				income(10)
+				local BLOB = enemy(1, 900, 100, 0, "STATIC") -- nothing armed known at the target
+				BLOB.KNOWN.armed = 0
+				SQUAD.force = 900
+				assert.is_false(militarytm:chooseAttack(SQUAD, 100, 100, {}))
+				assert.near(1000 / 900, militarytm:BestRatio(SQUAD), 1e-6)
+				SQUAD.force = 1000
+				local GOAL = {}
+				assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
+				assert.near(1000, GOAL.need, 1e-6)
+			end
+		)
+
+		it("is not shared with the attacks going there: the group needs it alone", function()
+			income(10)
+			SQUAD.force = 900
+			enemy(1, 900, 100, 100)
+			attack(1, nil, 5000, false)
+			assert.is_false(militarytm:chooseAttack(SQUAD, 100, 100, {}))
+		end)
 	end)
 
 	describe("BestRatio", function()
@@ -241,20 +292,20 @@ describe("SGO military_attack", function()
 			)
 			assert.near(100 * ENTER, GOAL.threat, 1e-6)
 			assert.near(100 * ENTER, GOAL.need, 1e-6)
-			assert.same({ false, false }, { militarytm.LEAD, militarytm.joinWhole })
+			assert.is_false(militarytm.LEAD)
 		end)
 
-		it("joins the attack there, whole at the limit of the targets", function()
+		it("joins the attack there, at the limit of the targets too", function()
 			enemy(1, 900, 100, 100)
 			local OTHER = attack(1, nil, 50, false)
 			local GOAL = {}
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
-			assert.same({ OTHER, false }, { militarytm.LEAD, militarytm.joinWhole })
+			assert.equal(OTHER, militarytm.LEAD)
 			assert.near(100 * ENTER - 50, GOAL.need, 1e-6)
 			concentration(1)
 			world.frame = world.frame + 1
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
-			assert.same({ OTHER, true }, { militarytm.LEAD, militarytm.joinWhole })
+			assert.equal(OTHER, militarytm.LEAD)
 		end)
 
 		it(

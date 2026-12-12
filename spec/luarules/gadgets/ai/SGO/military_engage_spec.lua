@@ -34,7 +34,7 @@ describe("SGO military_engage", function()
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
 		M.moveTo(list, 200, 100)
-		militarytm:assign(SQUAD, M.mission(100, 3000, 3000), false)
+		militarytm:assign(SQUAD, M.mission(100, 3000, 3000))
 		M.nextTurn()
 	end)
 

@@ -924,7 +924,7 @@ function MilitaryTM:seenGround(x, z, circle)
 end
 
 --how it ended: quiet (no contact), retreat, dead, or the mission ended otherwise (over: its target is gone; timeout,
---urgent, repair). The black box has its line engage: the squad, its start and end, the two sides then (metal: ours, the
+--repair). The black box has its line engage: the squad, its start and end, the two sides then (metal: ours, the
 --squad and our turrets; enemy), the estimate then and the lowest, the units then and now, the metal lost and killed
 --near it meanwhile, how it ended, and whether an attacker not seen was counted in it (unseen); then the metal of our
 --turrets and the enemy blobs in the fight at the start, and at the lowest estimate (least*: turrets, blobs, those seen,

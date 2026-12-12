@@ -1571,13 +1571,6 @@ function SgoTeam.military()
 		militarytm.anchorsFrame = -1
 	end
 
-	-- no split: a squad that takes a mission takes it whole, and a blob or an anchor is never full
-	function M.noSplit()
-		militarytm.splitLimit = function()
-			return math.huge
-		end
-	end
-
 	-- how many units the squad has
 	function M.membersOf(SQUAD)
 		return #SQUAD.MEMBERS
