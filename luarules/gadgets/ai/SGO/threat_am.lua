@@ -10,8 +10,6 @@ local UNKNOWN_RANGE = 600 --@tune 300 1200
 --THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
---where a dot of the radar is -> the layers it may hit: on the ground G, on the water W, under it S and W, in the air A
-local UNKNOWN_HITS = { G = { "G" }, W = { "W" }, A = { "A" }, S = { "S", "W" } } ---@type table<string, string[]>
 local CHANNEL = DebugGM.CHANNELS.threatam ---@type integer of the drawings
 
 function ThreatAM:Name()
@@ -133,8 +131,7 @@ end
 function ThreatAM:groupMobile(ENEMY, enemyam)
 	if not ENEMY.UNIT then --a dot of the radar
 		local guess = enemyam:DotMetal(ENEMY)
-		local place = ENEMY.layer == "G" and ENEMY.afloat and "W" or ENEMY.layer
-		for _, layer in ipairs(UNKNOWN_HITS[place]) do
+		for _, layer in ipairs(Toolbox.DotHits(ENEMY)) do
 			self:addToGroup(self:groupOf(layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
 		end
 		return

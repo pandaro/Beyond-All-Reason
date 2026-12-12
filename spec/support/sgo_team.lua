@@ -788,10 +788,6 @@ local function newAI(world)
 		ArmyMetal = function()
 			return world.enemyArmy or 0
 		end,
-		-- the armed enemies alive in the field: world.enemyCount
-		ArmyCount = function()
-			return world.enemyCount or 0
-		end,
 		AirMetal = function()
 			return world.enemyAir or 0
 		end,
@@ -1392,10 +1388,9 @@ function SgoTeam.military()
 		return world.grid:GridToIndex(X, Z)
 	end
 
-	-- a blob as BlobsAM makes it: the threat that it holds against the layer G, and where; as armpw for its metal (54
-	-- metal, 90 dps on the ground, 370 hp): against a squad of armpw the estimate is (force / threat) squared
+	-- a blob as BlobsAM makes it: the metal of what it holds that hits the layer G (as armpw), and where: against a
+	-- squad the estimate is its metal over threat
 	function M.newBlob(id, x, z, threat)
-		local dps, hp = threat * 90 / 54, threat * 370 / 54
 		return {
 			id = id,
 			metal = threat,
@@ -1405,32 +1400,13 @@ function SgoTeam.military()
 				count = 1,
 				armed = threat,
 				THREAT = { G = threat, A = 0, S = 0, W = 0 },
-				DPS = { G = dps, A = 0, S = 0, W = dps },
 				RANGE = { G = 0, A = 0, S = 0, W = 0 },
-				HP = { G = hp, A = 0, S = 0, W = 0 },
-				ARMED_HP = { G = hp, A = 0, S = 0, W = 0 },
 			},
-			GUESS = { metal = 0 },
+			GUESS = { metal = 0, THREAT = { G = 0, A = 0, S = 0, W = 0 } },
 		}
 	end
 
-	-- the armed units seen of the blob, as BlobsAM keeps them for Reach: all at this speed, each with an equal part of
-	-- its metal, at these x and at z
-	function M.members(BLOB, speed, z, ...)
-		local XS = { ... }
-		local MEMBERS = { count = #XS, X = {}, Z = {}, SPEED = {}, METAL = {}, ARMED = {}, DOT = {} }
-		BLOB.spread, BLOB.fastest = 0, speed
-		for n, x in ipairs(XS) do
-			MEMBERS.X[n], MEMBERS.Z[n], MEMBERS.SPEED[n] = x, z, speed
-			MEMBERS.METAL[n], MEMBERS.ARMED[n], MEMBERS.DOT[n] = BLOB.KNOWN.armed / #XS, true, false
-			local dx, dz = x - BLOB.POS.x, z - BLOB.POS.z
-			BLOB.spread = math.max(BLOB.spread, math.sqrt(dx * dx + dz * dz))
-		end
-		BLOB.MEMBERS = MEMBERS
-	end
-
 	SgoTeam.load(world)
-	world.env.VFS.Include(ROOT .. "SGO/blobs_am.lua") -- its Reach
 	-- the modules of the ally team that MilitaryTM asks
 	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
 	world.ai.blobsam = {
@@ -1456,26 +1432,6 @@ function SgoTeam.military()
 		end,
 		BuiltFrame = function()
 			return 0
-		end,
-		-- the one of BlobsAM; a blob with no members has its units seen and its dots of the radar at its centre, still
-		Reach = function(_, BLOB, ...)
-			if BLOB.MEMBERS then
-				return world.env.BlobsAM.Reach(nil, BLOB, ...)
-			end
-			local x, z = BLOB.POS.x, BLOB.POS.z
-			BLOB.spread, BLOB.fastest = 0, 0
-			BLOB.MEMBERS = {
-				count = 2,
-				X = { x, x },
-				Z = { z, z },
-				SPEED = { 0, 0 },
-				METAL = { BLOB.KNOWN.armed, BLOB.GUESS.metal },
-				ARMED = { true, false },
-				DOT = { false, true },
-			}
-			local armed, dots = world.env.BlobsAM.Reach(nil, BLOB, ...)
-			BLOB.MEMBERS = nil
-			return armed, dots
 		end,
 	}
 	world.ai.controlam = withPlaces(world, world.ai, {

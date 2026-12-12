@@ -1,16 +1,15 @@
 --the road of a squad of MilitaryTM, and the fights along it. The need of an attack is the highest of the need at its
 --target and the needs of the fights along its road: at every point of the road (the turns of the path of PathGM, and
 --a point every ROUTE_STEP elmos between them) with a blob of the enemy in its fight (within the circle of the squad,
---seen or as dots of the radar), the force with which the estimate there is ENTER (military_engage.lua). So a weak target behind a
+--seen or as dots of the radar), the metal with which the estimate there is ENTER (military_engage.lua). So a weak target behind a
 --strong blob needs the force of the strong blob. The needs of a squad are kept for NEEDS_FRAMES while it stays within
 --REACHED of where they were measured: the inputs of TacticTM ask them at every frame. A squad that joins an attack
 --needs at the target only what the attack lacks, but all the need of its road.
 --On the way (the missions that avoid: attack), every AVOID_FRAMES the rest of the road is looked at: a point of it with
 --a blob of the enemy within the circle of the squad, but the target and the blobs in its fight, where the estimate is
 --under EXIT is a bad contact. The squad does not go there: it takes a road where every step into a cell within it of
---those blobs costs AVOID_COST more (PathGM with COSTS: the blobs, which the estimate counts, not ThreatAM, which does not
---know their health), as steps, if that road has no bad contact; else it waits at a safe place (RetreatPoint, but where
---it is instead of the rally point) for its force to be enough (joins, military_squads.lua), and goes on once its road
+--those blobs costs AVOID_COST more (PathGM with COSTS: the blobs, which the estimate counts), as steps, if that road
+--has no bad contact; else it waits at a safe place (RetreatPoint, but where it is instead of the rally point) for its force to be enough (joins, military_squads.lua), and goes on once its road
 --has no bad contact; after WAIT_FRAMES it gives up (timeout)
 
 --TEMPORARY: the numbers of the road
@@ -98,7 +97,7 @@ function MilitaryTM:roadPointNeed(SQUAD, x, z, frame)
 		return MEMO.NEED[n]
 	end
 	self:Estimate(SQUAD, x, z, nil)
-	local need = self:NeedOfFight(SQUAD)
+	local need = self:NeedOfFight()
 	if not n then
 		n = MEMO.count + 1
 		MEMO.count, MEMO.AT[key] = n, n
@@ -121,7 +120,7 @@ function MilitaryTM:keptNeeds(SQUAD, x, z)
 	end
 end
 
---the force (metal) that a squad like this one needs at the blob alone: the one with which the estimate of the fight
+--the metal that a squad needs at the blob alone: the one with which the estimate of the fight
 --at the blob is ENTER (MilitaryTM:Estimate, NeedOfFight). Kept in SQUAD.TARGETS if x, z are given (keptNeeds)
 function MilitaryTM:targetNeed(SQUAD, BLOB, x, z)
 	local TARGETS = SQUAD.TARGETS
@@ -133,7 +132,7 @@ function MilitaryTM:targetNeed(SQUAD, BLOB, x, z)
 		end
 	end
 	self:Estimate(SQUAD, BLOB.POS.x, BLOB.POS.z, BLOB)
-	local need = self:NeedOfFight(SQUAD)
+	local need = self:NeedOfFight()
 	if x then
 		TARGETS[BLOB.id] = need
 	end

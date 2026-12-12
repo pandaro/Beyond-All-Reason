@@ -88,38 +88,6 @@ function BlobsAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end
 
---how much of the blob can be within radius of x, z in seconds, from where its members were when it was made: the
---share of the metal of its armed units seen, each at the speed of its type, and the share of the metal of its dots of
---the radar, at dotSpeed (elmos a second); 0 where it has none
----@return number armed, number dots
-function BlobsAM:Reach(BLOB, x, z, radius, seconds, dotSpeed)
-	local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
-	local far = radius + BLOB.spread + seconds * math.max(BLOB.fastest, dotSpeed)
-	if dx * dx + dz * dz > far * far then
-		return 0, 0
-	end
-	local MEMBERS = BLOB.MEMBERS
-	local X, Z, SPEED, METAL, ARMED, DOT =
-		MEMBERS.X, MEMBERS.Z, MEMBERS.SPEED, MEMBERS.METAL, MEMBERS.ARMED, MEMBERS.DOT
-	local armed, dots = 0, 0
-	for n = 1, MEMBERS.count do
-		local dot = DOT[n]
-		if dot or ARMED[n] then
-			local reach = radius + (dot and dotSpeed or SPEED[n]) * seconds
-			dx, dz = X[n] - x, Z[n] - z
-			if dx * dx + dz * dz <= reach * reach then
-				if dot then
-					dots = dots + METAL[n]
-				else
-					armed = armed + METAL[n]
-				end
-			end
-		end
-	end
-	local KNOWN, GUESS = BLOB.KNOWN, BLOB.GUESS
-	return KNOWN.armed > 0 and armed / KNOWN.armed or 0, GUESS.metal > 0 and dots / GUESS.metal or 0
-end
-
 -- kinds
 
 function BlobsAM:kinds()
@@ -160,11 +128,8 @@ end
 
 local function newBlob()
 	local BLOB = { CELLS = {}, POS = {}, VELOCITY = {} }
-	BLOB.KNOWN = { THREAT = {}, RANGE = {}, DPS = {}, HP = {}, ARMED_HP = {} }
-	BLOB.GUESS = {}
-	--what it holds, one by one (Reach): where, the speed of its type (elmos a second), its metal, armed or not, a dot
-	--of the radar or not; count of them
-	BLOB.MEMBERS = { count = 0, X = {}, Z = {}, SPEED = {}, METAL = {}, ARMED = {}, DOT = {} }
+	BLOB.KNOWN = { THREAT = {}, RANGE = {} }
+	BLOB.GUESS = { THREAT = {} }
 	return BLOB
 end
 
@@ -182,24 +147,8 @@ local function resetBlob(BLOB)
 	KNOWN.factory = false
 	zeroLayers(KNOWN.THREAT) --metal, by the layer they hit: whole in each
 	zeroLayers(KNOWN.RANGE) --the longest, of the buildings only
-	zeroLayers(KNOWN.DPS) --damage a second, by the layer they hit: whole in each, as THREAT
-	zeroLayers(KNOWN.HP) --health, by the layer of threat where they are (Toolbox.ThreatLayerAt): in one only
-	zeroLayers(KNOWN.ARMED_HP) --the same of the ones that shoot: what fights back (MilitaryTM:Estimate)
 	GUESS.count, GUESS.metal = 0, 0 --dots of the radar
-	BLOB.MEMBERS.count = 0
-	BLOB.fastest = 0 --the speed of its fastest unit seen
-	BLOB.spread = 0 --elmos from its centre to its farthest member
-end
-
-local function addMember(BLOB, x, z, speed, metal, armed, dot)
-	local MEMBERS = BLOB.MEMBERS
-	local n = MEMBERS.count + 1
-	MEMBERS.count = n
-	MEMBERS.X[n], MEMBERS.Z[n], MEMBERS.SPEED[n], MEMBERS.METAL[n] = x, z, speed, metal
-	MEMBERS.ARMED[n], MEMBERS.DOT[n] = armed, dot
-	if speed > BLOB.fastest then
-		BLOB.fastest = speed
-	end
+	zeroLayers(GUESS.THREAT) --their metal, by the layers they may hit (Toolbox.DotHits)
 end
 
 function BlobsAM:takeBlob()
@@ -227,9 +176,9 @@ function BlobsAM:makeMobiles(layer) --where EnemyAM counted them
 	for _, ENEMY in ipairs(self.FOUND) do
 		local BLOB = KIND.OWNER[ENEMY.INDEX]
 		if ENEMY.UNIT then
-			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z, ENEMY.INDEX)
+			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z)
 		else
-			self:addGuess(BLOB, self.ai.enemyam:DotMetal(ENEMY), ENEMY.x, ENEMY.z)
+			self:addGuess(BLOB, ENEMY, self.ai.enemyam:DotMetal(ENEMY))
 		end
 	end
 	self:finish(KIND)
@@ -247,10 +196,10 @@ function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar t
 	end
 	self:regions(KIND)
 	for _, i in ipairs(enemyam.ENEMY_STATIC.LIST) do
-		self:addBuildings(KIND.OWNER[i], enemyam.ENEMY_STATIC:Get(i).BUILDINGS, i)
+		self:addBuildings(KIND.OWNER[i], enemyam.ENEMY_STATIC:Get(i).BUILDINGS)
 	end
 	for _, ENEMY in ipairs(self.FOUND) do
-		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY.metal, ENEMY.x, ENEMY.z)
+		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY, ENEMY.metal)
 	end
 	self:finish(KIND)
 	self:findBase()
@@ -290,11 +239,9 @@ local function addMetal(BLOB, metal, x, z) --POS is the sum of the places until 
 	BLOB.POS.z = BLOB.POS.z + metal * z
 end
 
---a unit or a building seen, at x, z in the cell i: its metal, its threat and its damage a second where it has threat
---(ArmyGM: none for what reaches everywhere), its health in the layer of threat of where it is
-function BlobsAM:addKnown(BLOB, UNIT, x, z, i)
+--a unit or a building seen, at x, z: its metal, and its threat (ArmyGM: none for what reaches everywhere)
+function BlobsAM:addKnown(BLOB, UNIT, x, z)
 	addMetal(BLOB, UNIT.metalCost, x, z)
-	addMember(BLOB, x, z, UNIT.speed or 0, UNIT.metalCost, UNIT.maxRange > 0, false)
 	local KNOWN = BLOB.KNOWN
 	KNOWN.count = KNOWN.count + 1
 	if UNIT.maxRange > 0 then
@@ -302,34 +249,29 @@ function BlobsAM:addKnown(BLOB, UNIT, x, z, i)
 	else
 		KNOWN.unarmed = KNOWN.unarmed + UNIT.metalCost
 	end
-	local THREAT, THREAT_OF_UNIT, DPS, DPS_OF_UNIT = KNOWN.THREAT, UNIT.THREAT, KNOWN.DPS, UNIT.DPS
+	local THREAT, THREAT_OF_UNIT = KNOWN.THREAT, UNIT.THREAT
 	for n = 1, #THREAT_LAYERS do
 		local layer = THREAT_LAYERS[n]
-		local threat = THREAT_OF_UNIT[layer]
-		THREAT[layer] = THREAT[layer] + threat
-		if threat > 0 then
-			DPS[layer] = DPS[layer] + DPS_OF_UNIT[layer]
-		end
-	end
-	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	KNOWN.HP[layer] = KNOWN.HP[layer] + UNIT.hp
-	if UNIT.maxRange > 0 then
-		KNOWN.ARMED_HP[layer] = KNOWN.ARMED_HP[layer] + UNIT.hp
+		THREAT[layer] = THREAT[layer] + THREAT_OF_UNIT[layer]
 	end
 end
 
-function BlobsAM:addGuess(BLOB, metal, x, z)
-	addMetal(BLOB, metal, x, z)
-	addMember(BLOB, x, z, 0, metal, false, true)
-	BLOB.GUESS.count = BLOB.GUESS.count + 1
-	BLOB.GUESS.metal = BLOB.GUESS.metal + metal
+--a dot of the radar (ENEMY) worth metal: in the layers it may hit too
+function BlobsAM:addGuess(BLOB, ENEMY, metal)
+	addMetal(BLOB, metal, ENEMY.x, ENEMY.z)
+	local GUESS = BLOB.GUESS
+	GUESS.count, GUESS.metal = GUESS.count + 1, GUESS.metal + metal
+	local HITS = Toolbox.DotHits(ENEMY)
+	for n = 1, #HITS do
+		GUESS.THREAT[HITS[n]] = GUESS.THREAT[HITS[n]] + metal
+	end
 end
 
-function BlobsAM:addBuildings(BLOB, BUILDINGS, i) --of the cell i
+function BlobsAM:addBuildings(BLOB, BUILDINGS) --of a cell
 	local KNOWN = BLOB.KNOWN
 	for _, BUILDING in ipairs(BUILDINGS) do
 		local UNIT = BUILDING.UNIT
-		self:addKnown(BLOB, UNIT, BUILDING.POS.x, BUILDING.POS.z, i)
+		self:addKnown(BLOB, UNIT, BUILDING.POS.x, BUILDING.POS.z)
 		KNOWN.factory = KNOWN.factory or UNIT.isFactory
 		for _, layer in ipairs(THREAT_LAYERS) do
 			KNOWN.RANGE[layer] = math.max(KNOWN.RANGE[layer], UNIT.RANGE[layer])
@@ -387,12 +329,6 @@ function BlobsAM:measure(BLOB) --centre, reliability and radius
 		farthest = math.max(farthest, dx * dx + dz * dz)
 	end
 	BLOB.radius = math.sqrt(farthest) + self.ai.gridgm.gridSizeHalf
-	local MEMBERS, spread = BLOB.MEMBERS, 0 ---@type table, number squared
-	for n = 1, MEMBERS.count do
-		local dx, dz = MEMBERS.X[n] - POS.x, MEMBERS.Z[n] - POS.z
-		spread = math.max(spread, dx * dx + dz * dz)
-	end
-	BLOB.spread = math.sqrt(spread)
 end
 
 local function isBetter(OLD, BEST) --more cells in common; of two with as many, the biggest

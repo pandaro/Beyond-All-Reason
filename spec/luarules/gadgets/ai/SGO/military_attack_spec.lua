@@ -3,7 +3,7 @@
 -- characterization of military_attack.lua: what it does today, method by method
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-local ROOT = math.sqrt(1.2) -- a blob alone needs ROOT times its threat: the estimate there is ENTER
+local ENTER = 1.5 -- a blob alone needs ENTER times its threat: the estimate there is ENTER
 local SPLIT = 1.5
 
 describe("SGO military_attack", function()
@@ -128,18 +128,18 @@ describe("SGO military_attack", function()
 		it("is the need over the force, with the need at the blob alone and what it lacks", function()
 			local BLOB = enemy(1, 900, 600, 100)
 			local ratio, need, lacks, LEAD = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
-			assert.near(100 * ROOT / 648, ratio, 1e-6)
-			assert.near(100 * ROOT, need, 1e-6)
-			assert.near(100 * ROOT, lacks, 1e-6)
+			assert.near(100 * ENTER / 648, ratio, 1e-6)
+			assert.near(100 * ENTER, need, 1e-6)
+			assert.near(100 * ENTER, lacks, 1e-6)
 			assert.is_nil(LEAD)
 		end)
 
 		it("is not a blob over the limit, nor one that the network does not reach", function()
-			local BLOB = enemy(1, 900, 600, 500) -- 0.85
-			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 0.8, false))
-			assert.is_not_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 0.9, false))
+			local BLOB = enemy(1, 900, 600, 500) -- 1.16
+			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1.1, false))
+			assert.is_not_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1.2, false))
 			world.unreachable["900 600"] = true
-			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false))
+			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1.2, false))
 		end)
 
 		it("lacks what the attacks there do not have, and joins them; not if they have SPLIT times the need", function()
@@ -147,9 +147,9 @@ describe("SGO military_attack", function()
 			local cell = world.grid:RawPosToIndex(900, 600)
 			local OTHER = attack(1, cell, 50, false)
 			local ratio, need, lacks, LEAD = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
-			assert.near(100 * ROOT, need, 1e-6)
-			assert.near(100 * ROOT - 50, lacks, 1e-6)
-			assert.near((100 * ROOT - 50) / 648, ratio, 1e-6)
+			assert.near(100 * ENTER, need, 1e-6)
+			assert.near(100 * ENTER - 50, lacks, 1e-6)
+			assert.near((100 * ENTER - 50) / 648, ratio, 1e-6)
 			assert.equal(OTHER, LEAD)
 			OTHER.force = SPLIT * 1000 -- the least of the ground is 1000 here
 			assert.is_nil(militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false))
@@ -170,8 +170,8 @@ describe("SGO military_attack", function()
 				enemy(2, 500, 100, 300) -- on the road
 				attack(1, nil, 200, false)
 				local ratio, need, lacks = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
-				assert.near(300 * ROOT, need, 1e-6)
-				assert.near(300 * ROOT, lacks, 1e-6) -- it goes alone till it joins
+				assert.near(300 * ENTER, need, 1e-6)
+				assert.near(300 * ENTER, lacks, 1e-6) -- it goes alone till it joins
 				assert.near(lacks / 648, ratio, 1e-6)
 			end
 		)
@@ -183,10 +183,10 @@ describe("SGO military_attack", function()
 				-- its road alone, and needs what that road needs
 				local BLOB = enemy(1, 900, 100, 10)
 				enemy(2, 500, 100, 300) -- on the road
-				attack(1, nil, 900, false) -- more than 300 * ROOT, less than SPLIT times the least of the ground
+				attack(1, nil, 900, false) -- more than 300 * ENTER, less than SPLIT times the least of the ground
 				local _, need, lacks, LEAD = militarytm:candidate(SQUAD, BLOB, 100, 100, 1, false)
-				assert.near(300 * ROOT, need, 1e-6)
-				assert.near(300 * ROOT, lacks, 1e-6)
+				assert.near(300 * ENTER, need, 1e-6)
+				assert.near(300 * ENTER, lacks, 1e-6)
 				assert.is_not_nil(LEAD) -- it joins them there
 			end
 		)
@@ -196,7 +196,7 @@ describe("SGO military_attack", function()
 		it("is huge without a blob, without a member, or with no force", function()
 			assert.equal(math.huge, militarytm:BestRatio(SQUAD))
 			enemy(1, 900, 600, 100)
-			assert.near(100 * ROOT / 648, militarytm:BestRatio(SQUAD), 1e-6)
+			assert.near(100 * ENTER / 648, militarytm:BestRatio(SQUAD), 1e-6)
 			SQUAD.force = 0
 			assert.equal(math.huge, militarytm:BestRatio(SQUAD))
 			SQUAD.force = 648
@@ -208,16 +208,16 @@ describe("SGO military_attack", function()
 
 		it("is the lowest ratio of the blobs of both kinds, even over 1", function()
 			enemy(1, 900, 600, 1000)
-			assert.near(1000 * ROOT / 648, militarytm:BestRatio(SQUAD), 1e-6)
+			assert.near(1000 * ENTER / 648, militarytm:BestRatio(SQUAD), 1e-6)
 			enemy(2, 100, 700, 200, "STATIC")
-			assert.near(200 * ROOT / 648, militarytm:BestRatio(SQUAD), 1e-6)
+			assert.near(200 * ENTER / 648, militarytm:BestRatio(SQUAD), 1e-6)
 		end)
 
 		it("of the team is the lowest of the squads that form, as they got it last", function()
 			enemy(1, 900, 600, 100)
 			assert.equal(math.huge, militarytm:FormingRatio())
 			militarytm:BestRatio(SQUAD)
-			assert.near(100 * ROOT / 648, militarytm:FormingRatio(), 1e-6)
+			assert.near(100 * ENTER / 648, militarytm:FormingRatio(), 1e-6)
 			SQUAD.state = "active"
 			assert.equal(math.huge, militarytm:FormingRatio())
 		end)
@@ -239,8 +239,8 @@ describe("SGO military_attack", function()
 				{ 900, 100, 1, false, false, "G", world.grid:RawPosToIndex(900, 100), 800 },
 				{ GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold, GOAL.blobKind, GOAL.cell, GOAL.road }
 			)
-			assert.near(100 * ROOT, GOAL.threat, 1e-6)
-			assert.near(100 * ROOT, GOAL.need, 1e-6)
+			assert.near(100 * ENTER, GOAL.threat, 1e-6)
+			assert.near(100 * ENTER, GOAL.need, 1e-6)
 			assert.same({ false, false }, { militarytm.LEAD, militarytm.joinWhole })
 		end)
 
@@ -250,7 +250,7 @@ describe("SGO military_attack", function()
 			local GOAL = {}
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
 			assert.same({ OTHER, false }, { militarytm.LEAD, militarytm.joinWhole })
-			assert.near(100 * ROOT - 50, GOAL.need, 1e-6)
+			assert.near(100 * ENTER - 50, GOAL.need, 1e-6)
 			concentration(1)
 			world.frame = world.frame + 1
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))

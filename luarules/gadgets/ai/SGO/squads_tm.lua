@@ -118,8 +118,11 @@ function SquadsTM:newSquad(mtype, UNIT)
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not
 		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
-		hitRange = 0, --the range of the enemy that hit it last, at hitFrame (military_engage.lua, Circle)
+		--the range and the metal of the enemy that hit it last, at hitFrame (military_engage.lua: Circle, EstimateEngaged)
+		hitRange = 0,
+		hitMetal = 0,
 		hitFrame = 0,
+		hurtFrame = -math.huge, --the last frame it took damage (military_engage.lua, the kiting)
 		formFight = false, --forming, it FIGHTs to an enemy in contact (military_engage.lua)
 		orderTurn = -1, --the turn of its last order (SquadsTM.turn)
 		turnOrders = 0, --its orders in that turn
@@ -136,10 +139,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 		backKind = "",
 		backJoin = false,
 		backFrame = 0, --when it started to retreat
-		--the damage it took: in the window from hurtStart, and in the one before (military_engage.lua)
-		hurtStart = 0,
-		hurtNow = 0,
-		hurtLast = 0,
 		--the road home of the last KeepAway: where from and where to, and its turns (count of them, x and z)
 		KEEP = { fromX = 0, fromZ = 0, toX = 0, toZ = 0, count = -1, PATH = {} },
 		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
@@ -202,13 +201,12 @@ function SquadsTM:newSquad(mtype, UNIT)
 			--the wait of a squad that forms (MilitaryTM:waitOver): from when, the metal it lacked, the metal a second of
 			--the labs then, its line written
 			WAIT = { from = 0, lacking = 0, rate = 0, over = false },
-			--the engagement: its start, the estimate then and the lowest since, the courage, the forces then, the units
+			--the engagement: its start, the estimate then and the lowest since, the two sides then (metal), the units
 			--then, and the metal lost and killed near it since (military_engage.lua)
 			ENGAGEMENT = {
 				frame = 0,
 				estimate = 0,
 				least = 0,
-				courage = 1,
 				ours = 0,
 				enemy = 0,
 				units = 0,
@@ -229,11 +227,10 @@ function SquadsTM:newSquad(mtype, UNIT)
 				place = "",
 				base = 0,
 				known = 0,
-				--what was in the fight then, and at the lowest estimate (SGO 3, task 6): our turrets, the blobs of the
-				--enemy, those arriving, those seen, the units of the squad, the forces, when, how far the squad went
+				--what was in the fight then, and at the lowest estimate (SGO 3, task 6): the metal of our turrets, the
+				--blobs of the enemy, those seen, the units of the squad, the two sides, when, how far the squad went
 				turrets = 0,
 				blobs = 0,
-				arriving = 0,
 				x = 0,
 				z = 0,
 				leastTurrets = 0,
@@ -244,19 +241,12 @@ function SquadsTM:newSquad(mtype, UNIT)
 				leastEnemy = 0,
 				leastFrame = 0,
 				moved = 0,
-				--the metal of the mobile enemies on the ground in the fight: in the blobs (known and guessed), and seen
-				--now by EnemyAM; the frames since the blobs of the ground were made. Then and at the lowest estimate
-				inBlobs = 0,
+				--the metal of the mobile enemies on the ground in the fight seen now by EnemyAM; the frames since the
+				--blobs of the ground were made. Then and at the lowest estimate
 				seen = 0,
 				age = 0,
-				leastInBlobs = 0,
 				leastSeen = 0,
 				leastAge = 0,
-				--how long the fight lasts in the estimate, in seconds, then and at the lowest; those arriving at the
-				--lowest
-				seconds = 0,
-				leastSeconds = 0,
-				leastArriving = 0,
 			},
 			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of a garrison (military_interpose.lua)
 		},

@@ -8,10 +8,9 @@
 --the rally point of the lab: the units that come go there, and the squad leaves once it has the need of a mission.
 --With no such anchor they form under a turret of the team near the door of the lab (coveredRally, decision 19).
 --The rule of the diagnosis of T77 (half of the engagements started under EXIT were garrisons of 1 or 2 units): a
---garrison needs at least the force with which a squad estimates EXIT against the mean blob of the enemy seen in our
---zones (MinForce, as good for its metal as the squad, with the courage: the metal of the blob times the root of EXIT
---times the courage), and the anchors of this file are at most as many as our army fills with that force, beyond the
---base and the points held
+--garrison needs at least the metal with which a squad estimates EXIT against the mean blob of the enemy seen in our
+--zones (MinForce: the metal of the blob times EXIT), and the anchors of this file are at most as many as our army fills
+--with that force, beyond the base and the points held
 
 --TEMPORARY: the numbers of the anchors
 local ANCHOR_TRAFFIC = 0.3 --@tune 0.1 0.6 share of the traffic (StaticAM) from which a cell of a path is a hole
@@ -93,13 +92,13 @@ function MilitaryTM:lookBlobs()
 	end
 end
 
---the least force of a garrison: what estimates EXIT against the mean blob seen in our zones, if as good for its metal
---as the squad: the metal of the blob times the root of EXIT times the courage; 0 before a blob was seen there
+--the least force of a garrison: what estimates EXIT against the mean blob seen in our zones, the metal of the blob
+--times EXIT; 0 before a blob was seen there
 function MilitaryTM:MinForce()
 	if self.blobCount == 0 then
 		return 0
 	end
-	return self.blobMetal / self.blobCount * math.sqrt(MilitaryTM.EXIT * self:Courage())
+	return self.blobMetal / self.blobCount * MilitaryTM.EXIT
 end
 
 --how many anchors of this file our army fills with MinForce each, beyond the fixed ones (count): huge before MinForce

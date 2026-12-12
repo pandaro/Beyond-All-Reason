@@ -4,7 +4,7 @@
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
-local ROOT = math.sqrt(1.2) -- a blob alone needs ROOT times its threat: the estimate there is ENTER
+local ENTER = 1.5 -- a blob alone needs ENTER times its threat: the estimate there is ENTER
 local REACHED = 350
 local NEEDS_FRAMES = 30
 local AVOID_FRAMES = 90
@@ -91,7 +91,7 @@ describe("SGO military_route", function()
 			militarytm:RoutePoints("bot", 100, 100, 900, 100)
 			assert.equal(0, militarytm:routeNeed(SQUAD, TARGET, 2))
 			enemy(500, 150, 300)
-			assert.near(300 * ROOT, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
+			assert.near(300 * ENTER, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
 			assert.equal(0, militarytm:routeNeed(SQUAD, TARGET, 0))
 		end)
 
@@ -99,46 +99,46 @@ describe("SGO military_route", function()
 			local TARGET = enemy(900, 100, 50)
 			local BLOB = enemy(500, 150, 300)
 			militarytm:RoutePoints("bot", 100, 100, 900, 100)
-			assert.near(300 * ROOT, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
+			assert.near(300 * ENTER, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
 			strength(BLOB, 400)
-			assert.near(300 * ROOT, militarytm:routeNeed(SQUAD, nil, 2), 1e-6) -- the same points, another road
+			assert.near(300 * ENTER, militarytm:routeNeed(SQUAD, nil, 2), 1e-6) -- the same points, another road
 			world.frame = world.frame + 1
-			assert.near(400 * ROOT, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
+			assert.near(400 * ENTER, militarytm:routeNeed(SQUAD, TARGET, 2), 1e-6)
 			strength(BLOB, 500)
 			SQUAD.force = SQUAD.force + 1
-			assert.is_true(militarytm:routeNeed(SQUAD, TARGET, 2) > 400 * ROOT)
+			assert.is_true(militarytm:routeNeed(SQUAD, TARGET, 2) > 400 * ENTER)
 		end)
 	end)
 
 	describe("the needs kept", function()
 		it("are kept for NEEDS_FRAMES within REACHED of where they were measured, then forgotten", function()
 			local BLOB = enemy(900, 100, 100)
-			assert.near(100 * ROOT, militarytm:targetNeed(SQUAD, BLOB, 100, 100), 1e-6)
+			assert.near(100 * ENTER, militarytm:targetNeed(SQUAD, BLOB, 100, 100), 1e-6)
 			strength(BLOB, 200)
-			assert.near(100 * ROOT, militarytm:targetNeed(SQUAD, BLOB, 100 + REACHED, 100), 1e-6)
+			assert.near(100 * ENTER, militarytm:targetNeed(SQUAD, BLOB, 100 + REACHED, 100), 1e-6)
 			world.frame = world.frame + NEEDS_FRAMES - 1
-			assert.near(100 * ROOT, militarytm:targetNeed(SQUAD, BLOB, 100, 100), 1e-6)
+			assert.near(100 * ENTER, militarytm:targetNeed(SQUAD, BLOB, 100, 100), 1e-6)
 			world.frame = world.frame + 1
-			assert.near(200 * ROOT, militarytm:targetNeed(SQUAD, BLOB, 100, 100), 1e-6)
+			assert.near(200 * ENTER, militarytm:targetNeed(SQUAD, BLOB, 100, 100), 1e-6)
 			strength(BLOB, 300)
-			assert.near(300 * ROOT, militarytm:targetNeed(SQUAD, BLOB, 101 + REACHED, 100), 1e-6) -- moved
+			assert.near(300 * ENTER, militarytm:targetNeed(SQUAD, BLOB, 101 + REACHED, 100), 1e-6) -- moved
 			strength(BLOB, 400)
-			assert.near(400 * ROOT, militarytm:targetNeed(SQUAD, BLOB), 1e-6) -- without a place: measured, not kept
-			assert.near(300 * ROOT, militarytm:targetNeed(SQUAD, BLOB, 101 + REACHED, 100), 1e-6)
+			assert.near(400 * ENTER, militarytm:targetNeed(SQUAD, BLOB), 1e-6) -- without a place: measured, not kept
+			assert.near(300 * ENTER, militarytm:targetNeed(SQUAD, BLOB, 101 + REACHED, 100), 1e-6)
 		end)
 
 		it("blobNeed: the highest of the target and the road, and the road; both kept", function()
 			local BLOB = enemy(900, 100, 100)
 			local ROAD = enemy(500, 150, 300)
 			local need, road = militarytm:blobNeed(SQUAD, BLOB, 100, 100)
-			assert.near(300 * ROOT, need, 1e-6)
-			assert.near(300 * ROOT, road, 1e-6)
+			assert.near(300 * ENTER, need, 1e-6)
+			assert.near(300 * ENTER, road, 1e-6)
 			strength(ROAD, 10)
 			assert.same({ need, road }, { militarytm:blobNeed(SQUAD, BLOB, 100, 100) })
 			world.frame = world.frame + NEEDS_FRAMES
 			need, road = militarytm:blobNeed(SQUAD, BLOB, 100, 100)
-			assert.near(100 * ROOT, need, 1e-6)
-			assert.near(10 * ROOT, road, 1e-6)
+			assert.near(100 * ENTER, need, 1e-6)
+			assert.near(10 * ENTER, road, 1e-6)
 		end)
 	end)
 

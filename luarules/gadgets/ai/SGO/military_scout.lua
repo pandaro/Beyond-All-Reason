@@ -167,7 +167,14 @@ end
 
 function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for the estimate
 	self.SCOUTS[#self.SCOUTS + 1] = scout
-	scout.SOLO = { MEMBERS = { scout }, force = scout.UNIT.metalCost, UNIT = scout.UNIT, hitRange = 0, hitFrame = 0 }
+	scout.SOLO = {
+		MEMBERS = { scout },
+		force = scout.UNIT.metalCost,
+		UNIT = scout.UNIT,
+		hitRange = 0,
+		hitMetal = 0,
+		hitFrame = 0,
+	}
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row
 	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
 	scout.dangerFrame, scout.pickWait = -DANGER_GAP, 0 ---@type integer, integer
@@ -758,7 +765,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 				local category = UNIT.category ---@type string
 				local prey = PREY[category] == true
 				if distance <= reach * reach and (prey and not bestPrey or prey == bestPrey and distance < closest) then
-					if self:Estimate(scout.SOLO, ex, ez, nil, true) >= self.ENTER then
+					if self:Estimate(scout.SOLO, ex, ez, nil) >= self.ENTER then
 						best, bestPrey, closest = ENEMY.id, prey, distance
 					end
 				end
@@ -772,7 +779,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 			local better = not bestPrey or distance < closest
 			local left = self:Failed("aggress", BUILDING.id, frame)
 			if better and distance <= reach * reach and not left then
-				if self:Estimate(scout.SOLO, POS.x, POS.z, nil, true) >= self.ENTER then
+				if self:Estimate(scout.SOLO, POS.x, POS.z, nil) >= self.ENTER then
 					best, bestPrey, closest = BUILDING.id, true, distance
 				end
 			end
@@ -812,7 +819,7 @@ function MilitaryTM:turnAggress(scout, frame)
 	elseif frame - scout.aggressLook >= SCOUT_LOOK_FRAMES then
 		scout.aggressLook = frame
 		local x, z = enemyam:Where(unitID)
-		if x and self:Estimate(scout.SOLO, x, z, nil, true) < self.ENTER then
+		if x and self:Estimate(scout.SOLO, x, z, nil) < self.ENTER then
 			how = "weak"
 		end
 	end

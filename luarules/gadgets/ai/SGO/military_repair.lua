@@ -58,8 +58,8 @@ end
 -- the wounded
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown;
---the damage): the squad counts it (military_engage.lua), its circle reaches the range of the attacker, and it is in
---contact. The unit stays in its squad, whatever its health: it goes to be repaired with the squad (WoundedRetreat,
+--the damage): the squad keeps the frame of the damage (military_engage.lua), its circle reaches the range of the
+--attacker, and it is in contact. The unit stays in its squad, whatever its health: it goes to be repaired with the squad (WoundedRetreat,
 --WoundedAtAnchor)
 function MilitaryTM:Damaged(behaviour, attacker, damage)
 	self.squadstm:hitBy(behaviour, attacker)
@@ -70,7 +70,9 @@ function MilitaryTM:Damaged(behaviour, attacker, damage)
 		if ATTACKER then
 			self:hitFrom(SQUAD, ATTACKER, frame)
 		end
-		self:Hurt(SQUAD, damage or 0, frame)
+		if (damage or 0) > 0 then
+			SQUAD.hurtFrame = frame
+		end
 		self:Contact(SQUAD, frame)
 	end
 	behaviour.unrepaired = false --back unrepaired, it may go again once hit again

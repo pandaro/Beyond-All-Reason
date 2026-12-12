@@ -69,7 +69,6 @@ function EnemyAM:Init()
 	self.extractors = 0 ---@type integer the enemy extractors seen, alive
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
-	self.armyCount = 0 ---@type integer the same, in units
 	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
 	--the enemies of the army out of the los and the radar: unit ID -> their metal, and when they left
 	self.MEMORY_METAL, self.MEMORY_FRAME = {}, {} ---@type table<integer, number?>, table<integer, integer?>
@@ -253,10 +252,6 @@ end
 --the radar that move (at DotMetal): the army of the enemy that is known
 function EnemyAM:ArmyMetal()
 	return self.armyMetal
-end
-
-function EnemyAM:ArmyCount() --the units of ArmyMetal: the armed enemies alive in the field, as known
-	return self.armyCount
 end
 
 function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the air seen
@@ -822,7 +817,7 @@ end
 
 function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	self:clearMobiles()
-	self.armyMetal, self.airMetal, self.armyCount = 0, 0, 0
+	self.armyMetal, self.airMetal = 0, 0
 	self.dotCount, self.dotMetal = 0, 0
 	local LIST = self.LIST
 	for n = #LIST, 1, -1 do --backward: drop moves the last one
@@ -900,7 +895,6 @@ end
 function EnemyAM:countArmy(ENEMY, metal)
 	ENEMY.army = metal
 	self.armyMetal = self.armyMetal + metal
-	self.armyCount = self.armyCount + 1
 	if ENEMY.layer == "A" then
 		self.airMetal = self.airMetal + metal
 	end

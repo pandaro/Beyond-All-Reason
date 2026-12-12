@@ -3,7 +3,7 @@
 -- characterization of military_anchors.lua: what it does today, method by method
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-local EXIT = 0.8
+local EXIT = 0.9
 local EXTRA_FRAMES = 150
 local RADIAL_DISTANCE = 4.5 * 256 -- 4.5 cells of 256 elmos
 local ANCHOR_SPACING = 3 * 256 -- 3 cells
@@ -61,23 +61,19 @@ describe("SGO military_anchors", function()
 	end)
 
 	describe("the least force of a garrison", function()
-		it(
-			"lookBlobs adds the blobs of the ground with metal in our zones; MinForce is their mean x root of EXIT",
-			function()
-				zones({ 1 })
-				world.blobs.G =
-					{ M.newBlob(1, 300, 300, 100), M.newBlob(2, 400, 300, 300), M.newBlob(3, 800, 300, 900) }
-				world.blobs.G[4] = M.newBlob(4, 300, 400, 50)
-				world.blobs.G[4].metal = 0
-				world.blobs.A = { M.newBlob(5, 300, 300, 1000) }
-				assert.equal(0, militarytm:MinForce())
-				militarytm:lookBlobs()
-				assert.same({ 400, 2 }, { militarytm.blobMetal, militarytm.blobCount })
-				assert.near(200 * math.sqrt(EXIT * militarytm:Courage()), militarytm:MinForce(), 1e-6)
-				militarytm:lookBlobs() -- every look adds
-				assert.same({ 800, 4 }, { militarytm.blobMetal, militarytm.blobCount })
-			end
-		)
+		it("lookBlobs adds the blobs of the ground with metal in our zones; MinForce is their mean x EXIT", function()
+			zones({ 1 })
+			world.blobs.G = { M.newBlob(1, 300, 300, 100), M.newBlob(2, 400, 300, 300), M.newBlob(3, 800, 300, 900) }
+			world.blobs.G[4] = M.newBlob(4, 300, 400, 50)
+			world.blobs.G[4].metal = 0
+			world.blobs.A = { M.newBlob(5, 300, 300, 1000) }
+			assert.equal(0, militarytm:MinForce())
+			militarytm:lookBlobs()
+			assert.same({ 400, 2 }, { militarytm.blobMetal, militarytm.blobCount })
+			assert.near(200 * EXIT, militarytm:MinForce(), 1e-6)
+			militarytm:lookBlobs() -- every look adds
+			assert.same({ 800, 4 }, { militarytm.blobMetal, militarytm.blobCount })
+		end)
 
 		it(
 			"extraRoom: what the army fills with the higher of MinForce and the least, beyond the fixed; huge at 0",
@@ -89,7 +85,7 @@ describe("SGO military_anchors", function()
 				M.army(10) -- 540
 				assert.equal(4, militarytm:extraRoom(1))
 				assert.equal(0, militarytm:extraRoom(9))
-				militarytm.blobMetal, militarytm.blobCount = 300, 1 -- MinForce 268
+				militarytm.blobMetal, militarytm.blobCount = 300, 1 -- MinForce 270
 				assert.equal(1, militarytm:extraRoom(1))
 			end
 		)

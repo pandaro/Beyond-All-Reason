@@ -1,7 +1,7 @@
 --the mission attack of MilitaryTM: the enemy blob that the squad beats most easily (the force it needs there over the
---force of the squad, 1 at most; of the ones as good, the closest by road), as FIGHT. It needs the force with which the
---estimate of the fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near, times
---the courage), the same count as in the fight, and the same along the road to it (military_route.lua); at the goal
+--force of the squad, 1 at most; of the ones as good, the closest by road), as FIGHT. It needs the metal with which the
+--estimate of the fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near), the
+--same count as in the fight, and the same along the road to it (military_route.lua); at the goal
 --the squad is engaged, and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind
 --holds the cell of the goal, or when the squad at the goal has no contact for a while. A blob that the squads of attack going there
 --already have SPLIT times the need of (MilitaryTM:Full) is not chosen again; one that they have less than its need of

@@ -6,7 +6,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 local QUIET_FRAMES = 300
 local MIN_ENGAGE = 150
 local SIGHT = 429 -- of armpw: longer than its range (180), the reach of a contact of a squad of armpw
-local HURT_FRAMES = 150
 
 describe("SGO military_engage", function()
 	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
@@ -22,11 +21,6 @@ describe("SGO military_engage", function()
 		local BLOB = M.newBlob(#world.blobs.G + 1, x, z, threat)
 		world.blobs.G[#world.blobs.G + 1] = BLOB
 		return BLOB
-	end
-
-	-- the armed units seen of the blob, all at this speed, at these x (z 100)
-	local function members(BLOB, speed, ...)
-		M.members(BLOB, speed, 100, ...)
 	end
 
 	-- a squad of 12 armpw (648 metal: 1080 dps, 4440 hp, range 180) active on a mission made up to 3000, 3000, at 200,
@@ -67,73 +61,64 @@ describe("SGO military_engage", function()
 	end)
 
 	describe("the estimate", function()
-		it("is (our force / theirs) squared, against the blobs within the circle and their radius", function()
-			local BLOB = enemy(200 + CIRCLE + 50, 100, 324)
+		-- a turret of ours of this type at x, z
+		local function turret(id, name, x, z)
+			world.turrets[#world.turrets + 1] = { id = id, x = x, z = z, UNIT = world.DEFS[world.ids[name]] }
+		end
+
+		it("is our metal over theirs, against the blobs within the circle and their radius", function()
+			SQUAD.force = 300
+			local BLOB = enemy(200 + CIRCLE + 50, 100, 100)
 			assert.is_false(militarytm:inFight(BLOB, 200, 100, CIRCLE))
 			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
 			BLOB.radius = 50
 			assert.is_true(militarytm:inFight(BLOB, 200, 100, CIRCLE))
-			assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil))
-			assert.same({ 1, 1, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.known, militarytm.FIGHT.turrets })
+			assert.equal(3, militarytm:Estimate(SQUAD, 200, 100, nil))
+			local FIGHT = militarytm.FIGHT
+			assert.same({ 300, 300, 0, 100 }, { FIGHT.ours, FIGHT.squad, FIGHT.turrets, FIGHT.enemy })
+			assert.same({ 1, 1, false }, { FIGHT.blobs, FIGHT.known, FIGHT.unseen })
 		end)
 
-		describe("with the arrivals: a mobile blob counts for the part of it that can be in the fight", function()
-			-- with 324 of the enemy at 400, 100: the estimate is 4, and the fight lasts 2220 / 1080 s
-			it(
-				"a wide blob that touches the fight with units far and slow counts little, whole without arrivals",
-				function()
-					enemy(400, 100, 324)
-					local BLOB = enemy(1300, 100, 324)
-					BLOB.radius = 350
-					members(BLOB, 10, 950, 1300, 1500, 1600)
-					assert.is_true(militarytm:inFight(BLOB, 200, 100, CIRCLE))
-					assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, false))
-					-- a quarter of it: 405 against 648
-					assert.near(2.56, militarytm:Estimate(SQUAD, 200, 100, nil, true), 1e-9)
-					assert.same({ 2, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.arriving })
-				end
-			)
+		it("counts the dots of the radar of a blob that hit the layer of the squad: two on the ground, 240", function()
+			local BLOB = enemy(400, 100, 0)
+			BLOB.KNOWN.count, BLOB.GUESS.metal, BLOB.GUESS.THREAT.G = 0, 240, 240
+			assert.equal(648 / 240, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.same({ 240, 1, 0 }, { militarytm.FIGHT.enemy, militarytm.FIGHT.blobs, militarytm.FIGHT.known })
+			BLOB.GUESS.THREAT.G, BLOB.GUESS.THREAT.A = 0, 240 -- dots in the air: they do not hit the ground
+			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
+		end)
 
-			it("the same blob with fast units counts more: those that are there before the end of the fight", function()
-				enemy(400, 100, 324)
-				local BLOB = enemy(1300, 100, 324)
-				BLOB.radius = 350
-				members(BLOB, 200, 950, 1300, 1500, 1600)
-				-- the quarter in it now: the fight lasts 2775 / 1080 s, in which 3 of the 4 are in it
-				assert.near(64 / 49, militarytm:Estimate(SQUAD, 200, 100, nil, true), 1e-9)
-				assert.near(2775 / 1080, militarytm.FIGHT.seconds, 1e-9)
-			end)
+		it("does not count a blob that hits only the air, nor buildings that do not shoot", function()
+			local BLOB = enemy(400, 100, 0)
+			BLOB.KNOWN.armed, BLOB.KNOWN.THREAT.A = 300, 300
+			local BUILDINGS = enemy(500, 100, 0)
+			BUILDINGS.KNOWN.armed, BUILDINGS.KNOWN.unarmed, BUILDINGS.metal = 0, 2000, 2000
+			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.equal(2, militarytm.FIGHT.blobs)
+		end)
 
-			it("a blob out of the fight that can be in it before its end counts, one that cannot does not", function()
-				enemy(400, 100, 324)
-				local BLOB = enemy(1300, 100, 324)
-				members(BLOB, 200, 1300) -- 1100 from it: in 2.06 s it is 411 closer
-				assert.is_false(militarytm:inFight(BLOB, 200, 100, CIRCLE))
-				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, false))
-				assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, true))
-				assert.near(2220 / 1080, militarytm.FIGHT.seconds, 1e-9)
-				assert.same({ 2, 1 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.arriving })
-				members(BLOB, 50, 1300) -- 103 closer
-				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, true))
-				assert.same({ 1, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.arriving })
-			end)
+		it("adds the metal of our turrets in the circle that hit the layer: not an antiair", function()
+			enemy(400, 100, 324)
+			turret(500, "armllt", 300, 300)
+			turret(501, "armrl", 300, 300)
+			turret(502, "armhlt", 200 + CIRCLE + 100, 100) -- out of the circle
+			assert.equal((648 + 85) / 324, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.same({ 85, 648 }, { militarytm.FIGHT.turrets, militarytm.FIGHT.squad })
+		end)
 
-			it("the dots of the radar come at the speed of the squad (87: 179 closer in 2.06 s)", function()
-				enemy(400, 100, 324)
-				local BLOB = enemy(1150, 100, 0) -- 950 from it, only dots of the radar
-				BLOB.KNOWN.count, BLOB.GUESS.metal = 0, 324
-				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, false))
-				assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, true))
-				BLOB.POS.x = 1200 -- 1000 from it
-				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, true))
-			end)
+		it("counts the target wherever it is, and the squad with it", function()
+			local TARGET = enemy(200 + 3 * CIRCLE, 100, 324)
+			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
+			assert.equal(2, militarytm:Estimate(SQUAD, 200, 100, TARGET))
+			local WITH = { force = 324, MEMBERS = {}, hitRange = 0, hitFrame = 0 }
+			assert.equal(3, militarytm:Estimate(SQUAD, 200, 100, TARGET, WITH))
+		end)
 
-			it("with nothing in the fight, the fight lasts nothing and nothing arrives", function()
-				local BLOB = enemy(1300, 100, 324)
-				members(BLOB, 1000, 1300)
-				assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil, true))
-				assert.same({ 0, 0 }, { militarytm.FIGHT.seconds, militarytm.FIGHT.blobs })
-			end)
+		it("does not change with the enemies alive in the field", function()
+			enemy(400, 100, 324)
+			assert.equal(2, militarytm:Estimate(SQUAD, 200, 100, nil))
+			world.enemyArmy = 1e5
+			assert.equal(2, militarytm:Estimate(SQUAD, 200, 100, nil))
 		end)
 
 		it(
@@ -149,14 +134,17 @@ describe("SGO military_engage", function()
 			end
 		)
 
-		it("NeedOfFight: the metal with which the estimate would be the ratio; 0 with no enemy", function()
-			enemy(400, 100, 324)
+		it("NeedOfFight: the ratio times their metal, less our turrets; never under 0", function()
+			enemy(400, 100, 400)
+			turret(500, "armllt", 300, 300)
+			world.DEFS[world.ids.armllt].THREAT.G = 100
 			militarytm:Estimate(SQUAD, 200, 100, nil)
-			assert.near(324 * math.sqrt(1.2), militarytm:NeedOfFight(SQUAD), 1e-6)
-			assert.near(324, militarytm:NeedOfFight(SQUAD, 1), 1e-6)
+			assert.equal(500, militarytm:NeedOfFight(1.5))
+			assert.equal(400 * 1.5 - 100, militarytm:NeedOfFight())
+			world.DEFS[world.ids.armllt].THREAT.G = 85
 			world.blobs.G = {}
 			militarytm:Estimate(SQUAD, 200, 100, nil)
-			assert.equal(0, militarytm:NeedOfFight(SQUAD))
+			assert.equal(0, militarytm:NeedOfFight())
 		end)
 	end)
 
@@ -215,22 +203,24 @@ describe("SGO military_engage", function()
 	end)
 
 	describe("the attacker not seen", function()
-		it("is measured from the damage of this window and the one before, as good as the squad", function()
+		it("is the metal of who hit the squad within QUIET_FRAMES, with nothing in the fight", function()
 			militarytm:Contact(SQUAD, 0)
 			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, 10))
-			militarytm:Hurt(SQUAD, 300, 10)
-			local hurt = militarytm:HurtDps(SQUAD, 10)
-			assert.near(300 * 30 / (10 - SQUAD.hurtStart + HURT_FRAMES), hurt, 1e-9)
-			local estimate = militarytm:EstimateEngaged(SQUAD, 10)
-			assert.is_true(militarytm.FIGHT.unseen)
-			assert.near((1080 / hurt) ^ 2, estimate, 1e-6)
+			local ATTACKER = { maxRange = 300, metalCost = 250 }
+			militarytm:hitFrom(SQUAD, ATTACKER, 10)
+			assert.equal(648 / 250, militarytm:EstimateEngaged(SQUAD, 10))
+			assert.same({ 250, true }, { militarytm.FIGHT.enemy, militarytm.FIGHT.unseen })
+			militarytm:hitFrom(SQUAD, { maxRange = 100, metalCost = 50 }, 20) -- a cheaper one keeps the dearer
+			assert.equal(250, SQUAD.hitMetal)
+			assert.equal(math.huge, militarytm:EstimateEngaged(SQUAD, 20 + QUIET_FRAMES))
+			assert.is_false(militarytm.FIGHT.unseen)
 		end)
 
-		it("forgets the damage two windows old", function()
-			militarytm:Hurt(SQUAD, 300, 0)
-			militarytm:Hurt(SQUAD, 0, HURT_FRAMES)
-			assert.is_true(militarytm:HurtDps(SQUAD, HURT_FRAMES) > 0)
-			assert.equal(0, militarytm:HurtDps(SQUAD, 3 * HURT_FRAMES))
+		it("is not added to a blob in the fight", function()
+			militarytm:hitFrom(SQUAD, { maxRange = 300, metalCost = 250 }, 10)
+			enemy(400, 100, 324)
+			assert.equal(2, militarytm:EstimateEngaged(SQUAD, 10))
+			assert.same({ 324, false }, { militarytm.FIGHT.enemy, militarytm.FIGHT.unseen })
 		end)
 	end)
 
@@ -240,7 +230,7 @@ describe("SGO military_engage", function()
 		end)
 
 		it("stays for MIN_ENGAGE whatever the estimate, then retreats under EXIT", function()
-			enemy(400, 100, 800) -- 0.66
+			enemy(400, 100, 800) -- 0.81
 			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE - 1))
 			assert.is_true(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
 			assert.same({ "retreating", false }, { SQUAD.state, SQUAD.MISSION })
@@ -285,7 +275,7 @@ describe("SGO military_engage", function()
 		end)
 
 		it("against a faster enemy: to a turret of ours near, else it stands", function()
-			local BLOB = enemy(400, 100, 800)
+			local BLOB = enemy(400, 100, 900) -- 0.72, with the turret 0.81
 			BLOB.speed = 1000
 			assert.is_true(militarytm:outrun(SQUAD))
 			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
@@ -362,14 +352,14 @@ describe("SGO military_engage", function()
 			end)
 			militarytm.baseZone = 1 -- the base everywhere: every place is at the wall
 			A = garrison(1, 600, 400)
-			enemy(800, 400, 200) -- (54 / 200)^2 = 0.07
+			enemy(800, 400, 250) -- 54 / 250 = 0.22
 			militarytm:Contact(A, 0)
 		end)
 
 		it(
 			"joins the closest squad of defense of its network in its fight, if together they estimate EXIT or more",
 			function()
-				local B = garrison(11, 300, 400) -- (648 / 200)^2 = 10.5
+				local B = garrison(11, 300, 400) -- 702 / 250 = 2.8
 				assert.is_true(militarytm:turnEngaged(A, 10)) -- before MIN_ENGAGE: it does not wait to die alone
 				assert.is_true(A.gone)
 				assert.same({ 12, 1 }, { #B.MEMBERS, militarytm.counts.gathered })
@@ -377,7 +367,7 @@ describe("SGO military_engage", function()
 		)
 
 		it("else goes to the closest place covered by a turret of ours farther from the enemy than it is", function()
-			garrison(1, 300, 400) -- together, with the turret: 0.73
+			garrison(1, 300, 400) -- together, with the turret: 193 / 250 = 0.77
 			turret(501, 200, 400)
 			assert.is_true(militarytm:turnEngaged(A, 10))
 			assert.same({ "retreating", "cover", false }, { A.state, A.backKind, A.MISSION })
@@ -403,7 +393,7 @@ describe("SGO military_engage", function()
 
 		it("over EXIT it stays", function()
 			world.blobs.G = {}
-			enemy(800, 400, 10) -- (54 / 10)^2
+			enemy(800, 400, 10) -- 54 / 10
 			turret(501, 200, 400)
 			assert.is_false(militarytm:turnEngaged(A, 10))
 		end)
@@ -421,7 +411,7 @@ describe("SGO military_engage", function()
 			end)
 
 			it("is hit and outmatched: it gathers where it has cover (it does not stay still)", function()
-				enemy(300, 100, 200) -- (108 / 200)^2 = 0.29
+				enemy(300, 100, 250) -- with the turret 193 / 250 = 0.77
 				turret(501, 100, 600)
 				militarytm:Contact(F, 20)
 				world.frame = 20
@@ -437,7 +427,7 @@ describe("SGO military_engage", function()
 			it(
 				"with a blob in contact over EXIT and no mission, it FIGHTs to it; back once the contact is over",
 				function()
-					enemy(300, 100, 20) -- (108 / 20)^2
+					enemy(300, 100, 20) -- 108 / 20
 					militarytm.pick = function() end -- no mission
 					world.frame = 20
 					militarytm:turnSquad(F, 20)

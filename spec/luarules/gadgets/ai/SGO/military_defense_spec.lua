@@ -5,7 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local REACHED = 350
 local ANCHOR_RADIUS = 700
-local EXIT = 0.8
+local EXIT = 0.9
 local LEAST = 40 -- the least of the ground in the world of SgoTeam: a raider of the enemy
 
 describe("SGO military_defense", function()
@@ -72,7 +72,7 @@ describe("SGO military_defense", function()
 			assert.equal(300, MISSION.Need(militarytm, SQUAD, { hold = true, threat = 300 }))
 			assert.equal(LEAST, MISSION.Need(militarytm, SQUAD, { hold = true, threat = 0 }))
 			enemy(900, 600, 500)
-			assert.near(500 * math.sqrt(EXIT), MISSION.Need(militarytm, SQUAD, { x = 900, z = 600 }), 1e-6)
+			assert.near(500 * EXIT, MISSION.Need(militarytm, SQUAD, { x = 900, z = 600 }), 1e-6)
 		end)
 
 		it("Choose takes a point to defend before an anchor", function()
@@ -140,9 +140,9 @@ describe("SGO military_defense", function()
 				EXTRA[k] = { x = 400 * k, z = 2000, threat = 0, kind = "zone" }
 			end
 			assert.equal(math.floor(648 / LEAST), militarytm:Anchors())
-			militarytm.blobCount, militarytm.blobMetal = 2, 400 -- MinForce 200 x sqrt(EXIT x courage)
+			militarytm.blobCount, militarytm.blobMetal = 2, 400 -- MinForce 200 x EXIT
 			world.frame = world.frame + 1
-			local least = 200 * math.sqrt(EXIT * militarytm:Courage())
+			local least = 200 * EXIT
 			assert.equal(math.floor(648 / least), militarytm:Anchors())
 		end)
 
@@ -174,7 +174,7 @@ describe("SGO military_defense", function()
 			ANCHOR.threat = 90
 			assert.equal(90, militarytm:anchorNeed(ANCHOR, LEAST))
 			militarytm.blobCount, militarytm.blobMetal = 1, 1000
-			assert.near(1000 * math.sqrt(EXIT * militarytm:Courage()), militarytm:anchorNeed(ANCHOR, LEAST), 1e-6)
+			assert.near(1000 * EXIT, militarytm:anchorNeed(ANCHOR, LEAST), 1e-6)
 		end)
 
 		it("garrison sums the defenses that hold the anchor within REACHED, of the network, but the squad", function()
@@ -272,10 +272,10 @@ describe("SGO military_defense", function()
 		it("holds under our turrets, or at EXIT with the squads that defend the point already", function()
 			enemy(900, 600, 800)
 			assert.is_false(militarytm:holds(SQUAD, 900, 600))
-			defense(900 + REACHED, 600, 200, false)
+			defense(900 + REACHED, 600, 100, false)
 			defense(900, 600, 5000, true) -- a garrison of an anchor there does not count
-			assert.equal(200, militarytm:defendersAt(SQUAD, 900, 600))
-			assert.is_true(militarytm:holds(SQUAD, 900, 600)) -- (848 / 800)^2
+			assert.equal(100, militarytm:defendersAt(SQUAD, 900, 600))
+			assert.is_true(militarytm:holds(SQUAD, 900, 600)) -- 748 / 800: as the metal, not its square (0.87)
 			world.blobs.G[1].KNOWN.THREAT.G = 5000
 			world.cover[world.grid:RawPosToIndex(900, 600)] = 50
 			assert.is_true(militarytm:holds(SQUAD, 900, 600))
@@ -283,7 +283,7 @@ describe("SGO military_defense", function()
 
 		it("pointNeed: what the estimate needs to be EXIT, at least the least; the least under our turrets", function()
 			enemy(900, 600, 500)
-			assert.near(500 * math.sqrt(EXIT), militarytm:pointNeed(SQUAD, { x = 900, z = 600 }, LEAST), 1e-6)
+			assert.near(500 * EXIT, militarytm:pointNeed(SQUAD, { x = 900, z = 600 }, LEAST), 1e-6)
 			assert.equal(1000, militarytm:pointNeed(SQUAD, { x = 900, z = 600 }, 1000))
 			world.cover[world.grid:RawPosToIndex(900, 600)] = 50
 			assert.equal(LEAST, militarytm:pointNeed(SQUAD, { x = 900, z = 600 }, LEAST))

@@ -324,7 +324,7 @@ function MilitaryTM:endChase(SQUAD) --FIGHT back to the anchor
 end
 
 --the point of ours (territory ours or contested) with the most threat, if it is at or over the threshold (DefendThreat)
---and over 0, that the squad reaches and holds (holds): its estimate there (Estimate: our turrets near, the courage) EXIT
+--and over 0, that the squad reaches and holds (holds): its estimate there (Estimate: our turrets near) EXIT
 --or more, or our turrets cover it (back to the wall, T75). A point over the threshold that the squad does not hold
 --makes the anchors of this choice the ones under our turrets (outmatched, chooseAnchor). In GOAL
 function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
@@ -353,14 +353,14 @@ function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
 end
 
 --the squad holds x, z: our turrets cover it (the wall), or its estimate there is EXIT or more, with the squads of its
---network that defend it already (the force of the square law grows with the square of the metal)
+--network that defend it already (the estimate grows as the metal)
 function MilitaryTM:holds(SQUAD, x, z)
 	if self:UnderTurrets(SQUAD, x, z) then
 		return true
 	end
 	local force = SQUAD.force > 0 and SQUAD.force or 1
 	local together = (force + self:defendersAt(SQUAD, x, z)) / force
-	return self:Estimate(SQUAD, x, z, nil) * together * together >= MilitaryTM.EXIT
+	return self:Estimate(SQUAD, x, z, nil) * together >= MilitaryTM.EXIT
 end
 
 --the force of the squads of the network of the squad that defend the point x, z, but the squad
@@ -383,5 +383,5 @@ function MilitaryTM:pointNeed(SQUAD, GOAL, least)
 		return least
 	end
 	self:Estimate(SQUAD, GOAL.x, GOAL.z, nil)
-	return math.max(self:NeedOfFight(SQUAD, MilitaryTM.EXIT), least)
+	return math.max(self:NeedOfFight(MilitaryTM.EXIT), least)
 end

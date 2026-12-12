@@ -5,7 +5,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
-local RAID_ENTER = 1.6
+local RAID_ENTER = 1.26
 local RAID_RISK_HALF = 100
 local RAID_ARMY_HALF = 20
 local ARMY_SPEED = 50
@@ -161,7 +161,7 @@ describe("SGO military_raid", function()
 			assert.equal(13, militarytm:armyTime(900, 700, 0)) -- to the target itself
 			BLOB.POS.x = 900
 			assert.equal(0, militarytm:armyTime(900, 700, CIRCLE))
-			BLOB.KNOWN.DPS.G = 0
+			BLOB.KNOWN.THREAT.G = 0
 			assert.equal(math.huge, militarytm:armyTime(900, 700, CIRCLE))
 		end)
 
@@ -211,7 +211,7 @@ describe("SGO military_raid", function()
 		it("raidNeed: the estimate RAID_ENTER at the place, at least RAID_UNITS of the cheapest", function()
 			assert.equal(3 * 54, militarytm:raidNeed(SQUAD, 900, 700, 54))
 			army(900, 700, 200)
-			assert.near(200 * math.sqrt(RAID_ENTER), militarytm:raidNeed(SQUAD, 900, 700, 54), 1e-6)
+			assert.near(200 * RAID_ENTER, militarytm:raidNeed(SQUAD, 900, 700, 54), 1e-6)
 		end)
 
 		it("raidsFull: the raids but the squad have RAID_SHARE of the metal of our squads", function()
@@ -382,7 +382,7 @@ describe("SGO military_raid", function()
 			assert.is_true(militarytm:raidCaught(SQUAD, 100, 100))
 		end)
 
-		it("raidInTime: the kill before the army comes and before what is there kills a raider", function()
+		it("raidInTime: the kill before the army comes", function()
 			assert.is_true(militarytm:raidInTime(SQUAD, 900, 700))
 			army(900, 700, 5000)
 			assert.is_false(militarytm:raidInTime(SQUAD, 900, 700)) -- the army is there
@@ -392,14 +392,14 @@ describe("SGO military_raid", function()
 			M.moveTo(list, 900, 700)
 			militarytm.squadstm:centre(SQUAD)
 			assert.is_false(militarytm:raidExit(SQUAD, world.frame))
-			local TOWER = M.newBlob(9, 900, 800, 300) -- (162 / 300)^2: a surprise; 0.74 s to kill a raider
+			local TOWER = M.newBlob(9, 900, 800, 300) -- 162 / 300: a surprise
 			world.blobs.STATIC[1] = TOWER
 			SQUAD.engaged = false
 			assert.is_false(militarytm:raidExit(SQUAD, world.frame)) -- 0.37 s to kill the mex
 			SQUAD.engaged = world.frame
 			assert.is_true(militarytm:raidExit(SQUAD, world.frame)) -- the turn would retreat
 			assert.same({ 2, "raid" }, { SQUAD.LOG.raid.stayed, SQUAD.MISSION.name })
-			world.blobs.STATIC[1] = M.newBlob(9, 900, 800, 3000)
+			army(900, 800, 300) -- it comes before the mex is killed
 			assert.is_true(militarytm:raidExit(SQUAD, world.frame))
 			assert.same(
 				{ world.frame + 900, 1, "retreating" },
