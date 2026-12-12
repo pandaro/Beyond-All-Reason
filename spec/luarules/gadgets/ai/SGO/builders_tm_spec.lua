@@ -645,6 +645,44 @@ describe("SGO BuildersTM and BuildersB", function()
 			})
 		end)
 
+		it(
+			"send the commander home under COMMANDER_HOME of its health; it expands again when full (order 14)",
+			function()
+				world.env.DebugGM.BLACKBOX = true
+				energyFine()
+				commander:OwnerBuilt()
+				local UNITS = world.ai.armygm.UNITS
+				world.units[10].health = 91
+				builderstm:commanderHome(world.frame)
+				assert.is_false(commander.home)
+				world.units[10].health = 89
+				builderstm:commanderHome(world.frame)
+				assert.same(
+					{ true, "home", 1 },
+					{ commander.home, builderstm:limitOf(commander), builderstm.counts.home }
+				)
+				assert.are_not.equal("mex", commander.job)
+				assert.is_false(builderstm:orderAllowed(commander, ids.armestor, 384, 384))
+				local x, z = world.units[10].x, world.units[10].z
+				assert.same({ true, false }, {
+					builderstm:mayHelp(commander, x, z, 384, 384, UNITS.armllt),
+					builderstm:mayHelp(commander, x, z, 1950, 1950, UNITS.armsolar),
+				})
+				world.units[10].health = 99
+				builderstm:commanderHome(world.frame)
+				assert.is_true(commander.home)
+				world.units[10].health = 100
+				builderstm:commanderHome(world.frame)
+				assert.same({ false, true }, { commander.home, commander.waiting })
+				assert.is_nil(builderstm:limitOf(commander))
+				local lines = 0
+				for _, line in ipairs(world.echoes) do
+					lines = lines + (line:find("home unit=10 home=") and 1 or 0)
+				end
+				assert.equal(2, lines)
+			end
+		)
+
 		it("keep a builder of the expansion from the intents of the base", function()
 			world.flows.energy.income = 450
 			needsAt(0)

@@ -28,6 +28,7 @@ function BuildersB:Init()
 	self.isCommander = self.UNIT.category == "commander" ---@type boolean
 	self.ready = false ---@type boolean built
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
+	self.home = false ---@type boolean the commander, gone home with its health low (BuildersTM:commanderHome)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
@@ -56,6 +57,13 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
 	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
 	self.waiting = false
+end
+
+function BuildersB:Move(x, z) --it walks to x, z: no job
+	local MOVE = self.MOVE_PARAMS
+	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
+	self.game:GiveOrder(self.id, CMD.MOVE, MOVE, 0, "1-1")
+	self.orderFrame = spGetGameFrame()
 end
 
 function BuildersB:Wait() --no job to give it now

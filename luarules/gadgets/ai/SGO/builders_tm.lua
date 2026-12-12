@@ -56,6 +56,9 @@ local BASE_JOBS = { ---@type table<string, boolean>
 --the enemies, so our area did not keep the commander from the middle: it died at minute 5 to 8. Out when ZonesGM splits
 --such maps well
 local COMMANDER_HALF = true
+--order 14 (pandaro): under this part of its health the commander leaves its job and goes home; it expands again with its
+--health full (commanderHome)
+local COMMANDER_HOME = 0.9 --@tune 0.75 0.9
 local HELP_RECHECK = 300 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
@@ -69,6 +72,7 @@ local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitHealth = Spring.GetUnitHealth
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
@@ -121,6 +125,7 @@ function BuildersTM:Init()
 		idleLines = 0,
 		leftHelp = 0,
 		taken = 0,
+		home = 0, --the commander went home (commanderHome)
 	}
 	self:checkLists()
 	self:EchoDebug("BuildersTM STOP")
@@ -473,6 +478,9 @@ function BuildersTM:roleJob(builder)
 	elseif not tactictm:OpeningOver() then
 		return self:intentJob(builder, false)
 	end
+	if builder.home then --the commander at home: the jobs of the base (limitOf)
+		return self:intentJob(builder, true)
+	end
 	local role = tactictm:BuilderRole(builder)
 	if tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
@@ -620,7 +628,7 @@ end
 function BuildersTM:groupTower(builder)
 	local x, z = builder.mexX, builder.mexZ
 	builder.mexX, builder.mexZ = nil, nil
-	if x and self:limitOf(builder) == "eco" then --never a tower
+	if x and (self:limitOf(builder) == "eco" or builder.home) then --never a tower
 		return false
 	end
 	local compositiontm = self.ai.compositiontm ---@type table?
@@ -876,7 +884,7 @@ function BuildersTM:intentJob(builder, noMex)
 		local allowed = (not far or FAR_JOBS[job])
 			and not (noMex and job == "mex")
 			and not (noEnergy and job == "energy")
-			and (limit ~= "eco" or ECO_JOBS[job])
+			and (limit ~= "eco" and limit ~= "home" or ECO_JOBS[job])
 			and not (limit == "expansion" and BASE_JOBS[job])
 		if INTENT.family == "build" and allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
@@ -920,10 +928,11 @@ end
 
 --the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP) or expansion
 --(not back to the base for its jobs), of a builder of level 1 after the opening (TacticTM:BuilderRole); nil for the
---commander, an advanced builder and in the opening
+--commander, an advanced builder and in the opening. The commander at home (commanderHome): home, the jobs of eco in
+--the base
 function BuildersTM:limitOf(builder)
 	if builder.isCommander then
-		return nil
+		return builder.home and "home" or nil
 	end
 	local role = self.ai.tactictm:BuilderRole(builder)
 	return (role == "eco" or role == "expansion") and role or nil
@@ -985,7 +994,7 @@ function BuildersTM:orderAllowed(builder, defID, x, z) --by the role of the buil
 	if not limit then
 		return true
 	end
-	if limit == "eco" then
+	if limit == "eco" or limit == "home" then
 		return false
 	end
 	return PlacementTM.IsTower(self.ai.armygm.DEFS[defID]) or not self:InBase(x, z)
@@ -1099,7 +1108,7 @@ function BuildersTM:tryRadar(builder)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
 	if x == nil or gapX == nil or builder.isCommander and not self:CommanderMay(gapX, gapZ) then
 		return false
-	elseif self:limitOf(builder) == "eco" then
+	elseif self:limitOf(builder) == "eco" or builder.home then
 		return false
 	end
 	return self:tryOutpost(builder, "radar", gapX, gapZ)
@@ -1410,6 +1419,8 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 		return false
 	elseif limit == "expansion" and self:InBase(targetX, targetZ) then
 		return false
+	elseif limit == "home" and not self:InBase(targetX, targetZ) then
+		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
 end
@@ -1433,6 +1444,7 @@ end
 
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
+	self:commanderHome(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	for _, builder in ipairs(self.LIST) do
@@ -1456,6 +1468,38 @@ function BuildersTM:Update()
 	if DebugGM.LINES.buildersStats and frame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeStats(frame)
+	end
+end
+
+--the commander under COMMANDER_HOME of its health leaves its job (home): it takes a job of the base or helps there
+--(limitOf), else it walks to the middle of the base. With its health full it leaves home, and the turns give it a job of
+--the expansion again. The black box has a line home at each change
+function BuildersTM:commanderHome(frame)
+	local builder = self:Commander()
+	local health, most = spGetUnitHealth(builder and builder.id or -1)
+	if not builder or not builder.ready or not health or most <= 0 then
+		return
+	end
+	local part = health / most
+	if not builder.home and part < COMMANDER_HOME then
+		builder.home = true
+		self.counts.home = self.counts.home + 1
+		self:release(builder)
+		self:assign(builder)
+		local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+		if builder.waiting and baseX then
+			builder:Move(baseX, baseZ)
+		end
+	elseif builder.home and part >= 1 then
+		builder.home = false
+		self:release(builder)
+		builder:Wait()
+	else
+		return
+	end
+	if DebugGM.BLACKBOX then
+		local text = string.format("unit=%d home=%d health=%.2f", builder.id, builder.home and 1 or 0, part)
+		DebugGM.BB(frame, self.teamId, "home", text)
 	end
 end
 
