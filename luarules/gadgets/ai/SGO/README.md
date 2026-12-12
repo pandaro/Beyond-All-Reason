@@ -133,14 +133,14 @@ SGO does not use the scheduler of the framework: `SGO.MScheduler` (`ai.lua`) is 
 
 | Period (frames) | Entries |
 | --- | --- |
-| 15 | `EnemyAM`, `BlobsAM`, `MilitaryTM:React` |
-| 30 | `ThreatAM`, `AlliesAM`, `DamageAM`, `ScoutedAM`, `EconomyTM`, `BuildersTM`, `LabsTM` |
-| 60 | `ControlAM`, `StaticAM`, `TacticTM`, `PlacementTM`, `MilitaryTM:Plan` |
-| 150 | `EcoAM` |
+| 57 | every module of the table, `MilitaryTM:Plan` and `MilitaryTM:React` |
+| 150 | `StrategyAM` (the rows that change with the time, the orders that expire) |
+
+One pace for all: 57 frames, the turn of the 8v8 when the turns went one module a frame, now the same with one SGO or eight; the phases put the entries one after the other. Periods of their own for the modules (the perceivers at 15 and 30, the deciders at 60, `EcoAM` at 150, `MilitaryTM:React` at 15) were tried and taken away: in six 4v4 games of 30 minutes a side, against the same code at 57, the games still open at minute 30 were 4 and 5 of 6 against 6 of 6, the builders lost at minute 20 9,600 and 8,450 metal against 4,270, the mean army at minute 20 5,562 and 5,916 against 7,448, the metal made by minute 30 47,886 and 42,635 against 56,398; in two 8v8 games 0 of 2 open against 2 of 2. The time of SGO was the same (62 s against 67 s a game).
 
 Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `ThreatAM`, `AlliesAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
 
-The army has two paces. `MilitaryTM:Plan` (60 frames) does the army (anchors, intruders, hunts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` (15 frames) turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+The army has two turns. `MilitaryTM:Plan` does the army (anchors, intruders, hunts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
 ## The register of the units
 

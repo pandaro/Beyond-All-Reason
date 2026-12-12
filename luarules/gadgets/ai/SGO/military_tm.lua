@@ -20,8 +20,8 @@ shard_include("squads_tm")
 --wounded unit goes to be repaired only with its squad (a retreat, a garrison at its anchor) and forms again once
 --repaired (military_repair.lua). The missions are in
 --their own files (military_attack.lua, military_defense.lua, military_scout.lua), the ways to go in squads_move.lua.
---The scouts go each alone to the cell of the best value (military_scout.lua). Two paces (SCHEDULE of ai.lua): Plan, the
---army and the squads not in contact; React, more often, the squads engaged or with an enemy in contact (inContact)
+--The scouts go each alone to the cell of the best value (military_scout.lua). Two turns (SCHEDULE of ai.lua): Plan, the
+--army and the squads not in contact; React, the squads engaged or with an enemy in contact (inContact)
 MilitaryTM = class(Module)
 
 --TEMPORARY: the numbers of the squads. Force and threat are in metal, as ThreatAM counts
