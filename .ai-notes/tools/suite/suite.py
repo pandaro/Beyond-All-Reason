@@ -82,6 +82,8 @@ ERRORS_FILE = os.path.join(SUITE, "suite.err")  # what the loop writes on stderr
 SESSION = "suite"  # the tmux session: window "corsa" (the loop) and "controllore"
 SUMMARY_KINDS = ("termometro", "scaletta", "perso", "tempi")
 CHECK_FILE = os.path.join(SUITE, "controllore.json")  # when the controller looked last
+WATCH_STATE = os.path.join(SUITE, "sorveglia.json")  # when the script of the controller looked last
+QUIET_BEAT_SECONDS = 900  # the loop gives no sign for this long: something happened
 NOTES = os.path.join(SUITE, "note")  # the controller's note, one a day
 RELAUNCHES = 2  # relaunches in a row of a suite dead without a reason; the next one is not done
 DISK_GB = 5  # less free disk than this: the suite stops before the next game
@@ -104,7 +106,7 @@ STALL_SECONDS = 300  # no new snapshot data for this long: the game is stuck
 POLL_SECONDS = 2
 WAIT_SECONDS = 10
 FRAMES_PER_MINUTE = 1800
-SPEED_COMMANDS = "2:setmaxspeed 100|3:setminspeed 100|"
+SPEED_COMMANDS = "2:setmaxspeed 100|3:setminspeed 100|"  # taken out of every startscript: the observer sets the speed
 FREE_GB = 10  # a game starts only with this much memory available and no other engine running
 RAM_FREE_SHARE = 0.10  # memory always left free while a game runs; below it the game is stopped, and the suite
 # outcomes of a game that played to its end
@@ -112,6 +114,8 @@ PLAYED = ("vittoria_sgo", "vittoria_barb", "vittoria_ally", "pari", "limite", "r
 # outcomes of a crash (also a game with no data): played again once, then left out
 CRASHED = ("crash", "bloccata", "uscita_anticipata")
 ATTEMPTS = 2  # a game that crashes this many times is left out
+BUILD_ALARM_MIN = 5  # "SGO does not build" only in a game that lasted this long
+ARMY_ALARM_MIN = 10  # "SGO makes no army" the same
 SKIPPED_IN_A_ROW = 3  # games left out one after the other: the suite stops
 
 
@@ -679,8 +683,9 @@ def write_script(game, path):
     else:
         script = open(os.path.join(TOOLS, "startscripts", game["startscript"] + ".txt")).read()
     script = script.replace("@QUIT_FRAME@", str(quit_frame))
-    if game.get("dal_vivo"):
-        script = script.replace(SPEED_COMMANDS, "")
+    # the debug commands of the startscript run again when its replay is watched: the speed is set by the observer,
+    # only in a headless game that is not a replay
+    script = script.replace(SPEED_COMMANDS, "")
     with open(path, "w") as file:
         file.write(script)
 
@@ -772,17 +777,19 @@ def last_lines(write_dir, count=15):
 
 
 def checks(summary, game):
-    """What the controller looks at, as short facts: an early end, SGO that does not build or makes no army, errors."""
+    """What the controller looks at, as short facts: an early end, SGO that does not build (in a game of at least
+    BUILD_ALARM_MIN minutes) or makes no army (ARMY_ALARM_MIN), errors."""
     facts = []
     end = summary.get("frame_fine")
+    minutes = (end or 0) / FRAMES_PER_MINUTE
     if game.get("origine") != "replay" and end is not None and end < min(game["limite_min"], 5) * FRAMES_PER_MINUTE:
         facts.append(f"finita presto, al minuto {end / FRAMES_PER_MINUTE:.1f}")
     for team, seen in sorted(summary.get("squadre", {}).items(), key=lambda item: int(item[0])):
         if seen.get("ai") != "SGO":
             continue
-        if not seen.get("edifici"):
+        if not seen.get("edifici") and minutes >= BUILD_ALARM_MIN:
             facts.append(f"SGO team {team} non costruisce")
-        if not seen.get("esercito"):
+        if not seen.get("esercito") and minutes >= ARMY_ALARM_MIN:
             facts.append(f"SGO team {team} non fa esercito")
     errors = summary.get("errori", {})
     if errors:
@@ -1292,6 +1299,48 @@ def check():
     save_json(CHECK_FILE, {"ultimo": moment.isoformat(timespec="seconds")})
 
 
+def watch_suite():
+    """`suite sorveglia`, for controllore.sh every five minutes, without Haiku: 0 if nothing happened since its last
+    look (the suite runs and gives signs, the games end with data and no alarm, none left out, memory and disk fine),
+    1 and the facts if something did; 2 if the suite stopped with a written reason. Its own time, apart from the
+    controller's: Haiku, when called, still reads everything since its own last check. A state that lasts (no signs
+    from the loop, low memory or disk) is a fact once, when it begins."""
+    seen = load_json(WATCH_STATE, {})
+    moment = now()
+    # the first look starts from the controller's last check, or from now: not the whole history of the suite
+    last = seen.get("ultimo") or load_json(CHECK_FILE, {}).get("ultimo") or moment.isoformat(timespec="seconds")
+    facts, lasting = [], {}
+    code = loop_state()
+    if code == 1:
+        facts.append("la suite è morta senza motivo")
+    elif code == 2:
+        facts.append(f"la suite è ferma: {load_json(STOPPED_FILE, {}).get('motivo')}")
+    else:
+        beat = load_json(RUNNING_FILE, {}).get("battito")
+        age = (moment - datetime.datetime.fromisoformat(beat)).total_seconds() if beat else None
+        if age is not None and age > QUIET_BEAT_SECONDS:
+            lasting["segni"] = f"la suite non dà segni da {age / 60:.0f} minuti"
+    for g in journal():
+        if last and g.get("fine", "") <= last:
+            continue
+        if g["esito"] not in PLAYED or not g.get("dati") or g.get("controlli"):
+            facts.append(f"{g['partita_id']}: {g['esito']}{'' if g.get('dati') else ', senza dati'}"
+                         + "".join(f"; {fact}" for fact in g.get("controlli", [])))
+    for line in load_json(SKIPPED_FILE, []):
+        if not last or line.get("ora", "") > last:
+            facts.append(f"saltata {line.get('gruppo')} {line.get('mappa')}: {line.get('esito')}")
+    available, _ = memory_mb()
+    disk = shutil.disk_usage(SUITE).free / 2**30
+    if code != 0 and available < FREE_GB * 1024:
+        lasting["memoria"] = f"memoria bassa: {available / 1024:.1f} GB"
+    if disk < 4 * DISK_GB:
+        lasting["disco"] = f"disco basso: {disk:.0f} GB"
+    facts += [text for key, text in lasting.items() if key not in seen.get("in_corso", [])]
+    save_json(WATCH_STATE, {"ultimo": moment.isoformat(timespec="seconds"), "in_corso": sorted(lasting)})
+    print("\n".join(facts) if facts else "niente di nuovo")
+    return 2 if code == 2 else (1 if facts else 0)
+
+
 def relaunch():
     code = loop_state()
     if code == 0:
@@ -1415,7 +1464,7 @@ def main():
     start = sub.add_parser("via", help="the loop and its controller in tmux")
     add_loop_options(start)
     start.add_argument("--senza-controllore", action="store_true")
-    start.add_argument("--controllo", type=int, default=900, help="seconds between two checks of the controller")
+    start.add_argument("--controllo", type=int, default=300, help="seconds between two looks of controllore.sh")
     stop = sub.add_parser("stop")
     stop.add_argument("ora", nargs="?", default="")
     watch = sub.add_parser("guarda")
@@ -1426,6 +1475,7 @@ def main():
     words = sub.add_parser("nota")
     words.add_argument("testo", nargs="+")
     sub.add_parser("vivo")
+    sub.add_parser("sorveglia", help="for controllore.sh: 0 nothing happened, 1 something did, 2 stopped")
     scene = sub.add_parser("scena", help="a scene of the test bench on the clone")
     scene.add_argument("nome")
     scene.add_argument("corse", nargs="?", default="4")
@@ -1453,6 +1503,8 @@ def main():
         return relaunch()
     elif args.command == "nota":
         note(args.testo)
+    elif args.command == "sorveglia":
+        return watch_suite()
     elif args.command == "vivo":
         code = loop_state()
         print(("gira", "morta senza motivo", "ferma con un motivo scritto")[code])

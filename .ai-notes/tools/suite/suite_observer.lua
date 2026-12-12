@@ -28,7 +28,7 @@ local newObserver --@CORE@
 local observer = newObserver({
 	prefix = "suite_",
 	commands = COMMANDS,
-	speed = false,
+	speed = Platform ~= nil and Platform.isHeadless and not Spring.IsReplay(),
 	quit = false,
 })
 
