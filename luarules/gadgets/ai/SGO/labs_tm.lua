@@ -3,7 +3,7 @@
 --of CompositionTM (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
 --in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
---lab waits (the WAIT of the engine) while the metal or the energy is under WAIT_LEVEL of its storage
+--lab never waits: a WAIT of the engine at the head of its queue is taken away
 LabsTM = class(Module)
 
 shard_include("toolbox")
@@ -15,10 +15,6 @@ local FIGHTING = { scout = true, army = true }
 local COMPOSED = { scout = true, army = true }
 local RETRY_FRAMES = 300 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
---frames for a WAIT to show at the head of the queue of the lab: later it was lost, and another may be sent
-local WAIT_GRACE = 90 --@tune 45 180
---part of the storage under which the metal or the energy makes the labs wait; over it with both, they go on
-local WAIT_LEVEL = 0.1 --@tune 0.05 0.2
 local STATS_FRAMES = 1800 --frames between two lines [SGO labs] (DebugGM.LINES.labsStats)
 --a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
 --and corhunt): ScoutKind
@@ -289,46 +285,28 @@ function LabsTM:AssistDrain(buildSpeed)
 	return UNIT.energyCost * buildSpeed / UNIT.buildTime
 end
 
---the labs that had nothing to ask try again now and then: the intents of TacticTM change. And they wait or not
+--the labs that had nothing to ask try again now and then: the intents of TacticTM change. Then the labs are looked at
+--for a WAIT
 function LabsTM:Update()
 	local frame = spGetGameFrame()
-	if frame >= self.nextRetry then
-		self.nextRetry = frame + RETRY_FRAMES
-		self:retry()
-	end
-	for _, rec in pairs(self.LABS) do
-		if rec.ready then
-			self:hold(rec, frame)
-		end
-	end
-end
-
---the short average of the level of a resource is under WAIT_LEVEL of its storage; never before the storage is known
-function LabsTM:short(resource)
-	local economytm = self.ai.economytm
-	return economytm:Now(resource, "level") < WAIT_LEVEL * economytm:Now(resource, "storage")
-end
-
---the lab waits while the metal or the energy is short: WAIT is a switch of the engine, so it is sent only when the head
---of the queue is not as wanted, and never while another is on its way. An empty queue makes nothing: it is not made to
---wait
-function LabsTM:hold(rec, frame)
-	local wanted = self:short("metal") or self:short("energy")
-	if not wanted and not rec.waits and rec.waitFrom == nil then
+	if frame < self.nextRetry then
 		return
 	end
+	self.nextRetry = frame + RETRY_FRAMES
+	self:retry()
+	for _, rec in pairs(self.LABS) do
+		if rec.ready then
+			self:unwait(rec)
+		end
+	end
+end
+
+--a lab never waits: a WAIT at the head of its queue (WAIT is a switch of the engine) is taken away with another. One
+--that was lost is sent again the next time the lab is looked at
+function LabsTM:unwait(rec)
 	local COMMANDS = spGetFactoryCommands(rec.id, 1)
 	local HEAD = COMMANDS and COMMANDS[1]
-	local waits = HEAD ~= nil and HEAD.id == CMD.WAIT
-	if rec.waitFrom ~= nil then
-		if waits == rec.waitFrom and frame - rec.waitFrame <= WAIT_GRACE then
-			return
-		end
-		rec.waitFrom = nil
-	end
-	rec.waits = waits
-	if waits ~= wanted and HEAD then
-		rec.waitFrom, rec.waitFrame = waits, frame
+	if HEAD ~= nil and HEAD.id == CMD.WAIT then
 		self.counts.waits = self.counts.waits + 1
 		rec.b:Wait()
 	end
@@ -348,9 +326,6 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		orderFrame = -ORDER_GRACE, --when the last batch was ordered
 		stallFrom = nil, --when a batch was ordered to a lab with none: until its first unit goes in
 		started = false, --its first batch is in
-		waits = false, --the head of its queue was a WAIT, when last looked at
-		waitFrom = nil, --a WAIT on its way: what waits was when it was sent
-		waitFrame = 0, --when
 		chosen = nil, --the purpose of the unit that Accept chose, for the batch asked next
 		chosenDefId = nil,
 		chosenCount = nil,

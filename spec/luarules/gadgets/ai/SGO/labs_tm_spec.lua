@@ -4,7 +4,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
-local WAIT_GRACE = 90
 local RALLY = 2 * 16 + 32 -- elmos from the door: two corridors of PlacesGM and a little into the cell before it
 local LAB_ID = 600
 
@@ -511,8 +510,6 @@ describe("SGO LabsTM and LabsB", function()
 	end)
 
 	describe("the WAIT of the lab", function()
-		local wanted ---@type boolean
-
 		local function waitsSent()
 			local count = 0
 			for _, order in ipairs(ordersOf(LAB_ID)) do
@@ -523,123 +520,35 @@ describe("SGO LabsTM and LabsB", function()
 			return count
 		end
 
-		local function step(frames)
-			world.frame = world.frame + frames
+		local function look() --the next time the labs are looked at
+			world.frame = labstm.nextRetry
 			labstm:Update()
 		end
 
 		before_each(function()
-			wanted = false
-			labstm.short = function(_, _)
-				return wanted
-			end
 			finishLab()
+		end)
+
+		it("is never sent, with the metal and the energy empty", function()
+			local NOW = world.ai.economytm.NOW
+			NOW.metal.level, NOW.metal.storage = 0, 1000
+			NOW.energy.level, NOW.energy.storage = 0, 1000
 			world.units[LAB_ID].queue = { { id = -ids.armck } }
-		end)
-
-		it("is sent once when it is wanted, and not again while it is on its way", function()
-			wanted = true
-			step(1)
-			assert.are.equal(1, waitsSent())
-			step(WAIT_GRACE - 1)
-			assert.are.equal(1, waitsSent())
-			world.units[LAB_ID].queue = { { id = CMD.WAIT } }
-			step(1)
-			step(WAIT_GRACE * 3)
-			assert.are.equal(1, waitsSent())
-		end)
-
-		it("is sent again when it was lost: not at the head of the queue after WAIT_GRACE", function()
-			wanted = true
-			step(1)
-			step(WAIT_GRACE + 1)
-			assert.are.equal(2, waitsSent())
-			assert.are.equal(2, labstm.counts.waits)
-		end)
-
-		it("is taken away when it is no longer wanted, once", function()
-			wanted = true
-			step(1)
-			world.units[LAB_ID].queue = { { id = CMD.WAIT } }
-			step(1)
-			wanted = false
-			step(1)
-			step(1)
-			assert.are.equal(2, waitsSent())
-			world.units[LAB_ID].queue = { { id = -ids.armck } }
-			step(1)
-			step(WAIT_GRACE * 3)
-			assert.are.equal(2, waitsSent())
-		end)
-
-		it("is not sent to a lab with an empty queue", function()
-			wanted = true
-			world.units[LAB_ID].queue = {}
-			step(1)
+			look()
+			look()
 			assert.are.equal(0, waitsSent())
-		end)
-	end)
-
-	describe("the WAIT of the resources", function()
-		local NOW ---@type table
-
-		local function resources(metal, energy) --the levels, over storages of 1000
-			NOW.metal.level, NOW.metal.storage = metal, 1000
-			NOW.energy.level, NOW.energy.storage = energy, 1000
-		end
-
-		local function wants()
-			return labstm:short("metal") or labstm:short("energy")
-		end
-
-		before_each(function()
-			NOW = world.ai.economytm.NOW
-		end)
-
-		it("is wanted with the metal under 10% of its storage, and taken away when it is back over it", function()
-			resources(99, 500)
-			assert.is_true(wants())
-			resources(101, 500)
-			assert.is_false(wants())
-		end)
-
-		it("is wanted with the energy under 10% of its storage, and taken away when it is back over it", function()
-			resources(500, 99)
-			assert.is_true(wants())
-			resources(500, 101)
-			assert.is_false(wants())
-		end)
-
-		it("is never wanted before the storage is known", function()
-			NOW.metal.storage, NOW.energy.storage = 0, 0
-			assert.is_false(wants())
-		end)
-
-		it("is sent to the lab with the metal short, and taken away with the metal back", function()
-			finishLab()
-			world.units[LAB_ID].queue = { { id = -ids.armck } }
-			resources(50, 500)
-			world.frame = world.frame + 1
-			labstm:Update()
-			assert.are.equal(CMD.WAIT, ordersOf(LAB_ID)[#ordersOf(LAB_ID)].commands[1])
-			assert.is_true(labstm:Labs()[LAB_ID].waitFrom == false)
-			world.units[LAB_ID].queue = { { id = CMD.WAIT } }
-			resources(500, 500)
-			world.frame = world.frame + 1
-			labstm:Update()
-			assert.are.equal(2, labstm.counts.waits)
-		end)
-
-		it("is not sent for an urgent order not started, with the resources over 10%", function()
-			finishLab()
-			world.units[LAB_ID].queue = { { id = -ids.armck } }
-			world.ai.economytm.Blocked = function()
-				return true
-			end
-			resources(500, 500)
-			world.frame = world.frame + 1
-			labstm:Update()
 			assert.are.equal(0, labstm.counts.waits)
+		end)
+
+		it("is taken away when the lab is found waiting, and again while the WAIT stays", function()
+			world.units[LAB_ID].queue = { { id = CMD.WAIT }, { id = -ids.armck } }
+			look()
+			assert.are.equal(1, waitsSent())
+			look()
+			assert.are.equal(2, waitsSent())
+			world.units[LAB_ID].queue = { { id = -ids.armck } }
+			look()
+			assert.are.equal(2, waitsSent())
 		end)
 	end)
 
