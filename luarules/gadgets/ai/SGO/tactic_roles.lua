@@ -28,6 +28,10 @@ local EXPANSION_ENERGY_LEVEL = 0.05 --@tune 0.02 0.1 expansion and the commander
 --and the energy level under WALL_ENERGY_LEVEL
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
 local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
+--the batches of the labs are not stopped by an urgent order while metal and energy stored are at this part of the
+--storage or over (labsStocked)
+local LAB_STOCK = 0.1 --@tune 0.05 0.5
+local STOCKED = { "metal", "energy" } ---@type string[]
 --the kind of lab of every role: of the land, of planes, a shipyard; and the flags each kind serves
 local LAB_KIND = { front = "land", eco = "land", generalist = "land", air = "air", water = "water" } ---@type table<string, string>
 local LAB_KINDS = { "land", "air", "water" } ---@type string[]
@@ -385,6 +389,19 @@ function TacticTM:RoleEnergy(role)
 	return energyLevel < EXPANSION_ENERGY_LEVEL
 end
 
+--with metal and energy in storage a lab alive always makes (the user, order 12): both levels at LAB_STOCK of the storage
+--or over
+function TacticTM:labsStocked()
+	local economytm = self.ai.economytm
+	for _, resource in ipairs(STOCKED) do
+		local storage = economytm:Now(resource, "storage")
+		if storage <= 0 or economytm:Now(resource, "level") < LAB_STOCK * storage then
+			return false
+		end
+	end
+	return true
+end
+
 function TacticTM:roleDead(unitID)
 	if self.RECLAIM[unitID] then
 		self.RECLAIM[unitID] = nil
@@ -393,10 +410,14 @@ function TacticTM:roleDead(unitID)
 end
 
 --the option is not done now: every one but the orders and the army while an urgent order stops the spending
---(EconomyTM:Blocked); after a drastic action, the labs of the land of both levels for a role that is not of the land
+--(EconomyTM:Blocked), but the batches of the labs with metal and energy in storage (labsStocked); after a drastic
+--action, the labs of the land of both levels for a role that is not of the land
 function TacticTM:Stopped(RECORD)
-	if RECORD.family ~= "army" and RECORD.name ~= "order" and self.ai.economytm:Blocked() then
-		return true
+	local family = RECORD.family
+	if family ~= "army" and RECORD.name ~= "order" and self.ai.economytm:Blocked() then
+		if family ~= "batch" or not self:labsStocked() then
+			return true
+		end
 	end
 	local role = self.drasticRole
 	return role ~= nil and (RECORD.name == "lab" or RECORD.name == "lab:t2") and LAB_KIND[role] ~= "land"

@@ -268,6 +268,23 @@ describe("SGO the roles and the orders of the team", function()
 			assert.is_false(tactictm:Stopped({ name = "mex", family = "build" }))
 		end)
 
+		it("urgent, does not stop the batches of the labs with metal and energy in storage", function()
+			builder("armck", 384, 384)
+			urgentAntiair()
+			local economytm = world.ai.economytm
+			world.frame = world.frame + 1
+			tactictm:watchOrders()
+			assert.is_true(economytm:Blocked()) -- not started
+			local NOW = economytm.NOW
+			NOW.metal.level, NOW.metal.storage, NOW.energy.level, NOW.energy.storage = 1000, 1000, 1000, 1000
+			assert.is_false(tactictm:Stopped({ name = "army", family = "batch" }))
+			assert.is_true(tactictm:Stopped({ name = "mex", family = "build" }))
+			NOW.energy.level = 50 -- under LAB_STOCK
+			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
+			NOW.energy.level, NOW.metal.level = 1000, 0
+			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
+		end)
+
 		it("that found no place is not given for a while, then is given again", function()
 			local con = builder("armck", 384, 384)
 			local ORDER = urgentAntiair()
