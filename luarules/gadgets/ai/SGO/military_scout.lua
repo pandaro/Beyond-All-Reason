@@ -151,6 +151,9 @@ function MilitaryTM:initScouts()
 	self.SCOUT_TOP, self.SCOUT_TOP_SCORE, self.SCOUT_TOP_VALUE = {}, {}, {}
 	self.ENEMY_ZONES = {} ---@type table<integer, boolean> zone -> a building of the enemy is seen there
 	self.SCOUT_ENDS = {} ---@type table<string, integer> how the trips of the scouts ended
+	--cell -> the last frame a scout of the team arrived there: seen then, before the sweep of ScoutedAM looks at it
+	--(its age is known within SWEEP_FRAMES): a cell just reached is worth 0 (scoutTop)
+	self.ARRIVED = {} ---@type table<integer, integer>
 	self.AGGRESS_ENDS = {} ---@type table<string, integer> how their attacks ended
 	self.SWEPT = {} ---@type table<string, integer> "x:z" of an order sweep -> when a scout went to sweep it
 	self.SWEEP_ENDS = {} ---@type table<string, integer> how the sweeps ended
@@ -265,6 +268,7 @@ function MilitaryTM:turnScouts(frame)
 				self:endScoutTrip(scout, arrived and "arrived" or "timeout", frame)
 				if arrived then
 					self.counts.scouted = self.counts.scouted + 1
+					self.ARRIVED[scout.targetCell] = frame
 				end
 				self:release(scout)
 			end
@@ -491,14 +495,14 @@ end
 --the score of every cell for the scout at x, z; the SCOUT_CHOICES best in SCOUT_TOP, the best first: how many
 function MilitaryTM:scoutTop(scout, x, z, frame)
 	local gridgm, scoutedam, threatam = self.ai.gridgm, self.ai.scoutedam, self.ai.threatam ---@type table, table, table
-	local UNIT, CLAIMED, IMP = scout.UNIT, self.CLAIMED, self.SCOUT_IMP
+	local UNIT, CLAIMED, IMP, ARRIVED = scout.UNIT, self.CLAIMED, self.SCOUT_IMP, self.ARRIVED
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
 	local CELLS = gridgm.CELLS --[[@as table]]
 	local perFrame = (UNIT.speed or 0) / Toolbox.SECOND --elmos a frame
 	local count = 0
 	for i = 1, gridgm.gridArea do
 		if not CLAIMED[i] then
-			local age = scoutedam:Age(i)
+			local age = mathMin(scoutedam:Age(i), frame - (ARRIVED[i] or -math.huge))
 			local value = mathMin(age, SCOUT_AGE_MOST)
 				* (IMP[i] or 1)
 				* ((frame > 0 and age >= frame) and IMP_NEVER or 1)

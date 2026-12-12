@@ -88,6 +88,16 @@ describe("SGO military_scout", function()
 			assert.same({ true, false }, { MISSION.Over(militarytm, scout, 640 + SCOUT_REACH + 1, 384, 7001) })
 		end)
 
+		it("does not pick again the cell where it arrived, before the sweep of ScoutedAM sees it", function()
+			world.ages[cell(3, 2)], world.ages[cell(2, 2)] = 5000, 4000
+			assert.equal(cell(3, 2), pick())
+			world.units[scout.id].x, world.units[scout.id].z = 640, 384
+			world.frame = world.frame + 30
+			militarytm:turnScouts(world.frame)
+			assert.same({ 1, world.frame }, { militarytm.SCOUT_ENDS.arrived, militarytm.ARRIVED[cell(3, 2)] })
+			assert.equal(cell(2, 2), scout.targetCell) -- the age of cell(3, 2) for ScoutedAM is still 5000
+		end)
+
 		it("addScout: alone, a squad of one of its metal; armed if it hits the ground", function()
 			assert.same(
 				{ 21, { scout }, true, false, false, 0 },
