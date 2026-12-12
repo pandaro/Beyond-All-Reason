@@ -6,6 +6,9 @@ MapGM = class(Module)
 local SAMPLE_STEP = 32 --@tune 16 64 elmos between two samples of the ground of a cell: about the narrowest building
 local PASSABLE_FRACTION = 0.5 --@tune 0.25 1 a cell is in the network of its main component where more than this part of it passes
 local MAX_METALS = 1024 --@tune 512 2048 with more metal spots the map is a metal map, to simplify
+--the extractor whose footprint is the step of the places of the extractors on a metal map where the spot finder gives
+--no spots (fillMetals)
+local MEX_EXAMPLE = "armmex"
 --elmos: two spots no farther than this are in the same group, and so are the spots linked by a chain of them.
 --CAUTION: not under the diagonal of a cell (363), or the spots of one cell could fall in two groups
 local SPOT_LINK = 512 --@tune 363 1024
@@ -1268,7 +1271,11 @@ local function resetResources(CELL)
 end
 
 function MapGM:resources() --the cells with metal or geo spots
-	self.METALS = self:simplifyMetals(self:metalSpots())
+	if Spring.GetGameRulesParam("mex_count") == -1 then --the spot finder found a metal map and gives no spots
+		self.METALS = self:fillMetals()
+	else
+		self.METALS = self:simplifyMetals(self:metalSpots())
+	end
 	self.GEOS = self.map:GetGeoSpots()
 	self.RESOURCES = self.ai.gridgm:NewLayer(resetResources) --never cleared: the spots stay for the whole game
 	self:scanSpots(self.METALS, "METALS")
@@ -1294,22 +1301,10 @@ local function gameSeed()
 	return seed + 1
 end
 
---on a metal map (more than MAX_METALS spots), in every square of 2 x 2 cells one cell at random among those with spots
---where we build (BUILDABLE, BUILDABLE_SUB), with all its spots; the chance from the GameID (gameSeed), for the whole
---game. The spots stay in their order. Else SPOTS
-function MapGM:simplifyMetals(SPOTS)
-	self.metalMap = #SPOTS > MAX_METALS
-	if not self.metalMap then
-		return SPOTS
-	end
+--in every square of 2 x 2 cells one cell at random among those of HAS where we build (BUILDABLE, BUILDABLE_SUB); the
+--chance from the GameID (gameSeed), for the whole game. A new set of the cells chosen, and their count
+function MapGM:chooseCells(HAS)
 	local grid = self.ai.gridgm
-	local HAS = {} ---@type table<integer, true> the cells with a spot
-	for _, spot in ipairs(SPOTS) do
-		local i = grid:PosToIndex(spot)
-		if i then
-			HAS[i] = true
-		end
-	end
 	local SQUARES, ORDER = {}, {} ---@type table<integer, integer[]>, integer[] the cells of a square, the squares
 	for i = 1, grid.gridArea do
 		if HAS[i] and (self.BUILDABLE:Get(i) > 0 or self.BUILDABLE_SUB:Get(i) > 0) then
@@ -1329,14 +1324,89 @@ function MapGM:simplifyMetals(SPOTS)
 		seed = seed * 16807 % 2147483647 --Park and Miller
 		CHOSEN[CELLS[seed % #CELLS + 1]] = true
 	end
+	return CHOSEN, #ORDER
+end
+
+--on a metal map (more than MAX_METALS spots) all the spots of the cells chosen among those with spots (chooseCells), in
+--their order. Else SPOTS
+function MapGM:simplifyMetals(SPOTS)
+	self.metalMap = #SPOTS > MAX_METALS
+	if not self.metalMap then
+		return SPOTS
+	end
+	local grid = self.ai.gridgm
+	local HAS = {} ---@type table<integer, true> the cells with a spot
+	for _, spot in ipairs(SPOTS) do
+		local i = grid:PosToIndex(spot)
+		if i then
+			HAS[i] = true
+		end
+	end
+	local CHOSEN, chosen = self:chooseCells(HAS)
 	local kept = {}
 	for _, spot in ipairs(SPOTS) do
 		if CHOSEN[grid:PosToIndex(spot) or 0] then
 			kept[#kept + 1] = spot
 		end
 	end
-	Spring.Echo("[SGO] metal map: " .. #SPOTS .. " spots, " .. #ORDER .. " cells chosen, " .. #kept .. " spots kept")
+	Spring.Echo("[SGO] metal map: " .. #SPOTS .. " spots, " .. chosen .. " cells chosen, " .. #kept .. " spots kept")
 	return kept
+end
+
+--a metal map with no spots: the cells chosen among those with metal under the places of an extractor (chooseCells),
+--filled with those places where there is metal and the extractor can be built. A new list of spots as metalSpots
+function MapGM:fillMetals()
+	self.metalMap = true
+	local grid, defID = self.ai.gridgm, self:exampleID(MEX_EXAMPLE)
+	if not defID then
+		return {}
+	end
+	local step = UnitDefs[defID].xsize * Game.squareSize --elmos: its footprint
+	local count = math.floor(grid.gridSize / step) --places on a side of a cell
+	local first = (step - count * step) / 2 --from the centre of the cell (POS) to the centre of the first place
+	local HAS = {} ---@type table<integer, true> the cells with metal under a place
+	for i = 1, grid.gridArea do
+		local POS = grid.CELLS[i].POS
+		for k = 0, count * count - 1 do
+			if
+				self:metalUnder(POS.x + first + k % count * step, POS.z + first + math.floor(k / count) * step, step)
+				> 0
+			then
+				HAS[i] = true
+				break
+			end
+		end
+	end
+	local CHOSEN, chosen = self:chooseCells(HAS)
+	local SPOTS = {}
+	for i = 1, grid.gridArea do
+		if CHOSEN[i] then
+			local POS = grid.CELLS[i].POS
+			for k = 0, count * count - 1 do
+				local x, z = POS.x + first + k % count * step, POS.z + first + math.floor(k / count) * step
+				local metal, y = self:metalUnder(x, z, step), self.map:GetGroundHeight(x, z)
+				if metal > 0 and canBuild(defID, x, y, z) then
+					SPOTS[#SPOTS + 1] = { x = x, y = y, z = z, metal = metal }
+				end
+			end
+		end
+	end
+	Spring.Echo("[SGO] metal map with no spots: " .. chosen .. " cells chosen, " .. #SPOTS .. " places of extractors")
+	return SPOTS
+end
+
+function MapGM:metalUnder(x, z, size) --the metal of the squares of the metal map under a square of size elmos at x, z
+	local grid, square = self.ai.gridgm, Game.metalMapSquareSize
+	local half = math.floor(size / square / 2) --squares of the metal map on each side of the one at the centre
+	local cx, cz = math.floor(x / square), math.floor(z / square)
+	local lastX, lastZ = math.floor(grid.elmoMapSizeX / square) - 1, math.floor(grid.elmoMapSizeZ / square) - 1
+	local metal = 0
+	for mx = math.max(cx - half, 0), math.min(cx + half, lastX) do
+		for mz = math.max(cz - half, 0), math.min(cz + half, lastZ) do
+			metal = metal + Spring.GetMetalAmount(mx, mz)
+		end
+	end
+	return metal
 end
 
 function MapGM:scanSpots(SPOTS, field) --put the spots in the field list of their cells

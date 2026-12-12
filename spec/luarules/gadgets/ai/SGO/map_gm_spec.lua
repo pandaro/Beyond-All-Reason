@@ -41,6 +41,7 @@ local EXAMPLES = {
 	armcom = { id = 10, moveDef = { smClass = 1, maxSlope = 0.412, depth = 5000 } },
 	armshltx = { id = 7 },
 	armshltxuw = { id = 8 },
+	armmex = { id = 11 },
 }
 local MTYPES = { "veh", "bot", "amp", "spider", "hov", "shp", "sub" }
 local MOVEDEFS = { --mtype -> moveDef of its example
@@ -63,6 +64,7 @@ local function unitDefs()
 	local DEFS = {
 		[7] = { xsize = 24, zsize = 24 },
 		[8] = { xsize = 24, zsize = 24 },
+		[11] = { xsize = 6, zsize = 6 }, -- armmex: 48 elmos
 	}
 	for _, example in pairs(EXAMPLES) do
 		if example.moveDef then
@@ -86,7 +88,8 @@ end
 
 -- world = { height(x, z) at the corners of the squares, wall(x, z), slope(x, z) of a square of 16 elmos (STEEP on a
 -- wall, FLAT elsewhere if not given), terrain(x, z) its type, TYPES[type] = its speeds, metals, geos, missing = name
--- of a unit the game does not have, blocked(x, z) true where a building stands }
+-- of a unit the game does not have, blocked(x, z) true where a building stands, mexCount the mex_count of the spot
+-- finder, metal(x, z) the metal of the square of the metal map of 16 elmos at x, z }
 local function speedsOf(world, terrainType)
 	return world.TYPES and world.TYPES[terrainType] or ALL_SPEEDS
 end
@@ -106,8 +109,15 @@ local function newSpring(world, recorded)
 		GetTeamUnits = function() --[[ no units ]]
 		end,
 		GetGameRulesParam = function(name)
+			if name == "mex_count" then
+				return world.mexCount
+			end
 			local n = string.match(name, "^mex_metal(%d+)$")
 			return n and tonumber(n) * 100
+		end,
+		GetMetalAmount = function(mx, mz) -- of the square of the metal map, as the engine: by its index
+			assert.is_true(mx >= 0 and mz >= 0 and mx < ELMO_X / 16 and mz < ELMO_Z / 16)
+			return world.metal and world.metal(mx * 16 + 8, mz * 16 + 8) or 0
 		end,
 		GetGroundHeight = function(x, z)
 			recorded.groundCalls = recorded.groundCalls + 1
@@ -132,14 +142,14 @@ local function newSpring(world, recorded)
 			local SPEEDS = speedsOf(world, terrainType)
 			return terrainType, "type", 1, SPEEDS[1], SPEEDS[2], SPEEDS[3], SPEEDS[4]
 		end,
-		-- the corners of a footprint of 192 elmos must be in the map and off the walls: on land for armshltx, at
-		-- least 30 deep for armshltxuw
+		-- the corners of a footprint of 192 elmos (48 for armmex) must be in the map and off the walls: on land for
+		-- armshltx and armmex, at least 30 deep for armshltxuw
 		TestBuildOrder = function(defID, x, _, z)
-			local under = defID == EXAMPLES.armshltxuw.id
-			assert.is_true(under or defID == EXAMPLES.armshltx.id)
+			local under, half = defID == EXAMPLES.armshltxuw.id, defID == EXAMPLES.armmex.id and 24 or 96
+			assert.is_true(under or defID == EXAMPLES.armshltx.id or defID == EXAMPLES.armmex.id)
 			recorded.buildCalls[#recorded.buildCalls + 1] = { defID, x, z }
-			for _, dx in ipairs({ -96, 96 }) do
-				for _, dz in ipairs({ -96, 96 }) do
+			for _, dx in ipairs({ -half, half }) do
+				for _, dz in ipairs({ -half, half }) do
 					local cornerX, cornerZ = x + dx, z + dz
 					assert.is_true(cornerX >= 0 and cornerZ >= 0 and cornerX <= ELMO_X and cornerZ <= ELMO_Z)
 					local y = world.height(cornerX, cornerZ)
@@ -196,7 +206,10 @@ end
 -- environment; the null map and game of shard_null get what SGO calls on them.
 local function newEnv(world, recorded)
 	local env = SpecEnv.new({
-		Game = setmetatable({ squareSize = 8, windMin = 0, windMax = 3, gameID = world.gameID }, { __index = Game }),
+		Game = setmetatable(
+			{ squareSize = 8, metalMapSquareSize = 16, windMin = 0, windMax = 3, gameID = world.gameID },
+			{ __index = Game }
+		),
 		Spring = newSpring(world, recorded),
 		UnitDefs = unitDefs(),
 		FeatureDefs = {},
@@ -1472,6 +1485,69 @@ describe("SGO MapGM", function()
 			local plain = boot(world)
 			assert.is_false(plain.metalMap)
 			assert.is_true(#plain.SPOT_GROUPS > 0)
+		end)
+
+		-- the spot finder found a metal map and gave no spots: metal under the cells of the columns 1 to 4
+		local function noSpots(gameID)
+			return {
+				mexCount = -1,
+				gameID = gameID,
+				metal = function(x)
+					return x < 1024 and 1 or 0
+				end,
+			}
+		end
+
+		it("fills one cell with metal of every square of 2 x 2 on a metal map with no spots, a group each", function()
+			local mapgm, gridgm = boot(noSpots("a1b2"))
+			assert.is_true(mapgm.metalMap)
+			local SQUARES = {}
+			for i, count in pairs(keptCells(mapgm, gridgm)) do
+				local X, Z = gridgm:IndexToGrid(i)
+				assert.is_true(X <= 4) -- metal under it
+				assert.equal(25, count) -- 5 x 5 places of 48 elmos
+				local square = math.floor((X - 1) / 2) .. " " .. math.floor((Z - 1) / 2)
+				assert.is_nil(SQUARES[square])
+				SQUARES[square] = i
+				assert.equal(1, #mapgm.SPOT_GROUPS[mapgm.RESOURCES:Get(i).group].CELLS)
+			end
+			assert.equal(4, #mapgm.SPOT_GROUPS)
+			local spot = mapgm.METALS[1]
+			assert.same({ 32, 32, 9 }, { spot.x % 256, spot.z % 256, spot.metal }) -- 3 x 3 squares of metal under it
+			assert.same({ 32, 80, 128, 176, 224 }, {
+				mapgm.METALS[1].x % 256,
+				mapgm.METALS[2].x % 256,
+				mapgm.METALS[3].x % 256,
+				mapgm.METALS[4].x % 256,
+				mapgm.METALS[5].x % 256,
+			})
+		end)
+
+		it("puts no place of an extractor without metal under it or where it cannot be built", function()
+			local world = noSpots("a1b2")
+			world.metal = function(x, z) -- the first cell only, up to x 100
+				return x < 100 and z < 256 and 1 or 0
+			end
+			world.wall = function(_, z) -- under the last row of places
+				return z > 230 and z < 250
+			end
+			local mapgm, gridgm = boot(world)
+			assert.same({ [gridgm:GridToIndex(1, 1)] = 8 }, keptCells(mapgm, gridgm)) -- 2 columns, 4 rows
+			for _, spot in ipairs(mapgm.METALS) do
+				assert.is_true(spot.x <= 80 and spot.z <= 176)
+			end
+		end)
+
+		it("chooses the cells to fill by the GameID", function()
+			local first = keptCells(boot(noSpots("a1b2")))
+			assert.same(first, keptCells(boot(noSpots("a1b2"))))
+			local differ = false
+			for _, id in ipairs({ "c3d4", "e5f6", "0789", "ffff" }) do
+				for i in pairs(keptCells(boot(noSpots(id)))) do
+					differ = differ or first[i] == nil
+				end
+			end
+			assert.is_true(differ)
 		end)
 	end)
 
