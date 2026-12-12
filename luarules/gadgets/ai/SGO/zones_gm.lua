@@ -38,7 +38,7 @@ local MERGE_SIZE = "area" ---@type "area"|"width"
 local COMMANDERS = { "armcom", "corcom", "legcom" }
 local WIDTH_SLOPE = 27 --@tune 14 54 degrees: the steepest square of the width of the map, as the maps of REF have it
 local MTYPE = "com" ---@type string of FINE: the commander passes where almost every land unit passes
-local LEAST_CHOKE = 32 --@tune 16 64 elmos: a narrower neck is a crack between obstacles, no choke. TEMPORARY
+local LEAST_CHOKE = 4 --@tune 2 8 squares: a narrower neck is a crack between obstacles, no choke. TEMPORARY
 --a square at most this far from a zone, in squares, gives its zone to a metal spot on an obstacle square
 local SPOT_REACH = 2 --@tune 1 4
 local MAX_SHAPES = 2000 --of the drawings: with more, the chokes and the centres only
@@ -824,7 +824,7 @@ function ZonesGM:chokes(WORK, FINAL)
 		if a > b then
 			a, b = b, a
 		end
-		if a > 0 and a ~= b and self:widthOf(CD[c]) >= LEAST_CHOKE then
+		if a > 0 and a ~= b and self:widthOf(CD[c]) >= LEAST_CHOKE * Game.squareSize then
 			local OF_A = BEST[a] or {}
 			BEST[a] = OF_A
 			local best = OF_A[b]

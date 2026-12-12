@@ -17,6 +17,7 @@ local COM, SEA = 1, 2 --the bits of the commander and of the sea in the codes of
 local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize, STARTS)
 	local lines = {}
 	local env = SpecEnv.new({})
+	env.Game.squareSize = 8
 	STARTS = STARTS or { MAP = {}, TEAMS = {} }
 	env.UnitDefNames = { armcom = { buildDistance = 145 }, corcom = { buildDistance = 140 } }
 	env.Spring.GetMapStartPositions = function()

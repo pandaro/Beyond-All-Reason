@@ -14,7 +14,6 @@ local REACH = 6 --@tune 3 12 cells from the anchor to the nanos of an advanced n
 --steps of a round, a step every Schedule.STEP frames: 38 seconds. What it looks at is slower: an extractor takes as
 --long to be built, and a nucleus is chosen once
 local ROUND = 20 --@tune 10 40
-local SPOT_REACH = 100 --@tune 50 200 elmos from a spot to the extractor that takes it, about the extractor radius of the maps
 local BUILDER = "armck" --who is threatened in a field of metal: a land builder
 local COMMANDER = "armcom" --the builder of a team without a lab: the commanders all move in the same way
 local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings
@@ -721,7 +720,7 @@ function EcoAM:takeSpot(x, z, state, teamId) --the extractor at x, z takes the c
 	if not i then
 		return
 	end
-	local spot, least = self:closestSpot(i, x, z, nil, SPOT_REACH * SPOT_REACH)
+	local spot, least = self:closestSpot(i, x, z, nil, Game.extractorRadius ^ 2) --the reach of an extractor on this map
 	for _, j in ipairs(grid.NEIGHBOURS[i]) do
 		spot, least = self:closestSpot(j, x, z, spot, least)
 	end

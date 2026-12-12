@@ -25,6 +25,7 @@ describe("SGO EcoAM", function()
 	-- the world before EcoAM: nothing to build on, no spots, the enemy starts in 1, 1
 	before_each(function()
 		enemyam, world = SgoAlly.new("enemy_am", "EnemyAM", SIDE, SIDE)
+		world.env.Game.extractorRadius = 120 -- of the maps of the series
 		blobs, territory, threat, networks = {}, {}, {}, {}
 		local ally = world.ally
 		ally.mapgm.BUILDABLE = world.grid:NewDense()
@@ -1234,7 +1235,7 @@ describe("SGO EcoAM", function()
 			assert.same({ "ours", "enemy" }, (states(GROUP)))
 		end)
 
-		it("take an extractor near a spot, the closest one, in the next cell too", function()
+		it("take an extractor within the extractor radius of a spot, the closest, in the next cell too", function()
 			start(OURS, 4, 10)
 			local GROUP = group({ { 2, 2 }, { 3, 2 }, { 10, 10 } })
 			GROUP.SPOTS[1].x = 500 -- the right edge of its cell, 512
@@ -1248,7 +1249,7 @@ describe("SGO EcoAM", function()
 			assert.same({ "free", "ours", "free" }, (states(GROUP)))
 
 			local mex = world:place(30, "mex", OURS, cell(10, 10))
-			mex.x = mex.x + 100
+			mex.x = mex.x + 120 -- the extractor radius of the map
 			round()
 			assert.same({ "free", "free", "ours" }, (states(GROUP)))
 			mex.x = mex.x + 1

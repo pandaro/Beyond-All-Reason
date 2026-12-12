@@ -14,7 +14,7 @@ local ECO_PUSH = 20 --@tune 10 40 the points of the flags each row moves
 local AIR_PUSH = 20 --@tune 10 40
 local FRONT_PUSH = 20 --@tune 10 40
 local NO_AIR_MINUTES = 10 --@tune 5 20 without enemies in the air seen for so long, the antiair holds at its least
-local RAID_DISTANCE = 3000 --@tune 1500 6000 elmos from our closest start: an enemy economy closer is raided by land
+local RAID_DISTANCE = 0.26 --@tune 0.13 0.52 of the diagonal of the map from our closest start: an enemy economy closer is raided by land
 local LONG_RANGE = 1100 --@tune 550 2200 elmos: an attacker that shoots this far is artillery, a plasma shield stops it
 
 StrategyReactions.LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first

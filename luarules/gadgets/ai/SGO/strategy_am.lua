@@ -784,7 +784,8 @@ function StrategyAM:ClusterAnswer(x, z)
 	local close = self:Exposed(x, z)
 	local START = close and self.STARTS[close]
 	local d = START and Toolbox.Distance(START.x, START.z, x, z) or 0 ---@type number
-	if d <= StrategyReactions.RAID_DISTANCE then
+	local grid = self.ai.gridgm
+	if d <= StrategyReactions.RAID_DISTANCE * Toolbox.Distance(0, 0, grid.elmoMapSizeX, grid.elmoMapSizeZ) then
 		return "raid", close
 	end
 	local airTeam, air = nil, 0 ---@type integer?, integer

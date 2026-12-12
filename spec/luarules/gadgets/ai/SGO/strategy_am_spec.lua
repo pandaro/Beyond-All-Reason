@@ -417,6 +417,14 @@ describe("SGO StrategyAM", function()
 			assert.same({}, orders())
 		end)
 
+		it("raid a concentration within 0.26 of the diagonal of the map from our closest start", function()
+			local reach = 0.26 * math.sqrt(2) * 10240 -- 3765
+			strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("air") -- farther, a bomb
+			strategyam:refresh()
+			assert.equal("raid", (strategyam:ClusterAnswer(1000 + reach - 10, 3000)))
+			assert.equal("bomb", (strategyam:ClusterAnswer(1000 + reach + 10, 3000)))
+		end)
+
 		it("answer a far concentration with a bomb if a team has air, else a long range cannon in range", function()
 			strategyam.BASE[1] = world.env.StrategyAM.FlagsOf("air")
 			world.ally.enemyam.CLUSTERS = { { zone = 3 }, { zone = 4 } }
