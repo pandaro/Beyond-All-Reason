@@ -50,7 +50,9 @@ describe("SGO military_defense", function()
 			return EXTRA, #EXTRA
 		end
 		militarytm.blobCount, militarytm.blobMetal = 0, 0 -- MinForce 0
-		militarytm.ENGAGE_RADIUS = 100
+		militarytm.Circle = function()
+			return 100
+		end
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
 		SQUAD.force = 648

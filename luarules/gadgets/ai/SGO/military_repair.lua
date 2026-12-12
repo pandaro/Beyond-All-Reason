@@ -20,6 +20,7 @@ local NANO_NEAR = 0.5 --@tune 0.25 1 share of the build distance of a nano turre
 local REPAIR_REACH = 1500 --@tune 750 3000 elmos from a wounded unit within which a nano turret of ours makes it go
 
 local spGetGameFrame = Spring.GetGameFrame
+local spGetUnitDefID = Spring.GetUnitDefID
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 
@@ -57,13 +58,18 @@ end
 -- the wounded
 
 --a unit of a squad, or a support, is hit (MilitaryB:OwnerDamaged; attacker: the unit of the framework, nil if unknown;
---the damage): the squad counts it (military_engage.lua) and is in contact. The unit stays in its squad, whatever its
---health: it goes to be repaired with the squad (WoundedRetreat, WoundedAtAnchor)
+--the damage): the squad counts it (military_engage.lua), its circle reaches the range of the attacker, and it is in
+--contact. The unit stays in its squad, whatever its health: it goes to be repaired with the squad (WoundedRetreat,
+--WoundedAtAnchor)
 function MilitaryTM:Damaged(behaviour, attacker, damage)
 	self.squadstm:hitBy(behaviour, attacker)
 	local SQUAD = behaviour.squad
 	if SQUAD then
 		local frame = spGetGameFrame()
+		local ATTACKER = attacker and self.ai.armygm.DEFS[spGetUnitDefID(attacker:ID()) or 0] ---@type table?
+		if ATTACKER then
+			self:hitFrom(SQUAD, ATTACKER, frame)
+		end
 		self:Hurt(SQUAD, damage or 0, frame)
 		self:Contact(SQUAD, frame)
 	end

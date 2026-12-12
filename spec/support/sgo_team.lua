@@ -274,6 +274,9 @@ local function newDefs()
 			UNIT.THREAT[layer] = range > 0 and UNIT.metalCost or 0
 			UNIT.maxRange = math.max(UNIT.maxRange, range)
 		end
+		-- as ArmyGM: where it fights, the farthest of its range, sight and radar; 0 unarmed
+		local sees = math.max(UNIT.sightDistance or 0, UNIT.radarDistance or 0)
+		UNIT.engage = UNIT.maxRange > 0 and math.max(UNIT.maxRange, sees) or 0
 		DEFS[defId], ids[UNIT.name] = UNIT, defId
 	end
 	return DEFS, ids

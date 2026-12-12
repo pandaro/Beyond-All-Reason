@@ -8,7 +8,7 @@
 --  value = the metal of the targets within RAID_GROUP of it, itself too (a concentration is worth more)
 --  guard = RAID_RISK_HALF / (RAID_RISK_HALF + risk), risk: the threat where it is (ThreatAM, the turrets too)
 --  away = army / (army + RAID_ARMY_HALF), army: the seconds for the closest armed mobile blob of the enemy to come
---         within ENGAGE_RADIUS of it, at its speed (ARMY_SPEED at least); 1 without one
+--         to it, at its speed (ARMY_SPEED at least); 1 without one
 --  safe = RAID_DANGER_HALF / (RAID_DANGER_HALF + danger), danger: the elmos of its road (PathGM with the costs of
 --         RaidCosts) within the reach of the blobs that shoot
 --  score = value * guard * away * safe / (seconds of the road at the speed of the raiders + RAID_TIME)
@@ -22,8 +22,8 @@
 --whole dearer road in its queue, MOVE from turn to turn, and at the end ATTACK on the target if it is in sight, else
 --FIGHT there (queueRoad).
 --Surprise and exit, at every turn (what we see changes): the estimate at the squad (the mobile blobs arriving too)
---under RAID_ENTER means more than we thought is there. Within ENGAGE_RADIUS of its target the raid goes on only if it
---is in time: the seconds to kill the target under the seconds for the army to come and under the seconds for what is
+--under RAID_ENTER means more than we thought is there. With its target in its circle the raid goes on only if it is in
+--time: the seconds to kill the target under the seconds for the army to come in its circle and under the seconds for what is
 --there to kill a raider; else, and on the way, all leave together at once (left): to the next target that it is in
 --time for, far from them, or home along the dearer road. Once the target is gone it chains: the next target from where
 --it is.
@@ -382,13 +382,13 @@ function MilitaryTM:orderOpen(key) --the order of StrategyAM of the team with th
 end
 
 --a target of the team: where, its unit, kind (mex, eco, radar, builder), its metal and the seconds for the army of the
---enemy to come there (armyTime)
+--enemy to come there (armyTime: to the target itself, no squad is chosen yet)
 function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind)
 	local n = self.raidTargetCount + 1
 	local TARGET = self.RAID_TARGETS[n] or {}
 	self.RAID_TARGETS[n], self.raidTargetCount = TARGET, n
 	TARGET.id, TARGET.x, TARGET.z, TARGET.kind, TARGET.UNIT = unitID, x, z, kind, UNIT
-	TARGET.value, TARGET.army, TARGET.worth = UNIT.metalCost, self:armyTime(x, z), 0
+	TARGET.value, TARGET.army, TARGET.worth = UNIT.metalCost, self:armyTime(x, z, 0), 0
 end
 
 --the targets of the team, every RAID_LOOK_FRAMES: the buildings of the economy and the radars seen, and the builders in
@@ -431,15 +431,13 @@ function MilitaryTM:RaidTargets()
 	return count
 end
 
---the seconds for the closest armed mobile blob of the enemy on the ground to come within ENGAGE_RADIUS of x, z (its
---radius too), at its speed, ARMY_SPEED at least; 0 if it is there, huge without one
-function MilitaryTM:armyTime(x, z)
+--the seconds for the closest armed mobile blob of the enemy on the ground to come within circle of x, z (its radius
+--too), at its speed, ARMY_SPEED at least; 0 if it is there, huge without one
+function MilitaryTM:armyTime(x, z, circle)
 	local least = HUGE
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		if BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0 then
-			local far = mathSqrt(Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z))
-				- self.ENGAGE_RADIUS
-				- BLOB.radius
+			local far = mathSqrt(Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)) - circle - BLOB.radius
 			least = mathMin(least, mathMax(far, 0) / mathMax(BLOB.speed or 0, ARMY_SPEED))
 		end
 	end
@@ -531,9 +529,10 @@ end
 
 --of the targets of the team, the RAID_CHOICES best by raidScore for the squad; of them, the best by the score with
 --the road (see the top of the file) that the squad reaches, whose need is the force or less and that it is in time
---for. The target and its need
+--for (the kill before the army of the enemy is in its circle, armyTime). The target and its need
 function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, dps)
 	local TARGETS, count, SCORES = self.RAID_TARGETS, self:RaidTargets(), self.RAID_SCORES
+	local circle = self:Circle(SQUAD)
 	for n = 1, count do
 		SCORES[n] = self:raidScore(SQUAD, TARGETS[n], x, z, ORDER, speed)
 	end
@@ -553,7 +552,8 @@ function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, d
 		if self.ai.mapgm:Reachable(SQUAD.mtype, x, z, TARGET.x, TARGET.z) then
 			local road, danger = self:raidRoadOf(SQUAD, x, z, TARGET.x, TARGET.z)
 			local seconds = road / speed
-			if killTime(self.ai.enemyam, TARGET.id, TARGET.UNIT, dps) < TARGET.army then
+			local army = self:armyTime(TARGET.x, TARGET.z, circle)
+			if killTime(self.ai.enemyam, TARGET.id, TARGET.UNIT, dps) < army then
 				local score = TARGET.worth * RAID_DANGER_HALF / (RAID_DANGER_HALF + danger) / (seconds + RAID_TIME)
 				if score > bestScore then
 					local need = self:raidNeed(SQUAD, TARGET.x, TARGET.z, cheapest)
@@ -681,14 +681,14 @@ end
 
 -- surprise and exit
 
---the estimate at the squad (the mobile blobs arriving too) under RAID_ENTER is a surprise: within ENGAGE_RADIUS of its
---target the raid goes on if it is in time (raidInTime: true, the turn is done); else all leave together (raidLeave:
+--the estimate at the squad (the mobile blobs arriving too) under RAID_ENTER is a surprise: with its target in its circle the raid goes on if it is in time (raidInTime: true, the turn is done); else all leave together (raidLeave:
 --true). On the way only an enemy that comes toward the squad and reaches it before the target (raidCaught) is looked
 --at, not an army near it (T81: in T80 398 raids of 453 left on the way, 9.5 s after the start). False if no surprise,
 --or with its back to the wall
 function MilitaryTM:raidExit(SQUAD, frame)
 	local GOAL, x, z = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
-	local there = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	local circle = self:Circle(SQUAD)
+	local there = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= circle * circle
 	if self:atWall(SQUAD, x, z) or not there and not self:raidCaught(SQUAD, x, z) then
 		return false
 	end
@@ -703,13 +703,13 @@ function MilitaryTM:raidExit(SQUAD, frame)
 	return true
 end
 
---an armed mobile blob of the enemy comes toward the squad at x, z and is within ENGAGE_RADIUS of it (its radius too)
+--an armed mobile blob of the enemy comes toward the squad at x, z and is within its circle (its radius too)
 --before the squad is at its target, at the speed of its raiders (in a straight line; the squad as if it stood)
 function MilitaryTM:raidCaught(SQUAD, x, z)
 	local _, _, _, speed = self:fitForce(SQUAD, MISSION.Fits)
 	local GOAL = SQUAD.GOAL
 	local seconds = speed > 0 and mathSqrt(Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z)) / speed or HUGE
-	local blobsam = self.ai.blobsam
+	local blobsam, circle = self.ai.blobsam, self:Circle(SQUAD)
 	for n = 1, #CAUGHT_KINDS do
 		for _, BLOB in ipairs(blobsam:Blobs(CAUGHT_KINDS[n])) do
 			local VELOCITY = BLOB.VELOCITY
@@ -717,7 +717,7 @@ function MilitaryTM:raidCaught(SQUAD, x, z)
 			local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
 			local toward = dx * vx + dz * vz
 			if toward < 0 and (BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0) then
-				local reach = self.ENGAGE_RADIUS + BLOB.radius
+				local reach = circle + BLOB.radius
 				local a, c = vx * vx + vz * vz, dx * dx + dz * dz - reach * reach
 				local disc = toward * toward - a * c --of a t^2 + 2 toward t + c = 0
 				if c <= 0 or disc >= 0 and (-toward - mathSqrt(disc)) / a < seconds then
@@ -730,14 +730,14 @@ function MilitaryTM:raidCaught(SQUAD, x, z)
 end
 
 --in time at x, z: the seconds to kill the target (the raiders of its kind on its health) are under the seconds for the
---army of the enemy to come (armyTime) and under the seconds for what is there now to kill a raider (its health over
+--army of the enemy to come in the circle of the squad (armyTime) and under the seconds for what is there now to kill a raider (its health over
 --the damage a second of the enemy in the fight)
 function MilitaryTM:raidInTime(SQUAD, x, z)
 	local _, _, _, _, dps = self:fitForce(SQUAD, MISSION.Fits)
 	local GOAL, enemyam = SQUAD.GOAL, self.ai.enemyam ---@type table, table
 	local TARGET = GOAL.raidId > 0 and (enemyam.ENEMIES[GOAL.raidId] or enemyam.STATICS[GOAL.raidId]) ---@type table?
 	local seconds = killTime(enemyam, GOAL.raidId, TARGET and TARGET.UNIT, dps)
-	if seconds >= self:armyTime(x, z) then
+	if seconds >= self:armyTime(x, z, self:Circle(SQUAD)) then
 		return false
 	end
 	self:Estimate(SQUAD, x, z, nil) --what is there now
@@ -867,12 +867,11 @@ end
 
 -- the record
 
---a unit dies (black box only): an enemy one within ENGAGE_RADIUS of a raid is killed by it, its metal (and as economy)
+--a unit dies (black box only): an enemy one in the circle of a raid is killed by it, its metal (and as economy)
 function MilitaryTM:raidKill(UNIT, x, z)
-	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local RAID = SQUAD.LOG.raid
-		if RAID.on and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+		if RAID.on and self:inCircle(SQUAD, x, z) then
 			RAID.killed = RAID.killed + UNIT.metalCost
 			if ECONOMY[UNIT.category] or BUILDERS[UNIT.category] then
 				RAID.eco = RAID.eco + UNIT.metalCost

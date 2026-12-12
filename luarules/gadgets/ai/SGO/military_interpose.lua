@@ -59,10 +59,10 @@ function MilitaryTM:stuffNear(x, z, radius)
 	return best
 end
 
---a squad of ours is engaged within ENGAGE_RADIUS of the blob
+--a squad of ours is engaged with the blob in its circle
 function MilitaryTM:blobEngaged(BLOB)
 	for _, SQUAD in ipairs(self.SQUADS) do
-		if SQUAD.engaged and self:inFight(BLOB, SQUAD.centreX, SQUAD.centreZ) then
+		if SQUAD.engaged and self:inFight(BLOB, SQUAD.centreX, SQUAD.centreZ, self:Circle(SQUAD)) then
 			return true
 		end
 	end

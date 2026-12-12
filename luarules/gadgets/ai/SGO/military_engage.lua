@@ -3,8 +3,8 @@
 --and at the goal of an attack while the target is there; it is no longer engaged after QUIET_FRAMES without contact,
 --or when it retreats. Engaged, it gets no new order while its target stays within REACHED of the goal, and follows it
 --with one FIGHT once it goes farther. At every turn of an engaged squad the fight is estimated (Estimate): the squad
---and our turrets within ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS, times the courage, with the square
---law of Lanchester; a mobile blob there counts for the part of it that can be within ENGAGE_RADIUS before the fight
+--and our turrets within its circle against the enemy blobs within it, times the courage, with the square law of
+--Lanchester; a mobile blob there counts for the part of it that can be within the circle before the fight
 --is over (BlobsAM:Reach: each unit seen at the speed of its type, the dots of the radar at the one of the squad), and
 --how long the fight lasts comes from the estimate of the part already there (the health of who loses over the damage
 --a second of who wins): the retreat is decided before they are there. It stays while the estimate is EXIT or more, and
@@ -22,13 +22,14 @@
 --of ours within RETREAT_TURRET: who runs does not shoot.
 --The units of value (long range) do not go first: one order a turn for the whole squad, and they are the slowest. The
 --attack needs the force with which the estimate is ENTER (NeedAt). A mission says how its squads engage (ENGAGE).
+--The circle of a squad (Circle) is where it fights: the farthest that one of its armed units reaches with its range,
+--its sight or its radar (ArmyGM), and at least the range of the enemy that hit it last, within QUIET_FRAMES.
 --Engaged, a squad that nothing known hurts but takes damage has an attacker not seen: the force of the enemy is
 --measured from the damage it took in the last HURT_FRAMES (EstimateEngaged), instead of huge
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a squad is no longer engaged
 local ENGAGE_MARGIN = 200 --@tune 100 400 elmos beyond the longest range of the squad where an enemy is a contact
-local ENGAGE_RADIUS = 800 --@tune 400 1600 elmos from a place where the blobs and our turrets are in its fight
 local ENTER = 1.2 --@tune 1 2 estimate over which an attack starts, and a place is safe
 local EXIT = 0.8 --@tune 0.5 1 estimate under which a squad engaged for MIN_ENGAGE retreats
 local MIN_ENGAGE = 150 --@tune 60 300 frames an engaged squad stays, whatever the estimate
@@ -46,7 +47,7 @@ local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours wit
 --the kiting: where a squad of longer range keeps the closest enemy in contact, between the range of the enemy (0) and
 --its own (1)
 local KITE = 0.5 --@tune 0.25 0.75
-MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.ENGAGE_RADIUS = ENTER, EXIT, ENGAGE_RADIUS
+MilitaryTM.ENTER, MilitaryTM.EXIT = ENTER, EXIT
 MilitaryTM.WALL_COVER = WALL_COVER
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
@@ -77,6 +78,7 @@ function MilitaryTM:newFight()
 		OUR_HP = zero({}),
 		ENEMY_DPS = zero({}),
 		ENEMY_HP = zero({}),
+		radius = 0, --its circle (Circle of the squad, of the larger with the one with it)
 		squadDps = 0, --of the squad on the enemy, and its health: for the need
 		squadHp = 0,
 		ourDps = 0, --of the squad and the turrets on the enemy, and their health
@@ -132,10 +134,41 @@ function MilitaryTM:addSquad(FIGHT, SQUAD, x, z)
 	end
 end
 
---the turrets of our alliance (AlliesAM, their places in its register) within ENGAGE_RADIUS of x, z
+--the circle of the squad, where it fights: the farthest that one of its units reaches (ArmyGM, engage: the range, the
+--sight or the radar of an armed unit), and the range of the enemy that hit it within QUIET_FRAMES (Damaged)
+function MilitaryTM:Circle(SQUAD)
+	local MEMBERS, circle = SQUAD.MEMBERS, 0
+	if spGetGameFrame() - SQUAD.hitFrame < QUIET_FRAMES then
+		circle = SQUAD.hitRange
+	end
+	for n = 1, #MEMBERS do
+		local engage = MEMBERS[n].UNIT.engage
+		if engage > circle then
+			circle = engage
+		end
+	end
+	return circle
+end
+
+function MilitaryTM:inCircle(SQUAD, x, z) --x, z is within the circle of the squad, from its middle
+	local circle = self:Circle(SQUAD)
+	return Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= circle * circle
+end
+
+--the enemy that hit the squad (ATTACKER, of ArmyGM) at frame: the circle reaches its range, with the one of the enemy
+--that hit it before within QUIET_FRAMES
+function MilitaryTM:hitFrom(SQUAD, ATTACKER, frame)
+	local range = ATTACKER.maxRange
+	if frame - SQUAD.hitFrame < QUIET_FRAMES and SQUAD.hitRange > range then
+		range = SQUAD.hitRange
+	end
+	SQUAD.hitRange, SQUAD.hitFrame = range, frame
+end
+
+--the turrets of our alliance (AlliesAM, their places in its register) within the circle of the fight of x, z
 function MilitaryTM:addTurrets(FIGHT, x, z)
 	local DPS, HP, mapgm = FIGHT.OUR_DPS, FIGHT.OUR_HP, self.ai.mapgm ---@type table, table, table
-	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	local radius = FIGHT.radius * FIGHT.radius
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
 		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
 			local UNIT = TURRET.UNIT
@@ -152,15 +185,15 @@ function MilitaryTM:addTurrets(FIGHT, x, z)
 	end
 end
 
---the blob is in the fight at x, z: within ENGAGE_RADIUS of it, the radius of the blob too
-function MilitaryTM:inFight(BLOB, x, z)
-	local reach = self.ENGAGE_RADIUS + BLOB.radius
+--the blob is in the fight at x, z: within circle of it (Circle), the radius of the blob too
+function MilitaryTM:inFight(BLOB, x, z, circle)
+	local reach = circle + BLOB.radius
 	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
 end
 
---the mobile blob comes toward x, z and is within ENGAGE_RADIUS of it (its radius too) in ARRIVE_FRAMES, at the velocity
---of its centre (the outrun)
-function MilitaryTM:arriving(BLOB, x, z)
+--the mobile blob comes toward x, z and is within circle of it (its radius too) in ARRIVE_FRAMES, at the velocity of its
+--centre (the outrun)
+function MilitaryTM:arriving(BLOB, x, z, circle)
 	local VELOCITY = BLOB.VELOCITY
 	local vx, vz = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0
 	local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
@@ -169,7 +202,7 @@ function MilitaryTM:arriving(BLOB, x, z)
 		return false
 	end
 	local t = math.min(-toward / speed2, ARRIVE_FRAMES / Toolbox.SECOND) ---@type number the closest it gets, in seconds
-	local reach = self.ENGAGE_RADIUS + BLOB.radius
+	local reach = circle + BLOB.radius
 	dx, dz = dx + vx * t, dz + vz * t
 	return dx * dx + dz * dz <= reach * reach
 end
@@ -177,9 +210,10 @@ end
 --the blobs of the enemy in the fight at x, z, and TARGET wherever it is: what they know (the health of the ones that
 --shoot: the others do not fight back), and their dots of the radar as units as good for their metal as the squad (dps
 --on its layer, health). With seconds (the arrivals), a mobile blob other than TARGET counts for the part of it that
---can be within ENGAGE_RADIUS in seconds (BlobsAM:Reach, the dots at dotSpeed), else a blob in the fight counts whole
+--can be within the circle of the fight in seconds (BlobsAM:Reach, the dots at dotSpeed), else a blob in the fight counts
+--whole
 function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer, seconds, dotSpeed)
-	local DPS, HP, blobsam = FIGHT.ENEMY_DPS, FIGHT.ENEMY_HP, self.ai.blobsam
+	local DPS, HP, blobsam, circle = FIGHT.ENEMY_DPS, FIGHT.ENEMY_HP, self.ai.blobsam, FIGHT.radius
 	FIGHT.blobs, FIGHT.known, FIGHT.arriving, FIGHT.inBlobs = 0, 0, 0, 0
 	for _, kind in ipairs(KINDS) do
 		local partial = seconds and MOBILE_KINDS[kind]
@@ -188,11 +222,11 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, dpsMetal, hpMetal, layer, se
 			if BLOB == TARGET then
 				armed, dots = 1, 1
 			elseif partial then
-				armed, dots = blobsam:Reach(BLOB, x, z, self.ENGAGE_RADIUS, seconds, dotSpeed)
-				if (armed > 0 or dots > 0) and not self:inFight(BLOB, x, z) then
+				armed, dots = blobsam:Reach(BLOB, x, z, circle, seconds, dotSpeed)
+				if (armed > 0 or dots > 0) and not self:inFight(BLOB, x, z, circle) then
 					FIGHT.arriving = FIGHT.arriving + 1
 				end
-			elseif self:inFight(BLOB, x, z) then
+			elseif self:inFight(BLOB, x, z, circle) then
 				armed, dots = 1, 1
 			end
 			if armed > 0 or dots > 0 then
@@ -243,9 +277,10 @@ function MilitaryTM:fightSeconds(FIGHT)
 end
 
 --the fight of the squad at x, z (its target TARGET, a blob, counted wherever it is): the squad (and the squad WITH, if
---given) and our turrets within ENGAGE_RADIUS against the enemy blobs within ENGAGE_RADIUS, the force of the enemy times
---the courage. Its estimate is the ratio of the forces (Toolbox.Lanchester), huge if nothing there hurts us. With
---arrivals, the mobile blobs count for the part of them within ENGAGE_RADIUS (in 0 seconds), and then, once again only,
+--given) and our turrets within the circle of the squad (Circle, the larger of the two with WITH) against the enemy
+--blobs within it, the force of the enemy times the courage. Its estimate is the ratio of the forces
+--(Toolbox.Lanchester), huge if nothing there hurts us. With arrivals, the mobile blobs count for the part of them
+--within the circle (in 0 seconds), and then, once again only,
 --for the part that can be in it within how long that fight lasts (fightSeconds, in FIGHT.seconds). In self.FIGHT, used
 --again: read it before the next one
 function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals, WITH)
@@ -254,12 +289,13 @@ function MilitaryTM:Estimate(SQUAD, x, z, TARGET, arrivals, WITH)
 	zero(FIGHT.SQUAD_HP)
 	zero(FIGHT.OUR_DPS)
 	zero(FIGHT.OUR_HP)
-	FIGHT.turrets, FIGHT.seconds = 0, 0
+	FIGHT.turrets, FIGHT.seconds, FIGHT.radius = 0, 0, self:Circle(SQUAD)
 	self:addSquad(FIGHT, SQUAD, x, z)
 	local force = SQUAD.force
 	if WITH then
 		self:addSquad(FIGHT, WITH, x, z)
 		force = force + WITH.force
+		FIGHT.radius = math.max(FIGHT.radius, self:Circle(WITH))
 	end
 	local layer = self:layerAt(SQUAD, x, z)
 	force = force > 0 and force or 1
@@ -627,11 +663,11 @@ function MilitaryTM:gather(SQUAD, frame)
 	return true
 end
 
---the closest squad of the defense of its network in its fight (within ENGAGE_RADIUS), active, at the wall and reached,
+--the closest squad of the defense of its network in its fight (within its circle), active, at the wall and reached,
 --if together they estimate EXIT or more in the fight of the squad; nil else
 function MilitaryTM:gatherSquad(SQUAD)
-	local x, z, mtype = SQUAD.centreX, SQUAD.centreZ, SQUAD.mtype
-	local BEST, closest = nil, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS ---@type table?, number
+	local x, z, mtype, circle = SQUAD.centreX, SQUAD.centreZ, SQUAD.mtype, self:Circle(SQUAD)
+	local BEST, closest = nil, circle * circle ---@type table?, number
 	for _, OTHER in ipairs(self.SQUADS) do
 		if
 			OTHER ~= SQUAD
@@ -656,15 +692,15 @@ function MilitaryTM:gatherSquad(SQUAD)
 	return nil
 end
 
---the closest enemy blob in the fight of the squad (within ENGAGE_RADIUS of its middle) that hurts its layer; nil if none
+--the closest enemy blob in the fight of the squad (within its circle of its middle) that hurts its layer; nil if none
 function MilitaryTM:fightEnemy(SQUAD)
-	local x, z, blobsam = SQUAD.centreX, SQUAD.centreZ, self.ai.blobsam
+	local x, z, blobsam, circle = SQUAD.centreX, SQUAD.centreZ, self.ai.blobsam, self:Circle(SQUAD)
 	local layer = self:layerAt(SQUAD, x, z)
 	local BEST, closest = nil, math.huge ---@type table?, number
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local hurts = BLOB.KNOWN.DPS[layer] > 0 or BLOB.GUESS.metal > 0
-			if hurts and self:inFight(BLOB, x, z) then
+			if hurts and self:inFight(BLOB, x, z, circle) then
 				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 				if distance < closest then
 					BEST, closest = BLOB, distance
@@ -762,11 +798,14 @@ end
 --unit (its speed measured by BlobsAM)
 function MilitaryTM:outrun(SQUAD)
 	local x, z, speed = SQUAD.centreX, SQUAD.centreZ, self.squadstm:slowestSpeed(SQUAD) * OUTRUN
+	local circle = self:Circle(SQUAD)
 	for kind in pairs(MOBILE_KINDS) do
 		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
 			local armed = BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0
-			if armed and (BLOB.speed or 0) > speed and (self:inFight(BLOB, x, z) or self:arriving(BLOB, x, z)) then
-				return true
+			if armed and (BLOB.speed or 0) > speed then
+				if self:inFight(BLOB, x, z, circle) or self:arriving(BLOB, x, z, circle) then
+					return true
+				end
 			end
 		end
 	end
@@ -812,13 +851,13 @@ end
 
 -- the retreat
 
---the place is out of the fight that the squad estimated last (self.FIGHT): farther than ENGAGE_RADIUS (and their
---radius) from the blobs of the enemy in it, from the squad's middle
+--the place is out of the fight of the squad: farther than its circle (and their radius) from the blobs of the enemy in
+--it, from the squad's middle
 function MilitaryTM:outOfReach(SQUAD, x, z)
-	local blobsam = self.ai.blobsam
+	local blobsam, circle = self.ai.blobsam, self:Circle(SQUAD)
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if self:inFight(BLOB, SQUAD.centreX, SQUAD.centreZ) and self:inFight(BLOB, x, z) then
+			if self:inFight(BLOB, SQUAD.centreX, SQUAD.centreZ, circle) and self:inFight(BLOB, x, z, circle) then
 				return false
 			end
 		end
@@ -994,7 +1033,7 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.turrets, RECORD.blobs, RECORD.arriving = FIGHT.turrets, FIGHT.blobs, FIGHT.arriving
 	RECORD.seconds = FIGHT.seconds
 	RECORD.x, RECORD.z = SQUAD.centreX, SQUAD.centreZ
-	RECORD.inBlobs, RECORD.seen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ)
+	RECORD.inBlobs, RECORD.seen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ, FIGHT.radius)
 	RECORD.age = frame - self.ai.blobsam:BuiltFrame("G")
 	self:noteLeast(SQUAD, RECORD, frame)
 	self.ENGAGED.started = self.ENGAGED.started + 1
@@ -1045,14 +1084,14 @@ function MilitaryTM:noteLeast(SQUAD, RECORD, frame)
 	RECORD.leastUnits, RECORD.leastFrame = #SQUAD.MEMBERS, frame
 	RECORD.leastOurs, RECORD.leastEnemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
 	RECORD.moved = mathSqrt(Toolbox.DistanceSquared(RECORD.x, RECORD.z, SQUAD.centreX, SQUAD.centreZ))
-	RECORD.leastInBlobs, RECORD.leastSeen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ)
+	RECORD.leastInBlobs, RECORD.leastSeen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ, FIGHT.radius)
 	RECORD.leastAge = frame - self.ai.blobsam:BuiltFrame("G")
 end
 
---the metal of the mobile enemies on the ground that EnemyAM counted at its last turn within ENGAGE_RADIUS of x, z: the
---armed ones seen, and the dots of the radar at the metal it guesses (for the black box: are the blobs late?)
-function MilitaryTM:seenGround(x, z)
-	local enemyam, radius, metal = self.ai.enemyam, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS, 0 ---@type table, number, number
+--the metal of the mobile enemies on the ground that EnemyAM counted at its last turn within circle of x, z: the armed
+--ones seen, and the dots of the radar at the metal it guesses (for the black box: are the blobs late?)
+function MilitaryTM:seenGround(x, z, circle)
+	local enemyam, radius, metal = self.ai.enemyam, circle * circle, 0 ---@type table, number, number
 	local guess = enemyam:UnknownMetal()
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
@@ -1145,15 +1184,15 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 end
 
 --a unit died at x, z (for the black box only, MilitaryTM:UnitDead): its metal is lost (of our alliance) or killed (of
---the enemy) in every engagement of ours within ENGAGE_RADIUS of it; and in equal parts among them, for the count of
+--the enemy) in every engagement of ours whose circle reaches it; and in equal parts among them, for the count of
 --the mobile and armed units and of the buildings apart (endEngagement)
 function MilitaryTM:engageDeath(UNIT, x, z, ours, enemy)
 	if not ours and not enemy then
 		return
 	end
-	local radius, SQUADS, near = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS, self.SQUADS, 0
+	local SQUADS, near = self.SQUADS, 0
 	for _, SQUAD in ipairs(SQUADS) do
-		if SQUAD.engaged and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+		if SQUAD.engaged and self:inCircle(SQUAD, x, z) then
 			near = near + 1
 		end
 	end
@@ -1163,7 +1202,7 @@ function MilitaryTM:engageDeath(UNIT, x, z, ours, enemy)
 	local share, building = UNIT.metalCost / near, UNIT.isImmobile
 	local armed, frame = not building and UNIT.maxRange > 0, spGetGameFrame()
 	for _, SQUAD in ipairs(SQUADS) do
-		if SQUAD.engaged and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+		if SQUAD.engaged and self:inCircle(SQUAD, x, z) then
 			local RECORD = SQUAD.LOG.ENGAGEMENT
 			if ours then
 				RECORD.lost = RECORD.lost + UNIT.metalCost

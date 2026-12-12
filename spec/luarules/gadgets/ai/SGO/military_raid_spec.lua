@@ -16,6 +16,10 @@ local RAID_LOOK_FRAMES = 60
 local ESCORT_DISTANCE = 2000
 
 describe("SGO military_raid", function()
+	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
+	local function circle()
+		return CIRCLE
+	end
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm, MISSION ---@type table, table, table
 	local SQUAD, list ---@type table, table
@@ -53,6 +57,7 @@ describe("SGO military_raid", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
+		militarytm.Circle = circle
 		MISSION = militarytm.MISSIONS.raid
 		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
@@ -146,20 +151,18 @@ describe("SGO military_raid", function()
 			end
 		)
 
-		it(
-			"armyTime: the seconds for the closest armed mobile blob to be within ENGAGE_RADIUS; huge without",
-			function()
-				assert.equal(math.huge, militarytm:armyTime(900, 700))
-				local BLOB = army(900 - militarytm.ENGAGE_RADIUS - 500, 700, 100)
-				assert.equal(500 / ARMY_SPEED, militarytm:armyTime(900, 700))
-				BLOB.speed = 100
-				assert.equal(5, militarytm:armyTime(900, 700))
-				BLOB.POS.x = 900
-				assert.equal(0, militarytm:armyTime(900, 700))
-				BLOB.KNOWN.DPS.G = 0
-				assert.equal(math.huge, militarytm:armyTime(900, 700))
-			end
-		)
+		it("armyTime: the seconds for the closest armed mobile blob to be within the circle; huge without", function()
+			assert.equal(math.huge, militarytm:armyTime(900, 700, CIRCLE))
+			local BLOB = army(900 - CIRCLE - 500, 700, 100)
+			assert.equal(500 / ARMY_SPEED, militarytm:armyTime(900, 700, CIRCLE))
+			BLOB.speed = 100
+			assert.equal(5, militarytm:armyTime(900, 700, CIRCLE))
+			assert.equal(13, militarytm:armyTime(900, 700, 0)) -- to the target itself
+			BLOB.POS.x = 900
+			assert.equal(0, militarytm:armyTime(900, 700, CIRCLE))
+			BLOB.KNOWN.DPS.G = 0
+			assert.equal(math.huge, militarytm:armyTime(900, 700, CIRCLE))
+		end)
 
 		it("raidOrder: the open order raid of the highest level; orderOpen by key", function()
 			assert.is_nil(militarytm:raidOrder())
@@ -266,11 +269,11 @@ describe("SGO military_raid", function()
 		it("bestRaidTarget: not one the army of the enemy comes to before the raiders kill it", function()
 			mex(800, 900, 700)
 			world.units[800].health = 270 -- 1 s to kill
-			local BLOB = army(900 - militarytm.ENGAGE_RADIUS - 50, 700, 1)
+			local BLOB = army(900 - CIRCLE - 50, 700, 1)
 			BLOB.speed = 100 -- 0.5 s away
 			assert.is_nil((militarytm:bestRaidTarget(SQUAD, 100, 100, nil, 162, 54, 87, 270)))
 			BLOB.speed = 10 -- 2 s at ARMY_SPEED
-			BLOB.POS.x = 900 - militarytm.ENGAGE_RADIUS - 200 -- 4 s
+			BLOB.POS.x = 900 - CIRCLE - 200 -- 4 s
 			world.frame = world.frame + RAID_LOOK_FRAMES
 			assert.equal(800, militarytm:bestRaidTarget(SQUAD, 100, 100, nil, 162, 54, 87, 270).id)
 		end)
@@ -365,13 +368,13 @@ describe("SGO military_raid", function()
 		end)
 
 		it("raidCaught: an armed blob that comes toward it and reaches it before its target", function()
-			local BLOB = army(100, 100 + militarytm.ENGAGE_RADIUS + 400, 100)
+			local BLOB = army(100, 100 + CIRCLE + 400, 100)
 			assert.is_false(militarytm:raidCaught(SQUAD, 100, 100))
 			BLOB.VELOCITY = { x = 0, z = -100 } -- 4 s
 			assert.is_true(militarytm:raidCaught(SQUAD, 100, 100))
 			BLOB.VELOCITY.z = -30 -- 13.3 s; the target is 11.5 s away
 			assert.is_false(militarytm:raidCaught(SQUAD, 100, 100))
-			BLOB.POS.z = 100 + militarytm.ENGAGE_RADIUS -- there already
+			BLOB.POS.z = 100 + CIRCLE -- there already
 			assert.is_true(militarytm:raidCaught(SQUAD, 100, 100))
 		end)
 

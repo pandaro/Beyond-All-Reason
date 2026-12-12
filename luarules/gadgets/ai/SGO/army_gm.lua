@@ -552,6 +552,9 @@ function ArmyGM:threats() --the threat of every unit, in metal, for every layer 
 			UNIT.THREAT[layer] = UNIT.RANGE[layer] > 0 and threat or 0
 		end
 		UNIT.threat = UNIT.maxRange > 0 and threat or 0
+		--where it fights, for the circle of a squad (MilitaryTM:Circle): the farthest of its range, its sight and its
+		--radar; 0 unarmed (a radar on wheels), it counts for nothing
+		UNIT.engage = UNIT.maxRange > 0 and math.max(UNIT.maxRange, UNIT.sightDistance, UNIT.radarDistance) or 0
 	end
 end
 

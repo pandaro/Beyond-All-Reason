@@ -7,6 +7,10 @@ local REACHED = 350
 local TIMEOUT_MARGIN = 300
 
 describe("SGO MilitaryTM and MilitaryB", function()
+	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
+	local function circle()
+		return CIRCLE
+	end
 	local world ---@type table
 	local militarytm ---@type table
 
@@ -18,6 +22,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
+		militarytm.Circle = circle
 		cell, newBlob, unit, army, ordersOf, turn, fightsTo, moveTo, idle =
 			M.cell, M.newBlob, M.unit, M.army, M.ordersOf, M.turn, M.fightsTo, M.moveTo, M.idle
 		atHold, point, squadOf, lines, noAnchors, noSplit, membersOf, seen =
@@ -194,7 +199,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		before_each(function()
 			noAnchors()
 			noSplit()
-			militarytm.ENGAGE_RADIUS = 100 -- every blob alone: it needs sqrt(ENTER) times its threat
+			militarytm.Circle = function()
+				return 100
+			end -- every blob alone: it needs sqrt(ENTER) times its threat
 		end)
 
 		it("is taken by the squad that forms once the force is enough: the whole squad, one FIGHT each", function()
@@ -341,7 +348,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		before_each(function()
 			noAnchors()
 			noSplit()
-			militarytm.ENGAGE_RADIUS = 100
+			militarytm.Circle = function()
+				return 100
+			end
 		end)
 
 		-- StrategyAM with this concentration for the team
@@ -452,7 +461,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		before_each(function()
 			noAnchors()
 			noSplit()
-			militarytm.ENGAGE_RADIUS, militarytm.AVOID_RADIUS = 100, 150
+			militarytm.Circle, militarytm.AVOID_RADIUS = function()
+				return 100
+			end, 150
 			list = army(12)
 			SQUAD = squadOf(list[1])
 			world.blobs.G[1] = newBlob(1, 900, 100, 10)
@@ -786,7 +797,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			"counts the part of a mobile blob that can be in the fight before it is over: it retreats before they are there",
 			function()
 				enemy(400, 100, 324) -- 4: it stays; the fight lasts 2220 / 1080 s
-				enemy(200 + 800 + 400, 100, 800) -- out of the fight, 400 beyond ENGAGE_RADIUS
+				enemy(200 + 800 + 400, 100, 800) -- out of the fight, 400 beyond the circle
 				M.members(world.blobs.G[3], 100, 100, 1400) -- 206 closer by the end of the fight
 				turn()
 				turn(300)

@@ -42,7 +42,9 @@ describe("SGO military_attack", function()
 		MISSION = militarytm.MISSIONS.attack
 		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
-		militarytm.ENGAGE_RADIUS = 100
+		militarytm.Circle = function()
+			return 100
+		end
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
 		SQUAD.force = 648

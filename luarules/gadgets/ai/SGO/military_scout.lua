@@ -168,7 +168,7 @@ end
 
 function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for the estimate
 	self.SCOUTS[#self.SCOUTS + 1] = scout
-	scout.SOLO = { MEMBERS = { scout }, force = scout.UNIT.metalCost, UNIT = scout.UNIT }
+	scout.SOLO = { MEMBERS = { scout }, force = scout.UNIT.metalCost, UNIT = scout.UNIT, hitRange = 0, hitFrame = 0 }
 	scout.ROUTE, scout.routeCount = {}, 0 ---@type number[], integer its waypoints, x and z in a row
 	scout.aggress, scout.aggressTimeout, scout.aggressLook = false, 0, 0 ---@type integer|false, integer, integer
 	scout.dangerFrame, scout.pickWait = -DANGER_GAP, 0 ---@type integer, integer

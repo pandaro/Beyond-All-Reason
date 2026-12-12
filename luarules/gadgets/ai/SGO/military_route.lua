@@ -1,7 +1,7 @@
 --the road of a squad of MilitaryTM, and the fights along it. The need of an attack is the highest of the need at its
 --target and the needs of the fights along its road: at every point of the road (the turns of the path of PathGM, and
---a point every ROUTE_STEP elmos between them) with a blob of the enemy in its fight (within ENGAGE_RADIUS, seen or as
---dots of the radar), the force with which the estimate there is ENTER (military_engage.lua). So a weak target behind a
+--a point every ROUTE_STEP elmos between them) with a blob of the enemy in its fight (within the circle of the squad,
+--seen or as dots of the radar), the force with which the estimate there is ENTER (military_engage.lua). So a weak target behind a
 --strong blob needs the force of the strong blob. The needs of a squad are kept for NEEDS_FRAMES while it stays within
 --REACHED of where they were measured: the inputs of TacticTM ask them at every frame. A squad that joins an attack
 --needs at the target only what the attack lacks, but all the need of its road.
@@ -56,13 +56,13 @@ function MilitaryTM:routeOf(x, z, PATH, first, last)
 	return n
 end
 
---a blob of the enemy on the ground or at sea but BUT is in the fight at x, z (military_engage.lua: within
---ENGAGE_RADIUS and its radius)
-function MilitaryTM:blobInFight(x, z, BUT)
+--a blob of the enemy on the ground or at sea but BUT is in the fight at x, z (military_engage.lua: within circle and
+--its radius)
+function MilitaryTM:blobInFight(x, z, BUT, circle)
 	local blobsam = self.ai.blobsam
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if BLOB ~= BUT and self:inFight(BLOB, x, z) then
+			if BLOB ~= BUT and self:inFight(BLOB, x, z, circle) then
 				return true
 			end
 		end
@@ -73,10 +73,10 @@ end
 --the highest need of the fights at the first count points of ROUTE with a blob in them but the target (its fight is
 --counted at the target); 0 if none
 function MilitaryTM:routeNeed(SQUAD, TARGET, count)
-	local ROUTE, need, frame = self.ROUTE, 0, Spring.GetGameFrame()
+	local ROUTE, need, frame, circle = self.ROUTE, 0, Spring.GetGameFrame(), self:Circle(SQUAD)
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
-		if self:blobInFight(x, z, TARGET) then
+		if self:blobInFight(x, z, TARGET, circle) then
 			need = mathMax(need, self:roadPointNeed(SQUAD, x, z, frame))
 		end
 	end
@@ -165,7 +165,8 @@ end
 --within AVOID_RADIUS where the estimate of the squad is under EXIT. Its x, z; nil if none
 function MilitaryTM:badContact(SQUAD, count)
 	local GOAL, blobsam = SQUAD.GOAL, self.ai.blobsam
-	local ROUTE, goal = self.ROUTE, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	local ROUTE, circle = self.ROUTE, self:Circle(SQUAD)
+	local goal = circle * circle
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
 		if
@@ -200,7 +201,8 @@ function MilitaryTM:avoidCosts(SQUAD, count)
 	self.AVOID_COSTS = COSTS
 	COSTS:Clear()
 	local GOAL, ROUTE, CELLS = SQUAD.GOAL, self.ROUTE, self.AVOID_CELLS
-	local goal = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	local circle = self:Circle(SQUAD)
+	local goal = circle * circle
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
 		if

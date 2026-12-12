@@ -9,6 +9,10 @@ local ENGAGE_MARGIN = 200
 local HURT_FRAMES = 150
 
 describe("SGO military_engage", function()
+	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
+	local function circle()
+		return CIRCLE
+	end
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm ---@type table, table
 	local SQUAD, list ---@type table, table
@@ -30,6 +34,7 @@ describe("SGO military_engage", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
+		militarytm.Circle = circle
 		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		list = M.army(12)
@@ -39,13 +44,35 @@ describe("SGO military_engage", function()
 		M.nextTurn()
 	end)
 
+	describe("the circle", function()
+		before_each(function()
+			militarytm.Circle = nil -- the one of MilitaryTM
+		end)
+
+		it("is the farthest of the range, the sight and the radar of its armed units", function()
+			assert.equal(429, militarytm:Circle(SQUAD)) -- armpw: range 180, sight 429
+			world.DEFS[world.ids.armpw].engage = 0 -- unarmed: they count for nothing
+			assert.equal(0, militarytm:Circle(SQUAD))
+		end)
+
+		it("reaches the range of the enemy that hit it, within QUIET_FRAMES", function()
+			world.frame = 1000
+			militarytm:hitFrom(SQUAD, world.DEFS[world.ids.armhlt], 1000)
+			assert.equal(620, militarytm:Circle(SQUAD))
+			militarytm:hitFrom(SQUAD, world.DEFS[world.ids.armllt], 1000) -- a shorter one keeps the longer
+			assert.equal(620, militarytm:Circle(SQUAD))
+			world.frame = 1300
+			assert.equal(429, militarytm:Circle(SQUAD))
+		end)
+	end)
+
 	describe("the estimate", function()
-		it("is (our force / theirs) squared, against the blobs within ENGAGE_RADIUS and their radius", function()
-			local BLOB = enemy(200 + militarytm.ENGAGE_RADIUS + 50, 100, 324)
-			assert.is_false(militarytm:inFight(BLOB, 200, 100))
+		it("is (our force / theirs) squared, against the blobs within the circle and their radius", function()
+			local BLOB = enemy(200 + CIRCLE + 50, 100, 324)
+			assert.is_false(militarytm:inFight(BLOB, 200, 100, CIRCLE))
 			assert.equal(math.huge, militarytm:Estimate(SQUAD, 200, 100, nil))
 			BLOB.radius = 50
-			assert.is_true(militarytm:inFight(BLOB, 200, 100))
+			assert.is_true(militarytm:inFight(BLOB, 200, 100, CIRCLE))
 			assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil))
 			assert.same({ 1, 1, 0 }, { militarytm.FIGHT.blobs, militarytm.FIGHT.known, militarytm.FIGHT.turrets })
 		end)
@@ -59,7 +86,7 @@ describe("SGO military_engage", function()
 					local BLOB = enemy(1300, 100, 324)
 					BLOB.radius = 350
 					members(BLOB, 10, 950, 1300, 1500, 1600)
-					assert.is_true(militarytm:inFight(BLOB, 200, 100))
+					assert.is_true(militarytm:inFight(BLOB, 200, 100, CIRCLE))
 					assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, false))
 					-- a quarter of it: 405 against 648
 					assert.near(2.56, militarytm:Estimate(SQUAD, 200, 100, nil, true), 1e-9)
@@ -81,7 +108,7 @@ describe("SGO military_engage", function()
 				enemy(400, 100, 324)
 				local BLOB = enemy(1300, 100, 324)
 				members(BLOB, 200, 1300) -- 1100 from it: in 2.06 s it is 411 closer
-				assert.is_false(militarytm:inFight(BLOB, 200, 100))
+				assert.is_false(militarytm:inFight(BLOB, 200, 100, CIRCLE))
 				assert.equal(4, militarytm:Estimate(SQUAD, 200, 100, nil, false))
 				assert.equal(1, militarytm:Estimate(SQUAD, 200, 100, nil, true))
 				assert.near(2220 / 1080, militarytm.FIGHT.seconds, 1e-9)
@@ -112,13 +139,13 @@ describe("SGO military_engage", function()
 		it(
 			"arriving (for the outrun): a mobile blob that comes toward it within ARRIVE_FRAMES at its velocity",
 			function()
-				local BLOB = enemy(200 + militarytm.ENGAGE_RADIUS + 300, 100, 324)
+				local BLOB = enemy(200 + CIRCLE + 300, 100, 324)
 				BLOB.VELOCITY = { x = -100, z = 0 } -- 5 s at most: it gets 500 closer
-				assert.is_true(militarytm:arriving(BLOB, 200, 100))
+				assert.is_true(militarytm:arriving(BLOB, 200, 100, CIRCLE))
 				BLOB.VELOCITY.x = 100 -- it goes away
-				assert.is_false(militarytm:arriving(BLOB, 200, 100))
+				assert.is_false(militarytm:arriving(BLOB, 200, 100, CIRCLE))
 				BLOB.VELOCITY = nil
-				assert.is_false(militarytm:arriving(BLOB, 200, 100))
+				assert.is_false(militarytm:arriving(BLOB, 200, 100, CIRCLE))
 			end
 		)
 

@@ -117,6 +117,8 @@ function SquadsTM:newSquad(mtype, UNIT)
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not
 		contactFrame = 0, --the last frame of a contact: a unit hit, or an enemy within its range
+		hitRange = 0, --the range of the enemy that hit it last, at hitFrame (military_engage.lua, Circle)
+		hitFrame = 0,
 		formFight = false, --forming, it FIGHTs to an enemy in contact (military_engage.lua)
 		orderTurn = -1, --the turn of its last order (SquadsTM.turn)
 		turnOrders = 0, --its orders in that turn

@@ -9,6 +9,10 @@ local INTERPOSE_RADIUS = 1500
 local INTERPOSE_MARGIN = 100
 
 describe("SGO military_interpose", function()
+	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
+	local function circle()
+		return CIRCLE
+	end
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm ---@type table, table
 	local SQUAD, list ---@type table, table
@@ -31,6 +35,7 @@ describe("SGO military_interpose", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
+		militarytm.Circle = circle
 		world.ai.placementtm.leastGround = 100
 		list = M.army(2)
 		M.atHold(list)
@@ -103,7 +108,7 @@ describe("SGO military_interpose", function()
 			assert.is_false(militarytm:blobEngaged(BLOB))
 			SQUAD.engaged = world.frame
 			assert.is_true(militarytm:blobEngaged(BLOB))
-			BLOB.POS.z = BASE_Z + militarytm.ENGAGE_RADIUS + 1
+			BLOB.POS.z = BASE_Z + CIRCLE + 1
 			assert.is_false(militarytm:blobEngaged(BLOB))
 		end)
 	end)

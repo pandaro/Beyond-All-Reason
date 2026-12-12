@@ -45,7 +45,9 @@ describe("SGO military_route", function()
 		world, militarytm = M.world, M.militarytm
 		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
-		militarytm.ENGAGE_RADIUS = 100
+		militarytm.Circle = function()
+			return 100
+		end
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
 		SQUAD.force = 648
@@ -75,13 +77,13 @@ describe("SGO military_route", function()
 
 		it("blobInFight: a blob of the ground, the sea or a building, not a plane nor the one left out", function()
 			local BLOB = enemy(500, 150, 10)
-			assert.is_true(militarytm:blobInFight(500, 100, nil))
-			assert.is_false(militarytm:blobInFight(500, 100, BLOB))
+			assert.is_true(militarytm:blobInFight(500, 100, nil, 100))
+			assert.is_false(militarytm:blobInFight(500, 100, BLOB, 100))
 			world.blobs.G = {}
 			enemy(500, 150, 10, "A")
-			assert.is_false(militarytm:blobInFight(500, 100, nil))
+			assert.is_false(militarytm:blobInFight(500, 100, nil, 100))
 			enemy(500, 150, 10, "S")
-			assert.is_true(militarytm:blobInFight(500, 100, nil))
+			assert.is_true(militarytm:blobInFight(500, 100, nil, 100))
 		end)
 
 		it("routeNeed: the highest need of the fights on the road, but the target's; 0 without", function()
