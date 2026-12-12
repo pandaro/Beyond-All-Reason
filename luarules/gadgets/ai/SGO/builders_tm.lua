@@ -12,8 +12,32 @@ BuildersTM = class(Module)
 local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
 
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
---buildpower) to a builder within them, if there is one: else the walk back takes minutes
+--buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
+--(InBase): an eco builder works only there, one of the expansion not there (decision 66)
 local BASE_REACH = 1500 --@tune 750 3000
+--the intents to build that an eco builder takes (TacticTM:BuilderRole): the jobs of the base; a radar and an order only
+--in the base, an order never a tower (tryRadar, tryOrder). The ones of the base that a builder of the expansion leaves
+local ECO_JOBS = { ---@type table<string, boolean>
+	energy = true,
+	storage = true,
+	mstorage = true,
+	converter = true,
+	buildpower = true,
+	lab = true,
+	rolelab = true,
+	t2lab = true,
+	radar = true,
+	order = true,
+}
+local BASE_JOBS = { ---@type table<string, boolean>
+	storage = true,
+	mstorage = true,
+	converter = true,
+	buildpower = true,
+	lab = true,
+	rolelab = true,
+	t2lab = true,
+}
 
 --TEMPORARY, the user (8 December 2026): the commander works also only where it is closer to our start than to the start
 --of every living enemy (CommanderMay). On Death Valley one zone of ZonesGM holds nearly the whole map and the starts of
@@ -546,13 +570,17 @@ function BuildersTM:tryFirstTower(builder)
 end
 
 --the user (10 December 2026): "if the builder goes to make a mex, then it must make a tower". The builder that has
---just made an extractor (Ready) makes the tower of its group, if the group is worth one (PlacementTM:GroupTower): the
+--just made an extractor (Ready) makes the tower of its group, if the group is worth one (PlacementTM:GroupTower), but an
+--eco builder: the
 --tower that PlacementTM would choose (CompositionTM:ChooseTower), in a cell of the role outpost, on the free place closest
 --to the middle of the group within the range of the tower. Once: the next job looks at the intents again. Not after
 --the extractors of the start (the tower of the base comes after the lab, Openings)
 function BuildersTM:groupTower(builder)
 	local x, z = builder.mexX, builder.mexZ
 	builder.mexX, builder.mexZ = nil, nil
+	if x and self:limitOf(builder) == "eco" then --never a tower
+		return false
+	end
 	local compositiontm = self.ai.compositiontm ---@type table?
 	local defID = x and compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
 	if not defID or not self:builds(builder, defID) then
@@ -790,12 +818,14 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 end
 
 --the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
---from the base, the extractors and the radars only, if a builder is near the base
+--from the base, the extractors and the radars only, if a builder is near the base (but an eco builder, that goes back).
+--An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS (limitOf)
 local FAR_JOBS = { mex = true, mex2 = true, radar = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local tactictm = self.ai.tactictm
 	local INTENTS, count = tactictm:Intents()
-	local far = self:farFromBase(builder)
+	local limit = self:limitOf(builder)
+	local far = limit ~= "eco" and self:farFromBase(builder)
 	--after the opening a builder of level 1 makes energy by its role (roleJob), not for the option
 	local noEnergy = tactictm:OpeningOver() and not TacticTM.IsAdvanced(builder.UNIT)
 	for n = 1, count do
@@ -804,6 +834,8 @@ function BuildersTM:intentJob(builder, noMex)
 		local allowed = (not far or FAR_JOBS[job])
 			and not (noMex and job == "mex")
 			and not (noEnergy and job == "energy")
+			and (limit ~= "eco" or ECO_JOBS[job])
+			and not (limit == "expansion" and BASE_JOBS[job])
 		if INTENT.family == "build" and allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
 			return true
@@ -838,6 +870,23 @@ function BuildersTM:farFromBase(builder)
 	return false
 end
 
+--x, z is in the base: within BASE_REACH from its middle (true without a middle)
+function BuildersTM:InBase(x, z)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	return not baseX or (x - baseX) ^ 2 + (z - baseZ) ^ 2 <= BASE_REACH * BASE_REACH
+end
+
+--the role of the builder that limits where it works (decision 66): eco (only in the base, never towers) or expansion
+--(not back to the base for its jobs), of a builder of level 1 after the opening (TacticTM:BuilderRole); nil for the
+--commander, an advanced builder and in the opening
+function BuildersTM:limitOf(builder)
+	if builder.isCommander then
+		return nil
+	end
+	local role = self.ai.tactictm:BuilderRole(builder)
+	return (role == "eco" or role == "expansion") and role or nil
+end
+
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
 --for it: true if so. energy: a tidal generator in the water, else the solar or the wind generator of EconomyTM;
 --storage, mstorage, converter: near the middle of the base; defence: a tower for the point of PlacementTM; radar: near the
@@ -863,12 +912,15 @@ function BuildersTM:tryLabOf(builder, INTENT, choose)
 end
 
 --the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
---the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed)
+--the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed).
+--An eco builder only one in the base that is not a tower, one of the expansion not one of the base but a tower
 function BuildersTM:tryOrder(builder)
 	local tactictm = self.ai.tactictm
 	local JOB, defID, x, z, role = tactictm:OrderJob(builder)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not JOB or not builderX or not self:builds(builder, defID) then
+		return false
+	elseif not self:orderAllowed(builder, defID, x, z) then
 		return false
 	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
 		return false
@@ -883,6 +935,18 @@ function BuildersTM:tryOrder(builder)
 	builder:Build("order", key, defID, placeX, placeZ)
 	tactictm:OrderTaken(JOB, builder, defID)
 	return true
+end
+
+function BuildersTM:orderAllowed(builder, defID, x, z) --by the role of the builder (limitOf), the order of defID at x, z
+	local limit = self:limitOf(builder)
+	if not limit then
+		return true
+	end
+	local tower = PlacementTM.IsTower(self.ai.armygm.DEFS[defID])
+	if limit == "eco" then
+		return not tower and self:InBase(x, z)
+	end
+	return tower or not self:InBase(x, z)
 end
 
 --an advanced extractor on the extractor of ours of PlacementTM:Mex2: the engine reclaims the one below when it is
@@ -986,11 +1050,14 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, kind, defID)
 end
 
---a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap)
+--a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); by an eco
+--builder only in the base
 function BuildersTM:tryRadar(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
 	if x == nil or gapX == nil or builder.isCommander and not self:CommanderMay(gapX, gapZ) then
+		return false
+	elseif self:limitOf(builder) == "eco" and not self:InBase(gapX, gapZ) then
 		return false
 	end
 	return self:tryOutpost(builder, "radar", gapX, gapZ)
@@ -1289,9 +1356,14 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 	return self.HELP_IDS[math.max(best, 1)]
 end
 
---the builder at x, z reaches the target at targetX, targetZ; the commander only in our area
+--the builder at x, z reaches the target at targetX, targetZ; the commander only in our area; an eco builder only in the
+--base, one of the expansion only out of it (limitOf)
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ)
 	if builder.isCommander and not self:CommanderMay(targetX, targetZ) then
+		return false
+	end
+	local limit = self:limitOf(builder)
+	if limit and (limit == "eco") ~= self:InBase(targetX, targetZ) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, targetX, targetZ)
@@ -1510,7 +1582,8 @@ end
 function BuildersTM:writeStats(frame)
 	local buildingstm = self.ai.buildingstm
 	local mexes, mexPending = buildingstm:Count()
-	local working, waiting, helping, trapped = 0, 0, 0, ""
+	local working, waiting, helping, trapped, eco = 0, 0, 0, "", ""
+	local baseX, baseZ = buildingstm:BaseCentre()
 	for _, builder in ipairs(self.LIST) do
 		working = working + (builder.job and 1 or 0)
 		waiting = waiting + (builder.waiting and 1 or 0)
@@ -1518,6 +1591,9 @@ function BuildersTM:writeStats(frame)
 		local x, _, z = spGetUnitPosition(builder.id)
 		if x and buildingstm:Trapped(x, z, builder.UNIT.defId) then
 			trapped = trapped .. string.format(" %d:%d,%d", builder.id, x, z)
+		end
+		if x and baseX and self.ai.tactictm.ECO[builder.id] then --an eco builder and how far from the base
+			eco = eco .. string.format(" %d:%d", builder.id, Toolbox.Distance(x, z, baseX, baseZ))
 		end
 	end
 	local counts, TRAPS, ROADS = self.counts, buildingstm:Stats(), self.ai.placementtm.ROAD_COUNTS
@@ -1527,7 +1603,7 @@ function BuildersTM:writeStats(frame)
 				.. " mstorage=%s converter=%s radar=%s nano=%s llt=%s"
 				.. " builders=%d working=%d waiting=%d helping=%d on=%s idle_lines=%d left_help=%d"
 				.. " idle=%d in_flight=%d failed=%d stalled=%d exits=%d floods=%d skipped=%d flood_ms=%.3f paths=%d"
-				.. " path_ms=%.3f road_differs=%d trapped=%s",
+				.. " path_ms=%.3f road_differs=%d trapped=%s eco=%s",
 			self.teamId,
 			frame,
 			self.side,
@@ -1561,7 +1637,8 @@ function BuildersTM:writeStats(frame)
 			ROADS.paths,
 			ROADS.pathMs,
 			ROADS.roadDiffers,
-			trapped == "" and "none" or trapped
+			trapped == "" and "none" or trapped,
+			eco == "" and "none" or eco
 		)
 	)
 end

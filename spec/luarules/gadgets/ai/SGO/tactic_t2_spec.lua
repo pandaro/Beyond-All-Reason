@@ -220,8 +220,8 @@ describe("SGO the level 2", function()
 				world.owners[i] = i ~= cell(1, 2) and SgoTeam.TEAM or nil
 			end
 			economy(0.8, 1.5, 30, 800)
-			local con = builder("armck", 400, 400)
-			assert.is_true(builderstm:tryIntent(con, intent("lab:t2")))
+			local con = builder("armck", 400, 400) -- the eco (decision 66): it takes the intent
+			assert.are.equal("lab:t2", con.need)
 			assert.are.equal(-ids.armalab, (orderOf(con.id)))
 			assert.are.equal(cell(1, 2), world.grid:RawPosToIndex(con.x, con.z))
 			local LINES = lines("^%[SGO t2%] team=1 frame=%d+ who=" .. con.id .. ":armck chose=armalab ")
