@@ -196,9 +196,9 @@ describe("SGO EnemyAM", function()
 			see("UnitLeftRadar", 10)
 			assert.is_nil(setOf(10))
 
-			see("UnitEnteredRadar", 10) -- the radar lost it: its type is not known any more
-			assert.equal("radar", setOf(10))
-			assert.is_nil(enemyam.ENEMIES[10].UNIT)
+			see("UnitEnteredRadar", 10) -- out of the pile: a ghost of its type again
+			assert.equal("ghost", setOf(10))
+			assert.equal("tank", enemyam.ENEMIES[10].UNIT.name)
 		end)
 
 		it("takes a ghost back in the los", function()
@@ -441,14 +441,15 @@ describe("SGO EnemyAM", function()
 			assert.same({}, unknown())
 		end)
 
-		it("remembers that a unit seen in los is mobile", function()
+		it("takes a unit seen in los back from the pile as a ghost of its type, not a dot", function()
 			seen(10, "tank", LAND)
 			see("UnitLeftLos", 10)
 			see("UnitEnteredRadar", 10)
 			world.units[10].speed = 0
 
 			assert.same({}, unknown())
-			assert.same({ 120, 0, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({ 0, 0, 0 }, mobile("UNKNOWN", LAND))
+			assert.same({ 100, 0, 0 }, mobile("ARMED", LAND))
 		end)
 
 		it("forgets a dot that is seen, dead, off radar or out of the map", function()
@@ -539,7 +540,7 @@ describe("SGO EnemyAM", function()
 			assert.equal("hit", setOf(40))
 			world.frame = 1500
 			enemyam:Update()
-			assert.same({ nil, 0, 0 }, { setOf(40), #enemyam.LIST, enemyam:RememberedMetal() })
+			assert.same({ nil, 0, 100 }, { setOf(40), #enemyam.LIST, (enemyam:PileMetal()) }) -- known: in the pile
 		end)
 
 		it("stays, a building, until it dies", function()
@@ -592,62 +593,40 @@ describe("SGO EnemyAM", function()
 			assert.same({ 100 + 120, 120 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
 		end)
 
-		it("remembers the army that left the los and the radar, halved every 3 minutes, until seen or dead", function()
+		it("puts the army that left the los and the radar in the pile, in no cell, until seen again or dead", function()
 			seen(10, "tank", LAND)
 			seen(11, "con", LAND) -- unarmed: not of the army
 			enemyam:Update()
 			see("UnitLeftLos", 10)
 			see("UnitLeftLos", 11)
 			enemyam:Update()
-			assert.same({ 0, 100 }, { enemyam:ArmyMetal(), enemyam:RememberedMetal() })
-			world.frame = 5400
+			assert.same({ 0, 100, 1 }, { enemyam:ArmyMetal(), enemyam:PileMetal() })
+			assert.same({ 0, 0, 0 }, mobile("ARMED", LAND))
+			world.frame = 5400 * 7 -- it does not fade
 			enemyam:Update()
-			assert.are.equal(50, enemyam:RememberedMetal())
-			see("UnitEnteredLos", 10) -- seen again: counted as it is, no more remembered
+			assert.same({ 100, 1 }, { enemyam:PileMetal() })
+			see("UnitEnteredLos", 10) -- seen again: in its cell, out of the pile
 			enemyam:Update()
-			assert.same({ 100, 0 }, { enemyam:ArmyMetal(), enemyam:RememberedMetal() })
+			assert.same({ 100, 0, 0 }, { enemyam:ArmyMetal(), enemyam:PileMetal() })
 			see("UnitLeftLos", 10)
 			enemyam:Update()
-			assert.are.equal(100, enemyam:RememberedMetal())
+			assert.same({ 100, 1 }, { enemyam:PileMetal() })
 			enemyam:UnitDead(world:engineUnit(10))
 			enemyam:Update()
-			assert.are.equal(0, enemyam:RememberedMetal())
+			assert.same({ 0, 0 }, { enemyam:PileMetal() })
 		end)
 
-		it("remembers only the army that left in our territory or a contested one", function()
+		it("puts in the pile the army that left anywhere, and not a dot of the radar never seen", function()
 			world.territories["G " .. LAND] = "enemy"
 			seen(10, "tank", LAND)
 			enemyam:Update()
 			see("UnitLeftLos", 10)
+			onRadar(14, "plane", LAND, 61)
 			enemyam:Update()
-			assert.same({ 0, 0 }, { enemyam:ArmyMetal(), enemyam:RememberedMetal() })
-			world.territories["G " .. LAND] = "neutral"
-			seen(10, "tank", LAND)
+			see("UnitLeftRadar", 14)
 			enemyam:Update()
-			see("UnitLeftLos", 10)
-			enemyam:Update()
-			assert.are.equal(0, enemyam:RememberedMetal())
-			world.territories["G " .. LAND] = "contested"
-			seen(10, "tank", LAND)
-			enemyam:Update()
-			see("UnitLeftLos", 10)
-			enemyam:Update()
-			assert.are.equal(100, enemyam:RememberedMetal())
+			assert.same({ 100, 1 }, { enemyam:PileMetal() })
 		end)
-
-		it(
-			"remembers a dot of the radar that moved at its DotMetal of its last turn, and forgets what is too old",
-			function()
-				onRadar(14, "plane", LAND, 61)
-				enemyam:Update()
-				see("UnitLeftRadar", 14)
-				enemyam:Update()
-				assert.are.equal(120, enemyam:RememberedMetal())
-				world.frame = 5400 * 7 -- 120 / 128: under a metal
-				enemyam:Update()
-				assert.are.same({ 0, nil }, { enemyam:RememberedMetal(), enemyam.MEMORY_METAL[14] })
-			end
-		)
 
 		it("counts a unit of layer X by the water of its cell", function()
 			seen(10, "amphibious", LAND)
@@ -1148,7 +1127,7 @@ describe("SGO EnemyAM", function()
 			assert.same({}, world.echoes)
 			world.frame = 1800
 			enemyam:Update()
-			local text = "dots=1 dot_metal=%.0f known=500 army=%.0f remembered=0 t2_share=0.500"
+			local text = "dots=1 dot_metal=%.0f known=500 army=%.0f pile=0 pile_metal=0 t2_share=0.500"
 			local metal = 120 + (t2Average("G") - 120) / 2
 			assert.equal(string.format("[SGO bb] 1800 1 enemy " .. text, metal, 500 + metal), world.echoes[1])
 			world.frame = 3599

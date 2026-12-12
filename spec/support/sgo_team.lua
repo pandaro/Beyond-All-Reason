@@ -791,9 +791,9 @@ local function newAI(world)
 		AirMetal = function()
 			return world.enemyAir or 0
 		end,
-		-- the metal of the army of the enemy that left the los and the radar, remembered: world.enemyRemembered
-		RememberedMetal = function()
-			return world.enemyRemembered or 0
+		-- the metal of the army of the enemy that left the los and the radar, in the pile: world.enemyPile
+		PileMetal = function()
+			return world.enemyPile or 0
 		end,
 		-- the metal of the planes of the enemy seen in a cell: world.planes
 		ENEMY_MOBILE = {

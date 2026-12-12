@@ -767,7 +767,7 @@ describe("SGO TacticTM", function()
 				world.ai.labstm.armyMetal, world.enemyArmy = 900, 300
 				lookAt(1)
 				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
-				world.enemyRemembered = 300 -- the army of the enemy seen before, that EnemyAM still remembers
+				world.enemyPile = 300 -- the army of the enemy seen before, in the pile of EnemyAM
 				lookAt(2)
 				assert.are.equal(1200 / 900, tactictm.VALUES.advantage)
 			end)

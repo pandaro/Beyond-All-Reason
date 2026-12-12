@@ -10,12 +10,10 @@ local KINDS = { "ARMED", "UNARMED", "UNKNOWN" } --of the mobile enemies
 local FLYING = 50 --@tune 25 100 elmos over the ground or the water: a dot of the radar this high flies
 local UNDER = 15 --@tune 8 30 elmos under the water: a dot this low is submerged, subs go no shallower
 local STILL = 0.1 --@tune 0.05 0.2 elmos a frame: a dot of the radar slower than this has not moved, the buildings have 0
---TEMPORARY, the user: an enemy of the army that leaves the los and the radar is not forgotten at once: its metal is
---remembered, and halves every ENEMY_MEMORY_HALF frames (the information gets old, it decides nothing), until it is
---seen again, dies, or is under MEMORY_LEAST. Only the ones that left in our territory or a contested one (ControlAM,
---in their layer at the last turn): in a free for all the others fight elsewhere
-local ENEMY_MEMORY_HALF = 5400 --@tune 2700 10800
-local MEMORY_LEAST = 1 --@tune 0.5 2 metal
+--the enemy seen is not forgotten (the user, decision 64): an enemy of the army seen that leaves the los and the radar
+--goes in the pile, without a place: its ID, its type and its metal, until it dies (or is reclaimed, or changes team). Seen
+--again, it leaves the pile and is in its cell; lost again, in the pile again. The pile is in no cell: it counts only in
+--the whole force of the enemy (PileMetal: the advantage, t2Due)
 local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --TEMPORARY: the metal of the buildings of the economy seen and alive in a zone of ZonesGM that makes a concentration of
 --the enemy economy, and how much it grows for another event
@@ -73,9 +71,9 @@ function EnemyAM:Init()
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
 	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
-	--the enemies of the army out of the los and the radar: unit ID -> their metal, and when they left
-	self.MEMORY_METAL, self.MEMORY_FRAME = {}, {} ---@type table<integer, number?>, table<integer, integer?>
-	self.rememberedMetal = 0 ---@type number at the last turn, with the halving
+	--the pile: the enemies of the army seen, out of the los and the radar: unit ID -> their type, and their metal
+	self.PILE_UNIT, self.PILE_METAL = {}, {} ---@type table<integer, table?>, table<integer, number?>
+	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number
 	self:players()
 	--team of SGO of ours -> unit ID of an enemy that was an intruder of it -> the frame it was (its line intruder in
 	--the black box), false once it had its line response
@@ -112,6 +110,13 @@ function EnemyAM:isEnemy(unitID, unitTeam) --CAUTION: a unit that is dying can s
 	return self.ENEMY_TEAMS[unitTeam] and spGetUnitIsDead(unitID) == false
 end
 
+local function isArmy(UNIT) --a mobile unit that shoots, not a commander
+	return not UNIT.isImmobile
+		and (UNIT.maxRange or 0) > 0
+		and UNIT.category ~= "commander"
+		and UNIT.category ~= "object"
+end
+
 -- the sets: a mobile enemy is in one set, a building never leaves the los
 
 function EnemyAM:sets()
@@ -124,7 +129,7 @@ end
 --and the radar: where it hit from, HitAt); team: its team, kept from the first put
 function EnemyAM:put(unitID, set, UNIT, team)
 	local ENEMY = self.ENEMIES[unitID]
-	self:forget(unitID)
+	self:unpile(unitID)
 	self.sightFrame, self.antiairFrame = -1, -1 --InSight and Antiair are read again
 	if not ENEMY then
 		ENEMY = { id = unitID, team = team, place = #self.LIST + 1, army = 0 } --place in LIST; army: its metal in armyMetal
@@ -138,15 +143,16 @@ function EnemyAM:put(unitID, set, UNIT, team)
 	end
 end
 
---out of its set; the last of LIST takes its place. With remember, its metal in the army at the last turn is remembered
-function EnemyAM:drop(unitID, remember)
+--out of its set; the last of LIST takes its place. With pile, one of the army of a known type goes in the pile
+function EnemyAM:drop(unitID, pile)
 	local ENEMY = self.ENEMIES[unitID]
 	if not ENEMY then
 		return
 	end
 	self.sightFrame, self.antiairFrame = -1, -1 --InSight and Antiair are read again
-	if remember and ENEMY.army > 0 and self:inOurTerritory(ENEMY) then
-		self.MEMORY_METAL[unitID], self.MEMORY_FRAME[unitID] = ENEMY.army, self.game:Frame()
+	local UNIT = ENEMY.UNIT
+	if pile and UNIT and isArmy(UNIT) then
+		self:toPile(unitID, UNIT)
 	end
 	self:dropUnknownStatic(ENEMY)
 	local LIST = self.LIST
@@ -155,14 +161,6 @@ function EnemyAM:drop(unitID, remember)
 	LAST.place = ENEMY.place
 	LIST[#LIST] = nil
 	self.ENEMIES[unitID] = nil
-end
-
-function EnemyAM:inOurTerritory(ENEMY) --where it was at the last turn
-	if not (ENEMY.INDEX and ENEMY.layer) then
-		return false
-	end
-	local state = self.ai.controlam:TerritoryAt(ENEMY.layer, ENEMY.INDEX)
-	return state == "ours" or state == "contested"
 end
 
 function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
@@ -261,10 +259,9 @@ function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the
 	return self.airMetal
 end
 
---the metal of the enemies of the army that left the los and the radar, halved every ENEMY_MEMORY_HALF since they left,
---at the last turn
-function EnemyAM:RememberedMetal()
-	return self.rememberedMetal
+--the enemies of the army in the pile (seen, out of the los and the radar, alive), and their metal
+function EnemyAM:PileMetal()
+	return self.pileMetal, self.pileCount
 end
 
 --the metal of the mobile enemies of the list with a place, by layer, as parts of the whole in PARTS (layer -> part): a
@@ -411,22 +408,19 @@ function EnemyAM:Antiair()
 	return antiair
 end
 
-function EnemyAM:forget(unitID)
-	self.MEMORY_METAL[unitID], self.MEMORY_FRAME[unitID] = nil, nil
+function EnemyAM:toPile(unitID, UNIT)
+	if not self.PILE_UNIT[unitID] then
+		self.PILE_UNIT[unitID], self.PILE_METAL[unitID] = UNIT, UNIT.metalCost
+		self.pileCount, self.pileMetal = self.pileCount + 1, self.pileMetal + UNIT.metalCost
+	end
 end
 
-function EnemyAM:remember() --the memory at this turn: the halving, and the ones under MEMORY_LEAST forgotten
-	local frame = self.game:Frame()
-	local total = 0 ---@type number
-	for unitID, metal in pairs(self.MEMORY_METAL) do
-		local left = metal * 0.5 ^ ((frame - (self.MEMORY_FRAME[unitID] or frame)) / ENEMY_MEMORY_HALF)
-		if left < MEMORY_LEAST then
-			self:forget(unitID)
-		else
-			total = total + left
-		end
+function EnemyAM:unpile(unitID) --seen again, or dead: out of the pile if it is there
+	local metal = self.PILE_METAL[unitID]
+	if metal then
+		self.PILE_UNIT[unitID], self.PILE_METAL[unitID] = nil, nil
+		self.pileCount, self.pileMetal = self.pileCount - 1, self.pileMetal - metal
 	end
-	self.rememberedMetal = total
 end
 
 function EnemyAM:UnitLeftLos(unitID)
@@ -449,8 +443,11 @@ function EnemyAM:UnitEnteredRadar(unitID, unitTeam)
 	self:EchoDebug("enter radar", unitID)
 	self.ONRADAR[unitID] = true
 	local ENEMY = self.ENEMIES[unitID]
+	local PILED = self.PILE_UNIT[unitID] --seen before: a ghost, of its type
 	if ENEMY and ENEMY.set == "hit" then
 		self:put(unitID, "ghost", ENEMY.UNIT)
+	elseif not ENEMY and PILED then
+		self:put(unitID, "ghost", PILED, unitTeam)
 	elseif not ENEMY and not self.STATICS[unitID] then
 		self:put(unitID, "radar", nil, unitTeam)
 		self:intruder(unitID, nil)
@@ -479,7 +476,7 @@ function EnemyAM:UnitDead(unit) --dead or of another team, seen or not; one that
 	self.MOVED[unitID] = nil
 	self.COUNTED[unitID] = nil
 	self:drop(unitID)
-	self:forget(unitID)
+	self:unpile(unitID)
 	self:removeStatic(unitID)
 	self:unitGone(unitID)
 	for _, INTRUDED in pairs(self.INTRUDED) do
@@ -696,13 +693,6 @@ end
 
 -- the dots of the radar: what they may cost
 
-local function isArmy(UNIT) --a mobile unit that shoots, not a commander
-	return not UNIT.isImmobile
-		and (UNIT.maxRange or 0) > 0
-		and UNIT.category ~= "commander"
-		and UNIT.category ~= "object"
-end
-
 local function levelOf(UNIT) --1, 2, 3... as Players.Facts, without its bounds
 	return math.floor(UNIT.techLevel or 1)
 end
@@ -776,7 +766,8 @@ function EnemyAM:DotMetal(ENEMY)
 end
 
 --every minute, for every team of SGO of the alliance, the line enemy of the black box: the dots that moved and their
---metal, the metal of the army seen or a ghost (known), ArmyMetal, RememberedMetal, the highest T2Share of the enemies
+--metal, the metal of the army seen or a ghost (known), ArmyMetal, the pile and its metal, the highest T2Share of the
+--enemies
 function EnemyAM:enemyLine()
 	if not DebugGM.BLACKBOX then
 		return
@@ -791,12 +782,13 @@ function EnemyAM:enemyLine()
 		share = math.max(share, self:T2Share(team))
 	end
 	local text = string.format(
-		"dots=%d dot_metal=%.0f known=%.0f army=%.0f remembered=%.0f t2_share=%.3f",
+		"dots=%d dot_metal=%.0f known=%.0f army=%.0f pile=%d pile_metal=%.0f t2_share=%.3f",
 		self.dotCount,
 		self.dotMetal,
 		self.armyMetal - self.dotMetal,
 		self.armyMetal,
-		self.rememberedMetal,
+		self.pileCount,
+		self.pileMetal,
 		share
 	)
 	for _, AI in ipairs(self.ai.AIs or {}) do
@@ -830,7 +822,6 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 		LIST[n].army = 0
 		self:countMobile(LIST[n])
 	end
-	self:remember()
 	if self.airMetal > 0 then
 		self.lastAir = self.game:Frame()
 	end
@@ -856,7 +847,7 @@ function EnemyAM:countMobile(ENEMY) --add an enemy to its cell, in one kind and 
 	local x, y, z ---@type number?, number?, number?
 	if ENEMY.set == "hit" then
 		if self.game:Frame() - ENEMY.hitFrame >= HIT_FRAMES then
-			self:drop(ENEMY.id)
+			self:drop(ENEMY.id, true)
 			return
 		end
 		x, z = ENEMY.hitX, ENEMY.hitZ

@@ -42,7 +42,7 @@ local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building o
 --and the interposition, the hunts, the scouts and the raids live on what we see): radarEnergy
 local RADAR_EARLY = 0.3 --@tune 0.1 0.5
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
---guessed on the radar, and of the ones seen before that the memory of EnemyAM still holds (RememberedMetal), both with
+--guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
 --army
 local ADVANTAGE_EVEN = 300 --@tune 150 600
@@ -1316,11 +1316,11 @@ function INPUTS.baseThreat(self)
 end
 
 --our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the mobile enemies that shoot seen or
---guessed (EnemyAM:ArmyMetal) and remembered (EnemyAM:RememberedMetal), both with ADVANTAGE_EVEN
+--guessed (EnemyAM:ArmyMetal) and in the pile (EnemyAM:PileMetal), both with ADVANTAGE_EVEN
 function INPUTS.advantage(self)
 	local _, ours = self.ai.labstm:ArmyMetal(0)
 	local enemyam = self.ai.enemyam
-	return (ours + ADVANTAGE_EVEN) / (enemyam:ArmyMetal() + enemyam:RememberedMetal() + ADVANTAGE_EVEN)
+	return (ours + ADVANTAGE_EVEN) / (enemyam:ArmyMetal() + enemyam:PileMetal() + ADVANTAGE_EVEN)
 end
 
 --the score of the best point to defend (PlacementTM), 0 if none
