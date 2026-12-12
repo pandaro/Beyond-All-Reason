@@ -948,6 +948,21 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.equal("frontMex", commander.need)
 		end)
 
+		it("frontMex: an extractor within 2.5 cells (FRONT_REACH) of the front point", function()
+			start(2)
+			throughStart()
+			out(21)
+			out(22)
+			local reaches, tryMex = {}, builderstm.tryMex
+			builderstm.tryMex = function(self, builder, x, z, reach, ...)
+				reaches[#reaches + 1] = reach
+				return tryMex(self, builder, x, z, reach, ...)
+			end
+			local third = out(23)
+			assert.are.equal("frontMex", third.need)
+			assert.are.same({ 2.5 * 256 }, reaches)
+		end)
+
 		it("road 3: the first builder makes the nano at once, with the help of the commander, and ends it", function()
 			start(3)
 			throughStart()

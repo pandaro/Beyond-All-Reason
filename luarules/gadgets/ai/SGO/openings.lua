@@ -35,7 +35,7 @@ Openings = {
 	FRONT_MEX = 2, --@tune 1 4 extractors near the front
 	FRONT_TOWERS = 2, --@tune 1 4 light laser towers near the front
 	FRONT_RADARS = 1, --@tune 1 2
-	FRONT_REACH = 700, --@tune 350 1400 elmos from the front point where its extractors are
+	FRONT_REACH = 2.5, --@tune 1.5 5 cells from the front point where its extractors are
 	FRONT_POSITION = 0.7, --@tune 0.35 1 ControlAM:Position from which a point is on the frontier
 	--the level 2 (TacticTM, tactic_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder

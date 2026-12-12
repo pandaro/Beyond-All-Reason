@@ -644,7 +644,7 @@ end
 
 function JOBS.frontMex(self, builder) --an extractor near the front point of TacticTM
 	local x, z = self.ai.tactictm:FrontPoint()
-	return x ~= nil and self:tryMex(builder, x, z, Openings.FRONT_REACH)
+	return x ~= nil and self:tryMex(builder, x, z, Openings.FRONT_REACH * self.ai.gridgm.gridSize)
 end
 
 function JOBS.mex(self, builder)
