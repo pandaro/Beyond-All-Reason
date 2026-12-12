@@ -751,7 +751,7 @@ local function newAI(world)
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
 		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
-		UnknownMetal = function()
+		DotMetal = function()
 			return 50
 		end,
 		LayerParts = function(self, PARTS)

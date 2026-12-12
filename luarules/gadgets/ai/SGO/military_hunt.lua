@@ -191,7 +191,7 @@ function MilitaryTM:startHunt(unitID, frame)
 		return false
 	end
 	local layer, PREY = self:preyLayer(UNIT, x, z), self:lookPrey(unitID, UNIT, x, z)
-	local metal = UNIT and UNIT.metalCost or self.ai.enemyam:UnknownMetal()
+	local metal = UNIT and UNIT.metalCost or self.ai.enemyam:DotMetal(self.ai.enemyam.ENEMIES[unitID])
 	local reachable = "" ---@type string how its hunters reach it: fast, intercept, or both
 	local HUNT = nil ---@type table?
 	while not HUNT or #HUNT.HUNTERS < HUNTERS and HUNT.metal < metal do

@@ -277,8 +277,8 @@ describe("SGO ThreatAM", function()
 			enemyam:UnitEnteredRadar(10, ENEMY)
 			round()
 
-			assert.same({ 0, 50, 0, 0 }, at(threatam.THREAT_MOBILE, LAND))
-			assert.same({ 0, 50, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 1)))
+			assert.same({ 0, 120, 0, 0 }, at(threatam.THREAT_MOBILE, LAND))
+			assert.same({ 0, 120, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 1)))
 			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 2)))
 		end)
 
@@ -290,10 +290,10 @@ describe("SGO ThreatAM", function()
 					return x > 3 * 256 and -50 or 10
 				end
 				local cases = { -- the cell, the height of the dot, the threat in it
-					{ LAND, 10, { 50, 0, 0, 0 } },
-					{ DEEP, -2, { 0, 0, 0, 50 } },
-					{ SHALLOW, -40, { 0, 0, 50, 50 } },
-					{ 5, 70, { 0, 50, 0, 0 } },
+					{ LAND, 10, { 120, 0, 0, 0 } },
+					{ DEEP, -2, { 0, 0, 0, 120 } },
+					{ SHALLOW, -40, { 0, 0, 120, 120 } },
+					{ 5, 70, { 0, 120, 0, 0 } },
 				}
 				for unitID, case in ipairs(cases) do
 					world:place(unitID, "tank", ENEMY, case[1], case[2])

@@ -217,7 +217,6 @@ end
 
 function BlobsAM:makeMobiles(layer) --where EnemyAM counted them
 	local KIND = self.KINDS[layer]
-	local guess = self.ai.enemyam:UnknownMetal()
 	self:start(KIND)
 	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
 		if ENEMY.INDEX and ENEMY.layer == layer and not ENEMY.unknownPlace then --no INDEX: out of the map, or not counted yet
@@ -230,7 +229,7 @@ function BlobsAM:makeMobiles(layer) --where EnemyAM counted them
 		if ENEMY.UNIT then
 			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z, ENEMY.INDEX)
 		else
-			self:addGuess(BLOB, guess, ENEMY.x, ENEMY.z)
+			self:addGuess(BLOB, self.ai.enemyam:DotMetal(ENEMY), ENEMY.x, ENEMY.z)
 		end
 	end
 	self:finish(KIND)

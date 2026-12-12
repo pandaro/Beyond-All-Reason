@@ -1105,12 +1105,11 @@ end
 --ones seen, and the dots of the radar at the metal it guesses (for the black box: are the blobs late?)
 function MilitaryTM:seenGround(x, z, circle)
 	local enemyam, radius, metal = self.ai.enemyam, circle * circle, 0 ---@type table, number, number
-	local guess = enemyam:UnknownMetal()
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		if ENEMY.INDEX and ENEMY.layer == "G" and Toolbox.DistanceSquared(x, z, ENEMY.x, ENEMY.z) <= radius then
 			if not UNIT then
-				metal = metal + guess
+				metal = metal + enemyam:DotMetal(ENEMY)
 			elseif UNIT.maxRange > 0 then
 				metal = metal + UNIT.metalCost
 			end

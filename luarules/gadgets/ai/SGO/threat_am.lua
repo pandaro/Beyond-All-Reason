@@ -123,16 +123,16 @@ end
 
 function ThreatAM:groupMobiles() --the mobile enemies, where EnemyAM counted them
 	local enemyam = self.ai.enemyam
-	local guess = enemyam:UnknownMetal()
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		if ENEMY.INDEX then --nil out of the map, or not counted yet
-			self:groupMobile(ENEMY, guess)
+			self:groupMobile(ENEMY, enemyam)
 		end
 	end
 end
 
-function ThreatAM:groupMobile(ENEMY, guess)
+function ThreatAM:groupMobile(ENEMY, enemyam)
 	if not ENEMY.UNIT then --a dot of the radar
+		local guess = enemyam:DotMetal(ENEMY)
 		local place = ENEMY.layer == "G" and ENEMY.afloat and "W" or ENEMY.layer
 		for _, layer in ipairs(UNKNOWN_HITS[place]) do
 			self:addToGroup(self:groupOf(layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)

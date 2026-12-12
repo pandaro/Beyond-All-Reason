@@ -127,7 +127,7 @@ describe("SGO BlobsAM", function()
 			seen(11, "hover", 4)
 			onRadar(12, "tank", 7)
 
-			assert.same({ { { 1, 1 } }, { { 7, 1 } }, { { 4, 1 } } }, { cells("G")[1], cells("G")[2], cells("G")[3] })
+			assert.same({ { { 7, 1 } }, { { 1, 1 } }, { { 4, 1 } } }, { cells("G")[1], cells("G")[2], cells("G")[3] })
 			local FREE = blobAt("G", 4)
 			assert.same({ 0, 1, 1 }, { FREE.metal, FREE.reliability, FREE.KNOWN.count })
 			assert.same({ x = 896, z = 128 }, FREE.POS)
@@ -154,7 +154,7 @@ describe("SGO BlobsAM", function()
 		end)
 
 		it("has the known part by what it is, and the guessed one apart", function()
-			world.frame = 1800 -- an unknown unit is worth 50
+			world.frame = 1800 -- an unknown unit is worth DOT_METAL, 120
 			seen(10, "tank", 1)
 			seen(11, "con", 1)
 			seen(12, "commander", 2)
@@ -168,9 +168,9 @@ describe("SGO BlobsAM", function()
 			assert.same({ 280, 0, 270, 280 }, SgoAlly.gasw(BLOB.KNOWN.DPS)) -- as the threat: whole in each layer
 			assert.same({ 1500, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.HP)) -- the health of the known ones where they are
 			assert.same({ 1000, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.ARMED_HP)) -- of the ones that shoot
-			assert.same({ count = 2, metal = 100 }, BLOB.GUESS)
-			assert.equal(2960, BLOB.metal)
-			assert.equal(2860 / 2960, BLOB.reliability)
+			assert.same({ count = 2, metal = 240 }, BLOB.GUESS)
+			assert.equal(3100, BLOB.metal)
+			assert.equal(2860 / 3100, BLOB.reliability)
 		end)
 
 		it(
@@ -775,9 +775,9 @@ describe("SGO BlobsAM", function()
 			assert.same({ 2000, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.HP))
 			assert.same({ 1000, 0, 0, 0 }, SgoAlly.gasw(BLOB.KNOWN.ARMED_HP))
 			assert.same({ 500, 900, 0, 500 }, SgoAlly.gasw(BLOB.KNOWN.RANGE))
-			assert.same({ count = 1, metal = 50 }, BLOB.GUESS)
-			assert.equal(1450 / 1500, BLOB.reliability)
-			local x = (300 * 128 + 750 * 384 + 400 * 640 + 50 * 896) / 1500
+			assert.same({ count = 1, metal = 120 }, BLOB.GUESS)
+			assert.equal(1450 / 1570, BLOB.reliability)
+			local x = (300 * 128 + 750 * 384 + 400 * 640 + 120 * 896) / 1570
 			assert.is_true(math.abs(BLOB.POS.x - x) < 0.001)
 			assert.same({}, blobsam:Blobs("G"))
 		end)
@@ -858,8 +858,8 @@ describe("SGO BlobsAM", function()
 			round()
 			local BASE = blobsam.ENEMY_BASE
 
-			assert.equal(1050, BASE.metal)
-			assert.is_true(math.abs(BASE.x - (300 * 128 + 700 * 1152 + 50 * 2176) / 1050) < 0.001)
+			assert.equal(1120, BASE.metal)
+			assert.is_true(math.abs(BASE.x - (300 * 128 + 700 * 1152 + 120 * 2176) / 1120) < 0.001)
 			assert.is_true(math.abs(BASE.z - 128) < 0.001)
 
 			dead(11)

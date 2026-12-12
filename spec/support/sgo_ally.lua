@@ -7,6 +7,7 @@ local ROOT = "luarules/gadgets/ai/"
 local SgoAlly = {
 	ALLY = 1, -- the ally team of the object, with teams 1 and 2
 	ENEMY_TEAM = 0, -- in ally team 0
+	ENEMY_TEAM2 = 3, -- in ally team 0 too
 	GAIA_TEAM = 9, -- in ally team 5
 	LAND = 1, -- cell 1, 1
 	DEEP = 12, -- cell 4, 3: its water is 100 deep
@@ -14,7 +15,7 @@ local SgoAlly = {
 	MOD_OPTIONS = {}, -- what Spring.GetModOptions gives, when the modules are read
 }
 
-local ALLY_OF_TEAM = { [0] = 0, [1] = 1, [2] = 1, [9] = 5 }
+local ALLY_OF_TEAM = { [0] = 0, [1] = 1, [2] = 1, [3] = 0, [9] = 5 }
 
 local NO_RANGE = { G = 0, A = 0, S = 0, W = 0 }
 
@@ -72,6 +73,11 @@ local UNITS = {
 		RANGE = NO_RANGE,
 	},
 	silo = { isImmobile = true, category = "nuke", techLevel = 2, metalCost = 8000, maxRange = 0, RANGE = NO_RANGE },
+	-- the armed units of level 2
+	tank2 = { techLevel = 2, metalCost = 400 },
+	bot2 = { techLevel = 2, metalCost = 250, mtype = "bot" },
+	plane2 = { techLevel = 2, LAYER = "A", mtype = "air", metalCost = 300 },
+	ship2 = { techLevel = 2, mtype = "shp", metalCost = 900 },
 	fusion = {
 		isImmobile = true,
 		category = "fusion",
@@ -95,6 +101,9 @@ NAMES[#NAMES + 1] = "fighter"
 NAMES[#NAMES + 1] = "airlab"
 NAMES[#NAMES + 1] = "silo"
 NAMES[#NAMES + 1] = "fusion"
+for _, name in ipairs({ "tank2", "bot2", "plane2", "ship2" }) do
+	NAMES[#NAMES + 1] = name
+end
 
 local function newDefs()
 	local DEFS, ids = {}, {}
@@ -139,7 +148,7 @@ local function newSpring(world)
 		end,
 		GetTeamList = function(allyId)
 			local list = {}
-			for _, teamId in ipairs({ 0, 1, 2, 9 }) do
+			for _, teamId in ipairs({ 0, 1, 2, 3, 9 }) do
 				if allyId == nil or ALLY_OF_TEAM[teamId] == allyId then
 					list[#list + 1] = teamId
 				end
