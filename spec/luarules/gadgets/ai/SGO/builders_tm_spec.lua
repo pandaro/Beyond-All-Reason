@@ -130,26 +130,46 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("expansion", builder.need) -- a builder alone is of the expansion: the spots first
 		end)
 
-		it(
-			"go on to the next one when the builder cannot do one: energy with its income under 30 and no spot free",
-			function()
-				spotsTaken()
-				builder:OwnerBuilt()
-				assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
-				assert.are.equal("energy", builder.need)
-			end
-		)
-
-		it("are energy first when it is short, while fewer than two of it are under way", function()
-			world.energy, world.metal = 200, 600 -- the metal is there, the energy is not
+		it("are left for the energy of its role by a builder of the expansion, with the energy under 5%", function()
+			world.energy = 40
 			needsAt(0)
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
-			assert.are.equal("energy", builder.need)
-			commander:OwnerBuilt() -- the second one
-			assert.are.same({ -ids.armsolar }, { (orderOf(10)) })
+			assert.are.equal("energy:expansion", builder.need)
+		end)
+
+		it("are not the energy for a builder of level 1: an energy over 5% and no spot free, it helps", function()
+			world.energy = 100
+			needsAt(0)
+			spotsTaken()
+			builder:OwnerBuilt()
+			assert.are_not.equal(-ids.armsolar, (orderOf(20)))
+			assert.are_not.equal("energy", builder.need)
+		end)
+
+		it("are left for solars by every builder of level 1 with the metal high and the energy low, no cap", function()
+			world.energy, world.metal = 200, 900
+			needsAt(0)
+			builder:OwnerBuilt()
+			commander:OwnerBuilt()
 			SgoTeam.place(world, 21, "armck", cell(3, 3))
 			SgoTeam.behaviour(world, 21):OwnerBuilt()
+			assert.are.same({ -ids.armsolar, -ids.armsolar, -ids.armsolar }, {
+				(orderOf(20)),
+				(orderOf(10)),
+				(orderOf(21)),
+			})
+		end)
+
+		it("are left for the energy by an eco builder with its income under 50, not by the expansion", function()
+			for unitID = 21, 22 do -- three builders of level 1: the first one is eco
+				SgoTeam.place(world, unitID, "armck", cell(3, 3))
+				SgoTeam.behaviour(world, unitID)
+			end
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
+			assert.are.equal("energy:eco", builder.need)
+			builderstm.BUILDERS[21]:OwnerBuilt()
 			assert.are.same({ -ids.armmex }, { (orderOf(21)) })
 		end)
 
@@ -160,6 +180,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm, builderstm = SgoTeam.load(world)
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			builder = SgoTeam.behaviour(world, 20)
+			world.energy = 40 -- the energy of the expansion
+			needsAt(0)
 			spotsTaken()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
@@ -187,12 +209,14 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("of the base are taken by a builder far from it when no builder is near it", function()
+			world.flows.energy.income = 450
+			needsAt(0)
 			world.units[20].x, world.units[20].z = 1950, 1950
 			world.units[10].x, world.units[10].z = 1950, 1900
 			spotsTaken()
 			builder:OwnerBuilt()
-			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
-			assert.are.equal("energy", builder.need)
+			assert.are.same({ -ids.armestor }, { (orderOf(20)) })
+			assert.are.equal("storage", builder.need)
 		end)
 
 		it("make the first energy storage in a cell of the role mix", function()
@@ -389,6 +413,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("else helps the builder closest by road that goes to build something", function()
+			energyFine() -- the first builder is eco: no energy for it
 			lab(false)
 			SgoTeam.place(world, 21, "armck", cell(1, 3))
 			local walker = SgoTeam.behaviour(world, 21)
@@ -575,11 +600,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			create(500, "armmex", 300, 300, 10)
 			assert.are.equal(500, commander.buildingID)
 			local orders = #world.orders
-			world.energy = 100
+			world.energy = 40
 			needsAt(16 * 30) -- the short average of EconomyTM has only the low reading
 			SgoTeam.finished(world, 500)
 			assert.are.equal(orders + 1, #world.orders)
-			-- the energy is short. The first place of the cell is off the spot at 300, 300
+			-- the energy is under 5%: the commander makes it. The first place of the cell is off the spot at 300, 300
 			assert.are.same({ -ids.armsolar, 360, 312 }, { orderOf(10) })
 			assert.are.same({ 3, 2 }, { buildingstm:Count() })
 		end)
@@ -980,7 +1005,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			out(21)
 			done(21)
 			done(21)
-			done(21)
 			assert.is_true(tactictm:OpeningOver())
 			assert.are.equal(0, select(2, tactictm:OpeningJobs(commander)))
 			assert.is_false(commander.opening)
@@ -1002,9 +1026,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			twoZones(true) -- the spot at 1000, 700 is in the zone of the enemy
 			throughStart()
 			out(21)
-			done(21)
-			done(21)
-			done(21)
+			done(21) -- the nano: the tower of the base came after the lab
 			assert.is_true(tactictm:OpeningOver())
 			assert.are_not.equal(-ids.armmex, (jobOf(10)))
 			twoZones(false)

@@ -136,14 +136,52 @@ describe("SGO TacticTM", function()
 			assert.is_true(intent("energy").score < intent("mex").score)
 		end)
 
-		it("lets two energy buildings be under way while the energy is short, else one", function()
+		it("let any number of energy buildings be under way, the energy short or not", function()
 			world.energy = 100
 			turnAt(0)
-			assert.are.equal(2, intent("energy").pending)
+			assert.is_nil(intent("energy").pending)
 			world.energy = 1000
 			turnAt(16 * 30)
-			assert.are.equal(1, intent("energy").pending)
+			assert.is_nil(intent("energy").pending)
 		end)
+	end)
+
+	describe("the energy of a builder by its role", function()
+		local frame = 0
+
+		-- RoleEnergy with the levels over storages of 1000, the income and what is asked of the energy
+		local function roleEnergy(role, energy, metal, income, pull)
+			world.energy, world.metal = energy, metal
+			world.flows.energy.income, world.flows.energy.pull = income, pull
+			frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
+			turnAt(frame)
+			return tactictm:RoleEnergy(role)
+		end
+
+		it(
+			"is wanted by the eco with the energy under 75%, or its income under 1.25 of what is asked, or under 50",
+			function()
+				assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
+				assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
+				assert.is_true(roleEnergy("eco", 800, 0, 100, 90))
+				assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
+			end
+		)
+
+		it("is wanted by the expansion with the energy under 5%", function()
+			assert.is_true(roleEnergy("expansion", 40, 0, 0, 0))
+			assert.is_false(roleEnergy("expansion", 60, 0, 0, 0))
+		end)
+
+		it(
+			"is wanted by every role with the metal over 75% and the energy under 25%, never by an advanced one",
+			function()
+				assert.is_true(roleEnergy("expansion", 200, 800, 100, 50))
+				assert.is_false(roleEnergy("expansion", 300, 800, 100, 50))
+				assert.is_false(roleEnergy("expansion", 200, 700, 100, 50))
+				assert.is_false(roleEnergy("advanced", 0, 800, 0, 0))
+			end
+		)
 	end)
 
 	-- the score of the option with the inputs of a turn at frame 0 and the ones of VALUES instead

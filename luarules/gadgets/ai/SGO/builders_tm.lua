@@ -27,6 +27,7 @@ local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: lat
 local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
+local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
@@ -421,16 +422,22 @@ function BuildersTM:assign(builder)
 end
 
 --the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
---(advancedJob). In the opening, the first intent it can do; after it, an eco builder takes the intents but the
---extractors, and one of the expansion its own jobs (expansionJob)
+--(advancedJob). In the opening, the first intent it can do; after it, energy if its role wants it (TacticTM:RoleEnergy),
+--else an eco builder takes the intents but the extractors, and one of the expansion its own jobs (expansionJob)
 function BuildersTM:roleJob(builder)
+	local tactictm = self.ai.tactictm
 	if self:tryReclaimLab(builder) then
 		return true
 	elseif TacticTM.IsAdvanced(builder.UNIT) then
 		return self:advancedJob(builder)
-	elseif not self.ai.tactictm:OpeningOver() then
+	elseif not tactictm:OpeningOver() then
 		return self:intentJob(builder, false)
-	elseif self.ai.tactictm:BuilderRole(builder) == "eco" then
+	end
+	local role = tactictm:BuilderRole(builder)
+	if tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
+		builder.need = "energy:" .. role
+		return true
+	elseif role == "eco" then
 		return self:intentJob(builder, true)
 	end
 	return self:expansionJob(builder)
@@ -485,11 +492,9 @@ function BuildersTM:tryReclaimLab(builder)
 end
 
 --the first tower of NEXT, else a spot where TacticTM expands, else a tower of PlacementTM in our area, else the intents but
---the extractors; those first while the energy is short
+--the extractors
 function BuildersTM:expansionJob(builder)
-	if self.ai.economytm:EnergyShort() and self:intentJob(builder, true) then
-		return true
-	elseif self:tryFirstTower(builder) then
+	if self:tryFirstTower(builder) then
 		return true
 	elseif self:tryMex(builder, nil, nil, nil, true) then
 		builder.need = "expansion"
@@ -788,11 +793,17 @@ end
 --from the base, the extractors and the radars only, if a builder is near the base
 local FAR_JOBS = { mex = true, mex2 = true, radar = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
-	local INTENTS, count = self.ai.tactictm:Intents()
+	local tactictm = self.ai.tactictm
+	local INTENTS, count = tactictm:Intents()
 	local far = self:farFromBase(builder)
+	--after the opening a builder of level 1 makes energy by its role (roleJob), not for the option
+	local noEnergy = tactictm:OpeningOver() and not TacticTM.IsAdvanced(builder.UNIT)
 	for n = 1, count do
 		local INTENT = INTENTS[n]
-		local allowed = (not far or FAR_JOBS[INTENT.job]) and not (noMex and INTENT.job == "mex")
+		local job = INTENT.job
+		local allowed = (not far or FAR_JOBS[job])
+			and not (noMex and job == "mex")
+			and not (noEnergy and job == "energy")
 		if INTENT.family == "build" and allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
 			return true

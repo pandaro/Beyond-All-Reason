@@ -17,6 +17,17 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --spots where TacticTM expands (InExpansion), the first tower of NEXT and the towers of PlacementTM in our area. The
 --commander works only in our area (TacticTM:InOurArea): if it dies the game is over
 local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
+--the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
+--make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
+--income under ECO_ENERGY_FLOW of what is asked, or under ECO_ENERGY_INCOME
+local ECO_ENERGY_LEVEL = 0.75 --@tune 0.5 0.9
+local ECO_ENERGY_FLOW = 1.25 --@tune 1 1.5
+local ECO_ENERGY_INCOME = 50 --@tune 30 100
+local EXPANSION_ENERGY_LEVEL = 0.05 --@tune 0.02 0.1 expansion and the commander, of STAI (solar of the role expansion)
+--every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
+--and the energy level under WALL_ENERGY_LEVEL
+local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
+local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
 --the kind of lab of every role: of the land, of planes, a shipyard; and the flags each kind serves
 local LAB_KIND = { front = "land", eco = "land", generalist = "land", air = "air", water = "water" } ---@type table<string, string>
 local LAB_KINDS = { "land", "air", "water" } ---@type string[]
@@ -356,6 +367,22 @@ function TacticTM:BuilderRole(builder)
 		end
 	end
 	return place <= math.floor(count * ECO_SHARE) and "eco" or "expansion"
+end
+
+--the builder of level 1, of role (BuilderRole), makes energy now: by the rule of its role (see ECO_ENERGY_LEVEL), or
+--with the metal high and the energy low whatever its role. Never an advanced builder: its energy is the option energy
+function TacticTM:RoleEnergy(role)
+	local energyLevel = self:Input("energyLevel")
+	if role == "advanced" then
+		return false
+	elseif self:Input("metalLevel") > WALL_METAL_LEVEL and energyLevel < WALL_ENERGY_LEVEL then
+		return true
+	elseif role == "eco" then
+		return energyLevel < ECO_ENERGY_LEVEL
+			or self:Input("energyFlow") < ECO_ENERGY_FLOW
+			or self:Input("energyIncome") < ECO_ENERGY_INCOME
+	end
+	return energyLevel < EXPANSION_ENERGY_LEVEL
 end
 
 function TacticTM:roleDead(unitID)

@@ -62,8 +62,8 @@ local ENERGY_NEEDED = {
 	},
 }
 TacticTM.METAL_HELD, TacticTM.ENERGY_NEEDED = METAL_HELD, ENERGY_NEEDED
---the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, pendingShort
---while the energy is short), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
+--the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
+--given), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
 --(mode: the mission of MilitaryTM) is added by the files of the missions (AddOption), with their inputs (AddInput)
 local OPTIONS = {
 	{
@@ -81,8 +81,6 @@ local OPTIONS = {
 		name = "energy",
 		family = "build",
 		job = "energy",
-		pending = 1,
-		pendingShort = 2,
 		CONSIDERATIONS = {
 			{
 				any = { --STAI _solar_, _wind_, _tide_: E.full < 0.5 or E.income < E.usage or E.income < 30 (solar 40)
@@ -656,12 +654,11 @@ function TacticTM:refresh(force)
 			VALUES[name] = (INPUTS[name] --[[@as fun(self: table): number]])(self)
 		end
 	end
-	local short = self.ai.economytm:EnergyShort()
 	self.WEIGHTS.order = self:OrderWeight()
 	local LIST, count = self.INTENTS, 0
 	for n = 1, #LIST do
 		local RECORD = LIST[n]
-		RECORD.pending = short and RECORD.OPTION.pendingShort or RECORD.OPTION.pending
+		RECORD.pending = RECORD.OPTION.pending
 		self:score(RECORD, nil)
 		count = count + (RECORD.score > 0 and 1 or 0)
 	end
