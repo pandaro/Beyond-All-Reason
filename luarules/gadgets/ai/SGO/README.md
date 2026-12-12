@@ -66,7 +66,7 @@ Every module has a scope (its suffix) and one role:
 | `EconomyTM` | team | perceiver | how the economy of the team goes: now, history, trends |
 | `BuildingsTM` | team | perceiver | the state of the places: the cells opened for a role, which places are free, promised or taken, the extractors on the spots; it answers questions ("the free places of this kind in this cell"), it does not choose |
 | `StrategyAM` | ally | decider | the roles of the teams, their lanes, orders, reactions, big projects |
-| `EcoAM` | ally | decider | the economy nuclei of the teams (which cells, which letters) and the zones of metal; it also gives readings: the regions, the starts, who has a spot |
+| `EcoAM` | ally | decider | the economy nuclei of the teams (which cells, which letters) and the fields of metal (the groups of spots of `MapGM`); it also gives readings: the regions, the starts, who has a spot |
 | `TacticTM` | team | decider | what the team builds, what the labs make, what the army does (`Pick`, `Intents`); which zone to take; which advanced nucleus to fill; the roles of the builders |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder; which tower |
 | `PlacementTM` | team | decider | where: the point of a tower, the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
@@ -274,7 +274,7 @@ To measure it again, play games with `DebugGM.BLACKBOX = true` and read their in
 | `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
 | blobs | `BlobsAM` | ally | lumps of enemies |
-| `REGIONS`, nuclei, `ZONES` | `EcoAM` | ally | where to build, nuclei of each team, zones of metal |
+| `REGIONS`, nuclei, `FIELDS` | `EcoAM` | ally | where to build, nuclei of each team, fields of metal |
 | territory, points | `ControlAM` | ally | see above |
 | traffic, entries | `StaticAM` | ally | see above |
 

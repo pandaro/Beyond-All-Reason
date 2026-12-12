@@ -3,7 +3,7 @@ shard_include("debug_gm")
 shard_include("eco_lists")
 shard_include("schedule")
 
-EcoAM = class(Module) --where the economy goes: the regions to build on, the nuclei of every team and the zones of metal
+EcoAM = class(Module) --where the economy goes: the regions to build on, the nuclei of every team and the fields of metal
 
 local KINDS = { "T1", "T2", "ADVANCED" } ---@type string[] of the layouts, in the order a team takes them
 local ONE = { T1 = true, T2 = true } ---@type table<string, boolean?> with the lab in the anchor: a team has one of them
@@ -15,7 +15,7 @@ local REACH = 6 --@tune 3 12 cells from the anchor to the nanos of an advanced n
 --long to be built, and a nucleus is chosen once
 local ROUND = 20 --@tune 10 40
 local SPOT_REACH = 100 --@tune 50 200 elmos from a spot to the extractor that takes it, about the extractor radius of the maps
-local BUILDER = "armck" --who is threatened in a zone of metal: a land builder
+local BUILDER = "armck" --who is threatened in a field of metal: a land builder
 local COMMANDER = "armcom" --the builder of a team without a lab: the commanders all move in the same way
 local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings
 
@@ -49,7 +49,7 @@ function EcoAM:Init()
 	self:unitTypes()
 	self:resetTeams()
 	self:front()
-	self:zones()
+	self:fields()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self:EchoDebug("EcoAM STOP")
@@ -61,12 +61,12 @@ function EcoAM:Update() --the steps owed since the last turn
 	end
 end
 
-function EcoAM:step() --the teams, the zones, and then a nucleus a step
+function EcoAM:step() --the teams, the fields, and then a nucleus a step
 	self.turn = self.turn % ROUND + 1
 	if self.turn == 1 then
 		self:lookTeams()
 	elseif self.turn == 2 then
-		self:lookZones()
+		self:lookFields()
 		self:DrawDebug()
 	else
 		self:searchNext()
@@ -99,10 +99,10 @@ function EcoAM:LabScore(i, teamId)
 end
 
 --the groups of spots of a team: GROUP (of MapGM), SPOTS (spot, state and team of each), COUNT by state, territory, threat.
---CAUTION: the list and its zones are used again
-function EcoAM:MetalZones(teamId)
+--CAUTION: the list and its fields are used again
+function EcoAM:MetalFields(teamId)
 	local TEAM = self.TEAMS[teamId]
-	return TEAM and TEAM.ZONES or NONE
+	return TEAM and TEAM.FIELDS or NONE
 end
 
 function EcoAM:SpotState(spot) --who has a spot of MapGM: free, ours (a team of SGO), ally or enemy. CAUTION: free on a metal map
@@ -282,7 +282,7 @@ function EcoAM:resetTeams()
 end
 
 function EcoAM:newTeam(teamId)
-	local TEAM = { id = teamId, NUCLEI = {}, ZONES = {} } ---@type table
+	local TEAM = { id = teamId, NUCLEI = {}, FIELDS = {} } ---@type table
 	TEAM.ANCHOR = nil --the cell of the first lab, or of the start
 	TEAM.START = nil --the cell of the start
 	TEAM.mtype = self.ai.armygm.UNITS[COMMANDER].mtype --of its builders: the ones of its lab, when it has one
@@ -652,39 +652,39 @@ function EcoAM:addToFront(CELLS)
 	end
 end
 
--- the zones of metal
+-- the fields of metal
 
-function EcoAM:zones() --one for every group of spots; a metal map has none
-	self.ZONES = {} ---@type table[]
+function EcoAM:fields() --one for every group of spots; a metal map has none
+	self.FIELDS = {} ---@type table[]
 	self.SPOT_OF = {} ---@type table<table, table?> spot of MapGM -> SPOT
 	if self.ai.mapgm.metalMap then
 		return
 	end
 	for n, GROUP in ipairs(self.ai.mapgm.SPOT_GROUPS) do
-		local ZONE = { GROUP = GROUP, SPOTS = {}, COUNT = {} }
-		ZONE.territory = "neutral" --of its cells: contested if they are of both
-		ZONE.threat = 0 --for a land builder, the worst of its cells
-		ZONE.team = nil --who has it
+		local FIELD = { GROUP = GROUP, SPOTS = {}, COUNT = {} }
+		FIELD.territory = "neutral" --of its cells: contested if they are of both
+		FIELD.threat = 0 --for a land builder, the worst of its cells
+		FIELD.team = nil --who has it
 		for k, spot in ipairs(GROUP.SPOTS) do
-			ZONE.SPOTS[k] = { spot = spot, state = "free", team = nil } --free, ours (a team of SGO), ally or enemy
-			self.SPOT_OF[spot] = ZONE.SPOTS[k]
+			FIELD.SPOTS[k] = { spot = spot, state = "free", team = nil } --free, ours (a team of SGO), ally or enemy
+			self.SPOT_OF[spot] = FIELD.SPOTS[k]
 		end
-		self.ZONES[n] = ZONE
+		self.FIELDS[n] = FIELD
 	end
 end
 
-function EcoAM:lookZones()
-	if #self.ZONES == 0 then
+function EcoAM:lookFields()
+	if #self.FIELDS == 0 then
 		return
 	end
 	self:findExtractors()
 	for _, TEAM in ipairs(self.TEAM_LIST) do
-		Toolbox.ClearTail(TEAM.ZONES, 0)
+		Toolbox.ClearTail(TEAM.FIELDS, 0)
 	end
-	for _, ZONE in ipairs(self.ZONES) do
-		self:countSpots(ZONE)
-		self:lookCells(ZONE)
-		self:giveZone(ZONE)
+	for _, FIELD in ipairs(self.FIELDS) do
+		self:countSpots(FIELD)
+		self:lookCells(FIELD)
+		self:giveField(FIELD)
 	end
 end
 
@@ -754,36 +754,36 @@ function EcoAM:closestOf(SPOTS, x, z, spot, least)
 	return spot, least
 end
 
-function EcoAM:countSpots(ZONE)
-	local COUNT = ZONE.COUNT
+function EcoAM:countSpots(FIELD)
+	local COUNT = FIELD.COUNT
 	COUNT.free, COUNT.ours, COUNT.ally, COUNT.enemy = 0, 0, 0, 0
-	for _, SPOT in ipairs(ZONE.SPOTS) do
+	for _, SPOT in ipairs(FIELD.SPOTS) do
 		COUNT[SPOT.state] = COUNT[SPOT.state] + 1
 	end
 end
 
-function EcoAM:lookCells(ZONE) --the territory and the threat of its cells
+function EcoAM:lookCells(FIELD) --the territory and the threat of its cells
 	local BUILDER_UNIT = self.ai.armygm.UNITS[BUILDER]
 	local ours, enemy, threat = false, false, 0
-	for _, i in ipairs(ZONE.GROUP.CELLS) do
+	for _, i in ipairs(FIELD.GROUP.CELLS) do
 		local territory = self.ai.controlam:TerritoryAt("G", i)
 		ours = ours or territory == "ours" or territory == "contested"
 		enemy = enemy or territory == "enemy" or territory == "contested"
 		threat = math.max(threat, self.ai.threatam:ThreatFor(BUILDER_UNIT, i))
 	end
-	ZONE.threat = threat
-	ZONE.territory = enemy and (ours and "contested" or "enemy") or ours and "ours" or "neutral"
+	FIELD.threat = threat
+	FIELD.territory = enemy and (ours and "contested" or "enemy") or ours and "ours" or "neutral"
 end
 
-function EcoAM:giveZone(ZONE) --to the team with the closest anchor; not a zone of the enemy, or all taken by the others
-	ZONE.team = nil
-	if ZONE.territory == "enemy" or ZONE.COUNT.free + ZONE.COUNT.ours == 0 then
+function EcoAM:giveField(FIELD) --to the team with the closest anchor; not a field of the enemy, or all taken by the others
+	FIELD.team = nil
+	if FIELD.territory == "enemy" or FIELD.COUNT.free + FIELD.COUNT.ours == 0 then
 		return
 	end
-	local TEAM = self:closestTeam(ZONE.GROUP.POS)
+	local TEAM = self:closestTeam(FIELD.GROUP.POS)
 	if TEAM then
-		ZONE.team = TEAM.id
-		TEAM.ZONES[#TEAM.ZONES + 1] = ZONE
+		FIELD.team = TEAM.id
+		TEAM.FIELDS[#TEAM.FIELDS + 1] = FIELD
 	end
 end
 
@@ -819,8 +819,8 @@ function EcoAM:DrawDebug()
 			self.ai.gridgm:DrawCell(self.map, i, COLOURS[LETTER_COLOURS[letter] .. "Glass"], label, CHANNEL)
 		end
 	end
-	for _, ZONE in ipairs(self.ZONES) do
-		local label = "metal " .. (ZONE.team and "team " .. ZONE.team or "nobody")
-		self.map:DrawPoint(ZONE.GROUP.POS, ZONE.team and COLOURS.green or COLOURS.white, label, CHANNEL)
+	for _, FIELD in ipairs(self.FIELDS) do
+		local label = "metal " .. (FIELD.team and "team " .. FIELD.team or "nobody")
+		self.map:DrawPoint(FIELD.GROUP.POS, FIELD.team and COLOURS.green or COLOURS.white, label, CHANNEL)
 	end
 end

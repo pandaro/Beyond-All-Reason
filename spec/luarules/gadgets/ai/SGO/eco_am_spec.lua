@@ -223,11 +223,11 @@ describe("SGO EcoAM", function()
 		start(OURS, 10, 10)
 		start(ALLIED, 12, 12)
 		load()
-		assert.same({ {}, {} }, { ecoam:Nuclei(OURS), ecoam:MetalZones(OURS) })
+		assert.same({ {}, {} }, { ecoam:Nuclei(OURS), ecoam:MetalFields(OURS) })
 		round()
 		assert.is_true(#ecoam:Nuclei(OURS) > 0)
-		assert.same({ {}, {} }, { ecoam:Nuclei(ALLIED), ecoam:MetalZones(ALLIED) })
-		assert.same({ {}, {} }, { ecoam:Nuclei(7), ecoam:MetalZones(7) })
+		assert.same({ {}, {} }, { ecoam:Nuclei(ALLIED), ecoam:MetalFields(ALLIED) })
+		assert.same({ {}, {} }, { ecoam:Nuclei(7), ecoam:MetalFields(7) })
 	end)
 
 	describe("regions", function()
@@ -1107,7 +1107,7 @@ describe("SGO EcoAM", function()
 		end)
 	end)
 
-	describe("zones of metal", function()
+	describe("fields of metal", function()
 		-- a group of metal spots at X, Z of every place, as MapGM makes them; the last one is geo if asked
 		local function group(places, geo)
 			local mapgm = world.ally.mapgm
@@ -1131,30 +1131,30 @@ describe("SGO EcoAM", function()
 			turns(2)
 		end
 
-		local function zones(teamId)
+		local function fields(teamId)
 			local list = {}
-			for n, ZONE in ipairs(ecoam:MetalZones(teamId)) do
-				list[n] = ZONE.GROUP
-				assert.equal(teamId, ZONE.team)
+			for n, FIELD in ipairs(ecoam:MetalFields(teamId)) do
+				list[n] = FIELD.GROUP
+				assert.equal(teamId, FIELD.team)
 			end
 			return list
 		end
 
 		local function states(GROUP)
-			for _, ZONE in ipairs(ecoam.ZONES) do
-				if ZONE.GROUP == GROUP then
+			for _, FIELD in ipairs(ecoam.FIELDS) do
+				if FIELD.GROUP == GROUP then
 					local list = {}
-					for n, SPOT in ipairs(ZONE.SPOTS) do
+					for n, SPOT in ipairs(FIELD.SPOTS) do
 						assert.equal(GROUP.SPOTS[n], SPOT.spot)
 						list[n] = SPOT.state
 					end
-					return list, ZONE
+					return list, FIELD
 				end
 			end
 		end
 
-		local function count(ZONE)
-			local COUNT = ZONE.COUNT
+		local function count(FIELD)
+			local COUNT = FIELD.COUNT
 			return { COUNT.free, COUNT.ours, COUNT.ally, COUNT.enemy }
 		end
 
@@ -1166,11 +1166,11 @@ describe("SGO EcoAM", function()
 			local right = group({ { 17, 3 } })
 			local middle = group({ { 11, 10 }, { 12, 12 } })
 			look()
-			assert.same({ { left }, { right, middle } }, { zones(OURS), zones(ALLIED) })
+			assert.same({ { left }, { right, middle } }, { fields(OURS), fields(ALLIED) })
 
 			world:place(30, "lab", OURS, cell(10, 10))
 			round()
-			assert.same({ { left, middle }, { right } }, { zones(OURS), zones(ALLIED) })
+			assert.same({ { left, middle }, { right } }, { fields(OURS), fields(ALLIED) })
 		end)
 
 		it("of a team that is dead are free, and go to the others", function()
@@ -1182,12 +1182,12 @@ describe("SGO EcoAM", function()
 			look()
 			world.deadTeams[ALLIED] = true
 			round()
-			assert.same({ { left, right }, {} }, { zones(OURS), zones(ALLIED) })
+			assert.same({ { left, right }, {} }, { fields(OURS), fields(ALLIED) })
 			world.deadTeams[OURS] = true
 			round()
-			assert.same({ {}, {} }, { zones(OURS), zones(ALLIED) })
-			local _, ZONE = states(left)
-			assert.is_nil(ZONE.team)
+			assert.same({ {}, {} }, { fields(OURS), fields(ALLIED) })
+			local _, FIELD = states(left)
+			assert.is_nil(FIELD.team)
 		end)
 
 		it("have the spots by who has an extractor there", function()
@@ -1204,11 +1204,11 @@ describe("SGO EcoAM", function()
 			world:place(35, "turret", OURS, cell(10, 2))
 			look()
 
-			local list, ZONE = states(GROUP)
+			local list, FIELD = states(GROUP)
 			assert.same({ "ours", "ally", "enemy", "free", "ours" }, list)
-			assert.same({ 1, 2, 1, 1 }, count(ZONE))
-			assert.same({ OURS, ALLIED, OURS }, { ZONE.SPOTS[1].team, ZONE.SPOTS[2].team, ZONE.SPOTS[5].team })
-			assert.is_nil(ZONE.SPOTS[3].team)
+			assert.same({ 1, 2, 1, 1 }, count(FIELD))
+			assert.same({ OURS, ALLIED, OURS }, { FIELD.SPOTS[1].team, FIELD.SPOTS[2].team, FIELD.SPOTS[5].team })
+			assert.is_nil(FIELD.SPOTS[3].team)
 			assert.same({ "free" }, (states(other)))
 
 			world.units[30] = nil
@@ -1217,10 +1217,10 @@ describe("SGO EcoAM", function()
 			world:place(36, "turret", ENEMY, cell(4, 2))
 			enemyam:UnitEnteredLos(36, ENEMY, ALLY, world.ids.turret)
 			round()
-			list, ZONE = states(GROUP)
+			list, FIELD = states(GROUP)
 			assert.same({ "free", "ally", "free", "free", "free" }, list)
-			assert.same({ 4, 0, 1, 0 }, count(ZONE))
-			assert.is_nil(ZONE.SPOTS[1].team)
+			assert.same({ 4, 0, 1, 0 }, count(FIELD))
+			assert.is_nil(FIELD.SPOTS[1].team)
 		end)
 
 		it("take a geothermal of the enemy too, and the extractors of every team of SGO are ours", function()
@@ -1264,8 +1264,8 @@ describe("SGO EcoAM", function()
 			local GROUP = group({ { 2, 2 }, { 3, 2 } })
 			local one, two = cell(2, 2), cell(3, 2)
 			look()
-			local _, ZONE = states(GROUP)
-			assert.same({ "neutral", 0 }, { ZONE.territory, ZONE.threat })
+			local _, FIELD = states(GROUP)
+			assert.same({ "neutral", 0 }, { FIELD.territory, FIELD.threat })
 			for _, case in ipairs({
 				{ "ours", "neutral", "ours" },
 				{ "neutral", "enemy", "enemy" },
@@ -1275,11 +1275,11 @@ describe("SGO EcoAM", function()
 			}) do
 				territory[one], territory[two] = case[1], case[2]
 				round()
-				assert.equal(case[3], ZONE.territory)
+				assert.equal(case[3], FIELD.territory)
 			end
 			threat[one], threat[two] = 300, 200
 			round()
-			assert.equal(300, ZONE.threat)
+			assert.equal(300, FIELD.threat)
 		end)
 
 		it("are of nobody when they are of the enemy, or all taken by the others", function()
@@ -1295,16 +1295,16 @@ describe("SGO EcoAM", function()
 			enemyam:UnitEnteredLos(31, ENEMY, ALLY, world.ids.mex)
 			world:place(32, "mex", OURS, cell(14, 2))
 			look()
-			assert.same({ contested, mine }, zones(OURS))
+			assert.same({ contested, mine }, fields(OURS))
 
 			territory = {}
 			world.units[30] = nil
 			round()
-			assert.same({ enemy, taken, contested, mine }, zones(OURS))
-			local _, ZONE = states(enemy)
+			assert.same({ enemy, taken, contested, mine }, fields(OURS))
+			local _, FIELD = states(enemy)
 			territory[cell(2, 2)] = "enemy"
 			round()
-			assert.is_nil(ZONE.team)
+			assert.is_nil(FIELD.team)
 		end)
 
 		it("are none on a metal map, the nuclei are", function()
@@ -1314,12 +1314,12 @@ describe("SGO EcoAM", function()
 			group({ { 2, 2 } })
 			load()
 			round()
-			assert.same({}, ecoam:MetalZones(OURS))
-			assert.same({}, ecoam.ZONES)
+			assert.same({}, ecoam:MetalFields(OURS))
+			assert.same({}, ecoam.FIELDS)
 			assert.equal("T1", kinds()[1])
 		end)
 
-		it("tell the state of a spot, and free for one that is not of a zone", function()
+		it("tell the state of a spot, and free for one that is not of a field", function()
 			start(OURS, 4, 10)
 			local GROUP = group({ { 2, 2 }, { 3, 2 } })
 			world:place(30, "mex", ALLIED, cell(2, 2))
@@ -1335,19 +1335,19 @@ describe("SGO EcoAM", function()
 			start(OURS, 4, 10)
 			group({ { 2, 2 } })
 			look()
-			local list, ZONE = ecoam:MetalZones(OURS), ecoam:MetalZones(OURS)[1]
+			local list, FIELD = ecoam:MetalFields(OURS), ecoam:MetalFields(OURS)[1]
 			round()
-			assert.equal(list, ecoam:MetalZones(OURS))
-			assert.same({ ZONE }, list)
+			assert.equal(list, ecoam:MetalFields(OURS))
+			assert.same({ FIELD }, list)
 		end)
 	end)
 
-	it("looks at the teams and the zones once a round, and makes the front only to compare places", function()
+	it("looks at the teams and the fields once a round, and makes the front only to compare places", function()
 		rectangle(5, 5, 15, 15)
 		start(OURS, 10, 10)
 		load()
 		local calls = {}
-		for _, name in ipairs({ "lookTeams", "lookZones", "makeFront", "addNucleus" }) do
+		for _, name in ipairs({ "lookTeams", "lookFields", "makeFront", "addNucleus" }) do
 			local method = ecoam[name]
 			calls[name] = 0
 			ecoam[name] = function(...)
@@ -1357,10 +1357,10 @@ describe("SGO EcoAM", function()
 		end
 		round()
 		local searches = #kinds() + 1 -- and the one that finds no room
-		assert.same({ lookTeams = 1, lookZones = 1, makeFront = 1, addNucleus = searches }, calls)
+		assert.same({ lookTeams = 1, lookFields = 1, makeFront = 1, addNucleus = searches }, calls)
 		round()
 		round()
-		assert.same({ lookTeams = 3, lookZones = 3, makeFront = 1, addNucleus = searches }, calls)
+		assert.same({ lookTeams = 3, lookFields = 3, makeFront = 1, addNucleus = searches }, calls)
 		territory[cell(20, 20)] = "ours"
 		round()
 		round()
