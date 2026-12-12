@@ -481,6 +481,55 @@ describe("SGO military_scout", function()
 		)
 	end)
 
+	describe("the scout with the attack", function()
+		local SQUAD = {} ---@type table a squad of attack of 3 armpw at 100, 100
+		local FAR ---@type table another armflea, at 2000, 1000
+
+		before_each(function()
+			FAR = M.unit("armflea", 2000, 1000)
+			local list = M.army(3)
+			SQUAD = M.squadOf(list[1])
+			SQUAD.state, SQUAD.MISSION = "active", militarytm.MISSIONS.attack
+			SQUAD.centreX, SQUAD.centreZ = 100, 100
+		end)
+
+		it("is the closest scout of the ground, one for the squad that goes, that guards a unit of it", function()
+			militarytm:scoutsWithAttacks(world.frame)
+			assert.same({ scout, SQUAD, false }, { SQUAD.scout, scout.withSquad, FAR.withSquad })
+			assert.equal(SQUAD, scout.guarding.squad)
+			assert.equal(1, #M.ordersOf(CMD.GUARD))
+			militarytm:scoutsWithAttacks(world.frame + 30)
+			assert.same({ scout, false }, { SQUAD.scout, FAR.withSquad })
+			assert.equal(1, #M.ordersOf(CMD.GUARD))
+		end)
+
+		it("is none without a scout: the squad goes the same", function()
+			militarytm.SCOUTS = {}
+			militarytm:scoutsWithAttacks(world.frame)
+			assert.same({ false, "attack" }, { SQUAD.scout, SQUAD.MISSION.name })
+		end)
+
+		it("is another when it died, and scouts again when the attack is over", function()
+			militarytm:scoutsWithAttacks(world.frame)
+			militarytm:removeScout(scout)
+			assert.is_false(SQUAD.scout)
+			militarytm:scoutsWithAttacks(world.frame)
+			assert.same({ FAR, SQUAD }, { SQUAD.scout, FAR.withSquad })
+			SQUAD.MISSION = false
+			militarytm:scoutsWithAttacks(world.frame)
+			assert.same({ false, false }, { SQUAD.scout, FAR.withSquad })
+		end)
+
+		it("picks no cell and gives no order of its own while it goes with the squad", function()
+			world.ages[cell(3, 2)] = 5000
+			militarytm:turnScouts(world.frame)
+			assert.equal(scout, SQUAD.scout)
+			assert.is_nil(scout.targetCell)
+			militarytm:scoutDanger(scout, world.frame, "hit")
+			assert.same({ SQUAD, nil }, { scout.withSquad, scout.targetCell })
+		end)
+	end)
+
 	describe("the record", function()
 		it("endScoutTrip: once a trip, its line; ScoutEndsText of the trips and of the attacks", function()
 			world.env.DebugGM.BLACKBOX = true

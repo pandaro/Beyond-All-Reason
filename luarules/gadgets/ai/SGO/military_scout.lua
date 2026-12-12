@@ -17,6 +17,10 @@
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of TacticTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
+--The scout with the attack: every squad of attack takes one scout of the ground of the team, the closest that reaches it (not a plane,
+--not one that sweeps), as a support: it guards a unit of the squad, with no orders of its own, until the attack is over
+--or the squad is gone; then it scouts again. A squad whose scout died takes another when there is one; none is made
+--for it. The black box has a line withscout when a squad takes one
 --How many scouts are wanted (ScoutWant, for batch:scout) does not depend on the time but on what we know (the user, 10
 --December 2026: "they decrease with the part of the area scouted and with the sighting of commanders and labs"):
 --  area = the part of the cells that our scouts reach from the base without danger ever seen (ScoutedAM:SafeSeenShare:
@@ -183,6 +187,7 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.radarLook, scout.radarX, scout.radarZ = 0, nil, nil ---@type integer, number?, number?
 	scout.sweep = false ---@type boolean it sweeps a zone (sweepX, sweepZ: the last point; sweepFrame: since)
 	scout.sweepX, scout.sweepZ, scout.sweepFrame = 0, 0, 0 ---@type number, number, integer
+	scout.withSquad, scout.guarding = false, false ---@type table|false, table|false the squad of attack, the unit it guards
 end
 
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
@@ -201,6 +206,9 @@ function MilitaryTM:removeScout(scout) --it is dead
 	self:endScoutTrip(scout, "dead", frame)
 	if scout.sweep then
 		self:endSweep(scout, "dead", frame)
+	end
+	if scout.withSquad then
+		self:leaveSquad(scout)
 	end
 	self:release(scout)
 	local SCOUTS = self.SCOUTS
@@ -234,9 +242,13 @@ function MilitaryTM:turnScouts(frame)
 		self:sweepOrders(frame)
 		self:forgetFailed("aggress", frame) --the prey given up that died or went out of sight too
 	end
+	self:scoutsWithAttacks(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
+		if scout.withSquad then --it guards its squad
+			x = nil
+		end
 		if x and scout.radarPlane then
 			self:turnRadar(scout, x, z, frame)
 		elseif x and scout.sweep then
@@ -321,7 +333,7 @@ function MilitaryTM:sweepOrders(frame)
 			local best ---@type table?
 			for _, scout in ipairs(self.SCOUTS) do
 				local x, z = scout:Position()
-				local free = not scout.sweep and not scout.aggress and not scout.radarPlane
+				local free = not scout.sweep and not scout.aggress and not scout.radarPlane and not scout.withSquad
 				local cheaper = not best or scout.UNIT.metalCost < best.UNIT.metalCost
 				if x and free and cheaper and scout.UNIT.mtype ~= "air" then
 					if self.ai.mapgm:Reachable(scout.UNIT.mtype, x, z, ORDER.x, ORDER.z) then
@@ -729,7 +741,7 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
 		return
-	elseif scout.sweep then --it goes on: it is there to be lost
+	elseif scout.sweep or scout.withSquad then --it goes on: it is there to be lost, or with its squad
 		return
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
@@ -743,6 +755,77 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if x then
 		self:pickCell(scout, x, z)
 	end
+end
+
+-- the scout with the attack
+
+--the scouts with a squad keep it while its attack goes on (a new unit to guard if that one left it), or let it go;
+--every squad of attack without a scout takes one (scoutFor)
+function MilitaryTM:scoutsWithAttacks(frame)
+	local ATTACK = MilitaryTM.MISSIONS.attack
+	for _, scout in ipairs(self.SCOUTS) do
+		local SQUAD = scout.withSquad
+		if SQUAD and (SQUAD.gone or #SQUAD.MEMBERS == 0 or SQUAD.MISSION ~= ATTACK) then
+			self:leaveSquad(scout)
+		elseif SQUAD and scout.guarding.squad ~= SQUAD then
+			self:scoutGuards(scout, SQUAD)
+		end
+	end
+	for _, SQUAD in ipairs(self.SQUADS) do
+		if not SQUAD.scout and not SQUAD.gone and SQUAD.state == "active" and SQUAD.MISSION == ATTACK then
+			self:scoutFor(SQUAD, frame)
+		end
+	end
+end
+
+--the closest scout of the ground that reaches the squad, not with another squad, not a radar plane nor on a sweep: it
+--leaves its trip or its attack and guards a unit of the squad. Nothing without one
+function MilitaryTM:scoutFor(SQUAD, frame)
+	local mapgm, cx, cz = self.ai.mapgm, SQUAD.centreX, SQUAD.centreZ
+	local best, closest = nil, math.huge ---@type table?, number
+	for _, scout in ipairs(self.SCOUTS) do
+		local x, z = scout:Position()
+		local free = x
+			and not scout.withSquad
+			and not scout.radarPlane
+			and not scout.sweep
+			and scout.UNIT.mtype ~= "air"
+		if free then
+			local distance = Toolbox.DistanceSquared(x, z, cx, cz)
+			if distance < closest and mapgm:Reachable(scout.UNIT.mtype, x, z, cx, cz) then
+				best, closest = scout, distance
+			end
+		end
+	end
+	if not best then
+		return
+	end
+	if best.aggress then
+		self:endAggress(best, "withsquad", frame)
+	end
+	self:endScoutTrip(best, "withsquad", frame)
+	self:release(best)
+	best.withSquad, SQUAD.scout = SQUAD, best
+	self:scoutGuards(best, SQUAD)
+	if DebugGM.BLACKBOX then
+		local text =
+			string.format("squad=%d scout=%d def=%s units=%d", SQUAD.id, best.id, best.UNIT.name, #SQUAD.MEMBERS)
+		DebugGM.BB(frame, self.teamId, "withscout", text)
+	end
+end
+
+function MilitaryTM:scoutGuards(scout, SQUAD) --it guards the leader of the squad, or its first unit
+	local guarded = SQUAD.leader or SQUAD.MEMBERS[1]
+	scout.guarding = guarded
+	scout:Guard(guarded.id)
+end
+
+function MilitaryTM:leaveSquad(scout) --it leaves its squad, and scouts again
+	local SQUAD = scout.withSquad
+	if SQUAD and SQUAD.scout == scout then
+		SQUAD.scout = false
+	end
+	scout.withSquad, scout.guarding = false, false
 end
 
 -- the aggression
