@@ -2,6 +2,7 @@
 
 Partite di SGO contro BARb, una alla volta, senza nessuno al PC. **Raccoglie dati e basta**: non modifica il codice
 di SGO e non decide niente sul gioco. Prima gioca i lavori in coda (le schede), poi i giri liberi sul pool di mappe.
+Rigioca anche i replay delle partite dei giocatori veri, con lo stesso osservatore e le stesse tabelle.
 
 Il codice sta qui, in `.ai-notes/tools/suite/`; il comando `suite` è il link `~/.local/bin/suite` → `suite` di questa
 cartella. I dati stanno in `~/.spring/sgo-suite/`.
@@ -16,6 +17,7 @@ cartella. I dati stanno in `~/.spring/sgo-suite/`.
 | `suite stato` | cosa gira, cosa c'è in coda, cosa è stato saltato, le ultime partite |
 | `suite guarda [gruppo]` | la prossima partita (di quel gruppo, se detto) con la grafica, a velocità normale |
 | `suite scena <nome> [corse] [commit]` | una scena del banco (`run_sgo_scene.sh`) nel clone, una corsa alla volta; di norma 4 corse sull'HEAD del repository vero; aspetta la partita della suite in corso |
+| `suite replay <file.sdfz \| cartella> ...` | mette in coda i replay (una cartella: tutti i `.sdfz` dentro) come una scheda di tipo `replay`; li copia in `replay/<scheda>/` e dice per ognuno formato, mappa, durata, motore e gioco |
 
 Opzioni di `suite via` (e di `suite corri`, il ciclo stesso in questo terminale):
 
@@ -25,17 +27,19 @@ Opzioni di `suite via` (e di `suite corri`, il ciclo stesso in questo terminale)
 - `--specchio` ogni partita libera seguita dalla sua a specchio (stessa mappa, lati scambiati);
 - `--riferimento` giri liberi di BARb contro BARb;
 - `--solo-coda` si ferma a coda vuota, niente giri liberi;
-- `--senza-controllore`, `--controllo SECONDI` (di norma 900).
+- `--senza-comandi` niente tabella `comandi` nei giri liberi (di norma c'è: vedi sotto);
+- `--senza-controllore`, `--controllo SECONDI` (di norma 300: ogni quanto guarda lo script del controllore).
 
-Comandi del controllore (servono a lui, si possono usare a mano): `suite controllo`, `suite rilancia`,
-`suite nota <testo>`, `suite vivo`.
+Comandi del controllore (servono a lui, si possono usare a mano): `suite sorveglia`, `suite controllo`,
+`suite rilancia`, `suite nota <testo>`, `suite vivo`.
 
 ## Una partita
 
 - **Il clone.** Un motore gioca solo il clone `~/.spring/sgo-suite/giochi/games/BAR.sdd`. Prima di ogni lavoro la
   suite fa `git fetch` dal repository vero (il remoto `vero` del clone) e, prima di ogni partita, `git checkout` del
-  commit che serve. L'osservatore (`suite_observer.lua`), il gadget di controllo (`../engine_game_gadget.lua`) e la
-  scatola nera accesa sono modifiche dell'albero di lavoro del clone, rimesse a posto dopo la partita. Il motore parte
+  commit che serve. L'osservatore (il gadget `suite_observer.lua` con dentro `observer_core.lua`), il gadget di
+  controllo (`../engine_game_gadget.lua`) e la scatola nera accesa sono modifiche dell'albero di lavoro del clone,
+  rimesse a posto dopo la partita. Il motore parte
   con `--isolation --write-dir`, e la sua cartella `games` contiene solo il clone. Il repository vero non lo vede mai.
 - **Una alla volta.** Una partita parte solo se non gira nessun `spring` o `spring-headless` e ci sono almeno 10 GB
   di memoria libera; altrimenti aspetta. Se durante la partita la memoria libera scende sotto il 10%, la partita si
@@ -47,6 +51,10 @@ Comandi del controllore (servono a lui, si possono usare a mano): `suite control
 - **Giri liberi.** Un giro è una partita per gruppo, mappa estratta dal pool (`pool.json`) senza ripetizioni, lati
   alternati, fazioni di SGO a rotazione, SGO contro BARb; commit: la branca `sgo1` del repository vero quando la suite
   parte; scatola nera accesa.
+
+- **La velocità.** La mette l'osservatore (`setmaxspeed 100`, `setminspeed 100` al frame 1) solo in una partita
+  senza grafica che non è un replay; lo startscript non la mette più tra i comandi di debug, che il replay rieseguiva:
+  il replay di una partita della suite si apre a velocità normale e si rallenta.
 
 ## Una scheda
 
@@ -76,15 +84,44 @@ in `coda/scartate/` con il perché.
   SGO (0 o 1; con `alterna_lati` cambia a ogni ripetizione; le start box dal pool).
 - `ripetizioni` per ogni commit della serie; con `alterna_commit` (di norma sì) l'ordine è prima, dopo, prima, dopo…,
   senza prima tutte quelle del primo commit.
+- `comandi` (della scheda o di una serie): `false` per non scrivere la tabella `comandi`; di norma sì.
 - `riassunti`, alla fine, per serie, sulle partite giocate fino in fondo: `termometro` e `scaletta` (il primo commit
   contro ognuno degli altri), `perso` (`blackbox.py --perso`) e `tempi` (`tempi.py`), uno per commit. Più
   `partite.tsv`, ogni tentativo di ogni partita.
+
+## I replay
+
+`suite replay <file o cartella>` mette i replay in coda come una scheda (`"tipo": "replay"`, `"replay": [i file]`).
+Girano come le altre partite: uno alla volta, stessa guardia della memoria, dati in `dati/<giorno>/<partita>/` (la
+partita si chiama `<ora>-replay-<formato>-<codice>`), riga in `partite.jsonl`.
+
+- **Si rigioca, non si legge.** Il replay gira nel suo motore e nel suo gioco, senza grafica; l'osservatore è un
+  widget (`suite_observer_widget.lua` con dentro `observer_core.lua`) messo in `LuaUI/Widgets` della cartella di
+  lavoro: il gioco ufficiale non si tocca, un widget utente in un replay è ammesso e vede tutte le squadre. Scrive in
+  `LuaUI/Config` (l'unico posto dove un widget utente scrive), porta la velocità al massimo da prima del via e chiude il
+  motore alla fine della partita (o alla fine del demo, se la partita non finisce: dopo, un motore senza grafica
+  andrebbe avanti per sempre). Tempi, motore e gioco già presenti: 1v1 di 13 minuti 28 s, 2v2 di 16 minuti 32 s, FFA
+  da 3 di 11 minuti 26 s, 8v8 di 23 minuti 134 s; 4,6–5,6 GB di memoria.
+- **Cosa serve.** L'intestazione del replay (`replay_header.py <file>`) dice motore, gioco e mappa. Prima di giocarlo
+  la suite cerca il motore in `~/.spring/engine` (e nei motori del launcher di BAR) e se manca lo scarica dalle
+  release di RecoilEngine (`recoil_<versione>_amd64-linux.7z`, circa 120 MB estratto); gioco e mappa li chiede a
+  `pr-downloader` (quello dei motori di `~/.spring/engine`, con le impostazioni del launcher) in `~/.spring`: una
+  versione del gioco costa pochi MB, il pool ha quasi tutto; una mappa da 10 a 100 MB.
+- **Saltati, non crash.** Un replay illeggibile, con qualcosa che non si scarica, che si desincronizza o che finisce
+  più di 20 secondi prima della sua durata senza la fine della partita è saltato con il motivo: riga in
+  `saltate.json` (con `replay` e `motivo`; non toglie la mappa dai giri liberi), esito `replay_illeggibile`,
+  `replay_mancano`, `replay_desync` o `replay_corta`. Non conta tra le saltate di fila. Un crash vero si riprova come
+  le altre partite.
+- **Da dove.** I replay si scaricano a mano dal sito dei replay di BAR (il pulsante del file su ogni replay). Un
+  comando per scaricarli non c'è: il sito non ha un modo documentato per elencarli e scaricarli
+  (`api.bar-rts.com` è il retro del sito, senza documentazione).
 
 ## Dove finiscono i dati
 
 | cartella o file | cosa |
 |---|---|
-| `dati/<giorno>/<partita>/` | le tabelle della partita in parquet, ognuna con `partita_id`: `partite`, `squadre`, `tipi`, `squadre_tick`, `unita_eventi`, `danni_minuto`, `snapshot`, `errori`, `bb_<tipo>` (le righe della scatola nera, una tabella per tipo), `timer` (il riepilogo dei timer del framework); `riassunto.json` |
+| `dati/<giorno>/<partita>/` | le tabelle della partita in parquet, ognuna con `partita_id`: `partite`, `squadre`, `tipi`, `squadre_tick`, `unita_eventi`, `danni_minuto`, `snapshot`, `comandi` (se accesa), `errori`, `bb_<tipo>` (le righe della scatola nera, una tabella per tipo), `timer` (il riepilogo dei timer del framework); `riassunto.json` |
+| `replay/<scheda>/` | i replay messi in coda da `suite replay` |
 | `dati/<scheda>/` | i riassunti di una scheda |
 | `infolog/<giorno>/<partita>.txt.gz` | ogni infolog, compresso |
 | `demo/<giorno>/<partita>.sdfz` | i replay (solo dove lo startscript li registra) |
@@ -100,15 +137,48 @@ del motore; il rumore noto della grafica in headless si scarta (elenco `NOISE` i
 parquet: `~/.spring/sgo-suite/venv/bin/python` con `duckdb`, per esempio
 `duckdb.sql("select * from 'dati/*/*/partite.parquet'")`.
 
+### Le colonne dei replay, e cosa manca
+
+Le tabelle sono le stesse per le partite della suite e per i replay; dove un dato non c'è la colonna resta e vale
+nullo. In fondo a `partite`: `origine` (`suite` o `replay`), `comandi` (la tabella accesa o no) e, per i replay,
+`partita_vera` (l'identificativo della partita, lo stesso del sito), `data_vera`, `gioco` (la versione),
+`durata_vera_s`, `replay` (il file); `engine` è la cartella del motore. Tutte le partite hanno le stesse colonne in
+`partite` (nulle dove non servono: un replay non ha commit, una partita libera non ha scheda). In fondo a `squadre`: `giocatore` (il nome, in una colonna sola:
+chi analizza la può togliere), `grado`, `abilita` e `incertezza` (dall'intestazione). Nei replay `ai` vale `umano`
+o il nome dell'AI, `profilo` è vuoto. Nei replay non ci sono `bb_*` e `timer` (sono di SGO), né `errori` di SGO.
+Due differenze di misura: il gestore dei widget del gioco non passa a un widget chi ha fatto un danno, quindi in
+`danni_minuto` dei replay l'attaccante è l'ultimo che ha colpito l'unità (`Spring.GetUnitLastAttacker`) e il danno
+di un attaccante già morto non si conta; `ai_engine` vale `player` per un umano.
+
+### La tabella `comandi`
+
+Un comando dato a un'unità, una riga: `frame`, `team`, `unit_id`, `def_id` (il tipo dell'unità, come in `tipi`),
+`cmd_id` e `comando` (il nome, da `CMD` e dai comandi del gioco; `build` per una costruzione), il bersaglio: un posto
+(`x`, `z` in quadrati da 8 elmos, `raggio` per un'area), o un'unità o una feature (`bersaglio_id`, `bersaglio_def_id`,
+`bersaglio_tipo` `unita` o `feature`), o un valore (`valore`: uno stato, un numero); `costruisce_def_id` per una
+costruzione; `in_coda` (con shift), `opzioni` (le opzioni codificate del motore), `giocatore` (chi l'ha dato; -1 per
+il codice), `da_lua` (dato da codice Lua). Lo stesso comando alla stessa unità sullo stesso bersaglio entro 15 frame
+dall'ultima riga non si riscrive. Accesa di norma, nei replay e nelle partite della suite; si spegne con
+`"comandi": false` in una scheda o `--senza-comandi` nei giri liberi. Quanto pesa, su quattro 4v4 di SGO da 30 minuti
+su High Noon (due con, due senza, alternate): 185.000 e 212.000 righe (BARb ne dà sette volte più di SGO), 9,4 e
+10,7 MB di CSV, 1,6 e 1,8 MB di parquet; tempo reale 158 e 166 s contro 144 e 164 senza, circa il 5% in più (il 3,5%
+a parità di unità in gioco), sotto il 10% che l'avrebbe spenta di norma. Nei replay: 6.000–27.000 righe in una
+1v1, una 2v2 o una FFA da 3 di 11–16 minuti (0,3–1,4 MB di CSV), 203.000 in una 8v8 di 23 minuti (10,8 MB di CSV,
+1,3 MB di parquet); la 1v1 si rigioca in 23,5 s con e senza la tabella.
+
 ## Il controllore
 
-Una sessione di Claude Code con Haiku, nella finestra tmux `controllore` (`controllore.sh`, prompt fisso in
-`controllore.md`), ogni quindici minuti. Può eseguire solo `suite controllo` e `suite rilancia`: non tocca codice,
-coda o file. A ogni controllo legge cosa è successo dall'ultimo (suite viva o no, partite finite con esito ed errori,
-partite finite troppo presto, SGO che non costruisce o non fa esercito, saltate, memoria e disco) e risponde con la
-nota del giorno, corta e senza interpretazioni, che `controllore.sh` scrive in `note/<giorno>.md` (`suite nota -`). Se la suite è morta senza un motivo scritto la rilancia; la
-suite non si lascia rilanciare una terza volta di fila (si ferma e scrive perché). Il controllore smette dopo il
-controllo che trova la suite ferma con un motivo scritto. Il suo diario: `controllore.log`.
+Lo script `controllore.sh`, nella finestra tmux `controllore`, guarda da solo ogni cinque minuti (`suite sorveglia`):
+la suite viva e con segni recenti, le partite finite con i dati e senza allarmi, nessuna saltata, memoria e disco (uno
+stato che dura conta una volta, quando comincia). Chiama Haiku (una sessione di Claude Code, prompt fisso in
+`controllore.md`) solo quando è successo qualcosa (un allarme, una partita saltata, la suite morta o ferma) e una
+volta alla fine. Haiku può eseguire solo `suite controllo` e `suite rilancia`: non tocca codice, coda o file. A ogni
+chiamata legge cosa è successo dalla sua chiamata precedente (suite viva o no, partite finite con esito ed errori,
+partite finite troppo presto, SGO che non costruisce in una partita di almeno 5 minuti o non fa esercito in una di
+almeno 10, saltate, memoria e disco) e risponde con la nota del giorno, corta e senza interpretazioni, che
+`controllore.sh` scrive in `note/<giorno>.md` (`suite nota -`). Se la suite è morta senza un motivo scritto la
+rilancia; la suite non si lascia rilanciare una terza volta di fila (si ferma e scrive perché). Quando la suite è
+ferma con un motivo scritto Haiku scrive l'ultima nota e il controllore smette. Il diario: `controllore.log`.
 
 Le regole meccaniche (riprova, salta, fermati, quanti rilanci) stanno nella suite, in `suite.py`: il controllore le
 osserva e basta.
