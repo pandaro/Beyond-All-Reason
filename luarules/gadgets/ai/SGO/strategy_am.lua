@@ -3,10 +3,12 @@ shard_include("debug_gm")
 shard_include("players")
 shard_include("strategy_lanes")
 shard_include("strategy_reactions")
+shard_include("trace")
 
 --the strategist of the alliance (the user, 2-9 December 2026): the flags of the roles of every team of SGO, the lane of
 --every team of the alliance, the urgent orders and the big projects. It reads EnemyAM, AlliesAM and ZonesGM and decides
---only at events: the start, the events of EnemyAM and AlliesAM, the death of a team; never on a timer. The teams of SGO
+--at events: the start, the events of EnemyAM and AlliesAM, the death of a team. At its turn (Update, SGO.SCHEDULE) it
+--looks only at the rows that change with the time (timed) and at the orders that expire. The teams of SGO
 --read it (Flags, Lane, Orders, Facing); the humans and the other AIs are seen, not commanded.
 --The flags are always all there and add up to 100: the share of metal, energy and buildpower of the team that goes to
 --each. The roles are stable: they change only when a team dies or an ally that is not of SGO starts a lab of planes; the
@@ -32,6 +34,15 @@ local NO_LANE = 0.5 --@tune 0.25 1
 local THREATENED = 0.5 --@tune 0.25 1
 local BIG_TARGET = 0.8 --@tune 0.5 1
 local NONE = {} ---@type table[] no orders
+--who carries out an order with a place, by its kind: the categories of ArmyGM of the units of the team that go there (of
+--attack, only the raiders). An order expires when the closest of them could have been there (distance over speed) and
+--none took it (Taken): it leaves a trace that keeps its key closed as long again. The others do not expire
+local EXECUTORS = {
+	defence = { "commander", "con", "engineer" },
+	sweep = { "airscout", "attack" },
+	raid = { "attack" },
+	bomb = { "bomber" },
+}
 
 StrategyAM.FLAG_NAMES = FLAG_NAMES
 
@@ -64,7 +75,7 @@ function StrategyAM:Init()
 	for _, team in ipairs(self.SGO_LIST) do
 		self.STATES[team], self.ORDERS[team] = {}, {}
 	end
-	self.lastAir = 0 ---@type integer the frame an enemy was last known in the air
+	self.TRACE = Trace.New("order") ---@type table team:key of the orders that expired (expire)
 	self.redraw = false ---@type boolean the flags changed since the last drawing
 	self.OUT = {} ---@type table[] the orders an EVENTS row gives, the same table every time
 	self.VERSION = {} ---@type table<integer, integer> team of SGO -> one more at every change of its flags
@@ -389,10 +400,6 @@ end
 --from EnemyAM and AlliesAM (Players:AddEvent), when it happens
 function StrategyAM:PlayerEvent(module, EVENT)
 	local from = module == self.ai.enemyam and "enemy" or "ally"
-	local frame = self.game:Frame()
-	if from == "enemy" and (self.ai.enemyam:AirMetal() > 0 or self:isAirClass(EVENT)) then
-		self.lastAir = frame
-	end
 	if from == "ally" and EVENT.kind == "lab" and EVENT.DATA.kind == "air" and not self.SGO[EVENT.team] then
 		self:roles()
 	end
@@ -403,8 +410,22 @@ function StrategyAM:PlayerEvent(module, EVENT)
 	end
 end
 
-function StrategyAM:isAirClass(EVENT)
-	return EVENT.kind == "class" and (EVENT.DATA.class == "armedAir" or EVENT.DATA.class == "bomber")
+--the turn: the rows that change with the time, the orders that expire, the flags
+function StrategyAM:Update()
+	for _, team in ipairs(self.SGO_LIST) do
+		if self:alive(team) and self.BASE[team] then
+			self:states(team, true)
+		end
+	end
+	self:expire(self.game:Frame())
+	for _, team in ipairs(self.SGO_LIST) do
+		if self:alive(team) and self.BASE[team] then
+			self:applyFlags(team)
+		end
+	end
+	if self.redraw then
+		self:DrawDebug()
+	end
 end
 
 function StrategyAM:react(from, EVENT) --the EVENTS rows of the event
@@ -435,10 +456,13 @@ function StrategyAM:refresh() --the STATES rows, the orders done, the big projec
 	end
 end
 
-function StrategyAM:states(team)
+function StrategyAM:states(team, timedOnly) --the STATES rows (only the timed ones, with timedOnly)
 	local STATES = self.STATES[team]
 	for _, ROW in ipairs(StrategyReactions.STATES) do
-		local holds = ROW.holds(self, team) == true
+		local holds = (not timedOnly or ROW.timed) and ROW.holds(self, team) == true
+		if timedOnly and not ROW.timed then
+			holds = STATES[ROW.name] == true
+		end
 		if holds ~= (STATES[ROW.name] == true) then
 			STATES[ROW.name] = holds
 			if ROW.ORDER and holds then
@@ -464,6 +488,9 @@ end
 ---@field x number?
 ---@field z number?
 ---@field since integer the frame it was given
+---@field given integer the frame of its place: since, or the last event of its key that moved it
+---@field expires integer? the frame it expires (expire): nil until the team has who carries it out, or without a place
+---@field taken boolean? who carries it out took it (Taken): it does not expire
 ---@field key string one order of a key at a time, for a team (for the alliance, the big projects)
 ---@field why string the row of the reactions that gave it
 ---@field size string? of antiair: light or heavy
@@ -476,23 +503,41 @@ function StrategyAM:reactLine(why, effect, team)
 	end
 end
 
-function StrategyAM:isOpen(team, key, alliance)
+function StrategyAM:openOrder(team, key, alliance) --the open order of the key of the team (of the alliance); nil if none
 	for _, other in ipairs(alliance and self.SGO_LIST or { team }) do
-		for _, ORDER in ipairs(self.ORDERS[other] or {}) do
+		for _, ORDER in ipairs(self.ORDERS[other] or NONE) do
 			if ORDER.key == key then
-				return true
+				return ORDER
 			end
 		end
 	end
-	return false
+	return nil
 end
 
-function StrategyAM:open(SPEC, ROW) --an order of SPEC to its team, unless one of its key is open
+function StrategyAM:isOpen(team, key, alliance)
+	return self:openOrder(team, key, alliance) ~= nil
+end
+
+--an order of SPEC to its team. With one of its key open, the new place moves it (and its time to expire starts again);
+--with its key in the trace (an order of it expired), none
+function StrategyAM:open(SPEC, ROW)
 	local team = SPEC.team
-	if not team or not self.SGO[team] or not self:alive(team) or self:isOpen(team, SPEC.key, SPEC.alliance) then
+	if not team or not self.SGO[team] or not self:alive(team) then
 		return
 	end
-	local ORDER = { since = self.game:Frame(), why = ROW.name, ROW = ROW }
+	local frame = self.game:Frame()
+	local OPEN = self:openOrder(team, SPEC.key, SPEC.alliance)
+	if OPEN then
+		if SPEC.x and (SPEC.x ~= OPEN.x or SPEC.z ~= OPEN.z) then
+			OPEN.x, OPEN.z, OPEN.given, OPEN.expires = SPEC.x, SPEC.z, frame, nil
+			self:orderLine("move", OPEN.key, team)
+		end
+		return
+	end
+	if Trace.Failed(self.TRACE, "order", team .. ":" .. SPEC.key, frame) then
+		return
+	end
+	local ORDER = { since = frame, given = frame, why = ROW.name, ROW = ROW }
 	for key, value in pairs(SPEC) do
 		if key ~= "team" and key ~= "alliance" then
 			ORDER[key] = value
@@ -506,13 +551,61 @@ function StrategyAM:open(SPEC, ROW) --an order of SPEC to its team, unless one o
 end
 
 function StrategyAM:close(team, key)
-	local LIST = self.ORDERS[team] or {}
+	local LIST = self.ORDERS[team] or NONE
 	for n = #LIST, 1, -1 do
 		if LIST[n].key == key then
-			if DebugGM.LINES.strategy then
-				spEcho(string.format("[SGO strategy] close %s team %d", key, team))
-			end
+			self:orderLine("close", key, team)
 			table.remove(LIST, n)
+		end
+	end
+end
+
+function StrategyAM:orderLine(what, key, team) --close, move, expire
+	if DebugGM.LINES.strategy then
+		spEcho(string.format("[SGO strategy] %s %s team %d", what, key, team))
+	end
+end
+
+--the frames for the closest unit of the team that carries out the order (EXECUTORS) to be at its place, at its speed
+--in a straight line; nil without one, or without a place
+function StrategyAM:reachFrames(team, ORDER)
+	local CATEGORIES = EXECUTORS[ORDER.kind]
+	if not CATEGORIES or not ORDER.x then
+		return nil
+	end
+	local alliesam, least = self.ai.alliesam, nil ---@type table, number?
+	for _, category in ipairs(CATEGORIES) do
+		for _, CARD in ipairs(alliesam:List(team, category)) do
+			local UNIT = CARD.UNIT
+			if (UNIT.speed or 0) > 0 and CARD.x and (category ~= "attack" or UNIT.raider) then
+				local frames = Toolbox.Distance(CARD.x, CARD.z, ORDER.x, ORDER.z) / UNIT.speed * Toolbox.SECOND
+				if not least or frames < least then
+					least = frames
+				end
+			end
+		end
+	end
+	return least
+end
+
+--the orders with a place that none took in the time for who carries them out to be there: closed, in the trace for as
+--long again
+function StrategyAM:expire(frame)
+	for _, team in ipairs(self.SGO_LIST) do
+		local LIST = self.ORDERS[team]
+		for n = #LIST, 1, -1 do
+			local ORDER = LIST[n]
+			if ORDER and not ORDER.taken then
+				if not ORDER.expires then
+					local frames = self:reachFrames(team, ORDER)
+					ORDER.expires = frames and ORDER.given + math.ceil(frames) or nil
+				end
+				if ORDER.expires and frame >= ORDER.expires then
+					Trace.Fail(self.TRACE, "order", team .. ":" .. ORDER.key, frame + ORDER.expires - ORDER.given)
+					self:orderLine("expire", ORDER.key, team)
+					table.remove(LIST, n)
+				end
+			end
 		end
 	end
 end
@@ -581,8 +674,8 @@ function StrategyAM:Frame()
 	return self.game:Frame()
 end
 
-function StrategyAM:LastAir()
-	return self.lastAir
+function StrategyAM:LastAir() --the frame an enemy plane was last seen (EnemyAM)
+	return self.ai.enemyam:LastAir()
 end
 
 function StrategyAM:IsSGO(team)
@@ -757,6 +850,15 @@ end
 --the team of SGO did the order of the key (its building finished, or its units): it is closed, with its line
 function StrategyAM:Close(team, key)
 	self:close(team, key)
+end
+
+--who carries out the order of the key of the team took it (a builder goes, a squad has it as its goal): it does not
+--expire
+function StrategyAM:Taken(team, key)
+	local ORDER = self:openOrder(team, key)
+	if ORDER then
+		ORDER.taken = true
+	end
 end
 
 ---@return integer? team the enemy team a team of the alliance faces

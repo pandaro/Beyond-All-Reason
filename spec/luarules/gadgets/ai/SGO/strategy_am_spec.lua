@@ -476,12 +476,95 @@ describe("SGO StrategyAM", function()
 			end
 		)
 
+		-- an enemy plane enters the los of the alliance
+		local function planeSeen(id)
+			world:place(id, "fighter", ENEMY, 1)
+			enemyam:UnitEnteredLos(id, ENEMY, 1, world.ids.fighter)
+		end
+
 		it("hold the antiair at its least without enemy planes for NO_AIR_MINUTES", function()
 			world.frame = 10 * 1800
 			event(enemyam, ENEMY, "lab", { kind = "bot", level = 1, state = "seen" })
 			assert.same({ "antiair::hold" }, orders())
+			planeSeen(20)
+			assert.equal(world.frame, strategyam:LastAir()) -- from EnemyAM
 			event(enemyam, ENEMY, "class", { class = "armedAir", name = "fighter" })
 			assert.same({ "antiair:light:urgent", "antiair:heavy:high" }, orders())
+		end)
+
+		it("look at the timed rows at their turn too: no plane seen for NO_AIR_MINUTES, then one seen", function()
+			world.frame = 10 * 1800 - 1
+			strategyam:Update()
+			assert.same({}, orders())
+			world.frame = 10 * 1800
+			strategyam:Update() -- no event
+			assert.same({ "antiair::hold" }, orders())
+			world.frame = world.frame + 30
+			enemyam.lastAir = world.frame -- EnemyAM counted a plane in the air
+			strategyam:Update()
+			assert.same({}, orders())
+		end)
+
+		describe("with a place", function()
+			-- a builder of team 1 at 1000, 1000, at 100 elmos a second: the one that carries out a defence
+			before_each(function()
+				alliesam.List = function(_, team, key)
+					return team == 1 and key == "con" and { { UNIT = { speed = 100 }, x = 1000, z = 1000 } } or {}
+				end
+			end)
+
+			local function hit(x, z)
+				event(enemyam, ENEMY, "unknownHit", { name = "tank", level = 1, hit = 1, x = x, z = z })
+			end
+
+			it("expire when who carries them out could have been there, and leave a trace", function()
+				world.frame = 100
+				hit(1000, 3000)
+				assert.same({ "defence:ground:high" }, orders())
+				strategyam:Update()
+				assert.equal(100 + 600, strategyam:Orders(1)[1].expires) -- 2000 elmos at 100: 20 s
+				world.frame = 699
+				strategyam:Update()
+				assert.equal(1, #orders())
+				world.frame = 700
+				strategyam:Update()
+				assert.same({}, orders())
+				assert.equal(1, #lines("[SGO strategy] expire defence:ground team 1"))
+				hit(1000, 3000) -- the trace holds as long again
+				assert.same({}, orders())
+				world.frame = 1300
+				hit(1000, 3000)
+				assert.same({ "defence:ground:high" }, orders())
+			end)
+
+			it("move to the place of a new event of their key, and their time starts again", function()
+				world.frame = 100
+				hit(1000, 3000)
+				strategyam:Update()
+				world.frame = 400
+				hit(1000, 2500)
+				local ORDER = strategyam:Orders(1)[1]
+				assert.same({ 1000, 2500, 400, 100 }, { ORDER.x, ORDER.z, ORDER.given, ORDER.since })
+				strategyam:Update()
+				assert.equal(400 + 450, ORDER.expires)
+				assert.equal(1, #lines("[SGO strategy] move defence:ground team 1"))
+			end)
+
+			it("do not expire once taken, nor without who carries them out", function()
+				world.frame = 100
+				hit(1000, 3000)
+				strategyam:Taken(1, "defence:ground")
+				world.frame = 10000
+				strategyam:Update()
+				assert.equal(1, #orders())
+				alliesam.List = function()
+					return {}
+				end
+				strategyam:Close(1, "defence:ground")
+				hit(1000, 3000)
+				strategyam:Update()
+				assert.same({ true, 1 }, { strategyam:Orders(1)[1].expires == nil, #orders() })
+			end)
 		end)
 
 		it("open one big project at a time with the energy of the alliance high and metal held", function()

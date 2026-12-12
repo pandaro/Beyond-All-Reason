@@ -59,6 +59,7 @@ function EnemyAM:Init()
 	self:mobile()
 	self.airFrame = nil ---@type integer? when an enemy that flies, or a lab that makes one, was first seen
 	self.airWhy = nil ---@type string? what it was: plane, lab or dot and its name
+	self.lastAir = 0 ---@type integer the frame an enemy plane was last in the los, or counted in the air (LastAir)
 	self.extractors = 0 ---@type integer the enemy extractors seen, alive
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
@@ -174,6 +175,7 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	else
 		if UNIT.mtype == "air" and UNIT.category ~= "object" then
 			self:airSeen("plane", UNIT.name)
+			self.lastAir = self.game:Frame()
 		elseif UNIT.category ~= "object" and (UNIT.maxRange or 0) > 0 and UNIT.metalCost > 0 then
 			self.leastArmed = math.min(self.leastArmed, UNIT.metalCost)
 		end
@@ -188,6 +190,10 @@ function EnemyAM:airSeen(kind, name)
 	if not self.airFrame then
 		self.airFrame, self.airWhy = self.game:Frame(), kind .. ":" .. name
 	end
+end
+
+function EnemyAM:LastAir() --the frame an enemy plane was last seen (in the los, or in the air at a count); 0 never
+	return self.lastAir
 end
 
 function EnemyAM:AirSeen() --when and what, nil if never
@@ -703,6 +709,9 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 		self:countMobile(LIST[n], guess)
 	end
 	self:remember()
+	if self.airMetal > 0 then
+		self.lastAir = self.game:Frame()
+	end
 	self:EchoDebug("enemies", #LIST, "cells", #self.MOBILE_CELLS.LIST)
 end
 

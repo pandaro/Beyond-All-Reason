@@ -25,6 +25,7 @@ SGO.SCHEDULE = {
 	{ "LabsTM", "Update", 30 },
 	{ "MilitaryTM", "Plan", 60 },
 	{ "MilitaryTM", "React", 15 },
+	{ "StrategyAM", "Update", 150 },
 }
 
 SGO.BScheduler = {}

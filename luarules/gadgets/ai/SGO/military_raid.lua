@@ -593,6 +593,14 @@ function MilitaryTM:raidGoal(GOAL, x, z, need, kind, id, order, builder)
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold, GOAL.anchor = x, z, 0, false, false, ""
 	GOAL.cell, GOAL.threat, GOAL.need, GOAL.road = self.ai.gridgm:RawPosToIndex(x, z) or 0, 0, need, 0
 	GOAL.raidKind, GOAL.raidId, GOAL.raidOrder, GOAL.builder = kind, id, order, builder
+	self:orderTaken(order)
+end
+
+function MilitaryTM:orderTaken(key) --a squad has the order of StrategyAM of the key as its goal: it does not expire
+	local strategyam = self.ai.strategyam ---@type table?
+	if key ~= "" and strategyam and strategyam.Taken then
+		strategyam:Taken(self.teamId, key)
+	end
 end
 
 --a target for the raiders of the squad (raidReady, an escort that ends): cheap, from the scores only; nil if none

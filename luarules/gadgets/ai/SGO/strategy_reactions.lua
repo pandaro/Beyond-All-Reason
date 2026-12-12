@@ -38,6 +38,7 @@ end
 ---@field name string
 ---@field flag string? the flag it moves
 ---@field amount integer? by so many points
+---@field timed boolean? it changes with the time, not only at the events: looked at at every turn too
 ---@field ORDER table? the order it keeps open
 ---@field holds fun(strategy: table, team: integer): boolean
 
@@ -198,6 +199,7 @@ StrategyReactions.STATES = {
 	},
 	{ --no enemy in the air for NO_AIR_MINUTES: the antiair does not grow over its least
 		name = "noEnemyAir",
+		timed = true, --it changes with the time: StrategyAM looks at it at its turn too
 		ORDER = { kind = "antiair", level = "hold", key = "antiair:hold" },
 		holds = function(strategy)
 			return strategy:Frame() - strategy:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE

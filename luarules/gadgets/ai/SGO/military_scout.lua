@@ -324,6 +324,7 @@ function MilitaryTM:sweepOrders(frame)
 			if best then
 				self.SWEPT[key] = frame
 				self:sweep(best, ORDER.x, ORDER.z, frame)
+				self:orderTaken(ORDER.key)
 			end
 		end
 	end

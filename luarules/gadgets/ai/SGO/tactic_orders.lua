@@ -258,8 +258,12 @@ function TacticTM:OrderJob(builder)
 	end
 end
 
-function TacticTM:OrderTaken(JOB, builder, defId) --a builder goes to do the order
+function TacticTM:OrderTaken(JOB, builder, defId) --a builder goes to do the order: of StrategyAM, it does not expire
 	self.ORDER_STATE[JOB.key] = { builderId = builder.id, defId = defId }
+	local strategyam = self.ai.strategyam ---@type table?
+	if strategyam and strategyam.Taken and not JOB.internal then
+		strategyam:Taken(self.teamId, JOB.key)
+	end
 	Trace.Forget(self.FAILED, "order", JOB.key)
 	builder.orderKey = JOB.key
 	self:orderLine("taken", JOB.key, defId, builder.id)

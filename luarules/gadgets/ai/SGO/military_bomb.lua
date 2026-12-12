@@ -362,6 +362,7 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	GOAL.bombName, GOAL.bombValue = BOOM.NAME[best], mathFloor(self:BoomValue(best))
 	GOAL.raidOrder = ORDER and (BOOM.X[best] - ORDER.x) ^ 2 + (BOOM.Z[best] - ORDER.z) ^ 2 <= orderReach and ORDER.key
 		or ""
+	self:orderTaken(GOAL.raidOrder)
 	return true
 end
 
