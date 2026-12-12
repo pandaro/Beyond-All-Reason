@@ -25,7 +25,6 @@ local MISSION = {
 	endsOnArrival = false,
 	engagesOnArrival = true, --at the goal the squad is engaged
 	follows = true, --the goal follows the blob
-	ENGAGE = { wallAtGoal = false }, --military_engage.lua
 	avoids = true, --the bad contacts on the way (military_route.lua)
 	joins = false,
 	aaWhenHit = true, --an antiair goes with it only once planes hit the attacks (squads_supports.lua)
@@ -63,7 +62,7 @@ function MISSION.Over(tm, _, GOAL)
 end
 
 -- the inputs of TacticTM: of the squad that picks; without one (the intents of the team), armyForce of the strongest
--- network of movement and attackReady of the squads that form, as they got it last (the mission defense reads armyForce
+-- network of movement and attackReady of the squads that form, as they got it last (the line of TacticTM reads armyForce
 -- too)
 
 TacticTM.AddInput("armyForce", function(tactic, SQUAD) --the metal of the squad
@@ -276,7 +275,7 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 		self.LEAD = false
 		return false
 	end
-	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold = chosen.POS.x, chosen.POS.z, chosen.id, false, false
+	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = chosen.POS.x, chosen.POS.z, chosen.id, false
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
 	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenLacks, chosenRoad
 	return true

@@ -5,7 +5,7 @@
 --airpatrol: the fighters, all of them, in a squad. Its goal, in this order:
 --  escort: a squad of bombers on its way (military_bomb.lua) with no escort, GUARD on its first unit for the whole
 --          trip (the user: "scortano i bombardieri"); at most as many fighters as its bombers, ESCORT_FIGHTERS at least
---  patrol: PATROL over what we protect (the base and the anchors of the defense, the squads of ours on the ground),
+--  patrol: PATROL over what we protect (the base, the squads of ours on the ground),
 --          where the pressure of the air of the enemy is highest: the metal of its bombers and gunships seen within
 --          PATROL_RADIUS and the damage that planes did to us there (DamageAM, fading); the base if none. Not where
 --          the antiair of the enemy (ThreatAM, layer A) is over AIR_RISK. From the point PATROL_SPAN cells toward the
@@ -426,14 +426,13 @@ function MilitaryTM:escortLeader(id) --the unit ID that an escort of the squad o
 end
 
 --the point of ours with the highest pressure of the air of the enemy (AirPressure), out of its antiair for the planes
---of the squad: the anchors of the defense (the base first) and the active squads of ours on the ground; the base if
---none presses. In GOAL; false without a base nor a squad
+--of the squad: the middle of the base and the active squads of ours on the ground; the base if none presses. In GOAL; false without a base nor a squad
 function MilitaryTM:choosePatrol(SQUAD, GOAL)
 	local BEST = self.PATROL_BEST
 	BEST.x, BEST.z, BEST.pressure = nil, nil, -1
-	for k = 1, self:Anchors() do
-		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		self:patrolCandidate(SQUAD, ANCHOR.x, ANCHOR.z)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if baseX then
+		self:patrolCandidate(SQUAD, baseX, baseZ)
 	end
 	for _, OTHER in ipairs(self.SQUADS) do
 		if OTHER.state == "active" and OTHER.mtype ~= "air" and #OTHER.MEMBERS > 0 then
@@ -459,7 +458,7 @@ end
 
 function MilitaryTM.AirGoal(GOAL, x, z, escort, pressure) --the goal of a mission of the air
 	GOAL.x, GOAL.z, GOAL.airEscort, GOAL.airPressure = x, z, escort, pressure
-	GOAL.blobId, GOAL.blobKind, GOAL.cell, GOAL.POINT, GOAL.hold, GOAL.anchor = 0, "", 0, false, false, ""
+	GOAL.blobId, GOAL.blobKind, GOAL.cell, GOAL.POINT = 0, "", 0, false
 	GOAL.threat, GOAL.need, GOAL.road = 0, 0, 0
 	GOAL.raidKind, GOAL.raidId, GOAL.raidOrder, GOAL.builder = "", 0, "", 0
 end

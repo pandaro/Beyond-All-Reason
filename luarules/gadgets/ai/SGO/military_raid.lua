@@ -87,7 +87,6 @@ local MISSION = {
 	endsOnArrival = false,
 	engagesOnArrival = true,
 	follows = false,
-	ENGAGE = { wallAtGoal = false },
 	avoids = false,
 	joins = false,
 	leaves = true, --no retreat of military_engage.lua: it leaves on its own (raidExit)
@@ -590,7 +589,7 @@ function MilitaryTM:raidRoadOf(SQUAD, x, z, toX, toZ)
 end
 
 function MilitaryTM:raidGoal(GOAL, x, z, need, kind, id, order, builder)
-	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold, GOAL.anchor = x, z, 0, false, false, ""
+	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = x, z, 0, false
 	GOAL.cell, GOAL.threat, GOAL.need, GOAL.road = self.ai.gridgm:RawPosToIndex(x, z) or 0, 0, need, 0
 	GOAL.raidKind, GOAL.raidId, GOAL.raidOrder, GOAL.builder = kind, id, order, builder
 	self:orderTaken(order)
@@ -757,8 +756,8 @@ function MilitaryTM:raidLeave(SQUAD, frame)
 	end
 end
 
---back along the dearer road, retreating: to the closest safe place (RetreatPoint: a turret, an anchor under our
---turrets, a squad, a safe point of the road; T81), else to where the squad of its network forms, else to its rally point
+--back along the dearer road, retreating: to the closest safe place (RetreatPoint: a turret, a squad, a safe point of
+--the road; T81), else to where the squad of its network forms, else to its rally point
 function MilitaryTM:raidHome(SQUAD)
 	local x, z, kind, JOIN = self:RetreatPoint(SQUAD)
 	if kind == "rally" then

@@ -56,7 +56,6 @@ describe("SGO OrderQueue", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		Move = world.env.MilitaryMove
-		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000
 		list = M.army(3)
 		list[4] = M.unit("armwar")

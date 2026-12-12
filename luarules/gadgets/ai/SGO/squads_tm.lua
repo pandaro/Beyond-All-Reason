@@ -59,7 +59,7 @@ function SquadsTM:Init()
 	self.orders = 0 ---@type integer the orders to whole squads so far
 	self.sameOrders = 0 ---@type integer the orders to whole squads not given again: the squad had them (Order)
 	self.otherOrders = 0 ---@type integer the orders of the other kinds so far: to units, on units, queues
-	---@type table<string, integer> supports attached, antiair with an attack, antiair with a garrison that planes hit
+	---@type table<string, integer> supports attached, antiair with an attack, antiair with a defense that planes hit
 	self.counts = { attached = 0, aaAttack = 0, aaGarrison = 0 }
 end
 
@@ -82,17 +82,16 @@ function SquadsTM:newSquad(mtype, UNIT)
 		force = 0, --metal of its units
 		state = "forming", --forming, active, retreating
 		gone = false, --empty, or joined to another squad
-		airHit = false, --planes hit it, or its anchor if a garrison, at airHitFrame (squads_supports.lua)
+		airHit = false, --planes hit it, or its goal if a defense, at airHitFrame (squads_supports.lua)
 		airHitFrame = -1,
 		airHitRange = 0, --the range on the air of the antiair that asked it
 		rallyX = RALLY and RALLY.x or 0,
 		rallyZ = RALLY and RALLY.z or 0,
-		formAnchor = false, --it forms at an anchor, not at the rally point of the lab (military_anchors.lua)
 		centreX = 0,
 		centreZ = 0,
 		MISSION = false, --of an active squad, until it is over
 		--the goal of the mission: where, how much threat, the road to it; of an attack, the blob, its kind and the
-		--cell; of a defense, the point of ControlAM (false at an anchor: hold true, anchor its kind)
+		--cell; of a defense, the point of ControlAM
 		GOAL = {
 			x = 0,
 			z = 0,
@@ -100,8 +99,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 			blobKind = "",
 			cell = 0,
 			POINT = false,
-			hold = false,
-			anchor = "",
 			threat = 0,
 			need = 0, --of an attack: the force that it needs
 			road = 0,
@@ -133,7 +130,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		sentZ = 0,
 		sentMembers = -1,
 		sentOthers = -1,
-		--retreating: where to, the kind of the place (turret, anchor, squad, road, rally) and the squad to join there
+		--retreating: where to, the kind of the place (turret, squad, road, rally) and the squad to join there
 		backX = 0,
 		backZ = 0,
 		backKind = "",
@@ -141,8 +138,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		backFrame = 0, --when it started to retreat
 		--the road home of the last KeepAway: where from and where to, and its turns (count of them, x and z)
 		KEEP = { fromX = 0, fromZ = 0, toX = 0, toZ = 0, count = -1, PATH = {} },
-		chase = false, --a garrison that fights an enemy that came into sight near its anchor (military_defense.lua)
-		--the blob that a garrison stands for (false if none), where it stands (military_interpose.lua)
+		--the blob that the squad that forms stands for (false if none), where it stands (military_interpose.lua)
 		interpose = false,
 		interX = 0,
 		interZ = 0,
@@ -154,8 +150,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 		waiting = false,
 		waitX = 0,
 		waitZ = 0,
-		chaseX = 0,
-		chaseZ = 0,
 		timeout = 0, --the frame after which the last order to the squad is dropped
 		refusedFrame = -1, --of the last order to the squad that the outbox refused (Outcome)
 		serial = 0, --of the last order to the whole squad: its units idle since then have it
@@ -243,7 +237,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 				leastSeen = 0,
 				leastAge = 0,
 			},
-			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of a garrison (military_interpose.lua)
+			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of the squad that forms (military_interpose.lua)
 		},
 		who = "military:" .. mtype .. ":" .. self.squadCount, --for the lines of TacticTM
 	}
@@ -358,8 +352,7 @@ function SquadsTM:leave(behaviour, how)
 	end
 end
 
---back where the squads form (or its order dropped): it joins the squad that forms, or forms itself, at the anchor that
---lacks the most garrison (it goes there) or where it is
+--back where the squads form (or its order dropped): it joins the squad that forms, or forms itself where it is
 function SquadsTM:toForming(SQUAD)
 	local FORMING = self.FORMING[SQUAD.mtype]
 	if FORMING and FORMING ~= SQUAD then
@@ -369,11 +362,6 @@ function SquadsTM:toForming(SQUAD)
 	SQUAD.state = "forming"
 	self.FORMING[SQUAD.mtype] = SQUAD
 	self.ai.militarytm:formingRally(SQUAD)
-	local far = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, SQUAD.rallyX, SQUAD.rallyZ)
-		> MilitaryTM.REACHED * MilitaryTM.REACHED
-	if SQUAD.formAnchor and far and self:mayOrder(SQUAD) then
-		self:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ, math.huge)
-	end
 end
 
 function SquadsTM:rebuild(SQUAD) --IDS from MEMBERS, used again

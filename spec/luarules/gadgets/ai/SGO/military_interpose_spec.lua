@@ -31,16 +31,17 @@ describe("SGO military_interpose", function()
 		militarytm:Interpose(world.frame)
 	end
 
-	-- a garrison of 2 armpw arrived at the base; our things: the base centre
+	-- a squad of 2 armpw that forms, at its rally point at the base; our things: the base centre
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		militarytm.Circle = circle
 		world.ai.placementtm.leastGround = 100
 		list = M.army(2)
-		M.atHold(list)
+		M.atBase(list)
 		M.turn()
 		SQUAD = M.squadOf(list[1])
+		SQUAD.rallyX, SQUAD.rallyZ = BASE_X, BASE_Z
 		KIND = { frame = 1 }
 		world.ai.blobsam.KINDS = { G = KIND }
 		M.nextTurn()
@@ -72,19 +73,16 @@ describe("SGO military_interpose", function()
 		end)
 	end)
 
-	describe("the garrison that may stand between", function()
-		it("mayInterpose: a garrison at its anchor, free, not chasing nor standing, with units and no order", function()
+	describe("the squad that may stand between", function()
+		it("mayInterpose: the squad that forms, free, not standing, with units and no order", function()
 			assert.is_true(militarytm:mayInterpose(SQUAD))
-			for _, CHANGE in ipairs({ { "arrived", false }, { "engaged", 5 }, { "chase", true }, { "interpose", 3 } }) do
+			for _, CHANGE in ipairs({ { "state", "active" }, { "engaged", 5 }, { "interpose", 3 } }) do
 				local key, value = CHANGE[1], CHANGE[2]
 				local before = SQUAD[key]
 				SQUAD[key] = value
 				assert.is_false(militarytm:mayInterpose(SQUAD), key)
 				SQUAD[key] = before
 			end
-			SQUAD.GOAL.hold = false
-			assert.is_false(militarytm:mayInterpose(SQUAD))
-			SQUAD.GOAL.hold = true
 			militarytm.squadstm:Order(SQUAD, CMD.FIGHT, BASE_X, BASE_Z, 0)
 			assert.is_false(militarytm:mayInterpose(SQUAD))
 		end)
@@ -123,7 +121,7 @@ describe("SGO military_interpose", function()
 			assert.is_false(SQUAD.interpose)
 		end)
 
-		it("the closest garrison that reaches the blob stands for it, FIGHT to the place", function()
+		it("the squad that forms, if it reaches the blob, stands for it, FIGHT to the place", function()
 			enemy(7, BASE_X, BASE_Z + 300)
 			local mark = #world.orders
 			look()
@@ -139,7 +137,7 @@ describe("SGO military_interpose", function()
 			assert.equal(SQUAD, militarytm.INTERPOSED[7])
 		end)
 
-		it("none for a blob engaged, far from our things, or that no garrison reaches", function()
+		it("none for a blob engaged, far from our things, or that the squad that forms does not reach", function()
 			enemy(7, BASE_X, BASE_Z + 300)
 			world.unreachable[BASE_X .. " " .. (BASE_Z + 300)] = true
 			look()
@@ -175,7 +173,7 @@ describe("SGO military_interpose", function()
 			assert.equal(BASE_Z - 150, SQUAD.interZ) -- half way
 		end)
 
-		it("ends when the blob is gone, back to the anchor, with its line", function()
+		it("ends when the blob is gone, back to the rally point, with its line", function()
 			world.blobs.G = {}
 			look()
 			assert.same({ false, 1 }, { SQUAD.interpose, militarytm.INTERPOSE_ENDS.gone })

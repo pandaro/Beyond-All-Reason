@@ -892,7 +892,7 @@ def page(game):
     out += scout_steps(game)
 
     # the counts of MilitaryTM, last line military of every team, summed
-    keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "attached", "aa_attack", "chases")
+    keys = ("wounded", "repaired", "unrepaired", "wounded_dead", "attached", "aa_attack")
     keys += ("orders", "engagements", "joined", "avoided", "waited")
     summed = Counter()
     most = 0

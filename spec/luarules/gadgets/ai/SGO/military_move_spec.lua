@@ -42,7 +42,6 @@ describe("SGO military_move", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		Move = world.env.MilitaryMove
-		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		list = M.army(3)
 		list[4] = M.unit("armwar")

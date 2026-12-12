@@ -44,7 +44,6 @@ describe("SGO military_bomb", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.bomb
-		M.noAnchors()
 		list = M.army(3, "armthund")
 		SQUAD = M.squadOf(list[1])
 		world.frame = world.frame + BOMB_LOOK_FRAMES -- the look of the frame of the units made is kept
@@ -54,8 +53,8 @@ describe("SGO military_bomb", function()
 		it("Accepts all but the scouts; Fits a bomber of the kind of the squad; BombersReady", function()
 			assert.is_true(MISSION.Accepts(list[1]))
 			assert.same({ true, true }, { MISSION.Fits(list[1], nil), MISSION.Fits(list[1], SQUAD) })
-			assert.is_false(MISSION.Fits(M.unit("armfig"), nil))
 			assert.same({ 1, 0 }, { militarytm:BombersReady(SQUAD), militarytm:BombersReady(nil) })
+			assert.is_false(MISSION.Fits(M.unit("armfig"), nil))
 			local ground = M.squadOf(M.unit("armpw"))
 			assert.equal(0, militarytm:BombersReady(ground))
 		end)

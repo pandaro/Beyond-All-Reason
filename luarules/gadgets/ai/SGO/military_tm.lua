@@ -16,7 +16,8 @@ shard_include("squads_tm")
 --one order a turn: what an event cannot order waits for the turn. A retreating squad goes to its retreat point (military_engage.lua), and from there picks again or joins the squad that
 --forms at the rally point. The support (radar,
 --jammer, shield, targeting, antiair) makes no squad: it guards a unit of an active squad (squads_supports.lua). A
---wounded unit goes to be repaired only with its squad (a retreat, a garrison at its anchor) and forms again once
+--wounded unit goes to be repaired only with its squad (a retreat, the squad that forms at its rally point) and forms
+--again once
 --repaired (military_repair.lua). The missions are in
 --their own files (military_attack.lua, military_defense.lua, military_scout.lua), the ways to go in squads_move.lua.
 --The scouts go each alone to the cell of the best value (military_scout.lua). Two turns (SCHEDULE of ai.lua): Plan, the
@@ -36,8 +37,7 @@ MilitaryTM.REACHED = REACHED
 --(military_engage.lua)
 local ENDS = { "over", "retreat", "timeout", "dead", "repair", "joined", "left", "gather" }
 --the counts of the squads, for the summary and the black box: units lost, cells scouted, units wounded, back repaired
---and back unrepaired, wounded dead on the way, chases of a garrison, squads joined to an attack, roads that avoid a bad
---contact and waits
+--and back unrepaired, wounded dead on the way, squads joined to an attack, roads that avoid a bad contact and waits
 local COUNTS = {
 	"lost",
 	"scouted",
@@ -45,7 +45,6 @@ local COUNTS = {
 	"repaired",
 	"unrepaired",
 	"woundedDead",
-	"chases",
 	"joined",
 	"avoided",
 	"waited",
@@ -64,7 +63,7 @@ local COUNTS = {
 MilitaryTM.COUNTS = COUNTS
 --how an engagement ends: no contact, a retreat, all dead, or its mission ended otherwise; where a retreat goes
 local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "repair", "joined", "left", "gather" }
-local RETREAT_KINDS = { "turret", "anchor", "squad", "road", "rally", "cover" } --cover: it gathers (military_engage.lua)
+local RETREAT_KINDS = { "turret", "squad", "road", "rally", "cover" } --cover: it gathers (military_engage.lua)
 --the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. raid: a target left
 --(military_raid.lua); aggress: a prey that a scout gave up (military_scout.lua); bomb: a target whose bombers retreated,
 --died or did not arrive (military_bomb.lua); hunt: a prey whose hunt timed out or lost its hunters (military_hunt.lua)
@@ -76,8 +75,9 @@ local FORCE_AGAIN = 2 --@tune 1.5 3
 MilitaryTM.FAILURES = { retreat = true, destroyed = true, expired = true, refused = true } ---@type table<string, boolean>
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
---the core does not name the missions: it asks their fields and calls their hooks. Fields: defends (it holds a point or
---an anchor: the core gathers with its garrisons, hunts from them), aaWhenHit (an antiair goes with it only once planes hit it: squads_supports.lua), unfollowed
+--the core does not name the missions: it asks their fields and calls their hooks. Fields: defends (it holds a point: a
+--squad under EXIT gathers with it), aaWhenHit (an antiair goes with it only once planes hit it: squads_supports.lua),
+--unfollowed
 --(no support goes with it), goesOn (a retreat does not join it), alone (its units make no squad: AddUnit, RemoveUnit).
 --Hooks of the team, in the order of the names of the missions: Init(tm), RoundStart(tm, frame) and RoundEnd(tm, frame)
 --(the turn, before and after the squads), Seen(tm, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x,
@@ -85,7 +85,7 @@ MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of it
 --Started, Ended, NewState, NewLog) are in the files of the missions
 MilitaryTM.NO_MISSION = {} ---@type table the fields of no mission: all nil
 
---its mission defends (a point or an anchor)
+--its mission defends a point
 function MilitaryTM.Defends(SQUAD)
 	return (SQUAD.MISSION or MilitaryTM.NO_MISSION).defends == true
 end
@@ -208,8 +208,6 @@ function MilitaryTM:Init()
 		blobKind = "",
 		cell = 0,
 		POINT = false,
-		hold = false,
-		anchor = "",
 		threat = 0,
 		need = 0,
 		road = 0,
@@ -224,11 +222,7 @@ function MilitaryTM:Init()
 		bombValue = 0,
 	}
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
-	self.ANCHORS = {} ---@type table[] of the defense at this frame: x, z, threat, kind ("base", "held"); reused
-	self.anchorCount, self.anchorsFrame = 0, -1 ---@type integer, integer
 	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
-	self.outmatched = false ---@type boolean the last chooseDefence found a point that the squad does not hold
-	self:initAnchors()
 	self:initInterpose()
 	self:initHunts()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
@@ -258,7 +252,7 @@ function MilitaryTM:Init()
 	self.nextForget = STATS_FRAMES ---@type integer the next sweep of the trace
 	self.OUTCOMES = {} ---@type table<string, integer> how the missions came out (SquadsTM:Outcome)
 	---@type table<string, integer> where the retreats went
-	self.RETREATS = { turret = 0, anchor = 0, squad = 0, road = 0, rally = 0, cover = 0 }
+	self.RETREATS = { turret = 0, squad = 0, road = 0, rally = 0, cover = 0 }
 	---@type table the retreat point found so far (military_engage.lua): x, z, kind, JOIN, distance squared; reused
 	self.RETREAT_BEST = { x = nil, z = nil, kind = "", JOIN = nil, distance = 0 }
 	self.ENGAGED = { started = 0 } ---@type table<string, integer> the engagements started, and how they ended
@@ -271,7 +265,7 @@ function MilitaryTM:Init()
 	for _, how in ipairs(ENDS) do
 		self.ENDED[how] = 0
 	end
-	---@type table<string, integer>, table<string, integer> mission (or hold) -> its trips, the ones that arrived
+	---@type table<string, integer>, table<string, integer> mission -> its trips, the ones that arrived
 	self.TRIPS, self.ARRIVED = {}, {}
 	self.STATE_COUNT = {} ---@type table<string, integer> for the summary
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
@@ -297,7 +291,7 @@ function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 	if x and ((self.UNITS_OF[mtype] or 0) == 0 or not self.RALLY[mtype]) then --the first of its network: in front of
 		self.squadstm:Door(mtype, x, z) --the door of its lab
 		local SQUAD = self.FORMING[mtype]
-		if SQUAD and not SQUAD.formAnchor then
+		if SQUAD then
 			SQUAD.rallyX, SQUAD.rallyZ = self:coveredRally(SQUAD, x, z)
 		end
 	end
@@ -360,7 +354,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 end
 
 --the line fallen of the black box: the unit, its metal, where it was (SquadPlace of its squad, or scout, support,
---wounded), the units of its squad, its mission (hold for a garrison), engaged or not, how far from the base centre;
+--wounded), the units of its squad, its mission, engaged or not, how far from the base centre;
 --retreating, where to (back) and since how many frames (since, -1 if not retreating), and its squad
 function MilitaryTM:fallen(behaviour)
 	local SQUAD, place = behaviour.squad, "none"
@@ -376,7 +370,7 @@ function MilitaryTM:fallen(behaviour)
 		place = self:SquadPlace(SQUAD)
 	end
 	local x, z = behaviour:Position()
-	local mission = SQUAD and SQUAD.MISSION and (SQUAD.GOAL.hold and "hold" or SQUAD.MISSION.name) or "-"
+	local mission = SQUAD and SQUAD.MISSION and SQUAD.MISSION.name or "-"
 	local back = SQUAD and SQUAD.state == "retreating"
 	local text = string.format(
 		"def=%s metal=%d place=%s units=%d mission=%s engaged=%d base=%d back=%s since=%d squad=%d",
@@ -394,8 +388,8 @@ function MilitaryTM:fallen(behaviour)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "fallen", text)
 end
 
---a unit of a squad has nothing more to do: the squad has reached its step (squads_move.lua), its goal, the place of
---its chase, or the rally point of its retreat when STEP_SHARE of its units are idle there. A wounded unit is at the
+--a unit of a squad has nothing more to do: the squad has reached its step (squads_move.lua), its goal, or the rally
+--point of its retreat when STEP_SHARE of its units are idle there. A wounded unit is at the
 --place of its repair. What needs an order waits for the turn if the squad had one in this turn
 function MilitaryTM:Idle(behaviour)
 	if behaviour.wounded then
@@ -407,11 +401,7 @@ function MilitaryTM:Idle(behaviour)
 		return
 	end
 	behaviour.idleSerial = SQUAD.serial
-	if SQUAD.chase then
-		if self.squadstm:mayOrder(SQUAD) and self.squadstm:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ) then
-			self:endChase(SQUAD)
-		end
-	elseif SQUAD.state == "retreating" then
+	if SQUAD.state == "retreating" then
 		if self.squadstm:IdleAt(SQUAD, SQUAD.backX, SQUAD.backZ) then
 			self:backThere(SQUAD)
 		end
@@ -509,7 +499,7 @@ function MilitaryTM:assign(SQUAD, MISSION)
 	end
 	local need = MISSION.Need(self, SQUAD, NEXT)
 	local near, GOAL = REACHED * REACHED, SQUAD.GOAL
-	local same = SQUAD.MISSION == MISSION and NEXT.hold == GOAL.hold and NEXT.POINT == GOAL.POINT
+	local same = SQUAD.MISSION == MISSION and NEXT.POINT == GOAL.POINT
 	if same and NEXT.blobId == GOAL.blobId and Toolbox.DistanceSquared(NEXT.x, NEXT.z, GOAL.x, GOAL.z) <= near then
 		return true
 	end
@@ -538,7 +528,9 @@ function MilitaryTM:assign(SQUAD, MISSION)
 	if SQUAD.MISSION then
 		self:endMission(SQUAD, "over", frame)
 	end
-	SQUAD.chase = false
+	if SQUAD.interpose then --a squad that forms stood for a blob
+		self:endInterpose(SQUAD, "over", frame)
+	end
 	for key, value in pairs(NEXT) do
 		GOAL[key] = value
 	end
@@ -688,7 +680,7 @@ function MilitaryTM:Update()
 	self:turn("all")
 end
 
-function MilitaryTM:Plan() --missions, targets, formation, roads, anchors, hunts, scouts: all but the squads in contact
+function MilitaryTM:Plan() --missions, targets, formation, roads, hunts, scouts: all but the squads in contact
 	self:turn("plan")
 end
 
@@ -716,8 +708,11 @@ function MilitaryTM:turn(which)
 	end
 end
 
-function MilitaryTM:planStart(frame) --before the squads: anchors, urgent defence, intruders, hunts, interposing
-	self:Anchors()
+function MilitaryTM:planStart(frame) --before the squads: the zone of the base, intruders, hunts, interposing
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if baseX then
+		self:baseZoneAt(baseX, baseZ)
+	end
 	local MISSIONS = self.MISSION_LIST
 	for n = 1, #MISSIONS do
 		local RoundStart = MISSIONS[n].RoundStart
@@ -760,9 +755,6 @@ function MilitaryTM:planEnd(frame) --after the squads: the wounded, the supports
 			DebugGM.BB(frame, self.teamId, "air", self:AirText())
 		end
 	end
-	if DebugGM.BLACKBOX then
-		self:AnchorLines(frame)
-	end
 end
 
 --the squad picks a mission of TacticTM; a squad joined to another lets its intent go
@@ -777,8 +769,7 @@ end
 --fights an enemy in contact: fightForming; one that formed away from the rally point goes there); active, it keeps
 --its goal until its mission is over (or it has arrived and the mission ends there), it was engaged and the contact is
 --over (quiet), the estimate makes it retreat (engaged, or on the way: military_engage.lua), or its last order is
---dropped before it arrives (a garrison at its anchor stays there: no new pick); a chase whose order is dropped, or that
---is there, goes back to the anchor, engaged or not; an attack follows its target that went beyond REACHED of the goal; what the events
+--dropped before it arrives; an attack follows its target that went beyond REACHED of the goal; what the events
 --could not order on the way is done (squads_move.lua). Retreating, it is back when the order to its retreat point is
 --dropped (or there: Idle). Nothing if the squad had an order in this turn already
 function MilitaryTM:turnSquad(SQUAD, frame)
@@ -786,7 +777,7 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		#SQUAD.MEMBERS == 0
 		or not self.squadstm:centre(SQUAD)
 		or not self.squadstm:mayOrder(SQUAD)
-		or self:WoundedAtAnchor(SQUAD)
+		or self:WoundedAtRally(SQUAD)
 	then
 		return
 	end
@@ -814,8 +805,6 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		return
 	elseif SQUAD.joining and self:JoinNow(SQUAD) then
 		return
-	elseif SQUAD.chase and (frame >= SQUAD.timeout or self.squadstm:IdleAt(SQUAD, SQUAD.chaseX, SQUAD.chaseZ)) then
-		self:endChase(SQUAD)
 	elseif self:quiet(SQUAD, frame) then
 		self:afterQuiet(SQUAD, frame)
 	elseif SQUAD.engaged then
@@ -839,7 +828,7 @@ function MilitaryTM:endMission(SQUAD, how, frame)
 	self:endTrip(SQUAD, how, frame)
 	self:disengage(SQUAD, how, frame)
 	self:endInterpose(SQUAD, how, frame)
-	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader, SQUAD.chase = false, false, "", false, false
+	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader = false, false, "", false
 	SQUAD.joining, SQUAD.avoiding, SQUAD.waiting = false, false, false
 	self.ai.tactictm:Release(SQUAD)
 end
@@ -851,7 +840,7 @@ function MilitaryTM:afterMission(SQUAD) --its mission is over: another from wher
 	end
 end
 
---MOVE to where the squad of its network forms (an anchor, military_anchors.lua), else to the rally point of its network:
+--MOVE to where the squad of its network forms, else to the rally point of its network:
 --back home, not a retreat from a fight (its kind "home", for the line fallen: T81)
 function MilitaryTM:goBack(SQUAD)
 	local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
@@ -875,7 +864,7 @@ end
 local COLOURS = Toolbox.COLOURS ---@type table<string, number[]>
 local CHANNEL = DebugGM.CHANNELS.militarytm ---@type integer of the drawings
 ---@type table<string, number[]>
-local GOAL_COLOURS = { attack = COLOURS.red, defense = COLOURS.yellow, hold = COLOURS.green, retreating = COLOURS.blue }
+local GOAL_COLOURS = { attack = COLOURS.red, defense = COLOURS.yellow, retreating = COLOURS.blue }
 
 function MilitaryTM:DrawDebug()
 	if not DebugGM.Clear(self) then
@@ -885,7 +874,7 @@ function MilitaryTM:DrawDebug()
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if #SQUAD.MEMBERS > 0 then
 			local GOAL, MISSION = SQUAD.GOAL, SQUAD.MISSION
-			local doing = MISSION and (GOAL.hold and "hold" or MISSION.name) or SQUAD.state
+			local doing = MISSION and MISSION.name or SQUAD.state
 			FROM.x, FROM.z = SQUAD.centreX, SQUAD.centreZ
 			local label = string.format(
 				"%s %d: %d units, %d metal, %s",
@@ -917,7 +906,7 @@ end
 
 function MilitaryTM:startTrip(SQUAD, frame)
 	local TRIP, GOAL = SQUAD.LOG.TRIP, SQUAD.GOAL
-	TRIP.on, TRIP.mission, TRIP.frame = true, GOAL.hold and "hold" or SQUAD.MISSION.name, frame
+	TRIP.on, TRIP.mission, TRIP.frame = true, SQUAD.MISSION.name, frame
 	TRIP.units, TRIP.force, TRIP.road, TRIP.arrived, TRIP.lost = #SQUAD.MEMBERS, SQUAD.force, GOAL.road, -1, 0
 	TRIP.avoided, TRIP.waited = 0, 0
 	TRIP.orders = SQUAD.orderTurn == self.squadstm.turn and SQUAD.turnOrders or 0 --the order that starts it
@@ -984,7 +973,7 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	for _, SQUAD in ipairs(self.SQUADS) do
 		STATE_COUNT[SQUAD.state] = STATE_COUNT[SQUAD.state] + 1
 		STATE_COUNT.engaged = STATE_COUNT.engaged + (SQUAD.engaged and 1 or 0)
-		local doing = SQUAD.MISSION and (SQUAD.GOAL.hold and "hold" or SQUAD.MISSION.name) or SQUAD.state
+		local doing = SQUAD.MISSION and SQUAD.MISSION.name or SQUAD.state
 		parts[#parts + 1] = string.format("%s:%d:%s", SQUAD.mtype, #SQUAD.MEMBERS, doing)
 	end
 	local trips = {}
@@ -1016,7 +1005,7 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	)
 end
 
---"wounded=2 repaired=1 unrepaired=0 attached=1 aa_attack=0 chases=4 supports=1 repairing=1 orders=40
+--"wounded=2 repaired=1 unrepaired=0 attached=1 aa_attack=0 supports=1 repairing=1 orders=40
 --orders_turn_most=1 engagements=5 engage_ends=quiet:2,retreat:1,... retreats=turret:1,road:0,squad:0,rally:0": the
 --counts of the squads (COUNTS but lost and scouted), the supports and units being repaired now, the orders to whole
 --squads and the most of them that a squad had in a turn, the engagements and how they ended, where the retreats went,
@@ -1026,7 +1015,7 @@ function MilitaryTM:CountsText()
 	local S = squadstm.counts ---@type table<string, integer>
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d attached=%d aa_attack=%d aa_garrison=%d"
-			.. " chases=%d supports=%d"
+			.. " supports=%d"
 			.. " repairing=%d joined=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d stood=%d"
 			.. " gathered=%d form_fights=%d kites=%d kite_backs=%d"
 			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
@@ -1037,7 +1026,6 @@ function MilitaryTM:CountsText()
 		S.attached,
 		S.aaAttack,
 		S.aaGarrison,
-		C.chases,
 		#self.SUPPORTS,
 		#self.WOUNDED,
 		C.joined,
@@ -1074,7 +1062,6 @@ shard_include("military_squads")
 shard_include("military_repair")
 shard_include("military_attack")
 shard_include("military_defense")
-shard_include("military_anchors")
 shard_include("military_interpose")
 shard_include("military_hunt")
 shard_include("military_raid")

@@ -1,20 +1,20 @@
---the hunt of MilitaryTM (step 2 of the defense): an intruder (EnemyAM: an enemy of the ground seen or on the radar in
---a zone of ours or near a builder) or the attacker of a builder of ours (BuildersB) is hunted by the armed units of the
---garrisons closest to it (not the squads on their way, not the commander, no planes), HUNTERS at most and until their
---metal is the one of the intruder: units that hit its layer and reach it, within HUNT_REACH: speed HUNT_SPEED times its
---own (fast), or, slower, the prey comes toward them or toward our base and they meet it on its way going HUNT_INTERCEPT
---at most (intercept). No hunt of a scout faster than the hunters that goes elsewhere (T78: 3 killed of 95 hunts): the
---turrets and the interposition are for it. They leave their garrison, one unit of which stays at its anchor, ATTACK it
---if it is seen (FIGHT to it if it is on the radar only), for HUNT_FRAMES at most, and then go back to their garrison, or
---to the one of its anchor if it is gone (else they form). The enemy scouts are hunted
---too. With few units the hunt comes first: its hunters come from the garrisons that stand for a blob as well
---(military_interpose.lua). The black box has a line hunt at its end: killed, escaped, hunter dead, timeout
+--the hunt of MilitaryTM (step 2 of the defense): an intruder (EnemyAM: an enemy of the ground seen or on the radar in a
+--zone of ours or near a builder) or the attacker of a builder of ours (BuildersB) is hunted by the armed units of the
+--squads that form closest to it (not the squads on their way, not the commander, no planes), HUNTERS at most and until
+--their metal is the one of the intruder: units that hit its layer and reach it, within HUNT_REACH: speed HUNT_SPEED
+--times its own (fast), or, slower, the prey comes toward them or toward our base and they meet it on its way going
+--HUNT_INTERCEPT at most (intercept). No hunt of a scout faster than the hunters that goes elsewhere (T78: 3 killed of
+--95 hunts): the turrets and the interposition are for it. They leave their squad, one unit of which stays, ATTACK it if
+--it is seen (FIGHT to it if it is on the radar only), for HUNT_FRAMES at most, and then go back to the squad that
+--forms. The enemy scouts are hunted too. With few units the hunt comes first: its hunters come from a squad that stands
+--for a blob as well (military_interpose.lua). The black box has a line hunt at its end: killed, escaped, hunter dead,
+--timeout
 
 --TEMPORARY: the numbers of the hunt
 local HUNTERS = 2 --@tune 1 2 the most units of a hunt
 local HUNT_SPEED = 1.3 --@tune 1.3 2 speed of a hunter over the one of the intruder from which it reaches it
 local HUNT_INTERCEPT = 600 --@tune 300 1200 elmos that a slower hunter goes to meet an intruder that comes toward it
-local HUNT_REACH = 3000 --@tune 1500 6000 elmos from the intruder within which a unit of a garrison may hunt it
+local HUNT_REACH = 3000 --@tune 1500 6000 elmos from the intruder within which a unit of a squad that forms may hunt it
 local HUNT_FRAMES = 450 --@tune 300 900 frames of a hunt, its timeout
 local HUNT_ORDER_FRAMES = 60 --@tune 30 120 frames between two orders of a hunter, while its prey moves
 local INTRUDER_FRAMES = 900 --@tune 450 1800 frames after which an intruder that no hunt took is forgotten
@@ -142,8 +142,8 @@ local function interceptRoad(hx, hz, speed, PREY)
 	return t and speed * t
 end
 
---how a unit of a garrison may hunt the prey PREY: armed for its layer, not a plane, in reach, and fast (its speed
---HUNT_SPEED times the one of the prey) or intercept (the prey comes toward it or toward our base, and it meets it going
+--how a unit of a squad that forms may hunt the prey PREY: armed for its layer, not a plane, in reach, and fast (its
+--speed HUNT_SPEED times the one of the prey) or intercept (the prey comes toward it or toward our base, and it meets it going
 --HUNT_INTERCEPT at most); false if it may not; and the distance squared
 function MilitaryTM:mayHunt(behaviour, layer, PREY)
 	local UNIT = behaviour.UNIT
@@ -183,8 +183,8 @@ function MilitaryTM:lookPrey(unitID, UNIT, x, z)
 	return PREY
 end
 
---the garrisons (not engaged) give their units closest to the prey that may hunt it, HUNTERS at most and until their
---metal is the one of the prey: true if the hunt started
+--the squads that form (not engaged) give their units closest to the prey that may hunt it, HUNTERS at most and until
+--their metal is the one of the prey: true if the hunt started
 function MilitaryTM:startHunt(unitID, frame)
 	local UNIT, seen, x, z = self:preyNow(unitID)
 	if not x or (UNIT and (UNIT.mtype == "air" or UNIT.category == "object")) then
@@ -197,16 +197,9 @@ function MilitaryTM:startHunt(unitID, frame)
 	while not HUNT or #HUNT.HUNTERS < HUNTERS and HUNT.metal < metal do
 		local best, closest, how = nil, math.huge, "" ---@type table?, number, string
 		for _, SQUAD in ipairs(self.SQUADS) do
-			local stays = #SQUAD.MEMBERS > 1 --one unit stays at the anchor (SGO 3, task 2)
+			local stays = #SQUAD.MEMBERS > 1 --one unit stays (SGO 3, task 2)
 			local failed = self:Failed("hunt", unitID, frame, nil, nil, SQUAD.id) --its hunt of the prey failed lately
-			if
-				stays
-				and MilitaryTM.Defends(SQUAD)
-				and SQUAD.GOAL.hold
-				and SQUAD.arrived
-				and not SQUAD.engaged
-				and not failed
-			then
+			if stays and SQUAD.state == "forming" and not SQUAD.engaged and not failed then
 				for _, behaviour in ipairs(SQUAD.MEMBERS) do
 					local may, distance = self:mayHunt(behaviour, layer, PREY)
 					if may and distance < closest then
@@ -239,7 +232,7 @@ function MilitaryTM:newHunt(unitID, frame, metal)
 		preyMetal = metal,
 		HUNTERS = {},
 		hunters = 0, --how many it had
-		FROM = {}, --the ids of the garrisons that its hunters left
+		FROM = {}, --the ids of the squads that its hunters left
 		reachable = "", --how its hunters reach the prey: fast, intercept, both
 		lastOrder = -1000,
 		lastX = 0,
@@ -251,11 +244,9 @@ function MilitaryTM:newHunt(unitID, frame, metal)
 	return HUNT
 end
 
-function MilitaryTM:addHunter(HUNT, behaviour) --it leaves its garrison and its anchor, where it goes back after the hunt
+function MilitaryTM:addHunter(HUNT, behaviour) --it leaves its squad, and forms again after the hunt
 	local SQUAD = behaviour.squad
-	behaviour.huntSquad = SQUAD or false
 	if SQUAD then
-		behaviour.huntX, behaviour.huntZ = SQUAD.GOAL.x, SQUAD.GOAL.z
 		HUNT.FROM[#HUNT.FROM + 1] = SQUAD.id
 	end
 	self.squadstm:leave(behaviour, "hunt")
@@ -307,8 +298,8 @@ function MilitaryTM:hunterDead(behaviour)
 	end
 end
 
---the hunt is over (how): the hunters go back to their garrison if it still holds its anchor, else they form; a hunt
---that timed out or lost its hunters is a failure of its garrisons on the prey (the trace); its line
+--the hunt is over (how): the hunters go back to the squad that forms; a hunt that timed out or lost its hunters is a
+--failure of the squads it took them from on the prey (the trace); its line
 function MilitaryTM:endHunt(HUNT, how, frame)
 	local HUNTS = self.HUNTS
 	for n = #HUNTS, 1, -1 do
@@ -318,14 +309,15 @@ function MilitaryTM:endHunt(HUNT, how, frame)
 	end
 	self.HUNTED[HUNT.prey] = nil
 	self.HUNT_ENDS[how] = (self.HUNT_ENDS[how] or 0) + 1
-	if how == "timeout" or how == "hunter_dead" then --a failure: its garrisons do not hunt the prey for as long again
+	if how == "timeout" or how == "hunter_dead" then --a failure: its squads do not hunt the prey for as long again
 		for _, id in ipairs(HUNT.FROM) do
 			self:Fail("hunt", HUNT.prey, frame, frame - HUNT.frame, 0, nil, 0, id)
 		end
 	end
 	local left = #HUNT.HUNTERS
 	for _, behaviour in ipairs(HUNT.HUNTERS) do
-		self:backFromHunt(behaviour)
+		behaviour.hunt = false
+		self:toSquad(behaviour, false)
 	end
 	if DebugGM.BLACKBOX then
 		local text = string.format(
@@ -342,38 +334,4 @@ function MilitaryTM:endHunt(HUNT, how, frame)
 		)
 		DebugGM.BB(frame, self.teamId, "hunt", text)
 	end
-end
-
---back to its garrison; if it is gone or no longer one, to a garrison of its network at its anchor; else it forms
-function MilitaryTM:backFromHunt(behaviour)
-	local SQUAD = behaviour.huntSquad
-	behaviour.hunt, behaviour.huntSquad = false, false
-	local x, z = behaviour:Position()
-	if not x then
-		return
-	end
-	if not (SQUAD and not SQUAD.gone and MilitaryTM.Defends(SQUAD) and SQUAD.GOAL.hold) then
-		SQUAD = self:garrisonAt(behaviour.UNIT.mtype, behaviour.huntX, behaviour.huntZ)
-	end
-	if SQUAD then
-		self.squadstm:enlist(behaviour, SQUAD)
-		local GOAL = SQUAD.GOAL
-		behaviour:Order(CMD.FIGHT, GOAL.x, GOAL.z, self.squadstm:unitTimeout(behaviour, x, z, GOAL.x, GOAL.z))
-	else
-		self:toSquad(behaviour, false)
-	end
-end
-
---a garrison of the network mtype at the anchor x, z (its goal within REACHED of it); nil if none
-function MilitaryTM:garrisonAt(mtype, x, z)
-	local near = MilitaryTM.REACHED * MilitaryTM.REACHED
-	for _, SQUAD in ipairs(self.SQUADS) do
-		local GOAL = SQUAD.GOAL
-		if MilitaryTM.Defends(SQUAD) and GOAL.hold and SQUAD.mtype == mtype and #SQUAD.MEMBERS > 0 then
-			if Toolbox.DistanceSquared(GOAL.x, GOAL.z, x, z) <= near then
-				return SQUAD
-			end
-		end
-	end
-	return nil
 end

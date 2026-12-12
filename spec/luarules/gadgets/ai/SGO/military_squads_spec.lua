@@ -12,7 +12,6 @@ describe("SGO military_squads", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 	end)
 

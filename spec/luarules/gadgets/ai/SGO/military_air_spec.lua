@@ -218,7 +218,7 @@ describe("SGO military_air", function()
 			end
 		)
 
-		it("choosePatrol: the anchor or squad of the ground with the most pressure, out of the antiair", function()
+		it("choosePatrol: the base or a squad of the ground with the most pressure, out of the antiair", function()
 			local GOAL = {}
 			assert.is_true(militarytm:choosePatrol(SQUAD, GOAL))
 			assert.same({ BASE_X, BASE_Z, 0, 0 }, { GOAL.x, GOAL.z, GOAL.airEscort, GOAL.airPressure })

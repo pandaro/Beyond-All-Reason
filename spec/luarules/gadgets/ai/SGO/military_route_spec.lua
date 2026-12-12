@@ -43,7 +43,6 @@ describe("SGO military_route", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		militarytm.Circle = function()
 			return 100

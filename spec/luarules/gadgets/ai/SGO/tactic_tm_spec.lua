@@ -59,7 +59,6 @@ describe("SGO TacticTM", function()
 		assert.same({
 			{ "mex", 0.73142857142857154 },
 			{ "energy", 0.51000000000000001 },
-			{ "military:defense", 0.50000000000000011 },
 			{ "batch:army", 0.29999999999999993 },
 			{ "defence", 0.19999999999999996 },
 			{ "batch:scout", 0.15000000000000002 },
@@ -85,6 +84,7 @@ describe("SGO TacticTM", function()
 			"order",
 			"batch:builder",
 			"military:attack",
+			"military:defense",
 			"military:raid",
 			"military:airpatrol",
 			"military:bomb",
@@ -603,6 +603,11 @@ describe("SGO TacticTM", function()
 					return 0
 				end,
 			}
+			-- a point of ours is threatened; the defense weighs 0.5, under the attack
+			world.ai.militarytm.Threatened = function()
+				return true
+			end
+			tactictm.WEIGHTS = setmetatable({ ["military:defense"] = 0.5 }, { __index = tactictm.WEIGHTS })
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)
 				assert.are.equal(GROUP, who)
@@ -666,16 +671,7 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("is kept against an intent that the executor failed at its pick", function()
-			force = 500
-			weighAttack(0.5)
-			world.points = { { POS = { x = 500, z = 600 }, threat = 300, territory = "ours" } }
-			world.ai.controlam = {
-				VERSION = { G = 0 },
-				pointsVersion = 0,
-				Points = function()
-					return world.points
-				end,
-			}
+			weighAttack(0.2)
 			executor.refused["military:defense"] = true
 			world.frame = 1
 			assert.are.equal("military:attack", pick())
@@ -850,19 +846,15 @@ describe("SGO TacticTM", function()
 	end)
 
 	describe("the radars", function()
-		it("are wanted at the anchors of the defence and at the entries ours or contested, out of radar", function()
-			world.ai.militarytm.ANCHORS = { { x = 900, z = 600 } }
-			world.ai.militarytm.Anchors = function()
-				return 1
-			end
+		it("are wanted at the entries ours or contested, out of radar", function()
 			local CELL = world.grid:GridToIndex(4, 1)
 			world.ai.staticam.Entries = function()
 				return { CELL, world.grid:GridToIndex(1, 3) }
 			end
 			world.territory[CELL] = "contested" -- the other one is neutral
 			turnAt(0)
-			assert.are.equal(2, tactictm.VALUES.radarGaps)
-			assert.same({ 900, 600, 896, 128 }, tactictm.GAPS)
+			assert.are.equal(1, tactictm.VALUES.radarGaps)
+			assert.same({ 896, 128 }, tactictm.GAPS)
 		end)
 
 		it("ask less energy while we know little", function()
@@ -884,7 +876,7 @@ describe("SGO TacticTM", function()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
 				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy score=0.51"
-					.. " top=mex:0.73,energy:0.51,military:defense:0.50"
+					.. " top=mex:0.73,energy:0.51,batch:army:0.30"
 					.. " why=energyIncome:0.00>1.00,energyIncome:0.00>1.00,energyTrend:0.00>0.85,metalLevel:0.20>0.60$",
 				world.echoes[#world.echoes]
 			)

@@ -104,8 +104,7 @@ The 13 files of `MilitaryTM` beyond `military_tm.lua`:
 | File | What it holds |
 | --- | --- |
 | `military_attack.lua` | the mission attack: the enemy blob the squad beats most easily, the limit of targets at once |
-| `military_defense.lua` | the mission defense, with the hold: the point of ours with the most threat, the garrisons at the anchors |
-| `military_anchors.lua` | the anchors of the defense beyond the base: breaches, zones, radial anchors, the rally point |
+| `military_defense.lua` | the mission defense of the squad that forms: the point of ours with the most threat |
 | `military_raid.lua` | the mission raid: raiders of one kind against what the enemy leaves undefended |
 | `military_air.lua` | the planes: kinds, enemy planes and antiair in sight, the mission airpatrol of the fighters |
 | `military_bomb.lua` | the mission bomb: bombers of one kind against the building worth the most, explosions included |
@@ -114,7 +113,7 @@ The 13 files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
 | `military_squads.lua` | the squads of one attack that become one, which units are support |
 | `military_hunt.lua` | the hunt of an intruder or of the attacker of a builder, by the units near it |
-| `military_interpose.lua` | a garrison that stands between an enemy blob and our things |
+| `military_interpose.lua` | the squad that forms stands between an enemy blob and our things |
 | `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side), `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below). `UnitHandler` comes from the framework.
@@ -140,7 +139,7 @@ One pace for all: 57 frames, the turn of the 8v8 when the turns went one module 
 
 Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `ThreatAM`, `AlliesAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
 
-The army has two turns. `MilitaryTM:Plan` does the army (anchors, intruders, hunts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+The army has two turns. `MilitaryTM:Plan` does the army (intruders, hunts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
 ## The register of the units
 
@@ -168,7 +167,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 ### Where a point is, for a team
 
-`ControlAM:WhereFor(team, x, z, builders)` says if a point is, for one team of SGO, in the zone of its base, in one of its zones, within `BUILDER_NEAR` cells of one of its builders, or nowhere. The team tells what it holds: `TacticTM` its zones and its start (`TeamZones`, `TeamStart`), `MilitaryTM` the zone of its base (`TeamBase`), `BuildersTM` its builders (`TeamBuilder`). `ControlAM` asks the engine where the builders are once a frame. `EnemyAM` uses it for the intruders, `MilitaryTM` for the garrisons and the anchors of the breaches, the black box for its lines.
+`ControlAM:WhereFor(team, x, z, builders)` says if a point is, for one team of SGO, in the zone of its base, in one of its zones, within `BUILDER_NEAR` cells of one of its builders, or nowhere. The team tells what it holds: `TacticTM` its zones and its start (`TeamZones`, `TeamStart`), `MilitaryTM` the zone of its base (`TeamBase`), `BuildersTM` its builders (`TeamBuilder`). `ControlAM` asks the engine where the builders are once a frame. `EnemyAM` uses it for the intruders, the black box for its lines.
 
 ### The cells not seen
 
@@ -193,7 +192,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission, whole, when its force is enough, and keeps its goal until the mission is over, it retreats or its orders time out. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5); for an attack, at least the size of a group too, `ATTACK_SECONDS` (100) seconds of our income of metal (`AttackSize`). An attack is not called back to defend the base.
+5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission, whole, when its force is enough, and keeps its goal until the mission is over, it retreats or its orders time out. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5); for an attack, at least the size of a group too, `ATTACK_SECONDS` (100) seconds of our income of metal (`AttackSize`). An attack is not called back to defend the base: the squad that forms defends it, while a point of ours is threatened over the threshold of the defense (`defendReady`).
 
 Every choice of a decider goes through one engine, `Utility` (`utility.lua`): the options of `TacticTM`, the units and towers of `CompositionTM`, the points and places of `PlacementTM`, the zones and the labs. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`, `Product`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). Every choice writes one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result).
 
@@ -205,9 +204,9 @@ Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whethe
 
 ### The defense
 
-The force gathers where it has cover (decision 19). A garrison holds an anchor (`military_anchors.lua`): the base, the breaches of the defence, the chokes of our zones, the radial anchors toward the enemy while no breach has traffic. An anchor needs `anchorNeed`: its threat, at least a raider of the enemy and `MinForce` (the force that estimates `EXIT` against the mean blob seen in our zones). The squads form at the anchor that lacks the most garrison; with none, under a turret of ours near the door of the lab.
+The force gathers where it has cover (decision 19). There are no garrisons: the squads form under a turret of ours near the door of the lab (`coveredRally`), and the squad that forms defends the base. It goes to the point of ours with the most threat over the threshold of the defense (`military_defense.lua`), and forms again when that is over. The hunts and the interposition take their units from the squad that forms and give them back at the end. An attack is never called back home.
 
-A squad with its back to the wall (the zone of the base, under our turrets, at the anchor it holds) never leaves the base. Under `EXIT` it gathers at once: it joins the closest squad of the defense of its network if together they estimate `EXIT` or more; else it goes back to the closest place covered by a turret of ours that is farther from the enemy; else it stays and fights. A squad that forms, hit or with an enemy blob in reach, does the same.
+A squad with its back to the wall (the zone of the base, under our turrets) never leaves the base. Under `EXIT` it gathers at once: it joins the closest squad of the defense of its network if together they estimate `EXIT` or more; else it goes back to the closest place covered by a turret of ours that is farther from the enemy; else it stays and fights. A squad that forms, hit or with an enemy blob in reach, does the same.
 
 ### Kiting
 

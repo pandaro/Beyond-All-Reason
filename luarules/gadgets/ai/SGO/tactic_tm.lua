@@ -167,8 +167,8 @@ local OPTIONS = {
 		family = "build",
 		job = "radar",
 		pending = 1,
-		--STAI _radar_: E.full > 0.5, near the extractors, away from the other radars. T79: the gaps are the anchors and
-		--the entries too, and the energy asked is less while we know little (radarEnergy)
+		--STAI _radar_: E.full > 0.5, near the extractors, away from the other radars. T79: the gaps are the entries too,
+		--and the energy asked is less while we know little (radarEnergy)
 		CONSIDERATIONS = {
 			{ input = "radarGaps", curve = "linear", from = 0, to = 3 },
 			{ input = "radarEnergy", curve = "linear", from = 0.4, to = 0.6 },
@@ -402,8 +402,8 @@ TacticTM.PROFILES = PROFILES
 --(or of the lab that asks: labBuilders)
 ---@type table<string, boolean>
 local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = true } --and the ones of MilitaryTM (AddInput)
---the inputs in the order they are worked out: an input that reads another one reads it with Input (defendRatio and
---baseDanger read baseThreat, storagesLeft storages, the quotas the shares), so that they may be read in any order
+--the inputs in the order they are worked out: an input that reads another one reads it with Input (baseDanger
+--reads baseThreat, storagesLeft storages, the quotas the shares), so that they may be read in any order
 local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
@@ -1265,8 +1265,7 @@ local function addGap(self, x, z)
 	end
 end
 
---our extractors, the points of ControlAM ours or contested, the anchors of the defence (MilitaryTM: the base, the points
---held, the holes of the traffic, the zones, the radials) and the entries of StaticAM in our territory or contested
+--our extractors, the points of ControlAM ours or contested and the entries of StaticAM in our territory or contested
 --(toward the enemy) that no radar of ours reaches: their places in GAPS
 function INPUTS.radarGaps(self)
 	self.gapCount = 0
@@ -1281,11 +1280,6 @@ function INPUTS.radarGaps(self)
 		if POINT.territory == "ours" or POINT.territory == "contested" then
 			addGap(self, POINT.POS.x, POINT.POS.z)
 		end
-	end
-	local militarytm = self.ai.militarytm
-	local ANCHORS = militarytm.ANCHORS
-	for k = 1, ANCHORS and militarytm:Anchors() or 0 do
-		addGap(self, ANCHORS[k].x, ANCHORS[k].z)
 	end
 	local staticam, controlam, CELLS = self.ai.staticam, self.ai.controlam, self.ai.gridgm.CELLS
 	for _, i in ipairs(staticam.Entries and staticam:Entries() or {}) do

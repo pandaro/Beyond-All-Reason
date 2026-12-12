@@ -31,7 +31,7 @@ describe("SGO military_hunt", function()
 		return UNIT
 	end
 
-	-- a third armpw in the garrison, at the base: one stays when two hunt
+	-- a third armpw in the squad that forms, at the base: one stays when two hunt
 	local function third()
 		local behaviour = M.unit("armpw")
 		militarytm.squadstm:leave(behaviour, "test")
@@ -41,22 +41,20 @@ describe("SGO military_hunt", function()
 		list[3] = behaviour
 	end
 
-	-- a garrison of 2 armpw (87 a second, 54 metal each) arrived at the base
+	-- a squad of 2 armpw (87 a second, 54 metal each) that forms, at its rally point at the base
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		world.ai.placementtm.leastGround = 100
 		list = M.army(2)
-		M.atHold(list)
+		M.atBase(list)
 		M.turn()
 		SQUAD = M.squadOf(list[1])
+		SQUAD.rallyX, SQUAD.rallyZ = BASE_X, BASE_Z
 	end)
 
-	it("is a garrison arrived at the base", function()
-		assert.same(
-			{ "defense", true, true, 2 },
-			{ SQUAD.MISSION.name, SQUAD.GOAL.hold, SQUAD.arrived, #SQUAD.MEMBERS }
-		)
+	it("is a squad that forms at the base", function()
+		assert.same({ "forming", false, 2 }, { SQUAD.state, SQUAD.MISSION, #SQUAD.MEMBERS })
 	end)
 
 	describe("the prey", function()
@@ -136,23 +134,26 @@ describe("SGO military_hunt", function()
 	end)
 
 	describe("startHunt", function()
-		it("takes the closest units of the garrisons, HUNTERS at most, till their metal is the prey's", function()
-			third()
-			M.moveTo(list, BASE_X, BASE_Z + 100, 2, 2)
-			prey(900, "armrock", BASE_X, BASE_Z + 500) -- 120 metal, 50.7 a second
-			assert.is_true(militarytm:startHunt(900, world.frame))
-			local HUNT = militarytm.HUNTED[900]
-			assert.same({ list[2], list[1] }, HUNT.HUNTERS)
-			assert.same(
-				{ 108, 120, 2, "fast", "intruder" },
-				{ HUNT.metal, HUNT.preyMetal, HUNT.hunters, HUNT.reachable, HUNT.why }
-			)
-			assert.same({ SQUAD, HUNT }, { list[1].huntSquad, list[1].hunt })
-			assert.same({ list[3] }, SQUAD.MEMBERS)
-			assert.equal(2, #M.ordersOf(CMD.ATTACK))
-			assert.equal(world.frame + HUNT_FRAMES, M.ordersOf(CMD.ATTACK)[1].timeout)
-			assert.equal(1, militarytm.counts.hunts)
-		end)
+		it(
+			"takes the closest units of the squads that form, HUNTERS at most, till their metal is the prey's",
+			function()
+				third()
+				M.moveTo(list, BASE_X, BASE_Z + 100, 2, 2)
+				prey(900, "armrock", BASE_X, BASE_Z + 500) -- 120 metal, 50.7 a second
+				assert.is_true(militarytm:startHunt(900, world.frame))
+				local HUNT = militarytm.HUNTED[900]
+				assert.same({ list[2], list[1] }, HUNT.HUNTERS)
+				assert.same(
+					{ 108, 120, 2, "fast", "intruder" },
+					{ HUNT.metal, HUNT.preyMetal, HUNT.hunters, HUNT.reachable, HUNT.why }
+				)
+				assert.same({ HUNT, HUNT }, { list[1].hunt, list[2].hunt })
+				assert.same({ list[3] }, SQUAD.MEMBERS)
+				assert.equal(2, #M.ordersOf(CMD.ATTACK))
+				assert.equal(world.frame + HUNT_FRAMES, M.ordersOf(CMD.ATTACK)[1].timeout)
+				assert.equal(1, militarytm.counts.hunts)
+			end
+		)
 
 		it("one hunter for a prey of its metal; FIGHT to a dot of the radar, of the metal not known", function()
 			third()
@@ -167,15 +168,15 @@ describe("SGO military_hunt", function()
 			assert.equal(1, M.fightsTo(BASE_X, BASE_Z + 600))
 		end)
 
-		it("no hunt of a plane, an object, a prey that nothing may hunt, or with no garrison arrived", function()
+		it("no hunt of a plane, an object, a prey that nothing may hunt, or with no squad that forms free", function()
 			prey(900, "armthund", BASE_X, BASE_Z + 500)
 			assert.is_false(militarytm:startHunt(900, world.frame))
 			prey(901, "armpw", BASE_X, BASE_Z + 500) -- as fast, standing
 			assert.is_false(militarytm:startHunt(901, world.frame))
 			prey(902, "armwar", BASE_X, BASE_Z + 500)
-			SQUAD.arrived = false
+			SQUAD.state = "active"
 			assert.is_false(militarytm:startHunt(902, world.frame))
-			SQUAD.arrived, SQUAD.engaged = true, world.frame
+			SQUAD.state, SQUAD.engaged = "forming", world.frame
 			assert.is_false(militarytm:startHunt(902, world.frame))
 			assert.equal(0, militarytm.counts.hunts)
 		end)
@@ -183,7 +184,7 @@ describe("SGO military_hunt", function()
 
 	describe("the turn", function()
 		it("Hunts: an intruder waits for hunters while it is known, then is forgotten after INTRUDER_FRAMES", function()
-			SQUAD.arrived = false
+			SQUAD.state = "active"
 			prey(900, "armwar", BASE_X, BASE_Z + 500)
 			militarytm:Intruder(900)
 			local frame = world.frame
@@ -264,45 +265,42 @@ describe("SGO military_hunt", function()
 			)
 		end)
 
-		it("a hunt timed out (SGO 3, task 4): its garrison does not hunt the prey again for as long", function()
+		it("a hunt timed out (SGO 3, task 4): the squad it left does not hunt the prey again for as long", function()
 			third()
 			prey(900, "armwar", BASE_X, BASE_Z + 500)
 			local frame = world.frame
 			militarytm:startHunt(900, frame)
 			militarytm:turnHunt(militarytm.HUNTS[1], frame + HUNT_FRAMES)
 			assert.same({ 1, 3 }, { militarytm.HUNT_ENDS.timeout, #SQUAD.MEMBERS })
-			SQUAD.arrived, SQUAD.engaged = true, false
+			SQUAD.engaged = false
 			assert.same({ true, false }, {
 				militarytm:Failed("hunt", 900, frame + HUNT_FRAMES, nil, nil, SQUAD.id),
-				militarytm:Failed("hunt", 900, frame + HUNT_FRAMES, nil, nil, SQUAD.id + 1), -- another garrison
+				militarytm:Failed("hunt", 900, frame + HUNT_FRAMES, nil, nil, SQUAD.id + 1), -- another squad
 			})
 			assert.is_false(militarytm:startHunt(900, frame + 2 * HUNT_FRAMES - 1))
 			assert.is_true(militarytm:startHunt(900, frame + 2 * HUNT_FRAMES))
 		end)
 	end)
 
-	describe("backFromHunt", function()
-		it("back to its garrison, FIGHT to its anchor; to form if the garrison is no longer one", function()
+	describe("the end of a hunt", function()
+		it("the hunter goes back to the squad that forms, MOVE to its rally point", function()
 			prey(900, "armpw", BASE_X, BASE_Z + 500, false, slow("armpw", 40)) -- one hunter
 			militarytm:startHunt(900, world.frame)
-			local hunter = militarytm.HUNTED[900].HUNTERS[1]
+			local HUNT = militarytm.HUNTED[900]
+			local hunter = HUNT.HUNTERS[1]
 			assert.equal(1, #SQUAD.MEMBERS)
-			M.moveTo(list, BASE_X, BASE_Z + 500)
+			M.moveTo({ hunter }, BASE_X, BASE_Z + 1000)
 			local mark = #world.orders
-			militarytm:backFromHunt(hunter)
-			assert.same({ false, false, SQUAD, 2 }, { hunter.hunt, hunter.huntSquad, hunter.squad, #SQUAD.MEMBERS })
+			militarytm:endHunt(HUNT, "killed", world.frame)
+			assert.same({ false, SQUAD, 2 }, { hunter.hunt, hunter.squad, #SQUAD.MEMBERS })
 			local order = world.orders[mark + 1]
 			assert.same(
-				{ hunter.id, CMD.FIGHT, BASE_X, BASE_Z },
+				{ hunter.id, CMD.MOVE, BASE_X, BASE_Z },
 				{ order.unit, order.commands[1], order.params[1][1], order.params[1][3] }
 			)
-			hunter.huntSquad = SQUAD
-			SQUAD.GOAL.hold = false
-			militarytm:backFromHunt(hunter)
-			assert.equal("forming", hunter.squad.state)
 		end)
 
-		it("one unit of a garrison stays at its anchor (SGO 3, task 2)", function()
+		it("one unit of the squad that forms stays (SGO 3, task 2)", function()
 			prey(900, "armwar", BASE_X, BASE_Z + 500) -- 270 metal: both would go
 			militarytm:startHunt(900, world.frame)
 			assert.same({ { list[1] }, { list[2] } }, { militarytm.HUNTED[900].HUNTERS, SQUAD.MEMBERS })
@@ -311,22 +309,18 @@ describe("SGO military_hunt", function()
 			assert.is_false(militarytm:startHunt(901, world.frame))
 		end)
 
-		it("its garrison gone, back to the garrison of its anchor; to form if there is none (SGO 3, task 2)", function()
+		it("its squad gone, the hunter joins the squad that forms now", function()
 			prey(900, "armwar", BASE_X, BASE_Z + 500)
 			militarytm:startHunt(900, world.frame)
-			list[2]:OwnerDead() -- the garrison is gone
+			local HUNT = militarytm.HUNTED[900]
+			list[2]:OwnerDead() -- the squad it left is gone
 			assert.is_true(SQUAD.gone)
-			local GARRISON = M.army(2) -- another garrison of the base
-			M.atHold(GARRISON)
-			M.turn()
-			local OTHER = GARRISON[1].squad
-			assert.same({ "defense", true }, { OTHER.MISSION.name, OTHER.GOAL.hold })
-			militarytm:backFromHunt(list[1])
+			local NEW = M.army(2) -- another squad that forms
+			M.atBase(NEW)
+			local OTHER = NEW[1].squad
+			assert.equal("forming", OTHER.state)
+			militarytm:endHunt(HUNT, "killed", world.frame)
 			assert.same({ OTHER, 3 }, { list[1].squad, #OTHER.MEMBERS })
-			list[1].huntSquad, list[1].huntX = SQUAD, BASE_X + 2000 -- an anchor with no garrison
-			militarytm.squadstm:leave(list[1], "test")
-			militarytm:backFromHunt(list[1])
-			assert.equal("forming", list[1].squad.state)
 		end)
 	end)
 end)

@@ -29,7 +29,6 @@ describe("SGO military_engage", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		militarytm.Circle = circle
-		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		list = M.army(12)
 		SQUAD = M.squadOf(list[1])
@@ -236,27 +235,21 @@ describe("SGO military_engage", function()
 			assert.same({ "retreating", false }, { SQUAD.state, SQUAD.MISSION })
 		end)
 
-		it(
-			"does not retreat with its back to the wall: at a goal held, in the zone of the base, under turrets",
-			function()
-				enemy(400, 100, 800)
-				SQUAD.MISSION.ENGAGE = { wallAtGoal = true, wallRadius = 500 }
-				SQUAD.GOAL.hold, SQUAD.GOAL.x, SQUAD.GOAL.z = true, 300, 100
-				assert.is_true(militarytm:atWall(SQUAD, 200, 100))
-				assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
-				SQUAD.GOAL.hold = false
-				assert.is_false(militarytm:atWall(SQUAD, 200, 100))
-				SgoTeam.zones(world, { { x = 0, z = 0 } }, {}, function()
-					return 1
-				end)
-				militarytm.baseZone = 1
-				assert.is_true(militarytm:atWall(SQUAD, 200, 100))
-				militarytm.baseZone = 0
-				world.cover[world.grid:RawPosToIndex(200, 100)] = 50
-				assert.is_true(militarytm:UnderTurrets(SQUAD, 200, 100))
-				assert.is_false(militarytm:mayRetreat(SQUAD))
-			end
-		)
+		it("does not retreat with its back to the wall: in the zone of the base, under turrets", function()
+			enemy(400, 100, 800)
+			militarytm.baseZone = 0
+			assert.is_false(militarytm:atWall(SQUAD, 200, 100))
+			SgoTeam.zones(world, { { x = 0, z = 0 } }, {}, function()
+				return 1
+			end)
+			militarytm.baseZone = 1
+			assert.is_true(militarytm:atWall(SQUAD, 200, 100))
+			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
+			militarytm.baseZone = 0
+			world.cover[world.grid:RawPosToIndex(200, 100)] = 50
+			assert.is_true(militarytm:UnderTurrets(SQUAD, 200, 100))
+			assert.is_false(militarytm:mayRetreat(SQUAD))
+		end)
 
 		it("banzai: in overflow of metal, an army over BANZAI_ARMY times the one of an enemy team", function()
 			world.ai.economytm.Now = function(_, _, what)
@@ -312,25 +305,24 @@ describe("SGO military_engage", function()
 	end)
 
 	describe("the wall: a squad under EXIT gathers where it has cover", function()
-		local A ---@type table a garrison of one armpw at 600, 400
+		local A ---@type table a defense of one armpw at 600, 400
 		local WALL_COVER = 0.75
 
-		-- a garrison of the defense of n armpw at its anchor x, z: a squad of its own (the one that forms stays), whose
-		-- units picked no mission as they came
-		local function garrison(n, x, z)
+		-- a defense of n armpw at its goal x, z: a squad of its own (the one that forms stays), whose units picked no
+		-- mission as they came
+		local function defense(n, x, z)
 			local FORMING = militarytm.FORMING.bot
 			militarytm.FORMING.bot = nil
 			militarytm.pick = function() end
 			local units = M.army(n)
 			militarytm.pick = nil
 			M.moveTo(units, x, z)
-			local GARRISON = M.squadOf(units[1])
+			local DEFENSE = M.squadOf(units[1])
 			militarytm.FORMING.bot = FORMING
-			GARRISON.state, GARRISON.MISSION = "active", militarytm.MISSIONS.defense
-			local GOAL = GARRISON.GOAL
-			GOAL.hold, GOAL.x, GOAL.z, GOAL.anchor = true, x, z, "base"
-			militarytm.squadstm:centre(GARRISON)
-			return GARRISON
+			DEFENSE.state, DEFENSE.MISSION = "active", militarytm.MISSIONS.defense
+			DEFENSE.GOAL.x, DEFENSE.GOAL.z = x, z
+			militarytm.squadstm:centre(DEFENSE)
+			return DEFENSE
 		end
 
 		-- a turret of ours (armllt: range 430 on the ground) at x, z, of the team
@@ -351,7 +343,7 @@ describe("SGO military_engage", function()
 				return 1
 			end)
 			militarytm.baseZone = 1 -- the base everywhere: every place is at the wall
-			A = garrison(1, 600, 400)
+			A = defense(1, 600, 400)
 			enemy(800, 400, 250) -- 54 / 250 = 0.22
 			militarytm:Contact(A, 0)
 		end)
@@ -359,7 +351,7 @@ describe("SGO military_engage", function()
 		it(
 			"joins the closest squad of defense of its network in its fight, if together they estimate EXIT or more",
 			function()
-				local B = garrison(11, 300, 400) -- 702 / 250 = 2.8
+				local B = defense(11, 300, 400) -- 702 / 250 = 2.8
 				assert.is_true(militarytm:turnEngaged(A, 10)) -- before MIN_ENGAGE: it does not wait to die alone
 				assert.is_true(A.gone)
 				assert.same({ 12, 1 }, { #B.MEMBERS, militarytm.counts.gathered })
@@ -367,7 +359,7 @@ describe("SGO military_engage", function()
 		)
 
 		it("else goes to the closest place covered by a turret of ours farther from the enemy than it is", function()
-			garrison(1, 300, 400) -- together, with the turret: 193 / 250 = 0.77
+			defense(1, 300, 400) -- together, with the turret: 193 / 250 = 0.77
 			turret(501, 200, 400)
 			assert.is_true(militarytm:turnEngaged(A, 10))
 			assert.same({ "retreating", "cover", false }, { A.state, A.backKind, A.MISSION })
@@ -448,7 +440,7 @@ describe("SGO military_engage", function()
 
 			it("joins a squad of defense near, if together they hold", function()
 				enemy(300, 100, 200)
-				local B = garrison(11, 100, 300)
+				local B = defense(11, 100, 300)
 				militarytm:Contact(F, 20)
 				world.frame = 20
 				militarytm:turnSquad(F, 20)

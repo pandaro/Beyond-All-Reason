@@ -59,8 +59,8 @@ local SIDES = { armada = "arm", cortex = "cor", legion = "leg" } ---@type table<
 local DEFENDED_LAYERS = { "G", "A" } ---@type string[] the layers a tower defends a point on
 local OTHER_LAYER = { G = "A", A = "G" } ---@type table<string, string>
 local TOWER_KEY = "turret" --the category of ArmyGM of a tower, and its key in the lists of AlliesAM
---the input of TacticTM that is Need: asked for the look of the frame, once, as the inputs of TacticTM make it (Target,
---Held). A point taken is looked at again at the next frame
+--the input of TacticTM that is Need: asked for the look of the frame, once, as the inputs of TacticTM make it (Target).
+--A point taken is looked at again at the next frame
 local NEED_INPUT = "defenceNeed"
 
 local spGetGameFrame = Spring.GetGameFrame
@@ -139,11 +139,6 @@ function PlacementTM:initDefence()
 	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
 	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
 	self.bestChoke = 0 ---@type number
-	--for the anchors of the army (MilitaryTM:Anchors): the middle of the base and the points looked at with a tower of ours
-	--on the ground (x, z, threat seen, position on the frontier), used again
-	self.baseX, self.baseZ = nil, nil ---@type number?, number?
-	self.HELD = {} ---@type table[]
-	self.heldCount = 0 ---@type integer
 	self.TOWER_RANGE = { G = 0, A = 0 } ---@type table<string, number> of the tower the builders make, at the last look
 	---@type table<string, table<table|string, table>> layer -> POINT (or "base") -> x, z, range and the spots in it
 	self.SPOTS_IN = { G = {}, A = {} }
@@ -302,7 +297,6 @@ function PlacementTM:lookDefence()
 	self.LAYER_BEST.G.score, self.LAYER_BEST.A.score = 0, 0
 	self.ZONE_TARGET.score, self.ZONE_TARGET.zone = 0, self.ai.tactictm.nextZone or 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	self.baseX, self.baseZ, self.heldCount = baseX, baseZ, 0
 	local FACTION = self.ai.builderstm.FACTION
 	local BUILDER = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
 	if not BUILDER or not baseX or not baseZ then
@@ -488,7 +482,7 @@ function PlacementTM:bareFirst() --the choke with no tower in place of a second 
 	end
 end
 
---a point for every layer: its score in CANDIDATE, kept in TARGET if it is the best so far; held with a tower of ours
+--a point for every layer: its score in CANDIDATE, kept in TARGET if it is the best so far
 function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	if Trace.Failed(self.FAILED, "point", POINT or "base", spGetGameFrame()) then
 		return
@@ -501,9 +495,6 @@ function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	local position = SCORES and SCORES.position or 0
 	local resources = POINT and self.ai.controlam:Resources(POINT.INDEX) or 1
 	local seenGround = POINT and POINT.threat or self.ai.threatam:ThreatFor(BUILDER, i)
-	if self.ai.alliesam:TeamCovers(self.teamId, "G", x, z) then
-		self:addHeld(POINT, x, z, i, seenGround, position)
-	end
 	local vulnerability = self.mostPaths > 0 and (self.PATHS_AT[i] or 0) / self.mostPaths or 0
 	local breach = self.ON_BREACH[i] and 1 or 0
 	local ground = self.LEAST.G
@@ -546,13 +537,6 @@ function PlacementTM:inZone(POINT, x, z, zone) --the point is in the zone, or a 
 		return POINT.ZONES[1] == zone or POINT.ZONES[2] == zone
 	end
 	return self.ai.tactictm:ZoneOf(x, z) == zone
-end
-
-function PlacementTM:addHeld(POINT, x, z, i, threat, position)
-	local n = self.heldCount + 1
-	local HELD = self.HELD[n] or {}
-	self.HELD[n], self.heldCount = HELD, n
-	HELD.POINT, HELD.i, HELD.x, HELD.z, HELD.threat, HELD.position = POINT, i, x, z, threat, position
 end
 
 function PlacementTM:keepTarget(TARGET, kind, POINT, x, z, i, layer, seen)
@@ -621,17 +605,6 @@ end
 
 function PlacementTM:Dropped() --a builder gave up a tower it had not started (BuildersTM): its point is bare again
 	self.dirty = true
-end
-
---the points of the last look with a tower of ours on the ground (do not change them), how many, and x, z of the middle
---of the base then (nil without one): for MilitaryTM:Anchors
-function PlacementTM:Held()
-	self.ai.tactictm:Input(NEED_INPUT)
-	for n = 1, self.heldCount do --the threat of now: the look may be old
-		local HELD = self.HELD[n] --[[@as table]]
-		HELD.threat = HELD.POINT and HELD.POINT.threat or self.ai.threatam:ThreatFor(self.BUILDER, HELD.i)
-	end
-	return self.HELD, self.heldCount, self.baseX, self.baseZ
 end
 
 --"[SGO defence] team=1 frame=9000 who=12:armck chose=choke:1500,2300 score=0.40 top= why=threat:... layer=G spots=1

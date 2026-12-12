@@ -39,7 +39,6 @@ describe("SGO military_attack", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.attack
-		M.noAnchors()
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		militarytm.Circle = function()
 			return 100
@@ -287,8 +286,8 @@ describe("SGO military_attack", function()
 			local GOAL = {}
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
 			assert.same(
-				{ 900, 100, 1, false, false, "G", world.grid:RawPosToIndex(900, 100), 800 },
-				{ GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.hold, GOAL.blobKind, GOAL.cell, GOAL.road }
+				{ 900, 100, 1, false, "G", world.grid:RawPosToIndex(900, 100), 800 },
+				{ GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.blobKind, GOAL.cell, GOAL.road }
 			)
 			assert.near(100 * ENTER, GOAL.threat, 1e-6)
 			assert.near(100 * ENTER, GOAL.need, 1e-6)

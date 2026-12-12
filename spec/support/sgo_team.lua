@@ -879,6 +879,9 @@ local function newAI(world)
 		BombersReady = function()
 			return 0
 		end,
+		Threatened = function()
+			return false
+		end,
 		RaidWant = function()
 			return 0
 		end,
@@ -1536,8 +1539,8 @@ function SgoTeam.military()
 		end
 	end
 
-	-- the units at the hold point, idle there: their squad has arrived, and picks again at its next turn
-	function M.atHold(list)
+	-- the units at the base, idle there: their squad has arrived, and picks again at its next turn
+	function M.atBase(list)
 		M.moveTo(list, SgoTeam.BASE_X, SgoTeam.BASE_Z)
 		M.idle(list)
 	end
@@ -1563,14 +1566,6 @@ function SgoTeam.military()
 		return found
 	end
 
-	-- no anchor for the defense (no base, no point held): the squads form until an attack or a point to defend
-	function M.noAnchors()
-		world.ai.placementtm.Held = function()
-			return {}, 0, nil, nil
-		end
-		militarytm.anchorsFrame = -1
-	end
-
 	-- how many units the squad has
 	function M.membersOf(SQUAD)
 		return #SQUAD.MEMBERS
@@ -1589,7 +1584,7 @@ function SgoTeam.military()
 			return true
 		end
 		function MISSION.Choose(_, _, _, _, NEXT)
-			NEXT.x, NEXT.z, NEXT.road, NEXT.hold, NEXT.POINT, NEXT.blobId = x, z, 0, false, false, 0
+			NEXT.x, NEXT.z, NEXT.road, NEXT.POINT, NEXT.blobId = x, z, 0, false, 0
 			return true
 		end
 		function MISSION.Need()

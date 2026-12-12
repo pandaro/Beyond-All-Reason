@@ -31,15 +31,16 @@ describe("SGO military_repair", function()
 		return { order.unit, order.commands[1], order.params[1][1], order.params[1][3] }
 	end
 
-	-- a garrison of 2 armpw arrived at the base
+	-- a squad of 2 armpw that forms, at its rally point at the base
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		world.ai.placementtm.leastGround = 100
 		list = M.army(2)
-		M.atHold(list)
+		M.atBase(list)
 		M.turn()
 		SQUAD = M.squadOf(list[1])
+		SQUAD.rallyX, SQUAD.rallyZ = BASE_X, BASE_Z
 	end)
 
 	describe("the nano turrets", function()
@@ -151,31 +152,29 @@ describe("SGO military_repair", function()
 			assert.same({ list[1] }, militarytm.WOUNDED)
 		end)
 
-		it("standsAt: the anchor of a garrison arrived and free; the rally point of one that forms there", function()
+		it("standsAt: the rally point of a squad that forms there; nil for an active one", function()
 			assert.same({ BASE_X, BASE_Z }, { militarytm:standsAt(SQUAD) })
-			SQUAD.engaged = world.frame
+			SQUAD.state = "active"
 			assert.same({ nil, nil }, { militarytm:standsAt(SQUAD) })
-			SQUAD.engaged, SQUAD.interpose = false, 3
-			assert.same({ nil, nil }, { militarytm:standsAt(SQUAD) })
-			SQUAD.interpose, SQUAD.state, SQUAD.rallyX, SQUAD.rallyZ = false, "forming", 700, 600
+			SQUAD.state, SQUAD.rallyX, SQUAD.rallyZ = "forming", 700, 600
 			assert.same({ nil, nil }, { militarytm:standsAt(SQUAD) })
 			SQUAD.centreX, SQUAD.centreZ = 700, 600 - militarytm.REACHED
 			assert.same({ 700, 600 }, { militarytm:standsAt(SQUAD) })
 		end)
 
 		it(
-			"WoundedAtAnchor: with a nano turret near the anchor its hurt units go; true if the squad is gone",
+			"WoundedAtRally: with a nano turret near the rally point its hurt units go; true if the squad is gone",
 			function()
 				health(list[1], 40)
-				assert.is_false(militarytm:WoundedAtAnchor(SQUAD))
+				assert.is_false(militarytm:WoundedAtRally(SQUAD))
 				nano(BASE_X + REPAIR_REACH + 1, BASE_Z)
-				assert.is_false(militarytm:WoundedAtAnchor(SQUAD))
+				assert.is_false(militarytm:WoundedAtRally(SQUAD))
 				assert.same({}, militarytm.WOUNDED)
 				nano(BASE_X + 600, BASE_Z)
-				assert.is_false(militarytm:WoundedAtAnchor(SQUAD))
+				assert.is_false(militarytm:WoundedAtRally(SQUAD))
 				assert.same({ list[1] }, militarytm.WOUNDED)
 				health(list[2], 40)
-				assert.is_true(militarytm:WoundedAtAnchor(SQUAD))
+				assert.is_true(militarytm:WoundedAtRally(SQUAD))
 			end
 		)
 

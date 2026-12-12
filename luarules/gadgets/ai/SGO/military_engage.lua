@@ -13,8 +13,8 @@
 --fight if together they estimate EXIT or more, else it goes to the closest place covered by a turret of ours (within WALL_COVER
 --of its range) farther from the enemy than it is, else it stays and fights. A squad that forms, hit or with an enemy
 --blob within its reach, does the same; else, with no mission, it FIGHTs to the enemy (turnForming). On the way, it retreats only if the estimate at its
---target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours, an anchor under our turrets
---and a squad of ours near (it joins it), else back along its road until the estimate is ENTER, else the rally point.
+--target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours and a squad of ours near (it
+--joins it), else back along its road until the estimate is ENTER, else the rally point.
 --An enemy in the fight faster than the slowest unit of the squad (outrun, T80: in T78 the units that fell retreating
 --were caught: 24% within 5 s, 21% in 5 to 20 s, 24% after 20 s) makes it stay and fight, or retreat only to a turret
 --of ours within RETREAT_TURRET: who runs does not shoot.
@@ -304,15 +304,8 @@ end
 
 -- the turn of an engaged squad
 
---its back is to the wall: at its anchor (a defense), in the zone of the base, or under our turrets
+--its back is to the wall: in the zone of the base, or under our turrets
 function MilitaryTM:atWall(SQUAD, x, z)
-	local ENGAGE = SQUAD.MISSION and SQUAD.MISSION.ENGAGE
-	if ENGAGE and ENGAGE.wallAtGoal then
-		local GOAL = SQUAD.GOAL
-		if GOAL.hold and self:inCircleOf(SQUAD, x, z, GOAL.x, GOAL.z) then
-			return true
-		end
-	end
 	if self.baseZone > 0 and self.ai.zonesgm:ZoneAt(x, z) == self.baseZone then
 		return true
 	end
@@ -689,11 +682,11 @@ function MilitaryTM:safeAt(SQUAD, x, z)
 	return self:outOfReach(SQUAD, x, z) and self:Estimate(SQUAD, x, z, nil) >= ENTER
 end
 
---where a squad retreats: the closest safe place (safeAt) that it reaches, of a turret of ours and an anchor under our
---turrets (UnderTurrets) nearer than the rally point, a squad of ours of its network within RETREAT_JOIN (it joins it
+--where a squad retreats: the closest safe place (safeAt) that it reaches, of a turret of ours nearer than the rally
+--point, a squad of ours of its network within RETREAT_JOIN (it joins it
 --there), and the first safe point of its road to the rally point (a point every ROUTE_STEP, RoutePoints: T81, in T80
 --75-80% of the units dead retreating went to the rally point, more than 20 s away); the rally point only if none.
---x, z, the kind (turret, anchor, squad, road, rally), and the squad to join
+--x, z, the kind (turret, squad, road, rally), and the squad to join
 function MilitaryTM:RetreatPoint(SQUAD)
 	local x, z = SQUAD.centreX, SQUAD.centreZ
 	local RALLY, mtype = self.RALLY[SQUAD.mtype], SQUAD.mtype
@@ -704,13 +697,6 @@ function MilitaryTM:RetreatPoint(SQUAD)
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
 		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) < rally then
 			self:retreatCandidate(SQUAD, TURRET.x, TURRET.z, "turret", nil)
-		end
-	end
-	for k = 1, self:Anchors() do
-		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		local nearer = Toolbox.DistanceSquared(x, z, ANCHOR.x, ANCHOR.z) < rally
-		if nearer and self:UnderTurrets(SQUAD, ANCHOR.x, ANCHOR.z) then
-			self:retreatCandidate(SQUAD, ANCHOR.x, ANCHOR.z, "anchor", nil)
 		end
 	end
 	local near = RETREAT_JOIN * RETREAT_JOIN
@@ -860,20 +846,17 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	end
 end
 
---where an active squad is: chase (a garrison after an enemy), interpose (a garrison between a blob and our things),
---wait (for its force), anchor (a garrison there), goal
---(arrived), way (on its way); else its state (forming, retreating)
+--where an active squad is: interpose (between a blob and our things), wait (for its force), goal (arrived), way (on its
+--way); else its state (forming, retreating)
 function MilitaryTM:SquadPlace(SQUAD)
 	if SQUAD.state ~= "active" then
 		return SQUAD.state
-	elseif SQUAD.chase then
-		return "chase"
 	elseif SQUAD.interpose then
 		return "interpose"
 	elseif SQUAD.waiting then
 		return "wait"
 	elseif SQUAD.arrived then
-		return SQUAD.GOAL.hold and "anchor" or "goal"
+		return "goal"
 	end
 	return "way"
 end
@@ -943,7 +926,7 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
 	local text = string.format(
 		"squad=%d mtype=%s mission=%s start=%d end=%d ours=%d enemy=%d estimate=%.2f least=%.2f"
-			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d hold=%d"
+			.. " units=%d left=%d lost=%d killed=%d how=%s unseen=%d by=%s place=%s base=%d known=%d"
 			.. " turrets=%d blobs=%d lturrets=%d lblobs=%d lknown=%d lunits=%d lours=%d lenemy=%d"
 			.. " lframes=%d moved=%d seen=%d age=%d lseen=%d lage=%d"
 			.. " slost=%d ekill=%d elost=%d bkill=%d blost=%d early=%d searly=%d",
@@ -966,7 +949,6 @@ function MilitaryTM:endEngagement(SQUAD, how, frame)
 		RECORD.place,
 		math.floor(RECORD.base),
 		RECORD.known,
-		SQUAD.GOAL.hold and 1 or 0,
 		math.floor(RECORD.turrets),
 		RECORD.blobs,
 		math.floor(RECORD.leastTurrets),

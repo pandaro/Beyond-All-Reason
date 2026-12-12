@@ -353,33 +353,6 @@ describe("SGO PlacementTM", function()
 		end)
 	end)
 
-	describe("the anchors of the army", function()
-		-- x, z, threat and kind of every anchor of MilitaryTM at this frame
-		local function anchors(militarytm)
-			local list = {}
-			for n = 1, militarytm:Anchors() do
-				local ANCHOR = militarytm.ANCHORS[n]
-				list[n] = { ANCHOR.x, ANCHOR.z, ANCHOR.threat, ANCHOR.kind }
-			end
-			return list
-		end
-
-		it("are the base, and the points with a tower of ours with their threat seen", function()
-			local militarytm = SgoTeam.loadMilitary(world)
-			SgoTeam.point(world, 1000, 700, { threat = 30 })
-			SgoTeam.point(world, 200, 700, { threat = 60 })
-			lookAt(0)
-			assert.same({ { 384, 384, 0, "base" } }, anchors(militarytm))
-			SgoTeam.place(world, 900, "armllt", 1, 1000, 750)
-			lookAt(1)
-			assert.same({ { 384, 384, 0, "base" }, { 1000, 700, 30, "held" } }, anchors(militarytm))
-			SgoTeam.place(world, 901, "armllt", 1, 200, 750)
-			lookAt(2)
-			assert.equal(3, #anchors(militarytm))
-			assert.same({ 200, 700, 60, "held" }, anchors(militarytm)[3])
-		end)
-	end)
-
 	it(
 		"has for towers the ones of the team in the register, built or under way, and looks again when one comes or dies",
 		function()

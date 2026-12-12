@@ -1,10 +1,11 @@
 --the interposition of MilitaryTM (step 1 of the defense; the user: with units, and something on the radar, you stand
 --between it and our things, at the start but always if you take no damage): a blob of the enemy on the ground (seen
 --or on the radar) within INTERPOSE_RADIUS of a thing of ours (a building, a builder, the base centre), that no squad of
---ours is engaged with, has the closest garrison that reaches it stand between it and the thing of ours closest to it:
---on the segment from the thing to the blob, at the range of the squad and INTERPOSE_MARGIN from the thing (half way at
---most). It is looked at again when the blobs of the ground change (BlobsAM); it ends when the blob is gone or no longer
---near a thing of ours, and the squad goes back to its anchor. Hit, the squad is engaged and the estimate decides
+--ours is engaged with, has the closest squad that forms and reaches it stand between it and the thing of ours closest
+--to it: on the segment from the thing to the blob, at the range of the squad and INTERPOSE_MARGIN from the thing (half
+--way at most). It is looked at again when the blobs of the ground change (BlobsAM); it ends when the blob is gone or no
+--longer near a thing of ours, or the squad takes a mission, and the squad goes back to its rally point. Hit, the squad
+--is engaged and the estimate decides
 --(military_engage.lua), even if it is weaker: it blocks, delays and sees. The black box has a line interpose at its end
 
 --TEMPORARY: the numbers of the interposition
@@ -69,14 +70,10 @@ function MilitaryTM:blobEngaged(BLOB)
 	return false
 end
 
---a garrison that may stand between: at its anchor, not engaged, chasing or standing for another blob, with no order in
---this turn
+--a squad that may stand between: one that forms, not engaged nor standing for another blob, with no order in this turn
 function MilitaryTM:mayInterpose(SQUAD)
-	return MilitaryTM.Defends(SQUAD)
-		and SQUAD.GOAL.hold
-		and SQUAD.arrived
+	return SQUAD.state == "forming"
 		and not SQUAD.engaged
-		and not SQUAD.chase
 		and not SQUAD.interpose
 		and #SQUAD.MEMBERS > 0
 		and self.squadstm:mayOrder(SQUAD)
@@ -97,7 +94,7 @@ function MilitaryTM:interposePoint(SQUAD, BLOB, n)
 end
 
 --at the turn, when the blobs of the ground changed: the interpositions that are over end, the others follow their
---blob, and a blob near our things that nobody meets gets the closest garrison that reaches it
+--blob, and a blob near our things that nobody meets gets the closest squad that forms and reaches it
 function MilitaryTM:Interpose(frame)
 	local blobsam = self.ai.blobsam ---@type table?
 	local KIND = blobsam and blobsam.KINDS and blobsam.KINDS.G ---@type table?
@@ -126,14 +123,14 @@ function MilitaryTM:Interpose(frame)
 end
 
 --the squad goes on standing for its blob, if the blob is still there and near a thing of ours (it follows it when the
---place moved beyond REACHED, not while engaged); else the interposition ends and the squad goes back to its anchor
+--place moved beyond REACHED, not while engaged); else the interposition ends and the squad goes back to its rally point
 function MilitaryTM:keepInterposing(SQUAD, blobsam, frame)
 	local BLOB = blobsam:BlobByID(SQUAD.interpose)
 	local n = BLOB and self:stuffNear(BLOB.POS.x, BLOB.POS.z, BLOB.radius)
 	if not BLOB or not n then
 		self:endInterpose(SQUAD, BLOB and "far" or "gone", frame)
 		if self.squadstm:mayOrder(SQUAD) and not SQUAD.engaged then
-			self:endChase(SQUAD)
+			self:interposeOrder(SQUAD, SQUAD.rallyX, SQUAD.rallyZ)
 		end
 		return
 	end
@@ -147,7 +144,7 @@ function MilitaryTM:keepInterposing(SQUAD, blobsam, frame)
 	end
 end
 
---the closest garrison that reaches the place stands there for the blob
+--the closest squad that forms and reaches the place stands there for the blob
 function MilitaryTM:startInterposing(BLOB, n, frame)
 	local mapgm, best, closest = self.ai.mapgm, nil, math.huge ---@type table, table?, number
 	for _, SQUAD in ipairs(self.SQUADS) do

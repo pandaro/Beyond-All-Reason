@@ -3,8 +3,8 @@ shard_include("faction_lists")
 --the wounded of MilitaryTM (micro of level 1): a unit hit under RETREAT_HEALTH never leaves its squad alone (T78: 40%
 --of the metal of the army died as wounded out of their squad); it goes to be repaired only with its squad: when the
 --squad retreats, and at its retreat point (WoundedRetreat), if a nano turret of ours is within REPAIR_REACH of the unit;
---and when the squad stands still at its anchor (a garrison there, not engaged, or a squad that forms there) with a nano
---turret within REPAIR_REACH of the anchor (WoundedAtAnchor). The supports that follow the squad go with it the same
+--and when the squad that forms stands still at its rally point with a nano turret within REPAIR_REACH of it
+--(WoundedAtRally). The supports that follow the squad go with it the same
 --way. It goes, as MOVE with a timeout, near the closest nano
 --turret of ours, which repairs it on its patrol (NanosB); with none, to the rally point of its network. A wounded
 --unit that dies on its way is counted (woundedDead, a line wounded_dead in the black box), and as lost on the trip it
@@ -144,27 +144,21 @@ function MilitaryTM:nanoNear(x, z) --a nano turret of ours within REPAIR_REACH o
 	return nano ~= nil and Toolbox.DistanceSquared(x, z, nano.x, nano.z) <= REPAIR_REACH * REPAIR_REACH
 end
 
---where the squad stands still: the anchor of a garrison that has arrived (not engaged, not chasing, not standing for a
---blob), or the place where it forms once there; nil if it does not stand still
+--where the squad stands still: the place where it forms, once there and out of contact (inContact); nil if it does
+--not stand still
 function MilitaryTM:standsAt(SQUAD)
-	if SQUAD.state == "forming" then
-		local x, z = SQUAD.rallyX, SQUAD.rallyZ
-		if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
-			return x, z
-		end
+	local x, z = SQUAD.rallyX, SQUAD.rallyZ
+	if SQUAD.state ~= "forming" or self:inContact(SQUAD, spGetGameFrame()) then
+		return nil, nil
+	elseif Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
 		return nil, nil
 	end
-	local GOAL = SQUAD.GOAL
-	local still = SQUAD.state == "active" and GOAL.hold and SQUAD.arrived and not SQUAD.engaged
-	if still and not SQUAD.chase and not SQUAD.interpose then
-		return GOAL.x, GOAL.z
-	end
-	return nil, nil
+	return x, z
 end
 
---the squad stands still at its anchor (standsAt) with a nano turret of ours within REPAIR_REACH of it: its units and
+--the squad stands still where it forms (standsAt) with a nano turret of ours within REPAIR_REACH of it: its units and
 --supports under RETREAT_HEALTH go to be repaired; true if the squad is gone after this
-function MilitaryTM:WoundedAtAnchor(SQUAD)
+function MilitaryTM:WoundedAtRally(SQUAD)
 	local x, z = self:standsAt(SQUAD)
 	if not x or not self:nanoNear(x, z) then
 		return false

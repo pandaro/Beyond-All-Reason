@@ -2,12 +2,12 @@
 --ArmyGM, MilitaryTM.IsSupport) makes no squad: it guards a unit of the closest active squad that it reaches, and finds
 --another when that one is gone. An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
 --StrategyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
---missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a garrison
---with damage by planes within the range on the air of the antiair from its anchor, DamageAM) comes first for an
+--missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a defense
+--with damage by planes within the range on the air of the antiair from its goal, DamageAM) comes first for an
 --antiair, AA_PER_ATTACK at most a squad too, and calls the antiair of the quiet ones (T81)
 
 --TEMPORARY: the numbers of the support
-local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack, or with a garrison that planes hit
+local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack, or with a defense that planes hit
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitDefID = Spring.GetUnitDefID
@@ -56,8 +56,8 @@ function SquadsTM:airOnAttacks() --StrategyAM knows of enemy planes, and a plane
 	return self.airHitFrame ~= nil and strategyam ~= nil and strategyam:LastAir() ~= nil
 end
 
---planes hit the squad, for the antiair support: an attack while airOnAttacks, a garrison with damage by planes within
---the range on the air of support from its anchor (DamageAM); once a frame for a range
+--planes hit the squad, for the antiair support: an attack while airOnAttacks, a defense with damage by planes within
+--the range on the air of support from its goal (DamageAM); once a frame for a range
 function SquadsTM:airHit(SQUAD, support)
 	local frame, range = spGetGameFrame(), support.UNIT.RANGE.A
 	if SQUAD.airHitFrame == frame and SQUAD.airHitRange == range then
