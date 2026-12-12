@@ -1138,9 +1138,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	end)
 
 	describe("the hunt", function()
-		it("sends the closest armed unit of the squad that forms after an intruder, and back to it after", function()
+		it("sends two raiders of the squad that forms after an intruder, and back to it after", function()
 			world.env.DebugGM.BLACKBOX = true
-			local list = army(2)
+			world.DEFS[world.ids.armpw].raider = true
+			local list = army(3)
 			atBase(list)
 			turn()
 			local SQUAD = squadOf(list[1])
@@ -1148,26 +1149,24 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.enemyUnits[900] = { set = "los", UNIT = world.DEFS[world.ids.armflea] }
 			militarytm:Intruder(900)
 			turn()
-			assert.equal(2, membersOf(SQUAD)) -- faster than the hunters, and it does not come toward them
+			assert.equal(3, membersOf(SQUAD)) -- faster than the hunters, and it does not come toward them
 			world.units[900].vz = -2 -- toward them: they meet it 187 elmos away
 			turn()
-			assert.equal(1, membersOf(SQUAD)) -- one hunter: as much metal as the flea, or more
-			local hunter = list[1].hunt and list[1] or list[2]
-			assert.is_truthy(hunter.hunt)
-			assert.equal(1, #ordersOf(CMD.ATTACK))
+			assert.equal(1, membersOf(SQUAD)) -- two hunters (order 14), one stays
+			assert.equal(2, #ordersOf(CMD.ATTACK))
 			world.units[900], world.enemyUnits[900] = nil, nil -- dead
 			turn()
-			assert.is_false(hunter.hunt)
-			assert.equal(2, membersOf(SQUAD))
+			assert.equal(3, membersOf(SQUAD))
 			assert.equal(
 				1,
-				#lines(" hunt prey=900 why=intruder .* hunters=1 left=1 .* reachable=intercept how=killed$")
+				#lines(" hunt prey=900 why=intruder .* hunters=2 left=2 .* reachable=intercept how=killed$")
 			)
 		end)
 
 		it("hunts the attacker of a builder of ours, but not a plane", function()
-			-- a squad that forms of two: one may hunt, one stays
-			local list = army(2)
+			-- a squad that forms of three raiders: two may hunt, one stays
+			world.DEFS[world.ids.armpw].raider = true
+			local list = army(3)
 			atBase(list)
 			turn()
 			SgoTeam.place(world, 901, "armthund", 1, 384, 700, SgoTeam.ENEMY_TEAM)
@@ -1180,7 +1179,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:BuilderHit(SgoTeam.engineUnit(world, 902))
 			turn()
 			assert.is_truthy(list[1].hunt or list[2].hunt)
-			assert.equal(1, fightsTo(384, 700)) -- on the radar only: FIGHT to it
+			assert.equal(2, fightsTo(384, 700)) -- on the radar only: FIGHT to it
 		end)
 	end)
 
