@@ -83,7 +83,7 @@ function MilitaryTM:AirPressure(x, z)
 	for n = 1, self:EnemyAir() do
 		local PLANE = SEEN[n] --[[@as table]]
 		local harmful = PLANE.kind == "bomber" or PLANE.kind == "gunship"
-		if harmful and self:distanceSquared(x, z, PLANE.x, PLANE.z) <= reach then
+		if harmful and Toolbox.DistanceSquared(x, z, PLANE.x, PLANE.z) <= reach then
 			pressure = pressure + PLANE.UNIT.metalCost
 		end
 	end
@@ -402,7 +402,7 @@ function MilitaryTM:patrolAt(SQUAD)
 		if
 			patrol
 			and #OTHER.MEMBERS > 0
-			and self:distanceSquared(GOAL.x, GOAL.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near
+			and Toolbox.DistanceSquared(GOAL.x, GOAL.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near
 		then
 			return OTHER
 		end
@@ -515,7 +515,7 @@ function MilitaryTM:intercept(SQUAD, frame)
 	for n = 1, self:EnemyAir() do
 		local PLANE = SEEN[n] --[[@as table]]
 		if PLANE.kind == "bomber" or PLANE.kind == "gunship" then
-			local distance = self:distanceSquared(GOAL.x, GOAL.z, PLANE.x, PLANE.z)
+			local distance = Toolbox.DistanceSquared(GOAL.x, GOAL.z, PLANE.x, PLANE.z)
 			if distance <= closest and self:AirRisk(SQUAD.UNIT, PLANE.x, PLANE.z) <= AIR_RISK then
 				best, closest = PLANE, distance
 			end

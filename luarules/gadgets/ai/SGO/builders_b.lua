@@ -106,7 +106,7 @@ function BuildersB:arrival(x, z) --the frame when it arrives at x, z in a straig
 	if not unitX or speed <= 0 then
 		return spGetGameFrame()
 	end
-	return spGetGameFrame() + math.sqrt((x - unitX) ^ 2 + (z - unitZ) ^ 2) / speed * FRAMES
+	return spGetGameFrame() + Toolbox.Distance(x, z, unitX, unitZ) / speed * FRAMES
 end
 
 function BuildersB:Bind(buildingID) --its building is there: the place is no more a promise

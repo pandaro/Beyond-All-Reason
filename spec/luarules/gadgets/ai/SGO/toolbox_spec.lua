@@ -11,6 +11,19 @@ describe("SGO Toolbox", function()
 		Toolbox = env.Toolbox
 	end)
 
+	describe("Distance", function()
+		it("gives the distance between two points on the map, and its square", function()
+			assert.equal(5, Toolbox.Distance(1, 2, 4, 6))
+			assert.equal(25, Toolbox.DistanceSquared(1, 2, 4, 6))
+		end)
+
+		it("is the same both ways, and 0 from a point to itself", function()
+			assert.equal(Toolbox.Distance(4, 6, 1, 2), Toolbox.Distance(1, 2, 4, 6))
+			assert.equal(Toolbox.DistanceSquared(4, 6, 1, 2), Toolbox.DistanceSquared(1, 2, 4, 6))
+			assert.equal(0, Toolbox.Distance(7, 9, 7, 9))
+		end)
+	end)
+
 	describe("Lanchester", function()
 		it("gives the ratio of the forces, damage a second times health, and what the winner keeps", function()
 			-- 10 units of 10 dps and 100 hp against 5 of the same: 4 times the force, sqrt(1 - 1/4) of the units left

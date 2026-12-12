@@ -316,7 +316,7 @@ function TacticTM:scoreZone(ZONE, BUILDER, baseX, baseZ, mostTraffic)
 	local diagonal = math.sqrt(grid.elmoMapSizeX ^ 2 + grid.elmoMapSizeZ ^ 2)
 	VALUES[1] = self:zoneSpots(ZONE, BUILDER, baseX, baseZ)
 	VALUES[2] = self.ai.placementtm:OpenChokes(ZONE.id)
-	VALUES[3] = math.sqrt((ZONE.x - baseX) ^ 2 + (ZONE.z - baseZ) ^ 2) / diagonal
+	VALUES[3] = Toolbox.Distance(ZONE.x, ZONE.z, baseX, baseZ) / diagonal
 	VALUES[4] = mostTraffic > 0 and self:zoneTraffic(ZONE.id) / mostTraffic or 0
 	VALUES[5] = #CELLS > 0 and enemy / #CELLS or 0
 	VALUES[6] = threat > 0 and threat / math.max(self.ai.militarytm:Force(nil), 1) or 0

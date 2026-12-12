@@ -132,7 +132,7 @@ function MISSION.Choose(tm, scout, x, z)
 end
 
 function MISSION.Over(tm, scout, x, z, frame) --there, or the order dropped
-	local arrived = tm:distanceSquared(x, z, scout.targetX, scout.targetZ) <= SCOUT_REACH * SCOUT_REACH
+	local arrived = Toolbox.DistanceSquared(x, z, scout.targetX, scout.targetZ) <= SCOUT_REACH * SCOUT_REACH
 	return arrived or frame > scout.timeout, arrived
 end
 
@@ -280,7 +280,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 	local frontX, frontZ = self.ai.tactictm:FrontPoint()
 	frontX, frontZ = frontX or baseX, frontZ or baseZ
 	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
-	local steps = mathMax(1, math.ceil(mathSqrt(self:distanceSquared(frontX, frontZ, baseX, baseZ)) / RADAR_BACK))
+	local steps = mathMax(1, math.ceil(mathSqrt(Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)) / RADAR_BACK))
 	local toX, toZ, back = baseX, baseZ, steps ---@type number, number, integer
 	for s = 0, steps do
 		local px, pz = frontX + (baseX - frontX) * s / steps, frontZ + (baseZ - frontZ) * s / steps
@@ -290,7 +290,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 			break
 		end
 	end
-	if scout.radarX and self:distanceSquared(toX, toZ, scout.radarX, scout.radarZ) < SCOUT_REACH * SCOUT_REACH then
+	if scout.radarX and Toolbox.DistanceSquared(toX, toZ, scout.radarX, scout.radarZ) < SCOUT_REACH * SCOUT_REACH then
 		return
 	end
 	scout.radarX, scout.radarZ = toX, toZ
@@ -348,7 +348,7 @@ function MilitaryTM:sweep(scout, x, z, frame)
 		local POINT = PARAMS[k] or {}
 		POINT[1], POINT[2], POINT[3] = px, self.squadstm:Ground(px, pz), pz
 		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
-		road, lastX, lastZ = road + mathSqrt((px - lastX) ^ 2 + (pz - lastZ) ^ 2), px, pz
+		road, lastX, lastZ = road + Toolbox.Distance(px, pz, lastX, lastZ), px, pz
 	end
 	for k = #CMDS, 5, -1 do
 		CMDS[k], OPTS[k] = nil, nil
@@ -361,7 +361,7 @@ function MilitaryTM:sweep(scout, x, z, frame)
 end
 
 function MilitaryTM:turnSweep(scout, x, z, frame) --at the last point, or the timeout: the scout scouts again
-	if self:distanceSquared(x, z, scout.sweepX, scout.sweepZ) <= SCOUT_REACH * SCOUT_REACH then
+	if Toolbox.DistanceSquared(x, z, scout.sweepX, scout.sweepZ) <= SCOUT_REACH * SCOUT_REACH then
 		self:endSweep(scout, "arrived", frame)
 	elseif frame > scout.timeout then
 		self:endSweep(scout, "timeout", frame)
@@ -483,7 +483,7 @@ function MilitaryTM:scoutTop(scout, x, z, frame)
 				* ((frame > 0 and age >= frame) and IMP_NEVER or 1)
 			if value > 0 and (count < SCOUT_CHOICES or value > (SCORE[count] or 0) * SCOUT_TIME) then
 				local POS = CELLS[i].POS --[[@as table]]
-				local far = mathSqrt(self:distanceSquared(x, z, POS.x, POS.z))
+				local far = mathSqrt(Toolbox.DistanceSquared(x, z, POS.x, POS.z))
 				local score = value / ((perFrame > 0 and far / perFrame or 0) + SCOUT_TIME)
 				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and threatam:ThreatFor(UNIT, i) <= 0 then
 					if not self:inDanger(POS.x, POS.z, frame) then
@@ -529,7 +529,7 @@ end
 --the straight line from x, z to toX, toZ has no threat for UNIT and no danger, every LINE_STEP elmos
 function MilitaryTM:lineSafe(UNIT, x, z, toX, toZ, frame)
 	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
-	local length = mathSqrt(self:distanceSquared(x, z, toX, toZ))
+	local length = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
 	local steps = mathMax(1, math.ceil(length / LINE_STEP))
 	for s = 1, steps do
 		local px, pz = x + (toX - x) * s / steps, z + (toZ - z) * s / steps
@@ -561,7 +561,7 @@ function MilitaryTM:scoutRoad(scout, x, z, toX, toZ, frame)
 		local POINT = PARAMS[k] or {}
 		POINT[1], POINT[2], POINT[3] = px, self.squadstm:Ground(px, pz), pz
 		CMDS[k], PARAMS[k], OPTS[k] = CMD.MOVE, POINT, k == 1 and 0 or CMD.OPT_SHIFT
-		length = length + mathSqrt((px - lastX) ^ 2 + (pz - lastZ) ^ 2)
+		length = length + Toolbox.Distance(px, pz, lastX, lastZ)
 		lastX, lastZ = px, pz
 	end
 	for k = #CMDS, count + 1, -1 do
@@ -605,7 +605,7 @@ function MilitaryTM:inDanger(x, z, frame)
 		local DANGER = DANGERS[n]
 		if frame - DANGER.frame > DANGER_FRAMES then
 			table.remove(DANGERS, n)
-		elseif self:distanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach * DANGER.reach then
+		elseif Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach * DANGER.reach then
 			return true
 		end
 	end
@@ -615,7 +615,10 @@ end
 --x, z is within a danger that was there when the scout picked its cell: its road knew it
 function MilitaryTM:knownDanger(scout, x, z)
 	for _, DANGER in ipairs(self.DANGERS) do
-		if DANGER.frame <= scout.TRIP.frame and self:distanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach ^ 2 then
+		if
+			DANGER.frame <= scout.TRIP.frame
+			and Toolbox.DistanceSquared(x, z, DANGER.x, DANGER.z) <= DANGER.reach ^ 2
+		then
 			return true
 		end
 	end
@@ -661,7 +664,7 @@ function MilitaryTM:onRoad(scout, x, z, reach)
 		return false
 	end
 	local reach2 = reach * reach
-	if self:distanceSquared(x, z, sx, sz) <= reach2 then
+	if Toolbox.DistanceSquared(x, z, sx, sz) <= reach2 then
 		return true
 	elseif not scout.targetCell then
 		return false
@@ -669,7 +672,7 @@ function MilitaryTM:onRoad(scout, x, z, reach)
 	local ROUTE, lastX, lastZ, ahead = scout.ROUTE, sx, sz, 0 ---@type number[], number, number, number
 	for k = self:routeStep(scout, sx, sz), scout.routeCount do
 		local px, pz = ROUTE[2 * k - 1] or lastX, ROUTE[2 * k] or lastZ
-		local length = mathSqrt((px - lastX) ^ 2 + (pz - lastZ) ^ 2)
+		local length = Toolbox.Distance(px, pz, lastX, lastZ)
 		if ahead + length > DANGER_AHEAD and length > 0 then --the stretch up to DANGER_AHEAD
 			local t = (DANGER_AHEAD - ahead) / length
 			px, pz = lastX + (px - lastX) * t, lastZ + (pz - lastZ) * t
@@ -690,7 +693,7 @@ end
 function MilitaryTM:routeStep(scout, x, z)
 	local ROUTE, best, closest = scout.ROUTE, 1, math.huge
 	for k = 1, scout.routeCount do
-		local distance = self:distanceSquared(x, z, ROUTE[2 * k - 1], ROUTE[2 * k])
+		local distance = Toolbox.DistanceSquared(x, z, ROUTE[2 * k - 1], ROUTE[2 * k])
 		if distance < closest then
 			best, closest = k, distance
 		end
@@ -750,7 +753,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 		if UNIT.category ~= "object" and UNIT.mtype ~= "air" then
 			if not self:Failed("aggress", ENEMY.id, frame) then
 				local ex, ez = ENEMY.x, ENEMY.z
-				local distance = self:distanceSquared(x, z, ex, ez)
+				local distance = Toolbox.DistanceSquared(x, z, ex, ez)
 				local category = UNIT.category ---@type string
 				local prey = PREY[category] == true
 				if distance <= reach * reach and (prey and not bestPrey or prey == bestPrey and distance < closest) then
@@ -764,7 +767,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 	for _, BUILDING in pairs(enemyam.STATICS) do
 		if PREY[BUILDING.UNIT.category] and enemyam:Alive(BUILDING.id) then
 			local POS = BUILDING.POS
-			local distance = self:distanceSquared(x, z, POS.x, POS.z)
+			local distance = Toolbox.DistanceSquared(x, z, POS.x, POS.z)
 			local better = not bestPrey or distance < closest
 			local left = self:Failed("aggress", BUILDING.id, frame)
 			if better and distance <= reach * reach and not left then

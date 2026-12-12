@@ -239,7 +239,7 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 			local ratio, need, lacks, LEAD = self:candidate(SQUAD, BLOB, x, z, limit, atLimit)
 			if ratio then
 				tied = tied + 1
-				TIED_BLOBS[tied], TIED[tied] = BLOB, self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+				TIED_BLOBS[tied], TIED[tied] = BLOB, Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 				TIED_KINDS[tied], TIED_NEEDS[tied], TIED_LACKS[tied], TIED_LEADS[tied] =
 					kind, need, lacks, LEAD or false
 			end

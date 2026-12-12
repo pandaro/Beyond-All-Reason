@@ -611,7 +611,7 @@ function StrategyAM:Exposed(x, z)
 		local START, LANE = self.STARTS[team], self.LANES[team]
 		local d = math.huge
 		if x and START then
-			d = math.sqrt((START.x - x) ^ 2 + (START.z - z) ^ 2)
+			d = Toolbox.Distance(START.x, START.z, x, z)
 		elseif not x and LANE then
 			d = LANE.distance
 		end
@@ -692,7 +692,7 @@ end
 function StrategyAM:ClusterAnswer(x, z)
 	local close = self:Exposed(x, z)
 	local START = close and self.STARTS[close]
-	local d = START and math.sqrt((START.x - x) ^ 2 + (START.z - z) ^ 2) or 0 ---@type number
+	local d = START and Toolbox.Distance(START.x, START.z, x, z) or 0 ---@type number
 	if d <= StrategyReactions.RAID_DISTANCE then
 		return "raid", close
 	end
@@ -792,7 +792,7 @@ function StrategyAM:Concentration(team)
 	for n, enemy in ipairs(ENEMY_LIST) do
 		local ENEMY = self:alive(enemy) and self.STARTS[enemy]
 		if ENEMY then
-			local d = math.sqrt((ENEMY.x - START.x) ^ 2 + (ENEMY.z - START.z) ^ 2)
+			local d = Toolbox.Distance(ENEMY.x, ENEMY.z, START.x, START.z)
 			if d > 0 then
 				sumX, sumZ, count = sumX + (ENEMY.x - START.x) / d, sumZ + (ENEMY.z - START.z) / d, count + 1
 			end

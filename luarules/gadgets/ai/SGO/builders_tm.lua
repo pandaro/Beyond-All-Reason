@@ -353,7 +353,7 @@ function BuildersTM:BBDead(builder)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local base = -1
 	if x and baseX then
-		base = math.sqrt((x - baseX) ^ 2 + (z - baseZ) ^ 2)
+		base = Toolbox.Distance(x, z, baseX, baseZ)
 	end
 	local gridgm = self.ai.gridgm
 	local diagonal = math.sqrt(gridgm.elmoMapSizeX ^ 2 + gridgm.elmoMapSizeZ ^ 2)

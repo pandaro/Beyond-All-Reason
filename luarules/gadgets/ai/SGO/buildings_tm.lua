@@ -392,7 +392,7 @@ function BuildingsTM:Promised(x, z, by)
 end
 
 local function arrival(UNIT, x, z, spot, frame) --the frame when a builder of type UNIT at x, z at frame arrives at the spot
-	local seconds = UNIT.speed > 0 and math.sqrt((spot.x - x) ^ 2 + (spot.z - z) ^ 2) / UNIT.speed or 0
+	local seconds = UNIT.speed > 0 and Toolbox.Distance(spot.x, spot.z, x, z) / UNIT.speed or 0
 	return frame + seconds * FRAMES
 end
 
@@ -925,7 +925,7 @@ function BuildingsTM:NanoReach(i)
 			local x, z, defID = placeAt(CELL, n)
 			local reach = not CELL.DROPPED[n] and self.NANOS[defID]
 			if reach and reach > margin then
-				least = math.min(least, math.sqrt((x - POS.x) ^ 2 + (z - POS.z) ^ 2) / (reach - margin))
+				least = math.min(least, Toolbox.Distance(x, z, POS.x, POS.z) / (reach - margin))
 			end
 		end
 	end

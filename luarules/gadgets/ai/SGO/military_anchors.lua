@@ -127,7 +127,7 @@ function MilitaryTM:apartFromExtra(x, z)
 	local spacing = ANCHOR_SPACING * ANCHOR_SPACING
 	for n = 1, self.extraCount do
 		local EXTRA = self.EXTRA[n] --[[@as table]]
-		if self:distanceSquared(x, z, EXTRA.x, EXTRA.z) < spacing then
+		if Toolbox.DistanceSquared(x, z, EXTRA.x, EXTRA.z) < spacing then
 			return false
 		end
 	end
@@ -156,7 +156,7 @@ function MilitaryTM:breachAnchors(staticam)
 			for n = #CELLS, 1, -1 do
 				local i = CELLS[n]
 				local POS = grid.CELLS[i].POS
-				if self:distanceSquared(POS.x, POS.z, TARGET_POS.x, TARGET_POS.z) > reach then
+				if Toolbox.DistanceSquared(POS.x, POS.z, TARGET_POS.x, TARGET_POS.z) > reach then
 					break
 				end
 				local traffic = staticam:Traffic(i)
@@ -276,7 +276,7 @@ function MilitaryTM:formingAnchor(mtype, x, z)
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
 		local lack = self:anchorNeed(ANCHOR, least) - self:garrisonOf(mtype, ANCHOR.x, ANCHOR.z, nil)
-		local distance = self:distanceSquared(x, z, ANCHOR.x, ANCHOR.z)
+		local distance = Toolbox.DistanceSquared(x, z, ANCHOR.x, ANCHOR.z)
 		if lack > most or lack > 0 and lack == most and distance < closest then
 			if mapgm:Reachable(mtype, x, z, ANCHOR.x, ANCHOR.z) then
 				best, most, closest = ANCHOR, lack, distance
@@ -319,13 +319,13 @@ function MilitaryTM:coveredRally(SQUAD, doorX, doorZ)
 		local reach = TURRET.team == self.teamId and TURRET.UNIT.RANGE[layer] * cover or 0
 		if reach > 0 then
 			local turretX, turretZ = TURRET.x, TURRET.z
-			local distance = mathSqrt(self:distanceSquared(doorX, doorZ, turretX, turretZ))
+			local distance = mathSqrt(Toolbox.DistanceSquared(doorX, doorZ, turretX, turretZ))
 			local share = distance > reach and reach / distance or 1
 			local x, z = turretX + (doorX - turretX) * share, turretZ + (doorZ - turretZ) * share
 			if onLab(alliesam.LAB_LIST, x, z) then
 				x, z = turretX, turretZ
 			end
-			local away = self:distanceSquared(doorX, doorZ, x, z)
+			local away = Toolbox.DistanceSquared(doorX, doorZ, x, z)
 			if away < closest and mapgm:Reachable(SQUAD.mtype, doorX, doorZ, x, z) then
 				bestX, bestZ, closest = x, z, away
 			end
@@ -341,7 +341,7 @@ function MilitaryTM:garrisonAll(x, z)
 	local near, force = MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if MilitaryTM.Defends(SQUAD) and SQUAD.GOAL.hold then
-			if self:distanceSquared(SQUAD.GOAL.x, SQUAD.GOAL.z, x, z) <= near then
+			if Toolbox.DistanceSquared(SQUAD.GOAL.x, SQUAD.GOAL.z, x, z) <= near then
 				force = force + SQUAD.force
 			end
 		end

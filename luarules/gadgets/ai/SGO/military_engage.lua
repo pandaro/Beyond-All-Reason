@@ -137,7 +137,7 @@ function MilitaryTM:addTurrets(FIGHT, x, z)
 	local DPS, HP, mapgm = FIGHT.OUR_DPS, FIGHT.OUR_HP, self.ai.mapgm ---@type table, table, table
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		if self:distanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
+		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) <= radius then
 			local UNIT = TURRET.UNIT
 			FIGHT.turrets = FIGHT.turrets + 1
 			for k = 1, #LAYERS do
@@ -155,7 +155,7 @@ end
 --the blob is in the fight at x, z: within ENGAGE_RADIUS of it, the radius of the blob too
 function MilitaryTM:inFight(BLOB, x, z)
 	local reach = self.ENGAGE_RADIUS + BLOB.radius
-	return self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
+	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
 end
 
 --the mobile blob comes toward x, z and is within ENGAGE_RADIUS of it (its radius too) in ARRIVE_FRAMES, at the velocity
@@ -383,7 +383,7 @@ function MilitaryTM:enemyNear(SQUAD)
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local far = reach + BLOB.radius
 			if BLOB.KNOWN.count > 0 then
-				if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) <= far * far then
+				if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) <= far * far then
 					return true
 				end
 			end
@@ -398,7 +398,7 @@ function MilitaryTM:seenNear(x, z, frame)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if self:engages(SQUAD) then
 			local reach = self:squadRange(SQUAD) + ENGAGE_MARGIN
-			if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= reach * reach then
+			if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= reach * reach then
 				self:engage(SQUAD, frame, "seen")
 			end
 		end
@@ -454,7 +454,7 @@ function MilitaryTM:atWall(SQUAD, x, z)
 	local ENGAGE = SQUAD.MISSION and SQUAD.MISSION.ENGAGE
 	if ENGAGE and ENGAGE.wallAtGoal then
 		local GOAL, radius = SQUAD.GOAL, ENGAGE.wallRadius
-		if GOAL.hold and self:distanceSquared(x, z, GOAL.x, GOAL.z) <= radius * radius then
+		if GOAL.hold and Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= radius * radius then
 			return true
 		end
 	end
@@ -529,7 +529,7 @@ function MilitaryTM:kite(SQUAD)
 		local SEEN = SIGHT[n] --[[@as table]]
 		local UNIT = SEEN.UNIT ---@type table
 		if UNIT.mtype ~= "air" and not UNIT.isImmobile and UNIT.maxRange > 0 then
-			local distance = self:distanceSquared(x, z, SEEN.x, SEEN.z)
+			local distance = Toolbox.DistanceSquared(x, z, SEEN.x, SEEN.z)
 			if distance <= reach * reach then
 				if (UNIT.speed or 0) > speed then
 					return false
@@ -640,7 +640,7 @@ function MilitaryTM:gatherSquad(SQUAD)
 			and OTHER.state == "active"
 			and #OTHER.MEMBERS > 0
 		then
-			local distance = self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
+			local distance = Toolbox.DistanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
 			if
 				distance <= closest
 				and self:atWall(OTHER, OTHER.centreX, OTHER.centreZ)
@@ -665,7 +665,7 @@ function MilitaryTM:fightEnemy(SQUAD)
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local hurts = BLOB.KNOWN.DPS[layer] > 0 or BLOB.GUESS.metal > 0
 			if hurts and self:inFight(BLOB, x, z) then
-				local distance = self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 				if distance < closest then
 					BEST, closest = BLOB, distance
 				end
@@ -685,13 +685,13 @@ function MilitaryTM:coverPoint(SQUAD)
 	end
 	local x, z = SQUAD.centreX, SQUAD.centreZ
 	local enemyX, enemyZ = BLOB.POS.x, BLOB.POS.z
-	local away, layer = self:distanceSquared(x, z, enemyX, enemyZ), self:layerAt(SQUAD, x, z)
+	local away, layer = Toolbox.DistanceSquared(x, z, enemyX, enemyZ), self:layerAt(SQUAD, x, z)
 	local bestX, bestZ, closest = nil, nil, math.huge ---@type number?, number?, number
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
 		local reach = TURRET.UNIT.RANGE[layer] * WALL_COVER
 		if reach > 0 then
 			local turretX, turretZ = TURRET.x, TURRET.z
-			local distance = mathSqrt(self:distanceSquared(x, z, turretX, turretZ))
+			local distance = mathSqrt(Toolbox.DistanceSquared(x, z, turretX, turretZ))
 			local share = distance > reach and reach / distance or 1
 			local pointX, pointZ = turretX + (x - turretX) * share, turretZ + (z - turretZ) * share
 			local d = self:coverDistance(SQUAD, pointX, pointZ, enemyX, enemyZ, away)
@@ -710,14 +710,14 @@ end
 --the squared distance from the squad to x, z, if that place is farther than away (squared) from the enemy at enemyX,
 --enemyZ and the squad reaches it; huge else
 function MilitaryTM:coverDistance(SQUAD, x, z, enemyX, enemyZ, away)
-	if self:distanceSquared(x, z, enemyX, enemyZ) <= away then
+	if Toolbox.DistanceSquared(x, z, enemyX, enemyZ) <= away then
 		return math.huge
 	end
 	local fromX, fromZ = SQUAD.centreX, SQUAD.centreZ
 	if not self.ai.mapgm:Reachable(SQUAD.mtype, fromX, fromZ, x, z) then
 		return math.huge
 	end
-	return self:distanceSquared(fromX, fromZ, x, z)
+	return Toolbox.DistanceSquared(fromX, fromZ, x, z)
 end
 
 --a squad that forms, attacked: a unit hit within QUIET_FRAMES, or an enemy blob within its reach (enemyNear: a
@@ -749,7 +749,7 @@ function MilitaryTM:fightForming(SQUAD)
 		return false
 	end
 	local reach = self:squadRange(SQUAD) + ENGAGE_MARGIN + BLOB.radius
-	if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) > reach * reach then
+	if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) > reach * reach then
 		return false
 	end
 	SQUAD.formFight = true
@@ -779,7 +779,7 @@ function MilitaryTM:turretNear(SQUAD)
 	local bestX, bestZ, closest = nil, nil, RETREAT_TURRET * RETREAT_TURRET ---@type number?, number?, number
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
 		local turretX, turretZ = TURRET.x, TURRET.z
-		local distance = self:distanceSquared(x, z, turretX, turretZ)
+		local distance = Toolbox.DistanceSquared(x, z, turretX, turretZ)
 		if distance <= closest and mapgm:Reachable(SQUAD.mtype, x, z, turretX, turretZ) then
 			bestX, bestZ, closest = turretX, turretZ, distance
 		end
@@ -841,16 +841,16 @@ function MilitaryTM:RetreatPoint(SQUAD)
 	local RALLY, mtype = self.RALLY[SQUAD.mtype], SQUAD.mtype
 	local rallyX, rallyZ = RALLY and RALLY.x or SQUAD.rallyX, RALLY and RALLY.z or SQUAD.rallyZ
 	local BEST = self.RETREAT_BEST ---@type table
-	local rally = self:distanceSquared(x, z, rallyX, rallyZ)
+	local rally = Toolbox.DistanceSquared(x, z, rallyX, rallyZ)
 	BEST.x, BEST.z, BEST.kind, BEST.JOIN, BEST.distance = nil, nil, "", nil, math.huge
 	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		if self:distanceSquared(x, z, TURRET.x, TURRET.z) < rally then
+		if Toolbox.DistanceSquared(x, z, TURRET.x, TURRET.z) < rally then
 			self:retreatCandidate(SQUAD, TURRET.x, TURRET.z, "turret", nil)
 		end
 	end
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		local nearer = self:distanceSquared(x, z, ANCHOR.x, ANCHOR.z) < rally
+		local nearer = Toolbox.DistanceSquared(x, z, ANCHOR.x, ANCHOR.z) < rally
 		if nearer and self:UnderTurrets(SQUAD, ANCHOR.x, ANCHOR.z) then
 			self:retreatCandidate(SQUAD, ANCHOR.x, ANCHOR.z, "anchor", nil)
 		end
@@ -865,7 +865,7 @@ function MilitaryTM:RetreatPoint(SQUAD)
 			and #OTHER.MEMBERS > 0
 			and not goesOn
 		then
-			if self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ) < near then
+			if Toolbox.DistanceSquared(x, z, OTHER.centreX, OTHER.centreZ) < near then
 				self:retreatCandidate(SQUAD, OTHER.centreX, OTHER.centreZ, "squad", OTHER)
 			end
 		end
@@ -873,7 +873,7 @@ function MilitaryTM:RetreatPoint(SQUAD)
 	local ROUTE = self.ROUTE
 	for n = 1, self:RoutePoints(mtype, x, z, rallyX, rallyZ) - 1 do --the last one is the rally point
 		local pointX, pointZ = ROUTE[2 * n - 1], ROUTE[2 * n]
-		if self:distanceSquared(x, z, pointX, pointZ) >= BEST.distance then
+		if Toolbox.DistanceSquared(x, z, pointX, pointZ) >= BEST.distance then
 			break
 		end
 		if self:safeAt(SQUAD, pointX, pointZ) then
@@ -892,7 +892,7 @@ end
 --and it is safe there
 function MilitaryTM:retreatCandidate(SQUAD, x, z, kind, JOIN)
 	local BEST = self.RETREAT_BEST
-	local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)
+	local distance = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)
 	if distance >= BEST.distance or not self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z) then
 		return
 	end
@@ -958,7 +958,7 @@ function MilitaryTM:follow(SQUAD)
 		return false
 	end
 	local GOAL, x, z = SQUAD.GOAL, BLOB.POS.x, BLOB.POS.z
-	if self:distanceSquared(x, z, GOAL.x, GOAL.z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
+	if Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
 		return false
 	end
 	if not self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z) then
@@ -971,7 +971,7 @@ function MilitaryTM:follow(SQUAD)
 		return false
 	end
 	SQUAD.arrived = false
-	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
+	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 	return true
 end
 
@@ -1023,7 +1023,7 @@ end
 
 function MilitaryTM:BaseDistance(x, z) --elmos from the base centre, -1 without one
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	return baseX and mathSqrt(self:distanceSquared(x, z, baseX, baseZ)) or -1
+	return baseX and mathSqrt(Toolbox.DistanceSquared(x, z, baseX, baseZ)) or -1
 end
 
 --the lowest estimate of it (and the fight then, for the black box), and an attacker not seen in it
@@ -1044,7 +1044,7 @@ function MilitaryTM:noteLeast(SQUAD, RECORD, frame)
 	RECORD.leastArriving, RECORD.leastSeconds = FIGHT.arriving, FIGHT.seconds
 	RECORD.leastUnits, RECORD.leastFrame = #SQUAD.MEMBERS, frame
 	RECORD.leastOurs, RECORD.leastEnemy = FIGHT.ourDps * FIGHT.ourHp, FIGHT.enemyDps * FIGHT.enemyHp
-	RECORD.moved = mathSqrt(self:distanceSquared(RECORD.x, RECORD.z, SQUAD.centreX, SQUAD.centreZ))
+	RECORD.moved = mathSqrt(Toolbox.DistanceSquared(RECORD.x, RECORD.z, SQUAD.centreX, SQUAD.centreZ))
 	RECORD.leastInBlobs, RECORD.leastSeen = FIGHT.inBlobs, self:seenGround(SQUAD.centreX, SQUAD.centreZ)
 	RECORD.leastAge = frame - self.ai.blobsam:BuiltFrame("G")
 end
@@ -1056,7 +1056,7 @@ function MilitaryTM:seenGround(x, z)
 	local guess = enemyam:UnknownMetal()
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
-		if ENEMY.INDEX and ENEMY.layer == "G" and self:distanceSquared(x, z, ENEMY.x, ENEMY.z) <= radius then
+		if ENEMY.INDEX and ENEMY.layer == "G" and Toolbox.DistanceSquared(x, z, ENEMY.x, ENEMY.z) <= radius then
 			if not UNIT then
 				metal = metal + guess
 			elseif UNIT.maxRange > 0 then
@@ -1153,7 +1153,7 @@ function MilitaryTM:engageDeath(UNIT, x, z, ours, enemy)
 	end
 	local radius, SQUADS, near = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS, self.SQUADS, 0
 	for _, SQUAD in ipairs(SQUADS) do
-		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+		if SQUAD.engaged and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
 			near = near + 1
 		end
 	end
@@ -1163,7 +1163,7 @@ function MilitaryTM:engageDeath(UNIT, x, z, ours, enemy)
 	local share, building = UNIT.metalCost / near, UNIT.isImmobile
 	local armed, frame = not building and UNIT.maxRange > 0, spGetGameFrame()
 	for _, SQUAD in ipairs(SQUADS) do
-		if SQUAD.engaged and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+		if SQUAD.engaged and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
 			local RECORD = SQUAD.LOG.ENGAGEMENT
 			if ours then
 				RECORD.lost = RECORD.lost + UNIT.metalCost

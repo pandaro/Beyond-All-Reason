@@ -68,9 +68,7 @@ local function commanderReach() --elmos: the largest build distance of COMMANDER
 	return reach
 end
 
-local function distance(x1, z1, x2, z2)
-	return math.sqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
-end
+local distance = Toolbox.Distance
 
 function ZonesGM:Name()
 	return "ZonesGM"

@@ -80,7 +80,7 @@ function MilitaryTM:urgent()
 			return
 		end
 		if SQUAD.state == "active" and #SQUAD.MEMBERS > 0 and self.squadstm:mayOrder(SQUAD) then
-			local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
+			local distance = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
 			if
 				distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, baseX, baseZ)
 			then
@@ -157,7 +157,7 @@ function MilitaryTM:Anchors()
 	end
 	for k = 1, count do
 		local HELD_POINT = HELD[k] --[[@as table]]
-		if baseX and self:distanceSquared(HELD_POINT.x, HELD_POINT.z, baseX, baseZ) <= near then
+		if baseX and Toolbox.DistanceSquared(HELD_POINT.x, HELD_POINT.z, baseX, baseZ) <= near then
 			local BASE = ANCHORS[1] --[[@as table]]
 			BASE.threat = math.max(BASE.threat, HELD_POINT.threat)
 		else
@@ -172,7 +172,7 @@ function MilitaryTM:Anchors()
 		local apart = true
 		for n = 1, fixed do
 			local FIXED = ANCHORS[n] --[[@as table]]
-			apart = apart and self:distanceSquared(ANCHOR.x, ANCHOR.z, FIXED.x, FIXED.z) > near
+			apart = apart and Toolbox.DistanceSquared(ANCHOR.x, ANCHOR.z, FIXED.x, FIXED.z) > near
 		end
 		if apart and self.anchorCount - fixed < room then
 			self:addAnchor(ANCHOR.x, ANCHOR.z, ANCHOR.threat, ANCHOR.kind)
@@ -223,7 +223,7 @@ function MilitaryTM:anchorAt(x, z) --the anchor of this frame within REACHED of 
 	local near = MilitaryTM.REACHED * MilitaryTM.REACHED
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		if self:distanceSquared(ANCHOR.x, ANCHOR.z, x, z) <= near then
+		if Toolbox.DistanceSquared(ANCHOR.x, ANCHOR.z, x, z) <= near then
 			return ANCHOR
 		end
 	end
@@ -240,7 +240,7 @@ function MilitaryTM:garrisonOf(mtype, x, z, EXCEPT)
 	local near, force = MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, OTHER in ipairs(self.SQUADS) do
 		if OTHER ~= EXCEPT and OTHER.mtype == mtype and OTHER.MISSION == MISSION and OTHER.GOAL.hold then
-			if self:distanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
+			if Toolbox.DistanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
 				force = force + OTHER.force
 			end
 		end
@@ -257,7 +257,7 @@ function MilitaryTM:chooseAnchor(SQUAD, x, z, GOAL)
 	local covered = self.outmatched and self:coveredAnchors(SQUAD)
 	for k = 1, self:Anchors() do
 		local ANCHOR = self.ANCHORS[k] --[[@as table]]
-		local distance = self:distanceSquared(x, z, ANCHOR.x, ANCHOR.z)
+		local distance = Toolbox.DistanceSquared(x, z, ANCHOR.x, ANCHOR.z)
 		local lack = self:anchorNeed(ANCHOR, least) - self:garrison(SQUAD, ANCHOR.x, ANCHOR.z)
 		if covered and not self:sheltered(SQUAD, ANCHOR, covered) then
 			lack = 0
@@ -310,7 +310,7 @@ function MilitaryTM:garrisonsSee(x, z)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local GOAL = SQUAD.GOAL
 		if SQUAD.MISSION == MISSION and GOAL.hold and SQUAD.arrived and not SQUAD.chase and not SQUAD.interpose then
-			local near = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= radius
+			local near = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= radius
 			if not near and GOAL.anchor == "base" and self.baseZone > 0 then
 				zone = zone or self.ai.zonesgm:ZoneAt(x, z)
 				near = zone == self.baseZone
@@ -325,7 +325,7 @@ end
 function MilitaryTM:chase(SQUAD, x, z) --FIGHT to x, z in a straight line, with its timeout
 	SQUAD.chase, SQUAD.chaseX, SQUAD.chaseZ = true, x, z
 	self.counts.chases = self.counts.chases + 1
-	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
+	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 end
 
 function MilitaryTM:endChase(SQUAD) --FIGHT back to the anchor
@@ -336,7 +336,7 @@ function MilitaryTM:endChase(SQUAD) --FIGHT back to the anchor
 		CMD.FIGHT,
 		GOAL.x,
 		GOAL.z,
-		mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z))
+		mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z))
 	)
 end
 
@@ -385,7 +385,7 @@ function MilitaryTM:defendersAt(SQUAD, x, z)
 	local near, force = MilitaryTM.REACHED * MilitaryTM.REACHED, 0
 	for _, OTHER in ipairs(self.SQUADS) do
 		if OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == MISSION and not OTHER.GOAL.hold then
-			if self:distanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
+			if Toolbox.DistanceSquared(OTHER.GOAL.x, OTHER.GOAL.z, x, z) <= near then
 				force = force + OTHER.force
 			end
 		end

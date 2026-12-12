@@ -158,7 +158,7 @@ function MilitaryTM:mayHunt(behaviour, layer, PREY)
 		return false
 	end
 	local x, z = PREY.x, PREY.z
-	local distance = self:distanceSquared(hx, hz, x, z)
+	local distance = Toolbox.DistanceSquared(hx, hz, x, z)
 	if distance > HUNT_REACH * HUNT_REACH or not self.ai.mapgm:Reachable(UNIT.mtype, hx, hz, x, z) then
 		return false
 	end
@@ -289,7 +289,7 @@ function MilitaryTM:turnHunt(HUNT, frame)
 		self:endHunt(HUNT, "timeout", frame)
 	elseif
 		frame - HUNT.lastOrder >= HUNT_ORDER_FRAMES
-		and self:distanceSquared(x, z, HUNT.lastX, HUNT.lastZ) > 100 * 100
+		and Toolbox.DistanceSquared(x, z, HUNT.lastX, HUNT.lastZ) > 100 * 100
 	then
 		self:huntOrders(HUNT, seen, x, z, frame)
 	end
@@ -373,7 +373,7 @@ function MilitaryTM:garrisonAt(mtype, x, z)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local GOAL = SQUAD.GOAL
 		if MilitaryTM.Defends(SQUAD) and GOAL.hold and SQUAD.mtype == mtype and #SQUAD.MEMBERS > 0 then
-			if self:distanceSquared(GOAL.x, GOAL.z, x, z) <= near then
+			if Toolbox.DistanceSquared(GOAL.x, GOAL.z, x, z) <= near then
 				return SQUAD
 			end
 		end

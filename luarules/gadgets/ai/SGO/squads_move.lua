@@ -8,11 +8,8 @@
 MilitaryMove = {}
 
 local spGetGroundHeight = Spring.GetGroundHeight
-local mathSqrt = math.sqrt
 
-local function distance(x1, z1, x2, z2)
-	return mathSqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
-end
+local distance = Toolbox.Distance
 
 --the squad at x, z goes to the goal of its mission (its own way first, MISSION.Go: a raid); steps and escort as fight
 --if the path has no turn before the goal

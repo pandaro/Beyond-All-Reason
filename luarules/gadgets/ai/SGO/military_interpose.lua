@@ -51,7 +51,7 @@ function MilitaryTM:stuffNear(x, z, radius)
 	local reach = (INTERPOSE_RADIUS + radius) ^ 2
 	local best, closest = nil, reach ---@type integer?, number
 	for n = 1, self.stuffCount do
-		local distance = self:distanceSquared(x, z, X[n], Z[n])
+		local distance = Toolbox.DistanceSquared(x, z, X[n], Z[n])
 		if distance <= closest then
 			best, closest = n, distance
 		end
@@ -142,7 +142,7 @@ function MilitaryTM:keepInterposing(SQUAD, blobsam, frame)
 		return
 	end
 	local x, z = self:interposePoint(SQUAD, BLOB, n)
-	if self:distanceSquared(x, z, SQUAD.interX, SQUAD.interZ) > MilitaryTM.REACHED * MilitaryTM.REACHED then
+	if Toolbox.DistanceSquared(x, z, SQUAD.interX, SQUAD.interZ) > MilitaryTM.REACHED * MilitaryTM.REACHED then
 		self:interposeOrder(SQUAD, x, z)
 	end
 end
@@ -152,7 +152,7 @@ function MilitaryTM:startInterposing(BLOB, n, frame)
 	local mapgm, best, closest = self.ai.mapgm, nil, math.huge ---@type table, table?, number
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if self:mayInterpose(SQUAD) then
-			local distance = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z)
+			local distance = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z)
 			if
 				distance < closest
 				and mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z)
@@ -175,7 +175,7 @@ end
 
 function MilitaryTM:interposeOrder(SQUAD, x, z) --FIGHT to the place, in a straight line
 	SQUAD.interX, SQUAD.interZ = x, z
-	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
+	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 end
 
 --the interposition of the squad is over (how: gone, far, retreat, dead, over, hunt...): its line in the black box

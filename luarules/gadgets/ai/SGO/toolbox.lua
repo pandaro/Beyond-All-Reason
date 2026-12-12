@@ -8,6 +8,15 @@ local DEEP = 20
 local SQUARE = Game.squareSize --elmos
 local EDGE = 0.875 --on the last vertex the read is 1 elmo inside: this far along the square
 
+function Toolbox.Distance(x1, z1, x2, z2) --elmos between two points of the map
+	return math.sqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
+end
+
+function Toolbox.DistanceSquared(x1, z1, x2, z2) --the square of Distance, to compare without the root
+	local dx, dz = x1 - x2, z1 - z2
+	return dx * dx + dz * dz
+end
+
 --the height of the corner v, w of the squares (vertices from 0, sideX + 1 by sideZ + 1), as the heightmap holds it
 function Toolbox.Corner(v, w, sideX, sideZ)
 	local getHeight = Spring.GetGroundHeight

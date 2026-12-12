@@ -382,7 +382,7 @@ function SquadsTM:toForming(SQUAD)
 	SQUAD.state = "forming"
 	self.FORMING[SQUAD.mtype] = SQUAD
 	self.ai.militarytm:formingRally(SQUAD)
-	local far = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, SQUAD.rallyX, SQUAD.rallyZ)
+	local far = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, SQUAD.rallyX, SQUAD.rallyZ)
 		> MilitaryTM.REACHED * MilitaryTM.REACHED
 	if SQUAD.formAnchor and far and self:mayOrder(SQUAD) then
 		self:Order(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ, math.huge)
@@ -434,17 +434,12 @@ function SquadsTM:IdleAt(SQUAD, x, z)
 		local behaviour = MEMBERS[n]
 		if behaviour.idleSerial == serial then
 			local unitX, unitZ = behaviour:Position()
-			if unitX and self:distanceSquared(unitX, unitZ, x, z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
+			if unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
 				idle = idle + 1
 			end
 		end
 	end
 	return #MEMBERS > 0 and idle >= STEP_SHARE * #MEMBERS
-end
-
-function SquadsTM:distanceSquared(x1, z1, x2, z2)
-	local dx, dz = x1 - x2, z1 - z2
-	return dx * dx + dz * dz
 end
 
 --how a mission came out, from how its trip ended (ENDS of MilitaryTM): success (over; gone if its mission says that its
@@ -497,7 +492,7 @@ function SquadsTM:Timeout(speed, length)
 end
 
 function SquadsTM:unitTimeout(behaviour, x, z, toX, toZ) --of a unit alone, in a straight line
-	return self:Timeout(behaviour.UNIT.speed or 0, mathSqrt(self:distanceSquared(x, z, toX, toZ)))
+	return self:Timeout(behaviour.UNIT.speed or 0, mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ)))
 end
 
 --the squad had no order in this turn
@@ -530,7 +525,7 @@ end
 --the turn only
 function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	if length >= math.huge then
-		length = mathSqrt(self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z))
+		length = mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z))
 	end
 	if SQUAD.dirty then
 		self:rebuild(SQUAD)

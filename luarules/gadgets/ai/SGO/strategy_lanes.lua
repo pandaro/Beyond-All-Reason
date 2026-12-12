@@ -68,9 +68,7 @@ function StrategyLanes.Transforms(width, height)
 	return LIST
 end
 
-local function distance(ax, az, bx, bz)
-	return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2)
-end
+local distance = Toolbox.Distance
 
 local function pointToSegment(px, pz, ax, az, bx, bz)
 	local dx, dz = bx - ax, bz - az

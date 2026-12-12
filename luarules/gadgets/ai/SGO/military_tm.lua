@@ -78,7 +78,6 @@ local FORCE_AGAIN = 2 --@tune 1.5 3
 MilitaryTM.FAILURES = { retreat = true, destroyed = true, expired = true, refused = true } ---@type table<string, boolean>
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
-MilitaryTM.distanceSquared = SquadsTM.distanceSquared --one function (squads_tm.lua)
 --the core does not name the missions: it asks their fields and calls their hooks. Fields: defends (it holds a point or
 --an anchor: the core pulls its garrisons, gathers with them, hunts from them), pullsGarrisons (taken, it takes the
 --garrisons near its road: military_squads.lua), aaWhenHit (an antiair goes with it only once planes hit it: squads_supports.lua), unfollowed
@@ -297,7 +296,7 @@ function MilitaryTM:toSquad(behaviour, pick)
 	if not x then
 		return
 	end
-	if self:distanceSquared(x, z, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED then --from another lab
+	if Toolbox.DistanceSquared(x, z, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED then --from another lab
 		behaviour:Order(
 			CMD.MOVE,
 			SQUAD.rallyX,
@@ -491,14 +490,14 @@ function MilitaryTM:assign(SQUAD, MISSION, urgent)
 	local need = MISSION.Need(self, SQUAD, NEXT)
 	local near, GOAL = REACHED * REACHED, SQUAD.GOAL
 	local same = SQUAD.MISSION == MISSION and NEXT.hold == GOAL.hold and NEXT.POINT == GOAL.POINT
-	if same and NEXT.blobId == GOAL.blobId and self:distanceSquared(NEXT.x, NEXT.z, GOAL.x, GOAL.z) <= near then
+	if same and NEXT.blobId == GOAL.blobId and Toolbox.DistanceSquared(NEXT.x, NEXT.z, GOAL.x, GOAL.z) <= near then
 		return true
 	end
 	local wasForming = self.FORMING[SQUAD.mtype] == SQUAD
 	if MISSION.joins then
 		for _, OTHER in ipairs(self.SQUADS) do
 			local there = OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == MISSION
-			if there and self:distanceSquared(NEXT.x, NEXT.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near then
+			if there and Toolbox.DistanceSquared(NEXT.x, NEXT.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near then
 				if not urgent and (SQUAD.force + OTHER.force < need or self:Full(OTHER.force, need)) then
 					if self.lacking <= 0 and SQUAD.force + OTHER.force < need then
 						self.lacking = need - SQUAD.force - OTHER.force
@@ -898,7 +897,7 @@ function MilitaryTM:waitFrames(SQUAD, lacking)
 	local seconds = lacking / rate
 	local DOOR, speed = self.RALLY[SQUAD.mtype], self.squadstm:slowestSpeed(SQUAD)
 	if DOOR and speed > 0 then
-		seconds = seconds + mathSqrt(self:distanceSquared(DOOR.x, DOOR.z, SQUAD.centreX, SQUAD.centreZ)) / speed
+		seconds = seconds + mathSqrt(Toolbox.DistanceSquared(DOOR.x, DOOR.z, SQUAD.centreX, SQUAD.centreZ)) / speed
 	end
 	return mathFloor(seconds * FRAMES_A_SECOND), rate
 end
@@ -913,7 +912,7 @@ function MilitaryTM:joinGoal(SQUAD)
 		local may = OTHER ~= SQUAD and not OTHER.gone and OTHER.state == "active" and OTHER.mtype == SQUAD.mtype
 		if may and MISSION and not MISSION.unfollowed and MISSION.Accepts(behaviour) then
 			local defends = MilitaryTM.Defends(OTHER)
-			local distance = self:distanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
+			local distance = Toolbox.DistanceSquared(x, z, OTHER.centreX, OTHER.centreZ)
 			local better = defends and not bestDefends or defends == bestDefends and distance < closest
 			if better and self.ai.mapgm:Reachable(SQUAD.mtype, x, z, OTHER.centreX, OTHER.centreZ) then
 				best, bestDefends, closest = OTHER, defends, distance

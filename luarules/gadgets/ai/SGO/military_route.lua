@@ -23,7 +23,6 @@ local WAIT_FRAMES = 1800 --@tune 900 3600 frames a squad waits for its force to 
 MilitaryTM.AVOID_RADIUS = AVOID_RADIUS
 local MEMO_KEY = 65536 --x times this plus z: the hash of a point of a road (an elmo of x is more than a map of z)
 
-local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathCeil = math.ceil
 
@@ -44,7 +43,7 @@ function MilitaryTM:routeOf(x, z, PATH, first, last)
 	for k = first, last do
 		local pointX = PATH[2 * k - 1] --[[@as number]]
 		local pointZ = PATH[2 * k] --[[@as number]]
-		local length = mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
+		local length = Toolbox.Distance(pointX, pointZ, lastX, lastZ)
 		local steps = mathMax(1, mathCeil(length / ROUTE_STEP))
 		for s = 1, steps do
 			n = n + 1
@@ -115,7 +114,7 @@ end
 --the needs of the squad kept are still good for it at x, z: else they are forgotten
 function MilitaryTM:keptNeeds(SQUAD, x, z)
 	local frame = Spring.GetGameFrame()
-	local near = self:distanceSquared(x, z, SQUAD.needsX, SQUAD.needsZ) <= MilitaryTM.REACHED * MilitaryTM.REACHED
+	local near = Toolbox.DistanceSquared(x, z, SQUAD.needsX, SQUAD.needsZ) <= MilitaryTM.REACHED * MilitaryTM.REACHED
 	if frame - SQUAD.needsFrame < NEEDS_FRAMES and near then
 		return
 	end
@@ -171,7 +170,9 @@ function MilitaryTM:badContact(SQUAD, count)
 	local ROUTE, goal = self.ROUTE, self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
-		if self:distanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, self.AVOID_RADIUS) then
+		if
+			Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, self.AVOID_RADIUS)
+		then
 			if self:Estimate(SQUAD, x, z, nil) < self.EXIT then
 				return x, z
 			end
@@ -185,7 +186,7 @@ function MilitaryTM:blobWithin(blobsam, x, z, reach)
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local far = reach + BLOB.radius
-			if self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
+			if Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
 				return true
 			end
 		end
@@ -204,12 +205,14 @@ function MilitaryTM:avoidCosts(SQUAD, count)
 	local goal = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
-		if self:distanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, self.AVOID_RADIUS) then
+		if
+			Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, self.AVOID_RADIUS)
+		then
 			if self:Estimate(SQUAD, x, z, nil) < self.EXIT then
 				for _, kind in ipairs(KINDS) do
 					for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 						local far = self.AVOID_RADIUS + BLOB.radius
-						if self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
+						if Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
 							local X, Z = gridgm:RawPosToGrid(BLOB.POS.x, 0, BLOB.POS.z)
 							for k = 1, gridgm:AreaCells(X, Z, gridgm:RangeInCells(far), CELLS) do
 								COSTS:Set(CELLS[k], AVOID_COST)

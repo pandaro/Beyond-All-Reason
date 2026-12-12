@@ -67,7 +67,7 @@ function MilitaryTM:JoinNow(SQUAD)
 		SQUAD.joining = false
 		return false
 	end
-	local near = self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, LEAD.centreX, LEAD.centreZ)
+	local near = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, LEAD.centreX, LEAD.centreZ)
 		<= JOIN_REACH * JOIN_REACH
 	if not near and not SQUAD.arrived then
 		return false
@@ -96,7 +96,7 @@ function MilitaryTM:anchorThreatened(GOAL)
 	for _, kind in ipairs(THREAT_KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local reach = self.ANCHOR_RADIUS + BLOB.radius
-			if self:distanceSquared(GOAL.x, GOAL.z, BLOB.POS.x, BLOB.POS.z) <= reach * reach then
+			if Toolbox.DistanceSquared(GOAL.x, GOAL.z, BLOB.POS.x, BLOB.POS.z) <= reach * reach then
 				return true
 			end
 		end
@@ -108,7 +108,7 @@ end
 function MilitaryTM:routeDistance(x, z, count)
 	local ROUTE, least = self.ROUTE, math.huge
 	for n = 1, count do
-		least = math.min(least, self:distanceSquared(x, z, ROUTE[2 * n - 1], ROUTE[2 * n]))
+		least = math.min(least, Toolbox.DistanceSquared(x, z, ROUTE[2 * n - 1], ROUTE[2 * n]))
 	end
 	return least
 end

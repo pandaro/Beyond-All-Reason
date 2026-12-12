@@ -574,21 +574,14 @@ end
 --the score, then the farthest from the front, so behind the lab if there is room there, then the closest to the anchor
 function EcoAM:comparePlace(TEAM, VARIANT, CELL)
 	local BEST = self.BEST
-	local front, base = self:frontOf(VARIANT, CELL), self:distanceSquared(CELL.INDEX, TEAM.ANCHOR)
+	local POS, ANCHOR = CELL.POS, self.ai.gridgm.CELLS[TEAM.ANCHOR].POS ---@type table, table
+	local front, base = self:frontOf(VARIANT, CELL), Toolbox.DistanceSquared(POS.x, POS.z, ANCHOR.x, ANCHOR.z)
 	if BEST.VARIANT and BEST.VARIANT.SCHEME.score == VARIANT.SCHEME.score then
 		if front < BEST.front or front == BEST.front and base >= BEST.base then
 			return
 		end
 	end
 	BEST.VARIANT, BEST.CELL, BEST.front, BEST.base = VARIANT, CELL, front, base
-end
-
-function EcoAM:distanceSquared(i, j) --between the centres of two cells, in elmos
-	local CELLS = self.ai.gridgm.CELLS
-	local POS = CELLS[i].POS ---@type table
-	local OTHER = CELLS[j].POS ---@type table
-	local dx, dz = POS.x - OTHER.x, POS.z - OTHER.z
-	return dx * dx + dz * dz
 end
 
 function EcoAM:takePlace(TEAM) --the place in BEST becomes a nucleus

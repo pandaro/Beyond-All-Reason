@@ -114,7 +114,7 @@ function SquadsTM:attach(support, hit)
 		local squadHit = antiair and SQUAD.state == "active" and self:airHit(SQUAD)
 		local wanted = SQUAD.state == "active" and (squadHit or not hit and not bestHit)
 		if wanted and self:mayFollow(support, SQUAD) then
-			local distance = self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ)
+			local distance = Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ)
 			local better = squadHit and not bestHit or distance < closest
 			if better and mapgm:Reachable(mtype, x, z, SQUAD.centreX, SQUAD.centreZ) then
 				best, closest, bestHit = SQUAD, distance, squadHit
@@ -145,7 +145,7 @@ function SquadsTM:supportWaits(support, x, z) --to the rally point of its networ
 		return
 	end
 	support.waiting = true
-	if self:distanceSquared(x, z, RALLY.x, RALLY.z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
+	if Toolbox.DistanceSquared(x, z, RALLY.x, RALLY.z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
 		support:Order(CMD.MOVE, RALLY.x, RALLY.z, self:unitTimeout(support, x, z, RALLY.x, RALLY.z))
 	end
 end

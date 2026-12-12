@@ -413,7 +413,7 @@ end
 --the cells that the segment from x1, z1 to x2, z2 crosses, in order, added to CELLS if they are not its last one
 function ControlAM:cellsOn(x1, z1, x2, z2, CELLS)
 	local grid = self.ai.gridgm
-	local steps = math.max(1, math.ceil(math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2) / (grid.gridSize / 4)))
+	local steps = math.max(1, math.ceil(Toolbox.Distance(x2, z2, x1, z1) / (grid.gridSize / 4)))
 	for n = 0, steps do
 		local i = grid:RawPosToIndex(x1 + (x2 - x1) * n / steps, z1 + (z2 - z1) * n / steps)
 		if i and i ~= CELLS[#CELLS] then

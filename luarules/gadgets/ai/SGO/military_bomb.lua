@@ -30,7 +30,6 @@ local CHAIN_MOST = 40 --buildings in a chain at most (a cost, not a choice)
 local AIR_COST = 60 --@tune 24 240 added to a step into a cell under the antiair of the enemy (a straight step is 12)
 
 local spGetGameFrame = Spring.GetGameFrame
-local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
 local mathFloor = math.floor
@@ -268,7 +267,7 @@ end
 function MilitaryTM:boomAt(k, j)
 	local BOOM = self.BOOM
 	local radius = BOOM.RADIUS[k] --[[@as number]]
-	local ratio = mathSqrt((BOOM.X[j] - BOOM.X[k]) ^ 2 + (BOOM.Z[j] - BOOM.Z[k]) ^ 2) / radius
+	local ratio = Toolbox.Distance(BOOM.X[j], BOOM.Z[j], BOOM.X[k], BOOM.Z[k]) / radius
 	if ratio >= 1 then
 		return 0
 	end
@@ -342,7 +341,7 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 		end
 		--a target where bombers failed lately is not taken again with less than twice their force, or as it was
 		if value > 0 and not self:Failed("bomb", BOOM.ID[k], frame, force, mathFloor(value)) then
-			local seconds = mathSqrt((BOOM.X[k] - x) ^ 2 + (BOOM.Z[k] - z) ^ 2) / speed
+			local seconds = Toolbox.Distance(BOOM.X[k], BOOM.Z[k], x, z) / speed
 			if ORDER and (BOOM.X[k] - ORDER.x) ^ 2 + (BOOM.Z[k] - ORDER.z) ^ 2 <= orderReach then
 				value = value * BOMB_ORDER_BOOST
 			end
@@ -446,7 +445,7 @@ function MilitaryTM:bombRoad(SQUAD)
 		local pointX = ROAD[2 * k - 1] --[[@as number]]
 		local pointZ = ROAD[2 * k] --[[@as number]]
 		local POINT = PARAMS[k] or {}
-		length, lastX, lastZ = length + mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2), pointX, pointZ
+		length, lastX, lastZ = length + Toolbox.Distance(pointX, pointZ, lastX, lastZ), pointX, pointZ
 		if k < count then
 			POINT[1], POINT[2], POINT[3], CMDS[k] = pointX, self.squadstm:Ground(pointX, pointZ), pointZ, CMD.MOVE
 		else --on its place: a building out of sight is not a target the engine takes

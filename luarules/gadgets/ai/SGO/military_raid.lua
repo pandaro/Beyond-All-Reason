@@ -233,7 +233,7 @@ function MISSION.Turn(tm, SQUAD, frame)
 		return false
 	end
 	local TRIP = SQUAD.LOG.TRIP --its arrival, for the line raid: it ATTACKs there, it is never idle at the goal
-	local near = tm:distanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z) <= RAID_ARRIVED * RAID_ARRIVED
+	local near = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z) <= RAID_ARRIVED * RAID_ARRIVED
 	if near and TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
 	end
@@ -440,7 +440,7 @@ function MilitaryTM:RaidTargets()
 		local TARGET = TARGETS[n] --[[@as table]]
 		for k = n + 1, count do
 			local OTHER = TARGETS[k] --[[@as table]]
-			if self:distanceSquared(TARGET.x, TARGET.z, OTHER.x, OTHER.z) <= group then
+			if Toolbox.DistanceSquared(TARGET.x, TARGET.z, OTHER.x, OTHER.z) <= group then
 				TARGET.value, OTHER.value = TARGET.value + OTHER.UNIT.metalCost, OTHER.value + TARGET.UNIT.metalCost
 			end
 		end
@@ -454,7 +454,9 @@ function MilitaryTM:armyTime(x, z)
 	local least = HUGE
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		if BLOB.KNOWN.DPS.G > 0 or BLOB.GUESS.metal > 0 then
-			local far = mathSqrt(self:distanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)) - self.ENGAGE_RADIUS - BLOB.radius
+			local far = mathSqrt(Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z))
+				- self.ENGAGE_RADIUS
+				- BLOB.radius
 			least = mathMin(least, mathMax(far, 0) / mathMax(BLOB.speed or 0, ARMY_SPEED))
 		end
 	end
@@ -481,7 +483,8 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 	if left or not self:targetAlive(TARGET.id, TARGET.kind) then
 		return 0
 	elseif
-		ORDER and self:distanceSquared(TARGET.x, TARGET.z, ORDER.x, ORDER.z) > RAID_ORDER_RADIUS * RAID_ORDER_RADIUS
+		ORDER
+		and Toolbox.DistanceSquared(TARGET.x, TARGET.z, ORDER.x, ORDER.z) > RAID_ORDER_RADIUS * RAID_ORDER_RADIUS
 	then
 		return 0
 	end
@@ -489,7 +492,7 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 	if not i or speed <= 0 then --at the edge of the map
 		return 0
 	end
-	local far = mathSqrt(self:distanceSquared(x, z, TARGET.x, TARGET.z))
+	local far = mathSqrt(Toolbox.DistanceSquared(x, z, TARGET.x, TARGET.z))
 	if TARGET.kind == "builder" and far / speed > RAID_BUILDER_SECONDS then --it will be gone
 		return 0
 	end
@@ -590,7 +593,7 @@ function MilitaryTM:raidRoadOf(SQUAD, x, z, toX, toZ)
 	for n = 1, count do
 		local pointX = PATH[2 * n - 1] --[[@as number]]
 		local pointZ = PATH[2 * n] --[[@as number]]
-		local far = mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
+		local far = Toolbox.Distance(pointX, pointZ, lastX, lastZ)
 		local steps = mathMax(1, math.ceil(far / ROUTE_STEP))
 		for s = 1, steps do
 			local i = gridgm:RawPosToIndex(lastX + (pointX - lastX) * s / steps, lastZ + (pointZ - lastZ) * s / steps)
@@ -633,14 +636,14 @@ function MilitaryTM:raidStart(SQUAD)
 	local gatherX, gatherZ, closest = SQUAD.centreX, SQUAD.centreZ, HUGE
 	for n = 1, #MEMBERS do
 		local x, z = MEMBERS[n]:Position()
-		local distance = x and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) or HUGE
+		local distance = x and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) or HUGE
 		if distance < closest then
 			gatherX, gatherZ, closest = x, z, distance
 		end
 	end
 	for n = 1, #MEMBERS do
 		local x, z = MEMBERS[n]:Position()
-		if x and self:distanceSquared(x, z, gatherX, gatherZ) > RAID_GATHER * RAID_GATHER then
+		if x and Toolbox.DistanceSquared(x, z, gatherX, gatherZ) > RAID_GATHER * RAID_GATHER then
 			SQUAD.phase, SQUAD.waitX, SQUAD.waitZ = "gather", gatherX, gatherZ
 			self.squadstm:Order(SQUAD, CMD.MOVE, gatherX, gatherZ, HUGE)
 			return
@@ -671,9 +674,9 @@ function MilitaryTM:queueRoad(SQUAD, x, z, last, attackId)
 		local POINT = PARAMS[n] or {}
 		POINT[1], POINT[2], POINT[3] = pointX, self.squadstm:Ground(pointX, pointZ), pointZ
 		CMDS[n], PARAMS[n], OPTS[n] = CMD.MOVE, POINT, n == 1 and 0 or CMD.OPT_SHIFT
-		length, lastX, lastZ = length + mathSqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2), pointX, pointZ
+		length, lastX, lastZ = length + Toolbox.Distance(pointX, pointZ, lastX, lastZ), pointX, pointZ
 	end
-	length = length + mathSqrt((x - lastX) ^ 2 + (z - lastZ) ^ 2)
+	length = length + Toolbox.Distance(x, z, lastX, lastZ)
 	n = n + 1
 	local POINT = PARAMS[n] or {}
 	if attackId > 0 then
@@ -702,7 +705,7 @@ end
 --or with its back to the wall
 function MilitaryTM:raidExit(SQUAD, frame)
 	local GOAL, x, z = SQUAD.GOAL, SQUAD.centreX, SQUAD.centreZ
-	local there = self:distanceSquared(x, z, GOAL.x, GOAL.z) <= self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
+	local there = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	if self:atWall(SQUAD, x, z) or not there and not self:raidCaught(SQUAD, x, z) then
 		return false
 	end
@@ -722,7 +725,7 @@ end
 function MilitaryTM:raidCaught(SQUAD, x, z)
 	local _, _, _, speed = self:fitForce(SQUAD, MISSION.Fits)
 	local GOAL = SQUAD.GOAL
-	local seconds = speed > 0 and mathSqrt(self:distanceSquared(x, z, GOAL.x, GOAL.z)) / speed or HUGE
+	local seconds = speed > 0 and mathSqrt(Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z)) / speed or HUGE
 	local blobsam = self.ai.blobsam
 	for n = 1, #CAUGHT_KINDS do
 		for _, BLOB in ipairs(blobsam:Blobs(CAUGHT_KINDS[n])) do
@@ -824,7 +827,7 @@ function MilitaryTM:escortFor(SQUAD, x, z)
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		if self:escorted(builder.id) and self:escortsOf(builder.id) < ESCORT_UNITS then
 			local bx, bz = self.squadstm:Where(builder.id)
-			local distance = self:distanceSquared(x, z, bx, bz)
+			local distance = Toolbox.DistanceSquared(x, z, bx, bz)
 			if distance < closest and self.ai.mapgm:Reachable(SQUAD.mtype, x, z, bx, bz) then
 				best, closest = builder, distance
 			end
@@ -886,7 +889,7 @@ function MilitaryTM:raidKill(UNIT, x, z)
 	local radius = self.ENGAGE_RADIUS * self.ENGAGE_RADIUS
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local RAID = SQUAD.LOG.raid
-		if RAID.on and self:distanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
+		if RAID.on and Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= radius then
 			RAID.killed = RAID.killed + UNIT.metalCost
 			if ECONOMY[UNIT.category] or BUILDERS[UNIT.category] then
 				RAID.eco = RAID.eco + UNIT.metalCost

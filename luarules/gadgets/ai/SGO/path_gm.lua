@@ -328,7 +328,7 @@ function PathGM:RoadLength(mtype, allyId, x, z, toX, toZ, COSTS)
 	for n = 1, count do
 		local pointX = ROAD[2 * n - 1] --[[@as number]]
 		local pointZ = ROAD[2 * n] --[[@as number]]
-		length = length + math.sqrt((pointX - lastX) ^ 2 + (pointZ - lastZ) ^ 2)
+		length = length + Toolbox.Distance(pointX, pointZ, lastX, lastZ)
 		lastX, lastZ = pointX, pointZ
 	end
 	return length

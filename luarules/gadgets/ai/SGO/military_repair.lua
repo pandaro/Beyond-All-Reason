@@ -36,7 +36,7 @@ function MilitaryTM:closestNano(x, z)
 	local best, closest = nil, math.huge ---@type table?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, NANO_KEY)) do
 		if repairs(CARD) then
-			local distance = self:distanceSquared(x, z, CARD.x, CARD.z)
+			local distance = Toolbox.DistanceSquared(x, z, CARD.x, CARD.z)
 			if distance < closest then
 				best, closest = CARD, distance
 			end
@@ -82,7 +82,7 @@ end
 function MilitaryTM:nanoWithin(behaviour, reach) --a nano turret of ours within reach of the unit
 	local x, z = behaviour:Position()
 	local nano = x and self:closestNano(x, z)
-	return nano ~= nil and self:distanceSquared(x, z, nano.x, nano.z) <= reach * reach
+	return nano ~= nil and Toolbox.DistanceSquared(x, z, nano.x, nano.z) <= reach * reach
 end
 
 --the unit leaves its squad (a support, the squad it follows) and goes to be repaired; the trip it leaves is kept, for
@@ -133,7 +133,7 @@ end
 
 function MilitaryTM:nanoNear(x, z) --a nano turret of ours within REPAIR_REACH of x, z
 	local nano = self:closestNano(x, z)
-	return nano ~= nil and self:distanceSquared(x, z, nano.x, nano.z) <= REPAIR_REACH * REPAIR_REACH
+	return nano ~= nil and Toolbox.DistanceSquared(x, z, nano.x, nano.z) <= REPAIR_REACH * REPAIR_REACH
 end
 
 --where the squad stands still: the anchor of a garrison that has arrived (not engaged, not chasing, not standing for a
@@ -141,7 +141,7 @@ end
 function MilitaryTM:standsAt(SQUAD)
 	if SQUAD.state == "forming" then
 		local x, z = SQUAD.rallyX, SQUAD.rallyZ
-		if self:distanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
+		if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
 			return x, z
 		end
 		return nil, nil
@@ -181,7 +181,7 @@ function MilitaryTM:woundedDead(behaviour)
 	end
 	if DebugGM.BLACKBOX then
 		local frame, x, z = spGetGameFrame(), behaviour:Position()
-		local far = x and mathSqrt(self:distanceSquared(x, z, behaviour.repairX, behaviour.repairZ)) or -1
+		local far = x and mathSqrt(Toolbox.DistanceSquared(x, z, behaviour.repairX, behaviour.repairZ)) or -1
 		DebugGM.BB(
 			frame,
 			self.teamId,
@@ -209,7 +209,7 @@ function MilitaryTM:toRepair(behaviour)
 	local nano = self:closestNano(x, z)
 	local toX, toZ = nil, nil ---@type number?, number?
 	if nano then
-		local far = mathSqrt(self:distanceSquared(x, z, nano.x, nano.z))
+		local far = mathSqrt(Toolbox.DistanceSquared(x, z, nano.x, nano.z))
 		local near = (nano.UNIT.buildDistance or 0) * NANO_NEAR
 		if far <= near then
 			toX, toZ = x, z
