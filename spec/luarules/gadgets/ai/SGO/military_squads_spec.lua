@@ -130,17 +130,22 @@ describe("SGO military_squads", function()
 			assert.is_false(militarytm:isGarrison(SQUAD, "bot"))
 		end)
 
-		it("anchorThreatened: a blob of the ground, static or sea within ANCHOR_RADIUS and its radius", function()
-			local GOAL = { x = 1000, z = 1000 }
-			assert.is_false(militarytm:anchorThreatened(GOAL))
-			local BLOB = M.newBlob(1, 1000 + militarytm.ANCHOR_RADIUS + 10, 1000, 50)
-			world.blobs.G[1] = BLOB
-			assert.is_false(militarytm:anchorThreatened(GOAL))
-			BLOB.radius = 10
-			assert.is_true(militarytm:anchorThreatened(GOAL))
-			world.blobs.G[1], world.blobs.A[1] = nil, BLOB -- planes do not count
-			assert.is_false(militarytm:anchorThreatened(GOAL))
-		end)
+		it(
+			"anchorThreatened: a blob of the ground, static or sea within the circle of the garrison and its radius",
+			function()
+				local GARRISON =
+					{ GOAL = { x = 1000, z = 1000 }, MEMBERS = { M.unit("armpw") }, hitRange = 0, hitFrame = 0 }
+				local circle = militarytm:Circle(GARRISON) -- 429, the sight of armpw
+				assert.is_false(militarytm:anchorThreatened(GARRISON))
+				local BLOB = M.newBlob(1, 1000 + circle + 10, 1000, 50)
+				world.blobs.G[1] = BLOB
+				assert.is_false(militarytm:anchorThreatened(GARRISON))
+				BLOB.radius = 10
+				assert.is_true(militarytm:anchorThreatened(GARRISON))
+				world.blobs.G[1], world.blobs.A[1] = nil, BLOB -- planes do not count
+				assert.is_false(militarytm:anchorThreatened(GARRISON))
+			end
+		)
 	end)
 
 	describe("the support", function()

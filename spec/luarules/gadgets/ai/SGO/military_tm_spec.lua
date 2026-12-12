@@ -421,7 +421,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		)
 
 		it("takes the garrisons near its road, but the need of an anchor with an enemy near", function()
-			militarytm.ANCHOR_RADIUS = 300
+			militarytm.Circle = function()
+				return 300
+			end
 			world.ai.placementtm.Held = function()
 				return {}, 0, BASE_X, BASE_Z
 			end
@@ -461,9 +463,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		before_each(function()
 			noAnchors()
 			noSplit()
-			militarytm.Circle, militarytm.AVOID_RADIUS = function()
-				return 100
-			end, 150
+			militarytm.Circle = function()
+				return 150
+			end
 			list = army(12)
 			SQUAD = squadOf(list[1])
 			world.blobs.G[1] = newBlob(1, 900, 100, 10)
@@ -1260,6 +1262,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("make a garrison there FIGHT an enemy that comes into sight near it, then go back", function()
+			militarytm.Circle = function() -- the circle of the garrison
+				return 700
+			end
 			local list = army(1) -- the base
 			local SQUAD = squadOf(list[1])
 			seen(900, "armpw", 600, 384) -- not arrived yet

@@ -2,11 +2,11 @@
 --keeps (the rest splits off: SquadsTM, squads_split.lua), the squads of one attack that become one, the garrisons that
 --go with an attack, and which units are support (they follow the squads: SquadsTM, squads_supports.lua). A squad that
 --takes an attack that others go to already joins them (it goes to the target, and becomes one with the squad it joins
---once within JOIN_REACH of it, or at the goal); an attack taken takes the garrisons near its road (pullGarrisons)
+--once within the circle of the larger of the two, or at the goal); an attack taken takes the garrisons near its road
+--(pullGarrisons)
 
 --TEMPORARY: the numbers of the squads
 local SPLIT = 1.5 --@tune 1 3 force over the need of the mission (at least a raider of the enemy) beyond which units stay forming
-local JOIN_REACH = 600 --@tune 350 1200 elmos between two squads of one attack within which they become one
 local GARRISON_ROAD = 1500 --@tune 750 3000 elmos from the road of an attack within which a garrison goes with it
 local THREAT_KINDS = { "STATIC", "G", "S" } --the blobs of BlobsAM near an anchor that keep its garrison there
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
@@ -58,8 +58,8 @@ function MilitaryTM:joinAttack(SQUAD, LEAD)
 	self:startTrip(SQUAD, frame)
 end
 
---the squad that it joins is still on the same attack: they become one if they are within JOIN_REACH of each other, or
---the squad is at the goal (true); else it goes on alone
+--the squad that it joins is still on the same attack: they become one if they are within the circle of the larger of
+--the two (Circle) of each other, or the squad is at the goal (true); else it goes on alone
 function MilitaryTM:JoinNow(SQUAD)
 	local LEAD, GOAL = SQUAD.joining, SQUAD.GOAL
 	local same = LEAD.MISSION == SQUAD.MISSION and (LEAD.GOAL.blobId == GOAL.blobId or LEAD.GOAL.cell == GOAL.cell)
@@ -67,8 +67,8 @@ function MilitaryTM:JoinNow(SQUAD)
 		SQUAD.joining = false
 		return false
 	end
-	local near = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, LEAD.centreX, LEAD.centreZ)
-		<= JOIN_REACH * JOIN_REACH
+	local reach = math.max(self:Circle(SQUAD), self:Circle(LEAD))
+	local near = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, LEAD.centreX, LEAD.centreZ) <= reach * reach
 	if not near and not SQUAD.arrived then
 		return false
 	end
@@ -90,12 +90,12 @@ function MilitaryTM:isGarrison(OTHER, mtype)
 		and self.squadstm:mayOrder(OTHER)
 end
 
---a blob of the enemy (not of planes) within ANCHOR_RADIUS of the anchor of the goal, its radius too
-function MilitaryTM:anchorThreatened(GOAL)
-	local blobsam = self.ai.blobsam
+--a blob of the enemy (not of planes) within the circle of the garrison of the anchor of its goal, its radius too
+function MilitaryTM:anchorThreatened(SQUAD)
+	local blobsam, GOAL, circle = self.ai.blobsam, SQUAD.GOAL, self:Circle(SQUAD)
 	for _, kind in ipairs(THREAT_KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local reach = self.ANCHOR_RADIUS + BLOB.radius
+			local reach = circle + BLOB.radius
 			if Toolbox.DistanceSquared(GOAL.x, GOAL.z, BLOB.POS.x, BLOB.POS.z) <= reach * reach then
 				return true
 			end
@@ -115,7 +115,7 @@ end
 
 --the squad takes an attack: the garrisons of its network whose middle is within GARRISON_ROAD of its road go with it,
 --the closest first, while the force that goes to its target is under SPLIT times the need there (the most an attack
---takes, MilitaryTM:Full). A garrison whose anchor has a blob of the enemy within ANCHOR_RADIUS keeps the need of the
+--takes, MilitaryTM:Full). A garrison whose anchor has a blob of the enemy within its circle keeps the need of the
 --anchor (the user: the best defense is the attack). Each joins the squad (joinAttack)
 function MilitaryTM:pullGarrisons(SQUAD)
 	local GOAL = SQUAD.GOAL
@@ -139,7 +139,7 @@ function MilitaryTM:pullGarrisons(SQUAD)
 			return
 		end
 		best.pulledTurn = turn
-		local keep = self:anchorThreatened(best.GOAL) and best.MISSION.Need(self, best, best.GOAL) or 0
+		local keep = self:anchorThreatened(best) and best.MISSION.Need(self, best, best.GOAL) or 0
 		keep = math.max(keep, best.force - room)
 		local JOINER = nil ---@type table?
 		if keep <= 0 then

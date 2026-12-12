@@ -291,27 +291,33 @@ describe("SGO military_defense", function()
 	end)
 
 	describe("the garrison that sees an enemy", function()
-		it("chases it within ANCHOR_RADIUS of its anchor, once a turn; then goes back to the anchor", function()
-			garrison(1000, 1000)
-			M.seen(900, "armpw", 1000 + ANCHOR_RADIUS + 10, 1000)
-			assert.is_falsy(SQUAD.chase)
-			M.seen(901, "armpw", 1000 + ANCHOR_RADIUS, 1000)
-			assert.same({ true, 1000 + ANCHOR_RADIUS, 1000 }, { SQUAD.chase, SQUAD.chaseX, SQUAD.chaseZ })
-			assert.equal(12, M.fightsTo(1000 + ANCHOR_RADIUS, 1000))
-			assert.equal(1, militarytm.counts.chases)
-			SQUAD.chase = false
-			M.seen(902, "armpw", 1100, 1000) -- the same turn: no second order
-			assert.is_false(SQUAD.chase)
-			M.nextTurn()
-			M.seen(903, "armpw", 1100, 1000)
-			assert.is_true(SQUAD.chase)
-			M.seen(904, "armpw", 1200, 1000)
-			assert.equal(0, M.fightsTo(1200, 1000)) -- it chases already
-			M.nextTurn()
-			militarytm:endChase(SQUAD)
-			assert.is_false(SQUAD.chase)
-			assert.equal(12, M.fightsTo(1000, 1000))
-		end)
+		it(
+			"chases it within the circle of the garrison from its anchor, once a turn; then goes back to the anchor",
+			function()
+				militarytm.Circle = function()
+					return ANCHOR_RADIUS
+				end
+				garrison(1000, 1000)
+				M.seen(900, "armpw", 1000 + ANCHOR_RADIUS + 10, 1000)
+				assert.is_falsy(SQUAD.chase)
+				M.seen(901, "armpw", 1000 + ANCHOR_RADIUS, 1000)
+				assert.same({ true, 1000 + ANCHOR_RADIUS, 1000 }, { SQUAD.chase, SQUAD.chaseX, SQUAD.chaseZ })
+				assert.equal(12, M.fightsTo(1000 + ANCHOR_RADIUS, 1000))
+				assert.equal(1, militarytm.counts.chases)
+				SQUAD.chase = false
+				M.seen(902, "armpw", 1100, 1000) -- the same turn: no second order
+				assert.is_false(SQUAD.chase)
+				M.nextTurn()
+				M.seen(903, "armpw", 1100, 1000)
+				assert.is_true(SQUAD.chase)
+				M.seen(904, "armpw", 1200, 1000)
+				assert.equal(0, M.fightsTo(1200, 1000)) -- it chases already
+				M.nextTurn()
+				militarytm:endChase(SQUAD)
+				assert.is_false(SQUAD.chase)
+				assert.equal(12, M.fightsTo(1000, 1000))
+			end
+		)
 
 		it(
 			"chases nothing before it arrives, on interpose, nor a plane nor an enemy seen by another ally team",

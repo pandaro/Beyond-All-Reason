@@ -47,7 +47,6 @@ local RAID_TIME = 30 --@tune 15 60 seconds added to the road: the closest target
 local RAID_CHOICES = 4 --@tune 2 8 the best targets by score whose road and need are looked at
 local RAID_BUILDER_SECONDS = 20 --@tune 10 40 seconds in a straight line within which a builder is a target: it moves
 local RAID_GATHER = 300 --@tune 150 600 elmos from its middle unit beyond which a unit makes the squad gather before it goes
-local RAID_ARRIVED = 400 --@tune 200 800 elmos from its target within which a raid has arrived (the line raid)
 local RAID_LOOK_FRAMES = 60 --@tune 30 120 frames between two looks at the targets of the team
 local LEFT_FRAMES = 900 --@tune 450 1800 frames a target left is not taken again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
@@ -199,8 +198,8 @@ function MISSION.Go(tm, SQUAD)
 	return true
 end
 
---at its turn: an escort ends once its raiders could take a target, looked at every RAID_LOOK_FRAMES. A raid within
---RAID_ARRIVED of its target has arrived; a surprise that it is not in time for makes all leave (raidExit); a squad
+--at its turn: an escort ends once its raiders could take a target, looked at every RAID_LOOK_FRAMES. A raid with its
+--target in its circle has arrived; a surprise that it is not in time for makes all leave (raidExit); a squad
 --that gathers goes once STEP_SHARE of it is there, or its order is dropped. True: the turn is done
 function MISSION.Turn(tm, SQUAD, frame)
 	local GOAL = SQUAD.GOAL
@@ -218,7 +217,7 @@ function MISSION.Turn(tm, SQUAD, frame)
 		return false
 	end
 	local TRIP = SQUAD.LOG.TRIP --its arrival, for the line raid: it ATTACKs there, it is never idle at the goal
-	local near = Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, GOAL.x, GOAL.z) <= RAID_ARRIVED * RAID_ARRIVED
+	local near = tm:inCircle(SQUAD, GOAL.x, GOAL.z)
 	if near and TRIP.on and TRIP.arrived < 0 then
 		TRIP.arrived = frame - TRIP.frame
 	end

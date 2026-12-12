@@ -5,18 +5,15 @@
 --ours (PlacementTM:Held) and the ones of military_anchors.lua (holes, zones, radial); an anchor needs its threat, at least
 --the one of a raider of the enemy, and takes up to SPLIT times that (military_squads.lua). The arrival does not end it:
 --a point is over when its threat goes under the threshold, an anchor when it is no longer one. A garrison stays
---at its anchor: an enemy that comes into sight (UnitEnteredLos) within ANCHOR_RADIUS of it, or in the zone of the base
+--at its anchor: an enemy that comes into sight (UnitEnteredLos) within its circle of it, or in the zone of the base
 --for the base, makes it FIGHT there, and back to the anchor once there or once the order is dropped. A squad that takes
 --the same anchor joins the one there. Its option and input are in TacticTM
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_SHARE = 0.1 --@tune 0.05 0.2 share of the metal of our army: the least threshold of the defense
-local ANCHOR_RADIUS = 700 --@tune 350 1400 elmos from its anchor within which a garrison fights an enemy that comes into sight
 --the threat on the base (TacticTM baseThreat) over which the closest active squad that reaches it goes to defend it,
 --whatever it does, while no squad defends a point
 local URGENT_THREAT = 400 --@tune 200 800
-
-MilitaryTM.ANCHOR_RADIUS = ANCHOR_RADIUS
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -27,7 +24,7 @@ local MISSION = {
 	endsOnArrival = false,
 	engagesOnArrival = false,
 	follows = false,
-	ENGAGE = { wallAtGoal = true, wallRadius = ANCHOR_RADIUS }, --at its anchor, its back is to the wall
+	ENGAGE = { wallAtGoal = true }, --within its circle of its anchor, its back is to the wall
 	joins = true,
 	defends = true, --MilitaryTM.Defends
 	OPTION = {
@@ -283,7 +280,7 @@ end
 -- the garrisons fight what comes near their anchor
 
 --an enemy that comes into sight (MilitaryTM:UnitEnteredLos), not a plane: the garrisons that have arrived and do not
---chase, whose anchor is within ANCHOR_RADIUS of it (the base: or it is in the zone of the base), FIGHT there
+--chase, whose anchor is within their circle of it (the base: or it is in the zone of the base), FIGHT there
 function MISSION.Seen(tm, UNIT, x, z)
 	if UNIT.mtype ~= "air" then
 		tm:garrisonsSee(x, z)
@@ -291,12 +288,12 @@ function MISSION.Seen(tm, UNIT, x, z)
 end
 
 function MilitaryTM:garrisonsSee(x, z)
-	local radius = ANCHOR_RADIUS * ANCHOR_RADIUS
 	local zone = nil ---@type integer?
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local GOAL = SQUAD.GOAL
 		if SQUAD.MISSION == MISSION and GOAL.hold and SQUAD.arrived and not SQUAD.chase and not SQUAD.interpose then
-			local near = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= radius
+			local radius = self:Circle(SQUAD)
+			local near = Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= radius * radius
 			if not near and GOAL.anchor == "base" and self.baseZone > 0 then
 				zone = zone or self.ai.zonesgm:ZoneAt(x, z)
 				near = zone == self.baseZone

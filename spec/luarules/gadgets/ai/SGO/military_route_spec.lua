@@ -164,10 +164,9 @@ describe("SGO military_route", function()
 			assert.is_true(militarytm:blobWithin(world.ai.blobsam, 500, 100, 299))
 		end)
 
-		it("avoidCosts: AVOID_COST in the cells within AVOID_RADIUS of the blobs of a bad contact", function()
+		it("avoidCosts: AVOID_COST in the cells within the circle of the blobs of a bad contact", function()
 			militarytm:RoutePoints("bot", 100, 100, 900, 100)
 			enemy(500, 150, 800)
-			militarytm.AVOID_RADIUS = 100
 			local COSTS = militarytm:avoidCosts(SQUAD, 2)
 			local near, far = world.grid:RawPosToIndex(500, 150), world.grid:RawPosToIndex(100, 700)
 			assert.same({ AVOID_COST, 0 }, { COSTS:Get(near), COSTS:Get(far) })

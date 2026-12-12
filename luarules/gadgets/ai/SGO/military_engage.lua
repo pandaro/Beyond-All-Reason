@@ -151,8 +151,12 @@ function MilitaryTM:Circle(SQUAD)
 end
 
 function MilitaryTM:inCircle(SQUAD, x, z) --x, z is within the circle of the squad, from its middle
+	return self:inCircleOf(SQUAD, x, z, SQUAD.centreX, SQUAD.centreZ)
+end
+
+function MilitaryTM:inCircleOf(SQUAD, x, z, cx, cz) --x, z is within the circle of the squad from cx, cz
 	local circle = self:Circle(SQUAD)
-	return Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ) <= circle * circle
+	return Toolbox.DistanceSquared(x, z, cx, cz) <= circle * circle
 end
 
 --the enemy that hit the squad (ATTACKER, of ArmyGM) at frame: the circle reaches its range, with the one of the enemy
@@ -489,8 +493,8 @@ end
 function MilitaryTM:atWall(SQUAD, x, z)
 	local ENGAGE = SQUAD.MISSION and SQUAD.MISSION.ENGAGE
 	if ENGAGE and ENGAGE.wallAtGoal then
-		local GOAL, radius = SQUAD.GOAL, ENGAGE.wallRadius
-		if GOAL.hold and Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= radius * radius then
+		local GOAL = SQUAD.GOAL
+		if GOAL.hold and self:inCircleOf(SQUAD, x, z, GOAL.x, GOAL.z) then
 			return true
 		end
 	end
