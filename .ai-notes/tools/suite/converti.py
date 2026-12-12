@@ -23,8 +23,16 @@ import blackbox  # noqa: E402
 
 OBSERVER_TABLES = ("tipi", "squadre_tick", "unita_eventi", "danni_minuto", "snapshot", "comandi")
 # the columns added for the replays, last in their tables: where the game comes from (suite or replay), the commands
-# table on or not, the real game of a replay; for every team the player of a replay, rank, skill and its uncertainty
-NEW_GAME_KEYS = ("origine", "comandi", "partita_vera", "data_vera", "gioco", "durata_vera_s")
+# table on or not, the file and the real game of a replay; for every team the player of a replay, rank, skill and
+# its uncertainty
+NEW_GAME_KEYS = ("origine", "comandi", "replay", "partita_vera", "data_vera", "gioco", "durata_vera_s")
+# the columns of partite, in this order, in every game (null where a game has none: a replay has no commit, a free
+# game no card); then any other key of the manifest; then NEW_GAME_KEYS
+GAME_KEYS = ("tipo", "gruppo", "mappa", "start_pos_type", "boxes", "limite_min", "scheda", "serie", "ripetizione",
+             "etichetta_commit", "ref", "startscript", "giro", "scatola_nera", "modo", "profilo_barb", "indice",
+             "commit", "blocco", "dal_vivo", "partita_id", "tentativo", "giorno", "costanti_hash", "engine", "inizio",
+             "esito", "durata_reale_s", "cpu_s", "ram_max_mb", "fine")
+TEAM_KEYS = ("team", "ally", "ai", "fazione", "profilo")
 NEW_TEAM_KEYS = ("giocatore", "grado", "abilita", "incertezza")
 INFOLOG_LINE = re.compile(r"^\[t=[^\]]*\]\[f=\s*(-?\d+)\]\s*(.*)$")
 # The lines kept in the table of errors, by source: everything else in the infolog is left out.
@@ -160,11 +168,11 @@ def main(game_dir, manifest_path, out_dir):
 
     end = read_csv(os.path.join(game_dir, "suite_fine.csv"))
     end_frame = end.column("frame")[0].as_py() if end is not None and end.num_rows else None
-    game = dict(manifest)
-    game.pop("squadre", None)
+    game = {key: manifest.get(key) for key in GAME_KEYS}
+    game.update({key: value for key, value in manifest.items() if key not in NEW_GAME_KEYS and key != "squadre"})
     game["frame_fine"] = end_frame
     for key in NEW_GAME_KEYS:  # after the columns that were there before them
-        game[key] = game.pop(key, None)
+        game[key] = manifest.get(key)
     pq.write_table(pa.Table.from_pylist([game]), os.path.join(out_dir, "partite.parquet"))
 
     observed = {}
@@ -176,13 +184,13 @@ def main(game_dir, manifest_path, out_dir):
     for team in manifest["squadre"]:
         seen = observed.get(team["team"], {})
         teams.append({
-            "partita_id": game_id, **team,
+            "partita_id": game_id, **{key: team.get(key) for key in TEAM_KEYS},
             "partenza_x": seen.get("partenza_x"), "partenza_z": seen.get("partenza_z"),
             "ai_engine": seen.get("ai_engine"), "frame_eliminata": seen.get("frame_eliminata"),
             "vinto": seen.get("vinto"),
         })
         for key in NEW_TEAM_KEYS:
-            teams[-1][key] = teams[-1].pop(key, None)
+            teams[-1][key] = team.get(key)
     pq.write_table(pa.Table.from_pylist(teams), os.path.join(out_dir, "squadre.parquet"))
 
     errors = [{"partita_id": game_id, **row} for row in read_errors(os.path.join(game_dir, "infolog.txt")).values()]

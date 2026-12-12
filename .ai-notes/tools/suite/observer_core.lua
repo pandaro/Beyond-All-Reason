@@ -7,7 +7,9 @@
 --   options.commands write the table of the commands given to the units (comandi)
 --   options.speed    the game at the highest speed (setmaxspeed, setminspeed 100) from frame 1: a command of the
 --                    observer, so that it does not end up in the replay as the debug commands of the startscript do
---   options.quit     leave the engine at the end of the game (a replay goes on after it)
+--   options.lastAttacker  the attacker of a damage from Spring.GetUnitLastAttacker: the widget handler of the game
+--                    gives a widget's UnitDamaged no attacker (a dead attacker is lost, its damage not counted)
+--   options.quit     leave the engine at the end of the game, or at the end of the demo (a replay goes on after both)
 
 local TICK_FRAMES = 900 -- team resources every 30 s
 local SNAPSHOT_FRAMES = 450 -- unit positions and health every 15 s
@@ -35,6 +37,8 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetFeatureDefID = Spring.GetFeatureDefID
+local spGetUnitTeam = Spring.GetUnitTeam
+local spGetUnitLastAttacker = Spring.GetUnitLastAttacker
 local spGetTeamResources = Spring.GetTeamResources
 local spGetTeamUnitCount = Spring.GetTeamUnitCount
 local spGetTeamList = Spring.GetTeamList
@@ -450,6 +454,10 @@ return function(options)
 			end
 		end
 		writeTypes()
+		if options.speed then
+			-- before the start too: the time a replay spends before it (the start positions) would run at real time
+			Spring.SendCommands("setmaxspeed 100", "setminspeed 100")
+		end
 		for _, teamID in ipairs(spGetTeamList()) do
 			if teamID ~= gaiaTeamID then
 				teamValue[teamID] = { esercito = 0, eco = 0, costruttori = 0, buildpower = 0 }
@@ -512,6 +520,10 @@ return function(options)
 		attackerDefID,
 		attackerTeam
 	)
+		if options.lastAttacker and not attackerTeam and not paralyzer then
+			local lastAttacker = spGetUnitLastAttacker(unitID)
+			attackerTeam = lastAttacker and spGetUnitTeam(lastAttacker)
+		end
 		if paralyzer or not attackerTeam or damage <= 0 then
 			return
 		end
@@ -549,6 +561,17 @@ return function(options)
 
 	function observer.Shutdown()
 		finish("shutdown")
+	end
+
+	-- A replay that ends without the end of its game (cut short, or a game left by everyone): past the end of the demo
+	-- a headless engine goes on simulating an empty game for ever.
+	if options.quit then
+		function observer.AddConsoleLine(line)
+			if not finished and string.find(line, "End of demo reached", 1, true) then
+				finish("fine_demo")
+				Spring.SendCommands("quitforce")
+			end
+		end
 	end
 
 	return observer

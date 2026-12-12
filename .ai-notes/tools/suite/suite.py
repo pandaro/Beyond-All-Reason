@@ -17,6 +17,8 @@ Commands (the launcher `suite` runs this file with the Python of ~/.spring/sgo-s
   suite vivo         exit status 0 if the loop runs, 2 if it stopped with a reason, 1 if it died without one
   suite scena <nome> [corse] [commit]   a scene of the test bench (run_sgo_scene.sh) on the clone, one run at a time
                      (default 4 runs, HEAD of the real repository); it waits for the game of the suite in progress
+  suite replay <file.sdfz | cartella> ...   replays of real games in the queue, as a card of kind replay: played
+                     again by their own engine and game with the observer as a widget (replay.py)
 
 A card is a JSON file in coda/ (see LEGGIMI.md): its games, played in order, a card after the other in order of
 name; a card left halfway goes on from the game after the last one finished. When its games are over, its
@@ -51,6 +53,8 @@ import subprocess
 import sys
 import time
 import uuid
+
+import replay
 
 HOME = os.path.expanduser("~")
 SPRING = os.path.join(HOME, ".spring")
@@ -104,7 +108,7 @@ SPEED_COMMANDS = "2:setmaxspeed 100|3:setminspeed 100|"
 FREE_GB = 10  # a game starts only with this much memory available and no other engine running
 RAM_FREE_SHARE = 0.10  # memory always left free while a game runs; below it the game is stopped, and the suite
 # outcomes of a game that played to its end
-PLAYED = ("vittoria_sgo", "vittoria_barb", "vittoria_ally", "pari", "limite")
+PLAYED = ("vittoria_sgo", "vittoria_barb", "vittoria_ally", "pari", "limite", "replay_finita")
 # outcomes of a crash (also a game with no data): played again once, then left out
 CRASHED = ("crash", "bloccata", "uscita_anticipata")
 ATTEMPTS = 2  # a game that crashes this many times is left out
@@ -267,7 +271,8 @@ def constants_hash():
 # ---------- free rounds ----------
 
 def skipped_pairs():
-    return {(line.get("mappa"), line.get("gruppo")) for line in load_json(SKIPPED_FILE, [])}
+    """The maps and groups left out of the free rounds: not those of a replay."""
+    return {(line.get("mappa"), line.get("gruppo")) for line in load_json(SKIPPED_FILE, []) if not line.get("replay")}
 
 
 def draw(state, pool, group):
@@ -482,6 +487,8 @@ def load_card(path, pool):
     with open(path) as file:
         card = json.load(file)
     name = card_name(path)
+    if card.get("tipo") == "replay":
+        return card, replay_games(card, name)
     labels = card.get("commit")
     if not isinstance(labels, dict) or not labels:
         raise ValueError("«commit» dev'essere un oggetto: etichetta → commit")
@@ -531,6 +538,23 @@ def load_card(path, pool):
     if not games:
         raise ValueError("nessuna partita")
     return card, games
+
+
+def replay_games(card, name):
+    """The games of a card of replays: one per file, in its order; a replay whose header cannot be read is a game
+    left out when its turn comes, with the reason."""
+    files = card.get("replay")
+    if not isinstance(files, list) or not files:
+        raise ValueError("una scheda di replay vuole «replay»: l'elenco dei file")
+    games = []
+    for number, path in enumerate(files, 1):
+        try:
+            plan = replay.plan(path)
+        except ValueError as error:
+            plan = {"tipo": "replay", "origine": "replay", "replay": path, "mappa": "?", "gruppo": "?", "squadre": [],
+                    "limite_min": 1, "errore": str(error)}
+        games.append(plan | {"scheda": name, "serie": "replay", "ripetizione": number, "etichetta_commit": None})
+    return games
 
 
 def discard(path, error):
@@ -583,7 +607,7 @@ def summarize(name, card, out):
             shutil.copyfileobj(packed, plain)
         files[(g["serie"], g["etichetta_commit"])].append(path)
     for serie in dict.fromkeys(g["serie"] for g in usable.values()):
-        labels = [label for label in card["commit"] if files.get((serie, label))]
+        labels = [label for label in card.get("commit", {}) if files.get((serie, label))]
         for kind in card.get("riassunti", []):
             if kind in ("termometro", "scaletta"):
                 tool = os.path.join(TOOLS, kind + ".py")
@@ -622,6 +646,9 @@ def next_card_plan(state, pool):
             state.setdefault("schede_finite", {})[name] = cards.pop(name) | {"finita": now().isoformat(timespec="seconds")}
             log(f"scheda {name} finita: riassunti in dati/{name}, la scheda in coda/fatte")
             continue
+        if card.get("tipo") == "replay":
+            index = left[0]
+            return games[index] | {"indice": index, "commit": None, "blocco": f"scheda-{name}"}
         if progress.get("riferimenti") != card["commit"]:
             try:
                 fetch_clone()
@@ -748,7 +775,7 @@ def checks(summary, game):
     """What the controller looks at, as short facts: an early end, SGO that does not build or makes no army, errors."""
     facts = []
     end = summary.get("frame_fine")
-    if end is not None and end < min(game["limite_min"], 5) * FRAMES_PER_MINUTE:
+    if game.get("origine") != "replay" and end is not None and end < min(game["limite_min"], 5) * FRAMES_PER_MINUTE:
         facts.append(f"finita presto, al minuto {end / FRAMES_PER_MINUTE:.1f}")
     for team, seen in sorted(summary.get("squadre", {}).items(), key=lambda item: int(item[0])):
         if seen.get("ai") != "SGO":
@@ -821,16 +848,31 @@ def wait_for_room(control):
     return True
 
 
+def left_out(game, result, reason):
+    """A replay left out before its engine starts (unreadable, or its engine, game or map missing): a line in the
+    journal, with the reason."""
+    game.update({"esito": result, "motivo": reason, "dati": False, "controlli": [], "durata_reale_s": 0,
+                 "fine": now().isoformat(timespec="seconds")})
+    with open(JOURNAL, "a") as file:
+        file.write(json.dumps({k: v for k, v in game.items() if k not in ("squadre", "boxes")}, ensure_ascii=False)
+                   + "\n")
+    log(f"fine {game['partita_id']}: {result}: {reason}")
+    return game
+
+
 def play(plan, control, attempt, key):
-    """Plays one game of the plan on the clone; returns the finished game (its esito, dati, controlli), or None if
-    the suite was stopped before the engine started."""
+    """Plays one game of the plan on the clone, or a replay with its own engine and game; returns the finished game
+    (its esito, dati, controlli), or None if the suite was stopped before the engine started."""
     if not wait_for_room(control):
         return None
-    lock = take_clone(control)
-    if lock is None:
+    replaying = plan["tipo"] == "replay"
+    lock = None if replaying else take_clone(control)
+    if lock is None and not replaying:
         return None
     try:
         game = json.loads(json.dumps(plan))
+        if replaying:
+            return play_replay(game, control, attempt, key)
         game.update({"partita_id": f"{now():%Y%m%d-%H%M%S}-{game['gruppo']}-{uuid.uuid4().hex[:6]}",
                      "tentativo": attempt, "giorno": now().strftime("%Y-%m-%d"), "origine": "suite",
                      "comandi": bool(game.get("comandi"))})
@@ -844,45 +886,85 @@ def play(plan, control, attempt, key):
         write_dir = write_dir_for(game)
         save_json(os.path.join(write_dir, "manifest.json"), game)
         binary = "spring" if game.get("dal_vivo") else "spring-headless"
-        with open(os.path.join(write_dir, "console.txt"), "w") as console:
-            process = subprocess.Popen([os.path.join(engine_dir(), binary), "--isolation", "--write-dir", write_dir,
-                                        "script.txt"], cwd=write_dir, stdout=console, stderr=subprocess.STDOUT,
-                                       start_new_session=True)
         log(f"avvio {game['partita_id']} {game['mappa']} commit {game['commit'][:10]}"
             f"{' (dal vivo)' if game.get('dal_vivo') else ''}{f' tentativo {attempt}' if attempt > 1 else ''}")
-        started = last_growth = time.time()
-        last_size, usage, forced = 0, {"ram_mb": 0, "cpu_s": 0.0}, None
-        wall_limit = game["limite_min"] * 60 * (3 if game.get("dal_vivo") else 2) + 600
-        snapshot = os.path.join(write_dir, "suite_snapshot.csv")
-        while process.poll() is None:
-            measure(process, usage)
-            save_json(RUNNING_FILE, {"pid": os.getpid(), "battito": now().isoformat(timespec="seconds"),
-                                     "partita": game["partita_id"], "mappa": game["mappa"], "gruppo": game["gruppo"],
-                                     "scheda": game.get("scheda"), "secondi": round(time.time() - started),
-                                     "ram_mb": usage["ram_mb"], "motore_pid": process.pid, "chiave": key})
-            size = os.path.getsize(snapshot) if os.path.exists(snapshot) else 0
-            if size != last_size:
-                last_size, last_growth = size, time.time()
-            available, total = memory_mb()
-            if control["stop_now"] or stop_request() == "ora":
-                forced = "interrotta_a_mano"
-            elif available < total * RAM_FREE_SHARE:
-                forced = "fermata_memoria"
-                log(f"memoria libera sotto il {RAM_FREE_SHARE:.0%}: fermo {game['partita_id']}")
-            elif time.time() - last_growth > STALL_SECONDS or time.time() - started > wall_limit:
-                forced = "bloccata"
-            if forced:
-                kill(process)
-                break
-            time.sleep(POLL_SECONDS)
+        process, forced, started, usage = run_engine(
+            [os.path.join(engine_dir(), binary), "--isolation", "--write-dir", write_dir, "script.txt"], write_dir, game,
+            control, key, os.path.join(write_dir, "suite_snapshot.csv"))
         result = forced or outcome(write_dir, game, process.returncode)
         return finalize(write_dir, game, result, started, usage)
     finally:
         try:
-            restore_clone()
+            if lock is not None:
+                restore_clone()
         finally:
-            lock.close()
+            if lock is not None:
+                lock.close()
             save_json(RUNNING_FILE, {"pid": os.getpid(), "battito": now().isoformat(timespec="seconds")})
+
+
+def run_engine(command, write_dir, game, control, key, watched):
+    """Runs an engine until it ends, is stopped, hangs (the file watched does not grow for STALL_SECONDS) or uses
+    too much memory; returns (process, forced outcome or None, start time, usage)."""
+    with open(os.path.join(write_dir, "console.txt"), "w") as console:
+        process = subprocess.Popen(command, cwd=write_dir, stdout=console, stderr=subprocess.STDOUT,
+                                   start_new_session=True)
+    started = last_growth = time.time()
+    last_size, usage, forced = 0, {"ram_mb": 0, "cpu_s": 0.0}, None
+    wall_limit = game["limite_min"] * 60 * (3 if game.get("dal_vivo") else 2) + 600
+    while process.poll() is None:
+        measure(process, usage)
+        save_json(RUNNING_FILE, {"pid": os.getpid(), "battito": now().isoformat(timespec="seconds"),
+                                 "partita": game["partita_id"], "mappa": game["mappa"], "gruppo": game["gruppo"],
+                                 "scheda": game.get("scheda"), "secondi": round(time.time() - started),
+                                 "ram_mb": usage["ram_mb"], "motore_pid": process.pid, "chiave": key})
+        size = os.path.getsize(watched) if os.path.exists(watched) else 0
+        if size != last_size:
+            last_size, last_growth = size, time.time()
+        available, total = memory_mb()
+        if control["stop_now"] or stop_request() == "ora":
+            forced = "interrotta_a_mano"
+        elif available < total * RAM_FREE_SHARE:
+            forced = "fermata_memoria"
+            log(f"memoria libera sotto il {RAM_FREE_SHARE:.0%}: fermo {game['partita_id']}")
+        elif time.time() - last_growth > STALL_SECONDS or time.time() - started > wall_limit:
+            forced = "bloccata"
+        if forced:
+            kill(process)
+            break
+        time.sleep(POLL_SECONDS)
+    return process, forced, started, usage
+
+
+def play_replay(game, control, attempt, key):
+    """A replay played again: its engine, game and map (downloaded if missing), the observer as a widget, at the
+    highest speed; left out with the reason if it cannot be read, a file is missing, it desyncs or ends early."""
+    game.update({"partita_id": f"{now():%Y%m%d-%H%M%S}-replay-{game['gruppo']}-{uuid.uuid4().hex[:6]}",
+                 "tentativo": attempt, "giorno": now().strftime("%Y-%m-%d"), "inizio": now().isoformat(timespec="seconds")})
+    if game.get("errore"):
+        return left_out(game, "replay_illeggibile", game["errore"])
+    problem = replay.fetch(game, log)
+    if problem:
+        return left_out(game, "replay_mancano", problem)
+    write_dir = os.path.join(SUITE, "lavoro", game["partita_id"])
+    settings = open(os.path.join(CLONE, "tools", "headless_testing", "springsettings.cfg")).read()
+    command = replay.prepare(write_dir, game, observer_source("suite_observer_widget.lua"),
+                             re.sub(r"(?m)^ShardMemStats.*\n?", "", settings))
+    game["engine"] = os.path.basename(os.path.dirname(command[0]))  # its folder, as for the games of the suite
+    save_json(os.path.join(write_dir, "manifest.json"), game)
+    log(f"avvio {game['partita_id']} replay {os.path.basename(game['replay'])}, {game['mappa']}, "
+        f"motore {game['engine']}{f' tentativo {attempt}' if attempt > 1 else ''}")
+    process, forced, started, usage = run_engine(command, write_dir, game, control, key,
+                                                 replay.data_file(write_dir, "suite_snapshot.csv"))
+    replay.collect(write_dir)
+    end_rows = whole_lines(os.path.join(write_dir, "suite_fine.csv"))
+    reason, frame = (end_rows[1].split(",")[1], int(end_rows[1].split(",")[0])) if len(end_rows) > 1 else (None, 0)
+    result = forced or replay.outcome(write_dir, game, process.returncode, reason, frame)
+    if result in replay.LEFT_OUT:
+        game["motivo"] = {"replay_desync": "desincronizzato (vedi l'infolog)",
+                          "replay_corta": f"finito al frame {frame}, la partita vera dura {game['durata_vera_s']} s"
+                          }.get(result)
+    return finalize(write_dir, game, result, started, usage)
 
 
 # ---------- the loop ----------
@@ -919,23 +1001,28 @@ def watch_request(plan):
     return {"guarda": request}
 
 
-def skip(plan, game):
-    """A line of saltate.json for a game left out after its crashes."""
+def skip(plan, game, replay_reason=None):
+    """A line of saltate.json for a game left out after its crashes, or a replay left out (with the reason: it does
+    not count as a crash)."""
     lines = load_json(SKIPPED_FILE, [])
-    lines.append({
+    lines.append({"replay": os.path.basename(plan["replay"]), "motivo": replay_reason} if plan["tipo"] == "replay" else {})
+    lines[-1].update({
         "ora": now().isoformat(timespec="seconds"), "mappa": plan["mappa"], "gruppo": plan["gruppo"],
-        "startscript": plan.get("startscript"), "scheda": plan.get("scheda"), "commit": plan["commit"],
+        "startscript": plan.get("startscript"), "scheda": plan.get("scheda"), "commit": plan.get("commit"),
         "lati": sorted({t["ally"] for t in plan["squadre"] if t["ai"] == "SGO"}),
         "squadre": [f"{t['team']} {t['ai']} {t['fazione']} ally {t['ally']}" for t in plan["squadre"]],
         "esito": game["esito"], "partita": game["partita_id"], "ultime_righe_infolog": game.get("ultime_righe", []),
     })
     save_json(SKIPPED_FILE, lines)
-    log(f"saltata {plan['gruppo']} {plan['mappa']} dopo {ATTEMPTS} crash: riga in saltate.json")
+    if replay_reason:
+        log(f"replay saltato {os.path.basename(plan['replay'])}: {replay_reason}")
+    else:
+        log(f"saltata {plan['gruppo']} {plan['mappa']} dopo {ATTEMPTS} crash: riga in saltate.json")
 
 
 def done(state, plan):
     """The game of the plan is over (played, or left out): the next one comes after it."""
-    if plan["tipo"] == "scheda":
+    if plan.get("scheda"):  # a game of a card, or a replay
         progress = state["schede"][plan["scheda"]]
         progress["fatte"] = sorted(set(progress["fatte"]) | {plan["indice"]})
     else:
@@ -1024,7 +1111,7 @@ def run_suite(args):
             if free_disk < DISK_GB:
                 stopped(f"disco libero {free_disk:.1f} GB, meno di {DISK_GB}: non parte un'altra partita")
                 break
-            if plan["tipo"] == "scheda":
+            if plan.get("scheda"):
                 key = f"scheda:{plan['scheda']}:{plan['indice']}"
             else:
                 key = f"libera:{plan['giro']}:{plan['gruppo']}:{plan['mappa']}"
@@ -1042,6 +1129,11 @@ def run_suite(args):
                 stopped(f"memoria libera sotto il {RAM_FREE_SHARE:.0%} durante {game['partita_id']}: "
                         "la partita è stata fermata e non ne parte un'altra")
                 break
+            if result in replay.LEFT_OUT:
+                skip(plan, game, replay_reason=game.get("motivo") or result)
+                done(state, plan)
+                attempts.pop(key, None)
+                continue
             if result in CRASHED or not game["dati"]:
                 if attempt < ATTEMPTS:
                     log(f"{game['partita_id']}: {result}{'' if game['dati'] else ', senza dati'}: la rigioco uguale")
@@ -1239,6 +1331,45 @@ def note(words):
     print(f"scritto in {path}")
 
 
+REPLAYS = os.path.join(SUITE, "replay")  # the replays of the cards, copied here by `suite replay`
+
+
+def queue_replays(paths):
+    """`suite replay`: the replays given (files, or every .sdfz in a folder) copied into replay/<card>/ and queued
+    as one card of kind replay; what each needs is said, not fetched (the loop fetches it before playing)."""
+    files = []
+    for path in paths:
+        if os.path.isdir(path):
+            files += sorted(glob.glob(os.path.join(path, "**", "*.sdfz"), recursive=True))
+        elif os.path.exists(path):
+            files.append(path)
+        else:
+            print(f"non c'è: {path}")
+    if not files:
+        print("nessun replay")
+        return 1
+    name = f"replay-{now():%Y%m%d-%H%M%S}"
+    target = os.path.join(REPLAYS, name)
+    os.makedirs(target)
+    copies = []
+    for path in files:
+        copy = os.path.join(target, os.path.basename(path))
+        shutil.copy(path, copy)
+        copies.append(copy)
+        try:
+            game = replay.plan(copy)
+            has_engine = "sì" if replay.engine_dir(game["engine"]) else "da scaricare"
+            print(f"  {os.path.basename(path)}: {game['gruppo']} {game['mappa']}, {game['durata_vera_s'] // 60} min, "
+                  f"motore {game['engine']} ({has_engine}), {game['gioco']}")
+        except ValueError as error:
+            print(f"  {os.path.basename(path)}: {error} (sarà saltato)")
+    os.makedirs(QUEUE, exist_ok=True)
+    save_json(os.path.join(QUEUE, name + ".json"), {
+        "tipo": "replay", "descrizione": f"{len(copies)} replay messi in coda con suite replay", "replay": copies})
+    print(f"in coda: {name} ({len(copies)} replay)")
+    return 0
+
+
 def add_loop_options(parser):
     parser.add_argument("--profilo", default=BARB_PROFILE, help="profile of BARb in the free rounds")
     parser.add_argument("--gruppi", default="", help="groups of a free round, comma separated (default all)")
@@ -1299,6 +1430,8 @@ def main():
     scene.add_argument("nome")
     scene.add_argument("corse", nargs="?", default="4")
     scene.add_argument("commit", nargs="?", default="HEAD")
+    replays = sub.add_parser("replay", help="replays of real games in the queue")
+    replays.add_argument("percorsi", nargs="+")
     args = parser.parse_args()
     os.makedirs(SUITE, exist_ok=True)
     if args.command == "corri":
@@ -1324,6 +1457,8 @@ def main():
         code = loop_state()
         print(("gira", "morta senza motivo", "ferma con un motivo scritto")[code])
         return code
+    elif args.command == "replay":
+        return queue_replays(args.percorsi)
     elif args.command == "scena":
         script = os.path.join(TOOLS, "run_sgo_scene.sh")
         os.execv(script, [script, args.nome, args.corse, args.commit])

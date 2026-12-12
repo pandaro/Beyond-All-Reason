@@ -23,6 +23,7 @@ local observer = newObserver({
 	commands = true,
 	speed = Spring.IsReplay(),
 	quit = Spring.IsReplay(),
+	lastAttacker = true,
 })
 
 for name, callIn in pairs(observer) do
