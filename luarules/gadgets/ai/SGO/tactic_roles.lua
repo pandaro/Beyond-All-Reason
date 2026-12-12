@@ -461,12 +461,12 @@ function TacticTM:roleDead(unitID)
 end
 
 --the option is not done now: every one but the orders and the army while an urgent order stops the spending
---(EconomyTM:Blocked), but the batches of the labs with metal and energy in storage (labsStocked); after a drastic
---action, the labs of the land of both levels for a role that is not of the land
+--(EconomyTM:Blocked), but the batches of the labs and the nano turrets (order 13) with metal and energy in storage
+--(labsStocked); after a drastic action, the labs of the land of both levels for a role that is not of the land
 function TacticTM:Stopped(RECORD)
 	local family = RECORD.family
 	if family ~= "army" and RECORD.name ~= "order" and self.ai.economytm:Blocked() then
-		if family ~= "batch" or not self:labsStocked() then
+		if family ~= "batch" and RECORD.name ~= "buildpower" or not self:labsStocked() then
 			return true
 		end
 	end

@@ -364,6 +364,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("nano", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 			end)
 
+			it("are taken by an eco builder before the energy of its role (order 13)", function()
+				eco20()
+				world.ai.tactictm.VALUES.energyFlow = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
+				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
+				builder:OwnerBuilt()
+				assert.are.equal(-ids.armnanotc, (orderOf(20)))
+				assert.are.equal("buildpower", builder.need)
+			end)
+
 			it("make two nano turrets at a time", function()
 				eco20()
 				builder:OwnerBuilt()

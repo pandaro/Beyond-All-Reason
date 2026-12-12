@@ -446,8 +446,9 @@ function BuildersTM:assign(builder)
 end
 
 --the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
---(advancedJob). In the opening, the first intent it can do; after it, energy if its role wants it (TacticTM:RoleEnergy),
---else an eco builder takes the intents but the extractors, and one of the expansion its own jobs (expansionJob)
+--(advancedJob). In the opening, the first intent it can do; after it, an eco builder the nano turret first if TacticTM
+--wants one (order 13: before its energy and the storages); then energy if its role wants it (TacticTM:RoleEnergy), else
+--an eco builder takes the intents but the extractors, and one of the expansion its own jobs (expansionJob)
 function BuildersTM:roleJob(builder)
 	local tactictm = self.ai.tactictm
 	if self:tryReclaimLab(builder) then
@@ -458,13 +459,27 @@ function BuildersTM:roleJob(builder)
 		return self:intentJob(builder, false)
 	end
 	local role = tactictm:BuilderRole(builder)
-	if tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
+	if role == "eco" and self:nanoFirst(builder) then
+		return true
+	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
 		return true
 	elseif role == "eco" then
 		return self:intentJob(builder, true)
 	end
 	return self:expansionJob(builder)
+end
+
+function BuildersTM:nanoFirst(builder) --the intent buildpower of TacticTM, if there is one (its rule true): taken, true
+	local INTENTS, count = self.ai.tactictm:Intents()
+	for n = 1, count do
+		local INTENT = INTENTS[n]
+		if INTENT.job == "buildpower" and self:tryIntent(builder, INTENT) then
+			builder.need = INTENT.name
+			return true
+		end
+	end
+	return false
 end
 
 --the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the intents it can do: mex2,

@@ -285,6 +285,20 @@ describe("SGO the roles and the orders of the team", function()
 			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
 		end)
 
+		it("urgent, does not stop the nano turrets with metal and energy in storage (order 13)", function()
+			builder("armck", 384, 384)
+			urgentAntiair()
+			local economytm = world.ai.economytm
+			world.frame = world.frame + 1
+			tactictm:watchOrders()
+			assert.is_true(economytm:Blocked())
+			local NOW = economytm.NOW
+			NOW.metal.level, NOW.metal.storage, NOW.energy.level, NOW.energy.storage = 1000, 1000, 1000, 1000
+			assert.is_false(tactictm:Stopped({ name = "buildpower", family = "build" }))
+			NOW.metal.level = 50 -- under LAB_STOCK
+			assert.is_true(tactictm:Stopped({ name = "buildpower", family = "build" }))
+		end)
+
 		it("that found no place is not given for a while, then is given again", function()
 			local con = builder("armck", 384, 384)
 			local ORDER = urgentAntiair()
