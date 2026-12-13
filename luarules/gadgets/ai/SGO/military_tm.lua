@@ -49,7 +49,6 @@ local COUNTS = {
 	"avoided",
 	"waited",
 	"interposed",
-	"hunts",
 	"raids",
 	"stood", --squads that stayed in a fight under EXIT: the enemy is faster (military_engage.lua)
 	"intercepts", --of the patrols of fighters (military_air.lua)
@@ -66,8 +65,8 @@ local ENGAGE_ENDS = { "quiet", "retreat", "dead", "over", "timeout", "repair", "
 local RETREAT_KINDS = { "turret", "squad", "road", "rally", "cover" } --cover: it gathers (military_engage.lua)
 --the trace of the failures (SGO 3, task 4): kind -> unit ID of a target -> what failed there. raid: a target left
 --(military_raid.lua); aggress: a prey that a scout gave up (military_scout.lua); bomb: a target whose bombers retreated,
---died or did not arrive (military_bomb.lua); hunt: a prey whose hunt timed out or lost its hunters (military_hunt.lua)
-local TRACE_KINDS = { "raid", "aggress", "bomb", "hunt" }
+--died or did not arrive (military_bomb.lua)
+local TRACE_KINDS = { "raid", "aggress", "bomb" }
 --a failure holds against a squad with less than FORCE_AGAIN times the force that failed (the user: unless something
 --changes: the force, or what is known of the target)
 local FORCE_AGAIN = 2 --@tune 1.5 3
@@ -225,7 +224,6 @@ function MilitaryTM:Init()
 	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
 	self:initInterpose()
 	self:initEscort()
-	self:initHunts()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.Init then
@@ -344,9 +342,6 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		self.squadstm:removeSupport(behaviour)
 		return
 	end
-	if behaviour.hunt then
-		self:hunterDead(behaviour)
-	end
 	local SQUAD = behaviour.squad
 	if SQUAD and SQUAD.LOG.TRIP.on then
 		SQUAD.LOG.TRIP.lost = SQUAD.LOG.TRIP.lost + 1
@@ -361,8 +356,6 @@ function MilitaryTM:fallen(behaviour)
 	local SQUAD, place = behaviour.squad, "none"
 	if behaviour.isScout then
 		place = "scout"
-	elseif behaviour.hunt then
-		place = "hunt"
 	elseif behaviour.wounded then
 		place = "wounded"
 	elseif behaviour.support then
@@ -681,7 +674,7 @@ function MilitaryTM:Update()
 	self:turn("all")
 end
 
-function MilitaryTM:Plan() --missions, targets, formation, roads, hunts, scouts: all but the squads in contact
+function MilitaryTM:Plan() --missions, targets, formation, roads, scouts: all but the squads in contact
 	self:turn("plan")
 end
 
@@ -709,7 +702,7 @@ function MilitaryTM:turn(which)
 	end
 end
 
-function MilitaryTM:planStart(frame) --before the squads: the zone of the base, intruders, hunts, interposing
+function MilitaryTM:planStart(frame) --before the squads: the zone of the base, escorts, interposing
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if baseX then
 		self:baseZoneAt(baseX, baseZ)
@@ -721,9 +714,7 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 			RoundStart(self, frame)
 		end
 	end
-	self:readIntruders()
 	self:lookEscorts()
-	self:Hunts(frame)
 	self:Interpose(frame)
 end
 
@@ -1022,7 +1013,7 @@ function MilitaryTM:CountsText()
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d attached=%d aa_attack=%d aa_garrison=%d"
 			.. " supports=%d"
-			.. " repairing=%d joined=%d avoided=%d waited=%d interposed=%d hunts=%d raids=%d stood=%d"
+			.. " repairing=%d joined=%d avoided=%d waited=%d interposed=%d raids=%d stood=%d"
 			.. " gathered=%d form_fights=%d kites=%d kite_backs=%d"
 			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
@@ -1038,7 +1029,6 @@ function MilitaryTM:CountsText()
 		C.avoided,
 		C.waited,
 		C.interposed,
-		C.hunts,
 		C.raids,
 		C.stood,
 		C.gathered,
@@ -1070,7 +1060,6 @@ shard_include("military_attack")
 shard_include("military_defense")
 shard_include("military_interpose")
 shard_include("military_escort")
-shard_include("military_hunt")
 shard_include("military_raid")
 shard_include("military_air")
 shard_include("military_bomb")

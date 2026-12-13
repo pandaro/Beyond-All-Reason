@@ -177,7 +177,7 @@ function MilitaryTM:interposeOrder(SQUAD, x, z) --FIGHT to the place, in a strai
 	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 end
 
---the interposition of the squad is over (how: gone, far, retreat, dead, over, hunt...): its line in the black box
+--the interposition of the squad is over (how: gone, far, retreat, dead, over...): its line in the black box
 function MilitaryTM:endInterpose(SQUAD, how, frame)
 	if not SQUAD.interpose then
 		return

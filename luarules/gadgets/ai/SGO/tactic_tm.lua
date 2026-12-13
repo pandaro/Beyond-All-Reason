@@ -41,7 +41,7 @@ local BUILDERS_MIN = 2 --@tune 1 2
 local BUILDERS_MAX = 10 --@tune 4 10
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the energy level of the radar is this more while we know little (T79, the user: "more radars"; a radar costs little,
---and the interposition, the hunts, the scouts and the raids live on what we see): radarEnergy
+--and the interposition, the scouts and the raids live on what we see): radarEnergy
 local RADAR_EARLY = 0.3 --@tune 0.1 0.5
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with

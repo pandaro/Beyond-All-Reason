@@ -112,7 +112,6 @@ The 13 files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_engage.lua` | the contact of a squad and the estimate of a fight; retreat, banzai |
 | `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
 | `military_squads.lua` | the squads of one attack that become one, which units are support |
-| `military_hunt.lua` | the hunt of an intruder or of the attacker of a builder, by the units near it |
 | `military_interpose.lua` | the squad that forms stands between an enemy blob and our things |
 | `military_repair.lua` | the wounded: to a nano turret with their squad, and back |
 
@@ -139,7 +138,7 @@ One pace for all: 57 frames, the turn of the 8v8 when the turns went one module 
 
 Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `ThreatAM`, `AlliesAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
 
-The army has two turns. `MilitaryTM:Plan` does the army (intruders, hunts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
+The army has two turns. `MilitaryTM:Plan` does the army (escorts, interposition, wounded, supports, the hooks of the missions) and the turn of every squad not in contact (missions, targets, formation, roads). `MilitaryTM:React` turns only the squads in contact (`inContact`: engaged, or forming with an enemy met in the last `QUIET_FRAMES`): the engagement, the retreat, the gathering, the kiting. Each is a turn of `SquadsTM`, one order a squad a turn. `SquadsTM:Order` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
 ## The register of the units
 
@@ -204,7 +203,7 @@ Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whethe
 
 ### The defense
 
-The force gathers where it has cover (decision 19). There are no garrisons: the squads form under a turret of ours near the door of the lab (`coveredRally`), and the squad that forms defends the base. It goes to the point of ours with the most threat over the threshold of the defense (`military_defense.lua`), and forms again when that is over. The hunts and the interposition take their units from the squad that forms and give them back at the end. An attack is never called back home.
+The force gathers where it has cover (decision 19). There are no garrisons: the squads form under a turret of ours near the door of the lab (`coveredRally`), and the squad that forms defends the base. It goes to the point of ours with the most threat over the threshold of the defense (`military_defense.lua`), and forms again when that is over. The interposition takes its units from the squad that forms and give them back at the end. An attack is never called back home.
 
 A squad with its back to the wall (the zone of the base, under our turrets) never leaves the base. Under `EXIT` it gathers at once: it joins the closest squad of the defense of its network if together they estimate `EXIT` or more; else it goes back to the closest place covered by a turret of ours that is farther from the enemy; else it stays and fights. A squad that forms, hit or with an enemy blob in reach, does the same.
 
@@ -225,7 +224,7 @@ When a trip ends, `SquadsTM:Outcome` says how the mission came out and `Military
 | `refused` | it timed out after an order that the outbox refused in the trip |
 | `interrupted` | a repair, a join |
 
-`retreat`, `destroyed`, `expired` and `refused` are failures. A failure goes to the trace of its mission (`MilitaryTM:Fail`, kinds `raid`, `aggress`, `bomb`, `hunt`): the same target is not tried again for as long as the failed try lasted, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). The attack has no trace: its target is a blob, whose id changes.
+`retreat`, `destroyed`, `expired` and `refused` are failures. A failure goes to the trace of its mission (`MilitaryTM:Fail`, kinds `raid`, `aggress`, `bomb`): the same target is not tried again for as long as the failed try lasted, unless something changed: a force at least `FORCE_AGAIN` (2) times the one that failed, or a known value of the target that is different (`Failed`, `FailedCost`). The attack has no trace: its target is a blob, whose id changes.
 
 ### The deadlines
 

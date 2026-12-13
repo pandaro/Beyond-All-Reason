@@ -19,8 +19,7 @@ local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --the enemy economy, and how much it grows for another event
 local ECO_CLUSTER_METAL = 1500 --@tune 750 3000
 local ECO_CLUSTER_GROWTH = 1.5 --@tune 1.1 3
-local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this often
-local INTRUSIONS = 1024 --the intrusions kept for the teams to read (Intrusions), a ring: the oldest go
+local INTRUDER_FRAMES = 30 --the mobile enemies are looked at for intruders this often (black box only)
 --a mobile antiair of the enemy out of sight counts half after so long (Antiair, the stop of the air of MilitaryTM)
 local AA_MEMORY_HALF = 5400 --@tune 2700 10800 frames
 local SQUARE = 8 --elmos of a square of the footprint
@@ -304,28 +303,6 @@ function EnemyAM:military()
 	--the mobile antiair seen (Antiair): unit ID -> the frame it was last seen, its metal
 	self.AA_SEEN, self.AA_METAL = {}, {} ---@type table<integer, integer?>, table<integer, number?>
 	self.antiairFrame, self.antiair = -1, 0 ---@type integer, number
-	--the intrusions published for the teams (SGO 3, task 3.5), a ring of INTRUSIONS by seq: unit ID, team, frame
-	self.INTRUSION_ID, self.INTRUSION_TEAM, self.INTRUSION_FRAME = {}, {}, {} ---@type integer[], integer[], integer[]
-	self.lastIntrusion = 0 ---@type integer
-end
-
---the unit is an intruder of the team since frame: published for the team to read in its turn (MilitaryTM)
-function EnemyAM:intrusion(unitID, team, frame)
-	local seq = self.lastIntrusion + 1
-	local k = (seq - 1) % INTRUSIONS + 1
-	self.INTRUSION_ID[k], self.INTRUSION_TEAM[k], self.INTRUSION_FRAME[k] = unitID, team, frame
-	self.lastIntrusion = seq
-end
-
---the seqs of the intrusions after from that are still kept: the first and the last (none if the first is over the last)
----@return integer, integer
-function EnemyAM:Intrusions(from)
-	return math.max(from + 1, self.lastIntrusion - INTRUSIONS + 1), self.lastIntrusion
-end
-
-function EnemyAM:Intrusion(seq) --of a seq that Intrusions gave: unit ID, team of ours, frame
-	local k = (seq - 1) % INTRUSIONS + 1
-	return self.INTRUSION_ID[k], self.INTRUSION_TEAM[k], self.INTRUSION_FRAME[k]
 end
 
 function EnemyAM:Where(unitID) --x, z of the unit now; nil if the engine does not give it
@@ -488,10 +465,10 @@ end
 
 --an enemy seen (UNIT nil: a dot of the radar) is an intruder of a team of SGO of ours the first time it is seen, or
 --found at a look, in the base or a zone of that team or near one of its builders (ControlAM:WhereFor), once for the unit
---and the team: MilitaryTM of the team hunts it (military_hunt.lua), and the black box has its line intruder. Not the
+--and the team: the black box has its line intruder (and response, BBResponse); nothing without the black box. Not the
 --planes and the objects: the answer is the one of the army on the ground
 function EnemyAM:intruder(unitID, UNIT)
-	if UNIT and (UNIT.mtype == "air" or UNIT.category == "object") then
+	if not DebugGM.BLACKBOX or UNIT and (UNIT.mtype == "air" or UNIT.category == "object") then
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
@@ -509,26 +486,23 @@ function EnemyAM:intruder(unitID, UNIT)
 			local where = self.ai.controlam:WhereFor(AI.id, x, z, true)
 			if where then
 				INTRUDED[unitID] = frame
-				self:intrusion(unitID, AI.id, frame)
-				if DebugGM.BLACKBOX then
-					local text = string.format(
-						"unit=%d def=%s x=%d z=%d where=%s",
-						unitID,
-						UNIT and UNIT.name or "radar",
-						x,
-						z,
-						where
-					)
-					DebugGM.BB(frame, AI.id, "intruder", text)
-				end
+				local text = string.format(
+					"unit=%d def=%s x=%d z=%d where=%s",
+					unitID,
+					UNIT and UNIT.name or "radar",
+					x,
+					z,
+					where
+				)
+				DebugGM.BB(frame, AI.id, "intruder", text)
 			end
 		end
 	end
 end
 
-function EnemyAM:scanIntruders() --every INTRUDER_FRAMES, the mobile enemies in the los or on the radar
+function EnemyAM:scanIntruders() --every INTRUDER_FRAMES, the mobile enemies in the los or on the radar (black box)
 	local frame = self.game:Frame()
-	if frame < self.intruderScan then
+	if not DebugGM.BLACKBOX or frame < self.intruderScan then
 		return
 	end
 	self.intruderScan = frame + INTRUDER_FRAMES
