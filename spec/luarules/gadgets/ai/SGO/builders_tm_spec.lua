@@ -436,20 +436,19 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.same({ -ids.armalab, "lab" }, { (orderOf(20)), builder.need })
 			end)
 
-			it("make four nano turrets at a time (order 16)", function()
+			it("make two nano turrets at a time", function()
 				eco20()
 				builder:OwnerBuilt()
-				for id = 21, 24 do
-					SgoTeam.place(world, id, "armck", cell(3, 3))
-					local other = SgoTeam.behaviour(world, id)
-					ecoAt(id)
-					other:OwnerBuilt()
-					if id < 24 then
-						assert.are.same({ -ids.armnanotc }, { (orderOf(id)) })
-					else
-						assert.are_not.equal(-ids.armnanotc, (orderOf(id)))
-					end
-				end
+				SgoTeam.place(world, 21, "armck", cell(3, 3))
+				local second = SgoTeam.behaviour(world, 21)
+				ecoAt(21)
+				second:OwnerBuilt()
+				assert.are.same({ -ids.armnanotc }, { (orderOf(21)) })
+				SgoTeam.place(world, 22, "armck", cell(3, 3))
+				local third = SgoTeam.behaviour(world, 22)
+				ecoAt(22)
+				third:OwnerBuilt()
+				assert.are_not.equal(-ids.armnanotc, (orderOf(22)))
 			end)
 
 			it("go on to the next intent when no nano turret has a place", function()

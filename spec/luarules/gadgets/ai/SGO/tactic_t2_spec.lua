@@ -447,7 +447,6 @@ describe("SGO the level 2", function()
 			assert.is_false(builderstm:tryIntent(con, intent("nucleus:nano"))) -- it builds no nano turret
 			local NANO = intent("nucleus:nano") ---@type table
 			NANO.OPTION.pending = 16 -- the builders here take the next ones on their own too
-			intent("buildpower").OPTION.pending = 2 -- as before order 16: no nano of the base takes the last place
 			local nanos = 0
 			while tactictm.VALUES.nucleusStep == 2 do
 				nextID = nextID + 1 -- a builder that takes no job of its own: only this one
