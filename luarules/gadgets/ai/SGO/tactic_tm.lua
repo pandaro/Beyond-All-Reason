@@ -142,7 +142,7 @@ local OPTIONS = {
 		name = "buildpower",
 		family = "build",
 		job = "buildpower",
-		pending = 2,
+		pending = 4, --order 16: at 2, 1 to 5 nanos from minute 10 to 15 on Comet with the metal full
 		CONSIDERATIONS = { --STAI _nano_: (E.full > 0.3 and M.full > 0.3 and M.income > 10 and E.income > 100) or
 			--(no nano and M.income > 10 and E.income > 60)
 			{ input = "metalIncome", curve = "soft", from = 8, to = 12 },
