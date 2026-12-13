@@ -48,6 +48,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.ai.alliesam:Unpromise(self.id)
 	self.job = nil ---@type string? mex, solar, wind, storage, nano, lab, llt, assist, reclaim
 	self.need = nil ---@type string? why: the name of the intent of TacticTM, help, or the job of the opening
+	self.choke = nil ---@type integer? the cell of the choke of its tower (BuildersTM:chokeTower)
 	self.opening = false ---@type boolean the job is of the opening (TacticTM:OpeningJobs)
 	self.helping = false ---@type boolean it helps because it has no need to do
 	self.key = nil ---@type integer? the place that BuildingsTM promised it
