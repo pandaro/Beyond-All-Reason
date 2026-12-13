@@ -5,11 +5,11 @@
 --expansion that it reaches, a unit goes to our building closest to the enemy. The units of a builder (its line) do not
 --follow it: they stand still in a small line in front of it, on the side of the enemy, at LINE_AHEAD (their longest
 --range and 100) from it, across the way to the enemy, a unit every LINE_SPACING; a MOVE to its place, given again only
---once the place moved more than REACHED (the builder walks, the enemy changes side). The enemy: the closest blob of the
+--once the place moved more than LINE_MOVE (the builder walks, the enemy changes side). The enemy: the closest blob of the
 --ground within LINE_SIGHT of the builder, else the closest start of an enemy team, else the front (TacticTM:FrontPoint).
 --A blob of the ground that comes toward the line (arriving) or is within the reach of a contact of its units: the line
---FIGHTs to it; QUIET_FRAMES without a contact, the fight is over and the units go back to their places. It does not
---chase what goes away, nor look for anything. Once the squad takes a mission (an attack when it has its size, a
+--FIGHTs to it, one order for the fight; QUIET_FRAMES without a contact, the fight is over and the units go back to
+--their places at once. It does not chase what goes away, nor look for anything. Once the squad takes a mission (an attack when it has its size, a
 --defense) its units leave the lines and go whole, as before. The black box has a line escort when a unit takes or
 --changes its builder, and a line linefight at the end of every fight of a line
 
@@ -17,6 +17,7 @@
 local LINE_AHEAD = 100 --@tune 0 400 elmos beyond the longest range of its units at which a line stands from its builder
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
 local LINE_SIGHT = 2500 --@tune 1500 4000 elmos from the builder within which a blob of the ground gives the enemy side
+local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -215,8 +216,6 @@ local function newLine(anchor)
 		blobMetal = 0,
 		fightFrame = 0,
 		contactFrame = 0,
-		fightX = 0,
-		fightZ = 0,
 		units = 0, --at the start of the fight
 		fallen = 0, --its units dead in the fight
 		killed = 0, --metal, the black box only
@@ -300,8 +299,9 @@ function MilitaryTM:lineEnemy(LINE)
 	return BEST
 end
 
---the line fights (it FIGHTs to its blob again once the blob moved beyond REACHED while still in contact; it ends after
---QUIET_FRAMES without contact), or starts to fight a blob in contact or that comes, or keeps its places
+--the line fights (one FIGHT to its blob, not given again: a blob that goes away is not chased; it ends after
+--QUIET_FRAMES without contact, and its units go back to their places at once), or starts to fight a blob in contact or
+--that comes, or keeps its places
 function MilitaryTM:turnLine(LINE, frame)
 	if not self:lineCentre(LINE) then
 		return
@@ -314,14 +314,6 @@ function MilitaryTM:turnLine(LINE, frame)
 		if frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
 			self:endLineFight(LINE, self.ai.blobsam:BlobByID(LINE.blob) and "over" or "gone", frame)
 			self:linePlaces(LINE, frame)
-			return
-		end
-		local TARGET = self.ai.blobsam:BlobByID(LINE.blob)
-		local far = MilitaryTM.REACHED * MilitaryTM.REACHED
-		if TARGET and self:inFight(TARGET, LINE.x, LINE.z, LINE.reach) then
-			if Toolbox.DistanceSquared(TARGET.POS.x, TARGET.POS.z, LINE.fightX, LINE.fightZ) > far then
-				self:lineFight(LINE, TARGET)
-			end
 		end
 		return
 	end
@@ -335,7 +327,6 @@ function MilitaryTM:turnLine(LINE, frame)
 end
 
 function MilitaryTM:lineFight(LINE, BLOB) --one FIGHT to the blob for all the units of the line
-	LINE.fightX, LINE.fightZ = BLOB.POS.x, BLOB.POS.z
 	local slowest = math.huge
 	for n = 1, LINE.count do
 		slowest = mathMin(slowest, LINE.MEMBERS[n].UNIT.speed or 0)
@@ -364,8 +355,8 @@ function MilitaryTM:lineEnemySide(x, z)
 end
 
 --every unit of the line to its place: in front of the builder toward the enemy at LINE_AHEAD beyond the longest range
---of the line, across, a unit every LINE_SPACING. A MOVE only to a unit whose place moved more than REACHED since its
---last one, or that is farther than REACHED from it once that order is over
+--of the line, across, a unit every LINE_SPACING. A MOVE only to a unit whose place moved more than LINE_MOVE since its
+--last one, or that is farther than LINE_MOVE from it once that order is over
 function MilitaryTM:linePlaces(LINE, frame)
 	local anchorX, _, anchorZ = spGetUnitPosition(LINE.anchor)
 	if not anchorX then
@@ -387,7 +378,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local ahead = mathMin(range + LINE_AHEAD, length)
 	local centreX, centreZ = anchorX + dx * ahead, anchorZ + dz * ahead
-	local far, maxX, maxZ = MilitaryTM.REACHED * MilitaryTM.REACHED, Game.mapSizeX - 8, Game.mapSizeZ - 8
+	local far, maxX, maxZ = LINE_MOVE * LINE_MOVE, Game.mapSizeX - 8, Game.mapSizeZ - 8
 	for n = 1, LINE.count do
 		local behaviour = LINE.MEMBERS[n]
 		local side = (n - (LINE.count + 1) / 2) * LINE_SPACING
