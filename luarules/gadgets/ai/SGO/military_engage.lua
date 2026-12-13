@@ -119,9 +119,11 @@ function MilitaryTM:addTurrets(FIGHT, x, z, layer)
 	FIGHT.turrets = metal
 end
 
---the blob is in the fight at x, z: within circle of it (Circle), the radius of the blob too
-function MilitaryTM:inFight(BLOB, x, z, circle)
-	local reach = circle + BLOB.radius
+--the blob is in the fight at x, z: within circle of it (Circle), the radius of the blob too, and, of a blob with
+--buildings, their longest range on layer (BlobsAM, KNOWN.RANGE: decision 85, a turret that reaches us is in the fight;
+--nil: G); the range of the mobile blobs does not count
+function MilitaryTM:inFight(BLOB, x, z, circle, layer)
+	local reach = circle + BLOB.radius + BLOB.KNOWN.RANGE[layer or "G"]
 	return Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= reach * reach
 end
 
@@ -150,7 +152,7 @@ function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, layer)
 		local BLOBS = blobsam:Blobs(KINDS[k])
 		for n = 1, #BLOBS do
 			local BLOB = BLOBS[n]
-			if BLOB == TARGET or self:inFight(BLOB, x, z, circle) then
+			if BLOB == TARGET or self:inFight(BLOB, x, z, circle, layer) then
 				blobs = blobs + 1
 				known = known + (BLOB.KNOWN.count > 0 and 1 or 0)
 				metal = metal + BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
@@ -499,7 +501,7 @@ function MilitaryTM:fightEnemy(SQUAD)
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local hurts = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer] > 0
-			if hurts and self:inFight(BLOB, x, z, circle) then
+			if hurts and self:inFight(BLOB, x, z, circle, layer) then
 				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 				if distance < closest then
 					BEST, closest = BLOB, distance
@@ -654,9 +656,11 @@ end
 --it, from the squad's middle
 function MilitaryTM:outOfReach(SQUAD, x, z)
 	local blobsam, circle = self.ai.blobsam, self:Circle(SQUAD)
+	local here, there = self:layerAt(SQUAD, SQUAD.centreX, SQUAD.centreZ), self:layerAt(SQUAD, x, z)
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if self:inFight(BLOB, SQUAD.centreX, SQUAD.centreZ, circle) and self:inFight(BLOB, x, z, circle) then
+			local inHere = self:inFight(BLOB, SQUAD.centreX, SQUAD.centreZ, circle, here)
+			if inHere and self:inFight(BLOB, x, z, circle, there) then
 				return false
 			end
 		end

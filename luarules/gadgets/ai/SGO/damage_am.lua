@@ -47,6 +47,8 @@ function DamageAM:Init()
 	--last (false if unknown); of the enemies, the team of ours that hit last
 	self.HIT_LINE, self.HIT_BY, self.DEALER = {}, {}, {} ---@type table<integer, integer?>, table<integer, table|false|nil>, table<integer, integer?>
 	self.DEALER_DEF = {} ---@type table<integer, integer?> of the enemies: the unit def ID of ours that hit last
+	--of our units hit last by a building: 1 if its blob had units seen (KNOWN.count) at the hit, else 0 (line lost)
+	self.HIT_KNOWN = {} ---@type table<integer, integer?>
 	self:EchoDebug("DamageAM STOP")
 end
 
@@ -97,6 +99,7 @@ function DamageAM:received(unit, attacker, damage)
 	end
 	self:bigDamage(self.ai.alliesam, unit:Team(), UNIT, metal, x, z, "received", ATTACKER and ATTACKER.name)
 	if DebugGM.BLACKBOX then
+		self.HIT_KNOWN[unitID] = ATTACKER and ATTACKER.isImmobile and self:towerKnown(attacker:ID()) or nil
 		self:bbHit(unitID, unit:Team(), UNIT, x, z, ATTACKER or false, damage:Damage())
 	end
 end
@@ -137,6 +140,14 @@ function DamageAM:bbHit(unitID, team, UNIT, x, z, ATTACKER, amount)
 	DebugGM.BB(frame, team, "hit", text)
 end
 
+--the building that hit was in a blob of buildings with units seen (BlobsAM, KNOWN.count > 0): 1, else 0
+function DamageAM:towerKnown(attackerID)
+	local x, _, z = spGetUnitPosition(attackerID)
+	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
+	local BLOB = i and self.ai.blobsam and self.ai.blobsam:BlobAt("STATIC", i)
+	return BLOB and BLOB.KNOWN.count > 0 and 1 or 0
+end
+
 local function attackerKind(ATTACKER) --of the unit that hit last: air, tower (a building), unit, or ? if unknown
 	if not ATTACKER then
 		return "?"
@@ -155,8 +166,9 @@ function DamageAM:bbDead(unitID)
 	local team, defID = spGetUnitTeam(unitID), spGetUnitDefID(unitID)
 	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
 	local ATTACKER, dealer, dealerDef = self.HIT_BY[unitID], self.DEALER[unitID], self.DEALER_DEF[unitID]
+	local known = self.HIT_KNOWN[unitID]
 	self.HIT_LINE[unitID], self.HIT_BY[unitID], self.DEALER[unitID] = nil, nil, nil
-	self.DEALER_DEF[unitID] = nil
+	self.DEALER_DEF[unitID], self.HIT_KNOWN[unitID] = nil, nil
 	if not team or not UNIT or UNIT.category == "object" or spGetUnitIsBeingBuilt(unitID) then
 		return
 	end
@@ -168,7 +180,7 @@ function DamageAM:bbDead(unitID)
 		local where = controlam:WhereFor(team, x, z, false) or "out"
 		local i = self.ai.gridgm:RawPosToIndex(x, z)
 		local text = string.format(
-			"def=%s class=%s x=%d z=%d where=%s attacker=%s metal=%d unit=%d cat=%s terr=%s by=%s",
+			"def=%s class=%s x=%d z=%d where=%s attacker=%s metal=%d unit=%d cat=%s terr=%s by=%s known=%s",
 			UNIT.name,
 			DebugGM.ClassOf(UNIT),
 			x,
@@ -179,7 +191,8 @@ function DamageAM:bbDead(unitID)
 			unitID,
 			UNIT.category,
 			i and controlam:TerritoryAt("G", i) or "?",
-			attackerKind(ATTACKER)
+			attackerKind(ATTACKER),
+			known or "-"
 		)
 		DebugGM.BB(frame, team, "lost", text)
 	elseif dealer and x and DebugGM.TeamAI(self.ai, dealer) then

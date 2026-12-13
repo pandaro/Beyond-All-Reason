@@ -54,12 +54,12 @@ function MilitaryTM:routeOf(x, z, PATH, first, last)
 end
 
 --a blob of the enemy on the ground or at sea but BUT is in the fight at x, z (military_engage.lua: within circle and
---its radius)
-function MilitaryTM:blobInFight(x, z, BUT, circle)
+--its radius, and the range of its buildings on layer)
+function MilitaryTM:blobInFight(x, z, BUT, circle, layer)
 	local blobsam = self.ai.blobsam
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			if BLOB ~= BUT and self:inFight(BLOB, x, z, circle) then
+			if BLOB ~= BUT and self:inFight(BLOB, x, z, circle, layer) then
 				return true
 			end
 		end
@@ -73,7 +73,7 @@ function MilitaryTM:routeNeed(SQUAD, TARGET, count)
 	local ROUTE, need, frame, circle = self.ROUTE, 0, Spring.GetGameFrame(), self:Circle(SQUAD)
 	for n = 1, count do
 		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
-		if self:blobInFight(x, z, TARGET, circle) then
+		if self:blobInFight(x, z, TARGET, circle, self:layerAt(SQUAD, x, z)) then
 			need = mathMax(need, self:roadPointNeed(SQUAD, x, z, frame))
 		end
 	end
