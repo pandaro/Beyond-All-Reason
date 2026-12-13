@@ -71,8 +71,9 @@ local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in square
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
 --the advanced solar of STAI (buildersbst.lua, specialFilter of _solar_; pandaro, order 15): an eco builder makes it
---instead of the solar while the metal stored is over ADVSOL_METAL and the energy income over ADVSOL_INCOME, in a cell
---of the role mix near the base (advancedSolar). Four times the energy of a solar for about twice its metal
+--instead of the solar or the wind generator while the metal stored is over ADVSOL_METAL and the energy income over
+--ADVSOL_INCOME, in a cell of the role mix near the base (advancedSolar). Four times the energy of a solar for about
+--twice its metal
 local ADVSOL_METAL = 100 --@tune 50 400
 local ADVSOL_INCOME = 200 --@tune 100 400
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
@@ -1101,8 +1102,8 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 end
 
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
---wind generator of EconomyTM, the advanced solar instead of the solar if due (advancedSolar); while fewer energy
---buildings than pending are under way. A builder of the expansion makes it where it is, in a cell of the role outpost
+--wind generator of EconomyTM, the advanced solar instead of them if due (advancedSolar: on Isidis the wind falls to 4
+--a generator for minutes, order 15); while fewer energy buildings than pending are under way. A builder of the expansion makes it where it is, in a cell of the role outpost
 --(order 15; STAI: the role expansion builds it by itself), else in the base
 function BuildersTM:tryEnergy(builder, INTENT)
 	local economytm = self.ai.economytm
@@ -1118,14 +1119,10 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	if economytm:Tidal() and tide and self:builds(builder, tide) and self:tryPlace(builder, "tide", tide, "mix") then
 		return true
 	end
-	local kind = economytm:EnergyKind()
-	if
-		kind == "solar"
-		and self:advancedSolar(builder)
-		and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix")
-	then
+	if self:advancedSolar(builder) and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix") then
 		return true
 	end
+	local kind = economytm:EnergyKind()
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
 		return false

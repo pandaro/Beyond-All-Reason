@@ -215,6 +215,9 @@ describe("SGO BuildersTM and BuildersB", function()
 		it(
 			"give an eco builder the advanced solar with metal stored over 100 and energy income over 200 (order 15)",
 			function()
+				world.ai.economytm.EnergyKind = function() -- on a windy map too: the wind falls for minutes
+					return "wind"
+				end
 				ecoBuilder:OwnerDead()
 				for unitID = 21, 22 do -- three builders of level 1: the first one is eco
 					SgoTeam.place(world, unitID, "armck", cell(3, 3))
