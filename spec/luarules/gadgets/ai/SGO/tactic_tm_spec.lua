@@ -160,13 +160,15 @@ describe("SGO TacticTM", function()
 			return tactictm:RoleEnergy(role)
 		end
 
-		it("is wanted by the eco with the energy under 75%, or its income under what is spent, or under 50", function()
-			assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
-			assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
-			assert.is_false(roleEnergy("eco", 800, 0, 100, 90))
-			assert.is_true(roleEnergy("eco", 800, 0, 100, 110))
-			assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
-		end)
+		it(
+			"is wanted by the eco with the energy under 75%, or its income under 1.25 of what is spent, or under 50",
+			function()
+				assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
+				assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
+				assert.is_true(roleEnergy("eco", 800, 0, 100, 90))
+				assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
+			end
+		)
 
 		it("is not wanted by the eco for what the builders that wait for metal ask (order 14bis)", function()
 			assert.is_false(roleEnergy("eco", 1000, 0, 144, 35, 300)) -- metal 0: pull 300, spent 35

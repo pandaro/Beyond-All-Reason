@@ -412,7 +412,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
-				world.ai.tactictm.VALUES.energySpent = 0.9 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
+				world.ai.tactictm.VALUES.energySpent = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
 				assert.are.equal("energy:eco", builder.need)
