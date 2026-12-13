@@ -48,7 +48,6 @@ local COUNTS = {
 	"joined",
 	"avoided",
 	"waited",
-	"interposed",
 	"raids",
 	"stood", --squads that stayed in a fight under EXIT: the enemy is faster (military_engage.lua)
 	"intercepts", --of the patrols of fighters (military_air.lua)
@@ -222,7 +221,6 @@ function MilitaryTM:Init()
 	}
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
-	self:initInterpose()
 	self:initEscort()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
 	for _, MISSION in ipairs(self.MISSION_LIST) do
@@ -237,7 +235,6 @@ function MilitaryTM:Init()
 	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
 	self.airStopFrame, self.airAntiair = -HUGE, 0 ---@type number, number
 	--the mobile antiair of the enemy seen: unit ID -> the frame it was last seen, its metal
-	self.INTERPOSE_ENDS = {} ---@type table<string, integer> how the interpositions ended
 	---@type number?, number?, integer the base centre of the last look and its zone (ZonesGM:BaseZone)
 	self.baseX, self.baseZ, self.baseZone = nil, nil, 0
 	---@type integer[], table[], integer[] a queue of commands that a mission makes: commands, params, options
@@ -309,7 +306,9 @@ function MilitaryTM:toSquad(behaviour, pick)
 	if not x then
 		return
 	end
-	if Toolbox.DistanceSquared(x, z, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED then --from another lab
+	if SQUAD.mtype ~= "air" and self:lineUnit(behaviour) then --straight to its builder (military_escort.lua), not to the rally point
+		SQUAD.escorting = true
+	elseif Toolbox.DistanceSquared(x, z, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED then --from another lab
 		behaviour:Order(
 			CMD.MOVE,
 			SQUAD.rallyX,
@@ -342,6 +341,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 		self.squadstm:removeSupport(behaviour)
 		return
 	end
+	self:LineDead(behaviour)
 	local SQUAD = behaviour.squad
 	if SQUAD and SQUAD.LOG.TRIP.on then
 		SQUAD.LOG.TRIP.lost = SQUAD.LOG.TRIP.lost + 1
@@ -522,9 +522,6 @@ function MilitaryTM:assign(SQUAD, MISSION)
 	if SQUAD.MISSION then
 		self:endMission(SQUAD, SQUAD.recalled and "recall" or "over", frame)
 	end
-	if SQUAD.interpose then --a squad that forms stood for a blob
-		self:endInterpose(SQUAD, "over", frame)
-	end
 	for key, value in pairs(NEXT) do
 		GOAL[key] = value
 	end
@@ -663,6 +660,7 @@ function MilitaryTM:UnitDead(unit)
 				MISSION.Killed(self, UNIT, x, z)
 			end
 		end
+		self:LineKill(UNIT, x, z)
 	end
 	self:engageDeath(UNIT, x, z, ours, enemy)
 end
@@ -702,7 +700,7 @@ function MilitaryTM:turn(which)
 	end
 end
 
-function MilitaryTM:planStart(frame) --before the squads: the zone of the base, escorts, interposing
+function MilitaryTM:planStart(frame) --before the squads: the zone of the base, the escorts
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if baseX then
 		self:baseZoneAt(baseX, baseZ)
@@ -715,11 +713,11 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 		end
 	end
 	self:lookEscorts()
-	self:Interpose(frame)
 end
 
-function MilitaryTM:planEnd(frame) --after the squads: the wounded, the supports, the scouts, drawings, traces, stats
+function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, the supports, the scouts, drawings, traces, stats
 	local MISSIONS = self.MISSION_LIST
+	self:turnLines(frame)
 	self:turnWounded(frame)
 	self.squadstm:turnSupports()
 	for n = 1, #MISSIONS do
@@ -758,9 +756,9 @@ function MilitaryTM:pick(SQUAD)
 	end
 end
 
---forming, attacked under EXIT, it gathers (turnForming, military_engage.lua), else it picks a mission (with none, it
---fights an enemy in contact: fightForming; else its units escort the builders in expansion: escortSquad; one that
---formed away from the rally point goes there); active, it keeps
+--forming, attacked under EXIT, it gathers (turnForming, military_engage.lua; not a squad in the lines), else it picks a
+--mission (with none, its units stand in lines on the builders in expansion: escortSquad, military_escort.lua; else it
+--fights an enemy in contact: fightForming; one that formed away from the rally point goes there); active, it keeps
 --its goal until its mission is over (or it has arrived and the mission ends there), it was engaged and the contact is
 --over (quiet), the estimate makes it retreat (engaged, or on the way: military_engage.lua), or its last order is
 --dropped before it arrives; an attack follows its target that went beyond REACHED of the goal; what the events
@@ -776,15 +774,15 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		return
 	end
 	if SQUAD.state == "forming" then
-		if self:turnForming(SQUAD, frame) then
+		if not SQUAD.escorting and self:turnForming(SQUAD, frame) then --the lines fight on their own
 			return
 		end
 		self:pick(SQUAD)
 		local forming = not SQUAD.gone and SQUAD.state == "forming"
-		if forming and self.squadstm:mayOrder(SQUAD) and self:fightForming(SQUAD) then
+		if forming and self:escortSquad(SQUAD) then
 			return
 		end
-		if forming and self.squadstm:mayOrder(SQUAD) and self:escortSquad(SQUAD) then
+		if forming and self.squadstm:mayOrder(SQUAD) and self:fightForming(SQUAD) then
 			return
 		end
 		local away = forming and self.FORMING[SQUAD.mtype] ~= SQUAD
@@ -824,7 +822,6 @@ end
 function MilitaryTM:endMission(SQUAD, how, frame)
 	self:endTrip(SQUAD, how, frame)
 	self:disengage(SQUAD, how, frame)
-	self:endInterpose(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader = false, false, "", false
 	SQUAD.joining, SQUAD.avoiding, SQUAD.waiting = false, false, false
 	self.ai.tactictm:Release(SQUAD)
@@ -1013,7 +1010,7 @@ function MilitaryTM:CountsText()
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d attached=%d aa_attack=%d aa_garrison=%d"
 			.. " supports=%d"
-			.. " repairing=%d joined=%d avoided=%d waited=%d interposed=%d raids=%d stood=%d"
+			.. " repairing=%d joined=%d avoided=%d waited=%d raids=%d stood=%d"
 			.. " gathered=%d form_fights=%d kites=%d kite_backs=%d"
 			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
@@ -1028,7 +1025,6 @@ function MilitaryTM:CountsText()
 		C.joined,
 		C.avoided,
 		C.waited,
-		C.interposed,
 		C.raids,
 		C.stood,
 		C.gathered,
@@ -1058,7 +1054,6 @@ shard_include("military_squads")
 shard_include("military_repair")
 shard_include("military_attack")
 shard_include("military_defense")
-shard_include("military_interpose")
 shard_include("military_escort")
 shard_include("military_raid")
 shard_include("military_air")

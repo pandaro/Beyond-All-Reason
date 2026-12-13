@@ -39,7 +39,7 @@ local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours wit
 --the kiting: where a squad of longer range keeps the closest enemy in contact, between the range of the enemy (0) and
 --its own (1)
 local KITE = 0.5 --@tune 0.25 0.75
-MilitaryTM.ENTER, MilitaryTM.EXIT = ENTER, EXIT
+MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_FRAMES
 MilitaryTM.WALL_COVER = WALL_COVER
 
 local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
@@ -827,18 +827,13 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.age = frame - self.ai.blobsam:BuiltFrame("G")
 	self:noteLeast(SQUAD, RECORD, frame)
 	self.ENGAGED.started = self.ENGAGED.started + 1
-	if SQUAD.interpose then
-		SQUAD.LOG.INTERPOSE.engaged = true
-	end
 end
 
---where an active squad is: interpose (between a blob and our things), wait (for its force), goal (arrived), way (on its
---way); else its state (forming, retreating)
+--where an active squad is: wait (for its force), goal (arrived), way (on its way); else its state (forming,
+--retreating)
 function MilitaryTM:SquadPlace(SQUAD)
 	if SQUAD.state ~= "active" then
 		return SQUAD.state
-	elseif SQUAD.interpose then
-		return "interpose"
 	elseif SQUAD.waiting then
 		return "wait"
 	elseif SQUAD.arrived then

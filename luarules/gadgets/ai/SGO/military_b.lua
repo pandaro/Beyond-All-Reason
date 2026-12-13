@@ -36,6 +36,9 @@ function MilitaryB:Init()
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
 	self.idleSerial = -1 ---@type integer the order of its squad after which it was idle last
+	self.escort = nil ---@type integer? the builder (or building) of its line (military_escort.lua)
+	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
+	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)
 	self.GUARD = { 0 } ---@type number[] of its orders on a unit (SquadsTM:UnitOnUnit)
 	self:SetPriority(PRIORITY)

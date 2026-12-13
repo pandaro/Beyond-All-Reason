@@ -120,7 +120,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 		hitFrame = 0,
 		hurtFrame = -math.huge, --the last frame it took damage (military_engage.lua, the kiting)
 		formFight = false, --forming, it FIGHTs to an enemy in contact (military_engage.lua)
-		escorting = false, --forming, its units GUARD the builders in expansion (military_escort.lua)
+		escorting = false, --forming, its units stand in lines on the builders in expansion (military_escort.lua)
 		recalled = false, --an attack that takes the defense (military_attack.lua, Recall), while it does
 		scout = false, --the scout that goes with an attack (military_scout.lua, the scout with the attack)
 		orderTurn = -1, --the turn of its last order (SquadsTM.turn)
@@ -140,10 +140,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 		backFrame = 0, --when it started to retreat
 		--the road home of the last KeepAway: where from and where to, and its turns (count of them, x and z)
 		KEEP = { fromX = 0, fromZ = 0, toX = 0, toZ = 0, count = -1, PATH = {} },
-		--the blob that the squad that forms stands for (false if none), where it stands (military_interpose.lua)
-		interpose = false,
-		interX = 0,
-		interZ = 0,
 		joining = false, --the squad of the same attack that it joins once near (military_squads.lua)
 		--on the way (military_route.lua): the last look at its road, on a road that avoids, the frame it waits since
 		--(false if not) and where
@@ -238,7 +234,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 				leastSeen = 0,
 				leastAge = 0,
 			},
-			INTERPOSE = { frame = 0, blob = 0, metal = 0, what = "", engaged = false }, --of the squad that forms (military_interpose.lua)
 		},
 		who = "military:" .. mtype .. ":" .. self.squadCount, --for the lines of TacticTM
 	}
@@ -343,10 +338,9 @@ function SquadsTM:leave(behaviour, how)
 	SQUAD.force = SQUAD.force - behaviour.UNIT.metalCost
 	SQUAD.dirty = true
 	if #MEMBERS == 0 then
-		local militarytm = self.ai.militarytm ---@type table its trip, its engagement, its interposition end there
+		local militarytm = self.ai.militarytm ---@type table its trip and its engagement end there
 		militarytm:endTrip(SQUAD, how, spGetGameFrame())
 		militarytm:disengage(SQUAD, how, spGetGameFrame())
-		militarytm:endInterpose(SQUAD, how, spGetGameFrame())
 		self:removeSquad(SQUAD)
 	elseif SQUAD.state == "active" then
 		MilitaryMove.Dead(self, SQUAD, behaviour)
@@ -610,6 +604,14 @@ function SquadsTM:OnUnit(IDS, cmdID, unitID, timeout)
 	self.otherOrders = self.otherOrders + 1
 	self.GUARD_PARAMS[1] = unitID
 	self.game:GiveOrder(IDS, cmdID, self.GUARD_PARAMS, 0, "1-2", timeout)
+end
+
+--one order at x, z to the units IDS at once (a line, military_escort.lua), dropped after the frame timeout
+function SquadsTM:IdsOrder(IDS, cmdID, x, z, timeout)
+	self.otherOrders = self.otherOrders + 1
+	local PARAMS = self.PARAMS
+	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
+	self.game:GiveOrder(IDS, cmdID, PARAMS, 0, "1-2", timeout)
 end
 
 --a queue of commands to the unit alone (OrderQueue.Give): whether it took it
