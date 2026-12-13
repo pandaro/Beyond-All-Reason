@@ -658,9 +658,9 @@ describe("SGO LabsTM and LabsB", function()
 				end
 				finishLab()
 				builders(1)
-				fighters(5) -- one builder for five: the one there is enough
+				fighters(3) -- one builder for three: the one there is enough
 				assert.are.equal(1, buildersAsked())
-				fighters(5)
+				fighters(1) -- four: over three for the one builder
 				assert.are.equal(2, buildersAsked())
 			end
 		)

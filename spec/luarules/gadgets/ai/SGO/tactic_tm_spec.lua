@@ -356,9 +356,9 @@ describe("SGO TacticTM", function()
 
 		it("are the fighters of its kind over K_T1, at least one", function()
 			assert.are.equal(-1, gap())
-			fighters = 20
-			assert.are.equal(-4, gap())
-			builders = 6
+			fighters = 21
+			assert.are.equal(-7, gap())
+			builders = 9
 			assert.are.equal(2, gap())
 		end)
 
@@ -375,8 +375,8 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("without a lab that asks, are the ones of the ready lab", function()
-			fighters = 10
-			assert.are.equal(-2, tactictm.INPUTS.labBuilders(tactictm, nil))
+			fighters = 9
+			assert.are.equal(-3, tactictm.INPUTS.labBuilders(tactictm, nil))
 			LAB.ready = false
 			assert.are.equal(0, tactictm.INPUTS.labBuilders(tactictm, nil))
 			LAB.ready = true
@@ -384,7 +384,7 @@ describe("SGO TacticTM", function()
 
 		it("make the lab want a builder under the ones wanted, and none at them or over", function()
 			turnAt(0)
-			fighters = 10
+			fighters = 6
 			tactictm:score(intent("batch:builder"), LAB)
 			local RECORD = intent("batch:builder")
 			assert.same({ 0.75285714285714278, -2, 3, 1 }, { RECORD.score, unpack(RECORD.VALUES) })

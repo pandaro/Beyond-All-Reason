@@ -35,7 +35,7 @@ local MSTORAGE_MOST = 1 --@tune 1 2
 --BUILDERS_MIN and BUILDERS_MAX (STAI: techs, numeric min 1, mtype 5, max 3; the user: 3 to 7, more than 10 is wrong).
 --BUILDERS_MAX is the cap of the builders of a kind (decision 69: 10 alive by kind), counted alive, in a lab or ordered
 --(LabsTM:Builders), never the ones made
-local K_T1 = 5 --@tune 3 10
+local K_T1 = 3 --@tune 3 10 order 15: 5 kept 2 to 4 builders until minute 10 with the metal stored at 0
 local K_T2 = 7 --@tune 4 14
 local BUILDERS_MIN = 1 --@tune 1 2
 local BUILDERS_MAX = 10 --@tune 4 10
