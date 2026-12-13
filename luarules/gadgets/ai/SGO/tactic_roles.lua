@@ -21,10 +21,12 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 local ECO_EVERY = 3 --@tune 2 6
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
---income under ECO_ENERGY_FLOW of what is spent (energySpent, order 14bis: not of what is asked), or under
---ECO_ENERGY_INCOME
+--energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level
+--under ECO_FLOW_LEVEL (it is asked more than it is spent and the storage is really being used: with the metal short
+--the energy is not spent and the storage overflows), or the income under ECO_ENERGY_INCOME
 local ECO_ENERGY_LEVEL = 0.75 --@tune 0.5 0.9
-local ECO_ENERGY_FLOW = 1.1 --@tune 1 1.5
+local ECO_ENERGY_FLOW = 1.25 --@tune 1 1.5
+local ECO_FLOW_LEVEL = 0.5 --@tune 0.25 0.75
 local ECO_ENERGY_INCOME = 50 --@tune 30 100
 local EXPANSION_ENERGY_LEVEL = 0.05 --@tune 0.02 0.1 expansion and the commander, of STAI (solar of the role expansion)
 --every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
@@ -416,6 +418,16 @@ function TacticTM:rowPlace(builder)
 	return place
 end
 
+--energy asked over energy spent (pull / expense); 1 with nothing spent
+function TacticTM:energyAskedSpent()
+	local economytm = self.ai.economytm
+	local expense = economytm:Now("energy", "expense")
+	if expense <= 0 then
+		return 1
+	end
+	return economytm:Now("energy", "pull") / expense
+end
+
 --the builder of level 1, of role (BuilderRole), makes energy now: by the rule of its role (see ECO_ENERGY_LEVEL), or
 --with the metal high and the energy low whatever its role. Never an advanced builder: its energy is the option energy
 function TacticTM:RoleEnergy(role)
@@ -426,7 +438,7 @@ function TacticTM:RoleEnergy(role)
 		return true
 	elseif role == "eco" then
 		return energyLevel < ECO_ENERGY_LEVEL
-			or self:Input("energySpent") < ECO_ENERGY_FLOW
+			or (energyLevel < ECO_FLOW_LEVEL and self:energyAskedSpent() > ECO_ENERGY_FLOW)
 			or self:Input("energyIncome") < ECO_ENERGY_INCOME
 	end
 	return energyLevel < EXPANSION_ENERGY_LEVEL
