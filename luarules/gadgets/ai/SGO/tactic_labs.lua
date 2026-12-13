@@ -18,6 +18,13 @@ local LAB_CONSIDERATIONS = {
 TacticTM.LAB_CONSIDERATIONS = LAB_CONSIDERATIONS
 local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
 local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another lab, while no lab of ours reaches the targets
+--order 15: a lab spends at most what its units take to come out (Comet, with 34 nanos: a bot of 54 metal started every
+--60-70 frames, built in 20). With the metal held (metalHeld at SPARE_HELD or more and metalSurplus at SPARE_SURPLUS or
+--more, the tops of METAL_HELD) another lab of the kind of our first T1 lab of the land, while our T1 labs of the land,
+--built, under way or taken by a builder, are fewer than SPARE_LABS (spareLab)
+local SPARE_LABS = 2 --@tune 2 4
+local SPARE_HELD = 0.6 --@tune 0.3 0.9
+local SPARE_SURPLUS = 1.3 --@tune 1.05 1.6
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -181,12 +188,12 @@ end
 
 --the unit def ID of another T1 lab to build: when every lab of ours that is ready has no army that reaches a target or
 --hits the enemies (CompositionTM: the lines "none reaches" and "none hits"), the best of the other kinds that reaches;
---nil if none. Chosen again every LAB_RECHECK; its line is written when the choice changes
+--nil if none. Chosen again every LAB_RECHECK; its line is written when the choice changes. Else the spare lab
 function TacticTM:NewLab()
 	local HAVE = self:labsUnreached()
 	if not HAVE then
 		self.newLabId, self.newLabWritten = nil, false
-		return nil
+		return self:spareLab()
 	end
 	local frame = spGetGameFrame()
 	if frame >= self.newLabFrame then
@@ -214,6 +221,28 @@ function TacticTM:labsUnreached()
 		HAVE[rec.UNIT.defId] = true
 	end
 	return ready and HAVE or nil
+end
+
+--the unit def ID of our first T1 lab of the land ready, with the metal held and fewer such labs than SPARE_LABS; nil
+function TacticTM:spareLab()
+	if self:Input("metalHeld") < SPARE_HELD or self:Input("metalSurplus") < SPARE_SURPLUS then
+		return nil
+	end
+	local DEFS, first, count = self.ai.armygm.DEFS, nil, 0 ---@type table, table?, integer
+	local function land(defId)
+		local UNIT = defId and DEFS[defId]
+		return UNIT ~= nil and UNIT.isFactory and (UNIT.techLevel or 1) < 2 and self:LabKind(defId) == "land"
+	end
+	for id, rec in pairs(self.ai.labstm:Labs()) do
+		if land(rec.UNIT.defId) then
+			count = count + 1
+			first = rec.ready and (not first or id < first.id) and rec or first
+		end
+	end
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
+		count = count + ((builder.job == "lab" and not builder.buildingID and land(builder.defID)) and 1 or 0)
+	end
+	return first and count < SPARE_LABS and first.UNIT.defId or nil
 end
 
 function INPUTS.newLab(self) --1 if another T1 lab is wanted (NewLab), else 0

@@ -442,7 +442,6 @@ local INPUT_ORDER = {
 	"defenceNeed",
 	"labBuilders",
 	"labRoleQuota",
-	"newLab",
 	"roleLab",
 	"baseThreat",
 	"baseDanger",
@@ -451,6 +450,7 @@ local INPUT_ORDER = {
 	"t2Builders",
 	"metalHeld",
 	"metalSurplus",
+	"newLab", --reads metalHeld and metalSurplus (spareLab)
 	"nucleusStep",
 	"nucleusFusion",
 	"nucleusNanos",
