@@ -22,8 +22,8 @@ local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another l
 --60-70 frames, built in 20). With the metal held (metalHeld at SPARE_HELD or more and metalSurplus at SPARE_SURPLUS or
 --more) another lab of the kind of our first T1 lab of the land, while our T1 labs of the land,
 --built, under way or taken by a builder, are fewer than SPARE_LABS (spareLab)
-local SPARE_LABS = 2 --@tune 2 4
-local SPARE_HELD = 0.6 --@tune 0.3 0.9
+local SPARE_LABS = 3 --@tune 2 4
+local SPARE_HELD = 0.4 --@tune 0.3 0.9
 local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
 
 local spGetGameFrame = Spring.GetGameFrame
