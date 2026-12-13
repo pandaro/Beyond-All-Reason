@@ -88,6 +88,9 @@ local UNFINISHED_KEY = "UNFINISHED"
 --CHOKE_TOWERS times its weight towers, rounded up; the closest builder in expansion makes them, before its next extractor
 --(chokeTower). A choke where no tower could be placed is left out for CHOKE_RETRY frames
 local CHOKE_TOWERS = 2 --@tune 1 6
+--the tower of a group of extractors (groupTower) goes within this part of its range from its point, so that it covers
+--what the point covers in the rest of its range
+local GROUP_SLACK = 0.25 --@tune 0.1 0.4
 local CHOKE_RETRY = 1800 --@tune 900 3600
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -739,12 +742,13 @@ function BuildersTM:tryFirstTower(builder)
 	return true
 end
 
---the user (10 December 2026): "if the builder goes to make a mex, then it must make a tower". The builder that has
---just made an extractor (Ready) makes the tower of its group, if the group is worth one (PlacementTM:GroupTower), but an
---eco builder: the
---tower that PlacementTM would choose (CompositionTM:ChooseTower), in a cell of the role outpost, on the free place closest
---to the middle of the group within the range of the tower. Once: the next job looks at the intents again. Not after
---the extractors of the start (the tower of the base comes after the lab, Openings)
+--pandaro (order 24): a light laser tower that covers every group of extractors; not one for each, but where one covers
+--three, there. The builder that has just made an extractor (Ready), but an eco builder and the commander at home, makes
+--a tower if no tower of ours on the ground covers the extractor (PlacementTM:GroupTower): the tower of CompositionTM
+--(ChooseTower) on the ground, at the point that covers the most extractors of ours not covered, even only this one; in a
+--cell of the role outpost, on the free place closest to the point within GROUP_SLACK of the range, else to the
+--extractor. Once: the next job looks at the intents again. Not after the extractors of the start (the tower of the base
+--comes after the lab, Openings)
 function BuildersTM:groupTower(builder)
 	local x, z = builder.mexX, builder.mexZ
 	builder.mexX, builder.mexZ = nil, nil
@@ -756,12 +760,16 @@ function BuildersTM:groupTower(builder)
 	if not defID or not self:builds(builder, defID) then
 		return false
 	end
-	local range = self.ai.armygm.DEFS[defID].RANGE.G
-	local middleX, middleZ = self.ai.placementtm:GroupTower(x, z, range)
+	local placementtm, range = self.ai.placementtm, self.ai.armygm.DEFS[defID].RANGE.G
+	local slack = range * GROUP_SLACK
+	local middleX, middleZ = placementtm:GroupTower(x, z, range - slack)
 	if not middleX or not self:mayDefend(builder, defID, middleX, middleZ) then
 		return false
 	end
-	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, middleX, middleZ, range)
+	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, middleX, middleZ, slack)
+	if not key and (middleX ~= x or middleZ ~= z) then
+		key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, slack)
+	end
 	if not key then
 		return false
 	end

@@ -33,8 +33,8 @@ local CHOKE_SIDE = 1.1 --@tune 1 2.2 a choke is ours to defend while its path fr
 local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
 --the user: never a tower for one extractor. A point is worth a tower if the tower covers more things, at least
 --TOWER_SPOTS metal spots in its range from the point, or if it is a choke, the front or the base (the user, 10 December
---2026: "where you take 2 or 3, put them"). A group of extractors of ours as big gets its tower from the builder that
---made the last one (GroupTower)
+--2026: "where you take 2 or 3, put them"). Every extractor of ours gets a tower from the builder that made it, where it
+--covers the most of its group (GroupTower)
 local TOWER_SPOTS = 2 --@tune 2 3
 --the considerations of a point and a layer (see lookPoint): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
@@ -125,6 +125,7 @@ function PlacementTM:initDefence()
 	--POINT (or "base") where no tower could be placed: left out until the territory changes or a building of ours is lost
 	self.FAILED = Trace.New("point")
 	self.PATHS_AT = {} ---@type table<integer, integer?> cell -> paths of StaticAM:Weak, at the last look
+	self.GROUP_XS, self.GROUP_ZS = {}, {} ---@type number[], number[] the extractors of a group (GroupTower)
 	self.ON_BREACH = {} ---@type table<integer, boolean?> the cells of the paths of StaticAM, at the last look
 	self.mostPaths = 0 ---@type integer
 	self.BUILDER = nil ---@type table? the UNIT of the builder of the last look
@@ -403,33 +404,42 @@ function PlacementTM:worth(kind, POINT, x, z, layer)
 	return SEEN.count, special or SEEN.count >= TOWER_SPOTS
 end
 
---the tower of the group of an extractor of ours at x, z just made (BuildersTM): the metal spots within range of it are
---the group; x, z of their middle if they are TOWER_SPOTS or more, every one has an extractor of ours, built or under
---way, and no tower of ours (built, under way, or that a builder goes to make: BuildersTM:Planned) covers the middle on
---the ground. nil else
-function PlacementTM:GroupTower(x, z, range)
-	local buildingstm, reach = self.ai.buildingstm, range * range
-	local count, sumX, sumZ = 0, 0, 0
+--the tower of the extractor of ours at x, z just made (BuildersTM:groupTower): nil if a tower of ours on the ground
+--covers it (built, under way, or that a builder goes to make: groundCovered). Else the group is the extractors of ours,
+--built or under way, within twice reach of it and not covered; of the extractor itself and the middles between it and
+--each of them (all within reach of it), the point with the most of the group within reach, of two the first: its x, z
+function PlacementTM:GroupTower(x, z, reach)
+	if self:groundCovered(x, z) then
+		return nil
+	end
+	local buildingstm, XS, ZS, count = self.ai.buildingstm, self.GROUP_XS, self.GROUP_ZS, 0
+	local far, near = 4 * reach * reach, reach * reach
 	for k = 1, buildingstm:SpotCount() do
-		local spotX, spotZ = buildingstm:SpotAt(k)
-		if (spotX - x) ^ 2 + (spotZ - z) ^ 2 <= reach then
-			if not buildingstm:Extractor(k) then
-				return nil
-			end
-			count, sumX, sumZ = count + 1, sumX + spotX, sumZ + spotZ
+		local spotX, spotZ = buildingstm:Extractor(k)
+		if spotX and (spotX - x) ^ 2 + (spotZ - z) ^ 2 <= far and not self:groundCovered(spotX, spotZ) then
+			count = count + 1
+			XS[count], ZS[count] = spotX, spotZ
 		end
 	end
-	if count < TOWER_SPOTS then
-		return nil
+	local bestX, bestZ, most = x, z, -1
+	for n = 0, count do
+		local pointX = n == 0 and x or (x + XS[n]) / 2
+		local pointZ = n == 0 and z or (z + ZS[n]) / 2
+		local covers = 0
+		for m = 1, count do
+			if (XS[m] - pointX) ^ 2 + (ZS[m] - pointZ) ^ 2 <= near then
+				covers = covers + 1
+			end
+		end
+		if covers > most then
+			bestX, bestZ, most = pointX, pointZ, covers
+		end
 	end
-	local middleX, middleZ = sumX / count, sumZ / count
-	if
-		self.ai.alliesam:TeamCovers(self.teamId, "G", middleX, middleZ)
-		or self.ai.builderstm:Planned("G", middleX, middleZ)
-	then
-		return nil
-	end
-	return middleX, middleZ
+	return bestX, bestZ
+end
+
+function PlacementTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one
+	return self.ai.alliesam:TeamCovers(self.teamId, "G", x, z) or self.ai.builderstm:Planned("G", x, z)
 end
 
 --a point that the team defends: not of the enemy; a group of extractors or a geo with some of ours, or contested; a choke
