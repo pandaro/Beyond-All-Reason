@@ -32,11 +32,13 @@ local MSTORAGE_METAL_INCOME = 20 --@tune 10 40
 local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
 local MSTORAGE_MOST = 1 --@tune 1 2
 --builders wanted for a lab: the units that fight of the mobility and of the level of its builders over K, between
---BUILDERS_MIN and BUILDERS_MAX (STAI: techs, numeric min 1, mtype 5, max 3; the user: 3 to 7, more than 10 is wrong)
+--BUILDERS_MIN and BUILDERS_MAX (STAI: techs, numeric min 1, mtype 5, max 3; the user: 3 to 7, more than 10 is wrong).
+--BUILDERS_MAX is the cap of the builders of a kind (decision 69: 10 alive by kind), counted alive, in a lab or ordered
+--(LabsTM:Builders), never the ones made
 local K_T1 = 5 --@tune 3 10
 local K_T2 = 7 --@tune 4 14
 local BUILDERS_MIN = 1 --@tune 1 2
-local BUILDERS_MAX = 7 --@tune 4 10
+local BUILDERS_MAX = 10 --@tune 4 10
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the energy level of the radar is this more while we know little (T79, the user: "more radars"; a radar costs little,
 --and the interposition, the hunts, the scouts and the raids live on what we see): radarEnergy

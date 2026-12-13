@@ -362,9 +362,11 @@ describe("SGO TacticTM", function()
 			assert.are.equal(2, gap())
 		end)
 
-		it("are seven at most", function()
+		it("are ten at most of a kind, the ones alive, in a lab or ordered (decision 69)", function()
 			fighters, builders = 100, 5
-			assert.are.equal(-2, gap())
+			assert.are.equal(-5, gap())
+			builders = 10
+			assert.are.equal(0, gap())
 		end)
 
 		it("are the fighters over K_T2 for a lab of level 2", function()
