@@ -13,7 +13,7 @@
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
 --again at once, at most once every DANGER_GAP frames; an enemy within a danger known when the scout picked its cell
 --changes nothing. Aggression: an armed scout attacks an enemy in sight within its own sight (more at
---the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is ENTER or more (huge: nothing
+--the start: times 1 + the push of ScoutWant) if the estimate of the scout alone there is SCOUT_ENTER or more (huge: nothing
 --there hurts it), the builders and the economy first, for AGGRESS_FRAMES at most; then it picks again. It is not an
 --option of TacticTM: the scouts are made for it (batch:scout). The black box has a line scout at the end of every trip
 --and of every attack, and a line know every KNOW_FRAMES.
@@ -34,6 +34,7 @@
 --  not made again
 
 --TEMPORARY: the numbers of the scouts
+local SCOUT_ENTER = 1.5 --@tune 1 3 estimate of the scout alone over which it attacks (not ENTER of the squads)
 local SCOUT_REACH = 150 --@tune 75 300 elmos from its cell where a scout has arrived
 local SCOUT_AGE_MOST = 5400 --@tune 2700 10800 frames: an older cell is worth as much
 local SCOUT_TIME = 300 --@tune 150 900 frames added to the time to get to a cell: the closest cells are not all
@@ -851,7 +852,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 				local category = UNIT.category ---@type string
 				local prey = PREY[category] == true
 				if distance <= reach * reach and (prey and not bestPrey or prey == bestPrey and distance < closest) then
-					if self:Estimate(scout.SOLO, ex, ez, nil) >= self.ENTER then
+					if self:Estimate(scout.SOLO, ex, ez, nil) >= SCOUT_ENTER then
 						best, bestPrey, closest = ENEMY.id, prey, distance
 					end
 				end
@@ -865,7 +866,7 @@ function MilitaryTM:preyFor(scout, x, z, frame)
 			local better = not bestPrey or distance < closest
 			local left = self:Failed("aggress", BUILDING.id, frame)
 			if better and distance <= reach * reach and not left then
-				if self:Estimate(scout.SOLO, POS.x, POS.z, nil) >= self.ENTER then
+				if self:Estimate(scout.SOLO, POS.x, POS.z, nil) >= SCOUT_ENTER then
 					best, bestPrey, closest = BUILDING.id, true, distance
 				end
 			end
@@ -905,7 +906,7 @@ function MilitaryTM:turnAggress(scout, frame)
 	elseif frame - scout.aggressLook >= SCOUT_LOOK_FRAMES then
 		scout.aggressLook = frame
 		local x, z = enemyam:Where(unitID)
-		if x and self:Estimate(scout.SOLO, x, z, nil) < self.ENTER then
+		if x and self:Estimate(scout.SOLO, x, z, nil) < SCOUT_ENTER then
 			how = "weak"
 		end
 	end

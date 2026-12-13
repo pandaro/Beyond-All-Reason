@@ -26,8 +26,9 @@
 
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a squad is no longer engaged
-local ENTER = 1.5 --@tune 1 3 our metal over theirs over which an attack starts, and a place is safe
-local EXIT = 0.9 --@tune 0.7 1.1 our metal over theirs under which a squad engaged for MIN_ENGAGE retreats
+--ENTER and EXIT: the values of pandaro (13 December 2026, decision 89), to be tuned
+local ENTER = 3 --@tune 1 10 our metal over theirs over which an attack starts, and a place is safe
+local EXIT = 0.3 --@tune 0.1 1.1 our metal over theirs under which a squad engaged for MIN_ENGAGE retreats
 local MIN_ENGAGE = 150 --@tune 60 300 frames an engaged squad stays, whatever the estimate
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
