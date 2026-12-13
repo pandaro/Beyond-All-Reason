@@ -420,6 +420,19 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.equal("energy:eco", builder.need)
 			end)
 
+			it("are after another lab wanted, for an eco builder (order 15: a lab spends more)", function()
+				eco20()
+				local tactictm = world.ai.tactictm
+				needsAt(4 * PERIOD + 20)
+				tactictm.NewLab = function()
+					return ids.armalab -- a lab that armck builds
+				end
+				tactictm.WEIGHTS.lab = 5
+				needsAt(4 * PERIOD + 30)
+				builder:OwnerBuilt()
+				assert.are.same({ -ids.armalab, "lab" }, { (orderOf(20)), builder.need })
+			end)
+
 			it("make two nano turrets at a time", function()
 				eco20()
 				builder:OwnerBuilt()
