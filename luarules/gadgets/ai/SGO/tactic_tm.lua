@@ -28,7 +28,7 @@ local STORAGE_PER_WIND = 0.1 --@tune 0.05 0.2
 --a metal storage, of STAI (_mstor_, decision 60): the metal level over MSTORAGE_METAL_LEVEL, its income over
 --MSTORAGE_METAL_INCOME and the energy income over MSTORAGE_ENERGY_INCOME, while fewer than MSTORAGE_MOST: no curve
 local MSTORAGE_METAL_LEVEL = 0.9 --@tune 0.5 0.9
-local MSTORAGE_METAL_INCOME = 20 --@tune 10 40
+local MSTORAGE_METAL_INCOME = 40 --@tune 10 40
 local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
 local MSTORAGE_MOST = 1 --@tune 1 2
 --builders wanted for a lab: the units that fight of the mobility and of the level of its builders over K, between
