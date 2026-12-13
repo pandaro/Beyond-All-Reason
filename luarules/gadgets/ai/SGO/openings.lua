@@ -35,7 +35,7 @@ Openings = {
 	--the level 2 (TacticTM, tactic_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
 	--started them, or is dead), then the utility (STAI taskshst.lua, startLabsParams: techs of level 2, min 1 to 3)
-	T2_FIRST_MEX = 3, --@tune 2 6
+	T2_FIRST_MEX = 2, --@tune 2 6
 	T2_LAB_QUEUE = {
 		{ type = "builder", size = 1 },
 		{ type = "builder", size = 1, after = "mex" },
