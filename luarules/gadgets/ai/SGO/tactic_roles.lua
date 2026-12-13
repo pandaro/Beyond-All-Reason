@@ -29,8 +29,8 @@ local ECO_ENERGY_INCOME = 50 --@tune 30 100
 local EXPANSION_ENERGY_LEVEL = 0.05 --@tune 0.02 0.1 expansion and the commander, of STAI (solar of the role expansion)
 --every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
 --and the energy level under WALL_ENERGY_LEVEL
-local WALL_METAL_LEVEL = 0.5 --@tune 0.5 0.9
-local WALL_ENERGY_LEVEL = 0.4 --@tune 0.1 0.4
+local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
+local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
 --the batches of the labs are not stopped by an urgent order while metal and energy stored are at this part of the
 --storage or over (labsStocked)
 local LAB_STOCK = 0.1 --@tune 0.05 0.5
