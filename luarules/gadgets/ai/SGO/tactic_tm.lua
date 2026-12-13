@@ -289,7 +289,6 @@ local OPTIONS = {
 			--STAI techs and countCheck: fewer builders than wanted for the lab (BUILDERS_MIN to BUILDERS_MAX)
 			{ input = "labBuilders", curve = "inverse", from = -1, to = 0 },
 			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.7 },
-			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.6 }, --behind, the eco first
 		},
 	},
 	{

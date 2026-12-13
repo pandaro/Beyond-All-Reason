@@ -386,8 +386,9 @@ describe("SGO TacticTM", function()
 			fighters = 6
 			tactictm:score(intent("batch:builder"), LAB)
 			local RECORD = intent("batch:builder")
-			assert.same({ 0.75285714285714278, -2, 3, 1 }, { RECORD.score, unpack(RECORD.VALUES) })
-			assert.same({ "labBuilders", "spots", "advantage" }, RECORD.NAMES)
+			assert.is_near(0.85, RECORD.score, 1e-9) -- order 16: not lower when we are ahead
+			assert.same({ -2, 3 }, { unpack(RECORD.VALUES) })
+			assert.same({ "labBuilders", "spots" }, RECORD.NAMES)
 			builders = 2
 			tactictm:score(intent("batch:builder"), LAB)
 			assert.are.equal(0, intent("batch:builder").score)
