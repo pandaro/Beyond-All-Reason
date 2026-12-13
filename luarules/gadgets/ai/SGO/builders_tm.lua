@@ -18,7 +18,8 @@ local BASE_REACH = 1500 --@tune 750 3000
 --the intents to build that an eco builder takes (TacticTM:BuilderRole), by their kind, wherever (order 14): energy,
 --storages, converters, nano turrets, labs. Never a tower, an extractor, an order, a radar. The ones of the base that a
 --builder of the expansion leaves are BASE_JOBS
-local ECO_JOBS = { ---@type table<string, boolean>
+---@type table<string, boolean>
+local ECO_JOBS = {
 	energy = true,
 	storage = true,
 	mstorage = true,
@@ -29,7 +30,8 @@ local ECO_JOBS = { ---@type table<string, boolean>
 	t2lab = true,
 }
 --the categories of ArmyGM of what an eco builder helps (mayHelp): the same kinds as ECO_JOBS
-local ECO_HELP = { ---@type table<string, boolean>
+---@type table<string, boolean>
+local ECO_HELP = {
 	factory = true,
 	nano = true,
 	converter = true,
@@ -44,7 +46,8 @@ local ECO_HELP = { ---@type table<string, boolean>
 --the jobs of a builder (BuildersB.job) that an eco builder never holds: one that becomes eco with one of them, out of the
 --opening, leaves it (order 14bis: two eco died 2.300 elmos from the base with an order taken before)
 local ECO_DROP = { order = true, mex = true, mex2 = true, defence = true, llt = true, radar = true } ---@type table<string, boolean>
-local BASE_JOBS = { ---@type table<string, boolean>
+---@type table<string, boolean>
+local BASE_JOBS = {
 	storage = true,
 	mstorage = true,
 	converter = true,
