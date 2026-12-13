@@ -293,11 +293,11 @@ describe("SGO TacticTM", function()
 		)
 
 		it("a converter is wanted with the energy overflowing, and not over 80% of the energy converted", function()
-			local VALUES = { energyFlow = 1.5, energyLevel = 1, energyIncome = 800, converted = 0.5 }
+			local VALUES = { energySpent = 1.5, energyLevel = 1, energyIncome = 150, converted = 0.5 }
 			assert.is_true(scoreWith("converter", VALUES) > 0)
 			VALUES.converted = 0.8
 			assert.are.equal(0, scoreWith("converter", VALUES))
-			VALUES.converted, VALUES.energyFlow = 0.5, 1.1
+			VALUES.converted, VALUES.energySpent = 0.5, 1.1
 			assert.are.equal(0, scoreWith("converter", VALUES))
 		end)
 

@@ -129,9 +129,11 @@ local OPTIONS = {
 		job = "converter",
 		pending = 1,
 		CONSIDERATIONS = { --STAI _convs_: E.income > E.usage * 1.25 and E.full > 0.9 and E.income > 600
-			{ input = "energyFlow", curve = "linear", from = 1.15, to = 1.35 },
+			--order 15: over what is spent, not what is asked (as the eco, order 14bis); from an income of 100: on Comet from
+			--minute 3 to 7 the energy is full and 50-120 of it a second is left while the metal stored is under half
+			{ input = "energySpent", curve = "linear", from = 1.15, to = 1.35 },
 			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
-			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
+			{ input = "energyIncome", curve = "soft", from = 100, to = 150 },
 			--the user: no converter that turns more than 80% of the energy made
 			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
