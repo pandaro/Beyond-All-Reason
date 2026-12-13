@@ -4,7 +4,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
-local HELP_RECHECK = 300
+local HELP_RECHECK = 150
 local PERIOD = 450 -- frames between two samples of the engine
 
 describe("SGO BuildersTM and BuildersB", function()
@@ -448,7 +448,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				create(LAB, "armlab", x, z, 99)
 			end)
 
-			it("make a nano turret in the cell of the lab, then in a cell of nano turrets", function()
+			it("make two nano turrets in the cell of the lab, then in a cell of nano turrets", function()
 				eco20()
 				builder:OwnerBuilt()
 				assert.are.equal(-ids.armnanotc, (orderOf(20)))
@@ -459,12 +459,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				create(700, "armnanotc", x, z, 20)
 				SgoTeam.finished(world, 700)
 				assert.are.equal(-ids.armnanotc, (orderOf(20)))
+				assert.are.equal("lab", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role) -- LAB_NANOS 2
+				_, x, z = orderOf(20)
+				create(701, "armnanotc", x, z, 20)
+				SgoTeam.finished(world, 701)
+				assert.are.equal(-ids.armnanotc, (orderOf(20)))
 				assert.are.equal("nano", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 			end)
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
-				world.ai.tactictm.VALUES.energySpent = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
+				world.ai.tactictm.VALUES.energySpent = 1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
 				assert.are.equal("energy:eco", builder.need)

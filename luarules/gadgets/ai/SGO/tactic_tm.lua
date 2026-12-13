@@ -27,7 +27,7 @@ local STORAGE_LEAST = 1 --@tune 1 2
 local STORAGE_PER_WIND = 0.1 --@tune 0.05 0.2
 --a metal storage, of STAI (_mstor_, decision 60): the metal level over MSTORAGE_METAL_LEVEL, its income over
 --MSTORAGE_METAL_INCOME and the energy income over MSTORAGE_ENERGY_INCOME, while fewer than MSTORAGE_MOST: no curve
-local MSTORAGE_METAL_LEVEL = 0.75 --@tune 0.5 0.9
+local MSTORAGE_METAL_LEVEL = 0.9 --@tune 0.5 0.9
 local MSTORAGE_METAL_INCOME = 20 --@tune 10 40
 local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
 local MSTORAGE_MOST = 1 --@tune 1 2
@@ -37,7 +37,7 @@ local MSTORAGE_MOST = 1 --@tune 1 2
 --(LabsTM:Builders), never the ones made
 local K_T1 = 3 --@tune 3 10 order 15: 5 kept 2 to 4 builders until minute 10 with the metal stored at 0
 local K_T2 = 4 --@tune 4 14 order 16: at 7, 1 to 3 advanced builders from minute 14 to 18 with the metal full
-local BUILDERS_MIN = 1 --@tune 1 2
+local BUILDERS_MIN = 2 --@tune 1 2
 local BUILDERS_MAX = 10 --@tune 4 10
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the energy level of the radar is this more while we know little (T79, the user: "more radars"; a radar costs little,

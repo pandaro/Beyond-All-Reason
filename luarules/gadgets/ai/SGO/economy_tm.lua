@@ -5,7 +5,7 @@ EconomyTM = class(Module)
 
 shard_include("debug_gm")
 
-local SHORT_SECONDS = 15 --@tune 8 30 the readings of the short average: the last seconds of game
+local SHORT_SECONDS = 8 --@tune 8 30 the readings of the short average: the last seconds of game
 local TREND_MINUTES = { 1, 5, 10, 0 } ---@type integer[] the windows of the trends, in minutes of game; 0 the whole game
 local ENERGY_SHORT = 0.25 --@tune 0.125 0.5 part of the storage under which the average level of the energy is short
 local RATIO_MINUTES = 1 --of the history: metal produced over spent, in the line [SGO economy] (LINES.economyStats)

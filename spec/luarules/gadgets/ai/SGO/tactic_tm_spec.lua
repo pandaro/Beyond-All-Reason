@@ -160,11 +160,11 @@ describe("SGO TacticTM", function()
 		end
 
 		it(
-			"is wanted by the eco with the energy under 75%, or its income under 1.25 of what is spent, or under 50",
+			"is wanted by the eco with the energy under 75%, or its income under 1.1 of what is spent, or under 50",
 			function()
 				assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
 				assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
-				assert.is_true(roleEnergy("eco", 800, 0, 100, 90))
+				assert.is_true(roleEnergy("eco", 800, 0, 100, 95))
 				assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
 			end
 		)
@@ -269,7 +269,7 @@ describe("SGO TacticTM", function()
 
 	describe("the storages and the converters", function()
 		it(
-			"a metal storage is due with the metal over 75%, its income over 20 and the energy income over 200, one",
+			"a metal storage is due with the metal over 90%, its income over 20 and the energy income over 200, one",
 			function()
 				local frame = 0
 				local function due(metal, metalIncome, energyIncome)
@@ -279,14 +279,14 @@ describe("SGO TacticTM", function()
 					turnAt(frame)
 					return tactictm.VALUES.mstorageDue == 1 and intent("mstorage").score > 0
 				end
-				assert.is_true(due(800, 21, 201))
-				assert.is_false(due(700, 21, 201))
-				assert.is_false(due(800, 19, 201))
-				assert.is_false(due(800, 21, 199))
+				assert.is_true(due(950, 21, 201))
+				assert.is_false(due(850, 21, 201))
+				assert.is_false(due(950, 19, 201))
+				assert.is_false(due(950, 21, 199))
 				world.ai.buildingstm.CountOf = function(_, defID)
 					return defID == ids.armmstor and 1 or 0
 				end
-				assert.is_false(due(800, 21, 201))
+				assert.is_false(due(950, 21, 201))
 			end
 		)
 
@@ -352,8 +352,8 @@ describe("SGO TacticTM", function()
 			return tactictm.INPUTS.labBuilders(tactictm, LAB)
 		end
 
-		it("are the fighters of its kind over K_T1, at least one", function()
-			assert.are.equal(-1, gap())
+		it("are the fighters of its kind over K_T1, at least two", function()
+			assert.are.equal(-2, gap())
 			fighters = 21
 			assert.are.equal(-7, gap())
 			builders = 9

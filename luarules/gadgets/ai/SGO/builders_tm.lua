@@ -9,7 +9,7 @@ shard_include("schedule")
 --TacticTM that it can do; with none, it helps the lab or a construction
 BuildersTM = class(Module)
 
-local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
+local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
 
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
@@ -65,7 +65,7 @@ local COMMANDER_HALF = true
 --order 14 (pandaro): under this part of its health the commander leaves its job and goes home; it expands again with its
 --health full (commanderHome)
 local COMMANDER_HOME = 0.9 --@tune 0.75 0.9
-local HELP_RECHECK = 300 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
+local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed

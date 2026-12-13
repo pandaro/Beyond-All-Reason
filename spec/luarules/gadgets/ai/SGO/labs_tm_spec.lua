@@ -161,7 +161,10 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(1, #batches())
 			produce("armck")
 			assert.are.equal(2, #batches())
-			assert.are.equal(-ids.armpw, batches()[2][1])
+			assert.are.equal(-ids.armck, batches()[2][1]) -- BUILDERS_MIN: two builders at least
+			produce("armck")
+			assert.are.equal(3, #batches())
+			assert.are.equal(-ids.armpw, batches()[3][1])
 		end)
 
 		it("counts the builders and the fighters of the kind of the lab, alive, in a lab or ordered", function()
@@ -589,13 +592,13 @@ describe("SGO LabsTM and LabsB", function()
 			world.frame = 1800
 			labstm:writeStats(1800)
 			assert.matches(
-				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=1,rez=0,scout=0,army=1" .. " out=builder=1,rez=0",
+				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=2,rez=0,scout=0,army=0" .. " out=builder=1,rez=0",
 				world.echoes[1]
 			)
 			assert.matches("out=builder=1,rez=0", world.echoes[1])
 			assert.matches("alive=builder=1,rez=0", world.echoes[1])
 			assert.matches(
-				"first=0 stalls=0 stall_frames=0 stall_max=0 idle=0 expected=0 in_flight=0 lost=0 waits=0 kinds=bot1=1/0"
+				"first=0 stalls=0 stall_frames=0 stall_max=0 idle=0 expected=0 in_flight=0 lost=0 waits=0 kinds=bot1=2/0"
 					.. " metal=builder=",
 				world.echoes[1]
 			)
@@ -657,11 +660,11 @@ describe("SGO LabsTM and LabsB", function()
 					return count
 				end
 				finishLab()
-				builders(1)
-				fighters(3) -- one builder for three: the one there is enough
-				assert.are.equal(1, buildersAsked())
-				fighters(1) -- four: over three for the one builder
+				builders(2) -- BUILDERS_MIN: two builders at least
+				fighters(6) -- one builder for three: the two there are enough
 				assert.are.equal(2, buildersAsked())
+				fighters(3) -- nine: over three for the two builders
+				assert.are.equal(3, buildersAsked())
 			end
 		)
 
