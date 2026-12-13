@@ -15,8 +15,8 @@
 --TEMPORARY: the numbers of the road
 local ROUTE_STEP = 400 --@tune 200 800 elmos between two points of a road where the fight is estimated
 local NEEDS_FRAMES = 30 --frames the needs of a squad are kept (a cost, not a choice)
-local AVOID_FRAMES = 90 --@tune 45 180 frames between two looks at the road of a squad on its way
-local AVOID_COST = 60 --@tune 24 240 added to a step into a cell near a bad contact (a straight step is 12)
+local AVOID_FRAMES = 45 --@tune 45 180 frames between two looks at the road of a squad on its way
+local AVOID_COST = 120 --@tune 24 240 added to a step into a cell near a bad contact (a straight step is 12)
 local WAIT_FRAMES = 1800 --@tune 900 3600 frames a squad waits for its force to be enough before it gives up
 local MEMO_KEY = 65536 --x times this plus z: the hash of a point of a road (an elmo of x is more than a map of z)
 
