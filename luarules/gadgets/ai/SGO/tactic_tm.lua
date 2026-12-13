@@ -1000,12 +1000,11 @@ function TacticTM:OpeningOver()
 end
 
 --the next batch of LAB_QUEUE for the lab, if it is the lab of the opening: the first that executor:Accept(BATCH, rec)
---takes, with type and size; nil when the queue is done, and then the utility. The queue goes on after the opening is
---over (order 15: it was over at minute 2.6, after the scouts, and the lab made 18 fighters and no builder until minute 6)
+--takes, with type and size; nil when the queue is done, and then the utility
 function TacticTM:OpeningBatch(rec, executor)
 	local OPENING = self.OPENING
 	OPENING.LAB = OPENING.LAB or rec
-	if OPENING.LAB ~= rec then
+	if OPENING.over or OPENING.LAB ~= rec then
 		return nil
 	end
 	local QUEUE = Openings.LAB_QUEUE

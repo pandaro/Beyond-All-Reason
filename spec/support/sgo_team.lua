@@ -1115,9 +1115,8 @@ function SgoTeam.load(world)
 		world.ai[module:internalName()] = module
 		module:Init()
 	end
-	if not world.opening then -- the opening over and the queue of its lab done
+	if not world.opening then
 		world.ai.tactictm.OPENING.over = true
-		world.ai.tactictm.OPENING.batch = #env.Openings.LAB_QUEUE
 	end
 	return world.ai.buildingstm, world.ai.builderstm
 end
