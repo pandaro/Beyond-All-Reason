@@ -9,7 +9,7 @@ shard_include("schedule")
 --TacticTM that it can do; with none, it helps the lab or a construction
 BuildersTM = class(Module)
 
-local LAB_NANOS = 1 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
+local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is room: the others in cells of the role nano
 
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
