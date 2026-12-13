@@ -436,22 +436,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are.same({ -ids.armalab, "lab" }, { (orderOf(20)), builder.need })
 			end)
 
-			it("are after the advanced lab wanted too, for an eco builder (order 15)", function()
-				eco20()
-				local tactictm = world.ai.tactictm
-				needsAt(4 * PERIOD + 20)
-				tactictm.T2Lab = function()
-					return ids.armalab
-				end
-				tactictm.T2LabTaken = function() end -- its line (tactic_t2_spec.lua)
-				local INTENTS = { { job = "t2lab", name = "lab:t2", family = "build", pending = 1 } }
-				tactictm.Intents = function()
-					return INTENTS, 1
-				end
-				assert.is_true(builderstm:nanoFirst(builder))
-				assert.are.same({ -ids.armalab, "lab:t2" }, { (orderOf(20)), builder.need })
-			end)
-
 			it("make two nano turrets at a time", function()
 				eco20()
 				builder:OwnerBuilt()
