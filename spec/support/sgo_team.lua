@@ -249,7 +249,15 @@ UNITS[#UNITS + 1] = { -- a fighter (T81)
 }
 
 -- the advanced solar (order 15), last: the unit def IDs before it stay
-UNITS[#UNITS + 1] = { name = "armadvsol", category = "solar", isImmobile = true, xsize = 8, zsize = 8 }
+UNITS[#UNITS + 1] = {
+	name = "armadvsol",
+	category = "solar",
+	isImmobile = true,
+	metalCost = 350,
+	energyCost = 5000,
+	xsize = 8,
+	zsize = 8,
+}
 
 local function newDefs()
 	local DEFS, ids = {}, {}

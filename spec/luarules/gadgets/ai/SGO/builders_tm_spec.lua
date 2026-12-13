@@ -212,28 +212,75 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex }, { (orderOf(21)) })
 		end)
 
+		-- the economy of the advanced solar of Armada (350 metal, 5000 energy) over ADVSOL_SECONDS 30: incomes 167 and
+		-- 11.7, the energy stored over half of the storage, the metal stored over 350; one field changed by CHANGE
+		local setEconomy
+
+		local function advsolEconomy(CHANGE)
+			world.ai.economytm.EnergyKind = function() -- on a windy map too: the wind falls for minutes
+				return "wind"
+			end
+			ecoBuilder:OwnerDead()
+			for unitID = 21, 22 do -- three builders of level 1: the first one is eco
+				SgoTeam.place(world, unitID, "armck", cell(3, 3))
+				SgoTeam.behaviour(world, unitID)
+			end
+			setEconomy(CHANGE)
+			builder:OwnerBuilt() -- the eco builder
+		end
+
+		setEconomy = function(CHANGE) -- after 1800 frames: the short average of EconomyTM forgets the one of before
+			world.energy, world.metal = 600, 400
+			world.flows.energy.income, world.flows.energy.expense = 250, 250
+			world.flows.metal.income = 20
+			for field, value in pairs(CHANGE or {}) do
+				if field == "energyIncome" then
+					world.flows.energy.income = value
+				elseif field == "metalIncome" then
+					world.flows.metal.income = value
+				else
+					world[field] = value
+				end
+			end
+			needsAt(world.frame + 1800)
+		end
+
 		it(
-			"give an eco builder the advanced solar with metal stored over 100 and energy income over 200 (order 15)",
+			"give an eco builder the advanced solar with the economy able to pay it, not one of the expansion",
 			function()
-				world.ai.economytm.EnergyKind = function() -- on a windy map too: the wind falls for minutes
-					return "wind"
-				end
-				ecoBuilder:OwnerDead()
-				for unitID = 21, 22 do -- three builders of level 1: the first one is eco
-					SgoTeam.place(world, unitID, "armck", cell(3, 3))
-					SgoTeam.behaviour(world, unitID)
-				end
-				world.energy, world.metal = 100, 200
-				world.flows.energy.income, world.flows.energy.expense = 250, 250
-				needsAt(0)
-				builder:OwnerBuilt()
+				advsolEconomy()
 				assert.are.same({ -ids.armadvsol }, { (orderOf(20)) })
 				assert.is_false(builderstm:advancedSolar(builderstm.BUILDERS[21])) -- of the expansion
-				world.metal = 50
-				needsAt(1800) -- the short average of EconomyTM forgets the metal of before
-				assert.is_false(builderstm:advancedSolar(builder))
 			end
 		)
+
+		it("leave the advanced solar with the energy income under its energy in 30 seconds", function()
+			advsolEconomy({ energyIncome = 5000 / 30 })
+			assert.is_true(builderstm:advancedSolar(builder))
+			setEconomy({ energyIncome = 160 })
+			assert.is_false(builderstm:advancedSolar(builder))
+		end)
+
+		it("leave the advanced solar with the metal income under its metal in 30 seconds", function()
+			advsolEconomy({ metalIncome = 350 / 30 })
+			assert.is_true(builderstm:advancedSolar(builder))
+			setEconomy({ metalIncome = 11 })
+			assert.is_false(builderstm:advancedSolar(builder))
+		end)
+
+		it("leave the advanced solar with the energy stored under half of the storage", function()
+			advsolEconomy({ energy = 500 })
+			assert.is_true(builderstm:advancedSolar(builder))
+			setEconomy({ energy = 490 })
+			assert.is_false(builderstm:advancedSolar(builder))
+		end)
+
+		it("leave the advanced solar with the metal stored under its metal", function()
+			advsolEconomy({ metal = 350 })
+			assert.is_true(builderstm:advancedSolar(builder))
+			setEconomy({ metal = 340 })
+			assert.is_false(builderstm:advancedSolar(builder))
+		end)
 
 		it("make two solars, then wind generators in cells of their own, on a windy map", function()
 			world = SgoTeam.new(SPOTS)

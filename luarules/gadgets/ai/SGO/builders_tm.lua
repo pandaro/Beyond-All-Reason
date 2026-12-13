@@ -74,11 +74,11 @@ local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in square
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
 --the advanced solar of STAI (buildersbst.lua, specialFilter of _solar_; pandaro, order 15): an eco builder makes it
---instead of the solar or the wind generator while the metal stored is over ADVSOL_METAL and the energy income over
---ADVSOL_INCOME, in a cell of the role mix near the base (advancedSolar). Four times the energy of a solar for about
---twice its metal
-local ADVSOL_METAL = 100 --@tune 50 400
-local ADVSOL_INCOME = 200 --@tune 100 400
+--instead of the solar or the wind generator, in a cell of the role mix near the base (advancedSolar). Pandaro (order 19):
+--with the incomes able to pay it in ADVSOL_SECONDS, the energy stored at ADVSOL_STORED of the storage at least and the
+--metal stored enough to pay it; tied to its own cost, so to every faction and map. Not the wind: the solar is steady
+local ADVSOL_SECONDS = 30 --@tune 15 60
+local ADVSOL_STORED = 0.5 --@tune 0.25 0.75
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
@@ -354,7 +354,7 @@ end
 --for a unit that stands there, else "cause=terrain" with what BuildGM says of the place now (fits=true, false, or none
 --without a class). Only a measure: nothing acts on it
 function BuildersTM:blockedCause(defID, x, z)
-	local UNIT = self.ai.armygm.DEFS[defID]
+	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
 	local halfX, halfZ = UNIT.xsize * SQUARE / 2, UNIT.zsize * SQUARE / 2
 	local x1, z1, x2, z2 = x - halfX, z - halfZ, x + halfX, z + halfZ
 	for _, featureID in ipairs(spGetFeaturesInRectangle(x1, z1, x2, z2)) do
@@ -1113,13 +1113,18 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	return self:tryPlace(builder, kind, defID)
 end
 
-function BuildersTM:advancedSolar(builder) --an eco builder that makes it, the metal and the energy over ADVSOL_METAL...
+--an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS, the energy stored over ADVSOL_STORED of
+--the storage, the metal stored over its metal cost
+function BuildersTM:advancedSolar(builder)
 	local economytm, defID = self.ai.economytm, self.DEFS.advsol
-	return defID ~= nil
-		and self:limitOf(builder) == "eco"
-		and self:builds(builder, defID)
-		and economytm:Now("metal", "level") > ADVSOL_METAL
-		and economytm:Now("energy", "income") > ADVSOL_INCOME
+	if not defID or self:limitOf(builder) ~= "eco" or not self:builds(builder, defID) then
+		return false
+	end
+	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
+	return economytm:Now("energy", "income") >= UNIT.energyCost / ADVSOL_SECONDS
+		and economytm:Now("metal", "income") >= UNIT.metalCost / ADVSOL_SECONDS
+		and economytm:Now("energy", "level") >= ADVSOL_STORED * economytm:Now("energy", "storage")
+		and economytm:Now("metal", "level") >= UNIT.metalCost
 end
 
 --a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); never by an eco
