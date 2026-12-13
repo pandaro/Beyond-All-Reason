@@ -154,7 +154,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				"does not build",
 				"armsolar",
 			}, world.lines[1])
-			assert.are.equal(8, #world.lines) -- armsolar, armwin, armestor, armnanotc, armmstor, armmakr, armrad, armllt
+			assert.are.equal(9, #world.lines) -- armsolar, armwin, armestor, armnanotc, armmstor, armmakr, armrad, armllt, armadvsol
 		end)
 	end)
 
@@ -209,6 +209,26 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm.BUILDERS[21]:OwnerBuilt()
 			assert.are.same({ -ids.armmex }, { (orderOf(21)) })
 		end)
+
+		it(
+			"give an eco builder the advanced solar with metal stored over 100 and energy income over 200 (order 15)",
+			function()
+				ecoBuilder:OwnerDead()
+				for unitID = 21, 22 do -- three builders of level 1: the first one is eco
+					SgoTeam.place(world, unitID, "armck", cell(3, 3))
+					SgoTeam.behaviour(world, unitID)
+				end
+				world.energy, world.metal = 100, 200
+				world.flows.energy.income, world.flows.energy.expense = 250, 250
+				needsAt(0)
+				builder:OwnerBuilt()
+				assert.are.same({ -ids.armadvsol }, { (orderOf(20)) })
+				assert.is_false(builderstm:advancedSolar(builderstm.BUILDERS[21])) -- of the expansion
+				world.metal = 50
+				needsAt(1800) -- the short average of EconomyTM forgets the metal of before
+				assert.is_false(builderstm:advancedSolar(builder))
+			end
+		)
 
 		it("make two solars, then wind generators in cells of their own, on a windy map", function()
 			world = SgoTeam.new(SPOTS)

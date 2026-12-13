@@ -70,6 +70,12 @@ local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in 
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
+--the advanced solar of STAI (buildersbst.lua, specialFilter of _solar_; pandaro, order 15): an eco builder makes it
+--instead of the solar while the metal stored is over ADVSOL_METAL and the energy income over ADVSOL_INCOME, in a cell
+--of the role mix near the base (advancedSolar). Four times the energy of a solar for about twice its metal
+local ADVSOL_METAL = 100 --@tune 50 400
+local ADVSOL_INCOME = 200 --@tune 100 400
+local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
@@ -152,6 +158,7 @@ function BuildersTM:checkLists()
 			self:checkBuilds(FACTION.commander, FACTION.wind, FACTION.storage, FACTION.tide, FACTION.radar)
 			self:checkBuilds(FACTION.builder, FACTION.mex, FACTION.solar, FACTION.wind, FACTION.storage, FACTION.nano)
 			self:checkBuilds(FACTION.builder, FACTION.mstorage, FACTION.converter, FACTION.radar, FACTION.llt)
+			self:checkBuilds(FACTION.builder, FACTION.advsol)
 			self:checkBuilds(FACTION.lab, FACTION.builder)
 		end
 	end
@@ -1092,11 +1099,12 @@ function BuildersTM:tryPlace(builder, kind, defID, role)
 end
 
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
---wind generator of EconomyTM; while fewer energy buildings than pending are under way
+--wind generator of EconomyTM, the advanced solar instead of the solar if due (advancedSolar); while fewer energy
+--buildings than pending are under way
 function BuildersTM:tryEnergy(builder, INTENT)
 	local economytm = self.ai.economytm
 	local pending = 0
-	for _, kind in ipairs({ "solar", "wind", "tide" }) do
+	for _, kind in ipairs(ENERGY_KINDS) do
 		local _, under = self.ai.buildingstm:CountOf(self.DEFS[kind] or 0)
 		pending = pending + under
 	end
@@ -1108,8 +1116,24 @@ function BuildersTM:tryEnergy(builder, INTENT)
 		return true
 	end
 	local kind = economytm:EnergyKind()
+	if
+		kind == "solar"
+		and self:advancedSolar(builder)
+		and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix")
+	then
+		return true
+	end
 	local defID = self.DEFS[kind]
 	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, kind, defID)
+end
+
+function BuildersTM:advancedSolar(builder) --an eco builder that makes it, the metal and the energy over ADVSOL_METAL...
+	local economytm, defID = self.ai.economytm, self.DEFS.advsol
+	return defID ~= nil
+		and self:limitOf(builder) == "eco"
+		and self:builds(builder, defID)
+		and economytm:Now("metal", "level") > ADVSOL_METAL
+		and economytm:Now("energy", "income") > ADVSOL_INCOME
 end
 
 --a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); never by an eco

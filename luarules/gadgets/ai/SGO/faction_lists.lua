@@ -5,6 +5,7 @@
 ---@field builder string the T1 bot builder that the lab makes
 ---@field mex string
 ---@field solar string
+---@field advsol string the advanced solar, that an eco builder makes instead of the solar (BuildersTM:advancedSolar)
 ---@field lab string the T1 bot lab
 ---@field llt string the light laser tower, that the commander builds in the base
 ---@field wind string the wind generator, instead of the solar on a windy map
@@ -26,6 +27,7 @@ FactionLists = {
 		builder = "armck",
 		mex = "armmex",
 		solar = "armsolar",
+		advsol = "armadvsol",
 		lab = "armlab",
 		llt = "armllt",
 		wind = "armwin",
@@ -45,6 +47,7 @@ FactionLists = {
 		builder = "corck",
 		mex = "cormex",
 		solar = "corsolar",
+		advsol = "coradvsol",
 		lab = "corlab",
 		llt = "corllt",
 		wind = "corwin",
@@ -64,6 +67,7 @@ FactionLists = {
 		builder = "legck",
 		mex = "legmex",
 		solar = "legsolar",
+		advsol = "legadvsol",
 		lab = "leglab",
 		llt = "leglht",
 		wind = "legwin",

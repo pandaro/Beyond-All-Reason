@@ -62,6 +62,7 @@ local UNITS = {
 		BUILDS = {
 			"armmex",
 			"armsolar",
+			"armadvsol",
 			"armwin",
 			"armestor",
 			"armnanotc",
@@ -246,6 +247,9 @@ UNITS[#UNITS + 1] = { -- a fighter (T81)
 	RANGE = { G = 0, A = 680, S = 0, W = 0 },
 	DPS = { G = 0, A = 139, S = 0, W = 0 },
 }
+
+-- the advanced solar (order 15), last: the unit def IDs before it stay
+UNITS[#UNITS + 1] = { name = "armadvsol", category = "solar", isImmobile = true, xsize = 8, zsize = 8 }
 
 local function newDefs()
 	local DEFS, ids = {}, {}
