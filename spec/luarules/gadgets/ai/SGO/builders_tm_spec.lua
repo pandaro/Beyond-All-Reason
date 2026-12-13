@@ -570,12 +570,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(21) })
 		end)
 
-		it("sends a builder on a spot taken to the free spot closest to the base, not to it (order 14bis)", function()
-			buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: taken
-			world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1
-			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
-		end)
+		it(
+			"sends a builder by a spot taken to the free spot closest to it, not back to the base (order 14bis)",
+			function()
+				buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: its extractor, just made
+				world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1, 1 closer to the base
+				builder:OwnerBuilt()
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+			end
+		)
 
 		it("never sends a builder to a spot in the territory of the enemy (order 14bis)", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)

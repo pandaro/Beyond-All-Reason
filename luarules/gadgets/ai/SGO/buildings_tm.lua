@@ -439,19 +439,6 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	return count
 end
 
---the spot closest to x, z in a straight line that a builder of type UNIT reaches, whoever has it: its index; nil if none
-function BuildingsTM:ClosestSpot(UNIT, x, z)
-	local mapgm = self.ai.mapgm ---@type table
-	local best, least = nil, math.huge ---@type integer?, number
-	for k, spot in ipairs(self.SPOTS) do
-		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
-		if distance < least and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-			best, least = k, distance
-		end
-	end
-	return best
-end
-
 function BuildingsTM:SpotCount() --the metal spots, the ones of Extractor
 	return #self.SPOTS
 end

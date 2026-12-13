@@ -38,10 +38,11 @@ function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	return self:takeSpot(builder, defID, x, z, count, "TakeSpot")
 end
 
---the next extractor of a builder, the commander too (order 14bis, pandaro): the spot closest to it, if it is free (no
---extractor on it and no builder that goes there: BuildingsTM:Spots); else the free spot closest to the middle of the
---base. Nothing else weighs: only the vetoes, a spot it does not reach, with threat for it or in the territory of the
---enemy, and for the commander where it may not work. In a straight line
+--the next extractor of a builder, the commander too (order 14bis, pandaro): the free spot closest to it (no extractor
+--on it and no builder that goes there: BuildingsTM:Spots), so that a builder that finished an extractor goes on to the
+--next one and does not walk back; if the engine refuses it, the free spot closest to the middle of the base. Nothing
+--else weighs: only the vetoes, a spot it does not reach, with threat for it or in the territory of the enemy, and for
+--the commander where it may not work. In a straight line
 function PlacementTM:nextMex(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder)
@@ -49,12 +50,12 @@ function PlacementTM:nextMex(builder, defID)
 	if count == 0 then
 		return nil
 	end
-	if SPOTS[1] == buildingstm:ClosestSpot(builder.UNIT, x, z) then
-		local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[1], defID, builder.id)
-		if key then
-			return key, spotX, spotZ
-		end
+	local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[1], defID, builder.id)
+	if key then
+		return key, spotX, spotZ
 	end
+	SPOTS[1] = SPOTS[count]
+	count = count - 1
 	local baseX, baseZ = buildingstm:BaseCentre()
 	baseX, baseZ = baseX or x, baseZ or z
 	while count > 0 do
@@ -66,7 +67,7 @@ function PlacementTM:nextMex(builder, defID)
 				best, least = n, distance
 			end
 		end
-		local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, builder.id)
+		key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, builder.id)
 		if key then
 			return key, spotX, spotZ
 		end
