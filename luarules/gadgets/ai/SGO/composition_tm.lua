@@ -406,7 +406,11 @@ function INPUTS.returns(self, UNIT) --the part of the metal of the army that is 
 	return total > 0 and metal / total or 0
 end
 
-function INPUTS.raid(self, UNIT) --the lack of raiders, for a raider; what is not lacking, for the others
+--the lack of raiders, for a raider; what is not lacking, for the others; 1 for all with the raids off (MilitaryTM.RAIDS)
+function INPUTS.raid(self, UNIT)
+	if not MilitaryTM.RAIDS then
+		return 1
+	end
 	return UNIT.raider and self.raidLackPart or 1 - self.raidLackPart
 end
 

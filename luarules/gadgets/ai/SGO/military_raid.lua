@@ -32,7 +32,14 @@
 --With no target, ESCORT_UNITS raiders GUARD a builder of ours that builds farther than ESCORT_DISTANCE from the base
 --centre, until it comes back within half of that, dies, or a target is there. Raids and escorts take RAID_SHARE of the
 --metal of our squads at most: the cheap and fast units are most of the army of level 1. The black box has a line raid
---at the end of every raid
+--at the end of every raid.
+--Suspended (decision 83, order 23): with RAIDS false the mission raid is not offered (nor its escort of raiders),
+--RaidWant is 0 and the consideration raid of CompositionTM is 1 for every unit; the raiders are units of the attack
+--like the others, in the lines of the squad that forms (military_escort.lua)
+
+--the switch of the raids: false, no mission raid (decision 83: only the attack, until attack and defense are right)
+local RAIDS = false
+MilitaryTM.RAIDS = RAIDS
 
 local LEVEL_RANK = StrategyReactions.LEVEL_RANK
 
@@ -105,7 +112,9 @@ local MISSION = {
 		},
 	},
 }
-MilitaryTM.MISSIONS.raid = MISSION
+if RAIDS then
+	MilitaryTM.MISSIONS.raid = MISSION
+end
 
 --the state of a squad for the raid: the kind of its raiders (raidKind), at the frame kindFrame with kindCount units of
 --kindForce; the last look of an escort at the targets
@@ -299,11 +308,13 @@ TacticTM.AddInput("raidReady", function(tactic, SQUAD) --of the squad that picks
 	return tactic.ai.militarytm:RaidReady(SQUAD)
 end, true)
 
-TacticTM.AddOption(MISSION.OPTION)
+if RAIDS then
+	TacticTM.AddOption(MISSION.OPTION)
+end
 
 --1 if the squad has a raider and a target or a builder to escort is there, else 0
 function MilitaryTM:RaidReady(SQUAD)
-	if not SQUAD or self:fitCount(SQUAD, MISSION.Fits) == 0 or self:raidsFull(SQUAD) then
+	if not RAIDS or not SQUAD or self:fitCount(SQUAD, MISSION.Fits) == 0 or self:raidsFull(SQUAD) then
 		return 0
 	end
 	return (self:raidTargetFor(SQUAD) or self:escortFor(SQUAD)) and 1 or 0
@@ -328,6 +339,9 @@ end
 --the targets of the team with no threat where they are, RAID_ORDER_DEMAND for an open order raid, and the builders of
 --ours to escort. Again every RAID_LOOK_FRAMES
 function MilitaryTM:RaidWant()
+	if not RAIDS then
+		return 0
+	end
 	local frame = spGetGameFrame()
 	if frame - self.raidWantFrame < RAID_LOOK_FRAMES then
 		return self.raidWant
