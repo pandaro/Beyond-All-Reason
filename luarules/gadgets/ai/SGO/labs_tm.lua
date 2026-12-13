@@ -13,7 +13,7 @@ shard_include("debug_gm")
 local FIGHTING = { scout = true, army = true }
 ---@type table<string, boolean> the purposes whose unit and size CompositionTM chooses
 local COMPOSED = { scout = true, army = true }
-local RETRY_FRAMES = 300 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
+local RETRY_FRAMES = 150 --@tune 150 600 frames between two times that the labs that had nothing to ask try again
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a lab: an idle lab sooner than this is the one before the order
 local STATS_FRAMES = 1800 --frames between two lines [SGO labs] (DebugGM.LINES.labsStats)
 --a scout that flies with this radar or more is a radar plane (T81: armawac, corawac, legwhisper; the seaplanes armsehak
