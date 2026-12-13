@@ -25,8 +25,8 @@ Openings = {
 	--when they build, at least ENERGY_UP, and its storage at least ENERGY_UP_LEVEL full
 	ENERGY_UP = 1, --@tune 0.5 2
 	ENERGY_UP_LEVEL = 0.2, --@tune 0.1 0.4
-	CONVERTERS = 2, --@tune 1 2 energy converters of the opening at most
-	OVERFLOW = 0.7, --@tune 0.45 1 part of the energy storage over which the energy overflows: a converter
+	CONVERTERS = 1, --@tune 1 2 energy converters of the opening at most
+	OVERFLOW = 0.9, --@tune 0.45 1 part of the energy storage over which the energy overflows: a converter
 	FRONT_MEX = 2, --@tune 1 4 extractors near the front
 	FRONT_TOWERS = 2, --@tune 1 4 light laser towers near the front
 	FRONT_RADARS = 1, --@tune 1 2
