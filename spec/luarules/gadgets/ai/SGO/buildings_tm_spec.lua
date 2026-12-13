@@ -228,6 +228,15 @@ describe("SGO BuildingsTM", function()
 			end
 		end)
 
+		it("of the mix stay together: the second next to the first", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			buildingstm:open(cell(3, 2), "solar", ids.armsolar)
+			buildingstm:open(cell(1, 2), "mix", ids.armestor) -- the first, on the edge of the base
+			local i = world.ai.placementtm:openCell("mix", ids.armestor, world.ai.armygm.UNITS.armck)
+			local X, Z = world.grid:IndexToGrid(i)
+			assert.are.same({ 1, "mix" }, { math.abs(X - 1) + math.abs(Z - 2), cellLines()[4][3] })
+		end)
+
 		it(
 			"without one next to a cell that the role prefers, are the free one closest to the middle of the base",
 			function()
