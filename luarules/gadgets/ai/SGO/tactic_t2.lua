@@ -7,7 +7,7 @@ shard_include("openings")
 --layouts); the T1 labs are reclaimed when the metal is short while the advanced lab makes something (LabToReclaim). A
 --line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
-local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
+local T2_MINUTES = 1 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
 --decision 65 (the user): the advanced lab only with the metal income at T2_INCOME or over, and never well behind: our army
 --(the metal of the armed mobile units, alive or in a lab) under T2_BEHIND of the enemy one that is known (t2Due)
 local T2_INCOME = 25 --@tune 15 40
