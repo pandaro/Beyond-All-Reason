@@ -172,6 +172,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
 			assert.are.equal("energy:expansion", builder.need)
+			-- where it is, not in the base (order 15)
+			assert.are.equal("outpost", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 		end)
 
 		it("are not the energy for a builder of level 1: an energy over 5% and no spot free, it helps", function()
@@ -1583,7 +1585,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({
 				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
 				{ "buildpower", true, 1290, -12, 392, 392, "NanoCentre() PlaceNear(nano,12,42,table,384,384)" },
-				{ "energy", true, 513, -4, 56, 312, "Place(solar,4,43,table)" },
+				{ "energy", true, 516, -4, 136, 392, "PlaceNear(outpost,4,43,table,128,384)" }, -- of the expansion: where it is
 				{ "defence", false, "none", nil, nil, nil, "" },
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
 				{ "rolelab", false, "none", nil, nil, nil, "RoleLab()" },
@@ -1622,7 +1624,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				},
 				{ "radar", false, "none", nil, nil, nil, "" },
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
-				{ "startEnergy", true, 514, -4, 136, 312, "Place(solar,4,58,table)" },
+				{ "startEnergy", true, 1796, -4, 648, 136, "PlaceNear(outpost,4,58,table,640,128)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
 				{
@@ -1644,12 +1646,12 @@ describe("SGO BuildersTM and BuildersB", function()
 					"NearBase(mix,14,table) PlaceNear(mix,14,62,table,384,384)",
 				},
 				{ "nano", false, "none", nil, nil, nil, "" },
-				{ "lab", true, 1793, -5, 576, 192, "Place(lab,5,64,table)" },
+				{ "lab", true, 2305, -5, 576, 576, "Place(lab,5,64,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 42, nil, "" },
 				{ "expand", true, -3, 10, 520, 128, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
-				{ "baseRadar", true, 2901, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,69,table,384,384)" },
+				{ "baseRadar", true, 1543, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,69,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
 				{ "frontMex", false, "none", nil, nil, nil, "FrontPoint()" },
 				{ "frontTower", false, "none", nil, nil, nil, "FrontPoint()" },

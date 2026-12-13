@@ -1100,7 +1100,8 @@ end
 
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
 --wind generator of EconomyTM, the advanced solar instead of the solar if due (advancedSolar); while fewer energy
---buildings than pending are under way
+--buildings than pending are under way. A builder of the expansion makes it where it is, in a cell of the role outpost
+--(order 15; STAI: the role expansion builds it by itself), else in the base
 function BuildersTM:tryEnergy(builder, INTENT)
 	local economytm = self.ai.economytm
 	local pending = 0
@@ -1124,7 +1125,14 @@ function BuildersTM:tryEnergy(builder, INTENT)
 		return true
 	end
 	local defID = self.DEFS[kind]
-	return defID ~= nil and self:builds(builder, defID) and self:tryPlace(builder, kind, defID)
+	if not defID or not self:builds(builder, defID) then
+		return false
+	end
+	local x, _, z = spGetUnitPosition(builder.id)
+	if x and self:limitOf(builder) == "expansion" and self:tryOutpost(builder, kind, x, z) then
+		return true
+	end
+	return self:tryPlace(builder, kind, defID)
 end
 
 function BuildersTM:advancedSolar(builder) --an eco builder that makes it, the metal and the energy over ADVSOL_METAL...
