@@ -36,7 +36,7 @@ local MSTORAGE_MOST = 1 --@tune 1 2
 --BUILDERS_MAX is the cap of the builders of a kind (decision 69: 10 alive by kind), counted alive, in a lab or ordered
 --(LabsTM:Builders), never the ones made
 local K_T1 = 3 --@tune 3 10 order 15: 5 kept 2 to 4 builders until minute 10 with the metal stored at 0
-local K_T2 = 7 --@tune 4 14
+local K_T2 = 4 --@tune 4 14 order 16: at 7, 1 to 3 advanced builders from minute 14 to 18 with the metal full
 local BUILDERS_MIN = 1 --@tune 1 2
 local BUILDERS_MAX = 10 --@tune 4 10
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors

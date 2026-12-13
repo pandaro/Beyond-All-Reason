@@ -369,8 +369,8 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("are the fighters over K_T2 for a lab of level 2", function()
-			fighters, level = 21, 2
-			assert.are.equal(-3, gap())
+			fighters, level = 20, 2
+			assert.are.equal(-5, gap())
 		end)
 
 		it("without a lab that asks, are the ones of the ready lab", function()
