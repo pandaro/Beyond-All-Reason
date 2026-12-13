@@ -1087,7 +1087,7 @@ function BuildersTM:placeInNucleus(builder, NUCLEUS, letter, role, defID)
 	return true
 end
 
---the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: the nuclei of EcoAM first);
+--the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: next to the base, decision 78);
 --with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase)
 function BuildersTM:tryPlace(builder, kind, defID, role)
 	local placementtm = self.ai.placementtm

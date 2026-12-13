@@ -26,16 +26,28 @@ local JOINS = {
 	{ 0, -1, NORTH, SOUTH },
 	{ 0, 1, SOUTH, NORTH },
 }
-local SOLAR_REACH = 2 --@tune 1 4 cells around the start where a cell of solars may open
-local LAB_SOLAR_REACH = 1 --@tune 1 2 and around the lab
-local LAB_REACH = 2 --@tune 1 4 cells around the start where the lab goes when the nucleus of EcoAM has no room for it
-local MIX_REACH = 1 --@tune 1 2 cells around the lab where a cell of the role mix may open (single buildings of any footprint)
-local NANO_REACH = 1 --@tune 1 2 cells around the lab where a cell of nano turrets may open
+--decision 78 (the user): the cells are given one at a time, when needed, among the free ones next to the base (a side
+--in common with a cell of ours); the first one around the start
+local LAB_FREE = 1 --@tune 1 3 free cells next to a lab: its way out. The last ones are given to nobody
+local START_REACH = 2 --@tune 1 4 cells around the start where the first cell opens, and around the middle of the base
+--where one opens when none next to the base may
+--the roles of the cells next to it that a role prefers, the first first: "first" the first cell of the energy, "eco" one of
+--ECO, "base" any. A preference, not a veto: without any, the free cell closest to the middle of the base
+local PREFER = {
+	lab = { "base" },
+	nano = { "lab", "eco" },
+	mix = { "nano" },
+	fusion = { "nano" },
+	solar = { "nano", "first" },
+	wind = { "nano", "first" },
+} ---@type table<string, string[]>
+local NONE = {} ---@type string[]
 local NANO_PER_CELL = 16 --@tune 8 32 nano turrets at most in a cell of the role nano
 --cells around a point where a cell of the role may open, and where its cells opened count, for PlacementTM:PlaceNear: the role
 --outpost holds the buildings out of the base (radars, towers near the front)
 local NEAR_REACH = { outpost = 1 } ---@type table<string, integer>
 local OUT_OF_BASE = { mix = true, outpost = true } ---@type table<string, boolean> roles not in the middle of the base
+local AWAY = { outpost = true } ---@type table<string, boolean> roles not in the base: no cell grows next to them
 --the own places used of a cell of the role: one lab a cell, so that no other lab is before its door
 local ROLE_LIMIT = { nano = NANO_PER_CELL, lab = 1 } ---@type table<string, integer>
 local EXTRA_ROLE = "mix" --the role of PlacesGM whose places a building takes in a cell of another building
@@ -45,8 +57,7 @@ local PUSH = 4 --@tune 2 8 squares a unit under a new footprint may be pushed by
 local FAIL_WAIT = 900 --@tune 450 1800 frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
 --an advanced nucleus of EcoAM is filled only once TacticTM opens it (PlacementTM:PlaceInNucleus): its A and C cells are
---for the fusions and the advanced converters alone. An advanced lab opens on no cell of a nucleus of ours: they are for
---the economy
+--for the fusions and the advanced converters alone
 local ADVANCED_LETTERS = { A = "fusion", C = "aconverter" } ---@type table<string, string> letter -> the only role there
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
 local NO_PLACES = {} --of a cell where PlacesGM has none for a building
@@ -151,6 +162,7 @@ end
 
 function BuildingsTM:scratch() --tables used again by every call
 	self.CANDIDATES = {} ---@type integer[] the cells that may open
+	self.SEEN = {} ---@type table<integer, boolean?> the cells already in CANDIDATES
 
 	self.AREA = {} ---@type integer[]
 	self.BLOCKED = {} ---@type boolean[] the squares of a cell with a building on them, or that will have one
@@ -780,11 +792,13 @@ end
 
 --the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them. A lab faces the middle of the
 --map (PlacesGM:FacingOf). A cell of the energy joins the cells of the same building next to it in one block: the sides
---between them open, and the cells next to it are laid out again
-function BuildingsTM:open(i, role, defID)
+--between them open, and the cells next to it are laid out again. near: the role of the cell next to it that chose it
+--(PlacementTM:bestCandidate), for the line
+function BuildingsTM:open(i, role, defID, near)
 	local CELL = self.OPEN:Get(i)
 	local placesgm = self.ai.placesgm
 	self.OPEN:Mark(i)
+	self.ai.ecoam:Claim(i, self.teamId, role)
 	CELL.role, CELL.defID = role, defID
 	CELL.facing = role == "lab" and placesgm:FacingOf(i) or FACING
 	local JOINED = ECO[role] and self:joined(i, role, defID)
@@ -806,7 +820,10 @@ function BuildingsTM:open(i, role, defID)
 		OTHER.mask = OTHER.mask + JOINED.SIDES[k]
 		self:relayout(j, OTHER)
 	end
-	self:EchoDebug("open", role, i, CELL.base, CELL.mask)
+	if DebugGM.LINES.cell then
+		local text = "[SGO cell] team=%d frame=%d cell=%d role=%s near=%s free=%d"
+		Spring.Echo(string.format(text, self.teamId, spGetGameFrame(), i, role, near or "none", self:freeAround(i)))
+	end
 end
 
 --the cells of our blocks of the role and defID next to the cell i, in a new list with mask (the sides of i open to
@@ -921,70 +938,124 @@ function BuildingsTM:NanoReach(i)
 	return least
 end
 
-function BuildingsTM:isAdvanced(defID) --a building of level 2 or more
-	local UNIT = self.ai.armygm.DEFS[defID] ---@type table?
-	return UNIT ~= nil and (UNIT.techLevel or 1) >= 2
-end
-
---the cells around the start, and the lab for the energy, in CANDIDATES; for the roles mix and nano around the lab, or
---the start without a lab; for a role of NEAR_REACH around x, z; how many
-function BuildingsTM:candidates(role, x, z)
-	local start = self.ai.ecoam:StartOf(self.teamId)
+--the cells that may open for the role in CANDIDATES: for a role of NEAR_REACH around x, z; with around, the cells around
+--x, z (START_REACH); else the cells next to the base (a side in common with a cell of ours not AWAY), or around the start
+--without them; how many
+function BuildingsTM:candidates(role, x, z, around)
+	local grid = self.ai.gridgm ---@type table
+	local near = (NEAR_REACH[role] or around) and x and grid:RawPosToIndex(x, z)
 	local count = 0
-	local near = NEAR_REACH[role] and x and self.ai.gridgm:RawPosToIndex(x, z)
 	if near then
-		count = self:addArea(near, NEAR_REACH[role], count)
-		start = nil
-	elseif role == "mix" then
-		count = self:aroundLab(MIX_REACH, count)
-	elseif role == "nano" then
-		count = self:aroundLab(NANO_REACH, count)
+		count = self:addArea(near, NEAR_REACH[role] or START_REACH, count)
+	elseif not around then
+		for _, i in ipairs(self.OPEN.LIST) do
+			for _, j in ipairs(AWAY[self.OPEN:Get(i).role] and NONE or grid.NEIGHBOURS4[i]) do
+				count = self:addCandidate(j, count)
+			end
+		end
+		local start = count == 0 and self.ai.ecoam:StartOf(self.teamId) ---@type integer?
+		if start then
+			count = self:addArea(start, START_REACH, count)
+		end
 	end
-	if start and count == 0 then
-		count = self:addArea(start, role == "lab" and LAB_REACH or SOLAR_REACH, count)
-	end
-	if role == "solar" or role == "wind" then
-		count = self:aroundLab(LAB_SOLAR_REACH, count)
+	for k = 1, count do
+		self.SEEN[self.CANDIDATES[k]] = nil
 	end
 	Toolbox.ClearTail(self.CANDIDATES, count)
 	return count
 end
 
-function BuildingsTM:aroundLab(reach, count)
-	for _, i in ipairs(self.OPEN.LIST) do
-		if self.OPEN:Get(i).role == "lab" then
-			count = self:addArea(i, reach, count)
-		end
+---@return integer
+function BuildingsTM:addCandidate(i, count) --once, and not opened
+	if self.SEEN[i] or self.OPEN:IsMarked(i) then
+		return count
 	end
-	return count
+	self.SEEN[i] = true
+	self.CANDIDATES[count + 1] = i
+	return count + 1
 end
 
 function BuildingsTM:addArea(i, reach, count)
 	local grid = self.ai.gridgm
 	local CELL = grid.CELLS[i]
 	for n = 1, grid:AreaCells(CELL.X, CELL.Z, reach, self.AREA) do
-		count = count + 1
-		self.CANDIDATES[count] = self.AREA[n]
+		count = self:addCandidate(self.AREA[n], count)
 	end
 	return count
 end
 
---not opened, not of another team for EcoAM, ours, without threat for UNIT, on the network of the start for it, with a
---place; not before the door of a lab of ours, and for a lab with the cell before its door in the map and not opened: the
---way out of the units it makes. Not of a nucleus of ours for an advanced lab
+--the role of a cell of ours next to the cell i that the role prefers (PREFER), and its place in the preferences; nil if
+--none
+function BuildingsTM:NearRole(i, role)
+	local grid = self.ai.gridgm
+	for k, wanted in ipairs(PREFER[role] or NONE) do
+		for _, j in ipairs(grid.NEIGHBOURS4[i]) do
+			local OTHER = self.OPEN:GetMarked(j)
+			local other = OTHER and OTHER.role
+			if other and not AWAY[other] and self:matches(j, other, wanted) then
+				return other, k
+			end
+		end
+	end
+end
+
+function BuildingsTM:matches(j, other, wanted)
+	if wanted == "base" or wanted == other then
+		return true
+	elseif wanted == "eco" then
+		return ECO[other] == true
+	end
+	return wanted == "first" and self:firstCell(ECO) == j
+end
+
+function BuildingsTM:firstCell(ROLES) --the first cell opened of one of ROLES, or of the base without them; nil if none
+	for _, i in ipairs(self.OPEN.LIST) do
+		local role = self.OPEN:Get(i).role
+		if ROLES and ROLES[role] or not ROLES and not AWAY[role] then
+			return i
+		end
+	end
+end
+
+---@return boolean
+function BuildingsTM:isFreeCell(i) --not opened, not of another team
+	return self.OPEN:IsMarked(i) ~= true and (self.ai.ecoam:Owner(i) or self.teamId) == self.teamId
+end
+
+---@return integer
+function BuildingsTM:freeAround(i) --the free cells next to the cell i
+	local count = 0
+	for _, j in ipairs(self.ai.gridgm.NEIGHBOURS4[i]) do
+		count = count + (self:isFreeCell(j) and 1 or 0)
+	end
+	return count
+end
+
+function BuildingsTM:lastOfLab(i) --the cell i is one of the last LAB_FREE free cells next to a lab of ours
+	for _, j in ipairs(self.ai.gridgm.NEIGHBOURS4[i]) do
+		local OTHER = self.OPEN:GetMarked(j)
+		if OTHER and OTHER.role == "lab" and self:freeAround(j) <= LAB_FREE then
+			return true
+		end
+	end
+	return false
+end
+
+--not opened, not of another team, without threat for UNIT, on the network of the start for it, with a place; not before
+--the door of a lab of ours nor one of the last free cells next to it (LAB_FREE), and for a lab with the cell before its
+--door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes
 function BuildingsTM:canOpen(i, role, defID, UNIT)
-	if self.OPEN:IsMarked(i) or self:beforeLab(i) then
+	if not self:isFreeCell(i) or self:beforeLab(i) or self:lastOfLab(i) then
 		return false
 	elseif role == "lab" then
-		local front = self.ai.placesgm:Front(i)
-		if not front or self.OPEN:IsMarked(front) then
+		local front = self.ai.placesgm:Front(i) ---@type integer?
+		local exit = front ~= nil and self:isFreeCell(front)
+		if not exit or self:freeAround(i) < LAB_FREE then
 			return false
 		end
 	end
-	local letter, owner = self.ai.ecoam:CellRole(i)
-	if owner and owner ~= self.teamId or self.ai.controlam:IsHostile("G", i) then
-		return false
-	elseif role == "lab" and letter and self:isAdvanced(defID) then
+	local letter = self.ai.ecoam:CellRole(i)
+	if self.ai.controlam:IsHostile("G", i) then
 		return false
 	elseif ADVANCED_LETTERS[letter] and ADVANCED_LETTERS[letter] ~= role then
 		return false

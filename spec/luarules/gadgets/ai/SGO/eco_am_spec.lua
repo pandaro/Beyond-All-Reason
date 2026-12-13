@@ -133,18 +133,14 @@ describe("SGO EcoAM", function()
 		return NUCLEUS and { world.grid:IndexToGrid(NUCLEUS.INDEX) }
 	end
 
-	-- no cell is of two nuclei, but the lab of two of the same team and the nanos of its T2 over its T1, and CellRole says
-	-- what the nuclei say
+	-- no cell is of two nuclei, and CellRole says what the nuclei say
 	local function assertCells()
 		local owner, role = {}, {}
 		for teamId = OURS, ALLIED do
 			for _, NUCLEUS in ipairs(ecoam:Nuclei(teamId)) do
 				for n, i in ipairs(NUCLEUS.CELLS) do
 					local letter = NUCLEUS.LETTERS[n]
-					if owner[i] then
-						assert.same({ teamId, letter }, { owner[i], role[i] })
-						assert.is_true(letter == "L" or letter == "N" and NUCLEUS.kind == "T2" or NUCLEUS.kind == "T1")
-					end
+					assert.is_nil(owner[i])
 					owner[i], role[i] = teamId, letter
 				end
 			end
@@ -201,6 +197,15 @@ describe("SGO EcoAM", function()
 		end
 	end
 
+	local function contains(LIST, value)
+		for _, other in ipairs(LIST) do
+			if other == value then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function isOf(NUCLEUS, SCHEME)
 		return table.concat(NUCLEUS.SCHEME.ROWS, "/") == table.concat(SCHEME.ROWS, "/")
 	end
@@ -254,62 +259,26 @@ describe("SGO EcoAM", function()
 	end)
 
 	describe("layouts", function()
-		it("are lists of letters around a lab or nanos, T1 of 6 to 8 cells, and none is there twice", function()
+		it("are advanced lists of letters around nanos, and none is there twice", function()
 			load()
-			local seen, scores = {}, {}
+			local seen = {}
 			eachPlaced(function(SCHEME, CELLS)
+				assert.equal("ADVANCED", SCHEME.kind)
 				local list = {}
 				for n, CELL in ipairs(CELLS) do
-					assert.truthy(string.find("LNEAC", CELL[3], 1, true))
+					assert.truthy(string.find("NAC", CELL[3], 1, true))
 					list[n] = table.concat(CELL, " ")
 				end
 				table.sort(list)
 				local key = table.concat(list, ",")
 				assert.is_true(seen[key] == nil or seen[key] == SCHEME)
 				seen[key] = SCHEME
-				if SCHEME.kind == "T1" then
-					assert.is_true(#CELLS >= 6 and #CELLS <= 8)
-					scores[#CELLS] = scores[#CELLS] or {}
-					scores[#CELLS][SCHEME.score] = true
-				end
 			end)
-			assert.same({ { [100] = true }, { [90] = true, [85] = true } }, { scores[8], scores[7] })
-			assert.same({ [80] = true, [75] = true, [70] = true }, scores[6])
-		end)
-
-		it("are of T1 for every ring with a side and at most two other cells left out", function()
-			load()
-			local ring = { { -1, -1 }, { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 } }
-			local function score(out) -- the ones of the ring that are left out
-				onlyBuildable({ { 10, 10 } })
-				for n, place in ipairs(ring) do
-					if not out[n] then
-						buildable(10 + place[1], 10 + place[2])
-					end
-				end
-				load()
-				return ecoam:LabScore(cell(10, 10))
-			end
-			for a = 2, 8, 2 do
-				assert.equal(100, score({ [a] = true }))
-				for b = 1, 8 do
-					for c = 1, 8 do
-						local left = 100
-						for n = 1, 8 do
-							if n ~= a and (n == b or n == c) then
-								left = left - (n % 2 == 0 and 15 or 10)
-							end
-						end
-						assert.equal(left, score({ [a] = true, [b] = true, [c] = true }))
-					end
-				end
-			end
-			assert.equal(0, score({ [2] = true, [1] = true, [3] = true, [4] = true }))
 		end)
 
 		it("have every variant once", function()
 			load()
-			local count, seen = { T1 = 0, T2 = 0, ADVANCED = 0 }, {}
+			local count, seen = { ADVANCED = 0 }, {}
 			eachPlaced(function(SCHEME, CELLS)
 				local list = {}
 				for n, CELL in ipairs(CELLS) do
@@ -328,7 +297,7 @@ describe("SGO EcoAM", function()
 		it("are found turned and mirrored in every way, and take their cells", function()
 			eachPlaced(function(SCHEME, CELLS)
 				onlyBuildable(CELLS)
-				start(OURS, SCHEME.kind == "ADVANCED" and 14 or 10, 10)
+				start(OURS, 14, 10)
 				load()
 				round()
 
@@ -352,7 +321,7 @@ describe("SGO EcoAM", function()
 				for n, CELL in ipairs(CELLS) do
 					onlyBuildable(CELLS)
 					buildable(CELL[1], CELL[2], 0.75)
-					start(OURS, SCHEME.kind == "ADVANCED" and 14 or 10, 10)
+					start(OURS, 14, 10)
 					load()
 					round()
 					for _, NUCLEUS in ipairs(ecoam:Nuclei(OURS)) do
@@ -365,7 +334,7 @@ describe("SGO EcoAM", function()
 		it("are not where a cell of them is of the enemy or contested", function()
 			eachPlaced(function(SCHEME, CELLS)
 				onlyBuildable(CELLS)
-				start(OURS, SCHEME.kind == "ADVANCED" and 14 or 10, 10)
+				start(OURS, 14, 10)
 				territory[cell(CELLS[1][1], CELLS[1][2])] = #CELLS % 2 == 0 and "enemy" or "contested"
 				load()
 				round()
@@ -382,8 +351,6 @@ describe("SGO EcoAM", function()
 				start(OURS, place[1], place[2])
 				load()
 				round()
-				local inside = (place[1] == 1 or place[1] == SIDE) and (place[2] == 1 or place[2] == SIDE)
-				assert.equal(inside and 0 or 80, ecoam:LabScore(cell(place[1], place[2]), OURS))
 				for _, NUCLEUS in ipairs(ecoam:Nuclei(OURS)) do
 					for n, i in ipairs(NUCLEUS.CELLS) do
 						local X, Z = world.grid:IndexToGrid(i)
@@ -397,70 +364,6 @@ describe("SGO EcoAM", function()
 	end)
 
 	describe("nuclei", function()
-		it("are the best T1, then the first T2, then the advanced ones", function()
-			rectangle(5, 5, 15, 15)
-			start(OURS, 10, 10)
-			load()
-			turns(3)
-			assert.same({ "T1" }, kinds())
-			turns(1)
-			assert.same({ "T1", "T2" }, kinds())
-			turns(1)
-			assert.same({ "T1", "T2", "ADVANCED" }, kinds())
-			round()
-
-			assert.equal(100, nucleus("T1").score)
-			assert.same({ "LNE" }, nucleus("T2").SCHEME.ROWS)
-			assert.same({ { 10, 10 }, { 10, 10 } }, { at(nucleus("T1")), at(nucleus("T2")) })
-			for n, kind in ipairs(kinds()) do
-				assert.equal(n > 2, kind == "ADVANCED")
-			end
-			assertCells()
-		end)
-
-		it("are advanced even without room around the lab, and without a T1 the T2 has its layouts", function()
-			buildable(10, 10)
-			buildable(11, 10)
-			buildable(10, 11)
-			buildable(11, 11)
-			rectangle(13, 8, 15, 10)
-			start(OURS, 10, 10)
-			load()
-			round()
-
-			assert.same({ "T2", "ADVANCED" }, kinds())
-			assert.same({ "LN", "NE" }, nucleus("T2").SCHEME.ROWS)
-			assert.same({ 14, 9 }, at(nucleus("ADVANCED")))
-		end)
-
-		it("have only one T2, and of two layouts as good the first one", function()
-			world.starts[ENEMY] = nil
-			rectangle(10, 10, 12, 10)
-			rectangle(10, 11, 10, 12)
-			buildable(11, 11)
-			start(OURS, 10, 10)
-			load()
-			round()
-			assert.same({ "T2" }, kinds())
-			assert.same({ "LNE" }, nucleus("T2").SCHEME.ROWS)
-
-			world.ally.mapgm.BUILDABLE:Clear()
-			rectangle(10, 10, 12, 10)
-			rectangle(10, 11, 10, 12)
-			load()
-			round()
-			assert.equal(1, #kinds())
-		end)
-
-		it("have the first of the variants that are as good", function()
-			world.starts[ENEMY] = nil
-			rectangle(9, 9, 11, 11)
-			start(OURS, 10, 10)
-			load()
-			round()
-			assert.same({}, { ecoam:CellRole(cell(10, 9)) }) -- as it is written
-		end)
-
 		it("are none for a team without a place", function()
 			rectangle(1, 1, SIDE, SIDE)
 			load()
@@ -540,27 +443,14 @@ describe("SGO EcoAM", function()
 			start(ALLIED, 12, 10)
 			load()
 			turns(4)
-			assert.same({ { "T1" }, { "T1" } }, { kinds(OURS), kinds(ALLIED) })
+			assert.same({ 1, 1 }, { #kinds(OURS), #kinds(ALLIED) })
 			turns(2)
-			assert.same({ { "T1", "T2" }, { "T1", "T2" } }, { kinds(OURS), kinds(ALLIED) })
-			turns(2)
-			assert.same({ 3, 3 }, { #kinds(OURS), #kinds(ALLIED) })
+			assert.same({ 2, 2 }, { #kinds(OURS), #kinds(ALLIED) })
 			round()
 			round()
 			assertCells()
 		end)
 
-		it("of two teams with the same start have not the same lab", function()
-			world.ally.AIs[2] = { id = ALLIED }
-			rectangle(1, 1, SIDE, SIDE)
-			start(OURS, 10, 10)
-			start(ALLIED, 10, 10)
-			load()
-			round()
-			assert.equal("T1", kinds(OURS)[1])
-			assert.equal("ADVANCED", kinds(ALLIED)[1])
-			assertCells()
-		end)
 	end)
 
 	describe("the place of an advanced nucleus", function()
@@ -801,31 +691,12 @@ describe("SGO EcoAM", function()
 			end
 		end)
 
-		it("keeps the lab when the other nucleus with it goes away, and the team takes another one", function()
-			local first, second = nucleus("T1"), nucleus("T2")
-			territory[first.CELLS[1]] = "enemy"
-			turns(1)
-			assert.is_nil(nucleus("T1"))
-			assert.same({ "L", OURS }, { ecoam:CellRole(cell(10, 10)) })
-			assertCells()
-			turns(ROUND - 1)
-			assert.is_true(nucleus("T1").score < 100)
-			assert.equal(second, nucleus("T2"))
-			assertCells()
-
-			territory = { [second.CELLS[3]] = "enemy" }
-			turns(1)
-			assert.is_nil(nucleus("T2"))
-			assert.same({ "L", OURS }, { ecoam:CellRole(cell(10, 10)) })
-			assertCells()
-		end)
-
 		it("goes away with its team, and the room is of the others", function()
 			world.ally.mapgm.BUILDABLE:Clear()
-			rectangle(9, 9, 11, 12)
+			rectangle(9, 9, 11, 11)
 			load()
 			round()
-			assert.same({ "T1", "T2" }, kinds(OURS))
+			assert.same({ "ADVANCED" }, kinds(OURS))
 			world.ally.AIs[2] = { id = ALLIED }
 			start(ALLIED, 10, 11)
 			round()
@@ -835,92 +706,43 @@ describe("SGO EcoAM", function()
 			turns(1)
 			assert.same({}, kinds(OURS))
 			turns(ROUND - 1)
-			assert.equal("T1", kinds(ALLIED)[1])
+			assert.same({ "ADVANCED" }, kinds(ALLIED))
 			assertCells()
 
 			world.deadTeams[OURS] = nil
 			table.remove(world.ally.AIs, 2) -- the AI is stopped, its team is alive
 			round()
 			assert.same({}, kinds(ALLIED))
-			assert.equal("T1", kinds(OURS)[1])
+			assert.same({ "ADVANCED" }, kinds(OURS))
 			assertCells()
 		end)
 	end)
 
-	describe("the first T2", function()
-		it("has its nanos over the economy of the T1, at a side of the lab", function()
+	describe("the cells taken", function()
+		it("are of the team for good, the labs among them, and no nucleus has them", function()
 			rectangle(9, 9, 11, 11)
-			rectangle(12, 10, 13, 10)
 			start(OURS, 10, 10)
-			world.starts[ENEMY] = world.grid.CELLS[cell(10, 20)].POS -- the side left out of the T1 is not to the right
 			load()
-			turns(3)
-			local T1 = nucleus("T1") --[[@as table]]
-			assert.same({ "E", OURS }, { ecoam:CellRole(cell(11, 10)) })
-			turns(ROUND - 3)
-			local T2 = nucleus("T2") --[[@as table]]
-			assert.same({ "T1", "T2" }, kinds())
-			assert.same({ cell(10, 10), cell(11, 10), cell(12, 10) }, T2.CELLS)
-			assert.same({ "L", "N", "E" }, T2.LETTERS)
-			assert.same({ "N", OURS }, { ecoam:CellRole(cell(11, 10)) })
-			local letters = {}
-			for n, i in ipairs(T1.CELLS) do
-				letters[i] = T1.LETTERS[n]
+			ecoam:Claim(cell(10, 10), OURS, "solar")
+			ecoam:Claim(cell(12, 10), ALLIED, "lab")
+			round()
+			for _, NUCLEUS in ipairs(ecoam:Nuclei(OURS)) do
+				assert.is_false(contains(NUCLEUS.CELLS, cell(10, 10)))
 			end
-			assert.same({ "N", "E", "L" }, { letters[cell(11, 10)], letters[cell(11, 9)], letters[cell(10, 10)] })
-			assert.equal(8, #T1.CELLS)
-			assertCells()
-
-			territory[cell(12, 10)] = "enemy" -- the T2 goes away, the T1 has its economy again
-			turns(1)
-			assert.same({ "T1" }, kinds())
-			assert.same({ "E", OURS }, { ecoam:CellRole(cell(11, 10)) })
-			for n, i in ipairs(T1.CELLS) do
-				assert.equal(i == cell(10, 10) and "L" or "E", T1.LETTERS[n])
-			end
-			assertCells()
+			assert.same({ OURS, ALLIED }, { ecoam:Owner(cell(10, 10)), ecoam:Owner(cell(12, 10)) })
+			assert.same({ 7, cell(12, 10) }, ecoam:LabCells({ 7 }))
 		end)
 
-		it("has no economy over the T1, and the advanced ones have nothing", function()
-			rectangle(9, 9, 11, 11)
-			start(OURS, 10, 10)
-			load()
-			round()
-			-- only the side left out has no E: the layout LN / NE needs a corner
-			assert.same({ "T1" }, kinds())
-		end)
-
-		it("keeps its nanos when the T1 goes away, and the next T1 is without them", function()
-			rectangle(9, 9, 11, 11)
-			rectangle(12, 10, 13, 10)
-			start(OURS, 10, 10)
-			load()
-			round()
-			local T2 = nucleus("T2")
-			territory[cell(9, 9)] = "enemy"
-			turns(1)
-			assert.same({ "T2" }, kinds())
-			assert.same({ { "N", OURS }, {} }, { { ecoam:CellRole(cell(11, 10)) }, { ecoam:CellRole(cell(11, 9)) } })
-			round()
-			assert.equal(T2, nucleus("T2"))
-			assert.equal(90, nucleus("T1").score)
-			assert.same({ "N", OURS }, { ecoam:CellRole(cell(11, 10)) })
-			assertCells()
-		end)
-
-		it("has its nanos over the T1 of its team only", function()
+		it("go away with their team", function()
 			world.ally.AIs[2] = { id = ALLIED }
-			rectangle(9, 9, 11, 11)
-			rectangle(12, 10, 13, 10)
 			start(OURS, 10, 10)
-			start(ALLIED, 13, 10)
+			start(ALLIED, 14, 10)
 			load()
+			ecoam:Claim(cell(3, 3), ALLIED, "lab")
 			round()
-			assert.same({ "T1", "T2" }, kinds(OURS))
-			for _, NUCLEUS in ipairs(ecoam:Nuclei(ALLIED)) do
-				assert.is_true(NUCLEUS.kind ~= "T2")
-			end
-			assertCells()
+			table.remove(world.ally.AIs, 2)
+			round()
+			assert.same({ nil, {} }, { ecoam:Owner(cell(3, 3)), ecoam:LabCells({}) })
 		end)
 	end)
 
@@ -933,12 +755,11 @@ describe("SGO EcoAM", function()
 		it("is the start, and the first lab when there is one: the nuclei go with it", function()
 			load()
 			round()
-			local start1 = nucleus("T1")
-			assert.same({ 10, 10 }, at(start1))
+			assert.equal(cell(10, 10), ecoam.TEAMS[OURS].ANCHOR)
 
 			world:place(30, "lab", OURS, cell(10, 12))
 			round()
-			assert.same({ 10, 12 }, at(nucleus("T1")))
+			assert.equal(cell(10, 12), ecoam.TEAMS[OURS].ANCHOR)
 			for _, NUCLEUS in ipairs(ecoam:Nuclei(OURS)) do
 				local _, Z = world.grid:IndexToGrid(NUCLEUS.INDEX)
 				assert.is_true(math.abs(Z - 12) <= REACH)
@@ -949,20 +770,20 @@ describe("SGO EcoAM", function()
 		it("leaves the nuclei where they are when the lab is in the cell of the start", function()
 			load()
 			round()
-			local before = nucleus("T1")
+			local before = nucleus("ADVANCED")
 			world:place(30, "lab", OURS, cell(10, 10))
 			round()
-			assert.equal(before, nucleus("T1"))
+			assert.equal(before, nucleus("ADVANCED"))
 		end)
 
 		it("is a lab that is being built too, and it goes back if it is never finished", function()
 			world:place(30, "lab", OURS, cell(10, 12)).nanoframe = true
 			load()
 			round()
-			assert.same({ 10, 12 }, at(nucleus("T1")))
+			assert.equal(cell(10, 12), ecoam.TEAMS[OURS].ANCHOR)
 			world.units[30] = nil
 			round()
-			assert.same({ 10, 10 }, at(nucleus("T1")))
+			assert.equal(cell(10, 10), ecoam.TEAMS[OURS].ANCHOR)
 		end)
 
 		it("does not change when the lab dies, or with another lab: the nuclei stay", function()
@@ -970,20 +791,20 @@ describe("SGO EcoAM", function()
 			world:place(31, "lab", OURS, cell(4, 4))
 			load()
 			round()
-			local before = nucleus("T1")
-			assert.same({ 10, 12 }, at(before))
+			local before = nucleus("ADVANCED")
+			assert.equal(cell(10, 12), ecoam.TEAMS[OURS].ANCHOR)
 			world.units[31] = nil
 			round()
-			assert.equal(before, nucleus("T1"))
+			assert.equal(before, nucleus("ADVANCED"))
 
 			world.units[30] = nil
 			round()
-			assert.equal(before, nucleus("T1"))
+			assert.equal(before, nucleus("ADVANCED"))
 			assert.equal(cell(10, 12), ecoam.TEAMS[OURS].ANCHOR)
 
 			world:place(40, "lab", OURS, cell(15, 12))
 			round()
-			assert.equal(before, nucleus("T1"))
+			assert.equal(before, nucleus("ADVANCED"))
 			assert.equal(cell(15, 12), ecoam.TEAMS[OURS].ANCHOR)
 		end)
 
@@ -1014,39 +835,6 @@ describe("SGO EcoAM", function()
 			assert.same({ "ADVANCED" }, kinds())
 		end)
 
-		it("in another cell of the T1 does not make a T2 on its cells", function()
-			world.starts[ENEMY] = nil
-			world.ally.mapgm.BUILDABLE:Clear()
-			rectangle(9, 9, 11, 11)
-			rectangle(10, 12, 10, 13)
-			territory[cell(10, 12)] = "enemy"
-			world:place(30, "lab", OURS, cell(10, 10))
-			load()
-			round()
-			assert.same({ "T1" }, kinds())
-			territory = {}
-			moveLab(10, 11) -- an E, with room for the N and the E
-			assert.same({ "T1" }, kinds())
-		end)
-
-		it("near the T1 does not make a T2 on its lab", function()
-			world.starts[ENEMY] = nil
-			world.ally.mapgm.BUILDABLE:Clear()
-			rectangle(9, 9, 11, 11)
-			buildable(10, 8)
-			territory[cell(10, 8)] = "enemy"
-			start(OURS, 10, 10)
-			world:place(30, "lab", OURS, cell(10, 10))
-			load()
-			round()
-			assert.same({ "T1" }, kinds())
-			local before = nucleus("T1")
-			territory = {}
-			moveLab(10, 8) -- the free N, and the lab of the T1 as E
-			assert.same({ "T1" }, kinds())
-			assert.equal(before, nucleus("T1"))
-		end)
-
 		it("is never the lab of another team, nor a dead one", function()
 			world:place(30, "lab", ALLIED, cell(10, 12))
 			world:place(31, "lab", OURS, cell(10, 14))
@@ -1068,43 +856,10 @@ describe("SGO EcoAM", function()
 			world:place(30, "commander", OURS, cell(6, 6))
 			load()
 			round()
-			assert.same({ 6, 6 }, at(nucleus("T1")))
+			assert.equal(cell(6, 6), ecoam.TEAMS[OURS].ANCHOR)
 			world:place(30, "commander", OURS, cell(9, 9))
 			round()
-			assert.same({ 6, 6 }, at(nucleus("T1")))
-		end)
-	end)
-
-	describe("LabScore", function()
-		it("is the score of the best T1 layout with the lab there", function()
-			rectangle(9, 9, 11, 11)
-			load()
-			assert.equal(100, ecoam:LabScore(cell(10, 10)))
-			assert.equal(0, ecoam:LabScore(cell(9, 9)))
-			assert.equal(80, ecoam:LabScore(cell(10, 9)))
-			assert.equal(0, ecoam:LabScore(cell(3, 3)))
-
-			world.ally.mapgm.BUILDABLE:Set(cell(9, 10), 0)
-			load()
-			assert.equal(100, ecoam:LabScore(cell(10, 10)))
-			world.ally.mapgm.BUILDABLE:Set(cell(9, 9), 0)
-			load()
-			assert.equal(90, ecoam:LabScore(cell(10, 10)))
-		end)
-
-		it("counts the cells of the nuclei, but not the ones of the team that asks", function()
-			rectangle(9, 9, 11, 12)
-			start(OURS, 10, 10)
-			load()
-			round()
-			assert.equal("T1", kinds()[1])
-			assert.equal(0, ecoam:LabScore(cell(10, 11)))
-			assert.equal(0, ecoam:LabScore(cell(10, 11), ALLIED))
-			assert.equal(100, ecoam:LabScore(cell(10, 11), OURS))
-			assert.same({ "N", OURS }, { ecoam:CellRole(cell(10, 11)) })
-
-			territory[cell(10, 11)] = "enemy"
-			assert.equal(0, ecoam:LabScore(cell(10, 11), OURS))
+			assert.equal(cell(6, 6), ecoam.TEAMS[OURS].ANCHOR)
 		end)
 	end)
 
@@ -1316,7 +1071,7 @@ describe("SGO EcoAM", function()
 			load()
 			round()
 			assert.equal(1, #ecoam.FIELDS)
-			assert.equal("T1", kinds()[1])
+			assert.equal("ADVANCED", kinds()[1])
 		end)
 
 		it("tell the state of a spot, and free for one that is not of a field", function()
@@ -1393,8 +1148,9 @@ describe("SGO EcoAM", function()
 		end
 		assert.same({ "EraseAll", 6 }, world.drawings[1])
 		assert.same({
-			["L team 1"] = 1,
-			["E team 1"] = 7,
+			["N team 1"] = 1,
+			["A team 1"] = 2,
+			["C team 1"] = 6,
 			["metal team 1"] = 1,
 			["metal nobody"] = 1,
 		}, labels)

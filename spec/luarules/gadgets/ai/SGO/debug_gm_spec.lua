@@ -238,6 +238,7 @@ describe("SGO DebugGM", function()
 			table.sort(ON)
 			table.sort(OFF)
 			assert.same({
+				"cell",
 				"composition",
 				"economy",
 				"idle",

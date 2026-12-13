@@ -51,6 +51,7 @@ DebugGM.LINES = {
 	economy = true, --[SGO economy] the spending blocked, and free again (EconomyTM)
 	tactic = true, --[SGO tactic] the roles, the gifts and the orders of StrategyAM (TacticTM)
 	t2 = true, --[SGO t2] the steps of the level 2 (TacticTM)
+	cell = true, --[SGO cell] a cell given to a role, and the role of the cell next to it that chose it (BuildingsTM)
 	composition = true, --[SGO composition] a lab whose candidates reach or hit nothing, once until it changes
 	order = true, --[SGO order] an order that the outbox refused: who, what (OrderQueue, SquadsTM:Order)
 	tacticStats = false, --[SGO tactic] every choice of an executor, a summary every minute; [SGO opening] (TacticTM)

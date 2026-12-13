@@ -215,9 +215,9 @@ describe("SGO the level 2", function()
 			assert.are.equal(0, intent("lab:t2").score)
 		end)
 
-		it("is built by a builder of level 1 out of the cells of our nuclei, and written with why", function()
-			for i = 1, world.grid.gridArea do
-				world.owners[i] = i ~= cell(1, 2) and SgoTeam.TEAM or nil
+		it("is built by a builder of level 1 in a free cell, and written with why", function()
+			for i = 1, world.grid.gridArea do -- of an ally but 1, 2 and the cell before its door
+				world.owners[i] = i ~= cell(1, 2) and i ~= cell(2, 2) and 2 or nil
 			end
 			economy(0.8, 1.5, 30, 800)
 			nextID = nextID + 1 -- the eco (decision 68), first in the row, never ready: the next one is of the expansion

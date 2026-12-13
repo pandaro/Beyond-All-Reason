@@ -148,11 +148,82 @@ describe("SGO BuildingsTM", function()
 			load()
 		end)
 
-		it("of the lab is the one of the T1 nucleus of EcoAM when the lab fits there", function()
-			world.nuclei = { { kind = "T1", INDEX = cell(3, 1) } }
-			local key = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
-			assert.are.equal(cell(3, 1), math.floor(key / 256))
-			assert.are.equal("lab", buildingstm.OPEN:Get(cell(3, 1)).role)
+		-- the lines [SGO cell]: cell, role, near, free
+		local function cellLines()
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				local pattern = "^%[SGO cell%] team=%d+ frame=%d+ cell=(%d+) role=(%a+) near=(%a+) free=(%d+)$"
+				local i, role, near, free = string.match(line, pattern)
+				if i then
+					LINES[#LINES + 1] = { tonumber(i), role, near, tonumber(free) }
+				end
+			end
+			return LINES
+		end
+
+		local function cellOf(key)
+			return key and math.floor(key / 256)
+		end
+
+		it("the first one is of the energy, the closest to the start, and its line says so", function()
+			world.ai.placementtm:Place("solar", ids.armsolar, 100, COMMANDER)
+			assert.are.same({ { cell(2, 2), "solar", "start", 4 } }, cellLines())
+		end)
+
+		it("of a lab is not one without free cells next to it: then one around the middle of the base", function()
+			buildingstm:open(cell(1, 1), "solar", ids.armsolar)
+			world.owners[cell(2, 2)] = 2 -- before the door of both (2, 1) and (1, 2)
+			local i = cellOf(world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER))
+			assert.is_true(i ~= nil and i ~= cell(2, 1) and i ~= cell(1, 2))
+			assert.are.same({ i, "lab", "none" }, { cellLines()[2][1], cellLines()[2][2], cellLines()[2][3] })
+		end)
+
+		it("of a lab keep its last free cell next to it free", function()
+			buildingstm:open(cell(1, 2), "lab", ids.armlab) -- its door to the east, on 2, 2
+			world.owners[cell(2, 2)] = 2 -- taken by an ally since
+			buildingstm:open(cell(1, 1), "solar", ids.armsolar)
+			for n = 1, 12 do
+				local key = world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
+				assert.are_not.equal(cell(1, 3), cellOf(key))
+			end
+			assert.is_false(buildingstm.OPEN:IsMarked(cell(1, 3)))
+		end)
+
+		it("of the nano turrets go next to the lab, the role mix next to them", function()
+			local BUILDER = world.ai.armygm.UNITS.armck
+			buildingstm:open(cell(1, 1), "solar", ids.armsolar)
+			world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER) -- 1, 2, its door to the east
+			world.ai.placementtm:PlaceNear("nano", ids.armnanotc, 101, BUILDER, 128, 384)
+			world.ai.placementtm:PlaceNear("mix", ids.armestor, 102, BUILDER, 384, 384)
+			assert.are.same({
+				{ cell(1, 2), "lab", "solar", 2 },
+				{ cell(1, 3), "nano", "lab", 1 },
+				{ cell(2, 3), "mix", "nano", 2 },
+			}, { cellLines()[2], cellLines()[3], cellLines()[4] })
+		end)
+
+		it(
+			"without one next to a cell that the role prefers, are the free one closest to the middle of the base",
+			function()
+				local BUILDER = world.ai.armygm.UNITS.armck
+				buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+				local key = world.ai.placementtm:PlaceNear("mix", ids.armestor, 101, BUILDER, 384, 384)
+				local X, Z = world.grid:IndexToGrid(cellOf(key))
+				assert.are.equal(1, math.abs(X - 2) + math.abs(Z - 2))
+				assert.are.equal("none", cellLines()[2][3])
+			end
+		)
+
+		it("of the advanced lab is found with the start on the edge of the map and a base around it", function()
+			world.starts[TEAM] = { x = 128, z = 384 } -- cell 1, 2
+			buildingstm:open(cell(1, 2), "solar", ids.armsolar)
+			for _, ROW in ipairs({ { 1, 1, "solar" }, { 1, 3, "solar" }, { 2, 1, "nano" }, { 2, 3, "nano" } }) do
+				buildingstm:open(cell(ROW[1], ROW[2]), ROW[3], ROW[3] == "nano" and ids.armnanotc or ids.armsolar)
+			end
+			buildingstm:open(cell(2, 2), "lab", ids.armlab) -- its door to the east, on 3, 2
+			buildingstm:open(cell(3, 1), "solar", ids.armsolar)
+			local key = world.ai.placementtm:Place("lab", ids.armalab, 100, COMMANDER)
+			assert.are.equal(cell(3, 3), cellOf(key))
 		end)
 
 		it("without a nucleus, the closest to the start", function()
@@ -165,7 +236,7 @@ describe("SGO BuildingsTM", function()
 		it("of a lab has one lab, and the cell before its door is never opened", function()
 			world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			local second = world.ai.placementtm:Place("lab", ids.armlab, 101, COMMANDER)
-			assert.are_not.equal(cell(2, 2), math.floor(second / 256))
+			assert.are_not.equal(cell(2, 2), cellOf(second))
 			for n = 1, 12 do
 				local key = world.ai.placementtm:Place("solar", ids.armsolar, 110 + n, COMMANDER)
 				assert.is_true(key == nil or math.floor(key / 256) ~= cell(3, 2))
@@ -176,7 +247,7 @@ describe("SGO BuildingsTM", function()
 		it("of a lab is not one whose cell before the door is opened", function()
 			buildingstm:open(cell(3, 2), "solar", ids.armsolar)
 			local key = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
-			assert.are_not.equal(cell(2, 2), math.floor(key / 256))
+			assert.are_not.equal(cell(2, 2), cellOf(key))
 		end)
 
 		it(
@@ -199,7 +270,7 @@ describe("SGO BuildingsTM", function()
 			end
 		)
 
-		it("of the energy grow next to a block of theirs first", function()
+		it("of the energy grow next to the first one, without nano turrets", function()
 			for n = 1, 4 do
 				world.ai.placementtm:Place("solar", ids.armsolar, 100 + n, COMMANDER)
 			end
@@ -691,17 +762,17 @@ describe("SGO BuildingsTM", function()
 				{ 517, 200, 296 },
 				{ 1282, 440, 392 },
 				{ 1283, 392, 328 },
-				{ 1538, 368, 560 },
+				{ 1032, 368, 176 },
 				{ 3220, 904, 696 },
-				{ 1040, 440, 184 },
-				{ 1539, 432, 560 },
+				{ 1540, 440, 552 },
+				{ 1033, 432, 176 },
 				{ 3219, 888, 696 },
-				{ 1039, 392, 184 },
-				{ 1537, 304, 560 },
+				{ 1539, 392, 552 },
+				{ 1031, 304, 176 },
 				{ 3234, 904, 712 },
-				{ 1038, 344, 184 },
+				{ 1538, 344, 552 },
+				{ 769, 56, 568 },
 				{ 2561, 824, 56 },
-				{ 2562, 904, 56 },
 				{ 576, 192, "none" },
 			}, GOT)
 		end)

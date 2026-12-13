@@ -5,13 +5,7 @@ shard_include("utility")
 --failed); PlacementTM chooses. A place is a key, cell * KEY_STEP + its place in the cell (BuildingsTM)
 
 local NEAR_REACH = BuildingsTM.NEAR_REACH ---@type table<string, integer>
-local ECO = BuildingsTM.ECO ---@type table<string, boolean>
 local KEY_STEP = BuildingsTM.KEY_STEP ---@type integer
---the letters of the nuclei of EcoAM (eco_lists.lua) where a cell of the role opens first, by kind of nucleus, in order:
---the lab in the L of the T1 (its INDEX), the fusions in the E of the T2
-local NUCLEUS_LETTERS = {
-	fusion = { { "T2", "E" } },
-}
 
 function PlacementTM:initPlaces() --tables used again by every call
 	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
@@ -31,7 +25,7 @@ function PlacementTM:PlaceInNucleus(NUCLEUS, letter, role, defID, builderID, UNI
 			local CELL = buildingstm.OPEN:GetMarked(i)
 			local opens = not CELL and buildingstm:canOpen(i, role, defID, UNIT)
 			if opens then
-				buildingstm:open(i, role, defID)
+				buildingstm:open(i, role, defID, "nucleus")
 				CELL = buildingstm.OPEN:Get(i)
 			end
 			if CELL and CELL.role == role and CELL.defID == defID then
@@ -67,7 +61,7 @@ end
 --x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT, nil if none:
 --nothing is taken
 function PlacementTM:LabSite(defID, UNIT)
-	local i = self:labNucleus("lab", defID, UNIT) or self:bestCandidate("lab", defID, UNIT)
+	local i = self:bestCandidate("lab", defID, UNIT)
 	local PLACES = i and self.ai.placesgm:Places("lab", defID, i)
 	if PLACES and #PLACES >= 2 then
 		return PLACES[1], PLACES[2]
@@ -162,17 +156,19 @@ function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z)
 end
 
 function PlacementTM:openCell(role, defID, UNIT) --the best cell for the role with a place for defID, opened; nil if none
-	local best = self:labNucleus(role, defID, UNIT)
-		or self:nucleusCell(role, defID, UNIT)
-		or self:bestCandidate(role, defID, UNIT)
+	local best, near = self:bestCandidate(role, defID, UNIT)
 	if best then
-		self.ai.buildingstm:open(best, role, defID)
+		self.ai.buildingstm:open(best, role, defID, near)
 	end
 	return best
 end
 
---of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none
+--of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none. Only
+--for a role of NEAR_REACH: the others open as openCell
 function PlacementTM:openNear(role, defID, UNIT, x, z)
+	if not NEAR_REACH[role] then
+		return self:openCell(role, defID, UNIT)
+	end
 	local buildingstm = self.ai.buildingstm
 	local best, least = nil, math.huge ---@type integer?, number
 	for k = 1, buildingstm:candidates(role, x, z) do
@@ -193,58 +189,45 @@ function PlacementTM:openNear(role, defID, UNIT, x, z)
 	return best
 end
 
---the cell of the lab of the T1 nucleus of EcoAM, if the lab fits there
-function PlacementTM:labNucleus(role, defID, UNIT)
-	local buildingstm = self.ai.buildingstm
-	if role ~= "lab" or buildingstm:isAdvanced(defID) then
-		return
-	end
-	for _, NUCLEUS in ipairs(self.ai.ecoam:Nuclei(self.teamId)) do
-		if NUCLEUS.kind == "T1" and buildingstm:canOpen(NUCLEUS.INDEX, role, defID, UNIT) then
-			return NUCLEUS.INDEX
-		end
-	end
-end
-
---the first cell of the letters of NUCLEUS_LETTERS for the role in our nuclei of EcoAM that may open; nil if none
-function PlacementTM:nucleusCell(role, defID, UNIT)
-	local buildingstm = self.ai.buildingstm
-	local NUCLEI = self.ai.ecoam:Nuclei(self.teamId)
-	for _, PAIR in ipairs(NUCLEUS_LETTERS[role] or {}) do
-		for _, NUCLEUS in ipairs(NUCLEI) do
-			for n, i in ipairs(NUCLEUS.kind == PAIR[1] and NUCLEUS.CELLS or {}) do
-				if NUCLEUS.LETTERS[n] == PAIR[2] and buildingstm:canOpen(i, role, defID, UNIT) then
-					return i
-				end
-			end
-		end
-	end
-end
-
---the closest to the base of the cells around the start (and the lab) that may open; of two as close, the higher LabScore.
---For the energy, one next to a block of the same building first: the blocks grow
+--decision 78: of the cells next to the base that may open (BuildingsTM:candidates), the one next to the cell the role
+--prefers the most (BuildingsTM:NearRole), then the closest to the middle of the base; without a cell next to one it
+--prefers, the closest; without a cell next to the base that may open, the closest of the ones around the middle of the
+--base. The first cell of the base, around the start, the closest to the start and its extractors. The cell and the role
+--of the cell next to it that chose it ("start" for the first one, nil without one)
 function PlacementTM:bestCandidate(role, defID, UNIT)
 	local buildingstm = self.ai.buildingstm
-	local count = buildingstm:candidates(role)
-	local baseX, baseZ = buildingstm:basePoint()
+	local first = buildingstm:firstCell() == nil
+	local baseX, baseZ ---@type number?, number?
+	if first then
+		baseX, baseZ = buildingstm:basePoint()
+	else
+		baseX, baseZ = buildingstm:BaseCentre()
+	end
 	if not baseX or not baseZ then
 		return
 	end
+	local best, near = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role), baseX, baseZ)
+	if not best and not first then
+		best = self:closestCandidate(role, defID, UNIT, buildingstm:candidates(role, baseX, baseZ, true), baseX, baseZ)
+	end
+	return best, first and "start" or near
+end
+
+function PlacementTM:closestCandidate(role, defID, UNIT, count, baseX, baseZ)
+	local buildingstm = self.ai.buildingstm
 	local CELLS = self.ai.gridgm.CELLS ---@type table<integer, table>
-	local ecoam = self.ai.ecoam ---@type table
-	local best, least, bestScore, bestJoins = nil, math.huge, 0, false ---@type integer?, number, number, boolean
+	local best, near, least, bestRank = nil, nil, math.huge, math.huge ---@type integer?, string?, number, number
 	for k = 1, count do
 		local i = buildingstm.CANDIDATES[k] --[[@as integer]]
 		if buildingstm:canOpen(i, role, defID, UNIT) then
 			local POS = CELLS[i].POS ---@type table
 			local distance = (POS.x - baseX) ^ 2 + (POS.z - baseZ) ^ 2
-			local score = (role == "lab" and ecoam:LabScore(i, self.teamId) or 0) --[[@as number]]
-			local joins = ECO[role] == true and buildingstm:joined(i, role, defID) ~= nil
-			local closer = distance < least or distance == least and score > bestScore
-			if joins and not bestJoins or joins == bestJoins and closer then
-				best, least, bestScore, bestJoins = i, distance, score, joins
+			local other, rank = buildingstm:NearRole(i, role)
+			rank = rank or math.huge
+			if rank < bestRank or rank == bestRank and distance < least then
+				best, near, least, bestRank = i, other, distance, rank
 			end
 		end
 	end
-	return best
+	return best, near
 end

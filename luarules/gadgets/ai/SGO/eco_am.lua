@@ -3,10 +3,11 @@ shard_include("debug_gm")
 shard_include("eco_lists")
 shard_include("schedule")
 
-EcoAM = class(Module) --where the economy goes: the regions to build on, the nuclei of every team and the fields of metal
+--where the economy goes: the regions to build on, the cells taken by every team (BuildingsTM, decision 78), the advanced
+--nuclei and the fields of metal
+EcoAM = class(Module)
 
-local KINDS = { "T1", "T2", "ADVANCED" } ---@type string[] of the layouts, in the order a team takes them
-local ONE = { T1 = true, T2 = true } ---@type table<string, boolean?> with the lab in the anchor: a team has one of them
+local KINDS = { "ADVANCED" } ---@type string[] of the layouts, in the order a team takes them
 --a cell is to build on where more than this part of it has room for a T3 lab: 4 of the 5 points of MapGM.BUILDABLE
 --TODO on land only: the nuclei under water (MapGM.BUILDABLE_SUB) come later
 local ROOM = 0.75 --@tune 0.375 1
@@ -76,7 +77,7 @@ end
 
 local NONE = {} ---@type table[] the list of a team that is not of SGO, or dead
 
-function EcoAM:Nuclei(teamId) --the nuclei of a team: kind, score, INDEX (the lab, or the nanos), CELLS and their LETTERS now
+function EcoAM:Nuclei(teamId) --the advanced nuclei of a team: kind, score, INDEX (the nanos), CELLS and their LETTERS now
 	local TEAM = self.TEAMS[teamId]
 	return TEAM and TEAM.NUCLEI or NONE
 end
@@ -85,16 +86,22 @@ function EcoAM:CellRole(i) --the letter of the cell i and the team that has it, 
 	return self.ROLE[i], self.OWNER[i]
 end
 
---the score of the best T1 layout with the lab in the cell i, 0 if none. The cells of the nuclei are not free, but the ones of
---teamId, optional, are: they go away if its first lab is elsewhere
-function EcoAM:LabScore(i, teamId)
-	local CELL = self.ai.gridgm.CELLS[i]
-	for _, VARIANT in ipairs(self.VARIANTS.T1) do
-		if self:fits(VARIANT, CELL, teamId, true) then
-			return VARIANT.SCHEME.score
+function EcoAM:Claim(i, teamId, role) --the cell i is taken by the team for the role (BuildingsTM:open), for good
+	self.CLAIM[i], self.CLAIM_ROLE[i] = teamId, role
+	self.CLAIMED[#self.CLAIMED + 1] = i
+end
+
+function EcoAM:Owner(i) --the team that took the cell i, or that has it in a nucleus; nil if none
+	return self.CLAIM[i] or self.OWNER[i]
+end
+
+function EcoAM:LabCells(LIST) --the cells taken for a lab by the teams, at the end of LIST
+	for _, i in ipairs(self.CLAIMED) do
+		if self.CLAIM_ROLE[i] == "lab" then
+			LIST[#LIST + 1] = i
 		end
 	end
-	return 0
+	return LIST
 end
 
 --the groups of spots of a team: GROUP (of MapGM), SPOTS (spot, state and team of each), COUNT by state, territory, threat.
@@ -152,7 +159,7 @@ function EcoAM:centreOf(CELLS) --a new position, the average of the cells
 	return { x = x / #CELLS, z = z / #CELLS }
 end
 
--- the variants: every layout turned and mirrored, as cells from the one of the lab or, without it, of the nanos
+-- the variants: every layout turned and mirrored, as cells from the one of the nanos
 
 function EcoAM:variants()
 	self.VARIANTS = {} ---@type table<string, table[]> kind -> the variants, the highest score first
@@ -200,7 +207,7 @@ function EcoAM:variantsOf(SCHEME) --only the ones that are not the same
 	end
 end
 
-function EcoAM:cellsOf(SCHEME) --the cells of a layout without the X, from its first L or, without it, its first N
+function EcoAM:cellsOf(SCHEME) --the cells of a layout without the X, from its first N
 	local CELLS = {}
 	for row, letters in ipairs(SCHEME.ROWS) do
 		for column = 1, #letters do
@@ -218,14 +225,12 @@ function EcoAM:cellsOf(SCHEME) --the cells of a layout without the X, from its f
 end
 
 function EcoAM:centreOfScheme(CELLS)
-	for _, letter in ipairs({ "L", "N" }) do
-		for _, CELL in ipairs(CELLS) do
-			if CELL.letter == letter then
-				return CELL.dX, CELL.dZ
-			end
+	for _, CELL in ipairs(CELLS) do
+		if CELL.letter == "N" then
+			return CELL.dX, CELL.dZ
 		end
 	end
-	error("a layout without L and N")
+	error("a layout without N")
 end
 
 function EcoAM:newVariant(SCHEME, CELLS) --the variant, and a key that only the ones with the same cells have
@@ -275,6 +280,9 @@ function EcoAM:resetTeams()
 	self.nextTeam = 0 ---@type integer the place in TEAM_LIST of the last one that looked for a nucleus
 	self.ROLE = {} ---@type table<integer, string?> index -> letter of the cell in its nucleus
 	self.OWNER = {} ---@type table<integer, integer?> index -> team
+	self.CLAIM = {} ---@type table<integer, integer?> index -> the team that took it (Claim)
+	self.CLAIM_ROLE = {} ---@type table<integer, string?> index -> its role
+	self.CLAIMED = {} ---@type integer[] the cells taken, in order
 	self.territoryVersion = 0 ---@type integer the one of ControlAM at the last look
 	self.area = {} ---@type integer[] the cells that findPlace tries
 	self.BEST = {} ---@type table the place that findPlace found
@@ -333,6 +341,13 @@ function EcoAM:dropTeam(n) --dead, or no longer here: what it had is free
 	local TEAM = table.remove(self.TEAM_LIST, n) ---@type any
 	self:EchoDebug("drop team", TEAM.id)
 	self:releaseAll(TEAM)
+	for n = #self.CLAIMED, 1, -1 do
+		local i = self.CLAIMED[n]
+		if self.CLAIM[i] == TEAM.id then
+			self.CLAIM[i], self.CLAIM_ROLE[i] = nil, nil
+			table.remove(self.CLAIMED, n)
+		end
+	end
 	self.TEAMS[TEAM.id] = nil
 end
 
@@ -411,7 +426,6 @@ end
 
 -- the cells of the nuclei
 
---a cell of two nuclei has the letter of the last one: the N of the T2 comes after the E of the T1
 function EcoAM:markAll(TEAM)
 	for _, NUCLEUS in ipairs(TEAM.NUCLEI) do
 		for n, i in ipairs(NUCLEUS.CELLS) do
@@ -458,26 +472,11 @@ function EcoAM:isLost(NUCLEUS)
 	return false
 end
 
---for a letter of a nucleus of that kind. ownToo: what the team has counts as free
-function EcoAM:isFree(i, letter, kind, teamId, ownToo)
-	if not self.CAN_BUILD[i] or self.ai.controlam:IsHostile("G", i) then
-		return false
-	end
-	local owner = self.OWNER[i]
-	if not owner then
-		return true
-	end
-	return owner == teamId and (ownToo or self:shares(i, letter, kind))
+function EcoAM:isFree(i) --to build on, not hostile, of no nucleus and taken by no team
+	return self.CAN_BUILD[i] == true and not self:Owner(i) and not self.ai.controlam:IsHostile("G", i)
 end
 
---two nuclei of a team have the same lab, and the nanos of its T2 can take a cell of economy of its T1: they are always at
---a side of the lab
-function EcoAM:shares(i, letter, kind)
-	local role = self.ROLE[i]
-	return letter == "L" and role == "L" or kind == "T2" and letter == "N" and role == "E"
-end
-
-function EcoAM:fits(VARIANT, CELL, teamId, ownToo) --the variant with its lab, or its nanos, in the cell
+function EcoAM:fits(VARIANT, CELL) --the variant with its nanos in the cell
 	local grid = self.ai.gridgm ---@type table
 	local X, Z = CELL.X, CELL.Z
 	if not grid:IsCellInGrid(X + VARIANT.minX, Z + VARIANT.minZ) then
@@ -485,9 +484,9 @@ function EcoAM:fits(VARIANT, CELL, teamId, ownToo) --the variant with its lab, o
 	elseif not grid:IsCellInGrid(X + VARIANT.maxX, Z + VARIANT.maxZ) then
 		return false
 	end
-	local DX, DZ, LETTERS, kind = VARIANT.DX, VARIANT.DZ, VARIANT.LETTERS, VARIANT.SCHEME.kind
+	local DX, DZ, LETTERS = VARIANT.DX, VARIANT.DZ, VARIANT.LETTERS
 	for n = 1, #LETTERS do
-		if not self:isFree(grid:GridToIndex(X + DX[n], Z + DZ[n]), LETTERS[n], kind, teamId, ownToo) then
+		if not self:isFree(grid:GridToIndex(X + DX[n], Z + DZ[n])) then
 			return false
 		end
 	end
@@ -524,8 +523,7 @@ function EcoAM:addNucleus(TEAM) --true if there was room for one
 		return false
 	end
 	for _, kind in ipairs(KINDS) do
-		local best = self:bestScore(TEAM, kind)
-		if not (ONE[kind] and best > 0) and self:findPlace(TEAM, kind, best) then
+		if self:findPlace(TEAM, kind, self:bestScore(TEAM, kind)) then
 			self:takePlace(TEAM)
 			return true
 		end
@@ -548,9 +546,9 @@ function EcoAM:findPlace(TEAM, kind, least) --the best one in BEST; false if non
 	BEST.VARIANT = nil ---@type any
 	local grid = self.ai.gridgm
 	local ANCHOR = grid.CELLS[TEAM.ANCHOR]
-	for n = 1, grid:AreaCells(ANCHOR.X, ANCHOR.Z, ONE[kind] and 0 or REACH, area) do
+	for n = 1, grid:AreaCells(ANCHOR.X, ANCHOR.Z, REACH, area) do
 		local i = area[n]
-		if self:isFree(i, ONE[kind] and "L" or "N", kind, TEAM.id) then --all the variants have it
+		if self:isFree(i) then --all the variants have it
 			self:tryVariants(TEAM, kind, least, grid.CELLS[i])
 		end
 	end
@@ -564,7 +562,7 @@ function EcoAM:tryVariants(TEAM, kind, least, CELL)
 		if score < least or BEST.VARIANT and score < BEST.VARIANT.SCHEME.score then
 			return --and so are all the next ones
 		end
-		if self:fits(VARIANT, CELL, TEAM.id) and self:isReached(TEAM, VARIANT, CELL) then
+		if self:fits(VARIANT, CELL) and self:isReached(TEAM, VARIANT, CELL) then
 			self:comparePlace(TEAM, VARIANT, CELL)
 		end
 	end
@@ -802,7 +800,7 @@ end
 -- debug drawing
 
 local COLOURS = Toolbox.COLOURS
-local LETTER_COLOURS = { L = "white", N = "aqua", E = "yellow", A = "red", C = "purple" } ---@type table<string, string> the cells in its Glass
+local LETTER_COLOURS = { N = "aqua", A = "red", C = "purple" } ---@type table<string, string> the cells in its Glass
 
 function EcoAM:DrawDebug()
 	if not DebugGM.Clear(self) then

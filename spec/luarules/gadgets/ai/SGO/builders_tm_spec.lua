@@ -1276,7 +1276,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ CMD.RECLAIM, "reclaim" }, { cmdID, builder.job })
 			assert.matches(
 				"^%[SGO reclaim%] team=1 frame=0 cell=8 room=reclaim why=covered when laid out",
-				world.echoes[1]
+				world.echoes[#world.echoes]
 			)
 			local x, z = world.units[panel].x, world.units[panel].z
 			SgoTeam.dead(world, panel)
@@ -1490,8 +1490,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "tryMex", false, "none" },
 				{ "tryTower", true, 1359, -ids.armllt, 376, 376 },
 				{ "tryPlace", true, 1360, -ids.armllt, 392, 376 },
-				{ "tryBuildpower", true, 1539, -ids.armnanotc, 392, 552 },
-				{ "tryBuildpower", true, 1538, -ids.armnanotc, 344, 552 },
+				{ "tryBuildpower", true, 524, -ids.armnanotc, 184, 392 },
+				{ "tryBuildpower", true, 520, -ids.armnanotc, 184, 344 },
 			}, GOT)
 		end)
 	end)
@@ -1611,63 +1611,23 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "fusion", false, "none", nil, nil, nil, "" },
 				{ "anano", false, "none", nil, nil, nil, "" },
 				{ "aconverter", false, "none", nil, nil, nil, "" },
-				{
-					"storage",
-					false,
-					"none",
-					nil,
-					nil,
-					nil,
-					"NearBase(mix,11,table) PlaceNear(mix,11,53,table,384,384)",
-				},
-				{
-					"mstorage",
-					false,
-					"none",
-					nil,
-					nil,
-					nil,
-					"NearBase(mix,14,table) PlaceNear(mix,14,54,table,384,384)",
-				},
-				{
-					"converter",
-					false,
-					"none",
-					nil,
-					nil,
-					nil,
-					"NearBase(mix,15,table) PlaceNear(mix,15,55,table,384,384)",
-				},
+				{ "storage", true, 1538, 10, 264, 384, "NearBase(mix,11,table) PlaceNear(mix,11,53,table,384,384)" },
+				{ "mstorage", true, 1546, -14, 416, 544, "NearBase(mix,14,table) PlaceNear(mix,14,54,table,384,384)" },
+				{ "converter", true, 1547, -15, 448, 544, "NearBase(mix,15,table) PlaceNear(mix,15,55,table,384,384)" },
 				{ "radar", false, "none", nil, nil, nil, "" },
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
 				{ "startEnergy", true, 1796, -4, 648, 136, "PlaceNear(outpost,4,58,table,640,128)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
-				{
-					"converter",
-					false,
-					"none",
-					nil,
-					nil,
-					nil,
-					"NearBase(mix,15,table) PlaceNear(mix,15,61,table,384,384)",
-				},
-				{
-					"mstorage",
-					false,
-					"none",
-					nil,
-					nil,
-					nil,
-					"NearBase(mix,14,table) PlaceNear(mix,14,62,table,384,384)",
-				},
+				{ "converter", false, "none", nil, nil, nil, "" },
+				{ "mstorage", false, "none", nil, nil, nil, "" },
 				{ "nano", false, "none", nil, nil, nil, "" },
 				{ "lab", true, 2305, -5, 576, 576, "Place(lab,5,64,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 42, nil, "" },
 				{ "expand", true, -3, 10, 520, 128, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
-				{ "baseRadar", true, 1543, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,69,table,384,384)" },
+				{ "baseRadar", true, 1548, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,69,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
 				{ "frontMex", false, "none", nil, nil, nil, "FrontPoint()" },
 				{ "frontTower", false, "none", nil, nil, nil, "FrontPoint()" },

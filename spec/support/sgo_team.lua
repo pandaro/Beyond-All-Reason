@@ -609,11 +609,13 @@ local function newAI(world)
 			return world.nuclei
 		end,
 		CellRole = function(_, i)
-			local owner = world.owners[i]
-			return owner and "E", owner
+			return world.letters[i], world.owners[i]
 		end,
-		LabScore = function()
-			return 0
+		Claim = function(_, i, teamId)
+			world.owners[i] = teamId
+		end,
+		Owner = function(_, i)
+			return world.owners[i]
 		end,
 		SpotState = function(_, spot)
 			return world.spotStates[spot] or "free"
@@ -958,7 +960,8 @@ local function newModule(world, className)
 end
 
 -- The world: world.frame, world.units (unitID -> name, team, x, z, facing, beingBuilt, building, cmd), world.spots
--- (the metal spots, given to new), world.starts, world.nuclei, world.owners (cell -> team for EcoAM), world.threat
+-- (the metal spots, given to new), world.starts, world.nuclei, world.owners (cell -> team for EcoAM, taken with Claim),
+-- world.letters (cell -> letter of an advanced nucleus), world.threat
 -- (cell -> threat), world.spotStates, world.unreachable and world.badSites ("x z" -> true), world.paths ("x z" -> the
 -- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage, world.metal and
 -- world.metalStorage, world.flows (resource -> the rest of GetTeamResources), world.history (the samples of
@@ -973,7 +976,7 @@ function SgoTeam.new(spots)
 	world.spots = spots or {}
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
 	world.starts[SgoTeam.ENEMY_TEAM] = { x = 128 + 3 * 256, z = 128 + 2 * 256 } -- cell 4, 3
-	world.nuclei, world.owners, world.threat, world.spotStates = {}, {}, {}, {}
+	world.nuclei, world.owners, world.letters, world.threat, world.spotStates = {}, {}, {}, {}, {}
 	world.unreachable, world.badSites, world.paths, world.costPaths = {}, {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)

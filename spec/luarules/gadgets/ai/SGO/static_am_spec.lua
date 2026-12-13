@@ -89,6 +89,9 @@ describe("SGO StaticAM", function()
 			Nuclei = function()
 				return {}
 			end,
+			LabCells = function(_, LIST)
+				return LIST
+			end,
 		}
 		ally.zonesgm = {
 			Zones = function()
