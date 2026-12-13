@@ -16,28 +16,6 @@ local function lowerKey(a, b) --of two places as close, the lower key
 	return a.i * KEY_STEP + a.n < b.i * KEY_STEP + b.n
 end
 
---a place for defID in the cells of the letter in the nucleus of EcoAM, for the role, promised to builderID of type
---UNIT: its key and x, z. The first free place of a cell opened for it, or of a cell that may open; nil if none
-function PlacementTM:PlaceInNucleus(NUCLEUS, letter, role, defID, builderID, UNIT)
-	local buildingstm = self.ai.buildingstm
-	for n, i in ipairs(NUCLEUS.CELLS) do
-		if NUCLEUS.LETTERS[n] == letter then
-			local CELL = buildingstm.OPEN:GetMarked(i)
-			local opens = not CELL and buildingstm:canOpen(i, role, defID, UNIT)
-			if opens then
-				buildingstm:open(i, role, defID, "nucleus")
-				CELL = buildingstm.OPEN:Get(i)
-			end
-			if CELL and CELL.role == role and CELL.defID == defID then
-				local key, x, z = buildingstm:takePlace(i, CELL, builderID)
-				if key then
-					return key, x, z
-				end
-			end
-		end
-	end
-end
-
 --a place for defID in a cell of the role for the builder builderID, of type UNIT, promised to it; its key and x, z. The
 --first free place of the first cell of the role opened that has one, or of a new cell; nil if none
 function PlacementTM:Place(role, defID, builderID, UNIT)

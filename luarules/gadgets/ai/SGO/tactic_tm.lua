@@ -54,7 +54,7 @@ local ADVANTAGE_EVEN = 300 --@tune 150 600
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
 --the metal in excess that lasts, the strong consideration of the level 2 (the user, T57c): it stays high in the
 --storage and more is made than spent; either alone is the metal of the start, or noise on an empty storage (Comet,
---T57c). Of lab:t2 and of the advanced nuclei (tactic_t2.lua)
+--T57c). Of lab:t2 (tactic_t2.lua)
 local METAL_HELD = {
 	all = {
 		{ input = "metalHeld", curve = "linear", from = 0.3, to = 0.6 },
@@ -68,7 +68,7 @@ local ENERGY_NEEDED = {
 		{ input = "energyLevel", curve = "inverse", from = 0.2, to = 0.3 },
 	},
 }
-TacticTM.METAL_HELD, TacticTM.ENERGY_NEEDED = METAL_HELD, ENERGY_NEEDED
+TacticTM.ENERGY_NEEDED = ENERGY_NEEDED
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
 --(mode: the mission of MilitaryTM) is added by the files of the missions (AddOption), with their inputs (AddInput)
@@ -240,9 +240,9 @@ local OPTIONS = {
 		family = "build",
 		job = "fusion",
 		pending = 1,
-		CONSIDERATIONS = { --the energy is needed, or the advanced nucleus that we fill wants its first fusions
+		CONSIDERATIONS = { --the energy is needed
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
-			{ any = { ENERGY_NEEDED, { input = "nucleusFusion", curve = "linear", from = 0, to = 1 } } },
+			ENERGY_NEEDED,
 			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
 		},
 	},
@@ -257,18 +257,6 @@ local OPTIONS = {
 			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
 			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
 			{ input = "aconverted", curve = "inverse", from = 0.7, to = 0.8 },
-			--the coordinator: in the C cells of the advanced nucleus that we fill, once its nanos are all there
-			{ input = "nucleusConverters", curve = "linear", from = 0, to = 1 },
-		},
-	},
-	{
-		name = "nucleus:nano",
-		family = "build",
-		job = "anano",
-		pending = 2,
-		CONSIDERATIONS = { --the cell N of the advanced nucleus that we fill, after its fusions, while the energy holds
-			{ input = "nucleusNanos", curve = "linear", from = 0, to = 1 },
-			{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 }, --as buildpower
 		},
 	},
 	{
@@ -342,7 +330,6 @@ local GENERALIST = {
 	mex2 = 0.9,
 	fusion = 1,
 	aconverter = 0.6,
-	["nucleus:nano"] = 0.9,
 	order = 1,
 	["batch:builder"] = 1,
 	["batch:army"] = 1,
@@ -387,7 +374,6 @@ local PROFILES = {
 		mex2 = 1.2,
 		fusion = 1.3,
 		aconverter = 0.8,
-		["nucleus:nano"] = 1.2,
 		["batch:builder"] = 1.3,
 		["batch:army"] = 0.6,
 		["military:attack"] = 0.6,
@@ -451,10 +437,6 @@ local INPUT_ORDER = {
 	"metalHeld",
 	"metalSurplus",
 	"newLab", --reads metalHeld and metalSurplus (spareLab)
-	"nucleusStep",
-	"nucleusFusion",
-	"nucleusNanos",
-	"nucleusConverters",
 	"upgrades",
 	"orders",
 } ---@type string[] then the inputs of AddInput, in the order they come
@@ -630,7 +612,6 @@ function TacticTM:Update()
 		self:writeLine(self.BUILDERS, now, self.INTENTS, "build")
 	end
 	self:watchOpening()
-	self:watchNuclei()
 	self:watchGift()
 	self:lookZones()
 	self:DrawDebug()
@@ -1381,7 +1362,7 @@ function TacticTM:UnitCreated(unit, unitDefId, teamId, builderId)
 		return
 	end
 	self:zoneCreated(UNIT)
-	self:t2Created(unitID, unitDefId)
+	self:t2Created(unitDefId)
 end
 
 function TacticTM:UnitDead(unit)

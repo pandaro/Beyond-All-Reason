@@ -86,9 +86,6 @@ describe("SGO StaticAM", function()
 				local POS = world.starts[teamId]
 				return POS and world.grid:PosToIndex(POS)
 			end,
-			Nuclei = function()
-				return {}
-			end,
 			LabCells = function(_, LIST)
 				return LIST
 			end,

@@ -80,7 +80,6 @@ describe("SGO TacticTM", function()
 			"mex2",
 			"fusion",
 			"aconverter",
-			"nucleus:nano",
 			"order",
 			"batch:builder",
 			"military:attack",

@@ -799,10 +799,9 @@ function JOBS.fusion(self, builder, INTENT)
 	return self:tryFusion(builder, INTENT)
 end
 
-function JOBS.anano(self, builder, INTENT)
-	return self:tryNucleus(builder, INTENT)
+function JOBS.aconverter(self, builder, INTENT)
+	return self:tryAconverter(builder, INTENT)
 end
-JOBS.aconverter = JOBS.anano
 
 function JOBS.radar(self, builder, INTENT)
 	local defID = self.DEFS.radar
@@ -1041,8 +1040,7 @@ function BuildersTM:tryMex2(builder)
 end
 
 --the fusion of the level 2, or the advanced one if the builder builds it, TacticTM wants it (AdvancedFusion) and fewer
---than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in the A cells of
---our advanced nuclei opened, in order (TacticTM:OpenNuclei), else in a cell of its own (tryPlace)
+--than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in a cell of its own (tryPlace)
 function BuildersTM:tryFusion(builder, INTENT)
 	local tactictm = self.ai.tactictm
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
@@ -1053,38 +1051,16 @@ function BuildersTM:tryFusion(builder, INTENT)
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	for _, NUCLEUS in ipairs(tactictm:OpenNuclei()) do
-		if self:placeInNucleus(builder, NUCLEUS, "A", "fusion", defID) then
-			return true
-		end
-	end
 	return self:tryPlace(builder, "fusion", defID)
 end
 
---the jobs in the advanced nucleus that TacticTM fills (CurrentNucleus): the letter of its cells, the role and the kind
---of FactionLists
-local NUCLEUS_JOBS = {
-	anano = { letter = "N", role = "nano", kind = "nano" },
-	aconverter = { letter = "C", role = "aconverter", kind = "aconverter" },
-}
-
-function BuildersTM:tryNucleus(builder, INTENT)
-	local JOB = NUCLEUS_JOBS[INTENT.job]
-	local defID = self.DEFS[JOB.kind]
-	local NUCLEUS = self.ai.tactictm:CurrentNucleus()
-	if not NUCLEUS or not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+--the advanced converter, while fewer than pending are under way, in a cell of its own (tryPlace)
+function BuildersTM:tryAconverter(builder, INTENT)
+	local defID = self.DEFS.aconverter
+	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	return self:placeInNucleus(builder, NUCLEUS, JOB.letter, JOB.role, defID)
-end
-
-function BuildersTM:placeInNucleus(builder, NUCLEUS, letter, role, defID)
-	local key, x, z = self.ai.placementtm:PlaceInNucleus(NUCLEUS, letter, role, defID, builder.id, builder.UNIT)
-	if not key then
-		return false
-	end
-	builder:Build(role, key, defID, x, z)
-	return true
+	return self:tryPlace(builder, "aconverter", defID)
 end
 
 --the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: next to the base, decision 78);

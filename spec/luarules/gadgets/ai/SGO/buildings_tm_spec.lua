@@ -202,6 +202,32 @@ describe("SGO BuildingsTM", function()
 			}, { cellLines()[2], cellLines()[3], cellLines()[4] })
 		end)
 
+		it("of a fusion go next to the nano turrets", function()
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			buildingstm:open(cell(3, 2), "nano", ids.armnanotc)
+			local i = cellOf(world.ai.placementtm:Place("fusion", ids.armfus, 100, COMMANDER))
+			local X, Z = world.grid:IndexToGrid(i)
+			assert.are.equal(1, math.abs(X - 3) + math.abs(Z - 2))
+			assert.are.same({ i, "fusion", "nano" }, { cellLines()[3][1], cellLines()[3][2], cellLines()[3][3] })
+		end)
+
+		it("of an advanced converter go next to the nano turrets, else next to the mix", function()
+			for _, NANO in ipairs({ false, true }) do
+				load()
+				buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+				buildingstm:open(cell(1, 2), "mix", ids.armestor)
+				if NANO then
+					buildingstm:open(cell(3, 2), "nano", ids.armnanotc)
+				end
+				local i = cellOf(world.ai.placementtm:Place("aconverter", ids.armmmkr, 100, COMMANDER))
+				local X, Z = world.grid:IndexToGrid(i)
+				local LINE = cellLines()[NANO and 4 or 3]
+				local nextX = NANO and 3 or 1
+				assert.are.same({ i, "aconverter", NANO and "nano" or "mix" }, { LINE[1], LINE[2], LINE[3] })
+				assert.are.equal(1, math.abs(X - nextX) + math.abs(Z - 2))
+			end
+		end)
+
 		it(
 			"without one next to a cell that the role prefers, are the free one closest to the middle of the base",
 			function()
@@ -226,7 +252,7 @@ describe("SGO BuildingsTM", function()
 			assert.are.equal(cell(3, 3), cellOf(key))
 		end)
 
-		it("without a nucleus, the closest to the start", function()
+		it("of the first lab, the closest to the start", function()
 			local key, x, z = world.ai.placementtm:Place("lab", ids.armlab, 100, COMMANDER)
 			assert.are.equal(cell(2, 2), math.floor(key / 256))
 			assert.are.same({ 448, 320 }, { x, z })
@@ -745,10 +771,7 @@ describe("SGO BuildingsTM", function()
 				add(ask("PlaceNear", "outpost", ids.armllt, 140 + n, BUILDER, 900, 700))
 				add(ask("PlaceNear", "nano", ids.armnanotc, 150 + n, BUILDER, 448, 320))
 			end
-			world.nuclei =
-				{ { kind = "T2", INDEX = cell(4, 1), CELLS = { cell(4, 1), cell(5, 1) }, LETTERS = { "E", "E" } } }
 			add(ask("Place", "fusion", ids.armsolar, 160, COMMANDER))
-			add(ask("PlaceInNucleus", world.nuclei[1], "E", "fusion", ids.armsolar, 161, COMMANDER))
 			add(ask("LabSite", ids.armlab, COMMANDER))
 			assert.are.same({
 				{ 448, 320, "none" },
@@ -772,7 +795,6 @@ describe("SGO BuildingsTM", function()
 				{ 3234, 904, 712 },
 				{ 1538, 344, 552 },
 				{ 769, 56, 568 },
-				{ 2561, 824, 56 },
 				{ 576, 192, "none" },
 			}, GOT)
 		end)

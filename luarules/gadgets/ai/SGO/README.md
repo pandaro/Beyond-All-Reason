@@ -63,11 +63,11 @@ Every module has a scope (its suffix) and one role:
 | `BlobsAM` | ally | perceiver | the enemies in lumps, and how much of a lump can reach a place in a time |
 | `ControlAM` | ally | perceiver | territory, the points that count, the front; where a point is for a team of SGO |
 | `StaticAM` | ally | perceiver | where the defence has holes: traffic, entries, cheapest paths to what we have |
+| `EcoAM` | ally | perceiver | what the teams of the alliance share about the economy: the cells each team took (`Claim`, `Owner`, `LabCells`), the anchor of each team, the starts, who has a spot |
 | `EconomyTM` | team | perceiver | how the economy of the team goes: now, history, trends |
 | `BuildingsTM` | team | perceiver | the state of the places: the cells opened for a role, which places are free, promised or taken, the extractors on the spots; it answers questions ("the free places of this kind in this cell"), it does not choose |
 | `StrategyAM` | ally | decider | the roles of the teams, their lanes, orders, reactions, big projects |
-| `EcoAM` | ally | decider | the economy nuclei of the teams (which cells, which letters) and the fields of metal (the groups of spots of `MapGM`); it also gives readings: the regions, the starts, who has a spot |
-| `TacticTM` | team | decider | what the team builds, what the labs make, what the army does (`Pick`, `Intents`); which zone to take; which advanced nucleus to fill; the roles of the builders |
+| `TacticTM` | team | decider | what the team builds, what the labs make, what the army does (`Pick`, `Intents`); which zone to take; the roles of the builders |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder; which tower |
 | `PlacementTM` | team | decider | where: the point of a tower, the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
 | `MilitaryTM` | team | decider | the missions of the army: which mission for a squad, its target, the force it needs, whether to engage or retreat and where; it hears how each mission came out and keeps a trace of the failures. It gives no order and reads nothing of the engine but the frame |
@@ -76,7 +76,7 @@ Every module has a scope (its suffix) and one role:
 | `SquadsTM` | team | executor | the squads of the army as objects: members, forming, merge and split, supports, the way to the goal, the orders and their timeouts, the outcome of a trip told back to `MilitaryTM`. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_split.lua`, `squads_supports.lua`, `squads_move.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
 | `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it |
 
-Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `eco_lists.lua` holds the layouts of the economy used by `EcoAM`. `strategy_lanes.lua` and `strategy_reactions.lua` are of `StrategyAM`; `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua`, `tactic_t2.lua` and `tactic_orders.lua` are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `openings.lua` holds the openings, as data.
+Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `strategy_lanes.lua` and `strategy_reactions.lua` are of `StrategyAM`; `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua`, `tactic_t2.lua` and `tactic_orders.lua` are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `openings.lua` holds the openings, as data.
 
 Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`Utility`, the engine of the scores of every choice, below), `trace.lua` (`Trace`, the trace of the jobs that failed), `DebugGM` and `Profile` (`profile.lua`), which are tools. No decision of the game reads `DebugGM`: with `REGISTER_COMMAND` and `BLACKBOX` off the game is the same.
 
@@ -92,7 +92,7 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 - `MilitaryTM` asks `TacticTM:Pick` for the mission of a squad: a decider that asks another.
 - `EconomyTM` says which energy to make (`EnergyKind`), and reads `TacticTM` (an urgent order stops the spending: `Blocked`) and `BuildersTM` (the builders waiting, their needs).
 - `BuildingsTM` keeps the trace of the places where an order failed and leaves them out of the free places it gives.
-- `BuildersTM` still chooses some things itself: the letter of a nucleus for a job (`NUCLEUS_JOBS`, the A cells for the fusions), whether to help or build (`tryHelp`, `mayHelp`), whether to defend (`mayDefend`, `areaDefence`, `groupTower`, `tryFirstTower`), the urgent order (`tryUrgent`), the reclaim of a lab (`tryReclaimLab`), the energy and the nano turrets (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
+- `BuildersTM` still chooses some things itself: whether to help or build (`tryHelp`, `mayHelp`), whether to defend (`mayDefend`, `areaDefence`, `groupTower`, `tryFirstTower`), the urgent order (`tryUrgent`), the reclaim of a lab (`tryReclaimLab`), the energy and the nano turrets (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
 - `BuildersTM` reports the jobs that failed, not the other outcomes (done, builder dead, expired): no decider reads them yet.
 
 ### The files of the army
@@ -188,7 +188,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
    - The flags mix the profiles of the roles (`TacticTM.PROFILES`): weights and shares of eco, defence and army.
    - A role with a flag of 30 or more has a lab of its own (`front`, `air`, `water`); under that, towers of the role.
    - The opening (`openings.lua`) is played on events, then the utility decides alone.
-   - Level 2 (`tactic_t2.lua`): one advanced lab, an advanced builder, then the advanced nuclei.
+   - Level 2 (`tactic_t2.lua`): one advanced lab, an advanced builder, then the advanced extractors, fusions and converters in cells of their own.
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
    - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
 4. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
@@ -271,7 +271,7 @@ To measure it again, play games with `DebugGM.BLACKBOX = true` and read their in
 | `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
 | blobs | `BlobsAM` | ally | lumps of enemies |
-| `REGIONS`, nuclei, `FIELDS` | `EcoAM` | ally | where to build, nuclei of each team, fields of metal |
+| cells taken, anchors, spots | `EcoAM` | ally | the cells of each team, the anchor of each team, who has a spot |
 | territory, points | `ControlAM` | ally | see above |
 | traffic, entries | `StaticAM` | ally | see above |
 

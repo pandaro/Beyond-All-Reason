@@ -3,11 +3,9 @@ shard_include("openings")
 --the level 2 of the team (the user, 7-8 December 2026): the option lab:t2 of TacticTM, on events, makes one advanced lab,
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
---builders do the options mex2, fusion and aconverter; the T1 labs are reclaimed when the metal is short while the
---advanced lab makes something (LabToReclaim). With an advanced builder and the metal in excess that lasts, an advanced
---nucleus of EcoAM opens (watchNuclei, "CCC / ANA / CCC"), filled in order (the coordinator, T57c): the fusions of its A
---cells, then its cell N full of nano turrets, then the advanced converters of its C cells; with it full and the metal
---still in excess, another one. A line "[SGO t2]" at every step, always written: they are few
+--builders do the options mex2, fusion and aconverter, in cells of their own next to the base (decision 79: no fixed
+--layouts); the T1 labs are reclaimed when the metal is short while the advanced lab makes something (LabToReclaim). A
+--line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
 --decision 65 (the user): the advanced lab only with the metal income at T2_INCOME or over, and never well behind: our army
@@ -16,12 +14,7 @@ local T2_INCOME = 25 --@tune 15 40
 local T2_BEHIND = 0.5 --@tune 0.3 0.8
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
-local MAX_ADVANCED = 2 --@tune 1 4 advanced nuclei opened at most
-local NUCLEUS_HELD = 0.5 --@tune 0.25 1 the least of the metal in excess (TacticTM.METAL_HELD) for an advanced nucleus to open
-local NUCLEUS_FUSIONS = 1 --@tune 1 2 fusions in the A cells of a nucleus before its nano turrets
-local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one, in the nuclei too (the user: 2 to 4)
---the steps of an advanced nucleus: none open or all full, its fusions, its nano turrets, its converters, full
-local STEP_NONE, STEP_FUSION, STEP_NANO, STEP_CONVERTER, STEP_FULL = 0, 1, 2, 3, 4
+local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
 local RECLAIM_LEVEL = 0.05 --@tune 0.025 0.1 part of the metal storage under which the metal is short, now and over RECLAIM_MINUTES
 local RECLAIM_MINUTES = 1 --@tune 1 2
 local GIFT_GRACE = 90 --@tune 45 180 frames for a builder given to an ally to leave the team: later the gift failed, and it is ours
@@ -39,15 +32,6 @@ local spGetUnitDefID = Spring.GetUnitDefID
 local INPUTS = TacticTM.INPUTS
 local NONE = {} ---@type table[]
 
-local function contains(LIST, value)
-	for _, other in ipairs(LIST) do
-		if other == value then
-			return true
-		end
-	end
-	return false
-end
-
 ---@class SgoT2
 ---@field LAB table? the record of LabsTM of the advanced lab that asked first
 ---@field batch integer the batches of Openings.T2_LAB_QUEUE asked
@@ -57,9 +41,6 @@ end
 ---@field DONE table<string, integer> and finished
 ---@field written boolean the line of the choice is written
 ---@field reclaimId integer? the T1 lab that a builder reclaims
----@field NUCLEI table[] the advanced nuclei of EcoAM opened, in order
----@field FULL table<table, boolean?> nucleus -> its line "full" is written
----@field CURRENT table? the first of NUCLEI not full, at the last refresh
 ---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
 ---GIVEN (team -> unit ID), unitID and frame of the last one given, until it leaves
 
@@ -74,9 +55,6 @@ function TacticTM:initT2()
 		DONE = { lab = 0, mex2 = 0, fusion = 0, afusion = 0, aconverter = 0 },
 		written = false,
 		reclaimId = nil,
-		NUCLEI = {},
-		FULL = {},
-		CURRENT = nil,
 		GIFT = { TEAMS = nil, asked = 0, GIVEN = {}, unitID = nil, frame = 0 },
 	}
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
@@ -190,61 +168,7 @@ function INPUTS.aconverted(self)
 	return self:convertedWith("aconverter")
 end
 
---the step of the first advanced nucleus opened that is not full (STEP_FUSION, STEP_NANO, STEP_CONVERTER); STEP_NONE
---without one. That nucleus is the one that CurrentNucleus gives
-function INPUTS.nucleusStep(self)
-	local T2 = self.T2
-	T2.CURRENT = nil
-	for _, NUCLEUS in ipairs(T2.NUCLEI) do
-		local step = self:nucleusStep(NUCLEUS)
-		if step ~= STEP_FULL then
-			T2.CURRENT = NUCLEUS
-			return step
-		end
-	end
-	return STEP_NONE
-end
-
-function INPUTS.nucleusFusion(self)
-	return self:Input("nucleusStep") == STEP_FUSION and 1 or 0
-end
-
-function INPUTS.nucleusNanos(self)
-	return self:Input("nucleusStep") == STEP_NANO and 1 or 0
-end
-
-function INPUTS.nucleusConverters(self)
-	return self:Input("nucleusStep") == STEP_CONVERTER and 1 or 0
-end
-
---of an advanced nucleus: STEP_FUSION while its A cells have fewer than NUCLEUS_FUSIONS fusions, of either level, and
---room for one; then STEP_NANO while its cell N has room for a nano turret; then STEP_CONVERTER while its C cells have
---room for an advanced converter; then STEP_FULL
-function TacticTM:nucleusStep(NUCLEUS)
-	local DEFS = self.ai.builderstm.DEFS ---@type table<string, integer>
-	local buildingstm = self.ai.buildingstm
-	local fusions, room = buildingstm:InNucleus(NUCLEUS, "A", "fusion", DEFS.fusion or 0, DEFS.afusion)
-	if fusions < NUCLEUS_FUSIONS and room then
-		return STEP_FUSION
-	end
-	local _, nanoRoom = buildingstm:InNucleus(NUCLEUS, "N", "nano", DEFS.nano or 0, nil)
-	if nanoRoom then
-		return STEP_NANO
-	end
-	local _, converterRoom = buildingstm:InNucleus(NUCLEUS, "C", "aconverter", DEFS.aconverter or 0, nil)
-	return converterRoom and STEP_CONVERTER or STEP_FULL
-end
-
 -- what the executors ask
-
-function TacticTM:OpenNuclei() --the advanced nuclei of EcoAM opened, in order: do not change the list
-	return self.T2.NUCLEI
-end
-
-function TacticTM:CurrentNucleus() --the advanced nucleus that is filled now (nucleusStep), nil if none
-	self:refresh(false)
-	return self.T2.CURRENT
-end
 
 function TacticTM:EnergyNeeded() --the energy rule of the fusion (TacticTM.ENERGY_NEEDED) is over 0
 	self:refresh(false)
@@ -473,115 +397,32 @@ function TacticTM:watchGift()
 	end
 end
 
--- the advanced nuclei: one opens on the turn, with an advanced builder of ours, the metal in excess (NUCLEUS_HELD), the
--- ones opened all full and fewer than MAX_ADVANCED; a lost one is no longer ours
-
-function TacticTM:watchNuclei()
-	local T2, NUCLEI = self.T2, self.T2.NUCLEI
-	local OURS = self.ai.ecoam:Nuclei(self.teamId)
-	for n = #NUCLEI, 1, -1 do
-		if not contains(OURS, NUCLEI[n]) then
-			local NUCLEUS = table.remove(NUCLEI, n)
-			self:t2Line("nucleus", string.format("state=lost index=%d open=%d", NUCLEUS.INDEX, #NUCLEI))
-		end
-	end
-	for _, NUCLEUS in ipairs(NUCLEI) do
-		local full = self:nucleusStep(NUCLEUS) == STEP_FULL
-		if full ~= (T2.FULL[NUCLEUS] == true) then
-			T2.FULL[NUCLEUS] = full
-			self:t2Line("nucleus", self:nucleusText(NUCLEUS, full and "full" or "again"))
-		end
-	end
-	local VALUES = self.VALUES
-	if VALUES.t2Builders == 0 or #NUCLEI >= MAX_ADVANCED or VALUES.nucleusStep ~= STEP_NONE then
-		return
-	elseif (Utility.Consider(TacticTM.METAL_HELD, TacticTM.ReadInput, self, nil)) < NUCLEUS_HELD then
-		return
-	end
-	for _, NUCLEUS in ipairs(OURS) do
-		if NUCLEUS.kind == "ADVANCED" and not contains(NUCLEI, NUCLEUS) then
-			NUCLEI[#NUCLEI + 1] = NUCLEUS
-			self:refresh(true)
-			local text = "%s metal_held=%.2f metal_surplus=%.2f"
-			self:t2Line(
-				"nucleus",
-				string.format(text, self:nucleusText(NUCLEUS, "open"), VALUES.metalHeld, VALUES.metalSurplus)
-			)
-			return
-		end
-	end
-end
-
---"state=open index=34 open=1 fusions=0 nanos=0 aconverters=0": the buildings of ours in its cells, built, under way or
---promised
-function TacticTM:nucleusText(NUCLEUS, state)
-	local DEFS = self.ai.builderstm.DEFS ---@type table<string, integer>
-	local buildingstm = self.ai.buildingstm
-	local fusions = buildingstm:InNucleus(NUCLEUS, "A", "fusion", DEFS.fusion or 0, DEFS.afusion)
-	local nanos = buildingstm:InNucleus(NUCLEUS, "N", "nano", DEFS.nano or 0, nil)
-	local converters = buildingstm:InNucleus(NUCLEUS, "C", "aconverter", DEFS.aconverter or 0, nil)
-	local text = "state=%s index=%d open=%d fusions=%d nanos=%d aconverters=%d"
-	return string.format(text, state, NUCLEUS.INDEX, #self.T2.NUCLEI, fusions, nanos, converters)
-end
-
---the letter of the cell under unitID in an advanced nucleus opened, and that nucleus; nil if none
-function TacticTM:nucleusAt(unitID)
-	local x, _, z = spGetUnitPosition(unitID)
-	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
-	for _, NUCLEUS in ipairs(i and self.T2.NUCLEI or NONE) do
-		for n, j in ipairs(NUCLEUS.CELLS) do
-			if j == i then
-				return NUCLEUS.LETTERS[n], NUCLEUS
-			end
-		end
-	end
-end
-
 -- the events: the advanced buildings of ours, and the T1 lab reclaimed
 
---the kinds of the buildings of the level 2 and of the advanced nuclei: the event of the nucleus for each, in the cells
---of that letter
-local NUCLEUS_EVENTS = {
-	fusion = { "A", "fusion" },
-	afusion = { "A", "fusion" },
-	aconverter = { "C", "aconverter" },
-	nano = { "N", "nano" },
-}
+local T2_KINDS = { "mex2", "fusion", "afusion", "aconverter" } ---@type string[] the buildings of the level 2 but the lab
 
-function TacticTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter, nano; nil if none
+function TacticTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter; nil if none
 	if defId == self:T2Lab() then
 		return "lab"
 	end
-	for _, kind in ipairs({ "mex2", "fusion", "afusion", "aconverter", "nano" }) do
+	for _, kind in ipairs(T2_KINDS) do
 		if self.ai.builderstm.DEFS[kind] == defId then
 			return kind
 		end
 	end
 end
 
---a building of ours started: of the level 2, its line "started"; in a cell of its letter of an advanced nucleus opened,
---the line of the nucleus (nano, fusion, aconverter)
-function TacticTM:t2Created(unitID, defId)
+function TacticTM:t2Created(defId) --a building of ours started: of the level 2, its line "started"
 	local kind = self:t2KindOf(defId)
-	if kind and kind ~= "nano" then
+	if kind then
 		self.T2.STARTED[kind] = self.T2.STARTED[kind] + 1
 		self:t2Line("started", self:t2Counts(kind))
-	end
-	local EVENT = kind and #self.T2.NUCLEI > 0 and NUCLEUS_EVENTS[kind]
-	if not EVENT then
-		return
-	end
-	local letter, NUCLEUS = self:nucleusAt(unitID)
-	if letter == EVENT[1] and NUCLEUS then
-		local text = "unit=%d name=%s %s"
-		local name = self.ai.armygm.DEFS[defId].name
-		self:t2Line(EVENT[2], string.format(text, unitID, name, self:nucleusText(NUCLEUS, "filling")))
 	end
 end
 
 function TacticTM:t2Built(defId) --a building of ours finished
 	local kind = self:t2KindOf(defId)
-	if kind and kind ~= "nano" then
+	if kind then
 		self.T2.DONE[kind] = self.T2.DONE[kind] + 1
 		self:t2Line("finished", self:t2Counts(kind))
 	end

@@ -393,7 +393,7 @@ function StaticAM:isOutside(i)
 end
 
 -- the targets: the starts of the teams of the alliance, the groups of spots where we have a spot, the cells of the labs
--- and the advanced nuclei of EcoAM
+-- of EcoAM
 
 function StaticAM:lookTargets(GROUND)
 	local CELLS, KINDS = self.NEXT_TARGETS, self.NEXT_KINDS
@@ -413,11 +413,6 @@ function StaticAM:lookTargets(GROUND)
 	Toolbox.ClearTail(self.LAB_CELLS, 0)
 	for _, i in ipairs(ecoam:LabCells(self.LAB_CELLS)) do
 		self:addTarget(control:NearNetwork(GROUND, i), "eco")
-	end
-	for _, TEAM in ipairs(ecoam.TEAM_LIST) do
-		for _, NUCLEUS in ipairs(ecoam:Nuclei(TEAM.id)) do
-			self:addTarget(control:NearNetwork(GROUND, NUCLEUS.INDEX), "eco")
-		end
 	end
 	if sameList(CELLS, self.TARGET_CELLS) and sameList(KINDS, self.TARGET_KINDS) then
 		return
