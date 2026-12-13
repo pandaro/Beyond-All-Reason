@@ -208,10 +208,14 @@ describe("SGO the level 2", function()
 			end
 		)
 
-		it("is wanted once: not while an advanced lab of ours is there or under way", function()
+		it("is wanted twice: not while two advanced labs of ours are there or under way (order 16)", function()
 			world.ai.placementtm:Place("lab", ids.armalab, 99, world.ai.armygm.UNITS.armck)
 			economy(0.8, 1.5, 30, 800)
 			assert.are.equal(1, tactictm.VALUES.t2Labs)
+			assert.is_true(intent("lab:t2").score > 0)
+			world.ai.placementtm:Place("lab", ids.armalab, 98, world.ai.armygm.UNITS.armck)
+			economy(0.8, 1.5, 30, 800)
+			assert.are.equal(2, tactictm.VALUES.t2Labs)
 			assert.are.equal(0, intent("lab:t2").score)
 		end)
 
