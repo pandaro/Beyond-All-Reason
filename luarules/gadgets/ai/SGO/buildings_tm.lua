@@ -28,8 +28,7 @@ local JOINS = {
 }
 local SOLAR_REACH = 2 --@tune 1 4 cells around the start where a cell of solars may open
 local LAB_SOLAR_REACH = 1 --@tune 1 2 and around the lab
-local LAB_REACH = 3 --@tune 1 4 cells around the start where the lab goes when the nucleus of EcoAM has no room for it
---(order 16: on Isidis the start is on the edge of the map, 2 of the 5 columns around it are out; two advanced labs)
+local LAB_REACH = 2 --@tune 1 4 cells around the start where the lab goes when the nucleus of EcoAM has no room for it
 local MIX_REACH = 1 --@tune 1 2 cells around the lab where a cell of the role mix may open (single buildings of any footprint)
 local NANO_REACH = 1 --@tune 1 2 cells around the lab where a cell of nano turrets may open
 local NANO_PER_CELL = 16 --@tune 8 32 nano turrets at most in a cell of the role nano
