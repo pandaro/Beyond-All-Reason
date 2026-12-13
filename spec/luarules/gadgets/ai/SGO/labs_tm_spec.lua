@@ -553,33 +553,37 @@ describe("SGO LabsTM and LabsB", function()
 	end)
 
 	describe("the queue of the opening", function()
-		it("is the batches of LAB_QUEUE in order, with their sizes, then the intents of TacticTM", function()
-			world = SgoTeam.new({})
-			world.opening = true
-			world.env.math.random = function()
-				return 0
-			end
-			ids = world.ids
-			SgoTeam.load(world)
-			labstm = SgoTeam.loadLabs(world)
-			world.env.CompositionTM.INPUTS.returns = function()
-				return 0
-			end
-			newLab()
-			finishLab()
-			local SIZES = {}
-			for _, BATCH in ipairs(world.env.Openings.LAB_QUEUE) do
-				local COMMANDS = batches()[#batches()]
-				SIZES[#SIZES + 1] = #COMMANDS
-				local NAMES = { builder = "armck", scout = "armflea", army = "armpw" }
-				assert.are.equal(-ids[NAMES[BATCH.type]], COMMANDS[1])
-				for _ = 1, #COMMANDS do
-					produce(NAMES[BATCH.type], true)
+		it(
+			"is the batches of LAB_QUEUE in order, with their sizes, also after the opening, then the intents",
+			function()
+				world = SgoTeam.new({})
+				world.opening = true
+				world.env.math.random = function()
+					return 0
 				end
+				ids = world.ids
+				SgoTeam.load(world)
+				labstm = SgoTeam.loadLabs(world)
+				world.env.CompositionTM.INPUTS.returns = function()
+					return 0
+				end
+				newLab()
+				finishLab()
+				local SIZES = {}
+				for _, BATCH in ipairs(world.env.Openings.LAB_QUEUE) do
+					local COMMANDS = batches()[#batches()]
+					SIZES[#SIZES + 1] = #COMMANDS
+					local NAMES = { builder = "armck", scout = "armflea", army = "armpw" }
+					assert.are.equal(-ids[NAMES[BATCH.type]], COMMANDS[1])
+					for _ = 1, #COMMANDS do
+						produce(NAMES[BATCH.type], true)
+					end
+					world.ai.tactictm.OPENING.over = #SIZES >= 2 -- order 15: over after the scouts, the queue goes on
+				end
+				assert.are.same({ 1, 1, 2, 3, 1, 5, 1 }, SIZES)
+				assert.are.equal(#world.env.Openings.LAB_QUEUE + 1, #batches())
 			end
-			assert.are.same({ 1, 1, 2, 3, 1, 5, 1 }, SIZES)
-			assert.are.equal(#world.env.Openings.LAB_QUEUE + 1, #batches())
-		end)
+		)
 	end)
 
 	describe("the stats", function()
