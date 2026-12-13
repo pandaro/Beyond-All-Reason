@@ -57,6 +57,7 @@ local SPOT_REACH = 48 --@tune 24 96 elmos from a spot to the extractor that take
 local PUSH = 4 --@tune 2 8 squares a unit under a new footprint may be pushed by the engine (BuggerOffRectangle) to get out
 local FAIL_WAIT = 900 --@tune 450 1800 frames a place where an order failed is not given again
 local KEY_STEP = 256 --a place is a number, cell * KEY_STEP + its place in the cell; an extractor is minus its spot
+local GEO_KEY = 1000000 --and a geothermal minus GEO_KEY and its geo spot
 local CHANNEL = DebugGM.CHANNELS.buildingstm ---@type integer of the drawings
 local NO_PLACES = {} --of a cell where PlacesGM has none for a building
 --for PlacementTM, that chooses the cell and the place
@@ -183,6 +184,11 @@ function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 		self.SPOT_STATE[k] = 0
 	end
 	self.SPOT_DISTANCES = {} ---@type number[] of the spots that Spots gives, in the same order
+	self.GEOS = self.ai.mapgm.GEOS or {} ---@type table[] the geo spots of MapGM
+	self.GEO_STATE = {} ---@type integer[] geo spot -> 0 free, the ID of our geothermal, minus the builder that has it
+	for g = 1, #self.GEOS do
+		self.GEO_STATE[g] = 0
+	end
 end
 
 function BuildingsTM:isClear(SQUARES, column, row, wide, deep)
@@ -429,6 +435,52 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	return count
 end
 
+--the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, in our area (TacticTM:InOurArea):
+--the closest, its place and x, z; nil if none
+function BuildingsTM:FreeGeo(UNIT, x, z)
+	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
+	local tactictm, frame = self.ai.tactictm, spGetGameFrame()
+	local best, least = nil, math.huge ---@type integer?, number
+	for g, spot in ipairs(self.GEOS) do
+		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
+		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
+		local i = free and not self:failedLately(-GEO_KEY - g) and grid:RawPosToIndex(spot.x, spot.z)
+		if i and threatam:ThreatFor(UNIT, i) <= 0 and tactictm:InOurArea(spot.x, spot.z) then
+			if not self:spotTaken(UNIT, x, z, spot, frame) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+				best, least = g, distance
+			end
+		end
+	end
+	if best then
+		return best, self.GEOS[best].x, self.GEOS[best].z
+	end
+end
+
+--the geo spot g promised to builderID for the geothermal defID; its key and x, z, nil if the engine says no (then the
+--spot is not given for a while)
+function BuildingsTM:TakeGeo(g, defID, builderID)
+	local spot = self.GEOS[g] ---@type table
+	if self.GEO_STATE[g] ~= 0 then
+		return
+	elseif spTestBuildOrder(defID, spot.x, spot.y, spot.z, FACING) == 0 then
+		self:Failed(-GEO_KEY - g)
+		return
+	end
+	self.GEO_STATE[g] = -builderID
+	return -GEO_KEY - g, spot.x, spot.z
+end
+
+function BuildingsTM:GeoCount() --the geo spots, the ones of Geo
+	return #self.GEOS
+end
+
+function BuildingsTM:Geo(g) --x, z of the geo spot g if a geothermal of ours is on it, built or under way; nil if not
+	if self.GEO_STATE[g] > 0 then
+		local spot = self.GEOS[g] ---@type table
+		return spot.x, spot.z
+	end
+end
+
 function BuildingsTM:SpotCount() --the metal spots, the ones of Extractor
 	return #self.SPOTS
 end
@@ -607,7 +659,9 @@ end
 -- the places
 
 function BuildingsTM:stateOf(key) --the STATE that holds the place of key, and its place in it
-	if key < 0 then
+	if key <= -GEO_KEY then
+		return self.GEO_STATE, -key - GEO_KEY
+	elseif key < 0 then
 		return self.SPOT_STATE, -key
 	end
 	local i, n = math.floor(key / KEY_STEP), key % KEY_STEP
@@ -1254,7 +1308,9 @@ function BuildingsTM:UnitCreated(unit, unitDefId, teamId)
 	if not x then
 		return
 	end
-	local key = UNIT.category == "mex" and self:spotKeyAt(x, z) or self:placeKeyAt(x, z, unitDefId)
+	local key = UNIT.category == "mex" and self:spotKeyAt(x, z)
+		or UNIT.category == "geo" and self:geoKeyAt(x, z)
+		or self:placeKeyAt(x, z, unitDefId)
 	if key then
 		local STATE, n = self:stateOf(key)
 		if key < 0 then
@@ -1309,6 +1365,17 @@ function BuildingsTM:spotKeyAt(x, z) --of the spot within SPOT_REACH of x, z, th
 		end
 	end
 	return best and -best
+end
+
+function BuildingsTM:geoKeyAt(x, z) --of the geo spot within twice SPOT_REACH of x, z, the closest; nil if none
+	local best, least = nil, 4 * SPOT_REACH * SPOT_REACH ---@type integer?, number
+	for g, spot in ipairs(self.GEOS) do
+		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
+		if distance <= least then
+			best, least = g, distance
+		end
+	end
+	return best and -GEO_KEY - best
 end
 
 function BuildingsTM:placeKeyAt(x, z, unitDefId) --of the place at x, z of a cell of ours for unitDefId; nil if none

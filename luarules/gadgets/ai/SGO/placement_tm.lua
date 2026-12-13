@@ -405,8 +405,8 @@ function PlacementTM:worth(kind, POINT, x, z, layer)
 end
 
 --the tower of the extractor of ours at x, z just made (BuildersTM:groupTower): nil if a tower of ours on the ground
---covers it (built, under way, or that a builder goes to make: groundCovered). Else the group is the extractors of ours,
---built or under way, within twice reach of it and not covered; of the extractor itself and the middles between it and
+--covers it (built, under way, or that a builder goes to make: groundCovered). Else the group is the extractors and the
+--geothermals of ours, built or under way, within twice reach of it and not covered; of the extractor itself and the middles between it and
 --each of them (all within reach of it), the point with the most of the group within reach, of two the first: its x, z
 function PlacementTM:GroupTower(x, z, reach)
 	if self:groundCovered(x, z) then
@@ -414,8 +414,13 @@ function PlacementTM:GroupTower(x, z, reach)
 	end
 	local buildingstm, XS, ZS, count = self.ai.buildingstm, self.GROUP_XS, self.GROUP_ZS, 0
 	local far, near = 4 * reach * reach, reach * reach
-	for k = 1, buildingstm:SpotCount() do
-		local spotX, spotZ = buildingstm:Extractor(k)
+	for k = 1, buildingstm:SpotCount() + buildingstm:GeoCount() do --the geothermals count as extractors
+		local spotX, spotZ ---@type number?, number?
+		if k <= buildingstm:SpotCount() then
+			spotX, spotZ = buildingstm:Extractor(k)
+		else
+			spotX, spotZ = buildingstm:Geo(k - buildingstm:SpotCount())
+		end
 		if spotX and (spotX - x) ^ 2 + (spotZ - z) ^ 2 <= far and not self:groundCovered(spotX, spotZ) then
 			count = count + 1
 			XS[count], ZS[count] = spotX, spotZ

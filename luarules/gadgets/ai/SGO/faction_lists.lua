@@ -4,6 +4,7 @@
 ---@field commander string
 ---@field builder string the T1 bot builder that the lab makes
 ---@field mex string
+---@field geo string the geothermal, that the builders in expansion take as an extractor (BuildersTM:tryGeo)
 ---@field solar string
 ---@field advsol string the advanced solar, that an eco builder makes instead of the solar (BuildersTM:advancedSolar)
 ---@field lab string the T1 bot lab
@@ -26,6 +27,7 @@ FactionLists = {
 		commander = "armcom",
 		builder = "armck",
 		mex = "armmex",
+		geo = "armgeo",
 		solar = "armsolar",
 		advsol = "armadvsol",
 		lab = "armlab",
@@ -46,6 +48,7 @@ FactionLists = {
 		commander = "corcom",
 		builder = "corck",
 		mex = "cormex",
+		geo = "corgeo",
 		solar = "corsolar",
 		advsol = "coradvsol",
 		lab = "corlab",
@@ -66,6 +69,7 @@ FactionLists = {
 		commander = "legcom",
 		builder = "legck",
 		mex = "legmex",
+		geo = "leggeo",
 		solar = "legsolar",
 		advsol = "legadvsol",
 		lab = "leglab",

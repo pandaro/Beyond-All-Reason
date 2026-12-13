@@ -253,7 +253,8 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 		self.exits, self.version = self.exits + 1, self.version + 1
 		builder.exit = builder.exit or self.exits
 	end
-	if builder.job == "mex" and builder.need ~= "startMex" then --the tower of its group, at its next job (groupTower)
+	local extractor = builder.job == "mex" or builder.job == "geo"
+	if extractor and builder.need ~= "startMex" then --the tower of its group, at its next job (groupTower)
 		builder.mexX, builder.mexZ = builder.x, builder.z
 	end
 	self:release(builder)
@@ -599,12 +600,14 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---the first tower of NEXT, else a tower on a choke (chokeTower), else the next extractor (PlacementTM:nextMex), else a
---tower of PlacementTM in our area, else the intents but the extractors
+--the first tower of NEXT, else a tower on a choke (chokeTower), else a geothermal (tryGeo), else the next extractor
+--(PlacementTM:nextMex), else a tower of PlacementTM in our area, else the intents but the extractors
 function BuildersTM:expansionJob(builder)
 	if self:tryFirstTower(builder) then
 		return true
 	elseif self:chokeTower(builder) then
+		return true
+	elseif self:tryGeo(builder) then
 		return true
 	elseif self:tryMex(builder) then
 		builder.need = "expansion"
@@ -680,6 +683,28 @@ function BuildersTM:chokeTowers(POINT)
 		end
 	end
 	return count
+end
+
+--order 24: a free geo spot in our area (BuildingsTM:FreeGeo, the closest to the builder) is taken as an extractor, with
+--the geothermal of the faction, by the closest builder in expansion to it (closestExpansion)
+function BuildersTM:tryGeo(builder)
+	local defID = self.DEFS.geo
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not defID or not x or not self:builds(builder, defID) then
+		return false
+	end
+	local buildingstm = self.ai.buildingstm
+	local g, geoX, geoZ = buildingstm:FreeGeo(builder.UNIT, x, z)
+	if not g or not self:closestExpansion(builder, defID, geoX, geoZ) then
+		return false
+	end
+	local key, placeX, placeZ = buildingstm:TakeGeo(g, defID, builder.id)
+	if not key then
+		return false
+	end
+	builder:Build("geo", key, defID, placeX, placeZ)
+	builder.need = "geo"
+	return true
 end
 
 --the builder is the closest to x, z (in a straight line) of the builders in expansion that make defID and reach it, but
