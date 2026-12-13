@@ -521,11 +521,36 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(-1, commander.key)
 		end)
 
-		it("takes the closest spot by road of the closest ones in a straight line", function()
+		it("takes the closest spot in a straight line: the road does not weigh (order 14bis)", function()
 			world.paths["300 300"] = { 1000, 300 } -- around: much longer
 			commander:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
-			assert.are.equal(1, world.ai.placementtm.ROAD_COUNTS.roadDiffers)
+			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
+			assert.are.equal(0, world.ai.placementtm.ROAD_COUNTS.roadDiffers)
+		end)
+
+		it("sends two builders in the base to the two spots closest to the base, not the same (order 14bis)", function()
+			SgoTeam.place(world, 21, "armck", 1, 384, 384)
+			world.units[20].x, world.units[20].z = 384, 384
+			local other = SgoTeam.behaviour(world, 21)
+			builder:OwnerBuilt()
+			other:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(21) })
+		end)
+
+		it("sends a builder on a spot taken to the free spot closest to the base, not to it (order 14bis)", function()
+			buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: taken
+			world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
+		end)
+
+		it("never sends a builder to a spot in the territory of the enemy (order 14bis)", function()
+			buildingstm:TakeSpot(1, ids.armmex, 103)
+			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.territory[cell(4, 3)] = "enemy" -- the cell of the last spot
+			builder:OwnerBuilt()
+			assert.are_not.equal(-ids.armmex, builder.defID and -builder.defID)
 		end)
 
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
@@ -1486,7 +1511,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				try(unitID, 1 + n % 3, 1 + math.floor(n / 3) % 3, job, true)
 			end
 			assert.are.same({
-				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil,nil)" },
+				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
 				{ "buildpower", true, 1290, -12, 392, 392, "NanoCentre() PlaceNear(nano,12,42,table,384,384)" },
 				{ "energy", true, 513, -4, 56, 312, "Place(solar,4,43,table)" },
 				{ "defence", false, "none", nil, nil, nil, "" },
@@ -1526,7 +1551,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					"NearBase(mix,15,table) PlaceNear(mix,15,55,table,384,384)",
 				},
 				{ "radar", false, "none", nil, nil, nil, "" },
-				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000,nil)" },
+				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
 				{ "startEnergy", true, 514, -4, 136, 312, "Place(solar,4,58,table)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
@@ -1552,7 +1577,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "lab", true, 1793, -5, 576, 192, "Place(lab,5,64,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 42, nil, "" },
-				{ "expand", true, -3, 10, 520, 128, "Mex(table,3,nil,nil,nil,nil)" },
+				{ "expand", true, -3, 10, 520, 128, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
 				{ "baseRadar", true, 2901, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,69,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },

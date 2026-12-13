@@ -565,12 +565,12 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---the first tower of NEXT, else a spot where TacticTM expands, else a tower of PlacementTM in our area, else the intents but
+--the first tower of NEXT, else the next extractor (PlacementTM:nextMex), else a tower of PlacementTM in our area, else the intents but
 --the extractors
 function BuildersTM:expansionJob(builder)
 	if self:tryFirstTower(builder) then
 		return true
-	elseif self:tryMex(builder, nil, nil, nil, true) then
+	elseif self:tryMex(builder) then
 		builder.need = "expansion"
 		return true
 	end
@@ -731,7 +731,7 @@ function JOBS.frontMex(self, builder) --an extractor near the front point of Tac
 end
 
 function JOBS.mex(self, builder)
-	return self:tryMex(builder, nil, nil, nil)
+	return self:tryMex(builder)
 end
 JOBS.expand = JOBS.mex
 
@@ -1322,13 +1322,12 @@ function BuildersTM:closestLab(finished, x, z) --the lab of ours finished, or un
 	return best
 end
 
---an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given; where TacticTM expands with
---expansion
-function BuildersTM:tryMex(builder, centreX, centreZ, reach, expansion)
+--an extractor on the spot of PlacementTM:Mex: within reach of centreX, centreZ if given, else the next one (nextMex)
+function BuildersTM:tryMex(builder, centreX, centreZ, reach)
 	if not self:builds(builder, self.DEFS.mex or 0) then
 		return false
 	end
-	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, self.DEFS.mex, centreX, centreZ, reach, expansion)
+	local key, spotX, spotZ = self.ai.placementtm:Mex(builder, self.DEFS.mex, centreX, centreZ, reach)
 	if not key then
 		return false
 	end

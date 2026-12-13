@@ -20,19 +20,59 @@ function PlacementTM:spotsFor(builder, centreX, centreZ, reach)
 	return self.ai.buildingstm:Spots(builder.UNIT, x, z, self.SPOT_LIST, centreX, centreZ, reach), x, z
 end
 
---the spot for the extractor defID of the builder: the closest by road of the closest ones in a straight line; within
---reach of centreX, centreZ if given; where TacticTM expands with expansion; where the commander may work
---(BuildersTM:CommanderMay) for the commander. Promised to it: its key and x, z; nil if none
-function PlacementTM:Mex(builder, defID, centreX, centreZ, reach, expansion)
+--the spot for the extractor defID of the builder, promised to it: its key and x, z; nil if none. With centreX, centreZ
+--(the jobs of the opening) the closest by road of the closest ones in a straight line within reach of them; for the
+--commander where it may work (BuildersTM:CommanderMay). Without them the next extractor (nextMex)
+function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
+	if not centreX then
+		return self:nextMex(builder, defID)
+	end
 	local SPOTS = self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
-	if expansion or builder.isCommander then
-		count = self:keepArea(SPOTS, count, expansion, builder.isCommander)
+	if builder.isCommander then
+		count = self:keepArea(SPOTS, count, true)
 	end
 	if count == 0 then
 		return nil
 	end
 	return self:takeSpot(builder, defID, x, z, count, "TakeSpot")
+end
+
+--the next extractor of a builder, the commander too (order 14bis, pandaro): the spot closest to it, if it is free (no
+--extractor on it and no builder that goes there: BuildingsTM:Spots); else the free spot closest to the middle of the
+--base. Nothing else weighs: only the vetoes, a spot it does not reach, with threat for it or in the territory of the
+--enemy, and for the commander where it may not work. In a straight line
+function PlacementTM:nextMex(builder, defID)
+	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
+	local count, x, z = self:spotsFor(builder)
+	count = self:keepArea(SPOTS, count, builder.isCommander)
+	if count == 0 then
+		return nil
+	end
+	if SPOTS[1] == buildingstm:ClosestSpot(builder.UNIT, x, z) then
+		local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[1], defID, builder.id)
+		if key then
+			return key, spotX, spotZ
+		end
+	end
+	local baseX, baseZ = buildingstm:BaseCentre()
+	baseX, baseZ = baseX or x, baseZ or z
+	while count > 0 do
+		local best, least = 1, math.huge
+		for n = 1, count do
+			local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
+			local distance = (spotX - baseX) ^ 2 + (spotZ - baseZ) ^ 2
+			if distance < least then
+				best, least = n, distance
+			end
+		end
+		local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, builder.id)
+		if key then
+			return key, spotX, spotZ
+		end
+		SPOTS[best] = SPOTS[count]
+		count = count - 1
+	end
 end
 
 --the spot for the advanced extractor defID of the builder at x, z, on an extractor of ours (BuildingsTM:Upgrades): the
@@ -61,15 +101,15 @@ function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 	end
 end
 
---of the first count spots of the list, in order, the ones where TacticTM expands with expansion, else in our area; for
---the commander, also where it may work (BuildersTM:CommanderMay)
-function PlacementTM:keepArea(SPOTS, count, expansion, commander)
-	local tactictm, kept = self.ai.tactictm, 0 ---@type table, integer
+--of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or
+--contested, on the ground); for the commander, also where it may work (BuildersTM:CommanderMay)
+function PlacementTM:keepArea(SPOTS, count, commander)
+	local controlam, grid, kept = self.ai.controlam, self.ai.gridgm, 0 ---@type table, table, integer
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
-		local area = expansion and tactictm:InExpansion(spotX, spotZ)
-			or not expansion and tactictm:InOurArea(spotX, spotZ)
-		if area and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
+		local territory = controlam:TerritoryAt("G", grid:RawPosToIndex(spotX, spotZ))
+		local ours = territory ~= "enemy" and territory ~= "contested"
+		if ours and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end
