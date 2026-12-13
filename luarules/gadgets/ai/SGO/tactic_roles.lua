@@ -19,6 +19,13 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
 --back to the base for its jobs. The commander works only where it may (BuildersTM:CommanderMay)
 local ECO_EVERY = 3 --@tune 2 6
+--pandaro (order 25): two builders of level 1 static, fixed, that make the defences and the rest of the role support of
+--STAI (BuildersTM:staticJob). The first is the first builder of level 1 out of the row of the eco (an eco builder never
+--becomes static) after the STATIC_AFTER[1]th builder of the expansion out, the second after the STATIC_AFTER[2]th: the
+--builders of level 1 that were ever of the expansion, the commander not. One that dies leaves its place to the next of
+--level 1 that comes out, not of the eco; none is taken among the ones alive. A static is out of the row of the eco
+--(rowPlace) and is not escorted (MilitaryTM:expanding)
+local STATIC_AFTER = { 3, 5 } ---@type integer[]
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level
@@ -100,6 +107,12 @@ function TacticTM:initRoles()
 	self.roleLabRole = nil ---@type string?
 	self.ECO = {} ---@type table<integer, boolean?> unit ID of a builder of ours of the role eco (BuilderRole)
 	self.ecoVersion = -1 ---@type integer BuildersTM.version when the eco were looked at
+	self.STATIC = {} ---@type table<integer, integer?> unit ID of a static builder of ours -> its place in STATIC_AFTER
+	self.STATIC_OF = {} ---@type table<integer, integer?> place in STATIC_AFTER -> the unit ID of its static builder
+	self.ROLED = {} ---@type table<integer, boolean?> unit ID of a builder of the row that had a role after the opening
+	self.EXPANDED = {} ---@type table<integer, boolean?> unit ID of a builder of level 1 that was ever of the expansion
+	self.expansionMade = 0 ---@type integer the builders of EXPANDED
+	self.NEW = {} ---@type table[] the builders with no role yet, in the order they came out (ecoCheck), used again
 end
 
 -- the flags
@@ -362,8 +375,9 @@ function TacticTM:DrasticLab() --a lab of ours to reclaim for a drastic action, 
 	return found
 end
 
---the role of a builder of BuildersTM, eco or expansion (see ECO_EVERY): the commander is of the expansion, an advanced
---builder is advanced; in the opening a builder of level 1 is of the opening; after it, eco or expansion (ecoCheck)
+--the role of a builder of BuildersTM, eco, expansion or static (see ECO_EVERY, STATIC_AFTER): the commander is of the
+--expansion, an advanced builder is advanced; in the opening a builder of level 1 is of the opening; after it, eco,
+--static or expansion (ecoCheck)
 function TacticTM:BuilderRole(builder)
 	if builder.isCommander then
 		return "expansion"
@@ -373,12 +387,14 @@ function TacticTM:BuilderRole(builder)
 		return "opening"
 	end
 	self:ecoCheck()
-	return self.ECO[builder.id] and "eco" or "expansion"
+	return self.ECO[builder.id] and "eco" or self.STATIC[builder.id] and "static" or "expansion"
 end
 
---the eco, when the builders change (BuildersTM.version): of the builders of level 1 alive that came out, in the order
---they came out (BuildersB.exit), the 1st, the 1st + ECO_EVERY... (decision 68). A line eco for one that becomes eco,
---expansion for one that leaves it
+--the eco and the static, when the builders change (BuildersTM.version). The static that died leave their places. The
+--builders of level 1 out with no role yet, in the order they came out: static if not eco by their place, with a place
+--of STATIC_AFTER free whose count of builders of the expansion is made. Then the eco: of the builders of the row alive
+--(not static), in the order they came out (BuildersB.exit), the 1st, the 1st + ECO_EVERY... (decision 68). A line eco
+--for one that becomes eco, expansion for one that leaves it or is new, static for a new static
 function TacticTM:ecoCheck()
 	local builderstm, ECO = self.ai.builderstm, self.ECO
 	if builderstm.version == self.ecoVersion then
@@ -390,18 +406,76 @@ function TacticTM:ecoCheck()
 			ECO[unitID] = nil
 		end
 	end
+	for unitID in pairs(self.ROLED) do
+		if not builderstm.BUILDERS[unitID] then --an ID used again is a new builder
+			self.ROLED[unitID], self.EXPANDED[unitID] = nil, nil
+		end
+	end
+	for unitID, slot in pairs(self.STATIC) do
+		if not builderstm.BUILDERS[unitID] then
+			self.STATIC[unitID], self.STATIC_OF[slot] = nil, nil
+			self:roleLine("staticdead", string.format("unit=%d slot=%d", unitID, slot))
+		end
+	end
+	self:newRoles()
 	for _, builder in ipairs(builderstm.LIST) do
 		local place = self:rowPlace(builder)
 		local eco = place ~= nil and (place - 1) % ECO_EVERY == 0
-		if eco ~= (ECO[builder.id] == true) then
+		if place and not eco and not self.EXPANDED[builder.id] then
+			self.EXPANDED[builder.id], self.expansionMade = true, self.expansionMade + 1
+		end
+		if eco ~= (ECO[builder.id] == true) or place and not self.ROLED[builder.id] then
 			self:roleLine(eco and "eco" or "expansion", string.format("unit=%d place=%d", builder.id, place or 0))
 		end
 		ECO[builder.id] = eco or nil
+		self.ROLED[builder.id] = place and true or self.ROLED[builder.id]
 	end
 end
 
-function TacticTM:inRow(builder) --of level 1, not the commander, came out
-	return builder.exit ~= nil and not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT)
+local function byExit(a, b)
+	return a.exit < b.exit
+end
+
+--the builders of the row with no role yet, in the order they came out: one that is not eco by its place, with a place
+--of STATIC_AFTER free and at least as many builders of the expansion made, becomes static; the others count for the
+--expansion as they come
+function TacticTM:newRoles()
+	local NEW, count = self.NEW, 0
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
+		if self:inRow(builder) and not self.ROLED[builder.id] then
+			count = count + 1
+			NEW[count] = builder
+		end
+	end
+	for n = #NEW, count + 1, -1 do
+		NEW[n] = nil
+	end
+	table.sort(NEW, byExit)
+	for _, builder in ipairs(NEW) do
+		local place = self:rowPlace(builder) --[[@as integer]]
+		local slot = (place - 1) % ECO_EVERY ~= 0 and self:freeStatic() or nil
+		if slot then
+			self.STATIC[builder.id], self.STATIC_OF[slot], self.ROLED[builder.id] = slot, builder.id, true
+			self:roleLine("static", string.format("unit=%d slot=%d expansion=%d", builder.id, slot, self.expansionMade))
+		elseif (place - 1) % ECO_EVERY ~= 0 and not self.EXPANDED[builder.id] then
+			self.EXPANDED[builder.id], self.expansionMade = true, self.expansionMade + 1
+		end
+	end
+end
+
+function TacticTM:freeStatic() --the first place of STATIC_AFTER with no static whose builders of the expansion were made
+	for slot, after in ipairs(STATIC_AFTER) do
+		if not self.STATIC_OF[slot] and self.expansionMade >= after then
+			return slot
+		end
+	end
+end
+
+function TacticTM:inRow(builder) --of level 1, not the commander, came out, not static
+	return builder.exit ~= nil
+		and not builder.isCommander
+		and not TacticTM.IsAdvanced(builder.UNIT)
+		and not self.STATIC[builder.id]
 end
 
 --the place of the builder in the row of the builders of level 1 alive that came out, by their order; nil if not in it
