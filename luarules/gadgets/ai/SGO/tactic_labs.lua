@@ -24,7 +24,7 @@ local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another l
 --built, under way or taken by a builder, are fewer than SPARE_LABS (spareLab)
 local SPARE_LABS = 3 --@tune 2 4
 local SPARE_HELD = 0.3 --@tune 0.3 0.9
-local SPARE_SURPLUS = 1.3 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
+local SPARE_SURPLUS = 1.6 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
