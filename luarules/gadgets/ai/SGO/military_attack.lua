@@ -5,8 +5,8 @@
 --fight, and the same along the road to it (military_route.lua), whichever is more; at the goal the squad is engaged,
 --and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind holds the cell of the goal,
 --or when the squad at the goal has no contact for a while. A blob that squads of attack go to already needs, of the
---need there, what they lack, and the squad joins them (military_squads.lua). The team attacks at most TargetLimit
---targets at once (the concentration of StrategyAM): at the limit a squad only joins one of them. Its option and input
+--need there, what they lack, and the squad joins them (military_squads.lua). The team attacks one target at once
+--(TargetLimit, decision 84): a squad that leaves with an attack out only joins it. Its option and input
 --are in TacticTM: the attack is the choice of a squad that has what it needs (attackReady).
 --The recall: on the way, with a point of ours threatened (MilitaryTM:Threat), the squad goes on while it is closer to
 --its target than to the threat; it turns to defend that point only if it is closer to the threat than to the target,
@@ -27,8 +27,6 @@ local GROUP_UNITS_MOST = 25 --@tune 20 30
 local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
 local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
---the most targets of attack of a team at once, with the concentration of StrategyAM at 0 (StrategyAM:Concentration)
-local ATTACK_TARGETS = 4 --@tune 2 8
 
 local MISSION = {
 	name = "attack",
@@ -116,17 +114,9 @@ function MilitaryTM:GroupUnits(SQUAD)
 	return math.min(math.floor(GROUP_UNITS * GROUP_UNITS_GROWTH ^ out + 0.5), GROUP_UNITS_MOST)
 end
 
---the targets of attack of the team at once: 1 with the concentration of StrategyAM at 1, ATTACK_TARGETS at 0; for the
---frame
+--the targets of attack of the team at once: one (decision 84, order 23: one group forms, the others merge in the attack)
 function MilitaryTM:TargetLimit()
-	local frame = Spring.GetGameFrame()
-	if self.limitFrame ~= frame then
-		local strategyam = self.ai.strategyam ---@type table?
-		local concentration = strategyam and strategyam:Concentration(self.teamId) or 0
-		self.limitFrame = frame
-		self.targetLimit = 1 + math.floor((1 - concentration) * (ATTACK_TARGETS - 1) + 0.5)
-	end
-	return self.targetLimit
+	return 1
 end
 
 --the goal of the attack of OTHER is the blob, or its cell; a cell nil (the blob out of the grid, or on its edge:

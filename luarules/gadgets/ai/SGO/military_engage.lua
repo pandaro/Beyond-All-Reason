@@ -749,8 +749,8 @@ function MilitaryTM:back(SQUAD, x, z, kind, JOIN)
 	self:WoundedRetreat(SQUAD)
 end
 
---at its retreat point: at the rally point it forms (or joins the squad that forms); it joins the squad it retreated to
---if that one is still near; elsewhere it forms there, and picks again at its turn (else it goes to the rally point)
+--at its retreat point: it joins the squad it retreated to if that one is still near; else it merges, where it is, in
+--the squad that forms in its network (or forms itself)
 function MilitaryTM:backThere(SQUAD)
 	self:WoundedRetreat(SQUAD)
 	if SQUAD.gone then
@@ -761,8 +761,8 @@ function MilitaryTM:backThere(SQUAD)
 		self.squadstm:toForming(SQUAD)
 	elseif JOIN and not JOIN.gone and JOIN.mtype == SQUAD.mtype and JOIN.state ~= "retreating" then
 		self.squadstm:merge(SQUAD, JOIN)
-	else
-		SQUAD.state = "forming"
+	else --where it is, in the squad that forms (decision 84): not back to the rally point
+		self.squadstm:toForming(SQUAD)
 	end
 end
 

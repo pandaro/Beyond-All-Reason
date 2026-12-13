@@ -197,7 +197,6 @@ function MilitaryTM:Init()
 	---@type table[], number[] the blobs of BestRatio, and the ratio of their need at the target alone
 	self.ORDER_BLOBS, self.ORDER_LOW = {}, {}
 	self.LEAD = false ---@type table|false the squad to join of the last chooseAttack
-	self.limitFrame, self.targetLimit = -1, 1 ---@type integer, integer TargetLimit, for the frame
 	--the goal that a mission chooses for a squad before the squad takes it
 	self.NEXT = {
 		x = 0,
@@ -827,23 +826,20 @@ function MilitaryTM:endMission(SQUAD, how, frame)
 	self.ai.tactictm:Release(SQUAD)
 end
 
-function MilitaryTM:afterMission(SQUAD) --its mission is over: another from where it is, or back to the rally point
+function MilitaryTM:afterMission(SQUAD) --its mission is over: another from where it is, or it merges where it forms
 	self:pick(SQUAD)
 	if not SQUAD.gone and not SQUAD.MISSION then
 		self:goBack(SQUAD)
 	end
 end
 
---MOVE to where the squad of its network forms, else to the rally point of its network:
---back home, not a retreat from a fight (its kind "home", for the line fallen: T81)
+--no walk home (decision 84, order 23): the squad merges at once, where it is, in the squad that forms in its network,
+--or forms itself; its units take a builder of the lines (military_escort.lua). Its wounded go to be repaired first
 function MilitaryTM:goBack(SQUAD)
-	local FORMING, RALLY = self.FORMING[SQUAD.mtype], self.RALLY[SQUAD.mtype]
-	if FORMING and FORMING ~= SQUAD then
-		SQUAD.rallyX, SQUAD.rallyZ = FORMING.rallyX, FORMING.rallyZ
-	elseif RALLY then
-		SQUAD.rallyX, SQUAD.rallyZ = RALLY.x, RALLY.z
+	self:WoundedRetreat(SQUAD)
+	if not SQUAD.gone then
+		self.squadstm:toForming(SQUAD)
 	end
-	self:back(SQUAD, SQUAD.rallyX, SQUAD.rallyZ, "home", nil)
 end
 
 --the layer of threat for the squad at x, z; out of the grid (its edge too: RawPosToIndex) as on land
