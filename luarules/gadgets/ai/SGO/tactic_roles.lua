@@ -18,7 +18,7 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --An eco builder makes the jobs of the eco, never towers nor extractors (BuildersTM); one of the expansion takes the next
 --extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
 --back to the base for its jobs. The commander works only where it may (BuildersTM:CommanderMay)
-local ECO_EVERY = 3 --@tune 2 6
+local ECO_EVERY = 2 --@tune 2 6
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --income under ECO_ENERGY_FLOW of what is spent (energySpent, order 14bis: not of what is asked), or under
