@@ -116,6 +116,8 @@ function BuildersTM:Init()
 	self.HELP_DISTANCES = {} ---@type number[]
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
+	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
+	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
 	---@type table<string, number>
 	self.counts = {
@@ -210,6 +212,7 @@ function BuildersTM:isLab(defID) --a lab, of any kind
 end
 
 function BuildersTM:Remove(builder) --dead, or no longer ours
+	self.version = self.version + 1
 	self:release(builder)
 	self.BUILDERS[builder.id] = nil
 	self.ai.controlam:TeamBuilder(self.teamId, builder.id, false)
@@ -225,6 +228,10 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 	local built = not builder.ready
 	local tactictm = self.ai.tactictm ---@type table
 	builder.ready = true
+	if built then
+		self.exits, self.version = self.exits + 1, self.version + 1
+		builder.exit = builder.exit or self.exits
+	end
 	if builder.job == "mex" and builder.need ~= "startMex" then --the tower of its group, at its next job (groupTower)
 		builder.mexX, builder.mexZ = builder.x, builder.z
 	end

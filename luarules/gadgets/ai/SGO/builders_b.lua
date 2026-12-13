@@ -27,6 +27,7 @@ function BuildersB:Init()
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
 	self.isCommander = self.UNIT.category == "commander" ---@type boolean
 	self.ready = false ---@type boolean built
+	self.exit = nil ---@type integer? its place in the order the builders came out (BuildersTM:Ready)
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
 	self.home = false ---@type boolean the commander, gone home with its health low (BuildersTM:commanderHome)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given

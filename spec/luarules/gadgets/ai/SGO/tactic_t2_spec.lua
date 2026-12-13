@@ -220,9 +220,9 @@ describe("SGO the level 2", function()
 				world.owners[i] = i ~= cell(1, 2) and SgoTeam.TEAM or nil
 			end
 			economy(0.8, 1.5, 30, 800)
-			nextID = nextID + 1 -- the eco (decision 66), never ready: the next one is of the expansion
+			nextID = nextID + 1 -- the eco (decision 68), first in the row, never ready: the next one is of the expansion
 			SgoTeam.place(world, nextID, "armck", 1, 384, 384)
-			SgoTeam.behaviour(world, nextID)
+			SgoTeam.behaviour(world, nextID).exit, builderstm.exits = 1, 1
 			tactictm.ECO[nextID] = true
 			local con = builder("armck", 400, 400)
 			assert.is_true(builderstm:tryIntent(con, intent("lab:t2")))

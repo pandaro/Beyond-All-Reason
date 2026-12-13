@@ -12,14 +12,13 @@ local LAB_MIN = { front = 30, air = 30, water = 30 } ---@type table<string, inte
 local DRASTIC = 100 --@tune 50 100 the flag that makes a drastic action, once a role
 local ROLE_HALF_LIFE = 2700 --@tune 1350 5400 frames: the army made by the labs of every role counts half after so long (labRoleQuota)
 local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab of a role
---TEMPORARY, the user: after the opening the builders of level 1 are split by number, this part of them eco (rounded
---down), never fewer than ECO_LEAST (decision 66: with 1 to 5, 1; with 6, 2; with 9, 3); the others and the commander
---expansion. The eco are the ones closest to the middle of the base, and an eco stays eco while it lives (BuilderRole).
---An eco builder works only in the base, never on towers (BuildersTM); one of the expansion takes the spots where
---TacticTM expands (InExpansion), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
---back to the base for its jobs. The commander works only in our area (TacticTM:InOurArea): if it dies the game is over
-local ECO_SHARE = 1 / 3 --@tune 0.167 0.667
-local ECO_LEAST = 1 --@tune 1 2
+--TEMPORARY, the user: after the opening the builders of level 1 alive, in the order they came out, are eco one every
+--ECO_EVERY, the first of them (decision 68: the 1st, the 4th, the 7th...: with 1 to 3, 1; with 4 to 6, 2); the others
+--and the commander expansion. When one dies the row is shorter and the places are counted again (BuilderRole).
+--An eco builder makes the jobs of the eco, never towers nor extractors (BuildersTM); one of the expansion takes the next
+--extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
+--back to the base for its jobs. The commander works only where it may (BuildersTM:CommanderMay)
+local ECO_EVERY = 3 --@tune 2 6
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --income under ECO_ENERGY_FLOW of what is spent (energySpent, order 14bis: not of what is asked), or under
@@ -45,7 +44,6 @@ local SHARE_NAMES = { "eco", "defence", "army" } ---@type string[]
 local NAVAL = { shp = true, sub = true } ---@type table<string, boolean> the mtypes of the army of a shipyard
 
 local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitPosition = Spring.GetUnitPosition
 
 local INPUTS = TacticTM.INPUTS
 local PROFILES = TacticTM.PROFILES
@@ -99,7 +97,7 @@ function TacticTM:initRoles()
 	self.roleLabId, self.roleLabFrame = nil, 0 ---@type integer?, integer the lab of a role to build, and when chosen
 	self.roleLabRole = nil ---@type string?
 	self.ECO = {} ---@type table<integer, boolean?> unit ID of a builder of ours of the role eco (BuilderRole)
-	self.ecoFrame, self.ecoBuilders = -1, -1 ---@type integer, integer when the eco were looked at, and with how many builders
+	self.ecoVersion = -1 ---@type integer BuildersTM.version when the eco were looked at
 end
 
 -- the flags
@@ -362,7 +360,7 @@ function TacticTM:DrasticLab() --a lab of ours to reclaim for a drastic action, 
 	return found
 end
 
---the role of a builder of BuildersTM, eco or expansion (see ECO_SHARE): the commander is of the expansion, an advanced
+--the role of a builder of BuildersTM, eco or expansion (see ECO_EVERY): the commander is of the expansion, an advanced
 --builder is advanced; in the opening a builder of level 1 is of the opening; after it, eco or expansion (ecoCheck)
 function TacticTM:BuilderRole(builder)
 	if builder.isCommander then
@@ -376,53 +374,46 @@ function TacticTM:BuilderRole(builder)
 	return self.ECO[builder.id] and "eco" or "expansion"
 end
 
---the eco, once a frame or when the builders change: the dead ones out; while they are fewer than ECO_SHARE of the
---builders of level 1 alive (at least ECO_LEAST), the one of level 1 closest to the middle of the base (of two as close,
---the lower ID) is eco. One more than the share stays eco while it lives
+--the eco, when the builders change (BuildersTM.version): of the builders of level 1 alive that came out, in the order
+--they came out (BuildersB.exit), the 1st, the 1st + ECO_EVERY... (decision 68). A line eco for one that becomes eco,
+--expansion for one that leaves it
 function TacticTM:ecoCheck()
-	local LIST, ECO = self.ai.builderstm.LIST, self.ECO
-	local frame = spGetGameFrame()
-	if frame == self.ecoFrame and #LIST == self.ecoBuilders then
+	local builderstm, ECO = self.ai.builderstm, self.ECO
+	if builderstm.version == self.ecoVersion then
 		return
 	end
-	self.ecoFrame, self.ecoBuilders = frame, #LIST
-	local BUILDERS = self.ai.builderstm.BUILDERS
+	self.ecoVersion = builderstm.version
 	for unitID in pairs(ECO) do
-		if not BUILDERS[unitID] then
+		if not builderstm.BUILDERS[unitID] then
 			ECO[unitID] = nil
 		end
 	end
-	local count, eco = 0, 0
-	for _, builder in ipairs(LIST) do
-		if not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT) then
-			count = count + 1
-			eco = eco + (ECO[builder.id] and 1 or 0)
+	for _, builder in ipairs(builderstm.LIST) do
+		local place = self:rowPlace(builder)
+		local eco = place ~= nil and (place - 1) % ECO_EVERY == 0
+		if eco ~= (ECO[builder.id] == true) then
+			self:roleLine(eco and "eco" or "expansion", string.format("unit=%d place=%d", builder.id, place or 0))
 		end
-	end
-	local wanted = math.min(count, math.max(ECO_LEAST, math.floor(count * ECO_SHARE)))
-	while eco < wanted and self:ecoAdd() do
-		eco = eco + 1
+		ECO[builder.id] = eco or nil
 	end
 end
 
---the builder of level 1 not eco closest to the middle of the base (else the first that came) is eco: true if one
-function TacticTM:ecoAdd()
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	local best, least = nil, math.huge ---@type table?, number
-	for _, builder in ipairs(self.ai.builderstm.LIST) do
-		if not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT) and not self.ECO[builder.id] then
-			local x, _, z = spGetUnitPosition(builder.id)
-			local distance = baseX and x and (x - baseX) ^ 2 + (z - baseZ) ^ 2 or math.huge
-			if not best or distance < least or distance == least and builder.id < best.id and baseX then
-				best, least = builder, distance
-			end
+function TacticTM:inRow(builder) --of level 1, not the commander, came out
+	return builder.exit ~= nil and not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT)
+end
+
+--the place of the builder in the row of the builders of level 1 alive that came out, by their order; nil if not in it
+function TacticTM:rowPlace(builder)
+	if not self:inRow(builder) then
+		return nil
+	end
+	local place = 1
+	for _, other in ipairs(self.ai.builderstm.LIST) do
+		if other ~= builder and self:inRow(other) and other.exit < builder.exit then
+			place = place + 1
 		end
 	end
-	if best then
-		self.ECO[best.id] = true
-		self:roleLine("eco", string.format("unit=%d base=%d", best.id, least < math.huge and math.sqrt(least) or -1))
-	end
-	return best ~= nil
+	return place
 end
 
 --the builder of level 1, of role (BuilderRole), makes energy now: by the rule of its role (see ECO_ENERGY_LEVEL), or

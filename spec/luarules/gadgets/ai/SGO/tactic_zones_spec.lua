@@ -197,50 +197,48 @@ describe("SGO TacticTM, the expansion by zones", function()
 	end)
 
 	describe("the builders", function()
-		local function builders(count) -- of the lab, the commander apart: their roles in order
+		-- of the lab, the commander apart, out in the order of their IDs (BuildersB.exit): their roles in order
+		local function builders(count)
 			local ROLES = {}
 			for n = 1, count do
 				SgoTeam.place(world, 20 + n, "armck", cell(2, 2))
-				SgoTeam.behaviour(world, 20 + n)
+				SgoTeam.behaviour(world, 20 + n).exit = n
 			end
+			builderstm.exits, builderstm.version = count, builderstm.version + 1
 			for n = 1, count do
 				ROLES[n] = world.ai.tactictm:BuilderRole(builderstm.BUILDERS[20 + n])
 			end
 			return table.concat(ROLES, ",")
 		end
 
-		-- an eco builder of level 1 in the base, ID 20: the others come after it as the expansion
+		-- an eco builder of level 1 in the base, ID 20, the first out: the others come after it as the expansion
 		local function eco()
 			SgoTeam.place(world, 20, "armck", cell(2, 2))
-			SgoTeam.behaviour(world, 20)
-			tactictm.ECO[20] = true
+			SgoTeam.behaviour(world, 20).exit, builderstm.exits = 1, 1
 		end
 
-		it("are a third eco, rounded down, never fewer than one, and the commander is of the expansion", function()
+		it("are eco the first one out, and the commander is of the expansion", function()
 			assert.are.equal("expansion", world.ai.tactictm:BuilderRole(builderstm.BUILDERS[10]))
 			assert.are.equal("eco", builders(1))
 		end)
 
-		it("are eco the closest to the base; an eco stays eco while it lives, then the closest then", function()
-			SgoTeam.place(world, 21, "armck", 1, 900, 600)
-			SgoTeam.place(world, 22, "armck", cell(2, 2))
-			local far, near = SgoTeam.behaviour(world, 21), SgoTeam.behaviour(world, 22)
-			assert.are.same({ "expansion", "eco" }, { tactictm:BuilderRole(far), tactictm:BuilderRole(near) })
-			world.units[21].x, world.units[21].z = world.units[22].x, world.units[22].z
-			world.units[22].x, world.units[22].z = 900, 600
-			SgoTeam.place(world, 23, "armck", 1, 900, 700)
-			SgoTeam.behaviour(world, 23) -- the builders change: looked at again
-			assert.are.same({ "expansion", "eco" }, { tactictm:BuilderRole(far), tactictm:BuilderRole(near) })
-			near:OwnerDead()
-			assert.are.equal("eco", tactictm:BuilderRole(far))
+		it("are eco the 1st, the 4th, the 7th in the order they came out (decision 68)", function()
+			local roles = "eco,expansion,expansion,eco,expansion,expansion,eco"
+			assert.are.equal(roles, builders(7))
+			SgoTeam.place(world, 30, "armck", 1, 900, 600) -- not out yet: not in the row
+			assert.are.equal("expansion", tactictm:BuilderRole(SgoTeam.behaviour(world, 30)))
 		end)
 
-		it("are 1 eco and 2 of the expansion with 3, 2 and 4 with 6", function()
-			assert.are.equal("eco,expansion,expansion", builders(3))
-			world = SgoTeam.new(SPOTS)
-			local _
-			_, builderstm = SgoTeam.load(world)
-			assert.are.equal("eco,eco,expansion,expansion,expansion,expansion", builders(6))
+		it("are counted again when one dies: the row is shorter", function()
+			assert.are.equal("eco,expansion,expansion,eco", builders(4))
+			builderstm.BUILDERS[22]:OwnerDead()
+			local ROLES = {}
+			for n, unitID in ipairs({ 21, 23, 24 }) do
+				ROLES[n] = tactictm:BuilderRole(builderstm.BUILDERS[unitID])
+			end
+			assert.are.equal("eco,expansion,expansion", table.concat(ROLES, ","))
+			builderstm.BUILDERS[21]:OwnerDead()
+			assert.are.equal("eco", tactictm:BuilderRole(builderstm.BUILDERS[23]))
 		end)
 
 		it("of the expansion take the spot closest to them, whatever its zone (order 14bis)", function()

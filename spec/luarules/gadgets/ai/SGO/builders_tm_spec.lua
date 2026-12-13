@@ -49,15 +49,41 @@ describe("SGO BuildersTM and BuildersB", function()
 		SgoTeam.place(world, 20, "armck", cell(3, 3))
 		commander = SgoTeam.behaviour(world, 10)
 		builder = SgoTeam.behaviour(world, 20)
-		-- the eco (decision 66), in the base and never ready: the builder 20 is of the expansion
+		-- the eco (decision 68), in the base and never ready, the first in the row: the builder 20 is of the expansion
 		SgoTeam.place(world, 30, "armck", cell(2, 2))
 		ecoBuilder = SgoTeam.behaviour(world, 30)
+		ecoBuilder.exit, builderstm.exits = 1, 1
 		world.ai.tactictm.ECO[30] = true
 	end)
 
-	-- the builder 20 is eco too (decision 66): the jobs of the base
+	-- the row of the builders of level 1 (decision 68): their places in the order of unitIDs, the 1st, 4th... eco
+	local function row(...)
+		for n, unitID in ipairs({ ... }) do
+			builderstm.BUILDERS[unitID].exit = n
+		end
+		builderstm.exits = select("#", ...)
+		builderstm.version = builderstm.version + 1
+	end
+
+	-- the builder 20 is the eco (decision 68): the jobs of the eco
 	local function eco20()
-		world.ai.tactictm.ECO[20] = true
+		row(20, 30)
+	end
+
+	-- the builder unitID is eco (decision 68): last in the row, after builders never ready (IDs from 90) that put it in a
+	-- place of the eco
+	local function ecoAt(unitID)
+		local count = 0
+		for _, other in pairs(builderstm.BUILDERS) do
+			count = count + (other.exit and not other.isCommander and 1 or 0)
+		end
+		while count % 3 ~= 0 do
+			count = count + 1
+			SgoTeam.place(world, 89 + count, "armck", cell(2, 2))
+			SgoTeam.behaviour(world, 89 + count).exit = count
+		end
+		builderstm.BUILDERS[unitID].exit, builderstm.exits = count + 1, count + 1
+		builderstm.version = builderstm.version + 1
 	end
 
 	local function lastOrder()
@@ -376,12 +402,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				eco20()
 				builder:OwnerBuilt()
 				SgoTeam.place(world, 21, "armck", cell(3, 3))
-				world.ai.tactictm.ECO[21] = true
-				SgoTeam.behaviour(world, 21):OwnerBuilt()
+				local second = SgoTeam.behaviour(world, 21)
+				ecoAt(21)
+				second:OwnerBuilt()
 				assert.are.same({ -ids.armnanotc }, { (orderOf(21)) })
 				SgoTeam.place(world, 22, "armck", cell(3, 3))
-				world.ai.tactictm.ECO[22] = true
-				SgoTeam.behaviour(world, 22):OwnerBuilt()
+				local third = SgoTeam.behaviour(world, 22)
+				ecoAt(22)
+				third:OwnerBuilt()
 				assert.are_not.equal(-ids.armnanotc, (orderOf(22)))
 			end)
 
@@ -457,11 +485,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builder.waiting)
 			assert.are.equal(0, #world.orders)
 			builderstm:Update()
-			assert.are.equal(1, #world.echoes)
-			assert.matches("^%[SGO idle%] builder team=1 unit=20 name=armck job=nil last=none frame=0", world.echoes[1])
+			local IDLE = {}
+			for _, line in ipairs(world.echoes) do
+				IDLE[#IDLE + 1] = line:find("^%[SGO idle%]") and line or nil
+			end
+			assert.are.equal(1, #IDLE)
+			assert.matches("^%[SGO idle%] builder team=1 unit=20 name=armck job=nil last=none frame=0", IDLE[1])
 			assert.matches(
 				"reason=nothing to do: 0 intents to build, none it can do; no lab making, no construction, no builder$",
-				world.echoes[1]
+				IDLE[1]
 			)
 			assert.are.equal(1, builderstm.counts.idleLines)
 			assert.are.equal(1, world.ai.economytm:Idle())
