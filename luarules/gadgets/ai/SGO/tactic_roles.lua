@@ -24,9 +24,9 @@ local ECO_EVERY = 2 --@tune 2 6
 --income under ECO_ENERGY_FLOW of what is spent (energySpent, order 14bis: not of what is asked), or under
 --ECO_ENERGY_INCOME
 local ECO_ENERGY_LEVEL = 0.75 --@tune 0.5 0.9
-local ECO_ENERGY_FLOW = 1.1 --@tune 1 1.5
+local ECO_ENERGY_FLOW = 1 --@tune 1 1.5
 local ECO_ENERGY_INCOME = 50 --@tune 30 100
-local EXPANSION_ENERGY_LEVEL = 0.1 --@tune 0.02 0.1 expansion and the commander, of STAI (solar of the role expansion)
+local EXPANSION_ENERGY_LEVEL = 0.05 --@tune 0.02 0.1 expansion and the commander, of STAI (solar of the role expansion)
 --every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
 --and the energy level under WALL_ENERGY_LEVEL
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
