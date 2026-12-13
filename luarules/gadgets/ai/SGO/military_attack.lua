@@ -20,9 +20,9 @@ local ATTACK_SECONDS = 100 --@tune 30 200
 --the cap in units of the size of a group (the user, decision 63: over 25 they cannot be handled): a squad with
 --GROUP_UNITS units of attack (its members: not the scouts nor the supports) goes whatever the size in metal, with no
 --squad of attack out; GROUP_UNITS_GROWTH more for every one out (15, 18, 22...), GROUP_UNITS_MOST at most (GroupUnits)
-local GROUP_UNITS = 15 --@tune 10 20
+local GROUP_UNITS = 20 --@tune 10 20
 local GROUP_UNITS_GROWTH = 1.2 --@tune 1.1 1.5
-local GROUP_UNITS_MOST = 25 --@tune 20 30
+local GROUP_UNITS_MOST = 30 --@tune 20 30
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
 local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
 local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
