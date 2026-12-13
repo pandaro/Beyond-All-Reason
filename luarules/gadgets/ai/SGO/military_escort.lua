@@ -1,8 +1,9 @@
 --the lines of MilitaryTM on the builders (decision 82, order 23): the units of a squad that forms, with no mission, do
---not wait at its rally point. They split in equal parts on the builders of ours in expansion alive, the commander too
+--not wait at its rally point. They go to the builders of ours in expansion alive, the commander too
 --(expanding): a unit without a builder goes to the one with the fewest; the units of a builder that dies, or is no
---longer in expansion, go to the others; one too many on a builder goes to the one with the fewest. With no builder in
---expansion that it reaches, a unit goes to our building closest to the enemy. The units of a builder (its line) do not
+--longer in expansion, go to the others; a unit leaves its builder only then (order 26: no rebalancing). With no builder
+--in expansion that it reaches, a unit goes to our building closest to the enemy, and leaves it for a builder once one
+--reaches it. The units of a builder (its line) do not
 --follow it: they stand still in a small line in front of it, on the side of the enemy, at LINE_AHEAD (their longest
 --range and 100) from it, across the way to the enemy, a unit every LINE_SPACING; a MOVE to its place, given again only
 --once the place moved more than LINE_MOVE (the builder walks, the enemy changes side). The enemy: the closest blob of the
@@ -128,7 +129,7 @@ function MilitaryTM:frontBuilding()
 end
 
 --of the builders in expansion that the unit at x, z reaches (but skip), the one with the fewest units of escort (of
---two, the first in BuildersTM.LIST) and that count; else the building of the fallback if it reaches it; nil if none
+--two, the first in BuildersTM.LIST); else the building of the fallback if it reaches it; nil if none
 function MilitaryTM:fewestEscorted(behaviour, x, z, skip)
 	local ESCORTED, IDS, mapgm = self.ESCORTED, self.ESCORT_IDS, self.ai.mapgm
 	local best, fewest = nil, math.huge ---@type integer?, number
@@ -146,14 +147,15 @@ function MilitaryTM:fewestEscorted(behaviour, x, z, skip)
 	if not best and building and building ~= skip then
 		local buildingX, _, buildingZ = spGetUnitPosition(building)
 		if buildingX and mapgm:Reachable(behaviour.UNIT.mtype, x, z, buildingX, buildingZ) then
-			best, fewest = building, ESCORTED[building] or 0
+			best = building
 		end
 	end
-	return best, fewest
+	return best
 end
 
---the unit takes a builder (or the building of the fallback), if it has none or one too many is on its own; true if it
---has one. A unit of a builder that is no longer in expansion takes another
+--the unit takes a builder (or the building of the fallback) if it has none; true if it has one. A unit keeps its
+--builder until it dies or is no longer in expansion (lookEscorts), then takes another; a unit on the building of the
+--fallback takes a builder once one reaches it
 function MilitaryTM:lineUnit(behaviour)
 	local x, z = behaviour:Position()
 	if not x or behaviour.wounded then
@@ -162,8 +164,11 @@ function MilitaryTM:lineUnit(behaviour)
 	local ESCORTED = self.ESCORTED
 	local current = behaviour.escort
 	local count = current and ESCORTED[current]
-	local best, fewest = self:fewestEscorted(behaviour, x, z, current)
-	if best and (not count or count > fewest + 1) then
+	if count and current ~= self.lineBuilding then
+		return true
+	end
+	local best = self:fewestEscorted(behaviour, x, z, current)
+	if best then
 		self:escortTo(behaviour, current, best)
 	elseif not count then
 		behaviour.escort, behaviour.lineX = nil, nil
