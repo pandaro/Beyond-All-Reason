@@ -199,7 +199,7 @@ describe("SGO TacticTM, the kind of lab", function()
 					return HELD[name]
 				end
 				assert.are.same({ 1, ids.armlab }, { newLab(), tactictm:NewLab() })
-				HELD.metalSurplus = 1.2
+				HELD.metalSurplus = 1
 				assert.are.equal(0, newLab())
 				HELD.metalSurplus = 1.4
 				world.ai.labstm.Labs = function()

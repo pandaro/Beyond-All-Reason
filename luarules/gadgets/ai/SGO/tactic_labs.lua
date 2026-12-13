@@ -20,11 +20,11 @@ local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
 local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another lab, while no lab of ours reaches the targets
 --order 15: a lab spends at most what its units take to come out (Comet, with 34 nanos: a bot of 54 metal started every
 --60-70 frames, built in 20). With the metal held (metalHeld at SPARE_HELD or more and metalSurplus at SPARE_SURPLUS or
---more, the tops of METAL_HELD) another lab of the kind of our first T1 lab of the land, while our T1 labs of the land,
+--more) another lab of the kind of our first T1 lab of the land, while our T1 labs of the land,
 --built, under way or taken by a builder, are fewer than SPARE_LABS (spareLab)
 local SPARE_LABS = 2 --@tune 2 4
 local SPARE_HELD = 0.6 --@tune 0.3 0.9
-local SPARE_SURPLUS = 1.3 --@tune 1.05 1.6
+local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
