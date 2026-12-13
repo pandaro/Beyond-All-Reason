@@ -411,6 +411,7 @@ local INPUT_ORDER = {
 	"energyLevel",
 	"metalLevel",
 	"energyFlow",
+	"energySpent",
 	"energyTrend",
 	"energyIncome",
 	"metalIncome",
@@ -1067,6 +1068,17 @@ function INPUTS.energyFlow(self) --income over what is asked; 1 with nothing ask
 		return income > 0 and 2 or 1
 	end
 	return income / pull
+end
+
+--income over what is spent (order 14bis): not over what is asked, that counts the energy of the builders and labs that
+--wait for metal (the engine adds to pull what they ask even when it does not give it). 1 with nothing spent or made
+function INPUTS.energySpent(self)
+	local economytm = self.ai.economytm
+	local income, expense = economytm:Now("energy", "income"), economytm:Now("energy", "expense")
+	if expense <= 0 then
+		return income > 0 and 2 or 1
+	end
+	return income / expense
 end
 
 function INPUTS.energyTrend(self) --how much of the storage the level gains in a minute, over the last minute

@@ -41,6 +41,9 @@ local ECO_HELP = { ---@type table<string, boolean>
 	estor = true,
 	mstor = true,
 }
+--the jobs of a builder (BuildersB.job) that an eco builder never holds: one that becomes eco with one of them, out of the
+--opening, leaves it (order 14bis: two eco died 2.300 elmos from the base with an order taken before)
+local ECO_DROP = { order = true, mex = true, mex2 = true, defence = true, llt = true, radar = true } ---@type table<string, boolean>
 local BASE_JOBS = { ---@type table<string, boolean>
 	storage = true,
 	mstorage = true,
@@ -126,6 +129,7 @@ function BuildersTM:Init()
 		leftHelp = 0,
 		taken = 0,
 		home = 0, --the commander went home (commanderHome)
+		ecoDrop = 0, --a builder that became eco left a job of the expansion (ecoDrop)
 	}
 	self:checkLists()
 	self:EchoDebug("BuildersTM STOP")
@@ -1453,6 +1457,8 @@ function BuildersTM:Update()
 				retries = retries + 1
 				self:assign(builder)
 			end
+		elseif builder.ready and self:ecoDrop(builder) then
+			retries = retries + 1
 		elseif builder.ready then
 			local recheck = builder.opening and OPENING_RECHECK or HELP_RECHECK
 			if builder.helping and frame - builder.checkFrame > recheck and retries < allowed then
@@ -1468,6 +1474,23 @@ function BuildersTM:Update()
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeStats(frame)
 	end
+end
+
+--a builder that became eco with a job of ECO_DROP, not of the opening, leaves it and takes another (order 14bis): true
+--if so. A line ecodrop of the black box
+function BuildersTM:ecoDrop(builder)
+	local job = builder.job
+	if not job or not ECO_DROP[job] or builder.opening or self:limitOf(builder) ~= "eco" then
+		return false
+	end
+	self.counts.ecoDrop = self.counts.ecoDrop + 1
+	if DebugGM.BLACKBOX then
+		local text = string.format("unit=%d job=%s need=%s", builder.id, job, tostring(builder.need))
+		DebugGM.BB(spGetGameFrame(), self.teamId, "ecodrop", text)
+	end
+	self:release(builder)
+	self:assign(builder)
+	return true
 end
 
 --the commander under COMMANDER_HOME of its health leaves its job (home): it takes a job of the base or helps there

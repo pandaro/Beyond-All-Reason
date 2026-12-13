@@ -149,17 +149,19 @@ describe("SGO TacticTM", function()
 	describe("the energy of a builder by its role", function()
 		local frame = 0
 
-		-- RoleEnergy with the levels over storages of 1000, the income and what is asked of the energy
-		local function roleEnergy(role, energy, metal, income, pull)
+		-- RoleEnergy with the levels over storages of 1000, the income and what is spent of the energy (asked: spent, or
+		-- pull)
+		local function roleEnergy(role, energy, metal, income, expense, pull)
 			world.energy, world.metal = energy, metal
-			world.flows.energy.income, world.flows.energy.pull = income, pull
+			world.flows.energy.income, world.flows.energy.expense = income, expense
+			world.flows.energy.pull = pull or expense
 			frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
 			turnAt(frame)
 			return tactictm:RoleEnergy(role)
 		end
 
 		it(
-			"is wanted by the eco with the energy under 75%, or its income under 1.25 of what is asked, or under 50",
+			"is wanted by the eco with the energy under 75%, or its income under 1.25 of what is spent, or under 50",
 			function()
 				assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
 				assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
@@ -167,6 +169,11 @@ describe("SGO TacticTM", function()
 				assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
 			end
 		)
+
+		it("is not wanted by the eco for what the builders that wait for metal ask (order 14bis)", function()
+			assert.is_false(roleEnergy("eco", 1000, 0, 144, 35, 300)) -- metal 0: pull 300, spent 35
+			assert.is_true(tactictm:Input("energyFlow") < 1.25) -- what is asked says energy
+		end)
 
 		it("is wanted by the expansion with the energy under 5%", function()
 			assert.is_true(roleEnergy("expansion", 40, 0, 0, 0))

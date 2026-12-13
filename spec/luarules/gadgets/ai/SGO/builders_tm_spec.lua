@@ -366,7 +366,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
-				world.ai.tactictm.VALUES.energyFlow = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
+				world.ai.tactictm.VALUES.energySpent = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
 				assert.are.equal("energy:eco", builder.need)
@@ -651,6 +651,21 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
 			assert.is_true(builderstm:orderAllowed(builder, ids.armllt, 384, 384))
 			assert.is_true(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
+		end)
+
+		it("make a builder that becomes eco leave its order and take a job of the eco (order 14bis)", function()
+			energyFine()
+			builder.ready = true
+			builder:Build("order", -9, ids.armllt, 1000, 700) -- taken while of the expansion
+			eco20()
+			world.frame = ORDER_GRACE + 1
+			builderstm:Update()
+			assert.are_not.equal("order", builder.job)
+			assert.are.equal(1, builderstm.counts.ecoDrop)
+			world.ai.tactictm.ECO[20] = nil -- of the expansion: it keeps a job of its own
+			builder:Build("order", -9, ids.armllt, 1000, 700)
+			builderstm:Update()
+			assert.are.equal("order", builder.job)
 		end)
 
 		it("let an eco builder help its kinds anywhere (order 14), the expansion only out of the base", function()
