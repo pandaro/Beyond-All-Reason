@@ -172,7 +172,6 @@ describe("SGO TacticTM", function()
 
 		it("is not wanted by the eco for what the builders that wait for metal ask (order 14bis)", function()
 			assert.is_false(roleEnergy("eco", 1000, 0, 144, 35, 300)) -- metal 0: pull 300, spent 35
-			assert.is_true(tactictm:Input("energyFlow") < 1.25) -- what is asked says energy
 		end)
 
 		it("is wanted by the expansion with the energy under 5%", function()
@@ -234,7 +233,7 @@ describe("SGO TacticTM", function()
 	describe("the energy", function()
 		local FINE = {
 			energyLevel = 0.8,
-			energyFlow = 1.5,
+			energySpent = 1.5,
 			energyIncome = 100,
 			energyAhead = 1.5,
 			energyTrend = 0.3,
@@ -258,7 +257,7 @@ describe("SGO TacticTM", function()
 
 		it("is wanted by any of them alone: the level under half, the flow under 1, the income under 30-40", function()
 			assert.is_true(scoreOf("energyLevel", 0.3) > 0)
-			assert.is_true(scoreOf("energyFlow", 0.9) > 0)
+			assert.is_true(scoreOf("energySpent", 0.9) > 0)
 			assert.is_true(scoreOf("energyIncome", 20) > 0)
 			assert.is_true(scoreOf("energyAhead", 0.8) > 0)
 		end)

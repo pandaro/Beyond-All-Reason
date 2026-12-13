@@ -64,7 +64,7 @@ local METAL_HELD = {
 --the energy is needed (STAI _fus_: E.income < E.usage * 1.25 or E.full < 0.5; the user: under the use or under 25%)
 local ENERGY_NEEDED = {
 	any = {
-		{ input = "energyFlow", curve = "inverse", from = 0.95, to = 1.1 },
+		{ input = "energySpent", curve = "inverse", from = 0.95, to = 1.1 },
 		{ input = "energyLevel", curve = "inverse", from = 0.2, to = 0.3 },
 	},
 }
@@ -92,7 +92,7 @@ local OPTIONS = {
 			{
 				any = { --STAI _solar_, _wind_, _tide_: E.full < 0.5 or E.income < E.usage or E.income < 30 (solar 40)
 					{ input = "energyLevel", curve = "inverse", from = 0.4, to = 0.6 },
-					{ input = "energyFlow", curve = "inverse", from = 0.95, to = 1.1 },
+					{ input = "energySpent", curve = "inverse", from = 0.95, to = 1.1 },
 					{ input = "energyIncome", curve = "inverse", from = 30, to = 40 },
 					--not of STAI: the energy that the metal income will spend, before it is asked
 					{ input = "energyAhead", curve = "inverse", from = 0.9, to = 1.1 },
@@ -253,7 +253,7 @@ local OPTIONS = {
 		pending = 1,
 		CONSIDERATIONS = { --the rule of the converters of level 1, on the converters of both levels
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 },
-			{ input = "energyFlow", curve = "linear", from = 1.15, to = 1.35 },
+			{ input = "energySpent", curve = "linear", from = 1.15, to = 1.35 },
 			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
 			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
 			{ input = "aconverted", curve = "inverse", from = 0.7, to = 0.8 },
@@ -414,7 +414,6 @@ local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
 	"metalLevel",
-	"energyFlow",
 	"energySpent",
 	"energyTrend",
 	"energyIncome",
@@ -1063,15 +1062,6 @@ end
 
 function INPUTS.metalLevel(self)
 	return part(self, "metal")
-end
-
-function INPUTS.energyFlow(self) --income over what is asked; 1 with nothing asked or made
-	local economytm = self.ai.economytm
-	local income, pull = economytm:Now("energy", "income"), economytm:Now("energy", "pull")
-	if pull <= 0 then
-		return income > 0 and 2 or 1
-	end
-	return income / pull
 end
 
 --income over what is spent (order 14bis): not over what is asked, that counts the energy of the builders and labs that
