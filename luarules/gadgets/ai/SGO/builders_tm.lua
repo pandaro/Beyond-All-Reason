@@ -77,6 +77,7 @@ local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (ro
 local ADVSOL_METAL = 100 --@tune 50 400
 local ADVSOL_INCOME = 200 --@tune 100 400
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
+local NANO_FIRST = { buildpower = true, lab = true, t2lab = true } ---@type table<string, boolean> the jobs of nanoFirst
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
@@ -512,13 +513,14 @@ function BuildersTM:roleJob(builder)
 	return self:expansionJob(builder)
 end
 
---the intent lab or buildpower of TacticTM, the higher first, if there is one (its rule true): taken, true. The lab too
---(order 15): a lab spends at most what its units take to come out, and more nanos by it do not make them come out faster
+--the intent buildpower, lab or t2lab of TacticTM, the higher first, if there is one (its rule true): taken, true. The
+--labs too (order 15): a lab spends at most what its units take to come out, and more nanos by it do not make them come
+--out faster; the advanced lab started right after the spare one, nanos between them
 function BuildersTM:nanoFirst(builder)
 	local INTENTS, count = self.ai.tactictm:Intents()
 	for n = 1, count do
 		local INTENT = INTENTS[n]
-		if (INTENT.job == "buildpower" or INTENT.job == "lab") and self:tryIntent(builder, INTENT) then
+		if NANO_FIRST[INTENT.job] and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
 			return true
 		end
