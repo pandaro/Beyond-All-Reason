@@ -20,7 +20,7 @@ Openings = {
 	START_MEX_LEAST = 2, --@tune 1 4 extractors of the start that are taken a longer walk away
 	MEX_WALK = 12, --@tune 6 24 seconds of walk of the commander to the next extractor of the start
 	MEX_WALK_LEAST = 25, --@tune 13 50 and to the first START_MEX_LEAST
-	START_ENERGY = 2, --@tune 1 4 energy buildings before the lab
+	START_ENERGY = 1, --@tune 1 4 energy buildings before the lab
 	--the energy grows again after the lab: its income over what is asked, with what the labs that build nothing now ask
 	--when they build, at least ENERGY_UP, and its storage at least ENERGY_UP_LEVEL full
 	ENERGY_UP = 1, --@tune 0.5 2
