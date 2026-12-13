@@ -66,10 +66,10 @@ local COMMANDER_HALF = true
 --health full (commanderHome)
 local COMMANDER_HOME = 0.9 --@tune 0.75 0.9
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
-local OPENING_RECHECK = 75 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
+local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
-local RETRIES = 4 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
+local RETRIES = 2 --@tune 1 4 builders without a job that look for one again in a step (every Schedule.STEP frames)
 local SQUARE = Game.squareSize --elmos: the footprint of a unit def is in squares
 local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LINES.buildersStats)
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
