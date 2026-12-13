@@ -4,7 +4,7 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local ORDER_GRACE = 30
-local HELP_RECHECK = 300
+local HELP_RECHECK = 150
 local PERIOD = 450 -- frames between two samples of the engine
 
 describe("SGO BuildersTM and BuildersB", function()
@@ -56,7 +56,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		world.ai.tactictm.ECO[30] = true
 	end)
 
-	-- the row of the builders of level 1 (decision 68): their places in the order of unitIDs, the 1st, 4th... eco
+	-- the row of the builders of level 1 (decision 68): their places in the order of unitIDs, the 1st, 3rd... eco (ECO_EVERY 2)
 	local function row(...)
 		for n, unitID in ipairs({ ... }) do
 			builderstm.BUILDERS[unitID].exit = n
@@ -77,7 +77,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		for _, other in pairs(builderstm.BUILDERS) do
 			count = count + (other.exit and not other.isCommander and 1 or 0)
 		end
-		while count % 3 ~= 0 do
+		while count % 2 ~= 0 do
 			count = count + 1
 			SgoTeam.place(world, 89 + count, "armck", cell(2, 2))
 			SgoTeam.behaviour(world, 89 + count).exit = count
@@ -190,6 +190,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			needsAt(0)
 			builder:OwnerBuilt()
 			commander:OwnerBuilt()
+			-- a builder of the eco (ECO_EVERY 2) before the third one: the 21 is of the expansion
+			SgoTeam.place(world, 31, "armck", cell(2, 2))
+			SgoTeam.behaviour(world, 31).exit, builderstm.exits = 3, 3
 			SgoTeam.place(world, 21, "armck", cell(3, 3))
 			SgoTeam.behaviour(world, 21):OwnerBuilt()
 			assert.are.same({ -ids.armsolar, -ids.armsolar, -ids.armsolar }, {
@@ -448,7 +451,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				create(LAB, "armlab", x, z, 99)
 			end)
 
-			it("make a nano turret in the cell of the lab, then in a cell of nano turrets", function()
+			it("make two nano turrets in the cell of the lab, then in a cell of nano turrets", function()
 				eco20()
 				builder:OwnerBuilt()
 				assert.are.equal(-ids.armnanotc, (orderOf(20)))
@@ -459,12 +462,17 @@ describe("SGO BuildersTM and BuildersB", function()
 				create(700, "armnanotc", x, z, 20)
 				SgoTeam.finished(world, 700)
 				assert.are.equal(-ids.armnanotc, (orderOf(20)))
+				assert.are.equal("lab", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role) -- LAB_NANOS 2
+				_, x, z = orderOf(20)
+				create(701, "armnanotc", x, z, 20)
+				SgoTeam.finished(world, 701)
+				assert.are.equal(-ids.armnanotc, (orderOf(20)))
 				assert.are.equal("nano", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 			end)
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
-				world.ai.tactictm.VALUES.energySpent = 1.1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
+				world.ai.tactictm.VALUES.energySpent = 0.9 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
 				assert.are.equal("energy:eco", builder.need)
@@ -646,9 +654,12 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("sends two builders in the base to the two spots closest to the base, not the same (order 14bis)", function()
+			SgoTeam.place(world, 31, "armck", cell(2, 2)) -- the 3rd of the row is eco (ECO_EVERY 2): never ready
+			SgoTeam.behaviour(world, 31).exit = 3
 			SgoTeam.place(world, 21, "armck", 1, 384, 384)
 			world.units[20].x, world.units[20].z = 384, 384
 			local other = SgoTeam.behaviour(world, 21)
+			builder.exit, other.exit, builderstm.exits = 2, 4, 4 -- the 2nd and the 4th: of the expansion
 			builder:OwnerBuilt()
 			other:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })

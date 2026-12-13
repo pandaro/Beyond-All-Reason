@@ -409,10 +409,10 @@ describe("SGO the level 2", function()
 			assert.are.equal("fusion", buildingstm.OPEN:Get(cellOf(x, z)).role)
 		end)
 
-		it("makes the advanced fusion when the energy is needed, after three fusions finished", function()
+		it("makes the advanced fusion when the energy is needed, after two fusions finished", function()
 			world.energy = 100
 			economy(0.8, 1.5, 30, 2000)
-			local CountOf, fusions = buildingstm.CountOf, 2 -- the fusions finished elsewhere
+			local CountOf, fusions = buildingstm.CountOf, 1 -- the fusions finished elsewhere
 			buildingstm.CountOf = function(self, defID)
 				if defID == ids.armfus then
 					return fusions, 0
@@ -422,7 +422,7 @@ describe("SGO the level 2", function()
 			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
 			local command = orderOf(con.id)
 			assert.are.equal(-ids.armfus, command)
-			fusions = 3
+			fusions = 2
 			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
 			local x, z
 			command, x, z = orderOf(con.id)

@@ -191,19 +191,23 @@ describe("SGO TacticTM, the kind of lab", function()
 		end)
 
 		it(
-			"is the spare lab with the metal held, of the kind of our first, while our T1 labs are fewer than two",
+			"is the spare lab with the metal held, of the kind of our first, while our T1 labs are fewer than three",
 			function()
 				unreached(false) -- ours reaches: no other kind (order 15)
-				local HELD = { metalHeld = 0.7, metalSurplus = 1.4 }
+				local HELD = { metalHeld = 0.7, metalSurplus = 1.7 }
 				tactictm.Input = function(_, name)
 					return HELD[name]
 				end
 				assert.are.same({ 1, ids.armlab }, { newLab(), tactictm:NewLab() })
 				HELD.metalSurplus = 1
 				assert.are.equal(0, newLab())
-				HELD.metalSurplus = 1.4
+				HELD.metalSurplus = 1.7
 				world.ai.labstm.Labs = function()
-					return { [600] = LAB, [601] = { id = 601, ready = false, UNIT = world.DEFS[ids.armlab] } }
+					return {
+						[600] = LAB,
+						[601] = { id = 601, ready = false, UNIT = world.DEFS[ids.armlab] },
+						[602] = { id = 602, ready = false, UNIT = world.DEFS[ids.armlab] },
+					}
 				end
 				assert.are.equal(0, newLab())
 			end

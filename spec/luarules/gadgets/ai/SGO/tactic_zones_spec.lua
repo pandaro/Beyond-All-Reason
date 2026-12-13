@@ -222,21 +222,21 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal("eco", builders(1))
 		end)
 
-		it("are eco the 1st, the 4th, the 7th in the order they came out (decision 68)", function()
-			local roles = "eco,expansion,expansion,eco,expansion,expansion,eco"
+		it("are eco the 1st, the 3rd, the 5th in the order they came out (decision 68, ECO_EVERY 2)", function()
+			local roles = "eco,expansion,eco,expansion,eco,expansion,eco"
 			assert.are.equal(roles, builders(7))
 			SgoTeam.place(world, 30, "armck", 1, 900, 600) -- not out yet: not in the row
 			assert.are.equal("expansion", tactictm:BuilderRole(SgoTeam.behaviour(world, 30)))
 		end)
 
 		it("are counted again when one dies: the row is shorter", function()
-			assert.are.equal("eco,expansion,expansion,eco", builders(4))
+			assert.are.equal("eco,expansion,eco,expansion", builders(4))
 			builderstm.BUILDERS[22]:OwnerDead()
 			local ROLES = {}
 			for n, unitID in ipairs({ 21, 23, 24 }) do
 				ROLES[n] = tactictm:BuilderRole(builderstm.BUILDERS[unitID])
 			end
-			assert.are.equal("eco,expansion,expansion", table.concat(ROLES, ","))
+			assert.are.equal("eco,expansion,eco", table.concat(ROLES, ","))
 			builderstm.BUILDERS[21]:OwnerDead()
 			assert.are.equal("eco", tactictm:BuilderRole(builderstm.BUILDERS[23]))
 		end)
