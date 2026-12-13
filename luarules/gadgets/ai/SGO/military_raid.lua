@@ -2,8 +2,10 @@
 --and cheap for their level) take it, and a squad of raid is of one kind of unit: the kind of raider with the most metal
 --in the squad (raidKind); the others stay forming, and other kinds make other squads. The same speed, the same road and
 --the same start keep them together: no waits on the way ("i raid sono veloci").
---The targets: what is isolated and free (the economy of the enemy, its radars, its builders in sight), and the
---concentrations of its economy if a safe road reaches them; in an open order raid of StrategyAM, those within
+--The targets: what is isolated and free, and the concentrations of it if a safe road reaches them (decisions 42 and D,
+--order 14): first what has buildpower (its builders and the units that repair, in sight, and its nano turrets: rank 1),
+--then all the rest that is unarmed (rank 2), never the walls; the armed units are for the fights. A target of a lower
+--rank comes first, then the score; in an open order raid of StrategyAM, those within
 --RAID_ORDER_RADIUS of its point (the point itself if none is known). The score of a target for the squad:
 --  value = the metal of the targets within RAID_GROUP of it, itself too (a concentration is worth more)
 --  guard = RAID_RISK_HALF / (RAID_RISK_HALF + risk), risk: the threat where it is (ThreatAM, the turrets too)
@@ -71,7 +73,9 @@ local ECONOMY = {
 	estor = true,
 	mstor = true,
 }
-local BUILDERS = { con = true, engineer = true } ---@type table<string, boolean>
+local BUILDERS = { con = true, engineer = true } ---@type table<string, boolean> for the record (raidKill)
+--the categories of ArmyGM that are never a target of a raid: the walls (decision D), the mines, what nobody fights
+local NO_TARGET = { wall = true, mine = true, object = true } ---@type table<string, boolean>
 local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
 local CAUGHT_KINDS = { "G", "A", "S" } --the mobile blobs that may catch a raid on its way (raidCaught)
 
@@ -360,10 +364,10 @@ function MilitaryTM:initRaids()
 	self.raidWant, self.raidDemand, self.raidWantFrame = 0, 0, -RAID_LOOK_FRAMES ---@type number, number, integer
 end
 
---the target is alive and known: a building seen, or a builder in sight or on the radar
+--the target is alive and known: a building seen, or a mobile unit (builder, mobile) in sight or on the radar
 function MilitaryTM:targetAlive(unitID, kind)
 	local enemyam = self.ai.enemyam
-	if kind == "builder" then
+	if kind == "builder" or kind == "mobile" then
 		return enemyam.ENEMIES[unitID] ~= nil and enemyam:Alive(unitID)
 	end
 	return enemyam.STATICS[unitID] ~= nil
@@ -379,18 +383,20 @@ function MilitaryTM:orderOpen(key) --the order of StrategyAM of the team with th
 	return false
 end
 
---a target of the team: where, its unit, kind (mex, eco, radar, builder), its metal and the seconds for the army of the
---enemy to come there (armyTime: to the target itself, no squad is chosen yet)
-function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind)
+--a target of the team: where, its unit, kind (mex, eco, radar, nano, static; builder, mobile), its rank (1 with
+--buildpower, 2 else), its metal and the seconds for the army of the enemy to come there (armyTime: to the target
+--itself, no squad is chosen yet)
+function MilitaryTM:addRaidTarget(unitID, UNIT, x, z, kind, rank)
 	local n = self.raidTargetCount + 1
 	local TARGET = self.RAID_TARGETS[n] or {}
 	self.RAID_TARGETS[n], self.raidTargetCount = TARGET, n
-	TARGET.id, TARGET.x, TARGET.z, TARGET.kind, TARGET.UNIT = unitID, x, z, kind, UNIT
+	TARGET.id, TARGET.x, TARGET.z, TARGET.kind, TARGET.UNIT, TARGET.rank = unitID, x, z, kind, UNIT, rank
 	TARGET.value, TARGET.army, TARGET.worth = UNIT.metalCost, self:armyTime(x, z, 0), 0
 end
 
---the targets of the team, every RAID_LOOK_FRAMES: the buildings of the economy and the radars seen, and the builders in
---sight (EnemyAM:InSight); the value of each is the metal of the targets within RAID_GROUP of it, itself too
+--the targets of the team, every RAID_LOOK_FRAMES: the unarmed buildings seen (the nano turrets of rank 1), and the
+--unarmed units in sight (EnemyAM:InSight; the builders, rank 1); never NO_TARGET. The value of each is the metal of the
+--targets within RAID_GROUP of it, itself too
 function MilitaryTM:RaidTargets()
 	local frame = spGetGameFrame()
 	if frame - self.raidLook < RAID_LOOK_FRAMES then
@@ -402,16 +408,20 @@ function MilitaryTM:RaidTargets()
 	for unitID, BUILDING in pairs(enemyam.STATICS) do
 		local UNIT = BUILDING.UNIT
 		local category = UNIT.category
-		if (ECONOMY[category] or category == "radar") and not self:Failed("raid", unitID, frame) then
-			local kind = category == "mex" and "mex" or category == "radar" and "radar" or "eco"
-			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind)
+		if UNIT.maxRange <= 0 and not NO_TARGET[category] and not self:Failed("raid", unitID, frame) then
+			local kind = (category == "mex" or category == "radar" or category == "nano") and category
+				or ECONOMY[category] and "eco"
+				or "static"
+			self:addRaidTarget(unitID, UNIT, BUILDING.POS.x, BUILDING.POS.z, kind, category == "nano" and 1 or 2)
 		end
 	end
 	local SIGHT = enemyam.SIGHT ---@type table[]
 	for n = 1, enemyam:InSight() do
 		local ENEMY = SIGHT[n] --[[@as table]]
-		if BUILDERS[ENEMY.UNIT.category] and not self:Failed("raid", ENEMY.id, frame) then
-			self:addRaidTarget(ENEMY.id, ENEMY.UNIT, ENEMY.x, ENEMY.z, "builder")
+		local UNIT = ENEMY.UNIT
+		if UNIT.maxRange <= 0 and not NO_TARGET[UNIT.category] and not self:Failed("raid", ENEMY.id, frame) then
+			local builds = UNIT.isBuilder == true
+			self:addRaidTarget(ENEMY.id, UNIT, ENEMY.x, ENEMY.z, builds and "builder" or "mobile", builds and 1 or 2)
 		end
 	end
 	local TARGETS, count = self.RAID_TARGETS, self.raidTargetCount
@@ -473,7 +483,8 @@ function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
 		return 0
 	end
 	local far = mathSqrt(Toolbox.DistanceSquared(x, z, TARGET.x, TARGET.z))
-	if TARGET.kind == "builder" and far / speed > RAID_BUILDER_SECONDS then --it will be gone
+	local mobile = TARGET.kind == "builder" or TARGET.kind == "mobile"
+	if mobile and far / speed > RAID_BUILDER_SECONDS then --it will be gone
 		return 0
 	end
 	local guard = RAID_RISK_HALF / (RAID_RISK_HALF + self.ai.threatam:ThreatFor(SQUAD.UNIT, i))
@@ -526,9 +537,14 @@ function MilitaryTM:chooseRaid(SQUAD, x, z, GOAL)
 	return true
 end
 
---of the targets of the team, the RAID_CHOICES best by raidScore for the squad; of them, the best by the score with
---the road (see the top of the file) that the squad reaches, whose need is the force or less and that it is in time
---for (the kill before the army of the enemy is in its circle, armyTime). The target and its need
+--the target A of score a comes before B of score b: a lower rank, else a higher score
+local function ranksBefore(A, a, B, b)
+	return A.rank < B.rank or A.rank == B.rank and a > b
+end
+
+--of the targets of the team, the RAID_CHOICES best by rank, then raidScore for the squad; of them, the best by rank,
+--then the score with the road (see the top of the file) that the squad reaches, whose need is the force or less and that
+--it is in time for (the kill before the army of the enemy is in its circle, armyTime). The target and its need
 function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, dps)
 	local TARGETS, count, SCORES = self.RAID_TARGETS, self:RaidTargets(), self.RAID_SCORES
 	local circle = self:Circle(SQUAD)
@@ -539,7 +555,7 @@ function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, d
 	for _ = 1, mathMin(RAID_CHOICES, count) do
 		local k = 0
 		for n = 1, count do
-			if SCORES[n] > 0 and (k == 0 or SCORES[n] > SCORES[k]) then
+			if SCORES[n] > 0 and (k == 0 or ranksBefore(TARGETS[n], SCORES[n], TARGETS[k], SCORES[k])) then
 				k = n
 			end
 		end
@@ -554,7 +570,7 @@ function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, d
 			local army = self:armyTime(TARGET.x, TARGET.z, circle)
 			if killTime(self.ai.enemyam, TARGET.id, TARGET.UNIT, dps) < army then
 				local score = TARGET.worth * RAID_DANGER_HALF / (RAID_DANGER_HALF + danger) / (seconds + RAID_TIME)
-				if score > bestScore then
+				if score > 0 and (not BEST or ranksBefore(TARGET, score, BEST, bestScore)) then
 					local need = self:raidNeed(SQUAD, TARGET.x, TARGET.z, cheapest)
 					if need <= force then
 						BEST, bestScore, bestNeed = TARGET, score, need

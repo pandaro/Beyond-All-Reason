@@ -120,6 +120,52 @@ describe("SGO military_raid", function()
 	end)
 
 	describe("the targets", function()
+		it("RaidTargets: buildpower first (rank 1), the rest unarmed (rank 2), never a wall (order 14)", function()
+			local function static(id, name, x, UNIT)
+				SgoTeam.place(world, id, name, 1, x, 700, SgoTeam.ENEMY_TEAM)
+				world.statics[id] = { id = id, UNIT = UNIT or world.DEFS[world.ids[name]], POS = { x = x, z = 700 } }
+			end
+			local WALL = {}
+			for key, value in pairs(world.DEFS[world.ids.armmex]) do
+				WALL[key] = value
+			end
+			WALL.category = "wall"
+			static(810, "armnanotc", 300)
+			static(811, "armlab", 2000)
+			static(812, "armmex", 3500, WALL)
+			SgoTeam.place(world, 813, "armrectr", 1, 100, 1500, SgoTeam.ENEMY_TEAM)
+			world.enemies[1] = { id = 813, UNIT = world.DEFS[world.ids.armrectr], set = "los" }
+			assert.equal(3, militarytm:RaidTargets())
+			local BY = {}
+			for n = 1, 3 do
+				local TARGET = militarytm.RAID_TARGETS[n]
+				BY[TARGET.id] = { TARGET.kind, TARGET.rank }
+			end
+			assert.same({ [810] = { "nano", 1 }, [811] = { "static", 2 }, [813] = { "builder", 1 } }, BY)
+		end)
+
+		it("bestRaidTarget: a target of rank 1 before a better score of rank 2", function()
+			mex(800, 900, 700)
+			SgoTeam.place(world, 804, "armck", 1, 100, 1500, SgoTeam.ENEMY_TEAM)
+			world.enemies[1] = { id = 804, UNIT = world.DEFS[world.ids.armck], set = "los" }
+			militarytm:RaidTargets()
+			militarytm.raidScore = function(_, _, TARGET)
+				TARGET.worth = TARGET.kind == "mex" and 1000 or 1
+				return TARGET.worth
+			end
+			militarytm.raidRoadOf = function()
+				return 100, 0
+			end
+			militarytm.armyTime = function()
+				return math.huge
+			end
+			militarytm.raidNeed = function()
+				return 0
+			end
+			local BEST = militarytm:bestRaidTarget(SQUAD, 100, 100, nil, 1000, 50, 100, 10)
+			assert.equal(804, BEST.id)
+		end)
+
 		it(
 			"RaidTargets: the economy and the radars seen, the builders in sight; each worth the metal near it",
 			function()

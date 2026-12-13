@@ -51,6 +51,7 @@ local UNITS = {
 	{
 		name = "armck",
 		category = "con",
+		isBuilder = true,
 		mtype = "bot",
 		speed = 40,
 		metalCost = 110,
@@ -88,8 +89,8 @@ local UNITS = {
 	},
 	{ name = "armtank", category = "attack", mtype = "veh", xsize = 4, zsize = 4 },
 	-- what armlab makes, as ArmyGM classifies it, with the data of the game: the purposes of LotsGM
-	{ name = "armrectr", category = "rez", mtype = "bot", metalCost = 130, xsize = 4, zsize = 4 },
-	{ name = "armfark", category = "engineer", mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
+	{ name = "armrectr", category = "rez", isBuilder = true, mtype = "bot", metalCost = 130, xsize = 4, zsize = 4 },
+	{ name = "armfark", category = "engineer", isBuilder = true, mtype = "bot", metalCost = 100, xsize = 3, zsize = 3 },
 	{ name = "armllt", category = "turret", isImmobile = true, xsize = 2, zsize = 2 }, -- its weapon: see TOWERS
 	{ name = "armwin", category = "wind", isImmobile = true, xsize = 6, zsize = 6 },
 	{ name = "armestor", category = "estor", isImmobile = true, xsize = 8, zsize = 8 },
