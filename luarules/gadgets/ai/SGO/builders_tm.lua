@@ -85,8 +85,8 @@ local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
 --the towers of the chokes (decision 87, order 24): the choke of StaticAM:Weak on our side (PlacementTM:isDefended) of the
 --most weight, its paths over the most of the chokes and its value over the best (crossed and narrow: up to 2), wants
---CHOKE_TOWERS times its weight towers, rounded up; the closest builder in expansion makes them, before its next extractor
---(chokeTower). A choke where no tower could be placed is left out for CHOKE_RETRY frames
+--CHOKE_TOWERS times its weight towers, rounded up; a static makes them (order 25: the ground towers of staticJob, on the
+--choke first; chokeTower). A choke where no tower could be placed is left out for CHOKE_RETRY frames
 local CHOKE_TOWERS = 2 --@tune 1 6
 --the tower of a group of extractors (groupTower) goes within this part of its range from its point, so that it covers
 --what the point covers in the rest of its range
@@ -136,6 +136,7 @@ function BuildersTM:Init()
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.CHOKE_FAILED = {} ---@type table<integer, integer?> cell of a choke -> the frame until which it is left out
+	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -236,6 +237,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours
 	self.version = self.version + 1
 	self:release(builder)
 	self.BUILDERS[builder.id] = nil
+	self.STATIC_NEXT[builder.id] = nil
 	self.ai.controlam:TeamBuilder(self.teamId, builder.id, false)
 	for n, other in ipairs(self.LIST) do
 		if other == builder then
@@ -501,7 +503,8 @@ end
 --the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
 --(advancedJob). In the opening, the first intent it can do; after it, energy if its role wants it (TacticTM:RoleEnergy);
 --then an eco builder another T1 lab or the nano turret if TacticTM wants one (order 14, pandaro: no energy, no nano),
---before the storages, else the intents but the extractors; one of the expansion its own jobs (expansionJob)
+--before the storages, else the intents but the extractors; one of the expansion its own jobs (expansionJob). A static
+--its own jobs, before the energy (staticJob)
 function BuildersTM:roleJob(builder)
 	local tactictm = self.ai.tactictm
 	if self:tryReclaimLab(builder) then
@@ -515,7 +518,9 @@ function BuildersTM:roleJob(builder)
 		return self:intentJob(builder, true)
 	end
 	local role = tactictm:BuilderRole(builder)
-	if tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
+	if role == "static" then --its own jobs, never energy (builders_static.lua)
+		return self:staticJob(builder)
+	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
 		return true
 	elseif role == "eco" and self:nanoFirst(builder) then
@@ -556,7 +561,7 @@ function BuildersTM:tryUrgent(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local targetX, _, targetZ = spGetUnitPosition(unitID or 0)
 	local UNIT = targetX and self.ai.armygm.DEFS[spGetUnitDefID(unitID)]
-	if not unitID or not x or not targetX or not self:mayHelp(builder, x, z, targetX, targetZ, UNIT) then
+	if not unitID or not x or not targetX or not self:mayHelp(builder, x, z, targetX, targetZ, UNIT, true) then
 		return false
 	end
 	builder:Assist(unitID, false)
@@ -600,12 +605,10 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---the first tower of NEXT, else a tower on a choke (chokeTower), else a geothermal (tryGeo), else the next extractor
---(PlacementTM:nextMex), else a tower of PlacementTM in our area, else the intents but the extractors
+--the first tower of NEXT, else a geothermal (tryGeo), else the next extractor (PlacementTM:nextMex), else a tower of
+--PlacementTM in our area, else the intents but the extractors. The towers on the chokes are of the static (order 25)
 function BuildersTM:expansionJob(builder)
 	if self:tryFirstTower(builder) then
-		return true
-	elseif self:chokeTower(builder) then
 		return true
 	elseif self:tryGeo(builder) then
 		return true
@@ -616,22 +619,18 @@ function BuildersTM:expansionJob(builder)
 	return self:areaDefence(builder) or self:intentJob(builder, true)
 end
 
---a tower of the ground (CompositionTM:ChooseTower) on the choke that wants one most (weakChoke), if the builder is the
---closest builder in expansion to it (closestExpansion): in a cell of the role outpost, on the free place closest to the
---choke within the range of the tower
-function BuildersTM:chokeTower(builder)
-	local compositiontm, placementtm = self.ai.compositiontm, self.ai.placementtm ---@type table?, table
-	local defID = compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
-	if not defID or not self:builds(builder, defID) then
-		return false
-	end
+--the tower defID of the ground, of a static (staticTower, order 25), on the choke that wants one most (weakChoke), if
+--the builder reaches it: in a cell of the role outpost, on the free place closest to the choke within the range of the
+--tower
+function BuildersTM:chokeTower(builder, defID)
+	local placementtm = self.ai.placementtm
 	local range = self.ai.armygm.DEFS[defID].RANGE.G
 	local POINT = range > 0 and self:weakChoke(builder)
 	if not POINT then
 		return false
 	end
 	local x, z = POINT.POS.x, POINT.POS.z
-	if not self:closestExpansion(builder, defID, x, z) then
+	if not self:mayDefend(builder, defID, x, z) then
 		return false
 	end
 	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, range)
@@ -1021,7 +1020,7 @@ end
 
 --the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
 --from the base, the extractors and the radars only, if a builder is near the base (but an eco builder, that goes back).
---An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS (limitOf)
+--An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf)
 local FAR_JOBS = { mex = true, mex2 = true, radar = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local tactictm = self.ai.tactictm
@@ -1038,6 +1037,7 @@ function BuildersTM:intentJob(builder, noMex)
 			and not (noEnergy and job == "energy")
 			and (limit ~= "eco" and limit ~= "home" or ECO_JOBS[job])
 			and not (limit == "expansion" and BASE_JOBS[job])
+			and not (limit == "static" and job ~= "defence")
 		if INTENT.family == "build" and allowed and self:tryIntent(builder, INTENT) then
 			builder.need = INTENT.name
 			return true
@@ -1078,8 +1078,9 @@ function BuildersTM:InBase(x, z)
 	return not baseX or (x - baseX) ^ 2 + (z - baseZ) ^ 2 <= BASE_REACH * BASE_REACH
 end
 
---the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP) or expansion
---(not back to the base for its jobs), of a builder of level 1 after the opening (TacticTM:BuilderRole); nil for the
+--the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP), expansion (not back to the
+--base for its jobs) or static (the defences, order 25), of a builder of level 1 after the opening
+--(TacticTM:BuilderRole); nil for the
 --commander, an advanced builder and in the opening. The commander at home (commanderHome): home, the jobs of eco in
 --the base
 function BuildersTM:limitOf(builder)
@@ -1087,7 +1088,7 @@ function BuildersTM:limitOf(builder)
 		return builder.home and "home" or nil
 	end
 	local role = self.ai.tactictm:BuilderRole(builder)
-	return (role == "eco" or role == "expansion") and role or nil
+	return (role == "eco" or role == "expansion" or role == "static") and role or nil
 end
 
 --an intent done by the builder, if it builds its building, fewer than its pending are under way, and there is a place
@@ -1116,7 +1117,7 @@ end
 
 --the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
 --the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed).
---An eco builder none (order 14), one of the expansion not one of the base but a tower. With
+--An eco builder none (order 14), one of the expansion not one of the base but a tower, a static only a tower. With
 --key, only that order
 function BuildersTM:tryOrder(builder, key)
 	local tactictm = self.ai.tactictm
@@ -1149,7 +1150,8 @@ function BuildersTM:orderAllowed(builder, defID, x, z) --by the role of the buil
 	if limit == "eco" or limit == "home" then
 		return false
 	end
-	return PlacementTM.IsTower(self.ai.armygm.DEFS[defID]) or not self:InBase(x, z)
+	local tower = PlacementTM.IsTower(self.ai.armygm.DEFS[defID])
+	return tower or limit ~= "static" and not self:InBase(x, z)
 end
 
 --an advanced extractor on the extractor of ours of PlacementTM:Mex2: the engine reclaims the one below when it is
@@ -1411,12 +1413,13 @@ function BuildersTM:towersUnderWay() --the towers of ours not finished, and the 
 end
 
 --the distance of the builder to x, z if it is the free builder closest to it that makes defID and reaches it, nil if
---not: a free builder waits, helps, or is the one that looks for a job; the commander only in our area
+--not: a free builder waits, helps, or is the one that looks for a job, not a static (its own jobs); the commander only in
+--our area
 function BuildersTM:closestFree(builder, defID, x, z)
 	local least, best = math.huge, nil ---@type number, table?
 	for _, other in ipairs(self.LIST) do
 		local free = other == builder or other.ready and (other.waiting or other.helping)
-		if free and self:mayDefend(other, defID, x, z) then
+		if free and self:limitOf(other) ~= "static" and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = otherX and (otherX - x) ^ 2 + (otherZ - z) ^ 2 or math.huge
 			if distance < least or distance == least and best and other.id < best.id then
@@ -1563,8 +1566,9 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 end
 
 --the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only in our area; an eco
---builder only what is of ECO_HELP, wherever (order 14), one of the expansion only out of the base (limitOf)
-function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
+--builder only what is of ECO_HELP, wherever (order 14), one of the expansion only out of the base, a static only a
+--tower or the building of the urgent order, urgent (limitOf)
+function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT, urgent)
 	if builder.isCommander and not self:CommanderMay(targetX, targetZ) then
 		return false
 	end
@@ -1572,6 +1576,8 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 	if limit == "eco" and not (UNIT and ECO_HELP[UNIT.category]) then
 		return false
 	elseif limit == "expansion" and self:InBase(targetX, targetZ) then
+		return false
+	elseif limit == "static" and not urgent and not (UNIT and PlacementTM.IsTower(UNIT)) then
 		return false
 	elseif limit == "home" and not self:InBase(targetX, targetZ) then
 		return false
@@ -1904,3 +1910,5 @@ function BuildersTM:writeStats(frame)
 		)
 	)
 end
+
+shard_include("builders_static")

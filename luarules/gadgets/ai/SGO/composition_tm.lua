@@ -96,6 +96,8 @@ function CompositionTM:Init()
 	self.towerLayer = "G" ---@type string the layer of the threat of the tower that is chosen
 	---@type table<integer, table<string, integer[]>> builder def ID -> layer -> the towers it makes that hit it
 	self.TOWERS = {}
+	---@type table<integer, table<string, table>> builder def ID -> layer -> ALL, the towers by metal cost, and LIGHT
+	self.BY_COST = {}
 	---@type table<integer, table<string, string|false>?> lab unit ID -> purpose -> why it has no candidate, false if it has
 	self.UNREACHED = {}
 	self.FIGHTERS = {} ---@type table<integer, integer[]> lab def ID of planes -> its army that shoots planes
@@ -234,7 +236,11 @@ end
 --the tower of level 1 that a builder of type BUILDER makes against the threat on the layer (G or A): the best of the
 --armed buildings it makes that hit the layer; nil if none. And its record: score, VALUES, RESULTS
 function CompositionTM:ChooseTower(BUILDER, layer)
-	local CANDIDATES = self:towersOf(BUILDER, layer)
+	return self:bestTower(self:towersOf(BUILDER, layer), layer)
+end
+
+--the best of the towers of CANDIDATES against the threat on the layer, and its record; nil if none (ChooseTower)
+function CompositionTM:bestTower(CANDIDATES, layer)
 	if #CANDIDATES == 0 then
 		return nil
 	end
@@ -265,6 +271,55 @@ function CompositionTM:towersOf(BUILDER, layer) --made once for a builder and a 
 	end
 	BY_LAYER[layer] = LIST
 	return LIST
+end
+
+--order 25: the tower of level 1 of a kind that a builder of type BUILDER makes on the layer, for the jobs of the static
+--(BuildersTM:staticJob, the role support of STAI); of its towers on the layer by their metal cost (byCost): cheapest the
+--first, middle the second, heavy the one before the last, dearest the last; light the best of ChooseTower among all but
+--the two dearest (all with three or fewer). nil if none
+function CompositionTM:TowerOf(BUILDER, layer, kind)
+	local BY = self:byCost(BUILDER, layer)
+	local ALL, n = BY.ALL, #BY.ALL
+	if n == 0 then
+		return nil
+	elseif kind == "light" then
+		return (self:bestTower(BY.LIGHT, layer))
+	elseif kind == "cheapest" then
+		return ALL[1]
+	elseif kind == "middle" then
+		return ALL[math.min(2, n)]
+	elseif kind == "heavy" then
+		return ALL[math.max(n - 1, 1)]
+	end
+	return ALL[n]
+end
+
+--the towers of towersOf by their metal cost, the cheapest first (of two, the lowest def ID), and the light ones; once a
+--builder and a layer, with a line [SGO tactic] towers
+function CompositionTM:byCost(BUILDER, layer)
+	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
+	self.BY_COST[BUILDER.defId] = BY_LAYER
+	if BY_LAYER[layer] then
+		return BY_LAYER[layer]
+	end
+	local DEFS, ALL, LIGHT, NAMES = self.ai.armygm.DEFS, {}, {}, {}
+	for n, defId in ipairs(self:towersOf(BUILDER, layer)) do
+		ALL[n] = defId
+	end
+	table.sort(ALL, function(a, b)
+		local costA, costB = DEFS[a].metalCost, DEFS[b].metalCost
+		return costA < costB or costA == costB and a < b
+	end)
+	for n, defId in ipairs(ALL) do
+		LIGHT[n] = (#ALL <= 3 or n <= #ALL - 2) and defId or nil
+		NAMES[n] = DEFS[defId].name
+	end
+	BY_LAYER[layer] = { ALL = ALL, LIGHT = LIGHT }
+	if DebugGM.LINES.tactic then
+		local text = "[SGO tactic] team=%d towers builder=%s layer=%s by_cost=%s light=%d"
+		Spring.Echo(string.format(text, self.ai.id, BUILDER.name, layer, table.concat(NAMES, ","), #LIGHT))
+	end
+	return BY_LAYER[layer]
 end
 
 function CompositionTM:CountOf(UNIT) --the units of a lot: LOT_METAL over the cost of one, between LOT_MIN and LOT_MAX
