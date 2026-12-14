@@ -450,6 +450,16 @@ describe("SGO the level 2", function()
 			assert.is_true(intent("fusion").score > 0)
 		end)
 
+		it("wants the fusion before the energy is short once an advanced lab is started (order 33)", function()
+			economy(0.8, 1.5, 30, 500) -- 500 over 30 x 10: ahead
+			assert.are.equal(0, intent("fusion").score)
+			local _, x, z = world.ai.placementtm:Place("lab", ids.armalab, 10, world.ai.armygm.UNITS.armck)
+			make("armalab", x, z, 10, true)
+			economy(0.8, 1.5, 30, 500) -- 500 over 30 x 20 (T2_ENERGY_PER_METAL)
+			assert.is_true(tactictm.VALUES.energyAhead < 1)
+			assert.is_true(intent("fusion").score > 0)
+		end)
+
 		it("makes the advanced converter as the economy wants, and the fusion, in cells of their own", function()
 			assert.is_true(intent("aconverter").score > 0) -- the energy full and over the use: no layout needed
 			assert.is_true(builderstm:tryIntent(con, intent("aconverter")))

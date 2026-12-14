@@ -18,6 +18,9 @@ TacticTM = class(Module)
 local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local ENERGY_PER_METAL = 10 --@tune 5 20 the energy a metal of what is built, before anything is finished
+--the energy a metal at least, from when an advanced lab of ours is started or finished (energyAhead, order 33: players 20
+--to 31 from minute 10, SGO 12 to 17 on what it finished)
+local T2_ENERGY_PER_METAL = 20 --@tune 15 30
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
@@ -229,9 +232,9 @@ local OPTIONS = {
 		family = "build",
 		job = "fusion",
 		pending = 1,
-		CONSIDERATIONS = { --the energy is needed
+		CONSIDERATIONS = { --the energy is needed, or will be (order 33)
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
-			ENERGY_NEEDED,
+			{ any = { ENERGY_NEEDED, { input = "energyAhead", curve = "inverse", from = 0.9, to = 1.1 } } },
 			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
 		},
 	},
@@ -1175,10 +1178,14 @@ function INPUTS.defenceQuota(self)
 end
 
 --the energy income over the energy that the metal income spends, at the energy a metal of what was finished in the last
---ARMY_MINUTES (ENERGY_PER_METAL before anything): under 1, the energy is short before it is asked
+--ARMY_MINUTES (ENERGY_PER_METAL before anything), T2_ENERGY_PER_METAL at least once an advanced lab of ours is started
+--or finished (T2Started): under 1, the energy is short before it is asked
 function INPUTS.energyAhead(self)
 	local economytm = self.ai.economytm
 	local perMetal = self.spentAll > 0 and self.spentEnergy / self.spentAll or ENERGY_PER_METAL
+	if self:T2Started() then
+		perMetal = math.max(perMetal, T2_ENERGY_PER_METAL)
+	end
 	local spent, income = economytm:Now("metal", "income") * perMetal, economytm:Now("energy", "income")
 	if spent <= 0 then
 		return income > 0 and 2 or 1

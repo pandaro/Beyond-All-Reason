@@ -105,6 +105,16 @@ function INPUTS.t2Due(self)
 	return militarytm:ArmyUnits() < militarytm:GroupUnits(nil) and 0 or 1
 end
 
+--an advanced lab of ours is started or finished (energyAhead)
+function TacticTM:T2Started()
+	local defId = self:T2Lab()
+	if not defId then
+		return false
+	end
+	local total, pending, started = self.ai.buildingstm:CountOf(defId)
+	return total - (pending or 0) + (started or 0) > 0 --a CountOf of the specs gives one value
+end
+
 function INPUTS.t2Building(self) --our advanced labs started and not finished
 	local defId = self:T2Lab()
 	if not defId then
