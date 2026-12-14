@@ -306,6 +306,14 @@ describe("SGO CompositionTM", function()
 			assert.are.equal(1, result("armwar", "cost")) -- 4.5 seconds
 		end)
 
+		it("of an advanced lab goes from 15 to 40 seconds of income (order 33)", function()
+			rec.UNIT = setmetatable({ techLevel = 2 }, { __index = world.DEFS[ids.armlab] })
+			income(10)
+			choose()
+			assert.near(0.2 + 0.8 * (40 - 27) / 25, result("armwar", "cost"), 1e-9) -- 27 seconds
+			assert.are.equal(1, result("armpw", "cost")) -- 5.4 seconds
+		end)
+
 		it("raises the score of the expensive unit as the income grows", function()
 			income(10)
 			choose()

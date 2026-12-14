@@ -14,7 +14,10 @@ shard_include("debug_gm")
 --candidates of the lab (1 for the best); cost is the seconds of metal income that a unit costs; outrange is the range on
 --the ground over the one of the towers seen; reach the part of the targets that the unit reaches from the lab; returns
 --the part of the metal of the army of the team, alive or in a lab, that is of the unit: the more, the less it is wanted.
---Of a tower, dps and range are on the layer of the threat, over the best of the towers that the builder makes
+--Of a tower, dps and range are on the layer of the threat, over the best of the towers that the builder makes.
+--The army of an advanced lab (army2, order 33): cost from T2_COST_FROM to T2_COST_TO seconds of income, the rest as army
+local T2_COST_FROM = 15 --@tune 10 20
+local T2_COST_TO = 40 --@tune 25 60
 local CONSIDERATIONS = {
 	army = {
 		{ input = "dps", curve = "linear", from = 0, to = 1 }, --a unit that hits none of the enemies seen is no army
@@ -51,6 +54,11 @@ local CONSIDERATIONS = {
 		{ input = "cost", curve = "inverse", from = 8, to = 30, floor = 0.05 },
 	},
 }
+CONSIDERATIONS.army2 = {}
+for n, C in ipairs(CONSIDERATIONS.army) do
+	CONSIDERATIONS.army2[n] = C.input ~= "cost" and C
+		or { input = "cost", curve = "inverse", from = T2_COST_FROM, to = T2_COST_TO, floor = C.floor }
+end
 CompositionTM.CONSIDERATIONS = CONSIDERATIONS
 local TOP = 3 --@tune 2 6 the candidates among which the unit is drawn
 local DRAW_POWER = 1 --@tune 0.5 2 the chance of a candidate is its score to this power
@@ -132,7 +140,8 @@ end
 --the lab builds none of the purpose, or none that reaches a target or hits the enemies seen
 function CompositionTM:Choose(rec, purpose)
 	local CANDIDATES, stand = self:Candidates(rec.UNIT.defId, purpose)
-	local CONSIDER = CONSIDERATIONS[purpose]
+	local advanced = purpose == "army" and (rec.UNIT.techLevel or 1) >= 2
+	local CONSIDER = CONSIDERATIONS[advanced and "army2" or purpose]
 	if not CANDIDATES or #CANDIDATES == 0 or not CONSIDER then
 		return nil
 	end
