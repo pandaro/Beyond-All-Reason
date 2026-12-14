@@ -657,7 +657,11 @@ function BuildersTM:weakChoke(builder)
 	local BEST, most = nil, 0 ---@type table?, number
 	for _, W in ipairs(WEAK) do
 		local POINT = W.kind == "choke" and W.POINT
-		if POINT and frame >= (self.CHOKE_FAILED[POINT.INDEX] or 0) and placementtm:isDefended(POINT, builder.UNIT.mtype) then
+		if
+			POINT
+			and frame >= (self.CHOKE_FAILED[POINT.INDEX] or 0)
+			and placementtm:isDefended(POINT, builder.UNIT.mtype)
+		then
 			local weight = W.paths / mostPaths + (bestValue > 0 and (POINT.value or 0) / bestValue or 0)
 			if weight > most and self:chokeTowers(POINT) < math.ceil(CHOKE_TOWERS * weight) then
 				BEST, most = POINT, weight
@@ -677,7 +681,12 @@ function BuildersTM:chokeTowers(POINT)
 		end
 	end
 	for _, other in ipairs(self.LIST) do
-		if other.need == "chokeTower" and other.choke == POINT.INDEX and other.job == "defence" and not other.buildingID then
+		if
+			other.need == "chokeTower"
+			and other.choke == POINT.INDEX
+			and other.job == "defence"
+			and not other.buildingID
+		then
 			count = count + 1
 		end
 	end
@@ -712,7 +721,8 @@ function BuildersTM:closestExpansion(builder, defID, x, z)
 	local tactictm, least, best = self.ai.tactictm, math.huge, nil ---@type table, number, table?
 	for _, other in ipairs(self.LIST) do
 		local going = other.need == "chokeTower" and other.job == "defence" and not other.buildingID
-		local expanding = other == builder or other.ready and not other.home and tactictm:BuilderRole(other) == "expansion"
+		local expanding = other == builder
+			or other.ready and not other.home and tactictm:BuilderRole(other) == "expansion"
 		if expanding and not going and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = (otherX - x) ^ 2 + (otherZ - z) ^ 2

@@ -79,13 +79,10 @@ describe("SGO military_attack", function()
 	end)
 
 	describe("the limit of the targets", function()
-		it("is ATTACK_TARGETS without StrategyAM, 1 + (1 - c) x 3 rounded with it, once a frame", function()
-			assert.equal(4, militarytm:TargetLimit())
-			concentration(0.5)
-			assert.equal(4, militarytm:TargetLimit()) -- the same frame
-			world.frame = world.frame + 1
-			assert.equal(3, militarytm:TargetLimit())
-			concentration(0.9)
+		-- order 23 (decision 84): one attack; ATTACK_TARGETS and the concentration of StrategyAM are gone
+		it("is 1, whatever the concentration", function()
+			assert.equal(1, militarytm:TargetLimit())
+			concentration(0.1)
 			world.frame = world.frame + 1
 			assert.equal(1, militarytm:TargetLimit())
 		end)

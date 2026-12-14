@@ -17,6 +17,14 @@ local ESCORT_DISTANCE = 0.17 * 1280 -- of the diagonal of the map of SgoTeam, 10
 local RAID_ORDER_RADIUS = 6 * 256 -- 6 cells
 
 describe("SGO military_raid", function()
+	-- the raids are off in the game (RAIDS false, decision 83): these specs keep the code suspended, switched on
+	lazy_setup(function()
+		SgoTeam.PINNED["military_raid.lua"] = { RAIDS = true }
+	end)
+	lazy_teardown(function()
+		SgoTeam.PINNED["military_raid.lua"] = nil
+	end)
+
 	local CIRCLE = 800 -- the circle of every squad here (MilitaryTM:Circle), but where a test sets another
 	local function circle()
 		return CIRCLE

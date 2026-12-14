@@ -391,7 +391,9 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local z = mathMin(maxZ, mathMax(8, centreZ + dx * side))
 		local unitX, unitZ = behaviour:Position()
 		local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
-		local away = unitX and frame >= (behaviour.lineTimeout or 0) and Toolbox.DistanceSquared(unitX, unitZ, x, z) > far
+		local away = unitX
+			and frame >= (behaviour.lineTimeout or 0)
+			and Toolbox.DistanceSquared(unitX, unitZ, x, z) > far
 		if unitX and (moved or away) then
 			local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 			behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout

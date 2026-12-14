@@ -45,15 +45,16 @@ describe("SGO military_squads", function()
 			assert.equal(3, #REST.MEMBERS)
 		end)
 
-		it("placeRest: the squad that forms if the one that split formed and none forms now, else home", function()
+		-- order 23 (decision 84): no walk home, the rest merges at once in the squad that forms (goBack)
+		it("placeRest: the squad that forms if the one that split formed and none forms now, else into it", function()
 			local SQUAD = squad(4)
 			local REST = militarytm.squadstm:keepUnits(SQUAD, 2, nil)
 			militarytm.FORMING.bot = nil
 			militarytm.squadstm:placeRest(REST, true)
 			assert.equal(REST, militarytm.FORMING.bot)
 			local OTHER = militarytm.squadstm:keepUnits(SQUAD, 1, nil)
-			militarytm.squadstm:placeRest(OTHER, true) -- one forms already: it goes there
-			assert.same({ "retreating", "home" }, { OTHER.state, OTHER.backKind })
+			militarytm.squadstm:placeRest(OTHER, true) -- one forms already: it merges there
+			assert.same({ REST, 3 }, { militarytm.FORMING.bot, #REST.MEMBERS })
 			militarytm.squadstm:placeRest(nil, true) -- nothing to place
 		end)
 	end)
@@ -128,7 +129,7 @@ describe("SGO military_squads", function()
 				militarytm:assign(SQUAD, MISSION)
 				assert.is_true(militarytm.squadstm:mayFollow(radar, SQUAD))
 				assert.is_true(militarytm.squadstm:mayFollow(aa, SQUAD)) -- not an attack
-				for _, name in ipairs({ "raid", "airpatrol", "bomb" }) do
+				for _, name in ipairs({ "airpatrol", "bomb" }) do -- the raid is off (decision 83): no mission raid
 					MISSION.unfollowed = militarytm.MISSIONS[name].unfollowed
 					assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD))
 				end

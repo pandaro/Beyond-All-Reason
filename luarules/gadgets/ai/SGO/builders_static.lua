@@ -156,7 +156,12 @@ function BuildersTM:radarWithin(x, z, reach)
 		end
 	end
 	for _, other in ipairs(self.LIST) do
-		if other.job == "radar" and other.x and not other.buildingID and (other.x - x) ^ 2 + (other.z - z) ^ 2 < reach2 then
+		if
+			other.job == "radar"
+			and other.x
+			and not other.buildingID
+			and (other.x - x) ^ 2 + (other.z - z) ^ 2 < reach2
+		then
 			return true
 		end
 	end
@@ -170,6 +175,8 @@ function BuildersTM:staticLine(builder, job)
 		local text = "[SGO tactic] team=%d frame=%d staticjob unit=%d job=%s def=%s need=%s x=%d z=%d"
 		local name = UNIT and UNIT.name or "-"
 		local x, z = builder.x or 0, builder.z or 0
-		Spring.Echo(string.format(text, self.teamId, spGetGameFrame(), builder.id, job, name, tostring(builder.need), x, z))
+		Spring.Echo(
+			string.format(text, self.teamId, spGetGameFrame(), builder.id, job, name, tostring(builder.need), x, z)
+		)
 	end
 end

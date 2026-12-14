@@ -222,8 +222,9 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal("eco", builders(1))
 		end)
 
-		it("are eco the 1st, the 4th, the 7th in the order they came out (decision 68)", function()
-			local roles = "eco,expansion,expansion,eco,expansion,expansion,eco"
+		-- the 6th out, after 3 of the expansion, is static (STATIC_AFTER, order 25): out of the row, the 7th is its 6th
+		it("are eco the 1st, the 4th, the 7th of the row in the order they came out (decision 68)", function()
+			local roles = "eco,expansion,expansion,eco,expansion,static,expansion"
 			assert.are.equal(roles, builders(7))
 			SgoTeam.place(world, 30, "armck", 1, 900, 600) -- not out yet: not in the row
 			assert.are.equal("expansion", tactictm:BuilderRole(SgoTeam.behaviour(world, 30)))

@@ -133,26 +133,33 @@ describe("SGO CompositionTM", function()
 			assert.same({ "armpw", 1 }, { choose("scout") })
 		end)
 
-		it("are the raiders while the army lacks the share of them that MilitaryTM wants, else the others", function()
-			for _, name in ipairs({ "armham", "armjeth", "armpw", "armrock", "armwar" }) do
-				world.DEFS[ids[name]].raider = name == "armpw"
+		it(
+			"are any with the raids off; with them on, the raiders while the army lacks their share, else the others",
+			function()
+				for _, name in ipairs({ "armham", "armjeth", "armpw", "armrock", "armwar" }) do
+					world.DEFS[ids[name]].raider = name == "armpw"
+				end
+				world.ai.militarytm.RaidWant = function()
+					return 0.3
+				end
+				choose()
+				-- the raids are off (decision 83): 1 for all; the rest with them on
+				assert.same({ 1, 1 }, { result("armpw", "raid"), result("armwar", "raid") })
+				world.env.MilitaryTM.RAIDS = true
+				choose()
+				assert.same({ 1, 0.5 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no raider: lack 1
+				local labstm = world.ai.labstm
+				labstm.ARMY_METAL[ids.armpw], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
+				assert.same({ 150, 1000 }, { labstm:RaiderMetal() })
+				choose()
+				assert.near(0.5 + 0.5 * 0.5, result("armpw", "raid"), 1e-9) -- 0.15 of 0.3: lack 0.5
+				world.ai.militarytm.RaidWant = function()
+					return 0
+				end
+				choose()
+				assert.same({ 0.5, 1 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no demand: lack 0
 			end
-			world.ai.militarytm.RaidWant = function()
-				return 0.3
-			end
-			choose()
-			assert.same({ 1, 0.5 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no raider: lack 1
-			local labstm = world.ai.labstm
-			labstm.ARMY_METAL[ids.armpw], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
-			assert.same({ 150, 1000 }, { labstm:RaiderMetal() })
-			choose()
-			assert.near(0.5 + 0.5 * 0.5, result("armpw", "raid"), 1e-9) -- 0.15 of 0.3: lack 0.5
-			world.ai.militarytm.RaidWant = function()
-				return 0
-			end
-			choose()
-			assert.same({ 0.5, 1 }, { result("armpw", "raid"), result("armwar", "raid") }) -- no demand: lack 0
-		end)
+		)
 
 		it(
 			"are the mobile antiair while the army lacks the share of it that MilitaryTM wants, else the others",

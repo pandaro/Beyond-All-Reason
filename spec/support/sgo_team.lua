@@ -23,6 +23,12 @@ local SgoTeam = {
 		RECLAIM = 90,
 		OPT_SHIFT = 32,
 	},
+	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
+	-- value, for the line local NAME = value of the file. ENTER and EXIT of the specs of the orders 3-21 (decision 89
+	-- moved them to 3 and 0.3 in the game). A spec can add its own before SgoTeam.military() (and take it out after)
+	PINNED = {
+		["military_engage.lua"] = { ENTER = 1.5, EXIT = 0.9 },
+	},
 }
 
 -- name -> the fields of ArmyGM's UNIT; the index of a name is its unit def ID. What armlab makes has the data of the
@@ -74,6 +80,7 @@ local UNITS = {
 			"armhlt",
 			"armrl",
 			"armalab",
+			"armgeo",
 		},
 	},
 	{ name = "armmex", category = "mex", isImmobile = true, xsize = 4, zsize = 4 },
@@ -258,6 +265,9 @@ UNITS[#UNITS + 1] = {
 	xsize = 8,
 	zsize = 8,
 }
+
+-- the geothermal of the faction list (order 24), last: the unit def IDs before it stay
+UNITS[#UNITS + 1] = { name = "armgeo", category = "geo", isImmobile = true, metalCost = 560, xsize = 8, zsize = 8 }
 
 local function newDefs()
 	local DEFS, ids = {}, {}
@@ -1015,12 +1025,31 @@ function SgoTeam.new(spots)
 		end,
 	})
 	-- the wind of the map: change world.env.Game before load
-	local env = SpecEnv.new({
+	local env
+	local includes = {}
+	for file, VALUES in pairs(SgoTeam.PINNED) do
+		includes[ROOT .. "SGO/" .. file] = function(path, childEnv)
+			local source = io.open(path, "r"):read("*a")
+			for name, value in pairs(VALUES) do
+				local count
+				source, count = source:gsub(
+					"\nlocal " .. name .. " = [^\n%-]*",
+					"\nlocal " .. name .. " = " .. tostring(value) .. " "
+				)
+				assert(count == 1, "no line local " .. name .. " = ... in " .. path)
+			end
+			local chunk = assert(loadstring(source, "@" .. path))
+			setfenv(chunk, childEnv or env)
+			return chunk()
+		end
+	end
+	env = SpecEnv.new({
 		Spring = newSpring(world),
 		UnitDefs = {},
 		CMD = SgoTeam.CMD,
 		Game = { windMin = 0, windMax = 3, squareSize = 8 },
 		FeatureDefs = world.features,
+		includes = includes,
 	})
 	env.shard_include = function(name)
 		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")

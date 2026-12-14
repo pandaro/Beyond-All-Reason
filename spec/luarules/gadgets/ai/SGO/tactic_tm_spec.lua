@@ -84,7 +84,7 @@ describe("SGO TacticTM", function()
 			"batch:builder",
 			"military:attack",
 			"military:defense",
-			"military:raid",
+			-- no "military:raid": the raids are off (decision 83)
 			"military:airpatrol",
 			"military:bomb",
 		}, NAMES)
@@ -159,12 +159,14 @@ describe("SGO TacticTM", function()
 			return tactictm:RoleEnergy(role)
 		end
 
+		-- order 22: what is asked over what is spent counts only under ECO_FLOW_LEVEL (50%), so never alone while
+		-- ECO_ENERGY_LEVEL (75%) is over it
 		it(
-			"is wanted by the eco with the energy under 75%, or its income under 1.1 of what is spent, or under 50",
+			"is wanted by the eco with the energy under 75%, or under 50% with 1.25 times what is spent asked, or its income under 50",
 			function()
 				assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
 				assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
-				assert.is_true(roleEnergy("eco", 800, 0, 100, 95))
+				assert.is_false(roleEnergy("eco", 800, 0, 100, 95, 200)) -- asked 2 times what is spent, the energy at 80%
 				assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
 			end
 		)

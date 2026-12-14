@@ -196,7 +196,8 @@ describe("SGO military_engage", function()
 				militarytm:Contact(SQUAD, 0)
 				SQUAD.arrived, SQUAD.MISSION.engagesOnArrival = true, true
 				militarytm:afterQuiet(SQUAD, QUIET_FRAMES)
-				assert.same({ false, "retreating" }, { SQUAD.MISSION, SQUAD.state })
+				-- no walk home (decision 84, order 23): it forms where it is
+				assert.same({ false, "forming" }, { SQUAD.MISSION, SQUAD.state })
 			end
 		)
 	end)

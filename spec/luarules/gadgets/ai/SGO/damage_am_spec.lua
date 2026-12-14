@@ -230,7 +230,7 @@ describe("SGO DamageAM", function()
 			assert.equal(
 				string.format(
 					"[SGO bb] 50 1 lost def=mex class=mex x=%d z=%d where=base attacker=tank metal=50 unit=10 cat=mex"
-						.. " terr=ours by=unit",
+						.. " terr=ours by=unit known=-", -- known: only for a building that hit (order 23)
 					POS.x,
 					POS.z
 				),
@@ -262,16 +262,18 @@ describe("SGO DamageAM", function()
 			dead(13)
 			local WHAT = {}
 			for _, line in ipairs(world.echoes) do
-				local unit, cat, terr, by = line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+)$")
+				local unit, cat, terr, by, known =
+					line:match(" lost .* unit=(%d+) cat=(%a+) terr=(%a+) by=(%S+) known=(%S+)$")
 				if unit then
-					WHAT[#WHAT + 1] = table.concat({ unit, cat, terr, by }, " ")
+					WHAT[#WHAT + 1] = table.concat({ unit, cat, terr, by, known }, " ")
 				end
 			end
+			-- known (order 23): the building that hit was in a blob with units seen, 1, else 0; "-" not a building
 			assert.same({
-				"10 con contested tower",
-				"11 factory contested air",
-				"12 attack contested unit",
-				"13 commander contested ?",
+				"10 con contested tower 0",
+				"11 factory contested air -",
+				"12 attack contested unit -",
+				"13 commander contested ? -",
 			}, WHAT)
 		end)
 

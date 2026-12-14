@@ -58,31 +58,30 @@ describe("SGO military_escort", function()
 		seen = #world.orders
 	end)
 
+	-- order 23 (decision 82): the units stand in lines in front of their builder (a MOVE), no longer GUARD it
 	it("splits the units in equal parts on the builders in expansion, the commander too; never on an eco", function()
 		builder(601, "expansion", 500, 500)
 		builder(602, "expansion", 900, 500)
 		builder(603, "eco", 300, 300)
 		assert.is_true(escortTurn())
-		assert.same({ [601] = 2, [602] = 2 }, guards())
 		assert.same({ [601] = 2, [602] = 2 }, militarytm.ESCORTED)
 		assert.is_true(SQUAD.escorting)
-		assert.is_false(militarytm:mayInterpose(SQUAD))
 		assert.equal(4, #M.lines("escort unit=%d+ builder=60[12] count="))
+		assert.same({}, guards()) -- no GUARD
 	end)
 
-	it("gives the units of a dead builder to the others, and a new builder its part", function()
+	-- order 26: a unit leaves its builder only if the builder dies or leaves the expansion: no rebalancing
+	it("gives the units of a dead builder to the others; a new builder takes only the units with none", function()
 		builder(601, "expansion", 500, 500)
 		builder(602, "expansion", 900, 500)
 		escortTurn()
-		guards()
 		table.remove(world.ai.builderstm.LIST, 2) -- 602 is dead
 		assert.is_true(escortTurn())
-		assert.same({ [601] = 2 }, guards()) -- its two units: the other two keep their order, not given again
 		assert.same({ [601] = 4 }, militarytm.ESCORTED)
+		assert.equal(4, #M.lines("escort unit=%d+ builder=601 count=")) -- its two units: two lines more
 		builder(604, "expansion", 700, 700)
 		escortTurn()
-		assert.same({ [604] = 2 }, guards()) -- while one has two more than another
-		assert.same({ [601] = 2, [604] = 2 }, militarytm.ESCORTED)
+		assert.same({ [601] = 4, [604] = 0 }, militarytm.ESCORTED)
 	end)
 
 	it("with no builder in expansion: no escort, the squad forms at its rally point", function()

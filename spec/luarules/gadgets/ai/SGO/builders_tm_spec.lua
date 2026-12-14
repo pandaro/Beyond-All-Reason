@@ -469,7 +469,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
-				world.ai.tactictm.VALUES.energySpent = 1 -- in the frame: under ECO_ENERGY_FLOW, the eco wants its energy
+				world.ai.tactictm.VALUES.energyLevel = 0.5 -- in the frame: under ECO_ENERGY_LEVEL, the eco wants its energy
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
 				assert.are.equal("energy:eco", builder.need)
@@ -1380,13 +1380,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(builder.mexX)
 		end)
 
-		it("is not made while a spot of the group has no extractor of ours, or only a promised one", function()
+		-- order 24: a tower for every extractor not covered, even alone (before, only a group of TOWER_SPOTS all ours)
+		it("is made for an extractor alone, the other spot of the group only promised: at the extractor", function()
 			extractor(502, 2, true)
 			buildingstm:TakeSpot(1, ids.armmex, 99)
+			assert.are.same({ 500, 300 }, { world.ai.placementtm:GroupTower(500, 300, 430) })
 			madeMex(2)
-			assert.are_not.equal("groupTower", builder.need)
-			assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430))
-			assert.is_nil(world.ai.placementtm:GroupTower(1000, 700, 430)) -- a group of one
+			assert.are.equal("groupTower", builder.need)
+			assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430)) -- the builder goes to make it: covered
 		end)
 
 		it(
@@ -1394,7 +1395,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			function()
 				extractor(501, 1, true)
 				extractor(502, 2, true)
-				assert.are.same({ 400, 300 }, { world.ai.placementtm:GroupTower(500, 300, 430) })
+				-- the extractor and the middle cover both: of two the first, the extractor (order 24)
+				assert.are.same({ 500, 300 }, { world.ai.placementtm:GroupTower(500, 300, 430) })
 				madeMex(2, "startMex")
 				assert.are_not.equal("groupTower", builder.need)
 				create(503, "armllt", 420, 320, 99) -- under way
