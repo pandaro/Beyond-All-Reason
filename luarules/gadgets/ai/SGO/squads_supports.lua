@@ -1,6 +1,7 @@
 --the support of SquadsTM (squads_tm.lua). A support unit (radar, jammer, targeting, antiair, a shield: categories of
---ArmyGM, MilitaryTM.IsSupport) makes no squad: it guards a unit of the closest active squad that it reaches, and finds
---another when that one is gone. An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
+--ArmyGM, MilitaryTM.IsSupport; a rez, military_rez.lua) makes no squad: it guards a unit of the closest active squad that
+--it reaches, and finds another when that one is gone. A rez follows only an active squad of its network, with a FIGHT
+--behind it (rezFight) instead of the guard; with its squad no longer active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
 --StrategyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
 --missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a defense
 --with damage by planes within the range on the air of the antiair from its goal, DamageAM) comes first for an
@@ -35,7 +36,13 @@ function SquadsTM:turnSupports() --every support that is not with a squad it may
 	local SUPPORTS = self.SUPPORTS
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
-		if not support.wounded then
+		if support.rez and not support.wounded then
+			if self:followsWell(support) and support.attached.state == "active" then
+				self:rezFight(support, support.attached)
+			else
+				self:attach(support)
+			end
+		elseif not support.wounded then
 			if not self:followsWell(support) then
 				self:attach(support)
 			elseif support.UNIT.category == "antiair" and not self:airHit(support.attached, support) then
@@ -84,7 +91,9 @@ function SquadsTM:mayFollow(support, SQUAD)
 	if MISSION.unfollowed then --too slow for a raid, and planes
 		return false
 	end
-	if support.UNIT.category ~= "antiair" then
+	if support.rez then --an active squad of its network
+		return SQUAD.state == "active" and SQUAD.mtype == support.UNIT.mtype
+	elseif support.UNIT.category ~= "antiair" then
 		return true
 	elseif not self:airHit(SQUAD, support) then
 		return not MISSION.aaWhenHit
@@ -129,7 +138,11 @@ function SquadsTM:attach(support, hit)
 	end
 	local guarded = best.leader or best.MEMBERS[1]
 	support.attached, support.guarded, support.waiting = best, guarded, false
-	support:Guard(guarded.id)
+	if support.rez then
+		self:rezFight(support, best)
+	else
+		support:Guard(guarded.id)
+	end
 	self.counts.attached = self.counts.attached + 1
 	if antiair and best.MISSION.aaWhenHit then
 		self.counts.aaAttack = self.counts.aaAttack + 1
@@ -143,10 +156,35 @@ function SquadsTM:supportWaits(support, x, z) --to the rally point of its networ
 	if support.waiting or not RALLY then
 		return
 	end
-	support.waiting = true
+	support.waiting, support.rezX = true, nil
 	if Toolbox.DistanceSquared(x, z, RALLY.x, RALLY.z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
 		support:Order(CMD.MOVE, RALLY.x, RALLY.z, self:unitTimeout(support, x, z, RALLY.x, RALLY.z))
 	end
+end
+
+--the FIGHT of a rez behind its squad: from the centre of the squad toward the rally point of its network, its circle
+--away (MilitaryTM:Circle; the rally point if closer), with ALT or not (MilitaryTM:RezAlt). Given again only when that
+--point is REACHED away from the last one or ALT changes; no timeout: the next one replaces it
+function SquadsTM:rezFight(support, SQUAD)
+	local militarytm = self.ai.militarytm
+	local x, z = SQUAD.centreX, SQUAD.centreZ
+	local RALLY = self.RALLY[SQUAD.mtype]
+	if RALLY then
+		local dx, dz = RALLY.x - x, RALLY.z - z
+		local far = math.sqrt(dx * dx + dz * dz)
+		if far > 0 then
+			local back = math.min(far, militarytm:Circle(SQUAD)) / far
+			x, z = x + dx * back, z + dz * back
+		end
+	end
+	local alt, near = militarytm:RezAlt(support, x, z), MilitaryTM.REACHED
+	local lastX = support.rezX
+	if lastX and alt == support.rezAlt and Toolbox.DistanceSquared(x, z, lastX, support.rezZ) <= near * near then
+		return
+	end
+	support.rezX, support.rezZ, support.rezAlt = x, z, alt
+	self:UnitOrder(support, CMD.FIGHT, x, z, nil, MilitaryTM.RezOptions(alt))
+	self.counts.rezFights = self.counts.rezFights + 1
 end
 
 --a unit of a squad of attack is hit (attacker: the unit of the framework, nil if unknown): by a plane, the antiair may

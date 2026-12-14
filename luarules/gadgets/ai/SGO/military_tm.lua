@@ -290,7 +290,7 @@ function MilitaryTM:Add(behaviour) --a unit that fights is there (a lab made it)
 			SQUAD.rallyX, SQUAD.rallyZ = self:coveredRally(SQUAD, x, z)
 		end
 	end
-	if MilitaryTM.IsSupport(UNIT) then
+	if MilitaryTM.IsSupport(UNIT) or behaviour.rez then
 		self.squadstm:addSupport(behaviour)
 		return
 	end
@@ -1056,3 +1056,4 @@ shard_include("military_raid")
 shard_include("military_air")
 shard_include("military_bomb")
 shard_include("military_scout")
+shard_include("military_rez")

@@ -22,6 +22,7 @@ local SgoTeam = {
 		REPAIR = 40,
 		RECLAIM = 90,
 		OPT_SHIFT = 32,
+		OPT_ALT = 128,
 	},
 	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
 	-- value, for the line local NAME = value of the file. ENTER and EXIT of the specs of the orders 3-21 (decision 89
@@ -632,6 +633,10 @@ local function newAI(world)
 		SpotState = function(_, spot)
 			return world.spotStates[spot] or "free"
 		end,
+		-- the metal in the wrecks of the map: world.wreckRez, world.wreckReclaim
+		WreckMetal = function()
+			return world.wreckRez or 0, world.wreckReclaim or 0
+		end,
 	}
 	ai.threatam = {
 		ThreatFor = function(_, _, i)
@@ -914,6 +919,10 @@ local function newAI(world)
 			return 0
 		end,
 		-- the scouts wanted, and what we know (0 to 1): the level before T79
+		-- the rez that a lab lacks (MilitaryTM:RezLack): world.rezLack
+		RezLack = function()
+			return world.rezLack or 0
+		end,
 		ScoutWant = function()
 			return 3
 		end,

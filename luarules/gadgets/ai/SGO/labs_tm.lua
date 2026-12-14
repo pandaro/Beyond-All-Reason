@@ -53,6 +53,7 @@ function LabsTM:Init()
 	self.KIND_OF = {} ---@type table<integer, string?> unit ID -> its kind, of the units of the team that have a purpose
 	self.FIGHTERS = {} ---@type table<string, number?> kind -> its units that fight, alive or in a lab
 	self.BUILDERS = {} ---@type table<string, number?> kind -> its builders, alive or in a lab
+	self.REZ = {} ---@type table<string, number?> mtype -> its rez (and layers of mines), alive or in a lab
 	--the army alive or in a lab, by unit, for the returns that diminish in CompositionTM
 	self.DEF_OF = {} ---@type table<integer, integer?> unit ID -> its unit def ID, of the units that have a purpose
 	self.ARMY_METAL = {} ---@type table<integer, number?> unit def ID -> the metal of its units
@@ -110,6 +111,9 @@ function LabsTM:count(unitID, defId, purpose, change)
 	local KINDS = purpose == "builder" and self.BUILDERS or FIGHTING[purpose] and self.FIGHTERS
 	if KINDS and kind then
 		KINDS[kind] = (KINDS[kind] or 0) + change
+	end
+	if purpose == "rez" and UNIT then
+		self.REZ[UNIT.mtype] = (self.REZ[UNIT.mtype] or 0) + change
 	end
 	if purpose == "army" and UNIT then
 		self.ARMY_METAL[defId] = (self.ARMY_METAL[defId] or 0) + change * UNIT.metalCost
@@ -230,6 +234,18 @@ end
 
 function LabsTM:Fighters(kind) --the units that fight of the kind, alive or in a lab
 	return self.FIGHTERS[kind] or 0
+end
+
+function LabsTM:Rez(mtype) --the rez of the mtype (ArmyGM), alive or in a lab, and the ones ordered to the labs
+	local count, DEFS = self.REZ[mtype] or 0, self.ai.armygm.DEFS
+	for _, rec in pairs(self.LABS) do
+		for _, batch in ipairs(rec.BATCHES) do
+			if batch.type == "rez" and DEFS[batch.defId].mtype == mtype then
+				count = count + batch.size - batch.entered
+			end
+		end
+	end
+	return count
 end
 
 function LabsTM:Builders(kind) --the builders of the kind, alive or in a lab, and the ones ordered to the labs

@@ -334,6 +334,7 @@ local GENERALIST = {
 	["batch:builder"] = 1,
 	["batch:army"] = 1,
 	["batch:scout"] = 1,
+	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
 	["military:attack"] = 1,
 	["military:defense"] = 1.2,
 	["military:raid"] = 1.5, --T78: the raiders raid while there is a target or a builder to escort

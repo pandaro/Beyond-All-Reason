@@ -102,6 +102,7 @@ function MilitaryTM:wound(behaviour)
 	behaviour.tripSquad, behaviour.tripFrame = TRIP and TRIP.on and SQUAD or false, TRIP and TRIP.frame or 0
 	if behaviour.support then
 		behaviour.attached, behaviour.guarded, behaviour.waiting = false, false, false
+		behaviour.rezX = nil --a rez: its FIGHT again once back
 	else
 		self.squadstm:leave(behaviour, "repair")
 	end

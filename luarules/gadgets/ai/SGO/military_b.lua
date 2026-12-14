@@ -21,6 +21,9 @@ function MilitaryB:Init()
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
 	--a unit of the army made for a lot of scouts is a scout: LabsTM knows it once the unit is in the lab
 	self.isScout = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "scout" ---@type boolean
+	--a rez (or a layer of mines, LotsGM): a support that FIGHTs behind a squad (military_rez.lua)
+	self.rez = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "rez" ---@type boolean
+	self.rezX, self.rezZ, self.rezAlt = nil, 0, false ---@type number?, number, boolean its last FIGHT, nil if none
 	self.ready = false ---@type boolean built
 	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
 	self.support = false ---@type boolean it follows a squad, makes none (MilitaryTM.IsSupport)

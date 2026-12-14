@@ -87,15 +87,31 @@ describe("SGO TacticTM", function()
 			-- no "military:raid": the raids are off (decision 83)
 			"military:airpatrol",
 			"military:bomb",
+			"batch:rez", -- no rez lacks (order 30)
 		}, NAMES)
 		local FAMILY = {}
 		for n, RECORD in ipairs(tactictm:scoreFamily("batch", nil)) do
 			FAMILY[n] = { RECORD.name, RECORD.score }
 		end
 		assert.same(
-			{ { "batch:army", 0.29999999999999993 }, { "batch:scout", 0.15000000000000002 }, { "batch:builder", 0 } },
+			{
+				{ "batch:army", 0.29999999999999993 },
+				{ "batch:scout", 0.15000000000000002 },
+				{ "batch:builder", 0 },
+				{ "batch:rez", 0 },
+			},
 			FAMILY
 		)
+	end)
+
+	it("wants a lot of rez (batch:rez, order 30) when a rez lacks (MilitaryTM:RezLack), at its weight", function()
+		world.rezLack = 1
+		turnAt(0)
+		local score = nil
+		for _, RECORD in ipairs(tactictm:scoreFamily("batch", nil)) do
+			score = RECORD.name == "batch:rez" and RECORD.score or score
+		end
+		assert.equal(tactictm.WEIGHTS["batch:rez"], score)
 	end)
 
 	describe("the score", function()
@@ -601,6 +617,9 @@ describe("SGO TacticTM", function()
 			world.ai.militarytm = {
 				Force = function()
 					return force
+				end,
+				RezLack = function()
+					return 0
 				end,
 				BestRatio = function()
 					return ratio

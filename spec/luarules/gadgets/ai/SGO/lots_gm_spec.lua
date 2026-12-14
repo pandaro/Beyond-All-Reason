@@ -140,6 +140,14 @@ describe("SGO LotsGM", function()
 			end
 		end)
 
+		it("is rez for a layer of mines: an engineer that builds a mine (order 30)", function()
+			local UNITS = { armmine1 = { category = "mine" }, armeyes = { category = "sensor" } }
+			local LAYER = { category = "engineer", isImmobile = false, BUILDS = { "armmine1", "armeyes" } }
+			local SEER = { category = "engineer", isImmobile = false, BUILDS = { "armeyes" } }
+			assert.are.equal("rez", env.LotsGM.PurposeOfUnit(LAYER, UNITS))
+			assert.is_nil(env.LotsGM.PurposeOfUnit(SEER, UNITS))
+		end)
+
 		it("is not scout for one that is too slow, short sighted or strong", function()
 			local function purpose(changes)
 				local UNIT = { category = "attack", isImmobile = false, speed = 150, sightDistance = 600 }

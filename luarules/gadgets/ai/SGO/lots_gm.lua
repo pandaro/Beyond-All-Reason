@@ -49,13 +49,14 @@ function LotsGM:Init()
 end
 
 --builder, rez, scout, army or nil: builders and rez from the category, scouts from speed, sight and dps, the army is
---what else moves and shoots by itself (antiair too)
-function LotsGM.PurposeOfUnit(UNIT)
+--what else moves and shoots by itself (antiair too). A layer of mines (UNITS: ArmyGM.UNITS, to read what it builds) is
+--a rez too (order 30, the user): for now it lays no mine, it repairs and reclaims behind a squad of vehicles
+function LotsGM.PurposeOfUnit(UNIT, UNITS)
 	if UNIT.isImmobile then
 		return nil
 	elseif UNIT.category == "con" then
 		return "builder"
-	elseif UNIT.category == "rez" then
+	elseif UNIT.category == "rez" or LotsGM.LaysMines(UNIT, UNITS) then
 		return "rez"
 	elseif NOT_ARMY[UNIT.category] then
 		return nil
@@ -71,9 +72,24 @@ function LotsGM.PurposeOfUnit(UNIT)
 end
 
 function LotsGM:classify()
-	for defId, UNIT in ipairs(self.ai.armygm.DEFS) do
-		self.PURPOSE_OF[defId] = LotsGM.PurposeOfUnit(UNIT)
+	local armygm = self.ai.armygm
+	for defId, UNIT in ipairs(armygm.DEFS) do
+		self.PURPOSE_OF[defId] = LotsGM.PurposeOfUnit(UNIT, armygm.UNITS)
 	end
+end
+
+--a mobile builder of no lab (engineer of ArmyGM) that builds a mine: armmlv, cormlv, legmlv
+function LotsGM.LaysMines(UNIT, UNITS)
+	if UNIT.category ~= "engineer" or not UNITS then
+		return false
+	end
+	for _, name in ipairs(UNIT.BUILDS) do
+		local BUILT = UNITS[name] ---@type table?
+		if BUILT and BUILT.category == "mine" then
+			return true
+		end
+	end
+	return false
 end
 
 --for every lab (a factory of ArmyGM): what it builds of each purpose, by metal cost; of the builders, the ones that
