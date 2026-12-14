@@ -1,4 +1,6 @@
 # December
+- [Tractor Beams Modoption] New experimental transport mode: Transports can carry multiple units based on size and load and unload them using a tractor beam.
+- [Controls] Quick Mex: right-click activation radius reduced to 45 elmos or the size of the extractor if one is already built. Hold right-button can move to all possible spots. Now builds any extractor the selected builders can build. A cloaked com no longer decloaks to build quick mex.
 - [T2 Artillery (Mauser, Quaker)]
   - -20% metalcost
   - -12 speed
@@ -138,7 +140,10 @@
     - 65m → 95m cost, 450 → 600 health (Cortex)
     - 57m → 90m cost, 335 → 450 health (Armada)
     - 52m → 85m cost, 210 → 350 health (Legion)
-    - Heavy mine 2800e / 700 bt → 2500e / 500 bt
+- [Mines]
+  - Heavy mine 2800e / 700 bt → 2500e / 500 bt
+  - Consistent build grid locations across builders: fixed for T2 engineers and Commando.
+  - Medium mines are selected by default in the Commando's grid combat menu.
 - [T1 vehicle constructors]
     - -15% health
 - [T2 mexes]
