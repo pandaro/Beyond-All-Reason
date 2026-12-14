@@ -29,7 +29,9 @@ SGO.SCHEDULE = {
 	{ "StrategyAM", "Update", 150 },
 }
 
-SGO.BScheduler = {}
+--the behaviours of SGO have no Update of their own (they act on events): in the turns of the framework, not in every
+--frame, Unit:Update calls the empty Update of each only in its turn (order 30, A5)
+SGO.BScheduler = { "BuildersB", "LabsB", "NanosB", "MilitaryB" }
 
 function SGO:Name()
 	return "SGO"
