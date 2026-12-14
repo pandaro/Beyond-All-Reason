@@ -42,7 +42,8 @@ function BuildersB:Init()
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing
 	self.GUARD_PARAMS = { 0 } ---@type number[] also of a reclaim
 	self.MOVE_PARAMS = { 0, 0, 0 } ---@type number[]
-	self.COMMANDS, self.PARAMS, self.OPTIONS = { CMD.MOVE, 0 }, { self.MOVE_PARAMS, 0 }, { 0, CMD.OPT_SHIFT }
+	self.COMMANDS, self.PARAMS, self.OPTIONS = {}, {}, {} ---@type integer[], table[], integer[] a queue (order)
+	self.MOVES = {} ---@type number[][] the places of its MOVE commands (queueMove)
 	self:SetPriority(PRIORITY)
 	self.ai.builderstm:Add(self)
 end
@@ -138,7 +139,8 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 	self.ai.alliesam:Unpromise(self.id)
 end
 
---a builder in a block of ours that goes to another cell leaves it first, to the corridor
+--a builder in a block of ours that goes to another cell leaves it first, to the corridor. To build, it goes by the road
+--with no threat of PlacementTM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first
 function BuildersB:order(cmdID, params, toX, toZ)
 	local x, _, z = spGetUnitPosition(self.id)
 	local buildingstm = self.ai.buildingstm
@@ -150,16 +152,39 @@ function BuildersB:order(cmdID, params, toX, toZ)
 		local half, reach = pathgm:HalfFootprint(self.UNIT.defId), EXIT_REACH * Game.squareSize
 		freeX, freeZ = pathgm:NearestFree(self.UNIT.mtype, self.ai.allyId, corridorX, corridorZ, nil, reach, half)
 	end
-	if freeX then
-		local MOVE = self.MOVE_PARAMS
-		MOVE[1], MOVE[2], MOVE[3] = freeX, spGetGroundHeight(freeX, freeZ or 0), freeZ
-		self.COMMANDS[2], self.PARAMS[2] = cmdID, params
-		OrderQueue.Give(self, self.COMMANDS, self.PARAMS, self.OPTIONS, nil)
-		self.ai.builderstm:CountExit()
+	local placementtm = self.ai.placementtm
+	local road = x and cmdID < 0 and placementtm:SafeRoad(self.UNIT, x, z, toX, toZ) or 0
+	if freeX or road > 1 then
+		local n = 0
+		if freeX then
+			n = self:queueMove(n + 1, freeX, freeZ)
+			self.ai.builderstm:CountExit()
+		end
+		local ROAD = placementtm.SAFE_ROAD
+		for k = 1, road - 1 do --the last turn is where it builds
+			n = self:queueMove(n + 1, ROAD[2 * k - 1], ROAD[2 * k])
+		end
+		n = n + 1
+		local COMMANDS, PARAMS, OPTIONS = self.COMMANDS, self.PARAMS, self.OPTIONS
+		COMMANDS[n], PARAMS[n], OPTIONS[n] = cmdID, params, CMD.OPT_SHIFT
+		Toolbox.ClearTail(COMMANDS, n)
+		Toolbox.ClearTail(PARAMS, n)
+		Toolbox.ClearTail(OPTIONS, n)
+		OrderQueue.Give(self, COMMANDS, PARAMS, OPTIONS, nil)
 	else
 		self.game:GiveOrder(self.id, cmdID, params, 0, "1-1")
 	end
 	self.orderFrame = spGetGameFrame()
+end
+
+--the command n of the queue of order: MOVE to x, z (the first without shift); its tables used again. n
+function BuildersB:queueMove(n, x, z)
+	local MOVES = self.MOVES
+	local MOVE = MOVES[n] or { 0, 0, 0 }
+	MOVES[n] = MOVE
+	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
+	self.COMMANDS[n], self.PARAMS[n], self.OPTIONS[n] = CMD.MOVE, MOVE, n == 1 and 0 or CMD.OPT_SHIFT
+	return n
 end
 
 -- the events of its unit

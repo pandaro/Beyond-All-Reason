@@ -881,6 +881,17 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.same({ "leave", "back", "leave", "dead" }, events)
 		end)
 
+		it("go to build by the road with no threat when the shortest one crosses a threat (order 31)", function()
+			world.threat[cell(2, 2)] = 10
+			world.costPaths["128 128"] = { 128, 640 }
+			builder:Build("mex", -1, ids.armmex, 128, 128)
+			assert.same({ CMD.MOVE, 128, 640 }, { orderOf(20, 1) })
+			assert.same({ -ids.armmex, 128, 128 }, { orderOf(20, 2) })
+			world.threat = {}
+			builder:Build("mex", -1, ids.armmex, 128, 128)
+			assert.same({ -ids.armmex, 128, 128 }, { orderOf(20, 1) })
+		end)
+
 		it("keep a builder of the expansion from the intents of the base", function()
 			world.flows.energy.income = 450
 			needsAt(0)

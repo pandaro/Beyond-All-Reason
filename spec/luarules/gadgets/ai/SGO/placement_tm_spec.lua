@@ -40,6 +40,36 @@ describe("SGO PlacementTM", function()
 		return POINT
 	end
 
+	describe("the road of a builder (order 31)", function()
+		local function threatAt(x, z)
+			world.threat[world.grid:RawPosToIndex(x, z)] = 10
+		end
+
+		it("goes straight without threat, else by the road of the costs if it has none, else there is none", function()
+			local UNIT = world.ai.armygm.UNITS.armck
+			local x, z = world.units[20].x, world.units[20].z
+			assert.equal(0, placementtm:SafeRoad(UNIT, x, z, 900, 650))
+			threatAt((x + 900) / 2, (z + 650) / 2)
+			world.costPaths["900 650"] = { 900, 128 }
+			assert.equal(2, placementtm:SafeRoad(UNIT, x, z, 900, 650))
+			assert.same({ 900, 128, 900, 650 }, placementtm.SAFE_ROAD)
+			threatAt(900, 128)
+			assert.is_nil(placementtm:SafeRoad(UNIT, x, z, 900, 650))
+			-- the cell where it stands does not count
+			world.threat = {}
+			threatAt(x, z)
+			assert.equal(0, placementtm:SafeRoad(UNIT, x, z, 900, 650))
+		end)
+
+		it("leaves a spot that it reaches only through a threat", function()
+			local x, z = world.units[20].x, world.units[20].z
+			local builder = world.ai.builderstm.BUILDERS[20]
+			assert.is_true(placementtm:safeSpot(builder, x, z, 3))
+			threatAt((x + 1000) / 2, (z + 700) / 2)
+			assert.is_false(placementtm:safeSpot(builder, x, z, 3))
+		end)
+	end)
+
 	describe("the least threat", function()
 		it("on the ground is the one of a raider of the enemy: of every side when theirs are not known", function()
 			lookAt(0)
