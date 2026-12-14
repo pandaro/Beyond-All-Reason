@@ -927,6 +927,13 @@ local function newAI(world)
 		RezLack = function()
 			return world.rezLack or 0
 		end,
+		-- our armed units in the squads (MilitaryTM:ArmyUnits): world.armyUnits, a squad if not given; a squad is 15
+		ArmyUnits = function()
+			return world.armyUnits or 15
+		end,
+		GroupUnits = function()
+			return 15
+		end,
 		ScoutWant = function()
 			return 3
 		end,

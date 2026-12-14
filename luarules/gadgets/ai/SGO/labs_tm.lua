@@ -3,7 +3,8 @@
 --of CompositionTM (the opening gives its own sizes); a builder or a rez is the cheapest one, alone. The next batch is
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
 --in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
---lab never waits: a WAIT of the engine at the head of its queue is taken away
+--lab never waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our
+--advanced lab is under way (hold)
 LabsTM = class(Module)
 
 shard_include("toolbox")
@@ -63,6 +64,8 @@ function LabsTM:Init()
 	self.OUT = {} ---@type table<string, number> units that came out
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.nextRetry = RETRY_FRAMES ---@type integer
+	self.held = false ---@type boolean the T1 labs wait (hold)
+	self.heldFrame = 0 ---@type integer since when
 	---@type table<string, number>
 	self.counts = {
 		idle = 0,
@@ -305,15 +308,51 @@ end
 --for a WAIT
 function LabsTM:Update()
 	local frame = spGetGameFrame()
+	self:hold(frame)
 	if frame < self.nextRetry then
 		return
 	end
 	self.nextRetry = frame + RETRY_FRAMES
 	self:retry()
 	for _, rec in pairs(self.LABS) do
-		if rec.ready then
+		if rec.ready and not rec.held then
 			self:unwait(rec)
 		end
+	end
+end
+
+local function waits(rec) --a WAIT at the head of the queue of the lab
+	local COMMANDS = spGetFactoryCommands(rec.id, 1)
+	local HEAD = COMMANDS and COMMANDS[1]
+	return HEAD ~= nil and HEAD.id == CMD.WAIT
+end
+
+--the user (order 32, an exception to decision 62): while TacticTM:T1LabsHeld, our T1 labs that are ready wait (a WAIT at
+--the head of their queue, that unwait leaves), then they go on: unwait takes the WAIT away at once, in this turn (one
+--switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release
+function LabsTM:hold(frame)
+	local held = self.ai.tactictm:T1LabsHeld()
+	if not held and not self.held then
+		return
+	end
+	local labs = 0
+	for _, rec in pairs(self.LABS) do
+		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) and (rec.held or false) ~= held then
+			rec.held = held
+			labs = labs + 1
+			if not held then
+				self.nextRetry = frame
+			elseif not waits(rec) then
+				rec.b:Wait()
+			end
+		end
+	end
+	if held ~= self.held then
+		local level = self.ai.tactictm:Input("metalLevel")
+		local text = held and string.format("labs=%d metal_level=%.2f", labs, level)
+			or string.format("labs=%d metal_level=%.2f seconds=%d", labs, level, (frame - self.heldFrame) / 30)
+		self.held, self.heldFrame = held, frame
+		self.ai.tactictm:t2Line(held and "hold" or "release", text)
 	end
 end
 
@@ -336,6 +375,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		id = behaviour.id,
 		UNIT = behaviour.UNIT,
 		ready = false, --built
+		held = false, --it waits for the advanced lab (hold)
 		dead = false,
 		nothing = false, --nothing was asked: it is expected to stop
 		BATCHES = {}, --the batches in the lab, the oldest first

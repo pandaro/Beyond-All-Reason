@@ -8,10 +8,12 @@ shard_include("openings")
 --line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
---decision 65 (the user): the advanced lab only with the metal income at T2_INCOME or over, and never well behind: our army
---(the metal of the armed mobile units, alive or in a lab) under T2_BEHIND of the enemy one that is known (t2Due)
+--the user (order 32): the advanced lab with the metal income at T2_INCOME or over and a squad at least: our armed mobile
+--units alive, not the scouts nor the supports, are GroupUnits of military_attack.lua or more (t2Due). While it is
+--under way, no attack (t2Building vetoes military:attack) and the T1 labs wait while the metal stored is under
+--T1_HOLD_LEVEL of the storage (T1LabsHeld, LabsTM:hold)
 local T2_INCOME = 25 --@tune 15 40
-local T2_BEHIND = 0.5 --@tune 0.3 0.8
+local T1_HOLD_LEVEL = 0.75 --@tune 0.5 0.9
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
 local FUSIONS_BEFORE_AFUS = 3 --@tune 2 4 fusions of ours finished before the advanced one (the user: 2 to 4)
@@ -94,14 +96,27 @@ function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised t
 	return defId and self.ai.buildingstm:CountOf(defId) or 0
 end
 
---1 if the advanced lab may be asked (see T2_INCOME), else 0: the enemy army is the one of an enemy team on average,
---with a place and in the pile (EnemyAM:ArmyPerTeam)
+--1 if the advanced lab may be asked (see T2_INCOME), else 0
 function INPUTS.t2Due(self)
 	if self.ai.economytm:Now("metal", "income") < T2_INCOME then
 		return 0
 	end
-	local _, ours = self.ai.labstm:ArmyMetal(0)
-	return ours < T2_BEHIND * self.ai.enemyam:ArmyPerTeam(true) and 0 or 1
+	local militarytm = self.ai.militarytm
+	return militarytm:ArmyUnits() < militarytm:GroupUnits(nil) and 0 or 1
+end
+
+function INPUTS.t2Building(self) --our advanced labs started and not finished
+	local defId = self:T2Lab()
+	if not defId then
+		return 0
+	end
+	local _, _, started = self.ai.buildingstm:CountOf(defId)
+	return started or 0 --a CountOf of the specs gives one value
+end
+
+--the T1 labs wait: an advanced lab of ours is under way and the metal stored is under T1_HOLD_LEVEL of the storage
+function TacticTM:T1LabsHeld()
+	return self:Input("t2Building") > 0 and self:Input("metalLevel") < T1_HOLD_LEVEL
 end
 
 function INPUTS.metalHeld(self) --the average part of the metal storage full over the last T2_MINUTES; 0 without

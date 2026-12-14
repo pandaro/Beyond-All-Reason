@@ -52,15 +52,6 @@ local ADVANTAGE_EVEN = 300 --@tune 150 600
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
 --ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
---the metal in excess that lasts, the strong consideration of the level 2 (the user, T57c): it stays high in the
---storage and more is made than spent; either alone is the metal of the start, or noise on an empty storage (Comet,
---T57c). Of lab:t2 (tactic_t2.lua)
-local METAL_HELD = {
-	all = {
-		{ input = "metalHeld", curve = "linear", from = 0.3, to = 0.6 },
-		{ input = "metalSurplus", curve = "linear", from = 1.05, to = 1.3 },
-	},
-}
 --the energy is needed (STAI _fus_: E.income < E.usage * 1.25 or E.full < 0.5; the user: under the use or under 25%)
 local ENERGY_NEEDED = {
 	any = {
@@ -214,11 +205,10 @@ local OPTIONS = {
 		family = "build",
 		job = "t2lab",
 		pending = 1,
-		CONSIDERATIONS = { --the user: on the metal in excess that lasts; the incomes only lower it (STAI labshst.lua:
+		CONSIDERATIONS = { --the user (order 32): the income and a squad; the incomes only lower it (STAI labshst.lua:
 			--E.income 600 over the one of the last lab; needT2: M.income > 20 and E.income > 800)
 			{ input = "t2Labs", curve = "inverse", from = 0, to = 1 }, --one advanced lab, once for now
-			{ input = "t2Due", curve = "linear", from = 0, to = 1 }, --decision 65: the income, never well behind
-			METAL_HELD,
+			{ input = "t2Due", curve = "linear", from = 0, to = 1 }, --the income and a squad (tactic_t2.lua)
 			{ input = "metalIncome", curve = "soft", from = 8, to = 14, floor = 0.7 }, --DSD (T57b): 8-25 by minute 10
 			{ input = "energyIncome", curve = "soft", from = 150, to = 300, floor = 0.7 }, --DSD: at most 410 by 15
 			--the user: no T2 when the base is about to fall, the threat on it over our force; a bit behind but safe, T2
@@ -434,6 +424,7 @@ local INPUT_ORDER = {
 	"baseDanger",
 	"t2Labs",
 	"t2Due",
+	"t2Building",
 	"t2Builders",
 	"metalHeld",
 	"metalSurplus",

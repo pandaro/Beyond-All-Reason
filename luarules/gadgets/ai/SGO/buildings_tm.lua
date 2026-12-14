@@ -299,29 +299,31 @@ function BuildingsTM:FacingOf(key) --of the building of the place of key: of a l
 	return CELL and facingAt(CELL, key % KEY_STEP) or FACING
 end
 
---the places of defID in our cells, own or extra: how many have a building or a builder, and how many of them are not
---built yet
+--the places of defID in our cells, own or extra: how many have a building or a builder, how many of them are not
+--built yet, and of these how many are started (a building there, not finished)
 function BuildingsTM:CountOf(defID)
-	local total, pending = 0, 0
+	local total, pending, started = 0, 0, 0
 	for _, i in ipairs(self.OPEN.LIST) do
-		local cellTotal, cellPending = self:countIn(self.OPEN:Get(i), defID)
-		total, pending = total + cellTotal, pending + cellPending
+		local cellTotal, cellPending, cellStarted = self:countIn(self.OPEN:Get(i), defID)
+		total, pending, started = total + cellTotal, pending + cellPending, started + cellStarted
 	end
-	return total, pending
+	return total, pending, started
 end
 
 --the same in a cell: its own places only if they are of defID, its extra places one by one (placeAt)
 function BuildingsTM:countIn(CELL, defID)
 	local STATE, EXTRAS, base = CELL.STATE, CELL.EXTRAS, CELL.base
-	local total, pending = 0, 0
+	local total, pending, started = 0, 0, 0
 	for n = CELL.defID == defID and 1 or base + 1, #STATE do
 		local state = STATE[n]
 		if state ~= 0 and (n <= base or EXTRAS[3 * (n - base)] == defID) then
+			local building = state > 0 and not self.FINISHED[state]
 			total = total + 1
-			pending = pending + ((state < 0 or not self.FINISHED[state]) and 1 or 0)
+			pending = pending + ((state < 0 or building) and 1 or 0)
+			started = started + (building and 1 or 0)
 		end
 	end
-	return total, pending
+	return total, pending, started
 end
 
 --x, z in the middle of the buildings of the base: the ones on the own places of our cells but the roles out of the base

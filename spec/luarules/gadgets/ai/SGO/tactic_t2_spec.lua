@@ -145,39 +145,22 @@ describe("SGO the level 2", function()
 	end)
 
 	describe("the option lab:t2", function()
-		it("is wanted with the metal in excess that lasts, the incomes only lowering it", function()
+		it("is wanted with the income and a squad, whatever the metal stored; the incomes only lower it", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
-			economy(0.8, 1.5, 30, 800)
+			economy(0, 0, 30, 800) -- the storage empty, all spent: no veto (order 32)
 			assert.are.equal(weight, intent("lab:t2").score)
-			economy(0.2, 1, 30, 800) -- the metal does not stay
-			assert.are.equal(0, intent("lab:t2").score)
-			economy(0.2, 1.5, 30, 800) -- more is made than spent, but the storage is empty
-			assert.are.equal(0, intent("lab:t2").score)
-			economy(0.8, 1, 30, 800) -- the storage full, but as much is spent as made: the metal of the start
-			assert.are.equal(0, intent("lab:t2").score)
 			economy(0.8, 1.5, 25, 100) -- the energy income low: no veto
 			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		it("is not wanted with the metal income under 25, nor with our army under half the enemy one", function()
+		it("is not wanted with the metal income under 25, nor with fewer units than a squad", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
 			economy(0.8, 1.5, 24, 800)
 			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			world.ai.labstm.armyMetal, world.enemyArmy = 1000, 2001
+			world.armyUnits = 14
 			economy(0.8, 1.5, 25, 800)
 			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			world.enemyArmy = 2000
-			economy(0.8, 1.5, 25, 800)
-			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-		end)
-
-		it("reads the army of an enemy team, on average: with 4 enemy teams, a quarter of the alliance", function()
-			local weight = tactictm.WEIGHTS["lab:t2"]
-			world.ai.enemyam.ENEMY_LIST = { 4, 5, 6, 7 }
-			world.ai.labstm.armyMetal, world.enemyArmy, world.enemyPile = 1000, 7000, 1004 -- 2001 an enemy team
-			economy(0.8, 1.5, 25, 800)
-			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			world.enemyPile = 1000 -- 2000 an enemy team
+			world.armyUnits = 15
 			economy(0.8, 1.5, 25, 800)
 			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
 		end)
@@ -242,10 +225,71 @@ describe("SGO the level 2", function()
 			local LINES = lines("^%[SGO t2%] team=1 frame=%d+ who=" .. con.id .. ":armck chose=armalab ")
 			assert.are.equal(1, #LINES)
 			assert.matches(
-				"why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalHeld:0%.80>1%.00,metalIncome:30%.00>1%.00",
+				"why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalIncome:30%.00>1%.00",
 				LINES[1]
 			)
 			assert.matches(" event=chose advantage=", LINES[1])
+		end)
+	end)
+
+	describe("while the advanced lab is under way", function()
+		local function waitsTo(unitID) -- the WAIT sent to the unit
+			local count = 0
+			for _, order in ipairs(world.orders) do
+				count = count + ((order.unit == unitID and order.commands[1] == CMD.WAIT) and 1 or 0)
+			end
+			return count
+		end
+
+		local function underWay() -- an advanced lab started by the commander on a place of ours
+			local _, x, z = world.ai.placementtm:Place("lab", ids.armalab, 10, world.ai.armygm.UNITS.armck)
+			return make("armalab", x, z, 10, true)
+		end
+
+		it("vetoes the attack, the attacks out go on", function()
+			world.ai.militarytm.FormingRatio = function()
+				return 0.5
+			end
+			economy(0.5, 1, 30, 800)
+			assert.are.equal(0, tactictm.VALUES.t2Building)
+			assert.is_true(intent("military:attack").score > 0)
+			underWay()
+			economy(0.5, 1, 30, 800)
+			assert.are.equal(1, tactictm.VALUES.t2Building)
+			assert.are.equal(0, intent("military:attack").score)
+		end)
+
+		it("makes the T1 labs wait while the metal stored is under 75%, then they go on", function()
+			world.ai.tactictm.Pick = function() -- no intent for the lab
+				return nil
+			end
+			local T1 = lab("armlab", cell(3, 2))
+			economy(0.5, 1, 30, 800)
+			labstm:Update()
+			assert.are.equal(0, waitsTo(T1.id))
+			local T2 = underWay()
+			economy(0.5, 1, 30, 800)
+			labstm:Update()
+			assert.are.equal(1, waitsTo(T1.id))
+			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold labs=1 metal_level=0%.50"))
+			world.units[T1.id].queue = { { id = CMD.WAIT } }
+			world.frame = world.frame + 300
+			labstm:Update() -- the WAIT stays: decision 62 does not take it away
+			assert.are.equal(1, waitsTo(T1.id))
+			economy(0.8, 1, 30, 800)
+			labstm:Update()
+			assert.are.equal(2, waitsTo(T1.id))
+			assert.are.equal(1, #lines("event=release labs=1 metal_level=0%.80 seconds=%d+"))
+			world.units[T1.id].queue = {}
+			economy(0.5, 1, 30, 800)
+			labstm:Update()
+			assert.are.equal(3, waitsTo(T1.id))
+			SgoTeam.finished(world, T2)
+			world.units[T1.id].queue = { { id = CMD.WAIT } }
+			economy(0.5, 1, 30, 800)
+			labstm:Update() -- finished: they go on
+			assert.are.equal(4, waitsTo(T1.id))
+			assert.are.equal(2, #lines("event=release"))
 		end)
 	end)
 

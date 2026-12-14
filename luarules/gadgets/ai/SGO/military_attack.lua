@@ -43,6 +43,8 @@ local MISSION = {
 		mode = "attack",
 		CONSIDERATIONS = {
 			{ input = "attackReady", curve = "linear", from = 0, to = 1 },
+			--the user (order 32): no attack while our advanced lab is under way, only the defence; the attacks out go on
+			{ input = "t2Building", curve = "inverse", from = 0, to = 1 },
 		},
 	},
 }
@@ -119,6 +121,15 @@ function MilitaryTM:GroupUnits(SQUAD)
 		end
 	end
 	return math.min(math.floor(GROUP_UNITS * GROUP_UNITS_GROWTH ^ out + 0.5), GROUP_UNITS_MOST)
+end
+
+--our armed mobile units in the squads: not the scouts nor the supports (the T2 of tactic_t2.lua)
+function MilitaryTM:ArmyUnits()
+	local count = 0
+	for _, SQUAD in ipairs(self.SQUADS) do
+		count = count + (SQUAD.gone and 0 or #SQUAD.MEMBERS)
+	end
+	return count
 end
 
 --the targets of attack of the team at once: one (decision 84, order 23: one group forms, the others merge in the attack)
