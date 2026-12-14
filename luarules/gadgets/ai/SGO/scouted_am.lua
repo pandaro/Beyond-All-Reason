@@ -12,6 +12,7 @@ local SHARE_FRAMES = 300 --frames a share of SeenShare is kept
 local CHANNEL = DebugGM.CHANNELS.scoutedam ---@type integer of the drawings
 
 local spIsPosInLos = Spring.IsPosInLos
+local spIsPosInRadar = Spring.IsPosInRadar
 
 function ScoutedAM:Name()
 	return "ScoutedAM"
@@ -85,6 +86,13 @@ end
 
 function ScoutedAM:Age(i) --the frames since the cell i was last seen, the whole game if never
 	return self.game:Frame() - self.SCOUTED:Get(i)
+end
+
+--we know the cell i (order 32): its centre is in our radar or in our sight now, or it was seen in the last age frames
+function ScoutedAM:Known(i, age)
+	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
+	local allyId = self.ai.allyId
+	return self:Age(i) <= age or spIsPosInLos(POS.x, POS.y, POS.z, allyId) or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
 end
 
 --the part of the cells that mtype reaches from x, z (its component of MapGM is there; all of them for a plane) that were

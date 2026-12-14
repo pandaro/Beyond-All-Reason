@@ -5,6 +5,9 @@
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
 local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
+--the user (order 32): no spot in the neutral territory where we do not know: not in radar nor in sight now and not seen
+--in the last KNOWN_AGE frames (ScoutedAM:Known; keepArea)
+local KNOWN_AGE = 1800 --@tune 900 3600
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 
 function PlacementTM:initSpots() --tables used again by every call
@@ -43,10 +46,18 @@ end
 
 --the next extractor of a builder, the commander too (order 14bis, pandaro): the free spot closest to it (no extractor
 --on it and no builder that goes there: BuildingsTM:Spots), so that a builder that finished an extractor goes on to the
---next one and does not walk back; if the engine refuses it, the free spot closest to the middle of the base. Nothing
---else weighs: only the vetoes, a spot it does not reach, with threat for it or in the territory of the enemy, and for
---the commander where it may not work. In a straight line
+--next one and does not walk back; the first one of a builder that starts to expand (not builder.expanding: from the
+--base, just out, after a flight or another job; order 32) and the one when the engine refuses that, the free spot
+--closest to the middle of the base. Nothing else weighs: only the vetoes, a spot it does not reach, with threat for it,
+--in the territory of the enemy or neutral and not known (keepArea), and for the commander where it may not work. In a
+--straight line. The builder expands from then on
 function PlacementTM:nextMex(builder, defID)
+	local key, spotX, spotZ = self:nextSpot(builder, defID)
+	builder.expanding = builder.expanding or key ~= nil
+	return key, spotX, spotZ
+end
+
+function PlacementTM:nextSpot(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder)
 	count = self:keepArea(SPOTS, count, builder.isCommander)
@@ -54,14 +65,16 @@ function PlacementTM:nextMex(builder, defID)
 		return nil
 	end
 	local key, spotX, spotZ ---@type integer?, number?, number?
-	if self:safeSpot(builder, x, z, SPOTS[1]) then
-		key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[1], defID, builder.id)
+	if builder.expanding then
+		if self:safeSpot(builder, x, z, SPOTS[1]) then
+			key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[1], defID, builder.id)
+		end
+		if key then
+			return key, spotX, spotZ
+		end
+		SPOTS[1] = SPOTS[count]
+		count = count - 1
 	end
-	if key then
-		return key, spotX, spotZ
-	end
-	SPOTS[1] = SPOTS[count]
-	count = count - 1
 	local baseX, baseZ = buildingstm:BaseCentre()
 	baseX, baseZ = baseX or x, baseZ or z
 	while count > 0 do
@@ -175,13 +188,16 @@ function PlacementTM:threatCosts(UNIT)
 end
 
 --of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or
---contested, on the ground); for the commander, also where it may work (BuildersTM:CommanderMay)
+--contested, on the ground) and, in the neutral one, known (ScoutedAM:Known, KNOWN_AGE); for the commander, also where
+--it may work (BuildersTM:CommanderMay)
 function PlacementTM:keepArea(SPOTS, count, commander)
 	local controlam, grid, kept = self.ai.controlam, self.ai.gridgm, 0 ---@type table, table, integer
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
-		local territory = controlam:TerritoryAt("G", grid:RawPosToIndex(spotX, spotZ))
+		local i = grid:RawPosToIndex(spotX, spotZ)
+		local territory = controlam:TerritoryAt("G", i)
 		local ours = territory ~= "enemy" and territory ~= "contested"
+		ours = ours and (territory ~= "neutral" or not i or self.ai.scoutedam:Known(i, KNOWN_AGE))
 		if ours and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]

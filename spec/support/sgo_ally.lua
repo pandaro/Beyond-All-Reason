@@ -256,6 +256,10 @@ local function newSpring(world)
 		IsPosInLos = function(x, y, z, allyId)
 			return world.inLos(x, y, z, allyId)
 		end,
+		-- in radar: world.inRadar(x, z), none if not given
+		IsPosInRadar = function(x, _, z)
+			return world.inRadar ~= nil and world.inRadar(x, z)
+		end,
 		IsUnitInLos = function(unitID)
 			return world.units[unitID].hidden ~= true
 		end,

@@ -760,6 +760,10 @@ local function newAI(world)
 		Age = function()
 			return 0
 		end,
+		-- we know a cell (radar, sight, seen of late): but the cells of world.unknown
+		Known = function(_, i)
+			return not (world.unknown and world.unknown[i])
+		end,
 		SeenShare = function()
 			return 0
 		end,

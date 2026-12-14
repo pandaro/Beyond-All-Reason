@@ -36,6 +36,8 @@ function BuildersB:Init()
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
+	--it expands: its last order is an extractor of PlacementTM:nextMex (that puts it), any other order takes it away
+	self.expanding = false ---@type boolean
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
 	self:Clear()
 	--the arrays of the orders, used again
@@ -71,6 +73,7 @@ function BuildersB:Move(x, z) --it walks to x, z: no job
 	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(self.id, CMD.MOVE, MOVE, 0, "1-1")
 	self.orderFrame = spGetGameFrame()
+	self.expanding = false
 end
 
 function BuildersB:Wait() --no job to give it now
@@ -142,6 +145,7 @@ end
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor. To build, it goes by the road
 --with no threat of PlacementTM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first
 function BuildersB:order(cmdID, params, toX, toZ)
+	self.expanding = self.expanding and cmdID == -(self.ai.builderstm.DEFS.mex or 0)
 	local x, _, z = spGetUnitPosition(self.id)
 	local buildingstm = self.ai.buildingstm
 	local i = x and buildingstm:BlockAt(x, z)

@@ -34,6 +34,21 @@ describe("SGO ScoutedAM", function()
 		)
 	end)
 
+	it("knows a cell in sight or in radar now, or seen in the last frames given", function()
+		world.visible = { [2] = true }
+		turnAt(40)
+		world.visible = {}
+		world.frame = 1000
+		assert.same({ true, false, false }, { scoutedam:Known(2, 960), scoutedam:Known(2, 959), scoutedam:Known(3, 960) })
+		world.visible = { [3] = true }
+		assert.is_true(scoutedam:Known(3, 0))
+		world.visible = {}
+		world.inRadar = function(x, z)
+			return world.grid:RawPosToIndex(x, z) == 3
+		end
+		assert.is_true(scoutedam:Known(3, 0))
+	end)
+
 	it("keeps the last frame every cell was in los, 0 if never", function()
 		world.visible = { [2] = true, [5] = true }
 		turnAt(40)
