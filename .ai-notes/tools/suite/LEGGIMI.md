@@ -15,7 +15,7 @@ cartella. I dati stanno in `~/.spring/sgo-suite/`.
 | `suite stop` | finisce la partita in corso, poi si ferma |
 | `suite stop ora` | taglia subito; la partita in corso è persa e verrà rigiocata |
 | `suite stato` | cosa gira, cosa c'è in coda, cosa è stato saltato, le ultime partite |
-| `suite guarda [gruppo]` | la prossima partita (di quel gruppo, se detto) con la grafica, a velocità normale |
+| `suite guarda [gruppo] [--muto]` | la prossima partita (di quel gruppo, se detto) con la grafica, a velocità normale; `--muto`: senza audio (`snd_volmaster = 0` nella copia di `springsettings.cfg`) |
 | `suite scena <nome> [corse] [commit]` | una scena del banco (`run_sgo_scene.sh`) nel clone, una corsa alla volta; di norma 4 corse sull'HEAD del repository vero; aspetta la partita della suite in corso |
 | `suite replay <file.sdfz \| cartella> ...` | mette in coda i replay (una cartella: tutti i `.sdfz` dentro) come una scheda di tipo `replay`; li copia in `replay/<scheda>/` e dice per ognuno formato, mappa, durata, motore e gioco |
 

@@ -753,6 +753,11 @@ def write_dir_for(game):
     os.symlink(GAMES, os.path.join(write_dir, "games"))
     if game.get("dal_vivo") and os.path.exists(os.path.join(SPRING, "springsettings.cfg")):
         shutil.copy(os.path.join(SPRING, "springsettings.cfg"), write_dir)
+        if game.get("muto"):  # suite guarda --muto: no sound, in the copy only
+            path = os.path.join(write_dir, "springsettings.cfg")
+            settings = re.sub(r"(?m)^snd_volmaster.*\n?", "", open(path).read())
+            with open(path, "w") as file:
+                file.write(settings.rstrip("\n") + "\nsnd_volmaster = 0\n")
     else:
         settings = open(os.path.join(CLONE, "tools", "headless_testing", "springsettings.cfg")).read()
         with open(os.path.join(write_dir, "springsettings.cfg"), "w") as file:
@@ -1053,13 +1058,15 @@ def watch_request(plan):
     """A request of `suite guarda` makes the next game live; with a group, a free game of that group goes first."""
     if not os.path.exists(WATCH_FILE):
         return plan
-    request = open(WATCH_FILE).read().strip()
+    words = open(WATCH_FILE).read().split()
     os.remove(WATCH_FILE)
+    mute = "muto" in words
+    request = next((word for word in words if word != "muto"), "")
     if request and request not in GROUPS:
         log(f"guarda: gruppo sconosciuto {request}")
         return plan
     log(f"guarda: la prossima partita{' ' + request if request else ''} con la grafica")
-    return {"guarda": request}
+    return {"guarda": request, "muto": mute}
 
 
 def skip(plan, game, replay_reason=None):
@@ -1168,6 +1175,7 @@ def run_suite(args):
                 stopped(f"giri liberi finiti: fatti i {options['giri']} giri chiesti, o tutte le mappe saltate")
                 break
             plan["dal_vivo"] = bool(live)
+            plan["muto"] = bool(live and live.get("muto"))
             free_disk = shutil.disk_usage(SUITE).free / 2**30
             if free_disk < DISK_GB:
                 stopped(f"disco libero {free_disk:.1f} GB, meno di {DISK_GB}: non parte un'altra partita")
@@ -1523,6 +1531,7 @@ def main():
     stop.add_argument("ora", nargs="?", default="")
     watch = sub.add_parser("guarda")
     watch.add_argument("gruppo", nargs="?", default="")
+    watch.add_argument("--muto", action="store_true", help="without sound (snd_volmaster = 0 in the copy of the settings)")
     sub.add_parser("stato")
     sub.add_parser("controllo")
     sub.add_parser("rilancia")
@@ -1548,7 +1557,7 @@ def main():
         print("la suite si ferma " + ("ora" if args.ora == "ora" else "alla fine della partita in corso"))
     elif args.command == "guarda":
         with open(WATCH_FILE, "w") as file:
-            file.write(args.gruppo)
+            file.write(args.gruppo + (" muto" if args.muto else ""))
     elif args.command == "stato":
         status()
     elif args.command == "controllo":
