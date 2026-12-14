@@ -263,6 +263,12 @@ function EnemyAM:PileMetal()
 	return self.pileMetal, self.pileCount
 end
 
+--the army of an enemy team known, on average: ArmyMetal, with PileMetal if pile, over the enemy teams (all of them, the
+--dead too: EnemyAM does not know which are alive). What a team of ours reads against its own army (TacticTM, banzai)
+function EnemyAM:ArmyPerTeam(pile)
+	return (self.armyMetal + (pile and self.pileMetal or 0)) / math.max(#self.ENEMY_LIST, 1)
+end
+
 --the metal of the mobile enemies of the list with a place, by layer, as parts of the whole in PARTS (layer -> part): a
 --unit seen only on the radar at DotMetal; all on G without any
 function EnemyAM:LayerParts(PARTS)

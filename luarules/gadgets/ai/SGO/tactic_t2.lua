@@ -94,15 +94,14 @@ function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised t
 	return defId and self.ai.buildingstm:CountOf(defId) or 0
 end
 
---1 if the advanced lab may be asked (see T2_INCOME), else 0: the enemy army known is the one with a place
---(EnemyAM:ArmyMetal) and the one without, in the pile (EnemyAM:PileMetal)
+--1 if the advanced lab may be asked (see T2_INCOME), else 0: the enemy army is the one of an enemy team on average,
+--with a place and in the pile (EnemyAM:ArmyPerTeam)
 function INPUTS.t2Due(self)
 	if self.ai.economytm:Now("metal", "income") < T2_INCOME then
 		return 0
 	end
 	local _, ours = self.ai.labstm:ArmyMetal(0)
-	local enemyam = self.ai.enemyam
-	return ours < T2_BEHIND * (enemyam:ArmyMetal() + enemyam:PileMetal()) and 0 or 1
+	return ours < T2_BEHIND * self.ai.enemyam:ArmyPerTeam(true) and 0 or 1
 end
 
 function INPUTS.metalHeld(self) --the average part of the metal storage full over the last T2_MINUTES; 0 without

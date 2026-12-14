@@ -344,9 +344,9 @@ describe("SGO military_attack", function()
 	describe("the army of an enemy team", function()
 		it("EnemyArmyPerTeam: the army of the enemy known over its teams", function()
 			world.enemyArmy = 900
-			world.ai.enemyam.ENEMY_TEAMS = { [5] = true, [6] = true, [7] = true }
+			world.ai.enemyam.ENEMY_LIST = { 5, 6, 7 }
 			assert.equal(300, militarytm:EnemyArmyPerTeam())
-			world.ai.enemyam.ENEMY_TEAMS = {}
+			world.ai.enemyam.ENEMY_LIST = {}
 			assert.equal(900, militarytm:EnemyArmyPerTeam())
 		end)
 	end)

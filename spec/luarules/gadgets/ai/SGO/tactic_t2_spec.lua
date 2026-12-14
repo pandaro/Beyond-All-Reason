@@ -171,6 +171,17 @@ describe("SGO the level 2", function()
 			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
 		end)
 
+		it("reads the army of an enemy team, on average: with 4 enemy teams, a quarter of the alliance", function()
+			local weight = tactictm.WEIGHTS["lab:t2"]
+			world.ai.enemyam.ENEMY_LIST = { 4, 5, 6, 7 }
+			world.ai.labstm.armyMetal, world.enemyArmy, world.enemyPile = 1000, 7000, 1004 -- 2001 an enemy team
+			economy(0.8, 1.5, 25, 800)
+			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
+			world.enemyPile = 1000 -- 2000 an enemy team
+			economy(0.8, 1.5, 25, 800)
+			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
+		end)
+
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy = 100 -- the energy short: the energy is an intent too
 			economy(0.8, 1.5, 25, 100)

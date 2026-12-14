@@ -770,6 +770,7 @@ local function newAI(world)
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
 		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
+		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
 		DotMetal = function()
 			return 50
 		end,
@@ -813,6 +814,11 @@ local function newAI(world)
 		-- the metal of the army of the enemy that left the los and the radar, in the pile: world.enemyPile
 		PileMetal = function()
 			return world.enemyPile or 0
+		end,
+		-- the army of an enemy team, on average, as EnemyAM:ArmyPerTeam: over the teams of ENEMY_LIST
+		ArmyPerTeam = function(self, pile)
+			local metal = (world.enemyArmy or 0) + (pile and world.enemyPile or 0)
+			return metal / math.max(#self.ENEMY_LIST, 1)
 		end,
 		-- the metal of the planes of the enemy seen in a cell: world.planes
 		ENEMY_MOBILE = {

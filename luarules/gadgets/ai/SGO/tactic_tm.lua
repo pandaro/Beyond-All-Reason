@@ -1301,12 +1301,11 @@ function INPUTS.baseThreat(self)
 	return most
 end
 
---our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the mobile enemies that shoot seen or
---guessed (EnemyAM:ArmyMetal) and in the pile (EnemyAM:PileMetal), both with ADVANTAGE_EVEN
+--our army over the enemy's, in metal: the army of LabsTM, alive or in a lab, over the one of an enemy team on average
+--(EnemyAM:ArmyPerTeam, the mobile enemies that shoot seen or guessed and the pile), both with ADVANTAGE_EVEN
 function INPUTS.advantage(self)
 	local _, ours = self.ai.labstm:ArmyMetal(0)
-	local enemyam = self.ai.enemyam
-	return (ours + ADVANTAGE_EVEN) / (enemyam:ArmyMetal() + enemyam:PileMetal() + ADVANTAGE_EVEN)
+	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
 end
 
 --the score of the best point to defend (PlacementTM), 0 if none

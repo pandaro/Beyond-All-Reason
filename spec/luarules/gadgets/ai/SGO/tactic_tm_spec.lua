@@ -782,6 +782,13 @@ describe("SGO TacticTM", function()
 				assert.are.equal(1200 / 900, tactictm.VALUES.advantage)
 			end)
 
+			it("reads the army of an enemy team, on average: with 4 enemy teams, a quarter of the alliance", function()
+				world.ai.enemyam.ENEMY_LIST = { 4, 5, 6, 7 }
+				world.ai.labstm.armyMetal, world.enemyArmy, world.enemyPile = 900, 1000, 200 -- 300 an enemy team
+				lookAt(0)
+				assert.are.equal(1200 / 600, tactictm.VALUES.advantage)
+			end)
+
 			it("does not change the towers; behind, wants the eco before the lots of the army", function()
 				SgoTeam.point(world, 1000, 700, { threat = 108 })
 				lookAt(0)
