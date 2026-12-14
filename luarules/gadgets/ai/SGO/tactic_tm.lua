@@ -18,8 +18,8 @@ TacticTM = class(Module)
 local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
 local ENERGY_PER_METAL = 10 --@tune 5 20 the energy a metal of what is built, before anything is finished
---the energy a metal at least, from when an advanced lab of ours is started or finished (energyAhead, order 33: players 20
---to 31 from minute 10, SGO 12 to 17 on what it finished)
+--the energy a metal at least in the need in advance of the fusion (fusionAhead, order 33 and 34: players 20 to 31 from
+--minute 10, SGO 12 to 17 on what it finished)
 local T2_ENERGY_PER_METAL = 20 --@tune 15 30
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
@@ -92,6 +92,7 @@ local OPTIONS = {
 				},
 			},
 			{ input = "energyIncome", curve = "inverse", from = 2500, to = 3000 }, --STAI: E.income < 3000
+			{ input = "fusions", curve = "inverse", from = 0, to = 1 }, --order 34: none once a fusion of ours is finished
 			{ input = "energyTrend", curve = "inverse", from = -0.2, to = 0.2, floor = 0.7 },
 			{ input = "metalLevel", curve = "linear", from = 0.1, to = 0.6, floor = 0.5 },
 		},
@@ -234,7 +235,7 @@ local OPTIONS = {
 		pending = 1,
 		CONSIDERATIONS = { --the energy is needed, or will be (order 33)
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
-			{ any = { ENERGY_NEEDED, { input = "energyAhead", curve = "inverse", from = 0.9, to = 1.1 } } },
+			{ any = { ENERGY_NEEDED, { input = "fusionAhead", curve = "inverse", from = 0.9, to = 1.1 } } },
 			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
 		},
 	},
@@ -415,6 +416,8 @@ local INPUT_ORDER = {
 	"armyQuota",
 	"defenceQuota",
 	"energyAhead",
+	"fusionAhead",
+	"fusions",
 	"unscouted",
 	"radarGaps",
 	"radarEnergy",
@@ -1178,19 +1181,36 @@ function INPUTS.defenceQuota(self)
 end
 
 --the energy income over the energy that the metal income spends, at the energy a metal of what was finished in the last
---ARMY_MINUTES (ENERGY_PER_METAL before anything), T2_ENERGY_PER_METAL at least once an advanced lab of ours is started
---or finished (T2Started): under 1, the energy is short before it is asked
-function INPUTS.energyAhead(self)
+--ARMY_MINUTES (ENERGY_PER_METAL before anything), least at least: under 1, the energy is short before it is asked
+function TacticTM:energyAhead(least)
 	local economytm = self.ai.economytm
-	local perMetal = self.spentAll > 0 and self.spentEnergy / self.spentAll or ENERGY_PER_METAL
-	if self:T2Started() then
-		perMetal = math.max(perMetal, T2_ENERGY_PER_METAL)
-	end
+	local perMetal = math.max(self.spentAll > 0 and self.spentEnergy / self.spentAll or ENERGY_PER_METAL, least)
 	local spent, income = economytm:Now("metal", "income") * perMetal, economytm:Now("energy", "income")
 	if spent <= 0 then
 		return income > 0 and 2 or 1
 	end
 	return income / spent
+end
+
+function INPUTS.energyAhead(self) --the option energy, as in order 32
+	return self:energyAhead(0)
+end
+
+function INPUTS.fusionAhead(self) --the option fusion: T2_ENERGY_PER_METAL at least (order 34)
+	return self:energyAhead(T2_ENERGY_PER_METAL)
+end
+
+local function finished(self, kind) --the buildings of the kind of FactionLists, finished
+	local defID = self.ai.builderstm.DEFS[kind]
+	if not defID then
+		return 0
+	end
+	local total, pending = self.ai.buildingstm:CountOf(defID)
+	return total - (pending or 0) --a CountOf of the specs gives one value
+end
+
+function INPUTS.fusions(self) --our fusions finished, the advanced ones too (order 34: the option energy stops)
+	return finished(self, "fusion") + finished(self, "afusion")
 end
 
 function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM

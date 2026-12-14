@@ -410,10 +410,29 @@ describe("SGO the level 2", function()
 			assert.are.same({ CMD.RECLAIM, T1.id }, { orderOf(con.id) })
 			local other = builder("armck", 420, 400)
 			assert.are_not.equal("reclaimLab", other.need)
-			assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id))
+			assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=making"))
 			SgoTeam.dead(world, T1.id)
 			assert.are_not.equal("reclaimLab", con.need)
 			assert.are.equal(1, #lines("event=reclaimed lab=" .. T1.id))
+		end)
+
+		it("is reclaimed when its metal finishes the advanced lab under way, with the metal stored short (order 34)", function()
+			world.units[T2.id].building = nil -- the finished one makes nothing
+			local unit = SgoTeam.place(world, 900, "armalab", cell(4, 2))
+			unit.beingBuilt = true
+			SgoTeam.created(world, 900, 10)
+			SgoTeam.arrived(world, 900, "LabsB")
+			world.ai.armygm.DEFS[ids.armlab].metalCost = 650 -- of BAR; the fake has none
+			local part = 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
+			unit.progress = 1 - part * 1.1 -- the T1 lab does not finish it
+			economy(0.01, 1, 30, 800)
+			assert.is_nil(tactictm:LabToReclaim())
+			unit.progress = 1 - part * 0.9
+			assert.are.equal(T1.id, tactictm:LabToReclaim())
+			local con = builder("armck", 400, 400)
+			assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
+			economy(0.06, 1, 30, 800) -- over RECLAIM_LEVEL: no reclaim
+			assert.is_nil(tactictm:LabToReclaim())
 		end)
 
 		it("is kept while the metal is not short, or the advanced lab makes nothing", function()
@@ -450,14 +469,27 @@ describe("SGO the level 2", function()
 			assert.is_true(intent("fusion").score > 0)
 		end)
 
-		it("wants the fusion before the energy is short once an advanced lab is started (order 33)", function()
-			economy(0.8, 1.5, 30, 500) -- 500 over 30 x 10: ahead
+		it("wants the fusion before the energy is short, at 20 energy a metal at least (order 33 and 34)", function()
+			economy(0.8, 1.5, 30, 700) -- 700 over 30 x 20 (T2_ENERGY_PER_METAL): ahead
 			assert.are.equal(0, intent("fusion").score)
-			local _, x, z = world.ai.placementtm:Place("lab", ids.armalab, 10, world.ai.armygm.UNITS.armck)
-			make("armalab", x, z, 10, true)
-			economy(0.8, 1.5, 30, 500) -- 500 over 30 x 20 (T2_ENERGY_PER_METAL)
-			assert.is_true(tactictm.VALUES.energyAhead < 1)
+			economy(0.8, 1.5, 30, 500) -- 500 over 30 x 20: short; over 30 x 10 for the option energy, as in order 32
+			assert.is_true(tactictm.VALUES.fusionAhead < 1)
+			assert.is_true(tactictm.VALUES.energyAhead > 1)
 			assert.is_true(intent("fusion").score > 0)
+		end)
+
+		it("makes no energy of level 1 once a fusion of ours is finished (order 34)", function()
+			world.energy = 100
+			economy(0.8, 1.5, 30, 20)
+			assert.is_true(intent("energy").score > 0)
+			assert.is_true(tactictm:RoleEnergy("eco"))
+			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			local _, x, z = orderOf(con.id)
+			make("armfus", x, z, con.id)
+			economy(0.8, 1.5, 30, 20)
+			assert.are.equal(1, tactictm.VALUES.fusions)
+			assert.are.equal(0, intent("energy").score)
+			assert.is_false(tactictm:RoleEnergy("eco"))
 		end)
 
 		it("makes the advanced converter as the economy wants, and the fusion, in cells of their own", function()

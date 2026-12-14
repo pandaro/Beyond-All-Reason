@@ -42,17 +42,39 @@ function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	return self:takeSpot(builder, defID, x, z, count, "TakeSpot")
 end
 
---the next extractor of a builder, the commander too (order 33, pandaro): the free spot (no extractor on it and no builder
---that goes there: BuildingsTM:Spots) closest to the middle of the base, in a straight line. Nothing else weighs: only the
---vetoes, a spot it does not reach, with threat for it, of an ally, in the territory of the enemy or neutral and not known
---(keepArea), and for the commander where it may not work
+--the next extractor of a builder, the commander too (order 14bis, pandaro): the free spot closest to it (no extractor
+--on it and no builder that goes there: BuildingsTM:Spots), so that a builder that finished an extractor goes on to the
+--next one and does not walk back; the first one of a builder that starts to expand (not builder.expanding: from the
+--base, just out, after a flight or another job; order 32) and the one when the engine refuses that, the free spot
+--closest to the middle of the base. Nothing else weighs: only the vetoes, a spot it does not reach, with threat for it,
+--in the territory of the enemy or neutral and not known (keepArea), and for the commander where it may not work. In a
+--straight line. The builder expands from then on
 function PlacementTM:nextMex(builder, defID)
+	local key, spotX, spotZ = self:nextSpot(builder, defID)
+	builder.expanding = builder.expanding or key ~= nil
+	return key, spotX, spotZ
+end
+
+function PlacementTM:nextSpot(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder)
 	count = self:keepArea(SPOTS, count, builder.isCommander)
+	if count == 0 then
+		return nil
+	end
+	local key, spotX, spotZ ---@type integer?, number?, number?
+	if builder.expanding then
+		if self:safeSpot(builder, x, z, SPOTS[1]) then
+			key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[1], defID, builder.id)
+		end
+		if key then
+			return key, spotX, spotZ
+		end
+		SPOTS[1] = SPOTS[count]
+		count = count - 1
+	end
 	local baseX, baseZ = buildingstm:BaseCentre()
 	baseX, baseZ = baseX or x, baseZ or z
-	local key, spotX, spotZ ---@type integer?, number?, number?
 	while count > 0 do
 		local best, least = 1, math.huge
 		for n = 1, count do
@@ -147,19 +169,16 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 end
 
 --of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or
---contested, on the ground) and, in the neutral one, known (ScoutedAM:Known, KNOWN_AGE); not of an ally (order 33:
---closer to the start of an ally alive than to the middle of our base, MilitaryTM:OurSide); for the commander, also where
+--contested, on the ground) and, in the neutral one, known (ScoutedAM:Known, KNOWN_AGE); for the commander, also where
 --it may work (BuildersTM:CommanderMay)
 function PlacementTM:keepArea(SPOTS, count, commander)
 	local controlam, grid, kept = self.ai.controlam, self.ai.gridgm, 0 ---@type table, table, integer
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
 		local i = grid:RawPosToIndex(spotX, spotZ)
 		local territory = controlam:TerritoryAt("G", i)
 		local ours = territory ~= "enemy" and territory ~= "contested"
 		ours = ours and (territory ~= "neutral" or not i or self.ai.scoutedam:Known(i, KNOWN_AGE))
-		ours = ours and (not baseX or MilitaryTM.OurSide(self, spotX, spotZ, baseX, baseZ))
 		if ours and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]

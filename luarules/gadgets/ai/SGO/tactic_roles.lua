@@ -503,10 +503,11 @@ function TacticTM:energyAskedSpent()
 end
 
 --the builder of level 1, of role (BuilderRole), makes energy now: by the rule of its role (see ECO_ENERGY_LEVEL), or
---with the metal high and the energy low whatever its role. Never an advanced builder: its energy is the option energy
+--with the metal high and the energy low whatever its role. Never an advanced builder: its energy is the option energy.
+--Never once a fusion of ours is finished (order 34, as the option energy)
 function TacticTM:RoleEnergy(role)
 	local energyLevel = self:Input("energyLevel")
-	if role == "advanced" then
+	if role == "advanced" or self:Input("fusions") > 0 then
 		return false
 	elseif self:Input("metalLevel") > WALL_METAL_LEVEL and energyLevel < WALL_ENERGY_LEVEL then
 		return true

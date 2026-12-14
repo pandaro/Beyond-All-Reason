@@ -25,6 +25,7 @@ local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitIsBuilding = Spring.GetUnitIsBuilding
+local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTeamInfo = Spring.GetTeamInfo
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -43,6 +44,7 @@ local NONE = {} ---@type table[]
 ---@field DONE table<string, integer> and finished
 ---@field written boolean the line of the choice is written
 ---@field reclaimId integer? the T1 lab that a builder reclaims
+---@field reclaimWhy string why LabToReclaim gave its last lab: drastic, making, finish
 ---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
 ---GIVEN (team -> unit ID), unitID and frame of the last one given, until it leaves
 
@@ -57,6 +59,7 @@ function TacticTM:initT2()
 		DONE = { lab = 0, mex2 = 0, fusion = 0, afusion = 0, aconverter = 0 },
 		written = false,
 		reclaimId = nil,
+		reclaimWhy = "making",
 		GIFT = { TEAMS = nil, asked = 0, GIVEN = {}, unitID = nil, frame = 0 },
 	}
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
@@ -103,16 +106,6 @@ function INPUTS.t2Due(self)
 	end
 	local militarytm = self.ai.militarytm
 	return militarytm:ArmyUnits() < militarytm:GroupUnits(nil) and 0 or 1
-end
-
---an advanced lab of ours is started or finished (energyAhead)
-function TacticTM:T2Started()
-	local defId = self:T2Lab()
-	if not defId then
-		return false
-	end
-	local total, pending, started = self.ai.buildingstm:CountOf(defId)
-	return total - (pending or 0) + (started or 0) > 0 --a CountOf of the specs gives one value
 end
 
 function INPUTS.t2Building(self) --our advanced labs started and not finished
@@ -279,38 +272,54 @@ function TacticTM:T2LabTaken(builder, defId, INTENT)
 	)
 end
 
---the unit ID of a lab of ours to reclaim: one of a drastic action (DrasticLab) first; else a T1 lab while the metal is
---short (RECLAIM_LEVEL, now and over RECLAIM_MINUTES) and an advanced lab of ours makes something, of the ready ones the
---lowest ID. nil if none
+--the unit ID of a lab of ours to reclaim: one of a drastic action (DrasticLab) first; else, with the metal stored under
+--RECLAIM_LEVEL, a ready T1 lab whose cost is enough to finish an advanced lab of ours under way (its cost x the part
+--left; order 34, pandaro: why=finish), or a ready T1 lab while the metal is short over RECLAIM_MINUTES too and an
+--advanced lab of ours makes something (why=making); of more, the lowest ID. nil if none
 function TacticTM:LabToReclaim()
 	local drastic = self:DrasticLab()
 	if drastic then
+		self.T2.reclaimWhy = "drastic"
 		return drastic
 	end
 	self:refresh(false)
 	if self.VALUES.metalLevel >= RECLAIM_LEVEL then
 		return nil
 	end
-	local held = self.ai.economytm:LevelPart("metal", RECLAIM_MINUTES)
-	if not held or held >= RECLAIM_LEVEL then
-		return nil
-	end
-	local making, found = false, nil ---@type boolean, integer?
-	for _, rec in pairs(self.ai.labstm:Labs()) do
-		if rec.ready and TacticTM.IsAdvanced(rec.UNIT) then
+	local LABS, making, left = self.ai.labstm:Labs(), false, 0 ---@type table, boolean, number
+	for _, rec in pairs(LABS) do
+		if TacticTM.IsAdvanced(rec.UNIT) and rec.ready then
 			making = making or spGetUnitIsBuilding(rec.id) ~= nil
-		elseif rec.ready and (not found or rec.id < found) then
-			found = rec.id
+		elseif TacticTM.IsAdvanced(rec.UNIT) then
+			local _, progress = spGetUnitIsBeingBuilt(rec.id)
+			left = math.max(left, rec.UNIT.metalCost * (1 - (progress or 1)))
 		end
 	end
-	return making and found or nil
+	local finish, found = nil, nil ---@type integer?, integer?
+	for _, rec in pairs(LABS) do
+		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) then
+			found = (not found or rec.id < found) and rec.id or found
+			local enough = left > 0 and rec.UNIT.metalCost >= left
+			finish = enough and (not finish or rec.id < finish) and rec.id or finish
+		end
+	end
+	if finish then
+		self.T2.reclaimWhy = "finish"
+		return finish
+	end
+	local held = self.ai.economytm:LevelPart("metal", RECLAIM_MINUTES)
+	if not making or not held or held >= RECLAIM_LEVEL then
+		return nil
+	end
+	self.T2.reclaimWhy = "making"
+	return found
 end
 
 function TacticTM:ReclaimStarted(builder, labId) --a builder goes to reclaim the T1 lab
 	if self.T2.reclaimId ~= labId then
 		self.T2.reclaimId = labId
-		local text = "lab=%d builder=%d metal_level=%.2f"
-		self:t2Line("reclaim", string.format(text, labId, builder.id, self.VALUES.metalLevel))
+		local text = "lab=%d builder=%d metal_level=%.2f why=%s"
+		self:t2Line("reclaim", string.format(text, labId, builder.id, self.VALUES.metalLevel, self.T2.reclaimWhy))
 	end
 end
 

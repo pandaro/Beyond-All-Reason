@@ -78,10 +78,9 @@ local STATS_FRAMES = 1800 --frames between two lines [SGO builders] (DebugGM.LIN
 local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (roleJob): no cap
 --the advanced solar of STAI (buildersbst.lua, specialFilter of _solar_; pandaro, order 15): an eco builder makes it
 --instead of the solar or the wind generator, in a cell of the role mix near the base (advancedSolar). Pandaro (order 19):
---with the incomes able to pay it in ADVSOL_SECONDS, the energy stored at ADVSOL_STORED of the storage at least and the
---metal stored enough to pay it; tied to its own cost, so to every faction and map. Not the wind: the solar is steady
+--with the incomes able to pay it in ADVSOL_SECONDS (order 34: nothing on the stores); tied to its own cost, so to every
+--faction and map. Not the wind: the solar is steady
 local ADVSOL_SECONDS = 30 --@tune 15 60
-local ADVSOL_STORED = 0.5 --@tune 0.25 0.75
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
@@ -1178,8 +1177,7 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	return self:tryPlace(builder, kind, defID)
 end
 
---an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS, the energy stored over ADVSOL_STORED of
---the storage, the metal stored over its metal cost
+--an eco builder that makes it, the incomes over its costs in ADVSOL_SECONDS
 function BuildersTM:advancedSolar(builder)
 	local economytm, defID = self.ai.economytm, self.DEFS.advsol
 	if not defID or self:limitOf(builder) ~= "eco" or not self:builds(builder, defID) then
@@ -1188,8 +1186,6 @@ function BuildersTM:advancedSolar(builder)
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
 	return economytm:Now("energy", "income") >= UNIT.energyCost / ADVSOL_SECONDS
 		and economytm:Now("metal", "income") >= UNIT.metalCost / ADVSOL_SECONDS
-		and economytm:Now("energy", "level") >= ADVSOL_STORED * economytm:Now("energy", "storage")
-		and economytm:Now("metal", "level") >= UNIT.metalCost
 end
 
 --a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); never by an eco

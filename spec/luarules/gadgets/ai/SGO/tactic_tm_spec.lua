@@ -63,7 +63,7 @@ describe("SGO TacticTM", function()
 			{ "defence", 0.19999999999999996 },
 			{ "batch:scout", 0.15000000000000002 },
 		}, SCORES)
-		assert.same({ "energyIncome", "energyIncome", "energyTrend", "metalLevel" }, intent("energy").NAMES)
+		assert.same({ "energyIncome", "energyIncome", "fusions", "energyTrend", "metalLevel" }, intent("energy").NAMES)
 		local NAMES = {}
 		for n = count + 1, #LIST do
 			NAMES[#NAMES + 1] = LIST[n].name
@@ -924,7 +924,8 @@ describe("SGO TacticTM", function()
 			assert.matches(
 				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy score=0.51"
 					.. " top=mex:0.73,energy:0.51,batch:army:0.30"
-					.. " why=energyIncome:0.00>1.00,energyIncome:0.00>1.00,energyTrend:0.00>0.85,metalLevel:0.20>0.60$",
+					.. " why=energyIncome:0.00>1.00,energyIncome:0.00>1.00,fusions:0.00>1.00"
+					.. ",energyTrend:0.00>0.85,metalLevel:0.20>0.60$",
 				world.echoes[#world.echoes]
 			)
 		end)
