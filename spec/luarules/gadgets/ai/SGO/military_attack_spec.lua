@@ -325,7 +325,7 @@ describe("SGO military_attack", function()
 			local GOAL = {}
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
 			assert.same(
-				{ 900, 100, 1, false, "G", world.grid:RawPosToIndex(900, 100), 800 },
+				{ 900, 100, 1, false, "G", world.grid:RawPosToIndex(900, 100), 0 }, -- the road: from the squad, later
 				{ GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT, GOAL.blobKind, GOAL.cell, GOAL.road }
 			)
 			assert.near(100 * ENTER, GOAL.threat, 1e-6)
@@ -347,17 +347,17 @@ describe("SGO military_attack", function()
 		end)
 
 		it(
-			"of the blobs within RATIO_TIE of the best, takes the closest by road of the ROAD_CHOICES closest",
+			"of the blobs that it beats, takes the closest to the base by road of the ROAD_CHOICES closest to it",
 			function()
-				enemy(1, 300, 100, 100) -- the closest in a straight line, round by road
-				enemy(2, 900, 100, 110)
-				enemy(3, 100, 900, 100) -- 800 too, but measured after the blob 2 and not shorter
-				world.paths["300 100"] = { 100, 900, 300, 900, 300, 100 }
+				-- the base at 384, 384 (SgoTeam.BASE_X, BASE_Z); the squad at 100, 100
+				enemy(1, 500, 384, 100) -- the closest to the base in a straight line, round by road from it
+				enemy(2, 384, 700, 110)
+				enemy(3, 150, 150, 100) -- the closest to the squad, farther from the base than the blob 2
+				enemy(4, 1500, 384, 100) -- not among the ROAD_CHOICES
+				enemy(5, 384, 500, 700) -- the closest, but it needs more than the squad
+				world.paths["500 384"] = { 384, 900, 500, 900 }
 				local GOAL = {}
-				militarytm:chooseAttack(SQUAD, 100, 100, GOAL)
-				assert.same({ 2, 800 }, { GOAL.blobId, GOAL.road })
-				enemy(4, 150, 150, 300) -- out of the tie
-				militarytm:chooseAttack(SQUAD, 100, 100, GOAL)
+				assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
 				assert.equal(2, GOAL.blobId)
 			end
 		)
@@ -445,11 +445,11 @@ describe("SGO military_attack", function()
 			assert.is_true(militarytm:Recall(SQUAD, world.frame))
 		end)
 
-		it("goes for the threat with the most metal", function()
-			M.point(3100, 100, 400) -- closer to the target than to the squad: it goes on
-			assert.is_false(militarytm:Recall(SQUAD, world.frame))
-			world.points[2].threat = 200
+		it("goes for the threat closest to the base", function()
+			M.point(3100, 100, 400) -- more threat, closer to the target than to the squad
 			assert.is_true(militarytm:Recall(SQUAD, world.frame))
+			world.points[1].threat = 0
+			assert.is_false(militarytm:Recall(SQUAD, world.frame))
 		end)
 	end)
 end)

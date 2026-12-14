@@ -115,13 +115,13 @@ describe("SGO military_defense", function()
 
 	describe("chooseDefence", function()
 		it(
-			"takes the point of ours (or contested) with the most threat at the threshold or over, that it reaches",
+			"takes the point of ours (or contested) closest to the base, at the threshold or over, that it reaches",
 			function()
-				M.point(900, 600, 100)
+				M.point(1200, 600, 100)
 				M.point(600, 900, 200, "contested")
-				M.point(1200, 200, 900, "neutral")
-				local FAR = M.point(200, 1200, 300)
-				world.unreachable["200 1200"] = true
+				M.point(500, 300, 900, "neutral")
+				local FAR = M.point(384, 700, 300) -- the closest, not reached
+				world.unreachable["384 700"] = true
 				local GOAL = {}
 				assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, GOAL))
 				assert.same(
@@ -134,6 +134,27 @@ describe("SGO military_defense", function()
 				assert.is_false(militarytm:chooseDefence(SQUAD, 100, 100, GOAL))
 			end
 		)
+
+		it("takes only the points of the team: closer to its base than to the start of every ally alive", function()
+			local DEAD = {}
+			world.ai.strategyam = {
+				ALLY_LIST = { militarytm.teamId, 7, 8 },
+				STARTS = { [7] = { x = 500, z = 1300 }, [8] = { x = 2000, z = 2000 } },
+				alive = function(_, team)
+					return not DEAD[team]
+				end,
+			}
+			M.point(1200, 600, 100)
+			M.point(600, 900, 200) -- closer to the start of the ally 7
+			local GOAL = {}
+			assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, GOAL))
+			assert.same({ 1200, 600 }, { GOAL.x, GOAL.z })
+			assert.equal(world.points[1], militarytm:Threat())
+			DEAD[7] = true
+			assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, GOAL))
+			assert.same({ 600, 900 }, { GOAL.x, GOAL.z })
+			assert.equal(world.points[2], militarytm:Threat())
+		end)
 
 		it("does not take a point that it does not hold", function()
 			M.point(900, 600, 100)

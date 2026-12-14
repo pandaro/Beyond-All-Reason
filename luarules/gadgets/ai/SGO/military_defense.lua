@@ -1,6 +1,7 @@
 --the mission defense of MilitaryTM, of the squad that forms only (the force at home), or of an attack recalled
---(military_attack.lua, Recall): the goal is the point of ours
---with the most threat at or over the threshold of the defense (DefendThreat: the threat of the smallest armed enemy
+--(military_attack.lua, Recall): the goal is the point of the team (Defendable: ours or contested, and closer to our base
+--than to the start of every ally; the user, order 32) closest to the base of the team, with a threat at or over the
+--threshold of the defense (DefendThreat: the threat of the smallest armed enemy
 --seen, at least DEFEND_SHARE of the metal of our army; the user: at the start a unit hurts a lot), that the squad holds,
 --as FIGHT. The arrival does not end it: it is over when the threat of the point goes under the threshold, and the squad
 --goes back to form. A squad that takes the same point joins the one there. Its option and input are in TacticTM: the
@@ -10,6 +11,7 @@
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_SHARE = 0.1 --@tune 0.05 0.2 share of the metal of our army: the least threshold of the defense
 
+local NONE = {} ---@type table[]
 local spGetGameFrame = Spring.GetGameFrame
 
 local MISSION = {
@@ -79,19 +81,43 @@ function MilitaryTM:DefendThreat()
 	return self.defendThreat
 end
 
---a point of ours (territory ours or contested) has a threat over 0, at or over the threshold of the defense
+--a point of the team has a threat over 0, at or over the threshold of the defense
 function MilitaryTM:Threatened()
 	return self:Threat() ~= nil
 end
 
---the point of ours (territory ours or contested) with the most threat, if it is over 0 and at or over the threshold of
---the defense; nil if none
+--the point is of the team: x, z closer to our base than to the start of every ally alive (StrategyAM.STARTS)
+function MilitaryTM:OurSide(x, z, baseX, baseZ)
+	local strategyam = self.ai.strategyam ---@type table?
+	local ours = Toolbox.DistanceSquared(x, z, baseX, baseZ)
+	for _, team in ipairs(strategyam and strategyam.ALLY_LIST or NONE) do
+		local START = team ~= self.teamId and strategyam:alive(team) and strategyam.STARTS[team]
+		if START and Toolbox.DistanceSquared(x, z, START.x, START.z) < ours then
+			return false
+		end
+	end
+	return true
+end
+
+--the distance squared of the point from the base at baseX, baseZ if the team defends it: territory ours or contested
+--(of the alliance), on our side (OurSide), a threat over 0 and at or over threshold; nil if not
+function MilitaryTM:Defendable(POINT, threshold, baseX, baseZ)
+	local mine = POINT.territory == "ours" or POINT.territory == "contested"
+	if not mine or POINT.threat <= 0 or POINT.threat < threshold then
+		return nil
+	end
+	local x, z = POINT.POS.x, POINT.POS.z
+	return self:OurSide(x, z, baseX, baseZ) and Toolbox.DistanceSquared(x, z, baseX, baseZ) or nil
+end
+
+--the point of the team to defend (Defendable) closest to its base; nil if none, or without a base
 function MilitaryTM:Threat()
-	local best, threshold = nil, self:DefendThreat() ---@type table?, number
-	for _, POINT in ipairs(self.ai.controlam:Points()) do
-		local mine = POINT.territory == "ours" or POINT.territory == "contested"
-		if mine and POINT.threat > 0 and POINT.threat >= threshold and (not best or POINT.threat > best.threat) then
-			best = POINT
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local best, least, threshold = nil, math.huge, self:DefendThreat() ---@type table?, number, number
+	for _, POINT in ipairs(baseX and self.ai.controlam:Points() or NONE) do
+		local far = self:Defendable(POINT, threshold, baseX, baseZ)
+		if far and far < least then
+			best, least = POINT, far
 		end
 	end
 	return best
@@ -106,18 +132,18 @@ function MilitaryTM:baseZoneAt(x, z) --the zone of the base, looked at again whe
 	end
 end
 
---the point of ours (territory ours or contested) with the most threat, if it is at or over the threshold (DefendThreat)
---and over 0, that the squad reaches and holds (holds): its estimate there (Estimate: our turrets near) EXIT
---or more, or our turrets cover it (back to the wall, T75). In GOAL
+--the point of the team to defend (Defendable) closest to its base that the squad reaches and holds (holds): its
+--estimate there (Estimate: our turrets near) EXIT or more, or our turrets cover it (back to the wall, T75). In GOAL
 function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
 	local mapgm, mtype = self.ai.mapgm, SQUAD.mtype ---@type table, string
-	local best, bestThreat, threshold = nil, 0, self:DefendThreat() ---@type table?, number, number
-	for _, POINT in ipairs(self.ai.controlam:Points()) do
-		local mine = POINT.territory == "ours" or POINT.territory == "contested"
-		if mine and POINT.threat > bestThreat and POINT.threat >= threshold then
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local best, least, threshold = nil, math.huge, self:DefendThreat() ---@type table?, number, number
+	for _, POINT in ipairs(baseX and self.ai.controlam:Points() or NONE) do
+		local far = self:Defendable(POINT, threshold, baseX, baseZ)
+		if far and far < least then
 			local pointX, pointZ = POINT.POS.x, POINT.POS.z
 			if mapgm:Reachable(mtype, x, z, pointX, pointZ) and self:holds(SQUAD, pointX, pointZ) then
-				best, bestThreat = POINT, POINT.threat
+				best, least = POINT, far
 			end
 		end
 	end
