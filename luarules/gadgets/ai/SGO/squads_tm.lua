@@ -12,7 +12,7 @@ shard_include("order_queue")
 SquadsTM = class(Module)
 
 --TEMPORARY: the numbers of the orders
-local STEP_SHARE = 0.8 --@tune 0.4 1 share of the units of a squad idle within REACHED of its goal, or step, that reaches it
+local STEP_SHARE = 0.95 --@tune 0.4 1 share of the units of a squad idle within REACHED of its goal, or step, that reaches it
 --the timeout of every MOVE and FIGHT: the frame of the order, and the road over the speed of the slowest unit by
 --TIMEOUT_FACTOR, and TIMEOUT_MARGIN frames
 local TIMEOUT_FACTOR = 2 --@tune 1 4

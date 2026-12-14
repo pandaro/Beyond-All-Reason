@@ -25,7 +25,7 @@ shard_include("squads_tm")
 MilitaryTM = class(Module)
 
 --TEMPORARY: the numbers of the squads. Force and threat are in metal, as ThreatAM counts
-local REACHED = 350 --@tune 175 700 elmos from its goal (or from the rally point, in a retreat) where a squad has arrived
+local REACHED = 250 --@tune 175 700 elmos from its goal (or from the rally point, in a retreat) where a squad has arrived
 --frames between two summaries [SGO military] (DebugGM.LINES.militaryStats, with a line at the end of every trip of a
 --squad: its mission, units, force, arrived, frames per 1000 elmos, losses on the way, how it ended) and of the lines
 --mission and military of the black box (DebugGM.BLACKBOX), the same
