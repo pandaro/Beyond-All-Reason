@@ -10,7 +10,12 @@
 --two numbers: the average of min(1, the metal in the wrecks of the map / WRECKS_FULL) (EcoAM:WreckMetal, both kinds)
 --and min(1, our income of metal / INCOME_FULL) (EconomyTM); REZ_EVERY = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * s.
 --ALT (RezAlt; never for a layer of mines, that does not resurrect): on with the metal in overflow; else off where the threat for the rez is not 0 (ThreatAM), with the
---energy short (EconomyTM:EnergyShort) or while an urgent building is not funded (EconomyTM:Blocked); else on
+--energy short (EconomyTM:EnergyShort) or while an urgent building is not funded (EconomyTM:Blocked); else on.
+--The FIGHT is given again when its point moves REZ_MOVE cells (order 31, pandaro: 10 orders a minute at most for all the
+--rez of a team; at REACHED they were 10 to 30). The black box has a line rez every minute (RezText): the rez alive,
+--wanted, ALT on or off and why, the metal in the wrecks, the FIGHTs given and the metal of the units resurrected (the
+--UnitCreated of a unit whose builder is a rez of ours: a rez builds nothing else). What a rez reclaims the engine does
+--not tell: only the rate of a unit now (GetUnitResources), no total
 
 --TEMPORARY, the numbers of the rez (the user: 1 every 7 to 1 every 5 units of the army, 10 at most)
 local REZ_EVERY_FEW = 7 --@tune 5 10 units of the army for a rez with few wrecks and a tight economy
@@ -19,6 +24,9 @@ local REZ_MOST = 10 --@tune 5 15 rez of the team at most
 --the scales of the situation (the executor, order 30): a first guess, to be measured
 local WRECKS_FULL = 3000 --@tune 1500 6000 metal in the wrecks of the map over which the wrecks are many
 local INCOME_FULL = 40 --@tune 20 80 metal a second of income over which the economy is rich
+--order 31: cells (of GridGM) that the point of the FIGHT of a rez moves before it is given again (SquadsTM:rezFight)
+local REZ_MOVE = 4 --@tune 2 6
+MilitaryTM.REZ_MOVE = REZ_MOVE
 
 local CMD_OPT_ALT = CMD.OPT_ALT
 
@@ -66,19 +74,83 @@ function MilitaryTM:RezLack(rec)
 	return math.min(self:RezWant(mtype) - labstm:Rez(mtype), team)
 end
 
---the options of the FIGHT of a rez at x, z: ALT (resurrect) or not
+--the options of the FIGHT of a rez at x, z: ALT (resurrect) or not, and why (layer, excess, threat, energy, blocked, on)
 function MilitaryTM:RezAlt(support, x, z)
 	local economytm = self.ai.economytm
 	if not support.UNIT.canResurrect then --a layer of mines: with ALT it would leave what can be resurrected
-		return false
+		return false, "layer"
 	elseif economytm:Now("metal", "excess") > 0 then
-		return true
+		return true, "excess"
 	end
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	if i and self.ai.threatam:ThreatFor(support.UNIT, i) > 0 then
-		return false
+		return false, "threat"
+	elseif economytm:EnergyShort() then
+		return false, "energy"
+	elseif economytm:Blocked() then
+		return false, "blocked"
 	end
-	return not (economytm:EnergyShort() or economytm:Blocked())
+	return true, "on"
+end
+
+--the line rez of the black box (planEnd, every minute): the rez alive (the layers too) and wanted (RezWant of the
+--networks of the rez of our labs), by the why of their last ALT, the metal in the wrecks of the map (EcoAM), the FIGHTs
+--given since the last line and the metal resurrected since the start
+function MilitaryTM:RezText()
+	local WHY = self.REZ_WHY
+	for why in pairs(WHY) do
+		WHY[why] = 0
+	end
+	local alive = 0
+	for _, support in ipairs(self.squadstm.SUPPORTS) do
+		if support.rez then
+			alive = alive + 1
+			local why = support.rezWhy or "none"
+			WHY[why] = (WHY[why] or 0) + 1
+		end
+	end
+	local want, MTYPES = 0, {}
+	local labstm, compositiontm, DEFS = self.ai.labstm, self.ai.compositiontm, self.ai.armygm.DEFS
+	for _, LAB in pairs(labstm:Labs()) do
+		local defId = compositiontm:Builder(LAB.UNIT.defId, "rez")
+		local mtype = defId and DEFS[defId].mtype
+		if mtype and not MTYPES[mtype] then
+			MTYPES[mtype] = true
+			want = want + self:RezWant(mtype)
+		end
+	end
+	local rez, reclaim = self.ai.ecoam:WreckMetal()
+	local counts = self.squadstm.counts
+	local fights = counts.rezFights - self.rezFightsLine
+	self.rezFightsLine = counts.rezFights
+	return string.format(
+		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d blocked=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d",
+		alive,
+		want,
+		WHY.on or 0,
+		WHY.excess or 0,
+		WHY.threat or 0,
+		WHY.energy or 0,
+		WHY.blocked or 0,
+		WHY.layer or 0,
+		WHY.none or 0,
+		rez,
+		reclaim,
+		fights,
+		self.rezMetal
+	)
+end
+
+--a unit of ours whose builder is a rez of ours was resurrected (black box only): its metal
+function MilitaryTM:UnitCreated(unit, unitDefId, teamId, builderId)
+	if not DebugGM.BLACKBOX or teamId ~= self.teamId or not builderId then
+		return
+	end
+	local DEFS = self.ai.armygm.DEFS
+	local BUILDER = DEFS[Spring.GetUnitDefID(builderId) or 0] ---@type table?
+	if BUILDER and BUILDER.canResurrect and Spring.GetUnitTeam(builderId) == self.teamId then
+		self.rezMetal = self.rezMetal + (DEFS[unitDefId].metalCost or 0)
+	end
 end
 
 function MilitaryTM.RezOptions(alt) --the options of the FIGHT: ALT or none

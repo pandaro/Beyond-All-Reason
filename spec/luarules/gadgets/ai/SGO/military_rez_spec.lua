@@ -53,18 +53,18 @@ describe("SGO military_rez", function()
 	describe("ALT", function()
 		it("is on with the metal in overflow, off under a threat, with the energy short or an order not funded", function()
 			local rez = M.unit("armrectr")
-			assert.is_true(militarytm:RezAlt(rez, 100, 100))
+			assert.same({ true, "on" }, { militarytm:RezAlt(rez, 100, 100) })
 			short = true
-			assert.is_false(militarytm:RezAlt(rez, 100, 100))
+			assert.same({ false, "energy" }, { militarytm:RezAlt(rez, 100, 100) })
 			short, blocked = false, true
-			assert.is_false(militarytm:RezAlt(rez, 100, 100))
+			assert.same({ false, "blocked" }, { militarytm:RezAlt(rez, 100, 100) })
 			blocked = false
 			world.threat[world.grid:RawPosToIndex(100, 100)] = 50
-			assert.is_false(militarytm:RezAlt(rez, 100, 100))
+			assert.same({ false, "threat" }, { militarytm:RezAlt(rez, 100, 100) })
 			NOW.excess = 1 -- in overflow
-			assert.is_true(militarytm:RezAlt(rez, 100, 100))
+			assert.same({ true, "excess" }, { militarytm:RezAlt(rez, 100, 100) })
 			world.DEFS[world.ids.armrectr].canResurrect = false -- a layer of mines: never
-			assert.is_false(militarytm:RezAlt(rez, 100, 100))
+			assert.same({ false, "layer" }, { militarytm:RezAlt(rez, 100, 100) })
 		end)
 	end)
 
@@ -94,9 +94,16 @@ describe("SGO military_rez", function()
 			short = true -- ALT off: again
 			squadstm:turnSupports()
 			assert.equal(0, M.ordersOf(CMD.FIGHT)[2].options[1])
-			SQUAD.centreX = 2000 -- far: again
+			SQUAD.centreX = 1700 -- 700 elmos, under REZ_MOVE cells: no order
 			squadstm:turnSupports()
-			assert.equal(1800, M.ordersOf(CMD.FIGHT)[3].params[1][1])
+			assert.equal(2, #M.ordersOf(CMD.FIGHT))
+			SQUAD.centreX = 2400 -- far: again
+			squadstm:turnSupports()
+			assert.equal(2200, M.ordersOf(CMD.FIGHT)[3].params[1][1])
+			assert.equal("energy", rez.rezWhy)
+			-- the line rez: the rez alive, by the why of ALT, and the FIGHTs since the last line
+			assert.truthy(militarytm:RezText():find("^alive=1 want=%d+ on=0 excess=0 threat=0 energy=1 "))
+			assert.truthy(militarytm:RezText():find(" fights=0 resurrected=0$"))
 		end)
 
 		it("does not follow a squad of another network, and goes to the rally point when its squad retreats", function()

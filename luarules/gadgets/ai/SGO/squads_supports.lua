@@ -164,7 +164,7 @@ end
 
 --the FIGHT of a rez behind its squad: from the centre of the squad toward the rally point of its network, its circle
 --away (MilitaryTM:Circle; the rally point if closer), with ALT or not (MilitaryTM:RezAlt). Given again only when that
---point is REACHED away from the last one or ALT changes; no timeout: the next one replaces it
+--point is REZ_MOVE cells away from the last one (order 31) or ALT changes; no timeout: the next one replaces it
 function SquadsTM:rezFight(support, SQUAD)
 	local militarytm = self.ai.militarytm
 	local x, z = SQUAD.centreX, SQUAD.centreZ
@@ -177,8 +177,10 @@ function SquadsTM:rezFight(support, SQUAD)
 			x, z = x + dx * back, z + dz * back
 		end
 	end
-	local alt, near = militarytm:RezAlt(support, x, z), MilitaryTM.REACHED
+	local alt, why = militarytm:RezAlt(support, x, z)
+	local near = MilitaryTM.REZ_MOVE * self.ai.gridgm.gridSize
 	local lastX = support.rezX
+	support.rezWhy = why
 	if lastX and alt == support.rezAlt and Toolbox.DistanceSquared(x, z, lastX, support.rezZ) <= near * near then
 		return
 	end

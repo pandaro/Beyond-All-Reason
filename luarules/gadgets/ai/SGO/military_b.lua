@@ -24,6 +24,7 @@ function MilitaryB:Init()
 	--a rez (or a layer of mines, LotsGM): a support that FIGHTs behind a squad (military_rez.lua)
 	self.rez = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "rez" ---@type boolean
 	self.rezX, self.rezZ, self.rezAlt = nil, 0, false ---@type number?, number, boolean its last FIGHT, nil if none
+	self.rezWhy = nil ---@type string? why its last ALT (MilitaryTM:RezAlt)
 	self.ready = false ---@type boolean built
 	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
 	self.support = false ---@type boolean it follows a squad, makes none (MilitaryTM.IsSupport)
