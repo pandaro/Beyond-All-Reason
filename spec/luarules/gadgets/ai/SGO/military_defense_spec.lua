@@ -137,13 +137,9 @@ describe("SGO military_defense", function()
 
 		it("takes only the points of the team: closer to its base than to the start of every ally alive", function()
 			local DEAD = {}
-			world.ai.strategyam = {
-				ALLY_LIST = { militarytm.teamId, 7, 8 },
-				STARTS = { [7] = { x = 500, z = 1300 }, [8] = { x = 2000, z = 2000 } },
-				alive = function(_, team)
-					return not DEAD[team]
-				end,
-			}
+			world.ai.alliesam.TEAMS = { militarytm.teamId, 7, 8 }
+			world.ai.alliesam.STARTS = { [7] = { x = 500, z = 1300 }, [8] = { x = 2000, z = 2000 } }
+			world.ai.alliesam.DEAD = DEAD
 			M.point(1200, 600, 100)
 			M.point(600, 900, 200) -- closer to the start of the ally 7
 			local GOAL = {}

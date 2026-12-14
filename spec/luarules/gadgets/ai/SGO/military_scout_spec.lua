@@ -160,7 +160,7 @@ describe("SGO military_scout", function()
 		)
 
 		it("startValues: times 1 + IMP_START for each of the commander and lab not seen, of a team alive", function()
-			world.ai.strategyam = { STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, DEAD = {} }
+			world.ai.enemyam.STARTS, world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, {}
 			sighted(false, false)
 			local IMP = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }
 			militarytm:startValues(world.grid, IMP)
@@ -170,17 +170,17 @@ describe("SGO military_scout", function()
 			militarytm:startValues(world.grid, IMP)
 			assert.equal(1, IMP[cell(4, 3)])
 			sighted(false, false)
-			world.ai.strategyam.DEAD[SgoTeam.ENEMY_TEAM] = true
+			world.ai.enemyam.DEAD[SgoTeam.ENEMY_TEAM] = true
 			militarytm:startValues(world.grid, IMP)
 			assert.equal(1, IMP[cell(4, 3)])
 		end)
 
-		it("startValues: nothing without StrategyAM or Sighted", function()
+		it("startValues: nothing without the starts or Sighted", function()
 			local IMP = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }
-			world.ai.strategyam = nil
+			world.ai.enemyam.STARTS = nil
 			sighted(false, false)
 			militarytm:startValues(world.grid, IMP)
-			world.ai.strategyam = { STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, DEAD = {} }
+			world.ai.enemyam.STARTS, world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, {}
 			world.ai.enemyam.Sighted = nil
 			militarytm:startValues(world.grid, IMP)
 			assert.same({ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, IMP)
@@ -468,7 +468,7 @@ describe("SGO military_scout", function()
 				assert.equal(0, militarytm:enemiesSighted())
 				sighted(true, false)
 				assert.equal(0.5, militarytm:enemiesSighted())
-				world.ai.strategyam = { DEAD = { [SgoTeam.ENEMY_TEAM] = true } }
+				world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
 				assert.equal(1, militarytm:enemiesSighted())
 			end
 		)

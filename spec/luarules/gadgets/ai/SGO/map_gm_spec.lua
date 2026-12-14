@@ -553,7 +553,6 @@ describe("SGO under shard_null", function()
 			"LabsTM:Update 57",
 			"MilitaryTM:Plan 57",
 			"MilitaryTM:React 57",
-			"StrategyAM:Update 150",
 		}
 		local calendar = {}
 		for n, ENTRY in ipairs(ai.SCHEDULE) do

@@ -1,8 +1,8 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
---the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, and
---a list of events, one for every new thing, for StrategyAM. Not a module of its own: EnemyAM and AlliesAM are made from it
+--the part of EnemyAM and AlliesAM that knows the players (T63a, the user, 8-9 December 2026): a card for every team, its start
+--and its death (STARTS, DEAD), and a list of events, one for every new thing. Not a module of its own: EnemyAM and AlliesAM are made from it
 Players = class(Module)
 
 --TEMPORARY, all the numbers. A building that shoots by itself or by order and costs more metal is a big project
@@ -34,6 +34,8 @@ local LAB_STATES = { deduced = 1, started = 2, finished = 3 } ---@type table<str
 local spEcho = Spring.Echo
 local spGetUnitRulesParam = Spring.GetUnitRulesParam
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spGetTeamStartPosition = Spring.GetTeamStartPosition
+local spGetTeamInfo = Spring.GetTeamInfo
 
 ---@class PlayerFacts what a type of unit says of the player that has it
 ---@field level integer 1, 2 or 3
@@ -198,7 +200,11 @@ end
 
 function Players:initPlayers(TEAMS) --a card for every team
 	self.PLAYERS = {} ---@type table<integer, PlayerCard>
+	self.STARTS = {} ---@type table<integer, table?> team -> { x, z }, its start; nil without one
+	self.DEAD = {} ---@type table<integer, true?> team -> it died (TeamDead)
 	for _, teamId in ipairs(TEAMS) do
+		local x, _, z = spGetTeamStartPosition(teamId)
+		self.STARTS[teamId] = x and x >= 0 and { x = x, z = z } or nil
 		self.PLAYERS[teamId] = {
 			team = teamId,
 			LABS = {},
@@ -246,7 +252,14 @@ local function dataText(DATA) --the data of an event in a line: key=value, in th
 	return table.concat(KEYS, " ")
 end
 
---DamageAM gives its events here too; StrategyAM hears every one at once
+--at the death of a unit of the team: the engine marks a team dead before its units go
+function Players:TeamDead(team)
+	if self.PLAYERS[team] and not self.DEAD[team] and select(3, spGetTeamInfo(team, false)) == true then
+		self.DEAD[team] = true
+	end
+end
+
+--DamageAM gives its events here too
 function Players:AddEvent(team, kind, DATA)
 	self.lastEvent = self.lastEvent + 1
 	local frame = self.game:Frame()
@@ -263,9 +276,6 @@ function Players:AddEvent(team, kind, DATA)
 				dataText(DATA)
 			)
 		)
-	end
-	if self.ai.strategyam then
-		self.ai.strategyam:PlayerEvent(self, self.EVENTS[(self.lastEvent - 1) % MAX_EVENTS + 1])
 	end
 end
 

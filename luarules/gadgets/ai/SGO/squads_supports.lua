@@ -3,7 +3,7 @@
 --it reaches, and finds another when that one is gone. A rez goes to a cell of wrecks (rezArea, order 32); without one it
 --follows only an active squad of its network, with a FIGHT behind it (rezFight) instead of the guard; with its squad no
 --longer active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
---StrategyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
+--EnemyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
 --missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a defense
 --with damage by planes within the range on the air of the antiair from its goal, DamageAM) comes first for an
 --antiair, AA_PER_ATTACK at most a squad too, and calls the antiair of the quiet ones (T81)
@@ -61,9 +61,8 @@ function SquadsTM:followsWell(support)
 	return SQUAD ~= false and guarded ~= false and guarded.squad == SQUAD and self:mayFollow(support, SQUAD)
 end
 
-function SquadsTM:airOnAttacks() --StrategyAM knows of enemy planes, and a plane has hit a squad of attack
-	local strategyam = self.ai.strategyam ---@type table?
-	return self.airHitFrame ~= nil and strategyam ~= nil and strategyam:LastAir() ~= nil
+function SquadsTM:airOnAttacks() --EnemyAM knows of enemy planes, and a plane has hit a squad of attack
+	return self.airHitFrame ~= nil and self.ai.enemyam:LastAir() > 0
 end
 
 --planes hit the squad, for the antiair support: an attack while airOnAttacks, a defense with damage by planes within

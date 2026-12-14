@@ -86,12 +86,12 @@ function MilitaryTM:Threatened()
 	return self:Threat() ~= nil
 end
 
---the point is of the team: x, z closer to our base than to the start of every ally alive (StrategyAM.STARTS)
+--the point is of the team: x, z closer to our base than to the start of every ally alive (AlliesAM.STARTS)
 function MilitaryTM:OurSide(x, z, baseX, baseZ)
-	local strategyam = self.ai.strategyam ---@type table?
+	local alliesam = self.ai.alliesam
 	local ours = Toolbox.DistanceSquared(x, z, baseX, baseZ)
-	for _, team in ipairs(strategyam and strategyam.ALLY_LIST or NONE) do
-		local START = team ~= self.teamId and strategyam:alive(team) and strategyam.STARTS[team]
+	for _, team in ipairs(alliesam.TEAMS) do
+		local START = team ~= self.teamId and not alliesam.DEAD[team] and alliesam.STARTS[team]
 		if START and Toolbox.DistanceSquared(x, z, START.x, START.z) < ours then
 			return false
 		end

@@ -6,7 +6,7 @@
 --(EconomyTM:Blocked); hold keeps the antiair at its least
 --(PlacementTM:SetAir). Out: the attacks (raid, bomb, sweep), for the actuators, and the experimental units, that a lab SGO
 --does not run would make
-local LEVEL_RANK = StrategyReactions.LEVEL_RANK
+local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first (was of StrategyAM)
 
 --TEMPORARY, all the numbers
 ---@type table<string, number> lab:t2, the highest else, 2.5

@@ -452,8 +452,8 @@ end
 --the cells within START_RADIUS of the start of an enemy team alive whose commander or lab is not seen yet: times 1 +
 --IMP_START for each of them
 function MilitaryTM:startValues(gridgm, IMP)
-	local strategyam, enemyam = self.ai.strategyam, self.ai.enemyam ---@type table?, table
-	if not strategyam or not enemyam.Sighted then
+	local enemyam = self.ai.enemyam ---@type table
+	if not enemyam.STARTS or not enemyam.Sighted then
 		return
 	end
 	local CELLS, FACTOR = self.AVOID_CELLS, self.START_IMP --[[@as table]]
@@ -461,8 +461,8 @@ function MilitaryTM:startValues(gridgm, IMP)
 		FACTOR[i] = 1
 	end
 	for _, team in ipairs(enemyam.ENEMY_LIST or {}) do
-		local START = strategyam.STARTS[team]
-		if START and not strategyam.DEAD[team] then
+		local START = enemyam.STARTS[team]
+		if START and not enemyam.DEAD[team] then
 			local commander, lab = enemyam:Sighted(team)
 			local missing = 0 ---@type integer
 			for _, seen in ipairs({ commander, lab }) do
@@ -985,13 +985,13 @@ end
 
 --the commanders and labs of the enemy teams alive seen, over two for each team: 0 to 1
 function MilitaryTM:enemiesSighted()
-	local enemyam, strategyam = self.ai.enemyam, self.ai.strategyam ---@type table, table?
+	local enemyam = self.ai.enemyam ---@type table
 	if not enemyam.Sighted then
 		return 0
 	end
 	local seen, teams = 0, 0
 	for _, team in ipairs(enemyam.ENEMY_LIST or {}) do
-		if not (strategyam and strategyam.DEAD[team]) then
+		if not (enemyam.DEAD and enemyam.DEAD[team]) then
 			local commander, lab = enemyam:Sighted(team)
 			seen, teams = seen + (commander and 1 or 0) + (lab and 1 or 0), teams + 1
 		end

@@ -16,7 +16,7 @@
 --end. Once the target is dead the mission is over: another target, or home. A squad of
 --fighters escorts it (military_air.lua). The black box has a line bomb at the end of every mission
 
-local LEVEL_RANK = StrategyReactions.LEVEL_RANK
+local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first (was of StrategyAM)
 
 --TEMPORARY: the numbers of the bombs. Metal as ThreatAM counts
 local BOMB_UNITS = 3 --@tune 2 6 bombers at least of a squad that bombs (its kind, the cheapest)

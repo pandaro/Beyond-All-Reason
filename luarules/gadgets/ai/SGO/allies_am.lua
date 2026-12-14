@@ -579,6 +579,7 @@ function AlliesAM:UnitDead(unit)
 		self:remove(CARD)
 	end
 	self:unitGone(unitID)
+	self:TeamDead(unit:Team())
 end
 
 --the player of the team learns of the unit; the place of a building from its card

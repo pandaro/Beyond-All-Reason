@@ -26,7 +26,6 @@ SGO.SCHEDULE = {
 	{ "LabsTM", "Update", 57 },
 	{ "MilitaryTM", "Plan", 57 },
 	{ "MilitaryTM", "React", 57 },
-	{ "StrategyAM", "Update", 150 },
 }
 
 --the behaviours of SGO have no Update of their own (they act on events): in the turns of the framework, not in every

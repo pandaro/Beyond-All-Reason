@@ -1745,7 +1745,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		)
 
 		it("values the cells near an enemy start more for each of its commander and lab not seen yet", function()
-			world.ai.strategyam = { STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, DEAD = {} }
+			world.ai.enemyam.STARTS, world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, {}
 			world.ai.enemyam.ENEMY_LIST = { SgoTeam.ENEMY_TEAM }
 			local commander, lab = true, false
 			world.ai.enemyam.Sighted = function()
@@ -1760,7 +1760,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 
 		it("values them as any other again once both are seen, or the team is dead, on a large map", function()
-			world.ai.strategyam = { STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, DEAD = {} }
+			world.ai.enemyam.STARTS, world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }, {}
 			world.ai.enemyam.ENEMY_LIST = { SgoTeam.ENEMY_TEAM }
 			local commander, lab = false, false
 			world.ai.enemyam.Sighted = function()
@@ -1791,7 +1791,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ 1, 1 }, { look()[50], look()[52] })
 			commander, lab = false, false
 			assert.equal(4, look()[51])
-			world.ai.strategyam.DEAD[SgoTeam.ENEMY_TEAM] = true
+			world.ai.enemyam.DEAD[SgoTeam.ENEMY_TEAM] = true
 			assert.same({ 1, 1 }, { look()[50], look()[52] })
 		end)
 
@@ -1920,11 +1920,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			turn()
 			local aa = { unit("armjeth"), unit("armjeth"), unit("armjeth") }
 			assert.is_false(aa[1].attached)
-			world.ai.strategyam = {
-				LastAir = function()
-					return 10
-				end,
-			}
+			world.ai.enemyam.LastAir = function()
+				return 10
+			end
 			turn()
 			assert.is_false(aa[1].attached) -- planes known, but none hit an attack
 			SgoTeam.place(world, 950, "armthund", 1, 900, 100, SgoTeam.ENEMY_TEAM)

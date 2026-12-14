@@ -705,6 +705,9 @@ local function newAI(world)
 	}
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
 	ai.alliesam = {
+		TEAMS = {}, -- the teams of the alliance, their starts and the dead ones (Players)
+		STARTS = {},
+		DEAD = {},
 		TURRET_LIST = world.turrets,
 		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
 		-- the register: a card (id, team, defId, UNIT, x, z, finished) for every unit of world.units, by team and key
@@ -792,6 +795,9 @@ local function newAI(world)
 		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
+		LastAir = function() -- no enemy plane seen
+			return 0
+		end,
 		DotMetal = function()
 			return 50
 		end,

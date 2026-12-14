@@ -41,7 +41,7 @@
 local RAIDS = false
 MilitaryTM.RAIDS = RAIDS
 
-local LEVEL_RANK = StrategyReactions.LEVEL_RANK
+local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first (was of StrategyAM)
 
 --TEMPORARY: the numbers of the raid. Force and value are in metal
 local RAID_ENTER = 1.26 --@tune 1.1 1.58 estimate at the target over which a raid goes, and under which it must be in time
