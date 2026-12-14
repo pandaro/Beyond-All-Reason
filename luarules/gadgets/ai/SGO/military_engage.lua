@@ -15,9 +15,7 @@
 --blob within its reach, does the same; else, with no mission, it FIGHTs to the enemy (turnForming). On the way, it retreats only if the estimate at its
 --target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours and a squad of ours near (it
 --joins it), else back along its road until the estimate is ENTER, else the rally point.
---An enemy in the fight faster than the slowest unit of the squad (outrun, T80: in T78 the units that fell retreating
---were caught: 24% within 5 s, 21% in 5 to 20 s, 24% after 20 s) makes it stay and fight, or retreat only to a turret
---of ours within RETREAT_TURRET: who runs does not shoot.
+--A faster enemy does not keep it there (order 33, pandaro: the outrun of T80 is gone).
 --The units of value (long range) do not go first: one order a turn for the whole squad, and they are the slowest. The
 --attack needs the metal with which the estimate is ENTER (NeedOfFight). A mission says how its squads engage (ENGAGE).
 --The circle of a squad (Circle) is where it fights: the farthest that one of its armed units reaches with its range,
@@ -33,9 +31,7 @@ local MIN_ENGAGE = 150 --@tune 60 300 frames an engaged squad stays, whatever th
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
 local HURT_FRAMES = 150 --@tune 60 300 frames after the last damage that a squad takes before it kites
-local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward an engaged squad outruns it
-local RETREAT_TURRET = 800 --@tune 400 1600 elmos from the squad within which a turret of ours is where it goes from a faster enemy
-local OUTRUN = 1 --@tune 0.8 1.5 the speed of an enemy over the one of the slowest unit of the squad times this outruns it
+local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward a squad arrives (arriving)
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
 --the kiting: where a squad of longer range keeps the closest enemy in contact, between the range of the enemy (0) and
 --its own (1)
@@ -44,7 +40,6 @@ MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_
 MilitaryTM.WALL_COVER = WALL_COVER
 
 local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
-local MOBILE_KINDS = { G = true, A = true, S = true } ---@type table<string, boolean>
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -129,7 +124,7 @@ function MilitaryTM:inFight(BLOB, x, z, circle, layer)
 end
 
 --the mobile blob comes toward x, z and is within circle of it (its radius too) in ARRIVE_FRAMES, at the velocity of its
---centre (the outrun)
+--centre
 function MilitaryTM:arriving(BLOB, x, z, circle)
 	local VELOCITY = BLOB.VELOCITY
 	local vx, vz = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0
@@ -410,17 +405,6 @@ function MilitaryTM:turnEngaged(SQUAD, frame)
 	if frame - SQUAD.engaged < MIN_ENGAGE then
 		return false
 	end
-	if self:outrun(SQUAD) then --it would be caught: to a turret of ours near, else it fights
-		local x, z = self:turretNear(SQUAD)
-		if not x then
-			self.counts.stood = self.counts.stood + 1
-			return false
-		end
-		self:endMission(SQUAD, "retreat", frame)
-		self.RETREATS.turret = self.RETREATS.turret + 1
-		self:back(SQUAD, x, z, "turret", nil)
-		return true
-	end
 	self:endMission(SQUAD, "retreat", frame)
 	self:retreat(SQUAD)
 	return true
@@ -590,32 +574,6 @@ function MilitaryTM:fightForming(SQUAD)
 	self.counts.formFights = self.counts.formFights + 1
 	self.squadstm:Order(SQUAD, CMD.FIGHT, BLOB.POS.x, BLOB.POS.z, math.huge)
 	return true
-end
-
---an armed mobile blob of the enemy in the fight of the squad, or arriving, goes faster than OUTRUN times its slowest
---unit (its speed measured by BlobsAM)
-function MilitaryTM:outrun(SQUAD)
-	local x, z, speed = SQUAD.centreX, SQUAD.centreZ, self.squadstm:slowestSpeed(SQUAD) * OUTRUN
-	local circle = self:Circle(SQUAD)
-	for kind in pairs(MOBILE_KINDS) do
-		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
-			local armed = BLOB.KNOWN.THREAT.G > 0 or BLOB.GUESS.metal > 0
-			if armed and (BLOB.speed or 0) > speed then
-				if self:inFight(BLOB, x, z, circle) or self:arriving(BLOB, x, z, circle) then
-					return true
-				end
-			end
-		end
-	end
-	return false
-end
-
---the closest turret of ours within RETREAT_TURRET of the squad that it reaches: x, z; nil if none
-function MilitaryTM:turretNear(SQUAD)
-	local TURRET = self.ai.alliesam:TurretNear(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, RETREAT_TURRET)
-	if TURRET then
-		return TURRET.x, TURRET.z
-	end
 end
 
 --on the way, not engaged: an enemy near engages it; the estimate at the target (the blob of an attack, the goal of

@@ -48,7 +48,6 @@ local COUNTS = {
 	"avoided",
 	"waited",
 	"raids",
-	"stood", --squads that stayed in a fight under EXIT: the enemy is faster (military_engage.lua)
 	"intercepts", --of the patrols of fighters (military_air.lua)
 	"bombs", --missions of the bombers, and their targets killed (military_bomb.lua)
 	"bombed",
@@ -1015,7 +1014,7 @@ function MilitaryTM:CountsText()
 	return string.format(
 		"wounded=%d repaired=%d unrepaired=%d wounded_dead=%d attached=%d aa_attack=%d aa_garrison=%d"
 			.. " supports=%d"
-			.. " repairing=%d joined=%d avoided=%d waited=%d raids=%d stood=%d"
+			.. " repairing=%d joined=%d avoided=%d waited=%d raids=%d"
 			.. " gathered=%d form_fights=%d kites=%d kite_backs=%d"
 			.. " orders=%d same_orders=%d orders_turn_most=%d engagements=%d engage_ends=%s retreats=%s",
 		C.wounded,
@@ -1031,7 +1030,6 @@ function MilitaryTM:CountsText()
 		C.avoided,
 		C.waited,
 		C.raids,
-		C.stood,
 		C.gathered,
 		C.formFights,
 		C.kites,

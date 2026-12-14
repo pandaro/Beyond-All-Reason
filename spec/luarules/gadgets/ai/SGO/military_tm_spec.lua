@@ -717,22 +717,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_false(SQUAD.engaged)
 		end)
 
-		it("does not retreat from a faster enemy: it fights, or goes to a turret of ours near", function()
-			enemy(400, 100, 900) -- 0.71, with the turret 0.81
+		it("retreats from a faster enemy too (order 33: the outrun is gone)", function()
+			enemy(400, 100, 900) -- 0.71
 			world.blobs.G[#world.blobs.G].speed = 100 -- faster than armpw (87)
 			turn()
 			turn(300)
-			assert.same({ "active", 1 }, { SQUAD.state, militarytm.counts.stood })
-			SgoTeam.place(world, 500, "armllt", 1, 200, 600)
-			world.turrets[1] = {
-				id = 500,
-				x = world.units[500].x,
-				z = world.units[500].z,
-				UNIT = world.DEFS[world.ids.armllt],
-				INDEX = cell(1, 3),
-			}
-			turn()
-			assert.same({ "retreating", "turret", 200, 600 }, { SQUAD.state, SQUAD.backKind, SQUAD.backX, SQUAD.backZ })
+			assert.equal("retreating", SQUAD.state)
 		end)
 
 		it("stays while the estimate is EXIT or more", function()
@@ -2152,7 +2142,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " squads=bot:3:defense scouts=1 trips=%- ends=over:0,retreat:0,timeout:0,dead:0,repair:0,joined:0,left:0,gather:0,recall:0"
 				.. " lost=0 scouted=0 team_killed=0 team_died=0 wounded=0 repaired=0 unrepaired=0 wounded_dead=0"
 				.. " attached=0"
-				.. " aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"
+				.. " aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=1 same_orders=0 orders_turn_most=1"
 			assert.equal(1, #lines(pattern))
 		end)
 
@@ -2172,7 +2162,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over outcome=success fought=no$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
-				.. " scouts=0 trips=defense:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
+				.. " scouts=0 trips=defense:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
 				.. " same_orders=%d+ orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"

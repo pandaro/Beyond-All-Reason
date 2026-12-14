@@ -260,25 +260,6 @@ describe("SGO military_engage", function()
 			SQUAD.MISSION.leaves = true
 			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
 		end)
-
-		it("against a faster enemy: to a turret of ours near, else it stands", function()
-			local BLOB = enemy(400, 100, 900) -- 0.72, with the turret 0.81
-			BLOB.speed = 1000
-			assert.is_true(militarytm:outrun(SQUAD))
-			assert.is_false(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
-			assert.equal(1, militarytm.counts.stood)
-			SgoTeam.place(world, 500, "armllt", 1, 300, 300)
-			world.turrets[1] = {
-				id = 500,
-				x = world.units[500].x,
-				z = world.units[500].z,
-				UNIT = world.DEFS[world.ids.armllt],
-				INDEX = M.cell(2, 2),
-			}
-			assert.same({ 300, 300 }, { militarytm:turretNear(SQUAD) })
-			assert.is_true(militarytm:turnEngaged(SQUAD, MIN_ENGAGE))
-			assert.same({ "retreating", "turret" }, { SQUAD.state, SQUAD.backKind })
-		end)
 	end)
 
 	describe("the retreat", function()
