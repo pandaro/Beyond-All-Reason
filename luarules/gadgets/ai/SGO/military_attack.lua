@@ -24,8 +24,8 @@ local GROUP_UNITS = 20 --@tune 10 20
 local GROUP_UNITS_GROWTH = 1.2 --@tune 1.1 1.5
 local GROUP_UNITS_MOST = 30 --@tune 20 30
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
-local RATIO_TIE = 0.15 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
-local ROAD_CHOICES = 3 --@tune 2 6 the closest of them in a straight line whose road is measured
+local RATIO_TIE = 0.1 --@tune 0.07 0.3 blobs whose need over the force is this near to the best one are told apart by the road
+local ROAD_CHOICES = 5 --@tune 2 6 the closest of them in a straight line whose road is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
 
 local MISSION = {
