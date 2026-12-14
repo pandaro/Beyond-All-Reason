@@ -29,7 +29,10 @@ function BuildersB:Init()
 	self.ready = false ---@type boolean built
 	self.exit = nil ---@type integer? its place in the order the builders came out (BuildersTM:Ready)
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
-	self.home = false ---@type boolean the commander, gone home with its health low (BuildersTM:commanderHome)
+	self.home = false ---@type boolean fled with its health low, to a turret or home (BuildersTM:flee)
+	self.fleeFrame = 0 ---@type integer when it fled
+	self.fleeTo = nil ---@type string? where: turret, home
+	self.fleeJob = nil ---@type string? the job it left
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
@@ -58,6 +61,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
 	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
+	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)
 	self.waiting = false
 end
 
@@ -97,6 +101,17 @@ function BuildersB:Assist(unitID, isLab)
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
 	self.lastOrder = "assist " .. unitID
+end
+
+--fled to the turret of ours unitID (BuildersTM:flee): it guards it, so it walks there and repairs it when damaged; the
+--order does not end while the turret is there
+function BuildersB:Guard(unitID)
+	self:Clear()
+	self.turretID = unitID
+	self.GUARD_PARAMS[1] = unitID
+	local x, _, z = spGetUnitPosition(unitID)
+	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
+	self.lastOrder = "guard " .. unitID
 end
 
 --reclaim the panel whose place, key at x, z, is for the nano turret nanoID: the builder builds it when the panel is gone

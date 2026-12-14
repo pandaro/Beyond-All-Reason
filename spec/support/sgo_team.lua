@@ -713,6 +713,10 @@ local function newAI(world)
 		Covers = function(self, ...)
 			return world.env.AlliesAM.Covers(self, ...)
 		end,
+		TurretNear = function(self, ...)
+			return world.env.AlliesAM.TurretNear(self, ...)
+		end,
+		ai = ai, -- for the ones of AlliesAM that read MapGM
 		-- the card of a building of world.units of the alliance (not of the enemy team, nor of skipTeam) under the
 		-- footprint, as it faces (world.units[id].facing)
 		BuildingOn = function(_, x, z, halfX, halfZ, skipTeam)

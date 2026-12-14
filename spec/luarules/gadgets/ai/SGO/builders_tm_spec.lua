@@ -818,10 +818,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				commander:OwnerBuilt()
 				local UNITS = world.ai.armygm.UNITS
 				world.units[10].health = 91
-				builderstm:commanderHome(world.frame)
+				builderstm:flee(world.frame)
 				assert.is_false(commander.home)
 				world.units[10].health = 89
-				builderstm:commanderHome(world.frame)
+				builderstm:flee(world.frame)
 				assert.same(
 					{ true, "home", 1 },
 					{ commander.home, builderstm:limitOf(commander), builderstm.counts.home }
@@ -834,19 +834,52 @@ describe("SGO BuildersTM and BuildersB", function()
 					builderstm:mayHelp(commander, x, z, 1950, 1950, UNITS.armsolar),
 				})
 				world.units[10].health = 99
-				builderstm:commanderHome(world.frame)
+				builderstm:flee(world.frame)
 				assert.is_true(commander.home)
 				world.units[10].health = 100
-				builderstm:commanderHome(world.frame)
+				builderstm:flee(world.frame)
 				assert.same({ false, true }, { commander.home, commander.waiting })
 				assert.is_nil(builderstm:limitOf(commander))
 				local lines = 0
 				for _, line in ipairs(world.echoes) do
-					lines = lines + (line:find("home unit=10 home=") and 1 or 0)
+					lines = lines + (line:find("bflee unit=10 def=armcom event=") and 1 or 0)
 				end
 				assert.equal(2, lines)
 			end
 		)
+
+		it("send a builder under BUILDER_FLEE of its health to guard our turret closer than the base, else home", function()
+			world.env.DebugGM.BLACKBOX = true
+			energyFine()
+			builder:OwnerBuilt()
+			world.units[20].x, world.units[20].z = 1500, 1500
+			world.units[20].health = 89
+			SgoTeam.place(world, 500, "armllt", 1, 1300, 1300)
+			world.turrets[1] = { id = 500, x = 1300, z = 1300, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
+			builderstm:flee(world.frame)
+			assert.same({ true, "turret", 500, CMD.GUARD }, { builder.home, builder.fleeTo, builder.turretID, (orderOf(20)) })
+			assert.is_nil(builder.job)
+			-- the turret gone, the order over: home
+			world.frame = world.frame + ORDER_GRACE + 1
+			world.units[20].cmd = nil
+			builderstm:flee(world.frame)
+			assert.is_nil(builder.turretID)
+			assert.equal("home", builderstm:limitOf(builder))
+			world.units[20].health = 100
+			builderstm:flee(world.frame)
+			assert.is_false(builder.home)
+			-- no turret closer than the base: home
+			world.turrets[1] = { id = 500, x = 3000, z = 3000, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
+			world.units[20].health = 50
+			builderstm:flee(world.frame)
+			assert.same({ true, "home" }, { builder.home, builder.fleeTo })
+			builder:OwnerDead()
+			local events = {}
+			for _, line in ipairs(world.echoes) do
+				events[#events + 1] = line:match("bflee unit=20 .*event=(%a+)")
+			end
+			assert.same({ "leave", "back", "leave", "dead" }, events)
+		end)
 
 		it("keep a builder of the expansion from the intents of the base", function()
 			world.flows.energy.income = 450

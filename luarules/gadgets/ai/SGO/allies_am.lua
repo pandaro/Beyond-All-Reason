@@ -443,6 +443,21 @@ function AlliesAM:Covers(layer, x, z)
 	return false
 end
 
+--the closest armed building of the alliance (TURRET_LIST) within reach elmos of x, z that a unit of the network mtype
+--reaches from there: its card, nil if none. Read by the squads that run (MilitaryTM) and the builders that flee
+--(BuildersTM:flee)
+function AlliesAM:TurretNear(mtype, x, z, reach)
+	local mapgm, best, closest = self.ai.mapgm, nil, reach * reach ---@type table, table?, number
+	for _, TURRET in ipairs(self.TURRET_LIST) do
+		local turretX, turretZ = TURRET.x, TURRET.z
+		local distance = Toolbox.DistanceSquared(x, z, turretX, turretZ)
+		if distance <= closest and mapgm:Reachable(mtype, x, z, turretX, turretZ) then
+			best, closest = TURRET, distance
+		end
+	end
+	return best
+end
+
 --the cards of the buildings of the alliance in the cell i; read only, not kept
 function AlliesAM:At(i)
 	return self.AT[i] or EMPTY

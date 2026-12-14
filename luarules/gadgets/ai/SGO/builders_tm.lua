@@ -63,8 +63,11 @@ local BASE_JOBS = {
 --such maps well
 local COMMANDER_HALF = true
 --order 14 (pandaro): under this part of its health the commander leaves its job and goes home; it expands again with its
---health full (commanderHome)
+--health full (flee)
 local COMMANDER_HOME = 0.9 --@tune 0.75 0.9
+--order 31 (pandaro, P7): under this part of its health any other builder leaves its job too, to a turret of ours or home
+--(flee); back with its health full
+local BUILDER_FLEE = 0.9 --@tune 0.75 0.9
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
@@ -151,7 +154,7 @@ function BuildersTM:Init()
 		idleLines = 0,
 		leftHelp = 0,
 		taken = 0,
-		home = 0, --the commander went home (commanderHome)
+		home = 0, --a builder fled with its health low (flee)
 		ecoDrop = 0, --a builder that became eco left a job of the expansion (ecoDrop)
 	}
 	self:checkLists()
@@ -426,6 +429,9 @@ end
 --a builder of ours is dead: the line bdead of the black box, with its job and need then, its role, and how far it was
 --from the base centre, in elmos and in parts of the diagonal of the map (-1 without a base centre)
 function BuildersTM:BBDead(builder)
+	if builder.home then
+		self:FleeEnd(builder, "dead", spGetGameFrame())
+	end
 	local x, _, z = spGetUnitPosition(builder.id)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local base = -1
@@ -514,7 +520,7 @@ function BuildersTM:roleJob(builder)
 	elseif not tactictm:OpeningOver() then
 		return self:intentJob(builder, false)
 	end
-	if builder.home then --the commander at home: the jobs of the base (limitOf)
+	if builder.home then --fled home: the jobs of the base (limitOf)
 		return self:intentJob(builder, true)
 	end
 	local role = tactictm:BuilderRole(builder)
@@ -1091,11 +1097,12 @@ end
 --the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP), expansion (not back to the
 --base for its jobs) or static (the defences, order 25), of a builder of level 1 after the opening
 --(TacticTM:BuilderRole); nil for the
---commander, an advanced builder and in the opening. The commander at home (commanderHome): home, the jobs of eco in
---the base
+--commander, an advanced builder and in the opening. A builder fled home (flee): home, the jobs of eco in the base
 function BuildersTM:limitOf(builder)
-	if builder.isCommander then
-		return builder.home and "home" or nil
+	if builder.home then
+		return "home"
+	elseif builder.isCommander then
+		return nil
 	end
 	local role = self.ai.tactictm:BuilderRole(builder)
 	return (role == "eco" or role == "expansion" or role == "static") and role or nil
@@ -1614,7 +1621,7 @@ end
 
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
-	self:commanderHome(frame)
+	self:flee(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	for _, builder in ipairs(self.LIST) do
@@ -1660,35 +1667,84 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---the commander under COMMANDER_HOME of its health leaves its job (home): it takes a job of the base or helps there
---(limitOf), else it walks to the middle of the base. With its health full it leaves home, and the turns give it a job of
---the expansion again. The black box has a line home at each change
-function BuildersTM:commanderHome(frame)
-	local builder = self:Commander()
-	local health, most = spGetUnitHealth(builder and builder.id or -1)
-	if not builder or not builder.ready or not health or most <= 0 then
-		return
-	end
-	local part = health / most
-	if not builder.home and part < COMMANDER_HOME then
-		builder.home = true
-		self.counts.home = self.counts.home + 1
-		self:release(builder)
-		self:assign(builder)
-		local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-		if builder.waiting and baseX then
-			builder:Move(baseX, baseZ)
+--a builder under its part of the health (COMMANDER_HOME the commander, BUILDER_FLEE the others, a static too) leaves its
+--job, given up (release: its place is free for another): to the closest turret of the alliance that it reaches, closer
+--than the middle of the base, which it guards (Guard: it repairs it); else home, as the commander always: a job of the
+--base or it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. With its
+--health full it is back, and the turns give it a job again. A line bflee of the black box when it leaves, and when it is
+--back or dies (FleeEnd)
+function BuildersTM:flee(frame)
+	for _, builder in ipairs(self.LIST) do
+		local health, most = spGetUnitHealth(builder.id)
+		if builder.ready and health and most > 0 then
+			local part = health / most
+			if not builder.home and part < (builder.isCommander and COMMANDER_HOME or BUILDER_FLEE) then
+				self:leave(builder, part, frame)
+			elseif builder.home and part >= 1 then
+				self:FleeEnd(builder, "back", frame)
+				self:release(builder)
+				builder:Wait()
+			elseif builder.turretID and frame - builder.orderFrame > ORDER_GRACE and not spGetUnitCurrentCommand(builder.id) then
+				self:goHome(builder)
+			end
 		end
-	elseif builder.home and part >= 1 then
-		builder.home = false
-		self:release(builder)
-		builder:Wait()
+	end
+end
+
+function BuildersTM:leave(builder, part, frame)
+	local job = builder.job
+	builder.home, builder.fleeFrame, builder.fleeJob = true, frame, job
+	self.counts.home = self.counts.home + 1
+	self:release(builder)
+	local x, _, z = spGetUnitPosition(builder.id)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local TURRET ---@type table?
+	if x and baseX and not builder.isCommander then
+		local reach = Toolbox.Distance(x, z, baseX, baseZ)
+		TURRET = self.ai.alliesam:TurretNear(builder.UNIT.mtype, x, z, reach)
+	end
+	if TURRET then
+		builder.fleeTo = "turret"
+		builder:Guard(TURRET.id)
 	else
-		return
+		builder.fleeTo = "home"
+		self:goHome(builder)
 	end
 	if DebugGM.BLACKBOX then
-		local text = string.format("unit=%d home=%d health=%.2f", builder.id, builder.home and 1 or 0, part)
-		DebugGM.BB(frame, self.teamId, "home", text)
+		local text = string.format(
+			"unit=%d def=%s event=leave health=%.2f to=%s job=%s",
+			builder.id,
+			builder.UNIT.name,
+			part,
+			builder.fleeTo,
+			tostring(job)
+		)
+		DebugGM.BB(frame, self.teamId, "bflee", text)
+	end
+end
+
+function BuildersTM:goHome(builder) --a job of the base, else to the middle of the base
+	self:assign(builder)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if builder.waiting and baseX then
+		builder:Move(baseX, baseZ)
+	end
+end
+
+--the end of a flight, how (back, dead): a line bflee of the black box
+function BuildersTM:FleeEnd(builder, how, frame)
+	builder.home = false
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"unit=%d def=%s event=%s to=%s job=%s seconds=%d",
+			builder.id,
+			builder.UNIT.name,
+			how,
+			tostring(builder.fleeTo),
+			tostring(builder.fleeJob),
+			math.floor((frame - builder.fleeFrame) / Toolbox.SECOND)
+		)
+		DebugGM.BB(frame, self.teamId, "bflee", text)
 	end
 end
 

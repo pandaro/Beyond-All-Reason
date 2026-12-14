@@ -612,16 +612,10 @@ end
 
 --the closest turret of ours within RETREAT_TURRET of the squad that it reaches: x, z; nil if none
 function MilitaryTM:turretNear(SQUAD)
-	local x, z, mapgm = SQUAD.centreX, SQUAD.centreZ, self.ai.mapgm
-	local bestX, bestZ, closest = nil, nil, RETREAT_TURRET * RETREAT_TURRET ---@type number?, number?, number
-	for _, TURRET in ipairs(self.ai.alliesam.TURRET_LIST) do
-		local turretX, turretZ = TURRET.x, TURRET.z
-		local distance = Toolbox.DistanceSquared(x, z, turretX, turretZ)
-		if distance <= closest and mapgm:Reachable(SQUAD.mtype, x, z, turretX, turretZ) then
-			bestX, bestZ, closest = turretX, turretZ, distance
-		end
+	local TURRET = self.ai.alliesam:TurretNear(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, RETREAT_TURRET)
+	if TURRET then
+		return TURRET.x, TURRET.z
 	end
-	return bestX, bestZ
 end
 
 --on the way, not engaged: an enemy near engages it; the estimate at the target (the blob of an attack, the goal of

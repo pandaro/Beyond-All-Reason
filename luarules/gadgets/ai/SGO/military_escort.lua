@@ -41,7 +41,7 @@ end
 function MilitaryTM:expanding(builder)
 	local tactictm = self.ai.tactictm
 	local role = tactictm:BuilderRole(builder)
-	if builder.home then --the commander at home (BuildersTM:commanderHome)
+	if builder.home then --fled with its health low (BuildersTM:flee)
 		return false
 	end
 	return role == "expansion" or role == "opening" and tactictm:OpeningSlot(builder) == "builder2"
