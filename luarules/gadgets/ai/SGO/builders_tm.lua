@@ -1538,7 +1538,6 @@ end
 
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
-	self:drawFront(frame)
 	self:flee(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
