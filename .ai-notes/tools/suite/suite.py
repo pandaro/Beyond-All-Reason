@@ -244,8 +244,52 @@ def observer_source(wrapper, commands=False):
     return re.sub(r"(?m)^local COMMANDS = .*$", f"local COMMANDS = {'true' if commands else 'false'}", text)
 
 
-def prepare_clone(sha, blackbox, end_frame, commands=False):
-    """The clone at the commit, with the observer, the control gadget and, if asked, the black box on."""
+TUNE_DIR = "luarules/gadgets/ai/SGO"
+
+
+def number_text(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SuiteError(f"costante non numerica: {value!r}")
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def apply_constants(constants):
+    """Sets the constants of a game: in luarules/gadgets/ai/SGO/ the line `local NAME = <value> --@tune <min> <max>`
+    changes its value only. NAME or file.lua:NAME. SuiteError if the name is not there, is in more files, the line has
+    no --@tune or the value is out of its interval."""
+    for key, value in constants.items():
+        file_name, _, name = key.rpartition(":")
+        pattern = re.compile(rf"(?m)^(local {re.escape(name)} = )(\S+)( --@tune )(\S+) (\S+)")
+        loose = re.compile(rf"(?m)^local {re.escape(name)} = ")
+        found = []
+        for root, _, names in os.walk(os.path.join(CLONE, TUNE_DIR)):
+            for entry in sorted(names):
+                if entry.endswith(".lua") and (not file_name or entry == file_name):
+                    path = os.path.join(root, entry)
+                    text = open(path).read()
+                    if loose.search(text):
+                        found.append((path, text))
+        if not found:
+            raise SuiteError(f"costante {key}: non c'è in {TUNE_DIR}")
+        if len(found) > 1:
+            raise SuiteError(f"costante {key}: c'è in più file ({', '.join(os.path.basename(f[0]) for f in found)}): "
+                             "serve file.lua:NOME")
+        path, text = found[0]
+        match = pattern.search(text)
+        if len(pattern.findall(text)) != 1 or not match:
+            raise SuiteError(f"costante {key}: la riga non ha --@tune, o la riga non è una sola")
+        low, high = float(match.group(4)), float(match.group(5))
+        number_text(value)
+        if not low <= value <= high:
+            raise SuiteError(f"costante {key}: {value} fuori da {match.group(4)} {match.group(5)}")
+        text = text[:match.start(2)] + number_text(value) + text[match.end(2):]
+        with open(path, "w") as file:
+            file.write(text)
+
+
+def prepare_clone(sha, blackbox, end_frame, commands=False, constants=None):
+    """The clone at the commit, with the observer, the control gadget and, if asked, the black box on and the
+    constants of the card."""
     git("checkout", "-q", "-f", "--detach", sha)
     git("clean", "-fdq", "--", "luarules")
     with open(os.path.join(CLONE, OBSERVER), "w") as file:
@@ -263,6 +307,12 @@ def prepare_clone(sha, blackbox, end_frame, commands=False):
             raise SuiteError(f"la scatola nera non si accende al commit {sha[:10]}")
         with open(path, "w") as file:
             file.write(text)
+    if constants:
+        try:
+            apply_constants(constants)
+        except SuiteError:
+            restore_clone()
+            raise
 
 
 def constants_hash():
@@ -528,6 +578,10 @@ def load_card(path, pool):
                     "etichetta_commit": label, "ref": str(labels[label]), "limite_min": minutes,
                     "scatola_nera": bool(card.get("scatola_nera", True)), "modo": "normale",
                     "comandi": bool(serie.get("comandi", card.get("comandi", True)))}
+            constants = dict(serie.get("costanti", card.get("costanti", {})))
+            constants.update(serie.get("costanti_commit", card.get("costanti_commit", {})).get(label, {}))
+            if constants:
+                base["costanti"] = constants
             if scripts:
                 script = scripts[n % len(scripts)] if alternate_sides else scripts[0]
                 map_name, teams = parsed[script]
@@ -887,7 +941,7 @@ def play(plan, control, attempt, key):
         for team in game["squadre"]:
             team.update({key: None for key in REPLAY_TEAM_KEYS})
         prepare_clone(game["commit"], game.get("scatola_nera", True), game["limite_min"] * FRAMES_PER_MINUTE,
-                      game["comandi"])
+                      game["comandi"], game.get("costanti"))
         game.update({"costanti_hash": constants_hash(), "engine": os.path.basename(os.path.normpath(engine_dir())),
                      "inizio": now().isoformat(timespec="seconds")})
         write_dir = write_dir_for(game)

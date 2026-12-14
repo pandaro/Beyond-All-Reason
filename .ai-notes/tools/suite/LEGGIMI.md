@@ -85,6 +85,13 @@ in `coda/scartate/` con il perché.
 - `ripetizioni` per ogni commit della serie; con `alterna_commit` (di norma sì) l'ordine è prima, dopo, prima, dopo…,
   senza prima tutte quelle del primo commit.
 - `comandi` (della scheda o di una serie): `false` per non scrivere la tabella `comandi`; di norma sì.
+- `costanti` (della scheda o di una serie, che vince): `{"EXIT": 0.3, "file.lua:NOME": 100}`. Prima della partita la
+  suite cambia in `luarules/gadgets/ai/SGO/` il valore di `local NOME = <valore> --@tune <min> <max>` (il nome è
+  `file.lua:NOME` se compare in più file). Partita non giocata, come un errore di preparazione, se il nome non c'è, è
+  in più file, la riga non ha `--@tune` o il valore è fuori da `<min> <max>`. `costanti_commit`: `{"etichetta":
+  {...}}` per dare costanti a un solo commit della serie (si sommano). Le costanti applicate stanno in
+  `manifest.json` e nella colonna `costanti` di `partite` (testo JSON); `costanti_hash` le contiene già. Esempio:
+  `"costanti_commit": {"ritirata": {"EXIT": 0.3, "MIN_ENGAGE": 150}}`.
 - `riassunti`, alla fine, per serie, sulle partite giocate fino in fondo: `termometro` e `scaletta` (il primo commit
   contro ognuno degli altri), `perso` (`blackbox.py --perso`) e `tempi` (`tempi.py`), uno per commit. Più
   `partite.tsv`, ogni tentativo di ogni partita.

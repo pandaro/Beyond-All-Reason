@@ -25,7 +25,7 @@ OBSERVER_TABLES = ("tipi", "squadre_tick", "unita_eventi", "danni_minuto", "snap
 # the columns added for the replays, last in their tables: where the game comes from (suite or replay), the commands
 # table on or not, the file and the real game of a replay; for every team the player of a replay, rank, skill and
 # its uncertainty
-NEW_GAME_KEYS = ("origine", "comandi", "replay", "partita_vera", "data_vera", "gioco", "durata_vera_s")
+NEW_GAME_KEYS = ("origine", "comandi", "replay", "partita_vera", "data_vera", "gioco", "durata_vera_s", "costanti")
 # the columns of partite, in this order, in every game (null where a game has none: a replay has no commit, a free
 # game no card); then any other key of the manifest; then NEW_GAME_KEYS
 GAME_KEYS = ("tipo", "gruppo", "mappa", "start_pos_type", "boxes", "limite_min", "scheda", "serie", "ripetizione",
@@ -173,6 +173,8 @@ def main(game_dir, manifest_path, out_dir):
     game["frame_fine"] = end_frame
     for key in NEW_GAME_KEYS:  # after the columns that were there before them
         game[key] = manifest.get(key)
+    if game["costanti"] is not None:  # as text: the constants of the card applied to this game
+        game["costanti"] = json.dumps(game["costanti"], sort_keys=True)
     pq.write_table(pa.Table.from_pylist([game]), os.path.join(out_dir, "partite.parquet"))
 
     observed = {}
