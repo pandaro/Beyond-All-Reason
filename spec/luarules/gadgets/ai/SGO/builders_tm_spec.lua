@@ -660,24 +660,22 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(21) })
 		end)
 
-		it(
-			"sends a builder by a spot taken to the free spot closest to it, not back to the base (order 14bis)",
-			function()
-				buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: its extractor, just made
-				world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1, 1 closer to the base
-				builder.expanding = true -- it expands
-				builder:OwnerBuilt()
-				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
-			end
-		)
-
-		it("sends a builder that starts to expand to the free spot closest to the base (order 32)", function()
-			world.units[20].x, world.units[20].z = 1000, 650 -- just out, by the spot 3
+		it("sends a builder by a spot taken to the free spot closest to the base, always (order 33)", function()
+			buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: its extractor, just made
+			world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1, 1 closer to the base
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
-			assert.is_true(builder.expanding)
-			builder:Move(1000, 650) -- another job: it starts again
-			assert.is_false(builder.expanding)
+		end)
+
+		it("leaves the spots closer to the start of an ally alive than to our base (order 33)", function()
+			world.ai.alliesam.TEAMS = { builder.ai.builderstm.teamId, 7 }
+			world.ai.alliesam.STARTS = { [7] = { x = 250, z = 250 } } -- by the spot 1
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+			world.ai.alliesam.DEAD = { [7] = true } -- dead: its spots are ours again
+			builder:Move(1000, 650)
+			world.ai.builderstm:Ready(builder)
+			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
 		end)
 
 		it("leaves a spot in the neutral territory that we do not know (order 32)", function()
