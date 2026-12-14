@@ -827,7 +827,18 @@ function MilitaryTM:startEngagement(SQUAD, frame, by)
 	RECORD.seen = self:seenGround(SQUAD.centreX, SQUAD.centreZ, FIGHT.radius)
 	RECORD.age = frame - self.ai.blobsam:BuiltFrame("G")
 	self:noteLeast(SQUAD, RECORD, frame)
+	self:noteTarget(SQUAD)
 	self.ENGAGED.started = self.ENGAGED.started + 1
+end
+
+--the trip fought the target of its mission: it is in the fight just estimated (self.FIGHT, inFight), for the outcome of
+--an attack (MISSION.Gone of military_attack.lua)
+function MilitaryTM:noteTarget(SQUAD)
+	local TRIP, TARGET = SQUAD.LOG.TRIP, self:goalTarget(SQUAD)
+	if TRIP.on and not TRIP.fought and TARGET then
+		local x, z = SQUAD.centreX, SQUAD.centreZ
+		TRIP.fought = self:inFight(TARGET, x, z, self.FIGHT.radius, self:layerAt(SQUAD, x, z))
+	end
 end
 
 --where an active squad is: wait (for its force), goal (arrived), way (on its way); else its state (forming,
@@ -851,6 +862,7 @@ end
 --the lowest estimate of it (and the fight then, for the black box)
 function MilitaryTM:noteEngagement(SQUAD, estimate, frame)
 	local RECORD = SQUAD.LOG.ENGAGEMENT
+	self:noteTarget(SQUAD)
 	if estimate < RECORD.least then
 		RECORD.least = estimate
 		self:noteLeast(SQUAD, RECORD, frame)

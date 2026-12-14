@@ -183,6 +183,7 @@ function SquadsTM:newSquad(mtype, UNIT)
 				force = 0,
 				road = 0,
 				arrived = -1,
+				fought = false, --it engaged with the target of its mission in the fight (MilitaryTM:noteTarget)
 				lost = 0,
 				orders = 0,
 				avoided = 0, --roads that avoid a bad contact
@@ -411,7 +412,7 @@ function SquadsTM:IdleAt(SQUAD, x, z)
 end
 
 --how a mission came out, from how its trip ended (ENDS of MilitaryTM): success (over; gone if its mission says that its
---target went away unharmed: MISSION.Gone), retreat (a retreat, a raid that left its target, a gathering at the wall),
+--target went away unharmed, or for an attack that it went away before the squad fought it or arrived: MISSION.Gone), retreat (a retreat, a raid that left its target, a gathering at the wall),
 --destroyed, expired (its order timed out), refused (it timed out after an order that the outbox refused in the trip),
 --interrupted (a repair, a join)
 local OUTCOMES = { retreat = "retreat", left = "retreat", gather = "retreat", dead = "destroyed", timeout = "expired" }

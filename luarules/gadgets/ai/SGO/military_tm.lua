@@ -898,7 +898,7 @@ function MilitaryTM:startTrip(SQUAD, frame)
 	local TRIP, GOAL = SQUAD.LOG.TRIP, SQUAD.GOAL
 	TRIP.on, TRIP.mission, TRIP.frame = true, SQUAD.MISSION.name, frame
 	TRIP.units, TRIP.force, TRIP.road, TRIP.arrived, TRIP.lost = #SQUAD.MEMBERS, SQUAD.force, GOAL.road, -1, 0
-	TRIP.avoided, TRIP.waited = 0, 0
+	TRIP.avoided, TRIP.waited, TRIP.fought = 0, 0, false
 	TRIP.orders = SQUAD.orderTurn == self.squadstm.turn and SQUAD.turnOrders or 0 --the order that starts it
 end
 
@@ -926,7 +926,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	local pace = (TRIP.arrived >= 0 and road > 0) and mathFloor(TRIP.arrived * 1000 / road) or -1
 	local text = string.format(
 		"mission=%s mtype=%s squad=%d units=%d force=%d road=%d arrived=%s frames_per_1000=%d lost=%d orders=%d"
-			.. " avoided=%d waited=%d end=%s outcome=%s",
+			.. " avoided=%d waited=%d end=%s outcome=%s fought=%s",
 		TRIP.mission,
 		SQUAD.mtype,
 		SQUAD.id,
@@ -940,7 +940,8 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 		TRIP.avoided,
 		TRIP.waited,
 		how,
-		outcome
+		outcome,
+		TRIP.fought and "yes" or "no"
 	)
 	if DebugGM.LINES.militaryStats then
 		DebugGM.Line(string.format("[SGO military] team=%d frame=%d trip %s", self.teamId, frame, text))

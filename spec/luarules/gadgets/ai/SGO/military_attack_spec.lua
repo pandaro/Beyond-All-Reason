@@ -57,6 +57,27 @@ describe("SGO military_attack", function()
 			assert.equal(militarytm.NotAirMission, MISSION.Fits)
 		end)
 
+		it("is Gone when over and the squad neither fought its blob nor arrived: its outcome is gone", function()
+			local BLOB = enemy(1, 900, 100, 100)
+			SQUAD.MISSION, SQUAD.state = MISSION, "active"
+			SQUAD.GOAL.blobId, SQUAD.GOAL.blobKind = 1, "G"
+			SQUAD.GOAL.cell = world.grid:RawPosToIndex(900, 100)
+			militarytm:startTrip(SQUAD, 0)
+			local squadstm = militarytm.squadstm
+			assert.equal("gone", squadstm:Outcome(SQUAD, "over"))
+			SQUAD.LOG.TRIP.arrived = 300 -- it arrived
+			assert.equal("success", squadstm:Outcome(SQUAD, "over"))
+			SQUAD.LOG.TRIP.arrived = -1
+			SQUAD.centreX, SQUAD.centreZ = 1500, 100 -- engaged, its blob out of the fight
+			militarytm:Estimate(SQUAD, 1500, 100, BLOB)
+			militarytm:noteTarget(SQUAD)
+			assert.equal("gone", squadstm:Outcome(SQUAD, "over"))
+			SQUAD.centreX = 900 -- engaged with its blob
+			militarytm:Estimate(SQUAD, 900, 100, BLOB)
+			militarytm:noteTarget(SQUAD)
+			assert.equal("success", squadstm:Outcome(SQUAD, "over"))
+		end)
+
 		it("Need is the need of the goal, what the squad lacks there", function()
 			assert.equal(77, MISSION.Need(militarytm, SQUAD, { need = 77 }))
 		end)

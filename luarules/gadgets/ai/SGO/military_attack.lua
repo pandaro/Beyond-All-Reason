@@ -75,6 +75,13 @@ function MISSION.Over(tm, _, GOAL)
 	return blobsam:BlobByID(GOAL.blobId) == nil and blobsam:BlobAt(GOAL.blobKind, GOAL.cell) == nil
 end
 
+--over, and the squad neither fought its blob (TRIP.fought: MilitaryTM:noteTarget) nor arrived: the blob went away,
+--it is not a success (SquadsTM:Outcome). Only the lines read it
+function MISSION.Gone(_, SQUAD)
+	local TRIP = SQUAD.LOG.TRIP
+	return not TRIP.fought and TRIP.arrived < 0
+end
+
 -- the inputs of TacticTM: of the squad that picks; without one (the intents of the team), armyForce of the strongest
 -- network of movement and attackReady of the squads that form, as they got it last (the line of TacticTM reads armyForce
 -- too)

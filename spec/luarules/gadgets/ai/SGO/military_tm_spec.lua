@@ -2168,7 +2168,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm:Update()
 
 			local pattern = "^%[SGO bb%] 1000 1 mission mission=defense mtype=bot squad=1 units=3 force=%d+ road=2000"
-				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over outcome=success$"
+				.. " arrived=yes frames_per_1000=150 lost=0 orders=1 avoided=0 waited=0 end=over outcome=success fought=no$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 military forming=%d active=%d engaged=%d retreating=%d squads=bot:3:%a+"
 				.. " scouts=0 trips=defense:1/1 ends=over:1,.* aa_attack=0 aa_garrison=0 supports=0 repairing=0 joined=0 avoided=0 waited=0 raids=0 stood=0 gathered=0 form_fights=0 kites=0 kite_backs=0 orders=%d+"
