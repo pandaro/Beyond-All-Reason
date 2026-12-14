@@ -1748,4 +1748,19 @@ describe("SGO BuildersTM and BuildersB", function()
 			}, GOT)
 		end)
 	end)
+
+	describe("the front of the static (order 33)", function()
+		it("frontEnemy: the closest start of an enemy alive or enemy building seen, else the mirror of our start", function()
+			local grid = world.ai.gridgm
+			world.ai.alliesam.STARTS = { [builderstm.teamId] = { x = 384, z = 384 } }
+			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, { builderstm:frontEnemy(300, 300) })
+			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
+			assert.same({ 900, 700 }, { builderstm:frontEnemy(300, 300) })
+			world.statics[950] = { POS = { x = 600, z = 300 } }
+			assert.same({ 600, 300 }, { builderstm:frontEnemy(300, 300) })
+			world.statics[950] = nil
+			world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
+			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, { builderstm:frontEnemy(300, 300) })
+		end)
+	end)
 end)

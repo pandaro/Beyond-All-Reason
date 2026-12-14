@@ -86,15 +86,9 @@ local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
---the towers of the chokes (decision 87, order 24): the choke of StaticAM:Weak on our side (PlacementTM:isDefended) of the
---most weight, its paths over the most of the chokes and its value over the best (crossed and narrow: up to 2), wants
---CHOKE_TOWERS times its weight towers, rounded up; a static makes them (order 25: the ground towers of staticJob, on the
---choke first; chokeTower). A choke where no tower could be placed is left out for CHOKE_RETRY frames
-local CHOKE_TOWERS = 2 --@tune 1 6
 --the tower of a group of extractors (groupTower) goes within this part of its range from its point, so that it covers
 --what the point covers in the rest of its range
 local GROUP_SLACK = 0.25 --@tune 0.1 0.4
-local CHOKE_RETRY = 1800 --@tune 900 3600
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -138,7 +132,6 @@ function BuildersTM:Init()
 	self.HELP_DISTANCES = {} ---@type number[]
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
-	self.CHOKE_FAILED = {} ---@type table<integer, integer?> cell of a choke -> the frame until which it is left out
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
@@ -625,80 +618,6 @@ function BuildersTM:expansionJob(builder)
 	return self:areaDefence(builder) or self:intentJob(builder, true)
 end
 
---the tower defID of the ground, of a static (staticTower, order 25), on the choke that wants one most (weakChoke), if
---the builder reaches it: in a cell of the role outpost, on the free place closest to the choke within the range of the
---tower
-function BuildersTM:chokeTower(builder, defID)
-	local placementtm = self.ai.placementtm
-	local range = self.ai.armygm.DEFS[defID].RANGE.G
-	local POINT = range > 0 and self:weakChoke(builder)
-	if not POINT then
-		return false
-	end
-	local x, z = POINT.POS.x, POINT.POS.z
-	if not self:mayDefend(builder, defID, x, z) then
-		return false
-	end
-	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, range)
-	if not key then
-		self.CHOKE_FAILED[POINT.INDEX] = spGetGameFrame() + CHOKE_RETRY
-		return false
-	end
-	builder:Build("defence", key, defID, placeX, placeZ)
-	builder.need, builder.choke = "chokeTower", POINT.INDEX
-	placementtm:Taken()
-	return true
-end
-
---the choke of StaticAM:Weak on our side, for builders of the type of this one, with fewer towers of ours than it wants
---(chokeTowers): of the most weight, of two the first of Weak (more paths, less cover); nil if none
-function BuildersTM:weakChoke(builder)
-	local placementtm, WEAK, frame = self.ai.placementtm, self.ai.staticam:Weak(), spGetGameFrame()
-	local mostPaths, bestValue = 0, 0
-	for _, W in ipairs(WEAK) do
-		if W.kind == "choke" then
-			mostPaths, bestValue = math.max(mostPaths, W.paths), math.max(bestValue, W.POINT.value or 0)
-		end
-	end
-	local BEST, most = nil, 0 ---@type table?, number
-	for _, W in ipairs(WEAK) do
-		local POINT = W.kind == "choke" and W.POINT
-		if
-			POINT
-			and frame >= (self.CHOKE_FAILED[POINT.INDEX] or 0)
-			and placementtm:isDefended(POINT, builder.UNIT.mtype)
-		then
-			local weight = W.paths / mostPaths + (bestValue > 0 and (POINT.value or 0) / bestValue or 0)
-			if weight > most and self:chokeTowers(POINT) < math.ceil(CHOKE_TOWERS * weight) then
-				BEST, most = POINT, weight
-			end
-		end
-	end
-	return BEST
-end
-
---the towers of ours on the ground, built or under way, that reach the choke, and the builders that go to make one there
-function BuildersTM:chokeTowers(POINT)
-	local x, z, count = POINT.POS.x, POINT.POS.z, 0
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local reach = CARD.UNIT.RANGE.G
-		if CARD.x and reach > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
-			count = count + 1
-		end
-	end
-	for _, other in ipairs(self.LIST) do
-		if
-			other.need == "chokeTower"
-			and other.choke == POINT.INDEX
-			and other.job == "defence"
-			and not other.buildingID
-		then
-			count = count + 1
-		end
-	end
-	return count
-end
-
 --order 24: a free geo spot in our area (BuildingsTM:FreeGeo, the closest to the builder) is taken as an extractor, with
 --the geothermal of the faction, by the closest builder in expansion to it (closestExpansion)
 function BuildersTM:tryGeo(builder)
@@ -721,15 +640,13 @@ function BuildersTM:tryGeo(builder)
 	return true
 end
 
---the builder is the closest to x, z (in a straight line) of the builders in expansion that make defID and reach it, but
---the ones that go to make a tower on a choke
+--the builder is the closest to x, z (in a straight line) of the builders in expansion that make defID and reach it
 function BuildersTM:closestExpansion(builder, defID, x, z)
 	local tactictm, least, best = self.ai.tactictm, math.huge, nil ---@type table, number, table?
 	for _, other in ipairs(self.LIST) do
-		local going = other.need == "chokeTower" and other.job == "defence" and not other.buildingID
 		local expanding = other == builder
 			or other.ready and not other.home and tactictm:BuilderRole(other) == "expansion"
-		if expanding and not going and self:mayDefend(other, defID, x, z) then
+		if expanding and self:mayDefend(other, defID, x, z) then
 			local otherX, _, otherZ = spGetUnitPosition(other.id)
 			local distance = (otherX - x) ^ 2 + (otherZ - z) ^ 2
 			if distance < least or distance == least and best and other.id < best.id then

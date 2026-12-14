@@ -803,6 +803,8 @@ local function newAI(world)
 		leastArmed = math.huge, -- the cheapest armed enemy of the ground seen
 		ENEMY_TEAMS = { [SgoTeam.ENEMY_TEAM] = true },
 		ENEMY_LIST = { SgoTeam.ENEMY_TEAM },
+		STARTS = {}, -- the starts of the enemy teams and the dead ones (Players)
+		DEAD = {},
 		LastAir = function() -- no enemy plane seen
 			return 0
 		end,

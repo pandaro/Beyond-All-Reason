@@ -487,9 +487,12 @@ function BuildingsTM:SpotCount() --the metal spots, the ones of Extractor
 	return #self.SPOTS
 end
 
-function BuildingsTM:Extractor(k) --x, z of the spot k if an extractor of ours is on it, built or under way; nil if not
-	if self.SPOT_STATE[k] > 0 then
-		return self:SpotAt(k)
+--x, z of the spot k if an extractor of ours is on it, built or under way, and whether it is finished; nil if not
+function BuildingsTM:Extractor(k)
+	local state = self.SPOT_STATE[k]
+	if state > 0 then
+		local x, z = self:SpotAt(k)
+		return x, z, self.FINISHED[state] == true
 	end
 end
 

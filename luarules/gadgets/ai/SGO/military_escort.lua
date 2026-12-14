@@ -1,5 +1,5 @@
 --the lines of MilitaryTM on the builders (decision 82, order 23): the units of a squad that forms, with no mission, do
---not wait at its rally point. They go to the builders of ours in expansion alive, the commander too
+--not wait at its rally point. They go to the builders of ours in expansion or static alive, the commander too
 --(expanding): a unit without a builder goes to the one with the fewest; the units of a builder that dies, or is no
 --longer in expansion, go to the others; a unit leaves its builder only then (order 26: no rebalancing). With no builder
 --in expansion that it reaches, a unit goes to our building closest to the enemy, and leaves it for a builder once one
@@ -37,14 +37,15 @@ function MilitaryTM:initEscort()
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 end
 
---the builder is expanding, and so escorted: in expansion (TacticTM:BuilderRole), or the second builder of the opening
+--the builder is expanding, and so escorted: in expansion or static (TacticTM:BuilderRole; the static since order 33),
+--or the second builder of the opening
 function MilitaryTM:expanding(builder)
 	local tactictm = self.ai.tactictm
 	local role = tactictm:BuilderRole(builder)
 	if builder.home then --fled with its health low (BuildersTM:flee)
 		return false
 	end
-	return role == "expansion" or role == "opening" and tactictm:OpeningSlot(builder) == "builder2"
+	return role == "expansion" or role == "static" or role == "opening" and tactictm:OpeningSlot(builder) == "builder2"
 end
 
 --at the start of the turn: the builders in expansion, the building of the fallback, and how many units escort each. A
