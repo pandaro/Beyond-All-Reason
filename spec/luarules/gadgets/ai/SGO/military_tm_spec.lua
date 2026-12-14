@@ -23,6 +23,9 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		militarytm.Circle = circle
+		-- the attack as one FIGHT: here the choices and the states; the rally and the arc in military_arc_spec
+		local ATTACK = militarytm.MISSIONS.attack
+		ATTACK.mode, ATTACK.Rally, ATTACK.Strike = "fight", nil, nil
 		cell, newBlob, unit, army, ordersOf, turn, fightsTo, moveTo, idle =
 			M.cell, M.newBlob, M.unit, M.army, M.ordersOf, M.turn, M.fightsTo, M.moveTo, M.idle
 		atBase, point, squadOf, lines, membersOf, seen = M.atBase, M.point, M.squadOf, M.lines, M.membersOf, M.seen
@@ -302,12 +305,12 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(12, fightsTo(900, 100))
 		end)
 
-		it("takes the weaker blob before the closer one if they differ by more than the tie", function()
+		it("takes the blob closest to the base of those it beats, not the weaker one (order 32)", function()
 			army(12)
 			world.blobs.G[1] = newBlob(1, 300, 100, 300) -- 0.51
 			world.blobs.G[2] = newBlob(2, 900, 100, 50) -- 0.08
 			turn()
-			assert.equal(12, fightsTo(900, 100))
+			assert.equal(12, fightsTo(300, 100))
 		end)
 
 		it("keeps its goal on the way, while a blob holds its cell, whatever its id", function()

@@ -197,6 +197,9 @@ function MilitaryTM:Init()
 	self.TIED_LACKS, self.TIED_LEADS = {}, {}
 	---@type integer[], number[], number[] the closest of the tied in a straight line: their place in TIED, x, z
 	self.CHOICE, self.CHOICE_X, self.CHOICE_Z = {}, {}, {}
+	--the arc of an attack (military_arc.lua): the units by their angle, the angles, the queue of a unit (MOVE, FIGHT)
+	self.ARC_ORDER, self.ARC_ANGLE = {}, {} ---@type integer[], number[]
+	self.ARC_CMDS, self.ARC_OPTS, self.ARC_PARAMS = { CMD.MOVE, CMD.FIGHT }, { 0, CMD.OPT_SHIFT }, { {}, {} }
 	---@type table[], number[] the blobs of BestRatio, and the ratio of their need at the target alone
 	self.ORDER_BLOBS, self.ORDER_LOW = {}, {}
 	self.LEAD = false ---@type table|false the squad to join of the last chooseAttack
@@ -827,6 +830,7 @@ function MilitaryTM:endMission(SQUAD, how, frame)
 	self:disengage(SQUAD, how, frame)
 	SQUAD.MISSION, SQUAD.arrived, SQUAD.phase, SQUAD.leader = false, false, "", false
 	SQUAD.joining, SQUAD.avoiding, SQUAD.waiting = false, false, false
+	SQUAD.rallied, SQUAD.rallyEnd, SQUAD.arcR = false, false, false --the strike of an attack (military_arc.lua)
 	self.ai.tactictm:Release(SQUAD)
 end
 
@@ -1054,6 +1058,7 @@ shard_include("military_route")
 shard_include("military_squads")
 shard_include("military_repair")
 shard_include("military_attack")
+shard_include("military_arc")
 shard_include("military_defense")
 shard_include("military_escort")
 shard_include("military_raid")

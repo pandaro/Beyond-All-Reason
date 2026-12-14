@@ -1,5 +1,6 @@
 --the mission attack of MilitaryTM: of the enemy blobs that the squad beats (the force it needs there over the force of
---the squad, 1 at most), the closest to the base of the team (the user, order 32), as FIGHT. The squad goes whole, and only with
+--the squad, 1 at most), the closest to the base of the team (the user, order 32); the squad goes as an escort to a rally
+--point, then strikes in an arc (military_arc.lua; the planes one FIGHT). The squad goes whole, and only with
 --the size of a group (AttackSize: ATTACK_SECONDS of our income of metal, or GroupUnits units) and the metal with which the estimate of the
 --fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near), the same count as in the
 --fight, and the same along the road to it (military_route.lua), whichever is more; at the goal the squad is engaged,
@@ -29,7 +30,7 @@ local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an atta
 
 local MISSION = {
 	name = "attack",
-	mode = "fight", --of squads_move.lua
+	mode = "escort", --of squads_move.lua: to the rally point (Rally), then the arc (Strike)
 	endsOnArrival = false,
 	engagesOnArrival = true, --at the goal the squad is engaged
 	follows = true, --the goal follows the blob
@@ -54,6 +55,14 @@ function MISSION.Accepts(behaviour) --the units of the army, not the scouts
 end
 
 MISSION.Fits = MilitaryTM.NotAirMission --not the fighters nor the bombers: they have missions of their own (T81)
+
+function MISSION.Rally(tm, SQUAD, x, z, count) --the rally point on the road in STEPS (military_arc.lua)
+	return tm:Rally(SQUAD, x, z, count)
+end
+
+function MISSION.Strike(tm, SQUAD) --the rally, then the arc (military_arc.lua)
+	return tm:Strike(SQUAD)
+end
 
 --the size of a group, or the force with which the estimate at the blob and along the road is ENTER less what the
 --attacks going there have at the blob, whichever is more (chooseAttack)

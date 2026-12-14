@@ -1,5 +1,6 @@
 --how a squad of SquadsTM goes to the goal of its mission; the mission says the mode (T70), and may have a way of its
---own (MISSION.Go, Join, Strike: they get MilitaryTM). fight: one FIGHT to the
+--own (MISSION.Go, Join, Strike, Rally: they get MilitaryTM; Rally makes the last turn of an escort its rally point, and
+--a Strike that waits there puts the phase rally, looked at again at every turn). fight: one FIGHT to the
 --whole squad; move: one MOVE to the whole squad; steps: MOVE to the whole squad from turn to turn of its path, FIGHT
 --from the last turn; escort: the slowest unit goes along the turns and the others GUARD it, FIGHT to all once it is
 --at the last turn. A squad that avoids a bad contact goes as steps along its own road (Steps); one that waits
@@ -47,6 +48,9 @@ end
 function MilitaryMove.travel(squads, SQUAD, x, z, mode)
 	local GOAL, STEPS = SQUAD.GOAL, SQUAD.STEPS
 	local count = squads.ai.pathgm:Path(SQUAD.mtype, squads.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, nil, true)
+	if mode == "escort" and SQUAD.MISSION.Rally then
+		count = SQUAD.MISSION.Rally(squads.ai.militarytm, SQUAD, x, z, count)
+	end
 	if count < 2 then
 		return false
 	end
@@ -175,7 +179,7 @@ function MilitaryMove.Join(squads, SQUAD, behaviour)
 		behaviour:Guard(SQUAD.leader.id)
 	elseif SQUAD.phase == "guard" then
 		behaviour:Guard(GOAL.builder)
-	elseif SQUAD.phase == "wait" or SQUAD.phase == "gather" then --a raid gathers there (military_raid.lua)
+	elseif SQUAD.phase == "wait" or SQUAD.phase == "gather" or SQUAD.phase == "rally" then --a raid gathers there (military_raid.lua), an attack rallies (military_arc.lua)
 		behaviour:Order(
 			CMD.MOVE,
 			SQUAD.waitX,
@@ -203,7 +207,7 @@ function MilitaryMove.Idle(squads, SQUAD, behaviour)
 		end
 		return true
 	end
-	return SQUAD.phase == "wait"
+	return SQUAD.phase == "wait" or SQUAD.phase == "rally"
 end
 
 --the leader of an escort, idle since its order within REACHED of the last turn: FIGHT for all from there
@@ -228,6 +232,8 @@ function MilitaryMove.Check(squads, SQUAD)
 		end
 	elseif SQUAD.phase == "steps" then
 		MilitaryMove.checkStep(squads, SQUAD)
+	elseif SQUAD.phase == "rally" then --the rally of the strike (MISSION.Strike) looked at again
+		MilitaryMove.Fight(squads, SQUAD, SQUAD.centreX, SQUAD.centreZ)
 	end
 end
 

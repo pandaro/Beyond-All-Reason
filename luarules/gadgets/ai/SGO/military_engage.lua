@@ -784,7 +784,8 @@ function MilitaryTM:follow(SQUAD)
 		return false
 	end
 	local GOAL, x, z = SQUAD.GOAL, BLOB.POS.x, BLOB.POS.z
-	if Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= MilitaryTM.REACHED * MilitaryTM.REACHED then
+	local near = SQUAD.arcR and SQUAD.arcR / 2 or MilitaryTM.REACHED --an arc follows at half its radius (military_arc.lua)
+	if Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) <= near * near then
 		return false
 	end
 	if not self.ai.mapgm:Reachable(SQUAD.mtype, SQUAD.centreX, SQUAD.centreZ, x, z) then
@@ -796,7 +797,15 @@ function MilitaryTM:follow(SQUAD)
 	if SQUAD.waiting then --it waits for its force: its goal follows, it does not (military_route.lua)
 		return false
 	end
+	local arc = SQUAD.MISSION.Strike and SQUAD.mtype ~= "air"
+	if arc and not SQUAD.rallied then --on the way to the rally, or there: its goal only
+		return false
+	end
 	SQUAD.arrived = false
+	if arc then --the arc again (MilitaryMove.Fight)
+		MilitaryMove.Fight(self.squadstm, SQUAD, SQUAD.centreX, SQUAD.centreZ)
+		return true
+	end
 	self.squadstm:Order(SQUAD, CMD.FIGHT, x, z, mathSqrt(Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, x, z)))
 	return true
 end

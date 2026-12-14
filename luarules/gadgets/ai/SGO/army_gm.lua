@@ -151,6 +151,7 @@ function ArmyGM:body(UNIT, unitDef, PARAMS)
 	UNIT.buildTime = unitDef.buildTime
 	UNIT.hp = unitDef.health
 	UNIT.xsize = unitDef.xsize --the footprint, in squares of 8 elmos
+	UNIT.radius = unitDef.radius or (unitDef.xsize or 2) * 4 --elmos (the arc of an attack, military_arc.lua)
 	UNIT.zsize = unitDef.zsize
 	UNIT.isImmobile = unitDef.isImmobile --UnitDef.isImmobile of the engine, same meaning: nano turrets, mines and walls too
 	UNIT.canCloak = unitDef.canCloak
