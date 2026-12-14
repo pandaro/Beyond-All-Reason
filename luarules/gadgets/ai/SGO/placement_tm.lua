@@ -31,16 +31,14 @@ local COMMANDER_METAL = 2 --@tune 1 4 and of its commander
 local CHOKE_SIDE = 1.1 --@tune 1 2.2 a choke is ours to defend while its path from our base is at most this over the enemy's
 --the mtypes of the builders that defend the chokes of ControlAM, of the land
 local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
---the user: never a tower for one extractor. A point is worth a tower if the tower covers more things, at least
---TOWER_SPOTS metal spots in its range from the point, or if it is a choke, the front or the base (the user, 10 December
---2026: "where you take 2 or 3, put them"). Every extractor of ours gets a tower from the builder that made it, where it
---covers the most of its group (GroupTower)
-local TOWER_SPOTS = 2 --@tune 2 3
+--every extractor of ours gets a tower from the builder that made it, where it covers the most of its group (GroupTower).
+--Order 34 (pandaro): no count of the metal spots in range; two towers of ours of a layer stand at least the range of
+--the new one apart (TowerRoom: where it is placed, and the points of a layer without room are left)
 --the considerations of a point and a layer (see lookPoint): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
 --(0); resources, of its cell over the richest (1 for the base); vulnerability, the paths of StaticAM:Weak through its
 --cell over the most; breach, its cell on a path of StaticAM to a target of ours (1) or not (0). Vetoes: the territory
---of the enemy, a point that the builders do not reach, a tower of ours or of an ally that covers it on the layer.
+--of the enemy, a point that the builders do not reach, a layer without room for its tower there (TowerRoom, order 34).
 --A choke with no tower comes before a second tower (one on a point that a tower covers on the other layer) of no more
 --vulnerability, whatever the scores. The last two say where, not how much: the need (Need) is the best score without
 --them
@@ -140,11 +138,9 @@ function PlacementTM:initDefence()
 	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
 	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
 	self.bestChoke = 0 ---@type number
-	self.TOWER_RANGE = { G = 0, A = 0 } ---@type table<string, number> of the tower the builders make, at the last look
-	---@type table<string, table<table|string, table>> layer -> POINT (or "base") -> x, z, range and the spots in it
-	self.SPOTS_IN = { G = {}, A = {} }
+	self.TOWER_DEF = { G = nil, A = nil } ---@type table<string, integer?> the tower the builders make, at the last look
 	self.frontX, self.frontZ = nil, nil ---@type number?, number? the front point, at the last look
-	--for the drawings: the points looked at, scored (kind, x, z, layer, score, spots), used again
+	--for the drawings: the points looked at, scored (kind, x, z, layer, score), used again
 	self.DRAWN = {} ---@type table[]
 	self.drawnCount = 0 ---@type integer
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
@@ -312,8 +308,9 @@ function PlacementTM:lookDefence()
 	self:lookPaths()
 	local least = self:groundLeast()
 	self.LEAST.G, self.LEAST.A = least, self:airLeast(least)
+	local compositiontm = self.ai.compositiontm
 	for _, layer in ipairs(DEFENDED_LAYERS) do
-		self.TOWER_RANGE[layer] = self:towerRange(BUILDER, layer)
+		self.TOWER_DEF[layer] = compositiontm and compositiontm:ChooseTower(BUILDER, layer)
 	end
 	self.frontX, self.frontZ = self.ai.tactictm:FrontPoint()
 	self.drawnCount = 0
@@ -374,34 +371,6 @@ function PlacementTM:OrderPlace(what, x, z)
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	return baseX, baseZ, "mix"
-end
-
-function PlacementTM:towerRange(BUILDER, layer) --of the tower that the builder makes for the layer, 0 if none
-	local compositiontm = self.ai.compositiontm
-	local defId = compositiontm and compositiontm:ChooseTower(BUILDER, layer)
-	local UNIT = defId and self.ai.armygm.DEFS[defId] ---@type table?
-	return UNIT and UNIT.RANGE[layer] or 0
-end
-
---the metal spots in the range of the tower of the layer from x, z, counted again only when the point moves or the range
---changes; and whether the point is worth a tower: TOWER_SPOTS of them, or a choke, the front or the base
-function PlacementTM:worth(kind, POINT, x, z, layer)
-	local range, CACHE = self.TOWER_RANGE[layer], self.SPOTS_IN[layer]
-	local key = POINT or "base"
-	local SEEN = CACHE[key]
-	if not SEEN or SEEN.range ~= range or SEEN.x ~= x or SEEN.z ~= z then
-		local count, reach = 0, range * range
-		for _, spot in ipairs(range > 0 and self.ai.mapgm.METALS or {}) do
-			if (spot.x - x) ^ 2 + (spot.z - z) ^ 2 <= reach then
-				count = count + 1
-			end
-		end
-		SEEN = SEEN or {}
-		SEEN.range, SEEN.x, SEEN.z, SEEN.count = range, x, z, count
-		CACHE[key] = SEEN
-	end
-	local special = kind == "base" or kind == "choke" or x == self.frontX and z == self.frontZ
-	return SEEN.count, special or SEEN.count >= TOWER_SPOTS
 end
 
 --the tower of the extractor of ours at x, z just made (BuildersTM:groupTower): nil if a tower of ours on the ground
@@ -516,14 +485,14 @@ function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 	for _, layer in ipairs(DEFENDED_LAYERS) do
 		local seen = layer == "G" and seenGround or self:airSeenAt(i) + self:airDamageAt(x, z)
 		local threat = ground > 0 and math.max(seen, self.LEAST[layer]) / ground or 0
-		local spots, worth = self:worth(kind, POINT, x, z, layer)
-		if threat > 0 and worth and not self:Covered(layer, x, z) then
+		local defID = self.TOWER_DEF[layer]
+		if threat > 0 and defID and self:TowerRoom(defID, layer, x, z) then
 			local C, VALUES = self.CANDIDATE, self.CANDIDATE.VALUES
 			VALUES[1], VALUES[2], VALUES[3], VALUES[4] = threat, choke, position, resources
 			VALUES[VULNERABILITY], VALUES[VULNERABILITY + 1] = vulnerability, breach
 			local score = Utility.Score(C, POINT_CONSIDERATIONS, 1.0)
 			self.need = math.max(self.need, Utility.Product(C, VULNERABILITY - 1, 1.0))
-			C.score, C.spots, C.second = score, spots, self:Covered(OTHER_LAYER[layer], x, z)
+			C.score, C.second = score, self:Covered(OTHER_LAYER[layer], x, z)
 			local BEST = self.LAYER_BEST[layer]
 			if score > BEST.score then
 				BEST.x, BEST.z, BEST.score = x, z, score
@@ -539,7 +508,7 @@ function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 				self:keepTarget(self.ZONE_TARGET, kind, POINT, x, z, i, layer, seen)
 			end
 			if self.drawDebug then
-				self:drawn(kind, x, z, layer, score, spots)
+				self:drawn(kind, x, z, layer, score)
 			end
 		end
 	end
@@ -558,14 +527,13 @@ function PlacementTM:keepTarget(TARGET, kind, POINT, x, z, i, layer, seen)
 	local C = self.CANDIDATE ---@type table
 	TARGET.kind, TARGET.POINT, TARGET.x, TARGET.z, TARGET.i = kind, POINT, x, z, i
 	TARGET.layer, TARGET.seen, TARGET.least, TARGET.score = layer, seen, self.LEAST[layer], C.score
-	TARGET.spots, TARGET.second = C.spots, C.second
+	TARGET.second = C.second
 	for n = 1, #POINT_CONSIDERATIONS do
 		TARGET.VALUES[n], TARGET.RESULTS[n] = C.VALUES[n], C.RESULTS[n]
 	end
 end
 
---the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score, the metal spots in
---the range of its tower; nil if none.
+--the point that a tower is wanted for: kind, POINT (nil for the base), x, z, layer, seen, least, score; nil if none.
 --Do not change it
 function PlacementTM:Target()
 	self.ai.tactictm:Input(NEED_INPUT)
@@ -622,8 +590,8 @@ function PlacementTM:Dropped() --a builder gave up a tower it had not started (B
 	self.dirty = true
 end
 
---"[SGO defence] team=1 frame=9000 who=12:armck chose=choke:1500,2300 score=0.40 top= why=threat:... layer=G spots=1
---seen=0 least=G:43,A:0 raider=armpw tower=armllt tower_score=0.76 distance=800 share=0.05/0.20 air=off advantage=0.80"
+--"[SGO defence] team=1 frame=9000 who=12:armck chose=choke:1500,2300 score=0.40 top= why=threat:... layer=G seen=0
+-- least=G:43,A:0 raider=armpw tower=armllt tower_score=0.76 distance=800 share=0.05/0.20 air=off advantage=0.80"
 function PlacementTM:Line(builder, defId, TOWER_RECORD, TARGET, distance)
 	if DebugGM.LINES.defenceStats then
 		Spring.Echo(self:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance))
@@ -634,10 +602,9 @@ end
 function PlacementTM:DefenceText(builder, defId, TOWER_RECORD, TARGET, distance)
 	local tactictm = self.ai.tactictm ---@type table
 	local more = string.format(
-		"layer=%s spots=%d seen=%d least=G:%d,A:%d raider=%s tower=%s tower_score=%.2f distance=%d share=%.2f/%.2f"
+		"layer=%s seen=%d least=G:%d,A:%d raider=%s tower=%s tower_score=%.2f distance=%d share=%.2f/%.2f"
 			.. " air=%s advantage=%.2f",
 		TARGET.layer,
-		TARGET.spots or 0,
 		TARGET.seen,
 		self.LEAST.G,
 		self.LEAST.A,
@@ -691,11 +658,11 @@ end
 local COLOURS = Toolbox.COLOURS
 local CHANNEL = DebugGM.CHANNELS.placementtm ---@type integer of the drawings
 
-function PlacementTM:drawn(kind, x, z, layer, score, spots) --a point looked at, for the drawings
+function PlacementTM:drawn(kind, x, z, layer, score) --a point looked at, for the drawings
 	local n = self.drawnCount + 1
 	local DRAWN = self.DRAWN[n] or {}
 	self.DRAWN[n], self.drawnCount = DRAWN, n
-	DRAWN.kind, DRAWN.x, DRAWN.z, DRAWN.layer, DRAWN.score, DRAWN.spots = kind, x, z, layer, score, spots
+	DRAWN.kind, DRAWN.x, DRAWN.z, DRAWN.layer, DRAWN.score = kind, x, z, layer, score
 end
 
 --at every look at the points: the points scored for a tower and the one chosen, and the front
@@ -707,7 +674,7 @@ function PlacementTM:DrawDebug()
 	for n = 1, self.drawnCount do
 		local DRAWN = self.DRAWN[n] --[[@as table]]
 		POS.x, POS.z = DRAWN.x, DRAWN.z
-		local label = string.format("%s %s %.2f spots %d", DRAWN.kind, DRAWN.layer, DRAWN.score, DRAWN.spots)
+		local label = string.format("%s %s %.2f", DRAWN.kind, DRAWN.layer, DRAWN.score)
 		self.map:DrawPoint(POS, DRAWN.layer == "A" and COLOURS.aqua or COLOURS.yellow, label, CHANNEL)
 	end
 	local TARGET = self.TARGET

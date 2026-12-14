@@ -232,6 +232,25 @@ function PlacementTM:BaseTower(defID, builder)
 	return key, placeX, placeZ
 end
 
+--pandaro (order 34): a tower defID of the layer goes at x, z only if no tower of ours of the layer (a range on it),
+--built, under way or that another builder of ours goes to make, is within the range of defID from there
+function PlacementTM:TowerRoom(defID, layer, x, z, builder)
+	local DEFS = self.ai.armygm.DEFS
+	local reach = DEFS[defID].RANGE[layer] ^ 2
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
+		if CARD.x and CARD.UNIT.RANGE[layer] > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach then
+			return false
+		end
+	end
+	for _, other in ipairs(self.ai.builderstm.LIST) do
+		local planned = other ~= builder and other.job == "defence" and not other.buildingID
+		if planned and DEFS[other.defID].RANGE[layer] > 0 and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
+			return false
+		end
+	end
+	return true
+end
+
 --the place near which the nano turrets go: a lab of ours, the first finished in the list of AlliesAM, else the first
 --under way; else the middle of the base (BuildingsTM:BaseCentre); nil if none
 function PlacementTM:NanoCentre()
@@ -250,10 +269,12 @@ function PlacementTM:NanoCentre()
 end
 
 --a place for the tower defID in a cell of the role, the free one closest to x, z, within range of x, z: promised to the
---builder, its key and x, z; nil if none, or if the closest is out of range (its promise is undone)
-function PlacementTM:PlaceWithin(role, defID, builder, x, z, range)
+--builder, its key and x, z; nil if none, or if the closest is out of range or, for a tower of the layer, without room
+--(TowerRoom): its promise is undone
+function PlacementTM:PlaceWithin(role, defID, builder, x, z, range, layer)
 	local key, placeX, placeZ = self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
-	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range then
+	local far = key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range
+	if key and (far or layer and not self:TowerRoom(defID, layer, placeX, placeZ, builder)) then
 		self.ai.buildingstm:Release(key, builder.id)
 		return nil
 	end

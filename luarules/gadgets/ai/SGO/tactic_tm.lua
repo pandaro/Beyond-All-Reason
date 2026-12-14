@@ -182,7 +182,7 @@ local OPTIONS = {
 			--the share of the defence over its target: a veto from 1.4 on, and with no target
 			{ input = "defenceQuota", curve = "inverse", from = 0.6, to = 1.4 },
 			{ input = "defenceNeed", curve = "linear", from = 0, to = 0.3 }, --the score of the best point
-			{ input = "metalLevel", curve = "linear", from = 0, to = 0.2, floor = 0.3 },
+			--order 34 (pandaro): not the metal stored
 		},
 	},
 	{

@@ -1,17 +1,16 @@
 --the jobs of a static builder (TacticTM:BuilderRole, order 25): what the role support of STAI did (STAI/taskshst.lua,
 --self.roles.support), not where it put it: the places are of SGO. Methods of BuildersTM (builders_tm.lua)
 
---the economy of every job, of STAI: E and M income (EconomyTM:Now, a second) and full (level over storage)
+--the economy of every job, of STAI: E and M income (EconomyTM:Now, a second) and full (level over storage); not the metal
+--stored for the heavy towers (order 34, pandaro)
 local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
 local SPECIAL_E_INCOME = 350 --@tune 200 600 special tower: E income over it
 local SPECIAL_M_INCOME = 25 --@tune 15 40 and M income over it
 local HEAVY_E_INCOME = 500 --@tune 300 800 heavy tower: E income over it
 local HEAVY_M_INCOME = 30 --@tune 15 50 M income over it
-local HEAVY_M_FULL = 0.1 --@tune 0.05 0.3 M full over it
 local LASER_E_INCOME = 2000 --@tune 1000 3000 heavy laser: E income over it
 local LASER_M_INCOME = 50 --@tune 25 80 M income over it
 local LASER_E_FULL = 0.5 --@tune 0.25 0.75 E full over it
-local LASER_M_FULL = 0.3 --@tune 0.1 0.5 M full over it
 local AA1_E_FULL = 0.1 --@tune 0.05 0.3 light antiair: E full over it
 local AA1_E_INCOME = 500 --@tune 300 800 E income under it
 local AA2_E_INCOME = 500 --@tune 300 800 heavy antiair: E income over it
@@ -56,9 +55,9 @@ function BuildersTM:staticEconomy(job)
 	elseif job == "special" then
 		return eIncome > SPECIAL_E_INCOME and mIncome > SPECIAL_M_INCOME
 	elseif job == "heavy" then
-		return eIncome > HEAVY_E_INCOME and mIncome > HEAVY_M_INCOME and mFull > HEAVY_M_FULL
+		return eIncome > HEAVY_E_INCOME and mIncome > HEAVY_M_INCOME
 	elseif job == "laser" then
-		return eIncome > LASER_E_INCOME and mIncome > LASER_M_INCOME and eFull > LASER_E_FULL and mFull > LASER_M_FULL
+		return eIncome > LASER_E_INCOME and mIncome > LASER_M_INCOME and eFull > LASER_E_FULL
 	elseif job == "aa1" then
 		return eFull > AA1_E_FULL and eIncome < AA1_E_INCOME
 	elseif job == "aa2" then
@@ -119,7 +118,7 @@ function BuildersTM:staticTower(builder, defID, layer, job)
 		end
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE[layer]
-	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, range)
+	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, range, layer)
 	if not key then
 		return false
 	end
@@ -135,31 +134,37 @@ end
 
 --the ground towers of a static (order 33, the line of pandaro in its short form): of our finished extractors that the
 --builder reaches, the one with the least (metal of the turrets of the alliance that cover it, CoverAM, + metal of the
---light tower of the faction) x its distance from the enemy (frontEnemy). Its point on the side of the enemy, as far as
---the radius of the extractor and of the tower: x, z, and the extractor, its weight and distance; nil without one
+--light tower of the faction) x its distance from the enemy (frontEnemy), with room for the tower at its point
+--(PlacementTM:TowerRoom, order 34). Its point on the side of the enemy, as far as the radius of the extractor and of the
+--tower: x, z, and the extractor, its weight and distance; nil without one
 function BuildersTM:frontMex(builder, defID)
 	local buildingstm, DEFS, grid = self.ai.buildingstm, self.ai.armygm.DEFS, self.ai.gridgm
 	local lightID = self.ai.compositiontm:TowerOf(builder.UNIT, "G", "light")
 	local light = DEFS[lightID or defID].metalCost
-	local COVER = self.ai.coveram.COVER.G
-	local least, bestX, bestZ, bestDistance, towardX, towardZ = math.huge, nil, nil, 0, 0, 0 ---@type number, number?, number?, number, number, number
+	local COVER, placementtm = self.ai.coveram.COVER.G, self.ai.placementtm
+	local apart = DEFS[self.DEFS.mex or defID].radius + DEFS[defID].radius
+	local least, bestX, bestZ, bestDistance, pointX, pointZ = math.huge, nil, nil, 0, 0, 0 ---@type number, number?, number?, number, number, number
 	for k = 1, buildingstm:SpotCount() do
 		local x, z, finished = buildingstm:Extractor(k)
 		if finished then
 			local enemyX, enemyZ = self:frontEnemy(x, z)
 			local distance = math.sqrt((enemyX - x) ^ 2 + (enemyZ - z) ^ 2)
 			local weight = (COVER:Get(grid:RawPosToIndex(x, z)) + light) * distance
-			if weight < least and self:mayDefend(builder, defID, x, z) then
-				least, bestX, bestZ, bestDistance, towardX, towardZ = weight, x, z, distance, enemyX - x, enemyZ - z
+			local ahead = apart / math.max(distance, 1)
+			local aheadX, aheadZ = x + (enemyX - x) * ahead, z + (enemyZ - z) * ahead
+			if
+				weight < least
+				and self:mayDefend(builder, defID, x, z)
+				and placementtm:TowerRoom(defID, "G", aheadX, aheadZ, builder)
+			then
+				least, bestX, bestZ, bestDistance, pointX, pointZ = weight, x, z, distance, aheadX, aheadZ
 			end
 		end
 	end
 	if not bestX then
 		return nil
 	end
-	local MEX = DEFS[self.DEFS.mex or defID]
-	local ahead = (MEX.radius + DEFS[defID].radius) / math.max(bestDistance, 1)
-	return bestX + towardX * ahead, bestZ + towardZ * ahead, bestX, bestZ, least, bestDistance
+	return pointX, pointZ, bestX, bestZ, least, bestDistance
 end
 
 --the enemy of an extractor at x, z: the closest of the starts of the enemy teams alive and of the enemy buildings seen

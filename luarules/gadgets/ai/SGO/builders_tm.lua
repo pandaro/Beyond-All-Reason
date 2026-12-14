@@ -722,9 +722,9 @@ function BuildersTM:groupTower(builder)
 	if not middleX or not self:mayDefend(builder, defID, middleX, middleZ) then
 		return false
 	end
-	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, middleX, middleZ, slack)
+	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, middleX, middleZ, slack, "G")
 	if not key and (middleX ~= x or middleZ ~= z) then
-		key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, slack)
+		key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, slack, "G")
 	end
 	if not key then
 		return false
@@ -1320,7 +1320,7 @@ function BuildersTM:tryDefence(builder, INTENT)
 	end
 	local role = TARGET.kind == "base" and "mix" or "outpost"
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
-	local key, x, z = placementtm:PlaceWithin(role, defID, builder, TARGET.x, TARGET.z, range)
+	local key, x, z = placementtm:PlaceWithin(role, defID, builder, TARGET.x, TARGET.z, range, TARGET.layer)
 	if not key then
 		placementtm:Failed(TARGET)
 		return false

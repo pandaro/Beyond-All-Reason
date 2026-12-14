@@ -243,13 +243,13 @@ describe("SGO PlacementTM", function()
 			assert.same({ 1000, 700, "outpost" }, { placementtm:OrderPlace("antiair") })
 		end)
 
-		it("is vetoed by a turret of an ally that covers it", function()
+		it("is not vetoed by a turret of an ally that covers it (order 34: only ours)", function()
 			SgoTeam.point(world, 1000, 700)
 			SgoTeam.place(world, 901, "armllt", 1, 1000, 800, 2)
 			world.turrets[1] =
 				{ id = 901, x = world.units[901].x, z = world.units[901].z, UNIT = world.DEFS[ids.armllt] }
 			lookAt(0)
-			assert.are.equal("base", placementtm:Target().kind)
+			assert.are.equal("group", placementtm:Target().kind)
 		end)
 
 		it("is left out, when no tower could be placed for it, until the territory changes", function()
@@ -316,27 +316,25 @@ describe("SGO PlacementTM", function()
 			assert.same({ "group", "A" }, { TARGET.kind, TARGET.layer }) -- more vulnerable
 		end)
 
-		it(
-			"is worth a tower with TOWER_SPOTS (2) metal spots in its range, or as a choke, the front or the base",
-			function()
-				local POINT = SgoTeam.point(world, 1000, 700, { spots = 1, threat = 108 })
-				lookAt(0)
-				assert.are.equal("base", placementtm:Target().kind) -- never a tower for one extractor
-				SgoTeam.point(world, 200, 700, { spots = 1, threat = 108 })
-				local range = placementtm.TOWER_RANGE.G
-				assert.is_true(range > 0)
-				METALS[#METALS + 1] = { x = 200 - range, y = 10, z = 700 } -- at the edge of the range of the tower
-				METALS[#METALS + 1] = { x = 200 - range - 1, y = 10, z = 700 }
-				lookAt(1)
-				local TARGET = placementtm:Target()
-				assert.same({ "group", 200, 2 }, { TARGET.kind, TARGET.x, TARGET.spots })
-				world.points[2] = nil
-				world.ai.tactictm.OPENING.frontX, world.ai.tactictm.OPENING.frontZ = POINT.POS.x, POINT.POS.z
-				lookAt(2)
-				TARGET = placementtm:Target()
-				assert.same({ "group", 1000, 1 }, { TARGET.kind, TARGET.x, TARGET.spots }) -- the front
-			end
-		)
+		it("is worth a tower with one metal spot too (order 34: no count of the spots)", function()
+			SgoTeam.point(world, 1000, 700, { spots = 1, threat = 108 })
+			lookAt(0)
+			assert.are.equal("group", placementtm:Target().kind)
+		end)
+
+		it("has room for a tower only out of the range of the new one from our towers of the layer (order 34)", function()
+			local range = world.DEFS[ids.armllt].RANGE.G
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
+			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
+			assert.is_true(placementtm:TowerRoom(ids.armrl, "A", 1000, 900)) -- of another layer
+			local LIST = world.ai.builderstm.LIST
+			local planned = { job = "defence", x = 200, z = 700, defID = ids.armllt } -- a builder on its way to make one
+			LIST[#LIST + 1] = planned
+			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 200, 700))
+			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, planned)) -- its own
+			LIST[#LIST] = nil
+		end)
 	end)
 
 	describe("the looks", function()
@@ -421,7 +419,7 @@ describe("SGO PlacementTM", function()
 		assert.are.equal(
 			"[SGO defence] team=1 frame=0 who=20:armck chose=group:1000,700 score=0.14 top="
 				.. " why=threat:1.00>1.00,choke:0.00>0.40,position:0.50>0.74,resources:1.00>1.00,"
-				.. "vulnerability:0.00>0.60,breach:0.00>0.80 layer=G spots=3 seen=0 least=G:54,A:0 raider=armpw"
+				.. "vulnerability:0.00>0.60,breach:0.00>0.80 layer=G seen=0 least=G:54,A:0 raider=armpw"
 				.. " tower=armllt tower_score=0.76 distance=800 share=0.20/0.20 air=off advantage=1.00",
 			placementtm:DefenceText(builder, ids.armllt, { score = 0.76 }, placementtm:Target(), 800)
 		)
