@@ -59,27 +59,27 @@ describe("SGO military_escort", function()
 	end)
 
 	-- order 23 (decision 82): the units stand in lines in front of their builder (a MOVE), no longer GUARD it
-	it("splits the units in equal parts on the builders in expansion, the commander too; never on an eco", function()
+	it("puts the units all on the builder in expansion farthest from the base, the commander too; never on an eco", function()
 		builder(601, "expansion", 500, 500)
 		builder(602, "expansion", 900, 500)
-		builder(603, "eco", 300, 300)
+		builder(603, "eco", 1500, 1500)
 		assert.is_true(escortTurn())
-		assert.same({ [601] = 2, [602] = 2 }, militarytm.ESCORTED)
+		assert.same({ [601] = 0, [602] = 4 }, militarytm.ESCORTED) -- order 34: together, not split
 		assert.is_true(SQUAD.escorting)
-		assert.equal(4, #M.lines("escort unit=%d+ builder=60[12] count="))
+		assert.equal(4, #M.lines("escort unit=%d+ builder=602 count="))
 		assert.same({}, guards()) -- no GUARD
 	end)
 
-	-- order 26: a unit leaves its builder only if the builder dies or leaves the expansion: no rebalancing
-	it("gives the units of a dead builder to the others; a new builder takes only the units with none", function()
+	-- order 34: the squad keeps its builder until it dies or leaves the expansion, then all go to the next farthest
+	it("gives the units of a dead builder all to the next farthest; a new builder farther does not take them", function()
 		builder(601, "expansion", 500, 500)
 		builder(602, "expansion", 900, 500)
 		escortTurn()
 		table.remove(world.ai.builderstm.LIST, 2) -- 602 is dead
 		assert.is_true(escortTurn())
 		assert.same({ [601] = 4 }, militarytm.ESCORTED)
-		assert.equal(4, #M.lines("escort unit=%d+ builder=601 count=")) -- its two units: two lines more
-		builder(604, "expansion", 700, 700)
+		assert.equal(4, #M.lines("escort unit=%d+ builder=601 count="))
+		builder(604, "expansion", 1500, 1500)
 		escortTurn()
 		assert.same({ [601] = 4, [604] = 0 }, militarytm.ESCORTED)
 	end)

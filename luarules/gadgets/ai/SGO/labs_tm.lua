@@ -457,11 +457,13 @@ end
 
 --the lab takes a batch (an intent of TacticTM, or of the opening) if it makes its purpose, and for the army and the
 --scouts if CompositionTM finds a unit (a lab without scouts makes them of its army): true if so. The choice is kept for
---the batch that is asked next
+--the batch that is asked next. A lab of level 2 or more makes no scouts (order 34)
 function LabsTM:Accept(INTENT, rec)
 	local purpose = INTENT.type
 	if purpose == "builder" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS) then
 		return false --a lab of planes makes the army of the role of the air, its builders have no behaviour
+	elseif purpose == "scout" and (rec.UNIT.techLevel or 1) >= 2 then
+		return false
 	elseif not COMPOSED[purpose] then
 		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose) ~= nil
 	end

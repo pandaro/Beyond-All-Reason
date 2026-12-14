@@ -1540,8 +1540,8 @@ function SgoTeam.military()
 		IsHostile = function()
 			return false
 		end,
-		TerritoryAt = function()
-			return "neutral"
+		TerritoryAt = function(_, _, i) -- world.territory: cell -> its state, neutral if none
+			return world.territory and world.territory[i] or "neutral"
 		end,
 	})
 	world.ai.scoutedam = {

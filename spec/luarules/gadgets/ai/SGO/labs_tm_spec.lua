@@ -359,6 +359,18 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(1, choices)
 		end)
 
+		it("is no scout in a lab of level 2 or more (order 34)", function()
+			finishLab()
+			local rec = labstm.LABS[LAB_ID]
+			world.ai.compositiontm.Choose = function()
+				return ids.armpw, 1
+			end
+			assert.is_true(labstm:Accept({ type = "scout" }, rec))
+			rec.UNIT = setmetatable({ techLevel = 2 }, { __index = rec.UNIT })
+			assert.is_false(labstm:Accept({ type = "scout" }, rec))
+			assert.is_true(labstm:Accept({ type = "army" }, rec))
+		end)
+
 		it("is none of a purpose that the lab does not build, or whose units reach nothing", function()
 			finishLab()
 			local rec = labstm.LABS[LAB_ID]

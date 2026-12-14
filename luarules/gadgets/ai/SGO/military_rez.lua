@@ -158,7 +158,8 @@ end
 
 --the cell of wrecks of the rez (support): its own while it is good, else the good one closest to the base centre that no
 --other rez of ours has and that is not the one it left idle (rezLeft); nil if none, or without a base. Good: metal in the
---wrecks (EcoAM:Wrecks), no threat for it (ThreatAM), reached from where it is (MapGM)
+--wrecks (EcoAM:Wrecks), no threat for it (ThreatAM), reached from where it is (MapGM), in our territory or contested
+--(ControlAM, G; order 34, pandaro: the rez work from the back line toward the front)
 function MilitaryTM:RezCell(support)
 	local x, z = support:Position()
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
@@ -182,6 +183,10 @@ function MilitaryTM:RezCell(support)
 end
 
 function MilitaryTM:rezCellGood(support, i, x, z)
+	local territory = self.ai.controlam:TerritoryAt("G", i)
+	if territory ~= "ours" and territory ~= "contested" then
+		return false
+	end
 	local rez, reclaim = self.ai.ecoam:Wrecks(i)
 	if rez + reclaim <= 0 or self.ai.threatam:ThreatFor(support.UNIT, i) > 0 then
 		return false

@@ -14,7 +14,7 @@
 --of its range) farther from the enemy than it is, else it stays and fights. A squad that forms, hit or with an enemy
 --blob within its reach, does the same; else, with no mission, it FIGHTs to the enemy (turnForming). On the way, it retreats only if the estimate at its
 --target is under EXIT. Where to (RetreatPoint): the closest safe place of a turret of ours and a squad of ours near (it
---joins it), else back along its road until the estimate is ENTER, else the rally point.
+--joins it), else back along its road until the estimate is RETREAT_SAFE, else the rally point.
 --A faster enemy does not keep it there (order 33, pandaro: the outrun of T80 is gone).
 --The units of value (long range) do not go first: one order a turn for the whole squad, and they are the slowest. The
 --attack needs the metal with which the estimate is ENTER (NeedOfFight). A mission says how its squads engage (ENGAGE).
@@ -25,8 +25,11 @@
 --TEMPORARY: the numbers of the contact and of the estimate
 local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a squad is no longer engaged
 --ENTER and EXIT: the values of pandaro (13 December 2026, decision 89), to be tuned
-local ENTER = 3 --@tune 1 10 our metal over theirs over which an attack starts, and a place is safe
-local EXIT = 0.3 --@tune 0.1 1.1 our metal over theirs under which a squad engaged for MIN_ENGAGE retreats
+local ENTER = 3 --@tune 1 10 our metal over theirs over which an attack starts
+local EXIT = 0.5 --@tune 0.1 1.1 (order 34, pandaro; 0.3 before) our metal over theirs under which a squad engaged for MIN_ENGAGE retreats
+--the estimate at a place where a retreat stops (safeAt; order 34: ENTER before, and with the enemy after it no place
+--was safe)
+local RETREAT_SAFE = 1 --@tune 0.8 2
 local MIN_ENGAGE = 150 --@tune 60 300 frames an engaged squad stays, whatever the estimate
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
@@ -617,9 +620,9 @@ function MilitaryTM:outOfReach(SQUAD, x, z)
 	return true
 end
 
---the place is safe for the squad: out of reach of its fight, and its estimate there ENTER or more
+--the place is safe for the squad: out of reach of its fight, and its estimate there RETREAT_SAFE or more
 function MilitaryTM:safeAt(SQUAD, x, z)
-	return self:outOfReach(SQUAD, x, z) and self:Estimate(SQUAD, x, z, nil) >= ENTER
+	return self:outOfReach(SQUAD, x, z) and self:Estimate(SQUAD, x, z, nil) >= RETREAT_SAFE
 end
 
 --where a squad retreats: the closest safe place (safeAt) that it reaches, of a turret of ours nearer than the rally

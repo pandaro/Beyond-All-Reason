@@ -110,6 +110,7 @@ describe("SGO military_rez", function()
 			local A, B, C = M.cell(3, 2), M.cell(4, 3), M.cell(2, 2) -- the base at 384, 384: C its cell, A next to it
 			world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 }, [C] = { 10, 0 } }
 			world.threat[C] = 5 -- the closest, with threat
+			world.territory = { [A] = "ours", [B] = "contested", [C] = "ours" }
 			local squadstm = militarytm.squadstm
 			local first, second = M.unit("armrectr"), M.unit("armrectr")
 			squadstm:turnSupports()
@@ -131,6 +132,16 @@ describe("SGO military_rez", function()
 			world.wrecks[B] = nil -- the second has no cell: it takes the one the first left
 			squadstm:turnSupports()
 			assert.equal(A, second.rezCell)
+		end)
+
+		it("leaves the cells of wrecks in the neutral territory (order 34)", function()
+			local A = M.cell(3, 2)
+			world.wrecks = { [A] = { 100, 0 } }
+			world.territory = { [A] = "neutral" }
+			local rez = M.unit("armrectr")
+			assert.is_nil(militarytm:RezCell(rez))
+			world.territory[A] = "contested"
+			assert.equal(A, militarytm:RezCell(rez))
 		end)
 
 		it("does not follow a squad of another network, and goes to the rally point when its squad retreats", function()

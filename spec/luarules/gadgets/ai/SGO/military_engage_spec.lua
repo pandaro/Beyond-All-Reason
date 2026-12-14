@@ -270,7 +270,18 @@ describe("SGO military_engage", function()
 			assert.same({ militarytm.RALLY.bot.x, militarytm.RALLY.bot.z, "rally" }, { x, z, kind })
 		end)
 
-		it("safeAt: out of reach of the fight, and the estimate ENTER or more there", function()
+		it("safeAt: the estimate RETREAT_SAFE (1) is enough there, not ENTER (order 34)", function()
+			militarytm.Estimate = function()
+				return 1
+			end
+			assert.is_true(militarytm:safeAt(SQUAD, 3000, 3000))
+			militarytm.Estimate = function()
+				return 0.9
+			end
+			assert.is_false(militarytm:safeAt(SQUAD, 3000, 3000))
+		end)
+
+		it("safeAt: out of reach of the fight, and the estimate RETREAT_SAFE or more there", function()
 			enemy(400, 100, 800)
 			assert.is_false(militarytm:outOfReach(SQUAD, 300, 100))
 			assert.is_true(militarytm:outOfReach(SQUAD, 3000, 3000))

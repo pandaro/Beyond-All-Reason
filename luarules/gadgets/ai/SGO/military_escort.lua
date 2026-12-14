@@ -1,9 +1,9 @@
 --the lines of MilitaryTM on the builders (decision 82, order 23): the units of a squad that forms, with no mission, do
 --not wait at its rally point. They go to the builders of ours in expansion or static alive, the commander too
---(expanding): a unit without a builder goes to the one with the fewest; the units of a builder that dies, or is no
---longer in expansion, go to the others; a unit leaves its builder only then (order 26: no rebalancing). With no builder
---in expansion that it reaches, a unit goes to our building closest to the enemy, and leaves it for a builder once one
---reaches it. The units of a builder (its line) do not
+--(expanding): the units of a squad all go to the same builder, the one farthest from the base centre (order 34; the
+--one with the fewest before); when it dies, or is no longer in expansion, all go to the next farthest. With no builder
+--in expansion that it reaches, the squad goes to our building closest to the enemy, and leaves it for a builder once
+--one reaches it. The units of a builder (its line) do not
 --follow it: they stand still in a small line in front of it, on the side of the enemy, at LINE_AHEAD (their longest
 --range and 100) from it, across the way to the enemy, a unit every LINE_SPACING; a MOVE to its place, given again only
 --once the place moved more than LINE_MOVE (the builder walks, the enemy changes side). The enemy: the closest blob of the
@@ -129,49 +129,45 @@ function MilitaryTM:frontBuilding()
 	return best
 end
 
---of the builders in expansion that the unit at x, z reaches (but skip), the one with the fewest units of escort (of
---two, the first in BuildersTM.LIST); else the building of the fallback if it reaches it; nil if none
-function MilitaryTM:fewestEscorted(behaviour, x, z, skip)
+--the builder of a squad that forms (order 34: the escort stays together): its own (SQUAD.escortId) while it is escorted
+--(lookEscorts), else of the builders in expansion that the unit at x, z reaches, the one farthest from the base centre;
+--else the building of the fallback if it reaches it; nil if none
+function MilitaryTM:squadEscort(SQUAD, behaviour, x, z)
 	local ESCORTED, IDS, mapgm = self.ESCORTED, self.ESCORT_IDS, self.ai.mapgm
-	local best, fewest = nil, math.huge ---@type integer?, number
-	for n = 1, self.escortBuilders do
-		local unitID = IDS[n]
-		local count = ESCORTED[unitID] --[[@as integer]]
-		if unitID ~= skip and count < fewest then
-			local builderX, _, builderZ = spGetUnitPosition(unitID)
-			if builderX and mapgm:Reachable(behaviour.UNIT.mtype, x, z, builderX, builderZ) then
-				best, fewest = unitID, count
-			end
+	local current = SQUAD.escortId
+	if current and ESCORTED[current] and current ~= self.lineBuilding then
+		return current
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local best, farthest = nil, -1 ---@type integer?, number
+	for n = 1, baseX and self.escortBuilders or 0 do
+		local builderX, _, builderZ = spGetUnitPosition(IDS[n])
+		local far = builderX and Toolbox.DistanceSquared(builderX, builderZ, baseX, baseZ) or -1
+		if far > farthest and mapgm:Reachable(behaviour.UNIT.mtype, x, z, builderX, builderZ) then
+			best, farthest = IDS[n], far
 		end
 	end
 	local building = self.lineBuilding
-	if not best and building and building ~= skip then
+	if not best and building then
 		local buildingX, _, buildingZ = spGetUnitPosition(building)
 		if buildingX and mapgm:Reachable(behaviour.UNIT.mtype, x, z, buildingX, buildingZ) then
 			best = building
 		end
 	end
+	SQUAD.escortId = best
 	return best
 end
 
---the unit takes a builder (or the building of the fallback) if it has none; true if it has one. A unit keeps its
---builder until it dies or is no longer in expansion (lookEscorts), then takes another; a unit on the building of the
---fallback takes a builder once one reaches it
-function MilitaryTM:lineUnit(behaviour)
+--the unit goes to the builder of its squad (squadEscort), or the building of the fallback; true if it has one
+function MilitaryTM:lineUnit(behaviour, SQUAD)
 	local x, z = behaviour:Position()
 	if not x or behaviour.wounded then
 		return false
 	end
-	local ESCORTED = self.ESCORTED
-	local current = behaviour.escort
-	local count = current and ESCORTED[current]
-	if count and current ~= self.lineBuilding then
-		return true
-	end
-	local best = self:fewestEscorted(behaviour, x, z, current)
-	if best then
-		self:escortTo(behaviour, current, best)
-	elseif not count then
+	local best = self:squadEscort(SQUAD, behaviour, x, z)
+	if best and best ~= behaviour.escort then
+		self:escortTo(behaviour, behaviour.escort, best)
+	elseif not best then
 		behaviour.escort, behaviour.lineX = nil, nil
 	end
 	return behaviour.escort ~= nil
@@ -186,7 +182,7 @@ function MilitaryTM:escortSquad(SQUAD)
 	end
 	local any = false
 	for _, behaviour in ipairs(SQUAD.MEMBERS) do
-		any = self:lineUnit(behaviour) or any
+		any = self:lineUnit(behaviour, SQUAD) or any
 	end
 	SQUAD.escorting = any
 	return any
