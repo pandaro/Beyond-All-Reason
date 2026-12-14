@@ -143,6 +143,30 @@ end
 
 local function newSpring(world)
 	return {
+		-- the features: world.features, feature ID -> { defId, metal, x, z, rez = the unit it resurrects as, or "" }
+		GetAllFeatures = function()
+			local list = {}
+			for featureID in pairs(world.features) do
+				list[#list + 1] = featureID
+			end
+			table.sort(list)
+			return list
+		end,
+		GetFeatureDefID = function(featureID)
+			return world.features[featureID] and world.features[featureID].defId
+		end,
+		GetFeatureResources = function(featureID)
+			return world.features[featureID] and world.features[featureID].metal
+		end,
+		GetFeatureResurrect = function(featureID)
+			return world.features[featureID] and world.features[featureID].rez
+		end,
+		GetFeaturePosition = function(featureID)
+			local FEATURE = world.features[featureID]
+			if FEATURE then
+				return FEATURE.x, 10, FEATURE.z
+			end
+		end,
 		GetGaiaTeamID = function()
 			return SgoAlly.GAIA_TEAM
 		end,
@@ -362,11 +386,13 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	world.territories = {}
 	world.energy, world.echoes = {}, {} -- team -> its energy income; the lines of Spring.Echo
 	world.metal = {} -- team -> { current, storage } of its metal
+	world.features = {} -- feature ID -> { defId, metal, x, z, rez }; feature def 1 is a wreck, 2 a rock
+	world.featureDefs = { [1] = { customParams = { fromunit = "armpw" } }, [2] = { customParams = {} } }
 	world.DEFS, world.ids = newDefs()
 	world.inLos = function()
 		return false
 	end
-	local env = SpecEnv.new({ Spring = newSpring(world), UnitDefs = {} })
+	local env = SpecEnv.new({ Spring = newSpring(world), UnitDefs = {}, FeatureDefs = world.featureDefs })
 	env.shard_include = function(name)
 		env.VFS.Include(ROOT .. "SGO/" .. name .. ".lua")
 	end

@@ -3,12 +3,14 @@ shard_include("debug_gm")
 shard_include("schedule")
 
 --what the teams of SGO of the alliance share about the economy: the cells taken by every team (BuildingsTM, decision 78),
---the anchor of every team (ControlAM), the starts, and who has every metal spot
+--the anchor of every team (ControlAM), the starts, and who has every metal spot; and the metal in the wrecks on the map,
+--by cell of GridGM (order 30: how many rez, MilitaryTM:RezWant; for the others too: Wrecks, WreckMetal)
 EcoAM = class(Module)
 
 --steps of a round, a step every Schedule.STEP frames: 38 seconds. What it looks at is slow: an extractor takes as long
 --to be built
 local ROUND = 20 --@tune 10 40
+local WRECK_FIRST = 3 --the first step of the round that reads the wrecks (1 and 2: the teams and the spots)
 local CHANNEL = DebugGM.CHANNELS.ecoam ---@type integer of the drawings
 
 local spGetTeamInfo = Spring.GetTeamInfo
@@ -18,6 +20,12 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitTeam = Spring.GetUnitTeam
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
+local spGetAllFeatures = Spring.GetAllFeatures
+local spGetFeatureDefID = Spring.GetFeatureDefID
+local spGetFeatureResources = Spring.GetFeatureResources
+local spGetFeatureResurrect = Spring.GetFeatureResurrect
+local spGetFeaturePosition = Spring.GetFeaturePosition
+local mathCeil = math.ceil
 
 function EcoAM:Name()
 	return "EcoAM"
@@ -40,6 +48,7 @@ function EcoAM:Init()
 	self:spots()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
+	self:wreckInit()
 	self:EchoDebug("EcoAM STOP")
 end
 
@@ -57,6 +66,79 @@ function EcoAM:step() --the teams, then the spots; the other steps of the round 
 		self:lookSpots()
 		self:DrawDebug()
 	end
+	if self.turn >= WRECK_FIRST then
+		self:lookWrecks()
+	end
+end
+
+-- the wrecks: what the engine says, beyond the fog of war (LuaRules reads it all). Every round, from its step
+-- WRECK_FIRST, the features of the map in slices, one a step: never the whole map in a frame. The metal left in every
+-- wreck (a feature of a unit, customParams.fromunit: no trees, no rocks), in two dense layers of GridGM: the wrecks that
+-- can be resurrected and the ones that can only be reclaimed. Read while the next round counts them: the last whole one
+
+function EcoAM:wreckInit()
+	self.WRECK_DEFS = {} ---@type table<integer, boolean?> feature def ID -> true for the wreck of a unit
+	for defId, DEF in pairs(FeatureDefs or {}) do
+		local PARAMS = DEF.customParams
+		if PARAMS and PARAMS.fromunit then
+			self.WRECK_DEFS[defId] = true
+		end
+	end
+	local grid = self.ai.gridgm
+	--the last whole round (WRECK) and the one being counted (NEXT): resurrectable, only to reclaim
+	self.WRECK = { rez = grid:NewDense(0), reclaim = grid:NewDense(0), rezMetal = 0, reclaimMetal = 0 }
+	self.WRECK_NEXT = { rez = grid:NewDense(0), reclaim = grid:NewDense(0), rezMetal = 0, reclaimMetal = 0 }
+	self.FEATURES = {} ---@type integer[] the features of the round
+	self.featureNext = 1 ---@type integer the next one to read
+end
+
+function EcoAM:lookWrecks() --a slice of the features of the round; at its first step the list, at its last the swap
+	local NEXT = self.WRECK_NEXT
+	if self.turn == WRECK_FIRST then
+		self.FEATURES, self.featureNext = spGetAllFeatures() or {}, 1
+		NEXT.rez:Clear()
+		NEXT.reclaim:Clear()
+		NEXT.rezMetal, NEXT.reclaimMetal = 0, 0
+	end
+	local FEATURES = self.FEATURES
+	local last = self.turn == ROUND and #FEATURES or self.featureNext - 1 + mathCeil(#FEATURES / (ROUND - WRECK_FIRST + 1))
+	for n = self.featureNext, math.min(last, #FEATURES) do
+		self:readWreck(FEATURES[n], NEXT)
+	end
+	self.featureNext = last + 1
+	if self.turn == ROUND then
+		self.WRECK, self.WRECK_NEXT = NEXT, self.WRECK
+	end
+end
+
+function EcoAM:readWreck(featureID, NEXT)
+	local defId = spGetFeatureDefID(featureID)
+	if not (defId and self.WRECK_DEFS[defId]) then
+		return
+	end
+	local metal = spGetFeatureResources(featureID)
+	local x, _, z = spGetFeaturePosition(featureID)
+	local i = metal and metal > 0 and x and self.ai.gridgm:RawPosToIndex(x, z)
+	if not i then
+		return
+	end
+	local name = spGetFeatureResurrect(featureID)
+	if name and name ~= "" then
+		NEXT.rez:Add(i, metal)
+		NEXT.rezMetal = NEXT.rezMetal + metal
+	else
+		NEXT.reclaim:Add(i, metal)
+		NEXT.reclaimMetal = NEXT.reclaimMetal + metal
+	end
+end
+
+function EcoAM:Wrecks(i) --the metal in the wrecks of the cell i: resurrectable, only to reclaim (the last whole round)
+	local WRECK = self.WRECK
+	return WRECK.rez:Get(i), WRECK.reclaim:Get(i)
+end
+
+function EcoAM:WreckMetal() --the metal in the wrecks of the map: resurrectable, only to reclaim
+	return self.WRECK.rezMetal, self.WRECK.reclaimMetal
 end
 
 -- what the others ask

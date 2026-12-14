@@ -47,6 +47,26 @@ describe("SGO EcoAM", function()
 		turns(ROUND)
 	end
 
+	describe("the wrecks", function()
+		it("are the metal of the wrecks of units by cell, resurrectable or not, read in a round: no rock", function()
+			local POS = world.grid.CELLS[cell(3, 4)].POS
+			world.features[11] = { defId = 1, metal = 100, x = POS.x, z = POS.z, rez = "armpw" }
+			world.features[12] = { defId = 1, metal = 40, x = POS.x, z = POS.z, rez = "" }
+			world.features[13] = { defId = 2, metal = 500, x = POS.x, z = POS.z, rez = "" } -- a rock
+			load()
+			assert.same({ 0, 0 }, { ecoam:WreckMetal() })
+			round()
+			assert.same({ 100, 40 }, { ecoam:WreckMetal() })
+			assert.same({ 100, 40 }, { ecoam:Wrecks(cell(3, 4)) })
+			assert.same({ 0, 0 }, { ecoam:Wrecks(cell(1, 1)) })
+			world.features[11] = nil -- resurrected: gone at the end of the next round
+			turns(ROUND - 1)
+			assert.same({ 100, 40 }, { ecoam:WreckMetal() })
+			turns(1)
+			assert.same({ 0, 40 }, { ecoam:WreckMetal() })
+		end)
+	end)
+
 	it("is an ally module named ecoam", function()
 		load()
 		assert.same({ "EcoAM", "ecoam", "ally" }, { ecoam:Name(), ecoam:internalName(), ecoam:Scope() })
