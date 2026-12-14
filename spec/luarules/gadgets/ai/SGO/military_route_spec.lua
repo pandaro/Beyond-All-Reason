@@ -8,7 +8,6 @@ local ENTER = 1.5 -- a blob alone needs ENTER times its threat: the estimate the
 local REACHED = 350
 local NEEDS_FRAMES = 30
 local AVOID_FRAMES = 90
-local AVOID_COST = 60
 local WAIT_FRAMES = 1800
 
 describe("SGO military_route", function()
@@ -161,16 +160,6 @@ describe("SGO military_route", function()
 			assert.is_false(militarytm:blobWithin(world.ai.blobsam, 500, 100, 299))
 			BLOB.radius = 1
 			assert.is_true(militarytm:blobWithin(world.ai.blobsam, 500, 100, 299))
-		end)
-
-		it("avoidCosts: AVOID_COST in the cells within the circle of the blobs of a bad contact", function()
-			militarytm:RoutePoints("bot", 100, 100, 900, 100)
-			enemy(500, 150, 800)
-			local COSTS = militarytm:avoidCosts(SQUAD, 2)
-			local near, far = world.grid:RawPosToIndex(500, 150), world.grid:RawPosToIndex(100, 700)
-			assert.same({ AVOID_COST, 0 }, { COSTS:Get(near), COSTS:Get(far) })
-			strength(world.blobs.G[1], 10) -- no bad contact: no cost
-			assert.equal(0, militarytm:avoidCosts(SQUAD, 2):Get(near))
 		end)
 	end)
 

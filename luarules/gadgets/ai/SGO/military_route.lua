@@ -7,8 +7,8 @@
 --needs at the target only what the attack lacks, but all the need of its road.
 --On the way (the missions that avoid: attack), every AVOID_FRAMES the rest of the road is looked at: a point of it with
 --a blob of the enemy within the circle of the squad, but the target and the blobs in its fight, where the estimate is
---under EXIT is a bad contact. The squad does not go there: it takes a road where every step into a cell within it of
---those blobs costs AVOID_COST more (PathGM with COSTS: the blobs, which the estimate counts), as steps, if that road
+--under EXIT is a bad contact. The squad does not go there: it takes a road where every step into a cell costs more by
+--the threat there (ThreatAM:RoadCosts: the metal of the enemy turrets, or AVOID_COST for the mobile ones), if that road
 --has no bad contact; else it waits at a safe place (RetreatPoint, but where it is instead of the rally point) for its force to be enough (joins, military_squads.lua), and goes on once its road
 --has no bad contact; after WAIT_FRAMES it gives up (timeout)
 
@@ -16,8 +16,6 @@
 local ROUTE_STEP = 400 --@tune 200 800 elmos between two points of a road where the fight is estimated
 local NEEDS_FRAMES = 30 --frames the needs of a squad are kept (a cost, not a choice)
 local AVOID_FRAMES = 90 --@tune 45 180 frames between two looks at the road of a squad on its way
-local AVOID_COST = 60 --@tune 24 240 added to a step into a cell near a bad contact (a straight step is 12)
-MilitaryTM.AVOID_COST = AVOID_COST --the road of a builder too (PlacementTM:SafeRoad)
 local WAIT_FRAMES = 1800 --@tune 900 3600 frames a squad waits for its force to be enough before it gives up
 local MEMO_KEY = 65536 --x times this plus z: the hash of a point of a road (an elmo of x is more than a map of z)
 
@@ -189,37 +187,6 @@ function MilitaryTM:blobWithin(blobsam, x, z, reach)
 	return false
 end
 
---the costs of a road that avoids the bad contacts of the first count points of ROUTE: AVOID_COST in the cells within
---the circle of the squad of the blobs near them (not in the fight at the goal); a layer of GridGM, used again
-function MilitaryTM:avoidCosts(SQUAD, count)
-	local gridgm, blobsam = self.ai.gridgm, self.ai.blobsam
-	local COSTS = self.AVOID_COSTS or gridgm:NewDense(0)
-	self.AVOID_COSTS = COSTS
-	COSTS:Clear()
-	local GOAL, ROUTE, CELLS = SQUAD.GOAL, self.ROUTE, self.AVOID_CELLS
-	local circle = self:Circle(SQUAD)
-	local goal = circle * circle
-	for n = 1, count do
-		local x, z = ROUTE[2 * n - 1], ROUTE[2 * n]
-		if Toolbox.DistanceSquared(x, z, GOAL.x, GOAL.z) > goal and self:blobWithin(blobsam, x, z, circle) then
-			if self:Estimate(SQUAD, x, z, nil) < self.EXIT then
-				for _, kind in ipairs(KINDS) do
-					for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-						local far = circle + BLOB.radius
-						if Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) <= far * far then
-							local X, Z = gridgm:RawPosToGrid(BLOB.POS.x, 0, BLOB.POS.z)
-							for k = 1, gridgm:AreaCells(X, Z, gridgm:RangeInCells(far), CELLS) do
-								COSTS:Set(CELLS[k], AVOID_COST)
-							end
-						end
-					end
-				end
-			end
-		end
-	end
-	return COSTS
-end
-
 --the squad on its way to the goal of an attack, at its turn every AVOID_FRAMES: a bad contact on the rest of its road
 --makes it take a road that avoids it, or wait (true: it had an order, or waits). The rest of its road: the steps left,
 --on a road that avoids; else the path to the goal
@@ -246,7 +213,7 @@ function MilitaryTM:TurnOnTheRoad(SQUAD, frame)
 		end
 		return false
 	end
-	local COSTS = self:avoidCosts(SQUAD, count)
+	local COSTS = self.ai.threatam:RoadCosts(SQUAD.UNIT)
 	local STEPS = SQUAD.STEPS
 	local steps = self.ai.pathgm:Path(SQUAD.mtype, self.ai.allyId, x, z, GOAL.x, GOAL.z, STEPS, COSTS, true)
 	if steps >= 2 and not self:badContact(SQUAD, self:routeOf(x, z, STEPS, 1, steps)) then

@@ -15,8 +15,6 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_ROAD = {} ---@type number[] the turns of the last road of SafeRoad: x, z in a row
-	self.THREAT_COSTS = nil ---@type table? the costs of the threat for a type of builder (threatCosts), a dense layer
-	self.threatCostsFrame, self.threatCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
 end
 
 --the spots the builder may take, in SPOT_LIST, the closest first: within reach of centreX, centreZ if given; how many,
@@ -113,7 +111,7 @@ end
 
 --the road of a builder of type UNIT from x, z to toX, toZ: the threat of ThreatAM for it on the cells it crosses, but
 --the cell where it stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell
---with threat costs AVOID_COST more (the cost of the squads, military_route.lua), if that one crosses none. In SAFE_ROAD
+--with threat costs more (ThreatAM:RoadCosts, the costs of the squads too), if that one crosses none. In SAFE_ROAD
 --x and z of its turns (PathGM, turnsOnly), the last at toX, toZ: how many; 0 when the shortest road crosses no threat
 --(or there is none: the order goes as before); nil when every road crosses a threat
 function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
@@ -122,7 +120,7 @@ function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 	if count == 0 or not self:roadThreat(UNIT, x, z, count) then
 		return 0
 	end
-	count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, self:threatCosts(UNIT), true)
+	count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, self.ai.threatam:RoadCosts(UNIT), true)
 	if count > 0 and not self:roadThreat(UNIT, x, z, count) then
 		return count
 	end
@@ -146,23 +144,6 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 		lastX, lastZ = pointX, pointZ
 	end
 	return false
-end
-
---AVOID_COST in the cells with threat for UNIT, 0 in the others: a dense layer used again, made again at another frame
---or for another type
-function PlacementTM:threatCosts(UNIT)
-	local frame = Spring.GetGameFrame()
-	local COSTS = self.THREAT_COSTS or self.ai.gridgm:NewDense(0)
-	self.THREAT_COSTS = COSTS
-	if self.threatCostsFrame == frame and self.threatCostsUNIT == UNIT then
-		return COSTS
-	end
-	self.threatCostsFrame, self.threatCostsUNIT = frame, UNIT
-	local threatam, cost = self.ai.threatam, MilitaryTM.AVOID_COST
-	for i = 1, COSTS.size do
-		COSTS:Set(i, threatam:ThreatFor(UNIT, i) > 0 and cost or 0)
-	end
-	return COSTS
 end
 
 --of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or

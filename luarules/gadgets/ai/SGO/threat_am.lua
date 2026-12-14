@@ -11,6 +11,9 @@ local UNKNOWN_RANGE = 600 --@tune 300 1200
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
 local CHANNEL = DebugGM.CHANNELS.threatam ---@type integer of the drawings
+--added to a step of a road into a cell with only mobile enemies that shoot there (RoadCosts; a straight step is 12)
+local AVOID_COST = 60 --@tune 24 240
+ThreatAM.AVOID_COST = AVOID_COST
 
 function ThreatAM:Name()
 	return "ThreatAM"
@@ -30,6 +33,8 @@ function ThreatAM:Init()
 	self:EchoDebug("ThreatAM START")
 	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
 	self.CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
+	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
+	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
 	self:mobile()
 	self:EchoDebug("ThreatAM STOP")
 end
@@ -58,6 +63,27 @@ end
 function ThreatAM:ThreatFor(UNIT, i) --what a unit of type UNIT risks in the cell i
 	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	return self.THREAT_STATIC[layer]:Get(i) + self.THREAT_MOBILE[layer]:Get(i)
+end
+
+--the costs of a road of a unit of type UNIT (order 33, pandaro), the squads and the builders (PathGM: added to a step
+--into the cell, a straight step is 12): in a cell, the metal of the enemy turrets that cover it (THREAT_STATIC, whole
+--up to their range); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0. Made again at another
+--frame or for another type
+function ThreatAM:RoadCosts(UNIT)
+	local frame = self.game:Frame()
+	local COSTS = self.ROAD_COSTS or self.ai.gridgm:NewDense(0)
+	self.ROAD_COSTS = COSTS
+	if self.roadCostsFrame == frame and self.roadCostsUNIT == UNIT then
+		return COSTS
+	end
+	self.roadCostsFrame, self.roadCostsUNIT = frame, UNIT
+	local DEPTH, STATIC, MOBILE = self.ai.mapgm.TERRAIN.DEPTH, self.THREAT_STATIC, self.THREAT_MOBILE
+	for i = 1, COSTS.size do
+		local layer = Toolbox.ThreatLayerAt(UNIT, DEPTH:Get(i))
+		local static = STATIC[layer]:Get(i)
+		COSTS:Set(i, static >= 1 and math.floor(static) or MOBILE[layer]:Get(i) > 0 and AVOID_COST or 0)
+	end
+	return COSTS
 end
 
 -- THREAT_STATIC: only the events of EnemyAM change it

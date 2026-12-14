@@ -650,6 +650,14 @@ local function newAI(world)
 		ThreatFor = function(_, _, i)
 			return world.threat[i] or 0
 		end,
+		-- world.threat as the metal of the turrets that cover the cell
+		RoadCosts = function()
+			local COSTS = world.grid:NewDense(0)
+			for i, threat in pairs(world.threat) do
+				COSTS:Set(i, math.floor(threat))
+			end
+			return COSTS
+		end,
 	}
 	-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
 	ai.coveram = {

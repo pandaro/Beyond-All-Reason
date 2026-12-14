@@ -184,7 +184,6 @@ function MilitaryTM:Init()
 	self.CLAIMED = {} ---@type table<integer, integer> cell -> the scout that goes there
 	self.PATH = {} ---@type number[] what PathGM:Path gives
 	self.ROUTE = {} ---@type number[] the points of a road, x and z in a row (military_route.lua)
-	self.AVOID_COSTS = nil ---@type table? the costs of a road that avoids, a dense layer of GridGM (military_route.lua)
 	self.REZ_WHY = {} ---@type table<string, integer> why of ALT -> the rez, for the line rez (military_rez.lua)
 	self.rezFightsLine = 0 ---@type integer the FIGHTs of the rez at the last line rez
 	self.rezMetal = 0 ---@type number the metal of the units resurrected by our rez
