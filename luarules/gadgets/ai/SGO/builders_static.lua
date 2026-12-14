@@ -242,3 +242,38 @@ function BuildersTM:staticLine(builder, job)
 		)
 	end
 end
+
+function BuildersTM:drawFront(frame)
+	if frame < (self.frontDrawn or 0) + 1800 then
+		return
+	end
+	self.frontDrawn = frame
+	self.FRONT_MARKS = self.FRONT_MARKS or {}
+	for _, P in ipairs(self.FRONT_MARKS) do
+		Spring.MarkerErasePosition(P[1], P[2], P[3], nil, false, nil, true)
+	end
+	self.FRONT_MARKS = {}
+	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
+	local COVER = self.ai.coveram.COVER.G
+	local least, bestX, bestZ = math.huge, nil, nil
+	for k = 1, buildingstm:SpotCount() do
+		local x, z, finished = buildingstm:Extractor(k)
+		if finished then
+			local enemyX, enemyZ = self:frontEnemy(x, z)
+			local distance = math.max(math.sqrt((enemyX - x) ^ 2 + (enemyZ - z) ^ 2), 1)
+			local weight = (COVER:Get(grid:RawPosToIndex(x, z)) + 85) * distance
+			local y = Spring.GetGroundHeight(x, z)
+			local toX, toZ = x + (enemyX - x) * 400 / distance, z + (enemyZ - z) * 400 / distance
+			Spring.MarkerAddLine(x, y, z, toX, Spring.GetGroundHeight(toX, toZ), toZ, true)
+			self.FRONT_MARKS[#self.FRONT_MARKS + 1] = { x, y, z }
+			if weight < least then
+				least, bestX, bestZ = weight, x, z
+			end
+		end
+	end
+	if bestX then
+		local y = Spring.GetGroundHeight(bestX, bestZ)
+		Spring.MarkerAddPoint(bestX, y, bestZ, string.format("front t%d %d", self.teamId, least / 1000), true)
+		self.FRONT_MARKS[#self.FRONT_MARKS + 1] = { bestX, y, bestZ }
+	end
+end
