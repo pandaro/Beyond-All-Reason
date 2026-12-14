@@ -637,6 +637,14 @@ local function newAI(world)
 		WreckMetal = function()
 			return world.wreckRez or 0, world.wreckReclaim or 0
 		end,
+		-- the metal in the wrecks of a cell: world.wrecks[i] = { rez, reclaim }
+		Wrecks = function(_, i)
+			local WRECK = world.wrecks and world.wrecks[i]
+			if not WRECK then
+				return 0, 0
+			end
+			return WRECK[1], WRECK[2]
+		end,
 	}
 	ai.threatam = {
 		ThreatFor = function(_, _, i)

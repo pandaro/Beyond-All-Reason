@@ -1,7 +1,8 @@
 --the support of SquadsTM (squads_tm.lua). A support unit (radar, jammer, targeting, antiair, a shield: categories of
 --ArmyGM, MilitaryTM.IsSupport; a rez, military_rez.lua) makes no squad: it guards a unit of the closest active squad that
---it reaches, and finds another when that one is gone. A rez follows only an active squad of its network, with a FIGHT
---behind it (rezFight) instead of the guard; with its squad no longer active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
+--it reaches, and finds another when that one is gone. A rez goes to a cell of wrecks (rezArea, order 32); without one it
+--follows only an active squad of its network, with a FIGHT behind it (rezFight) instead of the guard; with its squad no
+--longer active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
 --StrategyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
 --missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a defense
 --with damage by planes within the range on the air of the antiair from its goal, DamageAM) comes first for an
@@ -37,7 +38,9 @@ function SquadsTM:turnSupports() --every support that is not with a squad it may
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
 		if support.rez and not support.wounded then
-			if self:followsWell(support) and support.attached.state == "active" then
+			if self:rezArea(support) then
+				support.attached, support.guarded, support.waiting = false, false, false
+			elseif self:followsWell(support) and support.attached.state == "active" then
 				self:rezFight(support, support.attached)
 			else
 				self:attach(support)
@@ -187,6 +190,34 @@ function SquadsTM:rezFight(support, SQUAD)
 	support.rezX, support.rezZ, support.rezAlt = x, z, alt
 	self:UnitOrder(support, CMD.FIGHT, x, z, nil, MilitaryTM.RezOptions(alt))
 	self.counts.rezFights = self.counts.rezFights + 1
+end
+
+--the rez in its cell of wrecks (MilitaryTM:RezCell): one FIGHT to the middle of the cell, with ALT or not (RezAlt),
+--given again only when the cell or ALT changes. False without a cell
+function SquadsTM:rezArea(support)
+	local militarytm = self.ai.militarytm
+	local i = militarytm:RezCell(support)
+	support.rezCell = i
+	if not i then
+		return false
+	end
+	local POS = self.ai.gridgm.CELLS[i].POS
+	local alt, why = militarytm:RezAlt(support, POS.x, POS.z)
+	support.rezWhy = why
+	if support.rezX == POS.x and support.rezZ == POS.z and alt == support.rezAlt then
+		return true
+	end
+	support.rezX, support.rezZ, support.rezAlt = POS.x, POS.z, alt
+	self:UnitOrder(support, CMD.FIGHT, POS.x, POS.z, nil, MilitaryTM.RezOptions(alt))
+	self.counts.rezFights = self.counts.rezFights + 1
+	return true
+end
+
+--a rez idle in its cell of wrecks: what the engine found there is done, the cell is left (EcoAM sees it late)
+function SquadsTM:rezIdle(support)
+	if support.rezCell then
+		support.rezLeft, support.rezCell = support.rezCell, nil
+	end
 end
 
 --a unit of a squad of attack is hit (attacker: the unit of the framework, nil if unknown): by a plane, the antiair may

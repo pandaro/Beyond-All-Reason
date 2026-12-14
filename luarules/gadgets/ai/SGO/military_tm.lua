@@ -394,6 +394,8 @@ function MilitaryTM:Idle(behaviour)
 	if behaviour.wounded then
 		self:repairIdle(behaviour)
 		return
+	elseif behaviour.rez then
+		self.squadstm:rezIdle(behaviour)
 	end
 	local SQUAD = behaviour.squad
 	if not SQUAD then

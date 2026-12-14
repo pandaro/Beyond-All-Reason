@@ -106,6 +106,33 @@ describe("SGO military_rez", function()
 			assert.truthy(militarytm:RezText():find(" fights=0 resurrected=0$"))
 		end)
 
+		it("goes to the cell of wrecks closest to the base, one rez a cell, and leaves the one where it went idle", function()
+			local A, B, C = M.cell(3, 2), M.cell(4, 3), M.cell(2, 2) -- the base at 384, 384: C its cell, A next to it
+			world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 }, [C] = { 10, 0 } }
+			world.threat[C] = 5 -- the closest, with threat
+			local squadstm = militarytm.squadstm
+			local first, second = M.unit("armrectr"), M.unit("armrectr")
+			squadstm:turnSupports()
+			assert.same({ A, B }, { first.rezCell, second.rezCell })
+			local FIGHTS = M.ordersOf(CMD.FIGHT)
+			assert.equal(2, #FIGHTS)
+			assert.same({ first.id, 640, 384, CMD.OPT_ALT }, {
+				FIGHTS[1].unit,
+				FIGHTS[1].params[1][1],
+				FIGHTS[1].params[1][3],
+				FIGHTS[1].options[1],
+			})
+			assert.same({ second.id, 896, 640 }, { FIGHTS[2].unit, FIGHTS[2].params[1][1], FIGHTS[2].params[1][3] })
+			squadstm:turnSupports() -- the same cells: no order
+			assert.equal(2, #M.ordersOf(CMD.FIGHT))
+			militarytm:Idle(first) -- done there: it leaves the cell, and no other is free
+			squadstm:turnSupports()
+			assert.same({ false, A }, { first.rezCell or false, first.rezLeft })
+			world.wrecks[B] = nil -- the second has no cell: it takes the one the first left
+			squadstm:turnSupports()
+			assert.equal(A, second.rezCell)
+		end)
+
 		it("does not follow a squad of another network, and goes to the rally point when its squad retreats", function()
 			local list = M.army(4)
 			local SQUAD = M.squadOf(list[1])

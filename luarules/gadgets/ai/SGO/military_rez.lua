@@ -1,8 +1,11 @@
 --the rez of MilitaryTM (order 30, the user, 10 and 14 December 2026): the rez and the layers of mines (LotsGM: the
---purpose rez; a squad of vehicles takes the layers, one of bots the rez) are always with the army, never free on the
---fields of battle. A rez is a support of a squad (squads_supports.lua): it follows the closest active squad of its
---network, with one order, FIGHT, behind it (SquadsTM:rezFight); the engine repairs, then resurrects (only with ALT), then
---reclaims (with ALT only what cannot be resurrected). It is not in the force of the squad; with the squad not active
+--purpose rez; a squad of vehicles takes the layers, one of bots the rez) are counted with the army (RezWant). By areas
+--(order 32, the user: from the line behind toward the front): a rez goes to the cell of wrecks closest to the base
+--(RezCell: metal in the wrecks of EcoAM, no threat for it, reached, no other rez of ours there) with one FIGHT to its
+--middle (SquadsTM:rezArea); the cell where it went idle it leaves for another. Without such a cell it is a support of
+--a squad (squads_supports.lua): it follows the closest active squad of its network, with one order, FIGHT, behind it
+--(SquadsTM:rezFight). The engine repairs, then resurrects (only with ALT), then reclaims (with ALT only what cannot be
+--resurrected). It is not in the force of the squad; with the squad not active
 --(it retreats) it goes to the rally point first. The layers lay no mine for now: they repair and reclaim the same way.
 --How many (RezWant, for the option batch:rez of TacticTM): of every network, one for every squad with units at least,
 --and one every REZ_EVERY units of its squads, REZ_EVERY from REZ_EVERY_FEW (few wrecks, tight economy) to REZ_EVERY_MANY
@@ -151,6 +154,49 @@ function MilitaryTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	if BUILDER and BUILDER.canResurrect and Spring.GetUnitTeam(builderId) == self.teamId then
 		self.rezMetal = self.rezMetal + (DEFS[unitDefId].metalCost or 0)
 	end
+end
+
+--the cell of wrecks of the rez (support): its own while it is good, else the good one closest to the base centre that no
+--other rez of ours has and that is not the one it left idle (rezLeft); nil if none, or without a base. Good: metal in the
+--wrecks (EcoAM:Wrecks), no threat for it (ThreatAM), reached from where it is (MapGM)
+function MilitaryTM:RezCell(support)
+	local x, z = support:Position()
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not x or not baseX then
+		return nil
+	end
+	local own = support.rezCell
+	if own and own ~= support.rezLeft and self:rezCellGood(support, own, x, z) then
+		return own
+	end
+	local CELLS, best, least = self.ai.gridgm.CELLS, nil, math.huge ---@type table[], integer?, number
+	for i = 1, self.ai.gridgm.gridArea do
+		local POS = CELLS[i].POS
+		local far = Toolbox.DistanceSquared(POS.x, POS.z, baseX, baseZ)
+		local free = far < least and i ~= support.rezLeft
+		if free and self:rezCellGood(support, i, x, z) and not self:rezCellTaken(support, i) then
+			best, least = i, far
+		end
+	end
+	return best
+end
+
+function MilitaryTM:rezCellGood(support, i, x, z)
+	local rez, reclaim = self.ai.ecoam:Wrecks(i)
+	if rez + reclaim <= 0 or self.ai.threatam:ThreatFor(support.UNIT, i) > 0 then
+		return false
+	end
+	local POS = self.ai.gridgm.CELLS[i].POS
+	return self.ai.mapgm:Reachable(support.UNIT.mtype, x, z, POS.x, POS.z)
+end
+
+function MilitaryTM:rezCellTaken(support, i) --another rez of ours has the cell
+	for _, OTHER in ipairs(self.squadstm.SUPPORTS) do
+		if OTHER ~= support and OTHER.rezCell == i then
+			return true
+		end
+	end
+	return false
 end
 
 function MilitaryTM.RezOptions(alt) --the options of the FIGHT: ALT or none
