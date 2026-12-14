@@ -247,3 +247,80 @@ function BuildersTM:staticLine(builder, job)
 		)
 	end
 end
+
+function BuildersTM:drawFront(frame)
+	local alliesam, enemyam = self.ai.alliesam, self.ai.enemyam
+	if frame < (alliesam.frontDrawn or 0) + 1800 then
+		return
+	end
+	alliesam.frontDrawn = frame
+	for _, P in ipairs(alliesam.FRONT_MARKS or {}) do
+		Spring.MarkerErasePosition(P[1], P[2], P[3], nil, false, nil, true)
+	end
+	alliesam.FRONT_MARKS = {}
+	local ox, oz, on, ex, ez, en = 0, 0, 0, 0, 0, 0
+	for _, team in ipairs(alliesam.TEAMS) do
+		local S = alliesam.STARTS[team]
+		if S and not alliesam.DEAD[team] then
+			ox, oz, on = ox + S.x, oz + S.z, on + 1
+		end
+	end
+	for team, S in pairs(enemyam.STARTS) do
+		if not enemyam.DEAD[team] then
+			ex, ez, en = ex + S.x, ez + S.z, en + 1
+		end
+	end
+	if on == 0 then
+		return
+	end
+	local W, H = self.ai.gridgm.elmoMapSizeX, self.ai.gridgm.elmoMapSizeZ
+	ox, oz = ox / on, oz / on
+	if en > 0 then
+		ex, ez = ex / en, ez / en
+	else
+		ex, ez = W - ox, H - oz
+	end
+	local len = math.max(math.sqrt((ex - ox) ^ 2 + (ez - oz) ^ 2), 1)
+	local dx, dz = (ex - ox) / len, (ez - oz) / len
+	local px, pz = -dz, dx
+	local BEST = {}
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, "mex")) do
+			if CARD.finished and CARD.x then
+				local u = (CARD.x - ox) * dx + (CARD.z - oz) * dz
+				local v = (CARD.x - ox) * px + (CARD.z - oz) * pz
+				local bin = math.floor(v / 512)
+				if not BEST[bin] or u > BEST[bin][1] then
+					BEST[bin] = { u, CARD.x, CARD.z }
+				end
+			end
+		end
+	end
+	local BINS = {}
+	for bin in pairs(BEST) do
+		BINS[#BINS + 1] = bin
+	end
+	table.sort(BINS)
+	if #BINS == 0 then
+		return
+	end
+	local function toEdge(x, z, vx, vz)
+		local t = math.huge
+		if vx > 0 then t = math.min(t, (W - x) / vx) elseif vx < 0 then t = math.min(t, -x / vx) end
+		if vz > 0 then t = math.min(t, (H - z) / vz) elseif vz < 0 then t = math.min(t, -z / vz) end
+		return x + vx * t, z + vz * t
+	end
+	local POINTS = {}
+	local first, last = BEST[BINS[1]], BEST[BINS[#BINS]]
+	POINTS[1] = { toEdge(first[2], first[3], -px, -pz) }
+	for _, bin in ipairs(BINS) do
+		POINTS[#POINTS + 1] = { BEST[bin][2], BEST[bin][3] }
+	end
+	POINTS[#POINTS + 1] = { toEdge(last[2], last[3], px, pz) }
+	for n = 1, #POINTS - 1 do
+		local A, B = POINTS[n], POINTS[n + 1]
+		local ya, yb = Spring.GetGroundHeight(A[1], A[2]), Spring.GetGroundHeight(B[1], B[2])
+		Spring.MarkerAddLine(A[1], ya, A[2], B[1], yb, B[2], true)
+		alliesam.FRONT_MARKS[#alliesam.FRONT_MARKS + 1] = { A[1], ya, A[2] }
+	end
+end
