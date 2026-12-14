@@ -29,12 +29,12 @@ local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a sq
 --ENTER and EXIT: the values of pandaro (13 December 2026, decision 89), to be tuned
 local ENTER = 3 --@tune 1 10 our metal over theirs over which an attack starts, and a place is safe
 local EXIT = 0.5 --@tune 0.1 1.1 our metal over theirs under which a squad engaged for MIN_ENGAGE retreats
-local MIN_ENGAGE = 150 --@tune 60 300 frames an engaged squad stays, whatever the estimate
+local MIN_ENGAGE = 90 --@tune 60 300 frames an engaged squad stays, whatever the estimate
 local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it never retreats
 local RETREAT_JOIN = 1500 --@tune 750 3000 elmos from the squad within which a squad of ours is a place to retreat to
 local HURT_FRAMES = 150 --@tune 60 300 frames after the last damage that a squad takes before it kites
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward an engaged squad outruns it
-local RETREAT_TURRET = 800 --@tune 400 1600 elmos from the squad within which a turret of ours is where it goes from a faster enemy
+local RETREAT_TURRET = 1200 --@tune 400 1600 elmos from the squad within which a turret of ours is where it goes from a faster enemy
 local OUTRUN = 1 --@tune 0.8 1.5 the speed of an enemy over the one of the slowest unit of the squad times this outruns it
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
 --the kiting: where a squad of longer range keeps the closest enemy in contact, between the range of the enemy (0) and
