@@ -1304,7 +1304,8 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 	)
 end
 
---a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer: by the free builder
+--a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer (of the ground: on the front
+--point by the entry road, BuildersTM:entryTower, order 36, if any): by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
 --mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (PlacementTM:Failed)
 function BuildersTM:tryDefence(builder, INTENT)
@@ -1320,7 +1321,12 @@ function BuildersTM:tryDefence(builder, INTENT)
 	end
 	local role = TARGET.kind == "base" and "mix" or "outpost"
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
-	local key, x, z = placementtm:PlaceWithin(role, defID, builder, TARGET.x, TARGET.z, range, TARGET.layer)
+	local atX, atZ = TARGET.x, TARGET.z
+	if TARGET.layer == "G" then --order 36: a tower of the ground on the front point by the entry road, if any
+		local entryX, entryZ = self:entryTower(builder, defID)
+		atX, atZ, role = entryX or atX, entryZ or atZ, entryX and "outpost" or role
+	end
+	local key, x, z = placementtm:PlaceWithin(role, defID, builder, atX, atZ, range, TARGET.layer)
 	if not key then
 		placementtm:Failed(TARGET)
 		return false

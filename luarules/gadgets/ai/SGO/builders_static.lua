@@ -98,17 +98,17 @@ function BuildersTM:staticTry(builder, job) --the job done by the builder, true 
 	return defID ~= nil and self:staticTower(builder, defID, TOWER[1], job)
 end
 
---a tower defID of the layer: of the ground in front of an extractor of ours (frontMex, order 33), else (the air, or no
---extractor finished) on the point of the layer with the best score of PlacementTM (OrderPlace, only a point: not the
+--a tower defID of the layer: of the ground on the front point by the entry road (entryTower, order 36), else (the air,
+--or no front point) on the point of the layer with the best score of PlacementTM (OrderPlace, only a point: not the
 --base that OrderPlace gives without one); in a cell of the role outpost within the range of the tower from it
 function BuildersTM:staticTower(builder, defID, layer, job)
 	if not self:builds(builder, defID) then
 		return false
 	end
 	local placementtm = self.ai.placementtm
-	local x, z, mexX, mexZ, weight, distance = nil, nil, nil, nil, nil, nil ---@type number?, number?, number?, number?, number?, number?
+	local x, z, pointX, pointZ, cost = nil, nil, nil, nil, nil ---@type number?, number?, number?, number?, number?
 	if layer == "G" then
-		x, z, mexX, mexZ, weight, distance = self:frontMex(builder, defID)
+		x, z, pointX, pointZ, cost = self:entryTower(builder, defID)
 	end
 	if not x then
 		local role ---@type string?
@@ -125,70 +125,61 @@ function BuildersTM:staticTower(builder, defID, layer, job)
 	builder:Build("defence", key, defID, placeX, placeZ)
 	builder.need = "static:" .. job
 	placementtm:Taken()
-	if mexX then
-		local text = string.format("mex=%d,%d weight=%d distance=%d", mexX, mexZ, weight, distance)
+	if pointX then
+		local text = string.format("def=%s point=%d,%d cost=%d", self.ai.armygm.DEFS[defID].name, pointX, pointZ, cost)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "front", text)
 	end
 	return true
 end
 
---the ground towers of a static (order 33, the line of pandaro in its short form): of our finished extractors that the
---builder reaches, the one with the least (metal of the turrets of the alliance that cover it, CoverAM, + metal of the
---light tower of the faction) x its distance from the enemy (frontEnemy), with room for the tower at its point
---(PlacementTM:TowerRoom, order 34). Its point on the side of the enemy, as far as the radius of the extractor and of the
---tower: x, z, and the extractor, its weight and distance; nil without one
-function BuildersTM:frontMex(builder, defID)
-	local buildingstm, DEFS, grid = self.ai.buildingstm, self.ai.armygm.DEFS, self.ai.gridgm
-	local lightID = self.ai.compositiontm:TowerOf(builder.UNIT, "G", "light")
-	local light = DEFS[lightID or defID].metalCost
-	local COVER, placementtm = self.ai.coveram.COVER.G, self.ai.placementtm
-	local apart = DEFS[self.DEFS.mex or defID].radius + DEFS[defID].radius
-	local least, bestX, bestZ, bestDistance, pointX, pointZ = math.huge, nil, nil, 0, 0, 0 ---@type number, number?, number?, number, number, number
-	for k = 1, buildingstm:SpotCount() do
-		local x, z, finished = buildingstm:Extractor(k)
-		if finished then
-			local enemyX, enemyZ = self:frontEnemy(x, z)
-			local distance = math.sqrt((enemyX - x) ^ 2 + (enemyZ - z) ^ 2)
-			local weight = (COVER:Get(grid:RawPosToIndex(x, z)) + light) * distance
-			local ahead = apart / math.max(distance, 1)
-			local aheadX, aheadZ = x + (enemyX - x) * ahead, z + (enemyZ - z) * ahead
-			if
-				weight < least
-				and self:mayDefend(builder, defID, x, z)
-				and placementtm:TowerRoom(defID, "G", aheadX, aheadZ, builder)
-			then
-				least, bestX, bestZ, bestDistance, pointX, pointZ = weight, x, z, distance, aheadX, aheadZ
-			end
-		end
-	end
-	if not bestX then
+--the ground tower of a static (order 36, pandaro): on the front point closest to the entry road (the least distance from
+--its waypoints), on the side of the enemy as far as the radius of the tower; with no room there (PlacementTM:TowerRoom)
+--or where the builder may not defend, the next closest. The entry road: the cheapest road (PathGM) from the enemy of the
+--line (BuildingsTM:EnemyOf) to the middle of our base, a cell dearer by the metal of our towers that cover it (CoverAM),
+--one search for every tower to place. x, z, the front point and the cost of the road (the costs of its cells); nil
+--without a front point or a road
+function BuildersTM:entryTower(builder, defID)
+	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
+	local FX, FZ, count = buildingstm:Line()
+	local baseX, baseZ = buildingstm:BaseCentre()
+	if count == 0 or not baseX then
 		return nil
 	end
-	return pointX, pointZ, bestX, bestZ, least, bestDistance
-end
-
---the enemy of an extractor at x, z: the closest of the starts of the enemy teams alive and of the enemy buildings seen
---(EnemyAM); without them, the mirror of our start through the middle of the map
-function BuildersTM:frontEnemy(x, z)
-	local enemyam = self.ai.enemyam
-	local least, bestX, bestZ = math.huge, nil, nil ---@type number, number?, number?
-	for team, START in pairs(enemyam.STARTS) do
-		local distance = (START.x - x) ^ 2 + (START.z - z) ^ 2
-		if distance < least and not enemyam.DEAD[team] then
-			least, bestX, bestZ = distance, START.x, START.z
+	local enemyX, enemyZ = buildingstm:EnemyOf(baseX, baseZ)
+	local COSTS, COVER = self.ENTRY_COSTS or grid:NewDense(0), self.ai.coveram.COVER.G
+	local ROAD, TRIED = self.ENTRY_ROAD or {}, self.ENTRY_TRIED or {}
+	self.ENTRY_COSTS, self.ENTRY_ROAD, self.ENTRY_TRIED = COSTS, ROAD, TRIED
+	for i = 1, COSTS.size do
+		COSTS:Set(i, math.floor(COVER:Get(i)))
+	end
+	local steps = self.ai.pathgm:Path(builder.UNIT.mtype, self.ai.allyId, enemyX, enemyZ, baseX, baseZ, ROAD, COSTS)
+	local cost = 0
+	for n = 1, steps do
+		cost = cost + COSTS:Get(grid:RawPosToIndex(ROAD[2 * n - 1], ROAD[2 * n]) or 1)
+	end
+	for n = 1, count do
+		TRIED[n] = steps == 0
+	end
+	local apart = self.ai.armygm.DEFS[defID].radius or 0
+	for _ = 1, steps > 0 and count or 0 do
+		local best, least = 0, math.huge
+		for n = 1, count do
+			for k = 1, TRIED[n] and 0 or steps do
+				local distance = (ROAD[2 * k - 1] - FX[n]) ^ 2 + (ROAD[2 * k] - FZ[n]) ^ 2
+				if distance < least then
+					best, least = n, distance
+				end
+			end
+		end
+		TRIED[best] = true
+		local x, z = FX[best], FZ[best]
+		local length = math.max(math.sqrt((enemyX - x) ^ 2 + (enemyZ - z) ^ 2), 1)
+		local aheadX, aheadZ = x + (enemyX - x) * apart / length, z + (enemyZ - z) * apart / length
+		local room = self.ai.placementtm:TowerRoom(defID, "G", aheadX, aheadZ, builder)
+		if room and self:mayDefend(builder, defID, aheadX, aheadZ) then
+			return aheadX, aheadZ, x, z, cost
 		end
 	end
-	for _, BUILDING in pairs(enemyam.STATICS) do
-		local distance = (BUILDING.POS.x - x) ^ 2 + (BUILDING.POS.z - z) ^ 2
-		if distance < least then
-			least, bestX, bestZ = distance, BUILDING.POS.x, BUILDING.POS.z
-		end
-	end
-	if bestX then
-		return bestX, bestZ
-	end
-	local grid, START = self.ai.gridgm, self.ai.alliesam.STARTS[self.teamId] or { x = x, z = z }
-	return grid.elmoMapSizeX - START.x, grid.elmoMapSizeZ - START.z
 end
 
 --a radar of the faction near the extractor of ours closest to the builder that no radar of ours reaches (staticRadar,

@@ -1750,18 +1750,36 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
-	describe("the front of the static (order 33)", function()
-		it("frontEnemy: the closest start of an enemy alive or enemy building seen, else the mirror of our start", function()
-			local grid = world.ai.gridgm
-			world.ai.alliesam.STARTS = { [builderstm.teamId] = { x = 384, z = 384 } }
-			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, { builderstm:frontEnemy(300, 300) })
+	describe("the enemy and the entry road of the static (orders 33, 36)", function()
+		it("EnemyOf: the closest start of an enemy alive or enemy building seen, else the mirror of our start", function()
+			local grid, buildingstm = world.ai.gridgm, world.ai.buildingstm
+			local function enemy()
+				local x, z = buildingstm:EnemyOf(300, 300)
+				return { x, z }
+			end
+			world.ai.enemyam.STARTS = {}
+			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, enemy())
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
-			assert.same({ 900, 700 }, { builderstm:frontEnemy(300, 300) })
+			assert.same({ 900, 700 }, enemy())
 			world.statics[950] = { POS = { x = 600, z = 300 } }
-			assert.same({ 600, 300 }, { builderstm:frontEnemy(300, 300) })
+			assert.same({ 600, 300 }, enemy())
 			world.statics[950] = nil
 			world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
-			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, { builderstm:frontEnemy(300, 300) })
+			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, enemy())
+		end)
+
+		it("entryTower: on the front point closest to the entry road, toward the enemy; else the next", function()
+			local buildingstm = world.ai.buildingstm
+			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
+			buildingstm.Line = function() -- the road goes straight from 900, 700 to the base
+				return { 1100, 640 }, { 300, 560 }, 2
+			end
+			local x, z, pointX, pointZ = builderstm:entryTower(builder, ids.armllt)
+			assert.same({ 640, 560 }, { pointX, pointZ })
+			assert.is_true(x >= 640 and z >= 560) -- toward the enemy, by the radius of the tower
+			SgoTeam.place(world, 990, "armllt", 1, x, z) -- no room there now: the next one
+			_, _, pointX, pointZ = builderstm:entryTower(builder, ids.armllt)
+			assert.same({ 1100, 300 }, { pointX, pointZ })
 		end)
 	end)
 end)
