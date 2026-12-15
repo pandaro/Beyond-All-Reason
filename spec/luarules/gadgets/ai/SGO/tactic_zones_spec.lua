@@ -222,12 +222,44 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal("eco", builders(1))
 		end)
 
-		-- the 6th out, after 3 of the expansion, is static (STATIC_AFTER, order 25): out of the row, the 7th is its 6th
+		-- order 36: no static is born (swapRoles makes them)
 		it("are eco the 1st, the 4th, the 7th of the row in the order they came out (decision 68)", function()
-			local roles = "eco,expansion,expansion,eco,expansion,static,expansion"
+			local roles = "eco,expansion,expansion,eco,expansion,expansion,eco" -- order 36: no static is born
 			assert.are.equal(roles, builders(7))
 			SgoTeam.place(world, 30, "armck", 1, 900, 600) -- not out yet: not in the row
 			assert.are.equal("expansion", tactictm:BuilderRole(SgoTeam.behaviour(world, 30)))
+		end)
+
+		-- order 36: the expanders wanted are the free and safe spots / 3, up; the others of the row not eco are static
+		it("swap between expansion and static, one a turn, toward the free and safe spots / 3", function()
+			assert.are.equal("eco,expansion,expansion,eco", builders(4))
+			world.env.DebugGM.BLACKBOX = true
+			local safe = 3
+			placementtm.SafeSpots = function()
+				return safe
+			end
+			for n = 1, 4 do
+				builderstm.BUILDERS[20 + n].ready = true
+			end
+			local function roles()
+				local ROLES = {}
+				for n = 1, 4 do
+					ROLES[n] = tactictm:BuilderRole(builderstm.BUILDERS[20 + n])
+				end
+				return table.concat(ROLES, ",")
+			end
+			tactictm:swapRoles()
+			local first = roles()
+			assert.is_true(first == "eco,static,expansion,eco" or first == "eco,expansion,static,eco")
+			tactictm:swapRoles() -- at the count: nothing
+			assert.are.equal(first, roles())
+			safe = 0 -- no spot: all static
+			tactictm:swapRoles()
+			assert.are.equal("eco,static,static,eco", roles())
+			safe = 6
+			tactictm:swapRoles()
+			tactictm:swapRoles()
+			assert.are.equal("eco,expansion,expansion,eco", roles())
 		end)
 
 		it("are counted again when one dies: the row is shorter", function()

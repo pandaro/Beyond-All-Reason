@@ -15,6 +15,8 @@ function PlacementTM:initSpots() --tables used again by every call
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_ROAD = {} ---@type number[] the turns of the last road of SafeRoad: x, z in a row
+	self.SAFE_LIST = {} ---@type integer[] the free and safe spots at the last SafeSpots
+	self.safeFrame, self.safeCount = -1, 0 ---@type integer, integer
 end
 
 --the spots the builder may take, in SPOT_LIST, the closest first: within reach of centreX, centreZ if given; how many,
@@ -120,6 +122,37 @@ function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 			end
 		end
 	end
+end
+
+--order 36: the free and safe spots, the ones nextMex gives: free, reached and with no threat there for the builder of
+--level 1 of the faction (BuildingsTM:Spots from the middle of the base), kept by keepArea; in SAFE_LIST, how many. Once
+--a frame
+function PlacementTM:SafeSpots()
+	local frame = Spring.GetGameFrame()
+	if frame == self.safeFrame then
+		return self.safeCount
+	end
+	self.safeFrame = frame
+	local FACTION = self.ai.builderstm.FACTION ---@type table?
+	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
+	local x, z = self.ai.buildingstm:BaseCentre()
+	local count = 0
+	if UNIT and x then
+		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST), false)
+	end
+	self.safeCount = count
+	return count
+end
+
+function PlacementTM:ClosestSafe(x, z) --the distance squared of x, z from the closest free and safe spot; nil if none
+	local least = nil ---@type number?
+	self:SafeSpots()
+	for n = 1, #self.SAFE_LIST do
+		local spotX, spotZ = self.ai.buildingstm:SpotAt(self.SAFE_LIST[n])
+		local distance = (spotX - x) ^ 2 + (spotZ - z) ^ 2
+		least = math.min(least or distance, distance)
+	end
+	return least
 end
 
 -- the road of a builder (P7, order 31)

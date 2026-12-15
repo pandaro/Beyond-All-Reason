@@ -601,6 +601,7 @@ end
 
 function TacticTM:Update()
 	self:watchRoles()
+	self:swapRoles()
 	self:watchOrders()
 	local first = self:firstBuild()
 	self:refresh(true)
