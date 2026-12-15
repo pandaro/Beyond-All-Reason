@@ -375,7 +375,7 @@ def team_blocks(teams, boxes):
 
 def teams_for(group, sgo_side, turn, profile, rng):
     """The teams of a generated game: SGO on the ally team sgo_side (in FFA: the slots of that parity), factions of
-    SGO in turn, of BARb drawn."""
+    SGO in turn, of BARb drawn (in the 3v3 one a team, in an order drawn: order 43)."""
     teams = []
     if group.startswith("ffa"):
         size = int(group[3:])
@@ -391,15 +391,18 @@ def teams_for(group, sgo_side, turn, profile, rng):
             teams.append({"team": index, "ally": sgo_side, "ai": "SGO"})
         for index in range(per_side):
             teams.append({"team": per_side + index, "ally": 1 - sgo_side, "ai": "BARb"})
-    sgo_index = 0
+    sgo_index, barb_index = 0, 0
+    # order 43: in the 3v3 BARb has one faction a team, in an order drawn
+    barb_factions = rng.sample(FACTIONS, len(FACTIONS)) if group == "3v3" else None
     for t in teams:
         if t["ai"] == "SGO":
             t["fazione"] = FACTIONS[(turn + sgo_index) % len(FACTIONS)]
             t["profilo"] = ""
             sgo_index += 1
         else:
-            t["fazione"] = rng.choice(FACTIONS)
+            t["fazione"] = barb_factions[barb_index % len(barb_factions)] if barb_factions else rng.choice(FACTIONS)
             t["profilo"] = profile
+            barb_index += 1
     return teams
 
 
