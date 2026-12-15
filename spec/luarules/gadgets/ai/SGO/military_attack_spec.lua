@@ -48,6 +48,21 @@ describe("SGO military_attack", function()
 		SQUAD.force = 648
 	end)
 
+	describe("the switch (order 42)", function()
+		it("off, the option attack is not offered: no squad takes the mission", function()
+			SgoTeam.PINNED["military_attack.lua"].ATTACKS_ON = false
+			local OFF = SgoTeam.military()
+			SgoTeam.PINNED["military_attack.lua"].ATTACKS_ON = true
+			local names = {}
+			for _, RECORD in ipairs(OFF.world.ai.tactictm.FAMILIES.military) do
+				names[#names + 1] = RECORD.name
+			end
+			table.sort(names)
+			assert.is_false(OFF.militarytm.ATTACKS_ON)
+			assert.same({ "military:airpatrol", "military:bomb", "military:defense" }, names)
+		end)
+	end)
+
 	describe("the mission", function()
 		it("Accepts the units of the army, not the scouts; Fits all but fighters and bombers", function()
 			assert.is_false(MISSION.Accepts(nil))
@@ -320,13 +335,9 @@ describe("SGO military_attack", function()
 			assert.same({ need = 5 }, GOAL)
 		end)
 
-		it("chooses nothing for a squad that forms while the push is possible, nor while the front stands back (order 41)", function()
+		it("chooses nothing while the front stands back (order 41)", function()
 			enemy(1, 900, 100, 100)
-			SQUAD.state, militarytm.pushReady = "forming", true
-			assert.is_false(militarytm:chooseAttack(SQUAD, 100, 100, {}))
-			SQUAD.state = "moving" -- out already
-			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, {}))
-			SQUAD.state, militarytm.pushReady = "forming", false
+			SQUAD.state = "forming"
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, {}))
 			militarytm.backX = 300 -- the front line stands back: no attack
 			assert.is_false(militarytm:chooseAttack(SQUAD, 100, 100, {}))

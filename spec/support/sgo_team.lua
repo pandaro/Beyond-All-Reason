@@ -26,9 +26,11 @@ local SgoTeam = {
 	},
 	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
 	-- value, for the line local NAME = value of the file. ENTER and EXIT of the specs of the orders 3-21 (decision 89
-	-- moved them to 3 and 0.3 in the game). A spec can add its own before SgoTeam.military() (and take it out after)
+	-- moved them to 3 and 0.3 in the game). A spec can add its own before SgoTeam.military() (and take it out after).
+	-- The attacks are off in the game (ATTACKS_ON false, order 42): the specs keep the code suspended, switched on
 	PINNED = {
 		["military_engage.lua"] = { ENTER = 1.5, EXIT = 0.9 },
+		["military_attack.lua"] = { ATTACKS_ON = true },
 	},
 }
 

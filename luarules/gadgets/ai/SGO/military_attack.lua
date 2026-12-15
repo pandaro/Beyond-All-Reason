@@ -14,6 +14,12 @@
 --closer to the base centre than to the target (not past half the way), and the squad that forms alone does not hold
 --there (its estimate under EXIT; once it went to defend the point, the squad that defends it). Engaged, it does not
 --turn. In a straight line from the middle of the squad
+--Suspended (pandaro, order 42): with ATTACKS_ON false the option attack is not offered, no squad takes the mission; the
+--code stays, and the pushes of the front line (military_escort.lua) are the only way out
+
+--the switch of the attacks (order 42): false, no squad takes the mission attack
+local ATTACKS_ON = false
+MilitaryTM.ATTACKS_ON = ATTACKS_ON
 
 --the least size of a group of attack, in seconds of our income of metal (EconomyTM): with 3 a second it is 300 of metal,
 --with 30 it is 3000
@@ -110,7 +116,9 @@ TacticTM.AddInput("attackReady", function(tactic, SQUAD)
 	return ratio <= 1 and 1 or 0
 end, true)
 
-TacticTM.AddOption(MISSION.OPTION)
+if ATTACKS_ON then
+	TacticTM.AddOption(MISSION.OPTION)
+end
 
 -- the choice of a goal
 
@@ -283,11 +291,10 @@ end
 --squad to join is self.LEAD. Order 35 (the revisore): never a mobile blob faster than the slowest unit of the squad
 --(BLOB.speed of BlobsAM): it stays to the defence. Order 36: with a line, never a blob past the line (pastLine). The
 --black box has a line attack for every attack chosen, with the blobs left as faster and as past the line. Order 41:
---no attack for a squad that forms while the push is possible and none goes (pushReady, military_escort.lua); none at
---all while the front line stands back (backX)
+--none while the front line stands back (backX)
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
-	if self.backX or (SQUAD.state == "forming" and self.pushReady) or self:BestRatio(SQUAD) > 1 then
+	if self.backX or self:BestRatio(SQUAD) > 1 then
 		return false
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()

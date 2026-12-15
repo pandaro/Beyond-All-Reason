@@ -183,7 +183,7 @@ describe("SGO military_escort", function()
 			assert.equal(5, militarytm.pushSpot)
 		end)
 
-		it("counts the units massed within 600 of the middle of the places; ready with a spot and over 1 (order 41)", function()
+		it("counts the units massed within 600 of the middle of the places (order 41)", function()
 			postTurn()
 			local LINE = frontLine(3)
 			local x, z = list[3]:Position()
@@ -191,15 +191,10 @@ describe("SGO military_escort", function()
 			LINE.placeZ = z
 			militarytm:pushStart(100)
 			assert.is_nil(militarytm.pushSpot)
-			assert.is_true(militarytm.pushReady)
 			assert.equal(1, #M.lines("pushwait why=size units=3 there=0"))
 			LINE.placeX = x + 599
 			militarytm:pushStart(200)
 			assert.equal(5, militarytm.pushSpot)
-			assert.is_false(militarytm.pushReady) -- a push goes: the others may attack
-			militarytm.pushSpot, estimate = nil, 1
-			militarytm:pushStart(300)
-			assert.is_false(militarytm.pushReady)
 		end)
 
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()

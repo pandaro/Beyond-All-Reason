@@ -4,8 +4,7 @@
 --line (the opening) our building closest to the enemy. When the units at their places there are as many as the size of
 --an attack (GroupUnits), the front group starts a push, one at a time for the team: the first of the contested spots
 --(BuildingsTM:ContestedSpots), if the estimate of the group there (MilitaryTM:Estimate; a line is a squad for it) is over
---1; not while our advanced lab is being built (t2Building). While a push is possible and none goes, a squad that forms
---takes no attack (order 41). The group goes whole; the units out after it mass for the
+--1; not while our advanced lab is being built (t2Building). The group goes whole; the units out after it mass for the
 --next. The spot stays the goal until an extractor takes it (ours or of another team), an enemy tower known covers it, or
 --the group retreats (in a fight for MIN_ENGAGE, its estimate under EXIT) or is gone; then the goal falls and its units
 --mass at the front again. A mobile threat that goes does not end it: the group arrives and stays there.
@@ -52,7 +51,6 @@ function MilitaryTM:initEscort()
 	self.LINES = {} ---@type table<integer, table?> post -> its line
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
-	self.pushReady = false ---@type boolean no push going and one possible: no attack for a squad that forms (order 41)
 	self.backX, self.backZ = nil, nil ---@type number?, number? where the front line stands back, nil at the front (order 41)
 end
 
@@ -555,17 +553,13 @@ end
 
 --the front group starts a push: no push going, our advanced lab not being built, its units massed (within MASS_REACH
 --of the middle of its places, else of the front post; order 41) at least the size of an attack; the first contested
---spot, with the estimate of the group there over START_ESTIMATE. All its units go there. pushReady: no push going and
---the push possible (a contested spot, the estimate there over START_ESTIMATE): a squad that forms takes no attack then
---(order 41, chooseAttack). While none goes, a line pushwait with the first reason that stops it (pushWait)
+--spot, with the estimate of the group there over START_ESTIMATE. All its units go there. While none goes, a line pushwait with the first reason that stops it (pushWait)
 function MilitaryTM:pushStart(frame)
-	self.pushReady = false
 	if self.pushSpot then
 		return
 	end
 	local LINE = self.LINES[FRONT_KEY]
 	local spots, k, estimate = self:firstContested(LINE)
-	self.pushReady = spots > 0 and estimate > START_ESTIMATE
 	local count, there, far = LINE and LINE.count or 0, 0, MASS_REACH * MASS_REACH
 	local massX, massZ = self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
 	if LINE and LINE.placeX then
@@ -584,7 +578,7 @@ function MilitaryTM:pushStart(frame)
 		end
 		return
 	end
-	self.pushSpot, self.waitReason, self.pushReady = k, nil, false
+	self.pushSpot, self.waitReason = k, nil
 	for n = 1, LINE.count do
 		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil
 	end
