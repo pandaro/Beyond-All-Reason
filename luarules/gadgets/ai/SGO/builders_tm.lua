@@ -729,7 +729,7 @@ function BuildersTM:tryFirstTower(builder)
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
-	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z)
+	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z, "G")
 	if key and not tactictm:TowerOfZone(zone, placeX, placeZ, self.ai.armygm.DEFS[defID].RANGE.G) then
 		buildingstm:Release(key, builder.id)
 		key = nil

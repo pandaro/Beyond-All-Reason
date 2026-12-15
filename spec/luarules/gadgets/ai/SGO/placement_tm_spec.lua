@@ -334,13 +334,24 @@ describe("SGO PlacementTM", function()
 			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
 			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
-			assert.is_true(placementtm:TowerRoom(ids.armrl, "A", 1000, 900)) -- of another type
-			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 1000, 900)) -- of the layer, of another type
 			local LIST = world.ai.builderstm.LIST
-			local planned = { job = "defence", x = 200, z = 700, defID = ids.armllt } -- a builder on its way to make one
+			local planned = { id = 77, job = "defence", x = 200, z = 700, defID = ids.armllt } -- on its way to make one
 			LIST[#LIST + 1] = planned
 			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 200, 700))
-			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, planned)) -- its own
+			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, 77)) -- its own
+			LIST[#LIST] = nil
+		end)
+
+		it("has room for a tower of another type only out of TOWER_APART, 130 (order 44)", function()
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			assert.is_false(placementtm:TowerRoom(ids.armrl, "A", 1000, 900 - 130))
+			assert.is_true(placementtm:TowerRoom(ids.armrl, "A", 1000, 900 - 131))
+			assert.is_false(placementtm:TowerRoom(ids.armbeamer, "G", 1130, 900))
+			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 1131, 900))
+			local LIST = world.ai.builderstm.LIST
+			LIST[#LIST + 1] = { id = 77, job = "defence", x = 200, z = 700, defID = ids.armllt }
+			assert.is_false(placementtm:TowerRoom(ids.armbeamer, "G", 300, 700)) -- promised to another builder
+			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 331, 700))
 			LIST[#LIST] = nil
 		end)
 	end)

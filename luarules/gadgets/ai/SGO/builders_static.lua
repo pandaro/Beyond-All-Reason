@@ -195,7 +195,7 @@ function BuildersTM:frontTower(builder, holes)
 			return false
 		end
 		TRIED[i] = true
-		local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i)
+		local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 		if key and self:mayDefend(builder, defID, x, z) and self:safeTower(builder, x, z) then
 			builder:Build("defence", key, defID, x, z)
 			builder.need = holes and "static:hole" or "static:tower"

@@ -11,6 +11,8 @@ local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of
 local KNOWN_AGE = 1800 --@tune 900 3600
 --order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
 local DOT_REACH = 600 --@tune 300 1200
+--order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
+local TOWER_APART = 130 --@tune 60 260
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
 
@@ -286,18 +288,21 @@ function PlacementTM:BaseTower(defID, builder)
 	return key, placeX, placeZ
 end
 
---pandaro (orders 34, 35): a tower defID of the layer goes at x, z only if no tower of ours of the same type (defID),
---built, under way or that another builder of ours goes to make, is within the range of defID on the layer from there
-function PlacementTM:TowerRoom(defID, layer, x, z, builder)
-	local reach = self.ai.armygm.DEFS[defID].RANGE[layer] ^ 2
+--pandaro (orders 34, 35, 44): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or that
+--another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of the
+--same type, within TOWER_APART if of another type
+function PlacementTM:TowerRoom(defID, layer, x, z, builderID)
+	local range, apart = self.ai.armygm.DEFS[defID].RANGE[layer] ^ 2, TOWER_APART ^ 2
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		if CARD.x and CARD.UNIT.defId == defID and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach then
+		local reach = CARD.UNIT.defId == defID and range or apart
+		if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach then
 			return false
 		end
 	end
 	for _, other in ipairs(self.ai.builderstm.LIST) do
-		local planned = other ~= builder and other.job == "defence" and not other.buildingID
-		if planned and other.defID == defID and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
+		local planned = other.id ~= builderID and other.job == "defence" and not other.buildingID
+		local reach = other.defID == defID and range or apart
+		if planned and other.x and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
 			return false
 		end
 	end
@@ -321,13 +326,12 @@ function PlacementTM:NanoCentre()
 	return x, z
 end
 
---a place for the tower defID in a cell of the role, the free one closest to x, z, within range of x, z: promised to the
---builder, its key and x, z; nil if none, or if the closest is out of range or, for a tower of the layer, without room
---(TowerRoom): its promise is undone
+--a place for the tower defID in a cell of the role, the free one closest to x, z with room for a tower of the layer
+--(TowerRoom, if layer is given), within range of x, z: promised to the builder, its key and x, z; nil if none, or if it
+--is out of range: its promise is undone
 function PlacementTM:PlaceWithin(role, defID, builder, x, z, range, layer)
-	local key, placeX, placeZ = self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
-	local far = key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range
-	if key and (far or layer and not self:TowerRoom(defID, layer, placeX, placeZ, builder)) then
+	local key, placeX, placeZ = self:PlaceNear(role, defID, builder.id, builder.UNIT, x, z, layer)
+	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range then
 		self.ai.buildingstm:Release(key, builder.id)
 		return nil
 	end

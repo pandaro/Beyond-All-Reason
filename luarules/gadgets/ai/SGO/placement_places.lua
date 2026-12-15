@@ -48,8 +48,8 @@ end
 
 --the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra
 --place there), or else of the cell, among the ones that may open, that has the closest one. For a role of NEAR_REACH,
---only the cells near x, z
-function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z)
+--only the cells near x, z. With layer, a tower: only a place with room for it (TowerRoom, order 44)
+function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer)
 	local OPEN, CELLS, count = self.ai.buildingstm.OPEN, self.NEAR_CELLS, 0
 	local reach = NEAR_REACH[role]
 	local grid = self.ai.gridgm
@@ -66,20 +66,20 @@ function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z)
 			CELLS[count] = i
 		end
 	end
-	local key, placeX, placeZ = self:takeNearest(CELLS, count, defID, builderID, x, z)
+	local key, placeX, placeZ = self:takeNearest(CELLS, count, defID, builderID, x, z, layer)
 	if key then
 		return key, placeX, placeZ
 	end
 	local i = self:openNear(role, defID, UNIT, x, z)
 	if i then
 		CELLS[1] = i
-		return self:takeNearest(CELLS, 1, defID, builderID, x, z)
+		return self:takeNearest(CELLS, 1, defID, builderID, x, z, layer)
 	end
 end
 
 --the same, inside the cell i (order 39, the towers of the front): the free place closest to its centre, of the cell
---opened for the role or opened now if it may; nil if none
-function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i)
+--opened for the role or opened now if it may; nil if none. With layer, as PlaceNear
+function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i, layer)
 	local buildingstm, CELLS = self.ai.buildingstm, self.NEAR_CELLS
 	local CELL = buildingstm.OPEN:GetMarked(i)
 	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT) then
@@ -90,7 +90,7 @@ function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i)
 	end
 	local POS = self.ai.gridgm.CELLS[i].POS
 	CELLS[1] = i
-	return self:takeNearest(CELLS, 1, defID, builderID, POS.x, POS.z)
+	return self:takeNearest(CELLS, 1, defID, builderID, POS.x, POS.z, layer)
 end
 
 --the same, an extra place in a cell of the lab, the closest to x, z, while the cell has fewer than most of defID
@@ -130,8 +130,9 @@ function PlacementTM:PlaceNano(defID, builderID, x, z)
 end
 
 --of the free places for defID of the first count cells of CELLS (BuildingsTM:FreePlaces), the closest to x, z that is
---allowed, promised to builderID; of two as close, the lower key
-function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z)
+--allowed, promised to builderID; of two as close, the lower key. With layer, a place without room for the tower
+--(TowerRoom) is left for the next one (order 44)
+function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z, layer)
 	local buildingstm, PLACES = self.ai.buildingstm, self.FREE_PLACES
 	local free = buildingstm:FreePlaces(CELLS, count, defID, x, z, PLACES)
 	Utility.Sort(PLACES, free, lowerKey)
@@ -143,7 +144,9 @@ function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z)
 		else
 			key, placeX, placeZ = buildingstm:tryExtra(i, buildingstm.OPEN:Get(i), defID, -n, builderID)
 		end
-		if key then
+		if key and layer and not self:TowerRoom(defID, layer, placeX, placeZ, builderID) then
+			buildingstm:Release(key, builderID)
+		elseif key then
 			return key, placeX, placeZ
 		end
 	end

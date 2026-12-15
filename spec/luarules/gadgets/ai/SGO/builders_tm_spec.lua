@@ -1794,6 +1794,27 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.job)
 			end)
 
+			it("a place without room (order 44): another of the same cell; with none in any cell, no tower", function()
+				local POS = world.grid.CELLS[cell(3, 3)].POS
+				SgoTeam.place(world, 900, "armbeamer", cell(3, 3)) -- another type on the centre of the hole
+				assert.is_true(builderstm:frontTower(builder, true))
+				assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
+				assert.is_true((builder.x - POS.x) ^ 2 + (builder.z - POS.z) ^ 2 > 130 * 130)
+				builder.job, builder.defID, builder.x = nil, nil, nil
+				world.units[900] = nil
+				SgoTeam.place(world, 901, "armllt", cell(3, 3)) -- its range, 430, over both cells
+				local tried = 0
+				local FrontCell = builderstm.FrontCell
+				builderstm.FrontCell = function(...)
+					tried = tried + 1
+					assert.is_true(tried <= 3, "a cell given again")
+					return FrontCell(...)
+				end
+				assert.is_false(builderstm:frontTower(builder, true)) -- armllt: of its type, within its range
+				assert.equal(3, tried) -- the two cells, then none
+				assert.is_nil(builder.job)
+			end)
+
 			it("a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)", function()
 				assert.same({ 1, 2, 5 }, {
 					builderstm:towerNeed(builder, ids.armllt),
