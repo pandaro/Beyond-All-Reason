@@ -1,7 +1,7 @@
 --the lines of MilitaryTM on the builders (decision 82, order 23): the units of a squad that forms, with no mission, do
 --not wait at its rally point. They go to the builders of ours in expansion or static alive, the commander too
 --(expanding): the units of a squad all go to the same builder, the one farthest from the base centre (order 34; the
---one with the fewest before); when it dies, or is no longer in expansion, all go to the next farthest. With no builder
+--one with the fewest before) of the ones on our side (order 35); when it dies, or is no longer in expansion, all go to the next farthest. With no builder
 --in expansion that it reaches, the squad goes to our building closest to the enemy, and leaves it for a builder once
 --one reaches it. The units of a builder (its line) do not
 --follow it: they stand still in a small line in front of it, on the side of the enemy, at LINE_AHEAD (their longest
@@ -130,19 +130,23 @@ function MilitaryTM:frontBuilding()
 end
 
 --the builder of a squad that forms (order 34: the escort stays together): its own (SQUAD.escortId) while it is escorted
---(lookEscorts), else of the builders in expansion that the unit at x, z reaches, the one farthest from the base centre;
---else the building of the fallback if it reaches it; nil if none
+--(lookEscorts) and on our side, else of the builders in expansion on our side (OurSide, order 35) that the unit at x, z
+--reaches, the one farthest from the base centre; else the building of the fallback if it reaches it; nil if none
 function MilitaryTM:squadEscort(SQUAD, behaviour, x, z)
 	local ESCORTED, IDS, mapgm = self.ESCORTED, self.ESCORT_IDS, self.ai.mapgm
-	local current = SQUAD.escortId
-	if current and ESCORTED[current] and current ~= self.lineBuilding then
-		return current
-	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local current = SQUAD.escortId
+	if current and ESCORTED[current] and current ~= self.lineBuilding and baseX then
+		local builderX, _, builderZ = spGetUnitPosition(current)
+		if builderX and self:OurSide(builderX, builderZ, baseX, baseZ) then
+			return current
+		end
+	end
 	local best, farthest = nil, -1 ---@type integer?, number
 	for n = 1, baseX and self.escortBuilders or 0 do
 		local builderX, _, builderZ = spGetUnitPosition(IDS[n])
 		local far = builderX and Toolbox.DistanceSquared(builderX, builderZ, baseX, baseZ) or -1
+		far = far >= 0 and self:OurSide(builderX, builderZ, baseX, baseZ) and far or -1
 		if far > farthest and mapgm:Reachable(behaviour.UNIT.mtype, x, z, builderX, builderZ) then
 			best, farthest = IDS[n], far
 		end

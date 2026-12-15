@@ -84,6 +84,19 @@ describe("SGO military_escort", function()
 		assert.same({ [601] = 4, [604] = 0 }, militarytm.ESCORTED)
 	end)
 
+	-- order 35: only a builder on our side (closer to our base than to the start of every ally alive)
+	it("puts the units on the farthest builder on our side, not on one by an ally; leaves its own once past", function()
+		world.ai.alliesam.TEAMS = { militarytm.teamId, 7 }
+		world.ai.alliesam.STARTS = { [7] = { x = 1000, z = 500 } }
+		builder(601, "expansion", 500, 500)
+		builder(602, "expansion", 900, 500) -- by the ally
+		assert.is_true(escortTurn())
+		assert.same({ [601] = 4, [602] = 0 }, militarytm.ESCORTED)
+		world.units[601].x = 950 -- by the ally too: no builder on our side, and no building for the fallback
+		assert.is_false(escortTurn())
+		assert.is_nil(list[1].escort)
+	end)
+
 	it("with no builder in expansion: no escort, the squad forms at its rally point", function()
 		builder(603, "eco", 300, 300)
 		assert.is_false(escortTurn())
