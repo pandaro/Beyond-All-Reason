@@ -310,6 +310,32 @@ describe("SGO DamageAM", function()
 		end)
 
 		it(
+			"are a line towerworth a minute: the damage and the metal of every tower of the ground, halved (order 46)",
+			function()
+				SgoAlly.add(world, "enemy_am", "EnemyAM")
+				world.env.DebugGM.BLACKBOX = true
+				world.DEFS[world.ids.turret].category = "turret"
+				world:place(40, "turret", 1, LAND)
+				world:place(41, "turret", 2, LAND) -- team 2 is not of SGO
+				world:place(42, "tank", 1, LAND) -- not a tower
+				hit(1, 250, 40) -- 50 of the 100 of the tank
+				hit(1, 50, 41)
+				hit(1, 50, 42)
+				damageam:UnitBuilt(world:engineUnit(40), world.ids.turret, 1) -- 300
+				damageam:UnitBuilt(world:engineUnit(41), world.ids.turret, 2)
+				world.env.DebugGM.BLACKBOX = false -- off: nothing counted
+				hit(1, 250, 40)
+				damageam:UnitBuilt(world:engineUnit(40), world.ids.turret, 1)
+				world.env.DebugGM.BLACKBOX = true
+				world.echoes = {}
+				turnAt(5400) -- a half life
+				assert.same({ "[SGO bb] 5400 1 towerworth def=turret dealt=25 spent=150 ratio=0.17" }, world.echoes)
+				turnAt(7000) -- not a minute after
+				assert.equal(1, #world.echoes)
+			end
+		)
+
+		it(
 			"are a line aakill for a plane killed by a unit or a tower of ours of the ground that hits planes",
 			function()
 				SgoAlly.add(world, "enemy_am", "EnemyAM")

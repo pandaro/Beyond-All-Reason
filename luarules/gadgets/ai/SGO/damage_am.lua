@@ -11,6 +11,11 @@ local CHANNEL = DebugGM.CHANNELS.damageam ---@type integer of the drawings
 --frames from the first hit that makes a big damage, received by an ally or dealt by us to an enemy (an event)
 local BIG_DAMAGE_METAL = 1000 --@tune 500 2000
 local BIG_DAMAGE_WINDOW = 900 --@tune 450 1800
+--order 46, the black box only, no choice reads it: for every team of SGO and every type of tower of the ground of
+--its (category turret, a range on the ground), the damage dealt in metal (dealt) and the metal of its towers finished
+--(UnitBuilt), both halved every WORTH_HALF_LIFE frames, so the sums follow the game; a line towerworth a minute for each
+local WORTH_HALF_LIFE = 5400 --@tune 2700 10800
+local MINUTE = 1800 --frames between two rounds of lines towerworth
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -49,12 +54,15 @@ function DamageAM:Init()
 	self.DEALER_DEF = {} ---@type table<integer, integer?> of the enemies: the unit def ID of ours that hit last
 	--of our units hit last by a building: 1 if its blob had units seen (KNOWN.count) at the hit, else 0 (line lost)
 	self.HIT_KNOWN = {} ---@type table<integer, integer?>
+	self.WORTH = {} ---@type table<integer, table<integer, table>> team -> unit def ID -> dealt, spent, frame (worthOf)
+	self.worthFrame = 0 ---@type integer the frame of the last lines towerworth
 	self:EchoDebug("DamageAM STOP")
 end
 
 function DamageAM:Update()
 	self:fade()
 	self:DrawDebug()
+	self:worthLines()
 end
 
 function DamageAM:UnitDamaged(unit, attacker, damage)
@@ -115,11 +123,59 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 		return
 	end
 	local x, _, z = spGetUnitPosition(unitID)
-	self:bigDamage(enemyam, unit:Team(), UNIT, self:metalOf(UNIT, damage:Damage()), x, z, "dealt", nil)
+	local metal = self:metalOf(UNIT, damage:Damage())
+	self:bigDamage(enemyam, unit:Team(), UNIT, metal, x, z, "dealt", nil)
 	if DebugGM.BLACKBOX then
-		self.DEALER[unitID] = attacker:Team()
-		self.DEALER_DEF[unitID] = spGetUnitDefID(attacker:ID())
+		local team, defID = attacker:Team(), spGetUnitDefID(attacker:ID())
+		self.DEALER[unitID], self.DEALER_DEF[unitID] = team, defID
 		enemyam:BBResponse(unitID, UNIT)
+		local WORTH = self:worthOf(team, defID)
+		if WORTH then
+			WORTH.dealt = WORTH.dealt + metal
+		end
+	end
+end
+
+function DamageAM:UnitBuilt(unit, unitDefId, teamId) --a tower of the ground of ours finished: its metal (towerworth)
+	local WORTH = DebugGM.BLACKBOX and self:worthOf(teamId, unitDefId)
+	if WORTH then
+		WORTH.spent = WORTH.spent + self.ai.armygm.DEFS[unitDefId].metalCost
+	end
+end
+
+--the sums of towerworth of a tower of the ground of a team of SGO, halved up to now; nil for another unit or team
+function DamageAM:worthOf(team, defID)
+	local UNIT = defID and self.ai.armygm.DEFS[defID] ---@type table?
+	local tower = UNIT and UNIT.isImmobile and UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0
+	if not tower or not team or not DebugGM.TeamAI(self.ai, team) then
+		return nil
+	end
+	local frame, BY_TEAM = self.game:Frame(), self.WORTH[team] or {}
+	self.WORTH[team] = BY_TEAM
+	local WORTH = BY_TEAM[defID] or { dealt = 0, spent = 0, frame = frame }
+	BY_TEAM[defID] = WORTH
+	local fade = 0.5 ^ ((frame - WORTH.frame) / WORTH_HALF_LIFE)
+	WORTH.dealt, WORTH.spent, WORTH.frame = WORTH.dealt * fade, WORTH.spent * fade, frame
+	return WORTH
+end
+
+--"[SGO bb] <frame> <team> towerworth def=armllt dealt=1200 spent=850 ratio=1.41" a minute, for every team and tower
+--with something counted (ratio - with nothing spent)
+function DamageAM:worthLines()
+	local frame = self.game:Frame()
+	if not DebugGM.BLACKBOX or frame < self.worthFrame + MINUTE then
+		return
+	end
+	self.worthFrame = frame
+	local DEFS = self.ai.armygm.DEFS
+	for team, BY_TEAM in pairs(self.WORTH) do
+		for defID in pairs(BY_TEAM) do
+			local WORTH = self:worthOf(team, defID) ---@cast WORTH table
+			local ratio = WORTH.spent > 0 and string.format("%.2f", WORTH.dealt / WORTH.spent) or "-"
+			local text = "def=%s dealt=%d spent=%d ratio=%s"
+			text = string.format(text, DEFS[defID].name, WORTH.dealt, WORTH.spent, ratio)
+			DebugGM.BB(frame, team, "towerworth", text)
+		end
 	end
 end
 
