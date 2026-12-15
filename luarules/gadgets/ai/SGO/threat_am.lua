@@ -65,6 +65,11 @@ function ThreatAM:ThreatFor(UNIT, i) --what a unit of type UNIT risks in the cel
 	return self.THREAT_STATIC[layer]:Get(i) + self.THREAT_MOBILE[layer]:Get(i)
 end
 
+function ThreatAM:ThreatParts(UNIT, i) --the same, of the enemy turrets and of the mobile enemies apart
+	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
+	return self.THREAT_STATIC[layer]:Get(i), self.THREAT_MOBILE[layer]:Get(i)
+end
+
 --the costs of a road of a unit of type UNIT (order 33, pandaro), the squads and the builders (PathGM: added to a step
 --into the cell, a straight step is 12): in a cell, the metal of the enemy turrets that cover it (THREAT_STATIC, whole
 --up to their range); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0. Made again at another

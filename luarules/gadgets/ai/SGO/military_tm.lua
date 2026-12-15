@@ -308,7 +308,7 @@ function MilitaryTM:toSquad(behaviour, pick)
 	if not x then
 		return
 	end
-	if SQUAD.mtype ~= "air" and self:lineUnit(behaviour, SQUAD) then --straight to its builder (military_escort.lua), not to the rally point
+	if SQUAD.mtype ~= "air" and self:lineUnit(behaviour, SQUAD) then --straight to its post (military_escort.lua), not to the rally point
 		SQUAD.escorting = true
 	elseif Toolbox.DistanceSquared(x, z, SQUAD.rallyX, SQUAD.rallyZ) > REACHED * REACHED then --from another lab
 		behaviour:Order(
@@ -704,7 +704,7 @@ function MilitaryTM:turn(which)
 	end
 end
 
-function MilitaryTM:planStart(frame) --before the squads: the zone of the base, the escorts
+function MilitaryTM:planStart(frame) --before the squads: the zone of the base, the posts of the lines
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	if baseX then
 		self:baseZoneAt(baseX, baseZ)
@@ -716,7 +716,7 @@ function MilitaryTM:planStart(frame) --before the squads: the zone of the base, 
 			RoundStart(self, frame)
 		end
 	end
-	self:lookEscorts()
+	self:lookPosts(frame)
 end
 
 function MilitaryTM:planEnd(frame) --after the squads: the lines, the wounded, the supports, the scouts, drawings, traces, stats
@@ -762,7 +762,7 @@ function MilitaryTM:pick(SQUAD)
 end
 
 --forming, attacked under EXIT, it gathers (turnForming, military_engage.lua; not a squad in the lines), else it picks a
---mission (with none, its units stand in lines on the builders in expansion: escortSquad, military_escort.lua; else it
+--mission (with none, its units stand in lines on the posts: postSquad, military_escort.lua; else it
 --fights an enemy in contact: fightForming; one that formed away from the rally point goes there); active, it keeps
 --its goal until its mission is over (or it has arrived and the mission ends there), it was engaged and the contact is
 --over (quiet), the estimate makes it retreat (engaged, or on the way: military_engage.lua), or its last order is
@@ -784,7 +784,7 @@ function MilitaryTM:turnSquad(SQUAD, frame)
 		end
 		self:pick(SQUAD)
 		local forming = not SQUAD.gone and SQUAD.state == "forming"
-		if forming and self:escortSquad(SQUAD) then
+		if forming and self:postSquad(SQUAD) then
 			return
 		end
 		if forming and self.squadstm:mayOrder(SQUAD) and self:fightForming(SQUAD) then
@@ -841,7 +841,7 @@ function MilitaryTM:afterMission(SQUAD) --its mission is over: another from wher
 end
 
 --no walk home (decision 84, order 23): the squad merges at once, where it is, in the squad that forms in its network,
---or forms itself; its units take a builder of the lines (military_escort.lua). Its wounded go to be repaired first
+--or forms itself; its units take a post of the lines (military_escort.lua). Its wounded go to be repaired first
 function MilitaryTM:goBack(SQUAD)
 	self:WoundedRetreat(SQUAD)
 	if not SQUAD.gone then

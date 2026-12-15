@@ -180,6 +180,7 @@ function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 	self.SPOT_INDEX = {} ---@type table<table, integer> spot -> its place in SPOTS
 	self.SPOT_STATE = {} ---@type integer[] spot -> 0 free, the ID of our extractor, minus the builder that has it
 	self.UPGRADING = {} ---@type table<integer, integer?> spot -> the builder promised an advanced extractor on ours there
+	self.ANNEXED = {} ---@type table<integer, boolean?> spot -> true, annexed by a group of the army (military_escort.lua)
 	for k, spot in ipairs(self.SPOTS) do
 		self.SPOT_INDEX[spot] = k
 		self.SPOT_STATE[k] = 0
@@ -416,7 +417,8 @@ end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it, with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
---arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
+--arrives, within reach elmos of cx, cz when given; an annexed spot (Annex) with threat too. In OUT by their distance
+--from x, z, the closest first; how many.
 --The cheap questions first: the registers of the buildings are asked only for a spot without threat
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	local ecoam = self.ai.ecoam ---@type table
@@ -428,7 +430,8 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
 		local i = free and grid:RawPosToIndex(spot.x, spot.z)
-		if i and threatam:ThreatFor(UNIT, i) <= 0 and not self:spotTaken(UNIT, x, z, spot, frame) then
+		local safe = i and (threatam:ThreatFor(UNIT, i) <= 0 or self.ANNEXED[k])
+		if safe and not self:spotTaken(UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 			end
@@ -436,6 +439,37 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 	end
 	Toolbox.ClearTail(OUT, count)
 	return count
+end
+
+--order 36: the contested spots for a builder of type UNIT from x, z (the middle of the base), the posts of the army
+--(military_escort.lua): free for EcoAM and for us, with no building of another team on them, known (ScoutedAM:Known,
+--PlacementTM.KNOWN_AGE), with mobile threat for it and no enemy tower that covers them (ThreatAM:ThreatParts); an
+--annexed one too, until our extractor there is finished. Reached from x, z. In OUT by their distance from x, z, the
+--closest first; how many
+function BuildingsTM:ContestedSpots(UNIT, x, z, OUT)
+	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
+	local scoutedam, DISTANCES, count = self.ai.scoutedam, self.SPOT_DISTANCES, 0
+	for k, spot in ipairs(self.SPOTS) do
+		local state, keep = self.SPOT_STATE[k], false
+		if self.ANNEXED[k] then
+			keep = state <= 0 or not self.FINISHED[state]
+		else
+			local i = state == 0 and ecoam:SpotState(spot) == "free" and grid:RawPosToIndex(spot.x, spot.z)
+			if i and scoutedam:Known(i, PlacementTM.KNOWN_AGE) then
+				local static, mobile = threatam:ThreatParts(UNIT, i)
+				keep = static <= 0 and mobile > 0 and self:TakenBy(spot.x, spot.z) == nil
+			end
+		end
+		if keep and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
+		end
+	end
+	Toolbox.ClearTail(OUT, count)
+	return count
+end
+
+function BuildingsTM:Annex(k, on) --the spot k annexed (true) or no longer (nil): Spots and PlacementTM give it with threat
+	self.ANNEXED[k] = on
 end
 
 --the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, in our area (TacticTM:InOurArea):

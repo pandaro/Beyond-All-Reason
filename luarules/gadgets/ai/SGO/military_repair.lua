@@ -74,7 +74,7 @@ function MilitaryTM:Damaged(behaviour, attacker, damage)
 			SQUAD.hurtFrame = frame
 		end
 		self:Contact(SQUAD, frame)
-		self:LineHit(behaviour, frame)
+		self:LineHit(behaviour, attacker, frame)
 	end
 	behaviour.unrepaired = false --back unrepaired, it may go again once hit again
 end

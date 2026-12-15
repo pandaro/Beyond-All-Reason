@@ -159,8 +159,11 @@ end
 -- the road of a builder (P7, order 31)
 
 --the builder at x, z reaches the spot k by a road with no threat for it (SafeRoad): else the spot is left as one with
---threat
+--threat; an annexed spot (BuildingsTM:Annex, order 36) is safe
 function PlacementTM:safeSpot(builder, x, z, k)
+	if self.ai.buildingstm.ANNEXED[k] then --order 36: the army holds it
+		return true
+	end
 	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
 	return self:SafeRoad(builder.UNIT, x, z, spotX, spotZ) ~= nil
 end
@@ -204,7 +207,8 @@ end
 
 --of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or
 --contested, on the ground) and, in the neutral one, on our side (ourSide, order 35) or known (ScoutedAM:Known,
---KNOWN_AGE); for the commander, also where it may work (BuildersTM:CommanderMay)
+--KNOWN_AGE), or annexed (BuildingsTM:Annex, order 36); for the commander, also where it may work
+--(BuildersTM:CommanderMay)
 function PlacementTM:keepArea(SPOTS, count, commander)
 	local controlam, grid, kept = self.ai.controlam, self.ai.gridgm, 0 ---@type table, table, integer
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
@@ -220,6 +224,7 @@ function PlacementTM:keepArea(SPOTS, count, commander)
 				or self:ourSide(spotX, spotZ, baseX, baseZ)
 				or self.ai.scoutedam:Known(i, KNOWN_AGE)
 			)
+		ours = ours or self.ai.buildingstm.ANNEXED[SPOTS[n]] --order 36: the army holds it
 		if ours and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
