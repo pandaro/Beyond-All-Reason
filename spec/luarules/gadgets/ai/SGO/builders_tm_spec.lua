@@ -1750,7 +1750,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
-	describe("the enemy and the entry road of the static (orders 33, 36)", function()
+	describe("the enemy and the front of the static (orders 33, 36, 39)", function()
 		it("EnemyOf: the closest start of an enemy alive or enemy building seen, else the mirror of our start", function()
 			local grid, buildingstm = world.ai.gridgm, world.ai.buildingstm
 			local function enemy()
@@ -1782,18 +1782,58 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(builderstm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
 		end)
 
-		it("entryTower: on the front point closest to the entry road, toward the enemy; else the next", function()
-			local buildingstm = world.ai.buildingstm
-			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
-			buildingstm.Line = function() -- the road goes straight from 900, 700 to the base
-				return { 1100, 640 }, { 300, 560 }, 2
+		-- order 39: the towers of the ground of a static on the cells of our section of the front
+		describe("frontTower", function()
+			local income
+			before_each(function()
+				income = 10
+				world.ai.economytm.Now = function(_, resource, what)
+					return resource == "metal" and what == "income" and income or 0
+				end
+				world.ai.compositiontm = {
+					byCost = function()
+						return { ALL = { ids.armllt, ids.armbeamer, ids.armhlt } }
+					end,
+				}
+				world.env.DebugGM.BLACKBOX = true
+				world.ai.buildingstm.LineCells = function()
+					return { cell(3, 2), cell(3, 3) }, 2
+				end
+				builder.ready = true
+			end)
+
+			local function placed()
+				return { builder.defID, world.grid:RawPosToIndex(builder.x, builder.z), builder.need }
 			end
-			local x, z, pointX, pointZ = builderstm:entryTower(builder, ids.armllt)
-			assert.same({ 640, 560 }, { pointX, pointZ })
-			assert.is_true(x >= 640 and z >= 560) -- toward the enemy, by the radius of the tower
-			SgoTeam.place(world, 990, "armllt", 1, x, z) -- no room there now: the next one
-			_, _, pointX, pointZ = builderstm:entryTower(builder, ids.armllt)
-			assert.same({ 1100, 300 }, { pointX, pointZ })
+
+			it("puts the cheapest in the hole closest to the builder, inside the cell; a hole covered is no more one", function()
+				assert.is_true(builderstm:frontTower(builder, true))
+				assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
+				-- the tower that the builder goes to make covers its cell: the next hole
+				assert.equal(85, builderstm:CellDefence(cell(3, 3)))
+				builder.job = nil
+				world.cover[cell(3, 3)] = 100
+				builder.defID, builder.x = nil, nil
+				assert.is_true(builderstm:frontTower(builder, true))
+				assert.same({ ids.armllt, cell(3, 2), "static:hole" }, placed())
+			end)
+
+			it("with no hole the dearest the metal income lets make, a twentieth of its cost, where the defence is least", function()
+				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
+				assert.is_false(builderstm:frontTower(builder, true))
+				income = 22 -- armhlt costs 440
+				assert.is_true(builderstm:frontTower(builder, false))
+				assert.same({ ids.armhlt, cell(3, 2), "static:tower" }, placed())
+				local LINE = world.echoes[#world.echoes]
+				assert.truthy(string.find(LINE, "front def=armhlt cell=" .. cell(3, 2) .. " hole=false defence=100", 1, true))
+				builder.defID, builder.x = nil, nil
+				income = 21
+				assert.is_true(builderstm:frontTower(builder, false))
+				assert.same({ ids.armbeamer, cell(3, 2), "static:tower" }, placed())
+				builder.defID, builder.x = nil, nil
+				income = 4
+				assert.is_false(builderstm:frontTower(builder, false)) -- armllt asks 4.25
+			end)
 		end)
 	end)
 end)

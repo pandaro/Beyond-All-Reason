@@ -1,16 +1,9 @@
 --the jobs of a static builder (TacticTM:BuilderRole, order 25): what the role support of STAI did (STAI/taskshst.lua,
 --self.roles.support), not where it put it: the places are of SGO. Methods of BuildersTM (builders_tm.lua)
 
---the economy of every job, of STAI: E and M income (EconomyTM:Now, a second) and full (level over storage); not the metal
---stored for the heavy towers (order 34, pandaro)
+--the economy of the radar and of the antiair, of STAI: E and M income (EconomyTM:Now, a second) and full (level over
+--storage)
 local RADAR_E_FULL = 0.5 --@tune 0.25 0.75 radar: E full over it
-local SPECIAL_E_INCOME = 350 --@tune 200 600 special tower: E income over it
-local SPECIAL_M_INCOME = 25 --@tune 15 40 and M income over it
-local HEAVY_E_INCOME = 500 --@tune 300 800 heavy tower: E income over it
-local HEAVY_M_INCOME = 30 --@tune 15 50 M income over it
-local LASER_E_INCOME = 2000 --@tune 1000 3000 heavy laser: E income over it
-local LASER_M_INCOME = 50 --@tune 25 80 M income over it
-local LASER_E_FULL = 0.5 --@tune 0.25 0.75 E full over it
 local AA1_E_FULL = 0.1 --@tune 0.05 0.3 light antiair: E full over it
 local AA1_E_INCOME = 500 --@tune 300 800 E income under it
 local AA2_E_INCOME = 500 --@tune 300 800 heavy antiair: E income over it
@@ -19,23 +12,19 @@ local AA2_E_FULL = 0.5 --@tune 0.25 0.75 E full over it
 local AA2_M_FULL = 0.1 --@tune 0.05 0.3 M full over it
 local FLAK_E_FULL_LOW = 0.1 --@tune 0.05 0.3 flak: E full over it
 local FLAK_E_FULL_HIGH = 0.5 --@tune 0.3 0.75 and under it
---the jobs in the order of STAI. As STAI (BuildersBST:ProgressQueue) the list goes round: a free static looks from the job
---after its last one taken, the first it can do; a whole round without one, it helps a tower
-local STATIC_JOBS = { "radar", "special", "light", "heavy", "laser", "aa1", "aa2", "flak", "mex" } ---@type string[]
---the towers: the layer and the kind of CompositionTM:TowerOf. Of level 1, so for the heavy laser, the heavy antiair and
---the flak of STAI (of level 2) the dearest of the ground, the dearest of the air and the middle of the air
----@type table<string, string[]>
-local TOWER_OF = {
-	special = { "G", "middle" },
-	light = { "G", "light" },
-	heavy = { "G", "heavy" },
-	laser = { "G", "dearest" },
-	aa1 = { "A", "cheapest" },
-	aa2 = { "A", "dearest" },
-	flak = { "A", "middle" },
-}
+--a tower of the ground may be made if the metal income is at least this part of its metal cost (order 39, pandaro): a
+--light one of 85 asks 4.25, an armhlt of 440 asks 22
+local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
+--the jobs of a static (order 39): a hole of the front first; then these in the order of STAI, going round (as
+--BuildersBST:ProgressQueue): a free static looks from the job after its last one taken, the first it can do; then the
+--biggest tower of the ground on the front
+local STATIC_JOBS = { "radar", "aa1", "aa2", "flak" } ---@type string[]
+--the antiair: the kind of CompositionTM:TowerOf. Of level 1, so for the heavy antiair and the flak of STAI (of level 2)
+--the dearest and the middle of the air
+---@type table<string, string>
+local TOWER_OF = { aa1 = "cheapest", aa2 = "dearest", flak = "middle" }
 local RADAR_KEY = "radar" --the category of ArmyGM of a radar, and its key in the lists of AlliesAM
-local ORDER_PLACE = { G = "ground", A = "antiair" } ---@type table<string, string> the layer -> what of OrderPlace
+local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -52,25 +41,21 @@ function BuildersTM:staticEconomy(job)
 	local eFull, mFull = full(economytm, "energy"), full(economytm, "metal")
 	if job == "radar" then
 		return eFull > RADAR_E_FULL
-	elseif job == "special" then
-		return eIncome > SPECIAL_E_INCOME and mIncome > SPECIAL_M_INCOME
-	elseif job == "heavy" then
-		return eIncome > HEAVY_E_INCOME and mIncome > HEAVY_M_INCOME
-	elseif job == "laser" then
-		return eIncome > LASER_E_INCOME and mIncome > LASER_M_INCOME and eFull > LASER_E_FULL
 	elseif job == "aa1" then
 		return eFull > AA1_E_FULL and eIncome < AA1_E_INCOME
 	elseif job == "aa2" then
 		return eIncome > AA2_E_INCOME and mIncome > AA2_M_INCOME and eFull > AA2_E_FULL and mFull > AA2_M_FULL
-	elseif job == "flak" then
-		return eFull > FLAK_E_FULL_LOW and eFull < FLAK_E_FULL_HIGH
 	end
-	return true --light, mex
+	return eFull > FLAK_E_FULL_LOW and eFull < FLAK_E_FULL_HIGH --flak
 end
 
---the job of a static: the first of STATIC_JOBS from the one after its last, that the economy lets it do and that it can
---do; a line staticjob. True if taken
+--the job of a static: a hole of the front; else the first of STATIC_JOBS from the one after its last, that the economy
+--lets it do and that it can do; else the biggest tower on the front; a line staticjob. True if taken
 function BuildersTM:staticJob(builder)
+	if self:frontTower(builder, true) then
+		self:staticLine(builder, "hole")
+		return true
+	end
 	local NEXT = self.STATIC_NEXT
 	local start, count = NEXT[builder.id] or 1, #STATIC_JOBS
 	for step = 0, count - 1 do
@@ -83,101 +68,144 @@ function BuildersTM:staticJob(builder)
 			return true
 		end
 	end
+	if self:frontTower(builder, false) then
+		self:staticLine(builder, "tower")
+		return true
+	end
 	return false
 end
 
 function BuildersTM:staticTry(builder, job) --the job done by the builder, true if taken
 	if job == "radar" then
 		return self:staticRadar(builder)
-	elseif job == "mex" then
-		return self:tryMex(builder)
 	end
-	local TOWER = TOWER_OF[job] ---@type string[]
 	local compositiontm = self.ai.compositiontm ---@type table?
-	local defID = compositiontm and compositiontm:TowerOf(builder.UNIT, TOWER[1], TOWER[2])
-	return defID ~= nil and self:staticTower(builder, defID, TOWER[1], job)
+	local defID = compositiontm and compositiontm:TowerOf(builder.UNIT, "A", TOWER_OF[job])
+	return defID ~= nil and self:staticAntiair(builder, defID, job)
 end
 
---a tower defID of the layer: of the ground on the front point by the entry road (entryTower, order 36), else (the air,
---or no front point) on the point of the layer with the best score of PlacementTM (OrderPlace, only a point: not the
---base that OrderPlace gives without one); in a cell of the role outpost within the range of the tower from it
-function BuildersTM:staticTower(builder, defID, layer, job)
+--an antiair defID on the point of the air with the best score of PlacementTM (OrderPlace, only a point: not the base
+--that OrderPlace gives without one); in a cell of the role outpost within the range of the tower from it
+function BuildersTM:staticAntiair(builder, defID, job)
 	if not self:builds(builder, defID) then
 		return false
 	end
 	local placementtm = self.ai.placementtm
-	local x, z, pointX, pointZ, cost = nil, nil, nil, nil, nil ---@type number?, number?, number?, number?, number?
-	if layer == "G" then
-		x, z, pointX, pointZ, cost = self:entryTower(builder, defID)
+	local x, z, role = placementtm:OrderPlace("antiair")
+	if role ~= "outpost" or not self:mayDefend(builder, defID, x, z) then
+		return false
 	end
-	if not x then
-		local role ---@type string?
-		x, z, role = placementtm:OrderPlace(ORDER_PLACE[layer])
-		if role ~= "outpost" or not self:mayDefend(builder, defID, x, z) then
-			return false
-		end
-	end
-	local range = self.ai.armygm.DEFS[defID].RANGE[layer]
-	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, range, layer)
+	local range = self.ai.armygm.DEFS[defID].RANGE.A
+	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, range, "A")
 	if not key then
 		return false
 	end
 	builder:Build("defence", key, defID, placeX, placeZ)
 	builder.need = "static:" .. job
 	placementtm:Taken()
-	if pointX then
-		local text = string.format("def=%s point=%d,%d cost=%d", self.ai.armygm.DEFS[defID].name, pointX, pointZ, cost)
-		DebugGM.BB(spGetGameFrame(), self.teamId, "front", text)
-	end
 	return true
 end
 
---the ground tower of a static (order 36, pandaro): on the front point closest to the entry road (the least distance from
---its waypoints), on the side of the enemy as far as the radius of the tower; with no room there (PlacementTM:TowerRoom)
---or where the builder may not defend, the next closest. The entry road: the cheapest road (PathGM) from the enemy of the
---line (BuildingsTM:EnemyOf) to the middle of our base, a cell dearer by the metal of our towers that cover it (CoverAM),
---one search for every tower to place. x, z, the front point and the cost of the road (the costs of its cells); nil
---without a front point or a road
-function BuildersTM:entryTower(builder, defID)
-	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
-	local FX, FZ, count = buildingstm:Line()
-	local baseX, baseZ = buildingstm:BaseCentre()
-	if count == 0 or not baseX then
+local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
+	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= "turret" then
+		return 0
+	end
+	local range = UNIT.RANGE.G
+	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
+end
+
+--the defence of the ground of the cell i (order 39): the cover of the towers of the alliance (CoverAM), and the metal of
+--our towers of the ground under way, or that a builder of ours goes to make, that reach its centre (so that two statics
+--do not pick the same hole)
+function BuildersTM:CellDefence(i)
+	local POS = self.ai.gridgm.CELLS[i].POS
+	local defence = self.ai.coveram.COVER.G:Get(i)
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
+		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
+	end
+	local DEFS = self.ai.armygm.DEFS
+	for _, other in ipairs(self.LIST) do
+		if other.defID and not other.buildingID then
+			defence = defence + reaching(DEFS[other.defID], other.x, other.z, POS)
+		end
+	end
+	return defence
+end
+
+--the cell of our section of the front (BuildingsTM:LineCells) for a tower of the ground: with holes, of the ones with no
+--defence the closest to the builder; else the one with the least defence, of two the closer; not the ones of TRIED. The
+--cell and its defence; nil if none
+function BuildersTM:FrontCell(builder, holes, TRIED)
+	local CELLS, count = self.ai.buildingstm:LineCells()
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not x then
 		return nil
 	end
-	local enemyX, enemyZ = buildingstm:EnemyOf(baseX, baseZ)
-	local COSTS, COVER = self.ENTRY_COSTS or grid:NewDense(0), self.ai.coveram.COVER.G
-	local ROAD, TRIED = self.ENTRY_ROAD or {}, self.ENTRY_TRIED or {}
-	self.ENTRY_COSTS, self.ENTRY_ROAD, self.ENTRY_TRIED = COSTS, ROAD, TRIED
-	for i = 1, COSTS.size do
-		COSTS:Set(i, math.floor(COVER:Get(i)))
-	end
-	local steps = self.ai.pathgm:Path(builder.UNIT.mtype, self.ai.allyId, enemyX, enemyZ, baseX, baseZ, ROAD, COSTS)
-	local cost = 0
-	for n = 1, steps do
-		cost = cost + COSTS:Get(grid:RawPosToIndex(ROAD[2 * n - 1], ROAD[2 * n]) or 1)
-	end
+	local grid = self.ai.gridgm
+	local best, bestDefence, least = nil, math.huge, math.huge ---@type integer?, number, number
 	for n = 1, count do
-		TRIED[n] = steps == 0
-	end
-	local apart = self.ai.armygm.DEFS[defID].radius or 0
-	for _ = 1, steps > 0 and count or 0 do
-		local best, least = 0, math.huge
-		for n = 1, count do
-			for k = 1, TRIED[n] and 0 or steps do
-				local distance = (ROAD[2 * k - 1] - FX[n]) ^ 2 + (ROAD[2 * k] - FZ[n]) ^ 2
-				if distance < least then
-					best, least = n, distance
-				end
-			end
+		local i = CELLS[n]
+		local defence = not (TRIED and TRIED[i]) and self:CellDefence(i) or math.huge
+		local POS = grid.CELLS[i].POS
+		local distance = (POS.x - x) ^ 2 + (POS.z - z) ^ 2
+		if (defence == 0 or not holes) and (defence < bestDefence or defence == bestDefence and distance < least) then
+			best, bestDefence, least = i, defence, distance
 		end
-		TRIED[best] = true
-		local x, z = FX[best], FZ[best]
-		local length = math.max(math.sqrt((enemyX - x) ^ 2 + (enemyZ - z) ^ 2), 1)
-		local aheadX, aheadZ = x + (enemyX - x) * apart / length, z + (enemyZ - z) * apart / length
-		local room = self.ai.placementtm:TowerRoom(defID, "G", aheadX, aheadZ, builder)
-		if room and self:mayDefend(builder, defID, aheadX, aheadZ) then
-			return aheadX, aheadZ, x, z, cost
+	end
+	return best, bestDefence
+end
+
+--the tower of the ground of the builder (CompositionTM:byCost, of level 1) that the metal income lets make (TOWER_INCOME):
+--the cheapest, or the dearest; nil if none
+function BuildersTM:groundTower(builder, cheapest)
+	local compositiontm = self.ai.compositiontm ---@type table?
+	if not compositiontm then
+		return nil
+	end
+	local ALL = compositiontm:byCost(builder.UNIT, "G").ALL
+	local income, DEFS = self.ai.economytm:Now("metal", "income"), self.ai.armygm.DEFS
+	for step = 1, #ALL do
+		local defID = ALL[cheapest and step or #ALL + 1 - step]
+		if income >= DEFS[defID].metalCost * TOWER_INCOME then
+			return defID
+		elseif cheapest then
+			return nil
+		end
+	end
+	return nil
+end
+
+--a tower of the ground on our section of the front (order 39, pandaro): with holes the cheapest in a hole (FrontCell),
+--else the dearest that the income lets make in the cell with the least defence; on a free place inside the cell, else
+--the next cell. A line front. True if taken
+function BuildersTM:frontTower(builder, holes)
+	local defID = self:groundTower(builder, holes)
+	if not defID or not self:builds(builder, defID) then
+		return false
+	end
+	local placementtm, TRIED = self.ai.placementtm, self.FRONT_TRIED
+	for i in pairs(TRIED) do
+		TRIED[i] = nil
+	end
+	while true do
+		local i, defence = self:FrontCell(builder, holes, TRIED)
+		if not i then
+			return false
+		end
+		TRIED[i] = true
+		local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i)
+		if key and self:mayDefend(builder, defID, x, z) then
+			builder:Build("defence", key, defID, x, z)
+			builder.need = holes and "static:hole" or "static:tower"
+			placementtm:Taken()
+			if DebugGM.BLACKBOX then
+				local text = "def=%s cell=%d hole=%s defence=%d"
+				local name = self.ai.armygm.DEFS[defID].name
+				DebugGM.BB(spGetGameFrame(), self.teamId, "front", string.format(text, name, i, tostring(defence == 0), defence))
+			end
+			return true
+		elseif key then
+			self.ai.buildingstm:Release(key, builder.id)
 		end
 	end
 end

@@ -132,6 +132,7 @@ function BuildersTM:Init()
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
+	self.FRONT_TRIED = {} ---@type table<integer, boolean?> the cells of the front tried by frontTower
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -1304,8 +1305,8 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 	)
 end
 
---a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer (of the ground: on the front
---point by the entry road, BuildersTM:entryTower, order 36, if any): by the free builder
+--a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer (of the ground: in the cell of
+--our section of the front with the least defence, BuildersTM:FrontCell, order 39, if any): by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
 --mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (PlacementTM:Failed)
 function BuildersTM:tryDefence(builder, INTENT)
@@ -1322,9 +1323,9 @@ function BuildersTM:tryDefence(builder, INTENT)
 	local role = TARGET.kind == "base" and "mix" or "outpost"
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
 	local atX, atZ = TARGET.x, TARGET.z
-	if TARGET.layer == "G" then --order 36: a tower of the ground on the front point by the entry road, if any
-		local entryX, entryZ = self:entryTower(builder, defID)
-		atX, atZ, role = entryX or atX, entryZ or atZ, entryX and "outpost" or role
+	local front = TARGET.layer == "G" and self:FrontCell(builder, false) --order 39: on the front, the least defended
+	if front then
+		atX, atZ, role = self.ai.gridgm.CELLS[front].POS.x, self.ai.gridgm.CELLS[front].POS.z, "outpost"
 	end
 	local key, x, z = placementtm:PlaceWithin(role, defID, builder, atX, atZ, range, TARGET.layer)
 	if not key then

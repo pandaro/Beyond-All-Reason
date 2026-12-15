@@ -77,6 +77,22 @@ function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z)
 	end
 end
 
+--the same, inside the cell i (order 39, the towers of the front): the free place closest to its centre, of the cell
+--opened for the role or opened now if it may; nil if none
+function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i)
+	local buildingstm, CELLS = self.ai.buildingstm, self.NEAR_CELLS
+	local CELL = buildingstm.OPEN:GetMarked(i)
+	if CELL and CELL.role ~= role or not CELL and not buildingstm:canOpen(i, role, defID, UNIT) then
+		return nil
+	end
+	if not CELL then
+		buildingstm:open(i, role, defID)
+	end
+	local POS = self.ai.gridgm.CELLS[i].POS
+	CELLS[1] = i
+	return self:takeNearest(CELLS, 1, defID, builderID, POS.x, POS.z)
+end
+
 --the same, an extra place in a cell of the lab, the closest to x, z, while the cell has fewer than most of defID
 function PlacementTM:PlaceInLab(defID, builderID, x, z, most)
 	local buildingstm = self.ai.buildingstm

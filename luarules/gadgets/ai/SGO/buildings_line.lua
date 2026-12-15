@@ -324,11 +324,11 @@ function BuildingsTM:makeLine()
 	end
 end
 
---the cells of the section with no defence of the ground
+--the cells of the section with no defence of the ground (BuildersTM:CellDefence)
 function BuildingsTM:uncoveredCells()
-	local COVER, uncovered = self.ai.coveram.COVER.G, 0
+	local builderstm, uncovered = self.ai.builderstm, 0
 	for n = 1, self.frontCount do
-		uncovered = uncovered + (COVER:Get(self.FRONT_CELLS[n]) > 0 and 0 or 1)
+		uncovered = uncovered + (builderstm:CellDefence(self.FRONT_CELLS[n]) > 0 and 0 or 1)
 	end
 	return uncovered
 end
