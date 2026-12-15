@@ -697,16 +697,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.equal(-ids.armmex, builder.defID and -builder.defID)
 		end)
 
-		it("sends a builder to an annexed spot in the territory of the enemy and with threat (order 36)", function()
-			buildingstm:TakeSpot(1, ids.armmex, 103)
-			buildingstm:TakeSpot(2, ids.armmex, 104)
-			world.territory[cell(4, 3)] = "enemy" -- the cell of the last spot, with threat too
-			world.threat[cell(4, 3)] = 1
-			buildingstm:Annex(3, true)
-			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
-		end)
-
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)

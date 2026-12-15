@@ -126,34 +126,24 @@ describe("SGO military_escort", function()
 			z = 650,
 			placeX = 660,
 			placeZ = 650,
-			hitFrame = 0,
+			holdFrame = 0,
 			lostAll = 0,
 			fighting = false,
 			back = false,
-			annexed = false,
 			MEMBERS = {},
 		}
 	end
 
-	it("annexes a spot once a group of the size of an attack stood there still and not hit", function()
+	it("arrives at its spot, and holds it once a minute (order 38)", function()
 		local LINE = spotLine(3, 3)
 		militarytm:linePush(LINE, 1000)
-		assert.is_nil(buildingstm.ANNEXED[5])
-		LINE.hitFrame = 1100 -- hit: the count starts again
-		militarytm:linePush(LINE, 1150)
-		assert.is_nil(buildingstm.ANNEXED[5])
-		militarytm:linePush(LINE, 1100 + 150)
-		assert.is_true(buildingstm.ANNEXED[5])
-		assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=3 cap=3 lost=0"))
-		assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=annex units=3 cap=3 lost=0"))
-		local SMALL = spotLine(2, 3) -- not the size of an attack
-		SMALL.anchor = 6
-		militarytm:linePush(SMALL, 1000)
-		militarytm:linePush(SMALL, 2000)
-		assert.is_nil(buildingstm.ANNEXED[6])
+		militarytm:linePush(LINE, 1000 + 1799)
+		militarytm:linePush(LINE, 1000 + 1800)
+		assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=3 cap=3 lost=0 estimate=0.00"))
+		assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=hold units=3 cap=3 lost=0 estimate=0.00"))
 	end)
 
-	it("leaves its spot for the front point covered by a tower of ours when hit by what it does not see", function()
+	it("hit, it stays; it leaves its spot only in a fight for MIN_ENGAGE under EXIT, and goes back over 1", function()
 		postTurn()
 		local covered = world.grid:RawPosToIndex(500, 500)
 		world.ai.coveram = {
@@ -165,19 +155,34 @@ describe("SGO military_escort", function()
 				},
 			},
 		}
+		local estimate = 0.2
+		militarytm.Estimate = function()
+			return estimate
+		end
 		local LINE = spotLine(3, 3)
-		LINE.annexed, LINE.range, LINE.MEMBERS = true, 300, { list[1], list[2], list[3] }
-		buildingstm.ANNEXED[5] = true
+		LINE.range, LINE.MEMBERS = 300, { list[1], list[2], list[3] }
 		militarytm.LINES[5] = LINE
-		militarytm:LineHit(list[1], nil, 2000)
-		assert.equal(2000 + 30 * 30, militarytm.BACK[5])
+		militarytm:LineHit(list[1], 2000) -- hit: it stays
+		assert.is_false(LINE.back)
+		LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
+		assert.is_false(militarytm:lineBack(LINE, 2000 + militarytm.MIN_ENGAGE - 1))
+		estimate = militarytm.EXIT
+		assert.is_false(militarytm:lineBack(LINE, 2000 + militarytm.MIN_ENGAGE))
+		estimate = 0.2
+		assert.is_true(militarytm:lineBack(LINE, 2000 + militarytm.MIN_ENGAGE))
+		assert.is_true(militarytm.BACK[5])
 		assert.same({ 500, 500 }, { militarytm.POST_X[5], militarytm.POST_Z[5] })
-		assert.is_nil(buildingstm.ANNEXED[5])
 		assert.is_true(LINE.back)
-		assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3"))
-		militarytm:lookPosts(2100) -- still back: the post stands on the front point
+		assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3 cap=3 lost=0 estimate=0.20"))
+		militarytm:lookPosts(9000) -- still back: the post stands on the front point
 		assert.same({ 500, 500 }, { militarytm.POST_X[5], militarytm.POST_Z[5] })
-		militarytm:lookPosts(2000 + 30 * 30)
+		estimate = 1
+		militarytm:lineBack(LINE, 9000)
+		assert.is_true(LINE.back)
+		estimate = 1.1
+		militarytm:lineBack(LINE, 9000)
+		assert.is_false(LINE.back)
+		assert.is_nil(militarytm.BACK[5])
 		assert.same({ 600, 600 }, { militarytm.POST_X[5], militarytm.POST_Z[5] })
 	end)
 end)

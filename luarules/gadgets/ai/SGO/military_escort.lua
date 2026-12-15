@@ -4,10 +4,10 @@
 --closest to the middle of the base, then the front point closest to the enemy (BuildingsTM:Line, ClosestFront). A post
 --is full at the size of an attack (GroupUnits): the units in more go to the next one, the last is never full. A unit
 --changes post only when its own is no longer a post, or is full without it. With no line (the opening) the only post is
---our building closest to the enemy. A group at the size of an attack still at its spot for ANNEX_SECONDS without being
---hit annexes it (BuildingsTM:Annex: nextMex gives it with threat) until our extractor there is finished. A group hit by
---what it may not answer (not in the los, or beyond the longest range of its units) leaves its spot: for LEAVE_SECONDS it
---stands on the front point closest to it covered by a tower of ours (CoverAM), else the closest. The units of a post
+--our building closest to the enemy. A group at its spot stays there and fights (order 38); once the enemy is dead or
+--gone the spot is no longer contested and nextMex gives it. It leaves its spot only as a squad retreats: in a fight
+--for MIN_ENGAGE, its estimate (MilitaryTM:Estimate of its units) under EXIT; then it stands on the front point closest
+--to it covered by a tower of ours (CoverAM), else the closest, until its estimate at the spot is over 1. The units of a post
 --(its line) stand still in a small line in front of it, on the side of the enemy, at LINE_AHEAD (their longest range
 --and 100) from it (on the point itself when it left), across the way to the enemy, a unit every LINE_SPACING; a MOVE
 --to its place, given again only once the place moved more than LINE_MOVE. The enemy: the closest blob of the ground
@@ -16,19 +16,18 @@
 --FIGHTs to it, one order for the fight; QUIET_FRAMES without a contact, the fight is over and the units go back to
 --their places at once. It does not chase what goes away, nor look for anything. Once the squad takes a mission (an
 --attack, a defense) its units leave the lines and go whole, as before. The black box has a line push when a group
---arrives at its spot, annexes it or leaves it, and a line linefight at the end of every fight of a line
+--arrives at its spot, holds it (once a minute), leaves it, or the spot is free, and a line linefight at the end of
+--every fight of a line
 
 --TEMPORARY: the numbers of the lines
 local LINE_AHEAD = 100 --@tune 0 400 elmos beyond the longest range of its units at which a line stands from its post
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
 local LINE_SIGHT = 2500 --@tune 1500 4000 elmos from the post within which a blob of the ground gives the enemy side
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
-local ANNEX_SECONDS = 5 --@tune 3 15 a group of the size of an attack still at its spot, not hit, before it annexes it
-local LEAVE_SECONDS = 30 --@tune 15 90 a group hit by what it may not answer stays back at the front before it goes again
 
 local FRONT_KEY, BUILDING_KEY = 0, -1 --the posts not on a spot (a spot is its key in BuildingsTM, from 1)
-local ANNEX_FRAMES = ANNEX_SECONDS * 30
-local LEAVE_FRAMES = LEAVE_SECONDS * 30
+local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
+local BACK_ESTIMATE = 1 --the estimate of a group at its spot over which it goes back there (order 38)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -44,7 +43,7 @@ function MilitaryTM:initEscort()
 	self.POST_ORDER = {} ---@type table<integer, integer?> post -> its place in POSTS this turn, nil if not a post
 	self.TAKEN = {} ---@type table<integer, integer?> post -> its units this turn
 	self.CONTESTED = {} ---@type integer[] the contested spots, of BuildingsTM:ContestedSpots
-	self.BACK = {} ---@type table<integer, integer?> spot -> the frame until which its group stands back (it left)
+	self.BACK = {} ---@type table<integer, boolean?> spot -> true while its group stands back (it left)
 	self.BACK_X, self.BACK_Z = {}, {} ---@type table<integer, number>, table<integer, number> spot -> where it stands back
 	self.LINES = {} ---@type table<integer, table?> post -> its line
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
@@ -57,8 +56,8 @@ function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the c
 end
 
 --the posts of the turn (POSTS): with a line, the contested spots (a spot whose group left stands back on its point
---until BACK), then the front point closest to the enemy; without, our building closest to the enemy
-function MilitaryTM:makePosts(frame)
+--while BACK), then the front point closest to the enemy; without, our building closest to the enemy
+function MilitaryTM:makePosts()
 	local buildingstm, BACK, count = self.ai.buildingstm, self.BACK, 0
 	local baseX, baseZ = buildingstm:BaseCentre()
 	local _, _, fronts = buildingstm:Line()
@@ -68,10 +67,9 @@ function MilitaryTM:makePosts(frame)
 		local spots = UNIT and buildingstm:ContestedSpots(UNIT, baseX, baseZ, self.CONTESTED) or 0
 		for n = 1, spots do
 			local k = self.CONTESTED[n]
-			if BACK[k] and frame < BACK[k] then
+			if BACK[k] then
 				count = self:addPost(count, k, self.BACK_X[k], self.BACK_Z[k])
 			else
-				BACK[k] = nil
 				count = self:addPost(count, k, buildingstm:SpotAt(k))
 			end
 		end
@@ -99,7 +97,7 @@ function MilitaryTM:lookPosts(frame)
 	for key in pairs(ORDER) do
 		ORDER[key], TAKEN[key] = nil, nil
 	end
-	self:makePosts(frame)
+	self:makePosts()
 	local count = self.postCount
 	for n = 1, count do
 		ORDER[POSTS[n]], TAKEN[POSTS[n]] = n, 0
@@ -241,11 +239,14 @@ local function newLine(anchor)
 		cap = 0, --the size of an attack of its squads (GroupUnits)
 		range = 0, --the longest range of its units
 		back = false, --its group left its spot: it stands back (MilitaryTM.BACK)
+		force = 0, --metal of its units, for Estimate (a line is a squad for it: MEMBERS, UNIT, force, hitFrame, hitRange)
+		UNIT = nil, --the UNIT of the squad of its first unit (its layer)
+		hitFrame = 0, --for Circle: a line keeps no hit
+		hitRange = 0,
+		holdFrame = 0, --its last line push arrive or hold
 		placeX = nil, --the middle of its places, at its last linePlaces
 		placeZ = nil,
 		arriveFrame = nil, --at its spot since, nil if not there
-		hitFrame = 0, --one of its units was hit last
-		annexed = false, --it annexed its spot (BuildingsTM:Annex)
 		lostAll = 0, --metal of its units dead, fight or not (the black box)
 	}
 end
@@ -266,11 +267,11 @@ function MilitaryTM:turnLines(frame)
 						LINES[anchor] = LINE
 					end
 					if LINE.turn ~= turn then
-						LINE.turn, LINE.count, LINE.cap = turn, 0, cap
-						LINE.back = BACK[anchor] ~= nil and frame < BACK[anchor]
+						LINE.turn, LINE.count, LINE.cap, LINE.force, LINE.UNIT = turn, 0, cap, 0, SQUAD.UNIT
+						LINE.back = BACK[anchor] == true
 					end
 					LINE.cap = mathMin(LINE.cap, cap)
-					LINE.count = LINE.count + 1
+					LINE.count, LINE.force = LINE.count + 1, LINE.force + behaviour.UNIT.metalCost
 					LINE.MEMBERS[LINE.count] = behaviour
 					LINE.IDS[LINE.count] = behaviour.id
 				end
@@ -287,10 +288,10 @@ function MilitaryTM:turnLines(frame)
 			if LINE.fighting then
 				self:endLineFight(LINE, LINE.fallen >= LINE.units and "dead" or "over", frame)
 			end
-			if LINE.annexed then
-				self.ai.buildingstm:Annex(anchor, nil)
+			if anchor > 0 and not self.POST_ORDER[anchor] then
+				self:pushLine(LINE, "free", frame, 0)
 			end
-			LINES[anchor] = nil
+			BACK[anchor], LINES[anchor] = nil, nil
 		else
 			self:turnLine(LINE, frame)
 		end
@@ -341,6 +342,9 @@ function MilitaryTM:turnLine(LINE, frame)
 		return
 	end
 	self:linePush(LINE, frame)
+	if self:lineBack(LINE, frame) then
+		return
+	end
 	local BLOB = self:lineEnemy(LINE)
 	if LINE.fighting then
 		if BLOB then
@@ -433,37 +437,46 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 end
 
---a unit of ours hit (attacker: the unit of the framework, nil if unknown): the line it is in has a contact; at a spot,
---hit by what it may not answer, the group leaves it (leaveSpot)
-function MilitaryTM:LineHit(behaviour, attacker, frame)
+--a unit of ours hit: the line in a fight it is in has a contact
+function MilitaryTM:LineHit(behaviour, frame)
 	local LINE = behaviour.post and self.LINES[behaviour.post]
-	if not LINE then
-		return
-	end
-	LINE.hitFrame = frame
-	if LINE.fighting then
+	if LINE and LINE.fighting then
 		LINE.contactFrame = frame
 	end
-	if LINE.anchor > 0 and not LINE.back and not self:mayAnswer(LINE, behaviour, attacker) then
-		self:leaveSpot(LINE, frame)
-	end
 end
 
---the attacker is in the los and within the longest range of the line from the unit hit
-function MilitaryTM:mayAnswer(LINE, behaviour, attacker)
-	local id = attacker and attacker:ID()
-	local ENEMY = id and self.ai.enemyam.ENEMIES[id] ---@type table?
-	if not ENEMY or ENEMY.set ~= "los" then
+--the group of a spot leaves it or goes back (order 38): standing back, it goes back once its estimate at the spot is
+--over BACK_ESTIMATE; at its spot, in a fight for MIN_ENGAGE with its estimate under EXIT, it leaves (leaveSpot). True
+--if it left this turn
+function MilitaryTM:lineBack(LINE, frame)
+	local key = LINE.anchor
+	if key <= 0 then
 		return false
 	end
-	local enemyX, enemyZ = self.ai.enemyam:Where(id)
-	local x, z = behaviour:Position()
-	return enemyX ~= nil and x ~= nil and Toolbox.DistanceSquared(x, z, enemyX, enemyZ) <= LINE.range * LINE.range
+	if LINE.back then
+		local spotX, spotZ = self.ai.buildingstm:SpotAt(key)
+		if self:Estimate(LINE, spotX, spotZ, nil) > BACK_ESTIMATE then
+			self.BACK[key], LINE.back = nil, false
+			self.POST_X[key], self.POST_Z[key] = spotX, spotZ
+			for n = 1, LINE.count do
+				LINE.MEMBERS[n].lineX = nil
+			end
+		end
+		return false
+	end
+	if not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
+		return false
+	end
+	local estimate = self:Estimate(LINE, LINE.x, LINE.z, self.ai.blobsam:BlobByID(LINE.blob))
+	if estimate >= MilitaryTM.EXIT then
+		return false
+	end
+	return self:leaveSpot(LINE, frame, estimate)
 end
 
---the group of the line leaves its spot: for LEAVE_FRAMES its post is the front point closest to it covered by a tower
---of ours (CoverAM), else the closest; the fight ends, the annex too, and its units go there at once
-function MilitaryTM:leaveSpot(LINE, frame)
+--the group of the line leaves its spot: while BACK its post is the front point closest to it covered by a tower of
+--ours (CoverAM), else the closest; the fight ends and its units go there at once. True if it left
+function MilitaryTM:leaveSpot(LINE, frame, estimate)
 	local buildingstm, key = self.ai.buildingstm, LINE.anchor
 	local XS, ZS, count = buildingstm:Line()
 	local COVER, grid = self.ai.coveram.COVER.G, self.ai.gridgm
@@ -479,27 +492,22 @@ function MilitaryTM:leaveSpot(LINE, frame)
 		backX, backZ = buildingstm:ClosestFront(LINE.x, LINE.z)
 	end
 	if not backX then
-		return
+		return false
 	end
-	self.BACK[key], self.BACK_X[key], self.BACK_Z[key] = frame + LEAVE_FRAMES, backX, backZ
+	self.BACK[key], self.BACK_X[key], self.BACK_Z[key] = true, backX, backZ
 	self.POST_X[key], self.POST_Z[key] = backX, backZ
-	if LINE.fighting then
-		self:endLineFight(LINE, "left", frame)
-	end
-	if LINE.annexed then
-		LINE.annexed = false
-		buildingstm:Annex(key, nil)
-	end
+	self:endLineFight(LINE, "left", frame)
 	LINE.back, LINE.arriveFrame = true, nil
-	self:pushLine(LINE, "leave", frame)
+	self:pushLine(LINE, "leave", frame, estimate)
 	for n = 1, LINE.count do
 		LINE.MEMBERS[n].lineX = nil
 	end
 	self:linePlaces(LINE, frame)
+	return true
 end
 
 --a line at its spot: arrives (its middle within LINE_MOVE of the middle of its places; it leaves past twice that), and
---annexes the spot once it has the size of an attack and stood there ANNEX_FRAMES not hit nor fighting
+--holds it: a line push hold every HOLD_FRAMES while there
 function MilitaryTM:linePush(LINE, frame)
 	if LINE.anchor <= 0 or LINE.back or not LINE.placeX then
 		LINE.arriveFrame = nil
@@ -509,32 +517,31 @@ function MilitaryTM:linePush(LINE, frame)
 	if LINE.arriveFrame and distance > 4 * LINE_MOVE * LINE_MOVE then
 		LINE.arriveFrame = nil
 	elseif not LINE.arriveFrame and distance <= LINE_MOVE * LINE_MOVE then
-		LINE.arriveFrame = frame
-		self:pushLine(LINE, "arrive", frame)
-	end
-	local still = LINE.arriveFrame and frame - mathMax(LINE.arriveFrame, LINE.hitFrame) >= ANNEX_FRAMES
-	if still and not LINE.annexed and not LINE.fighting and LINE.count >= LINE.cap then
-		LINE.annexed = true
-		self.ai.buildingstm:Annex(LINE.anchor, true)
-		self:pushLine(LINE, "annex", frame)
+		LINE.arriveFrame, LINE.holdFrame = frame, frame
+		self:pushLine(LINE, "arrive", frame, 0)
+	elseif LINE.arriveFrame and frame - LINE.holdFrame >= HOLD_FRAMES then
+		LINE.holdFrame = frame
+		self:pushLine(LINE, "hold", frame, 0)
 	end
 end
 
---"[SGO bb] <frame> <team> push spot=12 x=3000 z=2500 event=arrive units=9 cap=12 lost=450"
-function MilitaryTM:pushLine(LINE, event, frame)
+--"[SGO bb] <frame> <team> push spot=12 x=3000 z=2500 event=leave units=9 cap=12 lost=450 estimate=0.35" (estimate: of
+--a leave, else 0)
+function MilitaryTM:pushLine(LINE, event, frame, estimate)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	local x, z = self.ai.buildingstm:SpotAt(LINE.anchor)
 	local text = string.format(
-		"spot=%d x=%d z=%d event=%s units=%d cap=%d lost=%d",
+		"spot=%d x=%d z=%d event=%s units=%d cap=%d lost=%d estimate=%.2f",
 		LINE.anchor,
 		x,
 		z,
 		event,
 		LINE.count,
 		LINE.cap,
-		LINE.lostAll
+		LINE.lostAll,
+		estimate
 	)
 	DebugGM.BB(frame, self.teamId, "push", text)
 end

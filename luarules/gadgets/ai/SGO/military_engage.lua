@@ -41,6 +41,7 @@ local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours wit
 local KITE = 0.5 --@tune 0.25 0.75
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_FRAMES
 MilitaryTM.WALL_COVER = WALL_COVER
+MilitaryTM.MIN_ENGAGE = MIN_ENGAGE
 
 local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
 

@@ -738,8 +738,8 @@ describe("SGO BuildingsTM", function()
 			assert.is_nil(buildingstm:TakeSpot(2, ids.armmex, 101))
 		end)
 
-		-- order 36: the posts of the army (military_escort.lua) and the annex
-		it("contested: free, known, mobile threat and no enemy tower; annexed until our extractor is finished", function()
+		-- order 36: the posts of the army (military_escort.lua)
+		it("contested: free, known, mobile threat and no enemy tower", function()
 			local MOBILE, STATIC = {}, {}
 			world.ai.threatam.ThreatParts = function(_, _, i)
 				return STATIC[i] or 0, MOBILE[i] or 0
@@ -757,23 +757,6 @@ describe("SGO BuildingsTM", function()
 			STATIC[cell(2)] = 100 -- under a tower: an attack, not a post
 			UNKNOWN[cell(3)] = true
 			assert.are.same({ 1, 1 }, { buildingstm:ContestedSpots(COMMANDER, 384, 384, OUT), unpack(OUT) })
-			buildingstm:Annex(4, true) -- with no threat, annexed: a post until our extractor there is finished
-			assert.are.same({ 2, 1, 4 }, { buildingstm:ContestedSpots(COMMANDER, 384, 384, OUT), unpack(OUT) })
-			buildingstm:TakeSpot(4, ids.armmex, 101)
-			build(500, "armmex", 100, 100, true)
-			assert.are.same({ 2, 1, 4 }, { buildingstm:ContestedSpots(COMMANDER, 384, 384, OUT), unpack(OUT) })
-			world.units[500].beingBuilt = false
-			buildingstm:UnitBuilt(SgoTeam.engineUnit(world, 500))
-			assert.are.same({ 1, 1 }, { buildingstm:ContestedSpots(COMMANDER, 384, 384, OUT), unpack(OUT) })
-		end)
-
-		it("annexed, a spot with threat is free for Spots", function()
-			world.threat[world.grid:RawPosToIndex(1000, 700)] = 1
-			assert.are.equal(3, buildingstm:Spots(COMMANDER, 384, 384, OUT))
-			buildingstm:Annex(3, true)
-			assert.are.same({ 4, 3 }, { buildingstm:Spots(COMMANDER, 384, 384, OUT), OUT[4] })
-			buildingstm:Annex(3, nil)
-			assert.are.equal(3, buildingstm:Spots(COMMANDER, 384, 384, OUT))
 		end)
 
 		it("pull the energy towards the extractors near the start", function()
