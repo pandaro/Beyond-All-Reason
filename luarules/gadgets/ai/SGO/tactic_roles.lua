@@ -24,8 +24,11 @@ local ECO_EVERY = 3 --@tune 2 6
 --(PlacementTM:SafeSpots, the ones nextMex gives) over EXPANDERS_PER_SPOT, up; the other builders of level 1 of the row
 --not eco are static. One change a turn at most, of a builder with no job in its hands: with too many expanders the one
 --closest to a front point (BuildingsTM:ClosestFront) becomes static, with too few the static closest to a free and safe
---spot goes back to the expansion. The commander stays of the expansion. A line role in the black box at every change
+--spot goes back to the expansion. The commander stays of the expansion. A line role in the black box at every change.
+--A builder that changed keeps its role for ROLE_HOLD seconds (order 38: the roles do not swing): another one changes, or none
 local EXPANDERS_PER_SPOT = 3 --@tune 2 5
+local ROLE_HOLD = 60 --@tune 30 180
+local ROLE_HOLD_FRAMES = ROLE_HOLD * 30
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level
@@ -109,6 +112,7 @@ function TacticTM:initRoles()
 	self.ecoVersion = -1 ---@type integer BuildersTM.version when the eco were looked at
 	self.STATIC = {} ---@type table<integer, boolean?> unit ID of a static builder of ours (swapRoles)
 	self.ROLED = {} ---@type table<integer, boolean?> unit ID of a builder of the row that had a role after the opening
+	self.SWAPPED = {} ---@type table<integer, integer?> unit ID -> the frame swapRoles changed its role last
 end
 
 -- the flags
@@ -402,7 +406,7 @@ function TacticTM:ecoCheck()
 	end
 	for unitID in pairs(self.ROLED) do
 		if not builderstm.BUILDERS[unitID] then --an ID used again is a new builder
-			self.ROLED[unitID], self.STATIC[unitID] = nil, nil
+			self.ROLED[unitID], self.STATIC[unitID], self.SWAPPED[unitID] = nil, nil, nil
 		end
 	end
 	for _, builder in ipairs(builderstm.LIST) do
@@ -434,8 +438,10 @@ function TacticTM:swapRoles()
 		return
 	end
 	local toStatic, best, least = expanders > wanted, nil, math.huge ---@type boolean, table?, number
+	local frame = Spring.GetGameFrame()
 	for _, builder in ipairs(LIST) do
-		local free = builder.ready and (not builder.job or builder.waiting or builder.helping)
+		local held = frame - (self.SWAPPED[builder.id] or -ROLE_HOLD_FRAMES) < ROLE_HOLD_FRAMES
+		local free = builder.ready and not held and (not builder.job or builder.waiting or builder.helping)
 		local x, _, z = Spring.GetUnitPosition(builder.id)
 		if x and free and self:inRow(builder) and not self.ECO[builder.id] and toStatic ~= (self.STATIC[builder.id] == true) then
 			local _, _, distance = buildingstm:ClosestFront(x, z)
@@ -451,11 +457,11 @@ function TacticTM:swapRoles()
 	if not best then
 		return
 	end
-	self.STATIC[best.id] = toStatic or nil
+	self.STATIC[best.id], self.SWAPPED[best.id] = toStatic or nil, frame
 	if DebugGM.BLACKBOX then
 		local text = "unit=%d from=%s to=%s safe=%d wanted=%d"
 		text = string.format(text, best.id, toStatic and "expansion" or "static", toStatic and "static" or "expansion", safe, wanted)
-		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "role", text)
+		DebugGM.BB(frame, self.teamId, "role", text)
 	end
 end
 

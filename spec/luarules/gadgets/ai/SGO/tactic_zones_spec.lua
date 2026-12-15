@@ -256,7 +256,11 @@ describe("SGO TacticTM, the expansion by zones", function()
 			safe = 0 -- no spot: all static
 			tactictm:swapRoles()
 			assert.are.equal("eco,static,static,eco", roles())
-			safe = 6
+			safe = 6 -- order 38: both changed now, they keep their role for ROLE_HOLD
+			world.frame = (world.frame or 0) + 60 * 30 - 1
+			tactictm:swapRoles()
+			assert.are.equal("eco,static,static,eco", roles())
+			world.frame = world.frame + 1
 			tactictm:swapRoles()
 			tactictm:swapRoles()
 			assert.are.equal("eco,expansion,expansion,eco", roles())
