@@ -814,7 +814,7 @@ end
 
 --what a builder does for a job: of an intent of TacticTM (INTENT its record) or of the opening (see Openings; INTENT
 --nil, but for the build jobs of OPENING_INTENTS). True if it took it. A job that is not here builds near the middle of
---the base (nearBase); a job of the opening that is not here, an outpost toward the front (front)
+--the base (nearBase)
 local JOBS = {} ---@type table<string, fun(self: table, builder: table, INTENT: table?): boolean>
 
 --the building of FactionLists named as the job near the middle of the base, in a cell of the role mix, while fewer than
@@ -826,17 +826,6 @@ local function nearBase(self, builder, INTENT)
 		return false
 	end
 	return self:tryPlace(builder, job, defID, "mix")
-end
-
---an outpost toward the front point of TacticTM: a light laser tower (frontTower), else a radar (frontRadar)
-local function front(self, builder, _, job)
-	local x, z = self.ai.tactictm:FrontPoint()
-	return x ~= nil and self:tryOutpost(builder, job == "frontTower" and "llt" or "radar", x, z)
-end
-
-function JOBS.frontMex(self, builder) --an extractor near the front point of TacticTM
-	local x, z = self.ai.tactictm:FrontPoint()
-	return x ~= nil and self:tryMex(builder, x, z, Openings.FRONT_REACH * self.ai.gridgm.gridSize)
 end
 
 function JOBS.mex(self, builder)
@@ -933,7 +922,7 @@ function BuildersTM:tryOpening(builder, job)
 	if INTENT then
 		return self:tryIntent(builder, INTENT)
 	end
-	return (JOBS[job] or front)(self, builder, nil, job)
+	return JOBS[job](self, builder, nil)
 end
 
 --the builder helps the construction of defID of ours closest to it, else the builder of ours that goes to build one
@@ -1797,21 +1786,16 @@ function BuildersTM:UnitBuilt(unit)
 	end
 	if not CARD.given then
 		self:labFinished(CARD.defId)
-		self:openingEvent(unitID, CARD.defId)
+		self:openingEvent(CARD.defId)
 	end
 	self:freeBound(unitID)
 end
 
---the events of the opening: the nano turret, and the light laser tower in the base (not near the front)
-function BuildersTM:openingEvent(unitID, defID)
+--the events of the opening: the nano turret, and the light laser tower
+function BuildersTM:openingEvent(defID)
 	if defID == self.DEFS.nano then
 		self.ai.tactictm:OpeningEvent("nano")
 	elseif defID == self.DEFS.llt then
-		for _, builder in ipairs(self.LIST) do
-			if builder.buildingID == unitID and builder.need == "frontTower" then
-				return
-			end
-		end
 		self.ai.tactictm:OpeningEvent("llt")
 	end
 end

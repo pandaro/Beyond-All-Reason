@@ -11,9 +11,7 @@
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
 --  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
---  frontMex, frontTower, frontRadar: extractors, light laser towers and a radar near the front (TacticTM:FrontPoint),
---  by a builder: never the commander (TEMPORARY, the user: if it dies the game is over). After the opening the commander
---  takes the spots of our half of the map (BuildersTM:commanderJob)
+--  After the opening the commander takes the spots of our half of the map (BuildersTM:commanderJob)
 Openings = {
 	--TEMPORARY, all the numbers: a first tuning, to be measured
 	START_MEX = 3, --@tune 2 6 extractors of the start at most
@@ -27,10 +25,6 @@ Openings = {
 	ENERGY_UP_LEVEL = 0.2, --@tune 0.1 0.4
 	CONVERTERS = 1, --@tune 1 2 energy converters of the opening at most
 	OVERFLOW = 0.9, --@tune 0.45 1 part of the energy storage over which the energy overflows: a converter
-	FRONT_MEX = 2, --@tune 1 4 extractors near the front
-	FRONT_TOWERS = 2, --@tune 1 4 light laser towers near the front
-	FRONT_RADARS = 1, --@tune 1 2
-	FRONT_REACH = 2.5, --@tune 1.5 5 cells from the front point where its extractors are
 	FRONT_POSITION = 0.7, --@tune 0.35 1 ControlAM:Position from which a point is on the frontier
 	--the level 2 (TacticTM, tactic_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
@@ -52,7 +46,8 @@ Openings = {
 		{ type = "builder", size = 1 },
 	},
 	--the steps: the commander makes the start and helps the lab; the first builder the nano, helped by the commander;
-	--then the commander the tower of the base and the first builder the radar of the base; the second builder the front
+	--then the commander the tower of the base and the first builder the radar of the base; the second builder expands
+	--(order 40: no more extractors near the front point, they were far from the base)
 	STEPS = {
 		{
 			on = "start",
@@ -63,6 +58,6 @@ Openings = {
 		{ on = "builder1", who = "commander", JOBS = { "energyShort", "assistNano" } },
 		{ on = "nano", who = "commander", JOBS = { "llt" } },
 		{ on = "nano", who = "builder1", JOBS = { "baseRadar", "eco" } },
-		{ on = "builder2", who = "builder2", JOBS = { "frontMex", "frontTower", "frontRadar", "expand" } },
+		{ on = "builder2", who = "builder2", JOBS = { "expand" } },
 	},
 }

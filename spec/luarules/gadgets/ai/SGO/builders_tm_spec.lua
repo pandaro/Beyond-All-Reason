@@ -1241,12 +1241,12 @@ describe("SGO BuildersTM and BuildersB", function()
 			out(21)
 			local second = out(22)
 			assert.are.equal("builder2", tactictm:OpeningSlot(second))
-			assert.are.equal("frontMex", second.need)
+			assert.are.equal("expand", second.need)
 			second:OwnerDead()
 			SgoTeam.dead(world, 22) -- before the extractor is started
 			local next = out(23)
 			assert.are.equal("builder2", tactictm:OpeningSlot(next))
-			assert.are.equal("frontMex", next.need)
+			assert.are.equal("expand", next.need)
 			assert.is_nil(tactictm:OpeningSlot(out(24))) -- the two are taken
 		end)
 
@@ -1276,36 +1276,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
 		end)
 
-		it("sends the second builder to the front, never the commander", function()
+		it("has the second builder expand: the next extractor, as nextMex gives it (order 40)", function()
 			start()
 			throughStart()
 			out(21)
 			local second = out(22)
-			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(22) })
-			assert.are.equal("frontMex", second.need)
-			done(22)
-			assert.are.same({ -ids.armllt }, { (jobOf(22)) })
-			assert.are.equal("frontTower", second.need)
-			local tower = done(22)
-			assert.are.equal(
-				"outpost",
-				buildingstm.OPEN:Get(world.grid:RawPosToIndex(world.units[tower].x, world.units[tower].z)).role
-			)
-			assert.are_not.equal("frontMex", commander.need)
-		end)
-
-		it("frontMex: an extractor within 2.5 cells (FRONT_REACH) of the front point", function()
-			start()
-			throughStart()
-			out(21)
-			local reaches, tryMex = {}, builderstm.tryMex
-			builderstm.tryMex = function(self, builder, x, z, reach, ...)
-				reaches[#reaches + 1] = reach
-				return tryMex(self, builder, x, z, reach, ...)
-			end
-			local second = out(22)
-			assert.are.equal("frontMex", second.need)
-			assert.are.same({ 2.5 * 256 }, reaches)
+			assert.are.same({ -ids.armmex }, { (jobOf(22)) })
+			assert.are.equal("expand", second.need)
 		end)
 
 		it("is over with the nano and the tower: every builder takes the intents of the utility", function()
@@ -1702,9 +1679,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				"llt",
 				"baseRadar",
 				"eco",
-				"frontMex",
-				"frontTower",
-				"frontRadar",
 			}
 			local unitID = 40
 			for n, job in ipairs(INTENT_JOBS) do
@@ -1745,9 +1719,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
 				{ "baseRadar", true, 1548, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,68,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
-				{ "frontMex", false, "none", nil, nil, nil, "FrontPoint()" },
-				{ "frontTower", false, "none", nil, nil, nil, "FrontPoint()" },
-				{ "frontRadar", false, "none", nil, nil, nil, "FrontPoint()" },
 			}, GOT)
 		end)
 	end)

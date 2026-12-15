@@ -835,22 +835,6 @@ function WANTS.baseRadar(self)
 	return (self.OPENING.DONE.baseRadar or 0) == 0
 end
 
-local function front(self, job, most)
-	return (self.OPENING.DONE[job] or 0) < most and self:FrontPoint() ~= nil
-end
-
-function WANTS.frontMex(self)
-	return front(self, "frontMex", Openings.FRONT_MEX)
-end
-
-function WANTS.frontTower(self)
-	return front(self, "frontTower", Openings.FRONT_TOWERS)
-end
-
-function WANTS.frontRadar(self)
-	return front(self, "frontRadar", Openings.FRONT_RADARS)
-end
-
 local function always()
 	return true
 end
