@@ -12,7 +12,9 @@
 --others (at the front) the ones with a speed of at least CHASE_SPEED of the fastest enemy seen in the blob of the ground
 --closest to the point (none seen: none from the front); the rest stays at the front, with its post (Fits: the units
 --that do not fit stay forming, squads_split.lua). At every turn the squad that forms looks again: the new units join
---the defense while the point is threatened. A line defend in the black box at every choice, even when none goes
+--the defense while the point is threatened. A line defend in the black box at every choice, even when none goes.
+--Order 41: the pincer only if the enemy got past the line (BuildingsTM:Passed); else the squad that forms takes no
+--defense: the front stays whole and fights with the rules of the line. Without a line (the opening) as before
 
 --TEMPORARY: the numbers of the choice of a goal. Force and threat are in metal, as ThreatAM counts
 local DEFEND_SHARE = 0.1 --@tune 0.05 0.2 share of the metal of our army: the least threshold of the defense
@@ -170,6 +172,12 @@ function MilitaryTM:chooseDefence(SQUAD, x, z, GOAL)
 	self:defendEnemy(best)
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = best.POS.x, best.POS.z, 0, best
 	GOAL.threat, GOAL.road = best.threat, 0
+	if SQUAD.state == "forming" and self.ai.buildingstm:Passed(GOAL.x, GOAL.z) == false then
+		if DebugGM.BLACKBOX then
+			MISSION.Need(self, SQUAD, GOAL) --its line defend, passed=no
+		end
+		return false
+	end
 	return true
 end
 
@@ -273,8 +281,9 @@ function MilitaryTM:DefendKind(behaviour)
 	return nil
 end
 
---"[SGO bb] 9000 1 defend x=1500 z=2300 enemies=4 metal=600 speed=80 behind=3 front=2 sent=900 stay=12 need=500 go=yes"
---go: the metal sent, with the squads that defend there already, is the need or more
+--"[SGO bb] 9000 1 defend x=1500 z=2300 enemies=4 metal=600 speed=80 behind=3 front=2 sent=900 stay=12 need=500 go=yes
+--passed=yes": go: the metal sent, with the squads that defend there already, is the need or more; passed: the point is
+--past the line (BuildingsTM:Passed; noline without a line; a squad that forms goes only with yes or noline)
 function MilitaryTM:defendLine(SQUAD, GOAL, need)
 	local D = self.DEFEND
 	local behind, front, stay, sent = 0, 0, 0, 0
@@ -285,7 +294,10 @@ function MilitaryTM:defendLine(SQUAD, GOAL, need)
 		sent = sent + (kind and behaviour.UNIT.metalCost or 0)
 	end
 	local go = sent + self:defendersAt(SQUAD, GOAL.x, GOAL.z) >= need and "yes" or "no"
-	local text = "x=%d z=%d enemies=%d metal=%d speed=%d behind=%d front=%d sent=%d stay=%d need=%d go=%s"
-	local line = string.format(text, GOAL.x, GOAL.z, D.count, D.metal, D.speed, behind, front, sent, stay, need, go)
+	local passed = self.ai.buildingstm:Passed(GOAL.x, GOAL.z)
+	local past = passed == nil and "noline" or passed and "yes" or "no"
+	local text = "x=%d z=%d enemies=%d metal=%d speed=%d behind=%d front=%d sent=%d stay=%d need=%d go=%s passed=%s"
+	local line =
+		string.format(text, GOAL.x, GOAL.z, D.count, D.metal, D.speed, behind, front, sent, stay, need, go, past)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "defend", line)
 end

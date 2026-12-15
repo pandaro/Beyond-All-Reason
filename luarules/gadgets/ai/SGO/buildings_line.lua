@@ -63,6 +63,26 @@ function BuildingsTM:ClosestFront(x, z)
 	return XS[best], ZS[best], least
 end
 
+--x, z is past the line (order 41): on our side of it (toward our starts, along the way to the enemy) at the same
+--across; nil without a line
+function BuildingsTM:Passed(x, z)
+	self:lineCheck()
+	if self.frontCount == 0 then
+		return nil
+	end
+	local LX, LZ, wayX, wayZ = self.LINE_X, self.LINE_Z, self.wayX, self.wayZ
+	local across = z * wayX - x * wayZ
+	for n = 1, self.lineCount - 1 do
+		local ax, az, bx, bz = LX[n], LZ[n], LX[n + 1], LZ[n + 1]
+		local from, to = az * wayX - ax * wayZ, bz * wayX - bx * wayZ
+		if across >= from and across <= to then
+			local s = to > from and (across - from) / (to - from) or 0
+			return (x - ax - s * (bx - ax)) * wayX + (z - az - s * (bz - az)) * wayZ < 0
+		end
+	end
+	return false
+end
+
 function BuildingsTM:lineCheck()
 	local round = self.ai.alliesam.round
 	if self.lineDirty or round ~= self.lineRound then

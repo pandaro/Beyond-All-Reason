@@ -214,6 +214,31 @@ describe("SGO military_defense", function()
 			assert.truthy(string.find(LINE, "speed=132 behind=1 front=0 sent=54 stay=12", 1, true), LINE)
 		end)
 
+		-- order 41: a line along z = 700 (the enemy toward +z), a point past it at 600 and one not at 800
+		it("the squad that forms goes only if the enemy got past the line; passed in the line defend", function()
+			local buildingstm = world.ai.buildingstm
+			buildingstm.lineCheck = function() end
+			buildingstm.frontCount, buildingstm.lineCount = 1, 2
+			buildingstm.LINE_X, buildingstm.LINE_Z = { 2000, 0 }, { 700, 700 }
+			buildingstm.wayX, buildingstm.wayZ = 0, 1
+			assert.same({ true, false, false }, {
+				buildingstm:Passed(500, 600),
+				buildingstm:Passed(500, 800),
+				buildingstm:Passed(500, 700),
+			})
+			world.env.DebugGM.BLACKBOX = true
+			M.point(500, 800, 300)
+			world.frame = world.frame + 1
+			assert.is_false(militarytm:chooseDefence(SQUAD, 100, 100, {}))
+			assert.truthy(string.find(world.echoes[#world.echoes], "go=yes passed=no", 1, true))
+			SQUAD.state = "active"
+			SQUAD.recalled = true -- an attack recalled goes as before
+			assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, {}))
+			SQUAD.state = "forming"
+			buildingstm.frontCount = 0 -- the opening: as before
+			assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, {}))
+		end)
+
 		it("sends only the units that go; the rest stays forming, and joins later ones to the defense there", function()
 			M.point(900, 600, 300)
 			world.frame = world.frame + 1
