@@ -14,7 +14,6 @@
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetGameFrame = Spring.GetGameFrame
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 
 function BuildingsTM:initLine()
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
@@ -33,32 +32,6 @@ function BuildingsTM:initLine()
 	self.enemyX, self.enemyZ, self.enemyKnown = 0, 0, false ---@type number, number, boolean the enemy of the line
 	self.wayX, self.wayZ = 1, 0 ---@type number, number toward the enemy, of length 1; across is -wayZ, wayX
 	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
-end
-
---the enemy of x, z: the closest of the starts of the enemy teams alive and of the enemy buildings known (EnemyAM): x, z
---and true; without them, the mirror of our start through the middle of the map, and false
-function BuildingsTM:EnemyOf(x, z)
-	local enemyam = self.ai.enemyam
-	local least, bestX, bestZ = math.huge, nil, nil ---@type number, number?, number?
-	for team, START in pairs(enemyam.STARTS or {}) do
-		local distance = (START.x - x) ^ 2 + (START.z - z) ^ 2
-		if distance < least and not enemyam.DEAD[team] then
-			least, bestX, bestZ = distance, START.x, START.z
-		end
-	end
-	for _, BUILDING in pairs(enemyam.STATICS or {}) do
-		local distance = (BUILDING.POS.x - x) ^ 2 + (BUILDING.POS.z - z) ^ 2
-		if distance < least then
-			least, bestX, bestZ = distance, BUILDING.POS.x, BUILDING.POS.z
-		end
-	end
-	if bestX then
-		return bestX, bestZ, true
-	end
-	local grid = self.ai.gridgm
-	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
-	startX, startZ = startX or x, startZ or z
-	return grid.elmoMapSizeX - startX, grid.elmoMapSizeZ - startZ, false
 end
 
 --the centres of the cells of the section of the team in order, x and z in two lists, and how many; 0 without a line.

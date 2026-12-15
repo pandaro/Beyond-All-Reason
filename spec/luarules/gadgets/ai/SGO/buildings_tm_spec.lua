@@ -910,10 +910,12 @@ describe("SGO BuildingsTM", function()
 			assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
 		end)
 
-		it("faces the mirror of our start without enemies known", function()
+		it("faces the mirror of the allies through the middle of the map without enemies known", function()
 			world.ai.enemyam.STARTS = {}
-			local x, z, known = buildingstm:EnemyOf(384, 384)
-			assert.same({ world.grid.elmoMapSizeX - 384, world.grid.elmoMapSizeZ - 384, false }, { x, z, known })
+			buildingstm:Update()
+			local grid = world.grid
+			local enemy = { buildingstm.enemyX, buildingstm.enemyZ, buildingstm.enemyKnown }
+			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384, false }, enemy)
 		end)
 	end)
 end)

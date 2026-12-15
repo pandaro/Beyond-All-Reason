@@ -1753,23 +1753,6 @@ describe("SGO BuildersTM and BuildersB", function()
 	end)
 
 	describe("the enemy and the front of the static (orders 33, 36, 39)", function()
-		it("EnemyOf: the closest start of an enemy alive or enemy building seen, else the mirror of our start", function()
-			local grid, buildingstm = world.ai.gridgm, world.ai.buildingstm
-			local function enemy()
-				local x, z = buildingstm:EnemyOf(300, 300)
-				return { x, z }
-			end
-			world.ai.enemyam.STARTS = {}
-			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, enemy())
-			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
-			assert.same({ 900, 700 }, enemy())
-			world.statics[950] = { POS = { x = 600, z = 300 } }
-			assert.same({ 600, 300 }, enemy())
-			world.statics[950] = nil
-			world.ai.enemyam.DEAD = { [SgoTeam.ENEMY_TEAM] = true }
-			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, enemy())
-		end)
-
 		it("pushRadar: just behind the front point closest to the next spot not known, if it covers it", function()
 			local buildingstm = world.ai.buildingstm
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
