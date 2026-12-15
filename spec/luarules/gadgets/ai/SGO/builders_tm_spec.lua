@@ -1798,7 +1798,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
 					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 nucleus=0.00"
-						.. " near=1.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
+						.. " near=1.00 balance=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line: 1 on the section, a quarter less a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
@@ -1828,7 +1828,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				SgoTeam.place(world, 903, "armllt", 1, 860, 384)
 				assert.is_true(builderstm:frontTower(builder, false))
 				assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed()) -- the dearer of the big ones it holds
-				assert.truthy(string.find(world.echoes[#world.echoes], "nucleus=1.00 near=1.00 vote=3.00", 1, true))
+				assert.truthy(
+					string.find(world.echoes[#world.echoes], "nucleus=1.00 near=1.00 balance=0.00 vote=3.00", 1, true)
+				)
 			end)
 
 			it(
@@ -1905,7 +1907,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(world.grid.gridArea, count) -- every cell of the map is a candidate here
 				builderstm.safeTower = nil
 				builderstm:lookLine(1800)
-				local text = "towertry calls=1 made=0 reach=0 unsafe=%d room=0 noplace=0"
+				local text = "towertry calls=1 made=0 strong=0 reach=0 unsafe=%d room=0 noplace=0"
 				assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count), 1, true))
 			end)
 
@@ -1920,7 +1922,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(builderstm:frontTower(builder, false))
 				builderstm:lookLine(1800)
 				local LINE = world.echoes[#world.echoes]
-				assert.truthy(string.find(LINE, "towertry calls=2 made=1 reach=0 unsafe=0 room=", 1, true))
+				assert.truthy(string.find(LINE, "towertry calls=2 made=1 strong=0 reach=0 unsafe=0 room=", 1, true))
 				local room, noplace = string.match(LINE, "room=(%d+) noplace=(%d+)")
 				assert.is_true(tonumber(room) > 0) -- the others: a cell with no free place, or that does not open
 				assert.equal(tried, tonumber(room) + tonumber(noplace))
@@ -1929,8 +1931,88 @@ describe("SGO BuildersTM and BuildersB", function()
 				builderstm:frontTower(builder, false)
 				world.env.DebugGM.BLACKBOX = true
 				builderstm:lookLine(3600)
-				text = "towertry calls=0 made=0 reach=0 unsafe=0 room=0 noplace=0"
+				text = "towertry calls=0 made=0 strong=0 reach=0 unsafe=0 room=0 noplace=0"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
+			end)
+
+			-- order 46: the balance of a cell, the metal of the enemies of the ground over ours within 900
+			local function foe(name, x, z) -- a mobile enemy known at x, z
+				local LIST = world.ai.enemyam.LIST
+				LIST[#LIST + 1] = { UNIT = world.DEFS[ids[name]], x = x, z = z }
+			end
+
+			local function ours(unitID, name, x, z) -- a unit of ours finished at x, z, in the cards of the alliance
+				SgoTeam.place(world, unitID, name, 1, x, z)
+				local ALL = world.ai.alliesam.ALL
+				local UNIT = world.DEFS[ids[name]]
+				ALL[#ALL + 1] = { id = unitID, team = SgoTeam.TEAM, UNIT = UNIT, x = x, z = z, finished = true }
+			end
+
+			it("the balance: from 0.5 to 1 the special one and the light ones; under 0.5 every one", function()
+				income = 22 -- it holds every one
+				world.ai.compositiontm.byCost = function()
+					return { ALL = { ids.armllt, ids.armbeamer, ids.armclaw, ids.armhlt } }
+				end
+				local builds = builderstm.builds
+				builderstm.builds = function(self, unit, defID) -- armck builds armclaw in the game
+					return defID == ids.armclaw or builds(self, unit, defID)
+				end
+				foe("armwar", 640, 640) -- 270, within 900 of every cell
+				ours(801, "armwar", 640, 640) -- 270: 1
+				assert.is_true(builderstm:frontTower(builder, false))
+				assert.same({ ids.armclaw, cell(3, 3), "static:tower" }, placed()) -- the dearer it holds
+				assert.truthy(string.find(world.echoes[#world.echoes], "balance=1.00 vote=2.00", 1, true))
+				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
+				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))
+				assert.truthy(voted(ids.armllt, cell(3, 3)))
+				builder.job, builder.defID, builder.x = nil, nil, nil
+				ours(802, "armhlt", 400, 384) -- a tower finished: 710, 0.38
+				ours(803, "armck", 640, 640) -- a builder: not counted
+				builderstm:Vote(builder)
+				assert.same({ ids.armhlt, cell(3, 3) }, { builderstm.VOTES[1].defID, builderstm.VOTES[1].i })
+				assert.near(270 / 710, builderstm.VOTES[1].balance, 1e-9)
+				assert.equal(0, builderstm.voteStrong)
+			end)
+
+			it(
+				"the balance over 1: no tower there, nor farther toward the enemy; behind it the vote goes on",
+				function()
+					foe("armwar", 640, 1500) -- within 900 of the cells 2, 3 to 4, 3 only; no unit of ours
+					builderstm:Vote(builder)
+					local count, kept = #builderstm.VOTE_CELLS, {}
+					for n = 1, builderstm.voteCount do
+						local X, Z = world.grid:IndexToGrid(builderstm.VOTES[n].i)
+						assert.is_true(X <= 2 and not (X == 2 and Z == 3)) -- toward the enemy: x, from the way 1, 0
+						kept[builderstm.VOTES[n].i] = true
+					end
+					local cells = 0
+					for _ in pairs(kept) do
+						cells = cells + 1
+					end
+					assert.is_true(cells > 0)
+					assert.equal(count, cells + builderstm.voteStrong) -- every candidate kept or left
+					assert.is_true(builderstm:frontTower(builder, false))
+					assert.same(
+						{ ids.armllt, cell(2, 2) },
+						{ builder.defID, world.grid:RawPosToIndex(builder.x, builder.z) }
+					)
+					builderstm:lookLine(1800)
+					local text = "towertry calls=1 made=1 strong=%d reach=0"
+					assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count - cells), 1, true))
+				end
+			)
+
+			it("with every cell over 1 (order 46): none, every cell counted once", function()
+				foe("armwar", 512, 384) -- within 900 of every cell, no unit of ours
+				assert.is_false(builderstm:frontTower(builder, false))
+				assert.is_nil(builder.job)
+				assert.equal(0, builderstm.voteCount)
+				assert.equal(world.grid.gridArea, builderstm.voteStrong) -- every cell of the map is a candidate here
+				builderstm:lookLine(1800)
+				local text = "towertry calls=1 made=0 strong=%d reach=0 unsafe=0 room=0 noplace=0"
+				assert.truthy(
+					string.find(world.echoes[#world.echoes], string.format(text, world.grid.gridArea), 1, true)
+				)
 			end)
 
 			it("a place without room (order 44): another of the same cell", function()

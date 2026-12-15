@@ -271,6 +271,22 @@ UNITS[#UNITS + 1] = {
 
 -- the geothermal of the faction list (order 24), last: the unit def IDs before it stay
 UNITS[#UNITS + 1] = { name = "armgeo", category = "geo", isImmobile = true, metalCost = 560, xsize = 8, zsize = 8 }
+-- the special tower of Armada (FactionLists, order 46), last: the IDs before stay; armck does not build it here
+UNITS[#UNITS + 1] = {
+	name = "armclaw",
+	category = "turret",
+	isImmobile = true,
+	xsize = 2,
+	zsize = 2,
+	metalCost = 340,
+	hp = 3000,
+	techLevel = 1,
+	RANGE = { G = 400, A = 0, S = 0, W = 400 },
+	DPS = { G = 150, A = 0, S = 0, W = 150 },
+	DPS_METAL = { G = 150 / 340, A = 0, S = 0, W = 150 / 340 },
+	hpMetal = 3000 / 340,
+	maxRange = 400,
+}
 
 local function newDefs()
 	local DEFS, ids = {}, {}

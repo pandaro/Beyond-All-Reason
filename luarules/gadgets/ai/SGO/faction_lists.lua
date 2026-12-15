@@ -20,6 +20,7 @@
 ---@field fusion string the fusion reactor, that the advanced builders build
 ---@field afusion string the advanced fusion reactor, that the advanced builders build when the energy is needed
 ---@field aconverter string the advanced energy converter, that the advanced builders build
+---@field special string the special tower of the ground, that the vote allows where the balance leaves the big ones
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -43,6 +44,7 @@ FactionLists = {
 		fusion = "armfus",
 		afusion = "armafus",
 		aconverter = "armmmkr",
+		special = "armclaw",
 	},
 	cor = {
 		commander = "corcom",
@@ -64,6 +66,7 @@ FactionLists = {
 		fusion = "corfus",
 		afusion = "corafus",
 		aconverter = "cormmkr",
+		special = "cormaw",
 	},
 	leg = {
 		commander = "legcom",
@@ -85,5 +88,6 @@ FactionLists = {
 		fusion = "legfus",
 		afusion = "legafus",
 		aconverter = "legadveconv",
+		special = "legdtr",
 	},
 }

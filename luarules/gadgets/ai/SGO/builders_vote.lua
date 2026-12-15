@@ -18,7 +18,13 @@ shard_include("utility")
 --part out of the base (InBase) and in our lane, has no cell covered by a tower of the ground of the alliance, finished,
 --under way or promised (coveredAt); its cells are the ones of that part. Of two as voted (order 46) first the towers the
 --income holds (metal income at least cost * TOWER_INCOME), the dearer first; then the others, the cheaper first; then the
---cell closer to the builder
+--cell closer to the builder.
+--The balance of a cell (order 46, pandaro): the metal of the mobile enemies of the ground known (EnemyAM, the dots of
+--the radar too, as in PlacementTM:Outweighs) over ours (the army of the ground of the alliance, finished, and its towers
+--of the ground finished) within BALANCE_REACH of its centre; 0 with no enemy, huge with enemies and none of ours. Under
+--BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,
+--builders_big.lua); over it none, and the tower goes back: the cell is left, and every candidate farther toward the
+--enemy (buildingstm.wayX, wayZ) than the closest left so
 
 local LINE_CELLS = 4 --cells from the section: the line is worth 0 there, and the cells of the lane are candidates within
 local W_LINE = 1 --@tune 0 8
@@ -32,6 +38,9 @@ local NUCLEUS_STEP = 0.5 --the nucleus of a tower of ours there
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
+local BALANCE_REACH = 900 --@tune 600 1300 elmos from the centre of a cell of the units of its balance
+local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
+local BALANCE_TOP = 1 --the balance over which no tower
 local MINUTE = 1800 --frames between two lines towerlook
 local BREACH_MTYPE = "bot" --the ground of the paths of StaticAM
 local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
@@ -54,7 +63,14 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.VOTE_BLOCKED, self.VOTE_BIG = {}, {} ---@type table<integer, boolean>, table<integer, boolean> by tower, of a Vote
 	self.lookFrame = 0 ---@type integer the frame of the last line towerlook
 	--the sums of the calls of frontTower since the last line towertry, with the black box (order 45)
-	self.TOWER_TRY = { calls = 0, made = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
+	--strong (order 46): the cells left by the balance
+	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
+	self.VOTE_RATIO = {} ---@type number[] the balance of the candidate cells, as in VOTE_CELLS
+	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
+	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
+	--x, z and metal of the units of the balance, ours and the enemy ones, read again at every Vote
+	self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
+	self.FOES_X, self.FOES_Z, self.FOES_M, self.foesCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
 end
 
 -- what is covered
@@ -199,6 +215,61 @@ function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOT
 	end
 end
 
+-- the balance (order 46)
+
+--the units of the balance in OURS_* and FOES_*: the mobile enemies of the ground known with a weapon on the ground, or
+--dots not of the air; the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and
+--its towers of the ground finished
+function BuildersTM:balanceUnits()
+	local enemyam, OX, OZ, OM, ours = self.ai.enemyam, self.OURS_X, self.OURS_Z, self.OURS_M, 0
+	local FX, FZ, FM, foes = self.FOES_X, self.FOES_Z, self.FOES_M, 0
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local UNIT = ENEMY.UNIT
+		local ground = UNIT and not UNIT.isImmobile and UNIT.mtype ~= "air" and (UNIT.RANGE.G or 0) > 0
+		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
+			foes = foes + 1
+			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
+			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
+		end
+	end
+	for _, CARD in ipairs(self.ai.alliesam.ALL) do
+		local UNIT, x, z = CARD.UNIT, nil, nil
+		if CARD.finished and (UNIT.RANGE.G or 0) > 0 then
+			if UNIT.isImmobile then
+				if UNIT.category == "turret" then
+					x, z = CARD.x, CARD.z
+				end
+			elseif not UNIT.isBuilder and UNIT.mtype ~= "air" then
+				x, _, z = spGetUnitPosition(CARD.id)
+			end
+		end
+		if x then
+			ours = ours + 1
+			OX[ours], OZ[ours], OM[ours] = x, z, UNIT.metalCost
+		end
+	end
+	self.oursCount, self.foesCount = ours, foes
+end
+
+local function metalWithin(XS, ZS, MS, count, x, z) --the metal of the first count units within BALANCE_REACH of x, z
+	local metal, reach = 0, BALANCE_REACH * BALANCE_REACH
+	for n = 1, count do
+		if (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2 <= reach then
+			metal = metal + MS[n]
+		end
+	end
+	return metal
+end
+
+function BuildersTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits
+	local foes = metalWithin(self.FOES_X, self.FOES_Z, self.FOES_M, self.foesCount, x, z)
+	if foes <= 0 then
+		return 0
+	end
+	local ours = metalWithin(self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount, x, z)
+	return ours > 0 and foes / ours or math.huge
+end
+
 -- the vote
 
 function BuildersTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
@@ -252,11 +323,13 @@ function BuildersTM:Vote(builder, onlyDefID)
 		return 0
 	end
 	local ALL, DEFS = compositiontm:byCost(builder.UNIT, "G").ALL, self.ai.armygm.DEFS
-	local longest, BLOCKED, BIG = 0, self.VOTE_BLOCKED, self.VOTE_BIG
+	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
+	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
 	for _, defID in ipairs(ALL) do
 		longest = math.max(longest, DEFS[defID].RANGE.G)
 		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or self:bigBlocked(builder, defID)
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
+		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
 	end
 	self:openBreach()
 	self:laneChokes()
@@ -264,22 +337,37 @@ function BuildersTM:Vote(builder, onlyDefID)
 	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
 	local VOTES, count = self.VOTES, 0
 	local BX, BZ = grid:IndexToGrid(here)
-	for _, i in ipairs(self.VOTE_CELLS) do
+	local RATIO, wayX, wayZ, back = self.VOTE_RATIO, buildingstm.wayX or 0, buildingstm.wayZ or 0, math.huge
+	self:balanceUnits()
+	for n, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
+		RATIO[n] = self:balanceAt(POS.x, POS.z)
+		if RATIO[n] > BALANCE_TOP then
+			back = math.min(back, POS.x * wayX + POS.z * wayZ)
+		end
+	end
+	self.voteStrong = 0
+	for n, i in ipairs(self.VOTE_CELLS) do
+		local POS = grid.CELLS[i].POS
+		local ratio = RATIO[n]
+		if ratio > BALANCE_TOP or POS.x * wayX + POS.z * wayZ > back then
+			self.voteStrong = self.voteStrong + 1
+			ratio = nil
+		end
 		local X, Z = grid:IndexToGrid(i)
 		local line = math.max(1 - self.VOTE_D[i] / LINE_CELLS, 0)
 		local near = math.max(1 - math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) / LINE_CELLS, 0)
 		local middle = buildingstm:Middle(i)
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
 		for _, defID in ipairs(ALL) do
-			if not BLOCKED[defID] then
+			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
 				local UNIT = DEFS[defID]
 				local range = UNIT.RANGE.G
 				count = count + 1
 				local V = VOTES[count] or {}
 				VOTES[count] = V
 				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
-				V.line, V.middle, V.near = line, middle, near
+				V.line, V.middle, V.near, V.balance = line, middle, near, ratio
 				V.holds = income >= UNIT.metalCost * TOWER_INCOME
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.nucleus = BIG[defID] and self:nucleusItem(POS.x, POS.z) or 0
@@ -320,7 +408,7 @@ function BuildersTM:frontTower(builder, urgent)
 		LEFT[i] = nil
 	end
 	if bb then
-		TRY.calls = TRY.calls + 1
+		TRY.calls, TRY.strong = TRY.calls + 1, TRY.strong + self.voteStrong
 	end
 	for n = 1, count do
 		local V = self.VOTES[n]
@@ -356,7 +444,7 @@ function BuildersTM:frontTower(builder, urgent)
 end
 
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 nucleus=0.00
---near=1.00 vote=4.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
+--near=1.00 balance=0.30 vote=4.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
 function BuildersTM:voteLine(n, count, urgent)
 	if not DebugGM.BLACKBOX then
 		return
@@ -368,7 +456,7 @@ function BuildersTM:voteLine(n, count, urgent)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
 	end
 	local text =
-		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f nucleus=%.2f near=%.2f vote=%.2f urgent=%s second=%s"
+		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f nucleus=%.2f near=%.2f balance=%.2f vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -383,6 +471,7 @@ function BuildersTM:voteLine(n, count, urgent)
 			V.middle,
 			V.nucleus,
 			V.near,
+			V.balance,
 			V.score,
 			tostring(urgent),
 			second
@@ -392,8 +481,8 @@ end
 
 --"[SGO bb] <frame> <team> towerlook path=1 breach=4 chokes=3 open=2" a minute: a path of StaticAM to the base, the cells
 --of the open breach (0 if closed), the chokes of the land in our lane and the ones not covered. With it the line
---"[SGO bb] <frame> <team> towertry calls=12 made=3 reach=4 unsafe=2 room=5 noplace=1": the sums of frontTower in the
---minute, then zero (order 45)
+--"[SGO bb] <frame> <team> towertry calls=12 made=3 strong=2 reach=4 unsafe=2 room=5 noplace=1": the sums of frontTower
+--in the minute, then zero (order 45; strong by cell, order 46)
 function BuildersTM:lookLine(frame)
 	if not DebugGM.BLACKBOX or frame < self.lookFrame + MINUTE then
 		return
@@ -411,9 +500,10 @@ function BuildersTM:lookLine(frame)
 	DebugGM.BB(frame, self.teamId, "towerlook", text)
 	local TRY = self.TOWER_TRY
 	text = string.format(
-		"calls=%d made=%d reach=%d unsafe=%d room=%d noplace=%d",
+		"calls=%d made=%d strong=%d reach=%d unsafe=%d room=%d noplace=%d",
 		TRY.calls,
 		TRY.made,
+		TRY.strong,
 		TRY.reach,
 		TRY.unsafe,
 		TRY.room,
