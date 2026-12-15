@@ -301,12 +301,15 @@ function BuildingsTM:FacingOf(key) --of the building of the place of key: of a l
 end
 
 --the places of defID in our cells, own or extra: how many have a building or a builder, how many of them are not
---built yet, and of these how many are started (a building there, not finished)
-function BuildingsTM:CountOf(defID)
+--built yet, and of these how many are started (a building there, not finished); not in the cells of skipRole
+function BuildingsTM:CountOf(defID, skipRole)
 	local total, pending, started = 0, 0, 0
 	for _, i in ipairs(self.OPEN.LIST) do
-		local cellTotal, cellPending, cellStarted = self:countIn(self.OPEN:Get(i), defID)
-		total, pending, started = total + cellTotal, pending + cellPending, started + cellStarted
+		local CELL = self.OPEN:Get(i)
+		if CELL.role ~= skipRole then
+			local cellTotal, cellPending, cellStarted = self:countIn(CELL, defID)
+			total, pending, started = total + cellTotal, pending + cellPending, started + cellStarted
+		end
 	end
 	return total, pending, started
 end

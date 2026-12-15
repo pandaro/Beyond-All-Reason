@@ -1878,6 +1878,47 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true((builder.x - POS.x) ^ 2 + (builder.z - POS.z) ^ 2 > 130 * 130)
 			end)
 
+			it("the nano behind a big tower out of the base, one at a time, with metal and energy (order 44)", function()
+				local level = 500
+				world.ai.economytm.Now = function(_, resource, what)
+					if resource == "metal" then
+						return what == "income" and income or 0
+					end
+					return what == "storage" and 1000 or what == "level" and level or 0
+				end
+				builderstm.InBase = function(_, x)
+					return x < 512
+				end
+				builderstm.DEFS.nano = ids.armnanotc
+				world.DEFS[ids.armnanotc].metalCost = 230
+				income = 12 -- armnanotc costs 230: 11.5
+				SgoTeam.place(world, 906, "armhlt", 1, 896, 640) -- finished, out of the base
+				SgoTeam.place(world, 907, "armllt", 1, 300, 640) -- a light one: none
+				level = 100 -- energy 10%: not enough
+				assert.is_false(builderstm:frontNano(builder))
+				level = 500
+				assert.is_true(builderstm:frontNano(builder))
+				assert.same({ "frontnano", ids.armnanotc }, { builder.job, builder.defID })
+				local distance = math.sqrt((builder.x - 896) ^ 2 + (builder.z - 640) ^ 2)
+				assert.is_true(distance >= 130 and distance <= 400)
+				assert.is_true(builder.x < 896) -- behind it, toward the base
+				assert.truthy(string.find(world.echoes[#world.echoes], "frontnano tower=906 def=armhlt", 1, true))
+				assert.same({ 1, 0 }, {
+					(buildingstm:CountOf(ids.armnanotc)),
+					(buildingstm:CountOf(ids.armnanotc, "outpost")), -- not one TacticTM wants in the base
+				})
+				SgoTeam.place(world, 22, "armck", cell(3, 3))
+				local other = SgoTeam.behaviour(world, 22)
+				other.ready = true
+				assert.is_false(builderstm:frontNano(other)) -- one under way at a time
+				builder.job = nil
+				SgoTeam.place(world, 908, "armnanotc", 1, builder.x, builder.z) -- it is there
+				assert.is_false(builderstm:frontNano(other))
+				world.units[908] = nil
+				income = 11
+				assert.is_false(builderstm:frontNano(other))
+			end)
+
 			it("a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)", function()
 				assert.same({ 1, 2, 5 }, {
 					builderstm:towerNeed(builder, ids.armllt),

@@ -785,9 +785,11 @@ end
 
 local WANTS = {} ---@type table<string, fun(self: table): boolean> job -> it is wanted now
 
-local function countOf(self, kind) --the buildings of the kind of FactionLists, built and under way
+--the buildings of the kind of FactionLists, built and under way; of the nano turrets not the ones of the front (order 44:
+--frontNano, in cells of the role outpost)
+local function countOf(self, kind)
 	local defID = self.ai.builderstm.DEFS[kind]
-	return defID and self.ai.buildingstm:CountOf(defID) or 0
+	return defID and self.ai.buildingstm:CountOf(defID, kind == "nano" and "outpost" or nil) or 0
 end
 
 function WANTS.startMex(self)

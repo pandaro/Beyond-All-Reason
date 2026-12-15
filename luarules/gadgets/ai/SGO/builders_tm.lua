@@ -290,11 +290,13 @@ function BuildersTM:Planned(layer, x, z)
 end
 
 --order 43 (pandaro): the commander after the opening, out of home: the closest extractor with the rule of the others
---(expanderMex), else a tower on its section of the line as a static (frontTower: an urgent one first, then the best
---vote, order 44), else to the cell of its section closest to it (BuildingsTM:ClosestFront), where it waits. Never a
---radar, never the help of the lab. True
+--(expanderMex), else the nano turret behind a big tower (frontNano, order 44), else a tower on its section of the line
+--as a static (frontTower: an urgent one first, then the best vote, order 44), else to the cell of its section closest
+--to it (BuildingsTM:ClosestFront), where it waits. Never a radar, never the help of the lab. True
 function BuildersTM:commanderJob(builder)
-	if self:expanderMex(builder) or self:frontTower(builder, true) or self:frontTower(builder, false) then
+	if self:expanderMex(builder) or self:frontNano(builder) then
+		return true
+	elseif self:frontTower(builder, true) or self:frontTower(builder, false) then
 		return true
 	end
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -1252,8 +1254,10 @@ function BuildersTM:builds(builder, defID) --the builder has defID in its build 
 	return CAN[defID] == true
 end
 
-function BuildersTM:underWay(defID, INTENT) --the buildings of defID not finished are as many as the intent allows
-	local _, pending = self.ai.buildingstm:CountOf(defID)
+--the buildings of defID not finished are as many as the intent allows; not the ones of the front (order 44: the nano
+--turrets of frontNano)
+function BuildersTM:underWay(defID, INTENT)
+	local _, pending = self.ai.buildingstm:CountOf(defID, "outpost")
 	return INTENT.pending ~= nil and pending >= INTENT.pending
 end
 

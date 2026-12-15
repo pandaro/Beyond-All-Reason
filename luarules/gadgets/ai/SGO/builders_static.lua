@@ -12,6 +12,10 @@ local AA2_E_FULL = 0.5 --@tune 0.25 0.75 E full over it
 local AA2_M_FULL = 0.1 --@tune 0.05 0.3 M full over it
 local FLAK_E_FULL_LOW = 0.1 --@tune 0.05 0.3 flak: E full over it
 local FLAK_E_FULL_HIGH = 0.5 --@tune 0.3 0.75 and under it
+--the nano turret behind a big tower of the line (order 44, frontNano): the energy full over it
+local FRONT_NANO_E = 0.1 --@tune 0.05 0.3
+local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
+local TURRET_KEY = "turret" --the same of a tower
 --the jobs of a static (order 39): a tower of the ground first, if the vote has one urgent (order 44, frontTower); then
 --these in the order of STAI, going round (as BuildersBST:ProgressQueue): a free static looks from the job after its last
 --one taken, the first it can do; then the tower of the ground with the best vote
@@ -49,7 +53,10 @@ end
 --last, that the economy lets it do and that it can do; else the tower of the line with the best vote; a line staticjob.
 --True if taken
 function BuildersTM:staticJob(builder)
-	if self:frontTower(builder, true) then
+	if self:frontNano(builder) then
+		self:staticLine(builder, "frontnano")
+		return true
+	elseif self:frontTower(builder, true) then
 		self:staticLine(builder, "hole")
 		return true
 	end
@@ -79,6 +86,70 @@ function BuildersTM:staticTry(builder, job) --the job done by the builder, true 
 	local compositiontm = self.ai.compositiontm ---@type table?
 	local defID = compositiontm and compositiontm:TowerOf(builder.UNIT, "A", TOWER_OF[job])
 	return defID ~= nil and self:staticAntiair(builder, defID, job)
+end
+
+--the bastion (order 44, pandaro): a big tower of ours (BIG_NEED) finished out of the base without a nano turret of ours
+--within its build distance gets one behind it, toward the middle of the base: the point half the build distance behind
+--it, the free place closest to it in a cell of the role outpost at least TOWER_APART from every tower (PlaceNear with a
+--layer, TowerRoom), within the build distance, safe for the builder (safeTower). The tower closest to the builder; one
+--under way at a time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full
+--over FRONT_NANO_E. A line frontnano. True if taken
+function BuildersTM:frontNano(builder)
+	local defID = self.DEFS.nano
+	local x, _, z = spGetUnitPosition(builder.id)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not defID or not x or not baseX or not self:builds(builder, defID) then
+		return false
+	end
+	local NANO, economytm = self.ai.armygm.DEFS[defID], self.ai.economytm
+	local income = economytm:Now("metal", "income")
+	if income < NANO.metalCost * self.TOWER_INCOME or full(economytm, "energy") <= FRONT_NANO_E then
+		return false
+	end
+	for _, other in ipairs(self.LIST) do
+		if other.job == "frontnano" then
+			return false
+		end
+	end
+	local reach = NANO.buildDistance or 0
+	local alliesam, best, least = self.ai.alliesam, nil, math.huge ---@type table, table?, number
+	for _, CARD in ipairs(alliesam:List(self.teamId, TURRET_KEY)) do
+		local big = CARD.finished and CARD.x and self:towerNeed(builder, CARD.defId) >= self.BIG_NEED
+		local distance = big and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
+		if distance < least and not self:InBase(CARD.x, CARD.z) and not self:nanoWithin(CARD.x, CARD.z, reach) then
+			best, least = CARD, distance
+		end
+	end
+	if not best or not self:mayDefend(builder, defID, best.x, best.z) then
+		return false
+	end
+	local back = math.max(math.sqrt((baseX - best.x) ^ 2 + (baseZ - best.z) ^ 2), 1)
+	local pointX, pointZ = best.x + (baseX - best.x) * reach / 2 / back, best.z + (baseZ - best.z) * reach / 2 / back
+	local placementtm = self.ai.placementtm
+	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, pointX, pointZ, "G")
+	if not key then
+		return false
+	elseif (placeX - best.x) ^ 2 + (placeZ - best.z) ^ 2 > reach * reach or not self:safeTower(builder, placeX, placeZ) then
+		self.ai.buildingstm:Release(key, builder.id)
+		return false
+	end
+	builder:Build("frontnano", key, defID, placeX, placeZ)
+	builder.need = "frontnano"
+	if DebugGM.BLACKBOX then
+		local text = "tower=%d def=%s x=%d z=%d income=%.1f"
+		local name = best.UNIT.name
+		DebugGM.BB(spGetGameFrame(), self.teamId, "frontnano", string.format(text, best.id, name, placeX, placeZ, income))
+	end
+	return true
+end
+
+function BuildersTM:nanoWithin(x, z, reach) --a nano turret of ours, built or under way, within reach of x, z
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, NANO_KEY)) do
+		if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
+			return true
+		end
+	end
+	return false
 end
 
 --an antiair defID on the point of the air with the best score of PlacementTM (OrderPlace, only a point: not the base
