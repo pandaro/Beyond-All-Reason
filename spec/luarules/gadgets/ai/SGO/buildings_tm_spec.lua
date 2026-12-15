@@ -878,27 +878,6 @@ describe("SGO BuildingsTM", function()
 			assert.truthy(string.find(LINES[#LINES], "line points=3 on=2 cells=4 uncovered=4 enemy=896,640 known=yes", 1, true))
 		end)
 
-		it("is cut half way between the starts of two teams across, of SGO or not; a dead team does not count", function()
-			local ALLY = TEAM + 1
-			world.ai.alliesam.TEAMS = { TEAM, ALLY }
-			world.ai.alliesam.STARTS[ALLY] = { x = 640, z = 128 } -- the enemy is south east: we are on its right
-			world.ai.alliesam.DEAD = {}
-			for id = 101, 104 do
-				finish(id)
-			end
-			-- the line: the tower, 102, the edge; the cut is between the tower and 102, ours from the cut to the edge
-			assert.same({ cell(4, 3), cell(3, 3), cell(2, 3) }, cellsOf())
-			-- an extractor of the ally ahead of 102: on the line in place of it, made again at the next round
-			build(201, "armmex", 620, 740, false, ALLY)
-			world.ai.alliesam.round = 2
-			buildingstm:Update()
-			assert.same({ cell(4, 3), cell(3, 3) }, cellsOf())
-			world.ai.alliesam.DEAD[ALLY] = true
-			world.ai.alliesam.round = 3
-			buildingstm:Update()
-			assert.same({ cell(4, 1), cell(4, 2), cell(3, 3), cell(2, 3) }, cellsOf())
-		end)
-
 		it("is made again when an extractor dies", function()
 			for id = 101, 104 do
 				finish(id)
@@ -916,6 +895,88 @@ describe("SGO BuildingsTM", function()
 			local grid = world.grid
 			local enemy = { buildingstm.enemyX, buildingstm.enemyZ, buildingstm.enemyKnown }
 			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384, false }, enemy)
+		end)
+	end)
+
+	-- order 43: the area and the lane of every team; the section of the line between the cuts of the areas
+	describe("the areas", function()
+		local ALLY = TEAM + 1
+
+		local function cellsOf()
+			local CELLS, count = buildingstm:LineCells()
+			local OUT = {}
+			for n = 1, count do
+				OUT[n] = CELLS[n]
+			end
+			return OUT
+		end
+
+		local function lastArea()
+			local last
+			for _, line in ipairs(world.echoes) do
+				last = string.find(line, " area event=made", 1, true) and line or last
+			end
+			return last
+		end
+
+		-- we at 128, 128 and the ally at 128, 640 on the west, the enemy at 896, 384: the way is east, across is z. Our
+		-- half is the columns 0 and 1 (no ground linked: in a straight line). One spot in the cells of z 128 and 384,
+		-- two in the ones of z 640: the cut goes from 256 to 448, where the spots are half and half
+		before_each(function()
+			load({
+				{ x = 100, y = 10, z = 100 },
+				{ x = 300, y = 10, z = 400 },
+				{ x = 100, y = 10, z = 600 },
+				{ x = 300, y = 10, z = 700 },
+			})
+			world.ai.enemyam.STARTS = { [ENEMY] = { x = 896, z = 384 } }
+			world.ai.alliesam.TEAMS = { TEAM, ALLY }
+			world.ai.alliesam.STARTS = { [TEAM] = { x = 128, z = 128 }, [ALLY] = { x = 128, z = 640 } }
+			world.ai.alliesam.DEAD = {}
+			world.env.DebugGM.BLACKBOX = true
+			SgoTeam.place(world, 104, "armllt", 1, 700, 200)
+		end)
+
+		it("cuts our half by cells and spots between the starts: the area, the lane, the section", function()
+			buildingstm:Update()
+			assert.truthy(string.find(lastArea(), "area event=made cells=4 spots=2 cuts=edge,448 teams=2", 1, true))
+			assert.is_true(buildingstm:InArea(300, 400))
+			assert.is_false(buildingstm:InArea(100, 600)) -- the ally's
+			assert.is_false(buildingstm:InArea(900, 100)) -- the enemy half
+			assert.is_true(buildingstm:InLane(900, 100)) -- the lane goes from edge to edge
+			assert.is_false(buildingstm:InLane(900, 600))
+			-- the line is the tower, across from edge to edge at x 700: our section is the cells of z under 448
+			assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
+		end)
+
+		it("works in its lane, in its area or behind the line", function()
+			buildingstm:Update()
+			assert.is_true(buildingstm:MayWork(300, 100))
+			assert.is_true(buildingstm:MayWork(600, 100)) -- past the middle, behind the line
+			assert.is_false(buildingstm:MayWork(800, 100)) -- past the line
+			assert.is_false(buildingstm:MayWork(100, 700)) -- the lane of the ally
+		end)
+
+		it("is made again when a team of the alliance dies: alone, all our half (the cell of 384, 640 is as far from the enemy: not ours) and all the map", function()
+			buildingstm:Update()
+			world.ai.alliesam.DEAD[ALLY] = true
+			world.ai.alliesam.round = 2
+			buildingstm:Update()
+			assert.truthy(string.find(lastArea(), "area event=made cells=5 spots=3 cuts=edge,edge teams=1", 1, true))
+			assert.is_true(buildingstm:InArea(100, 600))
+			assert.is_true(buildingstm:InLane(900, 600))
+			-- the way is from our start now: the line turns, and it is all ours
+			assert.same({ cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
+		end)
+
+		it("is not made again at another round with the same teams", function()
+			buildingstm:Update()
+			local count = #world.echoes
+			world.ai.alliesam.round = 2
+			buildingstm:Update()
+			for n = count + 1, #world.echoes do
+				assert.falsy(string.find(world.echoes[n], " area event=made", 1, true))
+			end
 		end)
 	end)
 end)

@@ -206,7 +206,7 @@ function AlliesAM:register()
 	self.TURRET_LIST = {} ---@type table[] the armed buildings of the alliance, finished and in the map
 	self.LAB_LIST = {} ---@type table[] the labs of the alliance, built or under way
 	self.GONE = {} ---@type table[] the turrets that CoverAM knows and that are gone: told at the end of the round
-	self.DEAD = {} ---@type table[] the cards of the units dead since the last turn
+	self.DEAD_CARDS = {} ---@type table[] the cards of the units dead since the last turn (DEAD is of Players: the teams)
 	self.KEYS_OF = {} ---@type table<integer, string[]> unit def ID -> the keys of its lists
 	self.PROMISES = {} ---@type table<integer, table[]?> cell -> the places promised to builders there (Promise)
 	self.PROMISE_OF = {} ---@type table<integer, table?> builder unit ID -> its promise
@@ -340,11 +340,11 @@ function AlliesAM:remove(CARD)
 	if CARD.covers then
 		self.GONE[#self.GONE + 1] = CARD
 	end
-	self.DEAD[#self.DEAD + 1] = CARD
+	self.DEAD_CARDS[#self.DEAD_CARDS + 1] = CARD
 end
 
 function AlliesAM:forgetDead() --the cards of the dead units are not read any more
-	local DEAD = self.DEAD
+	local DEAD = self.DEAD_CARDS
 	for n = #DEAD, 1, -1 do
 		local CARD = DEAD[n]
 		if self.UNITS[CARD.id] == CARD then
