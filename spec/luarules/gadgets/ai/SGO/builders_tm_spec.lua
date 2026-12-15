@@ -671,13 +671,21 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(builder.expanding)
 		end)
 
-		it("leaves a spot in the neutral territory that we do not know (order 32)", function()
+		it("leaves a spot in the neutral territory that we do not know, past our side (orders 32, 35)", function()
 			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
+			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 400, z = 250 } } -- the spots 1, 2 closer to it
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
 			world.territory[world.grid:RawPosToIndex(300, 300)] = "ours" -- ours: as before
 			builder:Move(1000, 650)
 			world.ai.builderstm:Ready(builder)
+			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
+		end)
+
+		it("takes a spot in the neutral territory that we do not know on our side (order 35)", function()
+			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
+			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } } -- closer to the base
+			builder:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
 		end)
 

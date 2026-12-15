@@ -169,16 +169,23 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 end
 
 --of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or
---contested, on the ground) and, in the neutral one, known (ScoutedAM:Known, KNOWN_AGE); for the commander, also where
---it may work (BuildersTM:CommanderMay)
+--contested, on the ground) and, in the neutral one, on our side (ourSide, order 35) or known (ScoutedAM:Known,
+--KNOWN_AGE); for the commander, also where it may work (BuildersTM:CommanderMay)
 function PlacementTM:keepArea(SPOTS, count, commander)
 	local controlam, grid, kept = self.ai.controlam, self.ai.gridgm, 0 ---@type table, table, integer
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	for n = 1, count do
 		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
 		local i = grid:RawPosToIndex(spotX, spotZ)
 		local territory = controlam:TerritoryAt("G", i)
 		local ours = territory ~= "enemy" and territory ~= "contested"
-		ours = ours and (territory ~= "neutral" or not i or self.ai.scoutedam:Known(i, KNOWN_AGE))
+		ours = ours
+			and (
+				territory ~= "neutral"
+				or not i
+				or self:ourSide(spotX, spotZ, baseX, baseZ)
+				or self.ai.scoutedam:Known(i, KNOWN_AGE)
+			)
 		if ours and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
@@ -186,6 +193,22 @@ function PlacementTM:keepArea(SPOTS, count, commander)
 	end
 	Toolbox.ClearTail(SPOTS, kept)
 	return kept
+end
+
+--the revisore (order 35): x, z is closer to the middle of our base than to the start of every enemy team alive
+--(EnemyAM.STARTS); false without a base
+function PlacementTM:ourSide(x, z, baseX, baseZ)
+	if not baseX then
+		return false
+	end
+	local enemyam = self.ai.enemyam
+	local ours = (x - baseX) ^ 2 + (z - baseZ) ^ 2
+	for team, START in pairs(enemyam.STARTS or {}) do
+		if not enemyam.DEAD[team] and (x - START.x) ^ 2 + (z - START.z) ^ 2 <= ours then
+			return false
+		end
+	end
+	return true
 end
 
 function PlacementTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST of the closest by road of the first count
