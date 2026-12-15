@@ -13,6 +13,8 @@ local KNOWN_AGE = 1800 --@tune 900 3600
 local DOT_REACH = 600 --@tune 300 1200
 --order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
 local TOWER_APART = 130 --@tune 60 260
+--order 45 (pandaro): the part of its range between two towers of the same type on the ground (TowerRoom)
+local SAME_APART = 0.5 --@tune 0.3 1
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
 
@@ -288,11 +290,12 @@ function PlacementTM:BaseTower(defID, builder)
 	return key, placeX, placeZ
 end
 
---pandaro (orders 34, 35, 44): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or that
---another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of the
---same type, within TOWER_APART if of another type
+--pandaro (orders 34, 35, 44, 45): a tower defID of the layer goes at x, z only if no tower of ours, built, under way or
+--that another builder of ours (not builderID) goes to make, is within the range of defID on the layer from there if of
+--the same type (SAME_APART of it on the ground G), within TOWER_APART if of another type
 function PlacementTM:TowerRoom(defID, layer, x, z, builderID)
-	local range, apart = self.ai.armygm.DEFS[defID].RANGE[layer] ^ 2, TOWER_APART ^ 2
+	local range = (self.ai.armygm.DEFS[defID].RANGE[layer] * (layer == "G" and SAME_APART or 1)) ^ 2
+	local apart = TOWER_APART ^ 2
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
 		local reach = CARD.UNIT.defId == defID and range or apart
 		if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach then

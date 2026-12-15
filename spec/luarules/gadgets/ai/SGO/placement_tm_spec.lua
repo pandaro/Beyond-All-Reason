@@ -329,8 +329,8 @@ describe("SGO PlacementTM", function()
 			assert.are.equal("group", placementtm:Target().kind)
 		end)
 
-		it("has room for a tower only out of the range of the new one from our towers of its type (orders 34, 35)", function()
-			local range = world.DEFS[ids.armllt].RANGE.G
+		it("has room for a tower only out of half the range of the new one from our towers of its type (orders 34, 45)", function()
+			local range = world.DEFS[ids.armllt].RANGE.G * 0.5 -- SAME_APART on the ground
 			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
 			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
@@ -353,6 +353,14 @@ describe("SGO PlacementTM", function()
 			assert.is_false(placementtm:TowerRoom(ids.armbeamer, "G", 300, 700)) -- promised to another builder
 			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 331, 700))
 			LIST[#LIST] = nil
+		end)
+
+		it("keeps two light laser towers 215 apart, two antiair towers their whole range (order 45)", function()
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			SgoTeam.place(world, 901, "armrl", 1, 3000, 900)
+			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1200, 900))
+			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1230, 900))
+			assert.is_false(placementtm:TowerRoom(ids.armrl, "A", 3230, 900))
 		end)
 	end)
 
