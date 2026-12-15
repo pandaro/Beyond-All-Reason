@@ -8,12 +8,8 @@ local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of
 --the user (order 32): no spot in the neutral territory where we do not know: not in radar nor in sight now and not seen
 --in the last KNOWN_AGE frames (ScoutedAM:Known; keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
---order 40: the next extractor is one of the SPOT_TRIES free spots closest to the middle of the base, counted before the
---ones with threat or not known are left; none of them safe, no extractor
-local SPOT_TRIES = 5 --@tune 3 10
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
-PlacementTM.SPOT_TRIES = SPOT_TRIES --read from the object: the specs change it
 
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
@@ -49,77 +45,23 @@ function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	return self:takeSpot(builder, defID, x, z, count, "TakeSpot")
 end
 
---the next extractor of a builder, the commander too (order 14bis, pandaro; order 40): the candidates are the SPOT_TRIES
---free spots closest to the middle of the base that it reaches (no extractor on them and no builder that goes there:
---BuildingsTM:Spots), counted before the ones with threat for it, in the territory of the enemy or neutral and not known
---(keepArea), for the commander where it may not work, or with threat on the road (safeSpot) are left. Of the safe
---ones, a builder that expands (builder.expanding: it finished an extractor and goes on) takes the closest to it, so that
---it does not walk back; else (from the base, just out, after a flight or another job; order 32) the closest to the
---middle of the base. In a straight line. None safe: none. The builder expands from then on
+--the next extractor of a builder, the commander too (order 42, pandaro: «il mex più vicino a me è libero? Vado. No?
+--Faccio altro»): one spot only, the closest to the builder that it reaches with no extractor of the alliance on it nor
+--promised to another builder (BuildingsTM:ClosestSpot). It takes it if it is free and safe as before: free for EcoAM
+--and with no threat for it (BuildingsTM:Spots: no enemy extractor, no building of another team), out of the territory
+--of the enemy or neutral and not known (keepArea), for the commander where it may work, and with a road without threat
+--(safeSpot). Else no extractor: the builder does something else
 function PlacementTM:nextMex(builder, defID)
-	local key, spotX, spotZ = self:nextSpot(builder, defID)
-	builder.expanding = builder.expanding or key ~= nil
-	return key, spotX, spotZ
-end
-
---the SPOT_TRIES spots of SPOTS closest to the middle of the base baseX, baseZ, of the first count ones, as the first in
---SPOTS, then the ones with threat for UNIT there left and keepArea: how many are kept
-function PlacementTM:candidates(UNIT, SPOTS, count, baseX, baseZ, commander)
-	local buildingstm, threatam, grid = self.ai.buildingstm, self.ai.threatam, self.ai.gridgm
-	local tries = math.min(count, self.SPOT_TRIES)
-	for t = 1, tries do
-		local best, least = t, math.huge
-		for n = t, count do
-			local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-			local distance = (spotX - baseX) ^ 2 + (spotZ - baseZ) ^ 2
-			if distance < least then
-				best, least = n, distance
-			end
-		end
-		SPOTS[t], SPOTS[best] = SPOTS[best], SPOTS[t]
-	end
-	local kept = 0
-	for n = 1, tries do
-		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		if threatam:ThreatFor(UNIT, grid:RawPosToIndex(spotX, spotZ)) <= 0 then
-			kept = kept + 1
-			SPOTS[kept] = SPOTS[n]
-		end
-	end
-	Toolbox.ClearTail(SPOTS, kept)
-	return self:keepArea(SPOTS, kept, commander)
-end
-
-function PlacementTM:nextSpot(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)
-	local baseX, baseZ = buildingstm:BaseCentre()
-	baseX, baseZ = baseX or x, baseZ or z
-	local count = buildingstm:Spots(builder.UNIT, x, z, SPOTS, nil, nil, nil, true)
-	count = self:candidates(builder.UNIT, SPOTS, count, baseX, baseZ, builder.isCommander)
-	local fromX, fromZ = baseX, baseZ
-	if builder.expanding then
-		fromX, fromZ = x, z
+	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z)
+	if not k or buildingstm:Spots(builder.UNIT, x, z, SPOTS) == 0 or SPOTS[1] ~= k then
+		return nil
 	end
-	while count > 0 do
-		local best, least = 1, math.huge
-		for n = 1, count do
-			local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-			local distance = (spotX - fromX) ^ 2 + (spotZ - fromZ) ^ 2
-			if distance < least then
-				best, least = n, distance
-			end
-		end
-		local key, spotX, spotZ ---@type integer?, number?, number?
-		if self:safeSpot(builder, x, z, SPOTS[best]) then
-			key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, builder.id)
-		end
-		if key then
-			return key, spotX, spotZ
-		end
-		SPOTS[best] = SPOTS[count]
-		count = count - 1
+	if self:keepArea(SPOTS, 1, builder.isCommander) == 0 or not self:safeSpot(builder, x, z, k) then
+		return nil
 	end
+	return buildingstm:TakeSpot(k, defID, builder.id)
 end
 
 --the spot for the advanced extractor defID of the builder at x, z, on an extractor of ours (BuildingsTM:Upgrades): the
@@ -148,8 +90,8 @@ function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 	end
 end
 
---order 36: the free and safe spots, the ones nextMex gives: the candidates of nextMex (order 40) for the builder of
---level 1 of the faction from the middle of the base; in SAFE_LIST, how many. Once a frame
+--order 36: the free and safe spots: free, reached and with no threat there for the builder of level 1 of the faction
+--(BuildingsTM:Spots from the middle of the base), kept by keepArea; in SAFE_LIST, how many. Once a frame
 function PlacementTM:SafeSpots()
 	local frame = Spring.GetGameFrame()
 	if frame == self.safeFrame then
@@ -161,8 +103,7 @@ function PlacementTM:SafeSpots()
 	local x, z = self.ai.buildingstm:BaseCentre()
 	local count = 0
 	if UNIT and x then
-		local SAFE = self.SAFE_LIST
-		count = self:candidates(UNIT, SAFE, self.ai.buildingstm:Spots(UNIT, x, z, SAFE, nil, nil, nil, true), x, z, false)
+		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST), false)
 	end
 	self.safeCount = count
 	return count

@@ -162,7 +162,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("are taken in order: the first one the builder can do", function()
 			energyFine()
 			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) }) -- its first extractor: by the base (order 32)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) }) -- its first extractor: the closest to it (order 42)
 			assert.are.equal("expansion", builder.need) -- a builder alone is of the expansion: the spots first
 		end)
 
@@ -299,7 +299,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			energyFine()
 			world.units[20].x, world.units[20].z = 1950, 1950
 			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) }) -- its first extractor: by the base
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) }) -- its first extractor: the closest to it
 			SgoTeam.place(world, 21, "armck", cell(3, 3), 1950, 1950)
 			local far = SgoTeam.behaviour(world, 21)
 			spotsTaken()
@@ -653,42 +653,38 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(21) })
 		end)
 
-		it(
-			"sends a builder by a spot taken to the free spot closest to it, not back to the base (order 14bis)",
-			function()
-				buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: its extractor, just made
-				world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1, 1 closer to the base
-				builder.expanding = true -- it expands
-				builder:OwnerBuilt()
-				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
-			end
-		)
-
-		it("sends a builder that starts to expand to the free spot closest to the base (order 32)", function()
-			world.units[20].x, world.units[20].z = 1000, 650 -- just out, by the spot 3
+		it("sends a builder by a spot taken to the free spot closest to it, not back to the base (order 14bis)", function()
+			buildingstm:TakeSpot(3, ids.armmex, 103) -- the spot by the builder: its extractor, just made
+			world.units[20].x, world.units[20].z = 1000, 650 -- 2 is closer to it than 1, 1 closer to the base
 			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
-			assert.is_true(builder.expanding)
-			builder:Move(1000, 650) -- another job: it starts again
-			assert.is_false(builder.expanding)
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
 		end)
 
-		it("takes no farther spot when the SPOT_TRIES closest to the base have threat (order 40)", function()
-			world.ai.placementtm.SPOT_TRIES = 2
-			world.threat[cell(2, 2)] = 10 -- the cell of the spots 1 and 2
+		it("takes the spot closest to it, not the one closest to the base (order 42)", function()
+			world.units[20].x, world.units[20].z = 1000, 650 -- just out, by the spot 3
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+		end)
+
+		it("the closest spot not free or not safe: no extractor, not the next one (order 42)", function()
+			world.units[20].x, world.units[20].z = 1000, 650
+			world.threat[world.grid:RawPosToIndex(1000, 700)] = 10 -- threat at the spot 3
 			builder:OwnerBuilt()
 			assert.are_not.equal(-ids.armmex, (orderOf(20)))
-			world.ai.placementtm.SPOT_TRIES = 3 -- the spot 3 is a candidate: SafeSpots counts it alone
-			world.ai.placementtm.safeFrame = -1
-			assert.are.same({ 1 }, { world.ai.placementtm:SafeSpots() })
+			world.ai.placementtm.safeFrame = -1 -- SafeSpots counts all the free and safe ones: 1 and 2
+			assert.are.same({ 2 }, { world.ai.placementtm:SafeSpots() })
 			world.threat = {}
+			world.spotStates[buildingstm.SPOTS[3]] = "enemy" -- an enemy extractor on it
+			world.ai.builderstm:Ready(builder)
+			assert.are_not.equal(-ids.armmex, (orderOf(20)))
 		end)
 
 		it("leaves a spot in the neutral territory that we do not know, past our side (orders 32, 35)", function()
 			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 400, z = 250 } } -- the spots 1, 2 closer to it
+			world.units[20].x, world.units[20].z = 300, 450 -- by the spot 1: it is left, no other (order 42)
 			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+			assert.are_not.equal(-ids.armmex, (orderOf(20)))
 			world.territory[world.grid:RawPosToIndex(300, 300)] = "ours" -- ours: as before
 			builder:Move(1000, 650)
 			world.ai.builderstm:Ready(builder)
@@ -698,6 +694,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		it("takes a spot in the neutral territory that we do not know on our side (order 35)", function()
 			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } } -- closer to the base
+			world.units[20].x, world.units[20].z = 300, 450 -- by the spot 1
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
 		end)
@@ -1594,9 +1591,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			job(36, 2, 3, "tryBuildpower", {})
 			job(37, 1, 2, "tryBuildpower", {})
 			assert.are.same({
-				{ "tryMex", true, -1, -ids.armmex, 300, 300 }, -- the first extractor of each: by the base
+				{ "tryMex", true, -3, -ids.armmex, 1000, 700 }, -- the free spot closest to each (order 42)
+				{ "tryMex", true, -1, -ids.armmex, 300, 300 }, -- the opening: by 300, 300
 				{ "tryMex", true, -2, -ids.armmex, 500, 300 },
-				{ "tryMex", true, -3, -ids.armmex, 1000, 700 },
 				{ "tryMex", false, "none" },
 				{ "tryTower", true, 1359, -ids.armllt, 376, 376 },
 				{ "tryPlace", true, 1360, -ids.armllt, 392, 376 },
