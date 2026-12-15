@@ -1,38 +1,46 @@
 --the lines of MilitaryTM on the posts (order 36; on the builders from decision 82, order 23; the push of order 39):
---the units of a squad that forms, with no mission, do not wait at its rally point. They mass at the front post: the
---cell of our section of the front closest to the enemy of the line (BuildingsTM:ClosestFront, enemyX, enemyZ); with no
---line (the opening) our building closest to the enemy. When the units at their places there are as many as the size of
---an attack (GroupUnits), the front group starts a push, one at a time for the team: the first of the contested spots
---(BuildingsTM:ContestedSpots), if the estimate of the group there (MilitaryTM:Estimate; a line is a squad for it) is over
---1; not while our advanced lab is being built (t2Building). The group goes whole; the units out after it mass for the
---next. The spot stays the goal until an extractor takes it (ours or of another team), an enemy tower known covers it, or
---the group retreats (in a fight for MIN_ENGAGE, its estimate under EXIT) or is gone; then the goal falls and its units
---mass at the front again. A mobile threat that goes does not end it: the group arrives and stays there.
+--the units of a squad that forms, with no mission, do not wait at its rally point. They are one group, the front line,
+--at the front post (the cell of our section of the front closest to the enemy of the line: BuildingsTM:ClosestFront,
+--enemyX, enemyZ), spread along the cells of the section (order 42, linePlaces); with no line (the opening) at our
+--building closest to the enemy. When the units of the front line are as many as the size of an attack (GroupUnits), the
+--front group pushes, one at a time for the team: the first of the contested spots (BuildingsTM:ContestedSpots), if the
+--estimate of the group there (MilitaryTM:Estimate; a line is a squad for it) is over 1; not while our advanced lab is
+--being built (t2Building). First it gathers at the cell of the section closest to the spot, and goes once GATHER_SHARE
+--of its units are within GATHER_REACH of it, or after GATHER_SECONDS (order 42). The group goes whole; the units out
+--after it go to the front for the next. The spot stays the goal until an extractor takes it (ours or of another team),
+--an enemy tower known covers it, or the group retreats (in a fight for MIN_ENGAGE, its estimate under EXIT) or is gone;
+--then the goal falls and its units spread at the front again. A mobile threat that goes does not end it: the group
+--arrives and stays there.
 --The front line stands back (order 41, frontBack): in a fight for MIN_ENGAGE under EXIT it goes to our tower of the
 --ground behind it closest to it (else the middle of the base) and stays there; back to the front out of a fight with its
 --estimate at the front post over START_ESTIMATE.
---The units of a post (its line) stand still in a small line in front of it, on the side of the enemy, at LINE_AHEAD
---(their longest range and 100) from it, across the way to the enemy, a unit every LINE_SPACING; a MOVE to its place,
---given again only once the place moved more than LINE_MOVE. The enemy: the closest blob of the ground within
---LINE_SIGHT of the post, else the closest start of an enemy team, else the front (TacticTM:FrontPoint).
---A blob of the ground that comes toward the line (arriving) or is within the reach of a contact of its units: the line
---FIGHTs to it, one order for the fight; QUIET_FRAMES without a contact, the fight is over and the units go back to
---their places at once. It does not chase what goes away, nor look for anything. Once the squad takes a mission (an
---attack, a defense) its units leave the lines and go whole, as before. The black box has a line push at every step of
---a push: start, arrive, hold (once a minute), taken, tower, leave, dead; a line linefight at the end of every fight
---of a line; a line frontline when the front line stands back or returns
+--The units of a post (its line) stand still in a small line in front of it (of every cell of the section, for the
+--front line), on the side of the enemy, at LINE_AHEAD (their longest range and 100) from it, across the way to the
+--enemy, a unit every LINE_SPACING; a MOVE to its place, given again only once the place moved more than LINE_MOVE. The
+--enemy: the closest blob of the ground within LINE_SIGHT of the cell, else the closest start of an enemy team, else the
+--front (TacticTM:FrontPoint).
+--A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
+--(the post, for the other lines; arriving): the whole line FIGHTs to it, one order for the fight; the estimate of a
+--fight is where the blob is, with the metal of the whole line; QUIET_FRAMES without a contact, the fight is over and
+--the units go back to their places at once. It does not chase what goes away, nor look for anything. Once the squad takes a
+--mission (a defense) its units leave the lines and go whole, as before. The black box has a line push at every step of
+--a push: gather, start, arrive, hold (once a minute), taken, tower, leave, dead; a line linefight at the end of every
+--fight of a line; a line frontline when the front line stands back or returns; a line spread every 30 seconds
 
 --TEMPORARY: the numbers of the lines
 local LINE_AHEAD = 100 --@tune 0 400 elmos beyond the longest range of its units at which a line stands from its post
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
 local LINE_SIGHT = 2500 --@tune 1500 4000 elmos from the post within which a blob of the ground gives the enemy side
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
-local MASS_REACH = 600 --@tune 300 1200 elmos from the middle of the places of the front line within which a unit is massed (order 41)
+local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
+local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
+local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push goes anyway (order 42)
 
 local FRONT_KEY, BUILDING_KEY = 0, -1 --the posts not on a spot (a spot is its key in BuildingsTM, from 1)
 local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
 local START_ESTIMATE = 1 --the estimate of the front group at the spot over which it starts a push (order 39)
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
+local SPREAD_FRAMES = 900 --a line spread every 30 seconds (order 42)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -40,6 +48,12 @@ local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
+local mathFloor = math.floor
+local HUGE = math.huge
+
+local function byLineKey(a, b) --along the line, the first cell first (linePlaces)
+	return a.lineKey < b.lineKey
+end
 
 function MilitaryTM:initEscort()
 	self.POSTS = {} ---@type integer[] the keys of the posts this turn, in order: the spots, then FRONT_KEY or BUILDING_KEY
@@ -52,6 +66,9 @@ function MilitaryTM:initEscort()
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
 	self.backX, self.backZ = nil, nil ---@type number?, number? where the front line stands back, nil at the front (order 41)
+	self.gatherX, self.gatherZ, self.gatherFrame = nil, nil, 0 ---@type number?, number?, integer a push gathers (order 42)
+	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
+	self.spreadFrame = -SPREAD_FRAMES ---@type integer the last line spread
 end
 
 function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the count ones; the new count
@@ -285,6 +302,7 @@ function MilitaryTM:lineCentre(LINE)
 	for n = 1, LINE.count do
 		local behaviour = LINE.MEMBERS[n]
 		local x, z = behaviour:Position()
+		behaviour.lineAtX, behaviour.lineAtZ = x, z --where it is this turn (lineEnemy, lineSpread)
 		if x then
 			sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
 		end
@@ -299,16 +317,37 @@ function MilitaryTM:lineCentre(LINE)
 	return true
 end
 
---a blob of the ground in contact with the line (within the reach of its units, its radius too) or that comes toward it
---(arriving): the closest, nil if none. The front line back: from where it stands (order 41)
+--a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
+--42): in contact with one of its units (within the reach of the line, its radius too), or it comes toward (arriving) a
+--cell of the section (the front line at the front) or the post (the others). The front line back: only from where it
+--stands, in contact or coming (order 41)
 function MilitaryTM:lineEnemy(LINE)
-	local x, z, reach = LINE.x, LINE.z, LINE.reach
-	if LINE.anchor == FRONT_KEY and self.backX then
-		x, z = self.backX, self.backZ
+	local x, z, reach, MEMBERS = LINE.x, LINE.z, LINE.reach, LINE.MEMBERS
+	local back = LINE.anchor == FRONT_KEY and self.backX
+	local XS, ZS, points = self.ai.buildingstm:Line()
+	if back or LINE.anchor ~= FRONT_KEY then
+		XS, ZS, points = self.ONE_X, self.ONE_Z, 1
+		XS[1], ZS[1] = self.POST_X[LINE.anchor], self.POST_Z[LINE.anchor]
+		x, z = back and XS[1] or x, back and ZS[1] or z
 	end
-	local BEST, closest = nil, math.huge ---@type table?, number
+	local units = back and 0 or LINE.count
+	local BEST, closest = nil, HUGE ---@type table?, number
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
-		if self:inFight(BLOB, x, z, reach) or self:arriving(BLOB, x, z, reach) then
+		local found = false
+		for n = 1, units do
+			local unitX = MEMBERS[n].lineAtX
+			if unitX and self:inFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
+				found = true
+				break
+			end
+		end
+		for n = 1, found and 0 or points do
+			if XS[n] and (back and self:inFight(BLOB, XS[n], ZS[n], reach) or self:arriving(BLOB, XS[n], ZS[n], reach)) then
+				found = true
+				break
+			end
+		end
+		if found then
 			local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 			if distance < closest then
 				BEST, closest = BLOB, distance
@@ -326,6 +365,7 @@ function MilitaryTM:turnLine(LINE, frame)
 		return
 	end
 	self:linePush(LINE, frame)
+	self:lineSpread(LINE, frame)
 	if self:lineBack(LINE, frame) or self:frontBack(LINE, frame) then
 		return
 	end
@@ -377,49 +417,119 @@ function MilitaryTM:lineEnemySide(x, z)
 	return self:enemySide(x, z)
 end
 
---every unit of the line to its place: in front of its post toward the enemy at LINE_AHEAD beyond the longest range
---of the line (on the post when it stands back), across, a unit every LINE_SPACING. A MOVE only to a unit whose place
---moved more than LINE_MOVE since its last one, or that is farther than LINE_MOVE from it once that order is over
-function MilitaryTM:linePlaces(LINE, frame)
-	local anchorX, anchorZ = self.POST_X[LINE.anchor], self.POST_Z[LINE.anchor]
-	if not anchorX then
-		return
-	end
-	local enemyX, enemyZ = self:lineEnemySide(anchorX, anchorZ)
-	if not enemyX then
-		return
-	end
-	local dx, dz = enemyX - anchorX, enemyZ - anchorZ
-	local length = mathSqrt(dx * dx + dz * dz)
-	if length <= 0 then
-		return
-	end
-	dx, dz = dx / length, dz / length
-	local range = 0
-	for n = 1, LINE.count do
-		range = mathMax(range, LINE.MEMBERS[n].UNIT.maxRange or 0)
-	end
-	local back = LINE.anchor == FRONT_KEY and self.backX
-	local ahead = back and 0 or mathMin(range + LINE_AHEAD, length) --back: on its post (order 41)
-	local centreX, centreZ = anchorX + dx * ahead, anchorZ + dz * ahead
-	LINE.placeX, LINE.placeZ = centreX, centreZ
-	local far, maxX, maxZ = LINE_MOVE * LINE_MOVE, Game.mapSizeX - 8, Game.mapSizeZ - 8
-	for n = 1, LINE.count do
-		local behaviour = LINE.MEMBERS[n]
-		local side = (n - (LINE.count + 1) / 2) * LINE_SPACING
-		local x = mathMin(maxX, mathMax(8, centreX - dz * side))
-		local z = mathMin(maxZ, mathMax(8, centreZ + dx * side))
-		local unitX, unitZ = behaviour:Position()
-		local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
-		local away = unitX
-			and frame >= (behaviour.lineTimeout or 0)
-			and Toolbox.DistanceSquared(unitX, unitZ, x, z) > far
-		if unitX and (moved or away) then
-			local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
-			behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
-			behaviour:Order(CMD.MOVE, x, z, timeout)
+--the points of the places of a line: the cells of the section for the front line at the front (order 42), else its one
+--point: the post (the front line back: where it stands), the gather point while the front line gathers; XS, ZS, how
+--many
+function MilitaryTM:linePoints(LINE)
+	local ONE_X, ONE_Z = self.ONE_X, self.ONE_Z
+	if LINE.anchor == FRONT_KEY and not self.backX then
+		if self.gatherX then
+			ONE_X[1], ONE_Z[1] = self.gatherX, self.gatherZ
+			return ONE_X, ONE_Z, 1
+		end
+		local XS, ZS, cells = self.ai.buildingstm:Line()
+		if cells > 0 then
+			return XS, ZS, cells
 		end
 	end
+	local x = self.POST_X[LINE.anchor]
+	ONE_X[1], ONE_Z[1] = x, self.POST_Z[LINE.anchor]
+	return ONE_X, ONE_Z, x and 1 or 0
+end
+
+--every unit of the line to its place (order 42): with c points (linePoints) and n units, a unit every c / n points,
+--more on a point with more units than points; the units in order along the line (from the first point to the last:
+--lineKey; by their place, else where they are), so they do not cross and keep their order. The place: in front of its point toward the enemy (lineEnemySide) at LINE_AHEAD beyond
+--the longest range of the line (on the point when it stands back), the units of a point across, a unit every
+--LINE_SPACING. A MOVE only to a unit whose place moved more than LINE_MOVE since its last one, or that is farther than
+--LINE_MOVE from it once that order is over
+function MilitaryTM:linePlaces(LINE, frame)
+	local XS, ZS, points = self:linePoints(LINE)
+	local MEMBERS, count = LINE.MEMBERS, LINE.count
+	if points == 0 or count == 0 then
+		return
+	end
+	if points > 1 then
+		local ax, az = XS[1], ZS[1]
+		local wx, wz = XS[points] - ax, ZS[points] - az
+		for n = 1, count do
+			local behaviour = MEMBERS[n]
+			local x, z = behaviour.lineX, behaviour.lineZ
+			if not x then
+				x, z = behaviour:Position()
+			end
+			behaviour.lineKey = x and (x - ax) * wx + (z - az) * wz or HUGE
+		end
+		table.sort(MEMBERS, byLineKey)
+	end
+	local range = 0
+	for n = 1, count do
+		range = mathMax(range, MEMBERS[n].UNIT.maxRange or 0)
+	end
+	local back = LINE.anchor == FRONT_KEY and self.backX
+	local sumX, sumZ, placed, first = 0, 0, 0, 1
+	while first <= count do
+		local point = mathFloor((first - 0.5) * points / count) + 1
+		local last = first
+		while last < count and mathFloor((last + 0.5) * points / count) + 1 == point do
+			last = last + 1
+		end
+		local anchorX, anchorZ = XS[point], ZS[point]
+		local enemyX, enemyZ = self:lineEnemySide(anchorX, anchorZ)
+		local dx, dz = (enemyX or anchorX) - anchorX, (enemyZ or anchorZ) - anchorZ
+		local length = mathSqrt(dx * dx + dz * dz)
+		if length > 0 then
+			dx, dz = dx / length, dz / length
+			local ahead = back and 0 or mathMin(range + LINE_AHEAD, length) --back: on its post (order 41)
+			local centreX, centreZ = anchorX + dx * ahead, anchorZ + dz * ahead
+			for n = first, last do
+				local side = (n - (first + last) / 2) * LINE_SPACING
+				local x, z = self:linePlace(MEMBERS[n], centreX - dz * side, centreZ + dx * side, frame)
+				sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
+			end
+		end
+		first = last + 1
+	end
+	if placed > 0 then
+		LINE.placeX, LINE.placeZ = sumX / placed, sumZ / placed
+	end
+end
+
+--the unit to its place x, z (in the map), as linePlaces says; the place
+function MilitaryTM:linePlace(behaviour, x, z, frame)
+	local far = LINE_MOVE * LINE_MOVE
+	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
+	local unitX, unitZ = behaviour:Position()
+	local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
+	local away = unitX and frame >= (behaviour.lineTimeout or 0) and Toolbox.DistanceSquared(unitX, unitZ, x, z) > far
+	if unitX and (moved or away) then
+		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
+		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
+		behaviour:Order(CMD.MOVE, x, z, timeout)
+	end
+	return x, z
+end
+
+--"[SGO bb] <frame> <team> spread units=20 cells=12 near=10 metal=1800" (order 42), every SPREAD_FRAMES: the units of
+--the front line, the cells of the section, the cells with a unit within a cell of them, the metal of the line
+function MilitaryTM:lineSpread(LINE, frame)
+	if not DebugGM.BLACKBOX or LINE.anchor ~= FRONT_KEY or frame - self.spreadFrame < SPREAD_FRAMES then
+		return
+	end
+	self.spreadFrame = frame
+	local XS, ZS, cells = self.ai.buildingstm:Line()
+	local reach, MEMBERS, near = self.ai.gridgm.gridSize ^ 2, LINE.MEMBERS, 0
+	for k = 1, cells do
+		for n = 1, LINE.count do
+			local x = MEMBERS[n].lineAtX
+			if x and Toolbox.DistanceSquared(x, MEMBERS[n].lineAtZ, XS[k], ZS[k]) <= reach then
+				near = near + 1
+				break
+			end
+		end
+	end
+	local text = string.format("units=%d cells=%d near=%d metal=%d", LINE.count, cells, near, LINE.force)
+	DebugGM.BB(frame, self.teamId, "spread", text)
 end
 
 --a unit of ours hit: the line in a fight it is in has a contact
@@ -436,7 +546,7 @@ function MilitaryTM:lineBack(LINE, frame)
 	if LINE.anchor ~= self.pushSpot or not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
 		return false
 	end
-	local estimate = self:Estimate(LINE, LINE.x, LINE.z, self.ai.blobsam:BlobByID(LINE.blob))
+	local estimate = self:fightEstimate(LINE)
 	if estimate >= MilitaryTM.EXIT then
 		return false
 	end
@@ -446,6 +556,17 @@ function MilitaryTM:lineBack(LINE, frame)
 		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = nil, nil
 	end
 	return true
+end
+
+--the estimate of the fight of the line where its blob is (order 42), with the metal of the whole line; at its middle if
+--the blob is gone
+function MilitaryTM:fightEstimate(LINE)
+	local BLOB = self.ai.blobsam:BlobByID(LINE.blob)
+	local x, z = LINE.x, LINE.z
+	if BLOB then
+		x, z = BLOB.POS.x, BLOB.POS.z
+	end
+	return self:Estimate(LINE, x, z, BLOB)
 end
 
 --the front line stands back (order 41): in a fight for MIN_ENGAGE with its estimate under EXIT, it goes (MOVE) to our
@@ -470,7 +591,7 @@ function MilitaryTM:frontBack(LINE, frame)
 		if not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
 			return false
 		end
-		estimate = self:Estimate(LINE, LINE.x, LINE.z, self.ai.blobsam:BlobByID(LINE.blob))
+		estimate = self:fightEstimate(LINE)
 		local x, z = nil, nil ---@type number?, number?
 		if estimate < MilitaryTM.EXIT then
 			x, z, tower = self:backPoint(LINE)
@@ -551,34 +672,44 @@ function MilitaryTM:pushEnd(LINE, event, frame, estimate)
 	end
 end
 
---the front group starts a push: no push going, our advanced lab not being built, its units massed (within MASS_REACH
---of the middle of its places, else of the front post; order 41) at least the size of an attack; the first contested
---spot, with the estimate of the group there over START_ESTIMATE. All its units go there. While none goes, a line pushwait with the first reason that stops it (pushWait)
+--the front group starts a push: no push going, our advanced lab not being built, its units at least the size of an
+--attack; the first contested spot, with the estimate of the group there over START_ESTIMATE. First it gathers (order
+--42) at the cell of the section closest to the spot (gatherX, gatherZ; a line push gather), and goes once GATHER_SHARE
+--of its units are within GATHER_REACH of it, or after GATHER_SECONDS; a reason that stops the push ends the gather. All
+--its units go there. While none goes, a line pushwait with the first reason that stops it (pushWait)
 function MilitaryTM:pushStart(frame)
 	if self.pushSpot then
 		return
 	end
 	local LINE = self.LINES[FRONT_KEY]
 	local spots, k, estimate = self:firstContested(LINE)
-	local count, there, far = LINE and LINE.count or 0, 0, MASS_REACH * MASS_REACH
-	local massX, massZ = self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
-	if LINE and LINE.placeX then
-		massX, massZ = LINE.placeX, LINE.placeZ
-	end
-	for n = 1, massX and count or 0 do --the units massed
-		local x, z = LINE.MEMBERS[n]:Position()
-		there = there + ((x and Toolbox.DistanceSquared(x, z, massX, massZ) <= far) and 1 or 0)
-	end
+	local count = LINE and LINE.count or 0
 	local reason = (self.backX and "back") or (count == 0 and "nofront") or nil
-	reason = reason or (self.ai.tactictm:Input("t2Building") > 0 and "t2") or (there < LINE.cap and "size") or nil
+	reason = reason or (self.ai.tactictm:Input("t2Building") > 0 and "t2") or (count < LINE.cap and "size") or nil
 	reason = reason or (spots == 0 and "spots") or (estimate <= START_ESTIMATE and "estimate") or nil
 	if reason then
+		self.gatherX = nil
 		if DebugGM.BLACKBOX and (reason ~= self.waitReason or frame - self.waitFrame >= WAIT_FRAMES) then
-			self:pushWait(reason, frame, LINE, there, spots, estimate)
+			self:pushWait(reason, frame, LINE, spots, estimate)
 		end
 		return
 	end
-	self.pushSpot, self.waitReason = k, nil
+	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
+	local x, z = self.ai.buildingstm:ClosestFront(spotX, spotZ)
+	if not self.gatherX then
+		self.gatherFrame, self.waitReason = frame, nil
+		self:pushText(k, "gather", frame, count, LINE.cap, 0, estimate)
+	end
+	self.gatherX, self.gatherZ = x or spotX, z or spotZ
+	local there, far = 0, GATHER_REACH * GATHER_REACH
+	for n = 1, count do
+		local unitX, unitZ = LINE.MEMBERS[n]:Position()
+		there = there + ((unitX and Toolbox.DistanceSquared(unitX, unitZ, self.gatherX, self.gatherZ) <= far) and 1 or 0)
+	end
+	if there < GATHER_SHARE * count and frame - self.gatherFrame < GATHER_SECONDS * Toolbox.SECOND then
+		return
+	end
+	self.pushSpot, self.gatherX = k, nil
 	for n = 1, LINE.count do
 		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil
 	end
@@ -601,10 +732,10 @@ function MilitaryTM:firstContested(LINE)
 	return spots, k, LINE and self:Estimate(LINE, spotX, spotZ, nil) or 0
 end
 
---"[SGO bb] <frame> <team> pushwait why=size units=23 there=12 cap=15 fighting=yes spots=3 estimate=1.40 defense=6
---attack=0": the reason, the units of the front line, the ones at their places, the size, the line in a fight, the
---contested spots, the estimate at the first, the units of the squads in a defense and in an attack
-function MilitaryTM:pushWait(reason, frame, LINE, there, spots, estimate)
+--"[SGO bb] <frame> <team> pushwait why=size units=23 cap=15 fighting=yes spots=3 estimate=1.40 defense=6 attack=0":
+--the reason, the units of the front line, the size, the line in a fight, the contested spots, the estimate at the
+--first, the units of the squads in a defense and in an attack
+function MilitaryTM:pushWait(reason, frame, LINE, spots, estimate)
 	self.waitReason, self.waitFrame = reason, frame
 	local defense, attack = 0, 0
 	for _, SQUAD in ipairs(self.SQUADS) do
@@ -613,10 +744,10 @@ function MilitaryTM:pushWait(reason, frame, LINE, there, spots, estimate)
 		attack = attack + (name == "attack" and #SQUAD.MEMBERS or 0)
 	end
 	local fighting = LINE and LINE.fighting and "yes" or "no"
-	local text = "why=%s units=%d there=%d cap=%d fighting=%s spots=%d estimate=%.2f defense=%d attack=%d"
+	local text = "why=%s units=%d cap=%d fighting=%s spots=%d estimate=%.2f defense=%d attack=%d"
 	local count, cap = LINE and LINE.count or 0, LINE and LINE.cap or 0
 	estimate = math.min(estimate, 99) --huge with no enemy at the spot: string.format refuses inf
-	local line = string.format(text, reason, count, there, cap, fighting, spots, estimate, defense, attack)
+	local line = string.format(text, reason, count, cap, fighting, spots, estimate, defense, attack)
 	DebugGM.BB(frame, self.teamId, "pushwait", line)
 end
 
@@ -640,7 +771,7 @@ function MilitaryTM:linePush(LINE, frame)
 end
 
 --"[SGO bb] <frame> <team> push spot=12 x=3000 z=2500 event=leave units=9 cap=12 lost=450 estimate=0.35" (estimate: of
---a start or a leave, else 0)
+--a gather, a start or a leave, else 0)
 function MilitaryTM:pushLine(LINE, event, frame, estimate)
 	self:pushText(LINE.anchor, event, frame, LINE.count, LINE.cap, LINE.lostAll, estimate)
 end
