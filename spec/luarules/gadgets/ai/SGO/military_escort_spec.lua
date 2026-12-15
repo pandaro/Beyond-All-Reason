@@ -210,6 +210,27 @@ describe("SGO military_escort", function()
 			assert.is_nil(militarytm:lineEnemy(LINE))
 		end)
 
+		it("only a blob in the lane of the team (order 43), and a fight ends when its blob leaves the lane", function()
+			local LINE = frontLine(4)
+			LINE.force = 216
+			M.moveTo(list, 500, 500)
+			militarytm:lineCentre(LINE)
+			local BLOB = M.newBlob(9, 500 + LINE.reach - 1, 500, 100)
+			world.blobs.G[1] = BLOB
+			local lane = true
+			buildingstm.InLane = function()
+				return lane
+			end
+			assert.equal(BLOB, militarytm:lineEnemy(LINE))
+			LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame, LINE.contactFrame = true, 9, 100, 100, 100
+			LINE.units, LINE.killed, LINE.lost, LINE.fallen = 4, 0, 0, 0
+			lane = false
+			assert.is_nil(militarytm:lineEnemy(LINE))
+			militarytm:turnLine(LINE, 130)
+			assert.is_false(LINE.fighting)
+			assert.equal(1, #M.lines("linefight .*how=out"))
+		end)
+
 		it("a line spread every 30 seconds: units, cells, the cells with a unit within a cell, metal", function()
 			local LINE = frontLine(4)
 			LINE.force = 216
@@ -243,6 +264,18 @@ describe("SGO military_escort", function()
 			world.ai.threatam.ThreatParts = function()
 				return static, 0
 			end
+		end)
+
+		it("pushes only to a contested spot in the lane of the team (order 43)", function()
+			buildingstm.InLane = function(_, x)
+				return x > 800 -- the spot 6, not 5
+			end
+			local spots, k = militarytm:firstContested(nil)
+			assert.same({ 1, 6 }, { spots, k })
+			buildingstm.InLane = function()
+				return false
+			end
+			assert.equal(0, (militarytm:firstContested(nil)))
 		end)
 
 		it("starts with the units at the front at the size of an attack, the estimate at the first spot over 1", function()

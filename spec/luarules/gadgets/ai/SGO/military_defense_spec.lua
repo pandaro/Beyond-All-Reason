@@ -138,18 +138,18 @@ describe("SGO military_defense", function()
 			end
 		)
 
-		it("takes only the points of the team: closer to its base than to the start of every ally alive", function()
-			local DEAD = {}
-			world.ai.alliesam.TEAMS = { militarytm.teamId, 7, 8 }
-			world.ai.alliesam.STARTS = { [7] = { x = 500, z = 1300 }, [8] = { x = 2000, z = 2000 } }
-			world.ai.alliesam.DEAD = DEAD
+		it("takes only the points in the area of the team (order 43)", function()
+			local buildingstm = world.ai.buildingstm
+			buildingstm.InArea = function(_, x)
+				return x > 1000
+			end
 			M.point(1200, 600, 100)
-			M.point(600, 900, 200) -- closer to the start of the ally 7
+			M.point(600, 900, 200) -- out of the area
 			local GOAL = {}
 			assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, GOAL))
 			assert.same({ 1200, 600 }, { GOAL.x, GOAL.z })
 			assert.equal(world.points[1], militarytm:Threat())
-			DEAD[7] = true
+			buildingstm.InArea = nil -- everywhere, with no areas
 			assert.is_true(militarytm:chooseDefence(SQUAD, 100, 100, GOAL))
 			assert.same({ 600, 900 }, { GOAL.x, GOAL.z })
 			assert.equal(world.points[2], militarytm:Threat())

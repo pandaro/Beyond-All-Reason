@@ -3,7 +3,8 @@
 --at the front post (the cell of our section of the front closest to the enemy of the line: BuildingsTM:ClosestFront,
 --enemyX, enemyZ), spread along the cells of the section (order 42, linePlaces); with no line (the opening) at our
 --building closest to the enemy. When the units of the front line are as many as the size of an attack (GroupUnits), the
---front group pushes, one at a time for the team: the first of the contested spots (BuildingsTM:ContestedSpots), if the
+--front group pushes, one at a time for the team: the first of the contested spots in its lane (BuildingsTM:ContestedSpots,
+--InLane; order 43: none, the group stays spread), if the
 --estimate of the group there (MilitaryTM:Estimate; a line is a squad for it) is over 1; not while our advanced lab is
 --being built (t2Building). First it gathers at the cell of the section closest to the spot, and goes once GATHER_SHARE
 --of its units are within GATHER_REACH of it, or after GATHER_SECONDS (order 42). The group goes whole; the units out
@@ -23,7 +24,9 @@
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the whole line FIGHTs to it, one order for the fight; the estimate of a
 --fight is where the blob is, with the metal of the whole line; QUIET_FRAMES without a contact, the fight is over and
---the units go back to their places at once. It does not chase what goes away, nor look for anything. Once the squad takes a
+--the units go back to their places at once. Order 43: only a blob in the lane of the team (BuildingsTM:InLane); a blob
+--of the fight out of the lane ends it at once (out), and the units go back to their places. It does not chase what goes
+--away, nor look for anything. Once the squad takes a
 --mission (a defense) its units leave the lines and go whole, as before. The black box has a line push at every step of
 --a push: gather, start, arrive, hold (once a minute), taken, tower, leave, dead; a line linefight at the end of every
 --fight of a line; a line frontline when the front line stands back or returns; a line spread every 30 seconds
@@ -334,16 +337,18 @@ function MilitaryTM:lineEnemy(LINE)
 	end
 	local units = back and 0 or LINE.count
 	local BEST, closest = nil, HUGE ---@type table?, number
+	local buildingstm = self.ai.buildingstm
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local found = false
-		for n = 1, units do
+		local lane = buildingstm:InLane(BLOB.POS.x, BLOB.POS.z) --out of the lane: not ours (order 43)
+		for n = 1, lane and units or 0 do
 			local unitX = MEMBERS[n].lineAtX
 			if unitX and self:inFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
 				found = true
 				break
 			end
 		end
-		for n = 1, found and 0 or points do
+		for n = 1, (found or not lane) and 0 or points do
 			if XS[n] and (back and self:inFight(BLOB, XS[n], ZS[n], reach) or self:arriving(BLOB, XS[n], ZS[n], reach)) then
 				found = true
 				break
@@ -376,7 +381,11 @@ function MilitaryTM:turnLine(LINE, frame)
 		if BLOB then
 			LINE.contactFrame = frame
 		end
-		if frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
+		local FOUGHT = self.ai.blobsam:BlobByID(LINE.blob)
+		if FOUGHT and not self.ai.buildingstm:InLane(FOUGHT.POS.x, FOUGHT.POS.z) then --out of the lane (order 43)
+			self:endLineFight(LINE, "out", frame)
+			self:linePlaces(LINE, frame)
+		elseif frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
 			self:endLineFight(LINE, self.ai.blobsam:BlobByID(LINE.blob) and "over" or "gone", frame)
 			self:linePlaces(LINE, frame)
 		end
@@ -727,14 +736,23 @@ function MilitaryTM:pushStart(frame)
 	self:pushText(k, "start", frame, LINE.count, LINE.cap, 0, estimate)
 end
 
---the contested spots (ContestedSpots, from the middle of the base for the builder of the faction), the first and the
---estimate of the line there (0 without a line); 0 spots if none
+--the contested spots in the lane of the team (ContestedSpots, from the middle of the base for the builder of the
+--faction; InLane, order 43), the first and the estimate of the line there (0 without a line); 0 spots if none
 function MilitaryTM:firstContested(LINE)
-	local buildingstm = self.ai.buildingstm
+	local buildingstm, CONTESTED = self.ai.buildingstm, self.CONTESTED
 	local baseX, baseZ = buildingstm:BaseCentre()
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local spots = UNIT and baseX and buildingstm:ContestedSpots(UNIT, baseX, baseZ, self.CONTESTED) or 0
+	local count = UNIT and baseX and buildingstm:ContestedSpots(UNIT, baseX, baseZ, CONTESTED) or 0
+	local spots = 0
+	for n = 1, count do
+		local x, z = buildingstm:SpotAt(CONTESTED[n])
+		if buildingstm:InLane(x, z) then
+			spots = spots + 1
+			CONTESTED[spots] = CONTESTED[n]
+		end
+	end
+	Toolbox.ClearTail(CONTESTED, spots)
 	if spots == 0 then
 		return 0, nil, 0
 	end

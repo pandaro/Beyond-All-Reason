@@ -1,6 +1,6 @@
 --the mission defense of MilitaryTM, of the squad that forms only (the force at home), or of an attack recalled
---(military_attack.lua, Recall): the goal is the point of the team (Defendable: ours or contested, and closer to our base
---than to the start of every ally; the user, order 32) closest to the base of the team, with a threat at or over the
+--(military_attack.lua, Recall): the goal is the point of the team (Defendable: ours or contested, and in the area of
+--the team, order 43) closest to the base of the team, with a threat at or over the
 --threshold of the defense (DefendThreat: the threat of the smallest armed enemy
 --seen, at least DEFEND_SHARE of the metal of our army; the user: at the start a unit hurts a lot), that the squad holds,
 --as FIGHT. The arrival does not end it: it is over when the threat of the point goes under the threshold, and the squad
@@ -105,28 +105,16 @@ function MilitaryTM:Threatened()
 	return self:Threat() ~= nil
 end
 
---the point is of the team: x, z closer to our base than to the start of every ally alive (AlliesAM.STARTS)
-function MilitaryTM:OurSide(x, z, baseX, baseZ)
-	local alliesam = self.ai.alliesam
-	local ours = Toolbox.DistanceSquared(x, z, baseX, baseZ)
-	for _, team in ipairs(alliesam.TEAMS) do
-		local START = team ~= self.teamId and not alliesam.DEAD[team] and alliesam.STARTS[team]
-		if START and Toolbox.DistanceSquared(x, z, START.x, START.z) < ours then
-			return false
-		end
-	end
-	return true
-end
-
 --the distance squared of the point from the base at baseX, baseZ if the team defends it: territory ours or contested
---(of the alliance), on our side (OurSide), a threat over 0 and at or over threshold; nil if not
+--(of the alliance), in the area of the team (BuildingsTM:InArea, order 43: not my lane, not my problem), a threat over 0
+--and at or over threshold; nil if not
 function MilitaryTM:Defendable(POINT, threshold, baseX, baseZ)
 	local mine = POINT.territory == "ours" or POINT.territory == "contested"
 	if not mine or POINT.threat <= 0 or POINT.threat < threshold then
 		return nil
 	end
 	local x, z = POINT.POS.x, POINT.POS.z
-	return self:OurSide(x, z, baseX, baseZ) and Toolbox.DistanceSquared(x, z, baseX, baseZ) or nil
+	return self.ai.buildingstm:InArea(x, z) and Toolbox.DistanceSquared(x, z, baseX, baseZ) or nil
 end
 
 --the point of the team to defend (Defendable) closest to its base; nil if none, or without a base
