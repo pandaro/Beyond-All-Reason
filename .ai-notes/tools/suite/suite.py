@@ -973,14 +973,16 @@ def play(plan, control, attempt, key):
 
 
 def run_engine(command, write_dir, game, control, key, watched):
-    """Runs an engine until it ends, is stopped, hangs (the file watched does not grow for STALL_SECONDS) or uses
-    too much memory; returns (process, forced outcome or None, start time, usage)."""
+    """Runs an engine until it ends, is stopped, hangs (the file watched does not grow for STALL_SECONDS, but not in a
+    game watched live, that may be paused) or uses too much memory; returns (process, forced outcome or None, start
+    time, usage)."""
     with open(os.path.join(write_dir, "console.txt"), "w") as console:
         process = subprocess.Popen(command, cwd=write_dir, stdout=console, stderr=subprocess.STDOUT,
                                    start_new_session=True)
     started = last_growth = time.time()
     last_size, usage, forced = 0, {"ram_mb": 0, "cpu_s": 0.0}, None
-    wall_limit = game["limite_min"] * 60 * (3 if game.get("dal_vivo") else 2) + 600
+    live = bool(game.get("dal_vivo"))  # a game watched may stay paused: no stall (order 44)
+    wall_limit = game["limite_min"] * 60 * (3 if live else 2) + 600
     while process.poll() is None:
         measure(process, usage)
         save_json(RUNNING_FILE, {"pid": os.getpid(), "battito": now().isoformat(timespec="seconds"),
@@ -996,7 +998,7 @@ def run_engine(command, write_dir, game, control, key, watched):
         elif available < total * RAM_FREE_SHARE:
             forced = "fermata_memoria"
             log(f"memoria libera sotto il {RAM_FREE_SHARE:.0%}: fermo {game['partita_id']}")
-        elif time.time() - last_growth > STALL_SECONDS or time.time() - started > wall_limit:
+        elif not live and time.time() - last_growth > STALL_SECONDS or time.time() - started > wall_limit:
             forced = "bloccata"
         if forced:
             kill(process)
