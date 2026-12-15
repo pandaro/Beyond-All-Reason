@@ -339,6 +339,52 @@ describe("SGO the roles and the orders of the team", function()
 		end)
 	end)
 
+	-- order 35: the reaction to the air of StrategyAM, back in TacticTM for the team
+	describe("the reaction to the air", function()
+		local function keys()
+			local KEYS = {}
+			for n = 1, tactictm.jobCount do
+				KEYS[n] = tactictm.ORDER_JOBS[n].key
+			end
+			return KEYS
+		end
+
+		it("gives a light antiair, urgent, and a heavy one once armed planes of the enemy are seen; each once", function()
+			tactictm:watchOrders()
+			assert.are.same({}, keys())
+			world.enemyAir = 100
+			tactictm:watchOrders()
+			assert.are.same({ "air:light", "air:heavy" }, keys())
+			assert.are.equal("more", tactictm.airState)
+			world.enemyAir = 0 -- gone: the reaction stays
+			local con = builder("armck", 384, 384)
+			tactictm:watchOrders()
+			assert.are.equal("air:light", (tactictm:Urgent()))
+			tactictm:OrderTaken(tactictm.AIR_JOBS[1], con, ids.armrl)
+			make("armrl", 400, 400, con.id)
+			assert.are.same({ "air:heavy" }, keys())
+		end)
+
+		it("gives them for the damage by planes too", function()
+			world.ai.damageam = {
+				AirDamage = function()
+					return 30
+				end,
+			}
+			tactictm:watchOrders()
+			assert.are.same({ "air:light", "air:heavy" }, keys())
+		end)
+
+		it("holds the antiair at its least after NO_AIR_MINUTES without planes", function()
+			world.frame = 10 * 60 * 30 - 1
+			tactictm:watchOrders()
+			assert.is_nil(tactictm.airState)
+			world.frame = 10 * 60 * 30
+			tactictm:watchOrders()
+			assert.are.equal("hold", tactictm.airState)
+		end)
+	end)
+
 	describe("the gift of an advanced builder", function()
 		-- the allies before our advanced lab: its first batch makes the plan. 4 wants one; 5 has an advanced lab; we
 		-- reach no extractor of 6

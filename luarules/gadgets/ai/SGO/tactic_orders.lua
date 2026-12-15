@@ -13,6 +13,9 @@ local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table
 local ORDER_WEIGHTS = { urgent = 6, high = 3, normal = 1.5 }
 local ROLE_TOWER_FLAG = 10 --@tune 5 20 a tower of a role under its LAB_MIN for every so many points of its flag
 local FAIL_FRAMES = 900 --@tune 450 1800 frames an order that found no place is not tried again
+--order 35, the reaction to the air of StrategyAM back for the team: without enemies in the air seen for so long, the
+--antiair holds at its least
+local NO_AIR_MINUTES = 10 --@tune 5 20
 --the kinds of the orders that a building does: antiair (light or heavy), defence (by type), intrusion, the big projects
 --and the long range cannon of an economy far away
 local BUILT = { antiair = true, defence = true, intrusion = true, bigProject = true, lrpc = true } ---@type table<string, boolean>
@@ -35,6 +38,13 @@ function TacticTM:initOrders()
 	self.ORDER_DEFS = {} ---@type table<string, table<integer, integer|false>> what an order asks -> builder -> its building
 	self.BUILDER_DEFS = {} ---@type table<integer, boolean> the unit def IDs of our builders, at the last look
 	self.airState = nil ---@type string? of the antiair for PlacementTM: more, hold or nil
+	--order 35 (the reaction of StrategyAM to the planes, for the team only): once armed planes of the enemy are seen
+	--(EnemyAM:AirMetal) or planes hurt us (DamageAM:AirDamage), a light antiair, urgent, and a heavy one, each once
+	self.AIR_JOBS = {
+		{ kind = "antiair", level = "urgent", size = "light", key = "air:light", since = 0 },
+		{ kind = "antiair", level = "high", size = "heavy", key = "air:heavy", since = 0 },
+	}
+	self.airFrame = nil ---@type integer? the frame the reaction started
 	self.touchesSea = nil ---@type boolean? a shipyard of ours has a place, once known
 end
 
@@ -64,6 +74,16 @@ function TacticTM:watchOrders()
 			end
 		end
 	end
+	local frame = spGetGameFrame()
+	if not airState and frame - self.ai.enemyam:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE then
+		airState = "hold"
+	end
+	for _, JOB in ipairs(self:airReaction(frame) and self.AIR_JOBS or {}) do
+		if not JOB.done then
+			count = count + 1
+			JOBS[count], airState = JOB, "more"
+		end
+	end
 	for _, role in ipairs({ "air", "water" }) do
 		if self:roleTowers(role) then
 			count = count + 1
@@ -79,6 +99,21 @@ function TacticTM:watchOrders()
 		self.ai.placementtm:SetAir(airState)
 	end
 	self:lookBuilders()
+end
+
+--the reaction to the air has started (armed planes of the enemy seen, or damage by planes): true from then on
+function TacticTM:airReaction(frame)
+	if not self.airFrame then
+		local damageam = self.ai.damageam ---@type table?
+		local hurt = damageam and damageam.AirDamage and damageam:AirDamage() > 0
+		if (self.ai.enemyam.AirMetal and self.ai.enemyam:AirMetal() > 0) or hurt then
+			self.airFrame = frame
+			for _, JOB in ipairs(self.AIR_JOBS) do
+				JOB.since = frame
+			end
+		end
+	end
+	return self.airFrame ~= nil
 end
 
 --a role under its LAB_MIN, over 0, wants towers: one for every ROLE_TOWER_FLAG of its flag, of ours on its layer;
@@ -307,6 +342,12 @@ function TacticTM:orderBuilt(unitID)
 		if STATE.unitID == unitID then
 			self.ORDER_STATE[key] = nil
 			self:orderLine("done", key, STATE.defId, unitID)
+			for _, JOB in ipairs(self.AIR_JOBS) do
+				if JOB.key == key then
+					JOB.done = true
+					self:watchOrders()
+				end
+			end
 			local strategyam = self.ai.strategyam ---@type table?
 			if strategyam and string.sub(key, 1, 5) ~= "role:" then
 				strategyam:Close(self.teamId, key)
