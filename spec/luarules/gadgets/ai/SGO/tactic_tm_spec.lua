@@ -904,6 +904,26 @@ describe("SGO TacticTM", function()
 			assert.same({ 896, 128 }, tactictm.GAPS)
 		end)
 
+		it("are not wanted where a radar of an ally reaches, nor where the team may not work (order 43)", function()
+			local CELL, OTHER = world.grid:GridToIndex(4, 1), world.grid:GridToIndex(1, 3)
+			world.ai.staticam.Entries = function()
+				return { CELL, OTHER }
+			end
+			world.territory[CELL], world.territory[OTHER] = "contested", "contested"
+			world.ai.buildingstm.MayWork = function(_, x)
+				return x < 768 -- not the entry at 896, 128
+			end
+			turnAt(0)
+			assert.same({ 1, 0 }, { tactictm.VALUES.radarGaps, tactictm:Radars() })
+			assert.same({ 128, 640 }, tactictm.GAPS)
+			local ALLY = SgoTeam.TEAM + 1
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM, ALLY }
+			SgoTeam.place(world, 70, "armrad", 1, 900, 200, ALLY) -- of an ally, under way: it counts
+			world.units[70].beingBuilt = true
+			assert.is_true(tactictm:InRadar(128, 640))
+			assert.equal(1, tactictm:Radars())
+		end)
+
 		it("ask less energy while we know little", function()
 			turnAt(0)
 			local level = tactictm.VALUES.energyLevel

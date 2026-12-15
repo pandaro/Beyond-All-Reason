@@ -1201,31 +1201,36 @@ function INPUTS.unscouted(self) --the part of the cells not seen for a while, at
 	return self.ai.scoutedam:Unscouted()
 end
 
---a radar of ours, built or under way (the buildings of the team with RADAR in the register of AlliesAM, with a reach
---of RADAR_LEAST or more), reaches x, z
+--a radar of the alliance (order 43), built or under way (the buildings of every team of the alliance with RADAR in the
+--register of AlliesAM, with a reach of RADAR_LEAST or more), reaches x, z
 function TacticTM:InRadar(x, z)
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "RADAR")) do
-		local reach = CARD.UNIT.radarDistance
-		if reach >= RADAR_LEAST and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
-			return true
+	local alliesam = self.ai.alliesam
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, "RADAR")) do
+			local reach = CARD.UNIT.radarDistance
+			if reach >= RADAR_LEAST and CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
+				return true
+			end
 		end
 	end
 	return false
 end
 
---our radars, built or under way, that count for InRadar
+--the radars of the alliance, built or under way, that count for InRadar
 function TacticTM:Radars()
-	local count = 0
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "RADAR")) do
-		if CARD.UNIT.radarDistance >= RADAR_LEAST then
-			count = count + 1
+	local alliesam, count = self.ai.alliesam, 0
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, "RADAR")) do
+			if CARD.UNIT.radarDistance >= RADAR_LEAST then
+				count = count + 1
+			end
 		end
 	end
 	return count
 end
 
-local function addGap(self, x, z)
-	if not self:InRadar(x, z) then
+local function addGap(self, x, z) --only where the team may work (BuildingsTM:MayWork, order 43)
+	if self.ai.buildingstm:MayWork(x, z) and not self:InRadar(x, z) then
 		local GAPS, n = self.GAPS, self.gapCount + 1
 		GAPS[2 * n - 1], GAPS[2 * n], self.gapCount = x, z, n
 	end

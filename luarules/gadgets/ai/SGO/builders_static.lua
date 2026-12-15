@@ -226,7 +226,8 @@ function BuildersTM:safeTower(builder, x, z)
 	return placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil
 end
 
---a radar of the faction near the extractor of ours closest to the builder that no radar of ours reaches (staticRadar,
+--a radar of the faction near the extractor of ours closest to the builder, where the team may work (MayWork, order 43),
+--that no radar of the alliance reaches (staticRadar,
 --the radar of STAI: by an extractor, far from the other radars), in a cell of the role outpost (tryOutpost); first the
 --radar of the push (pushRadar, order 36)
 function BuildersTM:staticRadar(builder)
@@ -248,7 +249,7 @@ function BuildersTM:staticRadar(builder)
 	for k = 1, buildingstm:SpotCount() do
 		local mexX, mexZ = buildingstm:Extractor(k)
 		local distance = mexX and (mexX - x) ^ 2 + (mexZ - z) ^ 2 or math.huge
-		if distance < least and not self:radarWithin(mexX, mexZ, reach) then
+		if distance < least and buildingstm:MayWork(mexX, mexZ) and not self:radarWithin(mexX, mexZ, reach) then
 			bestX, bestZ, least = mexX, mexZ, distance
 		end
 	end
@@ -258,9 +259,9 @@ function BuildersTM:staticRadar(builder)
 	return self:tryOutpost(builder, "radar", bestX, bestZ)
 end
 
---a radar of ours, built or under way, or one that a builder of ours goes to make, within reach of x, z
 --the radar of the push (order 36, pandaro: a spot stays known because a radar covers it): the next spot not known (free,
---neutral, past our side, not known, not covered by a radar of ours, the closest to the middle of the base); the radar
+--neutral, past our side, not known, where the team may work (order 43), not covered by a radar of the alliance, the
+--closest to the middle of the base); the radar
 --just behind the line, toward the base by the radius of the radar, on the front point closest to that spot, if from
 --there it covers it: its x, z; nil if not
 function BuildersTM:pushRadar(defID, reach)
@@ -277,7 +278,8 @@ function BuildersTM:pushRadar(defID, reach)
 		if i and distance < least and not buildingstm:Extractor(k) and self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free" then
 			local neutral = self.ai.controlam:TerritoryAt("G", i) == "neutral"
 			local unknown = not self.ai.scoutedam:Known(i, PlacementTM.KNOWN_AGE)
-			if neutral and unknown and not placementtm:ourSide(x, z, baseX, baseZ) and not self:radarWithin(x, z, reach) then
+			local away = neutral and unknown and not placementtm:ourSide(x, z, baseX, baseZ)
+			if away and buildingstm:MayWork(x, z) and not self:radarWithin(x, z, reach) then
 				bestX, bestZ, least = x, z, distance
 			end
 		end
@@ -298,11 +300,14 @@ function BuildersTM:pushRadar(defID, reach)
 	return x, z
 end
 
+--a radar of the alliance (order 43), built or under way, or one that a builder of ours goes to make, within reach of x, z
 function BuildersTM:radarWithin(x, z, reach)
-	local reach2 = reach * reach
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, RADAR_KEY)) do
-		if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 < reach2 then
-			return true
+	local reach2, alliesam = reach * reach, self.ai.alliesam
+	for _, team in ipairs(alliesam.TEAMS) do --of the alliance (order 43)
+		for _, CARD in ipairs(alliesam:List(team, RADAR_KEY)) do
+			if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 < reach2 then
+				return true
+			end
 		end
 	end
 	for _, other in ipairs(self.LIST) do
