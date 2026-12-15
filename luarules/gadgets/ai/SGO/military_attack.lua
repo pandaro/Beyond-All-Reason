@@ -282,10 +282,11 @@ end
 --blob, the need there (threat) and what it lacks (need); its road is measured from the squad (MilitaryTM:assign). The
 --squad to join is self.LEAD. Order 35 (the revisore): never a mobile blob faster than the slowest unit of the squad
 --(BLOB.speed of BlobsAM): it stays to the defence. Order 36: with a line, never a blob past the line (pastLine). The
---black box has a line attack for every attack chosen, with the blobs left as faster and as past the line
+--black box has a line attack for every attack chosen, with the blobs left as faster and as past the line. Order 41:
+--no attack for a squad that forms while the push is possible and none goes (pushReady, military_escort.lua)
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
-	if self:BestRatio(SQUAD) > 1 then
+	if (SQUAD.state == "forming" and self.pushReady) or self:BestRatio(SQUAD) > 1 then
 		return false
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()

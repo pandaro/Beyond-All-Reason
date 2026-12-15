@@ -320,6 +320,16 @@ describe("SGO military_attack", function()
 			assert.same({ need = 5 }, GOAL)
 		end)
 
+		it("chooses nothing for a squad that forms while the push is possible (order 41)", function()
+			enemy(1, 900, 100, 100)
+			SQUAD.state, militarytm.pushReady = "forming", true
+			assert.is_false(militarytm:chooseAttack(SQUAD, 100, 100, {}))
+			SQUAD.state = "moving" -- out already
+			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, {}))
+			SQUAD.state, militarytm.pushReady = "forming", false
+			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, {}))
+		end)
+
 		it("fills the goal: where, the blob, its kind and cell, the need there, what it lacks, the road", function()
 			enemy(1, 900, 100, 100)
 			local GOAL = {}
