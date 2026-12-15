@@ -183,6 +183,29 @@ describe("SGO military_escort", function()
 			assert.equal(5, militarytm.pushSpot)
 		end)
 
+		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
+			militarytm:pushStart(100)
+			assert.equal(1, #M.lines("pushwait why=nofront units=0 there=0 cap=0 fighting=no spots=2 estimate=0.00"))
+			postTurn()
+			frontLine(2)
+			militarytm:pushStart(110)
+			militarytm:pushStart(120) -- the same reason: no line
+			local LINE = "pushwait why=size units=2 there=2 cap=3 fighting=no spots=2 estimate=1.50 defense=0 attack=0"
+			assert.same({ 1, 1 }, { #M.lines(LINE), #M.lines("pushwait why=size") })
+			militarytm:pushStart(110 + 450)
+			assert.equal(2, #M.lines("pushwait why=size"))
+			frontLine(3)
+			t2 = 1
+			militarytm:pushStart(600)
+			assert.equal(1, #M.lines("pushwait why=t2 units=3 there=3"))
+			t2, estimate = 0, 1
+			militarytm:pushStart(610)
+			assert.equal(1, #M.lines("pushwait why=estimate"))
+			CONTESTED = {}
+			militarytm:pushStart(620)
+			assert.equal(1, #M.lines("pushwait why=spots units=3 there=3 cap=3 fighting=no spots=0 estimate=0.00"))
+		end)
+
 		it("keeps its spot when the mobile threat goes; the others mass at the front", function()
 			postTurn()
 			frontLine(3)

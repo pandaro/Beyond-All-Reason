@@ -28,6 +28,7 @@ local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from
 local FRONT_KEY, BUILDING_KEY = 0, -1 --the posts not on a spot (a spot is its key in BuildingsTM, from 1)
 local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
 local START_ESTIMATE = 1 --the estimate of the front group at the spot over which it starts a push (order 39)
+local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -45,6 +46,7 @@ function MilitaryTM:initEscort()
 	self.pushSpot = nil ---@type integer? the spot the push goes to, one at a time
 	self.LINES = {} ---@type table<integer, table?> post -> its line
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
+	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
 end
 
 function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the count ones; the new count
@@ -476,41 +478,72 @@ end
 
 --the front group starts a push: no push going, our advanced lab not being built, its units at their places at least
 --the size of an attack; the first contested spot, with the estimate of the group there over START_ESTIMATE. All its
---units go there
+--units go there. While none goes, a line pushwait with the first reason that stops it (pushWait)
 function MilitaryTM:pushStart(frame)
-	local LINE = self.LINES[FRONT_KEY]
-	if self.pushSpot or not LINE or LINE.count == 0 or self.ai.tactictm:Input("t2Building") > 0 then
+	if self.pushSpot then
 		return
 	end
-	local there, far = 0, LINE_MOVE * LINE_MOVE
-	for n = 1, LINE.count do
+	local LINE = self.LINES[FRONT_KEY]
+	local count, there, far = LINE and LINE.count or 0, 0, LINE_MOVE * LINE_MOVE
+	for n = 1, count do
 		local behaviour = LINE.MEMBERS[n]
 		local x, z = behaviour:Position()
 		local placed = x and behaviour.lineX and Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) <= far
 		there = there + (placed and 1 or 0)
 	end
-	if there < LINE.cap then
+	local reason = count == 0 and "nofront" or nil
+	reason = reason or (self.ai.tactictm:Input("t2Building") > 0 and "t2") or (there < LINE.cap and "size") or nil
+	local due = DebugGM.BLACKBOX and (reason ~= self.waitReason or frame - self.waitFrame >= WAIT_FRAMES)
+	if reason and not due then
 		return
 	end
+	local spots, k, estimate = self:firstContested(LINE)
+	reason = reason or (spots == 0 and "spots") or (estimate <= START_ESTIMATE and "estimate") or nil
+	if reason then
+		if DebugGM.BLACKBOX and (reason ~= self.waitReason or frame - self.waitFrame >= WAIT_FRAMES) then
+			self:pushWait(reason, frame, LINE, there, spots, estimate)
+		end
+		return
+	end
+	self.pushSpot, self.waitReason = k, nil
+	for n = 1, LINE.count do
+		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil
+	end
+	self:pushText(k, "start", frame, LINE.count, LINE.cap, 0, estimate)
+end
+
+--the contested spots (ContestedSpots, from the middle of the base for the builder of the faction), the first and the
+--estimate of the line there (0 without a line); 0 spots if none
+function MilitaryTM:firstContested(LINE)
 	local buildingstm = self.ai.buildingstm
 	local baseX, baseZ = buildingstm:BaseCentre()
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local spots = UNIT and baseX and buildingstm:ContestedSpots(UNIT, baseX, baseZ, self.CONTESTED) or 0
 	if spots == 0 then
-		return
+		return 0, nil, 0
 	end
 	local k = self.CONTESTED[1]
 	local spotX, spotZ = buildingstm:SpotAt(k)
-	local estimate = self:Estimate(LINE, spotX, spotZ, nil)
-	if estimate <= START_ESTIMATE then
-		return
+	return spots, k, LINE and self:Estimate(LINE, spotX, spotZ, nil) or 0
+end
+
+--"[SGO bb] <frame> <team> pushwait why=size units=23 there=12 cap=15 fighting=yes spots=3 estimate=1.40 defense=6
+--attack=0": the reason, the units of the front line, the ones at their places, the size, the line in a fight, the
+--contested spots, the estimate at the first, the units of the squads in a defense and in an attack
+function MilitaryTM:pushWait(reason, frame, LINE, there, spots, estimate)
+	self.waitReason, self.waitFrame = reason, frame
+	local defense, attack = 0, 0
+	for _, SQUAD in ipairs(self.SQUADS) do
+		local name = SQUAD.MISSION and SQUAD.MISSION.name
+		defense = defense + (name == "defense" and #SQUAD.MEMBERS or 0)
+		attack = attack + (name == "attack" and #SQUAD.MEMBERS or 0)
 	end
-	self.pushSpot = k
-	for n = 1, LINE.count do
-		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil
-	end
-	self:pushText(k, "start", frame, LINE.count, LINE.cap, 0, estimate)
+	local fighting = LINE and LINE.fighting and "yes" or "no"
+	local text = "why=%s units=%d there=%d cap=%d fighting=%s spots=%d estimate=%.2f defense=%d attack=%d"
+	local count, cap = LINE and LINE.count or 0, LINE and LINE.cap or 0
+	local line = string.format(text, reason, count, there, cap, fighting, spots, estimate, defense, attack)
+	DebugGM.BB(frame, self.teamId, "pushwait", line)
 end
 
 --a line at its spot: arrives (its middle within LINE_MOVE of the middle of its places; it leaves past twice that), and
