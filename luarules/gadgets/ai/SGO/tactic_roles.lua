@@ -449,14 +449,16 @@ function TacticTM:inRow(builder) --of level 1, not the commander, came out (a st
 	return builder.exit ~= nil and not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT)
 end
 
---the place of the builder in the row of the builders of level 1 alive that came out, by their order; nil if not in it
+--the place of the builder in the row of the builders of level 1 alive that came out, by their order; nil if not in it.
+--Without the chief of the group of the towers (order 46: so it is never eco)
 function TacticTM:rowPlace(builder)
-	if not self:inRow(builder) then
+	local chief = self.ai.builderstm.chief
+	if not self:inRow(builder) or builder == chief then
 		return nil
 	end
 	local place = 1
 	for _, other in ipairs(self.ai.builderstm.LIST) do
-		if other ~= builder and self:inRow(other) and other.exit < builder.exit then
+		if other ~= builder and other ~= chief and self:inRow(other) and other.exit < builder.exit then
 			place = place + 1
 		end
 	end

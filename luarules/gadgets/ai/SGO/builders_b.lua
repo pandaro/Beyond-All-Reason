@@ -34,6 +34,7 @@ function BuildersB:Init()
 	self.fleeFrame = 0 ---@type integer when it fled
 	self.fleeTo = nil ---@type string? where: turret, home
 	self.fleeJob = nil ---@type string? the job it left
+	self.follower = false ---@type boolean it follows the chief of the group of the towers (builders_group.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
@@ -63,6 +64,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
 	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
 	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)
+	self.leaderID = nil ---@type integer? the chief of the group that it follows (Follow)
 	self.waiting = false
 end
 
@@ -113,6 +115,18 @@ function BuildersB:Guard(unitID)
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
 	self.lastOrder = "guard " .. unitID
+end
+
+--the chief of the group of the towers unitID (builders_group.lua): it guards it, so it follows it and helps what it
+--builds; the order does not end while the chief is there. Its job follow
+function BuildersB:Follow(unitID)
+	self:Clear()
+	self.job, self.leaderID = "follow", unitID
+	self.lastJob = "follow"
+	self.GUARD_PARAMS[1] = unitID
+	local x, _, z = spGetUnitPosition(unitID)
+	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
+	self.lastOrder = "follow " .. unitID
 end
 
 --reclaim the panel whose place, key at x, z, is for the nano turret nanoID: the builder builds it when the panel is gone

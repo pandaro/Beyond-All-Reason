@@ -2,6 +2,8 @@
 
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
+local CMD = SgoTeam.CMD
+
 describe("SGO TacticTM, the expansion by zones", function()
 	local world ---@type table
 	local tactictm ---@type table
@@ -230,49 +232,178 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal("expansion", tactictm:BuilderRole(SgoTeam.behaviour(world, 30)))
 		end)
 
-		-- order 39: the job first, then the role; the expanders wanted are the free and safe spots / 3, up
-		it("change between expansion and static only with a job of the new role taken", function()
-			assert.are.equal("eco,expansion,expansion,eco", builders(4))
-			world.env.DebugGM.BLACKBOX = true
-			local safe, mex, static = 3, false, true
-			placementtm.SafeSpots = function()
-				return safe
+		-- order 46: the group of the towers
+		describe("in the group of the towers (order 46)", function()
+			local mex, safe ---@type boolean, integer
+			local B ---@type table<integer, table>
+
+			before_each(function()
+				assert.are.equal("eco,expansion,expansion,eco,expansion", builders(5))
+				world.env.DebugGM.BLACKBOX = true
+				mex, safe = false, 3
+				placementtm.SafeSpots = function()
+					return safe
+				end
+				builderstm.tryGeo = function()
+					return false
+				end
+				builderstm.tryMex = function(_, unit)
+					if mex then
+						unit:Clear()
+						unit.job = "mex"
+					end
+					return mex
+				end
+				builderstm.staticJob = function(_, unit)
+					unit.need = "static:hole"
+					return true
+				end
+				B = builderstm.BUILDERS
+				for unitID = 21, 25 do
+					B[unitID].ready = true
+				end
+				B[10].ready = true
+			end)
+
+			local function roles(...) -- the roles of the builders unitID...
+				local ROLES = {}
+				for n, unitID in ipairs({ ... }) do
+					ROLES[n] = tactictm:BuilderRole(B[unitID])
+				end
+				return table.concat(ROLES, ",")
 			end
-			builderstm.tryGeo = function()
-				return false
+
+			local function guards(unitID) -- the unit that the last order of unitID guards, nil if none
+				for n = #world.orders, 1, -1 do
+					local order = world.orders[n]
+					if order.unit == unitID then
+						return order.commands[1] == CMD.GUARD and order.params[1][1] or nil
+					end
+				end
 			end
-			builderstm.tryMex = function()
-				return mex
+
+			local function lines(text) -- the lines towergroup with text
+				local count = 0
+				for _, line in ipairs(world.echoes) do
+					count = count + (line:find("towergroup " .. text, 1, true) and 1 or 0)
+				end
+				return count
 			end
-			builderstm.staticJob = function(_, builder)
-				builder.need = static and "static:hole" or builder.need
-				return static
-			end
-			local B22, B23 = builderstm.BUILDERS[22], builderstm.BUILDERS[23]
-			local function roles()
-				return tactictm:BuilderRole(B22) .. "," .. tactictm:BuilderRole(B23)
-			end
-			-- no extractor: a job of the static, and it is static
-			assert.is_true(builderstm:roleJob(B22))
-			assert.are.equal("static,expansion", roles())
-			local LINE = world.echoes[#world.echoes]
-			assert.truthy(
-				string.find(LINE, "role unit=22 from=expansion to=static job=static:hole safe=3 wanted=1", 1, true)
+
+			it(
+				"a chief: the first expander with no extractor, never eco; the next ones follow it, one order",
+				function()
+					assert.is_true(builderstm:roleJob(B[22]))
+					assert.same({ B[22], "static:hole" }, { builderstm.chief, B[22].need })
+					assert.equal(1, lines("event=chief unit=22 why=nomex"))
+					-- the row without the chief: 24 is no more eco, 25 is
+					assert.equal("eco,static,expansion,expansion,eco", roles(21, 22, 23, 24, 25))
+					assert.is_true(builderstm:roleJob(B[23]))
+					assert.same({ "follow", 22, 22, true }, { B[23].job, B[23].leaderID, guards(23), B[23].follower })
+					assert.equal(1, lines("event=follow unit=23 why=nomex"))
+					local orders = #world.orders
+					assert.is_true(builderstm:roleJob(B[23])) -- it follows already: no order
+					assert.equal(orders, #world.orders)
+					mex, safe = true, 9
+					assert.is_true(builderstm:roleJob(B[22])) -- the chief never expands again
+					assert.same({ B[22], "static:hole" }, { builderstm.chief, B[22].need })
+					-- the chief in the place of an eco: the eco before it dies, the next one is eco, not the chief
+					B[21]:OwnerDead()
+					assert.equal("static,eco", roles(22, 23))
+				end
 			)
-			-- a static: an extractor only with the expanders short (1 wanted, 1 there): its own job
-			mex = true
-			assert.is_true(builderstm:roleJob(B22))
-			assert.are.equal("static,expansion", roles())
-			safe = 6 -- 2 wanted: it takes the extractor, and is an expander
-			assert.is_true(builderstm:roleJob(B22))
-			assert.are.same({ "expansion,expansion", "expansion" }, { roles(), B22.need })
-			-- no job of the static: the role stays
-			mex, static = false, false
-			builderstm.tryFirstTower = function()
-				return false
-			end
-			builderstm:roleJob(B23)
-			assert.are.equal("expansion,expansion", roles())
+
+			it("a follower expands with the expanders short, not with the chief at a tower; one at a time", function()
+				builderstm:roleJob(B[22])
+				builderstm:roleJob(B[23])
+				builderstm:roleJob(B[24])
+				assert.equal("static,static", roles(23, 24))
+				safe, mex = 6, true -- 2 expanders wanted, none
+				B[22].buildingID = 900 -- the chief at its tower
+				builderstm:groupTurn(150)
+				assert.same({ true, true }, { B[23].follower, B[24].follower })
+				B[22].buildingID = nil
+				builderstm:groupTurn(300)
+				assert.same({ false, "mex", true }, { B[23].follower, B[23].job, B[24].follower })
+				assert.equal("expansion,static", roles(23, 24))
+				assert.equal(1, lines("event=leave unit=23 why=short"))
+				builderstm:groupTurn(400) -- not before HELP_RECHECK
+				assert.is_true(B[24].follower)
+				builderstm:groupTurn(450)
+				assert.is_false(B[24].follower)
+			end)
+
+			it("the chief dead: the first follower is chief and the others follow it; with none, no chief", function()
+				builderstm:roleJob(B[22])
+				builderstm:roleJob(B[24])
+				builderstm:roleJob(B[23])
+				B[22]:OwnerDead()
+				builderstm:groupTurn(1)
+				assert.same({ B[23], true, 23 }, { builderstm.chief, B[23].waiting, guards(24) }) -- 23 came out first
+				assert.equal(1, lines("event=promote unit=23 why=dead"))
+				B[23]:OwnerDead()
+				builderstm:groupTurn(2)
+				assert.equal(B[24], builderstm.chief)
+				B[24]:OwnerDead()
+				builderstm:groupTurn(3)
+				assert.is_nil(builderstm.chief)
+				assert.equal(1, lines("event=promote unit=24 why=dead"))
+				assert.equal("expansion", roles(25)) -- the row: 21 and 25
+				builderstm:roleJob(B[25]) -- the next expander with no extractor
+				assert.equal(B[25], builderstm.chief)
+				assert.equal(1, lines("event=chief unit=25 why=nomex"))
+			end)
+
+			it(
+				"the chief fled: a follower is chief, the old one follows it when back; nobody follows it home",
+				function()
+					builderstm:roleJob(B[22])
+					builderstm:roleJob(B[23])
+					assert.is_true(builderstm:commanderJob(B[10]))
+					assert.same({ "follow", 22 }, { B[10].job, guards(10) })
+					B[22].home = true
+					builderstm:groupTurn(1)
+					assert.same({ B[23], true, 23 }, { builderstm.chief, B[22].follower, guards(10) })
+					assert.same(
+						{ 1, 1 },
+						{ lines("event=promote unit=23 why=fled"), lines("event=follow unit=22 why=fled") }
+					)
+					B[22].home = false -- back
+					assert.is_true(builderstm:roleJob(B[22]))
+					assert.same({ "follow", 23 }, { B[22].job, guards(22) })
+					-- the chief fled with no follower: no chief, the old one an expander, the commander leaves it
+					B[22]:OwnerDead()
+					B[23].home = true
+					builderstm:groupTurn(2)
+					assert.same({ nil, "expansion", nil, true }, {
+						builderstm.chief,
+						roles(23),
+						B[10].job,
+						B[10].waiting,
+					})
+					assert.equal(1, lines("event=leave unit=23 why=fled"))
+				end
+			)
+
+			it("the commander: its extractor first, then it follows the chief; home for the T2", function()
+				builderstm:roleJob(B[22])
+				assert.is_true(builderstm:commanderJob(B[10]))
+				assert.same({ "follow", 22 }, { B[10].job, guards(10) })
+				builderstm:groupTurn(1800)
+				assert.equal(1, lines("chief=22 followers=0 commander=yes"))
+				mex = true -- every HELP_RECHECK it looks at its extractor
+				builderstm:groupTurn(1950)
+				assert.equal("mex", B[10].job)
+				mex = false
+				builderstm:commanderJob(B[10])
+				assert.equal("follow", B[10].job)
+				world.ai.enemyam.T2_SEEN = { [SgoTeam.ENEMY_TEAM] = 1 }
+				builderstm:flee(2000)
+				assert.same({ true, true }, { B[10].home, B[10].t2back })
+				assert.are_not.equal("follow", B[10].job)
+				builderstm:groupTurn(3600)
+				assert.equal(1, lines("chief=22 followers=0 commander=no"))
+			end)
 		end)
 
 		it("are counted again when one dies: the row is shorter", function()
@@ -306,30 +437,5 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are_not.equal(-world.ids.armmex, eco.defID and -eco.defID)
 		end)
 
-		it("of the expansion make the first tower of NEXT, one at a time", function()
-			SgoTeam.loadLabs(world)
-			-- order 39: after the extractors and the jobs of the static, here none
-			builderstm.tryMex = function()
-				return false
-			end
-			builderstm.staticJob = function()
-				return false
-			end
-			eco()
-			built("armmex", 300, 300)
-			tactictm:NextZone() -- a turn: NEXT is 3
-			built("armmex", 700, 600)
-			SgoTeam.place(world, 21, "armck", 1, 600, 600)
-			local builder = SgoTeam.behaviour(world, 21)
-			builder:OwnerBuilt()
-			assert.are.equal("firstTower", builder.need)
-			local TOWER = world.DEFS[builder.defID] -- the one of CompositionTM
-			assert.are.equal("turret", TOWER.category)
-			assert.is_true(tactictm:TowerOfZone(3, builder.x, builder.z, TOWER.RANGE.G))
-			SgoTeam.place(world, 22, "armck", 1, 600, 600)
-			local other = SgoTeam.behaviour(world, 22)
-			other:OwnerBuilt()
-			assert.are_not.equal("firstTower", other.need)
-		end)
 	end)
 end)
