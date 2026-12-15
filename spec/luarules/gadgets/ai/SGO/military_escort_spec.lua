@@ -198,6 +198,9 @@ describe("SGO military_escort", function()
 			t2 = 1
 			militarytm:pushStart(600)
 			assert.equal(1, #M.lines("pushwait why=t2 units=3 there=3"))
+			estimate = math.huge -- no enemy at the spot: written as 99
+			militarytm:pushStart(600 + 450)
+			assert.equal(1, #M.lines("pushwait why=t2 units=3 there=3 cap=3 fighting=no spots=2 estimate=99.00"))
 			t2, estimate = 0, 1
 			militarytm:pushStart(610)
 			assert.equal(1, #M.lines("pushwait why=estimate"))

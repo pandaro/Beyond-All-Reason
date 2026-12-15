@@ -542,6 +542,7 @@ function MilitaryTM:pushWait(reason, frame, LINE, there, spots, estimate)
 	local fighting = LINE and LINE.fighting and "yes" or "no"
 	local text = "why=%s units=%d there=%d cap=%d fighting=%s spots=%d estimate=%.2f defense=%d attack=%d"
 	local count, cap = LINE and LINE.count or 0, LINE and LINE.cap or 0
+	estimate = math.min(estimate, 99) --huge with no enemy at the spot: string.format refuses inf
 	local line = string.format(text, reason, count, there, cap, fighting, spots, estimate, defense, attack)
 	DebugGM.BB(frame, self.teamId, "pushwait", line)
 end
@@ -576,6 +577,7 @@ function MilitaryTM:pushText(k, event, frame, units, cap, lost, estimate)
 		return
 	end
 	local x, z = self.ai.buildingstm:SpotAt(k)
+	estimate = math.min(estimate, 99) --as in pushWait
 	local text = "spot=%d x=%d z=%d event=%s units=%d cap=%d lost=%d estimate=%.2f"
 	DebugGM.BB(frame, self.teamId, "push", string.format(text, k, x, z, event, units, cap, lost, estimate))
 end
