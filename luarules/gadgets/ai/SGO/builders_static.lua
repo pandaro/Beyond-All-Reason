@@ -183,7 +183,8 @@ function BuildersTM:entryTower(builder, defID)
 end
 
 --a radar of the faction near the extractor of ours closest to the builder that no radar of ours reaches (staticRadar,
---the radar of STAI: by an extractor, far from the other radars), in a cell of the role outpost (tryOutpost)
+--the radar of STAI: by an extractor, far from the other radars), in a cell of the role outpost (tryOutpost); first the
+--radar of the push (pushRadar, order 36)
 function BuildersTM:staticRadar(builder)
 	local defID = self.DEFS.radar
 	local x, _, z = spGetUnitPosition(builder.id)
@@ -191,6 +192,14 @@ function BuildersTM:staticRadar(builder)
 		return false
 	end
 	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
+	local pushX, pushZ = self:pushRadar(defID, reach)
+	if pushX and self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, pushX, pushZ) then
+		local taken = self:tryOutpost(builder, "radar", pushX, pushZ)
+		if taken and DebugGM.BLACKBOX then
+			DebugGM.BB(spGetGameFrame(), self.teamId, "pushradar", string.format("unit=%d x=%d z=%d", builder.id, pushX, pushZ))
+		end
+		return taken
+	end
 	local buildingstm, bestX, bestZ, least = self.ai.buildingstm, nil, nil, math.huge ---@type table, number?, number?, number
 	for k = 1, buildingstm:SpotCount() do
 		local mexX, mexZ = buildingstm:Extractor(k)
@@ -206,6 +215,45 @@ function BuildersTM:staticRadar(builder)
 end
 
 --a radar of ours, built or under way, or one that a builder of ours goes to make, within reach of x, z
+--the radar of the push (order 36, pandaro: a spot stays known because a radar covers it): the next spot not known (free,
+--neutral, past our side, not known, not covered by a radar of ours, the closest to the middle of the base); the radar
+--just behind the line, toward the base by the radius of the radar, on the front point closest to that spot, if from
+--there it covers it: its x, z; nil if not
+function BuildersTM:pushRadar(defID, reach)
+	local buildingstm, placementtm, grid = self.ai.buildingstm, self.ai.placementtm, self.ai.gridgm
+	local baseX, baseZ = buildingstm:BaseCentre()
+	if not baseX then
+		return nil
+	end
+	local bestX, bestZ, least = nil, nil, math.huge ---@type number?, number?, number
+	for k = 1, buildingstm:SpotCount() do
+		local x, z = buildingstm:SpotAt(k)
+		local i = grid:RawPosToIndex(x, z)
+		local distance = (x - baseX) ^ 2 + (z - baseZ) ^ 2
+		if i and distance < least and not buildingstm:Extractor(k) and self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free" then
+			local neutral = self.ai.controlam:TerritoryAt("G", i) == "neutral"
+			local unknown = not self.ai.scoutedam:Known(i, PlacementTM.KNOWN_AGE)
+			if neutral and unknown and not placementtm:ourSide(x, z, baseX, baseZ) and not self:radarWithin(x, z, reach) then
+				bestX, bestZ, least = x, z, distance
+			end
+		end
+	end
+	local frontX, frontZ = nil, nil ---@type number?, number?
+	if bestX then
+		frontX, frontZ = buildingstm:ClosestFront(bestX, bestZ)
+	end
+	if not frontX then
+		return nil
+	end
+	local back = math.max(math.sqrt((baseX - frontX) ^ 2 + (baseZ - frontZ) ^ 2), 1)
+	local apart = self.ai.armygm.DEFS[defID].radius or 0
+	local x, z = frontX + (baseX - frontX) * apart / back, frontZ + (baseZ - frontZ) * apart / back
+	if (x - bestX) ^ 2 + (z - bestZ) ^ 2 > reach * reach then
+		return nil
+	end
+	return x, z
+end
+
 function BuildersTM:radarWithin(x, z, reach)
 	local reach2 = reach * reach
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, RADAR_KEY)) do

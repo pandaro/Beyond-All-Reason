@@ -1768,6 +1768,20 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.same({ grid.elmoMapSizeX - 384, grid.elmoMapSizeZ - 384 }, enemy())
 		end)
 
+		it("pushRadar: just behind the front point closest to the next spot not known, if it covers it", function()
+			local buildingstm = world.ai.buildingstm
+			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }
+			world.unknown = { [world.grid:RawPosToIndex(1000, 700)] = true } -- the spot 3, past our side
+			buildingstm.Line = function()
+				return { 700 }, { 600 }, 1
+			end
+			local x, z = builderstm:pushRadar(ids.armrad, 1000)
+			assert.is_true(x <= 700 and z <= 600 and x > 600) -- toward the base, by the radius
+			assert.is_nil(builderstm:pushRadar(ids.armrad, 200)) -- it does not cover the spot from there
+			world.unknown = {}
+			assert.is_nil(builderstm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
+		end)
+
 		it("entryTower: on the front point closest to the entry road, toward the enemy; else the next", function()
 			local buildingstm = world.ai.buildingstm
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } }

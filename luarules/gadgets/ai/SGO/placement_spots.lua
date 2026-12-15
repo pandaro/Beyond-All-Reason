@@ -9,6 +9,7 @@ local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of
 --in the last KNOWN_AGE frames (ScoutedAM:Known; keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
+PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
 
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
