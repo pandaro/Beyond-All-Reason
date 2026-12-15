@@ -55,6 +55,7 @@ function BuildingsTM:initLine()
 	self.AREA, self.LANE = {}, {} ---@type table<integer, true?>, table<integer, true?> the cells of our area and lane
 	self.areaCells, self.areaSpots = 0, 0 ---@type integer, integer
 	self.areaFrame = 0 ---@type integer the frame of the last line area
+	self.LANE_MARKS, self.PUSH_MARKS = {}, {} ---@type number[], number[] x, y, z of the markers drawn (DA CANCELLARE)
 end
 
 -- the areas (order 43)
@@ -226,6 +227,7 @@ function BuildingsTM:makeAreas(GROUND)
 	end
 	self.areaMade = true
 	self:areaLine("made")
+	self:drawLanes() --DA CANCELLARE
 end
 
 --"[SGO bb] <frame> <team> area event=made cells=125 spots=14 cuts=-3000,1200 teams=3" when made;
@@ -601,6 +603,64 @@ function BuildingsTM:drawFront()
 			local by = mark(bx, bz, to >= high and high < math.huge and "cut " .. self.teamId or nil)
 			Spring.MarkerAddLine(ax, ay, az, bx, by, bz, true)
 		end
+	end
+end
+
+local function eraseMarks(MARKS) --the markers at the points of MARKS, for this client only
+	for n = 1, #MARKS, 3 do
+		Spring.MarkerErasePosition(MARKS[n], MARKS[n + 1], MARKS[n + 2], nil, true, nil, true)
+	end
+	Toolbox.ClearTail(MARKS, 0)
+end
+
+local function markLine(MARKS, ax, az, bx, bz, label) --a line from a to b, its ends in MARKS; a label at a
+	local ay, by = Spring.GetGroundHeight(ax, az), Spring.GetGroundHeight(bx, bz)
+	local n = #MARKS
+	MARKS[n + 1], MARKS[n + 2], MARKS[n + 3], MARKS[n + 4], MARKS[n + 5], MARKS[n + 6] = ax, ay, az, bx, by, bz
+	Spring.MarkerAddLine(ax, ay, az, bx, by, bz, true)
+	if label then
+		Spring.MarkerAddPoint(ax, ay, az, label, true)
+	end
+end
+
+--DA CANCELLARE (order 43, with drawFront): the border of the lanes on the map, from edge to edge, when the areas are
+--made: every team draws its high cut, so every border is drawn once (DebugGM.LINES.front)
+function BuildingsTM:drawLanes()
+	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
+		return
+	end
+	eraseMarks(self.LANE_MARKS)
+	local cut = self.cutHigh
+	if cut == math.huge then
+		return
+	end
+	local grid, wayX, wayZ = self.ai.gridgm, self.cutWayX, self.cutWayZ
+	local px, pz = -cut * wayZ, cut * wayX --across is z * wayX - x * wayZ: this point is at cut, and so is p + t * way
+	local low, high = -math.huge, math.huge --t inside the map
+	for _, AXIS in ipairs({ { px, wayX, grid.elmoMapSizeX }, { pz, wayZ, grid.elmoMapSizeZ } }) do
+		local p, d, size = AXIS[1], AXIS[2], AXIS[3] - 1
+		if math.abs(d) > 1e-9 then
+			local a, b = (1 - p) / d, (size - p) / d
+			low, high = math.max(low, math.min(a, b)), math.min(high, math.max(a, b))
+		elseif p < 1 or p > size then
+			return
+		end
+	end
+	if low < high then
+		local label = "lane " .. self.teamId
+		markLine(self.LANE_MARKS, px + low * wayX, pz + low * wayZ, px + high * wayX, pz + high * wayZ, label)
+	end
+end
+
+--DA CANCELLARE (order 43): a line from the group to the spot of a push while it goes (DebugGM.LINES.front); nil x
+--erases it
+function BuildingsTM:DrawPush(x, z, spotX, spotZ)
+	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
+		return
+	end
+	eraseMarks(self.PUSH_MARKS)
+	if x then
+		markLine(self.PUSH_MARKS, x, z, spotX, spotZ, "push " .. self.teamId)
 	end
 end
 

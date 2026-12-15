@@ -685,6 +685,9 @@ end
 function MilitaryTM:pushEnd(LINE, event, frame, estimate)
 	local k = self.pushSpot
 	self.pushSpot = nil
+	if k then
+		self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
+	end
 	if LINE then
 		self:pushLine(LINE, event, frame, estimate)
 	elseif k then
@@ -729,6 +732,7 @@ function MilitaryTM:pushStart(frame)
 	if there < GATHER_SHARE * count and frame - self.gatherFrame < GATHER_SECONDS * Toolbox.SECOND then
 		return
 	end
+	self.ai.buildingstm:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, spotX, spotZ) --DA CANCELLARE
 	self.pushSpot, self.gatherX = k, nil
 	for n = 1, LINE.count do
 		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil

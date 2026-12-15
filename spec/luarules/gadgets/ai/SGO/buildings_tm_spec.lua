@@ -969,6 +969,22 @@ describe("SGO BuildingsTM", function()
 			assert.same({ cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
 		end)
 
+		it("draws the border of its lane across the map, once (order 43, DebugGM.LINES.front)", function()
+			local LINES = {}
+			local Spring = world.env.Spring
+			Spring.MarkerAddLine = function(ax, _, az, bx, _, bz)
+				LINES[#LINES + 1] = { math.floor(ax + 0.5), math.floor(az + 0.5), math.floor(bx + 0.5), math.floor(bz + 0.5) }
+			end
+			Spring.MarkerAddPoint, Spring.MarkerErasePosition = function() end, function() end
+			world.env.DebugGM.LINES.front = true
+			buildingstm:Update()
+			local lanes = {}
+			for _, LINE in ipairs(LINES) do
+				lanes[#lanes + 1] = LINE[2] == 448 and LINE[4] == 448 and LINE or nil
+			end
+			assert.same({ { 1, 448, 1023, 448 } }, lanes) -- across is z: the cut at 448, from edge to edge
+		end)
+
 		it("is not made again at another round with the same teams", function()
 			buildingstm:Update()
 			local count = #world.echoes
