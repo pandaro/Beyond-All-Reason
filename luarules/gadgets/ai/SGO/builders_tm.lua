@@ -57,14 +57,12 @@ local BASE_JOBS = {
 	t2lab = true,
 }
 
---TEMPORARY, the user (8 December 2026): the commander works also only where it is closer to our start than to the start
---of every living enemy (CommanderMay). On Death Valley one zone of ZonesGM holds nearly the whole map and the starts of
---the enemies, so our area did not keep the commander from the middle: it died at minute 5 to 8. Out when ZonesGM splits
---such maps well
-local COMMANDER_HALF = true
 --order 14 (pandaro): under this part of its health the commander leaves its job and goes home; it expands again with its
 --health full (flee)
 local COMMANDER_HOME = 0.9 --@tune 0.75 0.9
+--order 43: the commander with nothing to do goes to the cell of its section closest to it if it is farther than this,
+--in elmos
+local COMMANDER_WAIT = 256 --@tune 128 512
 --order 31 (pandaro, P7): under this part of its health any other builder leaves its job too, to a turret of ours or home
 --(flee); back with its health full
 local BUILDER_FLEE = 0.9 --@tune 0.75 0.9
@@ -97,8 +95,6 @@ local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetGameFrame = Spring.GetGameFrame
 local spTestBuildOrder = Spring.TestBuildOrder
 local spGetGroundHeight = Spring.GetGroundHeight
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
-local spGetTeamInfo = Spring.GetTeamInfo
 local spGetUnitTeam = Spring.GetUnitTeam
 local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
@@ -293,25 +289,48 @@ function BuildersTM:Planned(layer, x, z)
 	return false
 end
 
---the commander may work at x, z: in our area (TacticTM:InOurArea) and, with COMMANDER_HALF, closer to our start than to
---the start of every living enemy
-function BuildersTM:CommanderMay(x, z)
-	if not self.ai.tactictm:InOurArea(x, z) then
-		return false
-	end
-	local startX, _, startZ = spGetTeamStartPosition(self.teamId)
-	if not COMMANDER_HALF or not startX or not startZ then
+--order 43 (pandaro): the commander after the opening, out of home: the closest extractor with the rule of the others
+--(expanderMex), else a tower on its section of the line as a static (frontTower: the holes first, then the cell with the
+--least defence), else to the cell of its section closest to it (BuildingsTM:ClosestFront), where it waits. Never a
+--radar, never the help of the lab. True
+function BuildersTM:commanderJob(builder)
+	if self:expanderMex(builder) or self:frontTower(builder, true) or self:frontTower(builder, false) then
 		return true
 	end
-	local ours = (x - startX) ^ 2 + (z - startZ) ^ 2
-	for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-		local enemyX, _, enemyZ = spGetTeamStartPosition(teamId)
-		local _, _, isDead = spGetTeamInfo(teamId, false)
-		if not isDead and enemyX and enemyZ and enemyX >= 0 and (x - enemyX) ^ 2 + (z - enemyZ) ^ 2 <= ours then
-			return false
-		end
+	local x, _, z = spGetUnitPosition(builder.id)
+	local frontX, frontZ, distance = nil, nil, 0 ---@type number?, number?, number
+	if x then
+		frontX, frontZ, distance = self.ai.buildingstm:ClosestFront(x, z)
 	end
+	builder:Wait()
+	if frontX and distance > COMMANDER_WAIT * COMMANDER_WAIT then
+		builder:Move(frontX, frontZ)
+	end
+	builder.need = "commander:wait"
 	return true
+end
+
+--order 43 (pandaro): the commander stays at the front until the first enemy unit of level 2 is seen (EnemyAM.T2_SEEN
+--over 0 for any enemy team), then it goes home and stays there as one fled (home) to the end: a line commander
+--event=t2back
+function BuildersTM:t2Back(builder, part, frame)
+	if builder.t2back then
+		return
+	end
+	local seen = false
+	for _, count in pairs(self.ai.enemyam.T2_SEEN or {}) do
+		seen = seen or count > 0
+	end
+	if not seen then
+		return
+	end
+	builder.t2back = true
+	if DebugGM.BLACKBOX then
+		DebugGM.BB(frame, self.teamId, "commander", string.format("unit=%d event=t2back", builder.id))
+	end
+	if not builder.home then
+		self:leave(builder, part, frame)
+	end
 end
 
 function BuildersTM:Doing(job) --the builders on the job of the opening
@@ -516,6 +535,8 @@ function BuildersTM:roleJob(builder)
 	end
 	if builder.home then --fled home: the jobs of the base (limitOf)
 		return self:intentJob(builder, true)
+	elseif builder.isCommander then
+		return self:commanderJob(builder)
 	end
 	local role = tactictm:BuilderRole(builder)
 	if role == "static" then --an extractor with the expanders short, else its own jobs, never energy (builders_static.lua)
@@ -605,17 +626,15 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---the commander: the first tower of NEXT, else a geothermal (tryGeo), else the next extractor (PlacementTM:nextMex), else
---a tower of PlacementTM in our area, else the intents but the extractors. An expander of the row (order 39): a geothermal
---or an extractor, else a job of the static, and it becomes static (asRole), else the rest as the commander
+--an expander of the row (order 39): a geothermal or an extractor, else a job of the static, and it becomes static
+--(asRole), else the first tower of NEXT, else a tower of PlacementTM where it may work, else the intents but the
+--extractors. The commander has its own jobs (commanderJob, order 43)
 function BuildersTM:expansionJob(builder)
-	if builder.isCommander and self:tryFirstTower(builder) then
+	if self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
-	elseif self:tryGeo(builder) or self:expanderMex(builder) then
+	elseif self:asRole(builder, true, self.staticJob) then
 		return true
-	elseif not builder.isCommander and self:asRole(builder, true, self.staticJob) then
-		return true
-	elseif not builder.isCommander and self:tryFirstTower(builder) then
+	elseif self:tryFirstTower(builder) then
 		return true
 	end
 	return self:areaDefence(builder) or self:intentJob(builder, true)
@@ -706,7 +725,7 @@ function BuildersTM:tryFirstTower(builder)
 		return false
 	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
 		return false
-	elseif builder.isCommander and not self:CommanderMay(x, z) then
+	elseif builder.isCommander and not self.ai.buildingstm:MayWork(x, z) then
 		return false
 	end
 	local buildingstm = self.ai.buildingstm
@@ -761,10 +780,11 @@ function BuildersTM:groupTower(builder)
 	return true
 end
 
---the intent of the defence, if the point of PlacementTM is in our area (TacticTM:InOurArea): true if the builder takes it
+--the intent of the defence, if the point of PlacementTM is where the team may work (BuildingsTM:MayWork): true if the
+--builder takes it
 function BuildersTM:areaDefence(builder)
 	local TARGET = self.ai.placementtm:Target()
-	if not TARGET or not self.ai.tactictm:InOurArea(TARGET.x, TARGET.z) then
+	if not TARGET or not self.ai.buildingstm:MayWork(TARGET.x, TARGET.z) then
 		return false
 	end
 	local INTENTS, count = self.ai.tactictm:Intents()
@@ -1077,7 +1097,7 @@ function BuildersTM:tryOrder(builder, key)
 		return false
 	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
 		return false
-	elseif builder.isCommander and not self:CommanderMay(x, z) then
+	elseif builder.isCommander and not self.ai.buildingstm:MayWork(x, z) then
 		return false
 	end
 	local key, placeX, placeZ = self.ai.placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
@@ -1208,7 +1228,7 @@ end
 function BuildersTM:tryRadar(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
-	if x == nil or gapX == nil or builder.isCommander and not self:CommanderMay(gapX, gapZ) then
+	if x == nil or gapX == nil or builder.isCommander and not self.ai.buildingstm:MayWork(gapX, gapZ) then
 		return false
 	elseif self:limitOf(builder) == "eco" or builder.home then
 		return false
@@ -1381,11 +1401,13 @@ function BuildersTM:closestFree(builder, defID, x, z)
 	return best == builder and math.sqrt(least) or nil
 end
 
+--the builder may make the tower defID at x, z: it builds it and reaches it; the commander in its lane (order 43: the
+--towers go with the line)
 function BuildersTM:mayDefend(builder, defID, x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not builderX or not self:builds(builder, defID) then
 		return false
-	elseif builder.isCommander and not self:CommanderMay(x, z) then
+	elseif builder.isCommander and not self.ai.buildingstm:InLane(x, z) then
 		return false
 	end
 	return self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z)
@@ -1535,11 +1557,12 @@ function BuildersTM:closestByRoadOf(builder, x, z, count) --of the count in HELP
 	return self.HELP_IDS[math.max(best, 1)]
 end
 
---the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only in our area; an eco
+--the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only where it may work
+--(BuildingsTM:MayWork); an eco
 --builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base, or the
 --building of the urgent order, urgent (limitOf); they help only a builder of their role (sameRole, order 39)
 function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT, urgent)
-	if builder.isCommander and not self:CommanderMay(targetX, targetZ) then
+	if builder.isCommander and not self.ai.buildingstm:MayWork(targetX, targetZ) then
 		return false
 	end
 	local limit = self:limitOf(builder)
@@ -1632,9 +1655,12 @@ function BuildersTM:flee(frame)
 		local health, most = spGetUnitHealth(builder.id)
 		if builder.ready and health and most > 0 then
 			local part = health / most
+			if builder.isCommander then
+				self:t2Back(builder, part, frame)
+			end
 			if not builder.home and part < (builder.isCommander and COMMANDER_HOME or BUILDER_FLEE) then
 				self:leave(builder, part, frame)
-			elseif builder.home and part >= 1 then
+			elseif builder.home and part >= 1 and not builder.t2back then
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
 				builder:Wait()

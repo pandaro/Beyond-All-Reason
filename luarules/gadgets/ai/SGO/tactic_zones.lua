@@ -105,16 +105,6 @@ function TacticTM:Phase() --1 while our zones have free spots, else 2
 	return self.phase
 end
 
---x, z is in a zone of ours or in NEXT: the commander works only there. Everywhere without zones
-function TacticTM:InOurArea(x, z)
-	if not self:zonesReady() then
-		return true
-	end
-	self:lookZones()
-	local zone = self:ZoneOf(x, z)
-	return self.OURS[zone] == true or zone == self.nextZone
-end
-
 --x, z is where the builders of the expansion take the spots: our zones in phase 1, NEXT in phase 2. Everywhere without
 --zones
 function TacticTM:InExpansion(x, z)

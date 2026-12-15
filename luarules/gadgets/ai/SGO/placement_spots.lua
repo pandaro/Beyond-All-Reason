@@ -6,7 +6,8 @@ local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose pa
 local LAB_TOWERS = 1 --@tune 1 2 light laser towers in the cell of the lab, if there is room: else in a cell of the role mix
 local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
 --the user (order 32): no spot in the neutral territory where we do not know: not in radar nor in sight now and not seen
---in the last KNOWN_AGE frames (ScoutedAM:Known; keepArea)
+--in the last KNOWN_AGE frames (ScoutedAM:Known): the contested spots and the radar of the push (order 43: no more in
+--keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
@@ -29,7 +30,7 @@ end
 
 --the spot for the extractor defID of the builder, promised to it: its key and x, z; nil if none. With centreX, centreZ
 --(the jobs of the opening) the closest by road of the closest ones in a straight line within reach of them; for the
---commander where it may work (BuildersTM:CommanderMay). Without them the next extractor (nextMex)
+--commander where it may work (keepArea). Without them the next extractor (nextMex)
 function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	if not centreX then
 		return self:nextMex(builder, defID)
@@ -37,7 +38,7 @@ function PlacementTM:Mex(builder, defID, centreX, centreZ, reach)
 	local SPOTS = self.SPOT_LIST
 	local count, x, z = self:spotsFor(builder, centreX, centreZ, reach)
 	if builder.isCommander then
-		count = self:keepArea(SPOTS, count, true)
+		count = self:keepArea(SPOTS, count)
 	end
 	if count == 0 then
 		return nil
@@ -47,18 +48,18 @@ end
 
 --the next extractor of a builder, the commander too (order 42, pandaro: «il mex più vicino a me è libero? Vado. No?
 --Faccio altro»): one spot only, the closest to the builder that it reaches with no extractor of the alliance on it nor
---promised to another builder (BuildingsTM:ClosestSpot). It takes it if it is free and safe as before: free for EcoAM
---and with no threat for it (BuildingsTM:Spots: no enemy extractor, no building of another team), out of the territory
---of the enemy or neutral and not known (keepArea), for the commander where it may work, and with a road without threat
---(safeSpot). Else no extractor: the builder does something else
+--promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
+--and safe as before: free for EcoAM and with no threat for it (BuildingsTM:Spots: no enemy extractor, no building of
+--another team), and with a road without threat (safeSpot). Else no extractor: the builder does something else
 function PlacementTM:nextMex(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)
 	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z)
-	if not k or buildingstm:Spots(builder.UNIT, x, z, SPOTS) == 0 or SPOTS[1] ~= k then
-		return nil
+	local free = false
+	for n = 1, k and buildingstm:Spots(builder.UNIT, x, z, SPOTS) or 0 do
+		free = free or SPOTS[n] == k
 	end
-	if self:keepArea(SPOTS, 1, builder.isCommander) == 0 or not self:safeSpot(builder, x, z, k) then
+	if not free or not self:safeSpot(builder, x, z, k) then
 		return nil
 	end
 	return buildingstm:TakeSpot(k, defID, builder.id)
@@ -103,7 +104,7 @@ function PlacementTM:SafeSpots()
 	local x, z = self.ai.buildingstm:BaseCentre()
 	local count = 0
 	if UNIT and x then
-		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST), false)
+		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST))
 	end
 	self.safeCount = count
 	return count
@@ -155,25 +156,13 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 	return false
 end
 
---of the first count spots of the list, in order, the ones out of the territory of the enemy (ControlAM: enemy or
---contested, on the ground) and, in the neutral one, on our side (ourSide, order 35) or known (ScoutedAM:Known,
---KNOWN_AGE); for the commander, also where it may work (BuildersTM:CommanderMay)
-function PlacementTM:keepArea(SPOTS, count, commander)
-	local controlam, grid, kept = self.ai.controlam, self.ai.gridgm, 0 ---@type table, table, integer
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+--of the first count spots of the list, in order, the ones where the team may work (BuildingsTM:MayWork, order 43: the
+--territory, known and ourSide are not asked any more)
+function PlacementTM:keepArea(SPOTS, count)
+	local buildingstm, kept = self.ai.buildingstm, 0 ---@type table, integer
 	for n = 1, count do
-		local spotX, spotZ = self.ai.buildingstm:SpotAt(SPOTS[n])
-		local i = grid:RawPosToIndex(spotX, spotZ)
-		local territory = controlam:TerritoryAt("G", i)
-		local ours = territory ~= "enemy" and territory ~= "contested"
-		ours = ours
-			and (
-				territory ~= "neutral"
-				or not i
-				or self:ourSide(spotX, spotZ, baseX, baseZ)
-				or self.ai.scoutedam:Known(i, KNOWN_AGE)
-			)
-		if ours and (not commander or self.ai.builderstm:CommanderMay(spotX, spotZ)) then
+		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
+		if buildingstm:MayWork(spotX, spotZ) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end

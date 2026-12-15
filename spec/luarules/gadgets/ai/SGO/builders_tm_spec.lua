@@ -189,14 +189,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.energy, world.metal = 200, 900
 			needsAt(0)
 			builder:OwnerBuilt()
-			commander:OwnerBuilt()
+			commander:OwnerBuilt() -- order 43: the commander has its own jobs
 			SgoTeam.place(world, 21, "armck", cell(3, 3))
 			SgoTeam.behaviour(world, 21):OwnerBuilt()
-			assert.are.same({ -ids.armsolar, -ids.armsolar, -ids.armsolar }, {
+			assert.are.same({ -ids.armsolar, -ids.armsolar }, {
 				(orderOf(20)),
-				(orderOf(10)),
 				(orderOf(21)),
 			})
+			assert.are_not.equal(-ids.armsolar, (orderOf(10)))
 		end)
 
 		it("are left for the energy by an eco builder with its income under 50, not by the expansion", function()
@@ -389,27 +389,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are_not.equal("defence", builder.need)
 				world.ai.builderstm:Update()
 				assert.are.equal("defence", close.need)
-			end)
-
-			it("are not made by the commander out of our zones and NEXT, even if it is the closest", function()
-				twoZones(true) -- the point in the zone of the enemy
-				world.units[10].x, world.units[10].z = 1000, 650
-				commander.ready, commander.waiting = true, true
-				builder:OwnerBuilt()
-				assert.are.equal("defence", builder.need)
-			end)
-
-			it("are made by the commander in our area, if it is the closest", function()
-				twoZones(false)
-				SgoTeam.place(world, 30, "armmex", cell(4, 3), POINT_X, POINT_Z) -- an extractor of ours: the zone is ours
-				SgoTeam.finished(world, 30)
-				world.deadTeams[SgoTeam.ENEMY_TEAM] = true -- the point is closer to its start
-				world.units[10].x, world.units[10].z = 1000, 650
-				commander.ready, commander.waiting = true, true
-				builder:OwnerBuilt()
-				assert.are_not.equal("defence", builder.need)
-				world.ai.builderstm:Update()
-				assert.are.equal("defence", commander.need)
 			end)
 
 			it("make the antiair tower for the air, where the ground is covered", function()
@@ -679,34 +658,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.equal(-ids.armmex, (orderOf(20)))
 		end)
 
-		it("leaves a spot in the neutral territory that we do not know, past our side (orders 32, 35)", function()
-			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
-			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 400, z = 250 } } -- the spots 1, 2 closer to it
-			world.units[20].x, world.units[20].z = 300, 450 -- by the spot 1: it is left, no other (order 42)
-			builder:OwnerBuilt()
-			assert.are_not.equal(-ids.armmex, (orderOf(20)))
-			world.territory[world.grid:RawPosToIndex(300, 300)] = "ours" -- ours: as before
-			builder:Move(1000, 650)
-			world.ai.builderstm:Ready(builder)
-			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
-		end)
-
-		it("takes a spot in the neutral territory that we do not know on our side (order 35)", function()
-			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
-			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 700 } } -- closer to the base
-			world.units[20].x, world.units[20].z = 300, 450 -- by the spot 1
-			builder:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(20) })
-		end)
-
-		it("never sends a builder to a spot in the territory of the enemy (order 14bis)", function()
-			buildingstm:TakeSpot(1, ids.armmex, 103)
-			buildingstm:TakeSpot(2, ids.armmex, 104)
-			world.territory[cell(4, 3)] = "enemy" -- the cell of the last spot
-			builder:OwnerBuilt()
-			assert.are_not.equal(-ids.armmex, builder.defID and -builder.defID)
-		end)
-
 		it("sends a builder to any spot it reaches, and so the commander after the opening", function()
 			buildingstm:TakeSpot(1, ids.armmex, 103)
 			buildingstm:TakeSpot(2, ids.armmex, 104)
@@ -715,41 +666,28 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)
 
-		it("never sends the commander to a spot out of our zones and NEXT", function()
-			buildingstm:TakeSpot(1, ids.armmex, 103)
-			buildingstm:TakeSpot(2, ids.armmex, 104)
-			twoZones(true) -- the zone of the last spot is of the enemy: a veto, no NEXT
-			commander:OwnerBuilt()
-			assert.are_not.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
-			assert.is_nil(world.ai.tactictm:NextZone())
-		end)
-
-		it("sends the commander to a spot of NEXT, when our zones have no free spot", function()
-			buildingstm:TakeSpot(1, ids.armmex, 103)
-			buildingstm:TakeSpot(2, ids.armmex, 104)
-			twoZones(false)
-			world.deadTeams[SgoTeam.ENEMY_TEAM] = true
-			commander:OwnerBuilt()
-			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
-			assert.are.equal(2, world.ai.tactictm:NextZone())
-			assert.are.equal("expansion", commander.need)
-		end)
-
-		it(
-			"never sends the commander to a spot closer to the start of a living enemy than to ours, in our area",
-			function()
-				buildingstm:TakeSpot(1, ids.armmex, 103)
-				buildingstm:TakeSpot(2, ids.armmex, 104)
-				twoZones(false) -- the zone of the last spot is NEXT: our area, but 120 elmos from the enemy, 692 from us
-				commander:OwnerBuilt()
-				assert.are_not.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
-				assert.is_true(world.ai.tactictm:InOurArea(1000, 700))
-				assert.is_false(builderstm:CommanderMay(1000, 700))
-				assert.is_true(builderstm:CommanderMay(600, 400))
-				builder:OwnerBuilt() -- a builder goes there
-				assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+		it("takes only the spots where the team may work, and counts only them (order 43)", function()
+			buildingstm.MayWork = function(_, x)
+				return x < 768
 			end
-		)
+			world.units[20].x, world.units[20].z = 1000, 650 -- by the spot 3: not where it may work
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(20) })
+			world.ai.placementtm.safeFrame = -1
+			assert.are.same({ 1 }, { world.ai.placementtm:SafeSpots() }) -- 1; 2 is promised
+		end)
+
+		it("sends the commander with no spot nor tower to the cell of its section closest to it, to wait (order 43)", function()
+			buildingstm:TakeSpot(1, ids.armmex, 103)
+			buildingstm:TakeSpot(2, ids.armmex, 104)
+			buildingstm:TakeSpot(3, ids.armmex, 105)
+			buildingstm.ClosestFront = function()
+				return 896, 384, 512 * 512
+			end
+			commander:OwnerBuilt()
+			assert.are.same({ CMD.MOVE, 896, 384 }, { orderOf(10) })
+			assert.are.same({ true, "commander:wait" }, { commander.waiting, commander.need })
+		end)
 
 		it("makes a builder in a block of ours leave it by the corridor before it goes to another cell", function()
 			world.ai.placementtm:Place("solar", ids.armsolar, 101, world.ai.armygm.UNITS.armck)
@@ -877,6 +815,26 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		)
 
+		it("send the commander home to the end when an enemy unit of level 2 is seen (order 43)", function()
+			world.env.DebugGM.BLACKBOX = true
+			energyFine()
+			commander:OwnerBuilt()
+			world.units[10].health = 100
+			world.ai.enemyam.T2_SEEN = { [SgoTeam.ENEMY_TEAM] = 0 }
+			builderstm:flee(world.frame)
+			assert.is_false(commander.home)
+			world.ai.enemyam.T2_SEEN[SgoTeam.ENEMY_TEAM] = 1
+			builderstm:flee(world.frame)
+			assert.same({ true, true, "home" }, { commander.home, commander.t2back, builderstm:limitOf(commander) })
+			builderstm:flee(world.frame) -- its health full: it stays
+			assert.is_true(commander.home)
+			local lines = 0
+			for _, line in ipairs(world.echoes) do
+				lines = lines + (line:find("commander unit=10 event=t2back", 1, true) and 1 or 0)
+			end
+			assert.equal(1, lines)
+		end)
+
 		it("send a builder under BUILDER_FLEE of its health to guard our turret closer than the base, else home", function()
 			world.env.DebugGM.BLACKBOX = true
 			energyFine()
@@ -943,12 +901,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			create(500, "armmex", 300, 300, 10)
 			assert.are.equal(500, commander.buildingID)
 			local orders = #world.orders
-			world.energy = 40
-			needsAt(16 * 30) -- the short average of EconomyTM has only the low reading
 			SgoTeam.finished(world, 500)
-			assert.are.equal(orders + 1, #world.orders)
-			-- the energy is under 5%: the commander makes it. The first place of the cell is off the spot at 300, 300
-			assert.are.same({ -ids.armsolar, 360, 312 }, { orderOf(10) })
+			-- order 43: no spot nor tower nor section, the commander waits
+			assert.are.same({ orders, "commander:wait" }, { #world.orders, commander.need })
 			assert.are.same({ 3, 2 }, { buildingstm:Count() })
 		end)
 
@@ -1316,21 +1271,22 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(tactictm.spentAll > 0)
 		end)
 
-		it("is followed by the commander taking the spots of our area, then the base", function()
+		it("is followed by the commander taking the closest spot where the team may work (order 43)", function()
 			start()
-			twoZones(true) -- the spot at 1000, 700 is in the zone of the enemy
+			buildingstm.MayWork = function(_, x)
+				return x < 768 -- not the spot at 1000, 700
+			end
 			throughStart()
 			out(21)
 			done(21)
 			done(10)
 			assert.is_true(tactictm:OpeningOver())
 			assert.are_not.equal(-ids.armmex, (jobOf(10)))
-			twoZones(false)
+			buildingstm.MayWork = nil -- of the class again: everywhere, with no areas
 			local state = buildingstm.SPOT_STATE[3] -- the spot may have gone to the builder
 			if state < 0 then
 				buildingstm:Release(-3, -state)
 			end
-			world.deadTeams[SgoTeam.ENEMY_TEAM] = true -- the spot is closer to its start
 			builderstm:Ready(commander)
 			assert.are.same({ -ids.armmex, 1000, 700 }, { jobOf(10) })
 			assert.are.equal("expansion", commander.need)

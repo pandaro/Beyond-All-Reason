@@ -17,7 +17,8 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --and the commander expansion. When one dies the row is shorter and the places are counted again (BuilderRole).
 --An eco builder makes the jobs of the eco, never towers nor extractors (BuildersTM); one of the expansion takes the next
 --extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
---back to the base for its jobs. The commander works only where it may (BuildersTM:CommanderMay)
+--back to the base for its jobs. The commander works only where the team may (BuildingsTM:MayWork; order 43:
+--BuildersTM:commanderJob)
 local ECO_EVERY = 3 --@tune 2 6
 --the statics make the defences of the front and the rest of the role support of STAI (BuildersTM:staticJob). Order 39
 --(pandaro): the job first, then the role. The role stays (STATIC) and changes only with a job of the new role taken
