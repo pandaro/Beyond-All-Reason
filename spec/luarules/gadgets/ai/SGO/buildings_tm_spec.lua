@@ -830,13 +830,13 @@ describe("SGO BuildingsTM", function()
 		end)
 	end)
 
-	-- order 36: the line, a perceiver of BuildingsTM by the events
+	-- order 39: the front of the alliance, one line cut in sections, a perceiver of BuildingsTM
 	describe("the line", function()
-		local function lineOf()
-			local XS, ZS, count = buildingstm:Line()
+		local function cellsOf()
+			local CELLS, count = buildingstm:LineCells()
 			local OUT = {}
 			for n = 1, count do
-				OUT[n] = { XS[n], ZS[n] }
+				OUT[n] = CELLS[n]
 			end
 			return OUT
 		end
@@ -846,10 +846,12 @@ describe("SGO BuildingsTM", function()
 			buildingstm:Update()
 		end
 
-		-- the base at 384, 384 (the start); the enemy start at 896, 640 (east and south of it)
+		-- the base at 384, 384 (our start); the enemy start at 896, 640 (east and south of it); the map 1024 x 768
 		before_each(function()
 			load({ { x = 700, y = 10, z = 300 }, { x = 500, y = 10, z = 700 }, { x = 200, y = 10, z = 200 } })
 			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY] }
+			world.ai.alliesam.TEAMS = { TEAM }
+			world.ai.alliesam.STARTS = { [TEAM] = world.starts[TEAM] }
 			world.env.DebugGM.BLACKBOX = true
 			build(101, "armmex", 700, 300, true)
 			build(102, "armmex", 500, 700, true)
@@ -857,29 +859,55 @@ describe("SGO BuildingsTM", function()
 			SgoTeam.place(world, 104, "armllt", 1, 800, 500)
 		end)
 
-		it("is the hull of our extractors and armed buildings finished and of the base: its sides toward the enemy", function()
+		it("joins the points with none ahead within 45 degrees, from edge to edge: the cells it goes through", function()
 			buildingstm:Update()
-			assert.same({}, lineOf()) -- nothing finished: no event yet
+			assert.same({ cell(4, 1), cell(4, 2), cell(4, 3), cell(3, 3) }, cellsOf()) -- the tower alone, finished
 			for id = 101, 104 do
 				finish(id)
 			end
-			assert.same({ { 700, 300 }, { 800, 500 }, { 500, 700 } }, lineOf())
-			assert.same({ 896, 640, true }, { buildingstm:EnemyOf(384, 384) })
+			-- 101 and 103 are behind the tower: the line goes from the edge (1023, 54) to the tower, to 102, to
+			-- the edge (466, 767); the corner of the cell 4, 3 it cuts is shorter than a step, a quarter of a cell
+			assert.same({ cell(4, 1), cell(4, 2), cell(3, 3), cell(2, 3) }, cellsOf())
+			local x, z = buildingstm:ClosestFront(900, 100)
+			assert.same({ 896, 128 }, { x, z })
 			local LINES = {}
 			for _, line in ipairs(world.echoes) do
 				LINES[#LINES + 1] = string.find(line, " line points=", 1, true) and line or nil
 			end
-			assert.equal(2, #LINES) -- one when the front changes: the tower was there, the extractor 103 is behind
-			assert.truthy(string.find(LINES[#LINES], "line points=4 hull=4 front=3 enemy=896,640 known=yes", 1, true))
+			-- one when the cells change: the extractor 103 came after them, behind
+			assert.truthy(string.find(LINES[#LINES], "line points=3 on=2 cells=4 uncovered=4 enemy=896,640 known=yes", 1, true))
 		end)
 
-		it("is made again when an extractor of ours dies: the side on a flank stays out", function()
+		it("is cut half way between the starts of two teams across, of SGO or not; a dead team does not count", function()
+			local ALLY = TEAM + 1
+			world.ai.alliesam.TEAMS = { TEAM, ALLY }
+			world.ai.alliesam.STARTS[ALLY] = { x = 640, z = 128 } -- the enemy is south east: we are on its right
+			world.ai.alliesam.DEAD = {}
 			for id = 101, 104 do
 				finish(id)
 			end
-			buildingstm:UnitDead(SgoTeam.engineUnit(world, 102))
-			world.units[102] = nil
-			assert.same({ { 700, 300 }, { 800, 500 } }, lineOf())
+			-- the line: the tower, 102, the edge; the cut is between the tower and 102, ours from the cut to the edge
+			assert.same({ cell(4, 3), cell(3, 3), cell(2, 3) }, cellsOf())
+			-- an extractor of the ally ahead of 102: on the line in place of it, made again at the next round
+			build(201, "armmex", 620, 740, false, ALLY)
+			world.ai.alliesam.round = 2
+			buildingstm:Update()
+			assert.same({ cell(4, 3), cell(3, 3) }, cellsOf())
+			world.ai.alliesam.DEAD[ALLY] = true
+			world.ai.alliesam.round = 3
+			buildingstm:Update()
+			assert.same({ cell(4, 1), cell(4, 2), cell(3, 3), cell(2, 3) }, cellsOf())
+		end)
+
+		it("is made again when an extractor dies", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			buildingstm:UnitDead(SgoTeam.engineUnit(world, 104))
+			world.units[104] = nil
+			buildingstm:Update()
+			-- 101 is on the line now: from the edge, 101, 102, the edge
+			assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
 		end)
 
 		it("faces the mirror of our start without enemies known", function()

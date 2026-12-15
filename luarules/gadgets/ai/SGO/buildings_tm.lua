@@ -1353,9 +1353,7 @@ end
 
 function BuildingsTM:UnitBuilt(unit)
 	local unitID = unit:ID()
-	if unit:Team() == self.teamId then
-		self:lineEvent(unit)
-	end
+	self:lineEvent(unit)
 	if self.BY_UNIT[unitID] then
 		self.FINISHED[unitID] = true
 	end
@@ -1363,9 +1361,7 @@ end
 
 function BuildingsTM:UnitDead(unit)
 	local unitID = unit:ID()
-	if unit:Team() == self.teamId then
-		self:lineEvent(unit)
-	end
+	self:lineEvent(unit)
 	local key = self.BY_UNIT[unitID]
 	if not key then
 		return
