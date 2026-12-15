@@ -673,6 +673,17 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(builder.expanding)
 		end)
 
+		it("takes no farther spot when the SPOT_TRIES closest to the base have threat (order 40)", function()
+			world.ai.placementtm.SPOT_TRIES = 2
+			world.threat[cell(2, 2)] = 10 -- the cell of the spots 1 and 2
+			builder:OwnerBuilt()
+			assert.are_not.equal(-ids.armmex, (orderOf(20)))
+			world.ai.placementtm.SPOT_TRIES = 3 -- the spot 3 is a candidate: SafeSpots counts it alone
+			world.ai.placementtm.safeFrame = -1
+			assert.are.same({ 1 }, { world.ai.placementtm:SafeSpots() })
+			world.threat = {}
+		end)
+
 		it("leaves a spot in the neutral territory that we do not know, past our side (orders 32, 35)", function()
 			world.unknown = { [world.grid:RawPosToIndex(300, 300)] = true } -- the cell of the spots 1 and 2
 			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 400, z = 250 } } -- the spots 1, 2 closer to it

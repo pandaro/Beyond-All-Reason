@@ -417,8 +417,9 @@ end
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it, with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
---The cheap questions first: the registers of the buildings are asked only for a spot without threat
-function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
+--The cheap questions first: the registers of the buildings are asked only for a spot without threat. With anyThreat
+--the spots with threat too (order 40: the candidates of PlacementTM:nextSpot)
+function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, anyThreat)
 	local ecoam = self.ai.ecoam ---@type table
 	local mapgm = self.ai.mapgm ---@type table
 	local threatam = self.ai.threatam ---@type table
@@ -428,7 +429,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach)
 		local near = not cx or (spot.x - cx) ^ 2 + (spot.z - cz) ^ 2 <= reach * reach
 		local free = near and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and not self:failedLately(-k)
 		local i = free and grid:RawPosToIndex(spot.x, spot.z)
-		if i and threatam:ThreatFor(UNIT, i) <= 0 and not self:spotTaken(UNIT, x, z, spot, frame) then
+		if i and (anyThreat or threatam:ThreatFor(UNIT, i) <= 0) and not self:spotTaken(UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 			end
