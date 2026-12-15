@@ -133,6 +133,7 @@ function BuildersTM:Init()
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.FRONT_TRIED = {} ---@type table<integer, boolean?> the cells of the front tried by frontTower
+	self.BIG = nil ---@type table? the big tower of ours started (builders_big.lua): id, need, defID
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -701,7 +702,7 @@ function BuildersTM:tryFirstTower(builder)
 	end
 	local defID = x and compositiontm:ChooseTower(builder.UNIT, "G")
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
-	if not defID or not builderX or not self:builds(builder, defID) then
+	if not defID or not builderX or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
 		return false
 	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
 		return false
@@ -738,7 +739,7 @@ function BuildersTM:groupTower(builder)
 	end
 	local compositiontm = self.ai.compositiontm ---@type table?
 	local defID = x and compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
-	if not defID or not self:builds(builder, defID) then
+	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
 		return false
 	end
 	local placementtm, range = self.ai.placementtm, self.ai.armygm.DEFS[defID].RANGE.G
@@ -1329,7 +1330,7 @@ function BuildersTM:tryDefence(builder, INTENT)
 		return false
 	end
 	local defID, RECORD = compositiontm:ChooseTower(builder.UNIT, TARGET.layer)
-	local distance = defID and self:closestFree(builder, defID, TARGET.x, TARGET.z)
+	local distance = defID and not self:bigBlocked(builder, defID) and self:closestFree(builder, defID, TARGET.x, TARGET.z)
 	if not distance then
 		return false
 	end
@@ -1574,6 +1575,7 @@ end
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
+	self:bigTurn()
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	for _, builder in ipairs(self.LIST) do
@@ -1768,6 +1770,7 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	local builder = builderId and self.BUILDERS[builderId]
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
+		self:bigStarted(builder, unitID)
 		if builder.opening then
 			self.ai.tactictm:OpeningBuilt(builder.need, unitID)
 		elseif builder.job == "mex2" then
@@ -1788,6 +1791,7 @@ function BuildersTM:UnitBuilt(unit)
 		self:labFinished(CARD.defId)
 		self:openingEvent(CARD.defId)
 	end
+	self:bigOver(unitID, "done")
 	self:freeBound(unitID)
 end
 
@@ -1808,6 +1812,7 @@ function BuildersTM:UnitDead(unit)
 	if CARD and CARD.team == self.teamId and not CARD.finished and CARD.defId == self.DEFS.nano then
 		self.ai.tactictm:NanoLost()
 	end
+	self:bigOver(unitID, "dead")
 	self:freeBound(unitID)
 end
 
@@ -1925,3 +1930,4 @@ function BuildersTM:writeStats(frame)
 end
 
 shard_include("builders_static")
+shard_include("builders_big")

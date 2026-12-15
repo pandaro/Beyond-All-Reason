@@ -156,7 +156,7 @@ function BuildersTM:FrontCell(builder, holes, TRIED)
 end
 
 --the tower of the ground of the builder (CompositionTM:byCost, of level 1) that the metal income lets make (TOWER_INCOME):
---the cheapest, or the dearest; nil if none
+--the cheapest, or the dearest; not a big one while another is under way (bigBlocked, order 40); nil if none
 function BuildersTM:groundTower(builder, cheapest)
 	local compositiontm = self.ai.compositiontm ---@type table?
 	if not compositiontm then
@@ -166,7 +166,7 @@ function BuildersTM:groundTower(builder, cheapest)
 	local income, DEFS = self.ai.economytm:Now("metal", "income"), self.ai.armygm.DEFS
 	for step = 1, #ALL do
 		local defID = ALL[cheapest and step or #ALL + 1 - step]
-		if income >= DEFS[defID].metalCost * TOWER_INCOME then
+		if income >= DEFS[defID].metalCost * TOWER_INCOME and not self:bigBlocked(builder, defID) then
 			return defID
 		elseif cheapest then
 			return nil

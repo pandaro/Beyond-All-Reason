@@ -1396,6 +1396,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				ChooseTower = function()
 					return ids.armllt
 				end,
+				byCost = function()
+					return { ALL = { ids.armllt } }
+				end,
 			}
 			builder.ready = true
 		end)
@@ -1800,6 +1803,57 @@ describe("SGO BuildersTM and BuildersB", function()
 				builder.defID, builder.x = nil, nil
 				income = 4
 				assert.is_false(builderstm:frontTower(builder, false)) -- armllt asks 4.25
+			end)
+
+			it("a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)", function()
+				assert.same({ 1, 2, 5 }, {
+					builderstm:towerNeed(builder, ids.armllt),
+					builderstm:towerNeed(builder, ids.armbeamer),
+					builderstm:towerNeed(builder, ids.armhlt),
+				})
+				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
+				income = 22
+				SgoTeam.place(world, 21, "armck", cell(3, 3))
+				local other = SgoTeam.behaviour(world, 21)
+				other.job, other.defID = "defence", ids.armhlt -- it goes to make a big one
+				assert.is_true(builderstm:frontTower(builder, false))
+				assert.same({ ids.armllt, cell(3, 2), "static:tower" }, placed()) -- armbeamer is big too
+			end)
+
+			it("everyone with nothing to do goes to the big tower, then the closest on their way to the need (order 40)", function()
+				local function armck(unitID, x, z)
+					local unit = SgoTeam.place(world, unitID, "armck", 1, x, z)
+					local other = SgoTeam.behaviour(world, unitID)
+					other.ready = true
+					return other, unit
+				end
+				local free, near, far, started = armck(21, 600, 650), armck(22, 700, 600), armck(23, 900, 600), armck(24, 650, 600)
+				free:Wait()
+				near.job, near.defID = "mex", ids.armmex -- on their way
+				far.job, far.defID = "mex", ids.armmex
+				started.job, started.buildingID = "mex", 800 -- its extractor is started: it finishes it
+				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt
+				create(700, "armhlt", 600, 600, 20)
+				assert.equal(5, builderstm.BIG.need)
+				assert.truthy(string.find(world.echoes[#world.echoes], "bigtower event=start tower=700 def=armhlt need=5", 1, true))
+				builderstm:bigTurn()
+				assert.same({ 700, 700, 700, 700, 800 }, {
+					builder.buildingID,
+					free.buildingID,
+					near.buildingID,
+					far.buildingID,
+					started.buildingID,
+				})
+				assert.same({ "bigtower", false }, { free.need, free.helping })
+				world.ai.compositiontm.ChooseTower = function() -- their next jobs
+					return ids.armllt
+				end
+				local echoes = #world.echoes
+				SgoTeam.finished(world, 700)
+				assert.is_nil(builderstm.BIG)
+				local text = "bigtower event=done tower=700 progress=1.00 workers=4"
+				assert.truthy(string.find(world.echoes[echoes + 1], text, 1, true))
+				assert.is_nil(free.buildingID) -- the tower finished: it goes on
 			end)
 		end)
 	end)
