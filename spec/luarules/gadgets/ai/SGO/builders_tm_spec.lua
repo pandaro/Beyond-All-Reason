@@ -1822,14 +1822,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.truthy(string.find(world.echoes[#world.echoes], "breach=1 choke", 1, true))
 				assert.equal(3, builderstm.breachCount)
 				builderstm:lookLine(1800) -- the tower promised covers it now
-				assert.truthy(string.find(world.echoes[#world.echoes], "towerlook path=1 breach=0 chokes=0 open=0", 1, true))
+				assert.truthy(string.find(world.echoes[#world.echoes - 1], "towerlook path=1 breach=0 chokes=0 open=0", 1, true))
 				builder.job, builder.defID, builder.x = nil, nil, nil
 				SgoTeam.place(world, 904, "armllt", 1, 896, 128) -- covers the first cell: closed
 				assert.is_false(builderstm:frontTower(builder, true))
 				assert.equal(0, builderstm.breachCount)
 				world.breaches[cell(2, 2)] = nil
 				builderstm:lookLine(3600)
-				assert.truthy(string.find(world.echoes[#world.echoes], "towerlook path=0 breach=0", 1, true))
+				assert.truthy(string.find(world.echoes[#world.echoes - 1], "towerlook path=0 breach=0", 1, true))
 			end)
 
 			it("the choke: the part of the width of a neck of our lane in range, while no tower covers it", function()
@@ -1868,6 +1868,33 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_nil(builder.job)
 				assert.equal(world.grid.gridArea, count) -- every cell of the map is a candidate here
 				builderstm.safeTower = nil
+				builderstm:lookLine(1800)
+				local text = "towertry calls=1 made=0 reach=0 unsafe=%d room=0 noplace=0"
+				assert.truthy(string.find(world.echoes[#world.echoes], string.format(text, count), 1, true))
+			end)
+
+			it("the line towertry (order 45): the sums of frontTower in the minute, by reason, then zero", function()
+				local placementtm = world.ai.placementtm
+				placementtm.TowerRoom = function() -- no place with room
+					return false
+				end
+				assert.is_false(builderstm:frontTower(builder, false))
+				local tried = builderstm.voteCount
+				placementtm.TowerRoom = nil
+				assert.is_true(builderstm:frontTower(builder, false))
+				builderstm:lookLine(1800)
+				local LINE = world.echoes[#world.echoes]
+				assert.truthy(string.find(LINE, "towertry calls=2 made=1 reach=0 unsafe=0 room=", 1, true))
+				local room, noplace = string.match(LINE, "room=(%d+) noplace=(%d+)")
+				assert.is_true(tonumber(room) > 0) -- the others: a cell with no free place, or that does not open
+				assert.equal(tried, tonumber(room) + tonumber(noplace))
+				builder.job, builder.defID, builder.x = nil, nil, nil
+				world.env.DebugGM.BLACKBOX = false -- switched off: nothing counted
+				builderstm:frontTower(builder, false)
+				world.env.DebugGM.BLACKBOX = true
+				builderstm:lookLine(3600)
+				text = "towertry calls=0 made=0 reach=0 unsafe=0 room=0 noplace=0"
+				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
 			end)
 
 			it("a place without room (order 44): another of the same cell", function()

@@ -10,6 +10,7 @@ local KEY_STEP = BuildingsTM.KEY_STEP ---@type integer
 function PlacementTM:initPlaces() --tables used again by every call
 	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
 	self.FREE_PLACES = {} ---@type table[] the free places of BuildingsTM:FreePlaces and NanoPlaces: i, n, score
+	self.roomRefused = 0 ---@type integer places left by takeNearest for TowerRoom, with the black box (line towertry)
 end
 
 local function lowerKey(a, b) --of two places as close, the lower key
@@ -131,7 +132,7 @@ end
 
 --of the free places for defID of the first count cells of CELLS (BuildingsTM:FreePlaces), the closest to x, z that is
 --allowed, promised to builderID; of two as close, the lower key. With layer, a place without room for the tower
---(TowerRoom) is left for the next one (order 44)
+--(TowerRoom) is left for the next one (order 44), counted in roomRefused with the black box (order 45)
 function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z, layer)
 	local buildingstm, PLACES = self.ai.buildingstm, self.FREE_PLACES
 	local free = buildingstm:FreePlaces(CELLS, count, defID, x, z, PLACES)
@@ -146,6 +147,9 @@ function PlacementTM:takeNearest(CELLS, count, defID, builderID, x, z, layer)
 		end
 		if key and layer and not self:TowerRoom(defID, layer, placeX, placeZ, builderID) then
 			buildingstm:Release(key, builderID)
+			if DebugGM.BLACKBOX then
+				self.roomRefused = self.roomRefused + 1
+			end
 		elseif key then
 			return key, placeX, placeZ
 		end

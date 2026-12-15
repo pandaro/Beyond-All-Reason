@@ -51,6 +51,8 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.VOTE_LEFT = {} ---@type table<integer, boolean?> the cells left by the last frontTower
 	self.VOTE_BLOCKED, self.VOTE_BIG = {}, {} ---@type table<integer, boolean>, table<integer, boolean> by tower, of a Vote
 	self.lookFrame = 0 ---@type integer the frame of the last line towerlook
+	--the sums of the calls of frontTower since the last line towertry, with the black box (order 45)
+	self.TOWER_TRY = { calls = 0, made = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
 end
 
 -- what is covered
@@ -292,29 +294,45 @@ end
 --a tower of the ground on the line by the vote (order 44): the pairs from the best, only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (safeTower, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
---safe or that the builder may not make is left for the other towers too. A line towervote. True if taken
+--safe or that the builder may not make is left for the other towers too. A line towervote. True if taken. With the
+--black box, the sums of the line towertry: reach and unsafe by cell, room and noplace by pair (order 45)
 function BuildersTM:frontTower(builder, urgent)
 	local count = self:Vote(builder)
-	local placementtm, grid, LEFT = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT
+	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
+	local bb = DebugGM.BLACKBOX
 	for i in pairs(LEFT) do
 		LEFT[i] = nil
+	end
+	if bb then
+		TRY.calls = TRY.calls + 1
 	end
 	for n = 1, count do
 		local V = self.VOTES[n]
 		local i, defID = V.i, V.defID
 		local POS = grid.CELLS[i].POS
 		if not LEFT[i] and (not urgent or self:urgent(V)) then
-			if not self:mayDefend(builder, defID, POS.x, POS.z) or not self:safeTower(builder, POS.x, POS.z) then
-				LEFT[i] = true
+			local why = nil ---@type string?
+			if not self:mayDefend(builder, defID, POS.x, POS.z) then
+				LEFT[i], why = true, "reach"
+			elseif not self:safeTower(builder, POS.x, POS.z) then
+				LEFT[i], why = true, "unsafe"
 			else
+				placementtm.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				if key then
 					builder:Build("defence", key, defID, x, z)
 					builder.need = urgent and "static:hole" or "static:tower"
 					placementtm:Taken()
 					self:voteLine(n, count, urgent)
+					if bb then
+						TRY.made = TRY.made + 1
+					end
 					return true
 				end
+				why = placementtm.roomRefused > 0 and "room" or "noplace"
+			end
+			if bb then
+				TRY[why] = TRY[why] + 1
 			end
 		end
 	end
@@ -356,7 +374,9 @@ function BuildersTM:voteLine(n, count, urgent)
 end
 
 --"[SGO bb] <frame> <team> towerlook path=1 breach=4 chokes=3 open=2" a minute: a path of StaticAM to the base, the cells
---of the open breach (0 if closed), the chokes of the land in our lane and the ones not covered
+--of the open breach (0 if closed), the chokes of the land in our lane and the ones not covered. With it the line
+--"[SGO bb] <frame> <team> towertry calls=12 made=3 reach=4 unsafe=2 room=5 noplace=1": the sums of frontTower in the
+--minute, then zero (order 45)
 function BuildersTM:lookLine(frame)
 	if not DebugGM.BLACKBOX or frame < self.lookFrame + MINUTE then
 		return
@@ -372,6 +392,20 @@ function BuildersTM:lookLine(frame)
 		self.chokeCount
 	)
 	DebugGM.BB(frame, self.teamId, "towerlook", text)
+	local TRY = self.TOWER_TRY
+	text = string.format(
+		"calls=%d made=%d reach=%d unsafe=%d room=%d noplace=%d",
+		TRY.calls,
+		TRY.made,
+		TRY.reach,
+		TRY.unsafe,
+		TRY.room,
+		TRY.noplace
+	)
+	DebugGM.BB(frame, self.teamId, "towertry", text)
+	for key in pairs(TRY) do
+		TRY[key] = 0
+	end
 end
 
 -- the defence of a cell
