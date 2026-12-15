@@ -208,9 +208,9 @@ describe("SGO PlacementTM", function()
 			assert.are.equal("base", placementtm:Target().kind)
 		end)
 
-		it("is vetoed on a layer where a tower covers it: the ground by a light laser tower", function()
+		it("is vetoed on a layer where a tower of its type covers it: the ground by a beam laser (order 35)", function()
 			SgoTeam.point(world, 1000, 700)
-			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			SgoTeam.place(world, 900, "armbeamer", 1, 1000, 900) -- the tower of the ground of CompositionTM here
 			lookAt(0)
 			assert.is_true(placementtm:Covered("G", 1000, 700))
 			assert.are.equal("base", placementtm:Target().kind)
@@ -224,7 +224,7 @@ describe("SGO PlacementTM", function()
 
 		it("is on the air where planes hit us, and the towers of the orders of antiair go there too", function()
 			SgoTeam.point(world, 1000, 700)
-			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			SgoTeam.place(world, 900, "armbeamer", 1, 1000, 900)
 			local damage = 0
 			world.ai.damageam = {
 				AirDamage = function(_, x, z, radius)
@@ -241,6 +241,13 @@ describe("SGO PlacementTM", function()
 			local TARGET = placementtm:Target()
 			assert.same({ "group", "A", 300 }, { TARGET.kind, TARGET.layer, TARGET.seen })
 			assert.same({ 1000, 700, "outpost" }, { placementtm:OrderPlace("antiair") })
+		end)
+
+		it("is not vetoed by a tower of ours of another type (order 35)", function()
+			SgoTeam.point(world, 1000, 700)
+			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			lookAt(0)
+			assert.same({ "group", "G" }, { placementtm:Target().kind, placementtm:Target().layer })
 		end)
 
 		it("is not vetoed by a turret of an ally that covers it (order 34: only ours)", function()
@@ -303,7 +310,7 @@ describe("SGO PlacementTM", function()
 			end
 			world.enemyAir = 200
 			local GROUP = SgoTeam.point(world, 1000, 700)
-			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+			SgoTeam.place(world, 900, "armbeamer", 1, 1000, 900)
 			local NECK = choke(200, 650, 0.9)
 			world.resources[NECK.INDEX], NECK.SCORES.bot.position = 0, 0.1
 			lookAt(0)
@@ -322,12 +329,13 @@ describe("SGO PlacementTM", function()
 			assert.are.equal("group", placementtm:Target().kind)
 		end)
 
-		it("has room for a tower only out of the range of the new one from our towers of the layer (order 34)", function()
+		it("has room for a tower only out of the range of the new one from our towers of its type (orders 34, 35)", function()
 			local range = world.DEFS[ids.armllt].RANGE.G
 			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
 			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
 			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
-			assert.is_true(placementtm:TowerRoom(ids.armrl, "A", 1000, 900)) -- of another layer
+			assert.is_true(placementtm:TowerRoom(ids.armrl, "A", 1000, 900)) -- of another type
+			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 1000, 900)) -- of the layer, of another type
 			local LIST = world.ai.builderstm.LIST
 			local planned = { job = "defence", x = 200, z = 700, defID = ids.armllt } -- a builder on its way to make one
 			LIST[#LIST + 1] = planned
