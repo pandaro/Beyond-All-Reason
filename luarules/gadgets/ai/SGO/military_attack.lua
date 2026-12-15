@@ -361,7 +361,8 @@ end
 --the blob is farther from the front point closest to it than ATTACK_REACH times that point from the middle of the base
 function MilitaryTM:pastLine(BLOB, baseX, baseZ)
 	local frontX, frontZ, distance = self.ai.buildingstm:ClosestFront(BLOB.POS.x, BLOB.POS.z)
-	return frontX ~= nil and distance > ATTACK_REACH * ATTACK_REACH * Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)
+	return frontX ~= nil
+		and distance > ATTACK_REACH * ATTACK_REACH * Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)
 end
 
 -- the recall

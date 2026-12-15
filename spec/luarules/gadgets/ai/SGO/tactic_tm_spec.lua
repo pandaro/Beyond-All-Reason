@@ -93,15 +93,12 @@ describe("SGO TacticTM", function()
 		for n, RECORD in ipairs(tactictm:scoreFamily("batch", nil)) do
 			FAMILY[n] = { RECORD.name, RECORD.score }
 		end
-		assert.same(
-			{
-				{ "batch:army", 0.29999999999999993 },
-				{ "batch:scout", 0.15000000000000002 },
-				{ "batch:builder", 0 },
-				{ "batch:rez", 0 },
-			},
-			FAMILY
-		)
+		assert.same({
+			{ "batch:army", 0.29999999999999993 },
+			{ "batch:scout", 0.15000000000000002 },
+			{ "batch:builder", 0 },
+			{ "batch:rez", 0 },
+		}, FAMILY)
 	end)
 
 	it("wants a lot of rez (batch:rez, order 30) when a rez lacks (MilitaryTM:RezLack), at its weight", function()

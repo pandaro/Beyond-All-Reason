@@ -143,7 +143,6 @@ function BuildingsTM:footFrom(PLAYERS, GROUND, OUT)
 	end
 end
 
-
 --the cut between the starts across low and high of the k-th of n: the place tried with the least error (the first of
 --two), half way if there is no room. HALF, ACROSS and SPOTS of the cells of our half; cells and spots their totals
 local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)

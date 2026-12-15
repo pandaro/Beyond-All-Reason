@@ -51,88 +51,97 @@ describe("SGO military_rez", function()
 	end)
 
 	describe("ALT", function()
-		it("is on with the metal in overflow, off under a threat, with the energy short or an order not funded", function()
-			local rez = M.unit("armrectr")
-			assert.same({ true, "on" }, { militarytm:RezAlt(rez, 100, 100) })
-			short = true
-			assert.same({ false, "energy" }, { militarytm:RezAlt(rez, 100, 100) })
-			short, blocked = false, true
-			assert.same({ false, "blocked" }, { militarytm:RezAlt(rez, 100, 100) })
-			blocked = false
-			world.threat[world.grid:RawPosToIndex(100, 100)] = 50
-			assert.same({ false, "threat" }, { militarytm:RezAlt(rez, 100, 100) })
-			NOW.excess = 1 -- in overflow
-			assert.same({ true, "excess" }, { militarytm:RezAlt(rez, 100, 100) })
-			world.DEFS[world.ids.armrectr].canResurrect = false -- a layer of mines: never
-			assert.same({ false, "layer" }, { militarytm:RezAlt(rez, 100, 100) })
-		end)
+		it(
+			"is on with the metal in overflow, off under a threat, with the energy short or an order not funded",
+			function()
+				local rez = M.unit("armrectr")
+				assert.same({ true, "on" }, { militarytm:RezAlt(rez, 100, 100) })
+				short = true
+				assert.same({ false, "energy" }, { militarytm:RezAlt(rez, 100, 100) })
+				short, blocked = false, true
+				assert.same({ false, "blocked" }, { militarytm:RezAlt(rez, 100, 100) })
+				blocked = false
+				world.threat[world.grid:RawPosToIndex(100, 100)] = 50
+				assert.same({ false, "threat" }, { militarytm:RezAlt(rez, 100, 100) })
+				NOW.excess = 1 -- in overflow
+				assert.same({ true, "excess" }, { militarytm:RezAlt(rez, 100, 100) })
+				world.DEFS[world.ids.armrectr].canResurrect = false -- a layer of mines: never
+				assert.same({ false, "layer" }, { militarytm:RezAlt(rez, 100, 100) })
+			end
+		)
 	end)
 
 	describe("the support", function()
-		it("is a rez: one FIGHT behind its active squad, toward the rally point, with ALT; again when it moves", function()
-			local list = M.army(4)
-			local SQUAD = M.squadOf(list[1])
-			SQUAD.state, SQUAD.centreX, SQUAD.centreZ = "active", 1000, 100
-			local squadstm = militarytm.squadstm
-			squadstm.RALLY.bot = { x = 100, z = 100 }
-			militarytm.Circle = function()
-				return 200
+		it(
+			"is a rez: one FIGHT behind its active squad, toward the rally point, with ALT; again when it moves",
+			function()
+				local list = M.army(4)
+				local SQUAD = M.squadOf(list[1])
+				SQUAD.state, SQUAD.centreX, SQUAD.centreZ = "active", 1000, 100
+				local squadstm = militarytm.squadstm
+				squadstm.RALLY.bot = { x = 100, z = 100 }
+				militarytm.Circle = function()
+					return 200
+				end
+				local rez = M.unit("armrectr")
+				assert.is_true(rez.support)
+				assert.equal(SQUAD, rez.attached)
+				local FIGHTS = M.ordersOf(CMD.FIGHT)
+				assert.equal(1, #FIGHTS)
+				assert.same({ rez.id, 800, 100, CMD.OPT_ALT }, {
+					FIGHTS[1].unit,
+					FIGHTS[1].params[1][1],
+					FIGHTS[1].params[1][3],
+					FIGHTS[1].options[1],
+				})
+				squadstm:turnSupports() -- the same place: no order
+				assert.equal(1, #M.ordersOf(CMD.FIGHT))
+				short = true -- ALT off: again
+				squadstm:turnSupports()
+				assert.equal(0, M.ordersOf(CMD.FIGHT)[2].options[1])
+				SQUAD.centreX = 1700 -- 700 elmos, under REZ_MOVE cells: no order
+				squadstm:turnSupports()
+				assert.equal(2, #M.ordersOf(CMD.FIGHT))
+				SQUAD.centreX = 2400 -- far: again
+				squadstm:turnSupports()
+				assert.equal(2200, M.ordersOf(CMD.FIGHT)[3].params[1][1])
+				assert.equal("energy", rez.rezWhy)
+				-- the line rez: the rez alive, by the why of ALT, and the FIGHTs since the last line
+				assert.truthy(militarytm:RezText():find("^alive=1 want=%d+ on=0 excess=0 threat=0 energy=1 "))
+				assert.truthy(militarytm:RezText():find(" fights=0 resurrected=0$"))
 			end
-			local rez = M.unit("armrectr")
-			assert.is_true(rez.support)
-			assert.equal(SQUAD, rez.attached)
-			local FIGHTS = M.ordersOf(CMD.FIGHT)
-			assert.equal(1, #FIGHTS)
-			assert.same({ rez.id, 800, 100, CMD.OPT_ALT }, {
-				FIGHTS[1].unit,
-				FIGHTS[1].params[1][1],
-				FIGHTS[1].params[1][3],
-				FIGHTS[1].options[1],
-			})
-			squadstm:turnSupports() -- the same place: no order
-			assert.equal(1, #M.ordersOf(CMD.FIGHT))
-			short = true -- ALT off: again
-			squadstm:turnSupports()
-			assert.equal(0, M.ordersOf(CMD.FIGHT)[2].options[1])
-			SQUAD.centreX = 1700 -- 700 elmos, under REZ_MOVE cells: no order
-			squadstm:turnSupports()
-			assert.equal(2, #M.ordersOf(CMD.FIGHT))
-			SQUAD.centreX = 2400 -- far: again
-			squadstm:turnSupports()
-			assert.equal(2200, M.ordersOf(CMD.FIGHT)[3].params[1][1])
-			assert.equal("energy", rez.rezWhy)
-			-- the line rez: the rez alive, by the why of ALT, and the FIGHTs since the last line
-			assert.truthy(militarytm:RezText():find("^alive=1 want=%d+ on=0 excess=0 threat=0 energy=1 "))
-			assert.truthy(militarytm:RezText():find(" fights=0 resurrected=0$"))
-		end)
+		)
 
-		it("goes to the cell of wrecks closest to the base, one rez a cell, and leaves the one where it went idle", function()
-			local A, B, C = M.cell(3, 2), M.cell(4, 3), M.cell(2, 2) -- the base at 384, 384: C its cell, A next to it
-			world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 }, [C] = { 10, 0 } }
-			world.threat[C] = 5 -- the closest, with threat
-			world.territory = { [A] = "ours", [B] = "contested", [C] = "ours" }
-			local squadstm = militarytm.squadstm
-			local first, second = M.unit("armrectr"), M.unit("armrectr")
-			squadstm:turnSupports()
-			assert.same({ A, B }, { first.rezCell, second.rezCell })
-			local FIGHTS = M.ordersOf(CMD.FIGHT)
-			assert.equal(2, #FIGHTS)
-			assert.same({ first.id, 640, 384, CMD.OPT_ALT }, {
-				FIGHTS[1].unit,
-				FIGHTS[1].params[1][1],
-				FIGHTS[1].params[1][3],
-				FIGHTS[1].options[1],
-			})
-			assert.same({ second.id, 896, 640 }, { FIGHTS[2].unit, FIGHTS[2].params[1][1], FIGHTS[2].params[1][3] })
-			squadstm:turnSupports() -- the same cells: no order
-			assert.equal(2, #M.ordersOf(CMD.FIGHT))
-			militarytm:Idle(first) -- done there: it leaves the cell, and no other is free
-			squadstm:turnSupports()
-			assert.same({ false, A }, { first.rezCell or false, first.rezLeft })
-			world.wrecks[B] = nil -- the second has no cell: it takes the one the first left
-			squadstm:turnSupports()
-			assert.equal(A, second.rezCell)
-		end)
+		it(
+			"goes to the cell of wrecks closest to the base, one rez a cell, and leaves the one where it went idle",
+			function()
+				local A, B, C = M.cell(3, 2), M.cell(4, 3), M.cell(2, 2) -- the base at 384, 384: C its cell, A next to it
+				world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 }, [C] = { 10, 0 } }
+				world.threat[C] = 5 -- the closest, with threat
+				world.territory = { [A] = "ours", [B] = "contested", [C] = "ours" }
+				local squadstm = militarytm.squadstm
+				local first, second = M.unit("armrectr"), M.unit("armrectr")
+				squadstm:turnSupports()
+				assert.same({ A, B }, { first.rezCell, second.rezCell })
+				local FIGHTS = M.ordersOf(CMD.FIGHT)
+				assert.equal(2, #FIGHTS)
+				assert.same({ first.id, 640, 384, CMD.OPT_ALT }, {
+					FIGHTS[1].unit,
+					FIGHTS[1].params[1][1],
+					FIGHTS[1].params[1][3],
+					FIGHTS[1].options[1],
+				})
+				assert.same({ second.id, 896, 640 }, { FIGHTS[2].unit, FIGHTS[2].params[1][1], FIGHTS[2].params[1][3] })
+				squadstm:turnSupports() -- the same cells: no order
+				assert.equal(2, #M.ordersOf(CMD.FIGHT))
+				militarytm:Idle(first) -- done there: it leaves the cell, and no other is free
+				squadstm:turnSupports()
+				assert.same({ false, A }, { first.rezCell or false, first.rezLeft })
+				world.wrecks[B] = nil -- the second has no cell: it takes the one the first left
+				squadstm:turnSupports()
+				assert.equal(A, second.rezCell)
+			end
+		)
 
 		it("leaves the cells of wrecks in the neutral territory (order 34)", function()
 			local A = M.cell(3, 2)

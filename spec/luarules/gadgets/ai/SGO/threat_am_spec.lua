@@ -354,14 +354,17 @@ describe("SGO ThreatAM", function()
 			return threatam:ThreatFor(unitOf(name), i)
 		end
 
-		it("RoadCosts: the metal of the turrets that cover a cell, AVOID_COST where only mobiles shoot (order 33)", function()
-			threatam.THREAT_STATIC.G:Set(LAND, 300.7)
-			assert.equal(300, threatam:RoadCosts(unitOf("tank")):Get(LAND))
-			threatam.THREAT_STATIC.G:Set(LAND, 0.4) -- what the floats leave: only the mobiles
-			assert.equal(threatam.AVOID_COST, threatam:RoadCosts(unitOf("con")):Get(LAND))
-			threatam.THREAT_MOBILE.G:Set(LAND, 0)
-			assert.equal(0, threatam:RoadCosts(unitOf("commander")):Get(LAND))
-		end)
+		it(
+			"RoadCosts: the metal of the turrets that cover a cell, AVOID_COST where only mobiles shoot (order 33)",
+			function()
+				threatam.THREAT_STATIC.G:Set(LAND, 300.7)
+				assert.equal(300, threatam:RoadCosts(unitOf("tank")):Get(LAND))
+				threatam.THREAT_STATIC.G:Set(LAND, 0.4) -- what the floats leave: only the mobiles
+				assert.equal(threatam.AVOID_COST, threatam:RoadCosts(unitOf("con")):Get(LAND))
+				threatam.THREAT_MOBILE.G:Set(LAND, 0)
+				assert.equal(0, threatam:RoadCosts(unitOf("commander")):Get(LAND))
+			end
+		)
 
 		it("gives a plane what hits the air, and a submarine what hits the submerged", function()
 			assert.same({ A, A }, { threatFor("plane", LAND), threatFor("plane", DEEP) })

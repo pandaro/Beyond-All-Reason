@@ -859,24 +859,34 @@ describe("SGO BuildingsTM", function()
 			SgoTeam.place(world, 104, "armllt", 1, 800, 500)
 		end)
 
-		it("joins the points with none ahead within 45 degrees, from edge to edge: the cells it goes through", function()
-			buildingstm:Update()
-			assert.same({ cell(4, 1), cell(4, 2), cell(4, 3), cell(3, 3) }, cellsOf()) -- the tower alone, finished
-			for id = 101, 104 do
-				finish(id)
+		it(
+			"joins the points with none ahead within 45 degrees, from edge to edge: the cells it goes through",
+			function()
+				buildingstm:Update()
+				assert.same({ cell(4, 1), cell(4, 2), cell(4, 3), cell(3, 3) }, cellsOf()) -- the tower alone, finished
+				for id = 101, 104 do
+					finish(id)
+				end
+				-- 101 and 103 are behind the tower: the line goes from the edge (1023, 54) to the tower, to 102, to
+				-- the edge (466, 767); the corner of the cell 4, 3 it cuts is shorter than a step, a quarter of a cell
+				assert.same({ cell(4, 1), cell(4, 2), cell(3, 3), cell(2, 3) }, cellsOf())
+				local x, z = buildingstm:ClosestFront(900, 100)
+				assert.same({ 896, 128 }, { x, z })
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = string.find(line, " line points=", 1, true) and line or nil
+				end
+				-- one when the cells change: the extractor 103 came after them, behind
+				assert.truthy(
+					string.find(
+						LINES[#LINES],
+						"line points=3 on=2 cells=4 uncovered=4 enemy=896,640 known=yes",
+						1,
+						true
+					)
+				)
 			end
-			-- 101 and 103 are behind the tower: the line goes from the edge (1023, 54) to the tower, to 102, to
-			-- the edge (466, 767); the corner of the cell 4, 3 it cuts is shorter than a step, a quarter of a cell
-			assert.same({ cell(4, 1), cell(4, 2), cell(3, 3), cell(2, 3) }, cellsOf())
-			local x, z = buildingstm:ClosestFront(900, 100)
-			assert.same({ 896, 128 }, { x, z })
-			local LINES = {}
-			for _, line in ipairs(world.echoes) do
-				LINES[#LINES + 1] = string.find(line, " line points=", 1, true) and line or nil
-			end
-			-- one when the cells change: the extractor 103 came after them, behind
-			assert.truthy(string.find(LINES[#LINES], "line points=3 on=2 cells=4 uncovered=4 enemy=896,640 known=yes", 1, true))
-		end)
+		)
 
 		it("is made again when an extractor dies", function()
 			for id = 101, 104 do
@@ -957,23 +967,29 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:MayWork(100, 700)) -- the lane of the ally
 		end)
 
-		it("is made again when a team of the alliance dies: alone, all our half (the cell of 384, 640 is as far from the enemy: not ours) and all the map", function()
-			buildingstm:Update()
-			world.ai.alliesam.DEAD[ALLY] = true
-			world.ai.alliesam.round = 2
-			buildingstm:Update()
-			assert.truthy(string.find(lastArea(), "area event=made cells=5 spots=3 cuts=edge,edge teams=1", 1, true))
-			assert.is_true(buildingstm:InArea(100, 600))
-			assert.is_true(buildingstm:InLane(900, 600))
-			-- the way is from our start now: the line turns, and it is all ours
-			assert.same({ cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
-		end)
+		it(
+			"is made again when a team of the alliance dies: alone, all our half (the cell of 384, 640 is as far from the enemy: not ours) and all the map",
+			function()
+				buildingstm:Update()
+				world.ai.alliesam.DEAD[ALLY] = true
+				world.ai.alliesam.round = 2
+				buildingstm:Update()
+				assert.truthy(
+					string.find(lastArea(), "area event=made cells=5 spots=3 cuts=edge,edge teams=1", 1, true)
+				)
+				assert.is_true(buildingstm:InArea(100, 600))
+				assert.is_true(buildingstm:InLane(900, 600))
+				-- the way is from our start now: the line turns, and it is all ours
+				assert.same({ cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
+			end
+		)
 
 		it("draws the border of its lane across the map, once (order 43, DebugGM.LINES.front)", function()
 			local LINES = {}
 			local Spring = world.env.Spring
 			Spring.MarkerAddLine = function(ax, _, az, bx, _, bz)
-				LINES[#LINES + 1] = { math.floor(ax + 0.5), math.floor(az + 0.5), math.floor(bx + 0.5), math.floor(bz + 0.5) }
+				LINES[#LINES + 1] =
+					{ math.floor(ax + 0.5), math.floor(az + 0.5), math.floor(bx + 0.5), math.floor(bz + 0.5) }
 			end
 			Spring.MarkerAddPoint, Spring.MarkerErasePosition = function() end, function() end
 			world.env.DebugGM.LINES.front = true

@@ -255,7 +255,10 @@ describe("SGO military_defense", function()
 				assert.is_true(militarytm:Accept({ mode = "defense" }, REST))
 			end
 			local STAY = M.squadOf(front) -- a squad of its own, forming at the front
-			assert.same({ SQUAD, 13, "forming", STAY }, { M.squadOf(late), #SQUAD.MEMBERS, STAY.state, militarytm.FORMING.bot })
+			assert.same(
+				{ SQUAD, 13, "forming", STAY },
+				{ M.squadOf(late), #SQUAD.MEMBERS, STAY.state, militarytm.FORMING.bot }
+			)
 		end)
 	end)
 end)

@@ -39,7 +39,10 @@ describe("SGO ScoutedAM", function()
 		turnAt(40)
 		world.visible = {}
 		world.frame = 1000
-		assert.same({ true, false, false }, { scoutedam:Known(2, 960), scoutedam:Known(2, 959), scoutedam:Known(3, 960) })
+		assert.same(
+			{ true, false, false },
+			{ scoutedam:Known(2, 960), scoutedam:Known(2, 959), scoutedam:Known(3, 960) }
+		)
 		world.visible = { [3] = true }
 		assert.is_true(scoutedam:Known(3, 0))
 		world.visible = {}

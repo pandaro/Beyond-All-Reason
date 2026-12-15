@@ -256,7 +256,9 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.is_true(builderstm:roleJob(B22))
 			assert.are.equal("static,expansion", roles())
 			local LINE = world.echoes[#world.echoes]
-			assert.truthy(string.find(LINE, "role unit=22 from=expansion to=static job=static:hole safe=3 wanted=1", 1, true))
+			assert.truthy(
+				string.find(LINE, "role unit=22 from=expansion to=static job=static:hole safe=3 wanted=1", 1, true)
+			)
 			-- a static: an extractor only with the expanders short (1 wanted, 1 there): its own job
 			mex = true
 			assert.is_true(builderstm:roleJob(B22))

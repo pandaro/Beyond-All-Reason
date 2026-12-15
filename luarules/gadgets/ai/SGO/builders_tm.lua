@@ -1354,7 +1354,9 @@ function BuildersTM:tryDefence(builder, INTENT)
 		return false
 	end
 	local defID, RECORD = compositiontm:ChooseTower(builder.UNIT, TARGET.layer)
-	local distance = defID and not self:bigBlocked(builder, defID) and self:closestFree(builder, defID, TARGET.x, TARGET.z)
+	local distance = defID
+		and not self:bigBlocked(builder, defID)
+		and self:closestFree(builder, defID, TARGET.x, TARGET.z)
 	if not distance then
 		return false
 	end
@@ -1669,7 +1671,11 @@ function BuildersTM:flee(frame)
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
 				builder:Wait()
-			elseif builder.turretID and frame - builder.orderFrame > ORDER_GRACE and not spGetUnitCurrentCommand(builder.id) then
+			elseif
+				builder.turretID
+				and frame - builder.orderFrame > ORDER_GRACE
+				and not spGetUnitCurrentCommand(builder.id)
+			then
 				self:goHome(builder)
 			end
 		end

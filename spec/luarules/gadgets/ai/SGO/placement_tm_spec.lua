@@ -329,18 +329,21 @@ describe("SGO PlacementTM", function()
 			assert.are.equal("group", placementtm:Target().kind)
 		end)
 
-		it("has room for a tower only out of half the range of the new one from our towers of its type (orders 34, 45)", function()
-			local range = world.DEFS[ids.armllt].RANGE.G * 0.5 -- SAME_APART on the ground
-			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
-			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
-			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
-			local LIST = world.ai.builderstm.LIST
-			local planned = { id = 77, job = "defence", x = 200, z = 700, defID = ids.armllt } -- on its way to make one
-			LIST[#LIST + 1] = planned
-			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 200, 700))
-			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, 77)) -- its own
-			LIST[#LIST] = nil
-		end)
+		it(
+			"has room for a tower only out of half the range of the new one from our towers of its type (orders 34, 45)",
+			function()
+				local range = world.DEFS[ids.armllt].RANGE.G * 0.5 -- SAME_APART on the ground
+				SgoTeam.place(world, 900, "armllt", 1, 1000, 900)
+				assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range))
+				assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 1000, 900 - range - 1))
+				local LIST = world.ai.builderstm.LIST
+				local planned = { id = 77, job = "defence", x = 200, z = 700, defID = ids.armllt } -- on its way to make one
+				LIST[#LIST + 1] = planned
+				assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 200, 700))
+				assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, 77)) -- its own
+				LIST[#LIST] = nil
+			end
+		)
 
 		it("has room for a tower of another type only out of TOWER_APART, 130 (order 44)", function()
 			SgoTeam.place(world, 900, "armllt", 1, 1000, 900)

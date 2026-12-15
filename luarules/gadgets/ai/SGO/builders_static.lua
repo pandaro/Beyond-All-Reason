@@ -129,7 +129,9 @@ function BuildersTM:frontNano(builder)
 	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, pointX, pointZ, "G")
 	if not key then
 		return false
-	elseif (placeX - best.x) ^ 2 + (placeZ - best.z) ^ 2 > reach * reach or not self:safeTower(builder, placeX, placeZ) then
+	elseif
+		(placeX - best.x) ^ 2 + (placeZ - best.z) ^ 2 > reach * reach or not self:safeTower(builder, placeX, placeZ)
+	then
 		self.ai.buildingstm:Release(key, builder.id)
 		return false
 	end
@@ -138,7 +140,12 @@ function BuildersTM:frontNano(builder)
 	if DebugGM.BLACKBOX then
 		local text = "tower=%d def=%s x=%d z=%d income=%.1f"
 		local name = best.UNIT.name
-		DebugGM.BB(spGetGameFrame(), self.teamId, "frontnano", string.format(text, best.id, name, placeX, placeZ, income))
+		DebugGM.BB(
+			spGetGameFrame(),
+			self.teamId,
+			"frontnano",
+			string.format(text, best.id, name, placeX, placeZ, income)
+		)
 	end
 	return true
 end
@@ -205,7 +212,12 @@ function BuildersTM:staticRadar(builder)
 	if pushX and self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, pushX, pushZ) then
 		local taken = self:tryOutpost(builder, "radar", pushX, pushZ)
 		if taken and DebugGM.BLACKBOX then
-			DebugGM.BB(spGetGameFrame(), self.teamId, "pushradar", string.format("unit=%d x=%d z=%d", builder.id, pushX, pushZ))
+			DebugGM.BB(
+				spGetGameFrame(),
+				self.teamId,
+				"pushradar",
+				string.format("unit=%d x=%d z=%d", builder.id, pushX, pushZ)
+			)
 		end
 		return taken
 	end
@@ -239,7 +251,12 @@ function BuildersTM:pushRadar(defID, reach)
 		local x, z = buildingstm:SpotAt(k)
 		local i = grid:RawPosToIndex(x, z)
 		local distance = (x - baseX) ^ 2 + (z - baseZ) ^ 2
-		if i and distance < least and not buildingstm:Extractor(k) and self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free" then
+		if
+			i
+			and distance < least
+			and not buildingstm:Extractor(k)
+			and self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free"
+		then
 			local neutral = self.ai.controlam:TerritoryAt("G", i) == "neutral"
 			local unknown = not self.ai.scoutedam:Known(i, PlacementTM.KNOWN_AGE)
 			local away = neutral and unknown and not placementtm:ourSide(x, z, baseX, baseZ)

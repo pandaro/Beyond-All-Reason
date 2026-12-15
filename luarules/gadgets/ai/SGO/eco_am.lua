@@ -101,7 +101,8 @@ function EcoAM:lookWrecks() --a slice of the features of the round; at its first
 		NEXT.rezMetal, NEXT.reclaimMetal = 0, 0
 	end
 	local FEATURES = self.FEATURES
-	local last = self.turn == ROUND and #FEATURES or self.featureNext - 1 + mathCeil(#FEATURES / (ROUND - WRECK_FIRST + 1))
+	local last = self.turn == ROUND and #FEATURES
+		or self.featureNext - 1 + mathCeil(#FEATURES / (ROUND - WRECK_FIRST + 1))
 	for n = self.featureNext, math.min(last, #FEATURES) do
 		self:readWreck(FEATURES[n], NEXT)
 	end

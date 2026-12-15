@@ -155,16 +155,15 @@ function MilitaryTM:Arc(SQUAD, frame)
 		ORDER[k + 1], ANGLE[k + 1] = n, angle
 	end
 	local squads = self.squadstm
-	local timeout = squads:Timeout(
-		squads:slowestSpeed(SQUAD),
-		Toolbox.Distance(SQUAD.centreX, SQUAD.centreZ, targetX, targetZ)
-	)
+	local timeout =
+		squads:Timeout(squads:slowestSpeed(SQUAD), Toolbox.Distance(SQUAD.centreX, SQUAD.centreZ, targetX, targetZ))
 	local CMDS, OPTS, MOVE, FIGHT = self.ARC_CMDS, self.ARC_OPTS, self.ARC_PARAMS[1], self.ARC_PARAMS[2]
 	FIGHT[1], FIGHT[2], FIGHT[3] = targetX, spGetGroundHeight(targetX, targetZ), targetZ
 	for k = 1, count do
 		local member = MEMBERS[ORDER[k]]
 		local angle = centre - width / 2 + (k - 1) * (count > 1 and width / (count - 1) or 0)
-		local x, z = self:arcPlace(SQUAD, member, targetX + radius * math.cos(angle), targetZ + radius * math.sin(angle))
+		local x, z =
+			self:arcPlace(SQUAD, member, targetX + radius * math.cos(angle), targetZ + radius * math.sin(angle))
 		MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
 		squads:UnitQueue(member, CMDS, self.ARC_PARAMS, OPTS, timeout)
 	end

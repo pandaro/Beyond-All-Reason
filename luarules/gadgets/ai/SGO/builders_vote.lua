@@ -271,8 +271,12 @@ function BuildersTM:Vote(builder, onlyDefID)
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.nucleus = BIG[defID] and self:nucleusItem(POS.x, POS.z) or 0
 				V.eco = math.max(1 - income / (UNIT.metalCost * TOWER_INCOME), 0)
-				V.score = W_LINE * line + W_BREACH * V.breach + W_CHOKE * V.choke + W_MIDDLE * middle
-					+ W_NUCLEUS * V.nucleus - W_ECO * V.eco
+				V.score = W_LINE * line
+					+ W_BREACH * V.breach
+					+ W_CHOKE * V.choke
+					+ W_MIDDLE * middle
+					+ W_NUCLEUS * V.nucleus
+					- W_ECO * V.eco
 			end
 		end
 	end
@@ -351,7 +355,8 @@ function BuildersTM:voteLine(n, count, urgent)
 	if count >= 2 then
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
 	end
-	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f nucleus=%.2f eco=%.2f vote=%.2f urgent=%s second=%s"
+	local text =
+		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f nucleus=%.2f eco=%.2f vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,

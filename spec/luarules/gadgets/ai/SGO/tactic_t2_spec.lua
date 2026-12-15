@@ -224,10 +224,7 @@ describe("SGO the level 2", function()
 			assert.are.equal(cell(1, 2), world.grid:RawPosToIndex(con.x, con.z))
 			local LINES = lines("^%[SGO t2%] team=1 frame=%d+ who=" .. con.id .. ":armck chose=armalab ")
 			assert.are.equal(1, #LINES)
-			assert.matches(
-				"why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalIncome:30%.00>1%.00",
-				LINES[1]
-			)
+			assert.matches("why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalIncome:30%.00>1%.00", LINES[1])
 			assert.matches(" event=chose advantage=", LINES[1])
 		end)
 	end)
@@ -416,24 +413,27 @@ describe("SGO the level 2", function()
 			assert.are.equal(1, #lines("event=reclaimed lab=" .. T1.id))
 		end)
 
-		it("is reclaimed when its metal finishes the advanced lab under way, with the metal stored short (order 34)", function()
-			world.units[T2.id].building = nil -- the finished one makes nothing
-			local unit = SgoTeam.place(world, 900, "armalab", cell(4, 2))
-			unit.beingBuilt = true
-			SgoTeam.created(world, 900, 10)
-			SgoTeam.arrived(world, 900, "LabsB")
-			world.ai.armygm.DEFS[ids.armlab].metalCost = 650 -- of BAR; the fake has none
-			local part = 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
-			unit.progress = 1 - part * 1.1 -- the T1 lab does not finish it
-			economy(0.01, 1, 30, 800)
-			assert.is_nil(tactictm:LabToReclaim())
-			unit.progress = 1 - part * 0.9
-			assert.are.equal(T1.id, tactictm:LabToReclaim())
-			local con = builder("armck", 400, 400)
-			assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
-			economy(0.06, 1, 30, 800) -- over RECLAIM_LEVEL: no reclaim
-			assert.is_nil(tactictm:LabToReclaim())
-		end)
+		it(
+			"is reclaimed when its metal finishes the advanced lab under way, with the metal stored short (order 34)",
+			function()
+				world.units[T2.id].building = nil -- the finished one makes nothing
+				local unit = SgoTeam.place(world, 900, "armalab", cell(4, 2))
+				unit.beingBuilt = true
+				SgoTeam.created(world, 900, 10)
+				SgoTeam.arrived(world, 900, "LabsB")
+				world.ai.armygm.DEFS[ids.armlab].metalCost = 650 -- of BAR; the fake has none
+				local part = 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
+				unit.progress = 1 - part * 1.1 -- the T1 lab does not finish it
+				economy(0.01, 1, 30, 800)
+				assert.is_nil(tactictm:LabToReclaim())
+				unit.progress = 1 - part * 0.9
+				assert.are.equal(T1.id, tactictm:LabToReclaim())
+				local con = builder("armck", 400, 400)
+				assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
+				economy(0.06, 1, 30, 800) -- over RECLAIM_LEVEL: no reclaim
+				assert.is_nil(tactictm:LabToReclaim())
+			end
+		)
 
 		it("is kept while the metal is not short, or the advanced lab makes nothing", function()
 			economy(0.3, 1, 30, 800)

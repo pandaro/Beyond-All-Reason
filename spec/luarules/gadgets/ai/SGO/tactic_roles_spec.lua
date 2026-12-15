@@ -349,24 +349,27 @@ describe("SGO the roles and the orders of the team", function()
 			return KEYS
 		end
 
-		it("gives a light antiair, urgent, and a heavy one once armed planes of the enemy are seen; each once", function()
-			tactictm:watchOrders()
-			assert.are.same({}, keys())
-			world.enemyAir = 100
-			tactictm:watchOrders()
-			assert.are.same({ "air:light", "air:heavy" }, keys())
-			assert.are.equal("more", tactictm.airState)
-			world.enemyAir = 0 -- gone: the reaction stays
-			local con = builder("armck", 384, 384)
-			tactictm:watchOrders()
-			assert.are.equal("air:light", (tactictm:Urgent()))
-			local JOB, _, x, z, role = tactictm:OrderJob(con) -- in the base (order 36)
-			local baseX, baseZ = world.ai.buildingstm:BaseCentre()
-			assert.same({ "air:light", baseX, baseZ, "mix" }, { JOB.key, x, z, role })
-			tactictm:OrderTaken(tactictm.AIR_JOBS[1], con, ids.armrl)
-			make("armrl", 400, 400, con.id)
-			assert.are.same({ "air:heavy" }, keys())
-		end)
+		it(
+			"gives a light antiair, urgent, and a heavy one once armed planes of the enemy are seen; each once",
+			function()
+				tactictm:watchOrders()
+				assert.are.same({}, keys())
+				world.enemyAir = 100
+				tactictm:watchOrders()
+				assert.are.same({ "air:light", "air:heavy" }, keys())
+				assert.are.equal("more", tactictm.airState)
+				world.enemyAir = 0 -- gone: the reaction stays
+				local con = builder("armck", 384, 384)
+				tactictm:watchOrders()
+				assert.are.equal("air:light", (tactictm:Urgent()))
+				local JOB, _, x, z, role = tactictm:OrderJob(con) -- in the base (order 36)
+				local baseX, baseZ = world.ai.buildingstm:BaseCentre()
+				assert.same({ "air:light", baseX, baseZ, "mix" }, { JOB.key, x, z, role })
+				tactictm:OrderTaken(tactictm.AIR_JOBS[1], con, ids.armrl)
+				make("armrl", 400, 400, con.id)
+				assert.are.same({ "air:heavy" }, keys())
+			end
+		)
 
 		it("gives them for the damage by planes too", function()
 			world.ai.damageam = {

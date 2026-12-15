@@ -349,7 +349,10 @@ function MilitaryTM:lineEnemy(LINE)
 			end
 		end
 		for n = 1, (found or not lane) and 0 or points do
-			if XS[n] and (back and self:inFight(BLOB, XS[n], ZS[n], reach) or self:arriving(BLOB, XS[n], ZS[n], reach)) then
+			if
+				XS[n]
+				and (back and self:inFight(BLOB, XS[n], ZS[n], reach) or self:arriving(BLOB, XS[n], ZS[n], reach))
+			then
 				found = true
 				break
 			end
@@ -727,7 +730,8 @@ function MilitaryTM:pushStart(frame)
 	local there, far = 0, GATHER_REACH * GATHER_REACH
 	for n = 1, count do
 		local unitX, unitZ = LINE.MEMBERS[n]:Position()
-		there = there + ((unitX and Toolbox.DistanceSquared(unitX, unitZ, self.gatherX, self.gatherZ) <= far) and 1 or 0)
+		there = there
+			+ ((unitX and Toolbox.DistanceSquared(unitX, unitZ, self.gatherX, self.gatherZ) <= far) and 1 or 0)
 	end
 	if there < GATHER_SHARE * count and frame - self.gatherFrame < GATHER_SECONDS * Toolbox.SECOND then
 		return

@@ -82,7 +82,13 @@ end
 --the distance of the builder to the tower at x, z if it may go: not eco, advanced, fled; the commander only closer to it
 --than to the middle of the base; it reaches it and its walk is shorter than left seconds. nil if not
 function BuildersTM:bigReach(builder, x, z, left)
-	if not builder.ready or builder.home or builder.opening or self:limitOf(builder) == "eco" or TacticTM.IsAdvanced(builder.UNIT) then
+	if
+		not builder.ready
+		or builder.home
+		or builder.opening
+		or self:limitOf(builder) == "eco"
+		or TacticTM.IsAdvanced(builder.UNIT)
+	then
 		return nil
 	end
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
@@ -139,7 +145,10 @@ function BuildersTM:bigTurn()
 	while count < BIG.need do
 		local best, least = nil, math.huge ---@type table?, number
 		for _, builder in ipairs(self.LIST) do
-			local onWay = builder.job and builder.job ~= "assist" and builder.job ~= "reclaim" and not builder.buildingID
+			local onWay = builder.job
+				and builder.job ~= "assist"
+				and builder.job ~= "reclaim"
+				and not builder.buildingID
 			local distance = onWay and self:bigReach(builder, x, z, left)
 			if distance and distance < least then
 				best, least = builder, distance

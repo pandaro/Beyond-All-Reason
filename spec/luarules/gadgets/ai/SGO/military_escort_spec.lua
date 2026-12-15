@@ -278,57 +278,63 @@ describe("SGO military_escort", function()
 			assert.equal(0, (militarytm:firstContested(nil)))
 		end)
 
-		it("starts with the units at the front at the size of an attack, the estimate at the first spot over 1", function()
-			postTurn()
-			M.moveTo(list, 700, 500) -- at the gather point already: it goes at once
-			frontLine(2) -- under the size
-			militarytm:pushStart(100)
-			assert.is_nil(militarytm.pushSpot)
-			frontLine(3)
-			estimate = 1
-			militarytm:pushStart(100)
-			assert.is_nil(militarytm.pushSpot)
-			t2, estimate = 1, 1.5 -- our advanced lab being built
-			militarytm:pushStart(100)
-			assert.is_nil(militarytm.pushSpot)
-			t2 = 0
-			militarytm:pushStart(100)
-			assert.equal(5, militarytm.pushSpot)
-			assert.same({ 5, 5, 5, 0 }, posts())
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=gather units=3 cap=3 lost=0 estimate=1.50"))
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=start units=3 cap=3 lost=0 estimate=1.50"))
-			CONTESTED = { 6 }
-			militarytm:pushStart(100) -- one at a time
-			assert.equal(5, militarytm.pushSpot)
-		end)
+		it(
+			"starts with the units at the front at the size of an attack, the estimate at the first spot over 1",
+			function()
+				postTurn()
+				M.moveTo(list, 700, 500) -- at the gather point already: it goes at once
+				frontLine(2) -- under the size
+				militarytm:pushStart(100)
+				assert.is_nil(militarytm.pushSpot)
+				frontLine(3)
+				estimate = 1
+				militarytm:pushStart(100)
+				assert.is_nil(militarytm.pushSpot)
+				t2, estimate = 1, 1.5 -- our advanced lab being built
+				militarytm:pushStart(100)
+				assert.is_nil(militarytm.pushSpot)
+				t2 = 0
+				militarytm:pushStart(100)
+				assert.equal(5, militarytm.pushSpot)
+				assert.same({ 5, 5, 5, 0 }, posts())
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=gather units=3 cap=3 lost=0 estimate=1.50"))
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=start units=3 cap=3 lost=0 estimate=1.50"))
+				CONTESTED = { 6 }
+				militarytm:pushStart(100) -- one at a time
+				assert.equal(5, militarytm.pushSpot)
+			end
+		)
 
-		it("gathers at the cell of the section closest to the spot: goes with 3 of 4 within 600, or after 20 s (order 42)", function()
-			postTurn()
-			local LINE = frontLine(4)
-			M.moveTo(list, 2000, 2000)
-			militarytm:pushStart(100)
-			assert.is_nil(militarytm.pushSpot)
-			assert.same({ 700, 500 }, { militarytm.gatherX, militarytm.gatherZ })
-			assert.equal(1, #M.lines("event=gather"))
-			local XS, ZS, points = militarytm:linePoints(LINE) -- the places of the front line: the gather point
-			assert.same({ 700, 500, 1 }, { XS[1], ZS[1], points })
-			M.moveTo(list, 700, 1099, 1, 2)
-			militarytm:pushStart(150)
-			assert.is_nil(militarytm.pushSpot)
-			M.moveTo(list, 700, 1099, 3, 3)
-			militarytm:pushStart(200)
-			assert.equal(5, militarytm.pushSpot)
-			assert.is_nil(militarytm.gatherX)
-			assert.equal(1, #M.lines("event=gather")) -- once
-			militarytm.pushSpot = nil -- again, the units far: after 20 seconds it goes anyway
-			frontLine(4)
-			M.moveTo(list, 2000, 2000)
-			militarytm:pushStart(1000)
-			militarytm:pushStart(1000 + 599)
-			assert.is_nil(militarytm.pushSpot)
-			militarytm:pushStart(1000 + 600)
-			assert.equal(5, militarytm.pushSpot)
-		end)
+		it(
+			"gathers at the cell of the section closest to the spot: goes with 3 of 4 within 600, or after 20 s (order 42)",
+			function()
+				postTurn()
+				local LINE = frontLine(4)
+				M.moveTo(list, 2000, 2000)
+				militarytm:pushStart(100)
+				assert.is_nil(militarytm.pushSpot)
+				assert.same({ 700, 500 }, { militarytm.gatherX, militarytm.gatherZ })
+				assert.equal(1, #M.lines("event=gather"))
+				local XS, ZS, points = militarytm:linePoints(LINE) -- the places of the front line: the gather point
+				assert.same({ 700, 500, 1 }, { XS[1], ZS[1], points })
+				M.moveTo(list, 700, 1099, 1, 2)
+				militarytm:pushStart(150)
+				assert.is_nil(militarytm.pushSpot)
+				M.moveTo(list, 700, 1099, 3, 3)
+				militarytm:pushStart(200)
+				assert.equal(5, militarytm.pushSpot)
+				assert.is_nil(militarytm.gatherX)
+				assert.equal(1, #M.lines("event=gather")) -- once
+				militarytm.pushSpot = nil -- again, the units far: after 20 seconds it goes anyway
+				frontLine(4)
+				M.moveTo(list, 2000, 2000)
+				militarytm:pushStart(1000)
+				militarytm:pushStart(1000 + 599)
+				assert.is_nil(militarytm.pushSpot)
+				militarytm:pushStart(1000 + 600)
+				assert.equal(5, militarytm.pushSpot)
+			end
+		)
 
 		it("a reason that stops the push ends the gather (order 42)", function()
 			postTurn()
@@ -430,53 +436,57 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3 cap=3 lost=0 estimate=0.20"))
 		end)
 
-		it("the front line stands back at our tower, else the base; back quiet, over 1 there and at the tower (41, 42)", function()
-			postTurn()
-			local LINE = frontLine(3)
-			LINE.x, LINE.z, LINE.range, LINE.IDS = 700, 500, 300, {}
-			local behind, ahead = M.newID(), M.newID()
-			SgoTeam.place(world, behind, "armllt", 1, 500, 400)
-			SgoTeam.place(world, ahead, "armllt", 1, 900, 700) -- farther from the base than the line
-			estimate = 0.2
-			LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
-			assert.is_false(militarytm:frontBack(LINE, 2000 + militarytm.MIN_ENGAGE - 1))
-			assert.is_true(militarytm:frontBack(LINE, 2000 + militarytm.MIN_ENGAGE))
-			assert.same({ 500, 400, false }, { militarytm.backX, militarytm.backZ, LINE.fighting })
-			assert.equal(1, #M.lines("frontline event=back units=3 estimate=0.20 tower=" .. behind))
-			assert.is_false(militarytm:frontBack(LINE, 2500)) -- back, it stays
-			estimate = 1.5
-			militarytm:pushStart(2500) -- no push, no attack
-			assert.is_nil(militarytm.pushSpot)
-			assert.equal(1, #M.lines("pushwait why=back"))
-			postTurn()
-			assert.same({ 500, 400 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
-			LINE.fighting = true -- in a fight there it stays
-			assert.is_false(militarytm:frontBack(LINE, 3000))
-			LINE.fighting, estimate = false, 1
-			assert.is_false(militarytm:frontBack(LINE, 3000))
-			estimate = 1.5
-			LINE.contactFrame = 3000 - militarytm.QUIET_FRAMES + 1 -- a contact not long ago: it stays (order 42)
-			assert.is_false(militarytm:frontBack(LINE, 3000))
-			LINE.contactFrame = 3000 - militarytm.QUIET_FRAMES
-			local AT = {}
-			militarytm.Estimate = function(_, _, x, z) -- stronger at the tower: it stays
-				AT[#AT + 1] = { x, z }
-				return x == 500 and 1 or 1.5
+		it(
+			"the front line stands back at our tower, else the base; back quiet, over 1 there and at the tower (41, 42)",
+			function()
+				postTurn()
+				local LINE = frontLine(3)
+				LINE.x, LINE.z, LINE.range, LINE.IDS = 700, 500, 300, {}
+				local behind, ahead = M.newID(), M.newID()
+				SgoTeam.place(world, behind, "armllt", 1, 500, 400)
+				SgoTeam.place(world, ahead, "armllt", 1, 900, 700) -- farther from the base than the line
+				estimate = 0.2
+				LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost =
+					true, 2000, 3, 0, 0, 0
+				assert.is_false(militarytm:frontBack(LINE, 2000 + militarytm.MIN_ENGAGE - 1))
+				assert.is_true(militarytm:frontBack(LINE, 2000 + militarytm.MIN_ENGAGE))
+				assert.same({ 500, 400, false }, { militarytm.backX, militarytm.backZ, LINE.fighting })
+				assert.equal(1, #M.lines("frontline event=back units=3 estimate=0.20 tower=" .. behind))
+				assert.is_false(militarytm:frontBack(LINE, 2500)) -- back, it stays
+				estimate = 1.5
+				militarytm:pushStart(2500) -- no push, no attack
+				assert.is_nil(militarytm.pushSpot)
+				assert.equal(1, #M.lines("pushwait why=back"))
+				postTurn()
+				assert.same({ 500, 400 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+				LINE.fighting = true -- in a fight there it stays
+				assert.is_false(militarytm:frontBack(LINE, 3000))
+				LINE.fighting, estimate = false, 1
+				assert.is_false(militarytm:frontBack(LINE, 3000))
+				estimate = 1.5
+				LINE.contactFrame = 3000 - militarytm.QUIET_FRAMES + 1 -- a contact not long ago: it stays (order 42)
+				assert.is_false(militarytm:frontBack(LINE, 3000))
+				LINE.contactFrame = 3000 - militarytm.QUIET_FRAMES
+				local AT = {}
+				militarytm.Estimate = function(_, _, x, z) -- stronger at the tower: it stays
+					AT[#AT + 1] = { x, z }
+					return x == 500 and 1 or 1.5
+				end
+				assert.is_false(militarytm:frontBack(LINE, 3000))
+				assert.same({ { 700, 500 }, { 500, 400 } }, AT) -- where it was, and the tower
+				militarytm.Estimate = function()
+					return estimate
+				end
+				assert.is_true(militarytm:frontBack(LINE, 3000))
+				assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+				assert.is_nil(militarytm.backX)
+				assert.equal(1, #M.lines("frontline event=return units=3 estimate=1.50 tower=0"))
+				world.units[behind].dead = true -- no tower behind: the middle of the base
+				LINE.fighting, LINE.fightFrame, estimate = true, 4000, 0.2
+				assert.is_true(militarytm:frontBack(LINE, 4000 + militarytm.MIN_ENGAGE))
+				assert.same({ 300, 300 }, { militarytm.backX, militarytm.backZ })
 			end
-			assert.is_false(militarytm:frontBack(LINE, 3000))
-			assert.same({ { 700, 500 }, { 500, 400 } }, AT) -- where it was, and the tower
-			militarytm.Estimate = function()
-				return estimate
-			end
-			assert.is_true(militarytm:frontBack(LINE, 3000))
-			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
-			assert.is_nil(militarytm.backX)
-			assert.equal(1, #M.lines("frontline event=return units=3 estimate=1.50 tower=0"))
-			world.units[behind].dead = true -- no tower behind: the middle of the base
-			LINE.fighting, LINE.fightFrame, estimate = true, 4000, 0.2
-			assert.is_true(militarytm:frontBack(LINE, 4000 + militarytm.MIN_ENGAGE))
-			assert.same({ 300, 300 }, { militarytm.backX, militarytm.backZ })
-		end)
+		)
 
 		it("estimates a fight where its blob is, with the metal of the whole line (order 42)", function()
 			local LINE = frontLine(3)

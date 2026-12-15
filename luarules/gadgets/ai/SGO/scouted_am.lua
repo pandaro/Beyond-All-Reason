@@ -92,7 +92,9 @@ end
 function ScoutedAM:Known(i, age)
 	local POS = self.ai.gridgm.CELLS[i].POS ---@type table
 	local allyId = self.ai.allyId
-	return self:Age(i) <= age or spIsPosInLos(POS.x, POS.y, POS.z, allyId) or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
+	return self:Age(i) <= age
+		or spIsPosInLos(POS.x, POS.y, POS.z, allyId)
+		or spIsPosInRadar(POS.x, POS.y, POS.z, allyId)
 end
 
 --the part of the cells that mtype reaches from x, z (its component of MapGM is there; all of them for a plane) that were

@@ -57,7 +57,10 @@ describe("SGO military_arc", function()
 			SQUAD.STEPS = { 100, 600, 900, 600 } -- a turn, then the goal
 			assert.equal(3, militarytm:Rally(SQUAD, 100, 100, 2)) -- no threat: its circle from the goal, after the turn
 			assert.near(900 - 3 * 800 / 7, SQUAD.STEPS[3], 1e-6)
-			assert.same({ 100, 600, 600, 900, 600 }, { SQUAD.STEPS[1], SQUAD.STEPS[2], SQUAD.STEPS[4], SQUAD.STEPS[5], SQUAD.STEPS[6] })
+			assert.same(
+				{ 100, 600, 600, 900, 600 },
+				{ SQUAD.STEPS[1], SQUAD.STEPS[2], SQUAD.STEPS[4], SQUAD.STEPS[5], SQUAD.STEPS[6] }
+			)
 			for i = 1, world.grid.gridArea do
 				world.threat[i] = 1
 			end
