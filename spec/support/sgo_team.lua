@@ -1496,7 +1496,7 @@ function SgoTeam.military()
 				THREAT = { G = threat, A = 0, S = 0, W = 0 },
 				RANGE = { G = 0, A = 0, S = 0, W = 0 },
 			},
-			GUESS = { metal = 0, THREAT = { G = 0, A = 0, S = 0, W = 0 } },
+			GUESS = { count = 0, metal = 0, THREAT = { G = 0, A = 0, S = 0, W = 0 } },
 		}
 	end
 

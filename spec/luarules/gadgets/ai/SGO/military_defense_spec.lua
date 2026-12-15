@@ -48,6 +48,9 @@ describe("SGO military_defense", function()
 				assert.is_true(MISSION.Accepts(list[1]))
 				list[1].isScout = true
 				assert.is_false(MISSION.Accepts(list[1]))
+				assert.is_false(MISSION.Fits(list[2], SQUAD)) -- no point to defend
+				M.point(900, 600, 300) -- farther from the base than the squad: it is behind
+				world.frame = world.frame + 1 -- who goes is looked at once a frame
 				assert.is_true(MISSION.Fits(list[2], SQUAD))
 				assert.is_false(MISSION.Fits(M.unit("armfig"), SQUAD))
 				SQUAD.state = "active"
@@ -179,6 +182,55 @@ describe("SGO military_defense", function()
 			assert.equal(1000, militarytm:pointNeed(SQUAD, { x = 900, z = 600 }, 1000))
 			world.cover[world.grid:RawPosToIndex(900, 600)] = 50
 			assert.equal(LEAST, militarytm:pointNeed(SQUAD, { x = 900, z = 600 }, LEAST))
+		end)
+	end)
+
+	-- order 40, the pincer: the base at 384, 384, the squad at 100, 100 (401 from it)
+	describe("who goes", function()
+		local function seenAt(id, name, x, z) -- an enemy seen at x, z
+			world.enemies[#world.enemies + 1] = { id = id, set = "los", UNIT = world.ai.armygm.UNITS[name] }
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+		end
+
+		it("from behind every unit closer to the base than the point; from the front the fast ones; a line", function()
+			M.point(500, 600, 300) -- 245 from the base: the squad is at the front
+			enemy(500, 600, 300)
+			world.frame = world.frame + 1
+			assert.is_nil(militarytm:DefendKind(list[1])) -- no enemy seen: none from the front
+			seenAt(9001, "armpw", 500, 600)
+			world.frame = world.frame + 1
+			assert.equal("front", militarytm:DefendKind(list[1])) -- as fast as the enemy
+			local late = M.unit("armpw", 384, 384) -- just out of the lab, at the base
+			assert.equal("behind", militarytm:DefendKind(late))
+			seenAt(9002, "armflea", 480, 600) -- 132 the fastest: armpw (87) is under 0.95 of it, the front stays
+			world.frame = world.frame + 1
+			assert.is_nil(militarytm:DefendKind(list[1]))
+			world.env.DebugGM.BLACKBOX = true
+			local FORMING = M.squadOf(late)
+			FORMING.state = "forming" -- the blob made it take an attack: here it forms
+			MISSION.Need(militarytm, FORMING, { x = 500, z = 600 })
+			local LINE = world.echoes[#world.echoes]
+			assert.truthy(string.find(LINE, "defend x=500 z=600 enemies=1 metal=300", 1, true), LINE)
+			assert.truthy(string.find(LINE, "speed=132 behind=1 front=0 sent=54 stay=12", 1, true), LINE)
+		end)
+
+		it("sends only the units that go; the rest stays forming, and joins later ones to the defense there", function()
+			M.point(900, 600, 300)
+			world.frame = world.frame + 1
+			local front = M.unit("armpw", 900, 900) -- farther from the base than the point, and no enemy seen
+			if SQUAD.state == "forming" then -- a unit that comes makes the squad pick
+				assert.is_true(militarytm:Accept({ mode = "defense" }, SQUAD))
+			end
+			assert.same({ "active", "defense", 12 }, { SQUAD.state, SQUAD.MISSION.name, #SQUAD.MEMBERS })
+			local REST = M.squadOf(front)
+			assert.same({ "forming", 1 }, { REST.state, #REST.MEMBERS })
+			assert.equal(REST, militarytm.FORMING.bot)
+			local late = M.unit("armpw", 384, 384) -- out of the lab: it joins the defense, the front stays
+			if M.squadOf(late) == REST then
+				assert.is_true(militarytm:Accept({ mode = "defense" }, REST))
+			end
+			local STAY = M.squadOf(front) -- a squad of its own, forming at the front
+			assert.same({ SQUAD, 13, "forming", STAY }, { M.squadOf(late), #SQUAD.MEMBERS, STAY.state, militarytm.FORMING.bot })
 		end)
 	end)
 end)

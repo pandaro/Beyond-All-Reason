@@ -29,6 +29,10 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		cell, newBlob, unit, army, ordersOf, turn, fightsTo, moveTo, idle =
 			M.cell, M.newBlob, M.unit, M.army, M.ordersOf, M.turn, M.fightsTo, M.moveTo, M.idle
 		atBase, point, squadOf, lines, membersOf, seen = M.atBase, M.point, M.squadOf, M.lines, M.membersOf, M.seen
+		-- who goes to a defense (order 40, the pincer) is in military_defense_spec: here every unit of the squad goes
+		militarytm.DefendKind = function()
+			return "behind"
+		end
 	end)
 
 	describe("the options of TacticTM", function()

@@ -478,7 +478,8 @@ function MilitaryTM:Accept(INTENT, SQUAD)
 end
 
 --the squad takes the mission, whole, from where its first unit is, if the mission finds a goal and the force is enough:
---a defense joins the squad of its network that defends there already, if the two have the need. A squad that has the
+--a defense joins the squad of its network that defends there already, if the two have the need (its units that fit
+--only, order 40). A squad that has the
 --same goal keeps it, with no order. The units that do not fit the mission, and the ones beyond the units it takes, stay
 --forming
 function MilitaryTM:assign(SQUAD, MISSION)
@@ -506,10 +507,13 @@ function MilitaryTM:assign(SQUAD, MISSION)
 		for _, OTHER in ipairs(self.SQUADS) do
 			local there = OTHER ~= SQUAD and OTHER.mtype == SQUAD.mtype and OTHER.MISSION == MISSION
 			if there and Toolbox.DistanceSquared(NEXT.x, NEXT.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near then
-				if SQUAD.force + OTHER.force < need then
+				local force = MISSION.Fits and self:fitForce(SQUAD, MISSION.Fits) or SQUAD.force
+				if force + OTHER.force < need then
 					return false
 				end
+				local UNFIT = MISSION.Fits and self.squadstm:splitUnfit(SQUAD, MISSION.Fits) or nil
 				self.squadstm:merge(SQUAD, OTHER)
+				self.squadstm:placeRest(UNFIT, wasForming) --order 40: only the units that fit join
 				return true
 			end
 		end
