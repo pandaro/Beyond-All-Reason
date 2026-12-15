@@ -128,7 +128,7 @@ function BuildersTM:Init()
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
-	self.FRONT_TRIED = {} ---@type table<integer, boolean?> the cells of the front tried by frontTower
+	self:initVote() --builders_vote.lua
 	self.BIG = nil ---@type table? the big tower of ours started (builders_big.lua): id, need, defID
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
@@ -290,8 +290,8 @@ function BuildersTM:Planned(layer, x, z)
 end
 
 --order 43 (pandaro): the commander after the opening, out of home: the closest extractor with the rule of the others
---(expanderMex), else a tower on its section of the line as a static (frontTower: the holes first, then the cell with the
---least defence), else to the cell of its section closest to it (BuildingsTM:ClosestFront), where it waits. Never a
+--(expanderMex), else a tower on its section of the line as a static (frontTower: an urgent one first, then the best
+--vote, order 44), else to the cell of its section closest to it (BuildingsTM:ClosestFront), where it waits. Never a
 --radar, never the help of the lab. True
 function BuildersTM:commanderJob(builder)
 	if self:expanderMex(builder) or self:frontTower(builder, true) or self:frontTower(builder, false) then
@@ -1340,7 +1340,7 @@ function BuildersTM:reclaimLine(builder, i, room, why, panel)
 end
 
 --a tower for the point of PlacementTM (Target), the one of CompositionTM against its layer (of the ground: in the cell of
---our section of the front with the least defence, BuildersTM:FrontCell, order 39, if any): by the free builder
+--the best vote for the tower, BuildersTM:voteCell, order 44, if any): by the free builder
 --closest to it, while fewer towers than pending are under way. In a cell of the role outpost, for the base of the role
 --mix, on the free place closest to the point; if that is out of the range of the tower, the point is left out (PlacementTM:Failed)
 function BuildersTM:tryDefence(builder, INTENT)
@@ -1357,7 +1357,7 @@ function BuildersTM:tryDefence(builder, INTENT)
 	local role = TARGET.kind == "base" and "mix" or "outpost"
 	local range = self.ai.armygm.DEFS[defID].RANGE[TARGET.layer]
 	local atX, atZ = TARGET.x, TARGET.z
-	local front = TARGET.layer == "G" and self:FrontCell(builder, false) --order 39: on the front, the least defended
+	local front = TARGET.layer == "G" and self:voteCell(builder, defID) --order 44: the cell of the best vote
 	if front then
 		atX, atZ, role = self.ai.gridgm.CELLS[front].POS.x, self.ai.gridgm.CELLS[front].POS.z, "outpost"
 	end
@@ -1599,6 +1599,7 @@ function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
 	self:bigTurn()
+	self:lookLine(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
 	for _, builder in ipairs(self.LIST) do
@@ -1956,4 +1957,5 @@ function BuildersTM:writeStats(frame)
 end
 
 shard_include("builders_static")
+shard_include("builders_vote")
 shard_include("builders_big")

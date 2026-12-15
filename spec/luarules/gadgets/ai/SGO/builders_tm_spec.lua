@@ -1743,6 +1743,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.buildingstm.LineCells = function()
 					return { cell(3, 2), cell(3, 3) }, 2
 				end
+				world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
 				builder.ready = true
 			end)
 
@@ -1762,57 +1763,119 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ ids.armllt, cell(3, 2), "static:hole" }, placed())
 			end)
 
-			it("with no hole the dearest the metal income lets make, a twentieth of its cost, where the defence is least", function()
+			-- order 44: the vote
+			local function voted(defID, i) -- the pair voted, nil if none
+				for n = 1, builderstm.voteCount do
+					local V = builderstm.VOTES[n]
+					if V.defID == defID and V.i == i then
+						return V
+					end
+				end
+			end
+
+			it("with no urgent pair none first; then the best vote: of two as voted the cheapest, then the closest", function()
 				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
 				assert.is_false(builderstm:frontTower(builder, true))
-				income = 22 -- armhlt costs 440
+				income = 22
 				assert.is_true(builderstm:frontTower(builder, false))
-				assert.same({ ids.armhlt, cell(3, 2), "static:tower" }, placed())
+				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
 				local LINE = world.echoes[#world.echoes]
-				assert.truthy(string.find(LINE, "front def=armhlt cell=" .. cell(3, 2) .. " hole=false defence=100", 1, true))
-				builder.defID, builder.x = nil, nil
-				income = 21
-				assert.is_true(builderstm:frontTower(builder, false))
-				assert.same({ ids.armbeamer, cell(3, 2), "static:tower" }, placed())
-				builder.defID, builder.x = nil, nil
-				income = 4
-				assert.is_false(builderstm:frontTower(builder, false)) -- armllt asks 4.25
+				local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 nucleus=0.00 eco=0.00"
+					.. " vote=1.00 urgent=false second=armllt:%d:1.00"
+				assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 2)), 1, true))
+				-- the line: 1 on the section, a quarter less a cell away; the economy of the dear one
+				income = 11
+				builderstm:Vote(builder)
+				assert.equal(0.75, voted(ids.armllt, cell(2, 3)).line)
+				assert.equal(0.5, voted(ids.armllt, cell(1, 3)).line)
+				assert.equal(0.5, voted(ids.armhlt, cell(3, 3)).eco)
+				assert.equal(0.5, voted(ids.armhlt, cell(3, 3)).score)
 			end)
 
-			it("with every cell left (not safe, order 43) and no hole: none, it does not take a cell tried again", function()
-				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
-				world.threat[cell(3, 3)], world.threat[cell(3, 2)] = 10, 10 -- an enemy tower over both: not safe
-				local tried = 0
-				local FrontCell = builderstm.FrontCell
-				builderstm.FrontCell = function(...)
-					tried = tried + 1
-					assert.is_true(tried <= 3, "a cell given again")
-					return FrontCell(...)
+			it("the nucleus: a big tower where our towers of the ground are, half a tower, up to 1", function()
+				income = 22
+				SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- finished, within 450 of both cells of the section
+				builderstm:Vote(builder)
+				assert.equal(0.5, voted(ids.armbeamer, cell(3, 3)).nucleus)
+				assert.equal(0, voted(ids.armllt, cell(3, 3)).nucleus) -- a light one: none
+				SgoTeam.place(world, 902, "armllt", 1, 860, 640)
+				SgoTeam.place(world, 903, "armllt", 1, 860, 384)
+				assert.is_true(builderstm:frontTower(builder, false))
+				assert.same({ ids.armbeamer, cell(3, 3), "static:tower" }, placed()) -- 1 + 1, the cheaper of the big ones
+				assert.truthy(string.find(world.echoes[#world.echoes], "nucleus=1.00 eco=0.00 vote=2.00", 1, true))
+			end)
+
+			it("the breach: the path of StaticAM to our base out of it, open while no tower covers it; urgent", function()
+				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 300 -- no cell of the section without defence
+				world.ai.controlam.groundOf = function() -- the ground of a bot linked, every cell on its network
+					return {}
+				end
+				world.ai.controlam.NearNetwork = function(_, _, i)
+					return i
+				end
+				world.breaches[cell(2, 2)] = { cell(4, 1), cell(4, 2), cell(3, 2), cell(2, 2) }
+				builderstm.InBase = function(_, x)
+					return x < 512
+				end
+				assert.is_true(builderstm:frontTower(builder, true))
+				assert.equal("static:hole", builder.need)
+				assert.truthy(string.find(world.echoes[#world.echoes], "breach=1 choke", 1, true))
+				assert.equal(3, builderstm.breachCount)
+				builderstm:lookLine(1800) -- the tower promised covers it now
+				assert.truthy(string.find(world.echoes[#world.echoes], "towerlook path=1 breach=0 chokes=0 open=0", 1, true))
+				builder.job, builder.defID, builder.x = nil, nil, nil
+				SgoTeam.place(world, 904, "armllt", 1, 896, 128) -- covers the first cell: closed
+				assert.is_false(builderstm:frontTower(builder, true))
+				assert.equal(0, builderstm.breachCount)
+				world.breaches[cell(2, 2)] = nil
+				builderstm:lookLine(3600)
+				assert.truthy(string.find(world.echoes[#world.echoes], "towerlook path=0 breach=0", 1, true))
+			end)
+
+			it("the choke: the part of the width of a neck of our lane in range, while no tower covers it", function()
+				SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 896, z = 384 } }, {
+					{ x = 768, z = 400, a = 1, b = 2, width = 1720 },
+				}, function(x)
+					return x < 768 and 1 or 2
+				end)
+				builderstm:Vote(builder)
+				assert.equal(0.5, voted(ids.armllt, cell(3, 2)).choke) -- 2 * 430 / 1720
+				assert.equal(0, voted(ids.armllt, cell(1, 1)).choke) -- out of range
+				SgoTeam.place(world, 905, "armllt", 1, 700, 400)
+				builderstm:Vote(builder)
+				assert.equal(0, voted(ids.armbeamer, cell(3, 2)).choke) -- covered
+			end)
+
+			it("the middle: by the lengths on foot from the starts, 1 half way", function()
+				buildingstm.FOOT_OURS[cell(3, 2)], buildingstm.FOOT_ENEMY[cell(3, 2)] = 300, 300
+				buildingstm.FOOT_OURS[cell(2, 2)], buildingstm.FOOT_ENEMY[cell(2, 2)] = 100, 300
+				assert.same({ 1, 0.5 }, { buildingstm:Middle(cell(3, 2)), buildingstm:Middle(cell(2, 2)) })
+			end)
+
+			it("with every cell left (not safe, order 43): none, every cell looked at once", function()
+				for i = 1, world.grid.gridArea do
+					world.threat[i] = 10 -- an enemy tower over every cell: not safe
+				end
+				local tried, count = {}, 0
+				local safeTower = builderstm.safeTower
+				builderstm.safeTower = function(self, unit, x, z)
+					local i = world.grid:RawPosToIndex(x, z)
+					assert.is_nil(tried[i], "a cell given again")
+					tried[i], count = true, count + 1
+					return safeTower(self, unit, x, z)
 				end
 				assert.is_false(builderstm:frontTower(builder, false))
-				assert.equal(3, tried) -- the two cells, then none
 				assert.is_nil(builder.job)
+				assert.equal(world.grid.gridArea, count) -- every cell of the map is a candidate here
+				builderstm.safeTower = nil
 			end)
 
-			it("a place without room (order 44): another of the same cell; with none in any cell, no tower", function()
+			it("a place without room (order 44): another of the same cell", function()
 				local POS = world.grid.CELLS[cell(3, 3)].POS
-				SgoTeam.place(world, 900, "armbeamer", cell(3, 3)) -- another type on the centre of the hole
+				SgoTeam.place(world, 900, "armrl", cell(3, 3)) -- another type on the centre of the hole
 				assert.is_true(builderstm:frontTower(builder, true))
 				assert.same({ ids.armllt, cell(3, 3), "static:hole" }, placed())
 				assert.is_true((builder.x - POS.x) ^ 2 + (builder.z - POS.z) ^ 2 > 130 * 130)
-				builder.job, builder.defID, builder.x = nil, nil, nil
-				world.units[900] = nil
-				SgoTeam.place(world, 901, "armllt", cell(3, 3)) -- its range, 430, over both cells
-				local tried = 0
-				local FrontCell = builderstm.FrontCell
-				builderstm.FrontCell = function(...)
-					tried = tried + 1
-					assert.is_true(tried <= 3, "a cell given again")
-					return FrontCell(...)
-				end
-				assert.is_false(builderstm:frontTower(builder, true)) -- armllt: of its type, within its range
-				assert.equal(3, tried) -- the two cells, then none
-				assert.is_nil(builder.job)
 			end)
 
 			it("a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)", function()
@@ -1821,13 +1884,14 @@ describe("SGO BuildersTM and BuildersB", function()
 					builderstm:towerNeed(builder, ids.armbeamer),
 					builderstm:towerNeed(builder, ids.armhlt),
 				})
-				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
 				income = 22
+				SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- a nucleus: the big ones would win
 				SgoTeam.place(world, 21, "armck", cell(3, 3))
 				local other = SgoTeam.behaviour(world, 21)
 				other.job, other.defID = "defence", ids.armhlt -- it goes to make a big one
 				assert.is_true(builderstm:frontTower(builder, false))
-				assert.same({ ids.armllt, cell(3, 2), "static:tower" }, placed()) -- armbeamer is big too
+				assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
+				assert.is_nil(voted(ids.armbeamer, cell(3, 3))) -- armbeamer is big too
 			end)
 
 			it("everyone with nothing to do goes to the big tower, then the closest on their way to the need (order 40)", function()

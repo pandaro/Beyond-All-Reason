@@ -10,6 +10,7 @@
 --until the tower is finished or dead (freeBound); the recheck of the help does not take it away (helping false)
 
 local BIG_NEED = 2 --builders that make a tower big
+BuildersTM.BIG_NEED = BIG_NEED --for the nucleus of the vote (builders_vote.lua)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt

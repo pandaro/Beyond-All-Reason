@@ -56,6 +56,9 @@ function BuildingsTM:initLine()
 	self.areaCells, self.areaSpots = 0, 0 ---@type integer, integer
 	self.areaFrame = 0 ---@type integer the frame of the last line area
 	self.LANE_MARKS, self.PUSH_MARKS = {}, {} ---@type number[], number[] x, y, z of the markers drawn (DA CANCELLARE)
+	--the lengths on foot of every cell from our starts and from the enemy ones when the areas were made (footFrom), for
+	--Middle (order 44); false where it does not arrive
+	self.FOOT_OURS, self.FOOT_ENEMY = {}, {} ---@type (number|false)[], (number|false)[]
 end
 
 -- the areas (order 43)
@@ -82,6 +85,32 @@ end
 --always, past the middle of the map too
 function BuildingsTM:MayWork(x, z)
 	return self:InLane(x, z) and (self:InArea(x, z) or self:Passed(x, z) == true)
+end
+
+local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
+	local least = math.huge
+	for team, START in pairs(PLAYERS.STARTS) do
+		if not PLAYERS.DEAD[team] then
+			least = math.min(least, math.sqrt((START.x - x) ^ 2 + (START.z - z) ^ 2))
+		end
+	end
+	return least
+end
+
+--how close the cell i is to the middle (order 44): 1 - 2 |p - 0.5|, p its length on foot from our starts over the sum
+--of that from ours and from the enemy ones (footFrom, kept from the areas); where one side does not arrive on foot, or
+--before the areas, in a straight line; 0 without the starts
+function BuildingsTM:Middle(i)
+	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
+	if not ours or not enemy then
+		local POS = self.ai.gridgm.CELLS[i].POS
+		ours, enemy = airFrom(self.ai.alliesam, POS.x, POS.z), airFrom(self.ai.enemyam, POS.x, POS.z)
+	end
+	local sum = ours + enemy
+	if sum <= 0 or sum == math.huge then
+		return 0
+	end
+	return 1 - 2 * math.abs(ours / sum - 0.5)
 end
 
 local function deadIn(PLAYERS) --the teams of PLAYERS dead
@@ -114,15 +143,6 @@ function BuildingsTM:footFrom(PLAYERS, GROUND, OUT)
 	end
 end
 
-local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
-	local least = math.huge
-	for team, START in pairs(PLAYERS.STARTS) do
-		if not PLAYERS.DEAD[team] then
-			least = math.min(least, math.sqrt((START.x - x) ^ 2 + (START.z - z) ^ 2))
-		end
-	end
-	return least
-end
 
 --the cut between the starts across low and high of the k-th of n: the place tried with the least error (the first of
 --two), half way if there is no room. HALF, ACROSS and SPOTS of the cells of our half; cells and spots their totals
@@ -165,7 +185,7 @@ end
 function BuildingsTM:makeAreas(GROUND)
 	local grid, alliesam, enemyam = self.ai.gridgm, self.ai.alliesam, self.ai.enemyam
 	local wayX, wayZ = self.wayX, self.wayZ
-	local OURS, ENEMY = {}, {}
+	local OURS, ENEMY = self.FOOT_OURS, self.FOOT_ENEMY
 	if GROUND then
 		self:footFrom(alliesam, GROUND, OURS)
 		self:footFrom(enemyam, GROUND, ENEMY)

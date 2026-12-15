@@ -1,0 +1,403 @@
+shard_include("utility")
+
+--the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
+--the best is made. Methods of BuildersTM (builders_tm.lua), for the statics and the commander (frontTower) and the
+--defence of the ground (tryDefence: voteCell).
+--The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) less than LINE_CELLS from
+--our section of the line (BuildingsTM:LineCells), behind or ahead; and the cells where the team may work
+--(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. For every cell every tower of the ground of
+--level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
+--vote = line + breach + choke + middle + nucleus - economy, every item from 0 to 1 times its weight, none a veto:
+--line: 1 - cells from the section / LINE_CELLS, at least 0; breach: 1 if the tower from the cell covers a cell of the
+--open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
+--best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range; middle:
+--BuildingsTM:Middle; nucleus: of a big tower only, NUCLEUS_STEP for every tower of the ground of ours finished within
+--NUCLEUS_REACH, up to 1; economy: what the metal income lacks, 1 - income / (cost * TOWER_INCOME), at least 0.
+--The breach is open when the cheapest path that StaticAM gives from the entries to the base of the team (Breach), in its
+--part out of the base (InBase) and in our lane, has no cell covered by a tower of the ground of the alliance, finished,
+--under way or promised (coveredAt); its cells are the ones of that part. Of two as voted the cheaper tower, then the
+--cell closer to the builder
+
+local LINE_CELLS = 4 --cells from the section: the line is worth 0 there, and the cells of the lane are candidates within
+local W_LINE = 1 --@tune 0 8
+local W_BREACH = 1 --@tune 0 8
+local W_CHOKE = 1 --@tune 0 8
+local W_MIDDLE = 1 --@tune 0 8
+local W_NUCLEUS = 1 --@tune 0 8
+local W_ECO = 1 --@tune 0 8
+local NUCLEUS_REACH = 450 --@tune 250 700 elmos from the cell of the towers of the nucleus
+local NUCLEUS_STEP = 0.5 --the nucleus of a tower of ours there
+--a tower of the ground is made in full if the metal income is at least this part of its metal cost (order 39, pandaro):
+--a light one of 85 asks 4.25, an armhlt of 440 asks 22 (order 44: the economy of the vote, no more a veto)
+local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
+local MINUTE = 1800 --frames between two lines towerlook
+local BREACH_MTYPE = "bot" --the ground of the paths of StaticAM
+local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
+BuildersTM.TOWER_INCOME = TOWER_INCOME
+
+local spGetUnitPosition = Spring.GetUnitPosition
+local spGetGameFrame = Spring.GetGameFrame
+
+function BuildersTM:initVote() --tables used again by every vote
+	self.VOTE_D = {} ---@type table<integer, number?> candidate cell -> cells from the section
+	self.VOTE_CELLS = {} ---@type integer[] the candidate cells
+	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
+	self.voteCount = 0 ---@type integer
+	self.BREACH_X, self.BREACH_Z = {}, {} ---@type number[], number[] the centres of the cells of the open breach
+	self.breachCount = 0 ---@type integer
+	self.breachPath = false ---@type boolean StaticAM gave a path to the base of the team
+	self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W = {}, {}, {} ---@type number[], number[], number[] the chokes not covered
+	self.chokeCount, self.chokesInLane = 0, 0 ---@type integer, integer not covered, and all of our lane
+	self.VOTE_LEFT = {} ---@type table<integer, boolean?> the cells left by the last frontTower
+	self.VOTE_BLOCKED, self.VOTE_BIG = {}, {} ---@type table<integer, boolean>, table<integer, boolean> by tower, of a Vote
+	self.lookFrame = 0 ---@type integer the frame of the last line towerlook
+end
+
+-- what is covered
+
+--x, z is covered by a tower of the ground of the alliance, built or under way (AlliesAM:TeamCovers), or by one that a
+--builder of ours goes to make
+function BuildersTM:coveredAt(x, z)
+	local alliesam, DEFS = self.ai.alliesam, self.ai.armygm.DEFS
+	for _, team in ipairs(alliesam.TEAMS) do
+		if alliesam:TeamCovers(team, "G", x, z) then
+			return true
+		end
+	end
+	for _, other in ipairs(self.LIST) do
+		local range = other.job == "defence" and not other.buildingID and other.x and DEFS[other.defID].RANGE.G or 0
+		if range > 0 and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= range * range then
+			return true
+		end
+	end
+	return false
+end
+
+--the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no path
+function BuildersTM:openBreach()
+	self.breachCount, self.breachPath = 0, false
+	local controlam, buildingstm, grid = self.ai.controlam, self.ai.buildingstm, self.ai.gridgm
+	local GROUND = controlam.groundOf and controlam:groundOf(BREACH_MTYPE)
+	local start = GROUND and self.ai.ecoam:StartOf(self.teamId)
+	local target = start and controlam:NearNetwork(GROUND, start)
+	local _, CELLS = nil, nil ---@type number?, integer[]?
+	if target then
+		_, CELLS = self.ai.staticam:Breach(target)
+	end
+	if not CELLS then
+		return 0
+	end
+	self.breachPath = true
+	local XS, ZS, count = self.BREACH_X, self.BREACH_Z, 0
+	for _, i in ipairs(CELLS) do
+		local POS = grid.CELLS[i].POS
+		if not self:InBase(POS.x, POS.z) and buildingstm:InLane(POS.x, POS.z) then
+			if self:coveredAt(POS.x, POS.z) then
+				return 0
+			end
+			count = count + 1
+			XS[count], ZS[count] = POS.x, POS.z
+		end
+	end
+	self.breachCount = count
+	return count
+end
+
+--the chokes of the land with their neck in our lane, the ones not covered (coveredAt) in CHOKE_X, CHOKE_Z, CHOKE_W
+function BuildersTM:laneChokes()
+	self.chokeCount, self.chokesInLane = 0, 0
+	local zonesgm, buildingstm = self.ai.zonesgm, self.ai.buildingstm ---@type table?, table
+	if not zonesgm then
+		return
+	end
+	for _, CHOKE in ipairs(zonesgm:Chokes()) do
+		local ZONE = zonesgm:Zone(CHOKE.a)
+		if ZONE and ZONE.kind == "land" and buildingstm:InLane(CHOKE.x, CHOKE.z) then
+			self.chokesInLane = self.chokesInLane + 1
+			if not self:coveredAt(CHOKE.x, CHOKE.z) then
+				local n = self.chokeCount + 1
+				self.CHOKE_X[n], self.CHOKE_Z[n], self.CHOKE_W[n] = CHOKE.x, CHOKE.z, math.max(CHOKE.width, 1)
+				self.chokeCount = n
+			end
+		end
+	end
+end
+
+-- the candidates
+
+function BuildersTM:addCell(i, d) --a candidate cell, d cells from the section (the least of two)
+	local D = self.VOTE_D
+	if not D[i] then
+		self.VOTE_CELLS[#self.VOTE_CELLS + 1] = i
+		D[i] = d
+	elseif d < D[i] then
+		D[i] = d
+	end
+end
+
+--cells from the cell i to the closest of the section (CELLS, count); huge without a section
+local function fromSection(grid, i, CELLS, count)
+	local X, Z = grid:IndexToGrid(i)
+	local least = math.huge
+	for n = 1, count do
+		local SX, SZ = grid:IndexToGrid(CELLS[n])
+		least = math.min(least, math.sqrt((SX - X) ^ 2 + (SZ - Z) ^ 2))
+	end
+	return least
+end
+
+--the cells where the team may work from which a tower of range reaches x, z, as candidates
+function BuildersTM:addReaching(x, z, range, CELLS, count)
+	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
+	local here = grid:RawPosToIndex(x, z)
+	if not here then
+		return
+	end
+	local X, Z = grid:IndexToGrid(here)
+	local R = math.ceil(range / grid.gridSize)
+	for cellX = math.max(1, X - R), math.min(grid.gridSideX, X + R) do
+		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
+			local i = grid:GridToIndex(cellX, cellZ)
+			local POS = grid.CELLS[i].POS
+			if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range and buildingstm:MayWork(POS.x, POS.z) then
+				self:addCell(i, fromSection(grid, i, CELLS, count))
+			end
+		end
+	end
+end
+
+function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOTE_D (see the top)
+	local D, LIST = self.VOTE_D, self.VOTE_CELLS
+	for n = #LIST, 1, -1 do
+		D[LIST[n]], LIST[n] = nil, nil
+	end
+	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
+	local CELLS, count = buildingstm:LineCells()
+	local reach = LINE_CELLS - 1
+	for n = 1, count do
+		local X, Z = grid:IndexToGrid(CELLS[n])
+		for cellX = math.max(1, X - reach), math.min(grid.gridSideX, X + reach) do
+			for cellZ = math.max(1, Z - reach), math.min(grid.gridSideZ, Z + reach) do
+				local d = math.sqrt((cellX - X) ^ 2 + (cellZ - Z) ^ 2)
+				local i = grid:GridToIndex(cellX, cellZ)
+				local POS = grid.CELLS[i].POS
+				if d < LINE_CELLS and buildingstm:InLane(POS.x, POS.z) then
+					self:addCell(i, d)
+				end
+			end
+		end
+	end
+	for k = 1, self.breachCount do
+		self:addReaching(self.BREACH_X[k], self.BREACH_Z[k], longest, CELLS, count)
+	end
+	for k = 1, self.chokeCount do
+		self:addReaching(self.CHOKE_X[k], self.CHOKE_Z[k], longest, CELLS, count)
+	end
+end
+
+-- the vote
+
+function BuildersTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
+	local XS, ZS = self.BREACH_X, self.BREACH_Z
+	for k = 1, self.breachCount do
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			return 1
+		end
+	end
+	return 0
+end
+
+function BuildersTM:chokeItem(x, z, range) --the best part of the width of a choke not covered that a tower of range covers
+	local best, XS, ZS, WS = 0, self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W
+	for k = 1, self.chokeCount do
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			best = math.max(best, math.min(2 * range / WS[k], 1))
+		end
+	end
+	return best
+end
+
+function BuildersTM:nucleusItem(x, z) --NUCLEUS_STEP for every tower of the ground of ours finished within NUCLEUS_REACH
+	local count = 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
+		local near = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= NUCLEUS_REACH * NUCLEUS_REACH
+		if near and CARD.finished and CARD.UNIT.RANGE.G > 0 then
+			count = count + 1
+		end
+	end
+	return math.min(count * NUCLEUS_STEP, 1)
+end
+
+local function better(A, B) --of two as voted, the cheaper, then the closer to the builder
+	return A.cost < B.cost or A.cost == B.cost and A.distance < B.distance
+end
+
+--the vote of every candidate (see the top), in VOTES the best first; only defID if given. How many
+function BuildersTM:Vote(builder, onlyDefID)
+	self.voteCount = 0
+	local compositiontm = self.ai.compositiontm ---@type table?
+	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	if not compositiontm or not builderX then
+		return 0
+	end
+	local ALL, DEFS = compositiontm:byCost(builder.UNIT, "G").ALL, self.ai.armygm.DEFS
+	local longest, BLOCKED, BIG = 0, self.VOTE_BLOCKED, self.VOTE_BIG
+	for _, defID in ipairs(ALL) do
+		longest = math.max(longest, DEFS[defID].RANGE.G)
+		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or self:bigBlocked(builder, defID)
+		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
+	end
+	self:openBreach()
+	self:laneChokes()
+	self:candidates(longest)
+	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
+	local VOTES, count = self.VOTES, 0
+	for _, i in ipairs(self.VOTE_CELLS) do
+		local POS = grid.CELLS[i].POS
+		local line = math.max(1 - self.VOTE_D[i] / LINE_CELLS, 0)
+		local middle = buildingstm:Middle(i)
+		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
+		for _, defID in ipairs(ALL) do
+			if not BLOCKED[defID] then
+				local UNIT = DEFS[defID]
+				local range = UNIT.RANGE.G
+				count = count + 1
+				local V = VOTES[count] or {}
+				VOTES[count] = V
+				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
+				V.line, V.middle = line, middle
+				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
+				V.nucleus = BIG[defID] and self:nucleusItem(POS.x, POS.z) or 0
+				V.eco = math.max(1 - income / (UNIT.metalCost * TOWER_INCOME), 0)
+				V.score = W_LINE * line + W_BREACH * V.breach + W_CHOKE * V.choke + W_MIDDLE * middle
+					+ W_NUCLEUS * V.nucleus - W_ECO * V.eco
+			end
+		end
+	end
+	Utility.Sort(VOTES, count, better)
+	self.voteCount = count
+	return count
+end
+
+--the cell with the best vote for defID (tryDefence, order 44); nil if none
+function BuildersTM:voteCell(builder, defID)
+	return self:Vote(builder, defID) > 0 and self.VOTES[1].i or nil
+end
+
+--a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no defence
+function BuildersTM:urgent(V)
+	return V.breach > 0 or self.VOTE_D[V.i] == 0 and self:CellDefence(V.i) == 0
+end
+
+--a tower of the ground on the line by the vote (order 44): the pairs from the best, only the urgent ones with urgent; of
+--a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (safeTower, order 43), the free
+--place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
+--safe or that the builder may not make is left for the other towers too. A line towervote. True if taken
+function BuildersTM:frontTower(builder, urgent)
+	local count = self:Vote(builder)
+	local placementtm, grid, LEFT = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT
+	for i in pairs(LEFT) do
+		LEFT[i] = nil
+	end
+	for n = 1, count do
+		local V = self.VOTES[n]
+		local i, defID = V.i, V.defID
+		local POS = grid.CELLS[i].POS
+		if not LEFT[i] and (not urgent or self:urgent(V)) then
+			if not self:mayDefend(builder, defID, POS.x, POS.z) or not self:safeTower(builder, POS.x, POS.z) then
+				LEFT[i] = true
+			else
+				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
+				if key then
+					builder:Build("defence", key, defID, x, z)
+					builder.need = urgent and "static:hole" or "static:tower"
+					placementtm:Taken()
+					self:voteLine(n, count, urgent)
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+--"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 nucleus=0.00
+--eco=0.00 vote=3.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
+function BuildersTM:voteLine(n, count, urgent)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local DEFS, V = self.ai.armygm.DEFS, self.VOTES[n]
+	local SECOND = self.VOTES[n == 1 and 2 or 1]
+	local second = "-"
+	if count >= 2 then
+		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
+	end
+	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f nucleus=%.2f eco=%.2f vote=%.2f urgent=%s second=%s"
+	DebugGM.BB(
+		spGetGameFrame(),
+		self.teamId,
+		"towervote",
+		string.format(
+			text,
+			DEFS[V.defID].name,
+			V.i,
+			V.line,
+			V.breach,
+			V.choke,
+			V.middle,
+			V.nucleus,
+			V.eco,
+			V.score,
+			tostring(urgent),
+			second
+		)
+	)
+end
+
+--"[SGO bb] <frame> <team> towerlook path=1 breach=4 chokes=3 open=2" a minute: a path of StaticAM to the base, the cells
+--of the open breach (0 if closed), the chokes of the land in our lane and the ones not covered
+function BuildersTM:lookLine(frame)
+	if not DebugGM.BLACKBOX or frame < self.lookFrame + MINUTE then
+		return
+	end
+	self.lookFrame = frame
+	self:openBreach()
+	self:laneChokes()
+	local text = string.format(
+		"path=%d breach=%d chokes=%d open=%d",
+		self.breachPath and 1 or 0,
+		self.breachCount,
+		self.chokesInLane,
+		self.chokeCount
+	)
+	DebugGM.BB(frame, self.teamId, "towerlook", text)
+end
+
+-- the defence of a cell
+
+local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
+	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= "turret" then
+		return 0
+	end
+	local range = UNIT.RANGE.G
+	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
+end
+
+--the defence of the ground of the cell i (order 39): the cover of the towers of the alliance (CoverAM), and the metal of
+--our towers of the ground under way, or that a builder of ours goes to make, that reach its centre (so that two statics
+--do not pick the same hole)
+function BuildersTM:CellDefence(i)
+	local POS = self.ai.gridgm.CELLS[i].POS
+	local defence = self.ai.coveram.COVER.G:Get(i)
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
+		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
+	end
+	local DEFS = self.ai.armygm.DEFS
+	for _, other in ipairs(self.LIST) do
+		if other.defID and not other.buildingID then
+			defence = defence + reaching(DEFS[other.defID], other.x, other.z, POS)
+		end
+	end
+	return defence
+end

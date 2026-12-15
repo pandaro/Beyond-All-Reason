@@ -12,19 +12,15 @@ local AA2_E_FULL = 0.5 --@tune 0.25 0.75 E full over it
 local AA2_M_FULL = 0.1 --@tune 0.05 0.3 M full over it
 local FLAK_E_FULL_LOW = 0.1 --@tune 0.05 0.3 flak: E full over it
 local FLAK_E_FULL_HIGH = 0.5 --@tune 0.3 0.75 and under it
---a tower of the ground may be made if the metal income is at least this part of its metal cost (order 39, pandaro): a
---light one of 85 asks 4.25, an armhlt of 440 asks 22
-local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
---the jobs of a static (order 39): a hole of the front first; then these in the order of STAI, going round (as
---BuildersBST:ProgressQueue): a free static looks from the job after its last one taken, the first it can do; then the
---biggest tower of the ground on the front
+--the jobs of a static (order 39): a tower of the ground first, if the vote has one urgent (order 44, frontTower); then
+--these in the order of STAI, going round (as BuildersBST:ProgressQueue): a free static looks from the job after its last
+--one taken, the first it can do; then the tower of the ground with the best vote
 local STATIC_JOBS = { "radar", "aa1", "aa2", "flak" } ---@type string[]
 --the antiair: the kind of CompositionTM:TowerOf. Of level 1, so for the heavy antiair and the flak of STAI (of level 2)
 --the dearest and the middle of the air
 ---@type table<string, string>
 local TOWER_OF = { aa1 = "cheapest", aa2 = "dearest", flak = "middle" }
 local RADAR_KEY = "radar" --the category of ArmyGM of a radar, and its key in the lists of AlliesAM
-local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -49,8 +45,9 @@ function BuildersTM:staticEconomy(job)
 	return eFull > FLAK_E_FULL_LOW and eFull < FLAK_E_FULL_HIGH --flak
 end
 
---the job of a static: a hole of the front; else the first of STATIC_JOBS from the one after its last, that the economy
---lets it do and that it can do; else the biggest tower on the front; a line staticjob. True if taken
+--the job of a static: an urgent tower of the line (frontTower); else the first of STATIC_JOBS from the one after its
+--last, that the economy lets it do and that it can do; else the tower of the line with the best vote; a line staticjob.
+--True if taken
 function BuildersTM:staticJob(builder)
 	if self:frontTower(builder, true) then
 		self:staticLine(builder, "hole")
@@ -104,112 +101,6 @@ function BuildersTM:staticAntiair(builder, defID, job)
 	builder.need = "static:" .. job
 	placementtm:Taken()
 	return true
-end
-
-local function reaching(UNIT, x, z, POS) --the metal of a tower of the ground at x, z if it reaches POS, else 0
-	if not UNIT or not x or not UNIT.isImmobile or UNIT.category ~= "turret" then
-		return 0
-	end
-	local range = UNIT.RANGE.G
-	return range > 0 and (x - POS.x) ^ 2 + (z - POS.z) ^ 2 <= range * range and UNIT.metalCost or 0
-end
-
---the defence of the ground of the cell i (order 39): the cover of the towers of the alliance (CoverAM), and the metal of
---our towers of the ground under way, or that a builder of ours goes to make, that reach its centre (so that two statics
---do not pick the same hole)
-function BuildersTM:CellDefence(i)
-	local POS = self.ai.gridgm.CELLS[i].POS
-	local defence = self.ai.coveram.COVER.G:Get(i)
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, UNFINISHED_KEY)) do
-		defence = defence + reaching(CARD.UNIT, CARD.x, CARD.z, POS)
-	end
-	local DEFS = self.ai.armygm.DEFS
-	for _, other in ipairs(self.LIST) do
-		if other.defID and not other.buildingID then
-			defence = defence + reaching(DEFS[other.defID], other.x, other.z, POS)
-		end
-	end
-	return defence
-end
-
---the cell of our section of the front (BuildingsTM:LineCells) for a tower of the ground: with holes, of the ones with no
---defence the closest to the builder; else the one with the least defence, of two the closer; not the ones of TRIED. The
---cell and its defence; nil if none
-function BuildersTM:FrontCell(builder, holes, TRIED)
-	local CELLS, count = self.ai.buildingstm:LineCells()
-	local x, _, z = spGetUnitPosition(builder.id)
-	if not x then
-		return nil
-	end
-	local grid = self.ai.gridgm
-	local best, bestDefence, least = nil, math.huge, math.huge ---@type integer?, number, number
-	for n = 1, count do
-		local i = CELLS[n]
-		local tried = TRIED and TRIED[i] --never again: frontTower stops when none is left (order 43)
-		local defence = not tried and self:CellDefence(i) or math.huge
-		local POS = grid.CELLS[i].POS
-		local distance = (POS.x - x) ^ 2 + (POS.z - z) ^ 2
-		local better = defence < bestDefence or defence == bestDefence and distance < least
-		if not tried and (defence == 0 or not holes) and better then
-			best, bestDefence, least = i, defence, distance
-		end
-	end
-	return best, bestDefence
-end
-
---the tower of the ground of the builder (CompositionTM:byCost, of level 1) that the metal income lets make (TOWER_INCOME):
---the cheapest, or the dearest; not a big one while another is under way (bigBlocked, order 40); nil if none
-function BuildersTM:groundTower(builder, cheapest)
-	local compositiontm = self.ai.compositiontm ---@type table?
-	if not compositiontm then
-		return nil
-	end
-	local ALL = compositiontm:byCost(builder.UNIT, "G").ALL
-	local income, DEFS = self.ai.economytm:Now("metal", "income"), self.ai.armygm.DEFS
-	for step = 1, #ALL do
-		local defID = ALL[cheapest and step or #ALL + 1 - step]
-		if income >= DEFS[defID].metalCost * TOWER_INCOME and not self:bigBlocked(builder, defID) then
-			return defID
-		elseif cheapest then
-			return nil
-		end
-	end
-	return nil
-end
-
---a tower of the ground on our section of the front (order 39, pandaro): with holes the cheapest in a hole (FrontCell),
---else the dearest that the income lets make in the cell with the least defence; on a free place inside the cell, safe
---for the builder (safeTower, order 43), else the next cell. A line front. True if taken
-function BuildersTM:frontTower(builder, holes)
-	local defID = self:groundTower(builder, holes)
-	if not defID or not self:builds(builder, defID) then
-		return false
-	end
-	local placementtm, TRIED = self.ai.placementtm, self.FRONT_TRIED
-	for i in pairs(TRIED) do
-		TRIED[i] = nil
-	end
-	while true do
-		local i, defence = self:FrontCell(builder, holes, TRIED)
-		if not i then
-			return false
-		end
-		TRIED[i] = true
-		local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
-		if key and self:mayDefend(builder, defID, x, z) and self:safeTower(builder, x, z) then
-			builder:Build("defence", key, defID, x, z)
-			builder.need = holes and "static:hole" or "static:tower"
-			placementtm:Taken()
-			if DebugGM.BLACKBOX then
-				local text = "def=%s cell=%d hole=%s defence=%d"
-				local name = self.ai.armygm.DEFS[defID].name
-				DebugGM.BB(spGetGameFrame(), self.teamId, "front", string.format(text, name, i, tostring(defence == 0), defence))
-			end
-			return true
-		elseif key then
-			self.ai.buildingstm:Release(key, builder.id)
-		end
-	end
 end
 
 --order 43 (pandaro): the place x, z of a tower is safe for the builder as a spot is: no enemy tower covers it
