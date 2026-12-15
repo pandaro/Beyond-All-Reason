@@ -27,6 +27,9 @@ local GROUP_UNITS_MOST = 25 --@tune 20 30
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
 local ROAD_CHOICES = 3 --@tune 2 6 the blobs closest to the base in a straight line whose road from the base is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
+--order 36 (pandaro): a blob is a goal only within ATTACK_REACH times the distance from the middle of the base of the
+--front point closest to it (pastLine)
+local ATTACK_REACH = 1 --@tune 0.5 2
 
 local MISSION = {
 	name = "attack",
@@ -278,7 +281,8 @@ end
 --in a straight line, then by road from the base (the closest in a straight line if none has a road). In GOAL: where, the
 --blob, the need there (threat) and what it lacks (need); its road is measured from the squad (MilitaryTM:assign). The
 --squad to join is self.LEAD. Order 35 (the revisore): never a mobile blob faster than the slowest unit of the squad
---(BLOB.speed of BlobsAM): it stays to the defence. The black box has a line attack for every attack chosen
+--(BLOB.speed of BlobsAM): it stays to the defence. Order 36: with a line, never a blob past the line (pastLine). The
+--black box has a line attack for every attack chosen, with the blobs left as faster and as past the line
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
 	if self:BestRatio(SQUAD) > 1 then
@@ -289,15 +293,17 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
 	local TIED_NEEDS, TIED_LACKS, TIED_LEADS = self.TIED_NEEDS, self.TIED_LACKS, self.TIED_LEADS
 	local atLimit = self:targetCount(SQUAD) >= self:TargetLimit()
-	local slowest, faster = self.squadstm:slowestSpeed(SQUAD), 0
+	local slowest, faster, far = self.squadstm:slowestSpeed(SQUAD), 0, 0
+	local _, _, fronts = self.ai.buildingstm:Line()
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
 			local fast = kind ~= "STATIC" and (BLOB.speed or 0) > slowest
+			local past = not fast and fronts > 0 and self:pastLine(BLOB, baseX, baseZ)
 			local ratio, need, lacks, LEAD = nil, nil, nil, nil ---@type number?, number?, number?, table?
-			if not fast then
+			if not fast and not past then
 				ratio, need, lacks, LEAD = self:candidate(SQUAD, BLOB, x, z, 1, atLimit)
 			end
-			faster = faster + (fast and 1 or 0)
+			faster, far = faster + (fast and 1 or 0), far + (past and 1 or 0)
 			if ratio then
 				tied = tied + 1
 				TIED_BLOBS[tied], TIED[tied] = BLOB, Toolbox.DistanceSquared(baseX, baseZ, BLOB.POS.x, BLOB.POS.z)
@@ -335,12 +341,18 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
 	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenLacks, 0
 	if DebugGM.BLACKBOX then
-		local text = "squad=%d units=%d kind=%s speed=%d slowest=%d faster=%d"
+		local text = "squad=%d units=%d kind=%s speed=%d slowest=%d faster=%d far=%d"
 		local speed = math.floor(chosen.speed or 0)
-		text = string.format(text, SQUAD.id, #SQUAD.MEMBERS, chosenKind, speed, math.floor(slowest), faster)
+		text = string.format(text, SQUAD.id, #SQUAD.MEMBERS, chosenKind, speed, math.floor(slowest), faster, far)
 		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "attack", text)
 	end
 	return true
+end
+
+--the blob is farther from the front point closest to it than ATTACK_REACH times that point from the middle of the base
+function MilitaryTM:pastLine(BLOB, baseX, baseZ)
+	local frontX, frontZ, distance = self.ai.buildingstm:ClosestFront(BLOB.POS.x, BLOB.POS.z)
+	return frontX ~= nil and distance > ATTACK_REACH * ATTACK_REACH * Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)
 end
 
 -- the recall

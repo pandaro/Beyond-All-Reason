@@ -373,6 +373,23 @@ describe("SGO military_attack", function()
 			assert.equal(2, GOAL.blobId)
 			assert.equal(1, #M.lines("attack squad=%d+ units=12 kind=G speed=%d+ slowest=%d+ faster=1"))
 		end)
+
+		-- order 36 (pandaro): with a line, a blob no farther from the line than the line from the middle of the base
+		it("never takes a blob past the line, as far from the line as the line from the base", function()
+			world.env.DebugGM.BLACKBOX = true
+			enemy(1, 384, 900, 100) -- the closest to the base, 663 from the front point that is 416 from the base
+			enemy(2, 1000, 384, 100) -- 200 from the front point
+			local GOAL = {}
+			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
+			assert.equal(1, GOAL.blobId) -- no line: as before
+			local XS, ZS = { 800 }, { 384 }
+			world.ai.buildingstm.Line = function()
+				return XS, ZS, 1
+			end
+			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
+			assert.equal(2, GOAL.blobId)
+			assert.equal(1, #M.lines("attack squad=%d+ units=12 kind=G speed=%d+ slowest=%d+ faster=0 far=1"))
+		end)
 	end)
 	describe("the army of an enemy team", function()
 		it("EnemyArmyPerTeam: the army of the enemy known over its teams", function()
