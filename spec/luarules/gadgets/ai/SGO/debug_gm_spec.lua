@@ -241,6 +241,7 @@ describe("SGO DebugGM", function()
 				"cell",
 				"composition",
 				"economy",
+				"front",
 				"idle",
 				"lab",
 				"mark",

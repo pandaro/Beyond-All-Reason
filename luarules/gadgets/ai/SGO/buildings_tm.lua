@@ -155,6 +155,7 @@ function BuildingsTM:Init()
 	end
 	self:spots()
 	self:scratch()
+	self:initLine()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
 	self:EchoDebug("BuildingsTM STOP")
 end
@@ -1330,6 +1331,9 @@ end
 
 function BuildingsTM:UnitBuilt(unit)
 	local unitID = unit:ID()
+	if unit:Team() == self.teamId then
+		self:lineEvent(unit)
+	end
 	if self.BY_UNIT[unitID] then
 		self.FINISHED[unitID] = true
 	end
@@ -1337,6 +1341,9 @@ end
 
 function BuildingsTM:UnitDead(unit)
 	local unitID = unit:ID()
+	if unit:Team() == self.teamId then
+		self:lineEvent(unit)
+	end
 	local key = self.BY_UNIT[unitID]
 	if not key then
 		return
@@ -1432,6 +1439,7 @@ function BuildingsTM:DrawDebug()
 			self.map:DrawPoint(self.SPOTS[k], COLOURS.yellow, "mex for " .. -state, CHANNEL)
 		end
 	end
+	self:drawLine()
 end
 
 function BuildingsTM:drawPlace(CELL, n, state) --white free, yellow promised, green taken; nothing if dropped
@@ -1450,3 +1458,5 @@ function BuildingsTM:drawPlace(CELL, n, state) --white free, yellow promised, gr
 		CHANNEL
 	)
 end
+
+shard_include("buildings_line")

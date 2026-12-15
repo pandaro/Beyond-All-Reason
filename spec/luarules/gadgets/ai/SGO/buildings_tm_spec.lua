@@ -808,4 +808,63 @@ describe("SGO BuildingsTM", function()
 			}, GOT)
 		end)
 	end)
+
+	-- order 36: the line, a perceiver of BuildingsTM by the events
+	describe("the line", function()
+		local function lineOf()
+			local XS, ZS, count = buildingstm:Line()
+			local OUT = {}
+			for n = 1, count do
+				OUT[n] = { XS[n], ZS[n] }
+			end
+			return OUT
+		end
+
+		local function finish(unitID)
+			SgoTeam.finished(world, unitID)
+			buildingstm:Update()
+		end
+
+		-- the base at 384, 384 (the start); the enemy start at 896, 640 (east and south of it)
+		before_each(function()
+			load({ { x = 700, y = 10, z = 300 }, { x = 500, y = 10, z = 700 }, { x = 200, y = 10, z = 200 } })
+			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY] }
+			world.env.DebugGM.BLACKBOX = true
+			build(101, "armmex", 700, 300, true)
+			build(102, "armmex", 500, 700, true)
+			build(103, "armmex", 200, 200, true)
+			SgoTeam.place(world, 104, "armllt", 1, 800, 500)
+		end)
+
+		it("is the hull of our extractors and armed buildings finished and of the base: its sides toward the enemy", function()
+			buildingstm:Update()
+			assert.same({}, lineOf()) -- nothing finished: no event yet
+			for id = 101, 104 do
+				finish(id)
+			end
+			assert.same({ { 700, 300 }, { 800, 500 }, { 500, 700 } }, lineOf())
+			assert.same({ 896, 640, true }, { buildingstm:EnemyOf(384, 384) })
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = string.find(line, " line points=", 1, true) and line or nil
+			end
+			assert.equal(2, #LINES) -- one when the front changes: the tower was there, the extractor 103 is behind
+			assert.truthy(string.find(LINES[#LINES], "line points=4 hull=4 front=3 enemy=896,640 known=yes", 1, true))
+		end)
+
+		it("is made again when an extractor of ours dies: the side on a flank stays out", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			buildingstm:UnitDead(SgoTeam.engineUnit(world, 102))
+			world.units[102] = nil
+			assert.same({ { 700, 300 }, { 800, 500 } }, lineOf())
+		end)
+
+		it("faces the mirror of our start without enemies known", function()
+			world.ai.enemyam.STARTS = {}
+			local x, z, known = buildingstm:EnemyOf(384, 384)
+			assert.same({ world.grid.elmoMapSizeX - 384, world.grid.elmoMapSizeZ - 384, false }, { x, z, known })
+		end)
+	end)
 end)

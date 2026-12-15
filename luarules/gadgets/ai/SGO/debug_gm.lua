@@ -69,6 +69,7 @@ DebugGM.LINES = {
 	event = false, --[SGO event] every event of the players (Players)
 	schedule = true, --[SGO schedule] the most turns and ms of the modules in a frame, every minute (Schedule)
 	mark = true, --not a line: a marker "SGO <team>" on the map, for this client, at the commander of a team of SGO
+	front = true, --not a line: the front of a team of SGO with markers on the map, for this client (BuildingsTM:Line)
 }
 --the classes of the lines lost: categories of ArmyGM
 local ENERGY = { solar = true, wind = true, tidal = true, fusion = true, geo = true, estor = true } ---@type table<string, boolean>
