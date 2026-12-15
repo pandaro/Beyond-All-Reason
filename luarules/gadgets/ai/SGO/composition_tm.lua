@@ -16,6 +16,10 @@ shard_include("debug_gm")
 --the part of the metal of the army of the team, alive or in a lab, that is of the unit: the more, the less it is wanted.
 --Of a tower, dps and range are on the layer of the threat, over the best of the towers that the builder makes.
 --The army of an advanced lab (army2, order 33): cost from T2_COST_FROM to T2_COST_TO seconds of income, the rest as army
+--the plasma (order 44, pandaro: better not to make it than to make it badly): off, the towers of the ground of level 1
+--with a range of PLASMA_RANGE or more (armguard, corpun, legcluster: 1,000) are not towers of a builder (towersOf)
+local PLASMA_ON = false
+local PLASMA_RANGE = 1000
 local T2_COST_FROM = 15 --@tune 10 20
 local T2_COST_TO = 40 --@tune 25 60
 local CONSIDERATIONS = {
@@ -274,7 +278,8 @@ function CompositionTM:towersOf(BUILDER, layer) --made once for a builder and a 
 	for _, name in ipairs(BUILDER.BUILDS) do
 		local UNIT = UNITS[name] ---@type table?
 		local tower = UNIT and UNIT.isImmobile and UNIT.category == "turret" and UNIT.techLevel < 2
-		if UNIT and tower and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
+		local plasma = tower and not PLASMA_ON and (UNIT.RANGE.G or 0) >= PLASMA_RANGE
+		if UNIT and tower and not plasma and UNIT.DPS[layer] > 0 and UNIT.RANGE[layer] > 0 then
 			LIST[#LIST + 1] = UNIT.defId
 		end
 	end
