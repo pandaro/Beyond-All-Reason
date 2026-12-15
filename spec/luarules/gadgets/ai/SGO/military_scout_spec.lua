@@ -564,6 +564,7 @@ describe("SGO military_scout", function()
 			world.env.DebugGM.BLACKBOX = true
 			-- a radar of the register, of 2000 elmos, out of the map to the west: it reaches the first column (3 cells of 12)
 			SgoTeam.place(world, 600, "armrad", 1, -1700, 128)
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM } -- the radars of the alliance (order 43)
 			militarytm:knowLine(world.frame)
 			assert.equal(
 				1,
