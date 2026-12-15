@@ -1779,6 +1779,21 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_false(builderstm:frontTower(builder, false)) -- armllt asks 4.25
 			end)
 
+			it("with every cell left (not safe, order 43) and no hole: none, it does not take a cell tried again", function()
+				world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
+				world.threat[cell(3, 3)], world.threat[cell(3, 2)] = 10, 10 -- an enemy tower over both: not safe
+				local tried = 0
+				local FrontCell = builderstm.FrontCell
+				builderstm.FrontCell = function(...)
+					tried = tried + 1
+					assert.is_true(tried <= 3, "a cell given again")
+					return FrontCell(...)
+				end
+				assert.is_false(builderstm:frontTower(builder, false))
+				assert.equal(3, tried) -- the two cells, then none
+				assert.is_nil(builder.job)
+			end)
+
 			it("a big tower: its builders by its cost over the cheapest; one at a time for the team (order 40)", function()
 				assert.same({ 1, 2, 5 }, {
 					builderstm:towerNeed(builder, ids.armllt),

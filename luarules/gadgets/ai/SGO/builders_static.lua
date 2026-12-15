@@ -145,10 +145,12 @@ function BuildersTM:FrontCell(builder, holes, TRIED)
 	local best, bestDefence, least = nil, math.huge, math.huge ---@type integer?, number, number
 	for n = 1, count do
 		local i = CELLS[n]
-		local defence = not (TRIED and TRIED[i]) and self:CellDefence(i) or math.huge
+		local tried = TRIED and TRIED[i] --never again: frontTower stops when none is left (order 43)
+		local defence = not tried and self:CellDefence(i) or math.huge
 		local POS = grid.CELLS[i].POS
 		local distance = (POS.x - x) ^ 2 + (POS.z - z) ^ 2
-		if (defence == 0 or not holes) and (defence < bestDefence or defence == bestDefence and distance < least) then
+		local better = defence < bestDefence or defence == bestDefence and distance < least
+		if not tried and (defence == 0 or not holes) and better then
 			best, bestDefence, least = i, defence, distance
 		end
 	end
