@@ -222,7 +222,7 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal("eco", builders(1))
 		end)
 
-		-- order 36: no static is born (swapRoles makes them)
+		-- order 36: no static is born (a job of the static makes them, order 39)
 		it("are eco the 1st, the 4th, the 7th of the row in the order they came out (decision 68)", function()
 			local roles = "eco,expansion,expansion,eco,expansion,expansion,eco" -- order 36: no static is born
 			assert.are.equal(roles, builders(7))
@@ -230,40 +230,47 @@ describe("SGO TacticTM, the expansion by zones", function()
 			assert.are.equal("expansion", tactictm:BuilderRole(SgoTeam.behaviour(world, 30)))
 		end)
 
-		-- order 36: the expanders wanted are the free and safe spots / 3, up; the others of the row not eco are static
-		it("swap between expansion and static, one a turn, toward the free and safe spots / 3", function()
+		-- order 39: the job first, then the role; the expanders wanted are the free and safe spots / 3, up
+		it("change between expansion and static only with a job of the new role taken", function()
 			assert.are.equal("eco,expansion,expansion,eco", builders(4))
 			world.env.DebugGM.BLACKBOX = true
-			local safe = 3
+			local safe, mex, static = 3, false, true
 			placementtm.SafeSpots = function()
 				return safe
 			end
-			for n = 1, 4 do
-				builderstm.BUILDERS[20 + n].ready = true
+			builderstm.tryGeo = function()
+				return false
 			end
+			builderstm.tryMex = function()
+				return mex
+			end
+			builderstm.staticJob = function(_, builder)
+				builder.need = static and "static:hole" or builder.need
+				return static
+			end
+			local B22, B23 = builderstm.BUILDERS[22], builderstm.BUILDERS[23]
 			local function roles()
-				local ROLES = {}
-				for n = 1, 4 do
-					ROLES[n] = tactictm:BuilderRole(builderstm.BUILDERS[20 + n])
-				end
-				return table.concat(ROLES, ",")
+				return tactictm:BuilderRole(B22) .. "," .. tactictm:BuilderRole(B23)
 			end
-			tactictm:swapRoles()
-			local first = roles()
-			assert.is_true(first == "eco,static,expansion,eco" or first == "eco,expansion,static,eco")
-			tactictm:swapRoles() -- at the count: nothing
-			assert.are.equal(first, roles())
-			safe = 0 -- no spot: all static
-			tactictm:swapRoles()
-			assert.are.equal("eco,static,static,eco", roles())
-			safe = 6 -- order 38: both changed now, they keep their role for ROLE_HOLD
-			world.frame = (world.frame or 0) + 60 * 30 - 1
-			tactictm:swapRoles()
-			assert.are.equal("eco,static,static,eco", roles())
-			world.frame = world.frame + 1
-			tactictm:swapRoles()
-			tactictm:swapRoles()
-			assert.are.equal("eco,expansion,expansion,eco", roles())
+			-- no extractor: a job of the static, and it is static
+			assert.is_true(builderstm:roleJob(B22))
+			assert.are.equal("static,expansion", roles())
+			local LINE = world.echoes[#world.echoes]
+			assert.truthy(string.find(LINE, "role unit=22 from=expansion to=static job=static:hole safe=3 wanted=1", 1, true))
+			-- a static: an extractor only with the expanders short (1 wanted, 1 there): its own job
+			mex = true
+			assert.is_true(builderstm:roleJob(B22))
+			assert.are.equal("static,expansion", roles())
+			safe = 6 -- 2 wanted: it takes the extractor, and is an expander
+			assert.is_true(builderstm:roleJob(B22))
+			assert.are.same({ "expansion,expansion", "expansion" }, { roles(), B22.need })
+			-- no job of the static: the role stays
+			mex, static = false, false
+			builderstm.tryFirstTower = function()
+				return false
+			end
+			builderstm:roleJob(B23)
+			assert.are.equal("expansion,expansion", roles())
 		end)
 
 		it("are counted again when one dies: the row is shorter", function()
@@ -299,6 +306,13 @@ describe("SGO TacticTM, the expansion by zones", function()
 
 		it("of the expansion make the first tower of NEXT, one at a time", function()
 			SgoTeam.loadLabs(world)
+			-- order 39: after the extractors and the jobs of the static, here none
+			builderstm.tryMex = function()
+				return false
+			end
+			builderstm.staticJob = function()
+				return false
+			end
 			eco()
 			built("armmex", 300, 300)
 			tactictm:NextZone() -- a turn: NEXT is 3

@@ -374,7 +374,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				SgoTeam.place(world, 21, "armck", cell(4, 3))
 				local other = SgoTeam.behaviour(world, 21)
 				other:OwnerBuilt()
-				assert.are_not.equal("defence", other.need)
+				-- order 39: its trial of the jobs of the static looks at the points again; the next is the base
+				local near = other.need == "defence" and (other.x - POINT_X) ^ 2 + (other.z - POINT_Z) ^ 2 <= 430 * 430
+				assert.is_false(near)
 				assert.is_true(world.ai.placementtm:Covered("G", POINT_X, POINT_Z))
 				assert.is_false(world.ai.placementtm:Covered("A", POINT_X, POINT_Z))
 			end)

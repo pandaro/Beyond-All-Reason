@@ -145,17 +145,6 @@ function PlacementTM:SafeSpots()
 	return count
 end
 
-function PlacementTM:ClosestSafe(x, z) --the distance squared of x, z from the closest free and safe spot; nil if none
-	local least = nil ---@type number?
-	self:SafeSpots()
-	for n = 1, #self.SAFE_LIST do
-		local spotX, spotZ = self.ai.buildingstm:SpotAt(self.SAFE_LIST[n])
-		local distance = (spotX - x) ^ 2 + (spotZ - z) ^ 2
-		least = math.min(least or distance, distance)
-	end
-	return least
-end
-
 -- the road of a builder (P7, order 31)
 
 --the builder at x, z reaches the spot k by a road with no threat for it (SafeRoad): else the spot is left as one with

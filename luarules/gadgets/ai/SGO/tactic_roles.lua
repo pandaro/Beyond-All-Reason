@@ -19,16 +19,13 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
 --back to the base for its jobs. The commander works only where it may (BuildersTM:CommanderMay)
 local ECO_EVERY = 3 --@tune 2 6
---the statics make the defences and the rest of the role support of STAI (BuildersTM:staticJob). Order 36 (pandaro): no
---static is born, the expanders and the statics swap (swapRoles). The expanders wanted are the free and safe spots
---(PlacementTM:SafeSpots, the ones nextMex gives) over EXPANDERS_PER_SPOT, up; the other builders of level 1 of the row
---not eco are static. One change a turn at most, of a builder with no job in its hands: with too many expanders the one
---closest to a front point (BuildingsTM:ClosestFront) becomes static, with too few the static closest to a free and safe
---spot goes back to the expansion. The commander stays of the expansion. A line role in the black box at every change.
---A builder that changed keeps its role for ROLE_HOLD seconds (order 38: the roles do not swing): another one changes, or none
+--the statics make the defences of the front and the rest of the role support of STAI (BuildersTM:staticJob). Order 39
+--(pandaro): the job first, then the role. The role stays (STATIC) and changes only with a job of the new role taken
+--(BuildersTM:asRole): an expander with no extractor nor geothermal safe that takes a job of the static becomes static; a
+--static that takes an extractor while the expanders are fewer than the ones wanted (ExpandersShort: the free and safe
+--spots, PlacementTM:SafeSpots, over EXPANDERS_PER_SPOT, up) becomes an expander. The commander stays of the expansion.
+--A line role in the black box at every change, with the job taken
 local EXPANDERS_PER_SPOT = 3 --@tune 2 5
-local ROLE_HOLD = 60 --@tune 30 180
-local ROLE_HOLD_FRAMES = ROLE_HOLD * 30
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level
@@ -110,9 +107,8 @@ function TacticTM:initRoles()
 	self.roleLabRole = nil ---@type string?
 	self.ECO = {} ---@type table<integer, boolean?> unit ID of a builder of ours of the role eco (BuilderRole)
 	self.ecoVersion = -1 ---@type integer BuildersTM.version when the eco were looked at
-	self.STATIC = {} ---@type table<integer, boolean?> unit ID of a static builder of ours (swapRoles)
+	self.STATIC = {} ---@type table<integer, boolean?> unit ID of a static builder of ours (BuildersTM:asRole)
 	self.ROLED = {} ---@type table<integer, boolean?> unit ID of a builder of the row that had a role after the opening
-	self.SWAPPED = {} ---@type table<integer, integer?> unit ID -> the frame swapRoles changed its role last
 end
 
 -- the flags
@@ -375,7 +371,7 @@ function TacticTM:DrasticLab() --a lab of ours to reclaim for a drastic action, 
 	return found
 end
 
---the role of a builder of BuildersTM, eco, expansion or static (see ECO_EVERY, swapRoles): the commander is of the
+--the role of a builder of BuildersTM, eco, expansion or static (see ECO_EVERY, EXPANDERS_PER_SPOT): the commander is of the
 --expansion, an advanced builder is advanced; in the opening a builder of level 1 is of the opening; after it, eco,
 --static or expansion (ecoCheck)
 function TacticTM:BuilderRole(builder)
@@ -406,7 +402,7 @@ function TacticTM:ecoCheck()
 	end
 	for unitID in pairs(self.ROLED) do
 		if not builderstm.BUILDERS[unitID] then --an ID used again is a new builder
-			self.ROLED[unitID], self.STATIC[unitID], self.SWAPPED[unitID] = nil, nil, nil
+			self.ROLED[unitID], self.STATIC[unitID] = nil, nil
 		end
 	end
 	for _, builder in ipairs(builderstm.LIST) do
@@ -421,47 +417,30 @@ function TacticTM:ecoCheck()
 	end
 end
 
---order 36: at most one builder of the row, not eco (ECO as BuilderRole last made it), with no job in its hands, changes
---between expansion and static, toward the expanders wanted (see EXPANDERS_PER_SPOT); a line role in the black box
-function TacticTM:swapRoles()
-	if not self:OpeningOver() then
-		return
-	end
-	local placementtm, buildingstm, LIST = self.ai.placementtm, self.ai.buildingstm, self.ai.builderstm.LIST
-	local safe = placementtm:SafeSpots()
+--the expanders of the row (not eco, not static) are fewer than the ones wanted: the free and safe spots over
+--EXPANDERS_PER_SPOT, up. And the free and safe spots, the expanders wanted, the expanders
+function TacticTM:ExpandersShort()
+	local safe = self.ai.placementtm:SafeSpots()
 	local wanted, expanders = math.ceil(safe / EXPANDERS_PER_SPOT), 0
-	for _, builder in ipairs(LIST) do
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		local row = self:inRow(builder) and not self.ECO[builder.id]
 		expanders = expanders + ((row and not self.STATIC[builder.id]) and 1 or 0)
 	end
-	if expanders == wanted then
+	return expanders < wanted, safe, wanted, expanders
+end
+
+--the builder becomes static, or an expander: a line role in the black box with the job it took
+function TacticTM:SetStatic(builder, static)
+	if (self.STATIC[builder.id] == true) == static then
 		return
 	end
-	local toStatic, best, least = expanders > wanted, nil, math.huge ---@type boolean, table?, number
-	local frame = Spring.GetGameFrame()
-	for _, builder in ipairs(LIST) do
-		local held = frame - (self.SWAPPED[builder.id] or -ROLE_HOLD_FRAMES) < ROLE_HOLD_FRAMES
-		local free = builder.ready and not held and (not builder.job or builder.waiting or builder.helping)
-		local x, _, z = Spring.GetUnitPosition(builder.id)
-		if x and free and self:inRow(builder) and not self.ECO[builder.id] and toStatic ~= (self.STATIC[builder.id] == true) then
-			local _, _, distance = buildingstm:ClosestFront(x, z)
-			if not toStatic then
-				distance = placementtm:ClosestSafe(x, z)
-			end
-			distance = distance or 0
-			if distance < least or not best then
-				best, least = builder, distance
-			end
-		end
-	end
-	if not best then
-		return
-	end
-	self.STATIC[best.id], self.SWAPPED[best.id] = toStatic or nil, frame
+	self.STATIC[builder.id] = static or nil
 	if DebugGM.BLACKBOX then
-		local text = "unit=%d from=%s to=%s safe=%d wanted=%d"
-		text = string.format(text, best.id, toStatic and "expansion" or "static", toStatic and "static" or "expansion", safe, wanted)
-		DebugGM.BB(frame, self.teamId, "role", text)
+		local _, safe, wanted, expanders = self:ExpandersShort()
+		local text = "unit=%d from=%s to=%s job=%s safe=%d wanted=%d expanders=%d"
+		local from, to = static and "expansion" or "static", static and "static" or "expansion"
+		text = string.format(text, builder.id, from, to, tostring(builder.need), safe, wanted, expanders)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "role", text)
 	end
 end
 
