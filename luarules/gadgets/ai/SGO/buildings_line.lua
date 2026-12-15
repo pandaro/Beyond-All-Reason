@@ -24,7 +24,7 @@ function BuildingsTM:initLine()
 	self.FRONT_X, self.FRONT_Z = {}, {} ---@type number[], number[] the front points, in order along the line
 	self.frontCount = 0 ---@type integer
 	self.enemyX, self.enemyZ, self.enemyKnown = 0, 0, false ---@type number, number, boolean the enemy of the line
-	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row
+	self.MARKS = {} ---@type number[] x, y, z of the markers of the front drawn, in a row (DA CANCELLARE)
 end
 
 --the enemy of x, z: the closest of the starts of the enemy teams alive and of the enemy buildings known (EnemyAM): x, z
@@ -205,7 +205,7 @@ function BuildingsTM:makeLine()
 	self.frontCount = count
 	if changed or count ~= oldCount then
 		self:lineLine()
-		self:drawFront()
+		self:drawFront() --DA CANCELLARE
 		self:DrawDebug()
 	end
 end
@@ -227,6 +227,8 @@ function BuildingsTM:lineLine()
 	DebugGM.BB(spGetGameFrame(), self.teamId, "line", text)
 end
 
+--DA CANCELLARE (pandaro, order 36): the drawing of the front with markers is only for watching the games; it goes,
+--with its call in makeLine, self.MARKS and DebugGM.LINES.front, when pandaro says so
 --the front with markers on the map, for this client only (DebugGM.LINES.front): the old ones erased
 function BuildingsTM:drawFront()
 	if not DebugGM.LINES.front or not Spring.MarkerAddLine then
