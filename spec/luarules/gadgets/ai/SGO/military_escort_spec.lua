@@ -112,6 +112,7 @@ describe("SGO military_escort", function()
 			z = 300,
 			lostAll = 0,
 			fighting = false,
+			contactFrame = 0,
 			MEMBERS = {},
 		}
 		for n = 1, count do
@@ -396,7 +397,7 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3 cap=3 lost=0 estimate=0.20"))
 		end)
 
-		it("the front line stands back at our tower behind it, else the base; back to the front over 1 (order 41)", function()
+		it("the front line stands back at our tower, else the base; back quiet, over 1 there and at the tower (41, 42)", function()
 			postTurn()
 			local LINE = frontLine(3)
 			LINE.x, LINE.z, LINE.range, LINE.IDS = 700, 500, 300, {}
@@ -421,6 +422,19 @@ describe("SGO military_escort", function()
 			LINE.fighting, estimate = false, 1
 			assert.is_false(militarytm:frontBack(LINE, 3000))
 			estimate = 1.5
+			LINE.contactFrame = 3000 - militarytm.QUIET_FRAMES + 1 -- a contact not long ago: it stays (order 42)
+			assert.is_false(militarytm:frontBack(LINE, 3000))
+			LINE.contactFrame = 3000 - militarytm.QUIET_FRAMES
+			local AT = {}
+			militarytm.Estimate = function(_, _, x, z) -- stronger at the tower: it stays
+				AT[#AT + 1] = { x, z }
+				return x == 500 and 1 or 1.5
+			end
+			assert.is_false(militarytm:frontBack(LINE, 3000))
+			assert.same({ { 700, 500 }, { 500, 400 } }, AT) -- where it was, and the tower
+			militarytm.Estimate = function()
+				return estimate
+			end
 			assert.is_true(militarytm:frontBack(LINE, 3000))
 			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 			assert.is_nil(militarytm.backX)
@@ -446,6 +460,14 @@ describe("SGO military_escort", function()
 			world.blobs.G[1] = nil -- the blob gone: at the middle of the line
 			militarytm:fightEstimate(LINE)
 			assert.same({ 300, 300 }, { AT[2], AT[3] })
+		end)
+
+		it("stands back to the tower closest to the fight, toward the base (order 42)", function()
+			local near, other, past = M.newID(), M.newID(), M.newID()
+			SgoTeam.place(world, near, "armllt", 1, 800, 300)
+			SgoTeam.place(world, other, "armllt", 1, 400, 700)
+			SgoTeam.place(world, past, "armllt", 1, 1100, 300) -- farther from the base than the fight
+			assert.same({ 800, 300, near }, { militarytm:backPoint(1000, 300) })
 		end)
 
 		it("is dead when its line has no unit left", function()
