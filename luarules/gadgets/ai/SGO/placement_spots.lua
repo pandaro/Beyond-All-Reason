@@ -9,6 +9,8 @@ local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of
 --in the last KNOWN_AGE frames (ScoutedAM:Known): the contested spots and the radar of the push (order 43: no more in
 --keepArea)
 local KNOWN_AGE = 1800 --@tune 900 3600
+--order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
+local DOT_REACH = 600 --@tune 300 1200
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
 PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
 
@@ -136,10 +138,13 @@ function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 	end
 end
 
---a cell with threat for UNIT on the count turns of SAFE_ROAD from x, z, but the cell of x, z: looked at every half cell
+--a cell with threat for UNIT on the count turns of SAFE_ROAD from x, z, but the cell of x, z: looked at every half cell.
+--Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (Outweighs), asked once
 function PlacementTM:roadThreat(UNIT, x, z, count)
 	local grid, threatam, ROAD = self.ai.gridgm, self.ai.threatam, self.SAFE_ROAD
 	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
+	local toX, toZ = ROAD[2 * count - 1], ROAD[2 * count]
+	local weighed = nil ---@type boolean?
 	local lastX, lastZ = x, z
 	for k = 1, count do
 		local pointX = ROAD[2 * k - 1] --[[@as number]]
@@ -147,13 +152,63 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 		local steps = math.max(1, math.ceil(Toolbox.Distance(pointX, pointZ, lastX, lastZ) / step))
 		for s = 1, steps do
 			local i = grid:RawPosToIndex(lastX + (pointX - lastX) * s / steps, lastZ + (pointZ - lastZ) * s / steps)
-			if i and i ~= start and threatam:ThreatFor(UNIT, i) > 0 then
+			local static, mobile = 0, 0
+			if i and i ~= start then
+				static, mobile = threatam:ThreatParts(UNIT, i)
+			end
+			if static > 0 then
 				return true
+			elseif mobile > 0 then
+				if weighed == nil then
+					weighed = self:Outweighs(UNIT, x, z, toX, toZ)
+				end
+				if not weighed then
+					return true
+				end
 			end
 		end
 		lastX, lastZ = pointX, pointZ
 	end
 	return false
+end
+
+local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
+	local dx, dz = bx - ax, bz - az
+	local length = dx * dx + dz * dz
+	local s = length > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length)) or 0
+	return (px - ax - s * dx) ^ 2 + (pz - az - s * dz) ^ 2
+end
+
+--order 43 (pandaro): the enemy at a place is weighed against our units that arrive there first. A builder of type UNIT
+--at x, z going to toX, toZ: the metal of the mobile enemies (EnemyAM) whose range on the ground (DOT_REACH for a dot of
+--the radar) reaches the place or the straight road to it, against the metal of the army of the ground of the team
+--(finished, mobile, armed on the ground, not builders) that arrives at the place, in a straight line at its speed, before
+--the builder. True if ours is more
+function PlacementTM:Outweighs(UNIT, x, z, toX, toZ)
+	local enemyam, enemy = self.ai.enemyam, 0
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local reach = ENEMY.UNIT and ENEMY.UNIT.RANGE.G or DOT_REACH
+		if ENEMY.x and reach > 0 and toSegment(ENEMY.x, ENEMY.z, x, z, toX, toZ) <= reach * reach then
+			enemy = enemy + (ENEMY.UNIT and ENEMY.UNIT.metalCost or enemyam:DotMetal(ENEMY))
+		end
+	end
+	if enemy <= 0 then
+		return true
+	end
+	local time, ours = Toolbox.Distance(x, z, toX, toZ) / math.max(UNIT.speed or 0, 1), 0
+	for _, CARD in ipairs(self.ai.alliesam.ALL) do
+		local ARMY = CARD.UNIT
+		if CARD.team == self.teamId and CARD.finished and not ARMY.isImmobile and not ARMY.isBuilder then
+			local unitX, _, unitZ = nil, nil, nil
+			if ARMY.RANGE.G > 0 and ARMY.mtype ~= "air" and (ARMY.speed or 0) > 0 then
+				unitX, _, unitZ = Spring.GetUnitPosition(CARD.id)
+			end
+			if unitX and Toolbox.Distance(unitX, unitZ, toX, toZ) / ARMY.speed < time then
+				ours = ours + ARMY.metalCost
+			end
+		end
+	end
+	return ours > enemy
 end
 
 --of the first count spots of the list, in order, the ones where the team may work (BuildingsTM:MayWork, order 43: the

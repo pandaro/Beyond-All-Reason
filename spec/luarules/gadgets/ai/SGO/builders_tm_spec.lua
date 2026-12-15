@@ -666,6 +666,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(10) })
 		end)
 
+		it("weighs the mobile enemies at a spot against our army that arrives first (order 43)", function()
+			buildingstm:TakeSpot(1, ids.armmex, 103)
+			buildingstm:TakeSpot(2, ids.armmex, 104)
+			world.units[20].x, world.units[20].z = 600, 650 -- 400 elmos from the spot 3
+			world.mobileThreat[world.grid:RawPosToIndex(1000, 700)] = 270
+			local UNITS = world.ai.armygm.UNITS
+			world.enemies[1] = { id = 900, UNIT = UNITS.armwar, x = 1000, z = 800, INDEX = 1 } -- 270 of metal
+			builder:OwnerBuilt()
+			assert.are_not.equal(-ids.armmex, (orderOf(20))) -- none of ours
+			SgoTeam.place(world, 40, "armwar", 1, 1000, 600) -- 100 elmos away: it arrives first
+			world.ai.alliesam.ALL = { world.ai.alliesam:Unit(40) }
+			world.ai.builderstm:Ready(builder)
+			assert.are_not.equal(-ids.armmex, (orderOf(20))) -- 270 against 270: not more
+			SgoTeam.place(world, 41, "armwar", 1, 950, 600)
+			SgoTeam.place(world, 42, "armwar", 1, 100, 100) -- it arrives after the builder: it does not count
+			world.ai.alliesam.ALL[2] = world.ai.alliesam:Unit(41)
+			world.ai.alliesam.ALL[3] = world.ai.alliesam:Unit(42)
+			world.ai.builderstm:Ready(builder)
+			assert.are.same({ -ids.armmex, 1000, 700 }, { orderOf(20) })
+		end)
+
 		it("takes only the spots where the team may work, and counts only them (order 43)", function()
 			buildingstm.MayWork = function(_, x)
 				return x < 768

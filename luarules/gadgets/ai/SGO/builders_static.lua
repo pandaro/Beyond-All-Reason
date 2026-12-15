@@ -176,8 +176,8 @@ function BuildersTM:groundTower(builder, cheapest)
 end
 
 --a tower of the ground on our section of the front (order 39, pandaro): with holes the cheapest in a hole (FrontCell),
---else the dearest that the income lets make in the cell with the least defence; on a free place inside the cell, else
---the next cell. A line front. True if taken
+--else the dearest that the income lets make in the cell with the least defence; on a free place inside the cell, safe
+--for the builder (safeTower, order 43), else the next cell. A line front. True if taken
 function BuildersTM:frontTower(builder, holes)
 	local defID = self:groundTower(builder, holes)
 	if not defID or not self:builds(builder, defID) then
@@ -194,7 +194,7 @@ function BuildersTM:frontTower(builder, holes)
 		end
 		TRIED[i] = true
 		local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i)
-		if key and self:mayDefend(builder, defID, x, z) then
+		if key and self:mayDefend(builder, defID, x, z) and self:safeTower(builder, x, z) then
 			builder:Build("defence", key, defID, x, z)
 			builder.need = holes and "static:hole" or "static:tower"
 			placementtm:Taken()
@@ -208,6 +208,22 @@ function BuildersTM:frontTower(builder, holes)
 			self.ai.buildingstm:Release(key, builder.id)
 		end
 	end
+end
+
+--order 43 (pandaro): the place x, z of a tower is safe for the builder as a spot is: no enemy tower covers it
+--(ThreatAM, static), its mobile enemies outweighed by our army (PlacementTM:Outweighs), and a safe road (SafeRoad)
+function BuildersTM:safeTower(builder, x, z)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local builderX, _, builderZ = spGetUnitPosition(builder.id)
+	if not i or not builderX then
+		return false
+	end
+	local placementtm = self.ai.placementtm
+	local static, mobile = self.ai.threatam:ThreatParts(builder.UNIT, i)
+	if static > 0 or mobile > 0 and not placementtm:Outweighs(builder.UNIT, builderX, builderZ, x, z) then
+		return false
+	end
+	return placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil
 end
 
 --a radar of the faction near the extractor of ours closest to the builder that no radar of ours reaches (staticRadar,

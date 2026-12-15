@@ -650,7 +650,11 @@ local function newAI(world)
 	}
 	ai.threatam = {
 		ThreatFor = function(_, _, i)
-			return world.threat[i] or 0
+			return (world.threat[i] or 0) + (world.mobileThreat[i] or 0)
+		end,
+		-- world.threat of the turrets, world.mobileThreat of the mobile enemies (order 43)
+		ThreatParts = function(_, _, i)
+			return world.threat[i] or 0, world.mobileThreat[i] or 0
 		end,
 		-- world.threat as the metal of the turrets that cover the cell
 		RoadCosts = function()
@@ -719,6 +723,7 @@ local function newAI(world)
 		STARTS = {},
 		DEAD = {},
 		TURRET_LIST = world.turrets,
+		ALL = {}, -- the cards in a row: a spec puts there the ones it needs
 		LAB_LIST = world.labList, -- the labs of the alliance (LAB: x, z, halfX, halfZ)
 		-- the register: a card (id, team, defId, UNIT, x, z, finished) for every unit of world.units, by team and key
 		List = function(_, teamId, key)
@@ -1044,6 +1049,7 @@ function SgoTeam.new(spots)
 	world.starts = { [SgoTeam.TEAM] = { x = 128 + 256, z = 128 + 256 } } -- cell 2, 2
 	world.starts[SgoTeam.ENEMY_TEAM] = { x = 128 + 3 * 256, z = 128 + 2 * 256 } -- cell 4, 3
 	world.owners, world.threat, world.spotStates = {}, {}, {}
+	world.mobileThreat = {} ---@type table<integer, number> cell -> the threat of the mobile enemies there
 	world.unreachable, world.badSites, world.paths, world.costPaths = {}, {}, {}, {}
 	world.enemies, world.statics, world.blobs, world.points = {}, {}, {}, {}
 	world.enemyUnits = {} ---@type table<integer, table?> unit ID -> ENEMY of EnemyAM (set, UNIT)
