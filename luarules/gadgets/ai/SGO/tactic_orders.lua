@@ -39,10 +39,11 @@ function TacticTM:initOrders()
 	self.BUILDER_DEFS = {} ---@type table<integer, boolean> the unit def IDs of our builders, at the last look
 	self.airState = nil ---@type string? of the antiair for PlacementTM: more, hold or nil
 	--order 35 (the reaction of StrategyAM to the planes, for the team only): once armed planes of the enemy are seen
-	--(EnemyAM:AirMetal) or planes hurt us (DamageAM:AirDamage), a light antiair, urgent, and a heavy one, each once
+	--(EnemyAM:AirMetal) or planes hurt us (DamageAM:AirDamage), a light antiair, urgent, and a heavy one, each once; in
+	--the base (base: near its middle, BuildingsTM:BaseCentre; pandaro, order 36), not at the point of OrderPlace
 	self.AIR_JOBS = {
-		{ kind = "antiair", level = "urgent", size = "light", key = "air:light", since = 0 },
-		{ kind = "antiair", level = "high", size = "heavy", key = "air:heavy", since = 0 },
+		{ kind = "antiair", level = "urgent", size = "light", key = "air:light", since = 0, base = true },
+		{ kind = "antiair", level = "high", size = "heavy", key = "air:heavy", since = 0, base = true },
 	}
 	self.airFrame = nil ---@type integer? the frame the reaction started
 	self.touchesSea = nil ---@type boolean? a shipyard of ours has a place, once known
@@ -287,6 +288,10 @@ function TacticTM:OrderJob(builder)
 		end
 		if defId then
 			local x, z, role = self.ai.placementtm:OrderPlace(what, JOB.x, JOB.z)
+			if JOB.base then
+				x, z = self.ai.buildingstm:BaseCentre()
+				role = "mix"
+			end
 			if x then
 				return JOB, defId, x, z, role
 			end
