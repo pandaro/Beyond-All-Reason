@@ -1742,7 +1742,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		describe("frontTower", function()
 			local income
 			before_each(function()
-				income = 10
+				income = 5 -- it holds only the armllt (order 46)
 				world.ai.economytm.Now = function(_, resource, what)
 					return resource == "metal" and what == "income" and income or 0
 				end
@@ -1789,24 +1789,32 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 
 			it(
-				"with no urgent pair none first; then the best vote: of two as voted the cheapest, then the closest",
+				"with no urgent pair none first; then the best vote: of two as voted the dearest the income holds",
 				function()
 					world.cover[cell(3, 3)], world.cover[cell(3, 2)] = 300, 100
 					assert.is_false(builderstm:frontTower(builder, true))
-					income = 22
+					income = 22 -- 440 / 20: it holds the armhlt
 					assert.is_true(builderstm:frontTower(builder, false))
-					assert.same({ ids.armllt, cell(3, 3), "static:tower" }, placed())
+					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
-					local text = "towervote def=armllt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 nucleus=0.00 eco=0.00"
-						.. " vote=1.00 urgent=false second=armllt:%d:1.00"
-					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 2)), 1, true))
-					-- the line: 1 on the section, a quarter less a cell away; the economy of the dear one
-					income = 11
+					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 nucleus=0.00"
+						.. " near=1.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
+					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
+					-- the line: 1 on the section, a quarter less a cell away; near the same from the builder, in 3, 3
+					income = 11 -- it holds the armbeamer, not the armhlt
+					builder.job, builder.defID, builder.x = nil, nil, nil -- no big one under way (bigBlocked)
 					builderstm:Vote(builder)
 					assert.equal(0.75, voted(ids.armllt, cell(2, 3)).line)
 					assert.equal(0.5, voted(ids.armllt, cell(1, 3)).line)
-					assert.equal(0.5, voted(ids.armhlt, cell(3, 3)).eco)
-					assert.equal(0.5, voted(ids.armhlt, cell(3, 3)).score)
+					assert.equal(0.75, voted(ids.armllt, cell(2, 3)).near)
+					assert.equal(0.5, voted(ids.armllt, cell(1, 3)).near)
+					assert.equal(1.5, voted(ids.armllt, cell(2, 3)).score)
+					local ORDER = {} -- of the same vote: the dearer it holds, then the cheaper of the others
+					for n = 1, 3 do
+						ORDER[n] = builderstm.VOTES[n].defID
+					end
+					assert.same({ ids.armbeamer, ids.armllt, ids.armhlt }, ORDER)
+					assert.equal(cell(3, 3), builderstm.VOTES[3].i)
 				end
 			)
 
@@ -1819,8 +1827,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				SgoTeam.place(world, 902, "armllt", 1, 860, 640)
 				SgoTeam.place(world, 903, "armllt", 1, 860, 384)
 				assert.is_true(builderstm:frontTower(builder, false))
-				assert.same({ ids.armbeamer, cell(3, 3), "static:tower" }, placed()) -- 1 + 1, the cheaper of the big ones
-				assert.truthy(string.find(world.echoes[#world.echoes], "nucleus=1.00 eco=0.00 vote=2.00", 1, true))
+				assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed()) -- the dearer of the big ones it holds
+				assert.truthy(string.find(world.echoes[#world.echoes], "nucleus=1.00 near=1.00 vote=3.00", 1, true))
 			end)
 
 			it(
