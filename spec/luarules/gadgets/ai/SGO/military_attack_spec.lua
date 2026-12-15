@@ -361,6 +361,18 @@ describe("SGO military_attack", function()
 				assert.equal(2, GOAL.blobId)
 			end
 		)
+
+		-- order 35: a blob faster than the slowest unit of the squad stays to the defence; a line attack
+		it("never takes a mobile blob faster than the slowest unit of the squad", function()
+			world.env.DebugGM.BLACKBOX = true
+			local slowest = world.ai.squadstm:slowestSpeed(SQUAD)
+			enemy(1, 500, 384, 100).speed = slowest + 1 -- the closest to the base
+			enemy(2, 900, 900, 100).speed = slowest
+			local GOAL = {}
+			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
+			assert.equal(2, GOAL.blobId)
+			assert.equal(1, #M.lines("attack squad=%d+ units=12 kind=G speed=%d+ slowest=%d+ faster=1"))
+		end)
 	end)
 	describe("the army of an enemy team", function()
 		it("EnemyArmyPerTeam: the army of the enemy known over its teams", function()

@@ -277,7 +277,8 @@ end
 --enough, the closest to the base of the team (BuildingsTM:BaseCentre; the squad without one): the ROAD_CHOICES closest
 --in a straight line, then by road from the base (the closest in a straight line if none has a road). In GOAL: where, the
 --blob, the need there (threat) and what it lacks (need); its road is measured from the squad (MilitaryTM:assign). The
---squad to join is self.LEAD
+--squad to join is self.LEAD. Order 35 (the revisore): never a mobile blob faster than the slowest unit of the squad
+--(BLOB.speed of BlobsAM): it stays to the defence. The black box has a line attack for every attack chosen
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
 	if self:BestRatio(SQUAD) > 1 then
@@ -288,9 +289,15 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local TIED, TIED_BLOBS, TIED_KINDS, tied = self.TIED, self.TIED_BLOBS, self.TIED_KINDS, 0
 	local TIED_NEEDS, TIED_LACKS, TIED_LEADS = self.TIED_NEEDS, self.TIED_LACKS, self.TIED_LEADS
 	local atLimit = self:targetCount(SQUAD) >= self:TargetLimit()
+	local slowest, faster = self.squadstm:slowestSpeed(SQUAD), 0
 	for _, kind in ipairs(KINDS) do
 		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
-			local ratio, need, lacks, LEAD = self:candidate(SQUAD, BLOB, x, z, 1, atLimit)
+			local fast = kind ~= "STATIC" and (BLOB.speed or 0) > slowest
+			local ratio, need, lacks, LEAD = nil, nil, nil, nil ---@type number?, number?, number?, table?
+			if not fast then
+				ratio, need, lacks, LEAD = self:candidate(SQUAD, BLOB, x, z, 1, atLimit)
+			end
+			faster = faster + (fast and 1 or 0)
 			if ratio then
 				tied = tied + 1
 				TIED_BLOBS[tied], TIED[tied] = BLOB, Toolbox.DistanceSquared(baseX, baseZ, BLOB.POS.x, BLOB.POS.z)
@@ -327,6 +334,12 @@ function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = chosen.POS.x, chosen.POS.z, chosen.id, false
 	GOAL.blobKind, GOAL.cell = chosenKind, self.ai.gridgm:RawPosToIndex(chosen.POS.x, chosen.POS.z)
 	GOAL.threat, GOAL.need, GOAL.road = chosenNeed, chosenLacks, 0
+	if DebugGM.BLACKBOX then
+		local text = "squad=%d units=%d kind=%s speed=%d slowest=%d faster=%d"
+		local speed = math.floor(chosen.speed or 0)
+		text = string.format(text, SQUAD.id, #SQUAD.MEMBERS, chosenKind, speed, math.floor(slowest), faster)
+		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "attack", text)
+	end
 	return true
 end
 
