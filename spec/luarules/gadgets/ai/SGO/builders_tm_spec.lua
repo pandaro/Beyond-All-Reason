@@ -1994,25 +1994,32 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it(
-				"the balance over 1: no tower there, nor farther toward the enemy; behind it the vote goes on",
+				"the balance over 1 (order 46, rapporto-solo-cella): no tower there; the cells farther toward the enemy are voted",
 				function()
 					foe("armwar", 640, 1500) -- within 900 of the cells 2, 3 to 4, 3 only; no unit of ours
 					builderstm:Vote(builder)
-					local count, kept = #builderstm.VOTE_CELLS, {}
+					local count, kept, ahead = #builderstm.VOTE_CELLS, {}, false
 					for n = 1, builderstm.voteCount do
-						local X, Z = world.grid:IndexToGrid(builderstm.VOTES[n].i)
-						assert.is_true(X <= 2 and not (X == 2 and Z == 3)) -- toward the enemy: x, from the way 1, 0
+						local POS = world.grid.CELLS[builderstm.VOTES[n].i].POS
+						assert.is_true((POS.x - 640) ^ 2 + (POS.z - 1500) ^ 2 > 900 * 900) -- only the cells over 1 left
+						ahead = ahead or POS.x > 384 -- toward the enemy: x, from the way 1, 0; the cell 2, 3 is left
 						kept[builderstm.VOTES[n].i] = true
 					end
-					local cells = 0
+					local cells, within = 0, 0
 					for _ in pairs(kept) do
 						cells = cells + 1
 					end
-					assert.is_true(cells > 0)
+					for _, i in ipairs(builderstm.VOTE_CELLS) do
+						local POS = world.grid.CELLS[i].POS
+						within = within + ((POS.x - 640) ^ 2 + (POS.z - 1500) ^ 2 <= 900 * 900 and 1 or 0)
+					end
+					assert.is_true(cells > 0 and within > 0)
+					assert.is_true(ahead)
+					assert.equal(within, builderstm.voteStrong)
 					assert.equal(count, cells + builderstm.voteStrong) -- every candidate kept or left
-					assert.is_true(builderstm:frontTower(builder, false))
+					assert.is_true(builderstm:frontTower(builder, false)) -- 3, 2: ahead of the cell 2, 3 left, on the section
 					assert.same(
-						{ ids.armllt, cell(2, 2) },
+						{ ids.armllt, cell(3, 2) },
 						{ builder.defID, world.grid:RawPosToIndex(builder.x, builder.z) }
 					)
 					builderstm:lookLine(1800)

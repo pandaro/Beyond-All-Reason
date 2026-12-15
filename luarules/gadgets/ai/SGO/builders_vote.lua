@@ -23,8 +23,8 @@ shard_include("utility")
 --the radar too, as in PlacementTM:Outweighs) over ours (the army of the ground of the alliance, finished, and its towers
 --of the ground finished) within BALANCE_REACH of its centre; 0 with no enemy, huge with enemies and none of ours. Under
 --BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,
---builders_big.lua); over it none, and the tower goes back: the cell is left, and every candidate farther toward the
---enemy (buildingstm.wayX, wayZ) than the closest left so
+--builders_big.lua); over it none: the cell is left, and only that cell (order 46, rapporto-solo-cella: the cells
+--farther toward the enemy than it are voted as the others)
 
 local LINE_CELLS = 4 --cells from the section: the line is worth 0 there, and the cells of the lane are candidates within
 local W_LINE = 1 --@tune 0 8
@@ -65,7 +65,6 @@ function BuildersTM:initVote() --tables used again by every vote
 	--the sums of the calls of frontTower since the last line towertry, with the black box (order 45)
 	--strong (order 46): the cells left by the balance
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
-	self.VOTE_RATIO = {} ---@type number[] the balance of the candidate cells, as in VOTE_CELLS
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	--x, z and metal of the units of the balance, ours and the enemy ones, read again at every Vote
@@ -337,20 +336,12 @@ function BuildersTM:Vote(builder, onlyDefID)
 	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
 	local VOTES, count = self.VOTES, 0
 	local BX, BZ = grid:IndexToGrid(here)
-	local RATIO, wayX, wayZ, back = self.VOTE_RATIO, buildingstm.wayX or 0, buildingstm.wayZ or 0, math.huge
 	self:balanceUnits()
-	for n, i in ipairs(self.VOTE_CELLS) do
-		local POS = grid.CELLS[i].POS
-		RATIO[n] = self:balanceAt(POS.x, POS.z)
-		if RATIO[n] > BALANCE_TOP then
-			back = math.min(back, POS.x * wayX + POS.z * wayZ)
-		end
-	end
 	self.voteStrong = 0
-	for n, i in ipairs(self.VOTE_CELLS) do
+	for _, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
-		local ratio = RATIO[n]
-		if ratio > BALANCE_TOP or POS.x * wayX + POS.z * wayZ > back then
+		local ratio = self:balanceAt(POS.x, POS.z) ---@type number?
+		if ratio > BALANCE_TOP then
 			self.voteStrong = self.voteStrong + 1
 			ratio = nil
 		end
