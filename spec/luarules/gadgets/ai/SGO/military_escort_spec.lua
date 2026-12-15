@@ -290,6 +290,41 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3 cap=3 lost=0 estimate=0.20"))
 		end)
 
+		it("the front line stands back at our tower behind it, else the base; back to the front over 1 (order 41)", function()
+			postTurn()
+			local LINE = frontLine(3)
+			LINE.x, LINE.z, LINE.range, LINE.IDS = 700, 500, 300, {}
+			local behind, ahead = M.newID(), M.newID()
+			SgoTeam.place(world, behind, "armllt", 1, 500, 400)
+			SgoTeam.place(world, ahead, "armllt", 1, 900, 700) -- farther from the base than the line
+			estimate = 0.2
+			LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
+			assert.is_false(militarytm:frontBack(LINE, 2000 + militarytm.MIN_ENGAGE - 1))
+			assert.is_true(militarytm:frontBack(LINE, 2000 + militarytm.MIN_ENGAGE))
+			assert.same({ 500, 400, false }, { militarytm.backX, militarytm.backZ, LINE.fighting })
+			assert.equal(1, #M.lines("frontline event=back units=3 estimate=0.20 tower=" .. behind))
+			assert.is_false(militarytm:frontBack(LINE, 2500)) -- back, it stays
+			estimate = 1.5
+			militarytm:pushStart(2500) -- no push, no attack
+			assert.is_nil(militarytm.pushSpot)
+			assert.equal(1, #M.lines("pushwait why=back"))
+			postTurn()
+			assert.same({ 500, 400 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+			LINE.fighting = true -- in a fight there it stays
+			assert.is_false(militarytm:frontBack(LINE, 3000))
+			LINE.fighting, estimate = false, 1
+			assert.is_false(militarytm:frontBack(LINE, 3000))
+			estimate = 1.5
+			assert.is_true(militarytm:frontBack(LINE, 3000))
+			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+			assert.is_nil(militarytm.backX)
+			assert.equal(1, #M.lines("frontline event=return units=3 estimate=1.50 tower=0"))
+			world.units[behind].dead = true -- no tower behind: the middle of the base
+			LINE.fighting, LINE.fightFrame, estimate = true, 4000, 0.2
+			assert.is_true(militarytm:frontBack(LINE, 4000 + militarytm.MIN_ENGAGE))
+			assert.same({ 300, 300 }, { militarytm.backX, militarytm.backZ })
+		end)
+
 		it("is dead when its line has no unit left", function()
 			militarytm.pushSpot = 5
 			local LINE = spotLine(0, 3)
