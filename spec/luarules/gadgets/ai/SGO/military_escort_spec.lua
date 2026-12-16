@@ -358,15 +358,23 @@ describe("SGO military_escort", function()
 			assert.same({ 240, 180, 120, 60 }, spread(frontLine(4)))
 		end)
 
+		-- order 51: LINE_AHEAD (100) in front of its cell, no more the range of the line
+		it("the place 100 in front of its cell, toward the enemy", function()
+			assert.is_true(range > 100)
+			spread(frontLine(4))
+			for n = 1, 4 do
+				assert.equal(300, list[n].lineZ)
+			end
+		end)
+
 		it("a place under the fire of an enemy tower steps back a cell at a time toward the middle of the base", function()
-			local place = world.grid:RawPosToIndex(900, 200 + range)
+			local place = world.grid:RawPosToIndex(900, 300)
 			world.threat[place] = 100
 			spread(frontLine(4))
 			local x, z = list[4].lineX, list[4].lineZ
-			local length = math.sqrt((900 - 300) ^ 2 + (200 + range - 300) ^ 2)
-			assert.near(length - 256, math.sqrt((x - 300) ^ 2 + (z - 300) ^ 2), 1e-6)
+			assert.near(600 - 256, math.sqrt((x - 300) ^ 2 + (z - 300) ^ 2), 1e-6)
 			assert.is_true(world.grid:RawPosToIndex(x, z) ~= place)
-			assert.same({ 150, 200 + range }, { list[1].lineX, list[1].lineZ }) -- the others where they were
+			assert.same({ 150, 300 }, { list[1].lineX, list[1].lineZ }) -- the others where they were
 		end)
 
 		it("the whole line under fire: at the middle of the base", function()
@@ -377,6 +385,59 @@ describe("SGO military_escort", function()
 			for n = 1, 4 do
 				assert.same({ 300, 300 }, { list[n].lineX, list[n].lineZ })
 			end
+		end)
+
+		-- order 51: the FIGHT to the point of the line closest to the blob, 100 toward it at most, given again once that
+		-- point moves more than LINE_MOVE (150); the farthest a unit went from the line in the line linefight
+		describe("in a fight", function()
+			local LINE, BLOB ---@type table, table
+
+			local function fights() -- the FIGHT orders: how many, x and z of the last one
+				local ORDERS = M.ordersOf(SgoTeam.CMD.FIGHT)
+				local last = ORDERS[#ORDERS]
+				return #ORDERS, last and last.params[1][1], last and last.params[1][3]
+			end
+
+			before_each(function()
+				LINE = frontLine(4)
+				LINE.IDS = { list[1].id, list[2].id, list[3].id, list[4].id }
+				LINE.force = 216
+				M.moveTo(list, 650, 300, 1, 3)
+				M.moveTo(list, 650, 1100, 4, 4) -- gone far ahead: the blob in contact with it
+				BLOB = M.newBlob(9, 650, 1200, 1)
+				world.blobs.G[1] = BLOB
+				militarytm:turnLine(LINE, 100)
+			end)
+
+			it("the blob far from the line: the order stays on the line, at its closest point", function()
+				assert.is_true(LINE.fighting)
+				assert.same({ 4, 650, 300 }, { fights() })
+			end)
+
+			it("the blob along the line: a new order once the point moved more than LINE_MOVE", function()
+				BLOB.POS.x = 750 -- the point 650 still, 7.7 elmos aside
+				militarytm:turnLine(LINE, 110)
+				assert.equal(4, fights())
+				BLOB.POS.x = 150 -- the point 150
+				M.moveTo(list, 150, 1100, 4, 4)
+				militarytm:turnLine(LINE, 120)
+				assert.same({ 8, 150, 300 }, { fights() })
+			end)
+
+			it("the blob that comes at us: the order on it, within 100 of the line", function()
+				BLOB.POS.x, BLOB.POS.z = 400, 220 -- 20 from the cell 400
+				M.moveTo(list, 650, 300, 4, 4)
+				militarytm:turnLine(LINE, 110)
+				assert.same({ 8, 400, 220 }, { fights() })
+			end)
+
+			it("writes the farthest a unit went from the line in the line linefight", function()
+				M.moveTo(list, 650, 1300, 4, 4)
+				BLOB.POS.z = 1400
+				militarytm:turnLine(LINE, 110)
+				militarytm:endLineFight(LINE, "over", 120)
+				assert.equal(1, #M.lines("linefight post=0 units=4 metal=1 frames=20 killed=0 lost=0 how=over far=1100"))
+			end)
 		end)
 	end)
 
