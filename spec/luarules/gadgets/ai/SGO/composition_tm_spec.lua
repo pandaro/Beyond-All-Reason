@@ -24,6 +24,7 @@ describe("SGO CompositionTM", function()
 		compositiontm = world.ai.compositiontm
 		SgoTeam.place(world, LAB_ID, "armlab", world.grid:GridToIndex(2, 2))
 		rec = { id = LAB_ID, UNIT = world.DEFS[ids.armlab] }
+		world.env.ArmyList.ON = false -- the vote; the list of order 53 below
 	end)
 
 	local function income(metal)
@@ -383,6 +384,75 @@ describe("SGO CompositionTM", function()
 			assert.are_not.equal("armpw", (choose())) -- the best of the others
 			assert.are.equal(0.1, result("armpw", "returns"))
 			assert.near(0.1 + 0.9 * (1 - 0.2 / 0.3), result("armham", "returns"), 1e-9)
+		end)
+	end)
+
+	-- order 53 (pandaro, a test): armpw, armham, armrock and armwar of the list, armjeth not
+	describe("the list", function()
+		local METAL ---@type table<string, number>
+
+		before_each(function()
+			world.env.ArmyList.ON = true
+			METAL = {}
+			world.ai.labstm.ArmyMetal = function(_, defId)
+				return METAL[world.DEFS[defId].name] or 0, 0
+			end
+			income(20) -- 11 seconds: 220 of metal, armwar (270) out
+		end)
+
+		it("gives the listed unit admitted the army has the least metal of; of two the cheapest", function()
+			assert.same({ "armpw", 5 }, { choose() }) -- 300 / 54, at most 5
+			assert.equal(0, compositiontm.recordCount) -- no vote
+			METAL.armpw = 300
+			assert.same({ "armrock", 3 }, { choose() })
+			METAL.armrock = 300
+			assert.equal("armham", (choose()))
+			METAL.armham = 300
+			assert.equal("armpw", (choose())) -- armwar not admitted
+			income(30) -- 330
+			assert.equal("armwar", (choose()))
+		end)
+
+		it("gives the cheapest base with none admitted, and the antiair while it lacks", function()
+			income(1)
+			assert.equal("armpw", (choose()))
+			income(20)
+			world.DEFS[ids.armjeth].category = "antiair"
+			world.ai.militarytm.AAWant = function()
+				return 0.2
+			end
+			assert.equal("armjeth", (choose()))
+		end)
+
+		it("leaves the vote with none of the list that reaches, and when it is off", function()
+			world.unreachable[ENEMY_START] = true
+			assert.is_nil(choose())
+			world.unreachable[ENEMY_START] = nil
+			world.env.ArmyList.ON = false
+			choose()
+			assert.equal(5, compositiontm.recordCount)
+		end)
+
+		it("admits one only with none, metal and energy over 0.75 of the storage, a sniper every 10 units", function()
+			local NOW, labstm = world.ai.economytm.NOW, world.ai.labstm
+			assert.is_true(compositiontm:listAdmits(ids.armwar, "one"))
+			METAL.armwar = 270 -- alive or in a lab
+			assert.is_false(compositiontm:listAdmits(ids.armwar, "one"))
+			NOW.metal.level, NOW.metal.storage = 750, 1000
+			assert.is_false(compositiontm:listAdmits(ids.armzeus, "metal"))
+			NOW.metal.level = 751
+			assert.is_true(compositiontm:listAdmits(ids.armzeus, "metal"))
+			NOW.energy.level, NOW.energy.storage = 800, 1000
+			labstm.ARMY_METAL = { [ids.armpw] = 54 * 9 }
+			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy")) -- 9 units
+			labstm.ARMY_METAL = { [ids.armpw] = 54 * 10 }
+			assert.is_true(compositiontm:listAdmits(ids.armwar, "energy"))
+			labstm.ARMY_METAL = { [ids.armpw] = 54 * 18, [ids.armwar] = 270 } -- one of 19
+			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy"))
+			labstm.ARMY_METAL = { [ids.armpw] = 54 * 19, [ids.armwar] = 270 } -- one of 20
+			assert.is_true(compositiontm:listAdmits(ids.armwar, "energy"))
+			NOW.energy.level = 700
+			assert.is_false(compositiontm:listAdmits(ids.armwar, "energy"))
 		end)
 	end)
 

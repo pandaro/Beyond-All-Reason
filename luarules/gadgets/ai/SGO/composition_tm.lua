@@ -3,7 +3,8 @@
 --(MapGM, ControlAM). TacticTM decides why a lot is made, LabsTM orders it. Every consideration is a datum of the
 --candidate passed through a curve of TacticTM; the score is their product, a consideration at 0 is a veto. The unit is
 --drawn among the best TOP, each with a chance that grows with its score: not always the best one. The same utility
---chooses the tower that a builder makes for the defence of a point (ChooseTower): the best one, not drawn
+--chooses the tower that a builder makes for the defence of a point (ChooseTower): the best one, not drawn. Order 53 (a
+--test): the army of the ground of the labs of bots from the fixed list of ArmyList (fromList)
 CompositionTM = class(Module)
 
 shard_include("toolbox")
@@ -65,6 +66,10 @@ for n, C in ipairs(CONSIDERATIONS.army) do
 		or { input = "cost", curve = "inverse", from = T2_COST_FROM, to = T2_COST_TO, floor = C.floor }
 end
 CompositionTM.CONSIDERATIONS = CONSIDERATIONS
+local LIST_SECONDS = 0 --the to of the cost of the army (11 seconds): the dearest unit of the list of level 1 (fromList)
+for _, C in ipairs(CONSIDERATIONS.army) do
+	LIST_SECONDS = C.input == "cost" and C.to or LIST_SECONDS
+end
 local TOP = 3 --@tune 2 6 the candidates among which the unit is drawn
 local DRAW_POWER = 1 --@tune 0.5 2 the chance of a candidate is its score to this power
 local LOT_METAL = 300 --@tune 150 600 the metal of a lot: its units are this over the cost of one, between LOT_MIN and LOT_MAX
@@ -164,6 +169,11 @@ function CompositionTM:Choose(rec, purpose)
 		return nil
 	end
 	self:look(labX, labZ, air and not bombers)
+	local listed = purpose == "army" and not air and ArmyList.ON and self:fromList(CANDIDATES, advanced)
+	if listed then
+		self:unreached(rec, purpose, false)
+		return listed, self:CountOf(self.ai.armygm.DEFS[listed])
+	end
 	self:heavyOf(CANDIDATES)
 	self:score(CANDIDATES, CONSIDER)
 	local RECORD = self:draw(TOP)
@@ -233,6 +243,78 @@ function CompositionTM:fighters(labDefId, CANDIDATES)
 		self.FIGHTERS[labDefId] = LIST
 	end
 	return LIST
+end
+
+--order 53 (pandaro, a test): the unit of the army of a lab of bots from the list (ArmyList.UNITS), nil if none
+--of its candidates is listed and reaches a target (reachOf): the vote. With the mobile antiair lacking (aaLack), the
+--antiair of the lab that reaches, as before by its share. Else of the listed ones admitted the one the army has the
+--least metal of, alive or in a lab (LabsTM:ArmyMetal), of two the cheapest: admitted when it costs at most the seconds
+--of metal income where the cost of the vote ends (to of cost: 11 at level 1, T2_COST_TO at 2) and, of its kind, one
+--(none of the team alive or in a lab), metal (the metal stored over TacticTM.ENERGY_FULL of the storage), energy (so
+--the energy, and fewer than one every ARMY_LIST_SNIPE units of the army). None admitted: the cheapest base
+function CompositionTM:fromList(CANDIDATES, advanced)
+	local LIST, DEFS = ArmyList.UNITS, self.ai.armygm.DEFS
+	local antiair = self.aaLackPart > 0 and self:leastHeld(CANDIDATES, true, 0)
+	if antiair then
+		return antiair
+	end
+	local seconds = advanced and T2_COST_TO or LIST_SECONDS
+	local best = self:leastHeld(CANDIDATES, false, seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST))
+	if best then
+		return best
+	end
+	local cheapest, least = nil, math.huge ---@type integer?, number
+	for _, defId in ipairs(CANDIDATES) do
+		local UNIT = DEFS[defId]
+		if LIST[UNIT.name] == "base" and self:reachOf(UNIT.mtype) > 0 and UNIT.metalCost < least then
+			cheapest, least = defId, UNIT.metalCost
+		end
+	end
+	return cheapest
+end
+
+--of the candidates that reach a target (reachOf), of the category antiair (antiair true), or listed (ArmyList) and
+--admitted (listAdmits) with a cost of metal at most most: the one the army has the least metal of, of two the cheapest,
+--then the lowest ID; nil if none
+function CompositionTM:leastHeld(CANDIDATES, antiair, most)
+	local DEFS, labstm, LIST = self.ai.armygm.DEFS, self.ai.labstm, ArmyList.UNITS
+	local best, held, cost = nil, math.huge, math.huge ---@type integer?, number, number
+	for _, defId in ipairs(CANDIDATES) do
+		local UNIT = DEFS[defId]
+		local kind = LIST[UNIT.name]
+		local fit = antiair and UNIT.category == "antiair"
+			or not antiair and kind and UNIT.metalCost <= most and self:listAdmits(defId, kind)
+		if fit and self:reachOf(UNIT.mtype) > 0 then
+			local metal = labstm:ArmyMetal(defId)
+			if metal < held or metal == held and (UNIT.metalCost < cost or UNIT.metalCost == cost and defId < best) then
+				best, held, cost = defId, metal, UNIT.metalCost
+			end
+		end
+	end
+	return best
+end
+
+--the unit of the list of this kind may be made now (fromList)
+function CompositionTM:listAdmits(defId, kind)
+	if kind == "base" then
+		return true
+	elseif kind == "one" then
+		return self.ai.labstm:ArmyMetal(defId) <= 0
+	end
+	local resource = kind == "metal" and "metal" or "energy"
+	local economytm = self.ai.economytm
+	local storage = economytm:Now(resource, "storage")
+	if storage <= 0 or economytm:Now(resource, "level") / storage <= TacticTM.ENERGY_FULL then
+		return false
+	elseif kind == "metal" then
+		return true
+	end
+	local DEFS, units, own = self.ai.armygm.DEFS, 0, 0
+	for armyDefId, metal in pairs(self.ai.labstm.ARMY_METAL) do
+		local count = metal / math.max(DEFS[armyDefId].metalCost, 1)
+		units, own = units + count, own + (armyDefId == defId and count or 0)
+	end
+	return own + 1 <= units / ArmyList.SNIPE
 end
 
 function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID
