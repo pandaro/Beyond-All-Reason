@@ -301,6 +301,10 @@ function ArmyGM:weapons(UNIT, unitDef)
 	UNIT.paralyzer = false --some weapon that shoots by itself paralyzes
 	UNIT.strikeRange = 0 --of the weapons that shoot only by order: nuke, tactical missile, dgun
 	UNIT.strikeDamage = 0
+	--the dgun (order 52, CommanderB:dgun): of the weapon fired by order (manualFire) of the longest range, its range,
+	--its radius (damageAreaOfEffect: half the areaofeffect of the unit, so half the width of its strip) and the energy of
+	--a shot; 0 without one
+	UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 0, 0, 0
 	UNIT.antiNuke = false
 	UNIT.shieldRadius = 0
 	UNIT.carries = false --it launches drones or units
@@ -328,6 +332,10 @@ function ArmyGM:weapon(UNIT, weapon, weaponDef, SETS)
 	elseif PARAMS.bogus or set < 0 then
 		return
 	elseif weaponDef.manualFire or weaponDef.targetable > 0 then
+		if weaponDef.manualFire and weaponDef.range > UNIT.dgunRange then
+			UNIT.dgunRange, UNIT.dgunHalf = weaponDef.range, weaponDef.damageAreaOfEffect
+			UNIT.dgunCost = weaponDef.energyCost
+		end
 		UNIT.strikeRange = math.max(UNIT.strikeRange, weaponDef.range)
 		UNIT.strikeDamage = math.max(UNIT.strikeDamage, damageAt("G", weaponDef, PARAMS))
 	else

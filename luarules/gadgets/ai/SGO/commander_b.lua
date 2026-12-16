@@ -16,11 +16,15 @@ shard_include("builders_b")
 --The one it follows dead, fled or without a job: the highest step that can be, else 2 (the static).
 --A point of the front line of the alliance as expander or static (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees as every builder (BuildersTM:flee, order 50)
+--The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there
 CommanderB = class(BuildersB)
 
 local STEPS = { "expansion", "static", "static1", "t2mex", "t2static", "t2eco" } --the names of the steps, for the lines
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetTeamResources = Spring.GetTeamResources
+local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
+local spGetUnitIsDead = Spring.GetUnitIsDead
 
 function CommanderB:Name()
 	return "CommanderB"
@@ -35,11 +39,20 @@ function CommanderB:Init()
 	self.SPOTS, self.COST = {}, {} ---@type integer[], (number|false)[] the spots of its lane and their roads (expand)
 	self.AHEAD = {} ---@type boolean[] the spot is ahead of it (expand)
 	self.towerAhead = false ---@type boolean expand found an enemy tower between it and its next extractor
+	--the dgun: the allies by it (x, z, metal; stripMetal), and the shot given, for its line (dgunLine)
+	self.NEAR_X, self.NEAR_Z, self.NEAR_M = {}, {}, {} ---@type number[], number[], number[]
+	self.DGUN_PARAMS = { 0, CMD.MANUALFIRE, 0, 0 } ---@type number[] of CMD.INSERT: first, the command, no option, target
+	self.dgunID = nil ---@type integer? the target of the shot given
+	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command seen
+	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
 	BuildersB.Init(self)
 end
 
 function CommanderB:OwnerDead() --no more a point of the front line
 	self.ai.alliesam:CommanderAt(self.ai.builderstm.teamId, nil, nil)
+	if self.dgunID then
+		self:dgunLine(self.game:Frame())
+	end
 	BuildersB.OwnerDead(self)
 end
 
@@ -99,6 +112,9 @@ end
 --its turn (BuildersTM:Update), after the opening: out of home its step, a new step or another one to follow a new job;
 --then its point of the front line
 function CommanderB:Turn(frame)
+	if self.ready then
+		self:dgun(frame)
+	end
 	if not self.ready or not self.ai.tactictm:OpeningOver() then
 		return
 	elseif not self.home then
@@ -258,4 +274,102 @@ function CommanderB:laneCentre()
 	end
 	local POS = grid.CELLS[best].POS
 	return POS.x, POS.z
+end
+
+--the dgun (order 52, pandaro). A shot given waits for its command (CMD.MANUALFIRE) to come and go, BuildersTM.ORDER_GRACE
+--frames at most for it to come; then its line dgun. Else it fires with more energy stored than a shot costs, at the
+--known enemy of the ground (EnemyAM LIST with its type and a place: not of the air, not under the water, not a
+--commander, to whom the dgun does no harm) within the range of the dgun of the most metal whose strip (stripMetal) has no
+--more metal of the alliance than it; the first of two. The shot goes in front of its orders (CMD.INSERT at 0), so after
+--it the commander goes on with them: its job, its place promised and its building stay
+function CommanderB:dgun(frame)
+	if self.dgunID then
+		local firing = spGetUnitCurrentCommand(self.id) == CMD.MANUALFIRE
+		self.dgunSeen = self.dgunSeen or firing
+		if firing or not self.dgunSeen and frame - self.dgunFrame <= BuildersTM.ORDER_GRACE then
+			return
+		end
+		self:dgunLine(frame)
+	end
+	local UNIT = self.UNIT
+	local range, cost = UNIT.dgunRange or 0, UNIT.dgunCost or 0
+	local energy = range > 0 and spGetTeamResources(self.ai.id, "energy") or 0
+	local x, _, z = spGetUnitPosition(self.id)
+	if energy <= cost or not x then
+		return
+	end
+	local near = self:nearAllies(x, z, range + (UNIT.dgunHalf or 0))
+	local BEST, most, allies = nil, 0, 0 ---@type table?, number, number
+	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
+		local TARGET = ENEMY.UNIT
+		local can = ENEMY.id and ENEMY.x and TARGET and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
+		if can and TARGET.category ~= "commander" and (TARGET.metalCost or 0) > most then
+			if (ENEMY.x - x) ^ 2 + (ENEMY.z - z) ^ 2 <= range * range then
+				local metal = self:stripMetal(near, x, z, ENEMY.x, ENEMY.z)
+				if metal <= TARGET.metalCost then
+					BEST, most, allies = ENEMY, TARGET.metalCost, metal
+				end
+			end
+		end
+	end
+	if BEST then
+		self.dgunID, self.dgunFrame, self.dgunSeen = BEST.id, frame, false
+		self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = BEST.UNIT.name, most, allies, energy
+		self.DGUN_PARAMS[4] = BEST.id
+		self.game:GiveOrder(self.id, CMD.INSERT, self.DGUN_PARAMS, CMD.OPT_ALT, "1-1")
+	end
+end
+
+--the units of the alliance but itself within reach of x, z: in NEAR_X, NEAR_Z, NEAR_M (a building at the place of its
+--card, a mobile unit where it is now; its whole metal); how many
+function CommanderB:nearAllies(x, z, reach)
+	local NX, NZ, NM, count = self.NEAR_X, self.NEAR_Z, self.NEAR_M, 0
+	for _, CARD in ipairs(self.ai.alliesam.ALL) do
+		local unitX, unitZ = CARD.x, CARD.z
+		if not CARD.UNIT.isImmobile then
+			unitX, _, unitZ = spGetUnitPosition(CARD.id)
+		end
+		if CARD.id ~= self.id and unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 <= reach * reach then
+			count = count + 1
+			NX[count], NZ[count], NM[count] = unitX, unitZ, CARD.UNIT.metalCost or 0
+		end
+	end
+	return count
+end
+
+--the metal of the first near allies of nearAllies in the strip of a shot from x, z toward toX, toZ: as long as the range
+--of the dgun from x, z, its half width dgunHalf on each side of the line (a unit by its middle)
+function CommanderB:stripMetal(near, x, z, toX, toZ)
+	local length = math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2)
+	local UNIT = self.UNIT
+	local alongX, alongZ = length > 0 and (toX - x) / length or 1, length > 0 and (toZ - z) / length or 0
+	local metal = 0
+	for n = 1, near do
+		local dx, dz = self.NEAR_X[n] - x, self.NEAR_Z[n] - z
+		local along = dx * alongX + dz * alongZ
+		if along >= 0 and along <= UNIT.dgunRange and math.abs(dx * alongZ - dz * alongX) <= UNIT.dgunHalf then
+			metal = metal + self.NEAR_M[n]
+		end
+	end
+	return metal
+end
+
+--the line dgun of the shot given: its target, its metal, the metal of the alliance in its strip, the energy stored, the
+--command seen (given) and the target dead or dying since (hit)
+function CommanderB:dgunLine(frame)
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"unit=%d target=%d def=%s metal=%d allies=%d energy=%d given=%d hit=%d",
+			self.id,
+			self.dgunID,
+			self.dgunName,
+			self.dgunMetal,
+			self.dgunAllies,
+			self.dgunEnergy,
+			self.dgunSeen and 1 or 0,
+			spGetUnitIsDead(self.dgunID) ~= false and 1 or 0
+		)
+		DebugGM.BB(frame, self.ai.builderstm.teamId, "dgun", text)
+	end
+	self.dgunID = nil
 end

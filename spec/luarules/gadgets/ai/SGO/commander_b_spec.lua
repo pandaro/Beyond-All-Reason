@@ -364,4 +364,116 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=2 ratio=0.00"))
 		end)
 	end)
+
+	-- order 52: the dgun, at 250 of range, 18 of half width, 500 of energy a shot (as armcom)
+	describe("its dgun", function()
+		local CMD = SgoTeam.CMD
+
+		before_each(function()
+			local UNIT = world.ai.armygm.UNITS.armcom
+			UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 250, 18, 500
+			world.energy = 501
+			world.orders = {}
+		end)
+
+		local function enemy(id, name, x, z) -- an enemy known, in its place in the world too
+			local LIST = world.ai.enemyam.LIST
+			LIST[#LIST + 1] = { id = id, UNIT = world.DEFS[world.ids[name]], x = x, z = z }
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+		end
+
+		local function ally(id, name, x, z) -- a unit of the alliance, finished
+			SgoTeam.place(world, id, name, 1, x, z)
+			local ALL = world.ai.alliesam.ALL
+			ALL[#ALL + 1] = { id = id, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids[name]], finished = true }
+		end
+
+		local function shot() -- the target of the shot given at this turn, nil without one
+			world.frame = world.frame + 1
+			local before = #world.orders
+			commander:Turn(world.frame)
+			local order = world.orders[before + 1]
+			if not order then
+				return nil
+			end
+			assert.same({ CMD.INSERT }, order.commands)
+			assert.same({ CMD.OPT_ALT }, order.options)
+			assert.same({ 0, CMD.MANUALFIRE, 0 }, { order.params[1][1], order.params[1][2], order.params[1][3] })
+			return order.params[1][4]
+		end
+
+		it("fires with more energy than a shot costs", function()
+			enemy(901, "armwar", 584, 384)
+			world.energy = 499
+			assert.is_nil(shot())
+			world.energy = 501
+			assert.equal(901, shot())
+		end)
+
+		it("fires at an enemy within its range, not beyond it", function()
+			enemy(901, "armwar", 384 + 251, 384)
+			assert.is_nil(shot())
+			world.ai.enemyam.LIST[1].x = 384 + 249
+			assert.equal(901, shot())
+		end)
+
+		it("never at a commander of the enemy, nor at a plane", function()
+			enemy(901, "armcom", 484, 384)
+			assert.is_nil(shot())
+			world.ai.armygm.UNITS.armwar.mtype = "air"
+			enemy(902, "armwar", 484, 400)
+			assert.is_nil(shot())
+		end)
+
+		it("of two targets at the one of the most metal", function()
+			enemy(901, "armpw", 484, 384) -- 54
+			enemy(902, "armwar", 384, 484) -- 270
+			assert.equal(902, shot())
+		end)
+
+		it("over an ally in the strip of less metal, not of more; an ally to the side does not count", function()
+			enemy(901, "armpw", 584, 384) -- 54
+			ally(801, "armflea", 484, 384) -- 21: in the strip
+			assert.equal(901, shot())
+			world.orders, commander.dgunID = {}, nil
+			ally(802, "armrock", 600, 400) -- 120: in the strip, beyond the target, 16 from its line
+			assert.is_nil(shot())
+			world.units[802].z = 384 + 19 -- out of the strip by 1
+			assert.equal(901, shot())
+		end)
+
+		it("while it builds: the shot in front of its orders, its job and its building stay", function()
+			enemy(901, "armwar", 584, 384)
+			commander.job, commander.key, commander.buildingID, commander.orderFrame = "solar", 7, 950, 0
+			world.units[10].cmd = -world.ids.armsolar
+			assert.equal(901, shot())
+			world.units[10].cmd = CMD.MANUALFIRE
+			world.frame = world.frame + 60
+			builderstm:check(commander)
+			assert.same({ "solar", 7, 950 }, { commander.job, commander.key, commander.buildingID })
+		end)
+
+		it("while it flees", function()
+			enemy(901, "armwar", 584, 384)
+			commander.home = true
+			assert.equal(901, shot())
+		end)
+
+		it("waits for the shot given, then writes it: hit, or not given", function()
+			enemy(901, "armwar", 584, 384)
+			enemy(902, "armpw", 384, 584)
+			assert.equal(901, shot())
+			world.units[10].cmd = CMD.MANUALFIRE
+			assert.is_nil(shot()) -- firing
+			world.units[10].cmd = nil
+			world.units[901].dying = true
+			table.remove(world.ai.enemyam.LIST, 1) -- as EnemyAM at its death
+			assert.equal(902, shot()) -- the next one, once the first is done
+			assert.equal(1, lines("dgun unit=10 target=901 def=armwar metal=270 allies=0 energy=501 given=1 hit=1"))
+			assert.is_nil(shot()) -- its command not come yet
+			world.frame = world.frame + 30 -- never come
+			assert.equal(902, shot()) -- written, and given again
+			assert.equal(1, lines("target=902 def=armpw metal=54 allies=0 energy=501 given=0 hit=0"))
+		end)
+	end)
 end)

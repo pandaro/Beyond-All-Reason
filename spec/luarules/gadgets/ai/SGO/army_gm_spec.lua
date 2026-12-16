@@ -74,6 +74,8 @@ local PLAIN_WEAPON = {
 	interceptor = 0,
 	targetable = 0,
 	manualFire = false,
+	damageAreaOfEffect = 8,
+	energyCost = 0,
 	waterWeapon = false,
 	paralyzer = false,
 }
@@ -418,6 +420,15 @@ describe("SGO ArmyGM", function()
 
 			assert.same({ 72000, 0, 0 }, { nuke.strikeRange, nuke.maxRange, nuke.threat })
 			assert.same({ 250, 50, 300, 25 }, { com.strikeRange, com.strikeDamage, com.RANGE.G, com.DPS.G })
+		end)
+
+		it("reads the dgun from the weapon fired by order: range, half its width and the energy of a shot (order 52)", function()
+			local dgun = gun({ range = 250, manualFire = true, damageAreaOfEffect = 18, energyCost = 500 })
+			local com = known(unit("armcom", { weapons = { gun(), dgun } }))
+			local nuke = known(building("armsilo", { weapons = { gun({ range = 72000, targetable = 1 }) } }))
+
+			assert.same({ 250, 18, 500 }, { com.dgunRange, com.dgunHalf, com.dgunCost })
+			assert.same({ 0, 0, 0 }, { nuke.dgunRange, nuke.dgunHalf, nuke.dgunCost })
 		end)
 
 		it("knows shields, antinukes and drones", function()

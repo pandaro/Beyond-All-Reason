@@ -21,6 +21,8 @@ local SgoTeam = {
 		ATTACK = 20,
 		REPAIR = 40,
 		RECLAIM = 90,
+		INSERT = 1,
+		MANUALFIRE = 105,
 		OPT_SHIFT = 32,
 		OPT_ALT = 128,
 	},
