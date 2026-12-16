@@ -7,7 +7,7 @@
 --builders_posts.lua)
 
 local BIG_NEED = 2 --builders that make a tower big
-BuildersTM.BIG_NEED = BIG_NEED --for the vote (builders_vote.lua) and the bastion (builders_static.lua)
+BuildersTM.BIG_NEED = BIG_NEED --for the vote (builders_vote.lua)
 
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spGetGameFrame = Spring.GetGameFrame

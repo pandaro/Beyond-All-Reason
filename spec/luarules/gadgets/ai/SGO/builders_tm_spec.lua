@@ -2195,49 +2195,82 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true((builder.x - POS.x) ^ 2 + (builder.z - POS.z) ^ 2 > 130 * 130)
 			end)
 
-			it(
-				"the nano behind a big tower out of the base, one at a time, with metal and energy (order 44)",
-				function()
-					local level = 500
+			-- order 52: the nano where there are many towers (armnanotc 230 of metal, 400 of build distance)
+			describe("the nano of the towers", function()
+				local level
+				before_each(function()
+					level = 500
 					world.ai.economytm.Now = function(_, resource, what)
 						if resource == "metal" then
 							return what == "income" and income or 0
 						end
 						return what == "storage" and 1000 or what == "level" and level or 0
 					end
-					builderstm.InBase = function(_, x)
-						return x < 512
-					end
 					builderstm.DEFS.nano = ids.armnanotc
-					world.DEFS[ids.armnanotc].metalCost = 230
-					income = 12 -- armnanotc costs 230: 11.5
-					SgoTeam.place(world, 906, "armhlt", 1, 896, 640) -- finished, out of the base
-					SgoTeam.place(world, 907, "armllt", 1, 300, 640) -- a light one: none
+					income = 12 -- 230 x TOWER_INCOME 0.05: 11.5
+				end)
+
+				local made = 900
+				local function towers(name, ...) -- towers of ours finished at x, z, x, z...
+					local XZ = { ... }
+					for n = 1, #XZ, 2 do
+						made = made + 1
+						SgoTeam.place(world, made, name, 1, XZ[n], XZ[n + 1])
+					end
+				end
+
+				local function nanoAt() -- where the builder goes to make it
+					assert.same({ "frontnano", ids.armnanotc }, { builder.job, builder.defID })
+					return builder.x, builder.z
+				end
+
+				it("a light tower alone: none; a group of light ones over the cost: one, with metal and energy", function()
+					towers("armllt", 640, 400)
+					assert.is_false(builderstm:frontNano(builder)) -- 85
+					towers("armllt", 640, 460, 700, 400)
 					level = 100 -- energy 10%: not enough
 					assert.is_false(builderstm:frontNano(builder))
-					level = 500
+					level, income = 500, 11
+					assert.is_false(builderstm:frontNano(builder))
+					income = 12
 					assert.is_true(builderstm:frontNano(builder))
-					assert.same({ "frontnano", ids.armnanotc }, { builder.job, builder.defID })
-					local distance = math.sqrt((builder.x - 896) ^ 2 + (builder.z - 640) ^ 2)
-					assert.is_true(distance >= 130 and distance <= 400)
-					assert.is_true(builder.x < 896) -- behind it, toward the base
-					assert.truthy(string.find(world.echoes[#world.echoes], "frontnano tower=906 def=armhlt", 1, true))
-					assert.same({ 1, 0 }, {
-						(buildingstm:CountOf(ids.armnanotc)),
-						(buildingstm:CountOf(ids.armnanotc, "outpost")), -- not one TacticTM wants in the base
-					})
+					local x, z = nanoAt()
+					assert.is_true((x - 640) ^ 2 + (z - 460) ^ 2 <= 400 * 400 and (x - 700) ^ 2 + (z - 400) ^ 2 <= 400 * 400)
+					assert.truthy(string.find(world.echoes[#world.echoes], "frontnano towers=3 metal=255", 1, true))
 					SgoTeam.place(world, 22, "armck", cell(3, 3))
 					local other = SgoTeam.behaviour(world, 22)
 					other.ready = true
 					assert.is_false(builderstm:frontNano(other)) -- one under way at a time
-					builder.job = nil
-					SgoTeam.place(world, 908, "armnanotc", 1, builder.x, builder.z) -- it is there
-					assert.is_false(builderstm:frontNano(other))
-					world.units[908] = nil
-					income = 11
-					assert.is_false(builderstm:frontNano(other))
-				end
-			)
+				end)
+
+				it("a heavy tower alone: one", function()
+					towers("armhlt", 640, 400)
+					assert.is_true(builderstm:frontNano(builder))
+					assert.truthy(string.find(world.echoes[#world.echoes], "frontnano towers=1 metal=440", 1, true))
+				end)
+
+				it("a group a nano of ours reaches already: none", function()
+					towers("armllt", 640, 400, 640, 460, 700, 400)
+					SgoTeam.place(world, 950, "armnanotc", 1, 500, 400)
+					assert.is_false(builderstm:frontNano(builder))
+				end)
+
+				it("of two groups apart the one of more metal", function()
+					towers("armllt", 900, 400, 900, 460, 960, 400) -- 255
+					towers("armhlt", 128, 400) -- 440: no middle of a cell within 400 of both
+					assert.is_true(builderstm:frontNano(builder))
+					local x, z = nanoAt()
+					assert.is_true((x - 128) ^ 2 + (z - 400) ^ 2 <= 400 * 400)
+				end)
+
+				it("under the fire of an enemy tower: none", function()
+					towers("armhlt", 640, 400)
+					for i = 1, world.grid.gridArea do
+						world.threat[i] = 100
+					end
+					assert.is_false(builderstm:frontNano(builder))
+				end)
+			end)
 
 			it("a big tower: the lines start and done (order 40; nobody is called to it, order 46)", function()
 				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt

@@ -12,7 +12,7 @@ local AA2_E_FULL = 0.5 --@tune 0.25 0.75 E full over it
 local AA2_M_FULL = 0.1 --@tune 0.05 0.3 M full over it
 local FLAK_E_FULL_LOW = 0.1 --@tune 0.05 0.3 flak: E full over it
 local FLAK_E_FULL_HIGH = 0.5 --@tune 0.3 0.75 and under it
---the nano turret behind a big tower of the line (order 44, frontNano): the energy full over it
+--the nano turret where there are many towers (order 52, frontNano): the energy full over it
 local FRONT_NANO_E = 0.1 --@tune 0.05 0.3
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 local TURRET_KEY = "turret" --the same of a tower
@@ -88,17 +88,18 @@ function BuildersTM:staticTry(builder, job) --the job done by the builder, true 
 	return defID ~= nil and self:staticAntiair(builder, defID, job)
 end
 
---the bastion (order 44, pandaro): a big tower of ours (BIG_NEED) finished out of the base without a nano turret of ours
---within its build distance gets one behind it, toward the middle of the base: the point half the build distance behind
---it, the free place closest to it in a cell of the role outpost at least TOWER_APART from every tower (PlaceNear with a
---layer, TowerRoom), within the build distance, safe for the builder (safeTower). The tower closest to the builder; one
---under way at a time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full
---over FRONT_NANO_E. A line frontnano. True if taken
+--the nano turret where there are many towers (order 52, pandaro; order 44 before): of the cells around our towers of
+--the ground finished (the cell of each and the 8 next to it), the one whose middle has within the build distance of the
+--nano the most metal of towers that no nano turret of ours, built or under way, reaches (coverMetal); only behind the
+--line (BuildingsTM:Passed; any without a line) and out of the fire of the known enemy towers (ThreatAM, static). Only
+--if that metal is more than the cost of the nano; the free place closest to the middle of the cell (PlaceNear with a
+--layer, TowerRoom) must still cover more than the cost, and be safe for the builder (safeTower). One under way at a
+--time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
+--FRONT_NANO_E. A line frontnano. True if taken
 function BuildersTM:frontNano(builder)
 	local defID = self.DEFS.nano
-	local x, _, z = spGetUnitPosition(builder.id)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not defID or not x or not baseX or not self:builds(builder, defID) then
+	local x = spGetUnitPosition(builder.id)
+	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
 	local NANO, economytm = self.ai.armygm.DEFS[defID], self.ai.economytm
@@ -111,43 +112,59 @@ function BuildersTM:frontNano(builder)
 			return false
 		end
 	end
-	local reach = NANO.buildDistance or 0
-	local alliesam, best, least = self.ai.alliesam, nil, math.huge ---@type table, table?, number
-	for _, CARD in ipairs(alliesam:List(self.teamId, TURRET_KEY)) do
-		local big = CARD.finished and CARD.x and self:towerNeed(builder, CARD.defId) >= self.BIG_NEED
-		local distance = big and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
-		if distance < least and not self:InBase(CARD.x, CARD.z) and not self:nanoWithin(CARD.x, CARD.z, reach) then
-			best, least = CARD, distance
+	local reach, grid, buildingstm = NANO.buildDistance or 0, self.ai.gridgm, self.ai.buildingstm
+	local threatam, best, most = self.ai.threatam, nil, NANO.metalCost ---@type table, integer?, number
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
+		local i = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0 and grid:RawPosToIndex(CARD.x, CARD.z)
+		if i and not self:nanoWithin(CARD.x, CARD.z, reach) then
+			local NEXT = grid.NEIGHBOURS[i]
+			for n = 0, #NEXT do
+				local cell = n == 0 and i or NEXT[n]
+				local POS = grid.CELLS[cell].POS
+				local metal = self:coverMetal(POS.x, POS.z, reach)
+				if metal > most and buildingstm:Passed(POS.x, POS.z) ~= false then
+					if threatam:ThreatParts(builder.UNIT, cell) <= 0 then
+						best, most = cell, metal
+					end
+				end
+			end
 		end
 	end
-	if not best or not self:mayDefend(builder, defID, best.x, best.z) then
+	local POS = best and grid.CELLS[best].POS
+	if not POS or not self:mayDefend(builder, defID, POS.x, POS.z) then
 		return false
 	end
-	local back = math.max(math.sqrt((baseX - best.x) ^ 2 + (baseZ - best.z) ^ 2), 1)
-	local pointX, pointZ = best.x + (baseX - best.x) * reach / 2 / back, best.z + (baseZ - best.z) * reach / 2 / back
 	local placementtm = self.ai.placementtm
-	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, pointX, pointZ, "G")
+	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, POS.x, POS.z, "G")
 	if not key then
 		return false
-	elseif
-		(placeX - best.x) ^ 2 + (placeZ - best.z) ^ 2 > reach * reach or not self:safeTower(builder, placeX, placeZ)
-	then
+	end
+	local metal, towers = self:coverMetal(placeX, placeZ, reach)
+	if metal <= NANO.metalCost or not self:safeTower(builder, placeX, placeZ) then
 		self.ai.buildingstm:Release(key, builder.id)
 		return false
 	end
 	builder:Build("frontnano", key, defID, placeX, placeZ)
 	builder.need = "frontnano"
 	if DebugGM.BLACKBOX then
-		local text = "tower=%d def=%s x=%d z=%d income=%.1f"
-		local name = best.UNIT.name
-		DebugGM.BB(
-			spGetGameFrame(),
-			self.teamId,
-			"frontnano",
-			string.format(text, best.id, name, placeX, placeZ, income)
-		)
+		local text = "towers=%d metal=%d x=%d z=%d income=%.1f"
+		DebugGM.BB(spGetGameFrame(), self.teamId, "frontnano", string.format(text, towers, metal, placeX, placeZ, income))
 	end
 	return true
+end
+
+--the metal of our towers of the ground finished within reach of x, z that no nano turret of ours reaches, and how many
+function BuildersTM:coverMetal(x, z, reach)
+	local metal, towers = 0, 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
+		local ground = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0
+		if ground and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
+			if not self:nanoWithin(CARD.x, CARD.z, reach) then
+				metal, towers = metal + CARD.UNIT.metalCost, towers + 1
+			end
+		end
+	end
+	return metal, towers
 end
 
 function BuildersTM:nanoWithin(x, z, reach) --a nano turret of ours, built or under way, within reach of x, z
