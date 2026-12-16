@@ -419,14 +419,16 @@ function TacticTM:ecoCheck()
 	end
 end
 
---the expanders of the row (not eco, not static) are fewer than the ones wanted: the free and safe spots over
---EXPANDERS_PER_SPOT, up. And the free and safe spots, the expanders wanted, the expanders
-function TacticTM:ExpandersShort()
+--the expanders of the row (not eco, not static, order 48: not following a builder of level 2, not except) are fewer
+--than the ones wanted: the free and safe spots over EXPANDERS_PER_SPOT, up. And the free and safe spots, the expanders
+--wanted, the expanders
+function TacticTM:ExpandersShort(except)
 	local safe = self.ai.placementtm:SafeSpots()
 	local wanted, expanders = math.ceil(safe / EXPANDERS_PER_SPOT), 0
-	for _, builder in ipairs(self.ai.builderstm.LIST) do
-		local row = self:inRow(builder) and not self.ECO[builder.id]
-		expanders = expanders + ((row and not self.STATIC[builder.id]) and 1 or 0)
+	local builderstm = self.ai.builderstm
+	for _, builder in ipairs(builderstm.LIST) do
+		local row = self:inRow(builder) and not self.ECO[builder.id] and builder ~= except
+		expanders = expanders + ((row and not self.STATIC[builder.id] and not builderstm:FollowsT2(builder)) and 1 or 0)
 	end
 	return expanders < wanted, safe, wanted, expanders
 end

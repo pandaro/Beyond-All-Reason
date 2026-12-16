@@ -292,13 +292,17 @@ function BuildersTM:Planned(layer, x, z)
 	return false
 end
 
---order 43 (pandaro): the commander after the opening, out of home: the closest extractor with the rule of the others
---(expanderMex), else it follows the chief of the group of the towers if there is one (order 46), else the nano turret
+--order 43 (pandaro): the commander after the opening, out of home: it follows the builder of level 2 that leads for it
+--(order 48, commanderLeader: the defence, else the first of the extractors); else the closest extractor with the rule of
+--the others (expanderMex), else it follows the chief of the group of the towers if there is one (order 46), else the nano turret
 --behind a big tower (frontNano, order 44), else a tower on its section of the line as a static (frontTower: an urgent
 --one first, then the best vote, order 44), else to the cell of its section closest to it (BuildingsTM:ClosestFront),
 --where it waits. Never a radar, never the help of the lab. True
 function BuildersTM:commanderJob(builder)
-	if self:expanderMex(builder) then
+	local leader = self:commanderLeader()
+	if leader then
+		return self:follow(builder, leader)
+	elseif self:expanderMex(builder) then
 		return true
 	elseif self:groupChief() then
 		return self:follow(builder, self.chief)
@@ -322,9 +326,18 @@ end
 
 --order 43 (pandaro): the commander stays at the front until the first enemy unit of level 2 is seen (EnemyAM.T2_SEEN
 --over 0 for any enemy team), then it goes home and stays there as one fled (home) to the end: a line commander
---event=t2back
+--event=t2back. Order 48: not while a builder of level 2 leads for it (commanderLeader); home for it, it follows one that
+--leads when its health is full (flee): a line commander event=t2follow
 function BuildersTM:t2Back(builder, part, frame)
-	if builder.t2back then
+	if self:commanderLeader() then
+		if builder.t2back then
+			builder.t2back = false
+			if DebugGM.BLACKBOX then
+				DebugGM.BB(frame, self.teamId, "commander", string.format("unit=%d event=t2follow", builder.id))
+			end
+		end
+		return
+	elseif builder.t2back then
 		return
 	end
 	local seen = false
@@ -549,7 +562,10 @@ function BuildersTM:roleJob(builder)
 		return self:commanderJob(builder)
 	end
 	local role = tactictm:BuilderRole(builder)
-	if role == "static" then --the group of the towers (order 46): the chief its own jobs, the others follow it
+	local leader = role ~= "static" and self:t2Leader(builder, role) --order 48: the roles over the roles
+	if leader and (role ~= "expansion" or not tactictm:ExpandersShort(builder)) then
+		return self:follow(builder, leader)
+	elseif role == "static" then --the group of the towers (order 46): the chief its own jobs, the others follow it
 		return self:groupJob(builder)
 	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
@@ -636,10 +652,18 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander of the row (order 39): a geothermal or an extractor, else it goes to the group of the towers (joinGroup,
---order 46). The commander has its own jobs (commanderJob, order 43)
+--an expander of the row (order 39): a geothermal or an extractor, else it follows the first of the extractors of level
+--2 if it leads (order 48), else it goes to the group of the towers (joinGroup, order 46). The commander has its own jobs
+--(commanderJob, order 43)
 function BuildersTM:expansionJob(builder)
-	return self:tryGeo(builder) or self:expanderMex(builder) or self:joinGroup(builder)
+	if self:tryGeo(builder) or self:expanderMex(builder) then
+		return true
+	end
+	local leader = self:t2Leader(builder, "expansion")
+	if leader then
+		return self:follow(builder, leader)
+	end
+	return self:joinGroup(builder)
 end
 
 function BuildersTM:expanderMex(builder) --the next extractor (tryMex), of the expansion
