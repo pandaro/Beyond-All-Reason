@@ -16,11 +16,12 @@
 --tower of the ground closest to the fight, toward the base (else the middle of the base), and stays there; back to the
 --front (order 42) after QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both where it was when it
 --stood back and at the tower: no enemy stronger around it either. Back at the front it spreads again.
---The units of a post (its line) stand still in a small line in front of it (of every cell of the section, for the
---front line), on the side of the enemy, at LINE_AHEAD (their longest range and 100) from it, across the way to the
---enemy, a unit every LINE_SPACING; a MOVE to its place, given again only once the place moved more than LINE_MOVE. The
---enemy: the closest blob of the ground within LINE_SIGHT of the cell, else the closest start of an enemy team, else the
---front (TacticTM:FrontPoint).
+--The units of a post (its line) stand still in a small line in front of it (of the cells of the section, for the
+--front line, by their weight: order 50, linePlaces), on the side of the enemy, at the longest range of its units from
+--it, across the way to the enemy, a unit every LINE_SPACING; a place under the fire of a known enemy tower steps back
+--(clearOfTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
+--closest blob of the ground if it is closer than the closest start of an enemy team, else that start, else the front
+--(TacticTM:FrontPoint).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the whole line FIGHTs to it, one order for the fight; the estimate of a
 --fight is where the blob is, with the metal of the whole line; QUIET_FRAMES without a contact, the fight is over and
@@ -32,9 +33,7 @@
 --fight of a line; a line frontline when the front line stands back or returns; a line spread every 30 seconds
 
 --TEMPORARY: the numbers of the lines
-local LINE_AHEAD = 100 --@tune 0 400 elmos beyond the longest range of its units at which a line stands from its post
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
-local LINE_SIGHT = 2500 --@tune 1500 4000 elmos from the post within which a blob of the ground gives the enemy side
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
@@ -53,6 +52,7 @@ local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
 local mathFloor = math.floor
+local mathExp = math.exp
 local HUGE = math.huge
 
 local function byLineKey(a, b) --along the line, the first cell first (linePlaces)
@@ -74,6 +74,10 @@ function MilitaryTM:initEscort()
 	self.gatherX, self.gatherZ, self.gatherFrame = nil, nil, 0 ---@type number?, number?, integer a push gathers (order 42)
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
 	self.spreadFrame = -SPREAD_FRAMES ---@type integer the last line spread
+	self.LINE_W, self.LINE_ENEMY = {}, {} ---@type number[], number[] by point: the weights summed, the enemy (lineWeights)
+	--of the front line at its last linePlaces, for the line spread: the highest and the lowest weight, the cell of the
+	--highest, the most advanced builder (its ID and cell, 0 if none)
+	self.weightMost, self.weightLeast, self.weightCell, self.advancedID, self.advancedCell = 0, 0, 0, 0, 0
 end
 
 function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the count ones; the new count
@@ -416,19 +420,119 @@ function MilitaryTM:lineFight(LINE, BLOB) --one FIGHT to the blob for all the un
 	end
 end
 
---the side of the enemy from x, z: the closest blob of the ground within LINE_SIGHT, else enemySide; nil if none
+--the side of the enemy from x, z (order 50): the closest blob of the ground if it is closer than enemySide, else that;
+--nil if none
 function MilitaryTM:lineEnemySide(x, z)
-	local bestX, bestZ, closest = nil, nil, LINE_SIGHT * LINE_SIGHT ---@type number?, number?, number
+	local bestX, bestZ = self:enemySide(x, z)
+	local closest = bestX and Toolbox.DistanceSquared(x, z, bestX, bestZ) or HUGE
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-		if distance <= closest then
+		if distance < closest then
 			bestX, bestZ, closest = BLOB.POS.x, BLOB.POS.z, distance
 		end
 	end
-	if bestX then
-		return bestX, bestZ
+	return bestX, bestZ
+end
+
+--the most advanced builder of ours (order 50): of the builders of the team, the commander too, not fled, in our lane and
+--out of the base, the closest to the enemy (enemySide); x, z, its buildpower and ID; nil if none
+function MilitaryTM:advancedBuilder()
+	local builderstm, buildingstm = self.ai.builderstm, self.ai.buildingstm
+	local bestX, bestZ, best, least = nil, nil, nil, HUGE ---@type number?, number?, table?, number
+	for _, builder in ipairs(builderstm.LIST) do
+		local x, _, z = nil, nil, nil
+		if not builder.home then
+			x, _, z = spGetUnitPosition(builder.id)
+		end
+		if x and buildingstm:InLane(x, z) and not builderstm:InBase(x, z) then
+			local enemyX, enemyZ = self:enemySide(x, z)
+			local distance = enemyX and Toolbox.DistanceSquared(x, z, enemyX, enemyZ) or HUGE
+			if distance < least or not best then
+				bestX, bestZ, best, least = x, z, builder, distance
+			end
+		end
 	end
-	return self:enemySide(x, z)
+	if not best then
+		return nil
+	end
+	return bestX, bestZ, best.UNIT.buildSpeed or 0, best.id
+end
+
+--the weights of the points of a line (order 50, pandaro): 1 + enemy + builder. Enemy: of the blobs of the ground, metal
+--times the gaussian of their distance from the point, over the most of the points (0 if that is 0); builder: the
+--gaussian of the distance of the most advanced builder (advancedBuilder) times its buildpower / 100 (pandaro: 0.8 a
+--builder of level 1, 2.1 one of level 2). The width of the gaussians: range, the longest of the line. In LINE_W summed
+--along the line; the sum of all of them. With front, the numbers of the line spread
+function MilitaryTM:lineWeights(XS, ZS, points, range, front)
+	local W, ENEMY, most = self.LINE_W, self.LINE_ENEMY, 0
+	local spread = 2 * range * range
+	local BLOBS = self.ai.blobsam:Blobs("G")
+	for k = 1, points do
+		local enemy = 0
+		for n = 1, spread > 0 and #BLOBS or 0 do
+			local BLOB = BLOBS[n]
+			enemy = enemy + BLOB.metal * mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], BLOB.POS.x, BLOB.POS.z) / spread)
+		end
+		ENEMY[k], most = enemy, mathMax(most, enemy)
+	end
+	local builderX, builderZ, power, builderID = nil, nil, 0, 0 ---@type number?, number?, number, integer?
+	if spread > 0 then
+		builderX, builderZ, power, builderID = self:advancedBuilder()
+	end
+	local total, highest, lowest, cell = 0, -HUGE, HUGE, 1
+	for k = 1, points do
+		local weight = 1 + (most > 0 and ENEMY[k] / most or 0)
+		if builderX then
+			weight = weight + mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], builderX, builderZ) / spread) * power / 100
+		end
+		total = total + weight
+		W[k] = total
+		if weight > highest then
+			highest, cell = weight, k
+		end
+		lowest = mathMin(lowest, weight)
+	end
+	if front then
+		local grid = self.ai.gridgm
+		self.weightMost, self.weightLeast = highest, lowest
+		self.weightCell = grid:RawPosToIndex(XS[cell], ZS[cell]) or 0
+		self.advancedID = builderX and builderID or 0
+		self.advancedCell = builderX and grid:RawPosToIndex(builderX, builderZ) or 0
+	end
+	return total
+end
+
+--the point of a line where the metal at along the line falls (order 50): the first whose weight summed (LINE_W) over the
+--total is more than at over the metal of the line, the last at most
+function MilitaryTM:weightPoint(at, metal, total, points)
+	local part, W = metal > 0 and at / metal or 0.5, self.LINE_W
+	for k = 1, points - 1 do
+		if W[k] / total > part then
+			return k
+		end
+	end
+	return points
+end
+
+--x, z, or the first point toward the middle of the base, a cell at a time, out of the fire of the known enemy towers of
+--the ground (ThreatAM.THREAT_STATIC, layer G); the middle of the base at most (order 50, pandaro)
+function MilitaryTM:clearOfTowers(x, z)
+	local grid, STATIC = self.ai.gridgm, self.ai.threatam.THREAT_STATIC.G
+	local i = grid:RawPosToIndex(x, z)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if not i or STATIC:Get(i) <= 0 or not baseX then
+		return x, z
+	end
+	local length = mathSqrt(Toolbox.DistanceSquared(x, z, baseX, baseZ))
+	for step = 1, mathFloor(length / grid.gridSize) do
+		local pointX = x + (baseX - x) * step * grid.gridSize / length
+		local pointZ = z + (baseZ - z) * step * grid.gridSize / length
+		i = grid:RawPosToIndex(pointX, pointZ)
+		if i and STATIC:Get(i) <= 0 then
+			return pointX, pointZ
+		end
+	end
+	return baseX, baseZ
 end
 
 --the points of the places of a line: the cells of the section for the front line at the front (order 42), else its one
@@ -451,12 +555,13 @@ function MilitaryTM:linePoints(LINE)
 	return ONE_X, ONE_Z, x and 1 or 0
 end
 
---every unit of the line to its place (order 42): with c points (linePoints) and n units, a unit every c / n points,
---more on a point with more units than points; the units in order along the line (from the first point to the last:
---lineKey; by their place, else where they are), so they do not cross and keep their order. The place: in front of its point toward the enemy (lineEnemySide) at LINE_AHEAD beyond
---the longest range of the line (on the point when it stands back), the units of a point across, a unit every
---LINE_SPACING. A MOVE only to a unit whose place moved more than LINE_MOVE since its last one, or that is farther than
---LINE_MOVE from it once that order is over
+--every unit of the line to its place (order 42; order 50, pandaro): the units in order along the line (from the first
+--point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
+--order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
+--of its metal falls (weightPoint). The place: in front of its point toward the enemy (lineEnemySide) at the longest
+--range of the line (on the point when it stands back), out of the fire of the enemy towers (clearOfTowers), the units
+--of a point across, a unit every LINE_SPACING. A MOVE only to a unit whose place moved more than LINE_MOVE since its
+--last one, or that is farther than LINE_MOVE from it once that order is over
 function MilitaryTM:linePlaces(LINE, frame)
 	local XS, ZS, points = self:linePoints(LINE)
 	local MEMBERS, count = LINE.MEMBERS, LINE.count
@@ -476,17 +581,27 @@ function MilitaryTM:linePlaces(LINE, frame)
 		end
 		table.sort(MEMBERS, byLineKey)
 	end
-	local range = 0
+	local range, metal = 0, 0
 	for n = 1, count do
 		range = mathMax(range, MEMBERS[n].UNIT.maxRange or 0)
+		metal = metal + (MEMBERS[n].UNIT.metalCost or 0)
+	end
+	local total = points
+	if points > 1 then
+		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
 	local back = LINE.anchor == FRONT_KEY and self.backX
-	local sumX, sumZ, placed, first = 0, 0, 0, 1
+	local sumX, sumZ, placed, first, before = 0, 0, 0, 1, 0
 	while first <= count do
-		local point = mathFloor((first - 0.5) * points / count) + 1
+		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
+		local point = points > 1 and self:weightPoint((before + after) / 2, metal, total, points) or 1
 		local last = first
-		while last < count and mathFloor((last + 0.5) * points / count) + 1 == point do
-			last = last + 1
+		while last < count do
+			local upTo = after + (MEMBERS[last + 1].UNIT.metalCost or 0)
+			if points > 1 and self:weightPoint((after + upTo) / 2, metal, total, points) ~= point then
+				break
+			end
+			last, after = last + 1, upTo
 		end
 		local anchorX, anchorZ = XS[point], ZS[point]
 		local enemyX, enemyZ = self:lineEnemySide(anchorX, anchorZ)
@@ -494,15 +609,15 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
-			local ahead = back and 0 or mathMin(range + LINE_AHEAD, length) --back: on its post (order 41)
-			local centreX, centreZ = anchorX + dx * ahead, anchorZ + dz * ahead
+			local ahead = back and 0 or mathMin(range, length) --back: on its post (order 41)
+			local centreX, centreZ = self:clearOfTowers(anchorX + dx * ahead, anchorZ + dz * ahead)
 			for n = first, last do
 				local side = (n - (first + last) / 2) * LINE_SPACING
 				local x, z = self:linePlace(MEMBERS[n], centreX - dz * side, centreZ + dx * side, frame)
 				sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
 			end
 		end
-		first = last + 1
+		first, before = last + 1, after
 	end
 	if placed > 0 then
 		LINE.placeX, LINE.placeZ = sumX / placed, sumZ / placed
@@ -524,8 +639,10 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	return x, z
 end
 
---"[SGO bb] <frame> <team> spread units=20 cells=12 near=10 metal=1800" (order 42), every SPREAD_FRAMES: the units of
---the front line, the cells of the section, the cells with a unit within a cell of them, the metal of the line
+--"[SGO bb] <frame> <team> spread units=20 cells=12 near=10 metal=1800 wmax=2.80 wmin=1.00 maxcell=812 builder=40
+--bcell=813 bmetal=540" (order 42), every SPREAD_FRAMES: the units of the front line, the cells of the section, the cells
+--with a unit within a cell of them, the metal of the line; order 50: the highest and the lowest weight of lineWeights,
+--the cell of the highest, the most advanced builder and its cell (0 if none), the metal of the line within a cell of it
 function MilitaryTM:lineSpread(LINE, frame)
 	if not DebugGM.BLACKBOX or LINE.anchor ~= FRONT_KEY or frame - self.spreadFrame < SPREAD_FRAMES then
 		return
@@ -542,7 +659,29 @@ function MilitaryTM:lineSpread(LINE, frame)
 			end
 		end
 	end
-	local text = string.format("units=%d cells=%d near=%d metal=%d", LINE.count, cells, near, LINE.force)
+	local builderMetal, x, _, z = 0, nil, nil, nil
+	if self.advancedID > 0 then
+		x, _, z = spGetUnitPosition(self.advancedID)
+	end
+	for n = 1, x and LINE.count or 0 do
+		local unitX = MEMBERS[n].lineAtX
+		if unitX and Toolbox.DistanceSquared(unitX, MEMBERS[n].lineAtZ, x, z) <= reach then
+			builderMetal = builderMetal + (MEMBERS[n].UNIT.metalCost or 0)
+		end
+	end
+	local text = string.format(
+		"units=%d cells=%d near=%d metal=%d wmax=%.2f wmin=%.2f maxcell=%d builder=%d bcell=%d bmetal=%d",
+		LINE.count,
+		cells,
+		near,
+		LINE.force,
+		self.weightMost,
+		self.weightLeast,
+		self.weightCell,
+		self.advancedID,
+		self.advancedCell,
+		builderMetal
+	)
 	DebugGM.BB(frame, self.teamId, "spread", text)
 end
 

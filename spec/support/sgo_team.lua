@@ -683,6 +683,14 @@ local function newAI(world)
 	}
 	ai.threatam = {
 		UNKNOWN_RANGE = 600,
+		-- the layer G of the turrets: world.threat
+		THREAT_STATIC = {
+			G = {
+				Get = function(_, i)
+					return world.threat[i] or 0
+				end,
+			},
+		},
 		ThreatFor = function(_, _, i)
 			return (world.threat[i] or 0) + (world.mobileThreat[i] or 0)
 		end,

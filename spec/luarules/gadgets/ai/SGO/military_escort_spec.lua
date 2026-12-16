@@ -245,6 +245,141 @@ describe("SGO military_escort", function()
 		end)
 	end)
 
+	-- order 50: the metal of the front line by the weights of the cells, 1 + enemy + builder; its place out of the fire
+	-- of the enemy towers
+	describe("the weights of the front line (order 50)", function()
+		local range ---@type number the range of armpw, the width of the gaussians
+		local LIST ---@type table[] the builders
+		before_each(function()
+			militarytm.lineEnemySide = function(_, x, z) -- the enemy toward +z
+				return x, z + 1000
+			end
+			fronts = 4
+			buildingstm.Line = function()
+				return { 150, 400, 650, 900 }, { 200, 200, 200, 200 }, fronts
+			end
+			range = list[1].UNIT.maxRange
+			LIST = {}
+			world.ai.builderstm.LIST = LIST
+			world.ai.builderstm.InBase = function()
+				return false
+			end
+			buildingstm.InLane = function()
+				return true
+			end
+		end)
+
+		local function spread(LINE) -- the units in order along the line, then their places: x of every unit
+			for n = 1, LINE.count do
+				M.moveTo(list, 100 * n, 200, n, n)
+				list[n].lineX = nil
+			end
+			militarytm:linePlaces(LINE, 100)
+			local XS = {}
+			for n = 1, LINE.count do
+				XS[n] = list[n].lineX
+			end
+			return XS
+		end
+
+		local function weights() -- the weights of the four cells, from LINE_W summed
+			local W, OUT = militarytm.LINE_W, {}
+			for k = 1, 4 do
+				OUT[k] = W[k] - (W[k - 1] or 0)
+			end
+			return OUT
+		end
+
+		it("with no enemy nor builder: even, as before", function()
+			assert.same({ 150, 400, 650, 900 }, spread(frontLine(4)))
+			assert.same({ 1, 1 }, { militarytm.weightMost, militarytm.weightLeast })
+		end)
+
+		it("a blob on one side: more metal there", function()
+			world.blobs.G[1] = M.newBlob(9, 900, 200, 500)
+			assert.same({ 150, 650 + 30, 650 - 30, 900 }, spread(frontLine(4))) -- across, as before
+			local W = weights()
+			assert.equal(2, W[4])
+			assert.near(1 + math.exp(-250 ^ 2 / (2 * range ^ 2)), W[3], 1e-9)
+			assert.same({ 2, militarytm.weightLeast }, { militarytm.weightMost, W[1] })
+			assert.equal(world.grid:RawPosToIndex(900, 200), militarytm.weightCell)
+		end)
+
+		it("two blobs, one at each end: the ends weigh the same, more than the middle", function()
+			world.blobs.G[1] = M.newBlob(9, 150, 200, 500)
+			world.blobs.G[2] = M.newBlob(10, 900, 200, 500)
+			spread(frontLine(4))
+			local W = weights()
+			assert.near(W[1], W[4], 1e-9)
+			assert.near(W[2], W[3], 1e-9)
+			assert.is_true(W[1] > W[2])
+		end)
+
+		it("the most advanced builder, not fled: its buildpower / 100, 0.8 of level 1, 2.1 of level 2", function()
+			SgoTeam.place(world, 77, "armck", 1, 650, 200)
+			SgoTeam.place(world, 78, "armck", 1, 900, 1000) -- closer to the enemy, fled
+			LIST[1] = { id = 77, UNIT = { buildSpeed = 80 } }
+			LIST[2] = { id = 78, UNIT = { buildSpeed = 80 }, home = true }
+			world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = { x = 900, z = 1500 } }
+			local LINE = frontLine(4)
+			spread(LINE)
+			local W = weights()
+			assert.near(1.8, W[3], 1e-9)
+			assert.near(1 + 0.8 * math.exp(-250 ^ 2 / (2 * range ^ 2)), W[4], 1e-9)
+			assert.same({ 77, world.grid:RawPosToIndex(650, 200) }, { militarytm.advancedID, militarytm.advancedCell })
+			LIST[1].UNIT.buildSpeed = 210
+			spread(LINE)
+			assert.near(3.1, weights()[3], 1e-9)
+			LINE.force = 216
+			M.moveTo(list, 650, 300)
+			militarytm:lineCentre(LINE)
+			militarytm:lineSpread(LINE, 1000)
+			local text = "spread units=4 cells=4 near=1 metal=216 wmax=3.10 wmin=%.2f maxcell=%d builder=77 bcell=%d bmetal=216"
+			local cell = world.grid:RawPosToIndex(650, 200)
+			assert.equal(1, #M.lines(string.format(text, weights()[1], cell, cell)))
+			buildingstm.InLane = function() -- out of our lane: none
+				return false
+			end
+			spread(LINE)
+			assert.same({ 1, 0 }, { weights()[3], militarytm.advancedID })
+		end)
+
+		it("units of very different metal: a unit at the cell where the half of its metal falls", function()
+			local UNIT = list[1].UNIT
+			list[1].UNIT = setmetatable({ metalCost = 1000 }, { __index = UNIT })
+			local XS = spread(frontLine(4)) -- 1000 of 1162: its half at 0.43, the others at 0.88 to 0.98
+			list[1].UNIT = UNIT
+			assert.same({ 400, 960, 900, 840 }, XS)
+		end)
+
+		it("one unit, at the middle of the metal; one cell, every unit on it", function()
+			assert.same({ 650 }, spread(frontLine(1)))
+			fronts = 1
+			assert.same({ 240, 180, 120, 60 }, spread(frontLine(4)))
+		end)
+
+		it("a place under the fire of an enemy tower steps back a cell at a time toward the middle of the base", function()
+			local place = world.grid:RawPosToIndex(900, 200 + range)
+			world.threat[place] = 100
+			spread(frontLine(4))
+			local x, z = list[4].lineX, list[4].lineZ
+			local length = math.sqrt((900 - 300) ^ 2 + (200 + range - 300) ^ 2)
+			assert.near(length - 256, math.sqrt((x - 300) ^ 2 + (z - 300) ^ 2), 1e-6)
+			assert.is_true(world.grid:RawPosToIndex(x, z) ~= place)
+			assert.same({ 150, 200 + range }, { list[1].lineX, list[1].lineZ }) -- the others where they were
+		end)
+
+		it("the whole line under fire: at the middle of the base", function()
+			for i = 1, world.grid.gridArea do
+				world.threat[i] = 100
+			end
+			spread(frontLine(4))
+			for n = 1, 4 do
+				assert.same({ 300, 300 }, { list[n].lineX, list[n].lineZ })
+			end
+		end)
+	end)
+
 	describe("the push", function()
 		local estimate, t2, static
 		before_each(function()
