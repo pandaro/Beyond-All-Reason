@@ -49,41 +49,21 @@ describe("SGO BuildersTM and BuildersB", function()
 		SgoTeam.place(world, 20, "armck", cell(3, 3))
 		commander = SgoTeam.behaviour(world, 10)
 		builder = SgoTeam.behaviour(world, 20)
-		-- the eco (decision 68), in the base and never ready, the first in the row: the builder 20 is of the expansion
+		-- the eco (order 49: a post), in the base and never ready, the first out; the builder 20 an expander
 		SgoTeam.place(world, 30, "armck", cell(2, 2))
 		ecoBuilder = SgoTeam.behaviour(world, 30)
 		ecoBuilder.exit, builderstm.exits = 1, 1
-		world.ai.tactictm.ECO[30] = true
+		ecoBuilder.post, builder.post = "eco", "expansion"
 	end)
 
-	-- the row of the builders of level 1 (decision 68): their places in the order of unitIDs, the 1st, 4th... eco
-	local function row(...)
-		for n, unitID in ipairs({ ... }) do
-			builderstm.BUILDERS[unitID].exit = n
-		end
-		builderstm.exits = select("#", ...)
-		builderstm.version = builderstm.version + 1
-	end
-
-	-- the builder 20 is the eco (decision 68): the jobs of the eco
+	-- the builder 20 is the eco (order 49): the jobs of the eco
 	local function eco20()
-		row(20, 30)
+		builder.post, ecoBuilder.post = "eco", nil
 	end
 
-	-- the builder unitID is eco (decision 68): last in the row, after builders never ready (IDs from 90) that put it in a
-	-- place of the eco
+	-- the builder unitID is an eco too
 	local function ecoAt(unitID)
-		local count = 0
-		for _, other in pairs(builderstm.BUILDERS) do
-			count = count + (other.exit and not other.isCommander and 1 or 0)
-		end
-		while count % 3 ~= 0 do
-			count = count + 1
-			SgoTeam.place(world, 89 + count, "armck", cell(2, 2))
-			SgoTeam.behaviour(world, 89 + count).exit = count
-		end
-		builderstm.BUILDERS[unitID].exit, builderstm.exits = count + 1, count + 1
-		builderstm.version = builderstm.version + 1
+		builderstm.BUILDERS[unitID].post = "eco"
 	end
 
 	local function lastOrder()
@@ -201,6 +181,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("are left for the energy by an eco builder with its income under 50, not by the expansion", function()
 			ecoBuilder:OwnerDead()
+			builder.post = nil -- order 49: the eco is the first out
 			for unitID = 21, 22 do -- three builders of level 1 as close to the base: the first one is eco
 				SgoTeam.place(world, unitID, "armck", cell(3, 3))
 				SgoTeam.behaviour(world, unitID)
@@ -221,6 +202,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				return "wind"
 			end
 			ecoBuilder:OwnerDead()
+			builder.post = nil -- order 49: the eco is the first out
 			for unitID = 21, 22 do -- three builders of level 1: the first one is eco
 				SgoTeam.place(world, unitID, "armck", cell(3, 3))
 				SgoTeam.behaviour(world, unitID)
@@ -335,10 +317,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			local POINT_X, POINT_Z = 1000, 700
 
 			-- a group of extractors of ours at 1000, 700 with TOWER_SPOTS metal spots, with the threat of a raider at
-			-- least (armpw, 54): the defence the first intent; CompositionTM chooses the tower. Order 46: an expander with
-			-- no extractor goes to the group of the towers; here it takes the intent of the defence, as before
+			-- least (armpw, 54): the defence the first intent; CompositionTM chooses the tower. Order 49: an expander with
+			-- no extractor helps; here it takes the intent of the defence, as before
 			before_each(function()
-				builderstm.joinGroup = function(self, unit)
+				builderstm.helpJob = function(self, unit)
 					local INTENTS, count = self.ai.tactictm:Intents()
 					for n = 1, count do
 						if INTENTS[n].job == "defence" then
@@ -404,7 +386,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("make the antiair tower for the air, where the ground is covered", function()
-				builderstm.joinGroup = nil -- the chief of the group: the antiair of the static
+				builder.post = "static" -- the antiair of the static
 				world.ai.enemyam.AirSeen = function()
 					return 10, "plane:armfig"
 				end
@@ -683,7 +665,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("weighs the mobile enemies at a spot against our army that arrives first (order 43)", function()
-			builderstm.joinGroup = function() -- no extractor: not to the group of the towers (order 46) here
+			builderstm.helpJob = function() -- no extractor: it helps nobody here
 				return false
 			end
 			buildingstm:TakeSpot(1, ids.armmex, 103)
@@ -761,7 +743,7 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("waits without a job, and looks for one again in the turns", function()
-			builderstm.joinGroup = function() -- no extractor: not to the group of the towers (order 46) here
+			builderstm.helpJob = function() -- no extractor: it helps nobody here
 				return false
 			end
 			commander:OwnerDead()
@@ -785,7 +767,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(builderstm:orderAllowed(builder, ids.armllt, 384, 384))
 			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
 			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
-			world.ai.tactictm.ECO[20] = nil
+			builder.post = "expansion"
 			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
 			assert.is_true(builderstm:orderAllowed(builder, ids.armllt, 384, 384))
 			assert.is_true(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
@@ -800,7 +782,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:Update()
 			assert.are_not.equal("order", builder.job)
 			assert.are.equal(1, builderstm.counts.ecoDrop)
-			world.ai.tactictm.ECO[20] = nil -- of the expansion: it keeps a job of its own
+			builder.post = "expansion" -- of the expansion: it keeps a job of its own
 			builder:Build("order", -9, ids.armllt, 1000, 700)
 			builderstm:Update()
 			assert.are.equal("order", builder.job)
@@ -1711,7 +1693,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({
 				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
 				{ "buildpower", true, 1290, -12, 392, 392, "NanoCentre() PlaceNear(nano,12,42,table,384,384)" },
-				{ "energy", true, 516, -4, 136, 392, "PlaceNear(outpost,4,43,table,128,384)" }, -- of the expansion: where it is
+				{ "energy", true, 513, -4, 56, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own
 				{ "defence", false, "none", nil, nil, nil, "" },
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
 				{ "rolelab", false, "none", nil, nil, nil, "RoleLab()" },
@@ -1725,7 +1707,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "converter", true, 1547, -15, 448, 544, "NearBase(mix,15,table) PlaceNear(mix,15,54,table,384,384)" },
 				{ "radar", false, "none", nil, nil, nil, "" },
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
-				{ "startEnergy", true, 1796, -4, 648, 136, "PlaceNear(outpost,4,57,table,640,128)" },
+				{ "startEnergy", true, 514, -4, 136, 312, "Place(solar,4,57,table)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
 				{ "converter", false, "none", nil, nil, nil, "" },
@@ -1734,7 +1716,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "lab", true, 2305, -5, 576, 576, "Place(lab,5,63,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 42, nil, "" },
-				{ "expand", true, -3, 10, 520, 128, "Mex(table,3,nil,nil,nil)" },
+				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
 				{ "baseRadar", true, 1548, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,68,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },

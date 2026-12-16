@@ -34,8 +34,7 @@ function BuildersB:Init()
 	self.fleeFrame = 0 ---@type integer when it fled
 	self.fleeTo = nil ---@type string? where: turret, home
 	self.fleeJob = nil ---@type string? the job it left
-	self.follower = false ---@type boolean it follows the chief of the group of the towers (builders_group.lua)
-	self.t2role = nil ---@type string? of level 2: mex, eco, defence, follow (builders_t2.lua)
+	self.post = nil ---@type string? its post: eco, expansion, static, of level 2 mex; nil a helper (builders_posts.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
@@ -65,7 +64,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
 	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
 	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)
-	self.leaderID = nil ---@type integer? the chief of the group that it follows (Follow)
+	self.leaderID = nil ---@type integer? the builder that it follows (Follow)
 	self.waiting = false
 end
 
@@ -118,8 +117,8 @@ function BuildersB:Guard(unitID)
 	self.lastOrder = "guard " .. unitID
 end
 
---the chief of the group of the towers, or a builder of level 2, unitID (builders_group.lua): it guards it, so it follows it and helps what it
---builds; the order does not end while the chief is there. Its job follow
+--the builder unitID that it helps (builders_posts.lua): it guards it, so it follows it and helps what it builds; the
+--order does not end while that one is there. Its job follow
 function BuildersB:Follow(unitID)
 	self:Clear()
 	self.job, self.leaderID = "follow", unitID

@@ -1,10 +1,10 @@
 --the big tower (order 40). Methods of BuildersTM (builders_tm.lua). A tower of the ground needs builders: its metal
 --cost over the one of the cheapest tower of the ground of the same builder (CompositionTM:byCost), rounded; one of level
---2 at least BIG_NEED (order 48: an advanced builder with only the pop-up laser would find it light). Big: it needs at
+--2 at least BIG_NEED (order 48: an advanced builder with only the t2 popup would find it light). Big: it needs at
 --least 2. One at a time for the team and the level (order 48: one of level 1 and one of level 2 may be under way
 --together): while one of ours of the level is started and not finished, or a builder goes to make one, no other of it is
---ordered (bigBlocked). Lines bigtower start, done, dead. Who helps it: the group of the towers (order 46,
---builders_group.lua; the help tower by tower, bigTurn, is gone)
+--ordered (bigBlocked). Lines bigtower start, done, dead. Who helps it: the helpers of the static (order 49,
+--builders_posts.lua)
 
 local BIG_NEED = 2 --builders that make a tower big
 BuildersTM.BIG_NEED = BIG_NEED --for the nucleus of the vote (builders_vote.lua)

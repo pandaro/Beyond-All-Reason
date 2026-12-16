@@ -260,12 +260,17 @@ local function metalWithin(XS, ZS, MS, count, x, z) --the metal of the first cou
 	return metal
 end
 
-function BuildersTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits
+--the metal of the enemies and of ours within BALANCE_REACH of x, z, of the units of balanceUnits
+function BuildersTM:balanceParts(x, z)
 	local foes = metalWithin(self.FOES_X, self.FOES_Z, self.FOES_M, self.foesCount, x, z)
+	return foes, metalWithin(self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount, x, z)
+end
+
+function BuildersTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits
+	local foes, ours = self:balanceParts(x, z)
 	if foes <= 0 then
 		return 0
 	end
-	local ours = metalWithin(self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount, x, z)
 	return ours > 0 and foes / ours or math.huge
 end
 

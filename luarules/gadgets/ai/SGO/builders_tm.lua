@@ -67,7 +67,6 @@ local COMMANDER_WAIT = 256 --@tune 128 512
 --(flee); back with its health full
 local BUILDER_FLEE = 0.9 --@tune 0.75 0.9
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
-BuildersTM.HELP_RECHECK = HELP_RECHECK --for the group of the towers (builders_group.lua)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed
@@ -130,8 +129,7 @@ function BuildersTM:Init()
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self:initVote() --builders_vote.lua
-	self:initGroup() --builders_group.lua
-	self:initT2Roles() --builders_t2.lua
+	self:initPosts() --builders_posts.lua
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
@@ -229,8 +227,11 @@ function BuildersTM:isLab(defID) --a lab, of any kind
 	return UNIT ~= nil and UNIT.isFactory == true
 end
 
-function BuildersTM:Remove(builder) --dead, or no longer ours
+function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (builders_posts.lua)
 	self.version = self.version + 1
+	if builder.post then
+		self:leavePost(builder, "dead")
+	end
 	self:release(builder)
 	self.BUILDERS[builder.id] = nil
 	self.STATIC_NEXT[builder.id] = nil
@@ -241,9 +242,12 @@ function BuildersTM:Remove(builder) --dead, or no longer ours
 			break
 		end
 	end
+	self:posts(nil)
 end
 
-function BuildersTM:Ready(builder) --built, or its job is over: the next job. A builder of the labs out tells the opening
+--built, or its job is over: the posts again (builders_posts.lua), then the next job. A builder of the labs out tells the
+--opening; the helpers of an expander of level 1 that made an extractor choose again
+function BuildersTM:Ready(builder)
 	local built = not builder.ready
 	local tactictm = self.ai.tactictm ---@type table
 	builder.ready = true
@@ -255,6 +259,9 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 	if extractor and builder.need ~= "startMex" then --the tower of its group, at its next job (groupTower)
 		builder.mexX, builder.mexZ = builder.x, builder.z
 	end
+	if extractor and builder.post == "expansion" then
+		self:extractorDone(builder)
+	end
 	self:release(builder)
 	local advanced = TacticTM.IsAdvanced(builder.UNIT)
 	if built and advanced and tactictm:GiftOut(builder) then
@@ -264,6 +271,7 @@ function BuildersTM:Ready(builder) --built, or its job is over: the next job. A 
 	if built and advanced then
 		tactictm:T2BuilderOut(builder)
 	end
+	self:posts(builder)
 	self:assign(builder)
 	if event then
 		self:OpeningChanged()
@@ -292,20 +300,13 @@ function BuildersTM:Planned(layer, x, z)
 	return false
 end
 
---order 43 (pandaro): the commander after the opening, out of home: it follows the builder of level 2 that leads for it
---(order 48, commanderLeader: the defence, else the first of the extractors); else the closest extractor with the rule of
---the others (expanderMex), else it follows the chief of the group of the towers if there is one (order 46), else the nano turret
---behind a big tower (frontNano, order 44), else a tower on its section of the line as a static (frontTower: an urgent
---one first, then the best vote, order 44), else to the cell of its section closest to it (BuildingsTM:ClosestFront),
---where it waits. Never a radar, never the help of the lab. True
+--order 43 (pandaro): the commander after the opening, out of home: the closest extractor with the rule of the others
+--(expanderMex), else the nano turret behind a big tower (frontNano, order 44), else a tower on its section of the line
+--as a static (frontTower: an urgent one first, then the best vote, order 44), else to the cell of its section closest
+--to it (BuildingsTM:ClosestFront), where it waits. Never a radar, never the help of the lab. True
 function BuildersTM:commanderJob(builder)
-	local leader = self:commanderLeader()
-	if leader then
-		return self:follow(builder, leader)
-	elseif self:expanderMex(builder) then
+	if self:expanderMex(builder) then
 		return true
-	elseif self:groupChief() then
-		return self:follow(builder, self.chief)
 	elseif self:frontNano(builder) then
 		return true
 	elseif self:frontTower(builder, true) or self:frontTower(builder, false) then
@@ -326,18 +327,9 @@ end
 
 --order 43 (pandaro): the commander stays at the front until the first enemy unit of level 2 is seen (EnemyAM.T2_SEEN
 --over 0 for any enemy team), then it goes home and stays there as one fled (home) to the end: a line commander
---event=t2back. Order 48: not while a builder of level 2 leads for it (commanderLeader); home for it, it follows one that
---leads when its health is full (flee): a line commander event=t2follow
+--event=t2back
 function BuildersTM:t2Back(builder, part, frame)
-	if self:commanderLeader() then
-		if builder.t2back then
-			builder.t2back = false
-			if DebugGM.BLACKBOX then
-				DebugGM.BB(frame, self.teamId, "commander", string.format("unit=%d event=t2follow", builder.id))
-			end
-		end
-		return
-	elseif builder.t2back then
+	if builder.t2back then
 		return
 	end
 	local seen = false
@@ -542,11 +534,11 @@ function BuildersTM:assign(builder)
 	end
 end
 
---the job of the role, taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced builder its own jobs
---(advancedJob). In the opening, the first intent it can do; after it, energy if its role wants it (TacticTM:RoleEnergy);
---then an eco builder another T1 lab or the nano turret if TacticTM wants one (order 14, pandaro: no energy, no nano),
---before the storages, else the intents but the extractors; one of the expansion its own jobs (expansionJob). A static
---its own jobs, before the energy (staticJob)
+--the job of the post (builders_posts.lua), taken: true if so. A T1 lab to reclaim first (tryReclaimLab); an advanced
+--builder its own jobs (advancedJob). In the opening, the first intent it can do; after it, a static its own jobs
+--(staticJob); energy if its role wants it (TacticTM:RoleEnergy); then an eco builder another T1 lab or the nano turret
+--if TacticTM wants one (order 14, pandaro: no energy, no nano), before the storages, else the intents but the
+--extractors; an expander its own jobs (expansionJob); a helper helps (helpJob)
 function BuildersTM:roleJob(builder)
 	local tactictm = self.ai.tactictm
 	if self:tryReclaimLab(builder) then
@@ -562,11 +554,8 @@ function BuildersTM:roleJob(builder)
 		return self:commanderJob(builder)
 	end
 	local role = tactictm:BuilderRole(builder)
-	local leader = role ~= "static" and self:t2Leader(builder, role) --order 48: the roles over the roles
-	if leader and (role ~= "expansion" or not tactictm:ExpandersShort(builder)) then
-		return self:follow(builder, leader)
-	elseif role == "static" then --the group of the towers (order 46): the chief its own jobs, the others follow it
-		return self:groupJob(builder)
+	if role == "static" then
+		return self:staticJob(builder)
 	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
 		return true
@@ -574,8 +563,10 @@ function BuildersTM:roleJob(builder)
 		return true
 	elseif role == "eco" then
 		return self:intentJob(builder, true)
+	elseif role == "expansion" then
+		return self:expansionJob(builder)
 	end
-	return self:expansionJob(builder)
+	return self:helpJob(builder)
 end
 
 --the intent lab or buildpower of TacticTM, the higher first, if there is one (its rule true): taken, true. The lab too
@@ -592,14 +583,14 @@ function BuildersTM:nanoFirst(builder)
 	return false
 end
 
---the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the job of its role (order 48,
---builders_t2.lua)
+--the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the job of its post
+--(builders_posts.lua)
 function BuildersTM:advancedJob(builder)
 	if self.ai.tactictm:FirstT2Mex(builder) and self:tryMex2(builder) then
 		builder.need = "t2first"
 		return true
 	end
-	return self:t2RoleJob(builder)
+	return self:t2Job(builder)
 end
 
 --the builder helps the building of the urgent order (TacticTM:Urgent) once it is started, if it reaches it
@@ -652,18 +643,12 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander of the row (order 39): a geothermal or an extractor, else it follows the first of the extractors of level
---2 if it leads (order 48), else it goes to the group of the towers (joinGroup, order 46). The commander has its own jobs
---(commanderJob, order 43)
+--an expander (order 49): a geothermal or an extractor, else it keeps its post and helps (helpJob)
 function BuildersTM:expansionJob(builder)
 	if self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
 	end
-	local leader = self:t2Leader(builder, "expansion")
-	if leader then
-		return self:follow(builder, leader)
-	end
-	return self:joinGroup(builder)
+	return self:helpJob(builder)
 end
 
 function BuildersTM:expanderMex(builder) --the next extractor (tryMex), of the expansion
@@ -672,20 +657,6 @@ function BuildersTM:expanderMex(builder) --the next extractor (tryMex), of the e
 		return true
 	end
 	return false
-end
-
---order 39 (pandaro: the job first, then the role): the builder tries job as a static, or as an expander; the role
---changes only if it takes it (TacticTM:SetStatic), else it stays. True if taken
-function BuildersTM:asRole(builder, static, job)
-	local STATIC = self.ai.tactictm.STATIC
-	local before = STATIC[builder.id]
-	STATIC[builder.id] = static or nil
-	local took = job(self, builder)
-	STATIC[builder.id] = before
-	if took then
-		self.ai.tactictm:SetStatic(builder, static)
-	end
-	return took
 end
 
 --order 24: a free geo spot in our area (BuildingsTM:FreeGeo, the closest to the builder) is taken as an extractor, with
@@ -1568,7 +1539,7 @@ end
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
-	self:groupTurn(frame)
+	self:postsTurn(frame)
 	self:lookLine(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
@@ -1665,6 +1636,7 @@ function BuildersTM:leave(builder, part, frame)
 		builder.fleeTo = "home"
 		self:goHome(builder)
 	end
+	self:posts(nil)
 	if DebugGM.BLACKBOX then
 		local text = string.format(
 			"unit=%d def=%s event=leave health=%.2f to=%s job=%s",
@@ -1729,7 +1701,7 @@ function BuildersTM:check(builder)
 			self:Ready(builder)
 		end
 	elseif builder.job == "follow" then
-		if cmdID == nil then --the chief is gone
+		if cmdID == nil then --the one it follows is gone
 			self:Ready(builder)
 		end
 	elseif builder.job == "reclaim" then
@@ -1883,7 +1855,7 @@ function BuildersTM:writeStats(frame)
 		if x and buildingstm:Trapped(x, z, builder.UNIT.defId) then
 			trapped = trapped .. string.format(" %d:%d,%d", builder.id, x, z)
 		end
-		if x and baseX and self.ai.tactictm.ECO[builder.id] then --an eco builder and how far from the base
+		if x and baseX and builder.post == "eco" then --an eco builder and how far from the base
 			eco = eco .. string.format(" %d:%d", builder.id, Toolbox.Distance(x, z, baseX, baseZ))
 		end
 	end
@@ -1937,5 +1909,4 @@ end
 shard_include("builders_static")
 shard_include("builders_vote")
 shard_include("builders_big")
-shard_include("builders_group")
-shard_include("builders_t2")
+shard_include("builders_posts")

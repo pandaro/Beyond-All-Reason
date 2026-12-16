@@ -12,22 +12,12 @@ local LAB_MIN = { front = 30, air = 30, water = 30 } ---@type table<string, inte
 local DRASTIC = 100 --@tune 50 100 the flag that makes a drastic action, once a role
 local ROLE_HALF_LIFE = 2700 --@tune 1350 5400 frames: the army made by the labs of every role counts half after so long (labRoleQuota)
 local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab of a role
---TEMPORARY, the user: after the opening the builders of level 1 alive, in the order they came out, are eco one every
---ECO_EVERY, the first of them (decision 68: the 1st, the 4th, the 7th...: with 1 to 3, 1; with 4 to 6, 2); the others
---and the commander expansion. When one dies the row is shorter and the places are counted again (BuilderRole).
---An eco builder makes the jobs of the eco, never towers nor extractors (BuildersTM); one of the expansion takes the next
---extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our area, and does not come
---back to the base for its jobs. The commander works only where the team may (BuildingsTM:MayWork; order 43:
+--after the opening a builder of level 1 has a post or helps (order 49, BuildersTM, builders_posts.lua): eco, expansion,
+--static, or helper. An eco builder makes the jobs of the eco, never towers nor extractors (BuildersTM); one of the
+--expansion takes the next extractor (PlacementTM:nextMex), the first tower of NEXT and the towers of PlacementTM in our
+--area, and does not come back to the base for its jobs; a static the defences of the front and the rest of the role
+--support of STAI (BuildersTM:staticJob). The commander works only where the team may (BuildingsTM:MayWork; order 43:
 --BuildersTM:commanderJob)
-local ECO_EVERY = 3 --@tune 2 6
---the statics make the defences of the front and the rest of the role support of STAI (BuildersTM:staticJob). Order 39
---(pandaro): the job first, then the role. The role stays (STATIC) and changes only with a job of the new role taken
---(BuildersTM:asRole): an expander with no extractor nor geothermal safe that takes a job of the static becomes static; a
---static that takes an extractor while the expanders are fewer than the ones wanted (ExpandersShort: the free and safe
---spots, PlacementTM:SafeSpots, over EXPANDERS_PER_SPOT, up) becomes an expander. The commander stays of the expansion.
---A line role in the black box at every change, with the job taken
-local EXPANDERS_PER_SPOT = 3 --@tune 2 5
-TacticTM.EXPANDERS_PER_SPOT = EXPANDERS_PER_SPOT --the extractors of level 2 too (order 48, BuildersTM:t2MexWanted)
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level
@@ -107,10 +97,6 @@ function TacticTM:initRoles()
 	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water
 	self.roleLabId, self.roleLabFrame = nil, 0 ---@type integer?, integer the lab of a role to build, and when chosen
 	self.roleLabRole = nil ---@type string?
-	self.ECO = {} ---@type table<integer, boolean?> unit ID of a builder of ours of the role eco (BuilderRole)
-	self.ecoVersion = -1 ---@type integer BuildersTM.version when the eco were looked at
-	self.STATIC = {} ---@type table<integer, boolean?> unit ID of a static builder of ours (BuildersTM:asRole)
-	self.ROLED = {} ---@type table<integer, boolean?> unit ID of a builder of the row that had a role after the opening
 end
 
 -- the flags
@@ -373,9 +359,8 @@ function TacticTM:DrasticLab() --a lab of ours to reclaim for a drastic action, 
 	return found
 end
 
---the role of a builder of BuildersTM, eco, expansion or static (see ECO_EVERY, EXPANDERS_PER_SPOT): the commander is of the
---expansion, an advanced builder is advanced; in the opening a builder of level 1 is of the opening; after it, eco,
---static or expansion (ecoCheck)
+--the role of a builder of BuildersTM: the commander is of the expansion, an advanced builder is advanced; in the opening
+--a builder of level 1 is of the opening; after it, its post (eco, expansion, static) or helper (BuildersB.post)
 function TacticTM:BuilderRole(builder)
 	if builder.isCommander then
 		return "expansion"
@@ -384,88 +369,7 @@ function TacticTM:BuilderRole(builder)
 	elseif not self:OpeningOver() then
 		return "opening"
 	end
-	self:ecoCheck()
-	return self.ECO[builder.id] and "eco" or self.STATIC[builder.id] and "static" or "expansion"
-end
-
---the eco, when the builders change (BuildersTM.version): of the builders of the row alive, in the order they came out
---(BuildersB.exit), the 1st, the 1st + ECO_EVERY... (decision 68); an eco is never static. A line eco for one that
---becomes eco, expansion for one that leaves it or is new
-function TacticTM:ecoCheck()
-	local builderstm, ECO = self.ai.builderstm, self.ECO
-	if builderstm.version == self.ecoVersion then
-		return
-	end
-	self.ecoVersion = builderstm.version
-	for unitID in pairs(ECO) do
-		if not builderstm.BUILDERS[unitID] then
-			ECO[unitID] = nil
-		end
-	end
-	for unitID in pairs(self.ROLED) do
-		if not builderstm.BUILDERS[unitID] then --an ID used again is a new builder
-			self.ROLED[unitID], self.STATIC[unitID] = nil, nil
-		end
-	end
-	for _, builder in ipairs(builderstm.LIST) do
-		local place = self:rowPlace(builder)
-		local eco = place ~= nil and (place - 1) % ECO_EVERY == 0
-		self.STATIC[builder.id] = not eco and self.STATIC[builder.id] or nil
-		if eco ~= (ECO[builder.id] == true) or place and not self.ROLED[builder.id] then
-			self:roleLine(eco and "eco" or "expansion", string.format("unit=%d place=%d", builder.id, place or 0))
-		end
-		ECO[builder.id] = eco or nil
-		self.ROLED[builder.id] = place and true or self.ROLED[builder.id]
-	end
-end
-
---the expanders of the row (not eco, not static, order 48: not following a builder of level 2, not except) are fewer
---than the ones wanted: the free and safe spots over EXPANDERS_PER_SPOT, up. And the free and safe spots, the expanders
---wanted, the expanders
-function TacticTM:ExpandersShort(except)
-	local safe = self.ai.placementtm:SafeSpots()
-	local wanted, expanders = math.ceil(safe / EXPANDERS_PER_SPOT), 0
-	local builderstm = self.ai.builderstm
-	for _, builder in ipairs(builderstm.LIST) do
-		local row = self:inRow(builder) and not self.ECO[builder.id] and builder ~= except
-		expanders = expanders + ((row and not self.STATIC[builder.id] and not builderstm:FollowsT2(builder)) and 1 or 0)
-	end
-	return expanders < wanted, safe, wanted, expanders
-end
-
---the builder becomes static, or an expander: a line role in the black box with the job it took
-function TacticTM:SetStatic(builder, static)
-	if (self.STATIC[builder.id] == true) == static then
-		return
-	end
-	self.STATIC[builder.id] = static or nil
-	if DebugGM.BLACKBOX then
-		local _, safe, wanted, expanders = self:ExpandersShort()
-		local text = "unit=%d from=%s to=%s job=%s safe=%d wanted=%d expanders=%d"
-		local from, to = static and "expansion" or "static", static and "static" or "expansion"
-		text = string.format(text, builder.id, from, to, tostring(builder.need), safe, wanted, expanders)
-		DebugGM.BB(spGetGameFrame(), self.teamId, "role", text)
-	end
-end
-
-function TacticTM:inRow(builder) --of level 1, not the commander, came out (a static too, order 36)
-	return builder.exit ~= nil and not builder.isCommander and not TacticTM.IsAdvanced(builder.UNIT)
-end
-
---the place of the builder in the row of the builders of level 1 alive that came out, by their order; nil if not in it.
---Without the chief of the group of the towers (order 46: so it is never eco)
-function TacticTM:rowPlace(builder)
-	local chief = self.ai.builderstm.chief
-	if not self:inRow(builder) or builder == chief then
-		return nil
-	end
-	local place = 1
-	for _, other in ipairs(self.ai.builderstm.LIST) do
-		if other ~= builder and other ~= chief and self:inRow(other) and other.exit < builder.exit then
-			place = place + 1
-		end
-	end
-	return place
+	return builder.post or "helper"
 end
 
 --energy asked over energy spent (pull / expense); 1 with nothing spent
