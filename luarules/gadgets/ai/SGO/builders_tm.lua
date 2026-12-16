@@ -1517,6 +1517,7 @@ function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
 	self:postsTurn(frame)
+	self:pushRepair()
 	local commander = self:Commander()
 	if commander then
 		commander:Turn(frame) --CommanderB
@@ -1700,8 +1701,8 @@ end
 function BuildersTM:check(builder)
 	local cmdID = spGetUnitCurrentCommand(builder.id)
 	local counts = self.counts
-	if cmdID == CMD.MANUALFIRE then --the dgun in front of its order (CommanderB:dgun, order 52): the order comes after
-		return
+	if cmdID == CMD.MANUALFIRE or builder.job == "repair" then --the dgun in front of its order (CommanderB:dgun, order
+		return --52): the order comes after; the commander repairs (CommanderB:repair), no order to check
 	elseif builder.job == "assist" then
 		local stays = builder.opening and builder.assistLab --the lab of the opening may wait, or be between batches
 		if cmdID == nil or not stays and builder.assistLab and spGetUnitIsBuilding(builder.buildingID) == nil then
@@ -1917,3 +1918,36 @@ shard_include("builders_static")
 shard_include("builders_vote")
 shard_include("builders_big")
 shard_include("builders_posts")
+
+--the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
+--the commander, CommanderB:repair) go with the push behind it and repair an area (MilitaryTM:PushRepair), given again
+--once the place moved; with a job they leave it. After the push one still without a job goes back to the cell of its
+--section of the line closest to it (BuildingsTM:ClosestFront)
+function BuildersTM:pushRepair()
+	local militarytm = self.ai.militarytm
+	local x, z, radius, move = nil, nil, 0, 0 ---@type number?, number?, number, number
+	if militarytm and militarytm.PushRepair then
+		x, z, radius, move = militarytm:PushRepair()
+	end
+	local buildingstm = self.ai.buildingstm
+	for _, builder in ipairs(self.LIST) do
+		local unitX, _, unitZ = spGetUnitPosition(builder.id)
+		local free = builder.ready and builder.waiting and not builder.home and builder.post ~= "expansion"
+		local front = free and unitX and (builder.pushX or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
+		if x and front and not builder.isCommander then
+			if not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move then
+				builder.pushX, builder.pushZ = x, z
+				OrderQueue.RepairArea(builder, x, z, radius, true)
+			end
+		elseif builder.pushX then
+			builder.pushX = nil
+			local frontX, frontZ = nil, nil ---@type number?, number?
+			if free and unitX then
+				frontX, frontZ = buildingstm:ClosestFront(unitX, unitZ)
+			end
+			if frontX then
+				builder:Move(frontX, frontZ)
+			end
+		end
+	end
+end

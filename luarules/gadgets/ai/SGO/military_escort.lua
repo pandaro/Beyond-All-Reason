@@ -38,6 +38,7 @@
 --TEMPORARY: the numbers of the lines
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
+MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
 local LINE_AHEAD = 100 --@tune 0 200 elmos at most of the places and of the fights of a line ahead of it (order 51)
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
@@ -51,6 +52,7 @@ local SPREAD_FRAMES = 900 --a line spread every 30 seconds (order 42)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
+local NO_BUILDERS = {} --the builders of a team without BuildersTM (pushRepairers)
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local mathSqrt = math.sqrt
 local mathMax = math.max
@@ -1013,8 +1015,9 @@ function MilitaryTM:pushText(k, event, frame, units, cap, lost, estimate)
 	end
 	local x, z = self.ai.buildingstm:SpotAt(k)
 	estimate = math.min(estimate, 99) --as in pushWait
-	local text = "spot=%d x=%d z=%d event=%s units=%d cap=%d lost=%d estimate=%.2f"
-	DebugGM.BB(frame, self.teamId, "push", string.format(text, k, x, z, event, units, cap, lost, estimate))
+	local text = "spot=%d x=%d z=%d event=%s units=%d cap=%d lost=%d estimate=%.2f repair=%d"
+	local repair = self:pushRepairers()
+	DebugGM.BB(frame, self.teamId, "push", string.format(text, k, x, z, event, units, cap, lost, estimate, repair))
 end
 
 --a unit of a line dies: its metal is lost to its line, and to the fight of its line
@@ -1057,4 +1060,60 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		LINE.far or 0
 	)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
+end
+
+--the repair of the push (order 52, pandaro): from the gather to the end of the push the commander (CommanderB), the
+--builders at the front with no job (BuildersTM:pushRepair) and the rez (SquadsTM:rezPush) go with the group, behind it,
+--and repair an area (OrderQueue.RepairArea). The place: the middle of the units of the group (the front line while it
+--gathers, the line of the spot after: the front line until it is made), moved toward the middle of the base by the
+--longest range on the ground of its units (to the
+--middle of the base at most); the radius: the distance from the place to the unit of the group farthest from it. With
+--the distance a place moves before its order is given again (LINE_MOVE); nil out of a push. Once a frame
+function MilitaryTM:PushRepair()
+	local frame = spGetGameFrame()
+	if self.repairFrame == frame then
+		return self.repairX, self.repairZ, self.repairRadius, LINE_MOVE
+	end
+	self.repairFrame, self.repairX = frame, nil
+	local LINE = (self.pushSpot or self.gatherX) and (self.LINES[self.pushSpot or FRONT_KEY] or self.LINES[FRONT_KEY])
+	local count, x, z, range = 0, 0, 0, 0
+	for n = 1, LINE and LINE.count or 0 do
+		local MEMBER = LINE.MEMBERS[n]
+		local unitX, unitZ = MEMBER:Position()
+		if unitX then
+			count, x, z = count + 1, x + unitX, z + unitZ
+			range = math.max(range, MEMBER.UNIT.RANGE.G or 0)
+		end
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if count == 0 or not baseX then
+		return nil
+	end
+	x, z = x / count, z / count
+	local far = Toolbox.Distance(x, z, baseX, baseZ)
+	if far > 0 then
+		local back = math.min(range, far) / far
+		x, z = x + (baseX - x) * back, z + (baseZ - z) * back
+	end
+	local radius = 0
+	for n = 1, LINE.count do
+		local unitX, unitZ = LINE.MEMBERS[n]:Position()
+		if unitX then
+			radius = math.max(radius, Toolbox.Distance(x, z, unitX, unitZ))
+		end
+	end
+	self.repairX, self.repairZ, self.repairRadius = x, z, radius
+	return x, z, radius, LINE_MOVE
+end
+
+--the units that repair for the push now (the line push): the commander, the builders and the rez
+function MilitaryTM:pushRepairers()
+	local count, builderstm = 0, self.ai.builderstm
+	for _, builder in ipairs(builderstm and builderstm.LIST or NO_BUILDERS) do
+		count = count + ((builder.pushX or builder.repairing == "push") and 1 or 0)
+	end
+	for _, support in ipairs(self.ai.squadstm.SUPPORTS) do
+		count = count + (support.pushX and 1 or 0)
+	end
+	return count
 end

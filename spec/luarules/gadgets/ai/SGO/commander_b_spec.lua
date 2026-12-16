@@ -476,4 +476,156 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("target=902 def=armpw metal=54 allies=0 energy=501 given=0 hit=0"))
 		end)
 	end)
+
+	-- order 52: the repair of an area, at 200 of build distance
+	describe("its repair", function()
+		local CMD = SgoTeam.CMD
+		local PUSH ---@type number[]? x, z, radius of the push; nil without one
+
+		before_each(function()
+			world.ai.armygm.UNITS.armcom.buildDistance = 200
+			world.ai.tactictm.OpeningOver = function()
+				return true
+			end
+			PUSH = nil
+			world.ai.militarytm = world.ai.militarytm or {}
+			world.ai.militarytm.PushRepair = function()
+				if PUSH then
+					return PUSH[1], PUSH[2], PUSH[3], 150
+				end
+			end
+			commander.step = 2
+			world.orders = {}
+		end)
+
+		local function ally(id, name, x, z, health) -- a unit of ours, finished
+			SgoTeam.place(world, id, name, 1, x, z).health = health
+			local ALL = world.ai.alliesam.ALL
+			ALL[#ALL + 1] = { id = id, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids[name]], finished = true }
+		end
+
+		local function turn() -- its turn; the orders it gave
+			world.frame = world.frame + 1
+			local before = #world.orders
+			commander:Turn(world.frame)
+			local OUT = {}
+			for n = before + 1, #world.orders do
+				OUT[#OUT + 1] = world.orders[n]
+			end
+			return OUT
+		end
+
+		local function repairs(ORDER, x, z, radius) -- the area repair alone, with ALT, where it stands
+			assert.same({ CMD.REPAIR }, ORDER.commands)
+			assert.same({ { x, 10, z, radius } }, ORDER.params)
+			assert.same({ CMD.OPT_ALT }, ORDER.options)
+		end
+
+		local function pushes(ORDER, x, z, radius) -- a MOVE to the place, then the area repair, with ALT
+			assert.same({ CMD.MOVE, CMD.REPAIR }, ORDER.commands)
+			assert.same({ { x, 10, z }, { x, 10, z, radius } }, ORDER.params)
+			assert.same({ 0, CMD.OPT_SHIFT + CMD.OPT_ALT }, ORDER.options)
+		end
+
+		it("wounded, with wounded units of ours around: it repairs where it stands", function()
+			world.units[10].health = 50
+			ally(801, "armpw", 500, 384, 50)
+			local ORDERS = turn()
+			repairs(ORDERS[1], 384, 384, 200)
+			assert.equal("repair", commander.job)
+			assert.equal(1, lines("commander unit=10 step=2 name=repair from=2 why=wounded leader=0"))
+			assert.equal(0, #turn()) -- once
+			world.units[801].health = 100 -- nothing more to repair: its jobs again
+			turn()
+			assert.are_not.equal("repair", commander.job)
+			assert.equal(1, lines("commander unit=10 step=2 name=static from=2 why=repaired leader=0"))
+		end)
+
+		it("nothing to repair: whole with wounded around, wounded with none around or out of reach", function()
+			ally(801, "armpw", 500, 384, 50)
+			turn()
+			assert.are_not.equal("repair", commander.job)
+			world.units[10].health, world.units[801].health = 50, 100
+			ally(802, "armpw", 600, 384, 50) -- 216 away
+			turn()
+			assert.are_not.equal("repair", commander.job)
+			assert.equal(0, lines("name=repair"))
+		end)
+
+		it("fled, back home and waiting: it repairs; not while it walks, and never an expander", function()
+			ally(801, "armpw", 500, 384, 50)
+			commander.home, commander.waiting = true, true
+			world.units[10].cmd = CMD.MOVE -- still walking home
+			turn()
+			assert.equal(0, lines("name=repair"))
+			world.units[10].cmd = nil
+			repairs(turn()[1], 384, 384, 200)
+			assert.equal(1, lines("name=repair from=2 why=back"))
+			commander.home, commander.job, commander.repairing = false, nil, nil -- an expander, wounded
+			commander.step, world.units[10].health = 1, 50
+			turn()
+			assert.equal(1, lines("name=repair"))
+		end)
+
+		it("with the push: behind the group, again once the place moved; wounded it stays; after it its jobs", function()
+			world.units[10].health = 50
+			ally(801, "armpw", 500, 384, 50)
+			PUSH = { 800, 384, 250 } -- the gather
+			pushes(turn()[1], 800, 384, 250)
+			assert.equal(1, lines("name=repair from=2 why=push"))
+			PUSH = { 900, 384, 260 } -- the group moves less than 150: the same order
+			assert.equal(0, #turn())
+			PUSH = { 960, 384, 260 }
+			pushes(turn()[1], 960, 384, 260)
+			assert.equal(0, lines("why=wounded"))
+			PUSH = nil -- the end of the push: wounded with wounded around, it repairs where it stands
+			repairs(turn()[1], 384, 384, 200)
+			assert.equal(1, lines("why=wounded"))
+			world.units[801].health = 100
+			turn()
+			assert.equal(1, lines("why=repaired"))
+		end)
+
+		it("a tower of its own half built: it finishes it before the push", function()
+			commander.job, commander.defID, commander.buildingID = "llt", world.ids.armllt, 950
+			PUSH = { 800, 384, 250 }
+			assert.equal(0, #turn())
+			assert.same({ "llt", 950 }, { commander.job, commander.buildingID })
+			commander.buildingID = nil -- finished
+			commander.job = nil
+			pushes(turn()[1], 800, 384, 250)
+		end)
+
+		it("the builders at the front with no job go with the push, a job takes them away; after it to the front", function()
+			buildingstm.InLane = function()
+				return true
+			end
+			builderstm.InBase = function(_, x)
+				return x < 400
+			end
+			buildingstm.ClosestFront = function()
+				return 640, 384
+			end
+			SgoTeam.place(world, 11, "armck", 1, 700, 384)
+			SgoTeam.place(world, 12, "armck", 1, 300, 384)
+			local front, home = SgoTeam.behaviour(world, 11), SgoTeam.behaviour(world, 12)
+			front.ready, front.waiting, home.ready, home.waiting = true, true, true, true
+			PUSH = { 800, 384, 250 }
+			builderstm:pushRepair()
+			assert.equal(1, #world.orders) -- the one in the base stays
+			assert.equal(11, world.orders[1].unit)
+			pushes(world.orders[1], 800, 384, 250)
+			PUSH = nil
+			builderstm:pushRepair()
+			assert.same({ CMD.MOVE }, world.orders[2].commands) -- back to the front
+			assert.same({ 640, 10, 384 }, world.orders[2].params[1])
+			PUSH = { 800, 384, 250 }
+			builderstm:pushRepair()
+			front.waiting = false -- a job
+			PUSH = { 1000, 384, 250 }
+			builderstm:pushRepair()
+			assert.equal(3, #world.orders) -- no order more
+			assert.is_nil(front.pushX)
+		end)
+	end)
 end)

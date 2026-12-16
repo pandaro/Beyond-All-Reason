@@ -38,7 +38,9 @@ function SquadsTM:turnSupports() --every support that is not with a squad it may
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
 		if support.rez and not support.wounded then
-			if self:rezArea(support) then
+			if self:rezPush(support) then
+				support.attached, support.guarded, support.waiting = false, false, false
+			elseif self:rezArea(support) then
 				support.attached, support.guarded, support.waiting = false, false, false
 			elseif self:followsWell(support) and support.attached.state == "active" then
 				self:rezFight(support, support.attached)
@@ -231,4 +233,22 @@ function SquadsTM:hitBy(behaviour, attacker)
 	if ATTACKER and ATTACKER.mtype == "air" then
 		self.airHitFrame = spGetGameFrame()
 	end
+end
+
+--the rez in a push (order 52, MilitaryTM:PushRepair): behind the group, it repairs an area, given again once the place
+--moved; true. Out of a push false, and one that was in it gives its FIGHT again (rezArea, rezFight)
+function SquadsTM:rezPush(support)
+	local x, z, radius, move = self.ai.militarytm:PushRepair()
+	if not x then
+		if support.pushX then
+			support.pushX, support.rezX = nil, nil
+		end
+		return false
+	end
+	if not support.pushX or Toolbox.DistanceSquared(x, z, support.pushX, support.pushZ) > move * move then
+		support.pushX, support.pushZ = x, z
+		OrderQueue.RepairArea(support, x, z, radius, true)
+		self.otherOrders = self.otherOrders + 1
+	end
+	return true
 end

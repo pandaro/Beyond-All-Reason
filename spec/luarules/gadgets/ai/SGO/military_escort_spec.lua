@@ -462,6 +462,32 @@ describe("SGO military_escort", function()
 			end
 		end)
 
+		-- order 52: the place and the radius of the repair of the push
+		it("its repair: behind the group by its longest range, its radius to the farthest unit; none out of it", function()
+			postTurn()
+			frontLine(4)
+			M.moveTo(list, 1300, 300)
+			M.moveTo(list, 1300, 200, 1, 1)
+			M.moveTo(list, 1300, 400, 2, 2)
+			world.frame = 10
+			assert.is_nil(militarytm:PushRepair()) -- no push
+			militarytm:pushStart(10) -- far from the gather point: it gathers
+			world.frame = 11
+			local x, z, radius, move = militarytm:PushRepair()
+			assert.same({ 1300 - 180, 300, 150 }, { x, z, move })
+			assert.is_true(math.abs(radius - math.sqrt(180 * 180 + 100 * 100)) < 0.01)
+			militarytm:pushStart(10 + 600) -- it goes anyway
+			assert.equal(5, militarytm.pushSpot)
+			M.moveTo(list, 1000, 300)
+			world.frame = 12
+			x, z, radius = militarytm:PushRepair() -- the line of the spot not made yet: the front line
+			assert.same({ 1000 - 180, 300, 180 }, { x, z, radius })
+			militarytm:pushEnd(nil, "taken", 13, 0)
+			world.frame = 13
+			assert.is_nil(militarytm:PushRepair())
+			assert.equal(1, #M.lines("event=taken units=0 cap=0 lost=0 estimate=0.00 repair=0"))
+		end)
+
 		it("pushes only to a contested spot in the lane of the team (order 43)", function()
 			buildingstm.InLane = function(_, x)
 				return x > 800 -- the spot 6, not 5

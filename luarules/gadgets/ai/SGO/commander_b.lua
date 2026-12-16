@@ -17,6 +17,8 @@ shard_include("builders_b")
 --A point of the front line of the alliance as expander or static (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees as every builder (BuildersTM:flee, order 50)
 --The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there
+--It repairs an area (order 52, pandaro; repairCase): with the push, behind its group; wounded, with wounded units of
+--ours around; fled home, arrived, with wounded units around. Not fleeing, not expander
 CommanderB = class(BuildersB)
 
 local STEPS = { "expansion", "static", "static1", "t2mex", "t2static", "t2eco" } --the names of the steps, for the lines
@@ -25,6 +27,7 @@ local spGetUnitPosition = Spring.GetUnitPosition
 local spGetTeamResources = Spring.GetTeamResources
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitIsDead = Spring.GetUnitIsDead
+local spGetUnitHealth = Spring.GetUnitHealth
 
 function CommanderB:Name()
 	return "CommanderB"
@@ -45,6 +48,8 @@ function CommanderB:Init()
 	self.dgunID = nil ---@type integer? the target of the shot given
 	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command seen
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
+	self.repairing = nil ---@type string? the case of its repair: push, wounded, back (repairCase)
+	self.repairX, self.repairZ = nil, nil ---@type number?, number? where its last order of repair went
 	BuildersB.Init(self)
 end
 
@@ -117,6 +122,12 @@ function CommanderB:Turn(frame)
 	end
 	if not self.ready or not self.ai.tactictm:OpeningOver() then
 		return
+	end
+	local case, x, z, radius, move = self:repairCase()
+	if case then
+		self:repair(frame, case, x, z, radius, move)
+	elseif self.repairing then
+		self:repairEnd(frame)
 	elseif not self.home then
 		self:stepTurn(frame)
 	end
@@ -372,4 +383,108 @@ function CommanderB:dgunLine(frame)
 		DebugGM.BB(frame, self.ai.builderstm.teamId, "dgun", text)
 	end
 	self.dgunID = nil
+end
+
+--the case of its repair (order 52), its place, radius and the distance the place moves before the order is given
+--again; nil if none. Fled (home): back, arrived (no job, no walk) with wounded units of ours within its build distance
+--(woundedNear). Else, not expander (step 1): push, with a push (MilitaryTM:PushRepair; a tower of its own being built it
+--finishes first); wounded, its health under the most, with wounded units of ours within its build distance
+function CommanderB:repairCase()
+	local x, _, z = spGetUnitPosition(self.id)
+	local reach = self.UNIT.buildDistance or 0
+	if not x then
+		return nil
+	elseif self.home then
+		local arrived = self.job == "repair" or self.waiting and spGetUnitCurrentCommand(self.id) ~= CMD.MOVE
+		if arrived and self:woundedNear(x, z, reach) then
+			return "back", x, z, reach, 0
+		end
+		return nil
+	elseif self.step == 1 then
+		return nil
+	end
+	local militarytm = self.ai.militarytm
+	local pushX, pushZ, radius, move = nil, nil, 0, 0 ---@type number?, number?, number, number
+	if militarytm and militarytm.PushRepair then
+		pushX, pushZ, radius, move = militarytm:PushRepair()
+	end
+	local BUILDING = self.defID and self.ai.armygm.DEFS[self.defID]
+	local tower = self.buildingID and BUILDING and BUILDING.category == "turret"
+	if pushX and not tower then
+		return "push", pushX, pushZ, radius, move
+	end
+	local health, most = spGetUnitHealth(self.id)
+	if not pushX and health and health < most and self:woundedNear(x, z, reach) then
+		return "wounded", x, z, reach, 0
+	end
+	return nil
+end
+
+--a finished unit of our team but itself within reach of x, z below its most health (a building at its card, a mobile
+--unit where it is now)
+function CommanderB:woundedNear(x, z, reach)
+	local teamId = self.ai.builderstm.teamId
+	for _, CARD in ipairs(self.ai.alliesam.ALL) do
+		if CARD.team == teamId and CARD.finished and CARD.id ~= self.id then
+			local unitX, unitZ = CARD.x, CARD.z
+			if not CARD.UNIT.isImmobile then
+				unitX, _, unitZ = spGetUnitPosition(CARD.id)
+			end
+			if unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 <= reach * reach then
+				local health, most = spGetUnitHealth(CARD.id)
+				if health and health < most then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+--it repairs (OrderQueue.RepairArea): a new case leaves its job and its place (job repair); push walks to the place
+--and is given again once the place moved more than move, the others repair where it stands, once. A line commander at
+--a new case
+function CommanderB:repair(frame, case, x, z, radius, move)
+	if self.repairing ~= case then
+		self.ai.builderstm:release(self)
+		self.job, self.lastJob, self.need, self.waiting = "repair", "repair", "commander:repair", false
+		self.repairing, self.repairX = case, nil
+		self:repairLine(frame, "repair", case)
+	end
+	local moved = self.repairX and Toolbox.DistanceSquared(x, z, self.repairX, self.repairZ) > move * move
+	if not self.repairX or case == "push" and moved then
+		self.repairX, self.repairZ = x, z
+		OrderQueue.RepairArea(self, x, z, radius, case == "push")
+		self.orderFrame = frame
+		self.lastOrder = "repair " .. case
+	end
+end
+
+--no more to repair: back to its jobs (fled: a job of the base, BuildersTM:goHome); a line commander
+function CommanderB:repairEnd(frame)
+	self.repairing, self.repairX = nil, nil
+	self:repairLine(frame, STEPS[self.step], "repaired")
+	local builderstm = self.ai.builderstm
+	if self.job == "repair" then
+		builderstm:release(self)
+		if self.home then
+			builderstm:goHome(self)
+		else
+			builderstm:assign(self)
+		end
+	end
+end
+
+function CommanderB:repairLine(frame, name, why)
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"unit=%d step=%d name=%s from=%d why=%s leader=0",
+			self.id,
+			self.step,
+			name,
+			self.step,
+			why
+		)
+		DebugGM.BB(frame, self.ai.builderstm.teamId, "commander", text)
+	end
 end

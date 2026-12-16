@@ -16,6 +16,7 @@ OrderQueue.ORDER_RECORDS = ORDER_RECORDS
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
+local spGetGroundHeight = Spring.GetGroundHeight
 
 --an order that the outbox refused (game:GiveOrder false): the outbox writes the reason in its warning, just before.
 --who: "squad" or the name of a behaviour, id: of the squad or of the unit, cmdID: the first command, count: commands
@@ -152,4 +153,24 @@ end
 function OrderQueue.Waiting(behaviour)
 	local REST = behaviour.REST_QUEUE
 	return REST and REST.count > 0 and REST.count - REST.next + 1 or 0
+end
+
+--the repair of an area (order 52): CMD.REPAIR at x, z with radius, with ALT, so that it does not end when nothing there
+--is damaged (the engine ends an area repair without ALT); with move, a MOVE to x, z first (an area repair with nothing
+--to repair does not walk there). Its tables kept in the behaviour. Whether the outbox took it
+function OrderQueue.RepairArea(behaviour, x, z, radius, move)
+	local ORDER = behaviour.REPAIR_ORDER
+	if not ORDER then
+		ORDER = { CMDS = { CMD.MOVE, CMD.REPAIR }, MOVE = { 0, 0, 0 }, AREA = { 0, 0, 0, 0 } }
+		ORDER.PARAMS, ORDER.OPTS = { ORDER.MOVE, ORDER.AREA }, { 0, CMD.OPT_SHIFT + CMD.OPT_ALT }
+		behaviour.REPAIR_ORDER = ORDER
+	end
+	local y = spGetGroundHeight(x, z)
+	local AREA, MOVE = ORDER.AREA, ORDER.MOVE
+	AREA[1], AREA[2], AREA[3], AREA[4] = x, y, z, radius
+	if move then
+		MOVE[1], MOVE[2], MOVE[3] = x, y, z
+		return OrderQueue.Give(behaviour, ORDER.CMDS, ORDER.PARAMS, ORDER.OPTS, nil)
+	end
+	return behaviour.game:GiveOrder(behaviour.id, CMD.REPAIR, AREA, CMD.OPT_ALT, "1-1")
 end
