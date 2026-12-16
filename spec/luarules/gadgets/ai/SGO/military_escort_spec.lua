@@ -2,8 +2,8 @@
 
 -- military_escort.lua (orders 36, 39, 42): the units of the squad that forms are the front line at the front post, the
 -- cell of the section closest to the enemy, spread along the cells of the section; with no line, our building closest
--- to the enemy. The front group at the size of an attack gathers, then pushes whole to the first contested spot, and
--- keeps it as its goal
+-- to the enemy. The front group gathers, then pushes whole to the first spot of a push where its estimate is over 1, and
+-- keeps it as its goal (order 53: whatever its units)
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 describe("SGO military_escort", function()
@@ -11,7 +11,7 @@ describe("SGO military_escort", function()
 	local world, militarytm, buildingstm ---@type table, table, table
 	local SQUAD, list ---@type table, table
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
-	local CONTESTED ---@type integer[] the contested spots, the closest to the base first
+	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots), the closest to the group first
 	local fronts ---@type integer the front points of the line
 
 	local function postTurn()
@@ -28,7 +28,7 @@ describe("SGO military_escort", function()
 		return OUT
 	end
 
-	-- a squad of 4 armpw that forms at the base, with no mission; a cap of 3; spots 5 and 6, a line of two cells
+	-- a squad of 4 armpw that forms at the base, with no mission; spots 5 and 6, a line of two cells
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
@@ -37,23 +37,20 @@ describe("SGO military_escort", function()
 		M.atBase(list)
 		M.turn()
 		SQUAD = M.squadOf(list[1])
-		militarytm.GroupUnits = function()
-			return 3
-		end
 		SPOTS = { [5] = { 600, 600 }, [6] = { 900, 600 } }
-		CONTESTED = { 5, 6 }
+		PUSHABLE = { 5, 6 }
 		fronts = 2
 		buildingstm.SpotAt = function(_, k)
 			return SPOTS[k][1], SPOTS[k][2]
 		end
-		buildingstm.ContestedSpots = function(_, _, _, _, OUT)
-			for n, k in ipairs(CONTESTED) do
+		buildingstm.PushSpots = function(_, _, _, _, _, _, OUT)
+			for n, k in ipairs(PUSHABLE) do
 				OUT[n] = k
 			end
-			for n = #CONTESTED + 1, #OUT do
+			for n = #PUSHABLE + 1, #OUT do
 				OUT[n] = nil
 			end
-			return #CONTESTED
+			return #PUSHABLE
 		end
 		local XS, ZS = { 500, 700 }, { 500, 500 }
 		buildingstm.Line = function()
@@ -64,6 +61,7 @@ describe("SGO military_escort", function()
 		end
 		buildingstm.enemyX, buildingstm.enemyZ = 1500, 1500
 		buildingstm.SPOTS = { [5] = { x = 600, z = 600 }, [6] = { x = 900, z = 600 } }
+		buildingstm.SPOT_STATE = { [5] = 0, [6] = 0 }
 		buildingstm.Extractor = function()
 			return nil
 		end
@@ -107,10 +105,11 @@ describe("SGO military_escort", function()
 		local LINE = {
 			anchor = 0,
 			count = count,
-			cap = 3,
+			force = 100 * count,
 			x = 300,
 			z = 300,
 			lostAll = 0,
+			killedAll = 0,
 			fighting = false,
 			contactFrame = 0,
 			MEMBERS = {},
@@ -126,11 +125,12 @@ describe("SGO military_escort", function()
 	end
 
 	-- a line at the spot 5, its middle at its places
-	local function spotLine(count, cap)
+	local function spotLine(count)
 		return {
 			anchor = 5,
 			count = count,
-			cap = cap,
+			force = 100 * count,
+			killedAll = 0,
 			x = 650,
 			z = 650,
 			placeX = 660,
@@ -485,47 +485,60 @@ describe("SGO military_escort", function()
 			militarytm:pushEnd(nil, "taken", 13, 0)
 			world.frame = 13
 			assert.is_nil(militarytm:PushRepair())
-			assert.equal(1, #M.lines("event=taken units=0 cap=0 lost=0 estimate=0.00 repair=0"))
+			assert.equal(1, #M.lines("event=taken units=0 metal=0 killed=0 lost=0 estimate=0.00 repair=0"))
 		end)
 
-		it("pushes only to a contested spot in the lane of the team (order 43)", function()
-			buildingstm.InLane = function(_, x)
-				return x > 800 -- the spot 6, not 5
+		-- order 53 (pandaro)
+		it("pushes to the first spot of a push, from the closest to the group, with its estimate over 1", function()
+			local LINE = frontLine(3)
+			militarytm.Estimate = function(_, _, x)
+				return x == 600 and estimate or 1.5
 			end
-			local spots, k = militarytm:firstContested(nil)
-			assert.same({ 1, 6 }, { spots, k })
-			buildingstm.InLane = function()
-				return false
+			estimate = 1 -- not over 1 at 5: the next one
+			assert.same({ 2, 6, 1.5 }, { militarytm:pushTarget(LINE) })
+			estimate = 1.2
+			assert.same({ 2, 5, 1.2 }, { militarytm:pushTarget(LINE) })
+			militarytm.Estimate = function()
+				return 0.8
 			end
-			assert.equal(0, (militarytm:firstContested(nil)))
+			assert.same({ 2, nil, 0.8 }, { militarytm:pushTarget(LINE) }) -- none: the estimate at the closest
+			PUSHABLE = {}
+			assert.same({ 0, nil, 0 }, { militarytm:pushTarget(LINE) })
 		end)
 
-		it(
-			"starts with the units at the front at the size of an attack, the estimate at the first spot over 1",
-			function()
-				postTurn()
-				M.moveTo(list, 700, 500) -- at the gather point already: it goes at once
-				frontLine(2) -- under the size
-				militarytm:pushStart(100)
-				assert.is_nil(militarytm.pushSpot)
-				frontLine(3)
-				estimate = 1
-				militarytm:pushStart(100)
-				assert.is_nil(militarytm.pushSpot)
-				t2, estimate = 1, 1.5 -- our advanced lab being built
-				militarytm:pushStart(100)
-				assert.is_nil(militarytm.pushSpot)
-				t2 = 0
-				militarytm:pushStart(100)
-				assert.equal(5, militarytm.pushSpot)
-				assert.same({ 5, 5, 5, 0 }, posts())
-				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=gather units=3 cap=3 lost=0 estimate=1.50"))
-				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=start units=3 cap=3 lost=0 estimate=1.50"))
-				CONTESTED = { 6 }
-				militarytm:pushStart(100) -- one at a time
-				assert.equal(5, militarytm.pushSpot)
-			end
-		)
+		it("starts with any units at the front, one too, the estimate at the spot over 1; not while T2 (order 53)", function()
+			postTurn()
+			M.moveTo(list, 700, 500) -- at the gather point already: it goes at once
+			frontLine(1)
+			estimate = 1
+			militarytm:pushStart(100)
+			assert.is_nil(militarytm.pushSpot)
+			t2, estimate = 1, 1.5 -- our advanced lab being built
+			militarytm:pushStart(100)
+			assert.is_nil(militarytm.pushSpot)
+			t2 = 0
+			militarytm:pushStart(100)
+			assert.equal(5, militarytm.pushSpot)
+			assert.same({ 5, 0, 0, 0 }, posts())
+			local GATHER = "push spot=5 x=600 z=600 event=gather units=1 metal=100 killed=0 lost=0 estimate=1.50 repair=0"
+			assert.equal(1, #M.lines(GATHER))
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=start units=1 metal=100 killed=0 lost=0 estimate=1.50"))
+			PUSHABLE = { 6 }
+			militarytm:pushStart(100) -- one at a time
+			assert.equal(5, militarytm.pushSpot)
+		end)
+
+		it("goes to its places by FIGHT, the front line by MOVE (order 53)", function()
+			postTurn()
+			militarytm.pushSpot = 5
+			frontLine(2)
+			list[1].post, list[1].lineX = 5, nil
+			list[2].lineX = nil
+			local fights, moves = #M.ordersOf(SgoTeam.CMD.FIGHT), #M.ordersOf(SgoTeam.CMD.MOVE)
+			militarytm:linePlace(list[1], 600, 700, 100)
+			militarytm:linePlace(list[2], 700, 500, 100)
+			assert.same({ fights + 1, moves + 1 }, { #M.ordersOf(SgoTeam.CMD.FIGHT), #M.ordersOf(SgoTeam.CMD.MOVE) })
+		end)
 
 		it(
 			"gathers at the cell of the section closest to the spot: goes with 3 of 4 within 600, or after 20 s (order 42)",
@@ -558,68 +571,114 @@ describe("SGO military_escort", function()
 			end
 		)
 
-		it("a reason that stops the push ends the gather (order 42)", function()
+		-- order 53: not when the enemy goes, nor for T2
+		it("the gather falls only when the spot is ours, an enemy tower covers it, or under EXIT there", function()
 			postTurn()
 			frontLine(3)
 			M.moveTo(list, 2000, 2000)
 			militarytm:pushStart(100)
-			assert.is_not_nil(militarytm.gatherX)
-			t2 = 1
+			assert.equal(5, militarytm.gatherSpot)
+			t2, PUSHABLE = 1, {} -- the advanced lab, the enemy gone: it goes on
 			militarytm:pushStart(200)
+			assert.is_not_nil(militarytm.gatherX)
+			estimate = 0.4
+			militarytm:pushStart(300)
 			assert.is_nil(militarytm.gatherX)
-			assert.equal(1, #M.lines("pushwait why=t2"))
+			local CANCEL = "push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0"
+			assert.equal(1, #M.lines(CANCEL .. " why=estimate"))
+			for _, case in ipairs({ "ours", "tower" }) do
+				t2, PUSHABLE, estimate = 0, { 5 }, 1.5
+				militarytm:pushStart(400)
+				assert.is_not_nil(militarytm.gatherX)
+				PUSHABLE = {}
+				if case == "ours" then
+					buildingstm.SPOT_STATE[5] = -77 -- promised to a builder of ours
+				else
+					buildingstm.SPOT_STATE[5], static = 0, 100
+				end
+				militarytm:pushStart(500)
+				assert.is_nil(militarytm.gatherX)
+				assert.equal(1, #M.lines("event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.00 repair=0 why=" .. case))
+			end
 		end)
 
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
 			militarytm:pushStart(100)
-			assert.equal(1, #M.lines("pushwait why=nofront units=0 cap=0 fighting=no spots=2 estimate=0.00"))
+			assert.equal(1, #M.lines("pushwait why=nofront units=0 fighting=no spots=0 estimate=0.00"))
 			postTurn()
 			frontLine(2)
-			militarytm:pushStart(110)
-			militarytm:pushStart(120) -- the same reason: no line
-			local LINE = "pushwait why=size units=2 cap=3 fighting=no spots=2 estimate=1.50 defense=0 attack=0"
-			assert.same({ 1, 1 }, { #M.lines(LINE), #M.lines("pushwait why=size") })
-			militarytm:pushStart(110 + 450)
-			assert.equal(2, #M.lines("pushwait why=size"))
-			frontLine(3)
 			t2 = 1
-			militarytm:pushStart(600)
-			assert.equal(1, #M.lines("pushwait why=t2 units=3"))
+			militarytm:pushStart(110)
+			militarytm:pushStart(120) -- the same reason
+			local LINE = "pushwait why=t2 units=2 fighting=no spots=2 estimate=1.50 defense=0 attack=0"
+			assert.same({ 1, 1 }, { #M.lines(LINE), #M.lines("pushwait why=t2") })
+			militarytm:pushStart(110 + 450)
+			assert.equal(2, #M.lines("pushwait why=t2"))
 			estimate = math.huge -- no enemy at the spot: written as 99
 			militarytm:pushStart(600 + 450)
-			assert.equal(1, #M.lines("pushwait why=t2 units=3 cap=3 fighting=no spots=2 estimate=99.00"))
+			assert.equal(1, #M.lines("pushwait why=t2 units=2 fighting=no spots=2 estimate=99.00"))
 			t2, estimate = 0, 1
-			militarytm:pushStart(610)
-			assert.equal(1, #M.lines("pushwait why=estimate"))
-			CONTESTED = {}
-			militarytm:pushStart(620)
-			assert.equal(1, #M.lines("pushwait why=spots units=3 cap=3 fighting=no spots=0 estimate=0.00"))
+			militarytm:pushStart(1100)
+			assert.equal(1, #M.lines("pushwait why=estimate units=2 fighting=no spots=2 estimate=1.00"))
+			PUSHABLE = {}
+			militarytm:pushStart(1110)
+			assert.equal(1, #M.lines("pushwait why=spots units=2 fighting=no spots=0 estimate=0.00"))
 		end)
 
 		it("keeps its spot when the mobile threat goes; the others mass at the front", function()
 			postTurn()
 			frontLine(3)
 			militarytm:pushStart(100)
-			CONTESTED = {}
+			PUSHABLE = {}
 			postTurn()
 			assert.same({ 5, 0 }, militarytm.POSTS)
 			assert.same({ 5, 5, 5, 0 }, posts())
 		end)
 
-		it("ends when an extractor takes the spot, or an enemy tower covers it: its units mass again", function()
+		-- order 53
+		it("ends when our extractor and a tower that covers it are finished: its units mass again", function()
 			postTurn()
 			frontLine(3)
 			militarytm:pushStart(100)
+			local mex, tower = nil, nil ---@type boolean?, string?
 			buildingstm.Extractor = function(_, k)
-				return k == 5 and 600 or nil, 600
+				if k == 5 and mex ~= nil then
+					return 600, 600, mex
+				end
 			end
+			world.ai.alliesam.TeamCovers = function(_, _, _, _, _, finished)
+				return tower == "finished" or tower == "building" and not finished
+			end
+			world.spotStates[buildingstm.SPOTS[5]] = "enemy" -- an extractor of the enemy: the group destroys it
+			postTurn()
+			assert.equal(5, militarytm.pushSpot)
+			world.spotStates[buildingstm.SPOTS[5]], buildingstm.SPOT_STATE[5] = "ours", 600
+			mex, tower = false, "building" -- under way
+			postTurn()
+			assert.equal(5, militarytm.pushSpot)
+			mex = true -- finished, the tower under way
+			postTurn()
+			assert.equal(5, militarytm.pushSpot)
+			tower = "finished"
 			postTurn()
 			assert.is_nil(militarytm.pushSpot)
 			assert.same({ 0, 0, 0, 0 }, posts())
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=done"))
+			buildingstm.SPOT_STATE[5], tower = 0, nil
+			militarytm.pushSpot = 5 -- no tower comes: the extractor alone
+			postTurn()
+			assert.equal(2, #M.lines("push spot=5 x=600 z=600 event=done"))
+		end)
+
+		it("ends when an extractor of an ally takes the spot, or an enemy tower covers it", function()
+			postTurn()
+			frontLine(3)
+			militarytm:pushStart(100)
+			world.spotStates[buildingstm.SPOTS[5]] = "ally"
+			postTurn()
+			assert.is_nil(militarytm.pushSpot)
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=taken"))
-			buildingstm.Extractor = function()
-				return nil
-			end
+			world.spotStates[buildingstm.SPOTS[5]] = nil
 			frontLine(3)
 			militarytm:pushStart(200)
 			static = 100
@@ -629,18 +688,18 @@ describe("SGO military_escort", function()
 		end)
 
 		it("arrives at its spot, and holds it once a minute (order 38)", function()
-			local LINE = spotLine(3, 3)
+			local LINE = spotLine(3)
 			militarytm:linePush(LINE, 1000)
 			militarytm:linePush(LINE, 1000 + 1799)
 			militarytm:linePush(LINE, 1000 + 1800)
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=3 cap=3 lost=0 estimate=0.00"))
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=hold units=3 cap=3 lost=0 estimate=0.00"))
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=3 metal=300 killed=0 lost=0 estimate=0.00"))
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00"))
 		end)
 
 		-- order 53: the spot of the push a point of the line from its arrive to its end
 		it("its spot is a point of the line from its first arrive to its end", function()
 			local alliesam, team = world.ai.alliesam, militarytm.teamId
-			local LINE = spotLine(3, 3)
+			local LINE = spotLine(3)
 			militarytm:linePush(LINE, 1000) -- not the push: no point
 			assert.is_nil(alliesam.PUSH_X[team])
 			LINE.arriveFrame = nil
@@ -654,7 +713,7 @@ describe("SGO military_escort", function()
 		it("hit, it stays; it retreats only in a fight for MIN_ENGAGE under EXIT: the goal falls", function()
 			militarytm.pushSpot = 5
 			estimate = 0.2
-			local LINE = spotLine(3, 3)
+			local LINE = spotLine(3)
 			LINE.range, LINE.MEMBERS = 300, { list[1], list[2], list[3] }
 			for n = 1, 3 do
 				list[n].post = 5
@@ -662,6 +721,8 @@ describe("SGO military_escort", function()
 			militarytm.LINES[5] = LINE
 			militarytm:LineHit(list[1], 2000) -- hit: it stays
 			LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = true, 2000, 3, 0, 0, 0
+			LINE.reach = 300
+			militarytm:LineKill({ metalCost = 120 }, 700, 650) -- an enemy dead in its reach: killed by the push
 			assert.is_false(militarytm:lineBack(LINE, 2000 + militarytm.MIN_ENGAGE - 1))
 			estimate = militarytm.EXIT
 			assert.is_false(militarytm:lineBack(LINE, 2000 + militarytm.MIN_ENGAGE))
@@ -669,7 +730,7 @@ describe("SGO military_escort", function()
 			assert.is_true(militarytm:lineBack(LINE, 2000 + militarytm.MIN_ENGAGE))
 			assert.is_nil(militarytm.pushSpot)
 			assert.same({ false, false, false, false }, posts())
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3 cap=3 lost=0 estimate=0.20"))
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=leave units=3 metal=300 killed=120 lost=0 estimate=0.20"))
 		end)
 
 		it(
@@ -689,10 +750,10 @@ describe("SGO military_escort", function()
 				assert.same({ 500, 400, false }, { militarytm.backX, militarytm.backZ, LINE.fighting })
 				assert.equal(1, #M.lines("frontline event=back units=3 estimate=0.20 tower=" .. behind))
 				assert.is_false(militarytm:frontBack(LINE, 2500)) -- back, it stays
-				estimate = 1.5
-				militarytm:pushStart(2500) -- no push, no attack
-				assert.is_nil(militarytm.pushSpot)
-				assert.equal(1, #M.lines("pushwait why=back"))
+				estimate, PUSHABLE = 1.5, {}
+				militarytm:pushStart(2500) -- no spot of a push: it stays back
+				assert.same({ 500, 400 }, { militarytm.backX, militarytm.backZ })
+				assert.equal(1, #M.lines("pushwait why=spots"))
 				postTurn()
 				assert.same({ 500, 400 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 				LINE.fighting = true -- in a fight there it stays
@@ -724,6 +785,18 @@ describe("SGO military_escort", function()
 			end
 		)
 
+		-- order 53: back does not stop the push
+		it("from a retreat a push gathers, and the retreat ends", function()
+			postTurn()
+			local LINE = frontLine(3)
+			LINE.IDS = {}
+			militarytm.backX, militarytm.backZ, militarytm.fromX, militarytm.fromZ = 500, 400, 700, 500
+			militarytm:pushStart(100)
+			assert.same({ 5, nil }, { militarytm.gatherSpot, militarytm.backX })
+			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+			assert.equal(1, #M.lines("frontline event=push units=3"))
+		end)
+
 		it("estimates a fight where its blob is, with the metal of the whole line (order 42)", function()
 			local LINE = frontLine(3)
 			LINE.blob = 9
@@ -751,7 +824,7 @@ describe("SGO military_escort", function()
 
 		it("is dead when its line has no unit left", function()
 			militarytm.pushSpot = 5
-			local LINE = spotLine(0, 3)
+			local LINE = spotLine(0)
 			LINE.turn, LINE.IDS = -1, {}
 			militarytm.LINES[5] = LINE
 			militarytm:turnLines(3000)

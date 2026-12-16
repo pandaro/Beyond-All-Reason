@@ -446,10 +446,11 @@ local function inRange(CARD, layer, x, z)
 	return range > 0 and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= range * range
 end
 
---a tower of the team (the category turret of ArmyGM), built or under way and in its place, has x, z in range on the layer
-function AlliesAM:TeamCovers(teamId, layer, x, z)
+--a tower of the team (the category turret of ArmyGM), built or under way and in its place, has x, z in range on the layer;
+--with finished, a tower finished only (order 53)
+function AlliesAM:TeamCovers(teamId, layer, x, z, finished)
 	for _, CARD in ipairs(self:List(teamId, "turret")) do
-		if CARD.x and inRange(CARD, layer, x, z) then
+		if CARD.x and (CARD.finished or not finished) and inRange(CARD, layer, x, z) then
 			return true
 		end
 	end

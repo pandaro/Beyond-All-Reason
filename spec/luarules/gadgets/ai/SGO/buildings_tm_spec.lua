@@ -738,27 +738,6 @@ describe("SGO BuildingsTM", function()
 			assert.is_nil(buildingstm:TakeSpot(2, ids.armmex, 101))
 		end)
 
-		-- order 36: the posts of the army (military_escort.lua)
-		it("contested: free, known, mobile threat and no enemy tower", function()
-			local MOBILE, STATIC = {}, {}
-			world.ai.threatam.ThreatParts = function(_, _, i)
-				return STATIC[i] or 0, MOBILE[i] or 0
-			end
-			local UNKNOWN = {}
-			world.ai.scoutedam = {
-				Known = function(_, i)
-					return not UNKNOWN[i]
-				end,
-			}
-			local function cell(k)
-				return world.grid:RawPosToIndex(SPOTS[k].x, SPOTS[k].z)
-			end
-			MOBILE[cell(1)], MOBILE[cell(2)], MOBILE[cell(3)] = 5, 5, 5
-			STATIC[cell(2)] = 100 -- under a tower: an attack, not a post
-			UNKNOWN[cell(3)] = true
-			assert.are.same({ 1, 1 }, { buildingstm:ContestedSpots(COMMANDER, 384, 384, OUT), unpack(OUT) })
-		end)
-
 		it("pull the energy towards the extractors near the start", function()
 			assert.are.same({ 384, 384 }, { buildingstm:basePoint() })
 			buildingstm:TakeSpot(1, ids.armmex, 101)
@@ -847,7 +826,7 @@ describe("SGO BuildingsTM", function()
 		end
 
 		-- the base at 384, 384 (our start); the enemy start at 896, 640 (east and south of it); the map 1024 x 768
-		-- 4 and 5 free (order 53): 4 ahead of the line, 5 behind it
+		-- 4, 5 and 6 free (order 53): 4 and 6 ahead of the line, 5 behind it
 		before_each(function()
 			load({
 				{ x = 700, y = 10, z = 300 },
@@ -855,6 +834,7 @@ describe("SGO BuildingsTM", function()
 				{ x = 200, y = 10, z = 200 },
 				{ x = 900, y = 10, z = 600 },
 				{ x = 300, y = 10, z = 500 },
+				{ x = 1000, y = 10, z = 300 },
 			})
 			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY] }
 			world.ai.alliesam.TEAMS = { TEAM }
@@ -961,6 +941,27 @@ describe("SGO BuildingsTM", function()
 			alliesam:PushAt(TEAM, 384, 384) -- behind: not a point
 			buildingstm:Update()
 			assert.equal(4, buildingstm.pointCount)
+		end)
+
+		it("gives a push the spots past it, by their distance from the group: of the enemy too, not of an ally", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local OUT = {}
+			assert.same({ 2, 4, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+			assert.same({ 2, 6, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 1000, 200, OUT), unpack(OUT) })
+			world.spotStates[buildingstm.SPOTS[4]] = "enemy" -- the push destroys it
+			world.spotStates[buildingstm.SPOTS[6]] = "ally"
+			assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+			world.spotStates[buildingstm.SPOTS[6]] = nil
+			world.ai.threatam.ThreatParts = function(_, _, i) -- an enemy tower known covers 4
+				return i == world.grid:RawPosToIndex(900, 600) and 100 or 0, 0
+			end
+			assert.same({ 1, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+			buildingstm.InLane = function(_, x)
+				return x < 950
+			end
+			assert.equal(0, buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT))
 		end)
 
 		it("faces the mirror of the allies through the middle of the map without enemies known", function()

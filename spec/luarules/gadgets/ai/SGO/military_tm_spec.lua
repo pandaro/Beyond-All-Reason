@@ -212,19 +212,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_nil(militarytm.FORMING.bot) -- no unit stays forming
 		end)
 
-		it("or for 15 units (GROUP_UNITS), whatever their metal", function()
-			world.ai.economytm.NOW.metal.income = 20 -- a group of 2000
-			local list = army(14) -- 756
-			world.blobs.STATIC[1] = newBlob(1, 900, 600, 0) -- nothing armed known there
-			turn()
-			assert.equal("forming", squadOf(list[1]).state)
-			list[15] = unit("armpw") -- 810
-			local SQUAD = squadOf(list[1])
-			assert.same({ "active", "attack", 15 }, { SQUAD.state, SQUAD.MISSION.name, membersOf(SQUAD) })
-			assert.equal(15, fightsTo(900, 600))
-			assert.is_nil(militarytm.FORMING.bot) -- no unit stays forming
-		end)
-
 		it("goes whole, whatever more than the need it has", function()
 			local list = army(20) -- 1080
 			world.blobs.STATIC[1] = newBlob(1, 900, 600, 10) -- needs 15

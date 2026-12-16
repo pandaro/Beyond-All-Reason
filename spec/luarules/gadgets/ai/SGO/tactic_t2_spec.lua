@@ -145,29 +145,27 @@ describe("SGO the level 2", function()
 	end)
 
 	describe("the option lab:t2", function()
-		it("is wanted with the income and a squad, whatever the metal stored; the incomes only lower it", function()
+		it("is wanted with the income, whatever the metal stored; the incomes only lower it", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
 			economy(0, 0, 30, 800) -- the storage empty, all spent: no veto (order 32)
 			assert.are.equal(weight, intent("lab:t2").score)
-			economy(0.8, 1.5, 25, 100) -- the energy income low: no veto
+			economy(0.8, 1.5, 28, 100) -- the energy income low: no veto
 			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		it("is not wanted with the metal income under 25, nor with fewer units than a squad", function()
+		-- order 53: no units needed, and 28 (pandaro)
+		it("is not wanted with the metal income under 28; over it with no army", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
-			economy(0.8, 1.5, 24, 800)
+			world.ai.militarytm.SQUADS = {}
+			economy(0.8, 1.5, 27, 800)
 			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			world.armyUnits = 14
-			economy(0.8, 1.5, 25, 800)
-			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			world.armyUnits = 15
-			economy(0.8, 1.5, 25, 800)
+			economy(0.8, 1.5, 29, 800)
 			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
 		end)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
-			economy(0.8, 1.5, 25, 100)
+			economy(0.8, 1.5, 28, 100)
 			assert.are.equal("lab:t2", tactictm:firstBuild().name)
 			local energy = intent("energy").score
 			assert.is_true(energy > 0 and energy < intent("lab:t2").score)

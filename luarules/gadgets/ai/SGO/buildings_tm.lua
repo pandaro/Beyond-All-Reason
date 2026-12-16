@@ -472,22 +472,25 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 	return best
 end
 
---order 36: the contested spots for a builder of type UNIT from x, z (the middle of the base), the posts of the army
---(military_escort.lua): free for EcoAM and for us, with no building of another team on them, known (ScoutedAM:Known,
---PlacementTM.KNOWN_AGE), with mobile threat for it and no enemy tower that covers them (ThreatAM:ThreatParts). Reached
---from x, z. In OUT by their distance from x, z, the closest first; how many
-function BuildingsTM:ContestedSpots(UNIT, x, z, OUT)
+--order 53: the spots of a push for a builder of type UNIT from x, z (the middle of the base), the posts of the army
+--(military_escort.lua): in the lane of the team (InLane) and past the line (Passed false), with no extractor of ours
+--nor of an ally on them, nor promised to us (SPOT_STATE, EcoAM, TakenBy; one of the enemy may be: the group destroys
+--it), no enemy tower known that covers them (ThreatAM:ThreatParts, static) and reached from x, z. No enemy needed there.
+--In OUT by their distance from fromX, fromZ (the group), the closest first; how many
+function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
 	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
-	local scoutedam, DISTANCES, count = self.ai.scoutedam, self.SPOT_DISTANCES, 0
+	local DISTANCES, count = self.SPOT_DISTANCES, 0
 	for k, spot in ipairs(self.SPOTS) do
-		local keep = false
-		local i = self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot) == "free" and grid:RawPosToIndex(spot.x, spot.z)
-		if i and scoutedam:Known(i, PlacementTM.KNOWN_AGE) then
-			local static, mobile = threatam:ThreatParts(UNIT, i)
-			keep = static <= 0 and mobile > 0 and self:TakenBy(spot.x, spot.z) == nil
+		local state = self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
+		local past = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
+		local i = past and self:Passed(spot.x, spot.z) == false and grid:RawPosToIndex(spot.x, spot.z)
+		local keep = i and threatam:ThreatParts(UNIT, i) <= 0
+		if keep then
+			local _, whose = self:TakenBy(spot.x, spot.z)
+			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
 		end
-		if keep and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
-			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
+		if keep then
+			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - fromX) ^ 2 + (spot.z - fromZ) ^ 2)
 		end
 	end
 	Toolbox.ClearTail(OUT, count)

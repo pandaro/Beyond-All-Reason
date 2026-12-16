@@ -2008,6 +2008,17 @@ function BuildersTM:pushExpander(x, z)
 	end
 end
 
+--order 53: a builder of ours has still to make the tower of the pair of the extractor key (pairStart: the extractor
+--made first, the tower next); the end of a push (MilitaryTM:pushDone)
+function BuildersTM:PairPending(key)
+	for _, builder in ipairs(self.LIST) do
+		if builder.pairNext == "tower" and builder.pairKey == key then
+			return true
+		end
+	end
+	return false
+end
+
 --the job of the expander of the push (order 53): until the push arrives it waits, and repairs with it (pushRepair);
 --then the extractor of the spot of the push and its tower (pairStart). True if so; false once the spot is ours (or
 --promised to us): its jobs as before

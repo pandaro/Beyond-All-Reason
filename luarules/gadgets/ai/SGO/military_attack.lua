@@ -1,7 +1,7 @@
 --the mission attack of MilitaryTM: of the enemy blobs that the squad beats (the force it needs there over the force of
 --the squad, 1 at most), the closest to the base of the team (the user, order 32); the squad goes as an escort to a rally
 --point, then strikes in an arc (military_arc.lua; the planes one FIGHT). The squad goes whole, and only with
---the size of a group (AttackSize: ATTACK_SECONDS of our income of metal, or GroupUnits units) and the metal with which the estimate of the
+--the size of a group (AttackSize: ATTACK_SECONDS of our income of metal) and the metal with which the estimate of the
 --fight there is ENTER (military_engage.lua: the blob, the blobs near it and our turrets near), the same count as in the
 --fight, and the same along the road to it (military_route.lua), whichever is more; at the goal the squad is engaged,
 --and follows the blob if it goes (military_engage.lua). It is over when no blob of its kind holds the cell of the goal,
@@ -24,12 +24,6 @@ MilitaryTM.ATTACKS_ON = ATTACKS_ON
 --the least size of a group of attack, in seconds of our income of metal (EconomyTM): with 3 a second it is 300 of metal,
 --with 30 it is 3000
 local ATTACK_SECONDS = 100 --@tune 30 200
---the cap in units of the size of a group (the user, decision 63: over 25 they cannot be handled): a squad with
---GROUP_UNITS units of attack (its members: not the scouts nor the supports) goes whatever the size in metal, with no
---squad of attack out; GROUP_UNITS_GROWTH more for every one out (15, 18, 22...), GROUP_UNITS_MOST at most (GroupUnits)
-local GROUP_UNITS = 15 --@tune 10 20
-local GROUP_UNITS_GROWTH = 1.2 --@tune 1.1 1.5
-local GROUP_UNITS_MOST = 25 --@tune 20 30
 --TEMPORARY: the numbers of the choice of a goal. Force and need are in metal
 local ROAD_CHOICES = 3 --@tune 2 6 the blobs closest to the base in a straight line whose road from the base is measured
 local KINDS = { "STATIC", "G" } --the blobs of BlobsAM that are goals of an attack
@@ -122,33 +116,10 @@ end
 
 -- the choice of a goal
 
---the least force of a group of attack: ATTACK_SECONDS of our income of metal; 0 for a SQUAD with GroupUnits units or
---more: it went past the other threshold. The need at the target stays
-function MilitaryTM:AttackSize(SQUAD)
-	if SQUAD and #SQUAD.MEMBERS >= self:GroupUnits(SQUAD) then
-		return 0
-	end
+--the least force of a group of attack: ATTACK_SECONDS of our income of metal (order 53: no size in units). The need
+--at the target stays
+function MilitaryTM:AttackSize()
 	return ATTACK_SECONDS * self.ai.economytm:Now("metal", "income")
-end
-
---the cap in units of a group (GROUP_UNITS), rounded, with the squads of attack out but SQUAD
-function MilitaryTM:GroupUnits(SQUAD)
-	local out = 0
-	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= SQUAD and not OTHER.gone and OTHER.state == "active" and OTHER.MISSION == MISSION then
-			out = out + 1
-		end
-	end
-	return math.min(math.floor(GROUP_UNITS * GROUP_UNITS_GROWTH ^ out + 0.5), GROUP_UNITS_MOST)
-end
-
---our armed mobile units in the squads: not the scouts nor the supports (the T2 of tactic_t2.lua)
-function MilitaryTM:ArmyUnits()
-	local count = 0
-	for _, SQUAD in ipairs(self.SQUADS) do
-		count = count + (SQUAD.gone and 0 or #SQUAD.MEMBERS)
-	end
-	return count
 end
 
 --the targets of attack of the team at once: one (decision 84, order 23: one group forms, the others merge in the attack)
@@ -205,7 +176,7 @@ end
 --the need, what it lacks and the squad to join; nil if not. The need is the one of a squad alone at the target
 function MilitaryTM:candidate(SQUAD, BLOB, x, z, limit, atLimit)
 	local there, LEAD = self:attackThere(SQUAD, BLOB.id, self.ai.gridgm:RawPosToIndex(BLOB.POS.x, BLOB.POS.z))
-	local force, size = SQUAD.force, self:AttackSize(SQUAD)
+	local force, size = SQUAD.force, self:AttackSize()
 	if atLimit and not LEAD or math.max(self:targetNeed(SQUAD, BLOB, x, z) - there, size, 0) / force > limit then
 		return nil
 	end
@@ -249,7 +220,7 @@ function MilitaryTM:bestRatio(SQUAD)
 	if not x or SQUAD.force <= 0 then
 		return math.huge
 	end
-	local blobsam, best, size = self.ai.blobsam, math.huge, self:AttackSize(SQUAD) ---@type table, number, number
+	local blobsam, best, size = self.ai.blobsam, math.huge, self:AttackSize() ---@type table, number, number
 	local atLimit = self:targetCount(SQUAD) >= self:TargetLimit()
 	local BLOBS, LOW, count = self.ORDER_BLOBS, self.ORDER_LOW, 0
 	for _, kind in ipairs(KINDS) do
