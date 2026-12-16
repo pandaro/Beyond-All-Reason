@@ -2,7 +2,8 @@
 
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
--- order 49: the commander, CommanderB (commander_b.lua): its steps, its point of the line, its flight
+-- order 49: the commander, CommanderB (commander_b.lua): its steps, its point of the line, its flight; order 50: out of
+-- the expansion
 describe("SGO CommanderB (order 49)", function()
 	local world ---@type table
 	local builderstm ---@type table
@@ -72,6 +73,40 @@ describe("SGO CommanderB (order 49)", function()
 			assert.same({ 300, 300 }, { commander.x, commander.z })
 		end)
 
+		-- order 50: the lane the cells (4, 2) and (4, 3), its centre (4, 2): the spot 4 first, then 3
+		local function eastLane()
+			buildingstm.areaMade = true
+			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)], buildingstm.LANE[cell(4, 4)] = true, true, true
+			MIDDLE[cell(4, 2)] = 1
+		end
+
+		it("finds an enemy tower ahead on its next extractor, or on the road to it", function()
+			eastLane()
+			world.threat[cell(4, 2)] = 85
+			assert.is_false(commander:expand())
+			assert.is_true(commander.towerAhead)
+			world.threat[cell(4, 2)], commander.towerAhead = nil, false
+			world.threat[cell(3, 2)] = 85 -- on the road, every road
+			assert.is_false(commander:expand())
+			assert.is_true(commander.towerAhead)
+		end)
+
+		it("goes on with an enemy tower in its lane not in the way", function()
+			eastLane()
+			world.threat[cell(4, 4)] = 85
+			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 896, z = 896 }
+			assert.is_true(commander:expand())
+			assert.same({ false, 900, 500 }, { commander.towerAhead, commander.x, commander.z })
+		end)
+
+		it("passes to the next extractor at a mobile enemy on the first", function()
+			eastLane()
+			world.mobileThreat[cell(4, 2)] = 270
+			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armwar], x = 900, z = 500 }
+			assert.is_true(commander:expand())
+			assert.same({ false, 1000, 700 }, { commander.towerAhead, commander.x, commander.z })
+		end)
+
 		it("takes only a spot of its lane", function()
 			buildingstm.areaMade = true
 			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)] = true, true
@@ -138,25 +173,33 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
-		it("expands while the builders of level 1 that expand or help are fewer than the expanders wanted", function()
-			for unitID = 21, 24 do -- eco, two expanders, static
+		it("leaves the expansion at one expander wanted with a builder of level 1 to take the post (order 50)", function()
+			builderstm.expandersWanted = function()
+				return 1
+			end
+			out(21) -- eco
+			out(22) -- static: no builder of level 1 for the post, it stays
+			assert.same({ 1, 0 }, { turn() })
+			assert.equal("static", B[22].post)
+			out(23) -- a helper: it leaves the expansion and helps the static
+			assert.same({ 3, 22 }, { turn() })
+			assert.same({ "expansion", "commander" }, { B[23].post, world.ai.tactictm:BuilderRole(commander) })
+			assert.equal(1, lines("commander unit=10 step=3 name=static1 from=1 why=expanders leader=22"))
+			B[23].home = true -- never an expander again
+			builderstm:posts(nil)
+			assert.same({ 3, 22 }, { turn() })
+		end)
+
+		it("stays an expander with more than one expander wanted", function()
+			for unitID = 21, 27 do
 				out(unitID)
 			end
 			assert.same({ 1, 0 }, { turn() })
-			assert.equal("expansion", world.ai.tactictm:BuilderRole(commander))
-			out(25) -- a helper: three without it, it leaves the expansion and helps the static
-			assert.same({ 3, 24 }, { turn() })
-			assert.same({ "expansion", "commander" }, { B[25].post, world.ai.tactictm:BuilderRole(commander) })
-			assert.equal(1, lines("commander unit=10 step=3 name=static1 from=1 why=expanders leader=24"))
-			B[22].home, B[23].home = true, true -- never an expander again
-			builderstm:posts(nil)
-			assert.same({ 3, 24 }, { turn() })
 		end)
 
-		it("leaves the expansion for the static at an enemy tower of the ground in its lane", function()
+		it("leaves the expansion for the static at an enemy tower ahead", function()
 			out(21)
-			local LIST = world.ai.enemyam.LIST
-			LIST[#LIST + 1] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 500 }
+			commander.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
 			assert.same({ "staticJob" }, { commander.job })
 			assert.equal(1, lines("why=tower leader=0"))
@@ -166,7 +209,7 @@ describe("SGO CommanderB (order 49)", function()
 			for unitID = 21, 23 do -- eco, two expanders: no static
 				out(unitID)
 			end
-			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 500 }
+			commander.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
 			assert.equal(B[10], builderstm:leaderOf("static")) -- it is the static: helpers follow it
 			out(24) -- out of the expansion: three expanders of level 1
@@ -202,7 +245,7 @@ describe("SGO CommanderB (order 49)", function()
 
 		it("helps the eco of level 2 with a builder of level 2 among the helpers of the static", function()
 			out(21)
-			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 500 }
+			commander.towerAhead = true
 			out(41, "armack")
 			out(42, "armack")
 			out(43, "armack")
@@ -227,9 +270,9 @@ describe("SGO CommanderB (order 49)", function()
 			for unitID = 22, 25 do
 				out(unitID)
 			end
+			commander.towerAhead = true
 			turn() -- it helps the static
 			assert.same({ 3, nil }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
-			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 500 }
 			B[25].home = true
 			dies(24) -- no helper: it is the static
 			turn()
@@ -241,7 +284,7 @@ describe("SGO CommanderB (order 49)", function()
 		it("writes its step in the line posts", function()
 			out(21)
 			assert.equal("expansion", builderstm:commanderText())
-			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armllt], x = 900, z = 500 }
+			commander.towerAhead = true
 			turn()
 			assert.equal("static", builderstm:commanderText())
 		end)

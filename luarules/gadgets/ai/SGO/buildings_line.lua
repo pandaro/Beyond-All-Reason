@@ -84,6 +84,17 @@ function BuildingsTM:InLane(x, z)
 	return i ~= nil and self.LANE[i] == true
 end
 
+--the spots of the area with an extractor of the alliance on them, finished or under way (EcoAM: ours or ally; order 50)
+function BuildingsTM:AreaTaken()
+	local grid, ecoam, taken = self.ai.gridgm, self.ai.ecoam, 0
+	for _, spot in ipairs(self.SPOTS) do
+		local i = grid:RawPosToIndex(spot.x, spot.z)
+		local state = i and self.AREA[i] and ecoam:SpotState(spot)
+		taken = taken + ((state == "ours" or state == "ally") and 1 or 0)
+	end
+	return taken
+end
+
 --the team may work at x, z: in its lane, and in its area or behind the front line (Passed); behind the line it builds
 --always, past the middle of the map too
 function BuildingsTM:MayWork(x, z)

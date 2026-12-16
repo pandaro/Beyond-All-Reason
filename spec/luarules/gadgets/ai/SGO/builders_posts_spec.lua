@@ -9,6 +9,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	local tactictm ---@type table
 	local B ---@type table<integer, table>
 	local safe, mex, upgrades ---@type integer, boolean, integer
+	local taken ---@type integer? the spots of the area taken; nil: the four spots less the safe ones
 	local NEED ---@type table<string, number>?
 
 	-- four spots: two near the start (384, 384), two far east
@@ -27,8 +28,15 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300
-		safe, mex, upgrades, NEED = 4, false, 0, nil
-		world.ai.buildingstm.areaSpots = 4
+		safe, mex, upgrades, NEED, taken = 4, false, 0, nil, nil
+		local buildingstm = world.ai.buildingstm
+		buildingstm.areaSpots, buildingstm.areaMade = 4, true
+		for i = 1, world.grid.gridArea do
+			buildingstm.LANE[i], buildingstm.AREA[i] = true, true
+		end
+		buildingstm.AreaTaken = function()
+			return taken or #SPOTS - safe
+		end
 		world.ai.placementtm.SafeSpots = function(self)
 			for n = 1, safe do
 				self.SAFE_LIST[n] = (n - 1) % #SPOTS + 1
@@ -130,14 +138,15 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.units[unitID] = nil
 	end
 
-	it("the expanders wanted: 3 x safe / area, rounded, from 1 to 3", function()
+	it("the expanders wanted: 3 x safe / (safe + taken), rounded, from 1 to 3 (order 50)", function()
 		local WANTED = {}
-		for _, case in ipairs({ { 13, 0 }, { 13, 6 }, { 13, 7 }, { 13, 13 }, { 40, 0 }, { 40, 20 }, { 40, 40 } }) do
-			world.ai.buildingstm.areaSpots, safe = case[1], case[2]
+		for _, case in ipairs({ { 20, 4 }, { 5, 8 }, { 0, 8 }, { 0, 0 }, { 10, 10 } }) do
+			safe, taken = case[1], case[2]
 			WANTED[#WANTED + 1] = builderstm:expandersWanted()
 		end
-		assert.same({ 1, 1, 2, 3, 1, 2, 3 }, WANTED)
-		world.ai.buildingstm.areaSpots = 0 -- before the areas
+		assert.same({ 3, 1, 1, 1, 2 }, WANTED) -- 2.5 up; 1.15; 0; nothing at all; 1.5 up
+		assert.same({ 10, 10 }, { builderstm.safe, builderstm.taken })
+		world.ai.buildingstm.areaMade = false -- before the areas
 		assert.equal(3, builderstm:expandersWanted())
 	end)
 
@@ -226,19 +235,14 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.same({ "mex", B[46] }, { B[46].post, builderstm.t2Mex })
 	end)
 
-	it("of level 2, the fourth: mex with many extractors to upgrade, else a helper", function()
+	it("of level 2, the fourth: a helper, with many extractors to upgrade too (order 50: one on mex)", function()
 		outMany(21, 24)
-		upgrades = 7 -- 3 on mex
+		upgrades = 12
 		for unitID = 41, 46 do
 			out(unitID, "armack")
 		end
-		assert.equal("mex,eco,static,mex,mex,helper", posts(41, 42, 43, 44, 45, 46))
-		assert.equal(2, lines("level=2 from=helper to=mex why=many"))
-		upgrades = 2 -- 1 on mex: the ones with no advanced extractor now are helpers, the first stays
-		B[45].job = nil
-		builderstm:Ready(B[42])
-		assert.equal("mex,mex,helper", posts(41, 44, 45))
-		assert.equal(1, lines("unit=45 level=2 from=mex to=helper why=few"))
+		assert.equal("mex,eco,static,helper,helper,helper", posts(41, 42, 43, 44, 45, 46))
+		assert.equal(1, builderstm:holders(2, "mex"))
 	end)
 
 	describe("a helper", function()
@@ -343,7 +347,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		mex = true
 		outMany(21, 25)
 		builderstm:postsTurn(1800)
-		local text = "posts static=24 expanders=22,23 wanted=3 safe=4 area=4 eco=21 t2mex=0 t2eco=0 t2static=0"
+		local text = "posts static=24 expanders=22,23 wanted=3 safe=4 taken=0 eco=21 t2mex=0 t2eco=0 t2static=0"
 			.. " hstatic=1/0 hexp=0/0 heco=0/0 ht2mex=0/0 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion"
 		assert.equal(1, lines(text))
 	end)

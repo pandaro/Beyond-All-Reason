@@ -5,8 +5,10 @@ shard_include("builders_b")
 --1 expander: among the free and safe extractors of its lane the one with the shortest road from it, then to the
 --centre of the lane (the cell of the lane with the highest BuildingsTM:Middle), so it goes toward the centre without
 --passing an extractor (expand); without one, the towers of the line as before (frontNano, frontTower). It leaves the
---expansion, never to come back, at the first of: an enemy tower of the ground known in its lane; the builders of level
---1 that expand or help, without it, as many as the expanders wanted
+--expansion, never to come back, at the first of (order 50, pandaro): one expander wanted (BuildersTM.wanted) and a
+--builder of level 1 that may take the post (oneWanted); an enemy tower between it and the advance: in expand, the first
+--extractor in the order of the roads not stopped by a mobile enemy is under the fire of a known enemy tower of the
+--ground, or its road is (PlacementTM:SafeRoad, static; towerAhead)
 --2 static: the jobs of the static (BuildersTM:staticJob), when there is no static of level 1 to help
 --3 it helps (follows) the static of level 1; 4 the builder of level 2 of the extractors; 5 the static of level 2
 --6 the helpers of the static of level 2, of level 1 and 2 together, have at least its buildpower: it leaves the front
@@ -16,9 +18,6 @@ shard_include("builders_b")
 --It flees (Flee) when the enemy is stronger around it, back with its health full and the place it left no more lost
 CommanderB = class(BuildersB)
 
---order 43: the commander with nothing to do goes to the cell of its section closest to it if it is farther than this,
---in elmos
-local COMMANDER_WAIT = 256 --@tune 128 512
 local STEPS = { "expansion", "static", "static1", "t2mex", "t2static", "t2eco" } --the names of the steps, for the lines
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -36,6 +35,7 @@ function CommanderB:Init()
 	self.fleeX, self.fleeZ = nil, nil ---@type number?, number? where it fled from
 	self.fleeRatio = -1 ---@type number the enemy over ours when it fled, or came back
 	self.SPOTS, self.COST = {}, {} ---@type integer[], (number|false)[] the spots of its lane and their roads (expand)
+	self.towerAhead = false ---@type boolean expand found an enemy tower between it and its next extractor
 	BuildersB.Init(self)
 end
 
@@ -68,7 +68,7 @@ end
 function CommanderB:nextStep()
 	local builderstm = self.ai.builderstm
 	if self.step == 1 then
-		local why = self:enemyTower() and "tower" or self:enoughExpanders() and "expanders" or nil
+		local why = self.towerAhead and "tower" or self:oneWanted() and "expanders" or nil
 		if not why then
 			return 1, nil
 		end
@@ -97,28 +97,19 @@ function CommanderB:highestStep() --the highest of the steps 2 to 6 that can be
 	return 2
 end
 
-function CommanderB:enemyTower() --an enemy tower of the ground known in its lane
-	local buildingstm = self.ai.buildingstm
-	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
-		local UNIT = ENEMY.UNIT
-		local tower = UNIT and UNIT.isImmobile and UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0
-		if tower and ENEMY.x and buildingstm:InLane(ENEMY.x, ENEMY.z) then
+--one expander wanted, and a builder of level 1 that may take the post: counted, a helper or an expander
+function CommanderB:oneWanted()
+	local builderstm = self.ai.builderstm
+	if builderstm.wanted ~= 1 then
+		return false
+	end
+	for _, builder in ipairs(builderstm.LIST) do
+		local free = builder.post == nil or builder.post == "expansion"
+		if free and builderstm:counted(builder) and not TacticTM.IsAdvanced(builder.UNIT) then
 			return true
 		end
 	end
 	return false
-end
-
---the builders of level 1 that expand or help (counted, not eco nor static), without it, as many as the expanders wanted
-function CommanderB:enoughExpanders()
-	local builderstm, count = self.ai.builderstm, 0
-	for _, builder in ipairs(builderstm.LIST) do
-		local free = builder.post == nil or builder.post == "expansion"
-		if free and builderstm:counted(builder) and not TacticTM.IsAdvanced(builder.UNIT) then
-			count = count + 1
-		end
-	end
-	return count >= (builderstm.wanted or math.huge)
 end
 
 --its turn (BuildersTM:Update), after the opening: out of home its step, a new step or another one to follow a new job;
@@ -169,13 +160,19 @@ end
 
 --its job after the opening, out of home (BuildersTM:roleJob): true. Expander its extractor (expand), else the towers of
 --the line as before (order 44: frontNano, frontTower); helper it follows the leader of its step; else the jobs of the
---static (staticJob); else to the cell of its section of the line closest to it (BuildingsTM:ClosestFront), where it
---waits
+--static (staticJob); else to the cell of its section of the line closest to it (BuildingsTM:ClosestFront) if it is not
+--in it, where it waits. An enemy tower ahead (towerAhead): it waits for its turn, out of the expansion
 function CommanderB:Job()
 	local builderstm = self.ai.builderstm
 	local leader = self.step >= 3 and self:leaderAt(self.step)
 	if self.step == 1 then
-		if self:expand() or builderstm:frontNano(self) then
+		if self:expand() then
+			return true
+		elseif self.towerAhead then
+			self:Wait()
+			self.need = "commander:tower"
+			return true
+		elseif builderstm:frontNano(self) then
 			return true
 		elseif builderstm:frontTower(self, true) or builderstm:frontTower(self, false) then
 			return true
@@ -188,12 +185,13 @@ function CommanderB:Job()
 		return true
 	end
 	local x, _, z = spGetUnitPosition(self.id)
-	local frontX, frontZ, distance = nil, nil, 0 ---@type number?, number?, number
+	local frontX, frontZ = nil, nil ---@type number?, number?
 	if x then
-		frontX, frontZ, distance = self.ai.buildingstm:ClosestFront(x, z)
+		frontX, frontZ = self.ai.buildingstm:ClosestFront(x, z)
 	end
 	self:Wait()
-	if frontX and distance > COMMANDER_WAIT * COMMANDER_WAIT then
+	local grid = self.ai.gridgm
+	if frontX and grid:RawPosToIndex(frontX, frontZ) ~= grid:RawPosToIndex(x, z) then
 		self:Move(frontX, frontZ)
 	end
 	self.need = "commander:wait"
@@ -201,8 +199,9 @@ function CommanderB:Job()
 end
 
 --the extractor of the expander (see the top): of the free spots of its lane (BuildingsTM:Spots) the shortest road, it
---to the spot to the centre, that has a road with no threat (PlacementTM:safeSpot). Before the areas the next extractor
---of the others (BuildersTM:expanderMex). True if taken
+--to the spot to the centre, that has a road with no threat (PlacementTM:SafeRoad); one stopped by a mobile enemy is left
+--for the next, one by an enemy tower ends the expansion (towerAhead, false). Before the areas the next extractor of the
+--others (BuildersTM:expanderMex). True if taken
 function CommanderB:expand()
 	local builderstm, buildingstm = self.ai.builderstm, self.ai.buildingstm
 	local defID = builderstm.DEFS.mex
@@ -216,7 +215,8 @@ function CommanderB:expand()
 	end
 	local SPOTS, COST, count = self.SPOTS, self.COST, 0
 	local pathgm, mtype, allyId = self.ai.pathgm, self.UNIT.mtype, self.ai.allyId
-	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS) do
+	local threatam, grid = self.ai.threatam, self.ai.gridgm
+	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
 		if buildingstm:InLane(spotX, spotZ) then
 			count = count + 1
@@ -233,8 +233,18 @@ function CommanderB:expand()
 			end
 		end
 		COST[best] = false
-		if self.ai.placementtm:safeSpot(self, x, z, SPOTS[best]) then
-			local key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, self.id)
+		local spotX, spotZ = buildingstm:SpotAt(SPOTS[best])
+		local static = threatam:ThreatParts(self.UNIT, grid:RawPosToIndex(spotX, spotZ))
+		local road, threat = nil, static > 0 and "static" or nil ---@type integer?, string?
+		if not threat then
+			road, threat = self.ai.placementtm:SafeRoad(self.UNIT, x, z, spotX, spotZ)
+		end
+		if threat == "static" then
+			self.towerAhead = true
+			return false
+		elseif road then
+			local key
+			key, spotX, spotZ = buildingstm:TakeSpot(SPOTS[best], defID, self.id)
 			if key then
 				self:Build("mex", key, defID, spotX, spotZ)
 				self.need = "expansion"

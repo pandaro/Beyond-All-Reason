@@ -129,26 +129,31 @@ end
 --the cell where it stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell
 --with threat costs more (ThreatAM:RoadCosts, the costs of the squads too), if that one crosses none. In SAFE_ROAD
 --x and z of its turns (PathGM, turnsOnly), the last at toX, toZ: how many; 0 when the shortest road crosses no threat
---(or there is none: the order goes as before); nil when every road crosses a threat
+--(or there is none: the order goes as before); nil when every road crosses a threat, and the threat of the last road
+--(roadThreat: static, an enemy tower, or mobile; order 50)
 function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 	local pathgm, ROAD = self.ai.pathgm, self.SAFE_ROAD
 	local count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, nil, true)
-	if count == 0 or not self:roadThreat(UNIT, x, z, count) then
+	local first = count > 0 and self:roadThreat(UNIT, x, z, count)
+	if not first then
 		return 0
 	end
 	count = pathgm:Path(UNIT.mtype, self.ai.allyId, x, z, toX, toZ, ROAD, self.ai.threatam:RoadCosts(UNIT), true)
-	if count > 0 and not self:roadThreat(UNIT, x, z, count) then
+	local threat = count > 0 and self:roadThreat(UNIT, x, z, count)
+	if count > 0 and not threat then
 		return count
 	end
+	return nil, threat or first
 end
 
 --a cell with threat for UNIT on the count turns of SAFE_ROAD from x, z, but the cell of x, z: looked at every half cell.
---Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (Outweighs), asked once
+--Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (Outweighs), asked once.
+--Order 50: static at the first cell with the threat of an enemy tower, else mobile if a cell has the other, else false
 function PlacementTM:roadThreat(UNIT, x, z, count)
 	local grid, threatam, ROAD = self.ai.gridgm, self.ai.threatam, self.SAFE_ROAD
 	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
 	local toX, toZ = ROAD[2 * count - 1], ROAD[2 * count]
-	local weighed = nil ---@type boolean?
+	local weighed, found = nil, false ---@type boolean?, string|false
 	local lastX, lastZ = x, z
 	for k = 1, count do
 		local pointX = ROAD[2 * k - 1] --[[@as number]]
@@ -161,19 +166,17 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 				static, mobile = threatam:ThreatParts(UNIT, i)
 			end
 			if static > 0 then
-				return true
+				return "static"
 			elseif mobile > 0 then
 				if weighed == nil then
 					weighed = self:Outweighs(UNIT, x, z, toX, toZ)
 				end
-				if not weighed then
-					return true
-				end
+				found = not weighed and "mobile" or found
 			end
 		end
 		lastX, lastZ = pointX, pointZ
 	end
-	return false
+	return found
 end
 
 local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
