@@ -320,15 +320,31 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.home
 		end
 
-		-- order 50: as every builder, its whole metal with ours
-		it("flees by ours over the enemy and its health, ours with its whole metal", function()
-			enemies(4) -- 1080 over 1000: r 0.93
+		local function army(count) -- count armwar of ours (270 of metal each) by it
+			local ALL = world.ai.alliesam.ALL
+			for n = 1, count do
+				SgoTeam.place(world, 800 + n, "armwar", 1, 450, 384)
+				ALL[#ALL + 1] = { id = 800 + n, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids.armwar], finished = true }
+			end
+		end
+
+		-- order 51: as every builder, its metal not counted: only the army and the towers
+		it("alone and whole it stays; alone and hit it flees at once", function()
+			enemies(1) -- r 0
 			assert.is_false(flee(100))
-			assert.is_false(flee(30)) -- 0.83 + 0.3
-			enemies(8) -- 2160: r 0.46
-			assert.is_false(flee(60)) -- 0.42 + 0.6
+			assert.is_true(flee(99))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.99 to=home job=nil ratio=0.00"))
+		end)
+
+		it("with an army stronger it stays; with one weaker it flees by its health", function()
+			enemies(2)
+			army(4) -- 1080 over 540: r 2
+			assert.is_false(flee(50))
+			assert.is_false(flee(25))
+			enemies(8) -- 1080 over 2160: r 0.5, 0.45 + its health
+			assert.is_false(flee(60))
 			assert.is_true(flee(50))
-			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.50 to=home job=nil ratio=0.46"))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.50 to=home job=nil ratio=0.50"))
 		end)
 
 		it("flees under 20% of its health, with no enemy too", function()
@@ -345,7 +361,7 @@ describe("SGO CommanderB (order 49)", function()
 			assert.is_true(flee(90))
 			assert.is_false(flee(100)) -- with its health full the rule never has it flee
 			assert.is_true(commander.waiting)
-			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=2 ratio=0.46"))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=2 ratio=0.00"))
 		end)
 	end)
 end)

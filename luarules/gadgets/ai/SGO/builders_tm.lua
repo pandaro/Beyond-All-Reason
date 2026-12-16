@@ -1538,19 +1538,19 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---ours over the enemy that may fire at x, z for the builder (balanceParts of the units of balanceUnits; the commander
---with its whole metal, order 50); nil with no enemy
-function BuildersTM:fleeRatio(builder, x, z)
+--ours over the enemy that may fire at x, z (balanceParts of the units of balanceUnits: the army and the towers, the
+--commander not counted, order 51); nil with no enemy
+function BuildersTM:fleeRatio(x, z)
 	local foes, ours = self:balanceParts(x, z)
 	if foes <= 0 then
 		return nil
 	end
-	return (ours + (builder.isCommander and builder.UNIT.metalCost or 0)) / foes
+	return ours / foes
 end
 
 --the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and the ratio of fleeRatio
 function BuildersTM:fleesAt(builder, x, z, health)
-	local ratio = self:fleeRatio(builder, x, z)
+	local ratio = self:fleeRatio(x, z)
 	return health < FLEE_LEAST or ratio ~= nil and ratio * FLEE_SAFETY + health < 1, ratio
 end
 
@@ -1576,7 +1576,7 @@ function BuildersTM:flee(frame)
 				builder.fleeX, builder.fleeZ, builder.fleeRatio = x, z, ratio or -1
 				self:leave(builder, part, frame)
 			elseif builder.home and part >= 1 and not (builder.fleeX and self:fleesAt(builder, builder.fleeX, builder.fleeZ, 1)) then
-				builder.fleeRatio = builder.fleeX and self:fleeRatio(builder, builder.fleeX, builder.fleeZ) or -1
+				builder.fleeRatio = builder.fleeX and self:fleeRatio(builder.fleeX, builder.fleeZ) or -1
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
 				builder:Wait()
