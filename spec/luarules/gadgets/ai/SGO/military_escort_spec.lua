@@ -664,6 +664,10 @@ describe("SGO military_escort", function()
 			assert.is_nil(militarytm.pushSpot)
 			assert.same({ 0, 0, 0, 0 }, posts())
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=done"))
+			PUSHABLE = { 6 }
+			militarytm:pushStart(300) -- the next one at once
+			assert.equal(6, militarytm.gatherSpot)
+			militarytm.gatherX = nil
 			buildingstm.SPOT_STATE[5], tower = 0, nil
 			militarytm.pushSpot = 5 -- no tower comes: the extractor alone
 			postTurn()

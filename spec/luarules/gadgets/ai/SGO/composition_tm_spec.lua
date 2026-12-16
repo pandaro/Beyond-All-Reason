@@ -438,6 +438,8 @@ describe("SGO CompositionTM", function()
 			assert.is_true(compositiontm:listAdmits(ids.armwar, "one"))
 			METAL.armwar = 270 -- alive or in a lab
 			assert.is_false(compositiontm:listAdmits(ids.armwar, "one"))
+			METAL.armwar = 0 -- dead: made again
+			assert.is_true(compositiontm:listAdmits(ids.armwar, "one"))
 			NOW.metal.level, NOW.metal.storage = 750, 1000
 			assert.is_false(compositiontm:listAdmits(ids.armzeus, "metal"))
 			NOW.metal.level = 751

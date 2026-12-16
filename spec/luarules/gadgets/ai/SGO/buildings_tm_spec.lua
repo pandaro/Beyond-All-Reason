@@ -914,6 +914,9 @@ describe("SGO BuildingsTM", function()
 			assert.same({ 5, nil }, { buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) })
 			local SAFE = { 4, 5 }
 			assert.same({ 1, 5 }, { world.ai.placementtm:behindLine(SAFE, 2), SAFE[1] })
+			local OUT = {} -- the commander expander (CommanderB:expand, Spots): the spot ahead too
+			buildingstm:Spots(COMMANDER, 850, 560, OUT)
+			assert.equal(4, OUT[1])
 			buildingstm.Passed = function() end -- no line (and the whole map our area: MayWork asks the line out of it)
 			buildingstm.InArea = function()
 				return true
@@ -941,6 +944,24 @@ describe("SGO BuildingsTM", function()
 			alliesam:PushAt(TEAM, 384, 384) -- behind: not a point
 			buildingstm:Update()
 			assert.equal(4, buildingstm.pointCount)
+		end)
+
+		it("keeps the extractor finished on the spot of a push after it ends: a point by itself", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local alliesam = world.ai.alliesam
+			alliesam.PushAt = world.env.AlliesAM.PushAt
+			assert.is_false(buildingstm:Passed(850, 560))
+			alliesam:PushAt(TEAM, 900, 600) -- arrived at the spot 4
+			assert.is_true(buildingstm:Passed(850, 560))
+			build(105, "armmex", 900, 600, true)
+			finish(105)
+			alliesam:PushAt(TEAM, nil, nil) -- the push done
+			assert.same({ true, 5 }, { buildingstm:Passed(850, 560), buildingstm.pointCount })
+			buildingstm:UnitDead(SgoTeam.engineUnit(world, 105)) -- the extractor dies: the line goes back
+			world.units[105] = nil
+			assert.is_false(buildingstm:Passed(850, 560))
 		end)
 
 		it("gives a push the spots past it, by their distance from the group: of the enemy too, not of an ally", function()
