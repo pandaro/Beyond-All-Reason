@@ -1404,7 +1404,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				end,
 			}
 			builder.ready = true
-			world.metal, world.metalStorage = 150, 1000 -- order 52: over GROUP_TOWER_METAL (0.1), the tower first
+			world.metal, world.metalStorage = 50, 1000 -- under GROUP_TOWER_METAL (0.1): the extractor first
 			needsAt(0)
 		end)
 
@@ -1416,9 +1416,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 		end
 
-		-- the builder has just made the extractor of the spot k: its next job
+		-- the builder has just made the extractor of the spot k (order 53: its pair begun with it): its next job
 		local function madeMex(k, need)
 			builder.job, builder.need, builder.x, builder.z = "mex", need or "expansion", SPOTS[k].x, SPOTS[k].z
+			builder.key, builder.defID = -k, ids.armmex
+			builderstm:pairStart(builder)
+			builder.job, builder.need, builder.x, builder.z = "mex", need or "expansion", SPOTS[k].x, SPOTS[k].z
+			builder.buildingID = builder.buildingID or 500 + k -- the extractor of the spot k (extractor)
 			builderstm:Ready(builder)
 		end
 
@@ -1429,7 +1433,6 @@ describe("SGO BuildersTM and BuildersB", function()
 			local cmdID, x, z = orderOf(20)
 			assert.are.same({ -ids.armllt, "groupTower", "defence" }, { cmdID, builder.need, builder.job })
 			assert.is_true((x - 400) ^ 2 + (z - 300) ^ 2 <= 430 * 430) -- the range of armllt
-			assert.equal(0, builder.towers)
 		end)
 
 		it("is not made by an eco builder (decision 66)", function()
@@ -1438,7 +1441,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			extractor(502, 2, false)
 			madeMex(2)
 			assert.are_not.equal("groupTower", builder.need)
-			assert.equal(0, builder.towers)
+			assert.is_nil(builder.pairNext)
 		end)
 
 		-- order 24: a tower for every extractor not covered, even alone (before, only a group of TOWER_SPOTS all ours)
@@ -1451,66 +1454,112 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430)) -- the builder goes to make it: covered
 		end)
 
-		-- order 52: under 10% of metal stored the next extractor first, the tower waits
-		describe("with the metal stored", function()
-			local safe ---@type integer the free and safe spots
+		-- order 53 (pandaro): the extractor and its tower together, the order by the metal stored
+		describe("with its extractor", function()
 			before_each(function()
-				safe = 2
-				world.ai.placementtm.SafeSpots = function(self)
-					for n = 1, safe do
-						self.SAFE_LIST[n] = n + 1 -- the spots 2 and 3
+				world.metal = 50
+				needsAt(1800)
+				builderstm.tryMex = function(_, unit) -- the extractor of the spot 2
+					local key, x, z = buildingstm:TakeSpot(2, ids.armmex, unit.id)
+					if not key then
+						return false
 					end
-					return safe
-				end
-				builderstm.tryMex = function(_, unit) -- the next extractor, made up
-					unit:Clear()
-					unit.job, unit.need = "mex", "expansion"
+					unit:Build("mex", key, ids.armmex, x, z)
 					return true
 				end
 				extractor(501, 1, true)
 			end)
 
-			local function metal(part) -- the metal stored at part of the storage, then a job again
+			local function take(part) -- the metal stored at part of the storage, then a job again
 				world.metal = 1000 * part
 				needsAt(world.frame + 1800)
 				builder:Clear()
 				builderstm:assign(builder)
 			end
 
-			it("at 5% the extractor first, the tower waits; at 15% the tower", function()
-				world.metal = 50
-				needsAt(1800)
-				builder.buildingID = 501
-				madeMex(1)
-				assert.same({ "mex", 1 }, { builder.job, builder.towers })
-				metal(0.15)
-				assert.same({ "groupTower", 0 }, { builder.need, builder.towers })
+			local function done() -- the job of the builder done: its building there and finished
+				if builder.job == "mex" then
+					create(502, "armmex", builder.x, builder.z, 20)
+					SgoTeam.finished(world, 502)
+				else
+					builderstm:Ready(builder)
+				end
+			end
+
+			it("at 5% the extractor, then the tower; at 0% the same", function()
+				for _, part in ipairs({ 0.05, 0 }) do
+					take(part)
+					assert.same({ "mex", "tower", -ids.armmex }, { builder.job, builder.pairNext, (orderOf(20)) })
+					done()
+					assert.same({ "defence", "groupTower", -ids.armllt }, { builder.job, builder.need, (orderOf(20)) })
+					SgoTeam.dead(world, 502)
+					builder:Clear()
+					builder.pairNext = nil
+				end
 			end)
 
-			it("at 5% with no other extractor to take: the tower", function()
-				world.metal, safe = 50, 0
-				needsAt(1800)
-				madeMex(1)
-				assert.same({ "groupTower", 0 }, { builder.need, builder.towers })
+			it("at 15% the tower, then the extractor, on its place", function()
+				take(0.15)
+				assert.same({ "defence", "mex", -ids.armllt }, { builder.job, builder.pairNext, (orderOf(20)) })
+				done()
+				local cmdID, x, z = orderOf(20)
+				assert.same({ "mex", "pair", -ids.armmex, 500, 300 }, { builder.job, builder.need, cmdID, x, z })
+				assert.is_nil(builder.pairNext)
 			end)
 
-			it("the tower of an extractor dead is forgotten; of two waiting the closest", function()
-				world.metal = 50
-				needsAt(1800)
-				builder.buildingID = 501
-				madeMex(1)
-				create(502, "armmex", SPOTS[3].x, SPOTS[3].z, 99)
-				SgoTeam.finished(world, 502)
-				builder.buildingID = 502
-				madeMex(3)
-				assert.equal(2, builder.towers)
-				world.units[20].x, world.units[20].z = 950, 650 -- by the spot 3
-				metal(0.15)
-				assert.same({ "groupTower", 1, 300 }, { builder.need, builder.towers, builder.TOWER_X[1] })
-				SgoTeam.dead(world, 501)
-				metal(0.15)
-				assert.same({ 0 }, { builder.towers })
+			it("the place covered already: the extractor alone, whatever the metal", function()
+				create(503, "armllt", 520, 320, 99)
+				take(0.15)
+				assert.same({ "mex", "expansion" }, { builder.job, builder.need })
+				assert.is_nil(builder.pairNext)
+				take(0.05)
+				done()
+				assert.are_not.equal("defence", builder.job)
+			end)
+
+			it("the tower without a place: the extractor alone, one try", function()
+				world.ai.compositiontm.ChooseTower = function()
+					return nil
+				end
+				take(0.15)
+				assert.same({ "mex", -ids.armmex }, { builder.job, (orderOf(20)) })
+				assert.is_nil(builder.pairNext)
+			end)
+
+			it("fled after the tower: back, it makes the extractor; its place taken meanwhile: none", function()
+				take(0.15)
+				builder.home = true
+				builderstm:Ready(builder) -- a job of the base while it flees
+				assert.are_not.equal("pair", builder.need)
+				assert.equal("mex", builder.pairNext)
+				builder.home = false
+				builderstm:assign(builder)
+				assert.same({ "mex", "pair" }, { builder.job, builder.need })
+				builder:Clear() -- again, the place taken by another
+				builderstm:release(builder)
+				builder.pairNext = "mex"
+				buildingstm:TakeSpot(2, ids.armmex, 99)
+				builderstm:assign(builder)
+				assert.are_not.equal("pair", builder.need)
+			end)
+
+			it("fled from its extractor that dies: back, no tower", function()
+				take(0.05)
+				create(502, "armmex", 500, 300, 20) -- begun
+				builderstm:leave(builder, 0.1, world.frame)
+				assert.same({ "tower", 502 }, { builder.pairNext, builder.pairID })
+				SgoTeam.dead(world, 502)
+				builder.home = false
+				builder:Clear()
+				builderstm:assign(builder)
 				assert.are_not.equal("groupTower", builder.need)
+			end)
+
+			it("the commander as an expander too", function()
+				commander.ready, commander.job, commander.need = true, "mex", "expansion"
+				commander.key, commander.defID, commander.x, commander.z = -2, ids.armmex, 500, 300
+				builderstm:pairStart(commander)
+				assert.equal("tower", commander.pairNext)
 			end)
 		end)
 

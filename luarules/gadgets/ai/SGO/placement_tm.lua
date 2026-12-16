@@ -373,7 +373,8 @@ function PlacementTM:OrderPlace(what, x, z)
 	return baseX, baseZ, "mix"
 end
 
---the tower of the extractor of ours at x, z just made (BuildersTM:groupTower): nil if a tower of ours on the ground
+--the tower of the extractor of ours at x, z, made or not there yet (BuildersTM:pairTower, order 53: every point is
+--within reach of x, z, so the tower covers it): nil if a tower of ours on the ground
 --covers it (built, under way, or that a builder goes to make: groundCovered). Else the group is the extractors and the
 --geothermals of ours, built or under way, within twice reach of it and not covered; of the extractor itself and the middles between it and
 --each of them (all within reach of it), the point with the most of the group within reach, of two the first: its x, z

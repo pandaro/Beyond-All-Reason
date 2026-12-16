@@ -82,7 +82,7 @@ local UNFINISHED_KEY = "UNFINISHED"
 --the tower of a group of extractors (groupTower) goes within this part of its range from its point, so that it covers
 --what the point covers in the rest of its range
 local GROUP_SLACK = 0.25 --@tune 0.1 0.4
---order 52 (pandaro): the tower of a group before the next extractor with the metal stored over this part of the storage
+--order 53 (pandaro): the tower of the group before its extractor with the metal stored over this part of the storage
 local GROUP_TOWER_METAL = 0.1 --@tune 0.05 0.3
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -254,10 +254,8 @@ function BuildersTM:Ready(builder)
 		builder.exit = builder.exit or self.exits
 	end
 	local extractor = builder.job == "mex" or builder.job == "geo"
-	if extractor and builder.need ~= "startMex" and builder.x then --a tower to make (groupTower)
-		local n = builder.towers + 1
-		builder.TOWER_X[n], builder.TOWER_Z[n], builder.TOWER_ID[n] = builder.x, builder.z, builder.buildingID or false
-		builder.towers = n
+	if extractor and builder.pairNext == "tower" then --the extractor made, or not: its tower next (pairJob)
+		builder.pairID = builder.buildingID or false
 	end
 	if extractor and builder.post == "expansion" then
 		self:extractorDone(builder)
@@ -463,13 +461,15 @@ end
 --urgent order not started it takes first if it may (urgentOrder). With nothing, it waits: written once, and the turns
 --look for a job again
 function BuildersTM:assign(builder)
-	if self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
+	if self.FACTION and self:pairJob(builder) then
+		return
+	elseif self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
+		self:pairStart(builder)
 		return
 	elseif self.FACTION and self:urgentOrder(builder) then
 		return
-	elseif self.FACTION and self:groupTower(builder) then
-		return
 	elseif self.FACTION and (self:openingJob(builder, nil) or self:roleJob(builder)) then
+		self:pairStart(builder)
 		return
 	elseif self.FACTION and self:tryHelp(builder) then
 		return
@@ -652,44 +652,61 @@ function BuildersTM:closestExpansion(builder, defID, x, z)
 end
 
 --pandaro (order 24): a light laser tower that covers every group of extractors; not one for each, but where one covers
---three, there. The builder that has made an extractor (Ready), but an eco builder and one fled (they forget them), makes
---a tower if no tower of ours on the ground covers the extractor (PlacementTM:GroupTower): the tower of CompositionTM
---(ChooseTower) on the ground, at the point that covers the most extractors of ours not covered, even only this one; in a
---cell of the role outpost, on the free place closest to the point within GROUP_SLACK of the range, else to the
---extractor. Not after the extractors of the start (the tower of the base comes after the lab, Openings).
---Order 52 (pandaro): the metal stored over GROUP_TOWER_METAL of the storage, or no free and safe spot left
---(PlacementTM:SafeSpots), the tower first; else the next extractor first, and the tower waits. Of the towers that wait
---the one of the extractor closest to the builder, once: the next job looks at the intents again; the tower of an
---extractor that is dead is forgotten
-function BuildersTM:groupTower(builder)
-	local X, Z, IDS, count = builder.TOWER_X, builder.TOWER_Z, builder.TOWER_ID, 0
-	local forget = self:limitOf(builder) == "eco" or builder.home --never a tower
-	for n = 1, builder.towers do
-		if not forget and (not IDS[n] or spGetUnitDefID(IDS[n])) then --its extractor alive, or not known
-			count = count + 1
-			X[count], Z[count], IDS[count] = X[n], Z[n], IDS[n]
-		end
+--three, there. Order 53 (pandaro: «you are there for that, you do not leave without the mex and the tower»): a builder
+--that takes an extractor or a geothermal (not of the start, not an eco builder) makes there both before another job;
+--with the metal stored over GROUP_TOWER_METAL of the storage the tower first, else the extractor first. None if a tower of
+--ours on the ground covers the place already (PlacementTM:GroupTower); one try for the tower, if it has no place the
+--builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
+--let go while the tower is made), the tower if the extractor is alive. A line of the pair: none
+function BuildersTM:pairStart(builder)
+	local kind = builder.job
+	if kind ~= "mex" and kind ~= "geo" or builder.need == "startMex" or self:limitOf(builder) == "eco" then
+		return
 	end
-	builder.towers = count
+	local x, z, key, defID = builder.x, builder.z, builder.key, builder.defID
+	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = "tower", x, z, key
+	builder.pairDef, builder.pairJob, builder.pairID = defID, kind, false
 	local economytm = self.ai.economytm
 	local storage = economytm:Now("metal", "storage")
 	local metal = storage > 0 and economytm:Now("metal", "level") / storage or 0
-	if count == 0 or metal <= GROUP_TOWER_METAL and self.ai.placementtm:SafeSpots() > 0 then
+	if metal <= GROUP_TOWER_METAL then
+		return
+	end
+	if self:pairTower(builder, x, z) then
+		self.ai.buildingstm:Release(key, builder.id) --the place of the extractor let go: taken again after (pairJob)
+		builder.pairNext = "mex"
+	else
+		builder.pairNext = nil --the tower has no place: the extractor alone, its order stays
+	end
+end
+
+--the other one of the pair (pairStart) after one is done, out of home: true if it took it. The tower if the extractor
+--made first is alive; the extractor if its place is free
+function BuildersTM:pairJob(builder)
+	local next = builder.pairNext
+	if not next or builder.home then
 		return false
 	end
-	local bx, _, bz = spGetUnitPosition(builder.id)
-	local best, least = count, math.huge
-	for n = 1, bx and count or 0 do
-		local distance = (X[n] - bx) ^ 2 + (Z[n] - bz) ^ 2
-		if distance < least then
-			best, least = n, distance
-		end
+	builder.pairNext = nil
+	if next == "tower" then
+		return builder.pairID and spGetUnitDefID(builder.pairID) ~= nil and self:pairTower(builder, builder.pairX, builder.pairZ)
 	end
-	local x, z = X[best], Z[best]
-	X[best], Z[best], IDS[best] = X[count], Z[count], IDS[count]
-	builder.towers = count - 1
+	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
+	if not key then
+		return false
+	end
+	builder:Build(builder.pairJob, key, builder.pairDef, x, z)
+	builder.need = "pair"
+	return true
+end
+
+--the tower of the group of the extractor at x, z (order 24), made or not there yet: the tower of CompositionTM
+--(ChooseTower) on the ground, at the point that covers the most extractors of ours not covered (PlacementTM:GroupTower,
+--every point of it within its range of x, z); in a cell of the role outpost, on the free place closest to the point
+--within GROUP_SLACK of the range, else to the extractor. True if taken
+function BuildersTM:pairTower(builder, x, z)
 	local compositiontm = self.ai.compositiontm ---@type table?
-	local defID = x and compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
+	local defID = compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
 	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
 		return false
 	end
@@ -1623,6 +1640,9 @@ end
 
 function BuildersTM:leave(builder, part, frame)
 	local job = builder.job
+	if (job == "mex" or job == "geo") and builder.pairNext == "tower" then --its extractor, if begun: the tower after
+		builder.pairID = builder.buildingID or false
+	end
 	builder.home, builder.fleeFrame, builder.fleeJob = true, frame, job
 	self.counts.home = self.counts.home + 1
 	self:release(builder)
@@ -1693,6 +1713,7 @@ function BuildersTM:recheck(builder, frame)
 	end
 	if took then
 		self.counts.leftHelp = self.counts.leftHelp + 1
+		self:pairStart(builder)
 	end
 end
 

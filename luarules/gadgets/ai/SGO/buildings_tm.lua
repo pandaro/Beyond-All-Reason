@@ -557,6 +557,15 @@ function BuildingsTM:SpotAt(k) --x, z of the spot k
 	return spot.x, spot.z
 end
 
+--the place of key (of a spot or a geo spot, TakeSpot, TakeGeo) promised again to builderID for defID (order 53, the
+--extractor after its tower); its key and x, z, nil if it is not free
+function BuildingsTM:Retake(key, defID, builderID)
+	if key <= -GEO_KEY then
+		return self:TakeGeo(-key - GEO_KEY, defID, builderID)
+	end
+	return self:TakeSpot(-key, defID, builderID)
+end
+
 --the spot k promised to builderID for the extractor defID; its key and x, z, nil if the engine says no
 function BuildingsTM:TakeSpot(k, defID, builderID)
 	local spot = self.SPOTS[k] ---@type table

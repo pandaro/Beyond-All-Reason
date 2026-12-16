@@ -38,9 +38,11 @@ function BuildersB:Init()
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
-	--the towers of the groups of its extractors still to make (BuildersTM:groupTower, order 52): x, z and the extractor
-	self.TOWER_X, self.TOWER_Z, self.TOWER_ID = {}, {}, {} ---@type number[], number[], (integer|false)[]
-	self.towers = 0 ---@type integer how many
+	--the extractor and its tower on the same place (BuildersTM:pairStart, order 53): what comes next, tower or mex (nil
+	--none), the place, the key and the type of the extractor, and the extractor made first (false if none)
+	self.pairNext = nil ---@type string?
+	self.pairX, self.pairZ, self.pairKey, self.pairDef, self.pairJob = 0, 0, 0, 0, "mex" ---@type number, number, integer, integer, string
+	self.pairID = false ---@type integer|false
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing
