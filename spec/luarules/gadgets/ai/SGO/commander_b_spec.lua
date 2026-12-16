@@ -33,7 +33,7 @@ describe("SGO CommanderB (order 49)", function()
 		UNITS.armcom.metalCost = 1000
 		buildingstm.areaSpots = 4
 		local placementtm = world.ai.placementtm
-		placementtm.SafeSpots = function(self) -- all four free and safe: three expanders wanted
+		placementtm.SafeSpots = function(self) -- all four free and safe
 			for n = 1, 4 do
 				self.SAFE_LIST[n] = n
 			end
@@ -58,19 +58,42 @@ describe("SGO CommanderB (order 49)", function()
 	end
 
 	describe("as expander", function()
-		it("takes the spot of its lane with the shortest road from it, then to the centre of the lane", function()
+		-- order 51: of the spots ahead of it (a shorter road to the centre of the lane) the closest; none, the closest
+		local function wholeMap(X, Z) -- every cell in the lane, its centre (X, Z)
 			buildingstm.areaMade = true
 			for i = 1, world.grid.gridArea do
 				buildingstm.LANE[i] = true
 			end
-			MIDDLE[cell(4, 1)] = 1 -- the centre north east: the spot 2 on the way, not the closest 1
-			assert.is_true(commander:expand())
-			assert.same({ "mex", 500, 300 }, { commander.job, commander.x, commander.z })
+			MIDDLE[cell(X, Z)] = 1
+		end
+
+		local function expands() -- the spot it takes
 			world.ai.alliesam:Unpromise(10)
-			buildingstm.SPOT_STATE[2] = 0
-			MIDDLE[cell(4, 1)], MIDDLE[cell(1, 3)] = 0, 1 -- the centre south west: the spot 1
 			assert.is_true(commander:expand())
-			assert.same({ 300, 300 }, { commander.x, commander.z })
+			return commander.x .. "," .. commander.z
+		end
+
+		it("takes the closest spot ahead of it: ahead, aside and behind", function()
+			world.units[10].x, world.units[10].z = 640, 384
+			wholeMap(4, 2) -- the centre (896, 384), 256 from it: ahead only 4 (900, 500); 2 (500, 300) aside and closer
+			assert.equal("900,500", expands())
+		end)
+
+		it("takes the closest spot with only spots behind it; one ahead before a closer one behind", function()
+			world.units[10].x, world.units[10].z = 940, 600
+			wholeMap(4, 3) -- the centre (896, 640), 59 from it: every spot behind; 4 the closest, 108 (3 117)
+			assert.equal("900,500", expands())
+			world.units[10].x, world.units[10].z = 420, 300
+			MIDDLE[cell(4, 3)] = 0
+			wholeMap(1, 1) -- the centre (128, 128), 339 from it: 1 (300, 300) ahead, 120 from it; 2 closer, behind
+			assert.equal("300,300", expands())
+		end)
+
+		it("takes no spot with none free in its lane", function()
+			buildingstm.areaMade = true
+			buildingstm.LANE[cell(1, 4)] = true -- no spot there
+			MIDDLE[cell(1, 4)] = 1
+			assert.is_false(commander:expand())
 		end)
 
 		-- order 50: the lane the cells (4, 2) and (4, 3), its centre (4, 2): the spot 4 first, then 3
@@ -173,28 +196,19 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
-		it("leaves the expansion at one expander wanted with a builder of level 1 to take the post (order 50)", function()
-			builderstm.expandersWanted = function()
-				return 1
-			end
-			out(21) -- eco
-			out(22) -- static: no builder of level 1 for the post, it stays
-			assert.same({ 1, 0 }, { turn() })
-			assert.equal("static", B[22].post)
-			out(23) -- a helper: it leaves the expansion and helps the static
-			assert.same({ 3, 22 }, { turn() })
-			assert.same({ "expansion", "commander" }, { B[23].post, world.ai.tactictm:BuilderRole(commander) })
-			assert.equal(1, lines("commander unit=10 step=3 name=static1 from=1 why=expanders leader=22"))
-			B[23].home = true -- never an expander again
-			builderstm:posts(nil)
-			assert.same({ 3, 22 }, { turn() })
-		end)
-
-		it("stays an expander with more than one expander wanted", function()
-			for unitID = 21, 27 do
+		-- order 51
+		it("leaves the expansion when the third expander of level 1 comes out; one dead after, it does not come back", function()
+			for unitID = 21, 23 do -- eco, two expanders
 				out(unitID)
 			end
 			assert.same({ 1, 0 }, { turn() })
+			out(24) -- the third: the static next
+			assert.same({ 2, 0 }, { turn() })
+			assert.equal(1, lines("commander unit=10 step=2 name=static from=1 why=expanders leader=0"))
+			out(25) -- the static of level 1: it helps it
+			assert.same({ "static", 3, 25 }, { B[25].post, turn() })
+			dies(22)
+			assert.same({ 3, 25 }, { turn() })
 		end)
 
 		it("leaves the expansion for the static at an enemy tower ahead", function()
@@ -206,14 +220,12 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("goes up the six steps, and down when the one it follows dies", function()
-			for unitID = 21, 23 do -- eco, two expanders: no static
+			for unitID = 21, 24 do -- eco, three expanders: no static
 				out(unitID)
 			end
 			commander.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
 			assert.equal(B[10], builderstm:leaderOf("static")) -- it is the static: helpers follow it
-			out(24) -- out of the expansion: three expanders of level 1
-			assert.same({ 2, 0 }, { turn() })
 			out(25) -- the static of level 1
 			assert.same({ 3, 25 }, { turn() })
 			out(41, "armack") -- of level 2 the extractors
@@ -267,14 +279,14 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[10].x = 700
 			turn()
 			assert.same({ 640, version + 1 }, { alliesam.COMMANDER_X[SgoTeam.TEAM], alliesam.commanderVersion })
-			for unitID = 22, 25 do
+			for unitID = 22, 26 do
 				out(unitID)
 			end
 			commander.towerAhead = true
 			turn() -- it helps the static
 			assert.same({ 3, nil }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
-			B[25].home = true
-			dies(24) -- no helper: it is the static
+			B[26].home = true
+			dies(25) -- no helper: it is the static
 			turn()
 			assert.same({ 2, 640 }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
 			commander:OwnerDead()

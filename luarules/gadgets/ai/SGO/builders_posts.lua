@@ -1,13 +1,12 @@
 --the posts of the builders (order 49, pandaro: better to finish a few things fast than to start many). Methods of
 --BuildersTM (builders_tm.lua). After the opening a few builders have a post (BuildersB.post), the others help.
---Level 1, filled in this order: one eco; the expanders wanted (expandersWanted; the commander counted while it expands,
---commanderExpands); one static. Level 2: mex, eco, static (order 50, pandaro: one on mex), the others helpers. A builder of a post
---keeps it: it loses it dead, fled (home), given to an ally, or as an expander of too many. An empty post is taken by the
---helper of its level closest to where the one that held it left it; an expander wanted by the helper closest to a free
---and safe spot (PlacementTM:SafeSpots); else by the first out. The expanders wanted are counted again when a builder
---finishes a job (Ready), not at every turn: with fewer wanted, the expander with no extractor now is a helper, else the
---next one that finishes. An expander with no extractor nor geothermal keeps its post and helps meanwhile: it looks at
---the extractors again when the count is made.
+--Level 1, filled in this order (order 51, pandaro: «alla vecchia»): one eco; EXPANDERS_MOST expanders, the commander
+--not counted; one static. Level 2: mex, eco, static (order 50, pandaro: one on mex), the others helpers. A builder of a
+--post keeps it: it loses it dead, fled (home), or given to an ally; an expander only dead or given (fled, it expands
+--again when back). An empty post is taken by the helper of its level closest to where the one that held it left it; an
+--expander by the helper closest to a free and safe spot (PlacementTM:SafeSpots); else by the first out. An expander with
+--no extractor nor geothermal keeps its post and helps meanwhile: it looks at the extractors again when a builder
+--finishes a job (Ready).
 --A helper follows one builder with one order (follow: a guard): the static (of level 2, else of level 1, else the
 --commander as the static, CommanderB), the first of
 --the extractors of level 2, the eco (of level 2, else of level 1): the one with the highest need / (1 + buildpower of
@@ -20,17 +19,14 @@
 --builder of level 2 of the static or the eco comes out (the helpers of the one of level 1 go to it, once); behind an
 --expander it chooses again at every extractor done. A line post at every change, a line posts a minute
 
-local EXPANDERS_MOST = 3 --@tune 2 4 pandaro: the expanders, the commander too, from 1 to this
+local EXPANDERS_MOST = 3 --@tune 2 4 pandaro: the expanders of level 1, the commander not counted
 local MINUTE = 1800 --frames between two lines posts
 local NEEDS = { "static", "mex", "eco" } ---@type string[] the kinds a helper follows, in the order of two as high
-local EXTRACTOR_JOBS = { mex = true, mex2 = true, geo = true } ---@type table<string, boolean>
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
 
 function BuildersTM:initPosts()
-	self.wanted = nil ---@type integer? the expanders wanted, the commander too (expandersWanted)
-	self.safe, self.taken = 0, 0 ---@type integer, integer the free and safe spots and the spots taken of the area then
 	self.LEFT_X, self.LEFT_Z, self.LEFT_WHY = {}, {}, {} ---@type table<string, number>, table<string, number>, table<string, string> level..post -> where and why its holder left it
 	self.eco1, self.static1 = nil, nil ---@type table?, table? the eco and the static of level 1
 	self.t2Mex, self.t2Eco, self.t2Static = nil, nil, nil ---@type table?, table?, table? the leaders of level 2
@@ -49,46 +45,27 @@ function BuildersTM:counted(builder)
 		and self.ai.tactictm.T2.GIFT.unitID ~= builder.id
 end
 
---the commander counts as an expander (it expands, alive and not fled)
-function BuildersTM:commanderExpands()
-	local commander = self:Commander()
-	return commander ~= nil and commander.ready and not commander.home and commander.step == 1
+--the expanders of level 1 are all there (CommanderB: out of the expansion)
+function BuildersTM:ExpandersFull()
+	return self:holders(1, "expansion") >= EXPANDERS_MOST
 end
 
---order 50 (pandaro): EXPANDERS_MOST x safe / (safe + taken), rounded, from 1 to EXPANDERS_MOST; safe the free and
---safe spots (PlacementTM:SafeSpots), taken the spots of the area with an extractor of the alliance (BuildingsTM:AreaTaken);
---1 with neither; EXPANDERS_MOST before the areas
-function BuildersTM:expandersWanted()
-	local buildingstm = self.ai.buildingstm
-	if not buildingstm.areaMade then
-		self.safe, self.taken = 0, 0
-		return EXPANDERS_MOST
-	end
-	self.safe, self.taken = self.ai.placementtm:SafeSpots(), buildingstm:AreaTaken()
-	local all = self.safe + self.taken
-	local wanted = all > 0 and math.floor(EXPANDERS_MOST * self.safe / all + 0.5) or 1
-	return math.max(1, math.min(EXPANDERS_MOST, wanted))
-end
-
---the posts again (see the top) after the opening: the ones left, the empty ones taken, the expanders of too many
---helpers. finisher: the builder that finished a job (Ready), the expanders counted again
+--the posts again (see the top) after the opening: the ones left, the empty ones taken. finisher: the builder that
+--finished a job (Ready), the expanders with no extractor look again
 function BuildersTM:posts(finisher)
 	if not self.ai.tactictm:OpeningOver() then
 		return
 	end
 	local gift = self.ai.tactictm.T2.GIFT.unitID
 	for _, builder in ipairs(self.LIST) do
-		if builder.post and (builder.home or builder.id == gift) then
-			self:leavePost(builder, builder.home and "fled" or "gift")
+		if builder.id == gift and builder.post then
+			self:leavePost(builder, "gift")
+		elseif builder.home and builder.post and builder.post ~= "expansion" then
+			self:leavePost(builder, "fled")
 		end
 	end
-	if finisher or not self.wanted then
-		self.wanted = self:expandersWanted()
-	end
-	local expanders = math.max(self.wanted - (self:commanderExpands() and 1 or 0), 0)
 	self:fill(1, "eco", 1)
-	self:fewer(1, "expansion", expanders)
-	self:fill(1, "expansion", expanders)
+	self:fill(1, "expansion", EXPANDERS_MOST)
 	self:fill(1, "static", 1)
 	self:fill(2, "mex", 1)
 	self:fill(2, "eco", 1)
@@ -133,10 +110,10 @@ function BuildersTM:fill(level, post, count)
 	for _ = self:holders(level, post) + 1, count do
 		local x, z, why = self.LEFT_X[key], self.LEFT_Z[key], self.LEFT_WHY[key]
 		local best = nil ---@type table?
-		if x then
+		if post == "expansion" then
+			best, why = self:spotHelper(), why or "short"
+		elseif x then
 			best = self:closestHelper(level, x, z)
-		elseif post == "expansion" then
-			best, why = self:spotHelper(), "short"
 		end
 		best = best or self:firstHelper(level)
 		if not best then
@@ -145,22 +122,6 @@ function BuildersTM:fill(level, post, count)
 		why = why or "fill"
 		self.LEFT_X[key], self.LEFT_Z[key], self.LEFT_WHY[key] = nil, nil, nil
 		self:setPost(best, post, why)
-	end
-end
-
---holders of the post over count: the ones with no extractor now (a job of EXTRACTOR_JOBS) are helpers, the last out first
-function BuildersTM:fewer(level, post, count)
-	local over = self:holders(level, post) - count
-	for n = #self.LIST, 1, -1 do
-		local builder = self.LIST[n]
-		if over <= 0 then
-			return
-		end
-		local idle = not EXTRACTOR_JOBS[builder.job or ""]
-		if builder.post == post and levelOf(builder) == level and idle then
-			self:setPost(builder, nil, "few")
-			over = over - 1
-		end
 	end
 end
 
@@ -422,7 +383,7 @@ function BuildersTM:helpersText(leader) --"1/0", of helpersOf
 	return one .. "/" .. two
 end
 
---"[SGO bb] <frame> <team> posts static=21 expanders=22,23 wanted=2 safe=5 taken=8 eco=24 t2mex=41 t2eco=0 t2static=0
+--"[SGO bb] <frame> <team> posts static=21 expanders=22,23,25 eco=24 t2mex=41 t2eco=0 t2static=0
 --hstatic=1/0 hexp=0/0 heco=2/0 ht2mex=1/1 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion" a minute: the
 --posts (0 if none), the helpers of level 1/2 of each (hexp: of all the expanders of level 1), what the commander does
 function BuildersTM:postsMinute(frame)
@@ -443,13 +404,10 @@ function BuildersTM:postsMinute(frame)
 	end
 	local commander = self:Commander()
 	local text = string.format(
-		"static=%d expanders=%s wanted=%d safe=%d taken=%d eco=%d t2mex=%d t2eco=%d t2static=%d hstatic=%s hexp=%d/%d"
+		"static=%d expanders=%s eco=%d t2mex=%d t2eco=%d t2static=%d hstatic=%s hexp=%d/%d"
 			.. " heco=%s ht2mex=%s ht2eco=%s ht2static=%s hcommander=%s commander=%s",
 		id(self.static1),
 		#EXPANDERS > 0 and table.concat(EXPANDERS, ",") or "0",
-		self.wanted or 0,
-		self.safe,
-		self.taken,
 		id(self.eco1),
 		id(self.t2Mex),
 		id(self.t2Eco),

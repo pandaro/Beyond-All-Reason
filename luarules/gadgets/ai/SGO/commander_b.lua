@@ -2,13 +2,13 @@ shard_include("builders_b")
 
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening.
 --Its steps, the highest one that can be (nextStep), with a line commander at every change:
---1 expander: among the free and safe extractors of its lane the one with the shortest road from it, then to the
---centre of the lane (the cell of the lane with the highest BuildingsTM:Middle), so it goes toward the centre without
---passing an extractor (expand); without one, the towers of the line as before (frontNano, frontTower). It leaves the
---expansion, never to come back, at the first of (order 50, pandaro): one expander wanted (BuildersTM.wanted) and a
---builder of level 1 that may take the post (oneWanted); an enemy tower between it and the advance: in expand, the first
---extractor in the order of the roads not stopped by a mobile enemy is under the fire of a known enemy tower of the
---ground, or its road is (PlacementTM:SafeRoad, static; towerAhead)
+--1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
+--centre of the lane than its own; the centre: the cell of the lane with the highest BuildingsTM:Middle) the one with
+--the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
+--line as before (frontNano, frontTower). It leaves the expansion, never to come back, at the first of: the expanders of
+--level 1 all there (BuildersTM:ExpandersFull); an enemy tower between it and the advance: in expand, the first
+--extractor in that order not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its
+--road is (PlacementTM:SafeRoad, static; towerAhead)
 --2 static: the jobs of the static (BuildersTM:staticJob), when there is no static of level 1 to help
 --3 it helps (follows) the static of level 1; 4 the builder of level 2 of the extractors; 5 the static of level 2
 --6 the helpers of the static of level 2, of level 1 and 2 together, have at least its buildpower: it leaves the front
@@ -33,6 +33,7 @@ end
 function CommanderB:Init()
 	self.step = 1 ---@type integer its step (see the top)
 	self.SPOTS, self.COST = {}, {} ---@type integer[], (number|false)[] the spots of its lane and their roads (expand)
+	self.AHEAD = {} ---@type boolean[] the spot is ahead of it (expand)
 	self.towerAhead = false ---@type boolean expand found an enemy tower between it and its next extractor
 	BuildersB.Init(self)
 end
@@ -66,7 +67,7 @@ end
 function CommanderB:nextStep()
 	local builderstm = self.ai.builderstm
 	if self.step == 1 then
-		local why = self.towerAhead and "tower" or self:oneWanted() and "expanders" or nil
+		local why = self.towerAhead and "tower" or builderstm:ExpandersFull() and "expanders" or nil
 		if not why then
 			return 1, nil
 		end
@@ -93,21 +94,6 @@ function CommanderB:highestStep() --the highest of the steps 2 to 6 that can be
 		end
 	end
 	return 2
-end
-
---one expander wanted, and a builder of level 1 that may take the post: counted, a helper or an expander
-function CommanderB:oneWanted()
-	local builderstm = self.ai.builderstm
-	if builderstm.wanted ~= 1 then
-		return false
-	end
-	for _, builder in ipairs(builderstm.LIST) do
-		local free = builder.post == nil or builder.post == "expansion"
-		if free and builderstm:counted(builder) and not TacticTM.IsAdvanced(builder.UNIT) then
-			return true
-		end
-	end
-	return false
 end
 
 --its turn (BuildersTM:Update), after the opening: out of home its step, a new step or another one to follow a new job;
@@ -140,7 +126,7 @@ function CommanderB:stepTurn(frame)
 		end
 		self.step = step
 		builderstm:release(self)
-		builderstm:posts(nil) --out of the expansion, one more expander of level 1
+		builderstm:posts(nil)
 		builderstm:assign(self)
 	elseif step >= 3 and (self.job ~= "follow" or self.leaderID ~= self:leaderAt(step).id) then
 		builderstm:release(self)
@@ -196,10 +182,10 @@ function CommanderB:Job()
 	return true
 end
 
---the extractor of the expander (see the top): of the free spots of its lane (BuildingsTM:Spots) the shortest road, it
---to the spot to the centre, that has a road with no threat (PlacementTM:SafeRoad); one stopped by a mobile enemy is left
---for the next, one by an enemy tower ends the expansion (towerAhead, false). Before the areas the next extractor of the
---others (BuildersTM:expanderMex). True if taken
+--the extractor of the expander (see the top): of the free spots of its lane (BuildingsTM:Spots) the ones ahead first,
+--then the others, of each the shortest road from it first, that has a road with no threat (PlacementTM:SafeRoad); one
+--stopped by a mobile enemy is left for the next, one by an enemy tower ends the expansion (towerAhead, false). Before
+--the areas the next extractor of the others (BuildersTM:expanderMex). True if taken
 function CommanderB:expand()
 	local builderstm, buildingstm = self.ai.builderstm, self.ai.buildingstm
 	local defID = builderstm.DEFS.mex
@@ -211,22 +197,24 @@ function CommanderB:expand()
 	if not centreX then
 		return builderstm:expanderMex(self)
 	end
-	local SPOTS, COST, count = self.SPOTS, self.COST, 0
+	local SPOTS, COST, AHEAD, count = self.SPOTS, self.COST, self.AHEAD, 0
 	local pathgm, mtype, allyId = self.ai.pathgm, self.UNIT.mtype, self.ai.allyId
 	local threatam, grid = self.ai.threatam, self.ai.gridgm
+	local mine = pathgm:RoadLength(mtype, allyId, x, z, centreX, centreZ)
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
 		if buildingstm:InLane(spotX, spotZ) then
 			count = count + 1
 			SPOTS[count] = SPOTS[n]
 			COST[count] = pathgm:RoadLength(mtype, allyId, x, z, spotX, spotZ)
-				+ pathgm:RoadLength(mtype, allyId, spotX, spotZ, centreX, centreZ)
+			AHEAD[count] = pathgm:RoadLength(mtype, allyId, spotX, spotZ, centreX, centreZ) < mine
 		end
 	end
-	for _ = 1, count do --the shortest first; one tried is false
+	for _ = 1, count do --the ones ahead first, the shortest first; one tried is false
 		local best = 0
 		for n = 1, count do
-			if COST[n] and (best == 0 or COST[n] < COST[best]) then
+			local before = best == 0 or AHEAD[n] and not AHEAD[best]
+			if COST[n] and (before or AHEAD[n] == AHEAD[best] and COST[n] < COST[best]) then
 				best = n
 			end
 		end
