@@ -1724,6 +1724,8 @@ function BuildersTM:check(builder)
 		end
 	elseif self:placeTaken(builder) then
 		self:Ready(builder)
+	elseif cmdID == CMD.RECLAIM then --the engine reclaims the wreck on the place before it builds (order 53): it waits
+		return
 	elseif cmdID ~= -builder.defID and cmdID ~= CMD.MOVE then
 		counts.failed = counts.failed + 1
 		self:EchoDebug("failed", builder.id, builder.job, builder.x, builder.z, cmdID)

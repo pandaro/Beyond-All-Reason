@@ -991,6 +991,23 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal(1, builderstm.counts.failed)
 		end)
 
+		-- order 53: the engine puts a RECLAIM of the wreck on the place in front of the build, from afar too
+		it("waits while the engine reclaims the wreck on the place; another command or none: failed", function()
+			world.units[10].cmd = CMD.RECLAIM
+			world.frame = ORDER_GRACE + 1
+			builderstm:Update()
+			assert.are.same({ "mex", 0 }, { commander.job, builderstm.counts.failed })
+			assert.are.same({ -ids.armmex, 300, 300 }, { orderOf(10) })
+			world.units[10].cmd = SgoTeam.CMD.GUARD -- another command
+			builderstm:Update()
+			assert.are.equal(1, builderstm.counts.failed)
+			assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
+			world.units[10].cmd = nil -- gone
+			world.frame = 2 * ORDER_GRACE + 2
+			builderstm:Update()
+			assert.are.equal(2, builderstm.counts.failed)
+		end)
+
 		it("to a place where a building of another team now stands is dropped on the way, and written", function()
 			world.units[10].cmd = -ids.armmex -- on its way to 300, 300
 			world.frame = ORDER_GRACE + 1
