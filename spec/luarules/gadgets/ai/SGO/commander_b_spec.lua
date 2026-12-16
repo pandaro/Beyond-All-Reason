@@ -308,37 +308,32 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.home
 		end
 
-		it("stays with ours stronger, or no enemy, and flees with the enemy stronger, wounded sooner", function()
-			enemies(3) -- 810 over 1000
+		-- order 50: as every builder, its whole metal with ours
+		it("flees by ours over the enemy and its health, ours with its whole metal", function()
+			enemies(4) -- 1080 over 1000: r 0.93
 			assert.is_false(flee(100))
-			enemies(4) -- 1080 over 1000
-			assert.is_true(flee(100))
-			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=1.00 to=home job=nil ratio=1.08"))
+			assert.is_false(flee(30)) -- 0.83 + 0.3
+			enemies(8) -- 2160: r 0.46
+			assert.is_false(flee(60)) -- 0.42 + 0.6
+			assert.is_true(flee(50))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.50 to=home job=nil ratio=0.46"))
 		end)
 
-		it("flees at the same enemy wounded", function()
-			enemies(3) -- 810 over 1000; over 900 at 90 of its health
-			assert.is_false(flee(100))
-			assert.is_true(flee(80))
-			enemies(0)
-			assert.is_false(flee(100)) -- full and none at the place it left: back
-			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=1 ratio=0.00"))
-		end)
-
-		it("stays with no enemy even wounded", function()
+		it("flees under 20% of its health, with no enemy too", function()
 			enemies(0)
 			assert.is_false(flee(30))
+			assert.is_true(flee(15))
+			assert.equal(1, lines("event=leave health=0.15 to=home job=nil ratio=-1.00"))
 		end)
 
-		it("comes back with its health full only if the place it left is no more the enemy's", function()
-			enemies(4)
-			assert.is_true(flee(100))
+		it("comes back with its health full, with the place it left still lost too", function()
+			enemies(8)
+			assert.is_true(flee(50))
 			world.units[10].x, world.units[10].z = 128, 128 -- home, far from them
-			assert.is_true(flee(100))
-			enemies(2)
-			assert.is_true(flee(90)) -- the place free, its health not full
-			assert.is_false(flee(100))
+			assert.is_true(flee(90))
+			assert.is_false(flee(100)) -- with its health full the rule never has it flee
 			assert.is_true(commander.waiting)
+			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=2 ratio=0.46"))
 		end)
 	end)
 end)

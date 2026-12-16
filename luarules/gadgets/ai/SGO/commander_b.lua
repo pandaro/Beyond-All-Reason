@@ -15,7 +15,7 @@ shard_include("builders_b")
 --and helps the builder of level 2 of the eco; it stays while the two of level 2 are there
 --The one it follows dead, fled or without a job: the highest step that can be, else 2 (the static).
 --A point of the front line of the alliance as expander or static (AlliesAM:CommanderAt, BuildingsTM:makeLine).
---It flees (Flee) when the enemy is stronger around it, back with its health full and the place it left no more lost
+--It flees as every builder (BuildersTM:flee, order 50)
 CommanderB = class(BuildersB)
 
 local STEPS = { "expansion", "static", "static1", "t2mex", "t2static", "t2eco" } --the names of the steps, for the lines
@@ -32,8 +32,6 @@ end
 
 function CommanderB:Init()
 	self.step = 1 ---@type integer its step (see the top)
-	self.fleeX, self.fleeZ = nil, nil ---@type number?, number? where it fled from
-	self.fleeRatio = -1 ---@type number the enemy over ours when it fled, or came back
 	self.SPOTS, self.COST = {}, {} ---@type integer[], (number|false)[] the spots of its lane and their roads (expand)
 	self.towerAhead = false ---@type boolean expand found an enemy tower between it and its next extractor
 	BuildersB.Init(self)
@@ -272,31 +270,4 @@ function CommanderB:laneCentre()
 	end
 	local POS = grid.CELLS[best].POS
 	return POS.x, POS.z
-end
-
---its flight (pandaro, order 49), at every turn of BuildersTM: the enemy over ours (BuildersTM:balanceParts) within the
---reach of the balance, ours with its metal times the part of its health it has: over BuildersTM.BALANCE_TOP it leaves
---its job and goes home (BuildersTM:leave). Back with its health full when the enemy over ours at the place it left, its
---health full, is no more over it (BuildersTM:FleeEnd). The lines bflee with the ratio
-function CommanderB:Flee(part, frame)
-	local x, _, z = spGetUnitPosition(self.id)
-	if self.home then
-		x, z = self.fleeX, self.fleeZ
-	end
-	if not x or self.home and part < 1 then
-		return
-	end
-	local builderstm = self.ai.builderstm
-	builderstm:balanceUnits()
-	local foes, ours = builderstm:balanceParts(x, z)
-	local ratio = foes > 0 and foes / (ours + (self.UNIT.metalCost or 0) * (self.home and 1 or part)) or 0
-	if not self.home and ratio > BuildersTM.BALANCE_TOP then
-		self.fleeX, self.fleeZ, self.fleeRatio = x, z, ratio
-		builderstm:leave(self, part, frame)
-	elseif self.home and ratio <= BuildersTM.BALANCE_TOP then
-		self.fleeRatio = ratio
-		builderstm:FleeEnd(self, "back", frame)
-		builderstm:release(self)
-		self:Wait()
-	end
 end

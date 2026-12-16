@@ -57,9 +57,10 @@ local BASE_JOBS = {
 	t2lab = true,
 }
 
---order 31 (pandaro, P7): under this part of its health any other builder leaves its job too, to a turret of ours or home
---(flee); back with its health full
-local BUILDER_FLEE = 0.9 --@tune 0.75 0.9
+--order 50 (pandaro): a builder flees if r * FLEE_SAFETY + its health < 1, r ours over the enemy that may fire where it is
+--(BuildersTM:balanceParts), its health a part of the most; and under FLEE_LEAST of its health anyway (flee)
+local FLEE_SAFETY = 0.9 --@tune 0.5 1
+local FLEE_LEAST = 0.2 --@tune 0.1 0.4
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
@@ -1537,22 +1538,45 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---a builder under BUILDER_FLEE of its health (a static too; the commander has its own flight, CommanderB:Flee) leaves its
---job, given up (release: its place is free for another): to the closest turret of the alliance that it reaches, closer
---than the middle of the base, which it guards (Guard: it repairs it); else home, as the commander always: a job of the
---base or it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. With its
---health full it is back, and the turns give it a job again. A line bflee of the black box when it leaves, and when it is
---back or dies (FleeEnd)
+--ours over the enemy that may fire at x, z for the builder (balanceParts of the units of balanceUnits; the commander
+--with its whole metal, order 50); nil with no enemy
+function BuildersTM:fleeRatio(builder, x, z)
+	local foes, ours = self:balanceParts(x, z)
+	if foes <= 0 then
+		return nil
+	end
+	return (ours + (builder.isCommander and builder.UNIT.metalCost or 0)) / foes
+end
+
+--the builder with the part health of its health flees at x, z (see FLEE_SAFETY); and the ratio of fleeRatio
+function BuildersTM:fleesAt(builder, x, z, health)
+	local ratio = self:fleeRatio(builder, x, z)
+	return health < FLEE_LEAST or ratio ~= nil and ratio * FLEE_SAFETY + health < 1, ratio
+end
+
+--every builder, the commander too (order 50, pandaro), flees by fleesAt where it is: it leaves its job, given up
+--(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
+--middle of the base, which it guards (Guard: it repairs it); else home, as the commander always: a job of the base or
+--it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. With its health full
+--it is back, if fleesAt with its health full would not have it flee at the place it left; the turns give it a job
+--again. A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with
+--no enemy)
 function BuildersTM:flee(frame)
+	self:balanceUnits()
 	for _, builder in ipairs(self.LIST) do
 		local health, most = spGetUnitHealth(builder.id)
 		if builder.ready and health and most > 0 then
 			local part = health / most
-			if builder.isCommander then
-				builder:Flee(part, frame)
-			elseif not builder.home and part < BUILDER_FLEE then
+			local x, _, z = spGetUnitPosition(builder.id)
+			local flees, ratio = false, nil ---@type boolean, number?
+			if not builder.home and x then
+				flees, ratio = self:fleesAt(builder, x, z, part)
+			end
+			if flees then
+				builder.fleeX, builder.fleeZ, builder.fleeRatio = x, z, ratio or -1
 				self:leave(builder, part, frame)
-			elseif builder.home and part >= 1 then
+			elseif builder.home and part >= 1 and not (builder.fleeX and self:fleesAt(builder, builder.fleeX, builder.fleeZ, 1)) then
+				builder.fleeRatio = builder.fleeX and self:fleeRatio(builder, builder.fleeX, builder.fleeZ) or -1
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
 				builder:Wait()
@@ -1609,7 +1633,7 @@ function BuildersTM:goHome(builder) --a job of the base, else to the middle of t
 	end
 end
 
---the end of a flight, how (back, dead): a line bflee of the black box, ratio of CommanderB:Flee (-1 the others)
+--the end of a flight, how (back, dead): a line bflee of the black box, ratio of fleeRatio (-1 with no enemy)
 function BuildersTM:FleeEnd(builder, how, frame)
 	builder.home = false
 	if DebugGM.BLACKBOX then

@@ -48,7 +48,6 @@ local MINUTE = 1800 --frames between two lines towerlook
 local BREACH_MTYPE = "bot" --the ground of the paths of StaticAM
 local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
 BuildersTM.TOWER_INCOME = TOWER_INCOME
-BuildersTM.BALANCE_TOP = BALANCE_TOP --for the flight of the commander (CommanderB:Flee)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame

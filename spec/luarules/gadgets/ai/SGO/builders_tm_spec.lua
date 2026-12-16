@@ -806,13 +806,13 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it(
-			"send a builder under BUILDER_FLEE of its health to guard our turret closer than the base, else home",
+			"send a builder under FLEE_LEAST of its health to guard our turret closer than the base, else home",
 			function()
 				world.env.DebugGM.BLACKBOX = true
 				energyFine()
 				builder:OwnerBuilt()
 				world.units[20].x, world.units[20].z = 1500, 1500
-				world.units[20].health = 89
+				world.units[20].health = 19 -- no enemy: under 20%
 				SgoTeam.place(world, 500, "armllt", 1, 1300, 1300)
 				world.turrets[1] = { id = 500, x = 1300, z = 1300, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
 				builderstm:flee(world.frame)
@@ -832,7 +832,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_false(builder.home)
 				-- no turret closer than the base: home
 				world.turrets[1] = { id = 500, x = 3000, z = 3000, UNIT = world.DEFS[ids.armllt], INDEX = cell(2, 2) }
-				world.units[20].health = 50
+				world.units[20].health = 50 -- no enemy: it stays
+				builderstm:flee(world.frame)
+				assert.is_false(builder.home)
+				world.units[20].health = 15
 				builderstm:flee(world.frame)
 				assert.same({ true, "home" }, { builder.home, builder.fleeTo })
 				builder:OwnerDead()
@@ -843,6 +846,32 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ "leave", "back", "leave", "dead" }, events)
 			end
 		)
+
+		-- order 50 (pandaro): it flees if ours / the enemy * 0.9 + its health < 1, under 20% of its health anyway
+		it("flee by ours over the enemy, 0, 0.5, 1, 2, and the health, 1, 0.6, 0.4, 0.1; with no enemy", function()
+			builder:OwnerBuilt()
+			local GOT = {}
+			for _, ratio in ipairs({ 0, 0.5, 1, 2 }) do
+				builderstm.balanceParts = function()
+					return 100, 100 * ratio
+				end
+				for _, health in ipairs({ 1, 0.6, 0.4, 0.1 }) do
+					GOT[#GOT + 1] = builderstm:fleesAt(builder, 384, 384, health) and 1 or 0
+				end
+			end
+			assert.same({ 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1 }, GOT)
+			builderstm.balanceParts = function()
+				return 0, 500
+			end
+			local flees, ratio = builderstm:fleesAt(builder, 384, 384, 0.3)
+			assert.same({ false, nil }, { flees, ratio })
+			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.1)))
+			builderstm.balanceParts = function()
+				return 100, 200 -- r 2, under 20%
+			end
+			assert.is_true((builderstm:fleesAt(builder, 384, 384, 0.19)))
+			builderstm.balanceParts = nil
+		end)
 
 		it("go to build by the road with no threat when the shortest one crosses a threat (order 31)", function()
 			world.threat[cell(2, 2)] = 10
