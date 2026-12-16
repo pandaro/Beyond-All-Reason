@@ -3,30 +3,35 @@ shard_include("utility")
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
 --the best is made. Methods of BuildersTM (builders_tm.lua), for the statics and the commander (frontTower) and the
 --defence of the ground (tryDefence: voteCell).
---The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) less than LINE_CELLS from
---our section of the line (BuildingsTM:LineCells), behind or ahead; and the cells where the team may work
+--The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) within the longest range of
+--the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
+--cells where the team may work
 --(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. For every cell every tower of the ground of
 --level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
 --vote = line + breach + choke + middle + fort + near, every item from 0 to 1 times its weight, none a veto:
---line: 1 - cells from the section / LINE_CELLS, at least 0; breach: 1 if the tower from the cell covers a cell of the
+--line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
+--line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range; middle:
---BuildingsTM:Middle; fort (order 49, where we fortified): the metal of the towers of the ground of ours finished within
---BALANCE_REACH of the cell over the most of the candidate cells, 0 if that is 0; near: 1 - cells from the builder /
---LINE_CELLS, at least 0 (order 46: no crossing of the lane between two towers).
+--BuildingsTM:Middle; fort (order 49, where we fortified): the metal of the towers of the ground of ours finished that
+--may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
+--line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers). The
+--distances by cells, of their centres.
 --The breach is open when the cheapest path that StaticAM gives from the entries to the base of the team (Breach), in its
 --part out of the base (InBase) and in our lane, has no cell covered by a tower of the ground of the alliance, finished,
 --under way or promised (coveredAt); its cells are the ones of that part. Of two as voted (order 46) first the towers the
 --income holds (metal income at least cost * TOWER_INCOME), the dearer first; then the others, the cheaper first; then the
 --cell closer to the builder.
---The balance of a cell (order 46, pandaro): the metal of the mobile enemies of the ground known (EnemyAM, the dots of
---the radar too, as in PlacementTM:Outweighs) over ours (the army of the ground of the alliance, finished, and its towers
---of the ground finished) within BALANCE_REACH of its centre; 0 with no enemy, huge with enemies and none of ours. Under
+--Who may fire there (order 50, pandaro, in place of BALANCE_REACH): a unit or a tower is worth its whole metal at a point
+--within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart). The
+--balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
+--ground known (EnemyAM, the dots of the radar too, as in PlacementTM:Outweighs, with the range ThreatAM.UNKNOWN_RANGE)
+--and the known enemy towers of the ground, over ours (the army of the ground of the alliance, finished, and its towers
+--of the ground finished; balanceParts); 0 with no enemy, huge with enemies and none of ours. Under
 --BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,
 --builders_big.lua); over it none: the cell is left, and only that cell (order 46, rapporto-solo-cella: the cells
 --farther toward the enemy than it are voted as the others)
 
-local LINE_CELLS = 4 --cells from the section: the line is worth 0 there, and the cells of the lane are candidates within
 local W_LINE = 1 --@tune 0 8
 local W_BREACH = 1 --@tune 0 8
 local W_CHOKE = 1 --@tune 0 8
@@ -36,7 +41,7 @@ local W_NEAR = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
-local BALANCE_REACH = 900 --@tune 600 1300 elmos from the centre of a cell of the units of its balance
+local REACH_FADE = 2 --@tune 1 3 pandaro: a unit may fire at a point up to its range on the ground times this
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
 local MINUTE = 1800 --frames between two lines towerlook
@@ -67,9 +72,10 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
-	--x, z and metal of the units of the balance, ours and the enemy ones, read again at every Vote
-	self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
-	self.FOES_X, self.FOES_Z, self.FOES_M, self.foesCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
+	--x, z, metal and range on the ground of the units of the balance, ours and the enemy ones, read again at every Vote
+	self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
+	self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
+	self.oursCount, self.foesCount = 0, 0 ---@type integer, integer
 end
 
 -- what is covered
@@ -192,7 +198,8 @@ function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOT
 	end
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
 	local CELLS, count = buildingstm:LineCells()
-	local reach = LINE_CELLS - 1
+	local cells = longest / grid.gridSize
+	local reach = math.floor(cells)
 	for n = 1, count do
 		local X, Z = grid:IndexToGrid(CELLS[n])
 		for cellX = math.max(1, X - reach), math.min(grid.gridSideX, X + reach) do
@@ -200,7 +207,7 @@ function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOT
 				local d = math.sqrt((cellX - X) ^ 2 + (cellZ - Z) ^ 2)
 				local i = grid:GridToIndex(cellX, cellZ)
 				local POS = grid.CELLS[i].POS
-				if d < LINE_CELLS and buildingstm:InLane(POS.x, POS.z) then
+				if d <= cells and buildingstm:InLane(POS.x, POS.z) then
 					self:addCell(i, d)
 				end
 			end
@@ -216,19 +223,34 @@ end
 
 -- the balance (order 46)
 
+--the part of its metal a unit of range on the ground may fire at a point distance squared from it (order 50,
+--pandaro): 1 within its range, then less in a straight line to 0 at range * REACH_FADE; 0 with no range
+local function reachPart(range, distance)
+	local far = range * REACH_FADE
+	if range <= 0 or distance >= far * far then
+		return 0
+	elseif distance <= range * range then
+		return 1
+	end
+	return (far - math.sqrt(distance)) / (far - range)
+end
+BuildersTM.ReachPart = reachPart
+
 --the units of the balance in OURS_* and FOES_*: the mobile enemies of the ground known with a weapon on the ground, or
---dots not of the air; the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and
---its towers of the ground finished
+--dots not of the air (range ThreatAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order 50); the army of the
+--ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of the ground finished
 function BuildersTM:balanceUnits()
-	local enemyam, OX, OZ, OM, ours = self.ai.enemyam, self.OURS_X, self.OURS_Z, self.OURS_M, 0
-	local FX, FZ, FM, foes = self.FOES_X, self.FOES_Z, self.FOES_M, 0
+	local enemyam, OX, OZ, OM, OR, ours = self.ai.enemyam, self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R, 0
+	local FX, FZ, FM, FR, foes = self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R, 0
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
-		local ground = UNIT and not UNIT.isImmobile and UNIT.mtype ~= "air" and (UNIT.RANGE.G or 0) > 0
+		local range = UNIT and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
+		local ground = range > 0 and (not UNIT.isImmobile or UNIT.category == "turret")
 		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
 			foes = foes + 1
 			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
+			FR[foes] = UNIT and range or self.ai.threatam.UNKNOWN_RANGE
 		end
 	end
 	for _, CARD in ipairs(self.ai.alliesam.ALL) do
@@ -244,26 +266,24 @@ function BuildersTM:balanceUnits()
 		end
 		if x then
 			ours = ours + 1
-			OX[ours], OZ[ours], OM[ours] = x, z, UNIT.metalCost
+			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE.G
 		end
 	end
 	self.oursCount, self.foesCount = ours, foes
 end
 
-local function metalWithin(XS, ZS, MS, count, x, z) --the metal of the first count units within BALANCE_REACH of x, z
-	local metal, reach = 0, BALANCE_REACH * BALANCE_REACH
+local function metalAt(XS, ZS, MS, RS, count, x, z) --the metal of the first count units that may fire at x, z
+	local metal = 0
 	for n = 1, count do
-		if (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2 <= reach then
-			metal = metal + MS[n]
-		end
+		metal = metal + MS[n] * reachPart(RS[n], (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
 	end
 	return metal
 end
 
---the metal of the enemies and of ours within BALANCE_REACH of x, z, of the units of balanceUnits
+--who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of balanceUnits (see the top)
 function BuildersTM:balanceParts(x, z)
-	local foes = metalWithin(self.FOES_X, self.FOES_Z, self.FOES_M, self.foesCount, x, z)
-	return foes, metalWithin(self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount, x, z)
+	local foes = metalAt(self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R, self.foesCount, x, z)
+	return foes, metalAt(self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R, self.oursCount, x, z)
 end
 
 function BuildersTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits
@@ -296,12 +316,11 @@ function BuildersTM:chokeItem(x, z, range) --the best part of the width of a cho
 	return best
 end
 
-function BuildersTM:fortMetal(x, z) --the metal of the towers of the ground of ours finished within BALANCE_REACH
+function BuildersTM:fortMetal(x, z) --the metal of the towers of the ground of ours finished that may fire at x, z
 	local metal = 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local near = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= BALANCE_REACH * BALANCE_REACH
-		if near and CARD.finished and CARD.UNIT.RANGE.G > 0 then
-			metal = metal + CARD.UNIT.metalCost
+		if CARD.x and CARD.finished then
+			metal = metal + CARD.UNIT.metalCost * reachPart(CARD.UNIT.RANGE.G, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
 		end
 	end
 	return metal
@@ -356,14 +375,15 @@ function BuildersTM:Vote(builder, onlyDefID)
 			ratio = nil
 		end
 		local X, Z = grid:IndexToGrid(i)
-		local line = math.max(1 - self.VOTE_D[i] / LINE_CELLS, 0)
-		local near = math.max(1 - math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) / LINE_CELLS, 0)
+		local fromLine = self.VOTE_D[i] * grid.gridSize
+		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
 		local middle = buildingstm:Middle(i)
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
 		for _, defID in ipairs(ALL) do
 			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
 				local UNIT = DEFS[defID]
 				local range = UNIT.RANGE.G
+				local line, near = math.max(1 - fromLine / range, 0), math.max(1 - fromBuilder / range, 0)
 				count = count + 1
 				local V = VOTES[count] or {}
 				VOTES[count] = V

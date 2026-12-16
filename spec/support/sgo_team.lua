@@ -682,6 +682,7 @@ local function newAI(world)
 		end,
 	}
 	ai.threatam = {
+		UNKNOWN_RANGE = 600,
 		ThreatFor = function(_, _, i)
 			return (world.threat[i] or 0) + (world.mobileThreat[i] or 0)
 		end,
