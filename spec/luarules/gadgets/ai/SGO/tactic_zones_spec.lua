@@ -406,6 +406,127 @@ describe("SGO TacticTM, the expansion by zones", function()
 			end)
 		end)
 
+		-- order 48: the roles of the builders of level 2
+		describe("of level 2 (order 48)", function()
+			local upgrades ---@type integer
+			local B ---@type table<integer, table>
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				upgrades = 0
+				world.ai.buildingstm.UpgradeCount = function()
+					return upgrades
+				end
+				B = builderstm.BUILDERS
+			end)
+
+			local function advanced(count) -- builders of level 2 out up to count, IDs 41..., in the order of their IDs
+				for n = 1, count do
+					if not B[40 + n] then
+						SgoTeam.place(world, 40 + n, "armack", cell(2, 2))
+						local builder = SgoTeam.behaviour(world, 40 + n)
+						builder.exit, builder.ready = 10 + n, true
+					end
+				end
+				builderstm:t2Roles()
+			end
+
+			local function t2roles(...) -- the roles of level 2 of the builders unitID...
+				local ROLES = {}
+				for n, unitID in ipairs({ ... }) do
+					ROLES[n] = B[unitID].t2role or "none"
+				end
+				return table.concat(ROLES, ",")
+			end
+
+			local function lines(text) -- the lines t2role with text
+				local count = 0
+				for _, line in ipairs(world.echoes) do
+					count = count + (line:find("t2role " .. text, 1, true) and 1 or 0)
+				end
+				return count
+			end
+
+			it("the first mex, the second eco, the third defence when it comes out", function()
+				advanced(2)
+				assert.same({ "mex,eco", nil }, { t2roles(41, 42), builderstm.t2Defence })
+				advanced(3)
+				assert.equal("mex,eco,defence", t2roles(41, 42, 43))
+				assert.same({ B[41], B[42], B[43] }, { builderstm.t2Mex, builderstm.t2Eco, builderstm.t2Defence })
+				assert.same({ 1, 1, 1 }, {
+					lines("unit=41 role=mex why=first"),
+					lines("unit=42 role=eco why=second"),
+					lines("unit=43 role=defence why=third"),
+				})
+				builderstm:t2Roles() -- no change, no line
+				assert.equal(1, lines("unit=43 role=defence"))
+			end)
+
+			it("the first dead: the defence stays, the others counted without it", function()
+				advanced(3)
+				B[41]:OwnerDead()
+				builderstm:t2Roles()
+				assert.equal("mex,defence", t2roles(42, 43))
+				assert.equal(1, lines("unit=42 role=mex why=first"))
+			end)
+
+			it("the defence dead: the third again with three, none with two", function()
+				advanced(4)
+				assert.equal("mex,eco,defence,follow", t2roles(41, 42, 43, 44))
+				B[43]:OwnerDead()
+				builderstm:t2Roles()
+				assert.same({ "mex,eco,defence", B[44] }, { t2roles(41, 42, 44), builderstm.t2Defence })
+				B[44]:OwnerDead()
+				builderstm:t2Roles()
+				assert.same({ "mex,eco", nil }, { t2roles(41, 42), builderstm.t2Defence })
+			end)
+
+			it("the defence fled: the role passes; back, it takes the place it has", function()
+				advanced(4)
+				B[43].home = true
+				builderstm:t2Roles()
+				assert.equal("mex,eco,none,defence", t2roles(41, 42, 43, 44))
+				assert.equal(1, lines("unit=43 role=none why=fled"))
+				B[43].home = false
+				builderstm:t2Roles()
+				assert.equal("mex,eco,follow,defence", t2roles(41, 42, 43, 44))
+			end)
+
+			it("the fourth: mex with many extractors to upgrade, else it follows the defence", function()
+				upgrades = 4 -- 2 wanted: the first and the fourth
+				advanced(5)
+				assert.equal("mex,eco,defence,mex,follow", t2roles(41, 42, 43, 44, 45))
+				assert.same({ 1, 1 }, { lines("unit=44 role=mex why=many"), lines("unit=45 role=follow why=few") })
+				builderstm.tryMex2 = function()
+					return false
+				end
+				assert.is_true(builderstm:t2RoleJob(B[45]))
+				assert.same({ "follow", 43 }, { B[45].job, B[45].leaderID })
+				upgrades = 3 -- 1 wanted: the fourth follows too; the one that follows the defence goes on
+				builderstm:t2Roles()
+				assert.equal("follow,follow", t2roles(44, 45))
+				assert.same({ "follow", 43 }, { B[45].job, B[45].leaderID })
+				upgrades = 9 -- 3 wanted: the fifth leaves the defence for its jobs
+				builderstm:t2Roles()
+				assert.same({ "mex", true }, { t2roles(45), B[45].waiting })
+			end)
+
+			it("the eco: the jobs of today but the advanced extractors first, then the extractors", function()
+				advanced(2)
+				local noMex, mex2 = nil, false
+				builderstm.intentJob = function(_, _, without)
+					noMex = without
+					return false
+				end
+				builderstm.tryMex2 = function()
+					mex2 = true
+					return true
+				end
+				assert.is_true(builderstm:t2RoleJob(B[42]))
+				assert.same({ true, true, "t2mex" }, { noMex, mex2, B[42].need })
+			end)
+		end)
+
 		it("are counted again when one dies: the row is shorter", function()
 			assert.are.equal("eco,expansion,expansion,eco", builders(4))
 			builderstm.BUILDERS[22]:OwnerDead()

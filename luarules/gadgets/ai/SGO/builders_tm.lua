@@ -131,6 +131,7 @@ function BuildersTM:Init()
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self:initVote() --builders_vote.lua
 	self:initGroup() --builders_group.lua
+	self:initT2Roles() --builders_t2.lua
 	self.BIG = nil ---@type table? the big tower of ours started (builders_big.lua): id, need, defID
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
@@ -300,7 +301,7 @@ function BuildersTM:commanderJob(builder)
 	if self:expanderMex(builder) then
 		return true
 	elseif self:groupChief() then
-		return self:follow(builder)
+		return self:follow(builder, self.chief)
 	elseif self:frontNano(builder) then
 		return true
 	elseif self:frontTower(builder, true) or self:frontTower(builder, false) then
@@ -575,14 +576,14 @@ function BuildersTM:nanoFirst(builder)
 	return false
 end
 
---the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the intents it can do: mex2,
---fusion, aconverter
+--the first advanced builder upgrades our extractors first (TacticTM:FirstT2Mex); then the job of its role (order 48,
+--builders_t2.lua)
 function BuildersTM:advancedJob(builder)
 	if self.ai.tactictm:FirstT2Mex(builder) and self:tryMex2(builder) then
 		builder.need = "t2first"
 		return true
 	end
-	return self:intentJob(builder, false)
+	return self:t2RoleJob(builder)
 end
 
 --the builder helps the building of the urgent order (TacticTM:Urgent) once it is started, if it reaches it
@@ -925,7 +926,8 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	return true
 end
 
---the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
+--the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex (the
+--advanced ones too, order 48: the eco of level 2). Far
 --from the base, the extractors and the radars only, if a builder is near the base (but an eco builder, that goes back).
 --An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf)
 local FAR_JOBS = { mex = true, mex2 = true, radar = true, defence = true } ---@type table<string, boolean>
@@ -940,7 +942,7 @@ function BuildersTM:intentJob(builder, noMex)
 		local INTENT = INTENTS[n]
 		local job = INTENT.job
 		local allowed = (not far or FAR_JOBS[job])
-			and not (noMex and job == "mex")
+			and not (noMex and (job == "mex" or job == "mex2"))
 			and not (noEnergy and job == "energy")
 			and (limit ~= "eco" and limit ~= "home" or ECO_JOBS[job])
 			and not (limit == "expansion" and BASE_JOBS[job])
@@ -1912,3 +1914,4 @@ shard_include("builders_static")
 shard_include("builders_vote")
 shard_include("builders_big")
 shard_include("builders_group")
+shard_include("builders_t2")

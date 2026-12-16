@@ -27,6 +27,7 @@ local ECO_EVERY = 3 --@tune 2 6
 --spots, PlacementTM:SafeSpots, over EXPANDERS_PER_SPOT, up) becomes an expander. The commander stays of the expansion.
 --A line role in the black box at every change, with the job taken
 local EXPANDERS_PER_SPOT = 3 --@tune 2 5
+TacticTM.EXPANDERS_PER_SPOT = EXPANDERS_PER_SPOT --the extractors of level 2 too (order 48, BuildersTM:t2MexWanted)
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
 --make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
 --energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level

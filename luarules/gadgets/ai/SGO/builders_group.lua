@@ -39,14 +39,13 @@ function BuildersTM:newChief(builder, event, why) --the builder is the chief: st
 	self:groupLine(event, builder, why)
 end
 
---the builder follows the chief, with one order: true
-function BuildersTM:follow(builder)
-	local chief = self.chief ---@cast chief table
-	if builder.job == "follow" and builder.leaderID == chief.id then
+--the builder follows the leader (the chief; order 48: a builder of level 2), with one order: true
+function BuildersTM:follow(builder, leader)
+	if builder.job == "follow" and builder.leaderID == leader.id then
 		return true
 	end
 	self:release(builder)
-	builder:Follow(chief.id)
+	builder:Follow(leader.id)
 	builder.need = "follow"
 	return true
 end
@@ -84,10 +83,10 @@ function BuildersTM:groupChief()
 	elseif old then
 		self.version = self.version + 1 --the old chief is in the row again
 	end
-	for _, other in ipairs(self.LIST) do --the followers on their way to the old chief, and the commander
-		if other.job == "follow" and other ~= best then
+	for _, other in ipairs(self.LIST) do --the followers on their way to the old chief, and the commander; not of level 2
+		if other.job == "follow" and other ~= best and old and other.leaderID == old.id then
 			if best then
-				self:follow(other)
+				self:follow(other, best)
 			else
 				self:release(other)
 				other:Wait()
@@ -110,7 +109,7 @@ function BuildersTM:joinGroup(builder)
 	self.ai.tactictm:SetStatic(builder, true)
 	builder.follower = true
 	self:groupLine("follow", builder, "nomex")
-	return self:follow(builder)
+	return self:follow(builder, self.chief)
 end
 
 --the job of a static (roleJob): the chief its own jobs (staticJob); the others follow it, or are the chief if there is
@@ -124,7 +123,7 @@ function BuildersTM:groupJob(builder)
 		return self:staticJob(builder)
 	end
 	builder.follower = true
-	return self:follow(builder)
+	return self:follow(builder, chief)
 end
 
 function BuildersTM:leaveGroup(builder, why) --a follower out of the group: it looks for a job at the next turns
@@ -145,6 +144,7 @@ function BuildersTM:groupTurn(frame)
 			self:leaveGroup(builder, "eco")
 		end
 	end
+	self:t2Roles() --builders_t2.lua
 	local chief = self:groupChief()
 	if chief and frame >= self.returnFrame + self.HELP_RECHECK then
 		self.returnFrame = frame

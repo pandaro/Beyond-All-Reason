@@ -35,6 +35,7 @@ function BuildersB:Init()
 	self.fleeTo = nil ---@type string? where: turret, home
 	self.fleeJob = nil ---@type string? the job it left
 	self.follower = false ---@type boolean it follows the chief of the group of the towers (builders_group.lua)
+	self.t2role = nil ---@type string? of level 2: mex, eco, defence, follow (builders_t2.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
@@ -117,7 +118,7 @@ function BuildersB:Guard(unitID)
 	self.lastOrder = "guard " .. unitID
 end
 
---the chief of the group of the towers unitID (builders_group.lua): it guards it, so it follows it and helps what it
+--the chief of the group of the towers, or a builder of level 2, unitID (builders_group.lua): it guards it, so it follows it and helps what it
 --builds; the order does not end while the chief is there. Its job follow
 function BuildersB:Follow(unitID)
 	self:Clear()
