@@ -8,15 +8,16 @@ shard_include("utility")
 --cells where the team may work
 --(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. For every cell every tower of the ground of
 --level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
---vote = line + breach + choke + middle + fort + near, every item from 0 to 1 times its weight, none a veto:
+--vote = line + breach + choke + middle + fort + near + nano, every item from 0 to 1 times its weight, none a veto:
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range; middle:
 --BuildingsTM:Middle; fort (order 49, where we fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
---line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers). The
---distances by cells, of their centres.
+--line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
+--(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
+--else 0, two or more 1 too (nanoItem). The distances by cells, of their centres.
 --The breach is open when the cheapest path that StaticAM gives from the entries to the base of the team (Breach), in its
 --part out of the base (InBase) and in our lane, has no cell covered by a tower of the ground of the alliance, finished,
 --under way or promised (coveredAt); its cells are the ones of that part. Of two as voted (order 46) first the towers the
@@ -38,6 +39,7 @@ local W_CHOKE = 1 --@tune 0 8
 local W_MIDDLE = 1 --@tune 0 8
 local W_FORT = 1 --@tune 0 8
 local W_NEAR = 1 --@tune 0 8
+local W_NANO = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
@@ -325,6 +327,17 @@ function BuildersTM:fortMetal(x, z) --the metal of the towers of the ground of o
 	return metal
 end
 
+--1 if a nano turret of ours finished covers x, z (within its build distance), else 0 (order 51)
+function BuildersTM:nanoItem(x, z)
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "nano")) do
+		local reach = CARD.UNIT.buildDistance or 0
+		if CARD.x and CARD.finished and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= reach * reach then
+			return 1
+		end
+	end
+	return 0
+end
+
 --of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer
 local function better(A, B)
 	if A.holds ~= B.holds then
@@ -376,7 +389,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 		local X, Z = grid:IndexToGrid(i)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
 		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
-		local middle = buildingstm:Middle(i)
+		local middle, nano = buildingstm:Middle(i), self:nanoItem(POS.x, POS.z)
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
 		for _, defID in ipairs(ALL) do
 			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
@@ -387,7 +400,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 				local V = VOTES[count] or {}
 				VOTES[count] = V
 				V.i, V.defID, V.cost, V.distance = i, defID, UNIT.metalCost, distance
-				V.line, V.middle, V.near, V.balance = line, middle, near, ratio
+				V.line, V.middle, V.near, V.balance, V.nano = line, middle, near, ratio, nano
 				V.holds = income >= UNIT.metalCost * TOWER_INCOME
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
@@ -397,6 +410,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 					+ W_MIDDLE * middle
 					+ W_FORT * V.fort
 					+ W_NEAR * near
+					+ W_NANO * nano
 			end
 		end
 	end
@@ -464,7 +478,7 @@ function BuildersTM:frontTower(builder, urgent)
 end
 
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00
---near=1.00 balance=0.30 vote=4.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
+--near=1.00 nano=1 balance=0.30 vote=4.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
 function BuildersTM:voteLine(n, count, urgent)
 	if not DebugGM.BLACKBOX then
 		return
@@ -476,7 +490,8 @@ function BuildersTM:voteLine(n, count, urgent)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
 	end
 	local text =
-		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f balance=%.2f vote=%.2f urgent=%s second=%s"
+		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d balance=%.2f vote=%.2f"
+			.. " urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -491,6 +506,7 @@ function BuildersTM:voteLine(n, count, urgent)
 			V.middle,
 			V.fort,
 			V.near,
+			V.nano,
 			V.balance,
 			V.score,
 			tostring(urgent),

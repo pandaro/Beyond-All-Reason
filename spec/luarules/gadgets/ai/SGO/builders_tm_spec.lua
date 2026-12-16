@@ -1771,7 +1771,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
 					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-						.. " near=1.00 balance=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
+						.. " near=1.00 nano=0 balance=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
@@ -1846,6 +1846,27 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.near(1, voted(ids.armllt, cell(3, 3)).fort, 1e-9)
 				assert.near((85 + 440 * (1240 - 768) / 620) / most, voted(ids.armllt, cell(4, 3)).fort, 1e-9)
 				assert.near((440 + 85 * (860 - 512) / 430) / most, voted(ids.armllt, cell(1, 3)).fort, 1e-9)
+			end)
+
+			-- order 51: a nano turret of ours finished within its build distance (400) of the centre of the cell
+			it("nano: 1 with a nano turret in reach, 0 out of it or under way; two count 1", function()
+				local nanos = function() -- the item nano of the armllt in the cells 3, 3, 2, 3 and 1, 3
+					builderstm:Vote(builder)
+					return {
+						voted(ids.armllt, cell(3, 3)).nano,
+						voted(ids.armllt, cell(2, 3)).nano,
+						voted(ids.armllt, cell(1, 3)).nano,
+					}
+				end
+				assert.same({ 0, 0, 0 }, nanos())
+				SgoTeam.place(world, 901, "armnanotc", 1, 640, 640).beingBuilt = true -- under way
+				assert.same({ 0, 0, 0 }, nanos())
+				world.units[901].beingBuilt = nil -- finished: 0, 256 and 512 away
+				assert.same({ 1, 1, 0 }, nanos())
+				local before = voted(ids.armllt, cell(3, 3)).score
+				SgoTeam.place(world, 902, "armnanotc", 1, 128, 640) -- two
+				assert.same({ 1, 1, 1 }, nanos())
+				assert.equal(before, voted(ids.armllt, cell(3, 3)).score)
 			end)
 
 			-- order 50: who may fire there (reachPart, balanceParts)
