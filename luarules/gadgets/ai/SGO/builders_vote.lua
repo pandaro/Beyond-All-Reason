@@ -7,13 +7,13 @@ shard_include("utility")
 --our section of the line (BuildingsTM:LineCells), behind or ahead; and the cells where the team may work
 --(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. For every cell every tower of the ground of
 --level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
---vote = line + breach + choke + middle + nucleus + near, every item from 0 to 1 times its weight, none a veto:
+--vote = line + breach + choke + middle + fort + near, every item from 0 to 1 times its weight, none a veto:
 --line: 1 - cells from the section / LINE_CELLS, at least 0; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range; middle:
---BuildingsTM:Middle; nucleus: of a big tower only, NUCLEUS_STEP for every tower of the ground of ours finished within
---NUCLEUS_REACH, up to 1; near: 1 - cells from the builder / LINE_CELLS, at least 0 (order 46: no crossing of the lane
---between two towers).
+--BuildingsTM:Middle; fort (order 49, where we fortified): the metal of the towers of the ground of ours finished within
+--BALANCE_REACH of the cell over the most of the candidate cells, 0 if that is 0; near: 1 - cells from the builder /
+--LINE_CELLS, at least 0 (order 46: no crossing of the lane between two towers).
 --The breach is open when the cheapest path that StaticAM gives from the entries to the base of the team (Breach), in its
 --part out of the base (InBase) and in our lane, has no cell covered by a tower of the ground of the alliance, finished,
 --under way or promised (coveredAt); its cells are the ones of that part. Of two as voted (order 46) first the towers the
@@ -31,10 +31,8 @@ local W_LINE = 1 --@tune 0 8
 local W_BREACH = 1 --@tune 0 8
 local W_CHOKE = 1 --@tune 0 8
 local W_MIDDLE = 1 --@tune 0 8
-local W_NUCLEUS = 1 --@tune 0 8
+local W_FORT = 1 --@tune 0 8
 local W_NEAR = 1 --@tune 0 8
-local NUCLEUS_REACH = 450 --@tune 250 700 elmos from the cell of the towers of the nucleus
-local NUCLEUS_STEP = 0.5 --the nucleus of a tower of ours there
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
@@ -68,6 +66,7 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
+	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
 	--x, z and metal of the units of the balance, ours and the enemy ones, read again at every Vote
 	self.OURS_X, self.OURS_Z, self.OURS_M, self.oursCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
 	self.FOES_X, self.FOES_Z, self.FOES_M, self.foesCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
@@ -297,15 +296,15 @@ function BuildersTM:chokeItem(x, z, range) --the best part of the width of a cho
 	return best
 end
 
-function BuildersTM:nucleusItem(x, z) --NUCLEUS_STEP for every tower of the ground of ours finished within NUCLEUS_REACH
-	local count = 0
+function BuildersTM:fortMetal(x, z) --the metal of the towers of the ground of ours finished within BALANCE_REACH
+	local metal = 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local near = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= NUCLEUS_REACH * NUCLEUS_REACH
+		local near = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 <= BALANCE_REACH * BALANCE_REACH
 		if near and CARD.finished and CARD.UNIT.RANGE.G > 0 then
-			count = count + 1
+			metal = metal + CARD.UNIT.metalCost
 		end
 	end
-	return math.min(count * NUCLEUS_STEP, 1)
+	return metal
 end
 
 --of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer
@@ -340,8 +339,13 @@ function BuildersTM:Vote(builder, onlyDefID)
 	self:laneChokes()
 	self:candidates(longest)
 	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
-	local VOTES, count = self.VOTES, 0
+	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0
 	local BX, BZ = grid:IndexToGrid(here)
+	for _, i in ipairs(self.VOTE_CELLS) do
+		local POS = grid.CELLS[i].POS
+		FORT[i] = self:fortMetal(POS.x, POS.z)
+		fortMost = math.max(fortMost, FORT[i])
+	end
 	self:balanceUnits()
 	self.voteStrong = 0
 	for _, i in ipairs(self.VOTE_CELLS) do
@@ -367,12 +371,12 @@ function BuildersTM:Vote(builder, onlyDefID)
 				V.line, V.middle, V.near, V.balance = line, middle, near, ratio
 				V.holds = income >= UNIT.metalCost * TOWER_INCOME
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
-				V.nucleus = BIG[defID] and self:nucleusItem(POS.x, POS.z) or 0
+				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.score = W_LINE * line
 					+ W_BREACH * V.breach
 					+ W_CHOKE * V.choke
 					+ W_MIDDLE * middle
-					+ W_NUCLEUS * V.nucleus
+					+ W_FORT * V.fort
 					+ W_NEAR * near
 			end
 		end
@@ -440,7 +444,7 @@ function BuildersTM:frontTower(builder, urgent)
 	return false
 end
 
---"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 nucleus=0.00
+--"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00
 --near=1.00 balance=0.30 vote=4.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
 function BuildersTM:voteLine(n, count, urgent)
 	if not DebugGM.BLACKBOX then
@@ -453,7 +457,7 @@ function BuildersTM:voteLine(n, count, urgent)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
 	end
 	local text =
-		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f nucleus=%.2f near=%.2f balance=%.2f vote=%.2f urgent=%s second=%s"
+		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f balance=%.2f vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -466,7 +470,7 @@ function BuildersTM:voteLine(n, count, urgent)
 			V.breach,
 			V.choke,
 			V.middle,
-			V.nucleus,
+			V.fort,
 			V.near,
 			V.balance,
 			V.score,

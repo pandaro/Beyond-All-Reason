@@ -173,6 +173,23 @@ describe("SGO DamageAM", function()
 		assert.equal(2, #world.drawings)
 	end)
 
+	-- order 49: DEALT, to look at only
+	it("adds up the damage dealt by the alliance in the cell and the layer of the enemy hit; tower: by towers", function()
+		SgoAlly.add(world, "enemy_am", "EnemyAM")
+		world.DEFS[world.ids.turret].category = "turret"
+		world:place(40, "turret", 1, LAND)
+		world:place(42, "tank", 2, LAND) -- of an ally
+		hit(1, 250, 40) -- 50 of the 100 of the tank
+		hit(1, 100, 42)
+		local CELL = damageam.DEALT:GetMarked(5)
+		assert.same({ { 70, 0, 0 }, 50, {} }, { gas(CELL), CELL.tower, damageam.DAMAGE.LIST })
+		turnAt(300) -- it fades as DAMAGE
+		assert.same({ { 63, 0, 0 }, 45 }, { gas(CELL), CELL.tower })
+		damageam.drawDebug = true
+		damageam:Update()
+		assert.equal(2, #world.drawings)
+	end)
+
 	describe("the black box", function()
 		local zone ---@type integer what the fake TacticTM of team 1 gives for every place
 
@@ -334,6 +351,55 @@ describe("SGO DamageAM", function()
 				assert.equal(1, #world.echoes)
 			end
 		)
+
+		it("are a line towerdealt of every tower of the ground of SGO: when it dies, and at the end (order 49)", function()
+			SgoAlly.add(world, "enemy_am", "EnemyAM")
+			world.env.DebugGM.BLACKBOX = true
+			world.DEFS[world.ids.turret].category = "turret"
+			world:place(40, "turret", 1, LAND)
+			world:place(41, "turret", 1, LAND)
+			world:place(43, "turret", 2, LAND) -- team 2 is not of SGO
+			damageam:UnitBuilt(world:engineUnit(40), world.ids.turret, 1)
+			world.frame = 900
+			damageam:UnitBuilt(world:engineUnit(41), world.ids.turret, 1)
+			damageam:UnitBuilt(world:engineUnit(43), world.ids.turret, 2)
+			hit(1, 250, 40)
+			hit(1, 100, 41)
+			hit(1, 100, 43)
+			world.frame = 2700
+			dead(40)
+			damageam:GameEnd()
+			damageam:GameEnd() -- once
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = line:find("towerdealt", 1, true) and line or nil
+			end
+			local text = "[SGO bb] 2700 1 towerdealt unit=%d def=turret cell=%d dealt=%d minutes=%.1f event=%s"
+			assert.same({
+				string.format(text, 40, LAND, 50, 1.5, "dead"),
+				string.format(text, 41, LAND, 20, 1, "end"),
+			}, LINES)
+		end)
+
+		it("are the lines towerdealt of the end before quitforce, the timed games having no end", function()
+			world.DEFS[world.ids.turret].category = "turret"
+			world:place(40, "turret", 1, LAND)
+			damageam:UnitBuilt(world:engineUnit(40), world.ids.turret, 1)
+			damageam.quitFrame = 3000
+			local function lines()
+				local LINES = {}
+				for _, line in ipairs(world.echoes) do
+					LINES[#LINES + 1] = line:find("towerdealt", 1, true) and line or nil
+				end
+				return LINES
+			end
+			turnAt(2899)
+			assert.same({}, lines())
+			turnAt(2900)
+			turnAt(2950)
+			local text = "[SGO bb] 2900 1 towerdealt unit=40 def=turret cell=%d dealt=0 minutes=1.6 event=end"
+			assert.same({ string.format(text, LAND) }, lines())
+		end)
 
 		it(
 			"are a line aakill for a plane killed by a unit or a tower of ours of the ground that hits planes",

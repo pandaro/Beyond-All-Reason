@@ -50,7 +50,6 @@ local CARRY = 1024
 local ENV = getfenv(1)
 local spEcho = Spring.Echo
 local spGetGameFrame = Spring.GetGameFrame
-local spGetModOptions = Spring.GetModOptions
 local now = Spring.GetTimerMicros
 local diff = Spring.DiffTimers
 
@@ -204,12 +203,6 @@ function Profile.WrapTable(prefix, T, level, SEEN)
 	end
 end
 
---the frame of "<frame>:quitforce" in the debug commands of the game, nil if none
-local function quitFrameOf(MOD_OPTIONS)
-	local frame = string.match(MOD_OPTIONS and MOD_OPTIONS.debugcommands or "", "(%d+):quitforce")
-	return frame and tonumber(frame)
-end
-
 --after modules.lua: the behaviours are read now too, with their base class of the framework (once: their files are not
 --read again; the object of the global scope reads modules.lua first, and only a team reads the behaviours), then every
 --table of the environment of SGO is wrapped, and DebugGM writes the lines. Nothing with PROFILE off
@@ -234,7 +227,7 @@ function Profile.Install()
 			Profile.WrapTable(name, ENV[name], 1, SEEN)
 		end
 	end
-	quitFrame = quitFrameOf(spGetModOptions and spGetModOptions())
+	quitFrame = DebugGM.QuitFrame()
 	local update, gameEnd = DebugGM.Update, DebugGM.GameEnd
 	DebugGM.Update = function(self)
 		depth = 0

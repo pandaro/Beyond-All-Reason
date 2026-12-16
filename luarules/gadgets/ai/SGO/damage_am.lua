@@ -1,7 +1,7 @@
 shard_include("toolbox")
 shard_include("debug_gm")
 
-DamageAM = class(Module) --where the units of the ally team are hit
+DamageAM = class(Module) --where the units of the ally team are hit (DAMAGE), and where they hit (DEALT)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local DECAY_FRAMES = 300 --@tune 150 600 a cell fades every 10 seconds
@@ -16,6 +16,12 @@ local BIG_DAMAGE_WINDOW = 900 --@tune 450 1800
 --(UnitBuilt), both halved every WORTH_HALF_LIFE frames, so the sums follow the game; a line towerworth a minute for each
 local WORTH_HALF_LIFE = 5400 --@tune 2700 10800
 local MINUTE = 1800 --frames between two rounds of lines towerworth
+--order 49, to look at only (pandaro), no choice reads it: DEALT, the twin of DAMAGE, the damage dealt by the alliance to
+--the enemies in metal, in the cell of the unit hit by its layer, fading the same; tower, of it, the part by the towers of
+--the ground of the alliance. With the black box, the damage dealt by every tower of the ground of a team of SGO since it
+--was finished: a line towerdealt when it dies, and at the end for the ones alive (GameEnd, or END_FRAMES before the
+--frame of quitforce: the timed games end with no event)
+local END_FRAMES = 100
 
 local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -34,12 +40,17 @@ function DamageAM:Scope()
 	return "ally"
 end
 
-local function resetCell(CELL) --the damage in metal, by the layer of the units hit; air: of it, the one by planes
+--the damage in metal, by the layer of the units hit; air: of it, the one by planes (DAMAGE); tower: by our towers (DEALT)
+local function resetCell(CELL)
 	CELL.frame = 0 --of the first hit, then of the last fading
 	for _, layer in ipairs(LAYERS) do
 		CELL[layer] = 0
 	end
-	CELL.air = 0
+	CELL.air, CELL.tower = 0, 0
+end
+
+local function isTower(UNIT) --a tower of the ground: category turret, a range on the ground
+	return UNIT ~= nil and UNIT.isImmobile == true and UNIT.category == "turret" and (UNIT.RANGE.G or 0) > 0
 end
 
 function DamageAM:Init()
@@ -47,6 +58,11 @@ function DamageAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self:EchoDebug("DamageAM START")
 	self.DAMAGE = self.ai.gridgm:NewLayer(resetCell)
+	self.DEALT = self.ai.gridgm:NewLayer(resetCell)
+	--the black box: the towers of the ground of the teams of SGO finished, unitID -> team, defID, i, frame, dealt
+	self.TOWERS = {} ---@type table<integer, table?>
+	self.quitFrame = DebugGM.QuitFrame() ---@type integer?
+	self.endDone = false ---@type boolean the lines towerdealt of the end written
 	self.WINDOWS = {} ---@type table<integer, table?> team -> { start, the frame of its first hit; metal, lost since }
 	--the black box (DebugGM.BLACKBOX): of our units, the frame of the last line hit and the unit of ArmyGM that hit
 	--last (false if unknown); of the enemies, the team of ours that hit last
@@ -60,9 +76,17 @@ function DamageAM:Init()
 end
 
 function DamageAM:Update()
-	self:fade()
+	self:fade(self.DAMAGE)
+	self:fade(self.DEALT)
 	self:DrawDebug()
 	self:worthLines()
+	if self.quitFrame and self.game:Frame() >= self.quitFrame - END_FRAMES then
+		self:towersEnd()
+	end
+end
+
+function DamageAM:GameEnd()
+	self:towersEnd()
 end
 
 function DamageAM:UnitDamaged(unit, attacker, damage)
@@ -73,9 +97,14 @@ function DamageAM:UnitDamaged(unit, attacker, damage)
 	end
 end
 
-function DamageAM:UnitDead(unit) --for the black box: a unit of ours lost, or an enemy that we hit last killed
+--for the black box: a unit of ours lost, or an enemy that we hit last killed; a tower of ours, its line towerdealt
+function DamageAM:UnitDead(unit)
 	if DebugGM.BLACKBOX then
 		self:bbDead(unit:ID())
+	end
+	if self.TOWERS[unit:ID()] then
+		self:towerLine(unit:ID(), "dead")
+		self.TOWERS[unit:ID()] = nil
 	end
 end
 
@@ -99,7 +128,7 @@ function DamageAM:received(unit, attacker, damage)
 	end
 	local metal = self:metalOf(UNIT, damage:Damage())
 	local layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
-	self:addDamage(i, layer, metal)
+	self:addTo(self.DAMAGE, i, layer, metal)
 	local ATTACKER = attackerDef and self.ai.armygm.DEFS[attackerDef] ---@type table?
 	if ATTACKER and ATTACKER.mtype == "air" then
 		local CELL = self.DAMAGE:Get(i)
@@ -125,8 +154,20 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 	local x, _, z = spGetUnitPosition(unitID)
 	local metal = self:metalOf(UNIT, damage:Damage())
 	self:bigDamage(enemyam, unit:Team(), UNIT, metal, x, z, "dealt", nil)
+	local attackerID = attacker:ID()
+	local defID = spGetUnitDefID(attackerID)
+	local tower = isTower(defID and self.ai.armygm.DEFS[defID])
+	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
+	if i then
+		local CELL = self:addTo(self.DEALT, i, Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i)), metal)
+		CELL.tower = CELL.tower + (tower and metal or 0)
+	end
+	local TOWER = self.TOWERS[attackerID]
+	if TOWER then
+		TOWER.dealt = TOWER.dealt + metal
+	end
 	if DebugGM.BLACKBOX then
-		local team, defID = attacker:Team(), spGetUnitDefID(attacker:ID())
+		local team = attacker:Team()
 		self.DEALER[unitID], self.DEALER_DEF[unitID] = team, defID
 		enemyam:BBResponse(unitID, UNIT)
 		local WORTH = self:worthOf(team, defID)
@@ -136,10 +177,14 @@ function DamageAM:dealt(unit, damage, attacker) --by us to an enemy
 	end
 end
 
-function DamageAM:UnitBuilt(unit, unitDefId, teamId) --a tower of the ground of ours finished: its metal (towerworth)
+--a tower of the ground of ours finished: its metal (towerworth), and it is counted for its line towerdealt
+function DamageAM:UnitBuilt(unit, unitDefId, teamId)
 	local WORTH = DebugGM.BLACKBOX and self:worthOf(teamId, unitDefId)
 	if WORTH then
 		WORTH.spent = WORTH.spent + self.ai.armygm.DEFS[unitDefId].metalCost
+		local x, _, z = spGetUnitPosition(unit:ID())
+		local i = x and self.ai.gridgm:RawPosToIndex(x, z) or 0
+		self.TOWERS[unit:ID()] = { team = teamId, defID = unitDefId, i = i, frame = self.game:Frame(), dealt = 0 }
 	end
 end
 
@@ -310,26 +355,27 @@ function DamageAM:metalOf(UNIT, damage) --the metal that a damage destroys, the 
 	return math.min(damage / UNIT.hp, 1) * UNIT.metalCost
 end
 
-function DamageAM:addDamage(i, layer, metal)
-	local CELL = self.DAMAGE:Get(i)
-	if not self.DAMAGE:GetMarked(i) then
+function DamageAM:addTo(LAYER, i, layer, metal) --of DAMAGE or DEALT: the cell, with the metal added
+	local CELL = LAYER:Get(i)
+	if not LAYER:GetMarked(i) then
 		CELL.frame = self.game:Frame()
-		self.DAMAGE:Mark(i)
+		LAYER:Mark(i)
 	end
 	CELL[layer] = CELL[layer] + metal
 	self:EchoDebug("damage", i, layer, metal)
+	return CELL
 end
 
-function DamageAM:fade() --lower the cells whose time has come, drop the empty ones
+function DamageAM:fade(LAYER) --of DAMAGE or DEALT: lower the cells whose time has come, drop the empty ones
 	local frame = self.game:Frame()
-	local LIST = self.DAMAGE.LIST
+	local LIST = LAYER.LIST
 	for n = #LIST, 1, -1 do --backward: Unmark takes the cell out of LIST
-		local CELL = self.DAMAGE:Get(LIST[n])
+		local CELL = LAYER:Get(LIST[n])
 		if frame - CELL.frame >= DECAY_FRAMES then
 			CELL.frame = frame
 			local left = self:fadeCell(CELL) ---@type number
 			if left == 0 then
-				self.DAMAGE:Unmark(LIST[n])
+				LAYER:Unmark(LIST[n])
 			end
 		end
 	end
@@ -341,8 +387,39 @@ function DamageAM:fadeCell(CELL) --return what is left
 		CELL[layer] = math.floor(CELL[layer] * DECAY)
 		left = left + CELL[layer]
 	end
-	CELL.air = math.floor(CELL.air * DECAY)
-	return left + CELL.air
+	CELL.air, CELL.tower = math.floor(CELL.air * DECAY), math.floor(CELL.tower * DECAY)
+	return left + CELL.air --tower is a part of the layers
+end
+
+--"[SGO bb] <frame> <team> towerdealt unit=812 def=armllt cell=212 dealt=1450 minutes=12.5 event=dead": the damage in
+--metal of a tower of the ground of a team of SGO, from when it was finished to its death or the end (event=end)
+function DamageAM:towerLine(unitID, event)
+	local TOWER, frame = self.TOWERS[unitID], self.game:Frame()
+	local text = string.format(
+		"unit=%d def=%s cell=%d dealt=%d minutes=%.1f event=%s",
+		unitID,
+		self.ai.armygm.DEFS[TOWER.defID].name,
+		TOWER.i,
+		TOWER.dealt,
+		(frame - TOWER.frame) / MINUTE,
+		event
+	)
+	DebugGM.BB(frame, TOWER.team, "towerdealt", text)
+end
+
+function DamageAM:towersEnd() --the lines towerdealt of the towers alive, once
+	if self.endDone then
+		return
+	end
+	self.endDone = true
+	local IDS = {}
+	for unitID in pairs(self.TOWERS) do
+		IDS[#IDS + 1] = unitID
+	end
+	table.sort(IDS)
+	for _, unitID in ipairs(IDS) do
+		self:towerLine(unitID, "end")
+	end
 end
 
 --the damage by planes (metal destroyed, fading) in the cells within radius of x, z; without x, in all the cells
@@ -378,5 +455,10 @@ function DamageAM:DrawDebug()
 		local CELL = self.DAMAGE:Get(i)
 		local label = string.format("damage G%d A%d S%d", CELL.G, CELL.A, CELL.S)
 		self.ai.gridgm:DrawCell(self.map, i, COLOURS.yellowGlass, label, CHANNEL)
+	end
+	for _, i in ipairs(self.DEALT.LIST) do
+		local CELL = self.DEALT:Get(i)
+		local label = string.format("dealt G%d A%d S%d towers %d", CELL.G, CELL.A, CELL.S, CELL.tower)
+		self.ai.gridgm:DrawCell(self.map, i, COLOURS.greenGlass, label, CHANNEL)
 	end
 end

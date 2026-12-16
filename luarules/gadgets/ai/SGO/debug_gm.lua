@@ -113,6 +113,14 @@ function DebugGM.BB(frame, team, kind, text) --a line of the black box
 	Spring.Echo(string.format("[SGO bb] %d %d %s %s", frame, team, kind, text))
 end
 
+--the frame of "<frame>:quitforce" in the debug commands of the game, nil if none: the timed games end there with no
+--event to the modules (profile.lua, DamageAM)
+function DebugGM.QuitFrame()
+	local MOD_OPTIONS = Spring.GetModOptions and Spring.GetModOptions()
+	local frame = string.match(MOD_OPTIONS and MOD_OPTIONS.debugcommands or "", "(%d+):quitforce")
+	return frame and tonumber(frame)
+end
+
 function DebugGM.Line(text) --a line of the log (the summaries and the lines of the modules)
 	Spring.Echo(text)
 end

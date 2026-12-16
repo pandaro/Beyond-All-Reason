@@ -1740,7 +1740,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_true(builderstm:frontTower(builder, false))
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
-					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 nucleus=0.00"
+					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
 						.. " near=1.00 balance=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line: 1 on the section, a quarter less a cell away; near the same from the builder, in 3, 3
@@ -1761,19 +1761,39 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			)
 
-			it("the nucleus: a big tower where our towers of the ground are, half a tower, up to 1", function()
-				income = 22
-				SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- finished, within 450 of both cells of the section
+			-- order 49: where we fortified, for every tower
+			it("fort: the metal of our towers within BALANCE_REACH over the most of the candidates; 0 without", function()
 				builderstm:Vote(builder)
-				assert.equal(0.5, voted(ids.armbeamer, cell(3, 3)).nucleus)
-				assert.equal(0, voted(ids.armllt, cell(3, 3)).nucleus) -- a light one: none
-				SgoTeam.place(world, 902, "armllt", 1, 860, 640)
-				SgoTeam.place(world, 903, "armllt", 1, 860, 384)
-				assert.is_true(builderstm:frontTower(builder, false))
-				assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed()) -- the dearer of the big ones it holds
-				assert.truthy(
-					string.find(world.echoes[#world.echoes], "nucleus=1.00 near=1.00 balance=0.00 vote=3.00", 1, true)
-				)
+				assert.same({ 0, 0 }, { voted(ids.armllt, cell(3, 3)).fort, voted(ids.armhlt, cell(4, 3)).fort })
+				SgoTeam.place(world, 901, "armllt", 1, 128, 128) -- 85: 923 from the centre of 4, 3
+				builderstm:Vote(builder)
+				assert.same({ 1, 1, 0 }, {
+					voted(ids.armllt, cell(3, 3)).fort,
+					voted(ids.armhlt, cell(3, 3)).fort,
+					voted(ids.armllt, cell(4, 3)).fort,
+				})
+				SgoTeam.place(world, 902, "armhlt", 1, 896, 640) -- 440: 923 from the centre of 1, 1
+				builderstm:Vote(builder)
+				assert.same({ 1, 440 / 525, 85 / 525 }, {
+					voted(ids.armllt, cell(3, 3)).fort,
+					voted(ids.armllt, cell(4, 3)).fort,
+					voted(ids.armllt, cell(1, 1)).fort,
+				})
+			end)
+
+			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()
+				world.ai.buildingstm.LineCells = function()
+					return { cell(4, 2), cell(1, 3) }, 2
+				end
+				world.ai.buildingstm.Middle = function()
+					return 0
+				end
+				world.units[20].x, world.units[20].z = 384, 128 -- the builder as far from both: 2, 1
+				SgoTeam.place(world, 901, "armllt", 1, 1000, 300) -- 936 from the centre of 1, 3
+				builderstm:Vote(builder)
+				local fortified, wing = voted(ids.armllt, cell(4, 2)), voted(ids.armllt, cell(1, 3))
+				assert.same({ 1, 0, wing.line, wing.near }, { fortified.fort, wing.fort, fortified.line, fortified.near })
+				assert.equal(1, fortified.score - wing.score)
 			end)
 
 			it(
@@ -2054,7 +2074,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ ids.armpb, cell(3, 3) }, { t2.defID, world.grid:RawPosToIndex(t2.x, t2.z) })
 				assert.near(270 / 710, builderstm.VOTES[1].balance, 1e-9)
 				assert.is_true(builderstm.VOTE_BIG[ids.armpb])
-				assert.equal(0.5, builderstm.VOTES[1].nucleus) -- the armhlt within 450
+				assert.equal(1, builderstm.VOTES[1].fort) -- the armhlt within 900, of every candidate
 				t2:Clear()
 				world.ai.alliesam.ALL = {}
 				ours(803, "armwar", 640, 640)
@@ -2102,7 +2122,7 @@ describe("SGO BuildersTM and BuildersB", function()
 						builderstm:towerNeed(builder, ids.armhlt),
 					})
 					income = 22
-					SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- a nucleus: the big ones would win
+					SgoTeam.place(world, 901, "armllt", 1, 400, 384) -- a tower of ours: fort
 					SgoTeam.place(world, 21, "armck", cell(3, 3))
 					local other = SgoTeam.behaviour(world, 21)
 					other.job, other.defID = "defence", ids.armhlt -- it goes to make a big one
