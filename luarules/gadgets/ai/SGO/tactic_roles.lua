@@ -19,16 +19,7 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --support of STAI (BuildersTM:staticJob). The commander works only where the team may (BuildingsTM:MayWork; order 43:
 --CommanderB)
 --the energy of a builder of level 1 after the opening, by its role (RoleEnergy), before its other jobs; no cap on how many
---make it at once. Eco, of STAI (taskshst.lua, solar of the role eco): the energy level under ECO_ENERGY_LEVEL, or the
---energy asked over ECO_ENERGY_FLOW times the energy spent (pull / expense, 1 with nothing spent) with the energy level
---under ECO_FLOW_LEVEL (it is asked more than it is spent and the storage is really being used: with the metal short
---the energy is not spent and the storage overflows), or the income under ECO_ENERGY_INCOME
-local ECO_ENERGY_LEVEL = 0.75 --@tune 0.5 0.9
-local ECO_ENERGY_FLOW = 1.25 --@tune 1 1.5
-local ECO_FLOW_LEVEL = 0.5 --@tune 0.25 0.75
-local ECO_ENERGY_INCOME = 50 --@tune 30 100
-local EXPANSION_ENERGY_LEVEL = 0.05 --@tune 0.02 0.1 expansion and the commander, of STAI (solar of the role expansion)
---every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
+--make it at once: every role by the rule of the energy (order 52, pandaro: TacticTM:EnergyWanted). And every role, the user (decision 61: the best metal storage is the solar panel): the metal level over WALL_METAL_LEVEL
 --and the energy level under WALL_ENERGY_LEVEL
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
 local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
@@ -372,31 +363,16 @@ function TacticTM:BuilderRole(builder)
 	return builder.post or "helper"
 end
 
---energy asked over energy spent (pull / expense); 1 with nothing spent
-function TacticTM:energyAskedSpent()
-	local economytm = self.ai.economytm
-	local expense = economytm:Now("energy", "expense")
-	if expense <= 0 then
-		return 1
-	end
-	return economytm:Now("energy", "pull") / expense
-end
-
---the builder of level 1, of role (BuilderRole), makes energy now: by the rule of its role (see ECO_ENERGY_LEVEL), or
---with the metal high and the energy low whatever its role. Never an advanced builder: its energy is the option energy.
---Never once a fusion of ours is finished (order 34, as the option energy)
+--the builder of level 1, of role (BuilderRole), makes energy now: by the rule of the energy (energyWanted, order 52),
+--or with the metal high and the energy low. Never an advanced builder: its energy is the option energy. Never once a
+--fusion of ours is finished (order 34, as the option energy)
 function TacticTM:RoleEnergy(role)
-	local energyLevel = self:Input("energyLevel")
 	if role == "advanced" or self:Input("fusions") > 0 then
 		return false
-	elseif self:Input("metalLevel") > WALL_METAL_LEVEL and energyLevel < WALL_ENERGY_LEVEL then
+	elseif self:Input("metalLevel") > WALL_METAL_LEVEL and self:Input("energyLevel") < WALL_ENERGY_LEVEL then
 		return true
-	elseif role == "eco" then
-		return energyLevel < ECO_ENERGY_LEVEL
-			or (energyLevel < ECO_FLOW_LEVEL and self:energyAskedSpent() > ECO_ENERGY_FLOW)
-			or self:Input("energyIncome") < ECO_ENERGY_INCOME
 	end
-	return energyLevel < EXPANSION_ENERGY_LEVEL
+	return self:Input("energyWanted") == 1
 end
 
 --with metal and energy in storage a lab alive always makes (the user, order 12): both levels at LAB_STOCK of the storage

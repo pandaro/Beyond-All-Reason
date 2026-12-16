@@ -38,6 +38,9 @@ function BuildersB:Init()
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
+	--the towers of the groups of its extractors still to make (BuildersTM:groupTower, order 52): x, z and the extractor
+	self.TOWER_X, self.TOWER_Z, self.TOWER_ID = {}, {}, {} ---@type number[], number[], (integer|false)[]
+	self.towers = 0 ---@type integer how many
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing

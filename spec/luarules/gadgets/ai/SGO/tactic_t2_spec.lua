@@ -166,7 +166,7 @@ describe("SGO the level 2", function()
 		end)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()
-			world.energy = 100 -- the energy short: the energy is an intent too
+			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
 			economy(0.8, 1.5, 25, 100)
 			assert.are.equal("lab:t2", tactictm:firstBuild().name)
 			local energy = intent("energy").score
@@ -464,22 +464,35 @@ describe("SGO the level 2", function()
 			assert.is_nil(tactictm.VALUES.nucleusStep)
 			assert.is_nil(intent("nucleus:nano"))
 			assert.are.equal(0, intent("fusion").score)
-			world.energy = 100
+			world.energy, world.flows.energy.pull = 100, 2400
 			economy(0.8, 1.5, 30, 2000)
 			assert.is_true(intent("fusion").score > 0)
 		end)
 
-		it("wants the fusion before the energy is short, at 20 energy a metal at least (order 33 and 34)", function()
-			economy(0.8, 1.5, 30, 700) -- 700 over 30 x 20 (T2_ENERGY_PER_METAL): ahead
+		-- order 52: the rule of the energy; the storage held at 0.75 by converters that eat less than they may counts
+		-- as under
+		it("wants the fusion with the converters hungry, not sated; with none by the rule of the energy", function()
+			local capacity, use = 0, 0
+			tactictm.Converters = function()
+				return capacity, use
+			end
+			world.flows.energy.pull = 1100
+			world.energy = 900
+			economy(0.8, 1.5, 30, 1000) -- none: asked 1.1, the storage at 0.9
 			assert.are.equal(0, intent("fusion").score)
-			economy(0.8, 1.5, 30, 500) -- 500 over 30 x 20: short; over 30 x 10 for the option energy, as in order 32
-			assert.is_true(tactictm.VALUES.fusionAhead < 1)
-			assert.is_true(tactictm.VALUES.energyAhead > 1)
+			world.energy = 500
+			economy(0.8, 1.5, 30, 1000) -- none: asked 1.1, the storage at 0.5
 			assert.is_true(intent("fusion").score > 0)
+			capacity, use, world.energy = 140, 70, 760
+			economy(0.8, 1.5, 30, 1000) -- hungry: asked (1100 - 70 + 140) / 1000, the storage at 0.76
+			assert.is_true(intent("fusion").score > 0)
+			use, world.energy = 140, 900
+			economy(0.8, 1.5, 30, 1000) -- sated: asked 1.1, the storage at 0.9
+			assert.are.equal(0, intent("fusion").score)
 		end)
 
 		it("makes no energy of level 1 once a fusion of ours is finished (order 34)", function()
-			world.energy = 100
+			world.energy, world.flows.energy.pull = 100, 30
 			economy(0.8, 1.5, 30, 20)
 			assert.is_true(intent("energy").score > 0)
 			assert.is_true(tactictm:RoleEnergy("eco"))
@@ -507,7 +520,7 @@ describe("SGO the level 2", function()
 		end)
 
 		it("makes the advanced fusion when the energy is needed, after three fusions finished", function()
-			world.energy = 100
+			world.energy, world.flows.energy.pull = 100, 2400
 			economy(0.8, 1.5, 30, 2000)
 			local CountOf, fusions = buildingstm.CountOf, 2 -- the fusions finished elsewhere
 			buildingstm.CountOf = function(self, defID)

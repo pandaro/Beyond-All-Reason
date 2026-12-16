@@ -43,6 +43,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 	before_each(function()
 		world = SgoTeam.new(SPOTS)
+		world.energy = 500 -- order 52: the storage at half, no converter (over 0.75) and no energy (not asked)
 		ids = world.ids
 		buildingstm, builderstm = SgoTeam.load(world)
 		SgoTeam.place(world, 10, "armcom", cell(2, 2))
@@ -96,9 +97,16 @@ describe("SGO BuildersTM and BuildersB", function()
 		world.ai.tactictm:Update()
 	end
 
-	-- energy enough at the frame: its income over 40 and over what is asked, the storage full
+	-- energy enough at the frame: its income over what is asked, the storage at half
 	local function energyFine(frame)
 		world.flows.energy.income, world.flows.energy.pull = 100, 50
+		needsAt(frame or 0)
+	end
+
+	-- order 52: the energy asked ask times the income (100), the storage at level (of 1000), at the frame
+	local function energyAsked(ask, level, frame)
+		world.flows.energy.income, world.flows.energy.pull = 100, 100 * ask
+		world.energy = 1000 * level
 		needsAt(frame or 0)
 	end
 
@@ -146,9 +154,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("expansion", builder.need) -- a builder alone is of the expansion: the spots first
 		end)
 
-		it("are left for the energy of its role by a builder of the expansion, with the energy under 5%", function()
-			world.energy = 40
-			needsAt(0)
+		-- order 52: the energy of level 1 by one rule, for every role
+		it("are left for the energy by the rule: asked 1.2 times the income, the storage at half", function()
+			energyAsked(1.2, 0.5)
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
 			assert.are.equal("energy:expansion", builder.need)
@@ -156,9 +164,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("outpost", buildingstm.OPEN:Get(math.floor(builder.key / 256)).role)
 		end)
 
-		it("are not the energy for a builder of level 1: an energy over 5% and no spot free, it helps", function()
-			world.energy = 100
-			needsAt(0)
+		it("are not the energy for a builder of level 1: asked 1.2 times the income, the storage at 0.9", function()
+			energyAsked(1.2, 0.9)
 			spotsTaken()
 			builder:OwnerBuilt()
 			assert.are_not.equal(-ids.armsolar, (orderOf(20)))
@@ -179,7 +186,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are_not.equal(-ids.armsolar, (orderOf(10)))
 		end)
 
-		it("are left for the energy by an eco builder with its income under 50, not by the expansion", function()
+		it("are left for the energy by every builder of level 1 by the rule, the eco and the expansion", function()
+			energyAsked(1.2, 0.5)
 			ecoBuilder:OwnerDead()
 			builder.post = nil -- order 49: the eco is the first out
 			for unitID = 21, 22 do -- three builders of level 1 as close to the base: the first one is eco
@@ -190,7 +198,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
 			assert.are.equal("energy:eco", builder.need)
 			builderstm.BUILDERS[21]:OwnerBuilt()
-			assert.are.same({ -ids.armmex }, { (orderOf(21)) })
+			assert.are.same({ -ids.armsolar, "energy:expansion" }, { (orderOf(21)), builderstm.BUILDERS[21].need })
 		end)
 
 		-- the economy of the advanced solar of Armada (350 metal, 5000 energy) over ADVSOL_SECONDS 30: incomes 167 and
@@ -224,6 +232,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					world[field] = value
 				end
 			end
+			world.flows.energy.pull = 1.2 * world.flows.energy.income -- order 52: the energy wanted
 			needsAt(world.frame + 1800)
 		end
 
@@ -262,8 +271,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm, builderstm = SgoTeam.load(world)
 			SgoTeam.place(world, 20, "armck", cell(3, 3))
 			builder = SgoTeam.behaviour(world, 20)
-			world.energy = 40 -- the energy of the expansion
-			needsAt(0)
+			energyAsked(1.2, 0.5) -- the energy wanted
 			spotsTaken()
 			builder:OwnerBuilt()
 			assert.are.same({ -ids.armsolar }, { (orderOf(20)) })
@@ -292,7 +300,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("of the base are taken by an eco builder far from it: it goes back", function()
 			eco20()
-			world.flows.energy.income = 450
+			world.flows.energy.income, world.energy = 450, 1000
 			needsAt(0)
 			world.units[20].x, world.units[20].z = 1950, 1950
 			world.units[10].x, world.units[10].z = 1950, 1900
@@ -304,7 +312,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("make the first energy storage in a cell of the role mix", function()
 			eco20()
-			world.flows.energy.income = 450
+			world.flows.energy.income, world.energy = 450, 1000
 			needsAt(0)
 			spotsTaken()
 			builder:OwnerBuilt()
@@ -436,7 +444,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			it("are taken by an eco builder after the energy of its role (order 14: no energy, no nano)", function()
 				eco20()
-				world.ai.tactictm.VALUES.energyLevel = 0.5 -- in the frame: under ECO_ENERGY_LEVEL, the eco wants its energy
+				world.ai.tactictm.VALUES.energyWanted = 1 -- in the frame: the rule of the energy (order 52)
 				assert.is_true(world.ai.tactictm:RoleEnergy("eco"))
 				builder:OwnerBuilt()
 				assert.are.equal("energy:eco", builder.need)
@@ -560,7 +568,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			lab(true)
 			builder:OwnerBuilt()
 			world.units[20].cmd = CMD.GUARD
-			world.flows.energy.income = 450 -- more jobs of the base are wanted
+			world.flows.energy.income, world.energy = 450, 1000 -- more jobs of the base are wanted
 			needsAt(HELP_RECHECK)
 			builderstm:Update()
 			assert.are.same({ CMD.GUARD, LAB }, { orderOf(20) })
@@ -1098,7 +1106,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				return POINTS
 			end
 			world.energy = 500
-			world.flows.energy.income, world.flows.energy.pull = 100, 50
+			world.flows.energy.income, world.flows.energy.pull = 100, 120 -- order 52: the energy wanted
 			needsAt(0)
 			SgoTeam.place(world, 10, "armcom", cell(2, 2))
 			commander = SgoTeam.behaviour(world, 10)
@@ -1133,6 +1141,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				done(10)
 			end
 			done(10, LAB)
+			world.flows.energy.pull = 50
 			needsAt(30) -- the income of energy is over what is asked: it grows again
 			done(10)
 		end
@@ -1164,12 +1173,31 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(tactictm.OPENING.EVENTS.lab)
 			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
 			assert.are.equal("energyUntilUp", commander.need)
+			world.flows.energy.pull = 50
 			needsAt(30)
 			assert.is_true(tactictm.OPENING.EVENTS.energyUp)
 			done(10)
 			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
 			assert.are.equal("assistLab", commander.need)
 			assert.are.equal(0, buildingstm:CountOf(ids.armllt) + buildingstm:CountOf(ids.armrad))
+		end)
+
+		-- order 52: the two energy buildings before the lab always; after it the rule of the energy
+		it("with the storage full makes the two energy buildings, the lab, then no energy: it helps the lab", function()
+			start()
+			world.energy = 990
+			needsAt(20 * 30) -- the short average of EconomyTM has only the high reading
+			commander:OwnerBuilt()
+			done(10)
+			done(10)
+			assert.are.same({ -ids.armsolar, "startEnergy" }, { (jobOf(10)), commander.need })
+			done(10)
+			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
+			done(10)
+			done(10, LAB)
+			assert.is_nil(tactictm.OPENING.EVENTS.energyUp)
+			assert.are.same({ CMD.GUARD, LAB }, { jobOf(10) })
+			assert.are.equal("assistLab", commander.need)
 		end)
 
 		it("the first builder makes the nano with the commander; then the tower and the radar of the base", function()
@@ -1193,10 +1221,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(commander.opening) -- the utility: it expands
 		end)
 
-		it("has the commander make energy when it is short, while the first builder goes to the nano", function()
+		it("has the commander make energy by the rule, while the first builder goes to the nano", function()
 			start()
 			throughStart()
-			world.energy = 100
+			world.energy, world.flows.energy.pull = 100, 120 -- the rule of the energy (order 52)
 			needsAt(20 * 30) -- the short average of EconomyTM has only the low reading
 			out(21)
 			assert.are.same({ -ids.armsolar }, { (jobOf(10)) })
@@ -1359,6 +1387,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				end,
 			}
 			builder.ready = true
+			world.metal, world.metalStorage = 150, 1000 -- order 52: over GROUP_TOWER_METAL (0.1), the tower first
+			needsAt(0)
 		end)
 
 		-- an extractor of ours on the spot k, under way or finished
@@ -1382,7 +1412,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local cmdID, x, z = orderOf(20)
 			assert.are.same({ -ids.armllt, "groupTower", "defence" }, { cmdID, builder.need, builder.job })
 			assert.is_true((x - 400) ^ 2 + (z - 300) ^ 2 <= 430 * 430) -- the range of armllt
-			assert.is_nil(builder.mexX)
+			assert.equal(0, builder.towers)
 		end)
 
 		it("is not made by an eco builder (decision 66)", function()
@@ -1391,7 +1421,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			extractor(502, 2, false)
 			madeMex(2)
 			assert.are_not.equal("groupTower", builder.need)
-			assert.is_nil(builder.mexX)
+			assert.equal(0, builder.towers)
 		end)
 
 		-- order 24: a tower for every extractor not covered, even alone (before, only a group of TOWER_SPOTS all ours)
@@ -1402,6 +1432,69 @@ describe("SGO BuildersTM and BuildersB", function()
 			madeMex(2)
 			assert.are.equal("groupTower", builder.need)
 			assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430)) -- the builder goes to make it: covered
+		end)
+
+		-- order 52: under 10% of metal stored the next extractor first, the tower waits
+		describe("with the metal stored", function()
+			local safe ---@type integer the free and safe spots
+			before_each(function()
+				safe = 2
+				world.ai.placementtm.SafeSpots = function(self)
+					for n = 1, safe do
+						self.SAFE_LIST[n] = n + 1 -- the spots 2 and 3
+					end
+					return safe
+				end
+				builderstm.tryMex = function(_, unit) -- the next extractor, made up
+					unit:Clear()
+					unit.job, unit.need = "mex", "expansion"
+					return true
+				end
+				extractor(501, 1, true)
+			end)
+
+			local function metal(part) -- the metal stored at part of the storage, then a job again
+				world.metal = 1000 * part
+				needsAt(world.frame + 1800)
+				builder:Clear()
+				builderstm:assign(builder)
+			end
+
+			it("at 5% the extractor first, the tower waits; at 15% the tower", function()
+				world.metal = 50
+				needsAt(1800)
+				builder.buildingID = 501
+				madeMex(1)
+				assert.same({ "mex", 1 }, { builder.job, builder.towers })
+				metal(0.15)
+				assert.same({ "groupTower", 0 }, { builder.need, builder.towers })
+			end)
+
+			it("at 5% with no other extractor to take: the tower", function()
+				world.metal, safe = 50, 0
+				needsAt(1800)
+				madeMex(1)
+				assert.same({ "groupTower", 0 }, { builder.need, builder.towers })
+			end)
+
+			it("the tower of an extractor dead is forgotten; of two waiting the closest", function()
+				world.metal = 50
+				needsAt(1800)
+				builder.buildingID = 501
+				madeMex(1)
+				create(502, "armmex", SPOTS[3].x, SPOTS[3].z, 99)
+				SgoTeam.finished(world, 502)
+				builder.buildingID = 502
+				madeMex(3)
+				assert.equal(2, builder.towers)
+				world.units[20].x, world.units[20].z = 950, 650 -- by the spot 3
+				metal(0.15)
+				assert.same({ "groupTower", 1, 300 }, { builder.need, builder.towers, builder.TOWER_X[1] })
+				SgoTeam.dead(world, 501)
+				metal(0.15)
+				assert.same({ 0 }, { builder.towers })
+				assert.are_not.equal("groupTower", builder.need)
+			end)
 		end)
 
 		it(

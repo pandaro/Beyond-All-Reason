@@ -81,6 +81,8 @@ local UNFINISHED_KEY = "UNFINISHED"
 --the tower of a group of extractors (groupTower) goes within this part of its range from its point, so that it covers
 --what the point covers in the rest of its range
 local GROUP_SLACK = 0.25 --@tune 0.1 0.4
+--order 52 (pandaro): the tower of a group before the next extractor with the metal stored over this part of the storage
+local GROUP_TOWER_METAL = 0.1 --@tune 0.05 0.3
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitHealth = Spring.GetUnitHealth
@@ -251,8 +253,10 @@ function BuildersTM:Ready(builder)
 		builder.exit = builder.exit or self.exits
 	end
 	local extractor = builder.job == "mex" or builder.job == "geo"
-	if extractor and builder.need ~= "startMex" then --the tower of its group, at its next job (groupTower)
-		builder.mexX, builder.mexZ = builder.x, builder.z
+	if extractor and builder.need ~= "startMex" and builder.x then --a tower to make (groupTower)
+		local n = builder.towers + 1
+		builder.TOWER_X[n], builder.TOWER_Z[n], builder.TOWER_ID[n] = builder.x, builder.z, builder.buildingID or false
+		builder.towers = n
 	end
 	if extractor and builder.post == "expansion" then
 		self:extractorDone(builder)
@@ -647,18 +651,42 @@ function BuildersTM:closestExpansion(builder, defID, x, z)
 end
 
 --pandaro (order 24): a light laser tower that covers every group of extractors; not one for each, but where one covers
---three, there. The builder that has just made an extractor (Ready), but an eco builder and the commander at home, makes
+--three, there. The builder that has made an extractor (Ready), but an eco builder and one fled (they forget them), makes
 --a tower if no tower of ours on the ground covers the extractor (PlacementTM:GroupTower): the tower of CompositionTM
 --(ChooseTower) on the ground, at the point that covers the most extractors of ours not covered, even only this one; in a
 --cell of the role outpost, on the free place closest to the point within GROUP_SLACK of the range, else to the
---extractor. Once: the next job looks at the intents again. Not after the extractors of the start (the tower of the base
---comes after the lab, Openings)
+--extractor. Not after the extractors of the start (the tower of the base comes after the lab, Openings).
+--Order 52 (pandaro): the metal stored over GROUP_TOWER_METAL of the storage, or no free and safe spot left
+--(PlacementTM:SafeSpots), the tower first; else the next extractor first, and the tower waits. Of the towers that wait
+--the one of the extractor closest to the builder, once: the next job looks at the intents again; the tower of an
+--extractor that is dead is forgotten
 function BuildersTM:groupTower(builder)
-	local x, z = builder.mexX, builder.mexZ
-	builder.mexX, builder.mexZ = nil, nil
-	if x and (self:limitOf(builder) == "eco" or builder.home) then --never a tower
+	local X, Z, IDS, count = builder.TOWER_X, builder.TOWER_Z, builder.TOWER_ID, 0
+	local forget = self:limitOf(builder) == "eco" or builder.home --never a tower
+	for n = 1, builder.towers do
+		if not forget and (not IDS[n] or spGetUnitDefID(IDS[n])) then --its extractor alive, or not known
+			count = count + 1
+			X[count], Z[count], IDS[count] = X[n], Z[n], IDS[n]
+		end
+	end
+	builder.towers = count
+	local economytm = self.ai.economytm
+	local storage = economytm:Now("metal", "storage")
+	local metal = storage > 0 and economytm:Now("metal", "level") / storage or 0
+	if count == 0 or metal <= GROUP_TOWER_METAL and self.ai.placementtm:SafeSpots() > 0 then
 		return false
 	end
+	local bx, _, bz = spGetUnitPosition(builder.id)
+	local best, least = count, math.huge
+	for n = 1, bx and count or 0 do
+		local distance = (X[n] - bx) ^ 2 + (Z[n] - bz) ^ 2
+		if distance < least then
+			best, least = n, distance
+		end
+	end
+	local x, z = X[best], Z[best]
+	X[best], Z[best], IDS[best] = X[count], Z[count], IDS[count]
+	builder.towers = count - 1
 	local compositiontm = self.ai.compositiontm ---@type table?
 	local defID = x and compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
 	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then

@@ -17,10 +17,13 @@ TacticTM = class(Module)
 --an "or" of STAI a consideration any
 local COMMIT = 0.3 --@tune 0.15 0.6 an intent of a lab or of a group is left for another whose score is this part over it
 local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent and of the energy a metal, in minutes of game
-local ENERGY_PER_METAL = 10 --@tune 5 20 the energy a metal of what is built, before anything is finished
---the energy a metal at least in the need in advance of the fusion (fusionAhead, order 33 and 34: players 20 to 31 from
---minute 10, SGO 12 to 17 on what it finished)
-local T2_ENERGY_PER_METAL = 20 --@tune 15 30
+--order 52 (pandaro), one rule for the energy of level 1 and the fusions: the energy asked (with what the converters may
+--eat, energyAsk) at least ENERGY_ASK times the income, and the storage under ENERGY_FULL (EnergyWanted); the converters
+--of both levels only over ENERGY_FULL: the converters of the game (game_energy_conversion.lua) turn only the energy over
+--75% of the storage
+local ENERGY_ASK = 1.1 --@tune 1 1.3
+local ENERGY_FULL = 0.75 --@tune 0.5 0.9
+TacticTM.ENERGY_ASK, TacticTM.ENERGY_FULL = ENERGY_ASK, ENERGY_FULL
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
@@ -54,14 +57,6 @@ local ADVANTAGE_EVEN = 300 --@tune 150 600
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
 --ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).
 --A consideration any is the most of its considerations (an "or"), all is their product (an "and"); both with a floor
---the energy is needed (STAI _fus_: E.income < E.usage * 1.25 or E.full < 0.5; the user: under the use or under 25%)
-local ENERGY_NEEDED = {
-	any = {
-		{ input = "energySpent", curve = "inverse", from = 0.95, to = 1.1 },
-		{ input = "energyLevel", curve = "inverse", from = 0.2, to = 0.3 },
-	},
-}
-TacticTM.ENERGY_NEEDED = ENERGY_NEEDED
 --the options: family build (job: what BuildersTM builds, pending: how many may be under way at once, none if not
 --given), batch (type: the purpose of LotsGM; which unit is for CompositionTM). The family military
 --(mode: the mission of MilitaryTM) is added by the files of the missions (AddOption), with their inputs (AddInput)
@@ -82,18 +77,8 @@ local OPTIONS = {
 		family = "build",
 		job = "energy",
 		CONSIDERATIONS = {
-			{
-				any = { --STAI _solar_, _wind_, _tide_: E.full < 0.5 or E.income < E.usage or E.income < 30 (solar 40)
-					{ input = "energyLevel", curve = "inverse", from = 0.4, to = 0.6 },
-					{ input = "energySpent", curve = "inverse", from = 0.95, to = 1.1 },
-					{ input = "energyIncome", curve = "inverse", from = 30, to = 40 },
-					--not of STAI: the energy that the metal income will spend, before it is asked
-					{ input = "energyAhead", curve = "inverse", from = 0.9, to = 1.1 },
-				},
-			},
-			{ input = "energyIncome", curve = "inverse", from = 2500, to = 3000 }, --STAI: E.income < 3000
+			{ input = "energyWanted", curve = "linear", from = 0, to = 1 }, --order 52: 1 or 0, EnergyWanted
 			{ input = "fusions", curve = "inverse", from = 0, to = 1 }, --order 34: none once a fusion of ours is finished
-			{ input = "energyTrend", curve = "inverse", from = -0.2, to = 0.2, floor = 0.7 },
 			{ input = "metalLevel", curve = "linear", from = 0.1, to = 0.6, floor = 0.5 },
 		},
 	},
@@ -122,12 +107,8 @@ local OPTIONS = {
 		family = "build",
 		job = "converter",
 		pending = 1,
-		CONSIDERATIONS = { --STAI _convs_: E.income > E.usage * 1.25 and E.full > 0.9 and E.income > 600
-			--order 15: over what is spent, not what is asked (as the eco, order 14bis); from an income of 100: on Comet from
-			--minute 3 to 7 the energy is full and 50-120 of it a second is left while the metal stored is under half
-			{ input = "energySpent", curve = "linear", from = 1.15, to = 1.35 },
-			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
-			{ input = "energyIncome", curve = "soft", from = 100, to = 150 },
+		CONSIDERATIONS = { --order 52 (pandaro): the storage over ENERGY_FULL (energyOver, 1 or 0)
+			{ input = "energyOver", curve = "linear", from = 0, to = 1 },
 			--the user: no converter that turns more than 80% of the energy made
 			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
@@ -233,9 +214,9 @@ local OPTIONS = {
 		family = "build",
 		job = "fusion",
 		pending = 1,
-		CONSIDERATIONS = { --the energy is needed, or will be (order 33)
+		CONSIDERATIONS = { --order 52: the rule of the energy (fusionWanted, 1 or 0)
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
-			{ any = { ENERGY_NEEDED, { input = "fusionAhead", curve = "inverse", from = 0.9, to = 1.1 } } },
+			{ input = "fusionWanted", curve = "linear", from = 0, to = 1 },
 			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
 		},
 	},
@@ -246,9 +227,7 @@ local OPTIONS = {
 		pending = 1,
 		CONSIDERATIONS = { --the rule of the converters of level 1, on the converters of both levels
 			{ input = "t2Builders", curve = "linear", from = 0, to = 1 },
-			{ input = "energySpent", curve = "linear", from = 1.15, to = 1.35 },
-			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
-			{ input = "energyIncome", curve = "soft", from = 250, to = 350 }, --DSD (T57b): at most 410 by minute 15
+			{ input = "energyOver", curve = "linear", from = 0, to = 1 },
 			{ input = "aconverted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
 	},
@@ -393,8 +372,6 @@ local INPUT_ORDER = {
 	"spots",
 	"energyLevel",
 	"metalLevel",
-	"energySpent",
-	"energyTrend",
 	"energyIncome",
 	"metalIncome",
 	"metalRatio",
@@ -415,8 +392,10 @@ local INPUT_ORDER = {
 	"defenceShare",
 	"armyQuota",
 	"defenceQuota",
-	"energyAhead",
-	"fusionAhead",
+	"energyAsk",
+	"energyWanted",
+	"energyOver",
+	"fusionWanted",
 	"fusions",
 	"unscouted",
 	"radarGaps",
@@ -450,6 +429,7 @@ local SLOTS = { "builder1", "builder2" } ---@type string[]
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitResources = Spring.GetUnitResources
 
 function TacticTM:Name()
 	return "TacticTM"
@@ -486,9 +466,9 @@ function TacticTM:Init()
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
-	self.SPENT_ENERGY, self.SPENT_DEFENCE = {}, {} ---@type number[], boolean[]
+	self.SPENT_DEFENCE = {} ---@type boolean[]
 	self.spentFirst, self.spentLast = 1, 0 ---@type integer, integer
-	self.spentAll, self.spentArmy, self.spentEnergy = 0, 0, 0 ---@type number, number, number
+	self.spentAll, self.spentArmy = 0, 0 ---@type number, number
 	self.spentDefence = 0 ---@type number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
@@ -805,16 +785,16 @@ function WANTS.lab(self)
 	return self.ai.buildingstm:Count("lab") == 0
 end
 
-function WANTS.energyUntilUp(self)
-	return not self.OPENING.EVENTS.energyUp
+function WANTS.energyUntilUp(self) --order 52: by the rule of the energy (EnergyWanted)
+	return not self.OPENING.EVENTS.energyUp and self:EnergyWanted()
 end
 
-function WANTS.energyShort(self)
-	return self.ai.economytm:EnergyShort()
+function WANTS.energyShort(self) --order 52: the rule of the energy
+	return self:EnergyWanted()
 end
 
 function WANTS.converter(self)
-	return countOf(self, "converter") < Openings.CONVERTERS and self.VALUES.energyLevel > Openings.OVERFLOW
+	return countOf(self, "converter") < Openings.CONVERTERS and self.VALUES.energyLevel > ENERGY_FULL
 end
 
 function WANTS.mstorage(self)
@@ -1027,23 +1007,6 @@ function INPUTS.metalLevel(self)
 	return part(self, "metal")
 end
 
---income over what is spent (order 14bis): not over what is asked, that counts the energy of the builders and labs that
---wait for metal (the engine adds to pull what they ask even when it does not give it). 1 with nothing spent or made
-function INPUTS.energySpent(self)
-	local economytm = self.ai.economytm
-	local income, expense = economytm:Now("energy", "income"), economytm:Now("energy", "expense")
-	if expense <= 0 then
-		return income > 0 and 2 or 1
-	end
-	return income / expense
-end
-
-function INPUTS.energyTrend(self) --how much of the storage the level gains in a minute, over the last minute
-	local economytm = self.ai.economytm
-	local storage = economytm:Now("energy", "storage")
-	return storage > 0 and economytm:Trend("energy", "level", 1) / storage or 0
-end
-
 function INPUTS.energyIncome(self)
 	return self.ai.economytm:Now("energy", "income")
 end
@@ -1123,7 +1086,7 @@ function INPUTS.fighters(self)
 end
 
 --the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
---read (armyShare, defenceShare and energyAhead read the sums)
+--read (armyShare and defenceShare read the sums)
 function TacticTM:dropSpent(frame)
 	local from = frame - ARMY_MINUTES * Toolbox.MINUTE
 	local FRAMES = self.SPENT_FRAME
@@ -1133,13 +1096,12 @@ function TacticTM:dropSpent(frame)
 		self.spentAll = self.spentAll - metal
 		self.spentArmy = self.spentArmy - (self.SPENT_ARMY[n] and metal or 0)
 		self.spentDefence = self.spentDefence - (self.SPENT_DEFENCE[n] and metal or 0)
-		self.spentEnergy = self.spentEnergy - self.SPENT_ENERGY[n]
-		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n], self.SPENT_ENERGY[n] = nil, nil, nil, nil
+		FRAMES[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = nil, nil, nil
 		self.SPENT_DEFENCE[n] = nil
 		self.spentFirst = n + 1
 	end
 	if self.spentFirst > self.spentLast then
-		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy, self.spentEnergy = 1, 0, 0, 0, 0
+		self.spentFirst, self.spentLast, self.spentAll, self.spentArmy = 1, 0, 0, 0
 		self.spentDefence = 0
 	end
 end
@@ -1166,24 +1128,54 @@ function INPUTS.defenceQuota(self)
 	return quota(self:Input("defenceShare"), self:Shares().defence)
 end
 
---the energy income over the energy that the metal income spends, at the energy a metal of what was finished in the last
---ARMY_MINUTES (ENERGY_PER_METAL before anything), least at least: under 1, the energy is short before it is asked
-function TacticTM:energyAhead(least)
-	local economytm = self.ai.economytm
-	local perMetal = math.max(self.spentAll > 0 and self.spentEnergy / self.spentAll or ENERGY_PER_METAL, least)
-	local spent, income = economytm:Now("metal", "income") * perMetal, economytm:Now("energy", "income")
-	if spent <= 0 then
-		return income > 0 and 2 or 1
+--the converters of ours finished: the energy they may eat in a second (energyconv_capacity, ArmyGM.energyConv) and the
+--energy they eat now (Spring.GetUnitResources: the game sets it, game_energy_conversion.lua)
+function TacticTM:Converters()
+	local capacity, use = 0, 0
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "converter")) do
+		if CARD.finished then
+			capacity = capacity + (CARD.UNIT.energyConv or 0)
+			local _, _, _, energyUse = spGetUnitResources(CARD.id)
+			use = use + (energyUse or 0)
+		end
 	end
-	return income / spent
+	return capacity, use
 end
 
-function INPUTS.energyAhead(self) --the option energy, as in order 32
-	return self:energyAhead(0)
+--the energy asked over the income (order 52): what is asked (pull) but what the converters eat, with what they may eat
+--(their capacity); 2 with nothing made and something asked, 1 with neither
+function INPUTS.energyAsk(self)
+	local economytm = self.ai.economytm
+	local capacity, use = self:Converters()
+	local asked = economytm:Now("energy", "pull") - use + capacity
+	local income = economytm:Now("energy", "income")
+	if income <= 0 then
+		return asked > 0 and 2 or 1
+	end
+	return asked / income
 end
 
-function INPUTS.fusionAhead(self) --the option fusion: T2_ENERGY_PER_METAL at least (order 34)
-	return self:energyAhead(T2_ENERGY_PER_METAL)
+--1 if the energy of level 1 is wanted (order 52): asked at least ENERGY_ASK times the income, the storage under
+--ENERGY_FULL; else 0
+function INPUTS.energyWanted(self)
+	return self:Input("energyAsk") >= ENERGY_ASK and self:Input("energyLevel") < ENERGY_FULL and 1 or 0
+end
+
+function INPUTS.energyOver(self) --1 if the storage is over ENERGY_FULL (the converters), else 0
+	return self:Input("energyLevel") > ENERGY_FULL and 1 or 0
+end
+
+--1 if a fusion is wanted (order 52): the rule of the energy, the storage under ENERGY_FULL or the converters that eat
+--less than they may (the storage held there by them); else 0
+function INPUTS.fusionWanted(self)
+	local capacity, use = self:Converters()
+	local under = self:Input("energyLevel") < ENERGY_FULL or use < capacity
+	return self:Input("energyAsk") >= ENERGY_ASK and under and 1 or 0
+end
+
+function TacticTM:EnergyWanted() --the energy of level 1 by the rule of order 52 (energyWanted)
+	self:refresh(false)
+	return self.VALUES.energyWanted == 1
 end
 
 local function finished(self, kind) --the buildings of the kind of FactionLists, finished
@@ -1421,15 +1413,13 @@ function TacticTM:countSpent(unitID, unitDefId)
 	local n = self.spentLast + 1
 	local purpose = self.ai.lotsgm:PurposeOf(unitDefId)
 	local army = purpose ~= nil and FIGHTING[purpose] == true
-	local energy = UNIT and UNIT.energyCost or 0
 	local defence = UNIT ~= nil and PlacementTM.IsTower(UNIT) and not self.OUT_OF_SHARE[unitID]
 	self.SPENT_FRAME[n], self.SPENT_METAL[n], self.SPENT_ARMY[n] = spGetGameFrame(), metal, army
-	self.SPENT_ENERGY[n], self.SPENT_DEFENCE[n] = energy, defence
+	self.SPENT_DEFENCE[n] = defence
 	self.spentLast = n
 	self.spentAll = self.spentAll + metal
 	self.spentArmy = self.spentArmy + (army and metal or 0)
 	self.spentDefence = self.spentDefence + (defence and metal or 0)
-	self.spentEnergy = self.spentEnergy + energy
 end
 
 function TacticTM:bbTower(unitID, UNIT) --the black box (DebugGM.BLACKBOX): a tower of ours finished, and where
@@ -1519,7 +1509,7 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f defence_share=%.2f defence_need=%.2f towers=%d"
 				.. " advantage=%.2f least=G:%d,A:%d air=%s builders=%d fighters=%d scouts=%d nanos=%d"
 				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
-				.. " energy_ahead=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
+				.. " energy_ask=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
@@ -1540,7 +1530,7 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 			VALUES.unscouted,
 			VALUES.metalLevel,
 			VALUES.energyLevel,
-			VALUES.energyAhead,
+			VALUES.energyAsk,
 			VALUES.labBuilders,
 			VALUES.radarGaps,
 			VALUES.storages,

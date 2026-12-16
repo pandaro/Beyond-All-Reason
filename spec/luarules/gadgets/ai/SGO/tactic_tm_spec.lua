@@ -58,17 +58,17 @@ describe("SGO TacticTM", function()
 		end
 		assert.same({
 			{ "mex", 0.73142857142857154 },
-			{ "energy", 0.51000000000000001 },
 			{ "batch:army", 0.29999999999999993 },
 			{ "defence", 0.19999999999999996 },
 			{ "batch:scout", 0.15000000000000002 },
 		}, SCORES)
-		assert.same({ "energyIncome", "energyIncome", "fusions", "energyTrend", "metalLevel" }, intent("energy").NAMES)
+		assert.same({ "energyWanted", "fusions", "metalLevel" }, intent("energy").NAMES) -- order 52: the storage full
 		local NAMES = {}
 		for n = count + 1, #LIST do
 			NAMES[#NAMES + 1] = LIST[n].name
 		end
 		assert.same({
+			"energy",
 			"storage",
 			"mstorage",
 			"converter",
@@ -136,8 +136,9 @@ describe("SGO TacticTM", function()
 			assert.are.equal(count - 1, after)
 		end)
 
-		it("orders the intents: energy before extractors when the energy is short, else the extractors", function()
-			world.energy, world.metal = 100, 600
+		it("orders the intents: energy before extractors when the energy is wanted, else the extractors", function()
+			world.energy, world.metal = 500, 600
+			world.flows.energy.income, world.flows.energy.pull = 100, 120 -- order 52: the rule of the energy
 			turnAt(0)
 			assert.are.equal("energy", names()[1])
 			assert.is_true(intent("mex").score > 0)
@@ -172,25 +173,25 @@ describe("SGO TacticTM", function()
 			return tactictm:RoleEnergy(role)
 		end
 
-		-- order 22: what is asked over what is spent counts only under ECO_FLOW_LEVEL (50%), so never alone while
-		-- ECO_ENERGY_LEVEL (75%) is over it
-		it(
-			"is wanted by the eco with the energy under 75%, or under 50% with 1.25 times what is spent asked, or its income under 50",
-			function()
-				assert.is_true(roleEnergy("eco", 700, 0, 100, 50))
-				assert.is_false(roleEnergy("eco", 800, 0, 100, 50))
-				assert.is_false(roleEnergy("eco", 800, 0, 100, 95, 200)) -- asked 2 times what is spent, the energy at 80%
-				assert.is_true(roleEnergy("eco", 800, 0, 40, 10))
-			end
-		)
-
-		it("is not wanted by the eco for what the builders that wait for metal ask (order 14bis)", function()
-			assert.is_false(roleEnergy("eco", 1000, 0, 144, 35, 300)) -- metal 0: pull 300, spent 35
+		-- order 52 (pandaro): one rule for every role, asked 1.1 times the income at least and the storage under 0.75
+		it("is wanted by every role with 1.2 times the income asked and the storage at 0.5; not at 1.0 nor at 0.9", function()
+			assert.is_true(roleEnergy("eco", 500, 0, 100, 50, 120))
+			assert.is_false(roleEnergy("eco", 500, 0, 100, 50, 100))
+			assert.is_false(roleEnergy("eco", 900, 0, 100, 50, 120))
+			assert.is_false(roleEnergy("eco", 900, 0, 100, 50, 100))
+			assert.is_true(roleEnergy("expansion", 500, 0, 100, 50, 120))
+			assert.is_true(roleEnergy("helper", 500, 0, 100, 50, 120))
 		end)
 
-		it("is wanted by the expansion with the energy under 5%", function()
-			assert.is_true(roleEnergy("expansion", 40, 0, 0, 0))
-			assert.is_false(roleEnergy("expansion", 60, 0, 0, 0))
+		it("counts in the asked the converters: what they may eat, not what they eat now", function()
+			tactictm.Converters = function()
+				return 70, 20 -- capacity, use
+			end
+			world.energy = 500
+			world.flows.energy.income, world.flows.energy.pull = 100, 70 -- 50 of others and the 20 of the converters
+			turnAt(16 * 30)
+			assert.near(1.2, tactictm.VALUES.energyAsk, 1e-9)
+			assert.equal(1, tactictm.VALUES.energyWanted)
 		end)
 
 		it(
@@ -245,40 +246,9 @@ describe("SGO TacticTM", function()
 	end)
 
 	describe("the energy", function()
-		local FINE = {
-			energyLevel = 0.8,
-			energySpent = 1.5,
-			energyIncome = 100,
-			energyAhead = 1.5,
-			energyTrend = 0.3,
-			metalLevel = 0.6,
-		}
-
-		local function scoreOf(input, value)
-			local VALUES = {}
-			for name, fine in pairs(FINE) do
-				VALUES[name] = fine
-			end
-			if input then
-				VALUES[input] = value
-			end
-			return scoreWith("energy", VALUES)
-		end
-
-		it("is not wanted while the level, the flow, the income and what is ahead are all fine", function()
-			assert.are.equal(0, scoreOf())
-		end)
-
-		it("is wanted by any of them alone: the level under half, the flow under 1, the income under 30-40", function()
-			assert.is_true(scoreOf("energyLevel", 0.3) > 0)
-			assert.is_true(scoreOf("energySpent", 0.9) > 0)
-			assert.is_true(scoreOf("energyIncome", 20) > 0)
-			assert.is_true(scoreOf("energyAhead", 0.8) > 0)
-		end)
-
-		it("is not wanted over an income of 3000", function()
-			assert.is_true(scoreWith("energy", { energyLevel = 0.1, energyIncome = 2000 }) > 0)
-			assert.are.equal(0, scoreWith("energy", { energyLevel = 0.1, energyIncome = 3000 }))
+		it("is wanted only by the rule (energyWanted, order 52)", function()
+			assert.is_true(scoreWith("energy", { energyWanted = 1 }) > 0)
+			assert.are.equal(0, scoreWith("energy", { energyWanted = 0, energyLevel = 0.1, energyIncome = 20 }))
 		end)
 	end)
 
@@ -305,13 +275,17 @@ describe("SGO TacticTM", function()
 			end
 		)
 
-		it("a converter is wanted with the energy overflowing, and not over 80% of the energy converted", function()
-			local VALUES = { energySpent = 1.5, energyLevel = 1, energyIncome = 150, converted = 0.5 }
-			assert.is_true(scoreWith("converter", VALUES) > 0)
-			VALUES.converted = 0.8
-			assert.are.equal(0, scoreWith("converter", VALUES))
-			VALUES.converted, VALUES.energySpent = 0.5, 1.1
-			assert.are.equal(0, scoreWith("converter", VALUES))
+		-- order 52 (pandaro): over 0.75 of the storage, as the converters of the game
+		it("a converter is wanted with the storage over 0.75, and not over 80% of the energy converted", function()
+			world.flows.energy.income = 700 -- one armmakr: 70 of 700 converted
+			world.energy = 700
+			turnAt(16 * 30)
+			assert.same({ 0, 0 }, { tactictm.VALUES.energyOver, intent("converter").score })
+			world.energy = 800
+			turnAt(32 * 30)
+			assert.equal(1, tactictm.VALUES.energyOver)
+			assert.is_true(intent("converter").score > 0)
+			assert.are.equal(0, scoreWith("converter", { energyOver = 1, converted = 0.8 }))
 		end)
 
 		it("the part converted is the energy of the converters, with the next one, over the income", function()
@@ -939,10 +913,9 @@ describe("SGO TacticTM", function()
 			local INTENTS = tactictm:Intents()
 			tactictm:writeLine({ who = "lab:600" }, INTENTS[2], INTENTS, nil)
 			assert.matches(
-				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=energy score=0.51"
-					.. " top=mex:0.73,energy:0.51,batch:army:0.30"
-					.. " why=energyIncome:0.00>1.00,energyIncome:0.00>1.00,fusions:0.00>1.00"
-					.. ",energyTrend:0.00>0.85,metalLevel:0.20>0.60$",
+				"^%[SGO tactic%] team=1 frame=0 who=lab:600 chose=batch:army score=0.30"
+					.. " top=mex:0.73,batch:army:0.30,defence:0.20"
+					.. " why=armyQuota:1.00>0.60,metalIncome:0.00>0.50,advantage:1.00>1.00,labRoleQuota:0.00>1.00$",
 				world.echoes[#world.echoes]
 			)
 		end)

@@ -6,8 +6,9 @@
 --any, the utility. The last step of an executor whose event happened is its own. The jobs (TacticTM:wantsJob says
 --when each is wanted, BuildersTM:tryOpening how it is done):
 --  startMex: the extractors of the start, a short walk away; startEnergy: the first energy buildings; lab: the lab
---  energyUntilUp: energy until the energy grows again after the lab; energyShort: energy when it is short
---  converter: an energy converter when the energy overflows; mstorage: a metal storage when it is due (TacticTM)
+--  energyUntilUp: energy until the energy grows again after the lab; energyShort: energy; both by the rule of the
+--  energy (order 52, TacticTM:EnergyWanted)
+--  converter: an energy converter when the storage is over TacticTM.ENERGY_FULL; mstorage: a metal storage when it is due (TacticTM)
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
 --  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
@@ -24,7 +25,6 @@ Openings = {
 	ENERGY_UP = 1, --@tune 0.5 2
 	ENERGY_UP_LEVEL = 0.2, --@tune 0.1 0.4
 	CONVERTERS = 1, --@tune 1 2 energy converters of the opening at most
-	OVERFLOW = 0.9, --@tune 0.45 1 part of the energy storage over which the energy overflows: a converter
 	FRONT_POSITION = 0.7, --@tune 0.35 1 ControlAM:Position from which a point is on the frontier
 	--the level 2 (TacticTM, tactic_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder

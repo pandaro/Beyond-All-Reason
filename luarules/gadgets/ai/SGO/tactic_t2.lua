@@ -187,9 +187,9 @@ end
 
 -- what the executors ask
 
-function TacticTM:EnergyNeeded() --the energy rule of the fusion (TacticTM.ENERGY_NEEDED) is over 0
+function TacticTM:EnergyNeeded() --the rule of the fusion (fusionWanted, order 52)
 	self:refresh(false)
-	return (Utility.Consider(TacticTM.ENERGY_NEEDED, TacticTM.ReadInput, self, nil)) > 0
+	return self.VALUES.fusionWanted == 1
 end
 
 --the advanced fusion rather than the fusion fusionDefID (nil: none): the energy is needed (EnergyNeeded) and
