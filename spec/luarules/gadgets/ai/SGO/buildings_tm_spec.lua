@@ -847,8 +847,15 @@ describe("SGO BuildingsTM", function()
 		end
 
 		-- the base at 384, 384 (our start); the enemy start at 896, 640 (east and south of it); the map 1024 x 768
+		-- 4 and 5 free (order 53): 4 ahead of the line, 5 behind it
 		before_each(function()
-			load({ { x = 700, y = 10, z = 300 }, { x = 500, y = 10, z = 700 }, { x = 200, y = 10, z = 200 } })
+			load({
+				{ x = 700, y = 10, z = 300 },
+				{ x = 500, y = 10, z = 700 },
+				{ x = 200, y = 10, z = 200 },
+				{ x = 900, y = 10, z = 600 },
+				{ x = 300, y = 10, z = 500 },
+			})
 			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY] }
 			world.ai.alliesam.TEAMS = { TEAM }
 			world.ai.alliesam.STARTS = { [TEAM] = world.starts[TEAM] }
@@ -916,6 +923,44 @@ describe("SGO BuildingsTM", function()
 			assert.same({ 4, false }, state())
 			alliesam:CommanderAt(TEAM, nil, nil) -- it helps, or dead
 			assert.same({ 4, false }, state())
+		end)
+
+		-- order 53 (pandaro: past the line an extractor is not safe, it goes with the push)
+		it("gives a builder only the spots and the geo spots behind it, any without it", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 900, y = 10, z = 600 } }, { 0 }
+			assert.same({ 5, nil }, { buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) })
+			local SAFE = { 4, 5 }
+			assert.same({ 1, 5 }, { world.ai.placementtm:behindLine(SAFE, 2), SAFE[1] })
+			buildingstm.Passed = function() end -- no line (and the whole map our area: MayWork asks the line out of it)
+			buildingstm.InArea = function()
+				return true
+			end
+			assert.same({ 4, 1, 900, 600 }, { buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) })
+			SAFE = { 4, 5 }
+			assert.equal(2, world.ai.placementtm:behindLine(SAFE, 2))
+		end)
+
+		it("takes the spot of a push arrived as a point only ahead of it, until the push ends", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local alliesam = world.ai.alliesam
+			alliesam.PushAt = world.env.AlliesAM.PushAt
+			local function state() -- the spot for a builder at 850, 560 (the line made again first), and the points
+				local k = buildingstm:ClosestSpot(COMMANDER, 850, 560)
+				return { k, buildingstm.pointCount }
+			end
+			assert.same({ 5, 4 }, state())
+			alliesam:PushAt(TEAM, 1000, 700) -- ahead: the line goes past the spot 4
+			assert.same({ 4, 5 }, state())
+			alliesam:PushAt(TEAM, nil, nil) -- the push ends: the line goes back
+			assert.same({ 5, 4 }, state())
+			alliesam:PushAt(TEAM, 384, 384) -- behind: not a point
+			buildingstm:Update()
+			assert.equal(4, buildingstm.pointCount)
 		end)
 
 		it("faces the mirror of the allies through the middle of the map without enemies known", function()

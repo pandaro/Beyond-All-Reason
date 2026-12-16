@@ -98,7 +98,8 @@ function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 end
 
 --order 36: the free and safe spots: free, reached and with no threat there for the builder of level 1 of the faction
---(BuildingsTM:Spots from the middle of the base), kept by keepArea; in SAFE_LIST, how many. Once a frame
+--(BuildingsTM:Spots from the middle of the base), kept by keepArea, behind the line (BuildingsTM:Passed, order 53; any
+--without a line); in SAFE_LIST, how many. Once a frame
 function PlacementTM:SafeSpots()
 	local frame = Spring.GetGameFrame()
 	if frame == self.safeFrame then
@@ -112,8 +113,23 @@ function PlacementTM:SafeSpots()
 	if UNIT and x then
 		count = self:keepArea(self.SAFE_LIST, self.ai.buildingstm:Spots(UNIT, x, z, self.SAFE_LIST))
 	end
+	count = self:behindLine(self.SAFE_LIST, count)
 	self.safeCount = count
 	return count
+end
+
+--the spots of SPOTS behind the line (BuildingsTM:Passed; all without a line), kept in order; how many (order 53)
+function PlacementTM:behindLine(SPOTS, count)
+	local buildingstm, kept = self.ai.buildingstm, 0
+	for n = 1, count do
+		local x, z = buildingstm:SpotAt(SPOTS[n])
+		if buildingstm:Passed(x, z) ~= false then
+			kept = kept + 1
+			SPOTS[kept] = SPOTS[n]
+		end
+	end
+	Toolbox.ClearTail(SPOTS, kept)
+	return kept
 end
 
 -- the road of a builder (P7, order 31)

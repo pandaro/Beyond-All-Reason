@@ -72,6 +72,7 @@ function MilitaryTM:initEscort()
 	self.POST_ORDER = {} ---@type table<integer, integer?> post -> its place in POSTS this turn, nil if not a post
 	self.CONTESTED = {} ---@type integer[] the contested spots, of BuildingsTM:ContestedSpots
 	self.pushSpot = nil ---@type integer? the spot the push goes to, one at a time
+	self.pushArrived = false ---@type boolean the push has arrived at its spot: a point of the line (order 53)
 	self.LINES = {} ---@type table<integer, table?> post -> its line
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
@@ -880,10 +881,15 @@ function MilitaryTM:pushKeep()
 	return k
 end
 
---the push ends: the goal falls; a line push (of its line, if any)
+--the push ends: the goal falls, and its spot is no longer a point of the line (order 53); a line push (of its line, if
+--any)
 function MilitaryTM:pushEnd(LINE, event, frame, estimate)
 	local k = self.pushSpot
 	self.pushSpot = nil
+	if self.pushArrived then
+		self.pushArrived = false
+		self.ai.alliesam:PushAt(self.teamId, nil, nil)
+	end
 	if k then
 		self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
 	end
@@ -985,7 +991,9 @@ function MilitaryTM:pushWait(reason, frame, LINE, spots, estimate)
 end
 
 --a line at its spot: arrives (its middle within LINE_MOVE of the middle of its places; it leaves past twice that), and
---holds it: a line push hold every HOLD_FRAMES while there
+--holds it: a line push hold every HOLD_FRAMES while there. Order 53 (pandaro): at the first arrive of the push its spot
+--is a point of the line of the alliance (AlliesAM:PushAt) until the push ends: the expander of the push builds there,
+--the towers vote on the new line, the front line spreads on it
 function MilitaryTM:linePush(LINE, frame)
 	if LINE.anchor <= 0 or not LINE.placeX then
 		LINE.arriveFrame = nil
@@ -996,6 +1004,10 @@ function MilitaryTM:linePush(LINE, frame)
 		LINE.arriveFrame = nil
 	elseif not LINE.arriveFrame and distance <= LINE_MOVE * LINE_MOVE then
 		LINE.arriveFrame, LINE.holdFrame = frame, frame
+		if LINE.anchor == self.pushSpot and not self.pushArrived then
+			self.pushArrived = true
+			self.ai.alliesam:PushAt(self.teamId, self.ai.buildingstm:SpotAt(LINE.anchor))
+		end
 		self:pushLine(LINE, "arrive", frame, 0)
 	elseif LINE.arriveFrame and frame - LINE.holdFrame >= HOLD_FRAMES then
 		LINE.holdFrame = frame

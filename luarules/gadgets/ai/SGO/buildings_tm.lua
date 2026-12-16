@@ -450,7 +450,8 @@ end
 
 --order 42 (PlacementTM:nextMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
 --work (MayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
---TakenBy, and Promised as in Spots), and not failed lately for us (failedLately); its key, nil if none
+--TakenBy, and Promised as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
+--(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (Passed; any without a line)
 function BuildingsTM:ClosestSpot(UNIT, x, z)
 	local ecoam, mapgm, frame = self.ai.ecoam, self.ai.mapgm, spGetGameFrame() ---@type table, table, integer
 	local best, least = nil, math.huge ---@type integer?, number
@@ -458,7 +459,7 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
-		open = open and self:MayWork(spot.x, spot.z)
+		open = open and self:MayWork(spot.x, spot.z) and self:Passed(spot.x, spot.z) ~= false
 		open = open and not self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
 		local _, whose = nil, nil ---@type string?, string?
 		if open then
@@ -493,8 +494,8 @@ function BuildingsTM:ContestedSpots(UNIT, x, z, OUT)
 	return count
 end
 
---the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork):
---the closest, its place and x, z; nil if none
+--the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
+--and behind the line (Passed, order 53; any without a line): the closest, its place and x, z; nil if none
 function BuildingsTM:FreeGeo(UNIT, x, z)
 	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
 	local frame = spGetGameFrame()
@@ -503,7 +504,8 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
 		local i = free and not self:failedLately(-GEO_KEY - g) and grid:RawPosToIndex(spot.x, spot.z)
-		if i and threatam:ThreatFor(UNIT, i) <= 0 and self:MayWork(spot.x, spot.z) then
+		local behind = i and self:MayWork(spot.x, spot.z) and self:Passed(spot.x, spot.z) ~= false
+		if behind and threatam:ThreatFor(UNIT, i) <= 0 then
 			if not self:spotTaken(UNIT, x, z, spot, frame) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				best, least = g, distance
 			end

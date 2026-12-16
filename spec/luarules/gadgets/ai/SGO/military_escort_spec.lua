@@ -637,6 +637,20 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=hold units=3 cap=3 lost=0 estimate=0.00"))
 		end)
 
+		-- order 53: the spot of the push a point of the line from its arrive to its end
+		it("its spot is a point of the line from its first arrive to its end", function()
+			local alliesam, team = world.ai.alliesam, militarytm.teamId
+			local LINE = spotLine(3, 3)
+			militarytm:linePush(LINE, 1000) -- not the push: no point
+			assert.is_nil(alliesam.PUSH_X[team])
+			LINE.arriveFrame = nil
+			militarytm.pushSpot = 5
+			militarytm:linePush(LINE, 1100)
+			assert.same({ true, 600, 600 }, { militarytm.pushArrived, alliesam.PUSH_X[team], alliesam.PUSH_Z[team] })
+			militarytm:pushEnd(LINE, "leave", 1200, 0)
+			assert.same({ false, nil }, { militarytm.pushArrived, alliesam.PUSH_X[team] })
+		end)
+
 		it("hit, it stays; it retreats only in a fight for MIN_ENGAGE under EXIT: the goal falls", function()
 			militarytm.pushSpot = 5
 			estimate = 0.2

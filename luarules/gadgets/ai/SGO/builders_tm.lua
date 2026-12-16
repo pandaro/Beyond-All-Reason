@@ -98,6 +98,7 @@ local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitsInRectangle = Spring.GetUnitsInRectangle
 local spGetFeaturesInRectangle = Spring.GetFeaturesInRectangle
 local spGetFeatureDefID = Spring.GetFeatureDefID
+local NO_LIST = {} --no builder (pushExpander out of a push)
 
 function BuildersTM:Name()
 	return "BuildersTM"
@@ -117,6 +118,7 @@ function BuildersTM:Init()
 	self.teamId = self.ai.id ---@type integer
 	self.BUILDERS = {} ---@type table<integer, table?> unit ID -> its BuildersB
 	self.LIST = {} ---@type table[] the same in a row, in the order they came
+	self.pushExpanderID = nil ---@type integer? the expander that goes with the push (pushExpander, order 53)
 	self.FACTION = nil ---@type FactionList? of the team: the side of its first builder
 	self.side = "-" ---@type string
 	self.DEFS = {} ---@type table<string, integer> what FACTION names -> unit def ID
@@ -461,7 +463,9 @@ end
 --urgent order not started it takes first if it may (urgentOrder). With nothing, it waits: written once, and the turns
 --look for a job again
 function BuildersTM:assign(builder)
-	if self.FACTION and self:pairJob(builder) then
+	if self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
+		return
+	elseif self.FACTION and self:pairJob(builder) then
 		return
 	elseif self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
 		self:pairStart(builder)
@@ -1945,18 +1949,23 @@ shard_include("builders_posts")
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
 --the commander, CommanderB:repair) go with the push behind it and repair an area (MilitaryTM:PushRepair), given again
 --once the place moved; with a job they leave it. After the push one still without a job goes back to the cell of its
---section of the line closest to it (BuildingsTM:ClosestFront)
+--section of the line closest to it (BuildingsTM:ClosestFront). Order 53: the expander of the push too, wherever it is
+--(pushExpander)
 function BuildersTM:pushRepair()
 	local militarytm = self.ai.militarytm
 	local x, z, radius, move = nil, nil, 0, 0 ---@type number?, number?, number, number
 	if militarytm and militarytm.PushRepair then
 		x, z, radius, move = militarytm:PushRepair()
 	end
+	self:pushExpander(x, z)
 	local buildingstm = self.ai.buildingstm
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
-		local free = builder.ready and builder.waiting and not builder.home and builder.post ~= "expansion"
-		local front = free and unitX and (builder.pushX or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
+		local expander = builder.id == self.pushExpanderID
+		local free = builder.ready and builder.waiting and not builder.home and (builder.post ~= "expansion" or expander)
+		local front = free
+			and unitX
+			and (builder.pushX or expander or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
 		if x and front and not builder.isCommander then
 			if not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move then
 				builder.pushX, builder.pushZ = x, z
@@ -1973,4 +1982,51 @@ function BuildersTM:pushRepair()
 			end
 		end
 	end
+end
+
+--order 53 (pandaro): with the push (MilitaryTM:PushRepair, x not nil) goes the expander of level 1 closest to x, z (not
+--the commander, not fled) with no building of its own (waiting, or it helps: it leaves that), kept until the push
+--ends or it dies or flees; pushExpanderID, nil if none
+function BuildersTM:pushExpander(x, z)
+	local best, least = nil, math.huge ---@type table?, number
+	for _, builder in ipairs(x and self.LIST or NO_LIST) do
+		local fit = builder.ready and not builder.home and builder.post == "expansion" and not builder.isCommander
+		if fit and builder.id == self.pushExpanderID then
+			return
+		end
+		local unitX, _, unitZ = spGetUnitPosition(builder.id)
+		local idle = builder.waiting or builder.helping or builder.job == "follow"
+		local distance = fit and idle and unitX and (unitX - x) ^ 2 + (unitZ - z) ^ 2 or math.huge
+		if distance < least then
+			best, least = builder, distance
+		end
+	end
+	self.pushExpanderID = best and best.id or nil
+	if best and not best.waiting then
+		self:release(best)
+		best:Wait()
+	end
+end
+
+--the job of the expander of the push (order 53): until the push arrives it waits, and repairs with it (pushRepair);
+--then the extractor of the spot of the push and its tower (pairStart). True if so; false once the spot is ours (or
+--promised to us): its jobs as before
+function BuildersTM:pushJob(builder)
+	local militarytm, buildingstm, defID = self.ai.militarytm, self.ai.buildingstm, self.DEFS.mex
+	local k = militarytm.pushArrived and militarytm.pushSpot
+	if not k then
+		builder:Wait()
+		return true
+	elseif buildingstm.SPOT_STATE[k] ~= 0 or not defID or not self:builds(builder, defID) then
+		return false
+	end
+	local key, x, z = buildingstm:TakeSpot(k, defID, builder.id)
+	if not key then
+		builder:Wait()
+		return true
+	end
+	builder:Build("mex", key, defID, x, z)
+	builder.need = "push"
+	self:pairStart(builder)
+	return true
 end
