@@ -374,11 +374,13 @@ describe("SGO CommanderB (order 49)", function()
 			UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 250, 18, 500
 			world.energy = 501
 			world.orders = {}
+			world.ai.enemyam.ENEMIES = {}
 		end)
 
 		local function enemy(id, name, x, z) -- an enemy known, in its place in the world too
 			local LIST = world.ai.enemyam.LIST
 			LIST[#LIST + 1] = { id = id, UNIT = world.DEFS[world.ids[name]], x = x, z = z }
+			world.ai.enemyam.ENEMIES[id] = LIST[#LIST]
 			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
 		end
 
@@ -474,6 +476,82 @@ describe("SGO CommanderB (order 49)", function()
 			world.frame = world.frame + 30 -- never come
 			assert.equal(902, shot()) -- written, and given again
 			assert.equal(1, lines("target=902 def=armpw metal=54 allies=0 energy=501 given=0 hit=0"))
+		end)
+	end)
+
+	-- order 53: why it does not fire, the black box only
+	describe("its dgun not fired", function()
+		local CMD = SgoTeam.CMD
+
+		before_each(function()
+			local UNIT = world.ai.armygm.UNITS.armcom
+			UNIT.dgunRange, UNIT.dgunHalf, UNIT.dgunCost = 250, 18, 500
+			world.energy = 501
+			world.orders = {}
+			world.ai.enemyam.ENEMIES = {}
+		end)
+
+		local function enemy(id, name, x, z, known) -- an enemy of the world; known: of EnemyAM too, at x, z
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+			if known then
+				local LIST = world.ai.enemyam.LIST
+				LIST[#LIST + 1] = { id = id, UNIT = world.DEFS[world.ids[name]], x = x, z = z }
+				world.ai.enemyam.ENEMIES[id] = LIST[#LIST]
+			end
+			return world.ai.enemyam.ENEMIES[id]
+		end
+
+		local function turn()
+			world.frame = world.frame + 1
+			commander:Turn(world.frame)
+		end
+
+		it("writes why once when a real enemy of the ground comes in range: energy, again when it comes back", function()
+			world.energy = 499
+			enemy(901, "armwar", 584, 384, true)
+			turn()
+			turn()
+			assert.equal(1, lines("dgunno unit=10 target=901 def=armwar metal=270 distance=200 why=energy allies=0 energy=499"))
+			world.units[901].x = 700 -- out of range
+			turn()
+			world.units[901].x = 584 -- back
+			turn()
+			assert.equal(2, lines("dgunno unit=10 target=901"))
+		end)
+
+		it("not known to EnemyAM: type; its place there out of range: place", function()
+			enemy(901, "armwar", 584, 384)
+			turn()
+			assert.equal(1, lines("target=901 def=armwar metal=270 distance=200 why=type allies=0 energy=501"))
+			enemy(902, "armpw", 384, 584, true).x = 384 + 300 -- EnemyAM saw it farther
+			turn()
+			assert.equal(1, lines("target=902 def=armpw metal=54 distance=200 why=place"))
+		end)
+
+		it("allies in the strip; none for the target of a shot, a commander or a plane", function()
+			enemy(901, "armpw", 584, 384, true) -- 54
+			SgoTeam.place(world, 801, "armrock", 1, 484, 384)
+			local ALL = world.ai.alliesam.ALL
+			ALL[#ALL + 1] = { id = 801, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids.armrock], finished = true }
+			turn()
+			assert.equal(1, lines("target=901 def=armpw metal=54 distance=200 why=allies allies=120 energy=501"))
+			world.units[801].z = 600 -- out of the strip: a shot
+			enemy(902, "armcom", 384, 484, true)
+			world.ai.armygm.UNITS.armflea.mtype = "air"
+			enemy(903, "armflea", 484, 484, true)
+			turn()
+			assert.equal(1, #world.orders)
+			assert.equal(1, lines("dgunno"))
+		end)
+
+		it("a shot that waits: pending for the one that comes", function()
+			enemy(901, "armwar", 584, 384, true)
+			turn()
+			assert.equal(1, #world.orders)
+			world.units[10].cmd = CMD.MANUALFIRE
+			enemy(902, "armpw", 384, 584, true)
+			turn()
+			assert.equal(1, lines("target=902 def=armpw metal=54 distance=200 why=pending"))
 		end)
 	end)
 

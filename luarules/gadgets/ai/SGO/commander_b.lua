@@ -16,7 +16,8 @@ shard_include("builders_b")
 --The one it follows dead, fled or without a job: the highest step that can be, else 2 (the static).
 --A point of the front line of the alliance as expander or static (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees as every builder (BuildersTM:flee, order 50)
---The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there
+--The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there; why it does not fire, in
+--the black box (order 53, dgunNo)
 --It repairs an area (order 52, pandaro; repairCase): with the push, behind its group; wounded, with wounded units of
 --ours around; fled home, arrived, with wounded units around. Not fleeing, not expander
 CommanderB = class(BuildersB)
@@ -28,6 +29,9 @@ local spGetTeamResources = Spring.GetTeamResources
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitHealth = Spring.GetUnitHealth
+local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
+local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
+local spGetUnitDefID = Spring.GetUnitDefID
 
 function CommanderB:Name()
 	return "CommanderB"
@@ -48,6 +52,8 @@ function CommanderB:Init()
 	self.dgunID = nil ---@type integer? the target of the shot given
 	self.dgunFrame, self.dgunSeen = 0, false ---@type integer, boolean when given, and its command seen
 	self.dgunName, self.dgunMetal, self.dgunAllies, self.dgunEnergy = "", 0, 0, 0 ---@type string, number, number, number
+	self.DGUN_IN = {} ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
+	self.dgunLook = 0 ---@type integer
 	self.repairing = nil ---@type string? the case of its repair: push, wounded, back (repairCase)
 	self.repairX, self.repairZ = nil, nil ---@type number?, number? where its last order of repair went
 	BuildersB.Init(self)
@@ -298,6 +304,7 @@ function CommanderB:dgun(frame)
 		local firing = spGetUnitCurrentCommand(self.id) == CMD.MANUALFIRE
 		self.dgunSeen = self.dgunSeen or firing
 		if firing or not self.dgunSeen and frame - self.dgunFrame <= BuildersTM.ORDER_GRACE then
+			self:dgunNo(frame, "pending", 0, 0)
 			return
 		end
 		self:dgunLine(frame)
@@ -307,6 +314,7 @@ function CommanderB:dgun(frame)
 	local energy = range > 0 and spGetTeamResources(self.ai.id, "energy") or 0
 	local x, _, z = spGetUnitPosition(self.id)
 	if energy <= cost or not x then
+		self:dgunNo(frame, "energy", energy, 0)
 		return
 	end
 	local near = self:nearAllies(x, z, range + (UNIT.dgunHalf or 0))
@@ -329,6 +337,70 @@ function CommanderB:dgun(frame)
 		self.DGUN_PARAMS[4] = BEST.id
 		self.game:GiveOrder(self.id, CMD.INSERT, self.DGUN_PARAMS, CMD.OPT_ALT, "1-1")
 	end
+	self:dgunNo(frame, not BEST and "look" or nil, energy, near)
+end
+
+--order 53, the black box only: a line dgunno for every real enemy (the engine, not EnemyAM) mobile of the ground, not
+--a commander, that comes within the range of the dgun (it was not there at the look before) while no shot is given:
+--why (pending: a shot waits for its command; energy: not more than a shot costs; with look, of the enemy: type, EnemyAM
+--does not know its type; place, EnemyAM has no place of it, or one out of the range; allies, the metal of the alliance
+--in its strip is more than its own; other). why nil: a shot is given, no line; near: the allies of nearAllies
+function CommanderB:dgunNo(frame, why, energy, near)
+	local range = self.UNIT.dgunRange or 0
+	local x, _, z = spGetUnitPosition(self.id)
+	if not DebugGM.BLACKBOX or range <= 0 or not x then
+		return
+	end
+	self.dgunLook = self.dgunLook + 1
+	local IN, look, allyId, DEFS = self.DGUN_IN, self.dgunLook, self.ai.allyId, self.ai.armygm.DEFS
+	for _, id in ipairs(spGetUnitsInCylinder(x, z, range) or {}) do --CAUTION: a table, the black box only
+		local TARGET = spGetUnitAllyTeam(id) ~= allyId and DEFS[spGetUnitDefID(id) or 0] ---@type table|false
+		local ground = TARGET and not TARGET.isImmobile and TARGET.mtype ~= "air" and TARGET.mtype ~= "sub"
+		if ground and TARGET.category ~= "commander" then
+			local enters = IN[id] ~= look - 1
+			IN[id] = look
+			if enters and why then
+				self:dgunNoLine(frame, id, TARGET, why, energy, near, x, z)
+			end
+		end
+	end
+	for id, seen in pairs(IN) do
+		if seen ~= look then
+			IN[id] = nil
+		end
+	end
+end
+
+--"[SGO bb] <frame> <team> dgunno unit=10 target=500 def=leghelios metal=160 distance=200 why=allies allies=240
+--energy=1800" (dgunNo); with look, the reason of the enemy
+function CommanderB:dgunNoLine(frame, id, TARGET, why, energy, near, x, z)
+	local targetX, _, targetZ = spGetUnitPosition(id)
+	local ENEMY = self.ai.enemyam.ENEMIES[id]
+	local range, allies = self.UNIT.dgunRange, 0
+	if why == "look" then
+		why = "other"
+		if not ENEMY or not ENEMY.UNIT then
+			why = "type"
+		elseif not ENEMY.x or (ENEMY.x - x) ^ 2 + (ENEMY.z - z) ^ 2 > range * range then
+			why = "place"
+		else
+			allies = self:stripMetal(near, x, z, ENEMY.x, ENEMY.z)
+			why = allies > (TARGET.metalCost or 0) and "allies" or why
+		end
+	end
+	local distance = targetX and math.sqrt((targetX - x) ^ 2 + (targetZ - z) ^ 2) or 0
+	local text = string.format(
+		"unit=%d target=%d def=%s metal=%d distance=%d why=%s allies=%d energy=%d",
+		self.id,
+		id,
+		TARGET.name,
+		TARGET.metalCost or 0,
+		distance,
+		why,
+		allies,
+		energy
+	)
+	DebugGM.BB(frame, self.ai.builderstm.teamId, "dgunno", text)
 end
 
 --the units of the alliance but itself within reach of x, z: in NEAR_X, NEAR_Z, NEAR_M (a building at the place of its

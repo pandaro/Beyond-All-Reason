@@ -549,6 +549,17 @@ local function newSpring(world)
 			local unit = world.units[unitID]
 			return unit and unit.team
 		end,
+		-- the units of world.units within radius of x, z (by their middle), by their IDs (order 53)
+		GetUnitsInCylinder = function(x, z, radius)
+			local OUT = {}
+			for id, unit in pairs(world.units) do
+				if unit.x and (unit.x - x) ^ 2 + (unit.z - z) ^ 2 <= radius * radius then
+					OUT[#OUT + 1] = id
+				end
+			end
+			table.sort(OUT)
+			return OUT
+		end,
 		-- the enemy team is of another ally team, every other of ours
 		GetUnitAllyTeam = function(unitID)
 			local unit = world.units[unitID]
