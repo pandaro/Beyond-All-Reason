@@ -132,7 +132,7 @@ function BuildersTM:Init()
 	self:initVote() --builders_vote.lua
 	self:initGroup() --builders_group.lua
 	self:initT2Roles() --builders_t2.lua
-	self.BIG = nil ---@type table? the big tower of ours started (builders_big.lua): id, need, defID
+	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer

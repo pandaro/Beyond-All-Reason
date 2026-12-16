@@ -2099,13 +2099,74 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.compositiontm.ChooseTower = function() -- its next job
 					return ids.armllt
 				end
-				assert.equal(5, builderstm.BIG.need)
+				assert.equal(5, builderstm.BIG[1].need)
 				local text = "bigtower event=start tower=700 def=armhlt need=5"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
 				SgoTeam.finished(world, 700)
-				assert.is_nil(builderstm.BIG)
+				assert.is_nil(builderstm.BIG[1])
 				text = "bigtower event=done tower=700 progress=1.00 workers=1"
 				assert.truthy(string.find(table.concat(world.echoes, "\n"), text, 1, true))
+			end)
+
+			-- order 48: the tower of level 2 of the defence of level 2
+			local function advanced() -- a builder of level 2 in 3, 3; the byCost of the game, armpb for it
+				SgoTeam.place(world, 40, "armack", cell(3, 3))
+				local t2 = SgoTeam.behaviour(world, 40)
+				t2.ready = true
+				world.ai.compositiontm.byCost = function(_, UNIT)
+					return { ALL = UNIT.techLevel >= 2 and { ids.armpb } or { ids.armllt, ids.armbeamer, ids.armhlt } }
+				end
+				return t2
+			end
+
+			it("the tower of level 2: always big; with the balance 0.4 voted, with 0.7 and 1.2 none", function()
+				local t2 = advanced()
+				income = 34 -- 680 / 20: it holds it
+				assert.same({ 2, 8 }, { builderstm:towerNeed(t2, ids.armpb), builderstm:towerNeed(builder, ids.armpb) })
+				foe("armwar", 640, 640) -- 270, within 900 of every cell
+				ours(801, "armwar", 640, 640)
+				ours(802, "armhlt", 400, 384) -- 270 / 710: 0.38
+				assert.is_true(builderstm:frontTower(t2, false))
+				assert.same({ ids.armpb, cell(3, 3) }, { t2.defID, world.grid:RawPosToIndex(t2.x, t2.z) })
+				assert.near(270 / 710, builderstm.VOTES[1].balance, 1e-9)
+				assert.is_true(builderstm.VOTE_BIG[ids.armpb])
+				assert.equal(0.5, builderstm.VOTES[1].nucleus) -- the armhlt within 450
+				t2:Clear()
+				world.ai.alliesam.ALL = {}
+				ours(803, "armwar", 640, 640)
+				ours(804, "armrock", 640, 640) -- 270 / 390: 0.69
+				assert.same({ 0, 0 }, { builderstm:Vote(t2), builderstm.voteStrong })
+				assert.is_false(builderstm:frontTower(t2, false))
+				world.ai.alliesam.ALL = {}
+				ours(805, "armwar", 640, 640)
+				foe("armpw", 640, 640) -- 324 / 270: 1.2, every cell left
+				assert.equal(0, builderstm:Vote(t2))
+				assert.equal(#builderstm.VOTE_CELLS, builderstm.voteStrong)
+			end)
+
+			it("a big one of level 1 and one of level 2 under way together; two of level 2 not", function()
+				local t2 = advanced()
+				world.ai.compositiontm.ChooseTower = function() -- their next jobs
+					return ids.armllt
+				end
+				builder.job, builder.key, builder.defID = "defence", 1, ids.armhlt -- it goes to make a big one
+				assert.is_false(builderstm:bigBlocked(t2, ids.armpb))
+				assert.is_true(builderstm:bigBlocked(builder, ids.armhlt))
+				create(700, "armhlt", 600, 600, 20)
+				t2.job, t2.key, t2.defID = "defence", 2, ids.armpb
+				assert.is_true(builderstm:bigBlocked(t2, ids.armpb)) -- it goes to make one
+				create(701, "armpb", 640, 640, 40)
+				assert.same({ 700, 701 }, { builderstm.BIG[1].id, builderstm.BIG[2].id })
+				t2.buildingID = nil
+				t2:Clear()
+				assert.is_true(builderstm:bigBlocked(t2, ids.armpb)) -- started
+				SgoTeam.finished(world, 700)
+				assert.same({ false, true }, {
+					builderstm:bigBlocked(builder, ids.armhlt),
+					builderstm:bigBlocked(t2, ids.armpb),
+				})
+				SgoTeam.finished(world, 701)
+				assert.is_false(builderstm:bigBlocked(t2, ids.armpb))
 			end)
 
 			it(

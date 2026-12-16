@@ -181,7 +181,7 @@ local ADVANCED = {
 		buildTime = 9500,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab" },
+		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb" },
 	},
 	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
 	{ name = "armfus", category = "energy", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
@@ -286,6 +286,23 @@ UNITS[#UNITS + 1] = {
 	DPS_METAL = { G = 150 / 340, A = 0, S = 0, W = 150 / 340 },
 	hpMetal = 3000 / 340,
 	maxRange = 400,
+}
+
+-- the tower of level 2 of Armada (FactionLists.t2tower, order 48), last: the IDs before stay; armack builds it
+UNITS[#UNITS + 1] = {
+	name = "armpb",
+	category = "turret",
+	isImmobile = true,
+	xsize = 2,
+	zsize = 2,
+	metalCost = 680,
+	hp = 3000,
+	techLevel = 2,
+	RANGE = { G = 730, A = 0, S = 0, W = 730 },
+	DPS = { G = 300, A = 0, S = 0, W = 300 },
+	DPS_METAL = { G = 300 / 680, A = 0, S = 0, W = 300 / 680 },
+	hpMetal = 3000 / 680,
+	maxRange = 730,
 }
 
 local function newDefs()

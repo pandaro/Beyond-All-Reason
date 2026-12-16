@@ -21,6 +21,8 @@
 ---@field afusion string the advanced fusion reactor, that the advanced builders build when the energy is needed
 ---@field aconverter string the advanced energy converter, that the advanced builders build
 ---@field special string the special tower of the ground, that the vote allows where the balance leaves the big ones
+---@field t2tower string the tower of level 2 of the ground of the advanced builders, the pop-up laser (order 48): always
+---big (BuildersTM:towerNeed); the other towers of level 2 stay out (CompositionTM:byCost)
 
 ---@type table<string, FactionList>
 FactionLists = {
@@ -45,6 +47,7 @@ FactionLists = {
 		afusion = "armafus",
 		aconverter = "armmmkr",
 		special = "armclaw",
+		t2tower = "armpb",
 	},
 	cor = {
 		commander = "corcom",
@@ -67,6 +70,7 @@ FactionLists = {
 		afusion = "corafus",
 		aconverter = "cormmkr",
 		special = "cormaw",
+		t2tower = "corvipe",
 	},
 	leg = {
 		commander = "legcom",
@@ -89,5 +93,6 @@ FactionLists = {
 		afusion = "legafus",
 		aconverter = "legadveconv",
 		special = "legdtr",
+		t2tower = "legapopupdef",
 	},
 }

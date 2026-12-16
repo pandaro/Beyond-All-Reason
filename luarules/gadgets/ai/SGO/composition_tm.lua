@@ -7,6 +7,7 @@
 CompositionTM = class(Module)
 
 shard_include("toolbox")
+shard_include("faction_lists")
 shard_include("utility")
 shard_include("debug_gm")
 
@@ -309,7 +310,9 @@ function CompositionTM:TowerOf(BUILDER, layer, kind)
 end
 
 --the towers of towersOf by their metal cost, the cheapest first (of two, the lowest def ID), and the light ones; once a
---builder and a layer, with a line [SGO tactic] towers
+--builder and a layer, with a line [SGO tactic] towers. Of an advanced builder (order 48) the tower of level 2 of its
+--side too (FactionLists.t2tower), if it builds it and hits the layer: only here, so that towersOf and ChooseTower, of the
+--orders and of the defence of the points, stay of level 1
 function CompositionTM:byCost(BUILDER, layer)
 	local BY_LAYER = self.BY_COST[BUILDER.defId] or {}
 	self.BY_COST[BUILDER.defId] = BY_LAYER
@@ -319,6 +322,15 @@ function CompositionTM:byCost(BUILDER, layer)
 	local DEFS, ALL, LIGHT, NAMES = self.ai.armygm.DEFS, {}, {}, {}
 	for n, defId in ipairs(self:towersOf(BUILDER, layer)) do
 		ALL[n] = defId
+	end
+	local FACTION = FactionLists[BUILDER.side] ---@type FactionList?
+	local T2 = FACTION and (BUILDER.techLevel or 1) >= 2 and self.ai.armygm.UNITS[FACTION.t2tower] ---@type table?
+	local builds = false
+	for _, name in ipairs(T2 and BUILDER.BUILDS or {}) do
+		builds = builds or name == FACTION.t2tower
+	end
+	if builds and T2.DPS[layer] > 0 and T2.RANGE[layer] > 0 then
+		ALL[#ALL + 1] = T2.defId
 	end
 	table.sort(ALL, function(a, b)
 		local costA, costB = DEFS[a].metalCost, DEFS[b].metalCost
