@@ -795,6 +795,13 @@ local function newAI(world)
 		AirAlly = function()
 			return world.airAlly == true
 		end,
+		-- the commanders of the alliance, points of the line (order 49)
+		COMMANDER_X = {},
+		COMMANDER_Z = {},
+		commanderVersion = 0,
+		CommanderAt = function(self, ...)
+			return world.env.AlliesAM.CommanderAt(self, ...)
+		end,
 		-- the places promised to the builders of the alliance: world.promises, builder unit ID -> PROMISE
 		Promise = function(_, teamId, builderID, x, z, halfX, halfZ, arrive)
 			world.promises[builderID] =
@@ -1237,6 +1244,7 @@ function SgoTeam.load(world)
 	env.VFS.Include(ROOT .. "SGO/military_tm.lua") -- the missions add their options to TacticTM before its Init
 	env.VFS.Include(ROOT .. "SGO/builders_tm.lua")
 	env.VFS.Include(ROOT .. "SGO/builders_b.lua")
+	env.VFS.Include(ROOT .. "SGO/commander_b.lua")
 	env.VFS.Include(ROOT .. "SGO/nanos_b.lua")
 	for _, className in ipairs({ "BuildingsTM", "EconomyTM", "PlacementTM", "TacticTM", "BuildersTM" }) do
 		local module = newModule(world, className)
@@ -1424,10 +1432,12 @@ function SgoTeam.engineUnit(world, unitID)
 	}
 end
 
--- a BuildersB (or className) on the unit, with its Init done, as BehaviourFactory makes it
+-- a BuildersB, CommanderB on a commander (or className) on the unit, with its Init done, as BehaviourFactory makes it
 function SgoTeam.behaviour(world, unitID, className)
-	local behaviour = world.env[className or "BuildersB"]()
 	local engineUnit = SgoTeam.engineUnit(world, unitID)
+	local UNIT = world.ai.armygm.UNITS[engineUnit:Name()]
+	className = className or (UNIT and UNIT.category == "commander" and "CommanderB" or "BuildersB")
+	local behaviour = world.env[className]()
 	behaviour:SetAI(world.ai)
 	behaviour:SetUnit({
 		engineID = unitID,

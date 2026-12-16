@@ -11,7 +11,7 @@
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
 --  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
---  After the opening the commander takes the spots of our half of the map (BuildersTM:commanderJob)
+--  After the opening the commander takes the spots of our half of the map (CommanderB:Job)
 Openings = {
 	--TEMPORARY, all the numbers: a first tuning, to be measured
 	START_MEX = 3, --@tune 2 6 extractors of the start at most

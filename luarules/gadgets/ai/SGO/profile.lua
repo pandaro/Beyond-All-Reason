@@ -218,7 +218,7 @@ function Profile.Install()
 		return
 	end
 	Profile.installed = true
-	for _, name in ipairs({ "behaviour", "builders_b", "labs_b", "nanos_b", "military_b" }) do
+	for _, name in ipairs({ "behaviour", "builders_b", "commander_b", "labs_b", "nanos_b", "military_b" }) do
 		shard_include(name)
 	end
 	local SEEN = { [Profile] = true, [Spring] = true }

@@ -2,15 +2,17 @@
 --sections, one a team. A perceiver of BuildingsTM; every team of SGO makes the same line from the same data.
 --The enemy is the way from the middle of the starts of the teams of the alliance alive to the middle of the starts of
 --the enemy teams alive known; without them, the mirror of the first through the middle of the map. Across is square to
---it. The points are the extractors finished and the armed buildings of the ground finished (category turret, a range
---on the ground) of every team of the alliance alive (AlliesAM), of SGO or not. A point is on the line if no other point
---is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a ahead of it is at least a
---across. The line joins them in order across, and its two ends go on across to the edge of the map. It is cut across
+--it. The points are the extractors finished and the armed buildings of the ground finished (category turret, a range on
+--the ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) a commander of SGO that
+--expands or is the static, ahead of the line made without it (commanderPoints). A point is on the line if no other
+--point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a ahead of it is at least
+--a across. The line joins them in order across, and its two ends go on across to the edge of the map. It is cut across
 --by the cuts of the areas (order 43): a team on a side has the line up to the edge.
 --The section of the team is the cells of GridGM that its part of the line goes through, in order; Line gives their
 --centres. Made again when an extractor or an armed building of the alliance is finished or dies, and at every round of
---AlliesAM (a team dead, a unit of an ally). Drawn: the section on the channel of BuildingsTM, and the part of the line
---of the team and its cuts with markers on the map (DebugGM.LINES.front); a line line in the black box at every change.
+--AlliesAM (a team dead, a unit of an ally), and when a commander changes cell. Drawn: the section on the channel of
+--BuildingsTM, and the part of the line of the team and its cuts with markers on the map (DebugGM.LINES.front); a line
+--line in the black box at every change.
 --The areas (order 43, pandaro: "not my lane, not my problem"): made once, at the first turn with the enemy starts
 --known and the ground of a bot linked (ControlAM), and again only when a team of the alliance dies; every team makes
 --the same from the same data. Our half: the cells closer on foot (PathGM:Dijkstra on the ground of a bot) to the
@@ -34,6 +36,7 @@ local spGetUnitPosition = Spring.GetUnitPosition
 function BuildingsTM:initLine()
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
 	self.lineRound = nil ---@type integer? the round of AlliesAM the line was made at
+	self.lineCommanders = nil ---@type integer? the commanderVersion of AlliesAM the line was made at
 	self.POINT_X, self.POINT_Z = {}, {} ---@type number[], number[] the points, then the ones on the line
 	self.ON = {} ---@type integer[] the points on the line, by place in POINT_X, in order across
 	self.ACROSS = {} ---@type number[] point -> how far across
@@ -330,6 +333,10 @@ function BuildingsTM:Passed(x, z)
 	if self.frontCount == 0 then
 		return nil
 	end
+	return self:behindLine(x, z)
+end
+
+function BuildingsTM:behindLine(x, z) --x, z is on our side of the line as it is now (Passed)
 	local LX, LZ, wayX, wayZ = self.LINE_X, self.LINE_Z, self.wayX, self.wayZ
 	local across = z * wayX - x * wayZ
 	for n = 1, self.lineCount - 1 do
@@ -344,9 +351,10 @@ function BuildingsTM:Passed(x, z)
 end
 
 function BuildingsTM:lineCheck()
-	local round = self.ai.alliesam.round
-	if self.lineDirty or round ~= self.lineRound then
-		self.lineRound = round
+	local alliesam = self.ai.alliesam
+	local round, commanders = alliesam.round, alliesam.commanderVersion
+	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders then
+		self.lineRound, self.lineCommanders = round, commanders
 		self:makeLine()
 	end
 end
@@ -425,6 +433,23 @@ function BuildingsTM:linePoints()
 	end
 	Toolbox.ClearTail(XS, count)
 	Toolbox.ClearTail(ZS, count)
+	return count
+end
+
+--order 49: the commanders of the alliance that expand or are the static (AlliesAM:CommanderAt) ahead of the line made
+--without them, points too (a commander does not take the line back); how many points now
+function BuildingsTM:commanderPoints()
+	local alliesam, XS, ZS, count = self.ai.alliesam, self.POINT_X, self.POINT_Z, self.pointCount
+	if self.lineCount == 0 then
+		return count
+	end
+	for _, team in ipairs(alliesam.TEAMS) do
+		local x, z = alliesam.COMMANDER_X[team], alliesam.COMMANDER_Z[team]
+		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) then
+			count = count + 1
+			XS[count], ZS[count] = x, z
+		end
+	end
 	return count
 end
 
@@ -546,6 +571,11 @@ function BuildingsTM:makeLine()
 	if self:lineWay() then
 		self.pointCount = self:linePoints()
 		self.lineCount = self:joinLine(self:onLine(self.pointCount))
+		local points = self:commanderPoints()
+		if points > self.pointCount then
+			self.pointCount = points
+			self.lineCount = self:joinLine(self:onLine(points))
+		end
 		self:areaCheck()
 		count, changed = self:lineCells()
 	end

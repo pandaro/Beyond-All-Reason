@@ -57,12 +57,6 @@ local BASE_JOBS = {
 	t2lab = true,
 }
 
---order 14 (pandaro): under this part of its health the commander leaves its job and goes home; it expands again with its
---health full (flee)
-local COMMANDER_HOME = 0.9 --@tune 0.75 0.9
---order 43: the commander with nothing to do goes to the cell of its section closest to it if it is farther than this,
---in elmos
-local COMMANDER_WAIT = 256 --@tune 128 512
 --order 31 (pandaro, P7): under this part of its health any other builder leaves its job too, to a turret of ours or home
 --(flee); back with its health full
 local BUILDER_FLEE = 0.9 --@tune 0.75 0.9
@@ -300,54 +294,6 @@ function BuildersTM:Planned(layer, x, z)
 	return false
 end
 
---order 43 (pandaro): the commander after the opening, out of home: the closest extractor with the rule of the others
---(expanderMex), else the nano turret behind a big tower (frontNano, order 44), else a tower on its section of the line
---as a static (frontTower: an urgent one first, then the best vote, order 44), else to the cell of its section closest
---to it (BuildingsTM:ClosestFront), where it waits. Never a radar, never the help of the lab. True
-function BuildersTM:commanderJob(builder)
-	if self:expanderMex(builder) then
-		return true
-	elseif self:frontNano(builder) then
-		return true
-	elseif self:frontTower(builder, true) or self:frontTower(builder, false) then
-		return true
-	end
-	local x, _, z = spGetUnitPosition(builder.id)
-	local frontX, frontZ, distance = nil, nil, 0 ---@type number?, number?, number
-	if x then
-		frontX, frontZ, distance = self.ai.buildingstm:ClosestFront(x, z)
-	end
-	builder:Wait()
-	if frontX and distance > COMMANDER_WAIT * COMMANDER_WAIT then
-		builder:Move(frontX, frontZ)
-	end
-	builder.need = "commander:wait"
-	return true
-end
-
---order 43 (pandaro): the commander stays at the front until the first enemy unit of level 2 is seen (EnemyAM.T2_SEEN
---over 0 for any enemy team), then it goes home and stays there as one fled (home) to the end: a line commander
---event=t2back
-function BuildersTM:t2Back(builder, part, frame)
-	if builder.t2back then
-		return
-	end
-	local seen = false
-	for _, count in pairs(self.ai.enemyam.T2_SEEN or {}) do
-		seen = seen or count > 0
-	end
-	if not seen then
-		return
-	end
-	builder.t2back = true
-	if DebugGM.BLACKBOX then
-		DebugGM.BB(frame, self.teamId, "commander", string.format("unit=%d event=t2back", builder.id))
-	end
-	if not builder.home then
-		self:leave(builder, part, frame)
-	end
-end
-
 function BuildersTM:Doing(job) --the builders on the job of the opening
 	local count = 0
 	for _, builder in ipairs(self.LIST) do
@@ -469,14 +415,15 @@ function BuildersTM:BBDead(builder)
 	local gridgm = self.ai.gridgm
 	local diagonal = math.sqrt(gridgm.elmoMapSizeX ^ 2 + gridgm.elmoMapSizeZ ^ 2)
 	local text = string.format(
-		"unit=%d def=%s job=%s need=%s role=%s base=%d part=%.3f",
+		"unit=%d def=%s job=%s need=%s role=%s base=%d part=%.3f step=%d",
 		builder.id,
 		builder.UNIT.name,
 		tostring(builder.job),
 		tostring(builder.need),
 		self.ai.tactictm:BuilderRole(builder),
 		base,
-		base < 0 and -1 or base / diagonal
+		base < 0 and -1 or base / diagonal,
+		builder.step or 0 --of the commander (CommanderB)
 	)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "bdead", text)
 end
@@ -551,7 +498,7 @@ function BuildersTM:roleJob(builder)
 	if builder.home then --fled home: the jobs of the base (limitOf)
 		return self:intentJob(builder, true)
 	elseif builder.isCommander then
-		return self:commanderJob(builder)
+		return builder:Job() --CommanderB
 	end
 	local role = tactictm:BuilderRole(builder)
 	if role == "static" then
@@ -1540,6 +1487,10 @@ function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
 	self:postsTurn(frame)
+	local commander = self:Commander()
+	if commander then
+		commander:Turn(frame) --CommanderB
+	end
 	self:lookLine(frame)
 	local retries = 0
 	local allowed = RETRIES * Schedule.Steps(self, "stepFrame", frame) --the retries owed since the last turn
@@ -1586,7 +1537,7 @@ function BuildersTM:ecoDrop(builder)
 	return true
 end
 
---a builder under its part of the health (COMMANDER_HOME the commander, BUILDER_FLEE the others, a static too) leaves its
+--a builder under BUILDER_FLEE of its health (a static too; the commander has its own flight, CommanderB:Flee) leaves its
 --job, given up (release: its place is free for another): to the closest turret of the alliance that it reaches, closer
 --than the middle of the base, which it guards (Guard: it repairs it); else home, as the commander always: a job of the
 --base or it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. With its
@@ -1598,11 +1549,10 @@ function BuildersTM:flee(frame)
 		if builder.ready and health and most > 0 then
 			local part = health / most
 			if builder.isCommander then
-				self:t2Back(builder, part, frame)
-			end
-			if not builder.home and part < (builder.isCommander and COMMANDER_HOME or BUILDER_FLEE) then
+				builder:Flee(part, frame)
+			elseif not builder.home and part < BUILDER_FLEE then
 				self:leave(builder, part, frame)
-			elseif builder.home and part >= 1 and not builder.t2back then
+			elseif builder.home and part >= 1 then
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
 				builder:Wait()
@@ -1639,12 +1589,13 @@ function BuildersTM:leave(builder, part, frame)
 	self:posts(nil)
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"unit=%d def=%s event=leave health=%.2f to=%s job=%s",
+			"unit=%d def=%s event=leave health=%.2f to=%s job=%s ratio=%.2f",
 			builder.id,
 			builder.UNIT.name,
 			part,
 			builder.fleeTo,
-			tostring(job)
+			tostring(job),
+			builder.fleeRatio or -1
 		)
 		DebugGM.BB(frame, self.teamId, "bflee", text)
 	end
@@ -1658,18 +1609,19 @@ function BuildersTM:goHome(builder) --a job of the base, else to the middle of t
 	end
 end
 
---the end of a flight, how (back, dead): a line bflee of the black box
+--the end of a flight, how (back, dead): a line bflee of the black box, ratio of CommanderB:Flee (-1 the others)
 function BuildersTM:FleeEnd(builder, how, frame)
 	builder.home = false
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"unit=%d def=%s event=%s to=%s job=%s seconds=%d",
+			"unit=%d def=%s event=%s to=%s job=%s seconds=%d ratio=%.2f",
 			builder.id,
 			builder.UNIT.name,
 			how,
 			tostring(builder.fleeTo),
 			tostring(builder.fleeJob),
-			math.floor((frame - builder.fleeFrame) / Toolbox.SECOND)
+			math.floor((frame - builder.fleeFrame) / Toolbox.SECOND),
+			builder.fleeRatio or -1
 		)
 		DebugGM.BB(frame, self.teamId, "bflee", text)
 	end

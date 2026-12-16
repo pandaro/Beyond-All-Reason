@@ -75,9 +75,21 @@ function AlliesAM:Init()
 	end
 	self.ALLY = grid:NewLayer(resetCell) --CAUTION: another table every round, do not keep it
 	self.NEXT_ALLY = grid:NewLayer(resetCell) --the ALLY of this round, not finished
+	--order 49: the commander of every team of SGO that expands or is the static, a point of the front line (CommanderAt)
+	self.COMMANDER_X, self.COMMANDER_Z = {}, {} ---@type table<integer, number?>, table<integer, number?> team -> x, z
+	self.commanderVersion = 0 ---@type integer one more at every change
 	self:register()
 	self:initPlayers(self.TEAMS)
 	self:EchoDebug("AlliesAM STOP")
+end
+
+--order 49: the commander of the team at x, z (the centre of its cell), a point of the front line of the alliance
+--(BuildingsTM:makeLine); nil, nil if it is none
+function AlliesAM:CommanderAt(team, x, z)
+	if self.COMMANDER_X[team] ~= x or self.COMMANDER_Z[team] ~= z then
+		self.COMMANDER_X[team], self.COMMANDER_Z[team] = x, z
+		self.commanderVersion = self.commanderVersion + 1
+	end
 end
 
 function AlliesAM:Update() --the dead of the last turn forgotten, then the steps owed since it

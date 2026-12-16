@@ -806,64 +806,6 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it(
-			"send the commander home under COMMANDER_HOME of its health; it expands again when full (order 14)",
-			function()
-				world.env.DebugGM.BLACKBOX = true
-				energyFine()
-				commander:OwnerBuilt()
-				local UNITS = world.ai.armygm.UNITS
-				world.units[10].health = 91
-				builderstm:flee(world.frame)
-				assert.is_false(commander.home)
-				world.units[10].health = 89
-				builderstm:flee(world.frame)
-				assert.same(
-					{ true, "home", 1 },
-					{ commander.home, builderstm:limitOf(commander), builderstm.counts.home }
-				)
-				assert.are_not.equal("mex", commander.job)
-				assert.is_false(builderstm:orderAllowed(commander, ids.armestor, 384, 384))
-				local x, z = world.units[10].x, world.units[10].z
-				assert.same({ true, false }, {
-					builderstm:mayHelp(commander, x, z, 384, 384, UNITS.armllt),
-					builderstm:mayHelp(commander, x, z, 1950, 1950, UNITS.armsolar),
-				})
-				world.units[10].health = 99
-				builderstm:flee(world.frame)
-				assert.is_true(commander.home)
-				world.units[10].health = 100
-				builderstm:flee(world.frame)
-				assert.same({ false, true }, { commander.home, commander.waiting })
-				assert.is_nil(builderstm:limitOf(commander))
-				local lines = 0
-				for _, line in ipairs(world.echoes) do
-					lines = lines + (line:find("bflee unit=10 def=armcom event=") and 1 or 0)
-				end
-				assert.equal(2, lines)
-			end
-		)
-
-		it("send the commander home to the end when an enemy unit of level 2 is seen (order 43)", function()
-			world.env.DebugGM.BLACKBOX = true
-			energyFine()
-			commander:OwnerBuilt()
-			world.units[10].health = 100
-			world.ai.enemyam.T2_SEEN = { [SgoTeam.ENEMY_TEAM] = 0 }
-			builderstm:flee(world.frame)
-			assert.is_false(commander.home)
-			world.ai.enemyam.T2_SEEN[SgoTeam.ENEMY_TEAM] = 1
-			builderstm:flee(world.frame)
-			assert.same({ true, true, "home" }, { commander.home, commander.t2back, builderstm:limitOf(commander) })
-			builderstm:flee(world.frame) -- its health full: it stays
-			assert.is_true(commander.home)
-			local lines = 0
-			for _, line in ipairs(world.echoes) do
-				lines = lines + (line:find("commander unit=10 event=t2back", 1, true) and 1 or 0)
-			end
-			assert.equal(1, lines)
-		end)
-
-		it(
 			"send a builder under BUILDER_FLEE of its health to guard our turret closer than the base, else home",
 			function()
 				world.env.DebugGM.BLACKBOX = true
@@ -968,7 +910,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(world.promises[10])
 		end)
 
-		it("write a line bdead of a builder that dies: its job, need and role, how far from the base centre", function()
+		it("write a line bdead of a builder that dies: job, need, role, base, step", function()
 			world.env.DebugGM.BLACKBOX = true
 			world.frame = 77
 			local job, need = commander.job, commander.need
@@ -978,7 +920,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			local diagonal = math.sqrt(world.grid.elmoMapSizeX ^ 2 + world.grid.elmoMapSizeZ ^ 2)
 			commander:OwnerDead()
 			local line = string.format(
-				"[SGO bb] 77 %d bdead unit=10 def=armcom job=%s need=%s role=expansion base=%d part=%.3f",
+				"[SGO bb] 77 %d bdead unit=10 def=armcom job=%s need=%s role=expansion base=%d part=%.3f step=1",
 				SgoTeam.TEAM,
 				job,
 				need,

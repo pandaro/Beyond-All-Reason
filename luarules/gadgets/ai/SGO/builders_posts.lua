@@ -9,7 +9,8 @@
 --finishes a job (Ready), not at every turn: with fewer wanted, the expander with no extractor now is a helper, else the
 --next one that finishes. An expander with no extractor nor geothermal keeps its post and helps meanwhile: it looks at
 --the extractors again when the count is made.
---A helper follows one builder with one order (follow: a guard): the static (of level 2, else of level 1), the first of
+--A helper follows one builder with one order (follow: a guard): the static (of level 2, else of level 1, else the
+--commander as the static, CommanderB), the first of
 --the extractors of level 2, the eco (of level 2, else of level 1): the one with the highest need / (1 + buildpower of
 --its helpers / its own buildpower); of two as high the one with less help, then static, extractors, eco. An expander of
 --level 1 only when every other with a need over 0 has helpers with its own buildpower at least (half of its time is
@@ -53,7 +54,7 @@ end
 --the commander counts as an expander (it expands, alive and not fled)
 function BuildersTM:commanderExpands()
 	local commander = self:Commander()
-	return commander ~= nil and commander.ready and not commander.home and not commander.t2back
+	return commander ~= nil and commander.ready and not commander.home and commander.step == 1
 end
 
 --pandaro: 3 x the free and safe spots / the spots of the area, rounded, from 1 to 3; 3 before the areas
@@ -308,8 +309,11 @@ function BuildersTM:leaderOf(kind) --the builder that a helper follows for kind,
 	end
 	if self:leads(first) then
 		return first
+	elseif self:leads(second) then
+		return second
 	end
-	return self:leads(second) and second or nil
+	local commander = kind == "static" and not second and self:Commander() --order 49: the commander is the static
+	return commander and commander.step == 2 and self:leads(commander) and commander or nil
 end
 
 --the need of kind at leader, 0 to 1 (see the top)
@@ -471,12 +475,12 @@ function BuildersTM:postsMinute(frame)
 	DebugGM.BB(frame, self.teamId, "posts", text)
 end
 
-function BuildersTM:commanderText() --what the commander does, for the line posts
+function BuildersTM:commanderText() --what the commander does, for the line posts: home, else its step (CommanderB)
 	local commander = self:Commander()
 	if not commander then
 		return "none"
 	end
-	return commander.home and "home" or self:commanderExpands() and "expansion" or "other"
+	return commander.home and "home" or commander:StepName()
 end
 
 --the jobs of a builder of level 2 by its post: mex the advanced extractors; eco the jobs of today but the advanced

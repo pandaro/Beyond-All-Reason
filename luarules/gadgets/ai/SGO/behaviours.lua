@@ -1,12 +1,14 @@
 shard_include("builders_b")
+shard_include("commander_b")
 shard_include("labs_b")
 shard_include("nanos_b")
 shard_include("military_b")
 shard_include("faction_lists")
 shard_include("toolbox")
 
--- the behaviours of a unit, by unit name: BuildersB on the commanders of every side and on the builders of the labs that
--- they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB on their nano turrets. The
+-- the behaviours of a unit, by unit name: CommanderB (a BuildersB) on the commanders of every side, BuildersB on the
+-- builders of the labs that they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB
+-- on their nano turrets. The
 -- same on the advanced labs that those builders build but the ones of planes, and on their builders. LabsB on the labs
 -- of planes of level 1 too, for the role of the air
 local BEHAVIOURS = {} ---@type table<string, table[]>
@@ -39,7 +41,7 @@ local function addAirLabs(BUILDER)
 end
 
 for _, FACTION in pairs(FactionLists) do
-	BEHAVIOURS[FACTION.commander] = { BuildersB }
+	BEHAVIOURS[FACTION.commander] = { CommanderB }
 	BEHAVIOURS[FACTION.builder] = { BuildersB }
 	BEHAVIOURS[FACTION.lab] = { LabsB }
 	BEHAVIOURS[FACTION.nano] = { NanosB }

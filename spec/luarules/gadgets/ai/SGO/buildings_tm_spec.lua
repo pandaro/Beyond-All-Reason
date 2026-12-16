@@ -899,6 +899,25 @@ describe("SGO BuildingsTM", function()
 			assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
 		end)
 
+		it("takes a commander that expands or is the static as a point only ahead of it (order 49)", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local alliesam = world.ai.alliesam
+			local function state() -- the points, and 630, 630 behind the line
+				local passed = buildingstm:Passed(630, 630)
+				return { buildingstm.pointCount, passed }
+			end
+			alliesam.CommanderAt = world.env.AlliesAM.CommanderAt
+			assert.same({ 4, false }, state())
+			alliesam:CommanderAt(TEAM, 640, 640) -- ahead of the line between the tower and 102: on it now
+			assert.same({ 5, true }, state())
+			alliesam:CommanderAt(TEAM, 384, 384) -- behind: the line does not go back
+			assert.same({ 4, false }, state())
+			alliesam:CommanderAt(TEAM, nil, nil) -- it helps, or dead
+			assert.same({ 4, false }, state())
+		end)
+
 		it("faces the mirror of the allies through the middle of the map without enemies known", function()
 			world.ai.enemyam.STARTS = {}
 			buildingstm:Update()
