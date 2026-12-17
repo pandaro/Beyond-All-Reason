@@ -276,6 +276,7 @@ local function newLine(anchor)
 		targets = 0, --the targets it had, the black box
 		SEEN = {}, --blob ID -> true, the targets it had; false, a blob out of the reach of the tower (order 61)
 		outside = 0, --the blobs out of the reach of the tower of the army back, the black box (order 61)
+		rows = 1, --the most rows of a point at its last linePlaces (order 61)
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
 		called = 0, --the most units called
@@ -750,8 +751,11 @@ end
 function MilitaryTM:clearOfTowers(x, z)
 	local grid, STATIC = self.ai.gridgm, self.ai.threatam.THREAT_STATIC.G
 	local i = grid:RawPosToIndex(x, z)
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not i or STATIC:Get(i) <= 0 or not baseX then
+	if not i or STATIC:Get(i) <= 0 then
+		return x, z
+	end
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre() --only here: it goes through our buildings (order 61)
+	if not baseX then
 		return x, z
 	end
 	local length = mathSqrt(Toolbox.DistanceSquared(x, z, baseX, baseZ))
@@ -789,9 +793,13 @@ end
 --every unit of the line to its place (order 42; order 50, pandaro): the units in order along the line (from the first
 --point of linePoints to the last: lineKey; by their place, else where they are), so they do not cross and keep their
 --order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
---of its metal falls (weightPoint). The place: on its point (order 59, pandaro), out of the fire of the enemy towers
---(clearOfTowers), the units of a point across the way to the enemy (lineEnemySide), a unit every LINE_SPACING. A MOVE only to a unit whose place moved more than LINE_MOVE since its last
---one, or that is farther than LINE_MOVE from it once that order is over
+--of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
+--the enemy (lineEnemySide), a unit every LINE_SPACING; every place out of the fire of the enemy towers (clearOfTowers,
+--order 61: every place, not only the middle). The army back at a tower of ours, its one point (order 61, pandaro): a
+--row never longer than the range on the ground of the tower, floor(range / LINE_SPACING) + 1 units at most, the others
+--in the row behind, one LINE_SPACING closer to the middle of the base, and so on; the units in the same order (rows,
+--the most rows of a point, in the line spread). A MOVE only to a unit whose place moved more than LINE_MOVE since its
+--last one, or that is farther than LINE_MOVE from it once that order is over
 function MilitaryTM:linePlaces(LINE, frame)
 	local XS, ZS, points = self:linePoints(LINE)
 	local MEMBERS, count = LINE.MEMBERS, LINE.count
@@ -820,7 +828,14 @@ function MilitaryTM:linePlaces(LINE, frame)
 	if points > 1 then
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
+	local TOWER = points == 1 and LINE.anchor == FRONT_KEY and self.army == "back" and self:towerCard(self.backTower)
+	local row = TOWER and mathFloor(TOWER.UNIT.RANGE.G / LINE_SPACING) + 1 or count --units in a row at most
+	local baseX, baseZ = nil, nil ---@type number?, number?
+	if TOWER then
+		baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	end
 	local sumX, sumZ, placed, first, before = 0, 0, 0, 1, 0
+	LINE.rows = 1
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
 		local point = points > 1 and self:weightPoint((before + after) / 2, metal, total, points) or 1
@@ -838,11 +853,22 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
-			local centreX, centreZ = self:clearOfTowers(anchorX, anchorZ)
+			local backX, backZ = -dx, -dz --the rows behind: toward the middle of the base
+			local toBase = baseX and mathSqrt(Toolbox.DistanceSquared(anchorX, anchorZ, baseX, baseZ)) or 0
+			if toBase > 0 then
+				backX, backZ = (baseX - anchorX) / toBase, (baseZ - anchorZ) / toBase
+			end
+			LINE.rows = mathMax(LINE.rows, mathFloor((last - first) / row) + 1)
 			for n = first, last do
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
-					local side = (n - (first + last) / 2) * LINE_SPACING
-					local x, z = self:linePlace(MEMBERS[n], centreX - dz * side, centreZ + dx * side, frame)
+					local behind = mathFloor((n - first) / row)
+					local rowFirst = first + behind * row
+					local rowLast = mathMin(last, rowFirst + row - 1)
+					local side, back = (n - (rowFirst + rowLast) / 2) * LINE_SPACING, behind * LINE_SPACING
+					local x = anchorX - dz * side + backX * back
+					local z = anchorZ + dx * side + backZ * back
+					x, z = self:clearOfTowers(x, z)
+					x, z = self:linePlace(MEMBERS[n], x, z, frame)
 					sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
 				end
 			end
@@ -907,7 +933,7 @@ function MilitaryTM:lineSpread(LINE, frame)
 		end
 	end
 	local text = string.format(
-		"units=%d cells=%d near=%d metal=%d wmax=%.2f wmin=%.2f maxcell=%d builder=%d bcell=%d bmetal=%d",
+		"units=%d cells=%d near=%d metal=%d wmax=%.2f wmin=%.2f maxcell=%d builder=%d bcell=%d bmetal=%d rows=%d",
 		LINE.count,
 		cells,
 		near,
@@ -917,7 +943,8 @@ function MilitaryTM:lineSpread(LINE, frame)
 		self.weightCell,
 		self.advancedID,
 		self.advancedCell,
-		builderMetal
+		builderMetal,
+		LINE.rows or 1
 	)
 	DebugGM.BB(frame, self.teamId, "spread", text)
 end

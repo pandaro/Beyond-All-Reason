@@ -266,6 +266,61 @@ describe("SGO military_escort", function()
 
 	-- order 50: the metal of the front line by the weights of the cells, 1 + enemy + builder; its place out of the fire
 	-- of the enemy towers
+	-- order 61 (pandaro): the army back at a tower of ours (armllt at 500, 400, its range 300 here), its one point; the
+	-- enemy toward +z, the middle of the base toward -z; LINE_SPACING 60: 6 units in a row at most
+	describe("the rows of the army back", function()
+		local units, LINE ---@type table, table
+
+		before_each(function()
+			militarytm.lineEnemySide = function(_, x, z)
+				return x, z + 1000
+			end
+			buildingstm.BaseCentre = function()
+				return 500, 100
+			end
+			world.DEFS[world.ids.armllt].RANGE.G = 300
+			local TOWER = M.newID()
+			SgoTeam.place(world, TOWER, "armllt", 1, 500, 400)
+			militarytm.army, militarytm.backTower = "back", TOWER
+			militarytm.POST_X[0], militarytm.POST_Z[0] = 500, 400
+			units = M.army(10)
+			LINE = frontLine(0)
+			LINE.count = 10
+			for n, behaviour in ipairs(units) do
+				behaviour.post, LINE.MEMBERS[n] = 0, behaviour
+			end
+		end)
+
+		local function rowOf(z) -- the units whose place is at z
+			local count = 0
+			for _, behaviour in ipairs(units) do
+				count = count + (behaviour.lineZ == z and 1 or 0)
+			end
+			return count
+		end
+
+		it("10 units: rows of 6 and 4, the second one LINE_SPACING closer to the middle of the base", function()
+			militarytm:linePlaces(LINE, 100)
+			assert.same({ 6, 4, 2 }, { rowOf(400), rowOf(340), LINE.rows })
+			assert.same({ 650, 400 }, { units[1].lineX, units[1].lineZ }) -- in the order of the line
+			assert.same({ 590, 340 }, { units[7].lineX, units[7].lineZ })
+		end)
+
+		it("a place under the fire of an enemy tower moves, the others stay", function()
+			local cell = world.grid:RawPosToIndex(650, 400)
+			world.threat[cell] = 100
+			militarytm:linePlaces(LINE, 100)
+			assert.is_true(world.grid:RawPosToIndex(units[1].lineX, units[1].lineZ) ~= cell)
+			assert.same({ 350, 400 }, { units[6].lineX, units[6].lineZ })
+		end)
+
+		it("without a tower: one row, as before", function()
+			militarytm.backTower = 0
+			militarytm:linePlaces(LINE, 100)
+			assert.same({ 10, 1 }, { rowOf(400), LINE.rows })
+		end)
+	end)
+
 	describe("the weights of the front line (order 50)", function()
 		local range ---@type number the range of armpw, the width of the gaussians
 		local LIST ---@type table[] the builders
