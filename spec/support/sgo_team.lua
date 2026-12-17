@@ -754,6 +754,10 @@ local function newAI(world)
 		InBases = function(_, x, z)
 			return world.inBases ~= nil and world.inBases(x, z)
 		end,
+		-- world.treads: cell -> the traffic there in metal
+		TrafficMetal = function(_, i)
+			return world.treads[i] or 0
+		end,
 		-- world.traffic: cell -> the traffic there
 		Traffic = function(_, i)
 			return world.traffic[i] or 0
@@ -1126,7 +1130,7 @@ function SgoTeam.new(spots)
 	world.deadTeams, world.stuck, world.siteless = {}, {}, {}
 	world.weak = {} ---@type table[]
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
-	world.cover, world.traffic, world.territory = {}, {}, {}
+	world.cover, world.traffic, world.territory, world.treads = {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
 	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number

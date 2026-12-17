@@ -1955,7 +1955,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
 					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-						.. " near=1.00 nano=0 balance=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
+						.. " near=1.00 nano=0 tread=0.00 balance=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
@@ -2143,6 +2143,28 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(builderstm.breachPath)
 				world.breaches = {}
 				assert.same({ 0, false }, { builderstm:openBreach(), builderstm.breachPath })
+			end)
+
+			-- order 54: the cells of the section where the enemy was seen passing, not covered
+			it("tread: the best share of the most of the cells of the section not covered the tower covers", function()
+				world.ai.buildingstm.LineCells = function()
+					return { cell(1, 2), cell(4, 2) }, 2
+				end
+				world.treads[cell(1, 2)], world.treads[cell(4, 2)] = 100, 50
+				builderstm:Vote(builder)
+				assert.same({ 1, 0.5, 1 }, {
+					voted(ids.armllt, cell(2, 2)).tread, -- 1, 2 only
+					voted(ids.armllt, cell(3, 2)).tread, -- 4, 2 only
+					voted(ids.armhlt, cell(3, 2)).tread, -- both: the best
+				})
+				local V = voted(ids.armllt, cell(2, 2))
+				assert.near(V.line + V.breach + V.choke + V.middle + V.fort + V.near + V.nano + 1, V.score, 1e-9)
+				SgoTeam.place(world, 905, "armllt", 1, 128, 640) -- covers 1, 2: it counts no more
+				builderstm:Vote(builder)
+				assert.same({ 0, 1 }, { voted(ids.armllt, cell(2, 2)).tread, voted(ids.armllt, cell(3, 2)).tread })
+				world.treads = {}
+				builderstm:Vote(builder)
+				assert.equal(0, voted(ids.armhlt, cell(3, 2)).tread)
 			end)
 
 			it("the choke: the part of the width of a neck of our lane in range, while no tower covers it", function()

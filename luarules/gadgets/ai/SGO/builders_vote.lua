@@ -8,7 +8,7 @@ shard_include("utility")
 --cells where the team may work
 --(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. For every cell every tower of the ground of
 --level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
---vote = line + breach + choke + middle + fort + near + nano, every item from 0 to 1 times its weight, none a veto:
+--vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
@@ -17,7 +17,10 @@ shard_include("utility")
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
 --line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
 --(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
---else 0, two or more 1 too (nanoItem). The distances by cells, of their centres.
+--else 0, two or more 1 too (nanoItem); tread (order 54, pandaro: where the enemy was seen passing helps to close): of
+--the cells of our section of the line not covered (coveredAt), the traffic in metal of StaticAM (TrafficMetal: the
+--armed enemies seen entering, halved in 5 minutes, and the hits taken there) over the most of those cells, the best of
+--the ones the tower covers from the cell; 0 with no traffic. The distances by cells, of their centres.
 --The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
 --to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
 --(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (coveredAt: a tower promised since)
@@ -41,6 +44,7 @@ local W_MIDDLE = 1 --@tune 0 8
 local W_FORT = 1 --@tune 0 8
 local W_NEAR = 1 --@tune 0 8
 local W_NANO = 1 --@tune 0 8
+local W_TREAD = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
@@ -78,6 +82,9 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
 	self.oursCount, self.foesCount = 0, 0 ---@type integer, integer
+	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
+	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
+	self.treadCount = 0 ---@type integer
 end
 
 -- what is covered
@@ -309,6 +316,36 @@ end
 
 -- the vote
 
+--the cells of our section of the line not covered with traffic in TREAD_X, TREAD_Z, TREAD_V (see the top, tread)
+function BuildersTM:treadCells()
+	local staticam, grid, XS, ZS, VS = self.ai.staticam, self.ai.gridgm, self.TREAD_X, self.TREAD_Z, self.TREAD_V
+	local CELLS, cells = self.ai.buildingstm:LineCells()
+	local count, most = 0, 0
+	for n = 1, cells do
+		local POS = grid.CELLS[CELLS[n]].POS
+		local metal = staticam:TrafficMetal(CELLS[n])
+		if metal > 0 and not self:coveredAt(POS.x, POS.z) then
+			count = count + 1
+			XS[count], ZS[count], VS[count] = POS.x, POS.z, metal
+			most = math.max(most, metal)
+		end
+	end
+	for k = 1, count do
+		VS[k] = VS[k] / most
+	end
+	self.treadCount = count
+end
+
+function BuildersTM:treadItem(x, z, range) --the best share of the cells of treadCells a tower of range at x, z covers
+	local best, XS, ZS, VS = 0, self.TREAD_X, self.TREAD_Z, self.TREAD_V
+	for k = 1, self.treadCount do
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			best = math.max(best, VS[k])
+		end
+	end
+	return best
+end
+
 function BuildersTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
 	local XS, ZS = self.BREACH_X, self.BREACH_Z
 	for k = 1, self.breachCount do
@@ -380,6 +417,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 	end
 	self:openBreach()
 	self:laneChokes()
+	self:treadCells()
 	self:candidates(longest)
 	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
 	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0
@@ -416,6 +454,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 				V.holds = income >= UNIT.metalCost * TOWER_INCOME
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
+				V.tread = self:treadItem(POS.x, POS.z, range)
 				V.score = W_LINE * line
 					+ W_BREACH * V.breach
 					+ W_CHOKE * V.choke
@@ -423,6 +462,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 					+ W_FORT * V.fort
 					+ W_NEAR * near
 					+ W_NANO * nano
+					+ W_TREAD * V.tread
 			end
 		end
 	end
@@ -490,7 +530,8 @@ function BuildersTM:frontTower(builder, urgent)
 end
 
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00
---near=1.00 nano=1 balance=0.30 vote=4.25 urgent=true second=armbeamer:813:3.10" (second: the next pair of another cell or tower, - if none)
+--near=1.00 nano=1 tread=0.50 balance=0.30 vote=4.75 urgent=true second=armbeamer:813:3.10" (second: the next pair of
+--another cell or tower, - if none)
 function BuildersTM:voteLine(n, count, urgent)
 	if not DebugGM.BLACKBOX then
 		return
@@ -502,8 +543,8 @@ function BuildersTM:voteLine(n, count, urgent)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
 	end
 	local text =
-		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d balance=%.2f vote=%.2f"
-			.. " urgent=%s second=%s"
+		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
+			.. " vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -519,6 +560,7 @@ function BuildersTM:voteLine(n, count, urgent)
 			V.fort,
 			V.near,
 			V.nano,
+			V.tread,
 			V.balance,
 			V.score,
 			tostring(urgent),
