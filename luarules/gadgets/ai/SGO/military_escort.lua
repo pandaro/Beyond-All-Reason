@@ -140,8 +140,10 @@ function MilitaryTM:lookPosts(frame)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local free = SQUAD.state ~= "forming" or SQUAD.MISSION or SQUAD.gone
 		for _, behaviour in ipairs(SQUAD.MEMBERS) do
-			if free or not (behaviour.post and ORDER[behaviour.post]) then
+			if free then --out of the lines: in line again only at its place
 				behaviour.post, behaviour.lineX, behaviour.inLine = nil, nil, false
+			elseif not (behaviour.post and ORDER[behaviour.post]) then
+				behaviour.post, behaviour.lineX = nil, nil
 			end
 		end
 		SQUAD.escorting = SQUAD.escorting and not free
@@ -216,8 +218,8 @@ function MilitaryTM:lineUnit(behaviour)
 		return false
 	end
 	local post = self:postOf(behaviour, x, z)
-	if post ~= behaviour.post then
-		behaviour.post, behaviour.lineX, behaviour.inLine = post, nil, false
+	if post ~= behaviour.post then --in line it stays (order 54ter)
+		behaviour.post, behaviour.lineX = post, nil
 	end
 	return behaviour.post ~= nil
 end
@@ -712,7 +714,8 @@ end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the group of the push (order 53,
 --pandaro: who fires from afar stops at its range, who has a short one goes on) and of a hunt (order 54); the place. A
---unit within LINE_MOVE of its place is in line (inLine, order 54) until it takes another post
+--unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
+--its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local far = LINE_MOVE * LINE_MOVE
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
@@ -938,7 +941,7 @@ end
 
 --the push ends: the goal falls, and its spot is no longer a point of the line (order 53); a line push (of its line, if
 --any)
-function MilitaryTM:pushEnd(LINE, event, frame, estimate)
+function MilitaryTM:pushEnd(LINE, event, frame, estimate, quiet)
 	local k = self.pushSpot
 	self.pushSpot = nil
 	if self.pushArrived then
@@ -948,7 +951,9 @@ function MilitaryTM:pushEnd(LINE, event, frame, estimate)
 	if k then
 		self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
 	end
-	if LINE then
+	if quiet then --its line already written
+		return
+	elseif LINE then
 		self:pushLine(LINE, event, frame, estimate)
 	elseif k then
 		self:pushText(k, event, frame, 0, 0, 0, 0, estimate)
@@ -1136,7 +1141,7 @@ function MilitaryTM:pushLine(LINE, event, frame, estimate)
 	self:pushText(LINE.anchor, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate)
 end
 
-function MilitaryTM:pushText(k, event, frame, units, metal, killed, lost, estimate, why)
+function MilitaryTM:pushText(k, event, frame, units, metal, killed, lost, estimate, why, extra)
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -1144,7 +1149,8 @@ function MilitaryTM:pushText(k, event, frame, units, metal, killed, lost, estima
 	estimate = math.min(estimate, 99) --as in pushWait
 	local text = "spot=%d x=%d z=%d event=%s units=%d metal=%d killed=%d lost=%d estimate=%.2f repair=%d"
 	local line = string.format(text, k, x, z, event, units, metal, killed, lost, estimate, self:pushRepairers())
-	DebugGM.BB(frame, self.teamId, "push", why and line .. " why=" .. why or line)
+	line = why and line .. " why=" .. why or line
+	DebugGM.BB(frame, self.teamId, "push", extra and line .. extra or line)
 end
 
 --a unit of a line dies: its metal is lost to its line, and to the fight of its line

@@ -6,16 +6,19 @@
 --the line, on our side (the first cell of the path behind the line); not farther toward it. A blob past the line: the
 --blob itself. The hunt is of the team whose lane has that point (BuildingsTM:InLane); one hunt a blob.
 --Who goes (huntUnits), the units added one at a time until the estimate there of the hunters (MilitaryTM:Estimate, the
---blob counted wherever it is) is over START_ESTIMATE, and not one more: first the units of the front line not yet at
---their place since they took it (out of the lab: inLine) and all of it while it stands back; then the ones in the line,
---the closest first, only the ones of at least CHASE_SPEED of the speed of the blob if it passed the line. Never the
---units of the push, from the gather to its end (the front line in line while it gathers, the line of the spot); but
---with the blob in our base (BuildersTM:InBase) and the others under the estimate, the whole push comes (a line push
---recall). Under the estimate out of the base, none goes. A hunt grows by the same rule while its estimate is not over.
+--blob counted wherever it is) is over START_ESTIMATE, and not one more (order 54ter, pandaro: a bit more than enough,
+--the front is not emptied): first the units of the front line never at their place yet (out of the lab: inLine) and all
+--of it while it stands back; then, only for a blob past the line, the ones in the line, the closest first, of at least
+--CHASE_SPEED of the speed of the blob. Never the units of the push, from the gather to its end (the front line in line
+--while it gathers, the line of the spot); but with the blob in our base (BuildersTM:InBase) and the others under the
+--estimate, the ones of the push come the same way, the closest first and fast enough (a line push recall with how
+--many came back and how many stay); the push, or the gather, goes on with the others, and ends with none left. Under
+--the estimate out of the base, none goes. A hunt grows by the same rule while its estimate is not over.
 --The post of a hunt is its wait point (the blob, past the line), its units FIGHT there (linePlace), and its line fights
 --what comes as every line. It ends when the blob is gone (dead or forgotten: gone), or not past the line and closer to
---its start than to its wait point (home); then the post goes and its units go back to the front. A line hunt in the
---black box at the start and at the end
+--its start than to its wait point (home); then the post goes and its units go back to the front. A blob gone with
+--another one on the cell where it was last, not hunted, is the same group under another name (order 54ter): the hunt
+--follows it. A line hunt in the black box at the start and at the end
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local START_ESTIMATE = 1 --the estimate of the hunters over which no more go (as the push, order 39)
@@ -94,9 +97,10 @@ function MilitaryTM:huntLook(frame)
 	local blobsam, HUNTS = self.ai.blobsam, self.HUNTS
 	for n = #HUNTS, 1, -1 do --the point of a blob with no free path any more stays where it was
 		local HUNT = HUNTS[n]
-		local BLOB = blobsam:BlobByID(HUNT.blobId)
+		local BLOB = blobsam:BlobByID(HUNT.blobId) or self:huntNext(HUNT)
 		local passed, x, z = false, HUNT.x, HUNT.z ---@type boolean?, number, number
 		if BLOB then
+			HUNT.blobId, HUNT.blobX, HUNT.blobZ = BLOB.id, BLOB.POS.x, BLOB.POS.z
 			passed, x, z = self:huntPoint(BLOB)
 			if passed == nil then
 				passed, x, z = false, HUNT.x, HUNT.z
@@ -123,6 +127,7 @@ function MilitaryTM:huntLook(frame)
 			local hunted = passed or passed == false and not self:huntHome(BLOB, x, z)
 			if hunted and self.ai.buildingstm:InLane(x, z) then
 				HUNT = { key = self.nextHunt, blobId = BLOB.id, passed = passed, x = x, z = z, frame = frame }
+				HUNT.blobX, HUNT.blobZ = BLOB.POS.x, BLOB.POS.z
 				HUNT.units, HUNT.killed, HUNT.lost, HUNT.started = 0, 0, 0, false
 				if self:huntUnits(HUNT, BLOB, frame) then
 					self.nextHunt = self.nextHunt - 1
@@ -131,6 +136,16 @@ function MilitaryTM:huntLook(frame)
 			end
 		end
 	end
+end
+
+--the blob on the cell where the blob of the hunt was last, if no hunt has it (the same group under another name); nil
+function MilitaryTM:huntNext(HUNT)
+	local i = self.ai.gridgm:RawPosToIndex(HUNT.blobX, HUNT.blobZ)
+	local BLOB = i and self.ai.blobsam:BlobAt("G", i)
+	if BLOB and not self:huntOf(BLOB.id) then
+		return BLOB
+	end
+	return nil
 end
 
 function MilitaryTM:huntOf(blobId) --the hunt of the blob, nil if none
@@ -151,9 +166,10 @@ function MilitaryTM:HuntAt(key) --the hunt of the post key, nil if none
 	return nil
 end
 
---the units of the squads that form in the lines, by kind (see the top): in HUNT_LAB, HUNT_LINE (fast enough with
---speed), HUNT_PUSH, the ones that reach x, z, by their distance from it; the ones of the hunt key in HUNTERS
-function MilitaryTM:huntKinds(key, x, z, speed)
+--the units of the squads that form in the lines, by kind (see the top): in HUNT_LAB, HUNT_LINE (passed: the blob past
+--the line; fast enough with speed), HUNT_PUSH (fast enough), the ones that reach x, z, by their distance from it; the
+--ones of the hunt key in HUNTERS
+function MilitaryTM:huntKinds(key, x, z, speed, passed)
 	local LAB, LINE, PUSH, HUNTERS = self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH, self.HUNTERS
 	local labs, lines, pushes, hunters, force = 0, 0, 0, 0, 0
 	local mapgm, push = self.ai.mapgm, self.pushSpot
@@ -168,13 +184,16 @@ function MilitaryTM:huntKinds(key, x, z, speed)
 			elseif post and unitX and not behaviour.wounded and mapgm:Reachable(SQUAD.mtype, unitX, unitZ, x, z) then
 				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
 				local front = post == FRONT_KEY
+				local fast = speed <= 0 or (behaviour.UNIT.speed or 0) >= CHASE_SPEED * speed
 				if push and post == push or self.gatherX and front and behaviour.inLine then
-					pushes = pushes + 1
-					PUSH[pushes] = behaviour
+					if fast then
+						pushes = pushes + 1
+						PUSH[pushes] = behaviour
+					end
 				elseif front and (self.backX or not behaviour.inLine) then
 					labs = labs + 1
 					LAB[labs] = behaviour
-				elseif front and (speed <= 0 or (behaviour.UNIT.speed or 0) >= CHASE_SPEED * speed) then
+				elseif front and passed and fast then
 					lines = lines + 1
 					LINE[lines] = behaviour
 				end
@@ -188,6 +207,7 @@ function MilitaryTM:huntKinds(key, x, z, speed)
 	HUNTERS.force = force
 	table.sort(LAB, closerFirst)
 	table.sort(LINE, closerFirst)
+	table.sort(PUSH, closerFirst)
 end
 
 --the hunters with the unit added: its estimate at the hunt is over START_ESTIMATE, with one hunter at least
@@ -209,7 +229,7 @@ end
 --the units of the hunt (see the top), from the units of the lines: true if it has some. They take its post
 function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local speed = HUNT.passed and self:blobSpeed(BLOB) or 0
-	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed)
+	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed, HUNT.passed)
 	local HUNTERS, old = self.HUNTERS, #self.HUNTERS.MEMBERS
 	local enough = self:huntEnough(HUNT, BLOB, nil)
 	local labs, lines, recall = 0, 0, false
@@ -222,43 +242,57 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 			end
 		end
 	end
-	local PUSH = self.HUNT_PUSH
-	if not enough and #PUSH > 0 and self.ai.builderstm:InBase(BLOB.POS.x, BLOB.POS.z) then
-		for n = 1, #PUSH do
-			self:huntEnough(HUNT, BLOB, PUSH[n])
+	local PUSH, pushes = self.HUNT_PUSH, 0
+	local inBase = self.ai.builderstm:InBase(BLOB.POS.x, BLOB.POS.z)
+	for n = 1, (not enough and inBase) and #PUSH or 0 do
+		enough, pushes = self:huntEnough(HUNT, BLOB, PUSH[n]), n
+		if enough then
+			break
 		end
-		enough, recall = true, true
 	end
-	if not enough and not self.ai.builderstm:InBase(BLOB.POS.x, BLOB.POS.z) then
+	recall = pushes > 0
+	if not enough and not inBase then
 		return old > 0
 	end
 	local MEMBERS = HUNTERS.MEMBERS
 	if #MEMBERS == old then
 		return old > 0
 	end
-	if recall then
-		self:huntRecall(frame)
+	for n = old + 1, #MEMBERS do --in line it stays (order 54ter)
+		MEMBERS[n].post, MEMBERS[n].lineX = HUNT.key, nil
 	end
-	for n = old + 1, #MEMBERS do
-		MEMBERS[n].post, MEMBERS[n].lineX, MEMBERS[n].inLine = HUNT.key, nil, false
+	if recall then
+		self:huntRecall(pushes, frame)
 	end
 	HUNT.units = HUNT.units + #MEMBERS - old
 	if not HUNT.started then
 		HUNT.started = true
-		self:huntStart(HUNT, BLOB, labs, lines, recall and #PUSH or 0, frame)
+		self:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	end
 	return true
 end
 
---the push comes back for a hunt in the base: a line push recall, the gather or the push ends
-function MilitaryTM:huntRecall(frame)
-	if self.pushSpot then
-		self:pushEnd(self.LINES[self.pushSpot], "recall", frame, 0)
-	elseif self.gatherX then
+--back units of the push came back for a hunt in the base (order 54ter): a line push recall with how many came back
+--and how many stay (the units of its line still at its post; of the front line in line, while it gathers); the push,
+--or the gather, ends with none left
+function MilitaryTM:huntRecall(back, frame)
+	local push = self.pushSpot
+	local k, anchor = push or self.gatherSpot, push or FRONT_KEY
+	local LINE = self.LINES[anchor]
+	local count, metal, left = LINE and LINE.count or 0, LINE and LINE.force or 0, 0
+	for n = 1, count do
+		local behaviour = LINE.MEMBERS[n]
+		left = left + ((behaviour.post == anchor and (push or behaviour.inLine)) and 1 or 0)
+	end
+	if DebugGM.BLACKBOX then
+		self:pushText(k, "recall", frame, count, metal, 0, 0, 0, nil, string.format(" back=%d left=%d", back, left))
+	end
+	if left > 0 then
+		return
+	elseif push then
+		self:pushEnd(nil, "recall", frame, 0, true)
+	else
 		self.gatherX = nil
-		local LINE = self.LINES[FRONT_KEY]
-		local count, metal = LINE and LINE.count or 0, LINE and LINE.force or 0
-		self:pushText(self.gatherSpot, "recall", frame, count, metal, 0, 0, 0)
 	end
 end
 
