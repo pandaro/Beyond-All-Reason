@@ -248,4 +248,103 @@ describe("SGO military_repair", function()
 			assert.equal(2, #M.lines(" wounded_dead def=armpw at=nano frames=0 far=400 x=384 z=384$"))
 		end)
 	end)
+
+	-- order 61 (pandaro): a unit of a line hit by who it cannot reach steps back out of its range. armpw: range 180;
+	-- LINE_SPACING 60
+	describe("the step back (order 61)", function()
+		local LINE, unit ---@type table, table
+
+		local function enemy(name, x, z) -- an enemy unit at x, z: the attacker of the framework
+			local id = M.newID()
+			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
+			return {
+				ID = function()
+					return id
+				end,
+			}
+		end
+
+		local function moves() -- how many MOVE
+			return #M.ordersOf(CMD.MOVE)
+		end
+
+		before_each(function()
+			unit = list[1]
+			LINE = { fighting = false, fightId = 0, count = 1, MEMBERS = { unit } }
+			militarytm.LINES[0], unit.post = LINE, 0
+			world.ai.buildingstm.BaseCentre = function()
+				return 100, 100
+			end
+			world.env.DebugGM.BLACKBOX = true
+			world.orders = {}
+		end)
+
+		it("hit by a tower of a longer range: on the way from it, at its range + LINE_SPACING", function()
+			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z), 10) -- 620
+			assert.same({ unit.id, CMD.MOVE, BASE_X + 400 - 680, BASE_Z }, lastOrder())
+			assert.equal(
+				1,
+				#M.lines(" stepback def=armpw by=armhlt kind=building range=180 reach=620 before=400 after=680 moved=280")
+			)
+		end)
+
+		it("hit by a tower of a shorter range: nothing", function()
+			unit = M.unit("armrock") -- 475
+			M.moveTo({ unit }, BASE_X, BASE_Z)
+			LINE.MEMBERS[1], unit.post, world.orders = unit, 0, {}
+			militarytm:Damaged(unit, enemy("armllt", BASE_X + 400, BASE_Z), 10) -- 430
+			assert.equal(0, moves())
+		end)
+
+		it("hit by a mobile of a longer range: out while not called, nothing while called in the fight", function()
+			LINE.fighting, LINE.fightId, unit.called = true, 7, 7
+			local ROCK = enemy("armrock", BASE_X, BASE_Z + 300) -- 475
+			militarytm:Damaged(unit, ROCK, 10)
+			assert.equal(0, moves())
+			unit.called = 6
+			militarytm:Damaged(unit, ROCK, 10)
+			assert.same({ unit.id, CMD.MOVE, BASE_X, BASE_Z + 300 - 535 }, lastOrder())
+		end)
+
+		it("an attacker unknown: under known towers to the place of clearOfTowers, else nothing", function()
+			M.moveTo({ unit }, 900, 600)
+			militarytm:Damaged(unit, nil, 10)
+			assert.equal(0, moves())
+			world.threat[world.grid:RawPosToIndex(900, 600)] = 100
+			local x, z = militarytm:clearOfTowers(900, 600)
+			militarytm:Damaged(unit, nil, 10)
+			assert.same({ unit.id, CMD.MOVE, x, z }, lastOrder())
+			assert.is_true(world.grid:RawPosToIndex(x, z) ~= world.grid:RawPosToIndex(900, 600))
+			assert.equal(1, #M.lines(" stepback def=armpw by=ignoto kind=ignoto range=180 reach=0 before=%-1 after=%-1"))
+		end)
+
+		it("a second hit while it steps back: no new order; after its timeout, a new step", function()
+			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
+			militarytm:Damaged(unit, TOWER, 10)
+			M.moveTo({ unit }, BASE_X - 100, BASE_Z)
+			militarytm:Damaged(unit, TOWER, 10)
+			assert.equal(1, moves())
+			M.moveTo({ unit }, BASE_X, BASE_Z)
+			world.frame = unit.stepUntil
+			militarytm:Damaged(unit, TOWER, 10)
+			assert.equal(2, moves())
+		end)
+
+		it("linePlaces gives it no order while it steps back, then its place again", function()
+			militarytm:Damaged(unit, enemy("armhlt", BASE_X + 400, BASE_Z), 10)
+			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, world.frame)
+			assert.equal(1, moves())
+			militarytm:linePlace(unit, BASE_X + 300, BASE_Z, unit.stepUntil)
+			assert.same({ unit.id, CMD.MOVE, BASE_X + 300, BASE_Z }, lastOrder())
+		end)
+
+		it("not in a line, or wounded: nothing", function()
+			local TOWER = enemy("armhlt", BASE_X + 400, BASE_Z)
+			unit.post = nil
+			militarytm:Damaged(unit, TOWER, 10)
+			unit.post, unit.wounded = 0, true
+			militarytm:Damaged(unit, TOWER, 10)
+			assert.equal(0, moves())
+		end)
+	end)
 end)

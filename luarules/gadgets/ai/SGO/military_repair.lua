@@ -21,6 +21,7 @@ local REPAIR_REACH = 1500 --@tune 750 3000 elmos from a wounded unit within whic
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetUnitDefID = Spring.GetUnitDefID
+local spGetUnitPosition = Spring.GetUnitPosition
 local mathSqrt = math.sqrt
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 
@@ -63,10 +64,10 @@ end
 --WoundedAtAnchor)
 function MilitaryTM:Damaged(behaviour, attacker, damage)
 	self.squadstm:hitBy(behaviour, attacker)
-	local SQUAD = behaviour.squad
+	local SQUAD, frame = behaviour.squad, spGetGameFrame()
+	local attackerID = attacker and attacker:ID()
+	local ATTACKER = attackerID and self.ai.armygm.DEFS[spGetUnitDefID(attackerID) or 0] ---@type table?
 	if SQUAD then
-		local frame = spGetGameFrame()
-		local ATTACKER = attacker and self.ai.armygm.DEFS[spGetUnitDefID(attacker:ID()) or 0] ---@type table?
 		if ATTACKER then
 			self:hitFrom(SQUAD, ATTACKER, frame)
 		end
@@ -76,7 +77,62 @@ function MilitaryTM:Damaged(behaviour, attacker, damage)
 		self:Contact(SQUAD, frame)
 		self:LineHit(behaviour, frame)
 	end
+	self:stepBack(behaviour, ATTACKER or nil, attackerID, frame)
 	behaviour.unrepaired = false --back unrepaired, it may go again once hit again
+end
+
+--order 61 (pandaro): a unit of a line (post), in any state of the army, hit by who it cannot reach steps back out of
+--its range. Who it cannot reach: the attacker known (its unit and where it is) with its range on the ground longer than
+--the range of the unit: a building always, a mobile only while the unit is not called in a fight of the line (there
+--the estimate decides). Where: on the way from the attacker to the unit, at its range + LINE_SPACING from it (nothing
+--if the unit is there or farther), out of the known towers from there (clearOfTowers). The attacker unknown: only with
+--the cell of the unit under the fire of known towers (ThreatAM.THREAT_STATIC, layer G), to the place of clearOfTowers.
+--A MOVE (unitTimeout); until its timeout (stepUntil) linePlace and arcPlaces give it no order and a new hit no step;
+--then it is back as before (its place and its arc given again). A line stepback in the black box
+function MilitaryTM:stepBack(behaviour, ATTACKER, attackerID, frame)
+	local LINE = behaviour.post and self.LINES[behaviour.post]
+	if not LINE or behaviour.wounded or frame < (behaviour.stepUntil or 0) then
+		return
+	end
+	local x, z = behaviour:Position()
+	if not x then
+		return
+	end
+	local range, reach, kind = behaviour.UNIT.maxRange or 0, 0, "ignoto"
+	local attackerX, attackerZ, _ = nil, nil, nil ---@type number?, number?, number?
+	if ATTACKER then
+		attackerX, _, attackerZ = spGetUnitPosition(attackerID)
+	end
+	local toX, toZ, before = x, z, -1
+	if attackerX then
+		reach, kind = ATTACKER.RANGE.G, ATTACKER.isImmobile and "building" or "mobile"
+		local far = reach + MilitaryTM.LINE_SPACING
+		before = mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, x, z))
+		local called = LINE.fighting and behaviour.called == LINE.fightId
+		if reach <= range or kind == "mobile" and called or before >= far or before <= 0 then
+			return
+		end
+		toX, toZ = attackerX + (x - attackerX) * far / before, attackerZ + (z - attackerZ) * far / before
+		toX, toZ = self:clearOfTowers(toX, toZ)
+	else
+		local i = self.ai.gridgm:RawPosToIndex(x, z)
+		if not i or self.ai.threatam.THREAT_STATIC.G:Get(i) <= 0 then
+			return
+		end
+		toX, toZ = self:clearOfTowers(x, z)
+	end
+	toX, toZ = math.min(Game.mapSizeX - 8, math.max(8, toX)), math.min(Game.mapSizeZ - 8, math.max(8, toZ))
+	local timeout = self.squadstm:unitTimeout(behaviour, x, z, toX, toZ)
+	behaviour:Order(CMD.MOVE, toX, toZ, timeout)
+	behaviour.stepUntil, behaviour.lineX, behaviour.fightX = timeout, nil, nil
+	if DebugGM.BLACKBOX then
+		local after = attackerX and mathSqrt(Toolbox.DistanceSquared(attackerX, attackerZ, toX, toZ)) or -1
+		local text = "def=%s by=%s kind=%s range=%d reach=%d before=%d after=%d moved=%d x=%d z=%d"
+		local moved = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
+		local by = attackerX and ATTACKER.name or "ignoto"
+		local line = string.format(text, behaviour.UNIT.name, by, kind, range, reach, before, after, moved, x, z)
+		DebugGM.BB(frame, self.teamId, "stepback", line)
+	end
 end
 
 --its health under RETREAT_HEALTH: the health then, false if not (and for a unit back unrepaired, not hit since)

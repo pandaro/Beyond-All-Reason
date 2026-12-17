@@ -46,6 +46,7 @@ function MilitaryB:Init()
 	self.huntDistance = 0 ---@type number of a hunt: distance squared from it (military_hunt.lua)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
+	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)
 	self.GUARD = { 0 } ---@type number[] of its orders on a unit (SquadsTM:UnitOnUnit)
 	self:SetPriority(PRIORITY)

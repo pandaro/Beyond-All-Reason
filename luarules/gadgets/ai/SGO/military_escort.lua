@@ -45,6 +45,7 @@
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
+MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
 local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push goes anyway (order 42)
@@ -566,6 +567,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 	end
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
+	local frame = spGetGameFrame()
 	while first <= take do
 		local base = FREE[first].fightRadius
 		radius = mathMax(base, radius) --after a full arc of the same range: one LINE_SPACING farther
@@ -581,8 +583,10 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 			local x, z = targetX + radius * math.cos(angle), targetZ + radius * math.sin(angle)
 			x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 			local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
-			local new = behaviour.called ~= LINE.fightId
-			if unitX and (new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far) then
+			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a step back too (order 61)
+			local stepping = frame < (behaviour.stepUntil or 0)
+			local moved = new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far
+			if unitX and not stepping and moved then
 				behaviour:Order(CMD.FIGHT, x, z, self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z))
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
 				behaviour.lineX = nil --back to its place after the fight
@@ -829,7 +833,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
-	if unitX and (moved or away) then
+	if unitX and (moved or away) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
 		local post = behaviour.post
