@@ -750,6 +750,14 @@ describe("SGO CommanderB (order 49)", function()
 				builderstm:pushRepair()
 				assert.equal(1, #world.orders)
 				militarytm.pushSpot, militarytm.pushArrived = 3, true -- arrived at 1000, 700
+				militarytm.towerOn = function() -- order 56: an enemy tower covers the spot, it waits
+					return true
+				end
+				builderstm:assign(near)
+				assert.same({ true, nil }, { near.waiting, near.job })
+				militarytm.towerOn = function() -- the tower destroyed
+					return false
+				end
 				builderstm:assign(near)
 				assert.same(
 					{ "mex", "push", 1000, 700, "tower" },

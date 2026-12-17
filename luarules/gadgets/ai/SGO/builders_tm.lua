@@ -2034,13 +2034,14 @@ function BuildersTM:PairPending(key)
 	return false
 end
 
---the job of the expander of the push (order 53): until the push arrives it waits, and repairs with it (pushRepair);
+--the job of the expander of the push (order 53): until the push arrives, and while an enemy tower known covers the spot
+--(order 56: the group destroys it first; MilitaryTM:towerOn), it waits, and repairs with it (pushRepair);
 --then the extractor of the spot of the push and its tower (pairStart). True if so; false once the spot is ours (or
 --promised to us): its jobs as before
 function BuildersTM:pushJob(builder)
 	local militarytm, buildingstm, defID = self.ai.militarytm, self.ai.buildingstm, self.DEFS.mex
 	local k = militarytm.pushArrived and militarytm.pushSpot
-	if not k then
+	if not k or militarytm:towerOn(k) then
 		builder:Wait()
 		return true
 	elseif buildingstm.SPOT_STATE[k] ~= 0 or not defID or not self:builds(builder, defID) then

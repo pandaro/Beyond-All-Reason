@@ -1024,6 +1024,9 @@ local function newAI(world)
 		Force = function()
 			return 0
 		end,
+		towerOn = function() -- no enemy tower on the spot of the push
+			return false
+		end,
 		BestRatio = function()
 			return math.huge
 		end,

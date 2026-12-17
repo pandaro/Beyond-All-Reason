@@ -84,7 +84,7 @@ local PREY = {
 	converter = true,
 	radar = true,
 }
-local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak" }
+local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak", "push" }
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -208,6 +208,7 @@ function MilitaryTM:removeScout(scout) --it is dead
 		self:endAggress(scout, "dead", frame)
 	end
 	self:endScoutTrip(scout, "dead", frame)
+	self:PushScoutOver(scout, "dead")
 	if scout.sweep then
 		self:endSweep(scout, "dead", frame)
 	end
@@ -267,13 +268,14 @@ function MilitaryTM:turnScouts(frame)
 			end
 			if over then
 				self:endScoutTrip(scout, arrived and "arrived" or "timeout", frame)
+				self:PushScoutOver(scout, arrived and "arrived" or "timeout")
 				if arrived then
 					self.counts.scouted = self.counts.scouted + 1
 					self.ARRIVED[scout.targetCell] = frame
 				end
 				self:release(scout)
 			end
-			if look and scout.armed and not scout.aggress then
+			if look and scout.armed and not scout.aggress and not scout.pushTrip then
 				self:preyFor(scout, x, z, frame)
 			end
 			if not scout.aggress and not scout.targetCell and picked < picks and frame >= scout.pickWait then
@@ -746,7 +748,7 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
 		return
-	elseif scout.sweep or scout.withSquad then --it goes on: it is there to be lost, or with its squad
+	elseif scout.sweep or scout.withSquad or scout.pushTrip then --it goes on: to be lost, with its squad, for the push
 		return
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
@@ -1061,7 +1063,7 @@ end
 
 function MilitaryTM:ScoutEndsText() --"arrived:3,danger:1,...;killed:1,..." of the scouts so far
 	local parts = {}
-	for _, how in ipairs({ "arrived", "danger", "hit", "timeout", "aggress", "dead" }) do
+	for _, how in ipairs({ "arrived", "danger", "hit", "timeout", "aggress", "dead", "push" }) do
 		parts[#parts + 1] = how .. ":" .. (self.SCOUT_ENDS[how] or 0)
 	end
 	return table.concat(parts, ",") .. ";" .. self:keyedText(self.AGGRESS_ENDS, AGGRESS_ENDS)

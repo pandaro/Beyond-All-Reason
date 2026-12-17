@@ -983,14 +983,14 @@ describe("SGO BuildingsTM", function()
 				world.spotStates[buildingstm.SPOTS[6]] = "ally"
 				assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
 				world.spotStates[buildingstm.SPOTS[6]] = nil
-				world.ai.threatam.ThreatParts = function(_, _, i) -- an enemy tower known covers 4
+				world.ai.threatam.ThreatParts = function(_, _, i) -- an enemy tower known covers 4: still one (order 56)
 					return i == world.grid:RawPosToIndex(900, 600) and 100 or 0, 0
 				end
-				assert.same({ 1, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+				assert.same({ 2, 4, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
 				buildingstm.InLane = function(_, x)
 					return x < 950
 				end
-				assert.equal(0, buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT))
+				assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
 			end
 		)
 

@@ -476,16 +476,16 @@ end
 --order 53: the spots of a push for a builder of type UNIT from x, z (the middle of the base), the posts of the army
 --(military_escort.lua): in the lane of the team (InLane) and past the line (Passed false), with no extractor of ours
 --nor of an ally on them, nor promised to us (SPOT_STATE, EcoAM, TakenBy; one of the enemy may be: the group destroys
---it), no enemy tower known that covers them (ThreatAM:ThreatParts, static) and reached from x, z. No enemy needed there.
+--it) and reached from x, z. No enemy needed there; an enemy tower known that covers them neither (order 56: the push
+--weighs it, MilitaryTM:pushTarget).
 --In OUT by their distance from fromX, fromZ (the group), the closest first; how many
 function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
-	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
+	local ecoam, mapgm = self.ai.ecoam, self.ai.mapgm ---@type table, table
 	local DISTANCES, count = self.SPOT_DISTANCES, 0
 	for k, spot in ipairs(self.SPOTS) do
 		local state = self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local past = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
-		local i = past and self:Passed(spot.x, spot.z) == false and grid:RawPosToIndex(spot.x, spot.z)
-		local keep = i and threatam:ThreatParts(UNIT, i) <= 0
+		local keep = past and self:Passed(spot.x, spot.z) == false
 		if keep then
 			local _, whose = self:TakenBy(spot.x, spot.z)
 			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
