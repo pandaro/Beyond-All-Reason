@@ -392,15 +392,17 @@ describe("SGO military_escort", function()
 		describe("in a fight", function()
 			local LINE, BLOB ---@type table, table
 
-			local function fights() -- the FIGHT orders: how many, x and z of the last one
+			local function fights() -- the FIGHT orders: how many, x and z of the middle of the last four (a FIGHT a unit)
 				local ORDERS = M.ordersOf(SgoTeam.CMD.FIGHT)
-				local last = ORDERS[#ORDERS]
-				return #ORDERS, last and last.params[1][1], last and last.params[1][3]
+				local x, z = 0, 0
+				for n = #ORDERS - 3, #ORDERS do
+					x, z = x + ORDERS[n].params[1][1] / 4, z + ORDERS[n].params[1][3] / 4
+				end
+				return #ORDERS, x, z
 			end
 
 			before_each(function()
 				LINE = frontLine(4)
-				LINE.IDS = { list[1].id, list[2].id, list[3].id, list[4].id }
 				LINE.force = 216
 				M.moveTo(list, 650, 300, 1, 3)
 				M.moveTo(list, 650, 1100, 4, 4) -- gone far ahead: the blob in contact with it
@@ -429,6 +431,41 @@ describe("SGO military_escort", function()
 				M.moveTo(list, 650, 300, 4, 4)
 				militarytm:turnLine(LINE, 110)
 				assert.same({ 8, 400, 220 }, { fights() })
+			end)
+
+			local function fightOf(behaviour) -- x, z of the last FIGHT of the unit
+				for n = #world.orders, 1, -1 do
+					local ORDER = world.orders[n]
+					if ORDER.unit == behaviour.id and ORDER.commands[1] == SgoTeam.CMD.FIGHT then
+						return ORDER.params[1][1], ORDER.params[1][3]
+					end
+				end
+			end
+
+			-- order 54: the open line
+			it("a FIGHT a unit, LINE_SPACING apart across the way to the blob, in the order they stand: no crossing", function()
+				assert.equal(4, fights()) -- one a unit
+				M.moveTo(list, 800, 300, 1, 1)
+				M.moveTo(list, 500, 300, 2, 2)
+				M.moveTo(list, 700, 300, 3, 3)
+				M.moveTo(list, 600, 300, 4, 4)
+				militarytm:lineCentre(LINE)
+				militarytm:lineFight(LINE, BLOB) -- the point 650, 300, the blob toward +z: across along x
+				local OUT = {}
+				for n = 1, 4 do
+					OUT[n] = { fightOf(list[n]) }
+				end
+				assert.same({ { 740, 300 }, { 560, 300 }, { 680, 300 }, { 620, 300 } }, OUT)
+			end)
+
+			it("a unit alone on the point; the orders not given again while the point stands", function()
+				militarytm:turnLine(LINE, 110)
+				assert.equal(4, fights())
+				local ONE = frontLine(1)
+				M.moveTo(list, 650, 300, 1, 1)
+				militarytm:lineCentre(ONE)
+				militarytm:lineFight(ONE, BLOB)
+				assert.same({ 650, 300 }, { fightOf(list[1]) })
 			end)
 
 			it("writes the farthest a unit went from the line in the line linefight", function()
@@ -742,7 +779,7 @@ describe("SGO military_escort", function()
 			function()
 				postTurn()
 				local LINE = frontLine(3)
-				LINE.x, LINE.z, LINE.range, LINE.IDS = 700, 500, 300, {}
+				LINE.x, LINE.z, LINE.range = 700, 500, 300
 				local behind, ahead = M.newID(), M.newID()
 				SgoTeam.place(world, behind, "armllt", 1, 500, 400)
 				SgoTeam.place(world, ahead, "armllt", 1, 900, 700) -- farther from the base than the line
@@ -793,7 +830,6 @@ describe("SGO military_escort", function()
 		it("from a retreat a push gathers, and the retreat ends", function()
 			postTurn()
 			local LINE = frontLine(3)
-			LINE.IDS = {}
 			militarytm.backX, militarytm.backZ, militarytm.fromX, militarytm.fromZ = 500, 400, 700, 500
 			militarytm:pushStart(100)
 			assert.same({ 5, nil }, { militarytm.gatherSpot, militarytm.backX })
@@ -829,7 +865,7 @@ describe("SGO military_escort", function()
 		it("is dead when its line has no unit left", function()
 			militarytm.pushSpot = 5
 			local LINE = spotLine(0)
-			LINE.turn, LINE.IDS = -1, {}
+			LINE.turn = -1
 			militarytm.LINES[5] = LINE
 			militarytm:turnLines(3000)
 			assert.is_nil(militarytm.pushSpot)
