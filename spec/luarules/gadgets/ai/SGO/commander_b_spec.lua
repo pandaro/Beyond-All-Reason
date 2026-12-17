@@ -592,9 +592,16 @@ describe("SGO CommanderB (order 49)", function()
 		it("an LLT by the vote and the radar, only in its area", function()
 			BEHIND = { 800, 384, 120, 150 } -- a small area
 			local far, near = world.grid.gridArea, world.grid:RawPosToIndex(800, 384) -- far: the last cell
-			builderstm.Vote = function(self)
-				self.VOTES[1], self.VOTES[2] = { i = far }, { i = near }
-				return 2
+			builderstm.Vote = function(self) -- as addCell: only the cells of the area
+				local count = 0
+				for _, i in ipairs({ far, near }) do
+					local POS = world.grid.CELLS[i].POS
+					if (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 <= self.voteAreaR ^ 2 then
+						count = count + 1
+						self.VOTES[count] = { i = i }
+					end
+				end
+				return count
 			end
 			builderstm.mayDefend = function()
 				return true
@@ -629,6 +636,43 @@ describe("SGO CommanderB (order 49)", function()
 			RADAR = { "mex", 850, 384 }
 			commander:Job()
 			assert.same({ "radar", "commander:radar" }, { commander.job, commander.need })
+		end)
+
+		-- order 60: the glitch
+		it("free with the army still, one vote; the army moved or HELP_RECHECK later, a new one", function()
+			local votes, AREA = 0, {}
+			builderstm.Vote = function(self)
+				votes, AREA = votes + 1, { self.voteAreaX, self.voteAreaZ, self.voteAreaR }
+				return 0
+			end
+			commander:Job()
+			commander:Job()
+			assert.same({ 1, { 800, 384, 300 }, nil }, { votes, AREA, builderstm.voteAreaR })
+			BEHIND = { 900, 384, 300, 150 } -- moved 100: no vote
+			commander:Job()
+			assert.equal(1, votes)
+			BEHIND = { 1000, 384, 300, 150 } -- moved 200 from the vote
+			commander:Job()
+			commander:Job()
+			assert.equal(2, votes)
+			world.frame = world.frame + builderstm.HELP_RECHECK
+			commander:Job()
+			assert.equal(3, votes)
+		end)
+
+		it("the jobs of the static with nothing: not looked at again before HELP_RECHECK", function()
+			local looks = 0
+			builderstm.staticJob = function()
+				looks = looks + 1
+				return false
+			end
+			militarytm.army = "back"
+			commander:Job()
+			commander:Job()
+			assert.same({ 1, "commander:wait" }, { looks, commander.need })
+			world.frame = world.frame + builderstm.HELP_RECHECK
+			commander:Job()
+			assert.equal(2, looks)
 		end)
 
 		it("the army back: it leaves its job with the army, the jobs of the static; no unit: the same", function()

@@ -63,6 +63,7 @@ local BASE_JOBS = {
 local FLEE_SAFETY = 0.9 --@tune 0.5 1
 local FLEE_LEAST = 0.2 --@tune 0.1 0.4
 local HELP_RECHECK = 150 --@tune 150 600 frames a builder that helps goes on before it looks at the intents again
+BuildersTM.HELP_RECHECK = HELP_RECHECK --the commander looks again for a tower after it (CommanderB)
 local OPENING_RECHECK = 150 --@tune 75 300 and a builder that helps in the opening, before it looks at the jobs before its own
 local ROAD_CHOICES = PlacementTM.ROAD_CHOICES --the closest units in a straight line whose path is measured
 local ORDER_GRACE = 30 --@tune 15 60 frames for an order to reach a builder: later, without its command, the order failed

@@ -13,7 +13,7 @@ shard_include("builders_b")
 --farther than its build distance from the unit of the army closest to it (armyPlace), by FIGHT; its jobs only in the
 --area of the army from there (its radius), the first it can do (armyJob): with the army arrived at the goal of the
 --push the extractor of the spot, if no builder of level 1 goes with the push nor is in the area (that one makes it);
---an LLT by the vote (BuildersTM:areaTower); the radar of RadarPlace; else FIGHT at its place. A construction started is
+--an LLT by the vote, only the cells of the area (armyTower); the radar of RadarPlace; else FIGHT at its place. A construction started is
 --finished, but not with the army back (it leaves it). With the army back or no unit of it: the jobs of the static
 --(BuildersTM:staticJob).
 --A point of the front line of the alliance as expander (AlliesAM:CommanderAt, BuildingsTM:makeLine).
@@ -31,6 +31,7 @@ local spGetUnitIsDead = Spring.GetUnitIsDead
 local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
 local spGetUnitAllyTeam = Spring.GetUnitAllyTeam
 local spGetUnitDefID = Spring.GetUnitDefID
+local spGetGameFrame = Spring.GetGameFrame
 
 function CommanderB:Name()
 	return "CommanderB"
@@ -55,6 +56,10 @@ function CommanderB:Init()
 	self.dgunLook = 0 ---@type integer
 	self.armyX, self.armyZ = nil, nil ---@type number?, number? where its last FIGHT behind the army went (armyFight)
 	self.withArmy = false ---@type boolean its job was taken with the army (armyJob)
+	--order 60: the last vote with the army that gave no tower: its place and frame (armyTower); the last staticJob that
+	--gave nothing, its frame (staticDue)
+	self.voteNoX, self.voteNoZ, self.voteNoFrame = nil, nil, 0 ---@type number?, number?, integer
+	self.staticNoFrame = nil ---@type integer?
 	BuildersB.Init(self)
 end
 
@@ -142,7 +147,7 @@ function CommanderB:Job()
 		end
 	elseif self:armyJob() then
 		return true
-	elseif builderstm:staticJob(self) then
+	elseif self:staticJob() then
 		return true
 	end
 	self.armyX = nil
@@ -196,7 +201,7 @@ function CommanderB:armyJob()
 		return false
 	end
 	local builderstm = self.ai.builderstm
-	if self:armyMex(x, z, radius) or self:armyTower(x, z, radius) or self:armyRadar(x, z, radius) then
+	if self:armyMex(x, z, radius) or self:armyTower(x, z, radius, move) or self:armyRadar(x, z, radius) then
 		self.withArmy, self.armyX = true, nil
 		return true
 	end
@@ -239,31 +244,55 @@ function CommanderB:armyMex(x, z, radius)
 	return true
 end
 
---an LLT by the vote in the area (order 59): the pairs from the best (BuildersTM:Vote, only the LLT) whose cell has its
---middle within radius of x, z; as frontTower, a cell it may make (mayDefend), safe (safeTower), with a free place
---(PlacementTM:PlaceInCell); true if taken, a line towervote
-function CommanderB:armyTower(x, z, radius)
+--an LLT by the vote in the area (order 59): the pairs from the best (BuildersTM:Vote, only the LLT) of the cells whose
+--middle is within radius of x, z (order 60: the others never voted, BuildersTM:addCell); as frontTower, a cell it may
+--make (mayDefend), safe (safeTower), with a free place (PlacementTM:PlaceInCell); true if taken, a line towervote.
+--Order 60: a vote with no tower is not made again before the place moved more than move or HELP_RECHECK passed
+function CommanderB:armyTower(x, z, radius, move)
 	local builderstm, placementtm, grid = self.ai.builderstm, self.ai.placementtm, self.ai.gridgm
 	local defID = builderstm.DEFS.llt
 	if not defID or not builderstm:builds(self, defID) then
 		return false
 	end
+	local frame = spGetGameFrame()
+	local noX, noZ = self.voteNoX, self.voteNoZ
+	local recent = frame - self.voteNoFrame < BuildersTM.HELP_RECHECK
+	if noX and recent and Toolbox.DistanceSquared(x, z, noX, noZ) <= move * move then
+		return false
+	end
+	self.voteNoX, self.voteNoZ, self.voteNoFrame = x, z, frame
+	builderstm.voteAreaX, builderstm.voteAreaZ, builderstm.voteAreaR = x, z, radius
 	local count = builderstm:Vote(self, defID)
+	builderstm.voteAreaR = nil
 	for n = 1, count do
 		local i = builderstm.VOTES[n].i
 		local POS = grid.CELLS[i].POS
-		local fit = Toolbox.DistanceSquared(x, z, POS.x, POS.z) <= radius * radius
-		if fit and builderstm:mayDefend(self, defID, POS.x, POS.z) and builderstm:safeTower(self, POS.x, POS.z) then
+		if builderstm:mayDefend(self, defID, POS.x, POS.z) and builderstm:safeTower(self, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, self.id, self.UNIT, i, "G")
 			if key then
 				self:Build("defence", key, defID, placeX, placeZ)
 				self.need = "commander:llt"
 				placementtm:Taken()
 				builderstm:voteLine(n, count, false, self)
+				self.voteNoX = nil
 				return true
 			end
 		end
 	end
+	return false
+end
+
+--the jobs of the static (BuildersTM:staticJob), with the army back or no unit of it; order 60: after one look with
+--nothing (two votes of the towers), not again before HELP_RECHECK. True if taken
+function CommanderB:staticJob()
+	local frame = spGetGameFrame()
+	if self.staticNoFrame and frame - self.staticNoFrame < BuildersTM.HELP_RECHECK then
+		return false
+	elseif self.ai.builderstm:staticJob(self) then
+		self.staticNoFrame = nil
+		return true
+	end
+	self.staticNoFrame = frame
 	return false
 end
 

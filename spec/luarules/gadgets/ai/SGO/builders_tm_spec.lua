@@ -2288,6 +2288,35 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ true, true, true, true, true }, free)
 			end)
 
+			-- order 60: the commander with the army, only the cells of its area
+			it("with an area, the cells whose middle is out of it are never candidates", function()
+				world.ai.buildingstm.LineCells = function()
+					return { cell(2, 2) }, 1
+				end
+				world.ai.compositiontm.byCost = function()
+					return { ALL = { ids.armhlt } }
+				end
+				local HLT = world.DEFS[ids.armhlt].RANGE
+				local hlt = HLT.G
+				HLT.G = 1024
+				builder.pairPush = true -- no limit of the line
+				local POS = world.grid.CELLS[cell(2, 2)].POS
+				builderstm.voteAreaX, builderstm.voteAreaZ, builderstm.voteAreaR = POS.x, POS.z, 300
+				builderstm:Vote(builder)
+				builderstm.voteAreaR, builder.pairPush, HLT.G = nil, false, hlt
+				local IN, VOTED = {}, {}
+				for _, i in ipairs(builderstm.VOTE_CELLS) do
+					IN[i] = true
+				end
+				for n = 1, builderstm.voteCount do
+					VOTED[builderstm.VOTES[n].i] = true
+				end
+				-- on it, a side (256), two sides (512), across a corner (362)
+				assert.same({ true, true }, { IN[cell(2, 2)], IN[cell(3, 2)] })
+				assert.same({ nil, nil, nil }, { IN[cell(4, 2)], IN[cell(3, 3)], IN[cell(1, 1)] })
+				assert.same({ nil, nil }, { VOTED[cell(4, 2)], VOTED[cell(3, 3)] })
+			end)
+
 			-- order 49: where we fortified, for every tower; order 50: by who may fire there
 			it(
 				"fort: the metal of our towers that may fire at the cell over the most of the candidates; 0 without",

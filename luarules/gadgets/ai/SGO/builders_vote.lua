@@ -105,6 +105,7 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (mexItem)
 	self.mexCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the extractor of the tower voted (mexTower)
+	self.voteAreaX, self.voteAreaZ, self.voteAreaR = 0, 0, nil ---@type number, number, number? the area of addCell
 end
 
 -- what is covered
@@ -194,12 +195,16 @@ end
 
 -- the candidates
 
-function BuildersTM:addCell(i, d) --a candidate cell, d cells from the section (the least of two); order 59: see the top
-	if d > 1 and not self.voteFree then
-		local POS = self.ai.gridgm.CELLS[i].POS
-		if self.ai.buildingstm:Passed(POS.x, POS.z) == false then
-			return
-		end
+--a candidate cell, d cells from the section (the least of two); order 59: see the top. Order 60: with an area
+--(voteAreaX, voteAreaZ, voteAreaR: the commander with the army, CommanderB:armyTower) only a cell whose middle is in it
+function BuildersTM:addCell(i, d)
+	local POS = self.ai.gridgm.CELLS[i].POS
+	local areaR = self.voteAreaR
+	if areaR and (POS.x - self.voteAreaX) ^ 2 + (POS.z - self.voteAreaZ) ^ 2 > areaR * areaR then
+		return
+	end
+	if d > 1 and not self.voteFree and self.ai.buildingstm:Passed(POS.x, POS.z) == false then
+		return
 	end
 	local D = self.VOTE_D
 	if not D[i] then
