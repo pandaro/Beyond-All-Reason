@@ -7,10 +7,10 @@
 --blob itself. The hunt is of the team whose lane has that point (BuildingsTM:InLane); one hunt a blob.
 --Who goes (huntUnits), the units added one at a time until the estimate there of the hunters (MilitaryTM:Estimate, the
 --blob counted wherever it is) is over START_ESTIMATE, and not one more (order 54ter, pandaro: a bit more than enough,
---the front is not emptied): first the units of the front line never at their place yet (out of the lab: inLine) and all
---of it while it stands back; then, only for a blob past the line, the ones in the line, the closest first, of at least
---CHASE_SPEED of the speed of the blob. Never the units of the push, from the gather to its end (the front line in line
---while it gathers, the line of the spot); but with the blob in our base (BuildersTM:InBase) and the others under the
+--the front is not emptied): first the units of the army never at their place yet (out of the lab: inLine), the ones
+--that wait on the line while it pushes (order 59), and all of it while it stands back; then, only for a blob past the line, the ones in the line, the closest first, of at least
+--CHASE_SPEED of the speed of the blob. Never the units of the push, from the gather to its end (the army in line
+--while it gathers, all of it while it pushes); but with the blob in our base (BuildersTM:InBase) and the others under the
 --estimate, the ones of the push come the same way, the closest first and fast enough (a line push recall with how
 --many came back and how many stay); the push, or the gather, goes on with the others, and ends with none left. Under
 --the estimate out of the base, none goes. A hunt grows by the same rule while its estimate is not over.
@@ -22,8 +22,8 @@
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local START_ESTIMATE = 1 --the estimate of the hunters over which no more go (as the push, order 39)
-local FIRST_KEY = -2 --the post of the first hunt: the posts of the spots are from 1, the front 0, a building -1
-local FRONT_KEY = 0
+local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who waits while the army pushes -2
+local FRONT_KEY, WAIT_KEY = 0, -2
 
 local NONE = {} ---@type table[]
 local HUGE = math.huge
@@ -185,12 +185,12 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
 				local front = post == FRONT_KEY
 				local fast = speed <= 0 or (behaviour.UNIT.speed or 0) >= CHASE_SPEED * speed
-				if push and post == push or self.gatherX and front and behaviour.inLine then
+				if push and front or self.gatherX and front and behaviour.inLine then
 					if fast then
 						pushes = pushes + 1
 						PUSH[pushes] = behaviour
 					end
-				elseif front and (self.backX or not behaviour.inLine) then
+				elseif front and (self.backX or not behaviour.inLine) or post == WAIT_KEY then
 					labs = labs + 1
 					LAB[labs] = behaviour
 				elseif front and passed and fast then
@@ -277,12 +277,12 @@ end
 --or the gather, ends with none left
 function MilitaryTM:huntRecall(back, frame)
 	local push = self.pushSpot
-	local k, anchor = push or self.gatherSpot, push or FRONT_KEY
-	local LINE = self.LINES[anchor]
+	local k = push or self.gatherSpot
+	local LINE = self.LINES[FRONT_KEY]
 	local count, metal, left = LINE and LINE.count or 0, LINE and LINE.force or 0, 0
 	for n = 1, count do
 		local behaviour = LINE.MEMBERS[n]
-		left = left + ((behaviour.post == anchor and (push or behaviour.inLine)) and 1 or 0)
+		left = left + ((behaviour.post == FRONT_KEY and (push or behaviour.inLine)) and 1 or 0)
 	end
 	if DebugGM.BLACKBOX then
 		self:pushText(k, "recall", frame, count, metal, 0, 0, 0, nil, string.format(" back=%d left=%d", back, left))

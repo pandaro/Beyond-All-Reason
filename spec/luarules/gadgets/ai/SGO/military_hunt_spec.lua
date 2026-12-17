@@ -105,10 +105,10 @@ describe("SGO military_hunt", function()
 			hunt()
 			local HUNT = militarytm.HUNTS[1]
 			local x, z = centre(2, 2)
-			assert.same({ -2, 7, false, x, z }, { HUNT.key, HUNT.blobId, HUNT.passed, HUNT.x, HUNT.z })
-			assert.same({ -2, 0, 0, 0 }, posts()) -- 54 over 20 is enough: one, the closest
+			assert.same({ -3, 7, false, x, z }, { HUNT.key, HUNT.blobId, HUNT.passed, HUNT.x, HUNT.z })
+			assert.same({ -3, 0, 0, 0 }, posts()) -- 54 over 20 is enough: one, the closest
 			local START =
-				"hunt event=start key=%-2 x=384 z=384 enemies=1 metal=20 seen=yes passed=no lab=1 line=0 push=0"
+				"hunt event=start key=%-3 x=384 z=384 enemies=1 metal=20 seen=yes passed=no lab=1 line=0 push=0"
 			assert.equal(1, #M.lines(START))
 		end)
 
@@ -139,7 +139,7 @@ describe("SGO military_hunt", function()
 		it("on the radar only: seen=radar", function()
 			blob(7, 2, 3, 20, true)
 			hunt()
-			assert.equal(1, #M.lines("hunt event=start key=%-2 .* seen=radar passed=no"))
+			assert.equal(1, #M.lines("hunt event=start key=%-3 .* seen=radar passed=no"))
 		end)
 
 		it("past the line: the hunt goes onto it, and only the units fast enough from the line", function()
@@ -153,8 +153,8 @@ describe("SGO military_hunt", function()
 			hunt()
 			local HUNT = militarytm.HUNTS[1]
 			assert.same({ true, 640, 384 }, { HUNT.passed, HUNT.x, HUNT.z })
-			assert.same({ 0, 0, 0, -2 }, posts())
-			assert.equal(1, #M.lines("event=start key=%-2 x=640 z=384 .* passed=yes lab=1 line=0"))
+			assert.same({ 0, 0, 0, -3 }, posts())
+			assert.equal(1, #M.lines("event=start key=%-3 x=640 z=384 .* passed=yes lab=1 line=0"))
 		end)
 	end)
 
@@ -169,7 +169,7 @@ describe("SGO military_hunt", function()
 				M.moveTo(list, 100, 700, 4, 4)
 				inLine(1, 2, 4)
 				hunt()
-				assert.same({ 0, -2, -2, 0 }, posts()) -- 54, then 108: not over 1; 108 + 54 over 1.2
+				assert.same({ 0, -3, -3, 0 }, posts()) -- 54, then 108: not over 1; 108 + 54 over 1.2
 				assert.equal(1, #M.lines("lab=1 line=1 push=0 estimate=1.08"))
 				assert.is_nil(list[2].lineX)
 			end
@@ -181,12 +181,12 @@ describe("SGO military_hunt", function()
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
 			BLOB.metal = 150 -- 162 over 1
 			hunt()
-			assert.same({ -2, -2, -2, 0 }, posts())
+			assert.same({ -3, -3, -3, 0 }, posts())
 			hunt()
-			assert.same({ -2, -2, -2, 0 }, posts()) -- enough: none more
+			assert.same({ -3, -3, -3, 0 }, posts()) -- enough: none more
 			BLOB.metal = 200 -- 216 over 1
 			hunt()
-			assert.same({ 1, 4, { -2, -2, -2, -2 } }, { #militarytm.HUNTS, militarytm.HUNTS[1].units, posts() })
+			assert.same({ 1, 4, { -3, -3, -3, -3 } }, { #militarytm.HUNTS, militarytm.HUNTS[1].units, posts() })
 			assert.equal(1, #M.lines("hunt event=start"))
 		end)
 
@@ -195,22 +195,22 @@ describe("SGO military_hunt", function()
 			militarytm.backX, militarytm.backZ = 300, 300
 			inLine(1, 2, 3, 4)
 			hunt()
-			assert.same({ -2, -2, 0, 0 }, posts())
+			assert.same({ -3, -3, 0, 0 }, posts())
 			assert.equal(1, #M.lines("lab=2 line=0 push=0"))
 		end)
 
-		it("never the units of the push, nor the ones that gather", function()
+		it("never the units of the push, nor the ones that gather; who waits on the line goes (order 59)", function()
 			blob(7, 2, 3, 100)
-			militarytm.pushSpot = 5
-			list[1].post, list[2].post = 5, 5
-			militarytm.gatherX = 700 -- a push that gathers too: the front line in line goes with it
-			inLine(3, 4)
+			militarytm.gatherX = 700 -- a push that gathers: the army in line goes with it
+			inLine(1, 2, 3, 4)
 			hunt()
 			assert.equal(0, #militarytm.HUNTS)
-			list[3].inLine = false -- out of the lab, not yet at the gather: it may go
-			list[4].inLine = false
+			militarytm.gatherX, militarytm.pushSpot = nil, 5 -- the army pushes: all of it
 			hunt()
-			assert.same({ 5, 5, -2, -2 }, posts())
+			assert.equal(0, #militarytm.HUNTS)
+			list[3].post, list[4].post = -2, -2 -- out of the lab while it pushes: they wait on the line
+			hunt()
+			assert.same({ 0, 0, -3, -3 }, posts())
 		end)
 
 		it("past the line the line goes, before it the line stays", function()
@@ -220,7 +220,7 @@ describe("SGO military_hunt", function()
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
 			blob(8, 3, 2, 20) -- past the line
 			hunt()
-			assert.same({ 0, 0, -2, 0 }, posts()) -- the closest to 640, 384
+			assert.same({ 0, 0, -3, 0 }, posts()) -- the closest to 640, 384
 			assert.equal(1, #M.lines("passed=yes lab=0 line=1"))
 		end)
 
@@ -228,7 +228,7 @@ describe("SGO military_hunt", function()
 			inLine(1, 2, 3, 4)
 			local BLOB = blob(7, 3, 2, 20)
 			hunt()
-			assert.same({ 0, 0, -2, 0 }, posts())
+			assert.same({ 0, 0, -3, 0 }, posts())
 			world.blobs.G = {}
 			hunt(200)
 			backToFront()
@@ -242,11 +242,8 @@ describe("SGO military_hunt", function()
 		-- order 54ter: the push comes back one at a time, the closest first, until the estimate is over 1
 		describe("the push for a blob in the base", function()
 			before_each(function()
-				militarytm.pushSpot = 5
-				for n = 1, 4 do
-					list[n].post = 5
-				end
-				militarytm.LINES[5] = { anchor = 5, count = 4, force = 216, killedAll = 0, lostAll = 0, MEMBERS = list }
+				militarytm.pushSpot = 5 -- the army pushes, all of it
+				militarytm.LINES[0] = { anchor = 0, count = 4, force = 216, killedAll = 0, lostAll = 0, MEMBERS = list }
 				buildingstm.SpotAt = function()
 					return 600, 600
 				end
@@ -256,7 +253,7 @@ describe("SGO military_hunt", function()
 			it("one comes back, the closest; the push goes on with the others", function()
 				blob(7, 2, 1, 21) -- 384, 128: in the base, past the line
 				hunt()
-				assert.same({ -2, 5, 5, 5 }, posts())
+				assert.same({ -3, 0, 0, 0 }, posts())
 				assert.equal(5, militarytm.pushSpot)
 				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=recall units=4 .* back=1 left=3"))
 				assert.equal(1, #M.lines("hunt event=start .* lab=0 line=0 push=1"))
@@ -267,42 +264,38 @@ describe("SGO military_hunt", function()
 				speed = 100
 				world.DEFS[world.ids.armpw].speed = 90
 				hunt()
-				assert.same({ 0, { 5, 5, 5, 5 }, 5 }, { #militarytm.HUNTS, posts(), militarytm.pushSpot })
+				assert.same({ 0, { 0, 0, 0, 0 }, 5 }, { #militarytm.HUNTS, posts(), militarytm.pushSpot })
 			end)
 
 			it("the whole group needed: all come back, the push ends", function()
 				blob(7, 2, 1, 300) -- 216 of all: under 1, in the base all the same
 				hunt()
-				assert.same({ -2, -2, -2, -2 }, posts())
+				assert.same({ -3, -3, -3, -3 }, posts())
 				assert.is_nil(militarytm.pushSpot)
 				assert.equal(1, #M.lines("event=recall .* back=4 left=0"))
 			end)
 
 			it("the same while it gathers: the gather goes on with the others", function()
-				militarytm.pushSpot, militarytm.LINES[5] = nil, nil
+				militarytm.pushSpot = nil
 				militarytm.gatherX, militarytm.gatherZ, militarytm.gatherSpot = 700, 500, 5
-				for n = 1, 4 do
-					list[n].post = 0
-				end
 				inLine(1, 2, 3, 4)
-				militarytm.LINES[0] = { anchor = 0, count = 4, force = 216, killedAll = 0, lostAll = 0, MEMBERS = list }
 				blob(7, 2, 1, 21)
 				hunt()
-				assert.same({ { -2, 0, 0, 0 }, 700 }, { posts(), militarytm.gatherX })
+				assert.same({ { -3, 0, 0, 0 }, 700 }, { posts(), militarytm.gatherX })
 				assert.equal(1, #M.lines("event=recall .* back=1 left=3"))
 				blob(8, 1, 1, 300) -- the three left all needed: the gather falls
 				hunt()
-				assert.same({ { -2, -3, -3, -3 }, nil }, { posts(), militarytm.gatherX })
+				assert.same({ { -3, -4, -4, -4 }, nil }, { posts(), militarytm.gatherX })
 			end)
 		end)
 
 		it("in the base with enough units the push stays", function()
 			blob(7, 2, 3, 100)
 			inBase = true
-			militarytm.pushSpot = 5
-			list[1].post = 5
+			militarytm.pushSpot = 5 -- the army pushes: list 1; the others wait on the line
+			list[2].post, list[3].post, list[4].post = -2, -2, -2
 			hunt()
-			assert.same({ 5, -2, -2, 0 }, posts())
+			assert.same({ 0, -3, -3, -2 }, posts())
 			assert.equal(5, militarytm.pushSpot)
 		end)
 	end)
@@ -311,12 +304,12 @@ describe("SGO military_hunt", function()
 		it("when the blob goes back closer to its start than to the wait point; its units back to the front", function()
 			local BLOB = blob(7, 2, 3, 20)
 			hunt()
-			assert.equal(-2, list[1].post)
+			assert.equal(-3, list[1].post)
 			BLOB.POS.z = 1900 -- back home
 			militarytm:lookPosts(200)
 			backToFront()
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
-			assert.equal(1, #M.lines("hunt event=end key=%-2 how=home x=384 z=384 passed=no units=1 frames=100"))
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home x=384 z=384 passed=no units=1 frames=100"))
 		end)
 
 		it("when the blob is gone; a hunt waits where it was when the free path closes", function()
@@ -328,7 +321,7 @@ describe("SGO military_hunt", function()
 			world.blobs.G = {}
 			assert.is_table(BLOB)
 			militarytm:lookPosts(200)
-			assert.equal(1, #M.lines("hunt event=end key=%-2 how=gone"))
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 			backToFront()
 			assert.same({ 0, 0, 0, 0 }, posts())
 		end)
@@ -340,7 +333,7 @@ describe("SGO military_hunt", function()
 			world.blobs.G = {}
 			blob(8, 2, 3, 20) -- the same group, another name
 			hunt(150)
-			assert.same({ 1, 8, { -2, 0, 0, 0 } }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId, posts() })
+			assert.same({ 1, 8, { -3, 0, 0, 0 } }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId, posts() })
 			assert.equal(0, #M.lines("hunt event=end"))
 		end)
 
@@ -349,17 +342,17 @@ describe("SGO military_hunt", function()
 			hunt()
 			local OTHER = blob(9, 2, 3, 20) -- on the same cell, a hunt of its own
 			hunt(120)
-			assert.same({ 2, { -2, -3, 0, 0 } }, { #militarytm.HUNTS, posts() })
+			assert.same({ 2, { -3, -4, 0, 0 } }, { #militarytm.HUNTS, posts() })
 			world.blobs.G = { OTHER }
 			hunt(150)
 			assert.same({ 1, 9 }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId })
-			assert.equal(1, #M.lines("hunt event=end key=%-2 how=gone"))
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 		end)
 
-		it("is a post between the push and the front, whose units go by FIGHT", function()
+		it("is a post before the army, whose units go by FIGHT", function()
 			blob(7, 2, 3, 20)
 			militarytm:lookPosts(100)
-			assert.same({ -2, 0 }, militarytm.POSTS)
+			assert.same({ -3, 0 }, militarytm.POSTS)
 			local fights = #M.ordersOf(SgoTeam.CMD.FIGHT)
 			list[1].lineX = nil
 			militarytm:linePlace(list[1], 384, 384, 100)
