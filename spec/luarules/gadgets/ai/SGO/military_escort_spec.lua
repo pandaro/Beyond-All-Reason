@@ -651,7 +651,10 @@ describe("SGO military_escort", function()
 			world.blobs.G[1] = M.newBlob(10, 500, 650, 60)
 			militarytm:turnLine(LINE, 130)
 			militarytm:endLineFight(LINE, "over", 160)
-			assert.equal(1, #M.lines("linefight post=0 units=4 metal=1 frames=60 .* orders=2 targets=2 gap=30 called=2 line=4"))
+			assert.equal(
+				1,
+				#M.lines("linefight post=0 units=4 metal=1 frames=60 .* orders=2 targets=2 gap=30 called=2 line=4")
+			)
 		end)
 	end)
 
@@ -796,43 +799,48 @@ describe("SGO military_escort", function()
 		)
 
 		-- order 53: not when the enemy goes, nor for T2
-		it("the gather falls only when the spot is ours, an enemy tower covers it under ENTER, or under EXIT there", function()
-			postTurn()
-			frontLine(3)
-			M.moveTo(list, 2000, 2000)
-			militarytm:pushStart(100)
-			assert.equal(5, militarytm.gatherSpot)
-			t2, PUSHABLE = 1, {} -- the advanced lab, the enemy gone: it goes on
-			militarytm:pushStart(200)
-			assert.is_not_nil(militarytm.gatherX)
-			estimate = 0.4
-			militarytm:pushStart(300)
-			assert.is_nil(militarytm.gatherX)
-			local CANCEL =
-				"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0"
-			assert.equal(1, #M.lines(CANCEL .. " why=estimate"))
-			for _, case in ipairs({ "ours", "tower" }) do
-				t2, PUSHABLE, estimate = 0, { 5 }, 1.5
-				militarytm:pushStart(400)
+		it(
+			"the gather falls only when the spot is ours, an enemy tower covers it under ENTER, or under EXIT there",
+			function()
+				postTurn()
+				frontLine(3)
+				M.moveTo(list, 2000, 2000)
+				militarytm:pushStart(100)
+				assert.equal(5, militarytm.gatherSpot)
+				t2, PUSHABLE = 1, {} -- the advanced lab, the enemy gone: it goes on
+				militarytm:pushStart(200)
 				assert.is_not_nil(militarytm.gatherX)
-				PUSHABLE = {}
-				if case == "ours" then
-					buildingstm.SPOT_STATE[5] = -77 -- promised to a builder of ours
-				else
-					buildingstm.SPOT_STATE[5], static = 0, 100 -- a tower, ENTER there (1.5 in the specs): it goes on
-					militarytm:pushStart(450)
-					assert.is_not_nil(militarytm.gatherX)
-					estimate = 1.2 -- under ENTER, over EXIT
-				end
-				militarytm:pushStart(500)
+				estimate = 0.4
+				militarytm:pushStart(300)
 				assert.is_nil(militarytm.gatherX)
-				local at = case == "ours" and "0.00" or "1.20"
-				assert.equal(
-					1,
-					#M.lines("event=cancel units=3 metal=300 killed=0 lost=0 estimate=" .. at .. " repair=0 why=" .. case)
-				)
+				local CANCEL =
+					"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0"
+				assert.equal(1, #M.lines(CANCEL .. " why=estimate"))
+				for _, case in ipairs({ "ours", "tower" }) do
+					t2, PUSHABLE, estimate = 0, { 5 }, 1.5
+					militarytm:pushStart(400)
+					assert.is_not_nil(militarytm.gatherX)
+					PUSHABLE = {}
+					if case == "ours" then
+						buildingstm.SPOT_STATE[5] = -77 -- promised to a builder of ours
+					else
+						buildingstm.SPOT_STATE[5], static = 0, 100 -- a tower, ENTER there (1.5 in the specs): it goes on
+						militarytm:pushStart(450)
+						assert.is_not_nil(militarytm.gatherX)
+						estimate = 1.2 -- under ENTER, over EXIT
+					end
+					militarytm:pushStart(500)
+					assert.is_nil(militarytm.gatherX)
+					local at = case == "ours" and "0.00" or "1.20"
+					assert.equal(
+						1,
+						#M.lines(
+							"event=cancel units=3 metal=300 killed=0 lost=0 estimate=" .. at .. " repair=0 why=" .. case
+						)
+					)
+				end
 			end
-		end)
+		)
 
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
 			militarytm:pushStart(100)
@@ -906,29 +914,32 @@ describe("SGO military_escort", function()
 			assert.equal(2, #M.lines("push spot=5 x=600 z=600 event=done"))
 		end)
 
-		it("ends when an extractor of an ally takes the spot, or an enemy tower covers it under ENTER on its way", function()
-			postTurn()
-			frontLine(3)
-			militarytm:pushStart(100)
-			world.spotStates[buildingstm.SPOTS[5]] = "ally"
-			postTurn()
-			assert.is_nil(militarytm.pushSpot)
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=taken"))
-			world.spotStates[buildingstm.SPOTS[5]] = nil
-			frontLine(3)
-			militarytm:pushStart(200)
-			static = 100 -- ENTER there: it goes on
-			postTurn()
-			assert.equal(5, militarytm.pushSpot)
-			estimate = 1.2
-			militarytm.pushArrived = true -- arrived: the rules of the retreat
-			postTurn()
-			assert.equal(5, militarytm.pushSpot)
-			militarytm.pushArrived = false
-			postTurn()
-			assert.is_nil(militarytm.pushSpot)
-			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=tower"))
-		end)
+		it(
+			"ends when an extractor of an ally takes the spot, or an enemy tower covers it under ENTER on its way",
+			function()
+				postTurn()
+				frontLine(3)
+				militarytm:pushStart(100)
+				world.spotStates[buildingstm.SPOTS[5]] = "ally"
+				postTurn()
+				assert.is_nil(militarytm.pushSpot)
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=taken"))
+				world.spotStates[buildingstm.SPOTS[5]] = nil
+				frontLine(3)
+				militarytm:pushStart(200)
+				static = 100 -- ENTER there: it goes on
+				postTurn()
+				assert.equal(5, militarytm.pushSpot)
+				estimate = 1.2
+				militarytm.pushArrived = true -- arrived: the rules of the retreat
+				postTurn()
+				assert.equal(5, militarytm.pushSpot)
+				militarytm.pushArrived = false
+				postTurn()
+				assert.is_nil(militarytm.pushSpot)
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=tower"))
+			end
+		)
 
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us
 		it("takes a spot an enemy tower covers with its estimate ENTER at least, else the next", function()
@@ -986,18 +997,24 @@ describe("SGO military_escort", function()
 			it("the closest goes to the spot when the gather starts, and goes on in danger", function()
 				near, far = scout(700, 700), scout(1500, 200)
 				gather()
-				assert.same({ true, 600, 600, false }, { near.pushTrip, near.targetX, near.targetZ, far.pushTrip == true })
+				assert.same(
+					{ true, 600, 600, false },
+					{ near.pushTrip, near.targetX, near.targetZ, far.pushTrip == true }
+				)
 				militarytm:scoutDanger(near, 150, "danger")
 				assert.same({ true, "going" }, { near.pushTrip, militarytm.pushScoutState })
 			end)
 
-			it("the push does not wait for it: it starts after the gather as before, and says what the scout saw", function()
-				near = scout(700, 700)
-				gather()
-				militarytm:pushStart(100 + 20 * 30)
-				assert.equal(5, militarytm.pushSpot)
-				assert.equal(1, #M.lines("event=start .* scout=no towers=0"))
-			end)
+			it(
+				"the push does not wait for it: it starts after the gather as before, and says what the scout saw",
+				function()
+					near = scout(700, 700)
+					gather()
+					militarytm:pushStart(100 + 20 * 30)
+					assert.equal(5, militarytm.pushSpot)
+					assert.equal(1, #M.lines("event=start .* scout=no towers=0"))
+				end
+			)
 
 			it("arrived, it saw the spot", function()
 				near = scout(700, 700)

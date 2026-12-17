@@ -135,35 +135,32 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	end
 
 	-- order 51: eco, four expanders (order 56; the commander not counted), static, then helpers
-	it(
-		"are filled in order with 1, 2, 5, 6 and 8 builders of level 1: eco, four expanders, static, helpers",
-		function()
-			local SEEN = {}
-			for unitID = 21, 28 do
-				out(unitID)
-				local POSTS = {}
-				for other = 21, unitID do
-					POSTS[#POSTS + 1] = posts(other)
-				end
-				SEEN[unitID - 20] = table.concat(POSTS, ",")
+	it("are filled in order with 1, 2, 5, 6 and 8 builders of level 1: eco, four expanders, static, helpers", function()
+		local SEEN = {}
+		for unitID = 21, 28 do
+			out(unitID)
+			local POSTS = {}
+			for other = 21, unitID do
+				POSTS[#POSTS + 1] = posts(other)
 			end
-			assert.same({
-				"eco",
-				"eco,expansion",
-				"eco,expansion,expansion,expansion,expansion",
-				"eco,expansion,expansion,expansion,expansion,static",
-				"eco,expansion,expansion,expansion,expansion,static,helper,helper",
-			}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[8] })
-			assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[27]) })
-			assert.same(
-				{ 1, 4, 1 },
-				{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
-			)
-			B[10].home = true -- the commander fled: still four expanders of level 1
-			builderstm:Ready(B[27])
-			assert.equal(4, builderstm:holders(1, "expansion"))
+			SEEN[unitID - 20] = table.concat(POSTS, ",")
 		end
-	)
+		assert.same({
+			"eco",
+			"eco,expansion",
+			"eco,expansion,expansion,expansion,expansion",
+			"eco,expansion,expansion,expansion,expansion,static",
+			"eco,expansion,expansion,expansion,expansion,static,helper,helper",
+		}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[8] })
+		assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[27]) })
+		assert.same(
+			{ 1, 4, 1 },
+			{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
+		)
+		B[10].home = true -- the commander fled: still four expanders of level 1
+		builderstm:Ready(B[27])
+		assert.equal(4, builderstm:holders(1, "expansion"))
+	end)
 
 	it(
 		"an expander fled keeps its post, nobody takes it; back it expands; dead, the closest to a spot takes it",

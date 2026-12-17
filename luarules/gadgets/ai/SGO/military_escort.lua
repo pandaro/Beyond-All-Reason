@@ -1182,7 +1182,8 @@ function MilitaryTM:pushStart(frame)
 		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil
 	end
 	local estimate = self:Estimate(LINE, spotX, spotZ, nil)
-	local seen = self.pushScoutState == "arrived" and "yes" or self.pushScoutState == "going" and "no"
+	local seen = self.pushScoutState == "arrived" and "yes"
+		or self.pushScoutState == "going" and "no"
 		or self.pushScoutState
 	local extra = string.format(" scout=%s towers=%d", seen, self:towerMetal(spotX, spotZ))
 	self:pushText(k, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
