@@ -154,20 +154,23 @@ describe("SGO the level 2", function()
 		end)
 
 		-- order 53: no units needed; order 60 (pandaro): 32 - 7 x the metal stored over the storage
-		it("is wanted with the metal income at 32 - 7 x the storage: 25 full, 28.5 at half, 32 empty; no army", function()
-			local weight = tactictm.WEIGHTS["lab:t2"]
-			world.ai.militarytm.SQUADS = {}
-			local function due(held, income)
-				economy(held, 1.5, income, 800)
-				return tactictm.VALUES.t2Due
+		it(
+			"is wanted with the metal income at 32 - 7 x the storage: 25 full, 28.5 at half, 32 empty; no army",
+			function()
+				local weight = tactictm.WEIGHTS["lab:t2"]
+				world.ai.militarytm.SQUADS = {}
+				local function due(held, income)
+					economy(held, 1.5, income, 800)
+					return tactictm.VALUES.t2Due
+				end
+				assert.are.same({ 1, 0 }, { due(1, 25), due(1, 24) })
+				assert.are.same({ 1, 0 }, { due(0.5, 28.5), due(0.5, 28.4) })
+				assert.are.same({ 0, 1 }, { due(0, 31), due(0, 32) })
+				assert.are.equal(weight, intent("lab:t2").score)
+				economy(0, 1.5, 31, 800)
+				assert.are.equal(0, intent("lab:t2").score)
 			end
-			assert.are.same({ 1, 0 }, { due(1, 25), due(1, 24) })
-			assert.are.same({ 1, 0 }, { due(0.5, 28.5), due(0.5, 28.4) })
-			assert.are.same({ 0, 1 }, { due(0, 31), due(0, 32) })
-			assert.are.equal(weight, intent("lab:t2").score)
-			economy(0, 1.5, 31, 800)
-			assert.are.equal(0, intent("lab:t2").score)
-		end)
+		)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
@@ -454,23 +457,26 @@ describe("SGO the level 2", function()
 		end)
 
 		-- order 60 (pandaro)
-		it("is kept while the builders are under the legal number or with a fusion; a drastic action all the same", function()
-			economy(0.01, 1, 34, 800)
-			builderstm.LegalBuilders = function()
-				return 5, 4
+		it(
+			"is kept while the builders are under the legal number or with a fusion; a drastic action all the same",
+			function()
+				economy(0.01, 1, 34, 800)
+				builderstm.LegalBuilders = function()
+					return 5, 4
+				end
+				assert.is_nil(tactictm:LabToReclaim())
+				builderstm.LegalBuilders = function()
+					return 5, 5
+				end
+				local input = tactictm.Input
+				tactictm.Input = function(self, name) -- a fusion of ours finished
+					return name == "fusions" and 1 or input(self, name)
+				end
+				assert.is_nil(tactictm:LabToReclaim())
+				tactictm.RECLAIM[T1.id] = true
+				assert.are.equal(T1.id, tactictm:LabToReclaim())
 			end
-			assert.is_nil(tactictm:LabToReclaim())
-			builderstm.LegalBuilders = function()
-				return 5, 5
-			end
-			local input = tactictm.Input
-			tactictm.Input = function(self, name) -- a fusion of ours finished
-				return name == "fusions" and 1 or input(self, name)
-			end
-			assert.is_nil(tactictm:LabToReclaim())
-			tactictm.RECLAIM[T1.id] = true
-			assert.are.equal(T1.id, tactictm:LabToReclaim())
-		end)
+		)
 
 		it("is reclaimed by a builder when the metal is short while the advanced lab makes something", function()
 			economy(0.01, 1, 34, 800)
@@ -539,24 +545,27 @@ describe("SGO the level 2", function()
 			end
 		end)
 
-		it("is made with an advanced lab finished, none of level 1, the builders under the legal number or a fusion", function()
-			assert.is_nil(tactictm:T1Again()) -- no advanced lab
-			lab("armalab", cell(3, 2))
-			assert.are.same({ ids.armlab, "builders" }, { tactictm:T1Again() }) -- 4 of 5
-			LEGAL[2] = 5
-			assert.is_nil(tactictm:T1Again()) -- 5 of 5
-			FUSIONS = 1
-			assert.are.same({ ids.armlab, "fusion" }, { tactictm:T1Again() })
-			world.env.DebugGM.BLACKBOX = true
-			local eco = builderstm.BUILDERS[10] -- the commander: the fake armck makes no armlab
-			assert.is_true(builderstm:tryT1Again(eco))
-			assert.are.same({ "lab", ids.armlab, "t1lab" }, { eco.job, eco.defID, eco.need })
-			assert.are.equal(1, #lines("t1lab unit=10 why=fusion builders=5 legal=5"))
-			assert.is_nil(tactictm:T1Again()) -- taken by a builder
-			builderstm:release(eco)
-			lab("armlab", cell(2, 3))
-			assert.is_nil(tactictm:T1Again()) -- one alive
-		end)
+		it(
+			"is made with an advanced lab finished, none of level 1, the builders under the legal number or a fusion",
+			function()
+				assert.is_nil(tactictm:T1Again()) -- no advanced lab
+				lab("armalab", cell(3, 2))
+				assert.are.same({ ids.armlab, "builders" }, { tactictm:T1Again() }) -- 4 of 5
+				LEGAL[2] = 5
+				assert.is_nil(tactictm:T1Again()) -- 5 of 5
+				FUSIONS = 1
+				assert.are.same({ ids.armlab, "fusion" }, { tactictm:T1Again() })
+				world.env.DebugGM.BLACKBOX = true
+				local eco = builderstm.BUILDERS[10] -- the commander: the fake armck makes no armlab
+				assert.is_true(builderstm:tryT1Again(eco))
+				assert.are.same({ "lab", ids.armlab, "t1lab" }, { eco.job, eco.defID, eco.need })
+				assert.are.equal(1, #lines("t1lab unit=10 why=fusion builders=5 legal=5"))
+				assert.is_nil(tactictm:T1Again()) -- taken by a builder
+				builderstm:release(eco)
+				lab("armlab", cell(2, 3))
+				assert.is_nil(tactictm:T1Again()) -- one alive
+			end
+		)
 
 		it("makes builders to the legal number, light scouts while fewer than 2 (up to 3), the rez; no army", function()
 			local ACCEPTED = {}

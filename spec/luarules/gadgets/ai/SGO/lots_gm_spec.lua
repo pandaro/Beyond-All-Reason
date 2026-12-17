@@ -150,7 +150,8 @@ describe("SGO LotsGM", function()
 
 		-- order 60: the engineers of level 2
 		it("is engineer for a builder of level 2 with no extractor of level 2: armfark, corfast; not corack", function()
-			local UNITS = { cormex = { category = "mex", techLevel = 1 }, cormoho = { category = "mex", techLevel = 2 } }
+			local UNITS =
+				{ cormex = { category = "mex", techLevel = 1 }, cormoho = { category = "mex", techLevel = 2 } }
 			local function purpose(category, level, BUILDS)
 				local UNIT = { category = category, techLevel = level, isImmobile = false, BUILDS = BUILDS }
 				return env.LotsGM.PurposeOfUnit(UNIT, UNITS)

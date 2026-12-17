@@ -347,7 +347,8 @@ function TacticTM:EngineerBatch(rec, executor)
 		return nil
 	end
 	if DebugGM.BLACKBOX then
-		local text = string.format("lab=%d name=%s have=%d want=%d", rec.id, self.ai.armygm.DEFS[defId].name, have, want)
+		local text =
+			string.format("lab=%d name=%s have=%d want=%d", rec.id, self.ai.armygm.DEFS[defId].name, have, want)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "engineer", text)
 	end
 	return ENGINEER_BATCH
