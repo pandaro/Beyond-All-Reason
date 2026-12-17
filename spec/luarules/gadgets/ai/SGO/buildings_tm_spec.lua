@@ -336,6 +336,68 @@ describe("SGO BuildingsTM", function()
 		end)
 	end)
 
+	-- order 61 (pandaro): a place of a lab only if from the point out of its door the units it makes reach the middle of
+	-- the map (512, 384), with every mobility of them but the air. The cell 2, 2: its door to the east
+	describe("the way out of a lab", function()
+		local CLOSED ---@type table<string, true> "mtype x z" of the doors from which the mtype does not pass
+		local PLACES ---@type number[] of armlab in the cell 2, 2
+
+		local function door(n, defID) -- x, z just out of the door of the place n: one square past the footprint
+			local half = world.DEFS[defID or ids.armlab].xsize * 4
+			return PLACES[2 * n - 1] + half + 16, PLACES[2 * n]
+		end
+
+		before_each(function()
+			load()
+			CLOSED = {}
+			world.ai.mapgm.Reachable = function(_, mtype, x1, z1, x2, z2)
+				return not CLOSED[mtype .. " " .. x1 .. " " .. z1] and not CLOSED[mtype] and x2 == 512 and z2 == 384
+			end
+			world.env.DebugGM.BLACKBOX = true
+			PLACES = world.ai.placesgm:Places("lab", ids.armlab, cell(2, 2))
+		end)
+
+		local function exitLines()
+			local count = 0
+			for _, line in ipairs(world.echoes) do
+				count = count + (string.find(line, " labexit cell=" .. cell(2, 2) .. " place=1 lab=armlab mtype=bot") and 1 or 0)
+			end
+			return count
+		end
+
+		it("a door on ground that passes: the cell may open, the first place", function()
+			assert.is_true(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
+			buildingstm:open(cell(2, 2), "lab", ids.armlab)
+			local _, x, z = buildingstm:takePlace(cell(2, 2), buildingstm.OPEN:Get(cell(2, 2)), 100)
+			assert.are.same({ PLACES[1], PLACES[2] }, { x, z })
+		end)
+
+		it("a door against a slope where the bots of the lab do not pass: the next place, a line labexit", function()
+			local x, z = door(1)
+			CLOSED["bot " .. x .. " " .. z] = true
+			assert.is_true(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
+			buildingstm:open(cell(2, 2), "lab", ids.armlab)
+			local _, placeX, placeZ = buildingstm:takePlace(cell(2, 2), buildingstm.OPEN:Get(cell(2, 2)), 100)
+			assert.are.same({ PLACES[3], PLACES[4] }, { placeX, placeZ })
+			local OPENS = buildingstm:labExits(cell(2, 2), ids.armlab)
+			assert.are.same({ false, true }, { OPENS[1], OPENS[2] })
+			assert.equal(1, exitLines()) -- once
+		end)
+
+		it("no place good: the cell is not for a lab", function()
+			CLOSED.bot = true
+			assert.is_false(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
+			assert.is_nil(world.ai.placementtm:LabSite(ids.armlab, COMMANDER))
+		end)
+
+		it("a lab of vehicles and one of bots on the same cell: different", function()
+			world.DEFS[ids.armalab].BUILDS = { "armtank" }
+			CLOSED.bot = true
+			assert.is_false(buildingstm:canOpen(cell(2, 2), "lab", ids.armlab, COMMANDER))
+			assert.is_true(buildingstm:canOpen(cell(2, 2), "lab", ids.armalab, COMMANDER))
+		end)
+	end)
+
 	describe("a place", function()
 		before_each(function()
 			load()

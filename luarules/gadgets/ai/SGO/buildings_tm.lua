@@ -159,6 +159,7 @@ function BuildingsTM:Init()
 	self:scratch()
 	self:initLine()
 	self.stats = { floods = 0, skipped = 0, ms = 0 } ---@type table<string, number> of the trap test
+	self.LAB_EXITS = {} ---@type table<table, table<integer, boolean[]>> places of PlacesGM -> lab -> its exits (labExits)
 	self:EchoDebug("BuildingsTM STOP")
 end
 
@@ -934,7 +935,8 @@ end
 -- the cells
 
 --the cell i for the role, with the places of defID all free: at most ROLE_LIMIT of them. A lab faces the middle of the
---map (PlacesGM:FacingOf). A cell of the energy joins the cells of the same building next to it in one block: the sides
+--map (PlacesGM:FacingOf), on the first of its places whose door opens on a way out (labExits, order 61). A cell of the
+--energy joins the cells of the same building next to it in one block: the sides
 --between them open, and the cells next to it are laid out again. near: the role of the cell next to it that chose it
 --(PlacementTM:bestCandidate), for the line
 function BuildingsTM:open(i, role, defID, near)
@@ -949,6 +951,15 @@ function BuildingsTM:open(i, role, defID, near)
 	CELL.mask = JOINED and JOINED.mask or 0
 	local PLACES, nanoX, nanoZ = placesgm:Places(role, defID, i, CELL.mask, withNano)
 	CELL.PLACES = PLACES --[[@as number[] ]]
+	if role == "lab" then --its place: the first whose door opens on a way out (labExits, order 61)
+		local OPENS = self:labExits(i, defID)
+		for n = 2, OPENS[1] == false and #PLACES / 2 or 0 do
+			if OPENS[n] then
+				CELL.PLACES = { PLACES[2 * n - 1], PLACES[2 * n] }
+				break
+			end
+		end
+	end
 	CELL.base = math.min(#CELL.PLACES / 2, ROLE_LIMIT[role] or math.huge)
 	for n = 1, CELL.base do
 		CELL.STATE[n] = 0
@@ -1187,7 +1198,8 @@ end
 
 --not opened, not of another team, without threat for UNIT, on the network of the start for it, with a place; not before
 --the door of a lab of ours nor one of the last free cells next to it (LAB_FREE), and for a lab with the cell before its
---door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes
+--door in the map and free, and LAB_FREE free cells next to it: the way out of the units it makes; order 61, with a
+--place whose door opens on a way out (labExits)
 function BuildingsTM:canOpen(i, role, defID, UNIT)
 	if not self:isFreeCell(i) or self:beforeLab(i) or self:lastOfLab(i) then
 		return false
@@ -1209,7 +1221,59 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 		return false
 	end
 	local PLACES = self.ai.placesgm:Places(role, defID, i)
-	return PLACES ~= nil and #PLACES > 0
+	return PLACES ~= nil and #PLACES > 0 and (role ~= "lab" or self:labOpens(i, defID))
+end
+
+--order 61 (pandaro): the places of a lab defID in the cell i (PlacesGM:Places) whose door opens on a way out: from the
+--point just out of the door (one square of PlacesGM past the footprint, on the side of the door) the units it makes
+--reach the middle of the map (MapGM:Reachable) with every mobility among them but the air, read from the units (so
+--with the most restricted one too); a mobility with no component at the middle of the map (a shipyard, the middle on
+--land) is not looked at. By place, true if it opens: made once a cell and a lab, a line labexit in the black box for
+--every place that does not (cell, place, lab, the mobility, x and z out of its door)
+function BuildingsTM:labExits(i, defID)
+	local placesgm, mapgm, armygm = self.ai.placesgm, self.ai.mapgm, self.ai.armygm
+	local PLACES = placesgm:Places("lab", defID, i)
+	if not PLACES then
+		return NO_PLACES
+	end
+	local BY_LAB = self.LAB_EXITS[PLACES] or {}
+	self.LAB_EXITS[PLACES] = BY_LAB
+	if BY_LAB[defID] then
+		return BY_LAB[defID]
+	end
+	local OPENS, LAB = {}, armygm.DEFS[defID] ---@type boolean[], table?
+	BY_LAB[defID] = OPENS
+	local facing = placesgm:FacingOf(i)
+	local halfX, halfZ = placesgm:HalfOf(defID, facing)
+	local doorX, doorZ = PlacesGM.DOOR_X[facing], PlacesGM.DOOR_Z[facing]
+	local middleX, middleZ = self.ai.gridgm.elmoMapSizeX / 2, self.ai.gridgm.elmoMapSizeZ / 2
+	for n = 1, #PLACES / 2 do
+		local x = PLACES[2 * n - 1] + doorX * (halfX + SQUARE)
+		local z = PLACES[2 * n] + doorZ * (halfZ + SQUARE)
+		local closed = nil ---@type string?
+		for _, name in ipairs(LAB and LAB.BUILDS or NO_PLACES) do
+			local UNIT = armygm.UNITS[name] ---@type table?
+			local mtype = UNIT and UNIT.mtype
+			if mtype and mtype ~= "air" and not closed and mapgm:ComponentAt(mtype, middleX, middleZ) > 0 then
+				closed = not mapgm:Reachable(mtype, x, z, middleX, middleZ) and mtype or nil
+			end
+		end
+		OPENS[n] = closed == nil
+		if closed and DebugGM.BLACKBOX then
+			local text = string.format("cell=%d place=%d lab=%s mtype=%s x=%d z=%d", i, n, LAB.name, closed, x, z)
+			DebugGM.BB(spGetGameFrame(), self.teamId, "labexit", text)
+		end
+	end
+	return OPENS
+end
+
+function BuildingsTM:labOpens(i, defID) --a place of the lab defID in the cell i opens on a way out (labExits)
+	for _, opens in ipairs(self:labExits(i, defID)) do
+		if opens then
+			return true
+		end
+	end
+	return false
 end
 
 function BuildingsTM:beforeLab(i) --the cell i is before the door of a lab of ours

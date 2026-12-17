@@ -471,6 +471,10 @@ local function newMapGM(world)
 	function mapgm.NetworkAt()
 		return 1
 	end
+	-- every mobility passes the middle of the map (BuildingsTM:labExits), but one in world.stuck: none there
+	function mapgm.ComponentAt(_, mtype)
+		return world.stuck[mtype] and 0 or 1
+	end
 	return mapgm
 end
 

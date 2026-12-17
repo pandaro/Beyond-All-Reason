@@ -37,13 +37,16 @@ function PlacementTM:Place(role, defID, builderID, UNIT)
 	end
 end
 
---x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT, nil if none:
---nothing is taken
+--x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT whose door opens
+--on a way out (BuildingsTM:labExits, order 61), nil if none: nothing is taken
 function PlacementTM:LabSite(defID, UNIT)
 	local i = self:bestCandidate("lab", defID, UNIT)
 	local PLACES = i and self.ai.placesgm:Places("lab", defID, i)
-	if PLACES and #PLACES >= 2 then
-		return PLACES[1], PLACES[2]
+	local OPENS = i and self.ai.buildingstm:labExits(i, defID)
+	for n = 1, PLACES and #PLACES / 2 or 0 do
+		if OPENS[n] then
+			return PLACES[2 * n - 1], PLACES[2 * n]
+		end
 	end
 end
 
