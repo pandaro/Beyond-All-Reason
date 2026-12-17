@@ -108,7 +108,7 @@ describe("SGO military_rez", function()
 				assert.equal("energy", rez.rezWhy)
 				-- the line rez: the rez alive, by the why of ALT, and the FIGHTs since the last line
 				assert.truthy(militarytm:RezText():find("^alive=1 want=%d+ on=0 excess=0 threat=0 energy=1 "))
-				assert.truthy(militarytm:RezText():find(" fights=0 resurrected=0$"))
+				assert.truthy(militarytm:RezText():find(" fights=0 resurrected=0 reclaimer=1 reclaims=0$"))
 			end
 		)
 
@@ -123,17 +123,18 @@ describe("SGO military_rez", function()
 				local first, second = M.unit("armrectr"), M.unit("armrectr")
 				squadstm:turnSupports()
 				assert.same({ A, B }, { first.rezCell, second.rezCell })
-				local FIGHTS = M.ordersOf(CMD.FIGHT)
-				assert.equal(2, #FIGHTS)
-				assert.same({ first.id, 640, 384, CMD.OPT_ALT }, {
-					FIGHTS[1].unit,
-					FIGHTS[1].params[1][1],
-					FIGHTS[1].params[1][3],
-					FIGHTS[1].options[1],
+				local RECLAIMS, FIGHTS = M.ordersOf(CMD.RECLAIM), M.ordersOf(CMD.FIGHT)
+				assert.same({ 1, 1 }, { #RECLAIMS, #FIGHTS }) -- order 59: the first reclaims
+				assert.same({ first.id, 640, 384, 0 }, {
+					RECLAIMS[1].unit,
+					RECLAIMS[1].params[1][1],
+					RECLAIMS[1].params[1][3],
+					RECLAIMS[1].options[1],
 				})
-				assert.same({ second.id, 896, 640 }, { FIGHTS[2].unit, FIGHTS[2].params[1][1], FIGHTS[2].params[1][3] })
+				assert.is_true(RECLAIMS[1].params[1][4] >= world.grid.gridSize / math.sqrt(2))
+				assert.same({ second.id, 896, 640 }, { FIGHTS[1].unit, FIGHTS[1].params[1][1], FIGHTS[1].params[1][3] })
 				squadstm:turnSupports() -- the same cells: no order
-				assert.equal(2, #M.ordersOf(CMD.FIGHT))
+				assert.same({ 1, 1 }, { #M.ordersOf(CMD.RECLAIM), #M.ordersOf(CMD.FIGHT) })
 				militarytm:Idle(first) -- done there: it leaves the cell, and no other is free
 				squadstm:turnSupports()
 				assert.same({ false, A }, { first.rezCell or false, first.rezLeft })
@@ -142,6 +143,66 @@ describe("SGO military_rez", function()
 				assert.equal(A, second.rezCell)
 			end
 		)
+
+		-- order 59 (pandaro): only FIGHT, never REPAIR; one rez of the team only reclaims
+		it("one reclaims, the next when it dies; the others behind the army pushing, else the wrecks, else behind", function()
+			local A, B = M.cell(3, 2), M.cell(4, 3)
+			world.wrecks = { [A] = { 100, 0 }, [B] = { 0, 50 } }
+			world.territory = { [A] = "ours", [B] = "ours" }
+			local behindX = 500
+			militarytm.Behind = function()
+				return behindX, 300, 100, 150
+			end
+			militarytm.army = "push"
+			local squadstm = militarytm.squadstm
+			local first, second = M.unit("armrectr"), M.unit("armrectr")
+			squadstm:turnSupports()
+			local RECLAIMS, FIGHTS = M.ordersOf(CMD.RECLAIM), M.ordersOf(CMD.FIGHT)
+			assert.same({ 1, first.id, A }, { #RECLAIMS, RECLAIMS[1].unit, first.reclaimCell })
+			assert.same({ 1, second.id, 500, 300 }, {
+				#FIGHTS,
+				FIGHTS[#FIGHTS].unit,
+				FIGHTS[#FIGHTS].params[1][1],
+				FIGHTS[#FIGHTS].params[1][3],
+			}) -- behind the push, not to the wrecks
+			assert.equal(1, militarytm:pushRepairers())
+			behindX = 600 -- moved under LINE_MOVE: no order
+			squadstm:turnSupports()
+			assert.equal(1, #M.ordersOf(CMD.FIGHT))
+			world.units[second.id].cmd = nil -- it stands still with wrecks in its cell: again
+			militarytm.WorkNear = function()
+				return true
+			end
+			squadstm:turnSupports()
+			assert.equal(2, #M.ordersOf(CMD.FIGHT))
+			militarytm.WorkNear = nil
+			militarytm.army = "line" -- on the line: the wrecks first
+			squadstm:turnSupports()
+			assert.same({ B, 896 }, { second.rezCell, M.ordersOf(CMD.FIGHT)[3].params[1][1] })
+			world.wrecks[B] = nil -- no cell: behind the army on the line
+			squadstm:turnSupports()
+			assert.equal(600, M.ordersOf(CMD.FIGHT)[4].params[1][1])
+			squadstm:removeSupport(first) -- the one that reclaims dies: the next
+			squadstm:turnSupports()
+			RECLAIMS = M.ordersOf(CMD.RECLAIM)
+			assert.same({ 2, second.id, A }, { #RECLAIMS, RECLAIMS[2].unit, second.reclaimCell })
+			assert.equal(0, #M.ordersOf(CMD.REPAIR))
+		end)
+
+		it("WorkNear: standing still with wrecks in its cell or a wounded unit of ours within its build distance", function()
+			local rez = M.unit("armrectr")
+			local x, z = rez:Position()
+			assert.is_false(militarytm:WorkNear(rez, x, z))
+			world.wrecks = { [world.grid:RawPosToIndex(x, z)] = { 0, 10 } }
+			assert.is_true(militarytm:WorkNear(rez, x, z))
+			world.units[rez.id].cmd = CMD.FIGHT -- it goes: no
+			assert.is_false(militarytm:WorkNear(rez, x, z))
+			world.units[rez.id].cmd, world.wrecks = nil, {}
+			world.DEFS[world.ids.armrectr].buildDistance = 100
+			local wounded = M.unit("armpw", x + 50, z)
+			world.units[wounded.id].health = 40
+			assert.is_true(militarytm:WorkNear(rez, x, z))
+		end)
 
 		it("leaves the cells of wrecks in the neutral territory (order 34)", function()
 			local A = M.cell(3, 2)

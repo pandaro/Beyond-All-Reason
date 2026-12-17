@@ -60,7 +60,7 @@ function SquadsTM:Init()
 	self.sameOrders = 0 ---@type integer the orders to whole squads not given again: the squad had them (Order)
 	self.otherOrders = 0 ---@type integer the orders of the other kinds so far: to units, on units, queues
 	---@type table<string, integer> supports attached, antiair with an attack, antiair with a defense that planes hit
-	self.counts = { attached = 0, aaAttack = 0, aaGarrison = 0, rezFights = 0 }
+	self.counts = { attached = 0, aaAttack = 0, aaGarrison = 0, rezFights = 0, reclaims = 0 }
 end
 
 function SquadsTM:NewTurn() --MilitaryTM starts its turn: every squad may have an order again
@@ -590,6 +590,15 @@ function SquadsTM:UnitOrder(behaviour, cmdID, x, z, timeout, options) --options:
 	local PARAMS = behaviour.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(behaviour.id, cmdID, PARAMS, options or 0, "1-1", timeout)
+end
+
+--one order on an area (RECLAIM: order 59) to the unit alone, never dropped
+function SquadsTM:UnitArea(behaviour, cmdID, x, z, radius)
+	self.otherOrders = self.otherOrders + 1
+	local AREA = behaviour.AREA or { 0, 0, 0, 0 }
+	behaviour.AREA = AREA
+	AREA[1], AREA[2], AREA[3], AREA[4] = x, spGetGroundHeight(x, z), z, radius
+	self.game:GiveOrder(behaviour.id, cmdID, AREA, 0, "1-1")
 end
 
 --one order on a unit (GUARD, ATTACK) to the unit alone, dropped after the frame timeout (nil: never)

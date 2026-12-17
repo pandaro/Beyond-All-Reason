@@ -513,7 +513,7 @@ function CommanderB:woundedNear(x, z, reach)
 	return false
 end
 
---it repairs (OrderQueue.RepairArea): a new case leaves its job and its place (job repair); push walks to the place
+--it repairs by FIGHT (order 59, no REPAIR): a new case leaves its job and its place (job repair); push walks to the place
 --and is given again once the place moved more than move, the others repair where it stands, once. A line commander at
 --a new case
 function CommanderB:repair(frame, case, x, z, radius, move)
@@ -526,7 +526,7 @@ function CommanderB:repair(frame, case, x, z, radius, move)
 	local moved = self.repairX and Toolbox.DistanceSquared(x, z, self.repairX, self.repairZ) > move * move
 	if not self.repairX or case == "push" and moved then
 		self.repairX, self.repairZ = x, z
-		OrderQueue.RepairArea(self, x, z, radius, case == "push")
+		self:Fight(x, z)
 		self.orderFrame = frame
 		self.lastOrder = "repair " .. case
 	end

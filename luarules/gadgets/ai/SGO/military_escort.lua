@@ -58,6 +58,9 @@ local SPREAD_FRAMES = 900 --a line spread every 30 seconds (order 42)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
+local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
+local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
+local spGetUnitHealth = Spring.GetUnitHealth
 local NO_BUILDERS = {} --the builders of a team without BuildersTM (pushRepairers)
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local mathSqrt = math.sqrt
@@ -1478,20 +1481,27 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
 end
 
---the repair of the push (order 52, pandaro): from the gather to the end of the push the commander (CommanderB), the
---builders at the front with no job (BuildersTM:pushRepair) and the rez (SquadsTM:rezPush) go with the group, behind it,
---and repair an area (OrderQueue.RepairArea). The place: the middle of the units of the group (the front line while it
---gathers, the line of the spot after: the front line until it is made), moved toward the middle of the base by the
---longest range on the ground of its units (to the
---middle of the base at most); the radius: the distance from the place to the unit of the group farthest from it. With
---the distance a place moves before its order is given again (LINE_MOVE); nil out of a push. Once a frame
+--the repair of the push (order 52, pandaro): from the gather to the end of the push the commander (CommanderB) and the
+--builders at the front with no job (BuildersTM:pushRepair) go with the army, behind it (Behind), by FIGHT (order 59);
+--nil out of a push
 function MilitaryTM:PushRepair()
+	if not (self.pushSpot or self.gatherX) then
+		return nil
+	end
+	return self:Behind()
+end
+
+--behind the army (order 59, in every state): the middle of its units, moved toward the middle of the base by the
+--longest range on the ground of its units (to the middle of the base at most); the radius: the distance from the place
+--to the unit of the army farthest from it. With the distance a place moves before its order is given again
+--(LINE_MOVE); nil without units. Once a frame
+function MilitaryTM:Behind()
 	local frame = spGetGameFrame()
 	if self.repairFrame == frame then
 		return self.repairX, self.repairZ, self.repairRadius, LINE_MOVE
 	end
 	self.repairFrame, self.repairX = frame, nil
-	local LINE = (self.pushSpot or self.gatherX) and self.LINES[FRONT_KEY]
+	local LINE = self.LINES[FRONT_KEY]
 	local count, x, z, range = 0, 0, 0, 0
 	for n = 1, LINE and LINE.count or 0 do
 		local MEMBER = LINE.MEMBERS[n]
@@ -1520,6 +1530,29 @@ function MilitaryTM:PushRepair()
 	end
 	self.repairX, self.repairZ, self.repairRadius = x, z, radius
 	return x, z, radius, LINE_MOVE
+end
+
+--the unit (a builder, a rez) at x, z stands still (no command) with work in its reach (order 59): wrecks in its cell
+--(EcoAM:Wrecks), or a wounded unit of the team within its build distance. Its FIGHT is given again then
+function MilitaryTM:WorkNear(behaviour, x, z)
+	if spGetUnitCurrentCommand(behaviour.id) then
+		return false
+	end
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	local rez, reclaim = 0, 0
+	if i then
+		rez, reclaim = self.ai.ecoam:Wrecks(i)
+	end
+	if rez + reclaim > 0 then
+		return true
+	end
+	for _, id in ipairs(spGetUnitsInCylinder(x, z, behaviour.UNIT.buildDistance or 0, self.teamId)) do
+		local health, most = spGetUnitHealth(id)
+		if health and health < most then
+			return true
+		end
+	end
+	return false
 end
 
 --the units that repair for the push now (the line push): the commander, the builders and the rez

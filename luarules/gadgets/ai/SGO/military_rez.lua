@@ -98,7 +98,8 @@ end
 
 --the line rez of the black box (planEnd, every minute): the rez alive (the layers too) and wanted (RezWant of the
 --networks of the rez of our labs), by the why of their last ALT, the metal in the wrecks of the map (EcoAM), the FIGHTs
---given since the last line and the metal resurrected since the start
+--given since the last line and the metal resurrected since the start; order 59: the rez that reclaims (0 or 1) and its
+--RECLAIMs given since the last line (what it reclaimed the engine does not tell)
 function MilitaryTM:RezText()
 	local WHY = self.REZ_WHY
 	for why in pairs(WHY) do
@@ -124,10 +125,10 @@ function MilitaryTM:RezText()
 	end
 	local rez, reclaim = self.ai.ecoam:WreckMetal()
 	local counts = self.squadstm.counts
-	local fights = counts.rezFights - self.rezFightsLine
-	self.rezFightsLine = counts.rezFights
+	local fights, reclaims = counts.rezFights - self.rezFightsLine, counts.reclaims - self.reclaimsLine
+	self.rezFightsLine, self.reclaimsLine = counts.rezFights, counts.reclaims
 	return string.format(
-		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d blocked=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d",
+		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d blocked=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d",
 		alive,
 		want,
 		WHY.on or 0,
@@ -140,7 +141,9 @@ function MilitaryTM:RezText()
 		rez,
 		reclaim,
 		fights,
-		self.rezMetal
+		self.rezMetal,
+		self.squadstm:Reclaimer() and 1 or 0,
+		reclaims
 	)
 end
 

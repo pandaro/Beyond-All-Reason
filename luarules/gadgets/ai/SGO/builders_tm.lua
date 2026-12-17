@@ -1987,15 +1987,15 @@ shard_include("builders_big")
 shard_include("builders_posts")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
---the commander, CommanderB:repair) go with the push behind it and repair an area (MilitaryTM:PushRepair), given again
---once the place moved; with a job they leave it. After the push one still without a job goes back to the cell of its
+--the commander, CommanderB:repair) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
+--once the place moved, or when it stands still with work in its reach (MilitaryTM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
 --section of the line closest to it (BuildingsTM:ClosestFront). Order 53: the expander of the push too, wherever it is
 --(pushExpander)
 function BuildersTM:pushRepair()
 	local militarytm = self.ai.militarytm
-	local x, z, radius, move = nil, nil, 0, 0 ---@type number?, number?, number, number
+	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
 	if militarytm and militarytm.PushRepair then
-		x, z, radius, move = militarytm:PushRepair()
+		x, z, _, move = militarytm:PushRepair()
 	end
 	self:pushExpander(x, z)
 	local buildingstm = self.ai.buildingstm
@@ -2010,9 +2010,10 @@ function BuildersTM:pushRepair()
 			and unitX
 			and (builder.pushX or expander or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))
 		if x and front and not builder.isCommander then
-			if not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move then
+			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
+			if moved or militarytm:WorkNear(builder, unitX, unitZ) then
 				builder.pushX, builder.pushZ = x, z
-				OrderQueue.RepairArea(builder, x, z, radius, true)
+				builder:Fight(x, z)
 			end
 		elseif builder.pushX then
 			builder.pushX = nil

@@ -1,8 +1,10 @@
 --the support of SquadsTM (squads_tm.lua). A support unit (radar, jammer, targeting, antiair, a shield: categories of
 --ArmyGM, MilitaryTM.IsSupport; a rez, military_rez.lua) makes no squad: it guards a unit of the closest active squad that
---it reaches, and finds another when that one is gone. A rez goes to a cell of wrecks (rezArea, order 32); without one it
---follows only an active squad of its network, with a FIGHT behind it (rezFight) instead of the guard; with its squad no
---longer active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
+--it reaches, and finds another when that one is gone. A rez (order 59, pandaro: only FIGHT, never REPAIR): the first
+--of the team only reclaims (rezReclaim: RECLAIM on its cell of wrecks); the others, with the army pushing, behind it
+--(rezBehind); else to a cell of wrecks (rezArea, order 32); else behind the army on the line; with no army it follows
+--only an active squad of its network, with a FIGHT behind it (rezFight) instead of the guard; with its squad no longer
+--active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
 --EnemyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
 --missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a defense
 --with damage by planes within the range on the air of the antiair from its goal, DamageAM) comes first for an
@@ -38,9 +40,11 @@ function SquadsTM:turnSupports() --every support that is not with a squad it may
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
 		if support.rez and not support.wounded then
-			if self:rezPush(support) then
-				support.attached, support.guarded, support.waiting = false, false, false
-			elseif self:rezArea(support) then
+			local placed = self:rezReclaim(support)
+				or self:rezBehind(support, true)
+				or self:rezArea(support)
+				or self:rezBehind(support, false)
+			if placed then
 				support.attached, support.guarded, support.waiting = false, false, false
 			elseif self:followsWell(support) and support.attached.state == "active" then
 				self:rezFight(support, support.attached)
@@ -235,20 +239,57 @@ function SquadsTM:hitBy(behaviour, attacker)
 	end
 end
 
---the rez in a push (order 52, MilitaryTM:PushRepair): behind the group, it repairs an area, given again once the place
---moved; true. Out of a push false, and one that was in it gives its FIGHT again (rezArea, rezFight)
-function SquadsTM:rezPush(support)
-	local x, z, radius, move = self.ai.militarytm:PushRepair()
+--the rez behind the army (order 59, MilitaryTM:Behind): pushing only with push, else in any state; one FIGHT there, with
+--ALT or not (RezAlt), given again once the place moved more than LINE_MOVE, ALT changed, or it stands still with work
+--in its reach (MilitaryTM:WorkNear); true. False with no army, or not pushing with push (pushX: behind the push)
+function SquadsTM:rezBehind(support, push)
+	local militarytm = self.ai.militarytm
+	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
+	if not push or militarytm.army == "push" then
+		x, z, _, move = militarytm:Behind()
+	end
+	support.pushX = push and x or nil
 	if not x then
-		if support.pushX then
-			support.pushX, support.rezX = nil, nil
-		end
 		return false
 	end
-	if not support.pushX or Toolbox.DistanceSquared(x, z, support.pushX, support.pushZ) > move * move then
-		support.pushX, support.pushZ = x, z
-		OrderQueue.RepairArea(support, x, z, radius, true)
-		self.otherOrders = self.otherOrders + 1
+	local alt, why = militarytm:RezAlt(support, x, z)
+	support.rezWhy = why
+	local lastX, unitX, unitZ = support.rezX, support:Position()
+	local moved = not lastX or alt ~= support.rezAlt or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move
+	if moved or unitX and militarytm:WorkNear(support, unitX, unitZ) then
+		support.rezX, support.rezZ, support.rezAlt = x, z, alt
+		self:UnitOrder(support, CMD.FIGHT, x, z, nil, MilitaryTM.RezOptions(alt))
+		self.counts.rezFights = self.counts.rezFights + 1
+	end
+	return true
+end
+
+--the rez that reclaims (order 59, pandaro): the first rez of the team (SUPPORTS), the next when it dies; nil if none
+function SquadsTM:Reclaimer()
+	for _, support in ipairs(self.SUPPORTS) do
+		if support.rez and support.UNIT.canResurrect then
+			return support
+		end
+	end
+	return nil
+end
+
+--the rez that reclaims (Reclaimer) on its cell of wrecks (MilitaryTM:RezCell): RECLAIM on the area of the cell (a
+--radius that covers it; never resurrect nor repair: the engine takes the wrecks that could be resurrected too), given
+--again when the cell changes; true. False for the others, and without a cell (it does as the others)
+function SquadsTM:rezReclaim(support)
+	local i = support == self:Reclaimer() and self.ai.militarytm:RezCell(support)
+	if not i then
+		support.reclaimCell = nil
+		return false
+	end
+	support.rezCell, support.rezWhy = i, "reclaim"
+	if support.reclaimCell ~= i then
+		support.reclaimCell, support.rezX = i, nil
+		local grid = self.ai.gridgm
+		local POS = grid.CELLS[i].POS
+		self:UnitArea(support, CMD.RECLAIM, POS.x, POS.z, grid.gridSize * 0.71)
+		self.counts.reclaims = self.counts.reclaims + 1
 	end
 	return true
 end

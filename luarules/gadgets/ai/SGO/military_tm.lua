@@ -185,6 +185,7 @@ function MilitaryTM:Init()
 	self.ROUTE = {} ---@type number[] the points of a road, x and z in a row (military_route.lua)
 	self.REZ_WHY = {} ---@type table<string, integer> why of ALT -> the rez, for the line rez (military_rez.lua)
 	self.rezFightsLine = 0 ---@type integer the FIGHTs of the rez at the last line rez
+	self.reclaimsLine = 0 ---@type integer the RECLAIMs of the rez at the last line rez (order 59)
 	self.rezMetal = 0 ---@type number the metal of the units resurrected by our rez
 	self.AVOID_CELLS = {} ---@type integer[] the cells near a blob to avoid
 	---@type number[], table[], string[] the blobs as good as the best one, how far they are, and their kinds

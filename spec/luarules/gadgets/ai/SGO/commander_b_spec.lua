@@ -583,6 +583,9 @@ describe("SGO CommanderB (order 49)", function()
 					return PUSH[1], PUSH[2], PUSH[3], 150
 				end
 			end
+			world.ai.militarytm.WorkNear = function() -- order 59: nothing to do where it stands
+				return false
+			end
 			commander.step = 2
 			world.orders = {}
 		end)
@@ -604,16 +607,14 @@ describe("SGO CommanderB (order 49)", function()
 			return OUT
 		end
 
-		local function repairs(ORDER, x, z, radius) -- the area repair alone, with ALT, where it stands
-			assert.same({ CMD.REPAIR }, ORDER.commands)
-			assert.same({ { x, 10, z, radius } }, ORDER.params)
-			assert.same({ CMD.OPT_ALT }, ORDER.options)
+		local function repairs(ORDER, x, z) -- order 59: a FIGHT where it stands, never REPAIR
+			assert.same({ CMD.FIGHT }, ORDER.commands)
+			assert.same({ { x, 10, z } }, ORDER.params)
 		end
 
-		local function pushes(ORDER, x, z, radius) -- a MOVE to the place, then the area repair, with ALT
-			assert.same({ CMD.MOVE, CMD.REPAIR }, ORDER.commands)
-			assert.same({ { x, 10, z }, { x, 10, z, radius } }, ORDER.params)
-			assert.same({ 0, CMD.OPT_SHIFT + CMD.OPT_ALT }, ORDER.options)
+		local function pushes(ORDER, x, z) -- order 59: a FIGHT to the place
+			assert.same({ CMD.FIGHT }, ORDER.commands)
+			assert.same({ { x, 10, z } }, ORDER.params)
 		end
 
 		it("wounded, with wounded units of ours around: it repairs where it stands", function()

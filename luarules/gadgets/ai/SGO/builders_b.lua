@@ -84,6 +84,13 @@ function BuildersB:Move(x, z) --it walks to x, z: no job
 	self.orderFrame = spGetGameFrame()
 end
 
+function BuildersB:Fight(x, z) --it goes to x, z by FIGHT (order 59: it repairs and reclaims on its way): no job
+	local MOVE = self.MOVE_PARAMS
+	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
+	self.game:GiveOrder(self.id, CMD.FIGHT, MOVE, 0, "1-1")
+	self.orderFrame = spGetGameFrame()
+end
+
 function BuildersB:Wait() --no job to give it now
 	self:Clear()
 	self.waiting = true
