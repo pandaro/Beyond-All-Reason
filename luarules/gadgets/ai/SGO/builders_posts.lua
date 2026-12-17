@@ -1,7 +1,13 @@
 --the posts of the builders (order 49, pandaro: better to finish a few things fast than to start many). Methods of
 --BuildersTM (builders_tm.lua). After the opening a few builders have a post (BuildersB.post), the others help.
---Level 1, filled in this order (order 51, pandaro: «alla vecchia»): one eco; EXPANDERS_MOST expanders, the commander
---not counted; one static. Level 2: mex, eco, static (order 50, pandaro: one on mex), the others helpers. A builder of a
+--Level 1, the commander not counted, filled in this order (order 57, pandaro): one eco; up to 3 expanders, at most N;
+--one static; a second eco, only with more than 5 builders in all (levels 1 and 2, the commander not counted); then a
+--static and an expander, a static and an expander..., until the expanders are N: from the fourth every expander wants
+--one more static first. N (expandersWanted): the spots where the team may work (BuildingsTM:MayWork), ours or free (not
+--of an ally), over the extractors a builder makes while it crosses the area of the team (the longest distance between
+--two cells of the area over the speed of the builder of level 1) at one every road to the next spot (the mean of the
+--distance from a spot of the area to the closest other, over the speed) plus the building of an extractor (its build
+--time over the build speed); rounded, at least 1. Nobody loses its post when N falls. Level 2: mex, eco, static (order 50, pandaro: one on mex), the others helpers. A builder of a
 --post keeps it: it loses it dead, fled (home), or given to an ally; an expander only dead or given (fled, it expands
 --again when back). An empty post is taken by the helper of its level closest to where the one that held it left it; an
 --expander by the helper closest to a free and safe spot (PlacementTM:SafeSpots); else by the first out. An expander with
@@ -19,7 +25,8 @@
 --builder of level 2 of the static or the eco comes out (the helpers of the one of level 1 go to it, once); behind an
 --expander it chooses again at every extractor done. A line post at every change, a line posts a minute
 
-local EXPANDERS_MOST = 4 --@tune 2 6 pandaro: the expanders of level 1, the commander not counted. Provisional (order 56): pandaro wants it not fixed, from the mex to take
+local FIRST_EXPANDERS = 3 --the expanders before the first static (order 57, pandaro: posts 2 to 4)
+local SECOND_ECO = 5 --a second eco with more builders than these in all (order 57, pandaro)
 local MINUTE = 1800 --frames between two lines posts
 local NEEDS = { "static", "mex", "eco" } ---@type string[] the kinds a helper follows, in the order of two as high
 
@@ -31,6 +38,9 @@ function BuildersTM:initPosts()
 	self.eco1, self.static1 = nil, nil ---@type table?, table? the eco and the static of level 1
 	self.t2Mex, self.t2Eco, self.t2Static = nil, nil, nil ---@type table?, table?, table? the leaders of level 2
 	self.postsFrame = 0 ---@type integer the frame of the last line posts
+	self.crossFrames, self.mexFrames = nil, nil ---@type number?, number? the times of expandersWanted, by area
+	self.crossDead = nil ---@type integer? the areaDead of BuildingsTM they were made at
+	self.expanders = FIRST_EXPANDERS ---@type integer N, at the last posts
 end
 
 local function levelOf(builder)
@@ -45,9 +55,81 @@ function BuildersTM:counted(builder)
 		and self.ai.tactictm.T2.GIFT.unitID ~= builder.id
 end
 
---the expanders of level 1 are all there (CommanderB: out of the expansion)
+--the expanders of level 1 are all there (CommanderB: out of the expansion): 3, or N if fewer
 function BuildersTM:ExpandersFull()
-	return self:holders(1, "expansion") >= EXPANDERS_MOST
+	return self:holders(1, "expansion") >= math.min(FIRST_EXPANDERS, self.expanders)
+end
+
+--N, the expanders of level 1 (see the top); FIRST_EXPANDERS before the areas
+function BuildersTM:expandersWanted()
+	local buildingstm = self.ai.buildingstm
+	if not buildingstm.areaMade or not self:areaTimes() then
+		return FIRST_EXPANDERS
+	end
+	local count = 0
+	for k = 1, buildingstm:SpotCount() do
+		local x, z = buildingstm:SpotAt(k)
+		local mine = buildingstm:Extractor(k) or self.ai.ecoam:SpotState(buildingstm.SPOTS[k]) == "free"
+		if mine and buildingstm:MayWork(x, z) then
+			count = count + 1
+		end
+	end
+	return math.max(math.floor(count * self.mexFrames / self.crossFrames + 0.5), 1)
+end
+
+--the time to cross the area and the time of an extractor (see the top), once an area; false without them
+function BuildersTM:areaTimes()
+	local buildingstm = self.ai.buildingstm
+	if self.crossFrames and self.crossDead == buildingstm.areaDead then
+		return true
+	end
+	local UNIT = self.FACTION and self.ai.armygm.UNITS[self.FACTION.builder]
+	local MEX = self.DEFS.mex and self.ai.armygm.DEFS[self.DEFS.mex]
+	if not UNIT or not MEX or (UNIT.speed or 0) <= 0 or (UNIT.buildSpeed or 0) <= 0 then
+		return false
+	end
+	local grid, CELLS, SPOTS_X, SPOTS_Z = self.ai.gridgm, {}, {}, {}
+	for i in pairs(buildingstm.AREA) do
+		CELLS[#CELLS + 1] = grid.CELLS[i].POS
+	end
+	local longest = 0
+	for a = 1, #CELLS do
+		for b = a + 1, #CELLS do
+			longest = math.max(longest, (CELLS[a].x - CELLS[b].x) ^ 2 + (CELLS[a].z - CELLS[b].z) ^ 2)
+		end
+	end
+	for k = 1, buildingstm:SpotCount() do
+		local x, z = buildingstm:SpotAt(k)
+		if buildingstm:InArea(x, z) then
+			SPOTS_X[#SPOTS_X + 1], SPOTS_Z[#SPOTS_Z + 1] = x, z
+		end
+	end
+	local sum = 0
+	for a = 1, #SPOTS_X do
+		local least = math.huge
+		for b = 1, #SPOTS_X do
+			if b ~= a then
+				least = math.min(least, (SPOTS_X[a] - SPOTS_X[b]) ^ 2 + (SPOTS_Z[a] - SPOTS_Z[b]) ^ 2)
+			end
+		end
+		sum = sum + (least < math.huge and math.sqrt(least) or 0)
+	end
+	if longest <= 0 or #SPOTS_X < 2 then
+		return false
+	end
+	local SECOND = Toolbox.SECOND
+	self.crossFrames = math.sqrt(longest) / UNIT.speed * SECOND
+	self.mexFrames = (sum / #SPOTS_X / UNIT.speed + MEX.buildTime / UNIT.buildSpeed) * SECOND
+	self.crossDead = buildingstm.areaDead
+	return true
+end
+
+function BuildersTM:allBuilders() --the builders of level 1 and 2 out, not the commander, not fled (counted)
+	local count = 0
+	for _, builder in ipairs(self.LIST) do
+		count = count + (self:counted(builder) and 1 or 0)
+	end
+	return count
 end
 
 --the posts again (see the top) after the opening: the ones left, the empty ones taken. finisher: the builder that
@@ -64,9 +146,18 @@ function BuildersTM:posts(finisher)
 			self:leavePost(builder, "fled")
 		end
 	end
+	local wanted = self:expandersWanted()
+	self.expanders = wanted
 	self:fill(1, "eco", 1)
-	self:fill(1, "expansion", EXPANDERS_MOST)
+	self:fill(1, "expansion", math.min(FIRST_EXPANDERS, wanted))
 	self:fill(1, "static", 1)
+	if self:allBuilders() > SECOND_ECO then
+		self:fill(1, "eco", 2)
+	end
+	for expanders = FIRST_EXPANDERS + 1, wanted do --a static, then an expander
+		self:fill(1, "static", expanders - FIRST_EXPANDERS + 1)
+		self:fill(1, "expansion", expanders)
+	end
 	self:fill(2, "mex", 1)
 	self:fill(2, "eco", 1)
 	self:fill(2, "static", 1)
@@ -387,7 +478,7 @@ function BuildersTM:helpersText(leader) --"1/0", of helpersOf
 	return one .. "/" .. two
 end
 
---"[SGO bb] <frame> <team> posts static=21 expanders=22,23,25 eco=24 t2mex=41 t2eco=0 t2static=0
+--"[SGO bb] <frame> <team> posts n=4 eco2=0 static=21 expanders=22,23,25 eco=24 t2mex=41 t2eco=0 t2static=0
 --hstatic=1/0 hexp=0/0 heco=2/0 ht2mex=1/1 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion" a minute: the
 --posts (0 if none), the helpers of level 1/2 of each (hexp: of all the expanders of level 1), what the commander does
 function BuildersTM:postsMinute(frame)
@@ -408,8 +499,10 @@ function BuildersTM:postsMinute(frame)
 	end
 	local commander = self:Commander()
 	local text = string.format(
-		"static=%d expanders=%s eco=%d t2mex=%d t2eco=%d t2static=%d hstatic=%s hexp=%d/%d"
+		"n=%d eco2=%d static=%d expanders=%s eco=%d t2mex=%d t2eco=%d t2static=%d hstatic=%s hexp=%d/%d"
 			.. " heco=%s ht2mex=%s ht2eco=%s ht2static=%s hcommander=%s commander=%s",
+		self.expanders,
+		id(self:secondEco()),
 		id(self.static1),
 		#EXPANDERS > 0 and table.concat(EXPANDERS, ",") or "0",
 		id(self.eco1),
@@ -427,6 +520,16 @@ function BuildersTM:postsMinute(frame)
 		self:commanderText()
 	)
 	DebugGM.BB(frame, self.teamId, "posts", text)
+end
+
+function BuildersTM:secondEco() --the eco of level 1 out second, nil if none
+	local second = nil ---@type table?
+	for _, builder in ipairs(self.LIST) do
+		if builder.post == "eco" and levelOf(builder) == 1 and builder ~= self.eco1 then
+			second = (not second or builder.exit < second.exit) and builder or second
+		end
+	end
+	return second
 end
 
 function BuildersTM:commanderText() --what the commander does, for the line posts: home, else its step (CommanderB)

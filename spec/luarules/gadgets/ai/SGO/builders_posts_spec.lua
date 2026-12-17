@@ -8,7 +8,8 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	local builderstm ---@type table
 	local tactictm ---@type table
 	local B ---@type table<integer, table>
-	local safe, mex, upgrades ---@type integer, boolean, integer
+	local safe, mex, upgrades, wanted ---@type integer, boolean, integer, integer
+	local expandersWanted ---@type function the real one
 	local NEED ---@type table<string, number>?
 
 	-- four spots: two near the start (384, 384), two far east
@@ -27,7 +28,11 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
 		UNITS.armck.buildSpeed, UNITS.armack.buildSpeed, UNITS.armcom.buildSpeed = 90, 180, 300
-		safe, mex, upgrades, NEED = 4, false, 0, nil
+		safe, mex, upgrades, NEED, wanted = 4, false, 0, nil, 3
+		expandersWanted = builderstm.expandersWanted
+		builderstm.expandersWanted = function() -- N (order 57), made up: 3 unless a spec says
+			return wanted
+		end
 		local buildingstm = world.ai.buildingstm
 		buildingstm.areaSpots, buildingstm.areaMade = 4, true
 		for i = 1, world.grid.gridArea do
@@ -134,10 +139,10 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.units[unitID] = nil
 	end
 
-	-- order 51: eco, four expanders (order 56; the commander not counted), static, then helpers
-	it("are filled in order with 1, 2, 5, 6 and 8 builders of level 1: eco, four expanders, static, helpers", function()
+	-- order 57: eco, up to 3 expanders, static, a second eco over 5 builders, then a static and an expander up to N
+	local function filled(count) -- the posts after each of count builders of level 1 out
 		local SEEN = {}
-		for unitID = 21, 28 do
+		for unitID = 21, 20 + count do
 			out(unitID)
 			local POSTS = {}
 			for other = 21, unitID do
@@ -145,21 +150,68 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			end
 			SEEN[unitID - 20] = table.concat(POSTS, ",")
 		end
+		return SEEN
+	end
+
+	it("are filled in order with N = 4: eco, three expanders, static, second eco, static, expander", function()
+		wanted = 4
+		local SEEN = filled(9)
 		assert.same({
 			"eco",
 			"eco,expansion",
-			"eco,expansion,expansion,expansion,expansion",
-			"eco,expansion,expansion,expansion,expansion,static",
-			"eco,expansion,expansion,expansion,expansion,static,helper,helper",
-		}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[8] })
-		assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[27]) })
-		assert.same(
-			{ 1, 4, 1 },
-			{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
-		)
+			"eco,expansion,expansion,expansion,static",
+			"eco,expansion,expansion,expansion,static,eco",
+			"eco,expansion,expansion,expansion,static,eco,static,expansion,helper",
+		}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[9] })
+		assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[29]) })
+		assert.same({ 2, 4, 2 }, { lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") })
 		B[10].home = true -- the commander fled: still four expanders of level 1
-		builderstm:Ready(B[27])
+		builderstm:Ready(B[29])
 		assert.equal(4, builderstm:holders(1, "expansion"))
+		assert.is_true(builderstm:ExpandersFull()) -- the commander leaves the expansion with 3 out
+	end)
+
+	it("are filled in order with N = 2: two expanders, the fifth a helper until the sixth", function()
+		wanted = 2
+		local SEEN = filled(6)
+		assert.same({
+			"eco,expansion,expansion,static,helper",
+			"eco,expansion,expansion,static,eco,helper",
+		}, { SEEN[5], SEEN[6] })
+		assert.is_true(builderstm:ExpandersFull()) -- 2 out: N under 3
+	end)
+
+	it("are filled in order with N = 7: a static before every expander from the fourth", function()
+		wanted = 7
+		local SEEN = filled(15)
+		assert.equal(
+			"eco,expansion,expansion,expansion,static,eco,static,expansion,static,expansion,static,expansion,static,expansion,helper",
+			SEEN[15]
+		)
+		assert.same({ 7, 5 }, { builderstm:holders(1, "expansion"), builderstm:holders(1, "static") })
+		dies(27) -- a static dead: the helper takes it
+		assert.equal("static", B[35].post)
+		wanted = 3 -- fewer: nobody loses its post
+		builderstm:posts(nil)
+		assert.equal(7, builderstm:holders(1, "expansion"))
+	end)
+
+	it("N: the spots where it may work over the extractors a builder makes crossing the area, at least 1", function()
+		builderstm.expandersWanted = expandersWanted
+		local buildingstm = world.ai.buildingstm
+		world.ai.ecoam.SpotState = function()
+			return "free"
+		end
+		local mayWork = true
+		buildingstm.MayWork = function()
+			return mayWork
+		end
+		builderstm.crossFrames, builderstm.mexFrames, builderstm.crossDead = 300, 150, buildingstm.areaDead
+		assert.equal(2, builderstm:expandersWanted()) -- 4 spots, 2 a crossing
+		builderstm.mexFrames = 300
+		assert.equal(4, builderstm:expandersWanted())
+		mayWork = false -- no spot where it may work: at least 1
+		assert.equal(1, builderstm:expandersWanted())
 	end)
 
 	it(
@@ -199,10 +251,10 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		dies(21)
 		assert.same({ "eco", "helper" }, { B[28].post, B[27].post or "helper" })
 		assert.equal(1, lines("unit=28 level=1 from=helper to=eco why=dead"))
-		dies(26) -- the static: 27 the only helper
+		dies(25) -- the static: 27 the only helper (26 the second eco)
 		assert.equal("static", B[27].post)
-		dies(22) -- no helper: three expanders
-		assert.equal(3, builderstm:holders(1, "expansion"))
+		dies(22) -- no helper: two expanders
+		assert.equal(2, builderstm:holders(1, "expansion"))
 		out(29)
 		assert.equal("expansion", B[29].post)
 		assert.equal(1, lines("unit=29 level=1 from=helper to=expansion why=dead"))
@@ -224,7 +276,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			dies(42)
 			assert.same({ "eco", builderstm.t2Eco }, { B[44].post, B[44] })
 			dies(43) -- no helper of level 2: the static of level 1 has none to give
-			assert.same({ nil, "static" }, { builderstm.t2Static, B[26].post })
+			assert.same({ nil, "static" }, { builderstm.t2Static, B[25].post })
 			out(45, "armack")
 			assert.equal("static", B[45].post)
 			dies(41)
@@ -247,7 +299,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	describe("a helper", function()
 		before_each(function()
 			mex = true
-			outMany(21, 26) -- eco 21, expanders 22 to 25 at their extractors, static 26
+			outMany(21, 26) -- eco 21, expanders 22 to 24 at their extractors, static 25, second eco 26
 			mex = false
 			out(41, "armack") -- the first of the extractors of level 2
 		end)
@@ -255,21 +307,21 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		it("follows the highest need over its help: three needs apart", function()
 			NEED = { static = 0.9, mex = 0.5, eco = 0.2 }
 			outMany(27, 29)
-			assert.equal("26,41,26", follows(27, 28, 29)) -- 0.9; 0.45 < 0.5; 0.45 > 0.33 > 0.2
+			assert.equal("25,41,25", follows(27, 28, 29)) -- 0.9; 0.45 < 0.5; 0.45 > 0.33 > 0.2
 		end)
 
 		it("follows the highest need over its help: three needs the same; of two as high static, mex, eco", function()
 			NEED = { static = 0.5, mex = 0.5, eco = 0.5 }
 			outMany(27, 29)
-			assert.equal("26,41,21", follows(27, 28, 29))
+			assert.equal("25,41,21", follows(27, 28, 29))
 		end)
 
 		it("with no need: the one with less help, then static, mex, eco", function()
 			NEED = { static = 0, mex = 0, eco = 0 }
-			B[22].job, B[23].job, B[24].job, B[25].job = "follow", "follow", "follow", "follow" -- the expanders follow: none to help
-			B[22].leaderID, B[23].leaderID, B[24].leaderID, B[25].leaderID = 41, 41, 41, 41
+			B[22].job, B[23].job, B[24].job = "follow", "follow", "follow" -- the expanders follow: none to help
+			B[22].leaderID, B[23].leaderID, B[24].leaderID = 41, 41, 41
 			outMany(27, 29)
-			assert.equal("26,21,26", follows(27, 28, 29))
+			assert.equal("25,21,25", follows(27, 28, 29))
 		end)
 
 		it("does not change when the needs change: only when the one it follows dies, flees or has no job", function()
@@ -278,8 +330,8 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			NEED = { static = 0, mex = 0, eco = 0.9 }
 			builderstm:Ready(B[21])
 			builderstm:postsTurn(150)
-			assert.equal("26", follows(27))
-			B[26].waiting = true -- no job: it chooses again at the next turns
+			assert.equal("25", follows(27))
+			B[25].waiting = true -- no job: it chooses again at the next turns
 			builderstm:postsTurn(300)
 			assert.same({ "0", true }, { follows(27), B[27].waiting })
 			builderstm:Ready(B[27])
@@ -294,7 +346,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			out(27) -- the static has no help: there
 			out(28) -- its help as its buildpower: the expander with less help
 			out(29)
-			assert.equal("26,22,23", follows(27, 28, 29))
+			assert.equal("25,22,23", follows(27, 28, 29))
 			B[22].job = "mex"
 			builderstm:Ready(B[22]) -- its extractor done: its helpers choose again
 			assert.same({ "0", true }, { follows(28), B[28].waiting })
@@ -322,15 +374,15 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			builderstm:Ready(B[44])
 			assert.equal("41", follows(44))
 			out(27)
-			assert.equal("26", follows(27))
+			assert.equal("25", follows(27))
 		end)
 
 		it("of the static and of the eco goes to the builder of level 2 of its role when it comes out", function()
 			NEED = { static = 0.9, mex = 0, eco = 0.5 }
 			outMany(27, 28)
-			assert.equal("26,21", follows(27, 28))
+			assert.equal("25,21", follows(27, 28))
 			out(42, "armack") -- the eco of level 2
-			assert.equal("26,42", follows(27, 28))
+			assert.equal("25,42", follows(27, 28))
 			out(43, "armack") -- the static of level 2
 			assert.equal("43,42", follows(27, 28))
 		end)
@@ -371,7 +423,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		mex = true
 		outMany(21, 27)
 		builderstm:postsTurn(1800)
-		local text = "posts static=26 expanders=22,23,24,25 eco=21 t2mex=0 t2eco=0 t2static=0"
+		local text = "posts n=3 eco2=26 static=25 expanders=22,23,24 eco=21 t2mex=0 t2eco=0 t2static=0"
 			.. " hstatic=1/0 hexp=0/0 heco=0/0 ht2mex=0/0 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion"
 		assert.equal(1, lines(text))
 	end)
