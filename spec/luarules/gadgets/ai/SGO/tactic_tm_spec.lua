@@ -62,7 +62,7 @@ describe("SGO TacticTM", function()
 			{ "defence", 0.19999999999999996 },
 			{ "batch:scout", 0.15000000000000002 },
 		}, SCORES)
-		assert.same({ "energyWanted", "fusions", "metalLevel" }, intent("energy").NAMES) -- order 52: the storage full
+		assert.same({ "energyWanted", "metalLevel" }, intent("energy").NAMES) -- order 52: the storage full (58)
 		local NAMES = {}
 		for n = count + 1, #LIST do
 			NAMES[#NAMES + 1] = LIST[n].name
@@ -282,12 +282,12 @@ describe("SGO TacticTM", function()
 			world.flows.energy.income = 700 -- one armmakr: 70 of 700 converted
 			world.energy = 700
 			turnAt(16 * 30)
-			assert.same({ 0, 0 }, { tactictm.VALUES.energyOver, intent("converter").score })
+			assert.same({ 0, 0 }, { tactictm.VALUES.converterOver, intent("converter").score })
 			world.energy = 800
 			turnAt(32 * 30)
-			assert.equal(1, tactictm.VALUES.energyOver)
+			assert.equal(1, tactictm.VALUES.converterOver)
 			assert.is_true(intent("converter").score > 0)
-			assert.are.equal(0, scoreWith("converter", { energyOver = 1, converted = 0.8 }))
+			assert.are.equal(0, scoreWith("converter", { converterOver = 1, converted = 0.8 }))
 		end)
 
 		it("the part converted is the energy of the converters, with the next one, over the income", function()

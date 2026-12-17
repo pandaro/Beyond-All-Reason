@@ -1094,7 +1094,8 @@ end
 --a tidal generator in a cell of the role mix if the tides are enough and the builder makes it, else the solar or the
 --wind generator of EconomyTM, the advanced solar instead of them if due (advancedSolar: on Isidis the wind falls to 4
 --a generator for minutes, order 15); while fewer energy buildings than pending are under way. A builder of the expansion makes it where it is, in a cell of the role outpost
---(order 15; STAI: the role expansion builds it by itself), else in the base
+--(order 15; STAI: the role expansion builds it by itself), else in the base. With a fusion of ours finished (order 58)
+--only the solar, wherever the wind
 function BuildersTM:tryEnergy(builder, INTENT)
 	local economytm = self.ai.economytm
 	local pending = 0
@@ -1105,14 +1106,21 @@ function BuildersTM:tryEnergy(builder, INTENT)
 	if INTENT.pending ~= nil and pending >= INTENT.pending then
 		return false
 	end
+	local fusion = self.ai.tactictm:Input("fusions") > 0 --order 58: with a fusion of ours, only the solar
 	local tide = self.DEFS.tide
-	if economytm:Tidal() and tide and self:builds(builder, tide) and self:tryPlace(builder, "tide", tide, "mix") then
+	if
+		not fusion
+		and economytm:Tidal()
+		and tide
+		and self:builds(builder, tide)
+		and self:tryPlace(builder, "tide", tide, "mix")
+	then
 		return true
 	end
-	if self:advancedSolar(builder) and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix") then
+	if not fusion and self:advancedSolar(builder) and self:tryPlace(builder, "advsol", self.DEFS.advsol, "mix") then
 		return true
 	end
-	local kind = economytm:EnergyKind()
+	local kind = fusion and "solar" or economytm:EnergyKind()
 	local defID = self.DEFS[kind]
 	if not defID or not self:builds(builder, defID) then
 		return false

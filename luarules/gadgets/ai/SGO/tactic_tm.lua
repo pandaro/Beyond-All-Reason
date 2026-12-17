@@ -24,6 +24,11 @@ local ARMY_MINUTES = 3 --@tune 2 6 the window of the shares of the metal spent a
 local ENERGY_ASK = 1.1 --@tune 1 1.3
 local ENERGY_FULL = 0.75 --@tune 0.5 0.9
 TacticTM.ENERGY_ASK, TacticTM.ENERGY_FULL = ENERGY_ASK, ENERGY_FULL
+--order 58 (pandaro): with a fusion of ours finished and alive, the energy of level 1 only under FUSION_ENERGY_LOW of the
+--storage (energyWanted), and only the solar; with an eco builder of level 2 alive the converters of level 1 only over
+--T2_CONVERTER_FULL (converterOver)
+local FUSION_ENERGY_LOW = 0.05 --@tune 0.02 0.1
+local T2_CONVERTER_FULL = 0.95 --@tune 0.9 0.98
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
@@ -77,8 +82,7 @@ local OPTIONS = {
 		family = "build",
 		job = "energy",
 		CONSIDERATIONS = {
-			{ input = "energyWanted", curve = "linear", from = 0, to = 1 }, --order 52: 1 or 0, EnergyWanted
-			{ input = "fusions", curve = "inverse", from = 0, to = 1 }, --order 34: none once a fusion of ours is finished
+			{ input = "energyWanted", curve = "linear", from = 0, to = 1 }, --order 52: 1 or 0, EnergyWanted (order 58)
 			{ input = "metalLevel", curve = "linear", from = 0.1, to = 0.6, floor = 0.5 },
 		},
 	},
@@ -107,8 +111,8 @@ local OPTIONS = {
 		family = "build",
 		job = "converter",
 		pending = 1,
-		CONSIDERATIONS = { --order 52 (pandaro): the storage over ENERGY_FULL (energyOver, 1 or 0)
-			{ input = "energyOver", curve = "linear", from = 0, to = 1 },
+		CONSIDERATIONS = { --order 52 (pandaro): the storage over ENERGY_FULL (converterOver, 1 or 0; order 58)
+			{ input = "converterOver", curve = "linear", from = 0, to = 1 },
 			--the user: no converter that turns more than 80% of the energy made
 			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
 		},
@@ -392,10 +396,11 @@ local INPUT_ORDER = {
 	"armyQuota",
 	"defenceQuota",
 	"energyAsk",
+	"fusions", --before energyWanted (order 58)
 	"energyWanted",
 	"energyOver",
+	"converterOver",
 	"fusionWanted",
-	"fusions",
 	"unscouted",
 	"radarGaps",
 	"radarEnergy",
@@ -793,7 +798,7 @@ function WANTS.energyShort(self) --order 52: the rule of the energy
 end
 
 function WANTS.converter(self)
-	return countOf(self, "converter") < Openings.CONVERTERS and self.VALUES.energyLevel > ENERGY_FULL
+	return countOf(self, "converter") < Openings.CONVERTERS and self:Input("converterOver") == 1
 end
 
 function WANTS.mstorage(self)
@@ -1155,13 +1160,23 @@ function INPUTS.energyAsk(self)
 end
 
 --1 if the energy of level 1 is wanted (order 52): asked at least ENERGY_ASK times the income, the storage under
---ENERGY_FULL; else 0
+--ENERGY_FULL; with a fusion of ours finished (order 58), only the storage under FUSION_ENERGY_LOW. Else 0
 function INPUTS.energyWanted(self)
+	if self:Input("fusions") > 0 then
+		return self:Input("energyLevel") < FUSION_ENERGY_LOW and 1 or 0
+	end
 	return self:Input("energyAsk") >= ENERGY_ASK and self:Input("energyLevel") < ENERGY_FULL and 1 or 0
 end
 
 function INPUTS.energyOver(self) --1 if the storage is over ENERGY_FULL (the converters), else 0
 	return self:Input("energyLevel") > ENERGY_FULL and 1 or 0
+end
+
+--1 if the storage is over the level of the converters of level 1 (order 58): T2_CONVERTER_FULL with an eco builder of
+--level 2 alive, else ENERGY_FULL; else 0
+function INPUTS.converterOver(self)
+	local full = self.ai.builderstm:holder(2, "eco") and T2_CONVERTER_FULL or ENERGY_FULL
+	return self:Input("energyLevel") > full and 1 or 0
 end
 
 --1 if a fusion is wanted (order 52): the rule of the energy, the storage under ENERGY_FULL or the converters that eat
