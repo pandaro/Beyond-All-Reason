@@ -1266,6 +1266,21 @@ describe("SGO military_escort", function()
 			assert.same({ 2, 6, 1.5 }, { militarytm:pushTarget(FRONT) })
 		end)
 
+		-- order 58: the post of the push is one at once, not only at the next lookPosts
+		it("started, React between two Plans: its units keep the post of the push, and the push lives", function()
+			postTurn()
+			M.moveTo(list, 700, 500) -- at the gather point already: it goes at once
+			frontLine(4)
+			militarytm:pushStart(100) -- the end of the Plan
+			assert.equal(5, militarytm.pushSpot)
+			militarytm:postSquad(SQUAD) -- React: the squad in contact
+			assert.same({ 5, 5, 5, 5 }, posts())
+			postTurn() -- the next Plan
+			militarytm:turnLines(200)
+			assert.same({ 5, 5, 5, 5 }, posts())
+			assert.equal(5, militarytm.pushSpot)
+		end)
+
 		it("is dead when its line has no unit left", function()
 			militarytm.pushSpot = 5
 			local LINE = spotLine(0)

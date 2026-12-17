@@ -1207,6 +1207,8 @@ function MilitaryTM:pushStart(frame)
 		self:endBack(LINE, frame)
 	end
 	self.pushSpot, self.gatherX, self.pushSkip = k, nil, nil
+	--order 58: its post is one at once, before the units take it, not only at the next lookPosts (React runs between)
+	self.POST_ORDER[k], self.POST_X[k], self.POST_Z[k] = self.postCount + 1, self:pushPoint(k)
 	for n = 1, LINE.count do
 		LINE.MEMBERS[n].post, LINE.MEMBERS[n].lineX = k, nil
 	end
