@@ -300,6 +300,31 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.same({ "0", true }, { follows(28), B[28].waiting })
 		end)
 
+		-- order 57: two that follow each other stood for 7 minutes (56-guarda)
+		it("does not follow one that helps a builder; who helps one with nothing to build takes another job", function()
+			out(27)
+			B[41]:Assist(27, false)
+			assert.is_false(builderstm:leads(B[41]))
+			world.units[41].cmd = SgoTeam.CMD.GUARD
+			B[27].defID = nil
+			world.frame = 100
+			builderstm:check(B[41])
+			assert.equal("mex2", B[41].job)
+		end)
+
+		-- order 57 (pandaro): the T1 help the T2, not the other way
+		it("of level 2 follows only one of level 2: not the static nor the eco of level 1", function()
+			NEED = { static = 0.9, mex = 0, eco = 0.5 }
+			for unitID = 42, 44 do -- eco and static of level 2, a helper
+				out(unitID, "armack")
+			end
+			B[42].waiting, B[43].waiting = true, true
+			builderstm:Ready(B[44])
+			assert.equal("41", follows(44))
+			out(27)
+			assert.equal("26", follows(27))
+		end)
+
 		it("of the static and of the eco goes to the builder of level 2 of its role when it comes out", function()
 			NEED = { static = 0.9, mex = 0, eco = 0.5 }
 			outMany(27, 28)

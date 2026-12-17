@@ -545,6 +545,17 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_true(builder.helping)
 		end)
 
+		-- order 57 (pandaro): the T1 help the T2, not the other way
+		it("of level 2 does not help a builder of level 1", function()
+			lab(false)
+			SgoTeam.place(world, 21, "armck", cell(1, 3))
+			SgoTeam.behaviour(world, 21):Build("solar", 0, ids.armsolar, 100, 700)
+			SgoTeam.place(world, 40, "armack", cell(3, 3))
+			local advanced = SgoTeam.behaviour(world, 40)
+			assert.is_nil(builderstm:builderToHelp(advanced, 640, 640))
+			assert.are.equal(21, builderstm:builderToHelp(builder, 640, 640))
+		end)
+
 		it("with nothing to help, waits and is written once", function()
 			builder:OwnerBuilt()
 			assert.is_true(builder.waiting)
@@ -1025,6 +1036,65 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.frame = ORDER_GRACE
 			builderstm:Update()
 			assert.are.equal(0, builderstm.counts.failed)
+		end)
+
+		-- order 57: a builder with its order there that never gets to the place (56-guarda: it turns on itself)
+		describe("stuck", function()
+			local function lookAt(frame, dx)
+				world.frame = frame
+				world.units[10].x = world.units[10].x + (dx or 0)
+				builderstm:Update()
+			end
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				world.units[10].cmd = -ids.armmex
+			end)
+
+			it("past its arrival, not moved: the place failed, the next job, a line stuck", function()
+				lookAt(math.max(commander.arrivalFrame, HELP_RECHECK) + 1)
+				assert.are.same({ -ids.armmex, 500, 300 }, { orderOf(10) })
+				assert.are.same({ 1, 0 }, { builderstm.counts.stuck, builderstm.counts.failed })
+				local found = false
+				for _, line in ipairs(world.echoes) do
+					found = found or line:find("stuck unit=10 def=armcom job=mex place=300,300", 1, true) ~= nil
+				end
+				assert.is_true(found)
+			end)
+
+			it("turning on its place is not moving: less than its footprint", function()
+				lookAt(math.max(commander.arrivalFrame, HELP_RECHECK) + 1, 8)
+				assert.are.equal(1, builderstm.counts.stuck)
+			end)
+
+			it("slow but on its way is not stuck, past its arrival too", function()
+				local frame = math.max(commander.arrivalFrame, HELP_RECHECK) + 1
+				for k = 0, 3 do
+					lookAt(frame + k * HELP_RECHECK, -40)
+				end
+				assert.are.same({ 0, "mex" }, { builderstm.counts.stuck, commander.job })
+			end)
+
+			it("is not stuck before the arrival by the whole road, with its turns", function()
+				local straight = commander.arrivalFrame
+				world.ai.placementtm.SafeRoad = function(placementtm)
+					local ROAD = placementtm.SAFE_ROAD
+					ROAD[1], ROAD[2], ROAD[3], ROAD[4] = 3000, 3000, 300, 300
+					return 2
+				end
+				commander:order(-ids.armmex, commander.BUILD_PARAMS, 300, 300)
+				assert.is_true(commander.arrivalFrame > straight + HELP_RECHECK)
+				lookAt(math.max(straight, HELP_RECHECK) + 1)
+				assert.are.equal(0, builderstm.counts.stuck)
+				lookAt(commander.arrivalFrame + 1)
+				assert.are.equal(1, builderstm.counts.stuck)
+			end)
+
+			it("waits while the engine reclaims a wreck on the place", function()
+				world.units[10].cmd = CMD.RECLAIM
+				lookAt(math.max(commander.arrivalFrame, HELP_RECHECK) + 1)
+				assert.are.same({ 0, "mex" }, { builderstm.counts.stuck, commander.job })
+			end)
 		end)
 
 		it("of a builder that stopped on its building goes on with it", function()

@@ -38,6 +38,10 @@ function BuildersB:Init()
 	self.lastOrder = "none" ---@type string
 	self.lastJob = nil ---@type string? the job of the last order
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
+	--order 57: when it arrives at the place of its last build order, by the road it was given (order); where it was at
+	--the last look of BuildersTM:stuck, and when
+	self.arrivalFrame = 0 ---@type integer
+	self.stuckX, self.stuckZ, self.stuckFrame = 0, 0, 0 ---@type number, number, integer
 	--the extractor and its tower on the same place (BuildersTM:pairStart, order 53): what comes next, tower or mex (nil
 	--none), the place, the key and the type of the extractor, and the extractor made first (false if none)
 	self.pairNext = nil ---@type string?
@@ -92,8 +96,8 @@ function BuildersB:Build(job, key, defID, x, z)
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)
 	local halfX, halfZ = self.ai.placesgm:HalfOf(defID, PARAMS[4])
-	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self:arrival(x, z))
 	self:order(-defID, PARAMS, x, z)
+	self.ai.alliesam:Promise(self.ai.id, self.id, x, z, halfX, halfZ, self.arrivalFrame)
 	self.lastOrder = string.format("%s %d,%d", job, x, z)
 end
 
@@ -158,7 +162,8 @@ function BuildersB:Bind(buildingID) --its building is there: the place is no mor
 end
 
 --a builder in a block of ours that goes to another cell leaves it first, to the corridor. To build, it goes by the road
---with no threat of PlacementTM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first
+--with no threat of PlacementTM:SafeRoad (order 31) when the shortest one crosses a threat: MOVE to its turns first. The
+--frame it arrives, by all the turns, and where it is now (order 57: BuildersTM:stuck)
 function BuildersB:order(cmdID, params, toX, toZ)
 	local x, _, z = spGetUnitPosition(self.id)
 	local buildingstm = self.ai.buildingstm
@@ -172,13 +177,26 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	end
 	local placementtm = self.ai.placementtm
 	local road = x and cmdID < 0 and placementtm:SafeRoad(self.UNIT, x, z, toX, toZ) or 0
+	local frame = spGetGameFrame()
+	self.stuckX, self.stuckZ, self.stuckFrame = x or toX, z or toZ, frame
+	local length, lastX, lastZ = 0, x or toX, z or toZ
+	if freeX then
+		length, lastX, lastZ = Toolbox.Distance(lastX, lastZ, freeX, freeZ), freeX, freeZ
+	end
+	local ROAD = placementtm.SAFE_ROAD
+	for k = 1, road - 1 do
+		length = length + Toolbox.Distance(lastX, lastZ, ROAD[2 * k - 1], ROAD[2 * k])
+		lastX, lastZ = ROAD[2 * k - 1], ROAD[2 * k]
+	end
+	length = length + Toolbox.Distance(lastX, lastZ, toX, toZ)
+	local speed = self.UNIT.speed ---@type number
+	self.arrivalFrame = frame + (speed > 0 and length / speed * Toolbox.SECOND or 0)
 	if freeX or road > 1 then
 		local n = 0
 		if freeX then
 			n = self:queueMove(n + 1, freeX, freeZ)
 			self.ai.builderstm:CountExit()
 		end
-		local ROAD = placementtm.SAFE_ROAD
 		for k = 1, road - 1 do --the last turn is where it builds
 			n = self:queueMove(n + 1, ROAD[2 * k - 1], ROAD[2 * k])
 		end
@@ -192,7 +210,7 @@ function BuildersB:order(cmdID, params, toX, toZ)
 	else
 		self.game:GiveOrder(self.id, cmdID, params, 0, "1-1")
 	end
-	self.orderFrame = spGetGameFrame()
+	self.orderFrame = frame
 end
 
 --the command n of the queue of order: MOVE to x, z (the first without shift); its tables used again. n

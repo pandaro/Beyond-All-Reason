@@ -142,6 +142,7 @@ function BuildersTM:Init()
 		inFlight = 0,
 		failed = 0,
 		stalled = 0,
+		stuck = 0,
 		exits = 0,
 
 		idleLines = 0,
@@ -1449,11 +1450,14 @@ function BuildersTM:constructionToHelp(builder, x, z)
 	return self:closestByRoadOf(builder, x, z, count)
 end
 
---the other builder of ours with a building to make that the builder may help, the same way; nil
+--the other builder of ours with a building to make that the builder may help, the same way; nil. Order 57: one of
+--level 2 helps only one of level 2 (pandaro: the T1 help the T2, not the other way)
 function BuildersTM:builderToHelp(builder, x, z)
 	local count = 0
+	local advanced = TacticTM.IsAdvanced(builder.UNIT)
 	for unitID, other in pairs(self.BUILDERS) do
-		if other ~= builder and other.defID ~= nil and self:sameRole(builder, other) then
+		local level = not advanced or TacticTM.IsAdvanced(other.UNIT)
+		if other ~= builder and other.defID ~= nil and level and self:sameRole(builder, other) then
 			local targetX, _, targetZ = spGetUnitPosition(unitID)
 			local UNIT = self.ai.armygm.DEFS[other.defID]
 			if targetX and self:mayHelp(builder, x, z, targetX, targetZ, UNIT) then
@@ -1742,7 +1746,10 @@ function BuildersTM:check(builder)
 		return --52): the order comes after; the commander repairs (CommanderB:repair), no order to check
 	elseif builder.job == "assist" then
 		local stays = builder.opening and builder.assistLab --the lab of the opening may wait, or be between batches
-		if cmdID == nil or not stays and builder.assistLab and spGetUnitIsBuilding(builder.buildingID) == nil then
+		local other = self.BUILDERS[builder.buildingID or 0] --order 57: a builder it helps, with nothing to build
+		if cmdID == nil or other and other.defID == nil then
+			self:Ready(builder)
+		elseif not stays and builder.assistLab and spGetUnitIsBuilding(builder.buildingID) == nil then
 			self:Ready(builder)
 		end
 	elseif builder.job == "follow" then
@@ -1768,7 +1775,45 @@ function BuildersTM:check(builder)
 		self:EchoDebug("failed", builder.id, builder.job, builder.x, builder.z, cmdID)
 		self.ai.buildingstm:Failed(builder.key)
 		self:Ready(builder)
+	elseif builder.defID and self:stuck(builder) then
+		counts.stuck = counts.stuck + 1
+		self.ai.buildingstm:Failed(builder.key)
+		self:Ready(builder)
 	end
+end
+
+--order 57: a builder with its build order still there that does not get to the place (the road of the engine: it turns
+--on itself). Stuck if its arrival is past (BuildersB:order) and it moved less than its footprint between two looks
+--HELP_RECHECK apart; the building not started and no reclaim on the place (check). A line stuck of the black box
+function BuildersTM:stuck(builder)
+	local frame = spGetGameFrame()
+	if frame - builder.stuckFrame < HELP_RECHECK then
+		return false
+	end
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not x then
+		return false
+	end
+	local moved = Toolbox.Distance(x, z, builder.stuckX, builder.stuckZ)
+	builder.stuckX, builder.stuckZ, builder.stuckFrame = x, z, frame
+	if frame <= builder.arrivalFrame or moved >= (builder.UNIT.xsize or 2) * SQUARE then
+		return false
+	end
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"unit=%d def=%s job=%s place=%d,%d at=%d,%d frames=%d",
+			builder.id,
+			builder.UNIT.name,
+			tostring(builder.job),
+			builder.x or 0,
+			builder.z or 0,
+			x,
+			z,
+			frame - builder.orderFrame
+		)
+		DebugGM.BB(frame, self.teamId, "stuck", text)
+	end
+	return true
 end
 
 --a building of another team of the alliance, or of the enemy seen, stands now on the place where the builder goes to

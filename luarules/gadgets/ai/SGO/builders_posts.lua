@@ -231,7 +231,8 @@ function BuildersTM:follow(builder, leader)
 	return true
 end
 
---a builder leads: alive, not fled, with a job (not waiting, not following)
+--a builder leads: alive, not fled, with a job (not waiting, not following, not helping a builder of ours: order 57,
+--two that follow each other)
 function BuildersTM:leads(leader)
 	return leader ~= nil
 		and self.BUILDERS[leader.id] == leader
@@ -239,6 +240,7 @@ function BuildersTM:leads(leader)
 		and not leader.waiting
 		and leader.job ~= nil
 		and leader.job ~= "follow"
+		and not (leader.job == "assist" and self.BUILDERS[leader.buildingID or 0])
 end
 
 function BuildersTM:helpPower(leader, except) --the buildpower of the builders that follow leader, but except
@@ -251,7 +253,9 @@ function BuildersTM:helpPower(leader, except) --the buildpower of the builders t
 	return power
 end
 
-function BuildersTM:leaderOf(kind) --the builder that a helper follows for kind, if it leads; nil
+--the builder that the helper follows for kind, if it leads; nil. Order 57: a helper of level 2 only one of level 2, or
+--the commander
+function BuildersTM:leaderOf(kind, helper)
 	local first, second = nil, nil ---@type table?, table?
 	if kind == "static" then
 		first, second = self.t2Static, self.static1
@@ -262,7 +266,7 @@ function BuildersTM:leaderOf(kind) --the builder that a helper follows for kind,
 	end
 	if self:leads(first) then
 		return first
-	elseif self:leads(second) then
+	elseif self:leads(second) and levelOf(helper) == 1 then
 		return second
 	end
 	local commander = kind == "static" and not second and self:Commander() --order 49: the commander is the static
@@ -296,7 +300,7 @@ function BuildersTM:helpTarget(builder)
 	local best, bestKind, bestValue, bestHelp = nil, nil, -1, math.huge ---@type table?, string?, number, number
 	local enough = true
 	for _, kind in ipairs(NEEDS) do
-		local leader = self:leaderOf(kind)
+		local leader = self:leaderOf(kind, builder)
 		if leader and leader ~= builder then
 			local need, power = self:needOf(kind, leader), math.max(leader.UNIT.buildSpeed or 0, 1)
 			local help = self:helpPower(leader, builder)
@@ -307,7 +311,7 @@ function BuildersTM:helpTarget(builder)
 			end
 		end
 	end
-	local expander = enough and self:expanderToHelp(builder)
+	local expander = enough and levelOf(builder) == 1 and self:expanderToHelp(builder)
 	if expander then
 		return expander, "expansion"
 	end
