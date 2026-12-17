@@ -27,16 +27,18 @@
 --closest blob of the ground if it is closer than the closest start of an enemy team, else that start, else the front
 --(TacticTM:FrontPoint).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
---(the post, for the other lines; arriving): the whole line FIGHTs (a unit a point, side by side: order 54, lineFight), not to the blob (order 51) but to the point of the
---line closest to it, LINE_AHEAD toward it at most (fightPoint); given again only once that point moved more than
---LINE_MOVE; the estimate of a
---fight is where the blob is, with the metal of the whole line; QUIET_FRAMES without a contact, the fight is over and
---the units go back to their places at once. Order 43: only a blob in the lane of the team (BuildingsTM:InLane); a blob
+--(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
+--blobs in contact now, the closest to the line first; for each, from the unit closest to it, the units it needs to
+--have the estimate ENTER there, all of the line if not enough; who is not needed at the first goes to the next. A
+--unit called stays called until the fight ends; who is not called keeps its place. The called FIGHT to a place on an
+--arc around their target, on our side (arcPlaces); an order is given again only to a unit whose place moved more
+--than LINE_MOVE. The estimate of the retreat is where the first target is, with the metal of the whole line;
+--QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once. Order 43: only a blob in the lane of the team (BuildingsTM:InLane); a blob
 --of the fight out of the lane ends it at once (out), and the units go back to their places. It does not chase what goes
 --away, nor look for anything. Once the squad takes a
 --mission (a defense) its units leave the lines and go whole, as before. The black box has a line push at every step of
 --a push: gather, cancel, start, arrive, hold (once a minute), done, taken, tower, leave, dead; a line linefight at the end of every
---fight of a line, with the farthest a unit went from the line (order 51); a line frontline when the front line stands back or returns; a line spread every 30 seconds
+--fight of a line, with the farthest a unit went from the line (order 51) and its orders (order 56); a line frontline when the front line stands back or returns; a line spread every 30 seconds
 
 --TEMPORARY: the numbers of the lines
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
@@ -63,6 +65,7 @@ local mathMin = math.min
 local mathFloor = math.floor
 local mathExp = math.exp
 local HUGE = math.huge
+local PI = math.pi
 
 local function byLineKey(a, b) --along the line, the first cell first (linePlaces)
 	return a.lineKey < b.lineKey
@@ -88,6 +91,9 @@ function MilitaryTM:initEscort()
 	--of the front line at its last linePlaces, for the line spread: the highest and the lowest weight, the cell of the
 	--highest, the most advanced builder (its ID and cell, 0 if none)
 	self.weightMost, self.weightLeast, self.weightCell, self.advancedID, self.advancedCell = 0, 0, 0, 0, 0
+	self.LINE_TARGETS, self.lineTargetCount = {}, 0 ---@type table[], integer the blobs a line fights, closest first (lineEnemy)
+	self.FIGHT_UNITS = {} ---@type table[] the units free for a target (lineFight)
+	self.fightSerial, self.fightPass = 0, 0 ---@type integer, integer a fight of a line, a pass of lineFight
 end
 
 function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the count ones; the new count
@@ -250,8 +256,15 @@ local function newLine(anchor)
 		x = 0, --the middle of its units
 		z = 0,
 		reach = 0, --the reach of a contact of its units (MilitaryTM:contactReach)
-		fighting = false, --it FIGHTs to a blob since fightFrame
-		blob = 0,
+		fighting = false, --it fights since fightFrame
+		blob = 0, --its first target, the last turn with one
+		fightId = 0, --the fight, behaviour.called of its units called (order 56)
+		orders = 0, --the turns it gave orders in the fight, the black box
+		targets = 0, --the targets it had, the black box
+		SEEN = {}, --blob ID -> true, the targets it had
+		orderFrame = 0, --its last orders
+		gap = 0, --the most frames without orders with a contact
+		called = 0, --the most units called
 		blobMetal = 0,
 		fightFrame = 0,
 		contactFrame = 0,
@@ -339,7 +352,7 @@ function MilitaryTM:lineCentre(LINE)
 end
 
 --a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
---42): in contact with one of its units (within the reach of the line, its radius too), or it comes toward (arriving) a
+--42); all of them in LINE_TARGETS, the closest first, lineTargetCount of them (order 56): in contact with one of its units (within the reach of the line, its radius too), or it comes toward (arriving) a
 --cell of the section (the front line at the front) or the post (the others). The front line back: only from where it
 --stands, in contact or coming (order 41)
 function MilitaryTM:lineEnemy(LINE)
@@ -352,7 +365,7 @@ function MilitaryTM:lineEnemy(LINE)
 		x, z = back and XS[1] or x, back and ZS[1] or z
 	end
 	local units = back and 0 or LINE.count
-	local BEST, closest = nil, HUGE ---@type table?, number
+	local TARGETS, count = self.LINE_TARGETS, 0
 	local buildingstm = self.ai.buildingstm
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local found = false
@@ -373,19 +386,25 @@ function MilitaryTM:lineEnemy(LINE)
 				break
 			end
 		end
-		if found then
+		if found then --by the distance (insertion)
 			local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-			if distance < closest then
-				BEST, closest = BLOB, distance
+			BLOB.lineDistance = distance
+			local k = count
+			while k > 0 and TARGETS[k].lineDistance > distance do
+				TARGETS[k + 1] = TARGETS[k]
+				k = k - 1
 			end
+			TARGETS[k + 1], count = BLOB, count + 1
 		end
 	end
-	return BEST
+	Toolbox.ClearTail(TARGETS, count)
+	self.lineTargetCount = count
+	return TARGETS[1]
 end
 
---the line fights (one FIGHT by its line toward its blob, fightPoint, given again only once that point moved more than
---LINE_MOVE: a blob that goes away is not chased; it ends after QUIET_FRAMES without contact, and its units go back to
---their places at once), or starts to fight a blob in contact or that comes, or keeps its places
+--the line fights (lineFight at every turn with a target; it ends after QUIET_FRAMES without contact, or at once when its
+--last target left the lane, and its units go back to their places), or starts to fight a blob in contact or that
+--comes, or keeps its places
 function MilitaryTM:turnLine(LINE, frame)
 	if not self:lineCentre(LINE) then
 		return
@@ -398,95 +417,174 @@ function MilitaryTM:turnLine(LINE, frame)
 	local BLOB = self:lineEnemy(LINE)
 	if LINE.fighting then
 		if BLOB then
-			LINE.contactFrame = frame
+			LINE.contactFrame, LINE.blob = frame, BLOB.id
+			LINE.gap = mathMax(LINE.gap, frame - LINE.orderFrame)
+			self:lineFight(LINE, frame)
+			self:lineFar(LINE)
+			return
 		end
 		local FOUGHT = self.ai.blobsam:BlobByID(LINE.blob)
 		if FOUGHT and not self.ai.buildingstm:InLane(FOUGHT.POS.x, FOUGHT.POS.z) then --out of the lane (order 43)
 			self:endLineFight(LINE, "out", frame)
-			self:linePlaces(LINE, frame)
 		elseif frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
-			self:endLineFight(LINE, self.ai.blobsam:BlobByID(LINE.blob) and "over" or "gone", frame)
-			self:linePlaces(LINE, frame)
+			self:endLineFight(LINE, FOUGHT and "over" or "gone", frame)
 		else
-			local x, z = nil, nil ---@type number?, number?
-			if FOUGHT then
-				x, z = self:fightPoint(LINE, FOUGHT)
-			end
-			if x and Toolbox.DistanceSquared(x, z, LINE.fightX, LINE.fightZ) > LINE_MOVE * LINE_MOVE then
-				self:lineFight(LINE, FOUGHT)
-			end
 			self:lineFar(LINE)
+			return
 		end
+		self:linePlaces(LINE, frame)
 		return
 	end
 	if BLOB then
+		self.fightSerial = self.fightSerial + 1
 		LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame = true, BLOB.id, BLOB.metal, frame
 		LINE.contactFrame, LINE.units, LINE.killed, LINE.lost, LINE.fallen = frame, LINE.count, 0, 0, 0
-		LINE.far = 0
-		self:lineFight(LINE, BLOB)
+		LINE.far, LINE.fightId, LINE.orders, LINE.targets, LINE.gap, LINE.called = 0, self.fightSerial, 0, 0, 0, 0
+		LINE.orderFrame = frame
+		for id in pairs(LINE.SEEN) do
+			LINE.SEEN[id] = nil
+		end
+		self:lineFight(LINE, frame)
 		self:lineFar(LINE)
 		return
 	end
 	self:linePlaces(LINE, frame)
 end
 
---the point of the fight of the line (order 51, pandaro): the point of the line (linePoints) closest to the blob, toward
---it LINE_AHEAD at most; the middle of the line with no point
-function MilitaryTM:fightPoint(LINE, BLOB)
-	local XS, ZS, points = self:linePoints(LINE)
-	local blobX, blobZ = BLOB.POS.x, BLOB.POS.z
-	local best, closest = 0, HUGE
-	for k = 1, points do
-		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], blobX, blobZ)
-		if distance < closest then
-			best, closest = k, distance
-		end
-	end
-	if best == 0 then
-		return LINE.x, LINE.z
-	end
-	local x, z, length = XS[best], ZS[best], mathSqrt(closest)
-	local ahead = length > 0 and mathMin(LINE_AHEAD, length) / length or 0
-	return x + (blobX - x) * ahead, z + (blobZ - z) * ahead
+local CALLED_FIRST = 1e12 --added to the key of a unit not called yet (lineFight)
+
+local function byFightKey(a, b) --the closest to the target first; by the radius, then by the angle (arcPlaces)
+	return a.fightKey < b.fightKey
 end
 
---a FIGHT to every unit of the line (order 54, pandaro: an open line): points side by side around the point of the fight
---(fightPoint), across the way to the blob from it (from the middle of the line if the point is on the blob), a unit
---every LINE_SPACING, as linePlaces; the units in the order in which they stand across that way, so they do not cross
-function MilitaryTM:lineFight(LINE, BLOB)
-	local x, z = self:fightPoint(LINE, BLOB)
-	LINE.fightX, LINE.fightZ = x, z
-	local dx, dz = BLOB.POS.x - x, BLOB.POS.z - z
-	if dx == 0 and dz == 0 then
-		dx, dz = BLOB.POS.x - LINE.x, BLOB.POS.z - LINE.z
-	end
-	local length = mathSqrt(dx * dx + dz * dz)
-	if length > 0 then
-		dx, dz = dx / length, dz / length
-	end
-	local MEMBERS, count = LINE.MEMBERS, LINE.count
-	for n = 1, count do --across: the way (-dz, dx) of the places of linePlaces
-		local behaviour = MEMBERS[n]
-		local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
-		behaviour.lineKey = unitX and (unitX - x) * -dz + (unitZ - z) * dx or HUGE
-	end
-	table.sort(MEMBERS, byLineKey)
-	for n = 1, count do
-		local behaviour = MEMBERS[n]
-		local side = (n - (1 + count) / 2) * LINE_SPACING
-		local placeX = mathMin(Game.mapSizeX - 8, mathMax(8, x - dz * side))
-		local placeZ = mathMin(Game.mapSizeZ - 8, mathMax(8, z + dx * side))
-		local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
-		if unitX then
-			behaviour:Order(
-				CMD.FIGHT,
-				placeX,
-				placeZ,
-				self.squadstm:unitTimeout(behaviour, unitX, unitZ, placeX, placeZ)
-			)
+--the units for the targets of the line (LINE_TARGETS, the closest first; order 56, pandaro: the line turns toward who
+--attacks it). For each target, of the units not taken by one before, the ones called first (so a target that moves
+--little, or changes its name on the spot, gets no new order), each from the closest to it, until their metal is the
+--metal with which the estimate there is ENTER (NeedOfFight). ENTER, 3: with forces that all fire together, who is N
+--times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
+--over 3 there is little to gain. Not enough: all of them. A unit called before and not taken now keeps its order
+--(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces
+function MilitaryTM:lineFight(LINE, frame)
+	local TARGETS, FREE, MEMBERS = self.LINE_TARGETS, self.FIGHT_UNITS, LINE.MEMBERS
+	local pass, ordered, called = self.fightPass + 1, 0, 0
+	self.fightPass = pass
+	for t = 1, self.lineTargetCount do
+		local BLOB = TARGETS[t]
+		local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
+		local free = 0
+		for n = 1, LINE.count do
+			local behaviour = MEMBERS[n]
+			if behaviour.fightPass ~= pass then
+				local x, z = behaviour.lineAtX, behaviour.lineAtZ
+				free = free + 1
+				FREE[free] = behaviour
+				behaviour.fightKey = (x and Toolbox.DistanceSquared(x, z, targetX, targetZ) or HUGE)
+					+ (behaviour.called == LINE.fightId and 0 or CALLED_FIRST)
+			end
 		end
-		behaviour.lineX = nil --back to its place after the fight
+		Toolbox.ClearTail(FREE, free)
+		if free == 0 then
+			break
+		end
+		table.sort(FREE, byFightKey)
+		self:Estimate(LINE, targetX, targetZ, BLOB)
+		local need, metal, take = self:NeedOfFight(MilitaryTM.ENTER), 0, 0
+		while take < free and (take == 0 or metal < need) do
+			take = take + 1
+			metal = metal + (FREE[take].UNIT.metalCost or 0)
+		end
+		if metal < need then
+			take = free
+		end
+		for n = 1, take do
+			FREE[n].fightPass = pass
+		end
+		ordered = ordered + self:arcPlaces(LINE, BLOB, take)
+		if not LINE.SEEN[BLOB.id] then
+			LINE.SEEN[BLOB.id], LINE.targets = true, LINE.targets + 1
+		end
 	end
+	for n = 1, LINE.count do
+		called = called + (MEMBERS[n].called == LINE.fightId and 1 or 0)
+	end
+	LINE.called = mathMax(LINE.called, called)
+	if ordered > 0 then
+		LINE.orders, LINE.orderFrame = LINE.orders + 1, frame
+	end
+	self:linePlaces(LINE, frame)
+end
+
+--the places of the first take units of FIGHT_UNITS (order 56, as military_arc.lua): on an arc around the target, on
+--our side (centred on the way from the target to the point of the line closest to it: linePoints), at ARC_RANGE of the
+--range of the unit, a unit every LINE_SPACING, at most a half circle; a full arc goes on one LINE_SPACING farther.
+--Different ranges make different arcs. The units of an arc in the order of their angle around the target, so they do
+--not cross. A place past the line more than LINE_AHEAD steps back to there (order 51, pandaro: the front does not
+--chase), not for the push and the hunts. A FIGHT only to a unit not called yet, or whose place moved more than
+--LINE_MOVE; how many
+function MilitaryTM:arcPlaces(LINE, BLOB, take)
+	local FREE = self.FIGHT_UNITS
+	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
+	local XS, ZS, points = self:linePoints(LINE)
+	local pointX, pointZ, closest = LINE.x, LINE.z, HUGE
+	for k = 1, points do
+		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], targetX, targetZ)
+		if distance < closest then
+			pointX, pointZ, closest = XS[k], ZS[k], distance
+		end
+	end
+	local wayX, wayZ = targetX - pointX, targetZ - pointZ --toward the target, for LINE_AHEAD
+	local length = mathSqrt(wayX * wayX + wayZ * wayZ)
+	local centre = length > 0 and math.atan2(-wayZ, -wayX) or math.atan2(LINE.z - targetZ, LINE.x - targetX)
+	local limit = length > 0 and LINE.anchor ~= self.pushSpot and LINE.anchor >= BUILDING_KEY
+	if limit then
+		wayX, wayZ = wayX / length, wayZ / length
+	end
+	for n = 1, take do --by the radius (the range), then by the angle around the target from the centre
+		local behaviour = FREE[n]
+		local x, z = behaviour.lineAtX, behaviour.lineAtZ
+		local angle = x and math.atan2(z - targetZ, x - targetX) - centre or 0
+		angle = angle > PI and angle - 2 * PI or angle < -PI and angle + 2 * PI or angle
+		behaviour.fightRadius = mathMax(LINE_SPACING, MilitaryTM.ARC_RANGE * (behaviour.UNIT.maxRange or 0))
+		behaviour.fightKey = behaviour.fightRadius * 16 + angle
+	end
+	for n = take + 1, #FREE do
+		FREE[n].fightKey = HUGE
+	end
+	table.sort(FREE, byFightKey)
+	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
+	while first <= take do
+		local base = FREE[first].fightRadius
+		radius = mathMax(base, radius) --after a full arc of the same range: one LINE_SPACING farther
+		local most = mathFloor(PI * radius / LINE_SPACING) + 1
+		local last = first
+		while last < take and last - first + 1 < most and FREE[last + 1].fightRadius == base do
+			last = last + 1
+		end
+		local step = LINE_SPACING / radius
+		for n = first, last do
+			local behaviour = FREE[n]
+			local angle = centre + (n - (first + last) / 2) * step
+			local x, z = targetX + radius * math.cos(angle), targetZ + radius * math.sin(angle)
+			if limit then
+				local ahead = (x - pointX) * wayX + (z - pointZ) * wayZ - LINE_AHEAD
+				if ahead > 0 then
+					x, z = x - wayX * ahead, z - wayZ * ahead
+				end
+			end
+			x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
+			local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
+			local new = behaviour.called ~= LINE.fightId
+			if unitX and (new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far) then
+				behaviour:Order(CMD.FIGHT, x, z, self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z))
+				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
+				behaviour.lineX = nil --back to its place after the fight
+				ordered = ordered + 1
+			end
+		end
+		radius = last < take and FREE[last + 1].fightRadius == base and radius + LINE_SPACING or 0
+		first = last + 1
+	end
+	return ordered
 end
 
 --the black box only: the farthest a unit of the line in a fight is from its closest point (linePoints), kept in far
@@ -700,9 +798,11 @@ function MilitaryTM:linePlaces(LINE, frame)
 			local ahead = back and 0 or mathMin(LINE_AHEAD, length) --back: on its post (order 41)
 			local centreX, centreZ = self:clearOfTowers(anchorX + dx * ahead, anchorZ + dz * ahead)
 			for n = first, last do
-				local side = (n - (first + last) / 2) * LINE_SPACING
-				local x, z = self:linePlace(MEMBERS[n], centreX - dz * side, centreZ + dx * side, frame)
-				sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
+				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
+					local side = (n - (first + last) / 2) * LINE_SPACING
+					local x, z = self:linePlace(MEMBERS[n], centreX - dz * side, centreZ + dx * side, frame)
+					sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
+				end
 			end
 		end
 		first, before = last + 1, after
@@ -1182,7 +1282,7 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		return
 	end
 	local text = string.format(
-		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d",
+		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d",
 		LINE.anchor,
 		LINE.units,
 		LINE.blobMetal,
@@ -1190,7 +1290,12 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		LINE.killed,
 		LINE.lost,
 		how,
-		LINE.far or 0
+		LINE.far or 0,
+		LINE.orders,
+		LINE.targets,
+		LINE.gap,
+		LINE.called,
+		LINE.count
 	)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
 end

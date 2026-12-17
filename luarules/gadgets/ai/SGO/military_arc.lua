@@ -12,6 +12,7 @@
 local RALLY_TIMES = 2 --@tune 1 4
 local ARC_RANGE = 0.8 --@tune 0.6 1
 local ARC_SPACING = 3 --@tune 2 4
+MilitaryTM.ARC_RANGE = ARC_RANGE --the arcs of the lines too (military_escort.lua, order 56)
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetGroundHeight = Spring.GetGroundHeight

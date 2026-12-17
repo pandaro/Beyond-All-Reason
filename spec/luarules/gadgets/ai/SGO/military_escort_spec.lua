@@ -105,12 +105,22 @@ describe("SGO military_escort", function()
 		local LINE = {
 			anchor = 0,
 			count = count,
+			UNIT = SQUAD.UNIT,
+			hitFrame = 0,
+			hitRange = 0,
 			force = 100 * count,
 			x = 300,
 			z = 300,
 			lostAll = 0,
 			killedAll = 0,
 			fighting = false,
+			fightId = 0,
+			orders = 0,
+			targets = 0,
+			SEEN = {},
+			orderFrame = 0,
+			gap = 0,
+			called = 0,
 			contactFrame = 0,
 			MEMBERS = {},
 		}
@@ -138,6 +148,13 @@ describe("SGO military_escort", function()
 			holdFrame = 0,
 			lostAll = 0,
 			fighting = false,
+			fightId = 0,
+			orders = 0,
+			targets = 0,
+			SEEN = {},
+			orderFrame = 0,
+			gap = 0,
+			called = 0,
 			MEMBERS = {},
 		}
 	end
@@ -393,98 +410,248 @@ describe("SGO military_escort", function()
 
 		-- order 51: the FIGHT to the point of the line closest to the blob, 100 toward it at most, given again once that
 		-- point moves more than LINE_MOVE (150); the farthest a unit went from the line in the line linefight
-		describe("in a fight", function()
-			local LINE, BLOB ---@type table, table
+	end)
 
-			local function fights() -- the FIGHT orders: how many, x and z of the middle of the last four (a FIGHT a unit)
-				local ORDERS = M.ordersOf(SgoTeam.CMD.FIGHT)
-				local x, z = 0, 0
-				for n = #ORDERS - 3, #ORDERS do
-					x, z = x + ORDERS[n].params[1][1] / 4, z + ORDERS[n].params[1][3] / 4
+	-- order 56: the line turns toward who attacks it. armpw: 54 metal, range 180 (its arc at 144), engage 429; ENTER
+	-- 1.5 in the specs
+	describe("in a fight (order 56)", function()
+		local LINE, BLOB ---@type table, table
+
+		local function fightOf(behaviour) -- x, z of the last FIGHT of the unit, nil if none
+			for n = #world.orders, 1, -1 do
+				local ORDER = world.orders[n]
+				if ORDER.unit == behaviour.id and ORDER.commands[1] == SgoTeam.CMD.FIGHT then
+					return ORDER.params[1][1], ORDER.params[1][3]
 				end
-				return #ORDERS, x, z
 			end
+		end
 
-			before_each(function()
-				LINE = frontLine(4)
-				LINE.force = 216
-				M.moveTo(list, 650, 300, 1, 3)
-				M.moveTo(list, 650, 1100, 4, 4) -- gone far ahead: the blob in contact with it
-				BLOB = M.newBlob(9, 650, 1200, 1)
-				world.blobs.G[1] = BLOB
-				militarytm:turnLine(LINE, 100)
+		local function fights() -- how many FIGHT
+			return #M.ordersOf(SgoTeam.CMD.FIGHT)
+		end
+
+		local function near(behaviour, TARGET, radius) -- the last FIGHT of the unit is radius from TARGET (1 elmo)
+			local x, z = fightOf(behaviour)
+			return x ~= nil and math.abs(math.sqrt((x - TARGET.POS.x) ^ 2 + (z - TARGET.POS.z) ^ 2) - radius) < 1
+		end
+
+		local function called(units) -- how many units have a FIGHT
+			local count = 0
+			for _, behaviour in ipairs(units) do
+				count = count + (fightOf(behaviour) and 1 or 0)
+			end
+			return count
+		end
+
+		local function lineOf(units, anchor) -- a line of the units, all at their places, fighting from frame 100
+			local LINE = frontLine(0)
+			LINE.anchor, LINE.MEMBERS, LINE.count, LINE.force = anchor or 0, {}, #units, 54 * #units
+			for n, behaviour in ipairs(units) do
+				behaviour.post = LINE.anchor
+				behaviour.lineX, behaviour.lineZ = behaviour:Position()
+				LINE.MEMBERS[n] = behaviour
+			end
+			militarytm.LINES[LINE.anchor] = LINE
+			return LINE
+		end
+
+		local function hunt(units, TARGET) -- the units in a hunt (anchor -2, post at 600, 500) fighting TARGET
+			militarytm.POST_X[-2], militarytm.POST_Z[-2] = 600, 500
+			local HUNT = lineOf(units, -2)
+			militarytm:lineCentre(HUNT)
+			HUNT.fighting, HUNT.fightId = true, 99
+			world.blobs.G[2] = TARGET
+			militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = TARGET, 1
+			militarytm:lineFight(HUNT, 100)
+			return HUNT
+		end
+
+		before_each(function()
+			militarytm.lineEnemySide = function(_, x, z) -- the enemy toward +z
+				return x, z + 1000
+			end
+			LINE = frontLine(4)
+			LINE.force = 216
+			M.moveTo(list, 500, 500, 1, 1)
+			M.moveTo(list, 560, 500, 2, 2)
+			M.moveTo(list, 640, 500, 3, 3)
+			M.moveTo(list, 700, 500, 4, 4)
+			BLOB = M.newBlob(9, 700, 650, 1) -- a scout at the tip
+			world.blobs.G[1] = BLOB
+			militarytm:turnLine(LINE, 100)
+		end)
+
+		describe("the target is who is in contact now", function()
+			it("a new blob closer in the fight: orders toward it", function()
+				assert.equal(1, fights()) -- the scout: one unit, the closest
+				local NEW = M.newBlob(10, 500, 600, 200)
+				world.blobs.G[2] = NEW
+				militarytm:turnLine(LINE, 110)
+				assert.is_true(near(list[1], NEW, 144))
+				assert.same({ 4, 4 }, { called(list), fights() }) -- all toward the new one: 301.5 needed, 216 there; the
+				-- unit 4 already called, its place less than LINE_MOVE away: no new order
 			end)
 
-			it("the blob far from the line: the order stays on the line, at its closest point", function()
+			it("the first blob gone and another in contact: orders", function()
+				world.blobs.G[1] = M.newBlob(10, 500, 650, 60)
+				militarytm:turnLine(LINE, 110)
+				assert.is_true(near(list[1], world.blobs.G[1], 144))
 				assert.is_true(LINE.fighting)
-				assert.same({ 4, 650, 300 }, { fights() })
 			end)
 
-			it("the blob along the line: a new order once the point moved more than LINE_MOVE", function()
-				BLOB.POS.x = 750 -- the point 650 still, 7.7 elmos aside
+			it("the blob changes its name on the spot: no new order", function()
+				world.blobs.G[1] = M.newBlob(10, 700, 650, 1)
 				militarytm:turnLine(LINE, 110)
-				assert.equal(4, fights())
-				BLOB.POS.x = 150 -- the point 150
-				M.moveTo(list, 150, 1100, 4, 4)
+				assert.equal(1, fights())
+			end)
+
+			it("moved LINE_MOVE or less, no new order; more, a new one", function()
+				BLOB.POS.x = 650
+				militarytm:turnLine(LINE, 110)
+				assert.equal(1, fights())
+				BLOB.POS.x = 400
 				militarytm:turnLine(LINE, 120)
-				assert.same({ 8, 150, 300 }, { fights() })
+				assert.equal(2, fights())
 			end)
 
-			it("the blob that comes at us: the order on it, within 100 of the line", function()
-				BLOB.POS.x, BLOB.POS.z = 400, 220 -- 20 from the cell 400
-				M.moveTo(list, 650, 300, 4, 4)
+			it("a unit come in the fight is called as the others", function()
+				BLOB.KNOWN.THREAT.G, BLOB.metal = 1000, 1000
 				militarytm:turnLine(LINE, 110)
-				assert.same({ 8, 400, 220 }, { fights() })
+				assert.equal(4, called(list))
+				local NEW = M.unit("armpw", 600, 400)
+				list[5] = NEW
+				NEW.post, LINE.count, LINE.MEMBERS[5] = 0, 5, NEW
+				militarytm:turnLine(LINE, 120)
+				assert.is_true(near(NEW, BLOB, 144))
+			end)
+		end)
+
+		describe("how many", function()
+			it("a scout: the closest enough, the others keep their places", function()
+				assert.same({ 1, 0, 0, 0 }, {
+					fightOf(list[4]) and 1 or 0,
+					fightOf(list[1]) and 1 or 0,
+					fightOf(list[2]) and 1 or 0,
+					fightOf(list[3]) and 1 or 0,
+				})
 			end)
 
-			local function fightOf(behaviour) -- x, z of the last FIGHT of the unit
-				for n = #world.orders, 1, -1 do
-					local ORDER = world.orders[n]
-					if ORDER.unit == behaviour.id and ORDER.commands[1] == SgoTeam.CMD.FIGHT then
-						return ORDER.params[1][1], ORDER.params[1][3]
+			it("an enemy stronger than the line: all of them", function()
+				BLOB.KNOWN.THREAT.G = 1000
+				militarytm:turnLine(LINE, 110)
+				assert.equal(4, called(list))
+			end)
+
+			it("an enemy that grows: more units by the same rule, none goes back", function()
+				BLOB.KNOWN.THREAT.G = 100 -- 150 needed: three
+				militarytm:turnLine(LINE, 110)
+				assert.equal(3, called(list))
+				BLOB.KNOWN.THREAT.G = 1
+				militarytm:turnLine(LINE, 120)
+				assert.equal(3, called(list))
+				assert.equal(3, fights())
+			end)
+
+			it("two targets: the closest to the line first, who is not needed there to the other", function()
+				militarytm:endLineFight(LINE, "over", 105)
+				world.orders = {}
+				M.moveTo(list, 500, 300, 1, 3)
+				M.moveTo(list, 3000, 300, 4, 4)
+				local A, B = M.newBlob(11, 500, 600, 60), M.newBlob(12, 3000, 600, 1) -- 90 needed at A: two
+				world.blobs.G[1], world.blobs.G[2] = A, B
+				militarytm:turnLine(LINE, 200)
+				assert.equal(2, militarytm.lineTargetCount)
+				local atA = (near(list[1], A, 144) and 1 or 0)
+					+ (near(list[2], A, 144) and 1 or 0)
+					+ (near(list[3], A, 144) and 1 or 0)
+				assert.same({ 2, true, 3 }, { atA, fightOf(list[4]) ~= nil, called(list) })
+			end)
+		end)
+
+		describe("where", function()
+			it("32 units in line, an attack on a tip: within their range, but LINE_AHEAD past the line", function()
+				buildingstm.Line = function()
+					return { 200, 1000, 2000 }, { 500, 500, 500 }, 3
+				end
+				local units = M.army(32)
+				for n, behaviour in ipairs(units) do
+					M.moveTo(units, 100 + 60 * n, 500, n, n)
+					behaviour.lineX = nil
+				end
+				local BIG = lineOf(units)
+				world.blobs.G[1] = M.newBlob(9, 2000, 650, 280) -- on the east tip: 420 needed, 8 units
+				militarytm:turnLine(BIG, 200)
+				assert.equal(8, called(units))
+				for _, behaviour in ipairs(units) do
+					local x, z = fightOf(behaviour)
+					if x then -- within its range, or back at LINE_AHEAD from the point 2000, 500
+						local within = math.sqrt((x - 2000) ^ 2 + (z - 650) ^ 2) <= 180
+						assert.is_true(within or math.abs(z - 600) < 1e-6)
+						assert.is_true(z <= 600 + 1e-6)
 					end
 				end
-			end
-
-			-- order 54: the open line
-			it(
-				"a FIGHT a unit, LINE_SPACING apart across the way to the blob, in the order they stand: no crossing",
-				function()
-					assert.equal(4, fights()) -- one a unit
-					M.moveTo(list, 800, 300, 1, 1)
-					M.moveTo(list, 500, 300, 2, 2)
-					M.moveTo(list, 700, 300, 3, 3)
-					M.moveTo(list, 600, 300, 4, 4)
-					militarytm:lineCentre(LINE)
-					militarytm:lineFight(LINE, BLOB) -- the point 650, 300, the blob toward +z: across along x
-					local OUT = {}
-					for n = 1, 4 do
-						OUT[n] = { fightOf(list[n]) }
-					end
-					assert.same({ { 740, 300 }, { 560, 300 }, { 680, 300 }, { 620, 300 } }, OUT)
-				end
-			)
-
-			it("a unit alone on the point; the orders not given again while the point stands", function()
-				militarytm:turnLine(LINE, 110)
-				assert.equal(4, fights())
-				local ONE = frontLine(1)
-				M.moveTo(list, 650, 300, 1, 1)
-				militarytm:lineCentre(ONE)
-				militarytm:lineFight(ONE, BLOB)
-				assert.same({ 650, 300 }, { fightOf(list[1]) })
 			end)
 
-			it("writes the farthest a unit went from the line in the line linefight", function()
-				M.moveTo(list, 650, 1300, 4, 4)
-				BLOB.POS.z = 1400
-				militarytm:turnLine(LINE, 110)
-				militarytm:endLineFight(LINE, "over", 120)
-				assert.equal(
-					1,
-					#M.lines("linefight post=0 units=4 metal=1 frames=20 killed=0 lost=0 how=over far=1100")
+			it("a full arc: the next one LINE_SPACING farther", function()
+				local units = M.army(12)
+				M.moveTo(units, 600, 300)
+				local TARGET = M.newBlob(20, 600, 700, 1000)
+				hunt(units, TARGET)
+				local first, second = 0, 0
+				for _, behaviour in ipairs(units) do
+					first = first + (near(behaviour, TARGET, 144) and 1 or 0)
+					second = second + (near(behaviour, TARGET, 204) and 1 or 0)
+				end
+				assert.same({ 8, 4 }, { first, second }) -- a half circle of 144: 8 units 60 apart
+			end)
+
+			it("different ranges: different arcs", function()
+				local units = M.army(2)
+				units[3] = M.unit("armrock")
+				M.moveTo(units, 600, 300)
+				local TARGET = M.newBlob(20, 600, 700, 1000)
+				hunt(units, TARGET)
+				assert.same(
+					{ true, true, true },
+					{ near(units[1], TARGET, 144), near(units[2], TARGET, 144), near(units[3], TARGET, 380) }
 				)
 			end)
+
+			it("no crossing: the places in the order of their angle around the target", function()
+				local units = M.army(4)
+				M.moveTo(units, 800, 300, 1, 1)
+				M.moveTo(units, 500, 300, 2, 2)
+				M.moveTo(units, 700, 300, 3, 3)
+				M.moveTo(units, 600, 300, 4, 4)
+				hunt(units, M.newBlob(20, 650, 700, 1000))
+				local X = {}
+				for n = 1, 4 do
+					X[n] = fightOf(units[n])
+				end
+				assert.is_true(X[2] < X[4] and X[4] < X[3] and X[3] < X[1])
+			end)
+
+			it("the front stops LINE_AHEAD past the line, the hunt goes to the target", function()
+				BLOB.KNOWN.THREAT.G, BLOB.POS.x, BLOB.POS.z = 1000, 700, 1000 -- 500 past the line
+				M.moveTo(list, 700, 900, 4, 4) -- in contact
+				militarytm:turnLine(LINE, 110)
+				for n = 1, 4 do
+					local _, z = fightOf(list[n])
+					assert.is_true(z <= 600 + 1e-6)
+				end
+				local units = M.army(2)
+				M.moveTo(units, 600, 300)
+				local TARGET = M.newBlob(20, 600, 1000, 1000)
+				hunt(units, TARGET)
+				assert.is_true(near(units[1], TARGET, 144) and near(units[2], TARGET, 144))
+			end)
+		end)
+
+		it("writes the orders in the line linefight", function()
+			world.blobs.G[1] = M.newBlob(10, 500, 650, 60)
+			militarytm:turnLine(LINE, 130)
+			militarytm:endLineFight(LINE, "over", 160)
+			assert.equal(1, #M.lines("linefight post=0 units=4 metal=1 frames=60 .* orders=2 targets=2 gap=30 called=2 line=4"))
 		end)
 	end)
 
