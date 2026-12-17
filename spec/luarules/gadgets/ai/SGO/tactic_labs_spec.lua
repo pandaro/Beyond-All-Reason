@@ -190,24 +190,19 @@ describe("SGO TacticTM, the kind of lab", function()
 			assert.are.equal(0, newLab())
 		end)
 
-		it(
-			"is the spare lab with the metal held, of the kind of our first, while our T1 labs are fewer than two",
-			function()
-				unreached(false) -- ours reaches: no other kind (order 15)
-				local HELD = { metalHeld = 0.7, metalSurplus = 1.4 }
-				tactictm.Input = function(_, name)
-					return HELD[name]
-				end
-				assert.are.same({ 1, ids.armlab }, { newLab(), tactictm:NewLab() })
-				HELD.metalSurplus = 1
-				assert.are.equal(0, newLab())
-				HELD.metalSurplus = 1.4
-				world.ai.labstm.Labs = function()
-					return { [600] = LAB, [601] = { id = 601, ready = false, UNIT = world.DEFS[ids.armlab] } }
-				end
-				assert.are.equal(0, newLab())
+		-- order 60 (pandaro): SPARE_LABS 1, the second T1 lab put off
+		it("is never a spare lab while we have a T1 lab of the land, with the metal held too", function()
+			unreached(false) -- ours reaches: no other kind (order 15)
+			local HELD = { metalHeld = 0.7, metalSurplus = 1.4 }
+			tactictm.Input = function(_, name)
+				return HELD[name]
 			end
-		)
+			assert.are.same({ 0, nil }, { newLab(), tactictm:NewLab() })
+			world.ai.labstm.Labs = function()
+				return { [600] = LAB, [601] = { id = 601, ready = false, UNIT = world.DEFS[ids.armlab] } }
+			end
+			assert.are.equal(0, newLab())
+		end)
 
 		it("is built by a builder with the kind chosen", function()
 			unreached("reaches")

@@ -1577,6 +1577,30 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ "follow", 40 }, { builder.job, builder.leaderID })
 		end)
 
+		-- order 60 (pandaro): the T2 first
+		it("an eco with the T2 due and the nano wanted: the T2", function()
+			labOf(600, "armlab")
+			local tactictm = world.ai.tactictm
+			local NANO = { name = "buildpower", job = "buildpower", family = "build", pending = 2, score = 2 }
+			local T2 = { name = "lab:t2", job = "t2lab", family = "build", pending = 1, score = 1 }
+			tactictm.Intents = function()
+				return { NANO, T2 }, 2
+			end
+			tactictm.T2LabTaken = function() end
+			tactictm.OpeningOver = function()
+				return true
+			end
+			eco20()
+			assert.is_true(builderstm:roleJob(builder))
+			assert.are.same({ "lab", "lab:t2", -ids.armalab }, { builder.job, builder.need, (orderOf(20)) })
+			tactictm.Intents = function() -- under way: not due, the nano again
+				return { NANO }, 1
+			end
+			builderstm:release(builder)
+			assert.is_true(builderstm:roleJob(builder))
+			assert.are.same({ "nano", -ids.armnanotc }, { builder.job, (orderOf(20)) })
+		end)
+
 		-- order 60: the eco that follows looks at its jobs again every HELP_RECHECK
 		it("an eco that follows: nothing to do, no new order; buildpower on, it leaves and makes the nano by the T2", function()
 			local INTENTS = {}

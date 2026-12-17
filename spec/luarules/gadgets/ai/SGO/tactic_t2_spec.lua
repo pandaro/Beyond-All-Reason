@@ -153,14 +153,20 @@ describe("SGO the level 2", function()
 			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		-- order 53: no units needed, and 28 (pandaro; 32 from order 56)
-		it("is not wanted with the metal income under 32; over it with no army", function()
+		-- order 53: no units needed; order 60 (pandaro): 32 - 7 x the metal stored over the storage
+		it("is wanted with the metal income at 32 - 7 x the storage: 25 full, 28.5 at half, 32 empty; no army", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
 			world.ai.militarytm.SQUADS = {}
-			economy(0.8, 1.5, 31, 800)
-			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			economy(0.8, 1.5, 33, 800)
-			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
+			local function due(held, income)
+				economy(held, 1.5, income, 800)
+				return tactictm.VALUES.t2Due
+			end
+			assert.are.same({ 1, 0 }, { due(1, 25), due(1, 24) })
+			assert.are.same({ 1, 0 }, { due(0.5, 28.5), due(0.5, 28.4) })
+			assert.are.same({ 0, 1 }, { due(0, 31), due(0, 32) })
+			assert.are.equal(weight, intent("lab:t2").score)
+			economy(0, 1.5, 31, 800)
+			assert.are.equal(0, intent("lab:t2").score)
 		end)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()

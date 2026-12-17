@@ -529,10 +529,24 @@ function BuildersTM:roleJob(builder)
 	return self:helpJob(builder)
 end
 
---the jobs of its own of an eco builder of level 1 after the opening (roleJob): the lab or the nano turret (nanoFirst),
---then the intents but the extractors; true if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck)
+--the jobs of its own of an eco builder of level 1 after the opening (roleJob): the advanced lab when it is due (order
+--60, pandaro: the T2 first; t2First), the lab or the nano turret (nanoFirst), then the intents but the extractors; true
+--if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck)
 function BuildersTM:ecoJob(builder)
-	return self:nanoFirst(builder) or self:intentJob(builder, true)
+	return self:t2First(builder) or self:nanoFirst(builder) or self:intentJob(builder, true)
+end
+
+--the intent lab:t2 of TacticTM with a score over 0 (due, none of ours yet), taken: true
+function BuildersTM:t2First(builder)
+	local INTENTS, count = self.ai.tactictm:Intents()
+	for n = 1, count do
+		local INTENT = INTENTS[n]
+		if INTENT.job == "t2lab" and self:tryIntent(builder, INTENT) then
+			builder.need = INTENT.name
+			return true
+		end
+	end
+	return false
 end
 
 --an eco builder of level 1 that follows (helpJob) looks at its jobs (ecoJob, order 60: the four eco of the 59-guarda

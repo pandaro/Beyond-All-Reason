@@ -8,11 +8,12 @@ shard_include("openings")
 --line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
---the user (order 32): the advanced lab with the metal income at T2_INCOME or over (t2Due; order 53: no more a squad of
---units at least, and 28 for 25, pandaro). While it is
---under way, no attack (t2Building vetoes military:attack) and the T1 labs wait while the metal stored is under
---T1_HOLD_LEVEL of the storage (T1LabsHeld, LabsTM:hold)
-local T2_INCOME = 32 --@tune 15 40
+--the advanced lab (t2Due; order 60, pandaro): with the metal income at least T2_INCOME - T2_STORED times the metal
+--stored over the storage: 32 with it empty, 28.5 at half, 25 full (the lab costs 2.600, the storage is about 1.650 at
+--that time: the storage counts, not the cost). While it is under way, no attack (t2Building vetoes military:attack) and
+--the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage (T1LabsHeld, LabsTM:hold)
+local T2_INCOME = 32 --@tune 25 40
+local T2_STORED = 7 --@tune 0 12
 local T1_HOLD_LEVEL = 0.75 --@tune 0.5 0.9
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
@@ -101,7 +102,10 @@ end
 
 --1 if the advanced lab may be asked (see T2_INCOME), else 0
 function INPUTS.t2Due(self)
-	return self.ai.economytm:Now("metal", "income") < T2_INCOME and 0 or 1
+	local economytm = self.ai.economytm
+	local storage = economytm:Now("metal", "storage")
+	local stored = storage > 0 and economytm:Now("metal", "level") / storage or 0
+	return economytm:Now("metal", "income") < T2_INCOME - T2_STORED * stored and 0 or 1
 end
 
 function INPUTS.t2Building(self) --our advanced labs started and not finished
