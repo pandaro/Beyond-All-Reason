@@ -2257,6 +2257,37 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ 0, 0 }, { LINE.line, LINE.near })
 			end)
 
+			-- order 59 (pandaro): at most a cell ahead of the line
+			it("a cell past the line only on it or next to it by a side; behind any; the push as before", function()
+				world.ai.buildingstm.LineCells = function() -- the section on 2, 2; behind the column 1
+					return { cell(2, 2) }, 1
+				end
+				world.ai.buildingstm.Passed = function(_, x)
+					return x < 256
+				end
+				world.ai.compositiontm.byCost = function()
+					return { ALL = { ids.armhlt } }
+				end
+				local HLT = world.DEFS[ids.armhlt].RANGE
+				local hlt = HLT.G
+				HLT.G = 1024
+				local function candidates()
+					builderstm:Vote(builder)
+					local IN = {}
+					for _, i in ipairs(builderstm.VOTE_CELLS) do
+						IN[i] = true
+					end
+					return { IN[cell(2, 2)], IN[cell(3, 2)], IN[cell(4, 2)], IN[cell(3, 3)], IN[cell(1, 3)] }
+				end
+				local limited = candidates()
+				builder.pairPush = true -- the tower of the push
+				local free = candidates()
+				builder.pairPush, HLT.G = false, hlt
+				-- on it, a side ahead, two ahead, across a corner, behind
+				assert.same({ true, true, nil, nil, true }, limited)
+				assert.same({ true, true, true, true, true }, free)
+			end)
+
 			-- order 49: where we fortified, for every tower; order 50: by who may fire there
 			it(
 				"fort: the metal of our towers that may fire at the cell over the most of the candidates; 0 without",

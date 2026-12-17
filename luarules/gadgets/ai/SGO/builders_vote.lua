@@ -13,7 +13,10 @@ shard_include("utility")
 --The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) within the longest range of
 --the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
 --cells where the team may work
---(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. For every cell every tower of the ground of
+--(BuildingsTM:MayWork) from which a tower closes a breach or covers a choke. Order 59 (pandaro): a cell only behind the
+--line (BuildingsTM:Passed), on it or next to a cell of our section by a side (d up to 1, not across a corner), whatever
+--the range: dropped before the vote (addCell), so it moves no most of fort and mex; not for the tower of the push
+--(pairPush) nor the commander with the army pushing (voteFree); with no line as before. For every cell every tower of the ground of
 --level 1 the builder makes (CompositionTM:byCost), but a big one while another is under way (bigBlocked).
 --vote = line + breach + choke + middle + fort + near + nano + tread, every item from 0 to 1 times its weight, none a veto:
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
@@ -69,6 +72,7 @@ local spGetGameFrame = Spring.GetGameFrame
 
 function BuildersTM:initVote() --tables used again by every vote
 	self.VOTE_D = {} ---@type table<integer, number?> candidate cell -> cells from the section
+	self.voteFree = false ---@type boolean the candidates past the line too (order 59: the push, the commander pushing)
 	self.VOTE_CELLS = {} ---@type integer[] the candidate cells
 	self.VOTES = {} ---@type table[] the pairs voted, the best first: i, defID, score, cost, distance, the items
 	self.voteCount = 0 ---@type integer
@@ -190,7 +194,13 @@ end
 
 -- the candidates
 
-function BuildersTM:addCell(i, d) --a candidate cell, d cells from the section (the least of two)
+function BuildersTM:addCell(i, d) --a candidate cell, d cells from the section (the least of two); order 59: see the top
+	if d > 1 and not self.voteFree then
+		local POS = self.ai.gridgm.CELLS[i].POS
+		if self.ai.buildingstm:Passed(POS.x, POS.z) == false then
+			return
+		end
+	end
 	local D = self.VOTE_D
 	if not D[i] then
 		self.VOTE_CELLS[#self.VOTE_CELLS + 1] = i
@@ -502,6 +512,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 	self:laneChokes()
 	self:treadCells()
 	self:redExtractors()
+	self.voteFree = builder.pairPush or builder.isCommander and self.ai.militarytm.army == "push"
 	self:candidates(longest)
 	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
 	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0
