@@ -1195,7 +1195,10 @@ function MilitaryTM:pushStart(frame)
 		return
 	end
 	local k = self.gatherSpot
-	if not gathered(LINE, self.gatherX, self.gatherZ) and frame - self.gatherFrame < GATHER_SECONDS * Toolbox.SECOND then
+	if
+		not gathered(LINE, self.gatherX, self.gatherZ)
+		and frame - self.gatherFrame < GATHER_SECONDS * Toolbox.SECOND
+	then
 		return
 	end
 	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
