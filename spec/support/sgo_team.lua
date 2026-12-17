@@ -1025,6 +1025,14 @@ local function newAI(world)
 		end,
 	}
 	ai.militarytm = {
+		army = "line", -- order 59: the army on the line, with no unit
+		LINES = {},
+		Behind = function()
+			return nil
+		end,
+		WorkNear = function()
+			return false
+		end,
 		Force = function()
 			return 0
 		end,

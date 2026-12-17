@@ -196,25 +196,21 @@ describe("SGO CommanderB (order 49)", function()
 			return commander.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
-		-- order 51
-		it(
-			"leaves the expansion when the third expander of level 1 comes out (order 57: 3, N if fewer); one dead after, it does not come back",
-			function()
-				for unitID = 21, 23 do -- eco, two expanders
-					out(unitID)
-				end
-				assert.same({ 1, 0 }, { turn() })
-				out(24) -- the third: the static next
-				assert.same({ 2, 0 }, { turn() })
-				assert.equal(1, lines("commander unit=10 step=2 name=static from=1 why=expanders leader=0"))
-				out(25) -- the static of level 1: it helps it
-				assert.same({ "static", 3, 25 }, { B[25].post, turn() })
-				dies(22)
-				assert.same({ 3, 25 }, { turn() })
+		-- order 51; order 59: then with the army, for good
+		it("leaves the expansion when the third expander of level 1 comes out (3, N if fewer), for the army", function()
+			for unitID = 21, 23 do -- eco, two expanders
+				out(unitID)
 			end
-		)
+			assert.same({ 1, 0 }, { turn() })
+			out(24) -- the third
+			assert.same({ 2, 0 }, { turn() })
+			assert.equal(1, lines("commander unit=10 step=2 name=army from=1 why=expanders leader=0"))
+			assert.equal("staticJob", commander.job) -- no army: the jobs of the static
+			dies(22)
+			assert.same({ 2, 0 }, { turn() })
+		end)
 
-		it("leaves the expansion for the static at an enemy tower ahead", function()
+		it("leaves the expansion at an enemy tower ahead", function()
 			out(21)
 			commander.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
@@ -222,56 +218,7 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("why=tower leader=0"))
 		end)
 
-		it("goes up the six steps, and down when the one it follows dies", function()
-			for unitID = 21, 24 do -- eco, three expanders: no static
-				out(unitID)
-			end
-			commander.towerAhead = true
-			assert.same({ 2, 0 }, { turn() })
-			assert.equal(B[10], builderstm:leaderOf("static")) -- it is the static: helpers follow it
-			out(25) -- the static of level 1
-			assert.same({ 3, 25 }, { turn() })
-			out(41, "armack") -- of level 2 the extractors
-			assert.same({ 4, 41 }, { turn() })
-			out(42, "armack") -- the eco
-			out(43, "armack") -- the static
-			assert.same({ 5, 43 }, { turn() })
-			out(26) -- the second eco: more than 5 builders
-			out(27)
-			builderstm:follow(B[27], B[43]) -- 90 of 180
-			assert.same({ 5, 43 }, { turn() })
-			out(28)
-			builderstm:follow(B[28], B[43]) -- 180, of level 1 only: it helps the eco
-			assert.same({ 6, 42 }, { turn() })
-			assert.equal(1, lines("step=6 name=t2eco from=5 why=up leader=42"))
-			builderstm:release(B[28]) -- it stays while the two are there
-			B[28]:Wait()
-			assert.same({ 6, 42 }, { turn() })
-			dies(42)
-			assert.same({ 5, 43 }, { turn() })
-			dies(43)
-			assert.same({ 4, 41 }, { turn() })
-			dies(41)
-			assert.same({ 3, 25 }, { turn() })
-			B[27].home, B[28].home = true, true -- no helper to take the static
-			dies(25)
-			assert.same({ 2, 0 }, { turn() })
-			assert.equal("staticJob", commander.job)
-		end)
-
-		it("helps the eco of level 2 with a builder of level 2 among the helpers of the static", function()
-			out(21)
-			commander.towerAhead = true
-			out(41, "armack")
-			out(42, "armack")
-			out(43, "armack")
-			assert.same({ 5, 43 }, { turn() })
-			out(44, "armack") -- a helper of level 2: 180
-			builderstm:follow(B[44], B[43])
-			assert.same({ 6, 42 }, { turn() })
-		end)
-
-		it("is a point of the line as expander or static, not when it helps nor dead", function()
+		it("is a point of the line as expander, not with the army nor dead", function()
 			local alliesam = world.ai.alliesam
 			out(21)
 			turn()
@@ -283,16 +230,9 @@ describe("SGO CommanderB (order 49)", function()
 			world.units[10].x = 700
 			turn()
 			assert.same({ 640, version + 1 }, { alliesam.COMMANDER_X[SgoTeam.TEAM], alliesam.commanderVersion })
-			for unitID = 22, 26 do
-				out(unitID)
-			end
 			commander.towerAhead = true
-			turn() -- it helps the static
-			assert.same({ 3, nil }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
-			B[26].home = true
-			dies(25) -- no helper: it is the static
 			turn()
-			assert.same({ 2, 640 }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
+			assert.same({ 2, nil }, { commander.step, alliesam.COMMANDER_X[SgoTeam.TEAM] })
 			commander:OwnerDead()
 			assert.is_nil(alliesam.COMMANDER_X[SgoTeam.TEAM])
 		end)
@@ -302,7 +242,7 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal("expansion", builderstm:commanderText())
 			commander.towerAhead = true
 			turn()
-			assert.equal("static", builderstm:commanderText())
+			assert.equal("army", builderstm:commanderText())
 		end)
 	end)
 
@@ -566,8 +506,162 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 	end)
 
-	-- order 52: the repair of an area, at 200 of build distance
-	describe("its repair", function()
+	-- order 59 (pandaro): its job is to stay with its units
+	describe("with the army", function()
+		local militarytm ---@type table
+		local BEHIND ---@type number[]? x, z, radius, move of MilitaryTM:Behind; nil with no army
+		local unitX ---@type number x of the one unit of the army, at z 384
+
+		local function fightAt() -- x, z of its last FIGHT, nil if none
+			for n = #world.orders, 1, -1 do
+				local ORDER = world.orders[n]
+				if ORDER.unit == 10 and ORDER.commands[1] == SgoTeam.CMD.FIGHT then
+					return ORDER.params[1][1], ORDER.params[1][3]
+				end
+			end
+		end
+
+		before_each(function()
+			world.ai.armygm.UNITS.armcom.buildDistance = 200
+			world.ai.tactictm.OpeningOver = function()
+				return true
+			end
+			militarytm = world.ai.militarytm
+			BEHIND, unitX = { 800, 384, 300, 150 }, 900
+			militarytm.Behind = function()
+				if BEHIND then
+					return BEHIND[1], BEHIND[2], BEHIND[3], BEHIND[4]
+				end
+			end
+			local MEMBER = {
+				Position = function()
+					return unitX, 384
+				end,
+			}
+			militarytm.LINES = { [0] = { count = 1, MEMBERS = { MEMBER } } }
+			militarytm.army, militarytm.pushSpot, militarytm.pushArrived = "line", nil, false
+			builderstm.staticJob = function(_, unit)
+				unit:Clear()
+				unit.job = "staticJob"
+				return true
+			end
+			builderstm.Vote = function()
+				return 0
+			end
+			builderstm.RadarPlace = function()
+				return nil
+			end
+			builderstm.staticEconomy = function()
+				return true
+			end
+			commander.step = 2
+			world.orders = {}
+		end)
+
+		it("behind the army by FIGHT, within its build distance of its closest unit; again once it moved", function()
+			commander:Job()
+			assert.same({ 800, 384, "commander:army" }, { fightAt(), select(2, fightAt()), commander.need })
+			local orders = #world.orders
+			commander:Job() -- the same place: no order
+			assert.equal(orders, #world.orders)
+			unitX = 1300 -- 500 from behind: 200 from it
+			commander:Job()
+			assert.same({ 1100, 384 }, { fightAt() })
+		end)
+
+		it("the extractor of the push arrived: with no builder of level 1 with it nor in the area", function()
+			militarytm.pushSpot, militarytm.pushArrived = 3, true -- 1000, 700
+			BEHIND, unitX = { 950, 650, 300, 150 }, 1000
+			buildingstm.SPOT_STATE = { [3] = 0 }
+			buildingstm.TakeSpot = function()
+				return 99, 1000, 700
+			end
+			builderstm.pushExpanderID = 21 -- the expander of the push makes it
+			commander:Job()
+			assert.equal("commander:army", commander.need)
+			builderstm.pushExpanderID = nil
+			SgoTeam.place(world, 22, "armck", 1, 1000, 600) -- a builder of level 1 in the area
+			SgoTeam.behaviour(world, 22).ready = true
+			commander:Job()
+			assert.equal("commander:army", commander.need)
+			world.units[22].x = 2000 -- out of it: it makes it
+			commander:Job()
+			assert.same({ "mex", "commander:mex" }, { commander.job, commander.need })
+		end)
+
+		it("an LLT by the vote and the radar, only in its area", function()
+			BEHIND = { 800, 384, 120, 150 } -- a small area
+			local far, near = world.grid.gridArea, world.grid:RawPosToIndex(800, 384) -- far: the last cell
+			builderstm.Vote = function(self)
+				self.VOTES[1], self.VOTES[2] = { i = far }, { i = near }
+				return 2
+			end
+			builderstm.mayDefend = function()
+				return true
+			end
+			builderstm.safeTower = function()
+				return true
+			end
+			builderstm.voteLine = function() end
+			local placementtm = world.ai.placementtm
+			placementtm.Taken = function() end
+			local CELL ---@type integer?
+			placementtm.PlaceInCell = function(_, _, _, _, _, i)
+				CELL = i
+				local POS = world.grid.CELLS[i].POS
+				return 5, POS.x, POS.z
+			end
+			commander:Job()
+			assert.same({ "defence", "commander:llt", near }, { commander.job, commander.need, CELL })
+			builderstm.Vote = function()
+				return 0
+			end
+			local RADAR = { "mex", 1900, 1900 } -- out of the area: no radar
+			builderstm.RadarPlace = function()
+				return RADAR[1], RADAR[2], RADAR[3], 2000, 0.5
+			end
+			builderstm.tryOutpost = function(_, unit)
+				unit.job = "radar"
+				return true
+			end
+			commander:Job()
+			assert.equal("commander:army", commander.need)
+			RADAR = { "mex", 850, 384 }
+			commander:Job()
+			assert.same({ "radar", "commander:radar" }, { commander.job, commander.need })
+		end)
+
+		it("the army back: it leaves its job with the army, the jobs of the static; no unit: the same", function()
+			builderstm.Vote = function(self)
+				self.VOTES[1] = { i = world.grid:RawPosToIndex(800, 384) }
+				return 1
+			end
+			builderstm.mayDefend, builderstm.safeTower = function()
+				return true
+			end, function()
+				return true
+			end
+			builderstm.voteLine = function() end
+			world.ai.placementtm.Taken = function() end
+			world.ai.placementtm.PlaceInCell = function()
+				return 5, 800, 384
+			end
+			commander:Job()
+			assert.same({ "defence", true }, { commander.job, commander.withArmy })
+			militarytm.army = "back"
+			world.frame = world.frame + 30
+			commander:Turn(world.frame)
+			assert.same({ true, false }, { commander.waiting, commander.withArmy })
+			commander:Job()
+			assert.equal("staticJob", commander.job)
+			militarytm.army, BEHIND = "line", nil -- no unit of the army
+			commander:Job()
+			assert.equal("staticJob", commander.job)
+		end)
+	end)
+
+	-- order 52: the builders of the push (order 59: by FIGHT), at 200 of build distance
+	describe("the builders of the push", function()
 		local CMD = SgoTeam.CMD
 		local PUSH ---@type number[]? x, z, radius of the push; nil without one
 
@@ -590,104 +684,10 @@ describe("SGO CommanderB (order 49)", function()
 			world.orders = {}
 		end)
 
-		local function ally(id, name, x, z, health) -- a unit of ours, finished
-			SgoTeam.place(world, id, name, 1, x, z).health = health
-			local ALL = world.ai.alliesam.ALL
-			ALL[#ALL + 1] = { id = id, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids[name]], finished = true }
-		end
-
-		local function turn() -- its turn; the orders it gave
-			world.frame = world.frame + 1
-			local before = #world.orders
-			commander:Turn(world.frame)
-			local OUT = {}
-			for n = before + 1, #world.orders do
-				OUT[#OUT + 1] = world.orders[n]
-			end
-			return OUT
-		end
-
-		local function repairs(ORDER, x, z) -- order 59: a FIGHT where it stands, never REPAIR
-			assert.same({ CMD.FIGHT }, ORDER.commands)
-			assert.same({ { x, 10, z } }, ORDER.params)
-		end
-
 		local function pushes(ORDER, x, z) -- order 59: a FIGHT to the place
 			assert.same({ CMD.FIGHT }, ORDER.commands)
 			assert.same({ { x, 10, z } }, ORDER.params)
 		end
-
-		it("wounded, with wounded units of ours around: it repairs where it stands", function()
-			world.units[10].health = 50
-			ally(801, "armpw", 500, 384, 50)
-			local ORDERS = turn()
-			repairs(ORDERS[1], 384, 384, 200)
-			assert.equal("repair", commander.job)
-			assert.equal(1, lines("commander unit=10 step=2 name=repair from=2 why=wounded leader=0"))
-			assert.equal(0, #turn()) -- once
-			world.units[801].health = 100 -- nothing more to repair: its jobs again
-			turn()
-			assert.are_not.equal("repair", commander.job)
-			assert.equal(1, lines("commander unit=10 step=2 name=static from=2 why=repaired leader=0"))
-		end)
-
-		it("nothing to repair: whole with wounded around, wounded with none around or out of reach", function()
-			ally(801, "armpw", 500, 384, 50)
-			turn()
-			assert.are_not.equal("repair", commander.job)
-			world.units[10].health, world.units[801].health = 50, 100
-			ally(802, "armpw", 600, 384, 50) -- 216 away
-			turn()
-			assert.are_not.equal("repair", commander.job)
-			assert.equal(0, lines("name=repair"))
-		end)
-
-		it("fled, back home and waiting: it repairs; not while it walks, and never an expander", function()
-			ally(801, "armpw", 500, 384, 50)
-			commander.home, commander.waiting = true, true
-			world.units[10].cmd = CMD.MOVE -- still walking home
-			turn()
-			assert.equal(0, lines("name=repair"))
-			world.units[10].cmd = nil
-			repairs(turn()[1], 384, 384, 200)
-			assert.equal(1, lines("name=repair from=2 why=back"))
-			commander.home, commander.job, commander.repairing = false, nil, nil -- an expander, wounded
-			commander.step, world.units[10].health = 1, 50
-			turn()
-			assert.equal(1, lines("name=repair"))
-		end)
-
-		it(
-			"with the push: behind the group, again once the place moved; wounded it stays; after it its jobs",
-			function()
-				world.units[10].health = 50
-				ally(801, "armpw", 500, 384, 50)
-				PUSH = { 800, 384, 250 } -- the gather
-				pushes(turn()[1], 800, 384, 250)
-				assert.equal(1, lines("name=repair from=2 why=push"))
-				PUSH = { 900, 384, 260 } -- the group moves less than 150: the same order
-				assert.equal(0, #turn())
-				PUSH = { 960, 384, 260 }
-				pushes(turn()[1], 960, 384, 260)
-				assert.equal(0, lines("why=wounded"))
-				PUSH = nil -- the end of the push: wounded with wounded around, it repairs where it stands
-				repairs(turn()[1], 384, 384, 200)
-				assert.equal(1, lines("why=wounded"))
-				world.units[801].health = 100
-				turn()
-				assert.equal(1, lines("why=repaired"))
-			end
-		)
-
-		it("a tower of its own half built: it finishes it before the push", function()
-			commander.job, commander.defID, commander.buildingID = "llt", world.ids.armllt, 950
-			PUSH = { 800, 384, 250 }
-			assert.equal(0, #turn())
-			assert.same({ "llt", 950 }, { commander.job, commander.buildingID })
-			commander.buildingID = nil -- finished
-			commander.job = nil
-			pushes(turn()[1], 800, 384, 250)
-		end)
 
 		it(
 			"the builders at the front with no job go with the push, a job takes them away; after it to the front",

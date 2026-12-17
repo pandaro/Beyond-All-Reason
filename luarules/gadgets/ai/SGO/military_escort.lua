@@ -1559,7 +1559,7 @@ end
 function MilitaryTM:pushRepairers()
 	local count, builderstm = 0, self.ai.builderstm
 	for _, builder in ipairs(builderstm and builderstm.LIST or NO_BUILDERS) do
-		count = count + ((builder.pushX or builder.repairing == "push") and 1 or 0)
+		count = count + ((builder.pushX or builder.armyX) and 1 or 0) --order 59: the commander behind the army
 	end
 	for _, support in ipairs(self.ai.squadstm.SUPPORTS) do
 		count = count + (support.pushX and 1 or 0)
