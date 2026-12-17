@@ -1,7 +1,13 @@
 shard_include("utility")
 
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
---the best is made. Methods of BuildersTM (builders_tm.lua), for the statics and the commander (frontTower) and the
+--the best is made.
+--The home (order 57, pandaro: first the home): while the hole of StaticAM (static_home.lua) has cells in our lane, the
+--only tower is the light laser tower of the faction (the first metal not in big towers), the candidates only the cells
+--from which it covers a cell of the hole, the item home the cells of the hole it covers over all of them in our lane
+--(W_HOME), and the first is the one that covers the most of the hole, of two as many the one with the best vote. The
+--statics and the commander make it first (homeJob); when the home opens again the builder closest to every entrance in
+--our lane, but the eco and the fled ones, goes to close it (homeTurn). Methods of BuildersTM (builders_tm.lua), for the statics and the commander (frontTower) and the
 --defence of the ground (tryDefence: voteCell).
 --The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) within the longest range of
 --the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
@@ -45,6 +51,7 @@ local W_FORT = 1 --@tune 0 8
 local W_NEAR = 1 --@tune 0 8
 local W_NANO = 1 --@tune 0 8
 local W_TREAD = 1 --@tune 0 8
+local W_HOME = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
@@ -85,6 +92,8 @@ function BuildersTM:initVote() --tables used again by every vote
 	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
 	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
 	self.treadCount = 0 ---@type integer
+	self.HOME_X, self.HOME_Z = {}, {} ---@type number[], number[] the centres of the cells of the hole in our lane
+	self.homeCount = 0 ---@type integer
 end
 
 -- what is covered
@@ -218,6 +227,12 @@ function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOT
 	end
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
 	local CELLS, count = buildingstm:LineCells()
+	if self.homeCount > 0 then
+		for k = 1, self.homeCount do
+			self:addReaching(self.HOME_X[k], self.HOME_Z[k], longest, CELLS, count)
+		end
+		return
+	end
 	local cells = longest / grid.gridSize
 	local reach = math.floor(cells)
 	for n = 1, count do
@@ -346,6 +361,94 @@ function BuildersTM:treadItem(x, z, range) --the best share of the cells of trea
 	return best
 end
 
+--the cells of the hole of the home (StaticAM:Hole) in our lane in HOME_X, HOME_Z, of the entrance if given; how many. 0
+--before the end of the opening
+function BuildersTM:homeHole(entrance)
+	local count = 0
+	if self.ai.tactictm:OpeningOver() then
+		local staticam, grid, buildingstm = self.ai.staticam, self.ai.gridgm, self.ai.buildingstm
+		local LIST, cells = staticam:Hole()
+		for n = 1, cells do
+			local i = LIST[n]
+			local POS = grid.CELLS[i].POS
+			if buildingstm:InLane(POS.x, POS.z) and (not entrance or staticam:Entrance(i) == entrance) then
+				count = count + 1
+				self.HOME_X[count], self.HOME_Z[count] = POS.x, POS.z
+			end
+		end
+	end
+	self.homeCount = count
+	return count
+end
+
+function BuildersTM:homeItem(x, z, range) --the part of the cells of homeHole a tower of range at x, z covers
+	local covered, XS, ZS = 0, self.HOME_X, self.HOME_Z
+	for k = 1, self.homeCount do
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			covered = covered + 1
+		end
+	end
+	return self.homeCount > 0 and covered / self.homeCount or 0
+end
+
+--a tower on the hole of the home (see the top), of the entrance if given: true if taken, its need home. Not the eco, not
+--a fled one
+function BuildersTM:homeJob(builder, entrance)
+	if builder.home or self:limitOf(builder) == "eco" then
+		return false
+	end
+	self.homeEntrance = entrance
+	local taken = self:homeHole(entrance) > 0 and self:frontTower(builder, false)
+	self.homeEntrance = nil
+	if taken then
+		builder.need = "home"
+	end
+	return taken
+end
+
+--every turn after the opening: the home closed at the last turn and open now (pandaro), for every entrance with a cell
+--in our lane the builder closest to it, but the eco and the fled ones, one an entrance, is called (homeCall): it leaves
+--what it does, but a building of its own already started, and closes it at its next job (assign)
+function BuildersTM:homeTurn()
+	if not self.ai.tactictm:OpeningOver() then
+		self.homeClosed = false
+		return
+	end
+	local staticam = self.ai.staticam
+	local open = staticam:HomeOpen()
+	if open and self.homeClosed then
+		for entrance = 1, staticam.entrances do
+			local builder = self:homeHole(entrance) > 0 and self:closestToHome()
+			if builder then
+				builder.homeCall = entrance
+				local started = builder.buildingID and builder.job ~= "assist" and builder.job ~= "follow"
+				if not started then
+					self:release(builder)
+					builder:Wait()
+				end
+			end
+		end
+		self.homeCount = 0
+	end
+	self.homeClosed = not open
+end
+
+function BuildersTM:closestToHome() --the builder closest to a cell of homeHole that may be called (homeTurn); nil
+	local best, least = nil, math.huge ---@type table?, number
+	for _, builder in ipairs(self.LIST) do
+		local x, _, z = spGetUnitPosition(builder.id)
+		if x and builder.ready and not builder.home and not builder.homeCall and self:limitOf(builder) ~= "eco" then
+			for k = 1, self.homeCount do
+				local distance = (self.HOME_X[k] - x) ^ 2 + (self.HOME_Z[k] - z) ^ 2
+				if distance < least then
+					best, least = builder, distance
+				end
+			end
+		end
+	end
+	return best
+end
+
 function BuildersTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
 	local XS, ZS = self.BREACH_X, self.BREACH_Z
 	for k = 1, self.breachCount do
@@ -387,9 +490,12 @@ function BuildersTM:nanoItem(x, z)
 	return 0
 end
 
---of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer
+--of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer.
+--Order 57: the score is the item home while the home is open, then the vote
 local function better(A, B)
-	if A.holds ~= B.holds then
+	if A.vote ~= B.vote then
+		return A.vote > B.vote
+	elseif A.holds ~= B.holds then
 		return A.holds
 	elseif A.cost ~= B.cost then
 		return A.holds and A.cost > B.cost or not A.holds and A.cost < B.cost
@@ -409,8 +515,10 @@ function BuildersTM:Vote(builder, onlyDefID)
 	local ALL, DEFS = compositiontm:byCost(builder.UNIT, "G").ALL, self.ai.armygm.DEFS
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
+	local home = self:homeHole(self.homeEntrance) > 0
+	onlyDefID = home and self.DEFS.llt or onlyDefID
 	for _, defID in ipairs(ALL) do
-		longest = math.max(longest, DEFS[defID].RANGE.G)
+		longest = (not home or defID == onlyDefID) and math.max(longest, DEFS[defID].RANGE.G) or longest
 		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or self:bigBlocked(builder, defID)
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
@@ -442,9 +550,11 @@ function BuildersTM:Vote(builder, onlyDefID)
 		local middle, nano = buildingstm:Middle(i), self:nanoItem(POS.x, POS.z)
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
 		for _, defID in ipairs(ALL) do
-			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
-				local UNIT = DEFS[defID]
-				local range = UNIT.RANGE.G
+			local UNIT = DEFS[defID]
+			local range = UNIT.RANGE.G
+			local cover = home and self:homeItem(POS.x, POS.z, range) or 0
+			local fits = not home or cover > 0
+			if fits and ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
 				local line, near = math.max(1 - fromLine / range, 0), math.max(1 - fromBuilder / range, 0)
 				count = count + 1
 				local V = VOTES[count] or {}
@@ -455,7 +565,8 @@ function BuildersTM:Vote(builder, onlyDefID)
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
-				V.score = W_LINE * line
+				V.home = cover
+				V.vote = W_LINE * line
 					+ W_BREACH * V.breach
 					+ W_CHOKE * V.choke
 					+ W_MIDDLE * middle
@@ -463,6 +574,8 @@ function BuildersTM:Vote(builder, onlyDefID)
 					+ W_NEAR * near
 					+ W_NANO * nano
 					+ W_TREAD * V.tread
+					+ W_HOME * cover
+				V.score = home and cover or V.vote
 			end
 		end
 	end
@@ -540,10 +653,10 @@ function BuildersTM:voteLine(n, count, urgent)
 	local SECOND = self.VOTES[n == 1 and 2 or 1]
 	local second = "-"
 	if count >= 2 then
-		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
+		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.vote)
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " vote=%.2f urgent=%s second=%s"
+		.. " home=%.2f vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -561,7 +674,8 @@ function BuildersTM:voteLine(n, count, urgent)
 			V.nano,
 			V.tread,
 			V.balance,
-			V.score,
+			V.home,
+			V.vote,
 			tostring(urgent),
 			second
 		)

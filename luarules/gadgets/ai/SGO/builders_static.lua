@@ -50,12 +50,16 @@ function BuildersTM:staticEconomy(job)
 	return eFull > FLAK_E_FULL_LOW and eFull < FLAK_E_FULL_HIGH --flak
 end
 
---the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
+--the job of a static: a tower on the hole of the home while it is open (homeJob, order 57); the nano turret of the
+--towers (frontNano); an urgent tower of the line (frontTower), but after one
 --the round first (order 54: with the breach open almost always it would do nothing else); the first of STATIC_JOBS from
 --the one after its last, that the economy lets it do and that it can do; an urgent tower, if not looked at already; the
 --tower of the line with the best vote. A line staticjob. True if taken
 function BuildersTM:staticJob(builder)
-	if self:frontNano(builder) then
+	if self:homeJob(builder) then
+		self:staticLine(builder, "home")
+		return true
+	elseif self:frontNano(builder) then
 		self:staticLine(builder, "frontnano")
 		return true
 	end
