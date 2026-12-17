@@ -284,7 +284,9 @@ describe("SGO military_repair", function()
 			assert.same({ unit.id, CMD.MOVE, BASE_X + 400 - 680, BASE_Z }, lastOrder())
 			assert.equal(
 				1,
-				#M.lines(" stepback def=armpw by=armhlt kind=building range=180 reach=620 before=400 after=680 moved=280")
+				#M.lines(
+					" stepback def=armpw by=armhlt kind=building range=180 reach=620 before=400 after=680 moved=280"
+				)
 			)
 		end)
 
@@ -315,7 +317,10 @@ describe("SGO military_repair", function()
 			militarytm:Damaged(unit, nil, 10)
 			assert.same({ unit.id, CMD.MOVE, x, z }, lastOrder())
 			assert.is_true(world.grid:RawPosToIndex(x, z) ~= world.grid:RawPosToIndex(900, 600))
-			assert.equal(1, #M.lines(" stepback def=armpw by=ignoto kind=ignoto range=180 reach=0 before=%-1 after=%-1"))
+			assert.equal(
+				1,
+				#M.lines(" stepback def=armpw by=ignoto kind=ignoto range=180 reach=0 before=%-1 after=%-1")
+			)
 		end)
 
 		it("a second hit while it steps back: no new order; after its timeout, a new step", function()

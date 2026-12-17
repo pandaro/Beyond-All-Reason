@@ -360,7 +360,8 @@ describe("SGO BuildingsTM", function()
 		local function exitLines()
 			local count = 0
 			for _, line in ipairs(world.echoes) do
-				count = count + (string.find(line, " labexit cell=" .. cell(2, 2) .. " place=1 lab=armlab mtype=bot") and 1 or 0)
+				count = count
+					+ (string.find(line, " labexit cell=" .. cell(2, 2) .. " place=1 lab=armlab mtype=bot") and 1 or 0)
 			end
 			return count
 		end
