@@ -1525,15 +1525,18 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.matches("nanoplace unit=20 where=eco .* reaches=false", world.echoes[#world.echoes])
 		end)
 
-		it("in a cell of the energy only if its squares of 2 x 2 have at most 2 cells with one, this one too", function()
-			nanoIn(cell(2, 2))
-			assert.is_false(buildingstm:NanoCrowded(cell(2, 3), ids.armnanotc)) -- one of four, with it two
-			nanoIn(cell(3, 2))
-			assert.is_true(buildingstm:NanoCrowded(cell(3, 3), ids.armnanotc)) -- two of four, with it three
-			assert.is_true(buildingstm:NanoCrowded(cell(2, 3), ids.armnanotc))
-			assert.is_false(buildingstm:NanoCrowded(cell(2, 2), ids.armnanotc)) -- it has one already
-			assert.is_false(buildingstm:NanoCrowded(cell(4, 3), ids.armnanotc)) -- one of four, with it two
-		end)
+		it(
+			"in a cell of the energy only if its squares of 2 x 2 have at most 2 cells with one, this one too",
+			function()
+				nanoIn(cell(2, 2))
+				assert.is_false(buildingstm:NanoCrowded(cell(2, 3), ids.armnanotc)) -- one of four, with it two
+				nanoIn(cell(3, 2))
+				assert.is_true(buildingstm:NanoCrowded(cell(3, 3), ids.armnanotc)) -- two of four, with it three
+				assert.is_true(buildingstm:NanoCrowded(cell(2, 3), ids.armnanotc))
+				assert.is_false(buildingstm:NanoCrowded(cell(2, 2), ids.armnanotc)) -- it has one already
+				assert.is_false(buildingstm:NanoCrowded(cell(4, 3), ids.armnanotc)) -- one of four, with it two
+			end
+		)
 
 		it("with no lab and no cell of the energy: none", function()
 			assert.is_false(builderstm:tryBuildpower(builder, BUILDPOWER))

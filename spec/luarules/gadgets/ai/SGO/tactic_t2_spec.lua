@@ -537,28 +537,31 @@ describe("SGO the level 2", function()
 		end)
 
 		-- order 58 (pandaro): with a fusion of ours finished and alive, only the solar and only under 5% of the storage
-		it("with a fusion of ours: the energy of level 1 under 5% of the storage, not over; again by the rule once it dies", function()
-			world.energy, world.flows.energy.pull = 100, 30
-			economy(0.8, 1.5, 34, 20)
-			assert.is_true(intent("energy").score > 0)
-			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
-			local _, x, z = orderOf(con.id)
-			local fusion = make("armfus", x, z, con.id)
-			world.energy = 40 -- 4%
-			economy(0.8, 1.5, 34, 20)
-			assert.are.equal(1, tactictm.VALUES.fusions)
-			assert.is_true(intent("energy").score > 0)
-			assert.is_true(tactictm:RoleEnergy("eco"))
-			world.energy = 60 -- 6%
-			economy(0.8, 1.5, 34, 20)
-			assert.are.equal(0, intent("energy").score)
-			assert.is_false(tactictm:RoleEnergy("eco"))
-			SgoTeam.dead(world, fusion)
-			economy(0.8, 1.5, 34, 20)
-			assert.are.equal(0, tactictm.VALUES.fusions)
-			assert.is_true(intent("energy").score > 0) -- the rule of order 52: asked 1.5 times the income
-			assert.is_true(tactictm:RoleEnergy("eco"))
-		end)
+		it(
+			"with a fusion of ours: the energy of level 1 under 5% of the storage, not over; again by the rule once it dies",
+			function()
+				world.energy, world.flows.energy.pull = 100, 30
+				economy(0.8, 1.5, 34, 20)
+				assert.is_true(intent("energy").score > 0)
+				assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+				local _, x, z = orderOf(con.id)
+				local fusion = make("armfus", x, z, con.id)
+				world.energy = 40 -- 4%
+				economy(0.8, 1.5, 34, 20)
+				assert.are.equal(1, tactictm.VALUES.fusions)
+				assert.is_true(intent("energy").score > 0)
+				assert.is_true(tactictm:RoleEnergy("eco"))
+				world.energy = 60 -- 6%
+				economy(0.8, 1.5, 34, 20)
+				assert.are.equal(0, intent("energy").score)
+				assert.is_false(tactictm:RoleEnergy("eco"))
+				SgoTeam.dead(world, fusion)
+				economy(0.8, 1.5, 34, 20)
+				assert.are.equal(0, tactictm.VALUES.fusions)
+				assert.is_true(intent("energy").score > 0) -- the rule of order 52: asked 1.5 times the income
+				assert.is_true(tactictm:RoleEnergy("eco"))
+			end
+		)
 
 		it("with a fusion of ours the energy is the solar: never the advanced one, the wind or the tides", function()
 			local economytm = world.ai.economytm
