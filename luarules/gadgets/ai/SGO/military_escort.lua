@@ -274,7 +274,8 @@ local function newLine(anchor)
 		fightId = 0, --the fight, behaviour.called of its units called (order 56)
 		orders = 0, --the turns it gave orders in the fight, the black box
 		targets = 0, --the targets it had, the black box
-		SEEN = {}, --blob ID -> true, the targets it had
+		SEEN = {}, --blob ID -> true, the targets it had; false, a blob out of the reach of the tower (order 61)
+		outside = 0, --the blobs out of the reach of the tower of the army back, the black box (order 61)
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
 		called = 0, --the most units called
@@ -461,6 +462,7 @@ function MilitaryTM:turnLine(LINE, frame)
 		LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame = true, BLOB.id, BLOB.metal, frame
 		LINE.contactFrame, LINE.units, LINE.killed, LINE.lost, LINE.fallen = frame, LINE.count, 0, 0, 0
 		LINE.far, LINE.fightId, LINE.orders, LINE.targets, LINE.gap, LINE.called = 0, self.fightSerial, 0, 0, 0, 0
+		LINE.outside = 0
 		LINE.orderFrame = frame
 		for id in pairs(LINE.SEEN) do
 			LINE.SEEN[id] = nil
@@ -484,45 +486,23 @@ end
 --metal with which the estimate there is ENTER (NeedOfFight). ENTER, 3: with forces that all fire together, who is N
 --times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
 --over 3 there is little to gain. Not enough: all of them. A unit called before and not taken now keeps its order
---(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces
+--(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces. The
+--army back (order 61, pandaro): a blob is a target only within the range on the ground of the tower where it stands
+--(backTower); the others call nobody (outside, the black box)
 function MilitaryTM:lineFight(LINE, frame)
-	local TARGETS, FREE, MEMBERS = self.LINE_TARGETS, self.FIGHT_UNITS, LINE.MEMBERS
+	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
+	local TOWER = LINE.anchor == FRONT_KEY and self.army == "back" and self:towerCard(self.backTower) or nil
 	for t = 1, self.lineTargetCount do
 		local BLOB = TARGETS[t]
 		local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
-		local free = 0
-		for n = 1, LINE.count do
-			local behaviour = MEMBERS[n]
-			if behaviour.fightPass ~= pass then
-				local x, z = behaviour.lineAtX, behaviour.lineAtZ
-				free = free + 1
-				FREE[free] = behaviour
-				behaviour.fightKey = (x and Toolbox.DistanceSquared(x, z, targetX, targetZ) or HUGE)
-					+ (behaviour.called == LINE.fightId and 0 or CALLED_FIRST)
+		if TOWER and not self:inTower(TOWER, targetX, targetZ) then
+			if LINE.SEEN[BLOB.id] == nil then
+				LINE.SEEN[BLOB.id], LINE.outside = false, LINE.outside + 1
 			end
-		end
-		Toolbox.ClearTail(FREE, free)
-		if free == 0 then
-			break
-		end
-		table.sort(FREE, byFightKey)
-		self:Estimate(LINE, targetX, targetZ, BLOB)
-		local need, metal, take = self:NeedOfFight(MilitaryTM.ENTER), 0, 0
-		while take < free and (take == 0 or metal < need) do
-			take = take + 1
-			metal = metal + (FREE[take].UNIT.metalCost or 0)
-		end
-		if metal < need then
-			take = free
-		end
-		for n = 1, take do
-			FREE[n].fightPass = pass
-		end
-		ordered = ordered + self:arcPlaces(LINE, BLOB, take)
-		if not LINE.SEEN[BLOB.id] then
-			LINE.SEEN[BLOB.id], LINE.targets = true, LINE.targets + 1
+		else
+			ordered = ordered + self:fightTarget(LINE, BLOB, pass)
 		end
 	end
 	for n = 1, LINE.count do
@@ -533,6 +513,59 @@ function MilitaryTM:lineFight(LINE, frame)
 		LINE.orders, LINE.orderFrame = LINE.orders + 1, frame
 	end
 	self:linePlaces(LINE, frame)
+end
+
+--the tower card of ours (of AlliesAM) of the id, finished; nil if none (order 61)
+function MilitaryTM:towerCard(id)
+	for _, CARD in ipairs(id > 0 and self.ai.alliesam:List(self.teamId, "turret") or NO_BUILDERS) do
+		if CARD.id == id then
+			return CARD.finished and CARD.x and CARD or nil
+		end
+	end
+	return nil
+end
+
+function MilitaryTM:inTower(CARD, x, z) --x, z within the range on the ground of the tower (order 61)
+	local range = CARD.UNIT.RANGE.G
+	return Toolbox.DistanceSquared(CARD.x, CARD.z, x, z) <= range * range
+end
+
+--the units of the line for the target BLOB in the pass of lineFight (see there), to arcPlaces; how many orders
+function MilitaryTM:fightTarget(LINE, BLOB, pass)
+	local FREE, MEMBERS = self.FIGHT_UNITS, LINE.MEMBERS
+	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
+	local free = 0
+	for n = 1, LINE.count do
+		local behaviour = MEMBERS[n]
+		if behaviour.fightPass ~= pass then
+			local x, z = behaviour.lineAtX, behaviour.lineAtZ
+			free = free + 1
+			FREE[free] = behaviour
+			behaviour.fightKey = (x and Toolbox.DistanceSquared(x, z, targetX, targetZ) or HUGE)
+				+ (behaviour.called == LINE.fightId and 0 or CALLED_FIRST)
+		end
+	end
+	Toolbox.ClearTail(FREE, free)
+	if free == 0 then
+		return 0
+	end
+	table.sort(FREE, byFightKey)
+	self:Estimate(LINE, targetX, targetZ, BLOB)
+	local need, metal, take = self:NeedOfFight(MilitaryTM.ENTER), 0, 0
+	while take < free and (take == 0 or metal < need) do
+		take = take + 1
+		metal = metal + (FREE[take].UNIT.metalCost or 0)
+	end
+	if metal < need then
+		take = free
+	end
+	for n = 1, take do
+		FREE[n].fightPass = pass
+	end
+	if not LINE.SEEN[BLOB.id] then
+		LINE.SEEN[BLOB.id], LINE.targets = true, LINE.targets + 1
+	end
+	return self:arcPlaces(LINE, BLOB, take)
 end
 
 --the places of the first take units of FIGHT_UNITS (order 56, as military_arc.lua): on an arc around the target, on
@@ -1480,7 +1513,8 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		return
 	end
 	local text = string.format(
-		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d",
+		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d"
+			.. " army=%s outside=%d",
 		LINE.anchor == FRONT_KEY and self.pushSpot or LINE.anchor, --the spot while the army pushes (order 59)
 		LINE.units,
 		LINE.blobMetal,
@@ -1493,7 +1527,9 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		LINE.targets,
 		LINE.gap,
 		LINE.called,
-		LINE.count
+		LINE.count,
+		self.army,
+		LINE.outside or 0
 	)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
 end

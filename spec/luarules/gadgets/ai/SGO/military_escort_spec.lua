@@ -648,6 +648,37 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
+		-- order 61 (pandaro): the army back fights only within the range on the ground of its tower (armllt, 430, at
+		-- 600, 400)
+		describe("the army back", function()
+			local function fightOn(BLOB, army) -- a new fight of the line on BLOB alone, the army in the state army
+				local TOWER = M.newID()
+				SgoTeam.place(world, TOWER, "armllt", 1, 600, 400)
+				militarytm.army, militarytm.backTower = army, TOWER
+				LINE.fighting, LINE.fightId, LINE.SEEN, LINE.targets, LINE.outside = true, 99, {}, 0, 0
+				world.orders = {}
+				militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = BLOB, 1
+				militarytm:lineFight(LINE, 200)
+			end
+
+			it("a blob within the range of the tower calls", function()
+				fightOn(M.newBlob(30, 600, 700, 1000), "back") -- 300 from the tower
+				assert.same({ true, 0, 1 }, { called(list) > 0, LINE.outside, LINE.targets })
+			end)
+
+			it("a blob out of it calls nobody, counted in the line linefight", function()
+				fightOn(M.newBlob(31, 600, 900, 1000), "back") -- 500 from the tower
+				assert.same({ 0, 1, 0 }, { fights(), LINE.outside, LINE.targets })
+				militarytm:endLineFight(LINE, "over", 260)
+				assert.equal(1, #M.lines("linefight post=0 .* army=back outside=1$"))
+			end)
+
+			it("on the line, a blob far from the tower calls as before", function()
+				fightOn(M.newBlob(31, 600, 900, 1000), "line")
+				assert.same({ true, 0, 1 }, { called(list) > 0, LINE.outside, LINE.targets })
+			end)
+		end)
+
 		it("writes the orders in the line linefight", function()
 			world.blobs.G[1] = M.newBlob(10, 500, 650, 60)
 			militarytm:turnLine(LINE, 130)
