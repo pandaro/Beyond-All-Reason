@@ -1034,19 +1034,23 @@ function BuildersTM:orderAllowed(builder, defID, x, z) --by the role of the buil
 	return tower or limit ~= "static" and not self:InBase(x, z)
 end
 
---an advanced extractor on the extractor of ours of PlacementTM:Mex2: the engine reclaims the one below when it is
---finished
+--an advanced extractor on the spot of PlacementTM:Mex2: on an extractor of ours, that the engine reclaims when it is
+--finished, or on an empty spot (order 58: a line emptymex of the black box; no tower of its own, the vote sees it)
 function BuildersTM:tryMex2(builder)
 	local defID = self.DEFS.mex2
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
-	local key, spotX, spotZ = self.ai.placementtm:Mex2(builder, defID, x, z)
+	local key, spotX, spotZ, empty = self.ai.placementtm:Mex2(builder, defID, x, z)
 	if not key then
 		return false
 	end
 	builder:Build("mex2", key, defID, spotX, spotZ)
+	if empty and DebugGM.BLACKBOX then
+		local text = string.format("unit=%d spot=%d x=%d z=%d", builder.id, -key, spotX, spotZ)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "emptymex", text)
+	end
 	return true
 end
 

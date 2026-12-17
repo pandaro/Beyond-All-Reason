@@ -377,6 +377,51 @@ describe("SGO the level 2", function()
 			assert.are.equal(0, buildingstm:Upgrades(ids.armmoho, world.DEFS[ids.armack], 400, 400, SPOT_LIST))
 		end)
 
+		-- order 58 (pandaro): the closest spot, our extractor of level 1 or an empty one, no precedence
+		describe("the closest spot, ours to upgrade or empty", function()
+			local function advancedAt(x, z) -- an advanced builder at x, z, with no job
+				nextID = nextID + 1
+				SgoTeam.place(world, nextID, "armack", 1, x, z)
+				return SgoTeam.behaviour(world, nextID)
+			end
+
+			before_each(function()
+				world.env.DebugGM.BLACKBOX = true
+				make("armmex", 300, 300) -- spot 1 ours; 2, 3 and 4 empty
+			end)
+
+			it("ours closer: it upgrades it; the empty one closer: it builds there, a line emptymex", function()
+				local first = advancedAt(300, 380) -- 80 from 1, 220 from 4
+				assert.is_true(builderstm:tryMex2(first))
+				assert.are.same({ "mex2", -1 }, { first.job, first.key })
+				local second = advancedAt(300, 560) -- 40 from 4
+				assert.is_true(builderstm:tryMex2(second))
+				assert.are.same({ "mex2", -4, -second.id }, { second.job, second.key, buildingstm.SPOT_STATE[4] })
+				assert.are.equal(1, #lines("emptymex unit=" .. second.id .. " spot=4 x=300 z=600"))
+			end)
+
+			it("only empty spots: the closest", function()
+				local first = advancedAt(300, 380)
+				assert.is_true(builderstm:tryMex2(first)) -- spot 1
+				local second = advancedAt(500, 380) -- 82 from 2
+				assert.is_true(builderstm:tryMex2(second))
+				assert.are.same({ "mex2", -2 }, { second.job, second.key })
+			end)
+
+			it("not an empty spot past the line, threatened or promised to another", function()
+				local first = advancedAt(300, 380)
+				assert.is_true(builderstm:tryMex2(first)) -- spot 1
+				buildingstm.Passed = function(_, x)
+					return x ~= 520 -- 2 past the line
+				end
+				world.ai.threatam.ThreatParts = function(_, _, i)
+					return i == world.grid:RawPosToIndex(300, 600) and 1 or 0, 0 -- 4 threatened
+				end
+				buildingstm:TakeSpot(3, ids.armmex, 999) -- 3 promised
+				assert.is_false(builderstm:tryMex2(advancedAt(300, 560)))
+			end)
+		end)
+
 		it("are not made by a builder of level 1, nor are the extractors of level 1 by an advanced builder", function()
 			make("armmex", 300, 300)
 			local con = builder("armck", 400, 400)

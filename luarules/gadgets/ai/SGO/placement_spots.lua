@@ -20,6 +20,8 @@ PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRa
 
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
+	self.EMPTY_LIST = {} ---@type integer[] the empty spots of Mex2 (order 58)
+	self.SPOT_DISTANCE = {} ---@type number[] the distance of the spots of SPOT_LIST in Mex2, by their place there
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.ROAD_COUNTS = { paths = 0, pathMs = 0, roadDiffers = 0 } ---@type table<string, number> for [SGO builders]
 	self.SAFE_ROAD = {} ---@type number[] the turns of the last road of SafeRoad: x, z in a row
@@ -71,25 +73,46 @@ function PlacementTM:nextMex(builder, defID)
 	return buildingstm:TakeSpot(k, defID, builder.id)
 end
 
---the spot for the advanced extractor defID of the builder at x, z, on an extractor of ours (BuildingsTM:Upgrades): the
---closest by road of the closest ones in a straight line. Promised to it: its key and x, z; nil if none
+--the spot for the advanced extractor defID of the builder at x, z (order 58, pandaro: the closest, no precedence): on an
+--extractor of ours (BuildingsTM:Upgrades), or empty by the rules of the expander of level 1 (nextMex: free and safe,
+--BuildingsTM:Spots; where the team may work, keepArea; behind the line, behindLine), in one list by their distance; the
+--closest by road of the closest ones in a straight line. Promised to it: its key and x, z, and true if empty; nil if none
 function PlacementTM:Mex2(builder, defID, x, z)
-	local count = self.ai.buildingstm:Upgrades(defID, builder.UNIT, x, z, self.SPOT_LIST)
+	local buildingstm, SPOTS, EMPTY, DISTANCE = self.ai.buildingstm, self.SPOT_LIST, self.EMPTY_LIST, self.SPOT_DISTANCE
+	local empty = self:behindLine(EMPTY, self:keepArea(EMPTY, buildingstm:Spots(builder.UNIT, x, z, EMPTY)))
+	local count = buildingstm:Upgrades(defID, builder.UNIT, x, z, SPOTS)
+	for n = 1, count do
+		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
+		DISTANCE[n] = (spotX - x) ^ 2 + (spotZ - z) ^ 2
+	end
+	for e = 1, empty do --by insertion: the lists are short
+		local spotX, spotZ = buildingstm:SpotAt(EMPTY[e])
+		local distance = (spotX - x) ^ 2 + (spotZ - z) ^ 2
+		local n = count + 1
+		while n > 1 and DISTANCE[n - 1] > distance do
+			SPOTS[n], DISTANCE[n] = SPOTS[n - 1], DISTANCE[n - 1]
+			n = n - 1
+		end
+		SPOTS[n], DISTANCE[n], count = EMPTY[e], distance, count + 1
+	end
 	if count == 0 then
 		return nil
 	end
-	return self:takeSpot(builder, defID, x, z, count, "TakeUpgrade")
+	local key, spotX, spotZ = self:takeSpot(builder, defID, x, z, count, nil)
+	return key, spotX, spotZ, key ~= nil and buildingstm.SPOT_STATE[-key] == -builder.id
 end
 
 --of the first count spots of SPOT_LIST, the closest by road of the ROAD_CHOICES first, then the others in order, the
---first that BuildingsTM promises to the builder (take: TakeSpot or TakeUpgrade): its key and x, z; nil if none
+--first that BuildingsTM promises to the builder (take: TakeSpot or TakeUpgrade; nil: TakeSpot for a spot without an
+--extractor, else TakeUpgrade): its key and x, z; nil if none
 function PlacementTM:takeSpot(builder, defID, x, z, count, take)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local first = self:closestByRoad(builder, x, z, math.min(count, ROAD_CHOICES))
 	for attempt = 0, count - 1 do
 		local n = attempt == 0 and first or attempt < first and attempt or attempt + 1
 		if n <= count and self:safeSpot(builder, x, z, SPOTS[n]) then
-			local key, spotX, spotZ = buildingstm[take](buildingstm, SPOTS[n], defID, builder.id)
+			local how = take or buildingstm.SPOT_STATE[SPOTS[n]] == 0 and "TakeSpot" or "TakeUpgrade"
+			local key, spotX, spotZ = buildingstm[how](buildingstm, SPOTS[n], defID, builder.id)
 			if key then
 				return key, spotX, spotZ
 			end
