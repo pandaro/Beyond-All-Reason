@@ -164,12 +164,12 @@ function BuildingsTM:scratch() --tables used again by every call
 	self.CANDIDATES = {} ---@type integer[] the cells that may open
 	self.SEEN = {} ---@type table<integer, boolean?> the cells already in CANDIDATES
 
-	self.AREA = {} ---@type integer[]
+	self.AREA_CELLS = {} ---@type integer[] the cells near one (addArea; not AREA of buildings_line.lua)
 	self.BLOCKED = {} ---@type boolean[] the squares of a cell with a building on them, or that will have one
 	self.FITS = {} ---@type boolean[] the squares where the top left of a unit fits
 	self.REACHED = {} ---@type integer[] square -> the stamp of the last flood that reached it
 	self.QUEUE = {} ---@type number[]
-	self.stamp = 0 ---@type integer
+	self.fillStamp = 0 ---@type integer
 	for k = 1, self.side * self.side do
 		self.BLOCKED[k], self.FITS[k], self.REACHED[k] = false, false, 0
 	end
@@ -1086,8 +1086,8 @@ end
 function BuildingsTM:addArea(i, reach, count)
 	local grid = self.ai.gridgm
 	local CELL = grid.CELLS[i]
-	for n = 1, grid:AreaCells(CELL.X, CELL.Z, reach, self.AREA) do
-		count = self:addCandidate(self.AREA[n], count)
+	for n = 1, grid:AreaCells(CELL.X, CELL.Z, reach, self.AREA_CELLS) do
+		count = self:addCandidate(self.AREA_CELLS[n], count)
 	end
 	return count
 end
@@ -1309,8 +1309,8 @@ end
 function BuildingsTM:flood(unitSize)
 	local side, edge = self.side, self.edge
 	local FITS, REACHED, QUEUE = self.FITS, self.REACHED, self.QUEUE
-	self.stamp = self.stamp + 1
-	local stamp, count = self.stamp, 0
+	self.fillStamp = self.fillStamp + 1
+	local stamp, count = self.fillStamp, 0
 	local last = side - unitSize
 	for c = 0, side - 1 do
 		for r = 0, side - 1 do
@@ -1355,7 +1355,7 @@ function BuildingsTM:canLeave(x, z, unitSize, left, top)
 	local half = unitSize * SQUARE / 2
 	local column = math.max(0, math.min(side - unitSize, self:squareOf(x - half, left)))
 	local row = math.max(0, math.min(side - unitSize, self:squareOf(z - half, top)))
-	local stamp = self.stamp
+	local stamp = self.fillStamp
 	if self:isClear(self.BLOCKED, column, row, unitSize, unitSize) then
 		return self.REACHED[column * side + row + 1] == stamp
 	end

@@ -1054,6 +1054,18 @@ describe("SGO BuildingsTM", function()
 			assert.same({ cell(3, 1), cell(3, 2) }, cellsOf())
 		end)
 
+		-- order 57-bis: AREA of buildings_tm.lua (a list of work) wrote over the area: the cells of low numbers went
+		it("keeps its area when cells open (addArea): the cell of our start, the first, stays", function()
+			buildingstm:Update()
+			local BEFORE = {}
+			for i in pairs(buildingstm.AREA) do
+				BEFORE[i] = true
+			end
+			buildingstm:addArea(cell(1, 1), 2, 0)
+			assert.same(BEFORE, buildingstm.AREA)
+			assert.is_true(buildingstm:InArea(100, 100))
+		end)
+
 		it("works in its lane, in its area or behind the line", function()
 			buildingstm:Update()
 			assert.is_true(buildingstm:MayWork(300, 100))

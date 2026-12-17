@@ -264,7 +264,7 @@ function MilitaryTM:Init()
 		self.ENDED[how] = 0
 	end
 	---@type table<string, integer>, table<string, integer> mission -> its trips, the ones that arrived
-	self.TRIPS, self.ARRIVED = {}, {}
+	self.TRIPS, self.TRIP_ARRIVALS = {}, {}
 	self.STATE_COUNT = {} ---@type table<string, integer> for the summary
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.nextDraw = 0 ---@type integer
@@ -928,7 +928,7 @@ function MilitaryTM:endTrip(SQUAD, how, frame)
 	self.OUTCOMES[outcome] = (self.OUTCOMES[outcome] or 0) + 1
 	local mission = TRIP.mission
 	self.TRIPS[mission] = (self.TRIPS[mission] or 0) + 1
-	self.ARRIVED[mission] = (self.ARRIVED[mission] or 0) + (TRIP.arrived >= 0 and 1 or 0)
+	self.TRIP_ARRIVALS[mission] = (self.TRIP_ARRIVALS[mission] or 0) + (TRIP.arrived >= 0 and 1 or 0)
 	self.ENDED[how] = (self.ENDED[how] or 0) + 1
 	if not (DebugGM.LINES.militaryStats or DebugGM.BLACKBOX) then
 		return
@@ -980,7 +980,7 @@ function MilitaryTM:summaryText() --the squads by state and what they do, the sc
 	end
 	local trips = {}
 	for name, count in pairs(self.TRIPS) do
-		trips[#trips + 1] = string.format("%s:%d/%d", name, count, self.ARRIVED[name])
+		trips[#trips + 1] = string.format("%s:%d/%d", name, count, self.TRIP_ARRIVALS[name])
 	end
 	table.sort(trips)
 	local ends = {}
