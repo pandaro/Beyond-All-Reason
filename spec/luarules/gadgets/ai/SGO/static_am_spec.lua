@@ -14,7 +14,6 @@ describe("SGO StaticAM", function()
 	local lines ---@type table[] what DrawLine drew
 	local zones ---@type table<integer, integer?> cell -> its zone of ZonesGM; none without zones
 	local towers ---@type table<integer, table[]> team -> the cards of its towers in AlliesAM (x, z, UNIT, finished)
-	local homes ---@type table<integer, table<string, table[]>> team -> kind -> the cards of its buildings (order 57)
 
 	local function cell(X, Z)
 		return world.grid:GridToIndex(X, Z)
@@ -76,16 +75,12 @@ describe("SGO StaticAM", function()
 			end,
 		}
 		ally.coveram = { COVER = { G = world.grid:NewDense() }, version = 0 }
-		homes = {}
 		ally.alliesam = {
 			TEAMS = { OURS, 2 },
 			STARTS = {},
 			DEAD = {},
-			List = function(_, team, key) -- order 57: the towers, the buildings of the home by their kind
-				if key == "turret" then
-					return towers[team] or {}
-				end
-				return homes[team] and homes[team][key] or {}
+			List = function(_, team)
+				return towers[team] or {}
 			end,
 		}
 		ally.damageam = {
@@ -586,143 +581,53 @@ describe("SGO StaticAM", function()
 	end)
 
 	-- order 57: the home and where it is closed. A field of 12 by 5 cells, the enemy start at 1, 3, our half from X 7
-	describe("the home", function()
+	describe("the reached cells", function() -- order 57-bis: without the home
 		local FIELD = { "............", "............", "............", "............", "............" }
-		local RANGE = 256 -- a tower covers its cell and the four next to it
 
 		local function field()
 			map(FIELD)
 			world.ally.enemyam.STARTS, world.ally.enemyam.DEAD = { [ENEMY] = position(1, 3) }, {}
-			local AREA = {}
-			for i = 1, world.grid.gridArea do
-				AREA[i] = world.grid:IndexToGrid(i) >= 7 or nil
-			end
-			world.ally.AIs[1].builderstm = { teamId = OURS, LIST = {}, FRONT_NANOS = {} }
-			world.ally.AIs[1].buildingstm = {
-				AREA = AREA,
-				Passed = function()
-					return nil
-				end,
-			}
-		end
-
-		local function building(kind, X, Z, unitID)
-			local POS = position(X, Z)
-			homes[OURS] = homes[OURS] or {}
-			homes[OURS][kind] = homes[OURS][kind] or {}
-			table.insert(homes[OURS][kind], { id = unitID or 500, x = POS.x, z = POS.z })
+			world.ally.AIs[1].builderstm = { teamId = OURS, LIST = {} }
 		end
 
 		local function tower(X, Z, range)
 			local POS = position(X, Z)
 			towers[OURS] = towers[OURS] or {}
-			table.insert(towers[OURS], { x = POS.x, z = POS.z, UNIT = { RANGE = { G = range or RANGE } } })
+			table.insert(towers[OURS], { x = POS.x, z = POS.z, UNIT = { RANGE = { G = range } } })
 		end
 
-		local function hole() -- the cells of the hole, by index
-			local LIST, count = static:Hole()
-			local CELLS = {}
-			for n = 1, count do
-				CELLS[n] = LIST[n]
-			end
-			table.sort(CELLS)
-			return CELLS
-		end
-
-		local function column(X, first, last)
-			local CELLS = {}
-			for Z = first, last do
-				CELLS[#CELLS + 1] = cell(X, Z)
-			end
-			table.sort(CELLS)
-			return CELLS
-		end
-
-		it(
-			"is the cells of the economic buildings and the 8 around; the hole the smallest cut closest to it",
-			function()
-				field()
-				building("solar", 11, 3)
-				building("mex", 8, 1) -- an extractor is not home
-				static:Update()
-				assert.is_true(static:InHome(cell(10, 2)) and static:InHome(cell(12, 4)))
-				assert.is_false(static:InHome(cell(9, 3)) or static:InHome(cell(8, 1)))
-				assert.is_true(static:HomeOpen())
-				assert.same(column(9, 1, 5), hole())
-				assert.same({ 1, 1 }, { static.entrances, static:Entrance(cell(9, 3)) })
-				assert.is_true(static:Reached(cell(8, 1))) -- the light of a spot: red
-			end
-		)
-
-		it("is closed by a tower near it, in the old base too; then the cells behind are not reached", function()
+		it("are all with no tower: the light of a spot is red", function()
 			field()
-			building("solar", 11, 3)
+			static:Update()
+			assert.is_true(static:Reached(cell(8, 1)) and static:Reached(cell(12, 5)))
+		end)
+
+		it("stop at a tower that closes the map, in the base too; the cells behind are not reached", function()
+			field()
+			world.ally.alliesam.STARTS[OURS] = position(11, 3)
 			tower(8, 3, 600) -- the whole column 8 and more
 			static:Update()
-			assert.is_false(static:HomeOpen())
-			assert.same({}, hole())
 			assert.is_false(static:Reached(cell(12, 1)))
 			assert.is_true(static:Reached(cell(2, 1)))
+			tower(11, 3, 300) -- a tower in the base: its cells closed too
+			static:Update()
+			assert.is_true(static.SHUT:Get(cell(11, 3)) > 0)
 		end)
 
-		it("grows with a new economic building, and opens again; a nano turret of the front does not count", function()
+		it("are made again when a tower comes", function()
 			field()
-			building("solar", 11, 3)
+			static:Update()
 			tower(8, 3, 600)
 			static:Update()
-			building("nano", 4, 3, 501)
-			world.ally.AIs[1].builderstm.FRONT_NANOS[501] = true
-			static:Update()
-			assert.is_false(static:HomeOpen() or static:InHome(cell(4, 3)))
-			building("mstor", 12, 5) -- no
-			building("converter", 6, 1) -- out of our area: no
-			static:Update()
-			assert.is_false(static:HomeOpen() or static:InHome(cell(6, 1)))
-			world.ally.AIs[1].buildingstm.AREA[cell(6, 1)] = true
-			building("estor", 6, 1, 502)
-			static:Update()
-			assert.is_true(static:InHome(cell(6, 1)) and static.homeOpen) -- reached: open
-			assert.is_false(static.homeCut) -- from X 4 nothing may be cut
+			assert.is_false(static:Reached(cell(12, 1)))
 		end)
 
-		it("is not closed by a tower inside it: the cells of the home are never closed", function()
+		it("come from the mirror of our start when the enemy is dead", function()
 			field()
-			building("solar", 11, 3)
-			tower(11, 3, 300)
-			static:Update()
-			assert.is_true(static:HomeOpen())
-			assert.same(column(9, 1, 5), hole())
-		end)
-
-		it("has a hole smaller by the cells of it a tower covers", function()
-			field()
-			building("solar", 11, 3)
-			static:Update()
-			tower(9, 3) -- covers 9, 2 to 9, 4 of the hole, and 8, 3 and 10, 3
-			static:Update()
-			assert.same({ cell(9, 1), cell(9, 5) }, hole())
-			assert.equal(2, static.entrances)
-		end)
-
-		it("comes from the mirror of our start when the enemy is dead", function()
-			field()
-			building("solar", 11, 3)
 			world.ally.alliesam.STARTS[OURS] = position(11, 3)
 			world.ally.enemyam.DEAD[ENEMY] = true
 			static:Update()
-			assert.same({ cell(2, 3) }, static.HOME_FROM)
-			assert.is_true(static:HomeOpen())
-		end)
-
-		it("with no finite cut is taken as closed, and written", function()
-			field()
-			building("solar", 11, 3)
-			world.ally.AIs[1].buildingstm.AREA = { [cell(11, 3)] = true } -- the home alone: nothing may be cut
-			world.env.DebugGM.BLACKBOX = true
-			static:Update()
-			assert.is_true(static.homeOpen)
-			assert.is_false(static:HomeOpen())
-			assert.is_false(static.homeCut)
+			assert.same({ cell(2, 3) }, static.REACH_FROM)
 		end)
 	end)
 

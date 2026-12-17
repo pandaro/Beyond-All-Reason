@@ -774,18 +774,7 @@ local function newAI(world)
 		Traffic = function(_, i)
 			return world.traffic[i] or 0
 		end,
-		-- order 57: world.hole, the cells of the hole of the home (open with one), world.holeEntrance (cell -> its
-		-- entrance, 1 if not given), entrances (set by a spec), world.reached (cell -> false if not reached from the enemy)
-		entrances = 0,
-		HomeOpen = function()
-			return #world.hole > 0
-		end,
-		Hole = function()
-			return world.hole, #world.hole
-		end,
-		Entrance = function(_, i)
-			return world.holeEntrance[i] or 1
-		end,
+		-- order 57: world.reached (cell -> false if not reached from the enemy)
 		Reached = function(_, i)
 			return world.reached[i] ~= false
 		end,
@@ -1159,7 +1148,7 @@ function SgoTeam.new(spots)
 	world.promises = {} ---@type table<integer, table?> builder unit ID -> the place promised to it (AlliesAM:Promise)
 	world.cover, world.traffic, world.territory, world.treads, world.freeNext = {}, {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
-	world.hole, world.holeEntrance, world.reached = {}, {}, {} ---@type integer[], table<integer, integer?>, table<integer, boolean?> the home (order 57)
+	world.reached = {} ---@type table<integer, boolean?> order 57
 	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000

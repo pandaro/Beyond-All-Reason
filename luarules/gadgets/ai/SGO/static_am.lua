@@ -91,7 +91,7 @@ function StaticAM:Init()
 	self.FREE_NEXT = grid:NewDense() --the next cell toward the closest base on a free path, -1 in a base, 0 with none
 	self.freeStale = true ---@type boolean the free paths are to make again
 	self.freeSearches = 0 ---@type integer
-	self:initHome()
+	self:initReach()
 	self:EchoDebug("StaticAM STOP")
 end
 
@@ -111,7 +111,7 @@ function StaticAM:Update()
 		if self:closedChanged() or self.freeStale then
 			self:freePaths(GROUND)
 		end
-		self:homeLook(GROUND)
+		self:reachLook(GROUND)
 	end
 	self:stats()
 	self:DrawDebug()
@@ -850,4 +850,4 @@ function StaticAM:drawWeak() --the chokes that paths go through
 	end
 end
 
-shard_include("static_home")
+shard_include("static_reach")

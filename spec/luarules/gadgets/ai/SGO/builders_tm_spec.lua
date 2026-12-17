@@ -1517,7 +1517,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(builder.pairNext)
 		end)
 
-		-- order 57: the home closed, a green extractor (no bot of the enemy comes there) gets no tower
+		-- order 57: a green extractor (no bot of the enemy comes there) gets no tower
 		it("is not made for a green extractor; for a green one with an open way near it, yes", function()
 			world.reached[world.grid:RawPosToIndex(500, 300)] = false
 			extractor(502, 2, false)
@@ -1531,28 +1531,10 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("pairTower", builder.need)
 		end)
 
-		-- order 57: the home open (its hole in our lane), the tower only if it covers the hole; the push always
-		it("with the home open, only if it covers the hole too; of the push always", function()
-			world.ai.tactictm.OpeningOver = function()
-				return true
-			end
-			local RANGE = world.ai.armygm.DEFS[ids.armllt].RANGE
-			finally(function()
-				RANGE.G = 430 -- the defs are of every test
-			end)
-			RANGE.G = 200 -- on this small map
-			world.hole = { cell(4, 3) } -- out of reach from a cell that covers the spot 2
+		-- order 57: the push always, the extractor not red
+		it("of the push always", function()
+			world.reached[world.grid:RawPosToIndex(500, 300)] = false
 			extractor(502, 2, false)
-			madeMex(2)
-			assert.are_not.equal("pairTower", builder.need)
-			builder:Clear()
-			builder.pairNext = nil
-			world.hole = { cell(2, 2) } -- within the range of the LLT from a cell that covers the spot
-			madeMex(2)
-			assert.are.equal("pairTower", builder.need)
-			builder:Clear()
-			builder.pairNext = nil
-			world.hole = { cell(4, 3) }
 			madeMex(2, "push")
 			assert.are.equal("pairTower", builder.need)
 		end)
@@ -2052,7 +2034,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
 					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-						.. " near=1.00 nano=0 tread=0.00 balance=0.00 home=0.00 mex=0.00 last=0.00 post=expansion vote=2.00 urgent=false second=armbeamer:%d:2.00"
+						.. " near=1.00 nano=0 tread=0.00 balance=0.00 mex=0.00 last=0.00 post=expansion vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
@@ -2409,57 +2391,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				ALL[#ALL + 1] = { id = unitID, team = SgoTeam.TEAM, UNIT = UNIT, x = x, z = z, finished = true }
 			end
 
-			-- order 57: the home open, its hole in our lane (StaticAM:Hole)
-			describe("with the home open", function()
-				before_each(function()
-					world.ai.tactictm.OpeningOver = function()
-						return true
-					end
-					world.hole = { cell(4, 2), cell(4, 1) }
-					income = 22 -- it holds every one
-				end)
-
-				it("only the light laser tower, from a cell that covers the hole, the most of it first", function()
-					assert.is_true(builderstm:homeJob(builder))
-					assert.same({ ids.armllt, "home" }, { builder.defID, builder.need })
-					for n = 1, builderstm.voteCount do
-						local V = builderstm.VOTES[n]
-						assert.is_true(V.defID == ids.armllt and V.home > 0)
-					end
-					assert.equal(1, builderstm.VOTES[1].home)
-					assert.truthy(string.find(world.echoes[#world.echoes], "home=1.00", 1, true))
-				end)
-
-				it("with no safe place: no tower, the builder goes on with its normal job", function()
-					builderstm.safeTower = function()
-						return false
-					end
-					assert.is_false(builderstm:homeJob(builder))
-					assert.is_false(builder.waiting)
-				end)
-
-				it("the commander makes it before the expansion", function()
-					commander.ready = true
-					assert.is_true(commander:Job())
-					assert.same({ ids.armllt, "home" }, { commander.defID, commander.need })
-				end)
-
-				it("open again: the builder closest to every entrance, one an entrance, the eco not", function()
-					world.hole = { cell(1, 3), cell(4, 3) }
-					world.holeEntrance = { [cell(1, 3)] = 1, [cell(4, 3)] = 2 }
-					world.ai.staticam.entrances = 2
-					SgoTeam.place(world, 21, "armck", cell(4, 3))
-					local far = SgoTeam.behaviour(world, 21)
-					far.ready, commander.ready, ecoBuilder.ready = true, true, true
-					builderstm:homeTurn() -- closed before: nobody
-					assert.is_nil(commander.homeCall)
-					builderstm.homeClosed = true
-					builderstm:homeTurn()
-					assert.same({ 1, 2, true }, { commander.homeCall, far.homeCall, commander.waiting })
-					assert.is_nil(ecoBuilder.homeCall or builder.homeCall)
-				end)
-			end)
-
 			it("the balance: from 0.5 to 1 the special one and the light ones; under 0.5 every one", function()
 				income = 22 -- it holds every one
 				world.ai.compositiontm.byCost = function()
@@ -2476,7 +2407,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.truthy(
 					string.find(
 						world.echoes[#world.echoes],
-						"balance=1.00 home=0.00 mex=0.00 last=0.00 post=expansion vote=2.00",
+						"balance=1.00 mex=0.00 last=0.00 post=expansion vote=2.00",
 						1,
 						true
 					)

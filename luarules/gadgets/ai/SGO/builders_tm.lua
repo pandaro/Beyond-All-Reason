@@ -133,9 +133,6 @@ function BuildersTM:Init()
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
-	self.FRONT_NANOS = {} ---@type table<integer, true?> the nano turrets of frontNano (order 57: not of the home)
-	self.homeClosed = false ---@type boolean the home was closed at the last turn (homeTurn)
-	self.homeEntrance = nil ---@type integer? the entrance of the hole the vote is for (homeJob)
 	---@type table<string, number>
 	self.counts = {
 		idle = 0,
@@ -466,11 +463,7 @@ end
 --urgent order not started it takes first if it may (urgentOrder). With nothing, it waits: written once, and the turns
 --look for a job again
 function BuildersTM:assign(builder)
-	local call = builder.homeCall --order 57: called to close an entrance of the home (homeTurn)
-	builder.homeCall = nil
 	if self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
-		return
-	elseif self.FACTION and call and self:homeJob(builder, call) then
 		return
 	elseif self.FACTION and self:pairJob(builder) then
 		return
@@ -1524,7 +1517,6 @@ end
 function BuildersTM:Update()
 	local frame = spGetGameFrame()
 	self:flee(frame)
-	self:homeTurn()
 	self:postsTurn(frame)
 	self:pushRepair()
 	local commander = self:Commander()
@@ -1815,7 +1807,6 @@ function BuildersTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	local builder = builderId and self.BUILDERS[builderId]
 	if builder and builder.key and not builder.buildingID and builder.defID == unitDefId then
 		builder:Bind(unitID)
-		self.FRONT_NANOS[unitID] = builder.job == "frontnano" or nil --order 57: not of the home (StaticAM)
 		self:bigStarted(builder, unitID)
 		if builder.opening then
 			self.ai.tactictm:OpeningBuilt(builder.need, unitID)
@@ -1860,7 +1851,6 @@ function BuildersTM:UnitDead(unit)
 	end
 	self:bigOver(unitID, "dead")
 	self:freeBound(unitID)
-	self.FRONT_NANOS[unitID] = nil
 end
 
 --the builders that made or helped the building go on; one that reclaimed a panel builds the nano turret on its place

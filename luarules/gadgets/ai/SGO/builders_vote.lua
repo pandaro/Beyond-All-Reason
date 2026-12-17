@@ -2,12 +2,6 @@ shard_include("utility")
 
 --the towers of the ground of the line by a vote (order 44, pandaro): every pair of a cell and a tower gets a vote, and
 --the best is made.
---The home (order 57, pandaro: first the home): while the hole of StaticAM (static_home.lua) has cells in our lane, the
---only tower is the light laser tower of the faction (the first metal not in big towers), the candidates only the cells
---from which it covers a cell of the hole, the item home the cells of the hole it covers over all of them in our lane
---(W_HOME), and the first is the one that covers the most of the hole, of two as many the one with the best vote. The
---statics and the commander make it first (homeJob); when the home opens again the builder closest to every entrance in
---our lane, but the eco and the fled ones, goes to close it (homeTurn).
 --One vote (order 57, pandaro): two items more, mex and last. mex: the extractors and geothermals of ours not covered
 --(PlacementTM:groundCovered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
 --most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
@@ -58,7 +52,6 @@ local W_FORT = 1 --@tune 0 8
 local W_NEAR = 1 --@tune 0 8
 local W_NANO = 1 --@tune 0 8
 local W_TREAD = 1 --@tune 0 8
-local W_HOME = 1 --@tune 0 8
 local W_MEX = 1 --@tune 0 8
 local W_LAST = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
@@ -101,8 +94,6 @@ function BuildersTM:initVote() --tables used again by every vote
 	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
 	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
 	self.treadCount = 0 ---@type integer
-	self.HOME_X, self.HOME_Z = {}, {} ---@type number[], number[] the centres of the cells of the hole in our lane
-	self.homeCount = 0 ---@type integer
 	self.BREACH_P = {} ---@type integer[] the free path of every cell of the open breach (last)
 	self.breachPaths = 0 ---@type integer the open free paths
 	self.PATH_HIT = {} ---@type integer[] free path -> the stamp of the last pair that covers it (lastItem)
@@ -110,7 +101,6 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (mexItem)
 	self.mexCount = 0 ---@type integer
 	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the extractor of the tower voted (mexTower)
-	self.votePush = false ---@type boolean the tower voted is of the push: the home not first (mexTower)
 end
 
 -- what is covered
@@ -252,11 +242,6 @@ function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOT
 	if self.voteMexX then --the tower of an extractor: the cells from which it covers it
 		self:addReaching(self.voteMexX, self.voteMexZ, longest, CELLS, count, true)
 		return
-	elseif self.homeCount > 0 then
-		for k = 1, self.homeCount do
-			self:addReaching(self.HOME_X[k], self.HOME_Z[k], longest, CELLS, count)
-		end
-		return
 	end
 	local cells = longest / grid.gridSize
 	local reach = math.floor(cells)
@@ -386,94 +371,6 @@ function BuildersTM:treadItem(x, z, range) --the best share of the cells of trea
 	return best
 end
 
---the cells of the hole of the home (StaticAM:Hole) in our lane in HOME_X, HOME_Z, of the entrance if given; how many. 0
---before the end of the opening
-function BuildersTM:homeHole(entrance)
-	local count = 0
-	if self.ai.tactictm:OpeningOver() then
-		local staticam, grid, buildingstm = self.ai.staticam, self.ai.gridgm, self.ai.buildingstm
-		local LIST, cells = staticam:Hole()
-		for n = 1, cells do
-			local i = LIST[n]
-			local POS = grid.CELLS[i].POS
-			if buildingstm:InLane(POS.x, POS.z) and (not entrance or staticam:Entrance(i) == entrance) then
-				count = count + 1
-				self.HOME_X[count], self.HOME_Z[count] = POS.x, POS.z
-			end
-		end
-	end
-	self.homeCount = count
-	return count
-end
-
-function BuildersTM:homeItem(x, z, range) --the part of the cells of homeHole a tower of range at x, z covers
-	local covered, XS, ZS = 0, self.HOME_X, self.HOME_Z
-	for k = 1, self.homeCount do
-		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
-			covered = covered + 1
-		end
-	end
-	return self.homeCount > 0 and covered / self.homeCount or 0
-end
-
---a tower on the hole of the home (see the top), of the entrance if given: true if taken, its need home. Not the eco, not
---a fled one
-function BuildersTM:homeJob(builder, entrance)
-	if builder.home or self:limitOf(builder) == "eco" then
-		return false
-	end
-	self.homeEntrance = entrance
-	local taken = self:homeHole(entrance) > 0 and self:frontTower(builder, false)
-	self.homeEntrance = nil
-	if taken then
-		builder.need = "home"
-	end
-	return taken
-end
-
---every turn after the opening: the home closed at the last turn and open now (pandaro), for every entrance with a cell
---in our lane the builder closest to it, but the eco and the fled ones, one an entrance, is called (homeCall): it leaves
---what it does, but a building of its own already started, and closes it at its next job (assign)
-function BuildersTM:homeTurn()
-	if not self.ai.tactictm:OpeningOver() then
-		self.homeClosed = false
-		return
-	end
-	local staticam = self.ai.staticam
-	local open = staticam:HomeOpen()
-	if open and self.homeClosed then
-		for entrance = 1, staticam.entrances do
-			local builder = self:homeHole(entrance) > 0 and self:closestToHome()
-			if builder then
-				builder.homeCall = entrance
-				local started = builder.buildingID and builder.job ~= "assist" and builder.job ~= "follow"
-				if not started then
-					self:release(builder)
-					builder:Wait()
-				end
-			end
-		end
-		self.homeCount = 0
-	end
-	self.homeClosed = not open
-end
-
-function BuildersTM:closestToHome() --the builder closest to a cell of homeHole that may be called (homeTurn); nil
-	local best, least = nil, math.huge ---@type table?, number
-	for _, builder in ipairs(self.LIST) do
-		local x, _, z = spGetUnitPosition(builder.id)
-		if x and builder.ready and not builder.home and not builder.homeCall and self:limitOf(builder) ~= "eco" then
-			for k = 1, self.homeCount do
-				local distance = (self.HOME_X[k] - x) ^ 2 + (self.HOME_Z[k] - z) ^ 2
-				if distance < least then
-					best, least = builder, distance
-				end
-			end
-		end
-	end
-	return best
-end
-
 --the extractors and geothermals of ours not covered and red in MEX_X, MEX_Z (see the top); how many
 function BuildersTM:redExtractors()
 	local buildingstm, placementtm = self.ai.buildingstm, self.ai.placementtm
@@ -573,12 +470,9 @@ function BuildersTM:nanoItem(x, z)
 	return 0
 end
 
---of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer.
---Order 57: the score is the item home while the home is open, then the vote
+--of two as voted: the ones the income holds first, the dearer first; then the others, the cheaper first; then the closer
 local function better(A, B)
-	if A.vote ~= B.vote then
-		return A.vote > B.vote
-	elseif A.holds ~= B.holds then
+	if A.holds ~= B.holds then
 		return A.holds
 	elseif A.cost ~= B.cost then
 		return A.holds and A.cost > B.cost or not A.holds and A.cost < B.cost
@@ -598,11 +492,8 @@ function BuildersTM:Vote(builder, onlyDefID)
 	local ALL, DEFS = compositiontm:byCost(builder.UNIT, "G").ALL, self.ai.armygm.DEFS
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
-	local home = not self.votePush and self:homeHole(self.homeEntrance) > 0
-	self.homeCount = home and self.homeCount or 0
-	onlyDefID = home and self.DEFS.llt or onlyDefID
 	for _, defID in ipairs(ALL) do
-		longest = (not home or defID == onlyDefID) and math.max(longest, DEFS[defID].RANGE.G) or longest
+		longest = math.max(longest, DEFS[defID].RANGE.G)
 		BLOCKED[defID] = onlyDefID and defID ~= onlyDefID or self:bigBlocked(builder, defID)
 		BIG[defID] = self:towerNeed(builder, defID) >= self.BIG_NEED
 		SPECIAL[defID] = FACTION ~= nil and DEFS[defID].name == FACTION.special
@@ -637,9 +528,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 		for _, defID in ipairs(ALL) do
 			local UNIT = DEFS[defID]
 			local range = UNIT.RANGE.G
-			local cover = home and self:homeItem(POS.x, POS.z, range) or 0
-			local fits = not home or cover > 0
-			if fits and ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
+			if ratio and not BLOCKED[defID] and (ratio < BALANCE_BIG or not BIG[defID] or SPECIAL[defID]) then
 				local line, near = math.max(1 - fromLine / range, 0), math.max(1 - fromBuilder / range, 0)
 				count = count + 1
 				local V = VOTES[count] or {}
@@ -650,7 +539,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
-				V.home, V.mexCount = cover, self:mexCovered(POS.x, POS.z, range)
+				V.mexCount = self:mexCovered(POS.x, POS.z, range)
 				V.last = self:lastItem(POS.x, POS.z, range)
 				mexMost = math.max(mexMost, V.mexCount)
 				V.vote = W_LINE * line
@@ -661,7 +550,6 @@ function BuildersTM:Vote(builder, onlyDefID)
 					+ W_NEAR * near
 					+ W_NANO * nano
 					+ W_TREAD * V.tread
-					+ W_HOME * cover
 					+ W_LAST * V.last
 			end
 		end
@@ -670,7 +558,7 @@ function BuildersTM:Vote(builder, onlyDefID)
 		local V = VOTES[n]
 		V.mex = mexMost > 0 and V.mexCount / mexMost or 0
 		V.vote = V.vote + W_MEX * V.mex
-		V.score = home and V.home or V.vote
+		V.score = V.vote
 	end
 	Utility.Sort(VOTES, count, better)
 	self.voteCount = count
@@ -683,8 +571,7 @@ function BuildersTM:voteCell(builder, defID)
 end
 
 --the tower of the extractor or geothermal at x, z of the pair (BuildersTM:pairStart; order 57, pandaro, in place of the
---group tower): only the LLT, from the cells that cover x, z, by the vote. With the home open only if it covers the hole
---(the vote has only those); closed, only if the extractor is red and not covered, or the tower closes an open way
+--group tower): only the LLT, from the cells that cover x, z, by the vote; only if the extractor is red and not covered, or the tower closes an open way
 --(breach or choke over 0); the push (pairPush, ahead of the line) always. Of a pair allowed, as frontTower: the builder
 --may make it, safe, a free place in the cell. True if taken, its need pairTower; a line towervote
 function BuildersTM:mexTower(builder, x, z)
@@ -692,11 +579,11 @@ function BuildersTM:mexTower(builder, x, z)
 	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
 		return false
 	end
-	self.voteMexX, self.voteMexZ, self.votePush = x, z, builder.pairPush
+	self.voteMexX, self.voteMexZ = x, z
 	local count = self:Vote(builder, defID)
-	self.voteMexX, self.voteMexZ, self.votePush = nil, nil, false
+	self.voteMexX, self.voteMexZ = nil, nil
 	local red = self:isRed(x, z) and not self.ai.placementtm:groundCovered(x, z)
-	local free = builder.pairPush or self.homeCount > 0 or red
+	local free = builder.pairPush or red
 	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
 	for n = 1, count do
 		local V = self.VOTES[n]
@@ -783,7 +670,7 @@ function BuildersTM:voteLine(n, count, urgent, builder)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.vote)
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " home=%.2f mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s"
+		.. " mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -801,7 +688,6 @@ function BuildersTM:voteLine(n, count, urgent, builder)
 			V.nano,
 			V.tread,
 			V.balance,
-			V.home,
 			V.mex,
 			V.last,
 			builder.isCommander and "commander" or builder.post or "helper",

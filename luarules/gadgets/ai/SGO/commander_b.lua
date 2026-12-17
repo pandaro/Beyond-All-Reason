@@ -2,7 +2,7 @@ shard_include("builders_b")
 
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening.
 --Its steps, the highest one that can be (nextStep), with a line commander at every change:
---1 expander (order 51), after a tower on the hole of the home while it is open (BuildersTM:homeJob, order 57): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
+--1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
 --centre of the lane than its own; the centre: the cell of the lane with the highest BuildingsTM:Middle) the one with
 --the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
 --line as before (frontNano, frontTower). It leaves the expansion, never to come back, at the first of: the expanders of
@@ -183,9 +183,7 @@ function CommanderB:Job()
 	local builderstm = self.ai.builderstm
 	local leader = self.step >= 3 and self:leaderAt(self.step)
 	if self.step == 1 then
-		if builderstm:homeJob(self) then --order 57: the home first
-			return true
-		elseif self:expand() then
+		if self:expand() then
 			return true
 		elseif self.towerAhead then
 			self:Wait()
