@@ -73,7 +73,6 @@ describe("SGO TacticTM", function()
 			"mstorage",
 			"converter",
 			"buildpower",
-			"radar",
 			"lab",
 			"lab:role",
 			"lab:t2",
@@ -892,17 +891,6 @@ describe("SGO TacticTM", function()
 			world.units[70].beingBuilt = true
 			assert.is_true(tactictm:InRadar(128, 640))
 			assert.equal(1, tactictm:Radars())
-		end)
-
-		it("ask less energy while we know little", function()
-			turnAt(0)
-			local level = tactictm.VALUES.energyLevel
-			assert.near(level + 0.3, tactictm.VALUES.radarEnergy, 1e-9)
-			world.ai.militarytm.Known = function()
-				return 1
-			end
-			turnAt(30)
-			assert.near(tactictm.VALUES.energyLevel, tactictm.VALUES.radarEnergy, 1e-9)
 		end)
 	end)
 

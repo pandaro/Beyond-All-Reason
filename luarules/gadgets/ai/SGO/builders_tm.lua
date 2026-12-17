@@ -604,9 +604,10 @@ function BuildersTM:tryReclaimLab(builder)
 	return true
 end
 
---an expander (order 49): a geothermal or an extractor, else it keeps its post and helps (helpJob)
+--an expander (order 49): the radar of its last extractor (expanderRadar, order 58), a geothermal or an extractor, else it
+--keeps its post and helps (helpJob)
 function BuildersTM:expansionJob(builder)
-	if self:tryGeo(builder) or self:expanderMex(builder) then
+	if self:expanderRadar(builder) or self:tryGeo(builder) or self:expanderMex(builder) then
 		return true
 	end
 	return self:helpJob(builder)
@@ -809,14 +810,6 @@ function JOBS.aconverter(self, builder, INTENT)
 	return self:tryAconverter(builder, INTENT)
 end
 
-function JOBS.radar(self, builder, INTENT)
-	local defID = self.DEFS.radar
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
-		return false
-	end
-	return self:tryRadar(builder)
-end
-
 --the extractors of the start, within the walk of START_MEX_LEAST, then of MEX_WALK, seconds
 function JOBS.startMex(self, builder)
 	local walk = self.ai.buildingstm:Count() < Openings.START_MEX_LEAST and Openings.MEX_WALK_LEAST or Openings.MEX_WALK
@@ -898,9 +891,9 @@ end
 
 --the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex (the
 --advanced ones too, order 48: the eco of level 2). Far
---from the base, the extractors and the radars only, if a builder is near the base (but an eco builder, that goes back).
+--from the base, the extractors and the towers only, if a builder is near the base (but an eco builder, that goes back).
 --An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf)
-local FAR_JOBS = { mex = true, mex2 = true, radar = true, defence = true } ---@type table<string, boolean>
+local FAR_JOBS = { mex = true, mex2 = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local tactictm = self.ai.tactictm
 	local INTENTS, count = tactictm:Intents()
@@ -1145,19 +1138,6 @@ function BuildersTM:advancedSolar(builder)
 	local UNIT = self.ai.armygm.DEFS[defID] ---@type table
 	return economytm:Now("energy", "income") >= UNIT.energyCost / ADVSOL_SECONDS
 		and economytm:Now("metal", "income") >= UNIT.metalCost / ADVSOL_SECONDS
-end
-
---a radar near the extractor or point of ours out of radar closest to the builder (TacticTM:RadarGap); never by an eco
---builder
-function BuildersTM:tryRadar(builder)
-	local x, _, z = spGetUnitPosition(builder.id)
-	local gapX, gapZ = self.ai.tactictm:RadarGap(x or 0, z or 0)
-	if x == nil or gapX == nil or builder.isCommander and not self.ai.buildingstm:MayWork(gapX, gapZ) then
-		return false
-	elseif self:limitOf(builder) == "eco" or builder.home then
-		return false
-	end
-	return self:tryOutpost(builder, "radar", gapX, gapZ)
 end
 
 function BuildersTM:builds(builder, defID) --the builder has defID in its build options

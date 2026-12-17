@@ -1575,6 +1575,58 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	-- order 58 (pandaro): a radar is worth (2R - d) / R from R to 2R of the closest radar, 0 under R; the base first
+	describe("the radars", function()
+		local MEXES ---@type number[] x, z of our extractors, in a row
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.armygm.DEFS[ids.armrad].radarDistance = 200
+			buildingstm.BaseCentre = function()
+				return 300, 300
+			end
+			MEXES = { 550, 300, 650, 300 } -- d 250 and 350 from the radar of the base
+			buildingstm.SpotCount = function()
+				return #MEXES / 2
+			end
+			buildingstm.Extractor = function(_, k)
+				return MEXES[2 * k - 1], MEXES[2 * k], true
+			end
+			builderstm.pushRadar = function()
+				return nil
+			end
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+			create(70, "armrad", 300, 300, 99)
+			SgoTeam.finished(world, 70)
+		end)
+
+		it("is worth 0 under the reach, 1 just out of it, 0 at twice it", function()
+			assert.are.equal(0, (builderstm:radarValue(300 + 199, 300, 200)))
+			assert.are.equal(1, (builderstm:radarValue(300 + 200, 300, 200)))
+			assert.are.equal(0.5, (builderstm:radarValue(300 + 300, 300, 200)))
+			assert.are.equal(0, (builderstm:radarValue(300 + 400, 300, 200)))
+		end)
+
+		it("two places: the one closest to the reach wins", function()
+			assert.are.same({ "mex", 550, 300, 250, 0.75 }, { builderstm:RadarPlace(ids.armrad) })
+		end)
+
+		it("two builders: only one makes it", function()
+			assert.is_true(builderstm:staticRadar(builder))
+			assert.matches("radar who=static kind=mex unit=20 .* d=250 value=0.75", world.echoes[#world.echoes])
+			SgoTeam.place(world, 21, "armck", cell(2, 2))
+			assert.is_false(builderstm:staticRadar(SgoTeam.behaviour(world, 21)))
+		end)
+
+		it("the radar of the base dead: that one first", function()
+			SgoTeam.dead(world, 70)
+			assert.are.equal("base", (builderstm:RadarPlace(ids.armrad)))
+			assert.is_true(builderstm:staticRadar(builder))
+			assert.are.same({ "radar", -ids.armrad }, { builder.job, (orderOf(20)) })
+			assert.matches("radar who=base kind=base unit=20", world.echoes[#world.echoes])
+		end)
+	end)
+
 	describe("the tower of a group of extractors", function()
 		before_each(function()
 			world.ai.compositiontm = {
@@ -1985,7 +2037,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				"storage",
 				"mstorage",
 				"converter",
-				"radar",
 			}
 			local OPENING_JOBS = {
 				"startMex",
@@ -2027,20 +2078,19 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,52,table,384,384)" },
 				{ "mstorage", true, 522, 10, 264, 384, "NearBase(mix,14,table) PlaceNear(mix,14,53,table,384,384)" },
 				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,54,table,384,384)" },
-				{ "radar", false, "none", nil, nil, nil, "" },
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
-				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,57,table)" },
+				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,56,table)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
 				{ "converter", false, "none", nil, nil, nil, "" },
 				{ "mstorage", false, "none", nil, nil, nil, "" },
 				{ "nano", true, 1285, -12, 456, 376, "NanoCentre()" }, -- order 58: a cell of the energy
-				{ "lab", true, 769, -5, 192, 576, "Place(lab,5,63,table)" },
+				{ "lab", true, 769, -5, 192, 576, "Place(lab,5,62,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
-				{ "assistNano", true, "none", 25, 62, nil, "" },
+				{ "assistNano", true, "none", 25, 61, nil, "" },
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
-				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,68,table,384,384)" },
+				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,67,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
 			}, GOT)
 		end)

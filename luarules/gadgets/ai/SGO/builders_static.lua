@@ -240,42 +240,109 @@ function BuildersTM:safeTower(builder, x, z)
 	return placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil
 end
 
---a radar of the faction near the extractor of ours closest to the builder, where the team may work (MayWork, order 43),
---that no radar of the alliance reaches (staticRadar,
---the radar of STAI: by an extractor, far from the other radars), in a cell of the role outpost (tryOutpost); first the
---radar of the push (pushRadar, order 36)
+--the radar of the static in its round (order 58): the place of RadarPlace, if it reaches it; the radar of the base in a
+--cell of the role mix near the middle of the base, the others in a cell of the role outpost (tryOutpost). A line radar
 function BuildersTM:staticRadar(builder)
 	local defID = self.DEFS.radar
 	local x, _, z = spGetUnitPosition(builder.id)
 	if not defID or not x or not self:builds(builder, defID) then
 		return false
 	end
-	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
-	local pushX, pushZ = self:pushRadar(defID, reach)
-	if pushX and self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, pushX, pushZ) then
-		local taken = self:tryOutpost(builder, "radar", pushX, pushZ)
-		if taken and DebugGM.BLACKBOX then
-			DebugGM.BB(
-				spGetGameFrame(),
-				self.teamId,
-				"pushradar",
-				string.format("unit=%d x=%d z=%d", builder.id, pushX, pushZ)
-			)
-		end
-		return taken
-	end
-	local buildingstm, bestX, bestZ, least = self.ai.buildingstm, nil, nil, math.huge ---@type table, number?, number?, number
-	for k = 1, buildingstm:SpotCount() do
-		local mexX, mexZ = buildingstm:Extractor(k)
-		local distance = mexX and (mexX - x) ^ 2 + (mexZ - z) ^ 2 or math.huge
-		if distance < least and buildingstm:MayWork(mexX, mexZ) and not self:radarWithin(mexX, mexZ, reach) then
-			bestX, bestZ, least = mexX, mexZ, distance
-		end
-	end
-	if not bestX or not self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, bestX, bestZ) then
+	local kind, placeX, placeZ, distance, value = self:RadarPlace(defID)
+	if not kind or not self.ai.mapgm:Reachable(builder.UNIT.mtype, x, z, placeX, placeZ) then
 		return false
 	end
-	return self:tryOutpost(builder, "radar", bestX, bestZ)
+	local taken = kind == "base" and self:tryPlace(builder, "radar", defID, "mix")
+		or kind ~= "base" and self:tryOutpost(builder, "radar", placeX, placeZ)
+	if taken then
+		self:radarLine(builder, kind == "base" and "base" or "static", kind, distance, value)
+	end
+	return taken
+end
+
+--order 58 (pandaro): an expander that finished an extractor and its tower (pairStart) makes a radar there first, if
+--that extractor is the place of RadarPlace, with the economy of the radar of the static (staticEconomy); once for the
+--extractor. A line radar
+function BuildersTM:expanderRadar(builder)
+	local defID, pairX, pairZ = self.DEFS.radar, builder.pairX, builder.pairZ
+	if not defID or not pairX or builder.pairRadar == builder.pairKey or builder.pairNext then
+		return false
+	end
+	builder.pairRadar = builder.pairKey
+	if not self:builds(builder, defID) or not self:staticEconomy("radar") then
+		return false
+	end
+	local kind, x, z, distance, value = self:RadarPlace(defID)
+	if kind ~= "mex" or x ~= pairX or z ~= pairZ or not self:tryOutpost(builder, "radar", x, z) then
+		return false
+	end
+	builder.need = "radar"
+	self:radarLine(builder, "expander", kind, distance, value)
+	return true
+end
+
+--order 58 (pandaro): what a radar at x, z is worth, with d the distance from the closest radar of the alliance
+--(radarDistance) and R the reach of ours: 0 under R, else (2R - d) / R, 1 just out of it and 0 at twice it and over;
+--and d
+function BuildersTM:radarValue(x, z, reach)
+	local distance = self:radarDistance(x, z)
+	if distance < reach or reach <= 0 then
+		return 0, distance
+	end
+	return math.max((2 * reach - distance) / reach, 0), distance
+end
+
+--where the next radar goes (order 58): the middle of the base if no radar covers it (base, first: else the value would
+--be 0 everywhere); else, of our extractors where the team may work and the point of pushRadar, the one of the highest
+--value (radarValue) over 0 (mex, push). The kind, x, z, d and the value; nil if none
+function BuildersTM:RadarPlace(defID)
+	local buildingstm = self.ai.buildingstm
+	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
+	local baseX, baseZ = buildingstm:BaseCentre()
+	if baseX then
+		local value, distance = self:radarValue(baseX, baseZ, reach)
+		if distance >= reach then
+			return "base", baseX, baseZ, distance, value
+		end
+	end
+	local bestKind, bestX, bestZ, bestD, best = nil, nil, nil, 0, 0 ---@type string?, number?, number?, number, number
+	for k = 1, buildingstm:SpotCount() do
+		local x, z = buildingstm:Extractor(k)
+		if x and buildingstm:MayWork(x, z) then
+			local value, distance = self:radarValue(x, z, reach)
+			if value > best then
+				bestKind, bestX, bestZ, bestD, best = "mex", x, z, distance, value
+			end
+		end
+	end
+	local pushX, pushZ = self:pushRadar(defID, reach)
+	if pushX then
+		local value, distance = self:radarValue(pushX, pushZ, reach)
+		if value > best then
+			bestKind, bestX, bestZ, bestD, best = "push", pushX, pushZ, distance, value
+		end
+	end
+	if bestKind then
+		return bestKind, bestX, bestZ, bestD, best
+	end
+end
+
+--"[SGO bb] <frame> <team> radar who=static kind=mex unit=12 x=1500 z=2300 d=2400 value=0.86": a radar ordered (order
+--58): who (expander, static, base), the kind of RadarPlace, where, d and the value
+function BuildersTM:radarLine(builder, who, kind, distance, value)
+	if DebugGM.BLACKBOX then
+		local text = string.format(
+			"who=%s kind=%s unit=%d x=%d z=%d d=%d value=%.2f",
+			who,
+			kind,
+			builder.id,
+			builder.x or 0,
+			builder.z or 0,
+			math.min(distance, 99999),
+			value
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "radar", text)
+	end
 end
 
 --the radar of the push (order 36, pandaro: a spot stays known because a radar covers it): the next spot not known (free,
@@ -326,25 +393,26 @@ end
 
 --a radar of the alliance (order 43), built or under way, or one that a builder of ours goes to make, within reach of x, z
 function BuildersTM:radarWithin(x, z, reach)
-	local reach2, alliesam = reach * reach, self.ai.alliesam
+	return self:radarDistance(x, z) < reach
+end
+
+--elmos from x, z to the closest radar of the alliance, built or under way, or one that a builder of ours goes to make;
+--huge if none (order 58)
+function BuildersTM:radarDistance(x, z)
+	local least, alliesam = math.huge, self.ai.alliesam
 	for _, team in ipairs(alliesam.TEAMS) do --of the alliance (order 43)
 		for _, CARD in ipairs(alliesam:List(team, RADAR_KEY)) do
-			if CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 < reach2 then
-				return true
+			if CARD.x then
+				least = math.min(least, (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2)
 			end
 		end
 	end
 	for _, other in ipairs(self.LIST) do
-		if
-			other.job == "radar"
-			and other.x
-			and not other.buildingID
-			and (other.x - x) ^ 2 + (other.z - z) ^ 2 < reach2
-		then
-			return true
+		if other.job == "radar" and other.x and not other.buildingID then
+			least = math.min(least, (other.x - x) ^ 2 + (other.z - z) ^ 2)
 		end
 	end
-	return false
+	return math.sqrt(least)
 end
 
 --"[SGO tactic] team=1 frame=9000 staticjob unit=12 job=heavy def=armhlt need=static:heavy x=1500 z=2300"

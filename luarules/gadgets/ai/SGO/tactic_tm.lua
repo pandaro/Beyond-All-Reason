@@ -50,9 +50,6 @@ local K_T2 = 4 --@tune 4 14 order 16: at 7, 1 to 3 advanced builders from minute
 local BUILDERS_MIN = 2 --@tune 1 2
 local BUILDERS_MAX = 10 --@tune 4 10
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
---the energy level of the radar is this more while we know little (T79, the user: "more radars"; a radar costs little,
---and the interposition, the scouts and the raids live on what we see): radarEnergy
-local RADAR_EARLY = 0.3 --@tune 0.1 0.5
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
@@ -144,18 +141,6 @@ local OPTIONS = {
 			},
 			{ input = "nanos", curve = "inverse", from = 0, to = 16, floor = 0.3 },
 			{ input = "advantage", curve = "inverse", from = 0.8, to = 1.5, floor = 0.7 },
-		},
-	},
-	{
-		name = "radar",
-		family = "build",
-		job = "radar",
-		pending = 1,
-		--STAI _radar_: E.full > 0.5, near the extractors, away from the other radars. T79: the gaps are the entries too,
-		--and the energy asked is less while we know little (radarEnergy)
-		CONSIDERATIONS = {
-			{ input = "radarGaps", curve = "linear", from = 0, to = 3 },
-			{ input = "radarEnergy", curve = "linear", from = 0.4, to = 0.6 },
 		},
 	},
 	{
@@ -298,7 +283,6 @@ local GENERALIST = {
 	mstorage = 0.6,
 	converter = 0.6,
 	buildpower = 0.9,
-	radar = 0.8, --T79: more radars (0.5 before)
 	defence = 1,
 	lab = 1,
 	["lab:role"] = 1,
@@ -403,7 +387,6 @@ local INPUT_ORDER = {
 	"fusionWanted",
 	"unscouted",
 	"radarGaps",
-	"radarEnergy",
 	"defenceNeed",
 	"labBuilders",
 	"labRoleQuota",
@@ -563,22 +546,6 @@ function TacticTM:Release(who) --its intent is over (done or failed), or who is 
 	if who == self.OPENING.LAB and not self.OPENING.over then
 		self:EndOpening("lab lost")
 	end
-end
-
---x, z of the extractor or point of ours out of radar closest to x, z (radarGaps); nil if none
-function TacticTM:RadarGap(x, z)
-	self:refresh(false)
-	local GAPS = self.GAPS
-	local bestX, bestZ, least = nil, nil, math.huge ---@type number?, number?, number
-	for n = 1, self.gapCount do
-		local gapX = GAPS[2 * n - 1] --[[@as number]]
-		local gapZ = GAPS[2 * n] --[[@as number]]
-		local distance = (gapX - x) ^ 2 + (gapZ - z) ^ 2
-		if distance < least then
-			bestX, bestZ, least = gapX, gapZ, distance
-		end
-	end
-	return bestX, bestZ
 end
 
 -- the turn
@@ -1268,11 +1235,6 @@ function INPUTS.radarGaps(self)
 		end
 	end
 	return self.gapCount
-end
-
---the energy level, RADAR_EARLY more while we know little (1 - MilitaryTM:Known())
-function INPUTS.radarEnergy(self)
-	return self:Input("energyLevel") + RADAR_EARLY * (1 - self.ai.militarytm:Known())
 end
 
 --the builders of the mobility and level of the ones of the lab, alive or ordered, minus the ones wanted: the units that
