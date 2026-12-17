@@ -2473,7 +2473,14 @@ describe("SGO BuildersTM and BuildersB", function()
 				ours(801, "armwar", 640, 640) -- 270: 1
 				assert.is_true(builderstm:frontTower(builder, false))
 				assert.same({ ids.armclaw, cell(3, 3), "static:tower" }, placed()) -- the dearer it holds
-				assert.truthy(string.find(world.echoes[#world.echoes], "balance=1.00 home=0.00 mex=0.00 last=0.00 post=expansion vote=2.00", 1, true))
+				assert.truthy(
+					string.find(
+						world.echoes[#world.echoes],
+						"balance=1.00 home=0.00 mex=0.00 last=0.00 post=expansion vote=2.00",
+						1,
+						true
+					)
+				)
 				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))
 				assert.truthy(voted(ids.armllt, cell(3, 3)))

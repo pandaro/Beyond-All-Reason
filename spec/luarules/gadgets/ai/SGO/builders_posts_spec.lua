@@ -164,7 +164,10 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			"eco,expansion,expansion,expansion,static,eco,static,expansion,helper",
 		}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[9] })
 		assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[29]) })
-		assert.same({ 2, 4, 2 }, { lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") })
+		assert.same(
+			{ 2, 4, 2 },
+			{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
+		)
 		B[10].home = true -- the commander fled: still four expanders of level 1
 		builderstm:Ready(B[29])
 		assert.equal(4, builderstm:holders(1, "expansion"))

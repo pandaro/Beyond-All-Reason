@@ -638,18 +638,21 @@ describe("SGO StaticAM", function()
 			return CELLS
 		end
 
-		it("is the cells of the economic buildings and the 8 around; the hole the smallest cut closest to it", function()
-			field()
-			building("solar", 11, 3)
-			building("mex", 8, 1) -- an extractor is not home
-			static:Update()
-			assert.is_true(static:InHome(cell(10, 2)) and static:InHome(cell(12, 4)))
-			assert.is_false(static:InHome(cell(9, 3)) or static:InHome(cell(8, 1)))
-			assert.is_true(static:HomeOpen())
-			assert.same(column(9, 1, 5), hole())
-			assert.same({ 1, 1 }, { static.entrances, static:Entrance(cell(9, 3)) })
-			assert.is_true(static:Reached(cell(8, 1))) -- the light of a spot: red
-		end)
+		it(
+			"is the cells of the economic buildings and the 8 around; the hole the smallest cut closest to it",
+			function()
+				field()
+				building("solar", 11, 3)
+				building("mex", 8, 1) -- an extractor is not home
+				static:Update()
+				assert.is_true(static:InHome(cell(10, 2)) and static:InHome(cell(12, 4)))
+				assert.is_false(static:InHome(cell(9, 3)) or static:InHome(cell(8, 1)))
+				assert.is_true(static:HomeOpen())
+				assert.same(column(9, 1, 5), hole())
+				assert.same({ 1, 1 }, { static.entrances, static:Entrance(cell(9, 3)) })
+				assert.is_true(static:Reached(cell(8, 1))) -- the light of a spot: red
+			end
+		)
 
 		it("is closed by a tower near it, in the old base too; then the cells behind are not reached", function()
 			field()
