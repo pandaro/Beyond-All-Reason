@@ -135,7 +135,11 @@ describe("SGO military_escort", function()
 	end
 
 	-- a line at the spot 5, its middle at its places
-	local function spotLine(count)
+	local function spotLine(count) -- order 57-bis: its units the first count of the squad
+		local MEMBERS = {}
+		for n = 1, count do
+			MEMBERS[n] = list[n]
+		end
 		return {
 			anchor = 5,
 			count = count,
@@ -155,7 +159,7 @@ describe("SGO military_escort", function()
 			orderFrame = 0,
 			gap = 0,
 			called = 0,
-			MEMBERS = {},
+			MEMBERS = MEMBERS,
 		}
 	end
 
@@ -1206,6 +1210,60 @@ describe("SGO military_escort", function()
 			SgoTeam.place(world, other, "armllt", 1, 400, 700)
 			SgoTeam.place(world, past, "armllt", 1, 1100, 300) -- farther from the base than the fight
 			assert.same({ 800, 300, near }, { militarytm:backPoint(1000, 300) })
+		end)
+
+		-- order 57-bis: a push always ends
+		it("is dead when nobody goes to its spot, its line never made", function()
+			militarytm.pushSpot = 5
+			militarytm:turnLines(3000)
+			assert.is_nil(militarytm.pushSpot)
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=dead units=0"))
+		end)
+
+		it("is dead when its group went all to the hunt", function()
+			postTurn()
+			militarytm.pushSpot = 5
+			for _, behaviour in ipairs(list) do
+				behaviour.post = 5
+			end
+			SQUAD.MISSION = { name = "hunt" }
+			militarytm:turnLines(3000)
+			assert.is_nil(militarytm.pushSpot)
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=dead"))
+		end)
+
+		it("arrives with its units spread, GATHER_SHARE of them within GATHER_REACH of the spot", function()
+			local LINE = spotLine(4)
+			LINE.placeX, LINE.placeZ = 1500, 1500 -- its middle far from its places
+			militarytm.pushSpot = 5
+			M.moveTo(list, 2000, 2000)
+			M.moveTo(list, 600, 900, 1, 2) -- 2 of 4 within 600: not there
+			militarytm:linePush(LINE, 1000)
+			assert.is_false(militarytm.pushArrived)
+			M.moveTo(list, 600, 900, 1, 3) -- 3 of 4: there
+			militarytm:linePush(LINE, 1001)
+			assert.is_true(militarytm.pushArrived)
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=arrive units=4"))
+		end)
+
+		it("arrived, its spot free and no expander alive: it ends (nobuilder), the next target another", function()
+			local builderstm = world.ai.builderstm
+			builderstm.pushExpanderID = nil
+			local EXPANDER = { ready = true, home = false, post = "expansion" }
+			builderstm.LIST = { EXPANDER }
+			postTurn()
+			local FRONT = frontLine(3)
+			militarytm.pushSpot, militarytm.pushArrived = 5, true
+			world.frame = 20
+			assert.is_not_nil(militarytm:PushRepair())
+			militarytm:pushNoBuilder(20) -- an expander may go: it goes on
+			assert.equal(5, militarytm.pushSpot)
+			builderstm.LIST = {}
+			militarytm:pushNoBuilder(20)
+			assert.is_nil(militarytm.pushSpot)
+			assert.is_nil(militarytm:PushRepair()) -- the commander and the rez back to their jobs at once
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=nobuilder"))
+			assert.same({ 2, 6, 1.5 }, { militarytm:pushTarget(FRONT) })
 		end)
 
 		it("is dead when its line has no unit left", function()
