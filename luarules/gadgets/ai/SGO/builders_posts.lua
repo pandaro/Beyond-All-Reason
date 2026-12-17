@@ -55,6 +55,16 @@ function BuildersTM:counted(builder)
 		and self.ai.tactictm.T2.GIFT.unitID ~= builder.id
 end
 
+--order 60 (pandaro): the legal number of the builders of level 1, the first five posts (one eco, up to 3 expanders, N if
+--fewer, one static); and the builders of level 1 alive, in a lab too, the commander not counted
+function BuildersTM:LegalBuilders()
+	local alive = 0
+	for _, builder in ipairs(self.LIST) do
+		alive = alive + ((not builder.isCommander and levelOf(builder) == 1) and 1 or 0)
+	end
+	return 2 + math.min(FIRST_EXPANDERS, self.expanders), alive
+end
+
 --the expanders of level 1 are all there (CommanderB: out of the expansion): 3, or N if fewer
 function BuildersTM:ExpandersFull()
 	return self:holders(1, "expansion") >= math.min(FIRST_EXPANDERS, self.expanders)
@@ -548,7 +558,7 @@ function BuildersTM:t2Job(builder)
 		builder.need = "t2mex"
 		return true
 	elseif post == "eco" then
-		if self:intentJob(builder, true) then
+		if self:tryT1Again(builder) or self:intentJob(builder, true) then
 			return true
 		elseif self:tryMex2(builder) then
 			builder.need = "t2mex"

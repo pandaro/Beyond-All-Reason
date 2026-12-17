@@ -445,9 +445,31 @@ describe("SGO the level 2", function()
 			world.ai.tactictm.Pick = function()
 				return nil
 			end
+			builderstm.LegalBuilders = function() -- order 60: the builders of level 1 at the legal number
+				return 5, 5
+			end
 			T1 = lab("armlab", cell(2, 2))
 			T2 = lab("armalab", cell(3, 2))
 			world.units[T2.id].building = 5000
+		end)
+
+		-- order 60 (pandaro)
+		it("is kept while the builders are under the legal number or with a fusion; a drastic action all the same", function()
+			economy(0.01, 1, 34, 800)
+			builderstm.LegalBuilders = function()
+				return 5, 4
+			end
+			assert.is_nil(tactictm:LabToReclaim())
+			builderstm.LegalBuilders = function()
+				return 5, 5
+			end
+			local input = tactictm.Input
+			tactictm.Input = function(self, name) -- a fusion of ours finished
+				return name == "fusions" and 1 or input(self, name)
+			end
+			assert.is_nil(tactictm:LabToReclaim())
+			tactictm.RECLAIM[T1.id] = true
+			assert.are.equal(T1.id, tactictm:LabToReclaim())
 		end)
 
 		it("is reclaimed by a builder when the metal is short while the advanced lab makes something", function()
@@ -492,6 +514,89 @@ describe("SGO the level 2", function()
 			economy(0.01, 1, 34, 800)
 			world.units[T2.id].building = nil
 			assert.is_nil(tactictm:LabToReclaim())
+		end)
+	end)
+
+	-- order 60 (pandaro): the T1 lab made again
+	describe("the T1 lab again", function()
+		local LEGAL ---@type integer[] the legal number and the builders of level 1 alive
+		local FUSIONS ---@type integer
+
+		before_each(function()
+			LEGAL, FUSIONS = { 5, 4 }, 0
+			builderstm.LegalBuilders = function()
+				return LEGAL[1], LEGAL[2]
+			end
+			local input = tactictm.Input
+			tactictm.Input = function(self, name)
+				if name == "fusions" then
+					return FUSIONS
+				end
+				return input(self, name)
+			end
+			world.ai.tactictm.Pick = function()
+				return nil
+			end
+		end)
+
+		it("is made with an advanced lab finished, none of level 1, the builders under the legal number or a fusion", function()
+			assert.is_nil(tactictm:T1Again()) -- no advanced lab
+			lab("armalab", cell(3, 2))
+			assert.are.same({ ids.armlab, "builders" }, { tactictm:T1Again() }) -- 4 of 5
+			LEGAL[2] = 5
+			assert.is_nil(tactictm:T1Again()) -- 5 of 5
+			FUSIONS = 1
+			assert.are.same({ ids.armlab, "fusion" }, { tactictm:T1Again() })
+			world.env.DebugGM.BLACKBOX = true
+			local eco = builderstm.BUILDERS[10] -- the commander: the fake armck makes no armlab
+			assert.is_true(builderstm:tryT1Again(eco))
+			assert.are.same({ "lab", ids.armlab, "t1lab" }, { eco.job, eco.defID, eco.need })
+			assert.are.equal(1, #lines("t1lab unit=10 why=fusion builders=5 legal=5"))
+			assert.is_nil(tactictm:T1Again()) -- taken by a builder
+			builderstm:release(eco)
+			lab("armlab", cell(2, 3))
+			assert.is_nil(tactictm:T1Again()) -- one alive
+		end)
+
+		it("makes builders to the legal number, light scouts while fewer than 2 (up to 3), the rez; no army", function()
+			local ACCEPTED = {}
+			local EXECUTOR = {
+				Accept = function(_, BATCH)
+					ACCEPTED[#ACCEPTED + 1] = BATCH.type .. "x" .. BATCH.size
+					return true
+				end,
+			}
+			local SCOUTS, REZ = 1, 0
+			labstm.Alive = function(_, purpose)
+				return purpose == "scout" and SCOUTS or 0
+			end
+			labstm.Queued = function()
+				return 0
+			end
+			world.ai.militarytm.RezLack = function()
+				return REZ
+			end
+			local REC = { UNIT = world.ai.armygm.DEFS[ids.armlab] }
+			assert.is_nil(tactictm:T1Batch(REC, EXECUTOR)) -- no advanced lab
+			local T2 = lab("armalab", cell(3, 2))
+			assert.is_nil(tactictm:T1Batch(T2, EXECUTOR)) -- the advanced lab its own way
+			local function batch()
+				local BATCH = tactictm:T1Batch(REC, EXECUTOR)
+				return BATCH and BATCH.type .. "x" .. BATCH.size or BATCH
+			end
+			assert.are.equal("builderx1", batch()) -- 4 of 5
+			LEGAL[2] = 5
+			assert.are.equal("scoutx2", batch()) -- 1 scout: up to 3
+			SCOUTS = 2
+			assert.are.equal(false, batch()) -- no rez lacking: nothing, no army
+			SCOUTS, REZ = 3, 1
+			assert.are.equal("rezx1", batch())
+		end)
+
+		it("is asked by a T1 lab with the advanced lab finished: a builder", function()
+			lab("armalab", cell(3, 2))
+			local T1 = lab("armlab", cell(2, 2))
+			assert.are.equal(-ids.armck, (orderOf(T1.id)))
 		end)
 	end)
 

@@ -444,12 +444,17 @@ function LabsTM:clear(rec) --no batch in the lab
 end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if the opening gives it: of the
---queue of the opening, or of the advanced lab (TacticTM:T2Batch), else the intent that TacticTM picks for it
+--queue of the opening, or of the advanced lab (TacticTM:T2Batch), or of a T1 lab with an advanced lab of ours finished
+--(T1Batch, order 60: no army), else the intent that TacticTM picks for it
 function LabsTM:nextBatch(rec)
 	local tactictm = self.ai.tactictm
 	local BATCH = tactictm:OpeningBatch(rec, self) or tactictm:T2Batch(rec, self)
 	if BATCH then
 		return BATCH.type, BATCH.size
+	end
+	local T1 = tactictm:T1Batch(rec, self)
+	if T1 ~= nil then
+		return T1 and T1.type or nil, T1 and T1.size or nil
 	end
 	local INTENT = tactictm:Pick(rec, "batch", self, rec)
 	return INTENT and INTENT.type, nil

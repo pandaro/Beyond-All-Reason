@@ -231,6 +231,89 @@ function TacticTM:T2Batch(rec, executor)
 	end
 end
 
+--order 60 (pandaro): the T1 lab again. With an advanced lab of ours finished (T2Finished) a T1 lab, of any one, makes
+--builders up to the legal number (BuildersTM:LegalBuilders), then light scouts while the team has fewer than
+--T1_SCOUTS_LEAST (alive, in a lab or ordered, of any lab), up to T1_SCOUTS_MOST, then the rez it lacks (RezLack); no
+--army (T1Batch). A T1 lab is made again (T1Again) when it is wanted (T1Want: the builders of level 1 under the legal
+--number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder; while
+--it is wanted no T1 lab is reclaimed but by a drastic action (LabToReclaim)
+local T1_SCOUTS_LEAST = 2
+local T1_SCOUTS_MOST = 3
+local T1_BATCH = { type = "builder", size = 1 } ---@type table the batch of T1Batch, used again
+local T1_PURPOSES = { "builder", "scout", "rez" } ---@type string[] in this order
+
+function TacticTM:T2Finished() --an advanced lab of ours finished
+	for _, rec in pairs(self.ai.labstm:Labs()) do
+		if rec.ready and TacticTM.IsAdvanced(rec.UNIT) then
+			return true
+		end
+	end
+	return false
+end
+
+--why a T1 lab is wanted (see T1_SCOUTS_LEAST): "builders" or "fusion"; nil if not
+function TacticTM:T1Want()
+	local legal, alive = self.ai.builderstm:LegalBuilders()
+	if alive < legal then
+		return "builders"
+	elseif self:Input("fusions") > 0 then
+		return "fusion"
+	end
+	return nil
+end
+
+--the T1 lab to make again (see T1_SCOUTS_LEAST), of the kind of our first lab, and why; nil if none
+function TacticTM:T1Again()
+	local builderstm, UNITS, DEFS = self.ai.builderstm, self.ai.armygm.UNITS, self.ai.armygm.DEFS
+	local defId = builderstm.DEFS.lab
+	if not defId or not self:T2Finished() then
+		return nil
+	end
+	for _, rec in pairs(self.ai.labstm:Labs()) do
+		if not TacticTM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
+			return nil
+		end
+	end
+	for _, builder in ipairs(builderstm.LIST) do
+		local UNIT = builder.job == "lab" and builder.defID and DEFS[builder.defID]
+		if UNIT and not TacticTM.IsAdvanced(UNIT) and not Toolbox.MakesAir(UNIT, UNITS) then
+			return nil
+		end
+	end
+	local why = self:T1Want()
+	if not why then
+		return nil
+	end
+	return defId, why
+end
+
+--the batch of a T1 lab with an advanced lab of ours finished (see T1_SCOUTS_LEAST): the first of T1_PURPOSES wanted
+--that executor:Accept(BATCH, rec) takes, false if none; nil for an advanced lab or without an advanced lab finished
+function TacticTM:T1Batch(rec, executor)
+	if TacticTM.IsAdvanced(rec.UNIT) or not self:T2Finished() then
+		return nil
+	end
+	local labstm = self.ai.labstm
+	local legal, alive = self.ai.builderstm:LegalBuilders()
+	local scouts = labstm:Alive("scout") + labstm:Queued("scout")
+	local BATCH = T1_BATCH
+	for _, purpose in ipairs(T1_PURPOSES) do
+		local size = 0
+		if purpose == "builder" then
+			size = alive < legal and 1 or 0
+		elseif purpose == "scout" then
+			size = scouts < T1_SCOUTS_LEAST and T1_SCOUTS_MOST - scouts or 0
+		elseif self.ai.militarytm:RezLack(rec) > 0 then
+			size = 1
+		end
+		BATCH.type, BATCH.size = purpose, size
+		if size > 0 and executor:Accept(BATCH, rec) then
+			return BATCH
+		end
+	end
+	return false
+end
+
 function TacticTM:firstT2Lost() --the first advanced builder came out and died
 	local first = self.T2.BUILDERS[1]
 	return first ~= nil and self.ai.builderstm.BUILDERS[first] == nil
@@ -275,12 +358,15 @@ end
 --the unit ID of a lab of ours to reclaim: one of a drastic action (DrasticLab) first; else, with the metal stored under
 --RECLAIM_LEVEL, a ready T1 lab whose cost is enough to finish an advanced lab of ours under way (its cost x the part
 --left; order 34, pandaro: why=finish), or a ready T1 lab while the metal is short over RECLAIM_MINUTES too and an
---advanced lab of ours makes something (why=making); of more, the lowest ID. nil if none
+--advanced lab of ours makes something (why=making); of more, the lowest ID. nil if none. Order 60: none with an advanced
+--lab of ours finished while a T1 lab is wanted (T1Want), else it is made again and reclaimed in a round
 function TacticTM:LabToReclaim()
 	local drastic = self:DrasticLab()
 	if drastic then
 		self.T2.reclaimWhy = "drastic"
 		return drastic
+	elseif self:T2Finished() and self:T1Want() then
+		return nil
 	end
 	self:refresh(false)
 	if self.VALUES.metalLevel >= RECLAIM_LEVEL then

@@ -145,6 +145,8 @@ function CommanderB:Job()
 		elseif builderstm:frontTower(self, true) or builderstm:frontTower(self, false) then
 			return true
 		end
+	elseif not builderstm:EcoAlive() and builderstm:tryT1Again(self) then --order 60: the T1 lab, without an eco
+		return true
 	elseif self:armyJob() then
 		return true
 	elseif self:staticJob() then

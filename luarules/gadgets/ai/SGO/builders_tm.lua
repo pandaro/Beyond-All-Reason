@@ -533,7 +533,28 @@ end
 --60, pandaro: the T2 first; t2First), the lab or the nano turret (nanoFirst), then the intents but the extractors; true
 --if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck)
 function BuildersTM:ecoJob(builder)
-	return self:t2First(builder) or self:nanoFirst(builder) or self:intentJob(builder, true)
+	return self:t2First(builder) or self:tryT1Again(builder) or self:nanoFirst(builder) or self:intentJob(builder, true)
+end
+
+--the T1 lab made again (order 60, TacticTM:T1Again), in a cell of the labs: true if taken, a line t1lab of the black box.
+--By the eco of level 1 (ecoJob: after the T2, before the nano turrets), the eco of level 2 (t2Job), the commander
+--without an eco (CommanderB:Job)
+function BuildersTM:tryT1Again(builder)
+	local defID, why = self.ai.tactictm:T1Again()
+	if not defID or not self:builds(builder, defID) or not self:tryPlace(builder, "lab", defID) then
+		return false
+	end
+	builder.need = "t1lab"
+	if DebugGM.BLACKBOX then
+		local legal, alive = self:LegalBuilders()
+		local text = string.format("unit=%d why=%s builders=%d legal=%d", builder.id, why, alive, legal)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "t1lab", text)
+	end
+	return true
+end
+
+function BuildersTM:EcoAlive() --a builder of the post eco, of level 1 or 2
+	return self:holder(1, "eco") ~= nil or self:holder(2, "eco") ~= nil
 end
 
 --the intent lab:t2 of TacticTM with a score over 0 (due, none of ours yet), taken: true
