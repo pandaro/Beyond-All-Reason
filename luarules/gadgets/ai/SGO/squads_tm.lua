@@ -607,14 +607,6 @@ function SquadsTM:OnUnit(IDS, cmdID, unitID, timeout)
 	self.game:GiveOrder(IDS, cmdID, self.GUARD_PARAMS, 0, "1-2", timeout)
 end
 
---one order at x, z to the units IDS at once (a line, military_escort.lua), dropped after the frame timeout
-function SquadsTM:IdsOrder(IDS, cmdID, x, z, timeout)
-	self.otherOrders = self.otherOrders + 1
-	local PARAMS = self.PARAMS
-	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
-	self.game:GiveOrder(IDS, cmdID, PARAMS, 0, "1-2", timeout)
-end
-
 --a queue of commands to the unit alone (OrderQueue.Give): whether it took it
 function SquadsTM:UnitQueue(behaviour, CMDS, PARAMS, OPTS, timeout)
 	self.otherOrders = self.otherOrders + 1

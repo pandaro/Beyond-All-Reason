@@ -1042,9 +1042,6 @@ local function newAI(world)
 		BombersReady = function()
 			return 0
 		end,
-		Threatened = function()
-			return false
-		end,
 		RaidWant = function()
 			return 0
 		end,
