@@ -38,7 +38,7 @@ shard_include("utility")
 --farther toward the enemy than it are voted as the others)
 
 local W_LINE = 1 --@tune 0 8
-local W_BREACH = 1 --@tune 0 8
+local W_BREACH = 2 --@tune 0 8
 local W_CHOKE = 1 --@tune 0 8
 local W_MIDDLE = 1 --@tune 0 8
 local W_FORT = 1 --@tune 0 8

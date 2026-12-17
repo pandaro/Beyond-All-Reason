@@ -147,25 +147,25 @@ describe("SGO the level 2", function()
 	describe("the option lab:t2", function()
 		it("is wanted with the income, whatever the metal stored; the incomes only lower it", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
-			economy(0, 0, 30, 800) -- the storage empty, all spent: no veto (order 32)
+			economy(0, 0, 34, 800) -- the storage empty, all spent: no veto (order 32)
 			assert.are.equal(weight, intent("lab:t2").score)
-			economy(0.8, 1.5, 28, 100) -- the energy income low: no veto
+			economy(0.8, 1.5, 32, 100) -- the energy income low: no veto
 			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		-- order 53: no units needed, and 28 (pandaro)
-		it("is not wanted with the metal income under 28; over it with no army", function()
+		-- order 53: no units needed, and 28 (pandaro; 32 from order 56)
+		it("is not wanted with the metal income under 32; over it with no army", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
 			world.ai.militarytm.SQUADS = {}
-			economy(0.8, 1.5, 27, 800)
+			economy(0.8, 1.5, 31, 800)
 			assert.are.same({ 0, 0 }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
-			economy(0.8, 1.5, 29, 800)
+			economy(0.8, 1.5, 33, 800)
 			assert.are.same({ 1, weight }, { tactictm.VALUES.t2Due, intent("lab:t2").score })
 		end)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
-			economy(0.8, 1.5, 28, 100)
+			economy(0.8, 1.5, 32, 100)
 			assert.are.equal("lab:t2", tactictm:firstBuild().name)
 			local energy = intent("energy").score
 			assert.is_true(energy > 0 and energy < intent("lab:t2").score)
@@ -176,25 +176,25 @@ describe("SGO the level 2", function()
 			function()
 				world.ai.labstm.armyMetal, world.enemyArmy = 1600, 3000 -- behind, not under half
 				local weight = tactictm.WEIGHTS["lab:t2"]
-				economy(0.8, 1.5, 30, 800)
+				economy(0.8, 1.5, 34, 800)
 				assert.is_true(tactictm.VALUES.advantage < 1)
 				assert.are.equal(weight, intent("lab:t2").score)
 				world.threat[cell(2, 2)] = 600 -- on the base, for our builder
 				world.ai.militarytm.Force = function()
 					return 300
 				end
-				economy(0.8, 1.5, 30, 800)
+				economy(0.8, 1.5, 34, 800)
 				assert.are.equal(2, tactictm.VALUES.baseDanger)
 				assert.are.equal(0, intent("lab:t2").score)
 				world.ai.militarytm.Force = function()
 					return 1200
 				end
-				economy(0.8, 1.5, 30, 800)
+				economy(0.8, 1.5, 34, 800)
 				assert.are.equal(weight, intent("lab:t2").score)
 				world.ai.militarytm.Force = function()
 					return 0
 				end
-				economy(0.8, 1.5, 30, 800) -- no force: the most, a veto too
+				economy(0.8, 1.5, 34, 800) -- no force: the most, a veto too
 				assert.are.equal(10, tactictm.VALUES.baseDanger)
 				assert.are.equal(0, intent("lab:t2").score)
 			end
@@ -202,7 +202,7 @@ describe("SGO the level 2", function()
 
 		it("is wanted once: not while an advanced lab of ours is there or under way", function()
 			world.ai.placementtm:Place("lab", ids.armalab, 99, world.ai.armygm.UNITS.armck)
-			economy(0.8, 1.5, 30, 800)
+			economy(0.8, 1.5, 34, 800)
 			assert.are.equal(1, tactictm.VALUES.t2Labs)
 			assert.are.equal(0, intent("lab:t2").score)
 		end)
@@ -211,20 +211,20 @@ describe("SGO the level 2", function()
 			for i = 1, world.grid.gridArea do -- of an ally but 1, 2 and the cell before its door
 				world.owners[i] = i ~= cell(1, 2) and i ~= cell(2, 2) and 2 or nil
 			end
-			economy(0.8, 1.5, 30, 800)
+			economy(0.8, 1.5, 34, 800)
 			nextID = nextID + 1 -- the eco (order 49: a post), first out, never ready
 			SgoTeam.place(world, nextID, "armck", 1, 384, 384)
 			local eco = SgoTeam.behaviour(world, nextID)
 			eco.exit, eco.post, builderstm.exits = 1, "eco", 1
-			economy(0.05, 1.5, 30, 800) -- order 53: out it takes an extractor, its tower after (not first, in a cell of the lab)
+			economy(0.05, 1.5, 34, 800) -- order 53: out it takes an extractor, its tower after (not first, in a cell of the lab)
 			local con = builder("armck", 400, 400)
-			economy(0.8, 1.5, 30, 800)
+			economy(0.8, 1.5, 34, 800)
 			assert.is_true(builderstm:tryIntent(con, intent("lab:t2")))
 			assert.are.equal(-ids.armalab, (orderOf(con.id)))
 			assert.are.equal(cell(1, 2), world.grid:RawPosToIndex(con.x, con.z))
 			local LINES = lines("^%[SGO t2%] team=1 frame=%d+ who=" .. con.id .. ":armck chose=armalab ")
 			assert.are.equal(1, #LINES)
-			assert.matches("why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalIncome:30%.00>1%.00", LINES[1])
+			assert.matches("why=t2Labs:0%.00>1%.00,t2Due:1%.00>1%.00,metalIncome:34%.00>1%.00", LINES[1])
 			assert.matches(" event=chose advantage=", LINES[1])
 		end)
 	end)
@@ -247,11 +247,11 @@ describe("SGO the level 2", function()
 			world.ai.militarytm.FormingRatio = function()
 				return 0.5
 			end
-			economy(0.5, 1, 30, 800)
+			economy(0.5, 1, 34, 800)
 			assert.are.equal(0, tactictm.VALUES.t2Building)
 			assert.is_true(intent("military:attack").score > 0)
 			underWay()
-			economy(0.5, 1, 30, 800)
+			economy(0.5, 1, 34, 800)
 			assert.are.equal(1, tactictm.VALUES.t2Building)
 			assert.are.equal(0, intent("military:attack").score)
 		end)
@@ -261,11 +261,11 @@ describe("SGO the level 2", function()
 				return nil
 			end
 			local T1 = lab("armlab", cell(3, 2))
-			economy(0.5, 1, 30, 800)
+			economy(0.5, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(0, waitsTo(T1.id))
 			local T2 = underWay()
-			economy(0.5, 1, 30, 800)
+			economy(0.5, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(1, waitsTo(T1.id))
 			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold labs=1 metal_level=0%.50"))
@@ -273,17 +273,17 @@ describe("SGO the level 2", function()
 			world.frame = world.frame + 300
 			labstm:Update() -- the WAIT stays: decision 62 does not take it away
 			assert.are.equal(1, waitsTo(T1.id))
-			economy(0.8, 1, 30, 800)
+			economy(0.8, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(2, waitsTo(T1.id))
 			assert.are.equal(1, #lines("event=release labs=1 metal_level=0%.80 seconds=%d+"))
 			world.units[T1.id].queue = {}
-			economy(0.5, 1, 30, 800)
+			economy(0.5, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(3, waitsTo(T1.id))
 			SgoTeam.finished(world, T2)
 			world.units[T1.id].queue = { { id = CMD.WAIT } }
-			economy(0.5, 1, 30, 800)
+			economy(0.5, 1, 34, 800)
 			labstm:Update() -- finished: they go on
 			assert.are.equal(4, waitsTo(T1.id))
 			assert.are.equal(2, #lines("event=release"))
@@ -400,7 +400,7 @@ describe("SGO the level 2", function()
 		end)
 
 		it("is reclaimed by a builder when the metal is short while the advanced lab makes something", function()
-			economy(0.01, 1, 30, 800)
+			economy(0.01, 1, 34, 800)
 			assert.are.equal(T1.id, tactictm:LabToReclaim())
 			local con = builder("armck", 400, 400)
 			assert.are.equal("reclaimLab", con.need)
@@ -424,21 +424,21 @@ describe("SGO the level 2", function()
 				world.ai.armygm.DEFS[ids.armlab].metalCost = 650 -- of BAR; the fake has none
 				local part = 650 / world.ai.armygm.DEFS[ids.armalab].metalCost
 				unit.progress = 1 - part * 1.1 -- the T1 lab does not finish it
-				economy(0.01, 1, 30, 800)
+				economy(0.01, 1, 34, 800)
 				assert.is_nil(tactictm:LabToReclaim())
 				unit.progress = 1 - part * 0.9
 				assert.are.equal(T1.id, tactictm:LabToReclaim())
 				local con = builder("armck", 400, 400)
 				assert.are.equal(1, #lines("event=reclaim lab=" .. T1.id .. " builder=" .. con.id .. ".* why=finish"))
-				economy(0.06, 1, 30, 800) -- over RECLAIM_LEVEL: no reclaim
+				economy(0.06, 1, 34, 800) -- over RECLAIM_LEVEL: no reclaim
 				assert.is_nil(tactictm:LabToReclaim())
 			end
 		)
 
 		it("is kept while the metal is not short, or the advanced lab makes nothing", function()
-			economy(0.3, 1, 30, 800)
+			economy(0.3, 1, 34, 800)
 			assert.is_nil(tactictm:LabToReclaim())
-			economy(0.01, 1, 30, 800)
+			economy(0.01, 1, 34, 800)
 			world.units[T2.id].building = nil
 			assert.is_nil(tactictm:LabToReclaim())
 		end)
@@ -449,8 +449,8 @@ describe("SGO the level 2", function()
 
 		before_each(function()
 			tactictm.WEIGHTS["lab:t2"] = 0 -- the advanced lab apart
-			economy(0.8, 1.5, 30, 2000) -- the energy full
-			economy(0.8, 1.5, 30, 2000)
+			economy(0.8, 1.5, 34, 2000) -- the energy full
+			economy(0.8, 1.5, 34, 2000)
 			con = builder("armack", 300, 100)
 			tactictm:T2BuilderOut(con)
 			tactictm:refresh(true)
@@ -465,7 +465,7 @@ describe("SGO the level 2", function()
 			assert.is_nil(intent("nucleus:nano"))
 			assert.are.equal(0, intent("fusion").score)
 			world.energy, world.flows.energy.pull = 100, 2400
-			economy(0.8, 1.5, 30, 2000)
+			economy(0.8, 1.5, 34, 2000)
 			assert.is_true(intent("fusion").score > 0)
 		end)
 
@@ -478,28 +478,28 @@ describe("SGO the level 2", function()
 			end
 			world.flows.energy.pull = 1100
 			world.energy = 900
-			economy(0.8, 1.5, 30, 1000) -- none: asked 1.1, the storage at 0.9
+			economy(0.8, 1.5, 34, 1000) -- none: asked 1.1, the storage at 0.9
 			assert.are.equal(0, intent("fusion").score)
 			world.energy = 500
-			economy(0.8, 1.5, 30, 1000) -- none: asked 1.1, the storage at 0.5
+			economy(0.8, 1.5, 34, 1000) -- none: asked 1.1, the storage at 0.5
 			assert.is_true(intent("fusion").score > 0)
 			capacity, use, world.energy = 140, 70, 760
-			economy(0.8, 1.5, 30, 1000) -- hungry: asked (1100 - 70 + 140) / 1000, the storage at 0.76
+			economy(0.8, 1.5, 34, 1000) -- hungry: asked (1100 - 70 + 140) / 1000, the storage at 0.76
 			assert.is_true(intent("fusion").score > 0)
 			use, world.energy = 140, 900
-			economy(0.8, 1.5, 30, 1000) -- sated: asked 1.1, the storage at 0.9
+			economy(0.8, 1.5, 34, 1000) -- sated: asked 1.1, the storage at 0.9
 			assert.are.equal(0, intent("fusion").score)
 		end)
 
 		it("makes no energy of level 1 once a fusion of ours is finished (order 34)", function()
 			world.energy, world.flows.energy.pull = 100, 30
-			economy(0.8, 1.5, 30, 20)
+			economy(0.8, 1.5, 34, 20)
 			assert.is_true(intent("energy").score > 0)
 			assert.is_true(tactictm:RoleEnergy("eco"))
 			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
 			local _, x, z = orderOf(con.id)
 			make("armfus", x, z, con.id)
-			economy(0.8, 1.5, 30, 20)
+			economy(0.8, 1.5, 34, 20)
 			assert.are.equal(1, tactictm.VALUES.fusions)
 			assert.are.equal(0, intent("energy").score)
 			assert.is_false(tactictm:RoleEnergy("eco"))
@@ -521,7 +521,7 @@ describe("SGO the level 2", function()
 
 		it("makes the advanced fusion when the energy is needed, after three fusions finished", function()
 			world.energy, world.flows.energy.pull = 100, 2400
-			economy(0.8, 1.5, 30, 2000)
+			economy(0.8, 1.5, 34, 2000)
 			local CountOf, fusions = buildingstm.CountOf, 2 -- the fusions finished elsewhere
 			buildingstm.CountOf = function(self, defID)
 				if defID == ids.armfus then

@@ -19,7 +19,7 @@
 --builder of level 2 of the static or the eco comes out (the helpers of the one of level 1 go to it, once); behind an
 --expander it chooses again at every extractor done. A line post at every change, a line posts a minute
 
-local EXPANDERS_MOST = 3 --@tune 2 4 pandaro: the expanders of level 1, the commander not counted
+local EXPANDERS_MOST = 4 --@tune 2 6 pandaro: the expanders of level 1, the commander not counted. Provisional (order 56): pandaro wants it not fixed, from the mex to take
 local MINUTE = 1800 --frames between two lines posts
 local NEEDS = { "static", "mex", "eco" } ---@type string[] the kinds a helper follows, in the order of two as high
 

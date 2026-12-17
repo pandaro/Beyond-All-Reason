@@ -345,7 +345,7 @@ describe("SGO TacticTM", function()
 
 		it("are the fighters of its kind over K_T1, at least two", function()
 			assert.are.equal(-2, gap())
-			fighters = 21
+			fighters = 35
 			assert.are.equal(-7, gap())
 			builders = 9
 			assert.are.equal(2, gap())
@@ -364,7 +364,7 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("without a lab that asks, are the ones of the ready lab", function()
-			fighters = 9
+			fighters = 15
 			assert.are.equal(-3, tactictm.INPUTS.labBuilders(tactictm, nil))
 			LAB.ready = false
 			assert.are.equal(0, tactictm.INPUTS.labBuilders(tactictm, nil))

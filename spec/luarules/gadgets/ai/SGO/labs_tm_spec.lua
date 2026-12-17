@@ -673,9 +673,9 @@ describe("SGO LabsTM and LabsB", function()
 				end
 				finishLab()
 				builders(2) -- BUILDERS_MIN: two builders at least
-				fighters(6) -- one builder for three: the two there are enough
+				fighters(10) -- one builder for five: the two there are enough
 				assert.are.equal(2, buildersAsked())
-				fighters(3) -- nine: over three for the two builders
+				fighters(5) -- fifteen: over five for the two builders
 				assert.are.equal(3, buildersAsked())
 			end
 		)

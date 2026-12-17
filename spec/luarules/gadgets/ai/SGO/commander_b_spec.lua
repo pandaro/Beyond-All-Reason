@@ -198,19 +198,19 @@ describe("SGO CommanderB (order 49)", function()
 
 		-- order 51
 		it(
-			"leaves the expansion when the third expander of level 1 comes out; one dead after, it does not come back",
+			"leaves the expansion when the fourth expander of level 1 comes out; one dead after, it does not come back",
 			function()
-				for unitID = 21, 23 do -- eco, two expanders
+				for unitID = 21, 24 do -- eco, three expanders
 					out(unitID)
 				end
 				assert.same({ 1, 0 }, { turn() })
-				out(24) -- the third: the static next
+				out(25) -- the fourth: the static next
 				assert.same({ 2, 0 }, { turn() })
 				assert.equal(1, lines("commander unit=10 step=2 name=static from=1 why=expanders leader=0"))
-				out(25) -- the static of level 1: it helps it
-				assert.same({ "static", 3, 25 }, { B[25].post, turn() })
+				out(26) -- the static of level 1: it helps it
+				assert.same({ "static", 3, 26 }, { B[26].post, turn() })
 				dies(22)
-				assert.same({ 3, 25 }, { turn() })
+				assert.same({ 3, 26 }, { turn() })
 			end
 		)
 
@@ -223,37 +223,37 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("goes up the six steps, and down when the one it follows dies", function()
-			for unitID = 21, 24 do -- eco, three expanders: no static
+			for unitID = 21, 25 do -- eco, four expanders: no static
 				out(unitID)
 			end
 			commander.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
 			assert.equal(B[10], builderstm:leaderOf("static")) -- it is the static: helpers follow it
-			out(25) -- the static of level 1
-			assert.same({ 3, 25 }, { turn() })
+			out(26) -- the static of level 1
+			assert.same({ 3, 26 }, { turn() })
 			out(41, "armack") -- of level 2 the extractors
 			assert.same({ 4, 41 }, { turn() })
 			out(42, "armack") -- the eco
 			out(43, "armack") -- the static
 			assert.same({ 5, 43 }, { turn() })
-			out(26)
-			builderstm:follow(B[26], B[43]) -- 90 of 180
-			assert.same({ 5, 43 }, { turn() })
 			out(27)
-			builderstm:follow(B[27], B[43]) -- 180, of level 1 only: it helps the eco
+			builderstm:follow(B[27], B[43]) -- 90 of 180
+			assert.same({ 5, 43 }, { turn() })
+			out(28)
+			builderstm:follow(B[28], B[43]) -- 180, of level 1 only: it helps the eco
 			assert.same({ 6, 42 }, { turn() })
 			assert.equal(1, lines("step=6 name=t2eco from=5 why=up leader=42"))
-			builderstm:release(B[27]) -- it stays while the two are there
-			B[27]:Wait()
+			builderstm:release(B[28]) -- it stays while the two are there
+			B[28]:Wait()
 			assert.same({ 6, 42 }, { turn() })
 			dies(42)
 			assert.same({ 5, 43 }, { turn() })
 			dies(43)
 			assert.same({ 4, 41 }, { turn() })
 			dies(41)
-			assert.same({ 3, 25 }, { turn() })
-			B[26].home, B[27].home = true, true -- no helper to take the static
-			dies(25)
+			assert.same({ 3, 26 }, { turn() })
+			B[27].home, B[28].home = true, true -- no helper to take the static
+			dies(26)
 			assert.same({ 2, 0 }, { turn() })
 			assert.equal("staticJob", commander.job)
 		end)

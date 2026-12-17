@@ -134,12 +134,12 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		world.units[unitID] = nil
 	end
 
-	-- order 51: eco, three expanders (the commander not counted), static, then helpers
+	-- order 51: eco, four expanders (order 56; the commander not counted), static, then helpers
 	it(
-		"are filled in order with 1, 2, 4, 5 and 7 builders of level 1: eco, three expanders, static, helpers",
+		"are filled in order with 1, 2, 5, 6 and 8 builders of level 1: eco, four expanders, static, helpers",
 		function()
 			local SEEN = {}
-			for unitID = 21, 27 do
+			for unitID = 21, 28 do
 				out(unitID)
 				local POSTS = {}
 				for other = 21, unitID do
@@ -150,38 +150,38 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.same({
 				"eco",
 				"eco,expansion",
-				"eco,expansion,expansion,expansion",
-				"eco,expansion,expansion,expansion,static",
-				"eco,expansion,expansion,expansion,static,helper,helper",
-			}, { SEEN[1], SEEN[2], SEEN[4], SEEN[5], SEEN[7] })
-			assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[26]) })
+				"eco,expansion,expansion,expansion,expansion",
+				"eco,expansion,expansion,expansion,expansion,static",
+				"eco,expansion,expansion,expansion,expansion,static,helper,helper",
+			}, { SEEN[1], SEEN[2], SEEN[5], SEEN[6], SEEN[8] })
+			assert.same({ "eco", "helper" }, { tactictm:BuilderRole(B[21]), tactictm:BuilderRole(B[27]) })
 			assert.same(
-				{ 1, 3, 1 },
+				{ 1, 4, 1 },
 				{ lines("to=eco why=fill"), lines("to=expansion why=short"), lines("to=static why=fill") }
 			)
-			B[10].home = true -- the commander fled: still three expanders of level 1
-			builderstm:Ready(B[26])
-			assert.equal(3, builderstm:holders(1, "expansion"))
+			B[10].home = true -- the commander fled: still four expanders of level 1
+			builderstm:Ready(B[27])
+			assert.equal(4, builderstm:holders(1, "expansion"))
 		end
 	)
 
 	it(
 		"an expander fled keeps its post, nobody takes it; back it expands; dead, the closest to a spot takes it",
 		function()
-			outMany(21, 25)
-			out(26, "armck", 1000, 650) -- by the spot 3
-			out(27)
+			outMany(21, 26)
+			out(27, "armck", 1000, 650) -- by the spot 3
+			out(28)
 			B[22].home = true -- fled
 			builderstm:posts(nil)
-			assert.same({ "expansion", "helper", "helper" }, { posts(22), posts(26), posts(27) })
+			assert.same({ "expansion", "helper", "helper" }, { posts(22), posts(27), posts(28) })
 			assert.equal(0, lines("from=expansion"))
 			B[22].home = false -- back, its health full: an extractor again
 			mex = true
 			builderstm:assign(B[22])
 			assert.same({ "expansion", "mex" }, { posts(22), B[22].job })
 			dies(22)
-			assert.same({ "expansion", "helper" }, { posts(26), posts(27) })
-			assert.equal(1, lines("unit=26 level=1 from=helper to=expansion why=dead"))
+			assert.same({ "expansion", "helper" }, { posts(27), posts(28) })
+			assert.equal(1, lines("unit=27 level=1 from=helper to=expansion why=dead"))
 		end
 	)
 
@@ -195,29 +195,29 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	end)
 
 	it("a post of level 1 dead or fled: the helper closest to where it was takes it; none, it waits for one", function()
-		outMany(21, 25)
-		out(26, "armck", 1000, 900)
-		out(27, "armck", 200, 200)
+		outMany(21, 26)
+		out(27, "armck", 1000, 900)
+		out(28, "armck", 200, 200)
 		world.units[21].x, world.units[21].z = 300, 300
 		dies(21)
-		assert.same({ "eco", "helper" }, { B[27].post, B[26].post or "helper" })
-		assert.equal(1, lines("unit=27 level=1 from=helper to=eco why=dead"))
-		dies(25) -- the static: 26 the only helper
-		assert.equal("static", B[26].post)
-		dies(22) -- no helper: two expanders
-		assert.equal(2, builderstm:holders(1, "expansion"))
-		out(28)
-		assert.equal("expansion", B[28].post)
-		assert.equal(1, lines("unit=28 level=1 from=helper to=expansion why=dead"))
-		B[26].home = true -- the static fled: it leaves its post, back it helps
+		assert.same({ "eco", "helper" }, { B[28].post, B[27].post or "helper" })
+		assert.equal(1, lines("unit=28 level=1 from=helper to=eco why=dead"))
+		dies(26) -- the static: 27 the only helper
+		assert.equal("static", B[27].post)
+		dies(22) -- no helper: three expanders
+		assert.equal(3, builderstm:holders(1, "expansion"))
+		out(29)
+		assert.equal("expansion", B[29].post)
+		assert.equal(1, lines("unit=29 level=1 from=helper to=expansion why=dead"))
+		B[27].home = true -- the static fled: it leaves its post, back it helps
 		builderstm:posts(nil)
-		assert.equal(1, lines("unit=26 level=1 from=static to=helper why=fled"))
+		assert.equal(1, lines("unit=27 level=1 from=static to=helper why=fled"))
 	end)
 
 	it(
 		"of level 2: mex, eco, static; a post dead taken by the closest helper of level 2, else by the next out",
 		function()
-			outMany(21, 25)
+			outMany(21, 26)
 			out(41, "armack")
 			out(42, "armack")
 			out(43, "armack")
@@ -227,7 +227,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			dies(42)
 			assert.same({ "eco", builderstm.t2Eco }, { B[44].post, B[44] })
 			dies(43) -- no helper of level 2: the static of level 1 has none to give
-			assert.same({ nil, "static" }, { builderstm.t2Static, B[25].post })
+			assert.same({ nil, "static" }, { builderstm.t2Static, B[26].post })
 			out(45, "armack")
 			assert.equal("static", B[45].post)
 			dies(41)
@@ -238,7 +238,7 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	)
 
 	it("of level 2, the fourth: a helper, with many extractors to upgrade too (order 50: one on mex)", function()
-		outMany(21, 25)
+		outMany(21, 26)
 		upgrades = 12
 		for unitID = 41, 46 do
 			out(unitID, "armack")
@@ -250,67 +250,67 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	describe("a helper", function()
 		before_each(function()
 			mex = true
-			outMany(21, 25) -- eco 21, expanders 22 to 24 at their extractors, static 25
+			outMany(21, 26) -- eco 21, expanders 22 to 25 at their extractors, static 26
 			mex = false
 			out(41, "armack") -- the first of the extractors of level 2
 		end)
 
 		it("follows the highest need over its help: three needs apart", function()
 			NEED = { static = 0.9, mex = 0.5, eco = 0.2 }
-			outMany(26, 28)
-			assert.equal("25,41,25", follows(26, 27, 28)) -- 0.9; 0.45 < 0.5; 0.45 > 0.33 > 0.2
+			outMany(27, 29)
+			assert.equal("26,41,26", follows(27, 28, 29)) -- 0.9; 0.45 < 0.5; 0.45 > 0.33 > 0.2
 		end)
 
 		it("follows the highest need over its help: three needs the same; of two as high static, mex, eco", function()
 			NEED = { static = 0.5, mex = 0.5, eco = 0.5 }
-			outMany(26, 28)
-			assert.equal("25,41,21", follows(26, 27, 28))
+			outMany(27, 29)
+			assert.equal("26,41,21", follows(27, 28, 29))
 		end)
 
 		it("with no need: the one with less help, then static, mex, eco", function()
 			NEED = { static = 0, mex = 0, eco = 0 }
-			B[22].job, B[23].job, B[24].job = "follow", "follow", "follow" -- the expanders follow: none to help
-			B[22].leaderID, B[23].leaderID, B[24].leaderID = 41, 41, 41
-			outMany(26, 28)
-			assert.equal("25,21,25", follows(26, 27, 28))
+			B[22].job, B[23].job, B[24].job, B[25].job = "follow", "follow", "follow", "follow" -- the expanders follow: none to help
+			B[22].leaderID, B[23].leaderID, B[24].leaderID, B[25].leaderID = 41, 41, 41, 41
+			outMany(27, 29)
+			assert.equal("26,21,26", follows(27, 28, 29))
 		end)
 
 		it("does not change when the needs change: only when the one it follows dies, flees or has no job", function()
 			NEED = { static = 0.9, mex = 0, eco = 0 }
-			out(26)
+			out(27)
 			NEED = { static = 0, mex = 0, eco = 0.9 }
 			builderstm:Ready(B[21])
 			builderstm:postsTurn(150)
-			assert.equal("25", follows(26))
-			B[25].waiting = true -- no job: it chooses again at the next turns
+			assert.equal("26", follows(27))
+			B[26].waiting = true -- no job: it chooses again at the next turns
 			builderstm:postsTurn(300)
-			assert.same({ "0", true }, { follows(26), B[26].waiting })
-			builderstm:Ready(B[26])
-			assert.equal("21", follows(26))
+			assert.same({ "0", true }, { follows(27), B[27].waiting })
+			builderstm:Ready(B[27])
+			assert.equal("21", follows(27))
 			B[21].home = true
 			builderstm:postsTurn(450)
-			assert.equal("0", follows(26))
+			assert.equal("0", follows(27))
 		end)
 
 		it("follows an expander of level 1 last, when the others with a need have help enough", function()
 			NEED = { static = 0.5, mex = 0, eco = 0 }
-			out(26) -- the static has no help: there
-			out(27) -- its help as its buildpower: the expander with less help
-			out(28)
-			assert.equal("25,22,23", follows(26, 27, 28))
+			out(27) -- the static has no help: there
+			out(28) -- its help as its buildpower: the expander with less help
+			out(29)
+			assert.equal("26,22,23", follows(27, 28, 29))
 			B[22].job = "mex"
 			builderstm:Ready(B[22]) -- its extractor done: its helpers choose again
-			assert.same({ "0", true }, { follows(27), B[27].waiting })
+			assert.same({ "0", true }, { follows(28), B[28].waiting })
 		end)
 
 		it("of the static and of the eco goes to the builder of level 2 of its role when it comes out", function()
 			NEED = { static = 0.9, mex = 0, eco = 0.5 }
-			outMany(26, 27)
-			assert.equal("25,21", follows(26, 27))
+			outMany(27, 28)
+			assert.equal("26,21", follows(27, 28))
 			out(42, "armack") -- the eco of level 2
-			assert.equal("25,42", follows(26, 27))
+			assert.equal("26,42", follows(27, 28))
 			out(43, "armack") -- the static of level 2
-			assert.equal("43,42", follows(26, 27))
+			assert.equal("43,42", follows(27, 28))
 		end)
 	end)
 
@@ -347,9 +347,9 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 	it("write a line posts a minute", function()
 		NEED = { static = 0.9, mex = 0, eco = 0 }
 		mex = true
-		outMany(21, 26)
+		outMany(21, 27)
 		builderstm:postsTurn(1800)
-		local text = "posts static=25 expanders=22,23,24 eco=21 t2mex=0 t2eco=0 t2static=0"
+		local text = "posts static=26 expanders=22,23,24,25 eco=21 t2mex=0 t2eco=0 t2static=0"
 			.. " hstatic=1/0 hexp=0/0 heco=0/0 ht2mex=0/0 ht2eco=0/0 ht2static=0/0 hcommander=0/0 commander=expansion"
 		assert.equal(1, lines(text))
 	end)
