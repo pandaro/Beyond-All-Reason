@@ -7,7 +7,14 @@ shard_include("utility")
 --from which it covers a cell of the hole, the item home the cells of the hole it covers over all of them in our lane
 --(W_HOME), and the first is the one that covers the most of the hole, of two as many the one with the best vote. The
 --statics and the commander make it first (homeJob); when the home opens again the builder closest to every entrance in
---our lane, but the eco and the fled ones, goes to close it (homeTurn). Methods of BuildersTM (builders_tm.lua), for the statics and the commander (frontTower) and the
+--our lane, but the eco and the fled ones, goes to close it (homeTurn).
+--One vote (order 57, pandaro): two items more, mex and last. mex: the extractors and geothermals of ours not covered
+--(PlacementTM:groundCovered) and red (StaticAM:Reached: a bot of the enemy comes there) that the tower covers, over the
+--most of the pairs voted. last: the open ways the tower closes (the free paths of the open breach, one a road, closed if
+--it covers a cell of it; the open chokes, closed if it covers their whole width) over the open ways of our lane: one of
+--twenty is worth little, one of two much. A choke counts only while open: a cell of it reached (StaticAM:Reached), so
+--one closed farther on does not count. The tower of an extractor (mexTower, in place of the group tower of order 53)
+--is voted too, only the LLT and only the cells from which it covers the extractor. Methods of BuildersTM (builders_tm.lua), for the statics and the commander (frontTower) and the
 --defence of the ground (tryDefence: voteCell).
 --The candidates, made again when a builder asks: the cells of our lane (BuildingsTM:InLane) within the longest range of
 --the towers of the builder from our section of the line (BuildingsTM:LineCells), behind or ahead (order 50); and the
@@ -52,6 +59,8 @@ local W_NEAR = 1 --@tune 0 8
 local W_NANO = 1 --@tune 0 8
 local W_TREAD = 1 --@tune 0 8
 local W_HOME = 1 --@tune 0 8
+local W_MEX = 1 --@tune 0 8
+local W_LAST = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
@@ -94,6 +103,14 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.treadCount = 0 ---@type integer
 	self.HOME_X, self.HOME_Z = {}, {} ---@type number[], number[] the centres of the cells of the hole in our lane
 	self.homeCount = 0 ---@type integer
+	self.BREACH_P = {} ---@type integer[] the free path of every cell of the open breach (last)
+	self.breachPaths = 0 ---@type integer the open free paths
+	self.PATH_HIT = {} ---@type integer[] free path -> the stamp of the last pair that covers it (lastItem)
+	self.hitStamp = 0 ---@type integer
+	self.MEX_X, self.MEX_Z = {}, {} ---@type number[], number[] the extractors and geothermals not covered and red (mexItem)
+	self.mexCount = 0 ---@type integer
+	self.voteMexX, self.voteMexZ = nil, nil ---@type number?, number? the extractor of the tower voted (mexTower)
+	self.votePush = false ---@type boolean the tower voted is of the push: the home not first (mexTower)
 end
 
 -- what is covered
@@ -118,7 +135,7 @@ end
 
 --the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no free path
 function BuildersTM:openBreach()
-	self.breachCount, self.breachPath = 0, false
+	self.breachCount, self.breachPath, self.breachPaths = 0, false, 0
 	local staticam, SEEN = self.ai.staticam, self.BREACH_SEEN
 	for i in pairs(SEEN) do
 		SEEN[i] = nil
@@ -138,6 +155,7 @@ end
 function BuildersTM:breachPart(CELLS)
 	local staticam, buildingstm, grid, SEEN = self.ai.staticam, self.ai.buildingstm, self.ai.gridgm, self.BREACH_SEEN
 	local XS, ZS, first, count = self.BREACH_X, self.BREACH_Z, self.breachCount, self.breachCount
+	local path = self.breachPaths + 1
 	for _, i in ipairs(CELLS) do
 		local POS = grid.CELLS[i].POS
 		if not staticam:InBases(POS.x, POS.z) and buildingstm:InLane(POS.x, POS.z) then
@@ -150,14 +168,16 @@ function BuildersTM:breachPart(CELLS)
 			if not SEEN[i] then
 				SEEN[i] = true
 				count = count + 1
-				XS[count], ZS[count] = POS.x, POS.z
+				XS[count], ZS[count], self.BREACH_P[count] = POS.x, POS.z, path
 			end
 		end
 	end
+	self.breachPaths = count > first and path or self.breachPaths
 	self.breachCount = count
 end
 
---the chokes of the land with their neck in our lane, the ones not covered (coveredAt) in CHOKE_X, CHOKE_Z, CHOKE_W
+--the chokes of the land with their neck in our lane, the ones not covered (coveredAt) and open (order 57: its cell
+--reached, StaticAM:Reached) in CHOKE_X, CHOKE_Z, CHOKE_W
 function BuildersTM:laneChokes()
 	self.chokeCount, self.chokesInLane = 0, 0
 	local zonesgm, buildingstm = self.ai.zonesgm, self.ai.buildingstm ---@type table?, table
@@ -168,7 +188,8 @@ function BuildersTM:laneChokes()
 		local ZONE = zonesgm:Zone(CHOKE.a)
 		if ZONE and ZONE.kind == "land" and buildingstm:InLane(CHOKE.x, CHOKE.z) then
 			self.chokesInLane = self.chokesInLane + 1
-			if not self:coveredAt(CHOKE.x, CHOKE.z) then
+			local i = self.ai.gridgm:RawPosToIndex(CHOKE.x, CHOKE.z)
+			if i and self.ai.staticam:Reached(i) and not self:coveredAt(CHOKE.x, CHOKE.z) then
 				local n = self.chokeCount + 1
 				self.CHOKE_X[n], self.CHOKE_Z[n], self.CHOKE_W[n] = CHOKE.x, CHOKE.z, math.max(CHOKE.width, 1)
 				self.chokeCount = n
@@ -200,8 +221,8 @@ local function fromSection(grid, i, CELLS, count)
 	return least
 end
 
---the cells where the team may work from which a tower of range reaches x, z, as candidates
-function BuildersTM:addReaching(x, z, range, CELLS, count)
+--the cells where the team may work (anywhere with anywhere) from which a tower of range reaches x, z, as candidates
+function BuildersTM:addReaching(x, z, range, CELLS, count, anywhere)
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
 	local here = grid:RawPosToIndex(x, z)
 	if not here then
@@ -213,7 +234,8 @@ function BuildersTM:addReaching(x, z, range, CELLS, count)
 		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
 			local i = grid:GridToIndex(cellX, cellZ)
 			local POS = grid.CELLS[i].POS
-			if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range and buildingstm:MayWork(POS.x, POS.z) then
+			local may = anywhere or buildingstm:MayWork(POS.x, POS.z)
+			if (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range and may then
 				self:addCell(i, fromSection(grid, i, CELLS, count))
 			end
 		end
@@ -227,7 +249,10 @@ function BuildersTM:candidates(longest) --the candidate cells in VOTE_CELLS, VOT
 	end
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
 	local CELLS, count = buildingstm:LineCells()
-	if self.homeCount > 0 then
+	if self.voteMexX then --the tower of an extractor: the cells from which it covers it
+		self:addReaching(self.voteMexX, self.voteMexZ, longest, CELLS, count, true)
+		return
+	elseif self.homeCount > 0 then
 		for k = 1, self.homeCount do
 			self:addReaching(self.HOME_X[k], self.HOME_Z[k], longest, CELLS, count)
 		end
@@ -449,6 +474,64 @@ function BuildersTM:closestToHome() --the builder closest to a cell of homeHole 
 	return best
 end
 
+--the extractors and geothermals of ours not covered and red in MEX_X, MEX_Z (see the top); how many
+function BuildersTM:redExtractors()
+	local buildingstm, placementtm = self.ai.buildingstm, self.ai.placementtm
+	local spots, count = buildingstm:SpotCount(), 0
+	for k = 1, spots + buildingstm:GeoCount() do
+		local x, z ---@type number?, number?
+		if k <= spots then
+			x, z = buildingstm:Extractor(k)
+		else
+			x, z = buildingstm:Geo(k - spots)
+		end
+		if x and self:isRed(x, z) and not placementtm:groundCovered(x, z) then
+			count = count + 1
+			self.MEX_X[count], self.MEX_Z[count] = x, z
+		end
+	end
+	self.mexCount = count
+	return count
+end
+
+function BuildersTM:isRed(x, z) --a bot of the enemy comes to x, z (StaticAM:Reached)
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	return i ~= nil and self.ai.staticam:Reached(i)
+end
+
+function BuildersTM:mexCovered(x, z, range) --how many of redExtractors a tower of range at x, z covers
+	local covered, XS, ZS = 0, self.MEX_X, self.MEX_Z
+	for k = 1, self.mexCount do
+		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			covered = covered + 1
+		end
+	end
+	return covered
+end
+
+--the open ways a tower of range at x, z closes over the open ways of our lane (see the top, last); 0 with none
+function BuildersTM:lastItem(x, z, range)
+	local open = self.breachPaths + self.chokeCount
+	if open == 0 then
+		return 0
+	end
+	self.hitStamp = self.hitStamp % Toolbox.MAX_VERSION + 1
+	local stamp, HIT, closed = self.hitStamp, self.PATH_HIT, 0
+	local XS, ZS, PS = self.BREACH_X, self.BREACH_Z, self.BREACH_P
+	for k = 1, self.breachCount do
+		if HIT[PS[k]] ~= stamp and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			HIT[PS[k]], closed = stamp, closed + 1
+		end
+	end
+	XS, ZS = self.CHOKE_X, self.CHOKE_Z
+	for k = 1, self.chokeCount do
+		if 2 * range >= self.CHOKE_W[k] and (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
+			closed = closed + 1
+		end
+	end
+	return closed / open
+end
+
 function BuildersTM:breachItem(x, z, range) --1 if a tower of range at x, z covers a cell of the open breach
 	local XS, ZS = self.BREACH_X, self.BREACH_Z
 	for k = 1, self.breachCount do
@@ -515,7 +598,8 @@ function BuildersTM:Vote(builder, onlyDefID)
 	local ALL, DEFS = compositiontm:byCost(builder.UNIT, "G").ALL, self.ai.armygm.DEFS
 	local longest, BLOCKED, BIG, SPECIAL = 0, self.VOTE_BLOCKED, self.VOTE_BIG, self.VOTE_SPECIAL
 	local FACTION = FactionLists[builder.UNIT.side] ---@type FactionList?
-	local home = self:homeHole(self.homeEntrance) > 0
+	local home = not self.votePush and self:homeHole(self.homeEntrance) > 0
+	self.homeCount = home and self.homeCount or 0
 	onlyDefID = home and self.DEFS.llt or onlyDefID
 	for _, defID in ipairs(ALL) do
 		longest = (not home or defID == onlyDefID) and math.max(longest, DEFS[defID].RANGE.G) or longest
@@ -526,9 +610,10 @@ function BuildersTM:Vote(builder, onlyDefID)
 	self:openBreach()
 	self:laneChokes()
 	self:treadCells()
+	self:redExtractors()
 	self:candidates(longest)
 	local income, grid, buildingstm = self.ai.economytm:Now("metal", "income"), self.ai.gridgm, self.ai.buildingstm
-	local VOTES, count, FORT, fortMost = self.VOTES, 0, self.VOTE_FORT, 0
+	local VOTES, count, FORT, fortMost, mexMost = self.VOTES, 0, self.VOTE_FORT, 0, 0
 	local BX, BZ = grid:IndexToGrid(here)
 	for _, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
@@ -565,7 +650,9 @@ function BuildersTM:Vote(builder, onlyDefID)
 				V.breach, V.choke = self:breachItem(POS.x, POS.z, range), self:chokeItem(POS.x, POS.z, range)
 				V.fort = fortMost > 0 and FORT[i] / fortMost or 0
 				V.tread = self:treadItem(POS.x, POS.z, range)
-				V.home = cover
+				V.home, V.mexCount = cover, self:mexCovered(POS.x, POS.z, range)
+				V.last = self:lastItem(POS.x, POS.z, range)
+				mexMost = math.max(mexMost, V.mexCount)
 				V.vote = W_LINE * line
 					+ W_BREACH * V.breach
 					+ W_CHOKE * V.choke
@@ -575,9 +662,15 @@ function BuildersTM:Vote(builder, onlyDefID)
 					+ W_NANO * nano
 					+ W_TREAD * V.tread
 					+ W_HOME * cover
-				V.score = home and cover or V.vote
+					+ W_LAST * V.last
 			end
 		end
+	end
+	for n = 1, count do --the item mex, over the most
+		local V = VOTES[n]
+		V.mex = mexMost > 0 and V.mexCount / mexMost or 0
+		V.vote = V.vote + W_MEX * V.mex
+		V.score = home and V.home or V.vote
 	end
 	Utility.Sort(VOTES, count, better)
 	self.voteCount = count
@@ -587,6 +680,40 @@ end
 --the cell with the best vote for defID (tryDefence, order 44); nil if none
 function BuildersTM:voteCell(builder, defID)
 	return self:Vote(builder, defID) > 0 and self.VOTES[1].i or nil
+end
+
+--the tower of the extractor or geothermal at x, z of the pair (BuildersTM:pairStart; order 57, pandaro, in place of the
+--group tower): only the LLT, from the cells that cover x, z, by the vote. With the home open only if it covers the hole
+--(the vote has only those); closed, only if the extractor is red and not covered, or the tower closes an open way
+--(breach or choke over 0); the push (pairPush, ahead of the line) always. Of a pair allowed, as frontTower: the builder
+--may make it, safe, a free place in the cell. True if taken, its need pairTower; a line towervote
+function BuildersTM:mexTower(builder, x, z)
+	local defID = self.DEFS.llt
+	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
+		return false
+	end
+	self.voteMexX, self.voteMexZ, self.votePush = x, z, builder.pairPush
+	local count = self:Vote(builder, defID)
+	self.voteMexX, self.voteMexZ, self.votePush = nil, nil, false
+	local red = self:isRed(x, z) and not self.ai.placementtm:groundCovered(x, z)
+	local free = builder.pairPush or self.homeCount > 0 or red
+	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
+	for n = 1, count do
+		local V = self.VOTES[n]
+		local POS = grid.CELLS[V.i].POS
+		local allowed = free or V.breach > 0 or V.choke > 0
+		if allowed and self:mayDefend(builder, defID, POS.x, POS.z) and self:safeTower(builder, POS.x, POS.z) then
+			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, V.i, "G")
+			if key then
+				builder:Build("defence", key, defID, placeX, placeZ)
+				builder.need = "pairTower"
+				placementtm:Taken()
+				self:voteLine(n, count, false, builder)
+				return true
+			end
+		end
+	end
+	return false
 end
 
 --a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no defence
@@ -626,7 +753,7 @@ function BuildersTM:frontTower(builder, urgent)
 					builder:Build("defence", key, defID, x, z)
 					builder.need = urgent and "static:hole" or "static:tower"
 					placementtm:Taken()
-					self:voteLine(n, count, urgent)
+					self:voteLine(n, count, urgent, builder)
 					if bb then
 						TRY.made = TRY.made + 1
 					end
@@ -645,7 +772,7 @@ end
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00
 --near=1.00 nano=1 tread=0.50 balance=0.30 vote=4.75 urgent=true second=armbeamer:813:3.10" (second: the next pair of
 --another cell or tower, - if none)
-function BuildersTM:voteLine(n, count, urgent)
+function BuildersTM:voteLine(n, count, urgent, builder)
 	if not DebugGM.BLACKBOX then
 		return
 	end
@@ -656,7 +783,7 @@ function BuildersTM:voteLine(n, count, urgent)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.vote)
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " home=%.2f vote=%.2f urgent=%s second=%s"
+		.. " home=%.2f mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -675,6 +802,9 @@ function BuildersTM:voteLine(n, count, urgent)
 			V.tread,
 			V.balance,
 			V.home,
+			V.mex,
+			V.last,
+			builder.isCommander and "commander" or builder.post or "helper",
 			V.vote,
 			tostring(urgent),
 			second

@@ -1496,13 +1496,16 @@ describe("SGO BuildersTM and BuildersB", function()
 			builderstm:Ready(builder)
 		end
 
-		it("is made by the builder of the last extractor of a group of two, near the middle of the group", function()
+		-- order 57: by the vote, only the LLT, from a cell that covers the extractor
+		it("is made by the builder of the extractor, red and not covered, within the range of the LLT", function()
+			world.env.DebugGM.BLACKBOX = true
 			extractor(501, 1, true)
 			extractor(502, 2, false) -- under way is enough
 			madeMex(2)
 			local cmdID, x, z = orderOf(20)
-			assert.are.same({ -ids.armllt, "groupTower", "defence" }, { cmdID, builder.need, builder.job })
-			assert.is_true((x - 400) ^ 2 + (z - 300) ^ 2 <= 430 * 430) -- the range of armllt
+			assert.are.same({ -ids.armllt, "pairTower", "defence" }, { cmdID, builder.need, builder.job })
+			assert.is_true((x - 500) ^ 2 + (z - 300) ^ 2 <= 430 * 430) -- the range of armllt
+			assert.truthy(string.find(world.echoes[#world.echoes], "towervote def=armllt", 1, true))
 		end)
 
 		it("is not made by an eco builder (decision 66)", function()
@@ -1510,18 +1513,48 @@ describe("SGO BuildersTM and BuildersB", function()
 			extractor(501, 1, true)
 			extractor(502, 2, false)
 			madeMex(2)
-			assert.are_not.equal("groupTower", builder.need)
+			assert.are_not.equal("pairTower", builder.need)
 			assert.is_nil(builder.pairNext)
 		end)
 
-		-- order 24: a tower for every extractor not covered, even alone (before, only a group of TOWER_SPOTS all ours)
-		it("is made for an extractor alone, the other spot of the group only promised: at the extractor", function()
-			extractor(502, 2, true)
-			buildingstm:TakeSpot(1, ids.armmex, 99)
-			assert.are.same({ 500, 300 }, { world.ai.placementtm:GroupTower(500, 300, 430) })
+		-- order 57: the home closed, a green extractor (no bot of the enemy comes there) gets no tower
+		it("is not made for a green extractor; for a green one with an open way near it, yes", function()
+			world.reached[world.grid:RawPosToIndex(500, 300)] = false
+			extractor(502, 2, false)
 			madeMex(2)
-			assert.are.equal("groupTower", builder.need)
-			assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430)) -- the builder goes to make it: covered
+			assert.are_not.equal("pairTower", builder.need)
+			builder:Clear()
+			builder.pairNext = nil
+			world.weak = {}
+			world.breaches[cell(4, 4)] = { cell(1, 1), cell(2, 1) } -- a free path to a base, in our lane
+			madeMex(2)
+			assert.are.equal("pairTower", builder.need)
+		end)
+
+		-- order 57: the home open (its hole in our lane), the tower only if it covers the hole; the push always
+		it("with the home open, only if it covers the hole too; of the push always", function()
+			world.ai.tactictm.OpeningOver = function()
+				return true
+			end
+			local RANGE = world.ai.armygm.DEFS[ids.armllt].RANGE
+			finally(function()
+				RANGE.G = 430 -- the defs are of every test
+			end)
+			RANGE.G = 200 -- on this small map
+			world.hole = { cell(4, 3) } -- out of reach from a cell that covers the spot 2
+			extractor(502, 2, false)
+			madeMex(2)
+			assert.are_not.equal("pairTower", builder.need)
+			builder:Clear()
+			builder.pairNext = nil
+			world.hole = { cell(2, 2) } -- within the range of the LLT from a cell that covers the spot
+			madeMex(2)
+			assert.are.equal("pairTower", builder.need)
+			builder:Clear()
+			builder.pairNext = nil
+			world.hole = { cell(4, 3) }
+			madeMex(2, "push")
+			assert.are.equal("pairTower", builder.need)
 		end)
 
 		-- order 53 (pandaro): the extractor and its tower together, the order by the metal stored
@@ -1559,9 +1592,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			it("at 5% the extractor, then the tower; at 0% the same", function()
 				for _, part in ipairs({ 0.05, 0 }) do
 					take(part)
-					assert.same({ "mex", "tower", -ids.armmex }, { builder.job, builder.pairNext, (orderOf(20)) })
+					assert.same({ "mex", "tower", ids.armmex }, { builder.job, builder.pairNext, builder.defID }) -- (the tower of before is a block: out of it first)
 					done()
-					assert.same({ "defence", "groupTower", -ids.armllt }, { builder.job, builder.need, (orderOf(20)) })
+					assert.same({ "defence", "pairTower", -ids.armllt }, { builder.job, builder.need, (orderOf(20)) })
 					SgoTeam.dead(world, 502)
 					builder:Clear()
 					builder.pairNext = nil
@@ -1587,9 +1620,9 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.are_not.equal("defence", builder.job)
 			end)
 
-			it("the tower without a place: the extractor alone, one try", function()
-				world.ai.compositiontm.ChooseTower = function()
-					return nil
+			it("the tower without a safe place: the extractor alone, one try", function()
+				builderstm.safeTower = function()
+					return false
 				end
 				take(0.15)
 				assert.same({ "mex", -ids.armmex }, { builder.job, (orderOf(20)) })
@@ -1622,7 +1655,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				builder.home = false
 				builder:Clear()
 				builderstm:assign(builder)
-				assert.are_not.equal("groupTower", builder.need)
+				assert.are_not.equal("pairTower", builder.need)
 			end)
 
 			it("the commander as an expander too", function()
@@ -1633,21 +1666,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 		end)
 
-		it(
-			"is not made when a tower of ours covers the middle of the group, or after the extractors of the start",
-			function()
-				extractor(501, 1, true)
-				extractor(502, 2, true)
-				-- the extractor and the middle cover both: of two the first, the extractor (order 24)
-				assert.are.same({ 500, 300 }, { world.ai.placementtm:GroupTower(500, 300, 430) })
-				madeMex(2, "startMex")
-				assert.are_not.equal("groupTower", builder.need)
-				create(503, "armllt", 420, 320, 99) -- under way
-				assert.is_nil(world.ai.placementtm:GroupTower(500, 300, 430))
-				madeMex(2)
-				assert.are_not.equal("groupTower", builder.need)
-			end
-		)
+		it("is not made when a tower of ours covers the extractor, or after the extractors of the start", function()
+			extractor(501, 1, true)
+			extractor(502, 2, true)
+			madeMex(2, "startMex")
+			assert.are_not.equal("pairTower", builder.need)
+			create(503, "armllt", 420, 320, 99) -- under way
+			madeMex(2)
+			assert.are_not.equal("pairTower", builder.need)
+		end)
 	end)
 
 	describe("a nano turret", function()
@@ -2025,7 +2052,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.same({ ids.armhlt, cell(3, 3), "static:tower" }, placed())
 					local LINE = world.echoes[#world.echoes]
 					local text = "towervote def=armhlt cell=%d line=1.00 breach=0 choke=0.00 middle=0.00 fort=0.00"
-						.. " near=1.00 nano=0 tread=0.00 balance=0.00 home=0.00 vote=2.00 urgent=false second=armbeamer:%d:2.00"
+						.. " near=1.00 nano=0 tread=0.00 balance=0.00 home=0.00 mex=0.00 last=0.00 post=expansion vote=2.00 urgent=false second=armbeamer:%d:2.00"
 					assert.truthy(string.find(LINE, string.format(text, cell(3, 3), cell(3, 3)), 1, true))
 					-- the line (order 50): 1 on the section, 1 - 256 / range a cell away; near the same from the builder, in 3, 3
 					income = 11 -- it holds the armbeamer, not the armhlt
@@ -2269,6 +2296,55 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(0, voted(ids.armbeamer, cell(3, 2)).choke) -- covered
 			end)
 
+			-- order 57: an open choke only, a cell of it reached; one closed farther on does not count
+			it("the choke: only while open, a cell of its neck reached by the enemy", function()
+				SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 896, z = 384 } }, {
+					{ x = 768, z = 400, a = 1, b = 2, width = 1720 },
+				}, function(x)
+					return x < 768 and 1 or 2
+				end)
+				world.reached[world.grid:RawPosToIndex(768, 400)] = false
+				builderstm:Vote(builder)
+				assert.equal(0, voted(ids.armllt, cell(3, 2)).choke)
+			end)
+
+			-- order 57: the next choke, not the farthest: the item line already does it
+			it("of two open chokes as wide, the one on the line first: the item line", function()
+				SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 896, z = 384 } }, {
+					{ x = 700, z = 384, a = 1, b = 2, width = 400 }, -- on the section
+					{ x = 128, z = 128, a = 1, b = 2, width = 400 }, -- two cells behind it
+				}, function(x)
+					return x < 768 and 1 or 2
+				end)
+				builderstm:Vote(builder)
+				local near, far = voted(ids.armllt, cell(3, 2)), voted(ids.armllt, cell(1, 1))
+				assert.same({ 1, 1 }, { near.choke, far.choke })
+				assert.is_true(near.line > far.line and near.vote > far.vote)
+			end)
+
+			-- order 57: the item mex, the red extractors of ours not covered, over the most
+			it("the mex: the red extractors not covered it covers over the most; a green one does not count", function()
+				for unitID, x in pairs({ [601] = 300, [602] = 500 }) do
+					create(unitID, "armmex", x, 300, 99)
+					SgoTeam.finished(world, unitID)
+				end
+				builderstm:Vote(builder)
+				assert.same({ 1, 0.5 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
+				world.reached[world.grid:RawPosToIndex(300, 300)] = false -- both green: their cell is not reached
+				builderstm:Vote(builder)
+				assert.same({ 0, 0 }, { voted(ids.armllt, cell(2, 3)).mex, voted(ids.armllt, cell(3, 3)).mex })
+			end)
+
+			-- order 57: the item last, the open ways it closes over the open ways of the lane
+			it("the last: the free paths it closes over the open ones", function()
+				world.breaches[1001], world.breaches[1002] = { cell(1, 1) }, { cell(4, 3) }
+				builderstm:Vote(builder)
+				assert.equal(0.5, voted(ids.armllt, cell(2, 2)).last)
+				world.breaches[1002] = nil
+				builderstm:Vote(builder)
+				assert.equal(1, voted(ids.armllt, cell(2, 2)).last)
+			end)
+
 			it("the middle: by the lengths on foot from the starts, 1 half way", function()
 				buildingstm.FOOT_OURS[cell(3, 2)], buildingstm.FOOT_ENEMY[cell(3, 2)] = 300, 300
 				buildingstm.FOOT_OURS[cell(2, 2)], buildingstm.FOOT_ENEMY[cell(2, 2)] = 100, 300
@@ -2397,7 +2473,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				ours(801, "armwar", 640, 640) -- 270: 1
 				assert.is_true(builderstm:frontTower(builder, false))
 				assert.same({ ids.armclaw, cell(3, 3), "static:tower" }, placed()) -- the dearer it holds
-				assert.truthy(string.find(world.echoes[#world.echoes], "balance=1.00 home=0.00 vote=2.00", 1, true))
+				assert.truthy(string.find(world.echoes[#world.echoes], "balance=1.00 home=0.00 mex=0.00 last=0.00 post=expansion vote=2.00", 1, true))
 				assert.is_nil(voted(ids.armhlt, cell(3, 3)))
 				assert.is_nil(voted(ids.armbeamer, cell(3, 3)))
 				assert.truthy(voted(ids.armllt, cell(3, 3)))

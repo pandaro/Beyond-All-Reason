@@ -31,8 +31,7 @@ local COMMANDER_METAL = 2 --@tune 1 4 and of its commander
 local CHOKE_SIDE = 1.1 --@tune 1 2.2 a choke is ours to defend while its path from our base is at most this over the enemy's
 --the mtypes of the builders that defend the chokes of ControlAM, of the land
 local LAND_BUILDERS = { veh = true, bot = true, amp = true, spider = true, hov = true } ---@type table<string, boolean>
---every extractor of ours gets a tower from the builder that made it, where it covers the most of its group (GroupTower).
---Order 34 (pandaro): no count of the metal spots in range; two towers of ours of a layer stand at least the range of
+--the tower of an extractor of ours is voted by BuildersTM:mexTower (order 57). Order 34 (pandaro): no count of the metal spots in range; two towers of ours of a layer stand at least the range of
 --the new one apart (TowerRoom: where it is placed, and the points of a layer without room are left)
 --the considerations of a point and a layer (see lookPoint): threat, the most of the threat seen and the least,
 --over the least on the ground; choke, the value of the choke over the best; position, on the frontier (1) or in the base
@@ -123,7 +122,6 @@ function PlacementTM:initDefence()
 	--POINT (or "base") where no tower could be placed: left out until the territory changes or a building of ours is lost
 	self.FAILED = Trace.New("point")
 	self.PATHS_AT = {} ---@type table<integer, integer?> cell -> paths of StaticAM:Weak, at the last look
-	self.GROUP_XS, self.GROUP_ZS = {}, {} ---@type number[], number[] the extractors of a group (GroupTower)
 	self.ON_BREACH = {} ---@type table<integer, boolean?> the cells of the paths of StaticAM, at the last look
 	self.mostPaths = 0 ---@type integer
 	self.BUILDER = nil ---@type table? the UNIT of the builder of the last look
@@ -371,46 +369,6 @@ function PlacementTM:OrderPlace(what, x, z)
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	return baseX, baseZ, "mix"
-end
-
---the tower of the extractor of ours at x, z, made or not there yet (BuildersTM:pairTower, order 53: every point is
---within reach of x, z, so the tower covers it): nil if a tower of ours on the ground
---covers it (built, under way, or that a builder goes to make: groundCovered). Else the group is the extractors and the
---geothermals of ours, built or under way, within twice reach of it and not covered; of the extractor itself and the middles between it and
---each of them (all within reach of it), the point with the most of the group within reach, of two the first: its x, z
-function PlacementTM:GroupTower(x, z, reach)
-	if self:groundCovered(x, z) then
-		return nil
-	end
-	local buildingstm, XS, ZS, count = self.ai.buildingstm, self.GROUP_XS, self.GROUP_ZS, 0
-	local far, near = 4 * reach * reach, reach * reach
-	for k = 1, buildingstm:SpotCount() + buildingstm:GeoCount() do --the geothermals count as extractors
-		local spotX, spotZ ---@type number?, number?
-		if k <= buildingstm:SpotCount() then
-			spotX, spotZ = buildingstm:Extractor(k)
-		else
-			spotX, spotZ = buildingstm:Geo(k - buildingstm:SpotCount())
-		end
-		if spotX and (spotX - x) ^ 2 + (spotZ - z) ^ 2 <= far and not self:groundCovered(spotX, spotZ) then
-			count = count + 1
-			XS[count], ZS[count] = spotX, spotZ
-		end
-	end
-	local bestX, bestZ, most = x, z, -1
-	for n = 0, count do
-		local pointX = n == 0 and x or (x + XS[n]) / 2
-		local pointZ = n == 0 and z or (z + ZS[n]) / 2
-		local covers = 0
-		for m = 1, count do
-			if (XS[m] - pointX) ^ 2 + (ZS[m] - pointZ) ^ 2 <= near then
-				covers = covers + 1
-			end
-		end
-		if covers > most then
-			bestX, bestZ, most = pointX, pointZ, covers
-		end
-	end
-	return bestX, bestZ
 end
 
 function PlacementTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one

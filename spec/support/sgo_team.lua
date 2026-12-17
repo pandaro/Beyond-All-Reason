@@ -775,7 +775,7 @@ local function newAI(world)
 			return world.traffic[i] or 0
 		end,
 		-- order 57: world.hole, the cells of the hole of the home (open with one), world.holeEntrance (cell -> its
-		-- entrance, 1 if not given), entrances (set by a spec), world.reached (cell -> reached from the enemy)
+		-- entrance, 1 if not given), entrances (set by a spec), world.reached (cell -> false if not reached from the enemy)
 		entrances = 0,
 		HomeOpen = function()
 			return #world.hole > 0
@@ -787,7 +787,7 @@ local function newAI(world)
 			return world.holeEntrance[i] or 1
 		end,
 		Reached = function(_, i)
-			return world.reached[i] == true
+			return world.reached[i] ~= false
 		end,
 	}
 	ai.controlam = {

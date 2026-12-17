@@ -47,6 +47,7 @@ function BuildersB:Init()
 	self.pairNext = nil ---@type string?
 	self.pairX, self.pairZ, self.pairKey, self.pairDef, self.pairJob = 0, 0, 0, 0, "mex" ---@type number, number, integer, integer, string
 	self.pairID = false ---@type integer|false
+	self.pairPush = false ---@type boolean the pair is of the push (order 57: its tower always)
 	self:Clear()
 	--the arrays of the orders, used again
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing

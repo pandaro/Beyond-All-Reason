@@ -80,9 +80,6 @@ local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
---the tower of a group of extractors (groupTower) goes within this part of its range from its point, so that it covers
---what the point covers in the rest of its range
-local GROUP_SLACK = 0.25 --@tune 0.1 0.4
 --order 53 (pandaro): the tower of the group before its extractor with the metal stored over this part of the storage
 local GROUP_TOWER_METAL = 0.1 --@tune 0.05 0.3
 
@@ -672,9 +669,8 @@ end
 --pandaro (order 24): a light laser tower that covers every group of extractors; not one for each, but where one covers
 --three, there. Order 53 (pandaro: «you are there for that, you do not leave without the mex and the tower»): a builder
 --that takes an extractor or a geothermal (not of the start, not an eco builder) makes there both before another job;
---with the metal stored over GROUP_TOWER_METAL of the storage the tower first, else the extractor first. None if a tower of
---ours on the ground covers the place already (PlacementTM:GroupTower); one try for the tower, if it has no place the
---builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
+--with the metal stored over GROUP_TOWER_METAL of the storage the tower first, else the extractor first. The tower by the
+--vote (mexTower, order 57); one try for the tower, if it has none the builder goes on. Fled, it finishes what is left when it is back: the extractor if the place is still free (the place is
 --let go while the tower is made), the tower if the extractor is alive. A line of the pair: none
 function BuildersTM:pairStart(builder)
 	local kind = builder.job
@@ -684,13 +680,14 @@ function BuildersTM:pairStart(builder)
 	local x, z, key, defID = builder.x, builder.z, builder.key, builder.defID
 	builder.pairNext, builder.pairX, builder.pairZ, builder.pairKey = "tower", x, z, key
 	builder.pairDef, builder.pairJob, builder.pairID = defID, kind, false
+	builder.pairPush = builder.need == "push"
 	local economytm = self.ai.economytm
 	local storage = economytm:Now("metal", "storage")
 	local metal = storage > 0 and economytm:Now("metal", "level") / storage or 0
 	if metal <= GROUP_TOWER_METAL then
 		return
 	end
-	if self:pairTower(builder, x, z) then
+	if self:mexTower(builder, x, z) then
 		self.ai.buildingstm:Release(key, builder.id) --the place of the extractor let go: taken again after (pairJob)
 		builder.pairNext = "mex"
 	else
@@ -709,7 +706,7 @@ function BuildersTM:pairJob(builder)
 	if next == "tower" then
 		return builder.pairID
 			and spGetUnitDefID(builder.pairID) ~= nil
-			and self:pairTower(builder, builder.pairX, builder.pairZ)
+			and self:mexTower(builder, builder.pairX, builder.pairZ)
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
 	if not key then
@@ -717,35 +714,6 @@ function BuildersTM:pairJob(builder)
 	end
 	builder:Build(builder.pairJob, key, builder.pairDef, x, z)
 	builder.need = "pair"
-	return true
-end
-
---the tower of the group of the extractor at x, z (order 24), made or not there yet: the tower of CompositionTM
---(ChooseTower) on the ground, at the point that covers the most extractors of ours not covered (PlacementTM:GroupTower,
---every point of it within its range of x, z); in a cell of the role outpost, on the free place closest to the point
---within GROUP_SLACK of the range, else to the extractor. True if taken
-function BuildersTM:pairTower(builder, x, z)
-	local compositiontm = self.ai.compositiontm ---@type table?
-	local defID = compositiontm and compositiontm:ChooseTower(builder.UNIT, "G")
-	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
-		return false
-	end
-	local placementtm, range = self.ai.placementtm, self.ai.armygm.DEFS[defID].RANGE.G
-	local slack = range * GROUP_SLACK
-	local middleX, middleZ = placementtm:GroupTower(x, z, range - slack)
-	if not middleX or not self:mayDefend(builder, defID, middleX, middleZ) then
-		return false
-	end
-	local key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, middleX, middleZ, slack, "G")
-	if not key and (middleX ~= x or middleZ ~= z) then
-		key, placeX, placeZ = placementtm:PlaceWithin("outpost", defID, builder, x, z, slack, "G")
-	end
-	if not key then
-		return false
-	end
-	builder:Build("defence", key, defID, placeX, placeZ)
-	builder.need = "groupTower"
-	self.ai.placementtm:Taken()
 	return true
 end
 
