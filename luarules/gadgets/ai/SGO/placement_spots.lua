@@ -331,21 +331,27 @@ function PlacementTM:TowerRoom(defID, layer, x, z, builderID)
 	return true
 end
 
---the place near which the nano turrets go: a lab of ours, the first finished in the list of AlliesAM, else the first
---under way; else the middle of the base (BuildingsTM:BaseCentre); nil if none
+--the place near which the nano turrets go: a lab of ours finished of the highest level (order 58), of two of a level the
+--first in the list of AlliesAM; else the first under way; and true. Else the middle of the base (BuildingsTM:BaseCentre)
+--and false; nil if none
 function PlacementTM:NanoCentre()
-	local x, z = nil, nil ---@type number?, number?
+	local x, z, best = nil, nil, 0 ---@type number?, number?, number
+	local underX, underZ = nil, nil ---@type number?, number?
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, LAB_KEY)) do
-		if CARD.x and CARD.finished then
-			return CARD.x, CARD.z
-		elseif CARD.x and not x then
-			x, z = CARD.x, CARD.z
+		local level = CARD.UNIT and CARD.UNIT.techLevel or 1
+		if CARD.x and CARD.finished and level > best then
+			x, z, best = CARD.x, CARD.z, level
+		elseif CARD.x and not underX then
+			underX, underZ = CARD.x, CARD.z
 		end
 	end
-	if not x then
-		return self.ai.buildingstm:BaseCentre()
+	if x then
+		return x, z, true
+	elseif not underX then
+		local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+		return baseX, baseZ, false
 	end
-	return x, z
+	return underX, underZ, true
 end
 
 --a place for the tower defID in a cell of the role, the free one closest to x, z with room for a tower of the layer

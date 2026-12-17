@@ -522,8 +522,8 @@ function BuildersTM:roleJob(builder)
 		return true
 	elseif role == "eco" and self:nanoFirst(builder) then
 		return true
-	elseif role == "eco" then
-		return self:intentJob(builder, true)
+	elseif role == "eco" then --order 58: with no job of its own it helps as a helper (helpJob)
+		return self:intentJob(builder, true) or self:helpJob(builder)
 	elseif role == "expansion" then
 		return self:expansionJob(builder)
 	end
@@ -1179,34 +1179,57 @@ function BuildersTM:underWay(defID, INTENT)
 	return INTENT.pending ~= nil and pending >= INTENT.pending
 end
 
---more buildpower: a nano turret in the cell of the lab; else on the place kept for one in a cell of the energy (one for
---every cell that no other reaches), making room for it in a cell without (BuildingsTM:NanoRoom, a panel reclaimed if
---the cell is full); else in a cell of the role nano, close to the lab. The builders of the lab are an intent of their
---own (TacticTM)
+--more buildpower (order 58, pandaro: the lab first): a nano turret around the lab of NanoCentre (the highest; none
+--without a lab), where it
+--reaches it (its buildDistance): in the cell of the lab (LAB_NANOS), else in a cell of the role nano opened, else in a
+--new one, the closest to the lab; else on the place kept for one in a cell of the energy (one for every cell that no
+--other reaches), making room for it in a cell without (BuildingsTM:NanoRoom, a panel reclaimed if the cell is full),
+--not in a square of 2 x 2 cells half full of them (NanoCrowded); else none. The builders of the lab are an intent of
+--their own (TacticTM)
 function BuildersTM:tryBuildpower(builder, INTENT)
 	local defID = self.DEFS.nano
 	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
-	local x, z = self.ai.placementtm:NanoCentre()
+	local placementtm = self.ai.placementtm
+	local x, z, lab = placementtm:NanoCentre()
 	if not x or not z then
 		return false
 	end
-	local key, placeX, placeZ = self.ai.placementtm:PlaceInLab(defID, builder.id, x, z, LAB_NANOS)
+	local reach = self.ai.armygm.DEFS[defID].buildDistance or 0
+	local where = "lab"
+	local key, placeX, placeZ = nil, nil, nil ---@type integer?, number?, number?
+	if lab then
+		key, placeX, placeZ = placementtm:PlaceInLab(defID, builder.id, x, z, LAB_NANOS, reach)
+	end
+	if lab and not key then
+		key, placeX, placeZ = placementtm:PlaceNear("nano", defID, builder.id, builder.UNIT, x, z, nil, reach)
+	end
 	if not key then
+		where = "eco"
 		key, placeX, placeZ = self:ecoNano(builder, defID, x, z)
 		if key == true then
 			return true
 		end
 	end
 	if not key then
-		key, placeX, placeZ = self.ai.placementtm:PlaceNear("nano", defID, builder.id, builder.UNIT, x, z)
+		return false
 	end
-	if key then
-		builder:Build("nano", key, defID, placeX, placeZ)
-		return true
+	builder:Build("nano", key, defID, placeX, placeZ)
+	if DebugGM.BLACKBOX then
+		local distance = Toolbox.Distance(x, z, placeX, placeZ)
+		local text = string.format(
+			"unit=%d where=%s x=%d z=%d lab=%d reaches=%s",
+			builder.id,
+			where,
+			placeX,
+			placeZ,
+			distance,
+			tostring(distance <= reach)
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "nanoplace", text)
 	end
-	return false
+	return true
 end
 
 --the place of a nano turret in a cell of the energy (PlacementTM:PlaceNano), the closest to x, z: its key and x, z. With
@@ -1218,7 +1241,7 @@ function BuildersTM:ecoNano(builder, defID, x, z)
 	if key then
 		return key, placeX, placeZ
 	end
-	local i = buildingstm:NanoGap()
+	local i = buildingstm:NanoGap(defID)
 	if not i or self:reclaiming() then
 		return
 	end

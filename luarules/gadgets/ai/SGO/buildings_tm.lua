@@ -29,6 +29,8 @@ local JOINS = {
 --decision 78 (the user): the cells are given one at a time, when needed, among the free ones next to the base (a side
 --in common with a cell of ours); the first one around the start
 local LAB_FREE = 1 --@tune 1 3 free cells next to a lab: its way out. The last ones are given to nobody
+--order 58 (pandaro): at most this part of the cells of a square of 2 x 2 cells with a nano turret (NanoCrowded)
+local NANO_SHARE = 0.5 --@tune 0.25 0.75
 local START_REACH = 2 --@tune 1 4 cells around the start where the first cell opens, and around the middle of the base
 --where one opens when none next to the base may
 --the roles of the cells next to it that a role prefers, the first first: "first" the first cell of the energy, "eco" one of
@@ -212,12 +214,12 @@ function BuildingsTM:hasFree(CELL) --a free place of its own building, not dropp
 end
 
 --of the cells of the energy of ours that no nano turret reaches (NanoReach over 1) and that have no place for one, the
---one that they reach the least; nil if none
-function BuildingsTM:NanoGap()
+--one that they reach the least; nil if none. Not a cell crowded for the nano turret defID (NanoCrowded, order 58)
+function BuildingsTM:NanoGap(defID)
 	local worst, most = nil, 1 ---@type integer?, number
 	for _, i in ipairs(self.OPEN.LIST) do
 		local CELL = self.OPEN:Get(i)
-		if ECO[CELL.role] and not self:hasNanoPlace(CELL) then
+		if ECO[CELL.role] and not self:hasNanoPlace(CELL) and not self:NanoCrowded(i, defID) then
 			local reach = self:NanoReach(i)
 			if reach > most then
 				worst, most = i, reach
@@ -225,6 +227,38 @@ function BuildingsTM:NanoGap()
 		end
 	end
 	return worst
+end
+
+function BuildingsTM:hasNano(i, defID) --the cell i of ours has a nano turret defID: finished, under way or promised
+	local CELL = self.OPEN:GetMarked(i)
+	return CELL ~= nil and self:countIn(CELL, defID) > 0
+end
+
+--order 58 (pandaro): a nano turret defID in the cell i, that has none, would make one of the squares of 2 x 2 cells
+--that hold it have more than NANO_SHARE of its cells with a nano turret (hasNano, of any role)
+function BuildingsTM:NanoCrowded(i, defID)
+	if self:hasNano(i, defID) then
+		return false
+	end
+	local grid = self.ai.gridgm
+	local X, Z = grid:IndexToGrid(i)
+	for cornerX = X - 1, X do
+		for cornerZ = Z - 1, Z do
+			local count = 1
+			for otherX = cornerX, cornerX + 1 do
+				for otherZ = cornerZ, cornerZ + 1 do
+					local other = (otherX ~= X or otherZ ~= Z) and grid:IsCellInGrid(otherX, otherZ)
+					if other and self:hasNano(grid:GridToIndex(otherX, otherZ), defID) then
+						count = count + 1
+					end
+				end
+			end
+			if count > 4 * NANO_SHARE then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function BuildingsTM:hasNanoPlace(CELL) --a place of a nano turret, not dropped
@@ -779,12 +813,13 @@ function BuildingsTM:FreePlaces(CELLS, count, defID, x, z, LIST)
 end
 
 --the places kept for the nano turret defID in the cells of the energy, free, with their distance from x, z: in LIST as
---FreePlaces gives them, by cell in the order they were opened; how many
+--FreePlaces gives them, by cell in the order they were opened; how many. Not in a cell crowded (NanoCrowded, order 58)
 function BuildingsTM:NanoPlaces(defID, x, z, LIST)
 	local count = 0
 	for _, i in ipairs(self.OPEN.LIST) do
 		local CELL = self.OPEN:Get(i)
-		for n = CELL.base + 1, ECO[CELL.role] and #CELL.STATE or 0 do
+		local eco = ECO[CELL.role] and not self:NanoCrowded(i, defID)
+		for n = CELL.base + 1, eco and #CELL.STATE or 0 do
 			local placeX, placeZ, placeDefID = placeAt(CELL, n)
 			local free = CELL.STATE[n] == 0 and not CELL.DROPPED[n] and not self:failedLately(i * KEY_STEP + n)
 			if placeDefID == defID and free then
@@ -1046,15 +1081,16 @@ function BuildingsTM:NanoReach(i)
 	return least
 end
 
---the cells that may open for the role in CANDIDATES: for a role of NEAR_REACH around x, z; with around, the cells around
+--the cells that may open for the role in CANDIDATES: within reach cells of x, z if given (order 58); for a role of
+--NEAR_REACH around x, z; with around, the cells around
 --x, z (START_REACH); else the cells next to the base (a side in common with a cell of ours not AWAY), or around the start
 --without them; how many
-function BuildingsTM:candidates(role, x, z, around)
+function BuildingsTM:candidates(role, x, z, around, reach)
 	local grid = self.ai.gridgm ---@type table
-	local near = (NEAR_REACH[role] or around) and x and grid:RawPosToIndex(x, z)
+	local near = (reach or NEAR_REACH[role] or around) and x and grid:RawPosToIndex(x, z)
 	local count = 0
 	if near then
-		count = self:addArea(near, NEAR_REACH[role] or START_REACH, count)
+		count = self:addArea(near, reach or NEAR_REACH[role] or START_REACH, count)
 	elseif not around then
 		for _, i in ipairs(self.OPEN.LIST) do
 			for _, j in ipairs(AWAY[self.OPEN:Get(i).role] and NONE or grid.NEIGHBOURS4[i]) do

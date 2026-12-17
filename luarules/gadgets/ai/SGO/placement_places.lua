@@ -49,11 +49,12 @@ end
 
 --the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra
 --place there), or else of the cell, among the ones that may open, that has the closest one. For a role of NEAR_REACH,
---only the cells near x, z. With layer, a tower: only a place with room for it (TowerRoom, order 44)
-function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer)
+--only the cells near x, z. With layer, a tower: only a place with room for it (TowerRoom, order 44). With range (order
+--58, the nano turrets of the lab), only a place within range of x, z, in the cells within it: none else is opened
+function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer, range)
 	local OPEN, CELLS, count = self.ai.buildingstm.OPEN, self.NEAR_CELLS, 0
-	local reach = NEAR_REACH[role]
 	local grid = self.ai.gridgm
+	local reach = range and grid:RangeInCells(range) or NEAR_REACH[role]
 	local here = grid:RawPosToIndex(x, z)
 	if not here then --out of the grid, or on its edge: no cell to be near
 		return nil
@@ -68,10 +69,14 @@ function PlacementTM:PlaceNear(role, defID, builderID, UNIT, x, z, layer)
 		end
 	end
 	local key, placeX, placeZ = self:takeNearest(CELLS, count, defID, builderID, x, z, layer)
+	if key and range and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range then --the closest out of range: none in it
+		self.ai.buildingstm:Release(key, builderID)
+		key = nil
+	end
 	if key then
 		return key, placeX, placeZ
 	end
-	local i = self:openNear(role, defID, UNIT, x, z)
+	local i = self:openNear(role, defID, UNIT, x, z, range)
 	if i then
 		CELLS[1] = i
 		return self:takeNearest(CELLS, 1, defID, builderID, x, z, layer)
@@ -94,8 +99,9 @@ function PlacementTM:PlaceInCell(role, defID, builderID, UNIT, i, layer)
 	return self:takeNearest(CELLS, 1, defID, builderID, POS.x, POS.z, layer)
 end
 
---the same, an extra place in a cell of the lab, the closest to x, z, while the cell has fewer than most of defID
-function PlacementTM:PlaceInLab(defID, builderID, x, z, most)
+--the same, an extra place in a cell of the lab, the closest to x, z, while the cell has fewer than most of defID; with
+--range (order 58), only within range of x, z
+function PlacementTM:PlaceInLab(defID, builderID, x, z, most, range)
 	local buildingstm = self.ai.buildingstm
 	local OPEN, CELLS = buildingstm.OPEN, self.NEAR_CELLS
 	for _, i in ipairs(OPEN.LIST) do
@@ -103,7 +109,9 @@ function PlacementTM:PlaceInLab(defID, builderID, x, z, most)
 		if CELL.role == "lab" and buildingstm:countIn(CELL, defID) < most then
 			CELLS[1] = i
 			local key, placeX, placeZ = self:takeNearest(CELLS, 1, defID, builderID, x, z)
-			if key then
+			if key and range and (placeX - x) ^ 2 + (placeZ - z) ^ 2 > range * range then
+				buildingstm:Release(key, builderID)
+			elseif key then
 				return key, placeX, placeZ
 			end
 		end
@@ -165,14 +173,16 @@ function PlacementTM:openCell(role, defID, UNIT) --the best cell for the role wi
 end
 
 --of the cells that may open for the role, the one with the place for defID closest to x, z, opened; nil if none. Only
---for a role of NEAR_REACH: the others open as openCell
-function PlacementTM:openNear(role, defID, UNIT, x, z)
-	if not NEAR_REACH[role] then
+--for a role of NEAR_REACH, or with range (order 58: the cells within it, and only if that place is within it): the
+--others open as openCell
+function PlacementTM:openNear(role, defID, UNIT, x, z, range)
+	if not NEAR_REACH[role] and not range then
 		return self:openCell(role, defID, UNIT)
 	end
 	local buildingstm = self.ai.buildingstm
 	local best, least = nil, math.huge ---@type integer?, number
-	for k = 1, buildingstm:candidates(role, x, z) do
+	local reach = range and self.ai.gridgm:RangeInCells(range)
+	for k = 1, buildingstm:candidates(role, x, z, nil, reach) do
 		local i = buildingstm.CANDIDATES[k] --[[@as integer]]
 		if buildingstm:canOpen(i, role, defID, UNIT) then
 			local PLACES = self.ai.placesgm:Places(role, defID, i)
@@ -183,6 +193,9 @@ function PlacementTM:openNear(role, defID, UNIT, x, z)
 				end
 			end
 		end
+	end
+	if best and range and least > range * range then
+		best = nil
 	end
 	if best then
 		buildingstm:open(best, role, defID)

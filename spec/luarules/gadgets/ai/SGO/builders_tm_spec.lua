@@ -1463,6 +1463,118 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	-- order 58 (pandaro): the lab first, where the nano turret reaches it; then the cells of the energy, at most half of
+	-- every square of 2 x 2 cells; else none
+	describe("the nano turrets of the lab", function()
+		local BUILDPOWER = { job = "buildpower", pending = 2 }
+		local REACH = 400 -- the buildDistance of armnanotc
+
+		-- a lab of name in a cell of its own, finished: its x, z
+		local function labOf(unitID, name)
+			local _, x, z = world.ai.placementtm:Place("lab", ids[name], 90 + unitID % 10, world.ai.armygm.UNITS.armck)
+			create(unitID, name, x, z, 90 + unitID % 10)
+			SgoTeam.finished(world, unitID)
+			return x, z
+		end
+
+		local function nanoCells() -- the cells of the role nano opened
+			local count = 0
+			for _, i in ipairs(buildingstm.OPEN.LIST) do
+				count = count + (buildingstm.OPEN:Get(i).role == "nano" and 1 or 0)
+			end
+			return count
+		end
+
+		-- a nano turret promised in the cell i of the energy, opened for it
+		local function nanoIn(i)
+			buildingstm:open(i, "solar", ids.armsolar)
+			local CELL = buildingstm.OPEN:Get(i)
+			local POS = world.grid.CELLS[i].POS
+			local n = buildingstm:keepPlace(CELL, POS.x, POS.z, ids.armnanotc)
+			CELL.STATE[n] = -999
+		end
+
+		before_each(function()
+			builder.ready = true
+			world.env.DebugGM.BLACKBOX = true
+		end)
+
+		it("goes around the lab of the highest level finished, where it reaches it", function()
+			labOf(600, "armlab")
+			local x, z = labOf(601, "armalab")
+			assert.is_true(builderstm:tryBuildpower(builder, BUILDPOWER))
+			local cmdID, placeX, placeZ = orderOf(20)
+			assert.are.equal(-ids.armnanotc, cmdID)
+			assert.is_true((placeX - x) ^ 2 + (placeZ - z) ^ 2 <= REACH * REACH)
+			assert.matches("nanoplace unit=20 where=lab .* reaches=true", world.echoes[#world.echoes])
+		end)
+
+		it("out of reach of the lab: no cell of nano turrets, nor one near the middle of the base; none", function()
+			labOf(600, "armlab")
+			world.ai.armygm.DEFS[ids.armnanotc].buildDistance = 1
+			assert.is_false(builderstm:tryBuildpower(builder, BUILDPOWER))
+			assert.are.equal(0, nanoCells())
+		end)
+
+		it("with no place around the lab, in a cell of the energy", function()
+			labOf(600, "armlab")
+			world.ai.armygm.DEFS[ids.armnanotc].buildDistance = 1
+			buildingstm:open(cell(2, 2), "solar", ids.armsolar)
+			assert.is_true(builderstm:tryBuildpower(builder, BUILDPOWER))
+			assert.are.equal(-ids.armnanotc, (orderOf(20)))
+			assert.matches("nanoplace unit=20 where=eco .* reaches=false", world.echoes[#world.echoes])
+		end)
+
+		it("in a cell of the energy only if its squares of 2 x 2 have at most 2 cells with one, this one too", function()
+			nanoIn(cell(2, 2))
+			assert.is_false(buildingstm:NanoCrowded(cell(2, 3), ids.armnanotc)) -- one of four, with it two
+			nanoIn(cell(3, 2))
+			assert.is_true(buildingstm:NanoCrowded(cell(3, 3), ids.armnanotc)) -- two of four, with it three
+			assert.is_true(buildingstm:NanoCrowded(cell(2, 3), ids.armnanotc))
+			assert.is_false(buildingstm:NanoCrowded(cell(2, 2), ids.armnanotc)) -- it has one already
+			assert.is_false(buildingstm:NanoCrowded(cell(4, 3), ids.armnanotc)) -- one of four, with it two
+		end)
+
+		it("with no lab and no cell of the energy: none", function()
+			assert.is_false(builderstm:tryBuildpower(builder, BUILDPOWER))
+			assert.are.equal(0, nanoCells())
+		end)
+
+		it("is never made by an expander nor by a helper", function()
+			labOf(600, "armlab")
+			local tactictm = world.ai.tactictm
+			tactictm.Intents = function()
+				return { { name = "buildpower", job = "buildpower", family = "build", pending = 2 } }, 1
+			end
+			tactictm.OpeningOver = function()
+				return true
+			end
+			builder.post = "expansion"
+			builderstm:roleJob(builder)
+			assert.are_not.equal("nano", builder.job)
+			builder.post = nil -- a helper
+			builderstm:roleJob(builder)
+			assert.are_not.equal("nano", builder.job)
+		end)
+
+		it("an eco builder of level 1 with no job of its own follows the eco of level 2", function()
+			local tactictm = world.ai.tactictm
+			tactictm.Intents = function()
+				return {}, 0
+			end
+			tactictm.OpeningOver = function()
+				return true
+			end
+			SgoTeam.place(world, 40, "armack", cell(2, 2))
+			local advanced = SgoTeam.behaviour(world, 40)
+			advanced.post, advanced.job, advanced.ready = "eco", "assist", true
+			eco20()
+			builderstm:leaders()
+			assert.is_true(builderstm:roleJob(builder))
+			assert.are.same({ "follow", 40 }, { builder.job, builder.leaderID })
+		end)
+	end)
+
 	describe("the tower of a group of extractors", function()
 		before_each(function()
 			world.ai.compositiontm = {
@@ -1744,12 +1856,13 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("place the nano turret by the lab finished first, else by the one under way, else the base", function()
 			local placementtm = world.ai.placementtm
-			assert.same({ world.ai.buildingstm:BaseCentre() }, { placementtm:NanoCentre() })
+			local baseX, baseZ = world.ai.buildingstm:BaseCentre()
+			assert.same({ baseX, baseZ, false }, { placementtm:NanoCentre() })
 			create(600, "armlab", 900, 600)
-			assert.same({ 900, 600 }, { placementtm:NanoCentre() })
+			assert.same({ 900, 600, true }, { placementtm:NanoCentre() })
 			create(601, "armlab", 1200, 600)
 			SgoTeam.finished(world, 601)
-			assert.same({ 1200, 600 }, { placementtm:NanoCentre() })
+			assert.same({ 1200, 600, true }, { placementtm:NanoCentre() })
 		end)
 	end)
 
@@ -1796,8 +1909,8 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "tryMex", false, "none" },
 				{ "tryTower", true, 1359, -ids.armllt, 376, 376 },
 				{ "tryPlace", true, 1360, -ids.armllt, 392, 376 },
-				{ "tryBuildpower", true, 524, -ids.armnanotc, 184, 392 },
-				{ "tryBuildpower", true, 520, -ids.armnanotc, 184, 344 },
+				{ "tryBuildpower", false, "none" }, -- order 58: no lab, no cell of the energy: none
+				{ "tryBuildpower", false, "none" },
 			}, GOT)
 		end)
 	end)
@@ -1901,8 +2014,8 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 			assert.are.same({
 				{ "mex", true, -1, -3, 300, 300, "Mex(table,3,nil,nil,nil)" },
-				{ "buildpower", true, 1290, -12, 392, 392, "NanoCentre() PlaceNear(nano,12,42,table,384,384)" },
-				{ "energy", true, 513, -4, 56, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own
+				{ "buildpower", false, "none", nil, nil, nil, "NanoCentre()" }, -- order 58: no lab, no cell of the energy
+				{ "energy", true, 1281, -4, 360, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own (order 58: no nano cell before it)
 				{ "defence", false, "none", nil, nil, nil, "" },
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
 				{ "rolelab", false, "none", nil, nil, nil, "RoleLab()" },
@@ -1911,23 +2024,23 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "mex2", false, "none", nil, nil, nil, "" },
 				{ "fusion", false, "none", nil, nil, nil, "" },
 				{ "aconverter", false, "none", nil, nil, nil, "" },
-				{ "storage", true, 1538, 10, 8, 384, "NearBase(mix,11,table) PlaceNear(mix,11,52,table,384,384)" },
-				{ "mstorage", true, 1546, 10, 264, 384, "NearBase(mix,14,table) PlaceNear(mix,14,53,table,384,384)" },
-				{ "converter", true, 1547, -15, 448, 544, "NearBase(mix,15,table) PlaceNear(mix,15,54,table,384,384)" },
+				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,52,table,384,384)" },
+				{ "mstorage", true, 522, 10, 264, 384, "NearBase(mix,14,table) PlaceNear(mix,14,53,table,384,384)" },
+				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,54,table,384,384)" },
 				{ "radar", false, "none", nil, nil, nil, "" },
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
-				{ "startEnergy", true, 514, -4, 136, 312, "Place(solar,4,57,table)" },
+				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,57,table)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
 				{ "converter", false, "none", nil, nil, nil, "" },
 				{ "mstorage", false, "none", nil, nil, nil, "" },
-				{ "nano", false, "none", nil, nil, nil, "" },
-				{ "lab", true, 2305, -5, 576, 576, "Place(lab,5,63,table)" },
+				{ "nano", true, 1285, -12, 456, 376, "NanoCentre()" }, -- order 58: a cell of the energy
+				{ "lab", true, 769, -5, 192, 576, "Place(lab,5,63,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
-				{ "assistNano", true, "none", 25, 42, nil, "" },
+				{ "assistNano", true, "none", 25, 62, nil, "" },
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
-				{ "baseRadar", true, 1548, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,68,table,384,384)" },
+				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,68,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
 			}, GOT)
 		end)
