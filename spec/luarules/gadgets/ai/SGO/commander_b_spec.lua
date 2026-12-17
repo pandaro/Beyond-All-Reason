@@ -636,11 +636,12 @@ describe("SGO CommanderB (order 49)", function()
 				self.VOTES[1] = { i = world.grid:RawPosToIndex(800, 384) }
 				return 1
 			end
-			builderstm.mayDefend, builderstm.safeTower = function()
-				return true
-			end, function()
-				return true
-			end
+			builderstm.mayDefend, builderstm.safeTower =
+				function()
+					return true
+				end, function()
+					return true
+				end
 			builderstm.voteLine = function() end
 			world.ai.placementtm.Taken = function() end
 			world.ai.placementtm.PlaceInCell = function()

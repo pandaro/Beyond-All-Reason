@@ -996,7 +996,12 @@ function MilitaryTM:lineTower(x, z)
 	end
 	for _, CARD in ipairs(cellX and self.ai.alliesam:List(self.teamId, "turret") or NO_BUILDERS) do
 		local range = CARD.UNIT.RANGE.G
-		if CARD.finished and CARD.x and range > 0 and Toolbox.DistanceSquared(CARD.x, CARD.z, cellX, cellZ) <= range * range then
+		if
+			CARD.finished
+			and CARD.x
+			and range > 0
+			and Toolbox.DistanceSquared(CARD.x, CARD.z, cellX, cellZ) <= range * range
+		then
 			return CARD.id
 		end
 	end
