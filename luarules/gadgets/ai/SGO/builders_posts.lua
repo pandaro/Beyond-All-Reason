@@ -318,7 +318,7 @@ function BuildersTM:follow(builder, leader)
 	end
 	self:release(builder)
 	builder:Follow(leader.id)
-	builder.need = "follow"
+	builder.need, builder.checkFrame = "follow", spGetGameFrame() --order 60: an eco looks at its jobs again (ecoRecheck)
 	return true
 end
 

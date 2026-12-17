@@ -521,14 +521,34 @@ function BuildersTM:roleJob(builder)
 	elseif tactictm:RoleEnergy(role) and self:tryEnergy(builder, ROLE_ENERGY) then
 		builder.need = "energy:" .. role
 		return true
-	elseif role == "eco" and self:nanoFirst(builder) then
-		return true
 	elseif role == "eco" then --order 58: with no job of its own it helps as a helper (helpJob)
-		return self:intentJob(builder, true) or self:helpJob(builder)
+		return self:ecoJob(builder) or self:helpJob(builder)
 	elseif role == "expansion" then
 		return self:expansionJob(builder)
 	end
 	return self:helpJob(builder)
+end
+
+--the jobs of its own of an eco builder of level 1 after the opening (roleJob): the lab or the nano turret (nanoFirst),
+--then the intents but the extractors; true if taken. Order 60: while it follows, again every HELP_RECHECK (ecoRecheck)
+function BuildersTM:ecoJob(builder)
+	return self:nanoFirst(builder) or self:intentJob(builder, true)
+end
+
+--an eco builder of level 1 that follows (helpJob) looks at its jobs (ecoJob, order 60: the four eco of the 59-guarda
+--followed the eco of level 2 from the 16' to the end, no nano made): one it can do, it leaves and does it, a line
+--ecoleave of the black box; else it goes on following, no new order
+function BuildersTM:ecoRecheck(builder, frame)
+	builder.checkFrame = frame
+	local leaderID = builder.leaderID
+	if not self:ecoJob(builder) then
+		return
+	end
+	self.counts.leftHelp = self.counts.leftHelp + 1
+	if DebugGM.BLACKBOX then
+		local text = string.format("unit=%d leader=%s need=%s", builder.id, tostring(leaderID), tostring(builder.need))
+		DebugGM.BB(frame, self.teamId, "ecoleave", text)
+	end
 end
 
 --the intent lab or buildpower of TacticTM, the higher first, if there is one (its rule true): taken, true. The lab too
@@ -1553,9 +1573,13 @@ function BuildersTM:Update()
 			retries = retries + 1
 		elseif builder.ready then
 			local recheck = builder.opening and OPENING_RECHECK or HELP_RECHECK
-			if builder.helping and frame - builder.checkFrame > recheck and retries < allowed then
+			local due = frame - builder.checkFrame > recheck and retries < allowed
+			if builder.helping and due then
 				retries = retries + 1
 				self:recheck(builder, frame)
+			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
+				retries = retries + 1
+				self:ecoRecheck(builder, frame)
 			end
 			if builder.job and frame - builder.orderFrame > ORDER_GRACE then
 				self:check(builder)
