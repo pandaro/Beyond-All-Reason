@@ -25,6 +25,9 @@ local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of lev
 					addLabs(ai.armygm.DEFS[defId], true)
 				end
 			end
+			for _, defId in ipairs(ai.lotsgm:Candidates(LAB.defId, "engineer") or {}) do --order 60
+				BEHAVIOURS[ai.armygm.DEFS[defId].name] = { BuildersB }
+			end
 		end
 	end
 end

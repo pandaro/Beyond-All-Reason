@@ -26,6 +26,8 @@ function BuildersB:Init()
 	self.id = engineUnit:ID() ---@type integer
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
 	self.isCommander = self.UNIT.category == "commander" ---@type boolean
+	--order 60: an engineer of level 2 (LotsGM), it only reclaims (BuildersTM:engineerJob)
+	self.engineer = self.ai.lotsgm:PurposeOf(self.UNIT.defId) == "engineer" ---@type boolean
 	self.ready = false ---@type boolean built
 	self.exit = nil ---@type integer? its place in the order the builders came out (BuildersTM:Ready)
 	self.waiting = false ---@type boolean built, without a job: BuildersTM tries again in its turns
@@ -53,6 +55,7 @@ function BuildersB:Init()
 	self.BUILD_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, facing
 	self.GUARD_PARAMS = { 0 } ---@type number[] also of a reclaim
 	self.MOVE_PARAMS = { 0, 0, 0 } ---@type number[]
+	self.AREA_PARAMS = { 0, 0, 0, 0 } ---@type number[] x, y, z, radius (ReclaimArea)
 	self.COMMANDS, self.PARAMS, self.OPTIONS = {}, {}, {} ---@type integer[], table[], integer[] a queue (order)
 	self.MOVES = {} ---@type number[][] the places of its MOVE commands (queueMove)
 	self:SetPriority(PRIORITY)
@@ -74,6 +77,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
 	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)
 	self.leaderID = nil ---@type integer? the builder that it follows (Follow)
+	self.rezCell = nil ---@type integer? the cell of wrecks of an engineer (ReclaimArea)
 	self.waiting = false
 end
 
@@ -89,6 +93,23 @@ function BuildersB:Fight(x, z) --it goes to x, z by FIGHT (order 59: it repairs 
 	MOVE[1], MOVE[2], MOVE[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(self.id, CMD.FIGHT, MOVE, 0, "1-1")
 	self.orderFrame = spGetGameFrame()
+end
+
+function BuildersB:Position() --x, z; nil if it is gone (MilitaryTM:RezCell, of an engineer)
+	local x, _, z = spGetUnitPosition(self.id)
+	return x, z
+end
+
+--order 60: an engineer reclaims the area x, z, radius (its cell of wrecks i): job wrecks
+function BuildersB:ReclaimArea(i, x, z, radius)
+	self:Clear()
+	self.job, self.rezCell = "wrecks", i
+	self.lastJob = "wrecks"
+	local AREA = self.AREA_PARAMS
+	AREA[1], AREA[2], AREA[3], AREA[4] = x, spGetGroundHeight(x, z), z, radius
+	self.game:GiveOrder(self.id, CMD.RECLAIM, AREA, 0, "1-1")
+	self.orderFrame = spGetGameFrame()
+	self.lastOrder = "wrecks " .. i
 end
 
 function BuildersB:Wait() --no job to give it now

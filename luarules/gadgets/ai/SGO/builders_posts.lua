@@ -48,8 +48,9 @@ local function levelOf(builder)
 end
 
 --a builder of a post or a helper: not the commander, out (exit), not fled, not on its way to an ally
-function BuildersTM:counted(builder)
+function BuildersTM:counted(builder) --order 60: not an engineer (engineerJob)
 	return not builder.isCommander
+		and not builder.engineer
 		and builder.exit ~= nil
 		and not builder.home
 		and self.ai.tactictm.T2.GIFT.unitID ~= builder.id

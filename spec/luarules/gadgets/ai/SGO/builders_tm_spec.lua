@@ -1577,6 +1577,38 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ "follow", 40 }, { builder.job, builder.leaderID })
 		end)
 
+		-- order 60 (pandaro): the engineers of level 2, as rez only for the reclaim
+		it("an engineer: RECLAIM on its cell of wrecks; none, it helps the eco of level 2; wrecks again, it reclaims", function()
+			local CELL = cell(2, 3) ---@type integer?
+			world.ai.militarytm.RezCell = function()
+				return CELL
+			end
+			world.ai.tactictm.OpeningOver = function()
+				return true
+			end
+			SgoTeam.place(world, 40, "armack", cell(2, 2))
+			local advanced = SgoTeam.behaviour(world, 40)
+			advanced.post, advanced.job, advanced.ready = "eco", "assist", true
+			world.units[40].cmd = CMD.GUARD
+			builderstm:leaders()
+			SgoTeam.place(world, 50, "armfark", cell(3, 3))
+			local engineer = SgoTeam.behaviour(world, 50)
+			engineer.engineer, engineer.ready = true, true
+			builderstm:assign(engineer)
+			local POS = world.grid.CELLS[cell(2, 3)].POS
+			assert.are.same({ CMD.RECLAIM, POS.x, POS.z }, { orderOf(50) })
+			assert.are.same({ "wrecks", cell(2, 3) }, { engineer.job, engineer.rezCell })
+			CELL, world.units[50].cmd, world.frame = nil, nil, 100 -- the area reclaimed, no more wrecks
+			builderstm:Update()
+			assert.are.same({ "follow", 40, nil }, { engineer.job, engineer.leaderID, engineer.rezCell })
+			assert.are.equal(CMD.GUARD, (orderOf(50)))
+			world.units[50].cmd = CMD.GUARD
+			CELL, world.frame = cell(2, 3), 100 + HELP_RECHECK + world.env.Schedule.STEP -- wrecks again
+			builderstm:Update()
+			assert.are.same({ "wrecks", CMD.RECLAIM }, { engineer.job, (orderOf(50)) })
+			assert.is_nil(builderstm:counted(engineer) or nil) -- no post
+		end)
+
 		-- order 60 (pandaro): the T2 first
 		it("an eco with the T2 due and the nano wanted: the T2", function()
 			labOf(600, "armlab")

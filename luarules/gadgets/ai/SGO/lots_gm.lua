@@ -3,7 +3,7 @@
 --make is for CompositionTM, when to make it for TacticTM
 LotsGM = class(Module)
 
-LotsGM.PURPOSES = { "builder", "rez", "scout", "army" } ---@type string[]
+LotsGM.PURPOSES = { "builder", "rez", "scout", "army", "engineer" } ---@type string[]
 
 --TEMPORARY, the thresholds of a scout: a first tuning on the T1 units. Fast, far sighted and with little dps (the dps per
 --metal does not tell: armflea has the most of armlab)
@@ -54,6 +54,8 @@ end
 function LotsGM.PurposeOfUnit(UNIT, UNITS)
 	if UNIT.isImmobile then
 		return nil
+	elseif LotsGM.IsEngineer(UNIT, UNITS) then
+		return "engineer"
 	elseif UNIT.category == "con" then
 		return "builder"
 	elseif UNIT.category == "rez" or LotsGM.LaysMines(UNIT, UNITS) then
@@ -76,6 +78,23 @@ function LotsGM:classify()
 	for defId, UNIT in ipairs(armygm.DEFS) do
 		self.PURPOSE_OF[defId] = LotsGM.PurposeOfUnit(UNIT, armygm.UNITS)
 	end
+end
+
+--order 60: an engineer of level 2 (armfark, corfast, legaceb): a mobile builder (con or engineer of ArmyGM) of level 2
+--or more that builds something, but no extractor of level 2 or more (UNITS: ArmyGM.UNITS)
+function LotsGM.IsEngineer(UNIT, UNITS)
+	if UNIT.category ~= "con" and UNIT.category ~= "engineer" or (UNIT.techLevel or 1) < 2 or not UNITS then
+		return false
+	elseif #(UNIT.BUILDS or {}) == 0 then
+		return false
+	end
+	for _, name in ipairs(UNIT.BUILDS) do
+		local BUILT = UNITS[name] ---@type table?
+		if BUILT and BUILT.category == "mex" and (BUILT.techLevel or 1) >= 2 then
+			return false
+		end
+	end
+	return true
 end
 
 --a mobile builder of no lab (engineer of ArmyGM) that builds a mine: armmlv, cormlv, legmlv

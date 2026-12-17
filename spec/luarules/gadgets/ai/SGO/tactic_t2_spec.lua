@@ -600,6 +600,47 @@ describe("SGO the level 2", function()
 		end)
 	end)
 
+	-- order 60 (pandaro): the engineers of the advanced lab without a T1 lab
+	describe("the engineers", function()
+		it("are made without a T1 lab finished, as the rez wanted on their mobility, 3 at most", function()
+			world.env.DebugGM.BLACKBOX = true
+			world.ai.tactictm.Pick = function()
+				return nil
+			end
+			local composition = world.ai.compositiontm.Builder
+			world.ai.compositiontm.Builder = function(self, labDefId, purpose)
+				if purpose == "engineer" then
+					return ids.armfark, 1
+				end
+				return composition(self, labDefId, purpose)
+			end
+			local WANT, HAVE = 5, 0
+			world.ai.militarytm.RezWant = function(_, mtype)
+				assert.are.equal("bot", mtype)
+				return WANT
+			end
+			labstm.Alive = function(_, purpose)
+				return purpose == "engineer" and HAVE or 0
+			end
+			labstm.Queued = function()
+				return 0
+			end
+			local LAB = labstm.LABS[lab("armalab", cell(3, 2)).id]
+			local BATCH = tactictm:EngineerBatch(LAB, labstm)
+			assert.are.same({ "engineer", 1 }, { BATCH.type, BATCH.size })
+			assert.are.equal(1, #lines("engineer lab=" .. LAB.id .. " name=armfark have=0 want=3"))
+			HAVE = 2
+			assert.is_not_nil(tactictm:EngineerBatch(LAB, labstm))
+			HAVE = 3 -- never more than 3
+			assert.is_nil(tactictm:EngineerBatch(LAB, labstm))
+			WANT, HAVE = 1, 1
+			assert.is_nil(tactictm:EngineerBatch(LAB, labstm))
+			HAVE = 0
+			lab("armlab", cell(2, 2)) -- a T1 lab finished: none
+			assert.is_nil(tactictm:EngineerBatch(LAB, labstm))
+		end)
+	end)
+
 	describe("the advanced economy", function()
 		local con ---@type table an advanced builder of ours
 

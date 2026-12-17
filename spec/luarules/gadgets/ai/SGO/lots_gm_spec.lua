@@ -148,6 +148,19 @@ describe("SGO LotsGM", function()
 			assert.is_nil(env.LotsGM.PurposeOfUnit(SEER, UNITS))
 		end)
 
+		-- order 60: the engineers of level 2
+		it("is engineer for a builder of level 2 with no extractor of level 2: armfark, corfast; not corack", function()
+			local UNITS = { cormex = { category = "mex", techLevel = 1 }, cormoho = { category = "mex", techLevel = 2 } }
+			local function purpose(category, level, BUILDS)
+				local UNIT = { category = category, techLevel = level, isImmobile = false, BUILDS = BUILDS }
+				return env.LotsGM.PurposeOfUnit(UNIT, UNITS)
+			end
+			assert.are.equal("engineer", purpose("engineer", 2, { "cormex" })) -- armfark
+			assert.are.equal("engineer", purpose("con", 2, { "cormex", "corlab" })) -- corfast
+			assert.are.equal("builder", purpose("con", 2, { "cormex", "cormoho" })) -- corack
+			assert.are.equal("builder", purpose("con", 1, { "cormex" })) -- corck
+		end)
+
 		it("is not scout for one that is too slow, short sighted or strong", function()
 			local function purpose(changes)
 				local UNIT = { category = "attack", isImmobile = false, speed = 150, sightDistance = 600 }

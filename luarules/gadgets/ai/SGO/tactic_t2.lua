@@ -314,6 +314,45 @@ function TacticTM:T1Batch(rec, executor)
 	return false
 end
 
+--order 60 (pandaro: "better some T2 engineers than none, treated as rez but only for the reclaim"): with no T1 lab of
+--ours finished (not of planes) the advanced lab makes engineers (LotsGM: armfark, corfast, legaceb) while the ones alive
+--or ordered are fewer than the rez wanted on their mobility (MilitaryTM:RezWant, whatever the labs make), ENGINEERS_MOST
+--at most (EngineerBatch); a line engineer of the black box a batch
+local ENGINEERS_MOST = 3
+local ENGINEER_BATCH = { type = "engineer", size = 1 } ---@type table
+
+function TacticTM:T1Ready() --a T1 lab of ours finished, not of planes
+	local UNITS = self.ai.armygm.UNITS
+	for _, rec in pairs(self.ai.labstm:Labs()) do
+		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
+			return true
+		end
+	end
+	return false
+end
+
+--the batch of engineers of the advanced lab rec (see ENGINEERS_MOST) that executor:Accept takes; nil if none
+function TacticTM:EngineerBatch(rec, executor)
+	if not TacticTM.IsAdvanced(rec.UNIT) or self:T1Ready() then
+		return nil
+	end
+	local defId = self.ai.compositiontm:Builder(rec.UNIT.defId, "engineer")
+	if not defId then
+		return nil
+	end
+	local labstm = self.ai.labstm
+	local want = math.min(ENGINEERS_MOST, self.ai.militarytm:RezWant(self.ai.armygm.DEFS[defId].mtype))
+	local have = labstm:Alive("engineer") + labstm:Queued("engineer")
+	if have >= want or not executor:Accept(ENGINEER_BATCH, rec) then
+		return nil
+	end
+	if DebugGM.BLACKBOX then
+		local text = string.format("lab=%d name=%s have=%d want=%d", rec.id, self.ai.armygm.DEFS[defId].name, have, want)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "engineer", text)
+	end
+	return ENGINEER_BATCH
+end
+
 function TacticTM:firstT2Lost() --the first advanced builder came out and died
 	local first = self.T2.BUILDERS[1]
 	return first ~= nil and self.ai.builderstm.BUILDERS[first] == nil

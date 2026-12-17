@@ -604,7 +604,7 @@ describe("SGO LabsTM and LabsB", function()
 			world.frame = 1800
 			labstm:writeStats(1800)
 			assert.matches(
-				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=2,rez=0,scout=0,army=0" .. " out=builder=1,rez=0",
+				"^%[SGO labs%] team=1 frame=1800 labs=1 asked=builder=2,rez=0,scout=0,army=0,engineer=0" .. " out=builder=1,rez=0",
 				world.echoes[1]
 			)
 			assert.matches("out=builder=1,rez=0", world.echoes[1])

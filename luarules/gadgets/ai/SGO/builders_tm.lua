@@ -269,7 +269,7 @@ function BuildersTM:Ready(builder)
 		return
 	end
 	local event = built and not builder.isCommander and not advanced and tactictm:BuilderOut(builder)
-	if built and advanced then
+	if built and advanced and not builder.engineer then
 		tactictm:T2BuilderOut(builder)
 	end
 	self:posts(builder)
@@ -464,7 +464,12 @@ end
 --urgent order not started it takes first if it may (urgentOrder). With nothing, it waits: written once, and the turns
 --look for a job again
 function BuildersTM:assign(builder)
-	if self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
+	if builder.engineer then --order 60: it only reclaims, or helps
+		if not self:engineerJob(builder) then
+			builder:Wait()
+		end
+		return
+	elseif self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
 		return
 	elseif self.FACTION and self:pairJob(builder) then
 		return
@@ -584,6 +589,37 @@ function BuildersTM:ecoRecheck(builder, frame)
 		local text = string.format("unit=%d leader=%s need=%s", builder.id, tostring(leaderID), tostring(builder.need))
 		DebugGM.BB(frame, self.teamId, "ecoleave", text)
 	end
+end
+
+--order 60 (pandaro: treated as rez, only for the reclaim): an engineer of level 2 reclaims its cell of wrecks (as the
+--rez that reclaims, MilitaryTM:RezCell: safe, the closest to the base, one a cell for the rez and the engineers) by
+--RECLAIM on its area, a job wrecks; else it helps the builders of level 2 as a helper (helpTarget), and looks at the
+--wrecks again every HELP_RECHECK (Update). True if it has a job
+function BuildersTM:engineerJob(builder)
+	if self:engineerWrecks(builder) then
+		return true
+	end
+	local leader = self:helpTarget(builder)
+	if not leader then
+		return false
+	end
+	self:follow(builder, leader)
+	builder.need = "engineer:help"
+	return true
+end
+
+function BuildersTM:engineerWrecks(builder) --its cell of wrecks (engineerJob), RECLAIM on it: true if so
+	local i = self.ai.militarytm:RezCell(builder)
+	if not i then
+		builder.rezCell = nil
+		return false
+	end
+	local grid = self.ai.gridgm
+	local POS = grid.CELLS[i].POS
+	self:release(builder)
+	builder:ReclaimArea(i, POS.x, POS.z, grid.gridSize * 0.71)
+	builder.need = "engineer:wrecks"
+	return true
 end
 
 --the intent lab or buildpower of TacticTM, the higher first, if there is one (its rule true): taken, true. The lab too
@@ -1615,6 +1651,10 @@ function BuildersTM:Update()
 			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
 				retries = retries + 1
 				self:ecoRecheck(builder, frame)
+			elseif due and builder.job == "follow" and builder.engineer then
+				retries = retries + 1
+				builder.checkFrame = frame
+				self:engineerWrecks(builder)
 			end
 			if builder.job and frame - builder.orderFrame > ORDER_GRACE then
 				self:check(builder)
@@ -1797,6 +1837,10 @@ function BuildersTM:check(builder)
 		end
 	elseif builder.job == "follow" then
 		if cmdID == nil then --the one it follows is gone
+			self:Ready(builder)
+		end
+	elseif builder.job == "wrecks" then
+		if cmdID ~= CMD.RECLAIM then --the area reclaimed: the next cell
 			self:Ready(builder)
 		end
 	elseif builder.job == "reclaim" then
@@ -2065,6 +2109,7 @@ function BuildersTM:pushRepair()
 		local free = builder.ready
 			and builder.waiting
 			and not builder.home
+			and not builder.engineer
 			and (builder.post ~= "expansion" or expander)
 		local front = free
 			and unitX

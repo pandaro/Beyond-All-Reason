@@ -198,8 +198,13 @@ function MilitaryTM:rezCellGood(support, i, x, z)
 	return self.ai.mapgm:Reachable(support.UNIT.mtype, x, z, POS.x, POS.z)
 end
 
-function MilitaryTM:rezCellTaken(support, i) --another rez of ours has the cell
+function MilitaryTM:rezCellTaken(support, i) --another rez of ours has the cell, or an engineer (order 60)
 	for _, OTHER in ipairs(self.squadstm.SUPPORTS) do
+		if OTHER ~= support and OTHER.rezCell == i then
+			return true
+		end
+	end
+	for _, OTHER in ipairs(self.ai.builderstm.LIST) do
 		if OTHER ~= support and OTHER.rezCell == i then
 			return true
 		end
