@@ -1,3 +1,4 @@
+shard_include("toolbox")
 shard_include("faction_lists")
 
 shard_include("openings")
@@ -14,7 +15,7 @@ local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is
 --TEMPORARY: elmos from the middle of the base beyond which a builder leaves the intents of the base (energy, storage,
 --buildpower) to a builder within them, if there is one: else the walk back takes minutes. Within it is in the base
 --(InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance (order 14)
-local BASE_REACH = 1500 --@tune 750 3000
+local BASE_REACH = Toolbox.BASE_REACH
 --the intents to build that an eco builder takes (TacticTM:BuilderRole), by their kind, wherever (order 14): energy,
 --storages, converters, nano turrets, labs. Never a tower, an extractor, an order, a radar. The ones of the base that a
 --builder of the expansion leaves are BASE_JOBS
@@ -128,6 +129,7 @@ function BuildersTM:Init()
 	self.ROAD_XS, self.ROAD_ZS = {}, {} ---@type number[], number[] the places whose road is measured (PathGM:ClosestByRoad)
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
+	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
 	self:initVote() --builders_vote.lua
 	self:initPosts() --builders_posts.lua
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID
@@ -234,7 +236,7 @@ function BuildersTM:Remove(builder) --dead, or no longer ours: its post left (bu
 	end
 	self:release(builder)
 	self.BUILDERS[builder.id] = nil
-	self.STATIC_NEXT[builder.id] = nil
+	self.STATIC_NEXT[builder.id], self.STATIC_HOLE[builder.id] = nil, nil
 	self.ai.controlam:TeamBuilder(self.teamId, builder.id, false)
 	for n, other in ipairs(self.LIST) do
 		if other == builder then

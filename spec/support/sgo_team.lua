@@ -731,7 +731,8 @@ local function newAI(world)
 			},
 		},
 	}
-	-- StaticAM: world.weak (INDEX, paths) and world.breaches (target cell -> the cells of its path)
+	-- StaticAM: world.weak (INDEX, paths) and world.breaches (base target cell -> the cells of its path, free too);
+	-- world.inBases (x, z -> in a base of the alliance, none without it)
 	ai.staticam = {
 		version = 0,
 		Weak = function()
@@ -746,6 +747,12 @@ local function newAI(world)
 		end,
 		Breach = function(_, i)
 			return 0, world.breaches[i]
+		end,
+		FreePath = function(_, i)
+			return world.breaches[i]
+		end,
+		InBases = function(_, x, z)
+			return world.inBases ~= nil and world.inBases(x, z)
 		end,
 		-- world.traffic: cell -> the traffic there
 		Traffic = function(_, i)

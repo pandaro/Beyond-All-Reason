@@ -1869,6 +1869,31 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(builderstm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
 		end)
 
+		-- order 54: with the breach open almost always, a static does the round between two urgent towers
+		it("staticJob: after an urgent tower the round first, the urgent again when the round gives nothing", function()
+			local CALLS, round = {}, true
+			builderstm.frontNano = function()
+				return false
+			end
+			builderstm.frontTower = function(_, _, urgent)
+				CALLS[#CALLS + 1] = urgent and "hole" or "tower"
+				return urgent
+			end
+			builderstm.staticEconomy = function()
+				return true
+			end
+			builderstm.staticTry = function(_, _, job)
+				CALLS[#CALLS + 1] = job
+				return round
+			end
+			for _ = 1, 3 do
+				assert.is_true(builderstm:staticJob(builder))
+			end
+			round = false
+			assert.is_true(builderstm:staticJob(builder))
+			assert.same({ "hole", "radar", "hole", "aa1", "aa2", "flak", "radar", "hole" }, CALLS)
+		end)
+
 		-- order 39: the towers of the ground of a static on the cells of our section of the front
 		describe("frontTower", function()
 			local income
@@ -2075,7 +2100,7 @@ describe("SGO BuildersTM and BuildersB", function()
 						return i
 					end
 					world.breaches[cell(2, 2)] = { cell(4, 1), cell(4, 2), cell(3, 2), cell(2, 2) }
-					builderstm.InBase = function(_, x)
+					world.inBases = function(x)
 						return x < 512
 					end
 					assert.is_true(builderstm:frontTower(builder, true))
@@ -2100,6 +2125,25 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.truthy(string.find(world.echoes[#world.echoes - 1], "towerlook path=0 breach=0", 1, true))
 				end
 			)
+
+			-- order 54: the free paths to every base of the alliance, each team its part in its lane
+			it("the breach: the part in our lane of a free path to the base of an ally; a path covered now is closed", function()
+				world.inBases = function(x)
+					return x > 900 -- the base of the ally at the east
+				end
+				world.ai.buildingstm.InLane = function(_, _, z)
+					return z < 512 -- our lane: the first two rows
+				end
+				world.breaches[cell(4, 3)] = { cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 3) } -- to the ally
+				world.breaches[cell(4, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1), cell(4, 1) } -- to us
+				assert.equal(5, builderstm:openBreach()) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
+				SgoTeam.place(world, 904, "armllt", 1, 1152, 128) -- covers 4, 1 only: the path to us is closed
+				assert.equal(2, builderstm:openBreach())
+				assert.same({ 128, 384 }, { builderstm.BREACH_X[1], builderstm.BREACH_X[2] })
+				assert.is_true(builderstm.breachPath)
+				world.breaches = {}
+				assert.same({ 0, false }, { builderstm:openBreach(), builderstm.breachPath })
+			end)
 
 			it("the choke: the part of the width of a neck of our lane in range, while no tower covers it", function()
 				SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 896, z = 384 } }, {

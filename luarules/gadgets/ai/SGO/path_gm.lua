@@ -101,26 +101,27 @@ end
 
 --the shortest paths from the cells SOURCES to all the others, on the steps of LINKS (index -> the cells one step from it),
 --with COSTS (a dense layer of integers from 0, nil for none) added to every step into a cell; of two paths as long, the
---one by the lowest index. How many cells it reached: they are the first ones of ORDER
-function PathGM:Dijkstra(LINKS, SOURCES, COSTS)
-	local VALUES = COSTS and COSTS.VALUES
+--one by the lowest index. CLOSED (a dense layer, nil for none): a cell over 0 is never entered, nor a source (order 54).
+--How many cells it reached: they are the first ones of ORDER
+function PathGM:Dijkstra(LINKS, SOURCES, COSTS, CLOSED)
+	local VALUES, SHUT = COSTS and COSTS.VALUES, CLOSED and CLOSED.VALUES
 	self:reset(DIAGONAL + 1 + (COSTS and COSTS:Max() or 0))
 	for _, i in ipairs(SOURCES) do
-		if self.DISTANCE[i] == FAR then --a source can be there twice
+		if self.DISTANCE[i] == FAR and not (SHUT and SHUT[i] > 0) then --a source can be there twice
 			self:push(i, 0, 0, 0)
 		end
 	end
 	local n, distance, empty = 0, 0, 0
 	while empty < self.ring do --after as many empty buckets in a row there is nothing: no step is longer
 		local before = n
-		n = self:lookBucket(LINKS, distance, n, VALUES)
+		n = self:lookBucket(LINKS, distance, n, VALUES, SHUT)
 		empty = n > before and 0 or empty + 1
 		distance = distance + 1
 	end
 	return n
 end
 
-function PathGM:lookBucket(LINKS, distance, n, COSTS) --the cells at this distance, in order after the n-th; return the last
+function PathGM:lookBucket(LINKS, distance, n, COSTS, SHUT) --the cells at this distance, in order after the n-th; the last
 	local slot = distance % self.ring
 	local bucket, count = self.BUCKETS[slot], self.COUNTS[slot]
 	local DISTANCE, ORDER = self.DISTANCE, self.ORDER
@@ -130,24 +131,26 @@ function PathGM:lookBucket(LINKS, distance, n, COSTS) --the cells at this distan
 		if DISTANCE[i] == distance then --not if a shorter path was found after
 			n = n + 1
 			ORDER[n] = i
-			self:relax(i, LINKS[i], distance, COSTS)
+			self:relax(i, LINKS[i], distance, COSTS, SHUT)
 		end
 	end
 	return n
 end
 
 --a step of j - i indexes is straight if it is 1 or sideZ: the cells are next to each other
-function PathGM:relax(i, list, distance, COSTS)
+function PathGM:relax(i, list, distance, COSTS, SHUT)
 	local DISTANCE, FROM, sideZ = self.DISTANCE, self.FROM, self.sideZ
 	for k = 1, #list do
 		local j = list[k]
-		local step = j - i
-		local straight = step == 1 or step == -1 or step == sideZ or step == -sideZ
-		local next = distance + (straight and STRAIGHT or DIAGONAL) + (COSTS and COSTS[j] or 0)
-		if next < DISTANCE[j] then
-			self:push(j, next, next, i)
-		elseif next == DISTANCE[j] and i < FROM[j] then --of two paths as long, the one by the lowest index
-			FROM[j] = i
+		if not (SHUT and SHUT[j] > 0) then
+			local step = j - i
+			local straight = step == 1 or step == -1 or step == sideZ or step == -sideZ
+			local next = distance + (straight and STRAIGHT or DIAGONAL) + (COSTS and COSTS[j] or 0)
+			if next < DISTANCE[j] then
+				self:push(j, next, next, i)
+			elseif next == DISTANCE[j] and i < FROM[j] then --of two paths as long, the one by the lowest index
+				FROM[j] = i
+			end
 		end
 	end
 end

@@ -6,7 +6,12 @@ shard_include("debug_gm")
 --knows; it decides nothing. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times
 --how close the cell was to our territory then. The traffic of a cell is read as its share of the cell with the most of
 --the second (the busiest cell is 1, the others in proportion), rounded to a tenth: at most 10 steps, and under 0.05 it
---is 0. It halves in HALF_LIFE frames of the game: the enemies of now are the blobs of BlobsAM
+--is 0. It halves in HALF_LIFE frames of the game: the enemies of now are the blobs of BlobsAM.
+--The free paths (order 54, pandaro: the bases must never be reached at cost 0): a cell is closed when its centre is in
+--the range on the ground of a tower of the alliance, finished, under way or that a builder of an AI of ours goes to make
+--(as BuildersTM:coveredAt), and it is out of the bases (InBases); a free path enters no closed cell. Of every base, the
+--shortest free path from the entries (FreePath); of every cell, whether a free path goes from it to a base and the next
+--cell of the shortest (FreeNext). Made again only when the closed cells, the entries or the targets change
 StaticAM = class(Module)
 
 local MTYPE = "bot" --the ground of the paths (ControlAM): the widest of the land
@@ -21,6 +26,7 @@ local BORDER = 2 --@tune 1 4 TEMPORARY, cells: a choke outside our territory thi
 local COVER_WEIGHT = 120 --@tune 60 240 TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
 local FAR = Toolbox.MAX_VERSION --a cell that no path reaches
 local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
+local TURRET_KEY = "turret" --the key of AlliesAM of the towers
 local MAX_VERSION = Toolbox.MAX_VERSION
 --the frames of a line [SGO static] for every ally team (5, 10 and 20 minutes), with DebugGM.LINES.staticStats
 local STATS_FRAMES = { 9000, 18000, 36000 } ---@type integer[]
@@ -77,6 +83,14 @@ function StaticAM:Init()
 	self.stale = false ---@type boolean the paths are to make again
 	self.dijkstras = 0 ---@type integer
 	self.nextStats = 1 ---@type integer the place in STATS_FRAMES
+	--the free paths (order 54): the closed cells now and the ones of the last paths, by cell and in a list
+	self.CLOSED, self.NEXT_CLOSED = grid:NewDense(), grid:NewDense()
+	self.CLOSED_LIST, self.NEXT_CLOSED_LIST = {}, {} ---@type integer[], integer[]
+	self.BASE_X, self.BASE_Z = {}, {} ---@type number[], number[] the starts of the teams of the alliance alive
+	self.FREE = {} ---@type table<integer, integer[]?> base target cell -> its free path from the entry, the entry first
+	self.FREE_NEXT = grid:NewDense() --the next cell toward the closest base on a free path, -1 in a base, 0 with none
+	self.freeStale = true ---@type boolean the free paths are to make again
+	self.freeSearches = 0 ---@type integer
 	self:EchoDebug("StaticAM STOP")
 end
 
@@ -92,6 +106,9 @@ function StaticAM:Update()
 		end
 		if self.stale or self.ai.coveram.version ~= self.coverVersion then
 			self:penetrate(GROUND)
+		end
+		if self:closedChanged() or self.freeStale then
+			self:freePaths(GROUND)
 		end
 	end
 	self:stats()
@@ -136,6 +153,30 @@ function StaticAM:Breach(i)
 	if BREACH then
 		return BREACH.cost, BREACH.CELLS
 	end
+end
+
+--the shortest free path from the entries to the base target in the cell i (order 54): its cells from the entry, the
+--entry first; nil if none
+function StaticAM:FreePath(i)
+	return self.FREE[i]
+end
+
+--the next cell of the shortest free path from the cell i to a base (order 54): -1 if i is in a base, nil if no free path
+--goes from i to a base
+function StaticAM:FreeNext(i)
+	local next = self.FREE_NEXT:Get(i)
+	return next ~= 0 and next or nil
+end
+
+--x, z is in a base of the alliance: within Toolbox.BASE_REACH of the start of a team alive (order 54)
+function StaticAM:InBases(x, z)
+	local XS, ZS, reach = self.BASE_X, self.BASE_Z, Toolbox.BASE_REACH
+	for n = 1, #XS do
+		if (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2 <= reach * reach then
+			return true
+		end
+	end
+	return false
 end
 
 --the chokes of the land (kind choke, POINT of ControlAM) and the cells of our territory (kind cell) on the paths: INDEX,
@@ -303,7 +344,7 @@ function StaticAM:lookEntries(GROUND)
 	table.sort(NEXT)
 	if not sameList(NEXT, self.ENTRY_CELLS) then
 		self.NEXT_ENTRIES, self.ENTRY_CELLS = self.ENTRY_CELLS, NEXT
-		self.stale = true
+		self.stale, self.freeStale = true, true
 		self:bump()
 	end
 end
@@ -423,7 +464,7 @@ function StaticAM:lookTargets(GROUND)
 	for n, i in ipairs(CELLS) do
 		self.TARGETS[n] = { kind = KINDS[n], INDEX = i }
 	end
-	self.stale = true
+	self.stale, self.freeStale = true, true
 	self:lookZones()
 end
 
@@ -484,6 +525,103 @@ function StaticAM:penetrate(GROUND)
 	self:EchoDebug("paths", #self.ENTRY_CELLS, "entries", #self.TARGET_CELLS, "targets")
 end
 
+-- the free paths (order 54, see the top)
+
+--the starts of the teams alive in BASE_X, BASE_Z, the closed cells in NEXT_CLOSED; true if they are not the ones of the
+--last free paths, and then they are
+function StaticAM:closedChanged()
+	local XS, ZS = self.BASE_X, self.BASE_Z
+	Toolbox.ClearTail(XS, 0)
+	Toolbox.ClearTail(ZS, 0)
+	for _, teamId in ipairs(Spring.GetTeamList(self.ai.allyId) or {}) do
+		local _, _, isDead = Spring.GetTeamInfo(teamId, false)
+		local x, _, z = Spring.GetTeamStartPosition(teamId)
+		if not isDead and x then
+			XS[#XS + 1], ZS[#ZS + 1] = x, z
+		end
+	end
+	local NEXT, LIST = self.NEXT_CLOSED, self.NEXT_CLOSED_LIST
+	for n = #LIST, 1, -1 do
+		NEXT:Set(LIST[n], 0)
+		LIST[n] = nil
+	end
+	local alliesam = self.ai.alliesam
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, TURRET_KEY)) do
+			if CARD.x then
+				self:close(CARD.x, CARD.z, CARD.UNIT.RANGE.G)
+			end
+		end
+	end
+	local DEFS = self.ai.armygm.DEFS
+	for _, AI in ipairs(self.ai.AIs or {}) do
+		for _, other in ipairs(AI.builderstm and AI.builderstm.LIST or {}) do
+			if other.job == "defence" and not other.buildingID and other.x then
+				self:close(other.x, other.z, DEFS[other.defID].RANGE.G)
+			end
+		end
+	end
+	local OLD, changed = self.CLOSED, #LIST ~= #self.CLOSED_LIST
+	for n = 1, #LIST do
+		changed = changed or OLD:Get(LIST[n]) == 0
+	end
+	if changed then
+		self.CLOSED, self.NEXT_CLOSED = NEXT, OLD
+		self.CLOSED_LIST, self.NEXT_CLOSED_LIST = LIST, self.CLOSED_LIST
+	end
+	return changed
+end
+
+function StaticAM:close(x, z, range) --the cells out of the bases whose centre is within range of x, z in NEXT_CLOSED
+	local grid, NEXT, LIST = self.ai.gridgm, self.NEXT_CLOSED, self.NEXT_CLOSED_LIST
+	local here = range > 0 and grid:RawPosToIndex(x, z)
+	if not here then
+		return
+	end
+	local X, Z = grid:IndexToGrid(here)
+	local R = math.ceil(range / grid.gridSize)
+	for cellX = math.max(1, X - R), math.min(grid.gridSideX, X + R) do
+		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
+			local i = grid:GridToIndex(cellX, cellZ)
+			local POS = grid.CELLS[i].POS
+			if NEXT:Get(i) == 0 and (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range then
+				if not self:InBases(POS.x, POS.z) then
+					NEXT:Set(i, 1)
+					LIST[#LIST + 1] = i
+				end
+			end
+		end
+	end
+end
+
+--two searches with PathGM:Dijkstra on the cells not closed: from the entries, the free path to every base target; from
+--the base targets, the next cell toward them of every cell (FREE_NEXT)
+function StaticAM:freePaths(GROUND)
+	self.freeStale = false
+	self.freeSearches = self.freeSearches + 1
+	local pathgm, BASES = self.ai.pathgm, self.NEXT_TARGETS
+	pathgm:Dijkstra(GROUND.LINKS, self.ENTRY_CELLS, nil, self.CLOSED)
+	self.FREE = {}
+	Toolbox.ClearTail(BASES, 0)
+	for n, i in ipairs(self.TARGET_CELLS) do
+		if self.TARGET_KINDS[n] == "base" then
+			BASES[#BASES + 1] = i
+			if pathgm.DISTANCE[i] < FAR then
+				self.FREE[i] = self:pathTo(i, true)
+			end
+		end
+	end
+	local NEXT = self.FREE_NEXT
+	NEXT:Clear()
+	local FROM, ORDER = pathgm.FROM, pathgm.ORDER
+	for k = 1, pathgm:Dijkstra(GROUND.LINKS, BASES, nil, self.CLOSED) do
+		local i = ORDER[k]
+		NEXT:Set(i, FROM[i] == 0 and -1 or FROM[i])
+	end
+	Toolbox.ClearTail(BASES, 0)
+	self:EchoDebug("free paths", #self.CLOSED_LIST, "closed cells")
+end
+
 function StaticAM:costs() --COVER_WEIGHT for the cell with most cover of the land, the others by their part of it
 	local COVER, COSTS = self.ai.coveram.COVER.G, self.COSTS
 	local most = COVER:Max()
@@ -504,12 +642,12 @@ function StaticAM:clearPaths()
 	end
 end
 
-function StaticAM:pathTo(i) --the cells from the entry to i, counted in PATHS
+function StaticAM:pathTo(i, uncounted) --the cells from the entry to i, counted in PATHS but uncounted
 	local FROM, PATHS, LIST = self.ai.pathgm.FROM, self.PATHS, self.PATH_CELLS
 	local CELLS = {} ---@type integer[]
 	while i ~= 0 do
 		CELLS[#CELLS + 1] = i
-		if PATHS:Add(i, 1) == 1 then
+		if not uncounted and PATHS:Add(i, 1) == 1 then
 			LIST[#LIST + 1] = i
 		end
 		i = FROM[i]

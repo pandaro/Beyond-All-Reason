@@ -18,9 +18,10 @@ shard_include("utility")
 --line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
 --(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
 --else 0, two or more 1 too (nanoItem). The distances by cells, of their centres.
---The breach is open when the cheapest path that StaticAM gives from the entries to the base of the team (Breach), in its
---part out of the base (InBase) and in our lane, has no cell covered by a tower of the ground of the alliance, finished,
---under way or promised (coveredAt); its cells are the ones of that part. Of two as voted (order 46) first the towers the
+--The breach (order 54, pandaro: the bases must never be reached at cost 0): the free paths of StaticAM from the entries
+--to the bases of every team of the alliance (FreePath: no cell covered out of the bases), in their part out of the bases
+--(StaticAM:InBases) and in our lane; a path with a cell of that part covered now (coveredAt: a tower promised since)
+--is closed. The cells of the open breach are the ones of those parts. Of two as voted (order 46) first the towers the
 --income holds (metal income at least cost * TOWER_INCOME), the dearer first; then the others, the cheaper first; then the
 --cell closer to the builder.
 --Who may fire there (order 50, pandaro, in place of BALANCE_REACH): a unit or a tower is worth its whole metal at a point
@@ -47,7 +48,6 @@ local REACH_FADE = 2 --@tune 1 3 pandaro: a unit may fire at a point up to its r
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
 local MINUTE = 1800 --frames between two lines towerlook
-local BREACH_MTYPE = "bot" --the ground of the paths of StaticAM
 local UNFINISHED_KEY = "UNFINISHED" --the key of AlliesAM of the units being built
 BuildersTM.TOWER_INCOME = TOWER_INCOME
 
@@ -61,7 +61,8 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.voteCount = 0 ---@type integer
 	self.BREACH_X, self.BREACH_Z = {}, {} ---@type number[], number[] the centres of the cells of the open breach
 	self.breachCount = 0 ---@type integer
-	self.breachPath = false ---@type boolean StaticAM gave a path to the base of the team
+	self.breachPath = false ---@type boolean StaticAM gave a free path to a base of the alliance
+	self.BREACH_SEEN = {} ---@type table<integer, boolean?> the cells of the open breach
 	self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W = {}, {}, {} ---@type number[], number[], number[] the chokes not covered
 	self.chokeCount, self.chokesInLane = 0, 0 ---@type integer, integer not covered, and all of our lane
 	self.VOTE_LEFT = {} ---@type table<integer, boolean?> the cells left by the last frontTower
@@ -99,34 +100,45 @@ function BuildersTM:coveredAt(x, z)
 	return false
 end
 
---the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no path
+--the open breach in BREACH_X, BREACH_Z (see the top): how many cells, 0 if it is closed or there is no free path
 function BuildersTM:openBreach()
 	self.breachCount, self.breachPath = 0, false
-	local controlam, buildingstm, grid = self.ai.controlam, self.ai.buildingstm, self.ai.gridgm
-	local GROUND = controlam.groundOf and controlam:groundOf(BREACH_MTYPE)
-	local start = GROUND and self.ai.ecoam:StartOf(self.teamId)
-	local target = start and controlam:NearNetwork(GROUND, start)
-	local _, CELLS = nil, nil ---@type number?, integer[]?
-	if target then
-		_, CELLS = self.ai.staticam:Breach(target)
+	local staticam, SEEN = self.ai.staticam, self.BREACH_SEEN
+	for i in pairs(SEEN) do
+		SEEN[i] = nil
 	end
-	if not CELLS then
-		return 0
+	for _, TARGET in ipairs(staticam:Targets()) do
+		local CELLS = TARGET.kind == "base" and staticam:FreePath(TARGET.INDEX)
+		if CELLS then
+			self.breachPath = true
+			self:breachPart(CELLS)
+		end
 	end
-	self.breachPath = true
-	local XS, ZS, count = self.BREACH_X, self.BREACH_Z, 0
+	return self.breachCount
+end
+
+--the part of a free path out of the bases and in our lane in BREACH_X, BREACH_Z, each cell once; none if a cell of it
+--is covered now
+function BuildersTM:breachPart(CELLS)
+	local staticam, buildingstm, grid, SEEN = self.ai.staticam, self.ai.buildingstm, self.ai.gridgm, self.BREACH_SEEN
+	local XS, ZS, first, count = self.BREACH_X, self.BREACH_Z, self.breachCount, self.breachCount
 	for _, i in ipairs(CELLS) do
 		local POS = grid.CELLS[i].POS
-		if not self:InBase(POS.x, POS.z) and buildingstm:InLane(POS.x, POS.z) then
+		if not staticam:InBases(POS.x, POS.z) and buildingstm:InLane(POS.x, POS.z) then
 			if self:coveredAt(POS.x, POS.z) then
-				return 0
+				for n = first + 1, count do
+					SEEN[grid:RawPosToIndex(XS[n], ZS[n])] = nil
+				end
+				return
 			end
-			count = count + 1
-			XS[count], ZS[count] = POS.x, POS.z
+			if not SEEN[i] then
+				SEEN[i] = true
+				count = count + 1
+				XS[count], ZS[count] = POS.x, POS.z
+			end
 		end
 	end
 	self.breachCount = count
-	return count
 end
 
 --the chokes of the land with their neck in our lane, the ones not covered (coveredAt) in CHOKE_X, CHOKE_Z, CHOKE_W

@@ -13,6 +13,7 @@ describe("SGO StaticAM", function()
 	local points ---@type table[] the POINTS of ControlAM
 	local lines ---@type table[] what DrawLine drew
 	local zones ---@type table<integer, integer?> cell -> its zone of ZonesGM; none without zones
+	local towers ---@type table<integer, table[]> team -> the cards of its towers in AlliesAM (x, z, UNIT, finished)
 
 	local function cell(X, Z)
 		return world.grid:GridToIndex(X, Z)
@@ -54,7 +55,7 @@ describe("SGO StaticAM", function()
 	-- StaticAM on a map of ROWS, with the modules it reads made up, and the real PathGM
 	local function map(ROWS)
 		static, world = SgoAlly.new("static_am", "StaticAM", #ROWS[1], #ROWS)
-		territory, points, lines, zones = {}, {}, {}, {}
+		territory, points, lines, zones, towers = {}, {}, {}, {}, {}
 		static.map.DrawLine = function(_, from, to, colour, label)
 			lines[#lines + 1] = { from, to, colour, label }
 		end
@@ -74,6 +75,12 @@ describe("SGO StaticAM", function()
 			end,
 		}
 		ally.coveram = { COVER = { G = world.grid:NewDense() }, version = 0 }
+		ally.alliesam = {
+			TEAMS = { OURS, 2 },
+			List = function(_, team)
+				return towers[team] or {}
+			end,
+		}
 		ally.damageam = {
 			DAMAGE = world.grid:NewLayer(function(CELL)
 				CELL.G, CELL.A, CELL.S = 0, 0, 0
@@ -482,6 +489,92 @@ describe("SGO StaticAM", function()
 			seen(1, 1)
 			static:Update()
 			assert.is_nil(static:Breach(cell(5, 1)))
+		end)
+	end)
+
+	-- order 54: the paths that enter no cell covered out of the bases
+	describe("the free paths", function()
+		-- two roads from the entry at 1, 1 to our base at 16, 2: the north one the shorter
+		local ROADS = { "................", ".##############.", "................" }
+		local RANGE = 300 -- a tower covers its cell and the four next to it
+
+		local function roads()
+			map(ROADS)
+			world.starts[OURS] = position(16, 2)
+			seen(1, 1)
+		end
+
+		local function tower(team, X, Z, finished)
+			local POS = position(X, Z)
+			towers[team] = towers[team] or {}
+			local CARD = { x = POS.x, z = POS.z, UNIT = { RANGE = { G = RANGE } }, finished = finished }
+			towers[team][#towers[team] + 1] = CARD
+			return CARD
+		end
+
+		local function armed() -- a def ID with a range on the ground of RANGE
+			for defID, UNIT in ipairs(world.DEFS) do
+				if UNIT.RANGE.G == RANGE then
+					return defID
+				end
+			end
+		end
+
+		it("go beside a lone tower by the shortest free road; none when all the roads are covered", function()
+			roads()
+			static:Update()
+			local CELLS = static:FreePath(cell(16, 2))
+			assert.same({ cell(1, 1), cell(16, 2) }, { CELLS[1], CELLS[#CELLS] })
+			assert.is_true(has(CELLS, cell(8, 1))) -- the shorter
+			tower(OURS, 6, 1, true)
+			static:Update()
+			CELLS = static:FreePath(cell(16, 2))
+			assert.is_true(has(CELLS, cell(8, 3)))
+			assert.is_false(has(CELLS, cell(6, 1)) or has(CELLS, cell(5, 1)) or has(CELLS, cell(7, 1)))
+			local _, CHEAPEST = static:Breach(cell(16, 2)) -- the cover of CoverAM alone: the north one
+			assert.is_true(has(CHEAPEST, cell(8, 1)))
+			tower(2, 6, 3, true) -- of an ally
+			static:Update()
+			assert.is_nil(static:FreePath(cell(16, 2)))
+			assert.is_nil(static:FreeNext(cell(1, 1)))
+			assert.equal(-1, static:FreeNext(cell(16, 2)))
+			assert.equal(cell(16, 2), static:FreeNext(cell(15, 1)) or static:FreeNext(cell(15, 2)))
+		end)
+
+		it("leave the towers under way and promised closed, and the cells of the bases open", function()
+			roads()
+			tower(OURS, 6, 1, false)
+			world.ally.AIs[1].builderstm = { LIST = { { job = "defence", defID = armed(), x = 1408, z = 640 } } } -- 6, 3
+			static:Update()
+			assert.is_nil(static:FreePath(cell(16, 2)))
+			world.ally.AIs[1].builderstm.LIST[1].buildingID = 900 -- started: its card comes with AlliesAM
+			static:Update()
+			assert.is_true(has(static:FreePath(cell(16, 2)), cell(8, 3)))
+			towers[OURS] = {}
+			tower(OURS, 14, 1, true) -- in the base: within BASE_REACH of the start
+			tower(OURS, 14, 3, true)
+			static:Update()
+			assert.is_true(has(static:FreePath(cell(16, 2)), cell(8, 1)))
+			assert.is_true(static:InBases(position(14, 1).x, position(14, 1).z))
+			assert.is_false(static:InBases(position(6, 1).x, position(6, 1).z))
+		end)
+
+		it("are made again only when the closed cells, the entries or the targets change", function()
+			roads()
+			static:Update()
+			static:Update()
+			assert.equal(1, static.freeSearches)
+			tower(OURS, 6, 1, true)
+			static:Update()
+			static:Update()
+			assert.equal(2, static.freeSearches)
+			cover(9, 1, 300) -- CoverAM alone: the paths, not the free ones
+			static:Update()
+			assert.same({ 2, 2 }, { static.freeSearches, static.dijkstras })
+			seen(16, 3)
+			seen(16, 3) -- another entry
+			turn()
+			assert.equal(3, static.freeSearches)
 		end)
 	end)
 

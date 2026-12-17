@@ -16,9 +16,10 @@ local FLAK_E_FULL_HIGH = 0.5 --@tune 0.3 0.75 and under it
 local FRONT_NANO_E = 0.1 --@tune 0.05 0.3
 local NANO_KEY = "nano" --the category of ArmyGM of a nano turret, and its key in the lists of AlliesAM
 local TURRET_KEY = "turret" --the same of a tower
---the jobs of a static (order 39): a tower of the ground first, if the vote has one urgent (order 44, frontTower); then
---these in the order of STAI, going round (as BuildersBST:ProgressQueue): a free static looks from the job after its last
---one taken, the first it can do; then the tower of the ground with the best vote
+--the jobs of a static (order 39): a tower of the ground first, if the vote has one urgent (order 44, frontTower), but
+--not twice in a row while the round gives a job (order 54); then these in the order of STAI, going round (as
+--BuildersBST:ProgressQueue): a free static looks from the job after its last one taken, the first it can do; then the
+--tower of the ground with the best vote
 local STATIC_JOBS = { "radar", "aa1", "aa2", "flak" } ---@type string[]
 --the antiair: the kind of CompositionTM:TowerOf. Of level 1, so for the heavy antiair and the flak of STAI (of level 2)
 --the dearest and the middle of the air
@@ -49,17 +50,41 @@ function BuildersTM:staticEconomy(job)
 	return eFull > FLAK_E_FULL_LOW and eFull < FLAK_E_FULL_HIGH --flak
 end
 
---the job of a static: an urgent tower of the line (frontTower); else the first of STATIC_JOBS from the one after its
---last, that the economy lets it do and that it can do; else the tower of the line with the best vote; a line staticjob.
---True if taken
+--the job of a static: the nano turret of the towers (frontNano); an urgent tower of the line (frontTower), but after one
+--the round first (order 54: with the breach open almost always it would do nothing else); the first of STATIC_JOBS from
+--the one after its last, that the economy lets it do and that it can do; an urgent tower, if not looked at already; the
+--tower of the line with the best vote. A line staticjob. True if taken
 function BuildersTM:staticJob(builder)
 	if self:frontNano(builder) then
 		self:staticLine(builder, "frontnano")
 		return true
-	elseif self:frontTower(builder, true) then
-		self:staticLine(builder, "hole")
+	end
+	local HOLE = self.STATIC_HOLE
+	local afterHole = HOLE[builder.id]
+	HOLE[builder.id] = nil
+	if not afterHole and self:staticHole(builder) then
+		return true
+	elseif self:staticRound(builder) then
+		return true
+	elseif afterHole and self:staticHole(builder) then
+		return true
+	elseif self:frontTower(builder, false) then
+		self:staticLine(builder, "tower")
 		return true
 	end
+	return false
+end
+
+function BuildersTM:staticHole(builder) --an urgent tower of the line, true if taken: the next job of the static is the round
+	if not self:frontTower(builder, true) then
+		return false
+	end
+	self.STATIC_HOLE[builder.id] = true
+	self:staticLine(builder, "hole")
+	return true
+end
+
+function BuildersTM:staticRound(builder) --the first of STATIC_JOBS from the one after its last (see staticJob)
 	local NEXT = self.STATIC_NEXT
 	local start, count = NEXT[builder.id] or 1, #STATIC_JOBS
 	for step = 0, count - 1 do
@@ -71,10 +96,6 @@ function BuildersTM:staticJob(builder)
 			self:staticLine(builder, job)
 			return true
 		end
-	end
-	if self:frontTower(builder, false) then
-		self:staticLine(builder, "tower")
-		return true
 	end
 	return false
 end
