@@ -476,7 +476,12 @@ function MilitaryTM:lineFight(LINE, BLOB)
 		local placeZ = mathMin(Game.mapSizeZ - 8, mathMax(8, z + dx * side))
 		local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
 		if unitX then
-			behaviour:Order(CMD.FIGHT, placeX, placeZ, self.squadstm:unitTimeout(behaviour, unitX, unitZ, placeX, placeZ))
+			behaviour:Order(
+				CMD.FIGHT,
+				placeX,
+				placeZ,
+				self.squadstm:unitTimeout(behaviour, unitX, unitZ, placeX, placeZ)
+			)
 		end
 		behaviour.lineX = nil --back to its place after the fight
 	end
@@ -551,7 +556,8 @@ function MilitaryTM:lineWeights(XS, ZS, points, range, front)
 		local enemy = 0
 		for n = 1, spread > 0 and #BLOBS or 0 do
 			local BLOB = BLOBS[n]
-			enemy = enemy + BLOB.metal * mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], BLOB.POS.x, BLOB.POS.z) / spread)
+			enemy = enemy
+				+ BLOB.metal * mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], BLOB.POS.x, BLOB.POS.z) / spread)
 		end
 		ENEMY[k], most = enemy, mathMax(most, enemy)
 	end

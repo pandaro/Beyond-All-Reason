@@ -102,30 +102,34 @@ describe("SGO military_hunt", function()
 			local x, z = centre(2, 2)
 			assert.same({ -2, 7, false, x, z }, { HUNT.key, HUNT.blobId, HUNT.passed, HUNT.x, HUNT.z })
 			assert.same({ -2, 0, 0, 0 }, posts()) -- 54 over 20 is enough: one, the closest
-			local START = "hunt event=start key=%-2 x=384 z=384 enemies=1 metal=20 seen=yes passed=no lab=0 line=1 push=0"
+			local START =
+				"hunt event=start key=%-2 x=384 z=384 enemies=1 metal=20 seen=yes passed=no lab=0 line=1 push=0"
 			assert.equal(1, #M.lines(START))
 		end)
 
-		it("none with no free path, closer to its start than to the wait point, or the wait point in another lane", function()
-			world.freeNext[cell(2, 3)] = nil
-			blob(7, 2, 3, 20)
-			hunt()
-			assert.equal(0, #militarytm.HUNTS)
-			world.freeNext[cell(2, 3)] = cell(2, 2)
-			militarytm.enemySide = function()
-				return 384, 700 -- its start 60 away, the wait point 256
+		it(
+			"none with no free path, closer to its start than to the wait point, or the wait point in another lane",
+			function()
+				world.freeNext[cell(2, 3)] = nil
+				blob(7, 2, 3, 20)
+				hunt()
+				assert.equal(0, #militarytm.HUNTS)
+				world.freeNext[cell(2, 3)] = cell(2, 2)
+				militarytm.enemySide = function()
+					return 384, 700 -- its start 60 away, the wait point 256
+				end
+				hunt()
+				assert.equal(0, #militarytm.HUNTS)
+				militarytm.enemySide = function()
+					return 896, 2000
+				end
+				buildingstm.InLane = function(_, x)
+					return x > 512 -- the wait point at 384: not our lane
+				end
+				hunt()
+				assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
 			end
-			hunt()
-			assert.equal(0, #militarytm.HUNTS)
-			militarytm.enemySide = function()
-				return 896, 2000
-			end
-			buildingstm.InLane = function(_, x)
-				return x > 512 -- the wait point at 384: not our lane
-			end
-			hunt()
-			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
-		end)
+		)
 
 		it("on the radar only: seen=radar", function()
 			blob(7, 2, 3, 20, true)
@@ -149,17 +153,20 @@ describe("SGO military_hunt", function()
 	end)
 
 	describe("who goes", function()
-		it("the units out of the lab first, then the line from the closest; no more once the estimate is over 1", function()
-			blob(7, 2, 3, 100)
-			M.moveTo(list, 900, 100, 1, 1)
-			M.moveTo(list, 384, 100, 2, 2) -- the closest of the line
-			M.moveTo(list, 900, 700, 3, 3)
-			list[3].inLine = false -- out of the lab, the farthest
-			hunt()
-			assert.same({ 0, -2, -2, 0 }, posts()) -- 54, then 108: not over 1; 108 + 54 over 1.2
-			assert.equal(1, #M.lines("lab=1 line=1 push=0 estimate=1.08"))
-			assert.is_nil(list[2].lineX)
-		end)
+		it(
+			"the units out of the lab first, then the line from the closest; no more once the estimate is over 1",
+			function()
+				blob(7, 2, 3, 100)
+				M.moveTo(list, 900, 100, 1, 1)
+				M.moveTo(list, 384, 100, 2, 2) -- the closest of the line
+				M.moveTo(list, 900, 700, 3, 3)
+				list[3].inLine = false -- out of the lab, the farthest
+				hunt()
+				assert.same({ 0, -2, -2, 0 }, posts()) -- 54, then 108: not over 1; 108 + 54 over 1.2
+				assert.equal(1, #M.lines("lab=1 line=1 push=0 estimate=1.08"))
+				assert.is_nil(list[2].lineX)
+			end
+		)
 
 		it("none if the estimate is never over 1 out of the base; a hunt grows by the same rule", function()
 			local BLOB = blob(7, 2, 3, 400) -- 216 of all the units: under 1

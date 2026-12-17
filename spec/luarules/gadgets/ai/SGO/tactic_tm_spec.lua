@@ -173,14 +173,17 @@ describe("SGO TacticTM", function()
 		end
 
 		-- order 52 (pandaro): one rule for every role, asked 1.1 times the income at least and the storage under 0.75
-		it("is wanted by every role with 1.2 times the income asked and the storage at 0.5; not at 1.0 nor at 0.9", function()
-			assert.is_true(roleEnergy("eco", 500, 0, 100, 50, 120))
-			assert.is_false(roleEnergy("eco", 500, 0, 100, 50, 100))
-			assert.is_false(roleEnergy("eco", 900, 0, 100, 50, 120))
-			assert.is_false(roleEnergy("eco", 900, 0, 100, 50, 100))
-			assert.is_true(roleEnergy("expansion", 500, 0, 100, 50, 120))
-			assert.is_true(roleEnergy("helper", 500, 0, 100, 50, 120))
-		end)
+		it(
+			"is wanted by every role with 1.2 times the income asked and the storage at 0.5; not at 1.0 nor at 0.9",
+			function()
+				assert.is_true(roleEnergy("eco", 500, 0, 100, 50, 120))
+				assert.is_false(roleEnergy("eco", 500, 0, 100, 50, 100))
+				assert.is_false(roleEnergy("eco", 900, 0, 100, 50, 120))
+				assert.is_false(roleEnergy("eco", 900, 0, 100, 50, 100))
+				assert.is_true(roleEnergy("expansion", 500, 0, 100, 50, 120))
+				assert.is_true(roleEnergy("helper", 500, 0, 100, 50, 120))
+			end
+		)
 
 		it("counts in the asked the converters: what they may eat, not what they eat now", function()
 			tactictm.Converters = function()

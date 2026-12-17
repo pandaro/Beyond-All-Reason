@@ -911,7 +911,10 @@ describe("SGO BuildingsTM", function()
 				finish(id)
 			end
 			buildingstm.GEOS, buildingstm.GEO_STATE = { { x = 900, y = 10, z = 600 } }, { 0 }
-			assert.same({ 5, nil }, { buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) })
+			assert.same(
+				{ 5, nil },
+				{ buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) }
+			)
 			local SAFE = { 4, 5 }
 			assert.same({ 1, 5 }, { world.ai.placementtm:behindLine(SAFE, 2), SAFE[1] })
 			local OUT = {} -- the commander expander (CommanderB:expand, Spots): the spot ahead too
@@ -921,7 +924,10 @@ describe("SGO BuildingsTM", function()
 			buildingstm.InArea = function()
 				return true
 			end
-			assert.same({ 4, 1, 900, 600 }, { buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) })
+			assert.same(
+				{ 4, 1, 900, 600 },
+				{ buildingstm:ClosestSpot(COMMANDER, 850, 560), buildingstm:FreeGeo(COMMANDER, 850, 560) }
+			)
 			SAFE = { 4, 5 }
 			assert.equal(2, world.ai.placementtm:behindLine(SAFE, 2))
 		end)
@@ -964,26 +970,29 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:Passed(850, 560))
 		end)
 
-		it("gives a push the spots past it, by their distance from the group: of the enemy too, not of an ally", function()
-			for id = 101, 104 do
-				finish(id)
+		it(
+			"gives a push the spots past it, by their distance from the group: of the enemy too, not of an ally",
+			function()
+				for id = 101, 104 do
+					finish(id)
+				end
+				local OUT = {}
+				assert.same({ 2, 4, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+				assert.same({ 2, 6, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 1000, 200, OUT), unpack(OUT) })
+				world.spotStates[buildingstm.SPOTS[4]] = "enemy" -- the push destroys it
+				world.spotStates[buildingstm.SPOTS[6]] = "ally"
+				assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+				world.spotStates[buildingstm.SPOTS[6]] = nil
+				world.ai.threatam.ThreatParts = function(_, _, i) -- an enemy tower known covers 4
+					return i == world.grid:RawPosToIndex(900, 600) and 100 or 0, 0
+				end
+				assert.same({ 1, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
+				buildingstm.InLane = function(_, x)
+					return x < 950
+				end
+				assert.equal(0, buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT))
 			end
-			local OUT = {}
-			assert.same({ 2, 4, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
-			assert.same({ 2, 6, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 1000, 200, OUT), unpack(OUT) })
-			world.spotStates[buildingstm.SPOTS[4]] = "enemy" -- the push destroys it
-			world.spotStates[buildingstm.SPOTS[6]] = "ally"
-			assert.same({ 1, 4 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
-			world.spotStates[buildingstm.SPOTS[6]] = nil
-			world.ai.threatam.ThreatParts = function(_, _, i) -- an enemy tower known covers 4
-				return i == world.grid:RawPosToIndex(900, 600) and 100 or 0, 0
-			end
-			assert.same({ 1, 6 }, { buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT), unpack(OUT) })
-			buildingstm.InLane = function(_, x)
-				return x < 950
-			end
-			assert.equal(0, buildingstm:PushSpots(COMMANDER, 384, 384, 850, 560, OUT))
-		end)
+		)
 
 		it("faces the mirror of the allies through the middle of the map without enemies known", function()
 			world.ai.enemyam.STARTS = {}

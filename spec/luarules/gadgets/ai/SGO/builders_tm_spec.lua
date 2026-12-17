@@ -2013,24 +2013,27 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			-- order 49: where we fortified, for every tower; order 50: by who may fire there
-			it("fort: the metal of our towers that may fire at the cell over the most of the candidates; 0 without", function()
-				builderstm:Vote(builder)
-				assert.same({ 0, 0 }, { voted(ids.armllt, cell(3, 3)).fort, voted(ids.armhlt, cell(4, 3)).fort })
-				SgoTeam.place(world, 901, "armllt", 1, 640, 640) -- 85, range 430, on the centre of 3, 3
-				builderstm:Vote(builder)
-				assert.same({ 1, 1, 1 }, {
-					voted(ids.armllt, cell(3, 3)).fort,
-					voted(ids.armhlt, cell(3, 3)).fort,
-					voted(ids.armllt, cell(2, 3)).fort, -- 256 away
-				})
-				assert.near((860 - 512) / 430, voted(ids.armllt, cell(1, 3)).fort, 1e-9) -- 512 away
-				SgoTeam.place(world, 902, "armhlt", 1, 128, 640) -- 440, range 620, on the centre of 1, 3
-				builderstm:Vote(builder)
-				local most = 85 + 440 -- in 2, 3 and 3, 3, within both ranges
-				assert.near(1, voted(ids.armllt, cell(3, 3)).fort, 1e-9)
-				assert.near((85 + 440 * (1240 - 768) / 620) / most, voted(ids.armllt, cell(4, 3)).fort, 1e-9)
-				assert.near((440 + 85 * (860 - 512) / 430) / most, voted(ids.armllt, cell(1, 3)).fort, 1e-9)
-			end)
+			it(
+				"fort: the metal of our towers that may fire at the cell over the most of the candidates; 0 without",
+				function()
+					builderstm:Vote(builder)
+					assert.same({ 0, 0 }, { voted(ids.armllt, cell(3, 3)).fort, voted(ids.armhlt, cell(4, 3)).fort })
+					SgoTeam.place(world, 901, "armllt", 1, 640, 640) -- 85, range 430, on the centre of 3, 3
+					builderstm:Vote(builder)
+					assert.same({ 1, 1, 1 }, {
+						voted(ids.armllt, cell(3, 3)).fort,
+						voted(ids.armhlt, cell(3, 3)).fort,
+						voted(ids.armllt, cell(2, 3)).fort, -- 256 away
+					})
+					assert.near((860 - 512) / 430, voted(ids.armllt, cell(1, 3)).fort, 1e-9) -- 512 away
+					SgoTeam.place(world, 902, "armhlt", 1, 128, 640) -- 440, range 620, on the centre of 1, 3
+					builderstm:Vote(builder)
+					local most = 85 + 440 -- in 2, 3 and 3, 3, within both ranges
+					assert.near(1, voted(ids.armllt, cell(3, 3)).fort, 1e-9)
+					assert.near((85 + 440 * (1240 - 768) / 620) / most, voted(ids.armllt, cell(4, 3)).fort, 1e-9)
+					assert.near((440 + 85 * (860 - 512) / 430) / most, voted(ids.armllt, cell(1, 3)).fort, 1e-9)
+				end
+			)
 
 			-- order 51: a nano turret of ours finished within its build distance (400) of the centre of the cell
 			it("nano: 1 with a nano turret in reach, 0 out of it or under way; two count 1", function()
@@ -2054,24 +2057,36 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			-- order 50: who may fire there (reachPart, balanceParts)
-			it("who may fire: within the range, at 1.5, at twice and past it; an enemy tower; a dot of the radar", function()
-				local part = builderstm.ReachPart
-				assert.same({ 1, 0.5, 0, 0 }, { part(400, 300 ^ 2), part(400, 600 ^ 2), part(400, 800 ^ 2), part(400, 900 ^ 2) })
-				assert.equal(0, part(0, 0))
-				local LIST = world.ai.enemyam.LIST
-				LIST[1] = { UNIT = world.DEFS[ids.armllt], x = 640, z = 640 } -- an enemy tower, 85, range 430
-				LIST[2] = { x = 640, z = 1540, layer = "G" } -- a dot: 50, range 600
-				LIST[3] = { UNIT = world.DEFS[ids.armllt], x = 3000, z = 3000 } -- too far
-				builderstm:balanceUnits()
-				local foes, ours = builderstm:balanceParts(640, 640)
-				assert.same({ 85 + 50 * 0.5, 0 }, { foes, ours }) -- the dot 900 away
-				SgoTeam.place(world, 901, "armhlt", 1, 640 + 930, 640) -- of ours, 440, range 620: 1.5 times
-				world.ai.alliesam.ALL[#world.ai.alliesam.ALL + 1] =
-					{ id = 901, team = SgoTeam.TEAM, UNIT = world.DEFS[ids.armhlt], x = 640 + 930, z = 640, finished = true }
-				builderstm:balanceUnits()
-				foes, ours = builderstm:balanceParts(640, 640)
-				assert.near(220, ours, 1e-9)
-			end)
+			it(
+				"who may fire: within the range, at 1.5, at twice and past it; an enemy tower; a dot of the radar",
+				function()
+					local part = builderstm.ReachPart
+					assert.same(
+						{ 1, 0.5, 0, 0 },
+						{ part(400, 300 ^ 2), part(400, 600 ^ 2), part(400, 800 ^ 2), part(400, 900 ^ 2) }
+					)
+					assert.equal(0, part(0, 0))
+					local LIST = world.ai.enemyam.LIST
+					LIST[1] = { UNIT = world.DEFS[ids.armllt], x = 640, z = 640 } -- an enemy tower, 85, range 430
+					LIST[2] = { x = 640, z = 1540, layer = "G" } -- a dot: 50, range 600
+					LIST[3] = { UNIT = world.DEFS[ids.armllt], x = 3000, z = 3000 } -- too far
+					builderstm:balanceUnits()
+					local foes, ours = builderstm:balanceParts(640, 640)
+					assert.same({ 85 + 50 * 0.5, 0 }, { foes, ours }) -- the dot 900 away
+					SgoTeam.place(world, 901, "armhlt", 1, 640 + 930, 640) -- of ours, 440, range 620: 1.5 times
+					world.ai.alliesam.ALL[#world.ai.alliesam.ALL + 1] = {
+						id = 901,
+						team = SgoTeam.TEAM,
+						UNIT = world.DEFS[ids.armhlt],
+						x = 640 + 930,
+						z = 640,
+						finished = true,
+					}
+					builderstm:balanceUnits()
+					foes, ours = builderstm:balanceParts(640, 640)
+					assert.near(220, ours, 1e-9)
+				end
+			)
 
 			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()
 				world.ai.buildingstm.LineCells = function()
@@ -2127,23 +2142,26 @@ describe("SGO BuildersTM and BuildersB", function()
 			)
 
 			-- order 54: the free paths to every base of the alliance, each team its part in its lane
-			it("the breach: the part in our lane of a free path to the base of an ally; a path covered now is closed", function()
-				world.inBases = function(x)
-					return x > 900 -- the base of the ally at the east
+			it(
+				"the breach: the part in our lane of a free path to the base of an ally; a path covered now is closed",
+				function()
+					world.inBases = function(x)
+						return x > 900 -- the base of the ally at the east
+					end
+					world.ai.buildingstm.InLane = function(_, _, z)
+						return z < 512 -- our lane: the first two rows
+					end
+					world.breaches[cell(4, 3)] = { cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 3) } -- to the ally
+					world.breaches[cell(4, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1), cell(4, 1) } -- to us
+					assert.equal(5, builderstm:openBreach()) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
+					SgoTeam.place(world, 904, "armllt", 1, 1152, 128) -- covers 4, 1 only: the path to us is closed
+					assert.equal(2, builderstm:openBreach())
+					assert.same({ 128, 384 }, { builderstm.BREACH_X[1], builderstm.BREACH_X[2] })
+					assert.is_true(builderstm.breachPath)
+					world.breaches = {}
+					assert.same({ 0, false }, { builderstm:openBreach(), builderstm.breachPath })
 				end
-				world.ai.buildingstm.InLane = function(_, _, z)
-					return z < 512 -- our lane: the first two rows
-				end
-				world.breaches[cell(4, 3)] = { cell(1, 1), cell(2, 2), cell(3, 3), cell(4, 3) } -- to the ally
-				world.breaches[cell(4, 1)] = { cell(1, 1), cell(2, 1), cell(3, 1), cell(4, 1) } -- to us
-				assert.equal(5, builderstm:openBreach()) -- 1, 1 once, 2, 2, 2, 1, 3, 1, 4, 1; not 3, 3
-				SgoTeam.place(world, 904, "armllt", 1, 1152, 128) -- covers 4, 1 only: the path to us is closed
-				assert.equal(2, builderstm:openBreach())
-				assert.same({ 128, 384 }, { builderstm.BREACH_X[1], builderstm.BREACH_X[2] })
-				assert.is_true(builderstm.breachPath)
-				world.breaches = {}
-				assert.same({ 0, false }, { builderstm:openBreach(), builderstm.breachPath })
-			end)
+			)
 
 			-- order 54: the cells of the section where the enemy was seen passing, not covered
 			it("tread: the best share of the most of the cells of the section not covered the tower covers", function()
@@ -2356,24 +2374,29 @@ describe("SGO BuildersTM and BuildersB", function()
 					return builder.x, builder.z
 				end
 
-				it("a light tower alone: none; a group of light ones over the cost: one, with metal and energy", function()
-					towers("armllt", 640, 400)
-					assert.is_false(builderstm:frontNano(builder)) -- 85
-					towers("armllt", 640, 460, 700, 400)
-					level = 100 -- energy 10%: not enough
-					assert.is_false(builderstm:frontNano(builder))
-					level, income = 500, 11
-					assert.is_false(builderstm:frontNano(builder))
-					income = 12
-					assert.is_true(builderstm:frontNano(builder))
-					local x, z = nanoAt()
-					assert.is_true((x - 640) ^ 2 + (z - 460) ^ 2 <= 400 * 400 and (x - 700) ^ 2 + (z - 400) ^ 2 <= 400 * 400)
-					assert.truthy(string.find(world.echoes[#world.echoes], "frontnano towers=3 metal=255", 1, true))
-					SgoTeam.place(world, 22, "armck", cell(3, 3))
-					local other = SgoTeam.behaviour(world, 22)
-					other.ready = true
-					assert.is_false(builderstm:frontNano(other)) -- one under way at a time
-				end)
+				it(
+					"a light tower alone: none; a group of light ones over the cost: one, with metal and energy",
+					function()
+						towers("armllt", 640, 400)
+						assert.is_false(builderstm:frontNano(builder)) -- 85
+						towers("armllt", 640, 460, 700, 400)
+						level = 100 -- energy 10%: not enough
+						assert.is_false(builderstm:frontNano(builder))
+						level, income = 500, 11
+						assert.is_false(builderstm:frontNano(builder))
+						income = 12
+						assert.is_true(builderstm:frontNano(builder))
+						local x, z = nanoAt()
+						assert.is_true(
+							(x - 640) ^ 2 + (z - 460) ^ 2 <= 400 * 400 and (x - 700) ^ 2 + (z - 400) ^ 2 <= 400 * 400
+						)
+						assert.truthy(string.find(world.echoes[#world.echoes], "frontnano towers=3 metal=255", 1, true))
+						SgoTeam.place(world, 22, "armck", cell(3, 3))
+						local other = SgoTeam.behaviour(world, 22)
+						other.ready = true
+						assert.is_false(builderstm:frontNano(other)) -- one under way at a time
+					end
+				)
 
 				it("a heavy tower alone: one", function()
 					towers("armhlt", 640, 400)

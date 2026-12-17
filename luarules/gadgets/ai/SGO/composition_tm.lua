@@ -259,7 +259,8 @@ function CompositionTM:fromList(CANDIDATES, advanced)
 		return antiair
 	end
 	local seconds = advanced and T2_COST_TO or LIST_SECONDS
-	local best = self:leastHeld(CANDIDATES, false, seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST))
+	local best =
+		self:leastHeld(CANDIDATES, false, seconds * math.max(self.ai.economytm:Now("metal", "income"), INCOME_LEAST))
 	if best then
 		return best
 	end

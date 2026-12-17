@@ -469,7 +469,11 @@ function BuildersTM:assign(builder)
 		return
 	elseif self.FACTION and self:pairJob(builder) then
 		return
-	elseif self.FACTION and self.ai.economytm:Blocked() and (self:tryUrgent(builder) or self:intentJob(builder, false)) then
+	elseif
+		self.FACTION
+		and self.ai.economytm:Blocked()
+		and (self:tryUrgent(builder) or self:intentJob(builder, false))
+	then
 		self:pairStart(builder)
 		return
 	elseif self.FACTION and self:urgentOrder(builder) then
@@ -695,7 +699,9 @@ function BuildersTM:pairJob(builder)
 	end
 	builder.pairNext = nil
 	if next == "tower" then
-		return builder.pairID and spGetUnitDefID(builder.pairID) ~= nil and self:pairTower(builder, builder.pairX, builder.pairZ)
+		return builder.pairID
+			and spGetUnitDefID(builder.pairID) ~= nil
+			and self:pairTower(builder, builder.pairX, builder.pairZ)
 	end
 	local key, x, z = self.ai.buildingstm:Retake(builder.pairKey, builder.pairDef, builder.id)
 	if not key then
@@ -1628,7 +1634,11 @@ function BuildersTM:flee(frame)
 			if flees then
 				builder.fleeX, builder.fleeZ, builder.fleeRatio = x, z, ratio or -1
 				self:leave(builder, part, frame)
-			elseif builder.home and part >= 1 and not (builder.fleeX and self:fleesAt(builder, builder.fleeX, builder.fleeZ, 1)) then
+			elseif
+				builder.home
+				and part >= 1
+				and not (builder.fleeX and self:fleesAt(builder, builder.fleeX, builder.fleeZ, 1))
+			then
 				builder.fleeRatio = builder.fleeX and self:fleeRatio(builder.fleeX, builder.fleeZ) or -1
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
@@ -1964,7 +1974,10 @@ function BuildersTM:pushRepair()
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
 		local expander = builder.id == self.pushExpanderID
-		local free = builder.ready and builder.waiting and not builder.home and (builder.post ~= "expansion" or expander)
+		local free = builder.ready
+			and builder.waiting
+			and not builder.home
+			and (builder.post ~= "expansion" or expander)
 		local front = free
 			and unitX
 			and (builder.pushX or expander or buildingstm:InLane(unitX, unitZ) and not self:InBase(unitX, unitZ))

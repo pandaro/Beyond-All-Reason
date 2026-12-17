@@ -102,7 +102,9 @@ function MilitaryTM:huntLook(frame)
 				passed, x, z = false, HUNT.x, HUNT.z
 			end
 		end
-		local how = (fronts == 0 and "noline") or (not BLOB and "gone") or (not passed and self:huntHome(BLOB, x, z) and "home")
+		local how = (fronts == 0 and "noline")
+			or (not BLOB and "gone")
+			or (not passed and self:huntHome(BLOB, x, z) and "home")
 		if how then
 			self:huntEnd(n, how, frame)
 		else
@@ -271,8 +273,18 @@ function MilitaryTM:huntEnd(n, how, frame)
 	if DebugGM.BLACKBOX then
 		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d"
 		local passed = HUNT.passed and "yes" or "no"
-		local line = string.format(text, HUNT.key, how, HUNT.x, HUNT.z, passed, HUNT.units, frame - HUNT.frame,
-			HUNT.killed, HUNT.lost)
+		local line = string.format(
+			text,
+			HUNT.key,
+			how,
+			HUNT.x,
+			HUNT.z,
+			passed,
+			HUNT.units,
+			frame - HUNT.frame,
+			HUNT.killed,
+			HUNT.lost
+		)
 		DebugGM.BB(frame, self.teamId, "hunt", line)
 	end
 end
@@ -292,7 +304,8 @@ function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local text = "event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d estimate=%.2f"
+	local text =
+		"event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d estimate=%.2f"
 	local line = string.format(
 		text,
 		HUNT.key,

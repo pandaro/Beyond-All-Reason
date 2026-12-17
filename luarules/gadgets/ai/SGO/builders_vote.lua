@@ -542,9 +542,8 @@ function BuildersTM:voteLine(n, count, urgent)
 	if count >= 2 then
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.score)
 	end
-	local text =
-		"def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-			.. " vote=%.2f urgent=%s second=%s"
+	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
+		.. " vote=%.2f urgent=%s second=%s"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,

@@ -549,14 +549,8 @@ end
 
 function CommanderB:repairLine(frame, name, why)
 	if DebugGM.BLACKBOX then
-		local text = string.format(
-			"unit=%d step=%d name=%s from=%d why=%s leader=0",
-			self.id,
-			self.step,
-			name,
-			self.step,
-			why
-		)
+		local text =
+			string.format("unit=%d step=%d name=%s from=%d why=%s leader=0", self.id, self.step, name, self.step, why)
 		DebugGM.BB(frame, self.ai.builderstm.teamId, "commander", text)
 	end
 end

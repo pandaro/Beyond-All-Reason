@@ -169,7 +169,12 @@ function BuildersTM:frontNano(builder)
 	builder.need = "frontnano"
 	if DebugGM.BLACKBOX then
 		local text = "towers=%d metal=%d x=%d z=%d income=%.1f"
-		DebugGM.BB(spGetGameFrame(), self.teamId, "frontnano", string.format(text, towers, metal, placeX, placeZ, income))
+		DebugGM.BB(
+			spGetGameFrame(),
+			self.teamId,
+			"frontnano",
+			string.format(text, towers, metal, placeX, placeZ, income)
+		)
 	end
 	return true
 end

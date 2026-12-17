@@ -197,19 +197,22 @@ describe("SGO CommanderB (order 49)", function()
 		end
 
 		-- order 51
-		it("leaves the expansion when the third expander of level 1 comes out; one dead after, it does not come back", function()
-			for unitID = 21, 23 do -- eco, two expanders
-				out(unitID)
+		it(
+			"leaves the expansion when the third expander of level 1 comes out; one dead after, it does not come back",
+			function()
+				for unitID = 21, 23 do -- eco, two expanders
+					out(unitID)
+				end
+				assert.same({ 1, 0 }, { turn() })
+				out(24) -- the third: the static next
+				assert.same({ 2, 0 }, { turn() })
+				assert.equal(1, lines("commander unit=10 step=2 name=static from=1 why=expanders leader=0"))
+				out(25) -- the static of level 1: it helps it
+				assert.same({ "static", 3, 25 }, { B[25].post, turn() })
+				dies(22)
+				assert.same({ 3, 25 }, { turn() })
 			end
-			assert.same({ 1, 0 }, { turn() })
-			out(24) -- the third: the static next
-			assert.same({ 2, 0 }, { turn() })
-			assert.equal(1, lines("commander unit=10 step=2 name=static from=1 why=expanders leader=0"))
-			out(25) -- the static of level 1: it helps it
-			assert.same({ "static", 3, 25 }, { B[25].post, turn() })
-			dies(22)
-			assert.same({ 3, 25 }, { turn() })
-		end)
+		)
 
 		it("leaves the expansion for the static at an enemy tower ahead", function()
 			out(21)
@@ -324,7 +327,8 @@ describe("SGO CommanderB (order 49)", function()
 			local ALL = world.ai.alliesam.ALL
 			for n = 1, count do
 				SgoTeam.place(world, 800 + n, "armwar", 1, 450, 384)
-				ALL[#ALL + 1] = { id = 800 + n, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids.armwar], finished = true }
+				ALL[#ALL + 1] =
+					{ id = 800 + n, team = SgoTeam.TEAM, UNIT = world.DEFS[world.ids.armwar], finished = true }
 			end
 		end
 
@@ -506,18 +510,24 @@ describe("SGO CommanderB (order 49)", function()
 			commander:Turn(world.frame)
 		end
 
-		it("writes why once when a real enemy of the ground comes in range: energy, again when it comes back", function()
-			world.energy = 499
-			enemy(901, "armwar", 584, 384, true)
-			turn()
-			turn()
-			assert.equal(1, lines("dgunno unit=10 target=901 def=armwar metal=270 distance=200 why=energy allies=0 energy=499"))
-			world.units[901].x = 700 -- out of range
-			turn()
-			world.units[901].x = 584 -- back
-			turn()
-			assert.equal(2, lines("dgunno unit=10 target=901"))
-		end)
+		it(
+			"writes why once when a real enemy of the ground comes in range: energy, again when it comes back",
+			function()
+				world.energy = 499
+				enemy(901, "armwar", 584, 384, true)
+				turn()
+				turn()
+				assert.equal(
+					1,
+					lines("dgunno unit=10 target=901 def=armwar metal=270 distance=200 why=energy allies=0 energy=499")
+				)
+				world.units[901].x = 700 -- out of range
+				turn()
+				world.units[901].x = 584 -- back
+				turn()
+				assert.equal(2, lines("dgunno unit=10 target=901"))
+			end
+		)
 
 		it("not known to EnemyAM: type; its place there out of range: place", function()
 			enemy(901, "armwar", 584, 384)
@@ -645,24 +655,27 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("name=repair"))
 		end)
 
-		it("with the push: behind the group, again once the place moved; wounded it stays; after it its jobs", function()
-			world.units[10].health = 50
-			ally(801, "armpw", 500, 384, 50)
-			PUSH = { 800, 384, 250 } -- the gather
-			pushes(turn()[1], 800, 384, 250)
-			assert.equal(1, lines("name=repair from=2 why=push"))
-			PUSH = { 900, 384, 260 } -- the group moves less than 150: the same order
-			assert.equal(0, #turn())
-			PUSH = { 960, 384, 260 }
-			pushes(turn()[1], 960, 384, 260)
-			assert.equal(0, lines("why=wounded"))
-			PUSH = nil -- the end of the push: wounded with wounded around, it repairs where it stands
-			repairs(turn()[1], 384, 384, 200)
-			assert.equal(1, lines("why=wounded"))
-			world.units[801].health = 100
-			turn()
-			assert.equal(1, lines("why=repaired"))
-		end)
+		it(
+			"with the push: behind the group, again once the place moved; wounded it stays; after it its jobs",
+			function()
+				world.units[10].health = 50
+				ally(801, "armpw", 500, 384, 50)
+				PUSH = { 800, 384, 250 } -- the gather
+				pushes(turn()[1], 800, 384, 250)
+				assert.equal(1, lines("name=repair from=2 why=push"))
+				PUSH = { 900, 384, 260 } -- the group moves less than 150: the same order
+				assert.equal(0, #turn())
+				PUSH = { 960, 384, 260 }
+				pushes(turn()[1], 960, 384, 260)
+				assert.equal(0, lines("why=wounded"))
+				PUSH = nil -- the end of the push: wounded with wounded around, it repairs where it stands
+				repairs(turn()[1], 384, 384, 200)
+				assert.equal(1, lines("why=wounded"))
+				world.units[801].health = 100
+				turn()
+				assert.equal(1, lines("why=repaired"))
+			end
+		)
 
 		it("a tower of its own half built: it finishes it before the push", function()
 			commander.job, commander.defID, commander.buildingID = "llt", world.ids.armllt, 950
@@ -674,74 +687,84 @@ describe("SGO CommanderB (order 49)", function()
 			pushes(turn()[1], 800, 384, 250)
 		end)
 
-		it("the builders at the front with no job go with the push, a job takes them away; after it to the front", function()
-			buildingstm.InLane = function()
-				return true
+		it(
+			"the builders at the front with no job go with the push, a job takes them away; after it to the front",
+			function()
+				buildingstm.InLane = function()
+					return true
+				end
+				builderstm.InBase = function(_, x)
+					return x < 400
+				end
+				buildingstm.ClosestFront = function()
+					return 640, 384
+				end
+				SgoTeam.place(world, 11, "armck", 1, 700, 384)
+				SgoTeam.place(world, 12, "armck", 1, 300, 384)
+				local front, home = SgoTeam.behaviour(world, 11), SgoTeam.behaviour(world, 12)
+				front.ready, front.waiting, home.ready, home.waiting = true, true, true, true
+				PUSH = { 800, 384, 250 }
+				builderstm:pushRepair()
+				assert.equal(1, #world.orders) -- the one in the base stays
+				assert.equal(11, world.orders[1].unit)
+				pushes(world.orders[1], 800, 384, 250)
+				PUSH = nil
+				builderstm:pushRepair()
+				assert.same({ CMD.MOVE }, world.orders[2].commands) -- back to the front
+				assert.same({ 640, 10, 384 }, world.orders[2].params[1])
+				PUSH = { 800, 384, 250 }
+				builderstm:pushRepair()
+				front.waiting = false -- a job
+				PUSH = { 1000, 384, 250 }
+				builderstm:pushRepair()
+				assert.equal(3, #world.orders) -- no order more
+				assert.is_nil(front.pushX)
 			end
-			builderstm.InBase = function(_, x)
-				return x < 400
-			end
-			buildingstm.ClosestFront = function()
-				return 640, 384
-			end
-			SgoTeam.place(world, 11, "armck", 1, 700, 384)
-			SgoTeam.place(world, 12, "armck", 1, 300, 384)
-			local front, home = SgoTeam.behaviour(world, 11), SgoTeam.behaviour(world, 12)
-			front.ready, front.waiting, home.ready, home.waiting = true, true, true, true
-			PUSH = { 800, 384, 250 }
-			builderstm:pushRepair()
-			assert.equal(1, #world.orders) -- the one in the base stays
-			assert.equal(11, world.orders[1].unit)
-			pushes(world.orders[1], 800, 384, 250)
-			PUSH = nil
-			builderstm:pushRepair()
-			assert.same({ CMD.MOVE }, world.orders[2].commands) -- back to the front
-			assert.same({ 640, 10, 384 }, world.orders[2].params[1])
-			PUSH = { 800, 384, 250 }
-			builderstm:pushRepair()
-			front.waiting = false -- a job
-			PUSH = { 1000, 384, 250 }
-			builderstm:pushRepair()
-			assert.equal(3, #world.orders) -- no order more
-			assert.is_nil(front.pushX)
-		end)
+		)
 
 		-- order 53: the expander closest to the push goes with it; it repairs until the push arrives, then the extractor
 		-- of the spot and its tower
-		it("the expander closest to the push goes with it, and makes the extractor of the spot once it arrives", function()
-			local militarytm = world.ai.militarytm
-			militarytm.pushSpot, militarytm.pushArrived = nil, false
-			SgoTeam.place(world, 21, "armck", 1, 700, 384)
-			SgoTeam.place(world, 22, "armck", 1, 300, 384)
-			SgoTeam.place(world, 23, "armck", 1, 750, 384)
-			local near, far, static = SgoTeam.behaviour(world, 21), SgoTeam.behaviour(world, 22), SgoTeam.behaviour(world, 23)
-			near.ready, near.post, near.job, near.helping = true, "expansion", "follow", true -- it helps
-			far.ready, far.waiting, far.post = true, true, "expansion"
-			static.ready, static.waiting, static.post = true, true, "static" -- not an expander
-			builderstm.InBase = function()
-				return true
+		it(
+			"the expander closest to the push goes with it, and makes the extractor of the spot once it arrives",
+			function()
+				local militarytm = world.ai.militarytm
+				militarytm.pushSpot, militarytm.pushArrived = nil, false
+				SgoTeam.place(world, 21, "armck", 1, 700, 384)
+				SgoTeam.place(world, 22, "armck", 1, 300, 384)
+				SgoTeam.place(world, 23, "armck", 1, 750, 384)
+				local near, far, static =
+					SgoTeam.behaviour(world, 21), SgoTeam.behaviour(world, 22), SgoTeam.behaviour(world, 23)
+				near.ready, near.post, near.job, near.helping = true, "expansion", "follow", true -- it helps
+				far.ready, far.waiting, far.post = true, true, "expansion"
+				static.ready, static.waiting, static.post = true, true, "static" -- not an expander
+				builderstm.InBase = function()
+					return true
+				end
+				PUSH = { 800, 384, 250 }
+				builderstm:pushRepair()
+				assert.same({ 21, true }, { builderstm.pushExpanderID, near.waiting })
+				assert.equal(1, #world.orders) -- the expander alone: the other one is farther, the static in the base
+				pushes(world.orders[1], 800, 384, 250)
+				builderstm:assign(near) -- the push has not arrived: it waits, and repairs
+				assert.same({ true, nil }, { near.waiting, near.job })
+				builderstm:pushRepair()
+				assert.equal(1, #world.orders)
+				militarytm.pushSpot, militarytm.pushArrived = 3, true -- arrived at 1000, 700
+				builderstm:assign(near)
+				assert.same(
+					{ "mex", "push", 1000, 700, "tower" },
+					{ near.job, near.need, near.x, near.z, near.pairNext }
+				)
+				builderstm:pushRepair()
+				assert.is_nil(near.pushX) -- a job: it leaves the repair
+				assert.equal(21, builderstm.pushExpanderID)
+				near:Wait() -- done; the spot is ours: its jobs as before
+				assert.is_false(builderstm:pushJob(near))
+				PUSH = nil -- the push is over
+				builderstm:pushRepair()
+				assert.is_nil(builderstm.pushExpanderID)
 			end
-			PUSH = { 800, 384, 250 }
-			builderstm:pushRepair()
-			assert.same({ 21, true }, { builderstm.pushExpanderID, near.waiting })
-			assert.equal(1, #world.orders) -- the expander alone: the other one is farther, the static in the base
-			pushes(world.orders[1], 800, 384, 250)
-			builderstm:assign(near) -- the push has not arrived: it waits, and repairs
-			assert.same({ true, nil }, { near.waiting, near.job })
-			builderstm:pushRepair()
-			assert.equal(1, #world.orders)
-			militarytm.pushSpot, militarytm.pushArrived = 3, true -- arrived at 1000, 700
-			builderstm:assign(near)
-			assert.same({ "mex", "push", 1000, 700, "tower" }, { near.job, near.need, near.x, near.z, near.pairNext })
-			builderstm:pushRepair()
-			assert.is_nil(near.pushX) -- a job: it leaves the repair
-			assert.equal(21, builderstm.pushExpanderID)
-			near:Wait() -- done; the spot is ours: its jobs as before
-			assert.is_false(builderstm:pushJob(near))
-			PUSH = nil -- the push is over
-			builderstm:pushRepair()
-			assert.is_nil(builderstm.pushExpanderID)
-		end)
+		)
 
 		it("the expander of the push is chosen again when it dies or flees; none with a building of its own", function()
 			SgoTeam.place(world, 21, "armck", 1, 700, 384)
