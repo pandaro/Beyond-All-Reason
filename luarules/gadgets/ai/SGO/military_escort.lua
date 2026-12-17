@@ -17,8 +17,8 @@
 --the group arrives and stays there.
 --The front line stands back (order 41, frontBack): in a fight for MIN_ENGAGE under EXIT the whole group goes to our
 --tower of the ground closest to the fight, toward the base (else the middle of the base), and stays there; back to the
---front (order 42) after QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both where it was when it
---stood back and at the tower: no enemy stronger around it either. Back at the front it spreads again.
+--front (order 42) after QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both at the front where it
+--would go now (order 54) and at the tower: no enemy stronger around it either. Back at the front it spreads again.
 --The units of a post (its line) stand still in a small line in front of it (of the cells of the section, for the
 --front line, by their weight: order 50, linePlaces), on the side of the enemy, LINE_AHEAD from it at most (order 51,
 --pandaro: past the line they all die), across the way to the enemy, a unit every LINE_SPACING; a place under the fire
@@ -81,7 +81,6 @@ function MilitaryTM:initEscort()
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
 	self.backX, self.backZ = nil, nil ---@type number?, number? where the front line stands back, nil at the front (order 41)
-	self.fromX, self.fromZ = 0, 0 ---@type number, number where it was when it stood back (order 42)
 	self.gatherX, self.gatherZ, self.gatherFrame = nil, nil, 0 ---@type number?, number?, integer a push gathers (order 42)
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
 	self.spreadFrame = -SPREAD_FRAMES ---@type integer the last line spread
@@ -813,25 +812,25 @@ end
 --(MOVE) to our finished tower of the ground closest to the fight that is toward the base (backPoint), else to the
 --middle of the base: there is its post (backX, backZ), it stands on it and fights what comes to it, the new units join
 --it there; no push nor attack while it is back. It goes back to the front (order 42) out of a fight, QUIET_FRAMES after
---its last contact, with both estimates over START_ESTIMATE: where it was when it stood back (fromX, fromZ) and at the
---tower; the lower is in the line. A line frontline at each. True if it moved this turn
+--its last contact, with both estimates over START_ESTIMATE: at the front where it would go back now (order 54: the cell
+--of the section closest to the enemy, BuildingsTM:ClosestFront; none without a line) and at the tower; the lower is in
+--the line. Its units may hunt meanwhile (military_hunt.lua). A line frontline at each. True if it moved this turn
 function MilitaryTM:frontBack(LINE, frame)
 	if LINE.anchor ~= FRONT_KEY then
 		return false
 	end
 	local estimate, tower = 0, 0
 	if self.backX then
+		local buildingstm = self.ai.buildingstm
+		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 		local quiet = not LINE.fighting and frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES
-		if quiet then
-			local there = self:Estimate(LINE, self.fromX, self.fromZ, nil)
+		if quiet and x then
+			local there = self:Estimate(LINE, x, z, nil)
 			estimate = mathMin(there, self:Estimate(LINE, self.backX, self.backZ, nil))
 		end
 		if estimate <= START_ESTIMATE then
 			return false
 		end
-		local buildingstm = self.ai.buildingstm
-		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
-		x, z = x or self.fromX, z or self.fromZ
 		self.backX, self.backZ, self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = nil, nil, x, z
 	else
 		if not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
@@ -847,7 +846,6 @@ function MilitaryTM:frontBack(LINE, frame)
 			return false
 		end
 		self.backX, self.backZ, self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z, x, z
-		self.fromX, self.fromZ = LINE.x, LINE.z
 		self:endLineFight(LINE, "back", frame)
 	end
 	for n = 1, LINE.count do
@@ -1048,8 +1046,8 @@ end
 function MilitaryTM:endBack(LINE, frame)
 	local buildingstm = self.ai.buildingstm
 	local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
+	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x or self.backX, z or self.backZ
 	self.backX, self.backZ = nil, nil
-	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x or self.fromX, z or self.fromZ
 	for n = 1, LINE.count do
 		LINE.MEMBERS[n].lineX = nil
 	end

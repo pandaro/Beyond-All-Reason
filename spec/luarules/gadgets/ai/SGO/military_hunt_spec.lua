@@ -176,6 +176,14 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=start"))
 		end)
 
+		it("the front line back (a retreat): its units first, as out of the lab", function()
+			blob(7, 2, 3, 100)
+			militarytm.backX, militarytm.backZ = 300, 300
+			hunt()
+			assert.same({ -2, -2, 0, 0 }, posts())
+			assert.equal(1, #M.lines("lab=2 line=0 push=0"))
+		end)
+
 		it("never the units of the push, nor the ones that gather", function()
 			blob(7, 2, 3, 100)
 			militarytm.pushSpot = 5

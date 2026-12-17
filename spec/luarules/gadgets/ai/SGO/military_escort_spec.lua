@@ -811,7 +811,7 @@ describe("SGO military_escort", function()
 					return x == 500 and 1 or 1.5
 				end
 				assert.is_false(militarytm:frontBack(LINE, 3000))
-				assert.same({ { 700, 500 }, { 500, 400 } }, AT) -- where it was, and the tower
+				assert.same({ { 700, 500 }, { 500, 400 } }, AT) -- the front now, and the tower
 				militarytm.Estimate = function()
 					return estimate
 				end
@@ -826,11 +826,35 @@ describe("SGO military_escort", function()
 			end
 		)
 
+		-- order 54: the front where it would go now, not where it stood back
+		it("back, it looks at the front where it is now: there over 1 it returns, under it stays", function()
+			postTurn()
+			local LINE = frontLine(3)
+			LINE.x, LINE.z = 700, 500 -- where it stood back
+			militarytm.backX, militarytm.backZ = 500, 400
+			LINE.contactFrame = 0
+			buildingstm.ClosestFront = function()
+				return 1100, 500 -- the line moved
+			end
+			local AT = {}
+			militarytm.Estimate = function(_, _, x, z)
+				AT[#AT + 1] = { x, z }
+				return x == 1100 and estimate or 1.5
+			end
+			estimate = 0.8
+			assert.is_false(militarytm:frontBack(LINE, 3000))
+			assert.same({ { 1100, 500 }, { 500, 400 } }, AT)
+			assert.same({ 500, 400 }, { militarytm.backX, militarytm.backZ })
+			estimate = 1.5
+			assert.is_true(militarytm:frontBack(LINE, 3000))
+			assert.same({ 1100, 500, nil }, { militarytm.POST_X[0], militarytm.POST_Z[0], militarytm.backX })
+		end)
+
 		-- order 53: back does not stop the push
 		it("from a retreat a push gathers, and the retreat ends", function()
 			postTurn()
 			local LINE = frontLine(3)
-			militarytm.backX, militarytm.backZ, militarytm.fromX, militarytm.fromZ = 500, 400, 700, 500
+			militarytm.backX, militarytm.backZ = 500, 400
 			militarytm:pushStart(100)
 			assert.same({ 5, nil }, { militarytm.gatherSpot, militarytm.backX })
 			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
