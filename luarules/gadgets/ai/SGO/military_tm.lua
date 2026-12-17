@@ -222,8 +222,8 @@ function MilitaryTM:Init()
 		bombValue = 0,
 	}
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
-	self.defendFrame, self.defendThreat = -1, 0 ---@type integer, number DefendThreat, for the frame
 	self:initEscort()
+	self:initHunt()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.Init then
@@ -1063,6 +1063,7 @@ shard_include("military_attack")
 shard_include("military_arc")
 shard_include("military_defense")
 shard_include("military_escort")
+shard_include("military_hunt")
 shard_include("military_raid")
 shard_include("military_air")
 shard_include("military_bomb")

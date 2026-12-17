@@ -40,7 +40,10 @@ function MilitaryB:Init()
 	---@type number, number, integer of a scout: where it goes, and when its order is dropped
 	self.targetX, self.targetZ, self.timeout = 0, 0, 0
 	self.idleSerial = -1 ---@type integer the order of its squad after which it was idle last
-	self.post = nil ---@type integer? the post of its line: a spot, or 0 the front, -1 a building (military_escort.lua)
+	self.post = nil ---@type integer? the post of its line: a spot, or 0 the front, -1 a building (military_escort.lua),
+	--under that a hunt (military_hunt.lua)
+	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
+	self.huntDistance = 0 ---@type number of a hunt: distance squared from it (military_hunt.lua)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)

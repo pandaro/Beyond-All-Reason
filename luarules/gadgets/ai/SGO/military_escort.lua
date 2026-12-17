@@ -97,8 +97,8 @@ function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the c
 	return count
 end
 
---the posts of the turn (POSTS): with a line, the spot of the push if it is still the goal (pushKeep), then the front
---post; without, our building closest to the enemy
+--the posts of the turn (POSTS): with a line, the spot of the push if it is still the goal (pushKeep), the hunts (order
+--54, military_hunt.lua), then the front post; without, our building closest to the enemy
 function MilitaryTM:makePosts()
 	local buildingstm, count = self.ai.buildingstm, 0
 	local _, _, fronts = buildingstm:Line()
@@ -106,6 +106,9 @@ function MilitaryTM:makePosts()
 		local k = self:pushKeep()
 		if k then
 			count = self:addPost(count, k, buildingstm:SpotAt(k))
+		end
+		for _, HUNT in ipairs(self.HUNTS) do
+			count = self:addPost(count, HUNT.key, HUNT.x, HUNT.z)
 		end
 		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 		count = self:addPost(count, FRONT_KEY, self.backX or x, self.backZ or z)
@@ -123,13 +126,14 @@ function MilitaryTM:makePosts()
 	self.postCount = count
 end
 
---at the start of the turn: the posts, and the units that keep theirs (it is still a post). A unit of a squad that no
---longer forms, or with a mission, has no post
+--at the start of the turn: the hunts (order 54: their units take their post), the posts, and the units that keep theirs
+--(it is still a post). A unit of a squad that no longer forms, or with a mission, has no post
 function MilitaryTM:lookPosts(frame)
 	local ORDER, POSTS = self.POST_ORDER, self.POSTS
 	for key in pairs(ORDER) do
 		ORDER[key] = nil
 	end
+	self:huntLook(frame)
 	self:makePosts()
 	for n = 1, self.postCount do
 		ORDER[POSTS[n]] = n
@@ -138,7 +142,7 @@ function MilitaryTM:lookPosts(frame)
 		local free = SQUAD.state ~= "forming" or SQUAD.MISSION or SQUAD.gone
 		for _, behaviour in ipairs(SQUAD.MEMBERS) do
 			if free or not (behaviour.post and ORDER[behaviour.post]) then
-				behaviour.post, behaviour.lineX = nil, nil
+				behaviour.post, behaviour.lineX, behaviour.inLine = nil, nil, false
 			end
 		end
 		SQUAD.escorting = SQUAD.escorting and not free
@@ -214,7 +218,7 @@ function MilitaryTM:lineUnit(behaviour)
 	end
 	local post = self:postOf(behaviour, x, z)
 	if post ~= behaviour.post then
-		behaviour.post, behaviour.lineX = post, nil
+		behaviour.post, behaviour.lineX, behaviour.inLine = post, nil, false
 	end
 	return behaviour.post ~= nil
 end
@@ -306,6 +310,7 @@ function MilitaryTM:turnLines(frame)
 			if anchor == self.pushSpot then
 				self:pushEnd(LINE, "dead", frame, 0)
 			end
+			self:HuntLineGone(LINE)
 			LINES[anchor] = nil
 		else
 			self:turnLine(LINE, frame)
@@ -685,17 +690,22 @@ function MilitaryTM:linePlaces(LINE, frame)
 end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the group of the push (order 53,
---pandaro: who fires from afar stops at its range, who has a short one goes on); the place
+--pandaro: who fires from afar stops at its range, who has a short one goes on) and of a hunt (order 54); the place. A
+--unit within LINE_MOVE of its place is in line (inLine, order 54) until it takes another post
 function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local far = LINE_MOVE * LINE_MOVE
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 	local unitX, unitZ = behaviour:Position()
+	local distance = unitX and Toolbox.DistanceSquared(unitX, unitZ, x, z) or HUGE
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
-	local away = unitX and frame >= (behaviour.lineTimeout or 0) and Toolbox.DistanceSquared(unitX, unitZ, x, z) > far
+	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
+	behaviour.inLine = behaviour.inLine or distance <= far
 	if unitX and (moved or away) then
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
-		behaviour:Order(self.pushSpot and behaviour.post == self.pushSpot and CMD.FIGHT or CMD.MOVE, x, z, timeout)
+		local post = behaviour.post
+		local fight = self.pushSpot and post == self.pushSpot or post and post < BUILDING_KEY
+		behaviour:Order(fight and CMD.FIGHT or CMD.MOVE, x, z, timeout)
 	end
 	return x, z
 end
