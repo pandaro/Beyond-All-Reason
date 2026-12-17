@@ -9,16 +9,17 @@
 --army on the line (order 59: never from back), no fight of the army under START_ESTIMATE, our advanced lab not being
 --built (t2Building) and a builder that may take the spot (an expander of level 1 or the commander, alive and not
 --fled: pushBuilder). First it gathers at the cell of the section closest to the spot, and goes once GATHER_SHARE of
---its units are within GATHER_REACH of it, or after GATHER_SECONDS (order 42); when the gather starts the scout closest
+--its units are within GATHER_REACH of it, or after GATHER_SECONDS (order 42), only with its estimate at the spot over
+--START_ESTIMATE then too (order 60: else the gather falls, why=estimate); when the gather starts the scout closest
 --to the spot goes there (order 56, sendPushScout). The gather falls (a line push cancel, gatherFalls) and an open push
---ends (back on the line by MOVE) when the army is not on the line, fights under START_ESTIMATE or the advanced lab
---starts (t2). The spot stays the goal until our extractor and a tower of ours that covers it are finished there (the
+--ends (back on the line by MOVE) when the army is not on the line, fights under EXIT (order 60: a fight between EXIT
+--and START_ESTIMATE only keeps a new push from starting) or the advanced lab starts (t2). The spot stays the goal until our extractor and a tower of ours that covers it are finished there (the
 --extractor alone when no tower comes), an extractor of an ally takes it, an enemy tower known covers it with the
 --estimate under ENTER before the army arrives or fights, or the army is gone. The units out of the lab while the army
 --pushes wait on the line (WAIT_KEY: not in its estimate, never called) and join the army when it is on the line.
---Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): over
---START_ESTIMATE it fights (lineFight) in any state; under it, pushing, the push ends (leave) and all go back to the
---line by MOVE, the called too; on the line it stays while a tower of ours reaches the cell of the line closest to the
+--Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
+--over (order 60, pandaro; START_ESTIMATE before) it fights (lineFight) in any state; under it, pushing, the push ends
+--(leave) and all go back to the line by MOVE, the called too; on the line it stays while a tower of ours reaches the cell of the line closest to the
 --fight (lineTower), else it goes back to backPoint; back, it stays while its tower is alive, else to the next one, to
 --the middle of the base at most. Back on the line (order 42) after QUIET_FRAMES without a contact, with its estimates
 --over START_ESTIMATE both at the front and where it stands. A line frontline at every change of state.
@@ -903,14 +904,15 @@ function MilitaryTM:fightEstimate(LINE)
 	return self:Estimate(LINE, x, z, BLOB), x, z
 end
 
---the army in a fight under START_ESTIMATE (order 59): any time, for the push (pushBlock); else false
-function MilitaryTM:armyLosing()
+--the army in a fight with its estimate limit or under (order 59), any time; else false. For the push (pushBlock):
+--START_ESTIMATE for a new one, EXIT for the gather (order 60)
+function MilitaryTM:armyLosing(limit)
 	local LINE = self.LINES[FRONT_KEY]
-	return LINE ~= nil and LINE.fighting and self:fightEstimate(LINE) <= START_ESTIMATE
+	return LINE ~= nil and LINE.fighting and self:fightEstimate(LINE) <= limit
 end
 
 --fight or go back (order 59, pandaro; see the top): only the army, in a fight for MIN_ENGAGE, by its estimate there
---(fightEstimate) over START_ESTIMATE it fights; under it, pushing, the push ends (leave: all to the line by MOVE); on
+--(fightEstimate) EXIT or over it fights (order 60); under it, pushing, the push ends (leave: all to the line by MOVE); on
 --the line, with a tower of ours that reaches the cell of the line closest to the fight (lineTower) it stays, else back
 --(MOVE) to backPoint; back, with its tower alive it stays, else back to the next (backPoint from where it stands), the
 --middle of the base the last. Back, out of a fight, QUIET_FRAMES after its last contact, with both estimates over
@@ -936,7 +938,7 @@ function MilitaryTM:armyFight(LINE, frame)
 		return false
 	end
 	local estimate, fightX, fightZ = self:fightEstimate(LINE)
-	if estimate > START_ESTIMATE then
+	if estimate >= MilitaryTM.EXIT then
 		return false
 	elseif self.army == "push" then
 		self:endLineFight(LINE, "left", frame)
@@ -1254,6 +1256,12 @@ function MilitaryTM:pushStart(frame)
 	end
 	local buildingstm = self.ai.buildingstm
 	local spotX, spotZ = buildingstm:SpotAt(k)
+	local estimate = self:Estimate(LINE, spotX, spotZ, nil)
+	if estimate <= START_ESTIMATE then --order 60: never a push under it at the spot
+		self.gatherX = nil
+		self:pushText(k, "cancel", frame, count, LINE.force, 0, 0, estimate, "estimate")
+		return
+	end
 	buildingstm:DrawPush(LINE.x or self.gatherX, LINE.z or self.gatherZ, spotX, spotZ) --DA CANCELLARE
 	self.pushSpot, self.gatherX, self.pushSkip = k, nil, nil
 	LINE.killedAll, LINE.lostAll, LINE.arriveFrame = 0, 0, nil --of this push (the black box)
@@ -1264,7 +1272,6 @@ function MilitaryTM:pushStart(frame)
 		self.postCount = self:addPost(self.postCount, WAIT_KEY, x, z)
 		self.POST_ORDER[WAIT_KEY] = self.postCount
 	end
-	local estimate = self:Estimate(LINE, spotX, spotZ, nil)
 	self:armyTo(LINE, "push", "vantaggio", frame, estimate, 0)
 	local seen = self.pushScoutState == "arrived" and "yes"
 		or self.pushScoutState == "going" and "no"
@@ -1274,10 +1281,11 @@ function MilitaryTM:pushStart(frame)
 end
 
 --what keeps the army from a push (order 59), nil if nothing: not on the line (back), in a fight under START_ESTIMATE
---(fight), our advanced lab being built (t2); with start, no builder to take the spot (nobuilder: pushBuilder)
+--with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2); with start, no builder to
+--take the spot (nobuilder: pushBuilder)
 function MilitaryTM:pushBlock(start)
 	return (self.army ~= "line" and "back")
-		or (self:armyLosing() and "fight")
+		or (self:armyLosing(start and START_ESTIMATE or MilitaryTM.EXIT) and "fight")
 		or (self.ai.tactictm:Input("t2Building") > 0 and "t2")
 		or (start and not self:pushBuilder() and "nobuilder")
 		or nil

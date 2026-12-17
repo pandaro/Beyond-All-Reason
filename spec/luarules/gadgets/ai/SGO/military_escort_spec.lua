@@ -1082,9 +1082,9 @@ describe("SGO military_escort", function()
 			assert.same({ false, nil }, { militarytm.pushArrived, alliesam.PUSH_X[team] })
 		end)
 
-		-- order 59 (pandaro): one army, forward or back
+		-- order 59 (pandaro): one army, forward or back; order 60: back under EXIT (0.5; 0.9 in the specs, sgo_team.lua)
 		it(
-			"pushing, under 1 in a fight for MIN_ENGAGE: the push ends, all back on the line by MOVE, the called too",
+			"pushing, under EXIT in a fight for MIN_ENGAGE: the push ends, all back on the line by MOVE, the called too",
 			function()
 				postTurn()
 				local LINE = frontLine(3)
@@ -1095,11 +1095,12 @@ describe("SGO military_escort", function()
 					true, 2000, 3, 0, 0, 0
 				militarytm:LineKill({ metalCost = 120 }, 300, 300) -- an enemy dead in its reach: killed by the push
 				list[1].called = LINE.fightId
-				estimate = 0.9
+				estimate = 0.4
 				assert.is_false(militarytm:armyFight(LINE, 2000 + militarytm.MIN_ENGAGE - 1))
-				estimate = 1.1 -- over 1: it fights
+				estimate = 0.95 -- between EXIT and 1: it fights
 				assert.is_false(militarytm:armyFight(LINE, 2000 + militarytm.MIN_ENGAGE))
-				estimate = 0.9
+				assert.equal("push", militarytm.army)
+				estimate = 0.4
 				local moves = #M.ordersOf(SgoTeam.CMD.MOVE)
 				assert.is_true(militarytm:armyFight(LINE, 2000 + militarytm.MIN_ENGAGE))
 				assert.same({ "line", false }, { militarytm.army, LINE.fighting })
@@ -1108,14 +1109,14 @@ describe("SGO military_escort", function()
 				assert.equal(moves + 3, #M.ordersOf(SgoTeam.CMD.MOVE))
 				assert.equal(
 					1,
-					#M.lines("push spot=5 x=600 z=600 event=leave units=3 metal=300 killed=120 lost=0 estimate=0.90")
+					#M.lines("push spot=5 x=600 z=600 event=leave units=3 metal=300 killed=120 lost=0 estimate=0.40")
 				)
-				assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio units=3 estimate=0.90 tower=0"))
+				assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio units=3 estimate=0.40 tower=0"))
 			end
 		)
 
 		it(
-			"on the line under 1: stays while a tower reaches the line there, else back; tower by tower to the base",
+			"on the line under EXIT: stays while a tower reaches the line there, else back; tower by tower to the base",
 			function()
 				postTurn()
 				local LINE = frontLine(3)
@@ -1129,12 +1130,12 @@ describe("SGO military_escort", function()
 					LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 3, 0, 0, 0
 				end
 				fight(2000)
-				estimate = 1.1
+				estimate = 0.95
 				world.units[A].dead = true
-				assert.is_false(militarytm:armyFight(LINE, 2000)) -- over 1 without a tower: it stays
+				assert.is_false(militarytm:armyFight(LINE, 2000)) -- between EXIT and 1 without a tower: it stays
 				world.units[A].dead = nil
-				estimate = 0.6
-				assert.is_false(militarytm:armyFight(LINE, 2000)) -- under 1, the tower alive: it stays
+				estimate = 0.4
+				assert.is_false(militarytm:armyFight(LINE, 2000)) -- under EXIT, the tower alive: it stays
 				assert.equal("line", militarytm.army)
 				world.units[A].dead = true -- the tower falls: back to the tower closest to the fight, toward the base
 				assert.is_true(militarytm:armyFight(LINE, 2000))
@@ -1147,14 +1148,14 @@ describe("SGO military_escort", function()
 				})
 				assert.equal(
 					1,
-					#M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.60 tower=" .. B)
+					#M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.40 tower=" .. B)
 				)
 				fight(2100)
 				assert.is_false(militarytm:armyFight(LINE, 2100)) -- back, its tower alive: it stays
 				world.units[B].dead = true -- the second tower falls: the next
 				assert.is_true(militarytm:armyFight(LINE, 2100))
 				assert.same({ 150, 150, C }, { militarytm.backX, militarytm.backZ, militarytm.backTower })
-				assert.equal(1, #M.lines("frontline from=back to=back why=torre units=3 estimate=0.60 tower=" .. C))
+				assert.equal(1, #M.lines("frontline from=back to=back why=torre units=3 estimate=0.40 tower=" .. C))
 				world.units[C].dead = true
 				fight(2200)
 				assert.is_true(militarytm:armyFight(LINE, 2200))
@@ -1201,7 +1202,7 @@ describe("SGO military_escort", function()
 			postTurn()
 			local LINE = frontLine(3)
 			M.moveTo(list, 2000, 2000) -- far from the gather point
-			local fightAt = 0.8
+			local fightAt = 0.95
 			militarytm.Estimate = function(_, _, x)
 				return x == 600 and 1.5 or fightAt -- the spot 5, else the fight at the middle of the line
 			end
@@ -1213,9 +1214,13 @@ describe("SGO military_escort", function()
 			militarytm:pushStart(200)
 			assert.is_not_nil(militarytm.gatherX)
 			LINE.fighting = true
+			militarytm:pushStart(300) -- order 60: a fight between EXIT and 1 does not make the gather fall
+			assert.is_not_nil(militarytm.gatherX)
+			fightAt = 0.4 -- under EXIT it does
 			militarytm:pushStart(300)
 			assert.is_nil(militarytm.gatherX)
 			assert.equal(1, #M.lines("event=cancel .* why=fight"))
+			fightAt = 0.95
 			LINE.fighting = false
 			militarytm:pushStart(400)
 			t2 = 1 -- the advanced lab starts while it gathers
@@ -1232,6 +1237,24 @@ describe("SGO military_escort", function()
 			assert.is_nil(militarytm.pushSpot)
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=t2"))
 			assert.equal(1, #M.lines("frontline from=push to=line why=t2"))
+		end)
+
+		-- order 60: the estimate at the spot again when it goes
+		it("never goes with its estimate at the spot under 1 when it would go: the gather falls", function()
+			postTurn()
+			local LINE = frontLine(3)
+			M.moveTo(list, 2000, 2000) -- far from the gather point
+			local spotAt = 1.5
+			militarytm.Estimate = function(_, _, x)
+				return x == 600 and spotAt or 1.5
+			end
+			militarytm:pushStart(100)
+			assert.is_not_nil(militarytm.gatherX)
+			spotAt = 0.95 -- over EXIT: the gather goes on, but it does not go
+			militarytm:pushStart(100 + 600)
+			assert.same({ nil, nil, "line" }, { militarytm.pushSpot, militarytm.gatherX, militarytm.army })
+			assert.equal(1, #M.lines("event=cancel .* estimate=0.95 .*why=estimate"))
+			assert.equal(3, LINE.count)
 		end)
 
 		it("no push with no builder to take the spot: an expander of level 1 or the commander, not fled", function()
