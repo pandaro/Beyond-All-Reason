@@ -81,6 +81,7 @@ function LabsB:OwnerBuilt()
 		return
 	end
 	self.ready = true ---@type boolean
+	Toolbox.Hold(self.game, self.id) --order 64: hold position, the units it makes too
 	self:rally()
 	self.ai.labstm:Ready(self)
 end

@@ -23,6 +23,7 @@ local SgoTeam = {
 		RECLAIM = 90,
 		INSERT = 1,
 		MANUALFIRE = 105,
+		MOVE_STATE = 50,
 		OPT_SHIFT = 32,
 		OPT_ALT = 128,
 	},
@@ -594,6 +595,13 @@ local function newSpring(world)
 		end,
 		GetUnitIsBuilding = function(unitID)
 			return world.units[unitID].building
+		end,
+		-- order 64: the fire state 2 and the move state world.units[unitID].moveState, 0 (hold position) without
+		GetUnitStates = function(unitID)
+			local unit = world.units[unitID]
+			if unit then
+				return 2, unit.moveState or 0
+			end
 		end,
 		GetUnitCurrentCommand = function(unitID) -- and the first parameter: world.units[unitID].cmdParam
 			return world.units[unitID].cmd, nil, nil, world.units[unitID].cmdParam

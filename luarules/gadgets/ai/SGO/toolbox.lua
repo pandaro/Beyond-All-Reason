@@ -17,6 +17,19 @@ local DEEP = 20
 local SQUARE = Game.squareSize --elmos
 local EDGE = 0.875 --on the last vertex the read is 1 elmo inside: this far along the square
 
+--order 64 (pandaro): never an aggressive move. A unit of ours put to hold position (CMD.MOVE_STATE 0) by its behaviour,
+--if it does not hold it (LabsB, BuildersB, MilitaryB, when it is there): a lab once finished, so its units are born so;
+--a unit given, or raised, too. True if the order went
+local HOLD_PARAMS = { 0 }
+function Toolbox.Hold(game, unitID)
+	local _, moveState = Spring.GetUnitStates(unitID, false)
+	if not moveState or moveState == 0 then
+		return false
+	end
+	game:GiveOrder(unitID, CMD.MOVE_STATE, HOLD_PARAMS, 0, "1-1")
+	return true
+end
+
 function Toolbox.Distance(x1, z1, x2, z2) --elmos between two points of the map
 	return math.sqrt((x1 - x2) ^ 2 + (z1 - z2) ^ 2)
 end

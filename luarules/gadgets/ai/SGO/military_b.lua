@@ -72,6 +72,7 @@ function MilitaryB:OwnerBuilt()
 		return
 	end
 	self.ready = true
+	Toolbox.Hold(self.game, self.id) --order 64: one not out of a lab of ours (given, raised) to hold position too
 	local purpose = self.ai.labstm:PurposeOfUnit(self.id)
 	if purpose then
 		self.isScout = purpose == "scout"

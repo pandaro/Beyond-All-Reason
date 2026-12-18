@@ -255,6 +255,7 @@ end
 -- the events of its unit
 
 function BuildersB:OwnerBuilt()
+	Toolbox.Hold(self.game, self.id) --order 64: one not out of a lab of ours (given, raised) to hold position too
 	self.ai.builderstm:Ready(self)
 end
 
