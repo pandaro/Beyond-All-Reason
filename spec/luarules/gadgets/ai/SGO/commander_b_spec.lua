@@ -58,6 +58,19 @@ describe("SGO CommanderB (order 49)", function()
 	end
 
 	describe("as expander", function()
+		before_each(function() -- the centre given: the cell of the lane with the highest MIDDLE (laneCentre, order 66)
+			commander.laneCentre = function()
+				local best, most = nil, 0
+				for i = 1, world.grid.gridArea do
+					if buildingstm.LANE[i] and (MIDDLE[i] or 0) > most then
+						best, most = i, MIDDLE[i]
+					end
+				end
+				local POS = best and world.grid.CELLS[best].POS
+				return POS and POS.x, POS and POS.z
+			end
+		end)
+
 		-- order 51: of the spots ahead of it (a shorter road to the centre of the lane) the closest; none, the closest
 		local function wholeMap(X, Z) -- every cell in the lane, its centre (X, Z)
 			buildingstm.areaMade = true
@@ -136,6 +149,77 @@ describe("SGO CommanderB (order 49)", function()
 			MIDDLE[cell(4, 2)] = 1
 			assert.is_true(commander:expand())
 			assert.same({ 900, 500 }, { commander.x, commander.z })
+		end)
+	end)
+
+	-- order 66 (pandaro): the centre of the expansion, half way straight ahead of its start (laneCentre)
+	describe("the centre of the expansion", function()
+		local half ---@type number
+
+		before_each(function() -- 30 x 6 cells, all of the lane; Middle the highest at x half
+			world.sideX, world.sideZ = 30, 6
+			world.grid:Init()
+			buildingstm.areaMade, buildingstm.areaDead = true, 0
+			for i = 1, world.grid.gridArea do
+				buildingstm.LANE[i] = true
+			end
+			buildingstm.Middle = function(_, i)
+				return 1 - math.abs(world.grid.CELLS[i].POS.x - half) / half
+			end
+			world.ai.alliesam.STARTS[builderstm.teamId] = { x = 800, z = 700 }
+		end)
+
+		local function centre()
+			commander.centreDead = nil
+			local x, z = commander:laneCentre()
+			return x .. "," .. z
+		end
+
+		it("is on the row of the starts, half way on foot", function()
+			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
+			half = 3850
+			assert.equal("3968,640", centre())
+			assert.equal(1, lines("event=centre x=3968 z=640"))
+		end)
+
+		it("takes the cell next to it on the line when the one of the middle is not reached", function()
+			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
+			half = 3850
+			world.unreachable["3968 640"] = true
+			assert.equal("3968,896", centre())
+		end)
+
+		it("goes toward the closest enemy start with none in its lane, else to the one in its lane", function()
+			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
+			world.ai.enemyam.STARTS[6] = { x = 4000, z = 700 }
+			buildingstm.LANE[world.grid:RawPosToIndex(6900, 700)] = nil
+			buildingstm.LANE[world.grid:RawPosToIndex(4000, 700)] = nil
+			half = 2400
+			assert.equal("2432,640", centre())
+			buildingstm.LANE[world.grid:RawPosToIndex(6900, 700)] = true
+			half = 3850 -- the cell of the middle (3968, 640) holds the start at 4000, out of the lane: the one next to it
+			assert.equal("3968,896", centre())
+		end)
+
+		it("takes the cell reached closest to the middle with none reached within a cell of the line", function()
+			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
+			half = 3850
+			for X = 1, 30 do
+				world.unreachable[(X * 256 - 128) .. " 640"] = true
+				world.unreachable[(X * 256 - 128) .. " 896"] = true
+			end
+			assert.equal("3968,384", centre())
+		end)
+
+		it("is made once, and again when the areas are made again", function()
+			world.ai.enemyam.STARTS[5] = { x = 6900, z = 700 }
+			half = 3850
+			commander:laneCentre()
+			commander:laneCentre()
+			assert.equal(1, lines("event=centre"))
+			buildingstm.areaDead = 1
+			commander:laneCentre()
+			assert.equal(2, lines("event=centre"))
 		end)
 	end)
 
