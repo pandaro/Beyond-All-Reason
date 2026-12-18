@@ -5,8 +5,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local BASE_X, BASE_Z = SgoTeam.BASE_X, SgoTeam.BASE_Z
-local AA_SHARE = 0.2
-local AA_WANT_HALF = 600
 local AA_LOOK_FRAMES = 150
 local AIR_STOP_FROM = 1.5
 local AIR_STOP_TO = 4
@@ -123,14 +121,34 @@ describe("SGO military_air", function()
 			assert.equal(155, militarytm:AirPressure(BASE_X, BASE_Z))
 		end)
 
-		it("AAWant: AA_SHARE x demand / (demand + AA_WANT_HALF), every AA_LOOK_FRAMES", function()
+		it("AAWant: a tenth of the gunships, 1% to 10% of the army of the ground, every AA_LOOK_FRAMES", function()
+			local labstm = world.ai.labstm
+			local gunships ---@type number
+			world.ai.enemyam.GunshipMetal = function()
+				return gunships
+			end
+			labstm.ArmyMetal = function()
+				return 0, 41000
+			end
+			labstm.AirMetal = function()
+				return 1000 -- the army of the ground: 40.000
+			end
+			local WANT = {}
+			for _, metal in ipairs({ 0, 11400, 2000, 60000 }) do
+				gunships = metal
+				next(AA_LOOK_FRAMES)
+				WANT[#WANT + 1] = militarytm:AAWant()
+			end
+			assert.same({ 0, 1140, 400, 4000 }, WANT)
+			gunships = 0
+			assert.equal(4000, militarytm:AAWant()) -- not again before AA_LOOK_FRAMES
+		end)
+
+		it("AAWant: the threat of the gunships seen, not of a fighter", function()
 			next(AA_LOOK_FRAMES)
-			assert.equal(0, militarytm:AAWant())
 			enemy(900, "armthund", 800, 400)
-			enemy(901, "armfig", 800, 500) -- a fighter: no threat
-			assert.equal(0, militarytm:AAWant())
-			next(AA_LOOK_FRAMES)
-			assert.near(AA_SHARE * 145 / (145 + AA_WANT_HALF), militarytm:AAWant(), 1e-9)
+			enemy(901, "armfig", 800, 500)
+			militarytm:AAWant()
 			assert.equal(145, militarytm.aaDemand)
 		end)
 

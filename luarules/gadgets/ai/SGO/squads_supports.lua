@@ -1,20 +1,11 @@
---the support of SquadsTM (squads_tm.lua). A support unit (radar, jammer, targeting, antiair, a shield: categories of
+--the support of SquadsTM (squads_tm.lua). A support unit (radar, jammer, targeting, a shield: categories of
 --ArmyGM, MilitaryTM.IsSupport; a rez, military_rez.lua) makes no squad: it guards a unit of the closest active squad that
 --it reaches, and finds another when that one is gone. A rez (order 59, pandaro: only FIGHT, never REPAIR): the first
 --of the team only reclaims (rezReclaim: RECLAIM on its cell of wrecks); the others, with the army pushing, behind it
 --(rezBehind); else to a cell of wrecks (rezArea, order 32); else behind the army on the line; with no army it follows
 --only an active squad of its network, with a FIGHT behind it (rezFight) instead of the guard; with its squad no longer
---active it goes to the rally point (supportWaits). An antiair goes with a squad of a mission with aaWhenHit (the attack) only if
---EnemyAM knows of enemy planes and a plane has hit such a squad, AA_PER_ATTACK at most a squad; else with the other
---missions of the ground, but the unfollowed ones. A squad that planes hit (an attack while airOnAttacks, a defense
---with damage by planes within the range on the air of the antiair from its goal, DamageAM) comes first for an
---antiair, AA_PER_ATTACK at most a squad too, and calls the antiair of the quiet ones (T81)
-
---TEMPORARY: the numbers of the support
-local AA_PER_ATTACK = 2 --@tune 1 2 antiair units at most with a squad of attack, or with a defense that planes hit
-
-local spGetGameFrame = Spring.GetGameFrame
-local spGetUnitDefID = Spring.GetUnitDefID
+--active it goes to the rally point (supportWaits). The mobile antiair is no support since order 63 (pandaro: never in
+--the base, it is army as the others)
 
 function SquadsTM:addSupport(behaviour)
 	behaviour.support = true
@@ -51,12 +42,8 @@ function SquadsTM:turnSupports() --every support that is not with a squad it may
 			else
 				self:attach(support)
 			end
-		elseif not support.wounded then
-			if not self:followsWell(support) then
-				self:attach(support)
-			elseif support.UNIT.category == "antiair" and not self:airHit(support.attached, support) then
-				self:attach(support, true) --a squad that planes hit calls it
-			end
+		elseif not support.wounded and not self:followsWell(support) then
+			self:attach(support)
 		end
 	end
 end
@@ -67,30 +54,7 @@ function SquadsTM:followsWell(support)
 	return SQUAD ~= false and guarded ~= false and guarded.squad == SQUAD and self:mayFollow(support, SQUAD)
 end
 
-function SquadsTM:airOnAttacks() --EnemyAM knows of enemy planes, and a plane has hit a squad of attack
-	return self.airHitFrame ~= nil and self.ai.enemyam:LastAir() > 0
-end
-
---planes hit the squad, for the antiair support: an attack while airOnAttacks, a defense with damage by planes within
---the range on the air of support from its goal (DamageAM); once a frame for a range
-function SquadsTM:airHit(SQUAD, support)
-	local frame, range = spGetGameFrame(), support.UNIT.RANGE.A
-	if SQUAD.airHitFrame == frame and SQUAD.airHitRange == range then
-		return SQUAD.airHit
-	end
-	local MISSION, hit = SQUAD.MISSION or MilitaryTM.NO_MISSION, false ---@type table, boolean
-	if MISSION.aaWhenHit then
-		hit = self:airOnAttacks()
-	elseif MISSION.defends then
-		local damageam = self.ai.damageam ---@type table?
-		hit = damageam ~= nil and damageam:AirDamage(SQUAD.GOAL.x, SQUAD.GOAL.z, range) > 0
-	end
-	SQUAD.airHit, SQUAD.airHitFrame, SQUAD.airHitRange = hit, frame, range
-	return hit
-end
-
---an active squad (or one that goes back with it) with units, of the ground; an antiair only with an attack while
---airOnAttacks, and AA_PER_ATTACK antiair at most with a squad that planes hit
+--an active squad (or one that goes back with it) with units, of the ground
 function SquadsTM:mayFollow(support, SQUAD)
 	if SQUAD.gone or SQUAD.state == "forming" or #SQUAD.MEMBERS == 0 then
 		return false
@@ -101,45 +65,28 @@ function SquadsTM:mayFollow(support, SQUAD)
 	end
 	if support.rez then --an active squad of its network
 		return SQUAD.state == "active" and SQUAD.mtype == support.UNIT.mtype
-	elseif support.UNIT.category ~= "antiair" then
-		return true
-	elseif not self:airHit(SQUAD, support) then
-		return not MISSION.aaWhenHit
 	end
-	local count = 0
-	for _, OTHER in ipairs(self.SUPPORTS) do
-		if OTHER ~= support and OTHER.attached == SQUAD and OTHER.UNIT.category == "antiair" then
-			count = count + 1
-		end
-	end
-	return count < AA_PER_ATTACK
+	return true
 end
 
 --the closest active squad that it may follow and reaches: it guards its leader, or its first unit; with none, it goes
---to the rally point of its network, once. An antiair takes first the closest that planes hit (airHit); only those with
---hit, and with none it stays where it is
-function SquadsTM:attach(support, hit)
+--to the rally point of its network, once
+function SquadsTM:attach(support)
 	local x, z = support:Position()
 	if not x then
 		return
 	end
 	local mapgm, mtype = self.ai.mapgm, support.UNIT.mtype
-	local antiair = support.UNIT.category == "antiair"
-	local best, closest, bestHit = nil, math.huge, false ---@type table?, number, boolean
+	local best, closest = nil, math.huge ---@type table?, number
 	for _, SQUAD in ipairs(self.SQUADS) do
-		local squadHit = antiair and SQUAD.state == "active" and self:airHit(SQUAD, support)
-		local wanted = SQUAD.state == "active" and (squadHit or not hit and not bestHit)
-		if wanted and self:mayFollow(support, SQUAD) then
+		if SQUAD.state == "active" and self:mayFollow(support, SQUAD) then
 			local distance = Toolbox.DistanceSquared(x, z, SQUAD.centreX, SQUAD.centreZ)
-			local better = squadHit and not bestHit or distance < closest
-			if better and mapgm:Reachable(mtype, x, z, SQUAD.centreX, SQUAD.centreZ) then
-				best, closest, bestHit = SQUAD, distance, squadHit
+			if distance < closest and mapgm:Reachable(mtype, x, z, SQUAD.centreX, SQUAD.centreZ) then
+				best, closest = SQUAD, distance
 			end
 		end
 	end
-	if hit and not best then
-		return
-	elseif not best then
+	if not best then
 		support.attached, support.guarded = false, false
 		self:supportWaits(support, x, z)
 		return
@@ -152,11 +99,6 @@ function SquadsTM:attach(support, hit)
 		support:Guard(guarded.id)
 	end
 	self.counts.attached = self.counts.attached + 1
-	if antiair and best.MISSION.aaWhenHit then
-		self.counts.aaAttack = self.counts.aaAttack + 1
-	elseif bestHit then
-		self.counts.aaGarrison = self.counts.aaGarrison + 1
-	end
 end
 
 function SquadsTM:supportWaits(support, x, z) --to the rally point of its network, if it is far and not on its way
@@ -222,20 +164,6 @@ end
 function SquadsTM:rezIdle(support)
 	if support.rezCell then
 		support.rezLeft, support.rezCell = support.rezCell, nil
-	end
-end
-
---a unit of a squad of attack is hit (attacker: the unit of the framework, nil if unknown): by a plane, the antiair may
---go with the attacks (airOnAttacks)
-function SquadsTM:hitBy(behaviour, attacker)
-	local SQUAD = behaviour.squad
-	if self.airHitFrame or not attacker or not (SQUAD and SQUAD.MISSION and SQUAD.MISSION.aaWhenHit) then
-		return
-	end
-	local attackerDefID = spGetUnitDefID(attacker:ID())
-	local ATTACKER = attackerDefID and self.ai.armygm.DEFS[attackerDefID] ---@type table?
-	if ATTACKER and ATTACKER.mtype == "air" then
-		self.airHitFrame = spGetGameFrame()
 	end
 end
 

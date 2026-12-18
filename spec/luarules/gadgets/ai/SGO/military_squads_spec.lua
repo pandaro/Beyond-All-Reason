@@ -119,23 +119,25 @@ describe("SGO military_squads", function()
 			assert.same({ 0, false, false }, { #militarytm.SUPPORTS, radar.attached, radar.guarded })
 		end)
 
-		it(
-			"mayFollow: not a raid, a patrol of the air, a bombing; an antiair not an attack that planes did not hit",
-			function()
-				local radar, aa = M.unit("armmark"), M.unit("armjeth")
-				local SQUAD = squad(2)
-				assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD)) -- forming
-				local MISSION = M.mission(100, 2000, 2000)
-				militarytm:assign(SQUAD, MISSION)
-				assert.is_true(militarytm.squadstm:mayFollow(radar, SQUAD))
-				assert.is_true(militarytm.squadstm:mayFollow(aa, SQUAD)) -- not an attack
-				for _, name in ipairs({ "airpatrol", "bomb" }) do -- the raid is off (decision 83): no mission raid
-					MISSION.unfollowed = militarytm.MISSIONS[name].unfollowed
-					assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD))
-				end
-				MISSION.unfollowed, MISSION.aaWhenHit = nil, militarytm.MISSIONS.attack.aaWhenHit
-				assert.is_false(militarytm.squadstm:mayFollow(aa, SQUAD))
+		it("mayFollow: not a raid, a patrol of the air, a bombing", function()
+			local radar = M.unit("armmark")
+			local SQUAD = squad(2)
+			assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD)) -- forming
+			local MISSION = M.mission(100, 2000, 2000)
+			militarytm:assign(SQUAD, MISSION)
+			assert.is_true(militarytm.squadstm:mayFollow(radar, SQUAD))
+			for _, name in ipairs({ "airpatrol", "bomb" }) do -- the raid is off (decision 83): no mission raid
+				MISSION.unfollowed = militarytm.MISSIONS[name].unfollowed
+				assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD))
 			end
-		)
+		end)
+
+		it("a mobile antiair is army, no support: no place of its own in the base (order 63)", function()
+			local DEFS, ids = M.world.DEFS, M.world.ids
+			assert.same(
+				{ false, true },
+				{ M.world.env.MilitaryTM.IsSupport(DEFS[ids.armjeth]), M.world.env.MilitaryTM.IsSupport(DEFS[ids.armmark]) }
+			)
+		end)
 	end)
 end)

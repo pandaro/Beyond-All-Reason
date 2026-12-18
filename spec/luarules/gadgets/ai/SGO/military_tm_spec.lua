@@ -1831,57 +1831,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_false(radar.attached)
 			assert.is_true(radar.waiting)
 		end)
-
-		it("as antiair goes with an attack only with enemy planes known and hit by one, two at most", function()
-			local list = army(12)
-			world.blobs.G[1] = newBlob(1, 900, 100, 100)
-			turn()
-			local aa = { unit("armjeth"), unit("armjeth"), unit("armjeth") }
-			assert.is_false(aa[1].attached)
-			world.ai.enemyam.LastAir = function()
-				return 10
-			end
-			turn()
-			assert.is_false(aa[1].attached) -- planes known, but none hit an attack
-			SgoTeam.place(world, 950, "armthund", 1, 900, 100, SgoTeam.ENEMY_TEAM)
-			list[1]:OwnerDamaged(SgoTeam.engineUnit(world, 950))
-			turn()
-			assert.same({ true, true, false }, { aa[1].attached ~= false, aa[2].attached ~= false, aa[3].attached })
-			assert.equal(2, militarytm.squadstm.counts.aaAttack)
-		end)
-
-		it("as antiair follows a squad of defense", function()
-			point(BASE_X, BASE_Z, 200)
-			local list = army(1) -- the defense of the base
-			defend(list[1])
-			local aa = unit("armjeth")
-			assert.equal(list[1], aa.guarded)
-		end)
-
-		it("as antiair goes to a defense that planes hit within its range on the air, two at most", function()
-			point(BASE_X, BASE_Z, 200)
-			local list = army(1) -- the defense of the base
-			defend(list[1])
-			local air = 0
-			world.ai.damageam = {
-				AirDamage = function(_, x, z, radius)
-					assert.is_number(x)
-					assert.is_number(z)
-					assert.equal(800, radius) -- the range on the air of armjeth
-					return air
-				end,
-			}
-			local aa = { unit("armjeth"), unit("armjeth"), unit("armjeth") }
-			assert.same({ list[1], list[1], list[1] }, { aa[1].guarded, aa[2].guarded, aa[3].guarded })
-			assert.equal(0, militarytm.squadstm.counts.aaGarrison)
-			air = 100
-			for _, support in ipairs(aa) do
-				support.attached, support.guarded = false, false
-			end
-			turn()
-			assert.same({ true, true, false }, { aa[1].attached ~= false, aa[2].attached ~= false, aa[3].attached })
-			assert.equal(2, militarytm.squadstm.counts.aaGarrison)
-		end)
 	end)
 
 	describe("the wounded", function()
@@ -2099,7 +2048,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " same_orders=%d+ orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"
-				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0%.00 aa_mobile=0 aa_towers=0 intercepts=0 bombs=0 bombed=0$"
+				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0 aa_mobile=0 aa_towers=0 intercepts=0 bombs=0 bombed=0$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
 		end)

@@ -18,8 +18,10 @@
 --The black box: a line airpatrol at the end of every intercept and of every mission
 
 --TEMPORARY: the numbers of the air. Metal as ThreatAM counts
-local AA_SHARE = 0.2 --@tune 0.1 0.35 the most of the metal of the army that the mobile antiair is (AAWant)
-local AA_WANT_HALF = 600 --@tune 300 1500 metal of the demand of antiair at which half of AA_SHARE is wanted
+local AA_PART = 0.1 --order 63 (pandaro): the mobile antiair wanted, a part of the metal of the gunships of the enemy
+local AA_LEAST = 0.01 --order 63: the mobile antiair wanted, at least this part of the metal of our army of the ground
+local AA_MOST = 0.1 --order 63: and at most this part
+local AA_LINE_STEP = 0.1 --a change of the threat of the air this big has its line aa (order 63: a tenth)
 local AA_LOOK_FRAMES = 150 --@tune 60 300 frames between two looks at the demand of antiair
 --the stop of the air (AirGo): the antiair of the enemy over the metal of our planes
 local AIR_STOP_FROM = 1.5 --@tune 1 3 the ratio up to which the planes are made in full
@@ -96,17 +98,30 @@ end
 
 -- what CompositionTM asks
 
---the share of the metal of the army that the mobile antiair should be (T81), a curve of the demand: AA_SHARE * demand /
---(demand + AA_WANT_HALF), 0 without demand, half of AA_SHARE at AA_WANT_HALF, AA_SHARE at the most. The demand: the
---threat of the air (order 63, EnemyAM:GunshipMetal). Again every AA_LOOK_FRAMES
+--the metal of the mobile antiair wanted (order 63, pandaro): AA_PART of the threat of the air (EnemyAM:GunshipMetal), held
+--between AA_LEAST and AA_MOST of the metal of our army of the ground (LabsTM: the army, alive or in a lab, without its
+--planes); 0 without a gunship of the enemy seen. Again every AA_LOOK_FRAMES; a line aa at every change of the threat
+--of a tenth (or from or to 0)
 function MilitaryTM:AAWant()
 	local frame = spGetGameFrame()
 	if frame - self.aaWantFrame < AA_LOOK_FRAMES then
 		return self.aaWant
 	end
-	local demand = self.ai.enemyam:GunshipMetal() ---@type number
-	self.aaWant, self.aaDemand, self.aaWantFrame = AA_SHARE * demand / (demand + AA_WANT_HALF), demand, frame
-	return self.aaWant
+	local labstm = self.ai.labstm ---@type table
+	local threat = self.ai.enemyam:GunshipMetal() ---@type number
+	local _, army = labstm:ArmyMetal()
+	local ground = mathMax(0, army - labstm:AirMetal())
+	local want = threat > 0 and mathMax(AA_LEAST * ground, math.min(AA_PART * threat, AA_MOST * ground)) or 0
+	self.aaWant, self.aaDemand, self.aaWantFrame = want, threat, frame
+	local last = self.aaLine
+	if (threat > 0) ~= (last > 0) or last > 0 and math.abs(threat - last) >= AA_LINE_STEP * last then
+		self.aaLine = threat
+		if DebugGM.BLACKBOX then
+			local text = string.format("threat=%d want=%d have=%d ground=%d", threat, want, labstm:AntiairMetal(), ground)
+			DebugGM.BB(frame, self.teamId, "aa", text)
+		end
+	end
+	return want
 end
 
 --the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (EnemyAM:Antiair, the metal of
@@ -162,7 +177,7 @@ function MilitaryTM:AirText()
 	local C, go, aaWant = self.counts, self:AirGo(), self:AAWant()
 	return string.format(
 		"fighters=%d bombers=%d gunships=%d air_metal=%d air_scouts=%d radar_planes=%d enemy_air=%d enemy_aa=%d"
-			.. " go=%.2f aa_want=%.2f aa_mobile=%d aa_towers=%d intercepts=%d bombs=%d bombed=%d",
+			.. " go=%.2f aa_want=%d aa_mobile=%d aa_towers=%d intercepts=%d bombs=%d bombed=%d",
 		fighters,
 		bombers,
 		gunships,

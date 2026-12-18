@@ -163,11 +163,11 @@ describe("SGO CompositionTM", function()
 		)
 
 		it(
-			"are the mobile antiair while the army lacks the share of it that MilitaryTM wants, else the others",
+			"are the mobile antiair while the army lacks the metal of it that MilitaryTM wants, else the others",
 			function()
 				world.DEFS[ids.armjeth].category = "antiair"
 				world.ai.militarytm.AAWant = function()
-					return 0.2
+					return 200
 				end
 				choose()
 				assert.same({ 1, 0.5 }, { result("armjeth", "aa"), result("armwar", "aa") }) -- no antiair: lack 1
@@ -175,7 +175,7 @@ describe("SGO CompositionTM", function()
 				labstm.ARMY_METAL[ids.armjeth], labstm.ARMY_METAL[ids.armwar], labstm.armyMetal = 150, 850, 1000
 				assert.same({ 150, 1000 }, { labstm:AntiairMetal() })
 				choose()
-				assert.near(0.5 + 0.5 * 0.25, result("armjeth", "aa"), 1e-9) -- 0.15 of 0.2: lack 0.25
+				assert.near(0.5 + 0.5 * 0.25, result("armjeth", "aa"), 1e-9) -- 150 of 200: lack 0.25
 				world.ai.militarytm.AAWant = function()
 					return 0
 				end

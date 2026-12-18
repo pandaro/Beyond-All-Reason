@@ -53,7 +53,6 @@ function SquadsTM:Init()
 	self.PATH = {} ---@type number[] the turns of a road (KeepAway)
 	---@type integer[], table[], integer[] the queue of the leader of an escort: commands, params, options
 	self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS = {}, {}, {}
-	self.airHitFrame = nil ---@type integer? the first hit of a plane on a unit of a squad of attack
 	self.turn = 0 ---@type integer the turns of MilitaryTM so far: the orders of a squad are counted by turn
 	self.turnOrdersMost = 0 ---@type integer the most orders that a squad had in a turn (1, by construction)
 	self.orders = 0 ---@type integer the orders to whole squads so far
@@ -82,9 +81,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 		force = 0, --metal of its units
 		state = "forming", --forming, active, retreating
 		gone = false, --empty, or joined to another squad
-		airHit = false, --planes hit it, or its goal if a defense, at airHitFrame (squads_supports.lua)
-		airHitFrame = -1,
-		airHitRange = 0, --the range on the air of the antiair that asked it
 		rallyX = RALLY and RALLY.x or 0,
 		rallyZ = RALLY and RALLY.z or 0,
 		centreX = 0,

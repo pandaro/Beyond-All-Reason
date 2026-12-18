@@ -6,7 +6,7 @@
 
 --the categories of ArmyGM of the support that moves; a unit with a shield is support too
 ---@type table<string, boolean>
-local SUPPORT = { radar = true, jammer = true, targeting = true, antiair = true }
+local SUPPORT = { radar = true, jammer = true, targeting = true } --not the antiair (order 63: army as the others)
 
 local mathSqrt = math.sqrt
 

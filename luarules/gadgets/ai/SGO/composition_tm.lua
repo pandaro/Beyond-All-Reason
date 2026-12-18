@@ -40,7 +40,7 @@ local CONSIDERATIONS = {
 		--no demand of raids. Twice the score of the others with no raider and the demand, half with enough of them
 		{ input = "raid", curve = "linear", from = 0, to = 1, floor = 0.5 },
 		--the mobile antiair while the team lacks it (T81), as raid: lack is the part of the share of antiair that
-		--MilitaryTM wants (AAWant: the planes of the enemy seen and the damage they did) that the army has not
+		--MilitaryTM wants (AAWant: a part of the gunships of the enemy seen, in metal) that the army has not
 		{ input = "aa", curve = "linear", from = 0, to = 1, floor = 0.5 },
 		--bigger units once we know who is there and where (T79): 1 - HEAVY * known * (1 - metal over the dearest
 		--candidate), known of MilitaryTM (0 to 1); 1 for a raider (their share is the raid's) and with known 0
@@ -510,12 +510,12 @@ function CompositionTM:raidLack()
 	self.raidLackPart = want > 0 and math.max(0, want - share) / want or 0
 end
 
-function CompositionTM:aaLack() --the same of the mobile antiair (MilitaryTM:AAWant)
+--the same of the mobile antiair: the part of the metal wanted (MilitaryTM:AAWant, order 63) that the army has not
+function CompositionTM:aaLack()
 	local militarytm = self.ai.militarytm ---@type table
 	local want = militarytm.AAWant and militarytm:AAWant() or 0
-	local metal, total = self.ai.labstm:AntiairMetal()
-	local share = total > 0 and metal / total or 0
-	self.aaLackPart = want > 0 and math.max(0, want - share) / want or 0
+	local metal = self.ai.labstm:AntiairMetal()
+	self.aaLackPart = want > 0 and math.max(0, want - metal) / want or 0
 end
 
 function CompositionTM:heavyOf(CANDIDATES) --for heavy: what we know, and the metal of the dearest candidate

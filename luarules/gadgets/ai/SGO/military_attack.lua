@@ -39,7 +39,6 @@ local MISSION = {
 	follows = true, --the goal follows the blob
 	avoids = true, --the bad contacts on the way (military_route.lua)
 	joins = false,
-	aaWhenHit = true, --an antiair goes with it only once planes hit the attacks (squads_supports.lua)
 	OPTION = {
 		name = "military:attack",
 		family = "military",

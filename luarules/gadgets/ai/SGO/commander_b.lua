@@ -168,7 +168,8 @@ function CommanderB:Job()
 end
 
 --its place with the army (order 59): behind it (MilitaryTM:Behind), moved toward the unit of the army closest to it
---until within its build distance of it; x, z, the radius of its area (of Behind) and the distance a place moves before
+--until within its build distance of it; with a mobile antiair in the army (order 63), then toward the one closest to
+--that place until within its range on the air (towards); x, z, the radius of its area (of Behind) and the distance a place moves before
 --its FIGHT is given again; nil with the army back or without units
 function CommanderB:armyPlace()
 	local militarytm = self.ai.militarytm
@@ -180,20 +181,31 @@ function CommanderB:armyPlace()
 	if not LINE then
 		return nil
 	end
-	local unitX, unitZ, least = nil, nil, math.huge ---@type number?, number?, number
+	x, z = self:towards(LINE, x, z, false)
+	x, z = self:towards(LINE, x, z, true)
+	return x, z, radius, move
+end
+
+--x, z moved toward the unit of the army LINE closest to it until within the build distance of the commander; with
+--antiair, toward the closest mobile antiair until within its range on the air (order 63); as it is without one
+function CommanderB:towards(LINE, x, z, antiair)
+	local unitX, unitZ, least, reach = nil, nil, math.huge, self.UNIT.buildDistance or 0 ---@type number?, number?, number, number
 	for n = 1, LINE.count do
-		local memberX, memberZ = LINE.MEMBERS[n]:Position()
-		local distance = memberX and Toolbox.DistanceSquared(x, z, memberX, memberZ) or math.huge
-		if distance < least then
-			unitX, unitZ, least = memberX, memberZ, distance
+		local MEMBER = LINE.MEMBERS[n]
+		if not antiair or MEMBER.UNIT.category == "antiair" then
+			local memberX, memberZ = MEMBER:Position()
+			local distance = memberX and Toolbox.DistanceSquared(x, z, memberX, memberZ) or math.huge
+			if distance < least then
+				unitX, unitZ, least = memberX, memberZ, distance
+				reach = antiair and MEMBER.UNIT.RANGE.A or reach
+			end
 		end
 	end
-	local reach = self.UNIT.buildDistance or 0
 	if unitX and least > reach * reach then
 		local far = math.sqrt(least)
 		x, z = unitX + (x - unitX) * reach / far, unitZ + (z - unitZ) * reach / far
 	end
-	return x, z, radius, move
+	return x, z
 end
 
 --its job with the army (see the top): true if it has one, FIGHT at its place too; false without the army

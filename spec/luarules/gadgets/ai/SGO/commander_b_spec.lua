@@ -534,6 +534,7 @@ describe("SGO CommanderB (order 49)", function()
 				end
 			end
 			local MEMBER = {
+				UNIT = { category = "attack", RANGE = { A = 0 } },
 				Position = function()
 					return unitX, 384
 				end,
@@ -567,6 +568,19 @@ describe("SGO CommanderB (order 49)", function()
 			unitX = 1300 -- 500 from behind: 200 from it
 			commander:Job()
 			assert.same({ 1100, 384 }, { fightAt() })
+		end)
+
+		it("with a mobile antiair in the army, within its range on the air (order 63)", function()
+			local LINE = militarytm.LINES[0]
+			LINE.MEMBERS[2] = {
+				UNIT = { category = "antiair", RANGE = { A = 100 } },
+				Position = function()
+					return 400, 384
+				end,
+			}
+			LINE.count = 2
+			commander:Job() -- 800 behind the army, 400 from the antiair: 100 from it
+			assert.same({ 500, 384 }, { fightAt() })
 		end)
 
 		it("the extractor of the push arrived: with no builder of level 1 with it nor in the area", function()

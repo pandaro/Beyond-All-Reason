@@ -72,8 +72,7 @@ MilitaryTM.FAILURES = { retreat = true, destroyed = true, expired = true, refuse
 local STATES = { "forming", "active", "retreating", "engaged" } --engaged: active, and engaged (military_engage.lua)
 MilitaryTM.MISSIONS = {} ---@type table<string, table> name -> the mission of its file
 --the core does not name the missions: it asks their fields and calls their hooks. Fields: defends (it holds a point: a
---squad under EXIT gathers with it), aaWhenHit (an antiair goes with it only once planes hit it: squads_supports.lua),
---unfollowed
+--squad under EXIT gathers with it), unfollowed
 --(no support goes with it), goesOn (a retreat does not join it), alone (its units make no squad: AddUnit, RemoveUnit).
 --Hooks of the team, in the order of the names of the missions: Init(tm), RoundStart(tm, frame) and RoundEnd(tm, frame)
 --(the turn, before and after the squads), Seen(tm, UNIT, x, z, frame) (an enemy came into sight), Killed(tm, UNIT, x,
@@ -234,6 +233,7 @@ function MilitaryTM:Init()
 	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
 	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
 	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -HUGE ---@type number, number, number military_air.lua
+	self.aaLine = 0 ---@type number the threat of the air at the last line aa
 	--of AirGo (military_air.lua): its value, at its last line, when, the antiair of the enemy in metal
 	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number
 	self.airStopFrame, self.airAntiair = -HUGE, 0 ---@type number, number

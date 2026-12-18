@@ -63,7 +63,6 @@ end
 --attacker, and it is in contact. The unit stays in its squad, whatever its health: it goes to be repaired with the squad (WoundedRetreat,
 --WoundedAtAnchor)
 function MilitaryTM:Damaged(behaviour, attacker, damage)
-	self.squadstm:hitBy(behaviour, attacker)
 	local SQUAD, frame = behaviour.squad, spGetGameFrame()
 	local attackerID = attacker and attacker:ID()
 	local ATTACKER = attackerID and self.ai.armygm.DEFS[spGetUnitDefID(attackerID) or 0] ---@type table?
