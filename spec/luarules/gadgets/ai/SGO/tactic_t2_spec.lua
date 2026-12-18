@@ -836,23 +836,24 @@ describe("SGO the level 2", function()
 			world.ai.economytm:Update()
 		end
 
-		it("is due with 3.000 of energy and 60 - 10 x the metal stored, with an advanced lab finished, once", function()
+		-- order 64 (pandaro): 80
+		it("is due with 3.000 of energy and 80 - 10 x the metal stored, with an advanced lab finished, once", function()
 			world.env.DebugGM.BLACKBOX = true
-			economy3(0, 60, 3000)
+			economy3(0, 80, 3000)
 			assert.is_false(tactictm:T3Due()) -- no advanced lab finished
 			lab("armalab", cell(3, 2))
-			economy3(0, 60, 2999)
+			economy3(0, 80, 2999)
 			assert.is_false(tactictm:T3Due())
-			economy3(0, 59, 3000)
+			economy3(0, 79, 3000) -- the storage empty: 79 no
 			assert.is_false(tactictm:T3Due())
-			economy3(0, 60, 3000)
+			economy3(0, 80, 3000) -- 80 yes
 			assert.is_true(tactictm:T3Due())
-			economy3(1, 50, 3000) -- the storage full: 50
+			economy3(1, 70, 3000) -- the storage full: 70 yes
 			assert.is_true(tactictm:T3Due())
-			economy3(1, 49, 3000)
+			economy3(1, 69, 3000)
 			assert.is_false(tactictm:T3Due())
-			assert.are.equal(1, #lines("t3 event=due energy=3000 metal=60.0 stored=0.00"))
-			economy3(0, 60, 3000)
+			assert.are.equal(1, #lines("t3 event=due energy=3000 metal=80.0 stored=0.00"))
+			economy3(0, 80, 3000)
 			local con = builder("armack", 400, 300) -- one taken by a builder: not again
 			con.job, con.defID = "lab", T3
 			assert.is_false(tactictm:T3Due())

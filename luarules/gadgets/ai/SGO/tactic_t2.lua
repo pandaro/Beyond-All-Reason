@@ -625,7 +625,7 @@ end
 -- the eco of level 2 first (BuildersTM:tryT3), in the cell of PlacementTM:T3Place. While it is built no push
 -- (T3Building, MilitaryTM:pushBlock). Its army: CompositionTM:T3Unit. Lines t3 of the black box: due, start, finished
 local T3_ENERGY = 3000 --@tune 2000 4000
-local T3_INCOME = 60 --@tune 45 75
+local T3_INCOME = 80 --@tune 60 100 (order 64, pandaro: 80, to put off the T3)
 local T3_STORED = 10 --@tune 0 15
 
 function TacticTM.IsT3(UNIT) --a lab of level 3 or more
