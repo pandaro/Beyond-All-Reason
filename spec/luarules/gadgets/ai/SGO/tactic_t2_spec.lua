@@ -940,4 +940,89 @@ describe("SGO the level 2", function()
 			assert.are.equal(1, #lines("t3 event=unit lab=77 name=armraz held=0"))
 		end)
 	end)
+
+	-- order 62 (pandaro): the nano turrets reclaim the old economy
+	describe("the nano turrets that reclaim", function()
+		local VALUES ---@type table<string, number>
+		local ORDERS ---@type table<integer, any> nano unit ID -> the building it reclaims, or "back"
+
+		before_each(function()
+			world.env.DebugGM.BLACKBOX = true
+			VALUES, ORDERS = { fusions = 2, metalLevel = 0.4, energyLevel = 0.8 }, {}
+			local input = tactictm.Input
+			tactictm.Input = function(self, name)
+				return VALUES[name] or input(self, name)
+			end
+			lab("armalab", cell(1, 1)) -- NanoCentre
+		end)
+
+		local function nano(x, z) -- a nano turret of ours finished at x, z: buildpower 10, reach 400
+			nextID = nextID + 1
+			SgoTeam.place(world, nextID, "armnanotc", 1, x, z)
+			local id = nextID
+			local NANO = { id = id, UNIT = { buildSpeed = 10, buildDistance = 400 } }
+			NANO.Reclaim = function(self, unitID)
+				self.reclaimID, ORDERS[id] = unitID, unitID
+			end
+			NANO.Back = function(self)
+				self.reclaimID, ORDERS[id] = nil, "back"
+			end
+			tactictm:NanoAdd(NANO)
+			return NANO
+		end
+
+		local function building(name, x, z) -- finished
+			return make(name, x, z, 10)
+		end
+
+		it("reclaim after the second fusion, with the metal under 50% and the energy over 75%", function()
+			local N = nano(300, 300)
+			local solar = building("armsolar", 400, 300)
+			for _, CHANGE in ipairs({ { "fusions", 1 }, { "metalLevel", 0.6 }, { "energyLevel", 0.7 } }) do
+				local before = VALUES[CHANGE[1]]
+				VALUES[CHANGE[1]] = CHANGE[2]
+				tactictm:watchNanos()
+				assert.is_nil(ORDERS[N.id])
+				VALUES[CHANGE[1]] = before
+			end
+			tactictm:watchNanos()
+			assert.are.equal(solar, ORDERS[N.id])
+			assert.are.equal(1, #lines("nanoreclaim event=start nanos=1 bp=10 total=10"))
+			assert.are.equal(1, #lines("nanoreclaim event=target unit=" .. N.id .. " building=" .. solar))
+			VALUES.metalLevel = 0.6 -- over: back
+			tactictm:watchNanos()
+			assert.are.equal("back", ORDERS[N.id])
+			assert.are.equal(1, #lines("nanoreclaim event=back unit=" .. N.id))
+		end)
+
+		it("are the closest to the lab until a tenth of the buildpower: 1 of 10 equal, 3 of 25", function()
+			for k = 1, 10 do
+				nano(200 + 40 * k, 200)
+			end
+			assert.are.same({ 1, 10, 100 }, { tactictm:chooseNanos() })
+			assert.is_true(tactictm.NANO_LIST[1].chosen)
+			assert.are.equal(nextID - 9, tactictm.NANO_LIST[1].id) -- the closest
+			for k = 1, 15 do
+				nano(200 + 40 * k, 400)
+			end
+			assert.are.same({ 3, 30, 250 }, { tactictm:chooseNanos() })
+		end)
+
+		it("reclaim only the energy of level 1 in their reach, the closest first", function()
+			local N = nano(300, 300)
+			building("armmex", 320, 300)
+			building("armmakr", 330, 300)
+			building("armestor", 340, 300)
+			building("armllt", 300, 320)
+			building("armwin", 800, 300) -- out of reach
+			local far = building("armsolar", 600, 300)
+			local near = building("armsolar", 450, 300)
+			tactictm:watchNanos()
+			assert.are.equal(near, ORDERS[N.id])
+			SgoTeam.dead(world, near)
+			N.reclaimID = nil -- idle: back to its patrol
+			tactictm:watchNanos()
+			assert.are.equal(far, ORDERS[N.id])
+		end)
+	end)
 end)

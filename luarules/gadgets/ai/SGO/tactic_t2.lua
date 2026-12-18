@@ -66,6 +66,10 @@ function TacticTM:initT2()
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
 	self.T3_LABS = {} ---@type table<integer, integer|false> builder def ID -> its lab of level 3, false if none
 	self.T3 = { due = false, cell = 0, touches = false } ---@type table the lab of level 3 (order 62): due once written
+	self.NANOS = {} ---@type table<integer, table> unit ID -> NanosB of our nano turrets finished (order 62)
+	self.NANO_LIST = {} ---@type table[] the nano turrets by distance (watchNanos), used again
+	self.NANO_DISTANCE = {} ---@type table<integer, number> unit ID -> its distance squared to NanoCentre
+	self.NANO_TAKEN = {} ---@type table<integer, integer> building -> the nano turret that reclaims it
 end
 
 --the unit def ID of the advanced lab of the team: of the labs that the builder of our first lab builds, the cheapest of
@@ -703,5 +707,118 @@ function TacticTM:t3Line(defId, event) --the lab of level 3 started or finished:
 			self.T3.touches and "yes" or "no"
 		)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "t3", text)
+	end
+end
+
+-- order 62 (pandaro): the nano turrets reclaim the old economy. After our second fusion finished (the advanced ones
+-- too), with the metal stored under NANO_METAL of the storage and the energy stored over TacticTM.ENERGY_FULL, the nano
+-- turrets closest to NanoCentre (the lab of the highest level), until their buildpower is a NANO_PART of the one of all
+-- of ours (one at least), reclaim the energy of level 1 in their reach: solar, advanced solar, wind, tidal (never
+-- extractors, storages, converters, towers, labs), one at a time each, the closest. Out of those conditions, or without
+-- a building, back to their patrol. Lines nanoreclaim of the black box: start, target, back
+local NANO_METAL = 0.5
+local NANO_PART = 0.1
+local OLD_ENERGY = { "solar", "wind", "tidal" } ---@type string[] the categories of ArmyGM, of level 1
+
+local SORT_DISTANCE = {} ---@type table<integer, number> the distances of chooseNanos, for closerNano
+
+local function closerNano(a, b) --of two nano turrets, the closer to NanoCentre, then the lower ID
+	local da, db = SORT_DISTANCE[a.id], SORT_DISTANCE[b.id]
+	return da < db or da == db and a.id < b.id
+end
+
+function TacticTM:NanoAdd(nano)
+	self.NANOS[nano.id] = nano
+end
+
+function TacticTM:NanoRemove(nano)
+	self.NANOS[nano.id] = nil
+end
+
+function TacticTM:nanoReclaimOn() --the conditions (see NANO_METAL)
+	return self:Input("fusions") >= 2
+		and self:Input("metalLevel") < NANO_METAL
+		and self:Input("energyLevel") > TacticTM.ENERGY_FULL
+end
+
+--the nano turrets that reclaim (see NANO_METAL): chosen true on them, false on the others; how many and their
+--buildpower, and the buildpower of all
+function TacticTM:chooseNanos()
+	local LIST, DISTANCE, count, total = self.NANO_LIST, self.NANO_DISTANCE, 0, 0
+	local x, z = self.ai.placementtm:NanoCentre()
+	for id, nano in pairs(self.NANOS) do
+		local nanoX, _, nanoZ = spGetUnitPosition(id)
+		nano.chosen = false
+		if nanoX and x then
+			count = count + 1
+			LIST[count] = nano
+			DISTANCE[id] = (nanoX - x) ^ 2 + (nanoZ - z) ^ 2
+			total = total + (nano.UNIT.buildSpeed or 0)
+		end
+	end
+	Toolbox.ClearTail(LIST, count)
+	SORT_DISTANCE = DISTANCE
+	table.sort(LIST, closerNano)
+	local chosen, power = 0, 0
+	while chosen < count and (chosen == 0 or power < total * NANO_PART) do
+		chosen = chosen + 1
+		LIST[chosen].chosen = true
+		power = power + (LIST[chosen].UNIT.buildSpeed or 0)
+	end
+	return chosen, power, total
+end
+
+--of our energy of level 1 finished in the reach of the nano turret, not reclaimed by another, the closest; nil if none
+function TacticTM:oldEnergy(nano)
+	local x, _, z = spGetUnitPosition(nano.id)
+	local reach = nano.UNIT.buildDistance or 0
+	local best, least = nil, reach * reach ---@type table?, number
+	for _, key in ipairs(x and OLD_ENERGY or NONE) do
+		for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, key)) do
+			local taken = self.NANO_TAKEN[CARD.id]
+			local free = not taken or taken == nano.id
+			local distance = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
+			if CARD.finished and not CARD.dead and free and not TacticTM.IsAdvanced(CARD.UNIT) and distance <= least then
+				best, least = CARD, distance
+			end
+		end
+	end
+	return best
+end
+
+--in the turn (see NANO_METAL)
+function TacticTM:watchNanos()
+	local on = self:nanoReclaimOn()
+	local count, power, total = 0, 0, 0
+	if on then
+		count, power, total = self:chooseNanos()
+	end
+	if on ~= (self.nanosOn == true) and DebugGM.BLACKBOX then
+		local text = on and string.format("event=start nanos=%d bp=%d total=%d", count, power, total) or "event=stop"
+		DebugGM.BB(spGetGameFrame(), self.teamId, "nanoreclaim", text)
+	end
+	self.nanosOn = on
+	for id, nano in pairs(self.NANOS) do
+		local CARD = on and nano.chosen and self:oldEnergy(nano)
+		if nano.reclaimID and (not CARD or CARD.id ~= nano.reclaimID) then
+			self.NANO_TAKEN[nano.reclaimID] = nil
+			if not CARD then
+				self:nanoLine(nano, "back", nil)
+				nano:Back()
+			end
+		end
+		if CARD and CARD.id ~= nano.reclaimID then
+			self.NANO_TAKEN[CARD.id] = id
+			self:nanoLine(nano, "target", CARD)
+			nano:Reclaim(CARD.id)
+		end
+	end
+end
+
+function TacticTM:nanoLine(nano, event, CARD) --a line nanoreclaim of the black box
+	if DebugGM.BLACKBOX then
+		local building = CARD and string.format(" building=%d name=%s", CARD.id, CARD.UNIT.name) or ""
+		local text = string.format("event=%s unit=%d%s", event, nano.id, building)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "nanoreclaim", text)
 	end
 end

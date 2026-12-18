@@ -561,6 +561,7 @@ function TacticTM:Update()
 	end
 	self:watchOpening()
 	self:watchGift()
+	self:watchNanos()
 	self:lookZones()
 	self:DrawDebug()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then

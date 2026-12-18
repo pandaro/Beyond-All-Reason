@@ -29,6 +29,9 @@ function NanosB:Init()
 	self.UNIT = self.ai.armygm.UNITS[engineUnit:Name()] ---@type table
 	self.ready = false ---@type boolean built
 	self.PATROL_PARAMS = { 0, 0, 0 } ---@type number[]
+	self.RECLAIM_PARAMS = { 0 } ---@type number[]
+	self.reclaimID = nil ---@type integer? the building it reclaims (order 62, TacticTM:watchNanos)
+	self.chosen = false ---@type boolean among the nano turrets that reclaim (TacticTM:watchNanos)
 	self:SetPriority(PRIORITY)
 end
 
@@ -42,6 +45,18 @@ function NanosB:patrol()
 	self.game:GiveOrder(self.id, CMD.PATROL, PARAMS, 0, "1-1")
 end
 
+--order 62: reclaim the building unitID (TacticTM:watchNanos)
+function NanosB:Reclaim(unitID)
+	self.reclaimID = unitID
+	self.RECLAIM_PARAMS[1] = unitID
+	self.game:GiveOrder(self.id, CMD.RECLAIM, self.RECLAIM_PARAMS, 0, "1-1")
+end
+
+function NanosB:Back() --back to its patrol
+	self.reclaimID = nil
+	self:patrol()
+end
+
 -- the events of its unit
 
 function NanosB:OwnerBuilt()
@@ -49,16 +64,22 @@ function NanosB:OwnerBuilt()
 		return
 	end
 	self.ready = true
+	self.ai.tactictm:NanoAdd(self)
 	self:patrol()
 end
 
 function NanosB:OwnerDead()
 	self.ready = false
+	self.ai.tactictm:NanoRemove(self)
 end
 
---a patrol does not end: idle means a problem, written, and the patrol is given again
+--a patrol does not end: idle means a problem, written, and the patrol is given again; idle after a reclaim (order 62),
+--the patrol again, not written
 function NanosB:OwnerIdle()
 	if not self.ready then
+		return
+	elseif self.reclaimID then
+		self:Back()
 		return
 	end
 	if DebugGM.LINES.idle then
