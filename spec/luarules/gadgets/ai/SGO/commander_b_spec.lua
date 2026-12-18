@@ -185,43 +185,60 @@ describe("SGO CommanderB (order 49)", function()
 			return builder
 		end
 
-		local function dies(unitID)
-			B[unitID]:OwnerDead()
-			world.units[unitID] = nil
-		end
-
 		local function turn()
 			world.frame = world.frame + 30
 			commander:Turn(world.frame)
 			return commander.step, commander.job == "follow" and commander.leaderID or 0
 		end
 
-		-- order 51; order 64: then at the front (no army: it waits at the line)
-		it(
-			"leaves the expansion when the third expander of level 1 comes out (3, N if fewer), for the front",
-			function()
-				for unitID = 21, 23 do -- eco, two expanders
-					out(unitID)
-				end
-				assert.same({ 1, 0 }, { turn() })
-				out(24) -- the third
-				assert.same({ 2, 0 }, { turn() })
-				assert.equal(
-					1,
-					lines("commander unit=10 step=2 name=front from=1 why=expanders x=384 z=384 armyx=0 armyz=0")
-				)
-				assert.equal("commander:wait", commander.need) -- no army: at the line, no job of the static
-				dies(22)
-				assert.same({ 2, 0 }, { turn() })
+		-- order 65 (pandaro): no more out of the expansion with the expanders all there
+		it("stays in the expansion with all the expanders of level 1 out", function()
+			for unitID = 21, 24 do -- eco, three expanders
+				out(unitID)
 			end
-		)
+			assert.same({ 1, 0 }, { turn() })
+			assert.equal(0, lines("commander unit=10 step=2"))
+		end)
 
+		-- order 64: then at the front (no army: it waits at the line)
 		it("leaves the expansion at an enemy tower ahead", function()
 			out(21)
 			commander.towerAhead = true
 			assert.same({ 2, 0 }, { turn() })
 			assert.same({ "commander:wait" }, { commander.need })
-			assert.equal(1, lines("name=front from=1 why=tower"))
+			assert.equal(1, lines("commander unit=10 step=2 name=front from=1 why=tower x=384 z=384 armyx=0 armyz=0"))
+		end)
+
+		-- order 65 (pandaro): it never leaves a job half done
+		it("an enemy tower ahead with a tower of its own under way: to the front only once it is finished", function()
+			out(21)
+			commander.towerAhead = true
+			commander.job, commander.need, commander.buildingID = "frontTower", "frontTower", 950
+			assert.same({ 1, 0 }, { turn() })
+			assert.same({ "frontTower", 950 }, { commander.job, commander.buildingID })
+			commander:Clear() -- finished
+			assert.same({ 2, 0 }, { turn() })
+		end)
+
+		it("its extractor finished, the tower of the pair to make: the tower first", function()
+			out(21)
+			commander.towerAhead = true
+			commander.job, commander.buildingID, commander.pairNext = "mex", 950, "tower"
+			assert.same({ 1, 0 }, { turn() })
+			commander:Clear() -- the extractor finished: the tower of the pair ordered (pairJob)
+			commander.pairNext, commander.job, commander.need = nil, "defence", "pairTower"
+			assert.same({ 1, 0 }, { turn() }) -- walking there
+			commander.buildingID = 951
+			assert.same({ 1, 0 }, { turn() })
+			commander:Clear() -- finished
+			assert.same({ 2, 0 }, { turn() })
+		end)
+
+		it("helping, it does not wait", function()
+			out(21)
+			commander.towerAhead = true
+			commander.job, commander.buildingID = "assist", 950
+			assert.same({ 2, 0 }, { turn() })
 		end)
 
 		it("is a point of the line as expander, not with the army nor dead", function()
@@ -296,6 +313,12 @@ describe("SGO CommanderB (order 49)", function()
 			assert.is_false(flee(60))
 			assert.is_true(flee(50))
 			assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.50 to=home job=nil ratio=0.50"))
+		end)
+
+		it("leaves its job half done only to flee (order 65)", function()
+			commander.job, commander.need, commander.buildingID = "defence", "pairTower", 950
+			assert.is_true(flee(15))
+			assert.is_nil(commander.job)
 		end)
 
 		it("flees under 20% of its health, with no enemy too", function()

@@ -66,11 +66,6 @@ function BuildersTM:LegalBuilders()
 	return 2 + math.min(FIRST_EXPANDERS, self.expanders), alive
 end
 
---the expanders of level 1 are all there (CommanderB: out of the expansion): 3, or N if fewer
-function BuildersTM:ExpandersFull()
-	return self:holders(1, "expansion") >= math.min(FIRST_EXPANDERS, self.expanders)
-end
-
 --N, the expanders of level 1 (see the top); FIRST_EXPANDERS before the areas
 function BuildersTM:expandersWanted()
 	local buildingstm = self.ai.buildingstm

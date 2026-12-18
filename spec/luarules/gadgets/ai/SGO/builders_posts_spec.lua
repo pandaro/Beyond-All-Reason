@@ -171,7 +171,6 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		B[10].home = true -- the commander fled: still four expanders of level 1
 		builderstm:Ready(B[29])
 		assert.equal(4, builderstm:holders(1, "expansion"))
-		assert.is_true(builderstm:ExpandersFull()) -- the commander leaves the expansion with 3 out
 	end)
 
 	it("are filled in order with N = 2: two expanders, the fifth a helper until the sixth", function()
@@ -181,7 +180,6 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			"eco,expansion,expansion,static,helper",
 			"eco,expansion,expansion,static,eco,helper",
 		}, { SEEN[5], SEEN[6] })
-		assert.is_true(builderstm:ExpandersFull()) -- 2 out: N under 3
 	end)
 
 	it("are filled in order with N = 7: a static before every expander from the fourth", function()

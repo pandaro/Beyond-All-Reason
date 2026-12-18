@@ -4,14 +4,17 @@ shard_include("builders_b")
 --Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
 --(the push and its estimate: MilitaryTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: BuildersTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Its flight
---(BuildersTM:flee) and its dgun stay as they are. Its steps (nextStep), with a line commander at every change:
+--(BuildersTM:flee) and its dgun stay as they are. Order 65 (pandaro): it never leaves a job half done: a change of
+--step, or of following the push, waits while a building of its own is under way, or the other one of its pair of
+--extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps (nextStep),
+--with a line commander at every change:
 --1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
 --centre of the lane than its own; the centre: the cell of the lane with the highest BuildingsTM:Middle) the one with
 --the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
---line as before (frontNano, frontTower). It leaves the expansion, never to come back, at the first of: the expanders of
---level 1 all there (BuildersTM:ExpandersFull); an enemy tower between it and the advance: in expand, the first
---extractor in that order not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its
---road is (PlacementTM:SafeRoad, static; towerAhead)
+--line as before (frontNano, frontTower). It leaves the expansion, never to come back, only at an enemy tower between
+--it and the advance (order 65, pandaro: the expanders all there no more): in expand, the first extractor in that order
+--not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its road is
+--(PlacementTM:SafeRoad, static; towerAhead)
 --2 front: its place with the army (armyPlace), by FIGHT; its jobs only in the area of the army from there (its radius),
 --the first it can do (armyJob): with the army arrived at the goal of the push the extractor of the spot, if no builder
 --of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
@@ -89,12 +92,11 @@ function CommanderB:StepName()
 	return STEPS[self.step]
 end
 
---the step that can be now, and why it changes (see the top): tower, expanders (out of the expansion); back, t3 (home);
---t2mex; line (home no more), none or breach (no T2 of the extractors to follow)
+--the step that can be now, and why it changes (see the top): tower (out of the expansion); back, t3 (home); t2mex;
+--line (home no more), none or breach (no T2 of the extractors to follow)
 function CommanderB:nextStep(frame)
 	if self.step == 1 then
-		local why = self.towerAhead and "tower" or self.ai.builderstm:ExpandersFull() and "expanders" or nil
-		return why and 2 or 1, why
+		return self.towerAhead and 2 or 1, self.towerAhead and "tower" or nil
 	end
 	local back = self.ai.militarytm.army == "back"
 	if back or self.ai.enemyam:ArmyLevel() >= 3 then
@@ -140,9 +142,19 @@ function CommanderB:Turn(frame)
 	self:linePoint()
 end
 
+--order 65 (pandaro): a building of its own under way (begun, not helped nor reclaimed), or the extractor or the tower
+--of its pair still to make or ordered (pairStart, pairJob): it finishes it before it changes (see the top)
+function CommanderB:busy()
+	local job = self.job
+	if not job or job == "assist" or job == "reclaim" then
+		return false
+	end
+	return self.buildingID ~= nil or self.pairNext ~= nil or self.need == "pair" or self.need == "pairTower"
+end
+
 function CommanderB:stepTurn(frame)
 	local step, why = self:nextStep(frame)
-	if step ~= self.step then
+	if step ~= self.step and not self:busy() then
 		self:stepLine(frame, step, why)
 		self.step = step
 		local builderstm = self.ai.builderstm
@@ -153,13 +165,13 @@ function CommanderB:stepTurn(frame)
 end
 
 --order 64: at the front it follows the push or not (mayPush); at a change it leaves its job (a job at the next turns),
---a line commanderpush
+--a line commanderpush; order 65: not while busy
 function CommanderB:pushTurn(frame)
 	local follows, why = false, "step"
 	if self.step == 2 then
 		follows, why = self:mayPush()
 	end
-	if follows ~= self.pushing then
+	if follows ~= self.pushing and not self:busy() then
 		self.pushing = follows
 		self:pushLine(frame, follows and "follow" or "leave", why or "go")
 		self.ai.builderstm:release(self)
