@@ -1415,7 +1415,7 @@ describe("SGO military_escort", function()
 		it("arrived, its spot free and no expander alive: it ends (nobuilder), the next target another", function()
 			local builderstm = world.ai.builderstm
 			builderstm.pushExpanderID = nil
-			local EXPANDER = { ready = true, home = false, post = "expansion" }
+			local EXPANDER = { ready = true, home = false, post = "expansion", UNIT = world.DEFS[world.ids.armck] }
 			builderstm.LIST = { EXPANDER }
 			postTurn()
 			local FRONT = frontLine(3)
@@ -1430,6 +1430,44 @@ describe("SGO military_escort", function()
 			assert.is_nil(militarytm:PushRepair()) -- the commander and the rez back to their jobs at once
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=nobuilder"))
 			assert.same({ 2, 6, 1.5 }, { militarytm:pushTarget(FRONT) })
+		end)
+
+		-- order 62: one check, at the start and at the arrival (pushBuilder)
+		it("only the commander with a builder of level 1 alive: no push", function()
+			postTurn()
+			M.moveTo(list, 700, 500)
+			frontLine(3)
+			local builderstm = world.ai.builderstm
+			local T1 = { post = "eco", ready = true, UNIT = world.DEFS[world.ids.armck] }
+			builderstm.LIST = { { isCommander = true, ready = true }, T1 }
+			militarytm:pushStart(100)
+			assert.is_nil(militarytm.pushSpot)
+			assert.equal(1, #M.lines("pushwait why=nobuilder"))
+		end)
+
+		it("only the commander, no builder of level 1: it goes, and at the arrival it does not end", function()
+			postTurn()
+			M.moveTo(list, 700, 500)
+			frontLine(3)
+			local builderstm = world.ai.builderstm
+			builderstm.pushExpanderID = nil
+			builderstm.LIST = { { isCommander = true, ready = true } }
+			militarytm:pushStart(100)
+			assert.equal(5, militarytm.pushSpot)
+			militarytm.pushArrived = true
+			militarytm:pushNoBuilder(200)
+			assert.equal(5, militarytm.pushSpot)
+			assert.equal(0, #M.lines("event=nobuilder"))
+		end)
+
+		it("arrived, an expander on its way (pushExpanderID): it does not end", function()
+			local builderstm = world.ai.builderstm
+			builderstm.LIST = {}
+			builderstm.pushExpanderID = 77
+			militarytm.pushSpot, militarytm.pushArrived = 5, true
+			militarytm:pushNoBuilder(20)
+			assert.equal(5, militarytm.pushSpot)
+			builderstm.pushExpanderID = nil
 		end)
 
 		-- order 58: the post of the push is one at once, not only at the next lookPosts

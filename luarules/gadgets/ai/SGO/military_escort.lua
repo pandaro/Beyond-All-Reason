@@ -1108,18 +1108,12 @@ end
 
 -- the push (order 39)
 
---order 57-bis: the push arrived, its spot free (not ours nor promised), and no builder of ours goes there nor may go
---(the expander of the push, or a fit one: BuildersTM:pushExpander): the push ends (nobuilder), and the next target is
---another spot (pushSkip)
+--order 57-bis: the push arrived, its spot free (not ours nor promised), and no builder may take it (pushBuilder, order
+--62: the same check as at the start): the push ends (nobuilder), and the next target is another spot (pushSkip)
 function MilitaryTM:pushNoBuilder(frame)
-	local k, builderstm = self.pushArrived and self.pushSpot, self.ai.builderstm
-	if not k or not builderstm or builderstm.pushExpanderID or self.ai.buildingstm.SPOT_STATE[k] ~= 0 then
+	local k = self.pushArrived and self.pushSpot
+	if not k or self.ai.buildingstm.SPOT_STATE[k] ~= 0 or self:pushBuilder() then
 		return
-	end
-	for _, builder in ipairs(builderstm.LIST) do
-		if builder.ready and not builder.home and builder.post == "expansion" and not builder.isCommander then
-			return
-		end
 	end
 	self.pushSkip = k
 	self:pushEnd(self.LINES[FRONT_KEY], "nobuilder", frame, 0)
@@ -1355,16 +1349,28 @@ function MilitaryTM:pushBlock(start)
 		or nil
 end
 
---a builder may take the spot of a push (order 59): an expander of level 1 or the commander, alive and not fled
+--a builder may take the spot of a push (order 62, pandaro: one check, at the start and at the arrival): the expander of
+--the push (BuildersTM.pushExpanderID), or an expander of level 1 ready and not fled; the commander, not fled, only
+--without a builder of level 1 alive
 function MilitaryTM:pushBuilder()
 	local builderstm = self.ai.builderstm
-	for _, builder in ipairs(builderstm and builderstm.LIST or NO_BUILDERS) do
-		local fit = builder.isCommander or builder.post == "expansion" and not TacticTM.IsAdvanced(builder.UNIT)
-		if fit and builder.ready and not builder.home then
-			return true
+	if not builderstm then
+		return false
+	elseif builderstm.pushExpanderID then
+		return true
+	end
+	local commander, t1 = false, false
+	for _, builder in ipairs(builderstm.LIST) do
+		if builder.isCommander then
+			commander = builder.ready and not builder.home
+		elseif not TacticTM.IsAdvanced(builder.UNIT) then
+			t1 = true
+			if builder.post == "expansion" and builder.ready and not builder.home then
+				return true
+			end
 		end
 	end
-	return false
+	return commander and not t1
 end
 
 --a gather starts, if nothing stops it: true if so; else a line pushwait with the first reason (nofront, back, fight,
