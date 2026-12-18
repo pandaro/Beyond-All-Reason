@@ -729,7 +729,8 @@ function CommanderB:stepLine(frame, step, why)
 		local x, _, z = spGetUnitPosition(self.id)
 		local armyX, armyZ = self:armyMiddle()
 		local text = "unit=%d step=%d name=%s from=%d why=%s x=%d z=%d armyx=%d armyz=%d"
-		local line = string.format(text, self.id, step, STEPS[step], self.step, why, x or 0, z or 0, armyX or 0, armyZ or 0)
+		local line =
+			string.format(text, self.id, step, STEPS[step], self.step, why, x or 0, z or 0, armyX or 0, armyZ or 0)
 		DebugGM.BB(frame, self.ai.builderstm.teamId, "commander", line)
 	end
 end

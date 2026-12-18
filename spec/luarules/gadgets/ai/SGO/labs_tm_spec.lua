@@ -133,24 +133,30 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 
 		-- order 64 (pandaro): never an aggressive move
-		it("holds position once finished, so its units are born so; a builder given that does not hold it too", function()
-			world.units[LAB_ID].moveState = 1 -- manoeuvre
-			finishLab()
-			local ORDERS = ordersOf(LAB_ID)
-			assert.are.same({ CMD.MOVE_STATE }, ORDERS[1].commands)
-			assert.are.same({ { 0 } }, ORDERS[1].params)
-			assert.are.same({ CMD.MOVE }, ORDERS[2].commands) -- then the rally point and the batch
-			assert.are.equal(3, #ORDERS)
-			SgoTeam.place(world, 700, "armck", cell(3, 3), 500, 500)
-			world.units[700].moveState = 2 -- roam: given
-			SgoTeam.arrived(world, 700, "BuildersB")
-			SgoTeam.place(world, 701, "armck", cell(3, 3), 500, 500) -- out of the lab: it holds it
-			SgoTeam.arrived(world, 701, "BuildersB")
-			assert.are.same({ { CMD.MOVE_STATE }, { { 0 } } }, { ordersOf(700)[1].commands, ordersOf(700)[1].params })
-			for _, ORDER in ipairs(ordersOf(701)) do
-				assert.are_not.equal(CMD.MOVE_STATE, ORDER.commands[1])
+		it(
+			"holds position once finished, so its units are born so; a builder given that does not hold it too",
+			function()
+				world.units[LAB_ID].moveState = 1 -- manoeuvre
+				finishLab()
+				local ORDERS = ordersOf(LAB_ID)
+				assert.are.same({ CMD.MOVE_STATE }, ORDERS[1].commands)
+				assert.are.same({ { 0 } }, ORDERS[1].params)
+				assert.are.same({ CMD.MOVE }, ORDERS[2].commands) -- then the rally point and the batch
+				assert.are.equal(3, #ORDERS)
+				SgoTeam.place(world, 700, "armck", cell(3, 3), 500, 500)
+				world.units[700].moveState = 2 -- roam: given
+				SgoTeam.arrived(world, 700, "BuildersB")
+				SgoTeam.place(world, 701, "armck", cell(3, 3), 500, 500) -- out of the lab: it holds it
+				SgoTeam.arrived(world, 701, "BuildersB")
+				assert.are.same(
+					{ { CMD.MOVE_STATE }, { { 0 } } },
+					{ ordersOf(700)[1].commands, ordersOf(700)[1].params }
+				)
+				for _, ORDER in ipairs(ordersOf(701)) do
+					assert.are_not.equal(CMD.MOVE_STATE, ORDER.commands[1])
+				end
 			end
-		end)
+		)
 
 		it("is the rally point of a lab that faces another way, on the side of its door", function()
 			world.units[LAB_ID].facing = 1 -- east
