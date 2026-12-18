@@ -914,7 +914,8 @@ local function newAI(world)
 		LastAir = function() -- no enemy plane seen
 			return 0
 		end,
-		-- the threat of the air (order 63): the metal of the gunships of world.enemies, by the rule of EnemyAM.Gunship
+		-- the threat of the air (order 63): the metal of the gunships of world.enemies, by the rule of EnemyAM.Gunship;
+		-- their middle 0, 0
 		GunshipMetal = function()
 			local metal = 0
 			for _, ENEMY in ipairs(world.enemies) do
@@ -923,7 +924,7 @@ local function newAI(world)
 					metal = metal + ((UNIT.DPS and UNIT.DPS.G or 0) > 0 and UNIT.metalCost or 0)
 				end
 			end
-			return metal
+			return metal, 0, 0
 		end,
 		DotMetal = function()
 			return 50

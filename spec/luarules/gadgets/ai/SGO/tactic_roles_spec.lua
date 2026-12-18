@@ -242,17 +242,14 @@ describe("SGO the roles and the orders of the team", function()
 			return NOW
 		end
 
-		it("is closed when its building is finished; a tower of a role is not", function()
+		it("is closed when its building is finished", function()
 			local con = builder("armck", 384, 384)
 			local ORDER = urgentAntiair()
 			tactictm:OrderTaken(ORDER, con, ids.armrl)
 			make("armrl", 400, 400, con.id)
 			assert.are.same({ "1 antiair:light" }, strategy.CLOSED)
 			assert.are.equal(0, tactictm.jobCount) -- a builder free in this frame does not take it again
-			tactictm:OrderTaken(tactictm.ROLE_JOBS.air, con, ids.armrl)
-			make("armrl", 420, 400, con.id)
-			assert.are.equal(1, #strategy.CLOSED)
-			assert.are.equal(2, #lines("order done key="))
+			assert.are.equal(1, #lines("order done key="))
 		end)
 
 		it("urgent, stops nothing while not started; started, every other spending until it is funded", function()
@@ -339,48 +336,8 @@ describe("SGO the roles and the orders of the team", function()
 		end)
 	end)
 
-	-- order 35: the reaction to the air of StrategyAM, back in TacticTM for the team
+	-- order 35: the reaction to the air of StrategyAM, back in TacticTM for the team (order 63: no towers of it)
 	describe("the reaction to the air", function()
-		local function keys()
-			local KEYS = {}
-			for n = 1, tactictm.jobCount do
-				KEYS[n] = tactictm.ORDER_JOBS[n].key
-			end
-			return KEYS
-		end
-
-		it(
-			"gives a light antiair, urgent, and a heavy one once armed planes of the enemy are seen; each once",
-			function()
-				tactictm:watchOrders()
-				assert.are.same({}, keys())
-				world.enemyAir = 100
-				tactictm:watchOrders()
-				assert.are.same({ "air:light", "air:heavy" }, keys())
-				assert.are.equal("more", tactictm.airState)
-				world.enemyAir = 0 -- gone: the reaction stays
-				local con = builder("armck", 384, 384)
-				tactictm:watchOrders()
-				assert.are.equal("air:light", (tactictm:Urgent()))
-				local JOB, _, x, z, role = tactictm:OrderJob(con) -- in the base (order 36)
-				local baseX, baseZ = world.ai.buildingstm:BaseCentre()
-				assert.same({ "air:light", baseX, baseZ, "mix" }, { JOB.key, x, z, role })
-				tactictm:OrderTaken(tactictm.AIR_JOBS[1], con, ids.armrl)
-				make("armrl", 400, 400, con.id)
-				assert.are.same({ "air:heavy" }, keys())
-			end
-		)
-
-		it("gives them for the damage by planes too", function()
-			world.ai.damageam = {
-				AirDamage = function()
-					return 30
-				end,
-			}
-			tactictm:watchOrders()
-			assert.are.same({ "air:light", "air:heavy" }, keys())
-		end)
-
 		it("holds the antiair at its least after NO_AIR_MINUTES without planes", function()
 			world.frame = 10 * 60 * 30 - 1
 			tactictm:watchOrders()

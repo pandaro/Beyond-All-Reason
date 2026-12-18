@@ -128,6 +128,7 @@ function BuildersTM:Init()
 	self.labFrame = nil ---@type integer? when the lab was finished
 	self.STATIC_NEXT = {} ---@type table<integer, integer?> unit ID of a static -> the job it looks at first (staticJob)
 	self.STATIC_HOLE = {} ---@type table<integer, boolean?> unit ID of a static -> its last job was an urgent tower
+	self.AA_DONE = {} ---@type table<integer, true?> unit ID -> its line aatower finished is written (order 63)
 	self:initVote() --builders_vote.lua
 	self:initPosts() --builders_posts.lua
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID

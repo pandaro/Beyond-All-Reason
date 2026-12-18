@@ -392,19 +392,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				world.ai.builderstm:Update()
 				assert.are.equal("defence", close.need)
 			end)
-
-			it("make the antiair tower for the air, where the ground is covered", function()
-				builder.post = "static" -- the antiair of the static
-				world.ai.enemyam.AirSeen = function()
-					return 10, "plane:armfig"
-				end
-				SgoTeam.place(world, 500, "armllt", 1, POINT_X, POINT_Z + 50)
-				SgoTeam.place(world, 501, "armrad", cell(2, 2)) -- a radar that covers all: the defence is the first intent
-				world.ai.placementtm:Update() -- the air
-				needsAt(1)
-				builder:OwnerBuilt()
-				assert.are.equal(-ids.armrl, (orderOf(20)))
-			end)
 		end)
 
 		describe("of buildpower", function()
@@ -2220,6 +2207,71 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_nil(builderstm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
 		end)
 
+		-- order 63: the antiair towers only with a threat of the air; the base the big one or the flak, the line aa1 or flak
+		describe("AntiairJob", function()
+			local threat, t2, CALLS ---@type number, boolean, table
+			before_each(function()
+				threat, t2, CALLS = 0, false, {}
+				world.ai.enemyam.GunshipMetal = function()
+					return threat, 500, 500
+				end
+				world.ai.tactictm.T2Finished = function()
+					return t2
+				end
+				builderstm.antiairBase = function(_, _, defID)
+					CALLS[#CALLS + 1] = "base " .. tostring(defID)
+					return false
+				end
+				builderstm.antiairLine = function(_, _, defID)
+					CALLS[#CALLS + 1] = "line " .. tostring(defID)
+					return false
+				end
+			end)
+
+			local function defs(aa1, aa2, flak)
+				builderstm.antiairDefs = function()
+					return aa1, aa2, flak
+				end
+			end
+
+			it("no tower without a threat of the air", function()
+				defs(11, 12, nil)
+				assert.is_false(builderstm:AntiairJob(builder))
+				assert.same({}, CALLS)
+			end)
+
+			it("the big one of level 1 in the base without a T2, the flak with it; on the line aa1 or flak", function()
+				threat = 100
+				defs(11, 12, nil) -- a builder of level 1
+				builderstm:AntiairJob(builder)
+				t2 = true
+				builderstm:AntiairJob(builder) -- with a T2 it makes no tower of the base
+				defs(nil, nil, 13) -- a builder of level 2
+				builderstm:AntiairJob(builder)
+				assert.same({ "base 12", "line 11", "base nil", "line 11", "base 13", "line 13" }, CALLS)
+			end)
+
+			it("one in the base, not again while one is there", function()
+				local DEFS = world.ai.armygm.DEFS
+				builderstm.antiairBase = nil -- the real one
+				builderstm.InBase = function()
+					return true
+				end
+				builderstm.mayDefend = function()
+					return true
+				end
+				world.ai.placementtm.PlaceNear = function()
+					return 7, 400, 400
+				end
+				threat = 100
+				defs(nil, ids.armrl, nil)
+				assert.is_true(builderstm:AntiairJob(builder))
+				assert.same({ "defence", "base", ids.armrl }, { builder.job, builder.aa, builder.defID })
+				assert.is_true(DEFS[ids.armrl].RANGE.A > 0)
+				assert.is_false(builderstm:antiairBase(builder, ids.armrl)) -- its builder goes there
+			end)
+		end)
+
 		-- order 54: with the breach open almost always, a static does the round between two urgent towers
 		it("staticJob: after an urgent tower the round first, the urgent again when the round gives nothing", function()
 			local CALLS, round = {}, true
@@ -2242,7 +2294,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 			round = false
 			assert.is_true(builderstm:staticJob(builder))
-			assert.same({ "hole", "radar", "hole", "aa1", "aa2", "flak", "radar", "hole" }, CALLS)
+			assert.same({ "hole", "radar", "hole", "aa", "radar", "hole" }, CALLS)
 		end)
 
 		-- order 39: the towers of the ground of a static on the cells of our section of the front

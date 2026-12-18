@@ -570,7 +570,8 @@ function BuildersTM:tryT3(builder)
 end
 
 --the jobs of a builder of level 2 by its post: mex the advanced extractors; eco the jobs of today but the advanced
---extractors, then those; static the tower of level 2 by the vote (frontTower); else the jobs of today. A helper helps
+--extractors, then those; static the antiair (AntiairJob), then the tower of level 2 by the vote (frontTower); else the
+--jobs of today. A helper helps
 function BuildersTM:t2Job(builder)
 	local post = builder.post
 	if self:tryT3(builder) then
@@ -586,6 +587,8 @@ function BuildersTM:t2Job(builder)
 			return true
 		end
 		return false
+	elseif post == "static" and self:AntiairJob(builder) then --order 63: the flak, with a threat of the air
+		return true
 	elseif post == "static" and self:frontTower(builder, false) then
 		builder.need = "t2tower"
 		return true
