@@ -26,15 +26,6 @@ local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another l
 local SPARE_LABS = 1 --@tune 1 4
 local SPARE_HELD = 0.6 --@tune 0.3 0.9
 local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
---order 63 (pandaro): the most builders of a lab come from the map. The road of the extractors: on the piece of the map
---the builders of the lab go on (MapGM: the component where the lab is), its spots times their mean distance from the
---closest other one. Most = BUILDERS_LEAST + (BUILDERS_TOP - BUILDERS_LEAST) * min(1, road / (2 * median)), rounded;
---BUILDERS_LEAST with fewer than 2 spots. The medians, by mtype of SGO, from the analyser of the maps of pandaro
---(~/.spring/maps/profilo_mappe.py, 236 maps), in elmos:
-local ROAD_MEDIAN = { veh = 34691, bot = 36186, hov = 41200, amp = 41702, spider = 36812, shp = 13392, sub = 13327 }
-local BUILDERS_LEAST = 4 --the builders of a lab at least (pandaro: the risk is to have too few)
-local BUILDERS_TOP = 10
-TacticTM.BUILDERS_LEAST = BUILDERS_LEAST
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -299,92 +290,34 @@ function TacticTM:labLine(why, defId, RECORDS)
 	)
 end
 
--- the most builders of a lab (order 63, see the top)
-
---the most builders for count spots at a mean distance from the closest other one, of the mtype
-function TacticTM.BuildersMostOf(count, distance, mtype)
-	local median = ROAD_MEDIAN[mtype] or ROAD_MEDIAN.bot
-	if count < 2 then
-		return BUILDERS_LEAST
-	end
-	local part = math.min(1, count * distance / (2 * median))
-	return math.floor(BUILDERS_LEAST + (BUILDERS_TOP - BUILDERS_LEAST) * part + 0.5)
-end
-
---the most builders of the kind of the lab rec, once it is finished (kept in rec): the spots of BuildingsTM in the
---component of the mtype of its builders where the lab is; a line buildersmost. BUILDERS_LEAST without a builder or a place
-function TacticTM:LabBuildersMost(rec)
-	if rec.buildersMost then
-		return rec.buildersMost
-	end
-	local CANDIDATES = self.ai.lotsgm:Candidates(rec.UNIT.defId, "builder")
-	local BUILDER = CANDIDATES and CANDIDATES[1] and self.ai.armygm.DEFS[CANDIDATES[1]] ---@type table?
-	local x, _, z = Spring.GetUnitPosition(rec.id)
-	if not rec.ready or not BUILDER or not x then
-		return BUILDERS_LEAST
-	end
-	local mapgm, mtype = self.ai.mapgm, BUILDER.mtype
-	local component = mapgm:ComponentAt(mtype, x, z)
-	local XS, ZS, count = {}, {}, 0
-	for _, spot in ipairs(self.ai.buildingstm.SPOTS) do
-		if component > 0 and mapgm:ComponentAt(mtype, spot.x, spot.z) == component then
-			count = count + 1
-			XS[count], ZS[count] = spot.x, spot.z
-		end
-	end
-	local sum = 0
-	for a = 1, count do
-		local least = math.huge
-		for b = 1, count do
-			if a ~= b then
-				least = math.min(least, (XS[a] - XS[b]) ^ 2 + (ZS[a] - ZS[b]) ^ 2)
-			end
-		end
-		sum = sum + (count > 1 and math.sqrt(least) or 0)
-	end
-	local distance = count > 0 and sum / count or 0
-	rec.buildersMost = TacticTM.BuildersMostOf(count, distance, mtype)
-	if DebugGM.BLACKBOX then
-		local text = "lab=%d mtype=%s mex=%d distance=%d road=%d most=%d"
-		text = string.format(text, rec.id, mtype, count, distance, count * distance, rec.buildersMost)
-		DebugGM.BB(spGetGameFrame(), self.teamId, "buildersmost", text)
-	end
-	return rec.buildersMost
-end
-
--- the cadence of the builders (order 63, pandaro)
+-- the cadence of the builders (order 64, pandaro: no least, no most)
 
 local BUILDER_BATCH = { type = "builder", size = 1 }
 local BUILDERS_FIRST = 2 --the first builders of a kind, out at once, before any unit
-local BUILDERS_EVERY = 6 --then a builder every 1 + BUILDERS_EVERY * alive / most units of the lab
+local BUILDERS_AFTER = 3 --then a builder every alive + BUILDERS_AFTER units of the lab (3rd after 5, ... 7th after 9)
 
---a builder is due for the lab rec: the builders of its kind alive or ordered (LabsTM:Builders) under the most of the map
---(LabBuildersMost), and fewer than BUILDERS_FIRST, or the lab started 1 + BUILDERS_EVERY * alive / most units (rounded)
---since its last builder; with the alive, the most and that count
+--a builder is due for the lab rec: the builders of its kind alive or ordered (LabsTM:Builders) fewer than
+--BUILDERS_FIRST, or the lab started alive + BUILDERS_AFTER units since its last builder; with the alive and that count
 function TacticTM:BuildersDue(rec)
 	local labstm = self.ai.labstm
 	local kind = labstm:KindOf(rec)
 	if not kind then
-		return false, 0, 0, 0
+		return false, 0, 0
 	end
-	local alive, most, since = labstm:Builders(kind), self:LabBuildersMost(rec), rec.sinceBuilder or 0
-	if alive >= most then
-		return false, alive, most, since
-	end
-	local every = math.floor(1 + BUILDERS_EVERY * alive / most + 0.5)
-	return alive < BUILDERS_FIRST or since >= every, alive, most, since
+	local alive, since = labstm:Builders(kind), rec.sinceBuilder or 0
+	return alive < BUILDERS_FIRST or since >= alive + BUILDERS_AFTER, alive, since
 end
 
---a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, most, units
---since the last); nil else
+--a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, units since
+--the last); nil else
 function TacticTM:BuilderBatch(rec, executor)
-	local due, alive, most, since = self:BuildersDue(rec)
+	local due, alive, since = self:BuildersDue(rec)
 	if not due or not executor:Accept(BUILDER_BATCH, rec) then
 		return nil
 	end
 	rec.sinceBuilder = 0
 	if DebugGM.BLACKBOX then
-		local text = string.format("lab=%d alive=%d most=%d since=%d", rec.id, alive, most, since)
+		local text = string.format("lab=%d alive=%d since=%d", rec.id, alive, since)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "builder", text)
 	end
 	return BUILDER_BATCH

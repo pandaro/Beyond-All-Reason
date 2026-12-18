@@ -680,8 +680,8 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(1, #lines("%[SGO lab%] team=1 unit=600 name=armlab frame=0 nothing to ask %(wants %-%)"))
 		end)
 
-		-- order 63 (pandaro): then a builder every 1 + 6 x alive / most units of the lab, none at the most
-		it("are a builder again after 1 + 6 x alive / most units of the lab; none at the most", function()
+		-- order 64 (pandaro): then a builder every alive + 3 units of the lab; no most
+		it("are a builder again after alive + 3 units of the lab; no most", function()
 			world.ai.tactictm.BuilderBatch = nil
 			local function fighters(count)
 				for _ = 1, count do
@@ -697,20 +697,19 @@ describe("SGO LabsTM and LabsB", function()
 				return count
 			end
 			finishLab()
-			labstm.LABS[LAB_ID].buildersMost = 7
 			builders(2) -- the first two, at once
 			assert.are.equal(2, buildersAsked())
-			fighters(2) -- 2 of 7: every 3 units
+			fighters(4) -- 2 alive: every 5 units
 			assert.are.equal(2, buildersAsked())
-			while #typesAsked() < 4 do -- the lab asks again once its lot of the army is in
+			while buildersAsked() < 3 do -- the lab asks again once its lot of the army is in
 				fighters(1)
 			end
-			assert.same({ -ids.armck, -ids.armck, -ids.armpw, -ids.armck }, typesAsked())
 			assert.is_true(labstm.LABS[LAB_ID].sinceBuilder == 0)
-			labstm.LABS[LAB_ID].buildersMost = 3 -- 3 of 3: none
 			builders(1)
-			fighters(20)
-			assert.are.equal(3, buildersAsked())
+			for _ = 1, 30 do
+				fighters(1)
+			end
+			assert.is_true(buildersAsked() > 5) -- no most
 		end)
 
 		it("are asked again when the labs retry, every RETRY_FRAMES", function()

@@ -309,7 +309,7 @@ describe("SGO TacticTM", function()
 
 	describe("the builders of a lab", function()
 		local fighters, builders, level ---@type number, number, integer
-		local LAB = { ready = true, buildersMost = 10 } -- order 63: the most from the map, known
+		local LAB = { ready = true }
 
 		before_each(function()
 			fighters, builders, level = 0, 0, 1
@@ -342,7 +342,7 @@ describe("SGO TacticTM", function()
 			return tactictm.INPUTS.labBuilders(tactictm, LAB)
 		end
 
-		-- order 63 (pandaro): the first two at once, then one every 1 + 6 x alive / most units of the lab, none at the most
+		-- order 64 (pandaro): the first two at once, then one every alive + 3 units of the lab; no most
 		it("are due the first two before any unit", function()
 			LAB.sinceBuilder = 0
 			assert.are.equal(-1, gap())
@@ -352,19 +352,17 @@ describe("SGO TacticTM", function()
 			assert.are.equal(0, gap())
 		end)
 
-		it("with 2 alive of 7 the third after 3 units; with 7 of 7 none", function()
-			LAB.buildersMost, builders = 7, 2
-			LAB.sinceBuilder = 2
+		it("with 2 alive the third after 5 units; with 6 alive the seventh after 9; no most", function()
+			builders, LAB.sinceBuilder = 2, 4
 			assert.are.equal(0, gap())
-			LAB.sinceBuilder = 3
+			LAB.sinceBuilder = 5
 			assert.are.equal(-1, gap())
-			builders, LAB.sinceBuilder = 4, 4 -- every 4.43: 4
+			builders, LAB.sinceBuilder = 6, 8
+			assert.are.equal(0, gap())
+			LAB.sinceBuilder = 9
 			assert.are.equal(-1, gap())
-			builders, LAB.sinceBuilder = 6, 5 -- every 6.14: 6
-			assert.are.equal(0, gap())
-			builders, LAB.sinceBuilder = 7, 100
-			assert.are.equal(0, gap())
-			LAB.buildersMost = 10
+			builders, LAB.sinceBuilder = 30, 33
+			assert.are.equal(-1, gap())
 		end)
 
 		it("without a lab that asks, are the ones of the ready lab", function()
@@ -387,47 +385,6 @@ describe("SGO TacticTM", function()
 			tactictm:score(intent("batch:builder"), LAB)
 			assert.are.equal(0, intent("batch:builder").score)
 		end)
-	end)
-
-	-- order 63: the most builders of a lab from the map
-	describe("the most builders of a lab", function()
-		it("BuildersMostOf: Comet bot and vehicles 7; one spot 4; a road twice the median 10", function()
-			local most = world.env.TacticTM.BuildersMostOf
-			assert.same({ 7, 7, 4, 10, 10 }, {
-				most(80, 490, "bot"),
-				most(80, 490, "veh"),
-				most(1, 0, "bot"),
-				most(4, 36186 / 2, "bot"),
-				most(9, 1e5, "shp"),
-			})
-		end)
-
-		it(
-			"LabBuildersMost: the spots of the component of its builders where the lab is, once it is finished",
-			function()
-				local ARGS = {}
-				local TacticTM = world.env.TacticTM
-				local real = TacticTM.BuildersMostOf
-				TacticTM.BuildersMostOf = function(count, distance, mtype)
-					ARGS[#ARGS + 1] = { count, distance, mtype }
-					return 6
-				end
-				SgoTeam.place(world, 70, "armlab", 1, 100, 100)
-				world.ai.mapgm.ComponentAt = function(_, _, x)
-					return x < 1000 and 1 or 2
-				end
-				world.ai.buildingstm.SPOTS =
-					{ { x = 0, z = 0 }, { x = 100, z = 0 }, { x = 300, z = 0 }, { x = 2000, z = 0 } }
-				local rec = { id = 70, UNIT = world.DEFS[ids.armlab], ready = false }
-				assert.equal(4, tactictm:LabBuildersMost(rec)) -- not finished: the least
-				rec.ready = true
-				assert.same({ 6, 6 }, { tactictm:LabBuildersMost(rec), tactictm:LabBuildersMost(rec) })
-				TacticTM.BuildersMostOf = real
-				assert.equal(1, #ARGS) -- once
-				assert.same({ 3, "bot" }, { ARGS[1][1], ARGS[1][3] })
-				assert.near(400 / 3, ARGS[1][2], 1e-9) -- 100, 100, 200
-			end
-		)
 	end)
 
 	describe("the opening", function()
