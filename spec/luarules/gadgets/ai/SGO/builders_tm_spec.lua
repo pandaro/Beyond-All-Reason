@@ -2551,6 +2551,15 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			)
 
+			-- order 63: the gunships enter the balance of the flight of the builders
+			it("who may fire: a gunship by its range on the ground and its metal, not a fighter", function()
+				local LIST = world.ai.enemyam.LIST
+				LIST[1] = { UNIT = world.DEFS[ids.armthund], x = 640, z = 640 } -- 145, range 180 on the ground
+				LIST[2] = { UNIT = world.DEFS[ids.armfig], x = 640, z = 640 }
+				builderstm:balanceUnits()
+				assert.equal(145, (builderstm:balanceParts(640, 640)))
+			end)
+
 			it("fort: an advanced zone fortified wins over an empty wing, the rest the same", function()
 				world.ai.buildingstm.LineCells = function()
 					return { cell(4, 2), cell(1, 3) }, 2

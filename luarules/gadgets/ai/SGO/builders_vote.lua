@@ -296,15 +296,16 @@ local function reachPart(range, distance)
 end
 BuildersTM.ReachPart = reachPart
 
---the units of the balance in OURS_* and FOES_*: the mobile enemies of the ground known with a weapon on the ground, or
---dots not of the air (range ThreatAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order 50); the army of the
+--the units of the balance in OURS_* and FOES_*: the mobile enemies of the ground known with a weapon on the ground, and
+--the gunships known (order 63, EnemyAM.Gunship: their range on the ground and their metal), or dots not of the air
+--(range ThreatAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order 50); the army of the
 --ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of the ground finished
 function BuildersTM:balanceUnits()
 	local enemyam, OX, OZ, OM, OR, ours = self.ai.enemyam, self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R, 0
 	local FX, FZ, FM, FR, foes = self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R, 0
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
-		local range = UNIT and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
+		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
 		local ground = range > 0 and (not UNIT.isImmobile or UNIT.category == "turret")
 		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
 			foes = foes + 1
