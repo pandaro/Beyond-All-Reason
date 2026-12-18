@@ -81,11 +81,12 @@ function LotsGM:classify()
 end
 
 --order 60: an engineer of level 2 (armfark, corfast, legaceb): a mobile builder (con or engineer of ArmyGM) of level 2
---or more that builds something, but no extractor of level 2 or more (UNITS: ArmyGM.UNITS)
+--or more that builds something, but no extractor of level 2 or more (UNITS: ArmyGM.UNITS). Order 62 (pandaro): and
+--without weapons (Armed: leginfestor is not one)
 function LotsGM.IsEngineer(UNIT, UNITS)
 	if UNIT.category ~= "con" and UNIT.category ~= "engineer" or (UNIT.techLevel or 1) < 2 or not UNITS then
 		return false
-	elseif #(UNIT.BUILDS or {}) == 0 then
+	elseif #(UNIT.BUILDS or {}) == 0 or LotsGM.Armed(UNIT) then
 		return false
 	end
 	for _, name in ipairs(UNIT.BUILDS) do
@@ -95,6 +96,11 @@ function LotsGM.IsEngineer(UNIT, UNITS)
 		end
 	end
 	return true
+end
+
+function LotsGM.Armed(UNIT) --a weapon that shoots by itself or by order (ArmyGM: DPS, strikeRange)
+	local DPS = UNIT.DPS
+	return DPS ~= nil and (DPS.G > 0 or DPS.A > 0 or DPS.S > 0 or DPS.W > 0) or (UNIT.strikeRange or 0) > 0
 end
 
 --a mobile builder of no lab (engineer of ArmyGM) that builds a mine: armmlv, cormlv, legmlv

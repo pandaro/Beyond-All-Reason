@@ -162,6 +162,21 @@ describe("SGO LotsGM", function()
 			assert.are.equal("builder", purpose("con", 1, { "cormex" })) -- corck
 		end)
 
+		-- order 62: an engineer has no weapons
+		it("is engineer only without weapons: armfark, corfast, legaceb; leginfestor not", function()
+			local UNITS = { legmex = { category = "mex", techLevel = 1 } }
+			local NONE = { G = 0, A = 0, S = 0, W = 0 }
+			local function purpose(category, DPS)
+				local UNIT = { category = category, techLevel = 2, isImmobile = false, BUILDS = { "legmex" } }
+				UNIT.DPS, UNIT.speed, UNIT.sightDistance = DPS, 50, 300
+				return env.LotsGM.PurposeOfUnit(UNIT, UNITS)
+			end
+			assert.are.equal("engineer", purpose("engineer", NONE)) -- armfark
+			assert.are.equal("engineer", purpose("con", NONE)) -- corfast
+			assert.are.equal("engineer", purpose("con", NONE)) -- legaceb
+			assert.are_not.equal("engineer", purpose("con", { G = 40, A = 0, S = 0, W = 0 })) -- leginfestor
+		end)
+
 		it("is not scout for one that is too slow, short sighted or strong", function()
 			local function purpose(changes)
 				local UNIT = { category = "attack", isImmobile = false, speed = 150, sightDistance = 600 }
