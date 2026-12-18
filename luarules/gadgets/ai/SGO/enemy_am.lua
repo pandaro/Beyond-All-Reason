@@ -69,6 +69,7 @@ function EnemyAM:Init()
 	self.extractors = 0 ---@type integer the enemy extractors seen, alive
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
+	self.gunshipMetal = 0 ---@type number of the gunships seen at the last turn (GunshipMetal)
 	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
 	--the pile: the enemies of the army seen, out of the los and the radar: unit ID -> their type, and their metal
 	self.PILE_UNIT, self.PILE_METAL = {}, {} ---@type table<integer, table?>, table<integer, number?>
@@ -256,6 +257,17 @@ end
 
 function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the air seen
 	return self.airMetal
+end
+
+--order 63: the threat of the air, the one measure of it (the mobile and the static antiair): the metal of the gunships
+--of the enemy seen at the last turn, in the los or a ghost on the radar, alive. A gunship: a plane with a weapon that
+--hits the ground (gunships and bombers; not fighters, scouts, builders, transports), read from the units
+function EnemyAM:GunshipMetal()
+	return self.gunshipMetal
+end
+
+function EnemyAM.Gunship(UNIT) --a plane with a weapon that hits the ground, not a fighter
+	return UNIT.mtype == "air" and UNIT.category ~= "fighter" and (UNIT.DPS and UNIT.DPS.G or 0) > 0
 end
 
 --the enemies of the army in the pile (seen, out of the los and the radar, alive), and their metal
@@ -796,7 +808,7 @@ end
 
 function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	self:clearMobiles()
-	self.armyMetal, self.airMetal = 0, 0
+	self.armyMetal, self.airMetal, self.gunshipMetal = 0, 0, 0
 	self.dotCount, self.dotMetal = 0, 0
 	local LIST = self.LIST
 	for n = #LIST, 1, -1 do --backward: drop moves the last one
@@ -855,6 +867,9 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	local kind = UNIT.maxRange > 0 and "ARMED" or "UNARMED"
 	ENEMY.layer = Toolbox.LayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	self.ENEMY_MOBILE[kind][ENEMY.layer]:Add(i, UNIT.metalCost)
+	if EnemyAM.Gunship(UNIT) then
+		self.gunshipMetal = self.gunshipMetal + UNIT.metalCost
+	end
 	if kind == "ARMED" and UNIT.category ~= "commander" then
 		self:countArmy(ENEMY, UNIT.metalCost)
 	end

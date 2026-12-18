@@ -87,6 +87,11 @@ local UNITS = {
 		maxRange = 0,
 		RANGE = NO_RANGE,
 	},
+	-- the planes of the threat of the air (order 63): a gunship and a bomber hit the ground; a scout, a builder do not
+	gunship = { LAYER = "A", mtype = "air", category = "gunship", metalCost = 150 },
+	bomber = { LAYER = "A", mtype = "air", category = "bomber", metalCost = 140, RANGE = { G = 200, A = 0, S = 0, W = 0 } },
+	airscout = { LAYER = "A", mtype = "air", category = "airscout", metalCost = 30, maxRange = 0, RANGE = NO_RANGE },
+	aircon = { LAYER = "A", mtype = "air", category = "builder", metalCost = 110, maxRange = 0, RANGE = NO_RANGE },
 }
 
 -- the index of a name is its unit def ID
@@ -102,6 +107,9 @@ NAMES[#NAMES + 1] = "airlab"
 NAMES[#NAMES + 1] = "silo"
 NAMES[#NAMES + 1] = "fusion"
 for _, name in ipairs({ "tank2", "bot2", "plane2", "ship2" }) do
+	NAMES[#NAMES + 1] = name
+end
+for _, name in ipairs({ "gunship", "bomber", "airscout", "aircon" }) do
 	NAMES[#NAMES + 1] = name
 end
 

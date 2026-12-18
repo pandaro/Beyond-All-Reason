@@ -98,24 +98,13 @@ end
 
 --the share of the metal of the army that the mobile antiair should be (T81), a curve of the demand: AA_SHARE * demand /
 --(demand + AA_WANT_HALF), 0 without demand, half of AA_SHARE at AA_WANT_HALF, AA_SHARE at the most. The demand: the
---metal of the bombers and gunships of the enemy in sight, and the damage that planes did to the ally team (DamageAM,
---fading), DAMAGE_WEIGHT a metal. Again every AA_LOOK_FRAMES
+--threat of the air (order 63, EnemyAM:GunshipMetal). Again every AA_LOOK_FRAMES
 function MilitaryTM:AAWant()
 	local frame = spGetGameFrame()
 	if frame - self.aaWantFrame < AA_LOOK_FRAMES then
 		return self.aaWant
 	end
-	local demand, SEEN = 0, self.AIR_SEEN ---@type number, table[]
-	for n = 1, self:EnemyAir() do
-		local PLANE = SEEN[n] --[[@as table]]
-		if PLANE.kind == "bomber" or PLANE.kind == "gunship" then
-			demand = demand + PLANE.UNIT.metalCost
-		end
-	end
-	local damageam = self.ai.damageam ---@type table?
-	if damageam and damageam.AirDamage then
-		demand = demand + DAMAGE_WEIGHT * damageam:AirDamage()
-	end
+	local demand = self.ai.enemyam:GunshipMetal() ---@type number
 	self.aaWant, self.aaDemand, self.aaWantFrame = AA_SHARE * demand / (demand + AA_WANT_HALF), demand, frame
 	return self.aaWant
 end

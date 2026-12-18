@@ -127,15 +127,11 @@ describe("SGO military_air", function()
 			next(AA_LOOK_FRAMES)
 			assert.equal(0, militarytm:AAWant())
 			enemy(900, "armthund", 800, 400)
-			world.ai.damageam = {
-				AirDamage = function()
-					return 455
-				end,
-			}
+			enemy(901, "armfig", 800, 500) -- a fighter: no threat
 			assert.equal(0, militarytm:AAWant())
 			next(AA_LOOK_FRAMES)
-			assert.near(AA_SHARE * 600 / (600 + AA_WANT_HALF), militarytm:AAWant(), 1e-9)
-			assert.equal(600, militarytm.aaDemand)
+			assert.near(AA_SHARE * 145 / (145 + AA_WANT_HALF), militarytm:AAWant(), 1e-9)
+			assert.equal(145, militarytm.aaDemand)
 		end)
 
 		it("AirGo: 1 up to AIR_STOP_FROM antiair over our planes, 0 from AIR_STOP_TO, a line between", function()

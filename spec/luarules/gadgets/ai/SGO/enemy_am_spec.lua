@@ -579,6 +579,20 @@ describe("SGO EnemyAM", function()
 			assert.same({ 100 + 120, 120 }, { enemyam:ArmyMetal(), enemyam:AirMetal() })
 		end)
 
+		it("GunshipMetal: a gunship and a bomber count; a fighter, a scout, a builder of the air do not", function()
+			seen(10, "gunship", LAND)
+			seen(11, "bomber", LAND)
+			seen(12, "fighter", LAND)
+			seen(13, "airscout", LAND)
+			seen(14, "aircon", LAND)
+			onRadar(15, "plane", LAND, 61) -- a dot: its type is not known
+			enemyam:Update()
+			assert.equal(150 + 140, enemyam:GunshipMetal())
+			enemyam:UnitDead(world:engineUnit(10))
+			enemyam:Update()
+			assert.equal(140, enemyam:GunshipMetal())
+		end)
+
 		it("puts the army that left the los and the radar in the pile, in no cell, until seen again or dead", function()
 			seen(10, "tank", LAND)
 			seen(11, "con", LAND) -- unarmed: not of the army
