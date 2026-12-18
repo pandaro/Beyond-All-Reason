@@ -5,23 +5,26 @@
 --from whose cell a free path goes to a base of the alliance (StaticAM:FreeNext). The wait point: where that path crosses
 --the line, on our side (the first cell of the path behind the line); not farther toward it. A blob past the line: the
 --blob itself. The hunt is of the team whose lane has that point (BuildingsTM:InLane); one hunt a blob.
---Who goes (huntUnits), the units added one at a time until the estimate there of the hunters (MilitaryTM:Estimate, the
---blob counted wherever it is) is over START_ESTIMATE, and not one more (order 54ter, pandaro: a bit more than enough,
---the front is not emptied): first the units of the army never at their place yet (out of the lab: inLine), the ones
+--Who goes (huntUnits), the units added one at a time until the metal of the hunters is HUNT_TIMES the metal of the blob
+--(seen and guessed) or more, and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit
+--over 1): first the units of the army never at their place yet (out of the lab: inLine), the ones
 --that wait on the line while it pushes (order 59), and all of it while it stands back; then, only for a blob past the line, the ones in the line, the closest first, of at least
 --CHASE_SPEED of the speed of the blob. Never the units of the push, from the gather to its end (the army in line
 --while it gathers, all of it while it pushes); but with the blob in our base (BuildersTM:InBase) and the others under the
---estimate, the ones of the push come the same way, the closest first and fast enough (a line push recall with how
+--metal, the ones of the push come the same way, the closest first and fast enough (a line push recall with how
 --many came back and how many stay); the push, or the gather, goes on with the others, and ends with none left. Under
---the estimate out of the base, none goes. A hunt grows by the same rule while its estimate is not over.
---The post of a hunt is its wait point (the blob, past the line), its units FIGHT there (linePlace), and its line fights
---what comes as every line. It ends when the blob is gone (dead or forgotten: gone), or not past the line and closer to
+--the metal out of the base, none goes; in the base all that may go, as many as they are.
+--They go together (order 65): first they gather by MOVE at the place of the hunter closest to the wait point when the
+--hunt starts (gatherX, gatherZ), and the hunt goes once GATHER_SHARE of its units are within GATHER_REACH of it, or
+--after GATHER_SECONDS (the numbers of the gather of the push, military_escort.lua). A hunt grows by the same rule only
+--while it gathers; once gone, no unit more. The post of a hunt is its gather point, then its wait point (the blob, past
+--the line), where its units FIGHT (linePlace), and its line fights what comes as every line. It ends when the blob is gone (dead or forgotten: gone), or not past the line and closer to
 --its start than to its wait point (home); then the post goes and its units go back to the front. A blob gone with
 --another one on the cell where it was last, not hunted, is the same group under another name (order 54ter): the hunt
---follows it. A line hunt in the black box at the start and at the end
+--follows it. A line hunt in the black box at the start, when it goes from the gather and at the end
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
-local START_ESTIMATE = 1 --the estimate of the hunters over which no more go (as the push, order 39)
+local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro)
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who waits while the army pushes -2
 local FRONT_KEY, WAIT_KEY = 0, -2
 
@@ -35,7 +38,7 @@ end
 function MilitaryTM:initHunt()
 	self.HUNTS = {} ---@type table[] the hunts going, in order of start
 	self.nextHunt = FIRST_KEY ---@type integer the post of the next hunt
-	self.HUNTERS = { MEMBERS = {}, force = 0, hitFrame = 0, hitRange = 0, UNIT = false } ---@type table a squad for Estimate
+	self.HUNTERS = { MEMBERS = {}, force = 0 } ---@type table the units of a hunt and their metal (huntKinds)
 	self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH = {}, {}, {} ---@type table[], table[], table[] the units by kind
 end
 
@@ -113,6 +116,7 @@ function MilitaryTM:huntLook(frame)
 			self:huntEnd(n, how, frame)
 		else
 			HUNT.passed, HUNT.x, HUNT.z = passed, x, z
+			self:huntGo(HUNT, frame)
 		end
 	end
 	if fronts == 0 then
@@ -121,7 +125,9 @@ function MilitaryTM:huntLook(frame)
 	for _, BLOB in ipairs(blobsam:Blobs("G")) do
 		local HUNT = self:huntOf(BLOB.id)
 		if HUNT then
-			self:huntUnits(HUNT, BLOB, frame)
+			if HUNT.gatherX then --it grows only while it gathers (order 65)
+				self:huntUnits(HUNT, BLOB, frame)
+			end
 		else
 			local passed, x, z = self:huntPoint(BLOB)
 			local hunted = passed or passed == false and not self:huntHome(BLOB, x, z)
@@ -210,20 +216,14 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 	table.sort(PUSH, closerFirst)
 end
 
---the hunters with the unit added: its estimate at the hunt is over START_ESTIMATE, with one hunter at least
-function MilitaryTM:huntEnough(HUNT, BLOB, behaviour)
+--the hunters with the unit added: their metal is HUNT_TIMES the metal of the blob or more, with one hunter at least
+function MilitaryTM:huntEnough(BLOB, behaviour)
 	local HUNTERS = self.HUNTERS
 	if behaviour then
 		HUNTERS.MEMBERS[#HUNTERS.MEMBERS + 1] = behaviour
 		HUNTERS.force = HUNTERS.force + behaviour.UNIT.metalCost
 	end
-	local first = HUNTERS.MEMBERS[1]
-	if not first then
-		return false
-	end
-	HUNTERS.UNIT = first.UNIT
-	HUNT.estimate = self:Estimate(HUNTERS, HUNT.x, HUNT.z, BLOB)
-	return HUNT.estimate > START_ESTIMATE
+	return #HUNTERS.MEMBERS > 0 and HUNTERS.force >= HUNT_TIMES * BLOB.metal
 end
 
 --the units of the hunt (see the top), from the units of the lines: true if it has some. They take its post
@@ -231,11 +231,11 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local speed = HUNT.passed and self:blobSpeed(BLOB) or 0
 	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed, HUNT.passed)
 	local HUNTERS, old = self.HUNTERS, #self.HUNTERS.MEMBERS
-	local enough = self:huntEnough(HUNT, BLOB, nil)
+	local enough = self:huntEnough(BLOB, nil)
 	local labs, lines, recall = 0, 0, false
 	for _, LIST in ipairs({ self.HUNT_LAB, self.HUNT_LINE }) do
 		for n = 1, enough and 0 or #LIST do
-			enough = self:huntEnough(HUNT, BLOB, LIST[n])
+			enough = self:huntEnough(BLOB, LIST[n])
 			labs, lines = labs + (LIST == self.HUNT_LAB and 1 or 0), lines + (LIST == self.HUNT_LINE and 1 or 0)
 			if enough then
 				break
@@ -245,7 +245,7 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local PUSH, pushes = self.HUNT_PUSH, 0
 	local inBase = self.ai.builderstm:InBase(BLOB.POS.x, BLOB.POS.z)
 	for n = 1, (not enough and inBase) and #PUSH or 0 do
-		enough, pushes = self:huntEnough(HUNT, BLOB, PUSH[n]), n
+		enough, pushes = self:huntEnough(BLOB, PUSH[n]), n
 		if enough then
 			break
 		end
@@ -266,10 +266,47 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	end
 	HUNT.units = HUNT.units + #MEMBERS - old
 	if not HUNT.started then
-		HUNT.started = true
+		HUNT.started, HUNT.gatherFrame = true, frame
+		HUNT.gatherX, HUNT.gatherZ = self:huntGather(HUNT)
 		self:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	end
 	return true
+end
+
+--the gather point of a hunt (order 65): where its unit closest to the wait point is; the wait point if none has a place
+function MilitaryTM:huntGather(HUNT)
+	local bestX, bestZ, closest = HUNT.x, HUNT.z, HUGE
+	for _, behaviour in ipairs(self.HUNTERS.MEMBERS) do
+		local x, z = behaviour:Position()
+		local distance = x and Toolbox.DistanceSquared(x, z, HUNT.x, HUNT.z) or HUGE
+		if distance < closest then
+			bestX, bestZ, closest = x, z, distance
+		end
+	end
+	return bestX, bestZ
+end
+
+--the hunt that gathers goes (order 65) once GATHER_SHARE of the units of its line are within GATHER_REACH of the
+--gather point, or after GATHER_SECONDS: its post moves to the wait point, every unit gets its FIGHT there; a line hunt go
+function MilitaryTM:huntGo(HUNT, frame)
+	if not HUNT.gatherX then
+		return
+	end
+	local LINE = self.LINES[HUNT.key]
+	local late = frame - HUNT.gatherFrame >= MilitaryTM.GATHER_SECONDS * Toolbox.SECOND
+	if not late and not (LINE and MilitaryTM.Gathered(LINE, HUNT.gatherX, HUNT.gatherZ)) then
+		return
+	end
+	HUNT.gatherX, HUNT.gatherZ = nil, nil
+	for n = 1, LINE and LINE.count or 0 do
+		LINE.MEMBERS[n].lineX = nil
+	end
+	if DebugGM.BLACKBOX then
+		local text = "event=go key=%d units=%d force=%d seconds=%.1f"
+		local units, force = LINE and LINE.count or 0, LINE and LINE.force or 0
+		local line = string.format(text, HUNT.key, units, force, (frame - HUNT.gatherFrame) / Toolbox.SECOND)
+		DebugGM.BB(frame, self.teamId, "hunt", line)
+	end
 end
 
 --back units of the push came back for a hunt in the base (order 54ter): a line push recall with how many came back
@@ -332,14 +369,14 @@ function MilitaryTM:HuntLineGone(LINE)
 end
 
 --"[SGO bb] <frame> <team> hunt event=start key=-2 x=1500 z=2300 enemies=2 metal=120 seen=yes passed=no lab=3 line=1
---push=0 estimate=1.40": the units of the blob (seen and dots), its metal, seen (a unit seen) or radar, the hunt point,
---the units from the lab (and a retreat), from the line, from the push (a recall), the estimate there
+--push=0 force=270": the units of the blob (seen and dots), its metal, seen (a unit seen) or radar, the hunt point, the
+--units from the lab (and a retreat), from the line, from the push (a recall), the metal of the hunters (order 65)
 function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
 	local text =
-		"event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d estimate=%.2f"
+		"event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d force=%d"
 	local line = string.format(
 		text,
 		HUNT.key,
@@ -352,7 +389,7 @@ function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 		labs,
 		lines,
 		pushes,
-		math.min(HUNT.estimate or 0, 99)
+		self.HUNTERS.force
 	)
 	DebugGM.BB(frame, self.teamId, "hunt", line)
 end

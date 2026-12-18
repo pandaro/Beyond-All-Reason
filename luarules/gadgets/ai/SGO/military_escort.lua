@@ -49,6 +49,7 @@ MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
 local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push goes anyway (order 42)
+MilitaryTM.GATHER_SECONDS = GATHER_SECONDS --the gather of a hunt too (order 65)
 
 --the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait while the army pushes -2,
 --the hunts from -3 (military_hunt.lua)
@@ -120,8 +121,8 @@ function MilitaryTM:makePosts()
 	local _, _, fronts = buildingstm:Line()
 	if fronts > 0 then
 		local k = self:pushKeep()
-		for _, HUNT in ipairs(self.HUNTS) do
-			count = self:addPost(count, HUNT.key, HUNT.x, HUNT.z)
+		for _, HUNT in ipairs(self.HUNTS) do --at its gather point while it gathers (order 65)
+			count = self:addPost(count, HUNT.key, HUNT.gatherX or HUNT.x, HUNT.gatherZ or HUNT.z)
 		end
 		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 		if k then
@@ -881,7 +882,8 @@ function MilitaryTM:linePlaces(LINE, frame)
 end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
---pandaro: who fires from afar stops at its range, who has a short one goes on) and in a hunt (order 54); the place. A
+--pandaro: who fires from afar stops at its range, who has a short one goes on) and in a hunt (order 54; by MOVE while
+--it gathers, order 65); the place. A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
 --its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
@@ -896,7 +898,8 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
 		local post = behaviour.post
-		local fight = post == FRONT_KEY and self.army == "push" or post and post < WAIT_KEY
+		local HUNT = post and post < WAIT_KEY and self:HuntAt(post)
+		local fight = post == FRONT_KEY and self.army == "push" or HUNT and not HUNT.gatherX
 		behaviour:Order(fight and CMD.FIGHT or CMD.MOVE, x, z, timeout)
 	end
 	return x, z
@@ -1288,6 +1291,7 @@ local function gathered(LINE, x, z)
 	end
 	return LINE.count > 0 and there >= GATHER_SHARE * LINE.count
 end
+MilitaryTM.Gathered = gathered --the gather of a hunt too (order 65)
 
 --the army starts a push (order 53): no push going, units in the army (one is enough), nothing that blocks it
 --(pushBlock), a spot of a push where its estimate is over START_ESTIMATE (pushTarget). First it gathers (order 42) at
