@@ -161,10 +161,14 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(1, #batches())
 			produce("armck")
 			assert.are.equal(2, #batches())
-			assert.are.equal(-ids.armck, batches()[2][1]) -- BUILDERS_MIN: two builders at least
+			assert.are.equal(-ids.armck, batches()[2][1]) -- order 63: four builders at least
+			for n = 3, 4 do
+				produce("armck")
+				assert.are.equal(-ids.armck, batches()[n][1])
+			end
 			produce("armck")
-			assert.are.equal(3, #batches())
-			assert.are.equal(-ids.armpw, batches()[3][1])
+			assert.are.equal(5, #batches())
+			assert.are.equal(-ids.armpw, batches()[5][1])
 		end)
 
 		it("counts the builders and the fighters of the kind of the lab, alive, in a lab or ordered", function()
@@ -673,11 +677,14 @@ describe("SGO LabsTM and LabsB", function()
 					return count
 				end
 				finishLab()
-				builders(2) -- BUILDERS_MIN: two builders at least
-				fighters(10) -- one builder for five: the two there are enough
-				assert.are.equal(2, buildersAsked())
-				fighters(5) -- fifteen: over five for the two builders
-				assert.are.equal(3, buildersAsked())
+				builders(4) -- order 63: four builders at least
+				fighters(20) -- one builder for five: the four there are enough
+				assert.are.equal(4, buildersAsked())
+				fighters(5) -- 25: over five for the four builders, but four the most of this map
+				assert.are.equal(4, buildersAsked())
+				labstm.LABS[LAB_ID].buildersMost = 10
+				fighters(5) -- the lab asks again at the end of its batch of the army
+				assert.are.equal(5, buildersAsked())
 			end
 		)
 
