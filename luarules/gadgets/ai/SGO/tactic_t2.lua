@@ -776,9 +776,9 @@ function TacticTM:oldEnergy(nano)
 	for _, key in ipairs(x and OLD_ENERGY or NONE) do
 		for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, key)) do
 			local taken = self.NANO_TAKEN[CARD.id]
-			local free = not taken or taken == nano.id
+			local free = CARD.finished and not CARD.dead and (not taken or taken == nano.id)
 			local distance = CARD.x and (CARD.x - x) ^ 2 + (CARD.z - z) ^ 2 or math.huge
-			if CARD.finished and not CARD.dead and free and not TacticTM.IsAdvanced(CARD.UNIT) and distance <= least then
+			if free and not TacticTM.IsAdvanced(CARD.UNIT) and distance <= least then
 				best, least = CARD, distance
 			end
 		end
