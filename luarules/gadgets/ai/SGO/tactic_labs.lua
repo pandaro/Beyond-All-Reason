@@ -351,3 +351,41 @@ function TacticTM:LabBuildersMost(rec)
 	end
 	return rec.buildersMost
 end
+
+-- the cadence of the builders (order 63, pandaro)
+
+local BUILDER_BATCH = { type = "builder", size = 1 }
+local BUILDERS_FIRST = 2 --the first builders of a kind, out at once, before any unit
+local BUILDERS_EVERY = 6 --then a builder every 1 + BUILDERS_EVERY * alive / most units of the lab
+
+--a builder is due for the lab rec: the builders of its kind alive or ordered (LabsTM:Builders) under the most of the map
+--(LabBuildersMost), and fewer than BUILDERS_FIRST, or the lab started 1 + BUILDERS_EVERY * alive / most units (rounded)
+--since its last builder; with the alive, the most and that count
+function TacticTM:BuildersDue(rec)
+	local labstm = self.ai.labstm
+	local kind = labstm:KindOf(rec)
+	if not kind then
+		return false, 0, 0, 0
+	end
+	local alive, most, since = labstm:Builders(kind), self:LabBuildersMost(rec), rec.sinceBuilder or 0
+	if alive >= most then
+		return false, alive, most, since
+	end
+	local every = math.floor(1 + BUILDERS_EVERY * alive / most + 0.5)
+	return alive < BUILDERS_FIRST or since >= every, alive, most, since
+end
+
+--a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, most, units
+--since the last); nil else
+function TacticTM:BuilderBatch(rec, executor)
+	local due, alive, most, since = self:BuildersDue(rec)
+	if not due or not executor:Accept(BUILDER_BATCH, rec) then
+		return nil
+	end
+	rec.sinceBuilder = 0
+	if DebugGM.BLACKBOX then
+		local text = string.format("lab=%d alive=%d most=%d since=%d", rec.id, alive, most, since)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "builder", text)
+	end
+	return BUILDER_BATCH
+end

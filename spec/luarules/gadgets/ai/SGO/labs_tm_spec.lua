@@ -43,6 +43,8 @@ describe("SGO LabsTM and LabsB", function()
 			return 0
 		end
 		newLab()
+		-- order 63: the cadence of the builders apart, but in the intents of TacticTM
+		world.ai.tactictm.BuilderBatch = function() end
 	end)
 
 	local function ordersOf(unitID)
@@ -156,19 +158,16 @@ describe("SGO LabsTM and LabsB", function()
 	end)
 
 	describe("a batch of one builder", function()
-		it("asks the next when its unit goes in, not when it comes out: with no fighters, units that fight", function()
+		it("asks the next when its unit goes in, not when it comes out: two builders, then units that fight", function()
+			world.ai.tactictm.BuilderBatch = nil -- the cadence of TacticTM (order 63)
 			finishLab()
 			assert.are.equal(1, #batches())
 			produce("armck")
 			assert.are.equal(2, #batches())
-			assert.are.equal(-ids.armck, batches()[2][1]) -- order 63: four builders at least
-			for n = 3, 4 do
-				produce("armck")
-				assert.are.equal(-ids.armck, batches()[n][1])
-			end
+			assert.are.equal(-ids.armck, batches()[2][1]) -- order 63: the first two at once
 			produce("armck")
-			assert.are.equal(5, #batches())
-			assert.are.equal(-ids.armpw, batches()[5][1])
+			assert.are.equal(3, #batches())
+			assert.are.equal(-ids.armpw, batches()[3][1])
 		end)
 
 		it("counts the builders and the fighters of the kind of the lab, alive, in a lab or ordered", function()
@@ -640,6 +639,7 @@ describe("SGO LabsTM and LabsB", function()
 		end
 
 		it("are the lots: builders first, then units that fight while the army is under its share", function()
+			world.ai.tactictm.BuilderBatch = nil
 			finishLab()
 			assert.are.same({ -ids.armck }, typesAsked())
 			builders(5) -- only builders spent: the army is under its share
@@ -660,33 +660,38 @@ describe("SGO LabsTM and LabsB", function()
 			assert.are.equal(1, #lines("%[SGO lab%] team=1 unit=600 name=armlab frame=0 nothing to ask %(wants %-%)"))
 		end)
 
-		it(
-			"are a builder again only when the fighters of the kind of the lab are over K_T1 for every builder",
-			function()
-				local function fighters(count)
-					for _ = 1, count do
-						world.frame = world.frame + 1
-						produce("armpw", true)
-					end
+		-- order 63 (pandaro): then a builder every 1 + 6 x alive / most units of the lab, none at the most
+		it("are a builder again after 1 + 6 x alive / most units of the lab; none at the most", function()
+			world.ai.tactictm.BuilderBatch = nil
+			local function fighters(count)
+				for _ = 1, count do
+					world.frame = world.frame + 1
+					produce("armpw", true)
 				end
-				local function buildersAsked()
-					local count = 0
-					for _, defId in ipairs(typesAsked()) do
-						count = count + (defId == -ids.armck and 1 or 0)
-					end
-					return count
-				end
-				finishLab()
-				builders(4) -- order 63: four builders at least
-				fighters(20) -- one builder for five: the four there are enough
-				assert.are.equal(4, buildersAsked())
-				fighters(5) -- 25: over five for the four builders, but four the most of this map
-				assert.are.equal(4, buildersAsked())
-				labstm.LABS[LAB_ID].buildersMost = 10
-				fighters(5) -- the lab asks again at the end of its batch of the army
-				assert.are.equal(5, buildersAsked())
 			end
-		)
+			local function buildersAsked()
+				local count = 0
+				for _, defId in ipairs(typesAsked()) do
+					count = count + (defId == -ids.armck and 1 or 0)
+				end
+				return count
+			end
+			finishLab()
+			labstm.LABS[LAB_ID].buildersMost = 7
+			builders(2) -- the first two, at once
+			assert.are.equal(2, buildersAsked())
+			fighters(2) -- 2 of 7: every 3 units
+			assert.are.equal(2, buildersAsked())
+			while #typesAsked() < 4 do -- the lab asks again once its lot of the army is in
+				fighters(1)
+			end
+			assert.same({ -ids.armck, -ids.armck, -ids.armpw, -ids.armck }, typesAsked())
+			assert.is_true(labstm.LABS[LAB_ID].sinceBuilder == 0)
+			labstm.LABS[LAB_ID].buildersMost = 3 -- 3 of 3: none
+			builders(1)
+			fighters(20)
+			assert.are.equal(3, buildersAsked())
+		end)
 
 		it("are asked again when the labs retry, every RETRY_FRAMES", function()
 			wants()

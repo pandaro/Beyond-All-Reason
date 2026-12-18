@@ -342,46 +342,48 @@ describe("SGO TacticTM", function()
 			return tactictm.INPUTS.labBuilders(tactictm, LAB)
 		end
 
-		it("are the fighters of its kind over K_T1, at least four (order 63)", function()
-			assert.are.equal(-4, gap())
-			fighters = 35
-			assert.are.equal(-7, gap())
-			builders = 9
-			assert.are.equal(2, gap())
+		-- order 63 (pandaro): the first two at once, then one every 1 + 6 x alive / most units of the lab, none at the most
+		it("are due the first two before any unit", function()
+			LAB.sinceBuilder = 0
+			assert.are.equal(-1, gap())
+			builders = 1
+			assert.are.equal(-1, gap())
+			builders = 2
+			assert.are.equal(0, gap())
 		end)
 
-		it("are the most of the lab from the map at most, the ones alive, in a lab or ordered (order 63)", function()
-			fighters, builders = 100, 5
-			assert.are.equal(-5, gap())
-			builders = 10
+		it("with 2 alive of 7 the third after 3 units; with 7 of 7 none", function()
+			LAB.buildersMost, builders = 7, 2
+			LAB.sinceBuilder = 2
 			assert.are.equal(0, gap())
-			LAB.buildersMost = 7
-			assert.are.equal(3, gap())
+			LAB.sinceBuilder = 3
+			assert.are.equal(-1, gap())
+			builders, LAB.sinceBuilder = 4, 4 -- every 4.43: 4
+			assert.are.equal(-1, gap())
+			builders, LAB.sinceBuilder = 6, 5 -- every 6.14: 6
+			assert.are.equal(0, gap())
+			builders, LAB.sinceBuilder = 7, 100
+			assert.are.equal(0, gap())
 			LAB.buildersMost = 10
 		end)
 
-		it("are the fighters over K_T2 for a lab of level 2: 20 fighters, 4 builders wanted (order 62)", function()
-			fighters, level = 20, 2
-			assert.are.equal(-4, gap())
-		end)
-
 		it("without a lab that asks, are the ones of the ready lab", function()
-			fighters = 15
-			assert.are.equal(-4, tactictm.INPUTS.labBuilders(tactictm, nil))
+			LAB.sinceBuilder = 0
+			assert.are.equal(-1, tactictm.INPUTS.labBuilders(tactictm, nil))
 			LAB.ready = false
 			assert.are.equal(0, tactictm.INPUTS.labBuilders(tactictm, nil))
 			LAB.ready = true
 		end)
 
-		it("make the lab want a builder under the ones wanted, and none at them or over", function()
+		it("make the lab want a builder when one is due, and none else", function()
+			LAB.sinceBuilder = 0
 			turnAt(0)
-			fighters = 6
 			tactictm:score(intent("batch:builder"), LAB)
 			local RECORD = intent("batch:builder")
 			assert.is_near(0.85, RECORD.score, 1e-9) -- order 16: not lower when we are ahead
-			assert.same({ -4, 3 }, { unpack(RECORD.VALUES) })
+			assert.same({ -1, 3 }, { unpack(RECORD.VALUES) })
 			assert.same({ "labBuilders", "spots" }, RECORD.NAMES)
-			builders = 4
+			builders = 2 -- and no unit since the last
 			tactictm:score(intent("batch:builder"), LAB)
 			assert.are.equal(0, intent("batch:builder").score)
 		end)

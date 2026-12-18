@@ -385,6 +385,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		chosen = nil, --the purpose of the unit that Accept chose, for the batch asked next
 		chosenDefId = nil,
 		chosenCount = nil,
+		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, TacticTM:BuilderBatch)
 		who = "lab:" .. behaviour.id, --for the lines of TacticTM
 	}
 end
@@ -445,7 +446,8 @@ end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if the opening gives it: of the
 --queue of the opening, or of the advanced lab (TacticTM:T2Batch; order 60: its engineers, EngineerBatch), or of a T1
---lab with an advanced lab of ours finished (T1Batch, order 60: no army), else the intent that TacticTM picks for it
+--lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by the cadence (BuilderBatch,
+--order 63), else the intent that TacticTM picks for it
 function LabsTM:nextBatch(rec)
 	local tactictm = self.ai.tactictm
 	local BATCH = tactictm:OpeningBatch(rec, self) or tactictm:T2Batch(rec, self) or tactictm:EngineerBatch(rec, self)
@@ -455,6 +457,10 @@ function LabsTM:nextBatch(rec)
 	local T1 = tactictm:T1Batch(rec, self)
 	if T1 ~= nil then
 		return T1 and T1.type or nil, T1 and T1.size or nil
+	end
+	local BUILDER = tactictm:BuilderBatch(rec, self)
+	if BUILDER then
+		return BUILDER.type, BUILDER.size
 	end
 	local INTENT = tactictm:Pick(rec, "batch", self, rec)
 	return INTENT and INTENT.type, nil
@@ -562,6 +568,9 @@ function LabsTM:UnitCreated(unit, unitDefId, teamId, builderId)
 	end
 	if purpose then
 		self:count(unitID, unitDefId, purpose, 1)
+	end
+	if rec then --order 63: the units since its last builder
+		rec.sinceBuilder = purpose == "builder" and 0 or rec.sinceBuilder + 1
 	end
 	if batch then
 		self:entered(rec, batch, unitID)

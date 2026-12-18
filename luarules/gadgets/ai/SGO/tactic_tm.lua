@@ -41,11 +41,6 @@ local MSTORAGE_METAL_LEVEL = 0.9 --@tune 0.5 0.9
 local MSTORAGE_METAL_INCOME = 20 --@tune 10 40
 local MSTORAGE_ENERGY_INCOME = 200 --@tune 100 400
 local MSTORAGE_MOST = 1 --@tune 1 2
---builders wanted for a lab: the units that fight of the mobility and of the level of its builders over K, between
---TacticTM.BUILDERS_LEAST and the most of the lab from the map (order 63, LabBuildersMost), counted alive, in a lab or
---ordered (LabsTM:Builders), never the ones made
-local K_T1 = 5 --@tune 3 10 order 15: 5 kept 2 to 4 builders until minute 10 with the metal stored at 0
-local K_T2 = 5 --@tune 4 14 order 16: at 7, 1 to 3 advanced builders from minute 14 to 18 with the metal full; order 62: as K_T1 (pandaro)
 local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building of ours is a radar for the cover of the extractors
 --the advantage: the metal of our army, alive or in a lab, over the metal of the mobile enemies that shoot, seen or
 --guessed on the radar, and of the ones seen before that are in the pile of EnemyAM, without a place (PileMetal), both with
@@ -232,7 +227,7 @@ local OPTIONS = {
 		family = "batch",
 		type = "builder",
 		CONSIDERATIONS = {
-			--STAI techs and countCheck: fewer builders than wanted for the lab (BUILDERS_LEAST to the most of the map)
+			--a builder due by the cadence of order 63 (BuildersDue)
 			{ input = "labBuilders", curve = "inverse", from = -1, to = 0 },
 			{ input = "spots", curve = "linear", from = 0, to = 6, floor = 0.7 },
 		},
@@ -1235,21 +1230,12 @@ function INPUTS.radarGaps(self)
 	return self.gapCount
 end
 
---the builders of the mobility and level of the ones of the lab, alive or ordered, minus the ones wanted: the units that
---fight of the same mobility and level over K_T1 (level 1) or K_T2, between BUILDERS_LEAST and the most of the map (order
---63, LabBuildersMost). Without a lab
---that asks, of the lab that lacks the most; 0 without a lab, or for a lab that makes no builder
+--a builder is due for the lab (order 63, TacticTM:BuildersDue): -1, else 0. Without a lab that asks, -1 if one of the
+--ready labs has one due; 0 without a lab, or for a lab that makes no builder
 function INPUTS.labBuilders(self, rec)
 	local labstm = self.ai.labstm
 	if rec then
-		local kind, level = labstm:KindOf(rec)
-		if not kind then
-			return 0
-		end
-		local wanted = labstm:Fighters(kind) / (level <= 1 and K_T1 or K_T2)
-		local most = self:LabBuildersMost(rec)
-		wanted = math.min(math.max(wanted, TacticTM.BUILDERS_LEAST), most)
-		return labstm:Builders(kind) - wanted
+		return self:BuildersDue(rec) and -1 or 0
 	end
 	local least = nil ---@type number?
 	for _, LAB in pairs(labstm:Labs()) do

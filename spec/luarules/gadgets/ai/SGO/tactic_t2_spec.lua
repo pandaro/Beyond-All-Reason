@@ -319,7 +319,7 @@ describe("SGO the level 2", function()
 			return list
 		end
 
-		it("makes one builder, that puts advanced extractors on the closest of ours, then another builder", function()
+		it("makes two builders at once (order 63), the first puts advanced extractors on the closest of ours", function()
 			assert.are.same({ -ids.armack }, batches())
 			for k = 1, 4 do
 				make("armmex", SPOTS[k].x, SPOTS[k].z)
@@ -328,7 +328,7 @@ describe("SGO the level 2", function()
 			local first = SgoTeam.place(world, nextID, "armack", cell(3, 2), 640, 300)
 			first.beingBuilt = true
 			SgoTeam.created(world, nextID, LAB.id)
-			assert.are.same({ -ids.armack }, batches()) -- the second waits
+			assert.are.same({ -ids.armack, -ids.armack }, batches()) -- order 63: the second at once (the cadence)
 			local con = SgoTeam.behaviour(world, nextID)
 			SgoTeam.finished(world, nextID)
 			con:OwnerBuilt()
@@ -340,10 +340,10 @@ describe("SGO the level 2", function()
 			end
 			assert.are.same({ -ids.armmoho, 300, 600 }, { orderOf(con.id) }) -- the third, closer than the far one
 			labstm:retry()
-			assert.are.same({ -ids.armack }, batches())
+			assert.are.same({ -ids.armack, -ids.armack }, batches())
 			make("armmoho", 300, 600, con.id)
 			labstm:retry()
-			assert.are.same({ -ids.armack, -ids.armack }, batches())
+			assert.are.same({ -ids.armack, -ids.armack }, batches()) -- not a third: the queue leaves it
 			assert.are.equal(1, #lines("event=builder unit=" .. con.id .. " name=armack builders=1"))
 			assert.are.equal(3, #lines("event=started kind=mex2"))
 		end)
