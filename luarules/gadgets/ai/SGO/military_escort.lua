@@ -49,7 +49,6 @@ MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
 local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the gather point before a push goes (order 42)
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
 local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push goes anyway (order 42)
-MilitaryTM.GATHER_SECONDS = GATHER_SECONDS --the gather of a hunt too (order 65)
 
 --the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait while the army pushes -2,
 --the hunts from -3 (military_hunt.lua)
@@ -121,8 +120,8 @@ function MilitaryTM:makePosts()
 	local _, _, fronts = buildingstm:Line()
 	if fronts > 0 then
 		local k = self:pushKeep()
-		for _, HUNT in ipairs(self.HUNTS) do --at its gather point while it gathers (order 65)
-			count = self:addPost(count, HUNT.key, HUNT.gatherX or HUNT.x, HUNT.gatherZ or HUNT.z)
+		for _, HUNT in ipairs(self.HUNTS) do --at its control point while in control (order 66)
+			count = self:addPost(count, HUNT.key, HUNT.controlX or HUNT.x, HUNT.controlZ or HUNT.z)
 		end
 		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 		if k then
@@ -899,7 +898,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
 		local post = behaviour.post
 		local HUNT = post and post < WAIT_KEY and self:HuntAt(post)
-		local fight = post == FRONT_KEY and self.army == "push" or HUNT and not HUNT.gatherX
+		local fight = post == FRONT_KEY and self.army == "push" or HUNT ~= nil and HUNT ~= false
 		behaviour:Order(fight and CMD.FIGHT or CMD.MOVE, x, z, timeout)
 	end
 	return x, z
@@ -1291,7 +1290,6 @@ local function gathered(LINE, x, z)
 	end
 	return LINE.count > 0 and there >= GATHER_SHARE * LINE.count
 end
-MilitaryTM.Gathered = gathered --the gather of a hunt too (order 65)
 
 --the army starts a push (order 53): no push going, units in the army (one is enough), nothing that blocks it
 --(pushBlock), a spot of a push where its estimate is over START_ESTIMATE (pushTarget). First it gathers (order 42) at

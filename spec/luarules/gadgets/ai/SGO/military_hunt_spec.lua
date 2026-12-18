@@ -184,11 +184,13 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=start .* metal=127 .* lab=4 line=0 push=0 force=256"))
 		end)
 
-		it("out of the base, 200 of all the units for a blob of 127: none goes", function()
+		-- order 66 (pandaro): under the metal they go to the control point, out of the base too
+		it("out of the base, 200 of all the units for a blob of 127: all go, in control", function()
 			world.DEFS[world.ids.armpw].metalCost = 50
 			blob(7, 2, 3, 127)
 			hunt()
-			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
+			assert.same({ 1, { -3, -3, -3, -3 } }, { #militarytm.HUNTS, posts() })
+			assert.equal(1, #M.lines("hunt event=control key=%-3 .* why=weak"))
 		end)
 
 		it("in the base, 200 of all the units for a blob of 127: all go", function()
@@ -200,18 +202,16 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=start .* lab=4 line=0 push=0 force=200"))
 		end)
 
-		it("a unit out of the lab while it gathers joins it; once gone, none more", function()
-			inBase = true
+		it("a unit out of the lab under the metal joins it; with the metal, none more", function()
 			list[4].wounded = true -- not there yet
 			local BLOB = blob(7, 2, 3, 127)
 			hunt()
 			assert.same({ -3, -3, -3, 0 }, posts())
-			list[4].wounded = false -- out of the lab while it gathers
+			list[4].wounded = false -- out of the lab, still under the metal (216)
 			hunt(110)
 			assert.same({ 4, { -3, -3, -3, -3 } }, { militarytm.HUNTS[1].units, posts() })
-			militarytm.HUNTS[1].gatherX, militarytm.HUNTS[1].gatherZ = nil, nil -- gone
 			list[4].post = 0
-			BLOB.metal = 300
+			BLOB.metal = 80 -- 162 of the three: with the metal
 			hunt(120)
 			assert.same({ 4, { -3, -3, -3, 0 } }, { militarytm.HUNTS[1].units, posts() })
 		end)
@@ -257,11 +257,12 @@ describe("SGO military_hunt", function()
 			assert.same({ 0, 0, -3, 0 }, posts())
 			world.blobs.G = {}
 			hunt(200)
+			hunt(200 + militarytm.QUIET_FRAMES)
 			backToFront()
 			assert.same({ { 0, 0, 0, 0 }, true }, { posts(), list[3].inLine })
 			assert.is_table(BLOB)
 			blob(8, 2, 3, 20) -- before the line: the line stays
-			hunt(300)
+			hunt(600)
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
 		end)
 
@@ -347,6 +348,7 @@ describe("SGO military_hunt", function()
 			world.blobs.G = {}
 			assert.is_table(BLOB)
 			militarytm:lookPosts(200)
+			militarytm:lookPosts(200 + militarytm.QUIET_FRAMES) -- lost for QUIET_FRAMES (order 66)
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 			backToFront()
 			assert.same({ 0, 0, 0, 0 }, posts())
@@ -371,67 +373,76 @@ describe("SGO military_hunt", function()
 			assert.same({ 2, { -3, -4, 0, 0 } }, { #militarytm.HUNTS, posts() })
 			world.blobs.G = { OTHER }
 			hunt(150)
+			hunt(150 + militarytm.QUIET_FRAMES)
 			assert.same({ 1, 9 }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId })
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 		end)
 
-		it("is a post before the army, at its gather point by MOVE, then at the wait point by FIGHT", function()
+		it("is a post before the army, at its wait point by FIGHT", function()
 			blob(7, 2, 3, 20)
 			militarytm:lookPosts(100)
 			assert.same({ -3, 0 }, militarytm.POSTS)
-			assert.same({ 400, 500 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] }) -- where list 1 is
-			local fights, moves = #M.ordersOf(SgoTeam.CMD.FIGHT), #M.ordersOf(SgoTeam.CMD.MOVE)
-			list[1].lineX = nil
-			militarytm:linePlace(list[1], 400, 500, 100)
-			assert.same({ fights, moves + 1 }, { #M.ordersOf(SgoTeam.CMD.FIGHT), #M.ordersOf(SgoTeam.CMD.MOVE) })
-			militarytm.HUNTS[1].gatherX, militarytm.HUNTS[1].gatherZ = nil, nil -- gone
-			militarytm:lookPosts(110)
 			assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			local fights = #M.ordersOf(SgoTeam.CMD.FIGHT)
 			list[1].lineX = nil
-			militarytm:linePlace(list[1], 384, 384, 110)
+			militarytm:linePlace(list[1], 384, 384, 100)
 			assert.equal(fights + 1, #M.ordersOf(SgoTeam.CMD.FIGHT))
 		end)
 	end)
 
-	-- order 65: the hunters gather at the closest of them, then go together
-	describe("the gather", function()
-		local HUNT ---@type table
-		local x, z ---@type number, number the gather point
+	-- order 66 (pandaro): «if you cannot beat it, control it»
+	describe("the control", function()
+		local BLOB ---@type table
 
-		before_each(function()
-			blob(7, 2, 3, 100) -- 200: all four, list 1 the closest to 384, 384
-			hunt()
-			HUNT = militarytm.HUNTS[1]
-			x, z = HUNT.gatherX, HUNT.gatherZ
-			militarytm.LINES[-3] = { anchor = -3, count = 4, force = 216, killedAll = 0, lostAll = 0, MEMBERS = list }
+		before_each(function() -- our buildings: the closest to the blob (384, 640) at (200, 100); one not finished
+			SgoTeam.place(world, M.newID(), "armllt", 1, 200, 100)
+			SgoTeam.place(world, M.newID(), "armllt", 1, 900, 100)
+			local id = M.newID()
+			SgoTeam.place(world, id, "armllt", 1, 384, 500)
+			world.units[id].beingBuilt = true
+			world.DEFS[world.ids.armpw].metalCost = 50 -- 200 of the four
+			BLOB = blob(7, 2, 3, 127)
+			militarytm:lookPosts(100)
 		end)
 
-		it("at the place of the hunter closest to the wait point", function()
-			assert.same({ 400, 500 }, { x, z })
+		it("half way between the blob and our finished building closest to it, by FIGHT", function()
+			assert.same({ 292, 370 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			assert.equal(1, #M.lines("hunt event=control key=%-3 x=292 z=370 why=weak"))
+			local fights = #M.ordersOf(SgoTeam.CMD.FIGHT)
+			list[1].lineX = nil
+			militarytm:linePlace(list[1], 292, 370, 100)
+			assert.equal(fights + 1, #M.ordersOf(SgoTeam.CMD.FIGHT))
 		end)
 
-		it("goes with 3 of 4 there", function()
-			M.moveTo(list, x + 100, z, 2, 2)
-			M.moveTo(list, x, z + 100, 3, 3)
-			M.moveTo(list, x + 2000, z, 4, 4)
-			M.moveTo(list, x, z, 1, 1)
-			hunt(130)
-			assert.is_nil(HUNT.gatherX)
-			assert.equal(1, #M.lines("hunt event=go key=%-3 units=4 force=216 seconds=1.0"))
+		it("with 254 they all go to the post of the hunt", function()
+			world.DEFS[world.ids.armpw].metalCost = 64 -- 256
+			militarytm:lookPosts(160)
+			assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			assert.same({ -3, -3, -3, -3 }, posts())
+			assert.equal(1, #M.lines("hunt event=go key=%-3 .* seconds=2.0"))
 		end)
 
-		it("waits with 2 of 4 there, until GATHER_SECONDS", function()
-			M.moveTo(list, x, z, 1, 1)
-			M.moveTo(list, x + 100, z, 2, 2)
-			M.moveTo(list, x + 2000, z, 3, 3)
-			M.moveTo(list, x, z + 2000, 4, 4)
-			hunt(130)
-			assert.same({ 400, 0 }, { HUNT.gatherX, #M.lines("hunt event=go") })
-			hunt(100 + militarytm.GATHER_SECONDS * 30 - 1)
-			assert.equal(400, HUNT.gatherX)
-			hunt(100 + militarytm.GATHER_SECONDS * 30)
-			assert.is_nil(HUNT.gatherX)
-			assert.equal(1, #M.lines("hunt event=go .* seconds=20.0"))
+		it("the blob lost: they stay at the control point; the hunt ends after QUIET_FRAMES", function()
+			world.blobs.G = {}
+			militarytm:lookPosts(130)
+			assert.same({ 292, 370 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			assert.equal(1, #M.lines("hunt event=control key=%-3 x=292 z=370 why=lost"))
+			militarytm:lookPosts(130 + militarytm.QUIET_FRAMES - 1)
+			assert.equal(1, #militarytm.HUNTS)
+			militarytm:lookPosts(130 + militarytm.QUIET_FRAMES)
+			assert.equal(0, #militarytm.HUNTS)
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone .* control=11.0")) -- weak from 100, lost from 130 to 430
+		end)
+
+		it("the blob back before: the hunt takes it again", function()
+			world.blobs.G = {}
+			militarytm:lookPosts(130)
+			blob(8, 2, 3, 127) -- the same group, another name, on its cell
+			militarytm:lookPosts(160)
+			assert.same({ 1, 8 }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId })
+			assert.equal(2, #M.lines("hunt event=control key=%-3 .* why=weak")) -- at the start, and back
+			assert.equal(0, #M.lines("hunt event=end"))
+			assert.is_table(BLOB)
 		end)
 	end)
 end)
