@@ -50,6 +50,60 @@ function PlacementTM:LabSite(defID, UNIT)
 	end
 end
 
+--order 62 (pandaro): the cell of the lab of level 3 defID for the builder, opened and its place promised: of the cells
+--that may open for a lab (canOpen: its door on a way out, labExits), the ones next to the base first, else the ones
+--around the middle of the base; a cell that touches a cell with a nano turret of ours first (touches), then the closest
+--to NanoCentre. Its key, x, z, the cell and touches; nil if none
+function PlacementTM:T3Place(defID, builder)
+	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
+	local nanoX, nanoZ = self:NanoCentre()
+	if not nanoX then
+		return nil
+	end
+	local NANOS = self.ai.alliesam:List(self.teamId, "nano")
+	local best, bestTouches, least = nil, false, math.huge ---@type integer?, boolean, number
+	for pass = 1, 2 do
+		local count = pass == 1 and buildingstm:candidates("lab") or buildingstm:candidates("lab", nanoX, nanoZ, true)
+		for k = 1, count do
+			local i = buildingstm.CANDIDATES[k] --[[@as integer]]
+			if buildingstm:canOpen(i, "lab", defID, builder.UNIT) then
+				local POS = grid.CELLS[i].POS ---@type table
+				local touches = self:touchesNano(i, NANOS)
+				local distance = (POS.x - nanoX) ^ 2 + (POS.z - nanoZ) ^ 2
+				if touches and not bestTouches or touches == bestTouches and distance < least then
+					best, bestTouches, least = i, touches, distance
+				end
+			end
+		end
+		if best then
+			break
+		end
+	end
+	if not best then
+		return nil
+	end
+	buildingstm:open(best, "lab", defID, "t3")
+	local key, x, z = buildingstm:takePlace(best, buildingstm.OPEN:Get(best), builder.id)
+	if key then
+		return key, x, z, best, bestTouches
+	end
+end
+
+function PlacementTM:touchesNano(i, NANOS) --a nano turret of the list is in the cell i or in one next to it
+	local grid = self.ai.gridgm
+	local X, Z = grid:IndexToGrid(i)
+	for _, CARD in ipairs(NANOS) do
+		local j = CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
+		if j then
+			local nanoX, nanoZ = grid:IndexToGrid(j)
+			if math.abs(nanoX - X) <= 1 and math.abs(nanoZ - Z) <= 1 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 --the same, on the free place closest to x, z: of the cells of the role opened (of any building: defID may take an extra
 --place there), or else of the cell, among the ones that may open, that has the closest one. For a role of NEAR_REACH,
 --only the cells near x, z. With layer, a tower: only a place with room for it (TowerRoom, order 44). With range (order

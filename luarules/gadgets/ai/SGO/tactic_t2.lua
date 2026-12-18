@@ -64,6 +64,8 @@ function TacticTM:initT2()
 		GIFT = { TEAMS = nil, asked = 0, GIVEN = {}, unitID = nil, frame = 0 },
 	}
 	self.T2_LABS = {} ---@type table<integer, integer|false> builder def ID -> its advanced lab, false if none
+	self.T3_LABS = {} ---@type table<integer, integer|false> builder def ID -> its lab of level 3, false if none
+	self.T3 = { due = false, cell = 0, touches = false } ---@type table the lab of level 3 (order 62): due once written
 end
 
 --the unit def ID of the advanced lab of the team: of the labs that the builder of our first lab builds, the cheapest of
@@ -572,6 +574,7 @@ function TacticTM:t2KindOf(defId) --lab, mex2, fusion, afusion, aconverter; nil 
 end
 
 function TacticTM:t2Created(defId) --a building of ours started: of the level 2, its line "started"
+	self:t3Line(defId, "start")
 	local kind = self:t2KindOf(defId)
 	if kind then
 		self.T2.STARTED[kind] = self.T2.STARTED[kind] + 1
@@ -580,6 +583,7 @@ function TacticTM:t2Created(defId) --a building of ours started: of the level 2,
 end
 
 function TacticTM:t2Built(defId) --a building of ours finished
+	self:t3Line(defId, "finished")
 	local kind = self:t2KindOf(defId)
 	if kind then
 		self.T2.DONE[kind] = self.T2.DONE[kind] + 1
@@ -606,5 +610,98 @@ end
 function TacticTM:t2Line(event, text)
 	if DebugGM.LINES.t2 then
 		Spring.Echo(string.format("[SGO t2] team=%d frame=%d event=%s %s", self.teamId, spGetGameFrame(), event, text))
+	end
+end
+
+-- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished, the energy income at least
+-- T3_ENERGY ("the energy you have counts, not where it comes from") and the metal income at least T3_INCOME -
+-- T3_STORED times the metal stored over the storage (the form of t2Due); made by a builder of level 2 that builds it,
+-- the eco of level 2 first (BuildersTM:tryT3), in the cell of PlacementTM:T3Place. While it is built no push
+-- (T3Building, MilitaryTM:pushBlock). Its army: CompositionTM:T3Unit. Lines t3 of the black box: due, start, finished
+local T3_ENERGY = 3000 --@tune 2000 4000
+local T3_INCOME = 60 --@tune 45 75
+local T3_STORED = 10 --@tune 0 15
+
+function TacticTM.IsT3(UNIT) --a lab of level 3 or more
+	return UNIT.isFactory and (UNIT.techLevel or 1) >= 3
+end
+
+--the unit def ID of the lab of level 3 that the builder builds: the cheapest of level 3 or more that makes no planes;
+--nil if none
+function TacticTM:T3Lab(builder)
+	local builderId = builder.UNIT.defId
+	local found = self.T3_LABS[builderId]
+	if found == nil then
+		local UNITS = self.ai.armygm.UNITS
+		local BEST = nil ---@type table?
+		for _, name in ipairs(builder.UNIT.BUILDS or NONE) do
+			local LAB = UNITS[name] ---@type table?
+			if LAB and TacticTM.IsT3(LAB) and not Toolbox.MakesAir(LAB, UNITS) then
+				BEST = (not BEST or LAB.metalCost < BEST.metalCost) and LAB or BEST
+			end
+		end
+		found = BEST and BEST.defId or false
+		self.T3_LABS[builderId] = found
+	end
+	return found or nil
+end
+
+--our labs of level 3, alive or under way (LabsTM), and the ones a builder of ours is taking; and of them the ones not
+--finished
+function TacticTM:T3Labs()
+	local count, building, DEFS = 0, 0, self.ai.armygm.DEFS
+	for _, rec in pairs(self.ai.labstm:Labs()) do
+		if TacticTM.IsT3(rec.UNIT) then
+			count, building = count + 1, building + (rec.ready and 0 or 1)
+		end
+	end
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
+		local UNIT = builder.job == "lab" and not builder.buildingID and builder.defID and DEFS[builder.defID]
+		if UNIT and TacticTM.IsT3(UNIT) then
+			count, building = count + 1, building + 1
+		end
+	end
+	return count, building
+end
+
+function TacticTM:T3Building() --a lab of level 3 of ours not finished, or taken by a builder
+	local _, building = self:T3Labs()
+	return building > 0
+end
+
+--the lab of level 3 is due (see T3_ENERGY); the first time a line t3 due
+function TacticTM:T3Due()
+	local economytm = self.ai.economytm
+	local storage = economytm:Now("metal", "storage")
+	local stored = storage > 0 and economytm:Now("metal", "level") / storage or 0
+	local energy, metal = economytm:Now("energy", "income"), economytm:Now("metal", "income")
+	if energy < T3_ENERGY or metal < T3_INCOME - T3_STORED * stored or not self:T2Finished() then
+		return false
+	elseif self:T3Labs() > 0 then
+		return false
+	end
+	if not self.T3.due and DebugGM.BLACKBOX then
+		local text = string.format("event=due energy=%d metal=%.1f stored=%.2f", energy, metal, stored)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "t3", text)
+	end
+	self.T3.due = true
+	return true
+end
+
+function TacticTM:T3Taken(cell, touches) --a builder took the lab of level 3, in the cell
+	self.T3.cell, self.T3.touches = cell, touches
+end
+
+function TacticTM:t3Line(defId, event) --the lab of level 3 started or finished: a line t3 of the black box
+	local UNIT = self.ai.armygm.DEFS[defId] ---@type table?
+	if UNIT and TacticTM.IsT3(UNIT) and DebugGM.BLACKBOX then
+		local text = string.format(
+			"event=%s name=%s cell=%d nanos=%s",
+			event,
+			UNIT.name,
+			self.T3.cell,
+			self.T3.touches and "yes" or "no"
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "t3", text)
 	end
 end

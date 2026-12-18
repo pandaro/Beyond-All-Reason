@@ -1432,6 +1432,19 @@ describe("SGO military_escort", function()
 			assert.same({ 2, 6, 1.5 }, { militarytm:pushTarget(FRONT) })
 		end)
 
+		it("no push while our lab of level 3 is built (order 62: t3)", function()
+			postTurn()
+			M.moveTo(list, 700, 500)
+			frontLine(3)
+			world.ai.builderstm.LIST = { { isCommander = true, ready = true } }
+			world.ai.tactictm.T3Building = function()
+				return true
+			end
+			militarytm:pushStart(100)
+			assert.is_nil(militarytm.pushSpot)
+			assert.equal(1, #M.lines("pushwait why=t3"))
+		end)
+
 		-- order 62: one check, at the start and at the arrival (pushBuilder)
 		it("only the commander with a builder of level 1 alive: no push", function()
 			postTurn()

@@ -551,11 +551,31 @@ function BuildersTM:commanderText() --what the commander does, for the line post
 	return commander.home and "home" or commander:StepName()
 end
 
+--order 62 (pandaro): the lab of level 3 when it is due (TacticTM:T3Due), by a builder of level 2 that builds it, the eco
+--of level 2 first (another only without one), in the cell of PlacementTM:T3Place: true if taken
+function BuildersTM:tryT3(builder)
+	local tactictm = self.ai.tactictm
+	local defID = tactictm:T3Lab(builder)
+	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not tactictm:T3Due() then
+		return false
+	end
+	local key, x, z, cell, touches = self.ai.placementtm:T3Place(defID, builder)
+	if not key then
+		return false
+	end
+	builder:Build("lab", key, defID, x, z)
+	builder.need = "t3lab"
+	tactictm:T3Taken(cell, touches)
+	return true
+end
+
 --the jobs of a builder of level 2 by its post: mex the advanced extractors; eco the jobs of today but the advanced
 --extractors, then those; static the tower of level 2 by the vote (frontTower); else the jobs of today. A helper helps
 function BuildersTM:t2Job(builder)
 	local post = builder.post
-	if post == "mex" and self:tryMex2(builder) then
+	if self:tryT3(builder) then
+		return true
+	elseif post == "mex" and self:tryMex2(builder) then
 		builder.need = "t2mex"
 		return true
 	elseif post == "eco" then

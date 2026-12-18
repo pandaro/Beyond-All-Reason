@@ -802,4 +802,142 @@ describe("SGO the level 2", function()
 			assert.are.equal(-ids.armfus, command)
 		end)
 	end)
+
+	-- order 62 (pandaro): the lab of level 3
+	describe("the lab of level 3", function()
+		local T3 ---@type integer the def ID of armshltx
+
+		before_each(function()
+			local DEFS = world.DEFS
+			T3 = #DEFS + 1
+			DEFS[T3] = { defId = T3, name = "armshltx", isImmobile = true, isFactory = true, techLevel = 3 }
+			DEFS[T3].BUILDS, DEFS[T3].metalCost, DEFS[T3].side = { "armvang", "armraz", "armbanth" }, 3500, "arm"
+			DEFS[T3].xsize, DEFS[T3].zsize, DEFS[T3].category = 18, 18, "factory"
+			for k, name in ipairs({ "armvang", "armraz", "armbanth" }) do
+				DEFS[T3 + k] = { defId = T3 + k, name = name, mtype = "bot", BUILDS = {}, techLevel = 3, side = "arm" }
+			end
+			for defId = T3, T3 + 3 do
+				world.ai.armygm.UNITS[DEFS[defId].name] = DEFS[defId]
+				ids[DEFS[defId].name] = defId
+			end
+			table.insert(DEFS[ids.armack].BUILDS, "armshltx")
+			world.ai.tactictm.Pick = function()
+				return nil
+			end
+		end)
+
+		local function economy3(level, metalIncome, energyIncome) -- the metal stored over the storage, the incomes
+			world.flows.metal.income, world.flows.energy.income = metalIncome, energyIncome
+			world.metal = level * world.metalStorage
+			world.frame = world.frame + 16 * SECOND
+			world.ai.economytm:Update()
+		end
+
+		it("is due with 3.000 of energy and 60 - 10 x the metal stored, with an advanced lab finished, once", function()
+			world.env.DebugGM.BLACKBOX = true
+			economy3(0, 60, 3000)
+			assert.is_false(tactictm:T3Due()) -- no advanced lab finished
+			lab("armalab", cell(3, 2))
+			economy3(0, 60, 2999)
+			assert.is_false(tactictm:T3Due())
+			economy3(0, 59, 3000)
+			assert.is_false(tactictm:T3Due())
+			economy3(0, 60, 3000)
+			assert.is_true(tactictm:T3Due())
+			economy3(1, 50, 3000) -- the storage full: 50
+			assert.is_true(tactictm:T3Due())
+			economy3(1, 49, 3000)
+			assert.is_false(tactictm:T3Due())
+			assert.are.equal(1, #lines("t3 event=due energy=3000 metal=60.0 stored=0.00"))
+			economy3(0, 60, 3000)
+			local con = builder("armack", 400, 300) -- one taken by a builder: not again
+			con.job, con.defID = "lab", T3
+			assert.is_false(tactictm:T3Due())
+			assert.is_true(tactictm:T3Building())
+			con.job = nil
+			assert.is_true(tactictm:T3Due())
+			lab("armshltx", cell(2, 3)) -- one alive
+			assert.is_false(tactictm:T3Due())
+		end)
+
+		it("is the lab of level 3 that the builder of level 2 builds; none for a builder of level 1", function()
+			assert.are.equal(T3, tactictm:T3Lab(builder("armack", 400, 300)))
+			assert.is_nil(tactictm:T3Lab(builder("armck", 400, 300)))
+		end)
+
+		describe("its cell", function()
+			local OK, OPENED ---@type table<integer, boolean>, integer?
+			local A, B, C ---@type integer, integer, integer
+
+			before_each(function()
+				lab("armalab", cell(1, 1)) -- NanoCentre
+				A, B, C = cell(2, 1), cell(3, 2), cell(3, 3)
+				OK, OPENED = { [A] = true, [B] = true, [C] = true }, nil
+				buildingstm.candidates = function(self)
+					self.CANDIDATES[1], self.CANDIDATES[2], self.CANDIDATES[3] = A, B, C
+					return 3
+				end
+				buildingstm.canOpen = function(_, i)
+					return OK[i] == true
+				end
+				buildingstm.open = function(_, i)
+					OPENED = i
+				end
+				buildingstm.takePlace = function(_, i)
+					return i * 100 + 1, 10, 20
+				end
+			end)
+
+			it("is the closest to the lab without nano turrets; one that touches a cell of them first", function()
+				local con = builder("armack", 400, 300)
+				assert.are.same({ A * 100 + 1, 10, 20, A, false }, { world.ai.placementtm:T3Place(T3, con) })
+				SgoTeam.place(world, 900, "armnanotc", cell(3, 3)) -- in C, next to B
+				SgoTeam.finished(world, 900)
+				assert.are.same({ B, true }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
+				assert.are.equal(B, OPENED)
+			end)
+
+			it("leaves a cell whose door opens on no way out (canOpen)", function()
+				local con = builder("armack", 400, 300)
+				SgoTeam.place(world, 900, "armnanotc", cell(3, 3))
+				SgoTeam.finished(world, 900)
+				OK[B] = false
+				assert.are.same({ C, true }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
+				OK[C] = false
+				assert.are.same({ A, false }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
+			end)
+
+			it("is taken by the eco of level 2 when due, a line t3 start with the cell; no push meanwhile", function()
+				world.env.DebugGM.BLACKBOX = true
+				tactictm.T3Due = function()
+					return true
+				end
+				local con = builder("armack", 400, 300)
+				builderstm:setPost(con, "eco", "spec")
+				assert.is_true(builderstm:tryT3(con))
+				assert.are.same({ "lab", T3, "t3lab" }, { con.job, con.defID, con.need })
+				assert.is_true(tactictm:T3Building())
+				local other = builder("armack", 500, 300)
+				assert.is_false(builderstm:tryT3(other)) -- not the eco, with an eco of level 2
+				make("armshltx", 600, 600, con.id, true)
+				assert.are.equal(1, #lines("t3 event=start name=armshltx cell=" .. A .. " nanos=no"))
+			end)
+		end)
+
+		it("makes the unit of its list the army has the least metal of, no giant", function()
+			world.env.DebugGM.BLACKBOX = true
+			local METAL = { [T3 + 1] = 0, [T3 + 2] = 0, [T3 + 3] = 0 }
+			labstm.ArmyMetal = function(_, defId)
+				return METAL[defId] or 0, 0
+			end
+			local REC = { id = 77, UNIT = world.DEFS[T3] }
+			local compositiontm = world.ai.compositiontm
+			assert.are.equal(T3 + 1, compositiontm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armvang, the lower ID
+			METAL[T3 + 1] = 2500
+			assert.are.equal(T3 + 2, compositiontm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 })) -- armraz
+			METAL[T3 + 2] = 5000
+			assert.are.equal(T3 + 1, compositiontm:T3Unit(REC, { T3 + 3, T3 + 1, T3 + 2 }))
+			assert.are.equal(1, #lines("t3 event=unit lab=77 name=armraz held=0"))
+		end)
+	end)
 end)

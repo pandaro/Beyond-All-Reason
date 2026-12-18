@@ -128,3 +128,6 @@ ArmyList.UNITS = {
 	legsrail = "base",
 	leginc = "one",
 }
+--order 62 (the reviewer: "for now as you like"): the army of a lab of level 3, two units a side, no giants
+--(CompositionTM:T3Unit)
+ArmyList.T3 = { corshiva = true, corkarg = true, armvang = true, armraz = true, legkeres = true, legjav = true }

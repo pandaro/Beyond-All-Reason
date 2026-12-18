@@ -1136,7 +1136,13 @@ function MilitaryTM:pushKeep()
 	local marching = LINE and not self.pushArrived and not LINE.fighting
 	local tower = marching and self:towerOn(k) and self:Estimate(LINE, buildingstm:SpotAt(k)) < MilitaryTM.ENTER
 	local t2 = self.ai.tactictm:Input("t2Building") > 0
-	local event = (self:pushDone(k) and "done") or (taken and "taken") or (tower and "tower") or (t2 and "t2") or nil
+	local t3 = self.ai.tactictm:T3Building()
+	local event = (self:pushDone(k) and "done")
+		or (taken and "taken")
+		or (tower and "tower")
+		or (t2 and "t2")
+		or (t3 and "t3")
+		or nil
 	if event then
 		self:pushEnd(LINE, event, spGetGameFrame(), 0)
 		return nil
@@ -1261,7 +1267,7 @@ function MilitaryTM:pushEnd(LINE, event, frame, estimate, quiet)
 	if ARMY then
 		ARMY.arriveFrame = nil
 	end
-	local why = (event == "leave" and "svantaggio") or (event == "t2" and "t2") or "meta"
+	local why = (event == "leave" and "svantaggio") or (event == "t2" and "t2") or (event == "t3" and "t3") or "meta"
 	self:armyTo(ARMY, "line", why, frame, estimate, 0)
 	self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
 	if quiet then --its line already written
@@ -1339,12 +1345,14 @@ function MilitaryTM:pushStart(frame)
 end
 
 --what keeps the army from a push (order 59), nil if nothing: not on the line (back), in a fight under START_ESTIMATE
---with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2); with start, no builder to
+--with start, under EXIT for the gather (fight, order 60), our advanced lab being built (t2), our lab of level 3 (t3,
+--order 62); with start, no builder to
 --take the spot (nobuilder: pushBuilder)
 function MilitaryTM:pushBlock(start)
 	return (self.army ~= "line" and "back")
 		or (self:armyLosing(start and START_ESTIMATE or MilitaryTM.EXIT) and "fight")
 		or (self.ai.tactictm:Input("t2Building") > 0 and "t2")
+		or (self.ai.tactictm:T3Building() and "t3")
 		or (start and not self:pushBuilder() and "nobuilder")
 		or nil
 end

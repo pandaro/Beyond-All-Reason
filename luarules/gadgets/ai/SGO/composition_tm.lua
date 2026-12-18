@@ -155,7 +155,10 @@ function CompositionTM:Choose(rec, purpose)
 	if not CANDIDATES or #CANDIDATES == 0 or not CONSIDER then
 		return nil
 	end
-	if stand then
+	local t3 = purpose == "army" and (rec.UNIT.techLevel or 1) >= 3 and self:T3Unit(rec, CANDIDATES)
+	if t3 then
+		return t3, 1
+	elseif stand then
 		return self:cheapest(CANDIDATES), 1
 	end
 	local air = purpose == "army" and Toolbox.MakesAir(rec.UNIT, self.ai.armygm.UNITS)
@@ -243,6 +246,24 @@ function CompositionTM:fighters(labDefId, CANDIDATES)
 		self.FIGHTERS[labDefId] = LIST
 	end
 	return LIST
+end
+
+--order 62: the army of a lab of level 3, of its candidates in ArmyList.T3, the one the army has the least metal of,
+--alive or in a lab (LabsTM:ArmyMetal), of two the lowest ID; a line t3 of the black box; nil if none listed
+function CompositionTM:T3Unit(rec, CANDIDATES)
+	local DEFS, labstm = self.ai.armygm.DEFS, self.ai.labstm
+	local best, held = nil, math.huge ---@type integer?, number
+	for _, defId in ipairs(CANDIDATES) do
+		local metal = labstm:ArmyMetal(defId)
+		if ArmyList.T3[DEFS[defId].name] and (metal < held or metal == held and defId < best) then
+			best, held = defId, metal
+		end
+	end
+	if best and DebugGM.BLACKBOX then
+		local text = string.format("event=unit lab=%d name=%s held=%d", rec.id, DEFS[best].name, held)
+		DebugGM.BB(Spring.GetGameFrame(), self.teamId, "t3", text)
+	end
+	return best
 end
 
 --order 53 (pandaro, a test): the unit of the army of a lab of bots from the list (ArmyList.UNITS), nil if none
