@@ -71,6 +71,7 @@ function EnemyAM:Init()
 	self.armyMetal, self.airMetal = 0, 0 ---@type number, number
 	self.gunshipMetal = 0 ---@type number of the gunships seen at the last turn (GunshipMetal)
 	self.gunshipX, self.gunshipZ = 0, 0 ---@type number, number their middle, by metal
+	self.armyLevel = 0 ---@type integer the highest level of the armed mobile enemies seen at the last turn (ArmyLevel)
 	self.leastArmed = math.huge ---@type number the metal of the cheapest armed mobile enemy of the ground seen so far
 	--the pile: the enemies of the army seen, out of the los and the radar: unit ID -> their type, and their metal
 	self.PILE_UNIT, self.PILE_METAL = {}, {} ---@type table<integer, table?>, table<integer, number?>
@@ -254,6 +255,12 @@ end
 --the radar that move (at DotMetal): the army of the enemy that is known
 function EnemyAM:ArmyMetal()
 	return self.armyMetal
+end
+
+--order 64: the highest level (1, 2, 3...) of the armed mobile enemies, not commanders, seen at the last turn (in the
+--los or a ghost on the radar, alive): the enemy has units of level 2 or 3 in the field (CommanderB); 0 without one
+function EnemyAM:ArmyLevel()
+	return self.armyLevel
 end
 
 function EnemyAM:AirMetal() --the same of the ones in the air: the threat of the air seen
@@ -816,6 +823,7 @@ function EnemyAM:countMobiles() --ENEMY_MOBILE again from the sets
 	self:clearMobiles()
 	self.armyMetal, self.airMetal, self.gunshipMetal = 0, 0, 0
 	self.gunshipX, self.gunshipZ = 0, 0
+	self.armyLevel = 0
 	self.dotCount, self.dotMetal = 0, 0
 	local LIST = self.LIST
 	for n = #LIST, 1, -1 do --backward: drop moves the last one
@@ -881,6 +889,7 @@ function EnemyAM:countKnown(ENEMY, i) --seen in los, or a ghost
 	end
 	if kind == "ARMED" and UNIT.category ~= "commander" then
 		self:countArmy(ENEMY, UNIT.metalCost)
+		self.armyLevel = math.max(self.armyLevel, levelOf(UNIT))
 	end
 	self.MOBILE_CELLS:Mark(i)
 end

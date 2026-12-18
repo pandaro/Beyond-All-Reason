@@ -914,6 +914,10 @@ local function newAI(world)
 		LastAir = function() -- no enemy plane seen
 			return 0
 		end,
+		-- order 64: the highest level of the armed mobile enemies seen (EnemyAM:ArmyLevel): world.armyLevel, 0 if not set
+		ArmyLevel = function()
+			return world.armyLevel or 0
+		end,
 		-- the threat of the air (order 63): the metal of the gunships of world.enemies, by the rule of EnemyAM.Gunship;
 		-- their middle 0, 0
 		GunshipMetal = function()
@@ -1043,6 +1047,16 @@ local function newAI(world)
 	ai.militarytm = {
 		army = "line", -- order 59: the army on the line, with no unit
 		LINES = {},
+		LINE_MOVE = 150,
+		-- order 64: the push for the commander (MilitaryTM:PushAdvantage): world.pushAdvantage { spot, ahead }, nil out of
+		-- a push
+		PushAdvantage = function()
+			local PUSH = world.pushAdvantage
+			if PUSH then
+				return PUSH[1], PUSH[2]
+			end
+			return nil, false
+		end,
 		Behind = function()
 			return nil
 		end,

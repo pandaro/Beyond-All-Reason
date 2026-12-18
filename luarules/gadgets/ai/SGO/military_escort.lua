@@ -1575,6 +1575,17 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
 end
 
+--order 64: the push for the commander (CommanderB:mayPush): its spot, and the army in advantage there (the estimate of
+--the army at the spot over START_ESTIMATE, as at its start); nil out of a push
+function MilitaryTM:PushAdvantage()
+	local k, LINE = self.pushSpot, self.LINES[FRONT_KEY]
+	if not k or not LINE or self.army ~= "push" then
+		return nil, false
+	end
+	local spotX, spotZ = self.ai.buildingstm:SpotAt(k)
+	return k, self:Estimate(LINE, spotX, spotZ, nil) > START_ESTIMATE
+end
+
 --the repair of the push (order 52, pandaro): from the gather to the end of the push the commander (CommanderB) and the
 --builders at the front with no job (BuildersTM:pushRepair) go with the army, behind it (Behind), by FIGHT (order 59);
 --nil out of a push

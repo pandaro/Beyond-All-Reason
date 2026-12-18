@@ -462,8 +462,8 @@ end
 
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. While
 --an urgent order stops the spending (EconomyTM:Blocked), it helps the building of the order, or takes the order; an
---urgent order not started it takes first if it may (urgentOrder). With nothing, it waits: written once, and the turns
---look for a job again
+--urgent order not started it takes first if it may (urgentOrder). Order 64: the commander after the opening, out of
+--home, only its own jobs (CommanderB:Job). With nothing, it waits: written once, and the turns look for a job again
 function BuildersTM:assign(builder)
 	if builder.engineer then --order 60: it only reclaims, or helps
 		if not self:engineerJob(builder) then
@@ -473,6 +473,10 @@ function BuildersTM:assign(builder)
 	elseif self.FACTION and builder.id == self.pushExpanderID and self:pushJob(builder) then
 		return
 	elseif self.FACTION and self:pairJob(builder) then
+		return
+	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.tactictm:OpeningOver() then
+		builder:Job() --order 64: the commander only by CommanderB, no urgent order nor intent of others
+		self:pairStart(builder)
 		return
 	elseif
 		self.FACTION
@@ -1046,12 +1050,12 @@ end
 --the role of the builder that limits what it does (decision 66): eco (ECO_JOBS, ECO_HELP), expansion (not back to the
 --base for its jobs) or static (the defences, order 25), of a builder of level 1 after the opening
 --(TacticTM:BuilderRole); nil for the
---commander, an advanced builder and in the opening. A builder fled home (flee): home, the jobs of eco in the base
+--commander (home at its step home, order 64), an advanced builder and in the opening. A builder fled home (flee): home, the jobs of eco in the base
 function BuildersTM:limitOf(builder)
 	if builder.home then
 		return "home"
 	elseif builder.isCommander then
-		return nil
+		return builder.step == 4 and "home" or nil --order 64: home (CommanderB)
 	end
 	local role = self.ai.tactictm:BuilderRole(builder)
 	return (role == "eco" or role == "expansion" or role == "static") and role or nil

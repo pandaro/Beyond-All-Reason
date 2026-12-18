@@ -1,7 +1,10 @@
 shard_include("builders_b")
 
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening.
---Its steps (nextStep), with a line commander at every change:
+--Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
+--(the push and its estimate: MilitaryTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
+--open breach of the vote of the towers: BuildersTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Its flight
+--(BuildersTM:flee) and its dgun stay as they are. Its steps (nextStep), with a line commander at every change:
 --1 expander (order 51): among the free and safe extractors of its lane, of the ones ahead of it (a shorter road to the
 --centre of the lane than its own; the centre: the cell of the lane with the highest BuildingsTM:Middle) the one with
 --the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
@@ -9,22 +12,30 @@ shard_include("builders_b")
 --level 1 all there (BuildersTM:ExpandersFull); an enemy tower between it and the advance: in expand, the first
 --extractor in that order not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its
 --road is (PlacementTM:SafeRoad, static; towerAhead)
---2 army (order 59, pandaro: its job is to stay with its units): its place behind the army (MilitaryTM:Behind), never
---farther than its build distance from the unit of the army closest to it (armyPlace), by FIGHT; its jobs only in the
---area of the army from there (its radius), the first it can do (armyJob): with the army arrived at the goal of the
---push the extractor of the spot, if no builder of level 1 goes with the push nor is in the area (that one makes it);
---an LLT by the vote, only the cells of the area (armyTower); the radar of RadarPlace; else FIGHT at its place. A construction started is
---finished, but not with the army back (it leaves it). With the army back or no unit of it: the jobs of the static
---(BuildersTM:staticJob).
+--2 front: its place with the army (armyPlace), by FIGHT; its jobs only in the area of the army from there (its radius),
+--the first it can do (armyJob): with the army arrived at the goal of the push the extractor of the spot, if no builder
+--of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
+--(armyTower); the nano turret of the line in the area (BuildersTM:frontNano); the radar of RadarPlace. Never past the
+--line (BuildingsTM:Passed) but when it follows a push: it follows one only by itself (pushTurn), with the army in
+--advantage (the estimate at the spot of the push over the one of its start), no enemy unit of level 2 in the field,
+--and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
+--of the army (notPast). Out of a push it does not follow: it waits at the cell of its section of the line closest to it
+--3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
+--is closed (openBreach, looked at every HELP_RECHECK)
+--4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with the army back or an enemy
+--unit of level 3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again.
 --A point of the front line of the alliance as expander (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees as every builder (BuildersTM:flee, order 50)
 --The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there; why it does not fire, in
 --the black box (order 53, dgunNo)
 CommanderB = class(BuildersB)
 
-local STEPS = { "expansion", "army" } --the names of the steps, for the lines
+local STEPS = { "expansion", "front", "t2mex", "home" } --the names of the steps, for the lines
+--order 64 (pandaro): behind the row of the army and in from its flanks by this part of its build distance (armyPlace)
+local BEHIND_PART = 0.75
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetUnitHealth = Spring.GetUnitHealth
 local spGetTeamResources = Spring.GetTeamResources
 local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitIsDead = Spring.GetUnitIsDead
@@ -55,11 +66,14 @@ function CommanderB:Init()
 	self.DGUN_IN = {} ---@type table<integer, integer> enemy in the range of the dgun -> the look it was there (dgunNo)
 	self.dgunLook = 0 ---@type integer
 	self.armyX, self.armyZ = nil, nil ---@type number?, number? where its last FIGHT behind the army went (armyFight)
-	self.withArmy = false ---@type boolean its job was taken with the army (armyJob)
-	--order 60: the last vote with the army that gave no tower: its place and frame (armyTower); the last staticJob that
-	--gave nothing, its frame (staticDue)
+	--order 60: the last vote with the army that gave no tower: its place and frame (armyTower)
 	self.voteNoX, self.voteNoZ, self.voteNoFrame = nil, nil, 0 ---@type number?, number?, integer
-	self.staticNoFrame = nil ---@type integer?
+	self.pushing = false ---@type boolean order 64: it follows the push (pushTurn)
+	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
+	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
+	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
+	--along it (notPast)
+	self.baseX, self.baseZ, self.wayX, self.wayZ, self.depth = 0, 0, 1, 0, 0 ---@type number, number, number, number, number
 	BuildersB.Init(self)
 end
 
@@ -75,19 +89,43 @@ function CommanderB:StepName()
 	return STEPS[self.step]
 end
 
---the step that can be now, and why it changes: tower, expanders (out of the expansion)
-function CommanderB:nextStep()
+--the step that can be now, and why it changes (see the top): tower, expanders (out of the expansion); back, t3 (home);
+--t2mex; line (home no more), none or breach (no T2 of the extractors to follow)
+function CommanderB:nextStep(frame)
 	if self.step == 1 then
 		local why = self.towerAhead and "tower" or self.ai.builderstm:ExpandersFull() and "expanders" or nil
-		if why then
-			return 2, why
-		end
+		return why and 2 or 1, why
 	end
-	return self.step, nil
+	local back = self.ai.militarytm.army == "back"
+	if back or self.ai.enemyam:ArmyLevel() >= 3 then
+		return 4, back and "back" or "t3"
+	end
+	local leader, why = self:t2MexLeader(frame)
+	if leader then
+		return 3, "t2mex"
+	end
+	return 2, self.step == 4 and "line" or why
 end
 
---its turn (BuildersTM:Update), after the opening: out of home its step; with the army back it leaves a job taken with
---the army; then its point of the front line
+--the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads), then alive and not fled, while the
+--breach is closed; else nil, and why: none, breach
+function CommanderB:t2MexLeader(frame)
+	local builderstm = self.ai.builderstm
+	local leader = builderstm.t2Mex ---@type table?
+	local alive = leader and builderstm.BUILDERS[leader.id] == leader and not leader.home
+	if not alive or self.step ~= 3 and not builderstm:leads(leader) then
+		return nil, "none"
+	end
+	if frame >= self.breachNext then
+		self.breachNext, self.breachOpen = frame + BuildersTM.HELP_RECHECK, builderstm:openBreach() > 0
+	end
+	if self.breachOpen then
+		return nil, "breach"
+	end
+	return leader, nil
+end
+
+--its turn (BuildersTM:Update), after the opening: out of home its step, and the push; then its point of the front line
 function CommanderB:Turn(frame)
 	if self.ready then
 		self:dgun(frame)
@@ -97,25 +135,56 @@ function CommanderB:Turn(frame)
 	end
 	if not self.home then
 		self:stepTurn(frame)
-		if self.withArmy and self.ai.militarytm.army == "back" then
-			self.withArmy = false
-			self.ai.builderstm:release(self)
-			self:Wait()
-		end
+		self:pushTurn(frame)
 	end
 	self:linePoint()
 end
 
 function CommanderB:stepTurn(frame)
-	local step, why = self:nextStep()
+	local step, why = self:nextStep(frame)
 	if step ~= self.step then
-		self:stepLine(frame, step, STEPS[step], why)
+		self:stepLine(frame, step, why)
 		self.step = step
 		local builderstm = self.ai.builderstm
 		builderstm:release(self)
 		builderstm:posts(nil)
 		builderstm:assign(self)
 	end
+end
+
+--order 64: at the front it follows the push or not (mayPush); at a change it leaves its job (a job at the next turns),
+--a line commanderpush
+function CommanderB:pushTurn(frame)
+	local follows, why = false, "step"
+	if self.step == 2 then
+		follows, why = self:mayPush()
+	end
+	if follows ~= self.pushing then
+		self.pushing = follows
+		self:pushLine(frame, follows and "follow" or "leave", why or "go")
+		self.ai.builderstm:release(self)
+		self:Wait()
+	end
+end
+
+--it may follow the push (see the top): true; else false and why: nopush, estimate, t2, place, unsafe
+function CommanderB:mayPush()
+	local k, ahead = self.ai.militarytm:PushAdvantage()
+	if not k then
+		return false, "nopush"
+	elseif not ahead then
+		return false, "estimate"
+	elseif self.ai.enemyam:ArmyLevel() >= 2 then
+		return false, "t2"
+	end
+	local x, z = self:armyPlace()
+	local health, most = spGetUnitHealth(self.id)
+	if not x or not health or most <= 0 then
+		return false, "place"
+	elseif self.ai.builderstm:fleesAt(self, x, z, health / most) then
+		return false, "unsafe"
+	end
+	return true, nil
 end
 
 function CommanderB:linePoint() --expander, out of home: the centre of its cell a point of the line; else none
@@ -126,13 +195,13 @@ function CommanderB:linePoint() --expander, out of home: the centre of its cell 
 	self.ai.alliesam:CommanderAt(self.ai.builderstm.teamId, POS and POS.x, POS and POS.z)
 end
 
---its job after the opening, out of home (BuildersTM:roleJob): true. Expander its extractor (expand), else the towers of
---the line as before (order 44: frontNano, frontTower); with the army its jobs there (armyJob); else the jobs of the
---static (staticJob); else to the cell of its section of the line closest to it (BuildingsTM:ClosestFront) if it is not
---in it, where it waits. An enemy tower ahead (towerAhead): it waits for its turn, out of the expansion
+--its job after the opening, out of home (BuildersTM:assign): true. Expander its extractor (expand), else the towers of
+--the line as before (order 44: frontNano, frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of
+--the expansion. Then the T1 lab without an eco (order 60); t2mex it follows the T2 of the extractors; home its jobs
+--there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest to it
+--(BuildingsTM:ClosestFront) if it is not in it, where it waits
 function CommanderB:Job()
 	local builderstm = self.ai.builderstm
-	self.withArmy = false
 	if self.step == 1 then
 		if self:expand() then
 			return true
@@ -147,9 +216,13 @@ function CommanderB:Job()
 		end
 	elseif not builderstm:EcoAlive() and builderstm:tryT1Again(self) then --order 60: the T1 lab, without an eco
 		return true
-	elseif self:armyJob() then
+	elseif self.step == 3 and builderstm.t2Mex then
+		builderstm:follow(self, builderstm.t2Mex)
+		self.need = "commander:t2mex"
 		return true
-	elseif self:staticJob() then
+	elseif self.step == 4 then
+		return self:homeJob()
+	elseif self:armyJob() then
 		return true
 	end
 	self.armyX = nil
@@ -161,43 +234,112 @@ function CommanderB:Job()
 	self:Wait()
 	local grid = self.ai.gridgm
 	if frontX and grid:RawPosToIndex(frontX, frontZ) ~= grid:RawPosToIndex(x, z) then
-		self:Move(frontX, frontZ)
+		self:walkTo(frontX, frontZ)
 	end
 	self.need = "commander:wait"
 	return true
 end
 
---its place with the army (order 59): behind it (MilitaryTM:Behind), moved toward the unit of the army closest to it
---until within its build distance of it; with a mobile antiair in the army (order 63), then toward the one closest to
---that place until within its range on the air (towards); x, z, the radius of its area (of Behind) and the distance a place moves before
---its FIGHT is given again; nil with the army back or without units
-function CommanderB:armyPlace()
-	local militarytm = self.ai.militarytm
-	if militarytm.army == "back" then
-		return nil
+--home (step 4): a job of the eco in the base or it helps there (limitOf home), else it walks to the middle of the base
+--and waits there; true
+function CommanderB:homeJob()
+	local builderstm = self.ai.builderstm
+	if builderstm:intentJob(self, true) or builderstm:tryHelp(self) then
+		return true
 	end
-	local x, z, radius, move = militarytm:Behind()
-	local LINE = x and militarytm.LINES[0]
-	if not LINE then
-		return nil
+	self.armyX = nil
+	self:Wait()
+	self.need = "commander:home"
+	local x, _, z = spGetUnitPosition(self.id)
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	if x and baseX and not builderstm:InBase(x, z) then
+		self:walkTo(baseX, baseZ)
 	end
-	x, z = self:towards(LINE, x, z, false)
-	x, z = self:towards(LINE, x, z, true)
-	return x, z, radius, move
+	return true
 end
 
---x, z moved toward the unit of the army LINE closest to it until within the build distance of the commander; with
---antiair, toward the closest mobile antiair until within its range on the air (order 63); as it is without one
-function CommanderB:towards(LINE, x, z, antiair)
-	local unitX, unitZ, least, reach = nil, nil, math.huge, self.UNIT.buildDistance or 0 ---@type number?, number?, number, number
+--order 64: a MOVE to x, z, not given again while it walks there (its job looked at again at every turn)
+function CommanderB:walkTo(x, z)
+	if spGetUnitCurrentCommand(self.id) ~= CMD.MOVE or self.walkX ~= x or self.walkZ ~= z then
+		self.walkX, self.walkZ = x, z
+		self:Move(x, z)
+	end
+end
+
+--the middle of the units of the army (MilitaryTM LINES[0]) and how many; nil without one
+function CommanderB:armyMiddle()
+	local LINE = self.ai.militarytm.LINES[0]
+	local count, x, z = 0, 0, 0
+	for n = 1, LINE and LINE.count or 0 do
+		local unitX, unitZ = LINE.MEMBERS[n]:Position()
+		if unitX then
+			count, x, z = count + 1, x + unitX, z + unitZ
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	return x / count, z / count, count
+end
+
+--its place with the army (order 64, pandaro): the row of the units of the army across the way from the middle of the
+--base to their middle (from the first to the last on the flanks); a stretch parallel to it, behind its middle by
+--BEHIND_PART of the build distance of the commander, and in from each end by as much (the middle of the row, if the row
+--is narrower than twice that): the point of it closest to the commander. Then with a mobile antiair in the army (order
+--63), toward the one closest to that place until within its range on the air (towards). x, z, the radius of its area
+--(the distance to the unit of the army farthest from it) and the distance a place moves before its FIGHT is given again
+--(MilitaryTM.LINE_MOVE); nil without units or a base
+function CommanderB:armyPlace()
+	local LINE = self.ai.militarytm.LINES[0]
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local x, _, z = spGetUnitPosition(self.id)
+	local middleX, middleZ = self:armyMiddle()
+	if not middleX or not baseX or not x then
+		return nil
+	end
+	local depth = Toolbox.Distance(baseX, baseZ, middleX, middleZ)
+	local wayX, wayZ = 1, 0
+	if depth > 0 then
+		wayX, wayZ = (middleX - baseX) / depth, (middleZ - baseZ) / depth
+	end
+	local least, most = math.huge, -math.huge
+	for n = 1, LINE.count do
+		local unitX, unitZ = LINE.MEMBERS[n]:Position()
+		if unitX then
+			local across = (unitZ - middleZ) * wayX - (unitX - middleX) * wayZ
+			least, most = math.min(least, across), math.max(most, across)
+		end
+	end
+	local inset = BEHIND_PART * (self.UNIT.buildDistance or 0)
+	local across = (least + most) / 2
+	if most - least > 2 * inset then
+		across = (z - middleZ) * wayX - (x - middleX) * wayZ
+		across = math.max(least + inset, math.min(most - inset, across))
+	end
+	local placeX, placeZ = middleX - wayX * inset - wayZ * across, middleZ - wayZ * inset + wayX * across
+	placeX, placeZ = self:towards(LINE, placeX, placeZ)
+	local radius = 0
+	for n = 1, LINE.count do
+		local unitX, unitZ = LINE.MEMBERS[n]:Position()
+		if unitX then
+			radius = math.max(radius, Toolbox.Distance(placeX, placeZ, unitX, unitZ))
+		end
+	end
+	self.baseX, self.baseZ, self.wayX, self.wayZ, self.depth = baseX, baseZ, wayX, wayZ, depth
+	return placeX, placeZ, radius, self.ai.militarytm.LINE_MOVE
+end
+
+--x, z moved toward the closest mobile antiair of the army LINE until within its range on the air (order 63); as it is
+--without one
+function CommanderB:towards(LINE, x, z)
+	local unitX, unitZ, least, reach = nil, nil, math.huge, 0 ---@type number?, number?, number, number
 	for n = 1, LINE.count do
 		local MEMBER = LINE.MEMBERS[n]
-		if not antiair or MEMBER.UNIT.category == "antiair" then
+		if MEMBER.UNIT.category == "antiair" then
 			local memberX, memberZ = MEMBER:Position()
 			local distance = memberX and Toolbox.DistanceSquared(x, z, memberX, memberZ) or math.huge
 			if distance < least then
-				unitX, unitZ, least = memberX, memberZ, distance
-				reach = antiair and MEMBER.UNIT.RANGE.A or reach
+				unitX, unitZ, least, reach = memberX, memberZ, distance, MEMBER.UNIT.RANGE.A
 			end
 		end
 	end
@@ -208,15 +350,28 @@ function CommanderB:towards(LINE, x, z, antiair)
 	return x, z
 end
 
---its job with the army (see the top): true if it has one, FIGHT at its place too; false without the army
+--order 64: it may work at x, z: following the push, not farther from our base than the middle of the army along the
+--way to it (of the last armyPlace); else not past the line (BuildingsTM:Passed, anywhere without a line)
+function CommanderB:mayWork(x, z)
+	if self.pushing then
+		return (x - self.baseX) * self.wayX + (z - self.baseZ) * self.wayZ <= self.depth
+	end
+	return self.ai.buildingstm:Passed(x, z) ~= false
+end
+
+--its job at the front (see the top): true if it has one, FIGHT at its place too; false without the army, or with the
+--army in a push it does not follow
 function CommanderB:armyJob()
+	if self.ai.militarytm.army == "push" and not self.pushing then
+		return false
+	end
 	local x, z, radius, move = self:armyPlace()
 	if not x then
 		return false
 	end
-	local builderstm = self.ai.builderstm
-	if self:armyMex(x, z, radius) or self:armyTower(x, z, radius, move) or self:armyRadar(x, z, radius) then
-		self.withArmy, self.armyX = true, nil
+	local mexOrTower = self:armyMex(x, z, radius) or self:armyTower(x, z, radius, move)
+	if mexOrTower or self:lineNano(x, z, radius) or self:armyRadar(x, z, radius) then
+		self.armyX = nil
 		return true
 	end
 	self:Wait()
@@ -230,8 +385,13 @@ function CommanderB:armyJob()
 	return true
 end
 
---the extractor of the spot of the push, the army arrived (order 59): free, in the area, no builder of level 1 with the
---push (BuildersTM.pushExpanderID) nor in the area; true if taken
+--order 64: the nano turret of the line (BuildersTM:frontNano) in the area, not following a push; true if taken
+function CommanderB:lineNano(x, z, radius)
+	return not self.pushing and self.ai.builderstm:frontNano(self, x, z, radius)
+end
+
+--the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (mayWork), no
+--builder of level 1 with the push (BuildersTM.pushExpanderID) nor in the area; true if taken
 function CommanderB:armyMex(x, z, radius)
 	local militarytm, buildingstm, builderstm = self.ai.militarytm, self.ai.buildingstm, self.ai.builderstm
 	local k, defID = militarytm.pushArrived and militarytm.pushSpot, builderstm.DEFS.mex
@@ -240,6 +400,8 @@ function CommanderB:armyMex(x, z, radius)
 	end
 	local spotX, spotZ = buildingstm:SpotAt(k)
 	if Toolbox.DistanceSquared(x, z, spotX, spotZ) > radius * radius or not builderstm:builds(self, defID) then
+		return false
+	elseif not self:mayWork(spotX, spotZ) then
 		return false
 	end
 	for _, builder in ipairs(builderstm.LIST) do
@@ -260,8 +422,9 @@ end
 
 --an LLT by the vote in the area (order 59): the pairs from the best (BuildersTM:Vote, only the LLT) of the cells whose
 --middle is within radius of x, z (order 60: the others never voted, BuildersTM:addCell); as frontTower, a cell it may
---make (mayDefend), safe (safeTower), with a free place (PlacementTM:PlaceInCell); true if taken, a line towervote.
---Order 60: a vote with no tower is not made again before the place moved more than move or HELP_RECHECK passed
+--make (mayDefend), safe (safeTower), where it may work (mayWork), with a free place (PlacementTM:PlaceInCell); true if
+--taken, a line towervote. Order 60: a vote with no tower is not made again before the place moved more than move or
+--HELP_RECHECK passed
 function CommanderB:armyTower(x, z, radius, move)
 	local builderstm, placementtm, grid = self.ai.builderstm, self.ai.placementtm, self.ai.gridgm
 	local defID = builderstm.DEFS.llt
@@ -281,7 +444,8 @@ function CommanderB:armyTower(x, z, radius, move)
 	for n = 1, count do
 		local i = builderstm.VOTES[n].i
 		local POS = grid.CELLS[i].POS
-		if builderstm:mayDefend(self, defID, POS.x, POS.z) and builderstm:safeTower(self, POS.x, POS.z) then
+		local may = self:mayWork(POS.x, POS.z) and builderstm:mayDefend(self, defID, POS.x, POS.z)
+		if may and builderstm:safeTower(self, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, self.id, self.UNIT, i, "G")
 			if key then
 				self:Build("defence", key, defID, placeX, placeZ)
@@ -296,21 +460,8 @@ function CommanderB:armyTower(x, z, radius, move)
 	return false
 end
 
---the jobs of the static (BuildersTM:staticJob), with the army back or no unit of it; order 60: after one look with
---nothing (two votes of the towers), not again before HELP_RECHECK. True if taken
-function CommanderB:staticJob()
-	local frame = spGetGameFrame()
-	if self.staticNoFrame and frame - self.staticNoFrame < BuildersTM.HELP_RECHECK then
-		return false
-	elseif self.ai.builderstm:staticJob(self) then
-		self.staticNoFrame = nil
-		return true
-	end
-	self.staticNoFrame = frame
-	return false
-end
-
---the radar of RadarPlace in the area (order 59), with the economy of the radar of the static; true if taken
+--the radar of RadarPlace in the area (order 59), where it may work (mayWork), with the economy of the radar of the
+--static; true if taken
 function CommanderB:armyRadar(x, z, radius)
 	local builderstm = self.ai.builderstm
 	local defID = builderstm.DEFS.radar
@@ -319,6 +470,8 @@ function CommanderB:armyRadar(x, z, radius)
 	end
 	local kind, placeX, placeZ, distance, value = builderstm:RadarPlace(defID)
 	if not kind or Toolbox.DistanceSquared(x, z, placeX, placeZ) > radius * radius then
+		return false
+	elseif not self:mayWork(placeX, placeZ) then
 		return false
 	elseif not builderstm:tryOutpost(self, "radar", placeX, placeZ) then
 		return false
@@ -570,11 +723,26 @@ function CommanderB:dgunLine(frame)
 	self.dgunID = nil
 end
 
---a line commander: its step changes (why: tower, expanders)
-function CommanderB:stepLine(frame, step, name, why)
+--a line commander: its step changes (why: see nextStep), where it is, the middle of the army (0, 0 without one)
+function CommanderB:stepLine(frame, step, why)
 	if DebugGM.BLACKBOX then
-		local text = "unit=%d step=%d name=%s from=%d why=%s leader=0"
-		local line = string.format(text, self.id, step, name, self.step, why)
+		local x, _, z = spGetUnitPosition(self.id)
+		local armyX, armyZ = self:armyMiddle()
+		local text = "unit=%d step=%d name=%s from=%d why=%s x=%d z=%d armyx=%d armyz=%d"
+		local line = string.format(text, self.id, step, STEPS[step], self.step, why, x or 0, z or 0, armyX or 0, armyZ or 0)
 		DebugGM.BB(frame, self.ai.builderstm.teamId, "commander", line)
+	end
+end
+
+--order 64, a line commanderpush: it follows the push (event follow, why go) or leaves it (event leave, why of mayPush,
+--or step: out of the front); the spot of the push (0 if none), where it is, the middle of the army (0, 0 without one)
+function CommanderB:pushLine(frame, event, why)
+	if DebugGM.BLACKBOX then
+		local x, _, z = spGetUnitPosition(self.id)
+		local armyX, armyZ = self:armyMiddle()
+		local text = "unit=%d event=%s why=%s spot=%d x=%d z=%d armyx=%d armyz=%d"
+		local spot = self.ai.militarytm.pushSpot or 0
+		local line = string.format(text, self.id, event, why, spot, x or 0, z or 0, armyX or 0, armyZ or 0)
+		DebugGM.BB(frame, self.ai.builderstm.teamId, "commanderpush", line)
 	end
 end

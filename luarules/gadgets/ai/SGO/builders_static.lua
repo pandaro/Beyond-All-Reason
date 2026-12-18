@@ -95,8 +95,9 @@ end
 --if that metal is more than the cost of the nano; the free place closest to the middle of the cell (PlaceNear with a
 --layer, TowerRoom) must still cover more than the cost, and be safe for the builder (safeTower). One under way at a
 --time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
---FRONT_NANO_E. A line frontnano. True if taken
-function BuildersTM:frontNano(builder)
+--FRONT_NANO_E. Order 64: with areaR, only a cell whose middle is within it of areaX, areaZ (the commander at the front,
+--CommanderB:lineNano). A line frontnano. True if taken
+function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 	local defID = self.DEFS.nano
 	local x = spGetUnitPosition(builder.id)
 	if not defID or not x or not self:builds(builder, defID) then
@@ -122,7 +123,8 @@ function BuildersTM:frontNano(builder)
 				local cell = n == 0 and i or NEXT[n]
 				local POS = grid.CELLS[cell].POS
 				local metal = self:coverMetal(POS.x, POS.z, reach)
-				if metal > most and buildingstm:Passed(POS.x, POS.z) ~= false then
+				local inArea = not areaR or (POS.x - areaX) ^ 2 + (POS.z - areaZ) ^ 2 <= areaR * areaR
+				if metal > most and inArea and buildingstm:Passed(POS.x, POS.z) ~= false then
 					if threatam:ThreatParts(builder.UNIT, cell) <= 0 then
 						best, most = cell, metal
 					end
