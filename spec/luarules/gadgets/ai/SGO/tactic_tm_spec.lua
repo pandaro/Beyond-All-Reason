@@ -393,34 +393,41 @@ describe("SGO TacticTM", function()
 	describe("the most builders of a lab", function()
 		it("BuildersMostOf: Comet bot and vehicles 7; one spot 4; a road twice the median 10", function()
 			local most = world.env.TacticTM.BuildersMostOf
-			assert.same(
-				{ 7, 7, 4, 10, 10 },
-				{ most(80, 490, "bot"), most(80, 490, "veh"), most(1, 0, "bot"), most(4, 36186 / 2, "bot"), most(9, 1e5, "shp") }
-			)
+			assert.same({ 7, 7, 4, 10, 10 }, {
+				most(80, 490, "bot"),
+				most(80, 490, "veh"),
+				most(1, 0, "bot"),
+				most(4, 36186 / 2, "bot"),
+				most(9, 1e5, "shp"),
+			})
 		end)
 
-		it("LabBuildersMost: the spots of the component of its builders where the lab is, once it is finished", function()
-			local ARGS = {}
-			local TacticTM = world.env.TacticTM
-			local real = TacticTM.BuildersMostOf
-			TacticTM.BuildersMostOf = function(count, distance, mtype)
-				ARGS[#ARGS + 1] = { count, distance, mtype }
-				return 6
+		it(
+			"LabBuildersMost: the spots of the component of its builders where the lab is, once it is finished",
+			function()
+				local ARGS = {}
+				local TacticTM = world.env.TacticTM
+				local real = TacticTM.BuildersMostOf
+				TacticTM.BuildersMostOf = function(count, distance, mtype)
+					ARGS[#ARGS + 1] = { count, distance, mtype }
+					return 6
+				end
+				SgoTeam.place(world, 70, "armlab", 1, 100, 100)
+				world.ai.mapgm.ComponentAt = function(_, _, x)
+					return x < 1000 and 1 or 2
+				end
+				world.ai.buildingstm.SPOTS =
+					{ { x = 0, z = 0 }, { x = 100, z = 0 }, { x = 300, z = 0 }, { x = 2000, z = 0 } }
+				local rec = { id = 70, UNIT = world.DEFS[ids.armlab], ready = false }
+				assert.equal(4, tactictm:LabBuildersMost(rec)) -- not finished: the least
+				rec.ready = true
+				assert.same({ 6, 6 }, { tactictm:LabBuildersMost(rec), tactictm:LabBuildersMost(rec) })
+				TacticTM.BuildersMostOf = real
+				assert.equal(1, #ARGS) -- once
+				assert.same({ 3, "bot" }, { ARGS[1][1], ARGS[1][3] })
+				assert.near(400 / 3, ARGS[1][2], 1e-9) -- 100, 100, 200
 			end
-			SgoTeam.place(world, 70, "armlab", 1, 100, 100)
-			world.ai.mapgm.ComponentAt = function(_, _, x)
-				return x < 1000 and 1 or 2
-			end
-			world.ai.buildingstm.SPOTS = { { x = 0, z = 0 }, { x = 100, z = 0 }, { x = 300, z = 0 }, { x = 2000, z = 0 } }
-			local rec = { id = 70, UNIT = world.DEFS[ids.armlab], ready = false }
-			assert.equal(4, tactictm:LabBuildersMost(rec)) -- not finished: the least
-			rec.ready = true
-			assert.same({ 6, 6 }, { tactictm:LabBuildersMost(rec), tactictm:LabBuildersMost(rec) })
-			TacticTM.BuildersMostOf = real
-			assert.equal(1, #ARGS) -- once
-			assert.same({ 3, "bot" }, { ARGS[1][1], ARGS[1][3] })
-			assert.near(400 / 3, ARGS[1][2], 1e-9) -- 100, 100, 200
-		end)
+		)
 	end)
 
 	describe("the opening", function()

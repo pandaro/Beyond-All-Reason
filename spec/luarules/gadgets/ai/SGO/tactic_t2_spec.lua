@@ -319,34 +319,37 @@ describe("SGO the level 2", function()
 			return list
 		end
 
-		it("makes two builders at once (order 63), the first puts advanced extractors on the closest of ours", function()
-			assert.are.same({ -ids.armack }, batches())
-			for k = 1, 4 do
-				make("armmex", SPOTS[k].x, SPOTS[k].z)
+		it(
+			"makes two builders at once (order 63), the first puts advanced extractors on the closest of ours",
+			function()
+				assert.are.same({ -ids.armack }, batches())
+				for k = 1, 4 do
+					make("armmex", SPOTS[k].x, SPOTS[k].z)
+				end
+				nextID = nextID + 1
+				local first = SgoTeam.place(world, nextID, "armack", cell(3, 2), 640, 300)
+				first.beingBuilt = true
+				SgoTeam.created(world, nextID, LAB.id)
+				assert.are.same({ -ids.armack, -ids.armack }, batches()) -- order 63: the second at once (the cadence)
+				local con = SgoTeam.behaviour(world, nextID)
+				SgoTeam.finished(world, nextID)
+				con:OwnerBuilt()
+				assert.are.equal("t2first", con.need)
+				assert.are.same({ -ids.armmoho, 520, 300 }, { orderOf(con.id) })
+				for k, spot in ipairs({ 2, 1 }) do
+					make("armmoho", SPOTS[spot].x, SPOTS[spot].z, con.id)
+					assert.are.equal(k, tactictm.T2.firstMex)
+				end
+				assert.are.same({ -ids.armmoho, 300, 600 }, { orderOf(con.id) }) -- the third, closer than the far one
+				labstm:retry()
+				assert.are.same({ -ids.armack, -ids.armack }, batches())
+				make("armmoho", 300, 600, con.id)
+				labstm:retry()
+				assert.are.same({ -ids.armack, -ids.armack }, batches()) -- not a third: the queue leaves it
+				assert.are.equal(1, #lines("event=builder unit=" .. con.id .. " name=armack builders=1"))
+				assert.are.equal(3, #lines("event=started kind=mex2"))
 			end
-			nextID = nextID + 1
-			local first = SgoTeam.place(world, nextID, "armack", cell(3, 2), 640, 300)
-			first.beingBuilt = true
-			SgoTeam.created(world, nextID, LAB.id)
-			assert.are.same({ -ids.armack, -ids.armack }, batches()) -- order 63: the second at once (the cadence)
-			local con = SgoTeam.behaviour(world, nextID)
-			SgoTeam.finished(world, nextID)
-			con:OwnerBuilt()
-			assert.are.equal("t2first", con.need)
-			assert.are.same({ -ids.armmoho, 520, 300 }, { orderOf(con.id) })
-			for k, spot in ipairs({ 2, 1 }) do
-				make("armmoho", SPOTS[spot].x, SPOTS[spot].z, con.id)
-				assert.are.equal(k, tactictm.T2.firstMex)
-			end
-			assert.are.same({ -ids.armmoho, 300, 600 }, { orderOf(con.id) }) -- the third, closer than the far one
-			labstm:retry()
-			assert.are.same({ -ids.armack, -ids.armack }, batches())
-			make("armmoho", 300, 600, con.id)
-			labstm:retry()
-			assert.are.same({ -ids.armack, -ids.armack }, batches()) -- not a third: the queue leaves it
-			assert.are.equal(1, #lines("event=builder unit=" .. con.id .. " name=armack builders=1"))
-			assert.are.equal(3, #lines("event=started kind=mex2"))
-		end)
+		)
 
 		it("makes the second builder at once when the first one died", function()
 			nextID = nextID + 1

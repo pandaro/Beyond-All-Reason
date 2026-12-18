@@ -134,10 +134,10 @@ describe("SGO military_squads", function()
 
 		it("a mobile antiair is army, no support: no place of its own in the base (order 63)", function()
 			local DEFS, ids = M.world.DEFS, M.world.ids
-			assert.same(
-				{ false, true },
-				{ M.world.env.MilitaryTM.IsSupport(DEFS[ids.armjeth]), M.world.env.MilitaryTM.IsSupport(DEFS[ids.armmark]) }
-			)
+			assert.same({ false, true }, {
+				M.world.env.MilitaryTM.IsSupport(DEFS[ids.armjeth]),
+				M.world.env.MilitaryTM.IsSupport(DEFS[ids.armmark]),
+			})
 		end)
 	end)
 end)

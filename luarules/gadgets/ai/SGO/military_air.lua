@@ -117,7 +117,8 @@ function MilitaryTM:AAWant()
 	if (threat > 0) ~= (last > 0) or last > 0 and math.abs(threat - last) >= AA_LINE_STEP * last then
 		self.aaLine = threat
 		if DebugGM.BLACKBOX then
-			local text = string.format("threat=%d want=%d have=%d ground=%d", threat, want, labstm:AntiairMetal(), ground)
+			local text =
+				string.format("threat=%d want=%d have=%d ground=%d", threat, want, labstm:AntiairMetal(), ground)
 			DebugGM.BB(frame, self.teamId, "aa", text)
 		end
 	end
