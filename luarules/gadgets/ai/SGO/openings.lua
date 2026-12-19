@@ -10,7 +10,9 @@
 --  energy (order 52, TacticTM:EnergyWanted)
 --  converter: an energy converter when the storage is over TacticTM.ENERGY_FULL; mstorage: a metal storage when it is due (TacticTM)
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
---  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM)
+--  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM);
+--  assistRadar, assistLlt: help them (order 75: who comes first builds, the other helps)
+--  energyStall: energy while the team stalls (order 75, TacticTM:OpeningPause; the lab waits meanwhile)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
 --  After the opening the commander takes the spots of our half of the map (CommanderB:Job)
 Openings = {
@@ -46,18 +48,19 @@ Openings = {
 		{ type = "builder", size = 1 },
 	},
 	--the steps: the commander makes the start and helps the lab; the first builder the nano, helped by the commander;
-	--then the commander the tower of the base and the first builder the radar of the base; the second builder expands
-	--(order 40: no more extractors near the front point, they were far from the base)
+	--then (order 75, pandaro) the commander and the first builder together the radar of the base, then together the
+	--tower of the base; the second builder expands (order 40: no more extractors near the front point, they were far
+	--from the base). The commander makes energy first while the team stalls (energyStall, order 75)
 	STEPS = {
 		{
 			on = "start",
 			who = "commander",
-			JOBS = { "startMex", "startEnergy", "lab", "energyUntilUp", "assistLab" },
+			JOBS = { "startMex", "startEnergy", "lab", "energyStall", "energyUntilUp", "assistLab" },
 		},
 		{ on = "builder1", who = "builder1", JOBS = { "nano", "assistNano" } },
-		{ on = "builder1", who = "commander", JOBS = { "energyShort", "assistNano" } },
-		{ on = "nano", who = "commander", JOBS = { "llt" } },
-		{ on = "nano", who = "builder1", JOBS = { "baseRadar", "eco" } },
+		{ on = "builder1", who = "commander", JOBS = { "energyStall", "energyShort", "assistNano" } },
+		{ on = "nano", who = "commander", JOBS = { "energyStall", "baseRadar", "assistRadar", "llt", "assistLlt" } },
+		{ on = "nano", who = "builder1", JOBS = { "baseRadar", "assistRadar", "llt", "assistLlt", "eco" } },
 		{ on = "builder2", who = "builder2", JOBS = { "expand" } },
 	},
 }

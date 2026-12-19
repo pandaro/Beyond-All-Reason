@@ -331,15 +331,17 @@ end
 --the head of their queue, that unwait leaves), then they go on: unwait takes the WAIT away at once, in this turn (one
 --switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release, with
 --level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while TacticTM:T2LabsHeld (our lab
---of level 3 under way), level=2
+--of level 3 under way), level=2. Order 75 (pandaro): the T1 labs wait too in the opening while the team stalls
+--(TacticTM:OpeningPause), with no line t2 (TacticTM writes openpause)
 function LabsTM:hold(frame)
 	local tactictm = self.ai.tactictm
-	self:holdLevel(frame, 1, tactictm:T1LabsHeld())
+	local t2 = tactictm:T1LabsHeld()
+	self:holdLevel(frame, 1, t2 or tactictm:OpeningPause() ~= nil, not t2)
 	self:holdLevel(frame, 2, tactictm:T2LabsHeld())
 end
 
---the labs of the level (rec.holdLevel) wait if held, else go on (hold)
-function LabsTM:holdLevel(frame, level, held)
+--the labs of the level (rec.holdLevel) wait if held, else go on (hold); quiet: no line t2
+function LabsTM:holdLevel(frame, level, held, quiet)
 	local HELD = self.HELD
 	if not held and not HELD[level] then
 		return
@@ -367,7 +369,9 @@ function LabsTM:holdLevel(frame, level, held)
 				(frame - self.HELD_FRAME[level]) / 30
 			)
 		HELD[level], self.HELD_FRAME[level] = held, frame
-		self.ai.tactictm:t2Line(held and "hold" or "release", text)
+		if not quiet then
+			self.ai.tactictm:t2Line(held and "hold" or "release", text)
+		end
 	end
 end
 

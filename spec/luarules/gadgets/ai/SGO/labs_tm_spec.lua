@@ -183,6 +183,32 @@ describe("SGO LabsTM and LabsB", function()
 		)
 	end)
 
+	-- order 75 (pandaro): in the opening the lab waits while the team stalls
+	describe("the pause of the opening", function()
+		it("waits while TacticTM:OpeningPause says, with no line t2, and goes on after it", function()
+			finishLab()
+			local tactictm, pause = world.ai.tactictm, "metal" ---@type table, string?
+			tactictm.OpeningPause = function()
+				return pause
+			end
+			local function waits() -- the WAIT orders of the lab
+				local count = 0
+				for _, order in ipairs(ordersOf(LAB_ID)) do
+					count = count + (order.commands[1] == CMD.WAIT and 1 or 0)
+				end
+				return count
+			end
+			labstm:hold(1)
+			assert.same({ true, 1 }, { labstm.LABS[LAB_ID].held, waits() })
+			labstm:hold(2) -- still: no WAIT again
+			assert.equal(1, waits())
+			pause = nil
+			labstm:hold(3)
+			assert.is_false(labstm.LABS[LAB_ID].held)
+			assert.equal(0, #lines("%[SGO t2%]"))
+		end)
+	end)
+
 	describe("a batch of one builder", function()
 		it("asks the next when its unit goes in, not when it comes out: two builders, then units that fight", function()
 			world.ai.tactictm.BuilderBatch = nil -- the cadence of TacticTM (order 63)

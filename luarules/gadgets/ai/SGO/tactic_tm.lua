@@ -1,4 +1,5 @@
 shard_include("openings")
+shard_include("schedule")
 shard_include("toolbox")
 shard_include("utility")
 shard_include("trace")
@@ -687,6 +688,8 @@ function TacticTM:initOpening()
 		over = false,
 		frontX = nil, --the front point, once found
 		frontZ = nil,
+		pause = nil, --the resource that stalls, the lab waits (OpeningPause, order 75)
+		pauseFrame = 0, --when pause changed
 	}
 	self.JOBS = {} ---@type string[] what OpeningJobs gives
 	self.OUT_OF_SHARE = {} ---@type table<integer, boolean?> unit ID of the tower or radar of the base of the opening
@@ -779,6 +782,18 @@ end
 
 function WANTS.baseRadar(self)
 	return (self.OPENING.DONE.baseRadar or 0) == 0
+end
+
+function WANTS.assistRadar(self) --order 75: until the radar is finished
+	return not self.OPENING.EVENTS.radar
+end
+
+function WANTS.assistLlt(self) --order 75
+	return not self.OPENING.EVENTS.llt
+end
+
+function WANTS.energyStall(self) --order 75: while the lab waits for the stall (OpeningPause)
+	return self.OPENING.pause ~= nil
 end
 
 local function always()
@@ -876,7 +891,7 @@ function TacticTM:OpeningBuilt(job, unitID)
 	end
 end
 
---an event of the opening (lab, energyUp, nano, llt): the steps after it start, and the builders that help or wait look
+--an event of the opening (lab, energyUp, nano, radar, llt): the steps after it start, and the builders that help or wait look
 --again. The opening is over with the nano and the light laser tower
 function TacticTM:OpeningEvent(name)
 	local OPENING = self.OPENING
@@ -924,12 +939,56 @@ function TacticTM:OpeningBatch(rec, executor)
 	end
 end
 
-function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab
+function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab; the stall (watchPause)
 	local OPENING = self.OPENING
 	local up = OPENING.EVENTS.lab and not OPENING.EVENTS.energyUp
 	if up and not OPENING.over and self:EnergyUp() then
 		self:OpeningEvent("energyUp")
 	end
+	self:watchPause()
+end
+
+--the storage of the resource does not last a turn of SGO: level < (expense - income) * the seconds of a turn
+--(Schedule.STEP), of EconomyTM now
+local function stalls(economytm, resource)
+	local spent = economytm:Now(resource, "expense") - economytm:Now(resource, "income")
+	return economytm:Now(resource, "level") < spent * Schedule.STEP / Toolbox.SECOND
+end
+
+--order 75 (pandaro): only in the opening, while metal or energy stalls (stalls) the lab waits (LabsTM:hold) and the
+--commander makes energy (energyStall); then the lab goes on. The builders that help or wait look again. The black box:
+--"[SGO bb] <frame> <team> openpause event=pause res=metal level=12 expense=9.5 income=4.0" when the lab waits,
+--"event=resume res=metal ... seconds=14" when it goes on, of the resource that stalled
+function TacticTM:watchPause()
+	local OPENING, economytm = self.OPENING, self.ai.economytm
+	local pause = nil ---@type string?
+	if not OPENING.over then
+		pause = stalls(economytm, "metal") and "metal" or stalls(economytm, "energy") and "energy" or nil
+	end
+	if pause == OPENING.pause then
+		return
+	end
+	local frame, was = spGetGameFrame(), OPENING.pause
+	if DebugGM.BLACKBOX then
+		local res = pause or was --[[@as string]]
+		local text = string.format(
+			"event=%s res=%s level=%d expense=%.1f income=%.1f",
+			pause and "pause" or "resume",
+			res,
+			economytm:Now(res, "level"),
+			economytm:Now(res, "expense"),
+			economytm:Now(res, "income")
+		)
+		text = was and string.format("%s seconds=%d", text, (frame - OPENING.pauseFrame) / Toolbox.SECOND) or text
+		DebugGM.BB(frame, self.teamId, "openpause", text)
+	end
+	OPENING.pause, OPENING.pauseFrame = pause, frame
+	self.ai.builderstm:OpeningChanged()
+end
+
+--the resource that stalls in the opening (watchPause), nil if none: the lab waits (LabsTM:hold)
+function TacticTM:OpeningPause()
+	return self.OPENING.pause
 end
 
 --the energy income over what is asked, with what the labs that build nothing now ask when they build and what the

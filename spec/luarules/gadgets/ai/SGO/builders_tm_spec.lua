@@ -1220,6 +1220,14 @@ describe("SGO BuildersTM and BuildersB", function()
 			done(10)
 		end
 
+		-- after the first builder 21 is out: the nano by it, the radar of the base by the commander, the tower by 21
+		-- (order 75); the unit ID of the tower
+		local function throughBase()
+			done(21)
+			done(10)
+			return done(21)
+		end
+
 		it("starts with the extractors a short walk away, two energy buildings and the lab", function()
 			start()
 			commander:OwnerBuilt()
@@ -1285,12 +1293,15 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("assistNano", commander.need)
 			done(21)
 			assert.is_true(tactictm.OPENING.EVENTS.nano)
-			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
-			assert.are.equal("llt", commander.need)
-			assert.are.same({ -ids.armrad }, { (jobOf(21)) })
-			assert.are.equal("baseRadar", first.need)
-			assert.is_false(tactictm:OpeningOver())
+			-- order 75: together the radar of the base, then together the tower; who comes first builds, the other helps
+			assert.are.same({ -ids.armrad, "baseRadar" }, { (jobOf(10)), commander.need })
+			assert.are.same({ CMD.GUARD, 10, "assistRadar" }, { (jobOf(21)), select(2, orderOf(21, 1)), first.need })
 			done(10)
+			assert.is_true(tactictm.OPENING.EVENTS.radar)
+			assert.are.same({ -ids.armllt, "llt" }, { (jobOf(21)), first.need }) -- ready first: it helped
+			assert.are.same({ CMD.GUARD, "assistLlt" }, { (jobOf(10)), commander.need })
+			assert.is_false(tactictm:OpeningOver())
+			done(21)
 			assert.is_true(tactictm:OpeningOver())
 			assert.is_false(commander.opening) -- the utility: it expands
 		end)
@@ -1342,8 +1353,33 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.is_false(tactictm:OpeningOver())
 			SgoTeam.finished(world, 700)
 			assert.is_true(tactictm.OPENING.EVENTS.nano)
-			assert.is_false(tactictm:OpeningOver()) -- the tower of the base is still to come
-			assert.are.same({ -ids.armllt }, { (jobOf(10)) })
+			assert.is_false(tactictm:OpeningOver()) -- the radar and the tower of the base are still to come
+			assert.are.same({ -ids.armrad }, { (jobOf(10)) })
+		end)
+
+		-- order 75 (pandaro): in the opening, while metal or energy stalls, the lab waits and the commander makes energy
+		it("has the commander make energy while the metal stalls, with a line openpause; then the radar", function()
+			start()
+			throughStart()
+			out(21)
+			world.env.DebugGM.BLACKBOX = true
+			local function bb(text) -- the lines of the black box with text
+				local count = 0
+				for _, line in ipairs(world.echoes) do
+					count = count + (line:find("[SGO bb]", 1, true) and line:find(text, 1, true) and 1 or 0)
+				end
+				return count
+			end
+			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10 -- 6 a second over: 2 s
+			needsAt(20 * 30) -- the short average of EconomyTM has only these readings
+			assert.equal("metal", tactictm:OpeningPause())
+			done(21) -- the nano: the commander goes to energy, not to the radar
+			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
+			assert.equal(1, bb("openpause event=pause res=metal level=5 expense=10.0 income=4.0"))
+			world.metal = 500 -- enough for the turn
+			needsAt(40 * 30)
+			assert.is_nil(tactictm:OpeningPause())
+			assert.equal(1, bb("openpause event=resume res=metal"))
 		end)
 
 		it("has the second builder expand: the next extractor, as nextMex gives it (order 40)", function()
@@ -1359,8 +1395,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			start()
 			throughStart()
 			out(21)
-			done(21)
-			done(10)
+			throughBase()
 			assert.is_true(tactictm:OpeningOver())
 			assert.are.equal(0, select(2, tactictm:OpeningJobs(commander)))
 			assert.is_false(commander.opening)
@@ -1370,9 +1405,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			start()
 			throughStart()
 			out(21)
-			done(21) -- the nano
-			done(21) -- the radar of the base
-			local tower = done(10)
+			local tower = throughBase()
 			assert.are.equal("armllt", world.units[tower].name)
 			assert.are.equal(0, tactictm.spentDefence)
 			assert.is_true(tactictm.spentAll > 0)
@@ -1385,8 +1418,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			end
 			throughStart()
 			out(21)
-			done(21)
-			done(10)
+			throughBase()
 			assert.is_true(tactictm:OpeningOver())
 			assert.are_not.equal(-ids.armmex, (jobOf(10)))
 			buildingstm.MayWork = nil -- of the class again: everywhere, with no areas

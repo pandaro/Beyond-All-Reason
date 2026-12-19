@@ -830,11 +830,13 @@ local OPENING_INTENTS = {
 	startEnergy = ENERGY_INTENT,
 	energyUntilUp = ENERGY_INTENT,
 	energyShort = ENERGY_INTENT,
+	energyStall = ENERGY_INTENT,
 	converter = { job = "converter", pending = 1 },
 	mstorage = { job = "mstorage", pending = 1 },
 	nano = { job = "buildpower", pending = 1 },
 }
-local ASSISTS = { assistLab = true, assistNano = true } ---@type table<string, boolean> the jobs that help
+---@type table<string, boolean> the jobs that help
+local ASSISTS = { assistLab = true, assistNano = true, assistRadar = true, assistLlt = true }
 
 --the first job of the opening for the builder that it can do, taken: true if so. Of the ones before the job before,
 --if given
@@ -935,6 +937,14 @@ end
 
 function JOBS.assistNano(self, builder)
 	return self:tryAssist(builder, self.DEFS.nano)
+end
+
+function JOBS.assistRadar(self, builder) --order 75
+	return self:tryAssist(builder, self.DEFS.radar)
+end
+
+function JOBS.assistLlt(self, builder) --order 75
+	return self:tryAssist(builder, self.DEFS.llt)
 end
 
 function JOBS.llt(self, builder)
@@ -2033,10 +2043,13 @@ function BuildersTM:UnitBuilt(unit)
 	self:freeBound(unitID)
 end
 
---the events of the opening: the nano turret, and the light laser tower
+--the events of the opening: the nano turret, the radar (order 75: its helpers go to the tower) and the light laser
+--tower
 function BuildersTM:openingEvent(defID)
 	if defID == self.DEFS.nano then
 		self.ai.tactictm:OpeningEvent("nano")
+	elseif defID == self.DEFS.radar then
+		self.ai.tactictm:OpeningEvent("radar")
 	elseif defID == self.DEFS.llt then
 		self.ai.tactictm:OpeningEvent("llt")
 	end
