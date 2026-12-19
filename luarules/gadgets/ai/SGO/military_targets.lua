@@ -35,8 +35,8 @@ shard_include("utility")
 --  (the closest blob of the ground that hits the ground, its distance over its speed: blobSpeed), 0 at least; 1 with no
 --  enemy army known (or one with no speed known);
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
---  that fight: pushEstimate) * trust. It is tried over START_ESTIMATE, over ENTER if an enemy tower known covers the
---  point (towerAt), as before; one that builds only with a builder of the push (pushBuilder);
+--  that fight: pushEstimate) * trust. It is tried over START_ESTIMATE, at ENTER at least if an enemy tower known covers
+--  the point (towerAt), as before; one that builds only with a builder of the push (pushBuilder);
 --  boldness, from 0 to 1 = (mex + advantage + area + cover + labs + target + tech) / 6 (boldSignals): mex our
 --  extractors finished (of the alliance) over them and the enemy ones (EcoAM, the spots of the enemy); advantage the
 --  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
@@ -575,8 +575,8 @@ function MilitaryTM:pushVote(LINE)
 			T.vote = MilitaryTM.VoteOf(T.appetite, T.boldness, T.distance)
 		end
 		T.score = T.vote
-		local limit = T.defended and MilitaryTM.ENTER or MilitaryTM.START_ESTIMATE
-		T.try = T.success > limit and T.i ~= self.pushSkip
+		local tower = T.defended and T.success < MilitaryTM.ENTER --ENTER at least under a tower, as before
+		T.try = T.success > MilitaryTM.START_ESTIMATE and not tower and T.i ~= self.pushSkip
 		if T.try and MilitaryTM.TargetBuilds(T) then
 			if builder == nil then
 				builder = self:pushBuilder()

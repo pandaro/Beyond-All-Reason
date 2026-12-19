@@ -2106,7 +2106,8 @@ function BuildersTM:pushRepair()
 	if militarytm and militarytm.PushRepair then
 		x, z, _, move = militarytm:PushRepair()
 	end
-	self:pushExpander(x, z)
+	local builds = x ~= nil and militarytm:PushBuilds() --order 67: the expander only where the push builds
+	self:pushExpander(builds and x or nil, z)
 	local buildingstm = self.ai.buildingstm
 	for _, builder in ipairs(self.LIST) do
 		local unitX, _, unitZ = spGetUnitPosition(builder.id)
@@ -2175,15 +2176,21 @@ end
 
 --the job of the expander of the push (order 53): until the push arrives, and while an enemy tower known covers the spot
 --(order 56: the group destroys it first; MilitaryTM:towerOn), it waits, and repairs with it (pushRepair);
---then the extractor of the spot of the push and its tower (pairStart). True if so; false once the spot is ours (or
---promised to us): its jobs as before
+--then the extractor of the spot of the push and its tower (pairStart). Order 67, what is still to build at the target
+--(MilitaryTM:pushNeeds): its spot, else its geo (pushGeo) and its tower, else a tower that covers its breach or choke
+--(pushTower). True if so; false once nothing is left to build (or promised to us): its jobs as before
 function BuildersTM:pushJob(builder)
 	local militarytm, buildingstm, defID = self.ai.militarytm, self.ai.buildingstm, self.DEFS.mex
-	local k = militarytm.pushArrived and militarytm.pushSpot
-	if not k or militarytm:towerOn(k) then
+	local arrived = militarytm.pushArrived and militarytm.PUSH
+	local k = arrived and militarytm.pushSpot
+	if not arrived or k and militarytm:towerOn(k) then
 		builder:Wait()
 		return true
-	elseif buildingstm.SPOT_STATE[k] ~= 0 or not defID or not self:builds(builder, defID) then
+	elseif not k and militarytm.pushGeo then
+		return self:pushGeo(builder, militarytm.pushGeo)
+	elseif not k and militarytm.pushTowerX then
+		return self:pushTower(builder, militarytm.pushTowerX, militarytm.pushTowerZ)
+	elseif not k or buildingstm.SPOT_STATE[k] ~= 0 or not defID or not self:builds(builder, defID) then
 		return false
 	end
 	local key, x, z = buildingstm:TakeSpot(k, defID, builder.id)
@@ -2194,5 +2201,33 @@ function BuildersTM:pushJob(builder)
 	builder:Build("mex", key, defID, x, z)
 	builder.need = "push"
 	self:pairStart(builder)
+	return true
+end
+
+--order 67: the geothermal of the geo g of the push and its tower (pairStart); it waits if the engine says no there;
+--false if it cannot make one
+function BuildersTM:pushGeo(builder, g)
+	local defID = self.DEFS.geo
+	if not defID or not self:builds(builder, defID) then
+		return false
+	end
+	local key, x, z = self.ai.buildingstm:TakeGeo(g, defID, builder.id)
+	if not key then
+		builder:Wait()
+		return true
+	end
+	builder:Build("geo", key, defID, x, z)
+	builder.need = "push"
+	self:pairStart(builder)
+	return true
+end
+
+--order 67: a tower that covers the breach or the choke of the push at x, z (mexTower, as the tower of the push: ahead of
+--the line); it waits with none
+function BuildersTM:pushTower(builder, x, z)
+	builder.pairPush = true
+	if not self:mexTower(builder, x, z) then
+		builder:Wait()
+	end
 	return true
 end

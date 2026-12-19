@@ -1855,6 +1855,18 @@ function SgoTeam.military()
 		M.nextID = M.nextID + 1
 		return M.nextID
 	end
+
+	-- order 67: the target of a push as the vote makes it, a free spot k at x, z (its cell), success 2
+	function M.spotTarget(k, x, z)
+		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, chokeWidth = 0, material = 0, success = 2 }
+		for _, kind in ipairs(world.env.MilitaryTM.TARGET_KINDS) do
+			T[kind] = 0
+		end
+		T.mex, T.kind, T.i, T.x, T.z = 1, "mex", world.grid:RawPosToIndex(x, z), x, z
+		local POS = world.grid.CELLS[T.i].POS
+		T.centreX, T.centreZ = POS.x, POS.z
+		return T
+	end
 	return M
 end
 

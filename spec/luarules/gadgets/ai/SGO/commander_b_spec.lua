@@ -1038,6 +1038,9 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.militarytm.WorkNear = function() -- order 59: nothing to do where it stands
 				return false
 			end
+			world.ai.militarytm.PushBuilds = function() -- order 67: the push builds there, its expander goes
+				return PUSH ~= nil
+			end
 			commander.step = 2
 			world.orders = {}
 		end)
@@ -1088,7 +1091,7 @@ describe("SGO CommanderB (order 49)", function()
 			"the expander closest to the push goes with it, and makes the extractor of the spot once it arrives",
 			function()
 				local militarytm = world.ai.militarytm
-				militarytm.pushSpot, militarytm.pushArrived = nil, false
+				militarytm.pushSpot, militarytm.pushArrived, militarytm.PUSH = nil, false, nil
 				SgoTeam.place(world, 21, "armck", 1, 700, 384)
 				SgoTeam.place(world, 22, "armck", 1, 300, 384)
 				SgoTeam.place(world, 23, "armck", 1, 750, 384)
@@ -1109,7 +1112,7 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ true, nil }, { near.waiting, near.job })
 				builderstm:pushRepair()
 				assert.equal(1, #world.orders)
-				militarytm.pushSpot, militarytm.pushArrived = 3, true -- arrived at 1000, 700
+				militarytm.pushSpot, militarytm.pushArrived, militarytm.PUSH = 3, true, {} -- arrived at 1000, 700
 				militarytm.towerOn = function() -- order 56: an enemy tower covers the spot, it waits
 					return true
 				end

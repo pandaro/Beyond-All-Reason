@@ -186,7 +186,7 @@ end
 function MilitaryTM:huntKinds(key, x, z, speed, passed)
 	local LAB, LINE, PUSH, HUNTERS = self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH, self.HUNTERS
 	local labs, lines, pushes, hunters, force = 0, 0, 0, 0, 0
-	local mapgm, push = self.ai.mapgm, self.pushSpot
+	local mapgm, push = self.ai.mapgm, self.PUSH ~= nil
 	for _, SQUAD in ipairs(self.SQUADS) do
 		local free = SQUAD.state == "forming" and not SQUAD.MISSION and not SQUAD.gone and SQUAD.mtype ~= "air"
 		for _, behaviour in ipairs(free and SQUAD.MEMBERS or NONE) do
@@ -338,8 +338,8 @@ end
 --and how many stay (the units of its line still at its post; of the front line in line, while it gathers); the push,
 --or the gather, ends with none left
 function MilitaryTM:huntRecall(back, frame)
-	local push = self.pushSpot
-	local k = push or self.gatherSpot
+	local push = self.PUSH ~= nil
+	local T = self.PUSH or self.GATHER
 	local LINE = self.LINES[FRONT_KEY]
 	local count, metal, left = LINE and LINE.count or 0, LINE and LINE.force or 0, 0
 	for n = 1, count do
@@ -347,7 +347,7 @@ function MilitaryTM:huntRecall(back, frame)
 		left = left + ((behaviour.post == FRONT_KEY and (push or behaviour.inLine)) and 1 or 0)
 	end
 	if DebugGM.BLACKBOX then
-		self:pushText(k, "recall", frame, count, metal, 0, 0, 0, nil, string.format(" back=%d left=%d", back, left))
+		self:pushText(T, "recall", frame, count, metal, 0, 0, 0, nil, string.format(" back=%d left=%d", back, left))
 	end
 	if left > 0 then
 		return

@@ -327,4 +327,52 @@ describe("SGO military_targets", function()
 			end)
 		end)
 	end)
+
+	-- the push ends when its target is done (4, MilitaryTM:pushFinished)
+	describe("the end (4)", function()
+		local function target(X, Z) -- a target in the cell with nothing to build
+			local x, z = centre(X, Z)
+			local T = M.spotTarget(0, x, z)
+			T.spotCount, T.mex = 0, 0
+			return T
+		end
+
+		it("the enemy buildings of the cell destroyed: done", function()
+			local id = building("armfus", 2, 3)
+			local T = target(2, 3)
+			assert.is_false(militarytm:pushFinished(T))
+			world.statics[id] = nil
+			assert.is_true(militarytm:pushFinished(T))
+		end)
+
+		it("the enemy builder out of the cell: done", function()
+			local ENEMY = enemy("armck", 2, 3)
+			local T = target(2, 3)
+			assert.is_false(militarytm:pushFinished(T))
+			ENEMY.INDEX = cell(1, 3)
+			assert.is_true(militarytm:pushFinished(T))
+		end)
+
+		it("the breach: done when a tower of ours finished covers it", function()
+			local T = target(2, 3)
+			T.breach = 1
+			local tower ---@type string?
+			world.ai.alliesam.TeamCovers = function(_, _, _, _, _, finished)
+				return tower == "finished" or tower == "building" and not finished
+			end
+			assert.is_false(militarytm:pushFinished(T))
+			tower = "building"
+			assert.is_false(militarytm:pushFinished(T))
+			tower = "finished"
+			assert.is_true(militarytm:pushFinished(T))
+		end)
+
+		it("the wrecks of the cell: done when none is left", function()
+			local T = target(1, 3)
+			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
+			assert.is_false(militarytm:pushFinished(T))
+			world.wrecks = {}
+			assert.is_true(militarytm:pushFinished(T))
+		end)
+	end)
 end)
