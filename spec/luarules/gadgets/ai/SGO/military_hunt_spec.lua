@@ -112,6 +112,31 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines(START))
 		end)
 
+		it("order 70: the IDs of the prey; at the control why=lost what became of them", function()
+			blob(7, 2, 3, 20)
+			local i = cell(2, 3)
+			local SETS = { [11] = "los", [12] = "ghost", [13] = "radar", [14] = "los" } -- 14 dies, 13 is a dot
+			for id, set in pairs(SETS) do
+				world.enemies[#world.enemies + 1] = { id = id, INDEX = i, layer = "G", set = set }
+				world.enemyUnits[id] = world.enemies[#world.enemies]
+				world.units[id] = { dying = false }
+			end
+			hunt(100)
+			assert.equal(4, militarytm.HUNTS[1].idCount)
+			world.blobs.G = {}
+			world.units[14] = nil -- dead
+			world.enemyUnits[14].INDEX = nil
+			world.blobs.G[1] = M.newBlob(9, 700, 100, 30) -- another blob, away from the cell of the prey
+			world.enemyUnits[12].INDEX = world.grid:RawPosToIndex(700, 100)
+			hunt(130)
+			assert.equal(
+				1,
+				#M.lines(
+					"hunt event=control key=%-3 .* why=lost ids=4 alive=3 los=1 radar=1 ghost=1 inblob=1 other=9 out=0"
+				)
+			)
+		end)
+
 		it(
 			"none with no free path, closer to its start than to the wait point, or the wait point in another lane",
 			function()

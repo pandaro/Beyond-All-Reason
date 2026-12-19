@@ -25,7 +25,9 @@
 --where it was last, not hunted, is the same group under another name (order 54ter): the hunt follows it. A line hunt
 --in the black box at the start, at every control (event=control, why weak or lost), when it goes, and at the end (with
 --the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
---(huntRadar)
+--(huntRadar). Order 70 (the black box only, the game does not change): the IDs of the units of the prey, marked while
+--its blob is found (huntMark), and at the control why=lost how many are alive, in the los, on the radar, ghosts, in
+--another blob
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro)
@@ -108,6 +110,7 @@ function MilitaryTM:huntLook(frame)
 		local passed, x, z = HUNT.passed, HUNT.x, HUNT.z ---@type boolean?, number, number
 		if BLOB then
 			HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.lostFrame = BLOB.id, BLOB.POS.x, BLOB.POS.z, nil
+			self:huntMark(HUNT, BLOB)
 			passed, x, z = self:huntPoint(BLOB)
 			if passed == nil then
 				passed, x, z = false, HUNT.x, HUNT.z
@@ -143,6 +146,8 @@ function MilitaryTM:huntLook(frame)
 				HUNT.blobX, HUNT.blobZ = BLOB.POS.x, BLOB.POS.z
 				HUNT.units, HUNT.killed, HUNT.lost, HUNT.started = 0, 0, 0, false
 				HUNT.controlFrames, HUNT.controlFrame = 0, 0
+				HUNT.IDS, HUNT.idCount = {}, 0
+				self:huntMark(HUNT, BLOB)
 				if self:huntUnits(HUNT, BLOB, frame) then
 					self.nextHunt = self.nextHunt - 1
 					HUNTS[#HUNTS + 1] = HUNT
@@ -161,6 +166,58 @@ function MilitaryTM:huntNext(HUNT)
 		return BLOB
 	end
 	return nil
+end
+
+--order 70 (black box only): the enemy units of the ground in the cells of the blob, their IDs in HUNT.IDS (used again),
+--HUNT.idCount of them: what the hunt hunts, to see if the blob lost is its units gone or only the blob made again
+function MilitaryTM:huntMark(HUNT, BLOB)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local IDS, count, blobsam = HUNT.IDS, 0, self.ai.blobsam
+	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
+		if
+			ENEMY.INDEX
+			and ENEMY.layer == "G"
+			and not ENEMY.unknownPlace
+			and blobsam:BlobAt("G", ENEMY.INDEX) == BLOB
+		then
+			count = count + 1
+			IDS[count] = ENEMY.id
+		end
+	end
+	HUNT.idCount = count
+end
+
+--what became of the IDs marked, for the line control why=lost: " ids=N alive=N los=N radar=N ghost=N inblob=N other=ID"
+--(alive: not dead; los, radar, ghost: the set of EnemyAM; inblob: in a blob of the ground now, other: the one with
+--most of them, 0 if none; out: alive and in no set, the pile or gone from our sight)
+function MilitaryTM:huntLostText(HUNT)
+	local enemyam, blobsam = self.ai.enemyam, self.ai.blobsam
+	local alive, los, radar, ghost, inblob, out = 0, 0, 0, 0, 0, 0
+	local PER, other, most = {}, 0, 0 --once a hunt: a table is fine
+	for n = 1, HUNT.idCount do
+		local id = HUNT.IDS[n]
+		if enemyam:Alive(id) then
+			alive = alive + 1
+			local ENEMY = enemyam.ENEMIES[id]
+			local set = ENEMY and ENEMY.set
+			los = los + (set == "los" and 1 or 0)
+			radar = radar + (set == "radar" and 1 or 0)
+			ghost = ghost + (set == "ghost" and 1 or 0)
+			out = out + (ENEMY and 0 or 1)
+			local BLOB = ENEMY and ENEMY.INDEX and blobsam:BlobAt("G", ENEMY.INDEX)
+			if BLOB then
+				inblob = inblob + 1
+				PER[BLOB.id] = (PER[BLOB.id] or 0) + 1
+				if PER[BLOB.id] > most then
+					other, most = BLOB.id, PER[BLOB.id]
+				end
+			end
+		end
+	end
+	local text = " ids=%d alive=%d los=%d radar=%d ghost=%d inblob=%d other=%d out=%d"
+	return string.format(text, HUNT.idCount, alive, los, radar, ghost, inblob, other, out)
 end
 
 function MilitaryTM:huntOf(blobId) --the hunt of the blob, nil if none
@@ -332,6 +389,7 @@ function MilitaryTM:huntControl(HUNT, why, frame)
 	local line ---@type string
 	if why then
 		line = string.format("event=control key=%d x=%d z=%d why=%s", HUNT.key, HUNT.controlX, HUNT.controlZ, why)
+		line = why == "lost" and line .. self:huntLostText(HUNT) or line
 	else
 		local units, force = LINE and LINE.count or 0, LINE and LINE.force or 0
 		line = string.format("event=go key=%d units=%d force=%d seconds=%.1f", HUNT.key, units, force, seconds)
@@ -424,8 +482,7 @@ function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local text =
-		"event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d force=%d"
+	local text = "event=start key=%d x=%d z=%d enemies=%d metal=%d seen=%s passed=%s lab=%d line=%d push=%d force=%d"
 	local line = string.format(
 		text,
 		HUNT.key,
