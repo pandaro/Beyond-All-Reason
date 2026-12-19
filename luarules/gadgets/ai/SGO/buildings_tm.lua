@@ -533,6 +533,28 @@ function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
 	return count
 end
 
+--order 67: the geo spots of a push for a builder of type UNIT from x, z, as the metal spots of PushSpots: in the lane,
+--past the line, free (GEO_STATE, EcoAM, TakenBy) or of the enemy, reached from x, z. In OUT, in the order of GEOS; how
+--many
+function BuildingsTM:PushGeos(UNIT, x, z, OUT)
+	local ecoam, mapgm, count = self.ai.ecoam, self.ai.mapgm, 0 ---@type table, table, integer
+	for g, spot in ipairs(self.GEOS) do
+		local state = self.GEO_STATE[g] == 0 and ecoam:SpotState(spot)
+		local keep = (state == "free" or state == "enemy") and self:InLane(spot.x, spot.z)
+		keep = keep and self:Passed(spot.x, spot.z) == false
+		if keep then
+			local _, whose = self:TakenBy(spot.x, spot.z)
+			keep = whose ~= "ally" and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z)
+		end
+		if keep then
+			count = count + 1
+			OUT[count] = g
+		end
+	end
+	Toolbox.ClearTail(OUT, count)
+	return count
+end
+
 --the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
 --and behind the line (Passed, order 53; any without a line): the closest, its place and x, z; nil if none
 function BuildingsTM:FreeGeo(UNIT, x, z)

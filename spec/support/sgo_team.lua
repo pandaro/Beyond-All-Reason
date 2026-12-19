@@ -893,6 +893,10 @@ local function newAI(world)
 		Age = function()
 			return 0
 		end,
+		-- order 67: every cell was seen, but the ones of world.unseen
+		Seen = function(_, i)
+			return not (world.unseen and world.unseen[i])
+		end,
 		-- we know a cell (radar, sight, seen of late): but the cells of world.unknown
 		Known = function(_, i)
 			return not (world.unknown and world.unknown[i])
@@ -1693,6 +1697,9 @@ function SgoTeam.military()
 	world.ai.scoutedam = {
 		Age = function(_, i)
 			return world.ages[i] or 100
+		end,
+		Seen = function(_, i) -- order 67: every cell was seen, but the ones of world.unseen
+			return not (world.unseen and world.unseen[i])
 		end,
 		Unscouted = function()
 			return 0

@@ -224,6 +224,7 @@ function MilitaryTM:Init()
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self:initEscort()
 	self:initHunt()
+	self:initTargets()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.Init then
@@ -1064,6 +1065,7 @@ shard_include("military_attack")
 shard_include("military_arc")
 shard_include("military_defense")
 shard_include("military_escort")
+shard_include("military_targets")
 shard_include("military_hunt")
 shard_include("military_raid")
 shard_include("military_air")
