@@ -550,14 +550,11 @@ function BuildersTM:commanderText() --what the commander does, for the line post
 end
 
 --order 62 (pandaro): the lab of level 3 when it is due (TacticTM:T3Due), by a builder of level 2 that builds it, the eco
---of level 2 first (another only without one), no very big building under way (bigWait, order 75), in the cell of
---PlacementTM:T3Place: true if taken
+--of level 2 first (another only without one), in the cell of PlacementTM:T3Place: true if taken
 function BuildersTM:tryT3(builder)
 	local tactictm = self.ai.tactictm
 	local defID = tactictm:T3Lab(builder)
 	if not defID or builder.post ~= "eco" and self:holder(2, "eco") or not tactictm:T3Due() then
-		return false
-	elseif self:bigWait(builder, defID) then
 		return false
 	end
 	local key, x, z, cell, touches = self.ai.placementtm:T3Place(defID, builder)
