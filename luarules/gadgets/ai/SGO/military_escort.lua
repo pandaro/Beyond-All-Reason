@@ -1785,19 +1785,17 @@ function MilitaryTM:pushLine(LINE, T, event, frame, estimate)
 end
 
 --order 70 (pandaro: why do the pushes leave? the black box only): the numbers of the last look at the target in the
---lines arrive, hold, leave and exit: " est=0.85 trust=0.00 age=45 arrival=12.3 seen=n enemy=800 blobs=2": the estimate
---without the trust, the trust, the age of what we know of the target (0 seen now), the seconds the closest enemy army
---takes to come (-1 if none, or its speed not known), if its cell is in sight or on the radar now, the metal of the mobile
+--lines arrive, hold, leave and exit: " est=0.85 trust=0.00 age=45 seen=n enemy=800 blobs=2": the estimate
+--without the trust, the trust, the age of what we know of the target (0 seen now), if its cell is in sight or on the radar now, the metal of the mobile
 --enemies in the estimate and how many blobs. -1 for what was not looked at yet
 function MilitaryTM:pushWhy(T)
-	local text = " est=%.2f trust=%.2f age=%d arrival=%.1f seen=%s enemy=%d blobs=%d"
+	local text = " est=%.2f trust=%.2f age=%d seen=%s enemy=%d blobs=%d"
 	local estimate = mathMin(T.estimate or -1, 99)
 	return string.format(
 		text,
 		estimate,
 		T.trust or -1,
 		T.age or -1,
-		T.arrival and T.arrival < HUGE and T.arrival or -1,
 		T.seen and "y" or "n",
 		T.enemy or -1,
 		T.blobs or -1

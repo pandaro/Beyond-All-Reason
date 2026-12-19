@@ -52,6 +52,11 @@ describe("SGO military_targets", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
+		world.ages = setmetatable({}, {
+			__index = function()
+				return 0
+			end,
+		}) -- seen now, trust 1 (order 71)
 		buildingstm, builderstm = world.ai.buildingstm, world.ai.builderstm
 		builderstm.FACTION = { builder = "armck" }
 		SPOTS = {}
@@ -132,7 +137,8 @@ describe("SGO military_targets", function()
 		it("the open breach, an open choke (its neck the point), the wrecks", function()
 			builderstm.BREACH_X[1], builderstm.BREACH_Z[1], builderstm.breachCount = centre(2, 3)
 			builderstm.breachCount = 1
-			builderstm.CHOKE_X[1], builderstm.CHOKE_Z[1], builderstm.CHOKE_W[1], builderstm.chokeCount = 800, 700, 300, 1
+			builderstm.CHOKE_X[1], builderstm.CHOKE_Z[1], builderstm.CHOKE_W[1], builderstm.chokeCount =
+				800, 700, 300, 1
 			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
 			local OUT = candidates()
 			assert.same({ [cell(2, 3)] = "breach", [cell(4, 3)] = "choke", [cell(1, 3)] = "wreck" }, OUT)
@@ -192,7 +198,11 @@ describe("SGO military_targets", function()
 		it("an enemy builder: (metal + build power) * 0.75 of level 1, * 0.5 of level 2, * 1 a commander", function()
 			assert.near((110 + 80) * 0.75, militarytm.BuilderValue(world.DEFS[world.ids.armck]), 1e-9)
 			assert.near((470 + 210) * 0.5, militarytm.BuilderValue(world.DEFS[world.ids.armack]), 1e-9)
-			assert.near(1300, militarytm.BuilderValue({ category = "commander", metalCost = 1000, buildSpeed = 300 }), 1e-9)
+			assert.near(
+				1300,
+				militarytm.BuilderValue({ category = "commander", metalCost = 1000, buildSpeed = 300 }),
+				1e-9
+			)
 		end)
 
 		it("a cell sums all: a fusion and its wrecks; a free spot as our extractor with our builder", function()
@@ -210,13 +220,21 @@ describe("SGO military_targets", function()
 	describe("the vote (3)", function()
 		it("appetite: the richest 1, nothing 0, choke and breach 1 each more", function()
 			local Appetite = militarytm.Appetite
-			assert.same({ 1, 0, 2, 3 }, { Appetite(500, 500, 0, 0), Appetite(0, 500, 0, 0), Appetite(0, 500, 1, 1), Appetite(500, 500, 1, 1) })
+			assert.same(
+				{ 1, 0, 2, 3 },
+				{ Appetite(500, 500, 0, 0), Appetite(0, 500, 0, 0), Appetite(0, 500, 1, 1), Appetite(500, 500, 1, 1) }
+			)
 			assert.near(math.log(51) / math.log(501), Appetite(50, 500, 0, 0), 1e-9)
 		end)
 
-		it("trust: age 0 is 1, the age of the arrival 0, no enemy army 1", function()
-			assert.same({ 1, 0, 1, 0.5 }, { militarytm.Trust(0, 30), militarytm.Trust(30, 30), militarytm.Trust(30, nil), militarytm.Trust(15, 30) })
-			assert.equal(0, militarytm.Trust(60, 30)) -- not under 0
+		it("trust (order 71): 1 - age over the time of the game, from 0 to 1", function()
+			assert.same({ 1, 0, 0.5, 0, 1 }, {
+				militarytm.Trust(0, 600),
+				militarytm.Trust(600, 600), -- never seen
+				militarytm.Trust(300, 600),
+				militarytm.Trust(900, 600), -- not under 0
+				militarytm.Trust(0, 0),
+			})
 		end)
 
 		it("boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; from 0 to 1 (no labs: order 69)", function()
@@ -278,39 +296,25 @@ describe("SGO military_targets", function()
 				world.ai.builderstm.LIST = { { isCommander = true, ready = true } } -- who takes a spot
 			end)
 
-			it("success: trust 0.5 halves the estimate", function()
-				spot(5, 600, 600)
-				militarytm:pushCandidates()
-				local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
-				local x, z = centre(4, 3)
-				world.blobs.G[1] = M.newBlob(40, x, z, 10) -- far from the cell: not in the estimate
-				militarytm.blobSpeed = function()
-					return 10
+			it(
+				"trust (order 71): seen now 1; never seen 0; seen 300 s ago at 600 s, 0.5 (the estimate over it)",
+				function()
+					spot(5, 600, 600)
+					militarytm:pushCandidates()
+					local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+					world.frame = 600 * 30
+					world.ages[T.i] = 300 * 30 -- frames
+					militarytm:pushSuccess(LINE, T)
+					assert.near(0.5, T.trust, 1e-9)
+					assert.near(1, T.success, 1e-9)
+					world.ages[T.i] = 600 * 30 -- never seen
+					militarytm:pushSuccess(LINE, T)
+					assert.same({ 0, 0 }, { T.trust, T.success })
+					world.covered = { [T.i] = true } -- in our sight now
+					militarytm:pushSuccess(LINE, T)
+					assert.same({ 1, 2 }, { T.trust, T.success })
 				end
-				local arrival = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2) / 10
-				world.ages[T.i] = arrival / 2 * 30 -- frames
-				militarytm:pushSuccess(LINE, T)
-				assert.near(0.5, T.trust, 1e-9)
-				assert.near(1, T.success, 1e-9)
-			end)
-
-			it("trust (order 68): a cell in our sight now is age 0, trust 1; one seen 30 s ago, their army at 10 s, 0", function()
-				spot(5, 600, 600)
-				militarytm:pushCandidates()
-				local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
-				local x, z = centre(4, 3)
-				world.blobs.G[1] = M.newBlob(40, x, z, 10)
-				local distance = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2)
-				militarytm.blobSpeed = function()
-					return distance / 10 -- 10 s to come
-				end
-				world.ages[T.i] = 30 * 30 -- seen 30 s ago
-				militarytm:pushSuccess(LINE, T)
-				assert.same({ 0, 0 }, { T.trust, T.success })
-				world.covered = { [T.i] = true } -- in our sight now
-				militarytm:pushSuccess(LINE, T)
-				assert.same({ 1, 2 }, { T.trust, T.success })
-			end)
+			)
 
 			it("the enemy armies closer to the cell than ours, out of its fight, are in its estimate", function()
 				world.blobs.G[1] = M.newBlob(40, 700, 700, 150) -- closer to 600, 600 than the line

@@ -48,6 +48,11 @@ describe("SGO military_escort", function()
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
+		world.ages = setmetatable({}, {
+			__index = function()
+				return 0
+			end,
+		}) -- seen now, trust 1 (order 71)
 		buildingstm = world.ai.buildingstm
 		list = M.army(4)
 		M.atBase(list)
@@ -1042,12 +1047,7 @@ describe("SGO military_escort", function()
 			postTurn()
 			assert.is_nil(pushed())
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=exit .* end=exit$"))
-			assert.equal(
-				1,
-				#M.lines(
-					"event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ arrival=%-1%.0 seen=%a enemy=%d+ blobs=%d+ cell"
-				)
-			)
+			assert.equal(1, #M.lines("event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ seen=%a enemy=%d+ blobs=%d+ cell"))
 			assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio"))
 		end)
 
@@ -1185,10 +1185,7 @@ describe("SGO military_escort", function()
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
 			)
 			-- order 70: the numbers of the last look at the target (none yet: -1)
-			assert.equal(
-				2,
-				#M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 arrival=%-1%.0 seen=n enemy=%-1 blobs=%-1")
-			)
+			assert.equal(2, #M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 seen=n enemy=%-1 blobs=%-1"))
 		end)
 
 		-- order 53: the spot of the push a point of the line from its arrive to its end
