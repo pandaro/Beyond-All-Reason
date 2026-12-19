@@ -91,6 +91,31 @@ function BuildingsTM:MayWork(x, z)
 	return self:InLane(x, z) and (self:InArea(x, z) or self:Passed(x, z) == true)
 end
 
+--order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane past the line (Passed
+--false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line) <= the boldness of
+--the team (BuildersTM:boldNow), p as FootPart, the one of the line that of the cell of its closest point (ClosestFront).
+--With the boldness 0, and without a line, never: as before
+function BuildingsTM:BoldReach(x, z)
+	if not self:InLane(x, z) or self:Passed(x, z) ~= false then
+		return false
+	end
+	local lineX, lineZ = self:ClosestFront(x, z)
+	local grid = self.ai.gridgm
+	local line = lineX and grid:RawPosToIndex(lineX, lineZ)
+	local here = grid:RawPosToIndex(x, z)
+	local pLine, pHere = line and self:FootPart(line), here and self:FootPart(here)
+	if not (pLine and pHere) or pLine >= 1 then
+		return false
+	end
+	local bold = self.ai.builderstm:boldNow()
+	return bold > 0 and (pHere - pLine) / (1 - pLine) <= bold
+end
+
+--where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach)
+function BuildingsTM:MexMayWork(x, z)
+	return self:MayWork(x, z) or self:BoldReach(x, z)
+end
+
 local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
 	local least = math.huge
 	for team, START in pairs(PLAYERS.STARTS) do

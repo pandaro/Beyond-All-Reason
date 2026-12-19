@@ -39,6 +39,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			return 4
 		end
+		buildingstm.AREA = buildingstm.LANE -- the lane is the area where a test says nothing else (order 74: MexMayWork)
 		MIDDLE = {}
 		buildingstm.Middle = function(_, i)
 			return MIDDLE[i] or 0
@@ -141,6 +142,14 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.enemyam.LIST[1] = { UNIT = world.DEFS[world.ids.armwar], x = 900, z = 500 }
 			assert.is_true(commander:expand())
 			assert.same({ false, 1000, 700 }, { commander.towerAhead, commander.x, commander.z })
+		end)
+
+		it("takes no spot of its lane out of its area, with no boldness (order 74)", function()
+			buildingstm.areaMade = true
+			buildingstm.AREA = {}
+			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)] = true, true
+			MIDDLE[cell(4, 2)] = 1
+			assert.is_false(commander:expand())
 		end)
 
 		it("takes only a spot of its lane", function()

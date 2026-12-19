@@ -1137,6 +1137,29 @@ describe("SGO BuildingsTM", function()
 			assert.is_false(buildingstm:MayWork(100, 700)) -- the lane of the ally
 		end)
 
+		it("takes an extractor past the line by the boldness (order 74)", function()
+			buildingstm:Update()
+			local grid, bold = world.ai.gridgm, 0
+			buildingstm.FootPart = function(_, i) -- p grows across
+				return grid.CELLS[i].POS.x / 1000
+			end
+			world.ai.builderstm.boldNow = function()
+				return bold
+			end
+			local lineX, lineZ = buildingstm:ClosestFront(800, 100)
+			local pLine = buildingstm:FootPart(grid:RawPosToIndex(lineX, lineZ))
+			local need = (buildingstm:FootPart(grid:RawPosToIndex(800, 100)) - pLine) / (1 - pLine)
+			assert.is_true(need > 0)
+			assert.is_false(buildingstm:MexMayWork(800, 100)) -- boldness 0: as before
+			bold = need - 0.01
+			assert.is_false(buildingstm:MexMayWork(800, 100))
+			bold = need
+			assert.is_true(buildingstm:MexMayWork(800, 100))
+			assert.is_true(buildingstm:MayWork(300, 100) and buildingstm:MexMayWork(300, 100))
+			bold = 1
+			assert.is_false(buildingstm:MexMayWork(100, 700)) -- the lane of the ally, never
+		end)
+
 		it(
 			"is made again when a team of the alliance dies: alone, all our half (the cell of 384, 640 is as far from the enemy: not ours) and all the map",
 			function()

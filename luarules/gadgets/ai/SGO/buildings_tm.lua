@@ -495,7 +495,8 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 		local distance = (spot.x - x) ^ 2 + (spot.z - z) ^ 2
 		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
-		open = open and self:MayWork(spot.x, spot.z) and self:Passed(spot.x, spot.z) ~= false
+		open = open and self:MexMayWork(spot.x, spot.z)
+		open = open and (self:Passed(spot.x, spot.z) ~= false or self:BoldReach(spot.x, spot.z))
 		open = open and not self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
 		local _, whose = nil, nil ---@type string?, string?
 		if open then
@@ -629,6 +630,24 @@ function BuildingsTM:Retake(key, defID, builderID)
 	return self:TakeSpot(-key, defID, builderID)
 end
 
+--order 74, the black box: a spot taken past the line by the boldness: "[SGO bb] <frame> <team> mexbold spot=12 p=0.62
+--line=0.55 bold=0.40": p of the spot and of the line there (FootPart), the boldness of the team (BoldReach)
+function BuildingsTM:boldLine(spot, k)
+	if not self:BoldReach(spot.x, spot.z) then
+		return
+	end
+	local grid = self.ai.gridgm
+	local lineX, lineZ = self:ClosestFront(spot.x, spot.z)
+	local pHere = self:FootPart(grid:RawPosToIndex(spot.x, spot.z))
+	local pLine = self:FootPart(grid:RawPosToIndex(lineX, lineZ))
+	DebugGM.BB(
+		spGetGameFrame(),
+		self.teamId,
+		"mexbold",
+		string.format("spot=%d p=%.2f line=%.2f bold=%.2f", k, pHere or -1, pLine or -1, self.ai.builderstm:boldNow())
+	)
+end
+
 --the spot k promised to builderID for the extractor defID; its key and x, z, nil if the engine says no
 function BuildingsTM:TakeSpot(k, defID, builderID)
 	local spot = self.SPOTS[k] ---@type table
@@ -637,6 +656,7 @@ function BuildingsTM:TakeSpot(k, defID, builderID)
 	end
 	self.SPOT_STATE[k] = -builderID
 	self:DrawDebug()
+	self:boldLine(spot, k)
 	return -k, spot.x, spot.z
 end
 

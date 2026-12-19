@@ -146,7 +146,7 @@ function PlacementTM:behindLine(SPOTS, count)
 	local buildingstm, kept = self.ai.buildingstm, 0
 	for n = 1, count do
 		local x, z = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:Passed(x, z) ~= false then
+		if buildingstm:Passed(x, z) ~= false or buildingstm:BoldReach(x, z) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end
@@ -263,7 +263,7 @@ function PlacementTM:keepArea(SPOTS, count)
 	local buildingstm, kept = self.ai.buildingstm, 0 ---@type table, integer
 	for n = 1, count do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:MayWork(spotX, spotZ) then
+		if buildingstm:MexMayWork(spotX, spotZ) then
 			kept = kept + 1
 			SPOTS[kept] = SPOTS[n]
 		end

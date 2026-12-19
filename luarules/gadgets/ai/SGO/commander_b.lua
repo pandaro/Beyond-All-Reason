@@ -535,7 +535,7 @@ function CommanderB:expand()
 	local mine = pathgm:RoadLength(mtype, allyId, x, z, centreX, centreZ)
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:InLane(spotX, spotZ) then
+		if buildingstm:MexMayWork(spotX, spotZ) then
 			count = count + 1
 			SPOTS[count] = SPOTS[n]
 			COST[count] = pathgm:RoadLength(mtype, allyId, x, z, spotX, spotZ)
