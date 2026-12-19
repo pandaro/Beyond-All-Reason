@@ -74,12 +74,10 @@ describe("SGO TacticTM", function()
 			"converter",
 			"buildpower",
 			"lab",
-			"lab:role",
 			"lab:t2",
 			"mex2",
 			"fusion",
 			"aconverter",
-			"order",
 			"batch:builder",
 			"military:attack",
 			-- no "military:raid": the raids are off (decision 83)
@@ -916,16 +914,9 @@ describe("SGO TacticTM", function()
 		local CASES = {
 			{
 				"tactic",
-				"^%[SGO tactic%] team=1 frame=0 drastic air$",
+				"^%[SGO tactic%] team=1 frame=0 gift armack 5 %-> team 4$",
 				function()
-					tactictm:roleLine("drastic", "air")
-				end,
-			},
-			{
-				"tactic",
-				"^%[SGO tactic%] team=1 frame=0 order done key=raid unit=armllt id=7$",
-				function()
-					tactictm:orderLine("done", "raid", ids.armllt, 7)
+					tactictm:roleLine("gift", "armack 5 -> team 4")
 				end,
 			},
 			{

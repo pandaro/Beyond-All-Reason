@@ -4,13 +4,12 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local SHARE_UNIT = 30102
 
-describe("SGO the roles and the orders of the team", function()
+describe("SGO the labs, the air and the gifts of the team", function()
 	local world ---@type table
 	local ids ---@type table<string, integer>
 	local tactictm ---@type table
 	local labstm ---@type table
 	local nextID ---@type integer
-	local strategy ---@type table what the fake StrategyAM gives: version, FLAGS
 	local CARDS ---@type table<integer, table> the cards of the allies (AlliesAM:Player)
 
 	local function cell(X, Z)
@@ -25,16 +24,6 @@ describe("SGO the roles and the orders of the team", function()
 		world.env.math.random = function()
 			return 0
 		end
-		strategy = { version = 0, FLAGS = { generalist = 100 } }
-		world.ai.strategyam = {
-			FlagsVersion = function()
-				return strategy.version
-			end,
-			Flags = function()
-				strategy.reads = (strategy.reads or 0) + 1
-				return strategy.FLAGS
-			end,
-		}
 		CARDS = {}
 		world.ai.alliesam.TEAMS = { 1, 4, 5, 6 }
 		world.ai.alliesam.Player = function(_, team)
@@ -47,11 +36,6 @@ describe("SGO the roles and the orders of the team", function()
 		SgoTeam.behaviour(world, 10)
 	end)
 
-	local function flags(FLAGS) -- StrategyAM changes the flags of the team; TacticTM reads them in its turn
-		strategy.version, strategy.FLAGS = strategy.version + 1, FLAGS
-		tactictm:watchRoles()
-	end
-
 	local function lines(pattern)
 		local found = {}
 		for _, line in ipairs(world.echoes) do
@@ -60,18 +44,6 @@ describe("SGO the roles and the orders of the team", function()
 			end
 		end
 		return found
-	end
-
-	-- a unit of the team made by builderID at x, z, finished unless underWay
-	local function make(name, x, z, builderID, underWay)
-		nextID = nextID + 1
-		local unit = SgoTeam.place(world, nextID, name, 1, x, z)
-		unit.beingBuilt = true
-		SgoTeam.created(world, nextID, builderID)
-		if not underWay then
-			SgoTeam.finished(world, nextID)
-		end
-		return nextID
 	end
 
 	local function builder(name, x, z) -- a builder of the team at x, z, out of its lab
@@ -118,93 +90,18 @@ describe("SGO the roles and the orders of the team", function()
 		table.insert(DEFS[ids.armcom].BUILDS, "armap")
 	end
 
-	describe("the flags", function()
-		it("mix the profiles of the roles, each by its flag", function()
-			local PROFILE = world.env.TacticTM.Mix({ front = 50, eco = 50 }, { SHARES = { after = {} }, WEIGHTS = {} })
-			local AFTER = PROFILE.SHARES.after
-			assert.are.near(0.55, AFTER.eco, 1e-9)
-			assert.are.near(0.15, AFTER.defence, 1e-9)
-			assert.are.near(0.3, AFTER.army, 1e-9)
-			assert.are.near(2.5, PROFILE.WEIGHTS["lab:t2"], 1e-9) -- front 2, eco 3
-			assert.are.near(1, PROFILE.WEIGHTS.mex, 1e-9) -- front 0.8, eco 1.2
-		end)
-
-		it("are read only when StrategyAM changed them, and give the team its weights and shares", function()
-			flags({ air = 100 })
-			tactictm:watchRoles()
-			tactictm:watchRoles()
-			assert.are.equal(1, strategy.reads)
-			assert.are.near(0.3, tactictm.PROFILE.SHARES.after.eco, 1e-9)
-			assert.are.near(0.55, tactictm.PROFILE.SHARES.after.army, 1e-9)
-			assert.are.equal(2, tactictm.WEIGHTS["lab:role"])
-			assert.are.equal(1, #lines("flags front=0 air=100 eco=0 water=0 generalist=0 shares=0.30/0.15/0.55"))
-		end)
-	end)
-
-	describe("the lab of a role", function()
-		it("is a lab of planes at LAB_MIN of the air; under it, towers against the air", function()
+	describe("the army of the labs", function()
+		it("comes not from a lab not of the land while one of the land is ready", function()
 			addPlanes()
-			flags({ air = 20, generalist = 80 })
-			assert.is_nil(tactictm:RoleLab())
-			assert.is_true(tactictm:roleTowers("air"))
-			flags({ air = 30, generalist = 70 })
-			assert.are.same({ ids.armap, "air" }, { tactictm:RoleLab() })
-			assert.is_false(tactictm:roleTowers("air"))
-			assert.are.equal(1, #lines("lab role=air lab=armap"))
-		end)
-
-		it("splits the army of the labs by the flags of their kinds", function()
-			addPlanes()
-			flags({ front = 50, air = 50 })
 			local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
-			LAND.ready, AIR.ready = true, true
-			make("armpw", 384, 200, LAND.id)
 			local INPUTS = world.env.TacticTM.INPUTS ---@type table
-			assert.are.near(2, INPUTS.labRoleQuota(tactictm, LAND), 1e-9) -- all of it over half of it
+			LAND.ready, AIR.ready = false, true
 			assert.are.equal(0, INPUTS.labRoleQuota(tactictm, AIR))
-			flags({ front = 100 })
-			assert.are.equal(math.huge, INPUTS.labRoleQuota(tactictm, AIR)) -- no flag of its kind
-		end)
-
-		it("weighs the flag of the air by the stop of the air (MilitaryTM:AirGo)", function()
-			addPlanes()
-			local go = 0.5
-			world.ai.militarytm.AirGo = function()
-				return go
-			end
-			flags({ front = 50, air = 50 })
-			local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
-			LAND.ready, AIR.ready = true, true
-			make("armpw", 384, 200, LAND.id)
-			local INPUTS = world.env.TacticTM.INPUTS ---@type table
-			assert.are.near(1.5, INPUTS.labRoleQuota(tactictm, LAND), 1e-9) -- all of it over 50 of 75
-			go = 0
-			assert.are.equal(math.huge, INPUTS.labRoleQuota(tactictm, AIR))
-			flags({ air = 100 })
-			assert.is_nil(tactictm:RoleLab()) -- no lab of planes while the air is stopped
-		end)
-	end)
-
-	describe("the drastic action", function()
-		it("reclaims once the labs that do not serve the role, but the last that makes builders", function()
-			flags({ generalist = 100 })
-			local FIRST, SECOND = lab("armlab", cell(2, 1)), lab("armlab", cell(3, 2))
-			FIRST.ready, SECOND.ready = true, true
-			flags({ air = 100 })
-			assert.are.equal(1, #lines("drastic air reclaim=" .. SECOND.id .. "$"))
-			assert.are.equal(SECOND.id, tactictm:DrasticLab())
-			assert.is_true(tactictm:Stopped({ name = "lab", family = "build" }))
-			assert.is_true(tactictm:Stopped({ name = "lab:t2", family = "build" }))
-			flags({ air = 50, generalist = 50 })
-			flags({ air = 100 })
-			assert.are.equal(1, #lines("drastic"))
-		end)
-
-		it("is not done on the first flags read", function()
-			lab("armlab", cell(2, 1)).ready = true
-			flags({ air = 100 })
-			assert.are.equal(0, #lines("drastic"))
-			assert.is_nil(tactictm:DrasticLab())
+			LAND.ready = true
+			assert.are.same(
+				{ math.huge, 0 },
+				{ INPUTS.labRoleQuota(tactictm, AIR), INPUTS.labRoleQuota(tactictm, LAND) }
+			)
 		end)
 	end)
 
@@ -212,10 +109,10 @@ describe("SGO the roles and the orders of the team", function()
 	describe("the reaction to the air", function()
 		it("holds the antiair at its least after NO_AIR_MINUTES without planes", function()
 			world.frame = 10 * 60 * 30 - 1
-			tactictm:watchOrders()
+			tactictm:watchAir()
 			assert.is_nil(tactictm.airState)
 			world.frame = 10 * 60 * 30
-			tactictm:watchOrders()
+			tactictm:watchAir()
 			assert.are.equal("hold", tactictm.airState)
 		end)
 	end)

@@ -75,14 +75,14 @@ Every module has a scope (its suffix) and one role:
 | `SquadsTM` | team | executor | the squads of the army as objects: members, forming, merge and split, supports, the way to the goal, the orders and their timeouts, the outcome of a trip told back to `MilitaryTM`. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_split.lua`, `squads_supports.lua`, `squads_move.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
 | `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it |
 
-Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua`, `tactic_t2.lua` and `tactic_orders.lua` are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `openings.lua` holds the openings, as data.
+Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua` and `tactic_t2.lua` are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `openings.lua` holds the openings, as data.
 
 Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`Utility`, the engine of the scores of every choice, below), `trace.lua` (`Trace`, the trace of the jobs that failed), `DebugGM` and `Profile` (`profile.lua`), which are tools. No decision of the game reads `DebugGM`: with `REGISTER_COMMAND` and `BLACKBOX` off the game is the same.
 
 ### Who calls whom
 
 - A decider answers the executor that asks for its choice, or tells it: `BuildersTM` takes the intents of `TacticTM` and asks `PlacementTM` where; `LabsTM` picks its lot with `TacticTM:Pick` and its units from `CompositionTM`; `MilitaryTM` tells `SquadsTM` the goal of a squad.
-- An executor reports the outcome to the decider of the job. `SquadsTM:Outcome` says how a trip ended (`success`, `retreat`, `destroyed`, `expired`, `refused`, `interrupted`) and `MilitaryTM` tells the mission (`MISSION.Ended`). `BuildersTM` reports the jobs that could not be done: an order with no place (`TacticTM:OrderFailed`), a zone with no place for its first tower (`TacticTM:FirstTowerFailed`), a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
+- An executor reports the outcome to the decider of the job. `SquadsTM:Outcome` says how a trip ended (`success`, `retreat`, `destroyed`, `expired`, `refused`, `interrupted`) and `MilitaryTM` tells the mission (`MISSION.Ended`). `BuildersTM` reports the jobs that could not be done: a zone with no place for its first tower (`TacticTM:FirstTowerFailed`), a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
 
 ### Where the code does not follow the table yet
 
@@ -175,7 +175,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 1. **Engine events** reach the modules, the ones of the ally team first. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
 2. **`TacticTM`** (team) is a utility AI. Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
    - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army, that the mission files add: `military:attack`, `military:defense`, `military:raid`, `military:airpatrol`, `military:bomb`.
-   - The profile (`TacticTM.PROFILES`): weights of the options and shares of eco, defence and army.
+   - The weights of the options and the shares of eco, defence and army (`WEIGHTS`, `SHARES` in `tactic_tm.lua`).
    - The opening (`openings.lua`) is played on events, then the utility decides alone.
    - Level 2 (`tactic_t2.lua`): one advanced lab, an advanced builder, then the advanced extractors, fusions and converters in cells of their own.
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
@@ -301,7 +301,7 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it, and whose | yes |
 | `lab` | `[SGO lab]` | the choice of a kind of lab, a lab with nothing to ask | yes |
 | `reclaim` | `[SGO reclaim]` | room made for a nano turret | yes |
-| `tactic` | `[SGO tactic]` | roles, gifts | yes |
+| `tactic` | `[SGO tactic]` | gifts | yes |
 | `t2` | `[SGO t2]` | the steps of level 2 | yes |
 | `composition` | `[SGO composition]` | a lab whose candidates reach or hit nothing | yes |
 | `order` | `[SGO order]` | an order that the outbox refused: who, what | yes |

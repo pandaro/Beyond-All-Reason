@@ -74,7 +74,6 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.buildingID = nil ---@type integer? the building it made, or helps
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
-	self.orderKey = nil ---@type string? the key of the order of TacticTM that it does (TacticTM:OrderTaken)
 	self.turretID = nil ---@type integer? the turret of ours that it fled to and guards (BuildersTM:flee)
 	self.leaderID = nil ---@type integer? the builder that it follows (Follow)
 	self.rezCell = nil ---@type integer? the cell of wrecks of an engineer (ReclaimArea)

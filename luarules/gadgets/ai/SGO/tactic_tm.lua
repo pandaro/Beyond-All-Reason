@@ -7,7 +7,7 @@ shard_include("debug_gm")
 
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
 --considerations, each a datum passed through a curve from 0 to 1; its score is their product by the weight of the
---option in the profile of the team, and a consideration at 0 is a veto. The intents are the options by score. The
+--option (WEIGHTS), and a consideration at 0 is a veto. The intents are the options by score. The
 --executors do them and do not decide: a builder takes the first intent to build that it can do (BuildersTM), a lab
 --(LabsTM) and a squad of the army (MilitaryTM) pick theirs here; a lab keeps it while it is not beaten by more than
 --COMMIT, a squad until its mission is over
@@ -32,6 +32,8 @@ local FUSION_ENERGY_LOW = 0.05 --@tune 0.02 0.1
 local T2_CONVERTER_FULL = 0.95 --@tune 0.9 0.98
 local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the ones of the ground (T81, the user: 0.5)
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
+--order 35: without enemies in the air seen for so long, the antiair holds at its least (watchAir)
+local NO_AIR_MINUTES = 10 --@tune 5 20
 --energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
 --map (Game.windMax - Game.windMin): the wind makes the energy go up and down
 local STORAGE_LEAST = 1 --@tune 1 2
@@ -158,15 +160,6 @@ local OPTIONS = {
 		},
 	},
 	{
-		name = "lab:role",
-		family = "build",
-		job = "rolelab",
-		pending = 1,
-		CONSIDERATIONS = { --the lab of a role whose flag is at its LAB_MIN and that has none (tactic_roles.lua)
-			{ input = "roleLab", curve = "linear", from = 0, to = 1 },
-		},
-	},
-	{
 		name = "lab:t2",
 		family = "build",
 		job = "t2lab",
@@ -214,16 +207,6 @@ local OPTIONS = {
 		},
 	},
 	{
-		name = "order",
-		family = "build",
-		job = "order",
-		pending = 1,
-		CONSIDERATIONS = { --an order of the role that a builder may do (tactic_orders.lua); its weight is
-			--of the level of the first one (ORDER_WEIGHTS), not of the profile
-			{ input = "orders", curve = "linear", from = 0, to = 1 },
-		},
-	},
-	{
 		name = "batch:builder",
 		family = "batch",
 		type = "builder",
@@ -241,7 +224,7 @@ local OPTIONS = {
 			{ input = "armyQuota", curve = "inverse", from = 0.6, to = 1.4, floor = 0.2 },
 			{ input = "metalIncome", curve = "linear", from = 0, to = 20, floor = 0.5 },
 			{ input = "advantage", curve = "linear", from = 0.5, to = 1, floor = 0.6 }, --behind, fewer lots of the army
-			--the army of the labs of the role of the lab that asks over its part of the flags (tactic_roles.lua)
+			--no army from a lab not of the land while one of the land is ready (tactic_roles.lua)
 			{ input = "labRoleQuota", curve = "inverse", from = 1, to = 1.5 },
 		},
 	},
@@ -259,17 +242,11 @@ local OPTIONS = {
 	},
 }
 
---of every role: the weight of every option (an option without one is not done); the shares of the metal spent that
---the team aims at, in the opening and after it (the user, 7, 9 and 10 December 2026: eco, defence, army). The one of
---the defence is a target to spend (the user: "if you have a budget of 20%, use it in the best place"): the option
---defence is wanted fully under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of PlacementTM
---want towers. The layer of the threat that is never under its least. The team mixes them by its flags (tactic_roles.lua).
---The weights of a role are the ones of generalist with its own options up (TEMPORARY, to be measured):
---front: the army and the lots of the army 1.3, the towers 1.2 (it holds the lane), lab:t2 2 (its army comes first);
---air: the lots 1.3 (they go to the lab of planes, split by the flags), lab:role 2 (the lab of planes), the towers 0.8;
---eco: the economy 1.2 to 1.3, lab:t2 3 and its builders 1.3, the army 0.6, the towers 0.8 (its defence is its share);
---water: as front, lab:role 2 (the shipyard)
-local GENERALIST = {
+--the weight of every option (an option without one is not done); the shares of the metal spent that the team aims at,
+--in the opening and after it (the user, 7, 9 and 10 December 2026: eco, defence, army). The one of the defence is a
+--target to spend (the user: "if you have a budget of 20%, use it in the best place"): the option defence is wanted fully
+--under 0.6 of it, half at it, never from 1.4 of it (defenceQuota), where the points of PlacementTM want towers. TEMPORARY
+local WEIGHTS = {
 	mex = 0.8,
 	energy = 1,
 	storage = 0.7,
@@ -278,12 +255,10 @@ local GENERALIST = {
 	buildpower = 0.9,
 	defence = 1,
 	lab = 1,
-	["lab:role"] = 1,
 	["lab:t2"] = 2.5,
 	mex2 = 0.9,
 	fusion = 1,
 	aconverter = 0.6,
-	order = 1,
 	["batch:builder"] = 1,
 	["batch:army"] = 1,
 	["batch:scout"] = 1,
@@ -293,54 +268,10 @@ local GENERALIST = {
 	["military:airpatrol"] = 2, --T81: the fighters and the bombers have missions of their own, first
 	["military:bomb"] = 2,
 }
-local OPENING_SHARES = { eco = 0.4, defence = 0.2, army = 0.4 } --the same for every role (the user)
-
-local function profile(eco, defence, army, MORE) --generalist with the weights of MORE instead
-	local WEIGHTS = {}
-	for name, weight in pairs(GENERALIST) do
-		WEIGHTS[name] = MORE[name] or weight
-	end
-	return {
-		SHARES = { opening = OPENING_SHARES, after = { eco = eco, defence = defence, army = army } },
-		layer = "G",
-		WEIGHTS = WEIGHTS,
-	}
-end
-
-local PROFILES = {
-	generalist = profile(0.4, 0.2, 0.4, {}),
-	front = profile(0.3, 0.2, 0.5, {
-		["batch:army"] = 1.3,
-		["military:attack"] = 1.3,
-		defence = 1.2,
-		["lab:t2"] = 2,
-	}),
-	air = profile(0.3, 0.15, 0.55, { ["batch:army"] = 1.3, ["batch:scout"] = 1.2, ["lab:role"] = 2, defence = 0.8 }),
-	eco = profile(0.8, 0.1, 0.1, {
-		mex = 1.2,
-		energy = 1.2,
-		storage = 0.9,
-		mstorage = 0.8,
-		converter = 0.8,
-		buildpower = 1.2,
-		["lab:t2"] = 3,
-		mex2 = 1.2,
-		fusion = 1.3,
-		aconverter = 0.8,
-		["batch:builder"] = 1.3,
-		["batch:army"] = 0.6,
-		["military:attack"] = 0.6,
-		defence = 0.8,
-	}),
-	water = profile(0.3, 0.15, 0.55, {
-		["batch:army"] = 1.3,
-		["military:attack"] = 1.3,
-		defence = 1.2,
-		["lab:role"] = 2,
-		["lab:t2"] = 2,
-	}),
+local SHARES = {
+	opening = { eco = 0.4, defence = 0.2, army = 0.4 },
+	after = { eco = 0.4, defence = 0.2, army = 0.4 },
 }
-TacticTM.PROFILES = PROFILES
 
 --the inputs that depend on the group of the army that asks: the others are the same for the whole team
 --(or of the lab that asks: labBuilders)
@@ -383,7 +314,6 @@ local INPUT_ORDER = {
 	"defenceNeed",
 	"labBuilders",
 	"labRoleQuota",
-	"roleLab",
 	"baseThreat",
 	"baseDanger",
 	"t2Labs",
@@ -394,7 +324,6 @@ local INPUT_ORDER = {
 	"metalSurplus",
 	"newLab", --reads metalHeld and metalSurplus (spareLab)
 	"upgrades",
-	"orders",
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
@@ -427,7 +356,12 @@ function TacticTM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self:EchoDebug("TacticTM START")
 	self.teamId = self.ai.id ---@type integer
-	self:initRoles()
+	self.WEIGHTS = {} ---@type table<string, number> of the team: a copy of WEIGHTS
+	for name, weight in pairs(WEIGHTS) do
+		self.WEIGHTS[name] = weight
+	end
+	self.KIND_OF_LAB = {} ---@type table<integer, string?> lab def ID -> land, air or water (LabKind)
+	self.airState = nil ---@type string? of the antiair for PlacementTM: hold or nil (watchAir)
 	self.VALUES = {} ---@type table<string, number> input -> its value for the team, at valuesFrame
 	self.valuesFrame = -1 ---@type integer
 	self.INPUT_FRAME = {} ---@type table<string, integer?> input -> the frame it was worked out alone at (Input)
@@ -442,7 +376,7 @@ function TacticTM:Init()
 	end
 	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
 	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
-	self.FAILED = Trace.New("order", "zone") --the orders with no place, the zones with no place for their first tower
+	self.FAILED = Trace.New("zone") --the zones with no place for their first tower
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]
@@ -462,7 +396,6 @@ function TacticTM:Init()
 	self:initLabs()
 	self:initZones()
 	self:initT2()
-	self:initOrders()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -544,8 +477,7 @@ end
 -- the turn
 
 function TacticTM:Update()
-	self:watchRoles()
-	self:watchOrders()
+	self:watchAir()
 	local first = self:firstBuild()
 	self:refresh(true)
 	local now = self:firstBuild()
@@ -560,6 +492,18 @@ function TacticTM:Update()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
 		self:writeSummary()
+	end
+end
+
+--without enemies in the air seen for NO_AIR_MINUTES, the antiair holds at its least (PlacementTM:SetAir)
+function TacticTM:watchAir()
+	local airState = nil ---@type string?
+	if spGetGameFrame() - self.ai.enemyam:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE then
+		airState = "hold"
+	end
+	if airState ~= self.airState then
+		self.airState = airState
+		self.ai.placementtm:SetAir(airState)
 	end
 end
 
@@ -586,7 +530,6 @@ function TacticTM:refresh(force)
 			VALUES[name] = (INPUTS[name] --[[@as fun(self: table): number]])(self)
 		end
 	end
-	self.WEIGHTS.order = self:OrderWeight()
 	local LIST, count = self.INTENTS, 0
 	for n = 1, #LIST do
 		local RECORD = LIST[n]
@@ -633,13 +576,10 @@ function TacticTM.ReadInput(self, input, CONTEXT)
 	return self.VALUES[input]
 end
 
---the product of the considerations by the weight of the profile (Utility.Score); the inputs of a group or a lab from
---CONTEXT. 0 for what a drastic action leaves out (Stopped)
+--the product of the considerations by the weight of the option (Utility.Score); the inputs of a group or a lab from
+--CONTEXT
 function TacticTM:score(RECORD, CONTEXT)
 	local weight = self.WEIGHTS[RECORD.name] or 0
-	if self:Stopped(RECORD) then
-		weight = 0
-	end
 	RECORD.score = Utility.Score(RECORD, RECORD.OPTION.CONSIDERATIONS, weight, TacticTM.ReadInput, self, CONTEXT)
 end
 
@@ -1366,20 +1306,14 @@ end
 
 ---@return table
 function TacticTM:Shares() --the shares of the metal spent that the team aims at now: eco, defence, army
-	return self.OPENING.over and self.PROFILE.SHARES.after or self.PROFILE.SHARES.opening
+	return self.OPENING.over and SHARES.after or SHARES.opening
 end
 
 -- the events: the metal and the energy of the units finished, the radars
 
-function TacticTM:UnitCreated(unit, unitDefId, teamId, builderId)
+function TacticTM:UnitCreated(_, unitDefId, teamId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
-	if teamId ~= self.teamId or not UNIT then
-		return
-	end
-	local unitID = unit:ID()
-	self:roleCreated(UNIT, builderId)
-	self:orderCreated(unitID, unitDefId, builderId)
-	if not UNIT.isImmobile then
+	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
 		return
 	end
 	self:zoneCreated(UNIT)
@@ -1392,8 +1326,6 @@ function TacticTM:UnitDead(unit)
 	self.OUT_OF_SHARE[unitID] = nil
 	self:zoneDead(unitID)
 	self:t2Dead(unitID)
-	self:roleDead(unitID)
-	self:orderDead(unitID)
 end
 
 --a unit of ours finished, built or given (AIBase:UnitGiven tells a unit given as created, and built if it is
@@ -1410,7 +1342,7 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	end
 end
 
---a unit of ours finished, built or given: its zone, the level 2, the black box, the order that asked for it
+--a unit of ours finished, built or given: its zone, the level 2, the black box
 function TacticTM:unitArrived(unitID, unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile then
@@ -1420,7 +1352,6 @@ function TacticTM:unitArrived(unitID, unitDefId)
 			self:bbTower(unitID, UNIT)
 		end
 	end
-	self:orderBuilt(unitID)
 end
 
 --the metal and the energy of a unit of ours built, in the window of the shares; the tower and the radar of the base
@@ -1614,4 +1545,3 @@ shard_include("tactic_labs")
 shard_include("tactic_zones")
 shard_include("tactic_t2")
 shard_include("tactic_roles")
-shard_include("tactic_orders")

@@ -133,8 +133,6 @@ function PlacementTM:initDefence()
 	self.airFirstWhy = "-" ---@type string
 	self.airOrder = nil ---@type string? the antiair that TacticTM asks: hold or nil (SetAir)
 	self.airDamage = 0 ---@type number the damage by planes to the ally team (DamageAM) at the last look at the points
-	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
-	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
 	self.bestChoke = 0 ---@type number
 	self.TOWER_DEF = { G = nil, A = nil } ---@type table<string, integer?> the tower the builders make, at the last look
 	self.frontX, self.frontZ = nil, nil ---@type number?, number? the front point, at the last look
@@ -289,7 +287,6 @@ function PlacementTM:lookDefence()
 		return
 	end
 	self.hasTarget, self.need, self.TARGET.score, self.BARE.score = false, 0, 0, 0
-	self.LAYER_BEST.G.score, self.LAYER_BEST.A.score = 0, 0
 	self.ZONE_TARGET.score, self.ZONE_TARGET.zone = 0, self.ai.tactictm.nextZone or 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local FACTION = self.ai.builderstm.FACTION
@@ -350,23 +347,6 @@ end
 
 function PlacementTM:SetAir(state) --the antiair that TacticTM asks: hold or nil
 	self.airOrder, self.dirty = state, true
-end
-
---where the building of an order goes (TacticTM:OrderJob): x, z and the role of the cell of BuildingsTM. A tower of the
---ground or of the air at the point of its layer with the best score at the last look (outpost), else in the base; a
---naval tower where the order says (the attack came from there), else in the base; the rest in the base (mix). nil
---without a base
-function PlacementTM:OrderPlace(what, x, z)
-	self:lookDefence()
-	local layer = what == "antiair" and "A" or what == "ground" and "G" or nil
-	local BEST = layer and self.LAYER_BEST[layer]
-	if BEST and BEST.score > 0 then
-		return BEST.x, BEST.z, "outpost"
-	elseif what == "naval" and x then
-		return x, z, "outpost"
-	end
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	return baseX, baseZ, "mix"
 end
 
 function PlacementTM:groundCovered(x, z) --a tower of ours covers x, z on the ground, or a builder of ours goes to make one
@@ -450,10 +430,6 @@ function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 			local score = Utility.Score(C, POINT_CONSIDERATIONS, 1.0)
 			self.need = math.max(self.need, Utility.Product(C, VULNERABILITY - 1, 1.0))
 			C.score, C.second = score, self:Covered(OTHER_LAYER[layer], x, z)
-			local BEST = self.LAYER_BEST[layer]
-			if score > BEST.score then
-				BEST.x, BEST.z, BEST.score = x, z, score
-			end
 			if score > self.TARGET.score then
 				self:keepTarget(self.TARGET, kind, POINT, x, z, i, layer, seen)
 				self.hasTarget = true

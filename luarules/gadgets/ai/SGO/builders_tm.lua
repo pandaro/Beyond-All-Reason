@@ -17,7 +17,7 @@ local LAB_NANOS = 2 --@tune 1 2 nano turrets in the cell of the lab, if there is
 --(InBase): one of the expansion does not work there (decision 66). An eco builder has no limit of distance (order 14)
 local BASE_REACH = Toolbox.BASE_REACH
 --the intents to build that an eco builder takes (TacticTM:BuilderRole), by their kind, wherever (order 14): energy,
---storages, converters, nano turrets, labs. Never a tower, an extractor, an order, a radar. The ones of the base that a
+--storages, converters, nano turrets, labs. Never a tower, an extractor, a radar. The ones of the base that a
 --builder of the expansion leaves are BASE_JOBS
 ---@type table<string, boolean>
 local ECO_JOBS = {
@@ -27,7 +27,6 @@ local ECO_JOBS = {
 	converter = true,
 	buildpower = true,
 	lab = true,
-	rolelab = true,
 	t2lab = true,
 }
 --the categories of ArmyGM of what an eco builder helps (mayHelp): the same kinds as ECO_JOBS
@@ -46,7 +45,7 @@ local ECO_HELP = {
 }
 --the jobs of a builder (BuildersB.job) that an eco builder never holds: one that becomes eco with one of them, out of the
 --opening, leaves it (order 14bis: two eco died 2.300 elmos from the base with an order taken before)
-local ECO_DROP = { order = true, mex = true, mex2 = true, defence = true, llt = true, radar = true } ---@type table<string, boolean>
+local ECO_DROP = { mex = true, mex2 = true, defence = true, llt = true, radar = true } ---@type table<string, boolean>
 ---@type table<string, boolean>
 local BASE_JOBS = {
 	storage = true,
@@ -54,7 +53,6 @@ local BASE_JOBS = {
 	converter = true,
 	buildpower = true,
 	lab = true,
-	rolelab = true,
 	t2lab = true,
 }
 
@@ -862,16 +860,8 @@ function JOBS.lab(self, builder, INTENT)
 	return self:tryLabOf(builder, INTENT, "NewLab")
 end
 
-function JOBS.rolelab(self, builder, INTENT)
-	return self:tryLabOf(builder, INTENT, "RoleLab")
-end
-
 function JOBS.t2lab(self, builder, INTENT)
 	return self:tryLabOf(builder, INTENT, "T2Lab")
-end
-
-function JOBS.order(self, builder)
-	return self:tryOrder(builder)
 end
 
 function JOBS.mex2(self, builder)
@@ -1056,8 +1046,7 @@ function BuildersTM:tryIntent(builder, INTENT)
 	return (JOBS[INTENT.job] or nearBase)(self, builder, INTENT)
 end
 
---the lab that TacticTM chooses with choose (NewLab: another lab; RoleLab: of planes, a shipyard, of the land; T2Lab:
---the advanced lab, told to TacticTM when taken), in a cell of its own, while fewer than pending are under way
+--the lab that TacticTM chooses with choose (NewLab: another lab; T2Lab: the advanced lab, told to TacticTM when taken), in a cell of its own, while fewer than pending are under way
 function BuildersTM:tryLabOf(builder, INTENT, choose)
 	local tactictm = self.ai.tactictm
 	local defID = tactictm[choose](tactictm)
@@ -1070,44 +1059,6 @@ function BuildersTM:tryLabOf(builder, INTENT, choose)
 		tactictm:T2LabTaken(builder, defID, INTENT)
 	end
 	return true
-end
-
---the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
---the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed).
---An eco builder none (order 14), one of the expansion not one of the base but a tower, a static only a tower
-function BuildersTM:tryOrder(builder)
-	local tactictm = self.ai.tactictm
-	local JOB, defID, x, z, role = tactictm:OrderJob(builder)
-	local builderX, _, builderZ = spGetUnitPosition(builder.id)
-	if not JOB or not builderX or not self:builds(builder, defID) then
-		return false
-	elseif not self:orderAllowed(builder, defID, x, z) then
-		return false
-	elseif not self.ai.mapgm:Reachable(builder.UNIT.mtype, builderX, builderZ, x, z) then
-		return false
-	elseif builder.isCommander and not self.ai.buildingstm:MayWork(x, z) then
-		return false
-	end
-	local key, placeX, placeZ = self.ai.placementtm:PlaceNear(role, defID, builder.id, builder.UNIT, x, z)
-	if not key then
-		tactictm:OrderFailed(JOB)
-		return false
-	end
-	builder:Build("order", key, defID, placeX, placeZ)
-	tactictm:OrderTaken(JOB, builder, defID)
-	return true
-end
-
-function BuildersTM:orderAllowed(builder, defID, x, z) --by the role of the builder (limitOf), the order of defID at x, z
-	local limit = self:limitOf(builder)
-	if not limit then
-		return true
-	end
-	if limit == "eco" or limit == "home" then
-		return false
-	end
-	local tower = PlacementTM.IsTower(self.ai.armygm.DEFS[defID])
-	return tower or limit ~= "static" and not self:InBase(x, z)
 end
 
 --an advanced extractor on the spot of PlacementTM:Mex2: on an extractor of ours, that the engine reclaims when it is

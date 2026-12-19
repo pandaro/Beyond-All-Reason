@@ -45,7 +45,7 @@ local NONE = {} ---@type table[]
 ---@field DONE table<string, integer> and finished
 ---@field written boolean the line of the choice is written
 ---@field reclaimId integer? the T1 lab that a builder reclaims
----@field reclaimWhy string why LabToReclaim gave its last lab: drastic, making, finish
+---@field reclaimWhy string why LabToReclaim gave its last lab: making, finish
 ---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
 ---GIVEN (team -> unit ID), unitID and frame of the last one given, until it leaves
 
@@ -244,7 +244,7 @@ end
 --T1_SCOUTS_LEAST (alive, in a lab or ordered, of any lab), up to T1_SCOUTS_MOST, then the rez it lacks (RezLack); no
 --army (T1Batch). A T1 lab is made again (T1Again) when it is wanted (T1Want: the builders of level 1 under the legal
 --number, or a fusion of ours finished) and none of ours, not of planes, is alive, under way or taken by a builder; while
---it is wanted no T1 lab is reclaimed but by a drastic action (LabToReclaim)
+--it is wanted no T1 lab is reclaimed (LabToReclaim)
 local T1_SCOUTS_LEAST = 2
 local T1_SCOUTS_MOST = 3
 local T1_BATCH = { type = "builder", size = 1 } ---@type table the batch of T1Batch, used again
@@ -403,17 +403,12 @@ function TacticTM:T2LabTaken(builder, defId, INTENT)
 	)
 end
 
---the unit ID of a lab of ours to reclaim: one of a drastic action (DrasticLab) first; else, with the metal stored under
---RECLAIM_LEVEL, a ready T1 lab whose cost is enough to finish an advanced lab of ours under way (its cost x the part
---left; order 34, pandaro: why=finish), or a ready T1 lab while the metal is short over RECLAIM_MINUTES too and an
---advanced lab of ours makes something (why=making); of more, the lowest ID. nil if none. Order 60: none with an advanced
---lab of ours finished while a T1 lab is wanted (T1Want), else it is made again and reclaimed in a round
+--the unit ID of a lab of ours to reclaim: with the metal stored under RECLAIM_LEVEL, a ready T1 lab whose cost is enough
+--to finish an advanced lab of ours under way (its cost x the part left; order 34, pandaro: why=finish), or a ready T1 lab
+--while the metal is short over RECLAIM_MINUTES too and an advanced lab of ours makes something (why=making); of more,
+--the lowest ID. nil if none. Order 60: none with an advanced lab of ours finished while a T1 lab is wanted (T1Want), else it is made again and reclaimed in a round
 function TacticTM:LabToReclaim()
-	local drastic = self:DrasticLab()
-	if drastic then
-		self.T2.reclaimWhy = "drastic"
-		return drastic
-	elseif self:T2Finished() and self:T1Want() then
+	if self:T2Finished() and self:T1Want() then
 		return nil
 	end
 	self:refresh(false)

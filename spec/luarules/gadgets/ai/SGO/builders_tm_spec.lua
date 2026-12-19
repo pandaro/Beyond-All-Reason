@@ -768,30 +768,19 @@ describe("SGO BuildersTM and BuildersB", function()
 	end)
 
 	describe("the roles (decision 66)", function()
-		it("give an eco builder no order (order 14); the expansion none of the base", function()
-			eco20()
-			assert.is_false(builderstm:orderAllowed(builder, ids.armllt, 384, 384))
-			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
-			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
-			builder.post = "expansion"
-			assert.is_false(builderstm:orderAllowed(builder, ids.armestor, 384, 384))
-			assert.is_true(builderstm:orderAllowed(builder, ids.armllt, 384, 384))
-			assert.is_true(builderstm:orderAllowed(builder, ids.armestor, 1950, 1950))
-		end)
-
-		it("make a builder that becomes eco leave its order and take a job of the eco (order 14bis)", function()
+		it("make a builder that becomes eco leave its tower and take a job of the eco (order 14bis)", function()
 			energyFine()
 			builder.ready = true
-			builder:Build("order", -9, ids.armllt, 1000, 700) -- taken while of the expansion
+			builder:Build("defence", -9, ids.armllt, 1000, 700) -- taken while of the expansion
 			eco20()
 			world.frame = ORDER_GRACE + 1
 			builderstm:Update()
-			assert.are_not.equal("order", builder.job)
+			assert.are_not.equal("defence", builder.job)
 			assert.are.equal(1, builderstm.counts.ecoDrop)
 			builder.post = "expansion" -- of the expansion: it keeps a job of its own
-			builder:Build("order", -9, ids.armllt, 1000, 700)
+			builder:Build("defence", -9, ids.armllt, 1000, 700)
 			builderstm:Update()
-			assert.are.equal("order", builder.job)
+			assert.are.equal("defence", builder.job)
 		end)
 
 		it("let an eco builder help its kinds anywhere (order 14), the expansion only out of the base", function()
@@ -2179,15 +2168,13 @@ describe("SGO BuildersTM and BuildersB", function()
 				"NanoCentre",
 				"PlaceWithin",
 			})
-			spy(world.ai.tactictm, { "NewLab", "RoleLab", "T2Lab", "T2LabTaken", "OrderJob", "FrontPoint" })
+			spy(world.ai.tactictm, { "NewLab", "T2Lab", "T2LabTaken", "FrontPoint" })
 			local INTENT_JOBS = {
 				"mex",
 				"buildpower",
 				"energy",
 				"defence",
 				"lab",
-				"rolelab",
-				"order",
 				"t2lab",
 				"mex2",
 				"fusion",
@@ -2227,28 +2214,26 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "energy", true, 1281, -4, 360, 312, "Place(solar,4,43,table)" }, -- a helper (order 49): a cell of its own (order 58: no nano cell before it)
 				{ "defence", false, "none", nil, nil, nil, "" },
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
-				{ "rolelab", false, "none", nil, nil, nil, "RoleLab()" },
-				{ "order", false, "none", nil, nil, nil, "OrderJob(table)" },
-				{ "t2lab", true, 257, -26, 168, 88, "T2Lab() Place(lab,26,48,table) T2LabTaken(table,26,table)" },
+				{ "t2lab", true, 257, -26, 168, 88, "T2Lab() Place(lab,26,46,table) T2LabTaken(table,26,table)" },
 				{ "mex2", false, "none", nil, nil, nil, "" },
 				{ "fusion", false, "none", nil, nil, nil, "" },
 				{ "aconverter", false, "none", nil, nil, nil, "" },
-				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,52,table,384,384)" },
-				{ "mstorage", true, 522, 10, 264, 384, "NearBase(mix,14,table) PlaceNear(mix,14,53,table,384,384)" },
-				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,54,table,384,384)" },
+				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
+				{ "mstorage", true, 522, -14, 224, 384, "NearBase(mix,14,table) PlaceNear(mix,14,51,table,384,384)" },
+				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,52,table,384,384)" },
 				{ "startMex", true, -2, -3, 500, 300, "Mex(table,3,384,128,1000)" },
-				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,56,table)" },
+				{ "startEnergy", true, 1282, -4, 440, 312, "Place(solar,4,54,table)" },
 				{ "energyUntilUp", false, "none", nil, nil, nil, "" },
 				{ "energyShort", false, "none", nil, nil, nil, "" },
 				{ "converter", false, "none", nil, nil, nil, "" },
 				{ "mstorage", false, "none", nil, nil, nil, "" },
 				{ "nano", true, 1285, -12, 456, 376, "NanoCentre()" }, -- order 58: a cell of the energy
-				{ "lab", true, 769, -5, 192, 576, "Place(lab,5,62,table)" },
+				{ "lab", true, 769, -5, 192, 576, "Place(lab,5,60,table)" },
 				{ "assistLab", false, "none", nil, nil, nil, "" },
-				{ "assistNano", true, "none", 25, 61, nil, "" },
+				{ "assistNano", true, "none", 25, 59, nil, "" },
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
 				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
-				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,67,table,384,384)" },
+				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,65,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
 			}, GOT)
 		end)

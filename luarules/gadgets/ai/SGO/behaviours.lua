@@ -45,8 +45,8 @@ local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of lev
 	end
 end
 
---the labs of planes of level 1 that BUILDER builds: LabsB, for the role of the air (TacticTM:RoleLab); their builders
---have none, the lab makes only army and scouts
+--the labs of planes of level 1 that BUILDER builds: LabsB; their builders have none, the lab makes only army and
+--scouts
 local function addAirLabs(BUILDER)
 	for _, name in ipairs(BUILDER and BUILDER.BUILDS or {}) do
 		local LAB = ai.armygm.UNITS[name]

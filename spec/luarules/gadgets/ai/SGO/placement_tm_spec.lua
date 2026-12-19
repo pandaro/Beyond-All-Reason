@@ -297,7 +297,6 @@ describe("SGO PlacementTM", function()
 			lookAt(1) -- the damage changed: a look again
 			local TARGET = placementtm:Target()
 			assert.same({ "group", "A", 300 }, { TARGET.kind, TARGET.layer, TARGET.seen })
-			assert.same({ 1000, 700, "outpost" }, { placementtm:OrderPlace("antiair") })
 		end)
 
 		it("is not vetoed by a tower of ours of another type (order 35)", function()

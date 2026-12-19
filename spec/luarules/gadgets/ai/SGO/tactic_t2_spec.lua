@@ -460,26 +460,21 @@ describe("SGO the level 2", function()
 		end)
 
 		-- order 60 (pandaro)
-		it(
-			"is kept while the builders are under the legal number or with a fusion; a drastic action all the same",
-			function()
-				economy(0.01, 1, 34, 800)
-				builderstm.LegalBuilders = function()
-					return 5, 4
-				end
-				assert.is_nil(tactictm:LabToReclaim())
-				builderstm.LegalBuilders = function()
-					return 5, 5
-				end
-				local input = tactictm.Input
-				tactictm.Input = function(self, name) -- a fusion of ours finished
-					return name == "fusions" and 1 or input(self, name)
-				end
-				assert.is_nil(tactictm:LabToReclaim())
-				tactictm.RECLAIM[T1.id] = true
-				assert.are.equal(T1.id, tactictm:LabToReclaim())
+		it("is kept while the builders are under the legal number or with a fusion", function()
+			economy(0.01, 1, 34, 800)
+			builderstm.LegalBuilders = function()
+				return 5, 4
 			end
-		)
+			assert.is_nil(tactictm:LabToReclaim())
+			builderstm.LegalBuilders = function()
+				return 5, 5
+			end
+			local input = tactictm.Input
+			tactictm.Input = function(self, name) -- a fusion of ours finished
+				return name == "fusions" and 1 or input(self, name)
+			end
+			assert.is_nil(tactictm:LabToReclaim())
+		end)
 
 		it("is reclaimed by a builder when the metal is short while the advanced lab makes something", function()
 			economy(0.01, 1, 34, 800)
@@ -932,7 +927,10 @@ describe("SGO the level 2", function()
 			local BEHAVIOURS = world.env.VFS.Include("luarules/gadgets/ai/SGO/behaviours.lua")
 			world.env.ai = nil
 			local LabsB = world.env.LabsB
-			assert.same({ LabsB, LabsB, LabsB }, { BEHAVIOURS.armlab[1], BEHAVIOURS.armalab[1], BEHAVIOURS.armshltx[1] })
+			assert.same(
+				{ LabsB, LabsB, LabsB },
+				{ BEHAVIOURS.armlab[1], BEHAVIOURS.armalab[1], BEHAVIOURS.armshltx[1] }
+			)
 			assert.is_nil(BEHAVIOURS.armapt3)
 			assert.equal(world.env.BuildersB, BEHAVIOURS.armack[1])
 		end)
