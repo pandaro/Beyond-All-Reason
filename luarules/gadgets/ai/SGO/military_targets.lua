@@ -38,14 +38,15 @@ shard_include("utility")
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
 --  that fight: pushEstimate) * trust. It is tried over START_ESTIMATE, at ENTER at least if an enemy tower known covers
 --  the point (towerAt), as before; one that builds only with a builder of the push (pushBuilder);
---  boldness, from 0 to 1 = (mex + advantage + area + cover + labs + target + tech) / 6 (boldSignals): mex our
+--  boldness, from 0 to 1 = (mex + advantage + area + cover + target + tech) / 5 (boldSignals): mex our
 --  extractors finished (of the alliance) over them and the enemy ones (EcoAM, the spots of the enemy); advantage the
 --  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
 --  the pile); area the cells behind our line (Passed) over the cells our builder of the faction reaches from the base;
---  cover the cells in our radar or sight over all (area and cover once a minute: lookBoldness); labs the enemy labs known
---  over the enemy teams alive, 1 at most; target 1 with no enemy there, else 1 - 1 / success, 0 at least; tech the level
+--  cover the cells in our radar or sight over all (area and cover once a minute: lookBoldness); target 1 with no enemy
+--  there, else 1 - 1 / success, 0 at least; tech the level
 --  of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1 with
---  none), from -2 to 2 (pandaro: a T2 alone weighs little);
+--  none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
+--  of a player do not fear more than one);
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
 --The target is the candidate tried with the highest vote. VOTE_MODE: 1 log (this one); 2 sum (off): material / the
@@ -80,7 +81,7 @@ function MilitaryTM:initTargets()
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
 	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
 	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
-	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, labs = 0, tech = 0, frame = -math.huge }
+	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
 end
 
 --the candidate of the cell i, a new one if it has none; its point the centre of the cell until a thing gives another
@@ -372,8 +373,8 @@ function MilitaryTM.Trust(age, arrival)
 end
 
 --the boldness from its signals (see the top), from 0 to 1
-function MilitaryTM.Boldness(mex, advantage, area, cover, labs, target, tech)
-	return mathMin(1, mathMax(0, (mex + advantage + area + cover + labs + target + tech) / 6))
+function MilitaryTM.Boldness(mex, advantage, area, cover, target, tech)
+	return mathMin(1, mathMax(0, (mex + advantage + area + cover + target + tech) / 5))
 end
 
 --the vote of log and split
@@ -487,16 +488,8 @@ function MilitaryTM:boldSignals()
 		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
 	end
 	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
-	local labs, alive = 0, 0
-	for _, BUILDING in pairs(enemyam.STATICS or {}) do
-		labs = labs + (BUILDING.UNIT.isFactory and 1 or 0)
-	end
-	for _, team in ipairs(enemyam.ENEMY_LIST) do
-		alive = alive + ((enemyam.DEAD and enemyam.DEAD[team]) and 0 or 1)
-	end
 	BOLD.mex = mex + theirMex > 0 and mex / (mex + theirMex) or 0
 	BOLD.advantage = ours + army > 0 and ours / (ours + army) or 0
-	BOLD.labs = alive > 0 and mathMin(1, labs / alive) or 0
 	local oursTech = ours > 0 and oursLevel / ours or 1
 	BOLD.tech = oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 	return BOLD
@@ -533,7 +526,7 @@ function MilitaryTM:boldnessOf(T)
 	local BOLD = self.BOLD
 	local target = T.enemy <= 0 and 1 or (T.success > 0 and mathMax(0, 1 - 1 / T.success) or 0)
 	T.target = target
-	return MilitaryTM.Boldness(BOLD.mex, BOLD.advantage, BOLD.area, BOLD.cover, BOLD.labs, target, BOLD.tech)
+	return MilitaryTM.Boldness(BOLD.mex, BOLD.advantage, BOLD.area, BOLD.cover, target, BOLD.tech)
 end
 
 local function byVote(a, b) --of two with the same vote, the one with more material (Utility.Sort)

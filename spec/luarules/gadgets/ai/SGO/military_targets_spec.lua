@@ -219,11 +219,11 @@ describe("SGO military_targets", function()
 			assert.equal(0, militarytm.Trust(60, 30)) -- not under 0
 		end)
 
-		it("boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.17; from 0 to 1", function()
+		it("boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; from 0 to 1 (no labs: order 69)", function()
 			local Boldness = militarytm.Boldness
-			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
-			assert.near(1 / 6, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
-			assert.same({ 0, 1 }, { Boldness(0, 0, 0, 0, 0, 0, -2), Boldness(1, 1, 1, 1, 1, 1, 2) })
+			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
+			assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
+			assert.same({ 0, 1 }, { Boldness(0, 0, 0, 0, 0, -2), Boldness(1, 1, 1, 1, 1, 2) })
 		end)
 
 		it("vote: with boldness 1 the distance does not count; with 0 the farthest is 0", function()
@@ -235,7 +235,7 @@ describe("SGO military_targets", function()
 			})
 		end)
 
-		it("the signals: mex, advantage, labs, tech now; area and cover once a minute", function()
+		it("the signals: mex, advantage, tech now, no labs; area and cover once a minute", function()
 			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
 			alliesam.TEAMS = { SgoTeam.TEAM }
 			alliesam.List = function(_, _, key)
@@ -251,7 +251,8 @@ describe("SGO military_targets", function()
 			end
 			building("armlab", 4, 3)
 			local BOLD = militarytm:boldSignals()
-			assert.same({ 0.5, 0.5, 1 }, { BOLD.mex, BOLD.advantage, BOLD.labs })
+			assert.same({ 0.5, 0.5 }, { BOLD.mex, BOLD.advantage })
+			assert.is_nil(BOLD.labs) -- order 69
 			assert.equal(-1, BOLD.tech) -- 1 against 2
 			world.covered = { [cell(1, 1)] = true, [cell(2, 1)] = true, [cell(3, 1)] = true }
 			assert.is_true(militarytm:lookBoldness(100))
