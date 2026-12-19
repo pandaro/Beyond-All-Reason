@@ -2518,13 +2518,13 @@ describe("SGO BuildersTM and BuildersB", function()
 						voted(ids.armhlt, cell(3, 3)).fort,
 						voted(ids.armllt, cell(2, 3)).fort, -- 256 away
 					})
-					assert.near((860 - 512) / 430, voted(ids.armllt, cell(1, 3)).fort, 1e-9) -- 512 away
+					assert.near((516 - 512) / 86, voted(ids.armllt, cell(1, 3)).fort, 1e-9) -- 512 away, 1.2 times the range 430 is 516
 					SgoTeam.place(world, 902, "armhlt", 1, 128, 640) -- 440, range 620, on the centre of 1, 3
 					builderstm:Vote(builder)
 					local most = 85 + 440 -- in 2, 3 and 3, 3, within both ranges
 					assert.near(1, voted(ids.armllt, cell(3, 3)).fort, 1e-9)
-					assert.near((85 + 440 * (1240 - 768) / 620) / most, voted(ids.armllt, cell(4, 3)).fort, 1e-9)
-					assert.near((440 + 85 * (860 - 512) / 430) / most, voted(ids.armllt, cell(1, 3)).fort, 1e-9)
+					assert.near(85 / most, voted(ids.armllt, cell(4, 3)).fort, 1e-9) -- 768 from the armhlt: past 744
+					assert.near((440 + 85 * (516 - 512) / 86) / most, voted(ids.armllt, cell(1, 3)).fort, 1e-9)
 				end
 			)
 
@@ -2551,12 +2551,12 @@ describe("SGO BuildersTM and BuildersB", function()
 
 			-- order 50: who may fire there (reachPart, balanceParts)
 			it(
-				"who may fire: within the range, at 1.5, at twice and past it; an enemy tower; a dot of the radar",
+				"who may fire: within the range, at 1.1, at 1.2 times and past it; an enemy tower; a dot of the radar",
 				function()
 					local part = builderstm.ReachPart
 					assert.same(
 						{ 1, 0.5, 0, 0 },
-						{ part(400, 300 ^ 2), part(400, 600 ^ 2), part(400, 800 ^ 2), part(400, 900 ^ 2) }
+						{ part(400, 300 ^ 2), part(400, 440 ^ 2), part(400, 480 ^ 2), part(400, 600 ^ 2) }
 					)
 					assert.equal(0, part(0, 0))
 					local LIST = world.ai.enemyam.LIST
@@ -2565,13 +2565,13 @@ describe("SGO BuildersTM and BuildersB", function()
 					LIST[3] = { UNIT = world.DEFS[ids.armllt], x = 3000, z = 3000 } -- too far
 					builderstm:balanceUnits()
 					local foes, ours = builderstm:balanceParts(640, 640)
-					assert.same({ 85 + 50 * 0.5, 0 }, { foes, ours }) -- the dot 900 away
-					SgoTeam.place(world, 901, "armhlt", 1, 640 + 930, 640) -- of ours, 440, range 620: 1.5 times
+					assert.same({ 85, 0 }, { foes, ours }) -- the dot 900 away: past 1.2 times 600
+					SgoTeam.place(world, 901, "armhlt", 1, 640 + 682, 640) -- of ours, 440, range 620: 1.1 times
 					world.ai.alliesam.ALL[#world.ai.alliesam.ALL + 1] = {
 						id = 901,
 						team = SgoTeam.TEAM,
 						UNIT = world.DEFS[ids.armhlt],
-						x = 640 + 930,
+						x = 640 + 682,
 						z = 640,
 						finished = true,
 					}
@@ -2850,12 +2850,12 @@ describe("SGO BuildersTM and BuildersB", function()
 			it(
 				"the balance over 1 (order 46, rapporto-solo-cella): no tower there; the cells farther toward the enemy are voted",
 				function()
-					foe("armwar", 640, 1100) -- range 325: may fire within 650, at the cells 2, 3 to 4, 3 only; none of ours
+					foe("armwar", 640, 900) -- range 325: may fire within 390, at the the cells near it only; none of ours
 					builderstm:Vote(builder)
 					local count, kept, ahead = #builderstm.VOTE_CELLS, {}, false
 					for n = 1, builderstm.voteCount do
 						local POS = world.grid.CELLS[builderstm.VOTES[n].i].POS
-						assert.is_true((POS.x - 640) ^ 2 + (POS.z - 1100) ^ 2 > 650 * 650) -- only the cells over 1 left
+						assert.is_true((POS.x - 640) ^ 2 + (POS.z - 900) ^ 2 > 390 * 390) -- only the cells over 1 left
 						ahead = ahead or POS.x > 384 -- toward the enemy: x, from the way 1, 0; the cell 2, 3 is left
 						kept[builderstm.VOTES[n].i] = true
 					end
@@ -2865,7 +2865,7 @@ describe("SGO BuildersTM and BuildersB", function()
 					end
 					for _, i in ipairs(builderstm.VOTE_CELLS) do
 						local POS = world.grid.CELLS[i].POS
-						within = within + ((POS.x - 640) ^ 2 + (POS.z - 1100) ^ 2 < 650 * 650 and 1 or 0)
+						within = within + ((POS.x - 640) ^ 2 + (POS.z - 900) ^ 2 < 390 * 390 and 1 or 0)
 					end
 					assert.is_true(cells > 0 and within > 0)
 					assert.is_true(ahead)
@@ -2904,7 +2904,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 				builderstm:Vote(builder)
 				assert.equal(0, #vetoes())
-				foe("armwar", 640, 1100) -- 270, none of ours: the cells within 650 left
+				foe("armwar", 640, 900) -- 270, none of ours: the cells within 390 left
 				builderstm:Vote(builder)
 				local LINES = vetoes()
 				assert.equal(1, #LINES)
@@ -2914,11 +2914,11 @@ describe("SGO BuildersTM and BuildersB", function()
 				local i, p = LINES[1]:match("cell=(%d+) p=(%d+%.%d+)")
 				i = tonumber(i)
 				local POS = world.grid.CELLS[i].POS
-				assert.is_true((POS.x - 640) ^ 2 + (POS.z - 1100) ^ 2 < 650 * 650) -- a cell left
+				assert.is_true((POS.x - 640) ^ 2 + (POS.z - 900) ^ 2 < 390 * 390) -- a cell left
 				local most = -1
 				for _, cellI in ipairs(builderstm.VOTE_CELLS) do
 					local CELL = world.grid.CELLS[cellI].POS
-					if (CELL.x - 640) ^ 2 + (CELL.z - 1100) ^ 2 < 650 * 650 then
+					if (CELL.x - 640) ^ 2 + (CELL.z - 900) ^ 2 < 390 * 390 then
 						most = math.max(most, world.ai.buildingstm:FootPart(cellI) or 0)
 					end
 				end
@@ -2929,7 +2929,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			end)
 
 			it("with every cell over 1 (order 46): none, every cell counted once", function()
-				foe("armwar", 512, 384) -- within 900 of every cell, no unit of ours
+				for x = 256, 1280, 512 do -- range 325, 1.2 times: 390 (order 73); a net within 390 of every cell, none of ours
+					for z = 256, 1280, 512 do
+						foe("armwar", x, z)
+					end
+				end
 				assert.is_false(builderstm:frontTower(builder, false))
 				assert.is_nil(builder.job)
 				assert.equal(0, builderstm.voteCount)
