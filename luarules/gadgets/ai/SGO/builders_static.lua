@@ -374,6 +374,54 @@ function BuildersTM:expanderRadar(builder)
 	return true
 end
 
+--order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar of the faction near x, z (the control point
+--of a hunt whose blob was lost, MilitaryTM:huntRadar), if no radar of the alliance reaches it (radarWithin: built,
+--under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
+--(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
+--expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as
+--expanderRadar). The builder, nil if none (none free, or no place); and true if a radar reaches x, z. A line radar
+function BuildersTM:HuntRadar(x, z)
+	local defID = self.DEFS.radar
+	if not defID then
+		return nil, false
+	end
+	local reach = self.ai.armygm.DEFS[defID].radarDistance or 0
+	local distance = self:radarDistance(x, z)
+	if distance < reach then
+		return nil, true
+	end
+	local mapgm, best, least = self.ai.mapgm, nil, math.huge ---@type table, table?, number
+	for _, builder in ipairs(self.LIST) do
+		local unitX, _, unitZ = spGetUnitPosition(builder.id)
+		local free = builder.waiting or builder.helping or builder.job == "follow"
+		local fit = free
+			and unitX
+			and builder.ready
+			and not builder.isCommander
+			and not builder.engineer
+			and not builder.home
+			and builder.post ~= "eco"
+			and builder.id ~= self.pushExpanderID
+			and not builder.pairNext
+			and not TacticTM.IsAdvanced(builder.UNIT)
+		local far = fit and (unitX - x) ^ 2 + (unitZ - z) ^ 2 or math.huge
+		if far < least and self:builds(builder, defID) and mapgm:Reachable(builder.UNIT.mtype, unitX, unitZ, x, z) then
+			best, least = builder, far
+		end
+	end
+	if not best then
+		return nil, false
+	end
+	self:release(best)
+	if not self:tryOutpost(best, "radar", x, z) then
+		best:Wait()
+		return nil, false
+	end
+	best.need = "radar"
+	self:radarLine(best, "hunt", "hunt", distance, 0)
+	return best, false
+end
+
 --order 58 (pandaro): what a radar at x, z is worth, with d the distance from the closest radar of the alliance
 --(radarDistance) and R the reach of ours: 0 under R, else (2R - d) / R, 1 just out of it and 0 at twice it and over;
 --and d

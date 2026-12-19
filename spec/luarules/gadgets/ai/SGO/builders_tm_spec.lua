@@ -1721,6 +1721,35 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ "radar", -ids.armrad }, { builder.job, (orderOf(20)) })
 			assert.matches("radar who=base kind=base unit=20", world.echoes[#world.echoes])
 		end)
+
+		-- order 68 (pandaro: «if they vanish, cover the area with a radar»): the radar of a hunt in control, lost
+		describe("of a hunt", function()
+			before_each(function()
+				builder.ready, builder.waiting = true, true
+				ecoBuilder.ready, ecoBuilder.waiting = true, true
+				commander.ready, commander.waiting = true, true
+			end)
+
+			it("the point not covered: the free builder of level 1 makes it, not the eco nor the commander", function()
+				local taken, covered = builderstm:HuntRadar(550, 300)
+				assert.same({ builder, false }, { taken, covered })
+				assert.are.same({ "radar", -ids.armrad }, { builder.job, (orderOf(20)) })
+				assert.matches("radar who=hunt kind=hunt unit=20", world.echoes[#world.echoes])
+			end)
+
+			it("the point covered by a radar: nothing", function()
+				assert.same({ nil, true }, { builderstm:HuntRadar(400, 300) })
+				assert.is_nil(builder.job)
+			end)
+
+			it("no builder free: nothing", function()
+				builder.waiting = false
+				builder.job = "mex"
+				assert.same({ nil, false }, { builderstm:HuntRadar(550, 300) })
+				assert.is_nil(orderOf(30))
+				assert.is_nil(orderOf(10))
+			end)
+		end)
 	end)
 
 	describe("the tower of a group of extractors", function()

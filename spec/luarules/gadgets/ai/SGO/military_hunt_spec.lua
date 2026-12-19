@@ -434,6 +434,49 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone .* control=11.0")) -- weak from 100, lost from 130 to 430
 		end)
 
+		describe("the radar (order 68)", function()
+			local CALLS, builder, covered ---@type number[], table?, boolean
+			before_each(function()
+				CALLS, builder, covered = {}, { id = 20 }, false
+				world.ai.builderstm.HuntRadar = function(_, x, z)
+					CALLS[#CALLS + 1] = x
+					CALLS[#CALLS + 1] = z
+					return builder, covered
+				end
+			end)
+
+			it("the blob lost, the point not covered: a radar there, once a hunt", function()
+				world.blobs.G = {}
+				militarytm:lookPosts(130)
+				assert.same({ 292, 370 }, CALLS)
+				assert.equal(1, #M.lines("hunt event=radar key=%-3 x=292 z=370 cell=%d+ unit=20"))
+				blob(8, 2, 3, 127) -- back, and lost again: no other
+				militarytm:lookPosts(160)
+				world.blobs.G = {}
+				militarytm:lookPosts(190)
+				assert.equal(2, #CALLS)
+			end)
+
+			it("weak only: none", function()
+				assert.same({}, CALLS)
+			end)
+
+			it("covered: no line", function()
+				covered, builder = true, nil
+				world.blobs.G = {}
+				militarytm:lookPosts(130)
+				assert.equal(2, #CALLS)
+				assert.equal(0, #M.lines("hunt event=radar"))
+			end)
+
+			it("no builder free: unit=none", function()
+				builder = nil
+				world.blobs.G = {}
+				militarytm:lookPosts(130)
+				assert.equal(1, #M.lines("hunt event=radar key=%-3 .* unit=none"))
+			end)
+		end)
+
 		it("the blob back before: the hunt takes it again", function()
 			world.blobs.G = {}
 			militarytm:lookPosts(130)

@@ -24,7 +24,8 @@
 --wait point (home); then the post goes and its units go back to the front. A blob gone with another one on the cell
 --where it was last, not hunted, is the same group under another name (order 54ter): the hunt follows it. A line hunt
 --in the black box at the start, at every control (event=control, why weak or lost), when it goes, and at the end (with
---the seconds in control)
+--the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
+--(huntRadar)
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro)
@@ -310,6 +311,10 @@ function MilitaryTM:huntControl(HUNT, why, frame)
 		return
 	end
 	HUNT.control = why
+	if why == "lost" and not HUNT.radar then --once a hunt (order 68)
+		HUNT.radar = true
+		self:huntRadar(HUNT, frame)
+	end
 	local LINE = self.LINES[HUNT.key]
 	for n = 1, LINE and LINE.count or 0 do
 		LINE.MEMBERS[n].lineX = nil
@@ -332,6 +337,20 @@ function MilitaryTM:huntControl(HUNT, why, frame)
 		line = string.format("event=go key=%d units=%d force=%d seconds=%.1f", HUNT.key, units, force, seconds)
 	end
 	DebugGM.BB(frame, self.teamId, "hunt", line)
+end
+
+--order 68 (pandaro: «if they vanish, cover the area with a radar»): the blob of the hunt lost, a radar near its control
+--point if none reaches it (BuildersTM:HuntRadar). "[SGO bb] <frame> <team> hunt event=radar key=-3 x=292 z=370
+--cell=6 unit=20": the builder that goes, none if no builder is free; no line if a radar reaches it
+function MilitaryTM:huntRadar(HUNT, frame)
+	local builder, covered = self.ai.builderstm:HuntRadar(HUNT.controlX, HUNT.controlZ)
+	if covered or not DebugGM.BLACKBOX then
+		return
+	end
+	local i = self.ai.gridgm:RawPosToIndex(HUNT.controlX, HUNT.controlZ) or 0
+	local text = "event=radar key=%d x=%d z=%d cell=%d unit=%s"
+	local unit = builder and tostring(builder.id) or "none"
+	DebugGM.BB(frame, self.teamId, "hunt", string.format(text, HUNT.key, HUNT.controlX, HUNT.controlZ, i, unit))
 end
 
 --back units of the push came back for a hunt in the base (order 54ter): a line push recall with how many came back
