@@ -54,6 +54,7 @@
 
 --TEMPORARY: the numbers of the lines
 local LINE_SPACING = 60 --@tune 40 120 elmos between two units of a line
+local HUNT_SPACING = 80 --@tune 60 120 elmos between two units of the line of a hunt (order 71, the reviewer)
 local LINE_MOVE = 150 --@tune 50 350 elmos a place moves, or a unit is away from it, before its MOVE is given again
 MilitaryTM.LINE_MOVE = LINE_MOVE --the repair of the push too (PushRepair)
 MilitaryTM.LINE_SPACING = LINE_SPACING --the step back too (stepBack, order 61)
@@ -320,6 +321,23 @@ local function newLine(anchor)
 	}
 end
 
+--the unit in the line of its post, if it is one (turnLines); UNIT: the one of its squad
+function MilitaryTM:lineAdd(behaviour, UNIT, turn)
+	local anchor = behaviour.post
+	if anchor and self.POST_ORDER[anchor] and not behaviour.wounded then
+		local LINE = self.LINES[anchor]
+		if not LINE then
+			LINE = newLine(anchor)
+			self.LINES[anchor] = LINE
+		end
+		if LINE.turn ~= turn then
+			LINE.turn, LINE.count, LINE.force, LINE.UNIT = turn, 0, 0, UNIT
+		end
+		LINE.count, LINE.force = LINE.count + 1, LINE.force + behaviour.UNIT.metalCost
+		LINE.MEMBERS[LINE.count] = behaviour
+	end
+end
+
 --the lines of the units of the squads that form with no mission: their units, their places, their fights; a line with
 --no unit left, or whose post is no longer one, ends its fight, lets its spot go and goes
 function MilitaryTM:turnLines(frame)
@@ -327,19 +345,7 @@ function MilitaryTM:turnLines(frame)
 	for _, SQUAD in ipairs(self.SQUADS) do
 		if SQUAD.state == "forming" and not SQUAD.MISSION and not SQUAD.gone and SQUAD.escorting then
 			for _, behaviour in ipairs(SQUAD.MEMBERS) do
-				local anchor = behaviour.post
-				if anchor and self.POST_ORDER[anchor] and not behaviour.wounded then
-					local LINE = LINES[anchor]
-					if not LINE then
-						LINE = newLine(anchor)
-						LINES[anchor] = LINE
-					end
-					if LINE.turn ~= turn then
-						LINE.turn, LINE.count, LINE.force, LINE.UNIT = turn, 0, 0, SQUAD.UNIT
-					end
-					LINE.count, LINE.force = LINE.count + 1, LINE.force + behaviour.UNIT.metalCost
-					LINE.MEMBERS[LINE.count] = behaviour
-				end
+				self:lineAdd(behaviour, SQUAD.UNIT, turn)
 			end
 		end
 	end
@@ -884,7 +890,8 @@ function MilitaryTM:linePlaces(LINE, frame)
 					local behind = mathFloor((n - first) / row)
 					local rowFirst = first + behind * row
 					local rowLast = mathMin(last, rowFirst + row - 1)
-					local side, back = (n - (rowFirst + rowLast) / 2) * LINE_SPACING, behind * LINE_SPACING
+					local space = LINE.anchor < WAIT_KEY and HUNT_SPACING or LINE_SPACING
+					local side, back = (n - (rowFirst + rowLast) / 2) * space, behind * space
 					local x = anchorX - dz * side + backX * back
 					local z = anchorZ + dx * side + backZ * back
 					x, z = self:clearOfTowers(x, z)
@@ -913,6 +920,9 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
+	if behaviour.post and behaviour.post < WAIT_KEY then --of a hunt (order 71)
+		behaviour.huntIn = behaviour.huntIn or distance <= far
+	end
 	if unitX and (moved or away) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout

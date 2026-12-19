@@ -1,36 +1,38 @@
 --the hunt of MilitaryTM (order 54, pandaro: intercept what is seen coming, the bases must never be reached at cost 0):
 --a post of the lines (military_escort.lua) for every enemy group hunted, in place of the defense of the squad that
---forms. Hunted: every blob of the ground of BlobsAM (seen or on the radar, one scout too) that passed our line
---(BuildingsTM:Passed), or that is closer to its wait point than to the closest start of an enemy team (enemySide) and
---from whose cell a free path goes to a base of the alliance (StaticAM:FreeNext). The wait point: where that path crosses
---the line, on our side (the first cell of the path behind the line); not farther toward it. A blob past the line: the
---blob itself. The hunt is of the team whose lane has that point (BuildingsTM:InLane); one hunt a blob.
+--forms. Hunted (order 71, pandaro): every blob of the ground of BlobsAM (seen or on the radar, one scout too) that
+--passed our line (BuildingsTM:Passed), not one that comes: the line of the army does for it. The wait point is the blob
+--itself. The hunt is of the team whose lane has that point (BuildingsTM:InLane); one hunt a blob. It ends (home) when
+--the blob is no more past the line, and (killed) when all the units marked of the prey are dead (huntMark).
 --Who goes (huntUnits), the units added one at a time until the metal of the hunters is HUNT_TIMES the metal of the blob
 --(seen and guessed) or more, and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit
 --over 1): first the units of the army never at their place yet (out of the lab: inLine), the ones
---that wait on the line while it pushes (order 59), and all of it while it stands back; then, only for a blob past the line, the ones in the line, the closest first, of at least
---CHASE_SPEED of the speed of the blob. Never the units of the push, from the gather to its end (the army in line
---while it gathers, all of it while it pushes); but with the blob in our base (BuildersTM:InBase) and the others under the
---metal, the ones of the push come the same way, the closest first and fast enough (a line push recall with how
---many came back and how many stay); the push, or the gather, goes on with the others, and ends with none left. Under
---the metal all that may go, in the base or out of it, as many as they are (order 66).
---Order 66 (pandaro: «if you cannot beat it, control it»), in place of the gather of order 65: under the metal (weak),
---or with the blob lost (lost: huntNext does not find it), the hunt is in control: its post is the control point, half
---way between the last place known of the blob and our finished building closest to it (huntControlPoint; the wait
---point without one), where its units FIGHT and stay. It grows at every turn while under the metal; with the metal (a
---line hunt event=go) its post is its wait point (the blob, past the line), all of them from the control point. Its
---units FIGHT at its post (linePlace), and its line fights what comes as every line. It ends when the blob is lost for
---QUIET_FRAMES (gone; it takes it again if it comes back), or not past the line and closer to its start than to its
---wait point (home); then the post goes and its units go back to the front. A blob gone with another one on the cell
+--that wait on the line while it pushes (order 59), and all of it while it stands back; then the ones in the line, the
+--closest first, of at least CHASE_SPEED of the speed of the blob. Never the units
+--of the push, from the gather to its end (the army in line while it gathers, all of it while it pushes); but with the
+--blob in our base (BuildersTM:InBase) and the others under the metal, the ones of the push come the same way, the
+--closest first and fast enough (a line push recall with how many came back and how many stay); the push, or the
+--gather, goes on with the others, and ends with none left. Under the metal all that may go, in the base or out of it,
+--as many as they are (order 66).
+--The gathering (order 71, pandaro: «if you cannot beat it, control it», for every hunt): its post is the control point,
+--half way between the last place known of the blob and our thing closest to it that has no weapon (huntControlPoint:
+--builders, extractors, labs, the economy, nanos, radars), where its units FIGHT and stay (an embankment; a row of
+--HUNT_SPACING between two units, across the way to the enemy). The hunt goes to the blob (a line hunt event=go: its
+--post is its wait point) only when the metal of the hunters that arrived at their place (huntIn) is HUNT_TIMES the metal of the
+--blob or more, and goes on while the hunters assigned are enough. With the blob lost (lost: huntNext does not find it)
+--its post is that thing itself. Its line fights what comes as every line. A hunt goes to the blob past the line
+--closest to its hunters at every turn if that has no hunt (huntSwitch). It ends when the blob is lost for
+--QUIET_FRAMES (gone; it takes it again if it comes back), or the prey is dead (killed), or not past the line (home);
+--then the post goes and its units go back to the front. A blob gone with another one on the cell
 --where it was last, not hunted, is the same group under another name (order 54ter): the hunt follows it. A line hunt
 --in the black box at the start, at every control (event=control, why weak or lost), when it goes, and at the end (with
 --the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
---(huntRadar). Order 70 (the black box only, the game does not change): the IDs of the units of the prey, marked while
---its blob is found (huntMark), and at the control why=lost how many are alive, in the los, on the radar, ghosts, in
---another blob; and a line huntdead when a unit of a hunt dies (HuntDead)
+--(huntRadar). Order 70 (the black box only, the game does not change): at the control why=lost how many of the units of
+--the prey are alive, in the los, on the radar, ghosts, in another blob; and a line huntdead when a unit of a hunt dies
+--(HuntDead)
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
-local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro)
+local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
 local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who waits while the army pushes -2
 local FRONT_KEY, WAIT_KEY = 0, -2
 
@@ -39,6 +41,10 @@ local HUGE = math.huge
 
 local function closerFirst(a, b) --the units by huntDistance, the closest first
 	return a.huntDistance < b.huntDistance
+end
+
+local function huntMetal(behaviour) --what a hunter counts: its metal
+	return behaviour.UNIT.metalCost
 end
 
 function MilitaryTM:initHunt()
@@ -64,67 +70,35 @@ function MilitaryTM:blobSpeed(BLOB)
 	return speed
 end
 
---where the hunt of the blob is (see the top): passed (the blob past the line) and x, z; nil if the blob has not passed
---the line and no free path goes from its cell to a base. The path is followed for at most the cells of the grid
-function MilitaryTM:huntPoint(BLOB)
-	local buildingstm, grid, staticam = self.ai.buildingstm, self.ai.gridgm, self.ai.staticam
-	local x, z = BLOB.POS.x, BLOB.POS.z
-	if buildingstm:Passed(x, z) then
-		return true, x, z
-	end
-	local i = grid:RawPosToIndex(x, z)
-	for _ = 1, i and grid.gridArea or 0 do
-		local next = staticam:FreeNext(i)
-		if not next then
-			return nil
-		elseif next < 0 then --in a base: there
-			local POS = grid.CELLS[i].POS
-			return false, POS.x, POS.z
-		end
-		i = next
-		local POS = grid.CELLS[i].POS
-		if buildingstm:Passed(POS.x, POS.z) then
-			return false, POS.x, POS.z
-		end
-	end
-	return nil
-end
-
---the blob is closer to the closest start of an enemy team (enemySide) than to x, z
-function MilitaryTM:huntHome(BLOB, x, z)
-	local homeX, homeZ = self:enemySide(BLOB.POS.x, BLOB.POS.z)
-	local home = homeX and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, homeX, homeZ) or HUGE
-	return home < Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z)
-end
-
 -- the hunts, at the start of the turn (lookPosts), before the posts are made
 
---the hunts going are looked at (they end, or their post moves), then a hunt for every blob hunted in our lane with none,
---and the units of every hunt (huntUnits); with no line, every hunt ends and none starts
+--the hunts going are looked at (they end, or their post moves), then a hunt for every blob past the line in our lane
+--with none, and the units of every hunt (huntUnits); with no line, every hunt ends and none starts
 function MilitaryTM:huntLook(frame)
-	local _, _, fronts = self.ai.buildingstm:Line()
-	local blobsam, HUNTS = self.ai.blobsam, self.HUNTS
-	for n = #HUNTS, 1, -1 do --the point of a blob with no free path any more stays where it was
+	local buildingstm, blobsam, HUNTS = self.ai.buildingstm, self.ai.blobsam, self.HUNTS
+	local _, _, fronts = buildingstm:Line()
+	for n = #HUNTS, 1, -1 do
 		local HUNT = HUNTS[n]
+		self:huntSwitch(HUNT)
 		local BLOB = blobsam:BlobByID(HUNT.blobId) or self:huntNext(HUNT)
-		local passed, x, z = HUNT.passed, HUNT.x, HUNT.z ---@type boolean?, number, number
+		local x, z = HUNT.x, HUNT.z ---@type number, number
+		local passed = true
 		if BLOB then
 			HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.lostFrame = BLOB.id, BLOB.POS.x, BLOB.POS.z, nil
 			self:huntMark(HUNT, BLOB)
-			passed, x, z = self:huntPoint(BLOB)
-			if passed == nil then
-				passed, x, z = false, HUNT.x, HUNT.z
-			end
+			x, z = BLOB.POS.x, BLOB.POS.z
+			passed = buildingstm:Passed(x, z)
+			HUNT.passed, HUNT.x, HUNT.z = passed, x, z
 		else --lost: the hunt waits for it QUIET_FRAMES (order 66)
 			HUNT.lostFrame = HUNT.lostFrame or frame
 		end
 		local how = (fronts == 0 and "noline")
+			or (not BLOB and self:huntKilled(HUNT) and "killed")
 			or (not BLOB and frame - HUNT.lostFrame >= MilitaryTM.QUIET_FRAMES and "gone")
-			or (BLOB and not passed and self:huntHome(BLOB, x, z) and "home")
+			or (BLOB and not passed and "home")
 		if how then
 			self:huntEnd(n, how, frame)
 		else
-			HUNT.passed, HUNT.x, HUNT.z = passed, x, z
 			if not BLOB then
 				self:huntControl(HUNT, "lost", frame)
 			end
@@ -137,13 +111,12 @@ function MilitaryTM:huntLook(frame)
 		local HUNT = self:huntOf(BLOB.id)
 		if HUNT then
 			self:huntUnits(HUNT, BLOB, frame) --it grows only under the metal
-			self:huntControl(HUNT, not HUNT.enough and "weak" or nil, frame)
+			self:huntControl(HUNT, self:huntWhy(HUNT, BLOB), frame)
 		else
-			local passed, x, z = self:huntPoint(BLOB)
-			local hunted = passed or passed == false and not self:huntHome(BLOB, x, z)
-			if hunted and self.ai.buildingstm:InLane(x, z) then
-				HUNT = { key = self.nextHunt, blobId = BLOB.id, passed = passed, x = x, z = z, frame = frame }
-				HUNT.blobX, HUNT.blobZ = BLOB.POS.x, BLOB.POS.z
+			local x, z = BLOB.POS.x, BLOB.POS.z
+			if buildingstm:Passed(x, z) and buildingstm:InLane(x, z) then
+				HUNT = { key = self.nextHunt, blobId = BLOB.id, passed = true, x = x, z = z, frame = frame }
+				HUNT.blobX, HUNT.blobZ = x, z
 				HUNT.units, HUNT.killed, HUNT.lost, HUNT.started = 0, 0, 0, false
 				HUNT.controlFrames, HUNT.controlFrame = 0, 0
 				HUNT.IDS, HUNT.idCount = {}, 0
@@ -151,11 +124,52 @@ function MilitaryTM:huntLook(frame)
 				if self:huntUnits(HUNT, BLOB, frame) then
 					self.nextHunt = self.nextHunt - 1
 					HUNTS[#HUNTS + 1] = HUNT
-					self:huntControl(HUNT, not HUNT.enough and "weak" or nil, frame)
+					self:huntControl(HUNT, "weak", frame) --every hunt gathers first (order 71)
 				end
 			end
 		end
 	end
+end
+
+--order 71 (pandaro): the hunt goes to the blob past the line that is closest to its hunters, if that is not its own and
+--none hunts it: its blob changes (the hunt of a blob is one)
+function MilitaryTM:huntSwitch(HUNT)
+	local LINE = self.LINES[HUNT.key]
+	if not LINE or LINE.count == 0 then
+		return
+	end
+	local buildingstm = self.ai.buildingstm
+	local best, closest = nil, Toolbox.DistanceSquared(LINE.x, LINE.z, HUNT.blobX, HUNT.blobZ) ---@type table?, number
+	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+		local x, z = BLOB.POS.x, BLOB.POS.z
+		local distance = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
+		if
+			distance < closest
+			and not self:huntOf(BLOB.id)
+			and buildingstm:Passed(x, z)
+			and buildingstm:InLane(x, z)
+		then
+			best, closest = BLOB, distance
+		end
+	end
+	if best then
+		HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.lostFrame = best.id, best.POS.x, best.POS.z, nil
+		HUNT.IDS, HUNT.idCount = HUNT.IDS, 0
+	end
+end
+
+--order 71: all the units marked of the prey are dead (none marked: no)
+function MilitaryTM:huntKilled(HUNT)
+	if HUNT.idCount == 0 then
+		return false
+	end
+	local enemyam = self.ai.enemyam
+	for n = 1, HUNT.idCount do
+		if enemyam:Alive(HUNT.IDS[n]) then
+			return false
+		end
+	end
+	return true
 end
 
 --the blob on the cell where the blob of the hunt was last, if no hunt has it (the same group under another name); nil
@@ -168,12 +182,9 @@ function MilitaryTM:huntNext(HUNT)
 	return nil
 end
 
---order 70 (black box only): the enemy units of the ground in the cells of the blob, their IDs in HUNT.IDS (used again),
---HUNT.idCount of them: what the hunt hunts, to see if the blob lost is its units gone or only the blob made again
+--the enemy units of the ground in the cells of the blob, their IDs in HUNT.IDS (used again), HUNT.idCount of them:
+--what the hunt hunts, to see if the blob lost is its units dead (huntKilled, order 71), gone or only the blob made again
 function MilitaryTM:huntMark(HUNT, BLOB)
-	if not DebugGM.BLACKBOX then
-		return
-	end
 	local IDS, count, blobsam = HUNT.IDS, 0, self.ai.blobsam
 	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
 		if
@@ -251,7 +262,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 			local post = behaviour.post
 			local unitX, unitZ = behaviour:Position()
 			if post == key then
-				hunters, force = hunters + 1, force + behaviour.UNIT.metalCost
+				hunters, force = hunters + 1, force + huntMetal(behaviour)
 				HUNTERS.MEMBERS[hunters] = behaviour
 			elseif post and unitX and not behaviour.wounded and mapgm:Reachable(SQUAD.mtype, unitX, unitZ, x, z) then
 				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
@@ -287,7 +298,7 @@ function MilitaryTM:huntEnough(BLOB, behaviour)
 	local HUNTERS = self.HUNTERS
 	if behaviour then
 		HUNTERS.MEMBERS[#HUNTERS.MEMBERS + 1] = behaviour
-		HUNTERS.force = HUNTERS.force + behaviour.UNIT.metalCost
+		HUNTERS.force = HUNTERS.force + huntMetal(behaviour)
 	end
 	return #HUNTERS.MEMBERS > 0 and HUNTERS.force >= HUNT_TIMES * BLOB.metal
 end
@@ -323,7 +334,8 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 		return old > 0
 	end
 	for n = old + 1, #MEMBERS do --in line it stays (order 54ter)
-		MEMBERS[n].post, MEMBERS[n].lineX = HUNT.key, nil
+		local behaviour = MEMBERS[n]
+		behaviour.post, behaviour.lineX, behaviour.huntIn = HUNT.key, nil, false
 	end
 	if recall then
 		self:huntRecall(pushes, frame)
@@ -336,22 +348,61 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	return true
 end
 
---the control point of a hunt (order 66): half way between the last place known of its blob and our finished building
---closest to it (AlliesAM BUILDING); the wait point without one
-function MilitaryTM:huntControlPoint(HUNT)
-	local best, closest = nil, HUGE ---@type table?, number
+--our thing closest to x, z that has no weapon (order 71, pandaro): a finished building (extractors, labs, the economy,
+--nanos, radars) or a builder that is not the commander; its x, z, nil if none
+function MilitaryTM:huntUnarmed(x, z)
+	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "BUILDING")) do
-		if CARD.finished and CARD.x then
-			local distance = Toolbox.DistanceSquared(CARD.x, CARD.z, HUNT.blobX, HUNT.blobZ)
+		if CARD.finished and CARD.x and (CARD.UNIT.maxRange or 0) <= 0 then
+			local distance = Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
 			if distance < closest then
-				best, closest = CARD, distance
+				bestX, bestZ, closest = CARD.x, CARD.z, distance
 			end
 		end
 	end
-	if not best then
-		return HUNT.x, HUNT.z
+	for _, builder in ipairs(self.ai.builderstm.LIST) do
+		local builderX, builderZ = builder:Position()
+		if builderX and not builder.isCommander and (builder.UNIT.maxRange or 0) <= 0 then
+			local distance = Toolbox.DistanceSquared(builderX, builderZ, x, z)
+			if distance < closest then
+				bestX, bestZ, closest = builderX, builderZ, distance
+			end
+		end
 	end
-	return (HUNT.blobX + best.x) / 2, (HUNT.blobZ + best.z) / 2
+	return bestX, bestZ
+end
+
+--the control point of a hunt (order 71): half way between the last place known of its blob and our unarmed thing
+--closest to it (huntUnarmed); with the blob lost, that thing itself; the wait point without one
+function MilitaryTM:huntControlPoint(HUNT, why)
+	local x, z = self:huntUnarmed(HUNT.blobX, HUNT.blobZ)
+	if not x then
+		return HUNT.x, HUNT.z
+	elseif why == "lost" then
+		return x, z
+	end
+	return (HUNT.blobX + x) / 2, (HUNT.blobZ + z) / 2
+end
+
+--the metal of the hunters of the hunt that arrived at their place (huntIn), a scout twice
+function MilitaryTM:huntArrived(HUNT)
+	local LINE, metal = self.LINES[HUNT.key], 0
+	for n = 1, LINE and LINE.count or 0 do
+		local behaviour = LINE.MEMBERS[n]
+		metal = metal + (behaviour.huntIn and huntMetal(behaviour) or 0)
+	end
+	return metal
+end
+
+--why the hunt is in control (order 71): weak, with the hunters assigned under the metal or, gathering (in control, not
+--going yet), the ones arrived under it; nil to go to the blob, and while it goes it goes on with the hunters assigned
+function MilitaryTM:huntWhy(HUNT, BLOB)
+	if not HUNT.enough then
+		return "weak"
+	elseif HUNT.control == nil or self:huntArrived(HUNT) >= HUNT_TIMES * BLOB.metal then
+		return nil
+	end
+	return "weak"
 end
 
 --the hunt in control for why (weak, lost) or not (nil, with the metal: it goes to its wait point); its control point
@@ -360,7 +411,7 @@ end
 function MilitaryTM:huntControl(HUNT, why, frame)
 	local old = HUNT.control
 	if why then
-		HUNT.controlX, HUNT.controlZ = self:huntControlPoint(HUNT)
+		HUNT.controlX, HUNT.controlZ = self:huntControlPoint(HUNT, why)
 	else
 		HUNT.controlX, HUNT.controlZ = nil, nil
 	end
@@ -374,7 +425,7 @@ function MilitaryTM:huntControl(HUNT, why, frame)
 	end
 	local LINE = self.LINES[HUNT.key]
 	for n = 1, LINE and LINE.count or 0 do
-		LINE.MEMBERS[n].lineX = nil
+		LINE.MEMBERS[n].lineX, LINE.MEMBERS[n].huntIn = nil, false --they take their new place, and arrive at it again
 	end
 	local seconds = old and (frame - HUNT.controlFrame) / Toolbox.SECOND or 0
 	if old then
@@ -435,7 +486,7 @@ function MilitaryTM:huntRecall(back, frame)
 	end
 end
 
---the hunt n ends (how: gone, home, noline): its post goes, its units go back to the front; a line hunt, with the
+--the hunt n ends (how: gone, home, killed, noline): its post goes, its units go back to the front; a line hunt, with the
 --seconds it was in control (order 66)
 function MilitaryTM:huntEnd(n, how, frame)
 	local HUNT = table.remove(self.HUNTS, n)
