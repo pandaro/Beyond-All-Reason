@@ -421,7 +421,7 @@ describe("SGO military_hunt", function()
 		end)
 	end)
 
-	-- order 71 (pandaro): the scouts of the ground enter the hunts, twice their metal
+	-- order 71 (pandaro): the scouts of the ground enter the hunts; order 72: a scout counts its metal
 	describe("the scouts", function()
 		local scout ---@type table
 
@@ -429,10 +429,10 @@ describe("SGO military_hunt", function()
 			inLine(1, 2, 3, 4)
 			scout = M.unit("armflea", 400, 380)
 			scout.armed = true
-			world.DEFS[world.ids.armflea].metalCost = 30 -- 60 as a hunter
+			world.DEFS[world.ids.armflea].metalCost = 60
 		end)
 
-		it("the armed scout closest goes in, its trip left; it counts twice; at the end it scouts again", function()
+		it("the armed scout closest goes in, its trip left; it counts its metal; at the end it scouts again", function()
 			blob(7, 2, 2, 25) -- 50 of the metal: the scout alone
 			scout.TRIP.on, scout.TRIP.cell = true, 1
 			hunt()

@@ -9,8 +9,9 @@
 --over 1): first the units of the army never at their place yet (out of the lab: inLine), the ones
 --that wait on the line while it pushes (order 59), and all of it while it stands back; then the ones in the line and
 --the scouts of the ground that are armed (order 71: not a plane, a radar plane, one that sweeps, one with a squad or on
---the trip of a push), the closest first, of at least CHASE_SPEED of the speed of the blob; a scout counts twice its
---metal and leaves its trip, to scout again when the hunt is over (huntScout; a line hunt event=scout). Never the units
+--the trip of a push), the closest first, of at least CHASE_SPEED of the speed of the blob; a scout counts its metal
+--as every hunter (order 72) and leaves its trip, to scout again when the hunt is over (huntScout; a line hunt
+--event=scout). Never the units
 --of the push, from the gather to its end (the army in line while it gathers, all of it while it pushes); but with the
 --blob in our base (BuildersTM:InBase) and the others under the metal, the ones of the push come the same way, the
 --closest first and fast enough (a line push recall with how many came back and how many stay); the push, or the
@@ -43,10 +44,6 @@ local HUGE = math.huge
 
 local function closerFirst(a, b) --the units by huntDistance, the closest first
 	return a.huntDistance < b.huntDistance
-end
-
-local function huntMetal(behaviour) --what a hunter counts: its metal, a scout twice (order 71, pandaro)
-	return behaviour.UNIT.metalCost * (behaviour.isScout and 2 or 1)
 end
 
 function MilitaryTM:initHunt()
@@ -264,7 +261,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 			local post = behaviour.post
 			local unitX, unitZ = behaviour:Position()
 			if post == key then
-				hunters, force = hunters + 1, force + huntMetal(behaviour)
+				hunters, force = hunters + 1, force + behaviour.UNIT.metalCost
 				HUNTERS.MEMBERS[hunters] = behaviour
 			elseif post and unitX and not behaviour.wounded and mapgm:Reachable(SQUAD.mtype, unitX, unitZ, x, z) then
 				behaviour.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
@@ -288,7 +285,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 	for _, scout in ipairs(self.SCOUTS) do --the scouts of the ground (order 71): in the hunt, or free for it
 		local unitX, unitZ = scout:Position()
 		if unitX and scout.hunt and scout.post == key then
-			hunters, force = hunters + 1, force + huntMetal(scout)
+			hunters, force = hunters + 1, force + scout.UNIT.metalCost
 			HUNTERS.MEMBERS[hunters] = scout
 		elseif unitX and self:huntScoutFree(scout) and mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
 			scout.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
@@ -313,7 +310,7 @@ function MilitaryTM:huntEnough(BLOB, behaviour)
 	local HUNTERS = self.HUNTERS
 	if behaviour then
 		HUNTERS.MEMBERS[#HUNTERS.MEMBERS + 1] = behaviour
-		HUNTERS.force = HUNTERS.force + huntMetal(behaviour)
+		HUNTERS.force = HUNTERS.force + behaviour.UNIT.metalCost
 	end
 	return #HUNTERS.MEMBERS > 0 and HUNTERS.force >= HUNT_TIMES * BLOB.metal
 end
@@ -402,12 +399,12 @@ function MilitaryTM:huntControlPoint(HUNT, why)
 	return (HUNT.blobX + x) / 2, (HUNT.blobZ + z) / 2
 end
 
---the metal of the hunters of the hunt that arrived at their place (huntIn), a scout twice
+--the metal of the hunters of the hunt that arrived at their place (huntIn)
 function MilitaryTM:huntArrived(HUNT)
 	local LINE, metal = self.LINES[HUNT.key], 0
 	for n = 1, LINE and LINE.count or 0 do
 		local behaviour = LINE.MEMBERS[n]
-		metal = metal + (behaviour.huntIn and huntMetal(behaviour) or 0)
+		metal = metal + (behaviour.huntIn and behaviour.UNIT.metalCost or 0)
 	end
 	return metal
 end
