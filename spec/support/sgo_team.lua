@@ -192,7 +192,7 @@ local ADVANCED = {
 		buildTime = 9500,
 		xsize = 4,
 		zsize = 4,
-		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb" },
+		BUILDS = { "armmoho", "armfus", "armafus", "armmmkr", "armlab", "armalab", "armpb", "armageo" },
 	},
 	{ name = "armmoho", category = "mex", isImmobile = true, metalCost = 620, xsize = 8, zsize = 8 },
 	{ name = "armfus", category = "energy", isImmobile = true, metalCost = 3350, xsize = 12, zsize = 10 },
@@ -315,6 +315,9 @@ UNITS[#UNITS + 1] = {
 	hpMetal = 3000 / 680,
 	maxRange = 730,
 }
+-- the advanced geothermal of Armada (FactionLists.ageo, order 72), last: the IDs before stay; armack builds it
+UNITS[#UNITS + 1] =
+	{ name = "armageo", category = "geo", isImmobile = true, metalCost = 1100, xsize = 8, zsize = 8, techLevel = 2 }
 
 local function newDefs()
 	local DEFS, ids = {}, {}

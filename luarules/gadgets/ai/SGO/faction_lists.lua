@@ -19,6 +19,7 @@
 ---@field mex2 string the advanced extractor, that the advanced builders build on our extractors
 ---@field fusion string the fusion reactor, that the advanced builders build
 ---@field afusion string the advanced fusion reactor, that the advanced builders build when the energy is needed
+---@field ageo string the advanced geothermal, that the eco of level 2 builds for the energy (order 72)
 ---@field aconverter string the advanced energy converter, that the advanced builders build
 ---@field special string the special tower of the ground, that the vote allows where the balance leaves the big ones
 ---@field t2tower string the tower of level 2 of the ground of the advanced builders, the pop-up laser (order 48): always
@@ -45,6 +46,7 @@ FactionLists = {
 		mex2 = "armmoho",
 		fusion = "armfus",
 		afusion = "armafus",
+		ageo = "armageo",
 		aconverter = "armmmkr",
 		special = "armclaw",
 		t2tower = "armpb",
@@ -68,6 +70,7 @@ FactionLists = {
 		mex2 = "cormoho",
 		fusion = "corfus",
 		afusion = "corafus",
+		ageo = "corageo",
 		aconverter = "cormmkr",
 		special = "cormaw",
 		t2tower = "corvipe",
@@ -91,6 +94,7 @@ FactionLists = {
 		mex2 = "legmoho",
 		fusion = "legfus",
 		afusion = "legafus",
+		ageo = "legageo",
 		aconverter = "legadveconv",
 		special = "legdtr",
 		t2tower = "legapopupdef",

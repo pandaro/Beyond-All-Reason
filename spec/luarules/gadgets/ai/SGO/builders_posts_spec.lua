@@ -264,37 +264,105 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.equal(1, lines("unit=27 level=1 from=static to=helper why=fled"))
 	end)
 
-	it(
-		"of level 2: mex, eco, static; a post dead taken by the closest helper of level 2, else by the next out",
-		function()
-			outMany(21, 26)
-			out(41, "armack")
-			out(42, "armack")
-			out(43, "armack")
-			out(44, "armack")
-			assert.equal("mex,eco,static,helper", posts(41, 42, 43, 44))
-			assert.same({ B[41], B[42], B[43] }, { builderstm.t2Mex, builderstm.t2Eco, builderstm.t2Static })
-			dies(42)
-			assert.same({ "eco", builderstm.t2Eco }, { B[44].post, B[44] })
-			dies(43) -- no helper of level 2: the static of level 1 has none to give
-			assert.same({ nil, "static" }, { builderstm.t2Static, B[25].post })
-			out(45, "armack")
-			assert.equal("static", B[45].post)
-			dies(41)
-			assert.is_nil(builderstm.t2Mex)
-			out(46, "armack")
-			assert.same({ "mex", B[46] }, { B[46].post, builderstm.t2Mex })
-		end
-	)
+	-- order 72 (pandaro): no helper of level 2, every one has a post
+	it("of level 2: mex, eco, static, then again; a post dead taken by the next out", function()
+		outMany(21, 26)
+		out(41, "armack")
+		out(42, "armack")
+		out(43, "armack")
+		out(44, "armack")
+		assert.equal("mex,eco,static,mex", posts(41, 42, 43, 44))
+		assert.same({ B[41], B[42], B[43] }, { builderstm.t2Mex, builderstm.t2Eco, builderstm.t2Static })
+		dies(42)
+		assert.is_nil(builderstm.t2Eco)
+		dies(43) -- the static of level 1 keeps its post
+		assert.same({ nil, "static" }, { builderstm.t2Static, B[25].post })
+		out(45, "armack")
+		out(46, "armack")
+		assert.equal("eco,static", posts(45, 46))
+		dies(41)
+		assert.same({ "mex", B[44] }, { B[44].post, builderstm.t2Mex })
+	end)
 
-	it("of level 2, the fourth: a helper, with many extractors to upgrade too (order 50: one on mex)", function()
+	it("of level 2, six: two of each post, with many extractors to upgrade too", function()
 		outMany(21, 26)
 		upgrades = 12
 		for unitID = 41, 46 do
 			out(unitID, "armack")
 		end
-		assert.equal("mex,eco,static,helper,helper,helper", posts(41, 42, 43, 44, 45, 46))
-		assert.equal(1, builderstm:holders(2, "mex"))
+		assert.equal("mex,eco,static,mex,eco,static", posts(41, 42, 43, 44, 45, 46))
+		assert.equal(2, builderstm:holders(2, "mex"))
+	end)
+
+	-- order 72 (pandaro): «they are technology: they are helped, they do not help»
+	it("of level 2 with no job of its post waits where it is, a line t2idle once; never a help", function()
+		outMany(21, 26)
+		builderstm.frontTower = function()
+			return false
+		end
+		builderstm.tryMex2 = function()
+			return false
+		end
+		for _, name in ipairs({ "tryAconverter", "tryFusion", "tryAgeo" }) do
+			builderstm[name] = function()
+				return false
+			end
+		end
+		for unitID = 41, 44 do
+			out(unitID, "armack")
+		end
+		assert.equal("mex,eco,static,mex", posts(41, 42, 43, 44))
+		assert.same({ true, true, true, true }, { B[41].waiting, B[42].waiting, B[43].waiting, B[44].waiting })
+		assert.equal("0,0,0,0", follows(41, 42, 43, 44))
+		assert.same({ false, false }, { B[42].helping == true, B[43].helping == true })
+		assert.equal(1, lines("t2idle unit=41 post=mex why=notower"))
+		assert.equal(1, lines("t2idle unit=42 post=eco why=noeco stored="))
+		assert.equal(1, lines("t2idle unit=43 post=static why=notower"))
+		builderstm:assign(B[43]) -- looked at again (Update): still nothing, not written again
+		assert.equal(1, lines("t2idle unit=43 post=static why=notower"))
+		assert.is_true(B[43].waiting)
+	end)
+
+	-- order 72 (pandaro): the eco of level 2
+	it("of level 2 on the eco: converters, else energy, else extractors; each under its condition", function()
+		outMany(21, 26)
+		out(41, "armack")
+		out(42, "armack") -- the eco
+		local TRIED, TAKE = {}, {} ---@type string[], table<string, boolean>
+		for _, name in ipairs({ "tryAconverter", "tryFusion", "tryAgeo", "tryMex2" }) do
+			builderstm[name] = function()
+				TRIED[#TRIED + 1] = name
+				return TAKE[name] == true
+			end
+		end
+		local VALUES, use, excess = { fusionWanted = 0, energyOver = 1 }, 0, 0
+		local Input = tactictm.Input
+		tactictm.Input = function(self, name)
+			return VALUES[name] or Input(self, name)
+		end
+		tactictm.Converters = function()
+			return 600, use
+		end
+		local Now = world.ai.economytm.Now
+		world.ai.economytm.Now = function(self, resource, field)
+			return field == "excess" and excess or Now(self, resource, field)
+		end
+		local function eco(names) -- what the eco tries, and the job it takes
+			TRIED, TAKE = {}, {}
+			for name in names:gmatch("%S+") do
+				TAKE[name] = true
+			end
+			local took = builderstm:t2EcoJob(B[42])
+			return table.concat(TRIED, ","), took and B[42].need or "none"
+		end
+		assert.same({ "tryAconverter", "t2eco:aconverter" }, { eco("tryAconverter") })
+		VALUES.energyOver = 0 -- the storage not enough: no converter; not converting: no energy
+		assert.same({ "tryMex2", "t2mex" }, { eco("tryMex2 tryAconverter") })
+		use = 100 -- converting, no overflow: the fusion, else the advanced geothermal
+		assert.same({ "tryFusion,tryAgeo", "t2eco:energy" }, { eco("tryAgeo") })
+		excess = 50 -- it overflows: no energy
+		assert.same({ "tryMex2", "none" }, { eco("tryFusion") })
+		assert.equal(1, lines("t2idle unit=42 post=eco why=noeco stored=false converting=true overflow=true"))
 	end)
 
 	describe("a helper", function()
@@ -365,17 +433,11 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 			assert.equal("mex2", B[41].job)
 		end)
 
-		-- order 57 (pandaro): the T1 help the T2, not the other way
-		it("of level 2 follows only one of level 2: not the static nor the eco of level 1", function()
-			NEED = { static = 0.9, mex = 0, eco = 0.5 }
-			for unitID = 42, 44 do -- eco and static of level 2, a helper
-				out(unitID, "armack")
-			end
-			B[42].waiting, B[43].waiting = true, true
-			builderstm:Ready(B[44])
-			assert.equal("41", follows(44))
+		-- order 57 (pandaro): the T1 help the T2, not the other way; order 72: the T2 never help
+		it("of level 1 follows one of level 2 too", function()
+			NEED = { static = 0, mex = 0.9, eco = 0 }
 			out(27)
-			assert.equal("25", follows(27))
+			assert.equal("41", follows(27))
 		end)
 
 		it("of the static and of the eco goes to the builder of level 2 of its role when it comes out", function()

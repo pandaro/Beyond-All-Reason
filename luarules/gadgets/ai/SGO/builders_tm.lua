@@ -463,9 +463,11 @@ end
 --the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. While
 --an urgent order stops the spending (EconomyTM:Blocked), it helps the building of the order, or takes the order; an
 --urgent order not started it takes first if it may (urgentOrder). Order 64: the commander after the opening, out of
---home, only its own jobs (CommanderB:Job). With nothing, it waits: written once, and the turns look for a job again
+--home, only its own jobs (CommanderB:Job). Order 72 (pandaro): a builder of level 2 only the jobs of its post (roleJob:
+--t2Job), no urgent order, no help, no job of the opening. With nothing, it waits: written once, and the turns look for
+--a job again
 function BuildersTM:assign(builder)
-	if builder.engineer then --order 60: it only reclaims, or helps
+	if builder.engineer then --order 60: it only reclaims; order 72: it does not help
 		if not self:engineerJob(builder) then
 			builder:Wait()
 		end
@@ -477,6 +479,13 @@ function BuildersTM:assign(builder)
 	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.tactictm:OpeningOver() then
 		builder:Job() --order 64: the commander only by CommanderB, no urgent order nor intent of others
 		self:pairStart(builder)
+		return
+	elseif self.FACTION and TacticTM.IsAdvanced(builder.UNIT) and not builder.isCommander then
+		if self:roleJob(builder) then
+			self:pairStart(builder)
+		else
+			builder:Wait()
+		end
 		return
 	elseif
 		self.FACTION
@@ -598,19 +607,10 @@ end
 
 --order 60 (pandaro: treated as rez, only for the reclaim): an engineer of level 2 reclaims its cell of wrecks (as the
 --rez that reclaims, MilitaryTM:RezCell: safe, the closest to the base, one a cell for the rez and the engineers) by
---RECLAIM on its area, a job wrecks; else it helps the builders of level 2 as a helper (helpTarget), and looks at the
---wrecks again every HELP_RECHECK (Update). True if it has a job
+--RECLAIM on its area, a job wrecks. Order 72 (pandaro: a builder of level 2 never helps): else it waits, a line t2idle
+--why=nowrecks, and the turns look at the wrecks again. True if it has a job
 function BuildersTM:engineerJob(builder)
-	if self:engineerWrecks(builder) then
-		return true
-	end
-	local leader = self:helpTarget(builder)
-	if not leader then
-		return false
-	end
-	self:follow(builder, leader)
-	builder.need = "engineer:help"
-	return true
+	return self:engineerWrecks(builder) or self:t2Idle(builder, "nowrecks", "")
 end
 
 function BuildersTM:engineerWrecks(builder) --its cell of wrecks (engineerJob), RECLAIM on it: true if so
@@ -1168,6 +1168,27 @@ function BuildersTM:tryAconverter(builder, INTENT)
 	return self:tryPlace(builder, "aconverter", defID)
 end
 
+--the advanced geothermal (order 72, the eco of level 2: BuildersTM:t2EcoJob) on the closest free geo spot that the
+--builder reaches (BuildingsTM:FreeGeo): true if taken
+function BuildersTM:tryAgeo(builder)
+	local defID = self.DEFS.ageo
+	local x, _, z = spGetUnitPosition(builder.id)
+	if not defID or not x or not self:builds(builder, defID) then
+		return false
+	end
+	local buildingstm = self.ai.buildingstm
+	local g = buildingstm:FreeGeo(builder.UNIT, x, z)
+	local key, placeX, placeZ = nil, nil, nil ---@type integer?, number?, number?
+	if g then
+		key, placeX, placeZ = buildingstm:TakeGeo(g, defID, builder.id)
+	end
+	if not key then
+		return false
+	end
+	builder:Build("geo", key, defID, placeX, placeZ)
+	return true
+end
+
 --the building defID for the job kind: in a cell of a role of its own (PlacementTM:Place: next to the base, decision 78);
 --with role, on the free place of a cell of the role closest to the middle of the base (PlacementTM:NearBase)
 function BuildersTM:tryPlace(builder, kind, defID, role)
@@ -1656,10 +1677,6 @@ function BuildersTM:Update()
 			elseif due and builder.job == "follow" and self:limitOf(builder) == "eco" then
 				retries = retries + 1
 				self:ecoRecheck(builder, frame)
-			elseif due and builder.job == "follow" and builder.engineer then
-				retries = retries + 1
-				builder.checkFrame = frame
-				self:engineerWrecks(builder)
 			end
 			if builder.job and frame - builder.orderFrame > ORDER_GRACE then
 				self:check(builder)
@@ -2096,7 +2113,7 @@ shard_include("builders_big")
 shard_include("builders_posts")
 
 --the builders at the front with no job (order 52: waiting, not fled, not expanders, in our lane out of the base; not
---the commander, CommanderB:repair) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
+--the commander, CommanderB:repair; order 72: not of level 2) go with the push behind it by FIGHT (order 59; MilitaryTM:PushRepair), given again
 --once the place moved, or when it stands still with work in its reach (MilitaryTM:WorkNear); with a job they leave it. After the push one still without a job goes back to the cell of its
 --section of the line closest to it (BuildingsTM:ClosestFront). Order 53: the expander of the push too, wherever it is
 --(pushExpander)
@@ -2115,7 +2132,7 @@ function BuildersTM:pushRepair()
 		local free = builder.ready
 			and builder.waiting
 			and not builder.home
-			and not builder.engineer
+			and not TacticTM.IsAdvanced(builder.UNIT) --order 72: a builder of level 2 waits where it is
 			and (builder.post ~= "expansion" or expander)
 		local front = free
 			and unitX

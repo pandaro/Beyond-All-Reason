@@ -7,7 +7,8 @@
 --of an ally), over the extractors a builder makes while it crosses the area of the team (the longest distance between
 --two cells of the area over the speed of the builder of level 1) at one every road to the next spot (the mean of the
 --distance from a spot of the area to the closest other, over the speed) plus the building of an extractor (its build
---time over the build speed); rounded, at least 1. Nobody loses its post when N falls. Level 2: mex, eco, static (order 50, pandaro: one on mex), the others helpers. A builder of a
+--time over the build speed); rounded, at least 1. Nobody loses its post when N falls. Level 2: mex, eco, static (order 50, pandaro: one on mex); order 72
+--(pandaro: no helper of level 2) then again mex, eco, static..., so that every builder of level 2 has one. A builder of a
 --post keeps it: it loses it dead, fled (home), or given to an ally; an expander only dead or given (fled, it expands
 --again when back). An empty post is taken by the helper of its level closest to where the one that held it left it; an
 --expander by the helper closest to a free and safe spot (PlacementTM:SafeSpots); else by the first out. An expander with
@@ -164,9 +165,11 @@ function BuildersTM:posts(finisher)
 		self:fill(1, "static", expanders - FIRST_EXPANDERS + 1)
 		self:fill(1, "expansion", expanders)
 	end
-	self:fill(2, "mex", 1)
-	self:fill(2, "eco", 1)
-	self:fill(2, "static", 1)
+	for count = 1, self:holders(2, nil) + self:holders(2, "mex") do --order 72: one more of each, until none is left
+		self:fill(2, "mex", count)
+		self:fill(2, "eco", count)
+		self:fill(2, "static", count)
+	end
 	if finisher then
 		self:expandAgain()
 	end
@@ -564,9 +567,11 @@ function BuildersTM:tryT3(builder)
 	return true
 end
 
---the jobs of a builder of level 2 by its post: mex the advanced extractors; eco the jobs of today but the advanced
---extractors, then those; static the antiair (AntiairJob), then the tower of level 2 by the vote (frontTower); else the
---jobs of today. A helper helps
+--the jobs of a builder of level 2 by its post (order 72, pandaro: «they are technology: they are helped, they do not
+--help»; no help, no job of level 1): for all the lab of level 3 first, when it is due (tryT3); mex the advanced
+--extractors, else the jobs of the static; static the antiair (AntiairJob, order 63), then the tower of level 2 by the
+--vote (frontTower): a place for a tower must be there, none is an error (notower); eco the economy of level 2
+--(t2EcoJob). True if taken; else false and a line t2idle (t2Idle)
 function BuildersTM:t2Job(builder)
 	local post = builder.post
 	if self:tryT3(builder) then
@@ -575,20 +580,53 @@ function BuildersTM:t2Job(builder)
 		builder.need = "t2mex"
 		return true
 	elseif post == "eco" then
-		if self:tryT1Again(builder) or self:intentJob(builder, true) then
-			return true
-		elseif self:tryMex2(builder) then
-			builder.need = "t2mex"
-			return true
-		end
-		return false
-	elseif post == "static" and self:AntiairJob(builder) then --order 63: the flak, with a threat of the air
+		return self:t2EcoJob(builder)
+	elseif not post then
+		return self:t2Idle(builder, "nopost", "")
+	elseif self:AntiairJob(builder) then
 		return true
-	elseif post == "static" and self:frontTower(builder, false) then
+	elseif self:frontTower(builder, false) then
 		builder.need = "t2tower"
 		return true
-	elseif not post then
-		return self:helpJob(builder)
 	end
-	return self:intentJob(builder, false)
+	return self:t2Idle(builder, "notower", "")
+end
+
+local ONE_UNDER_WAY = { pending = 1 } --as the intents fusion and aconverter of TacticTM: one under way at a time
+
+--the eco of level 2 (order 72, pandaro), in this order: the advanced converter if the energy is not needed because the
+--storage is enough (TacticTM: fusionWanted 0, energyOver 1); energy, if the converters eat (TacticTM:Converters) and the
+--energy does not overflow (EconomyTM: excess 0): the fusion (or the advanced one, tryFusion), else the advanced
+--geothermal (tryAgeo); else the advanced extractors. None: an error, the thresholds are wrong (t2idle why=noeco)
+function BuildersTM:t2EcoJob(builder)
+	local tactictm = self.ai.tactictm
+	local stored = tactictm:Input("fusionWanted") == 0 and tactictm:Input("energyOver") == 1
+	local _, use = tactictm:Converters()
+	local overflow = self.ai.economytm:Now("energy", "excess") > 0
+	if stored and self:tryAconverter(builder, ONE_UNDER_WAY) then
+		builder.need = "t2eco:aconverter"
+		return true
+	elseif use > 0 and not overflow and (self:tryFusion(builder, ONE_UNDER_WAY) or self:tryAgeo(builder)) then
+		builder.need = "t2eco:energy"
+		return true
+	elseif self:tryMex2(builder) then
+		builder.need = "t2mex"
+		return true
+	end
+	local text =
+		string.format(" stored=%s converting=%s overflow=%s", tostring(stored), tostring(use > 0), tostring(overflow))
+	return self:t2Idle(builder, "noeco", text)
+end
+
+--a builder of level 2 with no job (order 72): it waits where it is; "[SGO bb] <frame> <team> t2idle unit=12 post=static
+--why=notower" (the post, none if none; why: notower, noeco with stored, converting and overflow, nopost, nowrecks for
+--an engineer) when it stops, or why changes. False
+function BuildersTM:t2Idle(builder, why, extra)
+	if DebugGM.BLACKBOX and not (builder.waiting and builder.idleWhy == why) then
+		local post = builder.engineer and "engineer" or builder.post or "none"
+		local text = string.format("unit=%d post=%s why=%s%s", builder.id, post, why, extra)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "t2idle", text)
+	end
+	builder.idleWhy = why
+	return false
 end
