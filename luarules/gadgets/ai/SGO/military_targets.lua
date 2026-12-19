@@ -48,11 +48,11 @@ shard_include("utility")
 --  none), from -2 to 2 (pandaro: a T2 alone weighs little);
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
---The target is the candidate tried with the highest vote. VOTE_MODE: "log" (this one); "sum" (off): material / the
+--The target is the candidate tried with the highest vote. VOTE_MODE: 1 log (this one); 2 sum (off): material / the
 --highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
---no success in it; "split" (off): as "log", with material / the highest in place of the logarithm
+--no success in it; 3 split (off): as log, with material / the highest in place of the logarithm (a number, for the suite)
 
-local VOTE_MODE = "log" --@tune log sum split
+local VOTE_MODE = 1 --@tune 1 3
 local ENERGY_METAL = 65 --energy for a metal (pandaro: energy / 65)
 local RADAR_PART = 0.01 --of the radar range, in metal (pandaro)
 local JAMMER_PART = 0.02 --of the jamming range, in metal (pandaro)
@@ -569,11 +569,11 @@ function MilitaryTM:pushVote(LINE)
 		local fromBase = baseMost > 0 and T.baseD / baseMost or 0
 		T.distance = (fromArmy + fromBase) / 2
 		T.boldness = self:boldnessOf(T)
-		if VOTE_MODE == "sum" then
+		if VOTE_MODE == 2 then
 			T.appetite = MilitaryTM.Appetite(T.material, most, T.choke, T.breach, true)
 			T.vote = T.appetite + (1 - fromArmy) + (1 - fromBase)
 		else
-			T.appetite = MilitaryTM.Appetite(T.material, most, T.choke, T.breach, VOTE_MODE == "split")
+			T.appetite = MilitaryTM.Appetite(T.material, most, T.choke, T.breach, VOTE_MODE == 3)
 			T.vote = MilitaryTM.VoteOf(T.appetite, T.boldness, T.distance)
 		end
 		T.score = T.vote
