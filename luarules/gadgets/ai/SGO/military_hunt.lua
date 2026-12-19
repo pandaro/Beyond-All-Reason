@@ -27,7 +27,7 @@
 --the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
 --(huntRadar). Order 70 (the black box only, the game does not change): the IDs of the units of the prey, marked while
 --its blob is found (huntMark), and at the control why=lost how many are alive, in the los, on the radar, ghosts, in
---another blob
+--another blob; and a line huntdead when a unit of a hunt dies (HuntDead)
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro)
@@ -465,6 +465,32 @@ function MilitaryTM:huntEnd(n, how, frame)
 		)
 		DebugGM.BB(frame, self.teamId, "hunt", line)
 	end
+end
+
+--order 70 (black box only): a unit of a hunt dies: "[SGO bb] <frame> <team> huntdead key=-3 def=armpw cost=54
+--by=corak x=1200 z=900 metal=800 here=450": its unit and metal, who hit it last (- if not known), where, the metal
+--of the line of the hunt (its units at the post) and of those within 1.5 times its range of the place of the death
+function MilitaryTM:HuntDead(behaviour)
+	local key = behaviour.post
+	local LINE = key and key <= FIRST_KEY and self.LINES[key]
+	local x, z = behaviour:Position()
+	if not LINE or not x then
+		return
+	end
+	local reach = 1.5 * (LINE.range > 0 and LINE.range or LINE.reach)
+	local here = 0
+	for n = 1, LINE.count do
+		local OTHER = LINE.MEMBERS[n]
+		local otherX, otherZ = OTHER:Position()
+		if OTHER ~= behaviour and otherX and Toolbox.DistanceSquared(x, z, otherX, otherZ) <= reach * reach then
+			here = here + OTHER.UNIT.metalCost
+		end
+	end
+	local text = "key=%d def=%s cost=%d by=%s x=%d z=%d metal=%d here=%d"
+	local UNIT = behaviour.UNIT
+	local line =
+		string.format(text, key, UNIT.name or "?", UNIT.metalCost, behaviour.hitBy or "-", x, z, LINE.force, here)
+	DebugGM.BB(self.game:Frame(), self.teamId, "huntdead", line)
 end
 
 --a line of a hunt with no unit left: what it killed and lost stays with the hunt

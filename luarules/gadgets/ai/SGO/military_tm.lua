@@ -330,6 +330,7 @@ function MilitaryTM:Remove(behaviour) --a unit that fights is dead
 	if DebugGM.BLACKBOX then
 		self:fallen(behaviour)
 		self:memberLost(behaviour)
+		self:HuntDead(behaviour)
 	end
 	for _, MISSION in ipairs(self.MISSION_LIST) do
 		if MISSION.alone and MISSION.Accepts(behaviour) then

@@ -76,6 +76,7 @@ function MilitaryTM:Damaged(behaviour, attacker, damage)
 		self:Contact(SQUAD, frame)
 		self:LineHit(behaviour, frame)
 	end
+	behaviour.hitBy = DebugGM.BLACKBOX and ATTACKER and ATTACKER.name or behaviour.hitBy --who hit it last (huntdead)
 	self:stepBack(behaviour, ATTACKER or nil, attackerID, frame)
 	behaviour.unrepaired = false --back unrepaired, it may go again once hit again
 end

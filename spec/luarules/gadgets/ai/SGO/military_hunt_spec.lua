@@ -447,6 +447,21 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=go key=%-3 .* seconds=2.0"))
 		end)
 
+		it("order 70: a unit of the hunt dies: a line huntdead, with the metal of the line and the one near", function()
+			world.DEFS[world.ids.armpw].metalCost = 64 -- 256
+			militarytm:lookPosts(160)
+			local LINE = { anchor = -3, count = 4, force = 256, range = 100, reach = 0, MEMBERS = list }
+			militarytm.LINES[-3] = LINE
+			-- 1.5 times: 150 elmos; the units are 100 apart in x (400, 500, 600, 700)
+			list[1].hitBy = "corak"
+			militarytm:HuntDead(list[1])
+			local text = "huntdead key=%-3 def=armpw cost=64 by=corak x=%d+ z=%d+ metal=%d+ here=64$"
+			assert.equal(1, #M.lines(text)) -- only the one at 500 is within 150 of 400
+			list[2].post = nil -- not of the hunt: nothing
+			militarytm:HuntDead(list[2])
+			assert.equal(1, #M.lines("huntdead"))
+		end)
+
 		it("the blob lost: they stay at the control point; the hunt ends after QUIET_FRAMES", function()
 			world.blobs.G = {}
 			militarytm:lookPosts(130)
