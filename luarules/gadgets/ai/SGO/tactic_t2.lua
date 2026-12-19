@@ -671,6 +671,19 @@ function TacticTM:T3Labs()
 	return count, building
 end
 
+--a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one not finished. No push (MilitaryTM:pushBlock,
+--pushKeep) and the labs of level 2 wait (T2LabsHeld)
+function TacticTM:T3Building()
+	local _, building = self:T3Labs()
+	return building > 0
+end
+
+--the labs of level 2 wait (order 72, pandaro: LabsTM:hold, as the T1 ones for the T2): while T3Building, with no
+--condition on the metal stored
+function TacticTM:T2LabsHeld()
+	return self:T3Building()
+end
+
 --the lab of level 3 is due (see T3_ENERGY); the first time a line t3 due
 function TacticTM:T3Due()
 	local economytm = self.ai.economytm

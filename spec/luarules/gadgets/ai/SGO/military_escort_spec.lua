@@ -1585,19 +1585,29 @@ describe("SGO military_escort", function()
 			assert.equal(2, #M.lines("boldness mex="))
 		end)
 
-		-- order 68 (pandaro): the lab of level 3 no more stops a push (t3 of order 62)
-		it("pushes while our lab of level 3 is built: pushBlock never says t3", function()
+		-- order 72 (pandaro): the lab of level 3 being built stops the pushes again (t3 of order 62, gone in order 68)
+		it("no push while our lab of level 3 is built (t3); the one going ends", function()
 			postTurn()
 			M.moveTo(list, 700, 500)
 			frontLine(3)
-			world.ai.builderstm.LIST = { { isCommander = true, ready = true } }
+			local building = 0
 			world.ai.tactictm.T3Labs = function()
-				return 1, 1
+				return 1, building
 			end
-			assert.is_nil(militarytm:pushBlock(true))
 			militarytm:pushStart(100)
-			assert.equal(0, #M.lines("pushwait why=t3"))
-			assert.is_true(militarytm.gatherX ~= nil or pushed() ~= nil)
+			assert.same({ 5, "push" }, { pushed(), militarytm.army })
+			building = 1
+			postTurn()
+			assert.same({ "line" }, { militarytm.army })
+			assert.is_nil(pushed())
+			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=t3 .* end=t3$"))
+			assert.equal(1, #M.lines("frontline from=push to=line why=t3"))
+			assert.equal("t3", militarytm:pushBlock(true))
+			militarytm:pushStart(200)
+			assert.is_nil(militarytm.gatherX)
+			assert.equal(1, #M.lines("pushwait why=t3"))
+			building = 0 -- finished: it goes on
+			assert.is_nil(militarytm:pushBlock(true))
 		end)
 
 		-- order 62: one check, at the start and at the arrival (pushBuilder)

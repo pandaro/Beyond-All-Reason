@@ -277,7 +277,7 @@ describe("SGO the level 2", function()
 			economy(0.5, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(1, waitsTo(T1.id))
-			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold labs=1 metal_level=0%.50"))
+			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=1 labs=1 metal_level=0%.50"))
 			world.units[T1.id].queue = { { id = CMD.WAIT } }
 			world.frame = world.frame + 300
 			labstm:Update() -- the WAIT stays: decision 62 does not take it away
@@ -285,7 +285,7 @@ describe("SGO the level 2", function()
 			economy(0.8, 1, 34, 800)
 			labstm:Update()
 			assert.are.equal(2, waitsTo(T1.id))
-			assert.are.equal(1, #lines("event=release labs=1 metal_level=0%.80 seconds=%d+"))
+			assert.are.equal(1, #lines("event=release level=1 labs=1 metal_level=0%.80 seconds=%d+"))
 			world.units[T1.id].queue = {}
 			economy(0.5, 1, 34, 800)
 			labstm:Update()
@@ -863,6 +863,43 @@ describe("SGO the level 2", function()
 			lab("armshltx", cell(2, 3)) -- one alive, finished (order 68: LabsB, behaviours.lua)
 			assert.same({ 1, 0 }, { tactictm:T3Labs() })
 			assert.is_false(tactictm:T3Due())
+		end)
+
+		-- order 72 (pandaro): while the lab of level 3 is built the labs of level 2 wait, with no condition on the metal
+		it("the labs of level 2 wait while it is built, not the T1 nor the ones of planes; then go on", function()
+			local DEFS = world.DEFS
+			local AIR = #DEFS + 1
+			DEFS[AIR] = { defId = AIR, name = "armaap", isImmobile = true, isFactory = true, techLevel = 2 }
+			DEFS[AIR].BUILDS, DEFS[AIR].metalCost, DEFS[AIR].side = { "armfig" }, 100, "arm"
+			DEFS[AIR].xsize, DEFS[AIR].zsize, DEFS[AIR].category = 8, 8, "factory"
+			DEFS[AIR + 1] = { defId = AIR + 1, name = "armfig", mtype = "air", BUILDS = {}, techLevel = 2 }
+			for _, UNIT in ipairs({ DEFS[AIR], DEFS[AIR + 1] }) do
+				world.ai.armygm.UNITS[UNIT.name] = UNIT
+				ids[UNIT.name] = UNIT.defId
+			end
+			local function waitsTo(unitID) -- the WAIT sent to the unit
+				local count = 0
+				for _, order in ipairs(world.orders) do
+					count = count + ((order.unit == unitID and order.commands[1] == CMD.WAIT) and 1 or 0)
+				end
+				return count
+			end
+			local T1, T2, PLANES = lab("armlab", cell(3, 2)), lab("armalab", cell(2, 3)), lab("armaap", cell(3, 3))
+			economy3(0, 10, 100)
+			labstm:Update()
+			assert.same({ 0, 0, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			local con = builder("armack", 400, 300) -- the lab of level 3 taken: under way
+			con.job, con.defID = "lab", T3
+			assert.is_true(tactictm:T3Building())
+			labstm:Update()
+			assert.same({ 0, 1, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			assert.are.equal(1, #lines("^%[SGO t2%] team=1 frame=%d+ event=hold level=2 labs=1 metal_level=0%.00"))
+			world.units[T2.id].queue = { { id = CMD.WAIT } }
+			con.job = nil -- finished
+			assert.is_false(tactictm:T3Building())
+			labstm:Update()
+			assert.same({ 0, 2, 0 }, { waitsTo(T1.id), waitsTo(T2.id), waitsTo(PLANES.id) })
+			assert.are.equal(1, #lines("event=release level=2 labs=1 metal_level=0%.00 seconds=%d+"))
 		end)
 
 		-- order 68 (pandaro): the labs of level 3 had no behaviour, never made a unit, and one more was made at once

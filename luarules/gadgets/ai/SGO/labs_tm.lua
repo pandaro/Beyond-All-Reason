@@ -4,7 +4,7 @@
 --asked when the second last unit of the batch comes out, so that a lab does not stop; a batch of one when its unit goes
 --in. All from events: the units that go in and come out of the labs, the units that die, the labs themselves (LabsB). A
 --lab never waits: a WAIT of the engine at the head of its queue is taken away, but the one of the T1 labs while our
---advanced lab is under way (hold)
+--advanced lab is under way, and the one of the labs of level 2 while our lab of level 3 is under way (hold)
 LabsTM = class(Module)
 
 shard_include("toolbox")
@@ -64,8 +64,8 @@ function LabsTM:Init()
 	self.OUT = {} ---@type table<string, number> units that came out
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.nextRetry = RETRY_FRAMES ---@type integer
-	self.held = false ---@type boolean the T1 labs wait (hold)
-	self.heldFrame = 0 ---@type integer since when
+	self.HELD = { false, false } ---@type boolean[] by level (1, 2): its labs wait (hold)
+	self.HELD_FRAME = { 0, 0 } ---@type integer[] since when
 	---@type table<string, number>
 	self.counts = {
 		idle = 0,
@@ -329,15 +329,24 @@ end
 
 --the user (order 32, an exception to decision 62): while TacticTM:T1LabsHeld, our T1 labs that are ready wait (a WAIT at
 --the head of their queue, that unwait leaves), then they go on: unwait takes the WAIT away at once, in this turn (one
---switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release
+--switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release, with
+--level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while TacticTM:T2LabsHeld (our lab
+--of level 3 under way), level=2
 function LabsTM:hold(frame)
-	local held = self.ai.tactictm:T1LabsHeld()
-	if not held and not self.held then
+	local tactictm = self.ai.tactictm
+	self:holdLevel(frame, 1, tactictm:T1LabsHeld())
+	self:holdLevel(frame, 2, tactictm:T2LabsHeld())
+end
+
+--the labs of the level (rec.holdLevel) wait if held, else go on (hold)
+function LabsTM:holdLevel(frame, level, held)
+	local HELD = self.HELD
+	if not held and not HELD[level] then
 		return
 	end
 	local labs = 0
 	for _, rec in pairs(self.LABS) do
-		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) and (rec.held or false) ~= held then
+		if rec.ready and rec.holdLevel == level and (rec.held or false) ~= held then
 			rec.held = held
 			labs = labs + 1
 			if not held then
@@ -347,11 +356,17 @@ function LabsTM:hold(frame)
 			end
 		end
 	end
-	if held ~= self.held then
-		local level = self.ai.tactictm:Input("metalLevel")
-		local text = held and string.format("labs=%d metal_level=%.2f", labs, level)
-			or string.format("labs=%d metal_level=%.2f seconds=%d", labs, level, (frame - self.heldFrame) / 30)
-		self.held, self.heldFrame = held, frame
+	if held ~= HELD[level] then
+		local metal = self.ai.tactictm:Input("metalLevel")
+		local text = held and string.format("level=%d labs=%d metal_level=%.2f", level, labs, metal)
+			or string.format(
+				"level=%d labs=%d metal_level=%.2f seconds=%d",
+				level,
+				labs,
+				metal,
+				(frame - self.HELD_FRAME[level]) / 30
+			)
+		HELD[level], self.HELD_FRAME[level] = held, frame
 		self.ai.tactictm:t2Line(held and "hold" or "release", text)
 	end
 end
@@ -367,6 +382,16 @@ function LabsTM:unwait(rec)
 	end
 end
 
+--of a lab, the level of the labs that wait with it (hold): 1 of level 1, 2 of level 2 but of planes (order 72), else 0
+function LabsTM:holdLevelOf(UNIT)
+	if not TacticTM.IsAdvanced(UNIT) then
+		return 1
+	elseif (UNIT.techLevel or 1) < 3 and not Toolbox.MakesAir(UNIT, self.ai.armygm.UNITS) then
+		return 2
+	end
+	return 0
+end
+
 -- what the behaviours of the labs say
 
 function LabsTM:Add(behaviour) --a LabsB, made with its unit
@@ -375,7 +400,8 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		id = behaviour.id,
 		UNIT = behaviour.UNIT,
 		ready = false, --built
-		held = false, --it waits for the advanced lab (hold)
+		held = false, --it waits for the advanced lab, or for the one of level 3 (hold)
+		holdLevel = self:holdLevelOf(behaviour.UNIT), --the level of the labs that wait with it (hold)
 		dead = false,
 		nothing = false, --nothing was asked: it is expected to stop
 		BATCHES = {}, --the batches in the lab, the oldest first
