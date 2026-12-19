@@ -1,14 +1,14 @@
 --the front of the alliance (order 39, pandaro): one line for the alliance, from edge to edge of the map, cut in
---sections, one a team. A perceiver of BuildingsTM; every team of SGO makes the same line from the same data.
---The enemy is the way from the middle of the starts of the teams of the alliance alive to the middle of the starts of
---the enemy teams alive known; without them, the mirror of the first through the middle of the map. Across is square to
---it. The points are the extractors finished and the armed buildings of the ground finished (category turret, a range on
---the ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) a commander of SGO that
---expands or is the static, ahead of the line made without it (commanderPoints); and (order 53) the spot of a push of a
---team of SGO from its arrive to its end (AlliesAM:PushAt), ahead of the line too. A point is on the line if no other
---point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a ahead of it is at least
---a across. The line joins them in order across, and its two ends go on across to the edge of the map. It is cut across
---by the cuts of the areas (order 43): a team on a side has the line up to the edge.
+--sections, one a team. A perceiver of BuildingsTM; every team of SGO makes the same line from the same data. The enemy
+--is the way from the middle of the starts of the teams of the alliance alive to the middle of the starts of the enemy
+--teams alive known; without them, the mirror of the first through the middle of the map. Across is square to it. The
+--points are the extractors finished and the armed buildings of the ground finished (category turret, a range on the
+--ground) of every team of the alliance alive (AlliesAM), of SGO or not; and (order 49) a commander of SGO that expands
+--or is the static, ahead of the line made without it and before the middle (commanderPoints, order 75); and (order 53)
+--the spot of a push of a team of SGO from its arrive to its end (AlliesAM:PushAt), ahead of the line too. A point is on
+--the line if no other point is ahead of it within a cone of 45 degrees toward the enemy: every other point that is a
+--ahead of it is at least a across. The line joins them in order across, and its two ends go on across to the edge of
+--the map. It is cut across by the cuts of the areas (order 43): a team on a side has the line up to the edge.
 --The section of the team is the cells of GridGM that its part of the line goes through, in order; Line gives their
 --centres. Made again when an extractor or an armed building of the alliance is finished or dies, and at every round of
 --AlliesAM (a team dead, a unit of an ally), and when a commander changes cell. Drawn: the section on the channel of
@@ -471,15 +471,19 @@ end
 
 --order 49: the commanders of the alliance that expand or are the static (AlliesAM:CommanderAt) ahead of the line made
 --without them, points too (a commander does not take the line back); order 53: so the spots of the pushes arrived
---(AlliesAM:PushAt). How many points now
+--(AlliesAM:PushAt); order 75: a commander only before the middle, p of its cell (FootPart) under 0.5 (with p nil
+--as before). How many points now
 function BuildingsTM:commanderPoints()
-	local alliesam, XS, ZS, count = self.ai.alliesam, self.POINT_X, self.POINT_Z, self.pointCount
+	local alliesam, gridgm, XS, ZS, count =
+		self.ai.alliesam, self.ai.gridgm, self.POINT_X, self.POINT_Z, self.pointCount
 	if self.lineCount == 0 then
 		return count
 	end
 	for _, team in ipairs(alliesam.TEAMS) do
 		local x, z = alliesam.COMMANDER_X[team], alliesam.COMMANDER_Z[team]
-		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) then
+		local i = x and gridgm:RawPosToIndex(x, z)
+		local p = i and self:FootPart(i)
+		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) and not (p and p >= 0.5) then
 			count = count + 1
 			XS[count], ZS[count] = x, z
 		end

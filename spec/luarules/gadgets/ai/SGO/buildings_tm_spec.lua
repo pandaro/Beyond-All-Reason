@@ -959,6 +959,9 @@ describe("SGO BuildingsTM", function()
 				return { buildingstm.pointCount, passed }
 			end
 			alliesam.CommanderAt = world.env.AlliesAM.CommanderAt
+			buildingstm.FootPart = function() -- before the middle (order 75)
+				return 0.4
+			end
 			assert.same({ 4, false }, state())
 			alliesam:CommanderAt(TEAM, 640, 640) -- ahead of the line between the tower and 102: on it now
 			assert.same({ 5, true }, state())
@@ -966,6 +969,28 @@ describe("SGO BuildingsTM", function()
 			assert.same({ 4, false }, state())
 			alliesam:CommanderAt(TEAM, nil, nil) -- it helps, or dead
 			assert.same({ 4, false }, state())
+		end)
+
+		it("takes a commander as a point only before the middle, p under 0.5 (order 75)", function()
+			for id = 101, 104 do
+				finish(id)
+			end
+			local alliesam, p = world.ai.alliesam, 0.49
+			buildingstm.FootPart = function()
+				return p
+			end
+			local function points() -- the points with the commander ahead of the line at 640, 640
+				alliesam.commanderVersion = alliesam.commanderVersion + 1
+				buildingstm:Update()
+				return buildingstm.pointCount
+			end
+			alliesam.CommanderAt = world.env.AlliesAM.CommanderAt
+			alliesam:CommanderAt(TEAM, 640, 640)
+			assert.are.equal(5, points()) -- p 0.49: a point
+			p = 0.5
+			assert.are.equal(4, points()) -- at the middle: not a point
+			p = nil
+			assert.are.equal(5, points()) -- p unknown: a point, as before
 		end)
 
 		-- order 53 (pandaro: past the line an extractor is not safe, it goes with the push)
