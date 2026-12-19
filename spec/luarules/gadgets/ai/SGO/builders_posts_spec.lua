@@ -365,6 +365,36 @@ describe("SGO BuildersTM, the posts and the helpers (order 49)", function()
 		assert.equal(1, lines("t2idle unit=42 post=eco why=noeco stored=false converting=true overflow=true"))
 	end)
 
+	-- order 75 (pandaro): one very big building at a time
+	it("waits with a fusion while a very big one is under way, a line bigwait once a change", function()
+		outMany(21, 26)
+		out(41, "armack")
+		local ids, buildingstm = world.ids, world.ai.buildingstm
+		local pending, t3 = {}, false ---@type table<integer, integer>, boolean
+		buildingstm.CountOf = function(_, defID)
+			return 0, pending[defID] or 0, 0
+		end
+		tactictm.T3Building = function()
+			return t3
+		end
+		tactictm.T3Lab = function()
+			return nil
+		end
+		assert.is_false(builderstm:bigWait(B[41], ids.armfus))
+		pending[ids.armafus] = 1 -- promised or started
+		assert.is_true(builderstm:bigWait(B[41], ids.armfus))
+		assert.is_true(builderstm:bigWait(B[41], ids.armfus)) -- the same: written once
+		assert.equal(1, lines("bigwait def=armfus busy=armafus"))
+		pending[ids.armafus], pending[ids.armfus] = 0, 1
+		assert.is_true(builderstm:bigWait(B[41], ids.armfus))
+		assert.equal(1, lines("bigwait def=armfus busy=armfus"))
+		pending[ids.armfus], t3 = 0, true -- the lab of level 3
+		assert.is_true(builderstm:bigWait(B[41], ids.armafus))
+		assert.equal(1, lines("bigwait def=armafus busy=t3"))
+		t3 = false
+		assert.is_false(builderstm:bigWait(B[41], ids.armafus))
+	end)
+
 	describe("a helper", function()
 		before_each(function()
 			mex = true

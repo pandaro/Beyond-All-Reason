@@ -91,6 +91,7 @@ local ECO_PLACED = {
 	converter = true,
 } ---@type table<string, boolean>
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
+local VERY_BIG_KINDS = { "fusion", "afusion" } ---@type string[] with the lab of level 3, one at a time (bigWait)
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
 local UNFINISHED_KEY = "UNFINISHED"
@@ -145,6 +146,7 @@ function BuildersTM:Init()
 	self:initVote() --builders_vote.lua
 	self:initPosts() --builders_posts.lua
 	self.BIG = {} ---@type table<integer, table?> level -> the big tower of ours started (builders_big.lua): id, need, defID
+	self.bigWaitDef, self.bigWaitBusy = nil, nil ---@type integer?, integer? the last line bigwait (bigWait, order 75)
 	self.exits = 0 ---@type integer the builders that came out (Ready, built): the place in the row of the last one
 	self.version = 0 ---@type integer another number when a builder comes out or dies (for the eco of TacticTM)
 	self.nextStats = STATS_FRAMES ---@type integer
@@ -1158,7 +1160,7 @@ function BuildersTM:tryMex2(builder)
 end
 
 --the fusion of the level 2, or the advanced one if the builder builds it, TacticTM wants it (AdvancedFusion) and fewer
---than pending are under way: it takes long, and the fusions go on meanwhile (Comet, T57c); in a cell of its own (tryPlace)
+--than pending are under way, and no very big building is (bigWait, order 75); in a cell of its own (tryPlace)
 function BuildersTM:tryFusion(builder, INTENT)
 	local tactictm = self.ai.tactictm
 	local defID, advanced = self.DEFS.fusion, self.DEFS.afusion
@@ -1166,10 +1168,42 @@ function BuildersTM:tryFusion(builder, INTENT)
 	if wanted and not self:underWay(advanced, INTENT) then
 		defID = advanced
 	end
-	if not defID or not self:builds(builder, defID) or self:underWay(defID, INTENT) then
+	if not defID or not self:builds(builder, defID) or self:bigWait(builder, defID) or self:underWay(defID, INTENT) then
 		return false
 	end
 	return self:tryPlace(builder, "fusion", defID)
+end
+
+--order 75 (pandaro): at most one very big building under way for the team, among the fusion, the advanced fusion and
+--the lab of level 3. Under way: a building of ours started and not finished, or a place promised to a builder that has
+--not started it (BuildingsTM:CountOf, TacticTM:T3Building). The def ID of the one under way (of the lab of level 3, the
+--one the builder builds, -1 if none); nil if none
+function BuildersTM:bigBusy(builder)
+	local tactictm = self.ai.tactictm
+	if tactictm:T3Building() then
+		return tactictm:T3Lab(builder) or -1
+	end
+	for _, kind in ipairs(VERY_BIG_KINDS) do
+		local defID = self.DEFS[kind]
+		local _, pending = self.ai.buildingstm:CountOf(defID or 0)
+		if defID and pending > 0 then
+			return defID
+		end
+	end
+	return nil
+end
+
+--the very big building defID waits while another one is under way (bigBusy): true if so. The black box: "[SGO bb]
+--<frame> <team> bigwait def=armfus busy=armafus", the one that waits and the one under way, once for every change
+function BuildersTM:bigWait(builder, defID)
+	local busy = self:bigBusy(builder)
+	if busy and DebugGM.BLACKBOX and (defID ~= self.bigWaitDef or busy ~= self.bigWaitBusy) then
+		local DEFS = self.ai.armygm.DEFS
+		local text = string.format("def=%s busy=%s", DEFS[defID].name, DEFS[busy] and DEFS[busy].name or "t3")
+		DebugGM.BB(spGetGameFrame(), self.teamId, "bigwait", text)
+	end
+	self.bigWaitDef, self.bigWaitBusy = busy and defID, busy
+	return busy ~= nil
 end
 
 --the advanced converter, while fewer than pending are under way, in a cell of its own (tryPlace)
