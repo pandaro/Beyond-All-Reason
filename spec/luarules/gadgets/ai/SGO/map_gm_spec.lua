@@ -536,7 +536,7 @@ describe("SGO under shard_null", function()
 			assert.same({ name, "ally" }, { module:Name(), module:Scope() })
 			assert.equal(module, ai[string.lower(name)])
 		end
-		local scheduled = { -- module:method period: one pace for all, the strategist slower
+		local scheduled = { -- module:method period: one pace for all
 			"EnemyAM:Update 57",
 			"AlliesAM:Update 57",
 			"ThreatAM:Update 57",
