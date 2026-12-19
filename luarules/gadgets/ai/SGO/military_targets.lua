@@ -532,9 +532,15 @@ local function byVote(a, b) --of two with the same vote, the one with more mater
 end
 
 --the vote of the candidates of the line (see the top): PUSH_TARGETS by the vote, the best first, each with try (it
---may be tried). How many, and the target (the first tried; nil if none) and why none (estimate, nobuilder)
+--may be tried). How many, and the target (the first tried; nil if none) and why none (estimate, nobuilder). Order 72:
+--with the push arrived (the hold, MilitaryTM:pushHold) its target is a candidate, if the cells do not give it
 function MilitaryTM:pushVote(LINE)
 	local count = self:pushCandidates()
+	local PUSH = self.pushArrived and self.PUSH ---@type table|false
+	if PUSH and not self.PUSH_TARGET_AT[PUSH.i] then --order 72: the target of the push held is a candidate
+		local C = MilitaryTM.CopyTarget(PUSH, self:pushTargetAt(PUSH.i))
+		C.kind, C.exitAt, count = nil, nil, self.pushTargetCount
+	end
 	if count == 0 then
 		return 0, nil, nil
 	end

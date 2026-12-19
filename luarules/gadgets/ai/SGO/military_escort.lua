@@ -17,7 +17,9 @@
 --START_ESTIMATE only keeps a new push from starting) or the advanced lab starts (t2). After the start the target stays
 --until it is done (pushFinished: what «taken» is for its kinds), its estimate there (without the trust, order 71) falls
 --under 1 - the boldness (exit), or the
---army is gone. The units out of the lab while the army
+--army is gone. Order 72 (pandaro), the hold: arrived, the push votes again at every turn (pushHold), its target among
+--the candidates, and goes from where it is to another one tried with a higher vote (pushSwitch), never with a
+--building of ours under way on its target (pushBuilding). The units out of the lab while the army
 --pushes wait on the line (WAIT_KEY: not in its estimate, never called) and join the army when it is on the line.
 --Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
 --over (order 60, pandaro; START_ESTIMATE before) it fights (lineFight) in any state; under it, pushing, the push ends
@@ -1266,6 +1268,7 @@ local function copyTarget(FROM, TO)
 	TO.kind = MilitaryTM.KindOf(FROM)
 	return TO
 end
+MilitaryTM.CopyTarget = copyTarget --the target of the push among the candidates (pushVote, order 72)
 
 --order 57-bis: the push arrived, something still to build there (pushSpot, pushGeo, pushTowerX: pushNeeds) and no
 --builder may take it (pushBuilder, order 62: the same check as at the start): the push ends (nobuilder), and the next
@@ -1554,6 +1557,7 @@ end
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
 function MilitaryTM:pushStart(frame)
 	if self.PUSH then
+		self:pushHold(frame)
 		return
 	end
 	local LINE = self.LINES[FRONT_KEY]
@@ -1605,6 +1609,61 @@ function MilitaryTM:pushStart(frame)
 	local extra = string.format(" scout=%s towers=%d", seen, self:towerMetal(T.x, T.z))
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
 	self:pushVoteLine("start", frame)
+end
+
+--the hold (order 72, pandaro: the push arrived and held stayed 8 minutes with no take and no vote, 71-guarda): the
+--push arrived votes again at every turn, its target among the candidates (pushVote); another one tried with a vote
+--higher than the one of the target is the new target (pushSwitch). Never with a building of ours under way on the
+--target (pushBuilding: «it does not leave the towers half made»)
+function MilitaryTM:pushHold(frame)
+	local T, LINE = self.PUSH, self.LINES[FRONT_KEY]
+	if not (T and self.pushArrived and LINE and LINE.count > 0) or self:pushBuilding(T) then
+		return
+	end
+	local _, best = self:pushVote(LINE)
+	local CURRENT = self.PUSH_TARGET_AT[T.i]
+	if best and best ~= CURRENT and (not CURRENT or best.vote > CURRENT.vote) then
+		self:pushSwitch(LINE, best, CURRENT and CURRENT.vote or 0, frame)
+	end
+end
+
+--a building of ours under way in the cell of the target, or in the one of its choke point (order 72)
+function MilitaryTM:pushBuilding(T)
+	local grid = self.ai.gridgm
+	local choke = T.choke > 0 and T.chokeX and grid:RawPosToIndex(T.chokeX, T.chokeZ) or nil
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "UNFINISHED")) do
+		if CARD.INDEX and (CARD.INDEX == T.i or CARD.INDEX == choke) then
+			return true
+		end
+	end
+	return false
+end
+
+--the push goes to the target best from where the army is (order 72): no gather, no step back to the line; it is not
+--arrived any more, what is still to build is the one of the new target, its units take their new places. A line push
+--event=switch of the new target, with " from=812 to=845 voteFrom=0.62 voteTo=0.80" (the cells and the votes) and
+--the metal killed and lost of the old one; a line pushvote event=switch
+function MilitaryTM:pushSwitch(LINE, best, voteFrom, frame)
+	local T = self.PUSH ---@type table
+	local from = T.i
+	if self.pushArrived then
+		self.pushArrived = false
+		self.ai.alliesam:PushAt(self.teamId, nil, nil)
+	end
+	LINE.arriveFrame = nil
+	copyTarget(best, T)
+	self:pushNeeds(T)
+	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = self:pushPoint(T.x, T.z)
+	for n = 1, LINE.count do
+		LINE.MEMBERS[n].lineX = nil
+	end
+	self.ai.buildingstm:DrawPush(LINE.x, LINE.z, T.x, T.z) --DA CANCELLARE
+	if DebugGM.BLACKBOX then
+		local extra = string.format(" from=%d to=%d voteFrom=%.2f voteTo=%.2f", from, T.i, voteFrom, T.vote)
+		self:pushText(T, "switch", frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, T.success, nil, extra)
+	end
+	LINE.killedAll, LINE.lostAll = 0, 0 --of this push (the black box)
+	self:pushVoteLine("switch", frame)
 end
 
 --what keeps the army from a push (order 59), nil if nothing: not on the line (back), in a fight under START_ESTIMATE

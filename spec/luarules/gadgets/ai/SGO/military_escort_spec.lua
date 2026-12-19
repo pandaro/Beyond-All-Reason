@@ -1108,6 +1108,45 @@ describe("SGO military_escort", function()
 			assert.equal(0, #M.lines("event=switch"))
 		end)
 
+		-- order 72 (pandaro): the hold votes again; 5 in the cell 9, 6 in the cell 12, alike but for the distance
+		it("arrived, it votes at every turn and goes from where it is to one tried with a higher vote", function()
+			postTurn()
+			M.moveTo(list, 700, 500) -- at the gather point: it goes at once
+			local LINE = frontLine(3)
+			militarytm:pushStart(100)
+			assert.equal(5, pushed())
+			LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2] -- 6 closer: its vote higher
+			militarytm:pushStart(150) -- not arrived: no vote
+			assert.equal(5, pushed())
+			militarytm.pushArrived = true
+			PUSHABLE = { 6 } -- its target among the candidates anyway
+			assert.equal(2, (militarytm:pushVote(LINE)))
+			assert.equal("mex", militarytm.KindOf(militarytm.PUSH_TARGET_AT[9]))
+			PUSHABLE = { 5, 6 }
+			local alliesam = world.ai.alliesam
+			local List = alliesam.List
+			alliesam.List = function(self, team, key) -- a building of ours under way in the cell 9
+				return key == "UNFINISHED" and { { INDEX = 9 } } or List(self, team, key)
+			end
+			militarytm:pushStart(200)
+			assert.equal(5, pushed())
+			alliesam.List = List
+			LINE.x, LINE.z = SPOTS[5][1], SPOTS[5][2] -- 5 closer: it stays
+			militarytm:pushStart(250)
+			assert.equal(5, pushed())
+			assert.is_true(militarytm.pushArrived)
+			LINE.x, LINE.z = SPOTS[6][1], SPOTS[6][2]
+			militarytm:pushStart(300)
+			assert.same({ 6, "push", false }, { pushed(), militarytm.army, militarytm.pushArrived })
+			assert.is_nil(militarytm.gatherX)
+			assert.equal(
+				1,
+				#M.lines("push spot=6 .* event=switch .* from=9 to=12 voteFrom=%d%.%d+ voteTo=%d%.%d+ cell=12")
+			)
+			assert.equal(1, #M.lines("pushvote event=switch .* winner=12"))
+			assert.equal(0, #M.lines("frontline from=push"))
+		end)
+
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us
 		it("takes a spot an enemy tower covers with its success ENTER at least, else the next", function()
 			local LINE = frontLine(3)
