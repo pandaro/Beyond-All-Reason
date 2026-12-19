@@ -15,7 +15,8 @@
 --goes there (order 56, sendPushScout). The gather falls (a line push cancel, gatherFalls) and an open push ends (back
 --on the line by MOVE) when the army is not on the line, fights under EXIT (order 60: a fight between EXIT and
 --START_ESTIMATE only keeps a new push from starting) or the advanced lab starts (t2). After the start the target stays
---until it is done (pushFinished: what «taken» is for its kinds), its success there falls under EXIT (exit), or the
+--until it is done (pushFinished: what «taken» is for its kinds), its estimate there (without the trust, order 71) falls
+--under 1 - the boldness (exit), or the
 --army is gone. The units out of the lab while the army
 --pushes wait on the line (WAIT_KEY: not in its estimate, never called) and join the army when it is on the line.
 --Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
@@ -1355,7 +1356,7 @@ function MilitaryTM:pushFinished(T)
 end
 
 --the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), its
---success there under EXIT (exit: pandaro, the army steps back, order 68) or our advanced lab starts (t2, order 59);
+--estimate there (what we see now, pushNow: order 71) under 1 - the boldness (exit: pandaro, the army steps back, order 68) or our advanced lab starts (t2, order 59);
 --order 68: no more our lab of level 3 (t3). What is still to build there (pushNeeds) at every look
 function MilitaryTM:pushKeep()
 	local T = self.PUSH
@@ -1364,7 +1365,7 @@ function MilitaryTM:pushKeep()
 	end
 	local LINE = self.LINES[FRONT_KEY]
 	local event = (self:pushFinished(T) and "done")
-		or (LINE and LINE.count > 0 and self:pushSuccess(LINE, T) < MilitaryTM.EXIT and "exit")
+		or (LINE and LINE.count > 0 and self:pushNow(LINE, T) < self:pushExitAt() and "exit")
 		or (self.ai.tactictm:Input("t2Building") > 0 and "t2")
 		or nil
 	if event then
@@ -1785,11 +1786,11 @@ function MilitaryTM:pushLine(LINE, T, event, frame, estimate)
 end
 
 --order 70 (pandaro: why do the pushes leave? the black box only): the numbers of the last look at the target in the
---lines arrive, hold, leave and exit: " est=0.85 trust=0.00 age=45 seen=n enemy=800 blobs=2": the estimate
+--lines arrive, hold, leave and exit: " est=0.85 trust=0.00 age=45 seen=n enemy=800 blobs=2 exitAt=0.50": the estimate
 --without the trust, the trust, the age of what we know of the target (0 seen now), if its cell is in sight or on the radar now, the metal of the mobile
---enemies in the estimate and how many blobs. -1 for what was not looked at yet
+--enemies in the estimate how many blobs and the estimate under which the push on its way ends (order 71: 1 - the boldness). -1 for what was not looked at yet
 function MilitaryTM:pushWhy(T)
-	local text = " est=%.2f trust=%.2f age=%d seen=%s enemy=%d blobs=%d"
+	local text = " est=%.2f trust=%.2f age=%d seen=%s enemy=%d blobs=%d exitAt=%.2f"
 	local estimate = mathMin(T.estimate or -1, 99)
 	return string.format(
 		text,
@@ -1798,7 +1799,8 @@ function MilitaryTM:pushWhy(T)
 		T.age or -1,
 		T.seen and "y" or "n",
 		T.enemy or -1,
-		T.blobs or -1
+		T.blobs or -1,
+		self:pushExitAt()
 	)
 end
 
@@ -1883,7 +1885,7 @@ function MilitaryTM:PushAdvantage()
 	if not T or not LINE or self.army ~= "push" then
 		return nil, false
 	end
-	return T.i, self:pushSuccess(LINE, T) > START_ESTIMATE
+	return T.i, self:pushNow(LINE, T) > START_ESTIMATE
 end
 
 --the repair of the push (order 52, pandaro): from the gather to the end of the push the commander (CommanderB) and the

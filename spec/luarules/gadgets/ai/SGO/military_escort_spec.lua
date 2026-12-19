@@ -1047,8 +1047,29 @@ describe("SGO military_escort", function()
 			postTurn()
 			assert.is_nil(pushed())
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=exit .* end=exit$"))
-			assert.equal(1, #M.lines("event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ seen=%a enemy=%d+ blobs=%d+ cell"))
+			assert.equal(
+				1,
+				#M.lines(
+					"event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ seen=%a enemy=%d+ blobs=%d+ exitAt=%d%.%d+ cell"
+				)
+			)
 			assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio"))
+		end)
+
+		it("on its way it ends under 1 - the boldness, by the estimate without the trust (order 71)", function()
+			postTurn()
+			frontLine(3)
+			militarytm:pushStart(200)
+			assert.equal(5, pushed())
+			world.ages[9] = 600 * 30 -- the cell never seen: no trust, and no matter after the start
+			militarytm.pushBoldness = 0.8 -- exit under 0.2
+			estimate = 0.3
+			postTurn()
+			assert.equal(5, pushed())
+			militarytm.pushBoldness = 0.2 -- exit under 0.8
+			postTurn()
+			assert.is_nil(pushed())
+			assert.equal(1, #M.lines("event=exit .* exitAt=0%.80 cell"))
 		end)
 
 		it("after the start the target stays, another winning the vote or not (order 67)", function()
@@ -1185,7 +1206,10 @@ describe("SGO military_escort", function()
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
 			)
 			-- order 70: the numbers of the last look at the target (none yet: -1)
-			assert.equal(2, #M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 seen=n enemy=%-1 blobs=%-1"))
+			assert.equal(
+				2,
+				#M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 seen=n enemy=%-1 blobs=%-1 exitAt=0%.50")
+			)
 		end)
 
 		-- order 53: the spot of the push a point of the line from its arrive to its end

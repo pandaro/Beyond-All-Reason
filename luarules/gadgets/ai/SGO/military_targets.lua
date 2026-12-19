@@ -82,6 +82,7 @@ function MilitaryTM:initTargets()
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
 	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
+	self.pushBoldness = 0.5 ---@type number the boldness of the best of the last vote (pushExitAt)
 	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
 end
 
@@ -431,6 +432,18 @@ function MilitaryTM:pushSuccess(LINE, T)
 	return T.success
 end
 
+--the estimate of the push going, at the target (order 71, pandaro): what we see now, without the trust; in T.success too
+function MilitaryTM:pushNow(LINE, T)
+	self:pushSuccess(LINE, T)
+	T.success = T.estimate
+	return T.estimate
+end
+
+--the estimate under which the push on its way ends (order 71, pandaro): 1 - the last boldness of the team, 0.5 at 0.5
+function MilitaryTM:pushExitAt()
+	return 1 - self.pushBoldness
+end
+
 local function level(UNIT) --of a unit in the tech: 1 to 3, as Players.Facts
 	return mathMin(3, mathMax(1, math.floor(UNIT.techLevel or 1)))
 end
@@ -562,6 +575,7 @@ function MilitaryTM:pushVote(LINE)
 		end
 	end
 	Utility.Sort(TARGETS, count, byVote)
+	self.pushBoldness = TARGETS[1].boldness
 	self:pushAllLine(frame, count)
 	for n = 1, count do
 		if TARGETS[n].try then
