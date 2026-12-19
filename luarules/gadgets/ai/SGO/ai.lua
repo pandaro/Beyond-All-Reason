@@ -8,7 +8,7 @@ SGO.MScheduler = {}
 
 --the calendar of the modules: the module, the method that runs, the period in frames (from 15 up). A module can have
 --more entries; a module out of the table runs every frame. One pace for all, the turn of the 8v8 (Schedule.STEP), the
---phases one after the other; the strategist looks at the time slower
+--phases one after the other
 SGO.SCHEDULE = {
 	{ "EnemyAM", "Update", 57 },
 	{ "AlliesAM", "Update", 57 },

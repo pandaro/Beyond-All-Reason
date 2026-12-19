@@ -66,7 +66,6 @@ Every module has a scope (its suffix) and one role:
 | `EcoAM` | ally | perceiver | what the teams of the alliance share about the economy: the cells each team took (`Claim`, `Owner`, `LabCells`), the anchor of each team, the starts, who has a spot |
 | `EconomyTM` | team | perceiver | how the economy of the team goes: now, history, trends |
 | `BuildingsTM` | team | perceiver | the state of the places: the cells opened for a role, which places are free, promised or taken, the extractors on the spots; it answers questions ("the free places of this kind in this cell"), it does not choose |
-| `StrategyAM` | ally | decider | the roles of the teams, their lanes, orders, reactions, big projects |
 | `TacticTM` | team | decider | what the team builds, what the labs make, what the army does (`Pick`, `Intents`); which zone to take; the roles of the builders |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder; which tower |
 | `PlacementTM` | team | decider | where: the point of a tower, the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
@@ -76,14 +75,14 @@ Every module has a scope (its suffix) and one role:
 | `SquadsTM` | team | executor | the squads of the army as objects: members, forming, merge and split, supports, the way to the goal, the orders and their timeouts, the outcome of a trip told back to `MilitaryTM`. The one module that gives orders to the army; it reads the engine for our units and the ground. `squads_tm.lua`, `squads_split.lua`, `squads_supports.lua`, `squads_move.lua`; it has no turn of its own and works in the turn of `MilitaryTM` |
 | `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it |
 
-Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `strategy_lanes.lua` and `strategy_reactions.lua` are of `StrategyAM`; `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua`, `tactic_t2.lua` and `tactic_orders.lua` are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `openings.lua` holds the openings, as data.
+Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_zones.lua`, `tactic_t2.lua` and `tactic_orders.lua` are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `openings.lua` holds the openings, as data.
 
 Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`Utility`, the engine of the scores of every choice, below), `trace.lua` (`Trace`, the trace of the jobs that failed), `DebugGM` and `Profile` (`profile.lua`), which are tools. No decision of the game reads `DebugGM`: with `REGISTER_COMMAND` and `BLACKBOX` off the game is the same.
 
 ### Who calls whom
 
 - A decider answers the executor that asks for its choice, or tells it: `BuildersTM` takes the intents of `TacticTM` and asks `PlacementTM` where; `LabsTM` picks its lot with `TacticTM:Pick` and its units from `CompositionTM`; `MilitaryTM` tells `SquadsTM` the goal of a squad.
-- An executor reports the outcome to the decider of the job. `SquadsTM:Outcome` says how a trip ended (`success`, `retreat`, `destroyed`, `expired`, `refused`, `interrupted`) and `MilitaryTM` tells the mission (`MISSION.Ended`). `BuildersTM` reports the jobs that could not be done: an order of `StrategyAM` with no place (`TacticTM:OrderFailed`), a zone with no place for its first tower (`TacticTM:FirstTowerFailed`), a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
+- An executor reports the outcome to the decider of the job. `SquadsTM:Outcome` says how a trip ended (`success`, `retreat`, `destroyed`, `expired`, `refused`, `interrupted`) and `MilitaryTM` tells the mission (`MISSION.Ended`). `BuildersTM` reports the jobs that could not be done: an order with no place (`TacticTM:OrderFailed`), a zone with no place for its first tower (`TacticTM:FirstTowerFailed`), a point with no place for a tower (`PlacementTM:Failed`), a build order that the engine dropped (`BuildingsTM:Failed`, the place). These go to one kind of trace (`trace.lua`: kind, key, the frame until which it holds), read before the same job is given in the same place again. `MilitaryTM` keeps a trace of its own, with the force, what was known of the target and the metal lost.
 
 ### Where the code does not follow the table yet
 
@@ -132,7 +131,6 @@ SGO does not use the scheduler of the framework: `SGO.MScheduler` (`ai.lua`) is 
 | Period (frames) | Entries |
 | --- | --- |
 | 57 | every module of the table, `MilitaryTM:Plan` and `MilitaryTM:React` |
-| 150 | `StrategyAM` (the rows that change with the time, the orders that expire) |
 
 One pace for all: 57 frames, the turn of the 8v8 when the turns went one module a frame, now the same with one SGO or eight; the phases put the entries one after the other. Periods of their own for the modules (the perceivers at 15 and 30, the deciders at 60, `EcoAM` at 150, `MilitaryTM:React` at 15) were tried and taken away: in six 4v4 games of 30 minutes a side, against the same code at 57, the games still open at minute 30 were 4 and 5 of 6 against 6 of 6, the builders lost at minute 20 9,600 and 8,450 metal against 4,270, the mean army at minute 20 5,562 and 5,916 against 7,448, the metal made by minute 30 47,886 and 42,635 against 56,398; in two 8v8 games 0 of 2 open against 2 of 2. The time of SGO was the same (62 s against 67 s a game).
 
@@ -175,23 +173,14 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 ## The path of a decision
 
 1. **Engine events** reach the modules, the ones of the ally team first. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
-2. **`StrategyAM`** (ally) acts at events only.
-   - Every team of SGO has the flags `front`, `air`, `eco`, `water`, `generalist`. They add up to 100 and are its share of metal, energy and buildpower.
-   - A lane is the line a team holds, orthogonal to the line to the enemy it faces. It comes from the start positions and the symmetry of the map.
-   - Roles: the team closest to the enemy with a lane of its own takes `front` (land) or `water` (sea). The others take `eco`, then `air`, then the kind of their lane. A team alone is `generalist`.
-   - The reactions (`strategy_reactions.lua`) are a table of rows. They move the flags while a state holds, or give an order with a level: `urgent`, `high`, `normal`, `hold`.
-   - Big projects: one at a time for the alliance.
-   - Humans and other AIs are seen, not commanded.
-3. **`TacticTM`** (team) is a utility AI. Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
+2. **`TacticTM`** (team) is a utility AI. Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
    - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army, that the mission files add: `military:attack`, `military:defense`, `military:raid`, `military:airpatrol`, `military:bomb`.
-   - The flags mix the profiles of the roles (`TacticTM.PROFILES`): weights and shares of eco, defence and army.
-   - A role with a flag of 30 or more has a lab of its own (`front`, `air`, `water`); under that, towers of the role.
+   - The profile (`TacticTM.PROFILES`): weights of the options and shares of eco, defence and army.
    - The opening (`openings.lua`) is played on events, then the utility decides alone.
    - Level 2 (`tactic_t2.lua`): one advanced lab, an advanced builder, then the advanced extractors, fusions and converters in cells of their own.
    - Expansion (`tactic_zones.lua`): first the spots of our zones, then the best zone next to ours.
-   - Orders of `StrategyAM` are strong options (`tactic_orders.lua`). An urgent order stops other spending until its building is started and funded.
-4. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
-5. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission, whole, when its force is enough, and keeps its goal until the mission is over, it retreats or its orders time out. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5); for an attack, at least the size of a group too, `ATTACK_SECONDS` (100) seconds of our income of metal (`AttackSize`). An attack is not called back to defend the base: the units of the lines hunt every enemy group past the line or on a free path to a base (`military_hunt.lua`, order 54).
+3. **`PlacementTM`** chooses the place of a building from the free places that `BuildingsTM` gives; `EconomyTM` and `BuildingsTM` give the facts.
+4. **Executors** do not decide. `BuildersTM` takes the first intent a builder can do. `LabsTM` picks its own and keeps it while it is not beaten by a margin. A squad (`SquadsTM`) forms at the rally point, takes a mission, whole, when its force is enough, and keeps its goal until the mission is over, it retreats or its orders time out. Its force is enough when it reaches the need of the mission: the metal with which the estimate of the fight is `ENTER` (1.5); for an attack, at least the size of a group too, `ATTACK_SECONDS` (100) seconds of our income of metal (`AttackSize`). An attack is not called back to defend the base: the units of the lines hunt every enemy group past the line or on a free path to a base (`military_hunt.lua`, order 54).
 
 Every choice of a decider goes through one engine, `Utility` (`utility.lua`): the options of `TacticTM`, the units and towers of `CompositionTM`, the points and places of `PlacementTM`, the zones and the labs. A candidate is a record; a consideration is an input through a curve (`Curve`, `Consider`), the score is the weight times their product (`Score`, `Product`), an input may be divided by the best of the candidates (`OverBest`); the candidates are sorted with a tiebreak (`Sort`) or drawn with weights among the first (`Draw`). Every choice writes one line in the same form (`ChoiceLine`): who chose, what, the score, the first three, and why (each input, its value and its result).
 
@@ -300,7 +289,7 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | 5 | `scoutedam`, `coveram` |
 | 6 | `alliesam`, `ecoam` |
 | 7 | `buildingstm` |
-| 8 | `placementtm`, `strategyam`, `tactictm` |
+| 8 | `placementtm`, `tactictm` |
 | 9 | `militarytm` |
 
 ### Log lines
@@ -309,12 +298,11 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 
 | Switch | Line | What | On |
 | --- | --- | --- | --- |
-| `strategy` | `[SGO strategy]` | symmetry, lanes, a team dead, flags, reactions, orders closed | yes |
 | `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it, and whose | yes |
 | `lab` | `[SGO lab]` | the choice of a kind of lab, a lab with nothing to ask | yes |
 | `reclaim` | `[SGO reclaim]` | room made for a nano turret | yes |
 | `economy` | `[SGO economy]` | the spending blocked, and free again | yes |
-| `tactic` | `[SGO tactic]` | roles, gifts, orders of `StrategyAM` | yes |
+| `tactic` | `[SGO tactic]` | roles, gifts | yes |
 | `t2` | `[SGO t2]` | the steps of level 2 | yes |
 | `composition` | `[SGO composition]` | a lab whose candidates reach or hit nothing | yes |
 | `order` | `[SGO order]` | an order that the outbox refused: who, what | yes |

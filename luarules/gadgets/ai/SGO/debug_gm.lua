@@ -19,7 +19,6 @@ DebugGM.CHANNELS = {
 	ecoam = 6,
 	buildingstm = 7, --the base
 	placementtm = 8, --the decisions
-	strategyam = 8,
 	tactictm = 8,
 	militarytm = 9, --the army
 }
@@ -44,12 +43,11 @@ local BB_TEAM_FRAMES = 1800 --a line team of every team every minute
 --(REGISTER_COMMAND) have their own switches above; the mod option sgo_event_lines = 1 turns event on too
 ---@type table<string, boolean>
 DebugGM.LINES = {
-	strategy = true, --[SGO strategy] StrategyAM: symmetry, lanes, a team dead, flags, reactions, orders closed
 	idle = true, --[SGO idle] a builder (BuildersTM), a lab (LabsB) or a nano turret (NanosB) that stops
 	lab = true, --[SGO lab] the choice of a kind of lab (TacticTM), a lab with nothing to ask (LabsTM)
 	reclaim = true, --[SGO reclaim] the room for a nano turret in a cell of the energy (BuildersTM)
 	economy = true, --[SGO economy] the spending blocked, and free again (EconomyTM)
-	tactic = true, --[SGO tactic] the roles, the gifts and the orders of StrategyAM (TacticTM)
+	tactic = true, --[SGO tactic] the roles and the gifts (TacticTM)
 	t2 = true, --[SGO t2] the steps of the level 2 (TacticTM)
 	cell = true, --[SGO cell] a cell given to a role, and the role of the cell next to it that chose it (BuildingsTM)
 	composition = true, --[SGO composition] a lab whose candidates reach or hit nothing, once until it changes

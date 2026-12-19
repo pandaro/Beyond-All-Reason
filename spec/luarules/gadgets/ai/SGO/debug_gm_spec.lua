@@ -248,7 +248,6 @@ describe("SGO DebugGM", function()
 				"order",
 				"reclaim",
 				"schedule",
-				"strategy",
 				"t2",
 				"tactic",
 			}, ON)
