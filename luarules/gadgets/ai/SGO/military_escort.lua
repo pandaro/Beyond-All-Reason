@@ -349,6 +349,11 @@ function MilitaryTM:turnLines(frame)
 			end
 		end
 	end
+	for _, scout in ipairs(self.SCOUTS) do --the scouts in a hunt (order 71)
+		if scout.hunt then
+			self:lineAdd(scout, scout.UNIT, turn)
+		end
+	end
 	for anchor, LINE in pairs(LINES) do
 		if LINE.turn ~= turn then
 			LINE.count = 0
@@ -1456,7 +1461,7 @@ function MilitaryTM:sendPushScout(x, z, frame)
 	local best, closest = nil, HUGE ---@type table?, number
 	for _, scout in ipairs(self.SCOUTS) do
 		local scoutX, scoutZ = scout:Position()
-		if scoutX and not scout.radarPlane and not scout.sweep and not scout.withSquad then
+		if scoutX and not scout.radarPlane and not scout.sweep and not scout.withSquad and not scout.hunt then
 			local distance = Toolbox.DistanceSquared(x, z, scoutX, scoutZ)
 			if distance < closest then
 				best, closest = scout, distance

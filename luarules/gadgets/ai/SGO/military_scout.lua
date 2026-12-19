@@ -84,7 +84,7 @@ local PREY = {
 	converter = true,
 	radar = true,
 }
-local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak", "push" }
+local AGGRESS_ENDS = { "killed", "gone", "timeout", "danger", "hit", "dead", "weak", "push", "hunt" }
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -192,6 +192,7 @@ function MilitaryTM:addScout(scout) --it is there: alone, as a squad of one for 
 	scout.sweep = false ---@type boolean it sweeps a zone (sweepX, sweepZ: the last point; sweepFrame: since)
 	scout.sweepX, scout.sweepZ, scout.sweepFrame = 0, 0, 0 ---@type number, number, integer
 	scout.withSquad, scout.guarding = false, false ---@type table|false, table|false the squad of attack, the unit it guards
+	scout.hunt = false ---@type table|false the hunt it is in (order 71: it hunts, it does not scout)
 end
 
 function MilitaryTM:release(scout) --the cell of the scout is free for the others
@@ -251,7 +252,7 @@ function MilitaryTM:turnScouts(frame)
 	for n = 1, #SCOUTS do
 		local scout = SCOUTS[n]
 		local x, z = scout:Position()
-		if scout.withSquad then --it guards its squad
+		if scout.withSquad or scout.hunt then --it guards its squad, or hunts
 			x = nil
 		end
 		if x and scout.radarPlane then
@@ -340,7 +341,11 @@ function MilitaryTM:sweepOrders(frame)
 			local best ---@type table?
 			for _, scout in ipairs(self.SCOUTS) do
 				local x, z = scout:Position()
-				local free = not scout.sweep and not scout.aggress and not scout.radarPlane and not scout.withSquad
+				local free = not scout.sweep
+					and not scout.aggress
+					and not scout.radarPlane
+					and not scout.withSquad
+					and not scout.hunt
 				local cheaper = not best or scout.UNIT.metalCost < best.UNIT.metalCost
 				if x and free and cheaper and scout.UNIT.mtype ~= "air" then
 					if self.ai.mapgm:Reachable(scout.UNIT.mtype, x, z, ORDER.x, ORDER.z) then
@@ -748,7 +753,7 @@ function MilitaryTM:scoutDanger(scout, frame, how)
 	if scout.radarPlane then --it looks at its point again
 		scout.radarLook = 0
 		return
-	elseif scout.sweep or scout.withSquad or scout.pushTrip then --it goes on: to be lost, with its squad, for the push
+	elseif scout.sweep or scout.withSquad or scout.hunt or scout.pushTrip then --it goes on: to be lost, with its squad, in a hunt, for the push
 		return
 	elseif frame - scout.dangerFrame < DANGER_GAP then
 		return
@@ -794,6 +799,7 @@ function MilitaryTM:scoutFor(SQUAD, frame)
 		local x, z = scout:Position()
 		local free = x
 			and not scout.withSquad
+			and not scout.hunt
 			and not scout.radarPlane
 			and not scout.sweep
 			and scout.UNIT.mtype ~= "air"
@@ -1063,7 +1069,7 @@ end
 
 function MilitaryTM:ScoutEndsText() --"arrived:3,danger:1,...;killed:1,..." of the scouts so far
 	local parts = {}
-	for _, how in ipairs({ "arrived", "danger", "hit", "timeout", "aggress", "dead", "push" }) do
+	for _, how in ipairs({ "arrived", "danger", "hit", "timeout", "aggress", "dead", "push", "hunt" }) do
 		parts[#parts + 1] = how .. ":" .. (self.SCOUT_ENDS[how] or 0)
 	end
 	return table.concat(parts, ",") .. ";" .. self:keyedText(self.AGGRESS_ENDS, AGGRESS_ENDS)

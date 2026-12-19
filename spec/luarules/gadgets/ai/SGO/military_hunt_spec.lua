@@ -421,6 +421,60 @@ describe("SGO military_hunt", function()
 		end)
 	end)
 
+	-- order 71 (pandaro): the scouts of the ground enter the hunts, twice their metal
+	describe("the scouts", function()
+		local scout ---@type table
+
+		before_each(function()
+			inLine(1, 2, 3, 4)
+			scout = M.unit("armflea", 400, 380)
+			scout.armed = true
+			world.DEFS[world.ids.armflea].metalCost = 30 -- 60 as a hunter
+		end)
+
+		it("the armed scout closest goes in, its trip left; it counts twice; at the end it scouts again", function()
+			blob(7, 2, 2, 25) -- 50 of the metal: the scout alone
+			scout.TRIP.on, scout.TRIP.cell = true, 1
+			hunt()
+			assert.same({ militarytm.HUNTS[1], -3, false }, { scout.hunt, scout.post, scout.TRIP.on })
+			assert.same({ 0, 0, 0, 0 }, posts()) -- the scout was enough
+			assert.equal(1, #M.lines("hunt event=scout key=%-3 unit=" .. scout.id))
+			assert.equal(1, #M.lines("hunt event=start .* line=1 push=0 force=60"))
+			world.blobs.G = {}
+			hunt(150)
+			hunt(150 + militarytm.QUIET_FRAMES)
+			assert.same({ false, nil }, { scout.hunt, scout.post })
+		end)
+
+		it(
+			"not a plane, a radar plane, one that sweeps, one with a squad, one on the trip of a push, nor unarmed",
+			function()
+				blob(7, 2, 2, 25)
+				for _, how in ipairs({ "radarPlane", "sweep", "withSquad", "pushTrip" }) do
+					scout[how] = true
+					assert.is_false(militarytm:huntScoutFree(scout) == true, how)
+					scout[how] = false
+				end
+				scout.armed = false
+				assert.is_false(militarytm:huntScoutFree(scout) == true)
+				scout.armed = true
+				assert.is_true(militarytm:huntScoutFree(scout))
+				scout.UNIT = { mtype = "air" }
+				assert.is_false(militarytm:huntScoutFree(scout))
+			end
+		)
+
+		it("a scout in a hunt does not scout: no pick, no danger", function()
+			blob(7, 2, 2, 25)
+			hunt()
+			scout.targetCell = nil
+			militarytm:turnScouts(200)
+			assert.is_nil(scout.targetCell)
+			militarytm:scoutDanger(scout, 300, "hit")
+			assert.is_nil(scout.targetCell)
+		end)
+	end)
+
 	-- order 66 (pandaro): «if you cannot beat it, control it»
 	describe("the control", function()
 		local BLOB ---@type table

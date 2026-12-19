@@ -7,8 +7,10 @@
 --Who goes (huntUnits), the units added one at a time until the metal of the hunters is HUNT_TIMES the metal of the blob
 --(seen and guessed) or more, and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit
 --over 1): first the units of the army never at their place yet (out of the lab: inLine), the ones
---that wait on the line while it pushes (order 59), and all of it while it stands back; then the ones in the line, the
---closest first, of at least CHASE_SPEED of the speed of the blob. Never the units
+--that wait on the line while it pushes (order 59), and all of it while it stands back; then the ones in the line and
+--the scouts of the ground that are armed (order 71: not a plane, a radar plane, one that sweeps, one with a squad or on
+--the trip of a push), the closest first, of at least CHASE_SPEED of the speed of the blob; a scout counts twice its
+--metal and leaves its trip, to scout again when the hunt is over (huntScout; a line hunt event=scout). Never the units
 --of the push, from the gather to its end (the army in line while it gathers, all of it while it pushes); but with the
 --blob in our base (BuildersTM:InBase) and the others under the metal, the ones of the push come the same way, the
 --closest first and fast enough (a line push recall with how many came back and how many stay); the push, or the
@@ -43,8 +45,8 @@ local function closerFirst(a, b) --the units by huntDistance, the closest first
 	return a.huntDistance < b.huntDistance
 end
 
-local function huntMetal(behaviour) --what a hunter counts: its metal
-	return behaviour.UNIT.metalCost
+local function huntMetal(behaviour) --what a hunter counts: its metal, a scout twice (order 71, pandaro)
+	return behaviour.UNIT.metalCost * (behaviour.isScout and 2 or 1)
 end
 
 function MilitaryTM:initHunt()
@@ -283,6 +285,19 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 			end
 		end
 	end
+	for _, scout in ipairs(self.SCOUTS) do --the scouts of the ground (order 71): in the hunt, or free for it
+		local unitX, unitZ = scout:Position()
+		if unitX and scout.hunt and scout.post == key then
+			hunters, force = hunters + 1, force + huntMetal(scout)
+			HUNTERS.MEMBERS[hunters] = scout
+		elseif unitX and self:huntScoutFree(scout) and mapgm:Reachable(scout.UNIT.mtype, unitX, unitZ, x, z) then
+			scout.huntDistance = Toolbox.DistanceSquared(unitX, unitZ, x, z)
+			if speed <= 0 or (scout.UNIT.speed or 0) >= CHASE_SPEED * speed then
+				lines = lines + 1
+				LINE[lines] = scout
+			end
+		end
+	end
 	Toolbox.ClearTail(LAB, labs)
 	Toolbox.ClearTail(LINE, lines)
 	Toolbox.ClearTail(PUSH, pushes)
@@ -336,6 +351,9 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	for n = old + 1, #MEMBERS do --in line it stays (order 54ter)
 		local behaviour = MEMBERS[n]
 		behaviour.post, behaviour.lineX, behaviour.huntIn = HUNT.key, nil, false
+		if behaviour.isScout then
+			self:huntScout(behaviour, HUNT, frame)
+		end
 	end
 	if recall then
 		self:huntRecall(pushes, frame)
@@ -490,6 +508,11 @@ end
 --seconds it was in control (order 66)
 function MilitaryTM:huntEnd(n, how, frame)
 	local HUNT = table.remove(self.HUNTS, n)
+	for _, scout in ipairs(self.SCOUTS) do --the scouts of the hunt scout again (order 71)
+		if scout.hunt == HUNT then
+			scout.hunt, scout.post, scout.lineX, scout.huntIn = false, nil, nil, false
+		end
+	end
 	if HUNT.control then
 		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
 	end
@@ -542,6 +565,32 @@ function MilitaryTM:HuntDead(behaviour)
 	local line =
 		string.format(text, key, UNIT.name or "?", UNIT.metalCost, behaviour.hitBy or "-", x, z, LINE.force, here)
 	DebugGM.BB(self.game:Frame(), self.teamId, "huntdead", line)
+end
+
+--a scout of the ground that may hunt (order 71, pandaro): armed, not a plane, a radar plane, one that sweeps, one with
+--a squad of attack, one on the trip of a push, nor one already in a hunt
+function MilitaryTM:huntScoutFree(scout)
+	return scout.armed
+		and not scout.hunt
+		and not scout.withSquad
+		and not scout.sweep
+		and not scout.radarPlane
+		and not scout.pushTrip
+		and scout.UNIT.mtype ~= "air"
+end
+
+--a scout enters the hunt (order 71): it leaves its attack and its trip, and takes the post of the hunt as the others;
+--a line hunt event=scout key=-3 unit=1234
+function MilitaryTM:huntScout(scout, HUNT, frame)
+	if scout.aggress then
+		self:endAggress(scout, "hunt", frame)
+	end
+	self:endScoutTrip(scout, "hunt", frame)
+	self:release(scout)
+	scout.hunt = HUNT
+	if DebugGM.BLACKBOX then
+		DebugGM.BB(frame, self.teamId, "hunt", string.format("event=scout key=%d unit=%d", HUNT.key, scout.id))
+	end
 end
 
 --a line of a hunt with no unit left: what it killed and lost stays with the hunt
