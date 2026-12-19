@@ -157,4 +157,53 @@ describe("SGO military_targets", function()
 			assert.equal(0, militarytm:pushCandidates())
 		end)
 	end)
+
+	describe("the material (2)", function()
+		local function def(name, FIELDS) -- the fields of the game on the unit of the world
+			local UNIT = world.DEFS[world.ids[name]]
+			for field, value in pairs(FIELDS) do
+				UNIT[field] = value
+			end
+			return UNIT
+		end
+
+		before_each(function()
+			def("armck", { buildSpeed = 80, techLevel = 1 })
+			def("armalab", { techLevel = 2 })
+			def("armack", { buildSpeed = 210, techLevel = 2 })
+			def("armfus", { energyMake = 750, buildTime = 54000, techLevel = 2 })
+			def("armmex", { metalCost = 50, extractsMetal = 0.001, buildTime = 1800 })
+			def("armrad", { metalCost = 60, radarDistance = 2100, buildTime = 1140 })
+		end)
+
+		it("an armfus 3350 + 750 / 65 * 54000 / 210, about 6317; an armmex 50 + its extraction * 1800 / 80", function()
+			local FUS, MEX = world.DEFS[world.ids.armfus], world.DEFS[world.ids.armmex]
+			assert.near(6317.03, militarytm.BuildingValue(FUS, 0, 210), 0.01)
+			assert.near(50 + 2 * 1800 / 80, militarytm.BuildingValue(MEX, 2000, 80), 1e-9)
+			assert.same({ 210, 80 }, { militarytm:enemyBuildPower(FUS), militarytm:enemyBuildPower(MEX) })
+		end)
+
+		it("an armrad 60 + 2100 * 0.01; a jammer its jamming range * 0.02", function()
+			assert.near(81, militarytm.BuildingValue(world.DEFS[world.ids.armrad], 0, 80), 1e-9)
+			local JAMMER = { metalCost = 100, radarDistanceJam = 500, isImmobile = true }
+			assert.near(110, militarytm.BuildingValue(JAMMER, 0, 80), 1e-9)
+		end)
+
+		it("an enemy builder: (metal + build power) * 0.75 of level 1, * 0.5 of level 2, * 1 a commander", function()
+			assert.near((110 + 80) * 0.75, militarytm.BuilderValue(world.DEFS[world.ids.armck]), 1e-9)
+			assert.near((470 + 210) * 0.5, militarytm.BuilderValue(world.DEFS[world.ids.armack]), 1e-9)
+			assert.near(1300, militarytm.BuilderValue({ category = "commander", metalCost = 1000, buildSpeed = 300 }), 1e-9)
+		end)
+
+		it("a cell sums all: a fusion and its wrecks; a free spot as our extractor with our builder", function()
+			building("armfus", 2, 3)
+			world.wrecks = { [cell(2, 3)] = { 100, 20 } }
+			builderstm.FACTION = { builder = "armck", mex = "armmex" }
+			spot(5, 600, 600)
+			buildingstm.SPOTS[5].metal = 2000
+			militarytm:pushCandidates()
+			assert.near(6317.03 + 120, militarytm.PUSH_TARGET_AT[cell(2, 3)].material, 0.01)
+			assert.near(95, militarytm.PUSH_TARGET_AT[cell(3, 3)].material, 1e-9)
+		end)
+	end)
 end)

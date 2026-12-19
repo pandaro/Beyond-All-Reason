@@ -161,6 +161,7 @@ local function energyOf(UNIT) --of a building, finished: the wind at its mean; t
 	end
 	return energy
 end
+Players.EnergyOf = energyOf --order 67: the value of a target (MilitaryTM)
 
 ---@return PlayerFacts?
 function Players.Facts(UNIT, UNITS) --nil for an object
