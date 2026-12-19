@@ -1129,7 +1129,8 @@ function MilitaryTM:stepTower(x, z)
 	local best, least = 0, HUGE
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
 		local range = CARD.UNIT.RANGE.G
-		local distance = CARD.finished and CARD.x and range > 0 and Toolbox.DistanceSquared(CARD.x, CARD.z, x, z) or HUGE
+		local distance = CARD.finished and CARD.x and range > 0 and Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
+			or HUGE
 		if distance <= range * range and distance < least then
 			best, least = CARD.id, distance
 		end
@@ -1299,7 +1300,9 @@ function MilitaryTM:chokeCover(T, finished)
 	local width = 0
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
 		local range = CARD.UNIT.RANGE.G
-		local near = CARD.x and range > 0 and Toolbox.DistanceSquared(CARD.x, CARD.z, T.chokeX, T.chokeZ) <= range * range
+		local near = CARD.x
+			and range > 0
+			and Toolbox.DistanceSquared(CARD.x, CARD.z, T.chokeX, T.chokeZ) <= range * range
 		if near and (CARD.finished or not finished) then
 			width = width + 2 * range
 		end
@@ -1768,6 +1771,8 @@ function MilitaryTM:linePush(LINE, frame)
 	end
 end
 
+local WHY_EVENTS = { arrive = true, hold = true, leave = true, exit = true } --the lines with pushWhy
+
 --"[SGO bb] <frame> <team> push spot=12 x=3000 z=2500 event=leave units=9 metal=1200 killed=800 lost=450
 --estimate=0.35 repair=2 cell=812 kind=emex+tower end=exit": the first spot of the target (0 with none) and its point,
 --the units and their metal, the metal of the enemies killed in its fights and of its units dead (order 53; 0 for a
@@ -1775,7 +1780,28 @@ end
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
 --the target, and at its end why (end: finished, exit, t2, dead, nobuilder, recall)
 function MilitaryTM:pushLine(LINE, T, event, frame, estimate)
-	self:pushText(T, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate)
+	local extra = WHY_EVENTS[event] and DebugGM.BLACKBOX and self:pushWhy(T) or nil
+	self:pushText(T, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate, nil, extra)
+end
+
+--order 70 (pandaro: why do the pushes leave? the black box only): the numbers of the last look at the target in the
+--lines arrive, hold, leave and exit: " est=0.85 trust=0.00 age=45 arrival=12.3 seen=n enemy=800 blobs=2": the estimate
+--without the trust, the trust, the age of what we know of the target (0 seen now), the seconds the closest enemy army
+--takes to come (-1 if none, or its speed not known), if its cell is in sight or on the radar now, the metal of the mobile
+--enemies in the estimate and how many blobs. -1 for what was not looked at yet
+function MilitaryTM:pushWhy(T)
+	local text = " est=%.2f trust=%.2f age=%d arrival=%.1f seen=%s enemy=%d blobs=%d"
+	local estimate = mathMin(T.estimate or -1, 99)
+	return string.format(
+		text,
+		estimate,
+		T.trust or -1,
+		T.age or -1,
+		T.arrival and T.arrival < HUGE and T.arrival or -1,
+		T.seen and "y" or "n",
+		T.enemy or -1,
+		T.blobs or -1
+	)
 end
 
 local END_OF = { done = "finished", leave = "exit", exit = "exit", t2 = "t2", dead = "dead" }

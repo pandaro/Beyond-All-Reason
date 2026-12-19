@@ -908,40 +908,43 @@ describe("SGO military_escort", function()
 		)
 
 		-- order 67: the vote again at every turn of the gather; order 59: T2
-		it("the gather falls with no target tried (estimate), no candidate (spots), a tower under ENTER, or T2", function()
-			postTurn()
-			frontLine(3)
-			M.moveTo(list, 2000, 2000)
-			militarytm:pushStart(100)
-			assert.equal(5, gathering())
-			estimate = 0.4
-			militarytm:pushStart(300)
-			assert.is_nil(militarytm.gatherX)
-			local CANCEL =
-				"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0 why=estimate"
-			assert.equal(1, #M.lines(CANCEL))
-			for _, case in ipairs({ "spots", "t2", "tower" }) do
-				t2, PUSHABLE, estimate, static = 0, { 5 }, 1.5, 0
-				militarytm:pushStart(400)
-				assert.is_not_nil(militarytm.gatherX)
-				if case == "spots" then
-					PUSHABLE = {}
-				elseif case == "t2" then
-					t2 = 1
-				else
-					static = 100 -- an enemy tower, ENTER there (1.5 in the specs): it goes on
-					militarytm:pushStart(450)
-					assert.is_not_nil(militarytm.gatherX)
-					estimate = 1.2 -- under ENTER, over START
-				end
-				militarytm:pushStart(500)
+		it(
+			"the gather falls with no target tried (estimate), no candidate (spots), a tower under ENTER, or T2",
+			function()
+				postTurn()
+				frontLine(3)
+				M.moveTo(list, 2000, 2000)
+				militarytm:pushStart(100)
+				assert.equal(5, gathering())
+				estimate = 0.4
+				militarytm:pushStart(300)
 				assert.is_nil(militarytm.gatherX)
-				if case ~= "tower" then
-					assert.equal(1, #M.lines("event=cancel .*why=" .. case))
+				local CANCEL =
+					"push spot=5 x=600 z=600 event=cancel units=3 metal=300 killed=0 lost=0 estimate=0.40 repair=0 why=estimate"
+				assert.equal(1, #M.lines(CANCEL))
+				for _, case in ipairs({ "spots", "t2", "tower" }) do
+					t2, PUSHABLE, estimate, static = 0, { 5 }, 1.5, 0
+					militarytm:pushStart(400)
+					assert.is_not_nil(militarytm.gatherX)
+					if case == "spots" then
+						PUSHABLE = {}
+					elseif case == "t2" then
+						t2 = 1
+					else
+						static = 100 -- an enemy tower, ENTER there (1.5 in the specs): it goes on
+						militarytm:pushStart(450)
+						assert.is_not_nil(militarytm.gatherX)
+						estimate = 1.2 -- under ENTER, over START
+					end
+					militarytm:pushStart(500)
+					assert.is_nil(militarytm.gatherX)
+					if case ~= "tower" then
+						assert.equal(1, #M.lines("event=cancel .*why=" .. case))
+					end
 				end
+				assert.equal(1, #M.lines("event=cancel .*estimate=1.20 repair=0 why=estimate")) -- the tower
 			end
-			assert.equal(1, #M.lines("event=cancel .*estimate=1.20 repair=0 why=estimate")) -- the tower
-		end)
+		)
 
 		it("writes why it does not start: when the reason changes, and every 15 seconds (order 40)", function()
 			militarytm:pushStart(100)
@@ -1039,6 +1042,12 @@ describe("SGO military_escort", function()
 			postTurn()
 			assert.is_nil(pushed())
 			assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=exit .* end=exit$"))
+			assert.equal(
+				1,
+				#M.lines(
+					"event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ arrival=%-1%.0 seen=%a enemy=%d+ blobs=%d+ cell"
+				)
+			)
 			assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio"))
 		end)
 
@@ -1175,6 +1184,11 @@ describe("SGO military_escort", function()
 				1,
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
 			)
+			-- order 70: the numbers of the last look at the target (none yet: -1)
+			assert.equal(
+				2,
+				#M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 arrival=%-1%.0 seen=n enemy=%-1 blobs=%-1")
+			)
 		end)
 
 		-- order 53: the spot of the push a point of the line from its arrive to its end
@@ -1198,7 +1212,7 @@ describe("SGO military_escort", function()
 				postTurn()
 				local LINE = frontLine(3)
 				militarytm.army = "push"
-			setPush(5)
+				setPush(5)
 				LINE.range, LINE.reach = 300, 300
 				militarytm:LineHit(list[1], 2000) -- hit: it stays
 				LINE.fighting, LINE.fightFrame, LINE.units, LINE.blobMetal, LINE.killed, LINE.lost =
@@ -1269,36 +1283,39 @@ describe("SGO military_escort", function()
 				assert.equal(1, #M.lines("backstep from=line x=1200 z=300 range=600 estimate=0.40 why=step"))
 			end)
 
-			it("reached, still under EXIT: another step; over 1: it holds; at the middle of the base at most", function()
-				world.units[A].dead = true
-				fight(2000)
-				estimate = 0.4
-				militarytm:armyFight(LINE, 2000)
-				LINE.x = 1200
-				enemyAt(1500) -- they reach it
-				fight(2200)
-				estimate = 1.2 -- over 1: it holds there, once
-				assert.is_false(militarytm:armyFight(LINE, 2200))
-				assert.is_false(militarytm:armyFight(LINE, 2200))
-				assert.equal(1, #M.lines("backstep from=line x=1200 z=300 range=600 estimate=1.20 why=hold"))
-				assert.same({ "back", 1200 }, { militarytm.army, militarytm.backX })
-				estimate = 0.4 -- under EXIT: the next step
-				assert.is_true(militarytm:armyFight(LINE, 2200))
-				assert.same({ 800, 300 }, { militarytm.backX, militarytm.backZ })
-				assert.equal(1, #M.lines("frontline from=back to=back why=passo units=3 estimate=0.40"))
-				assert.equal(1, #M.lines("backstep from=line x=800 z=300 range=600 estimate=0.40 why=step"))
-				enemyAt(900) -- closer to the base than 700: the middle of the base
-				fight(2400)
-				assert.is_true(militarytm:armyFight(LINE, 2400))
-				assert.same({ 300, 300 }, { militarytm.backX, militarytm.backZ })
-				assert.equal(1, #M.lines("backstep from=line x=300 z=300 range=600 estimate=0.40 why=limit"))
-				fight(2600)
-				assert.is_false(militarytm:armyFight(LINE, 2600)) -- the last
-				LINE.fighting, estimate = false, 1.5 -- back: no gather nor push
-				militarytm:pushStart(2800)
-				assert.is_nil(militarytm.gatherX)
-				assert.equal(1, #M.lines("pushwait why=back"))
-			end)
+			it(
+				"reached, still under EXIT: another step; over 1: it holds; at the middle of the base at most",
+				function()
+					world.units[A].dead = true
+					fight(2000)
+					estimate = 0.4
+					militarytm:armyFight(LINE, 2000)
+					LINE.x = 1200
+					enemyAt(1500) -- they reach it
+					fight(2200)
+					estimate = 1.2 -- over 1: it holds there, once
+					assert.is_false(militarytm:armyFight(LINE, 2200))
+					assert.is_false(militarytm:armyFight(LINE, 2200))
+					assert.equal(1, #M.lines("backstep from=line x=1200 z=300 range=600 estimate=1.20 why=hold"))
+					assert.same({ "back", 1200 }, { militarytm.army, militarytm.backX })
+					estimate = 0.4 -- under EXIT: the next step
+					assert.is_true(militarytm:armyFight(LINE, 2200))
+					assert.same({ 800, 300 }, { militarytm.backX, militarytm.backZ })
+					assert.equal(1, #M.lines("frontline from=back to=back why=passo units=3 estimate=0.40"))
+					assert.equal(1, #M.lines("backstep from=line x=800 z=300 range=600 estimate=0.40 why=step"))
+					enemyAt(900) -- closer to the base than 700: the middle of the base
+					fight(2400)
+					assert.is_true(militarytm:armyFight(LINE, 2400))
+					assert.same({ 300, 300 }, { militarytm.backX, militarytm.backZ })
+					assert.equal(1, #M.lines("backstep from=line x=300 z=300 range=600 estimate=0.40 why=limit"))
+					fight(2600)
+					assert.is_false(militarytm:armyFight(LINE, 2600)) -- the last
+					LINE.fighting, estimate = false, 1.5 -- back: no gather nor push
+					militarytm:pushStart(2800)
+					assert.is_nil(militarytm.gatherX)
+					assert.equal(1, #M.lines("pushwait why=back"))
+				end
+			)
 
 			it("a step a tower of ours reaches stands at it: it stays while the tower is alive", function()
 				world.units[A].dead = true

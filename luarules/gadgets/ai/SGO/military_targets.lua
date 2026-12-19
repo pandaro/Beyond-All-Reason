@@ -63,7 +63,8 @@ local BUILDER_PART = { 0.75, 0.5 } --of an enemy builder of level 1, of level 2 
 local COMMANDER_PART = 1
 
 --the kinds of a candidate, in the order of its name in the black box (KindOf)
-local KINDS = { "mex", "geo", "emex", "breach", "choke", "eco", "lab", "nano", "radar", "jammer", "tower", "builder", "wreck" }
+local KINDS =
+	{ "mex", "geo", "emex", "breach", "choke", "eco", "lab", "nano", "radar", "jammer", "tower", "builder", "wreck" }
 MilitaryTM.TARGET_KINDS = KINDS
 
 --a candidate, used again: the counts of every kind, its cell, its point, and the spots and geos of a push in it
@@ -393,30 +394,31 @@ function MilitaryTM:towerAt(x, z)
 end
 
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
---that are closer to x, z than the middle of the line, all that they hit of its layer. The estimate, and the metal of the
---enemy in it
+--that are closer to x, z than the middle of the line, all that they hit of its layer. The estimate, the metal of the
+--enemy in it, and (order 70, the black box) how many blobs: the one of the fight and the ones added
 function MilitaryTM:pushEstimate(LINE, x, z)
 	local estimate = self:Estimate(LINE, x, z, nil)
 	local FIGHT = self.FIGHT
 	if not FIGHT then
-		return estimate, 0
+		return estimate, 0, 0
 	end
 	local layer, ours, enemy = self:layerAt(LINE, x, z), FIGHT.ours, FIGHT.enemy
 	local far = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
-	local more = 0
+	local more, blobs = 0, FIGHT.enemy > 0 and 1 or 0
 	for _, kind in ipairs(MOBILE) do
 		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
 			local threat = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
 			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
 			if closer and not self:inFight(BLOB, x, z, FIGHT.radius, layer) then
 				more = more + threat
+				blobs = blobs + 1
 			end
 		end
 	end
 	if more == 0 then
-		return estimate, enemy
+		return estimate, enemy, blobs
 	end
-	return ours / (enemy + more), enemy + more
+	return ours / (enemy + more), enemy + more, blobs
 end
 
 --the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
@@ -442,11 +444,14 @@ end
 
 --the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success, defended
 function MilitaryTM:pushSuccess(LINE, T)
-	local estimate, enemy = self:pushEstimate(LINE, T.x, T.z)
+	local estimate, enemy, blobs = self:pushEstimate(LINE, T.x, T.z)
 	local scoutedam = self.ai.scoutedam
-	local age = scoutedam:Known(T.i, 0) and 0 or scoutedam:Age(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
-	local trust = MilitaryTM.Trust(age, self:enemyArrival(T.x, T.z))
+	local seen = scoutedam:Known(T.i, 0)
+	local age = seen and 0 or scoutedam:Age(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
+	local arrival = self:enemyArrival(T.x, T.z)
+	local trust = MilitaryTM.Trust(age, arrival)
 	T.estimate, T.enemy, T.trust = estimate, enemy, trust
+	T.blobs, T.age, T.arrival, T.seen = blobs, age, arrival, seen --order 70, the black box (pushWhy)
 	T.success = trust > 0 and estimate * trust or 0
 	T.defended = self:towerAt(T.x, T.z)
 	return T.success
