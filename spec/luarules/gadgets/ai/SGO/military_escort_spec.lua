@@ -1050,7 +1050,7 @@ describe("SGO military_escort", function()
 			assert.equal(
 				1,
 				#M.lines(
-					"event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ seen=%a enemy=%d+ blobs=%d+ exitAt=%d%.%d+ cell"
+					"event=exit .* est=%d+%.%d+ trust=1%.00 age=%d+ arrival=%-1%.0 seen=%a enemy=%d+ blobs=%d+ exitAt=%d%.%d+ cell"
 				)
 			)
 			assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio"))
@@ -1266,7 +1266,9 @@ describe("SGO military_escort", function()
 			-- order 70: the numbers of the last look at the target (none yet: -1; order 72, exitAt too)
 			assert.equal(
 				2,
-				#M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 seen=n enemy=%-1 blobs=%-1 exitAt=%-1%.00")
+				#M.lines(
+					"event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 arrival=%-1%.0 seen=n enemy=%-1 blobs=%-1 exitAt=%-1%.00"
+				)
 			)
 		end)
 

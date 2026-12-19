@@ -237,6 +237,19 @@ describe("SGO military_targets", function()
 			})
 		end)
 
+		it(
+			"trust (order 73): (1 - age / time) * arrival / (arrival + age); no arrival, the first factor only",
+			function()
+				assert.same({ 0.5, 0.25, 0.5, 1 }, {
+					militarytm.Trust(300, 600, nil), -- no enemy army known
+					militarytm.Trust(300, 600, 300), -- 0.5 * 300 / 600
+					militarytm.Trust(300, 600, math.huge), -- no speed
+					militarytm.Trust(0, 600, 10), -- seen now
+				})
+				assert.equal(0, militarytm.Trust(600, 600, 100)) -- never seen
+			end
+		)
+
 		it("boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; from 0 to 1 (no labs: order 69)", function()
 			local Boldness = militarytm.Boldness
 			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
@@ -313,6 +326,26 @@ describe("SGO military_targets", function()
 					world.covered = { [T.i] = true } -- in our sight now
 					militarytm:pushSuccess(LINE, T)
 					assert.same({ 1, 2 }, { T.trust, T.success })
+				end
+			)
+
+			it(
+				"trust (order 73): the closest enemy army takes 300 s to come, the cell seen 300 s ago at 600 s",
+				function()
+					spot(5, 600, 600)
+					militarytm:pushCandidates()
+					local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+					local x, z = centre(4, 3)
+					world.blobs.G[1] = M.newBlob(40, x, z, 10) -- far from the cell: not in the estimate
+					local distance = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2)
+					militarytm.blobSpeed = function()
+						return distance / 300
+					end
+					world.frame = 600 * 30
+					world.ages[T.i] = 300 * 30 -- frames
+					militarytm:pushSuccess(LINE, T)
+					assert.near(0.25, T.trust, 1e-9)
+					assert.near(300, T.arrival, 1e-6)
 				end
 			)
 

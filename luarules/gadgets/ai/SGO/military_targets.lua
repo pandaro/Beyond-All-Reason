@@ -32,7 +32,10 @@ shard_include("utility")
 --The vote (order 67, 3; pushVote), for every candidate:
 --  appetite = log(1 + material) / log(1 + the highest material of the candidates) + choke (1 or 0) + breach (1 or 0);
 --  trust = 1 - the age of what we know of the cell (ScoutedAM:Age; 0 if its centre is in our sight or radar now, as
---  ScoutedAM:Known: order 68) / the time of the game, from 0 to 1 (order 71, pandaro: a cell never seen is 0);
+--  ScoutedAM:Known: order 68), (1 - age / the time of the game) * arrival / (arrival + age), from 0 to 1 (order 73,
+--  pandaro: a cell never seen is 0; arrival = the seconds the closest enemy army takes to come there (the closest
+--  blob of the ground that hits the ground, its distance over its speed: blobSpeed); 1 with no enemy army known, or
+--  one with no speed known);
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate (MilitaryEscort);
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
 --  that fight: pushEstimate) * trust. It is tried over START_ESTIMATE, at ENTER at least if an enemy tower known covers
@@ -81,6 +84,7 @@ function MilitaryTM:initTargets()
 	self.PUSH_TARGET_AT = {} ---@type table<integer, table?> cell -> its candidate in PUSH_TARGETS
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
+	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
 	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
 	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
 end
@@ -363,12 +367,19 @@ function MilitaryTM.Appetite(material, most, choke, breach, split)
 	return part + choke + breach
 end
 
---the trust in what we know of a cell, the age of it over the time of the game, both in seconds, from 0 to 1
-function MilitaryTM.Trust(age, time)
+--the trust in what we know of a cell, from 0 to 1 (order 73): (1 - age / time) * arrival / (arrival + age); age, time of
+--the game and the seconds the closest enemy army takes to come (nil: none, or its speed not known: the factor is 1)
+function MilitaryTM.Trust(age, time, arrival)
+	local part
 	if time <= 0 then
-		return age <= 0 and 1 or 0
+		part = age <= 0 and 1 or 0
+	else
+		part = mathMin(1, mathMax(0, 1 - age / time))
 	end
-	return mathMin(1, mathMax(0, 1 - age / time))
+	if not arrival or arrival == HUGE or age <= 0 then
+		return part
+	end
+	return part * arrival / (arrival + age)
 end
 
 --the boldness from its signals (see the top), from 0 to 1
@@ -417,15 +428,37 @@ function MilitaryTM:pushEstimate(LINE, x, z)
 	return ours / (enemy + more), enemy + more, blobs
 end
 
+--the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
+--if its speed is not known. The speeds of the blobs kept in BLOB_SPEED for a vote
+function MilitaryTM:enemyArrival(x, z)
+	local best, least = nil, HUGE ---@type table?, number
+	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z)
+		if BLOB.KNOWN.THREAT.G + BLOB.GUESS.THREAT.G > 0 and distance < least then
+			best, least = BLOB, distance
+		end
+	end
+	if not best then
+		return nil
+	end
+	local speed = self.BLOB_SPEED[best.id]
+	if not speed then
+		speed = self:blobSpeed(best)
+		self.BLOB_SPEED[best.id] = speed
+	end
+	return speed > 0 and mathSqrt(least) / speed or nil
+end
+
 --the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success, defended
 function MilitaryTM:pushSuccess(LINE, T)
 	local estimate, enemy, blobs = self:pushEstimate(LINE, T.x, T.z)
 	local scoutedam = self.ai.scoutedam
 	local seen = scoutedam:Known(T.i, 0)
 	local age = seen and 0 or scoutedam:Age(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
-	local trust = MilitaryTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND)
+	local arrival = self:enemyArrival(T.x, T.z)
+	local trust = MilitaryTM.Trust(age, self.ai.game:Frame() / Toolbox.SECOND, arrival)
 	T.estimate, T.enemy, T.trust = estimate, enemy, trust
-	T.blobs, T.age, T.seen = blobs, age, seen --order 70, the black box (pushWhy)
+	T.blobs, T.age, T.arrival, T.seen = blobs, age, arrival, seen --order 70, the black box (pushWhy)
 	T.success = trust > 0 and estimate * trust or 0
 	T.defended = self:towerAt(T.x, T.z)
 	return T.success
@@ -543,6 +576,10 @@ function MilitaryTM:pushVote(LINE)
 	end
 	if count == 0 then
 		return 0, nil, nil
+	end
+	local SPEED = self.BLOB_SPEED
+	for id in pairs(SPEED) do
+		SPEED[id] = nil
 	end
 	local frame = Spring.GetGameFrame()
 	self:lookBoldness(frame)
