@@ -857,11 +857,47 @@ describe("SGO the level 2", function()
 			local con = builder("armack", 400, 300) -- one taken by a builder: not again
 			con.job, con.defID = "lab", T3
 			assert.is_false(tactictm:T3Due())
-			assert.is_true(tactictm:T3Building())
+			assert.same({ 1, 1 }, { tactictm:T3Labs() })
 			con.job = nil
 			assert.is_true(tactictm:T3Due())
-			lab("armshltx", cell(2, 3)) -- one alive
+			lab("armshltx", cell(2, 3)) -- one alive, finished (order 68: LabsB, behaviours.lua)
+			assert.same({ 1, 0 }, { tactictm:T3Labs() })
 			assert.is_false(tactictm:T3Due())
+		end)
+
+		-- order 68 (pandaro): the labs of level 3 had no behaviour, never made a unit, and one more was made at once
+		it("LabsB on a lab of level 3 of the ground that an advanced builder builds; none on one of planes", function()
+			local UNITS = {
+				armcom = { name = "armcom", BUILDS = { "armlab" } },
+				armlab = { defId = 1, name = "armlab", isFactory = true, techLevel = 1, BUILDS = { "armck" } },
+				armck = { defId = 2, name = "armck", BUILDS = { "armalab" } },
+				armalab = { defId = 3, name = "armalab", isFactory = true, techLevel = 2, BUILDS = { "armack" } },
+				armack = { defId = 4, name = "armack", BUILDS = { "armshltx", "armapt3" } },
+				armshltx = { defId = 5, name = "armshltx", isFactory = true, techLevel = 3, BUILDS = { "armvang" } },
+				armapt3 = { defId = 6, name = "armapt3", isFactory = true, techLevel = 3, BUILDS = { "armthor" } },
+				armvang = { defId = 7, name = "armvang", mtype = "bot", BUILDS = {} },
+				armthor = { defId = 8, name = "armthor", mtype = "air", BUILDS = {} },
+			}
+			local DEFS = {}
+			for _, UNIT in pairs(UNITS) do
+				DEFS[UNIT.defId or 0] = UNIT
+			end
+			local BUILDERS = { [1] = { 2 }, [3] = { 4 } }
+			world.env.ai = {
+				armygm = { UNITS = UNITS, DEFS = DEFS },
+				lotsgm = {
+					PURPOSE_OF = {},
+					Candidates = function(_, defId, purpose)
+						return purpose == "builder" and BUILDERS[defId] or nil
+					end,
+				},
+			}
+			local BEHAVIOURS = world.env.VFS.Include("luarules/gadgets/ai/SGO/behaviours.lua")
+			world.env.ai = nil
+			local LabsB = world.env.LabsB
+			assert.same({ LabsB, LabsB, LabsB }, { BEHAVIOURS.armlab[1], BEHAVIOURS.armalab[1], BEHAVIOURS.armshltx[1] })
+			assert.is_nil(BEHAVIOURS.armapt3)
+			assert.equal(world.env.BuildersB, BEHAVIOURS.armack[1])
 		end)
 
 		it("is the lab of level 3 that the builder of level 2 builds; none for a builder of level 1", function()
@@ -911,7 +947,7 @@ describe("SGO the level 2", function()
 				assert.are.same({ A, false }, { select(4, world.ai.placementtm:T3Place(T3, con)) })
 			end)
 
-			it("is taken by the eco of level 2 when due, a line t3 start with the cell; no push meanwhile", function()
+			it("is taken by the eco of level 2 when due, a line t3 start with the cell", function()
 				world.env.DebugGM.BLACKBOX = true
 				tactictm.T3Due = function()
 					return true
@@ -920,7 +956,7 @@ describe("SGO the level 2", function()
 				builderstm:setPost(con, "eco", "spec")
 				assert.is_true(builderstm:tryT3(con))
 				assert.are.same({ "lab", T3, "t3lab" }, { con.job, con.defID, con.need })
-				assert.is_true(tactictm:T3Building())
+				assert.same({ 1, 1 }, { tactictm:T3Labs() })
 				local other = builder("armack", 500, 300)
 				assert.is_false(builderstm:tryT3(other)) -- not the eco, with an eco of level 2
 				make("armshltx", 600, 600, con.id, true)

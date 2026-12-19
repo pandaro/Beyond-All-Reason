@@ -1525,17 +1525,19 @@ describe("SGO military_escort", function()
 			assert.equal(2, #M.lines("boldness mex="))
 		end)
 
-		it("no push while our lab of level 3 is built (order 62: t3)", function()
+		-- order 68 (pandaro): the lab of level 3 no more stops a push (t3 of order 62)
+		it("pushes while our lab of level 3 is built: pushBlock never says t3", function()
 			postTurn()
 			M.moveTo(list, 700, 500)
 			frontLine(3)
 			world.ai.builderstm.LIST = { { isCommander = true, ready = true } }
-			world.ai.tactictm.T3Building = function()
-				return true
+			world.ai.tactictm.T3Labs = function()
+				return 1, 1
 			end
+			assert.is_nil(militarytm:pushBlock(true))
 			militarytm:pushStart(100)
-			assert.is_nil(pushed())
-			assert.equal(1, #M.lines("pushwait why=t3"))
+			assert.equal(0, #M.lines("pushwait why=t3"))
+			assert.is_true(militarytm.gatherX ~= nil or pushed() ~= nil)
 		end)
 
 		-- order 62: one check, at the start and at the arrival (pushBuilder)

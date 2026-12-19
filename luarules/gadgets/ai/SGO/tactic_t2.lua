@@ -622,8 +622,9 @@ end
 -- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished, the energy income at least
 -- T3_ENERGY ("the energy you have counts, not where it comes from") and the metal income at least T3_INCOME -
 -- T3_STORED times the metal stored over the storage (the form of t2Due); made by a builder of level 2 that builds it,
--- the eco of level 2 first (BuildersTM:tryT3), in the cell of PlacementTM:T3Place. While it is built no push
--- (T3Building, MilitaryTM:pushBlock). Its army: CompositionTM:T3Unit. Lines t3 of the black box: due, start, finished
+-- the eco of level 2 first (BuildersTM:tryT3), in the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
+-- (behaviours.lua), so LabsTM knows it built and finished (T3Labs: one a team), and it no more stops the pushes. Its
+-- army: CompositionTM:T3Unit. Lines t3 of the black box: due, start, finished
 local T3_ENERGY = 3000 --@tune 2000 4000
 local T3_INCOME = 80 --@tune 60 100 (order 64, pandaro: 80, to put off the T3)
 local T3_STORED = 10 --@tune 0 15
@@ -668,11 +669,6 @@ function TacticTM:T3Labs()
 		end
 	end
 	return count, building
-end
-
-function TacticTM:T3Building() --a lab of level 3 of ours not finished, or taken by a builder
-	local _, building = self:T3Labs()
-	return building > 0
 end
 
 --the lab of level 3 is due (see T3_ENERGY); the first time a line t3 due

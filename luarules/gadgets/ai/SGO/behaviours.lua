@@ -10,8 +10,19 @@ shard_include("toolbox")
 -- builders of the labs that they build but the ones of planes (TacticTM chooses the kind), LabsB on those labs, NanosB
 -- on their nano turrets. The
 -- same on the advanced labs that those builders build but the ones of planes, and on their builders. LabsB on the labs
--- of planes of level 1 too, for the role of the air
+-- of planes of level 1 too, for the role of the air. Order 68 (pandaro): LabsB on the labs of level 3 that the advanced
+-- builders build but the ones of planes (addT3Labs; their army CompositionTM:T3Unit)
 local BEHAVIOURS = {} ---@type table<string, table[]>
+
+--the labs of level 3 that BUILDER builds but the ones of planes: LabsB (order 68)
+local function addT3Labs(BUILDER)
+	for _, name in ipairs(BUILDER and BUILDER.BUILDS or {}) do
+		local LAB = ai.armygm.UNITS[name]
+		if LAB and LAB.isFactory and (LAB.techLevel or 1) >= 3 and not Toolbox.MakesAir(LAB, ai.armygm.UNITS) then
+			BEHAVIOURS[name] = { LabsB }
+		end
+	end
+end
 
 local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of level 2 or more if advanced, and their builders
 	for _, name in ipairs(BUILDER and BUILDER.BUILDS or {}) do
@@ -23,6 +34,8 @@ local function addLabs(BUILDER, advanced) --the labs that BUILDER builds, of lev
 				BEHAVIOURS[ai.armygm.DEFS[defId].name] = { BuildersB }
 				if not advanced then
 					addLabs(ai.armygm.DEFS[defId], true)
+				else
+					addT3Labs(ai.armygm.DEFS[defId])
 				end
 			end
 			for _, defId in ipairs(ai.lotsgm:Candidates(LAB.defId, "engineer") or {}) do --order 60
