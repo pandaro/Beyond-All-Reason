@@ -2882,6 +2882,52 @@ describe("SGO BuildersTM and BuildersB", function()
 				end
 			)
 
+			-- order 72 (the black box only): the cells left by the balance, the most advanced, the boldness
+			it("a vote that leaves cells by the balance writes a line towerveto; none without", function()
+				world.env.DebugGM.BLACKBOX = true
+				local militarytm = world.ai.militarytm or {}
+				world.ai.militarytm = militarytm
+				militarytm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
+				militarytm.Boldness = function(...)
+					local sum = 0
+					for _, value in ipairs({ ... }) do
+						sum = sum + value
+					end
+					return sum / 5
+				end
+				local function vetoes()
+					local LINES = {}
+					for _, line in ipairs(world.echoes) do
+						LINES[#LINES + 1] = line:find("towerveto", 1, true) and line or nil
+					end
+					return LINES
+				end
+				builderstm:Vote(builder)
+				assert.equal(0, #vetoes())
+				foe("armwar", 640, 1100) -- 270, none of ours: the cells within 650 left
+				builderstm:Vote(builder)
+				local LINES = vetoes()
+				assert.equal(1, #LINES)
+				local strong, voted = builderstm.voteStrong, #builderstm.VOTE_CELLS - builderstm.voteStrong
+				local text = "towerveto unit=%d post=expansion cells=%d voted=%d cell="
+				assert.truthy(LINES[1]:find(string.format(text, builder.id, strong, voted), 1, true))
+				local i, p = LINES[1]:match("cell=(%d+) p=(%d+%.%d+)")
+				i = tonumber(i)
+				local POS = world.grid.CELLS[i].POS
+				assert.is_true((POS.x - 640) ^ 2 + (POS.z - 1100) ^ 2 < 650 * 650) -- a cell left
+				local most = -1
+				for _, cellI in ipairs(builderstm.VOTE_CELLS) do
+					local CELL = world.grid.CELLS[cellI].POS
+					if (CELL.x - 640) ^ 2 + (CELL.z - 1100) ^ 2 < 650 * 650 then
+						most = math.max(most, world.ai.buildingstm:FootPart(cellI) or 0)
+					end
+				end
+				assert.equal(string.format("%.2f", most), p) -- the most toward the enemy
+				local bold =
+					"balance=99%.00 enemy=%d+ ours=0 bold=0%.36 mex=0%.50 advantage=0%.40 area=0%.30 cover=0%.60"
+				assert.truthy(LINES[1]:find(bold .. " tech=0%.00 target=%-$"))
+			end)
+
 			it("with every cell over 1 (order 46): none, every cell counted once", function()
 				foe("armwar", 512, 384) -- within 900 of every cell, no unit of ours
 				assert.is_false(builderstm:frontTower(builder, false))

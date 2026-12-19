@@ -531,12 +531,17 @@ function BuildersTM:Vote(builder, onlyDefID)
 	end
 	self:balanceUnits()
 	self.voteStrong = 0
+	local vetoCell, vetoP = nil, -1 ---@type integer?, number the cell left the most toward the enemy (towerVeto)
 	for _, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
 		local ratio = self:balanceAt(POS.x, POS.z) ---@type number?
 		if ratio > BALANCE_TOP then
 			self.voteStrong = self.voteStrong + 1
 			ratio = nil
+			local p = buildingstm:FootPart(i) or 0
+			if p > vetoP then
+				vetoCell, vetoP = i, p
+			end
 		end
 		local X, Z = grid:IndexToGrid(i)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
@@ -580,7 +585,56 @@ function BuildersTM:Vote(builder, onlyDefID)
 	end
 	Utility.Sort(VOTES, count, better)
 	self.voteCount = count
+	if vetoCell and DebugGM.BLACKBOX then
+		self:towerVeto(builder, vetoCell, vetoP)
+	end
 	return count
+end
+
+--order 72 (pandaro: do the towers not go forward? the black box only): a Vote that left cells by the balance
+--(BALANCE_TOP): "[SGO bb] <frame> <team> towerveto unit=12 post=static cells=3 voted=14 cell=812 p=0.62
+--balance=1.80 enemy=900 ours=500 bold=0.48 mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=-": the
+--builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
+--length on foot from us over the sum with the one from them: BuildingsTM:FootPart), the balance and the metal that may
+--fire there, theirs and ours (balanceParts); the boldness of the team as the line boldness, of the last signals of
+--MilitaryTM (BOLD) with the target one of its push or gather (- if none)
+function BuildersTM:towerVeto(builder, cell, p)
+	local POS = self.ai.gridgm.CELLS[cell].POS
+	local foes, ours = self:balanceParts(POS.x, POS.z)
+	local militarytm = self.ai.militarytm
+	local B = militarytm and militarytm.BOLD ---@type table?
+	local bold = "-"
+	if B then
+		local T = militarytm.PUSH or militarytm.gatherX and militarytm.GATHER
+		local target = T and T.target or 0
+		bold = string.format(
+			"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s",
+			militarytm.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech),
+			B.mex,
+			B.advantage,
+			B.area,
+			B.cover,
+			B.tech,
+			T and string.format("%.2f", target) or "-"
+		)
+	end
+	local text = "unit=%d post=%s cells=%d voted=%d cell=%d p=%.2f balance=%.2f enemy=%d ours=%d bold=%s"
+	local post = builder.isCommander and "commander" or builder.post or "helper"
+	local balance = ours > 0 and foes / ours or 99
+	local line = string.format(
+		text,
+		builder.id,
+		post,
+		self.voteStrong,
+		#self.VOTE_CELLS - self.voteStrong,
+		cell,
+		p,
+		balance,
+		foes,
+		ours,
+		bold
+	)
+	DebugGM.BB(spGetGameFrame(), self.teamId, "towerveto", line)
 end
 
 --the cell with the best vote for defID (tryDefence, order 44); nil if none

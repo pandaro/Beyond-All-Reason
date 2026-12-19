@@ -105,6 +105,13 @@ end
 --of that from ours and from the enemy ones (footFrom, kept from the areas); where one side does not arrive on foot, or
 --before the areas, in a straight line; 0 without the starts
 function BuildingsTM:Middle(i)
+	local p = self:FootPart(i)
+	return p and 1 - 2 * math.abs(p - 0.5) or 0
+end
+
+--p of Middle: how far the cell i is between us (0) and them (1); nil where Middle is 0 for want of the lengths (order 72,
+--the black box: BuildersTM towerveto)
+function BuildingsTM:FootPart(i)
 	local ours, enemy = self.FOOT_OURS[i], self.FOOT_ENEMY[i]
 	if not ours or not enemy then
 		local POS = self.ai.gridgm.CELLS[i].POS
@@ -112,9 +119,9 @@ function BuildingsTM:Middle(i)
 	end
 	local sum = ours + enemy
 	if sum <= 0 or sum == math.huge then
-		return 0
+		return nil
 	end
-	return 1 - 2 * math.abs(ours / sum - 0.5)
+	return ours / sum
 end
 
 local function deadIn(PLAYERS) --the teams of PLAYERS dead
