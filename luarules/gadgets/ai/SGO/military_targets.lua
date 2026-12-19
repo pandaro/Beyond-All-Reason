@@ -82,7 +82,6 @@ function MilitaryTM:initTargets()
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
 	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
-	self.pushBoldness = 0.5 ---@type number the boldness of the best of the last vote (pushExitAt)
 	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
 end
 
@@ -439,9 +438,14 @@ function MilitaryTM:pushNow(LINE, T)
 	return T.estimate
 end
 
---the estimate under which the push on its way ends (order 71, pandaro): 1 - the last boldness of the team, 0.5 at 0.5
-function MilitaryTM:pushExitAt()
-	return 1 - self.pushBoldness
+--the estimate under which the push on its way ends (order 71, pandaro), at every turn (order 72): 1 - the boldness of
+--its target T now, with the signals of now (lookBoldness, boldSignals) and the target one from the estimate of now (after
+--pushNow, as in the vote); in T.exitAt (the black box: pushWhy)
+function MilitaryTM:pushExitAt(T)
+	self:lookBoldness(Spring.GetGameFrame())
+	self:boldSignals()
+	T.exitAt = 1 - self:boldnessOf(T)
+	return T.exitAt
 end
 
 local function level(UNIT) --of a unit in the tech: 1 to 3, as Players.Facts
@@ -575,7 +579,6 @@ function MilitaryTM:pushVote(LINE)
 		end
 	end
 	Utility.Sort(TARGETS, count, byVote)
-	self.pushBoldness = TARGETS[1].boldness
 	self:pushAllLine(frame, count)
 	for n = 1, count do
 		if TARGETS[n].try then

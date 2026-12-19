@@ -1056,20 +1056,39 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("frontline from=push to=line why=svantaggio"))
 		end)
 
-		it("on its way it ends under 1 - the boldness, by the estimate without the trust (order 71)", function()
+		it("on its way it ends under 1 - the boldness of its target now, by the estimate without the trust", function()
 			postTurn()
 			frontLine(3)
 			militarytm:pushStart(200)
 			assert.equal(5, pushed())
 			world.ages[9] = 600 * 30 -- the cell never seen: no trust, and no matter after the start
-			militarytm.pushBoldness = 0.8 -- exit under 0.2
-			estimate = 0.3
+			-- order 72: the boldness of the target at every turn, with the signals and the estimate of now
+			local SIGNALS = { mex = 1, advantage = 1, area = 1, cover = 1, tech = 0 }
+			militarytm.lookBoldness = function()
+				return false
+			end
+			militarytm.boldSignals = function(self)
+				for name, value in pairs(SIGNALS) do
+					self.BOLD[name] = value
+				end
+				return self.BOLD
+			end
+			militarytm.pushEstimate = function() -- 100 of enemies there: the target signal by the estimate
+				return estimate, 100, 1
+			end
+			estimate = 0.3 -- target 0, boldness 0.8: exit under 0.2
 			postTurn()
 			assert.equal(5, pushed())
-			militarytm.pushBoldness = 0.2 -- exit under 0.8
+			assert.near(0.2, militarytm.PUSH.exitAt, 1e-9)
+			SIGNALS.mex, SIGNALS.advantage, SIGNALS.area, SIGNALS.cover = 0, 0, 0, 0
+			estimate = 2 -- target 0.5, boldness 0.1: exit under 0.9
+			postTurn()
+			assert.equal(5, pushed())
+			assert.near(0.9, militarytm.PUSH.exitAt, 1e-9)
+			estimate = 0.85 -- target 0, boldness 0: exit under 1
 			postTurn()
 			assert.is_nil(pushed())
-			assert.equal(1, #M.lines("event=exit .* exitAt=0%.80 cell"))
+			assert.equal(1, #M.lines("event=exit .* exitAt=1%.00 cell"))
 		end)
 
 		it("after the start the target stays, another winning the vote or not (order 67)", function()
@@ -1205,10 +1224,10 @@ describe("SGO military_escort", function()
 				1,
 				#M.lines("push spot=5 x=600 z=600 event=hold units=3 metal=300 killed=0 lost=0 estimate=0.00")
 			)
-			-- order 70: the numbers of the last look at the target (none yet: -1)
+			-- order 70: the numbers of the last look at the target (none yet: -1; order 72, exitAt too)
 			assert.equal(
 				2,
-				#M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 seen=n enemy=%-1 blobs=%-1 exitAt=0%.50")
+				#M.lines("event=%a+ .* est=%-1%.00 trust=%-1%.00 age=%-1 seen=n enemy=%-1 blobs=%-1 exitAt=%-1%.00")
 			)
 		end)
 
