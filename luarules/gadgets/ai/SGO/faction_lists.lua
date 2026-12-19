@@ -115,7 +115,7 @@ ArmyList.UNITS = {
 	armrock = "base",
 	armwar = "base",
 	armfido = "base",
-	armfboy = "one",
+	armfboy = "base",
 	armzeus = "metal",
 	armsnipe = "energy",
 	corak = "base",
@@ -123,6 +123,7 @@ ArmyList.UNITS = {
 	corstorm = "base",
 	corcan = "base",
 	cormort = "base",
+	corsumo = "one",
 	corhrk = "metal",
 	leggob = "base",
 	leglob = "base",
@@ -132,6 +133,19 @@ ArmyList.UNITS = {
 	legsrail = "base",
 	leginc = "one",
 }
+--order 74 (pandaro, by hand until there is a balance function): a unit with an entry may be made only when the units of
+--short range (alive or in a lab, the metal of LabsTM:ArmyMetal over the cost) are at least ratio times the units of
+--long range that there would be after it (CompositionTM:listAdmits). Keyed by the name of each long unit
+ArmyList.RATIO = {}
+for _, RULE in ipairs({
+	{ short = { "corcan" }, long = { "cormort" }, ratio = 2 },
+	{ short = { "armfido" }, long = { "armfboy" }, ratio = 4 },
+	{ short = { "legstr" }, long = { "legsrail", "leginc" }, ratio = 2 },
+}) do
+	for _, name in ipairs(RULE.long) do
+		ArmyList.RATIO[name] = RULE
+	end
+end
 --order 62 (the reviewer: "for now as you like"): the army of a lab of level 3, two units a side, no giants
 --(CompositionTM:T3Unit)
 ArmyList.T3 = { corshiva = true, corkarg = true, armvang = true, armraz = true, legkeres = true, legjav = true }

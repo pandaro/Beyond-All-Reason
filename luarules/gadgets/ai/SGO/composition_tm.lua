@@ -318,6 +318,10 @@ end
 
 --the unit of the list of this kind may be made now (fromList)
 function CompositionTM:listAdmits(defId, kind)
+	local RULE = ArmyList.RATIO[self.ai.armygm.DEFS[defId].name]
+	if RULE and self:unitCount(RULE.short) < RULE.ratio * (self:unitCount(RULE.long) + 1) then
+		return false --order 74: too few units of short range for one more of long
+	end
 	if kind == "base" then
 		return true
 	elseif kind == "one" then
@@ -337,6 +341,19 @@ function CompositionTM:listAdmits(defId, kind)
 		units, own = units + count, own + (armyDefId == defId and count or 0)
 	end
 	return own + 1 <= units / ArmyList.SNIPE
+end
+
+--the units of these names, alive or in a lab (LabsTM:ArmyMetal over the cost)
+function CompositionTM:unitCount(NAMES)
+	local DEFS, labstm, count = self.ai.armygm.DEFS, self.ai.labstm, 0
+	for defId, UNIT in pairs(DEFS) do
+		for _, name in ipairs(NAMES) do
+			if UNIT.name == name then
+				count = count + labstm:ArmyMetal(defId) / math.max(UNIT.metalCost, 1)
+			end
+		end
+	end
+	return count
 end
 
 function CompositionTM:cheapest(CANDIDATES) --the unit def ID of the one with the least metal; of two, the lowest ID

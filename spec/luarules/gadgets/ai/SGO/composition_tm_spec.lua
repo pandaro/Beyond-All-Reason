@@ -433,6 +433,21 @@ describe("SGO CompositionTM", function()
 			assert.equal(5, compositiontm.recordCount)
 		end)
 
+		it("admits a long range unit only with enough of short range (order 74)", function()
+			ids.armfido, ids.armfboy = 9001, 9002 -- not in the world
+			world.DEFS[9001] = { name = "armfido", metalCost = 650 }
+			world.DEFS[9002] = { name = "armfboy", metalCost = 700 }
+			local function cost(name)
+				return world.DEFS[ids[name]].metalCost
+			end
+			METAL.armfido = 3 * cost("armfido")
+			assert.is_false(compositiontm:listAdmits(ids.armfboy, "base")) -- 3 < 4 * 1
+			METAL.armfido = 4 * cost("armfido")
+			assert.is_true(compositiontm:listAdmits(ids.armfboy, "base"))
+			METAL.armfboy = cost("armfboy") -- one made: 4 < 4 * 2
+			assert.is_false(compositiontm:listAdmits(ids.armfboy, "base"))
+		end)
+
 		it("admits one only with none, metal and energy over 0.75 of the storage, a sniper every 10 units", function()
 			local NOW, labstm = world.ai.economytm.NOW, world.ai.labstm
 			assert.is_true(compositiontm:listAdmits(ids.armwar, "one"))
