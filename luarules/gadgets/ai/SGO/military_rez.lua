@@ -13,7 +13,7 @@
 --two numbers: the average of min(1, the metal in the wrecks of the map / WRECKS_FULL) (EcoAM:WreckMetal, both kinds)
 --and min(1, our income of metal / INCOME_FULL) (EconomyTM); REZ_EVERY = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * s.
 --ALT (RezAlt; never for a layer of mines, that does not resurrect): on with the metal in overflow; else off where the threat for the rez is not 0 (ThreatAM), with the
---energy short (EconomyTM:EnergyShort) or while an urgent building is not funded (EconomyTM:Blocked); else on.
+--energy short (EconomyTM:EnergyShort); else on.
 --The FIGHT is given again when its point moves REZ_MOVE cells (order 31, pandaro: 10 orders a minute at most for all the
 --rez of a team; at REACHED they were 10 to 30). The black box has a line rez every minute (RezText): the rez alive,
 --wanted, ALT on or off and why, the metal in the wrecks, the FIGHTs given and the metal of the units resurrected (the
@@ -77,7 +77,7 @@ function MilitaryTM:RezLack(rec)
 	return math.min(self:RezWant(mtype) - labstm:Rez(mtype), team)
 end
 
---the options of the FIGHT of a rez at x, z: ALT (resurrect) or not, and why (layer, excess, threat, energy, blocked, on)
+--the options of the FIGHT of a rez at x, z: ALT (resurrect) or not, and why (layer, excess, threat, energy, on)
 function MilitaryTM:RezAlt(support, x, z)
 	local economytm = self.ai.economytm
 	if not support.UNIT.canResurrect then --a layer of mines: with ALT it would leave what can be resurrected
@@ -90,8 +90,6 @@ function MilitaryTM:RezAlt(support, x, z)
 		return false, "threat"
 	elseif economytm:EnergyShort() then
 		return false, "energy"
-	elseif economytm:Blocked() then
-		return false, "blocked"
 	end
 	return true, "on"
 end
@@ -128,14 +126,13 @@ function MilitaryTM:RezText()
 	local fights, reclaims = counts.rezFights - self.rezFightsLine, counts.reclaims - self.reclaimsLine
 	self.rezFightsLine, self.reclaimsLine = counts.rezFights, counts.reclaims
 	return string.format(
-		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d blocked=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d",
+		"alive=%d want=%d on=%d excess=%d threat=%d energy=%d layer=%d none=%d wreck_rez=%d wreck_reclaim=%d fights=%d resurrected=%d reclaimer=%d reclaims=%d",
 		alive,
 		want,
 		WHY.on or 0,
 		WHY.excess or 0,
 		WHY.threat or 0,
 		WHY.energy or 0,
-		WHY.blocked or 0,
 		WHY.layer or 0,
 		WHY.none or 0,
 		rez,

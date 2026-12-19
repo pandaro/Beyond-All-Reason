@@ -1017,22 +1017,14 @@ describe("SGO CommanderB (order 49)", function()
 			)
 		end)
 
-		it("no other module gives it a job: not an urgent order, not the vote past the line, not a leader", function()
+		it("no other module gives it a job: not the vote past the line, not a leader", function()
 			builderstm.FACTION = builderstm.FACTION or {}
-			world.ai.economytm.Blocked = function()
-				return true
-			end
-			local urgent = 0
-			builderstm.tryUrgent = function()
-				urgent = urgent + 1
-				return true
-			end
 			builderstm.helpJob = function()
 				error("a leader for the commander")
 			end
 			builderstm:release(commander)
 			builderstm:assign(commander)
-			assert.same({ 0, "commander:army" }, { urgent, commander.need })
+			assert.equal("commander:army", commander.need)
 			militarytm.army = "push" -- the army pushes, the commander does not follow
 			assert.is_false(commander.pushing)
 			local free ---@type boolean?

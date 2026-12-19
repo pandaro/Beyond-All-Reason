@@ -89,9 +89,9 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 - **The zone.** `tactic_zones.lua` chooses which zone to take: a choice of "where" in `TacticTM`, not in `PlacementTM`, because it is bound to the zones the team holds, which are state of `TacticTM`.
 - **How much defence.** `PlacementTM` also says how much defence a point needs (`Need`, `groundLeast`, `airLeast`, `airFact`, `SetAir`): a decision of "how much", in the decider of "where".
 - `MilitaryTM` asks `TacticTM:Pick` for the mission of a squad: a decider that asks another.
-- `EconomyTM` says which energy to make (`EnergyKind`), and reads `TacticTM` (an urgent order stops the spending: `Blocked`) and `BuildersTM` (the builders waiting, their needs).
+- `EconomyTM` says which energy to make (`EnergyKind`), and reads `BuildersTM` (the builders waiting, their needs).
 - `BuildingsTM` keeps the trace of the places where an order failed and leaves them out of the free places it gives.
-- `BuildersTM` still chooses some things itself: whether to help or build (`tryHelp`, `mayHelp`), whether to defend (`mayDefend`, `areaDefence`, `groupTower`, `tryFirstTower`), the urgent order (`tryUrgent`), the reclaim of a lab (`tryReclaimLab`), the energy and the nano turrets (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
+- `BuildersTM` still chooses some things itself: whether to help or build (`tryHelp`, `mayHelp`), whether to defend (`mayDefend`, `areaDefence`, `groupTower`, `tryFirstTower`), the reclaim of a lab (`tryReclaimLab`), the energy and the nano turrets (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
 - `BuildersTM` reports the jobs that failed, not the other outcomes (done, builder dead, expired): no decider reads them yet.
 
 ### The files of the army
@@ -301,7 +301,6 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it, and whose | yes |
 | `lab` | `[SGO lab]` | the choice of a kind of lab, a lab with nothing to ask | yes |
 | `reclaim` | `[SGO reclaim]` | room made for a nano turret | yes |
-| `economy` | `[SGO economy]` | the spending blocked, and free again | yes |
 | `tactic` | `[SGO tactic]` | roles, gifts | yes |
 | `t2` | `[SGO t2]` | the steps of level 2 | yes |
 | `composition` | `[SGO composition]` | a lab whose candidates reach or hit nothing | yes |

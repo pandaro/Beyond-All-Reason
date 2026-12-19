@@ -6,9 +6,7 @@
 --and the ones that those kill, and so on (fusions, advanced fusions, geothermals and converters blow up their
 --neighbours: a concentration of fusions is the best target). A lab is worth FACTORY_WEIGHT of its metal (the user: a
 --good target, not the best). The energy of a building is worth a metal every BOMB_ENERGY.
---  score = value * order * safe / (seconds of the straight line at the speed of the bombers + BOMB_TIME)
---  order = BOMB_ORDER_BOOST within BOMB_ORDER_RADIUS of an open order bomb of StrategyAM (a concentration of its
---          economy), 1 else
+--  score = value * safe / (seconds of the straight line at the speed of the bombers + BOMB_TIME)
 --  safe = BOMB_RISK_HALF / (BOMB_RISK_HALF + risk), risk: the antiair of the enemy (ThreatAM, layer A) summed on the
 --         cells of the road (AirRoad: the planes go around the antiair, AIR_COST more for every cell under it)
 --The road of the BOMB_CHOICES best by value over the straight line is looked at. Need: BOMB_UNITS bombers of its kind.
@@ -16,13 +14,9 @@
 --end. Once the target is dead the mission is over: another target, or home. A squad of
 --fighters escorts it (military_air.lua). The black box has a line bomb at the end of every mission
 
-local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first (was of StrategyAM)
-
 --TEMPORARY: the numbers of the bombs. Metal as ThreatAM counts
 local BOMB_UNITS = 3 --@tune 2 6 bombers at least of a squad that bombs (its kind, the cheapest)
 local BOMB_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks at the targets and their chains
-local BOMB_ORDER_RADIUS = 6 --@tune 3 12 cells from the point of an order bomb where its targets are
-local BOMB_ORDER_BOOST = 2 --@tune 1 4 the score of a target of an order bomb over the others
 local BOMB_RISK_HALF = 300 --@tune 100 1000 the antiair on the road (metal summed on its cells) at which a target is worth half
 local BOMB_TIME = 30 --@tune 15 60 seconds added to the road
 local BOMB_CHOICES = 4 --@tune 2 8 the best targets in a straight line whose road is looked at
@@ -67,7 +61,7 @@ function MISSION.NewState()
 end
 
 function MISSION.NewLog() --the record of its line bomb (DebugGM.BLACKBOX)
-	return { on = false, frame = 0, units = 0, force = 0, target = "", value = 0, order = "", risk = 0, def = "" }
+	return { on = false, frame = 0, units = 0, force = 0, target = "", value = 0, risk = 0, def = "" }
 end
 
 local function isBomber(behaviour)
@@ -121,7 +115,7 @@ end
 function MISSION.Started(tm, SQUAD, frame)
 	local BOMB, GOAL = SQUAD.LOG.bomb, SQUAD.GOAL
 	BOMB.on, BOMB.frame, BOMB.units, BOMB.force = true, frame, #SQUAD.MEMBERS, SQUAD.force
-	BOMB.target, BOMB.value, BOMB.order = GOAL.bombName, GOAL.bombValue, GOAL.raidOrder ~= "" and GOAL.raidOrder or "-"
+	BOMB.target, BOMB.value = GOAL.bombName, GOAL.bombValue
 	BOMB.risk, BOMB.def = GOAL.threat, bombKind(SQUAD) or "-"
 	tm.counts.bombs = tm.counts.bombs + 1
 end
@@ -144,12 +138,11 @@ function MISSION.Ended(tm, SQUAD, how, frame, outcome)
 	end
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"squad=%d target=%s value=%d order=%s def=%s units=%d force=%d risk=%d killed=%s lost=%d frames=%d how=%s"
+			"squad=%d target=%s value=%d def=%s units=%d force=%d risk=%d killed=%s lost=%d frames=%d how=%s"
 				.. " id=%d outcome=%s",
 			SQUAD.id,
 			BOMB.target,
 			BOMB.value,
-			BOMB.order,
 			BOMB.def,
 			BOMB.units,
 			BOMB.force,
@@ -291,18 +284,6 @@ function MilitaryTM:bombAlive(unitID) --a building of the enemy still known
 	return unitID > 0 and enemyam ~= nil and enemyam.STATICS[unitID] ~= nil
 end
 
---the open order bomb of the team, the highest level first, nil if none
-function MilitaryTM:bombOrder()
-	local strategyam = self.ai.strategyam ---@type table?
-	local best = nil ---@type table?
-	for _, ORDER in ipairs(strategyam and strategyam:Orders(self.teamId) or {}) do
-		if ORDER.kind == "bomb" and (not best or (LEVEL_RANK[ORDER.level] or 9) < (LEVEL_RANK[best.level] or 9)) then
-			best = ORDER
-		end
-	end
-	return best
-end
-
 --the best target for the bombers of the squad at x, z (the score above), in GOAL; false if none or not enough bombers
 function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	local force, cheapest, count, speed = self:fitForce(SQUAD, MISSION.Fits)
@@ -313,9 +294,8 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	if force < need then
 		return false
 	end
-	local ORDER, BOOM, frame = self:bombOrder(), self.BOOM, spGetGameFrame()
+	local BOOM, frame = self.BOOM, spGetGameFrame()
 	local CANDIDATES, SCORES, n = self.BOMB_CANDIDATES, self.BOMB_SCORES, 0
-	local orderReach = (BOMB_ORDER_RADIUS * self.ai.gridgm.gridSize) ^ 2
 	for k = 1, self:Booms() do
 		local value = 0 ---@type number
 		if TARGETS[BOOM.CATEGORY[k]] and self:bombAlive(BOOM.ID[k]) then --the look is BOMB_LOOK_FRAMES old
@@ -324,9 +304,6 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 		--a target where bombers failed lately is not taken again with less than twice their force, or as it was
 		if value > 0 and not self:Failed("bomb", BOOM.ID[k], frame, force, mathFloor(value)) then
 			local seconds = Toolbox.Distance(BOOM.X[k], BOOM.Z[k], x, z) / speed
-			if ORDER and (BOOM.X[k] - ORDER.x) ^ 2 + (BOOM.Z[k] - ORDER.z) ^ 2 <= orderReach then
-				value = value * BOMB_ORDER_BOOST
-			end
 			n = n + 1
 			CANDIDATES[n], SCORES[n] = k, value / (seconds + BOMB_TIME)
 		end
@@ -360,9 +337,6 @@ function MilitaryTM:chooseBomb(SQUAD, x, z, GOAL)
 	MilitaryTM.AirGoal(GOAL, BOOM.X[best], BOOM.Z[best], 0, 0)
 	GOAL.need, GOAL.threat, GOAL.bombId = need, bestRisk, BOOM.ID[best]
 	GOAL.bombName, GOAL.bombValue = BOOM.NAME[best], mathFloor(self:BoomValue(best))
-	GOAL.raidOrder = ORDER and (BOOM.X[best] - ORDER.x) ^ 2 + (BOOM.Z[best] - ORDER.z) ^ 2 <= orderReach and ORDER.key
-		or ""
-	self:orderTaken(GOAL.raidOrder)
 	return true
 end
 

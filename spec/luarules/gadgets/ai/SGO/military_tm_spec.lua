@@ -350,25 +350,15 @@ describe("SGO MilitaryTM and MilitaryB", function()
 		end)
 	end)
 
-	describe("the concentration", function()
+	describe("one attack", function()
 		before_each(function()
 			militarytm.Circle = function()
 				return 100
 			end
 		end)
 
-		-- StrategyAM with this concentration for the team
-		local function concentration(value)
-			world.ai.strategyam = {
-				Concentration = function()
-					return value
-				end,
-			}
-		end
-
-		-- order 23 (decision 84): one attack, whatever the concentration
+		-- order 23 (decision 84): one attack
 		it("attacks 1 target at once: a squad joins it, whole", function()
-			concentration(1)
 			assert.equal(1, militarytm:TargetLimit())
 			world.blobs.G[1] = newBlob(1, 900, 100, 100) -- needs 110
 			local first = army(3) -- 162
@@ -379,7 +369,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			local LATE = squadOf(late)
 			assert.same({ "attack", 1, SQUAD }, { LATE.MISSION.name, LATE.GOAL.blobId, LATE.joining })
 			assert.equal(0, LATE.GOAL.need) -- the attack there has what it needs
-			concentration(0)
 			world.frame = world.frame + 1
 			assert.equal(1, militarytm:TargetLimit())
 			local other = unit("armpw")
@@ -1081,31 +1070,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			end
 		)
 
-		it("takes the targets of an open order raid of StrategyAM, else the point of the order", function()
-			mex(801, 1000, 150)
-			local ORDER = { kind = "raid", level = "normal", x = 1000, z = 100, key = "cluster:5" }
-			world.ai.strategyam = {
-				Orders = function()
-					return { ORDER }
-				end,
-				Facing = function()
-					return nil
-				end,
-				Concentration = function()
-					return 0
-				end,
-				Lane = function()
-					return nil
-				end,
-			}
-			local list = army(3)
-			local SQUAD = squadOf(list[1])
-			assert.same({ 801, "cluster:5" }, { SQUAD.GOAL.raidId, SQUAD.GOAL.raidOrder })
-			world.statics[801] = nil
-			turn()
-			assert.same({ "order", 1000, 100 }, { SQUAD.GOAL.raidKind, SQUAD.GOAL.x, SQUAD.GOAL.z })
-		end)
-
 		it(
 			"is of one kind of raider: the one with the most metal in the squad; the other kinds stay forming",
 			function()
@@ -1162,22 +1126,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.same({ "raid", 801 }, { SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.raidId })
 		end)
 
-		it("wants raiders by the demand of raids: the targets with no threat, an open order raid", function()
+		it("wants raiders by the demand of raids: the targets with no threat", function()
 			mex(800, 900, 700)
 			mex(801, 300, 100)
 			world.threat[world.ai.gridgm:RawPosToIndex(300, 100)] = 5
 			assert.near(0.3 * 1 / (1 + 4), militarytm:RaidWant(), 1e-9) -- RAID_SHARE * 1 / (1 + RAID_WANT_HALF)
-			local ORDER = { kind = "raid", level = "normal", x = 1000, z = 100, key = "cluster:5" }
-			world.ai.strategyam = {
-				Orders = function()
-					return { ORDER }
-				end,
-				Facing = function()
-					return nil
-				end,
-			}
-			militarytm.raidWantFrame = -1000
-			assert.near(0.3 * 4 / (4 + 4), militarytm:RaidWant(), 1e-9) -- and RAID_ORDER_DEMAND
 		end)
 
 		it("chains once its target is gone: the next one from where it is", function()
@@ -1261,7 +1214,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				assert.equal(
 					1,
 					#lines(
-						" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 .* arrived=yes .* def=armpw stayed=1 how=left id=800 outcome=retreat$"
+						" raid squad=%d+ target=800 kind=mex units=3 force=162 .* arrived=yes .* def=armpw stayed=1 how=left id=800 outcome=retreat$"
 					)
 				)
 			end
@@ -1483,41 +1436,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				{ 896, 640 },
 				{ world.orders[#world.orders].params[1][1], world.orders[#world.orders].params[1][3] }
 			)
-		end)
-
-		it("the cheapest of the ground sweeps the zone of an order sweep, across it, once in a while", function()
-			world.env.DebugGM.BLACKBOX = true
-			local cheap, other = unit("armflea", 100, 100), unit("armflea", 200, 100)
-			world.DEFS[world.ids.armflea].metalCost = 21
-			other.UNIT = { name = "dear", metalCost = 50, mtype = "bot", speed = 100 }
-			local ORDER = { kind = "sweep", level = "high", x = 640, z = 384 }
-			world.ai.strategyam = {
-				Orders = function()
-					return { ORDER }
-				end,
-				Facing = function() end,
-			}
-			turn()
-			assert.is_true(cheap.sweep)
-			assert.is_false(other.sweep)
-			local order ---@type table
-			for _, ORDER_GIVEN in ipairs(world.orders) do
-				if ORDER_GIVEN.unit == cheap.id then
-					order = ORDER_GIVEN
-				end
-			end
-			assert.same({ CMD.MOVE, CMD.MOVE, CMD.MOVE, CMD.MOVE }, order.commands)
-			-- from its side to the other one: the first point 300 before the point of the order, the last 300 beyond
-			local first, last = order.params[1], order.params[4]
-			assert.is_true(first[1] < 640 and last[1] > 640)
-			world.units[cheap.id].x, world.units[cheap.id].z = cheap.sweepX, cheap.sweepZ
-			world.frame = world.frame + 300
-			turn()
-			assert.is_false(cheap.sweep)
-			assert.equal(1, #lines("^%[SGO bb%] %d+ 1 sweep unit=%d+ name=armflea metal=21 frames=%d+ how=arrived$"))
-			world.frame = world.frame + 300
-			turn()
-			assert.is_false(cheap.sweep) -- not again before SWEEP_AGAIN
 		end)
 
 		it("goes to the cell seen the longest time ago, as MOVE with a timeout", function()

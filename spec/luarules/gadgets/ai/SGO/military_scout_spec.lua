@@ -338,11 +338,11 @@ describe("SGO military_scout", function()
 			assert.equal(3, #militarytm.DANGERS)
 		end)
 
-		it("scoutDanger: a radar plane looks at its point again, one that sweeps goes on", function()
+		it("scoutDanger: a radar plane looks at its point again, one on the trip of a push goes on", function()
 			scout.radarPlane, scout.radarLook = true, 50
 			militarytm:scoutDanger(scout, world.frame, "hit")
 			assert.equal(0, scout.radarLook)
-			scout.radarPlane, scout.sweep = false, true
+			scout.radarPlane, scout.pushTrip = false, true
 			militarytm:scoutDanger(scout, world.frame, "hit")
 			assert.equal(-DANGER_GAP, scout.dangerFrame)
 		end)

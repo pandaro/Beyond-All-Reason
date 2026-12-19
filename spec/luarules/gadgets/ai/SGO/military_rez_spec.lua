@@ -9,22 +9,19 @@ describe("SGO military_rez", function()
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm, economytm ---@type table, table, table
 	local NOW ---@type table<string, number> metal field -> value, for EconomyTM:Now
-	local short, blocked ---@type boolean, boolean
+	local short ---@type boolean
 
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		world.ai.placementtm.leastGround = 1000 -- no squad takes the base: they stay forming
 		economytm = world.ai.economytm
-		NOW, short, blocked = { income = 0, excess = 0 }, false, false
+		NOW, short = { income = 0, excess = 0 }, false
 		economytm.Now = function(_, resource, field)
 			return resource == "metal" and NOW[field] or 0
 		end
 		economytm.EnergyShort = function()
 			return short
-		end
-		economytm.Blocked = function()
-			return blocked
 		end
 		world.DEFS[world.ids.armrectr].canResurrect = true
 	end)
@@ -51,24 +48,19 @@ describe("SGO military_rez", function()
 	end)
 
 	describe("ALT", function()
-		it(
-			"is on with the metal in overflow, off under a threat, with the energy short or an order not funded",
-			function()
-				local rez = M.unit("armrectr")
-				assert.same({ true, "on" }, { militarytm:RezAlt(rez, 100, 100) })
-				short = true
-				assert.same({ false, "energy" }, { militarytm:RezAlt(rez, 100, 100) })
-				short, blocked = false, true
-				assert.same({ false, "blocked" }, { militarytm:RezAlt(rez, 100, 100) })
-				blocked = false
-				world.threat[world.grid:RawPosToIndex(100, 100)] = 50
-				assert.same({ false, "threat" }, { militarytm:RezAlt(rez, 100, 100) })
-				NOW.excess = 1 -- in overflow
-				assert.same({ true, "excess" }, { militarytm:RezAlt(rez, 100, 100) })
-				world.DEFS[world.ids.armrectr].canResurrect = false -- a layer of mines: never
-				assert.same({ false, "layer" }, { militarytm:RezAlt(rez, 100, 100) })
-			end
-		)
+		it("is on with the metal in overflow, off under a threat or with the energy short", function()
+			local rez = M.unit("armrectr")
+			assert.same({ true, "on" }, { militarytm:RezAlt(rez, 100, 100) })
+			short = true
+			assert.same({ false, "energy" }, { militarytm:RezAlt(rez, 100, 100) })
+			short = false
+			world.threat[world.grid:RawPosToIndex(100, 100)] = 50
+			assert.same({ false, "threat" }, { militarytm:RezAlt(rez, 100, 100) })
+			NOW.excess = 1 -- in overflow
+			assert.same({ true, "excess" }, { militarytm:RezAlt(rez, 100, 100) })
+			world.DEFS[world.ids.armrectr].canResurrect = false -- a layer of mines: never
+			assert.same({ false, "layer" }, { militarytm:RezAlt(rez, 100, 100) })
+		end)
 	end)
 
 	describe("the support", function()

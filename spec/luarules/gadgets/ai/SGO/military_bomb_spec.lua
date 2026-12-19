@@ -5,7 +5,6 @@ local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 local CMD = SgoTeam.CMD
 local BOMB_LOOK_FRAMES = 300
-local BOMB_ORDER_BOOST = 2
 local BOMB_RISK_HALF = 300
 local BOMB_TIME = 30
 local BOMB_ENERGY = 60
@@ -66,17 +65,6 @@ describe("SGO military_bomb", function()
 			world.statics[800] = nil
 			assert.is_true(MISSION.Over(militarytm, SQUAD, { bombId = 800 }))
 			assert.is_false(militarytm:bombAlive(0))
-		end)
-
-		it("bombOrder: the open order bomb of the highest level", function()
-			assert.is_nil(militarytm:bombOrder())
-			local HIGH = { kind = "bomb", level = "high" }
-			world.ai.strategyam = {
-				Orders = function()
-					return { { kind = "bomb", level = "normal" }, HIGH, { kind = "raid", level = "urgent" } }
-				end,
-			}
-			assert.equal(HIGH, militarytm:bombOrder())
 		end)
 	end)
 
@@ -154,28 +142,21 @@ describe("SGO military_bomb", function()
 			local GOAL = {}
 			assert.is_true(militarytm:chooseBomb(SQUAD, 100, 100, GOAL))
 			assert.same(
-				{ 300, 400, 801, "armlab", 300, 3 * 145, 0, "" },
-				{ GOAL.x, GOAL.z, GOAL.bombId, GOAL.bombName, GOAL.bombValue, GOAL.need, GOAL.threat, GOAL.raidOrder }
+				{ 300, 400, 801, "armlab", 300, 3 * 145, 0 },
+				{ GOAL.x, GOAL.z, GOAL.bombId, GOAL.bombName, GOAL.bombValue, GOAL.need, GOAL.threat }
 			)
 		end)
 
-		it("chooseBomb: BOMB_ORDER_BOOST within the radius of an order; the antiair on the road worth less", function()
+		it("chooseBomb: the antiair on the road worth less", function()
 			building(800, "armmex", 800, 400, "mex", 250, 0, 100, 0, 0)
 			building(801, "armlab", 300, 400, "factory", 600, 0, 3000, 0, 0)
 			look()
 			local GOAL = {}
 			militarytm:chooseBomb(SQUAD, 100, 100, GOAL)
-			assert.same({ 801, "" }, { GOAL.bombId, GOAL.raidOrder }) -- 300 / 31.4 over 250 / 33.0
-			world.ai.strategyam = {
-				Orders = function()
-					return { { kind = "bomb", level = "normal", x = 2000, z = 400, key = "eco:3" } }
-				end,
-			}
+			assert.same({ 801, 0 }, { GOAL.bombId, GOAL.threat }) -- 300 / 31.4 over 250 / 33.0
+			world.threat[world.grid:RawPosToIndex(300, 400)] = BOMB_RISK_HALF -- half
 			militarytm:chooseBomb(SQUAD, 100, 100, GOAL)
-			assert.same({ 800, "eco:3" }, { GOAL.bombId, GOAL.raidOrder })
-			world.threat[world.grid:RawPosToIndex(800, 400)] = BOMB_RISK_HALF -- half
-			militarytm:chooseBomb(SQUAD, 100, 100, GOAL)
-			assert.same({ 801, 0 }, { GOAL.bombId, GOAL.threat })
+			assert.same({ 800, 0 }, { GOAL.bombId, GOAL.threat })
 		end)
 
 		it("a bombing failed on its target (SGO 3, task 4): not again with its force; with twice; once over", function()
@@ -253,8 +234,8 @@ describe("SGO military_bomb", function()
 			militarytm:assign(SQUAD, MISSION)
 			local BOMB = SQUAD.LOG.bomb
 			assert.same(
-				{ true, "armmex", 50, "-", "armthund", 3, 435 },
-				{ BOMB.on, BOMB.target, BOMB.value, BOMB.order, BOMB.def, BOMB.units, BOMB.force }
+				{ true, "armmex", 50, "armthund", 3, 435 },
+				{ BOMB.on, BOMB.target, BOMB.value, BOMB.def, BOMB.units, BOMB.force }
 			)
 			assert.equal(1, militarytm.counts.bombs)
 			world.units[800], world.statics[800] = nil, nil
@@ -263,9 +244,7 @@ describe("SGO military_bomb", function()
 			assert.equal(1, militarytm.counts.bombed)
 			assert.equal(
 				1,
-				#M.lines(
-					" bomb squad=%d+ target=armmex value=50 order=%- def=armthund units=3 force=435 risk=0 killed=yes "
-				)
+				#M.lines(" bomb squad=%d+ target=armmex value=50 def=armthund units=3 force=435 risk=0 killed=yes ")
 			)
 		end)
 	end)

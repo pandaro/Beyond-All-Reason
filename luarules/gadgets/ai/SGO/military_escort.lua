@@ -1454,7 +1454,7 @@ function MilitaryTM:pushPoint(x, z)
 end
 
 --the scout of the push (order 56, pandaro: a push is weighed with scouts, lost ones too, never blind): when a gather
---starts, the scout of the team closest to the spot (not a radar plane, nor one that sweeps or is with an attack) leaves
+--starts, the scout of the team closest to the spot (not a radar plane, nor one with an attack) leaves
 --what it does and goes there by its road (scoutRoad), whatever the danger; arrived, dead or out of time, its trip is
 --over (pushScoutState: arrived, going, dead, timeout, none). One a push: the scout of the push before, if still going,
 --scouts again as the others
@@ -1466,7 +1466,7 @@ function MilitaryTM:sendPushScout(x, z, frame)
 	local best, closest = nil, HUGE ---@type table?, number
 	for _, scout in ipairs(self.SCOUTS) do
 		local scoutX, scoutZ = scout:Position()
-		if scoutX and not scout.radarPlane and not scout.sweep and not scout.withSquad and not scout.hunt then
+		if scoutX and not scout.radarPlane and not scout.withSquad and not scout.hunt then
 			local distance = Toolbox.DistanceSquared(x, z, scoutX, scoutZ)
 			if distance < closest then
 				best, closest = scout, distance

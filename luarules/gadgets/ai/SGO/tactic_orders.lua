@@ -1,31 +1,23 @@
---the orders (the user, 9 December 2026): the orders of StrategyAM to the team (Orders) and the towers of a role under its
---LAB_MIN are strong options of TacticTM, the option order: a builder of ours that builds what an order asks (OrderDef)
---makes it where PlacementTM says (OrderPlace), and the order is closed (StrategyAM:Close) when its building is finished. The
---weight of the option is of the level of the first order a builder may do (ORDER_WEIGHTS). An urgent order not started
---is the first job of the builders that may do it; started, it stops every other spending until it is funded
---(EconomyTM:Blocked); hold keeps the antiair at its least
---(PlacementTM:SetAir). Out: the attacks (raid, bomb, sweep), for the actuators, and the experimental units, that a lab SGO
---does not run would make
-local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first (was of StrategyAM)
+--the orders (the user, 9 December 2026): the towers of a role under its LAB_MIN are strong options of TacticTM, the
+--option order: a builder of ours that builds what an order asks (OrderDef) makes it where PlacementTM says (OrderPlace).
+--The weight of the option is of the level of the first order a builder may do (ORDER_WEIGHTS). Without enemies in the
+--air seen for NO_AIR_MINUTES, the antiair holds at its least (PlacementTM:SetAir)
+local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first
 
 --TEMPORARY, all the numbers
 ---@type table<string, number> lab:t2, the highest else, 2.5
 local ORDER_WEIGHTS = { urgent = 6, high = 3, normal = 1.5 }
 local ROLE_TOWER_FLAG = 10 --@tune 5 20 a tower of a role under its LAB_MIN for every so many points of its flag
 local FAIL_FRAMES = 900 --@tune 450 1800 frames an order that found no place is not tried again
---order 35, the reaction to the air of StrategyAM back for the team: without enemies in the air seen for so long, the
---antiair holds at its least
+--order 35: without enemies in the air seen for so long, the antiair holds at its least
 local NO_AIR_MINUTES = 10 --@tune 5 20
---the kinds of the orders that a building does: antiair (light or heavy), defence (by type), intrusion, the big projects
---and the long range cannon of an economy far away
-local BUILT = { antiair = true, defence = true, intrusion = true, bigProject = true, lrpc = true } ---@type table<string, boolean>
 
 local spGetGameFrame = Spring.GetGameFrame
 
 local INPUTS = TacticTM.INPUTS
 
 function TacticTM:initOrders()
-	self.ORDER_JOBS = {} ---@type table[] the orders that a building does, the first to do first: of StrategyAM and of the role
+	self.ORDER_JOBS = {} ---@type table[] the orders that a building does, the first to do first: of the roles
 	self.jobCount = 0 ---@type integer
 	--key -> the builder that goes to do it (builderId, defId), then its building (unitID); one with no place is in the
 	--trace (FAILED, kind order) instead
@@ -51,24 +43,11 @@ local function earlier(a, b) --the higher level first, then the oldest, then the
 	return a.key < b.key
 end
 
---in the turn: the orders that a building does, from StrategyAM and from the roles, in order; and the state of the air
+--in the turn: the orders that a building does, of the roles, in order; and the state of the air
 function TacticTM:watchOrders()
 	local JOBS, count = self.ORDER_JOBS, 0
-	local strategyam = self.ai.strategyam
 	local airState = nil ---@type string?
-	for _, ORDER in ipairs(strategyam and strategyam:Orders(self.teamId) or {}) do
-		if ORDER.kind == "antiair" and ORDER.level == "hold" then
-			airState = airState or "hold"
-		elseif BUILT[ORDER.kind] and ORDER.project ~= "experimental" then
-			count = count + 1
-			JOBS[count] = ORDER
-			if ORDER.kind == "antiair" or ORDER.type == "antiair" then
-				airState = "more"
-			end
-		end
-	end
-	local frame = spGetGameFrame()
-	if not airState and frame - self.ai.enemyam:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE then
+	if spGetGameFrame() - self.ai.enemyam:LastAir() >= NO_AIR_MINUTES * Toolbox.MINUTE then
 		airState = "hold"
 	end
 	if self:roleTowers("water") then
@@ -267,12 +246,8 @@ function TacticTM:OrderJob(builder)
 	end
 end
 
-function TacticTM:OrderTaken(JOB, builder, defId) --a builder goes to do the order: of StrategyAM, it does not expire
+function TacticTM:OrderTaken(JOB, builder, defId) --a builder goes to do the order
 	self.ORDER_STATE[JOB.key] = { builderId = builder.id, defId = defId }
-	local strategyam = self.ai.strategyam ---@type table?
-	if strategyam and strategyam.Taken and not JOB.internal then
-		strategyam:Taken(self.teamId, JOB.key)
-	end
 	Trace.Forget(self.FAILED, "order", JOB.key)
 	builder.orderKey = JOB.key
 	self:orderLine("taken", JOB.key, defId, builder.id)
@@ -281,21 +256,6 @@ end
 function TacticTM:OrderFailed(JOB) --no place for the order: it is not tried for FAIL_FRAMES
 	self.ORDER_STATE[JOB.key] = nil
 	Trace.Fail(self.FAILED, "order", JOB.key, spGetGameFrame() + FAIL_FRAMES)
-end
-
---the urgent order of StrategyAM that a builder of ours may do, the first: its key, and the unit ID and def ID of its
---building once it is started; nil if none
-function TacticTM:Urgent()
-	for n = 1, self.jobCount do
-		local JOB = self.ORDER_JOBS[n] --[[@as table]]
-		if JOB.level == "urgent" and not JOB.internal and self:doable(JOB) then
-			local key = JOB.key ---@type string
-			local STATE = self.ORDER_STATE[key]
-			if not Trace.Failed(self.FAILED, "order", key, spGetGameFrame()) then
-				return key, STATE and STATE.unitID, STATE and STATE.defId
-			end
-		end
-	end
 end
 
 -- the events of the buildings of the orders
@@ -309,17 +269,12 @@ function TacticTM:orderCreated(unitID, defId, builderId) --the building of a bui
 	end
 end
 
---the building of an order finished: it is closed, of StrategyAM with Close; a tower of a role is counted again next turn
+--the building of an order finished: a tower of a role is counted again next turn
 function TacticTM:orderBuilt(unitID)
 	for key, STATE in pairs(self.ORDER_STATE) do
 		if STATE.unitID == unitID then
 			self.ORDER_STATE[key] = nil
 			self:orderLine("done", key, STATE.defId, unitID)
-			local strategyam = self.ai.strategyam ---@type table?
-			if strategyam and string.sub(key, 1, 5) ~= "role:" then
-				strategyam:Close(self.teamId, key)
-				self:watchOrders() --else a builder free in this frame takes the closed order again
-			end
 		end
 	end
 end

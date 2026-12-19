@@ -446,23 +446,20 @@ describe("SGO military_hunt", function()
 			assert.same({ false, nil }, { scout.hunt, scout.post })
 		end)
 
-		it(
-			"not a plane, a radar plane, one that sweeps, one with a squad, one on the trip of a push, nor unarmed",
-			function()
-				blob(7, 2, 2, 25)
-				for _, how in ipairs({ "radarPlane", "sweep", "withSquad", "pushTrip" }) do
-					scout[how] = true
-					assert.is_false(militarytm:huntScoutFree(scout) == true, how)
-					scout[how] = false
-				end
-				scout.armed = false
-				assert.is_false(militarytm:huntScoutFree(scout) == true)
-				scout.armed = true
-				assert.is_true(militarytm:huntScoutFree(scout))
-				scout.UNIT = { mtype = "air" }
-				assert.is_false(militarytm:huntScoutFree(scout))
+		it("not a plane, a radar plane, one with a squad, one on the trip of a push, nor unarmed", function()
+			blob(7, 2, 2, 25)
+			for _, how in ipairs({ "radarPlane", "withSquad", "pushTrip" }) do
+				scout[how] = true
+				assert.is_false(militarytm:huntScoutFree(scout) == true, how)
+				scout[how] = false
 			end
-		)
+			scout.armed = false
+			assert.is_false(militarytm:huntScoutFree(scout) == true)
+			scout.armed = true
+			assert.is_true(militarytm:huntScoutFree(scout))
+			scout.UNIT = { mtype = "air" }
+			assert.is_false(militarytm:huntScoutFree(scout))
+		end)
 
 		it("a scout in a hunt does not scout: no pick, no danger", function()
 			blob(7, 2, 2, 25)

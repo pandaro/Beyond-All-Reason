@@ -131,7 +131,7 @@ function PlacementTM:initDefence()
 	self.air = nil ---@type string? what turns the least of the air on now: seen, income, unseen; nil if nothing
 	self.airFirst = nil ---@type integer? when it was first on
 	self.airFirstWhy = "-" ---@type string
-	self.airOrder = nil ---@type string? the antiair that the orders of TacticTM ask: more, hold or nil (SetAir)
+	self.airOrder = nil ---@type string? the antiair that TacticTM asks: hold or nil (SetAir)
 	self.airDamage = 0 ---@type number the damage by planes to the ally team (DamageAM) at the last look at the points
 	--the point with the best score of every layer at the last look, for the towers of the orders (OrderPlace)
 	self.LAYER_BEST = { G = { x = 0, z = 0, score = 0 }, A = { x = 0, z = 0, score = 0 } } ---@type table<string, table>
@@ -333,8 +333,8 @@ function PlacementTM:lookDefence()
 end
 
 --the least threat of the air: with planes seen the threat of the air seen now, at least AIR_SEEN_LEAST of the raider;
---AIR_LEAST of it for the income of the enemy; 0 else. An order of antiair (more) makes it at least AIR_LEAST of the
---raider, hold at most that
+--AIR_LEAST of it for the income of the enemy; 0 else. Hold (TacticTM: no planes seen for a while) makes it at most
+--AIR_LEAST of the raider
 function PlacementTM:airLeast(raider)
 	local least = 0 ---@type number
 	if self.air == "seen" then
@@ -342,15 +342,13 @@ function PlacementTM:airLeast(raider)
 	elseif self.air then
 		least = AIR_LEAST * raider
 	end
-	if self.airOrder == "more" then
-		least = math.max(least, AIR_LEAST * raider)
-	elseif self.airOrder == "hold" then
+	if self.airOrder == "hold" then
 		least = math.min(least, AIR_LEAST * raider)
 	end
 	return least
 end
 
-function PlacementTM:SetAir(state) --the antiair that the orders of TacticTM ask: more, hold or nil
+function PlacementTM:SetAir(state) --the antiair that TacticTM asks: hold or nil
 	self.airOrder, self.dirty = state, true
 end
 

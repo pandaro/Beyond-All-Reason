@@ -25,15 +25,6 @@ describe("SGO military_attack", function()
 		return OTHER
 	end
 
-	-- StrategyAM with this concentration for the team
-	local function concentration(value)
-		world.ai.strategyam = {
-			Concentration = function()
-				return value
-			end,
-		}
-	end
-
 	-- a squad of 12 armpw (648 metal) forming at 100, 100; every blob alone in its fight
 	before_each(function()
 		M = SgoTeam.military()
@@ -115,11 +106,8 @@ describe("SGO military_attack", function()
 	end)
 
 	describe("the limit of the targets", function()
-		-- order 23 (decision 84): one attack; ATTACK_TARGETS and the concentration of StrategyAM are gone
-		it("is 1, whatever the concentration", function()
-			assert.equal(1, militarytm:TargetLimit())
-			concentration(0.1)
-			world.frame = world.frame + 1
+		-- order 23 (decision 84): one attack; ATTACK_TARGETS is gone
+		it("is 1", function()
 			assert.equal(1, militarytm:TargetLimit())
 		end)
 
@@ -342,7 +330,6 @@ describe("SGO military_attack", function()
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
 			assert.equal(OTHER, militarytm.LEAD)
 			assert.near(100 * ENTER - 50, GOAL.need, 1e-6)
-			concentration(1)
 			world.frame = world.frame + 1
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, GOAL))
 			assert.equal(OTHER, militarytm.LEAD)

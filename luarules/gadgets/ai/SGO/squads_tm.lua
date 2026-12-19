@@ -98,9 +98,8 @@ function SquadsTM:newSquad(mtype, UNIT)
 			threat = 0,
 			need = 0, --of an attack: the force that it needs
 			road = 0,
-			raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, its order, the builder it guards
+			raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, the builder it guards
 			raidId = 0,
-			raidOrder = "",
 			builder = 0,
 			airEscort = 0, --of the planes (military_air.lua, military_bomb.lua)
 			airPressure = 0,

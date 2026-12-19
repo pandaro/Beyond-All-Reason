@@ -46,7 +46,6 @@ DebugGM.LINES = {
 	idle = true, --[SGO idle] a builder (BuildersTM), a lab (LabsB) or a nano turret (NanosB) that stops
 	lab = true, --[SGO lab] the choice of a kind of lab (TacticTM), a lab with nothing to ask (LabsTM)
 	reclaim = true, --[SGO reclaim] the room for a nano turret in a cell of the energy (BuildersTM)
-	economy = true, --[SGO economy] the spending blocked, and free again (EconomyTM)
 	tactic = true, --[SGO tactic] the roles and the gifts (TacticTM)
 	t2 = true, --[SGO t2] the steps of the level 2 (TacticTM)
 	cell = true, --[SGO cell] a cell given to a role, and the role of the cell next to it that chose it (BuildingsTM)

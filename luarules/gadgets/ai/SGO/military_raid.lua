@@ -5,8 +5,7 @@
 --The targets: what is isolated and free, and the concentrations of it if a safe road reaches them (decisions 42 and D,
 --order 14): first what has buildpower (its builders and the units that repair, in sight, and its nano turrets: rank 1),
 --then all the rest that is unarmed (rank 2), never the walls; the armed units are for the fights. A target of a lower
---rank comes first, then the score; in an open order raid of StrategyAM, those within
---RAID_ORDER_RADIUS of its point (the point itself if none is known). The score of a target for the squad:
+--rank comes first, then the score. The score of a target for the squad:
 --  value = the metal of the targets within RAID_GROUP of it, itself too (a concentration is worth more)
 --  guard = RAID_RISK_HALF / (RAID_RISK_HALF + risk), risk: the threat where it is (ThreatAM, the turrets too)
 --  away = army / (army + RAID_ARMY_HALF), army: the seconds for the closest armed mobile blob of the enemy to come
@@ -41,12 +40,9 @@
 local RAIDS = false
 MilitaryTM.RAIDS = RAIDS
 
-local LEVEL_RANK = { urgent = 1, high = 2, normal = 3, hold = 4 } ---@type table<string, integer> the first first (was of StrategyAM)
-
 --TEMPORARY: the numbers of the raid. Force and value are in metal
 local RAID_ENTER = 1.26 --@tune 1.1 1.58 estimate at the target over which a raid goes, and under which it must be in time
 local RAID_UNITS = 3 --@tune 2 6 raiders at least in a raid (their metal, of the cheapest)
-local RAID_ORDER_RADIUS = 6 --@tune 3 12 cells from the point of an order of StrategyAM where its targets are
 local RAID_GROUP = 600 --@tune 300 1200 elmos from a target within which the other targets add their metal to its value
 local RAID_RISK_HALF = 100 --@tune 50 300 the threat (metal) where a target is at which it is worth half
 local RAID_ARMY_HALF = 20 --@tune 10 40 seconds for an army of the enemy to come to a target at which it is worth half
@@ -66,7 +62,6 @@ local ESCORT_UNITS = 2 --@tune 1 2 raiders that guard a builder
 local ESCORT_DISTANCE = 0.17 --@tune 0.08 0.34 of the diagonal of the map: from the base centre beyond which a builder is escorted
 local RAID_SHARE = 0.3 --@tune 0.15 0.5 share of the metal of our squads at most in raids and escorts (the raiders are most of the army of level 1)
 local RAID_WANT_HALF = 4 --@tune 2 8 the demand of raids at which the raiders wanted are half of RAID_SHARE (RaidWant)
-local RAID_ORDER_DEMAND = 3 --@tune 1 6 the demand of an open order raid of StrategyAM, as undefended targets
 --the categories of ArmyGM of the enemy economy that a raid takes, and of the builders
 ---@type table<string, boolean>
 local ECONOMY = {
@@ -133,7 +128,6 @@ function MISSION.NewLog()
 		eco = 0,
 		kind = "",
 		target = "",
-		order = "",
 		mode = "",
 		def = "", --the kind of its raiders
 		stayed = 0, --the turns it went on after a surprise, in time
@@ -181,9 +175,6 @@ end
 function MISSION.Over(tm, _, GOAL)
 	if GOAL.builder > 0 then
 		return not tm:escortGoesOn(GOAL.builder)
-	end
-	if GOAL.raidKind == "order" then
-		return not tm:orderOpen(GOAL.raidOrder)
 	end
 	return not tm:targetAlive(GOAL.raidId, GOAL.raidKind)
 end
@@ -264,12 +255,11 @@ function MISSION.Ended(tm, SQUAD, how, frame, outcome)
 	local road = TRIP.road < HUGE and math.floor(TRIP.road) or -1
 	local arrived = TRIP.on and TRIP.arrived or -1 --the frames to the target, -1 if it did not arrive
 	local text = string.format(
-		"squad=%d target=%s kind=%s order=%s units=%d force=%d killed=%d eco=%d lost=%d frames=%d mode=%s road=%d"
+		"squad=%d target=%s kind=%s units=%d force=%d killed=%d eco=%d lost=%d frames=%d mode=%s road=%d"
 			.. " arrived=%s frames_per_1000=%d def=%s stayed=%d how=%s id=%d outcome=%s",
 		SQUAD.id,
 		RAID.target,
 		RAID.kind,
-		RAID.order,
 		RAID.units,
 		RAID.force,
 		RAID.killed,
@@ -296,7 +286,6 @@ function MISSION.Started(tm, SQUAD, frame)
 	RAID.killed, RAID.eco, RAID.stayed = 0, 0, 0
 	RAID.kind = GOAL.builder > 0 and "escort" or GOAL.raidKind
 	RAID.target = GOAL.builder > 0 and tostring(GOAL.builder) or tostring(GOAL.raidId)
-	RAID.order = GOAL.raidOrder ~= "" and GOAL.raidOrder or "-"
 	RAID.mode = RAID.kind == "escort" and "guard" or "raid"
 	RAID.def = raidKind(SQUAD) or "-"
 	tm.counts.raids = tm.counts.raids + 1
@@ -336,8 +325,7 @@ end
 
 --the share of the metal of the army that the raiders should be, a curve of the demand of raids: RAID_SHARE * demand /
 --(demand + RAID_WANT_HALF), 0 without demand, half of RAID_SHARE at RAID_WANT_HALF, RAID_SHARE at the most. The demand:
---the targets of the team with no threat where they are, RAID_ORDER_DEMAND for an open order raid, and the builders of
---ours to escort. Again every RAID_LOOK_FRAMES
+--the targets of the team with no threat where they are, and the builders of ours to escort. Again every RAID_LOOK_FRAMES
 function MilitaryTM:RaidWant()
 	if not RAIDS then
 		return 0
@@ -354,9 +342,6 @@ function MilitaryTM:RaidWant()
 		if i and threatam:ThreatFor(TARGET.UNIT, i) <= 0 then
 			demand = demand + 1
 		end
-	end
-	if self:raidOrder() then
-		demand = demand + RAID_ORDER_DEMAND
 	end
 	for _, builder in ipairs(self.ai.builderstm.LIST) do
 		if self:escorted(builder.id) then
@@ -385,16 +370,6 @@ function MilitaryTM:targetAlive(unitID, kind)
 		return enemyam.ENEMIES[unitID] ~= nil and enemyam:Alive(unitID)
 	end
 	return enemyam.STATICS[unitID] ~= nil
-end
-
-function MilitaryTM:orderOpen(key) --the order of StrategyAM of the team with the key is open
-	local strategyam = self.ai.strategyam ---@type table?
-	for _, ORDER in ipairs(strategyam and strategyam:Orders(self.teamId) or {}) do
-		if ORDER.key == key then
-			return true
-		end
-	end
-	return false
 end
 
 --a target of the team: where, its unit, kind (mex, eco, radar, nano, static; builder, mobile), its rank (1 with
@@ -466,30 +441,11 @@ function MilitaryTM:armyTime(x, z, circle)
 	return least
 end
 
---the open order raid of the team, the highest level first (urgent, high, normal), nil if none
-function MilitaryTM:raidOrder()
-	local strategyam = self.ai.strategyam ---@type table?
-	local best = nil ---@type table?
-	for _, ORDER in ipairs(strategyam and strategyam:Orders(self.teamId) or {}) do
-		if ORDER.kind == "raid" and (not best or (LEVEL_RANK[ORDER.level] or 9) < (LEVEL_RANK[best.level] or 9)) then
-			best = ORDER
-		end
-	end
-	return best
-end
-
 --the score of the target for the squad at x, z with a straight road and no danger: its worth (value * guard * away, in
---TARGET.worth) over the seconds of the road at speed and RAID_TIME; 0 out of an order (ORDER: within
---RAID_ORDER_RADIUS of its point), dead, or left
-function MilitaryTM:raidScore(SQUAD, TARGET, x, z, ORDER, speed)
+--TARGET.worth) over the seconds of the road at speed and RAID_TIME; 0 dead, or left
+function MilitaryTM:raidScore(SQUAD, TARGET, x, z, speed)
 	local left = self:Failed("raid", TARGET.id, spGetGameFrame())
 	if left or not self:targetAlive(TARGET.id, TARGET.kind) then
-		return 0
-	elseif
-		ORDER
-		and Toolbox.DistanceSquared(TARGET.x, TARGET.z, ORDER.x, ORDER.z)
-			> (RAID_ORDER_RADIUS * self.ai.gridgm.gridSize) ^ 2
-	then
 		return 0
 	end
 	local i = self.ai.gridgm:RawPosToIndex(TARGET.x, TARGET.z)
@@ -526,28 +482,18 @@ local function killTime(enemyam, unitID, UNIT, dps)
 	return (enemyam:Health(unitID) or UNIT.hp or 0) / dps
 end
 
---the best target (see the top of the file) whose need the raiders of the squad have and that they are in time for; in
---the order of StrategyAM if one is open (its point if it has no target known). In GOAL; false if none
+--the best target (see the top of the file) whose need the raiders of the squad have and that they are in time for. In
+--GOAL; false if none
 function MilitaryTM:chooseRaid(SQUAD, x, z, GOAL)
 	local force, cheapest, count, speed, dps = self:fitForce(SQUAD, MISSION.Fits)
 	if count == 0 or self:raidsFull(SQUAD) then
 		return false
 	end
-	local ORDER = self:raidOrder()
-	local TARGET, need = self:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, dps)
-	local tx, tz, kind, id = nil, nil, "", 0 ---@type number?, number?, string, integer
-	if TARGET then
-		tx, tz, kind, id = TARGET.x, TARGET.z, TARGET.kind, TARGET.id
-	elseif ORDER and self.ai.mapgm:Reachable(SQUAD.mtype, x, z, ORDER.x, ORDER.z) then
-		need = self:raidNeed(SQUAD, ORDER.x, ORDER.z, cheapest)
-		if need <= force then
-			tx, tz, kind = ORDER.x, ORDER.z, "order"
-		end
-	end
-	if not tx then
+	local TARGET, need = self:bestRaidTarget(SQUAD, x, z, force, cheapest, speed, dps)
+	if not TARGET then
 		return false
 	end
-	self:raidGoal(GOAL, tx, tz, need, kind, id, ORDER and ORDER.key or "", 0)
+	self:raidGoal(GOAL, TARGET.x, TARGET.z, need, TARGET.kind, TARGET.id, 0)
 	return true
 end
 
@@ -559,11 +505,11 @@ end
 --of the targets of the team, the RAID_CHOICES best by rank, then raidScore for the squad; of them, the best by rank,
 --then the score with the road (see the top of the file) that the squad reaches, whose need is the force or less and that
 --it is in time for (the kill before the army of the enemy is in its circle, armyTime). The target and its need
-function MilitaryTM:bestRaidTarget(SQUAD, x, z, ORDER, force, cheapest, speed, dps)
+function MilitaryTM:bestRaidTarget(SQUAD, x, z, force, cheapest, speed, dps)
 	local TARGETS, count, SCORES = self.RAID_TARGETS, self:RaidTargets(), self.RAID_SCORES
 	local circle = self:Circle(SQUAD)
 	for n = 1, count do
-		SCORES[n] = self:raidScore(SQUAD, TARGETS[n], x, z, ORDER, speed)
+		SCORES[n] = self:raidScore(SQUAD, TARGETS[n], x, z, speed)
 	end
 	local BEST, bestScore, bestNeed = nil, 0, 0 ---@type table?, number, number
 	for _ = 1, mathMin(RAID_CHOICES, count) do
@@ -618,29 +564,18 @@ function MilitaryTM:raidRoadOf(SQUAD, x, z, toX, toZ)
 	return length, danger
 end
 
-function MilitaryTM:raidGoal(GOAL, x, z, need, kind, id, order, builder)
+function MilitaryTM:raidGoal(GOAL, x, z, need, kind, id, builder)
 	GOAL.x, GOAL.z, GOAL.blobId, GOAL.POINT = x, z, 0, false
 	GOAL.cell, GOAL.threat, GOAL.need, GOAL.road = self.ai.gridgm:RawPosToIndex(x, z) or 0, 0, need, 0
-	GOAL.raidKind, GOAL.raidId, GOAL.raidOrder, GOAL.builder = kind, id, order, builder
-	self:orderTaken(order)
-end
-
-function MilitaryTM:orderTaken(key) --a squad has the order of StrategyAM of the key as its goal: it does not expire
-	local strategyam = self.ai.strategyam ---@type table?
-	if key ~= "" and strategyam and strategyam.Taken then
-		strategyam:Taken(self.teamId, key)
-	end
+	GOAL.raidKind, GOAL.raidId, GOAL.builder = kind, id, builder
 end
 
 --a target for the raiders of the squad (raidReady, an escort that ends): cheap, from the scores only; nil if none
 function MilitaryTM:raidTargetFor(SQUAD)
-	if self:raidOrder() then
-		return true
-	end
 	local _, _, _, speed = self:fitForce(SQUAD, MISSION.Fits)
 	local TARGETS = self.RAID_TARGETS
 	for n = 1, self:RaidTargets() do
-		if self:raidScore(SQUAD, TARGETS[n], SQUAD.centreX, SQUAD.centreZ, nil, speed) > 0 then
+		if self:raidScore(SQUAD, TARGETS[n], SQUAD.centreX, SQUAD.centreZ, speed) > 0 then
 			return true
 		end
 	end
@@ -862,7 +797,7 @@ function MilitaryTM:chooseEscort(SQUAD, x, z, GOAL) --in GOAL; false if no build
 		return false
 	end
 	local bx, bz = self.squadstm:Where(builder.id)
-	self:raidGoal(GOAL, bx, bz, cheapest, "escort", 0, "", builder.id)
+	self:raidGoal(GOAL, bx, bz, cheapest, "escort", 0, builder.id)
 	return true
 end
 

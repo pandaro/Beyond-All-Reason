@@ -10,7 +10,7 @@ describe("SGO the roles and the orders of the team", function()
 	local tactictm ---@type table
 	local labstm ---@type table
 	local nextID ---@type integer
-	local strategy ---@type table what the fake StrategyAM gives: version, FLAGS, ORDERS; and CLOSED, the keys closed
+	local strategy ---@type table what the fake StrategyAM gives: version, FLAGS
 	local CARDS ---@type table<integer, table> the cards of the allies (AlliesAM:Player)
 
 	local function cell(X, Z)
@@ -25,7 +25,7 @@ describe("SGO the roles and the orders of the team", function()
 		world.env.math.random = function()
 			return 0
 		end
-		strategy = { version = 0, FLAGS = { generalist = 100 }, ORDERS = {}, CLOSED = {} }
+		strategy = { version = 0, FLAGS = { generalist = 100 } }
 		world.ai.strategyam = {
 			FlagsVersion = function()
 				return strategy.version
@@ -33,17 +33,6 @@ describe("SGO the roles and the orders of the team", function()
 			Flags = function()
 				strategy.reads = (strategy.reads or 0) + 1
 				return strategy.FLAGS
-			end,
-			Orders = function()
-				return strategy.ORDERS
-			end,
-			Close = function(_, team, key)
-				strategy.CLOSED[#strategy.CLOSED + 1] = team .. " " .. key
-				for n = #strategy.ORDERS, 1, -1 do
-					if strategy.ORDERS[n].key == key then
-						table.remove(strategy.ORDERS, n)
-					end
-				end
 			end,
 		}
 		CARDS = {}
@@ -219,124 +208,7 @@ describe("SGO the roles and the orders of the team", function()
 		end)
 	end)
 
-	describe("an order of StrategyAM", function()
-		local function urgentAntiair()
-			strategy.ORDERS[1] =
-				{ key = "antiair:light", kind = "antiair", size = "light", level = "urgent", since = 0 }
-			tactictm:watchOrders()
-			return strategy.ORDERS[1]
-		end
-
-		-- the urgent order started and not funded (EconomyTM:Blocked), with metal and energy in storage over LAB_STOCK:
-		-- the metal stored, 50 of 100, does not pay the 72 left of the tower
-		local function startedUrgent()
-			local con = builder("armck", 384, 384)
-			tactictm:OrderTaken(urgentAntiair(), con, ids.armrl)
-			world.units[make("armrl", 400, 400, con.id, true)].progress = 0.1
-			local NOW = world.ai.economytm.NOW
-			NOW.metal.level, NOW.metal.storage, NOW.metal.income = 50, 100, 0
-			NOW.energy.level, NOW.energy.storage = 1000, 1000
-			world.frame = world.frame + 1
-			tactictm:watchOrders()
-			assert.is_true(world.ai.economytm:Blocked())
-			return NOW
-		end
-
-		it("is closed when its building is finished", function()
-			local con = builder("armck", 384, 384)
-			local ORDER = urgentAntiair()
-			tactictm:OrderTaken(ORDER, con, ids.armrl)
-			make("armrl", 400, 400, con.id)
-			assert.are.same({ "1 antiair:light" }, strategy.CLOSED)
-			assert.are.equal(0, tactictm.jobCount) -- a builder free in this frame does not take it again
-			assert.are.equal(1, #lines("order done key="))
-		end)
-
-		it("urgent, stops nothing while not started; started, every other spending until it is funded", function()
-			local con = builder("armck", 384, 384)
-			local economytm = world.ai.economytm
-			local ORDER = urgentAntiair()
-			local function blocked()
-				world.frame = world.frame + 1
-				tactictm:watchOrders()
-				return economytm:Blocked()
-			end
-			assert.is_false(blocked()) -- not started (order 13)
-			assert.is_false(tactictm:Stopped({ name = "mex", family = "build" }))
-			assert.is_false(tactictm:Stopped({ name = "order", family = "build" }))
-			tactictm:refresh(true)
-			assert.are.equal(6, tactictm.WEIGHTS.order) -- ORDER_WEIGHTS.urgent
-			tactictm:OrderTaken(ORDER, con, ids.armrl)
-			local towerID = make("armrl", 400, 400, con.id, true)
-			world.units[towerID].progress = 0.1
-			economytm.NOW.metal.level, economytm.NOW.metal.income = 0, 0
-			assert.is_true(blocked()) -- started, not funded
-			economytm.NOW.metal.level = 100
-			assert.is_false(blocked()) -- funded
-			economytm.NOW.metal.level = 0
-			assert.is_true(blocked())
-			SgoTeam.finished(world, towerID)
-			assert.is_false(blocked()) -- closed
-			assert.is_false(tactictm:Stopped({ name = "mex", family = "build" }))
-		end)
-
-		it("urgent and not started, is the first job of a builder that may do it (order 13)", function()
-			builder("armck", 384, 384) -- the eco: never a tower
-			local ORDER = urgentAntiair()
-			local con = builder("armck", 400, 400)
-			assert.are.equal("urgent", con.need)
-			assert.are.equal("order", con.job)
-			assert.is_true(tactictm:busy(ORDER))
-		end)
-
-		it("urgent, does not stop the batches of the labs with metal and energy in storage", function()
-			local NOW = startedUrgent()
-			assert.is_false(tactictm:Stopped({ name = "army", family = "batch" }))
-			assert.is_true(tactictm:Stopped({ name = "mex", family = "build" }))
-			NOW.energy.level = 50 -- under LAB_STOCK
-			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
-			NOW.energy.level, NOW.metal.level = 1000, 5
-			assert.is_true(tactictm:Stopped({ name = "army", family = "batch" }))
-		end)
-
-		it("urgent, does not stop the nano turrets with metal and energy in storage (order 13)", function()
-			local NOW = startedUrgent()
-			assert.is_false(tactictm:Stopped({ name = "buildpower", family = "build" }))
-			NOW.metal.level = 5 -- under LAB_STOCK
-			assert.is_true(tactictm:Stopped({ name = "buildpower", family = "build" }))
-		end)
-
-		it("that found no place is not given for a while, then is given again", function()
-			local con = builder("armck", 384, 384)
-			local ORDER = urgentAntiair()
-			tactictm:OrderTaken(ORDER, con, ids.armrl)
-			assert.is_true(tactictm:busy(ORDER))
-			tactictm:OrderFailed(ORDER)
-			local failed = world.frame
-			assert.are.same({ true }, { tactictm:busy(ORDER), tactictm:Urgent() })
-			world.frame = failed + 899
-			assert.are.same({ true }, { tactictm:busy(ORDER), tactictm:Urgent() })
-			world.frame = failed + 900
-			assert.are.same({ false, "antiair:light" }, { tactictm:busy(ORDER), tactictm:Urgent() })
-			tactictm:OrderTaken(ORDER, con, ids.armrl) -- taken again: busy while the builder goes there
-			assert.is_true(tactictm:busy(ORDER))
-			con.orderKey = nil
-			assert.is_false(tactictm:busy(ORDER))
-			tactictm:OrderFailed(ORDER)
-			world.frame = world.frame + 1
-			make("armrl", 400, 400, con.id)
-			assert.are.same({}, strategy.CLOSED) -- a failed order has no building
-			assert.is_true(tactictm:busy(ORDER))
-		end)
-
-		it("that no builder of ours may do stops nothing", function()
-			urgentAntiair()
-			world.frame = world.frame + 1
-			assert.is_false(world.ai.economytm:Blocked()) -- the commander builds no antiair
-		end)
-	end)
-
-	-- order 35: the reaction to the air of StrategyAM, back in TacticTM for the team (order 63: no towers of it)
+	-- order 35: the reaction to the air, in TacticTM for the team (order 63: no towers of it)
 	describe("the reaction to the air", function()
 		it("holds the antiair at its least after NO_AIR_MINUTES without planes", function()
 			world.frame = 10 * 60 * 30 - 1

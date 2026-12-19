@@ -8,8 +8,8 @@
 --(seen and guessed) or more, and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit
 --over 1): first the units of the army never at their place yet (out of the lab: inLine), the ones
 --that wait on the line while it pushes (order 59), and all of it while it stands back; then the ones in the line and
---the scouts of the ground that are armed (order 71: not a plane, a radar plane, one that sweeps, one with a squad or on
---the trip of a push), the closest first, of at least CHASE_SPEED of the speed of the blob; a scout counts its metal
+--the scouts of the ground that are armed (order 71: not a plane, a radar plane, one with a squad or on the trip
+--of a push), the closest first, of at least CHASE_SPEED of the speed of the blob; a scout counts its metal
 --as every hunter (order 72) and leaves its trip, to scout again when the hunt is over (huntScout; a line hunt
 --event=scout). Never the units
 --of the push, from the gather to its end (the army in line while it gathers, all of it while it pushes); but with the
@@ -564,13 +564,12 @@ function MilitaryTM:HuntDead(behaviour)
 	DebugGM.BB(self.game:Frame(), self.teamId, "huntdead", line)
 end
 
---a scout of the ground that may hunt (order 71, pandaro): armed, not a plane, a radar plane, one that sweeps, one with
---a squad of attack, one on the trip of a push, nor one already in a hunt
+--a scout of the ground that may hunt (order 71, pandaro): armed, not a plane, a radar plane, one with a
+--squad of attack, one on the trip of a push, nor one already in a hunt
 function MilitaryTM:huntScoutFree(scout)
 	return scout.armed
 		and not scout.hunt
 		and not scout.withSquad
-		and not scout.sweep
 		and not scout.radarPlane
 		and not scout.pushTrip
 		and scout.UNIT.mtype ~= "air"

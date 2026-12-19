@@ -240,7 +240,6 @@ describe("SGO DebugGM", function()
 			assert.same({
 				"cell",
 				"composition",
-				"economy",
 				"front",
 				"idle",
 				"lab",

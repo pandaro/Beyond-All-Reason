@@ -473,11 +473,9 @@ function BuildersTM:release(builder)
 	end
 end
 
---the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help. While
---an urgent order stops the spending (EconomyTM:Blocked), it helps the building of the order, or takes the order; an
---urgent order not started it takes first if it may (urgentOrder). Order 64: the commander after the opening, out of
---home, only its own jobs (CommanderB:Job). Order 72 (pandaro): a builder of level 2 only the jobs of its post (roleJob:
---t2Job), no urgent order, no help, no job of the opening. With nothing, it waits: written once, and the turns look for
+--the job of a free builder: the first job of the opening it can do, else the first intent it can do, else help.
+--Order 64: the commander after the opening, out of home, only its own jobs (CommanderB:Job). Order 72 (pandaro): a
+--builder of level 2 only the jobs of its post (roleJob: t2Job), no help, no job of the opening. With nothing, it waits: written once, and the turns look for
 --a job again
 function BuildersTM:assign(builder)
 	if builder.engineer then --order 60: it only reclaims; order 72: it does not help
@@ -490,7 +488,7 @@ function BuildersTM:assign(builder)
 	elseif self.FACTION and self:pairJob(builder) then
 		return
 	elseif self.FACTION and builder.isCommander and not builder.home and self.ai.tactictm:OpeningOver() then
-		builder:Job() --order 64: the commander only by CommanderB, no urgent order nor intent of others
+		builder:Job() --order 64: the commander only by CommanderB, no intent of others
 		self:pairStart(builder)
 		return
 	elseif self.FACTION and TacticTM.IsAdvanced(builder.UNIT) and not builder.isCommander then
@@ -499,15 +497,6 @@ function BuildersTM:assign(builder)
 		else
 			builder:Wait()
 		end
-		return
-	elseif
-		self.FACTION
-		and self.ai.economytm:Blocked()
-		and (self:tryUrgent(builder) or self:intentJob(builder, false))
-	then
-		self:pairStart(builder)
-		return
-	elseif self.FACTION and self:urgentOrder(builder) then
 		return
 	elseif self.FACTION and (self:openingJob(builder, nil) or self:roleJob(builder)) then
 		self:pairStart(builder)
@@ -662,31 +651,6 @@ function BuildersTM:advancedJob(builder)
 		return true
 	end
 	return self:t2Job(builder)
-end
-
---the builder helps the building of the urgent order (TacticTM:Urgent) once it is started, if it reaches it
-function BuildersTM:tryUrgent(builder)
-	local _, unitID = self.ai.tactictm:Urgent()
-	local x, _, z = spGetUnitPosition(builder.id)
-	local targetX, _, targetZ = spGetUnitPosition(unitID or 0)
-	local UNIT = targetX and self.ai.armygm.DEFS[spGetUnitDefID(unitID)]
-	if not unitID or not x or not targetX or not self:mayHelp(builder, x, z, targetX, targetZ, UNIT, true) then
-		return false
-	end
-	builder:Assist(unitID, false)
-	builder.need = "urgent"
-	return true
-end
-
---the urgent order of TacticTM not started (Urgent), taken by the builder if it is the first order that it may do
---(tryOrder, by its role): true if so
-function BuildersTM:urgentOrder(builder)
-	local key, unitID = self.ai.tactictm:Urgent()
-	if not key or unitID or not self:tryOrder(builder, key) then
-		return false
-	end
-	builder.need = "urgent"
-	return true
 end
 
 --the T1 lab that TacticTM wants reclaimed (LabToReclaim), if no other builder reclaims it and the builder reaches it;
@@ -1110,13 +1074,12 @@ end
 
 --the first order of TacticTM that the builder may do (OrderJob), on the free place closest to where PlacementTM says, if
 --the builder reaches it (the commander only where it may work); an order with no place is left for a while (OrderFailed).
---An eco builder none (order 14), one of the expansion not one of the base but a tower, a static only a tower. With
---key, only that order
-function BuildersTM:tryOrder(builder, key)
+--An eco builder none (order 14), one of the expansion not one of the base but a tower, a static only a tower
+function BuildersTM:tryOrder(builder)
 	local tactictm = self.ai.tactictm
 	local JOB, defID, x, z, role = tactictm:OrderJob(builder)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
-	if not JOB or not builderX or not self:builds(builder, defID) or key and JOB.key ~= key then
+	if not JOB or not builderX or not self:builds(builder, defID) then
 		return false
 	elseif not self:orderAllowed(builder, defID, x, z) then
 		return false
@@ -1647,9 +1610,9 @@ end
 
 --the builder at x, z reaches the target at targetX, targetZ, a unit of UNIT; the commander only where it may work
 --(BuildingsTM:MayWork); an eco
---builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base, or the
---building of the urgent order, urgent (limitOf); they help only a builder of their role (sameRole, order 39)
-function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT, urgent)
+--builder only what is of ECO_HELP, wherever (order 14), one of the expansion or a static only out of the base
+--(limitOf); they help only a builder of their role (sameRole, order 39)
+function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT)
 	if builder.isCommander and not self.ai.buildingstm:MayWork(targetX, targetZ) then
 		return false
 	end
@@ -1658,7 +1621,7 @@ function BuildersTM:mayHelp(builder, x, z, targetX, targetZ, UNIT, urgent)
 		return false
 	elseif limit == "expansion" and self:InBase(targetX, targetZ) then
 		return false
-	elseif limit == "static" and not urgent and self:InBase(targetX, targetZ) then
+	elseif limit == "static" and self:InBase(targetX, targetZ) then
 		return false
 	elseif limit == "home" and not self:InBase(targetX, targetZ) then
 		return false

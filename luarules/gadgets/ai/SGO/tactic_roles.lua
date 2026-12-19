@@ -23,8 +23,7 @@ local ROLE_RECHECK = 900 --@tune 450 1800 frames between two choices of the lab 
 --and the energy level under WALL_ENERGY_LEVEL
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
 local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
---the batches of the labs are not stopped by an urgent order while metal and energy stored are at this part of the
---storage or over (labsStocked)
+--metal and energy stored at this part of the storage or over (labsStocked)
 local LAB_STOCK = 0.1 --@tune 0.05 0.5
 local STOCKED = { "metal", "energy" } ---@type string[]
 --the kind of lab of every role: of the land, of planes, a shipyard; and the flags each kind serves
@@ -397,16 +396,9 @@ function TacticTM:roleDead(unitID)
 	end
 end
 
---the option is not done now: every one but the orders and the army while an urgent order stops the spending
---(EconomyTM:Blocked), but the batches of the labs and the nano turrets (order 13) with metal and energy in storage
---(labsStocked); after a drastic action, the labs of the land of both levels for a role that is not of the land
+--the option is not done now: after a drastic action, the labs of the land of both levels for a role that is not of the
+--land
 function TacticTM:Stopped(RECORD)
-	local family = RECORD.family
-	if family ~= "army" and RECORD.name ~= "order" and self.ai.economytm:Blocked() then
-		if family ~= "batch" and RECORD.name ~= "buildpower" or not self:labsStocked() then
-			return true
-		end
-	end
 	local role = self.drasticRole
 	return role ~= nil and (RECORD.name == "lab" or RECORD.name == "lab:t2") and LAB_KIND[role] ~= "land"
 end

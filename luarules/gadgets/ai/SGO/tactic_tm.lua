@@ -218,7 +218,7 @@ local OPTIONS = {
 		family = "build",
 		job = "order",
 		pending = 1,
-		CONSIDERATIONS = { --an order of StrategyAM or of the role that a builder may do (tactic_orders.lua); its weight is
+		CONSIDERATIONS = { --an order of the role that a builder may do (tactic_orders.lua); its weight is
 			--of the level of the first one (ORDER_WEIGHTS), not of the profile
 			{ input = "orders", curve = "linear", from = 0, to = 1 },
 		},
@@ -634,7 +634,7 @@ function TacticTM.ReadInput(self, input, CONTEXT)
 end
 
 --the product of the considerations by the weight of the profile (Utility.Score); the inputs of a group or a lab from
---CONTEXT. 0 for what an urgent order stops (EconomyTM:Blocked) and what a drastic action leaves out (RoleVeto)
+--CONTEXT. 0 for what a drastic action leaves out (Stopped)
 function TacticTM:score(RECORD, CONTEXT)
 	local weight = self.WEIGHTS[RECORD.name] or 0
 	if self:Stopped(RECORD) then

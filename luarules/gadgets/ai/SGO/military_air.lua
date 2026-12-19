@@ -465,7 +465,7 @@ function MilitaryTM.AirGoal(GOAL, x, z, escort, pressure) --the goal of a missio
 	GOAL.x, GOAL.z, GOAL.airEscort, GOAL.airPressure = x, z, escort, pressure
 	GOAL.blobId, GOAL.blobKind, GOAL.cell, GOAL.POINT = 0, "", 0, false
 	GOAL.threat, GOAL.need, GOAL.road = 0, 0, 0
-	GOAL.raidKind, GOAL.raidId, GOAL.raidOrder, GOAL.builder = "", 0, "", 0
+	GOAL.raidKind, GOAL.raidId, GOAL.builder = "", 0, 0
 end
 
 -- the way

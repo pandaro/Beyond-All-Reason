@@ -211,9 +211,8 @@ function MilitaryTM:Init()
 		threat = 0,
 		need = 0,
 		road = 0,
-		raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, the key of its order, a builder
+		raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, a builder
 		raidId = 0,
-		raidOrder = "",
 		builder = 0,
 		airEscort = 0, --of the planes (military_air.lua, military_bomb.lua): the squad of bombers that it escorts,
 		airPressure = 0, --the pressure of the air of the enemy at its patrol point, its target of the bombs

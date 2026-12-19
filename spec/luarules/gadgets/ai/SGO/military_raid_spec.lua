@@ -14,7 +14,6 @@ local RAID_SHARE = 0.3
 local RAID_WANT_HALF = 4
 local RAID_LOOK_FRAMES = 60
 local ESCORT_DISTANCE = 0.17 * 1280 -- of the diagonal of the map of SgoTeam, 1024 x 768
-local RAID_ORDER_RADIUS = 6 * 256 -- 6 cells
 
 describe("SGO military_raid", function()
 	-- the raids are off in the game (RAIDS false, decision 83): these specs keep the code suspended, switched on
@@ -44,15 +43,6 @@ describe("SGO military_raid", function()
 		local BLOB = M.newBlob(#world.blobs.G + 1, x, z, threat)
 		world.blobs.G[#world.blobs.G + 1] = BLOB
 		return BLOB
-	end
-
-	-- StrategyAM with these orders
-	local function orders(LIST)
-		world.ai.strategyam = {
-			Orders = function()
-				return LIST
-			end,
-		}
 	end
 
 	-- a builder of ours at x, z, building or not
@@ -100,16 +90,12 @@ describe("SGO military_raid", function()
 			)
 		end)
 
-		it("is Over for a target dead or not known, an order closed, an escort whose builder is back", function()
+		it("is Over for a target dead or not known, an escort whose builder is back", function()
 			mex(800, 900, 700)
 			local GOAL = { builder = 0, raidKind = "mex", raidId = 800 }
 			assert.is_false(MISSION.Over(militarytm, SQUAD, GOAL))
 			world.statics[800] = nil
 			assert.is_true(MISSION.Over(militarytm, SQUAD, GOAL))
-			GOAL.raidKind, GOAL.raidOrder = "order", "cluster:5"
-			assert.is_true(MISSION.Over(militarytm, SQUAD, GOAL))
-			orders({ { kind = "raid", key = "cluster:5" } })
-			assert.is_false(MISSION.Over(militarytm, SQUAD, GOAL))
 			builder(700, BASE_X, BASE_Z + ESCORT_DISTANCE / 2 + 1, false)
 			GOAL.builder = 700
 			assert.is_false(MISSION.Over(militarytm, SQUAD, GOAL))
@@ -170,7 +156,7 @@ describe("SGO military_raid", function()
 			militarytm.raidNeed = function()
 				return 0
 			end
-			local BEST = militarytm:bestRaidTarget(SQUAD, 100, 100, nil, 1000, 50, 100, 10)
+			local BEST = militarytm:bestRaidTarget(SQUAD, 100, 100, 1000, 50, 100, 10)
 			assert.equal(804, BEST.id)
 		end)
 
@@ -218,40 +204,27 @@ describe("SGO military_raid", function()
 			assert.equal(math.huge, militarytm:armyTime(900, 700, CIRCLE))
 		end)
 
-		it("raidOrder: the open order raid of the highest level; orderOpen by key", function()
-			assert.is_nil(militarytm:raidOrder())
-			local NORMAL = { kind = "raid", level = "normal", key = "a" }
-			local URGENT = { kind = "raid", level = "urgent", key = "b" }
-			orders({ { kind = "attack", level = "urgent", key = "c" }, NORMAL, URGENT })
-			assert.equal(URGENT, militarytm:raidOrder())
-			assert.same({ true, false }, { militarytm:orderOpen("a"), militarytm:orderOpen("z") })
-		end)
-
 		it("raidScore: worth (value x guard x away) over the seconds of the road and RAID_TIME", function()
 			mex(800, 900, 100)
 			militarytm:RaidTargets()
 			local TARGET = militarytm.RAID_TARGETS[1]
-			assert.near(50 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87), 1e-9)
+			assert.near(50 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, 87), 1e-9)
 			world.threat[world.grid:RawPosToIndex(900, 100)] = RAID_RISK_HALF -- guard 0.5
 			TARGET.army = RAID_ARMY_HALF -- away 0.5
-			assert.near(12.5 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87), 1e-9)
+			assert.near(12.5 / (800 / 87 + RAID_TIME), militarytm:raidScore(SQUAD, TARGET, 100, 100, 87), 1e-9)
 			assert.equal(12.5, TARGET.worth)
-			assert.equal(
-				0,
-				militarytm:raidScore(SQUAD, TARGET, 100, 100, { x = 900, z = 100 + RAID_ORDER_RADIUS + 1 }, 87)
-			)
-			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 0))
+			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, 0))
 			militarytm:Fail("raid", 800, world.frame, 900)
-			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 87))
+			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, 87))
 		end)
 
 		it("raidScore: a builder only within RAID_BUILDER_SECONDS in a straight line", function()
 			SgoTeam.place(world, 804, "armck", 1, 300, 100, SgoTeam.ENEMY_TEAM)
 			world.enemyUnits[804] = { set = "los" }
 			local TARGET = { id = 804, kind = "builder", x = 300, z = 100, value = 100, army = math.huge }
-			assert.is_true(militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 10) > 0) -- 20 s
+			assert.is_true(militarytm:raidScore(SQUAD, TARGET, 100, 100, 10) > 0) -- 20 s
 			TARGET.x = 301
-			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, nil, 10))
+			assert.equal(0, militarytm:raidScore(SQUAD, TARGET, 100, 100, 10))
 		end)
 	end)
 
@@ -282,10 +255,9 @@ describe("SGO military_raid", function()
 			assert.equal(0, militarytm:RaidWant())
 			world.frame = world.frame + RAID_LOOK_FRAMES
 			assert.near(RAID_SHARE / (1 + RAID_WANT_HALF), militarytm:RaidWant(), 1e-9)
-			orders({ { kind = "raid", level = "normal", key = "a" } })
 			builder(700, BASE_X, BASE_Z + ESCORT_DISTANCE + 1, true)
 			world.frame = world.frame + RAID_LOOK_FRAMES
-			assert.near(RAID_SHARE * 5 / (5 + RAID_WANT_HALF), militarytm:RaidWant(), 1e-9)
+			assert.near(RAID_SHARE * 2 / (2 + RAID_WANT_HALF), militarytm:RaidWant(), 1e-9)
 		end)
 
 		it("RaidReady: 1 with a raider and a target or a builder to escort; 0 full or without", function()
@@ -306,20 +278,11 @@ describe("SGO military_raid", function()
 			local GOAL = {}
 			assert.is_true(militarytm:chooseRaid(SQUAD, 100, 100, GOAL))
 			assert.same(
-				{ 900, 700, "mex", 800, "", 0, 162 },
-				{ GOAL.x, GOAL.z, GOAL.raidKind, GOAL.raidId, GOAL.raidOrder, GOAL.builder, GOAL.need }
+				{ 900, 700, "mex", 800, 0, 162 },
+				{ GOAL.x, GOAL.z, GOAL.raidKind, GOAL.raidId, GOAL.builder, GOAL.need }
 			)
 			army(900, 700, 200) -- needs 253
 			world.frame = world.frame + RAID_LOOK_FRAMES
-			assert.is_false(militarytm:chooseRaid(SQUAD, 100, 100, {}))
-		end)
-
-		it("chooseRaid: the point of an open order with no target known, if the need is there", function()
-			orders({ { kind = "raid", level = "normal", key = "cluster:5", x = 1000, z = 100 } })
-			local GOAL = {}
-			assert.is_true(militarytm:chooseRaid(SQUAD, 100, 100, GOAL))
-			assert.same({ "order", 1000, 100, "cluster:5" }, { GOAL.raidKind, GOAL.x, GOAL.z, GOAL.raidOrder })
-			world.unreachable["1000 100"] = true
 			assert.is_false(militarytm:chooseRaid(SQUAD, 100, 100, {}))
 		end)
 
@@ -328,11 +291,11 @@ describe("SGO military_raid", function()
 			world.units[800].health = 270 -- 1 s to kill
 			local BLOB = army(900 - CIRCLE - 50, 700, 1)
 			BLOB.speed = 100 -- 0.5 s away
-			assert.is_nil((militarytm:bestRaidTarget(SQUAD, 100, 100, nil, 162, 54, 87, 270)))
+			assert.is_nil((militarytm:bestRaidTarget(SQUAD, 100, 100, 162, 54, 87, 270)))
 			BLOB.speed = 10 -- 2 s at ARMY_SPEED
 			BLOB.POS.x = 900 - CIRCLE - 200 -- 4 s
 			world.frame = world.frame + RAID_LOOK_FRAMES
-			assert.equal(800, militarytm:bestRaidTarget(SQUAD, 100, 100, nil, 162, 54, 87, 270).id)
+			assert.equal(800, militarytm:bestRaidTarget(SQUAD, 100, 100, 162, 54, 87, 270).id)
 		end)
 
 		it("raidRoadOf: the length, and the elmos within the reach of the blobs that shoot", function()
@@ -494,11 +457,10 @@ describe("SGO military_raid", function()
 
 		it("Started and Ended: the record and the line raid; raidKill counts what dies near it", function()
 			world.env.DebugGM.BLACKBOX = true
-			assert.same({ true, "mex", "800", "-", "raid", "armpw", 3 }, {
+			assert.same({ true, "mex", "800", "raid", "armpw", 3 }, {
 				SQUAD.LOG.raid.on,
 				SQUAD.LOG.raid.kind,
 				SQUAD.LOG.raid.target,
-				SQUAD.LOG.raid.order,
 				SQUAD.LOG.raid.mode,
 				SQUAD.LOG.raid.def,
 				SQUAD.LOG.raid.units,
@@ -512,7 +474,7 @@ describe("SGO military_raid", function()
 			assert.equal(
 				1,
 				#M.lines(
-					" raid squad=%d+ target=800 kind=mex order=%- units=3 force=162 killed=104 eco=50 .* how=chain id=800 outcome=success$"
+					" raid squad=%d+ target=800 kind=mex units=3 force=162 killed=104 eco=50 .* how=chain id=800 outcome=success$"
 				)
 			)
 			assert.equal(1, militarytm.RAID_ENDS.over)
