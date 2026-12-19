@@ -38,8 +38,9 @@ shard_include("utility")
 --  one with no speed known);
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate (MilitaryEscort);
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
---  that fight: pushEstimate) * trust. It is tried over START_ESTIMATE, at ENTER at least if an enemy tower known covers
---  the point (towerAt), as before; one that builds only with a builder of the push (pushBuilder);
+--  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), at ENTER at
+--  least if an enemy tower known covers the point (towerAt), as before; one that builds only with a builder of the
+--  push (pushBuilder);
 --  boldness, from 0 to 1 = (mex + advantage + area + cover + target + tech) / 5 (boldSignals): mex our
 --  extractors finished (of the alliance) over them and the enemy ones (EcoAM, the spots of the enemy); advantage the
 --  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
@@ -51,7 +52,7 @@ shard_include("utility")
 --  of a player do not fear more than one);
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
---The target is the candidate tried with the highest vote; why it may not be tried (why): defended (under START_ESTIMATE,
+--The target is the candidate tried with the highest vote; why it may not be tried (why): defended (under StartAt,
 --or under ENTER below an enemy tower), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
 --the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
 --highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
@@ -552,6 +553,13 @@ function MilitaryTM:lookBoldness(frame)
 	return true
 end
 
+--the estimate over which a candidate is tried and a push starts (order 75, pandaro: "proviamo"): 2 (1 - boldness),
+--the boldness of the team with the target signal at 0 (BuildersTM:boldNow, as order 73: the target signal comes from
+--the estimate itself); 1 at 0.5 as the old START_ESTIMATE, 2 at 0, 0 at 1: twice the exit on the march (1 - boldness)
+function MilitaryTM:StartAt()
+	return 2 * (1 - self.ai.builderstm:boldNow())
+end
+
 --the boldness of a candidate T (target: see the top) with the signals of BOLD
 function MilitaryTM:boldnessOf(T)
 	local BOLD = self.BOLD
@@ -593,7 +601,7 @@ function MilitaryTM:pushVote(LINE)
 		T.baseD = mathSqrt(Toolbox.DistanceSquared(baseX, baseZ, T.x, T.z))
 		most, armyMost, baseMost = mathMax(most, T.material), mathMax(armyMost, T.armyD), mathMax(baseMost, T.baseD)
 	end
-	local builder, reason = nil, "estimate" ---@type boolean?, string
+	local builder, reason, startAt = nil, "estimate", self:StartAt() ---@type boolean?, string, number
 	for n = 1, count do
 		local T = TARGETS[n]
 		local fromArmy = armyMost > 0 and T.armyD / armyMost or 0
@@ -609,9 +617,7 @@ function MilitaryTM:pushVote(LINE)
 		end
 		T.score = T.vote
 		local tower = T.defended and T.success < MilitaryTM.ENTER --ENTER at least under a tower, as before
-		T.why = (not (T.success > MilitaryTM.START_ESTIMATE) or tower) and "defended"
-			or (T.i == self.pushSkip and "skip")
-			or nil
+		T.why = (not (T.success > startAt) or tower) and "defended" or (T.i == self.pushSkip and "skip") or nil
 		T.try = T.why == nil
 		if T.try and MilitaryTM.TargetBuilds(T) then
 			if builder == nil then

@@ -13,6 +13,7 @@ describe("SGO military_escort", function()
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
 	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots), the closest to the group first
 	local fronts ---@type integer the front points of the line
+	local bold ---@type number the boldness of the team now (BuildersTM:boldNow, order 75)
 
 	local function postTurn()
 		militarytm:lookPosts(world.frame or 0)
@@ -90,6 +91,10 @@ describe("SGO military_escort", function()
 			return 700, 500, 0
 		end
 		world.ai.builderstm.FACTION = { builder = "armck", mex = "armmex" }
+		world.ai.builderstm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+			return bold
+		end
+		bold = 0.5
 		world.DEFS[world.ids.armmex].metalCost = 50 -- order 67: the material of a free spot
 		world.env.DebugGM.BLACKBOX = true
 	end)
@@ -836,6 +841,22 @@ describe("SGO military_escort", function()
 			assert.same({ 2, nil, "estimate" }, { militarytm:pushVote(LINE) }) -- none tried
 			PUSHABLE = {}
 			assert.same({ 0 }, { militarytm:pushVote(LINE) })
+		end)
+
+		it("tries a target over 2 (1 - the boldness of the team), StartAt (order 75)", function()
+			local LINE = frontLine(3)
+			militarytm.Estimate = function(_, _, x)
+				return x == 600 and estimate or 0.1
+			end
+			estimate, bold = 1.5, 0.2 -- StartAt 1.6
+			assert.same({ 2, nil, "estimate" }, { militarytm:pushVote(LINE) })
+			bold = 0.3 -- StartAt 1.4
+			local count, best = militarytm:pushVote(LINE)
+			assert.same({ 2, 9 }, { count, best.i })
+			estimate, bold = 0.3, 0.9 -- StartAt 0.2
+			count, best = militarytm:pushVote(LINE)
+			assert.same({ 2, 9 }, { count, best.i })
+			assert.near(0.2, militarytm:StartAt(), 1e-9)
 		end)
 
 		it(

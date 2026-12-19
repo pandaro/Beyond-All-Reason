@@ -6,9 +6,9 @@
 --the whole army by FIGHT to the goal (pushPoint of the spot of the push); back, by MOVE at a step (backStep, order 68).
 --A push (order 53), one at a time, to a target by the vote (order 67, military_targets.lua: pushVote; the cells of our
 --lane past the line, with spots, the breach, chokes, enemy buildings and builders known, wrecks), the one tried with
---the highest vote, only with the army on the line (order 59: never from back), no fight of the army under
---START_ESTIMATE, our advanced lab not being built (t2Building); where it builds, a builder that may take it (an expander
---of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell of the section closest to
+--the highest vote (tried over StartAt, order 75), only with the army on the line (order 59: never from back), no
+--fight of the army under START_ESTIMATE, our advanced lab not being built (t2Building); where it builds, a builder
+--that may take it (an expander of level 1 or the commander, alive and not fled: pushBuilder). First it gathers at the cell of the section closest to
 --the point of the target, and goes once GATHER_SHARE of its units are within GATHER_REACH of it, or after
 --GATHER_SECONDS; while it gathers the vote is made again at every turn and another target that wins takes its place,
 --none and the gather falls (why=estimate, nobuilder, spots); when the gather starts the scout closest to the point
@@ -68,8 +68,7 @@ local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push
 --the hunts from -3 (military_hunt.lua)
 local FRONT_KEY, BUILDING_KEY, WAIT_KEY = 0, -1, -2
 local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
-local START_ESTIMATE = 1 --the estimate over which the army starts a push (order 39), and fights (order 59)
-MilitaryTM.START_ESTIMATE = START_ESTIMATE --the vote of the push too (order 67)
+local START_ESTIMATE = 1 --the estimate over which the army fights (order 59); a push starts over StartAt (order 75)
 local STEP_OUT = 100 --elmos past the longest range of the enemies that follow the army, where a step goes (order 68)
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
 local SPREAD_FRAMES = 900 --a line spread every 30 seconds (order 42)
@@ -1606,7 +1605,7 @@ function MilitaryTM:pushStart(frame)
 	local seen = self.pushScoutState == "arrived" and "yes"
 		or self.pushScoutState == "going" and "no"
 		or self.pushScoutState
-	local extra = string.format(" scout=%s towers=%d", seen, self:towerMetal(T.x, T.z))
+	local extra = string.format(" scout=%s towers=%d startAt=%.2f", seen, self:towerMetal(T.x, T.z), self:StartAt())
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
 	self:pushVoteLine("start", frame)
 end

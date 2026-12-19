@@ -59,6 +59,9 @@ describe("SGO military_targets", function()
 		}) -- seen now, trust 1 (order 71)
 		buildingstm, builderstm = world.ai.buildingstm, world.ai.builderstm
 		builderstm.FACTION = { builder = "armck" }
+		builderstm.boldNow = function() -- order 75: StartAt 1, as START_ESTIMATE before
+			return 0.5
+		end
 		SPOTS = {}
 		PUSHABLE = {}
 		buildingstm.BaseCentre = function()
