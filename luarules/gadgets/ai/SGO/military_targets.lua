@@ -31,7 +31,8 @@ shard_include("utility")
 
 --The vote (order 67, 3; pushVote), for every candidate:
 --  appetite = log(1 + material) / log(1 + the highest material of the candidates) + choke (1 or 0) + breach (1 or 0);
---  trust = 1 - the age of what we know of the cell (ScoutedAM:Age) / the time the closest enemy army takes to come there
+--  trust = 1 - the age of what we know of the cell (ScoutedAM:Age; 0 if its centre is in our sight or radar now, as
+--  ScoutedAM:Known: order 68) / the time the closest enemy army takes to come there
 --  (the closest blob of the ground that hits the ground, its distance over its speed: blobSpeed), 0 at least; 1 with no
 --  enemy army known (or one with no speed known);
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
@@ -439,7 +440,8 @@ end
 --the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success, defended
 function MilitaryTM:pushSuccess(LINE, T)
 	local estimate, enemy = self:pushEstimate(LINE, T.x, T.z)
-	local age = self.ai.scoutedam:Age(T.i) / Toolbox.SECOND
+	local scoutedam = self.ai.scoutedam
+	local age = scoutedam:Known(T.i, 0) and 0 or scoutedam:Age(T.i) / Toolbox.SECOND --seen now: 0 (order 68)
 	local trust = MilitaryTM.Trust(age, self:enemyArrival(T.x, T.z))
 	T.estimate, T.enemy, T.trust = estimate, enemy, trust
 	T.success = trust > 0 and estimate * trust or 0

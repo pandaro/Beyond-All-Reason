@@ -293,6 +293,24 @@ describe("SGO military_targets", function()
 				assert.near(1, T.success, 1e-9)
 			end)
 
+			it("trust (order 68): a cell in our sight now is age 0, trust 1; one seen 30 s ago, their army at 10 s, 0", function()
+				spot(5, 600, 600)
+				militarytm:pushCandidates()
+				local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+				local x, z = centre(4, 3)
+				world.blobs.G[1] = M.newBlob(40, x, z, 10)
+				local distance = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2)
+				militarytm.blobSpeed = function()
+					return distance / 10 -- 10 s to come
+				end
+				world.ages[T.i] = 30 * 30 -- seen 30 s ago
+				militarytm:pushSuccess(LINE, T)
+				assert.same({ 0, 0 }, { T.trust, T.success })
+				world.covered = { [T.i] = true } -- in our sight now
+				militarytm:pushSuccess(LINE, T)
+				assert.same({ 1, 2 }, { T.trust, T.success })
+			end)
+
 			it("the enemy armies closer to the cell than ours, out of its fight, are in its estimate", function()
 				world.blobs.G[1] = M.newBlob(40, 700, 700, 150) -- closer to 600, 600 than the line
 				world.blobs.G[2] = M.newBlob(41, 100, 100, 1000) -- farther
