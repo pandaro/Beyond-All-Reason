@@ -10,6 +10,7 @@ local KEY_STEP = BuildingsTM.KEY_STEP ---@type integer
 function PlacementTM:initPlaces() --tables used again by every call
 	self.NEAR_CELLS = {} ---@type integer[] the cells where PlaceNear looks
 	self.FREE_PLACES = {} ---@type table[] the free places of BuildingsTM:FreePlaces and NanoPlaces: i, n, score
+	self.ECO_CELLS = {} ---@type integer[] the cells that may open for EcoPlace
 	self.roomRefused = 0 ---@type integer places left by takeNearest for TowerRoom, with the black box (line towertry)
 end
 
@@ -35,6 +36,83 @@ function PlacementTM:Place(role, defID, builderID, UNIT)
 	if i then
 		return buildingstm:takePlace(i, OPEN:Get(i), builderID)
 	end
+end
+
+--order 73 (pandaro: the economy near the nano turrets): a place for defID (of an economy building: energy, converters,
+--storage, fusion) in a cell of the role, promised to builderID, the free one closest to a nano turret of ours finished
+--(the ones within its build distance first), of the cells of the role opened (with same: of the building defID) and of
+--the cells that may open for it (BuildingsTM:candidates), the cell opened if it is that one. Its key, x, z; nil without a
+--nano turret finished, or none, or none could be taken: the caller goes on as before
+function PlacementTM:EcoPlace(role, defID, builderID, UNIT, same)
+	local buildingstm, grid = self.ai.buildingstm, self.ai.gridgm
+	local OPEN, CELLS, PLACES, VIRGIN = buildingstm.OPEN, self.NEAR_CELLS, self.FREE_PLACES, self.ECO_CELLS
+	local NANOS = self.ai.alliesam:List(self.teamId, "nano")
+	if buildingstm:firstCell() == nil then
+		return nil
+	end
+	local count, virgin = 0, 0
+	for _, i in ipairs(OPEN.LIST) do
+		local CELL = OPEN:Get(i)
+		if CELL.role == role and (not same or CELL.defID == defID) then
+			count = count + 1
+			CELLS[count] = i
+		end
+	end
+	local baseX, baseZ = buildingstm:BaseCentre()
+	local found = baseX and buildingstm:candidates(role) or 0
+	if baseX and found == 0 then
+		found = buildingstm:candidates(role, baseX, baseZ, true)
+	end
+	for k = 1, found do
+		local i = buildingstm.CANDIDATES[k] --[[@as integer]]
+		if buildingstm:canOpen(i, role, defID, UNIT) then
+			virgin = virgin + 1
+			VIRGIN[virgin] = i
+		end
+	end
+	local best, bestX, bestZ, bestIn, bestScore = nil, nil, nil, false, math.huge ---@type integer?, number?, number?, boolean, number
+	local isOpen = false
+	for _, NANO in ipairs(NANOS) do
+		local x, z = NANO.x, NANO.z
+		if NANO.finished and x and z then
+			local reach = NANO.UNIT.buildDistance or 0
+			local free = count > 0 and buildingstm:FreePlaces(CELLS, count, defID, x, z, PLACES) or 0
+			for k = 1, free do
+				local distance = -PLACES[k].score
+				local within = distance <= reach * reach
+				if within and not bestIn or within == bestIn and distance < bestScore then
+					best, bestX, bestZ, bestIn, bestScore, isOpen = PLACES[k].i, x, z, within, distance, true
+				end
+			end
+			for k = 1, virgin do
+				local POS = grid.CELLS[VIRGIN[k]].POS
+				local distance = (POS.x - x) ^ 2 + (POS.z - z) ^ 2
+				local within = distance <= reach * reach
+				if within and not bestIn or within == bestIn and distance < bestScore then
+					best, bestX, bestZ, bestIn, bestScore, isOpen = VIRGIN[k], x, z, within, distance, false
+				end
+			end
+		end
+	end
+	if not best or not bestX then
+		return nil
+	end
+	if not isOpen then
+		buildingstm:open(best, role, defID, (buildingstm:NearRole(best, role)))
+	end
+	CELLS[1] = best
+	return self:takeNearest(CELLS, 1, defID, builderID, bestX, bestZ)
+end
+
+--the distance from x, z to the nano turret of ours finished closest to it; -1 if none (the black box, line ecoplace)
+function PlacementTM:NanoDistance(x, z)
+	local least = math.huge
+	for _, NANO in ipairs(self.ai.alliesam:List(self.teamId, "nano")) do
+		if NANO.finished and NANO.x then
+			least = math.min(least, (NANO.x - x) ^ 2 + (NANO.z - z) ^ 2)
+		end
+	end
+	return least < math.huge and math.sqrt(least) or -1
 end
 
 --x, z of the first place of the cell where a lab of defID would open now for the builder of type UNIT whose door opens

@@ -77,6 +77,19 @@ local ROLE_ENERGY = { job = "energy" } --the energy of the role of a builder (ro
 --with the incomes able to pay it in ADVSOL_SECONDS (order 34: nothing on the stores); tied to its own cost, so to every
 --faction and map. Not the wind: the solar is steady
 local ADVSOL_SECONDS = 30 --@tune 15 60
+--order 73: the kinds of the buildings of the economy that tryPlace puts near a nano turret finished (the extractors and the
+--geothermal have a fixed point)
+local ECO_PLACED = {
+	solar = true,
+	wind = true,
+	tide = true,
+	advsol = true,
+	fusion = true,
+	aconverter = true,
+	storage = true,
+	mstorage = true,
+	converter = true,
+} ---@type table<string, boolean>
 local ENERGY_KINDS = { "solar", "advsol", "wind", "tide" } ---@type string[] the buildings of the energy under way
 --the keys of the lists of AlliesAM: the labs (their category of ArmyGM), the units under way
 local LAB_KEY = "factory"
@@ -1194,13 +1207,26 @@ end
 function BuildersTM:tryPlace(builder, kind, defID, role)
 	local placementtm = self.ai.placementtm
 	local key, x, z ---@type integer?, number?, number?
-	if role then
+	local eco = ECO_PLACED[kind]
+	if eco then --order 73 (pandaro): the economy on the place closest to a nano turret finished, if there is one
+		key, x, z = placementtm:EcoPlace(role or kind, defID, builder.id, builder.UNIT, role == nil)
+	end
+	if not key and role then
 		key, x, z = placementtm:NearBase(role, defID, builder)
-	else
+	elseif not key then
 		key, x, z = placementtm:Place(kind, defID, builder.id, builder.UNIT)
 	end
 	if not key then
 		return false
+	end
+	if eco and DebugGM.BLACKBOX then
+		local text = string.format(
+			"def=%s cell=%d nano=%d",
+			self.ai.armygm.DEFS[defID].name,
+			math.floor(key / BuildingsTM.KEY_STEP),
+			placementtm:NanoDistance(x, z)
+		)
+		DebugGM.BB(spGetGameFrame(), self.teamId, "ecoplace", text)
 	end
 	builder:Build(kind, key, defID, x, z)
 	return true

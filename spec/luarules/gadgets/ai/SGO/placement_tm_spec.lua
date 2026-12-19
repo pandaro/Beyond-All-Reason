@@ -40,6 +40,63 @@ describe("SGO PlacementTM", function()
 		return POINT
 	end
 
+	-- order 73 (pandaro): the economy on the free place closest to a nano turret of ours finished
+	describe("the economy near the nano turrets (order 73)", function()
+		local UNIT, buildingstm, first
+
+		local function nano(unitID, X, Z) -- finished in the cell X, Z of the grid
+			SgoTeam.place(world, unitID, "armnanotc", world.grid:GridToIndex(X, Z))
+			SgoTeam.finished(world, unitID)
+		end
+
+		before_each(function()
+			UNIT = world.ai.armygm.UNITS.armck
+			buildingstm = world.ai.buildingstm
+			assert.is_truthy(placementtm:Place("lab", ids.armlab, 99, UNIT)) -- the first cell of the base
+			first = buildingstm:firstCell()
+		end)
+
+		it("none without a nano turret finished: nil, nothing taken; no distance", function()
+			assert.is_nil(placementtm:EcoPlace("solar", ids.armsolar, 98, UNIT, true))
+			assert.equal(-1, placementtm:NanoDistance(500, 500))
+		end)
+
+		for _, step in ipairs({ { 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 } }) do
+			it(
+				string.format(
+					"a nano turret %d, %d cells away: the cell that opens is the closest to it",
+					step[1],
+					step[2]
+				),
+				function()
+					local X, Z = world.grid:IndexToGrid(first)
+					if not world.grid:IsCellInGrid(X + step[1], Z + step[2]) then
+						return
+					end
+					nano(701, X + step[1], Z + step[2])
+					local NANO = world.units[701]
+					local function away(i) -- the distance from the middle of the cell i to the nano turret
+						local POS = world.grid.CELLS[i].POS
+						return math.sqrt((POS.x - NANO.x) ^ 2 + (POS.z - NANO.z) ^ 2)
+					end
+					local least = math.huge
+					for k = 1, buildingstm:candidates("solar") do
+						local i = buildingstm.CANDIDATES[k]
+						if buildingstm:canOpen(i, "solar", ids.armsolar, UNIT) then
+							least = math.min(least, away(i))
+						end
+					end
+					local key, x, z = placementtm:EcoPlace("solar", ids.armsolar, 98, UNIT, true)
+					assert.is_truthy(key)
+					local i = math.floor(key / 256)
+					assert.equal("solar", buildingstm.OPEN:Get(i).role)
+					assert.near(least, away(i), 1e-9)
+					assert.near(math.sqrt((x - NANO.x) ^ 2 + (z - NANO.z) ^ 2), placementtm:NanoDistance(x, z), 1e-9)
+				end
+			)
+		end
+	end)
+
 	describe("the road of a builder (order 31)", function()
 		local function threatAt(x, z)
 			world.threat[world.grid:RawPosToIndex(x, z)] = 10
