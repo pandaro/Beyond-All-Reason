@@ -487,6 +487,13 @@ local function newSpring(world)
 		GetGroundHeight = function()
 			return 10
 		end,
+		-- order 67: the cells of world.covered (cell -> true) in our sight, none in our radar
+		IsPosInLos = function(x, _, z)
+			return world.covered ~= nil and world.covered[world.grid:RawPosToIndex(x, z)] == true
+		end,
+		IsPosInRadar = function()
+			return false
+		end,
 		-- the side of a team in the lobby: world.sides, else random; dead in world.deadTeams
 		GetTeamInfo = function(teamId)
 			return teamId, 0, world.deadTeams[teamId] == true, true, world.sides[teamId] or "random", 0

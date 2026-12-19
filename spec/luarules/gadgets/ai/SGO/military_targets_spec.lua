@@ -206,4 +206,125 @@ describe("SGO military_targets", function()
 			assert.near(95, militarytm.PUSH_TARGET_AT[cell(3, 3)].material, 1e-9)
 		end)
 	end)
+
+	describe("the vote (3)", function()
+		it("appetite: the richest 1, nothing 0, choke and breach 1 each more", function()
+			local Appetite = militarytm.Appetite
+			assert.same({ 1, 0, 2, 3 }, { Appetite(500, 500, 0, 0), Appetite(0, 500, 0, 0), Appetite(0, 500, 1, 1), Appetite(500, 500, 1, 1) })
+			assert.near(math.log(51) / math.log(501), Appetite(50, 500, 0, 0), 1e-9)
+		end)
+
+		it("trust: age 0 is 1, the age of the arrival 0, no enemy army 1", function()
+			assert.same({ 1, 0, 1, 0.5 }, { militarytm.Trust(0, 30), militarytm.Trust(30, 30), militarytm.Trust(30, nil), militarytm.Trust(15, 30) })
+			assert.equal(0, militarytm.Trust(60, 30)) -- not under 0
+		end)
+
+		it("boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.17; from 0 to 1", function()
+			local Boldness = militarytm.Boldness
+			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
+			assert.near(1 / 6, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
+			assert.same({ 0, 1 }, { Boldness(0, 0, 0, 0, 0, 0, -2), Boldness(1, 1, 1, 1, 1, 1, 2) })
+		end)
+
+		it("vote: with boldness 1 the distance does not count; with 0 the farthest is 0", function()
+			assert.same({ 1.5, 1.5, 0, 0.75 }, {
+				militarytm.VoteOf(1.5, 1, 1),
+				militarytm.VoteOf(1.5, 1, 0),
+				militarytm.VoteOf(1.5, 0, 1),
+				militarytm.VoteOf(1.5, 0, 0.5),
+			})
+		end)
+
+		it("the signals: mex, advantage, labs, tech now; area and cover once a minute", function()
+			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
+			alliesam.TEAMS = { SgoTeam.TEAM }
+			alliesam.List = function(_, _, key)
+				return key == "mex" and { { finished = true }, { finished = true }, { finished = false } } or {}
+			end
+			world.ai.ecoam.SPOTS = { { state = "enemy" }, { state = "enemy" }, { state = "free" } }
+			local PW, ZEUS = world.DEFS[world.ids.armpw], world.DEFS[world.ids.armzeus]
+			ZEUS.techLevel = 2
+			alliesam.ALL = { { finished = true, UNIT = PW }, { finished = true, UNIT = PW } }
+			world.enemies[1] = { id = 901, UNIT = ZEUS, INDEX = cell(4, 3) }
+			enemyam.ArmyMetal = function()
+				return 2 * PW.metalCost
+			end
+			building("armlab", 4, 3)
+			local BOLD = militarytm:boldSignals()
+			assert.same({ 0.5, 0.5, 1 }, { BOLD.mex, BOLD.advantage, BOLD.labs })
+			assert.equal(-1, BOLD.tech) -- 1 against 2
+			world.covered = { [cell(1, 1)] = true, [cell(2, 1)] = true, [cell(3, 1)] = true }
+			assert.is_true(militarytm:lookBoldness(100))
+			assert.same({ 3 / 12, 8 / 12 }, { BOLD.cover, BOLD.area }) -- rows 1 and 2 behind the line
+			world.covered = {}
+			assert.is_false(militarytm:lookBoldness(100 + 1799))
+			assert.equal(3 / 12, BOLD.cover)
+		end)
+
+		describe("at the line", function()
+			local LINE, estimate
+			before_each(function()
+				LINE = { x = 400, z = 400, force = 300, MEMBERS = {}, count = 0, hitFrame = 0, hitRange = 0 }
+				estimate = 2
+				militarytm.Estimate = function(self)
+					self.FIGHT = self.FIGHT or self:newFight()
+					self.FIGHT.radius, self.FIGHT.ours, self.FIGHT.enemy = 0, 300, 300 / estimate
+					return estimate
+				end
+				militarytm.layerAt = function()
+					return "G"
+				end
+				world.ai.builderstm.LIST = { { isCommander = true, ready = true } } -- who takes a spot
+			end)
+
+			it("success: trust 0.5 halves the estimate", function()
+				spot(5, 600, 600)
+				militarytm:pushCandidates()
+				local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+				local x, z = centre(4, 3)
+				world.blobs.G[1] = M.newBlob(40, x, z, 10) -- far from the cell: not in the estimate
+				militarytm.blobSpeed = function()
+					return 10
+				end
+				local arrival = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2) / 10
+				world.ages[T.i] = arrival / 2 * 30 -- frames
+				militarytm:pushSuccess(LINE, T)
+				assert.near(0.5, T.trust, 1e-9)
+				assert.near(1, T.success, 1e-9)
+			end)
+
+			it("the enemy armies closer to the cell than ours, out of its fight, are in its estimate", function()
+				world.blobs.G[1] = M.newBlob(40, 700, 700, 150) -- closer to 600, 600 than the line
+				world.blobs.G[2] = M.newBlob(41, 100, 100, 1000) -- farther
+				local value, enemy = militarytm:pushEstimate(LINE, 600, 600)
+				assert.same({ 1, 300 }, { value, enemy })
+			end)
+
+			it("the target: the best vote tried; the closest of two free spots", function()
+				spot(5, 600, 600)
+				spot(6, 900, 700)
+				local count, T = militarytm:pushVote(LINE)
+				assert.same({ 2, cell(3, 3) }, { count, T.i })
+				assert.same({ cell(3, 3), cell(4, 3) }, { militarytm.PUSH_TARGETS[1].i, militarytm.PUSH_TARGETS[2].i })
+			end)
+
+			it("over 1 only; ENTER under an enemy tower; where it builds a builder of the push", function()
+				spot(5, 600, 600)
+				estimate = 1
+				local count, T, why = militarytm:pushVote(LINE)
+				assert.same({ 1, nil, "estimate" }, { count, T, why })
+				estimate = 1.2
+				world.ai.threatam.ThreatParts = function()
+					return 100, 0
+				end
+				assert.is_nil(select(2, militarytm:pushVote(LINE))) -- under ENTER (1.5 in the specs)
+				estimate = 1.6
+				assert.is_not_nil(select(2, militarytm:pushVote(LINE)))
+				world.ai.builderstm.LIST = {}
+				assert.same({ 1, nil, "nobuilder" }, { militarytm:pushVote(LINE) })
+				building("armfus", 2, 3) -- destroyed, with no builder: tried
+				assert.equal(cell(2, 3), select(2, militarytm:pushVote(LINE)).i)
+			end)
+		end)
+	end)
 end)

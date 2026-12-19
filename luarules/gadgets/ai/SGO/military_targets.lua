@@ -1,3 +1,5 @@
+shard_include("utility")
+
 --the targets of a push (order 67, pandaro: the pushes vote their target), methods of MilitaryTM.
 --The candidates (pushCandidates): cells of the grid (GridGM), in our lane and past the line as the spots of a push of
 --order 53, each with one or more of these things:
@@ -27,6 +29,29 @@
 --commander * COMMANDER_PART. What we gain: a spot of a push (free, or of the enemy: we take it after) as an extractor
 --of ours with our builder of the faction in place of theirs; a geo so with our geothermal; the wrecks their metal
 
+--The vote (order 67, 3; pushVote), for every candidate:
+--  appetite = log(1 + material) / log(1 + the highest material of the candidates) + choke (1 or 0) + breach (1 or 0);
+--  trust = 1 - the age of what we know of the cell (ScoutedAM:Age) / the time the closest enemy army takes to come there
+--  (the closest blob of the ground that hits the ground, its distance over its speed: blobSpeed), 0 at least; 1 with no
+--  enemy army known (or one with no speed known);
+--  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
+--  that fight: pushEstimate) * trust. It is tried over START_ESTIMATE, over ENTER if an enemy tower known covers the
+--  point (towerAt), as before; one that builds only with a builder of the push (pushBuilder);
+--  boldness, from 0 to 1 = (mex + advantage + area + cover + labs + target + tech) / 6 (boldSignals): mex our
+--  extractors finished (of the alliance) over them and the enemy ones (EcoAM, the spots of the enemy); advantage the
+--  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
+--  the pile); area the cells behind our line (Passed) over the cells our builder of the faction reaches from the base;
+--  cover the cells in our radar or sight over all (area and cover once a minute: lookBoldness); labs the enemy labs known
+--  over the enemy teams alive, 1 at most; target 1 with no enemy there, else 1 - 1 / success, 0 at least; tech the level
+--  of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1 with
+--  none), from -2 to 2 (pandaro: a T2 alone weighs little);
+--  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
+--  the one from the middle of our base, each over the highest of the candidates.
+--The target is the candidate tried with the highest vote. VOTE_MODE: "log" (this one); "sum" (off): material / the
+--highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
+--no success in it; "split" (off): as "log", with material / the highest in place of the logarithm
+
+local VOTE_MODE = "log" --@tune log sum split
 local ENERGY_METAL = 65 --energy for a metal (pandaro: energy / 65)
 local RADAR_PART = 0.01 --of the radar range, in metal (pandaro)
 local JAMMER_PART = 0.02 --of the jamming range, in metal (pandaro)
@@ -52,6 +77,9 @@ function MilitaryTM:initTargets()
 	self.PUSH_TARGET_AT = {} ---@type table<integer, table?> cell -> its candidate in PUSH_TARGETS
 	self.CANDIDATE_SPOTS, self.CANDIDATE_GEOS = {}, {} ---@type integer[], integer[] of PushSpots and PushGeos
 	self.ENEMY_POWER = {} ---@type table<string, number> side and level -> build power (enemyBuildPower)
+	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
+	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
+	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, labs = 0, tech = 0, frame = -math.huge }
 end
 
 --the candidate of the cell i, a new one if it has none; its point the centre of the cell until a thing gives another
@@ -313,4 +341,254 @@ function MilitaryTM.KindOf(T)
 		end
 	end
 	return name or "none"
+end
+
+-- the vote (3)
+
+local mathLog, mathMax, mathMin, mathSqrt = math.log, math.max, math.min, math.sqrt
+local HUGE = math.huge
+local MOBILE = { "G", "A", "S" } --the mobile kinds of BlobsAM
+
+--the appetite of a candidate: its material over the highest (by their logarithm, or as they are with split), choke, breach
+function MilitaryTM.Appetite(material, most, choke, breach, split)
+	local part = 0
+	if most > 0 and split then
+		part = material / most
+	elseif most > 0 then
+		part = mathLog(1 + material) / mathLog(1 + most)
+	end
+	return part + choke + breach
+end
+
+--the trust in what we know of a cell, the age of it and the time the enemy army takes to come, in seconds (nil: none)
+function MilitaryTM.Trust(age, arrival)
+	if not arrival or arrival == HUGE then
+		return 1
+	elseif arrival <= 0 then
+		return 0
+	end
+	return mathMax(0, 1 - age / arrival)
+end
+
+--the boldness from its signals (see the top), from 0 to 1
+function MilitaryTM.Boldness(mex, advantage, area, cover, labs, target, tech)
+	return mathMin(1, mathMax(0, (mex + advantage + area + cover + labs + target + tech) / 6))
+end
+
+--the vote of log and split
+function MilitaryTM.VoteOf(appetite, boldness, distance)
+	return appetite * (1 - (1 - boldness) * distance)
+end
+
+--an enemy tower known covers x, z for the builder of the faction (ThreatAM:ThreatParts, static)
+function MilitaryTM:towerAt(x, z)
+	local FACTION = self.ai.builderstm.FACTION ---@type table?
+	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	return UNIT ~= nil and i ~= nil and self.ai.threatam:ThreatParts(UNIT, i) > 0
+end
+
+--the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight
+--that are closer to x, z than the middle of the line, all that they hit of its layer. The estimate, and the metal of the
+--enemy in it
+function MilitaryTM:pushEstimate(LINE, x, z)
+	local estimate = self:Estimate(LINE, x, z, nil)
+	local FIGHT = self.FIGHT
+	if not FIGHT then
+		return estimate, 0
+	end
+	local layer, ours, enemy = self:layerAt(LINE, x, z), FIGHT.ours, FIGHT.enemy
+	local far = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
+	local more = 0
+	for _, kind in ipairs(MOBILE) do
+		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
+			local threat = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
+			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
+			if closer and not self:inFight(BLOB, x, z, FIGHT.radius, layer) then
+				more = more + threat
+			end
+		end
+	end
+	if more == 0 then
+		return estimate, enemy
+	end
+	return ours / (enemy + more), enemy + more
+end
+
+--the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
+--if its speed is not known. The speeds of the blobs kept in BLOB_SPEED for a vote
+function MilitaryTM:enemyArrival(x, z)
+	local best, least = nil, HUGE ---@type table?, number
+	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z)
+		if BLOB.KNOWN.THREAT.G + BLOB.GUESS.THREAT.G > 0 and distance < least then
+			best, least = BLOB, distance
+		end
+	end
+	if not best then
+		return nil
+	end
+	local speed = self.BLOB_SPEED[best.id]
+	if not speed then
+		speed = self:blobSpeed(best)
+		self.BLOB_SPEED[best.id] = speed
+	end
+	return speed > 0 and mathSqrt(least) / speed or nil
+end
+
+--the success of the push of the line at the candidate (see the top), in T: estimate, enemy, trust, success, defended
+function MilitaryTM:pushSuccess(LINE, T)
+	local estimate, enemy = self:pushEstimate(LINE, T.x, T.z)
+	local age = self.ai.scoutedam:Age(T.i) / Toolbox.SECOND
+	local trust = MilitaryTM.Trust(age, self:enemyArrival(T.x, T.z))
+	T.estimate, T.enemy, T.trust = estimate, enemy, trust
+	T.success = trust > 0 and estimate * trust or 0
+	T.defended = self:towerAt(T.x, T.z)
+	return T.success
+end
+
+local function level(UNIT) --of a unit in the tech: 1 to 3, as Players.Facts
+	return mathMin(3, mathMax(1, math.floor(UNIT.techLevel or 1)))
+end
+
+local function isArmy(UNIT) --a mobile unit that shoots, not a commander (EnemyAM)
+	return not UNIT.isImmobile and (UNIT.maxRange or 0) > 0 and UNIT.category ~= "commander"
+end
+
+--the signals of the boldness but target (see the top), in BOLD; area and cover of the last lookBoldness
+function MilitaryTM:boldSignals()
+	local BOLD, alliesam, enemyam = self.BOLD, self.ai.alliesam, self.ai.enemyam
+	local mex, ours, oursLevel = 0, 0, 0
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, "mex")) do
+			mex = mex + (CARD.finished and 1 or 0)
+		end
+	end
+	for _, CARD in ipairs(alliesam.ALL) do
+		local UNIT = CARD.UNIT
+		if CARD.finished and UNIT and isArmy(UNIT) then
+			ours, oursLevel = ours + UNIT.metalCost, oursLevel + UNIT.metalCost * level(UNIT)
+		end
+	end
+	local theirMex = 0
+	for _, SPOT in ipairs(self.ai.ecoam.SPOTS or {}) do
+		theirMex = theirMex + (SPOT.state == "enemy" and 1 or 0)
+	end
+	local theirs, theirsLevel = 0, 0
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local UNIT = ENEMY.UNIT
+		if type(UNIT) == "table" and isArmy(UNIT) then
+			theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
+		end
+	end
+	for _, UNIT in pairs(enemyam.PILE_UNIT or {}) do
+		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
+	end
+	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
+	local labs, alive = 0, 0
+	for _, BUILDING in pairs(enemyam.STATICS or {}) do
+		labs = labs + (BUILDING.UNIT.isFactory and 1 or 0)
+	end
+	for _, team in ipairs(enemyam.ENEMY_LIST) do
+		alive = alive + ((enemyam.DEAD and enemyam.DEAD[team]) and 0 or 1)
+	end
+	BOLD.mex = mex + theirMex > 0 and mex / (mex + theirMex) or 0
+	BOLD.advantage = ours + army > 0 and ours / (ours + army) or 0
+	BOLD.labs = alive > 0 and mathMin(1, labs / alive) or 0
+	local oursTech = ours > 0 and oursLevel / ours or 1
+	BOLD.tech = oursTech - (theirs > 0 and theirsLevel / theirs or 1)
+	return BOLD
+end
+
+--area and cover of the boldness (see the top), once a minute; true if made again
+function MilitaryTM:lookBoldness(frame)
+	local BOLD = self.BOLD
+	if frame < BOLD.frame + Toolbox.MINUTE then
+		return false
+	end
+	BOLD.frame = frame
+	local grid, buildingstm, mapgm = self.ai.gridgm, self.ai.buildingstm, self.ai.mapgm
+	local FACTION = self.ai.builderstm.FACTION ---@type table?
+	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
+	local baseX, baseZ = buildingstm:BaseCentre()
+	local allyId, behind, reached, covered = self.ai.allyId, 0, 0, 0
+	for i = 1, grid.gridArea do
+		local POS = grid.CELLS[i].POS
+		if UNIT and baseX and mapgm:Reachable(UNIT.mtype, baseX, baseZ, POS.x, POS.z) then
+			reached = reached + 1
+			behind = behind + (buildingstm:Passed(POS.x, POS.z) == true and 1 or 0)
+		end
+		local seen = Spring.IsPosInLos(POS.x, POS.y, POS.z, allyId) or Spring.IsPosInRadar(POS.x, POS.y, POS.z, allyId)
+		covered = covered + (seen and 1 or 0)
+	end
+	BOLD.area = reached > 0 and behind / reached or 0
+	BOLD.cover = covered / grid.gridArea
+	return true
+end
+
+--the boldness of a candidate T (target: see the top) with the signals of BOLD
+function MilitaryTM:boldnessOf(T)
+	local BOLD = self.BOLD
+	local target = T.enemy <= 0 and 1 or (T.success > 0 and mathMax(0, 1 - 1 / T.success) or 0)
+	T.target = target
+	return MilitaryTM.Boldness(BOLD.mex, BOLD.advantage, BOLD.area, BOLD.cover, BOLD.labs, target, BOLD.tech)
+end
+
+local function byVote(a, b) --of two with the same vote, the one with more material (Utility.Sort)
+	return a.material > b.material
+end
+
+--the vote of the candidates of the line (see the top): PUSH_TARGETS by the vote, the best first, each with try (it
+--may be tried). How many, and the target (the first tried; nil if none) and why none (estimate, nobuilder)
+function MilitaryTM:pushVote(LINE)
+	local count = self:pushCandidates()
+	if count == 0 then
+		return 0, nil, nil
+	end
+	local SPEED = self.BLOB_SPEED
+	for id in pairs(SPEED) do
+		SPEED[id] = nil
+	end
+	self:lookBoldness(Spring.GetGameFrame())
+	self:boldSignals()
+	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local TARGETS, most, armyMost, baseMost = self.PUSH_TARGETS, 0, 0, 0
+	for n = 1, count do
+		local T = TARGETS[n]
+		self:pushSuccess(LINE, T)
+		T.armyD = mathSqrt(Toolbox.DistanceSquared(LINE.x, LINE.z, T.x, T.z))
+		T.baseD = mathSqrt(Toolbox.DistanceSquared(baseX, baseZ, T.x, T.z))
+		most, armyMost, baseMost = mathMax(most, T.material), mathMax(armyMost, T.armyD), mathMax(baseMost, T.baseD)
+	end
+	local builder, reason = nil, "estimate" ---@type boolean?, string
+	for n = 1, count do
+		local T = TARGETS[n]
+		local fromArmy = armyMost > 0 and T.armyD / armyMost or 0
+		local fromBase = baseMost > 0 and T.baseD / baseMost or 0
+		T.distance = (fromArmy + fromBase) / 2
+		T.boldness = self:boldnessOf(T)
+		if VOTE_MODE == "sum" then
+			T.appetite = MilitaryTM.Appetite(T.material, most, T.choke, T.breach, true)
+			T.vote = T.appetite + (1 - fromArmy) + (1 - fromBase)
+		else
+			T.appetite = MilitaryTM.Appetite(T.material, most, T.choke, T.breach, VOTE_MODE == "split")
+			T.vote = MilitaryTM.VoteOf(T.appetite, T.boldness, T.distance)
+		end
+		T.score = T.vote
+		local limit = T.defended and MilitaryTM.ENTER or MilitaryTM.START_ESTIMATE
+		T.try = T.success > limit and T.i ~= self.pushSkip
+		if T.try and MilitaryTM.TargetBuilds(T) then
+			if builder == nil then
+				builder = self:pushBuilder()
+			end
+			T.try, reason = builder, builder and reason or "nobuilder"
+		end
+	end
+	Utility.Sort(TARGETS, count, byVote)
+	for n = 1, count do
+		if TARGETS[n].try then
+			return count, TARGETS[n], nil
+		end
+	end
+	return count, nil, reason
 end

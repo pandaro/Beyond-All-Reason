@@ -55,6 +55,7 @@ local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push
 local FRONT_KEY, BUILDING_KEY, WAIT_KEY = 0, -1, -2
 local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
 local START_ESTIMATE = 1 --the estimate over which the army starts a push (order 39), and fights (order 59)
+MilitaryTM.START_ESTIMATE = START_ESTIMATE --the vote of the push too (order 67)
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
 local SPREAD_FRAMES = 900 --a line spread every 30 seconds (order 42)
 
