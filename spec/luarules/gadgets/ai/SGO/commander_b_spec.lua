@@ -955,7 +955,28 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("step=2 name=front from=3 why=breach"))
 		end)
 
-		it("home with the army back or an enemy of level 3 seen; at the front again after", function()
+		-- order 68 (pandaro): no more home with the army back; an LLT at its step, once a step
+		it("the army back at a step: at the front, an LLT there once; behind the army after", function()
+			militarytm.army, militarytm.backX, militarytm.backZ = "back", 600, 384
+			assert.equal(2, turn())
+			assert.is_true(commander:Job())
+			assert.same({ "llt", "commander:steptower" }, { commander.job, commander.need })
+			local _, x, z = (function()
+				local ORDER = world.orders[#world.orders]
+				return ORDER.commands[1], ORDER.params[1][1], ORDER.params[1][3]
+			end)()
+			assert.is_true((x - 600) ^ 2 + (z - 384) ^ 2 <= 256 * 256)
+			builderstm:release(commander)
+			commander:Job() -- the same step: behind the army
+			assert.equal("commander:army", commander.need)
+			militarytm.backX = 500 -- the next step: another LLT
+			builderstm:release(commander)
+			commander:Job()
+			assert.equal("commander:steptower", commander.need)
+			assert.equal(0, lines("step=4"))
+		end)
+
+		it("home with an enemy of level 3 seen; at the front again after", function()
 			local jobs = 0
 			builderstm.intentJob = function(_, unit, noMex)
 				jobs = jobs + 1
@@ -963,18 +984,15 @@ describe("SGO CommanderB (order 49)", function()
 				unit.job = "intent"
 				return noMex
 			end
-			militarytm.army = "back"
-			assert.same({ 4, "intent", "home" }, { turn(), commander.job, builderstm:limitOf(commander) })
-			assert.equal(1, lines("commander unit=10 step=4 name=home from=2 why=back x=384 z=384 armyx=900 armyz=384"))
-			militarytm.army = "line"
 			world.armyLevel = 3
-			assert.equal(4, turn())
+			assert.same({ 4, "intent", "home" }, { turn(), commander.job, builderstm:limitOf(commander) })
+			assert.equal(1, lines("commander unit=10 step=4 name=home from=2 why=t3 x=384 z=384 armyx=900 armyz=384"))
 			world.armyLevel = 2
 			assert.same({ 2, "commander:army" }, { turn(), commander.need })
 			assert.equal(1, lines("step=2 name=front from=4 why=line"))
 			world.armyLevel = 3
 			assert.equal(4, turn())
-			assert.equal(1, lines("step=4 name=home from=2 why=t3"))
+			assert.equal(2, lines("step=4 name=home from=2 why=t3"))
 			builderstm.intentJob = function()
 				return false
 			end

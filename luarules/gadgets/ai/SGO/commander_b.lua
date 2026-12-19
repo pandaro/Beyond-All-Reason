@@ -26,8 +26,10 @@ shard_include("builders_b")
 --of the army (notPast). Out of a push it does not follow: it waits at the cell of its section of the line closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
 --is closed (openBreach, looked at every HELP_RECHECK)
---4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with the army back or an enemy
---unit of level 3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again.
+--4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
+--3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
+--with the army back at a step (MilitaryTM backX), it makes an LLT there once a step (stepTower), behind the army at its
+--place as always.
 --A point of the front line of the alliance as expander (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees as every builder (BuildersTM:flee, order 50)
 --The dgun (order 52, pandaro), at every turn, at any step and fleeing too (dgun): see there; why it does not fire, in
@@ -77,6 +79,7 @@ function CommanderB:Init()
 	self.pushing = false ---@type boolean order 64: it follows the push (pushTurn)
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
 	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
+	self.stepX, self.stepZ = nil, nil ---@type number?, number? the step of the army of its last LLT (stepTower, order 68)
 	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
 	--along it (notPast)
 	self.baseX, self.baseZ, self.wayX, self.wayZ, self.depth = 0, 0, 1, 0, 0 ---@type number, number, number, number, number
@@ -95,15 +98,14 @@ function CommanderB:StepName()
 	return STEPS[self.step]
 end
 
---the step that can be now, and why it changes (see the top): tower (out of the expansion); back, t3 (home); t2mex;
---line (home no more), none or breach (no T2 of the extractors to follow)
+--the step that can be now, and why it changes (see the top): tower (out of the expansion); t3 (home); t2mex; line
+--(home no more), none or breach (no T2 of the extractors to follow)
 function CommanderB:nextStep(frame)
 	if self.step == 1 then
 		return self.towerAhead and 2 or 1, self.towerAhead and "tower" or nil
 	end
-	local back = self.ai.militarytm.army == "back"
-	if back or self.ai.enemyam:ArmyLevel() >= 3 then
-		return 4, back and "back" or "t3"
+	if self.ai.enemyam:ArmyLevel() >= 3 then
+		return 4, "t3"
 	end
 	local leader, why = self:t2MexLeader(frame)
 	if leader then
@@ -237,7 +239,7 @@ function CommanderB:Job()
 		return true
 	elseif self.step == 4 then
 		return self:homeJob()
-	elseif self:armyJob() then
+	elseif self:stepTower() or self:armyJob() then
 		return true
 	end
 	self.armyX = nil
@@ -270,6 +272,22 @@ function CommanderB:homeJob()
 	if x and baseX and not builderstm:InBase(x, z) then
 		self:walkTo(baseX, baseZ)
 	end
+	return true
+end
+
+--order 68 (pandaro): at the front, the army back at a step (MilitaryTM backX, backStep), an LLT there, on the free
+--place of the role outpost closest to it (BuildersTM:tryOutpost), once a step; true if taken
+function CommanderB:stepTower()
+	local militarytm = self.ai.militarytm
+	local x, z = militarytm.backX, militarytm.backZ
+	if militarytm.army ~= "back" or not x or x == self.stepX and z == self.stepZ then
+		return false
+	end
+	self.stepX, self.stepZ = x, z
+	if not self.ai.builderstm:tryOutpost(self, "llt", x, z) then
+		return false
+	end
+	self.need = "commander:steptower"
 	return true
 end
 

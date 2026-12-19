@@ -1225,59 +1225,121 @@ describe("SGO military_escort", function()
 			end
 		)
 
-		it(
-			"on the line under EXIT: stays while a tower reaches the line there, else back; tower by tower to the base",
-			function()
+		-- order 68 (pandaro): the retreat by steps, in place of backPoint; the base at 300, 300
+		describe("the steps back", function()
+			local LINE, BLOB, A ---@type table, table, integer
+			local function fight(frame)
+				LINE.fighting, LINE.fightFrame = true, frame - militarytm.MIN_ENGAGE
+				LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 3, 0, 0, 0
+			end
+			local function enemyAt(x) -- the blob that follows, range 600, at x, 300
+				BLOB.POS.x = x
+			end
+
+			before_each(function()
 				postTurn()
-				local LINE = frontLine(3)
-				LINE.x, LINE.z = 1500, 500 -- the fight (its blob gone: the middle of the line); the cell 700, 500 closest
-				local A, B, C = M.newID(), M.newID(), M.newID()
+				LINE = frontLine(3)
+				LINE.x, LINE.z = 1100, 300 -- the army; the cell of the line closest to it 700, 500
+				A = M.newID()
 				SgoTeam.place(world, A, "armllt", 1, 700, 400) -- reaches the cell (430)
-				SgoTeam.place(world, B, "armllt", 1, 300, 700) -- it does not
-				SgoTeam.place(world, C, "armllt", 1, 150, 150) -- closer to the base than B
-				local function fight(frame)
-					LINE.fighting, LINE.fightFrame = true, frame - militarytm.MIN_ENGAGE
-					LINE.units, LINE.blobMetal, LINE.killed, LINE.lost = 3, 0, 0, 0
-				end
+				BLOB = M.newBlob(40, 1900, 300, 100) -- 800 from the army
+				BLOB.KNOWN.RANGE.G = 600
+				world.blobs.G[1] = BLOB
+			end)
+
+			it("on the line under EXIT: stays while a tower reaches the line there, else a step", function()
 				fight(2000)
 				estimate = 0.95
-				world.units[A].dead = true
-				assert.is_false(militarytm:armyFight(LINE, 2000)) -- between EXIT and 1 without a tower: it stays
-				world.units[A].dead = nil
+				assert.is_false(militarytm:armyFight(LINE, 2000)) -- between EXIT and 1: it fights
 				estimate = 0.4
-				assert.is_false(militarytm:armyFight(LINE, 2000)) -- under EXIT, the tower alive: it stays
+				assert.is_false(militarytm:armyFight(LINE, 2000)) -- the tower: it stays
 				assert.equal("line", militarytm.army)
-				world.units[A].dead = true -- the tower falls: back to the tower closest to the fight, toward the base
+				world.units[A].dead = true
 				assert.is_true(militarytm:armyFight(LINE, 2000))
-				assert.same({ "back", 300, 700, B, false }, {
+				-- range 600 + 100: 700 from the enemy, on the way to the base
+				assert.same({ "back", 1200, 300, 0, false }, {
 					militarytm.army,
 					militarytm.backX,
 					militarytm.backZ,
 					militarytm.backTower,
 					LINE.fighting,
 				})
-				assert.equal(
-					1,
-					#M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.40 tower=" .. B)
-				)
-				fight(2100)
-				assert.is_false(militarytm:armyFight(LINE, 2100)) -- back, its tower alive: it stays
-				world.units[B].dead = true -- the second tower falls: the next
-				assert.is_true(militarytm:armyFight(LINE, 2100))
-				assert.same({ 150, 150, C }, { militarytm.backX, militarytm.backZ, militarytm.backTower })
-				assert.equal(1, #M.lines("frontline from=back to=back why=torre units=3 estimate=0.40 tower=" .. C))
-				world.units[C].dead = true
+				assert.same({ 1200, 300 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+				assert.equal(1, #M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.40 tower=0"))
+				assert.equal(1, #M.lines("backstep from=line x=1200 z=300 range=600 estimate=0.40 why=step"))
+			end)
+
+			it("reached, still under EXIT: another step; over 1: it holds; at the middle of the base at most", function()
+				world.units[A].dead = true
+				fight(2000)
+				estimate = 0.4
+				militarytm:armyFight(LINE, 2000)
+				LINE.x = 1200
+				enemyAt(1500) -- they reach it
 				fight(2200)
+				estimate = 1.2 -- over 1: it holds there, once
+				assert.is_false(militarytm:armyFight(LINE, 2200))
+				assert.is_false(militarytm:armyFight(LINE, 2200))
+				assert.equal(1, #M.lines("backstep from=line x=1200 z=300 range=600 estimate=1.20 why=hold"))
+				assert.same({ "back", 1200 }, { militarytm.army, militarytm.backX })
+				estimate = 0.4 -- under EXIT: the next step
 				assert.is_true(militarytm:armyFight(LINE, 2200))
-				assert.same({ 300, 300, 0 }, { militarytm.backX, militarytm.backZ, militarytm.backTower })
-				fight(2300)
-				assert.is_false(militarytm:armyFight(LINE, 2300)) -- the middle of the base: the last
+				assert.same({ 800, 300 }, { militarytm.backX, militarytm.backZ })
+				assert.equal(1, #M.lines("frontline from=back to=back why=passo units=3 estimate=0.40"))
+				assert.equal(1, #M.lines("backstep from=line x=800 z=300 range=600 estimate=0.40 why=step"))
+				enemyAt(900) -- closer to the base than 700: the middle of the base
+				fight(2400)
+				assert.is_true(militarytm:armyFight(LINE, 2400))
+				assert.same({ 300, 300 }, { militarytm.backX, militarytm.backZ })
+				assert.equal(1, #M.lines("backstep from=line x=300 z=300 range=600 estimate=0.40 why=limit"))
+				fight(2600)
+				assert.is_false(militarytm:armyFight(LINE, 2600)) -- the last
 				LINE.fighting, estimate = false, 1.5 -- back: no gather nor push
-				militarytm:pushStart(2400)
+				militarytm:pushStart(2800)
 				assert.is_nil(militarytm.gatherX)
 				assert.equal(1, #M.lines("pushwait why=back"))
-			end
-		)
+			end)
+
+			it("a step a tower of ours reaches stands at it: it stays while the tower is alive", function()
+				world.units[A].dead = true
+				fight(2000)
+				estimate = 0.4
+				militarytm:armyFight(LINE, 2000)
+				local B = M.newID()
+				SgoTeam.place(world, B, "armllt", 1, 800, 200) -- reaches 800, 300
+				enemyAt(1500)
+				fight(2200)
+				assert.is_true(militarytm:armyFight(LINE, 2200))
+				assert.same({ 800, B }, { militarytm.backX, militarytm.backTower })
+				fight(2400)
+				assert.is_false(militarytm:armyFight(LINE, 2400))
+				world.units[B].dead = true
+				assert.is_true(militarytm:armyFight(LINE, 2400))
+			end)
+
+			it("after a push: steps toward the old line, never past it, then on the line", function()
+				militarytm.army = "push"
+				setPush(5)
+				fight(2000)
+				estimate = 0.4
+				assert.is_true(militarytm:armyFight(LINE, 2000))
+				assert.is_nil(pushed())
+				assert.same({ "back", 1200, 300 }, { militarytm.army, militarytm.backX, militarytm.backZ })
+				assert.equal(1, #M.lines("frontline from=push to=back why=svantaggio"))
+				assert.equal(1, #M.lines("backstep from=push x=1200 z=300 range=600 estimate=0.40 why=step"))
+				enemyAt(1200) -- the step at 500, 300 is past the line (700, 500): the line
+				fight(2200)
+				assert.is_true(militarytm:armyFight(LINE, 2200))
+				assert.same({ "line", nil, 700, 500 }, {
+					militarytm.army,
+					militarytm.backX,
+					militarytm.POST_X[0],
+					militarytm.POST_Z[0],
+				})
+				assert.equal(1, #M.lines("backstep from=push x=700 z=500 range=600 estimate=0.40 why=limit"))
+				assert.equal(1, #M.lines("frontline from=back to=line why=svantaggio"))
+			end)
+		end)
 
 		-- order 54: the front where it would go now, not where it stood back
 		it("back, quiet, over 1 at the front where it is now and where it stands: on the line", function()
@@ -1399,14 +1461,6 @@ describe("SGO military_escort", function()
 			world.blobs.G[1] = nil -- the blob gone: at the middle of the line
 			militarytm:fightEstimate(LINE)
 			assert.same({ 300, 300 }, { AT[2], AT[3] })
-		end)
-
-		it("stands back to the tower closest to the fight, toward the base (order 42)", function()
-			local near, other, past = M.newID(), M.newID(), M.newID()
-			SgoTeam.place(world, near, "armllt", 1, 800, 300)
-			SgoTeam.place(world, other, "armllt", 1, 400, 700)
-			SgoTeam.place(world, past, "armllt", 1, 1100, 300) -- farther from the base than the fight
-			assert.same({ 800, 300, near }, { militarytm:backPoint(1000, 300) })
 		end)
 
 		-- order 57-bis: a push always ends
