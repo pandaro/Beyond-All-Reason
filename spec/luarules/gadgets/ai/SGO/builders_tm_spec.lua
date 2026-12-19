@@ -2814,6 +2814,26 @@ describe("SGO BuildersTM and BuildersB", function()
 				ALL[#ALL + 1] = { id = unitID, team = SgoTeam.TEAM, UNIT = UNIT, x = x, z = z, finished = true }
 			end
 
+			-- order 73: beyond the middle the voice follows the boldness
+			it("middle: 2 p up to 0.5, beyond it 1 - (2 p - 1) * (1 - boldness); the boldness now, target 0", function()
+				local middle = builderstm.MiddleBold
+				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
+				assert.near(0.5, middle(0.75, 0), 1e-9) -- as BuildingsTM:Middle
+				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
+				local militarytm = world.ai.militarytm or {}
+				world.ai.militarytm = militarytm
+				militarytm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
+				militarytm.Boldness = function(mex, advantage, area, cover, target, tech)
+					assert.equal(0, target)
+					return (mex + advantage + area + cover + tech) / 4
+				end
+				assert.near(0.45, builderstm:boldNow(), 1e-9)
+				builderstm:Vote(builder)
+				assert.near(0.45, builderstm.voteBold, 1e-9)
+				world.ai.militarytm = nil
+				assert.equal(0, builderstm:boldNow())
+			end)
+
 			it("the balance: from 0.5 to 1 the special one and the light ones; under 0.5 every one", function()
 				income = 22 -- it holds every one
 				world.ai.compositiontm.byCost = function()

@@ -23,7 +23,8 @@ shard_include("utility")
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
 --best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range; middle:
---BuildingsTM:Middle; fort (order 49, where we fortified): the metal of the towers of the ground of ours finished that
+--BuildingsTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
+--pandaro: the bolder, the more a tower beyond the middle is worth; boldBy); fort (order 49, where we fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
 --line, of the distance from the cell of the builder (order 46: no crossing of the lane between two towers); nano
 --(order 51, pandaro): 1 if a nano turret of ours finished covers the centre of the cell (within its build distance),
@@ -90,6 +91,7 @@ function BuildersTM:initVote() --tables used again by every vote
 	--strong (order 46): the cells left by the balance
 	self.TOWER_TRY = { calls = 0, made = 0, strong = 0, reach = 0, unsafe = 0, room = 0, noplace = 0 } ---@type table<string, integer>
 	self.voteStrong = 0 ---@type integer the cells left by the balance at the last Vote
+	self.voteBold = 0 ---@type number the boldness of the team at the last Vote (boldBy)
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
 	--x, z, metal and range on the ground of the units of the balance, ours and the enemy ones, read again at every Vote
@@ -531,6 +533,8 @@ function BuildersTM:Vote(builder, onlyDefID)
 	end
 	self:balanceUnits()
 	self.voteStrong = 0
+	local bold = self:boldNow()
+	self.voteBold = bold
 	local vetoCell, vetoP = nil, -1 ---@type integer?, number the cell left the most toward the enemy (towerVeto)
 	for _, i in ipairs(self.VOTE_CELLS) do
 		local POS = grid.CELLS[i].POS
@@ -543,10 +547,11 @@ function BuildersTM:Vote(builder, onlyDefID)
 				vetoCell, vetoP = i, p
 			end
 		end
+		local p = buildingstm:FootPart(i)
 		local X, Z = grid:IndexToGrid(i)
 		local fromLine = self.VOTE_D[i] * grid.gridSize
 		local fromBuilder = math.sqrt((X - BX) ^ 2 + (Z - BZ) ^ 2) * grid.gridSize
-		local middle, nano = buildingstm:Middle(i), self:nanoItem(POS.x, POS.z)
+		local middle, nano = BuildersTM.MiddleBold(p, bold), self:nanoItem(POS.x, POS.z)
 		local distance = (POS.x - builderX) ^ 2 + (POS.z - builderZ) ^ 2
 		for _, defID in ipairs(ALL) do
 			local UNIT = DEFS[defID]
@@ -589,6 +594,25 @@ function BuildersTM:Vote(builder, onlyDefID)
 		self:towerVeto(builder, vetoCell, vetoP)
 	end
 	return count
+end
+
+--how close the cell is to the middle for the vote (order 73, pandaro): 2 p up to p = 0.5, beyond it 1 - (2 p - 1) * (1 -
+--bold): bold 0 falls to 0 at their base, bold 1 stays at 1, 0.5 is 0.5 there; 0 without p (BuildingsTM:FootPart)
+function BuildersTM.MiddleBold(p, bold)
+	if not p then
+		return 0
+	elseif p <= 0.5 then
+		return 2 * p
+	end
+	return 1 - (2 * p - 1) * (1 - bold)
+end
+
+--the boldness of the team now (order 73): the last signals of MilitaryTM (lookBoldness, boldSignals) with the target one at
+--0: there is no target in a vote of the towers; 0 without them
+function BuildersTM:boldNow()
+	local militarytm = self.ai.militarytm
+	local B = militarytm and militarytm.BOLD ---@type table?
+	return B and militarytm.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
 end
 
 --order 72 (pandaro: do the towers not go forward? the black box only): a Vote that left cells by the balance
@@ -742,7 +766,7 @@ function BuildersTM:voteLine(n, count, urgent, builder)
 		second = string.format("%s:%d:%.2f", DEFS[SECOND.defID].name, SECOND.i, SECOND.vote)
 	end
 	local text = "def=%s cell=%d line=%.2f breach=%d choke=%.2f middle=%.2f fort=%.2f near=%.2f nano=%d tread=%.2f balance=%.2f"
-		.. " mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s"
+		.. " mex=%.2f last=%.2f post=%s vote=%.2f urgent=%s second=%s bold=%.2f"
 	DebugGM.BB(
 		spGetGameFrame(),
 		self.teamId,
@@ -765,7 +789,8 @@ function BuildersTM:voteLine(n, count, urgent, builder)
 			builder.isCommander and "commander" or builder.post or "helper",
 			V.vote,
 			tostring(urgent),
-			second
+			second,
+			self.voteBold
 		)
 	)
 end
