@@ -1627,9 +1627,11 @@ end
 --boldness=0.52" once a minute (order 67, at lookBoldness): the signals of the boldness, the target one of the target of
 --the push or of the gather (none: -, and the boldness without it)
 function MilitaryTM:boldnessLine(frame)
-	if not self:lookBoldness(frame) or not DebugGM.BLACKBOX then
+	if not DebugGM.BLACKBOX or frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
 		return
 	end
+	self.boldLineFrame = frame --its own minute: the vote looks at the boldness too (lookBoldness)
+	self:lookBoldness(frame)
 	local B = self:boldSignals()
 	local T = self.PUSH or self.gatherX and self.GATHER
 	local target = T and T.target or 0

@@ -1463,6 +1463,14 @@ describe("SGO military_escort", function()
 			assert.same({ 2, 12 }, { count, best.i }) -- not the cell of 5
 		end)
 
+		it("writes the boldness once a minute, the vote looking at it between or not (order 67)", function()
+			militarytm:boldnessLine(100)
+			militarytm:lookBoldness(1900) -- the vote, in the same turn
+			militarytm:boldnessLine(1900)
+			militarytm:boldnessLine(2000)
+			assert.equal(2, #M.lines("boldness mex="))
+		end)
+
 		it("no push while our lab of level 3 is built (order 62: t3)", function()
 			postTurn()
 			M.moveTo(list, 700, 500)
