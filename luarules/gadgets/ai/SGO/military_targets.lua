@@ -49,7 +49,9 @@ shard_include("utility")
 --  of a player do not fear more than one);
 --  vote = appetite * (1 - (1 - boldness) * distance), the distance the mean of the one from the middle of our army and
 --  the one from the middle of our base, each over the highest of the candidates.
---The target is the candidate tried with the highest vote. VOTE_MODE: 1 log (this one); 2 sum (off): material / the
+--The target is the candidate tried with the highest vote; why it may not be tried (why): defended (under START_ESTIMATE,
+--or under ENTER below an enemy tower), skip (pushSkip), nobuilder. The black box: a line pushall once a minute with all
+--the candidates of the vote (pushAllLine, order 69). VOTE_MODE: 1 log (this one); 2 sum (off): material / the
 --highest + choke + breach + (1 - the distance from the army / the highest) + (1 - the one from the base / the highest),
 --no success in it; 3 split (off): as log, with material / the highest in place of the logarithm (a number, for the suite)
 
@@ -544,7 +546,8 @@ function MilitaryTM:pushVote(LINE)
 	for id in pairs(SPEED) do
 		SPEED[id] = nil
 	end
-	self:lookBoldness(Spring.GetGameFrame())
+	local frame = Spring.GetGameFrame()
+	self:lookBoldness(frame)
 	self:boldSignals()
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local TARGETS, most, armyMost, baseMost = self.PUSH_TARGETS, 0, 0, 0
@@ -571,19 +574,55 @@ function MilitaryTM:pushVote(LINE)
 		end
 		T.score = T.vote
 		local tower = T.defended and T.success < MilitaryTM.ENTER --ENTER at least under a tower, as before
-		T.try = T.success > MilitaryTM.START_ESTIMATE and not tower and T.i ~= self.pushSkip
+		T.why = (not (T.success > MilitaryTM.START_ESTIMATE) or tower) and "defended"
+			or (T.i == self.pushSkip and "skip")
+			or nil
+		T.try = T.why == nil
 		if T.try and MilitaryTM.TargetBuilds(T) then
 			if builder == nil then
 				builder = self:pushBuilder()
 			end
 			T.try, reason = builder, builder and reason or "nobuilder"
+			T.why = not builder and "nobuilder" or nil
 		end
 	end
 	Utility.Sort(TARGETS, count, byVote)
+	self:pushAllLine(frame, count)
 	for n = 1, count do
 		if TARGETS[n].try then
 			return count, TARGETS[n], nil
 		end
 	end
 	return count, nil, reason
+end
+
+--"[SGO bb] <frame> <team> pushall candidates=31 all=emex+tower:812:420:1.00:0.80:1.60:0.45:0.30:0.84:y:-;mex:..."
+--once a minute at a vote (order 69): all its candidates by the vote, as c1-c3 of pushvote (kind, cell, material,
+--appetite, trust, success, boldness, distance, vote, y if it may be tried, else n) and why not (see the top; - if tried)
+function MilitaryTM:pushAllLine(frame, count)
+	if not DebugGM.BLACKBOX or frame < (self.pushAllFrame or -HUGE) + Toolbox.MINUTE then
+		return
+	end
+	self.pushAllFrame = frame
+	local line = string.format("candidates=%d all=", count)
+	for n = 1, count do
+		local C = self.PUSH_TARGETS[n]
+		line = line
+			.. string.format(
+				"%s%s:%d:%d:%.2f:%.2f:%.2f:%.2f:%.2f:%.2f:%s:%s",
+				n > 1 and ";" or "",
+				MilitaryTM.KindOf(C),
+				C.i,
+				C.material,
+				C.appetite,
+				C.trust,
+				mathMin(C.success, 99),
+				C.boldness,
+				C.distance,
+				C.vote,
+				C.try and "y" or "n",
+				C.why or "-"
+			)
+	end
+	DebugGM.BB(frame, self.teamId, "pushall", line)
 end

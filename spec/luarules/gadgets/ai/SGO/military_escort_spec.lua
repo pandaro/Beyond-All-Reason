@@ -1426,6 +1426,9 @@ describe("SGO military_escort", function()
 			militarytm:pushStart(150)
 			assert.equal(6, gathering())
 			assert.equal(1, #M.lines("pushvote event=switch candidates=2 winner=12"))
+			-- order 69: all the candidates once a minute, why not tried at the end
+			assert.equal(1, #M.lines("pushall candidates=2 all="))
+			assert.equal(1, #M.lines("pushall candidates=2 all=mex:%d+:[%d.:]+:y:%-;mex:%d+:[%d.:]+:y:%-$"))
 			otherAt = 0.95
 			militarytm:pushStart(100 + 600)
 			assert.same({ nil, nil, "line" }, { pushed(), militarytm.gatherX, militarytm.army })

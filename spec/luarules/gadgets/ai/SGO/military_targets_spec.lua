@@ -332,15 +332,19 @@ describe("SGO military_targets", function()
 				estimate = 1
 				local count, T, why = militarytm:pushVote(LINE)
 				assert.same({ 1, nil, "estimate" }, { count, T, why })
+				assert.equal("defended", militarytm.PUSH_TARGETS[1].why) -- order 69, pushall
 				estimate = 1.2
 				world.ai.threatam.ThreatParts = function()
 					return 100, 0
 				end
 				assert.is_nil(select(2, militarytm:pushVote(LINE))) -- under ENTER (1.5 in the specs)
+				assert.equal("defended", militarytm.PUSH_TARGETS[1].why)
 				estimate = 1.6
 				assert.is_not_nil(select(2, militarytm:pushVote(LINE)))
+				assert.is_nil(militarytm.PUSH_TARGETS[1].why)
 				world.ai.builderstm.LIST = {}
 				assert.same({ 1, nil, "nobuilder" }, { militarytm:pushVote(LINE) })
+				assert.equal("nobuilder", militarytm.PUSH_TARGETS[1].why)
 				building("armfus", 2, 3) -- destroyed, with no builder: tried
 				assert.equal(cell(2, 3), select(2, militarytm:pushVote(LINE)).i)
 			end)
