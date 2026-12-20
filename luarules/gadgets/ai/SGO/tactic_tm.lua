@@ -612,6 +612,8 @@ end
 ---@field over boolean
 ---@field frontX number?
 ---@field frontZ number?
+---@field pause string? the resource that stalls in the opening (watchPause)
+---@field pauseFrame integer? the frame of the last change of pause
 
 function TacticTM:initOpening()
 	---@type SgoOpening

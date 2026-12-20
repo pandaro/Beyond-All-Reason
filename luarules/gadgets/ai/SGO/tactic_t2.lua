@@ -248,7 +248,7 @@ end
 local T1_SCOUTS_LEAST = 2
 local T1_SCOUTS_MOST = 3
 local T1_BATCH = { type = "builder", size = 1 } ---@type table the batch of T1Batch, used again
-local T1_PURPOSES = { "builder", "scout", "rez" } ---@type string[] in this order
+local T1_PURPOSES = { "builder", "scout", "rez" } ---@type string[] the order counts
 
 function TacticTM:T2Finished() --an advanced lab of ours finished
 	for _, rec in pairs(self.ai.labstm:Labs()) do
