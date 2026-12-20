@@ -2814,7 +2814,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				builderstm:frontTower(builder, false)
 				world.env.DebugGM.BLACKBOX = true
 				builderstm:lookLine(3600)
-				text = "towertry calls=0 made=0 strong=0 reach=0 unsafe=0 room=0 noplace=0"
+				local text = "towertry calls=0 made=0 strong=0 reach=0 unsafe=0 room=0 noplace=0"
 				assert.truthy(string.find(world.echoes[#world.echoes], text, 1, true))
 			end)
 
