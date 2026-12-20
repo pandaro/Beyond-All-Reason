@@ -105,8 +105,8 @@ The 13 files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_attack.lua` | the mission attack: the enemy blob the squad beats most easily, the limit of targets at once |
 | `military_defense.lua` | the mission defense of the squad that forms: the point of ours with the most threat |
 | `military_raid.lua` | the mission raid: raiders of one kind against what the enemy leaves undefended |
-| `military_air.lua` | the planes: kinds, enemy planes and antiair in sight, the mission airpatrol of the fighters |
-| `military_bomb.lua` | the mission bomb: bombers of one kind against the building worth the most, explosions included |
+| `military_air.lua` | the air of the team (order 77): the planes alone, hidden or line mode, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air |
+| `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad and the estimate of a fight; retreat, banzai |
 | `military_route.lua` | the road of a squad and the fights along it: the need on the road, avoiding a bad contact |
@@ -174,7 +174,7 @@ The modules of a team no longer keep a copy of these units: `PlacementTM` has no
 
 1. **Engine events** reach the modules, the ones of the ally team first. `EnemyAM` and `AlliesAM`, through `players.lua`, keep a card for each team and add an event for each new thing: `tier`, `class`, `lab`, `eco`, `bigProject`, `energyTier`, `unknownHit`, `ecoCluster`; `DamageAM` adds `bigDamage`.
 2. **`TacticTM`** (team) is a utility AI. Each option has considerations: a datum through a curve from 0 to 1. The score is their product by the weight of the option; a consideration at 0 is a veto.
-   - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army, that the mission files add: `military:attack`, `military:defense`, `military:raid`, `military:airpatrol`, `military:bomb`.
+   - Options: buildings (`mex`, `energy`, `lab`, `defence`, `fusion`...), batches (`batch:builder`, `batch:army`, `batch:scout`) and missions of the army, that the mission files add: `military:attack`, `military:defense`, `military:raid` (the planes have none since order 77: `military_air.lua`).
    - The weights of the options and the shares of eco, defence and army (`WEIGHTS`, `SHARES` in `tactic_tm.lua`).
    - The opening (`openings.lua`) is played on events, then the utility decides alone.
    - Level 2 (`tactic_t2.lua`): one advanced lab, an advanced builder, then the advanced extractors, fusions and converters in cells of their own.

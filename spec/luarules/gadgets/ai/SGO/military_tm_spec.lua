@@ -49,8 +49,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			end
 			table.sort(names)
 			-- no military:raid: the raids are off (decision 83)
-			assert.same({ "military:airpatrol", "military:attack" }, names)
-			local INPUTS = { "armyForce", "attackReady", "raidReady", "fightersReady" }
+			assert.same({ "military:attack" }, names)
+			local INPUTS = { "armyForce", "attackReady", "raidReady" }
 			for _, input in ipairs(INPUTS) do
 				assert.is_function(world.ai.tactictm.INPUTS[input])
 			end
@@ -62,7 +62,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			for _, RECORD in ipairs(world.ai.tactictm.INTENTS) do
 				count = count + (RECORD.family == "military" and 1 or 0)
 			end
-			assert.equal(2, count)
+			assert.equal(1, count)
 		end)
 	end)
 
@@ -2175,24 +2175,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			end
 		end)
 
-		-- a plane of the enemy in sight at x, z
-		local function plane(id, name, x, z)
-			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
-			local ENEMY = { id = id, UNIT = world.DEFS[world.ids[name]], set = "los" }
-			world.enemies[#world.enemies + 1] = ENEMY
-			world.enemyUnits[id] = ENEMY
-			militarytm:UnitEnteredLos(id, SgoTeam.ENEMY_TEAM, SgoTeam.ALLY, world.ids[name])
-		end
-
-		-- the last order of a unit
-		local function lastOrder(behaviour)
-			for n = #world.orders, 1, -1 do
-				if world.orders[n].unit == behaviour.id then
-					return world.orders[n]
-				end
-			end
-		end
-
 		-- a building of the enemy seen at x, z, with its health and the explosion at its death
 		local function building(id, name, x, z, hp, damage, radius)
 			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)
@@ -2200,50 +2182,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			UNIT.hp, UNIT.boomDamage, UNIT.boomRadius, UNIT.boomEdge = hp, damage, radius, 0
 			world.statics[id] = { id = id, UNIT = UNIT, POS = { x = x, z = z } }
 		end
-
-		it("the fighters patrol over the base from the army of the ground", function()
-			local list = { unit("armfig"), unit("armfig"), unit("armpw") }
-			local SQUAD = squadOf(list[1])
-			assert.same({ "airpatrol", 2, BASE_X, BASE_Z }, { -- the second joins the first one at its point
-				SQUAD.MISSION and SQUAD.MISSION.name,
-				membersOf(SQUAD),
-				SQUAD.GOAL.x,
-				SQUAD.GOAL.z,
-			})
-			assert.same({ CMD.MOVE, CMD.PATROL }, lastOrder(list[1]).commands)
-			assert.is_true(squadOf(list[3]) ~= SQUAD)
-		end)
-
-		it("merges a patrol into the one at its point: nothing is left open on the squad gone", function()
-			local GONE ---@type table?
-			local merge = militarytm.squadstm.merge
-			militarytm.squadstm.merge = function(tm, FROM, INTO, how)
-				GONE = FROM
-				return merge(tm, FROM, INTO, how)
-			end
-			local first = unit("armfig")
-			local SQUAD = squadOf(first)
-			local second = unit("armfig")
-			assert.is_true(GONE ~= nil and GONE ~= SQUAD and GONE.gone)
-			assert.same({ SQUAD, 2 }, { squadOf(second), membersOf(SQUAD) })
-			assert.is_false(GONE.LOG.TRIP.on) -- no trip started after the merge: it would never end
-			assert.is_false(GONE.LOG.airpatrol.on)
-			assert.is_falsy(GONE.joining)
-		end)
-
-		it("gives the patrol orders no timeout, or a game frame: the outbox drops any other", function()
-			local list = { unit("armfig"), unit("armfig") }
-			assert.equal("airpatrol", squadOf(list[1]).MISSION and squadOf(list[1]).MISSION.name)
-			local PATROLLED = {}
-			for _, order in ipairs(world.orders) do
-				local timeout = order.timeout
-				assert.is_true(timeout == nil or (timeout ~= math.huge and timeout == math.floor(timeout)))
-				if order.commands[2] == CMD.PATROL then
-					PATROLLED[order.unit] = true -- one order for each plane: '2-1' takes one unit
-				end
-			end
-			assert.same({ [list[1].id] = true, [list[2].id] = true }, PATROLLED)
-		end)
 
 		it("stops when the antiair of the enemy, the mobile one remembered, is over a share of our planes", function()
 			world.env.DebugGM.BLACKBOX = true

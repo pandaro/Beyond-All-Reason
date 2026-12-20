@@ -213,7 +213,6 @@ function MilitaryTM:Init()
 		raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, a builder
 		raidId = 0,
 		builder = 0,
-		airPressure = 0, --of the patrol (military_air.lua): the pressure of the air of the enemy at its point
 	}
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self:initEscort()
@@ -225,8 +224,6 @@ function MilitaryTM:Init()
 			MISSION.Init(self)
 		end
 	end
-	self.AIR_SEEN, self.airSeenFrame, self.airSeenCount = {}, -1, 0 ---@type table[], integer, integer military_air.lua
-	self.PATROL_BEST = { x = nil, z = nil, pressure = -1 } ---@type table the patrol point found so far, reused
 	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -HUGE ---@type number, number, number military_air.lua
 	self.aaLine = 0 ---@type number the threat of the air at the last line aa
 	--of AirGo (military_air.lua): its value, at its last line, when, the antiair of the enemy in metal

@@ -101,7 +101,6 @@ function SquadsTM:newSquad(mtype, UNIT)
 			raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, the builder it guards
 			raidId = 0,
 			builder = 0,
-			airPressure = 0, --of the patrol of the air (military_air.lua)
 		},
 		arrived = false, --STEP_SHARE of it was idle at the goal
 		engaged = false, --the frame it was engaged (military_engage.lua), false if not

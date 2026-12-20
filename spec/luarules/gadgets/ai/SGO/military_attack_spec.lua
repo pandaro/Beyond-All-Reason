@@ -44,13 +44,8 @@ describe("SGO military_attack", function()
 			SgoTeam.PINNED["military_attack.lua"].ATTACKS_ON = false
 			local OFF = SgoTeam.military()
 			SgoTeam.PINNED["military_attack.lua"].ATTACKS_ON = true
-			local names = {}
-			for _, RECORD in ipairs(OFF.world.ai.tactictm.FAMILIES.military) do
-				names[#names + 1] = RECORD.name
-			end
-			table.sort(names)
 			assert.is_false(OFF.militarytm.ATTACKS_ON)
-			assert.same({ "military:airpatrol" }, names)
+			assert.is_nil(OFF.world.ai.tactictm.FAMILIES.military) -- no other option of the family (order 77)
 		end)
 	end)
 

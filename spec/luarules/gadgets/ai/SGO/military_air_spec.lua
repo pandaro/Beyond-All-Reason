@@ -11,14 +11,13 @@ local AIR_STOP_TO = 4
 local AIR_STOP_LEAST = 300
 local AIR_STOP_FRAMES = 300
 local AA_MEMORY_HALF = 5400
-local PATROL_RADIUS = 1500
-local PATROL_SPAN = 2.5 * 256 -- 2.5 cells of 256 elmos
 local AIR_LOOK_FRAMES = 90
+local LINE_STEP = 64
+local MINUTE = 1800
 
 describe("SGO military_air", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, MISSION ---@type table, table, table
-	local SQUAD, list ---@type table, table
+	local world, militarytm ---@type table, table
 
 	-- a copy of the unit of the name, of another category
 	local function as(name, category)
@@ -43,67 +42,13 @@ describe("SGO military_air", function()
 		world.frame = world.frame + frames
 	end
 
-	-- 2 armfig (fighters, 73 metal) on patrol over the base
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		MISSION = militarytm.MISSIONS.airpatrol
-		-- order 77: the planes are the mission air, alone; the missions of the squads of planes are tried without it
-		militarytm.MISSIONS.air.Accepts = function()
-			return false
-		end
-		list = M.army(2, "armfig")
-		SQUAD = M.squadOf(list[1])
 		next(1)
 	end)
 
-	it("is a patrol of the fighters over the base", function()
-		assert.same({ "airpatrol", 2, BASE_X, BASE_Z }, {
-			SQUAD.MISSION.name,
-			#SQUAD.MEMBERS,
-			SQUAD.GOAL.x,
-			SQUAD.GOAL.z,
-		})
-	end)
-
 	describe("the air of the enemy", function()
-		it("EnemyAir: the planes in sight, their kind; once a frame", function()
-			enemy(900, "armthund", 800, 400)
-			enemy(901, "armfig", 800, 500)
-			enemy(902, "armthund", 800, 600, true) -- on the radar
-			enemy(903, "armpw", 800, 600)
-			assert.equal(2, militarytm:EnemyAir())
-			assert.same({ 900, "bomber", 901, "fighter" }, {
-				militarytm.AIR_SEEN[1].id,
-				militarytm.AIR_SEEN[1].kind,
-				militarytm.AIR_SEEN[2].id,
-				militarytm.AIR_SEEN[2].kind,
-			})
-			enemy(904, "armthund", 800, 400)
-			assert.equal(2, militarytm:EnemyAir())
-			next(1)
-			assert.equal(3, militarytm:EnemyAir())
-		end)
-
-		it("AirRisk: the antiair at the place; 0 off the map", function()
-			world.threat[world.grid:RawPosToIndex(800, 400)] = 70
-			local UNIT = world.DEFS[world.ids.armfig]
-			assert.same({ 70, 0 }, { militarytm:AirRisk(UNIT, 800, 400), militarytm:AirRisk(UNIT, -10, 400) })
-		end)
-
-		it("AirPressure: bombers and gunships in sight within PATROL_RADIUS, and the damage by planes", function()
-			enemy(900, "armthund", BASE_X + PATROL_RADIUS, BASE_Z)
-			enemy(901, "armthund", BASE_X, BASE_Z + PATROL_RADIUS + 1, false, as("armthund", "gunship"))
-			enemy(902, "armfig", BASE_X, BASE_Z)
-			assert.equal(145, militarytm:AirPressure(BASE_X, BASE_Z))
-			world.ai.damageam = {
-				AirDamage = function(_, x)
-					return x and 10 or 1000
-				end,
-			}
-			assert.equal(155, militarytm:AirPressure(BASE_X, BASE_Z))
-		end)
-
 		it("AAWant: a tenth of the gunships, 1% to 10% of the army of the ground, every AA_LOOK_FRAMES", function()
 			local labstm = world.ai.labstm
 			local gunships ---@type number
@@ -160,107 +105,6 @@ describe("SGO military_air", function()
 
 		it("AirText: the line air", function()
 			assert.matches("^fighters=0 bombers=0 gunships=0 air_metal=0 .* bombs=0 bombed=0$", militarytm:AirText())
-		end)
-	end)
-
-	describe("the mission", function()
-		it("Accepts all but the scouts; Fits a fighter; Need: the metal of its fighters; FightersReady", function()
-			assert.is_true(MISSION.Accepts(list[1]))
-			assert.same({ true, false }, { MISSION.Fits(list[1]), MISSION.Fits(M.unit("armthund")) })
-			assert.equal(146, MISSION.Need(militarytm, SQUAD))
-			assert.same({ 1, 0 }, { militarytm:FightersReady(SQUAD), militarytm:FightersReady(nil) })
-		end)
-
-		it("choosePatrol: the base or a squad of the ground with the most pressure, out of the antiair", function()
-			local GOAL = {}
-			assert.is_true(militarytm:choosePatrol(SQUAD, GOAL))
-			assert.same({ BASE_X, BASE_Z, 0 }, { GOAL.x, GOAL.z, GOAL.airPressure })
-			local ground = M.army(12)
-			local GROUND = M.squadOf(ground[1])
-			GROUND.state, GROUND.centreX, GROUND.centreZ = "active", BASE_X + 2000, BASE_Z
-			enemy(900, "armthund", BASE_X + 2000, BASE_Z + 100)
-			next(1)
-			militarytm:choosePatrol(SQUAD, GOAL)
-			assert.same({ BASE_X + 2000, 145 }, { GOAL.x, GOAL.airPressure })
-		end)
-
-		it("patrolCandidate: not a point under the antiair of the enemy", function()
-			local BEST = militarytm.PATROL_BEST
-			BEST.x, BEST.pressure = nil, -1
-			world.threat[world.grid:RawPosToIndex(BASE_X, BASE_Z)] = 1
-			militarytm:patrolCandidate(SQUAD, BASE_X, BASE_Z)
-			assert.is_nil(BEST.x)
-			militarytm:patrolCandidate(SQUAD, 900, 100)
-			assert.same({ 900, 100, 0 }, { BEST.x, BEST.z, BEST.pressure })
-		end)
-
-		it("patrolAt: another patrol within REACHED of the point", function()
-			local OTHER = { MISSION = MISSION, GOAL = { x = BASE_X + 350, z = BASE_Z }, MEMBERS = { {} } }
-			militarytm.SQUADS[#militarytm.SQUADS + 1] = OTHER
-			assert.equal(OTHER, militarytm:patrolAt(SQUAD))
-			OTHER.GOAL.x = BASE_X + 351
-			assert.is_nil(militarytm:patrolAt(SQUAD))
-		end)
-	end)
-
-	describe("the way", function()
-		it("airGo: MOVE to the point, PATROL toward the middle of the map, PATROL_SPAN at most; no timeout", function()
-			local mark = #world.orders
-			militarytm:airGo(SQUAD)
-			local order = world.orders[mark + 1]
-			local grid = world.grid
-			local midX, midZ = grid.gridSideX * grid.gridSize / 2, grid.gridSideZ * grid.gridSize / 2
-			assert.same(
-				{ { CMD.MOVE, CMD.PATROL }, { 0, CMD.OPT_SHIFT }, nil, "2-1" },
-				{ order.commands, order.options, order.timeout, order.method }
-			)
-			assert.same(
-				{ BASE_X, BASE_Z, midX, midZ },
-				{ order.params[1][1], order.params[1][3], order.params[2][1], order.params[2][3] }
-			)
-			assert.same({ "air", true, math.huge }, { SQUAD.phase, SQUAD.arrived, SQUAD.timeout })
-			SQUAD.GOAL.x = midX - 2000
-			SQUAD.GOAL.z = midZ
-			militarytm:airGo(SQUAD)
-			assert.equal(midX - 2000 + PATROL_SPAN, world.orders[#world.orders].params[2][1])
-		end)
-	end)
-
-	describe("the turn", function()
-		it(
-			"Turn of a patrol: looks every AIR_LOOK_FRAMES; moves to a point with AIR_MOVE times the pressure",
-			function()
-				local ground = M.army(12)
-				local GROUND = M.squadOf(ground[1])
-				GROUND.state, GROUND.centreX, GROUND.centreZ = "active", BASE_X + 3000, BASE_Z
-				enemy(900, "armthund", BASE_X + 4000, BASE_Z) -- near the squad
-				M.nextTurn()
-				local look = SQUAD.STATE.airpatrol.look
-				assert.is_true(MISSION.Turn(militarytm, SQUAD, look + AIR_LOOK_FRAMES - 1))
-				assert.equal(BASE_X, SQUAD.GOAL.x)
-				next(1)
-				assert.is_true(MISSION.Turn(militarytm, SQUAD, look + AIR_LOOK_FRAMES))
-				assert.same({ BASE_X + 3000, 145 }, { SQUAD.GOAL.x, SQUAD.GOAL.airPressure })
-			end
-		)
-
-		it("Started and Ended: the record and the line airpatrol", function()
-			world.env.DebugGM.BLACKBOX = true
-			assert.same({ true, 1, 2 }, { SQUAD.LOG.airpatrol.on, SQUAD.LOG.airpatrol.units, #SQUAD.MEMBERS })
-			MISSION.Ended(militarytm, SQUAD, "timeout", world.frame)
-			assert.is_false(SQUAD.LOG.airpatrol.on)
-			assert.equal(1, #M.lines(" airpatrol squad=%d+ mission=patrol units=2 frames=%d+ how=timeout$"))
-			-- the second joined after the start: counted at the end (SGO 3, task 2)
-		end)
-
-		it("its units are the most it had: counted at its turns too, not only at its end", function()
-			world.env.DebugGM.BLACKBOX = true
-			M.nextTurn()
-			MISSION.Turn(militarytm, SQUAD, world.frame)
-			assert.equal(2, SQUAD.LOG.airpatrol.units)
-			table.remove(SQUAD.MEMBERS) -- one lost
-			MISSION.Ended(militarytm, SQUAD, "timeout", world.frame)
-			assert.equal(1, #M.lines(" airpatrol squad=%d+ mission=patrol units=2 .* how=timeout$"))
 		end)
 	end)
 end)
@@ -363,5 +207,106 @@ describe("SGO the air of the team", function()
 			return kind == "air" and 1 or 0
 		end
 		assert.same({ 3, 1, 1 }, { militarytm:AirMade() })
+	end)
+
+	describe("the line", function()
+		local fighter, bomber ---@type table, table
+		local XS, ZS = { 896, 896 }, { 128, 640 }
+
+		-- the orders of the unit
+		local function ordersOf(unitID)
+			local found = {}
+			for _, order in ipairs(world.orders) do
+				if order.unit == unitID then
+					found[#found + 1] = order
+				end
+			end
+			return found
+		end
+
+		-- the base in the cell 128, 640; a line of two points on the other side; the line mode
+		before_each(function()
+			local buildingstm = world.ai.buildingstm
+			buildingstm.BaseCentre = function()
+				return 100, 600
+			end
+			buildingstm.Line = function()
+				return XS, ZS, #XS
+			end
+			fighter, bomber = M.unit("armfig"), M.unit("armthund")
+			world.airThreat, world.airThreatWhy = 50, "plane"
+		end)
+
+		it("airLineBack: half the longest range on the air of the antiair of the sides of the enemy", function()
+			assert.equal(765 / 2, militarytm:airLineBack()) -- no side known: all (armrl only in this world)
+			enemyam.PLAYERS = { [SgoTeam.ENEMY_TEAM] = { side = "cor" } }
+			assert.equal(0, militarytm:airLineBack())
+			enemyam.PLAYERS[SgoTeam.ENEMY_TEAM].side = "arm"
+			assert.equal(765 / 2, militarytm:airLineBack())
+		end)
+
+		it("the fighters PATROL a point a point of the line, back toward the base; the bombers wait", function()
+			look()
+			local back = 765 / 2
+			local length = math.sqrt(768 * 768 + 512 * 512)
+			local x1, z1 = math.floor(896 - 768 / length * back), math.floor(128 + 512 / length * back)
+			local x2 = math.floor(896 - 768 * back / 768)
+			assert.same({ x1, z1, x2, 640 }, {
+				militarytm.AIR_LINE_X[1],
+				militarytm.AIR_LINE_Z[1],
+				militarytm.AIR_LINE_X[2],
+				militarytm.AIR_LINE_Z[2],
+			})
+			local ORDERS = ordersOf(fighter.id)
+			local order = ORDERS[#ORDERS]
+			assert.same(
+				{ { CMD.PATROL, CMD.PATROL }, { 0, CMD.OPT_SHIFT }, nil, x2 },
+				{ order.commands, order.options, order.timeout, order.params[2][1] }
+			)
+			assert.same({ "line", "rally" }, { fighter.airAt, bomber.airAt })
+			assert.equal(
+				1,
+				#M.lines(
+					" airline points=2 back=382 given=1 extra_mean=0 extra_max=0 fighters=1 at="
+						.. x1
+						.. ":"
+						.. z1
+						.. ","
+						.. x2
+						.. ":640$"
+				)
+			)
+			look()
+			assert.equal(#ORDERS, #ordersOf(fighter.id)) -- nothing changed: not given again
+		end)
+
+		it("a point under the antiair steps back LINE_STEP at a time; given again; the line a minute", function()
+			look()
+			local before = #ordersOf(fighter.id)
+			world.threat[world.grid:RawPosToIndex(513, 640)] = 10 -- the second point, hit
+			look()
+			local x2 = math.floor(896 - (765 / 2 + LINE_STEP))
+			assert.same({ x2, LINE_STEP }, { militarytm.AIR_LINE_X[2], militarytm.AIR_LINE_EXTRA[2] })
+			assert.equal(before + 1, #ordersOf(fighter.id))
+			M.turn(MINUTE)
+			assert.equal(
+				1,
+				#M.lines(
+					" airline points=2 back=382 given=2 extra_mean=32 extra_max=64 fighters=1 at=%d+:%d+,"
+						.. x2
+						.. ":640$"
+				)
+			)
+		end)
+
+		it("without a line: the middle of the base alone", function()
+			XS, ZS = {}, {}
+			look()
+			assert.same(
+				{ 1, 128, 640 },
+				{ militarytm.airLineCount, militarytm.AIR_LINE_X[1], militarytm.AIR_LINE_Z[1] }
+			)
+			XS, ZS = { 896, 896 }, { 128, 640 }
+		end)
 	end)
 end)

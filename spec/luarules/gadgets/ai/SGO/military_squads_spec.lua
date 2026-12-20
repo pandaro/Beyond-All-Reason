@@ -119,17 +119,15 @@ describe("SGO military_squads", function()
 			assert.same({ 0, false, false }, { #militarytm.SUPPORTS, radar.attached, radar.guarded })
 		end)
 
-		it("mayFollow: not a raid, a patrol of the air", function()
+		it("mayFollow: not a mission unfollowed", function()
 			local radar = M.unit("armmark")
 			local SQUAD = squad(2)
 			assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD)) -- forming
 			local MISSION = M.mission(100, 2000, 2000)
 			militarytm:assign(SQUAD, MISSION)
 			assert.is_true(militarytm.squadstm:mayFollow(radar, SQUAD))
-			for _, name in ipairs({ "airpatrol" }) do -- the raid is off (decision 83): no mission raid
-				MISSION.unfollowed = militarytm.MISSIONS[name].unfollowed
-				assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD))
-			end
+			MISSION.unfollowed = true -- the raid is off (decision 83), the patrol of the air out (order 77)
+			assert.is_false(militarytm.squadstm:mayFollow(radar, SQUAD))
 		end)
 
 		it("a mobile antiair is army, no support: no place of its own in the base (order 63)", function()

@@ -265,7 +265,6 @@ local WEIGHTS = {
 	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
 	["military:attack"] = 1,
 	["military:raid"] = 1.5, --T78: the raiders raid while there is a target or a builder to escort
-	["military:airpatrol"] = 2, --T81: the fighters have a mission of their own, first
 }
 local SHARES = {
 	opening = { eco = 0.4, defence = 0.2, army = 0.4 },

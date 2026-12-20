@@ -1,16 +1,14 @@
 --the air of MilitaryTM (T81, 10 December 2026): what the planes of the squads are, the planes of the enemy in sight, the
---antiair of the enemy, the air of the team (order 77: the modes, the rally point, what the lab of planes makes; the
---strike is in military_bomb.lua), and the mission airpatrol of the fighters. The kinds of planes (AirKind, from the
---categories of ArmyGM): fighter (they shoot planes only), bomber (they hit the ground as they pass), gunship (the other
---armed planes of the ground); the others (scouts, transports, torpedoers, drones) are none.
---airpatrol: the fighters, all of them, in a squad: PATROL over what we protect (the base, the squads of ours on the
---ground), where the pressure of the air of the enemy is highest: the metal of its bombers and gunships seen within
---PATROL_RADIUS and the damage that planes did to us there (DamageAM, fading); the base if none. Not where the antiair
---of the enemy (ThreatAM, layer A) is over AIR_RISK. From the point PATROL_SPAN cells toward the middle of the map, and
---back. The fighters never attack the ground: they have no weapon for it.
---A patrol looks at a better point every AIR_LOOK_FRAMES: one with AIR_MOVE times the pressure of its own.
---The black box: a line airpatrol at the end of every mission
-
+--antiair of the enemy, the air of the team (order 77, pandaro): the modes, the rally point, what the lab of planes
+--makes, the patrol of the line of the fighters (the strike of the hidden mode is in military_bomb.lua). The kinds of
+--planes (AirKind, from the categories of ArmyGM): fighter (they shoot planes only), bomber (they hit the ground as they
+--pass), gunship (the other armed planes of the ground); the others (scouts, transports, torpedoers, drones) are none.
+--The patrol of the line (the line mode): the fighters PATROL along a path of one point a point of our line (BuildingsTM:
+--Line, the section of the team; ORDER_RECORDS at most, evenly), in a loop. Every point is moved toward the middle of our
+--base (BuildingsTM:BaseCentre, its cell) by half the longest range on the air of the antiair the enemy can have (LINE_AA
+--of its sides: the T1 one and the flak, from the data); then LINE_STEP more at a time while the antiair of the enemy
+--(ThreatAM, layer A, with what hit our units unseen: EnemyAM:HitAt) reaches a fighter there, the base at most. Looked at
+--every AIR_LOOK_FRAMES; given again only when a point changed. The black box: a line airline a minute
 --TEMPORARY: the numbers of the air. Metal as ThreatAM counts
 local AA_PART = 0.1 --order 63 (pandaro): the mobile antiair wanted, a part of the metal of the gunships of the enemy
 local AA_LEAST = 0.01 --order 63: the mobile antiair wanted, at least this part of the metal of our army of the ground
@@ -23,72 +21,21 @@ local AIR_STOP_TO = 4 --@tune 2 8 the ratio from which no plane is made
 local AIR_STOP_LEAST = 300 --@tune 150 600 metal: our planes count at least this
 local AIR_STOP_FRAMES = 300 --@tune 150 600 frames between two looks
 local AIR_STOP_STEP = 0.25 --@tune 0.1 0.5 a change of AirGo this big has its line airstop
-local AIR_RISK = 0 --@tune 0 300 the threat of the antiair of the enemy (ThreatAM, A) over which a plane does not go
-local PATROL_RADIUS = 1500 --@tune 750 3000 elmos from a point of ours within which the air of the enemy presses on it
-local PATROL_SPAN = 2.5 --@tune 1 5 cells of the patrol, from its point toward the middle of the map
-local AIR_LOOK_FRAMES = 90 --@tune 45 180 frames between two looks of a patrol at the air of the enemy
-local AIR_MOVE = 1.5 --@tune 1.2 3 the pressure of another point over the one of the patrol that moves it there
-local DAMAGE_WEIGHT = 1 --@tune 0.5 3 the weight of a metal of the damage by planes against a metal of planes seen
+local AIR_LOOK_FRAMES = 90 --@tune 45 180 frames between two looks of the air (the mode, the rally point, the strike, the line)
 --order 77 (pandaro): the group of the hidden mode, by kind (PlaneKind)
 local GROUP = { fighter = 10, scout = 1, bomber = 10 } ---@type table<string, integer>
 MilitaryTM.GROUP = GROUP
+--order 77 (pandaro): the antiair of the enemy that the line of the fighters keeps from, by side: the T1 one, the flak
+local LINE_AA = { arm = { "armrl", "armflak" }, cor = { "corrl", "corflak" }, leg = { "legrl", "legflak" } }
+local LINE_STEP = 64 --@tune 32 256 elmos a point of the line steps back at a time while the antiair reaches it
+local MINUTE = 1800 --frames between two lines airline
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
 local mathMax = math.max
+local mathMin = math.min
+local mathFloor = math.floor
 local HUGE = math.huge
-
--- the planes of the enemy in sight
-
---the planes of the enemy in the los of the alliance at this frame (EnemyAM:InSight): their unit ID, x, z, kind and
---unit, in AIR_SEEN (used again); how many
-function MilitaryTM:EnemyAir()
-	local frame = spGetGameFrame()
-	if self.airSeenFrame == frame then
-		return self.airSeenCount
-	end
-	local SEEN, count = self.AIR_SEEN, 0
-	local enemyam = self.ai.enemyam ---@type table
-	local SIGHT = enemyam.SIGHT ---@type table[]
-	for n = 1, enemyam:InSight() do
-		local ENEMY = SIGHT[n] --[[@as table]]
-		local UNIT = ENEMY.UNIT ---@type table
-		if UNIT.mtype == "air" then
-			count = count + 1
-			local PLANE = SEEN[count] or {}
-			PLANE.id, PLANE.x, PLANE.z, PLANE.UNIT = ENEMY.id, ENEMY.x, ENEMY.z, UNIT
-			PLANE.kind = MilitaryTM.AirKind(UNIT) or "other"
-			SEEN[count] = PLANE
-		end
-	end
-	self.airSeenFrame, self.airSeenCount = frame, count
-	return count
-end
-
---the antiair of the enemy (ThreatAM, layer A) that a plane UNIT risks at x, z; 0 out of the map
-function MilitaryTM:AirRisk(UNIT, x, z)
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	return i and self.ai.threatam:ThreatFor(UNIT, i) or 0
-end
-
---the pressure of the air of the enemy on x, z: the metal of its bombers and gunships in sight within PATROL_RADIUS, and
---DAMAGE_WEIGHT times the damage that planes did to us there (DamageAM)
-function MilitaryTM:AirPressure(x, z)
-	local pressure, reach = 0, PATROL_RADIUS * PATROL_RADIUS ---@type number, number
-	local SEEN = self.AIR_SEEN
-	for n = 1, self:EnemyAir() do
-		local PLANE = SEEN[n] --[[@as table]]
-		local harmful = PLANE.kind == "bomber" or PLANE.kind == "gunship"
-		if harmful and Toolbox.DistanceSquared(x, z, PLANE.x, PLANE.z) <= reach then
-			pressure = pressure + PLANE.UNIT.metalCost
-		end
-	end
-	local damageam = self.ai.damageam ---@type table?
-	if damageam and damageam.AirDamage then
-		pressure = pressure + DAMAGE_WEIGHT * damageam:AirDamage(x, z, PATROL_RADIUS)
-	end
-	return pressure
-end
 
 -- what CompositionTM asks
 
@@ -251,6 +198,11 @@ function MilitaryTM:initAir()
 	self.airLook = -AIR_LOOK_FRAMES ---@type integer the frame of the last look of the air
 	self.FOES = {} ---@type number[] x, z of the enemy known, in a row (knownFoes)
 	self.foeCount = 0 ---@type integer
+	--the patrol of the line: its points, the retreat of each past airBack, how many; the line queue (PATROL on each);
+	--airBack, how many times it was given, the frame of the last line airline
+	self.AIR_LINE_X, self.AIR_LINE_Z, self.AIR_LINE_EXTRA, self.airLineCount = {}, {}, {}, 0 ---@type number[], number[], number[], integer
+	self.AIR_LINE_CMDS, self.AIR_LINE_PARAMS, self.AIR_LINE_OPTS = {}, {}, {} ---@type integer[], table[], integer[]
+	self.airBack, self.airLineGiven, self.airLineMinute = 0, 0, -HUGE ---@type number, integer, number
 end
 
 function MilitaryTM:addPlane(plane) --it is there: in the group, and where the mode wants it
@@ -334,7 +286,7 @@ function MilitaryTM:AirWant()
 end
 
 --the look of the air, every AIR_LOOK_FRAMES with planes: the mode, the rally point (the planes there go to the new one);
---hidden, the strike (military_bomb.lua): over, or a new one
+--hidden, the strike (military_bomb.lua): over, or a new one; line, the patrol of the line of the fighters
 function MilitaryTM:turnAir(frame)
 	if #self.PLANES == 0 or frame - self.airLook < AIR_LOOK_FRAMES then
 		return
@@ -348,12 +300,14 @@ function MilitaryTM:turnAir(frame)
 			end
 		end
 	end
-	if mode == "hidden" and self.STRIKE.on then
+	if mode == "line" then
+		self:turnAirLine(frame)
+	elseif self.STRIKE.on then
 		local how = self:strikeOver(frame)
 		if how then
 			self:endStrike(frame, how)
 		end
-	elseif mode == "hidden" then
+	else
 		self:tryStrike(frame)
 	end
 end
@@ -420,213 +374,153 @@ function MilitaryTM:lookRally()
 	return true
 end
 
--- the mission airpatrol
+-- the patrol of the line
 
-local MISSION = {
-	name = "airpatrol",
-	mode = "air", --its own way (MISSION.Go): PATROL
-	endsOnArrival = false,
-	engagesOnArrival = false,
-	follows = false,
-	ENGAGE = false, --the planes are never engaged: no estimate, no retreat
-	avoids = false,
-	joins = false,
-	leaves = true,
-	unfollowed = true, --planes: no support goes with them
-	OPTION = {
-		name = "military:airpatrol",
-		family = "military",
-		mode = "airpatrol",
-		CONSIDERATIONS = {
-			{ input = "fightersReady", curve = "linear", from = 0, to = 1 },
-		},
-	},
-}
-MilitaryTM.MISSIONS.airpatrol = MISSION
-
-function MISSION.NewState() --the state of a squad for the patrol: the last look
-	return { look = 0 }
-end
-
-function MISSION.NewLog() --the record of its lines airpatrol (DebugGM.BLACKBOX)
-	return { on = false, frame = 0, units = 0 }
-end
-
-function MISSION.Accepts(behaviour)
-	return behaviour ~= nil and not behaviour.isScout
-end
-
-function MISSION.Fits(behaviour) --a fighter
-	return MilitaryTM.AirKind(behaviour.UNIT) == "fighter" and not behaviour.isScout
-end
-
-function MISSION.Need(tm, SQUAD) --all its fighters go: what they are
-	return (tm:fitForce(SQUAD, MISSION.Fits))
-end
-
-function MISSION.Choose(tm, SQUAD, _, _, GOAL) --the patrol point
-	return tm:choosePatrol(SQUAD, GOAL)
-end
-
-function MISSION.Over() --never: it moves at its turn
-	return false
-end
-
-function MISSION.Go(tm, SQUAD) --a patrol joins the one at its point, if any
-	local OTHER = tm:patrolAt(SQUAD)
-	if OTHER then
-		tm.squadstm:merge(SQUAD, OTHER)
-		return true
-	end
-	tm:airGo(SQUAD)
-	return true
-end
-
---a unit that joins the squad takes its order
-function MISSION.Join(tm, SQUAD)
-	tm:airGo(SQUAD)
-	return true
-end
-
---at its turn: the patrol moves to a better point. Always true: no engagement and no timeout for the planes
-function MISSION.Turn(tm, SQUAD, frame)
-	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
-	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
-	if frame - STATE.look < AIR_LOOK_FRAMES or not tm.squadstm:mayOrder(SQUAD) then
-		return true
-	end
-	STATE.look = frame
-	local GOAL, NEXT = SQUAD.GOAL, tm.NEXT
-	if tm:choosePatrol(SQUAD, NEXT) and NEXT.airPressure > AIR_MOVE * mathMax(tm:AirPressure(GOAL.x, GOAL.z), 1) then
-		GOAL.x, GOAL.z, GOAL.airPressure = NEXT.x, NEXT.z, NEXT.airPressure
-		tm:airGo(SQUAD)
-	end
-	return true
-end
-
-function MISSION.Started(_, SQUAD, frame)
-	local AIR = SQUAD.LOG.airpatrol
-	AIR.on, AIR.frame, SQUAD.STATE.airpatrol.look = true, frame, frame
-	AIR.units = #SQUAD.MEMBERS
-end
-
---the line airpatrol of the mission; its units are the most it had, counted at its turns and at its end (SGO 3, task 2:
---counted at the start they were almost always 1, the others join after)
-function MISSION.Ended(tm, SQUAD, how, frame)
-	local AIR = SQUAD.LOG.airpatrol
-	if not AIR.on then
-		return
-	end
-	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
-	AIR.on = false
-	if DebugGM.BLACKBOX then
-		local text = string.format(
-			"squad=%d mission=patrol units=%d frames=%d how=%s",
-			SQUAD.id,
-			AIR.units,
-			frame - AIR.frame,
-			how
-		)
-		DebugGM.BB(frame, tm.teamId, "airpatrol", text)
-	end
-end
-
-TacticTM.AddInput("fightersReady", function(tactic, SQUAD) --of the squad that picks: FightersReady
-	return tactic.ai.militarytm:FightersReady(SQUAD)
-end, true)
-
-function MilitaryTM:FightersReady(SQUAD) --1 with a fighter in the squad, else 0
-	return SQUAD and self:fitCount(SQUAD, MISSION.Fits) > 0 and 1 or 0
-end
-
-TacticTM.AddOption(MISSION.OPTION)
-
--- the goal
-
---another active patrol at the patrol point of the squad, nil if none
-function MilitaryTM:patrolAt(SQUAD)
-	local GOAL, near = SQUAD.GOAL, self.REACHED * self.REACHED
-	for _, OTHER in ipairs(self.SQUADS) do
-		local patrol = OTHER ~= SQUAD and OTHER.MISSION == MISSION
-		if
-			patrol
-			and #OTHER.MEMBERS > 0
-			and Toolbox.DistanceSquared(GOAL.x, GOAL.z, OTHER.GOAL.x, OTHER.GOAL.z) <= near
-		then
-			return OTHER
+--the longest range on the air of the antiair that the enemy can have (LINE_AA of the sides of its teams; of all the
+--sides if none is known), half
+function MilitaryTM:airLineBack()
+	local enemyam, UNITS = self.ai.enemyam, self.ai.armygm.UNITS
+	local PLAYERS, most, known = enemyam.PLAYERS, 0, false ---@type table?, number, boolean
+	for _, team in ipairs(enemyam.ENEMY_LIST) do
+		local CARD = PLAYERS and PLAYERS[team]
+		local NAMES = CARD and CARD.side and LINE_AA[CARD.side]
+		if NAMES then
+			known = true
+			for _, name in ipairs(NAMES) do
+				most = mathMax(most, UNITS[name] and UNITS[name].RANGE.A or 0)
+			end
 		end
 	end
-	return nil
+	if not known then
+		for _, NAMES in pairs(LINE_AA) do
+			for _, name in ipairs(NAMES) do
+				most = mathMax(most, UNITS[name] and UNITS[name].RANGE.A or 0)
+			end
+		end
+	end
+	return most / 2
 end
 
---the point of ours with the highest pressure of the air of the enemy (AirPressure), out of its antiair for the planes
---of the squad: the middle of the base and the active squads of ours on the ground; the base if none presses. In GOAL; false without a base nor a squad
-function MilitaryTM:choosePatrol(SQUAD, GOAL)
-	local BEST = self.PATROL_BEST
-	BEST.x, BEST.z, BEST.pressure = nil, nil, -1
+--the point of the patrol for the point x, z of the line: back toward baseX, baseZ, then LINE_STEP more at a time while
+--the antiair of the enemy reaches a plane UNIT there, the base at most; its x, z (whole) and the retreat past back
+function MilitaryTM:airLinePoint(UNIT, x, z, baseX, baseZ, back)
+	local dx, dz = baseX - x, baseZ - z
+	local length = mathSqrt(dx * dx + dz * dz)
+	if length <= back then
+		return baseX, baseZ, 0
+	end
+	local grid, threatam = self.ai.gridgm, self.ai.threatam
+	local moved = back
+	while moved < length do
+		local i = grid:RawPosToIndex(x + dx / length * moved, z + dz / length * moved)
+		if not i or threatam:ThreatFor(UNIT, i) <= 0 then
+			break
+		end
+		moved = mathMin(moved + LINE_STEP, length)
+	end
+	return mathFloor(x + dx / length * moved), mathFloor(z + dz / length * moved), moved - back
+end
+
+--the points of the patrol (airLinePoint) for a fighter UNIT: one a point of the line, ORDER_RECORDS at most taken evenly;
+--the middle of the base alone without a line. Whether they changed (then the queue is made again); false without a base
+function MilitaryTM:lookAirLine(UNIT)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if baseX then
-		self:patrolCandidate(SQUAD, baseX, baseZ)
-	end
-	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER.state == "active" and OTHER.mtype ~= "air" and #OTHER.MEMBERS > 0 then
-			self:patrolCandidate(SQUAD, OTHER.centreX, OTHER.centreZ)
-		end
-	end
-	if not BEST.x then
+	local grid = self.ai.gridgm
+	local base = baseX and grid:RawPosToIndex(baseX, baseZ)
+	if not base then
 		return false
 	end
-	MilitaryTM.AirGoal(GOAL, BEST.x, BEST.z, BEST.pressure)
-	return true
+	local POS = grid.CELLS[base].POS --its cell: the middle of the base moves with every building
+	baseX, baseZ = POS.x, POS.z
+	local XS, ZS, count = self.ai.buildingstm:Line()
+	local back = self:airLineBack()
+	local n = count > 0 and mathMin(count, OrderQueue.ORDER_RECORDS) or 1
+	local X, Z, EXTRA = self.AIR_LINE_X, self.AIR_LINE_Z, self.AIR_LINE_EXTRA
+	local changed = n ~= self.airLineCount
+	for k = 1, n do
+		local x, z = baseX, baseZ
+		if count > 0 then
+			local m = n == 1 and 1 or 1 + mathFloor((k - 1) * (count - 1) / (n - 1) + 0.5)
+			x, z = XS[m], ZS[m]
+		end
+		local px, pz, extra = self:airLinePoint(UNIT, x, z, baseX, baseZ, back)
+		changed = changed or px ~= X[k] or pz ~= Z[k]
+		X[k], Z[k], EXTRA[k] = px, pz, extra
+	end
+	Toolbox.ClearTail(X, n)
+	Toolbox.ClearTail(Z, n)
+	Toolbox.ClearTail(EXTRA, n)
+	self.airLineCount, self.airBack = n, back
+	if changed then
+		local CMDS, PARAMS, OPTS = self.AIR_LINE_CMDS, self.AIR_LINE_PARAMS, self.AIR_LINE_OPTS
+		for k = 1, n do
+			local POINT = PARAMS[k] or {}
+			POINT[1], POINT[2], POINT[3] = X[k], self.squadstm:Ground(X[k], Z[k]), Z[k]
+			CMDS[k], PARAMS[k], OPTS[k] = CMD.PATROL, POINT, k == 1 and 0 or CMD.OPT_SHIFT
+		end
+		for k = #CMDS, n + 1, -1 do
+			CMDS[k], OPTS[k] = nil, nil
+		end
+	end
+	return changed
 end
 
-function MilitaryTM:patrolCandidate(SQUAD, x, z) --x, z is the best point so far (PATROL_BEST) if it presses more
-	if self:AirRisk(SQUAD.UNIT, x, z) > AIR_RISK then
+function MilitaryTM:toAirLine(plane) --PATROL along the line, in a loop: no timeout
+	plane.airAt, plane.airIdle = "line", false
+	self.squadstm:UnitQueue(plane, self.AIR_LINE_CMDS, self.AIR_LINE_PARAMS, self.AIR_LINE_OPTS, nil)
+end
+
+--the line mode, at a look of the air: the points of the patrol again; every fighter not on it, or all of them if they
+--changed, takes it; the line airline once a minute
+function MilitaryTM:turnAirLine(frame)
+	local UNIT ---@type table?
+	for _, plane in ipairs(self.PLANES) do
+		if plane.airKind == "fighter" then
+			UNIT = plane.UNIT
+			break
+		end
+	end
+	if not UNIT then
 		return
 	end
-	local BEST, pressure = self.PATROL_BEST, self:AirPressure(x, z) ---@type table, number
-	if pressure > BEST.pressure then
-		BEST.x, BEST.z, BEST.pressure = x, z, pressure
+	local changed = self:lookAirLine(UNIT)
+	if self.airLineCount == 0 then
+		return
+	end
+	self.airLineGiven = self.airLineGiven + (changed and 1 or 0)
+	for _, plane in ipairs(self.PLANES) do
+		if plane.airKind == "fighter" and (changed or plane.airAt ~= "line") then
+			self:toAirLine(plane)
+		end
+	end
+	if DebugGM.BLACKBOX and frame - self.airLineMinute >= MINUTE then
+		self.airLineMinute = frame
+		DebugGM.BB(frame, self.teamId, "airline", self:airLineText())
 	end
 end
 
-function MilitaryTM.AirGoal(GOAL, x, z, pressure) --the goal of a mission of the air
-	GOAL.x, GOAL.z, GOAL.airPressure = x, z, pressure
-	GOAL.blobId, GOAL.blobKind, GOAL.cell, GOAL.POINT = 0, "", 0, false
-	GOAL.threat, GOAL.need, GOAL.road = 0, 0, 0
-	GOAL.raidKind, GOAL.raidId, GOAL.builder = "", 0, 0
-end
-
--- the way
-
---the order of the squad: from its point PATROL to PATROL_SPAN toward the middle of the map. The squad never times out
---(it arrives at once), and its orders have no timeout: the outbox takes only a game frame. One order for each plane:
---'2-1' takes one unit
-function MilitaryTM:airGo(SQUAD)
-	local GOAL = SQUAD.GOAL
-	SQUAD.phase, SQUAD.arrived = "air", true
-	if SQUAD.dirty then
-		self.squadstm:rebuild(SQUAD)
+--the line airline: the points, airBack, the times the patrol was given, the mean and the most retreat past airBack,
+--the fighters on it, the points as x:z
+function MilitaryTM:airLineText()
+	local X, Z, EXTRA, n = self.AIR_LINE_X, self.AIR_LINE_Z, self.AIR_LINE_EXTRA, self.airLineCount
+	local sum, most, fighters = 0, 0, 0
+	for k = 1, n do
+		sum, most = sum + EXTRA[k], mathMax(most, EXTRA[k])
 	end
-	self.squadstm:CountOrder(SQUAD)
-	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, HUGE
-	local grid = self.ai.gridgm
-	local midX, midZ = grid.gridSideX * grid.gridSize / 2, grid.gridSideZ * grid.gridSize / 2
-	local dx, dz = midX - GOAL.x, midZ - GOAL.z
-	local length = mathSqrt(dx * dx + dz * dz)
-	local toX, toZ = GOAL.x, GOAL.z
-	if length > 1 then
-		local span = math.min(PATROL_SPAN * grid.gridSize, length)
-		toX, toZ = GOAL.x + dx / length * span, GOAL.z + dz / length * span
+	for _, plane in ipairs(self.PLANES) do
+		fighters = fighters + (plane.airAt == "line" and 1 or 0)
 	end
-	local CMDS, PARAMS, OPTS = self.QUEUE_CMDS, self.QUEUE_PARAMS, self.QUEUE_OPTS
-	local FROM, TO = PARAMS[1] or {}, PARAMS[2] or {}
-	FROM[1], FROM[2], FROM[3] = GOAL.x, self.squadstm:Ground(GOAL.x, GOAL.z), GOAL.z
-	TO[1], TO[2], TO[3] = toX, self.squadstm:Ground(toX, toZ), toZ
-	CMDS[1], PARAMS[1], OPTS[1] = CMD.MOVE, FROM, 0
-	CMDS[2], PARAMS[2], OPTS[2] = CMD.PATROL, TO, CMD.OPT_SHIFT
-	for k = #CMDS, 3, -1 do
-		CMDS[k], OPTS[k] = nil, nil
+	local text = string.format(
+		"points=%d back=%d given=%d extra_mean=%d extra_max=%d fighters=%d at=",
+		n,
+		self.airBack,
+		self.airLineGiven,
+		n > 0 and sum / n or 0,
+		most,
+		fighters
+	)
+	for k = 1, n do
+		text = text .. (k > 1 and "," or "") .. X[k] .. ":" .. Z[k]
 	end
-	self.squadstm:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, nil)
+	return text
 end
