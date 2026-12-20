@@ -512,6 +512,20 @@ describe("SGO the level 2", function()
 			end
 		)
 
+		it("is never the lab of planes (order 77)", function()
+			local DEFS = world.DEFS
+			local labId = #DEFS + 1
+			DEFS[labId] = { defId = labId, name = "armap", isImmobile = true, isFactory = true, techLevel = 1 }
+			DEFS[labId].BUILDS, DEFS[labId].metalCost, DEFS[labId].side = { "armfig" }, 600, "arm"
+			DEFS[labId].xsize, DEFS[labId].zsize, DEFS[labId].buildSpeed = 12, 12, 100
+			world.ai.armygm.UNITS.armap, ids.armap = DEFS[labId], labId
+			T1:OwnerDead() -- the T1 lab of the land is gone: the lab of planes is the only T1 lab
+			SgoTeam.dead(world, T1.id)
+			lab("armap", cell(4, 3))
+			economy(0.01, 1, 34, 800)
+			assert.is_nil(tactictm:LabToReclaim())
+		end)
+
 		it("is kept while the metal is not short, or the advanced lab makes nothing", function()
 			economy(0.3, 1, 34, 800)
 			assert.is_nil(tactictm:LabToReclaim())

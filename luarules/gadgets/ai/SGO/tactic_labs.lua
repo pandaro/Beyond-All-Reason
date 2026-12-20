@@ -26,6 +26,11 @@ local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another l
 local SPARE_LABS = 1 --@tune 1 4
 local SPARE_HELD = 0.6 --@tune 0.3 0.9
 local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from minute 9, the surplus at 1.1-1.5
+--order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
+--planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
+--(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
+--every lab (PlacementTM:Place, the cell of LabSite: one place, none to choose among). Off, no lab of planes, as before
+local AIR_LAB = true
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
@@ -187,10 +192,15 @@ function TacticTM:FirstLab(side)
 	return defId
 end
 
---the unit def ID of another T1 lab to build: when every lab of ours that is ready has no army that reaches a target or
---hits the enemies (CompositionTM: the lines "none reaches" and "none hits"), the best of the other kinds that reaches;
---nil if none. Chosen again every LAB_RECHECK; its line is written when the choice changes. Else the spare lab
+--the unit def ID of another T1 lab to build: the lab of planes (AirLab), first; when every lab of ours that is ready
+--has no army that reaches a target or hits the enemies (CompositionTM: the lines "none reaches" and "none hits"), the
+--best of the other kinds that reaches; nil if none. Chosen again every LAB_RECHECK; its line is written when the choice
+--changes. Else the spare lab
 function TacticTM:NewLab()
+	local air = self:AirLab()
+	if air then
+		return air
+	end
 	local HAVE = self:labsUnreached()
 	if not HAVE then
 		self.newLabId, self.newLabWritten = nil, false
@@ -207,6 +217,15 @@ function TacticTM:NewLab()
 		end
 	end
 	return self.newLabId
+end
+
+--the T1 lab of planes to build (see AIR_LAB): its unit def ID; nil with the switch off, before an advanced lab of ours
+--is finished, with one of ours already, or with none that has a place
+function TacticTM:AirLab()
+	if not AIR_LAB or not self:T2Finished() or self:hasLabOf("air") then
+		return nil
+	end
+	return self:labOfKind("air")
 end
 
 --the unit def IDs of our labs if there is one ready and none of the ready ones has army for CompositionTM; nil else

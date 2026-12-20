@@ -311,6 +311,7 @@ describe("SGO TacticTM", function()
 
 		before_each(function()
 			fighters, builders, level = 0, 0, 1
+			LAB.UNIT = world.DEFS[world.ids.armlab] -- order 77: NewLab reads the level of the labs (AirLab)
 			world.ai.labstm = {
 				KindOf = function()
 					return "bot" .. level, level

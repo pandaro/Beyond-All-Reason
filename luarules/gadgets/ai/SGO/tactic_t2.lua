@@ -405,6 +405,7 @@ end
 
 --the unit ID of a lab of ours to reclaim: with the metal stored under RECLAIM_LEVEL, a ready T1 lab whose cost is enough
 --to finish an advanced lab of ours under way (its cost x the part left; order 34, pandaro: why=finish), or a ready T1 lab
+--(not of planes: order 77)
 --while the metal is short over RECLAIM_MINUTES too and an advanced lab of ours makes something (why=making); of more,
 --the lowest ID. nil if none. Order 60: none with an advanced lab of ours finished while a T1 lab is wanted (T1Want), else it is made again and reclaimed in a round
 function TacticTM:LabToReclaim()
@@ -425,8 +426,9 @@ function TacticTM:LabToReclaim()
 		end
 	end
 	local finish, found = nil, nil ---@type integer?, integer?
+	local UNITS = self.ai.armygm.UNITS
 	for _, rec in pairs(LABS) do
-		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) then
+		if rec.ready and not TacticTM.IsAdvanced(rec.UNIT) and not Toolbox.MakesAir(rec.UNIT, UNITS) then
 			found = (not found or rec.id < found) and rec.id or found
 			local enough = left > 0 and rec.UNIT.metalCost >= left
 			finish = enough and (not finish or rec.id < finish) and rec.id or finish
