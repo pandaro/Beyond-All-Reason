@@ -82,7 +82,6 @@ describe("SGO TacticTM", function()
 			"military:attack",
 			-- no "military:raid": the raids are off (decision 83)
 			"military:airpatrol",
-			"military:bomb",
 			"batch:rez", -- no rez lacks (order 30)
 		}, NAMES)
 		local FAMILY = {}
@@ -604,10 +603,7 @@ describe("SGO TacticTM", function()
 				RaidReady = function()
 					return 0
 				end,
-				FightersReady = function()
-					return 0
-				end,
-				BombersReady = function() -- a bomber in the group: the bombing is the other intent
+				FightersReady = function() -- a fighter in the group: the patrol of the air is the other intent
 					return 1
 				end,
 				ScoutWant = function()
@@ -617,8 +613,8 @@ describe("SGO TacticTM", function()
 					return 0
 				end,
 			}
-			-- the bombing weighs 0.5, under the attack
-			tactictm.WEIGHTS = setmetatable({ ["military:bomb"] = 0.5 }, { __index = tactictm.WEIGHTS })
+			-- the patrol of the air weighs 0.5, under the attack
+			tactictm.WEIGHTS = setmetatable({ ["military:airpatrol"] = 0.5 }, { __index = tactictm.WEIGHTS })
 			executor = { refused = {}, asked = {} }
 			function executor.Accept(this, RECORD, who)
 				assert.are.equal(GROUP, who)
@@ -649,45 +645,45 @@ describe("SGO TacticTM", function()
 		it("is the best intent of the family that the executor does", function()
 			assert.are.equal("military:attack", pick())
 			executor.refused["military:attack"] = true
-			assert.are.equal("military:bomb", pick())
-			assert.are.same({ "military:attack", "military:attack", "military:bomb" }, executor.asked)
+			assert.are.equal("military:airpatrol", pick())
+			assert.are.same({ "military:attack", "military:attack", "military:airpatrol" }, executor.asked)
 		end)
 
 		it("is none when the executor does none, or all are vetoed", function()
-			executor.refused["military:attack"], executor.refused["military:bomb"] = true, true
+			executor.refused["military:attack"], executor.refused["military:airpatrol"] = true, true
 			assert.is_nil(pick())
 			assert.is_nil(tactictm.CHOSEN[GROUP])
 		end)
 
 		it("keeps its intent while another beats it by no more than COMMIT", function()
 			assert.are.equal("military:attack", pick())
-			local bomb = score("military:bomb")
-			weighAttack(bomb / 1.2) -- the bombing 20% more
+			local patrol = score("military:airpatrol")
+			weighAttack(patrol / 1.2) -- the patrol 20% more
 			assert.are.equal("military:attack", pick())
-			weighAttack(bomb / 1.5) -- 50% more
-			assert.are.equal("military:bomb", pick())
+			weighAttack(patrol / 1.5) -- 50% more
+			assert.are.equal("military:airpatrol", pick())
 		end)
 
 		it("is new after the intent is let go: the best one", function()
 			assert.are.equal("military:attack", pick())
-			weighAttack(score("military:bomb") / 1.2)
+			weighAttack(score("military:airpatrol") / 1.2)
 			tactictm:Release(GROUP)
-			assert.are.equal("military:bomb", pick())
+			assert.are.equal("military:airpatrol", pick())
 		end)
 
 		it("leaves an intent that is vetoed", function()
 			assert.are.equal("military:attack", pick())
 			ratio = 1.1 -- no blob it has what it needs for
-			assert.are.equal("military:bomb", pick())
+			assert.are.equal("military:airpatrol", pick())
 		end)
 
 		it("is kept against an intent that the executor failed at its pick", function()
 			weighAttack(0.2)
-			executor.refused["military:bomb"] = true
+			executor.refused["military:airpatrol"] = true
 			world.frame = 1
 			assert.are.equal("military:attack", pick())
-			executor.refused["military:bomb"] = nil
-			assert.are.equal("military:bomb", pick())
+			executor.refused["military:airpatrol"] = nil
+			assert.are.equal("military:airpatrol", pick())
 		end)
 	end)
 

@@ -49,8 +49,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			end
 			table.sort(names)
 			-- no military:raid: the raids are off (decision 83)
-			assert.same({ "military:airpatrol", "military:attack", "military:bomb" }, names)
-			local INPUTS = { "armyForce", "attackReady", "raidReady", "fightersReady", "bombersReady" }
+			assert.same({ "military:airpatrol", "military:attack" }, names)
+			local INPUTS = { "armyForce", "attackReady", "raidReady", "fightersReady" }
 			for _, input in ipairs(INPUTS) do
 				assert.is_function(world.ai.tactictm.INPUTS[input])
 			end
@@ -62,7 +62,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			for _, RECORD in ipairs(world.ai.tactictm.INTENTS) do
 				count = count + (RECORD.family == "military" and 1 or 0)
 			end
-			assert.equal(3, count)
+			assert.equal(2, count)
 		end)
 	end)
 
@@ -1966,7 +1966,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				.. " same_orders=%d+ orders_turn_most=1 engagements=%d+ engage_ends=quiet:%d+,retreat:%d+,.* retreats=turret:%d+,.*$"
 			assert.equal(1, #lines(pattern))
 			pattern = "^%[SGO bb%] 1800 1 air fighters=0 bombers=0 gunships=0 air_metal=0 air_scouts=0 radar_planes=0"
-				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0 aa_mobile=0 aa_towers=0 intercepts=0 bombs=0 bombed=0$"
+				.. " enemy_air=0 enemy_aa=0 go=1%.00 aa_want=0 aa_mobile=0 aa_towers=0 bombs=0 bombed=0$"
 			assert.equal(1, #lines(pattern))
 			assert.equal(0, #lines("^%[SGO military%]")) -- STATS is off
 		end)
@@ -2201,8 +2201,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			world.statics[id] = { id = id, UNIT = UNIT, POS = { x = x, z = z } }
 		end
 
-		it("the fighters patrol over the base from the army of the ground; the bombers wait for BOMB_UNITS", function()
-			local list = { unit("armfig"), unit("armfig"), unit("armpw"), unit("armthund") }
+		it("the fighters patrol over the base from the army of the ground", function()
+			local list = { unit("armfig"), unit("armfig"), unit("armpw") }
 			local SQUAD = squadOf(list[1])
 			assert.same({ "airpatrol", 2, BASE_X, BASE_Z }, { -- the second joins the first one at its point
 				SQUAD.MISSION and SQUAD.MISSION.name,
@@ -2211,8 +2211,7 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				SQUAD.GOAL.z,
 			})
 			assert.same({ CMD.MOVE, CMD.PATROL }, lastOrder(list[1]).commands)
-			assert.is_true(squadOf(list[3]) ~= SQUAD and squadOf(list[4]) ~= SQUAD)
-			assert.is_not_true(squadOf(list[4]).MISSION and squadOf(list[4]).MISSION.name == "bomb") -- no target
+			assert.is_true(squadOf(list[3]) ~= SQUAD)
 		end)
 
 		it("merges a patrol into the one at its point: nothing is left open on the squad gone", function()
@@ -2274,26 +2273,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.equal(1, militarytm:AirGo()) -- the same until the next look
 		end)
 
-		it("intercepts a bomber or a gunship near, not a fighter nor one under the antiair of the enemy", function()
-			world.env.DebugGM.BLACKBOX = true
-			local list = { unit("armfig"), unit("armfig") }
-			local SQUAD = squadOf(list[1])
-			assert.same({ "airpatrol", 2 }, { SQUAD.MISSION and SQUAD.MISSION.name, membersOf(SQUAD) })
-			plane(900, "armfig", BASE_X + 500, BASE_Z) -- a fighter: harmless
-			turn()
-			assert.equal(0, SQUAD.STATE.airpatrol.target)
-			world.threat[world.grid:RawPosToIndex(BASE_X + 600, BASE_Z)] = 100
-			plane(901, "armthund", BASE_X + 600, BASE_Z) -- under the antiair of the enemy
-			turn()
-			assert.equal(0, SQUAD.STATE.airpatrol.target)
-			plane(902, "armthund", BASE_X, BASE_Z + 300) -- the event: at once, the squad had no order in this turn
-			assert.same({ 902, CMD.ATTACK }, { SQUAD.STATE.airpatrol.target, lastOrder(list[1]).commands[1] })
-			world.units[902].dying = true
-			turn()
-			assert.same({ 0, CMD.PATROL }, { SQUAD.STATE.airpatrol.target, lastOrder(list[1]).commands[2] })
-			assert.equal(1, #lines(" airpatrol squad=%d+ intercept=armthund metal=145 units=2 frames=%d+ how=killed$"))
-		end)
-
 		it("the bombers take the building whose death kills the most around it, the chain too", function()
 			local FUSION, LAB = world.DEFS[world.ids.armfus], world.DEFS[world.ids.armlab]
 			FUSION.category, LAB.category, LAB.metalCost = "fusion", "factory", 600
@@ -2312,18 +2291,8 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			militarytm.boomFrame = -math.huge
 			militarytm:Booms()
 			assert.equal(2 * 3350 + BOOM.VALUE[converter], militarytm:BoomValue(fusion))
-			local list = { unit("armthund"), unit("armthund"), unit("armthund") }
-			local SQUAD = squadOf(list[1])
-			assert.same(
-				{ "bomb", 800, 3 },
-				{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.bombId, membersOf(SQUAD) }
-			)
-			local order = lastOrder(list[1])
-			assert.same({ CMD.ATTACK, 800, 400 }, {
-				order.commands[#order.commands],
-				order.params[#order.commands][1],
-				order.params[#order.commands][3],
-			})
+			local DEF = world.DEFS[world.ids.armthund]
+			assert.equal(800, BOOM.ID[militarytm:chooseBomb(DEF, 3 * 145, 145, 250, 100, 100)])
 		end)
 
 		it("its road goes around the antiair: a turn where the cells change direction", function()
@@ -2338,28 +2307,6 @@ describe("SGO MilitaryTM and MilitaryB", function()
 				militarytm.AIR_ROAD[4],
 				risk,
 			})
-		end)
-
-		it("the fighters escort the bombers that go: GUARD on the first one, as many as them", function()
-			building(800, "armfus", 800, 400, 3800, 2650, 240)
-			world.DEFS[world.ids.armfus].category = "fusion"
-			local bombers = { unit("armthund"), unit("armthund"), unit("armthund") }
-			local BOMBERS = squadOf(bombers[1])
-			assert.equal("bomb", BOMBERS.MISSION and BOMBERS.MISSION.name)
-			local fighters = { unit("armfig"), unit("armfig"), unit("armfig"), unit("armfig") }
-			local SQUAD = squadOf(fighters[1])
-			assert.same(
-				{ "airpatrol", BOMBERS.id, 3 },
-				{ SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.airEscort, membersOf(SQUAD) }
-			)
-			assert.same({ CMD.GUARD, BOMBERS.MEMBERS[1].id }, {
-				lastOrder(fighters[1]).commands[1],
-				lastOrder(fighters[1]).params[1][1],
-			})
-			world.statics[800] = nil -- bombed: the bombers go home, then the escort is over, the fighters patrol
-			turn()
-			turn()
-			assert.same({ "airpatrol", 0 }, { SQUAD.MISSION and SQUAD.MISSION.name, SQUAD.GOAL.airEscort })
 		end)
 	end)
 

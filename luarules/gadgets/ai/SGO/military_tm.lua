@@ -48,8 +48,7 @@ local COUNTS = {
 	"avoided",
 	"waited",
 	"raids",
-	"intercepts", --of the patrols of fighters (military_air.lua)
-	"bombs", --missions of the bombers, and their targets killed (military_bomb.lua)
+	"bombs", --the strikes of the air, and their targets killed (order 77, military_bomb.lua)
 	"bombed",
 	"gathered", --squads that joined a squad of the defense with their back to the wall (military_engage.lua)
 	"formFights", --squads that form that FIGHT to an enemy in contact
@@ -214,11 +213,7 @@ function MilitaryTM:Init()
 		raidKind = "", --of a raid (military_raid.lua): the kind of its target, its unit, a builder
 		raidId = 0,
 		builder = 0,
-		airEscort = 0, --of the planes (military_air.lua, military_bomb.lua): the squad of bombers that it escorts,
-		airPressure = 0, --the pressure of the air of the enemy at its patrol point, its target of the bombs
-		bombId = 0,
-		bombName = "",
-		bombValue = 0,
+		airPressure = 0, --of the patrol (military_air.lua): the pressure of the air of the enemy at its point
 	}
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self:initEscort()
@@ -390,7 +385,10 @@ end
 --point of its retreat when STEP_SHARE of its units are idle there. A wounded unit is at the
 --place of its repair. What needs an order waits for the turn if the squad had one in this turn
 function MilitaryTM:Idle(behaviour)
-	if behaviour.wounded then
+	if behaviour.airKind then --a plane of the air (order 77, military_air.lua)
+		self:AirIdle(behaviour)
+		return
+	elseif behaviour.wounded then
 		self:repairIdle(behaviour)
 		return
 	elseif behaviour.rez then

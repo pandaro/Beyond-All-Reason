@@ -1112,9 +1112,6 @@ local function newAI(world)
 		FightersReady = function()
 			return 0
 		end,
-		BombersReady = function()
-			return 0
-		end,
 		RaidWant = function()
 			return 0
 		end,

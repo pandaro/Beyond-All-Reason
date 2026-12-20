@@ -10,11 +10,13 @@ local BOMB_TIME = 30
 local BOMB_ENERGY = 60
 local FACTORY_WEIGHT = 0.5
 local AIR_COST = 60
+local AIR_LOOK_FRAMES = 90
+local BOMBER_SPACING = 50
+local STRIKE_GRACE = 30
 
 describe("SGO military_bomb", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, MISSION ---@type table, table, table
-	local SQUAD, list ---@type table, table
+	local world, militarytm ---@type table, table
 
 	-- a building of the enemy seen at x, z: its category, metal, energy, health and the explosion at its death
 	local function building(id, name, x, z, category, metal, energy, hp, damage, radius)
@@ -38,38 +40,13 @@ describe("SGO military_bomb", function()
 		return militarytm:Booms()
 	end
 
-	-- a squad of 3 armthund (bombers, 145 metal, 250 a second) at 100, 100, no target yet
+	local BOMBER ---@type table armthund: 145 metal, 250 a second
+
 	before_each(function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
-		MISSION = militarytm.MISSIONS.bomb
-		-- order 77: the planes are the mission air, alone; the missions of the squads of planes are tried without it
-		militarytm.MISSIONS.air.Accepts = function()
-			return false
-		end
-		list = M.army(3, "armthund")
-		SQUAD = M.squadOf(list[1])
+		BOMBER = world.DEFS[world.ids.armthund]
 		world.frame = world.frame + BOMB_LOOK_FRAMES -- the look of the frame of the units made is kept
-	end)
-
-	describe("the mission", function()
-		it("Accepts all but the scouts; Fits a bomber of the kind of the squad; BombersReady", function()
-			assert.is_true(MISSION.Accepts(list[1]))
-			assert.same({ true, true }, { MISSION.Fits(list[1], nil), MISSION.Fits(list[1], SQUAD) })
-			assert.same({ 1, 0 }, { militarytm:BombersReady(SQUAD), militarytm:BombersReady(nil) })
-			assert.is_false(MISSION.Fits(M.unit("armfig"), nil))
-			local ground = M.squadOf(M.unit("armpw"))
-			assert.equal(0, militarytm:BombersReady(ground))
-		end)
-
-		it("Need is the need of the goal; Over once the target is no longer known", function()
-			assert.equal(7, MISSION.Need(militarytm, SQUAD, { need = 7 }))
-			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
-			assert.is_false(MISSION.Over(militarytm, SQUAD, { bombId = 800 }))
-			world.statics[800] = nil
-			assert.is_true(MISSION.Over(militarytm, SQUAD, { bombId = 800 }))
-			assert.is_false(militarytm:bombAlive(0))
-		end)
 	end)
 
 	describe("the booms", function()
@@ -130,70 +107,158 @@ describe("SGO military_bomb", function()
 	end)
 
 	describe("the choice", function()
-		it("chooseBomb: none under BOMB_UNITS bombers, nor without a target", function()
-			assert.is_false(militarytm:chooseBomb(SQUAD, 100, 100, {}))
+		it("chooseBomb: none without bombers, nor without a target", function()
+			assert.is_nil(militarytm:chooseBomb(nil, 0, 145, 0, 100, 100))
+			assert.is_nil(militarytm:chooseBomb(BOMBER, 435, 145, 250, 100, 100))
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			look()
-			list[1]:OwnerDead()
-			assert.is_false(militarytm:chooseBomb(SQUAD, 100, 100, {}))
+			assert.is_nil(militarytm:chooseBomb(BOMBER, 100, 145, 250, 100, 100)) -- less than one bomber
 		end)
 
-		it("chooseBomb: the best value over the time of the straight line and BOMB_TIME; the goal", function()
+		it("chooseBomb: the best value over the time of the straight line and BOMB_TIME; its risk", function()
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			building(801, "armlab", 300, 400, "factory", 600, 0, 3000, 0, 0)
 			building(802, "armllt", 100, 200, "tower", 85, 0, 680, 0, 0) -- not a target
 			look()
-			local GOAL = {}
-			assert.is_true(militarytm:chooseBomb(SQUAD, 100, 100, GOAL))
-			assert.same(
-				{ 300, 400, 801, "armlab", 300, 3 * 145, 0 },
-				{ GOAL.x, GOAL.z, GOAL.bombId, GOAL.bombName, GOAL.bombValue, GOAL.need, GOAL.threat }
-			)
+			local k, risk = militarytm:chooseBomb(BOMBER, 435, 145, 250, 100, 100)
+			assert.same({ 801, 0 }, { militarytm.BOOM.ID[k], risk })
 		end)
 
 		it("chooseBomb: the antiair on the road worth less", function()
 			building(800, "armmex", 800, 400, "mex", 250, 0, 100, 0, 0)
 			building(801, "armlab", 300, 400, "factory", 600, 0, 3000, 0, 0)
 			look()
-			local GOAL = {}
-			militarytm:chooseBomb(SQUAD, 100, 100, GOAL)
-			assert.same({ 801, 0 }, { GOAL.bombId, GOAL.threat }) -- 300 / 31.4 over 250 / 33.0
+			local k = militarytm:chooseBomb(BOMBER, 435, 145, 250, 100, 100)
+			assert.equal(801, militarytm.BOOM.ID[k]) -- 300 / 31.4 over 250 / 33.0
 			world.threat[world.grid:RawPosToIndex(300, 400)] = BOMB_RISK_HALF -- half
-			militarytm:chooseBomb(SQUAD, 100, 100, GOAL)
-			assert.same({ 800, 0 }, { GOAL.bombId, GOAL.threat })
+			k = militarytm:chooseBomb(BOMBER, 435, 145, 250, 100, 100)
+			assert.equal(800, militarytm.BOOM.ID[k])
 		end)
 
-		it("a bombing failed on its target (SGO 3, task 4): not again with its force; with twice; once over", function()
+		it("a strike failed on its target (SGO 3, task 4): not again with its force; with twice; once over", function()
 			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
 			building(801, "armlab", 300, 400, "factory", 600, 0, 3000, 0, 0)
 			look()
-			militarytm:assign(SQUAD, MISSION)
-			assert.equal(801, SQUAD.GOAL.bombId)
-			SQUAD.LOG.TRIP.lost = 145
-			militarytm:endTrip(SQUAD, "retreat", world.frame) -- held BOMB_LOOK_FRAMES at least
-			assert.same({ 1, 435, 300 }, {
-				militarytm.OUTCOMES.retreat,
-				militarytm.FAILED.bomb[801].force,
-				militarytm.FAILED.bomb[801].known,
-			})
-			local GOAL = {}
-			assert.is_true(militarytm:chooseBomb(SQUAD, 100, 100, GOAL))
-			assert.equal(800, GOAL.bombId) -- the same force: not the factory
-			local more = M.army(6, "armthund") -- 870 in one squad: twice the force
-			local TWICE = M.squadOf(more[1])
-			for k = 2, 6 do
-				if more[k].squad ~= TWICE then
-					militarytm.squadstm:leave(more[k], "test")
-					militarytm.UNITS_OF[TWICE.mtype] = militarytm.UNITS_OF[TWICE.mtype] + 1
-					militarytm.squadstm:addMember(TWICE, more[k])
+			militarytm:Fail("bomb", 801, world.frame, BOMB_LOOK_FRAMES, 435, 300, 145)
+			local k, risk = militarytm:chooseBomb(BOMBER, 435, 145, 250, 100, 100)
+			assert.equal(800, militarytm.BOOM.ID[k]) -- the same force: not the factory
+			k, risk = militarytm:chooseBomb(BOMBER, 870, 145, 250, 100, 100)
+			assert.same({ 801, 145 }, { militarytm.BOOM.ID[k], risk }) -- the road that cost 145 is riskier
+			world.frame = world.frame + BOMB_LOOK_FRAMES
+			k, risk = militarytm:chooseBomb(BOMBER, 435, 145, 250, 100, 100)
+			assert.same({ 801, 0 }, { militarytm.BOOM.ID[k], risk })
+		end)
+	end)
+
+	describe("the strike", function()
+		local fighters, scout, bombers ---@type table[], table, table[]
+
+		-- the last order of the unit
+		local function orderOf(unitID)
+			for n = #world.orders, 1, -1 do
+				if world.orders[n].unit == unitID then
+					return world.orders[n]
 				end
 			end
-			assert.same({ false, 870 }, { TWICE == SQUAD, (militarytm:fitForce(TWICE, MISSION.Fits)) })
-			assert.is_true(militarytm:chooseBomb(TWICE, 100, 100, GOAL))
-			assert.same({ 801, 145 }, { GOAL.bombId, GOAL.threat }) -- the road that cost 145 is riskier
-			world.frame = world.frame + BOMB_LOOK_FRAMES
-			assert.is_true(militarytm:chooseBomb(SQUAD, 100, 100, GOAL))
-			assert.same({ 801, 0 }, { GOAL.bombId, GOAL.threat })
+		end
+
+		local function strikeLook() -- the frames of a look of the air later, and the turn
+			M.turn(AIR_LOOK_FRAMES)
+		end
+
+		-- an enemy start at 128, 128: the rally point at 896, 640; a group of 2 fighters, a scout, 2 bombers there
+		before_each(function()
+			world.ai.enemyam.STARTS[SgoTeam.ENEMY_TEAM] = { x = 128, z = 128 }
+			world.env.DebugGM.BLACKBOX = true
+			militarytm.GROUP = { fighter = 2, scout = 1, bomber = 2 }
+			fighters = { M.unit("armfig", 896, 640), M.unit("armfig", 896, 640) }
+			scout = M.unit("armfig", 896, 640) -- a scout of the air: a fighter that scouts will do
+			scout.isScout = true
+			militarytm:Remove(scout)
+			militarytm:Add(scout)
+			bombers = { M.unit("armthund", 896, 640), M.unit("armthund", 896, 640) }
+			building(800, "armmex", 128, 128, "mex", 50, 0, 100, 0, 0)
+		end)
+
+		it("waits for the whole group at the rally point", function()
+			bombers[2]:OwnerDead()
+			strikeLook()
+			assert.is_false(militarytm.STRIKE.on)
+			assert.same({ CMD.MOVE }, orderOf(bombers[1].id).commands)
+		end)
+
+		it("leaves all together on the same road, each to its side; ATTACK, PATROL, MOVE on the target", function()
+			strikeLook()
+			local STRIKE = militarytm.STRIKE
+			assert.same({ true, 800, "armmex" }, { STRIKE.on, STRIKE.id, STRIKE.name })
+			local first, second = orderOf(bombers[1].id), orderOf(bombers[2].id)
+			assert.same({ CMD.MOVE, CMD.ATTACK }, first.commands)
+			assert.same({ 128, 128 }, { first.params[2][1], first.params[2][3] })
+			-- the approach point, 400 before the target, BOMBER_SPACING apart across the way
+			local dx = first.params[1][1] - second.params[1][1]
+			local dz = first.params[1][3] - second.params[1][3]
+			assert.near(BOMBER_SPACING, math.sqrt(dx * dx + dz * dz), 1e-6)
+			assert.same({ CMD.MOVE, CMD.PATROL }, orderOf(fighters[1].id).commands)
+			assert.same({ CMD.MOVE, CMD.MOVE }, orderOf(scout.id).commands)
+			assert.equal(1, militarytm.counts.bombs)
+			assert.equal(
+				1,
+				#M.lines(" airstrike event=start target=armmex id=800 value=50 risk=0 fighters=2 scouts=1 bombers=2 ")
+			)
+		end)
+
+		it("ends once its target is dead: all back to the rally point; the line with killed and lost", function()
+			strikeLook()
+			bombers[1]:OwnerDead()
+			world.statics[800] = nil
+			SgoTeam.dead(world, 800)
+			strikeLook()
+			assert.is_false(militarytm.STRIKE.on)
+			assert.same({ CMD.MOVE, 896, 640 }, {
+				orderOf(bombers[2].id).commands[1],
+				orderOf(bombers[2].id).params[1][1],
+				orderOf(bombers[2].id).params[1][3],
+			})
+			assert.equal(1, militarytm.counts.bombed)
+			assert.equal(
+				1,
+				#M.lines(
+					" airstrike event=end target=armmex id=800 how=killed dead=yes fighters=2 scouts=1"
+						.. " bombers=2 killed=%d+ killed_metal=%d+ lost_fighters=0 lost_scouts=0 lost_bombers=1 frames=%d+$"
+				)
+			)
+		end)
+
+		it("ends once its bombers alive are idle after their run, or none is alive; a failure", function()
+			strikeLook()
+			for _, bomber in ipairs(bombers) do
+				bomber:OwnerIdle()
+			end
+			assert.is_true(militarytm.STRIKE.on) -- too soon: the order on its way
+			world.frame = world.frame + STRIKE_GRACE
+			for _, bomber in ipairs(bombers) do
+				bomber:OwnerIdle()
+			end
+			strikeLook()
+			assert.is_false(militarytm.STRIKE.on)
+			assert.equal(1, #M.lines(" airstrike event=end target=armmex id=800 how=done dead=no "))
+			assert.is_not_nil(militarytm.FAILED.bomb[800])
+			strikeLook() -- all at the rally point again: the strike goes again (twice the force not needed: a failure
+			-- holds BOMB_LOOK_FRAMES)
+			assert.is_false(militarytm.STRIKE.on)
+		end)
+
+		it("ends with the line mode: the bombers go back to the rally point", function()
+			strikeLook()
+			world.airThreat, world.airThreatWhy = 50, "plane"
+			strikeLook()
+			assert.is_false(militarytm.STRIKE.on)
+			assert.equal(1, #M.lines(" airstrike event=end target=armmex id=800 how=line "))
+			assert.same({ CMD.MOVE, 896, 640 }, {
+				orderOf(bombers[1].id).commands[1],
+				orderOf(bombers[1].id).params[1][1],
+				orderOf(bombers[1].id).params[1][3],
+			})
 		end)
 	end)
 
@@ -214,42 +279,6 @@ describe("SGO military_bomb", function()
 			assert.same({ 1, 30 }, { militarytm:AirRoad(UNIT, 100, 100, 900, 400) })
 			assert.same({ 900, 400 }, militarytm.AIR_ROAD)
 			assert.same({ 0, math.huge }, { militarytm:AirRoad(UNIT, -10, 100, 900, 400) })
-		end)
-
-		it("bombRoad: the road in the queue of every bomber, ATTACK on the place at the end; Join the same", function()
-			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
-			look()
-			militarytm:assign(SQUAD, MISSION)
-			assert.same({ "bomb", "bomb" }, { SQUAD.MISSION.name, SQUAD.phase })
-			local last = world.orders[#world.orders]
-			assert.same(
-				{ { CMD.ATTACK }, 800, 400, "2-1" },
-				{ last.commands, last.params[1][1], last.params[1][3], last.method }
-			)
-			local mark = #world.orders
-			assert.is_true(MISSION.Join(militarytm, SQUAD, list[1]))
-			assert.equal(mark + 3, #world.orders)
-		end)
-
-		it("Started and Ended: the record and the line bomb; a target dead is counted", function()
-			world.env.DebugGM.BLACKBOX = true
-			building(800, "armmex", 800, 400, "mex", 50, 0, 100, 0, 0)
-			look()
-			militarytm:assign(SQUAD, MISSION)
-			local BOMB = SQUAD.LOG.bomb
-			assert.same(
-				{ true, "armmex", 50, "armthund", 3, 435 },
-				{ BOMB.on, BOMB.target, BOMB.value, BOMB.def, BOMB.units, BOMB.force }
-			)
-			assert.equal(1, militarytm.counts.bombs)
-			world.units[800], world.statics[800] = nil, nil
-			M.nextTurn()
-			M.turn()
-			assert.equal(1, militarytm.counts.bombed)
-			assert.equal(
-				1,
-				#M.lines(" bomb squad=%d+ target=armmex value=50 def=armthund units=3 force=435 risk=0 killed=yes ")
-			)
 		end)
 	end)
 end)

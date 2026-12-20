@@ -1,21 +1,15 @@
 --the air of MilitaryTM (T81, 10 December 2026): what the planes of the squads are, the planes of the enemy in sight, the
---antiair of the enemy, and the mission airpatrol of the fighters. The kinds of planes (AirKind, from the categories
---of ArmyGM): fighter (they shoot planes only), bomber (they hit the ground as they pass), gunship (the other armed
---planes of the ground); the others (scouts, transports, torpedoers, drones) are none.
---airpatrol: the fighters, all of them, in a squad. Its goal, in this order:
---  escort: a squad of bombers on its way (military_bomb.lua) with no escort, GUARD on its first unit for the whole
---          trip (the user: "scortano i bombardieri"); at most as many fighters as its bombers, ESCORT_FIGHTERS at least
---  patrol: PATROL over what we protect (the base, the squads of ours on the ground),
---          where the pressure of the air of the enemy is highest: the metal of its bombers and gunships seen within
---          PATROL_RADIUS and the damage that planes did to us there (DamageAM, fading); the base if none. Not where
---          the antiair of the enemy (ThreatAM, layer A) is over AIR_RISK. From the point PATROL_SPAN cells toward the
---          middle of the map, and back
---Intercept (an event, UnitEnteredLos, and at every AIR_LOOK_FRAMES): a bomber or a gunship of the enemy in sight
---within INTERCEPT_RADIUS of the patrol point, out of its antiair, ATTACK on it; the fighters of the enemy are left
---alone (the user: they do not hurt us). It ends once the target is dead, out of sight, under antiair, or after
---INTERCEPT_FRAMES; then the patrol again. The fighters never attack the ground: they have no weapon for it.
+--antiair of the enemy, the air of the team (order 77: the modes, the rally point, what the lab of planes makes; the
+--strike is in military_bomb.lua), and the mission airpatrol of the fighters. The kinds of planes (AirKind, from the
+--categories of ArmyGM): fighter (they shoot planes only), bomber (they hit the ground as they pass), gunship (the other
+--armed planes of the ground); the others (scouts, transports, torpedoers, drones) are none.
+--airpatrol: the fighters, all of them, in a squad: PATROL over what we protect (the base, the squads of ours on the
+--ground), where the pressure of the air of the enemy is highest: the metal of its bombers and gunships seen within
+--PATROL_RADIUS and the damage that planes did to us there (DamageAM, fading); the base if none. Not where the antiair
+--of the enemy (ThreatAM, layer A) is over AIR_RISK. From the point PATROL_SPAN cells toward the middle of the map, and
+--back. The fighters never attack the ground: they have no weapon for it.
 --A patrol looks at a better point every AIR_LOOK_FRAMES: one with AIR_MOVE times the pressure of its own.
---The black box: a line airpatrol at the end of every intercept and of every mission
+--The black box: a line airpatrol at the end of every mission
 
 --TEMPORARY: the numbers of the air. Metal as ThreatAM counts
 local AA_PART = 0.1 --order 63 (pandaro): the mobile antiair wanted, a part of the metal of the gunships of the enemy
@@ -32,14 +26,12 @@ local AIR_STOP_STEP = 0.25 --@tune 0.1 0.5 a change of AirGo this big has its li
 local AIR_RISK = 0 --@tune 0 300 the threat of the antiair of the enemy (ThreatAM, A) over which a plane does not go
 local PATROL_RADIUS = 1500 --@tune 750 3000 elmos from a point of ours within which the air of the enemy presses on it
 local PATROL_SPAN = 2.5 --@tune 1 5 cells of the patrol, from its point toward the middle of the map
-local INTERCEPT_RADIUS = 2500 --@tune 1200 4000 elmos from the patrol point within which a plane of the enemy is intercepted
-local INTERCEPT_FRAMES = 900 --@tune 450 1800 frames an intercept lasts at most
 local AIR_LOOK_FRAMES = 90 --@tune 45 180 frames between two looks of a patrol at the air of the enemy
 local AIR_MOVE = 1.5 --@tune 1.2 3 the pressure of another point over the one of the patrol that moves it there
-local ESCORT_FIGHTERS = 2 --@tune 1 4 fighters at least with an escort
 local DAMAGE_WEIGHT = 1 --@tune 0.5 3 the weight of a metal of the damage by planes against a metal of planes seen
 --order 77 (pandaro): the group of the hidden mode, by kind (PlaneKind)
 local GROUP = { fighter = 10, scout = 1, bomber = 10 } ---@type table<string, integer>
+MilitaryTM.GROUP = GROUP
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -156,7 +148,7 @@ end
 
 --the line air of the black box, every minute (T81): our planes of the army by kind (alive or in a lab) and their metal,
 --the scouts of the air and the radar planes, the metal of the planes of the enemy in sight (EnemyAM) and of its antiair
---(AirGo), AirGo, AAWant, our mobile antiair (its metal) and our towers that hit planes, the intercepts, the bombings and
+--(AirGo), AirGo, AAWant, our mobile antiair (its metal) and our towers that hit planes, the strikes (order 77) and
 --their targets killed
 function MilitaryTM:AirText()
 	local labstm, DEFS = self.ai.labstm, self.ai.armygm.DEFS ---@type table, table
@@ -180,7 +172,7 @@ function MilitaryTM:AirText()
 	local C, go, aaWant = self.counts, self:AirGo(), self:AAWant()
 	return string.format(
 		"fighters=%d bombers=%d gunships=%d air_metal=%d air_scouts=%d radar_planes=%d enemy_air=%d enemy_aa=%d"
-			.. " go=%.2f aa_want=%d aa_mobile=%d aa_towers=%d intercepts=%d bombs=%d bombed=%d",
+			.. " go=%.2f aa_want=%d aa_mobile=%d aa_towers=%d bombs=%d bombed=%d",
 		fighters,
 		bombers,
 		gunships,
@@ -193,7 +185,6 @@ function MilitaryTM:AirText()
 		aaWant,
 		labstm:AntiairMetal(),
 		towers,
-		C.intercepts,
 		C.bombs,
 		C.bombed
 	)
@@ -216,6 +207,7 @@ MilitaryTM.MISSIONS.air = AIR
 
 function AIR.Init(tm)
 	tm:initAir()
+	tm:initBombs()
 end
 
 function AIR.Accepts(behaviour) --a plane of ours: a fighter, a bomber, a scout of the air
@@ -227,11 +219,16 @@ function AIR.AddUnit(tm, plane)
 end
 
 function AIR.RemoveUnit(tm, plane)
+	tm:strikeLost(plane)
 	tm:removePlane(plane)
 end
 
 function AIR.RoundEnd(tm, frame)
 	tm:turnAir(frame)
+end
+
+function AIR.Killed(tm, UNIT, x, z) --an enemy dead (the black box only): of the strike, near its target
+	tm:StrikeKilled(UNIT, x, z)
 end
 
 --the kind of a plane of ours: fighter, bomber (MilitaryTM.AirKind), scout (a scout of the air: of a lot of scouts);
@@ -260,9 +257,14 @@ function MilitaryTM:addPlane(plane) --it is there: in the group, and where the m
 	local PLANES = self.PLANES
 	PLANES[#PLANES + 1] = plane
 	plane.airKind = MilitaryTM.PlaneKind(plane) ---@type string
-	plane.airAt = "" ---@type string where its last order sent it: rally
+	plane.airAt = "" ---@type string where its last order sent it: rally, strike
+	plane.airIdle, plane.airIdleFrame = false, 0 ---@type boolean, integer idle since its last order (AirIdle), when
 	self:AirMode()
 	self:toRally(plane)
+end
+
+function MilitaryTM:AirIdle(plane) --it has nothing more to do (MilitaryTM:Idle): a bomber of a strike did its run
+	plane.airIdle, plane.airIdleFrame = true, spGetGameFrame()
 end
 
 function MilitaryTM:removePlane(plane) --it is dead
@@ -287,6 +289,9 @@ function MilitaryTM:AirMode()
 		self.airMode = mode
 		if DebugGM.BLACKBOX then
 			DebugGM.BB(spGetGameFrame(), self.teamId, "airmode", string.format("mode=%s why=%s", mode, why or "start"))
+		end
+		if mode == "line" and self.STRIKE.on then --the bombers left go back to the rally point, and wait
+			self:endStrike(spGetGameFrame(), "line")
 		end
 	end
 	return mode
@@ -328,19 +333,28 @@ function MilitaryTM:AirWant()
 	return nil
 end
 
---the look of the air, every AIR_LOOK_FRAMES with planes: the mode, the rally point (the planes there go to the new one)
+--the look of the air, every AIR_LOOK_FRAMES with planes: the mode, the rally point (the planes there go to the new one);
+--hidden, the strike (military_bomb.lua): over, or a new one
 function MilitaryTM:turnAir(frame)
 	if #self.PLANES == 0 or frame - self.airLook < AIR_LOOK_FRAMES then
 		return
 	end
 	self.airLook = frame
-	self:AirMode()
+	local mode = self:AirMode()
 	if self:lookRally() then
 		for _, plane in ipairs(self.PLANES) do
 			if plane.airAt == "rally" then
 				self:toRally(plane)
 			end
 		end
+	end
+	if mode == "hidden" and self.STRIKE.on then
+		local how = self:strikeOver(frame)
+		if how then
+			self:endStrike(frame, how)
+		end
+	elseif mode == "hidden" then
+		self:tryStrike(frame)
 	end
 end
 
@@ -349,7 +363,7 @@ function MilitaryTM:toRally(plane) --MOVE to the rally point, never dropped
 		self:lookRally()
 	end
 	if self.rallyX then
-		plane.airAt = "rally"
+		plane.airAt, plane.airIdle = "rally", false
 		plane:Order(CMD.MOVE, self.rallyX, self.rallyZ, nil)
 	end
 end
@@ -410,7 +424,7 @@ end
 
 local MISSION = {
 	name = "airpatrol",
-	mode = "air", --its own way (MISSION.Go): PATROL, GUARD or ATTACK
+	mode = "air", --its own way (MISSION.Go): PATROL
 	endsOnArrival = false,
 	engagesOnArrival = false,
 	follows = false,
@@ -430,22 +444,12 @@ local MISSION = {
 }
 MilitaryTM.MISSIONS.airpatrol = MISSION
 
---the state of a squad for the patrol: the last look, its intercept (target 0 if none) since targetFrame, the unit of the
---bombers it guards
-function MISSION.NewState()
-	return { look = 0, target = 0, targetFrame = 0, guarded = 0 }
+function MISSION.NewState() --the state of a squad for the patrol: the last look
+	return { look = 0 }
 end
 
 function MISSION.NewLog() --the record of its lines airpatrol (DebugGM.BLACKBOX)
-	return { on = false, frame = 0, kind = "", units = 0, intercepts = 0, killed = 0, targetName = "", targetMetal = 0 }
-end
-
---a bomber or a gunship of the enemy came into sight (MilitaryTM:UnitEnteredLos): the patrols intercept it
-function MISSION.Seen(tm, UNIT, _, _, frame)
-	local kind = MilitaryTM.AirKind(UNIT)
-	if kind == "bomber" or kind == "gunship" then
-		tm:AirSeen(frame)
-	end
+	return { on = false, frame = 0, units = 0 }
 end
 
 function MISSION.Accepts(behaviour)
@@ -460,30 +464,16 @@ function MISSION.Need(tm, SQUAD) --all its fighters go: what they are
 	return (tm:fitForce(SQUAD, MISSION.Fits))
 end
 
---an escort if a squad of bombers needs one, else the patrol point
-function MISSION.Choose(tm, SQUAD, _, _, GOAL)
-	return tm:chooseEscortOfBombers(SQUAD, GOAL) or tm:choosePatrol(SQUAD, GOAL)
+function MISSION.Choose(tm, SQUAD, _, _, GOAL) --the patrol point
+	return tm:choosePatrol(SQUAD, GOAL)
 end
 
---an escort is over once its bombers are gone or no longer bomb; a patrol never (it moves at its turn)
-function MISSION.Over(tm, _, GOAL)
-	if GOAL.airEscort > 0 then
-		return tm:bombersOf(GOAL.airEscort) == nil
-	end
+function MISSION.Over() --never: it moves at its turn
 	return false
 end
 
-function MISSION.Units(tm, _, GOAL) --of an escort: as many fighters as its bombers, ESCORT_FIGHTERS at least
-	if GOAL.airEscort <= 0 then
-		return nil
-	end
-	local BOMBERS = tm:bombersOf(GOAL.airEscort)
-	return mathMax(ESCORT_FIGHTERS, BOMBERS and #BOMBERS.MEMBERS or 0)
-end
-
-function MISSION.Go(tm, SQUAD) --a patrol joins the one at its point, an escort the one of its bombers, if any
-	local GOAL = SQUAD.GOAL
-	local OTHER = GOAL.airEscort > 0 and tm:bombersEscorted(GOAL.airEscort, SQUAD) or tm:patrolAt(SQUAD)
+function MISSION.Go(tm, SQUAD) --a patrol joins the one at its point, if any
+	local OTHER = tm:patrolAt(SQUAD)
 	if OTHER then
 		tm.squadstm:merge(SQUAD, OTHER)
 		return true
@@ -498,34 +488,15 @@ function MISSION.Join(tm, SQUAD)
 	return true
 end
 
---at its turn: the intercept is looked at (over, or a new one), the escort follows its bombers, the patrol moves to a
---better point. Always true: no engagement and no timeout for the planes
+--at its turn: the patrol moves to a better point. Always true: no engagement and no timeout for the planes
 function MISSION.Turn(tm, SQUAD, frame)
 	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
 	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
-	if STATE.target > 0 then
-		local how = tm:interceptOver(SQUAD, frame)
-		if how then
-			tm:endIntercept(SQUAD, how, frame)
-			tm:airGo(SQUAD)
-		end
-		return true
-	end
-	local GOAL = SQUAD.GOAL
-	if GOAL.airEscort > 0 then
-		if STATE.guarded ~= tm:escortLeader(GOAL.airEscort) and tm.squadstm:mayOrder(SQUAD) then
-			tm:airGo(SQUAD)
-		end
-		return true
-	end
 	if frame - STATE.look < AIR_LOOK_FRAMES or not tm.squadstm:mayOrder(SQUAD) then
 		return true
 	end
 	STATE.look = frame
-	if tm:intercept(SQUAD, frame) then
-		return true
-	end
-	local NEXT = tm.NEXT
+	local GOAL, NEXT = SQUAD.GOAL, tm.NEXT
 	if tm:choosePatrol(SQUAD, NEXT) and NEXT.airPressure > AIR_MOVE * mathMax(tm:AirPressure(GOAL.x, GOAL.z), 1) then
 		GOAL.x, GOAL.z, GOAL.airPressure = NEXT.x, NEXT.z, NEXT.airPressure
 		tm:airGo(SQUAD)
@@ -535,8 +506,7 @@ end
 
 function MISSION.Started(_, SQUAD, frame)
 	local AIR = SQUAD.LOG.airpatrol
-	AIR.on, AIR.frame, SQUAD.STATE.airpatrol.look, AIR.intercepts, AIR.killed = true, frame, frame, 0, 0
-	AIR.kind = SQUAD.GOAL.airEscort > 0 and "escort" or "patrol"
+	AIR.on, AIR.frame, SQUAD.STATE.airpatrol.look = true, frame, frame
 	AIR.units = #SQUAD.MEMBERS
 end
 
@@ -548,18 +518,12 @@ function MISSION.Ended(tm, SQUAD, how, frame)
 		return
 	end
 	AIR.units = mathMax(AIR.units, #SQUAD.MEMBERS)
-	if SQUAD.STATE.airpatrol.target > 0 then
-		tm:endIntercept(SQUAD, "over", frame)
-	end
 	AIR.on = false
 	if DebugGM.BLACKBOX then
 		local text = string.format(
-			"squad=%d mission=%s units=%d intercepts=%d killed=%d frames=%d how=%s",
+			"squad=%d mission=patrol units=%d frames=%d how=%s",
 			SQUAD.id,
-			AIR.kind,
 			AIR.units,
-			AIR.intercepts,
-			AIR.killed,
 			frame - AIR.frame,
 			how
 		)
@@ -579,40 +543,11 @@ TacticTM.AddOption(MISSION.OPTION)
 
 -- the goal
 
---the squad of bombers on its way whose escort lacks fighters (none, or fewer than its bombers and ESCORT_FIGHTERS;
---the first), in GOAL; false if none
-function MilitaryTM:chooseEscortOfBombers(SQUAD, GOAL)
-	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= SQUAD and self:bombersOf(OTHER.id) then
-			local ESCORT = self:bombersEscorted(OTHER.id, SQUAD)
-			if not ESCORT or #ESCORT.MEMBERS < mathMax(ESCORT_FIGHTERS, #OTHER.MEMBERS) then
-				MilitaryTM.AirGoal(GOAL, OTHER.centreX, OTHER.centreZ, OTHER.id, 0)
-				return true
-			end
-		end
-	end
-	return false
-end
-
---the active squad of bombers with that id (its mission bomb), nil if none
-function MilitaryTM:bombersOf(id)
-	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER.id == id then
-			local bomb = not OTHER.gone and OTHER.state == "active" and OTHER.MISSION and OTHER.MISSION.escorted
-			return bomb and #OTHER.MEMBERS > 0 and OTHER or nil
-		end
-	end
-	return nil
-end
-
---another active patrol (not an escort) at the patrol point of the squad, nil if none
+--another active patrol at the patrol point of the squad, nil if none
 function MilitaryTM:patrolAt(SQUAD)
 	local GOAL, near = SQUAD.GOAL, self.REACHED * self.REACHED
-	if GOAL.airEscort > 0 then
-		return nil
-	end
 	for _, OTHER in ipairs(self.SQUADS) do
-		local patrol = OTHER ~= SQUAD and OTHER.MISSION == MISSION and OTHER.GOAL.airEscort <= 0
+		local patrol = OTHER ~= SQUAD and OTHER.MISSION == MISSION
 		if
 			patrol
 			and #OTHER.MEMBERS > 0
@@ -622,21 +557,6 @@ function MilitaryTM:patrolAt(SQUAD)
 		end
 	end
 	return nil
-end
-
---the squad of fighters (but BUT) that escorts the squad of bombers id, nil if none
-function MilitaryTM:bombersEscorted(id, BUT)
-	for _, OTHER in ipairs(self.SQUADS) do
-		if OTHER ~= BUT and OTHER.MISSION == MISSION and OTHER.GOAL.airEscort == id and #OTHER.MEMBERS > 0 then
-			return OTHER
-		end
-	end
-	return nil
-end
-
-function MilitaryTM:escortLeader(id) --the unit ID that an escort of the squad of bombers id guards, 0 if none
-	local BOMBERS = self:bombersOf(id)
-	return BOMBERS and BOMBERS.MEMBERS[1].id or 0
 end
 
 --the point of ours with the highest pressure of the air of the enemy (AirPressure), out of its antiair for the planes
@@ -656,7 +576,7 @@ function MilitaryTM:choosePatrol(SQUAD, GOAL)
 	if not BEST.x then
 		return false
 	end
-	MilitaryTM.AirGoal(GOAL, BEST.x, BEST.z, 0, BEST.pressure)
+	MilitaryTM.AirGoal(GOAL, BEST.x, BEST.z, BEST.pressure)
 	return true
 end
 
@@ -670,8 +590,8 @@ function MilitaryTM:patrolCandidate(SQUAD, x, z) --x, z is the best point so far
 	end
 end
 
-function MilitaryTM.AirGoal(GOAL, x, z, escort, pressure) --the goal of a mission of the air
-	GOAL.x, GOAL.z, GOAL.airEscort, GOAL.airPressure = x, z, escort, pressure
+function MilitaryTM.AirGoal(GOAL, x, z, pressure) --the goal of a mission of the air
+	GOAL.x, GOAL.z, GOAL.airPressure = x, z, pressure
 	GOAL.blobId, GOAL.blobKind, GOAL.cell, GOAL.POINT = 0, "", 0, false
 	GOAL.threat, GOAL.need, GOAL.road = 0, 0, 0
 	GOAL.raidKind, GOAL.raidId, GOAL.builder = "", 0, 0
@@ -679,24 +599,17 @@ end
 
 -- the way
 
---the order of the squad: GUARD the first unit of its bombers (escort); else from its point PATROL to PATROL_SPAN
---toward the middle of the map. The squad never times out (it arrives at once), and its orders have no timeout: the
---outbox takes only a game frame. One order for each plane: '2-1' takes one unit
+--the order of the squad: from its point PATROL to PATROL_SPAN toward the middle of the map. The squad never times out
+--(it arrives at once), and its orders have no timeout: the outbox takes only a game frame. One order for each plane:
+--'2-1' takes one unit
 function MilitaryTM:airGo(SQUAD)
-	local GOAL, STATE = SQUAD.GOAL, SQUAD.STATE.airpatrol
+	local GOAL = SQUAD.GOAL
 	SQUAD.phase, SQUAD.arrived = "air", true
 	if SQUAD.dirty then
 		self.squadstm:rebuild(SQUAD)
 	end
 	self.squadstm:CountOrder(SQUAD)
 	SQUAD.serial, SQUAD.timeout = SQUAD.serial + 1, HUGE
-	if GOAL.airEscort > 0 then
-		STATE.guarded = self:escortLeader(GOAL.airEscort)
-		if STATE.guarded > 0 then
-			self.squadstm:OnUnit(SQUAD.IDS, CMD.GUARD, STATE.guarded)
-		end
-		return
-	end
 	local grid = self.ai.gridgm
 	local midX, midZ = grid.gridSideX * grid.gridSize / 2, grid.gridSideZ * grid.gridSize / 2
 	local dx, dz = midX - GOAL.x, midZ - GOAL.z
@@ -716,93 +629,4 @@ function MilitaryTM:airGo(SQUAD)
 		CMDS[k], OPTS[k] = nil, nil
 	end
 	self.squadstm:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, nil)
-end
-
--- the intercept
-
---the bomber or gunship of the enemy in sight closest to the patrol point within INTERCEPT_RADIUS of it, out of its
---antiair: ATTACK on it (true); false if none
-function MilitaryTM:intercept(SQUAD, frame)
-	local GOAL, SEEN = SQUAD.GOAL, self.AIR_SEEN
-	local best, closest = nil, INTERCEPT_RADIUS * INTERCEPT_RADIUS ---@type table?, number
-	for n = 1, self:EnemyAir() do
-		local PLANE = SEEN[n] --[[@as table]]
-		if PLANE.kind == "bomber" or PLANE.kind == "gunship" then
-			local distance = Toolbox.DistanceSquared(GOAL.x, GOAL.z, PLANE.x, PLANE.z)
-			if distance <= closest and self:AirRisk(SQUAD.UNIT, PLANE.x, PLANE.z) <= AIR_RISK then
-				best, closest = PLANE, distance
-			end
-		end
-	end
-	if not best then
-		return false
-	end
-	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
-	STATE.target, AIR.targetName, STATE.targetFrame = best.id, best.UNIT.name, frame
-	AIR.targetMetal, AIR.intercepts = best.UNIT.metalCost, AIR.intercepts + 1
-	self.counts.intercepts = self.counts.intercepts + 1
-	if SQUAD.dirty then
-		self.squadstm:rebuild(SQUAD)
-	end
-	self.squadstm:CountOrder(SQUAD)
-	SQUAD.serial = SQUAD.serial + 1
-	self.squadstm:OnUnit(SQUAD.IDS, CMD.ATTACK, best.id, frame + INTERCEPT_FRAMES)
-	return true
-end
-
---how the intercept is over: killed, gone (out of sight), antiair (its target under it), timeout; nil if not
-function MilitaryTM:interceptOver(SQUAD, frame)
-	local STATE = SQUAD.STATE.airpatrol
-	local target, enemyam = STATE.target, self.ai.enemyam ---@type integer, table
-	if not enemyam:Alive(target) then
-		return "killed"
-	end
-	local ENEMY = enemyam.ENEMIES[target] ---@type table?
-	if not ENEMY or ENEMY.set ~= "los" then
-		return "gone"
-	end
-	local x, z = enemyam:Where(target)
-	if x and self:AirRisk(SQUAD.UNIT, x, z) > AIR_RISK then
-		return "antiair"
-	end
-	if frame - STATE.targetFrame >= INTERCEPT_FRAMES then
-		return "timeout"
-	end
-	return nil
-end
-
-function MilitaryTM:endIntercept(SQUAD, how, frame) --the line airpatrol of the intercept
-	local AIR, STATE = SQUAD.LOG.airpatrol, SQUAD.STATE.airpatrol
-	if how == "killed" then
-		AIR.killed = AIR.killed + 1
-	end
-	if DebugGM.BLACKBOX then
-		local text = string.format(
-			"squad=%d intercept=%s metal=%d units=%d frames=%d how=%s",
-			SQUAD.id,
-			AIR.targetName,
-			AIR.targetMetal,
-			#SQUAD.MEMBERS,
-			frame - STATE.targetFrame,
-			how
-		)
-		DebugGM.BB(frame, self.teamId, "airpatrol", text)
-	end
-	STATE.target = 0
-end
-
---a plane of the enemy came into sight (MilitaryTM:UnitEnteredLos): every patrol takes an intercept now if it may have
---an order, else it looks at its next turn
-function MilitaryTM:AirSeen(frame)
-	self.airSeenFrame = -1
-	for _, SQUAD in ipairs(self.SQUADS) do
-		local patrol = SQUAD.MISSION == MISSION and SQUAD.GOAL.airEscort <= 0 and SQUAD.state == "active"
-		if patrol and SQUAD.STATE.airpatrol.target <= 0 and #SQUAD.MEMBERS > 0 then
-			if self.squadstm:mayOrder(SQUAD) then
-				self:intercept(SQUAD, frame)
-			else
-				SQUAD.STATE.airpatrol.look = -AIR_LOOK_FRAMES
-			end
-		end
-	end
 end

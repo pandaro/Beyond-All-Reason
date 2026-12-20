@@ -50,7 +50,7 @@ describe("SGO military_attack", function()
 			end
 			table.sort(names)
 			assert.is_false(OFF.militarytm.ATTACKS_ON)
-			assert.same({ "military:airpatrol", "military:bomb" }, names)
+			assert.same({ "military:airpatrol" }, names)
 		end)
 	end)
 
