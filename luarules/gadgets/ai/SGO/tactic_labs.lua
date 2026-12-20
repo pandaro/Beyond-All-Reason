@@ -29,8 +29,9 @@ local SPARE_SURPLUS = 1.05 --@tune 1.05 1.6 1.3 (n02-n06): the storage full from
 --order 77 (pandaro: the air works without what makes its lab be born; that is decided later): the switch of the lab of
 --planes, here only. On, once an advanced lab of ours is finished (T2Finished), the T1 lab of planes of the faction
 --(labOfKind), one: while none of ours is built, under way or taken by a builder (hasLabOf). Its place is the one of
---every lab (PlacementTM:Place, the cell of LabSite: one place, none to choose among). Off, no lab of planes, as before
-local AIR_LAB = true
+--every lab (PlacementTM:Place, the cell of LabSite: one place, none to choose among). Off, no lab of planes, as before.
+--Off since order 79 (pandaro: for now no lab of planes)
+local AIR_LAB = false
 
 local spGetGameFrame = Spring.GetGameFrame
 local spGetTeamStartPosition = Spring.GetTeamStartPosition
