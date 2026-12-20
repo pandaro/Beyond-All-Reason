@@ -115,6 +115,33 @@ describe("SGO the labs, the air and the gifts of the team", function()
 			lab("armap", cell(4, 2))
 			assert.is_nil(tactictm:AirLab())
 		end)
+
+		it(
+			"makes one plane a batch, of the kind the air wants (AirWant); nothing else, not a lab of the land",
+			function()
+				addPlanes()
+				local LAND, AIR = lab("armlab", cell(2, 1)), lab("armap", cell(3, 2))
+				local want, takes = nil, true ---@type string?, boolean
+				world.ai.militarytm.AirWant = function()
+					return want
+				end
+				local EXECUTOR = {
+					Accept = function()
+						return takes
+					end,
+				}
+				assert.is_nil(tactictm:AirBatch(LAND, EXECUTOR))
+				assert.is_false(tactictm:AirBatch(AIR, EXECUTOR))
+				want = "fighter"
+				assert.same({ type = "army", size = 1 }, tactictm:AirBatch(AIR, EXECUTOR))
+				want = "scout"
+				assert.same({ type = "scout", size = 1 }, tactictm:AirBatch(AIR, EXECUTOR))
+				takes = false
+				assert.is_false(tactictm:AirBatch(AIR, EXECUTOR))
+				want = nil
+				assert.same({}, { labstm:nextBatch(AIR) }) -- nothing: the lab stops
+			end
+		)
 	end)
 
 	-- order 35: the reaction to the air, in TacticTM for the team (order 63: no towers of it)

@@ -38,6 +38,8 @@ local AIR_LOOK_FRAMES = 90 --@tune 45 180 frames between two looks of a patrol a
 local AIR_MOVE = 1.5 --@tune 1.2 3 the pressure of another point over the one of the patrol that moves it there
 local ESCORT_FIGHTERS = 2 --@tune 1 4 fighters at least with an escort
 local DAMAGE_WEIGHT = 1 --@tune 0.5 3 the weight of a metal of the damage by planes against a metal of planes seen
+--order 77 (pandaro): the group of the hidden mode, by kind (PlaneKind)
+local GROUP = { fighter = 10, scout = 1, bomber = 10 } ---@type table<string, integer>
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -195,6 +197,213 @@ function MilitaryTM:AirText()
 		C.bombs,
 		C.bombed
 	)
+end
+
+-- the air of the team (order 77, pandaro): the fighters, the bombers and the scouts of the air make no squad, they are
+-- the mission air, alone. Two modes: hidden while no threat of the air is seen (EnemyAM:AirThreat: a plane, or a lab
+-- of planes finished or under way); line from the first one seen, for good (a line airmode at the change). Hidden: the
+-- lab of planes makes GROUP (10 fighters, 1 scout, 10 bombers) and stops; line: only fighters. With AirGo at 0 it
+-- makes none (the stop of the air). All our planes wait at the rally point: of the cells on the edge of the map, the
+-- one farthest from the enemy known closest to it (the cells of its mobile units and of its buildings, EnemyAM, and the
+-- starts of the enemy teams alive); looked at every AIR_LOOK_FRAMES, moved only to a farther one
+
+local AIR = {
+	name = "air",
+	alone = true, --each plane alone: AddUnit, RemoveUnit; the group is MilitaryTM.PLANES
+	OPTION = nil,
+}
+MilitaryTM.MISSIONS.air = AIR
+
+function AIR.Init(tm)
+	tm:initAir()
+end
+
+function AIR.Accepts(behaviour) --a plane of ours: a fighter, a bomber, a scout of the air
+	return behaviour ~= nil and MilitaryTM.PlaneKind(behaviour) ~= nil
+end
+
+function AIR.AddUnit(tm, plane)
+	tm:addPlane(plane)
+end
+
+function AIR.RemoveUnit(tm, plane)
+	tm:removePlane(plane)
+end
+
+function AIR.RoundEnd(tm, frame)
+	tm:turnAir(frame)
+end
+
+--the kind of a plane of ours: fighter, bomber (MilitaryTM.AirKind), scout (a scout of the air: of a lot of scouts);
+--nil else
+function MilitaryTM.PlaneKind(behaviour)
+	local UNIT = behaviour.UNIT
+	if UNIT.mtype ~= "air" then
+		return nil
+	elseif behaviour.isScout then
+		return "scout"
+	end
+	local kind = MilitaryTM.AirKind(UNIT)
+	return (kind == "fighter" or kind == "bomber") and kind or nil
+end
+
+function MilitaryTM:initAir()
+	self.PLANES = {} ---@type table[] the MilitaryB of our planes, in a row
+	self.airMode = "" ---@type string hidden or line; "" before the first look
+	self.rallyX, self.rallyZ = nil, nil ---@type number?, number? the rally point of the planes
+	self.airLook = -AIR_LOOK_FRAMES ---@type integer the frame of the last look of the air
+	self.FOES = {} ---@type number[] x, z of the enemy known, in a row (knownFoes)
+	self.foeCount = 0 ---@type integer
+end
+
+function MilitaryTM:addPlane(plane) --it is there: in the group, and where the mode wants it
+	local PLANES = self.PLANES
+	PLANES[#PLANES + 1] = plane
+	plane.airKind = MilitaryTM.PlaneKind(plane) ---@type string
+	plane.airAt = "" ---@type string where its last order sent it: rally
+	self:AirMode()
+	self:toRally(plane)
+end
+
+function MilitaryTM:removePlane(plane) --it is dead
+	local PLANES = self.PLANES
+	for n = #PLANES, 1, -1 do
+		if PLANES[n] == plane then
+			table.remove(PLANES, n)
+			return
+		end
+	end
+end
+
+--the mode of the air: hidden, or line from the first threat of the air seen (EnemyAM:AirThreat), for good. A line
+--airmode of the black box at a change ("mode=hidden why=start" at the first look)
+function MilitaryTM:AirMode()
+	if self.airMode == "line" then
+		return "line"
+	end
+	local seen, why = self.ai.enemyam:AirThreat()
+	local mode = seen and "line" or "hidden"
+	if mode ~= self.airMode then
+		self.airMode = mode
+		if DebugGM.BLACKBOX then
+			DebugGM.BB(spGetGameFrame(), self.teamId, "airmode", string.format("mode=%s why=%s", mode, why or "start"))
+		end
+	end
+	return mode
+end
+
+--our planes by kind, alive or in a lab: fighters, bombers (LabsTM, the army by its metal), scouts (of the air and
+--radar planes, ordered too)
+function MilitaryTM:AirMade()
+	local labstm, DEFS = self.ai.labstm, self.ai.armygm.DEFS ---@type table, table
+	local fighters, bombers = 0, 0
+	for defId, metal in pairs(labstm.ARMY_METAL) do
+		local UNIT = DEFS[defId] ---@type table?
+		local kind = UNIT and UNIT.metalCost > 0 and MilitaryTM.AirKind(UNIT)
+		if kind == "fighter" then
+			fighters = fighters + math.floor(metal / UNIT.metalCost + 0.5)
+		elseif kind == "bomber" then
+			bombers = bombers + math.floor(metal / UNIT.metalCost + 0.5)
+		end
+	end
+	return fighters, bombers, labstm:Scouts("air") + labstm:Scouts("radar")
+end
+
+--the kind of plane that a lab of planes makes now: hidden, the first of GROUP that we have fewer of (fighters, the
+--scout, bombers), nil with all of them; line, a fighter; nil with AirGo at 0
+function MilitaryTM:AirWant()
+	if self:AirGo() <= 0 then
+		return nil
+	elseif self:AirMode() == "line" then
+		return "fighter"
+	end
+	local fighters, bombers, scouts = self:AirMade()
+	if fighters < GROUP.fighter then
+		return "fighter"
+	elseif scouts < GROUP.scout then
+		return "scout"
+	elseif bombers < GROUP.bomber then
+		return "bomber"
+	end
+	return nil
+end
+
+--the look of the air, every AIR_LOOK_FRAMES with planes: the mode, the rally point (the planes there go to the new one)
+function MilitaryTM:turnAir(frame)
+	if #self.PLANES == 0 or frame - self.airLook < AIR_LOOK_FRAMES then
+		return
+	end
+	self.airLook = frame
+	self:AirMode()
+	if self:lookRally() then
+		for _, plane in ipairs(self.PLANES) do
+			if plane.airAt == "rally" then
+				self:toRally(plane)
+			end
+		end
+	end
+end
+
+function MilitaryTM:toRally(plane) --MOVE to the rally point, never dropped
+	if not self.rallyX then
+		self:lookRally()
+	end
+	if self.rallyX then
+		plane.airAt = "rally"
+		plane:Order(CMD.MOVE, self.rallyX, self.rallyZ, nil)
+	end
+end
+
+--x, z of the enemy known in FOES: the cells of its mobile units and of its buildings (EnemyAM), the starts of the
+--enemy teams alive
+function MilitaryTM:knownFoes()
+	local enemyam, grid = self.ai.enemyam, self.ai.gridgm ---@type table, table
+	local FOES, count = self.FOES, 0
+	for pass = 1, 2 do
+		for _, i in ipairs(pass == 1 and enemyam.MOBILE_CELLS.LIST or enemyam.ENEMY_STATIC.LIST) do
+			local POS = grid.CELLS[i].POS
+			FOES[2 * count + 1], FOES[2 * count + 2], count = POS.x, POS.z, count + 1
+		end
+	end
+	for team, START in pairs(enemyam.STARTS) do
+		if not enemyam.DEAD[team] then
+			FOES[2 * count + 1], FOES[2 * count + 2], count = START.x, START.z, count + 1
+		end
+	end
+	self.foeCount = count
+end
+
+function MilitaryTM:foeDistance(x, z) --the distance squared from x, z to the enemy of FOES closest to it; huge if none
+	local FOES, least = self.FOES, HUGE
+	for n = 1, self.foeCount do
+		local dx, dz = FOES[2 * n - 1] - x, FOES[2 * n] - z
+		least = math.min(least, dx * dx + dz * dz)
+	end
+	return least
+end
+
+--the rally point (see GROUP) looked at again: the cell on the edge farthest from the enemy known (knownFoes); it moves
+--there only if that is farther than the rally point now. True if it moved
+function MilitaryTM:lookRally()
+	self:knownFoes()
+	local grid = self.ai.gridgm
+	local sideX, sideZ = grid.gridSideX, grid.gridSideZ
+	local bestX, bestZ, far = nil, nil, -1 ---@type number?, number?, number
+	for X = 1, sideX do
+		local step = (X == 1 or X == sideX) and 1 or math.max(sideZ - 1, 1)
+		for Z = 1, sideZ, step do
+			local POS = grid.CELLS[grid:GridToIndex(X, Z)].POS
+			local distance = self:foeDistance(POS.x, POS.z)
+			if distance > far then
+				bestX, bestZ, far = POS.x, POS.z, distance
+			end
+		end
+	end
+	if not bestX or self.rallyX and far <= self:foeDistance(self.rallyX, self.rallyZ) then
+		return false
+	end
+	self.rallyX, self.rallyZ = bestX, bestZ
+	return true
 end
 
 -- the mission airpatrol

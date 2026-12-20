@@ -936,6 +936,12 @@ local function newAI(world)
 		LastAir = function() -- no enemy plane seen
 			return 0
 		end,
+		-- order 77: the threat of the air seen (frame, why): world.airThreat, world.airThreatWhy; none if not set
+		AirThreat = function()
+			return world.airThreat, world.airThreatWhy
+		end,
+		MOBILE_CELLS = { LIST = {} }, -- the cells of the mobile enemies and of the buildings, by their index
+		ENEMY_STATIC = { LIST = {} },
 		-- order 64: the highest level of the armed mobile enemies seen (EnemyAM:ArmyLevel): world.armyLevel, 0 if not set
 		ArmyLevel = function()
 			return world.armyLevel or 0
@@ -1068,6 +1074,9 @@ local function newAI(world)
 	}
 	ai.militarytm = {
 		army = "line", -- order 59: the army on the line, with no unit
+		AirWant = function() -- order 77: no plane wanted
+			return nil
+		end,
 		LINES = {},
 		LINE_MOVE = 150,
 		-- order 64: the push for the commander (MilitaryTM:PushAdvantage): world.pushAdvantage { spot, ahead }, nil out of

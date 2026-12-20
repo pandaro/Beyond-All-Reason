@@ -807,6 +807,19 @@ describe("SGO EnemyAM", function()
 			onRadar(11, "tank", 5, world.ground + 100)
 			enemyam:Update()
 			assert.same({ 120, "dot:radar" }, { enemyam:AirSeen() })
+			assert.is_nil(enemyam:AirThreat()) -- order 77: a dot is no threat of the air
+			world.frame = 300
+			seen(12, "airlab", LAND)
+			assert.same({ 300, "lab" }, { enemyam:AirThreat() })
+			world.frame = 600
+			seen(13, "fighter", LAND)
+			assert.same({ 300, "lab" }, { enemyam:AirThreat() })
+		end)
+
+		it("is a threat of the air with the first plane seen (order 77)", function()
+			world.frame = 300
+			seen(11, "fighter", LAND)
+			assert.same({ 300, "plane" }, { enemyam:AirThreat() })
 		end)
 
 		it("is not seen with a unit of ours", function()

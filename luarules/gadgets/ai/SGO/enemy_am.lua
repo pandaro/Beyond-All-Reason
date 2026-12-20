@@ -65,6 +65,7 @@ function EnemyAM:Init()
 	self:dots()
 	self.airFrame = nil ---@type integer? when an enemy that flies, or a lab that makes one, was first seen
 	self.airWhy = nil ---@type string? what it was: plane, lab or dot and its name
+	self.threatFrame, self.threatWhy = nil, nil ---@type integer?, string? the same of AirThreat: plane or lab, no dot
 	self.lastAir = 0 ---@type integer the frame an enemy plane was last in the los, or counted in the air (LastAir)
 	self.extractors = 0 ---@type integer the enemy extractors seen, alive
 	--of the mobile enemies at the last turn, in metal: the ones that shoot and the dots of the radar; the ones that fly
@@ -197,11 +198,19 @@ function EnemyAM:UnitEnteredLos(unitID, unitTeam, allyTeam, unitDefID)
 	self:intruder(unitID, UNIT)
 end
 
---the first enemy that flies, or lab that makes one, seen: for the defence against the air (PlacementTM)
+--the first enemy that flies, or lab that makes one, seen: for the defence against the air (PlacementTM). Order 77: the
+--first plane or lab of planes (finished or under way) seen, not a dot of the radar, is the threat of the air (AirThreat)
 function EnemyAM:airSeen(kind, name)
 	if not self.airFrame then
 		self.airFrame, self.airWhy = self.game:Frame(), kind .. ":" .. name
 	end
+	if kind ~= "dot" and not self.threatFrame then
+		self.threatFrame, self.threatWhy = self.game:Frame(), kind
+	end
+end
+
+function EnemyAM:AirThreat() --order 77: when the threat of the air was seen and why (plane, lab); nil if never
+	return self.threatFrame, self.threatWhy
 end
 
 function EnemyAM:LastAir() --the frame an enemy plane was last seen (in the los, or in the air at a count); 0 never

@@ -68,6 +68,10 @@ describe("SGO military_air", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.airpatrol
+		-- order 77: the planes are the mission air, alone; the missions of the squads of planes are tried without it
+		militarytm.MISSIONS.air.Accepts = function()
+			return false
+		end
 		list = M.army(2, "armfig")
 		SQUAD = M.squadOf(list[1])
 		next(1)
@@ -406,5 +410,106 @@ describe("SGO military_air", function()
 			MISSION.Ended(militarytm, SQUAD, "timeout", world.frame)
 			assert.equal(1, #M.lines(" airpatrol squad=%d+ mission=patrol units=2 .* how=timeout$"))
 		end)
+	end)
+end)
+
+-- order 77: the air of the team, the mission air (alone)
+describe("SGO the air of the team", function()
+	local M ---@type table the military world of SgoTeam
+	local world, militarytm, enemyam ---@type table, table, table
+
+	-- the frames of a look of the air later, and the turn
+	local function look()
+		M.turn(AIR_LOOK_FRAMES)
+	end
+
+	-- the last order of the unit: its command and its x, z
+	local function orderOf(unitID)
+		for n = #world.orders, 1, -1 do
+			local order = world.orders[n]
+			if order.unit == unitID then
+				return order.commands[1], order.params[1][1], order.params[1][3]
+			end
+		end
+	end
+
+	-- an enemy start at the corner 128, 128 of the 4 x 3 cells: the farthest edge cell is 896, 640
+	before_each(function()
+		M = SgoTeam.military()
+		world, militarytm = M.world, M.militarytm
+		enemyam = world.ai.enemyam
+		enemyam.STARTS[SgoTeam.ENEMY_TEAM] = { x = 128, z = 128 }
+		world.env.DebugGM.BLACKBOX = true
+	end)
+
+	it("takes our fighters, bombers and scouts of the air: no squad, MOVE to the rally point", function()
+		local fighter, bomber = M.unit("armfig"), M.unit("armthund")
+		local tank = M.unit("armpw")
+		assert.same({ 2, nil, nil }, { #militarytm.PLANES, fighter.squad, bomber.squad })
+		assert.is_not_nil(tank.squad)
+		assert.same({ "fighter", "bomber" }, { fighter.airKind, bomber.airKind })
+		assert.same({ 896, 640 }, { militarytm.rallyX, militarytm.rallyZ })
+		assert.same({ CMD.MOVE, 896, 640 }, { orderOf(fighter.id) })
+		assert.equal(1, #M.lines(" airmode mode=hidden why=start$"))
+		fighter:OwnerDead()
+		assert.equal(1, #militarytm.PLANES)
+	end)
+
+	it("moves the rally point only to a farther one; the planes there go to it", function()
+		local fighter = M.unit("armfig")
+		enemyam.MOBILE_CELLS.LIST = { M.cell(4, 3) } -- an enemy at the rally point
+		look()
+		-- 128, 640 and 896, 128 as far (512): the first
+		assert.same({ 128, 640 }, { militarytm.rallyX, militarytm.rallyZ })
+		assert.same({ CMD.MOVE, 128, 640 }, { orderOf(fighter.id) })
+		enemyam.MOBILE_CELLS.LIST = {}
+		enemyam.STARTS[SgoTeam.ENEMY_TEAM] = { x = 512, z = 128 } -- 128, 640 and 896, 640 as far: it stays
+		look()
+		assert.same({ 128, 640 }, { militarytm.rallyX, militarytm.rallyZ })
+		enemyam.STARTS[SgoTeam.ENEMY_TEAM] = { x = 128, z = 128 } -- 896, 640 farther
+		look()
+		assert.same({ 896, 640 }, { militarytm.rallyX, militarytm.rallyZ })
+	end)
+
+	it("is hidden until the threat of the air is seen, then line for good", function()
+		M.unit("armfig")
+		assert.equal("hidden", militarytm:AirMode())
+		world.airThreat, world.airThreatWhy = 50, "lab"
+		look()
+		assert.equal("line", militarytm:AirMode())
+		world.airThreat = nil
+		assert.equal("line", militarytm:AirMode())
+		assert.equal(1, #M.lines(" airmode mode=line why=lab$"))
+	end)
+
+	it("wants 10 fighters, a scout, 10 bombers when hidden; fighters when line; none with AirGo at 0", function()
+		local labstm = world.ai.labstm
+		local made = { fighter = 0, bomber = 0, scout = 0 }
+		militarytm.AirMade = function()
+			return made.fighter, made.bomber, made.scout
+		end
+		assert.equal("fighter", militarytm:AirWant())
+		made.fighter = 10
+		assert.equal("scout", militarytm:AirWant())
+		made.scout = 1
+		assert.equal("bomber", militarytm:AirWant())
+		made.bomber = 10
+		assert.is_nil(militarytm:AirWant())
+		world.airThreat = 50
+		assert.equal("fighter", militarytm:AirWant())
+		militarytm.AirGo = function()
+			return 0
+		end
+		assert.is_nil(militarytm:AirWant())
+		assert.is_table(labstm)
+	end)
+
+	it("AirMade: our fighters and bombers alive or in a lab, the scouts of the air", function()
+		local labstm, ids = world.ai.labstm, world.ids
+		labstm.ARMY_METAL = { [ids.armfig] = 3 * 73, [ids.armthund] = 145, [ids.armpw] = 540 }
+		labstm.Scouts = function(_, kind)
+			return kind == "air" and 1 or 0
+		end
+		assert.same({ 3, 1, 1 }, { militarytm:AirMade() })
 	end)
 end)

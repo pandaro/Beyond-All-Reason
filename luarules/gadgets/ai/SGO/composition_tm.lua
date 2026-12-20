@@ -78,9 +78,6 @@ local LOT_MAX = 5 --@tune 3 10
 local INCOME_LEAST = 1 --@tune 0.5 2 metal a second: the income under it counts as this
 local NO_TOWERS = 2 --@tune 1 4 the outrange when no tower is seen: over every curve
 local HEAVY = 0.5 --@tune 0.25 0.75 of heavy: how much less the cheapest unit is worth once we know everything
---the bombers of a lab of planes (T81): the most of the metal of our planes that they are, with a building of the enemy to
---bomb (MilitaryTM:Booms) and by the stop of the air (MilitaryTM:AirGo); never before a fighter
-local BOMB_SHARE = 0.35 --@tune 0.2 0.5
 local LAYERS = { "G", "A", "S" } ---@type string[] of the mobile enemies, as EnemyAM counts them
 
 local spGetUnitPosition = Spring.GetUnitPosition
@@ -199,7 +196,7 @@ function CompositionTM:Choose(rec, purpose)
 	return RECORD.UNIT.defId, count
 end
 
---the army of a lab of planes: its bombers while the team lacks them (bombLack), and true; else its fighters
+--the army of a lab of planes: its bombers when MilitaryTM wants a bomber (AirWant, order 77), and true; else its fighters
 function CompositionTM:airArmy(labDefId, CANDIDATES)
 	local BOMBERS = self.BOMBERS[labDefId]
 	if not BOMBERS then
@@ -212,22 +209,10 @@ function CompositionTM:airArmy(labDefId, CANDIDATES)
 		end
 		self.BOMBERS[labDefId] = BOMBERS
 	end
-	if #BOMBERS > 0 and self:bombLack() then
+	if #BOMBERS > 0 and self.ai.militarytm:AirWant() == "bomber" then
 		return BOMBERS, true
 	end
 	return self:fighters(labDefId, CANDIDATES), false
-end
-
---the bombers are under BOMB_SHARE of the metal of our planes, by AirGo, with a building of the enemy to bomb; never
---without planes (the fighters first)
-function CompositionTM:bombLack()
-	local militarytm = self.ai.militarytm ---@type table
-	if not (militarytm.Booms and militarytm:Booms() > 0) then
-		return false
-	end
-	local air, bombers = self.ai.labstm:AirMetal()
-	local go = militarytm.AirGo and militarytm:AirGo() or 1
-	return air > 0 and bombers / air < BOMB_SHARE * go
 end
 
 --the army of a lab of planes is mostly fighters (the user, T63c): the planes of its army that shoot planes more than the

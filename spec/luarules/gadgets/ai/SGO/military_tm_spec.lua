@@ -2168,6 +2168,13 @@ describe("SGO MilitaryTM and MilitaryB", function()
 	end)
 
 	describe("the air", function()
+		-- order 77: the planes are the mission air, alone; the missions of the squads of planes are tried without it
+		before_each(function()
+			militarytm.MISSIONS.air.Accepts = function()
+				return false
+			end
+		end)
+
 		-- a plane of the enemy in sight at x, z
 		local function plane(id, name, x, z)
 			SgoTeam.place(world, id, name, 1, x, z, SgoTeam.ENEMY_TEAM)

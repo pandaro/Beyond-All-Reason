@@ -43,6 +43,10 @@ describe("SGO military_bomb", function()
 		M = SgoTeam.military()
 		world, militarytm = M.world, M.militarytm
 		MISSION = militarytm.MISSIONS.bomb
+		-- order 77: the planes are the mission air, alone; the missions of the squads of planes are tried without it
+		militarytm.MISSIONS.air.Accepts = function()
+			return false
+		end
 		list = M.army(3, "armthund")
 		SQUAD = M.squadOf(list[1])
 		world.frame = world.frame + BOMB_LOOK_FRAMES -- the look of the frame of the units made is kept
