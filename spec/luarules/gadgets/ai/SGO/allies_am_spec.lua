@@ -539,9 +539,6 @@ describe("SGO AlliesAM", function()
 				Players.TierOf(4000),
 				Players.TierOf(8000),
 			})
-			assert.same({ 2, -1 }, { Players.TierDifference(3, 1), Players.TierDifference(1, 2) })
-			assert.is_nil(Players.TierDifference(0, 3))
-			assert.is_nil(Players.TierDifference(3, 0))
 		end)
 
 		it("writes a line for every event only with the mod option sgo_event_lines", function()

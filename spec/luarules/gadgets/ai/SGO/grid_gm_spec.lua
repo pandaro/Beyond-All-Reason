@@ -90,14 +90,12 @@ describe("SGO GridGM", function()
 		end)
 
 		it("keeps a position on the edge of a cell in that cell, and the next elmo in the next one", function()
-			assert.same({ 1, 1 }, { grid:PosToGrid({ x = 1, y = 0, z = 256 }) })
+			assert.same({ 1, 1 }, { grid:RawPosToGrid(1, 0, 256) })
 			assert.same({ 2, 2 }, { grid:RawPosToGrid(257, 0, 257) })
 			assert.equal(1, grid:PosToIndex({ x = 256, y = 0, z = 256 }))
 			assert.equal(grid:GridToIndex(2, 1), grid:PosToIndex({ x = 257, y = 0, z = 256 }))
 			assert.equal(grid:GridToIndex(1, 2), grid:RawPosToIndex(256, 257))
 			assert.equal(24, grid:RawPosToIndex(1536, 1024))
-			assert.equal(grid.CELLS[24], grid:RawPosToCell(1536, 1024))
-			assert.equal(grid.CELLS[1], grid:PosToCell({ x = 1, y = 0, z = 1 }))
 		end)
 
 		it("finds no cell out of the edges", function()
@@ -109,20 +107,10 @@ describe("SGO GridGM", function()
 			assert.is_nil(grid:IsCellInGrid(6, 5))
 			assert.is_nil(grid:PosToIndex({ x = 0, y = 0, z = 100 }))
 			assert.is_nil(grid:RawPosToIndex(1537, 100))
-			assert.is_nil(grid:RawPosToCell(100, 1025))
-			assert.is_nil(grid:PosToCell({ x = 100, y = 0, z = 0 }))
 			grid.lines = {}
 			assert.is_nil(grid:GridToPos(7, 1))
 			assert.is_nil(grid:GridToRawPos(1, 0))
 			assert.same({ "Warning: 7 1 is not in the grid", "Warning: 1 0 is not in the grid" }, grid.lines)
-		end)
-
-		it("gives back a position in the map and nil out of it", function()
-			assert.same({ 1536, 7, 1024 }, { grid:RawPosIsInMap(1536, 7, 1024) })
-			assert.is_nil(grid:RawPosIsInMap(0, 7, 100))
-			local pos = { x = 100, y = 0, z = 200 }
-			assert.equal(pos, grid:isInMap(pos))
-			assert.is_nil(grid:isInMap({ x = 100, y = 0, z = 1025 }))
 		end)
 	end)
 
@@ -266,7 +254,7 @@ describe("SGO GridGM", function()
 		end)
 	end)
 
-	describe("area and ring", function()
+	describe("area", function()
 		local out = {}
 
 		it("gives the square around a cell inside the grid", function()
@@ -286,23 +274,6 @@ describe("SGO GridGM", function()
 			assert.same({ { 1, 1 }, { 1, 2 }, { 2, 1 }, { 2, 2 } }, toGrid(grid, out))
 			assert.equal(1, grid:AreaCells(6, 4, 0, out))
 			assert.same({ 24 }, out)
-		end)
-
-		it("gives only the border of the square for the ring", function()
-			local n = grid:RingCells(3, 2, 1, out)
-			assert.equal(8, n)
-			assert.same(
-				{ { 2, 1 }, { 2, 2 }, { 2, 3 }, { 3, 1 }, { 3, 3 }, { 4, 1 }, { 4, 2 }, { 4, 3 } },
-				toGrid(grid, out)
-			)
-			assert.equal(1, grid:RingCells(3, 2, 0, out))
-			assert.same({ grid:GridToIndex(3, 2) }, out)
-		end)
-
-		it("cuts the ring at the edges", function()
-			local n = grid:RingCells(1, 1, 2, out)
-			assert.equal(5, n)
-			assert.same({ { 1, 3 }, { 2, 3 }, { 3, 1 }, { 3, 2 }, { 3, 3 } }, toGrid(grid, out))
 		end)
 	end)
 

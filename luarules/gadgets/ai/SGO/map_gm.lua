@@ -1226,41 +1226,6 @@ function MapGM:crosses(CLASS, i, j, c) --the component c crosses the border of t
 	return first == c or first ~= 0 and self:holds(MORE, c)
 end
 
---x, z of the centre of the square of the component c in the cell i closest to the centre of the cell; nil if c is not
---there. Of two squares as close, the one of the lower row, and then of the lower column
-function MapGM:PointIn(mtype, i, c)
-	local CLASS = self.CLASSES[mtype]
-	if not CLASS or not c or c <= 0 then
-		return
-	end
-	local X, Z = self.ai.gridgm:IndexToGrid(i)
-	local cellSquares = self.cellSquares
-	local left, top = (X - 1) * cellSquares, (Z - 1) * cellSquares
-	if CLASS.everywhere then
-		if c == 1 then
-			local middle = math.floor(cellSquares / 2 - 0.5)
-			return (left + middle + 0.5) * SQUARE, (top + middle + 0.5) * SQUARE
-		end
-		return
-	end
-	local first = CLASS.FIRST_NODE[i]
-	local middle = cellSquares / 2 - 0.5
-	local best, least = nil, math.huge ---@type integer?, number
-	for node = first, first + CLASS.PARTS[i] - 1 do
-		if CLASS.COMP[node] == c then
-			local place = CLASS.SPOT[node]
-			local row, column = math.floor(place / cellSquares), place % cellSquares
-			local distance = (row - middle) ^ 2 + (column - middle) ^ 2
-			if distance < least or distance == least and place < best then
-				best, least = place, distance
-			end
-		end
-	end
-	if best then
-		return (left + best % cellSquares + 0.5) * SQUARE, (top + math.floor(best / cellSquares) + 0.5) * SQUARE
-	end
-end
-
 -- RESOURCES
 
 local function resetResources(CELL)

@@ -107,8 +107,6 @@ function PlacementTM:initDefence()
 	self.TARGET = { kind = "", POINT = nil, x = 0, z = 0, i = 0, layer = "G", seen = 0, least = 0, score = 0 } ---@type table
 	self.TARGET.VALUES, self.TARGET.RESULTS = {}, {}
 	self.BARE = { VALUES = {}, RESULTS = {}, score = 0 } ---@type table as TARGET: the best choke with no tower
-	--as TARGET: the best point on the ground in zone (NEXT of TacticTM at its last look), for its first tower
-	self.ZONE_TARGET = { VALUES = {}, RESULTS = {}, score = 0, zone = 0 } ---@type table
 	self.CANDIDATE = { VALUES = {}, RESULTS = {} } ---@type table the point that is looked at
 	self.hasTarget = false ---@type boolean
 	self.need = 0 ---@type number of Need, at the last look
@@ -287,7 +285,6 @@ function PlacementTM:lookDefence()
 		return
 	end
 	self.hasTarget, self.need, self.TARGET.score, self.BARE.score = false, 0, 0, 0
-	self.ZONE_TARGET.score, self.ZONE_TARGET.zone = 0, self.ai.tactictm.nextZone or 0
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local FACTION = self.ai.builderstm.FACTION
 	local BUILDER = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
@@ -437,23 +434,11 @@ function PlacementTM:lookPoint(kind, POINT, x, z, i, BUILDER, baseX, baseZ)
 			if kind == "choke" and layer == "G" and not C.second and score > self.BARE.score then
 				self:keepTarget(self.BARE, kind, POINT, x, z, i, layer, seen)
 			end
-			if layer == "G" and score > self.ZONE_TARGET.score and self:inZone(POINT, x, z, self.ZONE_TARGET.zone) then
-				self:keepTarget(self.ZONE_TARGET, kind, POINT, x, z, i, layer, seen)
-			end
 			if self.drawDebug then
 				self:drawn(kind, x, z, layer, score)
 			end
 		end
 	end
-end
-
-function PlacementTM:inZone(POINT, x, z, zone) --the point is in the zone, or a choke of it; never in zone 0
-	if zone == 0 then
-		return false
-	elseif POINT and POINT.ZONES then
-		return POINT.ZONES[1] == zone or POINT.ZONES[2] == zone
-	end
-	return self.ai.tactictm:ZoneOf(x, z) == zone
 end
 
 function PlacementTM:keepTarget(TARGET, kind, POINT, x, z, i, layer, seen)
@@ -481,16 +466,6 @@ end
 function PlacementTM:Failed(TARGET) --no tower could be placed for the point: it is left out until retry
 	Trace.Fail(self.FAILED, "point", TARGET.POINT or "base", math.huge)
 	self:Taken()
-end
-
---x, z of the point with the best score on the ground in the zone, if it is NEXT (TacticTM): for its first tower. nil if
---none
-function PlacementTM:ZoneTarget(zone)
-	self:lookDefence()
-	local TARGET = self.ZONE_TARGET
-	if TARGET.zone == zone and TARGET.score > 0 then
-		return TARGET.x, TARGET.z
-	end
 end
 
 --the land chokes of the zone to a zone that is not ours (TacticTM:OurZones) with no cover of the land, of ours or of an

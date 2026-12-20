@@ -198,7 +198,6 @@ local function buildingKind(UNIT)
 	end
 	return "eco"
 end
-MilitaryTM.BuildingKind = buildingKind
 
 --an enemy builder of the candidates: mobile, not a plane, a commander, con or engineer
 local function isBuilder(UNIT)

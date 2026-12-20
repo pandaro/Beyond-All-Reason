@@ -324,11 +324,6 @@ function MilitaryTM:banzai()
 	return army > 0 and army >= BANZAI_ARMY * self:EnemyArmyPerTeam()
 end
 
---it may retreat: not with its back to the wall, nor in banzai
-function MilitaryTM:mayRetreat(SQUAD)
-	return not self:atWall(SQUAD, SQUAD.centreX, SQUAD.centreZ) and not self:banzai()
-end
-
 -- the kiting (SGO 3, task 8)
 
 --the range of the squad for kiting on the layer: the shortest of its units that shoot there; 0 if none

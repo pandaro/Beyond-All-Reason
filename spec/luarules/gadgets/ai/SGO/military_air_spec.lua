@@ -72,14 +72,6 @@ describe("SGO military_air", function()
 			assert.equal(4000, militarytm:AAWant()) -- not again before AA_LOOK_FRAMES
 		end)
 
-		it("AAWant: the threat of the gunships seen, not of a fighter", function()
-			next(AA_LOOK_FRAMES)
-			enemy(900, "armthund", 800, 400)
-			enemy(901, "armfig", 800, 500)
-			militarytm:AAWant()
-			assert.equal(145, militarytm.aaDemand)
-		end)
-
 		it("AirGo: 1 up to AIR_STOP_FROM antiair over our planes, 0 from AIR_STOP_TO, a line between", function()
 			world.env.DebugGM.BLACKBOX = true
 			next(AIR_STOP_FRAMES)

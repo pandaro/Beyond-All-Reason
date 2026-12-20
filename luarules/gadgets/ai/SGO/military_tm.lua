@@ -224,7 +224,7 @@ function MilitaryTM:Init()
 			MISSION.Init(self)
 		end
 	end
-	self.aaWant, self.aaDemand, self.aaWantFrame = 0, 0, -HUGE ---@type number, number, number military_air.lua
+	self.aaWant, self.aaWantFrame = 0, -HUGE ---@type number, number military_air.lua
 	self.aaLine = 0 ---@type number the threat of the air at the last line aa
 	--of AirGo (military_air.lua): its value, at its last line, when, the antiair of the enemy in metal
 	self.airStopGo, self.airStopLine = 1, 1 ---@type number, number

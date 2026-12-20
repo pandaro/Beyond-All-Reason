@@ -1067,24 +1067,6 @@ describe("SGO MapGM", function()
 							assert.is_false(mapgm:LinkedBy(mtype, i, j, labels + 1))
 						end
 					end
-					-- the point of a component in a cell: its square closest to the centre, the lower row and column first
-					for i = 1, gridgm.gridArea do
-						local X, Z = gridgm:IndexToGrid(i)
-						for label in pairs(CELLS[i] or {}) do
-							local best, least = nil, math.huge
-							for row = 0, 31 do
-								for column = 0, 31 do
-									local qx, qz = (X - 1) * 32 + column, (Z - 1) * 32 + row
-									local distance = (row - 15.5) ^ 2 + (column - 15.5) ^ 2
-									if LABEL[qz * SQUARES_X + qx + 1] == label and distance < least then
-										best, least = { centre(qx), centre(qz) }, distance
-									end
-								end
-							end
-							assert.same(best, { mapgm:PointIn(mtype, i, label) })
-						end
-						assert.same({}, { mapgm:PointIn(mtype, i, labels + 1) })
-					end
 					local CLASS = mapgm.CLASSES[mtype]
 					if seed <= 2 then
 						-- the parts: the sets of a flood that stays in the cell, one step from the ones across a border
@@ -1720,8 +1702,6 @@ describe("SGO PathGM on MapGM", function()
 		assert.equal(2, ai.pathgm:Path("veh", 1, 128, 384, 640, 384, OUT))
 		assert.same({ centre(32), centre(48), 640, 384 }, OUT)
 		assert.equal(1, mapgm:ComponentAt("veh", OUT[1], OUT[2]))
-		assert.same({ centre(47), centre(32) }, { mapgm:PointIn("veh", i, 1) })
-		assert.same({ centre(47), centre(47) }, { mapgm:PointIn("veh", i, 2) })
 	end)
 
 	it("gives no waypoint to another component, and one in the same cell", function()

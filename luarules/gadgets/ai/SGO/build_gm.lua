@@ -193,7 +193,7 @@ function BuildGM:rank(WINDOW)
 		ENTRY.lowPlace, ENTRY.highPlace = placeOf(LOWS, CLASS.low), placeOf(HIGHS, CLASS.high)
 		ENTRY.difPlace = placeOf(CLASS.slope == SLOPE_LEVEL and LEVELS or POINTS, CLASS.dif)
 	end
-	WINDOW.lows, WINDOW.highs, WINDOW.levels, WINDOW.points = #LOWS, #HIGHS, #LEVELS, #POINTS
+	WINDOW.highs, WINDOW.levels, WINDOW.points = #HIGHS, #LEVELS, #POINTS
 	--the ends of the bounds, that no value passes: the places of a centre stay between them
 	LOWS[0], LOWS[#LOWS + 1] = -HUGE, HUGE
 	HIGHS[0], HIGHS[#HIGHS + 1] = HUGE, -HUGE

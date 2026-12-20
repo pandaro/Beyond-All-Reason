@@ -348,7 +348,7 @@ function MilitaryTM:RaidWant()
 			demand = demand + 1
 		end
 	end
-	self.raidWant, self.raidDemand, self.raidWantFrame = RAID_SHARE * demand / (demand + RAID_WANT_HALF), demand, frame
+	self.raidWant, self.raidWantFrame = RAID_SHARE * demand / (demand + RAID_WANT_HALF), frame
 	return self.raidWant
 end
 
@@ -360,7 +360,7 @@ function MilitaryTM:initRaids()
 	self.RAID_ENDS = {} ---@type table<string, integer> how the raids ended
 	self.RAID_SCORES = {} ---@type number[] of the targets, for the squad that chooses
 	self.raidCostsFrame = 0 ---@type integer
-	self.raidWant, self.raidDemand, self.raidWantFrame = 0, 0, -RAID_LOOK_FRAMES ---@type number, number, integer
+	self.raidWant, self.raidWantFrame = 0, -RAID_LOOK_FRAMES ---@type number, integer
 end
 
 --the target is alive and known: a building seen, or a mobile unit (builder, mobile) in sight or on the radar

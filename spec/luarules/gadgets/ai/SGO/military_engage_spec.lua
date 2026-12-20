@@ -242,7 +242,6 @@ describe("SGO military_engage", function()
 			militarytm.baseZone = 0
 			world.cover[world.grid:RawPosToIndex(200, 100)] = 50
 			assert.is_true(militarytm:UnderTurrets(SQUAD, 200, 100))
-			assert.is_false(militarytm:mayRetreat(SQUAD))
 		end)
 
 		it("banzai: in overflow of metal, an army over BANZAI_ARMY times the one of an enemy team", function()

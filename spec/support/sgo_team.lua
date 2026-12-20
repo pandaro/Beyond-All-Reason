@@ -1400,8 +1400,6 @@ function SgoTeam.loadMilitary(world)
 		"military",
 		"Where",
 		"Alive",
-		"Destroyed",
-		"Velocity",
 		"Health",
 		"InSight",
 		"Antiair",

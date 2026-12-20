@@ -53,7 +53,7 @@ function MilitaryTM:AAWant()
 	local _, army = labstm:ArmyMetal()
 	local ground = mathMax(0, army - labstm:AirMetal())
 	local want = threat > 0 and mathMax(AA_LEAST * ground, math.min(AA_PART * threat, AA_MOST * ground)) or 0
-	self.aaWant, self.aaDemand, self.aaWantFrame = want, threat, frame
+	self.aaWant, self.aaWantFrame = want, frame
 	local last = self.aaLine
 	if (threat > 0) ~= (last > 0) or last > 0 and math.abs(threat - last) >= AA_LINE_STEP * last then
 		self.aaLine = threat
@@ -68,8 +68,8 @@ end
 
 --the air goes (1) or stops (0) (T81, as aa_threat of BARb): the antiair of the enemy (EnemyAM:Antiair, the metal of
 --its antiair seen and remembered) over the metal of our planes (LabsTM:AirMetal, at least AIR_STOP_LEAST):
---1 up to AIR_STOP_FROM, 0 from AIR_STOP_TO, a line between; the planes are made again as the ratio falls. TacticTM
---weighs the flag of the air by it, CompositionTM the bombers. Every AIR_STOP_FRAMES; a line airstop at every change of
+--1 up to AIR_STOP_FROM, 0 from AIR_STOP_TO, a line between; the planes are made again as the ratio falls. At 0
+--AirWant asks for no plane. Every AIR_STOP_FRAMES; a line airstop at every change of
 --AIR_STOP_STEP
 function MilitaryTM:AirGo()
 	local frame = spGetGameFrame()

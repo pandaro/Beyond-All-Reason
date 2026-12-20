@@ -484,12 +484,9 @@ describe("SGO ControlAM", function()
 			local WIDE, NARROW = POINTS[3], POINTS[4]
 			assert.same({ x = 1100, z = 700 }, WIDE.POS)
 			assert.same({ cell(5, 2), cell(5, 3), cell(5, 4), cell(5, 5), cell(5, 6) }, WIDE.CELLS)
-			assert.same(
-				{ cell(5, 3), 300, { 1, 2 }, 0.5, {} },
-				{ WIDE.INDEX, WIDE.width, WIDE.ZONES, WIDE.value, WIDE.SPOTS }
-			)
+			assert.same({ cell(5, 3), 300, 0.5, {} }, { WIDE.INDEX, WIDE.width, WIDE.value, WIDE.SPOTS })
 			assert.same({ cell(2, 2), cell(3, 3), cell(4, 4), cell(5, 5) }, NARROW.CELLS)
-			assert.same({ cell(3, 3), 150, { 2, 1 }, 1 }, { NARROW.INDEX, NARROW.width, NARROW.ZONES, NARROW.value })
+			assert.same({ cell(3, 3), 150, 1 }, { NARROW.INDEX, NARROW.width, NARROW.value })
 			assert.is_nil(WIDE.mtype)
 		end)
 

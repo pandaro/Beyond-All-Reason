@@ -32,10 +32,6 @@ function Trace.Failed(TRACE, kind, key, frame)
 	return false
 end
 
-function Trace.Forget(TRACE, kind, key) --the failure of kind on key is over
-	TRACE[kind][key] = nil
-end
-
 function Trace.Clear(TRACE, kind) --every failure of kind is over: true if there was one
 	local KIND, any = TRACE[kind], false
 	for key in pairs(KIND) do

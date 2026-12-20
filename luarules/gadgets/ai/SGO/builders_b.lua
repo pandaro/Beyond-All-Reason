@@ -38,7 +38,6 @@ function BuildersB:Init()
 	self.post = nil ---@type string? its post: eco, expansion, static, of level 2 mex; nil a helper (builders_posts.lua)
 	self.orderFrame = -ORDER_NEVER ---@type integer when the last order was given
 	self.lastOrder = "none" ---@type string
-	self.lastJob = nil ---@type string? the job of the last order
 	self.checkFrame = 0 ---@type integer when a builder that helps last looked at the needs
 	--order 57: when it arrives at the place of its last build order, by the road it was given (order); where it was at
 	--the last look of BuildersTM:stuck, and when
@@ -103,7 +102,6 @@ end
 function BuildersB:ReclaimArea(i, x, z, radius)
 	self:Clear()
 	self.job, self.rezCell = "wrecks", i
-	self.lastJob = "wrecks"
 	local AREA = self.AREA_PARAMS
 	AREA[1], AREA[2], AREA[3], AREA[4] = x, spGetGroundHeight(x, z), z, radius
 	self.game:GiveOrder(self.id, CMD.RECLAIM, AREA, 0, "1-1")
@@ -119,7 +117,6 @@ end
 function BuildersB:Build(job, key, defID, x, z)
 	self:Clear()
 	self.job, self.key, self.defID, self.x, self.z = job, key, defID, x, z
-	self.lastJob = job
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)
@@ -135,7 +132,6 @@ function BuildersB:Assist(unitID, isLab)
 	local key = self.buildingID == unitID and self.key or nil --a building of its own that stopped: still its place
 	self:Clear()
 	self.job, self.key, self.buildingID, self.assistLab = "assist", key, unitID, isLab
-	self.lastJob = "assist"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
@@ -158,7 +154,6 @@ end
 function BuildersB:Follow(unitID)
 	self:Clear()
 	self.job, self.leaderID = "follow", unitID
-	self.lastJob = "follow"
 	self.GUARD_PARAMS[1] = unitID
 	local x, _, z = spGetUnitPosition(unitID)
 	self:order(CMD.GUARD, self.GUARD_PARAMS, x or 0, z or 0)
@@ -169,7 +164,6 @@ end
 function BuildersB:Reclaim(panelID, key, nanoID, x, z)
 	self:Clear()
 	self.job, self.key, self.buildingID, self.nanoID, self.x, self.z = "reclaim", key, panelID, nanoID, x, z
-	self.lastJob = "reclaim"
 	self.GUARD_PARAMS[1] = panelID
 	self:order(CMD.RECLAIM, self.GUARD_PARAMS, x, z)
 	self.lastOrder = "reclaim " .. panelID

@@ -176,7 +176,7 @@ function ControlAM:Position(i, mtype) --1 on the frontier, 0 in the bases and wh
 end
 
 --the groups of spots, the geos and the chokes of the land: kind (group, geo or choke), INDEX, the cell closest to POS,
---POS, CELLS, SPOTS. A group has its GROUP of MapGM; a choke, of ZonesGM, has width (elmos), ZONES (its two zones), value
+--POS, CELLS, SPOTS. A group has its GROUP of MapGM; a choke, of ZonesGM, has width (elmos), value
 --(the width of the narrowest choke over its width: 1 for the narrowest) and CELLS from end to end through its neck.
 --ENTRY: mtype -> the cell of its scores; SCORES: mtype -> { position = Position there }, for the mtypes that get there
 --when their ground is ready. The state: territory (ours, enemy, contested, neutral), threat (for who builds or passes
@@ -404,7 +404,6 @@ function ControlAM:chokes() --of ZonesGM, between two zones of the land: the one
 		if #CELLS > 0 then
 			local POINT = self:newPoint("choke", POS, CELLS, NONE)
 			POINT.width = CHOKE.width
-			POINT.ZONES = { CHOKE.a, CHOKE.b }
 			POINT.value = narrowest / CHOKE.width --a narrower passage is closed with fewer towers
 		end
 	end

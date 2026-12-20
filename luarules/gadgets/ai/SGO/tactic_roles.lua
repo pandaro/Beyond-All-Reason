@@ -13,19 +13,11 @@ shard_include("toolbox")
 --and the energy level under WALL_ENERGY_LEVEL
 local WALL_METAL_LEVEL = 0.75 --@tune 0.5 0.9
 local WALL_ENERGY_LEVEL = 0.25 --@tune 0.1 0.4
---metal and energy stored at this part of the storage or over (labsStocked)
-local LAB_STOCK = 0.1 --@tune 0.05 0.5
-local STOCKED = { "metal", "energy" } ---@type string[]
 local NAVAL = { shp = true, sub = true } ---@type table<string, boolean> the mtypes of the army of a shipyard
 
 local spGetGameFrame = Spring.GetGameFrame
 
 local INPUTS = TacticTM.INPUTS
-
-function TacticTM:airGo() --MilitaryTM:AirGo, 1 without it
-	local militarytm = self.ai.militarytm ---@type table?
-	return militarytm and militarytm.AirGo and militarytm:AirGo() or 1
-end
 
 -- the kinds of the labs
 
@@ -150,19 +142,6 @@ function TacticTM:RoleEnergy(role)
 		return true
 	end
 	return self:Input("energyWanted") == 1
-end
-
---with metal and energy in storage a lab alive always makes (the user, order 12): both levels at LAB_STOCK of the storage
---or over
-function TacticTM:labsStocked()
-	local economytm = self.ai.economytm
-	for _, resource in ipairs(STOCKED) do
-		local storage = economytm:Now(resource, "storage")
-		if storage <= 0 or economytm:Now(resource, "level") < LAB_STOCK * storage then
-			return false
-		end
-	end
-	return true
 end
 
 -- the lines

@@ -35,7 +35,6 @@ local HIT_FRAMES = 300 --@tune 150 600
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetUnitVelocity = Spring.GetUnitVelocity
 local spGetUnitIsDead = Spring.GetUnitIsDead
-local spGetUnitDefID = Spring.GetUnitDefID
 local spGetUnitHealth = Spring.GetUnitHealth
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
@@ -352,15 +351,6 @@ end
 
 function EnemyAM:Alive(unitID) --neither dead nor dying
 	return spGetUnitIsDead(unitID) == false
-end
-
-function EnemyAM:Destroyed(unitID) --dead and gone: not alive, and no type
-	return spGetUnitIsDead(unitID) ~= false and not spGetUnitDefID(unitID)
-end
-
-function EnemyAM:Velocity(unitID) --elmos a frame, x and z; 0, 0 if not known
-	local vx, _, vz = spGetUnitVelocity(unitID)
-	return vx or 0, vz or 0
 end
 
 function EnemyAM:Health(unitID) --nil if not known
@@ -948,7 +938,6 @@ function EnemyAM:players()
 	end
 	--zone of ZonesGM -> { zone, metal, x, z of the middle by the metal, told: the metal at its last event }
 	self.ZONE_ECO = {} ---@type table<integer, table?>
-	self.CLUSTERS = {} ---@type table[] the ZONE_ECO over ECO_CLUSTER_METAL, in a row
 	self:deductions()
 end
 
@@ -1086,7 +1075,6 @@ function EnemyAM:addEco(TRACK, metal)
 	else
 		ECO.sumX, ECO.sumZ = 0, 0
 	end
-	self:listClusters()
 	if ECO.metal < ECO_CLUSTER_METAL then
 		ECO.told = 0
 	elseif ECO.told == 0 or ECO.metal >= ECO.told * ECO_CLUSTER_GROWTH then
@@ -1098,24 +1086,6 @@ function EnemyAM:addEco(TRACK, metal)
 			{ zone = ECO.zone, metal = ECO.metal, x = ECO.x, z = ECO.z, state = state }
 		)
 	end
-end
-
-function EnemyAM:listClusters()
-	local LIST = self.CLUSTERS
-	Toolbox.ClearTail(LIST, 0)
-	for _, ECO in pairs(self.ZONE_ECO) do
-		if ECO.metal >= ECO_CLUSTER_METAL then
-			LIST[#LIST + 1] = ECO
-		end
-	end
-	table.sort(LIST, function(a, b)
-		return a.zone < b.zone
-	end)
-end
-
---the concentrations of the enemy economy: { zone, metal, x, z }, by zone. Read only
-function EnemyAM:EcoClusters()
-	return self.CLUSTERS
 end
 
 -- debug drawing

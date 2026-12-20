@@ -727,16 +727,14 @@ describe("SGO EnemyAM", function()
 	end)
 
 	describe("what the military reads (SGO 3, task 3.4)", function()
-		it("Where, Alive, Destroyed, Velocity: of the engine, now", function()
+		it("Where, Alive: of the engine, now", function()
 			seen(10, "tank", LAND)
 			local unit = world.units[10]
-			assert.same({ unit.x, unit.z, true, false }, {
+			assert.same({ unit.x, unit.z, true }, {
 				select(1, enemyam:Where(10)),
 				select(2, enemyam:Where(10)),
 				enemyam:Alive(10),
-				enemyam:Destroyed(10),
 			})
-			assert.same({ 0, 0 }, { enemyam:Velocity(10) })
 			unit.dead = true
 			assert.is_false(enemyam:Alive(10))
 		end)
@@ -973,14 +971,11 @@ describe("SGO EnemyAM", function()
 			for unitID = 10, 13 do
 				seen(unitID, "mex", LAND) -- 50 metal each
 			end
-			assert.same({}, enemyam:EcoClusters())
 
 			seen(20, "fusion", LAND)
 			seen(21, "fusion", LAND)
 			seen(22, "fusion", LAND)
 
-			local CLUSTERS = enemyam:EcoClusters()
-			assert.same({ 7, 200 + 3 * 3300 }, { CLUSTERS[1].zone, CLUSTERS[1].metal })
 			local told = {}
 			for _, EVENT in ipairs((enemyam:Events(0))) do
 				if EVENT.kind == "ecoCluster" then
@@ -992,7 +987,7 @@ describe("SGO EnemyAM", function()
 			for unitID = 20, 22 do
 				enemyam:UnitDead(world:engineUnit(unitID))
 			end
-			assert.same({}, enemyam:EcoClusters())
+			assert.equal(200, enemyam.ZONE_ECO[7].metal) -- the extractors left
 		end)
 
 		it("tells a hit from an enemy neither in the los nor on radar, once for every type of a team", function()

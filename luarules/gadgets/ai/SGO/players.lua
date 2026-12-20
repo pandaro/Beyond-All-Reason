@@ -190,13 +190,6 @@ function Players.TierOf(energy) --0 under ENERGY_FIRST, 1 up to twice it, 2 up t
 	return tier
 end
 
---how many tiers a is over b (under, if less than 0); nil if one of them is in tier 0: those are not compared
-function Players.TierDifference(a, b)
-	if a and b and a > 0 and b > 0 then
-		return a - b
-	end
-end
-
 -- the common part of the modules, from their Init
 
 function Players:initPlayers(TEAMS) --a card for every team

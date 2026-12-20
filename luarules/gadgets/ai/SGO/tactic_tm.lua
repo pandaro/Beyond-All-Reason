@@ -2,7 +2,6 @@ shard_include("openings")
 shard_include("schedule")
 shard_include("toolbox")
 shard_include("utility")
-shard_include("trace")
 shard_include("debug_gm")
 
 --what the team does, as a utility AI: every option (a building, a lot of the labs, what the army does) has a few
@@ -374,7 +373,6 @@ function TacticTM:Init()
 	end
 	self.CHOSEN = {} ---@type table<table, table?> who picks (a lab, a group) -> the record of its intent
 	self.REFUSED = {} ---@type table<table, table<string, boolean>> who picks -> the options it could not do at its pick
-	self.FAILED = Trace.New("zone") --the zones with no place for their first tower
 	self.SPOTS = {} ---@type integer[] what BuildingsTM:Spots gives
 	--the metal and the energy of the units of ours finished in the last ARMY_MINUTES, the oldest first from spentFirst
 	self.SPENT_FRAME, self.SPENT_METAL, self.SPENT_ARMY = {}, {}, {} ---@type integer[], number[], boolean[]

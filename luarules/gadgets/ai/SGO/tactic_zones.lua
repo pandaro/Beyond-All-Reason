@@ -36,7 +36,6 @@ function TacticTM:initZones()
 	self.zonesDirty = true ---@type boolean an event since the last look
 	self.zonesPointsVersion = -1 ---@type integer of ControlAM at the last look
 	self.zoneLooks = 0 ---@type integer
-	self.phase2Frame = nil ---@type integer? when the phase 2 first started
 	self.MEXES = {} ---@type table<integer, integer?> unit ID of an extractor of ours, finished -> its zone
 	self.ZONE_MEXES = {} ---@type table<integer, integer?> zone -> our extractors finished in it
 	self.TOWER_ZONES = {} ---@type table<integer, integer[]?> unit ID of a tower of ours, finished -> its zones
@@ -100,25 +99,6 @@ function TacticTM:NextZone() --NEXT, nil if none
 	return self.nextZone
 end
 
-function TacticTM:Phase() --1 while our zones have free spots, else 2
-	self:lookZones()
-	return self.phase
-end
-
---x, z is where the builders of the expansion take the spots: our zones in phase 1, NEXT in phase 2. Everywhere without
---zones
-function TacticTM:InExpansion(x, z)
-	if not self:zonesReady() then
-		return true
-	end
-	self:lookZones()
-	local zone = self:ZoneOf(x, z)
-	if self.phase == 1 then
-		return self.OURS[zone] == true
-	end
-	return zone ~= 0 and zone == self.nextZone
-end
-
 --a tower at x, z with that range on the ground is of the zone: in it, or reaching the neck of one of its chokes
 function TacticTM:TowerOfZone(zone, x, z, range)
 	local zonesgm = self.ai.zonesgm
@@ -137,36 +117,6 @@ function TacticTM:TowerOfZone(zone, x, z, range)
 	return false
 end
 
---NEXT, if it has an extractor of ours and no tower of ours, finished or under way: the first tower is wanted there. nil
---else
-function TacticTM:FirstTowerZone()
-	local zone = self:NextZone()
-	if not zone or (self.ZONE_MEXES[zone] or 0) == 0 or Trace.Failed(self.FAILED, "zone", zone, spGetGameFrame()) then
-		return nil
-	end
-	for _, TOWER in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		if TOWER.x and self:TowerOfZone(zone, TOWER.x, TOWER.z, TOWER.UNIT.RANGE.G) then
-			return nil
-		end
-	end
-	return zone
-end
-
-function TacticTM:FirstTowerFailed(zone) --no place for the first tower there: not asked again until the next look
-	Trace.Fail(self.FAILED, "zone", zone, math.huge)
-end
-
-function TacticTM:ZoneMex(zone) --x, z of an extractor of ours finished in the zone, nil if none
-	for unitID, mexZone in pairs(self.MEXES) do
-		if mexZone == zone then
-			local x, _, z = spGetUnitPosition(unitID)
-			if x then
-				return x, z
-			end
-		end
-	end
-end
-
 -- the look: on events only
 
 function TacticTM:lookZones()
@@ -179,7 +129,6 @@ function TacticTM:lookZones()
 		return
 	end
 	self.zonesDirty, self.zonesPointsVersion, self.zoneLooks = false, control.pointsVersion, self.zoneLooks + 1
-	Trace.Clear(self.FAILED, "zone")
 	local OURS, before = self.OURS, self.nextZone
 	for zone in pairs(OURS) do
 		OURS[zone] = nil
@@ -211,9 +160,6 @@ function TacticTM:lookZones()
 	end
 	self.ai.controlam:TeamZones(self.teamId, OURS)
 	local phase = self:freeInOurs(zonesgm) > 0 and 1 or 2
-	if phase == 2 and not self.phase2Frame then
-		self.phase2Frame = spGetGameFrame()
-	end
 	local committed = self.nextZone and (self.ZONE_MEXES[self.nextZone] or 0) > 0
 	if not committed then
 		self.nextZone = phase == 2 and self:chooseNext(zonesgm, self.nextZone) or nil

@@ -127,15 +127,6 @@ local function isOwnKind(CELL, n)
 	return n <= CELL.base or CELL.EXTRAS[3 * (n - CELL.base)] == CELL.defID
 end
 
-local function countIn(CELL, defID) --the places of defID in the cell with a building or a builder
-	local count = 0
-	for n, state in ipairs(CELL.STATE) do
-		local _, _, placeDefID = placeAt(CELL, n)
-		count = count + ((state ~= 0 and placeDefID == defID) and 1 or 0)
-	end
-	return count
-end
-
 function BuildingsTM:Init()
 	self.DebugEnabled = false ---@type boolean
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
@@ -180,11 +171,9 @@ end
 
 function BuildingsTM:spots() --the metal spots of MapGM: who has each one
 	self.SPOTS = self.ai.mapgm.METALS ---@type table[] on a metal map, the ones chosen (MapGM:simplifyMetals)
-	self.SPOT_INDEX = {} ---@type table<table, integer> spot -> its place in SPOTS
 	self.SPOT_STATE = {} ---@type integer[] spot -> 0 free, the ID of our extractor, minus the builder that has it
 	self.UPGRADING = {} ---@type table<integer, integer?> spot -> the builder promised an advanced extractor on ours there
 	for k, spot in ipairs(self.SPOTS) do
-		self.SPOT_INDEX[spot] = k
 		self.SPOT_STATE[k] = 0
 	end
 	self.SPOT_DISTANCES = {} ---@type number[] of the spots that Spots gives, in the same order
@@ -204,15 +193,6 @@ function BuildingsTM:fill(SQUARES, column, row, wide, deep)
 end
 
 -- what the others ask
-
-function BuildingsTM:hasFree(CELL) --a free place of its own building, not dropped
-	for n, state in ipairs(CELL.STATE) do
-		if state == 0 and not CELL.DROPPED[n] and isOwnKind(CELL, n) then
-			return true
-		end
-	end
-	return false
-end
 
 --of the cells of the energy of ours that no nano turret reaches (NanoReach over 1) and that have no place for one, the
 --one that they reach the least; nil if none. Not a cell crowded for the nano turret defID (NanoCrowded, order 58)

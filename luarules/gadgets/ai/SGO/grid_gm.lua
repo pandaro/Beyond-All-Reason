@@ -85,10 +85,6 @@ function GridGM:IsCellInGrid(X, Z)
 	return true
 end
 
-function GridGM:PosToGrid(pos)
-	return self:RawPosToGrid(pos.x, pos.y, pos.z)
-end
-
 function GridGM:RawPosToGrid(x, y, z)
 	local X = math.ceil(x / self.gridSize)
 	local Z = math.ceil(z / self.gridSize)
@@ -110,22 +106,6 @@ function GridGM:RawPosToIndex(x, z) --the index of the cell holding x, z, nil ou
 	return self:GridToIndex(X, Z)
 end
 
-function GridGM:PosToCell(pos) --the cell of CELLS holding pos, nil out of the grid
-	local i = self:PosToIndex(pos)
-	if not i then
-		return
-	end
-	return self.CELLS[i]
-end
-
-function GridGM:RawPosToCell(x, z) --the cell of CELLS holding x, z, nil out of the grid
-	local i = self:RawPosToIndex(x, z)
-	if not i then
-		return
-	end
-	return self.CELLS[i]
-end
-
 function GridGM:GridToPos(X, Z) --a new position at the centre of the cell X, Z, nil out of the grid
 	if not self:IsCellInGrid(X, Z) then
 		self:Warn(X, Z, "is not in the grid")
@@ -140,23 +120,6 @@ function GridGM:GridToRawPos(X, Z) --x, y, z of the centre of the cell X, Z, nil
 		return
 	end
 	return POS.x, POS.y, POS.z
-end
-
-function GridGM:RawPosIsInMap(x, y, z) --x, y, z back if in the map, nil if not
-	if (x <= 0) or (x > self.elmoMapSizeX) or (z <= 0) or (z > self.elmoMapSizeZ) then
-		if self.DebugEnabled then
-			self:EchoDebug("bad position: " .. x .. ", " .. z)
-		end
-		return nil
-	end
-	return x, y, z
-end
-
-function GridGM:isInMap(pos) --pos back if in the map, nil if not
-	if not self:RawPosIsInMap(pos.x, pos.y, pos.z) then
-		return nil
-	end
-	return pos
 end
 
 function GridGM:RangeInCells(range) --the range of Spread for a range in elmos, rounded up
@@ -324,23 +287,6 @@ function GridGM:AreaCells(X, Z, R, out) --the indexes of the square of cells wit
 		for cellZ = math.max(1, Z - R), math.min(self.gridSideZ, Z + R) do
 			n = n + 1
 			out[n] = self:GridToIndex(cellX, cellZ)
-		end
-	end
-	for k = #out, n + 1, -1 do
-		out[k] = nil
-	end
-	return n
-end
-
-function GridGM:RingCells(X, Z, R, out) --the indexes of the cells exactly R from X, Z (the border of the square) in out, edges excluded; return the count
-	local n = 0
-	for cellX = X - R, X + R do
-		local step = (cellX == X - R or cellX == X + R) and 1 or 2 * R --inner rows: only the first and last Z
-		for cellZ = Z - R, Z + R, step do
-			if self:IsCellInGrid(cellX, cellZ) then
-				n = n + 1
-				out[n] = self:GridToIndex(cellX, cellZ)
-			end
 		end
 	end
 	for k = #out, n + 1, -1 do
