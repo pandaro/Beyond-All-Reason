@@ -33,10 +33,12 @@ local AIR_SCOUT_SHARE = 0.5 --@tune 0.25 1 the scouts of the air wanted over the
 local RADAR_PLANES = 1 --@tune 1 3 the radar planes wanted (T81, the user: few)
 --order 35: without enemies in the air seen for so long, the antiair holds at its least (watchAir)
 local NO_AIR_MINUTES = 10 --@tune 5 20
---energy storages at most: STORAGE_LEAST, and one more for every 1 / STORAGE_PER_WIND of the spread of the wind of the
---map (Game.windMax - Game.windMin): the wind makes the energy go up and down
-local STORAGE_LEAST = 1 --@tune 1 2
-local STORAGE_PER_WIND = 0.1 --@tune 0.05 0.2
+--order 83 (pandaro): an energy storage of level 1 for every STORAGE_STEP of energy income, the first at STORAGE_FIRST,
+--at most STORAGE_MOST (storagesLeft); it comes with the storage over ENERGY_FULL, as the converter, and before it
+--(storageDue)
+local STORAGE_FIRST = 250
+local STORAGE_STEP = 500
+local STORAGE_MOST = 2
 --a metal storage, of STAI (_mstor_, decision 60): the metal level over MSTORAGE_METAL_LEVEL, its income over
 --MSTORAGE_METAL_INCOME and the energy income over MSTORAGE_ENERGY_INCOME, while fewer than MSTORAGE_MOST: no curve
 local MSTORAGE_METAL_LEVEL = 0.9 --@tune 0.5 0.9
@@ -84,9 +86,8 @@ local OPTIONS = {
 		family = "build",
 		job = "storage",
 		pending = 1,
-		CONSIDERATIONS = { --STAI _estor_: E.full > 0.9 and E.income > 400
-			{ input = "energyLevel", curve = "linear", from = 0.85, to = 0.95 },
-			{ input = "energyIncome", curve = "soft", from = 350, to = 450 },
+		CONSIDERATIONS = { --order 83 (pandaro): the storage over ENERGY_FULL, while the income allows one more
+			{ input = "energyOver", curve = "linear", from = 0, to = 1 },
 			{ input = "storagesLeft", curve = "linear", from = 0, to = 1 },
 		},
 	},
@@ -108,6 +109,8 @@ local OPTIONS = {
 			{ input = "converterOver", curve = "linear", from = 0, to = 1 },
 			--the user: no converter that turns more than 80% of the energy made
 			{ input = "converted", curve = "inverse", from = 0.7, to = 0.8 },
+			--order 83 (pandaro): the energy storage first, while it is due
+			{ input = "storageDue", curve = "inverse", from = 0, to = 1 },
 		},
 	},
 	{
@@ -309,6 +312,7 @@ local INPUT_ORDER = {
 	"energyWanted",
 	"energyOver",
 	"converterOver",
+	"storageDue",
 	"fusionWanted",
 	"unscouted",
 	"radarGaps",
@@ -390,8 +394,6 @@ function TacticTM:Init()
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
-	local wind = (Game.windMax or 0) - (Game.windMin or 0)
-	self.storageMost = STORAGE_LEAST + math.floor(wind * STORAGE_PER_WIND) ---@type integer energy storages at most
 	self:initOpening()
 	self:initLabs()
 	self:initZones()
@@ -990,8 +992,12 @@ function INPUTS.storages(self)
 	return countOf(self, "storage")
 end
 
-function INPUTS.storagesLeft(self) --the energy storages that may still be built
-	return self.storageMost - self:Input("storages")
+--the energy storages that the energy income allows (order 83: one at STORAGE_FIRST, one more every STORAGE_STEP, at
+--most STORAGE_MOST) but the ones built and under way; 0 or more
+function INPUTS.storagesLeft(self)
+	local allowed = math.floor((self:Input("energyIncome") - STORAGE_FIRST) / STORAGE_STEP) + 1
+	allowed = math.min(math.max(allowed, 0), STORAGE_MOST)
+	return math.max(allowed - self:Input("storages"), 0)
 end
 
 function INPUTS.mstorages(self)
@@ -1137,6 +1143,12 @@ end
 
 function INPUTS.energyOver(self) --1 if the storage is over ENERGY_FULL (the converters), else 0
 	return self:Input("energyLevel") > ENERGY_FULL and 1 or 0
+end
+
+--1 while an energy storage is due (order 83): one more allowed by the income and the storage over ENERGY_FULL; the
+--converters wait for it. Else 0
+function INPUTS.storageDue(self)
+	return self:Input("storagesLeft") > 0 and self:Input("energyOver") == 1 and 1 or 0
 end
 
 --1 if the storage is over the level of the converters of level 1 (order 58): T2_CONVERTER_FULL with an eco builder of

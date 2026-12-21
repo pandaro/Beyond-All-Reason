@@ -310,6 +310,22 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("storage", builder.need)
 		end)
 
+		-- order 83 (pandaro): one builder, the energy over 0.75 at 250 of income: the storage, then the converter
+		it("make the energy storage before the converter, with one builder", function()
+			eco20()
+			world.flows.energy.income, world.energy = 250, 800
+			needsAt(0)
+			spotsTaken()
+			builder:OwnerBuilt()
+			assert.are.same({ -ids.armestor }, { (orderOf(20)) })
+			local _, x, z = orderOf(20)
+			create(700, "armestor", x, z, 20)
+			needsAt(16 * 30) -- the intents again, the storage under way
+			SgoTeam.finished(world, 700) -- the energy still over 0.75
+			assert.are.same({ -ids.armmakr }, { (orderOf(20)) })
+			assert.are.equal("converter", builder.need)
+		end)
+
 		it("make the first energy storage in a cell of the role mix", function()
 			eco20()
 			world.flows.energy.income, world.energy = 450, 1000

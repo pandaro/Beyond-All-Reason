@@ -805,6 +805,14 @@ describe("SGO the level 2", function()
 
 		-- order 58 (pandaro): with an eco builder of level 2 alive, the converters of level 1 only over 95%
 		it("the converters of level 1 with an eco builder of level 2: over 95%, not at 94%; else over 75%", function()
+			local buildingstm = world.ai.buildingstm
+			local countOf = buildingstm.CountOf
+			buildingstm.CountOf = function(module, defID, ...) -- the energy storages made (order 83)
+				if defID == ids.armestor then
+					return 2
+				end
+				return countOf(module, defID, ...)
+			end
 			local function over(level)
 				world.energy = level * 1000
 				economy(0.8, 1.5, 34, 2000)

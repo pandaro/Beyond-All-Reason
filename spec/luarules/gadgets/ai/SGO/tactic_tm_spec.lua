@@ -301,6 +301,9 @@ describe("SGO TacticTM", function()
 
 		-- order 52 (pandaro): over 0.75 of the storage, as the converters of the game
 		it("a converter is wanted with the storage over 0.75, and not over 80% of the energy converted", function()
+			world.ai.buildingstm.CountOf = function(_, defID) -- the energy storages made (order 83)
+				return defID == ids.armestor and 2 or 0
+			end
 			world.flows.energy.income = 700 -- one armmakr: 70 of 700 converted
 			world.energy = 700
 			turnAt(16 * 30)
@@ -321,12 +324,63 @@ describe("SGO TacticTM", function()
 			assert.is_near(3 * 70 / 700, tactictm.VALUES.converted, 1e-9)
 		end)
 
-		it("energy storages are wanted up to one, and one more for every 10 of spread of the wind", function()
-			assert.are.equal(1, tactictm.storageMost) -- wind 0-3
-			world = SgoTeam.new(SPOTS)
-			world.env.Game.windMin, world.env.Game.windMax = 0, 25
-			SgoTeam.load(world)
-			assert.are.equal(3, world.ai.tactictm.storageMost)
+		-- order 83 (pandaro): an energy storage every 500 of energy income from 250, at most 2, over 0.75 of the
+		-- storage as the converter, and before it
+		describe("the energy storages", function()
+			local frame = 0
+			local storages = 0
+			local function scores(energyIncome)
+				world.ai.buildingstm.CountOf = function(_, defID)
+					return defID == ids.armestor and storages or 0
+				end
+				world.flows.energy.income, world.energy = energyIncome, 800
+				frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
+				turnAt(frame)
+				return intent("storage").score, intent("converter").score
+			end
+
+			before_each(function()
+				frame, storages = 0, 0
+			end)
+
+			it("at 250 of income first the storage, then the converter", function()
+				local storage, converter = scores(250)
+				assert.is_true(storage > 0)
+				assert.are.equal(0, converter)
+				storages = 1 -- started: the energy still over 0.75
+				storage, converter = scores(250)
+				assert.are.equal(0, storage)
+				assert.is_true(converter > 0)
+			end)
+
+			it("at 200 the converter and no storage", function()
+				local storage, converter = scores(200)
+				assert.are.equal(0, storage)
+				assert.is_true(converter > 0)
+			end)
+
+			it("at 800 with one storage the second", function()
+				storages = 1
+				local storage, converter = scores(800)
+				assert.is_true(storage > 0)
+				assert.are.equal(0, converter)
+			end)
+
+			it("never a third", function()
+				storages = 2
+				local storage = scores(5000)
+				assert.are.equal(0, storage)
+				assert.are.equal(0, tactictm.VALUES.storagesLeft)
+			end)
+
+			it("not under 0.75 of the storage", function()
+				world.ai.buildingstm.CountOf = function()
+					return 0
+				end
+				world.flows.energy.income, world.energy = 300, 700
+				turnAt(16 * 30)
+				assert.are.equal(0, intent("storage").score)
+			end)
 		end)
 	end)
 
