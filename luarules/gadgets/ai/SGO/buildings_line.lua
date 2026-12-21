@@ -660,16 +660,6 @@ function BuildingsTM:lineCells() --the cells of the section of the team (walkLin
 	return self:walkLine(self.teamId, self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z)
 end
 
---order 83: the section of another team of the alliance, as its BuildingsTM makes it from the same data (walkLine), in
---CELLS, FX, FZ; how many. 0 with the areas on (AREAS_ON)
-function BuildingsTM:SectionOf(team, CELLS, FX, FZ)
-	self:lineCheck()
-	if AREAS_ON then
-		return 0
-	end
-	return (self:walkLine(team, CELLS, FX, FZ))
-end
-
 --the line made again; a line line in the black box and the drawings if the section changed
 function BuildingsTM:makeLine()
 	self.lineDirty = false

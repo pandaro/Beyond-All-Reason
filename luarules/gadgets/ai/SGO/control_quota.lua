@@ -116,7 +116,6 @@ function ControlAM:initQuota()
 	self.HELD = {} ---@type boolean[] cell -> it is held
 	self.LANE_CODE = {} ---@type table<integer, integer[]> team -> cell -> 0 out, 1 its, 2 of another on its border, 3 its on the border
 	self.LAST_CODE = {} ---@type table<integer, integer[]> the same as it was, to tell a change
-	self.NEIGHBOUR = {} ---@type table<integer, table<integer, integer>> team -> team of the alliance -> cells of their border
 	self.TEAM_CELLS, self.TEAM_BORDER = {}, {} ---@type table<integer, integer>, table<integer, integer> held, of a bot
 	self.HOLD_MEX, self.HOLD_AREA = {}, {} ---@type table<integer, number>, table<integer, number> of the last minute
 	self.territoryFrame = nil ---@type integer? the frame it was made
@@ -214,10 +213,6 @@ function ControlAM:lanes()
 		for i = 1, grid.gridArea do
 			CODE[i] = LABEL[i] == team and 1 or 0
 		end
-		local NEIGHBOUR = self.NEIGHBOUR[team]
-		for other in pairs(NEIGHBOUR) do
-			NEIGHBOUR[other] = 0
-		end
 		self.TEAM_CELLS[team], self.TEAM_BORDER[team] = 0, 0
 	end
 	local NEIGHBOURS = grid.NEIGHBOURS
@@ -230,10 +225,6 @@ function ControlAM:lanes()
 			if CODE and CODE[i] == 0 then --i is on the border of other: of both
 				CODE[i] = 2
 				CODES[team][i] = 3
-				local NEIGHBOUR = self.NEIGHBOUR[team]
-				NEIGHBOUR[other] = (NEIGHBOUR[other] or 0) + 1
-				NEIGHBOUR = self.NEIGHBOUR[other]
-				NEIGHBOUR[team] = (NEIGHBOUR[team] or 0) + 1
 			end
 		end
 	end
@@ -292,7 +283,7 @@ function ControlAM:teamArrays() --the arrays of every team of the alliance, made
 			for i = 1, grid.gridArea do
 				CODE[i], LAST[i] = 0, 0
 			end
-			self.LANE_CODE[team], self.LAST_CODE[team], self.NEIGHBOUR[team] = CODE, LAST, {}
+			self.LANE_CODE[team], self.LAST_CODE[team] = CODE, LAST
 			self.TEAM_CELLS[team], self.TEAM_BORDER[team] = 0, 0
 			self.HOLD_MEX[team], self.HOLD_AREA[team] = 0, 0
 		end
@@ -340,12 +331,6 @@ end
 function ControlAM:TerritoryCells(team)
 	self:territoryCheck()
 	return self.TEAM_CELLS[team] or 0, self.TEAM_BORDER[team] or 0
-end
-
---the teams of the alliance on the border of the team: team -> cells of the border (0: none now). Read only
-function ControlAM:Neighbours(team)
-	self:territoryCheck()
-	return self.NEIGHBOUR[team] or {}
 end
 
 -- the quotas

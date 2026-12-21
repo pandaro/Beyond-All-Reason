@@ -838,9 +838,6 @@ local function newAI(world)
 			local CELLS = world.territoryCells or { 0, 0 }
 			return CELLS[1], CELLS[2]
 		end,
-		Neighbours = function()
-			return world.neighbours or {}
-		end,
 		-- world.quotas: team -> { mex, area, allyMex, allyArea }, 0 if none
 		Quotas = function(_, team)
 			local Q = world.quotas and world.quotas[team] or { 0, 0, 0, 0 }
@@ -1770,9 +1767,6 @@ function SgoTeam.military()
 		TerritoryCells = function()
 			local CELLS = world.territoryCells or { 0, 0 }
 			return CELLS[1], CELLS[2]
-		end,
-		Neighbours = function()
-			return world.neighbours or {}
 		end,
 		-- world.quotas: team -> { mex, area, allyMex, allyArea }, 0 if none
 		Quotas = function(_, team)
