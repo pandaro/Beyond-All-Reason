@@ -144,33 +144,79 @@ describe("SGO the level 2", function()
 		assert.are.equal(ids.armalab, tactictm:T2Lab())
 	end)
 
+	-- n nano turrets of the base, for INPUTS.nanos (order 82: a value of t2Due)
+	local function nanos(n)
+		local count = buildingstm.CountOf
+		buildingstm.CountOf = function(this, defId, ...)
+			if defId == builderstm.DEFS.nano then
+				return n, 0, 0
+			end
+			return count(this, defId, ...)
+		end
+	end
+
 	describe("the option lab:t2", function()
-		it("is wanted with the income, whatever the metal stored; the incomes only lower it", function()
+		it("is wanted when due, with the storage empty too; the incomes only lower it", function()
 			local weight = tactictm.WEIGHTS["lab:t2"]
+			nanos(3)
 			economy(0, 0, 34, 800) -- the storage empty, all spent: no veto (order 32)
 			assert.are.equal(weight, intent("lab:t2").score)
 			economy(0.8, 1.5, 32, 100) -- the energy income low: no veto
 			assert.is_true(math.abs(weight * 0.7 - intent("lab:t2").score) < 1e-9)
 		end)
 
-		-- order 53: no units needed; order 60 (pandaro): 32 - 7 x the metal stored over the storage
-		it(
-			"is wanted with the metal income at 32 - 7 x the storage: 25 full, 28.5 at half, 32 empty; no army",
-			function()
-				local weight = tactictm.WEIGHTS["lab:t2"]
-				world.ai.militarytm.SQUADS = {}
-				local function due(held, income)
-					economy(held, 1.5, income, 800)
-					return tactictm.VALUES.t2Due
-				end
-				assert.are.same({ 1, 0 }, { due(1, 25), due(1, 24) })
-				assert.are.same({ 1, 0 }, { due(0.5, 28.5), due(0.5, 28.4) })
-				assert.are.same({ 0, 1 }, { due(0, 31), due(0, 32) })
-				assert.are.equal(weight, intent("lab:t2").score)
-				economy(0, 1.5, 31, 800)
-				assert.are.equal(0, intent("lab:t2").score)
+		-- order 82 (pandaro): the sum of the income (25 to 35), the metal stored over the storage, the nano turrets of the
+		-- base (0 to 3) and the advantage (0.5 to 1), each from 0 to 1 and 0.1 more, at least 2.7
+		describe("is due with the sum of income, storage, nanos and army at least 2.7", function()
+			local count ---@type function
+			before_each(function()
+				count = buildingstm.CountOf
+			end)
+
+			local function due(income, held, turrets, advantage)
+				buildingstm.CountOf = count
+				nanos(turrets)
+				-- the advantage: (ours + 300) / (theirs + 300), theirs 2700
+				world.ai.labstm.armyMetal, world.enemyArmy = advantage * 3000 - 300, 2700
+				economy(held, 1.5, income, 800)
+				local sum = tactictm:t2Sum(false)
+				return tactictm.VALUES.t2Due, math.floor(sum * 100 + 0.5) / 100
 			end
-		)
+
+			it("32, empty, 3, 1.0: yes (3.10)", function()
+				assert.are.same({ 1, 3.1 }, { due(32, 0, 3, 1) })
+			end)
+
+			it("35, empty, 3, 0.66: yes (2.72)", function()
+				assert.are.same({ 1, 2.72 }, { due(35, 0, 3, 0.66) })
+			end)
+
+			it("32, empty, 3, 0.66: no (2.42)", function()
+				assert.are.same({ 0, 2.42 }, { due(32, 0, 3, 0.66) })
+			end)
+
+			it("30, empty, 2, 1.2: no (2.57)", function()
+				assert.are.same({ 0, 2.57 }, { due(30, 0, 2, 1.2) })
+			end)
+
+			it("32, empty, 3, 0.5: no (2.10)", function()
+				assert.are.same({ 0, 2.1 }, { due(32, 0, 3, 0.5) })
+			end)
+
+			it("is written with its four values and the sum when it changes", function()
+				due(32, 0, 3, 0.5)
+				due(32, 0, 3, 1)
+				due(32, 0, 3, 1)
+				due(32, 0, 3, 0.5)
+				local LINES = lines("^%[SGO t2%] team=1 frame=%d+ event=due ")
+				assert.are.equal(2, #LINES)
+				assert.matches(
+					"due=1 income=32%.0:0%.70 stored=0%.00:0%.00 nanos=3:1%.00 army=1%.00:1%.00 sum=3%.10$",
+					LINES[1]
+				)
+				assert.matches(" due=0 .* sum=2%.10$", LINES[2])
+			end)
+		end)
 
 		it("is the first intent to build with the metal in excess and a low energy income", function()
 			world.energy, world.flows.energy.pull = 100, 120 -- the energy wanted (order 52): an intent too
@@ -184,6 +230,7 @@ describe("SGO the level 2", function()
 			"is vetoed when the base is about to fall, and wanted when we are a bit behind with the base safe",
 			function()
 				world.ai.labstm.armyMetal, world.enemyArmy = 1600, 3000 -- behind, not under half
+				nanos(3) -- due all the same (order 82)
 				local weight = tactictm.WEIGHTS["lab:t2"]
 				economy(0.8, 1.5, 34, 800)
 				assert.is_true(tactictm.VALUES.advantage < 1)

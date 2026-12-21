@@ -8,12 +8,22 @@ shard_include("openings")
 --line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
 local T2_MINUTES = 2 --@tune 1 4 the window of the metal in excess that lasts (metalHeld, metalSurplus)
---the advanced lab (t2Due; order 60, pandaro): with the metal income at least T2_INCOME - T2_STORED times the metal
---stored over the storage: 32 with it empty, 28.5 at half, 25 full (the lab costs 2.600, the storage is about 1.650 at
---that time: the storage counts, not the cost). While it is under way, no attack (t2Building vetoes military:attack) and
---the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage (T1LabsHeld, LabsTM:hold)
-local T2_INCOME = 32 --@tune 25 40
-local T2_STORED = 7 --@tune 0 12
+--the advanced lab (t2Due; order 82, pandaro, 21 December 2026): due with a sum of four values at least T2_SUM, each
+--linear from 0 to 1 between its limits, plus T2_BASE: the metal income (T2_INCOME_LOW to T2_INCOME_HIGH), the metal
+--stored over the storage (empty to full), the nano turrets of the base (INPUTS.nanos, not the ones of the front: 0 to
+--T2_NANOS) and the advantage (T2_ARMY_LOW to T2_ARMY_HIGH). The T2_BASE of each is there so that no value at 0 blocks
+--it alone. With 3 nano turrets and our army as the enemy's it starts earlier than the rule before (32 - 7 x the metal
+--stored over the storage: 28 of income with the storage empty, not 32); with the army at 0.66 (ours at minute 10 in
+--the base of order 81) it wants 35 of income with the storage empty, or 30 at half. While it is under way, no attack
+--(t2Building vetoes military:attack) and the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage
+--(T1LabsHeld, LabsTM:hold)
+local T2_INCOME_LOW = 25 --@tune 15 35
+local T2_INCOME_HIGH = 35 --@tune 25 50
+local T2_NANOS = 3 --@tune 1 6
+local T2_ARMY_LOW = 0.5 --@tune 0.25 0.75
+local T2_ARMY_HIGH = 1 --@tune 0.75 1.5
+local T2_BASE = 0.1 --@tune 0 0.25 added to each of the four
+local T2_SUM = 2.7 --@tune 2 3.5
 local T1_HOLD_LEVEL = 0.75 --@tune 0.5 0.9
 local BASE_SAFE = 100 --@tune 50 200 the threat on the base under which it is not in danger at all (baseDanger)
 local BASE_DANGER_MAX = 10 --@tune 5 20 baseDanger without a force, or over it: a veto all the same
@@ -44,6 +54,7 @@ local NONE = {} ---@type table[]
 ---@field STARTED table<string, integer> kind (lab, mex2, fusion, aconverter) -> started
 ---@field DONE table<string, integer> and finished
 ---@field written boolean the line of the choice is written
+---@field due integer? t2Due the last time, for its line
 ---@field reclaimId integer? the T1 lab that a builder reclaims
 ---@field reclaimWhy string why LabToReclaim gave its last lab: making, finish
 ---@field GIFT table the advanced builders for the allies (the user, T63c): TEAMS (the plan, once), asked (the batches),
@@ -106,12 +117,37 @@ function INPUTS.t2Labs(self) --our advanced labs, built, under way or promised t
 	return defId and self.ai.buildingstm:CountOf(defId) or 0
 end
 
---1 if the advanced lab may be asked (see T2_INCOME), else 0
-function INPUTS.t2Due(self)
+local function ramp(value, low, high) --linear from 0 at low to 1 at high, 0 and 1 outside
+	return math.min(math.max((value - low) / (high - low), 0), 1)
+end
+
+--the sum of t2Due, and "income=32.0:0.70 stored=0.00:0.00 nanos=3:1.00 army=1.00:1.00 sum=3.10" (each value and its
+--part, without T2_BASE) if text
+function TacticTM:t2Sum(text)
 	local economytm = self.ai.economytm
 	local storage = economytm:Now("metal", "storage")
 	local stored = storage > 0 and economytm:Now("metal", "level") / storage or 0
-	return economytm:Now("metal", "income") < T2_INCOME - T2_STORED * stored and 0 or 1
+	local income, nanos, army = economytm:Now("metal", "income"), self:Input("nanos"), self:Input("advantage")
+	local incomePart, nanosPart = ramp(income, T2_INCOME_LOW, T2_INCOME_HIGH), ramp(nanos, 0, T2_NANOS)
+	local armyPart = ramp(army, T2_ARMY_LOW, T2_ARMY_HIGH)
+	local sum = incomePart + stored + nanosPart + armyPart + 4 * T2_BASE
+	if not text then
+		return sum
+	end
+	local form = "income=%.1f:%.2f stored=%.2f:%.2f nanos=%d:%.2f army=%.2f:%.2f sum=%.2f"
+	return sum, string.format(form, income, incomePart, stored, stored, nanos, nanosPart, army, armyPart, sum)
+end
+
+--1 if the advanced lab may be asked (see T2_SUM), else 0. The line "[SGO t2] ... event=due due=1 income=..." (t2Sum)
+--when it changes
+function INPUTS.t2Due(self)
+	local due = self:t2Sum(false) >= T2_SUM and 1 or 0
+	if due ~= (self.T2.due or 0) then
+		self.T2.due = due
+		local _, text = self:t2Sum(true)
+		self:t2Line("due", string.format("due=%d %s", due, text))
+	end
+	return due
 end
 
 function INPUTS.t2Building(self) --our advanced labs started and not finished
@@ -395,7 +431,8 @@ function TacticTM:T2LabTaken(builder, defId, INTENT)
 		return
 	end
 	local UNIT = self.ai.armygm.DEFS[defId] ---@type table
-	local more = string.format("event=chose advantage=%.2f", self.VALUES.advantage)
+	local _, sum = self:t2Sum(true)
+	local more = string.format("event=chose advantage=%.2f %s", self.VALUES.advantage, sum)
 	local CONSIDERATIONS, frame = INTENT.OPTION.CONSIDERATIONS, spGetGameFrame()
 	local who = builder.id .. ":" .. builder.UNIT.name
 	Spring.Echo(
@@ -618,7 +655,7 @@ end
 
 -- order 62 (pandaro): the lab of level 3. One a team, with an advanced lab of ours finished, the energy income at least
 -- T3_ENERGY ("the energy you have counts, not where it comes from") and the metal income at least T3_INCOME -
--- T3_STORED times the metal stored over the storage (the form of t2Due); made by a builder of level 2 that builds it,
+-- T3_STORED times the metal stored over the storage (the form of t2Due before order 82); made by a builder of level 2 that builds it,
 -- the eco of level 2 first (BuildersTM:tryT3), in the cell of PlacementTM:T3Place. Order 68 (pandaro): it has LabsB
 -- (behaviours.lua), so LabsTM knows it built and finished (T3Labs: one a team), and it no more stops the pushes. Its
 -- army: CompositionTM:T3Unit. Lines t3 of the black box: due, start, finished
