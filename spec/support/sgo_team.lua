@@ -1717,7 +1717,16 @@ function SgoTeam.military()
 		BuiltFrame = function()
 			return 0
 		end,
+		-- order 84: the hunters of the alliance on a blob, as BlobsAM keeps them
+		HUNTED = {},
+		SetHunters = function(self, ...)
+			return world.env.BlobsAM.SetHunters(self, ...)
+		end,
+		Hunters = function(self, ...)
+			return world.env.BlobsAM.Hunters(self, ...)
+		end,
 	}
+	world.env.VFS.Include(ROOT .. "SGO/blobs_am.lua")
 	world.ai.controlam = withPlaces(world, world.ai, {
 		VERSION = { G = 0 },
 		pointsVersion = 0,

@@ -88,6 +88,33 @@ function BlobsAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end
 
+--order 84: the hunters of the team on the blob id, their metal and their number (MilitaryTM, military_hunt.lua); the
+--hunts of the teams of the alliance on a blob add up. A blob that goes takes them with it (dropOld)
+function BlobsAM:SetHunters(team, id, metal, count)
+	local H = self.HUNTED[id]
+	if not H and metal == 0 and count == 0 then
+		return
+	elseif not H then
+		H = { METAL = {}, COUNT = {} }
+		self.HUNTED[id] = H
+	end
+	H.METAL[team], H.COUNT[team] = metal, count
+end
+
+--the metal and the number of the hunters of the alliance on the blob id, but the ones of skipTeam (nil: of all)
+function BlobsAM:Hunters(id, skipTeam)
+	local H, metal, count = self.HUNTED[id], 0, 0
+	if not H then
+		return 0, 0
+	end
+	for team, part in pairs(H.METAL) do
+		if team ~= skipTeam then
+			metal, count = metal + part, count + H.COUNT[team]
+		end
+	end
+	return metal, count
+end
+
 -- kinds
 
 function BlobsAM:kinds()
@@ -118,6 +145,8 @@ function BlobsAM:resetBlobs()
 	self.REGIONS = {} ---@type integer[][] the lists of Regions
 	self.FOUND = {} ---@type table[] the enemies of the kind that is being made
 	self.lastID = 0 ---@type integer
+	--the hunts of the alliance (order 84): blob id -> METAL and COUNT, team -> the metal and the number of its hunters
+	self.HUNTED = {} ---@type table<integer, table?>
 end
 
 local function zeroLayers(NUMBERS)
@@ -475,6 +504,7 @@ function BlobsAM:dropOld(KIND)
 		end
 		if OLD.id then --nobody took it
 			self.BY_ID[OLD.id] = nil
+			self.HUNTED[OLD.id] = nil
 		end
 		OLD.sharedWith = nil
 		OLD_BLOBS[n] = nil

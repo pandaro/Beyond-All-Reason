@@ -138,7 +138,7 @@ describe("SGO military_hunt", function()
 			)
 		end)
 
-		it("none before the line, or past it in another lane", function()
+		it("none before the line; past it in another lane, yes (order 84)", function()
 			blob(7, 2, 3, 20) -- not past the line: the line of the army does for it (order 71)
 			hunt()
 			assert.equal(0, #militarytm.HUNTS)
@@ -147,7 +147,7 @@ describe("SGO military_hunt", function()
 			end
 			blob(8, 2, 2, 20)
 			hunt()
-			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
+			assert.same({ 1, { -3, -3, 0, 0 } }, { #militarytm.HUNTS, posts() })
 		end)
 
 		it("on the radar only: seen=radar", function()
@@ -207,6 +207,32 @@ describe("SGO military_hunt", function()
 			HUNTERS.MEMBERS, HUNTERS.force = {}, 0
 			militarytm:huntEnough(BLOB, { UNIT = { metalCost = 54 } })
 			assert.is_true(militarytm:huntEnough(BLOB, { UNIT = { metalCost = 54 } }))
+		end)
+
+		-- order 84: the hunters of the teams of the alliance on a blob add up
+		it("two teams on the same blob: the sum is enough, and the second team adds none", function()
+			world.ai.blobsam:SetHunters(5, 7, 108, 2) -- another team: 108 and two units for a blob of 20 and one unit
+			blob(7, 2, 2, 20)
+			hunt()
+			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
+			world.ai.blobsam:SetHunters(5, 7, 54, 1) -- one of its own: one of ours
+			hunt(110)
+			assert.same({ -3, 0, 0, 0 }, posts())
+			assert.same({ 108, 2 }, { world.ai.blobsam:Hunters(7) })
+		end)
+
+		it("a heavy slow one and a fast one of the line as far: the fast one first", function()
+			world.ai.blobsam:SetHunters(5, 7, 100, 1) -- one more is enough
+			world.DEFS[world.ids.armpw].speed = 60
+			list[2].UNIT = setmetatable({ speed = 30 }, { __index = list[2].UNIT }) -- heavy, slow
+			inLine(1, 2, 3, 4)
+			blob(7, 3, 2, 20) -- 640, 384
+			M.moveTo(list, 100, 900, 1, 1)
+			M.moveTo(list, 540, 600, 2, 2)
+			M.moveTo(list, 740, 600, 3, 3)
+			M.moveTo(list, 1000, 900, 4, 4)
+			hunt()
+			assert.same({ 0, 0, -3, 0 }, posts())
 		end)
 
 		-- order 66 (pandaro): under the metal they go to the control point, out of the base too
