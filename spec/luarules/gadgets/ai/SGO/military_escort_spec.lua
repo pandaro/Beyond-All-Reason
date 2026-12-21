@@ -407,9 +407,9 @@ describe("SGO military_escort", function()
 			assert.equal(2, helping) -- of 4 even units, the part of the weights
 			local line
 			for _, text in ipairs(world.echoes) do
-				line = text:find("[SGO help]", 1, true) and text or line
+				line = text:find(" help to=", 1, true) and text or line
 			end
-			assert.truthy(line and line:find("to=" .. ALLY .. " share=1.00 their=0.30 part=0.54 units=2", 1, true))
+			assert.truthy(line and line:find("help to=" .. ALLY .. " share=1.00 their=0.30 part=0.54 units=2", 1, true))
 		end)
 
 		it("sends none to a neighbour ahead, nor to one not on our border", function()

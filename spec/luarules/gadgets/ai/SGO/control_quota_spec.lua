@@ -130,7 +130,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.is_true(control.contestedValue < control.contested) -- none of ours: 0 each
 		local line
 		for _, text in ipairs(world.echoes) do
-			line = text:find("[SGO quota] team=1", 1, true) and text or line
+			line = text:find("[SGO bb] 0 1 quota ", 1, true) and text or line
 		end
 		assert.is_truthy(line)
 		assert.is_truthy(line:find("contested=", 1, true))

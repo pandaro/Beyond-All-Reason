@@ -20,7 +20,7 @@ shard_include("debug_gm")
 --extractors finished and alive, by team and in all; the held cells a bot reaches, each worth ours over ours plus theirs
 --of the metal that may fire at its centre (BalanceParts, the count of the balance of BuildersTM, order 50), 1 with no
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
---line "[SGO quota]" a minute for every team of SGO here
+--line quota of the black box a minute for every team of SGO here
 
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
@@ -449,7 +449,7 @@ function ControlAM:lookQuota()
 	self.contested, self.contestedValue = contested, contestedValue
 end
 
---"[SGO quota] team=1 frame=3600 mex=5 mexdue=4.3 mexq=1.15 area=80.5 areadue=42.7 areaq=1.89 allymex=9
+--"[SGO bb] 3600 1 quota mex=5 mexdue=4.3 mexq=1.15 area=80.5 areadue=42.7 areaq=1.89 allymex=9
 --allymexdue=13.0 allymexq=0.69 allyarea=200.0 allyareadue=128.0 allyareaq=1.56 contested=12 contestedvalue=7.30": held,
 --due and quota of the team and of the alliance, and the cells contested and what they are worth; for every team of
 --SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX)
@@ -465,11 +465,12 @@ function ControlAM:quotaLines(frame)
 			local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(team)
 			local text = "mex=%d mexdue=%.1f mexq=%.2f area=%.1f areadue=%.1f areaq=%.2f allymex=%d allymexdue=%.1f"
 				.. " allymexq=%.2f allyarea=%.1f allyareadue=%.1f allyareaq=%.2f contested=%d contestedvalue=%.2f"
-			DebugGM.Line(
+			DebugGM.BB(
+				frame,
+				team,
+				"quota",
 				string.format(
-					"[SGO quota] team=%d frame=%d " .. text,
-					team,
-					frame,
+					text,
 					self.HOLD_MEX[team] or 0,
 					mexDue / alive,
 					mexQ,

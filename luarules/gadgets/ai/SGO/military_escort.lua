@@ -2105,8 +2105,8 @@ end
 --units sent are points of the line of the neighbour (BuildingsTM:SectionOf, the cells out of our lane), in the stretch
 --of it closest to us, as many cells as the part of its section; they are not of its hunts nor of its pushes, they
 --stay ours and come back when the gap falls. Made again at every turn of the line (linePoints, once a frame), only
---with the army on the line. The black box: "[SGO help] team=1 frame=5400 to=2 share=1.10 their=0.40 part=0.47
---units=6" when the part changes
+--with the army on the line. The black box: "[SGO bb] 5400 1 help to=2 share=1.10 their=0.40 part=0.47 units=6" when
+--the part changes
 
 function MilitaryTM:initHelp()
 	self.HELP_X, self.HELP_Z = {}, {} ---@type number[], number[] the points of the front line with the stretches helped
@@ -2282,11 +2282,12 @@ function MilitaryTM:helpLines(frame)
 		local rounded = mathFloor(part * 100 + 0.5) / 100
 		if rounded ~= (self.HELP_WRITTEN[team] or 0) then
 			self.HELP_WRITTEN[team] = rounded
-			DebugGM.Line(
+			DebugGM.BB(
+				frame,
+				self.teamId,
+				"help",
 				string.format(
-					"[SGO help] team=%d frame=%d to=%d share=%.2f their=%.2f part=%.2f units=%d",
-					self.teamId,
-					frame,
+					"to=%d share=%.2f their=%.2f part=%.2f units=%d",
 					team,
 					self.helpShare,
 					self.HELP_THEIR[team] or 0,
