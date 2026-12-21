@@ -430,6 +430,8 @@ function EnemyAM:memory()
 	self.MEMORY = {} ---@type table<integer, table?>
 	self.MEMORY_CELLS = self.ai.gridgm:NewLayer(resetMemory) --IDS: the units of the memory last seen in the cell
 	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number of the memory, as PileMetal gives them
+	--of the memory at the last turn: on the ground and not out (in the blobs of the ground), out (the black box)
+	self.memoryGround, self.memoryOut = 0, 0 ---@type integer, integer
 end
 
 --the last place of an enemy: for one that hit us the place of its last hit, else where it is now, at the event that
@@ -472,6 +474,7 @@ end
 --centre we see
 function EnemyAM:lookMemory()
 	local CELLS, MEMORY, allyId = self.MEMORY_CELLS, self.MEMORY, self.ai.allyId
+	local ground, out = 0, 0
 	for _, i in ipairs(CELLS.LIST) do
 		local IDS = CELLS:Get(i).IDS
 		for n = 1, #IDS do
@@ -481,8 +484,14 @@ function EnemyAM:lookMemory()
 				local y = spGetGroundHeight(x, z)
 				GONE.out = spIsPosInLos(x, y, z, allyId) or spIsPosInRadar(x, y, z, allyId) or nil
 			end
+			if GONE and GONE.out then
+				out = out + 1
+			elseif GONE and GONE.layer == "G" then
+				ground = ground + 1
+			end
 		end
 	end
+	self.memoryGround, self.memoryOut = ground, out
 end
 
 function EnemyAM:unpile(unitID) --seen again, on the radar, hitting us, or dead: out of the memory if it is there
@@ -850,7 +859,7 @@ end
 
 --every minute, for every team of SGO of the alliance, the line enemy of the black box: the dots that moved and their
 --metal, the metal of the army seen or a ghost (known), ArmyMetal, the memory and its metal, the highest T2Share of the
---enemies
+--enemies; order 85: of the memory, the units in the blobs of the ground (memory_ground) and the ones seen empty (out)
 function EnemyAM:enemyLine()
 	if not DebugGM.BLACKBOX then
 		return
@@ -865,14 +874,16 @@ function EnemyAM:enemyLine()
 		share = math.max(share, self:T2Share(team))
 	end
 	local text = string.format(
-		"dots=%d dot_metal=%.0f known=%.0f army=%.0f pile=%d pile_metal=%.0f t2_share=%.3f",
+		"dots=%d dot_metal=%.0f known=%.0f army=%.0f pile=%d pile_metal=%.0f t2_share=%.3f memory_ground=%d memory_out=%d",
 		self.dotCount,
 		self.dotMetal,
 		self.armyMetal - self.dotMetal,
 		self.armyMetal,
 		self.pileCount,
 		self.pileMetal,
-		share
+		share,
+		self.memoryGround,
+		self.memoryOut
 	)
 	for _, AI in ipairs(self.ai.AIs or {}) do
 		DebugGM.BB(frame, AI.id, "enemy", text)

@@ -1157,7 +1157,8 @@ describe("SGO EnemyAM", function()
 			assert.same({}, world.echoes)
 			world.frame = 1800
 			enemyam:Update()
-			local text = "dots=1 dot_metal=%.0f known=500 army=%.0f pile=0 pile_metal=0 t2_share=0.500"
+			local text =
+				"dots=1 dot_metal=%.0f known=500 army=%.0f pile=0 pile_metal=0 t2_share=0.500 memory_ground=0 memory_out=0"
 			local metal = 120 + (t2Average("G") - 120) / 2
 			assert.equal(string.format("[SGO bb] 1800 1 enemy " .. text, metal, 500 + metal), world.echoes[1])
 			world.frame = 3599
