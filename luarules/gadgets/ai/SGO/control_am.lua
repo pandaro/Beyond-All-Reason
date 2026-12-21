@@ -59,13 +59,15 @@ function ControlAM:Init()
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	--another number when a point changes its territory, our spots or a position, for PlacementTM
 	self.pointsVersion = 0 ---@type integer
+	self:initQuota() --order 83: the territory and the quotas (control_quota.lua)
 	self:EchoDebug("ControlAM STOP")
 end
 
-function ControlAM:Update() --the steps owed since the last turn
+function ControlAM:Update() --the steps owed since the last turn; the quotas once a minute (order 83)
 	for _ = 1, Schedule.Steps(self, "stepFrame", self.game:Frame()) do
 		self:step()
 	end
+	self:quotaCheck()
 end
 
 function ControlAM:step() --the links of the grounds, that never change, and then the state of the points
@@ -626,3 +628,5 @@ function ControlAM:drawPoints() --with their state, and the width of a choke
 		self.map:DrawPoint(POINT.POS, COLOURS[KIND_COLOURS[POINT.kind]], label, CHANNEL)
 	end
 end
+
+shard_include("control_quota")

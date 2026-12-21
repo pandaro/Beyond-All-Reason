@@ -1,0 +1,491 @@
+shard_include("toolbox")
+shard_include("debug_gm")
+
+--the territory and the quotas of the alliance (order 83, pandaro: every team knows how much is due to it, not where),
+--methods of ControlAM.
+--The territory, the rule of the closest cell: every cell of the grid goes to the team of the closest building of the
+--alliance (AlliesAM, every building of a team alive, finished or under way), or to its start while it has none (the
+--start is its first building); the cell is held (Held) if that building is closer than the closest enemy building known
+--(EnemyAM.STATICS, and the starts of the enemy teams alive: pandaro counts the buildings only; the start is the base
+--that is there from the first frame, so that the enemy half is not ours before the enemy is seen). The distances are
+--in a straight line from the centre of the cell, one fill from many sources on the grid (GridGM.NEIGHBOURS): every cell
+--takes the source of a neighbour if it is closer, until none changes. Made again every Schedule.STEP frames at most,
+--when asked (territoryCheck).
+--The lane of a team (LaneCode): its cells (1, 3 on the border), and the cells of another team of the alliance that
+--touch one of its (2); the border is of both (pandaro: the overlaps are wanted). The territory of a team: the cells of
+--its lane that are held.
+--The quota (fixed, from the start): of the cells, the cells of the map a bot reaches (MapGM.NETWORKS of QUOTA_FOOT, the
+--AREA_FOOT of BuildingsTM) over the alliances at the start; of the extractors, the metal spots (EcoAM) over the
+--alliances; of a team, the one of the alliance over our teams alive. What we hold, once a minute (lookQuota): the
+--extractors finished and alive, by team and in all; the held cells a bot reaches, each worth ours over ours plus theirs
+--of the metal that may fire at its centre (BalanceParts, the count of the balance of BuildersTM, order 50), 1 with no
+--enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
+--line "[SGO quota]" a minute for every team of SGO here
+
+local QUOTA_FOOT = "bot"
+local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
+local HUGE = math.huge
+
+local spGetUnitPosition = Spring.GetUnitPosition
+
+-- the balance (order 50, moved here from BuildersTM by order 83: the same count for the cells contested)
+
+--the part of its metal a unit of range on the ground may fire at a point distance squared from it (order 50,
+--pandaro): 1 within its range, then less in a straight line to 0 at range * REACH_FADE; 0 with no range
+local function reachPart(range, distance)
+	local far = range * REACH_FADE
+	if range <= 0 or distance >= far * far then
+		return 0
+	elseif distance <= range * range then
+		return 1
+	end
+	return (far - math.sqrt(distance)) / (far - range)
+end
+ControlAM.ReachPart = reachPart
+
+--the arrays of the balance in B: OURS_X, OURS_Z, OURS_M, OURS_R, FOES_*, oursCount, foesCount
+function ControlAM.NewBalance(B)
+	B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
+	B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
+	B.oursCount, B.foesCount = 0, 0 ---@type integer, integer
+	return B
+end
+
+--the units of the balance in B (NewBalance), with the modules of the alliance of ai: the mobile enemies of the ground
+--known with a weapon on the ground, and the gunships known (order 63, EnemyAM.Gunship: their range on the ground and
+--their metal), or dots not of the air (range ThreatAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order
+--50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
+--the ground finished
+function ControlAM.BalanceUnits(ai, B)
+	local enemyam, OX, OZ, OM, OR, ours = ai.enemyam, B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, 0
+	local FX, FZ, FM, FR, foes = B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, 0
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local UNIT = ENEMY.UNIT
+		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
+		local ground = range > 0 and (not UNIT.isImmobile or UNIT.category == "turret")
+		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
+			foes = foes + 1
+			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
+			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
+			FR[foes] = UNIT and range or ai.threatam.UNKNOWN_RANGE
+		end
+	end
+	for _, CARD in ipairs(ai.alliesam.ALL) do
+		local UNIT, x, z = CARD.UNIT, nil, nil
+		if CARD.finished and (UNIT.RANGE.G or 0) > 0 then
+			if UNIT.isImmobile then
+				if UNIT.category == "turret" then
+					x, z = CARD.x, CARD.z
+				end
+			elseif not UNIT.isBuilder and UNIT.mtype ~= "air" then
+				x, _, z = spGetUnitPosition(CARD.id)
+			end
+		end
+		if x then
+			ours = ours + 1
+			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE.G
+		end
+	end
+	B.oursCount, B.foesCount = ours, foes
+end
+
+local function metalAt(XS, ZS, MS, RS, count, x, z) --the metal of the first count units that may fire at x, z
+	local metal = 0
+	for n = 1, count do
+		metal = metal + MS[n] * reachPart(RS[n], (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
+	end
+	return metal
+end
+
+--who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of BalanceUnits in B
+function ControlAM.BalanceParts(B, x, z)
+	local foes = metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, B.foesCount, x, z)
+	return foes, metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.oursCount, x, z)
+end
+
+-- the territory
+
+function ControlAM:initQuota()
+	local grid = self.ai.gridgm
+	--the closest source of the alliance and of the enemy of every cell: its distance squared, its place; the team of
+	--the one of the alliance (0: none)
+	self.OUR_D, self.OUR_X, self.OUR_Z, self.LABEL = {}, {}, {}, {} ---@type number[], number[], number[], integer[]
+	self.ENEMY_D, self.ENEMY_X, self.ENEMY_Z = {}, {}, {} ---@type number[], number[], number[]
+	self.FILL = {} ---@type integer[] the queue of the fill
+	self.HELD = {} ---@type boolean[] cell -> it is held
+	self.LANE_CODE = {} ---@type table<integer, integer[]> team -> cell -> 0 out, 1 its, 2 of another on its border, 3 its on the border
+	self.LAST_CODE = {} ---@type table<integer, integer[]> the same as it was, to tell a change
+	self.NEIGHBOUR = {} ---@type table<integer, table<integer, integer>> team -> team of the alliance -> cells of their border
+	self.TEAM_CELLS, self.TEAM_BORDER = {}, {} ---@type table<integer, integer>, table<integer, integer> held, of a bot
+	self.HOLD_MEX, self.HOLD_AREA = {}, {} ---@type table<integer, number>, table<integer, number> of the last minute
+	self.territoryFrame = nil ---@type integer? the frame it was made
+	self.territoryVersion = 0 ---@type integer another number when a lane changes
+	self.alliances = nil ---@type integer? at the start, once asked
+	self.footCells = nil ---@type integer? the cells a bot reaches, once asked
+	self.quotaFrame = -HUGE ---@type number of the last lookQuota
+	self.allyMex, self.allyArea = 0, 0 ---@type number, number held by the alliance at the last minute
+	self.contested, self.contestedValue = 0, 0 ---@type integer, number
+	self.BALANCE = ControlAM.NewBalance({})
+end
+
+local function seed(D, SX, SZ, LABEL, i, x, z, label, POS) --x, z the source of the cell i if it is the closest
+	local d = (POS.x - x) ^ 2 + (POS.z - z) ^ 2
+	if d < D[i] then
+		D[i], SX[i], SZ[i] = d, x, z
+		if LABEL then
+			LABEL[i] = label
+		end
+	end
+end
+
+--the fill from the sources seeded: a cell takes the source of a neighbour if it is closer, until none changes
+function ControlAM:fill(D, SX, SZ, LABEL)
+	local grid = self.ai.gridgm
+	local CELLS, NEIGHBOURS, QUEUE = grid.CELLS, grid.NEIGHBOURS, self.FILL
+	local n = 0
+	for i = 1, grid.gridArea do
+		if D[i] < HUGE then
+			n = n + 1
+			QUEUE[n] = i
+		end
+	end
+	local head = 1
+	while head <= n do
+		local i = QUEUE[head]
+		local x, z, list = SX[i], SZ[i], NEIGHBOURS[i]
+		for k = 1, #list do
+			local j = list[k]
+			local POS = CELLS[j].POS
+			local d = (POS.x - x) ^ 2 + (POS.z - z) ^ 2
+			if d < D[j] then
+				D[j], SX[j], SZ[j] = d, x, z
+				if LABEL then
+					LABEL[j] = LABEL[i]
+				end
+				n = n + 1
+				QUEUE[n] = j
+			end
+		end
+		head = head + 1
+	end
+end
+
+function ControlAM:seedAllies()
+	local grid, alliesam = self.ai.gridgm, self.ai.alliesam
+	local CELLS, D, SX, SZ, LABEL = grid.CELLS, self.OUR_D, self.OUR_X, self.OUR_Z, self.LABEL
+	for _, team in ipairs(alliesam.TEAMS) do
+		if not alliesam.DEAD[team] then
+			local START = alliesam.STARTS[team]
+			local i = START and grid:RawPosToIndex(START.x, START.z)
+			if i then
+				seed(D, SX, SZ, LABEL, i, START.x, START.z, team, CELLS[i].POS)
+			end
+			for _, CARD in ipairs(alliesam:List(team, "BUILDING")) do
+				i = CARD.x and grid:RawPosToIndex(CARD.x, CARD.z)
+				if i then
+					seed(D, SX, SZ, LABEL, i, CARD.x, CARD.z, team, CELLS[i].POS)
+				end
+			end
+		end
+	end
+end
+
+function ControlAM:seedEnemies()
+	local grid, enemyam = self.ai.gridgm, self.ai.enemyam
+	local CELLS, D, SX, SZ = grid.CELLS, self.ENEMY_D, self.ENEMY_X, self.ENEMY_Z
+	for team, START in pairs(enemyam.STARTS or {}) do
+		local i = not enemyam.DEAD[team] and grid:RawPosToIndex(START.x, START.z)
+		if i then
+			seed(D, SX, SZ, nil, i, START.x, START.z, nil, CELLS[i].POS)
+		end
+	end
+	for _, BUILDING in pairs(enemyam.STATICS or {}) do
+		local POS = BUILDING.POS
+		seed(D, SX, SZ, nil, BUILDING.INDEX, POS.x, POS.z, nil, CELLS[BUILDING.INDEX].POS)
+	end
+end
+
+--the cells of every lane (see the top), its border with the other teams, and the cells held of a bot of each
+function ControlAM:lanes()
+	local grid, LABEL, HELD, CODES = self.ai.gridgm, self.LABEL, self.HELD, self.LANE_CODE
+	local NETWORKS = self.ai.mapgm.NETWORKS[QUOTA_FOOT]
+	for team, CODE in pairs(CODES) do
+		for i = 1, grid.gridArea do
+			CODE[i] = LABEL[i] == team and 1 or 0
+		end
+		local NEIGHBOUR = self.NEIGHBOUR[team]
+		for other in pairs(NEIGHBOUR) do
+			NEIGHBOUR[other] = 0
+		end
+		self.TEAM_CELLS[team], self.TEAM_BORDER[team] = 0, 0
+	end
+	local NEIGHBOURS = grid.NEIGHBOURS
+	for i = 1, grid.gridArea do
+		local team = LABEL[i]
+		local list = NEIGHBOURS[i]
+		for k = 1, team > 0 and #list or 0 do
+			local other = LABEL[list[k]]
+			local CODE = other > 0 and other ~= team and CODES[other]
+			if CODE and CODE[i] == 0 then --i is on the border of other: of both
+				CODE[i] = 2
+				CODES[team][i] = 3
+				local NEIGHBOUR = self.NEIGHBOUR[team]
+				NEIGHBOUR[other] = (NEIGHBOUR[other] or 0) + 1
+				NEIGHBOUR = self.NEIGHBOUR[other]
+				NEIGHBOUR[team] = (NEIGHBOUR[team] or 0) + 1
+			end
+		end
+	end
+	local changed = false
+	for team, CODE in pairs(CODES) do
+		local LAST = self.LAST_CODE[team]
+		for i = 1, grid.gridArea do
+			changed = changed or LAST[i] ~= CODE[i]
+			LAST[i] = CODE[i]
+		end
+	end
+	for i = 1, grid.gridArea do
+		local foot = not NETWORKS or NETWORKS:Get(i) > 0
+		if HELD[i] and foot then
+			for team, CODE in pairs(CODES) do
+				local code = CODE[i]
+				if code == 1 or code == 3 then
+					self.TEAM_CELLS[team] = self.TEAM_CELLS[team] + 1
+				end
+				if code >= 2 then
+					self.TEAM_BORDER[team] = self.TEAM_BORDER[team] + 1
+				end
+			end
+		end
+	end
+	return changed
+end
+
+--the territory made again (see the top)
+function ControlAM:lookTerritory()
+	local grid = self.ai.gridgm
+	local OD, ED, LABEL, HELD = self.OUR_D, self.ENEMY_D, self.LABEL, self.HELD
+	for i = 1, grid.gridArea do
+		OD[i], ED[i], LABEL[i] = HUGE, HUGE, 0
+	end
+	self:seedAllies()
+	self:seedEnemies()
+	self:fill(OD, self.OUR_X, self.OUR_Z, LABEL)
+	self:fill(ED, self.ENEMY_X, self.ENEMY_Z, nil)
+	local changed = false
+	for i = 1, grid.gridArea do
+		local held = OD[i] < ED[i]
+		changed = changed or HELD[i] ~= held
+		HELD[i] = held
+	end
+	if self:lanes() or changed then
+		self.territoryVersion = self.territoryVersion % Toolbox.MAX_VERSION + 1
+	end
+end
+
+function ControlAM:teamArrays() --the arrays of every team of the alliance, made once
+	local grid = self.ai.gridgm
+	for _, team in ipairs(self.ai.alliesam.TEAMS) do
+		if not self.LANE_CODE[team] then
+			local CODE, LAST = {}, {}
+			for i = 1, grid.gridArea do
+				CODE[i], LAST[i] = 0, 0
+			end
+			self.LANE_CODE[team], self.LAST_CODE[team], self.NEIGHBOUR[team] = CODE, LAST, {}
+			self.TEAM_CELLS[team], self.TEAM_BORDER[team] = 0, 0
+			self.HOLD_MEX[team], self.HOLD_AREA[team] = 0, 0
+		end
+	end
+end
+
+--made again if Schedule.STEP frames passed since it was; never without AlliesAM and EnemyAM (some specs)
+function ControlAM:territoryCheck()
+	local frame = self.game:Frame()
+	if
+		self.territoryFrame and frame < self.territoryFrame + Schedule.STEP
+		or not (self.ai.alliesam and self.ai.enemyam)
+	then
+		return
+	end
+	self.territoryFrame = frame
+	self:teamArrays()
+	self:lookTerritory()
+end
+
+--of the cell i for the team: 0 out of its lane, 1 its, 2 of another team on its border, 3 its on the border
+function ControlAM:LaneCode(team, i)
+	self:territoryCheck()
+	local CODE = self.LANE_CODE[team]
+	return CODE and CODE[i] or 0
+end
+
+function ControlAM:Held(i) --the closest building of the cell is of the alliance, not of the enemy
+	self:territoryCheck()
+	return self.HELD[i] == true
+end
+
+function ControlAM:CellTeam(i) --the team of the closest building of the alliance to the cell i; nil if none
+	self:territoryCheck()
+	local team = self.LABEL[i]
+	return team > 0 and team or nil
+end
+
+function ControlAM:TerritoryVersion()
+	self:territoryCheck()
+	return self.territoryVersion
+end
+
+--the held cells of the lane of the team that a bot reaches: its own (with its border), and of its border (both sides)
+function ControlAM:TerritoryCells(team)
+	self:territoryCheck()
+	return self.TEAM_CELLS[team] or 0, self.TEAM_BORDER[team] or 0
+end
+
+--the teams of the alliance on the border of the team: team -> cells of the border (0: none now). Read only
+function ControlAM:Neighbours(team)
+	self:territoryCheck()
+	return self.NEIGHBOUR[team] or {}
+end
+
+-- the quotas
+
+function ControlAM:Alliances() --the alliances at the start, ours too, once asked
+	if not self.alliances then
+		local SEEN, count = {}, 1
+		SEEN[self.ai.allyId] = true
+		for _, team in ipairs(self.ai.enemyam.ENEMY_LIST or {}) do
+			local ally = Spring.GetTeamAllyTeamID(team)
+			if ally and not SEEN[ally] then
+				SEEN[ally], count = true, count + 1
+			end
+		end
+		self.alliances = count
+	end
+	return self.alliances
+end
+
+function ControlAM:FootCells() --the cells a bot reaches, once asked
+	if not self.footCells then
+		local NETWORKS, count = self.ai.mapgm.NETWORKS[QUOTA_FOOT], 0
+		for i = 1, self.ai.gridgm.gridArea do
+			count = count + ((not NETWORKS or NETWORKS:Get(i) > 0) and 1 or 0)
+		end
+		self.footCells = count
+	end
+	return self.footCells
+end
+
+function ControlAM:alive() --the teams of the alliance alive, at least 1
+	local alliesam, count = self.ai.alliesam, 0
+	for _, team in ipairs(alliesam.TEAMS) do
+		count = count + (alliesam.DEAD[team] and 0 or 1)
+	end
+	return math.max(count, 1)
+end
+
+--the quotas due to the alliance: extractors and cells (see the top)
+function ControlAM:AllyDue()
+	local alliances = self:Alliances()
+	return #(self.ai.ecoam.SPOTS or {}) / alliances, self:FootCells() / alliances
+end
+
+--the quotas of the team and of the alliance, of the last minute (lookQuota): held over due, no cap. mex, area of the
+--team, mex, area of the alliance; 0 where nothing is due
+function ControlAM:Quotas(team)
+	self:quotaCheck()
+	local mexDue, areaDue = self:AllyDue()
+	local alive = self:alive()
+	local teamMex, teamArea = mexDue / alive, areaDue / alive
+	return teamMex > 0 and (self.HOLD_MEX[team] or 0) / teamMex or 0,
+		teamArea > 0 and (self.HOLD_AREA[team] or 0) / teamArea or 0,
+		mexDue > 0 and self.allyMex / mexDue or 0,
+		areaDue > 0 and self.allyArea / areaDue or 0
+end
+
+function ControlAM:quotaCheck() --once a minute, when asked or at a turn; never without AlliesAM (some specs)
+	local frame = self.game:Frame()
+	if frame < self.quotaFrame + Toolbox.MINUTE or not (self.ai.alliesam and self.ai.enemyam and self.ai.ecoam) then
+		return
+	end
+	self.quotaFrame = frame
+	self:lookQuota()
+	self:quotaLines(frame)
+end
+
+--what the alliance holds (see the top)
+function ControlAM:lookQuota()
+	self:territoryCheck()
+	local alliesam, grid, B = self.ai.alliesam, self.ai.gridgm, self.BALANCE
+	local NETWORKS = self.ai.mapgm.NETWORKS[QUOTA_FOOT]
+	self.allyMex, self.allyArea = 0, 0
+	for _, team in ipairs(alliesam.TEAMS) do
+		local mex = 0
+		if not alliesam.DEAD[team] then
+			for _, CARD in ipairs(alliesam:List(team, "mex")) do
+				mex = mex + (CARD.finished and 1 or 0)
+			end
+		end
+		self.HOLD_MEX[team], self.HOLD_AREA[team] = mex, 0
+		self.allyMex = self.allyMex + mex
+	end
+	ControlAM.BalanceUnits(self.ai, B)
+	local contested, contestedValue = 0, 0
+	for i = 1, grid.gridArea do
+		local team = self.LABEL[i]
+		if self.HELD[i] and team > 0 and (not NETWORKS or NETWORKS:Get(i) > 0) then
+			local value = 1
+			if B.foesCount > 0 then
+				local POS = grid.CELLS[i].POS
+				local foes, ours = ControlAM.BalanceParts(B, POS.x, POS.z)
+				if foes > 0 then
+					value = ours / (ours + foes)
+					contested, contestedValue = contested + 1, contestedValue + value
+				end
+			end
+			self.HOLD_AREA[team] = (self.HOLD_AREA[team] or 0) + value
+			self.allyArea = self.allyArea + value
+		end
+	end
+	self.contested, self.contestedValue = contested, contestedValue
+end
+
+--"[SGO quota] team=1 frame=3600 mex=5 mexdue=4.3 mexq=1.15 area=80.5 areadue=42.7 areaq=1.89 allymex=9
+--allymexdue=13.0 allymexq=0.69 allyarea=200.0 allyareadue=128.0 allyareaq=1.56 contested=12 contestedvalue=7.30": held,
+--due and quota of the team and of the alliance, and the cells contested and what they are worth; for every team of
+--SGO here (EcoAM:isOurs), once a minute, with the black box (DebugGM.BLACKBOX)
+function ControlAM:quotaLines(frame)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local alliesam, ecoam = self.ai.alliesam, self.ai.ecoam
+	local mexDue, areaDue = self:AllyDue()
+	local alive = self:alive()
+	for _, team in ipairs(alliesam.TEAMS) do
+		if not alliesam.DEAD[team] and ecoam:isOurs(team) then
+			local mexQ, areaQ, allyMexQ, allyAreaQ = self:Quotas(team)
+			local text = "mex=%d mexdue=%.1f mexq=%.2f area=%.1f areadue=%.1f areaq=%.2f allymex=%d allymexdue=%.1f"
+				.. " allymexq=%.2f allyarea=%.1f allyareadue=%.1f allyareaq=%.2f contested=%d contestedvalue=%.2f"
+			DebugGM.Line(
+				string.format(
+					"[SGO quota] team=%d frame=%d " .. text,
+					team,
+					frame,
+					self.HOLD_MEX[team] or 0,
+					mexDue / alive,
+					mexQ,
+					self.HOLD_AREA[team] or 0,
+					areaDue / alive,
+					areaQ,
+					self.allyMex,
+					mexDue,
+					allyMexQ,
+					self.allyArea,
+					areaDue,
+					allyAreaQ,
+					self.contested,
+					self.contestedValue
+				)
+			)
+		end
+	end
+end

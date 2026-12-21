@@ -39,7 +39,7 @@ shard_include("utility")
 --income holds (metal income at least cost * TOWER_INCOME), the dearer first; then the others, the cheaper first; then the
 --cell closer to the builder.
 --Who may fire there (order 50, pandaro, in place of BALANCE_REACH): a unit or a tower is worth its whole metal at a point
---within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart). The
+--within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
 --ground known (EnemyAM, the dots of the radar too, as in PlacementTM:Outweighs, with the range ThreatAM.UNKNOWN_RANGE)
 --and the known enemy towers of the ground, over ours (the army of the ground of the alliance, finished, and its towers
@@ -61,7 +61,6 @@ local W_LAST = 1 --@tune 0 8
 --the income holds a tower if the metal income is at least this part of its metal cost (order 39, pandaro): a light one
 --of 85 asks 4.25, an armhlt of 440 asks 22 (order 46: only for two as voted)
 local TOWER_INCOME = 1 / 20 --@tune 0.02 0.1
-local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
 local BALANCE_BIG = 0.5 --@tune 0.25 1 the balance from which the big towers are left, but the special one
 local BALANCE_TOP = 1 --the balance over which no tower
 local MINUTE = 1800 --frames between two lines towerlook
@@ -95,9 +94,7 @@ function BuildersTM:initVote() --tables used again by every vote
 	self.VOTE_SPECIAL = {} ---@type table<integer, boolean> by tower, of a Vote
 	self.VOTE_FORT = {} ---@type table<integer, number> cell -> the metal of fortMetal, of a Vote
 	--x, z, metal and range on the ground of the units of the balance, ours and the enemy ones, read again at every Vote
-	self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
-	self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R = {}, {}, {}, {} ---@type number[], number[], number[], number[]
-	self.oursCount, self.foesCount = 0, 0 ---@type integer, integer
+	ControlAM.NewBalance(self) --OURS_*, FOES_*, oursCount, foesCount (order 83: ControlAM)
 	--the cells of the section not covered with traffic: centre and share of the most (order 54, treadCells)
 	self.TREAD_X, self.TREAD_Z, self.TREAD_V = {}, {}, {} ---@type number[], number[], number[]
 	self.treadCount = 0 ---@type integer
@@ -286,68 +283,18 @@ end
 
 -- the balance (order 46)
 
---the part of its metal a unit of range on the ground may fire at a point distance squared from it (order 50,
---pandaro): 1 within its range, then less in a straight line to 0 at range * REACH_FADE; 0 with no range
-local function reachPart(range, distance)
-	local far = range * REACH_FADE
-	if range <= 0 or distance >= far * far then
-		return 0
-	elseif distance <= range * range then
-		return 1
-	end
-	return (far - math.sqrt(distance)) / (far - range)
-end
+--order 83: the balance is counted by ControlAM (control_quota.lua: ReachPart, BalanceUnits, BalanceParts), for the
+--cells contested too; here with the arrays of the team
+local reachPart = ControlAM.ReachPart
 BuildersTM.ReachPart = reachPart
 
---the units of the balance in OURS_* and FOES_*: the mobile enemies of the ground known with a weapon on the ground, and
---the gunships known (order 63, EnemyAM.Gunship: their range on the ground and their metal), or dots not of the air
---(range ThreatAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order 50); the army of the
---ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of the ground finished
-function BuildersTM:balanceUnits()
-	local enemyam, OX, OZ, OM, OR, ours = self.ai.enemyam, self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R, 0
-	local FX, FZ, FM, FR, foes = self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R, 0
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		local UNIT = ENEMY.UNIT
-		local range = UNIT and (UNIT.mtype ~= "air" or EnemyAM.Gunship(UNIT)) and UNIT.RANGE.G or 0
-		local ground = range > 0 and (not UNIT.isImmobile or UNIT.category == "turret")
-		if ENEMY.x and (ground or not UNIT and ENEMY.layer ~= "A") then
-			foes = foes + 1
-			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
-			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
-			FR[foes] = UNIT and range or self.ai.threatam.UNKNOWN_RANGE
-		end
-	end
-	for _, CARD in ipairs(self.ai.alliesam.ALL) do
-		local UNIT, x, z = CARD.UNIT, nil, nil
-		if CARD.finished and (UNIT.RANGE.G or 0) > 0 then
-			if UNIT.isImmobile then
-				if UNIT.category == "turret" then
-					x, z = CARD.x, CARD.z
-				end
-			elseif not UNIT.isBuilder and UNIT.mtype ~= "air" then
-				x, _, z = spGetUnitPosition(CARD.id)
-			end
-		end
-		if x then
-			ours = ours + 1
-			OX[ours], OZ[ours], OM[ours], OR[ours] = x, z, UNIT.metalCost, UNIT.RANGE.G
-		end
-	end
-	self.oursCount, self.foesCount = ours, foes
-end
-
-local function metalAt(XS, ZS, MS, RS, count, x, z) --the metal of the first count units that may fire at x, z
-	local metal = 0
-	for n = 1, count do
-		metal = metal + MS[n] * reachPart(RS[n], (XS[n] - x) ^ 2 + (ZS[n] - z) ^ 2)
-	end
-	return metal
+function BuildersTM:balanceUnits() --the units of the balance (ControlAM.BalanceUnits), in the arrays of the team
+	ControlAM.BalanceUnits(self.ai, self)
 end
 
 --who may fire at x, z (order 50): the metal of the enemies and of ours, of the units of balanceUnits (see the top)
 function BuildersTM:balanceParts(x, z)
-	local foes = metalAt(self.FOES_X, self.FOES_Z, self.FOES_M, self.FOES_R, self.foesCount, x, z)
-	return foes, metalAt(self.OURS_X, self.OURS_Z, self.OURS_M, self.OURS_R, self.oursCount, x, z)
+	return ControlAM.BalanceParts(self, x, z)
 end
 
 function BuildersTM:balanceAt(x, z) --the balance at x, z (see the top), of the units of balanceUnits

@@ -1,0 +1,146 @@
+---@diagnostic disable: undefined-field, inject-field, need-check-nil
+
+local SgoAlly = VFS.Include("spec/support/sgo_ally.lua")
+
+local ENEMY = SgoAlly.ENEMY_TEAM
+local OURS, ALLIED = 1, 2 -- the teams of the alliance; 1 of SGO
+local SIDE_X, SIDE_Z = 8, 6
+
+-- order 83 (pandaro): the territory by the closest building and the quotas of the alliance (control_quota.lua)
+describe("SGO ControlAM, the territory and the quotas", function()
+	local control ---@type table
+	local enemyam ---@type table
+	local world ---@type table
+
+	local function cell(X, Z)
+		return world.grid:GridToIndex(X, Z)
+	end
+
+	local function start(teamId, X, Z)
+		world.starts[teamId] = world.grid.CELLS[cell(X, Z)].POS
+	end
+
+	before_each(function()
+		enemyam, world = SgoAlly.new("enemy_am", "EnemyAM", SIDE_X, SIDE_Z)
+		local ally = world.ally
+		local NETWORKS = world.grid:NewDense()
+		for i = 1, world.grid.gridArea do
+			NETWORKS:Set(i, 1)
+		end
+		ally.mapgm.NETWORKS = { bot = NETWORKS }
+		ally.alliesam = SgoAlly.register(world, { OURS, ALLIED })
+		ally.alliesam.STARTS, ally.alliesam.DEAD, ally.alliesam.ALL = {}, {}, {}
+		ally.ecoam = {
+			SPOTS = { {}, {}, {}, {}, {}, {}, {}, {} }, -- 8 spots: 4 due to the alliance, 2 to a team
+			isOurs = function(_, team)
+				return team == OURS
+			end,
+		}
+		ally.threatam.UNKNOWN_RANGE = 500
+		world.env.VFS.Include("luarules/gadgets/ai/SGO/control_am.lua")
+		local game = {
+			Frame = function()
+				return world.frame
+			end,
+		}
+		control = setmetatable({ ai = ally, game = game }, { __index = world.env.ControlAM })
+		control:initQuota()
+	end)
+
+	-- the starts: ours on the west, the enemy on the east
+	local function starts()
+		local alliesam = world.ally.alliesam
+		start(OURS, 1, 2)
+		start(ALLIED, 1, 5)
+		start(ENEMY, 8, 3)
+		alliesam.STARTS[OURS], alliesam.STARTS[ALLIED] = world.starts[OURS], world.starts[ALLIED]
+		enemyam.STARTS[ENEMY] = world.starts[ENEMY]
+	end
+
+	-- a turn later than the last territory: made again
+	local function later()
+		world.frame = world.frame + world.env.Schedule.STEP
+	end
+
+	it("gives every cell to the team of the closest start or building, held if closer than the enemy", function()
+		starts()
+		assert.equal(1, control:LaneCode(OURS, cell(1, 1)))
+		assert.equal(0, control:LaneCode(ALLIED, cell(1, 1)))
+		assert.is_true(control:Held(cell(1, 1)))
+		assert.is_false(control:Held(cell(8, 3)))
+		assert.equal(OURS, control:CellTeam(cell(8, 1))) -- of our lane, but not held
+		assert.is_false(control:Held(cell(8, 1)))
+	end)
+
+	it("makes the border of two teams of both: 3 for its team, 2 for the other", function()
+		starts()
+		-- Z 3 is closer to our start (Z 2), Z 4 to the allied one (Z 5)
+		assert.equal(3, control:LaneCode(OURS, cell(1, 3)))
+		assert.equal(2, control:LaneCode(ALLIED, cell(1, 3)))
+		assert.equal(2, control:LaneCode(OURS, cell(1, 4)))
+		assert.is_true(control:Neighbours(OURS)[ALLIED] > 0)
+		local cells, border = control:TerritoryCells(OURS)
+		assert.is_true(cells > 0 and border > 0)
+	end)
+
+	it("stops at a building of an ally, under way too", function()
+		starts()
+		assert.equal(OURS, control:CellTeam(cell(3, 2)))
+		world:place(50, "mex", ALLIED, cell(3, 2)).nanoframe = true
+		later()
+		assert.equal(ALLIED, control:CellTeam(cell(3, 2)))
+		assert.equal(0, control:LaneCode(OURS, cell(4, 2)))
+	end)
+
+	it("loses the cells closer to an enemy building known", function()
+		starts()
+		assert.is_true(control:Held(cell(4, 2)))
+		world:place(60, "mex", ENEMY, cell(5, 2))
+		enemyam:addStatic(60, world.DEFS[world.ids.mex])
+		later()
+		assert.is_false(control:Held(cell(5, 2)))
+		assert.is_false(control:Held(cell(4, 2))) -- closer to it than to our start
+	end)
+
+	it("holds the quotas: held over due, no cap, of the team and of the alliance", function()
+		starts()
+		world:place(70, "mex", OURS, cell(1, 1))
+		world:place(71, "mex", OURS, cell(2, 1))
+		world:place(72, "mex", OURS, cell(2, 2))
+		world:place(73, "mex", ALLIED, cell(1, 6)).nanoframe = true -- under way: not counted
+		local mex, area, allyMex, allyArea = control:Quotas(OURS)
+		assert.is_near(3 / 2, mex, 1e-9) -- 8 spots, 2 alliances, 2 teams: 2 due
+		assert.is_near(3 / 4, allyMex, 1e-9)
+		-- 48 cells, 24 due to the alliance, 12 to a team: no enemy known but its start, every cell held is 1
+		assert.is_true(area > 1)
+		local held = 0
+		for i = 1, world.grid.gridArea do
+			held = held + (control:Held(i) and 1 or 0)
+		end
+		assert.is_near(held / 24, allyArea, 1e-9)
+	end)
+
+	it("counts a cell with an enemy near as ours over ours and theirs, and writes the line once a minute", function()
+		starts()
+		world.env.DebugGM.BLACKBOX = true
+		local POS = world.grid.CELLS[cell(2, 2)].POS
+		enemyam.LIST[#enemyam.LIST + 1] = { x = POS.x, z = POS.z, UNIT = world.DEFS[world.ids.tank] }
+		control:quotaCheck()
+		assert.is_true(control.contested > 0)
+		assert.is_true(control.contestedValue < control.contested) -- none of ours: 0 each
+		local line
+		for _, text in ipairs(world.echoes) do
+			line = text:find("[SGO quota] team=1", 1, true) and text or line
+		end
+		assert.is_truthy(line)
+		assert.is_truthy(line:find("contested=", 1, true))
+		local count = #world.echoes
+		world.frame = world.frame + 30
+		control:quotaCheck()
+		assert.equal(count, #world.echoes)
+	end)
+
+	it("counts the alliances at the start: ours and the one of the enemy", function()
+		assert.equal(2, control:Alliances())
+	end)
+end)
