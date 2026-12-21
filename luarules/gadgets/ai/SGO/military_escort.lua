@@ -46,7 +46,8 @@
 --have the estimate ENTER there, all of the line if not enough; who is not needed at the first goes to the next. A
 --unit called stays called until the fight ends; who is not called keeps its place. The called FIGHT to a place on an
 --arc around their target, on our side (arcPlaces); an order is given again only to a unit whose place moved more
---than LINE_MOVE. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
+--than LINE_MOVE. Order 84 (pandaro: in a hunt no FIGHT, never past our line): the ones of a hunt MOVE, and a place of
+--their arc past our line (BuildingsTM:Passed false) is not given: the unit is called no more, and takes its place. QUIET_FRAMES without a contact, the fight is over and the units go back to their places at once.
 --Order 43: only a blob in the lane of the team (BuildingsTM:InLane); a blob of the fight out of the lane ends it at
 --once (out). Once the squad takes a mission (a defense) its units leave the lines and go whole, as before. The black
 --box has a line push at every step of a push: gather, cancel, start, arrive, hold (once a minute), done, recall,
@@ -143,7 +144,7 @@ function MilitaryTM:makePosts()
 	if fronts > 0 then
 		local T = self:pushKeep()
 		for _, HUNT in ipairs(self.HUNTS) do --at its control point while in control (order 66)
-			count = self:addPost(count, HUNT.key, HUNT.controlX or HUNT.x, HUNT.controlZ or HUNT.z)
+			count = self:addPost(count, HUNT.key, HUNT.controlX or HUNT.aimX, HUNT.controlZ or HUNT.aimZ)
 		end
 		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 		if T then
@@ -635,6 +636,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
 	local frame = spGetGameFrame()
+	local hunt, buildingstm = LINE.anchor < WAIT_KEY, self.ai.buildingstm --of a hunt (order 84)
 	while first <= take do
 		local base = FREE[first].fightRadius
 		radius = mathMax(base, radius) --after a full arc of the same range: one LINE_SPACING farther
@@ -653,8 +655,11 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a step back too (order 61)
 			local stepping = frame < (behaviour.stepUntil or 0)
 			local moved = new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far
-			if unitX and not stepping and moved then
-				behaviour:Order(CMD.FIGHT, x, z, self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z))
+			if hunt and buildingstm:Passed(x, z) == false then
+				behaviour.called, behaviour.fightX = nil, nil
+			elseif unitX and not stepping and moved then
+				local command = hunt and CMD.MOVE or CMD.FIGHT
+				behaviour:Order(command, x, z, self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z))
 				behaviour.called, behaviour.fightX, behaviour.fightZ = LINE.fightId, x, z
 				behaviour.lineX = nil --back to its place after the fight
 				ordered = ordered + 1
@@ -949,8 +954,9 @@ function MilitaryTM:linePlaces(LINE, frame)
 end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
---pandaro: who fires from afar stops at its range, who has a short one goes on) and in a hunt (order 54; by MOVE while
---it gathers, order 65); the place. A
+--pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): in a hunt by
+--MOVE, never FIGHT; and a unit of a hunt past our line (BuildingsTM:Passed false) has its MOVE again at every turn,
+--its place the same or not; the place. A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
 --its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
@@ -964,12 +970,12 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	if behaviour.post and behaviour.post < WAIT_KEY then --of a hunt (order 71)
 		behaviour.huntIn = behaviour.huntIn or distance <= far
 	end
-	if unitX and (moved or away) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
+	local post = behaviour.post
+	local out = unitX and post and post < WAIT_KEY and self.ai.buildingstm:Passed(unitX, unitZ) == false
+	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
-		local post = behaviour.post
-		local HUNT = post and post < WAIT_KEY and self:HuntAt(post)
-		local fight = post == FRONT_KEY and self.army == "push" or HUNT ~= nil and HUNT ~= false
+		local fight = post == FRONT_KEY and self.army == "push"
 		behaviour:Order(fight and CMD.FIGHT or CMD.MOVE, x, z, timeout)
 	end
 	return x, z

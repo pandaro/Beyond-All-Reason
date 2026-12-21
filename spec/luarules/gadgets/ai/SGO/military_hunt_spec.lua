@@ -446,15 +446,34 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 		end)
 
-		it("is a post before the army, at its wait point by FIGHT", function()
-			blob(7, 2, 2, 20)
-			militarytm:lookPosts(100)
-			assert.same({ -3, 0 }, militarytm.POSTS)
-			assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
-			local fights = #M.ordersOf(SgoTeam.CMD.FIGHT)
-			list[1].lineX = nil
-			militarytm:linePlace(list[1], 384, 384, 100)
-			assert.equal(fights + 1, #M.ordersOf(SgoTeam.CMD.FIGHT))
+		-- order 84 (pandaro): in a hunt no FIGHT; who is past our line comes back
+		it(
+			"is a post before the army, by MOVE, never FIGHT; a hunter past the line has its MOVE at every turn",
+			function()
+				blob(7, 2, 2, 20)
+				militarytm:lookPosts(100)
+				assert.same({ -3, 0 }, militarytm.POSTS)
+				local fights, moves = #M.ordersOf(SgoTeam.CMD.FIGHT), #M.ordersOf(SgoTeam.CMD.MOVE)
+				M.moveTo(list, 400, 700, 1, 1) -- past the line
+				list[1].lineX = nil
+				militarytm:linePlace(list[1], 384, 384, 100)
+				militarytm:linePlace(list[1], 384, 384, 110) -- the same place: past the line, the MOVE again
+				M.moveTo(list, 400, 450, 1, 1) -- back, near its place: none
+				militarytm:linePlace(list[1], 384, 384, 120)
+				assert.same({ fights, moves + 2 }, { #M.ordersOf(SgoTeam.CMD.FIGHT), #M.ordersOf(SgoTeam.CMD.MOVE) })
+			end
+		)
+
+		it("the point the blob goes to: our building in front of it closest to its way; still, the blob", function()
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
+			SgoTeam.place(world, M.newID(), "armmex", 1, 384, 100) -- in front, on its way
+			SgoTeam.place(world, M.newID(), "armmex", 1, 900, 100) -- in front, aside
+			SgoTeam.place(world, M.newID(), "armmex", 1, 384, 450) -- behind it
+			local BLOB = blob(7, 2, 3, 20) -- 384, 640
+			BLOB.VELOCITY = { x = 0, z = -20 } -- toward our base
+			assert.same({ 384, 100 }, { militarytm:huntAim(BLOB) })
+			BLOB.VELOCITY = { x = 0, z = 0 }
+			assert.same({ 384, 640 }, { militarytm:huntAim(BLOB) })
 		end)
 	end)
 
@@ -534,13 +553,13 @@ describe("SGO military_hunt", function()
 			end
 		end
 
-		it("half way between the blob and our finished thing with no weapon closest to it, by FIGHT", function()
+		it("half way between the blob and our finished thing with no weapon closest to it, by MOVE", function()
 			assert.same({ 292, 242 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
 			assert.equal(1, #M.lines("hunt event=control key=%-3 x=292 z=242 why=weak"))
-			local fights = #M.ordersOf(SgoTeam.CMD.FIGHT)
+			local moves = #M.ordersOf(SgoTeam.CMD.MOVE)
 			list[1].lineX = nil
 			militarytm:linePlace(list[1], 292, 242, 100)
-			assert.equal(fights + 1, #M.ordersOf(SgoTeam.CMD.FIGHT))
+			assert.equal(moves + 1, #M.ordersOf(SgoTeam.CMD.MOVE)) -- order 84: by MOVE
 		end)
 
 		it("a builder counts, not the commander", function()

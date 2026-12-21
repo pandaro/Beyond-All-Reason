@@ -610,10 +610,12 @@ describe("SGO military_escort", function()
 	describe("in a fight (order 56)", function()
 		local LINE, BLOB ---@type table, table
 
-		local function fightOf(behaviour) -- x, z of the last FIGHT of the unit, nil if none
+		-- x, z of the last FIGHT of the unit, nil if none; of a unit of a hunt its last MOVE (order 84: a hunt never FIGHTs)
+		local function fightOf(behaviour)
+			local command = (behaviour.post or 0) < -2 and SgoTeam.CMD.MOVE or SgoTeam.CMD.FIGHT
 			for n = #world.orders, 1, -1 do
 				local ORDER = world.orders[n]
-				if ORDER.unit == behaviour.id and ORDER.commands[1] == SgoTeam.CMD.FIGHT then
+				if ORDER.unit == behaviour.id and ORDER.commands[1] == command then
 					return ORDER.params[1][1], ORDER.params[1][3]
 				end
 			end
@@ -822,7 +824,7 @@ describe("SGO military_escort", function()
 				assert.is_true(X[2] < X[4] and X[4] < X[3] and X[3] < X[1])
 			end)
 
-			it("no limit past the line (order 59): the front goes to its target, as the hunt", function()
+			it("no limit past the line (order 59): the front goes to its target; not the hunt (order 84)", function()
 				BLOB.KNOWN.THREAT.G, BLOB.POS.x, BLOB.POS.z = 1000, 700, 1000 -- 500 past the line
 				M.moveTo(list, 700, 900, 4, 4) -- in contact
 				militarytm:turnLine(LINE, 110)
@@ -835,8 +837,11 @@ describe("SGO military_escort", function()
 				local units = M.army(2)
 				M.moveTo(units, 600, 300)
 				local TARGET = M.newBlob(20, 600, 1000, 1000)
+				buildingstm.Passed = function(_, _, z) -- our line at z 600
+					return z < 600
+				end
 				hunt(units, TARGET)
-				assert.is_true(near(units[1], TARGET, 144) and near(units[2], TARGET, 144))
+				assert.same({ false, false }, { near(units[1], TARGET, 144), near(units[2], TARGET, 144) })
 			end)
 		end)
 

@@ -1,8 +1,8 @@
 --the hunt of MilitaryTM (order 54, pandaro: intercept what is seen coming, the bases must never be reached at cost 0):
 --a post of the lines (military_escort.lua) for every enemy group hunted, in place of the defense of the squad that
 --forms. Hunted (order 71, pandaro): every blob of the ground of BlobsAM (seen or on the radar, one scout too) that
---passed our line (BuildingsTM:Passed), not one that comes: the line of the army does for it. The wait point is the blob
---itself. One hunt a blob for a team. Order 84 (pandaro: one leak, and all the teams step in): a blob past the line of the
+--passed our line (BuildingsTM:Passed), not one that comes: the line of the army does for it. The wait point is the point
+--the blob goes to, never past our line (order 84, huntAim). One hunt a blob for a team. Order 84 (pandaro: one leak, and all the teams step in): a blob past the line of the
 --alliance (Passed is on the line of the alliance), of every lane; the metal and the number of the hunters of all the
 --teams on a blob add up (BlobsAM:SetHunters, Hunters), so that two teams do not send twice each. It ends (home) when
 --the blob is no more past the line, and (killed) when all the units marked of the prey are dead (huntMark).
@@ -23,8 +23,8 @@
 --as many as they are (order 66).
 --The gathering (order 71, pandaro: «if you cannot beat it, control it», for every hunt): its post is the control point,
 --half way between the last place known of the blob and our thing closest to it that has no weapon (huntControlPoint:
---builders, extractors, labs, the economy, nanos, radars), where its units FIGHT and stay (an embankment; a row of
---HUNT_SPACING between two units, across the way to the enemy). The hunt goes to the blob (a line hunt event=go: its
+--builders, extractors, labs, the economy, nanos, radars), where its units go by MOVE (order 84: never FIGHT) and stay
+--(an embankment; a row of HUNT_SPACING between two units, across the way to the enemy). The hunt goes to the blob (a line hunt event=go: its
 --post is its wait point) only when the metal of the hunters that arrived at their place (huntIn) is HUNT_TIMES the metal of the
 --blob or more, and goes on while the hunters assigned are enough. With the blob lost (lost: huntNext does not find it)
 --its post is that thing itself. Its line fights what comes as every line. A hunt goes to the blob past the line
@@ -106,6 +106,7 @@ function MilitaryTM:huntLook(frame)
 			x, z = BLOB.POS.x, BLOB.POS.z
 			passed = buildingstm:Passed(x, z)
 			HUNT.passed, HUNT.x, HUNT.z = passed, x, z
+			HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
 		else --lost: the hunt waits for it QUIET_FRAMES (order 66)
 			HUNT.lostFrame = HUNT.lostFrame or frame
 		end
@@ -134,6 +135,7 @@ function MilitaryTM:huntLook(frame)
 			if buildingstm:Passed(x, z) then --of every lane of the alliance (order 84)
 				HUNT = { key = self.nextHunt, blobId = BLOB.id, passed = true, x = x, z = z, frame = frame }
 				HUNT.blobX, HUNT.blobZ = x, z
+				HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
 				HUNT.units, HUNT.killed, HUNT.lost, HUNT.started = 0, 0, 0, false
 				HUNT.controlFrames, HUNT.controlFrame = 0, 0
 				HUNT.IDS, HUNT.idCount = {}, 0
@@ -198,6 +200,48 @@ function MilitaryTM:huntSwitch(HUNT)
 		HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.lostFrame = best.id, best.POS.x, best.POS.z, nil
 		HUNT.IDS, HUNT.idCount = HUNT.IDS, 0
 	end
+end
+
+--order 84 (pandaro: where the enemy goes, from its place, its way and its speed only, not ours, else we never catch
+--it): the point the blob goes to, its x, z. Its velocity is the one of BlobsAM, from two centres one after the other
+--(a dot of the radar or a unit seen, the same; 0 for a new blob). The reviewer: the finished building of the alliance
+--in front of it closest to the straight line of its way; the blob itself with the velocity 0, or nothing in front.
+--Never past our line: then the last point behind it on the way from the blob to that point, a cell at a time
+function MilitaryTM:huntAim(BLOB)
+	local x, z = BLOB.POS.x, BLOB.POS.z
+	local VELOCITY = BLOB.VELOCITY
+	local wayX, wayZ = VELOCITY and VELOCITY.x or 0, VELOCITY and VELOCITY.z or 0
+	local speed = math.sqrt(wayX * wayX + wayZ * wayZ)
+	if speed <= 0 then
+		return x, z
+	end
+	wayX, wayZ = wayX / speed, wayZ / speed
+	local alliesam = self.ai.alliesam
+	local aimX, aimZ, least = x, z, HUGE
+	for _, team in ipairs(alliesam.TEAMS) do
+		for _, CARD in ipairs(alliesam:List(team, "BUILDING")) do
+			local dx, dz = (CARD.x or x) - x, (CARD.z or z) - z
+			local aside = math.abs(dx * wayZ - dz * wayX)
+			if CARD.finished and CARD.x and dx * wayX + dz * wayZ > 0 and aside < least then
+				aimX, aimZ, least = CARD.x, CARD.z, aside
+			end
+		end
+	end
+	local buildingstm = self.ai.buildingstm
+	if buildingstm:Passed(aimX, aimZ) then
+		return aimX, aimZ
+	end
+	local length = math.sqrt(Toolbox.DistanceSquared(x, z, aimX, aimZ))
+	local steps = math.floor(length / self.ai.gridgm.gridSize)
+	local lastX, lastZ = x, z
+	for k = 1, steps do
+		local stepX, stepZ = x + (aimX - x) * k / steps, z + (aimZ - z) * k / steps
+		if not buildingstm:Passed(stepX, stepZ) then
+			break
+		end
+		lastX, lastZ = stepX, stepZ
+	end
+	return lastX, lastZ
 end
 
 --order 71: all the units marked of the prey are dead (none marked: no)
