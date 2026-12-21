@@ -150,6 +150,32 @@ describe("SGO military_hunt", function()
 			assert.same({ 1, { -3, -3, 0, 0 } }, { #militarytm.HUNTS, posts() })
 		end)
 
+		-- order 87 (pandaro): the commander that flees calls the army on the blob closest to it, past the line or not
+		it("called: the blob closest to the commander not past the line; home when the flight is over", function()
+			local x, z = centre(2, 3)
+			blob(6, 4, 3, 20)
+			blob(7, 2, 3, 20)
+			hunt()
+			assert.equal(0, #militarytm.HUNTS)
+			assert.is_true(militarytm:HuntCall(10, x, z - 100))
+			hunt(110)
+			local HUNT = militarytm.HUNTS[1]
+			assert.same({ 1, 7, x, z }, { #militarytm.HUNTS, HUNT.blobId, HUNT.x, HUNT.z })
+			assert.equal(2, HUNT.units)
+			assert.equal(1, #M.lines("hunt event=start .* passed=call"))
+			hunt(120)
+			assert.equal(1, #militarytm.HUNTS)
+			world.blobs.G[2] = M.newBlob(9, x, z, 20) -- the same group under another name: the call follows it
+			hunt(130)
+			assert.same({ 1, 9 }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId })
+			militarytm:HuntCall(10)
+			hunt(140)
+			assert.equal(0, #militarytm.HUNTS)
+			assert.equal(1, #M.lines("hunt event=end .* how=home"))
+			world.blobs.G = {}
+			assert.is_false(militarytm:HuntCall(10, x, z)) -- no blob
+		end)
+
 		it("on the radar only: seen=radar", function()
 			blob(7, 2, 2, 20, true)
 			hunt()

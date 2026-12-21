@@ -40,6 +40,10 @@
 --if none does (order 84: at every turn, not once; huntRadar). Order 70 (the black box only, the game does not change): at the control why=lost how many of the units of
 --the prey are alive, in the los, on the radar, ghosts, in another blob; and a line huntdead when a unit of a hunt dies
 --(HuntDead)
+--Order 87 (pandaro: the units are the defence of the commander): the commander that flees with the army ahead of it calls
+--it (HuntCall): the blob of the ground closest to it (the reviewer) is hunted as one past the line, even if it is not
+--(huntWanted), by the rules above; till those end the hunt, or the flight is over (home). The lab makes nothing more
+--for it (HuntGap: only past the line). In the line hunt event=start passed=call
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
@@ -71,9 +75,53 @@ function MilitaryTM:initHunt()
 	self.HUNT_BEHIND = {} ---@type table[] the units of the line behind it and away from their place (order 84)
 	self.HUNT_LISTS = { self.HUNT_LAB, self.HUNT_BEHIND, self.HUNT_LINE } ---@type table[][] in the order they go
 	self.HUNT_LACK = {} ---@type table<integer, true?> blob id -> its hunters of the alliance are not enough (order 84)
+	self.CALLS = {} ---@type table<integer, integer?> commander that flees -> the blob it calls the army on (order 87)
 end
 
 -- the target
+
+--order 87: the commander unitID, that flees at x, z, calls the army on the blob of the ground closest to it: true, false
+--without a blob; without x its flight is over, no more call
+function MilitaryTM:HuntCall(unitID, x, z)
+	local best, least = nil, HUGE ---@type integer?, number
+	for _, BLOB in ipairs(x and self.ai.blobsam:Blobs("G") or NONE) do
+		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
+		if distance < least then
+			best, least = BLOB.id, distance
+		end
+	end
+	self.CALLS[unitID] = best
+	return best ~= nil
+end
+
+function MilitaryTM:huntCalled(blobId) --a commander that flees calls the army on the blob (order 87)
+	for _, id in pairs(self.CALLS) do
+		if id == blobId then
+			return true
+		end
+	end
+	return false
+end
+
+--the blob is one to hunt: past our line, or called (order 87); as BuildingsTM:Passed, nil or false if not
+function MilitaryTM:huntWanted(BLOB)
+	return self.ai.buildingstm:Passed(BLOB.POS.x, BLOB.POS.z) or self:huntCalled(BLOB.id)
+end
+
+--the hunt goes to BLOB (its own, or the one with a new name, huntNext): the call follows it (order 87); its place, and
+--whether it is hunted only for the call
+function MilitaryTM:huntBlob(HUNT, BLOB)
+	for unitID, id in pairs(self.CALLS) do
+		if id == HUNT.blobId then
+			self.CALLS[unitID] = BLOB.id
+		end
+	end
+	local x, z = BLOB.POS.x, BLOB.POS.z
+	HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.x, HUNT.z = BLOB.id, x, z, x, z
+	HUNT.passed = self:huntWanted(BLOB)
+	HUNT.called = HUNT.passed and not self.ai.buildingstm:Passed(x, z)
+	HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
+end
 
 --the speed of the fastest unit seen in the cells of the blob (0 if none seen)
 function MilitaryTM:blobSpeed(BLOB)
@@ -101,20 +149,15 @@ function MilitaryTM:huntLook(frame)
 		local HUNT = HUNTS[n]
 		self:huntSwitch(HUNT)
 		local BLOB = blobsam:BlobByID(HUNT.blobId) or self:huntNext(HUNT)
-		local x, z = HUNT.x, HUNT.z ---@type number, number
-		local passed = true
 		if BLOB then
-			HUNT.blobId, HUNT.blobX, HUNT.blobZ = BLOB.id, BLOB.POS.x, BLOB.POS.z
+			self:huntBlob(HUNT, BLOB)
 			self:huntMark(HUNT, BLOB)
-			x, z = BLOB.POS.x, BLOB.POS.z
-			passed = buildingstm:Passed(x, z)
-			HUNT.passed, HUNT.x, HUNT.z = passed, x, z
-			HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
 		end
 		local how = (fronts == 0 and "noline")
 			or (not BLOB and self:huntKilled(HUNT) and "killed")
 			or (not BLOB and self:huntEmpty(HUNT) and "gone")
-			or (BLOB and not passed and "home")
+			or (BLOB and not HUNT.passed and "home")
+			or (HUNT.called and not self:huntCalled(HUNT.blobId) and "home") --lost, and the flight is over (order 87)
 		if how then
 			self:huntEnd(n, how, frame)
 		else
@@ -132,11 +175,9 @@ function MilitaryTM:huntLook(frame)
 			self:huntUnits(HUNT, BLOB, frame) --it grows only under the metal
 			self:huntControl(HUNT, "weak", frame, BLOB)
 		else
-			local x, z = BLOB.POS.x, BLOB.POS.z
-			if buildingstm:Passed(x, z) then --of every lane of the alliance (order 84)
-				HUNT = { key = self.nextHunt, blobId = BLOB.id, passed = true, x = x, z = z, frame = frame }
-				HUNT.blobX, HUNT.blobZ = x, z
-				HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
+			if self:huntWanted(BLOB) then --of every lane of the alliance (order 84)
+				HUNT = { key = self.nextHunt, blobId = BLOB.id, frame = frame }
+				self:huntBlob(HUNT, BLOB)
 				HUNT.units, HUNT.killed, HUNT.lost, HUNT.started = 0, 0, 0, false
 				HUNT.controlFrames, HUNT.controlFrame = 0, 0
 				HUNT.IDS, HUNT.idCount = {}, 0
@@ -153,14 +194,14 @@ end
 
 --order 84: the blobs past the line whose hunters of the alliance are not enough (BlobsAM:Hunters), in HUNT_LACK
 function MilitaryTM:huntLacks()
-	local LACK, blobsam, buildingstm = self.HUNT_LACK, self.ai.blobsam, self.ai.buildingstm
+	local LACK, blobsam = self.HUNT_LACK, self.ai.blobsam
 	for id in pairs(LACK) do
 		LACK[id] = nil
 	end
 	for _, BLOB in ipairs(blobsam:Blobs("G")) do
 		local metal, count = blobsam:Hunters(BLOB.id)
 		local short = metal < HUNT_TIMES * BLOB.metal or count < HUNT_TIMES * blobUnits(BLOB)
-		if short and buildingstm:Passed(BLOB.POS.x, BLOB.POS.z) then
+		if short and self:huntWanted(BLOB) then
 			LACK[BLOB.id] = true
 		end
 	end
@@ -207,12 +248,11 @@ function MilitaryTM:huntSwitch(HUNT)
 	if not LINE or LINE.count == 0 then
 		return
 	end
-	local buildingstm = self.ai.buildingstm
 	local best, closest = nil, Toolbox.DistanceSquared(LINE.x, LINE.z, HUNT.blobX, HUNT.blobZ) ---@type table?, number
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local x, z = BLOB.POS.x, BLOB.POS.z
 		local distance = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
-		if distance < closest and not self:huntOf(BLOB.id) and self.HUNT_LACK[BLOB.id] and buildingstm:Passed(x, z) then
+		if distance < closest and not self:huntOf(BLOB.id) and self.HUNT_LACK[BLOB.id] and self:huntWanted(BLOB) then
 			best, closest = BLOB, distance
 		end
 	end
@@ -772,7 +812,7 @@ function MilitaryTM:HuntLineGone(LINE)
 end
 
 --"[SGO bb] <frame> <team> hunt event=start key=-2 x=1500 z=2300 enemies=2 metal=120 seen=yes passed=no lab=3 line=1
---push=0 force=270": the units of the blob (seen and dots), its metal, seen (a unit seen) or radar, the hunt point, the
+--push=0 force=270" (passed=call: hunted for a commander that flees, order 87): the units of the blob (seen and dots), its metal, seen (a unit seen) or radar, the hunt point, the
 --units from the lab (and a retreat), from the line, from the push (a recall), the metal of the hunters (order 65)
 function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 	if not DebugGM.BLACKBOX then
@@ -787,7 +827,7 @@ function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 		blobUnits(BLOB),
 		BLOB.metal,
 		BLOB.KNOWN.count > 0 and "yes" or "radar",
-		HUNT.passed and "yes" or "no",
+		HUNT.called and "call" or HUNT.passed and "yes" or "no",
 		labs,
 		lines,
 		pushes,

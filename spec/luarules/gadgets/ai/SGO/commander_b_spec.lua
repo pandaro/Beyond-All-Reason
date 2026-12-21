@@ -26,6 +26,7 @@ describe("SGO CommanderB (order 49)", function()
 
 	before_each(function()
 		world = SgoTeam.new(SPOTS)
+		world.env.GameCMD = { WANT_CLOAK = 37382 }
 		buildingstm, builderstm = SgoTeam.load(world)
 		world.env.DebugGM.BLACKBOX = true
 		local UNITS = world.ai.armygm.UNITS
@@ -481,6 +482,135 @@ describe("SGO CommanderB (order 49)", function()
 			enemies(0) -- none
 			assert.is_false(flee(100))
 			assert.equal(1, lines("event=back to=home job=nil seconds=1 ratio=-1.00"))
+		end)
+
+		-- order 87 (pandaro): to the army, or the army called; stopped it hides
+		describe("where", function()
+			local CMD = SgoTeam.CMD
+			local ARMY ---@type table the place of the only unit of the army
+			local assigned ---@type integer the looks for a job of the base
+
+			before_each(function()
+				buildingstm.BaseCentre = function()
+					return 100, 384 -- the commander at 384, 284 from it
+				end
+				ARMY = { x = 700, z = 384 }
+				world.ai.militarytm.LINES = {
+					[0] = {
+						count = 1,
+						MEMBERS = {
+							{
+								Position = function()
+									return ARMY.x, ARMY.z
+								end,
+							},
+						},
+					},
+				}
+				assigned = 0
+				builderstm.assign = function(_, unit)
+					assigned = assigned + 1
+					unit:Wait()
+				end
+				world.orders = {}
+				world.ai.economytm.NOW.energy.income = 0
+			end)
+
+			local function given(command) -- the first parameters of the orders command given
+				local OUT = {}
+				for _, order in ipairs(world.orders) do
+					if order.commands[1] == command then
+						OUT[#OUT + 1] = order.params[1][1]
+					end
+				end
+				return OUT
+			end
+
+			local function turns(count) -- the turns of BuildersTM: the flight, then the commander
+				for _ = 1, count do
+					flee(world.units[10].health)
+					commander:Turn(world.frame)
+				end
+			end
+
+			it("the army ahead: called on the enemy, and it goes home", function()
+				enemies(1)
+				assert.is_true(flee(90))
+				assert.same({ "call", { 384, 384 }, { 100 } }, { commander.fleeTo, world.calls[10], given(CMD.MOVE) })
+				assert.equal(1, assigned)
+				assert.equal(1, lines("bflee unit=10 def=armcom event=leave health=0.90 to=call"))
+				enemies(0)
+				assert.is_false(flee(100))
+				assert.is_nil(world.calls[10]) -- the flight over, no more call
+			end)
+
+			it("the army behind: a MOVE to its middle, no job; after it while it goes back", function()
+				ARMY.x = 300
+				enemies(1)
+				assert.is_true(flee(90))
+				assert.same({ "army", nil, { 300 } }, { commander.fleeTo, world.calls[10], given(CMD.MOVE) })
+				assert.equal(1, lines("event=leave health=0.90 to=army"))
+				world.units[10].cmd = CMD.MOVE
+				turns(1)
+				ARMY.x = 140
+				turns(1)
+				ARMY.x = 900 -- ahead: not after it
+				turns(1)
+				assert.same({ { 300, 140 }, 0 }, { given(CMD.MOVE), assigned })
+			end)
+
+			it("stopped in the army with no enemy that may fire there, not whole: home", function()
+				ARMY.x = 300
+				enemies(1)
+				flee(90)
+				world.units[10].x = 300
+				world.units[10].cmd = nil
+				turns(2) -- the enemy still there
+				assert.equal(0, assigned)
+				enemies(0)
+				turns(1)
+				assert.same({ 1, { 300, 100 } }, { assigned, given(CMD.MOVE) })
+			end)
+
+			it("stopped it hides with an income of 1000, not of 900; under it no more, once", function()
+				ARMY.x = 300
+				enemies(1)
+				world.ai.economytm.NOW.energy.income = 900
+				flee(90)
+				world.units[10].cmd = nil
+				turns(3)
+				assert.same({}, given(37382))
+				world.ai.economytm.NOW.energy.income = 1000
+				world.units[10].cmd = CMD.MOVE -- it still walks
+				turns(1)
+				assert.same({}, given(37382))
+				world.units[10].cmd = nil
+				turns(3)
+				assert.same({ 1 }, given(37382))
+				assert.equal(1, lines("commander unit=10 event=cloak to=army income=1000"))
+				world.ai.economytm.NOW.energy.income = 900
+				turns(2)
+				world.ai.economytm.NOW.energy.income = 1000 -- not again in this flight
+				turns(2)
+				assert.same({ 1, 0 }, given(37382))
+				assert.equal(1, lines("commander unit=10 event=uncloak why=income to=army income=900"))
+			end)
+
+			it("home to hide: no job, the middle of the base; no more hidden when it is back", function()
+				world.ai.militarytm.LINES = {}
+				enemies(1)
+				world.ai.economytm.NOW.energy.income = 1200
+				flee(90)
+				assert.same({ "home", 0, { 100 } }, { commander.fleeTo, assigned, given(CMD.MOVE) })
+				world.units[10].x, world.units[10].cmd = 100, nil
+				turns(2)
+				assert.same({ 1 }, given(37382))
+				enemies(0)
+				world.units[10].health = 100
+				turns(1)
+				assert.same({ { 1, 0 }, false }, { given(37382), commander.home })
+				assert.equal(1, lines("event=uncloak why=end"))
+			end)
 		end)
 	end)
 

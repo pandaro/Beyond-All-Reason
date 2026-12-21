@@ -1111,6 +1111,10 @@ local function newAI(world)
 		end,
 		LINES = {},
 		LINE_MOVE = 150,
+		HuntCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
+			world.calls[unitID] = x and { x, z } or nil
+			return x ~= nil
+		end,
 		-- order 64: the push for the commander (MilitaryTM:PushAdvantage): world.pushAdvantage { spot, ahead }, nil out of
 		-- a push
 		PushAdvantage = function()
@@ -1244,6 +1248,7 @@ function SgoTeam.new(spots)
 	world.cover, world.traffic, world.territory, world.treads, world.freeNext = {}, {}, {}, {}, {}
 	world.breaches = {} ---@type table<integer, integer[]?>
 	world.reached = {} ---@type table<integer, boolean?> order 57
+	world.calls = {} ---@type table<integer, number[]?> order 87: commander unit ID -> where it was when it called
 	world.shares = {} ---@type table<string, number[]>
 	world.energy, world.storage = 1000, 1000 ---@type number, number
 	world.metal, world.metalStorage = 200, 1000

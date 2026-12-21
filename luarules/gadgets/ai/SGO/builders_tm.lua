@@ -348,7 +348,7 @@ function BuildersTM:Idle(builder)
 		counts.inFlight = counts.inFlight + 1
 		return "order on its way"
 	elseif not builder.job then
-		return builder.waiting and "no job" or "not built"
+		return builder.waiting and "no job" or builder.home and "fled" or "not built"
 	elseif builder.defID and not builder.buildingID then
 		local x, z = builder.x, builder.z
 		if spTestBuildOrder(builder.defID, x, spGetGroundHeight(x, z), z, 0) == 0 then
@@ -1674,8 +1674,9 @@ end
 
 --every builder, the commander too (order 50, pandaro), flees by fleesAt where it is: it leaves its job, given up
 --(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
---middle of the base, which it guards (Guard: it repairs it); else home, as the commander always: a job of the base or
---it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. With its health full
+--middle of the base, which it guards (Guard: it repairs it); else home: a job of the base or
+--it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. The commander
+--(order 87, pandaro): to the army, or home (CommanderB:Flee). With its health full
 --it is back, if at the place it left we are at least as strong as the enemy (order 87, pandaro: fleeRatio there 1 or
 --more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
 --A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy)
@@ -1698,6 +1699,9 @@ function BuildersTM:flee(frame)
 			elseif builder.home and part >= 1 and (not ratio or ratio >= 1) then
 				builder.fleeRatio = ratio or -1
 				self:FleeEnd(builder, "back", frame)
+				if builder.isCommander then
+					builder:FleeOver(frame)
+				end
 				self:release(builder)
 				builder:Wait()
 			elseif
@@ -1722,14 +1726,16 @@ function BuildersTM:leave(builder, part, frame)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local TURRET ---@type table?
-	if x and baseX and not builder.isCommander then
+	if builder.isCommander then
+		builder.fleeTo = builder:Flee()
+	elseif x and baseX then
 		local reach = Toolbox.Distance(x, z, baseX, baseZ)
 		TURRET = self.ai.alliesam:TurretNear(builder.UNIT.mtype, x, z, reach)
 	end
 	if TURRET then
 		builder.fleeTo = "turret"
 		builder:Guard(TURRET.id)
-	else
+	elseif not builder.isCommander then
 		builder.fleeTo = "home"
 		self:goHome(builder)
 	end
