@@ -613,14 +613,15 @@ function BuildingsTM:joinLine(on)
 	return count
 end
 
---the cells of the section: along the part of the line between the cuts, a step a quarter of a cell; how many, and
---whether they changed. Order 83 (AREAS_ON false): along the whole line, the cells of our lane (InLane)
-function BuildingsTM:lineCells()
-	local grid = self.ai.gridgm
+--the cells of the section of team: along the part of the line between the cuts, a step a quarter of a cell, in CELLS
+--and their centres in FX, FZ; how many, and whether they changed. Order 83 (AREAS_ON false): along the whole line, the
+--cells of the lane of team (ControlAM:LaneCode)
+function BuildingsTM:walkLine(team, CELLS, FX, FZ)
+	local grid, controlam = self.ai.gridgm, self.ai.controlam
 	local LX, LZ = self.LINE_X, self.LINE_Z
 	local wayX, wayZ = self.cutWayX, self.cutWayZ --the cuts are across on the way of the areas
 	local low, high = self.cutLow, self.cutHigh
-	local CELLS, FX, FZ, STAMP = self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z, self.STAMP
+	local STAMP = self.STAMP
 	self.stamp = self.stamp + 1
 	local stamp, count, step, changed = self.stamp, 0, grid.gridSize / 4, false
 	for n = 1, self.lineCount - 1 do
@@ -635,7 +636,7 @@ function BuildingsTM:lineCells()
 			for k = 0, steps do
 				local s = s0 + (s1 - s0) * k / steps
 				local i = grid:RawPosToIndex(ax + s * (bx - ax), az + s * (bz - az))
-				if i and not AREAS_ON and self.ai.controlam:LaneCode(self.teamId, i) == 0 then
+				if i and not AREAS_ON and controlam:LaneCode(team, i) == 0 then
 					i = nil
 				end
 				if i and STAMP[i] ~= stamp then
@@ -653,6 +654,20 @@ function BuildingsTM:lineCells()
 	Toolbox.ClearTail(FX, count)
 	Toolbox.ClearTail(FZ, count)
 	return count, changed
+end
+
+function BuildingsTM:lineCells() --the cells of the section of the team (walkLine)
+	return self:walkLine(self.teamId, self.FRONT_CELLS, self.FRONT_X, self.FRONT_Z)
+end
+
+--order 83: the section of another team of the alliance, as its BuildingsTM makes it from the same data (walkLine), in
+--CELLS, FX, FZ; how many. 0 with the areas on (AREAS_ON)
+function BuildingsTM:SectionOf(team, CELLS, FX, FZ)
+	self:lineCheck()
+	if AREAS_ON then
+		return 0
+	end
+	return (self:walkLine(team, CELLS, FX, FZ))
 end
 
 --the line made again; a line line in the black box and the drawings if the section changed

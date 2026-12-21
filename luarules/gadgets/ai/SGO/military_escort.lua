@@ -118,6 +118,7 @@ function MilitaryTM:initEscort()
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
 	self.spreadFrame = -SPREAD_FRAMES ---@type integer the last line spread
 	self.LINE_W, self.LINE_ENEMY = {}, {} ---@type number[], number[] by point: the weights summed, the enemy (lineWeights)
+	self:initHelp() --order 83: the help to a neighbour
 	--of the front line at its last linePlaces, for the line spread: the highest and the lowest weight, the cell of the
 	--highest, the most advanced builder (its ID and cell, 0 if none)
 	self.weightMost, self.weightLeast, self.weightCell, self.advancedID, self.advancedCell = 0, 0, 0, 0, 0
@@ -729,8 +730,8 @@ end
 --the balance); builder: the gaussian of the distance of the most advanced builder (advancedBuilder) times its
 --buildpower / 100 (pandaro: 0.8 a builder of level 1, 2.1 one of level 2). The width of the gaussians: range, the
 --longest of the line. In LINE_W summed along the line; the sum of all of them. With front, the numbers of the line
---spread. SCALE (optional): the weight of every point times it (order 83: the help to a neighbour, linePoints)
-function MilitaryTM:lineWeights(XS, ZS, points, range, front, SCALE)
+--spread
+function MilitaryTM:lineWeights(XS, ZS, points, range, front)
 	local W, ENEMY, all = self.LINE_W, self.LINE_ENEMY, 0
 	local spread = 2 * range * range
 	local BLOBS = self.ai.blobsam:Blobs("G")
@@ -766,7 +767,6 @@ function MilitaryTM:lineWeights(XS, ZS, points, range, front, SCALE)
 		if builderX then
 			weight = weight + mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], builderX, builderZ) / spread) * power / 100
 		end
-		weight = SCALE and weight * SCALE[k] or weight
 		total = total + weight
 		W[k] = total
 		if weight > highest then
@@ -831,7 +831,9 @@ function MilitaryTM:linePoints(LINE)
 			return ONE_X, ONE_Z, 1
 		end
 		local XS, ZS, cells = self.ai.buildingstm:Line()
-		if cells > 0 then
+		if cells > 0 and LINE.anchor == FRONT_KEY then
+			return self:helpPoints(XS, ZS, cells) --order 83: with the stretches of the neighbours helped
+		elseif cells > 0 then
 			return XS, ZS, cells
 		end
 	end
@@ -877,6 +879,9 @@ function MilitaryTM:linePlaces(LINE, frame)
 	local total = points
 	if points > 1 then
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
+		if LINE.anchor == FRONT_KEY and XS == self.HELP_X then
+			total = self:helpWeights(points, total) --order 83: the part of the help of every neighbour
+		end
 	end
 	local TOWER = points == 1 and LINE.anchor == FRONT_KEY and self.army == "back" and self:towerCard(self.backTower)
 	local row = TOWER and mathFloor(TOWER.UNIT.RANGE.G / LINE_SPACING) + 1 or count --units in a row at most
@@ -886,6 +891,11 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	local sumX, sumZ, placed, first, before = 0, 0, 0, 1, 0
 	LINE.rows = 1
+	if LINE.anchor == FRONT_KEY then
+		for team in pairs(self.HELP_UNITS) do
+			self.HELP_UNITS[team] = 0
+		end
+	end
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
 		local point = points > 1 and self:weightPoint((before + after) / 2, metal, total, points) or 1
@@ -910,6 +920,10 @@ function MilitaryTM:linePlaces(LINE, frame)
 			end
 			LINE.rows = mathMax(LINE.rows, mathFloor((last - first) / row) + 1)
 			for n = first, last do
+				if XS == self.HELP_X then --order 83: the units of the help of every neighbour
+					local team = self.HELP_TEAM[point]
+					self.HELP_UNITS[team] = (self.HELP_UNITS[team] or 0) + 1
+				end
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
 					local behind = mathFloor((n - first) / row)
 					local rowFirst = first + behind * row
@@ -928,6 +942,9 @@ function MilitaryTM:linePlaces(LINE, frame)
 	end
 	if placed > 0 then
 		LINE.placeX, LINE.placeZ = sumX / placed, sumZ / placed
+	end
+	if LINE.anchor == FRONT_KEY then
+		self:helpLines(frame)
 	end
 end
 
@@ -2077,4 +2094,206 @@ function MilitaryTM:pushRepairers()
 		count = count + (support.pushX and 1 or 0)
 	end
 	return count
+end
+
+-- the help to a neighbour (order 83, pandaro: the alarm is the gap between the teams; only the neighbour ahead helps,
+-- by its gap, and only on the stretch of front of who is behind: its front narrows, behind it does with its units; no
+-- one crosses the map, the help goes by a chain)
+--The share of a team for the help: the mean of its quotas of mex and area (ControlAM:Quotas). The neighbours: the teams
+--of SGO of the alliance alive on the border of ours (ControlAM:Neighbours). For every neighbour with a lower share the
+--part of the army of the front line sent is (ours - its) / (ours + its); the parts of two summed, at most 1. Where: the
+--units sent are points of the line of the neighbour (BuildingsTM:SectionOf, the cells out of our lane), in the stretch
+--of it closest to us, as many cells as the part of its section; they are not of its hunts nor of its pushes, they
+--stay ours and come back when the gap falls. Made again at every turn of the line (linePoints, once a frame), only
+--with the army on the line. The black box: "[SGO help] team=1 frame=5400 to=2 share=1.10 their=0.40 part=0.47
+--units=6" when the part changes
+
+function MilitaryTM:initHelp()
+	self.HELP_X, self.HELP_Z = {}, {} ---@type number[], number[] the points of the front line with the stretches helped
+	self.HELP_TEAM = {} ---@type integer[] point -> the team whose stretch it is, ours too
+	self.HELP_PART = {} ---@type table<integer, number> team -> the part of the army of the line sent to it, 0 if none
+	self.HELP_THEIR = {} ---@type table<integer, number> team -> its share at the last look
+	self.HELP_WRITTEN = {} ---@type table<integer, number> team -> the part of its last line help
+	self.HELP_UNITS = {} ---@type table<integer, integer> team -> our units on its stretch at the last linePlaces
+	self.HELP_SUM = {} ---@type table<integer, number> team -> the weights of its points (helpWeights)
+	self.HELP_CELLS, self.HELP_CX, self.HELP_CZ = {}, {}, {} ---@type integer[], number[], number[] a section of another team
+	self.SIDE_X, self.SIDE_Z, self.SIDE_T = {}, {}, {} ---@type number[], number[], integer[] the stretches before ours
+	self.helpShare = 0 ---@type number our share at the last look
+	self.helpFrame = -1 ---@type integer
+	self.helpCount = 0 ---@type integer the points of HELP_X, 0 with no help
+end
+
+local function shareOf(controlam, team) --of a team for the help: the mean of its quotas of mex and area
+	local mex, area = controlam:Quotas(team)
+	return (mex + area) / 2
+end
+
+--the points of the front line (linePoints): the cells of our section XS, ZS, and the stretches of the neighbours
+--helped, in order along the line; our section alone with no help
+function MilitaryTM:helpPoints(XS, ZS, cells)
+	local frame = spGetGameFrame()
+	if frame ~= self.helpFrame then
+		self.helpFrame = frame
+		self:lookHelp(XS, ZS, cells)
+	end
+	if self.helpCount == 0 then
+		return XS, ZS, cells
+	end
+	return self.HELP_X, self.HELP_Z, self.helpCount
+end
+
+--the parts of the neighbours (see the top), in HELP_PART
+function MilitaryTM:helpParts()
+	local controlam, alliesam, ecoam = self.ai.controlam, self.ai.alliesam, self.ai.ecoam
+	local PART, THEIR, sum = self.HELP_PART, self.HELP_THEIR, 0
+	for team in pairs(PART) do
+		PART[team] = 0
+	end
+	if BuildingsTM.AREAS_ON or not controlam.Quotas then
+		return 0
+	end
+	local share = shareOf(controlam, self.teamId)
+	self.helpShare = share
+	local NEIGHBOURS = controlam:Neighbours(self.teamId)
+	for _, team in ipairs(alliesam.TEAMS) do
+		local near = team ~= self.teamId and (NEIGHBOURS[team] or 0) > 0 and not alliesam.DEAD[team]
+		if near and ecoam:isOurs(team) then
+			local their = shareOf(controlam, team)
+			THEIR[team] = their
+			if their < share then
+				PART[team] = (share - their) / (share + their)
+				sum = sum + PART[team]
+			end
+		end
+	end
+	if sum > 1 then --at most 1 in all
+		for team, part in pairs(PART) do
+			PART[team] = part / sum
+		end
+		sum = 1
+	end
+	return sum
+end
+
+--the stretch of the neighbour team closest to our section (its cells out of our lane, as many as its part of them),
+--from the cell closest to us outward: in SIDE_* before our first point, else after our last (in HELP_*, from count)
+function MilitaryTM:helpStretch(team, XS, ZS, cells, before, count)
+	local buildingstm, controlam = self.ai.buildingstm, self.ai.controlam
+	local CELLS, CX, CZ = self.HELP_CELLS, self.HELP_CX, self.HELP_CZ
+	local n, out = buildingstm:SectionOf(team, CELLS, CX, CZ), 0
+	for k = 1, n do --out of our lane
+		if controlam:LaneCode(self.teamId, CELLS[k]) == 0 then
+			out = out + 1
+			CELLS[out], CX[out], CZ[out] = CELLS[k], CX[k], CZ[k]
+		end
+	end
+	if out == 0 then
+		return before, count
+	end
+	local first = Toolbox.DistanceSquared(CX[1], CZ[1], XS[1], ZS[1])
+	local last = Toolbox.DistanceSquared(CX[out], CZ[out], XS[1], ZS[1])
+	local firstEnd = Toolbox.DistanceSquared(CX[1], CZ[1], XS[cells], ZS[cells])
+	local lastEnd = Toolbox.DistanceSquared(CX[out], CZ[out], XS[cells], ZS[cells])
+	local atStart = mathMin(first, last) < mathMin(firstEnd, lastEnd) --closer to our first point
+	local fromFirst = atStart and first <= last or not atStart and firstEnd <= lastEnd
+	local take = mathMin(out, math.ceil(self.HELP_PART[team] * out))
+	for m = 1, take do
+		local k = fromFirst and m or out - m + 1 --from the cell closest to us
+		if atStart then
+			before = before + 1
+			self.SIDE_X[before], self.SIDE_Z[before], self.SIDE_T[before] = CX[k], CZ[k], team
+		else
+			count = count + 1
+			self.HELP_X[count], self.HELP_Z[count], self.HELP_TEAM[count] = CX[k], CZ[k], team
+		end
+	end
+	return before, count
+end
+
+--the help made again (see the top): HELP_X, HELP_Z, HELP_TEAM and helpCount, 0 with no help
+function MilitaryTM:lookHelp(XS, ZS, cells)
+	self.helpCount = 0
+	if self.army ~= "line" or self:helpParts() <= 0 then
+		return
+	end
+	local HX, HZ, HT = self.HELP_X, self.HELP_Z, self.HELP_TEAM
+	local before, after = 0, 0
+	for _, team in ipairs(self.ai.alliesam.TEAMS) do
+		if (self.HELP_PART[team] or 0) > 0 then
+			before, after = self:helpStretch(team, XS, ZS, cells, before, after)
+		end
+	end
+	if before + after == 0 then
+		return
+	end
+	--the stretches after ours are in HELP_* from 1: moved after the place of ours and of the ones before
+	local shift = before + cells
+	for k = after, 1, -1 do
+		HX[shift + k], HZ[shift + k], HT[shift + k] = HX[k], HZ[k], HT[k]
+	end
+	for k = 1, before do --the ones before ours from the farthest: SIDE_* from the closest
+		local m = before - k + 1
+		HX[k], HZ[k], HT[k] = self.SIDE_X[m], self.SIDE_Z[m], self.SIDE_T[m]
+	end
+	for k = 1, cells do
+		HX[before + k], HZ[before + k], HT[before + k] = XS[k], ZS[k], self.teamId
+	end
+	self.helpCount = shift + after
+	Toolbox.ClearTail(HX, self.helpCount)
+	Toolbox.ClearTail(HZ, self.helpCount)
+	Toolbox.ClearTail(HT, self.helpCount)
+end
+
+--the weights of the points (LINE_W summed, lineWeights) so that the stretch of every neighbour helped has its part of
+--the total and ours the rest (a neighbour with no point gives its part back to us); the new total, 1
+function MilitaryTM:helpWeights(points, total)
+	local W, SUM, TEAMS, PART = self.LINE_W, self.HELP_SUM, self.HELP_TEAM, self.HELP_PART
+	for team in pairs(SUM) do
+		SUM[team] = 0
+	end
+	local previous = 0
+	for k = 1, points do
+		SUM[TEAMS[k]] = (SUM[TEAMS[k]] or 0) + W[k] - previous
+		previous = W[k]
+	end
+	local ours = 1
+	for team, part in pairs(PART) do
+		ours = ours - ((SUM[team] or 0) > 0 and part or 0)
+	end
+	previous = 0
+	local sum = 0
+	for k = 1, points do
+		local team = TEAMS[k]
+		local weight = W[k] - previous
+		previous = W[k]
+		local target = team == self.teamId and mathMax(ours, 0) or PART[team] or 0
+		sum = sum + (SUM[team] > 0 and weight * target / SUM[team] or 0)
+		W[k] = sum
+	end
+	return sum > 0 and sum or total
+end
+
+--a line help for every neighbour whose part changed since its last one (see the top)
+function MilitaryTM:helpLines(frame)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	for team, part in pairs(self.HELP_PART) do
+		local rounded = mathFloor(part * 100 + 0.5) / 100
+		if rounded ~= (self.HELP_WRITTEN[team] or 0) then
+			self.HELP_WRITTEN[team] = rounded
+			DebugGM.Line(
+				string.format(
+					"[SGO help] team=%d frame=%d to=%d share=%.2f their=%.2f part=%.2f units=%d",
+					self.teamId,
+					frame,
+					team,
+					self.helpShare,
+					self.HELP_THEIR[team] or 0,
+					part,
+					self.helpCount > 0 and self.HELP_UNITS[team] or 0
+				)
+			)
+		end
+	end
 end

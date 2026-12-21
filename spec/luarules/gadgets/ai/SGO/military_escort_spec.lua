@@ -348,6 +348,96 @@ describe("SGO military_escort", function()
 		end)
 	end)
 
+	-- order 83 (pandaro): the neighbour ahead helps the one behind, on its stretch closest to us, by its gap
+	describe("the help to a neighbour", function()
+		local ALLY = SgoTeam.TEAM + 1
+		local stretch ---@type number[] x of the cells of the section of the ally, at z 200
+
+		before_each(function()
+			militarytm.lineEnemySide = function(_, x, z) -- the enemy toward +z
+				return x, z + 1000
+			end
+			fronts = 4
+			buildingstm.Line = function()
+				return { 150, 400, 650, 900 }, { 200, 200, 200, 200 }, fronts
+			end
+			stretch = { 1150, 1400, 1650, 1900 } -- from the border with us outward
+			buildingstm.SectionOf = function(_, team, CELLS, FX, FZ)
+				assert.equal(ALLY, team)
+				for n, x in ipairs(stretch) do
+					CELLS[n], FX[n], FZ[n] = 1000 + n, x, 200 -- made-up cells, out of our lane
+				end
+				return #stretch
+			end
+			world.lanes = { [1001] = 0, [1002] = 0, [1003] = 0, [1004] = 0 }
+			world.ai.builderstm.LIST = {}
+			world.ai.alliesam.TEAMS = { SgoTeam.TEAM, ALLY }
+			world.ai.alliesam.DEAD = {}
+			world.ai.ecoam.isOurs = function()
+				return true
+			end
+			world.neighbours = { [ALLY] = 3 }
+			world.env.DebugGM.BLACKBOX = true
+			world.env.BuildingsTM.AREAS_ON = false -- as in the game (SectionOf is made up here)
+		end)
+
+		local function spread(LINE) -- the units in order along the line, then their places: x of every unit
+			for n = 1, LINE.count do
+				M.moveTo(list, 100 * n, 200, n, n)
+				list[n].lineX = nil
+			end
+			militarytm:linePlaces(LINE, 100)
+			local XS = {}
+			for n = 1, LINE.count do
+				XS[n] = list[n].lineX
+			end
+			return XS
+		end
+
+		it("sends the part (ours - its) / (ours + its) of the line to the stretch of the neighbour behind", function()
+			world.quotas = { [SgoTeam.TEAM] = { 1, 1, 1, 1 }, [ALLY] = { 0.3, 0.3, 1, 1 } }
+			local XS = spread(frontLine(4))
+			local part = 0.7 / 1.3
+			assert.near(part, militarytm.HELP_PART[ALLY], 1e-9) -- 0.54
+			assert.equal(4 + 3, militarytm.helpCount) -- ceil(0.54 * 4) cells of the stretch
+			local helping = 0
+			for _, x in ipairs(XS) do
+				helping = helping + (x > 950 and 1 or 0) -- in the map at most
+			end
+			assert.equal(2, helping) -- of 4 even units, the part of the weights
+			local line
+			for _, text in ipairs(world.echoes) do
+				line = text:find("[SGO help]", 1, true) and text or line
+			end
+			assert.truthy(line and line:find("to=" .. ALLY .. " share=1.00 their=0.30 part=0.54 units=2", 1, true))
+		end)
+
+		it("sends none to a neighbour ahead, nor to one not on our border", function()
+			world.quotas = { [SgoTeam.TEAM] = { 0.7, 0.7, 1, 1 }, [ALLY] = { 1, 1, 1, 1 } }
+			spread(frontLine(4))
+			assert.equal(0, militarytm.helpCount)
+			world.quotas = { [SgoTeam.TEAM] = { 1, 1, 1, 1 }, [ALLY] = { 0.3, 0.3, 1, 1 } }
+			world.neighbours = {}
+			world.frame = 200
+			spread(frontLine(4))
+			assert.equal(0, militarytm.helpCount)
+		end)
+
+		it("is made again at every turn: the units come back when the gap falls", function()
+			world.quotas = { [SgoTeam.TEAM] = { 1, 1, 1, 1 }, [ALLY] = { 0.3, 0.3, 1, 1 } }
+			local LINE = frontLine(4)
+			spread(LINE)
+			assert.is_true(militarytm.helpCount > 0)
+			world.quotas[ALLY] = { 1, 1, 1, 1 }
+			world.frame = 200
+			local XS = spread(LINE)
+			assert.equal(0, militarytm.helpCount)
+			for _, x in ipairs(XS) do
+				assert.is_true(x <= 900)
+			end
+		end)
+	end)
+
 	describe("the weights of the front line (order 50)", function()
 		local range ---@type number the range of armpw, the width of the gaussians
 		local LIST ---@type table[] the builders
