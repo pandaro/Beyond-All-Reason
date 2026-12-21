@@ -721,13 +721,17 @@ function MilitaryTM:advancedBuilder()
 	return bestX, bestZ, best.UNIT.buildSpeed or 0, best.id
 end
 
---the weights of the points of a line (order 50, pandaro): 1 + enemy + builder. Enemy: of the blobs of the ground, metal
---times the gaussian of their distance from the point, over the most of the points (0 if that is 0); builder: the
---gaussian of the distance of the most advanced builder (advancedBuilder) times its buildpower / 100 (pandaro: 0.8 a
---builder of level 1, 2.1 one of level 2). The width of the gaussians: range, the longest of the line. In LINE_W summed
---along the line; the sum of all of them. With front, the numbers of the line spread
-function MilitaryTM:lineWeights(XS, ZS, points, range, front)
-	local W, ENEMY, most = self.LINE_W, self.LINE_ENEMY, 0
+--the weights of the points of a line (order 50, pandaro; order 83, pandaro: more units where the enemy presses more,
+--no stretch naked, fewer where the towers cover already): 1 + pressure * (1 - towers / (towers + enemy)) + builder.
+--Enemy: of the blobs of the ground, metal times the gaussian of their distance from the point; pressure: its enemy over
+--the enemy of the whole line, times the points (the pressure sums to what the bases sum; 0 with no enemy); towers: the
+--metal of our towers of the ground finished (AlliesAM.TURRET_LIST) that may fire at the point (ControlAM.ReachPart, as
+--the balance); builder: the gaussian of the distance of the most advanced builder (advancedBuilder) times its
+--buildpower / 100 (pandaro: 0.8 a builder of level 1, 2.1 one of level 2). The width of the gaussians: range, the
+--longest of the line. In LINE_W summed along the line; the sum of all of them. With front, the numbers of the line
+--spread. SCALE (optional): the weight of every point times it (order 83: the help to a neighbour, linePoints)
+function MilitaryTM:lineWeights(XS, ZS, points, range, front, SCALE)
+	local W, ENEMY, all = self.LINE_W, self.LINE_ENEMY, 0
 	local spread = 2 * range * range
 	local BLOBS = self.ai.blobsam:Blobs("G")
 	for k = 1, points do
@@ -737,18 +741,32 @@ function MilitaryTM:lineWeights(XS, ZS, points, range, front)
 			enemy = enemy
 				+ BLOB.metal * mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], BLOB.POS.x, BLOB.POS.z) / spread)
 		end
-		ENEMY[k], most = enemy, mathMax(most, enemy)
+		ENEMY[k], all = enemy, all + enemy
 	end
+	local TURRETS, reachPart = self.ai.alliesam.TURRET_LIST, ControlAM.ReachPart
 	local builderX, builderZ, power, builderID = nil, nil, 0, 0 ---@type number?, number?, number, integer?
 	if spread > 0 then
 		builderX, builderZ, power, builderID = self:advancedBuilder()
 	end
 	local total, highest, lowest, cell = 0, -HUGE, HUGE, 1
 	for k = 1, points do
-		local weight = 1 + (most > 0 and ENEMY[k] / most or 0)
+		local weight = 1
+		if all > 0 and ENEMY[k] > 0 then
+			local towers = 0
+			for n = 1, #TURRETS do
+				local TURRET = TURRETS[n]
+				local reach = TURRET.UNIT.RANGE.G or 0
+				if reach > 0 then
+					local distance = Toolbox.DistanceSquared(XS[k], ZS[k], TURRET.x, TURRET.z)
+					towers = towers + TURRET.UNIT.metalCost * reachPart(reach, distance)
+				end
+			end
+			weight = weight + ENEMY[k] / all * points * (1 - towers / (towers + ENEMY[k]))
+		end
 		if builderX then
 			weight = weight + mathExp(-Toolbox.DistanceSquared(XS[k], ZS[k], builderX, builderZ) / spread) * power / 100
 		end
+		weight = SCALE and weight * SCALE[k] or weight
 		total = total + weight
 		W[k] = total
 		if weight > highest then

@@ -396,14 +396,34 @@ describe("SGO military_escort", function()
 			assert.same({ 1, 1 }, { militarytm.weightMost, militarytm.weightLeast })
 		end)
 
-		it("a blob on one side: more metal there", function()
+		-- order 83 (pandaro): 1 + the pressure (the enemy there over the whole line, times the points)
+		local function gauss(d)
+			return math.exp(-d ^ 2 / (2 * range ^ 2))
+		end
+
+		it("a blob on one side: more metal there, by the pressure; no point naked", function()
 			world.blobs.G[1] = M.newBlob(9, 900, 200, 500)
-			assert.same({ 150, 650 + 30, 650 - 30, 900 }, spread(frontLine(4))) -- across, as before
+			assert.same({ 150, 650, 900 + 30, 900 - 30 }, spread(frontLine(4))) -- across, as before
 			local W = weights()
-			assert.equal(2, W[4])
-			assert.near(1 + math.exp(-250 ^ 2 / (2 * range ^ 2)), W[3], 1e-9)
-			assert.same({ 2, militarytm.weightLeast }, { militarytm.weightMost, W[1] })
+			local E = { gauss(750), gauss(500), gauss(250), 1 }
+			local all = E[1] + E[2] + E[3] + E[4]
+			assert.near(1 + 4 * E[4] / all, W[4], 1e-9)
+			assert.near(1 + 4 * E[3] / all, W[3], 1e-9)
+			assert.is_true(W[1] >= 1)
+			assert.near(W[4], militarytm.weightMost, 1e-9)
+			assert.near(W[1], militarytm.weightLeast, 1e-9)
 			assert.equal(world.grid:RawPosToIndex(900, 200), militarytm.weightCell)
+		end)
+
+		it("a tower of ours that covers a point: its pressure times 1 - towers / (towers + enemy)", function()
+			world.blobs.G[1] = M.newBlob(9, 900, 200, 500)
+			world.turrets[#world.turrets + 1] = { x = 900, z = 200, UNIT = { RANGE = { G = 100 }, metalCost = 500 } }
+			spread(frontLine(4))
+			local W = weights()
+			local E = { gauss(750), gauss(500), gauss(250), 1 }
+			local all = E[1] + E[2] + E[3] + E[4]
+			assert.near(1 + 4 * E[4] / all * (1 - 500 / (500 + 500)), W[4], 1e-9) -- the enemy there: 500
+			assert.near(1 + 4 * E[3] / all, W[3], 1e-9) -- out of its reach (100 * REACH_FADE)
 		end)
 
 		it("two blobs, one at each end: the ends weigh the same, more than the middle", function()
