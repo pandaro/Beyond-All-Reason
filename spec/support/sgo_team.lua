@@ -1103,6 +1103,9 @@ local function newAI(world)
 	}
 	ai.militarytm = {
 		army = "line", -- order 59: the army on the line, with no unit
+		HuntGap = function() -- order 84: no gap of a hunt
+			return nil, 0, 0
+		end,
 		AirWant = function() -- order 77: no plane wanted
 			return nil
 		end,
@@ -1724,6 +1727,12 @@ function SgoTeam.military()
 		end,
 		Hunters = function(self, ...)
 			return world.env.BlobsAM.Hunters(self, ...)
+		end,
+		SetOrdered = function(self, ...)
+			return world.env.BlobsAM.SetOrdered(self, ...)
+		end,
+		hunted = function(self, ...)
+			return world.env.BlobsAM.hunted(self, ...)
 		end,
 	}
 	world.env.VFS.Include(ROOT .. "SGO/blobs_am.lua")

@@ -218,7 +218,7 @@ describe("SGO military_hunt", function()
 			world.ai.blobsam:SetHunters(5, 7, 54, 1) -- one of its own: one of ours
 			hunt(110)
 			assert.same({ -3, 0, 0, 0 }, posts())
-			assert.same({ 108, 2 }, { world.ai.blobsam:Hunters(7) })
+			assert.same({ 108, 2, 0 }, { world.ai.blobsam:Hunters(7) })
 		end)
 
 		it("a heavy slow one and a fast one of the line as far: the fast one first", function()

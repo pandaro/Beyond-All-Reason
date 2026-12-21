@@ -91,28 +91,45 @@ end
 --order 84: the hunters of the team on the blob id, their metal and their number (MilitaryTM, military_hunt.lua); the
 --hunts of the teams of the alliance on a blob add up. A blob that goes takes them with it (dropOld)
 function BlobsAM:SetHunters(team, id, metal, count)
-	local H = self.HUNTED[id]
-	if not H and metal == 0 and count == 0 then
-		return
-	elseif not H then
-		H = { METAL = {}, COUNT = {} }
-		self.HUNTED[id] = H
+	local H = self:hunted(id, metal + count)
+	if H then
+		H.METAL[team], H.COUNT[team] = metal, count
 	end
-	H.METAL[team], H.COUNT[team] = metal, count
 end
 
---the metal and the number of the hunters of the alliance on the blob id, but the ones of skipTeam (nil: of all)
+--order 84: the metal of the raiders that the labs of the team make for the blob id (LabsTM), while it is there
+function BlobsAM:SetOrdered(team, id, metal)
+	local H = self:BlobByID(id) and self:hunted(id, metal)
+	if H then
+		H.ORDERED[team] = metal
+	end
+end
+
+function BlobsAM:hunted(id, some) --the account of the blob id; made if some is over 0; nil if none
+	local H = self.HUNTED[id]
+	if not H and some > 0 then
+		H = { METAL = {}, COUNT = {}, ORDERED = {} }
+		self.HUNTED[id] = H
+	end
+	return H
+end
+
+--the metal and the number of the hunters of the alliance on the blob id, but the ones of skipTeam (nil: of all), and the
+--metal of the raiders made for it
 function BlobsAM:Hunters(id, skipTeam)
-	local H, metal, count = self.HUNTED[id], 0, 0
+	local H, metal, count, ordered = self.HUNTED[id], 0, 0, 0
 	if not H then
-		return 0, 0
+		return 0, 0, 0
 	end
 	for team, part in pairs(H.METAL) do
 		if team ~= skipTeam then
 			metal, count = metal + part, count + H.COUNT[team]
 		end
 	end
-	return metal, count
+	for team, part in pairs(H.ORDERED) do
+		ordered = ordered + (team ~= skipTeam and part or 0)
+	end
+	return metal, count, ordered
 end
 
 -- kinds
@@ -145,7 +162,8 @@ function BlobsAM:resetBlobs()
 	self.REGIONS = {} ---@type integer[][] the lists of Regions
 	self.FOUND = {} ---@type table[] the enemies of the kind that is being made
 	self.lastID = 0 ---@type integer
-	--the hunts of the alliance (order 84): blob id -> METAL and COUNT, team -> the metal and the number of its hunters
+	--the hunts of the alliance (order 84): blob id -> METAL, COUNT and ORDERED, team -> the metal and the number of its
+	--hunters, and the metal of the raiders its labs make for the blob (LabsTM)
 	self.HUNTED = {} ---@type table<integer, table?>
 end
 

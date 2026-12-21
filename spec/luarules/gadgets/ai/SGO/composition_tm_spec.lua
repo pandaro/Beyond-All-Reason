@@ -102,6 +102,22 @@ describe("SGO CompositionTM", function()
 		assert.same({ "armbeamer", 0.82043268998881003 }, { world.DEFS[defId].name, RECORD.score })
 	end)
 
+	-- order 84 (pandaro): with the gap of a hunt, raiders only, as many as the gap in metal
+	it("with the gap of a hunt only raiders, the lot as the gap; without a gap, the lots of before", function()
+		local gap = 0
+		world.ai.militarytm.HuntGap = function()
+			return gap > 0 and 12 or nil, gap, -3
+		end
+		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do
+			world.DEFS[ids[name]].raider = name == "armham"
+		end
+		assert.same({ "armpw", 5 }, { choose() })
+		gap = 390
+		local count = math.ceil(390 / world.DEFS[ids.armham].metalCost)
+		assert.same({ "armham", count }, { choose() })
+		assert.equal(12, select(3, compositiontm:Choose(rec, "army")))
+	end)
+
 	describe("the units", function()
 		it("are the army of the lab: with nothing seen, the cheap raider that has the most dps per metal", function()
 			assert.same({ "armpw", 5 }, { choose() })

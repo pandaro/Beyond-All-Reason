@@ -120,6 +120,7 @@ function CompositionTM:Init()
 	self.raidLackPart = 0 ---@type number the part of the raiders wanted that the army has not, at the last choice
 	self.aaLackPart = 0 ---@type number the same of the mobile antiair
 	self.heavyWeight, self.mostMetal = 0, 1 ---@type number, number of heavy: HEAVY * known, the dearest candidate
+	self.RAIDERS = {} ---@type integer[] the raiders of the candidates, for a lot of a hunt (order 84)
 	self:EchoDebug("CompositionTM STOP")
 end
 
@@ -144,7 +145,8 @@ function CompositionTM:Builder(labDefId, purpose)
 end
 
 --the unit def ID and the number of units of a lot of the purpose (army or scout) for the lab (a record of LabsTM); nil if
---the lab builds none of the purpose, or none that reaches a target or hits the enemies seen
+--the lab builds none of the purpose, or none that reaches a target or hits the enemies seen. Order 84: a lot of the army
+--of the ground for the gap of a hunt (huntLot) has the id of its blob too
 function CompositionTM:Choose(rec, purpose)
 	local CANDIDATES, stand = self:Candidates(rec.UNIT.defId, purpose)
 	local advanced = purpose == "army" and (rec.UNIT.techLevel or 1) >= 2
@@ -169,6 +171,17 @@ function CompositionTM:Choose(rec, purpose)
 		return nil
 	end
 	self:look(labX, labZ, air and not bombers)
+	local militarytm = self.ai.militarytm
+	local huntId, gap, key = nil, 0, 0 ---@type integer?, number, integer
+	if purpose == "army" and not air and militarytm then
+		huntId, gap, key = militarytm:HuntGap()
+	end
+	if huntId then
+		local defId, count = self:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
+		if defId then
+			return defId, count, huntId
+		end
+	end
 	local listed = purpose == "army" and not air and ArmyList.ON and self:fromList(CANDIDATES, advanced)
 	if listed then
 		self:unreached(rec, purpose, false)
@@ -194,6 +207,39 @@ function CompositionTM:Choose(rec, purpose)
 		)
 	end
 	return RECORD.UNIT.defId, count
+end
+
+--order 84 (pandaro: in a leak the lab makes only the units to intercept, up to 4 times the stake; here the metal does,
+--if they are the fast ones, the raiders): with the gap of a hunt (MilitaryTM:HuntGap), the lot is of the raiders of the
+--candidates only (UNIT.raider of ArmyGM: the others have a veto), scored and drawn as every lot, as many as the gap in
+--metal over the cost of one (LOT_MIN at least, no LOT_MAX). A line "[SGO bb] <frame> <team> hunt event=lab key=-3
+--blob=12 gap=380 unit=armflash count=4"; with no raider scored, unit=none count=0 and nil: the lot as before
+function CompositionTM:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
+	local RAIDERS, DEFS, count = self.RAIDERS, self.ai.armygm.DEFS, 0
+	for _, defId in ipairs(CANDIDATES) do
+		if DEFS[defId].raider then
+			count = count + 1
+			RAIDERS[count] = defId
+		end
+	end
+	Toolbox.ClearTail(RAIDERS, count)
+	local RECORD = nil ---@type table?
+	if count > 0 then
+		self:heavyOf(RAIDERS)
+		self:score(RAIDERS, CONSIDER)
+		RECORD = self:draw(TOP)
+	end
+	local size = RECORD and math.max(math.ceil(gap / math.max(RECORD.UNIT.metalCost, 1)), LOT_MIN) or 0
+	if DebugGM.BLACKBOX then
+		local text = "event=lab key=%d blob=%d gap=%d unit=%s count=%d"
+		local unit = RECORD and RECORD.UNIT.name or "none"
+		DebugGM.BB(spGetGameFrame(), self.teamId, "hunt", string.format(text, key, huntId, gap, unit, size))
+	end
+	if RECORD then
+		self:unreached(rec, "army", false)
+		return RECORD.UNIT.defId, size
+	end
+	return nil
 end
 
 --the army of a lab of planes: its bombers when MilitaryTM wants a bomber (AirWant, order 77), and true; else its fighters

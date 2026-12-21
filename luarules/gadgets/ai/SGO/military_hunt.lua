@@ -165,6 +165,26 @@ function MilitaryTM:huntLacks()
 	end
 end
 
+--order 84 (pandaro: the lab makes up to fill the gap between 2 and 4 times the stake, counting the units already in the
+--hunt): of the blobs past the line in our lane (BuildingsTM:InLane: the territory of the team, and its border with
+--another, ControlAM), the one with the largest gap, 2 x HUNT_TIMES its metal - the metal of the hunters of the alliance
+--on it - the metal of the raiders made for it (BlobsAM:Hunters). Its id, the gap and the key of our hunt of it (0 if
+--none); nil, 0, 0 if no gap is over 0 (CompositionTM)
+function MilitaryTM:HuntGap()
+	local blobsam, buildingstm = self.ai.blobsam, self.ai.buildingstm
+	local best, most = nil, 0 ---@type integer?, number
+	for _, BLOB in ipairs(blobsam:Blobs("G")) do
+		local x, z = BLOB.POS.x, BLOB.POS.z
+		local metal, _, ordered = blobsam:Hunters(BLOB.id)
+		local gap = 2 * HUNT_TIMES * BLOB.metal - metal - ordered
+		if gap > most and buildingstm:Passed(x, z) and buildingstm:InLane(x, z) then
+			best, most = BLOB.id, gap
+		end
+	end
+	local HUNT = best and self:huntOf(best)
+	return best, most, HUNT and HUNT.key or 0
+end
+
 --order 84 (pandaro: every unit to the leak closest to it): the id of the blob of HUNT_LACK closest to x, z that mtype
 --reaches; nil if none
 function MilitaryTM:huntClosest(mtype, x, z)

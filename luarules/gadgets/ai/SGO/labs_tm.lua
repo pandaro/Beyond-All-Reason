@@ -418,6 +418,7 @@ function LabsTM:Add(behaviour) --a LabsB, made with its unit
 		chosen = nil, --the purpose of the unit that Accept chose, for the batch asked next
 		chosenDefId = nil,
 		chosenCount = nil,
+		chosenHunt = nil, --and the blob of the hunt it is for (order 84)
 		sinceBuilder = 0, --the units it started since its last builder ordered (order 63, TacticTM:BuilderBatch)
 		who = "lab:" .. behaviour.id, --for the lines of TacticTM
 	}
@@ -474,7 +475,22 @@ function LabsTM:clear(rec) --no batch in the lab
 		self.QUEUED[batch.type] = self.QUEUED[batch.type] - (batch.size - batch.entered)
 		self:queueScouts(batch.type, batch.defId, batch.entered - batch.size)
 		BATCHES[n] = nil
+		if batch.hunt then
+			self:huntAccount(batch.hunt)
+		end
 	end
+end
+
+--order 84: the metal of the raiders of the team made for the blob id (batches of a hunt, CompositionTM:huntLot), not out
+--of a lab yet, to its account of the alliance (BlobsAM:SetOrdered): out, they are free units and go to the hunts
+function LabsTM:huntAccount(id)
+	local DEFS, metal = self.ai.armygm.DEFS, 0
+	for _, rec in pairs(self.LABS) do
+		for _, batch in ipairs(rec.BATCHES) do
+			metal = metal + (batch.hunt == id and (batch.size - batch.out) * DEFS[batch.defId].metalCost or 0)
+		end
+	end
+	self.ai.blobsam:SetOrdered(self.teamId, id, metal)
 end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if the opening gives it: of the
@@ -516,18 +532,18 @@ function LabsTM:Accept(INTENT, rec)
 	elseif not COMPOSED[purpose] then
 		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose) ~= nil
 	end
-	local defId, count = self.ai.compositiontm:Choose(rec, purpose)
-	rec.chosen, rec.chosenDefId, rec.chosenCount = defId and purpose, defId, count
+	local defId, count, hunt = self.ai.compositiontm:Choose(rec, purpose)
+	rec.chosen, rec.chosenDefId, rec.chosenCount, rec.chosenHunt = defId and purpose, defId, count, hunt
 	return defId ~= nil
 end
 
 --the unit def ID of a batch of the purpose for the lab and its size; nil if there is none: the choice of Accept, else of
---CompositionTM (Builder for a builder or a rez)
+--CompositionTM (Builder for a builder or a rez); and the blob of the hunt the batch is for (order 84), nil if none
 function LabsTM:unitOf(rec, purpose)
 	if not COMPOSED[purpose] then
 		return self.ai.compositiontm:Builder(rec.UNIT.defId, purpose)
 	elseif rec.chosen == purpose then
-		return rec.chosenDefId, rec.chosenCount
+		return rec.chosenDefId, rec.chosenCount, rec.chosenHunt
 	end
 	return self.ai.compositiontm:Choose(rec, purpose)
 end
@@ -536,9 +552,9 @@ end
 function LabsTM:ask(rec)
 	rec.chosen = nil
 	local typeName, size = self:nextBatch(rec)
-	local defId, count = nil, nil ---@type integer?, integer?
+	local defId, count, hunt = nil, nil, nil ---@type integer?, integer?, integer?
 	if typeName then
-		defId, count = self:unitOf(rec, typeName)
+		defId, count, hunt = self:unitOf(rec, typeName)
 	end
 	rec.chosen = nil
 	size = size or count
@@ -566,7 +582,10 @@ function LabsTM:ask(rec)
 		rec.stallFrom = frame
 	end
 	rec.BATCHES[#rec.BATCHES + 1] =
-		{ lab = rec, type = typeName, defId = defId, size = size, entered = 0, out = 0, chained = false }
+		{ lab = rec, type = typeName, defId = defId, size = size, entered = 0, out = 0, chained = false, hunt = hunt }
+	if hunt then
+		self:huntAccount(hunt)
+	end
 	self.QUEUED[typeName] = self.QUEUED[typeName] + size
 	self:queueScouts(typeName, defId, size)
 	self.ORDERED[typeName] = self.ORDERED[typeName] + 1
@@ -692,6 +711,9 @@ function LabsTM:left(batch) --a unit of the batch is out of the lab
 				break
 			end
 		end
+	end
+	if batch.hunt then
+		self:huntAccount(batch.hunt)
 	end
 end
 
