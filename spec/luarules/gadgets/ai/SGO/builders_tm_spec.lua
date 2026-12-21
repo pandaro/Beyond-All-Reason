@@ -1346,8 +1346,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.same({ -ids.armrad }, { (jobOf(10)) })
 		end)
 
-		-- order 75 (pandaro): in the opening, while metal or energy stalls, the lab waits and the commander makes energy
-		it("has the commander make energy while the metal stalls, with a line openpause; then the radar", function()
+		-- order 75 (pandaro): in the opening, while metal or energy stalls, the lab waits; order 83: the commander makes
+		-- energy only while the energy stalls
+		it("has the commander not make energy while the metal stalls, with a line openpause", function()
 			start()
 			throughStart()
 			out(21)
@@ -1362,13 +1363,25 @@ describe("SGO BuildersTM and BuildersB", function()
 			world.metal, world.flows.metal.income, world.flows.metal.expense = 5, 4, 10 -- 6 a second over: 2 s
 			needsAt(20 * 30) -- the short average of EconomyTM has only these readings
 			assert.equal("metal", tactictm:OpeningPause())
-			done(21) -- the nano: the commander goes to energy, not to the radar
-			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
+			done(21) -- the nano: the commander goes to the radar, not to energy
+			assert.are_not.equal("energyStall", commander.need)
+			assert.are_not.equal(-ids.armsolar, (jobOf(10)))
 			assert.equal(1, bb("openpause event=pause res=metal level=5 expense=10.0 income=4.0"))
 			world.metal = 500 -- enough for the turn
 			needsAt(40 * 30)
 			assert.is_nil(tactictm:OpeningPause())
 			assert.equal(1, bb("openpause event=resume res=metal"))
+		end)
+
+		it("has the commander make energy while the energy stalls (order 83)", function()
+			start()
+			throughStart()
+			out(21)
+			world.energy, world.flows.energy.income, world.flows.energy.expense = 5, 4, 10
+			needsAt(20 * 30)
+			assert.equal("energy", tactictm:OpeningPause())
+			done(21)
+			assert.are.same({ -ids.armsolar, "energyStall" }, { (jobOf(10)), commander.need })
 		end)
 
 		it("has the second builder expand: the next extractor, as nextMex gives it (order 40)", function()

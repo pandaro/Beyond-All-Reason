@@ -734,8 +734,10 @@ function WANTS.assistLlt(self) --order 75
 	return not self.OPENING.EVENTS.llt
 end
 
-function WANTS.energyStall(self) --order 75: while the lab waits for the stall (OpeningPause)
-	return self.OPENING.pause ~= nil
+--order 75: while the lab waits for the stall (OpeningPause); order 83 (pandaro: energy only when the energy is short,
+--never because the metal is): only while the energy stalls
+function WANTS.energyStall(self)
+	return self.OPENING.pause == "energy"
 end
 
 local function always()

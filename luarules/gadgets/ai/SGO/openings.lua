@@ -12,7 +12,8 @@
 --  nano: the nano turret; assistNano: help it; assistLab: help the lab; llt: the light laser tower of the base
 --  baseRadar: the radar of the base. It and the tower of the base are out of the share of the defence (TacticTM);
 --  assistRadar, assistLlt: help them (order 75: who comes first builds, the other helps)
---  energyStall: energy while the team stalls (order 75, TacticTM:OpeningPause; the lab waits meanwhile)
+--  energyStall: energy while the energy stalls (order 75, TacticTM:OpeningPause; the lab waits meanwhile; order 83: not
+--  while the metal stalls)
 --  expand: extractors anywhere; eco: the intents of TacticTM to build but the extractors
 --  After the opening the commander takes the spots of our half of the map (CommanderB:Job)
 Openings = {
@@ -50,7 +51,7 @@ Openings = {
 	--the steps: the commander makes the start and helps the lab; the first builder the nano, helped by the commander;
 	--then (order 75, pandaro) the commander and the first builder together the radar of the base, then together the
 	--tower of the base; the second builder expands (order 40: no more extractors near the front point, they were far
-	--from the base). The commander makes energy first while the team stalls (energyStall, order 75)
+	--from the base). The commander makes energy first while the energy stalls (energyStall, orders 75, 83)
 	STEPS = {
 		{
 			on = "start",
