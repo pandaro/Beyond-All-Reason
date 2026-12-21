@@ -1507,10 +1507,10 @@ describe("SGO military_escort", function()
 			before_each(function()
 				postTurn()
 				LINE = frontLine(3)
-				LINE.x, LINE.z = 1100, 300 -- the army; the cell of the line closest to it 700, 500
+				LINE.x, LINE.z = 1300, 300 -- the army; the cell of the line closest to it 700, 500
 				A = M.newID()
 				SgoTeam.place(world, A, "armllt", 1, 700, 400) -- reaches the cell (430)
-				BLOB = M.newBlob(40, 1900, 300, 100) -- 800 from the army
+				BLOB = M.newBlob(40, 1900, 300, 100) -- 600 from the army
 				BLOB.KNOWN.RANGE.G = 600
 				world.blobs.G[1] = BLOB
 			end)
@@ -1535,6 +1535,28 @@ describe("SGO military_escort", function()
 				assert.same({ 1200, 300 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 				assert.equal(1, #M.lines("frontline from=line to=back why=svantaggio units=3 estimate=0.40 tower=0"))
 				assert.equal(1, #M.lines("backstep from=line x=1200 z=300 range=600 estimate=0.40 why=step"))
+			end)
+
+			-- order 86: the step never past the army
+			it(
+				"the enemy far from the army: the step as far from the base as the army, on the way to the enemy",
+				function()
+					world.units[A].dead = true
+					LINE.x, LINE.z = 700, 600 -- 500 from the base; the step of the range at 1200, 300 is 900 from it
+					fight(2000)
+					estimate = 0.4
+					assert.is_true(militarytm:armyFight(LINE, 2000))
+					assert.near(800, militarytm.backX, 1e-6)
+					assert.near(300, militarytm.backZ, 1e-6)
+					assert.equal(1, #M.lines("backstep from=line .* range=600 estimate=0.40 why=army"))
+				end
+			)
+
+			it("the army farther from the base than the step of the range: that step", function()
+				LINE.x, LINE.z = 1200, 500 -- 922 from the base
+				militarytm.backFrom = "line"
+				local x, z, range, why = militarytm:stepPoint(LINE)
+				assert.same({ 1200, 300, 600, "step" }, { x, z, range, why })
 			end)
 
 			it(

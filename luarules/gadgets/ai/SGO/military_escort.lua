@@ -29,14 +29,15 @@
 --reaches the cell of the line closest to the fight (lineTower), else it steps back.
 --Order 68 (pandaro), the retreat by steps, in place of backPoint (from tower to tower to the middle of the base): one
 --step at a time, in line, by MOVE, to just out of the longest range of the enemies that follow it, STEP_OUT more
---(the kiting of 14 December): from the closest blob of the ground, on the way to the middle of our base (stepPoint).
+--(the kiting of 14 December): from the closest blob of the ground, on the way to the middle of our base (stepPoint),
+--never farther from the base than the army is (order 86).
 --There it stops (back): its units come, the commander with the army makes an LLT there (CommanderB:stepTower). Reached
 --there and still under EXIT (a fight for MIN_ENGAGE) another step; over START_ESTIMATE it holds there (once a step).
 --At most to the old line after a push (then on the line), to the middle of the base from the line. A tower of ours
 --still helps: a step that a finished tower of ours reaches stands at it (backTower: the rows and the fight within its
 --range, order 61), and while it is alive the army stays there as on the line. Back on the line (order 42) after
 --QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both at the front and where it stands. A line
---frontline at every change of state, a line backstep at every step (step, hold, limit).
+--frontline at every change of state, a line backstep at every step (step, army, hold, limit).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
@@ -1198,9 +1199,11 @@ function MilitaryTM:backStep(LINE, frame, estimate)
 end
 
 --where the next step goes (order 68): from the closest blob of the ground that hits the ground to the middle of the
---army, toward the middle of our base, the longest range of its enemies (blobRange) + STEP_OUT (why step); the middle
---of the base if it is closer than that (limit). After a push (backFrom push) never closer to the middle of the base
---than the old line (the front point closest to the enemy, limit). x, z, the range and why; nil without a blob or a base
+--army, toward the middle of our base, the longest range of its enemies (blobRange) + STEP_OUT (why step); never farther
+--from the middle of the base than the middle of the army is, else on the same way as far from it as the army (order 86,
+--why army); the middle of the base if it is closer than that (limit). After a push (backFrom push) never closer to the
+--middle of the base than the old line (the front point closest to the enemy, limit). x, z, the range and why; nil
+--without a blob or a base
 function MilitaryTM:stepPoint(LINE)
 	local buildingstm = self.ai.buildingstm
 	local baseX, baseZ = buildingstm:BaseCentre()
@@ -1219,9 +1222,13 @@ function MilitaryTM:stepPoint(LINE)
 	end
 	local range = self:blobRange(best)
 	local out, far = range + STEP_OUT, Toolbox.Distance(best.POS.x, best.POS.z, baseX, baseZ)
-	local x, z, why = baseX, baseZ, "limit"
+	local x, z, why, how = baseX, baseZ, "limit", "step"
+	local atArmy = far - Toolbox.Distance(LINE.x, LINE.z, baseX, baseZ) --the step as far from the base as the army
+	if atArmy > out then
+		out, how = atArmy, "army"
+	end
 	if far > out then
-		x, z, why = best.POS.x + (baseX - best.POS.x) * out / far, best.POS.z + (baseZ - best.POS.z) * out / far, "step"
+		x, z, why = best.POS.x + (baseX - best.POS.x) * out / far, best.POS.z + (baseZ - best.POS.z) * out / far, how
 	end
 	if self.backFrom == "push" then
 		local lineX, lineZ = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
@@ -1264,7 +1271,7 @@ function MilitaryTM:stepTower(x, z)
 end
 
 --"[SGO bb] <frame> <team> backstep from=line x=1500 z=2300 range=600 estimate=0.42 why=step": a step back of the army
---(order 68), where it started (push, line), the step, the range used, the estimate and why (step, hold, limit)
+--(order 68), where it started (push, line), the step, the range used, the estimate and why (step, army, hold, limit)
 function MilitaryTM:backstepLine(frame, x, z, range, estimate, why)
 	if DebugGM.BLACKBOX then
 		local text = "from=%s x=%d z=%d range=%d estimate=%.2f why=%s"
