@@ -1676,9 +1676,9 @@ end
 --(release: its place is free for another): to the closest turret of the alliance that it reaches, closer than the
 --middle of the base, which it guards (Guard: it repairs it); else home, as the commander always: a job of the base or
 --it helps there (limitOf), else it walks to the middle of the base. Its turret gone, it goes home. With its health full
---it is back, if fleesAt with its health full would not have it flee at the place it left; the turns give it a job
---again. A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with
---no enemy)
+--it is back, if at the place it left we are at least as strong as the enemy (order 87, pandaro: fleeRatio there 1 or
+--more, or nil, no enemy; before, fleesAt with its health full, that never says no); the turns give it a job again.
+--A line bflee of the black box when it leaves, and when it is back or dies (FleeEnd), with the ratio (-1 with no enemy)
 function BuildersTM:flee(frame)
 	self:balanceUnits()
 	for _, builder in ipairs(self.LIST) do
@@ -1689,16 +1689,14 @@ function BuildersTM:flee(frame)
 			local flees, ratio = false, nil ---@type boolean, number?
 			if not builder.home and x then
 				flees, ratio = self:fleesAt(builder, x, z, part)
+			elseif builder.home and part >= 1 and builder.fleeX then
+				ratio = self:fleeRatio(builder.fleeX, builder.fleeZ)
 			end
 			if flees then
 				builder.fleeX, builder.fleeZ, builder.fleeRatio = x, z, ratio or -1
 				self:leave(builder, part, frame)
-			elseif
-				builder.home
-				and part >= 1
-				and not (builder.fleeX and self:fleesAt(builder, builder.fleeX, builder.fleeZ, 1))
-			then
-				builder.fleeRatio = builder.fleeX and self:fleeRatio(builder.fleeX, builder.fleeZ) or -1
+			elseif builder.home and part >= 1 and (not ratio or ratio >= 1) then
+				builder.fleeRatio = ratio or -1
 				self:FleeEnd(builder, "back", frame)
 				self:release(builder)
 				builder:Wait()

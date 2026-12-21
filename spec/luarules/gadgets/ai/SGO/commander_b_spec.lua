@@ -462,14 +462,25 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("event=leave health=0.15 to=home job=nil ratio=-1.00"))
 		end)
 
-		it("comes back with its health full, with the place it left still lost too", function()
+		-- order 87 (pandaro): back only where we are at least as strong as the enemy
+		it("with its health full it comes back only with the place it left ours, or with no enemy there", function()
 			enemies(8)
+			army(4) -- 1080 over 2160: r 0.5
 			assert.is_true(flee(50))
 			world.units[10].x, world.units[10].z = 128, 128 -- home, far from them
 			assert.is_true(flee(90))
-			assert.is_false(flee(100)) -- with its health full the rule never has it flee
+			assert.is_true(flee(100)) -- its health full, r 0.5 where it was
+			enemies(4) -- r 1
+			assert.is_false(flee(100))
 			assert.is_true(commander.waiting)
-			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=2 ratio=0.00"))
+			assert.equal(1, lines("bflee unit=10 def=armcom event=back to=home job=nil seconds=3 ratio=1.00"))
+			world.units[10].x, world.units[10].z = 384, 384
+			enemies(8)
+			assert.is_true(flee(50))
+			world.units[10].x, world.units[10].z = 128, 128
+			enemies(0) -- none
+			assert.is_false(flee(100))
+			assert.equal(1, lines("event=back to=home job=nil seconds=1 ratio=-1.00"))
 		end)
 	end)
 
