@@ -1092,6 +1092,79 @@ describe("SGO BuildingsTM", function()
 	end)
 
 	-- order 43: the area and the lane of every team; the section of the line between the cuts of the areas
+	-- order 83 (pandaro): the areas of order 43 suspended (AREAS_ON false); the territory is born from the buildings
+	-- (ControlAM: world.lanes, world.held of SgoTeam)
+	describe("the territory, with the areas off", function()
+		local PINNED = SgoTeam.PINNED["buildings_line.lua"]
+
+		local function cellsOf()
+			local CELLS, count = buildingstm:LineCells()
+			local OUT = {}
+			for n = 1, count do
+				OUT[n] = CELLS[n]
+			end
+			return OUT
+		end
+
+		-- the world of the line: the base at 384, 384, the enemy at 896, 640; the tower at 800, 500
+		before_each(function()
+			SgoTeam.PINNED["buildings_line.lua"] = nil
+			load({ { x = 100, y = 10, z = 100 }, { x = 600, y = 10, z = 100 }, { x = 900, y = 10, z = 600 } })
+			SgoTeam.PINNED["buildings_line.lua"] = PINNED
+			world.ai.enemyam.STARTS = { [ENEMY] = world.starts[ENEMY] }
+			world.ai.alliesam.TEAMS = { TEAM }
+			world.ai.alliesam.STARTS = { [TEAM] = world.starts[TEAM] }
+			world.ai.alliesam.DEAD = {}
+			world.env.DebugGM.BLACKBOX = true
+			SgoTeam.place(world, 104, "armllt", 1, 800, 500)
+			world.lanes, world.held = {}, {}
+		end)
+
+		it("is off in the game", function()
+			assert.is_false(world.env.BuildingsTM.AREAS_ON)
+		end)
+
+		it("has the lane and the area of the cells of the team and of its border; held for the area", function()
+			world.lanes[cell(2, 1)] = 0 -- of an ally, not on our border
+			world.lanes[cell(3, 1)] = 2 -- of an ally, on our border: of both
+			world.held[cell(4, 1)] = false -- of our lane, the enemy closer
+			buildingstm:Update()
+			assert.is_true(buildingstm:InLane(100, 100) and buildingstm:InArea(100, 100))
+			assert.is_false(buildingstm:InLane(300, 100) or buildingstm:InArea(300, 100))
+			assert.is_true(buildingstm:InLane(600, 100) and buildingstm:InArea(600, 100))
+			assert.is_true(buildingstm:InLane(900, 100))
+			assert.is_false(buildingstm:InArea(900, 100))
+			assert.is_true(buildingstm:MayWork(100, 100) and buildingstm:MayWork(600, 100))
+			assert.is_false(buildingstm:MayWork(300, 100)) -- the ally's: not ours, nor the area
+			-- not held: by the line, as before (Passed); the tower alone is the line, 900, 100 is behind it
+			assert.is_true(buildingstm:Passed(900, 100))
+			assert.is_true(buildingstm:MayWork(900, 100))
+			world.held[cell(4, 3)] = false
+			assert.is_false(buildingstm:Passed(1000, 700))
+			assert.is_false(buildingstm:MayWork(1000, 700)) -- not held, past the line
+		end)
+
+		it("has the section of the line in the lane of the team, made again when the lanes change", function()
+			buildingstm:Update()
+			assert.same({ cell(4, 1), cell(4, 2), cell(4, 3), cell(3, 3) }, cellsOf())
+			world.lanes[cell(4, 3)], world.lanes[cell(3, 3)] = 0, 0 -- of an ally
+			world.territoryVersion = 1
+			buildingstm:Update()
+			assert.same({ cell(4, 1), cell(4, 2) }, cellsOf())
+		end)
+
+		it("writes the cells of the territory and of its border in the line area a minute", function()
+			world.territoryCells = { 9, 2 }
+			world.frame = 1800
+			buildingstm:Update()
+			local last
+			for _, line in ipairs(world.echoes) do
+				last = string.find(line, " area event=minute", 1, true) and line or last
+			end
+			assert.truthy(last and string.find(last, "spots=3 in=0 out=0 cells=9 border=2", 1, true))
+		end)
+	end)
+
 	describe("the areas", function()
 		local ALLY = TEAM + 1
 

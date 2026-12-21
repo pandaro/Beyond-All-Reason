@@ -23,8 +23,19 @@
 --least |share of the cells - k / N| + |share of the spots - k / N|, the shares of our half below it (a spot is of its
 --cell). The area of the team: the cells of our half between its two cuts, with their spots; its lane: every cell between
 --them, from edge to edge (InArea, InLane; a cell by its centre). It works where MayWork says. A line area in the black
---box when made, and one a minute
+--box when made, and one a minute.
+--Suspended (pandaro, order 83): with AREAS_ON false the areas of order 43 are not made (their code stays, the specs keep
+--it switched on). The territory is born from the buildings (ControlAM, control_quota.lua: the team of the closest
+--building of the alliance to every cell, held if closer than the enemy): the lane of the team (InLane) is its cells and
+--the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
+--cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
+--(the enemy closer) goes by the rules of the boldness of today (Passed, BoldReach, MexMayWork). The section of the line
+--of the team is the cells of the line of the alliance in its lane, from end to end, its border too: at the sides it
+--stops where the lane of the ally begins. The lengths on foot from the starts (footFrom, for Middle) are made as when
+--the areas were. The line area a minute has the cells of the territory, of its border, and the spots in it
 
+local AREAS_ON = false
+BuildingsTM.AREAS_ON = AREAS_ON
 local AREA_MARGIN = 128 --@tune 64 256 elmos across a cut keeps from the starts on its two sides
 local AREA_STEP = 64 --@tune 32 128 elmos across between two places of a cut that are tried
 local AREA_FOOT = "bot" --the mtype of the ground of ControlAM the halves are measured on
@@ -38,6 +49,7 @@ function BuildingsTM:initLine()
 	self.lineDirty = true ---@type boolean an extractor or an armed building of the alliance came or went
 	self.lineRound = nil ---@type integer? the round of AlliesAM the line was made at
 	self.lineCommanders = nil ---@type integer? the commanderVersion of AlliesAM the line was made at
+	self.lineTerritory = nil ---@type integer? the TerritoryVersion of ControlAM the line was made at (order 83)
 	self.POINT_X, self.POINT_Z = {}, {} ---@type number[], number[] the points, then the ones on the line
 	self.ON = {} ---@type integer[] the points on the line, by place in POINT_X, in order across
 	self.ACROSS = {} ---@type number[] point -> how far across
@@ -67,21 +79,28 @@ end
 
 -- the areas (order 43)
 
---x, z is in the area of the team (its cell); true everywhere until the areas are made
+--x, z is in the area of the team (its cell); true everywhere until the areas are made. Order 83 (AREAS_ON false): in
+--its territory, the cells of its lane held (ControlAM)
 function BuildingsTM:InArea(x, z)
-	if not self.areaMade then
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	if not AREAS_ON then
+		local controlam = self.ai.controlam
+		return i ~= nil and controlam:LaneCode(self.teamId, i) > 0 and controlam:Held(i)
+	elseif not self.areaMade then
 		return true
 	end
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	return i ~= nil and self.AREA[i] == true
 end
 
---x, z is in the lane of the team (its cell); true everywhere until the areas are made
+--x, z is in the lane of the team (its cell); true everywhere until the areas are made. Order 83 (AREAS_ON false): its
+--cells by the closest building, and its border (ControlAM:LaneCode)
 function BuildingsTM:InLane(x, z)
-	if not self.areaMade then
+	local i = self.ai.gridgm:RawPosToIndex(x, z)
+	if not AREAS_ON then
+		return i ~= nil and self.ai.controlam:LaneCode(self.teamId, i) > 0
+	elseif not self.areaMade then
 		return true
 	end
-	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	return i ~= nil and self.LANE[i] == true
 end
 
@@ -202,7 +221,8 @@ local function bestCut(low, high, k, n, HALF, ACROSS, SPOTS, cells, spots)
 	return best
 end
 
---the areas made again if they are not, or if a team of the alliance died since; false while the ground is not linked
+--the areas made again if they are not, or if a team of the alliance died since; false while the ground is not linked.
+--Order 83 (AREAS_ON false): only the lengths on foot from the starts (footFrom, for Middle)
 function BuildingsTM:areaCheck()
 	local alliesam = self.ai.alliesam
 	local dead = deadIn(alliesam)
@@ -213,7 +233,13 @@ function BuildingsTM:areaCheck()
 	local GROUND = controlam.groundOf and controlam:groundOf(AREA_FOOT)
 	if GROUND or not controlam.groundOf then
 		self.areaDead = dead
-		self:makeAreas(GROUND)
+		if AREAS_ON then
+			self:makeAreas(GROUND)
+		elseif GROUND then
+			self.areaMade = true --of the lengths on foot only: InArea and InLane do not read it
+			self:footFrom(alliesam, GROUND, self.FOOT_OURS)
+			self:footFrom(self.ai.enemyam, GROUND, self.FOOT_ENEMY)
+		end
 	end
 end
 
@@ -287,7 +313,9 @@ end
 
 --"[SGO bb] <frame> <team> area event=made cells=125 spots=14 cuts=-3000,1200 teams=3" when made;
 --"... area event=minute mex=5 spots=14 in=12 out=3" a minute: our extractors on the spots of the area, the units of
---the army of the team (finished, mobile, armed, of the ground, not builders) in its lane and out of it
+--the army of the team (finished, mobile, armed, of the ground, not builders) in its lane and out of it. Order 83
+--(AREAS_ON false): "... mex=5 spots=14 in=12 out=3 cells=96 border=12": the spots and our extractors of the
+--territory (InArea), the cells of the territory and of its border that a bot reaches (ControlAM:TerritoryCells)
 function BuildingsTM:areaLine(event)
 	if not DebugGM.BLACKBOX then
 		return
@@ -304,10 +332,12 @@ function BuildingsTM:areaLine(event)
 			#self.CUTS + 1
 		)
 	else
-		local grid, mex = self.ai.gridgm, 0
+		local grid, mex, spots = self.ai.gridgm, 0, 0
 		for k, spot in ipairs(self.SPOTS) do
 			local i = grid:RawPosToIndex(spot.x, spot.z)
-			mex = mex + ((i and self.AREA[i] and self.SPOT_STATE[k] > 0) and 1 or 0)
+			local inside = i and (AREAS_ON and self.AREA[i] or not AREAS_ON and self:InArea(spot.x, spot.z))
+			mex = mex + ((inside and self.SPOT_STATE[k] > 0) and 1 or 0)
+			spots = spots + (inside and 1 or 0)
 		end
 		local inside, out = 0, 0
 		for _, CARD in ipairs(self.ai.alliesam.ALL) do
@@ -325,7 +355,17 @@ function BuildingsTM:areaLine(event)
 				end
 			end
 		end
-		text = string.format("event=minute mex=%d spots=%d in=%d out=%d", mex, self.areaSpots, inside, out)
+		text = string.format(
+			"event=minute mex=%d spots=%d in=%d out=%d",
+			mex,
+			AREAS_ON and self.areaSpots or spots,
+			inside,
+			out
+		)
+		if not AREAS_ON then
+			local cells, border = self.ai.controlam:TerritoryCells(self.teamId)
+			text = string.format("%s cells=%d border=%d", text, cells, border)
+		end
 	end
 	DebugGM.BB(spGetGameFrame(), self.teamId, "area", text)
 end
@@ -386,8 +426,14 @@ end
 function BuildingsTM:lineCheck()
 	local alliesam = self.ai.alliesam
 	local round, commanders = alliesam.round, alliesam.commanderVersion
-	if self.lineDirty or round ~= self.lineRound or commanders ~= self.lineCommanders then
-		self.lineRound, self.lineCommanders = round, commanders
+	local territory = not AREAS_ON and self.ai.controlam:TerritoryVersion() or nil --order 83: the lanes changed
+	if
+		self.lineDirty
+		or round ~= self.lineRound
+		or commanders ~= self.lineCommanders
+		or territory ~= self.lineTerritory
+	then
+		self.lineRound, self.lineCommanders, self.lineTerritory = round, commanders, territory
 		self:makeLine()
 	end
 end
@@ -395,7 +441,7 @@ end
 function BuildingsTM:Update()
 	self:lineCheck()
 	local frame = spGetGameFrame()
-	if self.areaMade and frame >= self.areaFrame + MINUTE then
+	if (self.areaMade or not AREAS_ON) and frame >= self.areaFrame + MINUTE then
 		self.areaFrame = frame
 		self:areaLine("minute")
 	end
@@ -568,7 +614,7 @@ function BuildingsTM:joinLine(on)
 end
 
 --the cells of the section: along the part of the line between the cuts, a step a quarter of a cell; how many, and
---whether they changed
+--whether they changed. Order 83 (AREAS_ON false): along the whole line, the cells of our lane (InLane)
 function BuildingsTM:lineCells()
 	local grid = self.ai.gridgm
 	local LX, LZ = self.LINE_X, self.LINE_Z
@@ -589,6 +635,9 @@ function BuildingsTM:lineCells()
 			for k = 0, steps do
 				local s = s0 + (s1 - s0) * k / steps
 				local i = grid:RawPosToIndex(ax + s * (bx - ax), az + s * (bz - az))
+				if i and not AREAS_ON and self.ai.controlam:LaneCode(self.teamId, i) == 0 then
+					i = nil
+				end
 				if i and STAMP[i] ~= stamp then
 					STAMP[i] = stamp
 					count = count + 1

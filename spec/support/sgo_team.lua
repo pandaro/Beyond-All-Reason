@@ -30,12 +30,13 @@ local SgoTeam = {
 	-- the constants the specs are written with, whatever the files have (the --@tune ones are tuned): file -> name ->
 	-- value, for the line local NAME = value of the file. ENTER and EXIT of the specs of the orders 3-21 (decision 89
 	-- moved them to 3 and 0.3 in the game). A spec can add its own before SgoTeam.military() (and take it out after).
-	-- The attacks are off in the game (ATTACKS_ON false, order 42), and the lab of planes (AIR_LAB false, order 79): the
-	-- specs keep the code suspended, switched on
+	-- The attacks are off in the game (ATTACKS_ON false, order 42), the lab of planes (AIR_LAB false, order 79) and the
+	-- areas (AREAS_ON false, order 83): the specs keep the code suspended, switched on
 	PINNED = {
 		["military_engage.lua"] = { ENTER = 1.5, EXIT = 0.9 },
 		["military_attack.lua"] = { ATTACKS_ON = true },
 		["tactic_labs.lua"] = { AIR_LAB = true },
+		["buildings_line.lua"] = { AREAS_ON = true }, -- order 83: the areas of order 43 are off in the game
 	},
 }
 
@@ -821,6 +822,32 @@ local function newAI(world)
 		-- world.territory: cell -> its state, neutral if none
 		TerritoryAt = function(_, _, i)
 			return world.territory[i] or "neutral"
+		end,
+		-- order 83: the territory of ControlAM (control_quota.lua): world.lanes (cell -> LaneCode, 1 if none),
+		-- world.held (cell -> false if not held), world.territoryVersion, world.territoryCells (cells, border)
+		LaneCode = function(_, _, i)
+			return world.lanes and world.lanes[i] or 1
+		end,
+		Held = function(_, i)
+			return not (world.held and world.held[i] == false)
+		end,
+		TerritoryVersion = function()
+			return world.territoryVersion or 0
+		end,
+		TerritoryCells = function()
+			local CELLS = world.territoryCells or { 0, 0 }
+			return CELLS[1], CELLS[2]
+		end,
+		Neighbours = function()
+			return world.neighbours or {}
+		end,
+		-- world.quotas: team -> { mex, area, allyMex, allyArea }, 0 if none
+		Quotas = function(_, team)
+			local Q = world.quotas and world.quotas[team] or { 0, 0, 0, 0 }
+			return Q[1], Q[2], Q[3], Q[4]
+		end,
+		Alliances = function()
+			return world.alliances or 2
 		end,
 	}
 	-- the turrets of the alliance (TURRET: id, UNIT) and whether an ally makes planes
@@ -1705,6 +1732,32 @@ function SgoTeam.military()
 		end,
 		TerritoryAt = function(_, _, i) -- world.territory: cell -> its state, neutral if none
 			return world.territory and world.territory[i] or "neutral"
+		end,
+		-- order 83: the territory of ControlAM (control_quota.lua): world.lanes (cell -> LaneCode, 1 if none),
+		-- world.held (cell -> false if not held), world.territoryVersion, world.territoryCells (cells, border)
+		LaneCode = function(_, _, i)
+			return world.lanes and world.lanes[i] or 1
+		end,
+		Held = function(_, i)
+			return not (world.held and world.held[i] == false)
+		end,
+		TerritoryVersion = function()
+			return world.territoryVersion or 0
+		end,
+		TerritoryCells = function()
+			local CELLS = world.territoryCells or { 0, 0 }
+			return CELLS[1], CELLS[2]
+		end,
+		Neighbours = function()
+			return world.neighbours or {}
+		end,
+		-- world.quotas: team -> { mex, area, allyMex, allyArea }, 0 if none
+		Quotas = function(_, team)
+			local Q = world.quotas and world.quotas[team] or { 0, 0, 0, 0 }
+			return Q[1], Q[2], Q[3], Q[4]
+		end,
+		Alliances = function()
+			return world.alliances or 2
 		end,
 	})
 	world.ai.scoutedam = {
