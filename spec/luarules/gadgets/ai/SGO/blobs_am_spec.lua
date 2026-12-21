@@ -204,6 +204,43 @@ describe("SGO BlobsAM", function()
 			assert.same({ { 1, 1 } }, cells("G")[1])
 		end)
 
+		it("has two units of the memory in cells next to each other, guessed, with their metal (order 85)", function()
+			seen(10, "tank", 3)
+			seen(11, "tank", 4)
+			round()
+			enemyam:UnitLeftLos(10)
+			enemyam:UnitLeftLos(11)
+			round()
+
+			local BLOBS = blobsam:Blobs("G")
+			assert.equal(1, #BLOBS)
+			local BLOB = BLOBS[1]
+			assert.same({ 200, 0, 2, 200 }, { BLOB.metal, BLOB.KNOWN.count, BLOB.GUESS.count, BLOB.GUESS.metal })
+			assert.same({ { 3, 1 }, { 4, 1 } }, cells("G")[1])
+		end)
+
+		it("leaves out a unit of the memory whose last place is seen empty, and keeps it in PileMetal", function()
+			seen(10, "tank", 3)
+			round()
+			enemyam:UnitLeftLos(10)
+			round()
+			assert.equal(1, #blobsam:Blobs("G"))
+			world.inLos = function()
+				return true
+			end
+			world:place(10, "tank", ENEMY, cell(1)) -- it went away, not seen
+			round()
+			assert.same({ 0, 100, 1 }, { #blobsam:Blobs("G"), enemyam:PileMetal() })
+			world.inLos = function()
+				return false
+			end
+			round()
+			assert.equal(0, #blobsam:Blobs("G")) -- out until found again
+			enemyam:UnitEnteredLos(10, ENEMY, ALLY, world.ids.tank)
+			round()
+			assert.same({ 1, 0 }, { #blobsam:Blobs("G"), (enemyam:PileMetal()) })
+		end)
+
 		it("is not reliable at all when it has only dots of the radar", function()
 			onRadar(10, "tank", 1)
 			onRadar(11, "tank", 3)

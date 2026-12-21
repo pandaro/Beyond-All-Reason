@@ -211,24 +211,46 @@ end
 
 -- the two makers
 
-function BlobsAM:makeMobiles(layer) --where EnemyAM counted them
+--where EnemyAM counted them. Order 85 (pandaro): the ground has the units of the memory of EnemyAM too, in the cell of
+--their last place, as guessed ones with their metal, everywhere (the reviewer: the hunt starts only past the line, as
+--before); not one whose last place was seen empty (out: in the whole force only, PileMetal), until found again
+function BlobsAM:makeMobiles(layer)
 	local KIND = self.KINDS[layer]
+	local enemyam = self.ai.enemyam
 	self:start(KIND)
-	for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
+	for _, ENEMY in ipairs(enemyam.LIST) do
 		if ENEMY.INDEX and ENEMY.layer == layer and not ENEMY.unknownPlace then --no INDEX: out of the map, or not counted yet
 			self:find(KIND, ENEMY)
 		end
 	end
+	if layer == GROUND then
+		self:findMemory(KIND, enemyam)
+	end
 	self:regions(KIND)
 	for _, ENEMY in ipairs(self.FOUND) do
 		local BLOB = KIND.OWNER[ENEMY.INDEX]
-		if ENEMY.UNIT then
+		if ENEMY.memory then
+			self:addGuess(BLOB, ENEMY, ENEMY.metal)
+		elseif ENEMY.UNIT then
 			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z)
 		else
 			self:addGuess(BLOB, ENEMY, self.ai.enemyam:DotMetal(ENEMY))
 		end
 	end
 	self:finish(KIND)
+end
+
+function BlobsAM:findMemory(KIND, enemyam) --the units of the memory of the ground, not seen empty
+	local CELLS = enemyam.MEMORY_CELLS
+	for _, i in ipairs(CELLS.LIST) do
+		local IDS = CELLS:Get(i).IDS
+		for n = 1, #IDS do
+			local GONE = enemyam.MEMORY[IDS[n]]
+			if GONE and GONE.layer == GROUND and not GONE.out then
+				self:find(KIND, GONE)
+			end
+		end
+	end
 end
 
 function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar that never moved

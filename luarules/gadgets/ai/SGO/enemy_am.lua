@@ -40,6 +40,8 @@ local spGetUnitHealth = Spring.GetUnitHealth
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetUnitIsBeingBuilt = Spring.GetUnitIsBeingBuilt
 local spIsUnitInLos = Spring.IsUnitInLos
+local spIsPosInLos = Spring.IsPosInLos
+local spIsPosInRadar = Spring.IsPosInRadar
 
 function EnemyAM:Name()
 	return "EnemyAM"
@@ -87,6 +89,7 @@ function EnemyAM:Init()
 end
 
 function EnemyAM:Update()
+	self:lookMemory()
 	self:countMobiles()
 	self:enemyLine()
 	self:scanIntruders()
@@ -422,7 +425,8 @@ local function resetMemory(CELL)
 end
 
 function EnemyAM:memory()
-	--unit ID -> GONE: id, UNIT, metal, INDEX (nil out of the map), x, z, layer and afloat of its last place
+	--unit ID -> GONE: id, UNIT, metal, INDEX (nil out of the map), x, z, layer and afloat of its last place; memory true;
+	--out: its last place was seen empty (lookMemory)
 	self.MEMORY = {} ---@type table<integer, table?>
 	self.MEMORY_CELLS = self.ai.gridgm:NewLayer(resetMemory) --IDS: the units of the memory last seen in the cell
 	self.pileCount, self.pileMetal = 0, 0 ---@type integer, number of the memory, as PileMetal gives them
@@ -448,7 +452,7 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	end
 	local x, z = self:lastPlace(ENEMY)
 	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
-	local GONE = { id = unitID, UNIT = UNIT, metal = UNIT.metalCost, INDEX = i, x = x, z = z }
+	local GONE = { id = unitID, UNIT = UNIT, metal = UNIT.metalCost, INDEX = i, x = x, z = z, memory = true }
 	self.MEMORY[unitID] = GONE
 	self.pileCount, self.pileMetal = self.pileCount + 1, self.pileMetal + UNIT.metalCost
 	if not i then
@@ -460,6 +464,25 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 	self.MEMORY_CELLS:Mark(i)
 	CELL.IDS[#CELL.IDS + 1] = unitID
 	self.ai.scoutedam:Unscout(i)
+end
+
+--order 85, the reviewer: a unit of the memory whose last place is in our sight or on our radar now is not there (there,
+--it would be seen, and out of the memory): out, it stays in the memory and leaves the blobs (BlobsAM), until found again.
+--Its last place, not the centre of its cell: one that left the los or hit us from out of it is often in a cell whose
+--centre we see
+function EnemyAM:lookMemory()
+	local CELLS, MEMORY, allyId = self.MEMORY_CELLS, self.MEMORY, self.ai.allyId
+	for _, i in ipairs(CELLS.LIST) do
+		local IDS = CELLS:Get(i).IDS
+		for n = 1, #IDS do
+			local GONE = MEMORY[IDS[n]]
+			if GONE and not GONE.out then
+				local x, z = GONE.x, GONE.z
+				local y = spGetGroundHeight(x, z)
+				GONE.out = spIsPosInLos(x, y, z, allyId) or spIsPosInRadar(x, y, z, allyId) or nil
+			end
+		end
+	end
 end
 
 function EnemyAM:unpile(unitID) --seen again, on the radar, hitting us, or dead: out of the memory if it is there
