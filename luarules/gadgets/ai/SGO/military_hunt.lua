@@ -5,9 +5,10 @@
 --itself. The hunt is of the team whose lane has that point (BuildingsTM:InLane); one hunt a blob. It ends (home) when
 --the blob is no more past the line, and (killed) when all the units marked of the prey are dead (huntMark).
 --Who goes (huntUnits), the units added one at a time until the metal of the hunters is HUNT_TIMES the metal of the blob
---(seen and guessed) or more, and not one more (order 65, pandaro: twice the metal estimated; before, an estimate a bit
---over 1): first the units of the army never at their place yet (out of the lab: inLine), the ones
---that wait on the line while it pushes (order 59), and all of it while it stands back; then the ones in the line and
+--(seen and guessed) or more and their number HUNT_TIMES its units or more (order 84), and not one more (order 65,
+--pandaro: twice the metal estimated; before, an estimate a bit over 1): first the units of the army never at their
+--place yet (out of the lab: inLine), the ones that wait on the line while it pushes (order 59), and all of it while it
+--stands back; then the ones in the line and
 --the scouts of the ground that are armed (order 71: not a plane, a radar plane, one with a squad or on the trip
 --of a push), the closest first, of at least CHASE_SPEED of the speed of the blob; a scout counts its metal
 --as every hunter (order 72) and leaves its trip, to scout again when the hunt is over (huntScout; a line hunt
@@ -305,14 +306,21 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed)
 	table.sort(PUSH, closerFirst)
 end
 
---the hunters with the unit added: their metal is HUNT_TIMES the metal of the blob or more, with one hunter at least
+local function blobUnits(BLOB) --the units of the blob, seen and dots (as the line start)
+	return BLOB.KNOWN.count + BLOB.GUESS.count
+end
+
+--the hunters with the unit added are enough (order 84, pandaro: against a small unit one big alone does not do, it runs
+--away): their metal is HUNT_TIMES the metal of the blob (seen and guessed) or more, and their number HUNT_TIMES its units
+--or more, with one hunter at least
 function MilitaryTM:huntEnough(BLOB, behaviour)
 	local HUNTERS = self.HUNTERS
 	if behaviour then
 		HUNTERS.MEMBERS[#HUNTERS.MEMBERS + 1] = behaviour
 		HUNTERS.force = HUNTERS.force + behaviour.UNIT.metalCost
 	end
-	return #HUNTERS.MEMBERS > 0 and HUNTERS.force >= HUNT_TIMES * BLOB.metal
+	local count = #HUNTERS.MEMBERS
+	return count > 0 and HUNTERS.force >= HUNT_TIMES * BLOB.metal and count >= HUNT_TIMES * blobUnits(BLOB)
 end
 
 --the units of the hunt (see the top), from the units of the lines: true if it has some. They take its post
@@ -610,7 +618,7 @@ function MilitaryTM:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
 		HUNT.key,
 		HUNT.x,
 		HUNT.z,
-		BLOB.KNOWN.count + BLOB.GUESS.count,
+		blobUnits(BLOB),
 		BLOB.metal,
 		BLOB.KNOWN.count > 0 and "yes" or "radar",
 		HUNT.passed and "yes" or "no",

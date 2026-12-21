@@ -106,9 +106,9 @@ describe("SGO military_hunt", function()
 			local HUNT = militarytm.HUNTS[1]
 			local x, z = centre(2, 2)
 			assert.same({ -3, 7, true, x, z }, { HUNT.key, HUNT.blobId, HUNT.passed, HUNT.x, HUNT.z })
-			assert.same({ -3, 0, 0, 0 }, posts()) -- 54 over 20 is enough: one, the closest
+			assert.same({ -3, -3, 0, 0 }, posts()) -- 54 over 20 is enough, but twice its units: two, the closest (order 84)
 			local START =
-				"hunt event=start key=%-3 x=384 z=384 enemies=1 metal=20 seen=yes passed=yes lab=1 line=0 push=0"
+				"hunt event=start key=%-3 x=384 z=384 enemies=1 metal=20 seen=yes passed=yes lab=2 line=0 push=0"
 			assert.equal(1, #M.lines(START))
 			assert.equal(1, #M.lines("hunt event=control key=%-3 .* why=weak")) -- every hunt gathers first (order 71)
 		end)
@@ -198,6 +198,17 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=start .* metal=127 .* lab=4 line=0 push=0 force=256"))
 		end)
 
+		-- order 84 (pandaro): twice the metal and twice the units
+		it("a blob of 1 unit of 21: one hunter of 130 is not enough, two of 54 are", function()
+			local BLOB = blob(7, 2, 2, 21)
+			local HUNTERS = militarytm.HUNTERS
+			HUNTERS.MEMBERS, HUNTERS.force = {}, 0
+			assert.is_false(militarytm:huntEnough(BLOB, { UNIT = { metalCost = 130 } }))
+			HUNTERS.MEMBERS, HUNTERS.force = {}, 0
+			militarytm:huntEnough(BLOB, { UNIT = { metalCost = 54 } })
+			assert.is_true(militarytm:huntEnough(BLOB, { UNIT = { metalCost = 54 } }))
+		end)
+
 		-- order 66 (pandaro): under the metal they go to the control point, out of the base too
 		it("out of the base, 200 of all the units for a blob of 127: all go, in control", function()
 			world.DEFS[world.ids.armpw].metalCost = 50
@@ -260,15 +271,15 @@ describe("SGO military_hunt", function()
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
 			blob(8, 3, 2, 20) -- past the line
 			hunt()
-			assert.same({ 0, 0, -3, 0 }, posts()) -- the closest to 640, 384
-			assert.equal(1, #M.lines("passed=yes lab=0 line=1"))
+			assert.same({ 0, 0, -3, -3 }, posts()) -- the two closest to 640, 384
+			assert.equal(1, #M.lines("passed=yes lab=0 line=2"))
 		end)
 
 		it("a unit in line sent to hunt and back is of the line, not of the lab", function()
 			inLine(1, 2, 3, 4)
 			local BLOB = blob(7, 3, 2, 20)
 			hunt()
-			assert.same({ 0, 0, -3, 0 }, posts())
+			assert.same({ 0, 0, -3, -3 }, posts())
 			world.blobs.G = {}
 			hunt(200)
 			hunt(200 + militarytm.QUIET_FRAMES)
@@ -294,10 +305,10 @@ describe("SGO military_hunt", function()
 			it("one comes back, the closest; the push goes on with the others", function()
 				blob(7, 2, 1, 21) -- 384, 128: in the base, past the line
 				hunt()
-				assert.same({ -3, 0, 0, 0 }, posts())
+				assert.same({ -3, -3, 0, 0 }, posts()) -- twice its units (order 84)
 				assert.is_not_nil(militarytm.PUSH)
-				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=recall units=4 .* back=1 left=3"))
-				assert.equal(1, #M.lines("hunt event=start .* lab=0 line=0 push=1"))
+				assert.equal(1, #M.lines("push spot=5 x=600 z=600 event=recall units=4 .* back=2 left=2"))
+				assert.equal(1, #M.lines("hunt event=start .* lab=0 line=0 push=2"))
 			end)
 
 			it("none fast enough: none comes back", function()
@@ -322,11 +333,11 @@ describe("SGO military_hunt", function()
 				inLine(1, 2, 3, 4)
 				blob(7, 2, 1, 21)
 				hunt()
-				assert.same({ { -3, 0, 0, 0 }, 700 }, { posts(), militarytm.gatherX })
-				assert.equal(1, #M.lines("event=recall .* back=1 left=3"))
-				blob(8, 1, 1, 300) -- the three left all needed: the gather falls
+				assert.same({ { -3, -3, 0, 0 }, 700 }, { posts(), militarytm.gatherX })
+				assert.equal(1, #M.lines("event=recall .* back=2 left=2"))
+				blob(8, 1, 1, 300) -- the two left all needed: the gather falls
 				hunt()
-				assert.same({ { -3, -4, -4, -4 }, nil }, { posts(), militarytm.gatherX })
+				assert.same({ { -3, -3, -4, -4 }, nil }, { posts(), militarytm.gatherX })
 			end)
 		end)
 
@@ -350,7 +361,7 @@ describe("SGO military_hunt", function()
 			militarytm:lookPosts(200)
 			backToFront()
 			assert.same({ 0, { 0, 0, 0, 0 } }, { #militarytm.HUNTS, posts() })
-			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home x=384 z=700 passed=no units=1 frames=100"))
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home x=384 z=700 passed=no units=2 frames=100"))
 		end)
 
 		it("gone when the blob is lost for QUIET_FRAMES; a hunt waits where it was", function()
@@ -392,7 +403,7 @@ describe("SGO military_hunt", function()
 			world.blobs.G = {}
 			blob(8, 2, 2, 20) -- the same group, another name
 			hunt(150)
-			assert.same({ 1, 8, { -3, 0, 0, 0 } }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId, posts() })
+			assert.same({ 1, 8, { -3, -3, 0, 0 } }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId, posts() })
 			assert.equal(0, #M.lines("hunt event=end"))
 		end)
 
@@ -401,7 +412,7 @@ describe("SGO military_hunt", function()
 			hunt()
 			local OTHER = blob(9, 2, 2, 20) -- on the same cell, a hunt of its own
 			hunt(120)
-			assert.same({ 2, { -3, -4, 0, 0 } }, { #militarytm.HUNTS, posts() })
+			assert.same({ 2, { -3, -3, -4, -4 } }, { #militarytm.HUNTS, posts() })
 			world.blobs.G = { OTHER }
 			hunt(150)
 			hunt(150 + militarytm.QUIET_FRAMES)
@@ -433,13 +444,13 @@ describe("SGO military_hunt", function()
 		end)
 
 		it("the armed scout closest goes in, its trip left; it counts its metal; at the end it scouts again", function()
-			blob(7, 2, 2, 25) -- 50 of the metal: the scout alone
+			blob(7, 2, 2, 25) -- 50 of the metal: the scout and the closest of the line, for twice its units
 			scout.TRIP.on, scout.TRIP.cell = true, 1
 			hunt()
 			assert.same({ militarytm.HUNTS[1], -3, false }, { scout.hunt, scout.post, scout.TRIP.on })
-			assert.same({ 0, 0, 0, 0 }, posts()) -- the scout was enough
+			assert.same({ -3, 0, 0, 0 }, posts())
 			assert.equal(1, #M.lines("hunt event=scout key=%-3 unit=" .. scout.id))
-			assert.equal(1, #M.lines("hunt event=start .* line=1 push=0 force=60"))
+			assert.equal(1, #M.lines("hunt event=start .* line=2 push=0 force=114"))
 			world.blobs.G = {}
 			hunt(150)
 			hunt(150 + militarytm.QUIET_FRAMES)
