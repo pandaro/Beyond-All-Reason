@@ -1634,6 +1634,36 @@ describe("SGO military_escort", function()
 			end)
 		end)
 
+		-- order 86: an army with no unit does not stand back
+		it("back, all its units dead: on the line, and a new unit has the post at the front", function()
+			postTurn()
+			militarytm.army, militarytm.backX, militarytm.backZ = "back", 500, 400
+			militarytm.backFrom, militarytm.backTower, militarytm.backHold = "line", 7, true
+			postTurn()
+			militarytm:turnLines(100)
+			assert.same({ "back", 500, 400 }, { militarytm.army, militarytm.POST_X[0], militarytm.POST_Z[0] })
+			local dead = SQUAD.MEMBERS
+			SQUAD.MEMBERS = {}
+			postTurn()
+			militarytm:turnLines(200)
+			assert.equal("line", militarytm.army)
+			assert.is_nil(militarytm.LINES[0])
+			assert.is_nil(militarytm.backX)
+			assert.is_nil(militarytm.backZ)
+			assert.is_nil(militarytm.backFrom)
+			assert.same({ 0, false }, { militarytm.backTower, militarytm.backHold })
+			assert.equal(1, #M.lines("frontline from=back to=line why=vuoto units=0 estimate=0.00 tower=0"))
+			dead[1].post = nil
+			estimate = 0.5 -- no push
+			SQUAD.MEMBERS = { dead[1] } -- the next turn, a new unit
+			postTurn()
+			militarytm:turnLines(300)
+			assert.equal(0, dead[1].post)
+			assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
+			assert.equal(1, militarytm.LINES[0].count)
+			assert.equal(1, #M.lines("why=vuoto")) -- once
+		end)
+
 		-- order 54: the front where it would go now, not where it stood back
 		it("back, quiet, over 1 at the front where it is now and where it stands: on the line", function()
 			postTurn()

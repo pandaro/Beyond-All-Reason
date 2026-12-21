@@ -36,7 +36,8 @@
 --At most to the old line after a push (then on the line), to the middle of the base from the line. A tower of ours
 --still helps: a step that a finished tower of ours reaches stands at it (backTower: the rows and the fight within its
 --range, order 61), and while it is alive the army stays there as on the line. Back on the line (order 42) after
---QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both at the front and where it stands. A line
+--QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both at the front and where it stands, or at
+--once with no unit left (order 86, why vuoto: the new units have their post at the front again, turnLines). A line
 --frontline at every change of state, a line backstep at every step (step, army, hold, limit).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
@@ -395,6 +396,10 @@ function MilitaryTM:turnLines(frame)
 	end
 	if self.PUSH and not LINES[FRONT_KEY] then --order 57-bis: nobody goes there
 		self:pushEnd(nil, "dead", frame, 0)
+	end
+	if self.army == "back" and not LINES[FRONT_KEY] then --order 86: an army with no unit does not stand back
+		self.backX, self.backZ, self.backFrom, self.backTower, self.backHold = nil, nil, nil, 0, false
+		self:armyTo(nil, "line", "vuoto", frame, 0, 0)
 	end
 	self:pushNoBuilder(frame)
 	self:pushStart(frame)
@@ -1280,8 +1285,8 @@ function MilitaryTM:backstepLine(frame, x, z, range, estimate, why)
 	end
 end
 
---the army goes to the state to (line, push, back), why (vantaggio, svantaggio, torre, t2, t3, meta): its units to their
---new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62 tower=4512"
+--the army goes to the state to (line, push, back), why (vantaggio, svantaggio, passo, vuoto, t2, t3, meta): its units
+--to their new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62 tower=4512"
 function MilitaryTM:armyTo(LINE, to, why, frame, estimate, tower)
 	local from = self.army
 	self.army = to
