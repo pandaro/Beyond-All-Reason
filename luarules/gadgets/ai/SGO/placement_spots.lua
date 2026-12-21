@@ -58,11 +58,12 @@ end
 --Faccio altro»): one spot only, the closest to the builder that it reaches with no extractor of the alliance on it nor
 --promised to another builder, where the team may work (BuildingsTM:ClosestSpot, order 43). It takes it if it is free
 --and safe as before: free for EcoAM and with no threat for it (BuildingsTM:Spots: no enemy extractor, no building of
---another team), and with a road without threat (safeSpot). Else no extractor: the builder does something else
+--another team), and with a road without threat (safeSpot). Else no extractor: the builder does something else. Order 87
+--(pandaro): the commander only before the middle (BuildingsTM:FootPart under 0.5)
 function PlacementTM:nextMex(builder, defID)
 	local buildingstm, SPOTS = self.ai.buildingstm, self.SPOT_LIST
 	local x, _, z = Spring.GetUnitPosition(builder.id)
-	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z)
+	local k = x and buildingstm:ClosestSpot(builder.UNIT, x, z, builder.isCommander and 0.5 or nil)
 	local free = false
 	for n = 1, k and buildingstm:Spots(builder.UNIT, x, z, SPOTS) or 0 do
 		free = free or SPOTS[n] == k

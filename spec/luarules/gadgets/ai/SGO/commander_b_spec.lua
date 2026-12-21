@@ -170,6 +170,19 @@ describe("SGO CommanderB (order 49)", function()
 			assert.is_false(commander.towerAhead)
 		end)
 
+		-- order 87: the way of the games now: with the areas off (order 83) the lane has no centre (PlacementTM:nextMex)
+		it("without a centre too: the closest spot before the middle, none past it", function()
+			world.units[10].x, world.units[10].z = 900, 384
+			PART[cell(4, 2)] = 0.5 -- the spot 4, the closest
+			assert.is_true(commander:expand())
+			assert.same({ 1000, 700 }, { commander.x, commander.z })
+			world.ai.alliesam:Unpromise(10)
+			for i = 1, world.grid.gridArea do
+				PART[i] = 0.6
+			end
+			assert.is_false(commander:expand())
+		end)
+
 		it("takes only a spot of its lane", function()
 			buildingstm.areaMade = true
 			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)] = true, true

@@ -467,8 +467,9 @@ end
 --order 42 (PlacementTM:nextMex): the spot closest to a builder of type UNIT at x, z that it reaches, where the team may
 --work (MayWork, order 43), with no extractor of the alliance on it, finished or under way, nor promised to another builder (ours: SPOT_STATE; of an ally: EcoAM,
 --TakenBy, and Promised as in Spots), and not failed lately for us (failedLately); its key, nil if none. Order 53
---(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (Passed; any without a line)
-function BuildingsTM:ClosestSpot(UNIT, x, z)
+--(pandaro: past the line an extractor is not safe, it goes with the push): behind the line (Passed; any without a line).
+--Order 87: with most, only the spots whose FootPart is under it (with p nil any)
+function BuildingsTM:ClosestSpot(UNIT, x, z, most)
 	local ecoam, mapgm, frame = self.ai.ecoam, self.ai.mapgm, spGetGameFrame() ---@type table, table, integer
 	local best, least = nil, math.huge ---@type integer?, number
 	for k, spot in ipairs(self.SPOTS) do
@@ -476,6 +477,10 @@ function BuildingsTM:ClosestSpot(UNIT, x, z)
 		local state = distance < least and self.SPOT_STATE[k] == 0 and ecoam:SpotState(spot)
 		local open = state and state ~= "ours" and state ~= "ally" and not self:failedLately(-k)
 		open = open and self:MexMayWork(spot.x, spot.z)
+		if open and most then
+			local p = self:FootPart(self.ai.gridgm:RawPosToIndex(spot.x, spot.z))
+			open = not (p and p >= most)
+		end
 		open = open and (self:Passed(spot.x, spot.z) ~= false or self:BoldReach(spot.x, spot.z))
 		open = open and not self:Promised(spot.x, spot.z, arrival(UNIT, x, z, spot, frame))
 		local _, whose = nil, nil ---@type string?, string?
