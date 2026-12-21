@@ -2759,6 +2759,20 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.equal(0, voted(ids.armllt, cell(3, 2)).choke)
 			end)
 
+			-- order 83 (pandaro): the value of a choke goes inversely with its width: the narrowest is 1
+			it("the choke: times the narrowest width over its width; one twice as wide is worth half", function()
+				SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 896, z = 384 } }, {
+					{ x = 700, z = 384, a = 1, b = 2, width = 400 }, -- the narrowest
+					{ x = 128, z = 128, a = 1, b = 2, width = 800 },
+				}, function(x)
+					return x < 768 and 1 or 2
+				end)
+				builderstm:Vote(builder)
+				local narrow, wide = voted(ids.armllt, cell(3, 2)), voted(ids.armllt, cell(1, 1))
+				assert.equal(1, narrow.choke) -- 400 / 400 * min(2 * 430 / 400, 1)
+				assert.equal(0.5, wide.choke) -- 400 / 800 * min(2 * 430 / 800, 1)
+			end)
+
 			-- order 57: the next choke, not the farthest: the item line already does it
 			it("of two open chokes as wide, the one on the line first: the item line", function()
 				SgoTeam.zones(world, { { x = 384, z = 384 }, { x = 896, z = 384 } }, {

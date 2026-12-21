@@ -22,7 +22,9 @@ shard_include("utility")
 --line (order 50, pandaro): 1 - the distance from the section / the range of the tower voted, at least 0: 1 on the
 --line, 0.5 at half its range; breach: 1 if the tower from the cell covers a cell of the
 --open breach; choke: of the chokes of the land with their neck in our lane that no tower of the alliance covers, the
---best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range; middle:
+--best part of the width the tower covers, 2 * range / width up to 1, if the neck is in range, times the width of the
+--narrowest of those chokes over its width (order 83, pandaro: a narrow choke is closed with few towers and takes a
+--whole flank away, a wide one is worth little: there the units are needed; the narrowest is worth 1); middle:
 --BuildingsTM:Middle up to p = 0.5 (p: FootPart), beyond it 1 - (2 p - 1) * (1 - the boldness of the team) (order 73,
 --pandaro: the bolder, the more a tower beyond the middle is worth; boldBy); fort (order 49, where we fortified): the metal of the towers of the ground of ours finished that
 --may fire at the centre of the cell (fortMetal) over the most of the candidate cells, 0 if that is 0; near: as the
@@ -405,11 +407,16 @@ function BuildersTM:breachItem(x, z, range) --1 if a tower of range at x, z cove
 	return 0
 end
 
-function BuildersTM:chokeItem(x, z, range) --the best part of the width of a choke not covered that a tower of range covers
-	local best, XS, ZS, WS = 0, self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W
+--the best part of the width of a choke not covered that a tower of range covers, times the narrowest width over its
+--width (order 83, see the top)
+function BuildersTM:chokeItem(x, z, range)
+	local best, XS, ZS, WS, narrowest = 0, self.CHOKE_X, self.CHOKE_Z, self.CHOKE_W, math.huge
+	for k = 1, self.chokeCount do
+		narrowest = math.min(narrowest, WS[k])
+	end
 	for k = 1, self.chokeCount do
 		if (XS[k] - x) ^ 2 + (ZS[k] - z) ^ 2 <= range * range then
-			best = math.max(best, math.min(2 * range / WS[k], 1))
+			best = math.max(best, narrowest / WS[k] * math.min(2 * range / WS[k], 1))
 		end
 	end
 	return best
