@@ -44,7 +44,6 @@ function MilitaryB:Init()
 	--under that a hunt (military_hunt.lua)
 	self.inLine = false ---@type boolean it was at its place in the line since it took its post (order 54)
 	self.huntDistance = 0 ---@type number of a hunt: distance squared from it (military_hunt.lua)
-	self.huntIn = false ---@type boolean of a hunt: it arrived at its place since its last control (order 71)
 	---@type number?, number, integer where its last MOVE to its place in the line went (nil: none), and its timeout
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)

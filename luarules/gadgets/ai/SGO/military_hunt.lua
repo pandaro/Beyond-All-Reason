@@ -24,16 +24,16 @@
 --The gathering (order 71, pandaro: «if you cannot beat it, control it», for every hunt): its post is the control point,
 --half way between the last place known of the blob and our thing closest to it that has no weapon (huntControlPoint:
 --builders, extractors, labs, the economy, nanos, radars), where its units go by MOVE (order 84: never FIGHT) and stay
---(an embankment; a row of HUNT_SPACING between two units, across the way to the enemy). The hunt goes to the blob (a line hunt event=go: its
---post is its wait point) only when the metal of the hunters that arrived at their place (huntIn) is HUNT_TIMES the metal of the
---blob or more, and goes on while the hunters assigned are enough. With the blob lost (lost: huntNext does not find it)
---its post is that thing itself. Its line fights what comes as every line. A hunt goes to the blob past the line
+--(an embankment; a row of HUNT_SPACING between two units, across the way to the enemy). Order 84 (pandaro: the attack
+--by a gradient, not a yes or no): the post is the control point + r x (the wait point - the control point), r the
+--stake reached by the hunters assigned of the alliance (huntRatio): at 0 on the control point, at 1 on the wait point.
+--With the blob lost (lost: huntNext does not find it) its post is that thing itself. Its line fights what comes as every line. A hunt goes to the blob past the line
 --closest to its hunters at every turn if that has no hunt (huntSwitch). It ends when the blob is lost for
 --QUIET_FRAMES (gone; it takes it again if it comes back), or the prey is dead (killed), or not past the line (home);
 --then the post goes and its units go back to the front. A blob gone with another one on the cell
 --where it was last, not hunted, is the same group under another name (order 54ter): the hunt follows it. A line hunt
---in the black box at the start, at every control (event=control, why weak or lost), when it goes, and at the end (with
---the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
+--in the black box at the start, at every control (event=control, why weak or lost, with r, the wait point and the
+--post), and at the end (with the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
 --(huntRadar). Order 70 (the black box only, the game does not change): at the control why=lost how many of the units of
 --the prey are alive, in the los, on the radar, ghosts, in another blob; and a line huntdead when a unit of a hunt dies
 --(HuntDead)
@@ -129,7 +129,7 @@ function MilitaryTM:huntLook(frame)
 		local HUNT = self:huntOf(BLOB.id)
 		if HUNT then
 			self:huntUnits(HUNT, BLOB, frame) --it grows only under the metal
-			self:huntControl(HUNT, self:huntWhy(HUNT, BLOB), frame)
+			self:huntControl(HUNT, "weak", frame, BLOB)
 		else
 			local x, z = BLOB.POS.x, BLOB.POS.z
 			if buildingstm:Passed(x, z) then --of every lane of the alliance (order 84)
@@ -143,7 +143,7 @@ function MilitaryTM:huntLook(frame)
 				if self:huntUnits(HUNT, BLOB, frame) then
 					self.nextHunt = self.nextHunt - 1
 					HUNTS[#HUNTS + 1] = HUNT
-					self:huntControl(HUNT, "weak", frame) --every hunt gathers first (order 71)
+					self:huntControl(HUNT, "weak", frame, BLOB) --every hunt gathers first (order 71)
 				end
 			end
 		end
@@ -457,7 +457,6 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 		end
 	end
 	recall = pushes > 0
-	HUNT.enough = enough
 	local MEMBERS = HUNTERS.MEMBERS
 	blobsam:SetHunters(self.teamId, BLOB.id, HUNTERS.force, #MEMBERS)
 	if #MEMBERS == old then
@@ -465,7 +464,7 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	end
 	for n = old + 1, #MEMBERS do --in line it stays (order 54ter)
 		local behaviour = MEMBERS[n]
-		behaviour.post, behaviour.lineX, behaviour.huntIn = HUNT.key, nil, false
+		behaviour.post, behaviour.lineX = HUNT.key, nil
 		if behaviour.isScout then
 			self:huntScout(behaviour, HUNT, frame)
 		end
@@ -517,38 +516,33 @@ function MilitaryTM:huntControlPoint(HUNT, why)
 	return (HUNT.blobX + x) / 2, (HUNT.blobZ + z) / 2
 end
 
---the metal of the hunters of the hunt that arrived at their place (huntIn)
-function MilitaryTM:huntArrived(HUNT)
-	local LINE, metal = self.LINES[HUNT.key], 0
-	for n = 1, LINE and LINE.count or 0 do
-		local behaviour = LINE.MEMBERS[n]
-		metal = metal + (behaviour.huntIn and behaviour.UNIT.metalCost or 0)
-	end
-	return metal
+--order 84 (the reviewer): r, the stake reached by the hunters assigned of the alliance on the blob (BlobsAM:Hunters):
+--the lowest of their metal over the one of the blob and of their number over its units, over HUNT_TIMES, 1 at most
+function MilitaryTM:huntRatio(BLOB)
+	local metal, count = self.ai.blobsam:Hunters(BLOB.id)
+	local units = blobUnits(BLOB)
+	local byMetal = BLOB.metal > 0 and metal / BLOB.metal or HUGE
+	local byCount = units > 0 and count / units or HUGE
+	return math.min(math.min(byMetal, byCount) / HUNT_TIMES, 1)
 end
 
---why the hunt is in control (order 71): weak, with the hunters assigned under the metal or, gathering (in control, not
---going yet), the ones arrived under it; nil to go to the blob, and while it goes it goes on with the hunters assigned
-function MilitaryTM:huntWhy(HUNT, BLOB)
-	if not HUNT.enough then
-		return "weak"
-	elseif HUNT.control == nil or self:huntArrived(HUNT) >= HUNT_TIMES * BLOB.metal then
-		return nil
-	end
-	return "weak"
-end
-
---the hunt in control for why (weak, lost) or not (nil, with the metal: it goes to its wait point); its control point
---made again at every turn in control. At a change its units take their new place at once (lineX), with a line hunt
---event=control (x, z, why) or event=go (units, force, seconds of that control); the frames in control add up
-function MilitaryTM:huntControl(HUNT, why, frame)
+--the hunt in control for why (weak: the blob there, BLOB; lost): its control point and its post made again at every
+--turn (order 84: weak, the control point + r x (the wait point - the control point), huntRatio; lost, the control
+--point). At a change of why its units take their new place at once (lineX); a line hunt event=control at a change of
+--why or of r (x, z the control point, why, r, the wait point, the post); the frames in control add up
+function MilitaryTM:huntControl(HUNT, why, frame, BLOB)
 	local old = HUNT.control
-	if why then
-		HUNT.controlX, HUNT.controlZ = self:huntControlPoint(HUNT, why)
-	else
-		HUNT.controlX, HUNT.controlZ = nil, nil
+	local x, z = self:huntControlPoint(HUNT, why)
+	local r = BLOB and self:huntRatio(BLOB) or 0
+	HUNT.pointX, HUNT.pointZ = x, z
+	HUNT.controlX, HUNT.controlZ = x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
+	local text = string.format("%.2f", r)
+	if why == old and text == HUNT.ratioText then
+		return
 	end
+	HUNT.ratioText = text
 	if why == old then
+		self:huntControlLine(HUNT, why, text, frame)
 		return
 	end
 	HUNT.control = why
@@ -558,26 +552,35 @@ function MilitaryTM:huntControl(HUNT, why, frame)
 	end
 	local LINE = self.LINES[HUNT.key]
 	for n = 1, LINE and LINE.count or 0 do
-		LINE.MEMBERS[n].lineX, LINE.MEMBERS[n].huntIn = nil, false --they take their new place, and arrive at it again
+		LINE.MEMBERS[n].lineX = nil --they take their new place
 	end
-	local seconds = old and (frame - HUNT.controlFrame) / Toolbox.SECOND or 0
 	if old then
 		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
 	end
-	if why then
-		HUNT.controlFrame = frame
-	end
+	HUNT.controlFrame = frame
+	self:huntControlLine(HUNT, why, text, frame)
+end
+
+--"[SGO bb] <frame> <team> hunt event=control key=-3 x=292 z=242 why=weak r=0.50 aimx=384 aimz=384 postx=338
+--postz=313": the control point, why, r (order 84), the wait point and the post; why=lost with huntLostText
+function MilitaryTM:huntControlLine(HUNT, why, ratio, frame)
 	if not DebugGM.BLACKBOX then
 		return
 	end
-	local line ---@type string
-	if why then
-		line = string.format("event=control key=%d x=%d z=%d why=%s", HUNT.key, HUNT.controlX, HUNT.controlZ, why)
-		line = why == "lost" and line .. self:huntLostText(HUNT) or line
-	else
-		local units, force = LINE and LINE.count or 0, LINE and LINE.force or 0
-		line = string.format("event=go key=%d units=%d force=%d seconds=%.1f", HUNT.key, units, force, seconds)
-	end
+	local text = "event=control key=%d x=%d z=%d why=%s r=%s aimx=%d aimz=%d postx=%d postz=%d"
+	local line = string.format(
+		text,
+		HUNT.key,
+		HUNT.pointX,
+		HUNT.pointZ,
+		why,
+		ratio,
+		HUNT.aimX,
+		HUNT.aimZ,
+		HUNT.controlX,
+		HUNT.controlZ
+	)
+	line = why == "lost" and line .. self:huntLostText(HUNT) or line
 	DebugGM.BB(frame, self.teamId, "hunt", line)
 end
 
@@ -626,7 +629,7 @@ function MilitaryTM:huntEnd(n, how, frame)
 	self.ai.blobsam:SetHunters(self.teamId, HUNT.blobId, 0, 0) --out of the account of the alliance (order 84)
 	for _, scout in ipairs(self.SCOUTS) do --the scouts of the hunt scout again (order 71)
 		if scout.hunt == HUNT then
-			scout.hunt, scout.post, scout.lineX, scout.huntIn = false, nil, nil, false
+			scout.hunt, scout.post, scout.lineX = false, nil, nil
 		end
 	end
 	if HUNT.control then

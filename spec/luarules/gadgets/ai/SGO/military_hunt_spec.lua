@@ -133,7 +133,7 @@ describe("SGO military_hunt", function()
 			assert.equal(
 				1,
 				#M.lines(
-					"hunt event=control key=%-3 .* why=lost ids=4 alive=3 los=1 radar=1 ghost=1 inblob=1 other=9 out=0"
+					"hunt event=control key=%-3 .* why=lost r=0.00 .* ids=4 alive=3 los=1 radar=1 ghost=1 inblob=1 other=9 out=0"
 				)
 			)
 		end)
@@ -546,15 +546,9 @@ describe("SGO military_hunt", function()
 			militarytm:lookPosts(100)
 		end)
 
-		local function arrived(count) -- the first count units of the list at their place, as the line of the hunt
-			militarytm.LINES[-3] = { anchor = -3, count = 4, force = 256, MEMBERS = list, x = 400, z = 400 }
-			for n, behaviour in ipairs(list) do
-				behaviour.huntIn = n <= count
-			end
-		end
-
 		it("half way between the blob and our finished thing with no weapon closest to it, by MOVE", function()
-			assert.same({ 292, 242 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			local HUNT = militarytm.HUNTS[1]
+			assert.same({ 292, 242 }, { HUNT.pointX, HUNT.pointZ })
 			assert.equal(1, #M.lines("hunt event=control key=%-3 x=292 z=242 why=weak"))
 			local moves = #M.ordersOf(SgoTeam.CMD.MOVE)
 			list[1].lineX = nil
@@ -579,26 +573,18 @@ describe("SGO military_hunt", function()
 				},
 			}
 			militarytm:lookPosts(110)
-			assert.same({ 384, 362 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			assert.same({ 384, 362 }, { militarytm.HUNTS[1].pointX, militarytm.HUNTS[1].pointZ })
 		end)
 
-		it(
-			"with 254 and the hunters at their place they all go to the post of the hunt; before, not (order 71)",
-			function()
-				world.DEFS[world.ids.armpw].metalCost = 64 -- 256
-				militarytm:lookPosts(130) -- enough assigned: the four
-				arrived(3) -- 192: under 254
-				militarytm:lookPosts(140)
-				assert.same({ 292, 242 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
-				arrived(4) -- 256
-				militarytm:lookPosts(160)
-				assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
-				assert.same({ -3, -3, -3, -3 }, posts())
-				assert.equal(1, #M.lines("hunt event=go key=%-3 .* seconds=2.0"))
-				militarytm:lookPosts(170) -- it goes on: nobody has arrived at the new place yet
-				assert.same({ 384, 384 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
-			end
-		)
+		-- order 84: the attack by a gradient, r the lowest of the two parts over HUNT_TIMES
+		it("the metal at twice, the units as many: r 0.5, the post half way to the wait point", function()
+			world.DEFS[world.ids.armpw].metalCost = 64 -- 256 of the four
+			BLOB.KNOWN.count = 4
+			militarytm:lookPosts(130)
+			assert.same({ 338, 313 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] })
+			local text = "hunt event=control key=%-3 x=292 z=242 why=weak r=0.50 aimx=384 aimz=384 postx=338 postz=313"
+			assert.equal(1, #M.lines(text))
+		end)
 
 		it("the units of its line stand HUNT_SPACING apart, 80 (order 71)", function()
 			local LINE = {

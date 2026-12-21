@@ -967,9 +967,6 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local moved = not behaviour.lineX or Toolbox.DistanceSquared(x, z, behaviour.lineX, behaviour.lineZ) > far
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
-	if behaviour.post and behaviour.post < WAIT_KEY then --of a hunt (order 71)
-		behaviour.huntIn = behaviour.huntIn or distance <= far
-	end
 	local post = behaviour.post
 	local out = unitX and post and post < WAIT_KEY and self.ai.buildingstm:Passed(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
