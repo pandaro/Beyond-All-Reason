@@ -59,6 +59,8 @@ describe("SGO CommanderB (order 49)", function()
 	end
 
 	describe("as expander", function()
+		local PART ---@type table<integer, number> cell -> its part of the way to the enemy, 0.2 where not given
+
 		before_each(function() -- the centre given: the cell of the lane with the highest MIDDLE (laneCentre, order 66)
 			commander.laneCentre = function()
 				local best, most = nil, 0
@@ -69,6 +71,10 @@ describe("SGO CommanderB (order 49)", function()
 				end
 				local POS = best and world.grid.CELLS[best].POS
 				return POS and POS.x, POS and POS.z
+			end
+			PART = {}
+			buildingstm.FootPart = function(_, i)
+				return PART[i] or 0.2
 			end
 		end)
 
@@ -150,6 +156,17 @@ describe("SGO CommanderB (order 49)", function()
 			buildingstm.LANE[cell(4, 2)], buildingstm.LANE[cell(4, 3)] = true, true
 			MIDDLE[cell(4, 2)] = 1
 			assert.is_false(commander:expand())
+		end)
+
+		it("takes a spot before the middle, not one past it (order 87)", function()
+			eastLane()
+			PART[cell(4, 2)], PART[cell(4, 3)] = 0.5, 0.49 -- the spot 4, the closest, at the middle; 3 before it
+			assert.is_true(commander:expand())
+			assert.same({ false, 1000, 700 }, { commander.towerAhead, commander.x, commander.z })
+			world.ai.alliesam:Unpromise(10)
+			PART[cell(4, 3)] = 0.7
+			assert.is_false(commander:expand())
+			assert.is_false(commander.towerAhead)
 		end)
 
 		it("takes only a spot of its lane", function()
@@ -326,6 +343,30 @@ describe("SGO CommanderB (order 49)", function()
 			commander:Clear() -- finished
 			assert.same({ 2, 0 }, { turn() })
 		end)
+
+		-- order 87 (pandaro): home and the T2 of the extractors from the expansion too
+		it("an enemy of level 3 seen: from the expansion home", function()
+			world.armyLevel = 3
+			assert.same({ 4, 0 }, { turn() })
+			assert.equal(1, lines("commander unit=10 step=4 name=home from=1 why=t3"))
+		end)
+
+		it(
+			"the T2 of the extractors that leads: from the expansion after it; without it back to the expansion",
+			function()
+				local t2 = out(41, "armack")
+				t2.waiting, t2.job, t2.post = false, "mex2", "mex"
+				builderstm.t2Mex = t2
+				builderstm.openBreach = function()
+					return 0
+				end
+				assert.same({ 3, 41 }, { turn() })
+				assert.equal(1, lines("commander unit=10 step=3 name=t2mex from=1 why=t2mex"))
+				builderstm.t2Mex = nil
+				assert.equal(1, (turn()))
+				assert.equal(1, lines("commander unit=10 step=1 name=expansion from=3 why=none"))
+			end
+		)
 
 		it("helping, it does not wait", function()
 			out(21)
@@ -960,8 +1001,8 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(3, turn())
 			open = 1
 			world.frame = world.frame + builderstm.HELP_RECHECK
-			assert.equal(2, turn())
-			assert.equal(1, lines("step=2 name=front from=3 why=breach"))
+			assert.equal(1, turn()) -- to the expansion (order 87)
+			assert.equal(1, lines("step=1 name=expansion from=3 why=breach"))
 		end)
 
 		-- order 68 (pandaro): no more home with the army back; an LLT at its step, once a step

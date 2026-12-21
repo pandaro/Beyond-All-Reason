@@ -12,10 +12,13 @@ shard_include("builders_b")
 --centre of the lane than its own; the centre, order 66 (pandaro): half way straight ahead of its start, toward the
 --enemy start in front, the cell of the lane within a cell of that line that it reaches with the highest
 --BuildingsTM:Middle, laneCentre) the one with the shortest road from it; with none ahead, the one with the shortest road (expand); without one, the towers of the
---line as before (frontNano, frontTower). It leaves the expansion, never to come back, only at an enemy tower between
+--line as before (frontNano, frontTower). Order 87 (pandaro: «put the limits back»): only the extractors before the
+--middle (BuildingsTM:FootPart of the spot under 0.5, as commanderPoints; with none it stays here, the towers of the
+--line). It leaves the expansion for the front, never to come back, at an enemy tower between
 --it and the advance (order 65, pandaro: the expanders all there no more): in expand, the first extractor in that order
 --not stopped by a mobile enemy is under the fire of a known enemy tower of the ground, or its road is
---(PlacementTM:SafeRoad, static; towerAhead)
+--(PlacementTM:SafeRoad, static; towerAhead). Order 87: for home (4) and for the T2 of the extractors (3) as from any
+--other step
 --2 front: its place with the army (armyPlace), by FIGHT; its jobs only in the area of the army from there (its radius),
 --the first it can do (armyJob): with the army arrived at the goal of the push the extractor of the spot, if no builder
 --of level 1 goes with the push nor is in the area (that one makes it); an LLT by the vote, only the cells of the area
@@ -25,7 +28,8 @@ shard_include("builders_b")
 --and safe at its place (BuildersTM:fleesAt); then its place and its jobs never farther from our base than the middle
 --of the army (notPast). Out of a push it does not follow: it waits at the cell of its section of the line closest to it
 --3 t2mex: it follows the T2 of the extractors (BuildersTM.t2Mex) that leads, while the breach of the vote of the towers
---is closed (openBreach, looked at every HELP_RECHECK)
+--is closed (openBreach, looked at every HELP_RECHECK); with none to follow any more back to 1 (order 87, the reviewer),
+--or to 2 if an enemy tower took it out of the expansion
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
 --with the army back at a step (MilitaryTM backX), it makes an LLT there once a step (stepTower), behind the army at its
@@ -99,11 +103,9 @@ function CommanderB:StepName()
 end
 
 --the step that can be now, and why it changes (see the top): tower (out of the expansion); t3 (home); t2mex; line
---(home no more), none or breach (no T2 of the extractors to follow)
+--(home no more), none or breach (no T2 of the extractors to follow). Order 87 (pandaro): t3 and t2mex from the
+--expansion too
 function CommanderB:nextStep(frame)
-	if self.step == 1 then
-		return self.towerAhead and 2 or 1, self.towerAhead and "tower" or nil
-	end
 	if self.ai.enemyam:ArmyLevel() >= 3 then
 		return 4, "t3"
 	end
@@ -111,7 +113,12 @@ function CommanderB:nextStep(frame)
 	if leader then
 		return 3, "t2mex"
 	end
-	return 2, self.step == 4 and "line" or why
+	if self.step == 4 then
+		return 2, "line"
+	elseif self.towerAhead then
+		return 2, self.step == 1 and "tower" or why
+	end
+	return self.step == 2 and 2 or 1, why
 end
 
 --the T2 of the extractors it follows (step 3): one that leads (BuildersTM:leads), then alive and not fled, while the
@@ -515,7 +522,8 @@ function CommanderB:armyRadar(x, z, radius)
 end
 
 --the extractor of the expander (see the top): of the free spots of its lane (BuildingsTM:Spots) the ones ahead first,
---then the others, of each the shortest road from it first, that has a road with no threat (PlacementTM:SafeRoad); one
+--then the others, of each the shortest road from it first, that has a road with no threat (PlacementTM:SafeRoad); order
+--87: only before the middle (FootPart under 0.5; with p nil any, as commanderPoints); one
 --stopped by a mobile enemy is left for the next, one by an enemy tower ends the expansion (towerAhead, false). Before
 --the areas the next extractor of the others (BuildersTM:expanderMex). True if taken
 function CommanderB:expand()
@@ -535,7 +543,8 @@ function CommanderB:expand()
 	local mine = pathgm:RoadLength(mtype, allyId, x, z, centreX, centreZ)
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
-		if buildingstm:MexMayWork(spotX, spotZ) then
+		local p = buildingstm:FootPart(grid:RawPosToIndex(spotX, spotZ))
+		if buildingstm:MexMayWork(spotX, spotZ) and not (p and p >= 0.5) then
 			count = count + 1
 			SPOTS[count] = SPOTS[n]
 			COST[count] = pathgm:RoadLength(mtype, allyId, x, z, spotX, spotZ)
