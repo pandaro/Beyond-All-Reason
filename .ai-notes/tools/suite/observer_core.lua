@@ -40,6 +40,7 @@ local spGetFeatureDefID = Spring.GetFeatureDefID
 local spGetUnitTeam = Spring.GetUnitTeam
 local spGetUnitLastAttacker = Spring.GetUnitLastAttacker
 local spGetTeamResources = Spring.GetTeamResources
+local spGetTeamStatsHistory = Spring.GetTeamStatsHistory
 local spGetTeamUnitCount = Spring.GetTeamUnitCount
 local spGetTeamList = Spring.GetTeamList
 local spGetTeamInfo = Spring.GetTeamInfo
@@ -234,10 +235,25 @@ return function(options)
 		end
 	end
 
+	-- metal and energy thrown away at full storage since the start (order 82): metalExcess and energyExcess of the last
+	-- entry of the stats history, summed by the engine at every team slow update (CTeam::SlowUpdate) over what stays
+	-- above the storage after the overflow shared to the allies (that is metalSent, not counted here); an entry every
+	-- 15 s, so up to 15 s old. The excess of GetTeamResources is only that of the last slow update.
+	local function wasted(teamID)
+		local count = spGetTeamStatsHistory(teamID)
+		local stats = count and count > 0 and spGetTeamStatsHistory(teamID, count)
+		stats = stats and stats[1]
+		if not stats then
+			return 0, 0
+		end
+		return stats.metalExcess or 0, stats.energyExcess or 0
+	end
+
 	local function writeTick(frame)
 		for teamID, value in pairs(teamValue) do
 			local mCur, mSto, _, mInc, mExp, _, mSent, mRec = spGetTeamResources(teamID, "metal")
 			local eCur, eSto, _, eInc, eExp, _, eSent, eRec = spGetTeamResources(teamID, "energy")
+			local mWasted, eWasted = wasted(teamID)
 			writeRow(
 				"squadre_tick",
 				table.concat({
@@ -260,6 +276,8 @@ return function(options)
 					mathFloor(value.eco),
 					mathFloor(value.costruttori),
 					mathFloor(value.buildpower),
+					mathFloor(mWasted),
+					mathFloor(eWasted),
 				}, ",")
 			)
 		end
@@ -423,7 +441,7 @@ return function(options)
 		openTable("squadre_oss", "team,ally,ai_engine,lato,partenza_x,partenza_z,frame_eliminata,vinto")
 		openTable(
 			"squadre_tick",
-			"frame,team,m_corrente,m_scorta,m_entrata,m_uscita,m_inviato,m_ricevuto,e_corrente,e_scorta,e_entrata,e_uscita,e_inviato,e_ricevuto,unita,valore_esercito_m,valore_eco_m,valore_costruttori_m,buildpower"
+			"frame,team,m_corrente,m_scorta,m_entrata,m_uscita,m_inviato,m_ricevuto,e_corrente,e_scorta,e_entrata,e_uscita,e_inviato,e_ricevuto,unita,valore_esercito_m,valore_eco_m,valore_costruttori_m,buildpower,m_spreco_cum,e_spreco_cum"
 		)
 		openTable("unita_eventi", "frame,evento,unit_id,def_id,team,x,z,killer_team,killer_def_id,da_team")
 		openTable("danni_minuto", "minuto,team_att,team_vitt,danno")
