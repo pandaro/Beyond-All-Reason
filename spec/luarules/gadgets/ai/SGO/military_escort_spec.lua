@@ -1003,7 +1003,7 @@ describe("SGO military_escort", function()
 			end
 		)
 
-		it("the army goes to its places by FIGHT, who waits on the line by MOVE (orders 53, 59)", function()
+		it("the army goes to its places by FIGHT, who goes to it by MOVE (orders 53, 85)", function()
 			postTurn()
 			militarytm.army = "push"
 			setPush(5)
@@ -1110,21 +1110,58 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("pushwait why=spots units=2 fighting=no spots=0 estimate=0.00"))
 		end)
 
-		it("keeps its spot when the mobile threat goes; a unit new waits on the line, out of the army", function()
+		-- order 85 (pandaro: the reinforcements always to the main group); before (order 59) it waited on the line
+		local function joinPush() -- the army pushes at 1200, 1200; the unit 4 new, at 300, 300
 			postTurn()
 			frontLine(3)
 			militarytm:pushStart(100)
 			PUSHABLE = {}
-			list[4].post = nil -- out of the lab now (order 59)
+			M.moveTo(list, 1200, 1200, 1, 3)
+			M.moveTo(list, 300, 300, 4, 4)
+			list[4].post = nil -- out of the lab now
 			postTurn()
-			assert.same({ 0, -2 }, militarytm.POSTS)
-			assert.same({ 0, 0, 0, -2 }, posts())
 			militarytm:turnLines(110)
+			postTurn()
+		end
+
+		local function lastOrder(behaviour) -- the command and x, z of the last order of the unit
+			for n = #world.orders, 1, -1 do
+				local order = world.orders[n]
+				if order.unit == behaviour.id then
+					return { order.commands[1], order.params[1][1], order.params[1][3] }
+				end
+			end
+		end
+
+		it("keeps its spot when the mobile threat goes; a unit new goes to the army by MOVE, not the line", function()
+			joinPush()
+			assert.same({ 0, -2 }, militarytm.POSTS)
+			assert.same({ 1200, 1200 }, { militarytm.POST_X[-2], militarytm.POST_Z[-2] })
+			assert.same({ 0, 0, 0, -2 }, posts())
+			militarytm:turnLines(120)
+			assert.same({ SgoTeam.CMD.MOVE, 1200, 1200 }, lastOrder(list[4]))
 			assert.same({ 3, 1 }, { militarytm.LINES[0].count, militarytm.LINES[-2].count }) -- not in the estimate
-			militarytm:pushEnd(militarytm.LINES[0], "taken", 120, 0) -- the army on the line: one with it
+			assert.equal(1, #M.lines("join event=go unit=" .. list[4].id .. " def=armpw army=push x=300 z=300"))
+		end)
+
+		it("a unit new within LINE_MOVE of the army is of it, in its estimate, and fights as the others", function()
+			joinPush()
+			militarytm:turnLines(120)
+			M.moveTo(list, 1200, 1060, 4, 4) -- 140 from the army
+			postTurn()
+			militarytm:turnLines(130)
+			assert.same({ 0, 0, 0, 0 }, posts())
+			assert.equal(
+				1,
+				#M.lines("join event=in unit=" .. list[4].id .. " def=armpw army=push x=1200 z=1060 frames=")
+			)
+			postTurn()
+			militarytm:turnLines(140)
+			assert.same({ 4, nil }, { militarytm.LINES[0].count, militarytm.LINES[-2] })
+			assert.equal(SgoTeam.CMD.FIGHT, lastOrder(list[4])[1])
+			militarytm:pushEnd(militarytm.LINES[0], "taken", 150, 0) -- the army on the line: no post to go to it
 			postTurn()
 			assert.same({ 0 }, militarytm.POSTS)
-			assert.same({ 0, 0, 0, 0 }, posts())
 		end)
 
 		-- order 53

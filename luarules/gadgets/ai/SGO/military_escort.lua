@@ -19,8 +19,10 @@
 --under 1 - the boldness (exit), or the
 --army is gone. Order 72 (pandaro), the hold: arrived, the push votes again at every turn (pushHold), its target among
 --the candidates, and goes from where it is to another one tried with a higher vote (pushSwitch), never with a
---building of ours under way on its target (pushBuilding). The units out of the lab while the army
---pushes wait on the line (WAIT_KEY: not in its estimate, never called) and join the army when it is on the line.
+--building of ours under way on its target (pushBuilding). Order 85 (pandaro: the reinforcements always to the front, to
+--the main group, not on the line): the units out of the lab while the army gathers or pushes go to the army where it is
+--(JOIN_KEY, joinLine) by MOVE, and are of it once within LINE_MOVE of one of its units: not in its estimate before,
+--never called (the reviewer). Before (order 59) they waited on the line (WAIT_KEY) until the army was on the line.
 --Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
 --over (order 60, pandaro; START_ESTIMATE before) it fights (lineFight) in any state; under it, pushing, the push ends
 --(leave) and the army steps back toward the line (backStep), the called too; on the line it stays while a tower of ours
@@ -65,9 +67,9 @@ local GATHER_SHARE = 0.75 --@tune 0.5 1 of the units of the front line at the ga
 local GATHER_REACH = 600 --@tune 300 1200 elmos from the gather point within which a unit is there (order 42)
 local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push goes anyway (order 42)
 
---the posts: the army 0, our building closest to the enemy (no line) -1, the units that wait while the army pushes -2,
---the hunts from -3 (military_hunt.lua)
-local FRONT_KEY, BUILDING_KEY, WAIT_KEY = 0, -1, -2
+--the posts: the army 0, our building closest to the enemy (no line) -1, the units that go to the army while it gathers
+--or pushes -2 (order 85), the hunts from -3 (military_hunt.lua)
+local FRONT_KEY, BUILDING_KEY, JOIN_KEY = 0, -1, -2
 local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
 local START_ESTIMATE = 1 --the estimate over which the army fights (order 59); a push starts over StartAt (order 75)
 local STEP_OUT = 100 --elmos past the longest range of the enemies that follow the army, where a step goes (order 68)
@@ -94,7 +96,7 @@ local function byLineKey(a, b) --along the line, the first cell first (linePlace
 end
 
 function MilitaryTM:initEscort()
-	self.POSTS = {} ---@type integer[] the keys of the posts this turn, in order: the hunts, FRONT_KEY (and WAIT_KEY), or BUILDING_KEY
+	self.POSTS = {} ---@type integer[] the keys of the posts this turn, in order: the hunts, FRONT_KEY (and JOIN_KEY), or BUILDING_KEY
 	self.postCount = 0 ---@type integer how many in POSTS
 	self.POST_X, self.POST_Z = {}, {} ---@type table<integer, number>, table<integer, number> post -> where it is
 	self.POST_ORDER = {} ---@type table<integer, integer?> post -> its place in POSTS this turn, nil if not a post
@@ -136,8 +138,9 @@ function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the c
 end
 
 --the posts of the turn (POSTS): with a line, the hunts (order 54, military_hunt.lua), then the army: at the goal of
---the push if it is still one (pushKeep), and the post of who waits on the line (last: the new units go there), else
---at the front or where it stands back; without a line, our building closest to the enemy
+--the push if it is still one (pushKeep), else at the front or where it stands back; while it pushes or gathers, the
+--post of who goes to it (order 85: last, the new units go there; where the army is, armyAt); without a line, our
+--building closest to the enemy
 function MilitaryTM:makePosts()
 	local buildingstm, count = self.ai.buildingstm, 0
 	local _, _, fronts = buildingstm:Line()
@@ -149,9 +152,11 @@ function MilitaryTM:makePosts()
 		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 		if T then
 			count = self:addPost(count, FRONT_KEY, self:pushPoint(T.x, T.z))
-			count = self:addPost(count, WAIT_KEY, x, z)
 		else
 			count = self:addPost(count, FRONT_KEY, self.backX or x, self.backZ or z)
+		end
+		if T or self.gatherX then
+			count = self:addPost(count, JOIN_KEY, self:armyAt())
 		end
 	else
 		local building = self:frontBuilding()
@@ -240,6 +245,15 @@ function MilitaryTM:frontBuilding()
 	return best
 end
 
+--where the army is (order 85): the middle of the units of the front line at its last turn; its post if it has none
+function MilitaryTM:armyAt()
+	local LINE = self.LINES[FRONT_KEY]
+	if LINE and LINE.count > 0 then
+		return LINE.x, LINE.z
+	end
+	return self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY]
+end
+
 --the post of a unit at x, z: its own if lookPosts kept it, else the last, the front post (a spot only with the push), if
 --it reaches it; nil if none
 function MilitaryTM:postOf(behaviour, x, z)
@@ -262,6 +276,9 @@ function MilitaryTM:lineUnit(behaviour)
 	local post = self:postOf(behaviour, x, z)
 	if post ~= behaviour.post then --in line it stays (order 54ter)
 		behaviour.post, behaviour.lineX = post, nil
+		if post == JOIN_KEY then
+			self:joinText(behaviour, "go", spGetGameFrame(), x, z)
+		end
 	end
 	return behaviour.post ~= nil
 end
@@ -459,8 +476,8 @@ end
 --last target left the lane, and its units go back to their places), or starts to fight a blob in contact or that
 --comes, or keeps its places
 function MilitaryTM:turnLine(LINE, frame)
-	if LINE.anchor == WAIT_KEY then --who waits while the army pushes (order 59): its places, never a fight
-		self:linePlaces(LINE, frame)
+	if LINE.anchor == JOIN_KEY then --who goes to the army (order 85): never a fight
+		self:joinLine(LINE, frame)
 		return
 	end
 	if not self:lineCentre(LINE) then
@@ -636,7 +653,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
 	local frame = spGetGameFrame()
-	local hunt, buildingstm = LINE.anchor < WAIT_KEY, self.ai.buildingstm --of a hunt (order 84)
+	local hunt, buildingstm = LINE.anchor < JOIN_KEY, self.ai.buildingstm --of a hunt (order 84)
 	while first <= take do
 		local base = FREE[first].fightRadius
 		radius = mathMax(base, radius) --after a full arc of the same range: one LINE_SPACING farther
@@ -825,21 +842,18 @@ function MilitaryTM:clearOfTowers(x, z)
 	return baseX, baseZ
 end
 
---the points of the places of a line: the cells of the section for the army on the line (order 42) and who waits
---(order 59), else its one point: the post (the goal of the push, where the army stands back), the gather point while
---the army gathers; XS, ZS, how many
+--the points of the places of a line: the cells of the section for the army on the line (order 42), else its one point:
+--the post (the goal of the push, where the army stands back), the gather point while the army gathers; XS, ZS, how many
 function MilitaryTM:linePoints(LINE)
 	local ONE_X, ONE_Z = self.ONE_X, self.ONE_Z
-	if LINE.anchor == FRONT_KEY and self.army == "line" or LINE.anchor == WAIT_KEY then
-		if self.gatherX and LINE.anchor == FRONT_KEY then
+	if LINE.anchor == FRONT_KEY and self.army == "line" then
+		if self.gatherX then
 			ONE_X[1], ONE_Z[1] = self.gatherX, self.gatherZ
 			return ONE_X, ONE_Z, 1
 		end
 		local XS, ZS, cells = self.ai.buildingstm:Line()
-		if cells > 0 and LINE.anchor == FRONT_KEY then
+		if cells > 0 then
 			return self:helpPoints(XS, ZS, cells) --order 83: with the stretches of the neighbours helped
-		elseif cells > 0 then
-			return XS, ZS, cells
 		end
 	end
 	local x = self.POST_X[LINE.anchor]
@@ -933,7 +947,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 					local behind = mathFloor((n - first) / row)
 					local rowFirst = first + behind * row
 					local rowLast = mathMin(last, rowFirst + row - 1)
-					local space = LINE.anchor < WAIT_KEY and HUNT_SPACING or LINE_SPACING
+					local space = LINE.anchor < JOIN_KEY and HUNT_SPACING or LINE_SPACING
 					local side, back = (n - (rowFirst + rowLast) / 2) * space, behind * space
 					local x = anchorX - dz * side + backX * back
 					local z = anchorZ + dx * side + backZ * back
@@ -968,7 +982,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local away = unitX and frame >= (behaviour.lineTimeout or 0) and distance > far
 	behaviour.inLine = behaviour.inLine or distance <= far
 	local post = behaviour.post
-	local out = unitX and post and post < WAIT_KEY and self.ai.buildingstm:Passed(unitX, unitZ) == false
+	local out = unitX and post and post < JOIN_KEY and self.ai.buildingstm:Passed(unitX, unitZ) == false
 	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
@@ -976,6 +990,62 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 		behaviour:Order(fight and CMD.FIGHT or CMD.MOVE, x, z, timeout)
 	end
 	return x, z
+end
+
+--order 85: every unit that goes to the army (JOIN_KEY, see the top) to where the army is (armyAt, its post) by MOVE,
+--as linePlace gives it; within LINE_MOVE of a unit of the army (the front line of this turn) it is of the army: its
+--post is FRONT_KEY, and from the next turn it is in the line, its estimate and its fights. A line join in=
+function MilitaryTM:joinLine(LINE, frame)
+	local x, z = self.POST_X[JOIN_KEY], self.POST_Z[JOIN_KEY]
+	local ARMY, near = self.LINES[FRONT_KEY], LINE_MOVE * LINE_MOVE
+	for n = 1, LINE.count do
+		local behaviour = LINE.MEMBERS[n]
+		local unitX, unitZ = behaviour:Position()
+		local joined = false
+		for k = 1, unitX and ARMY and ARMY.count or 0 do
+			local armyX, armyZ = ARMY.MEMBERS[k]:Position()
+			joined = joined or armyX ~= nil and Toolbox.DistanceSquared(unitX, unitZ, armyX, armyZ) <= near
+		end
+		if joined then
+			behaviour.post, behaviour.lineX = FRONT_KEY, nil
+			self:joinText(behaviour, "in", frame, unitX, unitZ)
+		elseif x then
+			self:linePlace(behaviour, x, z, frame)
+		end
+	end
+end
+
+--"[SGO bb] <frame> <team> join event=go unit=12 def=armflash army=push x=300 z=420 armyx=900 armyz=1400" (order 85):
+--a new unit sent to the army (go: where it is, where the army is) and arrived (in: frames, since it went)
+function MilitaryTM:joinText(behaviour, event, frame, x, z)
+	if not DebugGM.BLACKBOX then
+		return
+	end
+	local text
+	if event == "go" then
+		behaviour.joinFrame = frame
+		text = string.format(
+			"event=go unit=%d def=%s army=%s x=%d z=%d armyx=%d armyz=%d",
+			behaviour.id or 0,
+			behaviour.UNIT.name or "?",
+			self.gatherX and "gather" or self.army,
+			x or 0,
+			z or 0,
+			self.POST_X[JOIN_KEY] or 0,
+			self.POST_Z[JOIN_KEY] or 0
+		)
+	else
+		text = string.format(
+			"event=in unit=%d def=%s army=%s x=%d z=%d frames=%d",
+			behaviour.id or 0,
+			behaviour.UNIT.name or "?",
+			self.gatherX and "gather" or self.army,
+			x or 0,
+			z or 0,
+			frame - (behaviour.joinFrame or frame)
+		)
+	end
+	DebugGM.BB(frame, self.teamId, "join", text)
 end
 
 --"[SGO bb] <frame> <team> spread units=20 cells=12 near=10 metal=1800 wmax=2.80 wmin=1.00 maxcell=812 builder=40
@@ -1590,7 +1660,7 @@ end
 --GATHER_REACH of it, or after GATHER_SECONDS. While it gathers the vote is made again at every turn: another target
 --that wins takes its place, with its gather point (the time of the gather goes on); none, or what gatherFalls says, and
 --the gather falls (a line push cancel). After the start the target stays (order 67, pandaro). The army goes there whole
---(push); the units out after it wait on the line (WAIT_KEY). While none goes nor gathers, a line pushwait with the
+--(push); the units out after it go to the army (JOIN_KEY, order 85). While none goes nor gathers, a line pushwait with the
 --first reason that stops it (pushWait); a line pushvote at every choice of the target (pushVoteLine)
 function MilitaryTM:pushStart(frame)
 	if self.PUSH then
@@ -1632,12 +1702,11 @@ function MilitaryTM:pushStart(frame)
 	self:pushNeeds(T)
 	LINE.killedAll, LINE.lostAll, LINE.arriveFrame = 0, 0, nil --of this push (the black box)
 	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = self:pushPoint(T.x, T.z)
-	--order 58: the post of who waits is one at once, not only at the next lookPosts (React runs between)
-	local buildingstm = self.ai.buildingstm
-	local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
-	if x and not self.POST_ORDER[WAIT_KEY] then
-		self.postCount = self:addPost(self.postCount, WAIT_KEY, x, z)
-		self.POST_ORDER[WAIT_KEY] = self.postCount
+	--order 58: the post of who goes to the army is one at once, not only at the next lookPosts (React runs between)
+	local x, z = self:armyAt()
+	if x and not self.POST_ORDER[JOIN_KEY] then
+		self.postCount = self:addPost(self.postCount, JOIN_KEY, x, z)
+		self.POST_ORDER[JOIN_KEY] = self.postCount
 	end
 	self:armyTo(LINE, "push", "vantaggio", frame, estimate, 0)
 	local seen = self.pushScoutState == "arrived" and "yes"

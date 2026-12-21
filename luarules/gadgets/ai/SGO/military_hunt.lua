@@ -9,7 +9,7 @@
 --Who goes (huntUnits), the units added one at a time until the metal of the hunters is HUNT_TIMES the metal of the blob
 --(seen and guessed) or more and their number HUNT_TIMES its units or more (order 84), and not one more (order 65,
 --pandaro: twice the metal estimated; before, an estimate a bit over 1): first the units of the army never at their
---place yet (out of the lab: inLine), the ones that wait on the line while it pushes (order 59), and all of it while it
+--place yet (out of the lab: inLine), the ones that go to it while it gathers or pushes (order 85), and all of it while it
 --stands back, each only to the blob that lacks hunters closest to it (order 84, huntClosest); then the ones of the line
 --behind it and away from their place, then the ones in the line and the scouts of the ground that are armed (order 71:
 --not a plane, a radar plane, one with a squad or on the trip of a push), the first to arrive first (order 84: the
@@ -43,8 +43,8 @@
 
 local CHASE_SPEED = 0.95 --@tune 0.8 1.1 part of the speed of the blob from which a unit in the line hunts it past the line (order 40)
 local HUNT_TIMES = 2 --the metal of the hunters, times the one of the blob, from which no more go (order 65, pandaro), and the hunt goes (order 71)
-local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who waits while the army pushes -2
-local FRONT_KEY, WAIT_KEY = 0, -2
+local FIRST_KEY = -3 --the post of the first hunt: the army 0, a building -1, who goes to the army -2
+local FRONT_KEY, JOIN_KEY = 0, -2
 
 local NONE = {} ---@type table[]
 local HUGE = math.huge
@@ -384,7 +384,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 						pushes = pushes + 1
 						PUSH[pushes] = behaviour
 					end
-				elseif front and (self.backX or not behaviour.inLine) or post == WAIT_KEY then
+				elseif front and (self.backX or not behaviour.inLine) or post == JOIN_KEY then
 					if self:huntClosest(SQUAD.mtype, unitX, unitZ) == blobId then
 						labs = labs + 1
 						LAB[labs] = behaviour
