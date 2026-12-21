@@ -49,6 +49,8 @@ local RADAR_LEAST = 1000 --@tune 500 2000 elmos of radar from which a building o
 --ADVANTAGE_EVEN more: about 1 while both are small. The user: ahead, no towers; behind, towers, and the eco before the
 --army
 local ADVANTAGE_EVEN = 300 --@tune 150 600
+--order 82 (pandaro): one nano turret of the base for every NANO_INCOME of metal income, the same for every side (nanoRoom)
+local NANO_INCOME = 10 --@tune 5 20
 --curves from 0 to 1 of a datum x. linear: 0 at from, 1 at to; inverse: the other way; soft: as linear, smooth at both
 --ends; logistic: 1/2 at mid, slope the steepness. floor (optional) is the least a curve gives: over 0, it is no veto;
 --ceiling (optional, 1 if not given) the most, for an option inside another (the hold in military:defense).
@@ -114,14 +116,15 @@ local OPTIONS = {
 		job = "buildpower",
 		pending = 2,
 		CONSIDERATIONS = { --STAI _nano_: (E.full > 0.3 and M.full > 0.3 and M.income > 10 and E.income > 100) or
-			--(no nano and M.income > 10 and E.income > 60)
+			--(no nano and M.income > 10 and E.income > 60); order 82 (pandaro): not the metal stored, and one nano
+			--turret for every NANO_INCOME of metal income
 			{ input = "metalIncome", curve = "soft", from = 8, to = 12 },
+			{ input = "nanoRoom", curve = "linear", from = 0, to = 1 },
 			{
 				any = {
 					{
 						all = {
 							{ input = "energyLevel", curve = "linear", from = 0.25, to = 0.35 },
-							{ input = "metalLevel", curve = "linear", from = 0.25, to = 0.35 },
 							{ input = "energyIncome", curve = "soft", from = 90, to = 110 },
 						},
 					},
@@ -290,6 +293,7 @@ local INPUT_ORDER = {
 	"converted",
 	"aconverted",
 	"nanos",
+	"nanoRoom",
 	"defences",
 	"builders",
 	"scouts",
@@ -1002,6 +1006,10 @@ end
 
 function INPUTS.nanos(self)
 	return countOf(self, "nano")
+end
+
+function INPUTS.nanoRoom(self) --the nano turrets of the base that the metal income still wants (NANO_INCOME)
+	return self:Input("metalIncome") / NANO_INCOME - self:Input("nanos")
 end
 
 function INPUTS.defences(self)

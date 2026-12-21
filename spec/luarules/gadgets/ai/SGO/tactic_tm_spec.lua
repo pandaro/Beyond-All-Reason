@@ -249,6 +249,33 @@ describe("SGO TacticTM", function()
 		end)
 	end)
 
+	-- order 82 (pandaro): one nano turret of the base for every 10 of metal income, the metal stored not asked
+	describe("the nano turrets (buildpower)", function()
+		local frame = 0
+		local function wanted(metalIncome, nanos, metal)
+			world.ai.buildingstm.CountOf = function(_, defID)
+				return defID == ids.armnanotc and nanos or 0
+			end
+			world.metal, world.energy = metal, 1000
+			world.flows.metal.income, world.flows.energy.income = metalIncome, 200
+			frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
+			turnAt(frame)
+			return intent("buildpower").score > 0
+		end
+
+		it("one is wanted with 25 of income and 2 nanos", function()
+			assert.is_true(wanted(25, 2, 500))
+		end)
+
+		it("none with 25 of income and 3 nanos", function()
+			assert.is_false(wanted(25, 3, 500))
+		end)
+
+		it("one is wanted with the metal storage empty and the energy full", function()
+			assert.is_true(wanted(25, 2, 0))
+		end)
+	end)
+
 	describe("the storages and the converters", function()
 		it(
 			"a metal storage is due with the metal over 90%, its income over 20 and the energy income over 200, one",
