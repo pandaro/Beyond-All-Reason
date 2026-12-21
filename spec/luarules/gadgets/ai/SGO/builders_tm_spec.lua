@@ -1788,6 +1788,16 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.matches("radar who=hunt kind=hunt unit=20", world.echoes[#world.echoes])
 			end)
 
+			-- order 84: near our building of the post, its reach to the last sight
+			it("near our building: on the way to it, at most the reach from the point", function()
+				local reach = world.DEFS[ids.armrad].radarDistance
+				local nearX = 550 + 2 * reach
+				assert.same({ builder, false }, { builderstm:HuntRadar(550, 300, nearX, 300) })
+				local x, z = builder.x, builder.z
+				assert.is_true((x - 550) ^ 2 + (z - 300) ^ 2 < reach * reach)
+				assert.is_true(x > 550 + reach / 2) -- toward the building
+			end)
+
 			it("the point covered by a radar: nothing", function()
 				assert.same({ nil, true }, { builderstm:HuntRadar(400, 300) })
 				assert.is_nil(builder.job)

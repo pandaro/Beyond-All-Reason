@@ -308,7 +308,8 @@ describe("SGO military_hunt", function()
 			assert.same({ 0, 0, -3, -3 }, posts())
 			world.blobs.G = {}
 			hunt(200)
-			hunt(200 + militarytm.QUIET_FRAMES)
+			world.covered = { [cell(3, 2)] = true } -- where it was, seen and empty: gone (order 84)
+			hunt(210)
 			backToFront()
 			assert.same({ { 0, 0, 0, 0 }, true }, { posts(), list[3].inLine })
 			assert.is_table(BLOB)
@@ -390,14 +391,18 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home x=384 z=700 passed=no units=2 frames=100"))
 		end)
 
-		it("gone when the blob is lost for QUIET_FRAMES; a hunt waits where it was", function()
+		-- order 84: not by a time
+		it("gone when where the blob was is in our sight or radar and empty; a hunt waits where it was", function()
 			local BLOB = blob(7, 2, 2, 20)
 			hunt()
 			world.blobs.G = {}
 			assert.is_table(BLOB)
 			militarytm:lookPosts(200)
 			assert.same({ 384, 384 }, { militarytm.HUNTS[1].x, militarytm.HUNTS[1].z })
-			militarytm:lookPosts(200 + militarytm.QUIET_FRAMES) -- lost for QUIET_FRAMES (order 66)
+			militarytm:lookPosts(200 + militarytm.QUIET_FRAMES) -- not covered: it does not end
+			assert.equal(1, #militarytm.HUNTS)
+			world.covered = { [cell(2, 2)] = true }
+			militarytm:lookPosts(600)
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 			backToFront()
 			assert.same({ 0, 0, 0, 0 }, posts())
@@ -433,15 +438,18 @@ describe("SGO military_hunt", function()
 			assert.equal(0, #M.lines("hunt event=end"))
 		end)
 
-		it("gone when the blob on its cell has its own hunt", function()
+		it("lost when the blob on its cell has its own hunt; gone when that cell is seen and empty", function()
 			blob(7, 2, 2, 20)
 			hunt()
 			local OTHER = blob(9, 2, 2, 20) -- on the same cell, a hunt of its own
 			hunt(120)
 			assert.same({ 2, { -3, -3, -4, -4 } }, { #militarytm.HUNTS, posts() })
 			world.blobs.G = { OTHER }
-			hunt(150)
-			hunt(150 + militarytm.QUIET_FRAMES)
+			world.covered = { [cell(2, 2)] = true }
+			hunt(150) -- an enemy there: it stays
+			assert.equal(2, #militarytm.HUNTS)
+			OTHER.POS.x = 640 -- gone from the cell
+			hunt(160)
 			assert.same({ 1, 9 }, { #militarytm.HUNTS, militarytm.HUNTS[1].blobId })
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone"))
 		end)
@@ -498,7 +506,8 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=start .* line=2 push=0 force=114"))
 			world.blobs.G = {}
 			hunt(150)
-			hunt(150 + militarytm.QUIET_FRAMES)
+			world.covered = { [cell(2, 2)] = true }
+			hunt(160)
 			assert.same({ false, nil }, { scout.hunt, scout.post })
 		end)
 
@@ -618,39 +627,41 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("huntdead"))
 		end)
 
-		it("the blob lost: they stay at the control point; the hunt ends after QUIET_FRAMES", function()
+		-- order 84 (pandaro): in a cone of shadow, the point of the base closest to the last sight
+		it("the blob lost: at our building closest to where it was, armed or not; gone when seen and empty", function()
 			world.blobs.G = {}
 			militarytm:lookPosts(130)
-			assert.same({ 200, 100 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] }) -- that thing itself
-			assert.equal(1, #M.lines("hunt event=control key=%-3 x=200 z=100 why=lost"))
-			militarytm:lookPosts(130 + militarytm.QUIET_FRAMES - 1)
-			assert.equal(1, #militarytm.HUNTS)
+			assert.same({ 384, 300 }, { militarytm.POST_X[-3], militarytm.POST_Z[-3] }) -- the tower
+			assert.equal(1, #M.lines("hunt event=control key=%-3 x=384 z=300 why=lost"))
 			militarytm:lookPosts(130 + militarytm.QUIET_FRAMES)
+			assert.equal(1, #militarytm.HUNTS)
+			world.covered = { [cell(2, 2)] = true }
+			militarytm:lookPosts(500)
 			assert.equal(0, #militarytm.HUNTS)
-			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone .* control=11.0")) -- weak from 100, lost from 130 to 430
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=gone .* control=13.3")) -- from 100 to 500
 		end)
 
 		describe("the radar (order 68)", function()
-			local CALLS, builder, covered ---@type number[], table?, boolean
+			local CALLS, NEAR, builder, covered ---@type number[], number[], table?, boolean
 			before_each(function()
-				CALLS, builder, covered = {}, { id = 20 }, false
-				world.ai.builderstm.HuntRadar = function(_, x, z)
+				CALLS, NEAR, builder, covered = {}, {}, { id = 20 }, false
+				world.ai.builderstm.HuntRadar = function(_, x, z, nearX, nearZ)
 					CALLS[#CALLS + 1] = x
 					CALLS[#CALLS + 1] = z
+					NEAR[1], NEAR[2] = nearX, nearZ
 					return builder, covered
 				end
 			end)
 
-			it("the blob lost, the point not covered: a radar there, once a hunt", function()
+			-- order 84: the last sight, near our building of the post; at every turn while lost
+			it("the blob lost, where it was not covered: a radar that reaches it, asked at every turn", function()
 				world.blobs.G = {}
 				militarytm:lookPosts(130)
-				assert.same({ 200, 100 }, CALLS)
-				assert.equal(1, #M.lines("hunt event=radar key=%-3 x=200 z=100 cell=%d+ unit=20"))
-				blob(8, 2, 2, 127) -- back, and lost again: no other
+				assert.same({ { 384, 384 }, { 384, 300 } }, { CALLS, NEAR })
+				assert.equal(1, #M.lines("hunt event=radar key=%-3 x=384 z=384 cell=%d+ unit=20"))
+				builder = nil -- the builder dead: asked again
 				militarytm:lookPosts(160)
-				world.blobs.G = {}
-				militarytm:lookPosts(190)
-				assert.equal(2, #CALLS)
+				assert.equal(4, #CALLS)
 			end)
 
 			it("weak only: none", function()

@@ -27,14 +27,17 @@
 --(an embankment; a row of HUNT_SPACING between two units, across the way to the enemy). Order 84 (pandaro: the attack
 --by a gradient, not a yes or no): the post is the control point + r x (the wait point - the control point), r the
 --stake reached by the hunters assigned of the alliance (huntRatio): at 0 on the control point, at 1 on the wait point.
---With the blob lost (lost: huntNext does not find it) its post is that thing itself. Its line fights what comes as every line. A hunt goes to the blob past the line
---closest to its hunters at every turn if that has no hunt (huntSwitch). It ends when the blob is lost for
---QUIET_FRAMES (gone; it takes it again if it comes back), or the prey is dead (killed), or not past the line (home);
+--With the blob lost (lost: huntNext does not find it; order 84, pandaro: in a cone of shadow the hunters stand on the
+--point of their base closest to the last sight) its post is the finished building of the team closest to where it was
+--last (huntBuilding). Its line fights what comes as every line. A hunt goes to the blob past the line closest to its
+--hunters at every turn if that has no hunt (huntSwitch). It ends (order 84, pandaro: only with the enemy dead or out of
+--our territory) when the prey is dead (killed), or not past the line (home); the reviewer: lost, when where it was last
+--is in our sight or on our radar and empty (gone; it takes it again if it comes back), a fact, not a time;
 --then the post goes and its units go back to the front. A blob gone with another one on the cell
 --where it was last, not hunted, is the same group under another name (order 54ter): the hunt follows it. A line hunt
 --in the black box at the start, at every control (event=control, why weak or lost, with r, the wait point and the
---post), and at the end (with the seconds in control). Order 68: the blob lost, a radar near the control point if none reaches it, once a hunt
---(huntRadar). Order 70 (the black box only, the game does not change): at the control why=lost how many of the units of
+--post), and at the end (with the seconds in control). Order 68: the blob lost, a radar that reaches where it was last
+--if none does (order 84: at every turn, not once; huntRadar). Order 70 (the black box only, the game does not change): at the control why=lost how many of the units of
 --the prey are alive, in the los, on the radar, ghosts, in another blob; and a line huntdead when a unit of a hunt dies
 --(HuntDead)
 
@@ -101,18 +104,16 @@ function MilitaryTM:huntLook(frame)
 		local x, z = HUNT.x, HUNT.z ---@type number, number
 		local passed = true
 		if BLOB then
-			HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.lostFrame = BLOB.id, BLOB.POS.x, BLOB.POS.z, nil
+			HUNT.blobId, HUNT.blobX, HUNT.blobZ = BLOB.id, BLOB.POS.x, BLOB.POS.z
 			self:huntMark(HUNT, BLOB)
 			x, z = BLOB.POS.x, BLOB.POS.z
 			passed = buildingstm:Passed(x, z)
 			HUNT.passed, HUNT.x, HUNT.z = passed, x, z
 			HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
-		else --lost: the hunt waits for it QUIET_FRAMES (order 66)
-			HUNT.lostFrame = HUNT.lostFrame or frame
 		end
 		local how = (fronts == 0 and "noline")
 			or (not BLOB and self:huntKilled(HUNT) and "killed")
-			or (not BLOB and frame - HUNT.lostFrame >= MilitaryTM.QUIET_FRAMES and "gone")
+			or (not BLOB and self:huntEmpty(HUNT) and "gone")
 			or (BLOB and not passed and "home")
 		if how then
 			self:huntEnd(n, how, frame)
@@ -217,7 +218,7 @@ function MilitaryTM:huntSwitch(HUNT)
 	end
 	if best then
 		self.ai.blobsam:SetHunters(self.teamId, HUNT.blobId, 0, 0)
-		HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.lostFrame = best.id, best.POS.x, best.POS.z, nil
+		HUNT.blobId, HUNT.blobX, HUNT.blobZ = best.id, best.POS.x, best.POS.z
 		HUNT.IDS, HUNT.idCount = HUNT.IDS, 0
 	end
 end
@@ -524,16 +525,42 @@ function MilitaryTM:huntUnarmed(x, z)
 	return bestX, bestZ
 end
 
+--order 84 (the reviewer: any, armed or not, the point is the base): the finished building of the team closest to x, z;
+--its x, z, nil if none
+function MilitaryTM:huntBuilding(x, z)
+	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
+	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "BUILDING")) do
+		if CARD.finished and CARD.x then
+			local distance = Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
+			if distance < closest then
+				bestX, bestZ, closest = CARD.x, CARD.z, distance
+			end
+		end
+	end
+	return bestX, bestZ
+end
+
 --the control point of a hunt (order 71): half way between the last place known of its blob and our unarmed thing
---closest to it (huntUnarmed); with the blob lost, that thing itself; the wait point without one
+--closest to it (huntUnarmed); with the blob lost, our building closest to that place (order 84, huntBuilding); the
+--wait point without one
 function MilitaryTM:huntControlPoint(HUNT, why)
-	local x, z = self:huntUnarmed(HUNT.blobX, HUNT.blobZ)
+	local x, z ---@type number?, number?
+	if why == "lost" then
+		x, z = self:huntBuilding(HUNT.blobX, HUNT.blobZ)
+		return x or HUNT.x, z or HUNT.z
+	end
+	x, z = self:huntUnarmed(HUNT.blobX, HUNT.blobZ)
 	if not x then
 		return HUNT.x, HUNT.z
-	elseif why == "lost" then
-		return x, z
 	end
 	return (HUNT.blobX + x) / 2, (HUNT.blobZ + z) / 2
+end
+
+--order 84 (the reviewer: the lost enemy that never dies): where the blob was last is in our sight or on our radar now
+--(ScoutedAM:Known) and no blob of the ground is there: it is not there
+function MilitaryTM:huntEmpty(HUNT)
+	local i = self.ai.gridgm:RawPosToIndex(HUNT.blobX, HUNT.blobZ)
+	return i ~= nil and self.ai.scoutedam:Known(i, 0) and not self.ai.blobsam:BlobAt("G", i)
 end
 
 --order 84 (the reviewer): r, the stake reached by the hunters assigned of the alliance on the blob (BlobsAM:Hunters):
@@ -555,6 +582,9 @@ function MilitaryTM:huntControl(HUNT, why, frame, BLOB)
 	local x, z = self:huntControlPoint(HUNT, why)
 	local r = BLOB and self:huntRatio(BLOB) or 0
 	HUNT.pointX, HUNT.pointZ = x, z
+	if why == "lost" then --at every turn (order 84): till it is made
+		self:huntRadar(HUNT, frame)
+	end
 	HUNT.controlX, HUNT.controlZ = x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
 	local text = string.format("%.2f", r)
 	if why == old and text == HUNT.ratioText then
@@ -566,10 +596,6 @@ function MilitaryTM:huntControl(HUNT, why, frame, BLOB)
 		return
 	end
 	HUNT.control = why
-	if why == "lost" and not HUNT.radar then --once a hunt (order 68)
-		HUNT.radar = true
-		self:huntRadar(HUNT, frame)
-	end
 	local LINE = self.LINES[HUNT.key]
 	for n = 1, LINE and LINE.count or 0 do
 		LINE.MEMBERS[n].lineX = nil --they take their new place
@@ -604,18 +630,24 @@ function MilitaryTM:huntControlLine(HUNT, why, ratio, frame)
 	DebugGM.BB(frame, self.teamId, "hunt", line)
 end
 
---order 68 (pandaro: «if they vanish, cover the area with a radar»): the blob of the hunt lost, a radar near its control
---point if none reaches it (BuildersTM:HuntRadar). "[SGO bb] <frame> <team> hunt event=radar key=-3 x=292 z=370
---cell=6 unit=20": the builder that goes, none if no builder is free; no line if a radar reaches it
+--order 68 (pandaro: «if they vanish, cover the area with a radar»): the blob of the hunt lost, a radar that reaches
+--where it was last if none does (BuildersTM:HuntRadar; order 84: that place, not the control point; near our building
+--of the post, huntBuilding), asked at every turn while it is lost: no builder free, or the builder dead, it is asked
+--again. "[SGO bb] <frame> <team> hunt event=radar key=-3 x=292 z=370 cell=6 unit=20": where it was last, the builder
+--that goes, none if no builder is free (once until one goes); no line if a radar reaches it
 function MilitaryTM:huntRadar(HUNT, frame)
-	local builder, covered = self.ai.builderstm:HuntRadar(HUNT.controlX, HUNT.controlZ)
-	if covered or not DebugGM.BLACKBOX then
+	local x, z = HUNT.blobX, HUNT.blobZ
+	local builder, covered = self.ai.builderstm:HuntRadar(x, z, HUNT.pointX, HUNT.pointZ)
+	local none = not covered and not builder
+	if covered or none and HUNT.radarNone or not DebugGM.BLACKBOX then
+		HUNT.radarNone = none
 		return
 	end
-	local i = self.ai.gridgm:RawPosToIndex(HUNT.controlX, HUNT.controlZ) or 0
+	HUNT.radarNone = none
+	local i = self.ai.gridgm:RawPosToIndex(x, z) or 0
 	local text = "event=radar key=%d x=%d z=%d cell=%d unit=%s"
 	local unit = builder and tostring(builder.id) or "none"
-	DebugGM.BB(frame, self.teamId, "hunt", string.format(text, HUNT.key, HUNT.controlX, HUNT.controlZ, i, unit))
+	DebugGM.BB(frame, self.teamId, "hunt", string.format(text, HUNT.key, x, z, i, unit))
 end
 
 --back units of the push came back for a hunt in the base (order 54ter): a line push recall with how many came back

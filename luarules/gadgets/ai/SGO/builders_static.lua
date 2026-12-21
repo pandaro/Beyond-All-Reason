@@ -379,8 +379,12 @@ end
 --under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
 --(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
 --expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as
---expanderRadar). The builder, nil if none (none free, or no place); and true if a radar reaches x, z. A line radar
-function BuildersTM:HuntRadar(x, z)
+--expanderRadar). The builder, nil if none (none free, or no place); and true if a radar reaches x, z. A line radar.
+--Order 84: x, z where the blob was last; the radar goes on the free place closest to nearX, nearZ (our building of the
+--post of the hunt) from which its reach gets to x, z: the place of the outpost (PlacementTM:PlaceNear) closest to the
+--point of the way from x, z to nearX, nearZ at the reach from x, z (nearX, nearZ itself if within it); if that place does
+--not reach x, z, the one closest to x, z
+function BuildersTM:HuntRadar(x, z, nearX, nearZ)
 	local defID = self.DEFS.radar
 	if not defID then
 		return nil, false
@@ -412,11 +416,23 @@ function BuildersTM:HuntRadar(x, z)
 	if not best then
 		return nil, false
 	end
+	local pointX, pointZ = x, z
+	if nearX then
+		local far = math.sqrt((nearX - x) ^ 2 + (nearZ - z) ^ 2)
+		local part = far > reach and reach / far or 1
+		pointX, pointZ = x + (nearX - x) * part, z + (nearZ - z) * part
+	end
+	local placementtm = self.ai.placementtm
+	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, pointX, pointZ)
+	if key and (placeX - x) ^ 2 + (placeZ - z) ^ 2 >= reach * reach then
+		key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, best.id, best.UNIT, x, z)
+	end
 	self:release(best)
-	if not self:tryOutpost(best, "radar", x, z) then
+	if not key then
 		best:Wait()
 		return nil, false
 	end
+	best:Build("radar", key, defID, placeX, placeZ)
 	best.need = "radar"
 	self:radarLine(best, "hunt", "hunt", distance, 0)
 	return best, false
