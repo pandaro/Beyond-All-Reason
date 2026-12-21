@@ -253,12 +253,17 @@ describe("SGO military_targets", function()
 			end
 		)
 
-		it("boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; from 0 to 1 (no labs: order 69)", function()
-			local Boldness = militarytm.Boldness
-			assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
-			assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
-			assert.same({ 0, 1 }, { Boldness(0, 0, 0, 0, 0, -2), Boldness(1, 1, 1, 1, 1, 2) })
-		end)
+		it(
+			"boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; 0 at least, no cap (no labs: order 69; order 83)",
+			function()
+				local Boldness = militarytm.Boldness
+				assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
+				assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
+				assert.equal(0, Boldness(0, 0, 0, 0, 0, -2))
+				assert.near(1.4, Boldness(1, 1, 1, 1, 1, 2), 1e-9) -- over 1: no cap
+				assert.near(1.2, Boldness(2, 1, 2, 0, 1, 0), 1e-9) -- the alliance with the whole map
+			end
+		)
 
 		it("vote: with boldness 1 the distance does not count; with 0 the farthest is 0", function()
 			assert.same({ 1.5, 1.5, 0, 0.75 }, {
@@ -269,13 +274,11 @@ describe("SGO military_targets", function()
 			})
 		end)
 
-		it("the signals: mex, advantage, tech now, no labs; area and cover once a minute", function()
+		-- order 83 (pandaro): mex and area the quotas of the team times the ones of the alliance over the alliances
+		it("the signals: mex, area of the quotas, advantage, tech now, no labs; cover once a minute", function()
 			local alliesam, enemyam = world.ai.alliesam, world.ai.enemyam
 			alliesam.TEAMS = { SgoTeam.TEAM }
-			alliesam.List = function(_, _, key)
-				return key == "mex" and { { finished = true }, { finished = true }, { finished = false } } or {}
-			end
-			world.ai.ecoam.SPOTS = { { state = "enemy" }, { state = "enemy" }, { state = "free" } }
+			world.quotas = { [SgoTeam.TEAM] = { 1.2, 1, 0.7, 1 } } -- mex of the team, area, of the alliance
 			local PW, ZEUS = world.DEFS[world.ids.armpw], world.DEFS[world.ids.armzeus]
 			ZEUS.techLevel = 2
 			alliesam.ALL = { { finished = true, UNIT = PW }, { finished = true, UNIT = PW } }
@@ -285,12 +288,15 @@ describe("SGO military_targets", function()
 			end
 			building("armlab", 4, 3)
 			local BOLD = militarytm:boldSignals()
-			assert.same({ 0.5, 0.5 }, { BOLD.mex, BOLD.advantage })
+			assert.near(1.2 * 0.7 / 2, BOLD.mex, 1e-9) -- 0.84 over the 2 alliances
+			assert.same({ 0.5, 0.5 }, { BOLD.area, BOLD.advantage }) -- our half, at par: 0.5
+			world.quotas = { [SgoTeam.TEAM] = { 2, 2, 2, 2 } } -- the whole map: 2, no cap
+			assert.same({ 2, 2 }, { militarytm:boldSignals().mex, BOLD.area })
 			assert.is_nil(BOLD.labs) -- order 69
 			assert.equal(-1, BOLD.tech) -- 1 against 2
 			world.covered = { [cell(1, 1)] = true, [cell(2, 1)] = true, [cell(3, 1)] = true }
 			assert.is_true(militarytm:lookBoldness(100))
-			assert.same({ 3 / 12, 8 / 12 }, { BOLD.cover, BOLD.area }) -- rows 1 and 2 behind the line
+			assert.equal(3 / 12, BOLD.cover)
 			world.covered = {}
 			assert.is_false(militarytm:lookBoldness(100 + 1799))
 			assert.equal(3 / 12, BOLD.cover)

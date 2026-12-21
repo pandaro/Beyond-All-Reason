@@ -1793,8 +1793,10 @@ function MilitaryTM:pushVoteLine(event, frame)
 	DebugGM.BB(frame, self.teamId, "pushvote", line)
 end
 
---"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=1.00 boldness=0.56" once a minute (order 67, at lookBoldness): the signals of the boldness, the target one of the target of
---the push or of the gather (none: -, and the boldness without it)
+--"[SGO bb] <frame> <team> boldness mex=0.50 advantage=0.40 area=0.30 cover=0.60 tech=0.00 target=1.00 boldness=0.56
+--mexq=1.00 areaq=1.00 allymexq=1.00 allyareaq=1.00" once a minute (order 67, at lookBoldness): the signals of the
+--boldness, the target one of the target of the push or of the gather (none: -, and the boldness without it); the
+--quotas of the team and of the alliance of mex and area (order 83)
 function MilitaryTM:boldnessLine(frame)
 	if not DebugGM.BLACKBOX or frame < (self.boldLineFrame or -math.huge) + Toolbox.MINUTE then
 		return
@@ -1806,6 +1808,7 @@ function MilitaryTM:boldnessLine(frame)
 	local target = T and T.target or 0
 	local bold = MilitaryTM.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech)
 	local text = "mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s boldness=%.2f"
+		.. " mexq=%.2f areaq=%.2f allymexq=%.2f allyareaq=%.2f"
 	local line = string.format(
 		text,
 		B.mex,
@@ -1814,7 +1817,11 @@ function MilitaryTM:boldnessLine(frame)
 		B.cover,
 		B.tech,
 		T and string.format("%.2f", target) or "-",
-		bold
+		bold,
+		B.mexQ,
+		B.areaQ,
+		B.allyMexQ,
+		B.allyAreaQ
 	)
 	DebugGM.BB(frame, self.teamId, "boldness", line)
 end

@@ -41,11 +41,12 @@ shard_include("utility")
 --  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), at ENTER at
 --  least if an enemy tower known covers the point (towerAt), as before; one that builds only with a builder of the
 --  push (pushBuilder);
---  boldness, from 0 to 1 = (mex + advantage + area + cover + target + tech) / 5 (boldSignals): mex our
---  extractors finished (of the alliance) over them and the enemy ones (EcoAM, the spots of the enemy); advantage the
+--  boldness, 0 at least, no cap (order 83, pandaro: everything measured) = (mex + advantage + area + cover + target +
+--  tech) / 5 (boldSignals): mex the quota of the extractors of the team times the one of the alliance over the
+--  alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team balanced with the
+--  ones of the alliance; ControlAM:Quotas, control_quota.lua; at par, our half, 0.5); advantage the
 --  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
---  the pile); area the cells behind our line (Passed) over the cells our builder of the faction reaches from the base;
---  cover the cells in our radar or sight over all (area and cover once a minute: lookBoldness); target 1 with no enemy
+--  the pile); cover the cells in our radar or sight over all (once a minute: lookBoldness); target 1 with no enemy
 --  there, else 1 - 1 / success, 0 at least; tech the level
 --  of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1 with
 --  none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
@@ -88,6 +89,8 @@ function MilitaryTM:initTargets()
 	self.BLOB_SPEED = {} ---@type table<integer, number> blob ID -> its speed, for a vote (enemyArrival)
 	--the signals of the boldness (boldSignals), area and cover once a minute (lookBoldness, at frame)
 	self.BOLD = { mex = 0, advantage = 0, area = 0, cover = 0, tech = 0, frame = -math.huge }
+	--order 83: the quotas of the team and of the alliance the signals mex and area come from (ControlAM:Quotas)
+	self.BOLD.mexQ, self.BOLD.areaQ, self.BOLD.allyMexQ, self.BOLD.allyAreaQ = 0, 0, 0, 0
 end
 
 --the candidate of the cell i, a new one if it has none; its point the centre of the cell until a thing gives another
@@ -382,9 +385,9 @@ function MilitaryTM.Trust(age, time, arrival)
 	return part * arrival / (arrival + age)
 end
 
---the boldness from its signals (see the top), from 0 to 1
+--the boldness from its signals (see the top), 0 at least; no cap (order 83, pandaro)
 function MilitaryTM.Boldness(mex, advantage, area, cover, target, tech)
-	return mathMin(1, mathMax(0, (mex + advantage + area + cover + target + tech) / 5))
+	return mathMax(0, (mex + advantage + area + cover + target + tech) / 5)
 end
 
 --the vote of log and split
@@ -491,22 +494,13 @@ end
 
 --the signals of the boldness but target (see the top), in BOLD; area and cover of the last lookBoldness
 function MilitaryTM:boldSignals()
-	local BOLD, alliesam, enemyam = self.BOLD, self.ai.alliesam, self.ai.enemyam
-	local mex, ours, oursLevel = 0, 0, 0
-	for _, team in ipairs(alliesam.TEAMS) do
-		for _, CARD in ipairs(alliesam:List(team, "mex")) do
-			mex = mex + (CARD.finished and 1 or 0)
-		end
-	end
+	local BOLD, alliesam, enemyam, controlam = self.BOLD, self.ai.alliesam, self.ai.enemyam, self.ai.controlam
+	local ours, oursLevel = 0, 0
 	for _, CARD in ipairs(alliesam.ALL) do
 		local UNIT = CARD.UNIT
 		if CARD.finished and UNIT and isArmy(UNIT) then
 			ours, oursLevel = ours + UNIT.metalCost, oursLevel + UNIT.metalCost * level(UNIT)
 		end
-	end
-	local theirMex = 0
-	for _, SPOT in ipairs(self.ai.ecoam.SPOTS or {}) do
-		theirMex = theirMex + (SPOT.state == "enemy" and 1 or 0)
 	end
 	local theirs, theirsLevel = 0, 0
 	for _, ENEMY in ipairs(enemyam.LIST) do
@@ -519,35 +513,31 @@ function MilitaryTM:boldSignals()
 		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
 	end
 	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
-	BOLD.mex = mex + theirMex > 0 and mex / (mex + theirMex) or 0
+	local mexQ, areaQ, allyMexQ, allyAreaQ = controlam:Quotas(self.teamId)
+	local alliances = controlam:Alliances()
+	BOLD.mexQ, BOLD.areaQ, BOLD.allyMexQ, BOLD.allyAreaQ = mexQ, areaQ, allyMexQ, allyAreaQ
+	BOLD.mex = mexQ * allyMexQ / alliances
+	BOLD.area = areaQ * allyAreaQ / alliances
 	BOLD.advantage = ours + army > 0 and ours / (ours + army) or 0
 	local oursTech = ours > 0 and oursLevel / ours or 1
 	BOLD.tech = oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 	return BOLD
 end
 
---area and cover of the boldness (see the top), once a minute; true if made again
+--the cover of the boldness (see the top), once a minute; true if made again. Order 83: the area is a quota now
+--(boldSignals)
 function MilitaryTM:lookBoldness(frame)
 	local BOLD = self.BOLD
 	if frame < BOLD.frame + Toolbox.MINUTE then
 		return false
 	end
 	BOLD.frame = frame
-	local grid, buildingstm, mapgm = self.ai.gridgm, self.ai.buildingstm, self.ai.mapgm
-	local FACTION = self.ai.builderstm.FACTION ---@type table?
-	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
-	local baseX, baseZ = buildingstm:BaseCentre()
-	local allyId, behind, reached, covered = self.ai.allyId, 0, 0, 0
+	local grid, allyId, covered = self.ai.gridgm, self.ai.allyId, 0
 	for i = 1, grid.gridArea do
 		local POS = grid.CELLS[i].POS
-		if UNIT and baseX and mapgm:Reachable(UNIT.mtype, baseX, baseZ, POS.x, POS.z) then
-			reached = reached + 1
-			behind = behind + (buildingstm:Passed(POS.x, POS.z) == true and 1 or 0)
-		end
 		local seen = Spring.IsPosInLos(POS.x, POS.y, POS.z, allyId) or Spring.IsPosInRadar(POS.x, POS.y, POS.z, allyId)
 		covered = covered + (seen and 1 or 0)
 	end
-	BOLD.area = reached > 0 and behind / reached or 0
 	BOLD.cover = covered / grid.gridArea
 	return true
 end
