@@ -66,6 +66,7 @@ function LabsTM:Init()
 	self.nextRetry = RETRY_FRAMES ---@type integer
 	self.HELD = { false, false } ---@type boolean[] by level (1, 2): its labs wait (hold)
 	self.HELD_FRAME = { 0, 0 } ---@type integer[] since when
+	self.heldByT2 = false ---@type boolean the T1 labs wait for the advanced lab (T1LabsHeld): their release has a line
 	---@type table<string, number>
 	self.counts = {
 		idle = 0,
@@ -332,11 +333,13 @@ end
 --switch: the order reaches the lab later); in every turn, not on the events. The lines [SGO t2] hold and release, with
 --level=1. Order 72 (pandaro): the same for our labs of level 2 but the ones of planes while TacticTM:T2LabsHeld (our lab
 --of level 3 under way), level=2. Order 75 (pandaro): the T1 labs wait too in the opening while the team stalls
---(TacticTM:OpeningPause), with no line t2 (TacticTM writes openpause)
+--(TacticTM:OpeningPause), with no line t2 (TacticTM writes openpause); the release after a hold for the level 2 has
+--its line (order 82)
 function LabsTM:hold(frame)
 	local tactictm = self.ai.tactictm
 	local t2 = tactictm:T1LabsHeld()
-	self:holdLevel(frame, 1, t2 or tactictm:OpeningPause() ~= nil, not t2)
+	self:holdLevel(frame, 1, t2 or tactictm:OpeningPause() ~= nil, not (t2 or self.heldByT2))
+	self.heldByT2 = t2
 	self:holdLevel(frame, 2, tactictm:T2LabsHeld())
 end
 
