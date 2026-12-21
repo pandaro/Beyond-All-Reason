@@ -140,6 +140,19 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.equal(count, #world.echoes)
 	end)
 
+	it("knows team 0 as a team of the alliance (the 83-guarda: its lane was empty)", function()
+		local alliesam = world.ally.alliesam
+		alliesam.TEAMS = { 0, OURS }
+		start(0, 1, 2)
+		start(OURS, 1, 5)
+		alliesam.STARTS[0], alliesam.STARTS[OURS] = world.starts[0], world.starts[OURS]
+		enemyam.STARTS = { [3] = world.grid.CELLS[cell(8, 3)].POS }
+		assert.equal(1, control:LaneCode(0, cell(1, 1)))
+		assert.equal(0, control:CellTeam(cell(1, 1)))
+		assert.is_true(control:TerritoryCells(0) > 0)
+		assert.is_true(control:Neighbours(0)[OURS] > 0)
+	end)
+
 	it("counts the alliances at the start: ours and the one of the enemy", function()
 		assert.equal(2, control:Alliances())
 	end)

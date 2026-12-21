@@ -25,6 +25,7 @@ shard_include("debug_gm")
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
 local HUGE = math.huge
+local NONE = -1 --the label of a cell with no team: team 0 is a team
 
 local spGetUnitPosition = Spring.GetUnitPosition
 
@@ -108,7 +109,7 @@ end
 function ControlAM:initQuota()
 	local grid = self.ai.gridgm
 	--the closest source of the alliance and of the enemy of every cell: its distance squared, its place; the team of
-	--the one of the alliance (0: none)
+	--the one of the alliance (NONE: none)
 	self.OUR_D, self.OUR_X, self.OUR_Z, self.LABEL = {}, {}, {}, {} ---@type number[], number[], number[], integer[]
 	self.ENEMY_D, self.ENEMY_X, self.ENEMY_Z = {}, {}, {} ---@type number[], number[], number[]
 	self.FILL = {} ---@type integer[] the queue of the fill
@@ -223,9 +224,9 @@ function ControlAM:lanes()
 	for i = 1, grid.gridArea do
 		local team = LABEL[i]
 		local list = NEIGHBOURS[i]
-		for k = 1, team > 0 and #list or 0 do
+		for k = 1, team ~= NONE and #list or 0 do
 			local other = LABEL[list[k]]
-			local CODE = other > 0 and other ~= team and CODES[other]
+			local CODE = other ~= NONE and other ~= team and CODES[other]
 			if CODE and CODE[i] == 0 then --i is on the border of other: of both
 				CODE[i] = 2
 				CODES[team][i] = 3
@@ -266,7 +267,7 @@ function ControlAM:lookTerritory()
 	local grid = self.ai.gridgm
 	local OD, ED, LABEL, HELD = self.OUR_D, self.ENEMY_D, self.LABEL, self.HELD
 	for i = 1, grid.gridArea do
-		OD[i], ED[i], LABEL[i] = HUGE, HUGE, 0
+		OD[i], ED[i], LABEL[i] = HUGE, HUGE, NONE
 	end
 	self:seedAllies()
 	self:seedEnemies()
@@ -327,7 +328,7 @@ end
 function ControlAM:CellTeam(i) --the team of the closest building of the alliance to the cell i; nil if none
 	self:territoryCheck()
 	local team = self.LABEL[i]
-	return team > 0 and team or nil
+	return team ~= NONE and team or nil
 end
 
 function ControlAM:TerritoryVersion()
@@ -432,7 +433,7 @@ function ControlAM:lookQuota()
 	local contested, contestedValue = 0, 0
 	for i = 1, grid.gridArea do
 		local team = self.LABEL[i]
-		if self.HELD[i] and team > 0 and (not NETWORKS or NETWORKS:Get(i) > 0) then
+		if self.HELD[i] and team ~= NONE and (not NETWORKS or NETWORKS:Get(i) > 0) then
 			local value = 1
 			if B.foesCount > 0 then
 				local POS = grid.CELLS[i].POS
