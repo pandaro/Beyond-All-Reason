@@ -529,6 +529,37 @@ describe("SGO EnemyAM", function()
 			assert.same({ nil, 0, 100 }, { setOf(40), #enemyam.LIST, (enemyam:PileMetal()) }) -- known: in the pile
 		end)
 
+		it("is in the memory after HIT_FRAMES, in the cell of its last hit, until seen (order 85)", function()
+			world.frame = 1000
+			hitBy(40, "tank", LAND)
+			world:place(40, "tank", ENEMY, 2) -- it went away
+			world.frame = 1300
+			enemyam:Update()
+			assert.same({ LAND, { 40 } }, { enemyam.MEMORY[40].INDEX, enemyam.MEMORY_CELLS:Get(LAND).IDS })
+			assert.same({ LAND }, enemyam.MEMORY_CELLS.LIST)
+			see("UnitEnteredLos", 40)
+			assert.same({ "los", {}, 0 }, { setOf(40), enemyam.MEMORY_CELLS.LIST, (enemyam:PileMetal()) })
+			assert.is_nil(enemyam.MEMORY[40])
+		end)
+
+		it("in the memory: PileMetal as the pile, the cell to explore, still seen (order 85)", function()
+			local scoutedam = world.ally.scoutedam
+			world.inLos = function()
+				return true
+			end
+			world.frame = 6000
+			scoutedam:Update() -- every cell seen at 6000
+			world.inLos = function()
+				return false
+			end
+			world.frame = 9000
+			hitBy(40, "tank", LAND)
+			world.frame = 9300
+			enemyam:Update()
+			assert.same({ 100, 1 }, { enemyam:PileMetal() })
+			assert.same({ 5401, true, 3300 }, { scoutedam:Age(LAND), scoutedam:Seen(LAND), scoutedam:Age(2) })
+		end)
+
 		it("stays, a building, until it dies", function()
 			hitBy(41, "turret", LAND)
 			assert.same({ nil, "turret" }, { setOf(41), enemyam.STATICS[41].UNIT.name })

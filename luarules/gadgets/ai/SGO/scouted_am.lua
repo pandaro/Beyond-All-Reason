@@ -88,6 +88,16 @@ function ScoutedAM:Age(i) --the frames since the cell i was last seen, the whole
 	return self.game:Frame() - self.SCOUTED:Get(i)
 end
 
+--order 85: the cell i is to be explored again (a unit of the memory of EnemyAM was last there): seen longer than
+--UNSCOUTED_AGE ago, at the start of the game at most, and Seen stays true (the vote of the push does not change, order
+--67). Nothing for a cell never seen
+function ScoutedAM:Unscout(i)
+	local seen = self.SCOUTED:Get(i)
+	if seen > 0 then
+		self.SCOUTED:Set(i, math.max(1, math.min(seen, self.game:Frame() - UNSCOUTED_AGE - 1)))
+	end
+end
+
 function ScoutedAM:Seen(i) --the cell i was ever seen (order 67: a target never seen is no candidate)
 	return self.SCOUTED:Get(i) > 0
 end

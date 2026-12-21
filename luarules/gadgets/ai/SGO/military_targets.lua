@@ -509,7 +509,8 @@ function MilitaryTM:boldSignals()
 			theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
 		end
 	end
-	for _, UNIT in pairs(enemyam.PILE_UNIT or {}) do
+	for _, GONE in pairs(enemyam.MEMORY or {}) do
+		local UNIT = GONE.UNIT
 		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
 	end
 	local army = enemyam:ArmyMetal() + enemyam:PileMetal()

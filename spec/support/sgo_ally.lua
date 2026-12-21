@@ -461,6 +461,9 @@ function SgoAlly.new(file, className, sideX, sideZ)
 
 	world.env = env
 	world.ally = newAlly(world)
+	if file ~= "scouted_am" then -- the real ScoutedAM: EnemyAM puts the cells of its memory to be explored again
+		SgoAlly.add(world, "scouted_am", "ScoutedAM")
+	end
 	return SgoAlly.add(world, file, className), world
 end
 
