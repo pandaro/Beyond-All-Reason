@@ -553,15 +553,13 @@ describe("SGO ArmyGM", function()
 		local solar = known(building("armsolar", { energyMake = 1, energyUpkeep = -20, energyStorage = 50 }))
 		local mex = known(building("armmex", { extractsMetal = 0.001, energyUpkeep = 3, metalStorage = 75 }))
 		local wind = known(building("armwin", { windGenerator = 25 }))
-		local maker = known(building("armmakr", {
-			params = { energyconv_capacity = "70", energyconv_efficiency = "0.5" },
-		}))
+		local maker = known(building("armmakr", { params = { energyconv_capacity = "70" } }))
 		local radar = known(building("armrad", { radarDistance = 2100, sonarDistance = 5, radarDistanceJam = 7 }))
 
-		assert.same({ 21, 0, 50 }, { solar.energyMake, solar.energyUse, solar.energyStorage })
-		assert.same({ 0.001, 0, 3, 75 }, { mex.extractsMetal, mex.energyMake, mex.energyUse, mex.metalStorage })
+		assert.same({ 21, 50 }, { solar.energyMake, solar.energyStorage })
+		assert.same({ 0.001, 0, 75 }, { mex.extractsMetal, mex.energyMake, mex.metalStorage })
 		assert.equal(25, wind.windGenerator)
-		assert.same({ 70, 35, 0 }, { maker.energyConv, maker.metalConv, wind.metalConv })
+		assert.same({ 70, 0 }, { maker.energyConv, wind.energyConv })
 		assert.same({ 2100, 5, 7 }, { radar.radarDistance, radar.sonarDistance, radar.radarDistanceJam })
 		assert.same({ 400, 600 }, { radar.sightDistance, radar.airSightDistance })
 	end)
@@ -739,7 +737,7 @@ describe("SGO ArmyGM", function()
 		end)
 	end)
 
-	it("keeps the metal of every feature, and the unit it is the wreck of", function()
+	it("keeps the metal and the energy of every feature", function()
 		local FEATURES = newArmy({}, {
 			features = {
 				{
@@ -748,9 +746,8 @@ describe("SGO ArmyGM", function()
 					energy = 0,
 					reclaimable = true,
 					blocking = true,
-					customParams = { fromunit = "armpw" },
 				},
-				{ name = "rock", metal = 5, energy = 1, reclaimable = true, blocking = false, customParams = {} },
+				{ name = "rock", metal = 5, energy = 1, reclaimable = true, blocking = false },
 			},
 		}).FEATURES
 
@@ -760,10 +757,8 @@ describe("SGO ArmyGM", function()
 			energy = 0,
 			reclaimable = true,
 			blocking = true,
-			unitName = "armpw",
 		}, FEATURES.armpw_dead)
 		assert.same({ 5, 1, false }, { FEATURES.rock.metal, FEATURES.rock.energy, FEATURES.rock.blocking })
-		assert.is_nil(FEATURES.rock.unitName)
 	end)
 
 	it("marks as raider the army of the ground fast and cheap for its level and mtype, that hits the ground", function()

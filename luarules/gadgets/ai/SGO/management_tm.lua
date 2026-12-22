@@ -21,7 +21,7 @@ ManagementTM = class(Chooser)
 --75% of the storage
 local ENERGY_ASK = 1.1 --@tune 1 1.3
 local ENERGY_FULL = 0.75 --@tune 0.5 0.9
-ManagementTM.ENERGY_ASK, ManagementTM.ENERGY_FULL = ENERGY_ASK, ENERGY_FULL
+ManagementTM.ENERGY_FULL = ENERGY_FULL
 --order 58 (pandaro): with a fusion of ours finished and alive, the energy of level 1 only under FUSION_ENERGY_LOW of the
 --storage (energyWanted), and only the solar; with an eco builder of level 2 alive the converters of level 1 only over
 --T2_CONVERTER_FULL (converterOver)

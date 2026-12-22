@@ -50,7 +50,7 @@ local FAR = 2 ^ 30 --the distance of a passable square before the scans
 local LAND, SEA = 1, 2 --the kinds of the squares and of the zones
 local KIND_NAMES = { "land", "sea" }
 
-ZonesGM.REF, ZonesGM.PARAMS, ZonesGM.MERGE_SIZE = REF, PARAMS, MERGE_SIZE
+ZonesGM.PARAMS, ZonesGM.MERGE_SIZE = PARAMS, MERGE_SIZE
 
 --the parameter name for the values of a map in PROFILE
 local function parameter(name, PROFILE)

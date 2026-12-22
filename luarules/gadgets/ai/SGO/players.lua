@@ -19,7 +19,6 @@ local MAX_EVENTS = 256 --kept, the oldest go
 local MOD_OPTIONS = Spring.GetModOptions and Spring.GetModOptions() or {}
 local EVENT_OPTION = tostring(MOD_OPTIONS.sgo_event_lines) == "1"
 
-Players.ENERGY_FIRST = ENERGY_FIRST
 Players.MAX_EVENTS = MAX_EVENTS
 
 --the kind of a lab from the movement of the units it makes (ArmyGM.mtypeOf)

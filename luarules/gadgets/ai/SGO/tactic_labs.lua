@@ -15,7 +15,6 @@ local LAB_CONSIDERATIONS = {
 	{ input = "vote", curve = "linear", from = 0, to = 1 },
 	{ input = "reach", curve = "linear", from = 0, to = 0.5 },
 }
-TacticTM.LAB_CONSIDERATIONS = LAB_CONSIDERATIONS
 local HOVER_WEIGHT = 0.05 --@tune 0.025 0.1
 local LAB_RECHECK = 900 --@tune 450 1800 frames between two choices of another lab, while no lab of ours reaches the targets
 --order 15: a lab spends at most what its units take to come out (Comet, with 34 nanos: a bot of 54 metal started every

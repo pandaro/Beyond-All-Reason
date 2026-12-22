@@ -215,13 +215,11 @@ function ArmyGM:economy(UNIT, unitDef, PARAMS)
 	UNIT.extractsMetal = unitDef.extractsMetal
 	UNIT.needGeo = unitDef.needGeo
 	UNIT.energyMake = unitDef.energyMake + math.max(0, -unitDef.energyUpkeep) --a solar has a negative upkeep
-	UNIT.energyUse = math.max(0, unitDef.energyUpkeep)
 	UNIT.windGenerator = unitDef.windGenerator --the most energy from the wind
 	UNIT.tidalGenerator = unitDef.tidalGenerator --times the tides of the map
 	UNIT.energyStorage = unitDef.energyStorage
 	UNIT.metalStorage = unitDef.metalStorage
 	UNIT.energyConv = tonumber(PARAMS.energyconv_capacity) or 0 --the energy turned in metal
-	UNIT.metalConv = UNIT.energyConv * (tonumber(PARAMS.energyconv_efficiency) or 0) --the metal it gives
 end
 
 function ArmyGM:sensors(UNIT, unitDef)
@@ -622,7 +620,7 @@ end
 
 -- FEATURES
 
-function ArmyGM:features() --the metal and the energy of every feature, and the unit it is the wreck of
+function ArmyGM:features() --the metal and the energy of every feature
 	self.FEATURES = {} ---@type table<string, table>
 	for _, featureDef in pairs(FeatureDefs) do
 		local FEATURE = {}
@@ -631,7 +629,6 @@ function ArmyGM:features() --the metal and the energy of every feature, and the 
 		FEATURE.energy = featureDef.energy
 		FEATURE.reclaimable = featureDef.reclaimable
 		FEATURE.blocking = featureDef.blocking
-		FEATURE.unitName = featureDef.customParams.fromunit --nil if it is not a wreck or a heap
 		self.FEATURES[featureDef.name] = FEATURE
 	end
 end
