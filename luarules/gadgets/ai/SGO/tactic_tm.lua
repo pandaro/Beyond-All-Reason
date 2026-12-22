@@ -186,7 +186,6 @@ function TacticTM:Init()
 	self.spentDefence = 0 ---@type number
 	self.GAPS = {} ---@type number[] x, z of the extractors and points of ours out of radar, in a row
 	self.gapCount = 0 ---@type integer
-	self.frontX, self.frontZ = nil, nil ---@type number?, number? the front point, once found
 	self.nextStats = STATS_FRAMES ---@type integer
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
@@ -293,41 +292,6 @@ function TacticTM:chose(who, RECORD, LIST)
 		end
 	end
 	return RECORD
-end
-
--- the front
-
---x, z of the front: of the points of ControlAM contested, or on the frontier and not of the enemy, the closest to the
---base. Kept once found; nil while there is none
-function TacticTM:FrontPoint()
-	if self.frontX then
-		return self.frontX, self.frontZ
-	end
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	if not baseX then
-		return
-	end
-	local least = math.huge
-	for _, POINT in ipairs(self.ai.controlam:Points()) do
-		local onFront = POINT.territory == "contested" or POINT.territory ~= "enemy" and self:onFrontier(POINT)
-		local distance = (POINT.POS.x - baseX) ^ 2 + (POINT.POS.z - baseZ) ^ 2
-		if onFront and distance < least then
-			least, self.frontX, self.frontZ = distance, POINT.POS.x, POINT.POS.z
-		end
-	end
-	return self.frontX, self.frontZ
-end
-
-function TacticTM:onFrontier(POINT) --its position on the frontier (ControlAM:Position) for some mtype
-	if not POINT.SCORES then
-		return false
-	end
-	for _, VALUES in pairs(POINT.SCORES) do
-		if (VALUES.position or 0) >= Openings.FRONT_POSITION then
-			return true
-		end
-	end
-	return false
 end
 
 -- the inputs: one small function each, a number

@@ -30,7 +30,6 @@ Openings = {
 	ENERGY_UP = 1, --@tune 0.5 2
 	ENERGY_UP_LEVEL = 0.2, --@tune 0.1 0.4
 	CONVERTERS = 1, --@tune 1 2 energy converters of the opening at most
-	FRONT_POSITION = 0.7, --@tune 0.35 1 ControlAM:Position from which a point is on the frontier
 	--the level 2 (TacticTM, tactic_t2.lua; the user): the advanced lab makes one builder, that upgrades T2_FIRST_MEX of our
 	--extractors, the closest and safest, before anything else; then the lab makes another one (after: when that builder
 	--started them, or is dead), then the utility (STAI taskshst.lua, startLabsParams: techs of level 2, min 1 to 3)

@@ -27,8 +27,7 @@
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
---closest blob of the ground if it is closer than the closest start of an enemy team, else that start, else the front
---(TacticTM:FrontPoint).
+--closest blob of the ground if it is closer than the closest start of an enemy team, else that start (enemySide).
 --A blob of the ground within the reach of a contact of one of its units, or that comes toward a cell of the section
 --(the post, for the other lines; arriving): the line fights (order 56, lineFight). At every turn the targets are the
 --blobs in contact now, the closest to the line first; for each, from the unit closest to it, the units it needs to
@@ -66,7 +65,6 @@ local spGetUnitCurrentCommand = Spring.GetUnitCurrentCommand
 local spGetUnitsInCylinder = Spring.GetUnitsInCylinder
 local spGetUnitHealth = Spring.GetUnitHealth
 local NO_BUILDERS = {} --the builders of a team without BuildersTM (pushRepairers)
-local spGetTeamStartPosition = Spring.GetTeamStartPosition
 local mathSqrt = math.sqrt
 local mathMax = math.max
 local mathMin = math.min
@@ -88,7 +86,6 @@ function MilitaryTM:initEscort()
 	self.BACK_X, self.BACK_Z = {}, {} ---@type number[], number[]
 	self.depth, self.backFrame = 0, -1 ---@type number, integer
 	self.LINES = {} ---@type table<integer, table?> post -> its line
-	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
 	self.spreadFrame, self.holdFrame = -SPREAD_FRAMES, -SPREAD_FRAMES ---@type integer, integer the last lines spread, hold
 	self.HOLD_WIDE, self.HOLD_DEEP = {}, {} ---@type number[], number[] where its units are, across and along (holdLine)
@@ -165,30 +162,16 @@ function MilitaryTM:lookPosts(frame)
 	end
 end
 
---the enemy for x, z: the closest start of an enemy team, else the front; nil, nil if none
+--the enemy for x, z: the closest start of an enemy team (EnemyAM.STARTS); nil, nil if none is known (order 90)
 function MilitaryTM:enemySide(x, z)
-	local STARTS = self.ENEMY_STARTS
-	if not STARTS then
-		STARTS = {}
-		for teamId in pairs(self.ai.enemyam.ENEMY_TEAMS) do
-			local startX, _, startZ = spGetTeamStartPosition(teamId)
-			if startX and startX >= 0 then
-				STARTS[#STARTS + 1], STARTS[#STARTS + 2] = startX, startZ
-			end
-		end
-		self.ENEMY_STARTS = #STARTS > 0 and STARTS or nil
-	end
-	local bestX, bestZ, closest = nil, nil, math.huge ---@type number?, number?, number
-	for n = 1, STARTS and #STARTS or 0, 2 do
-		local distance = Toolbox.DistanceSquared(x, z, STARTS[n], STARTS[n + 1])
+	local bestX, bestZ, closest = nil, nil, HUGE ---@type number?, number?, number
+	for _, START in pairs(self.ai.enemyam.STARTS) do
+		local distance = Toolbox.DistanceSquared(x, z, START.x, START.z)
 		if distance < closest then
-			bestX, bestZ, closest = STARTS[n], STARTS[n + 1], distance
+			bestX, bestZ, closest = START.x, START.z, distance
 		end
 	end
-	if bestX then
-		return bestX, bestZ
-	end
-	return self.ai.tactictm:FrontPoint()
+	return bestX, bestZ
 end
 
 --our building closest to the enemy (enemySide of the base centre): the unit ID, nil if none

@@ -2228,7 +2228,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				"NanoCentre",
 				"PlaceWithin",
 			})
-			spy(world.ai.tactictm, { "NewLab", "T2Lab", "T2LabTaken", "FrontPoint" })
+			spy(world.ai.tactictm, { "NewLab", "T2Lab", "T2LabTaken" })
 			local INTENT_JOBS = {
 				"mex",
 				"buildpower",

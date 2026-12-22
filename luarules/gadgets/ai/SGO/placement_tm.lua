@@ -133,7 +133,6 @@ function PlacementTM:initDefence()
 	self.airDamage = 0 ---@type number the damage by planes to the ally team (DamageAM) at the last look at the points
 	self.bestChoke = 0 ---@type number
 	self.TOWER_DEF = { G = nil, A = nil } ---@type table<string, integer?> the tower the builders make, at the last look
-	self.frontX, self.frontZ = nil, nil ---@type number?, number? the front point, at the last look
 	--for the drawings: the points looked at, scored (kind, x, z, layer, score), used again
 	self.DRAWN = {} ---@type table[]
 	self.drawnCount = 0 ---@type integer
@@ -304,7 +303,6 @@ function PlacementTM:lookDefence()
 	for _, layer in ipairs(DEFENDED_LAYERS) do
 		self.TOWER_DEF[layer] = compositiontm and compositiontm:ChooseTower(BUILDER, layer)
 	end
-	self.frontX, self.frontZ = self.ai.tactictm:FrontPoint()
 	self.drawnCount = 0
 	local mtype, POINTS = BUILDER.mtype, self.ai.controlam:Points()
 	self.bestChoke = 0
@@ -547,7 +545,7 @@ function PlacementTM:drawn(kind, x, z, layer, score) --a point looked at, for th
 	DRAWN.kind, DRAWN.x, DRAWN.z, DRAWN.layer, DRAWN.score = kind, x, z, layer, score
 end
 
---at every look at the points: the points scored for a tower and the one chosen, and the front
+--at every look at the points: the points scored for a tower and the one chosen
 function PlacementTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
@@ -564,10 +562,6 @@ function PlacementTM:DrawDebug()
 		POS.x, POS.z = TARGET.x, TARGET.z
 		local label = string.format("defend %s %s %.2f", TARGET.kind, TARGET.layer, TARGET.score)
 		self.map:DrawCircle(POS, 200, COLOURS.red, label, false, CHANNEL)
-	end
-	if self.frontX then
-		POS.x, POS.z = self.frontX, self.frontZ
-		self.map:DrawCircle(POS, 260, COLOURS.purple, "front", false, CHANNEL)
 	end
 end
 shard_include("placement_places")

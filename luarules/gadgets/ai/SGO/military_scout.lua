@@ -260,8 +260,8 @@ function MilitaryTM:turnScouts(frame)
 	end
 end
 
---a radar plane is a radar that flies: over the front point of TacticTM, or the first point on the line from it back to
---the base (a step of RADAR_BACK) out of the antiair of the enemy (ThreatAM, for the plane); the base without a front.
+--a radar plane is a radar that flies: over the point of our line closest to the enemy (BuildingsTM:ClosestFront, order 90), or the first point on the way from
+--it back to the base (a step of RADAR_BACK) out of the antiair of the enemy (ThreatAM, for the plane); the base without a line.
 --Again every RADAR_LOOK_FRAMES, at once when it is in danger or hit; a MOVE and a line radar when its point moves by
 --SCOUT_REACH or more
 function MilitaryTM:turnRadar(scout, x, z, frame)
@@ -269,11 +269,12 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 		return
 	end
 	scout.radarLook = frame + RADAR_LOOK_FRAMES
-	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
+	local buildingstm = self.ai.buildingstm
+	local baseX, baseZ = buildingstm:BaseCentre()
 	if not baseX then
 		return
 	end
-	local frontX, frontZ = self.ai.tactictm:FrontPoint()
+	local frontX, frontZ = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 	frontX, frontZ = frontX or baseX, frontZ or baseZ
 	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
 	local steps = mathMax(

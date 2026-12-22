@@ -55,6 +55,7 @@ describe("SGO military_escort", function()
 			end,
 		}) -- seen now, trust 1 (order 71)
 		buildingstm = world.ai.buildingstm
+		world.ai.enemyam.STARTS = { [SgoTeam.ENEMY_TEAM] = world.starts[SgoTeam.ENEMY_TEAM] } -- as the engine says
 		list = M.army(4)
 		M.atBase(list)
 		M.turn()
@@ -106,6 +107,17 @@ describe("SGO military_escort", function()
 		assert.same({ 700, 500 }, { militarytm.POST_X[0], militarytm.POST_Z[0] })
 		assert.is_true(SQUAD.escorting)
 	end)
+
+	it(
+		"the side of the enemy is the closest start of an enemy team (EnemyAM.STARTS), nothing without (order 90)",
+		function()
+			world.ai.enemyam.STARTS = { [5] = { x = 900, z = 100 }, [6] = { x = 100, z = 900 } }
+			assert.same({ 900, 100 }, { militarytm:enemySide(700, 100) })
+			assert.same({ 100, 900 }, { militarytm:enemySide(100, 700) })
+			world.ai.enemyam.STARTS = {}
+			assert.is_nil(militarytm:enemySide(100, 700))
+		end
+	)
 
 	it("with no line our building closest to the enemy", function()
 		fronts = 0

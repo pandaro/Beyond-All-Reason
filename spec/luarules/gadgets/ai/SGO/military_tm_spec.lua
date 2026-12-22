@@ -231,11 +231,11 @@ describe("SGO MilitaryTM and MilitaryB", function()
 			assert.is_nil(scout.squad)
 		end)
 
-		it("as a radar plane flies over the front, back toward the base out of the antiair", function()
+		it("as a radar plane flies over the line, back toward the base out of the antiair", function()
 			world.env.DebugGM.BLACKBOX = true
 			local scout = unit("armflea", 100, 100)
 			scout.radarPlane = true
-			world.ai.tactictm.FrontPoint = function()
+			world.ai.buildingstm.ClosestFront = function() -- the point of the line closest to the enemy
 				return 896, 640
 			end
 			world.ai.buildingstm.BaseCentre = function()
