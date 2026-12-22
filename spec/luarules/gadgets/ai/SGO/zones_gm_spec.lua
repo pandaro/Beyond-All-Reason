@@ -11,10 +11,9 @@ local COM, SEA = 1, 2 --the bits of the commander and of the sea in the codes of
 
 -- open(fx, fz): true where the commander passes on land, "sea" where it passes on the sea, and the slope of the square
 -- in degrees, 0 if none; METALS, the metal spots; mapgm, in place of the one made here; PROFILE, of the one made here;
--- mergeSize, MERGE_SIZE if not the one of the file; STARTS, { MAP = { { x, z }... }, TEAMS = { { x, z }... } }, the starts
--- of the map and of the teams, none if not given: the commanders build within 145 elmos. Returns the module, its lines
--- to the console and those of Spring.Echo
-local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize, STARTS)
+-- STARTS, { MAP = { { x, z }... }, TEAMS = { { x, z }... } }, the starts of the map and of the teams, none if not given:
+-- the commanders build within 145 elmos. Returns the module, its lines to the console and those of Spring.Echo
+local function newZonesGM(open, METALS, mapgm, PROFILE, STARTS)
 	local lines = {}
 	local env = SpecEnv.new({})
 	env.Game.squareSize = 8
@@ -73,7 +72,6 @@ local function newZonesGM(open, METALS, mapgm, PROFILE, mergeSize, STARTS)
 		end
 	end
 	env.VFS.Include(ROOT .. "SGO/zones_gm.lua")
-	env.ZonesGM.MERGE_SIZE = mergeSize or env.ZonesGM.MERGE_SIZE
 	local module = env.ZonesGM()
 	module.ai = {
 		gridgm = grid,
@@ -213,49 +211,35 @@ describe("SGO ZonesGM", function()
 		assert.same({ 1, 0 }, { zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1680, 400) })
 	end)
 
-	it("with MERGE_SIZE width joins two zones with a neck at least merge of the narrower width, 1008 elmos", function()
-		local zonesgm = newZonesGM(wall(14, 49), nil, nil, nil, "width") -- 36 rows: 560 elmos, 0.56 of the halves
-		assert.equal(2, #zonesgm.ZONES)
-		assert.same({ 560 }, widths(zonesgm))
-		assert.same({ 1008, 1008 }, { zonesgm:Zone(1).width, zonesgm:Zone(2).width })
-
-		zonesgm = newZonesGM(wall(6, 57), nil, nil, nil, "width") -- 52 rows: 816 elmos, 0.81
-		assert.equal(1, #zonesgm.ZONES)
-		assert.same({}, zonesgm:Chokes())
-	end)
-
-	it("with MERGE_SIZE area joins two open fields with a wide neck, against the diameter of their area", function()
+	it("joins two open fields with a wide neck, against the diameter of their area", function()
 		-- the halves of the field, about 62 x 64 squares: a circle of their area is about 1130 elmos across
-		local zonesgm = newZonesGM(wall(6, 57), nil, nil, nil, "area") -- 816 elmos: under merge of it
+		local zonesgm = newZonesGM(wall(6, 57)) -- 816 elmos: under merge of it
 		assert.equal(2, #zonesgm.ZONES)
 		assert.same({ 816 }, widths(zonesgm))
 
-		zonesgm = newZonesGM(wall(1, 62), nil, nil, nil, "area") -- 976 elmos
+		zonesgm = newZonesGM(wall(1, 62)) -- 976 elmos
 		assert.equal(1, #zonesgm.ZONES)
 		assert.same({}, zonesgm:Chokes())
 	end)
 
-	it("with MERGE_SIZE area keeps apart a room with a door narrow for its area, and width joins it", function()
+	it("keeps apart a room with a door narrow for its area", function()
 		-- the field west of the column 64; east of it, the room of the rows 18 to 37 and the columns 66 to 125, 1200
 		-- squares and 320 elmos wide, through its door, the rows 20 to 35 of the columns 64 and 65: 240 elmos
 		local function room(fx, fz)
 			local door = fz >= 20 and fz <= 35 and (fx == 64 or fx == 65)
 			return fx < 64 or door or fx >= 66 and fx <= 125 and fz >= 18 and fz <= 37
 		end
-		local zonesgm = newZonesGM(room, nil, nil, nil, "area")
+		local zonesgm = newZonesGM(room)
 		assert.equal(2, #zonesgm.ZONES)
 		assert.same({ 240 }, widths(zonesgm))
 		assert.is_true(zonesgm:ZoneAt(1600, 440) ~= zonesgm:ZoneAt(400, 440))
-
-		zonesgm = newZonesGM(room, nil, nil, nil, "width") -- 240 elmos against the 304 of the room: 0.79
-		assert.equal(1, #zonesgm.ZONES)
 	end)
 
 	it("gives the zone of a base: where the spots weigh most around it, and its share", function()
 		-- a start of the map in each room, 1400 elmos apart: the radius is 700
 		local METALS = { { x = 680, z = 500 }, { x = 1300, z = 500 }, { x = 1400, z = 500 }, { x = 1600, z = 500 } }
 		local STARTS = { MAP = { { 300, 500 }, { 1700, 500 } }, TEAMS = {} }
-		local zonesgm = newZonesGM(rooms, METALS, nil, nil, nil, STARTS)
+		local zonesgm = newZonesGM(rooms, METALS, nil, nil, STARTS)
 		local west, east = zonesgm:ZoneAt(400, 500), zonesgm:ZoneAt(1600, 500)
 		assert.is_true(west ~= east)
 		assert.same({ west, 1 }, { zonesgm:BaseZone(400, 500) })
@@ -275,9 +259,9 @@ describe("SGO ZonesGM", function()
 		local MAP = { { 300, 500 }, { 1750, 500 } }
 
 		it("keep apart two zones that hold one each, which would be one", function()
-			assert.equal(1, #newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = {} }).ZONES)
+			assert.equal(1, #newZonesGM(wall(1, 62), METALS, nil, nil, { MAP = MAP, TEAMS = {} }).ZONES)
 			local TEAMS = { { 310, 500 }, { 1740, 520 } }
-			local zonesgm = newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = TEAMS })
+			local zonesgm = newZonesGM(wall(1, 62), METALS, nil, nil, { MAP = MAP, TEAMS = TEAMS })
 			assert.equal(2, #zonesgm.ZONES)
 			assert.same({ 976 }, widths(zonesgm))
 			local ANCHORS = zonesgm.ANCHORS
@@ -291,7 +275,7 @@ describe("SGO ZonesGM", function()
 
 		it("count only where a team starts within the build distance of a commander", function()
 			local TEAMS = { { 310, 500 }, { 1750, 700 } } -- 200 elmos from the second start
-			local zonesgm = newZonesGM(wall(1, 62), METALS, nil, nil, "area", { MAP = MAP, TEAMS = TEAMS })
+			local zonesgm = newZonesGM(wall(1, 62), METALS, nil, nil, { MAP = MAP, TEAMS = TEAMS })
 			assert.equal(1, #zonesgm.ANCHORS)
 			assert.equal(1, #zonesgm.ZONES)
 			assert.same({ 300, 500 }, { zonesgm.ANCHORS[1].x, zonesgm.ANCHORS[1].z })
@@ -308,7 +292,7 @@ describe("SGO ZonesGM", function()
 				{ x = 1950, z = 500 },
 			}
 			local STARTS = { MAP = { { 800, 520 }, { 1900, 520 } }, TEAMS = { { 800, 520 } } }
-			local zonesgm = newZonesGM(rooms, SPOTS, nil, nil, nil, STARTS)
+			local zonesgm = newZonesGM(rooms, SPOTS, nil, nil, STARTS)
 			local ANCHOR = zonesgm.ANCHORS[1]
 			assert.equal(4, ANCHOR.spots)
 			assert.equal(zonesgm:ZoneAt(1300, 500), ANCHOR.zone)

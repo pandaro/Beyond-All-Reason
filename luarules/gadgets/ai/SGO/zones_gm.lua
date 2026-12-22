@@ -10,7 +10,7 @@ shard_include("debug_gm")
 --scans); then the squares from the widest to the narrowest, a level at a time: a square next to no zone of its kind
 --starts one, next to one zone joins it, next to two zones is a point of their neck, and the first one seen is the
 --widest. Then two zones are one if their neck is at least merge (PARAMS) of the size of the smaller of the two
---(MERGE_SIZE), the zones under minZone join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke.
+--(sizeOf), the zones under minZone join the neighbour with the widest neck, a neck under LEAST_CHOKE is no choke.
 --A land square steeper than slope (PARAMS) is an obstacle: a slope a vehicle does not climb is a wall for an army.
 --Anchors (the user, 9 December 2026: "better many small right ones than a wrong one"): a start of the map where a team
 --starts within the build distance of a commander holds a zone, the one where its metal spots weigh most, 1 / distance,
@@ -26,14 +26,10 @@ local REF = { steep = 14.3, width = 349, area = 67.1e6 } --medians of 218 maps (
 local PARAMS = {
 	slope = { base = 27, from = "steep", exp = 0.5, min = 27, max = 54 }, --degrees: the steepest land square of a zone
 	--two zones with a neck at least this part of the size of the smaller of the two are one (the user, 8 December
-	--2026; MERGE_SIZE)
+	--2026; sizeOf)
 	merge = { base = 0.70, from = "width", exp = 0.5, min = 0.5, max = 0.95 },
 	minZone = { base = 4, from = "area", exp = 0.5, min = 2, max = 12 }, --cells: a smaller zone joins a neighbour
 }
---the size of a zone for merge (the user, 9 December 2026): "area", the diameter of a circle of its area, 2 * sqrt(area /
---pi), the area at the end of the flood and the sum of the two after a merge: a room full of rocks with a narrow door
---stays apart, as the craters of the bases on DSD 8 Way; "width", its widest point, the larger of the two after a merge
-local MERGE_SIZE = "area" ---@type "area"|"width"
 --the commanders of the start: a start of the map is an anchor if a team starts within their build distance from it
 local COMMANDERS = { "armcom", "corcom", "legcom" }
 local WIDTH_SLOPE = 27 --@tune 14 54 degrees: the steepest square of the width of the map, as the maps of REF have it
@@ -50,7 +46,7 @@ local FAR = 2 ^ 30 --the distance of a passable square before the scans
 local LAND, SEA = 1, 2 --the kinds of the squares and of the zones
 local KIND_NAMES = { "land", "sea" }
 
-ZonesGM.PARAMS, ZonesGM.MERGE_SIZE = PARAMS, MERGE_SIZE
+ZonesGM.PARAMS = PARAMS
 
 --the parameter name for the values of a map in PROFILE
 local function parameter(name, PROFILE)
@@ -684,10 +680,10 @@ function ZonesGM:merge(WORK)
 	end
 end
 
-function ZonesGM:sizeOf(WORK, root) --elmos: the size of the zone of a root for the merges, as MERGE_SIZE says
-	if ZonesGM.MERGE_SIZE == "width" then
-		return self:widthOf(WORK.PEAK_D[root])
-	end
+--elmos: the size of the zone of a root for merge (the user, 9 December 2026), the diameter of a circle of its area, 2 *
+--sqrt(area / pi), the area at the end of the flood and the sum of the two after a merge: a room full of rocks with a
+--narrow door stays apart, as the craters of the bases on DSD 8 Way
+function ZonesGM:sizeOf(WORK, root)
 	return 2 * math.sqrt(WORK.AREA[root] / math.pi) * WORK.size
 end
 
@@ -924,25 +920,12 @@ function ZonesGM:writeStats(WORK)
 		WIDTHS[n] = CHOKE.width
 		RATIOS[n] = CHOKE.width / math.min(self.ZONES[CHOKE.a].width, self.ZONES[CHOKE.b].width)
 	end
-	local FORMAT =
-		"[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d ratio=%.2f mergeSize=%s"
+	local FORMAT = "[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d ratio=%.2f"
 	local FINE = self.FINE ---@type table
 	local squares, sea = WORK.sideX * WORK.sideZ, FINE.seaSquares or 0
 	local land, seaZones = #self.KINDS.land, #self.KINDS.sea
 	Spring.Echo(
-		string.format(
-			FORMAT,
-			WORK.size,
-			squares,
-			sea,
-			#WORK.PEAK,
-			#CA,
-			land,
-			seaZones,
-			#WIDTHS,
-			self.mergeRatio,
-			ZonesGM.MERGE_SIZE
-		)
+		string.format(FORMAT, WORK.size, squares, sea, #WORK.PEAK, #CA, land, seaZones, #WIDTHS, self.mergeRatio)
 	)
 	local PROFILE = self.PROFILE
 	Spring.Echo(
