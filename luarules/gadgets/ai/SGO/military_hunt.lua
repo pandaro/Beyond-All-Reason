@@ -237,11 +237,7 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	if recall then
 		self:huntRecall(pushes, frame)
 	end
-	HUNT.units = HUNT.units + #MEMBERS - old
-	if not HUNT.started then
-		HUNT.started = true
-		tactictm:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
-	end
+	tactictm:HuntGrew(HUNT, BLOB, #MEMBERS - old, labs, lines, pushes, frame)
 	return true
 end
 
@@ -302,11 +298,10 @@ end
 
 --where the hunt in control for why stands, with r of its stake reached (huntRatio): its control point (never beyond the
 --line, as the wait point: order 90) and its post (order 84: the control point + r x (the wait point - the control
---point); lost, the control point)
+--point); lost, the control point): their x, z, that TacticTM keeps in the hunt (huntControl)
 function MilitaryTM:huntPost(HUNT, why, r)
 	local x, z = self.ai.tactictm:MayGo(nil, self:huntControlPoint(HUNT, why))
-	HUNT.pointX, HUNT.pointZ = x, z
-	HUNT.controlX, HUNT.controlZ = x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
+	return x, z, x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
 end
 
 --back units of the push came back for a hunt in the base (order 54ter): how many stay (the units of its line still at
@@ -323,7 +318,8 @@ function MilitaryTM:huntRecall(back, frame)
 	tactictm:pushRecalled(back, left, count, metal, frame)
 end
 
---the hunters of the hunt that ends: its scouts scout again (order 71), what its line killed and lost to it
+--the hunters of the hunt that ends: its scouts scout again (order 71); what its line killed and lost, no more of the
+--line, for TacticTM (huntEnd); 0, 0 without a line
 function MilitaryTM:huntOver(HUNT)
 	for _, scout in ipairs(self.SCOUTS) do
 		if scout.hunt == HUNT then
@@ -331,10 +327,12 @@ function MilitaryTM:huntOver(HUNT)
 		end
 	end
 	local LINE = self.LINES[HUNT.key]
-	if LINE then
-		HUNT.killed, HUNT.lost = HUNT.killed + LINE.killedAll, HUNT.lost + LINE.lostAll
-		LINE.killedAll, LINE.lostAll = 0, 0
+	if not LINE then
+		return 0, 0
 	end
+	local killed, lost = LINE.killedAll, LINE.lostAll
+	LINE.killedAll, LINE.lostAll = 0, 0
+	return killed, lost
 end
 
 --order 70 (black box only): a unit of a hunt dies: "[SGO bb] <frame> <team> huntdead key=-3 def=armpw cost=54
@@ -380,13 +378,5 @@ function MilitaryTM:huntScout(scout, HUNT, frame)
 	scout.hunt = HUNT
 	if DebugGM.BLACKBOX then
 		DebugGM.BB(frame, self.teamId, "hunt", string.format("event=scout key=%d unit=%d", HUNT.key, scout.id))
-	end
-end
-
---a line of a hunt with no unit left: what it killed and lost stays with the hunt
-function MilitaryTM:HuntLineGone(LINE)
-	local HUNT = self.ai.tactictm:HuntAt(LINE.anchor)
-	if HUNT then
-		HUNT.killed, HUNT.lost = HUNT.killed + LINE.killedAll, HUNT.lost + LINE.lostAll
 	end
 end

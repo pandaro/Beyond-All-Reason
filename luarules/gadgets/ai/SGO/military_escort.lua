@@ -325,7 +325,7 @@ function MilitaryTM:turnLines(frame)
 			if anchor == FRONT_KEY and tactictm.PUSH then
 				tactictm:pushEnd(LINE, "dead", frame, 0)
 			end
-			self:HuntLineGone(LINE)
+			tactictm:HuntLineGone(LINE)
 			LINES[anchor] = nil
 		else
 			self:turnLine(LINE, frame)

@@ -417,6 +417,30 @@ describe("SGO military_hunt", function()
 			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home x=384 z=700 passed=no units=2 frames=100"))
 		end)
 
+		-- order 93: MilitaryTM says what the line killed and lost, TacticTM keeps it in the hunt
+		it("counts once what its lines killed and lost: one with no unit left, then the one at the end", function()
+			local BLOB = blob(7, 2, 2, 20)
+			hunt()
+			for _, behaviour in ipairs(list) do -- nobody left at the post of the hunt
+				behaviour.post = 0
+			end
+			militarytm.LINES[-3] = { anchor = -3, count = 2, killedAll = 100, lostAll = 54, MEMBERS = {} }
+			militarytm:turnLines(110)
+			local HUNT = tactictm.HUNTS[1]
+			assert.same({ nil, 100, 54 }, { militarytm.LINES[-3], HUNT.killed, HUNT.lost })
+			hunt(120) -- two go again, with a line of their own
+			assert.equal(4, HUNT.units)
+			local LINE =
+				{ anchor = -3, count = 2, force = 108, killedAll = 10, lostAll = 20, MEMBERS = {}, x = 384, z = 384 }
+			militarytm.LINES[-3] = LINE
+			BLOB.POS.z = 700 -- back over the line: home
+			hunt(130)
+			assert.equal(1, #M.lines("hunt event=end key=%-3 how=home .* units=4 frames=30 killed=110 lost=74"))
+			assert.same({ 0, 0 }, { LINE.killedAll, LINE.lostAll })
+			tactictm:HuntLineGone(LINE) -- its hunt is over: nothing
+			assert.same({ 110, 74 }, { HUNT.killed, HUNT.lost })
+		end)
+
 		-- order 84: not by a time
 		it("gone when where the blob was is in our sight or radar and empty; a hunt waits where it was", function()
 			local BLOB = blob(7, 2, 2, 20)

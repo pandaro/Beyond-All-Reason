@@ -1,7 +1,8 @@
 --the hunt of the army (order 54, pandaro: intercept what is seen coming, the bases must never be reached at cost 0),
 --methods of TacticTM (order 90, once in MilitaryTM): which enemy groups are hunted, with how much force, when a hunt
 --gathers, changes and ends. Who goes and where they stand: MilitaryTM (military_hunt.lua), that asks here, at the start
---of its turn (huntLook).
+--of its turn (huntLook). A hunt (HUNT) is written here only: MilitaryTM gives the units that went (HuntGrew), the post
+--(huntPost), what its line killed and lost (huntOver, HuntLineGone).
 --Hunted (order 71, pandaro): every blob of the ground of BlobsAM (seen or on the radar, one scout too) that passed our
 --line (BuildingsTM:Passed), not one that comes: the line of the army does for it. One hunt a blob for a team. Order 84
 --(pandaro: one leak, and all the teams step in): a blob past the line of the alliance (Passed is on the line of the
@@ -290,6 +291,23 @@ function TacticTM:HuntAt(key) --the hunt of the post key, nil if none
 	return nil
 end
 
+--added units of MilitaryTM went to the hunt (huntUnits), the first time it starts: labs, lines, pushes as in huntStart
+function TacticTM:HuntGrew(HUNT, BLOB, added, labs, lines, pushes, frame)
+	HUNT.units = HUNT.units + added
+	if not HUNT.started then
+		HUNT.started = true
+		self:huntStart(HUNT, BLOB, labs, lines, pushes, frame)
+	end
+end
+
+--a line of a hunt with no unit left (MilitaryTM:turnLines): what it killed and lost stays with the hunt
+function TacticTM:HuntLineGone(LINE)
+	local HUNT = self:HuntAt(LINE.anchor)
+	if HUNT then
+		HUNT.killed, HUNT.lost = HUNT.killed + LINE.killedAll, HUNT.lost + LINE.lostAll
+	end
+end
+
 --so many hunters, of so much metal, are enough for the blob (order 84, pandaro: against a small unit one big alone does
 --not do, it runs away): their metal is HUNT_TIMES the metal of the blob (seen and guessed) or more, and their number
 --HUNT_TIMES its units or more, with one hunter at least
@@ -321,7 +339,7 @@ function TacticTM:huntControl(HUNT, why, frame, BLOB)
 	local militarytm = self.ai.militarytm
 	local old = HUNT.control
 	local r = BLOB and self:huntRatio(BLOB) or 0
-	militarytm:huntPost(HUNT, why, r)
+	HUNT.pointX, HUNT.pointZ, HUNT.controlX, HUNT.controlZ = militarytm:huntPost(HUNT, why, r)
 	if why == "lost" then --at every turn (order 84): till it is made
 		self:huntRadar(HUNT, frame)
 	end
@@ -391,7 +409,8 @@ end
 function TacticTM:huntEnd(n, how, frame)
 	local HUNT = table.remove(self.HUNTS, n)
 	self.ai.blobsam:SetHunters(self.teamId, HUNT.blobId, 0, 0) --out of the account of the alliance (order 84)
-	self.ai.militarytm:huntOver(HUNT)
+	local killed, lost = self.ai.militarytm:huntOver(HUNT)
+	HUNT.killed, HUNT.lost = HUNT.killed + killed, HUNT.lost + lost
 	if HUNT.control then
 		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
 	end
