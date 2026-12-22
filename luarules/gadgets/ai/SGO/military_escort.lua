@@ -94,6 +94,7 @@ function MilitaryTM:initEscort()
 	--highest, the most advanced builder (its ID and cell, 0 if none)
 	self.weightMost, self.weightLeast, self.weightCell, self.advancedID, self.advancedCell = 0, 0, 0, 0, 0
 	self.LINE_TARGETS, self.lineTargetCount = {}, 0 ---@type table[], integer the blobs a line fights, closest first (lineEnemy)
+	self.LINE_DISTANCES = {} ---@type number[] by place in LINE_TARGETS: its squared distance from the middle of the line
 	self.FIGHT_UNITS = {} ---@type table[] the units free for a target (lineFight)
 	self.fightSerial, self.fightPass = 0, 0 ---@type integer, integer a fight of a line, a pass of lineFight
 	self.pushScout, self.pushScoutState = nil, "none" ---@type table?, string the scout of the push (sendPushScout)
@@ -376,7 +377,7 @@ function MilitaryTM:lineEnemy(LINE)
 		XS, ZS, points = self.ONE_X, self.ONE_Z, 1
 		XS[1], ZS[1] = self.POST_X[LINE.anchor], self.POST_Z[LINE.anchor]
 	end
-	local TARGETS, count = self.LINE_TARGETS, 0
+	local TARGETS, DISTANCES, count = self.LINE_TARGETS, self.LINE_DISTANCES, 0
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local found = false
 		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
@@ -395,16 +396,16 @@ function MilitaryTM:lineEnemy(LINE)
 		end
 		if found then --by the distance (insertion)
 			local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
-			BLOB.lineDistance = distance
 			local k = count
-			while k > 0 and TARGETS[k].lineDistance > distance do
-				TARGETS[k + 1] = TARGETS[k]
+			while k > 0 and DISTANCES[k] > distance do
+				TARGETS[k + 1], DISTANCES[k + 1] = TARGETS[k], DISTANCES[k]
 				k = k - 1
 			end
-			TARGETS[k + 1], count = BLOB, count + 1
+			TARGETS[k + 1], DISTANCES[k + 1], count = BLOB, distance, count + 1
 		end
 	end
 	Toolbox.ClearTail(TARGETS, count)
+	Toolbox.ClearTail(DISTANCES, count)
 	self.lineTargetCount = count
 	return TARGETS[1]
 end

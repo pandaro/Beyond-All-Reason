@@ -260,6 +260,33 @@ describe("SGO military_escort", function()
 			assert.is_nil(militarytm:lineEnemy(LINE))
 		end)
 
+		it("the blobs it fights by their distance, the closest first; nothing written in them (order 93)", function()
+			local LINE = frontLine(4)
+			M.moveTo(list, 500, 500)
+			militarytm:lineCentre(LINE)
+			local MIDDLE, FAR, CLOSE =
+				M.newBlob(9, 560, 500, 100), M.newBlob(10, 600, 500, 100), M.newBlob(11, 520, 500, 100)
+			for n, BLOB in ipairs({ MIDDLE, FAR, CLOSE }) do
+				world.blobs.G[n] = BLOB
+			end
+			assert.equal(CLOSE, militarytm:lineEnemy(LINE))
+			assert.equal(3, militarytm.lineTargetCount)
+			assert.same({ 11, 9, 10 }, {
+				militarytm.LINE_TARGETS[1].id,
+				militarytm.LINE_TARGETS[2].id,
+				militarytm.LINE_TARGETS[3].id,
+			})
+			assert.same({ 400, 3600, 10000 }, militarytm.LINE_DISTANCES)
+			for _, BLOB in ipairs(world.blobs.G) do
+				assert.is_nil(BLOB.lineDistance)
+			end
+			world.blobs.G[3], world.blobs.G[2] = nil, nil
+			assert.equal(MIDDLE, militarytm:lineEnemy(LINE))
+			assert.equal(1, militarytm.lineTargetCount)
+			assert.equal(1, #militarytm.LINE_TARGETS)
+			assert.same({ 3600 }, militarytm.LINE_DISTANCES)
+		end)
+
 		it("only a blob in the lane of the team (order 43), and a fight ends when its blob leaves the lane", function()
 			local LINE = frontLine(4)
 			LINE.force = 216
