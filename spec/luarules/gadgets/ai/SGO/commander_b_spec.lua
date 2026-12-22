@@ -1159,26 +1159,32 @@ describe("SGO CommanderB (order 49)", function()
 			assert.equal(1, lines("step=1 name=expansion from=3 why=breach"))
 		end)
 
-		-- order 68 (pandaro): no more home with the army back; an LLT at its step, once a step
-		it("the army back at a step: at the front, an LLT there once; behind the army after", function()
-			militarytm.army, militarytm.backX, militarytm.backZ = "back", 600, 384
-			assert.equal(2, turn())
-			assert.is_true(commander:Job())
-			assert.same({ "llt", "commander:steptower" }, { commander.job, commander.need })
-			local _, x, z = (function()
-				local ORDER = world.orders[#world.orders]
-				return ORDER.commands[1], ORDER.params[1][1], ORDER.params[1][3]
-			end)()
-			assert.is_true((x - 600) ^ 2 + (z - 384) ^ 2 <= 256 * 256)
-			builderstm:release(commander)
-			commander:Job() -- the same step: behind the army
-			assert.equal("commander:army", commander.need)
-			militarytm.backX = 500 -- the next step: another LLT
-			builderstm:release(commander)
-			commander:Job()
-			assert.equal("commander:steptower", commander.need)
-			assert.equal(0, lines("step=4"))
-		end)
+		-- order 68 (pandaro): no more home with the army back; order 88: an LLT on its line, once a retreat
+		it(
+			"the army back: at the front, an LLT once on the point of its line closest to it; then behind the army",
+			function()
+				militarytm.army, militarytm.retreats = "back", 1
+				militarytm.backPoints = function()
+					return { 2000, 600 }, { 2000, 384 }, 2
+				end
+				assert.equal(2, turn())
+				assert.is_true(commander:Job())
+				assert.same({ "llt", "commander:steptower" }, { commander.job, commander.need })
+				local _, x, z = (function()
+					local ORDER = world.orders[#world.orders]
+					return ORDER.commands[1], ORDER.params[1][1], ORDER.params[1][3]
+				end)()
+				assert.is_true((x - 600) ^ 2 + (z - 384) ^ 2 <= 256 * 256)
+				builderstm:release(commander)
+				commander:Job() -- the same retreat: behind the army
+				assert.equal("commander:army", commander.need)
+				militarytm.retreats = 2 -- the next one: another LLT
+				builderstm:release(commander)
+				commander:Job()
+				assert.equal("commander:steptower", commander.need)
+				assert.equal(0, lines("step=4"))
+			end
+		)
 
 		it("home with an enemy of level 3 seen; at the front again after", function()
 			local jobs = 0

@@ -424,7 +424,7 @@ function MilitaryTM:huntKinds(key, x, z, speed, passed, blobId)
 						pushes = pushes + 1
 						PUSH[pushes] = behaviour
 					end
-				elseif front and (self.backX or not behaviour.inLine) or post == JOIN_KEY then
+				elseif front and not behaviour.inLine or post == JOIN_KEY then
 					if self:huntClosest(SQUAD.mtype, unitX, unitZ) == blobId then
 						labs = labs + 1
 						LAB[labs] = behaviour

@@ -3,7 +3,8 @@
 --group only, forward or back), at the front post (the cell of our section of the front closest to the enemy of the
 --line: BuildingsTM:ClosestFront, enemyX, enemyZ); with no line (the opening) at our building closest to the enemy.
 --The army has a state (army): line, on the cells of the section by their weights (order 50, linePlaces), by MOVE; push,
---the whole army by FIGHT to the goal (pushPoint of the spot of the push); back, by MOVE at a step (backStep, order 68).
+--the whole army by FIGHT to the goal (pushPoint of the spot of the push); back, by MOVE on the same line moved back
+--(order 88, backPoints).
 --A push (order 53), one at a time, to a target by the vote (order 67, military_targets.lua: pushVote; the cells of our
 --lane past the line, with spots, the breach, chokes, enemy buildings and builders known, wrecks), the one tried with
 --the highest vote (tried over StartAt, order 75), only with the army on the line (order 59: never from back), no
@@ -24,21 +25,16 @@
 --(JOIN_KEY, joinLine) by MOVE, and are of it once within LINE_MOVE of one of its units: not in its estimate before,
 --never called (the reviewer). Before (order 59) they waited on the line (WAIT_KEY) until the army was on the line.
 --Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
---over (order 60, pandaro; START_ESTIMATE before) it fights (lineFight) in any state; under it, pushing, the push ends
---(leave) and the army steps back toward the line (backStep), the called too; on the line it stays while a tower of ours
---reaches the cell of the line closest to the fight (lineTower), else it steps back.
---Order 68 (pandaro), the retreat by steps, in place of backPoint (from tower to tower to the middle of the base): one
---step at a time, in line, by MOVE, to just out of the longest range of the enemies that follow it, STEP_OUT more
---(the kiting of 14 December): from the closest blob of the ground, on the way to the middle of our base (stepPoint),
---never farther from the base than the army is (order 86).
---There it stops (back): its units come, the commander with the army makes an LLT there (CommanderB:stepTower). Reached
---there and still under EXIT (a fight for MIN_ENGAGE) another step; over START_ESTIMATE it holds there (once a step).
---At most to the old line after a push (then on the line), to the middle of the base from the line. A tower of ours
---still helps: a step that a finished tower of ours reaches stands at it (backTower: the rows and the fight within its
---range, order 61), and while it is alive the army stays there as on the line. Back on the line (order 42) after
---QUIET_FRAMES without a contact, with its estimates over START_ESTIMATE both at the front and where it stands, or at
---once with no unit left (order 86, why vuoto: the new units have their post at the front again, turnLines). A line
---frontline at every change of state, a line backstep at every step (step, army, hold, limit).
+--over (order 60, pandaro; START_ESTIMATE before) it fights (lineFight); under it, pushing, the push ends (leave), and on
+--the line or after a push (leave, exit) the army goes back.
+--Order 88 (pandaro: a line that goes back, not a heap of units; out of the range of the enemies, not on the towers), in
+--place of the steps of order 68: back, the points of its section all go back by the same depth, along the way of the
+--line, just out of the range of every known mobile enemy of the ground (backPoints, looked at at every turn; with none
+--that reaches them, on the line), a point never past the height of the middle of our base. Nobody is called: its units
+--keep their places and fire at who comes in their range. On the line again as soon as the estimates at the front and
+--against the closest blob are over START_ESTIMATE (backEstimate), or at once with no unit left (order 86, why vuoto:
+--the new units have their post at the front again, turnLines). The commander makes an LLT at the line once a retreat
+--(CommanderB:stepTower). A line frontline at every change of state; a line hold every 30 seconds (holdLine).
 --The places of the army on the line: on the cells, on the side of the enemy, across the way to the enemy, a unit
 --every LINE_SPACING (order 59: on the point, no step ahead); a place under the fire of a known enemy tower steps back
 --(clearOfTowers); a MOVE to its place, given again only once the place moved more than LINE_MOVE. The enemy: the
@@ -74,9 +70,9 @@ local GATHER_SECONDS = 20 --@tune 10 40 seconds of a gather after which the push
 local FRONT_KEY, BUILDING_KEY, JOIN_KEY = 0, -1, -2
 local HOLD_FRAMES = 1800 --a line push hold of a group at its spot, once a minute
 local START_ESTIMATE = 1 --the estimate over which the army fights (order 59); a push starts over StartAt (order 75)
-local STEP_OUT = 100 --elmos past the longest range of the enemies that follow the army, where a step goes (order 68)
+local STEP_OUT = 100 --elmos past the range of the enemies where the line back stands (order 68, order 88)
 local WAIT_FRAMES = 450 --a line pushwait at least every 15 seconds while no push goes (order 40)
-local SPREAD_FRAMES = 900 --a line spread every 30 seconds (order 42)
+local SPREAD_FRAMES = 900 --a line spread and a line hold every 30 seconds (orders 42, 88)
 
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGameFrame = Spring.GetGameFrame
@@ -110,18 +106,17 @@ function MilitaryTM:initEscort()
 	self.pushTowerX, self.pushTowerZ = nil, nil ---@type number?, number?
 	self.pushArrived = false ---@type boolean the push has arrived at its target: a point of the line (order 53)
 	self.army = "line" ---@type string the state of the army: line, push, back (order 59)
-	self.backTower = 0 ---@type integer the tower of ours that reaches the step where the army stands back, 0 if none
-	self.backFrom = nil ---@type string? where the retreat by steps started: push (to the old line), line (order 68)
-	self.backHold = false ---@type boolean back, the step held over START_ESTIMATE (its line written once)
-	self.backRange = 0 ---@type number the range of the enemy used for the last step (order 68)
+	--the points of the line back (backPoints, order 88), by how much it went back, the frame they are of, the retreats
+	self.BACK_X, self.BACK_Z = {}, {} ---@type number[], number[]
+	self.depth, self.backFrame, self.retreats = 0, -1, 0 ---@type number, integer, integer
 	self.pushSkip = nil ---@type integer? the cell of the last push ended with no builder: not the next target (57-bis)
 	self.LINES = {} ---@type table<integer, table?> post -> its line
 	self.ENEMY_STARTS = nil ---@type number[]? x and z of the starts of the enemy teams, in a row, once known
 	self.waitReason, self.waitFrame = nil, 0 ---@type string?, integer the last line pushwait
-	self.backX, self.backZ = nil, nil ---@type number?, number? where the army stands back, nil if not back (order 41)
 	self.gatherX, self.gatherZ, self.gatherFrame = nil, nil, 0 ---@type number?, number?, integer a push gathers (order 42)
 	self.ONE_X, self.ONE_Z = {}, {} ---@type number[], number[] the one point of the places of a line (linePoints)
-	self.spreadFrame = -SPREAD_FRAMES ---@type integer the last line spread
+	self.spreadFrame, self.holdFrame = -SPREAD_FRAMES, -SPREAD_FRAMES ---@type integer, integer the last lines spread, hold
+	self.HOLD_WIDE, self.HOLD_DEEP = {}, {} ---@type number[], number[] where its units are, across and along (holdLine)
 	self.LINE_W, self.LINE_ENEMY = {}, {} ---@type number[], number[] by point: the weights summed, the enemy (lineWeights)
 	--of the front line at its last linePlaces, for the line spread: the highest and the lowest weight, the cell of the
 	--highest, the most advanced builder (its ID and cell, 0 if none)
@@ -139,7 +134,7 @@ function MilitaryTM:addPost(count, key, x, z) --the post key at x, z after the c
 end
 
 --the posts of the turn (POSTS): with a line, the hunts (order 54, military_hunt.lua), then the army: at the goal of
---the push if it is still one (pushKeep), else at the front or where it stands back; while it pushes or gathers, the
+--the push if it is still one (pushKeep), else at the front; while it pushes or gathers, the
 --post of who goes to it (order 85: last, the new units go there; where the army is, armyAt); without a line, our
 --building closest to the enemy
 function MilitaryTM:makePosts()
@@ -154,7 +149,7 @@ function MilitaryTM:makePosts()
 		if T then
 			count = self:addPost(count, FRONT_KEY, self:pushPoint(T.x, T.z))
 		else
-			count = self:addPost(count, FRONT_KEY, self.backX or x, self.backZ or z)
+			count = self:addPost(count, FRONT_KEY, x, z)
 		end
 		if T or self.gatherX then
 			count = self:addPost(count, JOIN_KEY, self:armyAt())
@@ -315,9 +310,7 @@ local function newLine(anchor)
 		fightId = 0, --the fight, behaviour.called of its units called (order 56)
 		orders = 0, --the turns it gave orders in the fight, the black box
 		targets = 0, --the targets it had, the black box
-		SEEN = {}, --blob ID -> true, the targets it had; false, a blob out of the reach of the tower (order 61)
-		outside = 0, --the blobs out of the reach of the tower of the army back, the black box (order 61)
-		rows = 1, --the most rows of a point at its last linePlaces (order 61)
+		SEEN = {}, --blob ID -> true, the targets it had
 		orderFrame = 0, --its last orders
 		gap = 0, --the most frames without orders with a contact
 		called = 0, --the most units called
@@ -397,12 +390,12 @@ function MilitaryTM:turnLines(frame)
 		self:pushEnd(nil, "dead", frame, 0)
 	end
 	if self.army == "back" and not LINES[FRONT_KEY] then --order 86: an army with no unit does not stand back
-		self.backX, self.backZ, self.backFrom, self.backTower, self.backHold = nil, nil, nil, 0, false
-		self:armyTo(nil, "line", "vuoto", frame, 0, 0)
+		self:armyTo(nil, "line", "vuoto", frame, 0)
 	end
 	self:pushNoBuilder(frame)
 	self:pushStart(frame)
 	self:boldnessLine(frame)
+	self:holdLine(frame)
 end
 
 --the middle of the units of the line and the reach of their contact; false if none is there
@@ -435,23 +428,21 @@ end
 
 --a blob of the ground in contact with the line or that comes toward it, the closest to its middle, nil if none (order
 --42); all of them in LINE_TARGETS, the closest first, lineTargetCount of them (order 56): in contact with one of its units (within the reach of the line, its radius too), or it comes toward (arriving) a
---cell of the section (the army on the line) or the post (the others, the army pushing). The army back: only from
---where it stands, in contact or coming (order 41)
+--cell of the section (the army on the line; back, a point of the line back) or the post (the others, the army pushing)
 function MilitaryTM:lineEnemy(LINE)
 	local x, z, reach, MEMBERS = LINE.x, LINE.z, LINE.reach, LINE.MEMBERS
-	local back = LINE.anchor == FRONT_KEY and self.army == "back"
 	local XS, ZS, points = self.ai.buildingstm:Line()
-	if LINE.anchor ~= FRONT_KEY or self.army ~= "line" then
+	if LINE.anchor == FRONT_KEY and self.army == "back" then
+		XS, ZS, points = self:backPoints()
+	elseif LINE.anchor ~= FRONT_KEY or self.army ~= "line" then
 		XS, ZS, points = self.ONE_X, self.ONE_Z, 1
 		XS[1], ZS[1] = self.POST_X[LINE.anchor], self.POST_Z[LINE.anchor]
-		x, z = back and XS[1] or x, back and ZS[1] or z
 	end
-	local units = back and 0 or LINE.count
 	local TARGETS, count = self.LINE_TARGETS, 0
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
 		local found = false
 		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
-		for n = 1, lane and units or 0 do
+		for n = 1, lane and LINE.count or 0 do
 			local unitX = MEMBERS[n].lineAtX
 			if unitX and self:inFight(BLOB, unitX, MEMBERS[n].lineAtZ, reach) then
 				found = true
@@ -459,10 +450,7 @@ function MilitaryTM:lineEnemy(LINE)
 			end
 		end
 		for n = 1, (found or not lane) and 0 or points do
-			if
-				XS[n]
-				and (back and self:inFight(BLOB, XS[n], ZS[n], reach) or self:arriving(BLOB, XS[n], ZS[n], reach))
-			then
+			if XS[n] and self:arriving(BLOB, XS[n], ZS[n], reach) then
 				found = true
 				break
 			end
@@ -525,7 +513,6 @@ function MilitaryTM:turnLine(LINE, frame)
 		LINE.fighting, LINE.blob, LINE.blobMetal, LINE.fightFrame = true, BLOB.id, BLOB.metal, frame
 		LINE.contactFrame, LINE.units, LINE.killed, LINE.lost, LINE.fallen = frame, LINE.count, 0, 0, 0
 		LINE.far, LINE.fightId, LINE.orders, LINE.targets, LINE.gap, LINE.called = 0, self.fightSerial, 0, 0, 0, 0
-		LINE.outside = 0
 		LINE.orderFrame = frame
 		for id in pairs(LINE.SEEN) do
 			LINE.SEEN[id] = nil
@@ -550,23 +537,14 @@ end
 --times stronger loses about 1 - sqrt(1 - 1/N^2) of its units: all when even, 25% at 1.5, 13% at 2, 6% at 3, 3% at 4;
 --over 3 there is little to gain. Not enough: all of them. A unit called before and not taken now keeps its order
 --(nobody goes back while there is a contact); the others keep their places (linePlaces). The taken to arcPlaces. The
---army back (order 61, pandaro): a blob is a target only within the range on the ground of the tower where it stands
---(backTower); the others call nobody (outside, the black box)
+--army back calls nobody (order 88, the reviewer): all keep their places
 function MilitaryTM:lineFight(LINE, frame)
 	local TARGETS, MEMBERS = self.LINE_TARGETS, LINE.MEMBERS
 	local pass, ordered, called = self.fightPass + 1, 0, 0
 	self.fightPass = pass
-	local TOWER = LINE.anchor == FRONT_KEY and self.army == "back" and self:towerCard(self.backTower) or nil
-	for t = 1, self.lineTargetCount do
-		local BLOB = TARGETS[t]
-		local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
-		if TOWER and not self:inTower(TOWER, targetX, targetZ) then
-			if LINE.SEEN[BLOB.id] == nil then
-				LINE.SEEN[BLOB.id], LINE.outside = false, LINE.outside + 1
-			end
-		else
-			ordered = ordered + self:fightTarget(LINE, BLOB, pass)
-		end
+	local back = LINE.anchor == FRONT_KEY and self.army == "back"
+	for t = 1, back and 0 or self.lineTargetCount do
+		ordered = ordered + self:fightTarget(LINE, TARGETS[t], pass)
 	end
 	for n = 1, LINE.count do
 		called = called + (MEMBERS[n].called == LINE.fightId and 1 or 0)
@@ -576,21 +554,6 @@ function MilitaryTM:lineFight(LINE, frame)
 		LINE.orders, LINE.orderFrame = LINE.orders + 1, frame
 	end
 	self:linePlaces(LINE, frame)
-end
-
---the tower card of ours (of AlliesAM) of the id, finished; nil if none (order 61)
-function MilitaryTM:towerCard(id)
-	for _, CARD in ipairs(id > 0 and self.ai.alliesam:List(self.teamId, "turret") or NO_BUILDERS) do
-		if CARD.id == id then
-			return CARD.finished and CARD.x and CARD or nil
-		end
-	end
-	return nil
-end
-
-function MilitaryTM:inTower(CARD, x, z) --x, z within the range on the ground of the tower (order 61)
-	local range = CARD.UNIT.RANGE.G
-	return Toolbox.DistanceSquared(CARD.x, CARD.z, x, z) <= range * range
 end
 
 --the units of the line for the target BLOB in the pass of lineFight (see there), to arcPlaces; how many orders
@@ -680,7 +643,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 			local x, z = targetX + radius * math.cos(angle), targetZ + radius * math.sin(angle)
 			x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 			local unitX, unitZ = behaviour.lineAtX, behaviour.lineAtZ
-			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a step back too (order 61)
+			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a stepBack too (order 61)
 			local stepping = frame < (behaviour.stepUntil or 0)
 			local moved = new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far
 			if hunt and buildingstm:Passed(x, z) == false then
@@ -853,8 +816,64 @@ function MilitaryTM:clearOfTowers(x, z)
 	return baseX, baseZ
 end
 
---the points of the places of a line: the cells of the section for the army on the line (order 42), else its one point:
---the post (the goal of the push, where the army stands back), the gather point while the army gathers; XS, ZS, how many
+--how much the line goes back (order 88): the least with which no known mobile enemy of the ground may fire at any of the
+--cells points XS, ZS moved back by it along the way of the line (its range on the ground; a dot not of the air:
+--ThreatAM.UNKNOWN_RANGE), and STEP_OUT more; 0 if none may. An enemy reaches a point moved back from its first to its
+--last depth: under the last one the line goes on to it, and all are looked at again
+function MilitaryTM:backDepth(XS, ZS, cells)
+	local wayX, wayZ = self.ai.buildingstm.wayX, self.ai.buildingstm.wayZ
+	local depth, again = 0, cells > 0
+	while again do
+		again = false
+		for _, ENEMY in ipairs(self.ai.enemyam.LIST) do
+			local UNIT, range = ENEMY.UNIT, 0
+			if not UNIT then
+				range = ENEMY.layer ~= "A" and self.ai.threatam.UNKNOWN_RANGE or 0
+			elseif not UNIT.isImmobile and UNIT.mtype ~= "air" then
+				range = UNIT.RANGE.G or 0
+			end
+			for k = 1, ENEMY.x and range > 0 and cells or 0 do
+				local dx, dz = ENEMY.x - XS[k], ENEMY.z - ZS[k]
+				local ahead, aside = dx * wayX + dz * wayZ, dz * wayX - dx * wayZ
+				local half = mathSqrt(mathMax(0, range * range - aside * aside))
+				if depth >= -half - ahead and depth < half - ahead then
+					depth, again = half - ahead, true
+				end
+			end
+		end
+	end
+	return depth > 0 and depth + STEP_OUT or 0
+end
+
+--the points of the army back (order 88, pandaro): the cells of its section, all moved back by backDepth, toward us along
+--the way of the line, so the line keeps its form; a point never past the height of the middle of our base (the
+--reviewer). In BACK_X, BACK_Z; how many. Once a frame
+function MilitaryTM:backPoints()
+	local BACK_X, BACK_Z, frame = self.BACK_X, self.BACK_Z, spGetGameFrame()
+	if self.backFrame == frame then
+		return BACK_X, BACK_Z, #BACK_X
+	end
+	self.backFrame = frame
+	local buildingstm = self.ai.buildingstm
+	local XS, ZS, cells = buildingstm:Line()
+	local wayX, wayZ = buildingstm.wayX, buildingstm.wayZ
+	local baseX, baseZ = buildingstm:BaseCentre()
+	self.depth = self:backDepth(XS, ZS, cells)
+	for k = 1, cells do
+		local depth = self.depth
+		if baseX then
+			depth = mathMin(depth, mathMax(0, (XS[k] - baseX) * wayX + (ZS[k] - baseZ) * wayZ))
+		end
+		BACK_X[k], BACK_Z[k] = XS[k] - depth * wayX, ZS[k] - depth * wayZ
+	end
+	Toolbox.ClearTail(BACK_X, cells)
+	Toolbox.ClearTail(BACK_Z, cells)
+	return BACK_X, BACK_Z, cells
+end
+
+--the points of the places of a line: the cells of the section for the army on the line (order 42), moved back for the
+--army back (order 88), else its one point: the post (the goal of the push), the gather point while the army gathers;
+--XS, ZS, how many
 function MilitaryTM:linePoints(LINE)
 	local ONE_X, ONE_Z = self.ONE_X, self.ONE_Z
 	if LINE.anchor == FRONT_KEY and self.army == "line" then
@@ -866,6 +885,8 @@ function MilitaryTM:linePoints(LINE)
 		if cells > 0 then
 			return XS, ZS, cells
 		end
+	elseif LINE.anchor == FRONT_KEY and self.army == "back" then
+		return self:backPoints()
 	end
 	local x = self.POST_X[LINE.anchor]
 	ONE_X[1], ONE_Z[1] = x, self.POST_Z[LINE.anchor]
@@ -877,10 +898,7 @@ end
 --order; the metal of the line follows the weights of the points (lineWeights): a unit goes to the point where the half
 --of its metal falls (weightPoint). The place: on its point (order 59, pandaro), the units of a point across the way to
 --the enemy (lineEnemySide), a unit every LINE_SPACING; every place out of the fire of the enemy towers (clearOfTowers,
---order 61: every place, not only the middle). The army back at a tower of ours, its one point (order 61, pandaro): a
---row never longer than the range on the ground of the tower, floor(range / LINE_SPACING) + 1 units at most, the others
---in the row behind, one LINE_SPACING closer to the middle of the base, and so on; the units in the same order (rows,
---the most rows of a point, in the line spread). A MOVE only to a unit whose place moved more than LINE_MOVE since its
+--order 61: every place, not only the middle). A MOVE only to a unit whose place moved more than LINE_MOVE since its
 --last one, or that is farther than LINE_MOVE from it once that order is over
 function MilitaryTM:linePlaces(LINE, frame)
 	local XS, ZS, points = self:linePoints(LINE)
@@ -910,14 +928,7 @@ function MilitaryTM:linePlaces(LINE, frame)
 	if points > 1 then
 		total = self:lineWeights(XS, ZS, points, range, LINE.anchor == FRONT_KEY)
 	end
-	local TOWER = points == 1 and LINE.anchor == FRONT_KEY and self.army == "back" and self:towerCard(self.backTower)
-	local row = TOWER and mathFloor(TOWER.UNIT.RANGE.G / LINE_SPACING) + 1 or count --units in a row at most
-	local baseX, baseZ = nil, nil ---@type number?, number?
-	if TOWER then
-		baseX, baseZ = self.ai.buildingstm:BaseCentre()
-	end
 	local sumX, sumZ, placed, first, before = 0, 0, 0, 1, 0
-	LINE.rows = 1
 	while first <= count do
 		local after = before + (MEMBERS[first].UNIT.metalCost or 0)
 		local point = points > 1 and self:weightPoint((before + after) / 2, metal, total, points) or 1
@@ -935,21 +946,11 @@ function MilitaryTM:linePlaces(LINE, frame)
 		local length = mathSqrt(dx * dx + dz * dz)
 		if length > 0 then
 			dx, dz = dx / length, dz / length
-			local backX, backZ = -dx, -dz --the rows behind: toward the middle of the base
-			local toBase = baseX and mathSqrt(Toolbox.DistanceSquared(anchorX, anchorZ, baseX, baseZ)) or 0
-			if toBase > 0 then
-				backX, backZ = (baseX - anchorX) / toBase, (baseZ - anchorZ) / toBase
-			end
-			LINE.rows = mathMax(LINE.rows, mathFloor((last - first) / row) + 1)
 			for n = first, last do
 				if not LINE.fighting or MEMBERS[n].called ~= LINE.fightId then --the called fight (order 56)
-					local behind = mathFloor((n - first) / row)
-					local rowFirst = first + behind * row
-					local rowLast = mathMin(last, rowFirst + row - 1)
 					local space = LINE.anchor < JOIN_KEY and HUNT_SPACING or LINE_SPACING
-					local side, back = (n - (rowFirst + rowLast) / 2) * space, behind * space
-					local x = anchorX - dz * side + backX * back
-					local z = anchorZ + dx * side + backZ * back
+					local side = (n - (first + last) / 2) * space
+					local x, z = anchorX - dz * side, anchorZ + dx * side
 					x, z = self:clearOfTowers(x, z)
 					x, z = self:linePlace(MEMBERS[n], x, z, frame)
 					sumX, sumZ, placed = sumX + x, sumZ + z, placed + 1
@@ -979,7 +980,7 @@ function MilitaryTM:linePlace(behaviour, x, z, frame)
 	behaviour.inLine = behaviour.inLine or distance <= far
 	local post = behaviour.post
 	local out = unitX and post and post < JOIN_KEY and self.ai.buildingstm:Passed(unitX, unitZ) == false
-	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (order 61)
+	if unitX and (moved or away or out) and frame >= (behaviour.stepUntil or 0) then --not while it steps back (stepBack, order 61)
 		local timeout = self.squadstm:unitTimeout(behaviour, unitX, unitZ, x, z)
 		behaviour.lineX, behaviour.lineZ, behaviour.lineTimeout = x, z, timeout
 		local fight = post == FRONT_KEY and self.army == "push"
@@ -1075,7 +1076,7 @@ function MilitaryTM:lineSpread(LINE, frame)
 		end
 	end
 	local text = string.format(
-		"units=%d cells=%d near=%d metal=%d wmax=%.2f wmin=%.2f maxcell=%d builder=%d bcell=%d bmetal=%d rows=%d",
+		"units=%d cells=%d near=%d metal=%d wmax=%.2f wmin=%.2f maxcell=%d builder=%d bcell=%d bmetal=%d",
 		LINE.count,
 		cells,
 		near,
@@ -1085,10 +1086,69 @@ function MilitaryTM:lineSpread(LINE, frame)
 		self.weightCell,
 		self.advancedID,
 		self.advancedCell,
-		builderMetal,
-		LINE.rows or 1
+		builderMetal
 	)
 	DebugGM.BB(frame, self.teamId, "spread", text)
+end
+
+--the extent of the first count VALUES, without the tenth of them farthest on each side (holdLine)
+local function extent(VALUES, count)
+	if count == 0 then
+		return 0
+	end
+	Toolbox.ClearTail(VALUES, count)
+	table.sort(VALUES)
+	local out = mathFloor(count / 10)
+	return VALUES[count - out] - VALUES[1 + out]
+end
+
+--"[SGO bb] <frame> <team> hold state=line units=20 inplace=17 low=-1200 high=900 cells=9 depth=0 wide=1800 deep=240"
+--(order 88, pandaro: is the line held?), every SPREAD_FRAMES, in every state (gather: on the line, at the gather point):
+--the units of the army, the ones within LINE_MOVE of their place; the section: its first and last cell across, how many,
+--by how much it went back; how wide the army is across and how deep along the way of the line, without the tenth of its
+--units farthest on each side
+function MilitaryTM:holdLine(frame)
+	if not DebugGM.BLACKBOX or frame - self.holdFrame < SPREAD_FRAMES then
+		return
+	end
+	self.holdFrame = frame
+	local buildingstm, LINE, back = self.ai.buildingstm, self.LINES[FRONT_KEY], self.army == "back"
+	local XS, ZS, cells = buildingstm:Line()
+	local wayX, wayZ = buildingstm.wayX, buildingstm.wayZ
+	local low, high = 0, 0
+	for k = 1, cells do
+		local across = ZS[k] * wayX - XS[k] * wayZ
+		low, high = k > 1 and mathMin(low, across) or across, k > 1 and mathMax(high, across) or across
+	end
+	if back then
+		self:backPoints() --depth
+	end
+	local WIDE, DEEP, count, inplace = self.HOLD_WIDE, self.HOLD_DEEP, 0, 0
+	for n = 1, LINE and LINE.count or 0 do
+		local behaviour = LINE.MEMBERS[n]
+		local x, z = behaviour:Position()
+		if x then
+			count = count + 1
+			WIDE[count], DEEP[count] = z * wayX - x * wayZ, x * wayX + z * wayZ
+			local placeX = behaviour.lineX
+			if placeX and Toolbox.DistanceSquared(x, z, placeX, behaviour.lineZ) <= LINE_MOVE * LINE_MOVE then
+				inplace = inplace + 1
+			end
+		end
+	end
+	local text = string.format(
+		"state=%s units=%d inplace=%d low=%d high=%d cells=%d depth=%d wide=%d deep=%d",
+		self.gatherX and "gather" or self.army,
+		LINE and LINE.count or 0,
+		inplace,
+		low,
+		high,
+		cells,
+		back and self.depth or 0,
+		extent(WIDE, count),
+		extent(DEEP, count)
+	)
+	DebugGM.BB(frame, self.teamId, "hold", text)
 end
 
 --a unit of ours hit: the line in a fight it is in has a contact
@@ -1118,92 +1178,42 @@ function MilitaryTM:armyLosing(limit)
 end
 
 --fight or go back (order 59, pandaro; see the top): only the army, in a fight for MIN_ENGAGE, by its estimate there
---(fightEstimate) EXIT or over it fights (order 60); under it, pushing, the push ends (leave: steps back, pushEnd); on
---the line, with a tower of ours that reaches the cell of the line closest to the fight (lineTower) it stays, else a step
---back (backStep, order 68); back, with the tower of its step alive it stays, else another step; back over
---START_ESTIMATE it holds (a line backstep why=hold, once a step). Back, out of a fight, QUIET_FRAMES after its last
---contact, with both estimates over START_ESTIMATE, at the front where it would go now (order 54) and where it stands: on
---the line. True if it moved
+--(fightEstimate) EXIT or over it fights (order 60); under it, pushing, the push ends (leave: back, pushEnd), on the line
+--it goes back (order 88: a tower of ours no longer keeps it there). Back, with backEstimate over START_ESTIMATE, on the
+--line at once, in a fight or not. True if it moved
 function MilitaryTM:armyFight(LINE, frame)
 	if LINE.anchor ~= FRONT_KEY then
 		return false
-	end
-	if self.army == "back" and not LINE.fighting then
-		local buildingstm, estimate = self.ai.buildingstm, 0
-		local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
-		if x and frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
-			estimate = mathMin(self:Estimate(LINE, x, z, nil), self:Estimate(LINE, self.backX, self.backZ, nil))
-		end
+	elseif self.army == "back" then
+		local estimate = self:backEstimate(LINE)
 		if estimate <= START_ESTIMATE then
 			return false
 		end
-		self.backX, self.backZ, self.backTower, self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = nil, nil, 0, x, z
-		self.backFrom = nil
-		self:armyTo(LINE, "line", "vantaggio", frame, estimate, 0)
+		self:armyTo(LINE, "line", "vantaggio", frame, estimate)
 		return true
-	end
-	if not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
+	elseif not LINE.fighting or frame - LINE.fightFrame < MilitaryTM.MIN_ENGAGE then
 		return false
 	end
-	local estimate, fightX, fightZ = self:fightEstimate(LINE)
-	if self.army == "back" and estimate > START_ESTIMATE and not self.backHold then
-		self.backHold = true
-		self:backstepLine(frame, self.backX, self.backZ, self.backRange, estimate, "hold")
-		return false
-	elseif estimate >= MilitaryTM.EXIT then
+	local estimate = self:fightEstimate(LINE)
+	if estimate >= MilitaryTM.EXIT then
 		return false
 	elseif self.army == "push" then
-		self:endLineFight(LINE, "left", frame)
 		self:pushEnd(LINE, "leave", frame, estimate)
-		return true
-	elseif self.army == "line" then
-		if self:lineTower(fightX, fightZ) > 0 then
-			return false
-		end
-		self.backFrom = "line"
-	elseif self.backTower > 0 and self:towerAlive(self.backTower) then
-		return false
-	end
-	return self:backStep(LINE, frame, estimate)
-end
-
---a step back of the army (order 68, see the top) from where the closest blob of the ground is (stepPoint): its fight
---ends, a line backstep. At the limit after a push the army is on the line again (why svantaggio); at the middle of the
---base where it already stands back nothing. True if it moved
-function MilitaryTM:backStep(LINE, frame, estimate)
-	local x, z, range, why = self:stepPoint(LINE)
-	if not x or self.army == "back" and why == "limit" and x == self.backX and z == self.backZ then
-		return false
-	end
-	self:backstepLine(frame, x, z, range, estimate, why)
-	if LINE.fighting then
+	else
 		self:endLineFight(LINE, "back", frame)
+		self:armyTo(LINE, "back", "svantaggio", frame, estimate)
 	end
-	if why == "limit" and self.backFrom == "push" then --the old line
-		self.backX, self.backZ, self.backTower, self.backFrom = nil, nil, 0, nil
-		self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
-		self:armyTo(LINE, "line", "svantaggio", frame, estimate, 0)
-		return true
-	end
-	local tower = self:stepTower(x, z)
-	local how = self.army == "back" and "passo" or "svantaggio"
-	self.backX, self.backZ, self.backTower, self.backHold, self.backRange = x, z, tower, false, range
-	self.POST_X[FRONT_KEY], self.POST_Z[FRONT_KEY] = x, z
-	self:armyTo(LINE, "back", how, frame, estimate, tower)
 	return true
 end
 
---where the next step goes (order 68): from the closest blob of the ground that hits the ground to the middle of the
---army, toward the middle of our base, the longest range of its enemies (blobRange) + STEP_OUT (why step); never farther
---from the middle of the base than the middle of the army is, else on the same way as far from it as the army (order 86,
---why army); the middle of the base if it is closer than that (limit). After a push (backFrom push) never closer to the
---middle of the base than the old line (the front point closest to the enemy, limit). x, z, the range and why; nil
---without a blob or a base
-function MilitaryTM:stepPoint(LINE)
+--the estimate with which the army back goes on the line again (order 88, the reviewer): the lower of the one at the
+--front (the cell of the section closest to the enemy, order 54) and the one against the blob of the ground that hits the
+--ground closest to the army; 0 without a line
+function MilitaryTM:backEstimate(LINE)
 	local buildingstm = self.ai.buildingstm
-	local baseX, baseZ = buildingstm:BaseCentre()
-	if not baseX then
-		return nil
+	local x, z = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
+	if not x then
+		return 0
 	end
 	local best, least = nil, HUGE ---@type table?, number
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
@@ -1212,74 +1222,16 @@ function MilitaryTM:stepPoint(LINE)
 			best, least = BLOB, distance
 		end
 	end
-	if not best then
-		return nil
-	end
-	local range = self:blobRange(best)
-	local out, far = range + STEP_OUT, Toolbox.Distance(best.POS.x, best.POS.z, baseX, baseZ)
-	local x, z, why, how = baseX, baseZ, "limit", "step"
-	local atArmy = far - Toolbox.Distance(LINE.x, LINE.z, baseX, baseZ) --the step as far from the base as the army
-	if atArmy > out then
-		out, how = atArmy, "army"
-	end
-	if far > out then
-		x, z, why = best.POS.x + (baseX - best.POS.x) * out / far, best.POS.z + (baseZ - best.POS.z) * out / far, how
-	end
-	if self.backFrom == "push" then
-		local lineX, lineZ = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
-		local behind = lineX and Toolbox.Distance(lineX, lineZ, baseX, baseZ)
-		if behind and Toolbox.Distance(x, z, baseX, baseZ) <= behind then
-			x, z, why = lineX, lineZ, "limit"
-		end
-	end
-	return x, z, range, why
+	local estimate = self:Estimate(LINE, x, z, nil)
+	return best and mathMin(estimate, self:Estimate(LINE, best.POS.x, best.POS.z, best)) or estimate
 end
 
---the longest range on the ground of the blob (order 68): of its buildings (KNOWN.RANGE) and of the mobile enemies seen
---in its cells (as blobSpeed); 0 if none seen
-function MilitaryTM:blobRange(BLOB)
-	local enemyam, blobsam, grid = self.ai.enemyam, self.ai.blobsam, self.ai.gridgm
-	local SIGHT, range = enemyam.SIGHT, BLOB.KNOWN.RANGE.G or 0
-	for n = 1, enemyam:InSight() do
-		local SEEN = SIGHT[n]
-		local i = grid:RawPosToIndex(SEEN.x, SEEN.z)
-		if i and not SEEN.UNIT.isImmobile and blobsam:BlobAt("G", i) == BLOB then
-			range = mathMax(range, SEEN.UNIT.RANGE.G or 0)
-		end
-	end
-	return range
-end
-
---a finished tower of ours of the ground that reaches x, z, the closest (order 68: the step stands at it): its ID, 0 if
---none
-function MilitaryTM:stepTower(x, z)
-	local best, least = 0, HUGE
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		local range = CARD.UNIT.RANGE.G
-		local distance = CARD.finished and CARD.x and range > 0 and Toolbox.DistanceSquared(CARD.x, CARD.z, x, z)
-			or HUGE
-		if distance <= range * range and distance < least then
-			best, least = CARD.id, distance
-		end
-	end
-	return best
-end
-
---"[SGO bb] <frame> <team> backstep from=line x=1500 z=2300 range=600 estimate=0.42 why=step": a step back of the army
---(order 68), where it started (push, line), the step, the range used, the estimate and why (step, army, hold, limit)
-function MilitaryTM:backstepLine(frame, x, z, range, estimate, why)
-	if DebugGM.BLACKBOX then
-		local text = "from=%s x=%d z=%d range=%d estimate=%.2f why=%s"
-		local line = string.format(text, self.backFrom or "-", x or 0, z or 0, range, mathMin(estimate, 99), why)
-		DebugGM.BB(frame, self.teamId, "backstep", line)
-	end
-end
-
---the army goes to the state to (line, push, back), why (vantaggio, svantaggio, passo, vuoto, t2, t3, meta): its units
---to their new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62 tower=4512"
-function MilitaryTM:armyTo(LINE, to, why, frame, estimate, tower)
+--the army goes to the state to (line, push, back), why (vantaggio, svantaggio, vuoto, t2, t3, meta): its units to their
+--new places at once; a line frontline "from=line to=back why=svantaggio units=20 estimate=0.62"
+function MilitaryTM:armyTo(LINE, to, why, frame, estimate)
 	local from = self.army
 	self.army = to
+	self.retreats = self.retreats + (to == "back" and 1 or 0)
 	for n = 1, LINE and LINE.count or 0 do
 		LINE.MEMBERS[n].lineX = nil
 	end
@@ -1287,46 +1239,11 @@ function MilitaryTM:armyTo(LINE, to, why, frame, estimate, tower)
 		self:linePlaces(LINE, frame)
 	end
 	if DebugGM.BLACKBOX then
-		local text = "from=%s to=%s why=%s units=%d estimate=%.2f tower=%d"
+		local text = "from=%s to=%s why=%s units=%d estimate=%.2f"
 		local count = LINE and LINE.count or 0
-		local line = string.format(text, from, to, why, count, mathMin(estimate, 99), tower)
+		local line = string.format(text, from, to, why, count, mathMin(estimate, 99))
 		DebugGM.BB(frame, self.teamId, "frontline", line)
 	end
-end
-
---a finished tower of ours of the ground that reaches, from where it is, the cell of the line closest to x, z (order 59):
---its ID, 0 if none
-function MilitaryTM:lineTower(x, z)
-	local XS, ZS, cells = self.ai.buildingstm:Line()
-	local cellX, cellZ, closest = nil, nil, HUGE ---@type number?, number?, number
-	for k = 1, cells do
-		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], x, z)
-		if distance < closest then
-			cellX, cellZ, closest = XS[k], ZS[k], distance
-		end
-	end
-	for _, CARD in ipairs(cellX and self.ai.alliesam:List(self.teamId, "turret") or NO_BUILDERS) do
-		local range = CARD.UNIT.RANGE.G
-		if
-			CARD.finished
-			and CARD.x
-			and range > 0
-			and Toolbox.DistanceSquared(CARD.x, CARD.z, cellX, cellZ) <= range * range
-		then
-			return CARD.id
-		end
-	end
-	return 0
-end
-
---the tower id of ours is alive and finished (order 59)
-function MilitaryTM:towerAlive(id)
-	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, "turret")) do
-		if CARD.id == id then
-			return CARD.finished == true
-		end
-	end
-	return false
 end
 
 -- the push (order 39; its target by the vote from order 67, military_targets.lua)
@@ -1485,7 +1402,7 @@ end
 
 --the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), its
 --estimate there (what we see now, pushNow: order 71) under 1 - the boldness of the target now (pushExitAt, order 72;
---exit: pandaro, the army steps back, order 68), our advanced lab starts (t2, order 59) or our lab of level 3 is built
+--exit: pandaro, the army goes back), our advanced lab starts (t2, order 59) or our lab of level 3 is built
 --(t3: order 72, pandaro, back after order 68). What is still to build there (pushNeeds) at every look
 function MilitaryTM:pushKeep()
 	local T = self.PUSH
@@ -1610,7 +1527,7 @@ end
 
 --the push ends: the target falls, and its point is no longer a point of the line (order 53); the army back on the line
 --(order 59): its fight ends, all go by MOVE to their places, the called too; a line push (of the army, if any). Order
---68: left (leave, exit) it steps back toward the old line (backStep), on the line without an enemy blob
+--88: lost (leave, exit) with the estimate under EXIT it is back
 function MilitaryTM:pushEnd(LINE, event, frame, estimate, quiet)
 	local T = self.PUSH
 	if not T then
@@ -1631,11 +1548,8 @@ function MilitaryTM:pushEnd(LINE, event, frame, estimate, quiet)
 	end
 	local leave = event == "leave" or event == "exit"
 	local why = (leave and "svantaggio") or (event == "t2" and "t2") or (event == "t3" and "t3") or "meta"
-	self.backFrom = leave and "push" or nil --order 68: back by steps to the old line at most
-	if not (leave and ARMY and self:backStep(ARMY, frame, estimate)) then
-		self.backFrom = nil
-		self:armyTo(ARMY, "line", why, frame, estimate, 0)
-	end
+	local back = leave and ARMY and estimate < MilitaryTM.EXIT
+	self:armyTo(ARMY, back and "back" or "line", why, frame, estimate)
 	self.ai.buildingstm:DrawPush(nil) --DA CANCELLARE
 	if quiet then --its line already written
 		return
@@ -1710,7 +1624,7 @@ function MilitaryTM:pushStart(frame)
 		self.postCount = self:addPost(self.postCount, JOIN_KEY, x, z)
 		self.POST_ORDER[JOIN_KEY] = self.postCount
 	end
-	self:armyTo(LINE, "push", "vantaggio", frame, estimate, 0)
+	self:armyTo(LINE, "push", "vantaggio", frame, estimate)
 	local seen = self.pushScoutState == "arrived" and "yes"
 		or self.pushScoutState == "going" and "no"
 		or self.pushScoutState
@@ -2048,7 +1962,7 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 	end
 	local text = string.format(
 		"post=%d units=%d metal=%d frames=%d killed=%d lost=%d how=%s far=%d orders=%d targets=%d gap=%d called=%d line=%d"
-			.. " army=%s outside=%d",
+			.. " army=%s",
 		LINE.anchor == FRONT_KEY and self.PUSH and self:pushPost() or LINE.anchor, --its target while the army pushes
 		LINE.units,
 		LINE.blobMetal,
@@ -2062,8 +1976,7 @@ function MilitaryTM:endLineFight(LINE, how, frame)
 		LINE.gap,
 		LINE.called,
 		LINE.count,
-		self.army,
-		LINE.outside or 0
+		self.army
 	)
 	DebugGM.BB(frame, self.teamId, "linefight", text)
 end

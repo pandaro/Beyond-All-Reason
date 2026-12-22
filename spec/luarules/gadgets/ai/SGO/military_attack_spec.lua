@@ -301,7 +301,7 @@ describe("SGO military_attack", function()
 			enemy(1, 900, 100, 100)
 			SQUAD.state = "forming"
 			assert.is_true(militarytm:chooseAttack(SQUAD, 100, 100, {}))
-			militarytm.backX = 300 -- the front line stands back: no attack
+			militarytm.army = "back" -- the army back: no attack
 			assert.is_false(militarytm:chooseAttack(SQUAD, 100, 100, {}))
 		end)
 

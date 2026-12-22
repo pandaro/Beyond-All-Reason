@@ -261,10 +261,10 @@ end
 --squad to join is self.LEAD. Order 35 (the revisore): never a mobile blob faster than the slowest unit of the squad
 --(BLOB.speed of BlobsAM): it stays to the defence. Order 36: with a line, never a blob past the line (pastLine). The
 --black box has a line attack for every attack chosen, with the blobs left as faster and as past the line. Order 41:
---none while the front line stands back (backX)
+--none while the army is back
 function MilitaryTM:chooseAttack(SQUAD, x, z, GOAL)
 	local blobsam, mtype = self.ai.blobsam, SQUAD.mtype
-	if self.backX or self:BestRatio(SQUAD) > 1 then
+	if self.army == "back" or self:BestRatio(SQUAD) > 1 then
 		return false
 	end
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()

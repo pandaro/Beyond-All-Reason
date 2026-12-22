@@ -31,8 +31,8 @@ shard_include("builders_b")
 --or to 2 if an enemy tower took it out of the expansion
 --4 home: the jobs of the eco in the base, as when it flees home (BuildersTM:limitOf home), with an enemy unit of level
 --3 seen (EnemyAM:ArmyLevel); then to 2 or 3 again. Order 68 (pandaro): no more home with the army back: at the front,
---with the army back at a step (MilitaryTM backX), it makes an LLT there once a step (stepTower), behind the army at its
---place as always.
+--with the army back it makes an LLT on its line once a retreat (stepTower, order 88), behind the army at its place as
+--always.
 --A point of the front line of the alliance as expander (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
 --by the distance from the middle of the base, its own and that of the middle of the army (armyMiddle): with the army
@@ -95,7 +95,7 @@ function CommanderB:Init()
 	self.pushing = false ---@type boolean order 64: it follows the push (pushTurn)
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
 	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
-	self.stepX, self.stepZ = nil, nil ---@type number?, number? the step of the army of its last LLT (stepTower, order 68)
+	self.stepRetreat = 0 ---@type integer the retreat of the army (MilitaryTM.retreats) of its last LLT (stepTower)
 	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
 	--along it (notPast)
 	self.baseX, self.baseZ, self.wayX, self.wayZ, self.depth = 0, 0, 1, 0, 0 ---@type number, number, number, number, number
@@ -304,16 +304,25 @@ function CommanderB:homeJob()
 	return true
 end
 
---order 68 (pandaro): at the front, the army back at a step (MilitaryTM backX, backStep), an LLT there, on the free
---place of the role outpost closest to it (BuildersTM:tryOutpost), once a step; true if taken
+--order 68 (pandaro): at the front, the army back, an LLT once a retreat (order 88, the reviewer), at the point of the
+--line back (MilitaryTM:backPoints) closest to it: on the free place of the role outpost closest to that
+--(BuildersTM:tryOutpost); true if taken
 function CommanderB:stepTower()
 	local militarytm = self.ai.militarytm
-	local x, z = militarytm.backX, militarytm.backZ
-	if militarytm.army ~= "back" or not x or x == self.stepX and z == self.stepZ then
+	local x, _, z = spGetUnitPosition(self.id)
+	if militarytm.army ~= "back" or not x or self.stepRetreat == militarytm.retreats then
 		return false
 	end
-	self.stepX, self.stepZ = x, z
-	if not self.ai.builderstm:tryOutpost(self, "llt", x, z) then
+	self.stepRetreat = militarytm.retreats
+	local XS, ZS, points = militarytm:backPoints()
+	local best, least = 0, math.huge
+	for k = 1, points do
+		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], x, z)
+		if distance < least then
+			best, least = k, distance
+		end
+	end
+	if best == 0 or not self.ai.builderstm:tryOutpost(self, "llt", XS[best], ZS[best]) then
 		return false
 	end
 	self.need = "commander:steptower"

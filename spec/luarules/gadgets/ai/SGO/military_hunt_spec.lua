@@ -293,13 +293,14 @@ describe("SGO military_hunt", function()
 			assert.same({ 4, { -3, -3, -3, 0 } }, { militarytm.HUNTS[1].units, posts() })
 		end)
 
-		it("the front line back (a retreat): its units first, as out of the lab", function()
-			blob(7, 2, 2, 50)
-			militarytm.backX, militarytm.backZ = 300, 300
+		-- order 88 (the reviewer): back, its units are as the ones on the line; before they went first, as out of the lab
+		it("the army back: its units as on the line", function()
+			blob(7, 3, 2, 50) -- past the line
+			militarytm.army = "back"
 			inLine(1, 2, 3, 4)
 			hunt()
-			assert.same({ -3, -3, 0, 0 }, posts())
-			assert.equal(1, #M.lines("lab=2 line=0 push=0"))
+			assert.same({ 0, 0, -3, -3 }, posts()) -- the closest first
+			assert.equal(1, #M.lines("lab=0 line=2 push=0"))
 		end)
 
 		it("never the units of the push, nor the ones that gather; who waits on the line goes (order 59)", function()
