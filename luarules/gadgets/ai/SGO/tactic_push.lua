@@ -1094,12 +1094,13 @@ function TacticTM:towerOn(k)
 	return self:towerAt(self.ai.buildingstm:SpotAt(k))
 end
 
---the metal of the enemy towers known that cover x, z (the static blobs that hit the ground and reach it), the black box
+--the metal of the enemy towers known that cover x, z: of what hits the ground in the static blobs that reach it, not of
+--the other buildings there; the black box
 function TacticTM:towerMetal(x, z)
 	local metal = 0
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("STATIC")) do
 		if BLOB.KNOWN.THREAT.G > 0 and self.ai.militarytm:inFight(BLOB, x, z, 0, "G") then
-			metal = metal + BLOB.metal
+			metal = metal + BLOB.KNOWN.THREAT.G
 		end
 	end
 	return metal

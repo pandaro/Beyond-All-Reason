@@ -1328,6 +1328,8 @@ describe("SGO military_escort", function()
 			militarytm:Estimate(LINE, 600, 600)
 			assert.equal(150, militarytm.FIGHT.enemy)
 			assert.equal(100, tactictm:towerMetal(600, 600))
+			TOWER.metal = 900 -- a lab in the same blob
+			assert.equal(100, tactictm:towerMetal(600, 600))
 		end)
 
 		it("goes first to the enemy tower that covers its spot, then to the spot", function()
