@@ -1116,8 +1116,6 @@ end
 
 -- the army in a push: its scout, how it goes out and leaves (TacticTM: tactic_push.lua)
 
-TacticTM.CopyTarget = copyTarget --the target of the push among the candidates (pushVote, order 72)
-
 --the scout of the push (order 56, pandaro: a push is weighed with scouts, lost ones too, never blind): when a gather
 --starts, the scout of the team closest to the spot (not a radar plane, nor one in a hunt) leaves
 --what it does and goes there by its road (scoutRoad), whatever the danger; arrived, dead or out of time, its trip is
