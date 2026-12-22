@@ -1171,5 +1171,38 @@ describe("SGO the level 2", function()
 			managementtm:watchNanos()
 			assert.are.equal(far, ORDERS[N.id])
 		end)
+
+		it("leave their building to the others when they die", function()
+			local first, second = nano(300, 300), nano(600, 300)
+			local solar = building("armsolar", 450, 300)
+			managementtm:watchNanos()
+			assert.are.equal(solar, ORDERS[first.id]) -- the closest to the lab, the only one chosen
+			managementtm:NanoRemove(first)
+			assert.is_nil(first.reclaimID)
+			managementtm:watchNanos()
+			assert.are.equal(solar, ORDERS[second.id])
+		end)
+
+		it("leave their building to the others when they are idle, not the one of another", function()
+			local other = nano(600, 300)
+			local solar = building("armsolar", 450, 300)
+			SgoTeam.place(world, 950, "armnanotc", 1, 300, 300)
+			local first = SgoTeam.behaviour(world, 950, "NanosB")
+			first.UNIT = other.UNIT
+			first:OwnerBuilt()
+			managementtm:watchNanos()
+			assert.are.equal(solar, first.reclaimID)
+			first:OwnerIdle()
+			assert.is_nil(first.reclaimID)
+			managementtm.chooseNanos = function() -- the other one is chosen now
+				first.chosen, other.chosen = false, true
+				return 1, 10, 20
+			end
+			managementtm:watchNanos()
+			assert.are.equal(solar, ORDERS[other.id])
+			first.reclaimID = solar
+			managementtm:NanoFree(first)
+			assert.are.equal(other.id, managementtm.NANO_TAKEN[solar])
+		end)
 	end)
 end)

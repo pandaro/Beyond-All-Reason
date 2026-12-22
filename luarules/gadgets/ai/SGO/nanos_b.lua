@@ -79,6 +79,7 @@ function NanosB:OwnerIdle()
 	if not self.ready then
 		return
 	elseif self.reclaimID then
+		self.ai.managementtm:NanoFree(self)
 		self:Back()
 		return
 	end

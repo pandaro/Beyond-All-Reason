@@ -1055,7 +1055,16 @@ function ManagementTM:NanoAdd(nano)
 end
 
 function ManagementTM:NanoRemove(nano)
+	self:NanoFree(nano)
+	nano.reclaimID = nil
 	self.NANOS[nano.id] = nil
+end
+
+function ManagementTM:NanoFree(nano) --the building that it reclaims is free for the others
+	local buildingID = nano.reclaimID
+	if buildingID and self.NANO_TAKEN[buildingID] == nano.id then
+		self.NANO_TAKEN[buildingID] = nil
+	end
 end
 
 function ManagementTM:nanoReclaimOn() --the conditions (see NANO_METAL)
