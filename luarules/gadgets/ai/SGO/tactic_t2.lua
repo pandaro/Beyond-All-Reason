@@ -399,7 +399,7 @@ function TacticTM:GiftOut(builder)
 			local _, _, dead = spGetTeamInfo(team, false)
 			GIFT.GIVEN[team] = builder.id
 			if not dead and not self:hasAdvanced(team) then
-				self.game:GiveOrder(builder.id, CMD_SHARE_UNIT, { team }, 0, "1-1")
+				builder:GiveTo(team)
 				GIFT.unitID, GIFT.frame = builder.id, spGetGameFrame()
 				self:roleLine("gift", string.format("%s %d -> team %d", builder.UNIT.name, builder.id, team))
 				return true

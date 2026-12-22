@@ -68,14 +68,17 @@ end
 function MilitaryTM:initHunt()
 	self.HUNTS = {} ---@type table[] the hunts going, in order of start
 	self.nextHunt = FIRST_KEY ---@type integer the post of the next hunt
+	self.HUNT_LACK = {} ---@type table<integer, true?> blob id -> its hunters of the alliance are not enough (order 84)
+	self.CALLS = {} ---@type table<integer, integer?> commander that flees -> the blob it calls the army on (order 87)
+end
+
+function MilitaryTM:initHunters()
 	--the units of a hunt and their metal (huntKinds), and the metal and the number of the hunters of the other teams of
 	--the alliance on its blob (order 84, BlobsAM:Hunters)
 	self.HUNTERS = { MEMBERS = {}, force = 0, others = 0, otherCount = 0 } ---@type table
 	self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH = {}, {}, {} ---@type table[], table[], table[] the units by kind
 	self.HUNT_BEHIND = {} ---@type table[] the units of the line behind it and away from their place (order 84)
 	self.HUNT_LISTS = { self.HUNT_LAB, self.HUNT_BEHIND, self.HUNT_LINE } ---@type table[][] in the order they go
-	self.HUNT_LACK = {} ---@type table<integer, true?> blob id -> its hunters of the alliance are not enough (order 84)
-	self.CALLS = {} ---@type table<integer, integer?> commander that flees -> the blob it calls the army on (order 87)
 end
 
 -- the target
@@ -477,16 +480,22 @@ function MilitaryTM:huntTime(behaviour) --seconds to arrive, from huntDistance: 
 	return unitSpeed > 0 and math.sqrt(behaviour.huntDistance) / unitSpeed or HUGE
 end
 
---the hunters with the unit added are enough (order 84, pandaro: against a small unit one big alone does not do, it runs
---away): their metal is HUNT_TIMES the metal of the blob (seen and guessed) or more, and their number HUNT_TIMES its units
---or more, with one hunter at least; ours and the ones of the other teams of the alliance on the blob (HUNTERS.others)
-function MilitaryTM:huntEnough(BLOB, behaviour)
+--the hunters are enough with the unit added (nil: none), ours and the ones of the other teams of the alliance on the
+--blob (HUNTERS.others)
+function MilitaryTM:huntAdd(BLOB, behaviour)
 	local HUNTERS = self.HUNTERS
 	if behaviour then
 		HUNTERS.MEMBERS[#HUNTERS.MEMBERS + 1] = behaviour
 		HUNTERS.force = HUNTERS.force + behaviour.UNIT.metalCost
 	end
 	local count, metal = #HUNTERS.MEMBERS + HUNTERS.otherCount, HUNTERS.force + HUNTERS.others
+	return self:huntEnough(BLOB, count, metal)
+end
+
+--so many hunters, of so much metal, are enough for the blob (order 84, pandaro: against a small unit one big alone does
+--not do, it runs away): their metal is HUNT_TIMES the metal of the blob (seen and guessed) or more, and their number
+--HUNT_TIMES its units or more, with one hunter at least
+function MilitaryTM:huntEnough(BLOB, count, metal)
 	return count > 0 and metal >= HUNT_TIMES * BLOB.metal and count >= HUNT_TIMES * blobUnits(BLOB)
 end
 
@@ -497,11 +506,11 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed, HUNT.passed, BLOB.id)
 	local HUNTERS, old, blobsam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.blobsam
 	HUNTERS.others, HUNTERS.otherCount = blobsam:Hunters(BLOB.id, self.teamId)
-	local enough = self:huntEnough(BLOB, nil)
+	local enough = self:huntAdd(BLOB, nil)
 	local labs, lines, recall = 0, 0, false
 	for _, LIST in ipairs(self.HUNT_LISTS) do
 		for n = 1, enough and 0 or #LIST do
-			enough = self:huntEnough(BLOB, LIST[n])
+			enough = self:huntAdd(BLOB, LIST[n])
 			labs, lines = labs + (LIST == self.HUNT_LAB and 1 or 0), lines + (LIST == self.HUNT_LAB and 0 or 1)
 			if enough then
 				break
@@ -511,7 +520,7 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local PUSH, pushes = self.HUNT_PUSH, 0
 	local inBase = self.ai.builderstm:InBase(BLOB.POS.x, BLOB.POS.z)
 	for n = 1, (not enough and inBase) and #PUSH or 0 do
-		enough, pushes = self:huntEnough(BLOB, PUSH[n]), n
+		enough, pushes = self:huntAdd(BLOB, PUSH[n]), n
 		if enough then
 			break
 		end
@@ -612,19 +621,25 @@ function MilitaryTM:huntRatio(BLOB)
 	return math.min(math.min(byMetal, byCount) / HUNT_TIMES, 1)
 end
 
+--where the hunt in control for why stands, with r of its stake reached (huntRatio): its control point (never beyond the
+--line, as the wait point: order 90) and its post (order 84: the control point + r x (the wait point - the control
+--point); lost, the control point)
+function MilitaryTM:huntPost(HUNT, why, r)
+	local x, z = self.ai.tactictm:MayGo(nil, self:huntControlPoint(HUNT, why))
+	HUNT.pointX, HUNT.pointZ = x, z
+	HUNT.controlX, HUNT.controlZ = x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
+end
+
 --the hunt in control for why (weak: the blob there, BLOB; lost): its control point and its post made again at every
---turn (order 84: weak, the control point + r x (the wait point - the control point), huntRatio; lost, the control
---point). At a change of why its units take their new place at once (lineX); a line hunt event=control at a change of
+--turn (huntPost). At a change of why its units take their new place at once (lineX); a line hunt event=control at a change of
 --why or of r (x, z the control point, why, r, the wait point, the post); the frames in control add up
 function MilitaryTM:huntControl(HUNT, why, frame, BLOB)
 	local old = HUNT.control
-	local x, z = self.ai.tactictm:MayGo(nil, self:huntControlPoint(HUNT, why)) --as the wait point (order 90)
 	local r = BLOB and self:huntRatio(BLOB) or 0
-	HUNT.pointX, HUNT.pointZ = x, z
+	self:huntPost(HUNT, why, r)
 	if why == "lost" then --at every turn (order 84): till it is made
 		self:huntRadar(HUNT, frame)
 	end
-	HUNT.controlX, HUNT.controlZ = x + r * (HUNT.aimX - x), z + r * (HUNT.aimZ - z)
 	local text = string.format("%.2f", r)
 	if why == old and text == HUNT.ratioText then
 		return
@@ -635,10 +650,7 @@ function MilitaryTM:huntControl(HUNT, why, frame, BLOB)
 		return
 	end
 	HUNT.control = why
-	local LINE = self.LINES[HUNT.key]
-	for n = 1, LINE and LINE.count or 0 do
-		LINE.MEMBERS[n].lineX = nil --they take their new place
-	end
+	self:newPlaces(self.LINES[HUNT.key])
 	if old then
 		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
 	end
@@ -689,27 +701,46 @@ function MilitaryTM:huntRadar(HUNT, frame)
 	DebugGM.BB(frame, self.teamId, "hunt", string.format(text, HUNT.key, x, z, i, unit))
 end
 
---back units of the push came back for a hunt in the base (order 54ter): a line push recall with how many came back
---and how many stay (the units of its line still at its post; of the front line in line, while it gathers); the push,
---or the gather, ends with none left
+--back units of the push came back for a hunt in the base (order 54ter): how many stay (the units of its line still at
+--its post; of the front line in line, while it gathers), to pushRecalled
 function MilitaryTM:huntRecall(back, frame)
 	local push = self.PUSH ~= nil
-	local T = self.PUSH or self.GATHER
 	local LINE = self.LINES[FRONT_KEY]
 	local count, metal, left = LINE and LINE.count or 0, LINE and LINE.force or 0, 0
 	for n = 1, count do
 		local behaviour = LINE.MEMBERS[n]
 		left = left + ((behaviour.post == FRONT_KEY and (push or behaviour.inLine)) and 1 or 0)
 	end
+	self:pushRecalled(back, left, count, metal, frame)
+end
+
+--back units of the push went to a hunt in the base, of its count units and metal, left stay (huntRecall): a line push
+--recall; the push, or the gather, ends with none left
+function MilitaryTM:pushRecalled(back, left, count, metal, frame)
+	local T = self.PUSH or self.GATHER
 	if DebugGM.BLACKBOX then
 		self:pushText(T, "recall", frame, count, metal, 0, 0, 0, nil, string.format(" back=%d left=%d", back, left))
 	end
 	if left > 0 then
 		return
-	elseif push then
+	elseif self.PUSH then
 		self:pushEnd(nil, "recall", frame, 0, true)
 	else
 		self.gatherX = nil
+	end
+end
+
+--the hunters of the hunt that ends: its scouts scout again (order 71), what its line killed and lost to it
+function MilitaryTM:huntOver(HUNT)
+	for _, scout in ipairs(self.SCOUTS) do
+		if scout.hunt == HUNT then
+			scout.hunt, scout.post, scout.lineX = false, nil, nil
+		end
+	end
+	local LINE = self.LINES[HUNT.key]
+	if LINE then
+		HUNT.killed, HUNT.lost = HUNT.killed + LINE.killedAll, HUNT.lost + LINE.lostAll
+		LINE.killedAll, LINE.lostAll = 0, 0
 	end
 end
 
@@ -718,18 +749,9 @@ end
 function MilitaryTM:huntEnd(n, how, frame)
 	local HUNT = table.remove(self.HUNTS, n)
 	self.ai.blobsam:SetHunters(self.teamId, HUNT.blobId, 0, 0) --out of the account of the alliance (order 84)
-	for _, scout in ipairs(self.SCOUTS) do --the scouts of the hunt scout again (order 71)
-		if scout.hunt == HUNT then
-			scout.hunt, scout.post, scout.lineX = false, nil, nil
-		end
-	end
+	self:huntOver(HUNT)
 	if HUNT.control then
 		HUNT.controlFrames = HUNT.controlFrames + frame - HUNT.controlFrame
-	end
-	local LINE = self.LINES[HUNT.key]
-	if LINE then
-		HUNT.killed, HUNT.lost = HUNT.killed + LINE.killedAll, HUNT.lost + LINE.lostAll
-		LINE.killedAll, LINE.lostAll = 0, 0
 	end
 	if DebugGM.BLACKBOX then
 		local text = "event=end key=%d how=%s x=%d z=%d passed=%s units=%d frames=%d killed=%d lost=%d control=%.1f"

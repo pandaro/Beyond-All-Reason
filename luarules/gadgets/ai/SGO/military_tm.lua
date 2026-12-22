@@ -120,6 +120,8 @@ function MilitaryTM:Init()
 	self.AVOID_CELLS = {} ---@type integer[] the cells near a blob to avoid
 	self.WOUNDED = {} ---@type table[] the MilitaryB of the units being repaired, in a row
 	self:initEscort()
+	self:initPush()
+	self:initHunters()
 	self:initHunt()
 	self:initTargets()
 	self.MISSION_LIST = MilitaryTM.MissionList() ---@type table[]

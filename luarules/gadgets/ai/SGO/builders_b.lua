@@ -8,6 +8,7 @@ local PRIORITY = 100 --of the behaviours of a builder, the one that has it
 local EXIT_REACH = 8 --@tune 4 16 squares around the middle of the corridor where a free square is looked for, to leave a block
 local ORDER_NEVER = 1000000 --frames: a builder that had no order had its last one this long before the start
 
+local CMD_SHARE_UNIT = GameCMD and GameCMD.SHARE_UNIT
 local spGetUnitPosition = Spring.GetUnitPosition
 local spGetGroundHeight = Spring.GetGroundHeight
 local spGetGameFrame = Spring.GetGameFrame
@@ -110,6 +111,10 @@ function BuildersB:ReclaimArea(i, x, z, radius)
 	self.game:GiveOrder(self.id, CMD.RECLAIM, AREA, 0, "1-1")
 	self.orderFrame = spGetGameFrame()
 	self.lastOrder = "wrecks " .. i
+end
+
+function BuildersB:GiveTo(team) --the unit is given to an ally (TacticTM:GiftOut)
+	self.game:GiveOrder(self.id, CMD_SHARE_UNIT, { team }, 0, "1-1")
 end
 
 function BuildersB:Wait() --no job to give it now

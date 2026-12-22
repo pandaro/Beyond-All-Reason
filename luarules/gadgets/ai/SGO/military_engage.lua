@@ -289,7 +289,7 @@ function MilitaryTM:coverDistance(SQUAD, x, z, enemyX, enemyZ, away)
 end
 
 --a squad that forms, attacked: a unit hit within QUIET_FRAMES, or an enemy blob within its reach (enemyNear: a
---contact now). Under EXIT (not in banzai) it gathers (gather: true). Its fight over (formFight), it goes back to where
+--contact now). Under EXIT (formLeaves) it gathers (gather: true). Its fight over (formFight), it goes back to where
 --it forms (true). False else: it fights (fightForming)
 function MilitaryTM:turnForming(SQUAD, frame)
 	if self:enemyNear(SQUAD) then
@@ -303,8 +303,12 @@ function MilitaryTM:turnForming(SQUAD, frame)
 		end
 		return false
 	end
-	local estimate = self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, nil)
-	return estimate < EXIT and not self:banzai() and self:gather(SQUAD)
+	return self:formLeaves(SQUAD) and self:gather(SQUAD)
+end
+
+--a squad that forms, in contact, does not fight: under EXIT, not in banzai
+function MilitaryTM:formLeaves(SQUAD)
+	return self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, nil) < EXIT and not self:banzai()
 end
 
 --a squad that forms, not gathered: the closest enemy of its fight within the reach of a contact

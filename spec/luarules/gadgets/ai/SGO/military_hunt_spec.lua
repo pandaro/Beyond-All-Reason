@@ -229,10 +229,10 @@ describe("SGO military_hunt", function()
 			local BLOB = blob(7, 2, 2, 21)
 			local HUNTERS = militarytm.HUNTERS
 			HUNTERS.MEMBERS, HUNTERS.force = {}, 0
-			assert.is_false(militarytm:huntEnough(BLOB, { UNIT = { metalCost = 130 } }))
+			assert.is_false(militarytm:huntAdd(BLOB, { UNIT = { metalCost = 130 } }))
 			HUNTERS.MEMBERS, HUNTERS.force = {}, 0
-			militarytm:huntEnough(BLOB, { UNIT = { metalCost = 54 } })
-			assert.is_true(militarytm:huntEnough(BLOB, { UNIT = { metalCost = 54 } }))
+			militarytm:huntAdd(BLOB, { UNIT = { metalCost = 54 } })
+			assert.is_true(militarytm:huntAdd(BLOB, { UNIT = { metalCost = 54 } }))
 		end)
 
 		-- order 84: the hunters of the teams of the alliance on a blob add up
