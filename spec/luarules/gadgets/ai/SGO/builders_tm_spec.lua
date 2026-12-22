@@ -1754,6 +1754,18 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 	end)
 
+	it("on its way to make a tower covers the place, of the defence or of the base, until it is there", function()
+		for _, job in ipairs({ "defence", "llt" }) do
+			builder:Clear()
+			assert.is_false(builderstm:Planned("G", 1000, 700) or statictm:coveredAt(1000, 700))
+			builder.job, builder.defID, builder.x, builder.z = job, ids.armllt, 1000, 600
+			assert.is_true(builderstm:Planned("G", 1000, 700) and statictm:coveredAt(1000, 700))
+			assert.is_false(builderstm:Planned("G", 1000, 1100) or statictm:coveredAt(1000, 1100)) -- out of its range
+			builder.buildingID = 900
+			assert.is_false(builderstm:Planned("G", 1000, 700) or statictm:coveredAt(1000, 700))
+		end
+	end)
+
 	describe("the tower of a group of extractors", function()
 		before_each(function()
 			statictm.byCost = function()

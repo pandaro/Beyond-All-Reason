@@ -153,6 +153,13 @@ function Toolbox.MakesAir(UNIT, UNITS)
 	return false
 end
 
+--a builder (BuildersB) goes to make a tower that shoots, not there yet: of the defence, or the light laser one of the
+--base and of the retreat
+function Toolbox.TowerPromised(builder)
+	local job = builder.job
+	return (job == "defence" or job == "llt") and not builder.buildingID and builder.x ~= nil
+end
+
 --what the weapons hit: the layers, and W, what is in the water but not under it. A weapon that hits more than one is whole
 --in each of them: read only one
 Toolbox.THREAT_LAYERS = { "G", "A", "S", "W" } ---@type string[]

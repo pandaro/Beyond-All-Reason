@@ -120,6 +120,9 @@ describe("SGO PlacementTM", function()
 			LIST[#LIST + 1] = planned
 			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 200, 700))
 			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, 77)) -- its own
+			planned.job = "llt" -- the one of the base
+			assert.is_false(placementtm:TowerRoom(ids.armllt, "G", 200, 700))
+			assert.is_true(placementtm:TowerRoom(ids.armllt, "G", 200, 700, 77))
 			LIST[#LIST] = nil
 		end)
 
@@ -132,6 +135,9 @@ describe("SGO PlacementTM", function()
 			local LIST = world.ai.builderstm.LIST
 			LIST[#LIST + 1] = { id = 77, job = "defence", x = 200, z = 700, defID = ids.armllt }
 			assert.is_false(placementtm:TowerRoom(ids.armbeamer, "G", 300, 700)) -- promised to another builder
+			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 331, 700))
+			LIST[#LIST].job = "llt" -- the one of the base
+			assert.is_false(placementtm:TowerRoom(ids.armbeamer, "G", 300, 700))
 			assert.is_true(placementtm:TowerRoom(ids.armbeamer, "G", 331, 700))
 			LIST[#LIST] = nil
 		end)

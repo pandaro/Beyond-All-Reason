@@ -120,7 +120,7 @@ function StaticTM:coveredAt(x, z)
 		end
 	end
 	for _, other in ipairs(self.ai.builderstm.LIST) do
-		local range = other.job == "defence" and not other.buildingID and other.x and DEFS[other.defID].RANGE.G or 0
+		local range = Toolbox.TowerPromised(other) and DEFS[other.defID].RANGE.G or 0
 		if range > 0 and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= range * range then
 			return true
 		end

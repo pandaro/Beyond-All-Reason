@@ -543,7 +543,7 @@ function StaticAM:closedChanged()
 	local DEFS = self.ai.armygm.DEFS
 	for _, AI in ipairs(self.ai.AIs or {}) do
 		for _, other in ipairs(AI.builderstm and AI.builderstm.LIST or {}) do
-			if other.job == "defence" and not other.buildingID and other.x then
+			if Toolbox.TowerPromised(other) then
 				self:close(other.x, other.z, DEFS[other.defID].RANGE.G)
 			end
 		end

@@ -331,9 +331,9 @@ function PlacementTM:TowerRoom(defID, layer, x, z, builderID)
 		end
 	end
 	for _, other in ipairs(self.ai.builderstm.LIST) do
-		local planned = other.id ~= builderID and other.job == "defence" and not other.buildingID
+		local planned = other.id ~= builderID and Toolbox.TowerPromised(other)
 		local reach = other.defID == defID and range or apart
-		if planned and other.x and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
+		if planned and (other.x - x) ^ 2 + (other.z - z) ^ 2 <= reach then
 			return false
 		end
 	end

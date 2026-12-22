@@ -531,9 +531,14 @@ describe("SGO StaticAM", function()
 			world.ally.AIs[1].builderstm = { LIST = { { job = "defence", defID = armed(), x = 1408, z = 640 } } } -- 6, 3
 			static:Update()
 			assert.is_nil(static:FreePath(cell(16, 2)))
-			world.ally.AIs[1].builderstm.LIST[1].buildingID = 900 -- started: its card comes with AlliesAM
+			local promised = world.ally.AIs[1].builderstm.LIST[1]
+			promised.buildingID = 900 -- started: its card comes with AlliesAM
 			static:Update()
 			assert.is_true(has(static:FreePath(cell(16, 2)), cell(8, 3)))
+			promised.job, promised.buildingID = "llt", nil -- the one of the base
+			static:Update()
+			assert.is_nil(static:FreePath(cell(16, 2)))
+			promised.buildingID = 900
 			towers[OURS] = {}
 			tower(OURS, 14, 1, true) -- in the base: within BASE_REACH of the start
 			tower(OURS, 14, 3, true)
@@ -602,6 +607,24 @@ describe("SGO StaticAM", function()
 			tower(8, 3, 600)
 			static:Update()
 			assert.is_false(static:Reached(cell(12, 1)))
+		end)
+
+		it("stop at a tower promised, of the defence or of the base, not once it is started", function()
+			field()
+			local POS, defID = position(8, 3), nil ---@type table, integer?
+			for id, UNIT in ipairs(world.DEFS) do
+				defID = UNIT.RANGE.G >= 600 and id or defID
+			end
+			local promised = { defID = defID, x = POS.x, z = POS.z }
+			world.ally.AIs[1].builderstm.LIST[1] = promised
+			for _, job in ipairs({ "defence", "llt" }) do
+				promised.job, promised.buildingID = job, nil
+				static:Update()
+				assert.is_false(static:Reached(cell(12, 1)))
+				promised.buildingID = 900
+				static:Update()
+				assert.is_true(static:Reached(cell(12, 1)))
+			end
 		end)
 
 		it("come from the mirror of our start when the enemy is dead", function()

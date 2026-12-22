@@ -299,7 +299,7 @@ end
 function BuildersTM:Planned(layer, x, z)
 	local DEFS = self.ai.armygm.DEFS
 	for _, builder in ipairs(self.LIST) do
-		if builder.job == "defence" and not builder.buildingID then
+		if Toolbox.TowerPromised(builder) then
 			local range = DEFS[builder.defID].RANGE[layer]
 			if range > 0 and (builder.x - x) ^ 2 + (builder.z - z) ^ 2 <= range * range then
 				return true
