@@ -43,9 +43,18 @@ describe("SGO LabsTM and LabsB", function()
 			return 0
 		end
 		newLab()
-		-- order 63: the cadence of the builders apart, but in the intents of TacticTM
-		world.ai.tactictm.BuilderBatch = function() end
+		-- the cadence of the builders apart (orders 63, 89: cadence() takes it back): the vote makes the first two at once
+		local tactictm = world.ai.tactictm
+		tactictm.BuilderBatch = function() end
+		tactictm.BuildersDue = function(_, rec)
+			local kind = labstm:KindOf(rec)
+			return kind ~= nil and labstm:Builders(kind) < 2
+		end
 	end)
+
+	local function cadence() -- the one of TacticTM
+		world.ai.tactictm.BuilderBatch, world.ai.tactictm.BuildersDue = nil, nil
+	end
 
 	local function ordersOf(unitID)
 		local list = {}
@@ -211,12 +220,11 @@ describe("SGO LabsTM and LabsB", function()
 
 	describe("a batch of one builder", function()
 		it("asks the next when its unit goes in, not when it comes out: two builders, then units that fight", function()
-			world.ai.tactictm.BuilderBatch = nil -- the cadence of TacticTM (order 63)
 			finishLab()
 			assert.are.equal(1, #batches())
 			produce("armck")
 			assert.are.equal(2, #batches())
-			assert.are.equal(-ids.armck, batches()[2][1]) -- order 63: the first two at once
+			assert.are.equal(-ids.armck, batches()[2][1])
 			produce("armck")
 			assert.are.equal(3, #batches())
 			assert.are.equal(-ids.armpw, batches()[3][1])
@@ -622,8 +630,9 @@ describe("SGO LabsTM and LabsB", function()
 		end)
 	end)
 
-	describe("the queue of the opening", function()
-		it("is the batches of LAB_QUEUE in order, with their sizes, then the intents of TacticTM", function()
+	-- order 89 (pandaro): "a military unit, then a builder, then another military unit"; then a builder every alive + 3
+	describe("the first units of a lab", function()
+		before_each(function()
 			world = SgoTeam.new({})
 			world.opening = true
 			world.env.math.random = function()
@@ -636,19 +645,76 @@ describe("SGO LabsTM and LabsB", function()
 				return 0
 			end
 			newLab()
-			finishLab()
-			local SIZES = {}
-			for _, BATCH in ipairs(world.env.Openings.LAB_QUEUE) do
-				local COMMANDS = batches()[#batches()]
-				SIZES[#SIZES + 1] = #COMMANDS
-				local NAMES = { builder = "armck", scout = "armflea", army = "armpw" }
-				assert.are.equal(-ids[NAMES[BATCH.type]], COMMANDS[1])
-				for _ = 1, #COMMANDS do
-					produce(NAMES[BATCH.type], true)
+		end)
+
+		-- the lab makes, one at a time, all that it was asked, until count batches were asked: the units and the size of
+		-- every batch, "armpw 1"
+		local function asked(count)
+			local NAMES, LIST, made =
+				{ [-ids.armck] = "armck", [-ids.armpw] = "armpw", [-ids.armflea] = "armflea" }, {}, 0
+			while #batches() < count do
+				local COMMANDS = {}
+				for _, BATCH in ipairs(batches()) do
+					for _, command in ipairs(BATCH) do
+						COMMANDS[#COMMANDS + 1] = command
+					end
 				end
+				made = made + 1
+				world.frame = world.frame + 1
+				produce(NAMES[COMMANDS[made]], true)
 			end
-			assert.are.same({ 1, 1, 2, 3, 1, 5, 1 }, SIZES)
-			assert.are.equal(#world.env.Openings.LAB_QUEUE + 1, #batches())
+			for n = 1, count do
+				LIST[n] = NAMES[batches()[n][1]] .. " " .. #batches()[n]
+			end
+			return LIST
+		end
+
+		it("are a soldier, a builder, a soldier, a builder; the third builder after 5 units of the vote", function()
+			finishLab()
+			local LIST = asked(9)
+			assert.are.same({ "armpw 1", "armck 1", "armpw 1", "armck 1" }, { unpack(LIST, 1, 4) })
+			local units, n = 0, 5
+			while LIST[n] ~= "armck 1" do
+				units, n = units + tonumber(LIST[n]:match("%d+$")), n + 1
+			end
+			assert.is_true(units >= 5)
+			assert.is_true(units > n - 5) -- the lots of the vote, not one at a time
+		end)
+
+		it("one soldier, though the hunt and the vote want five", function()
+			local Choose = world.ai.compositiontm.Choose
+			world.ai.compositiontm.Choose = function(self, rec, purpose)
+				local defId = Choose(self, rec, purpose)
+				return defId, 5, 77 -- the hunt of the blob 77
+			end
+			world.ai.blobsam.SetOrdered = function() end
+			finishLab()
+			assert.are.same({ -ids.armpw }, batches()[1])
+		end)
+
+		it("are a soldier and then a builder again, when the builders fall from two to one", function()
+			finishLab()
+			asked(5)
+			local rec, first = labstm.LABS[LAB_ID], nil
+			for unitID, unit in pairs(world.units) do
+				first = unit.name == "armck" and unitID or first
+			end
+			labstm:clear(rec)
+			SgoTeam.dead(world, first)
+			assert.are.equal(1, labstm:Builders((labstm:KindOf(rec))))
+			rec.sinceBuilder = 0
+			labstm:clear(rec)
+			local before = #batches()
+			labstm:ask(rec)
+			assert.are.same({ -ids.armpw }, batches()[before + 1])
+			produce("armpw", true)
+			assert.are.same({ -ids.armck }, batches()[before + 2])
+		end)
+
+		it("are a builder at once for a lab that can make no soldier: its army reaches nothing", function()
+			world.unreachable["896 640"] = true -- the start of the enemy, the only target
+			finishLab()
+			assert.are.same({ -ids.armck }, batches()[1])
 		end)
 	end)
 
@@ -691,7 +757,6 @@ describe("SGO LabsTM and LabsB", function()
 		end
 
 		it("are the lots: builders first, then units that fight while the army is under its share", function()
-			world.ai.tactictm.BuilderBatch = nil
 			finishLab()
 			assert.are.same({ -ids.armck }, typesAsked())
 			builders(5) -- only builders spent: the army is under its share
@@ -714,7 +779,7 @@ describe("SGO LabsTM and LabsB", function()
 
 		-- order 64 (pandaro): then a builder every alive + 3 units of the lab; no most
 		it("are a builder again after alive + 3 units of the lab; no most", function()
-			world.ai.tactictm.BuilderBatch = nil
+			cadence()
 			local function fighters(count)
 				for _ = 1, count do
 					world.frame = world.frame + 1
@@ -729,7 +794,10 @@ describe("SGO LabsTM and LabsB", function()
 				return count
 			end
 			finishLab()
-			builders(2) -- the first two, at once
+			for _ = 1, 2 do -- the first two, a soldier before each (order 89)
+				fighters(1)
+				builders(1)
+			end
 			assert.are.equal(2, buildersAsked())
 			fighters(4) -- 2 alive: every 5 units
 			assert.are.equal(2, buildersAsked())

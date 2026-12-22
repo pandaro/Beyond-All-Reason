@@ -299,7 +299,7 @@ local FIGHTING = { scout = true, army = true }
 --every event of the opening and every job of its executors
 local STATS_FRAMES = 1800
 --the executors of the opening, for its lines
-local EXECUTORS = { "commander", "builder1", "builder2", "lab" } ---@type string[]
+local EXECUTORS = { "commander", "builder1", "builder2" } ---@type string[]
 --the slots of the builders of the labs in the opening: a builder out takes the lowest that no builder alive holds
 local SLOTS = { "builder1", "builder2" } ---@type string[]
 
@@ -571,7 +571,6 @@ end
 ---@field SLOT_OF table<integer, string?>
 ---@field builders integer
 ---@field DONE table<string, integer?>
----@field batch integer
 ---@field LAB table?
 ---@field over boolean
 ---@field frontX number?
@@ -587,8 +586,7 @@ function TacticTM:initOpening()
 		SLOT_OF = {}, --unit ID of a builder of the lab alive -> builder1, builder2 (SLOTS)
 		builders = 0, --builders of the labs out so far
 		DONE = {}, --job -> the buildings of the opening started for it
-		batch = 0, --the batches of LAB_QUEUE asked
-		LAB = nil, --the record of LabsTM of the lab of the opening: the first one that asks
+		LAB = nil, --the record of LabsTM of the lab of the opening: the first one finished (OpeningLab)
 		over = false,
 		frontX = nil, --the front point, once found
 		frontZ = nil,
@@ -826,23 +824,8 @@ function TacticTM:OpeningOver()
 	return self.OPENING.over
 end
 
---the next batch of LAB_QUEUE for the lab, if it is the lab of the opening: the first that executor:Accept(BATCH, rec)
---takes, with type and size; nil when the queue is done, and then the utility
-function TacticTM:OpeningBatch(rec, executor)
-	local OPENING = self.OPENING
-	OPENING.LAB = OPENING.LAB or rec
-	if OPENING.over or OPENING.LAB ~= rec then
-		return nil
-	end
-	local QUEUE = Openings.LAB_QUEUE
-	while OPENING.batch < #QUEUE do
-		OPENING.batch = OPENING.batch + 1
-		local BATCH = QUEUE[OPENING.batch] --[[@as table]]
-		if executor:Accept(BATCH, rec) then
-			self:jobLine("lab", rec.id, "batch:" .. BATCH.type .. "x" .. BATCH.size)
-			return BATCH
-		end
-	end
+function TacticTM:OpeningLab(rec) --a lab is finished: the first is the one of the opening, over if it dies (Release)
+	self.OPENING.LAB = self.OPENING.LAB or rec
 end
 
 function TacticTM:watchOpening() --in the turn: the energy that grows again after the lab; the stall (watchPause)
@@ -1468,8 +1451,8 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	)
 end
 
---"[SGO opening] team=1 frame=900 event=builder1 commander=energyShort+assistNano builder1=nano+assistNano builder2=-
---lab=1": the program of every executor after an event (- none: the utility; of the lab, its batch)
+--"[SGO opening] team=1 frame=900 event=builder1 commander=energyShort+assistNano builder1=nano+assistNano builder2=-":
+--the program of every executor after an event (- none: the utility)
 function TacticTM:openingLine(event)
 	if not DebugGM.LINES.tacticStats then
 		return
@@ -1478,9 +1461,7 @@ function TacticTM:openingLine(event)
 	for n, who in ipairs(EXECUTORS) do
 		local STEP = not OPENING.over and self:stepOf(who)
 		local program = "-"
-		if who == "lab" and not OPENING.over then
-			program = tostring(OPENING.batch)
-		elseif STEP and STEP.JOBS then
+		if STEP and STEP.JOBS then
 			program = table.concat(STEP.JOBS, "+")
 		end
 		PARTS[n] = who .. "=" .. program

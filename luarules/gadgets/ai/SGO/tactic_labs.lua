@@ -332,25 +332,40 @@ end
 -- the cadence of the builders (order 64, pandaro: no least, no most)
 
 local BUILDER_BATCH = { type = "builder", size = 1 }
-local BUILDERS_FIRST = 2 --the first builders of a kind, out at once, before any unit
+--order 89 (pandaro: "a military unit, then a builder, then another military unit, and the ratio will begin to grow by the
+--rules of before"): with fewer than BUILDERS_FIRST builders a T1 lab makes a soldier, one, then the builder
+local SOLDIER_BATCH = { type = "army", size = 1 }
+local BUILDERS_FIRST = 2 --the first builders of a kind: of a T1 lab one after a unit of it, of an advanced lab at once
 local BUILDERS_AFTER = 3 --then a builder every alive + BUILDERS_AFTER units of the lab (3rd after 5, ... 7th after 9)
 
---a builder is due for the lab rec: the builders of its kind alive or ordered (LabsTM:Builders) fewer than
---BUILDERS_FIRST, or the lab started alive + BUILDERS_AFTER units since its last builder; with the alive and that count
+--a builder is due for the lab rec: with the builders of its kind alive or ordered (LabsTM:Builders) fewer than
+--BUILDERS_FIRST, the lab started a unit since its last builder (order 89; an advanced lab at once); else it started
+--alive + BUILDERS_AFTER units since; with the alive and that count; false alone for a lab that makes no builders
 function TacticTM:BuildersDue(rec)
 	local labstm = self.ai.labstm
 	local kind = labstm:KindOf(rec)
 	if not kind then
-		return false, 0, 0
+		return false
 	end
 	local alive, since = labstm:Builders(kind), rec.sinceBuilder or 0
-	return alive < BUILDERS_FIRST or since >= alive + BUILDERS_AFTER, alive, since
+	local after = alive + BUILDERS_AFTER
+	if alive < BUILDERS_FIRST then
+		after = TacticTM.IsAdvanced(rec.UNIT) and 0 or 1
+	end
+	return since >= after, alive, since
 end
 
 --a batch of one builder if one is due (BuildersDue) and executor:Accept takes it; a line builder (alive, units since
---the last); nil else
+--the last). Before each of the first ones (BUILDERS_FIRST) a soldier, whatever the vote and the hunt want; a lab that can
+--make no soldier (its army reaches nothing) makes the builder. nil else: the vote
 function TacticTM:BuilderBatch(rec, executor)
 	local due, alive, since = self:BuildersDue(rec)
+	if not due and alive and alive < BUILDERS_FIRST then
+		if executor:Accept(SOLDIER_BATCH, rec) then
+			return SOLDIER_BATCH
+		end
+		due = true
+	end
 	if not due or not executor:Accept(BUILDER_BATCH, rec) then
 		return nil
 	end

@@ -428,6 +428,7 @@ function LabsTM:Ready(behaviour) --built: the first batch
 	local rec = self.LABS[behaviour.id]
 	if rec then
 		rec.ready = true
+		self.ai.tactictm:OpeningLab(rec)
 		self:ask(rec)
 	end
 end
@@ -493,14 +494,14 @@ function LabsTM:huntAccount(id)
 	self.ai.blobsam:SetOrdered(self.teamId, id, metal)
 end
 
---the purpose of the next batch of the lab, nil if there is none to ask, and its size if the opening gives it: of the
---queue of the opening, or of the advanced lab (TacticTM:T2Batch; order 60: its engineers, EngineerBatch), or of a lab
---of planes (AirBatch, order 77: what the air wants, else nothing), or of a T1 lab with an advanced lab of ours finished
---(T1Batch, order 60: no army), or a builder by the cadence (BuilderBatch, order 63), else the intent that TacticTM
---picks for it
+--the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: of the advanced lab
+--(TacticTM:T2Batch; order 60: its engineers, EngineerBatch), or of a lab of planes (AirBatch, order 77: what the air
+--wants, else nothing), or of a T1 lab with an advanced lab of ours finished (T1Batch, order 60: no army), or a builder by
+--the cadence, or the soldier before one of the first (BuilderBatch, orders 63, 89), else the intent that TacticTM picks
+--for it
 function LabsTM:nextBatch(rec)
 	local tactictm = self.ai.tactictm
-	local BATCH = tactictm:OpeningBatch(rec, self) or tactictm:T2Batch(rec, self) or tactictm:EngineerBatch(rec, self)
+	local BATCH = tactictm:T2Batch(rec, self) or tactictm:EngineerBatch(rec, self)
 	if BATCH then
 		return BATCH.type, BATCH.size
 	end
@@ -520,7 +521,7 @@ function LabsTM:nextBatch(rec)
 	return INTENT and INTENT.type, nil
 end
 
---the lab takes a batch (an intent of TacticTM, or of the opening) if it makes its purpose, and for the army and the
+--the lab takes a batch (an intent of TacticTM, or one of its batches) if it makes its purpose, and for the army and the
 --scouts if CompositionTM finds a unit (a lab without scouts makes them of its army): true if so. The choice is kept for
 --the batch that is asked next. A lab of level 2 or more makes no scouts (order 34)
 function LabsTM:Accept(INTENT, rec)

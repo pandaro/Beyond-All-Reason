@@ -417,10 +417,16 @@ describe("SGO TacticTM", function()
 			return tactictm.INPUTS.labBuilders(tactictm, LAB)
 		end
 
-		-- order 64 (pandaro): the first two at once, then one every alive + 3 units of the lab; no most
-		it("are due the first two before any unit", function()
-			LAB.sinceBuilder = 0
-			assert.are.equal(-1, gap())
+		-- order 64 (pandaro): one every alive + 3 units of the lab; no most. Order 89: the first two after a unit each
+		it("are due the first two after a unit each, by an advanced lab at once", function()
+			for count, after in ipairs({ 1, 1, 5 }) do
+				builders = count - 1
+				LAB.sinceBuilder = after - 1
+				assert.are.equal(0, gap())
+				LAB.sinceBuilder = after
+				assert.are.equal(-1, gap())
+			end
+			LAB.UNIT, LAB.sinceBuilder = world.DEFS[world.ids.armalab], 0
 			builders = 1
 			assert.are.equal(-1, gap())
 			builders = 2
@@ -441,7 +447,7 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("without a lab that asks, are the ones of the ready lab", function()
-			LAB.sinceBuilder = 0
+			LAB.sinceBuilder = 1
 			assert.are.equal(-1, tactictm.INPUTS.labBuilders(tactictm, nil))
 			LAB.ready = false
 			assert.are.equal(0, tactictm.INPUTS.labBuilders(tactictm, nil))
@@ -449,14 +455,14 @@ describe("SGO TacticTM", function()
 		end)
 
 		it("make the lab want a builder when one is due, and none else", function()
-			LAB.sinceBuilder = 0
+			LAB.sinceBuilder = 1
 			turnAt(0)
 			tactictm:score(intent("batch:builder"), LAB)
 			local RECORD = intent("batch:builder")
 			assert.is_near(0.85, RECORD.score, 1e-9) -- order 16: not lower when we are ahead
 			assert.same({ -1, 3 }, { unpack(RECORD.VALUES) })
 			assert.same({ "labBuilders", "spots" }, RECORD.NAMES)
-			builders = 2 -- and no unit since the last
+			builders, LAB.sinceBuilder = 2, 0 -- and no unit since the last
 			tactictm:score(intent("batch:builder"), LAB)
 			assert.are.equal(0, intent("batch:builder").score)
 		end)
@@ -527,7 +533,8 @@ describe("SGO TacticTM", function()
 		it("is over when its lab is let go", function()
 			open()
 			local LAB = {}
-			OPENING.LAB = LAB
+			tactictm:OpeningLab(LAB) -- the first one finished
+			tactictm:OpeningLab({})
 			tactictm:Release({})
 			assert.is_false(tactictm:OpeningOver())
 			tactictm:Release(LAB)
