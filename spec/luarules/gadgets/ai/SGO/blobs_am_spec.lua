@@ -81,12 +81,11 @@ describe("SGO BlobsAM", function()
 		assert.same({ "BlobsAM", "blobsam", "ally" }, { blobsam:Name(), blobsam:internalName(), blobsam:Scope() })
 	end)
 
-	it("has no blobs and no base without enemies", function()
+	it("has no blobs without enemies", function()
 		round()
 		for _, kind in ipairs({ "G", "A", "S", "STATIC" }) do
 			assert.same({}, blobsam:Blobs(kind))
 		end
-		assert.is_nil(blobsam.ENEMY_BASE)
 		assert.is_nil(blobsam:BlobByID(1))
 		assert.is_nil(blobAt("G", 1))
 	end)
@@ -860,31 +859,6 @@ describe("SGO BlobsAM", function()
 		end)
 	end)
 
-	describe("ENEMY_BASE", function()
-		it("is the centre by the metal of all the immobile enemies, known and guessed", function()
-			world.frame = 1800
-			seen(10, "turret", 1)
-			seen(11, "lab", 5)
-			onRadar(12, "turret", 9)
-			tanks(20, 11)
-			round()
-			local BASE = blobsam.ENEMY_BASE
-
-			assert.equal(1120, BASE.metal)
-			assert.is_true(math.abs(BASE.x - (300 * 128 + 700 * 1152 + 120 * 2176) / 1120) < 0.001)
-			assert.is_true(math.abs(BASE.z - 128) < 0.001)
-
-			dead(11)
-			enemyam:UnitLeftRadar(12)
-			round()
-			assert.same({ 128, 300 }, { blobsam.ENEMY_BASE.x, blobsam.ENEMY_BASE.metal })
-
-			dead(10)
-			round()
-			assert.is_nil(blobsam.ENEMY_BASE)
-		end)
-	end)
-
 	it("makes no table when it makes the blobs again", function()
 		tanks(10, 1, 2, 5, 9)
 		seen(20, "turret", 1)
@@ -910,7 +884,7 @@ describe("SGO BlobsAM", function()
 		end
 	end)
 
-	it("draws only when asked: the cells, a label for every blob, and the base", function()
+	it("draws only when asked: the cells, and a label for every blob", function()
 		tanks(10, 1, 2)
 		seen(20, "turret", 5)
 		round()
@@ -932,7 +906,6 @@ describe("SGO BlobsAM", function()
 			"DrawRectangle",
 			"DrawRectangle",
 			"DrawPoint G2 metal 200, 100%, 0 e/s",
-			"DrawCircle",
 		}, names)
 		assert.same({ "EraseAll", 3 }, world.drawings[1])
 	end)

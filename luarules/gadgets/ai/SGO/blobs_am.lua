@@ -37,8 +37,6 @@ function BlobsAM:Init()
 	self.turn = 0 ---@type integer the place in the round of the last step
 	self.stepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
 	self.staticVersion = 0 ---@type integer the one of EnemyAM that the immobile blobs were made from
-	self.ENEMY_BASE = nil ---@type table? x, z and metal: the centre of all the immobile blobs. CAUTION: to judge in game, it can mislead
-	self.BASE = {} --the table of ENEMY_BASE
 	self:EchoDebug("BlobsAM STOP")
 end
 
@@ -267,7 +265,6 @@ function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar t
 		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY, ENEMY.metal)
 	end
 	self:finish(KIND)
-	self:findBase()
 end
 
 function BlobsAM:start(KIND) --the blobs become the old ones
@@ -548,20 +545,6 @@ function BlobsAM:dropOld(KIND)
 	end
 end
 
-function BlobsAM:findBase()
-	local x, z = 0, 0 ---@type number, number
-	local metal = 0
-	for _, BLOB in ipairs(self.KINDS[STATIC].BLOBS) do
-		x = x + BLOB.POS.x * BLOB.metal
-		z = z + BLOB.POS.z * BLOB.metal
-		metal = metal + BLOB.metal
-	end
-	self.ENEMY_BASE = metal > 0 and self.BASE or nil
-	if metal > 0 then
-		self.BASE.x, self.BASE.z, self.BASE.metal = x / metal, z / metal, metal
-	end
-end
-
 -- debug drawing
 
 local COLOURS = Toolbox.COLOURS
@@ -574,10 +557,6 @@ function BlobsAM:DrawDebug()
 	self:drawKind(self.KINDS[STATIC])
 	for _, layer in ipairs(LAYERS) do
 		self:drawKind(self.KINDS[layer])
-	end
-	local BASE = self.ENEMY_BASE
-	if BASE then
-		self.map:DrawCircle(BASE, self.ai.gridgm.gridSize, COLOURS.yellow, "enemy base", false, CHANNEL)
 	end
 end
 
