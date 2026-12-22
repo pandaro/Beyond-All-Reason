@@ -199,13 +199,14 @@ function CommanderB:stepTurn(frame)
 end
 
 --order 64: at the front it follows the push or not (mayPush); at a change it leaves its job (a job at the next turns),
---a line commanderpush; order 65: not while busy
+--a line commanderpush; order 65: not while busy; order 90: it does not leave a building beyond the line, that has called
+--the push, to follow it
 function CommanderB:pushTurn(frame)
 	local follows, why = false, "step"
 	if self.step == 2 then
 		follows, why = self:mayPush()
 	end
-	if follows ~= self.pushing and not self:busy() then
+	if follows ~= self.pushing and not self:busy() and not (follows and self.beyond) then
 		self.pushing = follows
 		self:pushLine(frame, follows and "follow" or "leave", why or "go")
 		self.ai.builderstm:release(self)

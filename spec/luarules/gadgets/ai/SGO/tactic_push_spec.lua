@@ -15,6 +15,7 @@ describe("SGO tactic_push", function()
 			"tactic_roles",
 			"tactic_push",
 			"tactic_hunt",
+			"tactic_call",
 			"military_tm",
 			"military_air",
 			"military_bomb",

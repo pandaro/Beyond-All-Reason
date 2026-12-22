@@ -23,7 +23,8 @@ shard_include("utility")
 --the target stays until it is done (pushFinished: what «taken» is for its kinds), its estimate there (without the trust,
 --order 71) falls under 1 - the boldness (exit), or the army is gone. Order 72 (pandaro), the hold: arrived, the push
 --votes again at every turn (pushHold), its target among the candidates, and goes from where it is to another one tried
---with a higher vote (pushSwitch), never with a building of ours under way on its target (pushBuilding). No gather while
+--with a higher vote (pushSwitch), never with a building of ours under way on its target (pushBuilding). A building order
+--beyond the line calls a push to its place (order 90): tactic_call.lua. No gather while
 --the army comes back from a push (returning, why rientro).
 --Fight or go back (order 59, pandaro; armyFight), in a fight for MIN_ENGAGE, its estimate (fightEstimate): EXIT or
 --over (order 60, pandaro; START_ESTIMATE before) it fights (MilitaryTM:lineFight); under it, pushing, the push ends
@@ -161,7 +162,7 @@ function TacticTM:pushTargetAt(i)
 	local POS = self.ai.gridgm.CELLS[i].POS
 	T.i, T.x, T.z, T.centreX, T.centreZ, T.point = i, POS.x, POS.z, POS.x, POS.z, nil
 	T.spotCount, T.geoCount, T.chokeX, T.chokeZ, T.chokeWidth, T.known = 0, 0, nil, nil, 0, false
-	T.material = 0
+	T.material, T.call = 0, nil
 	return T
 end
 
@@ -308,6 +309,9 @@ function TacticTM:pushCandidates()
 	self:enemyCandidates(UNIT, baseX, baseZ)
 	self:wreckCandidates(UNIT, baseX, baseZ)
 	self:dropUnseen()
+	if not self.PUSH then --order 90: a push going is not left for a call
+		self:callCandidates(power)
+	end
 	return self.pushTargetCount
 end
 
@@ -390,9 +394,10 @@ function TacticTM:dropUnseen()
 	self.pushTargetCount = count
 end
 
---we build there: a spot (free or of the enemy), a geo, the breach, a choke (the builder of the push is needed)
+--we build there: a spot (free or of the enemy), a geo, the breach, a choke (the builder of the push is needed); a call,
+--by who made it (order 90)
 function TacticTM.TargetBuilds(T)
-	return T.spotCount + T.geoCount + T.breach + T.choke > 0
+	return T.call ~= nil or T.spotCount + T.geoCount + T.breach + T.choke > 0
 end
 
 --the name of the kinds of the candidate, as "emex+tower": the black box
@@ -429,6 +434,7 @@ local TARGET_FIELDS = {
 	"distance",
 	"vote",
 	"defended",
+	"call", --order 90: the building order that called it (tactic_call.lua), nil if none
 	"exitAt", --nil in a candidate: none until the first look of the push (pushExitAt, order 72)
 }
 --the candidate FROM in TO (a table of its own, kept while it is a target), with its spots and geos; TO
@@ -662,7 +668,8 @@ end
 
 --the vote of the candidates of the line (see the top): PUSH_TARGETS by the vote, the best first, each with try (it
 --may be tried). How many, and the target (the first tried; nil if none) and why none (estimate, nobuilder). Order 72:
---with the push arrived (the hold, TacticTM:pushHold) its target is a candidate, if the cells do not give it
+--with the push arrived (the hold, TacticTM:pushHold) its target is a candidate, if the cells do not give it. Order 90:
+--a call goes whatever its estimate, and before the others
 function TacticTM:pushVote(LINE)
 	local count = self:pushCandidates()
 	local PUSH = self.pushArrived and self.PUSH ---@type table|false
@@ -706,8 +713,9 @@ function TacticTM:pushVote(LINE)
 		T.score = T.vote
 		local tower = T.defended and T.success < MilitaryTM.ENTER --ENTER at least under a tower, as before
 		T.why = (not (T.success > startAt) or tower) and "defended" or (T.i == self.pushSkip and "skip") or nil
+		T.why = not T.call and T.why or nil
 		T.try = T.why == nil
-		if T.try and TacticTM.TargetBuilds(T) then
+		if T.try and not T.call and TacticTM.TargetBuilds(T) then
 			if builder == nil then
 				builder = self:pushBuilder()
 			end
@@ -717,12 +725,15 @@ function TacticTM:pushVote(LINE)
 	end
 	Utility.Sort(TARGETS, count, byVote)
 	self:pushAllLine(frame, count)
+	local best = nil ---@type table?
 	for n = 1, count do
-		if TARGETS[n].try then
-			return count, TARGETS[n], nil
+		local T = TARGETS[n]
+		if T.call then
+			return count, T, nil
 		end
+		best = best or T.try and T or nil
 	end
-	return count, nil, reason
+	return count, best, not best and reason or nil
 end
 
 --"[SGO bb] <frame> <team> pushall candidates=31 all=emex+tower:812:420:1.00:0.80:1.60:0.45:0.30:0.84:y:-;mex:..."
@@ -775,7 +786,8 @@ function TacticTM:initPush() --the state of the army, and its push
 end
 
 --what the army does, at the end of its turn (turnLines), its lines known: a push with nobody ends, and so does the
---stand back; a push with no builder ends (pushNoBuilder), one gathers, starts or votes again (pushStart)
+--stand back; a push with no builder ends (pushNoBuilder), one gathers, starts or votes again (pushStart), after the calls
+--of the builders (turnCalls, order 90)
 function TacticTM:armyTurn(frame)
 	local ARMY = self.ai.militarytm.LINES[FRONT_KEY]
 	self.returning = self.returning and ARMY ~= nil
@@ -786,7 +798,9 @@ function TacticTM:armyTurn(frame)
 		self:armyTo(nil, "line", "vuoto", frame, 0)
 	end
 	self:pushNoBuilder(frame)
+	self:turnCalls(frame)
 	self:pushStart(frame)
+	self:callLines(frame)
 	self:boldnessLine(frame)
 end
 
@@ -926,10 +940,14 @@ end
 
 --what is still to build at the target T (order 67): the first spot of it free or of the enemy, not ours nor promised
 --(pushSpot); else the first geo so (pushGeo); else the point of its breach or choke while no tower of ours covers it,
---built or under way or that a builder goes to make (pushTowerX, pushTowerZ; a choke for its whole width: chokeCover)
+--built or under way or that a builder goes to make (pushTowerX, pushTowerZ; a choke for its whole width: chokeCover).
+--Nothing of a call (order 90): who made it builds
 function TacticTM:pushNeeds(T)
 	local buildingstm, ecoam = self.ai.buildingstm, self.ai.ecoam
 	self.pushSpot, self.pushGeo, self.pushTowerX, self.pushTowerZ = nil, nil, nil, nil
+	if T.call then
+		return
+	end
 	for n = 1, T.spotCount do
 		local k = T.SPOTS[n]
 		local state = ecoam:SpotState(buildingstm.SPOTS[k])
@@ -1019,14 +1037,17 @@ end
 --the target of the push if it still is one, else nil (order 67): it ends when it is done (pushFinished: done), its
 --estimate there (what we see now, pushNow: order 71) under 1 - the boldness of the target now (pushExitAt, order 72;
 --exit: pandaro, the army goes back), our advanced lab starts (t2, order 59) or our lab of level 3 is built
---(t3: order 72, pandaro, back after order 68). What is still to build there (pushNeeds) at every look
+--(t3: order 72, pandaro, back after order 68). A call (order 90): when its order is over (callOver), done or nobuilder.
+--What is still to build there (pushNeeds) at every look
 function TacticTM:pushKeep()
 	local T = self.PUSH
 	if not T then
 		return nil
 	end
 	local LINE = self.ai.militarytm.LINES[FRONT_KEY]
-	local event = (self:pushFinished(T) and "done")
+	local over = T.call and self:callOver(T.call)
+	local event = (over and over ~= "done" and "nobuilder")
+		or ((over or not T.call and self:pushFinished(T)) and "done")
 		or (LINE and LINE.count > 0 and self:pushNow(LINE, T) < self:pushExitAt(T) and "exit")
 		or (self:Input("t2Building") > 0 and "t2")
 		or (self:T3Building() and "t3")
@@ -1040,10 +1061,10 @@ function TacticTM:pushKeep()
 end
 
 --the push builds there (order 67): its target, or the one of the gather, has a spot, a geo, the breach or a choke
---(TargetBuilds): its expander goes with it (BuildersTM:pushRepair)
+--(TargetBuilds): its expander goes with it (BuildersTM:pushRepair); not with a call (order 90), who builds is there
 function TacticTM:PushBuilds()
 	local T = self.PUSH or self.gatherX and self.GATHER
-	return T ~= nil and TacticTM.TargetBuilds(T)
+	return T ~= nil and not T.call and TacticTM.TargetBuilds(T)
 end
 
 --our extractor is finished on the spot k, and a tower of ours finished covers it, or none comes (none under way, none
@@ -1171,7 +1192,7 @@ function TacticTM:pushStart(frame)
 			local G = self.GATHER
 			local estimate = (self.PUSH_TARGET_AT[G.i] or G).success or 0
 			self:pushText(G, "cancel", frame, count, LINE and LINE.force or 0, 0, 0, estimate, why)
-		elseif best.i ~= self.GATHER.i then
+		elseif best.i ~= self.GATHER.i or best.call ~= self.GATHER.call then
 			self:gatherAt(best)
 			self:pushVoteLine("switch", frame)
 		end
@@ -1195,15 +1216,19 @@ function TacticTM:pushStart(frame)
 	local extra = string.format(" scout=%s towers=%d startAt=%.2f", seen, self:towerMetal(T.x, T.z), self:StartAt())
 	self:pushText(T, "start", frame, LINE.count, LINE.force, 0, 0, estimate, nil, extra)
 	self:pushVoteLine("start", frame)
+	if T.call then
+		T.call.pushed = true
+		self:callLine(T.call, "taken", frame, "")
+	end
 end
 
 --the hold (order 72, pandaro: the push arrived and held stayed 8 minutes with no take and no vote, 71-guarda): the
 --push arrived votes again at every turn, its target among the candidates (pushVote); another one tried with a vote
 --higher than the one of the target is the new target (pushSwitch). Never with a building of ours under way on the
---target (pushBuilding: «it does not leave the towers half made»)
+--target (pushBuilding: «it does not leave the towers half made»), nor from a call (order 90: it ends with its order)
 function TacticTM:pushHold(frame)
 	local T, LINE = self.PUSH, self.ai.militarytm.LINES[FRONT_KEY]
-	if not (T and self.pushArrived and LINE and LINE.count > 0) or self:pushBuilding(T) then
+	if not (T and self.pushArrived and LINE and LINE.count > 0) or T.call or self:pushBuilding(T) then
 		return
 	end
 	local _, best = self:pushVote(LINE)
@@ -1443,11 +1468,12 @@ end
 local WHY_EVENTS = { arrive = true, hold = true, leave = true, exit = true } --the lines with pushWhy
 
 --"[SGO bb] <frame> <team> push spot=12 x=3000 z=2500 event=leave units=9 metal=1200 killed=800 lost=450
---estimate=0.35 repair=2 cell=812 kind=emex+tower end=exit": the first spot of the target (0 with none) and its point,
+--estimate=0.35 repair=2 cell=812 kind=emex+tower call=- end=exit": the first spot of the target (0 with none) and its point,
 --the units and their metal, the metal of the enemies killed in its fights and of its units dead (order 53; 0 for a
 --gather or a cancel), the estimate (of a gather, a start, a cancel or an end: the success there from order 67, else 0),
 --the units that repair; a cancel ends with why=<reason> (gatherFalls, pushVote). Order 67: the cell and the kinds of
---the target, and at its end why (end: finished, exit, t2, t3, dead, nobuilder, recall)
+--the target, and at its end why (end: finished, exit, t2, t3, dead, nobuilder, recall). Order 90: the builder that
+--called it (- if none)
 function TacticTM:pushLine(LINE, T, event, frame, estimate)
 	local extra = WHY_EVENTS[event] and DebugGM.BLACKBOX and self:pushWhy(T) or nil
 	self:pushText(T, event, frame, LINE.count, LINE.force, LINE.killedAll, LINE.lostAll, estimate, nil, extra)
@@ -1500,7 +1526,8 @@ function TacticTM:pushText(T, event, frame, units, metal, killed, lost, estimate
 	)
 	line = why and line .. " why=" .. why or line
 	line = extra and line .. extra or line
-	line = line .. string.format(" cell=%d kind=%s", T.i, T.kind or TacticTM.KindOf(T))
+	line = line
+		.. string.format(" cell=%d kind=%s call=%s", T.i, T.kind or TacticTM.KindOf(T), T.call and T.call.id or "-")
 	line = END_OF[event] and line .. " end=" .. END_OF[event] or line
 	DebugGM.BB(frame, self.teamId, "push", line)
 end

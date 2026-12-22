@@ -194,6 +194,7 @@ function TacticTM:Init()
 	self:initPush()
 	self:initTargets()
 	self:initHunt()
+	self:initCalls()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -681,3 +682,4 @@ shard_include("tactic_t2")
 shard_include("tactic_roles")
 shard_include("tactic_push")
 shard_include("tactic_hunt")
+shard_include("tactic_call")

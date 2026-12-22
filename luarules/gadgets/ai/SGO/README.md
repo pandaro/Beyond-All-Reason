@@ -106,7 +106,7 @@ The files of `MilitaryTM` beyond `military_tm.lua`:
 | `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad, the estimate of a fight, a squad that forms and is attacked |
-| `military_squads.lua` | the squads (order 90, once `SquadsTM`): members, a squad that forms and its rally point, its order, one to each unit |
+| `military_squads.lua` | the squads: members, a squad that forms and its rally point, its order, one to each unit |
 | `military_supports.lua` | the supports: which units, waiting at the rally point, the rez on wrecks |
 | `military_escort.lua` | the lines: the posts, the places on the line, of the push, of the line that goes back, of who waits; who is called to a fight |
 | `military_repair.lua` | the wounded: to a nano turret, and back; the step back out of a range |
@@ -119,6 +119,7 @@ The army in `TacticTM` (order 90):
 | --- | --- |
 | `tactic_push.lua` | the state of the army; the candidates of a push and their vote, the boldness, the trust in what is known, the estimate to start; the gather, the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
 | `tactic_hunt.lua` | which enemy groups are hunted, with how much force, the control of one too strong, when a hunt changes or ends |
+| `tactic_call.lua` | a building ordered beyond the line calls the push there: the calls of the builders (`BuildersB.beyond`), which one goes, when the order is over |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side), `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below). `UnitHandler` comes from the framework.
 
@@ -200,7 +201,7 @@ The decisions have no turn of their own: they are taken at a point of the turn o
 
 ### The line, the push, the hunt
 
-A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`TacticTM.army`): `line`, `push` (out of the line to a target by the vote, `tactic_push.lua`) and `back`. The units of the line hunt every enemy group past the line (`tactic_hunt.lua`, `military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`).
+A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`TacticTM.army`): `line`, `push` (out of the line to a target by the vote, `tactic_push.lua`) and `back`. The units of the line hunt every enemy group past the line (`tactic_hunt.lua`, `military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`). A building ordered beyond the line calls a push there (`tactic_call.lua`).
 
 A unit with no post (the opening, before there is a front) stays at the rally point, under a turret of ours near the door of the lab (`coveredRally`), and FIGHTs an enemy in contact; attacked under `EXIT` its squad gathers at the closest place covered by a turret of ours that is farther from the enemy.
 

@@ -72,6 +72,7 @@ function BuildersB:Clear() --no job: no place promised to it
 	self.key = nil ---@type integer? the place that BuildingsTM promised it
 	self.defID = nil ---@type integer? what it builds
 	self.x, self.z = nil, nil ---@type number?, number? where
+	self.beyond = false ---@type boolean what it builds is beyond the line (order 90): it calls the push (tactic_call.lua)
 	self.buildingID = nil ---@type integer? the building it made, or helps
 	self.assistLab = false ---@type boolean the building it helps is a lab
 	self.nanoID = nil ---@type integer? of a reclaim: the nano turret that goes on the place of the panel
@@ -126,6 +127,7 @@ function BuildersB:Build(job, key, defID, x, z)
 	self:Clear()
 	self.job, self.key, self.defID, self.x, self.z = job, key, defID, x, z
 	self.why = MilitaryTM.JobWhy(job)
+	self.beyond = self.ai.buildingstm:Beyond(x, z)
 	local PARAMS = self.BUILD_PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	PARAMS[4] = self.ai.buildingstm:FacingOf(key)

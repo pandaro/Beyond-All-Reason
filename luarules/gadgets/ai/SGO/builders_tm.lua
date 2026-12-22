@@ -2212,7 +2212,7 @@ end
 --order 67: a tower that covers the breach or the choke of the push at x, z (mexTower, as the tower of the push: ahead of
 --the line); it waits with none
 function BuildersTM:pushTower(builder, x, z)
-	builder.pairPush = true
+	builder.pairPush, builder.pairID = true, false --of no extractor
 	if not self:mexTower(builder, x, z) then
 		builder:Wait()
 	end
