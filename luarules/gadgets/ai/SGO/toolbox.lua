@@ -8,6 +8,7 @@ Toolbox.MAX_VERSION = 16777215
 --elmos: a place this close to the middle of a base is in it (BuildersTM:InBase, StaticAM:InBases, order 54)
 local BASE_REACH = 1500 --@tune 750 3000
 Toolbox.BASE_REACH = BASE_REACH
+Toolbox.CELL_COVER = 0.71 --of the side of a cell: a circle from its middle that covers it, a bit over half the diagonal
 
 --elmos of water where an amphibious unit counts as submerged: BAR's land units go no deeper (MAX_SHALLOW of gamedata/movedefs.lua)
 local DEEP = 20

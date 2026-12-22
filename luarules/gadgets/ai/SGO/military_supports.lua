@@ -133,7 +133,7 @@ function MilitaryTM:rezReclaim(support)
 		support.reclaimCell, support.rezX = i, nil
 		local grid = self.ai.gridgm
 		local POS = grid.CELLS[i].POS
-		support:OrderArea(CMD.RECLAIM, POS.x, POS.z, grid.gridSize * 0.71, "rez")
+		support:OrderArea(CMD.RECLAIM, POS.x, POS.z, grid.gridSize * Toolbox.CELL_COVER, "rez")
 		self.counts.reclaims = self.counts.reclaims + 1
 	end
 	return true

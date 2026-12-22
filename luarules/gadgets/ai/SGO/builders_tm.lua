@@ -617,7 +617,7 @@ function BuildersTM:engineerWrecks(builder) --its cell of wrecks (engineerJob), 
 	local grid = self.ai.gridgm
 	local POS = grid.CELLS[i].POS
 	self:release(builder)
-	builder:ReclaimArea(i, POS.x, POS.z, grid.gridSize * 0.71)
+	builder:ReclaimArea(i, POS.x, POS.z, grid.gridSize * Toolbox.CELL_COVER)
 	builder.need = "engineer:wrecks"
 	return true
 end

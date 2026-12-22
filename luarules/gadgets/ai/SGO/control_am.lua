@@ -468,7 +468,7 @@ function ControlAM:FootFrom(PLAYERS, GROUND)
 	for i = 1, grid.gridArea do
 		OUT[i] = false
 	end
-	local scale = grid.gridSize / 12 --a straight step is 12 long (PathGM)
+	local scale = grid.gridSize / pathgm.STRAIGHT --elmos in one of the length of a path
 	for k = 1, #SOURCES > 0 and pathgm:Dijkstra(GROUND.LINKS, SOURCES) or 0 do
 		local i = pathgm.ORDER[k]
 		OUT[i] = pathgm.DISTANCE[i] * scale

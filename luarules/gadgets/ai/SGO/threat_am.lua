@@ -7,7 +7,7 @@ ThreatAM = class(Module) --where the enemies shoot, in metal, by the layer they 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 --elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
 local UNKNOWN_RANGE = 600 --@tune 300 1200
-ThreatAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar for StaticTM:balanceUnits (order 50)
+ThreatAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM and MilitaryTM too
 --THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
