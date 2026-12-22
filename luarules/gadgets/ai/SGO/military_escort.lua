@@ -26,7 +26,8 @@
 --cell of the section closest to the enemy), and go with the next push.
 --Order 88 (pandaro: once the line is drawn the units stay on it): out of the army that pushes no unit has an order
 --beyond the line (BuildingsTM:Beyond): a place there is brought back onto it (linePlace), one of an arc there is not
---given (arcPlaces, as order 84 for the hunts).
+--given (arcPlaces, as order 84 for the hunts). Order 90: who may pass is asked to TacticTM (MayGo, tactic_push.lua), by
+--who chooses the place and last by MilitaryB before it gives the order (Gate).
 --Order 88 (pandaro: they go and come back all together; waitPlace): on the way to the target a unit closer to it than the
 --middle of the army by more than GATHER_REACH stops where it is till the middle is there too; not one in contact. After
 --the push every unit has its place on the line at once, no gather point; while the middle of the army is beyond the line
@@ -597,7 +598,8 @@ end
 --our side (centred on the way from the target to the point of the line closest to it: linePoints), at ARC_RANGE of the
 --range of the unit, a unit every LINE_SPACING, at most a half circle; a full arc goes on one LINE_SPACING farther.
 --Different ranges make different arcs. The units of an arc in the order of their angle around the target, so they do
---not cross. A FIGHT only to a unit not called yet, or whose place moved more than LINE_MOVE; how many
+--not cross. A FIGHT only to a unit not called yet, or whose place moved more than LINE_MOVE; how many. A place where the
+--unit may not go (TacticTM:MayGo, order 90) is not given: it is called no more, and takes its place in the line
 function MilitaryTM:arcPlaces(LINE, BLOB, take)
 	local FREE = self.FIGHT_UNITS
 	local targetX, targetZ = BLOB.POS.x, BLOB.POS.z
@@ -626,8 +628,7 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 	table.sort(FREE, byFightKey)
 	local ordered, first, radius, far = 0, 1, 0, LINE_MOVE * LINE_MOVE
 	local frame = spGetGameFrame()
-	local hunt, buildingstm = LINE.anchor < JOIN_KEY, self.ai.buildingstm --of a hunt (order 84)
-	local pushing = LINE.anchor == FRONT_KEY and self.army == "push" --the only one beyond the line (order 88)
+	local hunt, tactictm = LINE.anchor < JOIN_KEY, self.ai.tactictm --of a hunt (order 84)
 	while first <= take do
 		local base = FREE[first].fightRadius
 		radius = mathMax(base, radius) --after a full arc of the same range: one LINE_SPACING farther
@@ -646,7 +647,8 @@ function MilitaryTM:arcPlaces(LINE, BLOB, take)
 			local new = behaviour.called ~= LINE.fightId or not behaviour.fightX --after a stepBack too (order 61)
 			local stepping = frame < (behaviour.stepUntil or 0)
 			local moved = new or Toolbox.DistanceSquared(x, z, behaviour.fightX, behaviour.fightZ) > far
-			if not pushing and buildingstm:Beyond(x, z) then
+			local _, _, may = tactictm:MayGo(behaviour, x, z, LINE)
+			if not may then
 				behaviour.called, behaviour.fightX = nil, nil
 			elseif unitX and not stepping and moved then
 				local command = hunt and CMD.MOVE or CMD.FIGHT
@@ -1013,25 +1015,23 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 	if out then
 		return behaviour.waitX, behaviour.waitZ
 	end
-	local up = mathMax(0, (behaviour.waitX - x) * wayX + (behaviour.waitZ - z) * wayZ) --its height over the place
+	--its height over the place, where it stopped, or where it is if it was moved back (order 90: never ahead of it)
+	local stopped = (behaviour.waitX - x) * wayX + (behaviour.waitZ - z) * wayZ
+	local up = mathMax(0, mathMin(stopped, (unitX - x) * wayX + (unitZ - z) * wayZ))
 	return x + up * wayX, z + up * wayZ
 end
 
 --the unit to its place x, z (in the map), as linePlaces says, by MOVE; by FIGHT in the army that pushes (order 53,
 --pandaro: who fires from afar stops at its range, who has a short one goes on) only. Order 84 (pandaro): in a hunt by
 --MOVE, never FIGHT; and a unit of a hunt past our line (BuildingsTM:Passed false) has its MOVE again at every turn,
---its place the same or not; the place. Order 88: but for the army that pushes, a place beyond the line
---(BuildingsTM:Beyond) is brought back onto it, along the way of the line; one of the army may wait on its way
---(waitPlace). A
+--its place the same or not; the place. Order 88: where the unit may not go beyond the line (TacticTM:MayGo) it is
+--brought back onto it; one of the army may wait on its way (waitPlace). A
 --unit within LINE_MOVE of its place is in line (inLine, order 54) from then on, whatever its post (order 54ter), until
 --its squad takes a mission
 function MilitaryTM:linePlace(behaviour, x, z, frame)
 	local far, post, buildingstm = LINE_MOVE * LINE_MOVE, behaviour.post, self.ai.buildingstm
 	local pushing = post == FRONT_KEY and self.army == "push"
-	if not pushing and buildingstm:Beyond(x, z) then
-		local ahead = buildingstm:Ahead(x, z)
-		x, z = x - ahead * buildingstm.wayX, z - ahead * buildingstm.wayZ
-	end
+	x, z = self.ai.tactictm:MayGo(behaviour, x, z)
 	x, z = mathMin(Game.mapSizeX - 8, mathMax(8, x)), mathMin(Game.mapSizeZ - 8, mathMax(8, z))
 	local unitX, unitZ = behaviour:Position()
 	local goX, goZ = x, z

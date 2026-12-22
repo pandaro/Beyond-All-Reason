@@ -5,6 +5,7 @@ MilitaryB = class(Behaviour)
 local PRIORITY = 100 --of the behaviours of a unit that fights, the one that has it
 
 local spGetUnitPosition = Spring.GetUnitPosition
+local spGetGameFrame = Spring.GetGameFrame
 
 function MilitaryB:Name()
 	return "MilitaryB"
@@ -48,6 +49,7 @@ function MilitaryB:Init()
 	self.lineX, self.lineZ, self.lineTimeout = nil, 0, 0
 	self.stepUntil = 0 ---@type integer the timeout of its step back out of the range of who hits it (order 61)
 	self.why = "lab" ---@type string who gave its last order (order 88, military_over.lua)
+	self.gateWhy = nil ---@type string? the why of its last order, if the gate corrected it (order 90)
 	self.PARAMS = { 0, 0, 0 } ---@type number[] of its orders at a place (SquadsTM:UnitOrder)
 	self.GUARD = { 0 } ---@type number[] of its orders on a unit (SquadsTM:UnitOnUnit)
 	self:SetPriority(PRIORITY)
@@ -58,6 +60,24 @@ end
 function MilitaryB:Order(cmdID, x, z, timeout, why)
 	self.why = why
 	self.ai.squadstm:UnitOrder(self, cmdID, x, z, timeout)
+end
+
+--the gate (order 90, pandaro: out of the line only in a push): the last look before an order at x, z, whoever chose the
+--place: where the unit may go (TacticTM:MayGo) and true, or the place brought back onto the line and false. "[SGO bb]
+--<frame> <team> gate unit=12 def=armpw why=step state=line depth=310": corrected, so who chose the place had not asked;
+--depth: how far beyond the line it was. Once, till an order passes or has another why
+function MilitaryB:Gate(x, z, why)
+	local toX, toZ, may = self.ai.tactictm:MayGo(self, x, z)
+	local corrected = not may and tostring(why) or nil
+	if DebugGM.BLACKBOX and corrected and corrected ~= self.gateWhy then
+		local militarytm, depth = self.ai.militarytm, self.ai.buildingstm:Ahead(x, z)
+		local text = "unit=%d def=%s why=%s state=%s depth=%d"
+		local state = militarytm.gatherX and "gather" or militarytm.army
+		local line = string.format(text, self.id, self.UNIT.name, corrected, state, depth)
+		DebugGM.BB(spGetGameFrame(), militarytm.teamId, "gate", line)
+	end
+	self.gateWhy = corrected
+	return toX, toZ, may
 end
 
 function MilitaryB:Guard(unitID, why) --this unit alone guards another

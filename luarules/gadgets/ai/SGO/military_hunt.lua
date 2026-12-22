@@ -120,7 +120,7 @@ function MilitaryTM:huntBlob(HUNT, BLOB)
 	HUNT.blobId, HUNT.blobX, HUNT.blobZ, HUNT.x, HUNT.z = BLOB.id, x, z, x, z
 	HUNT.passed = self:huntWanted(BLOB)
 	HUNT.called = HUNT.passed and not self.ai.buildingstm:Passed(x, z)
-	HUNT.aimX, HUNT.aimZ = self:huntAim(BLOB)
+	HUNT.aimX, HUNT.aimZ = self.ai.tactictm:MayGo(nil, self:huntAim(BLOB)) --never beyond the line (order 90)
 end
 
 --the speed of the fastest unit seen in the cells of the blob (0 if none seen)
@@ -619,7 +619,7 @@ end
 --why or of r (x, z the control point, why, r, the wait point, the post); the frames in control add up
 function MilitaryTM:huntControl(HUNT, why, frame, BLOB)
 	local old = HUNT.control
-	local x, z = self:huntControlPoint(HUNT, why)
+	local x, z = self.ai.tactictm:MayGo(nil, self:huntControlPoint(HUNT, why)) --as the wait point (order 90)
 	local r = BLOB and self:huntRatio(BLOB) or 0
 	HUNT.pointX, HUNT.pointZ = x, z
 	if why == "lost" then --at every turn (order 84): till it is made

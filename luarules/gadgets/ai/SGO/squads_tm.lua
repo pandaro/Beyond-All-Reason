@@ -492,6 +492,9 @@ function SquadsTM:Order(SQUAD, cmdID, x, z, length)
 	if SQUAD.dirty then
 		self:rebuild(SQUAD)
 	end
+	if SQUAD.state == "forming" and SQUAD.MEMBERS[1] then --its units have no post: all as the first one
+		x, z = SQUAD.MEMBERS[1]:Gate(x, z, "rally")
+	end
 	local timeout = self:Timeout(self:slowestSpeed(SQUAD), length)
 	if
 		SQUAD.sentCmd == cmdID
@@ -577,16 +580,21 @@ function SquadsTM:QueueToMembers(SQUAD, CMDS, PARAMS, OPTS, timeout)
 	return given
 end
 
---one order to the unit alone, at x, z, dropped after the frame timeout
+--one order to the unit alone, at x, z (where the gate lets it go: MilitaryB:Gate), dropped after the frame timeout
 function SquadsTM:UnitOrder(behaviour, cmdID, x, z, timeout, options) --options: CMD.OPT_* (0 if nil)
 	self.otherOrders = self.otherOrders + 1
+	x, z = behaviour:Gate(x, z, behaviour.why)
 	local PARAMS = behaviour.PARAMS
 	PARAMS[1], PARAMS[2], PARAMS[3] = x, spGetGroundHeight(x, z), z
 	self.game:GiveOrder(behaviour.id, cmdID, PARAMS, options or 0, "1-1", timeout)
 end
 
---one order on an area (RECLAIM: order 59) to the unit alone, never dropped
+--one order on an area (RECLAIM: order 59) to the unit alone, never dropped; none if the gate does not let it go there
 function SquadsTM:UnitArea(behaviour, cmdID, x, z, radius)
+	local _, _, may = behaviour:Gate(x, z, behaviour.why)
+	if not may then
+		return
+	end
 	self.otherOrders = self.otherOrders + 1
 	local AREA = behaviour.AREA or { 0, 0, 0, 0 }
 	behaviour.AREA = AREA
@@ -609,9 +617,15 @@ function SquadsTM:OnUnit(IDS, cmdID, unitID, timeout)
 	self.game:GiveOrder(IDS, cmdID, self.GUARD_PARAMS, 0, "1-2", timeout)
 end
 
---a queue of commands to the unit alone (OrderQueue.Give): whether it took it
+--a queue of commands to the unit alone (OrderQueue.Give), its points where the gate lets it go: whether it took it
 function SquadsTM:UnitQueue(behaviour, CMDS, PARAMS, OPTS, timeout)
 	self.otherOrders = self.otherOrders + 1
+	for n = 1, #CMDS do
+		local POINT = PARAMS[n]
+		if #POINT >= 3 then
+			POINT[1], POINT[3] = behaviour:Gate(POINT[1], POINT[3], behaviour.why)
+		end
+	end
 	return OrderQueue.Give(behaviour, CMDS, PARAMS, OPTS, timeout)
 end
 
