@@ -102,11 +102,8 @@ local GROUP_INPUTS = { labBuilders = true, labRoleQuota = true, scoutRatio = tru
 --the inputs in the order they are worked out (Chooser): baseDanger reads baseThreat, armyQuota armyShare. The ones of
 --the economy that the options here read (spots, metalIncome, energyIncome) are of ManagementTM
 local INPUT_ORDER = {
-	"defences",
-	"builders",
 	"scouts",
 	"scoutRatio",
-	"fighters",
 	"advantage",
 	"armyShare",
 	"armyQuota",
@@ -120,7 +117,6 @@ local INPUT_ORDER = {
 	"t2Due",
 	"t2Building",
 	"newLab",
-	"armyForce",
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
@@ -261,18 +257,9 @@ end
 
 local INPUTS = {} ---@type table<string, fun(self: table, GROUP: table?): number>
 
-function INPUTS.defences(self)
-	local defID = self.ai.builderstm.DEFS.llt
-	return defID and self.ai.buildingstm:CountOf(defID) or 0
-end
-
 local function units(self, purpose) --of the purpose, alive, in a lab or ordered
 	local labstm = self.ai.labstm
 	return labstm:Alive(purpose) + labstm:Queued(purpose)
-end
-
-function INPUTS.builders(self)
-	return units(self, "builder")
 end
 
 function INPUTS.scouts(self)
@@ -294,14 +281,6 @@ function INPUTS.scoutRatio(self, rec)
 		return labstm:Scouts("radar") / RADAR_PLANES
 	end
 	return labstm:Scouts("ground") / want
-end
-
-function INPUTS.fighters(self)
-	local count = 0
-	for purpose in pairs(FIGHTING) do
-		count = count + units(self, purpose)
-	end
-	return count
 end
 
 --the units finished before the last ARMY_MINUTES leave the window of the spending, and its sums: before any input is
@@ -441,11 +420,6 @@ function INPUTS.advantage(self)
 	return (ours + ADVANTAGE_EVEN) / (self.ai.enemyam:ArmyPerTeam(true) + ADVANTAGE_EVEN)
 end
 
---the metal of the network of movement of the army with the most: for the summary (writeSummary)
-function INPUTS.armyForce(self)
-	return self.ai.militarytm:Force()
-end
-
 TacticTM.OPTIONS, TacticTM.WEIGHTS = OPTIONS, WEIGHTS
 TacticTM.INPUTS, TacticTM.INPUT_ORDER, TacticTM.GROUP_INPUTS = INPUTS, INPUT_ORDER, GROUP_INPUTS
 TacticTM.OTHER = "managementtm" --the decider asked for the inputs that are not here: the economy
@@ -577,20 +551,16 @@ function TacticTM:writeSummary() --the inputs that tell how the team goes
 	Spring.Echo(
 		string.format(
 			"[SGO tactic] team=%d frame=%d summary army_share=%.2f towers=%d"
-				.. " advantage=%.2f builders=%d fighters=%d scouts=%d nanos=%d"
-				.. " defences=%d force=%d base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
+				.. " advantage=%.2f scouts=%d nanos=%d"
+				.. " base_threat=%d unscouted=%.2f metal_level=%.2f energy_level=%.2f"
 				.. " energy_ask=%.2f lab_builders=%.2f radar_gaps=%d storages=%d mstorages=%d converted=%.2f",
 			self.teamId,
 			self.valuesFrame,
 			VALUES.armyShare,
 			#self.ai.alliesam:List(self.teamId, "turret"),
 			VALUES.advantage,
-			VALUES.builders,
-			VALUES.fighters,
 			VALUES.scouts,
 			managementtm:Input("nanos"),
-			VALUES.defences,
-			VALUES.armyForce,
 			VALUES.baseThreat,
 			VALUES.unscouted,
 			managementtm:Input("metalLevel"),
