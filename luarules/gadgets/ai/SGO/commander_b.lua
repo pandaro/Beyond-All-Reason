@@ -95,7 +95,6 @@ function CommanderB:Init()
 	self.pushing = false ---@type boolean order 64: it follows the push (pushTurn)
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
 	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
-	self.withPush = false ---@type boolean it follows the push, or comes back from it with the army (order 88, pushTurn)
 	self.stepRetreat = 0 ---@type integer the retreat of the army (MilitaryTM.retreats) of its last LLT (stepTower)
 	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
 	--along it (notPast)
@@ -170,7 +169,7 @@ function CommanderB:Turn(frame)
 	if not self.ready or not self.ai.tactictm:OpeningOver() then
 		return
 	end
-	if not self.home and not self.recalled then
+	if not self.home then
 		self:stepTurn(frame)
 		self:pushTurn(frame)
 	end
@@ -200,7 +199,7 @@ function CommanderB:stepTurn(frame)
 end
 
 --order 64: at the front it follows the push or not (mayPush); at a change it leaves its job (a job at the next turns),
---a line commanderpush; order 65: not while busy. withPush: till the army is back from the push (order 88)
+--a line commanderpush; order 65: not while busy
 function CommanderB:pushTurn(frame)
 	local follows, why = false, "step"
 	if self.step == 2 then
@@ -212,7 +211,6 @@ function CommanderB:pushTurn(frame)
 		self.ai.builderstm:release(self)
 		self:Wait()
 	end
-	self.withPush = self.pushing or self.withPush and self.ai.militarytm.returning
 end
 
 --it may follow the push (see the top): true; else false and why: nopush, estimate, t2, place, unsafe
@@ -247,7 +245,7 @@ end
 --the line as before (order 44: frontNano, frontTower); an enemy tower ahead (towerAhead): it waits for its turn, out of
 --the expansion. Then the T1 lab without an eco (order 60); t2mex it follows the T2 of the extractors; home its jobs
 --there (homeJob); front its jobs with the army (armyJob); else to the cell of its section of the line closest to it
---(BuildingsTM:WorkPoint) if it is not in it, where it waits
+--(BuildingsTM:ClosestFront) if it is not in it, where it waits
 function CommanderB:Job()
 	local builderstm = self.ai.builderstm
 	if self.step == 1 then
@@ -277,7 +275,7 @@ function CommanderB:Job()
 	local x, _, z = spGetUnitPosition(self.id)
 	local frontX, frontZ = nil, nil ---@type number?, number?
 	if x then
-		frontX, frontZ = self.ai.buildingstm:WorkPoint(x, z)
+		frontX, frontZ = self.ai.buildingstm:ClosestFront(x, z)
 	end
 	self:Wait()
 	local grid = self.ai.gridgm
@@ -424,28 +422,22 @@ function CommanderB:towards(LINE, x, z)
 end
 
 --order 64: it may work at x, z: following the push, not farther from our base than the middle of the army along the
---way to it (of the last armyPlace); else not beyond the line (order 88: BuildingsTM:BeyondWork; before that rule holds,
---not past the line, Passed)
+--way to it (of the last armyPlace); else not past the line (BuildingsTM:Passed, anywhere without a line)
 function CommanderB:mayWork(x, z)
 	if self.pushing then
 		return (x - self.baseX) * self.wayX + (z - self.baseZ) * self.wayZ <= self.depth
 	end
-	local buildingstm = self.ai.buildingstm
-	local beyond = buildingstm:BeyondWork(x, z)
-	if beyond == nil then
-		return buildingstm:Passed(x, z) ~= false
-	end
-	return not beyond
+	return self.ai.buildingstm:Passed(x, z) ~= false
 end
 
 --its job at the front (see the top): true if it has one, FIGHT at its place too; false without the army, or with the
---army in a push it does not follow, or its place beyond the line (order 88) if it did not follow the push that comes back
+--army in a push it does not follow
 function CommanderB:armyJob()
 	if self.ai.militarytm.army == "push" and not self.pushing then
 		return false
 	end
 	local x, z, radius, move = self:armyPlace()
-	if not x or not self.withPush and self.ai.buildingstm:BeyondWork(x, z) then
+	if not x then
 		return false
 	end
 	local mexOrTower = self:armyMex(x, z, radius) or self:armyTower(x, z, radius, move)
@@ -459,7 +451,7 @@ function CommanderB:armyJob()
 	local moved = not self.armyX or Toolbox.DistanceSquared(x, z, self.armyX, self.armyZ) > move * move
 	if moved or unitX and self.ai.militarytm:WorkNear(self, unitX, unitZ) then
 		self.armyX, self.armyZ = x, z
-		self:Fight(x, z, self.withPush and self.ai.militarytm:armyWhy() or "place")
+		self:Fight(x, z, self.pushing and self.ai.militarytm:armyWhy() or "place")
 	end
 	return true
 end
@@ -583,7 +575,7 @@ function CommanderB:expand()
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
 		local p = buildingstm:FootPart(grid:RawPosToIndex(spotX, spotZ))
-		if buildingstm:MayWork(spotX, spotZ) and not (p and p >= 0.5) then
+		if buildingstm:MexMayWork(spotX, spotZ) and not (p and p >= 0.5) then
 			count = count + 1
 			SPOTS[count] = SPOTS[n]
 			COST[count] = pathgm:RoadLength(mtype, allyId, x, z, spotX, spotZ)

@@ -40,7 +40,7 @@ describe("SGO CommanderB (order 49)", function()
 			end
 			return 4
 		end
-		buildingstm.AREA = buildingstm.LANE -- the lane is the area where a test says nothing else (MayWork)
+		buildingstm.AREA = buildingstm.LANE -- the lane is the area where a test says nothing else (order 74: MexMayWork)
 		MIDDLE = {}
 		buildingstm.Middle = function(_, i)
 			return MIDDLE[i] or 0
@@ -1238,69 +1238,6 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 	end)
 
-	-- order 88 (pandaro: the builders behind the units, not only behind the line): our line at x 600, the way +x
-	describe("beyond the line", function()
-		local builder, militarytm ---@type table, table
-
-		before_each(function()
-			militarytm = world.ai.militarytm
-			militarytm.hadArmy = true
-			buildingstm.wayX, buildingstm.wayZ = 1, 0
-			buildingstm.Ahead = function(_, x)
-				return x - 600
-			end
-			buildingstm.Line = function()
-				return { 600, 600 }, { 384, 640 }, 2
-			end
-			SgoTeam.place(world, 11, "armck", 1, 900, 384)
-			builder = SgoTeam.behaviour(world, 11)
-			builder.ready = true
-			world.orders = {}
-		end)
-
-		it("a builder left there leaves its job and comes back, with no job till it is on our side", function()
-			builder.job, builder.x, builder.z = "mex", 900, 500
-			builderstm:recall()
-			builderstm:recall()
-			assert.equal(1, #world.orders)
-			assert.same({ SgoTeam.CMD.MOVE }, world.orders[1].commands)
-			assert.same({ 600, 10, 384 }, world.orders[1].params[1])
-			assert.same({ nil, true, true }, { builder.job, builder.waiting, builder.recalled })
-			builderstm:assign(builder)
-			assert.equal(1, #world.orders)
-			world.units[11].x = 700
-			builderstm:recall()
-			assert.is_false(builder.recalled)
-		end)
-
-		it("one with the push stays; the push over, it leaves its job and comes back with the army", function()
-			builder.job, builder.x, builder.z, builder.pushX = "mex", 900, 500, 850
-			militarytm.PUSH = {}
-			builderstm:recall()
-			assert.same({ "mex", false, 0 }, { builder.job, builder.recalled, #world.orders })
-			militarytm.PUSH, militarytm.returning = nil, true
-			builderstm:recall()
-			assert.same({ nil, true, false }, { builder.job, builder.waiting, builder.recalled })
-			militarytm.returning = false -- the army is back
-			builderstm:recall()
-			assert.is_true(builder.recalled)
-		end)
-
-		it("no tower is voted there but for the push, nor a construction helped, nor a job kept", function()
-			local i = cell(4, 2) -- its middle at x 896
-			builderstm.VOTE_CELLS, builderstm.VOTE_D, builderstm.voteFree = {}, {}, false
-			builderstm:addCell(i, 1)
-			assert.same({}, builderstm.VOTE_CELLS)
-			builderstm.voteFree = true
-			builderstm:addCell(i, 1)
-			assert.same({ i }, builderstm.VOTE_CELLS)
-			assert.is_false(builderstm:mayHelp(builder, 500, 384, 900, 384, builder.UNIT))
-			builder.job, builder.x, builder.z = "defence", 900, 500
-			builderstm:giveUp(builder)
-			assert.same({ nil, true }, { builder.job, builder.waiting })
-		end)
-	end)
-
 	-- order 52: the builders of the push (order 59: by FIGHT), at 200 of build distance
 	describe("the builders of the push", function()
 		local CMD = SgoTeam.CMD
@@ -1342,7 +1279,7 @@ describe("SGO CommanderB (order 49)", function()
 				builderstm.InBase = function(_, x)
 					return x < 400
 				end
-				buildingstm.WorkPoint = function()
+				buildingstm.ClosestFront = function()
 					return 640, 384
 				end
 				SgoTeam.place(world, 11, "armck", 1, 700, 384)
@@ -1375,9 +1312,6 @@ describe("SGO CommanderB (order 49)", function()
 			function()
 				local militarytm = world.ai.militarytm
 				militarytm.pushSpot, militarytm.pushArrived, militarytm.PUSH = nil, false, nil
-				buildingstm.BeyondWork = function(_, x) -- the spot of the push beyond the line (order 88)
-					return x > 900
-				end
 				SgoTeam.place(world, 21, "armck", 1, 700, 384)
 				SgoTeam.place(world, 22, "armck", 1, 300, 384)
 				SgoTeam.place(world, 23, "armck", 1, 750, 384)

@@ -34,7 +34,6 @@ function BuildersB:Init()
 	self.home = false ---@type boolean fled with its health low, to a turret or home (BuildersTM:flee)
 	self.fleeFrame = 0 ---@type integer when it fled
 	self.why = "lab" ---@type string? who gave its last order (order 88, military_over.lua)
-	self.recalled = false ---@type boolean found beyond the line, it comes back with no job (BuildersTM:recall, order 88)
 	self.fleeTo = nil ---@type string? where: turret, home; the commander army, call, home (CommanderB:Flee)
 	self.fleeJob = nil ---@type string? the job it left
 	self.post = nil ---@type string? its post: eco, expansion, static, of level 2 mex; nil a helper (builders_posts.lua)

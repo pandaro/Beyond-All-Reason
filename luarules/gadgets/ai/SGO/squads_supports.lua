@@ -4,8 +4,7 @@
 --of the team only reclaims (rezReclaim: RECLAIM on its cell of wrecks); the others, with the army pushing, behind it
 --(rezBehind); else to a cell of wrecks (rezArea, order 32); else behind the army on the line; with no army it follows
 --only an active squad of its network, with a FIGHT behind it (rezFight) instead of the guard; with its squad no longer
---active it goes to the rally point (supportWaits). Order 88 (pandaro: behind the units): out of a push a rez has no place
---beyond the line (BuildingsTM:BeyondWork), and one found there leaves its work and comes back (rezRecall). The mobile antiair is no support since order 63 (pandaro: never in
+--active it goes to the rally point (supportWaits). The mobile antiair is no support since order 63 (pandaro: never in
 --the base, it is army as the others)
 
 function SquadsTM:addSupport(behaviour)
@@ -32,8 +31,7 @@ function SquadsTM:turnSupports() --every support that is not with a squad it may
 	for n = 1, #SUPPORTS do
 		local support = SUPPORTS[n]
 		if support.rez and not support.wounded then
-			local placed = self:rezRecall(support)
-				or self:rezReclaim(support)
+			local placed = self:rezReclaim(support)
 				or self:rezBehind(support, true)
 				or self:rezArea(support)
 				or self:rezBehind(support, false)
@@ -114,31 +112,9 @@ function SquadsTM:supportWaits(support, x, z) --to the rally point of its networ
 	end
 end
 
---order 88: a rez beyond the line of the builders (BuildingsTM:BeyondWork), not behind the push nor on the way back from it
---(pushX), leaves its work and goes to the point of the line closest to it (WorkPoint) by MOVE, given again once that
---moved more than LINE_MOVE; true if so
-function SquadsTM:rezRecall(support)
-	local militarytm, buildingstm = self.ai.militarytm, self.ai.buildingstm
-	local x, z = support:Position()
-	local push = support.pushX and (militarytm.army == "push" or militarytm.returning)
-	if not x or push or not buildingstm:BeyondWork(x, z) then
-		support.recallX = nil
-		return false
-	end
-	support.rezCell, support.reclaimCell, support.rezX = nil, nil, nil
-	local toX, toZ = buildingstm:WorkPoint(x, z)
-	local far, lastX = MilitaryTM.LINE_MOVE ^ 2, support.recallX
-	if toX and (not lastX or Toolbox.DistanceSquared(toX, toZ, lastX, support.recallZ) > far) then
-		support.recallX, support.recallZ = toX, toZ
-		support:Order(CMD.MOVE, toX, toZ, self:unitTimeout(support, x, z, toX, toZ), "return")
-	end
-	return true
-end
-
 --the FIGHT of a rez behind its squad: from the centre of the squad toward the rally point of its network, its circle
 --away (MilitaryTM:Circle; the rally point if closer), with ALT or not (MilitaryTM:RezAlt). Given again only when that
---point is REZ_MOVE cells away from the last one (order 31) or ALT changes; no timeout: the next one replaces it. Never
---beyond the line (order 88): it waits
+--point is REZ_MOVE cells away from the last one (order 31) or ALT changes; no timeout: the next one replaces it
 function SquadsTM:rezFight(support, SQUAD)
 	local militarytm = self.ai.militarytm
 	local x, z = SQUAD.centreX, SQUAD.centreZ
@@ -150,11 +126,6 @@ function SquadsTM:rezFight(support, SQUAD)
 			local back = math.min(far, militarytm:Circle(SQUAD)) / far
 			x, z = x + dx * back, z + dz * back
 		end
-	end
-	local unitX, unitZ = support:Position()
-	if unitX and self.ai.buildingstm:BeyondWork(x, z) then
-		self:supportWaits(support, unitX, unitZ)
-		return
 	end
 	local alt, why = militarytm:RezAlt(support, x, z)
 	local near = MilitaryTM.REZ_MOVE * self.ai.gridgm.gridSize
@@ -196,18 +167,14 @@ function SquadsTM:rezIdle(support)
 	end
 end
 
---the rez behind the army (order 59, MilitaryTM:Behind): pushing only with push (order 88: who was behind it, on the way
---back too: returning), else in any state, not beyond the line (order 88); one FIGHT there, with
+--the rez behind the army (order 59, MilitaryTM:Behind): pushing only with push, else in any state; one FIGHT there, with
 --ALT or not (RezAlt), given again once the place moved more than LINE_MOVE, ALT changed, or it stands still with work
 --in its reach (MilitaryTM:WorkNear); true. False with no army, or not pushing with push (pushX: behind the push)
 function SquadsTM:rezBehind(support, push)
 	local militarytm = self.ai.militarytm
 	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
-	if not push or militarytm.army == "push" or militarytm.returning and support.pushX then
+	if not push or militarytm.army == "push" then
 		x, z, _, move = militarytm:Behind()
-	end
-	if x and not push and self.ai.buildingstm:BeyondWork(x, z) then
-		x = nil
 	end
 	support.pushX = push and x or nil
 	if not x then

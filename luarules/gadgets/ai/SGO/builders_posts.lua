@@ -395,19 +395,13 @@ function BuildersTM:needOf(kind, leader)
 	return math.max(short, still, 0)
 end
 
---a builder may be followed (order 88): it is not where no builder stands (BuildingsTM:BeyondWork: with a push)
-function BuildersTM:followable(leader)
-	local x, _, z = spGetUnitPosition(leader.id)
-	return not (x and self.ai.buildingstm:BeyondWork(x, z))
-end
-
 --the one a helper follows (see the top): the builder, and its kind (static, mex, eco, expansion); nil if none
 function BuildersTM:helpTarget(builder)
 	local best, bestKind, bestValue, bestHelp = nil, nil, -1, math.huge ---@type table?, string?, number, number
 	local enough = true
 	for _, kind in ipairs(NEEDS) do
 		local leader = self:leaderOf(kind, builder)
-		if leader and leader ~= builder and self:followable(leader) then
+		if leader and leader ~= builder then
 			local need, power = self:needOf(kind, leader), math.max(leader.UNIT.buildSpeed or 0, 1)
 			local help = self:helpPower(leader, builder)
 			local value = need / (1 + help / power)
@@ -429,13 +423,7 @@ function BuildersTM:expanderToHelp(builder)
 	local x, _, z = spGetUnitPosition(builder.id)
 	local best, bestHelp, least = nil, math.huge, math.huge ---@type table?, number, number
 	for _, other in ipairs(self.LIST) do
-		if
-			other ~= builder
-			and other.post == "expansion"
-			and levelOf(other) == 1
-			and self:leads(other)
-			and self:followable(other)
-		then
+		if other ~= builder and other.post == "expansion" and levelOf(other) == 1 and self:leads(other) then
 			local help = self:helpPower(other, builder)
 			local ox, _, oz = spGetUnitPosition(other.id)
 			local distance = x and ox and (ox - x) ^ 2 + (oz - z) ^ 2 or math.huge

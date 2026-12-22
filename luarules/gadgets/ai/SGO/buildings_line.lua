@@ -29,7 +29,8 @@
 --it switched on). The territory is born from the buildings (ControlAM, control_quota.lua: the team of the closest
 --building of the alliance to every cell, held if closer than the enemy): the lane of the team (InLane) is its cells and
 --the cells of its border with another team of the alliance (of both: the overlaps are wanted); its area (InArea) the
---cells of its lane that are held. Where it works: MayWork (order 88: in the lane and not beyond the line). The lengths on foot from
+--cells of its lane that are held. MayWork as before: in the lane, and in the area or behind the line; a cell of nobody
+--(the enemy closer) goes by the rules of the boldness of today (Passed, BoldReach, MexMayWork). The lengths on foot from
 --the starts (footFrom, for Middle) are made as when the areas were. The line area a minute has the cells of the
 --territory, of its border, and the spots in it.
 --The section of the team with the areas off (order 88, pandaro: from an extractor to an extractor), by two cuts made
@@ -116,63 +117,35 @@ function BuildingsTM:InPart(x, z)
 	return self.frontCount > 0 and across >= self.cutLow and across <= self.cutHigh
 end
 
---the team may work at x, z (order 88, pandaro: the builders behind the units): in its lane and not beyond the line of the
---builders (BeyondWork); without a line, or till it has had a unit that fights, in its area or behind the line, as before
+--the team may work at x, z: in its lane, and in its area or behind the front line (Passed); behind the line it builds
+--always, past the middle of the map too
 function BuildingsTM:MayWork(x, z)
-	if not self:InLane(x, z) then
+	return self:InLane(x, z) and (self:InArea(x, z) or self:Passed(x, z) == true)
+end
+
+--order 74 (pandaro: the extractors past the line go with the boldness): x, z is a spot of our lane past the line (Passed
+--false) that the boldness lets us take: (p of the spot - p of the line there) / (1 - p of the line) <= the boldness of
+--the team (BuildersTM:boldNow), p as FootPart, the one of the line that of the cell of its closest point (ClosestFront).
+--With the boldness 0, and without a line, never: as before
+function BuildingsTM:BoldReach(x, z)
+	if not self:InLane(x, z) or self:Passed(x, z) ~= false then
 		return false
 	end
-	local beyond = self:BeyondWork(x, z)
-	if beyond ~= nil then
-		return not beyond
+	local lineX, lineZ = self:ClosestFront(x, z)
+	local grid = self.ai.gridgm
+	local line = lineX and grid:RawPosToIndex(lineX, lineZ)
+	local here = grid:RawPosToIndex(x, z)
+	local pLine, pHere = line and self:FootPart(line), here and self:FootPart(here)
+	if not (pLine and pHere) or pLine >= 1 then
+		return false
 	end
-	return self:InArea(x, z) or self:Passed(x, z) == true
+	local bold = self.ai.builderstm:boldNow()
+	return bold > 0 and (pHere - pLine) / (1 - pLine) <= bold
 end
 
---order 88: x, z is where no builder of ours (the commander, an engineer and a rez too) stands or works out of a push:
---ahead of the line by more than MilitaryTM.LINE_MOVE; with the army back, of the line back (as MilitaryTM:backPoints: by
---its depth, never past the height of the middle of the base). nil without a line, or till the team has had a unit of the
---ground that fights (MilitaryTM.hadArmy): nobody would bring the line forward
-function BuildingsTM:BeyondWork(x, z)
-	local militarytm = self.ai.militarytm
-	local ahead = militarytm and militarytm.hadArmy and self:Ahead(x, z)
-	if not ahead then
-		return nil
-	end
-	local back = 0
-	if militarytm.army == "back" then
-		militarytm:backPoints()
-		back = militarytm.depth
-		local baseX, baseZ = self:BaseCentre()
-		if baseX then --the height of the line over the middle of the base
-			local height = (x - baseX) * self.wayX + (z - baseZ) * self.wayZ - ahead
-			back = math.min(back, math.max(0, height))
-		end
-	end
-	return ahead + back > MilitaryTM.LINE_MOVE
-end
-
---where a builder at x, z goes back to (order 88): the point of the line of the builders closest to it (a cell of the
---section; with the army back the ones of MilitaryTM:backPoints), on our side of it; nil without a line
-function BuildingsTM:WorkPoint(x, z)
-	local XS, ZS, count = self:Line()
-	local militarytm = self.ai.militarytm
-	local PX, PZ = XS, ZS
-	if militarytm and militarytm.army == "back" then
-		PX, PZ = militarytm:backPoints()
-	end
-	local best, least = 0, math.huge
-	for n = 1, count do
-		local distance = PX[n] and (PX[n] - x) ^ 2 + (PZ[n] - z) ^ 2 or math.huge
-		if distance < least then
-			best, least = n, distance
-		end
-	end
-	if best == 0 then
-		return nil
-	end
-	local ahead = math.max(0, self:Ahead(XS[best], ZS[best]) or 0) --the middle of a cell may be ahead of the line
-	return PX[best] - ahead * self.wayX, PZ[best] - ahead * self.wayZ
+--where an extractor may be taken (order 74): MayWork, or past the line by the boldness (BoldReach)
+function BuildingsTM:MexMayWork(x, z)
+	return self:MayWork(x, z) or self:BoldReach(x, z)
 end
 
 local function airFrom(PLAYERS, x, z) --the distance in a straight line from x, z to the closest start alive of PLAYERS
