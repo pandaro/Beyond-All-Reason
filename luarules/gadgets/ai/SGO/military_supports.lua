@@ -84,8 +84,9 @@ end
 --ALT or not (RezAlt), given again once the place moved more than LINE_MOVE, ALT changed, or it stands still with work
 --in its reach (MilitaryTM:WorkNear); true. False with no army, or not pushing with push (pushX: behind the push)
 function MilitaryTM:rezBehind(support, push)
+	local tactictm = self.ai.tactictm
 	local x, z, _, move = nil, nil, 0, 0 ---@type number?, number?, number, number
-	if not push or self.army == "push" then
+	if not push or tactictm.army == "push" then
 		x, z, _, move = self:Behind()
 	end
 	support.pushX = push and x or nil
@@ -98,7 +99,7 @@ function MilitaryTM:rezBehind(support, push)
 	local moved = not lastX or alt ~= support.rezAlt or Toolbox.DistanceSquared(x, z, lastX, support.rezZ) > move * move
 	if moved or unitX and self:WorkNear(support, unitX, unitZ) then
 		support.rezX, support.rezZ, support.rezAlt = x, z, alt
-		support:Order(CMD.FIGHT, x, z, nil, push and self:armyWhy() or "rez", MilitaryTM.RezOptions(alt))
+		support:Order(CMD.FIGHT, x, z, nil, push and tactictm:armyWhy() or "rez", MilitaryTM.RezOptions(alt))
 		self.counts.rezFights = self.counts.rezFights + 1
 	end
 	return true

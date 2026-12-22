@@ -67,15 +67,15 @@ Every module has a scope (its suffix) and one role:
 | `EconomyTM` | team | perceiver | how the economy of the team goes: now, history, trends |
 | `BuildingsTM` | team | perceiver | the state of the places: the cells opened for a role, which places are free, promised or taken, the extractors on the spots; it answers questions ("the free places of this kind in this cell"), it does not choose |
 | `ManagementTM` | team | decider | what the team does with its economy (order 89): extractors, energy (which, when), storages, converters, nano turrets (`Intents`), the order of the economy of level 2 (`T2EcoJobs`), the opening, the T1 lab and the old energy to reclaim; the economic part of the labs of level 2 and 3 and of a spare lab, that `TacticTM` decides |
-| `TacticTM` | team | decider | the labs (which, when) and what they make, the defence, what the army does (`Pick`, `Intents`); the gifts to the allies |
+| `TacticTM` | team | decider | whether, against whom, when and with how much force: the state of the army (line, push, back), the target of a push, its start and end, fight or go back, who may pass the line, which enemies are hunted; the labs (which, when) and what they make, the defence (`Pick`, `Intents`); to whom a builder is given. It gives no order to anybody |
 | `CompositionTM` | team | decider | which unit a lab makes and how many, which builder; which tower |
 | `PlacementTM` | team | decider | where: the point of a tower, the metal spot, the place near what, the exact place in a cell (from the free places of `BuildingsTM`) |
-| `MilitaryTM` | team | decider | the army: which units, in which squad or post, in which place; the lines, the push, the hunts, the wounded, the supports, the scouts, the air. It gives no order |
+| `MilitaryTM` | team | decider | the army: who goes and where it stands: the squads, the posts, the places on the line, on an arc, of the line that goes back, of who waits; who is called to a fight, who goes to which hunt; the wounded, the supports, the scouts, the air. It asks `TacticTM` the state and the target of the army and tells it what happens. It gives no order |
 | `BuildersTM` | team | executor | gives each builder its job: the first intent of `ManagementTM` and `TacticTM` (`toBuild`) that it can do, the place of `PlacementTM`; the roles and the posts of the builders; which builder does it and how |
 | `LabsTM` | team | executor | orders the batches of the labs: the lot of `TacticTM`, the units of `CompositionTM` |
 | `BuildersB`, `LabsB`, `NanosB`, `MilitaryB` | behaviour | executor | a commander or builder, a lab, a nano turret (it patrols, so it helps, repairs and reclaims), a unit that fights: their events go to their module, their orders come from it. `MilitaryB` (order 90) is the one place that gives an order to a unit of the army, with its timeout, and the last look at the line (`Gate`); it reads the engine for its unit |
 
-Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `chooser.lua` (`Chooser`) is the base class of `ManagementTM` and `TacticTM`: the options, their inputs, their scores, the intents; an input of the other one is asked to it (`Input`), not worked out again. `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_t2.lua` and `tactic_push.lua` (order 90: which unit of the army may pass the line) are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `control_quota.lua` of `ControlAM` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance); `openings.lua` holds the openings, as data.
+Support files: `players.lua` is the base class of `EnemyAM` and `AlliesAM` (a card for each team and a list of events). `chooser.lua` (`Chooser`) is the base class of `ManagementTM` and `TacticTM`: the options, their inputs, their scores, the intents; an input of the other one is asked to it (`Input`), not worked out again. `army_exceptions.lua` fixes unit data that `ArmyGM` reads wrong. `tactic_roles.lua`, `tactic_labs.lua`, `tactic_t2.lua`, `tactic_push.lua` (the army: its state, its push, who may pass the line) and `tactic_hunt.lua` (the hunts) are methods of `TacticTM`; `placement_places.lua` and `placement_spots.lua` of `PlacementTM`; `builders_static.lua` of `BuildersTM` (the jobs of a static builder); `control_quota.lua` of `ControlAM` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance); `openings.lua` holds the openings, as data.
 
 Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`Utility`, the engine of the scores of every choice, below), `trace.lua` (`Trace`, the trace of the jobs that failed), `DebugGM` and `Profile` (`profile.lua`), which are tools. No decision of the game reads `DebugGM`: with `REGISTER_COMMAND` and `BLACKBOX` off the game is the same.
 
@@ -95,24 +95,30 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 
 ### The files of the army
 
-The army has three roles. `EnemyAM` perceives (for the alliance), `MilitaryTM` decides, `MilitaryB` executes. The missions left are of units that go alone (the scouts, the air): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
+The army has four roles. `EnemyAM` perceives (for the alliance), `TacticTM` decides (whether, against whom, when, with how much force), `MilitaryTM` places (who goes, and where), `MilitaryB` executes. The missions left are of units that go alone (the scouts, the air): the core of `MilitaryTM` does not name them, it asks their fields and hooks (`MISSION.*`).
 
 The files of `MilitaryTM` beyond `military_tm.lua`:
 
 | File | What it holds |
 | --- | --- |
-| `military_targets.lua` | the target of a push: the vote, the boldness, the trust in what is known |
-| `military_hunt.lua` | the hunts: which enemy groups, with how much force, the control of one too strong |
+| `military_hunt.lua` | the hunters: which units go to which hunt, and where they stand |
 | `military_air.lua` | the air of the team (order 77): the planes alone, hidden or line mode, the rally point, what the lab of planes makes, the patrol of the line of the fighters; the antiair of the enemy, the stop of the air |
 | `military_bomb.lua` | the strike of the hidden mode (order 77): the whole group from the rally point against the building worth the most, explosions included |
 | `military_scout.lua` | the mission scout: every scout alone to the cell of the best score; radar planes, sweeps, prey |
 | `military_engage.lua` | the contact of a squad, the estimate of a fight, a squad that forms and is attacked |
 | `military_squads.lua` | the squads (order 90, once `SquadsTM`): members, a squad that forms and its rally point, its order, one to each unit |
 | `military_supports.lua` | the supports: which units, waiting at the rally point, the rez on wrecks |
-| `military_escort.lua` | the lines: the army stands on the line, fights what comes, pushes out of it and goes back |
+| `military_escort.lua` | the lines: the posts, the places on the line, of the push, of the line that goes back, of who waits; who is called to a fight |
 | `military_repair.lua` | the wounded: to a nano turret, and back; the step back out of a range |
 | `military_rez.lua` | the rez: how many, in which cell of wrecks, behind the army |
 | `military_over.lua` | the lines `oltre` of the black box: who is beyond the line, why |
+
+The army in `TacticTM` (order 90):
+
+| File | What it holds |
+| --- | --- |
+| `tactic_push.lua` | the state of the army; the candidates of a push and their vote, the boldness, the trust in what is known, the estimate to start; the gather, the start, the change of target, the end; fight or go back; who may pass the line (`MayGo`) |
+| `tactic_hunt.lua` | which enemy groups are hunted, with how much force, the control of one too strong, when a hunt changes or ends |
 
 Support files: `behaviours.lua` (which behaviours each unit gets), `behaviourfactory.lua`, `faction_lists.lua` (the buildings of each side), `order_queue.lua` (`OrderQueue`, every queue of commands to a unit, below). `UnitHandler` comes from the framework.
 
@@ -188,11 +194,13 @@ All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured
 
 ## The army
 
-Three roles, three places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), the intruders of each team in a ring that `MilitaryTM` reads at its turn; `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `MilitaryTM` (team) decides who goes and where. `MilitaryB` (the behaviour of each unit) executes: every order to a unit of the army goes out of it, after the gate.
+Four roles, four places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), the intruders of each team in a ring that `MilitaryTM` reads at its turn; `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `TacticTM` (team) decides whether, against whom, when and with how much force. `MilitaryTM` (team) decides who goes and where it stands: it asks `TacticTM` the state (`army`) and the target (`PUSH`), and tells it what happens: how many are there (`gathered`), arrived (`pushArrives`), a unit called back to a hunt (`pushRecalled`), nobody left (`armyTurn`). `MilitaryB` (the behaviour of each unit) executes: every order to a unit of the army goes out of it, after the gate.
+
+The decisions have no turn of their own: they are taken at a point of the turn of the army, called from there (order 90). In `MilitaryTM:Plan`: the hunts (`huntLook`) and whether the push goes on (`pushKeep`) before the posts; fight or go back (`armyFight`) in the turn of its line; the start of a push (`armyTurn`) when the lines are done.
 
 ### The line, the push, the hunt
 
-A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`army`): `line`, `push` (out of the line to a target voted among the spots, `military_targets.lua`) and `back`. The units of the line hunt every enemy group past the line or on a free path to a base (`military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`).
+A unit of the army takes a post on the line of the team as soon as it is out of its lab (`military_escort.lua`): with no line, at our building closest to the enemy. The army has three states (`TacticTM.army`): `line`, `push` (out of the line to a target by the vote, `tactic_push.lua`) and `back`. The units of the line hunt every enemy group past the line (`tactic_hunt.lua`, `military_hunt.lua`, order 54). Out of the line only in a push (order 90, `TacticTM:MayGo`, asked last by `MilitaryB:Gate`).
 
 A unit with no post (the opening, before there is a front) stays at the rally point, under a turret of ours near the door of the lab (`coveredRally`), and FIGHTs an enemy in contact; attacked under `EXIT` its squad gathers at the closest place covered by a turret of ours that is farther from the enemy.
 

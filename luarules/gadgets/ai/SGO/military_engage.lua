@@ -17,7 +17,6 @@ local QUIET_FRAMES = 300 --@tune 150 600 frames without contact after which a fi
 local ENTER = 3 --@tune 1 10 our metal over theirs that a fight of a line calls for
 local EXIT = 0.5 --@tune 0.1 1.1 (order 34, pandaro; 0.3 before) our metal over theirs under which it goes back
 local MIN_ENGAGE = 150 --@tune 60 300 frames the army stays in a fight, whatever the estimate
-local BANZAI_ARMY = 1.5 --@tune 1 3 our army over the one of an enemy team (the average) over which, in overflow, it stays
 local ARRIVE_FRAMES = 150 --@tune 90 300 frames within which a mobile blob that comes toward a squad arrives (arriving)
 local WALL_COVER = 0.75 --@tune 0.5 1 share of the range of a turret of ours within which a squad gathers under it
 MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_FRAMES
@@ -188,23 +187,6 @@ function MilitaryTM:enemyNear(SQUAD)
 	return false
 end
 
---the army of the enemy known (EnemyAM:ArmyMetal, without the pile) over its teams: the army of an enemy team, on average
-function MilitaryTM:EnemyArmyPerTeam()
-	return self.ai.enemyam:ArmyPerTeam(false)
-end
-
---the metal is in overflow and our army is over BANZAI_ARMY times the one of an enemy team, on average
-function MilitaryTM:banzai()
-	if self.ai.economytm:Now("metal", "excess") <= 0 then
-		return false
-	end
-	local army = 0
-	for _, SQUAD in ipairs(self.SQUADS) do
-		army = army + SQUAD.force
-	end
-	return army > 0 and army >= BANZAI_ARMY * self:EnemyArmyPerTeam()
-end
-
 -- the units that form with no post: they gather where they have cover, or fight
 
 --forming and attacked, under EXIT: the squad goes to the closest place covered by a turret of ours farther from the enemy
@@ -303,12 +285,7 @@ function MilitaryTM:turnForming(SQUAD, frame)
 		end
 		return false
 	end
-	return self:formLeaves(SQUAD) and self:gather(SQUAD)
-end
-
---a squad that forms, in contact, does not fight: under EXIT, not in banzai
-function MilitaryTM:formLeaves(SQUAD)
-	return self:Estimate(SQUAD, SQUAD.centreX, SQUAD.centreZ, nil) < EXIT and not self:banzai()
+	return self.ai.tactictm:formLeaves(SQUAD) and self:gather(SQUAD)
 end
 
 --a squad that forms, not gathered: the closest enemy of its fight within the reach of a contact

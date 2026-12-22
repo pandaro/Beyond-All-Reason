@@ -309,7 +309,7 @@ describe("SGO the level 2", function()
 			return make("armalab", x, z, 10, true)
 		end
 
-		it("counts in t2Building, that stops a push (MilitaryTM:pushBlock)", function()
+		it("counts in t2Building, that stops a push (TacticTM:pushBlock)", function()
 			economy(0.5, 1, 34, 800)
 			assert.are.equal(0, tactictm.VALUES.t2Building)
 			underWay()

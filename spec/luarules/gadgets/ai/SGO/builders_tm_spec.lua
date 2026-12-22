@@ -2907,17 +2907,16 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.same({ 0, 0.5, 1, 0 }, { middle(nil, 0.5), middle(0.25, 0.9), middle(0.5, 0), middle(1, 0) })
 				assert.near(0.5, middle(0.75, 0), 1e-9) -- as BuildingsTM:Middle
 				assert.same({ 1, 0.5, 0.75 }, { middle(1, 1), middle(1, 0.5), middle(0.75, 0.5) })
-				local militarytm = world.ai.militarytm or {}
-				world.ai.militarytm = militarytm
-				militarytm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
-				militarytm.Boldness = function(mex, advantage, area, cover, target, tech)
+				local tactictm = world.ai.tactictm
+				tactictm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
+				tactictm.Boldness = function(mex, advantage, area, cover, target, tech)
 					assert.equal(0, target)
 					return (mex + advantage + area + cover + tech) / 4
 				end
 				assert.near(0.45, builderstm:boldNow(), 1e-9)
 				builderstm:Vote(builder)
 				assert.near(0.45, builderstm.voteBold, 1e-9)
-				world.ai.militarytm = nil
+				tactictm.BOLD = nil
 				assert.equal(0, builderstm:boldNow())
 			end)
 
@@ -2992,10 +2991,9 @@ describe("SGO BuildersTM and BuildersB", function()
 			-- order 72 (the black box only): the cells left by the balance, the most advanced, the boldness
 			it("a vote that leaves cells by the balance writes a line towerveto; none without", function()
 				world.env.DebugGM.BLACKBOX = true
-				local militarytm = world.ai.militarytm or {}
-				world.ai.militarytm = militarytm
-				militarytm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
-				militarytm.Boldness = function(...)
+				local tactictm = world.ai.tactictm
+				tactictm.BOLD = { mex = 0.5, advantage = 0.4, area = 0.3, cover = 0.6, tech = 0 }
+				tactictm.Boldness = function(...)
 					local sum = 0
 					for _, value in ipairs({ ... }) do
 						sum = sum + value
@@ -3239,7 +3237,6 @@ describe("SGO BuildersTM and BuildersB", function()
 					assert.is_nil(voted(ids.armbeamer, cell(3, 3))) -- armbeamer is big too
 				end
 			)
-
 		end)
 	end)
 end)

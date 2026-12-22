@@ -1028,7 +1028,7 @@ describe("SGO BuildingsTM", function()
 			SgoTeam.place(world, 300, "armpw", TEAM, 600, 400)
 			SgoTeam.finished(world, 300)
 			SgoTeam.place(world, 301, "armck", TEAM, 850, 560)
-			world.ai.militarytm.army = "line"
+			world.ai.tactictm.army = "line"
 			local grid, bold = world.ai.gridgm, 0
 			buildingstm.FootPart = function(_, i) -- p grows across
 				return grid.CELLS[i].POS.x / 1000
@@ -1042,7 +1042,7 @@ describe("SGO BuildingsTM", function()
 				buildingstm:Release(key, 301)
 				return { key, x, z }
 			end
-			assert.is_nil(world.ai.militarytm.PUSH)
+			assert.is_nil(world.ai.tactictm.PUSH)
 			assert.is_false(buildingstm:Passed(900, 600))
 			assert.same({ -5, 300, 500 }, nextMex()) -- the boldness 0: behind the line only
 			bold = 1

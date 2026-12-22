@@ -2,7 +2,7 @@ shard_include("builders_b")
 
 --the commander (order 49, pandaro): a BuildersB (its orders and events), here only what it does after the opening.
 --Order 64 (pandaro): the commander is managed only here; the other modules give it no job, they answer its questions
---(the push and its estimate: MilitaryTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
+--(the push and its estimate: TacticTM:PushAdvantage; the army; the level of the enemy army: EnemyAM:ArmyLevel; the
 --open breach of the vote of the towers: BuildersTM:openBreach; the T2 of the extractors: BuildersTM.t2Mex). Order 65 (pandaro): it never leaves a job half done: a change of
 --step, or of following the push, waits while a building of its own is under way, or the other one of its pair of
 --extractor and tower (BuildersTM:pairStart) is still to make (busy); only its flight leaves it. Its steps (nextStep),
@@ -36,7 +36,7 @@ shard_include("builders_b")
 --A point of the front line of the alliance as expander (AlliesAM:CommanderAt, BuildingsTM:makeLine).
 --It flees when every builder does (BuildersTM:flee, order 50). Where (order 87, pandaro: the units are its defence; Flee),
 --by the distance from the middle of the base, its own and that of the middle of the army (armyMiddle): with the army
---ahead of it the army is called on the enemy that threatens it, as for a raid (MilitaryTM:HuntCall), and it goes home;
+--ahead of it the army is called on the enemy that threatens it, as for a raid (TacticTM:HuntCall), and it goes home;
 --with the army behind it it goes into the middle of the army, and stops there; with none, home. In the army, with no
 --known enemy that may fire where it stands (fleeRatio nil) and its health not full, home to be repaired (fleeArmy).
 --Stopped, in the army or at home, it hides (fleeTurn, order 87, pandaro): cloaked till the flight is over, only with an
@@ -95,7 +95,7 @@ function CommanderB:Init()
 	self.pushing = false ---@type boolean order 64: it follows the push (pushTurn)
 	self.walkX, self.walkZ = nil, nil ---@type number?, number? where its last MOVE went (walkTo)
 	self.breachNext, self.breachOpen = 0, false ---@type integer, boolean the breach looked at (t2MexLeader)
-	self.stepRetreat = 0 ---@type integer the retreat of the army (MilitaryTM.retreats) of its last LLT (stepTower)
+	self.stepRetreat = 0 ---@type integer the retreat of the army (TacticTM.retreats) of its last LLT (stepTower)
 	--the last armyPlace: the middle of the base, the way to the army (a unit vector), the middle of the army from the base
 	--along it (notPast)
 	self.baseX, self.baseZ, self.wayX, self.wayZ, self.depth = 0, 0, 1, 0, 0 ---@type number, number, number, number, number
@@ -113,7 +113,7 @@ function CommanderB:OwnerDead() --no more a point of the front line
 	if self.dgunID then
 		self:dgunLine(self.game:Frame())
 	end
-	self.ai.militarytm:HuntCall(self.id)
+	self.ai.tactictm:HuntCall(self.id)
 	BuildersB.OwnerDead(self)
 end
 
@@ -215,7 +215,7 @@ end
 
 --it may follow the push (see the top): true; else false and why: nopush, estimate, t2, place, unsafe
 function CommanderB:mayPush()
-	local k, ahead = self.ai.militarytm:PushAdvantage()
+	local k, ahead = self.ai.tactictm:PushAdvantage()
 	if not k then
 		return false, "nopush"
 	elseif not ahead then
@@ -308,13 +308,13 @@ end
 --line back (MilitaryTM:backPoints) closest to it: on the free place of the role outpost closest to that
 --(BuildersTM:tryOutpost); true if taken
 function CommanderB:stepTower()
-	local militarytm = self.ai.militarytm
+	local tactictm = self.ai.tactictm
 	local x, _, z = spGetUnitPosition(self.id)
-	if militarytm.army ~= "back" or not x or self.stepRetreat == militarytm.retreats then
+	if tactictm.army ~= "back" or not x or self.stepRetreat == tactictm.retreats then
 		return false
 	end
-	self.stepRetreat = militarytm.retreats
-	local XS, ZS, points = militarytm:backPoints()
+	self.stepRetreat = tactictm.retreats
+	local XS, ZS, points = self.ai.militarytm:backPoints()
 	local best, least = 0, math.huge
 	for k = 1, points do
 		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], x, z)
@@ -433,7 +433,7 @@ end
 --its job at the front (see the top): true if it has one, FIGHT at its place too; false without the army, or with the
 --army in a push it does not follow
 function CommanderB:armyJob()
-	if self.ai.militarytm.army == "push" and not self.pushing then
+	if self.ai.tactictm.army == "push" and not self.pushing then
 		return false
 	end
 	local x, z, radius, move = self:armyPlace()
@@ -451,7 +451,7 @@ function CommanderB:armyJob()
 	local moved = not self.armyX or Toolbox.DistanceSquared(x, z, self.armyX, self.armyZ) > move * move
 	if moved or unitX and self.ai.militarytm:WorkNear(self, unitX, unitZ) then
 		self.armyX, self.armyZ = x, z
-		self:Fight(x, z, self.pushing and self.ai.militarytm:armyWhy() or "place")
+		self:Fight(x, z, self.pushing and self.ai.tactictm:armyWhy() or "place")
 	end
 	return true
 end
@@ -464,8 +464,8 @@ end
 --the extractor of the spot of the push, the army arrived (order 59): free, in the area, where it may work (mayWork), no
 --builder of level 1 with the push (BuildersTM.pushExpanderID) nor in the area; true if taken
 function CommanderB:armyMex(x, z, radius)
-	local militarytm, buildingstm, builderstm = self.ai.militarytm, self.ai.buildingstm, self.ai.builderstm
-	local k, defID = militarytm.pushArrived and militarytm.pushSpot, builderstm.DEFS.mex
+	local tactictm, buildingstm, builderstm = self.ai.tactictm, self.ai.buildingstm, self.ai.builderstm
+	local k, defID = tactictm.pushArrived and tactictm.pushSpot, builderstm.DEFS.mex
 	if not k or not defID or buildingstm.SPOT_STATE[k] ~= 0 or builderstm.pushExpanderID then
 		return false
 	end
@@ -698,7 +698,7 @@ function CommanderB:Flee()
 			self.fleeStop = "army"
 			self:walkTo(armyX, armyZ, "flee")
 			return "army"
-		elseif self.fleeRatio >= 0 and self.ai.militarytm:HuntCall(self.id, x, z) then --an enemy that may fire at it
+		elseif self.fleeRatio >= 0 and self.ai.tactictm:HuntCall(self.id, x, z) then --an enemy that may fire at it
 			to = "call"
 		end
 	end
@@ -820,7 +820,7 @@ function CommanderB:FleeOver(frame) --it is back (BuildersTM:flee): no cloak, no
 		self:hide(frame, false, "end")
 	end
 	self.fleeStop, self.hideOver = nil, false
-	self.ai.militarytm:HuntCall(self.id)
+	self.ai.tactictm:HuntCall(self.id)
 end
 
 --the dgun (order 52, pandaro). A shot given waits for its command (CMD.MANUALFIRE) to come and go, BuildersTM.ORDER_GRACE
@@ -1014,7 +1014,7 @@ function CommanderB:pushLine(frame, event, why)
 		local x, _, z = spGetUnitPosition(self.id)
 		local armyX, armyZ = self:armyMiddle()
 		local text = "unit=%d event=%s why=%s spot=%d x=%d z=%d armyx=%d armyz=%d"
-		local spot = self.ai.militarytm.pushSpot or 0
+		local spot = self.ai.tactictm.pushSpot or 0
 		local line = string.format(text, self.id, event, why, spot, x or 0, z or 0, armyX or 0, armyZ or 0)
 		DebugGM.BB(frame, self.ai.builderstm.teamId, "commanderpush", line)
 	end

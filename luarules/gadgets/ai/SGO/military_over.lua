@@ -16,11 +16,6 @@ function MilitaryTM.JobWhy(job) --the why of the order of a builder for its job
 	return JOBS[job] or job
 end
 
---the why of an order that sends a unit where the army goes (its place in the line, behind it)
-function MilitaryTM:armyWhy()
-	return self.army == "push" and "push" or self.gatherX and "gather" or self.returning and "return" or "place"
-end
-
 local function kindOf(behaviour)
 	if behaviour.isCommander ~= nil then --a BuildersB
 		return behaviour.isCommander and "commander" or "builder"
@@ -49,6 +44,7 @@ end
 --"[SGO bb] <frame> <team> oltre event=out unit=12 def=armpw kind=army why=hunt state=line post=-3 job=- depth=310 near=2
 --frames=0": of out how far beyond the line it is, of in and dead the farthest it was, and for how many frames
 function MilitaryTM:overLine(behaviour, event, x, z, frame)
+	local tactictm = self.ai.tactictm
 	local text = string.format(
 		"event=%s unit=%d def=%s kind=%s why=%s state=%s post=%s job=%s depth=%d near=%d frames=%d",
 		event,
@@ -56,7 +52,7 @@ function MilitaryTM:overLine(behaviour, event, x, z, frame)
 		behaviour.UNIT.name,
 		kindOf(behaviour),
 		behaviour.overWhy,
-		self.gatherX and "gather" or self.army,
+		tactictm.gatherX and "gather" or tactictm.army,
 		tostring(behaviour.post or "-"),
 		behaviour.job or "-",
 		behaviour.overDepth,

@@ -13,7 +13,7 @@ shard_include("openings")
 --is there so that no value at 0 blocks it alone. With 3 nano turrets and our army as the enemy's it starts earlier than the rule before (32 - 7 x the metal
 --stored over the storage: 28 of income with the storage empty, not 32); with the army at 0.66 (ours at minute 10 in
 --the base of order 81) it wants 35 of income with the storage empty, or 30 at half. While it is under way, no push
---starts (t2Building: MilitaryTM:pushBlock) and the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage
+--starts (t2Building: pushBlock) and the T1 labs wait while the metal stored is under T1_HOLD_LEVEL of the storage
 --(T1LabsHeld, LabsTM:hold)
 local T2_ARMY_LOW = 0.5 --@tune 0.25 0.75
 local T2_ARMY_HIGH = 1 --@tune 0.75 1.5
@@ -520,7 +520,7 @@ function TacticTM:T3Labs()
 	return count, building
 end
 
---a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one not finished. No push (MilitaryTM:pushBlock,
+--a lab of level 3 of ours is being built (order 72, pandaro): T3Labs has one not finished. No push (pushBlock,
 --pushKeep) and the labs of level 2 wait (T2LabsHeld)
 function TacticTM:T3Building()
 	local _, building = self:T3Labs()

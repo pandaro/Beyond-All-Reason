@@ -561,12 +561,12 @@ function BuildersTM.MiddleBold(p, bold)
 	return 1 - (2 * p - 1) * (1 - bold)
 end
 
---the boldness of the team now (order 73): the last signals of MilitaryTM (lookBoldness, boldSignals) with the target one at
+--the boldness of the team now (order 73): the last signals of TacticTM (lookBoldness, boldSignals) with the target one at
 --0: there is no target in a vote of the towers; 0 without them
 function BuildersTM:boldNow()
-	local militarytm = self.ai.militarytm
-	local B = militarytm and militarytm.BOLD ---@type table?
-	return B and militarytm.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
+	local tactictm = self.ai.tactictm
+	local B = tactictm and tactictm.BOLD ---@type table?
+	return B and tactictm.Boldness(B.mex, B.advantage, B.area, B.cover, 0, B.tech) or 0
 end
 
 --order 72 (pandaro: do the towers not go forward? the black box only): a Vote that left cells by the balance
@@ -575,19 +575,19 @@ end
 --builder and its post, the cells left and the ones voted; of the one left the most toward the enemy its cell, p (its
 --length on foot from us over the sum with the one from them: BuildingsTM:FootPart), the balance and the metal that may
 --fire there, theirs and ours (balanceParts); the boldness of the team as the line boldness, of the last signals of
---MilitaryTM (BOLD) with the target one of its push or gather (- if none)
+--TacticTM (BOLD) with the target one of its push or gather (- if none)
 function BuildersTM:towerVeto(builder, cell, p)
 	local POS = self.ai.gridgm.CELLS[cell].POS
 	local foes, ours = self:balanceParts(POS.x, POS.z)
-	local militarytm = self.ai.militarytm
-	local B = militarytm and militarytm.BOLD ---@type table?
+	local tactictm = self.ai.tactictm
+	local B = tactictm and tactictm.BOLD ---@type table?
 	local bold = "-"
 	if B then
-		local T = militarytm.PUSH or militarytm.gatherX and militarytm.GATHER
+		local T = tactictm.PUSH or tactictm.gatherX and tactictm.GATHER
 		local target = T and T.target or 0
 		bold = string.format(
 			"%.2f mex=%.2f advantage=%.2f area=%.2f cover=%.2f tech=%.2f target=%s",
-			militarytm.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech),
+			tactictm.Boldness(B.mex, B.advantage, B.area, B.cover, target, B.tech),
 			B.mex,
 			B.advantage,
 			B.area,

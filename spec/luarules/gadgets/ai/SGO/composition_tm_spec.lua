@@ -105,7 +105,7 @@ describe("SGO CompositionTM", function()
 	-- order 84 (pandaro): with the gap of a hunt, raiders only, as many as the gap in metal
 	it("with the gap of a hunt only raiders, the lot as the gap; without a gap, the lots of before", function()
 		local gap = 0
-		world.ai.militarytm.HuntGap = function()
+		world.ai.tactictm.HuntGap = function()
 			return gap > 0 and 12 or nil, gap, -3
 		end
 		for _, name in ipairs({ "armpw", "armham", "armrock", "armwar", "armjeth" }) do

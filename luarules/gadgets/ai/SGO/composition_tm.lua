@@ -168,10 +168,9 @@ function CompositionTM:Choose(rec, purpose)
 		return nil
 	end
 	self:look(labX, labZ, air and not bombers)
-	local militarytm = self.ai.militarytm
 	local huntId, gap, key = nil, 0, 0 ---@type integer?, number, integer
-	if purpose == "army" and not air and militarytm then
-		huntId, gap, key = militarytm:HuntGap()
+	if purpose == "army" and not air then
+		huntId, gap, key = self.ai.tactictm:HuntGap()
 	end
 	if huntId then
 		local defId, count = self:huntLot(rec, CANDIDATES, CONSIDER, huntId, gap, key)
@@ -207,7 +206,7 @@ function CompositionTM:Choose(rec, purpose)
 end
 
 --order 84 (pandaro: in a leak the lab makes only the units to intercept, up to 4 times the stake; here the metal does,
---if they are the fast ones, the raiders): with the gap of a hunt (MilitaryTM:HuntGap), the lot is of the raiders of the
+--if they are the fast ones, the raiders): with the gap of a hunt (TacticTM:HuntGap), the lot is of the raiders of the
 --candidates only (UNIT.raider of ArmyGM: the others have a veto), scored and drawn as every lot, as many as the gap in
 --metal over the cost of one (LOT_MIN at least, no LOT_MAX). A line "[SGO bb] <frame> <team> hunt event=lab key=-3
 --blob=12 gap=380 unit=armflash count=4"; with no raider scored, unit=none count=0 and nil: the lot as before

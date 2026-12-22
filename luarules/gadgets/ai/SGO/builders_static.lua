@@ -375,7 +375,7 @@ function BuildersTM:expanderRadar(builder)
 end
 
 --order 68 (pandaro: «if they vanish, cover the area with a radar»): a radar of the faction near x, z (the control point
---of a hunt whose blob was lost, MilitaryTM:huntRadar), if no radar of the alliance reaches it (radarWithin: built,
+--of a hunt whose blob was lost, TacticTM:huntRadar), if no radar of the alliance reaches it (radarWithin: built,
 --under way, or one that a builder of ours goes to make). By the free builder of level 1 closest to it that reaches it
 --(waiting, helping or following, as pushExpander; not the commander, an engineer, an eco builder, one fled home, the
 --expander of the push nor one with the pair of its extractor), in a cell of the role outpost (tryOutpost, as

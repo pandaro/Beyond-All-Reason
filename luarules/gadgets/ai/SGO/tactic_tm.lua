@@ -192,6 +192,9 @@ function TacticTM:Init()
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initLabs()
 	self:initT2()
+	self:initPush()
+	self:initTargets()
+	self:initHunt()
 	self:EchoDebug("TacticTM STOP")
 end
 
@@ -713,3 +716,4 @@ shard_include("tactic_labs")
 shard_include("tactic_t2")
 shard_include("tactic_roles")
 shard_include("tactic_push")
+shard_include("tactic_hunt")

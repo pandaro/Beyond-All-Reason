@@ -498,7 +498,7 @@ end
 --(military_escort.lua): in the lane of the team (InLane) and past the line (Passed false), with no extractor of ours
 --nor of an ally on them, nor promised to us (SPOT_STATE, EcoAM, TakenBy; one of the enemy may be: the group destroys
 --it) and reached from x, z. No enemy needed there; an enemy tower known that covers them neither (order 56: the push
---weighs it, MilitaryTM:pushTarget).
+--weighs it, TacticTM:pushVote).
 --In OUT by their distance from fromX, fromZ (the group), the closest first; how many
 function BuildingsTM:PushSpots(UNIT, x, z, fromX, fromZ, OUT)
 	local ecoam, mapgm = self.ai.ecoam, self.ai.mapgm ---@type table, table

@@ -1096,32 +1096,12 @@ local function newAI(world)
 		end,
 	}
 	ai.militarytm = {
-		army = "line", -- order 59: the army on the line, with no unit
-		HuntGap = function() -- order 84: no gap of a hunt
-			return nil, 0, 0
-		end,
 		AirWant = function() -- order 77: no plane wanted
 			return nil
 		end,
 		LINES = {},
 		LINE_MOVE = 150,
-		armyWhy = function() -- order 88: who sends a unit where the army goes, for the black box
-			return "place"
-		end,
 		OverDead = function() end,
-		HuntCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
-			world.calls[unitID] = x and { x, z } or nil
-			return x ~= nil
-		end,
-		-- order 64: the push for the commander (MilitaryTM:PushAdvantage): world.pushAdvantage { spot, ahead }, nil out of
-		-- a push
-		PushAdvantage = function()
-			local PUSH = world.pushAdvantage
-			if PUSH then
-				return PUSH[1], PUSH[2]
-			end
-			return nil, false
-		end,
 		Behind = function()
 			return nil
 		end,
@@ -1376,6 +1356,31 @@ function SgoTeam.new(spots)
 	return world
 end
 
+-- what TacticTM says of the army without the military world (load): SgoTeam.loadMilitary takes it away
+local function armyFakes(world)
+	return {
+		HuntGap = function() -- order 84: no gap of a hunt
+			return nil, 0, 0
+		end,
+		armyWhy = function() -- order 88: who sends a unit where the army goes, for the black box
+			return "place"
+		end,
+		HuntCall = function(_, unitID, x, z) -- order 87: the call of the commander that flees, in world.calls
+			world.calls[unitID] = x and { x, z } or nil
+			return x ~= nil
+		end,
+		-- order 64: the push for the commander (TacticTM:PushAdvantage): world.pushAdvantage { spot, ahead }, nil out of
+		-- a push
+		PushAdvantage = function()
+			local PUSH = world.pushAdvantage
+			if PUSH then
+				return PUSH[1], PUSH[2]
+			end
+			return nil, false
+		end,
+	}
+end
+
 -- PlacesGM, BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM and BuildersTM, with their Init done on the world as it is. The opening is
 -- over at once unless world.opening is true
 function SgoTeam.load(world)
@@ -1398,6 +1403,9 @@ function SgoTeam.load(world)
 		local module = newModule(world, className)
 		world.ai[module:internalName()] = module
 		module:Init()
+	end
+	for name, fake in pairs(armyFakes(world)) do
+		world.ai.tactictm[name] = fake
 	end
 	if not world.opening then
 		world.ai.managementtm.OPENING.over = true
@@ -1453,6 +1461,9 @@ function SgoTeam.loadMilitary(world)
 	enemyam.Antiair = function(self)
 		self.antiairFrame = -1
 		return env.EnemyAM.Antiair(self)
+	end
+	for name in pairs(armyFakes(world)) do
+		world.ai.tactictm[name] = nil
 	end
 	for _, className in ipairs({ "LotsGM", "MilitaryTM" }) do
 		local module = newModule(world, className)
@@ -1913,7 +1924,7 @@ function SgoTeam.military()
 	-- order 67: the target of a push as the vote makes it, a free spot k at x, z (its cell), success 2
 	function M.spotTarget(k, x, z)
 		local T = { SPOTS = { k }, GEOS = {}, spotCount = 1, geoCount = 0, chokeWidth = 0, material = 0, success = 2 }
-		for _, kind in ipairs(world.env.MilitaryTM.TARGET_KINDS) do
+		for _, kind in ipairs(world.env.TacticTM.TARGET_KINDS) do
 			T[kind] = 0
 		end
 		T.mex, T.kind, T.i, T.x, T.z = 1, "mex", world.grid:RawPosToIndex(x, z), x, z

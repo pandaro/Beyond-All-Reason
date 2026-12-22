@@ -5,6 +5,35 @@
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
 describe("SGO tactic_push", function()
+	-- order 90: TacticTM decides, and gives no order to anybody; of the army only MilitaryB does
+	it("no order goes out of TacticTM, nor of MilitaryTM", function()
+		for _, name in ipairs({
+			"chooser",
+			"tactic_tm",
+			"tactic_labs",
+			"tactic_t2",
+			"tactic_roles",
+			"tactic_push",
+			"tactic_hunt",
+			"military_tm",
+			"military_air",
+			"military_bomb",
+			"military_engage",
+			"military_escort",
+			"military_hunt",
+			"military_over",
+			"military_repair",
+			"military_rez",
+			"military_scout",
+			"military_squads",
+			"military_supports",
+		}) do
+			local source = VFS.LoadFile("luarules/gadgets/ai/SGO/" .. name .. ".lua")
+			assert.is_string(source, name)
+			assert.is_nil(source:find("GiveOrder", 1, true), name)
+		end
+	end)
+
 	local CMD = SgoTeam.CMD
 	local M ---@type table the military world of SgoTeam
 	local world, militarytm, tactictm, buildingstm ---@type table, table, table, table
@@ -48,7 +77,7 @@ describe("SGO tactic_push", function()
 			end
 			unit.post = -3 -- in a hunt
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "hunt") })
-			militarytm.army, unit.post = "push", -2 -- it waits on the line while the army pushes
+			tactictm.army, unit.post = "push", -2 -- it waits on the line while the army pushes
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "place") })
 			unit.post, unit.wounded = 0, true
 			assert.same({ 640, 500 }, { orderTo(unit, 640, 900, "repair") })
@@ -65,13 +94,13 @@ describe("SGO tactic_push", function()
 		end)
 
 		it("lets the army that pushes pass, of one unit too, and the rez behind it", function()
-			militarytm.army, unit.post = "push", 0
+			tactictm.army, unit.post = "push", 0
 			assert.same({ 640, 900 }, { orderTo(unit, 640, 900, "push") })
 			local rez = M.unit("armrectr", 600, 400)
 			assert.same({ 640, 500 }, { orderTo(rez, 640, 900, "rez") })
 			rez.pushX = 640
 			assert.same({ 640, 900 }, { orderTo(rez, 640, 900, "push") })
-			militarytm.army = "line"
+			tactictm.army = "line"
 			assert.same({ 640, 500 }, { orderTo(rez, 640, 900, "rez") })
 		end)
 
@@ -84,7 +113,7 @@ describe("SGO tactic_push", function()
 		end)
 
 		it("coming back from a push nobody goes farther ahead than where it is", function()
-			militarytm.returning, unit.post = true, 0
+			tactictm.returning, unit.post = true, 0
 			M.moveTo(list, 600, 900, 1, 1)
 			assert.same({ 700, 900 }, { orderTo(unit, 700, 900, "return") })
 			assert.same({ 700, 800 }, { orderTo(unit, 700, 800, "return") })
@@ -128,24 +157,24 @@ describe("SGO tactic_push", function()
 
 		before_each(function()
 			LINE = { anchor = 0, x = 600, z = 900, reach = 400 }
-			militarytm.PUSH = { x = 600, z = 1500 }
+			tactictm.PUSH = { x = 600, z = 1500 }
 			unit.post = 0
 		end)
 
 		it("beyond the line only in the push", function()
 			assert.is_false(may(unit, 600, 900, LINE))
 			assert.is_true(may(unit, 600, 640, LINE))
-			militarytm.returning = true
+			tactictm.returning = true
 			M.moveTo(list, 600, 1000, 1, 1)
 			assert.is_false(may(unit, 600, 900, LINE))
-			militarytm.returning, militarytm.army = false, "push"
+			tactictm.returning, tactictm.army = false, "push"
 			assert.is_true(may(unit, 600, 1000, LINE))
 			LINE.anchor = -2
 			assert.is_false(may(unit, 600, 1000, LINE))
 		end)
 
 		it("in the push no farther from its target than the middle of the army, or the reach of the line", function()
-			militarytm.army = "push"
+			tactictm.army = "push"
 			assert.is_true(may(unit, 600, 2100, LINE)) -- 600 from the target, as the army
 			assert.is_false(may(unit, 600, 2110, LINE))
 			LINE.z = 1500 -- arrived: the reach
@@ -175,9 +204,9 @@ describe("SGO tactic_push", function()
 			return 600, 800
 		end
 		local HUNT = { key = -3, controlFrames = 0 }
-		militarytm:huntBlob(HUNT, BLOB)
+		tactictm:huntBlob(HUNT, BLOB)
 		assert.same({ 600, 500 }, { HUNT.aimX, HUNT.aimZ })
-		militarytm:huntControl(HUNT, "weak", 100, BLOB)
+		tactictm:huntControl(HUNT, "weak", 100, BLOB)
 		assert.same({ 600, 500, 600, 500 }, { HUNT.pointX, HUNT.pointZ, HUNT.controlX, HUNT.controlZ })
 	end)
 end)

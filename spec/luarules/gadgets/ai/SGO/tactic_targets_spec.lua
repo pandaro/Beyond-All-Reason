@@ -1,12 +1,12 @@
 ---@diagnostic disable: undefined-field, inject-field, need-check-nil
 
--- military_targets.lua (order 67): the pushes vote their target. A map of 4 x 3 cells; our base at 300, 300, the line
+-- the targets of tactic_push.lua (order 67; military_targets.lua till order 90): the pushes vote their target. A map of 4 x 3 cells; our base at 300, 300, the line
 -- at z 512: the row 3 (centres at z 640) is past it
 local SgoTeam = VFS.Include("spec/support/sgo_team.lua")
 
-describe("SGO military_targets", function()
+describe("SGO tactic_push, the targets", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, buildingstm, builderstm ---@type table, table, table, table
+	local world, tactictm, buildingstm, builderstm ---@type table, table, table, table
 	local SPOTS ---@type table<integer, number[]> spot key -> x, z
 	local PUSHABLE ---@type integer[] the spots of a push (BuildingsTM:PushSpots)
 	local nextID = 500
@@ -42,16 +42,16 @@ describe("SGO military_targets", function()
 
 	local function candidates() -- kind name by cell
 		local OUT = {}
-		for n = 1, militarytm:pushCandidates() do
-			local T = militarytm.PUSH_TARGETS[n]
-			OUT[T.i] = militarytm.KindOf(T)
+		for n = 1, tactictm:pushCandidates() do
+			local T = tactictm.PUSH_TARGETS[n]
+			OUT[T.i] = tactictm.KindOf(T)
 		end
 		return OUT
 	end
 
 	before_each(function()
 		M = SgoTeam.military()
-		world, militarytm = M.world, M.militarytm
+		world, tactictm = M.world, M.world.ai.tactictm
 		world.ages = setmetatable({}, {
 			__index = function()
 				return 0
@@ -112,9 +112,9 @@ describe("SGO military_targets", function()
 			building("armmex", 4, 3)
 			local OUT = candidates()
 			assert.same({ [cell(3, 3)] = "mex", [cell(4, 3)] = "emex" }, OUT)
-			local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+			local T = tactictm.PUSH_TARGET_AT[cell(3, 3)]
 			assert.same({ 600, 600, 1, 5 }, { T.x, T.z, T.spotCount, T.SPOTS[1] })
-			assert.is_true(militarytm.TargetBuilds(T))
+			assert.is_true(tactictm.TargetBuilds(T))
 		end)
 
 		it("the enemy buildings and builders known, by cell, past the line only", function()
@@ -132,8 +132,8 @@ describe("SGO military_targets", function()
 				[cell(4, 3)] = "lab",
 				[cell(1, 3)] = "builder",
 			}, OUT)
-			local T = militarytm.PUSH_TARGET_AT[cell(2, 3)]
-			assert.same({ 2, 1, false }, { T.eco + T.tower, T.tower, militarytm.TargetBuilds(T) })
+			local T = tactictm.PUSH_TARGET_AT[cell(2, 3)]
+			assert.same({ 2, 1, false }, { T.eco + T.tower, T.tower, tactictm.TargetBuilds(T) })
 			assert.same({ centre(2, 3) }, { T.x, T.z })
 		end)
 
@@ -145,9 +145,9 @@ describe("SGO military_targets", function()
 			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
 			local OUT = candidates()
 			assert.same({ [cell(2, 3)] = "breach", [cell(4, 3)] = "choke", [cell(1, 3)] = "wreck" }, OUT)
-			local T = militarytm.PUSH_TARGET_AT[cell(4, 3)]
+			local T = tactictm.PUSH_TARGET_AT[cell(4, 3)]
 			assert.same({ 800, 700, 300 }, { T.x, T.z, T.chokeWidth })
-			assert.is_true(militarytm.TargetBuilds(T))
+			assert.is_true(tactictm.TargetBuilds(T))
 		end)
 
 		it("never seen: no candidate; a cell with an enemy known is, and a dot of the radar alone is not", function()
@@ -163,7 +163,7 @@ describe("SGO military_targets", function()
 		it("without the builder of the faction or a base: none", function()
 			spot(5, 600, 600)
 			builderstm.FACTION = nil
-			assert.equal(0, militarytm:pushCandidates())
+			assert.equal(0, tactictm:pushCandidates())
 		end)
 	end)
 
@@ -187,23 +187,23 @@ describe("SGO military_targets", function()
 
 		it("an armfus 3350 + 750 / 65 * 54000 / 210, about 6317; an armmex 50 + its extraction * 1800 / 80", function()
 			local FUS, MEX = world.DEFS[world.ids.armfus], world.DEFS[world.ids.armmex]
-			assert.near(6317.03, militarytm.BuildingValue(FUS, 0, 210), 0.01)
-			assert.near(50 + 2 * 1800 / 80, militarytm.BuildingValue(MEX, 2000, 80), 1e-9)
-			assert.same({ 210, 80 }, { militarytm:enemyBuildPower(FUS), militarytm:enemyBuildPower(MEX) })
+			assert.near(6317.03, tactictm.BuildingValue(FUS, 0, 210), 0.01)
+			assert.near(50 + 2 * 1800 / 80, tactictm.BuildingValue(MEX, 2000, 80), 1e-9)
+			assert.same({ 210, 80 }, { tactictm:enemyBuildPower(FUS), tactictm:enemyBuildPower(MEX) })
 		end)
 
 		it("an armrad 60 + 2100 * 0.01; a jammer its jamming range * 0.02", function()
-			assert.near(81, militarytm.BuildingValue(world.DEFS[world.ids.armrad], 0, 80), 1e-9)
+			assert.near(81, tactictm.BuildingValue(world.DEFS[world.ids.armrad], 0, 80), 1e-9)
 			local JAMMER = { metalCost = 100, radarDistanceJam = 500, isImmobile = true }
-			assert.near(110, militarytm.BuildingValue(JAMMER, 0, 80), 1e-9)
+			assert.near(110, tactictm.BuildingValue(JAMMER, 0, 80), 1e-9)
 		end)
 
 		it("an enemy builder: (metal + build power) * 0.75 of level 1, * 0.5 of level 2, * 1 a commander", function()
-			assert.near((110 + 80) * 0.75, militarytm.BuilderValue(world.DEFS[world.ids.armck]), 1e-9)
-			assert.near((470 + 210) * 0.5, militarytm.BuilderValue(world.DEFS[world.ids.armack]), 1e-9)
+			assert.near((110 + 80) * 0.75, tactictm.BuilderValue(world.DEFS[world.ids.armck]), 1e-9)
+			assert.near((470 + 210) * 0.5, tactictm.BuilderValue(world.DEFS[world.ids.armack]), 1e-9)
 			assert.near(
 				1300,
-				militarytm.BuilderValue({ category = "commander", metalCost = 1000, buildSpeed = 300 }),
+				tactictm.BuilderValue({ category = "commander", metalCost = 1000, buildSpeed = 300 }),
 				1e-9
 			)
 		end)
@@ -214,15 +214,15 @@ describe("SGO military_targets", function()
 			builderstm.FACTION = { builder = "armck", mex = "armmex" }
 			spot(5, 600, 600)
 			buildingstm.SPOTS[5].metal = 2000
-			militarytm:pushCandidates()
-			assert.near(6317.03 + 120, militarytm.PUSH_TARGET_AT[cell(2, 3)].material, 0.01)
-			assert.near(95, militarytm.PUSH_TARGET_AT[cell(3, 3)].material, 1e-9)
+			tactictm:pushCandidates()
+			assert.near(6317.03 + 120, tactictm.PUSH_TARGET_AT[cell(2, 3)].material, 0.01)
+			assert.near(95, tactictm.PUSH_TARGET_AT[cell(3, 3)].material, 1e-9)
 		end)
 	end)
 
 	describe("the vote (3)", function()
 		it("appetite: the richest 1, nothing 0, choke and breach 1 each more", function()
-			local Appetite = militarytm.Appetite
+			local Appetite = tactictm.Appetite
 			assert.same(
 				{ 1, 0, 2, 3 },
 				{ Appetite(500, 500, 0, 0), Appetite(0, 500, 0, 0), Appetite(0, 500, 1, 1), Appetite(500, 500, 1, 1) }
@@ -232,11 +232,11 @@ describe("SGO military_targets", function()
 
 		it("trust (order 71): 1 - age over the time of the game, from 0 to 1", function()
 			assert.same({ 1, 0, 0.5, 0, 1 }, {
-				militarytm.Trust(0, 600),
-				militarytm.Trust(600, 600), -- never seen
-				militarytm.Trust(300, 600),
-				militarytm.Trust(900, 600), -- not under 0
-				militarytm.Trust(0, 0),
+				tactictm.Trust(0, 600),
+				tactictm.Trust(600, 600), -- never seen
+				tactictm.Trust(300, 600),
+				tactictm.Trust(900, 600), -- not under 0
+				tactictm.Trust(0, 0),
 			})
 		end)
 
@@ -244,19 +244,19 @@ describe("SGO military_targets", function()
 			"trust (order 73): (1 - age / time) * arrival / (arrival + age); no arrival, the first factor only",
 			function()
 				assert.same({ 0.5, 0.25, 0.5, 1 }, {
-					militarytm.Trust(300, 600, nil), -- no enemy army known
-					militarytm.Trust(300, 600, 300), -- 0.5 * 300 / 600
-					militarytm.Trust(300, 600, math.huge), -- no speed
-					militarytm.Trust(0, 600, 10), -- seen now
+					tactictm.Trust(300, 600, nil), -- no enemy army known
+					tactictm.Trust(300, 600, 300), -- 0.5 * 300 / 600
+					tactictm.Trust(300, 600, math.huge), -- no speed
+					tactictm.Trust(0, 600, 10), -- seen now
 				})
-				assert.equal(0, militarytm.Trust(600, 600, 100)) -- never seen
+				assert.equal(0, tactictm.Trust(600, 600, 100)) -- never seen
 			end
 		)
 
 		it(
 			"boldness: all at 0.5 and tech 0, 0.5; tech -2, 0.1; 0 at least, no cap (no labs: order 69; order 83)",
 			function()
-				local Boldness = militarytm.Boldness
+				local Boldness = tactictm.Boldness
 				assert.near(0.5, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, 0), 1e-9)
 				assert.near(0.1, Boldness(0.5, 0.5, 0.5, 0.5, 0.5, -2), 1e-9)
 				assert.equal(0, Boldness(0, 0, 0, 0, 0, -2))
@@ -267,10 +267,10 @@ describe("SGO military_targets", function()
 
 		it("vote: with boldness 1 the distance does not count; with 0 the farthest is 0", function()
 			assert.same({ 1.5, 1.5, 0, 0.75 }, {
-				militarytm.VoteOf(1.5, 1, 1),
-				militarytm.VoteOf(1.5, 1, 0),
-				militarytm.VoteOf(1.5, 0, 1),
-				militarytm.VoteOf(1.5, 0, 0.5),
+				tactictm.VoteOf(1.5, 1, 1),
+				tactictm.VoteOf(1.5, 1, 0),
+				tactictm.VoteOf(1.5, 0, 1),
+				tactictm.VoteOf(1.5, 0, 0.5),
 			})
 		end)
 
@@ -287,18 +287,18 @@ describe("SGO military_targets", function()
 				return 2 * PW.metalCost
 			end
 			building("armlab", 4, 3)
-			local BOLD = militarytm:boldSignals()
+			local BOLD = tactictm:boldSignals()
 			assert.near(1.2 * 0.7 / 2, BOLD.mex, 1e-9) -- 0.84 over the 2 alliances
 			assert.same({ 0.5, 0.5 }, { BOLD.area, BOLD.advantage }) -- our half, at par: 0.5
 			world.quotas = { [SgoTeam.TEAM] = { 2, 2, 2, 2 } } -- the whole map: 2, no cap
-			assert.same({ 2, 2 }, { militarytm:boldSignals().mex, BOLD.area })
+			assert.same({ 2, 2 }, { tactictm:boldSignals().mex, BOLD.area })
 			assert.is_nil(BOLD.labs) -- order 69
 			assert.equal(-1, BOLD.tech) -- 1 against 2
 			world.covered = { [cell(1, 1)] = true, [cell(2, 1)] = true, [cell(3, 1)] = true }
-			assert.is_true(militarytm:lookBoldness(100))
+			assert.is_true(tactictm:lookBoldness(100))
 			assert.equal(3 / 12, BOLD.cover)
 			world.covered = {}
-			assert.is_false(militarytm:lookBoldness(100 + 1799))
+			assert.is_false(tactictm:lookBoldness(100 + 1799))
 			assert.equal(3 / 12, BOLD.cover)
 		end)
 
@@ -307,12 +307,12 @@ describe("SGO military_targets", function()
 			before_each(function()
 				LINE = { x = 400, z = 400, force = 300, MEMBERS = {}, count = 0, hitFrame = 0, hitRange = 0 }
 				estimate = 2
-				militarytm.Estimate = function(self)
+				M.militarytm.Estimate = function(self)
 					self.FIGHT = self.FIGHT or self:newFight()
 					self.FIGHT.radius, self.FIGHT.ours, self.FIGHT.enemy = 0, 300, 300 / estimate
 					return estimate
 				end
-				militarytm.layerAt = function()
+				M.militarytm.layerAt = function()
 					return "G"
 				end
 				world.ai.builderstm.LIST = { { isCommander = true, ready = true } } -- who takes a spot
@@ -322,18 +322,18 @@ describe("SGO military_targets", function()
 				"trust (order 71): seen now 1; never seen 0; seen 300 s ago at 600 s, 0.5 (the estimate over it)",
 				function()
 					spot(5, 600, 600)
-					militarytm:pushCandidates()
-					local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+					tactictm:pushCandidates()
+					local T = tactictm.PUSH_TARGET_AT[cell(3, 3)]
 					world.frame = 600 * 30
 					world.ages[T.i] = 300 * 30 -- frames
-					militarytm:pushSuccess(LINE, T)
+					tactictm:pushSuccess(LINE, T)
 					assert.near(0.5, T.trust, 1e-9)
 					assert.near(1, T.success, 1e-9)
 					world.ages[T.i] = 600 * 30 -- never seen
-					militarytm:pushSuccess(LINE, T)
+					tactictm:pushSuccess(LINE, T)
 					assert.same({ 0, 0 }, { T.trust, T.success })
 					world.covered = { [T.i] = true } -- in our sight now
-					militarytm:pushSuccess(LINE, T)
+					tactictm:pushSuccess(LINE, T)
 					assert.same({ 1, 2 }, { T.trust, T.success })
 				end
 			)
@@ -342,17 +342,17 @@ describe("SGO military_targets", function()
 				"trust (order 73): the closest enemy army takes 300 s to come, the cell seen 300 s ago at 600 s",
 				function()
 					spot(5, 600, 600)
-					militarytm:pushCandidates()
-					local T = militarytm.PUSH_TARGET_AT[cell(3, 3)]
+					tactictm:pushCandidates()
+					local T = tactictm.PUSH_TARGET_AT[cell(3, 3)]
 					local x, z = centre(4, 3)
 					world.blobs.G[1] = M.newBlob(40, x, z, 10) -- far from the cell: not in the estimate
 					local distance = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2)
-					militarytm.blobSpeed = function()
+					tactictm.blobSpeed = function()
 						return distance / 300
 					end
 					world.frame = 600 * 30
 					world.ages[T.i] = 300 * 30 -- frames
-					militarytm:pushSuccess(LINE, T)
+					tactictm:pushSuccess(LINE, T)
 					assert.near(0.25, T.trust, 1e-9)
 					assert.near(300, T.arrival, 1e-6)
 				end
@@ -361,43 +361,43 @@ describe("SGO military_targets", function()
 			it("the enemy armies closer to the cell than ours, out of its fight, are in its estimate", function()
 				world.blobs.G[1] = M.newBlob(40, 700, 700, 150) -- closer to 600, 600 than the line
 				world.blobs.G[2] = M.newBlob(41, 100, 100, 1000) -- farther
-				local value, enemy = militarytm:pushEstimate(LINE, 600, 600)
+				local value, enemy = tactictm:pushEstimate(LINE, 600, 600)
 				assert.same({ 1, 300 }, { value, enemy })
 			end)
 
 			it("the target: the best vote tried; the closest of two free spots", function()
 				spot(5, 600, 600)
 				spot(6, 900, 700)
-				local count, T = militarytm:pushVote(LINE)
+				local count, T = tactictm:pushVote(LINE)
 				assert.same({ 2, cell(3, 3) }, { count, T.i })
-				assert.same({ cell(3, 3), cell(4, 3) }, { militarytm.PUSH_TARGETS[1].i, militarytm.PUSH_TARGETS[2].i })
+				assert.same({ cell(3, 3), cell(4, 3) }, { tactictm.PUSH_TARGETS[1].i, tactictm.PUSH_TARGETS[2].i })
 			end)
 
 			it("over 1 only; ENTER under an enemy tower; where it builds a builder of the push", function()
 				spot(5, 600, 600)
 				estimate = 1
-				local count, T, why = militarytm:pushVote(LINE)
+				local count, T, why = tactictm:pushVote(LINE)
 				assert.same({ 1, nil, "estimate" }, { count, T, why })
-				assert.equal("defended", militarytm.PUSH_TARGETS[1].why) -- order 69, pushall
+				assert.equal("defended", tactictm.PUSH_TARGETS[1].why) -- order 69, pushall
 				estimate = 1.2
 				world.ai.threatam.ThreatParts = function()
 					return 100, 0
 				end
-				assert.is_nil(select(2, militarytm:pushVote(LINE))) -- under ENTER (1.5 in the specs)
-				assert.equal("defended", militarytm.PUSH_TARGETS[1].why)
+				assert.is_nil(select(2, tactictm:pushVote(LINE))) -- under ENTER (1.5 in the specs)
+				assert.equal("defended", tactictm.PUSH_TARGETS[1].why)
 				estimate = 1.6
-				assert.is_not_nil(select(2, militarytm:pushVote(LINE)))
-				assert.is_nil(militarytm.PUSH_TARGETS[1].why)
+				assert.is_not_nil(select(2, tactictm:pushVote(LINE)))
+				assert.is_nil(tactictm.PUSH_TARGETS[1].why)
 				world.ai.builderstm.LIST = {}
-				assert.same({ 1, nil, "nobuilder" }, { militarytm:pushVote(LINE) })
-				assert.equal("nobuilder", militarytm.PUSH_TARGETS[1].why)
+				assert.same({ 1, nil, "nobuilder" }, { tactictm:pushVote(LINE) })
+				assert.equal("nobuilder", tactictm.PUSH_TARGETS[1].why)
 				building("armfus", 2, 3) -- destroyed, with no builder: tried
-				assert.equal(cell(2, 3), select(2, militarytm:pushVote(LINE)).i)
+				assert.equal(cell(2, 3), select(2, tactictm:pushVote(LINE)).i)
 			end)
 		end)
 	end)
 
-	-- the push ends when its target is done (4, MilitaryTM:pushFinished)
+	-- the push ends when its target is done (4, TacticTM:pushFinished)
 	describe("the end (4)", function()
 		local function target(X, Z) -- a target in the cell with nothing to build
 			local x, z = centre(X, Z)
@@ -409,17 +409,17 @@ describe("SGO military_targets", function()
 		it("the enemy buildings of the cell destroyed: done", function()
 			local id = building("armfus", 2, 3)
 			local T = target(2, 3)
-			assert.is_false(militarytm:pushFinished(T))
+			assert.is_false(tactictm:pushFinished(T))
 			world.statics[id] = nil
-			assert.is_true(militarytm:pushFinished(T))
+			assert.is_true(tactictm:pushFinished(T))
 		end)
 
 		it("the enemy builder out of the cell: done", function()
 			local ENEMY = enemy("armck", 2, 3)
 			local T = target(2, 3)
-			assert.is_false(militarytm:pushFinished(T))
+			assert.is_false(tactictm:pushFinished(T))
 			ENEMY.INDEX = cell(1, 3)
-			assert.is_true(militarytm:pushFinished(T))
+			assert.is_true(tactictm:pushFinished(T))
 		end)
 
 		it("the breach: done when a tower of ours finished covers it", function()
@@ -429,19 +429,19 @@ describe("SGO military_targets", function()
 			world.ai.alliesam.TeamCovers = function(_, _, _, _, _, finished)
 				return tower == "finished" or tower == "building" and not finished
 			end
-			assert.is_false(militarytm:pushFinished(T))
+			assert.is_false(tactictm:pushFinished(T))
 			tower = "building"
-			assert.is_false(militarytm:pushFinished(T))
+			assert.is_false(tactictm:pushFinished(T))
 			tower = "finished"
-			assert.is_true(militarytm:pushFinished(T))
+			assert.is_true(tactictm:pushFinished(T))
 		end)
 
 		it("the wrecks of the cell: done when none is left", function()
 			local T = target(1, 3)
 			world.wrecks = { [cell(1, 3)] = { 0, 120 } }
-			assert.is_false(militarytm:pushFinished(T))
+			assert.is_false(tactictm:pushFinished(T))
 			world.wrecks = {}
-			assert.is_true(militarytm:pushFinished(T))
+			assert.is_true(tactictm:pushFinished(T))
 		end)
 	end)
 end)

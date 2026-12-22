@@ -2092,7 +2092,8 @@ function BuildersTM:pushRepair()
 	if militarytm and militarytm.PushRepair then
 		x, z, _, move = militarytm:PushRepair()
 	end
-	local builds = x ~= nil and militarytm:PushBuilds() --order 67: the expander only where the push builds
+	local tactictm = self.ai.tactictm
+	local builds = x ~= nil and tactictm:PushBuilds() --order 67: the expander only where the push builds
 	self:pushExpander(builds and x or nil, z)
 	local buildingstm = self.ai.buildingstm
 	for _, builder in ipairs(self.LIST) do
@@ -2110,7 +2111,7 @@ function BuildersTM:pushRepair()
 			local moved = not builder.pushX or Toolbox.DistanceSquared(x, z, builder.pushX, builder.pushZ) > move * move
 			if moved or militarytm:WorkNear(builder, unitX, unitZ) then
 				builder.pushX, builder.pushZ = x, z
-				builder:Fight(x, z, militarytm:armyWhy())
+				builder:Fight(x, z, tactictm:armyWhy())
 			end
 		elseif builder.pushX then
 			builder.pushX = nil
@@ -2150,7 +2151,7 @@ function BuildersTM:pushExpander(x, z)
 end
 
 --order 53: a builder of ours has still to make the tower of the pair of the extractor key (pairStart: the extractor
---made first, the tower next); the end of a push (MilitaryTM:pushDone)
+--made first, the tower next); the end of a push (TacticTM:pushDone)
 function BuildersTM:PairPending(key)
 	for _, builder in ipairs(self.LIST) do
 		if builder.pairNext == "tower" and builder.pairKey == key then
@@ -2161,21 +2162,21 @@ function BuildersTM:PairPending(key)
 end
 
 --the job of the expander of the push (order 53): until the push arrives, and while an enemy tower known covers the spot
---(order 56: the group destroys it first; MilitaryTM:towerOn), it waits, and repairs with it (pushRepair);
+--(order 56: the group destroys it first; TacticTM:towerOn), it waits, and repairs with it (pushRepair);
 --then the extractor of the spot of the push and its tower (pairStart). Order 67, what is still to build at the target
---(MilitaryTM:pushNeeds): its spot, else its geo (pushGeo) and its tower, else a tower that covers its breach or choke
+--(TacticTM:pushNeeds): its spot, else its geo (pushGeo) and its tower, else a tower that covers its breach or choke
 --(pushTower). True if so; false once nothing is left to build (or promised to us): its jobs as before
 function BuildersTM:pushJob(builder)
-	local militarytm, buildingstm, defID = self.ai.militarytm, self.ai.buildingstm, self.DEFS.mex
-	local arrived = militarytm.pushArrived and militarytm.PUSH
-	local k = arrived and militarytm.pushSpot
-	if not arrived or k and militarytm:towerOn(k) then
+	local tactictm, buildingstm, defID = self.ai.tactictm, self.ai.buildingstm, self.DEFS.mex
+	local arrived = tactictm.pushArrived and tactictm.PUSH
+	local k = arrived and tactictm.pushSpot
+	if not arrived or k and tactictm:towerOn(k) then
 		builder:Wait()
 		return true
-	elseif not k and militarytm.pushGeo then
-		return self:pushGeo(builder, militarytm.pushGeo)
-	elseif not k and militarytm.pushTowerX then
-		return self:pushTower(builder, militarytm.pushTowerX, militarytm.pushTowerZ)
+	elseif not k and tactictm.pushGeo then
+		return self:pushGeo(builder, tactictm.pushGeo)
+	elseif not k and tactictm.pushTowerX then
+		return self:pushTower(builder, tactictm.pushTowerX, tactictm.pushTowerZ)
 	elseif not k or buildingstm.SPOT_STATE[k] ~= 0 or not defID or not self:builds(builder, defID) then
 		return false
 	end

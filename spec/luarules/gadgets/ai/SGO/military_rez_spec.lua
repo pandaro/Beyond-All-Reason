@@ -7,13 +7,13 @@ local CMD = SgoTeam.CMD
 
 describe("SGO military_rez", function()
 	local M ---@type table the military world of SgoTeam
-	local world, militarytm, economytm ---@type table, table, table
+	local world, militarytm, tactictm, economytm ---@type table, table, table, table
 	local NOW ---@type table<string, number> metal field -> value, for EconomyTM:Now
 	local short ---@type boolean
 
 	before_each(function()
 		M = SgoTeam.military()
-		world, militarytm = M.world, M.militarytm
+		world, militarytm, tactictm = M.world, M.militarytm, M.world.ai.tactictm
 		economytm = world.ai.economytm
 		NOW, short = { income = 0, excess = 0 }, false
 		economytm.Now = function(_, resource, field)
@@ -105,7 +105,7 @@ describe("SGO military_rez", function()
 				militarytm.Behind = function()
 					return behindX, 300, 100, 150
 				end
-				militarytm.army = "push"
+				tactictm.army = "push"
 				local first, second = M.unit("armrectr"), M.unit("armrectr")
 				militarytm:turnSupports()
 				local RECLAIMS, FIGHTS = M.ordersOf(CMD.RECLAIM), M.ordersOf(CMD.FIGHT)
@@ -127,7 +127,7 @@ describe("SGO military_rez", function()
 				militarytm:turnSupports()
 				assert.equal(2, #M.ordersOf(CMD.FIGHT))
 				militarytm.WorkNear = nil
-				militarytm.army = "line" -- on the line: the wrecks first
+				tactictm.army = "line" -- on the line: the wrecks first
 				militarytm:turnSupports()
 				assert.same({ B, 896 }, { second.rezCell, M.ordersOf(CMD.FIGHT)[3].params[1][1] })
 				world.wrecks[B] = nil -- no cell: behind the army on the line

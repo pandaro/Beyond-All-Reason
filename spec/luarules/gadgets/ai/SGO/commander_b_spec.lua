@@ -827,7 +827,7 @@ describe("SGO CommanderB (order 49)", function()
 	-- order 64 (pandaro): the commander managed only by CommanderB. Its place with the army: behind the row of its
 	-- units by 0.75 of its build distance (200: 150), in from the flanks by as much; the base at 0, 384
 	describe("at the front (order 64)", function()
-		local militarytm ---@type table
+		local militarytm, tactictm ---@type table, table
 		local LINE ---@type table the army: units at UNITS_AT (x, z)
 		local UNITS_AT ---@type number[][]
 		local PASSED ---@type boolean? BuildingsTM:Passed of every place: nil without a line
@@ -879,11 +879,11 @@ describe("SGO CommanderB (order 49)", function()
 			buildingstm.Passed = function()
 				return PASSED
 			end
-			militarytm = world.ai.militarytm
+			militarytm, tactictm = world.ai.militarytm, world.ai.tactictm
 			LINE = { count = 0, MEMBERS = {} }
 			militarytm.LINES = { [0] = LINE }
 			army({ 900, 384 })
-			militarytm.army, militarytm.pushSpot, militarytm.pushArrived = "line", nil, false
+			tactictm.army, tactictm.pushSpot, tactictm.pushArrived = "line", nil, false
 			builderstm.Vote = function()
 				return 0
 			end
@@ -1051,7 +1051,7 @@ describe("SGO CommanderB (order 49)", function()
 		end)
 
 		it("follows a push in advantage, with no enemy of level 2 and safe; not with one of them", function()
-			militarytm.army, militarytm.pushSpot = "push", 3
+			tactictm.army, tactictm.pushSpot = "push", 3
 			world.pushAdvantage = { 3, false } -- the estimate under the start
 			assert.same({ 2, false }, { turn(), commander.pushing })
 			commander:Job() -- a push it does not follow: at the line, no FIGHT with the army
@@ -1088,7 +1088,7 @@ describe("SGO CommanderB (order 49)", function()
 				builderstm.fleesAt = function()
 					return false
 				end
-				militarytm.army, world.pushAdvantage = "push", { 3, true }
+				tactictm.army, world.pushAdvantage = "push", { 3, true }
 				army({ 1000, 300 }, { 1000, 468 }) -- the middle 1000, 384
 				turn()
 				local x, z = commander:armyPlace()
@@ -1096,7 +1096,7 @@ describe("SGO CommanderB (order 49)", function()
 				PASSED = false -- past the line: no matter in the push
 				assert.is_true(commander:mayWork(990, 600))
 				assert.is_false(commander:mayWork(1010, 384))
-				militarytm.pushSpot, militarytm.pushArrived = 3, true -- 1000, 700: farther than the middle along the way
+				tactictm.pushSpot, tactictm.pushArrived = 3, true -- 1000, 700: farther than the middle along the way
 				buildingstm.SPOT_STATE = { [3] = 0 }
 				buildingstm.TakeSpot = function()
 					return 99, 1000, 700
@@ -1112,8 +1112,8 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm.fleesAt = function()
 				return false
 			end
-			militarytm.army, world.pushAdvantage = "push", { 3, true }
-			militarytm.pushSpot, militarytm.pushArrived = 3, true -- 1000, 700
+			tactictm.army, world.pushAdvantage = "push", { 3, true }
+			tactictm.pushSpot, tactictm.pushArrived = 3, true -- 1000, 700
 			army({ 1100, 700 }) -- past the spot: the place 950, 700
 			buildingstm.BaseCentre = function()
 				return 0, 700
@@ -1163,7 +1163,7 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"the army back: at the front, an LLT once on the point of its line closest to it; then behind the army",
 			function()
-				militarytm.army, militarytm.retreats = "back", 1
+				tactictm.army, tactictm.retreats = "back", 1
 				militarytm.backPoints = function()
 					return { 2000, 600 }, { 2000, 384 }, 2
 				end
@@ -1178,7 +1178,7 @@ describe("SGO CommanderB (order 49)", function()
 				builderstm:release(commander)
 				commander:Job() -- the same retreat: behind the army
 				assert.equal("commander:army", commander.need)
-				militarytm.retreats = 2 -- the next one: another LLT
+				tactictm.retreats = 2 -- the next one: another LLT
 				builderstm:release(commander)
 				commander:Job()
 				assert.equal("commander:steptower", commander.need)
@@ -1226,7 +1226,7 @@ describe("SGO CommanderB (order 49)", function()
 			builderstm:release(commander)
 			builderstm:assign(commander)
 			assert.equal("commander:army", commander.need)
-			militarytm.army = "push" -- the army pushes, the commander does not follow
+			tactictm.army = "push" -- the army pushes, the commander does not follow
 			assert.is_false(commander.pushing)
 			local free ---@type boolean?
 			builderstm.Vote = function(self, builder)
@@ -1258,7 +1258,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.militarytm.WorkNear = function() -- order 59: nothing to do where it stands
 				return false
 			end
-			world.ai.militarytm.PushBuilds = function() -- order 67: the push builds there, its expander goes
+			world.ai.tactictm.PushBuilds = function() -- order 67: the push builds there, its expander goes
 				return PUSH ~= nil
 			end
 			commander.step = 2
@@ -1310,8 +1310,8 @@ describe("SGO CommanderB (order 49)", function()
 		it(
 			"the expander closest to the push goes with it, and makes the extractor of the spot once it arrives",
 			function()
-				local militarytm = world.ai.militarytm
-				militarytm.pushSpot, militarytm.pushArrived, militarytm.PUSH = nil, false, nil
+				local tactictm = world.ai.tactictm
+				tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = nil, false, nil
 				SgoTeam.place(world, 21, "armck", 1, 700, 384)
 				SgoTeam.place(world, 22, "armck", 1, 300, 384)
 				SgoTeam.place(world, 23, "armck", 1, 750, 384)
@@ -1332,13 +1332,13 @@ describe("SGO CommanderB (order 49)", function()
 				assert.same({ true, nil }, { near.waiting, near.job })
 				builderstm:pushRepair()
 				assert.equal(1, #world.orders)
-				militarytm.pushSpot, militarytm.pushArrived, militarytm.PUSH = 3, true, {} -- arrived at 1000, 700
-				militarytm.towerOn = function() -- order 56: an enemy tower covers the spot, it waits
+				tactictm.pushSpot, tactictm.pushArrived, tactictm.PUSH = 3, true, {} -- arrived at 1000, 700
+				tactictm.towerOn = function() -- order 56: an enemy tower covers the spot, it waits
 					return true
 				end
 				builderstm:assign(near)
 				assert.same({ true, nil }, { near.waiting, near.job })
-				militarytm.towerOn = function() -- the tower destroyed
+				tactictm.towerOn = function() -- the tower destroyed
 					return false
 				end
 				builderstm:assign(near)
