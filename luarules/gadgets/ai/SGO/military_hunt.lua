@@ -9,7 +9,7 @@
 --Who goes (huntUnits), the units added one at a time until the metal of the hunters is HUNT_TIMES the metal of the blob
 --(seen and guessed) or more and their number HUNT_TIMES its units or more (order 84), and not one more (order 65,
 --pandaro: twice the metal estimated; before, an estimate a bit over 1): first the units of the army never at their
---place yet (out of the lab: inLine), the ones that go to it while it gathers or pushes (order 85), and all of it while it
+--place yet (out of the lab: inLine), the ones that wait on the line while it gathers or pushes (order 88), and all of it while it
 --stands back, each only to the blob that lacks hunters closest to it (order 84, huntClosest); then the ones of the line
 --behind it and away from their place, then the ones in the line and the scouts of the ground that are armed (order 71:
 --not a plane, a radar plane, one with a squad or on the trip of a push), the first to arrive first (order 84: the

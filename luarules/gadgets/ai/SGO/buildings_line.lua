@@ -412,28 +412,46 @@ function BuildingsTM:ClosestFront(x, z)
 	return XS[best], ZS[best], least
 end
 
---x, z is past the line (order 41): on our side of it (toward our starts, along the way to the enemy) at the same
---across; nil without a line
-function BuildingsTM:Passed(x, z)
+--how far x, z is ahead of the line (order 88): toward the enemy along the way of the line, from the point of the line at
+--the same across (past an end of it, from that end); negative on our side; nil without a line
+function BuildingsTM:Ahead(x, z)
 	self:lineCheck()
 	if self.frontCount == 0 then
 		return nil
 	end
-	return self:behindLine(x, z)
+	return self:aheadOfLine(x, z)
 end
 
-function BuildingsTM:behindLine(x, z) --x, z is on our side of the line as it is now (Passed)
+function BuildingsTM:aheadOfLine(x, z) --of the line as it is now (Ahead); it has a point at least
 	local LX, LZ, wayX, wayZ = self.LINE_X, self.LINE_Z, self.wayX, self.wayZ
-	local across = z * wayX - x * wayZ
-	for n = 1, self.lineCount - 1 do
+	local across, last = z * wayX - x * wayZ, self.lineCount - 1
+	for n = 1, last do
 		local ax, az, bx, bz = LX[n], LZ[n], LX[n + 1], LZ[n + 1]
 		local from, to = az * wayX - ax * wayZ, bz * wayX - bx * wayZ
-		if across >= from and across <= to then
-			local s = to > from and (across - from) / (to - from) or 0
-			return (x - ax - s * (bx - ax)) * wayX + (z - az - s * (bz - az)) * wayZ < 0
+		if across <= to or n == last then
+			local s = to > from and math.max(0, math.min(1, (across - from) / (to - from))) or 0
+			return (x - ax - s * (bx - ax)) * wayX + (z - az - s * (bz - az)) * wayZ
 		end
 	end
-	return false
+	return 0
+end
+
+--x, z is past the line (order 41): on our side of it (toward our starts, along the way to the enemy) at the same
+--across; nil without a line
+function BuildingsTM:Passed(x, z)
+	local ahead = self:Ahead(x, z)
+	if not ahead then
+		return nil
+	end
+	return ahead < 0
+end
+
+--order 88 (pandaro), one rule for all: out of a push nothing of ours stands or works beyond the line, but the scouts.
+--x, z is beyond it: ahead of it by more than MilitaryTM.LINE_MOVE (on the line one stands and builds); false without a
+--line
+function BuildingsTM:Beyond(x, z)
+	local ahead = self:Ahead(x, z)
+	return ahead ~= nil and ahead > MilitaryTM.LINE_MOVE
 end
 
 function BuildingsTM:lineCheck()
@@ -537,12 +555,12 @@ function BuildingsTM:commanderPoints()
 		local x, z = alliesam.COMMANDER_X[team], alliesam.COMMANDER_Z[team]
 		local i = x and gridgm:RawPosToIndex(x, z)
 		local p = i and self:FootPart(i)
-		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) and not (p and p >= 0.5) then
+		if x and not alliesam.DEAD[team] and self:aheadOfLine(x, z) >= 0 and not (p and p >= 0.5) then
 			count = count + 1
 			XS[count], ZS[count], TEAMS[count] = x, z, false
 		end
 		x, z = alliesam.PUSH_X[team], alliesam.PUSH_Z[team]
-		if x and not alliesam.DEAD[team] and not self:behindLine(x, z) then
+		if x and not alliesam.DEAD[team] and self:aheadOfLine(x, z) >= 0 then
 			count = count + 1
 			XS[count], ZS[count], TEAMS[count] = x, z, false
 		end

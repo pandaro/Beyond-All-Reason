@@ -456,8 +456,6 @@ describe("SGO military_escort", function()
 			end
 		end)
 
-		-- order 51: the FIGHT to the point of the line closest to the blob, 100 toward it at most, given again once that
-		-- point moves more than LINE_MOVE (150); the farthest a unit went from the line in the line linefight
 	end)
 
 	-- order 56: the line turns toward who attacks it. armpw: 54 metal, range 180 (its arc at 144), engage 429; ENTER
@@ -692,8 +690,8 @@ describe("SGO military_escort", function()
 				local units = M.army(2)
 				M.moveTo(units, 600, 300)
 				local TARGET = M.newBlob(20, 600, 1000, 1000)
-				buildingstm.Passed = function(_, _, z) -- our line at z 600
-					return z < 600
+				buildingstm.Ahead = function(_, _, z) -- our line at z 600
+					return z - 600
 				end
 				hunt(units, TARGET)
 				assert.same({ false, false }, { near(units[1], TARGET, 144), near(units[2], TARGET, 144) })
@@ -714,6 +712,38 @@ describe("SGO military_escort", function()
 			militarytm.army = "line"
 			militarytm:lineFight(LINE, 210)
 			assert.is_true(fights() > 0)
+		end)
+
+		-- order 88 (pandaro): out of a push no order beyond the line, here at z 500; way +z
+		it("an enemy ahead of the line: no order beyond it but in a push", function()
+			buildingstm.wayX, buildingstm.wayZ = 0, 1
+			buildingstm.Ahead = function(_, _, z)
+				return z - 500
+			end
+			local function beyond(army) -- the orders with the point beyond the line, the army in the state army
+				militarytm.army, world.orders = army, {}
+				LINE.fighting, LINE.fightId, LINE.SEEN = true, 99, {}
+				local FAR = M.newBlob(30, 600, 1000, 1000)
+				militarytm.LINE_TARGETS[1], militarytm.lineTargetCount = FAR, 1
+				militarytm.backFrame = -1
+				militarytm.POST_X[0], militarytm.POST_Z[0] = 600, 1000 -- the target of the push
+				for n = 1, 4 do
+					list[n].lineX, list[n].called = nil, nil
+				end
+				militarytm:lineFight(LINE, 200)
+				local count = 0
+				for _, ORDER in ipairs(world.orders) do
+					count = count + (ORDER.params[1][3] > 650 and 1 or 0)
+				end
+				return count
+			end
+			assert.same({ 0, 0, 4 }, { beyond("line"), beyond("back"), beyond("push") })
+			list[1].lineX = nil
+			militarytm:linePlace(list[1], 600, 900, 300) -- of the push
+			assert.equal(900, list[1].lineZ)
+			militarytm.army, list[1].post, list[1].lineX = "line", -3, nil -- a hunt
+			militarytm:linePlace(list[1], 600, 900, 300)
+			assert.same({ 600, 500 }, { list[1].lineX, list[1].lineZ }) -- back onto the line
 		end)
 
 		it("writes the orders in the line linefight", function()
@@ -843,7 +873,7 @@ describe("SGO military_escort", function()
 			end
 		)
 
-		it("the army goes to its places by FIGHT, who goes to it by MOVE (orders 53, 85)", function()
+		it("the army goes to its places by FIGHT, who waits on the line by MOVE (orders 53, 88)", function()
 			postTurn()
 			militarytm.army = "push"
 			setPush(5)
@@ -950,8 +980,8 @@ describe("SGO military_escort", function()
 			assert.equal(1, #M.lines("pushwait why=spots units=2 fighting=no spots=0 estimate=0.00"))
 		end)
 
-		-- order 85 (pandaro: the reinforcements always to the main group); before (order 59) it waited on the line
-		local function joinPush() -- the army pushes at 1200, 1200; the unit 4 new, at 300, 300
+		-- order 88 (the reviewer): the units new while the army pushes wait on the line, and go with the next push
+		it("a unit new while the army pushes goes on the line by MOVE, and is of the army after the push", function()
 			postTurn()
 			frontLine(3)
 			militarytm:pushStart(100)
@@ -960,48 +990,21 @@ describe("SGO military_escort", function()
 			M.moveTo(list, 300, 300, 4, 4)
 			list[4].post = nil -- out of the lab now
 			postTurn()
-			militarytm:turnLines(110)
-			postTurn()
-		end
-
-		local function lastOrder(behaviour) -- the command and x, z of the last order of the unit
-			for n = #world.orders, 1, -1 do
-				local order = world.orders[n]
-				if order.unit == behaviour.id then
-					return { order.commands[1], order.params[1][1], order.params[1][3] }
-				end
-			end
-		end
-
-		it("keeps its spot when the mobile threat goes; a unit new goes to the army by MOVE, not the line", function()
-			joinPush()
 			assert.same({ 0, -2 }, militarytm.POSTS)
-			assert.same({ 1200, 1200 }, { militarytm.POST_X[-2], militarytm.POST_Z[-2] })
 			assert.same({ 0, 0, 0, -2 }, posts())
 			militarytm:turnLines(120)
-			assert.same({ SgoTeam.CMD.MOVE, 1200, 1200 }, lastOrder(list[4]))
-			assert.same({ 3, 1 }, { militarytm.LINES[0].count, militarytm.LINES[-2].count }) -- not in the estimate
-			assert.equal(1, #M.lines("join event=go unit=" .. list[4].id .. " def=armpw army=push x=300 z=300"))
-		end)
-
-		it("a unit new within LINE_MOVE of the army is of it, in its estimate, and fights as the others", function()
-			joinPush()
-			militarytm:turnLines(120)
-			M.moveTo(list, 1200, 1060, 4, 4) -- 140 from the army
-			postTurn()
-			militarytm:turnLines(130)
-			assert.same({ 0, 0, 0, 0 }, posts())
-			assert.equal(
-				1,
-				#M.lines("join event=in unit=" .. list[4].id .. " def=armpw army=push x=1200 z=1060 frames=")
+			local last = nil
+			for _, ORDER in ipairs(world.orders) do
+				last = ORDER.unit == list[4].id and ORDER or last
+			end
+			assert.same(
+				{ SgoTeam.CMD.MOVE, 700, 500 },
+				{ last.commands[1], last.params[1][1], last.params[1][3] } -- the cell closest to the enemy
 			)
+			assert.same({ 3, 1 }, { militarytm.LINES[0].count, militarytm.LINES[-2].count }) -- not in the estimate
+			militarytm:pushEnd(militarytm.LINES[0], "taken", 150, 0)
 			postTurn()
-			militarytm:turnLines(140)
-			assert.same({ 4, nil }, { militarytm.LINES[0].count, militarytm.LINES[-2] })
-			assert.equal(SgoTeam.CMD.FIGHT, lastOrder(list[4])[1])
-			militarytm:pushEnd(militarytm.LINES[0], "taken", 150, 0) -- the army on the line: no post to go to it
-			postTurn()
-			assert.same({ 0 }, militarytm.POSTS)
+			assert.same({ { 0 }, { 0, 0, 0, 0 } }, { militarytm.POSTS, posts() })
 		end)
 
 		-- order 53
