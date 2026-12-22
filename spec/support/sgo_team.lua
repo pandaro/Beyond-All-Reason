@@ -1690,6 +1690,10 @@ function SgoTeam.military()
 				end
 			end
 		end,
+		ai = world.ai, -- for Speed
+		Speed = function(self, ...)
+			return world.env.BlobsAM.Speed(self, ...)
+		end,
 		-- order 84: the hunters of the alliance on a blob, as BlobsAM keeps them
 		HUNTED = {},
 		SetHunters = function(self, ...)

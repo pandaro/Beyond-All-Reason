@@ -349,7 +349,7 @@ describe("SGO tactic_push, the targets", function()
 					local x, z = centre(4, 3)
 					world.blobs.G[1] = M.newBlob(40, x, z, 10) -- far from the cell: not in the estimate
 					local distance = math.sqrt((x - 600) ^ 2 + (z - 600) ^ 2)
-					tactictm.blobSpeed = function()
+					world.ai.blobsam.Speed = function()
 						return distance / 300
 					end
 					world.frame = 600 * 30

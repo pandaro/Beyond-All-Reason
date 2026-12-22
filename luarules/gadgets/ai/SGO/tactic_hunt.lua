@@ -87,20 +87,6 @@ function TacticTM:huntBlob(HUNT, BLOB)
 	HUNT.aimX, HUNT.aimZ = self:MayGo(nil, self.ai.militarytm:huntAim(BLOB)) --never beyond the line (order 90)
 end
 
---the speed of the fastest unit seen in the cells of the blob (0 if none seen)
-function TacticTM:blobSpeed(BLOB)
-	local enemyam, blobsam, grid, speed = self.ai.enemyam, self.ai.blobsam, self.ai.gridgm, 0
-	local SIGHT = enemyam.SIGHT
-	for n = 1, enemyam:InSight() do
-		local SEEN = SIGHT[n]
-		local i = grid:RawPosToIndex(SEEN.x, SEEN.z)
-		if i and not SEEN.UNIT.isImmobile and blobsam:BlobAt("G", i) == BLOB then
-			speed = math.max(speed, SEEN.UNIT.speed or 0)
-		end
-	end
-	return speed
-end
-
 --the hunts going are looked at (they end, or their post moves), then a hunt for every blob past the line in our lane
 --with none, and the units of every hunt (huntUnits); with no line, every hunt ends and none starts
 function TacticTM:huntLook(frame)

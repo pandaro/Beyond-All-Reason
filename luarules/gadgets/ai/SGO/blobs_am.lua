@@ -75,6 +75,20 @@ function BlobsAM:BlobAt(kind, i) --the blob of the kind that holds the cell i, n
 	return self.KINDS[kind].OWNER[i]
 end
 
+--the speed of the fastest unit seen in the cells of the blob of the ground (0 if none seen)
+function BlobsAM:Speed(BLOB)
+	local enemyam, grid, speed = self.ai.enemyam, self.ai.gridgm, 0
+	local SIGHT = enemyam.SIGHT
+	for n = 1, enemyam:InSight() do
+		local SEEN = SIGHT[n]
+		local i = grid:RawPosToIndex(SEEN.x, SEEN.z)
+		if i and not SEEN.UNIT.isImmobile and self:BlobAt("G", i) == BLOB then
+			speed = math.max(speed, SEEN.UNIT.speed or 0)
+		end
+	end
+	return speed
+end
+
 function BlobsAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end

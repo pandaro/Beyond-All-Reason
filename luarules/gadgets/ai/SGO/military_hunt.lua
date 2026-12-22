@@ -198,7 +198,7 @@ end
 --the ones of the other teams of the alliance on the blob count, and ours go in its account (BlobsAM:SetHunters)
 function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local tactictm = self.ai.tactictm
-	local speed = HUNT.passed and tactictm:blobSpeed(BLOB) or 0
+	local speed = HUNT.passed and self.ai.blobsam:Speed(BLOB) or 0
 	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed, HUNT.passed, BLOB.id)
 	local HUNTERS, old, blobsam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.blobsam
 	HUNTERS.others, HUNTERS.otherCount = blobsam:Hunters(BLOB.id, self.teamId)

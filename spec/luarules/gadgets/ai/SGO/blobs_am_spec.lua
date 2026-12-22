@@ -132,6 +132,24 @@ describe("SGO BlobsAM", function()
 			assert.same({ x = 896, z = 128 }, FREE.POS)
 		end)
 
+		it("knows the speed of a blob: its fastest unit in sight, 0 with none", function()
+			local DEFS, ids = world.DEFS, world.ids
+			DEFS[ids.tank].speed, DEFS[ids.con].speed = 50, 70
+			DEFS[ids.hover].speed, DEFS[ids.hat].speed = 90, 200
+			seen(10, "tank", 1)
+			seen(11, "con", 2)
+			seen(12, "hat", 2) -- it does not move
+			onRadar(13, "tank", 8)
+			seen(14, "hover", 14) -- another blob
+			round()
+			assert.equal(blobAt("G", 1), blobAt("G", 2))
+			assert.same({ 70, 0, 90 }, {
+				blobsam:Speed(blobAt("G", 1)),
+				blobsam:Speed(blobAt("G", 8)), -- a dot
+				blobsam:Speed(blobAt("G", 14)),
+			})
+		end)
+
 		it("leaves out an object, and what is not counted yet or out of the map", function()
 			seen(10, "hat", 1)
 			seen(11, "tank", 2)

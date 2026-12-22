@@ -74,8 +74,8 @@ shard_include("utility")
 --  trust = 1 - the age of what we know of the cell (ScoutedAM:Age; 0 if its centre is in our sight or radar now, as
 --  ScoutedAM:Known: order 68), (1 - age / the time of the game) * arrival / (arrival + age), from 0 to 1 (order 73,
 --  pandaro: a cell never seen is 0; arrival = the seconds the closest enemy army takes to come there (the closest
---  blob of the ground that hits the ground, its distance over its speed: blobSpeed); 1 with no enemy army known, or
---  one with no speed known);
+--  blob of the ground that hits the ground, its distance over its speed: BlobsAM:Speed); 1 with no enemy army
+--  known, or one with no speed known);
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate;
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
 --  that fight: pushEstimate) * trust. It is tried over StartAt (order 75: 2 (1 - boldness), was 1), at ENTER at
@@ -534,7 +534,7 @@ function TacticTM:pushEstimate(LINE, x, z)
 end
 
 --the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
---if its speed is not known. The speeds of the blobs kept in BLOB_SPEED for a vote
+--if its speed is not known. The speeds of the blobs (BlobsAM:Speed) kept in BLOB_SPEED for a vote
 function TacticTM:enemyArrival(x, z)
 	local best, least = nil, HUGE ---@type table?, number
 	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
@@ -548,7 +548,7 @@ function TacticTM:enemyArrival(x, z)
 	end
 	local speed = self.BLOB_SPEED[best.id]
 	if not speed then
-		speed = self:blobSpeed(best)
+		speed = self.ai.blobsam:Speed(best)
 		self.BLOB_SPEED[best.id] = speed
 	end
 	return speed > 0 and mathSqrt(least) / speed or nil

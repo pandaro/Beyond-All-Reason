@@ -75,7 +75,7 @@ describe("SGO military_hunt", function()
 		world.ai.builderstm.InBase = function()
 			return inBase
 		end
-		tactictm.blobSpeed = function()
+		world.ai.blobsam.Speed = function()
 			return speed
 		end
 		world.env.DebugGM.BLACKBOX = true
