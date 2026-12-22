@@ -1,9 +1,9 @@
 --where a bot of the enemy comes (order 57; order 57-bis, pandaro: without the home). Methods of StaticAM (static_am.lua).
 --On the ground of a bot: closed cells, the ones with the centre in the range on the ground of a tower of the alliance,
---finished, under way or promised (as closedChanged, without the exception of InBases). From the starts of the enemy
---teams alive known (without them, the mirror of ours through the middle of the map, as the line), the cells a bot
---reaches without entering a closed cell: reached (Reached, the light of a spot). Made again only when the closed cells
---or the enemy starts alive change
+--finished, under way or promised (shutCells); the free paths take of them the ones out of the bases (closedChanged).
+--From the starts of the enemy teams alive known (without them, the mirror of ours through the middle of the map, as the
+--line), the cells a bot reaches without entering a closed cell: reached (Reached, the light of a spot). Made again only
+--when the closed cells or the enemy starts alive change
 
 local TURRET_KEY = "turret"
 
@@ -55,9 +55,8 @@ local function unmark(LAYER, LIST)
 	end
 end
 
---every turn: the closed cells and the starts; with one of them changed the reached cells again
+--every turn, after shutCells: the starts; with them or the closed cells changed the reached cells again
 function StaticAM:reachLook(GROUND)
-	self:shutCells()
 	self:reachFrom(GROUND)
 	if not sameList(self.SHUT_LIST, self.OLD_SHUT) or not sameList(self.REACH_FROM, self.OLD_FROM) then
 		copy(self.SHUT_LIST, self.OLD_SHUT)
@@ -66,7 +65,7 @@ function StaticAM:reachLook(GROUND)
 	end
 end
 
---the closed cells in SHUT, SHUT_LIST (see the top)
+--every turn, before closedChanged and reachLook: the closed cells in SHUT, SHUT_LIST (see the top)
 function StaticAM:shutCells()
 	local SHUT, LIST, alliesam = self.SHUT, self.SHUT_LIST, self.ai.alliesam
 	unmark(SHUT, LIST)

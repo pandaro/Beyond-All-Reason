@@ -25,7 +25,6 @@ local BORDER = 2 --@tune 1 4 TEMPORARY, cells: a choke outside our territory thi
 local COVER_WEIGHT = 120 --@tune 60 240 TEMPORARY: what a step into the cell with most cover adds, 10 straight steps; the others less
 local FAR = Toolbox.MAX_VERSION --a cell that no path reaches
 local FAR_CELLS = 65535 --of the distances to our territory: no territory at all
-local TURRET_KEY = "turret" --the key of AlliesAM of the towers
 --the frames of a line [SGO static] for every ally team (5, 10 and 20 minutes), with DebugGM.LINES.staticStats
 local STATS_FRAMES = { 9000, 18000, 36000 } ---@type integer[]
 local CHANNEL = DebugGM.CHANNELS.staticam ---@type integer of the drawings
@@ -103,6 +102,7 @@ function StaticAM:Update()
 		if self.stale or self.ai.coveram.version ~= self.coverVersion then
 			self:penetrate(GROUND)
 		end
+		self:shutCells()
 		if self:closedChanged() or self.freeStale then
 			self:freePaths(GROUND)
 		end
@@ -501,8 +501,9 @@ end
 
 -- the free paths (order 54, see the top)
 
---the starts of the teams alive in BASE_X, BASE_Z, the closed cells in NEXT_CLOSED; true if they are not the ones of the
---last free paths, and then they are
+--the starts of the teams alive in BASE_X, BASE_Z, the closed cells in NEXT_CLOSED: the cells in the range of the towers
+--(SHUT_LIST, made just before by shutCells) out of the bases; true if they are not the ones of the last free paths, and
+--then they are
 function StaticAM:closedChanged()
 	local XS, ZS = self.BASE_X, self.BASE_Z
 	Toolbox.ClearTail(XS, 0)
@@ -519,18 +520,12 @@ function StaticAM:closedChanged()
 		NEXT:Set(LIST[n], 0)
 		LIST[n] = nil
 	end
-	local alliesam = self.ai.alliesam
-	for _, team in ipairs(alliesam.TEAMS) do
-		for _, CARD in ipairs(alliesam:List(team, TURRET_KEY)) do
-			if CARD.x then
-				self:close(CARD.x, CARD.z, CARD.UNIT.RANGE.G)
-			end
-		end
-	end
-	local DEFS = self.ai.armygm.DEFS
-	for _, PROMISE in pairs(alliesam.PROMISE_OF) do
-		if PROMISE.tower then
-			self:close(PROMISE.x, PROMISE.z, DEFS[PROMISE.tower].RANGE.G)
+	local CELLS = self.ai.gridgm.CELLS
+	for _, i in ipairs(self.SHUT_LIST) do
+		local POS = CELLS[i].POS
+		if not self:InBases(POS.x, POS.z) then
+			NEXT:Set(i, 1)
+			LIST[#LIST + 1] = i
 		end
 	end
 	local OLD, changed = self.CLOSED, #LIST ~= #self.CLOSED_LIST
@@ -542,28 +537,6 @@ function StaticAM:closedChanged()
 		self.CLOSED_LIST, self.NEXT_CLOSED_LIST = LIST, self.CLOSED_LIST
 	end
 	return changed
-end
-
-function StaticAM:close(x, z, range) --the cells out of the bases whose centre is within range of x, z in NEXT_CLOSED
-	local grid, NEXT, LIST = self.ai.gridgm, self.NEXT_CLOSED, self.NEXT_CLOSED_LIST
-	local here = range > 0 and grid:RawPosToIndex(x, z)
-	if not here then
-		return
-	end
-	local X, Z = grid:IndexToGrid(here)
-	local R = math.ceil(range / grid.gridSize)
-	for cellX = math.max(1, X - R), math.min(grid.gridSideX, X + R) do
-		for cellZ = math.max(1, Z - R), math.min(grid.gridSideZ, Z + R) do
-			local i = grid:GridToIndex(cellX, cellZ)
-			local POS = grid.CELLS[i].POS
-			if NEXT:Get(i) == 0 and (POS.x - x) ^ 2 + (POS.z - z) ^ 2 <= range * range then
-				if not self:InBases(POS.x, POS.z) then
-					NEXT:Set(i, 1)
-					LIST[#LIST + 1] = i
-				end
-			end
-		end
-	end
 end
 
 --a search with PathGM:Dijkstra from the entries on the cells not closed: the free path to every base target
