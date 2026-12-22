@@ -889,7 +889,7 @@ describe("SGO CommanderB (order 49)", function()
 			statictm.Vote = function()
 				return 0
 			end
-			builderstm.RadarPlace = function()
+			world.ai.placementtm.RadarPlace = function()
 				return nil
 			end
 			world.ai.managementtm.RadarEconomy = function()
@@ -990,7 +990,7 @@ describe("SGO CommanderB (order 49)", function()
 				return false
 			end
 			local RADAR = { "mex", 1900, 1900 } -- out of the area: no radar
-			builderstm.RadarPlace = function()
+			world.ai.placementtm.RadarPlace = function()
 				return RADAR[1], RADAR[2], RADAR[3], 2000, 0.5
 			end
 			builderstm.tryOutpost = function(_, unit)
@@ -1018,7 +1018,7 @@ describe("SGO CommanderB (order 49)", function()
 			world.ai.placementtm.PlaceInCell = function()
 				return 5, 750, 384
 			end
-			builderstm.RadarPlace = function()
+			world.ai.placementtm.RadarPlace = function()
 				return "mex", 850, 384, 2000, 0.5
 			end
 			builderstm.tryOutpost = function(_, unit)

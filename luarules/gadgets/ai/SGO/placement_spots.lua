@@ -4,16 +4,11 @@
 
 local ROAD_CHOICES = 3 --@tune 2 6 the closest spots in a straight line whose path is measured: the closest by road is taken
 local LAB_KEY = "factory" --the labs in the lists of AlliesAM: their category of ArmyGM
---the user (order 32): no spot in the neutral territory where we do not know: not in radar nor in sight now and not seen
---in the last KNOWN_AGE frames (ScoutedAM:Known): the contested spots and the radar of the push (order 43: no more in
---keepArea)
-local KNOWN_AGE = 1800 --@tune 900 3600
 --order 44 (pandaro): elmos between two towers of different types, the radius of their explosion (TowerRoom)
 local TOWER_APART = 130 --@tune 60 260
 --order 45 (pandaro): the part of its range between two towers of the same type on the ground (TowerRoom)
 local SAME_APART = 0.5 --@tune 0.3 1
 PlacementTM.ROAD_CHOICES = ROAD_CHOICES --for the help of BuildersTM, that measures the road the same way
-PlacementTM.KNOWN_AGE = KNOWN_AGE --for the radar of the push (BuildersTM:pushRadar)
 
 function PlacementTM:initSpots() --tables used again by every call
 	self.SPOT_LIST = {} ---@type integer[] the spots that BuildingsTM gives
@@ -218,7 +213,7 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 end
 
 --of the first count spots of the list, in order, the ones where the team may work (BuildingsTM:MayWork, order 43: the
---territory, known and ourSide are not asked any more)
+--territory, if we know the place and if it is on our side are not asked any more)
 function PlacementTM:keepArea(SPOTS, count)
 	local buildingstm, kept = self.ai.buildingstm, 0 ---@type table, integer
 	for n = 1, count do
@@ -230,22 +225,6 @@ function PlacementTM:keepArea(SPOTS, count)
 	end
 	Toolbox.ClearTail(SPOTS, kept)
 	return kept
-end
-
---the revisore (order 35): x, z is closer to the middle of our base than to the start of every enemy team alive
---(EnemyAM.STARTS); false without a base
-function PlacementTM:ourSide(x, z, baseX, baseZ)
-	if not baseX then
-		return false
-	end
-	local enemyam = self.ai.enemyam
-	local ours = (x - baseX) ^ 2 + (z - baseZ) ^ 2
-	for team, START in pairs(enemyam.STARTS or {}) do
-		if not enemyam.DEAD[team] and (x - START.x) ^ 2 + (z - START.z) ^ 2 <= ours then
-			return false
-		end
-	end
-	return true
 end
 
 function PlacementTM:closestByRoad(builder, x, z, count) --the place in SPOT_LIST of the closest by road of the first count

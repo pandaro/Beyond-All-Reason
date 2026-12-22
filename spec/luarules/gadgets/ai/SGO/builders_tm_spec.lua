@@ -1695,7 +1695,7 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm.Extractor = function(_, k)
 				return MEXES[2 * k - 1], MEXES[2 * k], true
 			end
-			builderstm.pushRadar = function()
+			world.ai.placementtm.pushRadar = function()
 				return nil
 			end
 			world.ai.alliesam.TEAMS = { SgoTeam.TEAM }
@@ -1704,14 +1704,14 @@ describe("SGO BuildersTM and BuildersB", function()
 		end)
 
 		it("is worth 0 under the reach, 1 just out of it, 0 at twice it", function()
-			assert.are.equal(0, (builderstm:radarValue(300 + 199, 300, 200)))
-			assert.are.equal(1, (builderstm:radarValue(300 + 200, 300, 200)))
-			assert.are.equal(0.5, (builderstm:radarValue(300 + 300, 300, 200)))
-			assert.are.equal(0, (builderstm:radarValue(300 + 400, 300, 200)))
+			assert.are.equal(0, (world.ai.placementtm:radarValue(300 + 199, 300, 200)))
+			assert.are.equal(1, (world.ai.placementtm:radarValue(300 + 200, 300, 200)))
+			assert.are.equal(0.5, (world.ai.placementtm:radarValue(300 + 300, 300, 200)))
+			assert.are.equal(0, (world.ai.placementtm:radarValue(300 + 400, 300, 200)))
 		end)
 
 		it("two places: the one closest to the reach wins", function()
-			assert.are.same({ "mex", 550, 300, 250, 0.75 }, { builderstm:RadarPlace(ids.armrad) })
+			assert.are.same({ "mex", 550, 300, 250, 0.75 }, { world.ai.placementtm:RadarPlace(ids.armrad) })
 		end)
 
 		it("two builders: only one makes it", function()
@@ -1723,7 +1723,7 @@ describe("SGO BuildersTM and BuildersB", function()
 
 		it("the radar of the base dead: that one first", function()
 			SgoTeam.dead(world, 70)
-			assert.are.equal("base", (builderstm:RadarPlace(ids.armrad)))
+			assert.are.equal("base", (world.ai.placementtm:RadarPlace(ids.armrad)))
 			assert.is_true(builderstm:staticRadar(builder))
 			assert.are.same({ "radar", -ids.armrad }, { builder.job, (orderOf(20)) })
 			assert.matches("radar who=base kind=base unit=20", world.echoes[#world.echoes])
@@ -2260,11 +2260,11 @@ describe("SGO BuildersTM and BuildersB", function()
 			buildingstm.Line = function()
 				return { 700 }, { 600 }, 1
 			end
-			local x, z = builderstm:pushRadar(ids.armrad, 1000)
+			local x, z = world.ai.placementtm:pushRadar(ids.armrad, 1000)
 			assert.is_true(x <= 700 and z <= 600 and x > 600) -- toward the base, by the radius
-			assert.is_nil(builderstm:pushRadar(ids.armrad, 200)) -- it does not cover the spot from there
+			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 200)) -- it does not cover the spot from there
 			world.unknown = {}
-			assert.is_nil(builderstm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
+			assert.is_nil(world.ai.placementtm:pushRadar(ids.armrad, 1000)) -- known: no radar of the push
 		end)
 
 		-- order 91 (pandaro): the antiair in the base and at the front, from the first plane seen, by every builder
