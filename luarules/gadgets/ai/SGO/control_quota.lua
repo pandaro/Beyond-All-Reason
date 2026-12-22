@@ -21,6 +21,8 @@ shard_include("debug_gm")
 --of the metal that may fire at its centre (BalanceParts, the count of the balance of BuildersTM, order 50), 1 with no
 --enemy there (contested: the ones with an enemy). The quotas: held over quota, by team and of the alliance, no cap. The
 --line quota of the black box a minute for every team of SGO here
+--The armies of the two sides (Armies): the metal and the level of ours and of the enemy known, for the boldness of
+--TacticTM (tactic_push.lua)
 
 local QUOTA_FOOT = "bot"
 local REACH_FADE = 1.2 --@tune 1 1.5 pandaro: a unit may fire at a point up to its range on the ground times this (2 vetoed things reasonably near)
@@ -109,6 +111,44 @@ end
 function ControlAM.BalanceParts(B, x, z)
 	local foes = metalAt(B.FOES_X, B.FOES_Z, B.FOES_M, B.FOES_R, B.foesCount, x, z)
 	return foes, metalAt(B.OURS_X, B.OURS_Z, B.OURS_M, B.OURS_R, B.oursCount, x, z)
+end
+
+-- the armies
+
+local function level(UNIT) --of a unit in the tech: 1 to 3, as Players.Facts
+	return math.min(3, math.max(1, math.floor(UNIT.techLevel or 1)))
+end
+
+local function isArmy(UNIT) --a mobile unit that shoots, not a commander; an object too (EnemyAM leaves it out)
+	return not UNIT.isImmobile and (UNIT.maxRange or 0) > 0 and UNIT.category ~= "commander"
+end
+
+--the armies of the two sides now (the boldness of TacticTM), counted again at every call: the advantage, the metal of
+--ours (the armed mobile units of the alliance finished) over it and the army of the enemy known (ArmyMetal and PileMetal
+--of EnemyAM), 0 with none; the tech, our level by metal less the one of the enemy known (LIST and MEMORY), 1 with none
+function ControlAM:Armies()
+	local alliesam, enemyam = self.ai.alliesam, self.ai.enemyam
+	local ours, oursLevel = 0, 0
+	for _, CARD in ipairs(alliesam.ALL) do
+		local UNIT = CARD.UNIT
+		if CARD.finished and UNIT and isArmy(UNIT) then
+			ours, oursLevel = ours + UNIT.metalCost, oursLevel + UNIT.metalCost * level(UNIT)
+		end
+	end
+	local theirs, theirsLevel = 0, 0
+	for _, ENEMY in ipairs(enemyam.LIST) do
+		local UNIT = ENEMY.UNIT
+		if type(UNIT) == "table" and isArmy(UNIT) then
+			theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
+		end
+	end
+	for _, GONE in pairs(enemyam.MEMORY or {}) do
+		local UNIT = GONE.UNIT
+		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
+	end
+	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
+	local oursTech = ours > 0 and oursLevel / ours or 1
+	return ours + army > 0 and ours / (ours + army) or 0, oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 end
 
 -- the territory

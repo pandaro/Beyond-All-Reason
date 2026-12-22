@@ -157,6 +157,26 @@ describe("SGO ControlAM, the territory and the quotas", function()
 		assert.is_true(control:TerritoryCells(0) > 0)
 	end)
 
+	it("counts the armies: our metal over both, our level less the one of the enemy; 0 and 0 with none", function()
+		assert.same({ 0, 0 }, { control:Armies() })
+		local TANK, TANK2 = world.DEFS[world.ids.tank], world.DEFS[world.ids.tank2] -- 100 metal, 400 of level 2
+		local alliesam = world.ally.alliesam
+		alliesam.ALL[1] = { finished = true, UNIT = TANK }
+		alliesam.ALL[2] = { finished = true, UNIT = TANK }
+		alliesam.ALL[3] = { finished = false, UNIT = TANK2 } -- under way
+		alliesam.ALL[4] = { finished = true, UNIT = world.DEFS[world.ids.turret] }
+		alliesam.ALL[5] = { finished = true, UNIT = world.DEFS[world.ids.commander] }
+		alliesam.ALL[6] = { finished = true, UNIT = world.DEFS[world.ids.con] }
+		assert.same({ 1, 0 }, { control:Armies() }) -- no enemy known
+		enemyam.LIST[1] = { id = 90, UNIT = TANK2 }
+		enemyam.LIST[2] = { id = 91 } -- a dot
+		enemyam.MEMORY[92] = { id = 92, UNIT = TANK }
+		enemyam.armyMetal, enemyam.pileMetal, enemyam.pileCount = 400, 100, 1
+		local advantage, tech = control:Armies()
+		assert.near(2 / 7, advantage, 1e-9) -- 200 over 200 + 500
+		assert.near(1 - 9 / 5, tech, 1e-9) -- 400 of level 2 and 100 of level 1
+	end)
+
 	it("counts the alliances at the start: ours and the one of the enemy", function()
 		assert.equal(2, control:Alliances())
 	end)

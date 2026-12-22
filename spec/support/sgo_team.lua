@@ -667,9 +667,9 @@ local function newSpring(world)
 	}
 end
 
--- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
--- on CONTROL, a made-up ControlAM of ai
-local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
+-- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), and the count
+-- of the armies (Armies), the real ones, on CONTROL, a made-up ControlAM of ai
+local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder", "Armies" }
 local function withPlaces(world, ai, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")

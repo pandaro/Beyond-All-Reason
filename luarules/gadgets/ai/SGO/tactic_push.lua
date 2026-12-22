@@ -86,8 +86,8 @@ shard_include("utility")
 --  alliances at the start, area the same of the cells (order 83, pandaro: the quotas of the team balanced with the
 --  ones of the alliance; ControlAM:Quotas, control_quota.lua; at par, our half, 0.5); advantage the
 --  metal of the armed mobile units of the alliance finished over it and the army of the enemy known (EnemyAM:ArmyMetal and
---  the pile); cover the cells in our radar or sight over all (ScoutedAM:Covered, asked once a minute: lookBoldness);
---  target 1 with no enemy
+--  the pile), counted with tech by ControlAM:Armies; cover the cells in our radar or sight over all (ScoutedAM:Covered,
+--  asked once a minute: lookBoldness); target 1 with no enemy
 --  there, else 1 - 1 / success, 0 at least; tech the level
 --  of the armed mobile units of the alliance finished, by their metal, less the one of the enemy known (level 1 with
 --  none), from -2 to 2 (pandaro: a T2 alone weighs little). No signal of the enemy labs (order 69, pandaro: two labs
@@ -586,44 +586,15 @@ function TacticTM:pushExitAt(T)
 	return T.exitAt
 end
 
-local function level(UNIT) --of a unit in the tech: 1 to 3, as Players.Facts
-	return mathMin(3, mathMax(1, math.floor(UNIT.techLevel or 1)))
-end
-
-local function isArmy(UNIT) --a mobile unit that shoots, not a commander (EnemyAM)
-	return not UNIT.isImmobile and (UNIT.maxRange or 0) > 0 and UNIT.category ~= "commander"
-end
-
 --the signals of the boldness but target (see the top), in BOLD; area and cover of the last lookBoldness
 function TacticTM:boldSignals()
-	local BOLD, alliesam, enemyam, controlam = self.BOLD, self.ai.alliesam, self.ai.enemyam, self.ai.controlam
-	local ours, oursLevel = 0, 0
-	for _, CARD in ipairs(alliesam.ALL) do
-		local UNIT = CARD.UNIT
-		if CARD.finished and UNIT and isArmy(UNIT) then
-			ours, oursLevel = ours + UNIT.metalCost, oursLevel + UNIT.metalCost * level(UNIT)
-		end
-	end
-	local theirs, theirsLevel = 0, 0
-	for _, ENEMY in ipairs(enemyam.LIST) do
-		local UNIT = ENEMY.UNIT
-		if type(UNIT) == "table" and isArmy(UNIT) then
-			theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
-		end
-	end
-	for _, GONE in pairs(enemyam.MEMORY or {}) do
-		local UNIT = GONE.UNIT
-		theirs, theirsLevel = theirs + UNIT.metalCost, theirsLevel + UNIT.metalCost * level(UNIT)
-	end
-	local army = enemyam:ArmyMetal() + enemyam:PileMetal()
+	local BOLD, controlam = self.BOLD, self.ai.controlam
+	BOLD.advantage, BOLD.tech = controlam:Armies()
 	local mexQ, areaQ, allyMexQ, allyAreaQ = controlam:Quotas(self.teamId)
 	local alliances = controlam:Alliances()
 	BOLD.mexQ, BOLD.areaQ, BOLD.allyMexQ, BOLD.allyAreaQ = mexQ, areaQ, allyMexQ, allyAreaQ
 	BOLD.mex = mexQ * allyMexQ / alliances
 	BOLD.area = areaQ * allyAreaQ / alliances
-	BOLD.advantage = ours + army > 0 and ours / (ours + army) or 0
-	local oursTech = ours > 0 and oursLevel / ours or 1
-	BOLD.tech = oursTech - (theirs > 0 and theirsLevel / theirs or 1)
 	return BOLD
 end
 
