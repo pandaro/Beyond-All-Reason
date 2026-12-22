@@ -56,7 +56,7 @@ Every module has a scope (its suffix) and one role:
 | `ZonesGM` | global | perceiver | zones (open spaces), chokes between them |
 | `EnemyAM` | ally | perceiver | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen, the intruders published for each team) |
 | `AlliesAM` | ally | perceiver | the register of the units of the ally team, AIs and humans: a card for each unit (below) |
-| `ThreatAM` | ally | perceiver | where the enemies shoot, in metal, by layer |
+| `ThreatAM` | ally | perceiver | where the enemies shoot, in metal, by layer; if our army that arrives first outweighs the enemies at a place (`Outweighs`) |
 | `DamageAM` | ally | perceiver | where our units are hit |
 | `ScoutedAM` | ally | perceiver | when every cell was last seen, and the part of the map not seen for a while |
 | `CoverAM` | ally | perceiver | what our turrets cover |

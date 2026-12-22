@@ -41,7 +41,7 @@
 --Who may fire there (order 50, pandaro, in place of BALANCE_REACH): a unit or a tower is worth its whole metal at a point
 --within its range on the ground, then less in a straight line, to 0 at its range times REACH_FADE (reachPart, of ControlAM). The
 --balance of a cell (order 46, pandaro): the metal of the enemies that may fire at its centre, the mobile ones of the
---ground known (EnemyAM, the dots of the radar too, as in PlacementTM:Outweighs, with the range ThreatAM.UNKNOWN_RANGE)
+--ground known (EnemyAM, the dots of the radar too, as in ThreatAM:Outweighs, with the range ThreatAM.UNKNOWN_RANGE)
 --and the known enemy towers of the ground, over ours (the army of the ground of the alliance, finished, and its towers
 --of the ground finished; balanceParts); 0 with no enemy, huge with enemies and none of ours. Under
 --BALANCE_BIG every tower; up to BALANCE_TOP the special one of the side (FactionLists) and the light ones (not big,

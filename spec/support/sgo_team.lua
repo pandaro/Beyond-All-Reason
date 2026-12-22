@@ -691,6 +691,15 @@ local function withCovered(world, ai, SCOUTED)
 	return SCOUTED
 end
 
+-- ThreatAM made up, THREAT, with the real Outweighs on the made-up EnemyAM and AlliesAM
+local function withOutweighs(world, ai, THREAT)
+	if not world.env.ThreatAM then
+		world.env.VFS.Include(ROOT .. "SGO/threat_am.lua")
+	end
+	THREAT.ai, THREAT.Outweighs = ai, world.env.ThreatAM.Outweighs
+	return THREAT
+end
+
 local function newAI(world)
 	local ai = {
 		id = SgoTeam.TEAM,
@@ -736,7 +745,7 @@ local function newAI(world)
 			return WRECK[1], WRECK[2]
 		end,
 	}
-	ai.threatam = {
+	ai.threatam = withOutweighs(world, ai, {
 		UNKNOWN_RANGE = 600,
 		-- the layer G of the turrets: world.threat
 		THREAT_STATIC = {
@@ -761,7 +770,7 @@ local function newAI(world)
 			end
 			return COSTS
 		end,
-	}
+	})
 	-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
 	ai.coveram = {
 		version = 0,

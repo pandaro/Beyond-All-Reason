@@ -430,7 +430,7 @@ local function insertByDistance(OUT, DISTANCES, count, k, distance)
 end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it (order 43: no enemy
---tower; mobile enemies only if our army outweighs them, PlacementTM:Outweighs), with no building
+--tower; mobile enemies only if our army outweighs them, ThreatAM:Outweighs), with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
 --With towers the spots under the fire of an enemy tower too (order 50, CommanderB:expand).
@@ -450,7 +450,7 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
 			static, mobile = threatam:ThreatParts(UNIT, i)
 		end
 		local safe = (towers or static <= 0)
-			and (mobile <= 0 or self.ai.placementtm:Outweighs(UNIT, x, z, spot.x, spot.z))
+			and (mobile <= 0 or self.ai.threatam:Outweighs(self.teamId, UNIT, x, z, spot.x, spot.z))
 		if i and safe and not self:spotTaken(UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)

@@ -396,6 +396,67 @@ describe("SGO ThreatAM", function()
 		end)
 	end)
 
+	describe("Outweighs", function() -- a builder of the team 1 goes 1000 elmos to the east
+		local ours ---@type table[]
+
+		before_each(function()
+			ours = {}
+			world.ally.alliesam = { ALL = ours }
+		end)
+
+		local function outweighs()
+			return threatam:Outweighs(1, { speed = 100 }, 0, 100, 1000, 100) -- 10 seconds
+		end
+
+		local function enemy(x, z, UNIT)
+			table.insert(enemyam.LIST, { x = x, z = z, UNIT = UNIT })
+		end
+
+		local function army(unitID, team, x, SET)
+			local UNIT = { metalCost = 300, speed = 50, RANGE = { G = 300 }, mtype = "bot" }
+			for key, value in pairs(SET or {}) do
+				UNIT[key] = value
+			end
+			world:place(unitID, "tank", team, LAND)
+			world.units[unitID].x, world.units[unitID].z = x, 100
+			table.insert(ours, { id = unitID, team = team, UNIT = UNIT, finished = true })
+		end
+
+		it("is true with no enemy that reaches the place or the road", function()
+			assert.is_true(outweighs())
+			enemy(500, 501, { metalCost = 200, RANGE = { G = 400 } })
+			enemy(500, 100, { metalCost = 200, RANGE = { G = 0 } })
+			assert.is_true(outweighs())
+		end)
+
+		it("weighs an enemy on the road against our army that arrives first, of our team only", function()
+			enemy(500, 500, { metalCost = 200, RANGE = { G = 400 } })
+			assert.is_false(outweighs())
+			army(30, 1, 499) -- after the builder
+			army(31, 2, 900) -- of an ally
+			army(32, 1, 900, { isBuilder = true })
+			army(33, 1, 900, { isImmobile = true })
+			army(34, 1, 900, { mtype = "air" })
+			assert.is_false(outweighs())
+			army(35, 1, 501)
+			assert.is_true(outweighs())
+			enemy(1000, 100, { metalCost = 100, RANGE = { G = 400 } }) -- as much as ours: not more
+			assert.is_false(outweighs())
+		end)
+
+		it("counts a dot of the radar within 600 elmos", function()
+			enemyam.DotMetal = function()
+				return 150
+			end
+			enemy(1000, 701)
+			assert.is_true(outweighs())
+			enemy(1000, 700)
+			assert.is_false(outweighs())
+			army(30, 1, 900)
+			assert.is_true(outweighs())
+		end)
+	end)
+
 	it("draws only when asked, once a round, the cells with threat", function()
 		seen(10, "tank", LAND)
 		seen(20, "torpedoes", DEEP)
