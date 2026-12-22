@@ -23,7 +23,7 @@ MilitaryTM.ENTER, MilitaryTM.EXIT, MilitaryTM.QUIET_FRAMES = ENTER, EXIT, QUIET_
 MilitaryTM.WALL_COVER = WALL_COVER
 MilitaryTM.MIN_ENGAGE = MIN_ENGAGE
 
-local KINDS = { "STATIC", "G", "A", "S" } --of BlobsAM
+local KINDS = { "STATIC", "G", "A", "S" } --of EnemyAM
 
 local spGetGameFrame = Spring.GetGameFrame
 local mathSqrt = math.sqrt
@@ -91,7 +91,7 @@ function MilitaryTM:addTurrets(FIGHT, x, z, layer)
 end
 
 --the blob is in the fight at x, z: within circle of it (Circle), the radius of the blob too, and, of a blob with
---buildings, their longest range on layer (BlobsAM, KNOWN.RANGE: decision 85, a turret that reaches us is in the fight;
+--buildings, their longest range on layer (EnemyAM, KNOWN.RANGE: decision 85, a turret that reaches us is in the fight;
 --nil: G); the range of the mobile blobs does not count
 function MilitaryTM:inFight(BLOB, x, z, circle, layer)
 	local reach = circle + BLOB.radius + BLOB.KNOWN.RANGE[layer or "G"]
@@ -115,12 +115,12 @@ function MilitaryTM:arriving(BLOB, x, z, circle)
 end
 
 --the blobs of the enemy in the fight at x, z, and TARGET wherever it is: the metal of what of them hits layer, the
---units seen (BlobsAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT)
+--units seen (EnemyAM, KNOWN.THREAT) and the dots of the radar (GUESS.THREAT)
 function MilitaryTM:addEnemies(FIGHT, x, z, TARGET, layer)
-	local blobsam, circle = self.ai.blobsam, FIGHT.radius
+	local enemyam, circle = self.ai.enemyam, FIGHT.radius
 	local blobs, known, metal = 0, 0, 0
 	for k = 1, #KINDS do
-		local BLOBS = blobsam:Blobs(KINDS[k])
+		local BLOBS = enemyam:Blobs(KINDS[k])
 		for n = 1, #BLOBS do
 			local BLOB = BLOBS[n]
 			if BLOB == TARGET or self:inFight(BLOB, x, z, circle, layer) then
@@ -173,9 +173,9 @@ end
 --an enemy blob that we know of (seen) within the reach of a contact of the squad (contactReach) from its middle, its
 --radius too: a contact
 function MilitaryTM:enemyNear(SQUAD)
-	local reach, blobsam = self:contactReach(SQUAD), self.ai.blobsam
+	local reach, enemyam = self:contactReach(SQUAD), self.ai.enemyam
 	for _, kind in ipairs(KINDS) do
-		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+		for _, BLOB in ipairs(enemyam:Blobs(kind)) do
 			local far = reach + BLOB.radius
 			if BLOB.KNOWN.count > 0 then
 				if Toolbox.DistanceSquared(SQUAD.centreX, SQUAD.centreZ, BLOB.POS.x, BLOB.POS.z) <= far * far then
@@ -212,11 +212,11 @@ end
 
 --the closest enemy blob in the fight of the squad (within its circle of its middle) that hurts its layer; nil if none
 function MilitaryTM:fightEnemy(SQUAD)
-	local x, z, blobsam, circle = SQUAD.centreX, SQUAD.centreZ, self.ai.blobsam, self:Circle(SQUAD)
+	local x, z, enemyam, circle = SQUAD.centreX, SQUAD.centreZ, self.ai.enemyam, self:Circle(SQUAD)
 	local layer = self:layerAt(SQUAD, x, z)
 	local BEST, closest = nil, math.huge ---@type table?, number
 	for _, kind in ipairs(KINDS) do
-		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+		for _, BLOB in ipairs(enemyam:Blobs(kind)) do
 			local hurts = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer] > 0
 			if hurts and self:inFight(BLOB, x, z, circle, layer) then
 				local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)

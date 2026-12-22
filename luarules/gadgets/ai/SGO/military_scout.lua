@@ -51,7 +51,7 @@ local AGGRESS_FRAMES = 450 --@tune 225 900 the timeout of an attack
 local AGGRESS_LEFT = 1800 --@tune 900 3600 frames a prey given up is not attacked again
 local ROUTE_COST = 60 --@tune 24 240 added to a step into a cell within the reach of a blob that shoots (a straight step is 12)
 local ROUTE_MARGIN = 200 --@tune 100 400 elmos beyond the range of a blob where its cells are dearer
-local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (BlobsAM knows the range of buildings)
+local ROUTE_REACH = 400 --@tune 200 800 the least range of a blob for its cells, a mobile one (EnemyAM knows the range of buildings)
 local KINDS = { "STATIC", "G", "S" } --the blobs that make a road dearer
 local LINE_STEP = 256 --elmos between two points of the straight line of a plane looked at for threat
 --the radar planes (T81, LabsTM.ScoutKind): a radar that flies over the front, out of the antiair of the enemy
@@ -489,10 +489,10 @@ end
 --cost in COSTS in the cells within the range of a blob that shoots on the ground (ROUTE_REACH at least) and
 --ROUTE_MARGIN
 function MilitaryTM:BlobCosts(COSTS, cost)
-	local gridgm, blobsam = self.ai.gridgm, self.ai.blobsam
+	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam
 	local CELLS = self.AVOID_CELLS
 	for _, kind in ipairs(KINDS) do
-		for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+		for _, BLOB in ipairs(enemyam:Blobs(kind)) do
 			local KNOWN = BLOB.KNOWN
 			if KNOWN.THREAT.G > 0 or BLOB.GUESS.metal > 0 then
 				local reach = mathMax(KNOWN.RANGE.G, ROUTE_REACH) + ROUTE_MARGIN + BLOB.radius

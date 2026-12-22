@@ -687,7 +687,7 @@ describe("SGO LabsTM and LabsB", function()
 				local defId = Choose(self, rec, purpose)
 				return defId, 5, 77 -- the hunt of the blob 77
 			end
-			world.ai.blobsam.SetOrdered = function() end
+			world.ai.enemyam.SetOrdered = function() end
 			finishLab()
 			assert.are.same({ -ids.armpw }, batches()[1])
 		end)

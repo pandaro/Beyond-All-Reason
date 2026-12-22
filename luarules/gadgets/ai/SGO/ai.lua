@@ -12,8 +12,8 @@ SGO.MScheduler = {}
 SGO.SCHEDULE = {
 	{ "EnemyAM", "Update", 57 },
 	{ "EnemyAM", "UpdateThreat", 57 },
+	{ "EnemyAM", "UpdateBlobs", 57 },
 	{ "AlliesAM", "Update", 57 },
-	{ "BlobsAM", "Update", 57 },
 	{ "EcoAM", "Update", 57 },
 	{ "ControlAM", "Update", 57 },
 	{ "StaticAM", "Update", 57 },

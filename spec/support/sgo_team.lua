@@ -1,6 +1,6 @@
 -- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
--- modules they ask (BuildGM, MapGM, EcoAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
+-- modules they ask (BuildGM, MapGM, EcoAM, PathGM, ControlAM, ScoutedAM, EnemyAM;
 -- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
@@ -916,14 +916,12 @@ local function newAI(world)
 			return 0
 		end,
 	})
-	ai.blobsam = {
-		Blobs = function(_, kind)
-			return world.blobs[kind] or {}
-		end,
-	}
 	-- the enemies seen: world.enemies (ENEMY: UNIT or metal, layer, INDEX) and world.statics (unit ID -> BUILDING)
 	ai.enemyam = withOutweighs(world, ai, {
 		UNKNOWN_RANGE = 600,
+		Blobs = function(_, kind) -- world.blobs: kind -> the blobs
+			return world.blobs[kind] or {}
+		end,
 		-- the layer G of the turrets: world.threat
 		THREAT_STATIC = {
 			G = {
@@ -1175,7 +1173,7 @@ end
 -- waypoints before it), world.blocked(defID, x, z), world.energy and world.storage, world.metal and
 -- world.metalStorage, world.flows (resource -> the rest of GetTeamResources), world.history (the samples of
 -- GetTeamStatsHistory: frame, metalProduced...), the enemies seen (world.enemies, world.statics: see ai.enemyam),
--- world.blobs (kind -> the blobs of BlobsAM) and world.points (of ControlAM); what the AI ordered
+-- world.blobs (kind -> the blobs of EnemyAM) and world.points (of ControlAM); what the AI ordered
 -- (world.orders: unit, commands, params, options; none, and GiveOrder false, while world.refuseOrders) and echoed. The modules are made with load.
 ---@param spots table[]? the metal spots: x, y, z
 ---@return table world
@@ -1664,7 +1662,7 @@ function SgoTeam.military()
 		return world.grid:GridToIndex(X, Z)
 	end
 
-	-- a blob as BlobsAM makes it: the metal of what it holds that hits the layer G (as armpw), and where: against a
+	-- a blob as EnemyAM makes it: the metal of what it holds that hits the layer G (as armpw), and where: against a
 	-- squad the estimate is its metal over threat
 	function M.newBlob(id, x, z, threat)
 		return {
@@ -1685,47 +1683,33 @@ function SgoTeam.military()
 	SgoTeam.load(world)
 	-- the modules of the ally team that MilitaryTM asks
 	world.blobs, world.points, world.ages = { STATIC = {}, G = {}, A = {}, S = {} }, {}, {}
-	world.ai.blobsam = {
-		Blobs = function(_, kind)
-			return world.blobs[kind]
-		end,
-		BlobByID = function(_, id)
-			for _, list in pairs(world.blobs) do
-				for _, BLOB in ipairs(list) do
-					if BLOB.id == id then
-						return BLOB
-					end
-				end
-			end
-		end,
-		-- a blob holds the cell of its centre
-		BlobAt = function(_, kind, i)
-			for _, BLOB in ipairs(world.blobs[kind]) do
-				if world.grid:RawPosToIndex(BLOB.POS.x, BLOB.POS.z) == i then
+	world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
+	-- the blobs of the world, on the fake EnemyAM that is there; and its own methods for the speed and for the hunters of
+	-- the alliance on a blob (order 84)
+	local enemyam = world.ai.enemyam
+	enemyam.ai, enemyam.HUNTED = world.ai, {}
+	for _, name in ipairs({ "Speed", "SetHunters", "Hunters", "SetOrdered", "hunted" }) do
+		enemyam[name] = world.env.EnemyAM[name]
+	end
+	function enemyam:Blobs(kind)
+		return world.blobs[kind]
+	end
+	function enemyam:BlobByID(id)
+		for _, list in pairs(world.blobs) do
+			for _, BLOB in ipairs(list) do
+				if BLOB.id == id then
 					return BLOB
 				end
 			end
-		end,
-		ai = world.ai, -- for Speed
-		Speed = function(self, ...)
-			return world.env.BlobsAM.Speed(self, ...)
-		end,
-		-- order 84: the hunters of the alliance on a blob, as BlobsAM keeps them
-		HUNTED = {},
-		SetHunters = function(self, ...)
-			return world.env.BlobsAM.SetHunters(self, ...)
-		end,
-		Hunters = function(self, ...)
-			return world.env.BlobsAM.Hunters(self, ...)
-		end,
-		SetOrdered = function(self, ...)
-			return world.env.BlobsAM.SetOrdered(self, ...)
-		end,
-		hunted = function(self, ...)
-			return world.env.BlobsAM.hunted(self, ...)
-		end,
-	}
-	world.env.VFS.Include(ROOT .. "SGO/blobs_am.lua")
+		end
+	end
+	function enemyam:BlobAt(kind, i) -- a blob holds the cell of its centre
+		for _, BLOB in ipairs(world.blobs[kind]) do
+			if world.grid:RawPosToIndex(BLOB.POS.x, BLOB.POS.z) == i then
+				return BLOB
+			end
+		end
+	end
 	world.ai.controlam = withPlaces(world, world.ai, {
 		VERSION = { G = 0 },
 		Points = function()

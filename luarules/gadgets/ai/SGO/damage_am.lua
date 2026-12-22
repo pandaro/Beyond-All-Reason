@@ -233,11 +233,11 @@ function DamageAM:bbHit(unitID, team, UNIT, x, z, ATTACKER, amount)
 	DebugGM.BB(frame, team, "hit", text)
 end
 
---the building that hit was in a blob of buildings with units seen (BlobsAM, KNOWN.count > 0): 1, else 0
+--the building that hit was in a blob of buildings with units seen (EnemyAM, KNOWN.count > 0): 1, else 0
 function DamageAM:towerKnown(attackerID)
 	local x, _, z = spGetUnitPosition(attackerID)
 	local i = x and self.ai.gridgm:RawPosToIndex(x, z)
-	local BLOB = i and self.ai.blobsam and self.ai.blobsam:BlobAt("STATIC", i)
+	local BLOB = i and self.ai.enemyam and self.ai.enemyam:BlobAt("STATIC", i)
 	return BLOB and BLOB.KNOWN.count > 0 and 1 or 0
 end
 

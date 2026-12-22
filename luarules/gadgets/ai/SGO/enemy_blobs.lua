@@ -2,7 +2,8 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
 
-BlobsAM = class(Module) --the enemies in lumps: the mobile ones by layer, and all that is immobile in one kind
+--the enemies in lumps, methods of EnemyAM: the mobile ones by layer, and all that is immobile in one kind; made in
+--UpdateBlobs, a turn of its own in the calendar (ai.lua)
 
 local LAYERS = Toolbox.LAYERS ---@type string[]
 local THREAT_LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
@@ -14,38 +15,25 @@ local STATIC = "STATIC" --the kind of the immobile ones: the others are the laye
 local GROUND = "G"
 local OTHER_LAYERS = { "A", "S" } ---@type string[]
 local ROUND = 6 --@tune 3 12
-local CHANNEL = DebugGM.CHANNELS.blobsam ---@type integer of the drawings
+local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 
-function BlobsAM:Name()
-	return "BlobsAM"
-end
-
-function BlobsAM:internalName()
-	return "blobsam"
-end
-
-function BlobsAM:Scope()
-	return "ally"
-end
-
-function BlobsAM:Init()
-	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
+function EnemyAM:initBlobs()
 	self:kinds()
 	self:resetBlobs()
 	self.blobsPlace = 0 ---@type integer the place in the round of the last step
 	self.blobsStepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
-	self.blobsStaticVersion = 0 ---@type integer the one of EnemyAM that the immobile blobs were made from
+	self.blobsStaticVersion = 0 ---@type integer the staticVersion that the immobile blobs were made from
 end
 
-function BlobsAM:Update() --what changes at every turn, then the steps owed since the last one
+function EnemyAM:UpdateBlobs() --what changes at every turn, then the steps owed since the last one
 	self:lookBlobs()
 	for _ = 1, Schedule.Steps(self, "blobsStepFrame", self.game:Frame()) do
 		self:blobsStep()
 	end
 end
 
-function BlobsAM:lookBlobs() --the immobile ones when they changed, and the ground
-	local version = self.ai.enemyam.staticVersion
+function EnemyAM:lookBlobs() --the immobile ones when they changed, and the ground
+	local version = self.staticVersion
 	if version ~= self.blobsStaticVersion then --only when they changed
 		self.blobsStaticVersion = version
 		self:makeStatics()
@@ -53,13 +41,11 @@ function BlobsAM:lookBlobs() --the immobile ones when they changed, and the grou
 	self:makeMobiles(GROUND)
 end
 
-function BlobsAM:blobsStep() --a kind of the other layers, or the drawings, or nothing
+function EnemyAM:blobsStep() --a kind of the other layers, or nothing
 	self.blobsPlace = self.blobsPlace % ROUND + 1
 	local layer = OTHER_LAYERS[self.blobsPlace]
 	if layer then
 		self:makeMobiles(layer)
-	elseif self.blobsPlace == #OTHER_LAYERS + 1 then
-		self:DrawDebug()
 	end
 end
 
@@ -67,19 +53,19 @@ end
 
 --the blobs of a kind (G, A, S or STATIC), the one with more cells first. CAUTION: the list and its blobs are used again:
 --keep the id, not the blob
-function BlobsAM:Blobs(kind)
+function EnemyAM:Blobs(kind)
 	return self.KINDS[kind].BLOBS
 end
 
-function BlobsAM:BlobAt(kind, i) --the blob of the kind that holds the cell i, nil if none
+function EnemyAM:BlobAt(kind, i) --the blob of the kind that holds the cell i, nil if none
 	return self.KINDS[kind].OWNER[i]
 end
 
 --the speed of the fastest unit seen in the cells of the blob of the ground (0 if none seen)
-function BlobsAM:Speed(BLOB)
-	local enemyam, grid, speed = self.ai.enemyam, self.ai.gridgm, 0
-	local SIGHT = enemyam.SIGHT
-	for n = 1, enemyam:InSight() do
+function EnemyAM:Speed(BLOB)
+	local grid, speed = self.ai.gridgm, 0
+	local SIGHT = self.SIGHT
+	for n = 1, self:InSight() do
 		local SEEN = SIGHT[n]
 		local i = grid:RawPosToIndex(SEEN.x, SEEN.z)
 		if i and not SEEN.UNIT.isImmobile and self:BlobAt("G", i) == BLOB then
@@ -89,13 +75,13 @@ function BlobsAM:Speed(BLOB)
 	return speed
 end
 
-function BlobsAM:BlobByID(id) --nil if it is gone
+function EnemyAM:BlobByID(id) --nil if it is gone
 	return self.BY_ID[id]
 end
 
 --order 84: the hunters of the team on the blob id, their metal and their number (MilitaryTM, military_hunt.lua); the
 --hunts of the teams of the alliance on a blob add up. A blob that goes takes them with it (dropOld)
-function BlobsAM:SetHunters(team, id, metal, count)
+function EnemyAM:SetHunters(team, id, metal, count)
 	local H = self:hunted(id, metal + count)
 	if H then
 		H.METAL[team], H.COUNT[team] = metal, count
@@ -103,14 +89,14 @@ function BlobsAM:SetHunters(team, id, metal, count)
 end
 
 --order 84: the metal of the raiders that the labs of the team make for the blob id (LabsTM), while it is there
-function BlobsAM:SetOrdered(team, id, metal)
+function EnemyAM:SetOrdered(team, id, metal)
 	local H = self:BlobByID(id) and self:hunted(id, metal)
 	if H then
 		H.ORDERED[team] = metal
 	end
 end
 
-function BlobsAM:hunted(id, some) --the account of the blob id; made if some is over 0; nil if none
+function EnemyAM:hunted(id, some) --the account of the blob id; made if some is over 0; nil if none
 	local H = self.HUNTED[id]
 	if not H and some > 0 then
 		H = { METAL = {}, COUNT = {}, ORDERED = {} }
@@ -121,7 +107,7 @@ end
 
 --the metal and the number of the hunters of the alliance on the blob id, but the ones of skipTeam (nil: of all), and the
 --metal of the raiders made for it
-function BlobsAM:Hunters(id, skipTeam)
+function EnemyAM:Hunters(id, skipTeam)
 	local H, metal, count, ordered = self.HUNTED[id], 0, 0, 0
 	if not H then
 		return 0, 0, 0
@@ -139,7 +125,7 @@ end
 
 -- kinds
 
-function BlobsAM:kinds()
+function EnemyAM:kinds()
 	self.KINDS = {} ---@type table<string, table> layer or STATIC -> the blobs and what makes them
 	for _, layer in ipairs(LAYERS) do
 		self.KINDS[layer] = self:newKind(layer, self.ai.gridgm.NEAR)
@@ -147,7 +133,7 @@ function BlobsAM:kinds()
 	self.KINDS[STATIC] = self:newKind(STATIC, self.ai.gridgm.NEIGHBOURS)
 end
 
-function BlobsAM:newKind(name, NEIGHBOURS)
+function EnemyAM:newKind(name, NEIGHBOURS)
 	local KIND = { name = name, NEIGHBOURS = NEIGHBOURS }
 	KIND.CELLS = self.ai.gridgm:NewLayer() --the cells with enemies, no data
 	KIND.BLOBS, KIND.OLD = {}, {} --OLD: the blobs of the time before, only while the new ones are made
@@ -161,7 +147,7 @@ end
 
 -- the blobs, a table for each: used again
 
-function BlobsAM:resetBlobs()
+function EnemyAM:resetBlobs()
 	self.BY_ID = {} ---@type table<integer, table?> id -> BLOB
 	self.SPARE = {} ---@type table[] the blobs to use again
 	self.REGIONS = {} ---@type integer[][] the lists of Regions
@@ -203,33 +189,32 @@ local function resetBlob(BLOB)
 	zeroLayers(GUESS.THREAT) --their metal, by the layers they may hit (Toolbox.DotHits)
 end
 
-function BlobsAM:takeBlob()
+function EnemyAM:takeBlob()
 	local BLOB = table.remove(self.SPARE) or newBlob()
 	resetBlob(BLOB)
 	return BLOB
 end
 
-function BlobsAM:newID()
+function EnemyAM:newID()
 	self.lastID = self.lastID + 1
 	return self.lastID
 end
 
 -- the two makers
 
---where EnemyAM counted them. Order 85 (pandaro): the ground has the units of the memory of EnemyAM too, in the cell of
+--where countMobiles found them. Order 85 (pandaro): the ground has the units of the memory (MEMORY) too, in the cell of
 --their last place, as guessed ones with their metal, everywhere (the reviewer: the hunt starts only past the line, as
 --before); not one whose last place was seen empty (out: in the whole force only, PileMetal), until found again
-function BlobsAM:makeMobiles(layer)
+function EnemyAM:makeMobiles(layer)
 	local KIND = self.KINDS[layer]
-	local enemyam = self.ai.enemyam
 	self:startKind(KIND)
-	for _, ENEMY in ipairs(enemyam.LIST) do
+	for _, ENEMY in ipairs(self.LIST) do
 		if ENEMY.INDEX and ENEMY.layer == layer and not ENEMY.unknownPlace then --no INDEX: out of the map, or not counted yet
 			self:find(KIND, ENEMY)
 		end
 	end
 	if layer == GROUND then
-		self:findMemory(KIND, enemyam)
+		self:findMemory(KIND)
 	end
 	self:regions(KIND)
 	for _, ENEMY in ipairs(self.FOUND) do
@@ -239,18 +224,18 @@ function BlobsAM:makeMobiles(layer)
 		elseif ENEMY.UNIT then
 			self:addKnown(BLOB, ENEMY.UNIT, ENEMY.x, ENEMY.z)
 		else
-			self:addGuess(BLOB, ENEMY, self.ai.enemyam:DotMetal(ENEMY))
+			self:addGuess(BLOB, ENEMY, self:DotMetal(ENEMY))
 		end
 	end
 	self:finishKind(KIND)
 end
 
-function BlobsAM:findMemory(KIND, enemyam) --the units of the memory of the ground, not seen empty
-	local CELLS = enemyam.MEMORY_CELLS
+function EnemyAM:findMemory(KIND) --the units of the memory of the ground, not seen empty
+	local CELLS = self.MEMORY_CELLS
 	for _, i in ipairs(CELLS.LIST) do
 		local IDS = CELLS:Get(i).IDS
 		for n = 1, #IDS do
-			local GONE = enemyam.MEMORY[IDS[n]]
+			local GONE = self.MEMORY[IDS[n]]
 			if GONE and GONE.layer == GROUND and not GONE.out then
 				self:find(KIND, GONE)
 			end
@@ -258,19 +243,18 @@ function BlobsAM:findMemory(KIND, enemyam) --the units of the memory of the grou
 	end
 end
 
-function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar that never moved
+function EnemyAM:makeStatics() --the buildings seen, and the dots of the radar that never moved
 	local KIND = self.KINDS[STATIC]
-	local enemyam = self.ai.enemyam
 	self:startKind(KIND)
-	for _, i in ipairs(enemyam.ENEMY_STATIC.LIST) do
+	for _, i in ipairs(self.ENEMY_STATIC.LIST) do
 		KIND.CELLS:Mark(i)
 	end
-	for _, ENEMY in ipairs(enemyam.UNKNOWN_STATIC) do
+	for _, ENEMY in ipairs(self.UNKNOWN_STATIC) do
 		self:find(KIND, ENEMY)
 	end
 	self:regions(KIND)
-	for _, i in ipairs(enemyam.ENEMY_STATIC.LIST) do
-		self:addBuildings(KIND.OWNER[i], enemyam.ENEMY_STATIC:Get(i).BUILDINGS)
+	for _, i in ipairs(self.ENEMY_STATIC.LIST) do
+		self:addBuildings(KIND.OWNER[i], self.ENEMY_STATIC:Get(i).BUILDINGS)
 	end
 	for _, ENEMY in ipairs(self.FOUND) do
 		self:addGuess(KIND.OWNER[ENEMY.INDEX], ENEMY, ENEMY.metal)
@@ -278,7 +262,7 @@ function BlobsAM:makeStatics() --the buildings seen, and the dots of the radar t
 	self:finishKind(KIND)
 end
 
-function BlobsAM:startKind(KIND) --the blobs become the old ones
+function EnemyAM:startKind(KIND) --the blobs become the old ones
 	KIND.BLOBS, KIND.OLD = KIND.OLD, KIND.BLOBS
 	KIND.OWNER, KIND.OLD_OWNER = KIND.OLD_OWNER, KIND.OWNER
 	KIND.CELLS:Clear()
@@ -286,12 +270,12 @@ function BlobsAM:startKind(KIND) --the blobs become the old ones
 	Toolbox.ClearTail(FOUND, 0)
 end
 
-function BlobsAM:find(KIND, ENEMY)
+function EnemyAM:find(KIND, ENEMY)
 	self.FOUND[#self.FOUND + 1] = ENEMY
 	KIND.CELLS:Mark(ENEMY.INDEX)
 end
 
-function BlobsAM:regions(KIND) --a blob for every region, without its numbers
+function EnemyAM:regions(KIND) --a blob for every region, without its numbers
 	local REGIONS, count = self.ai.gridgm:Regions(KIND.accept, KIND.NEIGHBOURS, self.REGIONS, KIND.CELLS.LIST)
 	for n = 1, count do
 		local BLOB = self:takeBlob()
@@ -313,7 +297,7 @@ local function addMetal(BLOB, metal, x, z) --POS is the sum of the places until 
 end
 
 --a unit or a building seen, at x, z: its metal, and its threat (ArmyGM: none for what reaches everywhere)
-function BlobsAM:addKnown(BLOB, UNIT, x, z)
+function EnemyAM:addKnown(BLOB, UNIT, x, z)
 	addMetal(BLOB, UNIT.metalCost, x, z)
 	local KNOWN = BLOB.KNOWN
 	KNOWN.count = KNOWN.count + 1
@@ -330,7 +314,7 @@ function BlobsAM:addKnown(BLOB, UNIT, x, z)
 end
 
 --a dot of the radar (ENEMY) worth metal: in the layers it may hit too
-function BlobsAM:addGuess(BLOB, ENEMY, metal)
+function EnemyAM:addGuess(BLOB, ENEMY, metal)
 	addMetal(BLOB, metal, ENEMY.x, ENEMY.z)
 	local GUESS = BLOB.GUESS
 	GUESS.count, GUESS.metal = GUESS.count + 1, GUESS.metal + metal
@@ -340,7 +324,7 @@ function BlobsAM:addGuess(BLOB, ENEMY, metal)
 	end
 end
 
-function BlobsAM:addBuildings(BLOB, BUILDINGS) --of a cell
+function EnemyAM:addBuildings(BLOB, BUILDINGS) --of a cell
 	local KNOWN = BLOB.KNOWN
 	for _, BUILDING in ipairs(BUILDINGS) do
 		local UNIT = BUILDING.UNIT
@@ -361,7 +345,7 @@ local function isBigger(BLOB, OTHER) --more cells, or more metal; the first cell
 	return BLOB.CELLS[1] < OTHER.CELLS[1]
 end
 
-function BlobsAM:finishKind(KIND) --the numbers that need the sums, the IDs, and the old blobs are spare
+function EnemyAM:finishKind(KIND) --the numbers that need the sums, the IDs, and the old blobs are spare
 	local frame = self.game:Frame()
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		self:measure(BLOB)
@@ -384,7 +368,7 @@ function BlobsAM:finishKind(KIND) --the numbers that need the sums, the IDs, and
 	KIND.frame = frame
 end
 
-function BlobsAM:measure(BLOB) --centre, reliability and radius
+function EnemyAM:measure(BLOB) --centre, reliability and radius
 	local CELLS, POS = self.ai.gridgm.CELLS, BLOB.POS
 	if BLOB.metal > 0 then
 		POS.x, POS.z = POS.x / BLOB.metal, POS.z / BLOB.metal
@@ -412,7 +396,7 @@ local function isBetter(OLD, BEST) --more cells in common; of two with as many, 
 	return isBigger(OLD, BEST)
 end
 
-function BlobsAM:oldOf(KIND, BLOB) --the old blob, not taken yet, with more cells in common; of two, the biggest
+function EnemyAM:oldOf(KIND, BLOB) --the old blob, not taken yet, with more cells in common; of two, the biggest
 	local BEST
 	for _, i in ipairs(BLOB.CELLS) do
 		local OLD = KIND.OLD_OWNER[i]
@@ -429,14 +413,14 @@ function BlobsAM:oldOf(KIND, BLOB) --the old blob, not taken yet, with more cell
 	return BEST
 end
 
-function BlobsAM:oldNear(KIND, BLOB) --a unit that changes cell has none in common: the old blob, not taken yet, with the closest centre within 2 cells
+function EnemyAM:oldNear(KIND, BLOB) --a unit that changes cell has none in common: the old blob, not taken yet, with the closest centre within 2 cells
 	if KIND.name == STATIC then
 		return
 	end
 	return self:nearest(KIND, BLOB, KIND.OLD_OWNER, true)
 end
 
-function BlobsAM:nearest(KIND, BLOB, OWNER, notTaken) --the blob of OWNER with the closest centre, within 2 cells of BLOB
+function EnemyAM:nearest(KIND, BLOB, OWNER, notTaken) --the blob of OWNER with the closest centre, within 2 cells of BLOB
 	local BEST ---@type table?
 	local least
 	for _, i in ipairs(BLOB.CELLS) do
@@ -454,7 +438,7 @@ function BlobsAM:nearest(KIND, BLOB, OWNER, notTaken) --the blob of OWNER with t
 	return BEST
 end
 
-function BlobsAM:follow(BLOB, OLD) --take the id of the old one, if any
+function EnemyAM:follow(BLOB, OLD) --take the id of the old one, if any
 	if OLD then
 		BLOB.id, OLD.id = OLD.id, nil
 		BLOB.OLD = OLD
@@ -463,7 +447,7 @@ end
 
 -- the velocity: not measured when blobs join or split, the centre jumps
 
-function BlobsAM:velocities(KIND, frames)
+function EnemyAM:velocities(KIND, frames)
 	self:linkSame(KIND)
 	self:linkNear(KIND)
 	for _, BLOB in ipairs(KIND.BLOBS) do
@@ -492,7 +476,7 @@ local function link(BLOB, OLD) --something of OLD is in BLOB
 	OLD.split = OLD.split or OLD.child ~= BLOB
 end
 
-function BlobsAM:linkSame(KIND) --the blobs with the id of an old one, or with cells in common
+function EnemyAM:linkSame(KIND) --the blobs with the id of an old one, or with cells in common
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		if BLOB.OLD then
 			link(BLOB, BLOB.OLD)
@@ -506,7 +490,7 @@ function BlobsAM:linkSame(KIND) --the blobs with the id of an old one, or with c
 	end
 end
 
-function BlobsAM:linkNear(KIND) --what is left has changed cells: the closest within 2 cells, as for the ids
+function EnemyAM:linkNear(KIND) --what is left has changed cells: the closest within 2 cells, as for the ids
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		if not BLOB.parent then
 			local OLD = self:nearest(KIND, BLOB, KIND.OLD_OWNER)
@@ -525,20 +509,20 @@ function BlobsAM:linkNear(KIND) --what is left has changed cells: the closest wi
 	end
 end
 
-function BlobsAM:keepVelocity(BLOB, OLD)
+function EnemyAM:keepVelocity(BLOB, OLD)
 	BLOB.keptVelocity = true
 	BLOB.VELOCITY.x, BLOB.VELOCITY.z = OLD.VELOCITY.x, OLD.VELOCITY.z
 	BLOB.speed = OLD.speed
 end
 
-function BlobsAM:measureVelocity(BLOB, OLD, frames) --how far the centre went since the time before
+function EnemyAM:measureVelocity(BLOB, OLD, frames) --how far the centre went since the time before
 	local VELOCITY = BLOB.VELOCITY
 	VELOCITY.x = (BLOB.POS.x - OLD.POS.x) * Toolbox.SECOND / frames
 	VELOCITY.z = (BLOB.POS.z - OLD.POS.z) * Toolbox.SECOND / frames
 	BLOB.speed = math.sqrt(VELOCITY.x * VELOCITY.x + VELOCITY.z * VELOCITY.z)
 end
 
-function BlobsAM:dropOld(KIND)
+function EnemyAM:dropOld(KIND)
 	local OLD_BLOBS = KIND.OLD
 	for n = #OLD_BLOBS, 1, -1 do
 		local OLD = OLD_BLOBS[n]
@@ -560,17 +544,14 @@ end
 local COLOURS = Toolbox.COLOURS
 local KIND_COLOURS = { G = "red", A = "aqua", S = "blue", STATIC = "purple" } ---@type table<string, string> the cells in its Glass
 
-function BlobsAM:DrawDebug()
-	if not DebugGM.Clear(self) then
-		return
-	end
+function EnemyAM:drawBlobs() --the layer blobs of EnemyAM:DrawDebug
 	self:drawKind(self.KINDS[STATIC])
 	for _, layer in ipairs(LAYERS) do
 		self:drawKind(self.KINDS[layer])
 	end
 end
 
-function BlobsAM:drawKind(KIND)
+function EnemyAM:drawKind(KIND)
 	local colour = KIND_COLOURS[KIND.name]
 	for _, BLOB in ipairs(KIND.BLOBS) do
 		for _, i in ipairs(BLOB.CELLS) do

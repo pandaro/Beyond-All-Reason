@@ -531,7 +531,7 @@ describe("SGO under shard_null", function()
 		local _, _, ai, recorded = boot({})
 
 		local names = { "EnemyAM", "AlliesAM", "CoverAM" }
-		for _, name in ipairs({ "BlobsAM", "EcoAM", "ControlAM", "StaticAM", "DamageAM", "ScoutedAM" }) do
+		for _, name in ipairs({ "EcoAM", "ControlAM", "StaticAM", "DamageAM", "ScoutedAM" }) do
 			names[#names + 1] = name
 		end
 		for _, name in ipairs(names) do
@@ -542,8 +542,8 @@ describe("SGO under shard_null", function()
 		local scheduled = { -- module:method period: one pace for all
 			"EnemyAM:Update 57",
 			"EnemyAM:UpdateThreat 57",
+			"EnemyAM:UpdateBlobs 57",
 			"AlliesAM:Update 57",
-			"BlobsAM:Update 57",
 			"EcoAM:Update 57",
 			"ControlAM:Update 57",
 			"StaticAM:Update 57",

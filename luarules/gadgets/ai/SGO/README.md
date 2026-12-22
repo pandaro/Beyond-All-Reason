@@ -72,8 +72,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 | 0 | `BuildGM` | global | where the terrain lets every building stand, by the engine's rule |
 | 0 | `PlacesGM` | global | where a building of a role may stand in a cell |
 | 0 | `LotsGM` | global | the purpose of every unit a lab makes (builder, rez, scout, army, engineer) |
-| 1 | `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen); where they shoot, in metal, by layer; the intruders of each team, only for the black box |
-| 1 | `BlobsAM` → `EnemyAM` | ally | the enemies in lumps, how much of a lump can reach a place in a time, and its speed |
+| 1 | `EnemyAM` | ally | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen); where they shoot, in metal, by layer; the enemies in lumps (the blobs) and the speed of a lump; the intruders of each team, only for the black box |
 | 1 | `AlliesAM` | ally | the register of the units of the ally team, AIs and humans: a card for each unit (below); at the end of the order, the purpose of a unit and the flight of a builder too |
 | 1 | `CoverAM` → `AlliesAM` | ally | what our turrets cover |
 | 1 | `DamageAM` | ally | where our units are hit |
@@ -99,7 +98,7 @@ The table is the **target** of order 94: the place that every module ends in. `A
 The files of a module, methods of its class:
 
 - `EnemyAM` and `AlliesAM`: `players.lua` is their base class (a card for each team and a list of events).
-- `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs).
+- `EnemyAM`: `enemy_threat.lua` (where the enemies shoot: `THREAT_STATIC` by the events of the buildings, `THREAT_MOBILE` a layer a step, in `UpdateThreat`; what a unit risks in a cell, what a road costs), `enemy_blobs.lua` (the lumps: the immobile ones when they change, the ground at every turn, the air and the submerged a layer a step, in `UpdateBlobs`; the hunters of the alliance on each).
 - `ControlAM`: `control_quota.lua` (order 83: the territory by the closest building, the quotas of the teams and of the alliance, the count of the balance, the metal and the level of the armies of the two sides).
 - `StaticAM`: `static_reach.lua` (where a bot of the enemy comes).
 - `TacticTM`: `tactic_push.lua` (the army: its state, its push, who may pass the line), `tactic_hunt.lua` (the hunts), `tactic_call.lua` (the calls of the builders). `tactic_roles.lua`, `tactic_labs.lua` and `tactic_t2.lua` are of `TacticTM` today, of `LabsTM` at the end of the order; `buildings_line.lua` (the front line of the alliance, the section and the lane of each team) is of `BuildingsTM` today, of `TacticTM` at the end.
@@ -124,14 +123,14 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `BlobsAM` and `CoverAM` are modules of their own, and read their source as another perceiver: point 2.
+- `CoverAM` is a module of its own, and is told its turrets by another perceiver: point 2.
 - `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for the lines of its log: point 2.
 - `ScoutedAM:SafeSeenShare` runs a function of `MilitaryTM`, with a threshold of the scouts: point 2.
 - `EnemyAM:Outweighs` crosses the enemies with the units of `AlliesAM`, in level 1: point 3.
 - The estimate of a fight (`MilitaryTM:Estimate`) and the boldness (`TacticTM:boldNow`) cross more than one perceiver, are read by more than one decider and are not in `ControlAM`: point 3.
 - `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`), an intention: point 4.
 - `AlliesAM` holds the point of the push and the commander that expands (`PushAt`, `CommanderAt`), intentions: point 4.
-- `BlobsAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
+- `EnemyAM` holds the hunters of each lump (`SetHunters`, `SetOrdered`), an intention: point 4.
 - `StaticAM` defends the cells taken for a lab, not the labs that are there: point 4 (the one choice of the game that order 94 changes).
 - `ControlAM` holds the base and the builders of a team, that `MilitaryTM` and `BuildersTM` tell it (`TeamBase`, `TeamBuilder`): point 4.
 - `DamageAM` asks `EnemyAM` which teams are enemies (`ENEMY_TEAMS`, set at `Init`), a perceiver that reads another: out of order 94.
@@ -199,11 +198,11 @@ SGO does not use the scheduler of the framework: `SGO.MScheduler` (`ai.lua`) is 
 
 | Period (frames) | Entries |
 | --- | --- |
-| 57 | every module of the table, `EnemyAM:UpdateThreat`, `MilitaryTM:Plan` and `MilitaryTM:React` |
+| 57 | every module of the table, `EnemyAM:UpdateThreat`, `EnemyAM:UpdateBlobs`, `MilitaryTM:Plan` and `MilitaryTM:React` |
 
 One pace for all: 57 frames, the turn of the 8v8 when the turns went one module a frame, now the same with one SGO or eight; the phases put the entries one after the other. Periods of their own for the modules (the perceivers at 15 and 30, the deciders at 60, `EcoAM` at 150, `MilitaryTM:React` at 15) were tried and taken away: in six 4v4 games of 30 minutes a side, against the same code at 57, the games still open at minute 30 were 4 and 5 of 6 against 6 of 6, the builders lost at minute 20 9,600 and 8,450 metal against 4,270, the mean army at minute 20 5,562 and 5,916 against 7,448, the metal made by minute 30 47,886 and 42,635 against 56,398; in two 8v8 games 0 of 2 open against 2 of 2. The time of SGO was the same (62 s against 67 s a game).
 
-Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `AlliesAM`, of the threat of `EnemyAM` and of the air and the sea of `BlobsAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
+Work done a little at a time keeps its own clock: `Schedule.Steps` gives the steps owed since the last call, a step every `Schedule.STEP` frames (57), whatever the period. The rounds of `EcoAM`, `ControlAM`, `AlliesAM`, of the threat and of the blobs of the air and of the sea of `EnemyAM` go by steps, and so do the retries of `BuildersTM` and the picks of the scouts.
 
 The army has two turns. `MilitaryTM:Plan` does the army (the lines, wounded, supports, the hooks of the missions) and the turn of every squad not in contact. `MilitaryTM:React` turns only the squads in contact (`inContact`: an enemy met in the last `QUIET_FRAMES`). One order a squad a turn. `MilitaryTM:OrderSquad` does not give again the order that a squad has (same command and point, same units, no order of another kind since, its timeout not past and not earlier than the new one): `same_orders` in the military summary counts them.
 
@@ -256,7 +255,7 @@ All the numbers of the decisions are `TEMPORARY`: a first tuning, to be measured
 
 ## The army
 
-Four roles, four places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance); `BlobsAM` (ally) puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `TacticTM` (team) decides whether, against whom, when and with how much force. `MilitaryTM` (team) decides who goes and where it stands: it asks `TacticTM` the state (`army`) and the target (`PUSH`), and tells it what happens: how many are there (`gathered`), arrived (`pushArrives`), a unit called back to a hunt (`pushRecalled`), units gone to a hunt (`HuntGrew`), the line of a hunt with nobody left (`HuntLineGone`), nobody left (`armyTurn`). `MilitaryB` (the behaviour of each unit) executes: every order to a unit of the army goes out of it, after the gate.
+Four roles, four places. `EnemyAM` (ally) perceives: where an enemy is, whether it is alive, the ones in sight this frame, the antiair seen (a memory of the alliance), and puts the enemies in lumps (the ground at every turn, the air and the submerged in turns). `TacticTM` (team) decides whether, against whom, when and with how much force. `MilitaryTM` (team) decides who goes and where it stands: it asks `TacticTM` the state (`army`) and the target (`PUSH`), and tells it what happens: how many are there (`gathered`), arrived (`pushArrives`), a unit called back to a hunt (`pushRecalled`), units gone to a hunt (`HuntGrew`), the line of a hunt with nobody left (`HuntLineGone`), nobody left (`armyTurn`). `MilitaryB` (the behaviour of each unit) executes: every order to a unit of the army goes out of it, after the gate.
 
 The decisions have no turn of their own: they are taken at a point of the turn of the army, called from there (order 90). In `MilitaryTM:Plan`: the hunts (`huntLook`) and whether the push goes on (`pushKeep`) before the posts; fight or go back (`armyFight`) in the turn of its line; the start of a push (`armyTurn`) when the lines are done.
 
@@ -307,7 +306,7 @@ It is not calibrated: the thresholds are to be tuned with the suite.
 | `DAMAGE`, `DEALT` | `DamageAM` | ally | damage taken by our units, and dealt by them, in metal; both fade |
 | `SCOUTED` | `ScoutedAM` | ally | last frame the cell was in line of sight |
 | `AT` | `AlliesAM` | ally | the cards of the buildings of the alliance, by cell |
-| blobs | `BlobsAM` | ally | lumps of enemies |
+| blobs | `EnemyAM` | ally | lumps of enemies |
 | cells taken, anchors, spots | `EcoAM` | ally | the cells of each team, the anchor of each team, who has a spot |
 | `WRECK` | `EcoAM` | ally | metal of the wrecks, the ones to resurrect and the ones only to reclaim |
 | territory, points | `ControlAM` | ally | see above |
@@ -334,7 +333,7 @@ The widget "Shard Help: Draw and timer" (`luaui/Widgets/shard_help_draw.lua`, di
 | --- | --- |
 | 1 | `mapgm` (layers `spots`, `buildable`, `buildablesub`, one for each movement type) |
 | 2 | `controlam` (layers `territory`, off at first, and `points`), `zonesgm` (layers `cells`, `chokes`) |
-| 3 | `enemyam` (layers `enemies`, and `threat`, off at first), `blobsam` |
+| 3 | `enemyam` (layers `enemies`, `blobs`, and `threat`, off at first) |
 | 4 | `damageam`, `staticam` (layers `traffic`, `entries`, `breach`, `weak`) |
 | 5 | `scoutedam`, `coveram` |
 | 6 | `alliesam`, `ecoam` |

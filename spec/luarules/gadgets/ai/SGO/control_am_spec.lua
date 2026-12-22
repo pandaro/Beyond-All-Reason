@@ -92,7 +92,6 @@ describe("SGO ControlAM", function()
 				LIST[#LIST + 1] = self:StartOf(ENEMY)
 			end,
 		}
-		ally.blobsam = {}
 		ally.zonesgm = {
 			Chokes = function()
 				return chokes

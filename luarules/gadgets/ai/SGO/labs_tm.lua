@@ -469,7 +469,7 @@ function LabsTM:clear(rec) --no batch in the lab
 end
 
 --order 84: the metal of the raiders of the team made for the blob id (batches of a hunt, CompositionTM:huntLot), not out
---of a lab yet, to its account of the alliance (BlobsAM:SetOrdered): out, they are free units and go to the hunts
+--of a lab yet, to its account of the alliance (EnemyAM:SetOrdered): out, they are free units and go to the hunts
 function LabsTM:huntAccount(id)
 	local DEFS, metal = self.ai.armygm.DEFS, 0
 	for _, rec in pairs(self.LABS) do
@@ -477,7 +477,7 @@ function LabsTM:huntAccount(id)
 			metal = metal + (batch.hunt == id and (batch.size - batch.out) * DEFS[batch.defId].metalCost or 0)
 		end
 	end
-	self.ai.blobsam:SetOrdered(self.teamId, id, metal)
+	self.ai.enemyam:SetOrdered(self.teamId, id, metal)
 end
 
 --the purpose of the next batch of the lab, nil if there is none to ask, and its size if it is given: of the advanced lab

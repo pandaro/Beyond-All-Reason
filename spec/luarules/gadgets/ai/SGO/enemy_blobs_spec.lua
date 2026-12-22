@@ -6,14 +6,12 @@ local ENEMY, ALLY = SgoAlly.ENEMY_TEAM, SgoAlly.ALLY
 local ROUND = 6
 local SIDE_X = 20 -- 20 x 3 cells
 
-describe("SGO BlobsAM", function()
-	local blobsam ---@type table
+describe("SGO EnemyAM, the blobs", function()
 	local enemyam ---@type table
 	local world ---@type table
 
 	before_each(function()
 		enemyam, world = SgoAlly.new("enemy_am", "EnemyAM", SIDE_X)
-		blobsam = SgoAlly.add(world, "blobs_am", "BlobsAM")
 	end)
 
 	local function cell(X, Z)
@@ -37,8 +35,8 @@ describe("SGO BlobsAM", function()
 	local function round() -- EnemyAM counts, then every step of a round, each with the ground, in this frame
 		enemyam:Update()
 		for _ = 1, ROUND do
-			blobsam:lookBlobs()
-			blobsam:blobsStep()
+			enemyam:lookBlobs()
+			enemyam:blobsStep()
 		end
 	end
 
@@ -46,7 +44,7 @@ describe("SGO BlobsAM", function()
 	local function cells(kind)
 		round()
 		local list = {}
-		for n, BLOB in ipairs(blobsam:Blobs(kind)) do
+		for n, BLOB in ipairs(enemyam:Blobs(kind)) do
 			list[n] = {}
 			for k, i in ipairs(BLOB.CELLS) do
 				list[n][k] = { world.grid:IndexToGrid(i) }
@@ -59,13 +57,13 @@ describe("SGO BlobsAM", function()
 	end
 
 	local function blobAt(kind, X, Z)
-		return blobsam:BlobAt(kind, cell(X, Z))
+		return enemyam:BlobAt(kind, cell(X, Z))
 	end
 
 	local function idAt(kind, X, Z)
 		local BLOB = blobAt(kind, X, Z)
 		if BLOB then
-			assert.equal(BLOB, blobsam:BlobByID(BLOB.id))
+			assert.equal(BLOB, enemyam:BlobByID(BLOB.id))
 		end
 		return BLOB and BLOB.id
 	end
@@ -77,16 +75,12 @@ describe("SGO BlobsAM", function()
 		end
 	end
 
-	it("is an ally module named blobsam", function()
-		assert.same({ "BlobsAM", "blobsam", "ally" }, { blobsam:Name(), blobsam:internalName(), blobsam:Scope() })
-	end)
-
 	it("has no blobs without enemies", function()
 		round()
 		for _, kind in ipairs({ "G", "A", "S", "STATIC" }) do
-			assert.same({}, blobsam:Blobs(kind))
+			assert.same({}, enemyam:Blobs(kind))
 		end
-		assert.is_nil(blobsam:BlobByID(1))
+		assert.is_nil(enemyam:BlobByID(1))
 		assert.is_nil(blobAt("G", 1))
 	end)
 
@@ -117,7 +111,7 @@ describe("SGO BlobsAM", function()
 			assert.same({ { { 1, 1 }, { 2, 1 } } }, cells("A"))
 			assert.same({ { { 2, 1 } }, { { 5, 1 } } }, cells("S"))
 			assert.same({}, cells("STATIC"))
-			assert.equal("A", blobsam:Blobs("A")[1].kind)
+			assert.equal("A", enemyam:Blobs("A")[1].kind)
 		end)
 
 		it("takes every enemy, whatever it costs: armed, unarmed, unknown, and free", function()
@@ -144,9 +138,9 @@ describe("SGO BlobsAM", function()
 			round()
 			assert.equal(blobAt("G", 1), blobAt("G", 2))
 			assert.same({ 70, 0, 90 }, {
-				blobsam:Speed(blobAt("G", 1)),
-				blobsam:Speed(blobAt("G", 8)), -- a dot
-				blobsam:Speed(blobAt("G", 14)),
+				enemyam:Speed(blobAt("G", 1)),
+				enemyam:Speed(blobAt("G", 8)), -- a dot
+				enemyam:Speed(blobAt("G", 14)),
 			})
 		end)
 
@@ -157,17 +151,17 @@ describe("SGO BlobsAM", function()
 			enemyam:Update()
 			seen(12, "tank", 3)
 			for _ = 1, ROUND do
-				blobsam:lookBlobs()
-				blobsam:blobsStep()
+				enemyam:lookBlobs()
+				enemyam:blobsStep()
 			end
 
-			assert.same({}, blobsam:Blobs("G"))
+			assert.same({}, enemyam:Blobs("G"))
 
 			round()
-			assert.equal(1, #blobsam:Blobs("G"))
+			assert.equal(1, #enemyam:Blobs("G"))
 			world.units[12].x = -50
 			round()
-			assert.same({}, blobsam:Blobs("G"))
+			assert.same({}, enemyam:Blobs("G"))
 		end)
 
 		it("has the known part by what it is, and the guessed one apart", function()
@@ -178,7 +172,7 @@ describe("SGO BlobsAM", function()
 			onRadar(13, "tank", 3)
 			onRadar(14, "tank", 3)
 			round()
-			local BLOB = blobsam:Blobs("G")[1]
+			local BLOB = enemyam:Blobs("G")[1]
 
 			assert.same({ 3, 2800, 60 }, { BLOB.KNOWN.count, BLOB.KNOWN.armed, BLOB.KNOWN.unarmed })
 			assert.same({ 2800, 0, 2700, 2800 }, SgoAlly.gasw(BLOB.KNOWN.THREAT))
@@ -206,7 +200,7 @@ describe("SGO BlobsAM", function()
 			enemyam:UnitLeftLos(10)
 			round()
 
-			local BLOB = blobsam:Blobs("G")[1]
+			local BLOB = enemyam:Blobs("G")[1]
 			assert.same({ 100, 0, 1 }, { BLOB.KNOWN.armed, BLOB.GUESS.count, BLOB.reliability })
 		end)
 
@@ -216,7 +210,7 @@ describe("SGO BlobsAM", function()
 			world:place(10, "tank", ENEMY, cell(3)) -- it went away, not seen
 			round()
 
-			local BLOB = blobsam:Blobs("G")[1]
+			local BLOB = enemyam:Blobs("G")[1]
 			assert.same({ 100, 0, 1 }, { BLOB.KNOWN.armed, BLOB.GUESS.count, BLOB.reliability })
 			assert.same({ { 1, 1 } }, cells("G")[1])
 		end)
@@ -229,7 +223,7 @@ describe("SGO BlobsAM", function()
 			enemyam:UnitLeftLos(11)
 			round()
 
-			local BLOBS = blobsam:Blobs("G")
+			local BLOBS = enemyam:Blobs("G")
 			assert.equal(1, #BLOBS)
 			local BLOB = BLOBS[1]
 			assert.same({ 200, 0, 2, 200 }, { BLOB.metal, BLOB.KNOWN.count, BLOB.GUESS.count, BLOB.GUESS.metal })
@@ -241,28 +235,28 @@ describe("SGO BlobsAM", function()
 			round()
 			enemyam:UnitLeftLos(10)
 			round()
-			assert.equal(1, #blobsam:Blobs("G"))
+			assert.equal(1, #enemyam:Blobs("G"))
 			world.inLos = function()
 				return true
 			end
 			world:place(10, "tank", ENEMY, cell(1)) -- it went away, not seen
 			round()
-			assert.same({ 0, 100, 1 }, { #blobsam:Blobs("G"), enemyam:PileMetal() })
+			assert.same({ 0, 100, 1 }, { #enemyam:Blobs("G"), enemyam:PileMetal() })
 			world.inLos = function()
 				return false
 			end
 			round()
-			assert.equal(0, #blobsam:Blobs("G")) -- out until found again
+			assert.equal(0, #enemyam:Blobs("G")) -- out until found again
 			enemyam:UnitEnteredLos(10, ENEMY, ALLY, world.ids.tank)
 			round()
-			assert.same({ 1, 0 }, { #blobsam:Blobs("G"), (enemyam:PileMetal()) })
+			assert.same({ 1, 0 }, { #enemyam:Blobs("G"), (enemyam:PileMetal()) })
 		end)
 
 		it("is not reliable at all when it has only dots of the radar", function()
 			onRadar(10, "tank", 1)
 			onRadar(11, "tank", 3)
 			round()
-			local BLOB = blobsam:Blobs("G")[1]
+			local BLOB = enemyam:Blobs("G")[1]
 			assert.equal(0, BLOB.reliability)
 			assert.same({ 384, 128 }, { BLOB.POS.x, BLOB.POS.z })
 		end)
@@ -274,7 +268,7 @@ describe("SGO BlobsAM", function()
 			world.units[12].x = 600
 			round()
 
-			local BLOB = blobsam:Blobs("G")[1]
+			local BLOB = enemyam:Blobs("G")[1]
 			local x = (100 * 128 + 600 * 640 + 60 * 600) / 760
 			assert.is_true(math.abs(BLOB.POS.x - x) < 0.001)
 			assert.equal(128, BLOB.POS.z)
@@ -284,7 +278,7 @@ describe("SGO BlobsAM", function()
 		it("makes them again every round, and leaves nothing behind", function()
 			tanks(10, 1, 2, 9)
 			round()
-			assert.equal(2, #blobsam:Blobs("G"))
+			assert.equal(2, #enemyam:Blobs("G"))
 			dead(12)
 			seen(10, "tank", 4)
 			round()
@@ -304,19 +298,19 @@ describe("SGO BlobsAM", function()
 				enemyam:Update()
 				local counts = {}
 				for turn = 1, ROUND do
-					world:turn(blobsam)
-					counts[turn] = { #blobsam:Blobs("G"), #blobsam:Blobs("A"), #blobsam:Blobs("S") }
+					world:turn(enemyam, "UpdateBlobs")
+					counts[turn] = { #enemyam:Blobs("G"), #enemyam:Blobs("A"), #enemyam:Blobs("S") }
 				end
 				assert.same({ { 1, 1, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 } }, counts)
 
 				dead(10)
 				enemyam:Update()
-				world:turn(blobsam)
-				assert.equal(0, #blobsam:Blobs("G")) -- at the next turn
+				world:turn(enemyam, "UpdateBlobs")
+				assert.equal(0, #enemyam:Blobs("G")) -- at the next turn
 				dead(11)
 				enemyam:Update()
-				world:turn(blobsam)
-				assert.equal(1, #blobsam:Blobs("A")) -- at its step in the round
+				world:turn(enemyam, "UpdateBlobs")
+				assert.equal(1, #enemyam:Blobs("A")) -- at its step in the round
 			end
 		)
 
@@ -324,17 +318,17 @@ describe("SGO BlobsAM", function()
 			tanks(10, 1)
 			enemyam:Update()
 			local STEP = world.env.Schedule.STEP ---@type integer
-			blobsam:Update() -- the first turn owes a step: A
-			assert.same({ 1, 1 }, { blobsam.blobsPlace, #blobsam:Blobs("G") })
+			enemyam:UpdateBlobs() -- the first turn owes a step: A
+			assert.same({ 1, 1 }, { enemyam.blobsPlace, #enemyam:Blobs("G") })
 			seen(11, "plane", 1)
 			seen(12, "sub", 1)
 			enemyam:Update()
 			world.frame = STEP - 1 -- a turn before the step is owed: only the ground
-			blobsam:Update()
-			assert.same({ 1, 0 }, { blobsam.blobsPlace, #blobsam:Blobs("A") })
-			world.frame = STEP * 3 -- three steps owed: S, the drawings, one without them; A waits for its own
-			blobsam:Update()
-			assert.same({ 4, 0, 1 }, { blobsam.blobsPlace, #blobsam:Blobs("A"), #blobsam:Blobs("S") })
+			enemyam:UpdateBlobs()
+			assert.same({ 1, 0 }, { enemyam.blobsPlace, #enemyam:Blobs("A") })
+			world.frame = STEP * 3 -- three steps owed: S, two without them; A waits for its own
+			enemyam:UpdateBlobs()
+			assert.same({ 4, 0, 1 }, { enemyam.blobsPlace, #enemyam:Blobs("A"), #enemyam:Blobs("S") })
 		end)
 	end)
 
@@ -351,7 +345,7 @@ describe("SGO BlobsAM", function()
 				dead(unitID)
 			end
 			round()
-			assert.is_nil(blobsam:BlobByID(id))
+			assert.is_nil(enemyam:BlobByID(id))
 			tanks(10, 3, 4, 5)
 			round()
 			assert.is_true(idAt("G", 4) > id)
@@ -367,7 +361,7 @@ describe("SGO BlobsAM", function()
 			tanks(10, 6)
 			round()
 			assert.is_true(idAt("G", 6) > id)
-			assert.is_nil(blobsam:BlobByID(id))
+			assert.is_nil(enemyam:BlobByID(id))
 		end)
 
 		it("follow the closest of two, and first the one with cells in common", function()
@@ -380,7 +374,7 @@ describe("SGO BlobsAM", function()
 			tanks(20, 4)
 			round()
 			assert.equal(second, idAt("G", 4))
-			assert.is_nil(blobsam:BlobByID(first))
+			assert.is_nil(enemyam:BlobByID(first))
 
 			tanks(21, 8)
 			round()
@@ -454,7 +448,7 @@ describe("SGO BlobsAM", function()
 			round()
 			local ids = {}
 			for _, kind in ipairs({ "G", "A", "S", "STATIC" }) do
-				for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+				for _, BLOB in ipairs(enemyam:Blobs(kind)) do
 					assert.is_nil(ids[BLOB.id])
 					ids[BLOB.id] = true
 				end
@@ -474,7 +468,7 @@ describe("SGO BlobsAM", function()
 
 			assert.equal(id, idAt("G", 6)) -- 3 cells, 1 in common; the other has 2 cells, 2 in common, and more metal
 			assert.is_true(idAt("G", 1) > id)
-			assert.equal(2, #blobsam:Blobs("G"))
+			assert.equal(2, #enemyam:Blobs("G"))
 		end)
 
 		it("stay with the piece of more metal, when the pieces have as many cells", function()
@@ -497,15 +491,14 @@ describe("SGO BlobsAM", function()
 			tanks(20, 3)
 			round()
 
-			assert.equal(1, #blobsam:Blobs("G"))
+			assert.equal(1, #enemyam:Blobs("G"))
 			assert.equal(big, idAt("G", 1))
-			assert.is_nil(blobsam:BlobByID(small))
+			assert.is_nil(enemyam:BlobByID(small))
 		end)
 
 		it("are the ones of the blob with more metal, when two that join have as many cells in common", function()
 			for _, ship in ipairs({ 1, 5 }) do
 				enemyam, world = SgoAlly.new("enemy_am", "EnemyAM", SIDE_X)
-				blobsam = SgoAlly.add(world, "blobs_am", "BlobsAM")
 				tanks(10, 1, 5)
 				seen(12, "ship", ship)
 				round()
@@ -529,7 +522,7 @@ describe("SGO BlobsAM", function()
 			round() -- 5 cells with 3 of the first; 4 cells with one of each
 
 			assert.same({ first, second }, { idAt("G", 1), idAt("G", 9) })
-			assert.equal(2, #blobsam:Blobs("G"))
+			assert.equal(2, #enemyam:Blobs("G"))
 		end)
 	end)
 
@@ -620,7 +613,7 @@ describe("SGO BlobsAM", function()
 			tanks(20, 6, 7)
 			local id = idAt("G", 2)
 			round()
-			assert.equal(1, #blobsam:Blobs("G"))
+			assert.equal(1, #enemyam:Blobs("G"))
 			assert.same({ 256, 256, true }, speedAt(3))
 			assert.equal(id, idAt("G", 3))
 
@@ -653,7 +646,7 @@ describe("SGO BlobsAM", function()
 			dead(12)
 			dead(13)
 			round()
-			assert.equal(2, #blobsam:Blobs("G"))
+			assert.equal(2, #enemyam:Blobs("G"))
 			assert.same({ { 256, 256, true }, { 256, 256, true } }, { speedAt(2), speedAt(6) })
 			assert.is_true(idAt("G", 2) ~= idAt("G", 6))
 
@@ -675,7 +668,7 @@ describe("SGO BlobsAM", function()
 			world.frame = 60
 			tanks(20, 7)
 			round()
-			assert.equal(2, #blobsam:Blobs("G"))
+			assert.equal(2, #enemyam:Blobs("G"))
 			assert.same({ { 256, 256, true }, { 256, 256, true } }, { speedAt(4), speedAt(7) })
 		end)
 
@@ -693,7 +686,7 @@ describe("SGO BlobsAM", function()
 			dead(12)
 			dead(22)
 			round()
-			assert.same({ 2, true, true }, { #blobsam:Blobs("G"), speedAt(1)[3], speedAt(7)[3] })
+			assert.same({ 2, true, true }, { #enemyam:Blobs("G"), speedAt(1)[3], speedAt(7)[3] })
 		end)
 
 		it("is the one before for a blob that takes a part of another one", function()
@@ -706,7 +699,7 @@ describe("SGO BlobsAM", function()
 			tanks(20, 7, 10, 11, 12) -- 2 3 5 7 and 10 11 12
 			round()
 			assert.same(ids, { idAt("G", 2), idAt("G", 10) })
-			assert.same({ 2, true, true }, { #blobsam:Blobs("G"), speedAt(5)[3], speedAt(10)[3] })
+			assert.same({ 2, true, true }, { #enemyam:Blobs("G"), speedAt(5)[3], speedAt(10)[3] })
 		end)
 
 		it("is the one before for a blob that joins, whichever of its cells is seen last", function()
@@ -716,7 +709,7 @@ describe("SGO BlobsAM", function()
 			world.frame = 30
 			tanks(22, 4)
 			round()
-			assert.same({ 1, true }, { #blobsam:Blobs("G"), speedAt(4)[3] })
+			assert.same({ 1, true }, { #enemyam:Blobs("G"), speedAt(4)[3] })
 		end)
 
 		it("is measured in the same cell, and from the old blob that gave the id", function()
@@ -759,7 +752,7 @@ describe("SGO BlobsAM", function()
 			tanks(20, 6, 7)
 			round()
 			round()
-			for _, list in ipairs({ blobsam:Blobs("G"), blobsam.SPARE }) do
+			for _, list in ipairs({ enemyam:Blobs("G"), enemyam.SPARE }) do
 				for _, BLOB in ipairs(list) do
 					local left = { BLOB.OLD, BLOB.parent, BLOB.joined, BLOB.child, BLOB.split }
 					assert.same({}, left)
@@ -795,9 +788,9 @@ describe("SGO BlobsAM", function()
 			seen(13, "flak", 3)
 			onRadar(14, "turret", 4)
 			round()
-			local BLOB = blobsam:Blobs("STATIC")[1]
+			local BLOB = enemyam:Blobs("STATIC")[1]
 
-			assert.equal(1, #blobsam:Blobs("STATIC"))
+			assert.equal(1, #enemyam:Blobs("STATIC"))
 			assert.same({ 4, 700, 750, true }, {
 				BLOB.KNOWN.count,
 				BLOB.KNOWN.armed,
@@ -811,7 +804,7 @@ describe("SGO BlobsAM", function()
 			assert.equal(1450 / 1570, BLOB.reliability)
 			local x = (300 * 128 + 750 * 384 + 400 * 640 + 120 * 896) / 1570
 			assert.is_true(math.abs(BLOB.POS.x - x) < 0.001)
-			assert.same({}, blobsam:Blobs("G"))
+			assert.same({}, enemyam:Blobs("G"))
 		end)
 
 		it("passes a dot to the mobile ones when it moves, and to the known ones when it is seen", function()
@@ -846,8 +839,8 @@ describe("SGO BlobsAM", function()
 
 		it("is made again only when it changed, at the turn after", function()
 			local made = 0
-			local makeStatics = blobsam.makeStatics
-			function blobsam.makeStatics(...)
+			local makeStatics = enemyam.makeStatics
+			function enemyam.makeStatics(...)
 				made = made + 1
 				return makeStatics(...)
 			end
@@ -855,14 +848,14 @@ describe("SGO BlobsAM", function()
 			round()
 			assert.equal(0, made)
 			seen(10, "turret", 1)
-			blobsam:Update()
-			assert.same({ 1, 1 }, { made, #blobsam:Blobs("STATIC") })
+			enemyam:UpdateBlobs()
+			assert.same({ 1, 1 }, { made, #enemyam:Blobs("STATIC") })
 			round()
 			round()
 			assert.equal(1, made)
 			dead(10)
-			blobsam:Update()
-			assert.same({ 2, 0 }, { made, #blobsam:Blobs("STATIC") })
+			enemyam:UpdateBlobs()
+			assert.same({ 2, 0 }, { made, #enemyam:Blobs("STATIC") })
 		end)
 
 		it("keeps the id of a blob that grows", function()
@@ -884,10 +877,10 @@ describe("SGO BlobsAM", function()
 		round()
 		local tables = {}
 		for _, kind in ipairs({ "G", "STATIC" }) do
-			for _, list in ipairs({ blobsam.KINDS[kind].BLOBS, blobsam.SPARE }) do
+			for _, list in ipairs({ enemyam.KINDS[kind].BLOBS, enemyam.SPARE }) do
 				for _, BLOB in ipairs(list) do
 					tables[BLOB] = true
-					assert.is_true(list ~= blobsam.SPARE or BLOB.sharedWith == nil)
+					assert.is_true(list ~= enemyam.SPARE or BLOB.sharedWith == nil)
 				end
 			end
 		end
@@ -895,7 +888,7 @@ describe("SGO BlobsAM", function()
 			enemyam:staticChanged()
 			round()
 			for _, kind in ipairs({ "G", "STATIC" }) do
-				for _, BLOB in ipairs(blobsam:Blobs(kind)) do
+				for _, BLOB in ipairs(enemyam:Blobs(kind)) do
 					assert.is_true(tables[BLOB])
 				end
 			end
@@ -908,8 +901,9 @@ describe("SGO BlobsAM", function()
 		round()
 		assert.same({}, world.drawings)
 
-		blobsam.drawDebug = true
-		round()
+		enemyam.drawDebug = true
+		enemyam.DRAW_LAYERS.enemies = false
+		enemyam:Update() -- it draws the blobs of the last round
 		local names = {}
 		for n, drawing in ipairs(world.drawings) do
 			names[n] = drawing[1]

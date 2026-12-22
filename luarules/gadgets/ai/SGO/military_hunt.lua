@@ -38,7 +38,7 @@ end
 
 function MilitaryTM:initHunters()
 	--the units of a hunt and their metal (huntKinds), and the metal and the number of the hunters of the other teams of
-	--the alliance on its blob (order 84, BlobsAM:Hunters)
+	--the alliance on its blob (order 84, EnemyAM:Hunters)
 	self.HUNTERS = { MEMBERS = {}, force = 0, others = 0, otherCount = 0 } ---@type table
 	self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH = {}, {}, {} ---@type table[], table[], table[] the units by kind
 	self.HUNT_BEHIND = {} ---@type table[] the units of the line behind it and away from their place (order 84)
@@ -49,7 +49,7 @@ end
 --reaches; nil if none
 function MilitaryTM:huntClosest(mtype, x, z)
 	local LACK, mapgm, best, least = self.ai.tactictm.HUNT_LACK, self.ai.mapgm, nil, HUGE ---@type table, table, integer?, number
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = LACK[BLOB.id] and Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z) or HUGE
 		if distance < least and mapgm:Reachable(mtype, x, z, BLOB.POS.x, BLOB.POS.z) then
 			best, least = BLOB.id, distance
@@ -59,7 +59,7 @@ function MilitaryTM:huntClosest(mtype, x, z)
 end
 
 --order 84 (pandaro: where the enemy goes, from its place, its way and its speed only, not ours, else we never catch
---it): the point the blob goes to, its x, z. Its velocity is the one of BlobsAM, from two centres one after the other
+--it): the point the blob goes to, its x, z. Its velocity is the one of EnemyAM, from two centres one after the other
 --(a dot of the radar or a unit seen, the same; 0 for a new blob). The reviewer: the finished building of the alliance
 --in front of it closest to the straight line of its way; the blob itself with the velocity 0, or nothing in front.
 --Never past our line: then the last point behind it on the way from the blob to that point, a cell at a time
@@ -195,13 +195,13 @@ function MilitaryTM:huntAdd(BLOB, behaviour)
 end
 
 --the units of the hunt (see the top), from the units of the lines: true if it has some. They take its post. Order 84:
---the ones of the other teams of the alliance on the blob count, and ours go in its account (BlobsAM:SetHunters)
+--the ones of the other teams of the alliance on the blob count, and ours go in its account (EnemyAM:SetHunters)
 function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	local tactictm = self.ai.tactictm
-	local speed = HUNT.passed and self.ai.blobsam:Speed(BLOB) or 0
+	local speed = HUNT.passed and self.ai.enemyam:Speed(BLOB) or 0
 	self:huntKinds(HUNT.key, HUNT.x, HUNT.z, speed, HUNT.passed, BLOB.id)
-	local HUNTERS, old, blobsam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.blobsam
-	HUNTERS.others, HUNTERS.otherCount = blobsam:Hunters(BLOB.id, self.teamId)
+	local HUNTERS, old, enemyam = self.HUNTERS, #self.HUNTERS.MEMBERS, self.ai.enemyam
+	HUNTERS.others, HUNTERS.otherCount = enemyam:Hunters(BLOB.id, self.teamId)
 	local enough = self:huntAdd(BLOB, nil)
 	local labs, lines, recall = 0, 0, false
 	for _, LIST in ipairs(self.HUNT_LISTS) do
@@ -223,7 +223,7 @@ function MilitaryTM:huntUnits(HUNT, BLOB, frame)
 	end
 	recall = pushes > 0
 	local MEMBERS = HUNTERS.MEMBERS
-	blobsam:SetHunters(self.teamId, BLOB.id, HUNTERS.force, #MEMBERS)
+	enemyam:SetHunters(self.teamId, BLOB.id, HUNTERS.force, #MEMBERS)
 	if #MEMBERS == old then
 		return old > 0
 	end

@@ -73,7 +73,7 @@ shard_include("utility")
 --  trust = 1 - the age of what we know of the cell (ScoutedAM:Age; 0 if its centre is in our sight or radar now, as
 --  ScoutedAM:Known: order 68), (1 - age / the time of the game) * arrival / (arrival + age), from 0 to 1 (order 73,
 --  pandaro: a cell never seen is 0; arrival = the seconds the closest enemy army takes to come there (the closest
---  blob of the ground that hits the ground, its distance over its speed: BlobsAM:Speed); 1 with no enemy army
+--  blob of the ground that hits the ground, its distance over its speed: EnemyAM:Speed); 1 with no enemy army
 --  known, or one with no speed known);
 --  trust is for the vote and the gathering only: after the start the push goes by the estimate;
 --  success = the estimate of the army there (Estimate, and the enemy armies that are closer to it than our army, not in
@@ -457,7 +457,7 @@ end
 
 -- the vote (3)
 
-local MOBILE = { "G", "A", "S" } --the mobile kinds of BlobsAM
+local MOBILE = { "G", "A", "S" } --the mobile kinds of EnemyAM
 
 --the appetite of a candidate: its material over the highest (by their logarithm, or as they are with split), choke, breach
 function TacticTM.Appetite(material, most, choke, breach, split)
@@ -517,7 +517,7 @@ function TacticTM:pushEstimate(LINE, x, z)
 	local far = Toolbox.DistanceSquared(LINE.x, LINE.z, x, z)
 	local more, blobs = 0, FIGHT.enemy > 0 and 1 or 0
 	for _, kind in ipairs(MOBILE) do
-		for _, BLOB in ipairs(self.ai.blobsam:Blobs(kind)) do
+		for _, BLOB in ipairs(self.ai.enemyam:Blobs(kind)) do
 			local threat = BLOB.KNOWN.THREAT[layer] + BLOB.GUESS.THREAT[layer]
 			local closer = threat > 0 and Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z) < far
 			if closer and not militarytm:inFight(BLOB, x, z, FIGHT.radius, layer) then
@@ -533,10 +533,10 @@ function TacticTM:pushEstimate(LINE, x, z)
 end
 
 --the seconds the closest enemy army (a blob of the ground that hits the ground) takes to come to x, z; nil if none, or
---if its speed is not known. The speeds of the blobs (BlobsAM:Speed) kept in BLOB_SPEED for a vote
+--if its speed is not known. The speeds of the blobs (EnemyAM:Speed) kept in BLOB_SPEED for a vote
 function TacticTM:enemyArrival(x, z)
 	local best, least = nil, HUGE ---@type table?, number
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, x, z)
 		if BLOB.KNOWN.THREAT.G + BLOB.GUESS.THREAT.G > 0 and distance < least then
 			best, least = BLOB, distance
@@ -547,7 +547,7 @@ function TacticTM:enemyArrival(x, z)
 	end
 	local speed = self.BLOB_SPEED[best.id]
 	if not speed then
-		speed = self.ai.blobsam:Speed(best)
+		speed = self.ai.enemyam:Speed(best)
 		self.BLOB_SPEED[best.id] = speed
 	end
 	return speed > 0 and mathSqrt(least) / speed or nil
@@ -807,7 +807,7 @@ end
 --the estimate of the fight of the line where its blob is (order 42), with the metal of the whole line; at its middle if
 --the blob is gone. The estimate, and where
 function TacticTM:fightEstimate(LINE)
-	local BLOB = self.ai.blobsam:BlobByID(LINE.blob)
+	local BLOB = self.ai.enemyam:BlobByID(LINE.blob)
 	local x, z = LINE.x, LINE.z
 	if BLOB then
 		x, z = BLOB.POS.x, BLOB.POS.z
@@ -862,7 +862,7 @@ function TacticTM:backEstimate(LINE)
 		return 0
 	end
 	local best, least = nil, HUGE ---@type table?, number
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(BLOB.POS.x, BLOB.POS.z, LINE.x, LINE.z)
 		if BLOB.KNOWN.THREAT.G + BLOB.GUESS.THREAT.G > 0 and distance < least then
 			best, least = BLOB, distance
@@ -1064,7 +1064,7 @@ end
 --the other buildings there; the black box
 function TacticTM:towerMetal(x, z)
 	local metal = 0
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("STATIC")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("STATIC")) do
 		if BLOB.KNOWN.THREAT.G > 0 and self.ai.militarytm:inFight(BLOB, x, z, 0, "G") then
 			metal = metal + BLOB.KNOWN.THREAT.G
 		end
@@ -1077,7 +1077,7 @@ end
 --else its geo, else the neck of its choke, else the centre of its cell (order 67: for the builders it stays in the cell)
 function TacticTM:pushPoint(x, z)
 	local bestX, bestZ, closest = x, z, HUGE
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("STATIC")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("STATIC")) do
 		if BLOB.KNOWN.THREAT.G > 0 and self.ai.militarytm:inFight(BLOB, x, z, 0, "G") then
 			local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 			if distance < closest then

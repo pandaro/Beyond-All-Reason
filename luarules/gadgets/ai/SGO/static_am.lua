@@ -6,7 +6,7 @@ shard_include("debug_gm")
 --knows; it decides nothing. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times
 --how close the cell was to our territory then. The traffic of a cell is read as its share of the cell with the most of
 --the second (the busiest cell is 1, the others in proportion), rounded to a tenth: at most 10 steps, and under 0.05 it
---is 0. It halves in HALF_LIFE frames of the game: the enemies of now are the blobs of BlobsAM.
+--is 0. It halves in HALF_LIFE frames of the game: the enemies of now are the blobs of EnemyAM.
 --The free paths (order 54, pandaro: the bases must never be reached at cost 0): a cell is closed when its centre is in
 --the range on the ground of a tower of the alliance, finished, under way or that a builder of an AI of ours goes to make
 --(as StaticTM:coveredAt), and it is out of the bases (InBases); a free path enters no closed cell. Of every base, the

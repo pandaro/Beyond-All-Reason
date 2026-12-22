@@ -57,8 +57,8 @@ end
 
 function EnemyAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self.DRAW_LAYER_ORDER = { "enemies", "threat" } ---@type string[]
-	self.DRAW_LAYERS = { enemies = true, threat = false } ---@type table<string, boolean>
+	self.DRAW_LAYER_ORDER = { "enemies", "blobs", "threat" } ---@type string[]
+	self.DRAW_LAYERS = { enemies = true, blobs = true, threat = false } ---@type table<string, boolean>
 	self:teams()
 	self:sets()
 	self:static()
@@ -82,6 +82,7 @@ function EnemyAM:Init()
 	self.COMMANDER_SEEN, self.LAB_SEEN = {}, {} ---@type table<integer, integer?>, table<integer, integer?>
 	self:military()
 	self:initThreat()
+	self:initBlobs()
 end
 
 function EnemyAM:Update()
@@ -443,7 +444,7 @@ function EnemyAM:toMemory(ENEMY) --in the cell of its last place, and the cell i
 end
 
 --order 85, the reviewer: a unit of the memory whose last place is in our sight or on our radar now is not there (there,
---it would be seen, and out of the memory): out, it stays in the memory and leaves the blobs (BlobsAM), until found again.
+--it would be seen, and out of the memory): out, it stays in the memory and leaves the blobs (findMemory), until found again.
 --Its last place, not the centre of its cell: one that left the los or hit us from out of it is often in a cell whose
 --centre we see
 function EnemyAM:lookMemory()
@@ -1147,6 +1148,9 @@ function EnemyAM:DrawDebug() --the layers that are on, each switched apart (/lua
 	if self.DRAW_LAYERS.enemies then
 		self:drawEnemies()
 	end
+	if self.DRAW_LAYERS.blobs then
+		self:drawBlobs()
+	end
 	if self.DRAW_LAYERS.threat then
 		self:drawThreat()
 	end
@@ -1173,3 +1177,4 @@ function EnemyAM:mobileLabel(name, KIND, i)
 end
 
 shard_include("enemy_threat")
+shard_include("enemy_blobs")

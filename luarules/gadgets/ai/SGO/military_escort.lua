@@ -377,7 +377,7 @@ function MilitaryTM:lineEnemy(LINE)
 		XS[1], ZS[1] = self.POST_X[LINE.anchor], self.POST_Z[LINE.anchor]
 	end
 	local TARGETS, DISTANCES, count = self.LINE_TARGETS, self.LINE_DISTANCES, 0
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local found = false
 		local lane = self:lineOurs(BLOB) --out of the lane: not ours (order 43)
 		for n = 1, lane and LINE.count or 0 do
@@ -434,7 +434,7 @@ function MilitaryTM:turnLine(LINE, frame)
 			self:lineFar(LINE)
 			return
 		end
-		local FOUGHT = self.ai.blobsam:BlobByID(LINE.blob)
+		local FOUGHT = self.ai.enemyam:BlobByID(LINE.blob)
 		if FOUGHT and not self:lineOurs(FOUGHT) then --out of the lane (order 43)
 			self:endLineFight(LINE, "out", frame)
 		elseif frame - LINE.contactFrame >= MilitaryTM.QUIET_FRAMES then
@@ -626,7 +626,7 @@ end
 function MilitaryTM:lineEnemySide(x, z)
 	local bestX, bestZ = self:enemySide(x, z)
 	local closest = bestX and Toolbox.DistanceSquared(x, z, bestX, bestZ) or HUGE
-	for _, BLOB in ipairs(self.ai.blobsam:Blobs("G")) do
+	for _, BLOB in ipairs(self.ai.enemyam:Blobs("G")) do
 		local distance = Toolbox.DistanceSquared(x, z, BLOB.POS.x, BLOB.POS.z)
 		if distance < closest then
 			bestX, bestZ, closest = BLOB.POS.x, BLOB.POS.z, distance
@@ -671,7 +671,7 @@ end
 function MilitaryTM:lineWeights(XS, ZS, points, range, front)
 	local W, ENEMY, all = self.LINE_W, self.LINE_ENEMY, 0
 	local spread = 2 * range * range
-	local BLOBS = self.ai.blobsam:Blobs("G")
+	local BLOBS = self.ai.enemyam:Blobs("G")
 	for k = 1, points do
 		local enemy = 0
 		for n = 1, spread > 0 and #BLOBS or 0 do
@@ -939,7 +939,7 @@ function MilitaryTM:waitPlace(behaviour, unitX, unitZ, x, z)
 	if LINE and out then
 		local ahead = Toolbox.Distance(LINE.x, LINE.z, T.x, T.z) - Toolbox.Distance(unitX, unitZ, T.x, T.z)
 		wait = ahead > (behaviour.waitX and 0 or GATHER_REACH)
-		for _, BLOB in ipairs(wait and self.ai.blobsam:Blobs("G") or NO_BUILDERS) do
+		for _, BLOB in ipairs(wait and self.ai.enemyam:Blobs("G") or NO_BUILDERS) do
 			wait = wait and not self:inFight(BLOB, unitX, unitZ, LINE.reach)
 		end
 	elseif LINE and tactictm.returning then
