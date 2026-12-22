@@ -510,7 +510,7 @@ end
 
 --STARTS and TEAM_STARTS from the engine: at the Init of the AIs, at GameStart, the teams have their real starts
 function ZonesGM:starts()
-	local POSITIONS = Spring.GetMapStartPositions and Spring.GetMapStartPositions() or {}
+	local POSITIONS = Spring.GetMapStartPositions() or {}
 	local TEAMS = {} ---@type integer[]
 	for team in pairs(POSITIONS) do
 		TEAMS[#TEAMS + 1] = team
@@ -520,10 +520,7 @@ function ZonesGM:starts()
 		local POSITION = POSITIONS[team] ---@type any { x, y, z }
 		self.STARTS[#self.STARTS + 1] = { x = POSITION[1], z = POSITION[3] }
 	end
-	if not (Spring.GetTeamList and Spring.GetTeamStartPosition) then
-		return
-	end
-	local gaia = Spring.GetGaiaTeamID and Spring.GetGaiaTeamID()
+	local gaia = Spring.GetGaiaTeamID()
 	for _, team in ipairs(Spring.GetTeamList() or {}) do
 		local x, _, z = Spring.GetTeamStartPosition(team)
 		if team ~= gaia and x and x >= 0 then

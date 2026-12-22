@@ -126,7 +126,7 @@ function INPUTS.t2Building(self) --our advanced labs started and not finished
 		return 0
 	end
 	local _, _, started = self.ai.buildingstm:CountOf(defId)
-	return started or 0 --a CountOf of the specs gives one value
+	return started
 end
 
 --the T1 labs wait: an advanced lab of ours is under way and the metal stored is under T1_HOLD_LEVEL of the storage

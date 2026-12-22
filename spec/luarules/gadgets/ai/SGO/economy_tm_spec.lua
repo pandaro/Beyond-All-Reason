@@ -289,7 +289,7 @@ describe("SGO EconomyTM", function()
 			assert.are.equal("solar", world.ai.managementtm:EnergyKind())
 			local solars = 0
 			world.ai.buildingstm.CountOf = function(_, defID)
-				return defID == world.ids.armsolar and solars or 0
+				return defID == world.ids.armsolar and solars or 0, 0, 0
 			end
 			solars = 1
 			assert.are.equal("solar", world.ai.managementtm:EnergyKind())

@@ -268,7 +268,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		local frame = 0
 		local function wanted(metalIncome, nanos, metal)
 			world.ai.buildingstm.CountOf = function(_, defID)
-				return defID == ids.armnanotc and nanos or 0
+				return defID == ids.armnanotc and nanos or 0, 0, 0
 			end
 			world.metal, world.energy = metal, 1000
 			world.flows.metal.income, world.flows.energy.income = metalIncome, 200
@@ -307,7 +307,7 @@ describe("SGO TacticTM and ManagementTM", function()
 				assert.is_false(due(950, 19, 201))
 				assert.is_false(due(950, 21, 199))
 				world.ai.buildingstm.CountOf = function(_, defID)
-					return defID == ids.armmstor and 1 or 0
+					return defID == ids.armmstor and 1 or 0, 0, 0
 				end
 				assert.is_false(due(950, 21, 201))
 			end
@@ -316,7 +316,7 @@ describe("SGO TacticTM and ManagementTM", function()
 		-- order 52 (pandaro): over 0.75 of the storage, as the converters of the game
 		it("a converter is wanted with the storage over 0.75, and not over 80% of the energy converted", function()
 			world.ai.buildingstm.CountOf = function(_, defID) -- the energy storages made (order 83)
-				return defID == ids.armestor and 2 or 0
+				return defID == ids.armestor and 2 or 0, 0, 0
 			end
 			world.flows.energy.income = 700 -- one armmakr: 70 of 700 converted
 			world.energy = 700
@@ -331,7 +331,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 		it("the part converted is the energy of the converters, with the next one, over the income", function()
 			world.ai.buildingstm.CountOf = function(_, defID)
-				return defID == ids.armmakr and 2 or 0
+				return defID == ids.armmakr and 2 or 0, 0, 0
 			end
 			world.flows.energy.income = 700
 			turnAt(0)
@@ -345,7 +345,7 @@ describe("SGO TacticTM and ManagementTM", function()
 			local storages = 0
 			local function scores(energyIncome)
 				world.ai.buildingstm.CountOf = function(_, defID)
-					return defID == ids.armestor and storages or 0
+					return defID == ids.armestor and storages or 0, 0, 0
 				end
 				world.flows.energy.income, world.energy = energyIncome, 800
 				frame = frame + 16 * 30 -- the short average of EconomyTM has only this reading
@@ -389,7 +389,7 @@ describe("SGO TacticTM and ManagementTM", function()
 
 			it("not under 0.75 of the storage", function()
 				world.ai.buildingstm.CountOf = function()
-					return 0
+					return 0, 0, 0
 				end
 				world.flows.energy.income, world.energy = 300, 700
 				turnAt(16 * 30)

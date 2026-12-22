@@ -702,7 +702,7 @@ local function finished(self, kind) --the buildings of the kind of FactionLists,
 		return 0
 	end
 	local total, pending = self.ai.buildingstm:CountOf(defID)
-	return total - (pending or 0) --a CountOf of the specs gives one value
+	return total - pending
 end
 
 function INPUTS.fusions(self) --our fusions finished, the advanced ones too (order 34: the option energy stops)

@@ -814,7 +814,7 @@ describe("SGO the level 2", function()
 			local countOf = buildingstm.CountOf
 			buildingstm.CountOf = function(module, defID, ...) -- the energy storages made (order 83)
 				if defID == ids.armestor then
-					return 2
+					return 2, 0, 0
 				end
 				return countOf(module, defID, ...)
 			end
@@ -856,7 +856,7 @@ describe("SGO the level 2", function()
 			local CountOf, fusions = buildingstm.CountOf, 2 -- the fusions finished elsewhere
 			buildingstm.CountOf = function(self, defID)
 				if defID == ids.armfus then
-					return fusions, 0
+					return fusions, 0, 0
 				end
 				return CountOf(self, defID)
 			end

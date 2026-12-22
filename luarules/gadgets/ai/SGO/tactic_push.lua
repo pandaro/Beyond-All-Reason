@@ -296,7 +296,7 @@ function TacticTM:pushCandidates()
 		setPoint(T, x, z, 3)
 	end
 	local GEOS = self.CANDIDATE_GEOS
-	for n = 1, buildingstm.PushGeos and buildingstm:PushGeos(UNIT, baseX, baseZ, GEOS) or 0 do
+	for n = 1, buildingstm:PushGeos(UNIT, baseX, baseZ, GEOS) do
 		local spot = buildingstm.GEOS[GEOS[n]]
 		local T = self:pushTargetAt(grid:RawPosToIndex(spot.x, spot.z))
 		local enemy = self.ai.ecoam:SpotState(spot) == "enemy"

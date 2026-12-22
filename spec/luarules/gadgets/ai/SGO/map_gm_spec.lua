@@ -105,6 +105,9 @@ local function newSpring(world, recorded)
 		GetTeamAllyTeamID = function(teamId)
 			return teamId
 		end,
+		GetMapStartPositions = function()
+			return {}
+		end,
 		GetTeamStartPosition = function() end, -- no start: the places of the base are not made
 		GetTeamUnits = function() --[[ no units ]]
 		end,
