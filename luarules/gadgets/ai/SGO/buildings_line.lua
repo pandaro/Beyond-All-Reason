@@ -474,6 +474,9 @@ end
 
 --an extractor or an armed building of the alliance finished or dead: the line is made again at the next turn
 function BuildingsTM:lineEvent(unit)
+	if unit:AllyTeam() ~= self.ai.allyId then
+		return
+	end
 	local UNIT = self.ai.armygm.DEFS[spGetUnitDefID(unit:ID()) or 0] ---@type table?
 	if UNIT and UNIT.isImmobile and (UNIT.category == "mex" or UNIT.category == "turret") then
 		self.lineDirty = true

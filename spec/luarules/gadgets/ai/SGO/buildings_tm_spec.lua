@@ -949,6 +949,22 @@ describe("SGO BuildingsTM", function()
 			assert.same({ cell(4, 1), cell(3, 1), cell(3, 2), cell(3, 3), cell(2, 3) }, cellsOf())
 		end)
 
+		it("is made again for an extractor or a tower of the alliance, not of the enemy", function()
+			local function dirty(name, teamId, event) -- the event of a building of the team asks for the line again
+				SgoTeam.place(world, 300, name, 1, 600, 400, teamId)
+				buildingstm.lineDirty = false
+				buildingstm[event](buildingstm, SgoTeam.engineUnit(world, 300))
+				return buildingstm.lineDirty
+			end
+			for _, name in ipairs({ "armmex", "armllt" }) do
+				for _, event in ipairs({ "UnitBuilt", "UnitDead" }) do
+					assert.is_true(dirty(name, TEAM, event))
+					assert.is_true(dirty(name, TEAM + 1, event))
+					assert.is_false(dirty(name, ENEMY, event))
+				end
+			end
+		end)
+
 		it("takes a commander that expands or is the static as a point only ahead of it (order 49)", function()
 			for id = 101, 104 do
 				finish(id)
