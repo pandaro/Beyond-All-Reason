@@ -91,9 +91,7 @@ function ZonesGM:Init()
 	self.DRAW_LAYERS = { cells = true, chokes = true } ---@type table<string, boolean>
 	self:EchoDebug("ZonesGM START")
 	--ZONE: id; kind, "land" or "sea"; x, z, its widest point; width there, elmos; squares, of FINE; cells, its area in
-	--cells; METALS, the places in MapGM.METALS of its metal spots; NEIGHBOURS, { zone = id, choke = id } of the zones of
-	--its kind next to it by a choke; COASTS, { zone = id, x = x, z = z, squares = n } of the zones of the other kind
-	--next to it, with a point and the number of its squares on the coast between them
+	--cells; METALS, the places in MapGM.METALS of its metal spots
 	self.ZONES = {} ---@type table[]
 	self.KINDS = { land = {}, sea = {} } ---@type table<string, table[]> kind -> its ZONES, by id
 	--CHOKE: id; x, z, the point of the neck; width, elmos; a, b, its two zones; x1, z1, x2, z2, its ends on the obstacles
@@ -180,16 +178,6 @@ function ZonesGM:Zones(kind) --the ZONES of a kind, "land" or "sea", in the orde
 	return kind and self.KINDS[kind] or self.ZONES
 end
 
-function ZonesGM:Neighbours(id) --the zones of its kind next to the zone id by a choke: { zone = id, choke = id }...
-	local ZONE = self.ZONES[id]
-	return ZONE and ZONE.NEIGHBOURS or {}
-end
-
-function ZonesGM:Coasts(id) --the zones of the other kind next to the zone id: { zone = id, x = x, z = z, squares = n }...
-	local ZONE = self.ZONES[id]
-	return ZONE and ZONE.COASTS or {}
-end
-
 function ZonesGM:Chokes() --every CHOKE, by id
 	return self.CHOKES
 end
@@ -241,9 +229,8 @@ end
 
 --WORK: W, H, the sides of the squares of FINE with a border of obstacles one square wide; the squares are numbered
 --pz * W + px + 1 from 0, so that a neighbour is a fixed step; DIST, their distance from the closest obstacle or square
---of the other kind, 0 on an obstacle. With sea on the map: KIND, LAND or SEA, 0 on an obstacle; COAST, the squares next
---to one of the other kind. A land square steeper than slope, degrees, is an obstacle, and so is the sea if noSea;
---DIST, a table of a WORK before, is filled again
+--of the other kind, 0 on an obstacle. With sea on the map: KIND, LAND or SEA, 0 on an obstacle. A land square steeper than
+--slope, degrees, is an obstacle, and so is the sea if noSea; DIST, a table of a WORK before, is filled again
 function ZonesGM:distances(FINE, bit, slope, noSea, DIST)
 	local W, H, sideX = FINE.sideX + 2, FINE.sideZ + 2, FINE.sideX
 	local PASS, seaBit, unit = FINE.PASS, FINE.seaBit or 2 ^ 30, FINE.slopeUnit ---@type any, number, number?
@@ -310,11 +297,11 @@ function ZonesGM:distances(FINE, bit, slope, noSea, DIST)
 end
 
 --KIND of every square; the squares of the sea and of the land next to each other start at the distance of an obstacle
---next to them, a side of a square is the edge of its kind; each one is in COAST once
+--next to them, a side of a square is the edge of its kind
 function ZonesGM:kinds(WORK, FINE)
 	local W, DIST, PASS, seaBit = WORK.W, WORK.DIST, FINE.PASS, FINE.seaBit
-	local KIND, COAST = {}, {}
-	WORK.KIND, WORK.COAST = KIND, COAST
+	local KIND = {}
+	WORK.KIND = KIND
 	for k = 1, W * WORK.H do
 		KIND[k] = 0
 	end
@@ -328,9 +315,6 @@ function ZonesGM:kinds(WORK, FINE)
 	end
 	local STEPS = { 1, -1, W, -W, W + 1, W - 1, 1 - W, -1 - W } ---@type any
 	local function seed(k, d)
-		if DIST[k] == FAR then
-			COAST[#COAST + 1] = k
-		end
 		if DIST[k] > d then
 			DIST[k] = d
 		end
@@ -777,8 +761,6 @@ function ZonesGM:results(WORK)
 			squares = WORK.AREA[root],
 			cells = WORK.AREA[root] * cellArea,
 			METALS = {},
-			NEIGHBOURS = {},
-			COASTS = {},
 		}
 		local OF_KIND = self.KINDS[kind]
 		OF_KIND[#OF_KIND + 1] = self.ZONES[id]
@@ -792,7 +774,6 @@ function ZonesGM:results(WORK)
 	end
 	self:squareZones(WORK, FINAL)
 	self:chokes(WORK, FINAL)
-	self:coastsOf(WORK, FINAL)
 	self:metals()
 end
 
@@ -843,47 +824,6 @@ function ZonesGM:chokes(WORK, FINAL)
 		local CHOKE = { id = id, x = x, z = z, width = self:widthOf(CD[c]), a = a, b = b }
 		self:ends(WORK, CHOKE, WORK.CS[c], CD[c])
 		self.CHOKES[id] = CHOKE
-		local ZONES = self.ZONES ---@type any
-		local A_ZONE, B_ZONE = ZONES[a], ZONES[b]
-		A_ZONE.NEIGHBOURS[#A_ZONE.NEIGHBOURS + 1] = { zone = b, choke = id }
-		B_ZONE.NEIGHBOURS[#B_ZONE.NEIGHBOURS + 1] = { zone = a, choke = id }
-	end
-end
-
---the COASTS of every zone, from the squares of COAST: in the order of the other zone, the point is the first square
-function ZonesGM:coastsOf(WORK, FINAL)
-	local COAST, KIND, LABEL, STEPS = WORK.COAST, WORK.KIND, WORK.LABEL, WORK.STEPS
-	if not COAST then
-		return
-	end
-	local OF = {} ---@type table<integer, table<integer, table>> zone -> the other zone -> its entry in COASTS
-	local LAST = {} ---@type table<integer, integer> the other zone -> the last square that counted it
-	for _, k in ipairs(COAST) do
-		local a = FINAL[LABEL[k]] or 0
-		for s = 1, 8 do
-			local next = k + STEPS[s]
-			local kind = KIND[next]
-			local b = kind > 0 and kind ~= KIND[k] and FINAL[LABEL[next]] or 0
-			if a > 0 and b > 0 and LAST[b] ~= k then
-				LAST[b] = k
-				local OF_A = OF[a] or {}
-				OF[a] = OF_A
-				local ENTRY = OF_A[b]
-				if not ENTRY then
-					local x, z = self:squareCentre(WORK, k)
-					ENTRY = { zone = b, x = x, z = z, squares = 0 }
-					OF_A[b] = ENTRY
-					local COASTS = self.ZONES[a].COASTS
-					COASTS[#COASTS + 1] = ENTRY
-				end
-				ENTRY.squares = ENTRY.squares + 1
-			end
-		end
-	end
-	for _, ZONE in ipairs(self.ZONES) do
-		table.sort(ZONE.COASTS, function(one, other)
-			return one.zone < other.zone
-		end)
 	end
 end
 
@@ -984,12 +924,8 @@ function ZonesGM:writeStats(WORK)
 		WIDTHS[n] = CHOKE.width
 		RATIOS[n] = CHOKE.width / math.min(self.ZONES[CHOKE.a].width, self.ZONES[CHOKE.b].width)
 	end
-	local coasts = 0
-	for _, ZONE in ipairs(self.ZONES) do
-		coasts = coasts + #ZONE.COASTS
-	end
 	local FORMAT =
-		"[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d coasts=%d ratio=%.2f mergeSize=%s"
+		"[SGO zones] size=%d squares=%d seaSquares=%d raw=%d necks=%d land=%d sea=%d chokes=%d ratio=%.2f mergeSize=%s"
 	local FINE = self.FINE ---@type table
 	local squares, sea = WORK.sideX * WORK.sideZ, FINE.seaSquares or 0
 	local land, seaZones = #self.KINDS.land, #self.KINDS.sea
@@ -1004,7 +940,6 @@ function ZonesGM:writeStats(WORK)
 			land,
 			seaZones,
 			#WIDTHS,
-			coasts / 2,
 			self.mergeRatio,
 			ZonesGM.MERGE_SIZE
 		)

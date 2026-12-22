@@ -137,8 +137,6 @@ describe("SGO ZonesGM", function()
 		local ZONE = zonesgm:Zone(1)
 		assert.same({ 32, SIDE_X * SIDE_Z, 1008 }, { ZONE.cells, ZONE.squares, ZONE.width }) -- 32 squares from the edge
 		assert.is_true(ZONE.z > 448 and ZONE.z < 576)
-		assert.same({}, zonesgm:Neighbours(1))
-		assert.same({}, zonesgm:Coasts(1))
 		assert.same({ "land", 1, 0 }, { ZONE.kind, #zonesgm:Zones("land"), #zonesgm:Zones("sea") })
 		assert.same({ 1, 1, 0, 0 }, {
 			zonesgm:ZoneAt(0, 0),
@@ -165,8 +163,6 @@ describe("SGO ZonesGM", function()
 		assert.equal(520, CHOKE.z) -- the middle row, 32
 		assert.same({ CHOKE.x, CHOKE.x }, { CHOKE.x1, CHOKE.x2 })
 		assert.same({ 480, 560 }, { math.min(CHOKE.z1, CHOKE.z2), math.max(CHOKE.z1, CHOKE.z2) })
-		assert.same({ { zone = east, choke = 1 } }, zonesgm:Neighbours(west))
-		assert.same({ { zone = west, choke = 1 } }, zonesgm:Neighbours(east))
 		-- the third spot is on the rock, a square from the east room; the fourth is far from any room
 		assert.same({ 1 }, zonesgm:Zone(west).METALS)
 		assert.same({ 2, 3 }, zonesgm:Zone(east).METALS)
@@ -193,7 +189,6 @@ describe("SGO ZonesGM", function()
 		zonesgm = newZonesGM(craters(1))
 		assert.equal(2, #zonesgm.ZONES)
 		assert.same({}, zonesgm:Chokes())
-		assert.same({}, zonesgm:Neighbours(1))
 	end)
 
 	it("joins a zone under MIN_ZONE to the neighbour with the widest neck", function()
@@ -322,7 +317,7 @@ describe("SGO ZonesGM", function()
 		end)
 	end)
 
-	it("splits land and sea: two lands joined by an isthmus, a choke; two seas apart, on the coasts of both", function()
+	it("splits land and sea: two lands joined by an isthmus, a choke; two seas apart", function()
 		-- land in the columns up to 39 and from 88; between them sea, but for the isthmus of the rows 28 to 35
 		local function isthmus(fx, fz)
 			return (fx < 40 or fx >= 88 or fz >= 28 and fz <= 35) or "sea"
@@ -340,16 +335,6 @@ describe("SGO ZonesGM", function()
 		})
 		assert.is_true(zonesgm:ZoneAt(1000, 500) == west or zonesgm:ZoneAt(1000, 500) == east)
 		assert.same({ 112 }, widths(zonesgm)) -- 8 rows, measured from the sea
-		assert.same({ { zone = east, choke = 1 } }, zonesgm:Neighbours(west))
-		assert.same({}, zonesgm:Neighbours(north))
-		local ZONES = {}
-		for _, COAST in ipairs(zonesgm:Coasts(north)) do
-			ZONES[#ZONES + 1] = COAST.zone
-			assert.is_true(COAST.squares > 0)
-		end
-		table.sort(ZONES)
-		assert.same({ math.min(west, east), math.max(west, east) }, ZONES)
-		assert.equal(2, #zonesgm:Coasts(west))
 		assert.same({ 1 }, zonesgm:Zone(north).METALS)
 	end)
 
@@ -415,7 +400,6 @@ describe("SGO ZonesGM", function()
 		assert.same({ "global SGO ZonesGM Warning: no squares of FINE for com in MapGM: no zones" }, lines)
 		assert.same({ {}, {}, 0 }, { zonesgm.ZONES, zonesgm:Chokes(), zonesgm:ZoneAt(100, 100) })
 		assert.is_nil(zonesgm:Zone(1))
-		assert.same({}, zonesgm:Neighbours(1))
 	end)
 
 	it("says so when the commander passes nowhere", function()

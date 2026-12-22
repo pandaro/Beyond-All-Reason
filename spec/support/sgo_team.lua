@@ -1437,14 +1437,11 @@ end
 -- and the chokes CHOKES (by id: x, z, a, b, its two zones); zoneAt(x, z) the zone there, the zone of a cell at its middle
 function SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
 	for id, ZONE in ipairs(ZONES) do
-		ZONE.id, ZONE.kind, ZONE.NEIGHBOURS = id, ZONE.kind or "land", {}
+		ZONE.id, ZONE.kind = id, ZONE.kind or "land"
 		ZONE.METALS = ZONE.METALS or {}
 	end
 	for id, CHOKE in ipairs(CHOKES) do
 		CHOKE.id = id
-		local A, B = ZONES[CHOKE.a], ZONES[CHOKE.b]
-		A.NEIGHBOURS[#A.NEIGHBOURS + 1] = { zone = CHOKE.b, choke = id }
-		B.NEIGHBOURS[#B.NEIGHBOURS + 1] = { zone = CHOKE.a, choke = id }
 	end
 	world.ai.zonesgm = {
 		ZoneAt = function(_, x, z)
@@ -1470,9 +1467,6 @@ function SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
 				end
 			end
 			return LIST
-		end,
-		Neighbours = function(_, id)
-			return ZONES[id] and ZONES[id].NEIGHBOURS or {}
 		end,
 		Chokes = function()
 			return CHOKES

@@ -53,7 +53,7 @@ Every module has a scope (its suffix) and one role:
 | `PlacesGM` | global | perceiver | where a building of a role may stand in a cell |
 | `LotsGM` | global | perceiver | the purpose of every unit a lab makes (builder, rez, scout, army) |
 | `PathGM` | global | perceiver | shortest paths on the cells, kept for each pair of cells while the costs are the same |
-| `ZonesGM` | global | perceiver | zones (open spaces), chokes between them, coasts |
+| `ZonesGM` | global | perceiver | zones (open spaces), chokes between them |
 | `EnemyAM` | ally | perceiver | the enemies, from the sight and radar events; what the army reads of them (where, alive, the ones in sight once a frame, the antiair seen, the intruders published for each team) |
 | `AlliesAM` | ally | perceiver | the register of the units of the ally team, AIs and humans: a card for each unit (below) |
 | `ThreatAM` | ally | perceiver | where the enemies shoot, in metal, by layer |
@@ -232,7 +232,7 @@ To measure it again, play games with `DebugGM.BLACKBOX = true` and read their in
 
 - `MapGM` samples the ground of every cell and builds a **mobility network** for each movement type (`veh`, `bot`, `amp`, `spider`, `hov`, `shp`, `sub`, `air`). Two points in the same network are reachable.
 - `MapGM` also keeps a finer grid (16 elmo squares) where the commander passes, with land and sea.
-- `ZonesGM` reads that finer grid: zones all land or all sea, chokes between zones of the same kind, coasts between land and sea.
+- `ZonesGM` reads that finer grid: zones all land or all sea, chokes between zones of the same kind.
 - `ControlAM` gives each cell a territory (ours, enemy, contested, neutral) from the armed turrets, and a state to metal groups, geos and chokes.
 - `StaticAM` records where the armed enemies pass (traffic) and the cheapest paths from there to what we have. An enemy counts once when it enters a cell, in two grids: its metal, and its metal times how close the cell was to our territory. The traffic of a cell is its share of the busiest cell, in tenths, and halves in `HALF_LIFE` (5 minutes).
 
