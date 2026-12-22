@@ -154,6 +154,13 @@ describe("SGO BuildersTM and BuildersB", function()
 			assert.are.equal("expansion", builder.need) -- a builder alone is of the expansion: the spots first
 		end)
 
+		it("are never an extractor for the eco of level 1, with the free spots there", function()
+			energyFine()
+			eco20()
+			builder:OwnerBuilt()
+			assert.are_not.equal(-ids.armmex, (orderOf(20)))
+		end)
+
 		-- order 52: the energy of level 1 by one rule, for every role
 		it("are left for the energy by the rule: asked 1.2 times the income, the storage at half", function()
 			energyAsked(1.2, 0.5)
@@ -2215,9 +2222,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				"defence",
 				"lab",
 				"t2lab",
-				"mex2",
-				"fusion",
-				"aconverter",
 				"storage",
 				"mstorage",
 				"converter",
@@ -2239,8 +2243,10 @@ describe("SGO BuildersTM and BuildersB", function()
 				"eco",
 			}
 			local unitID = 40
-			for n, job in ipairs(INTENT_JOBS) do
-				unitID = unitID + 1
+			for _, job in ipairs(INTENT_JOBS) do
+				-- the three of level 2 before the storage are gone (order 89): it keeps its number, so its place
+				unitID = unitID + (job == "storage" and 4 or 1)
+				local n = unitID - 40
 				try(unitID, 1 + n % 3, 1 + math.floor(n / 3) % 3, job, false)
 			end
 			for n, job in ipairs(OPENING_JOBS) do
@@ -2254,9 +2260,6 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "defence", false, "none", nil, nil, nil, "" },
 				{ "lab", false, "none", nil, nil, nil, "NewLab()" },
 				{ "t2lab", true, 257, -26, 168, 88, "T2Lab() Place(lab,26,46,table) T2LabTaken(table,26,table)" },
-				{ "mex2", false, "none", nil, nil, nil, "" },
-				{ "fusion", false, "none", nil, nil, nil, "" },
-				{ "aconverter", false, "none", nil, nil, nil, "" },
 				{ "storage", true, 518, -11, 176, 368, "NearBase(mix,11,table) PlaceNear(mix,11,50,table,384,384)" },
 				{ "mstorage", true, 522, -14, 224, 384, "NearBase(mix,14,table) PlaceNear(mix,14,51,table,384,384)" },
 				{ "converter", true, 523, -15, 224, 416, "NearBase(mix,15,table) PlaceNear(mix,15,52,table,384,384)" },

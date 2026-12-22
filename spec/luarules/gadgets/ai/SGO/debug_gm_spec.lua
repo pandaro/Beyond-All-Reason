@@ -262,7 +262,6 @@ describe("SGO DebugGM", function()
 				"militaryStats",
 				"staticStats",
 				"tacticStats",
-				"zoneStats",
 				"zonesStats",
 			}, OFF)
 		end)

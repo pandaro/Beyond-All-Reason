@@ -582,7 +582,7 @@ end
 -- the intruders
 
 --an enemy seen (UNIT nil: a dot of the radar) is an intruder of a team of SGO of ours the first time it is seen, or
---found at a look, in the base or a zone of that team or near one of its builders (ControlAM:WhereFor), once for the unit
+--found at a look, in the base or the territory of that team or near one of its builders (ControlAM:WhereFor), once for the unit
 --and the team: the black box has its line intruder (and response, BBResponse); nothing without the black box. Not the
 --planes and the objects: the answer is the one of the army on the ground
 function EnemyAM:intruder(unitID, UNIT)

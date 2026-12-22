@@ -670,7 +670,7 @@ end
 
 -- the part of ControlAM that keeps what the teams of SGO tell of their places (WhereFor and the Team ones), the real one,
 -- on CONTROL, a made-up ControlAM of ai
-local PLACES = { "WhereFor", "TeamZones", "TeamStart", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
+local PLACES = { "WhereFor", "TeamBase", "TeamBuilder", "teamPlaces", "nearBuilder" }
 local function withPlaces(world, ai, CONTROL)
 	if not world.env.ControlAM then
 		world.env.VFS.Include(ROOT .. "SGO/control_am.lua")
@@ -679,6 +679,7 @@ local function withPlaces(world, ai, CONTROL)
 		CONTROL[name] = world.env.ControlAM[name]
 	end
 	CONTROL.TEAM_PLACES, CONTROL.ai, CONTROL.game = {}, ai, world.game
+	CONTROL.LANE_CODE, CONTROL.HELD = {}, {} -- the territory, not made: a spec writes its cells
 	return CONTROL
 end
 
@@ -1506,9 +1507,6 @@ function SgoTeam.zones(world, ZONES, CHOKES, zoneAt)
 			return CHOKES
 		end,
 	}
-	if world.ai.tactictm then -- read again
-		world.ai.tactictm:initZones()
-	end
 end
 
 -- a point of ControlAM of ours at x, z, a group unless fields say else, with fields.spots metal spots there (3

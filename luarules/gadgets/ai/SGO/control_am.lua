@@ -93,43 +93,32 @@ function ControlAM:TerritoryAt(class, i) --neutral, ours, enemy or contested: of
 end
 
 --where x, z is for the team of SGO teamId: "base" in the zone of its base (of its start while it has no base), "zone"
---in a zone of its, "builder" within BUILDER_NEAR cells of one of its builders (only if builders); nil elsewhere. The
---places of the builders are asked to the engine once a frame
+--in its territory (order 89; as BuildingsTM:InArea, but the territory as it was last made: this never makes it anew, it
+--is for the black box), "builder" within BUILDER_NEAR cells of one of its builders (only if builders); nil elsewhere.
+--The places of the builders are asked to the engine once a frame
 function ControlAM:WhereFor(teamId, x, z, builders)
 	local TEAM = self.TEAM_PLACES[teamId]
-	if not TEAM then
-		return nil
-	end
 	local zonesgm = self.ai.zonesgm
 	local zone = zonesgm and zonesgm:ZoneOf(x, z) or 0
-	local base = TEAM.base > 0 and TEAM.base or TEAM.start
+	local base = TEAM and TEAM.base or 0
+	if base == 0 and zone > 0 then
+		local START = self.ai.alliesam.STARTS[teamId]
+		base = START and zonesgm:ZoneOf(START.x, START.z) or 0
+	end
 	if zone > 0 and zone == base then
 		return "base"
-	elseif zone > 0 and TEAM.ZONES[zone] then
+	end
+	local i, CODE = self.ai.gridgm:RawPosToIndex(x, z), self.LANE_CODE[teamId]
+	if i and CODE and CODE[i] > 0 and self.HELD[i] then
 		return "zone"
-	elseif builders and self:nearBuilder(TEAM, x, z) then
+	elseif builders and TEAM and self:nearBuilder(TEAM, x, z) then
 		return "builder"
 	end
 	return nil
 end
 
---what the team of SGO tells of its places: the zones it holds (TacticTM, at every look of its zones: zone -> true), the
---zone of its start (TacticTM, when it knows the zones), the zone of its base (MilitaryTM, when the centre of its base
---moves; 0 if not known), and its builders (BuildersTM: one came, true, or went, false)
-function ControlAM:TeamZones(teamId, OURS)
-	local ZONES = self:teamPlaces(teamId).ZONES
-	for zone in pairs(ZONES) do
-		ZONES[zone] = nil
-	end
-	for zone, ours in pairs(OURS) do
-		ZONES[zone] = ours
-	end
-end
-
-function ControlAM:TeamStart(teamId, zone)
-	self:teamPlaces(teamId).start = zone
-end
-
+--what the team of SGO tells of its places: the zone of its base (MilitaryTM, when the centre of its base moves; 0 if
+--not known), and its builders (BuildersTM: one came, true, or went, false)
 function ControlAM:TeamBase(teamId, zone)
 	self:teamPlaces(teamId).base = zone
 end
@@ -196,8 +185,6 @@ function ControlAM:teamPlaces(teamId) --made at the first thing the team tells
 	local TEAM = self.TEAM_PLACES[teamId]
 	if not TEAM then
 		TEAM = {
-			ZONES = {}, ---@type table<integer, boolean?> zone -> it is of the team
-			start = 0, ---@type integer
 			base = 0, ---@type integer
 			BUILDERS = {}, ---@type integer[] unit IDs
 			X = {}, ---@type number[] where the builders were at frame, the first placed of them

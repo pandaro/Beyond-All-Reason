@@ -468,32 +468,6 @@ function PlacementTM:Failed(TARGET) --no tower could be placed for the point: it
 	self:Taken()
 end
 
---the land chokes of the zone to a zone that is not ours (TacticTM:OurZones) with no cover of the land, of ours or of an
---ally (CoverAM), on the cell of their neck
-function PlacementTM:OpenChokes(zone)
-	local zonesgm = self.ai.zonesgm
-	if not zonesgm then
-		return 0
-	end
-	local OURS = self.ai.tactictm:OurZones()
-	local COVER, CHOKES, count = self.ai.coveram.COVER.G, zonesgm:Chokes(), 0 ---@type table, table, integer
-	local grid = self.ai.gridgm
-	for _, NEIGHBOUR in ipairs(zonesgm:Neighbours(zone)) do
-		if not OURS[NEIGHBOUR.zone] then
-			local CHOKE = CHOKES[NEIGHBOUR.choke] ---@type table
-			local i = grid:RawPosToIndex(CHOKE.x, CHOKE.z)
-			if not i or COVER:Get(i) <= 0 then
-				count = count + 1
-			end
-		end
-	end
-	return count
-end
-
-function PlacementTM:Closed(zone) --every choke of the land of the zone to a zone not ours is covered (OpenChokes)
-	return self:OpenChokes(zone) == 0
-end
-
 function PlacementTM:Dropped() --a builder gave up a tower it had not started (BuildersTM): its point is bare again
 	self.dirty = true
 end

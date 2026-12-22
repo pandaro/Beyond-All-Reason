@@ -65,6 +65,12 @@ describe("SGO the level 2", function()
 		end
 	end
 
+	-- what TacticTM says of the fusion, 1 wanted, 0 not; the eco of level 2 takes its jobs one at a time (t2EcoJob)
+	local ONE = { pending = 1 }
+	local function fusionWanted()
+		return tactictm:Input("fusionWanted")
+	end
+
 	local function lines(pattern)
 		local found = {}
 		for _, line in ipairs(world.echoes) do
@@ -728,10 +734,10 @@ describe("SGO the level 2", function()
 		it("has no layout: the fusion is wanted only when the energy is needed", function()
 			assert.is_nil(tactictm.VALUES.nucleusStep)
 			assert.is_nil(intent("nucleus:nano"))
-			assert.are.equal(0, intent("fusion").score)
+			assert.are.equal(0, fusionWanted())
 			world.energy, world.flows.energy.pull = 100, 2400
 			economy(0.8, 1.5, 34, 2000)
-			assert.is_true(intent("fusion").score > 0)
+			assert.are.equal(1, fusionWanted())
 		end)
 
 		-- order 52: the rule of the energy; the storage held at 0.75 by converters that eat less than they may counts
@@ -744,16 +750,16 @@ describe("SGO the level 2", function()
 			world.flows.energy.pull = 1100
 			world.energy = 900
 			economy(0.8, 1.5, 34, 1000) -- none: asked 1.1, the storage at 0.9
-			assert.are.equal(0, intent("fusion").score)
+			assert.are.equal(0, fusionWanted())
 			world.energy = 500
 			economy(0.8, 1.5, 34, 1000) -- none: asked 1.1, the storage at 0.5
-			assert.is_true(intent("fusion").score > 0)
+			assert.are.equal(1, fusionWanted())
 			capacity, use, world.energy = 140, 70, 760
 			economy(0.8, 1.5, 34, 1000) -- hungry: asked (1100 - 70 + 140) / 1000, the storage at 0.76
-			assert.is_true(intent("fusion").score > 0)
+			assert.are.equal(1, fusionWanted())
 			use, world.energy = 140, 900
 			economy(0.8, 1.5, 34, 1000) -- sated: asked 1.1, the storage at 0.9
-			assert.are.equal(0, intent("fusion").score)
+			assert.are.equal(0, fusionWanted())
 		end)
 
 		-- order 58 (pandaro): with a fusion of ours finished and alive, only the solar and only under 5% of the storage
@@ -763,7 +769,7 @@ describe("SGO the level 2", function()
 				world.energy, world.flows.energy.pull = 100, 30
 				economy(0.8, 1.5, 34, 20)
 				assert.is_true(intent("energy").score > 0)
-				assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+				assert.is_true(builderstm:tryFusion(con, ONE))
 				local _, x, z = orderOf(con.id)
 				local fusion = make("armfus", x, z, con.id)
 				world.energy = 40 -- 4%
@@ -794,7 +800,7 @@ describe("SGO the level 2", function()
 			builderstm.advancedSolar = function()
 				return true
 			end
-			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			assert.is_true(builderstm:tryFusion(con, ONE))
 			local _, x, z = orderOf(con.id)
 			make("armfus", x, z, con.id)
 			economy(0.8, 1.5, 34, 20)
@@ -832,14 +838,14 @@ describe("SGO the level 2", function()
 		end)
 
 		it("makes the advanced converter as the economy wants, and the fusion, in cells of their own", function()
-			assert.is_true(intent("aconverter").score > 0) -- the energy full and over the use: no layout needed
-			assert.is_true(builderstm:tryIntent(con, intent("aconverter")))
+			assert.are.equal(1, tactictm:Input("energyOver")) -- the energy full and over the use: no layout needed
+			assert.is_true(builderstm:tryAconverter(con, ONE))
 			local command, x, z = orderOf(con.id)
 			assert.are.equal(-ids.armmmkr, command)
 			assert.are.equal("aconverter", buildingstm.OPEN:Get(cellOf(x, z)).role)
 			make("armmmkr", x, z, con.id, true)
-			assert.is_false(builderstm:tryIntent(con, intent("aconverter"))) -- one under way at a time
-			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			assert.is_false(builderstm:tryAconverter(con, ONE)) -- one under way at a time
+			assert.is_true(builderstm:tryFusion(con, ONE))
 			command, x, z = orderOf(con.id)
 			assert.are.equal(-ids.armfus, command)
 			assert.are.equal("fusion", buildingstm.OPEN:Get(cellOf(x, z)).role)
@@ -855,16 +861,16 @@ describe("SGO the level 2", function()
 				end
 				return CountOf(self, defID)
 			end
-			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			assert.is_true(builderstm:tryFusion(con, ONE))
 			local command = orderOf(con.id)
 			assert.are.equal(-ids.armfus, command)
 			fusions = 3
-			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			assert.is_true(builderstm:tryFusion(con, ONE))
 			local x, z
 			command, x, z = orderOf(con.id)
 			assert.are.equal(-ids.armafus, command)
 			make("armafus", x, z, con.id, true) -- under way: the next is the fusion
-			assert.is_true(builderstm:tryIntent(con, intent("fusion")))
+			assert.is_true(builderstm:tryFusion(con, ONE))
 			command = orderOf(con.id)
 			assert.are.equal(-ids.armfus, command)
 		end)

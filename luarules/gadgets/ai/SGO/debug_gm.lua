@@ -52,7 +52,6 @@ DebugGM.LINES = {
 	composition = true, --[SGO composition] a lab whose candidates reach or hit nothing, once until it changes
 	order = true, --[SGO order] an order that the outbox refused: who, what (OrderQueue, SquadsTM:Order)
 	tacticStats = false, --[SGO tactic] every choice of an executor, a summary every minute; [SGO opening] (TacticTM)
-	zoneStats = false, --[SGO zones] the phase or the next zone of the expansion when it changes (TacticTM)
 	compositionStats = false, --[SGO composition] every unit chosen, with the time of the choice (CompositionTM)
 	economyStats = false, --[SGO economy] every entry of the history, with the trends and the intents (EconomyTM)
 	buildersStats = false, --[SGO builders] what the builders did, every minute (BuildersTM)

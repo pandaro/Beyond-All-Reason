@@ -864,18 +864,6 @@ function JOBS.t2lab(self, builder, INTENT)
 	return self:tryLabOf(builder, INTENT, "T2Lab")
 end
 
-function JOBS.mex2(self, builder)
-	return self:tryMex2(builder)
-end
-
-function JOBS.fusion(self, builder, INTENT)
-	return self:tryFusion(builder, INTENT)
-end
-
-function JOBS.aconverter(self, builder, INTENT)
-	return self:tryAconverter(builder, INTENT)
-end
-
 --the extractors of the start, within the walk of START_MEX_LEAST, then of MEX_WALK, seconds
 function JOBS.startMex(self, builder)
 	local walk = self.ai.buildingstm:Count() < Openings.START_MEX_LEAST and Openings.MEX_WALK_LEAST or Openings.MEX_WALK
@@ -963,11 +951,11 @@ function BuildersTM:tryOutpost(builder, kind, x, z)
 	return true
 end
 
---the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex (the
---advanced ones too, order 48: the eco of level 2). Far
+--the first intent to build of TacticTM that the builder can do, taken: true if so; but the extractors with noMex. Far
 --from the base, the extractors and the towers only, if a builder is near the base (but an eco builder, that goes back).
---An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf)
-local FAR_JOBS = { mex = true, mex2 = true, defence = true } ---@type table<string, boolean>
+--An eco builder only ECO_JOBS, one of the expansion none of BASE_JOBS, a static only the defence (limitOf). The
+--buildings of level 2 are not intents (order 89): the advanced builders have their own jobs (t2Job)
+local FAR_JOBS = { mex = true, defence = true } ---@type table<string, boolean>
 function BuildersTM:intentJob(builder, noMex)
 	local tactictm = self.ai.tactictm
 	local INTENTS, count = tactictm:Intents()
@@ -979,7 +967,7 @@ function BuildersTM:intentJob(builder, noMex)
 		local INTENT = INTENTS[n]
 		local job = INTENT.job
 		local allowed = (not far or FAR_JOBS[job])
-			and not (noMex and (job == "mex" or job == "mex2"))
+			and not (noMex and job == "mex")
 			and not (noEnergy and job == "energy")
 			and (limit ~= "eco" and limit ~= "home" or ECO_JOBS[job])
 			and not (limit == "expansion" and BASE_JOBS[job])

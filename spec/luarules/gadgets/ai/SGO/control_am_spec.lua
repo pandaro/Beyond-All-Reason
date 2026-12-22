@@ -191,7 +191,7 @@ describe("SGO ControlAM", function()
 		assert.same({ 2, 3, 3 }, stepsAt(world, control, { 384, 534, 684 })) -- every 150 frames
 	end)
 
-	it("tells where a place is for a team of SGO: its base, a zone of its, near a builder, or nowhere", function()
+	it("tells where a place is for a team of SGO: its base, its territory, near a builder, or nowhere", function()
 		open(4, 3)
 		load()
 		world.ally.zonesgm.ZoneOf = function(_, x)
@@ -200,22 +200,32 @@ describe("SGO ControlAM", function()
 		local function where(x, z, builders)
 			return control:WhereFor(1, x, z, builders)
 		end
-		assert.is_nil(where(50, 0, true)) -- the team told nothing yet
-		-- what its modules tell: the start in the zone 2, the zones 2 and 5, a builder at 0, 0
-		control:TeamStart(1, 2)
-		control:TeamZones(1, { [2] = true, [5] = true })
+		world.ally.alliesam = { STARTS = {} }
+		assert.is_nil(where(50, 10, true)) -- nothing known yet: no start, no territory made
+		-- the start in the zone 2; the territory (order 89): the cell 1, 1 of the team and held, 1, 2 on the border of
+		-- another (code 2) and held, 2, 1 of the team and of the enemy; a builder at 0, 0
+		world.ally.alliesam.STARTS[1] = { x = 60, z = 10 }
+		control.LANE_CODE[1] = {}
+		for i = 1, world.grid.gridArea do
+			control.LANE_CODE[1][i], control.HELD[i] = 0, true
+		end
+		control.LANE_CODE[1][cell(1, 1)] = 1
+		control.LANE_CODE[1][cell(1, 2)] = 2
+		control.LANE_CODE[1][cell(2, 1)], control.HELD[cell(2, 1)] = 1, false
 		local unit = world:place(5, "con", 1, cell(1, 1))
 		unit.x, unit.z = 0, 0
 		control:TeamBuilder(1, 5, true)
-		assert.same({ "base", "zone" }, { where(50, 0, true), where(150, 0, true) })
+		assert.same({ "base", "zone", "zone" }, { where(50, 10, true), where(150, 10, true), where(150, 300, true) })
 		assert.same({ "builder", nil }, { where(300, 400, true), where(300, 600, true) }) -- within 600 elmos
+		assert.same({ "builder", nil }, { where(300, 10, true), where(300, 10, false) }) -- held by the enemy
 		assert.is_nil(where(300, 400, false))
 		assert.equal(1, world.positionReads[5]) -- the builders are placed once a frame
 		world.frame = world.frame + 1
 		where(300, 400, true)
 		assert.equal(2, world.positionReads[5])
+		assert.is_nil(control.territoryFrame) -- the territory is read, never made here
 		control:TeamBase(1, 5) -- the base, known: the start is not the base any more
-		assert.same({ "base", "zone" }, { where(150, 0, true), where(50, 0, true) })
+		assert.same({ "base", "zone" }, { where(150, 10, true), where(50, 10, true) })
 		control:TeamBuilder(1, 5, false)
 		world.frame = world.frame + 1
 		assert.is_nil(where(300, 400, true))

@@ -3,7 +3,7 @@ shard_include("openings")
 --the level 2 of the team (the user, 7-8 December 2026): the option lab:t2 of TacticTM, on events, makes one advanced lab,
 --the one of the kind of our first lab (T2Lab); it makes one advanced builder first, that upgrades the closest safe
 --extractors of ours (Openings.T2_FIRST_MEX), then another one (Openings.T2_LAB_QUEUE), then the utility. The advanced
---builders do the options mex2, fusion and aconverter, in cells of their own next to the base (decision 79: no fixed
+--builders do their own jobs (BuildersTM:t2Job), in cells of their own next to the base (decision 79: no fixed
 --layouts); the T1 labs are reclaimed when the metal is short while the advanced lab makes something (LabToReclaim). A
 --line "[SGO t2]" at every step, always written: they are few
 --TEMPORARY, all the numbers
@@ -183,29 +183,13 @@ function INPUTS.baseDanger(self)
 	return force > 0 and math.min(threat / force, BASE_DANGER_MAX) or BASE_DANGER_MAX
 end
 
-function INPUTS.t2Builders(self) --our advanced builders alive
-	local count, BUILDERS = 0, self.ai.builderstm.BUILDERS
-	for _, unitID in ipairs(self.T2.BUILDERS) do
-		count = count + (BUILDERS[unitID] and 1 or 0)
-	end
-	return count
-end
-
-function INPUTS.upgrades(self) --our extractors that the advanced extractor may go on, 0 without an advanced builder
-	local defId = self.ai.builderstm.DEFS.mex2
-	if not defId or self:Input("t2Builders") == 0 then
-		return 0
-	end
-	return self.ai.buildingstm:UpgradeCount(defId)
-end
-
---the part of the energy income that the converters, of level 1 and 2, turn into metal, with one more of the kind; huge
+--the part of the energy income that the converters, of level 1 and 2, turn into metal, with one more of level 1; huge
 --without income
-function TacticTM:convertedWith(kind)
+function INPUTS.converted(self)
 	local DEFS = self.ai.builderstm.DEFS ---@type table<string, integer>
 	local buildingstm = self.ai.buildingstm
 	local income = self.ai.economytm:Now("energy", "income")
-	local ADDED = DEFS[kind] and self.ai.armygm.DEFS[DEFS[kind]] ---@type table?
+	local ADDED = DEFS.converter and self.ai.armygm.DEFS[DEFS.converter] ---@type table?
 	if not ADDED or income <= 0 then
 		return math.huge
 	end
@@ -217,14 +201,6 @@ function TacticTM:convertedWith(kind)
 		end
 	end
 	return turned / income
-end
-
-function INPUTS.converted(self)
-	return self:convertedWith("converter")
-end
-
-function INPUTS.aconverted(self)
-	return self:convertedWith("aconverter")
 end
 
 -- what the executors ask

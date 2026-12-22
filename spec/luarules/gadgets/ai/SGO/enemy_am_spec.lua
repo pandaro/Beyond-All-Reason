@@ -42,23 +42,30 @@ describe("SGO EnemyAM", function()
 	end
 
 	describe("the black box", function()
-		local zone ---@type integer what the fake TacticTM of team 1 gives for every place
+		local zone ---@type integer the zone of every place but the start of the team 1, in the zone 3
 
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
 			zone = 0
 			world.ally.zonesgm = {
-				ZoneOf = function()
-					return zone
+				ZoneOf = function(_, x)
+					return x == -1 and 3 or zone
 				end,
 			}
-			-- what the modules of team 1 tell ControlAM: its start in the zone 3, the zones 3 and 4, a builder
-			local controlam = world.ally.controlam
-			controlam:TeamStart(1, 3)
-			controlam:TeamZones(1, { [3] = true, [4] = true })
-			controlam:TeamBuilder(1, 30, true)
+			-- its start in the zone 3; what BuildersTM of team 1 tells ControlAM: a builder
+			world.ally.alliesam = { STARTS = { { x = -1, z = -1 } } }
+			world.ally.controlam:TeamBuilder(1, 30, true)
 			world:place(30, "con", 1, DEEP)
 		end)
+
+		-- the territory of the team 1 (order 89): the cell LAND only, if ours
+		local function territoryOf1(ours)
+			local CODE, HELD = {}, {}
+			for i = 1, world.grid.gridArea do
+				CODE[i], HELD[i] = ours and i == LAND and 1 or 0, true
+			end
+			world.ally.controlam.LANE_CODE[1], world.ally.controlam.HELD = CODE, HELD
+		end
 
 		local function wheres()
 			local WHERE = {}
@@ -68,8 +75,8 @@ describe("SGO EnemyAM", function()
 			return WHERE
 		end
 
-		it("writes a line intruder of an enemy seen in a zone of ours, once, not of a plane", function()
-			zone = 4
+		it("writes a line intruder of an enemy seen in our territory, once, not of a plane", function()
+			territoryOf1(true)
 			seen(10, "tank", LAND)
 			seen(11, "fighter", LAND)
 			onRadar(12, "tank", LAND)

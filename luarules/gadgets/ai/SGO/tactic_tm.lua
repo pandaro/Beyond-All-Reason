@@ -180,38 +180,6 @@ local OPTIONS = {
 		},
 	},
 	{
-		name = "mex2",
-		family = "build",
-		job = "mex2",
-		pending = 2,
-		CONSIDERATIONS = { --the advanced builders put advanced extractors on ours, the closest and safest first
-			{ input = "upgrades", curve = "linear", from = 0, to = 2 },
-			{ input = "energyLevel", curve = "linear", from = 0.1, to = 0.3, floor = 0.4 },
-		},
-	},
-	{
-		name = "fusion",
-		family = "build",
-		job = "fusion",
-		pending = 1,
-		CONSIDERATIONS = { --order 52: the rule of the energy (fusionWanted, 1 or 0)
-			{ input = "t2Builders", curve = "linear", from = 0, to = 1 }, --only the advanced builders make it
-			{ input = "fusionWanted", curve = "linear", from = 0, to = 1 },
-			{ input = "metalLevel", curve = "linear", from = 0.05, to = 0.3, floor = 0.5 },
-		},
-	},
-	{
-		name = "aconverter",
-		family = "build",
-		job = "aconverter",
-		pending = 1,
-		CONSIDERATIONS = { --the rule of the converters of level 1, on the converters of both levels
-			{ input = "t2Builders", curve = "linear", from = 0, to = 1 },
-			{ input = "energyOver", curve = "linear", from = 0, to = 1 },
-			{ input = "aconverted", curve = "inverse", from = 0.7, to = 0.8 },
-		},
-	},
-	{
 		name = "batch:builder",
 		family = "batch",
 		type = "builder",
@@ -261,9 +229,6 @@ local WEIGHTS = {
 	defence = 1,
 	lab = 1,
 	["lab:t2"] = 2.5,
-	mex2 = 0.9,
-	fusion = 1,
-	aconverter = 0.6,
 	["batch:builder"] = 1,
 	["batch:army"] = 1,
 	["batch:scout"] = 1,
@@ -294,7 +259,6 @@ local INPUT_ORDER = {
 	"mstorages",
 	"mstorageDue",
 	"converted",
-	"aconverted",
 	"nanos",
 	"nanoRoom",
 	"defences",
@@ -324,11 +288,9 @@ local INPUT_ORDER = {
 	"t2Labs",
 	"t2Due",
 	"t2Building",
-	"t2Builders",
 	"metalHeld",
 	"metalSurplus",
 	"newLab", --reads metalHeld and metalSurplus (spareLab)
-	"upgrades",
 } ---@type string[] then the inputs of AddInput, in the order they come
 ---@type table<string, boolean> the purposes of LotsGM that fight
 local FIGHTING = { scout = true, army = true }
@@ -396,7 +358,6 @@ function TacticTM:Init()
 	self.DRAW_POS = { x = 0, z = 0 } ---@type table
 	self:initOpening()
 	self:initLabs()
-	self:initZones()
 	self:initT2()
 	self:EchoDebug("TacticTM STOP")
 end
@@ -489,7 +450,6 @@ function TacticTM:Update()
 	self:watchOpening()
 	self:watchGift()
 	self:watchNanos()
-	self:lookZones()
 	self:DrawDebug()
 	if DebugGM.LINES.tacticStats and self.valuesFrame >= self.nextStats then
 		self.nextStats = self.nextStats + STATS_FRAMES
@@ -1336,7 +1296,6 @@ function TacticTM:UnitCreated(_, unitDefId, teamId)
 	if teamId ~= self.teamId or not UNIT or not UNIT.isImmobile then
 		return
 	end
-	self:zoneCreated(UNIT)
 	self:t2Created(unitDefId)
 end
 
@@ -1344,7 +1303,6 @@ function TacticTM:UnitDead(unit)
 	local unitID = unit:ID()
 	self.OPENING.SLOT_OF[unitID] = nil
 	self.OUT_OF_SHARE[unitID] = nil
-	self:zoneDead(unitID)
 	self:t2Dead(unitID)
 end
 
@@ -1362,11 +1320,10 @@ function TacticTM:UnitBuilt(unit, unitDefId, teamId)
 	end
 end
 
---a unit of ours finished, built or given: its zone, the level 2, the black box
+--a unit of ours finished, built or given: the level 2, the black box
 function TacticTM:unitArrived(unitID, unitDefId)
 	local UNIT = self.ai.armygm.DEFS[unitDefId] ---@type table?
 	if UNIT and UNIT.isImmobile then
-		self:zoneBuilt(unitID, UNIT)
 		self:t2Built(unitDefId)
 		if DebugGM.BLACKBOX and PlacementTM.IsTower(UNIT) then
 			self:bbTower(unitID, UNIT)
@@ -1410,7 +1367,7 @@ local CHANNEL = DebugGM.CHANNELS.tactictm ---@type integer of the drawings
 --the events of the opening in the order they come, for its state
 local OPENING_EVENTS = { "start", "lab", "builder1", "energyUp", "builder2", "nano", "llt" } ---@type string[]
 
---the state of the opening and the first option to build, with the advantage, on the base; the zones of the expansion
+--the state of the opening and the first option to build, with the advantage, on the base
 function TacticTM:DrawDebug()
 	if not DebugGM.Clear(self) then
 		return
@@ -1421,7 +1378,6 @@ function TacticTM:DrawDebug()
 		POS.x, POS.z = baseX, baseZ
 		self.map:DrawPoint(POS, COLOURS.white, self:stateText(), CHANNEL)
 	end
-	self:drawZones(self.DRAW_POS)
 end
 
 --"opening at builder1 | build mex 0.80 | advantage 1.20 | air off"
@@ -1562,6 +1518,5 @@ function TacticTM:OpeningLine(builder, job) --for BuildersTM: a builder of the o
 end
 
 shard_include("tactic_labs")
-shard_include("tactic_zones")
 shard_include("tactic_t2")
 shard_include("tactic_roles")

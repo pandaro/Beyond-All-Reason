@@ -194,20 +194,27 @@ describe("SGO DamageAM", function()
 	)
 
 	describe("the black box", function()
-		local zone ---@type integer what the fake TacticTM of team 1 gives for every place
+		local zone ---@type integer the zone of every place but the start of the team 1, in the zone 3
 
 		before_each(function()
 			world.env.DebugGM.BLACKBOX = true
 			zone = 3
 			world.ally.zonesgm = {
-				ZoneOf = function()
-					return zone
+				ZoneOf = function(_, x)
+					return x == -1 and 3 or zone
 				end,
 			}
-			-- what TacticTM of team 1 tells ControlAM: its start in the zone 3, the zones 3 and 4
-			world.ally.controlam:TeamStart(1, 3)
-			world.ally.controlam:TeamZones(1, { [3] = true, [4] = true })
+			world.ally.alliesam = { STARTS = { { x = -1, z = -1 } } } -- in the zone 3
 		end)
+
+		-- the territory of the team 1 (order 89): the cell LAND only, if ours
+		local function territoryOf1(ours)
+			local CODE, HELD = {}, {}
+			for i = 1, world.grid.gridArea do
+				CODE[i], HELD[i] = ours and i == LAND and 1 or 0, true
+			end
+			world.ally.controlam.LANE_CODE[1], world.ally.controlam.HELD = CODE, HELD
+		end
 
 		local function dead(unitID)
 			damageam:UnitDead(world:engineUnit(unitID))
@@ -240,8 +247,9 @@ describe("SGO DamageAM", function()
 			world.frame = 50
 			dead(10)
 			zone = 4
+			territoryOf1(true)
 			dead(11)
-			zone = 0
+			territoryOf1(false)
 			dead(12)
 			dead(13)
 			dead(14)

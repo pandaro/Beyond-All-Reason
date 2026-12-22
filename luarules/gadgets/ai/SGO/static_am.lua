@@ -210,8 +210,8 @@ function StaticAM:near()
 	self.ai.gridgm:Distances(SOURCES, self.NEAR)
 end
 
---1 in our territory, down to 0 at the diagonal of the map from it, as the zones of TacticTM are scored; 1 everywhere
---without territory nor bases, where no distance is known
+--1 in our territory, down to 0 at the diagonal of the map from it; 1 everywhere without territory nor bases, where no
+--distance is known
 function StaticAM:closeness(i)
 	local cells = self.NEAR:Get(i)
 	if cells >= FAR_CELLS then

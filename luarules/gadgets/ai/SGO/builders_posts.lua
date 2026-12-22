@@ -592,7 +592,7 @@ function BuildersTM:t2Job(builder)
 	return self:t2Idle(builder, "notower", "")
 end
 
-local ONE_UNDER_WAY = { pending = 1 } --as the intents fusion and aconverter of TacticTM: one under way at a time
+local ONE_UNDER_WAY = { pending = 1 } --one of each kind under way at a time
 
 --the eco of level 2 (order 72, pandaro), in this order: the advanced converter if the energy is not needed because the
 --storage is enough (TacticTM: fusionWanted 0, energyOver 1); energy, if the converters eat (TacticTM:Converters) and the
