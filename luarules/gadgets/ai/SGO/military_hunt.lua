@@ -42,7 +42,7 @@ function MilitaryTM:initHunters()
 	self.HUNTERS = { MEMBERS = {}, force = 0, others = 0, otherCount = 0 } ---@type table
 	self.HUNT_LAB, self.HUNT_LINE, self.HUNT_PUSH = {}, {}, {} ---@type table[], table[], table[] the units by kind
 	self.HUNT_BEHIND = {} ---@type table[] the units of the line behind it and away from their place (order 84)
-	self.HUNT_LISTS = { self.HUNT_LAB, self.HUNT_BEHIND, self.HUNT_LINE } ---@type table[][] in the order they go
+	self.HUNT_LISTS = { self.HUNT_LAB, self.HUNT_BEHIND, self.HUNT_LINE } ---@type table[][] the lists, in the order they go
 end
 
 --order 84 (pandaro: every unit to the leak closest to it): the id of the blob of HUNT_LACK closest to x, z that mtype

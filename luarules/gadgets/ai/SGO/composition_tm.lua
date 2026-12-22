@@ -348,7 +348,7 @@ end
 
 --the units of these names, alive or in a lab (LabsTM:ArmyMetal over the cost)
 function CompositionTM:unitCount(NAMES)
-	local UNITS, labstm, count = self.ai.armygm.UNITS, self.ai.labstm, 0
+	local UNITS, labstm, count = self.ai.armygm.UNITS, self.ai.labstm, 0 ---@type table<string, table?>, table, number
 	for _, name in ipairs(NAMES) do
 		local UNIT = UNITS[name]
 		if UNIT then

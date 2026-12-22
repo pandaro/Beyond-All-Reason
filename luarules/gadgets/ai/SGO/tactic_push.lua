@@ -641,7 +641,7 @@ end
 --a call goes whatever its estimate, and before the others
 function TacticTM:pushVote(LINE)
 	local count = self:pushCandidates()
-	local PUSH = self.pushArrived and self.PUSH ---@type table|false
+	local PUSH = self.pushArrived and self.PUSH ---@type table|false|nil
 	if PUSH and not self.PUSH_TARGET_AT[PUSH.i] then --order 72: the target of the push held is a candidate
 		local C = copyTarget(PUSH, self:pushTargetAt(PUSH.i))
 		C.kind, C.exitAt, count = nil, nil, self.pushTargetCount

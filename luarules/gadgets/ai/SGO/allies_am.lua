@@ -175,8 +175,9 @@ end
 -- the register
 
 --the keys of the lists of a type of unit: its category, and BUILDING, ARMED, RADAR of a building
+---@return string[]
 function AlliesAM:keysOf(UNIT)
-	local KEYS = self.KEYS_OF[UNIT.defId]
+	local KEYS = self.KEYS_OF[UNIT.defId] ---@type string[]?
 	if not KEYS then
 		KEYS = { UNIT.category }
 		if UNIT.isImmobile then

@@ -94,7 +94,7 @@ end
 local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p to the segment a - b
 	local dx, dz = bx - ax, bz - az
 	local length = dx * dx + dz * dz
-	local s = length > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length)) or 0
+	local s = length > 0 and math.max(0, math.min(1, ((px - ax) * dx + (pz - az) * dz) / length)) or 0 ---@type number
 	return (px - ax - s * dx) ^ 2 + (pz - az - s * dz) ^ 2
 end
 

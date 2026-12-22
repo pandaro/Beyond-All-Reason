@@ -128,14 +128,14 @@ end
 --of EnemyAM), 0 with none; the tech, our level by metal less the one of the enemy known (LIST and MEMORY), 1 with none
 function ControlAM:Armies()
 	local alliesam, enemyam = self.ai.alliesam, self.ai.enemyam
-	local ours, oursLevel = 0, 0
+	local ours, oursLevel = 0, 0 ---@type number, number
 	for _, CARD in ipairs(alliesam.ALL) do
 		local UNIT = CARD.UNIT
 		if CARD.finished and UNIT and isArmy(UNIT) then
 			ours, oursLevel = ours + UNIT.metalCost, oursLevel + UNIT.metalCost * level(UNIT)
 		end
 	end
-	local theirs, theirsLevel = 0, 0
+	local theirs, theirsLevel = 0, 0 ---@type number, number
 	for _, ENEMY in ipairs(enemyam.LIST) do
 		local UNIT = ENEMY.UNIT
 		if type(UNIT) == "table" and isArmy(UNIT) then
