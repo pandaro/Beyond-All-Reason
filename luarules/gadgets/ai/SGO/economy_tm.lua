@@ -4,12 +4,12 @@
 --make of it is for ManagementTM
 EconomyTM = class(Module)
 
-shard_include("debug_gm")
+shard_include("toolbox")
 
 local SHORT_SECONDS = 8 --@tune 8 30 the readings of the short average: the last seconds of game
 local TREND_MINUTES = { 1, 5, 10, 0 } ---@type integer[] the windows of the trends, in minutes of game; 0 the whole game
 local ENERGY_SHORT = 0.25 --@tune 0.125 0.5 part of the storage under which the average level of the energy is short
-local RATIO_MINUTES = 1 --of the history: metal produced over spent, in the line [SGO economy] (LINES.economyStats)
+local RATIO_MINUTES = 1 --of the history: metal produced over spent, in the line [SGO economy] (WriteStats)
 --tidal generators in the water, for a builder that makes them, if the tides of the map (Game.tidal) are TIDAL_LEAST or more
 local TIDAL_LEAST = 15 --@tune 8 30
 local STATS_TREND = "income" --the field whose trends the line of STATS writes, with the level's
@@ -108,10 +108,6 @@ end
 function EconomyTM:EnergyShort() --the average level of the energy is under ENERGY_SHORT of the storage
 	local NOW = self.NOW.energy
 	return self.readings > 0 and NOW.level < ENERGY_SHORT * NOW.storage
-end
-
-function EconomyTM:Idle() --the builders of the team without a job
-	return self.ai.builderstm:Waiting()
 end
 
 function EconomyTM:Tidal() --the tides are enough for tidal generators, where the water is
@@ -250,9 +246,6 @@ function EconomyTM:readHistory()
 	self.read = done
 	if levelled then
 		self:trends()
-		if DebugGM.LINES.economyStats then
-			self:writeStats()
-		end
 	end
 end
 
@@ -357,17 +350,19 @@ function EconomyTM:resourceStats(ENTRY, resource) --"metal=income:.. expense:.. 
 end
 
 --"energy_kind=solar ratio=1.25 builders=12:mex,13:help"; ratio=inf with metal made and none spent
-function EconomyTM:teamStats()
+function EconomyTM:teamStats(energyKind, needs)
 	local ratio = self:MetalRatio(RATIO_MINUTES)
 	return string.format(
 		"energy_kind=%s ratio=%s builders=%s",
-		self.ai.managementtm:EnergyKind(),
+		energyKind,
 		ratio == math.huge and "inf" or ratio and string.format("%.2f", ratio) or "-", --format refuses the infinite
-		self.ai.builderstm:NeedStats()
+		needs
 	)
 end
 
-function EconomyTM:writeStats()
+--the line [SGO economy], of the last entry. What the deciders know is given by who asks for it (ManagementTM): the
+--builders without a job, the energy to make, the intent of every builder
+function EconomyTM:WriteStats(idle, energyKind, needs)
 	local ENTRY = self.HISTORY[#self.HISTORY]
 	Spring.Echo(
 		string.format(
@@ -376,8 +371,8 @@ function EconomyTM:writeStats()
 			ENTRY.frame,
 			#self.HISTORY,
 			ENTRY.seconds,
-			self:Idle(),
-			self:teamStats(),
+			idle,
+			self:teamStats(energyKind, needs),
 			self:resourceStats(ENTRY, "metal"),
 			self:resourceStats(ENTRY, "energy")
 		)

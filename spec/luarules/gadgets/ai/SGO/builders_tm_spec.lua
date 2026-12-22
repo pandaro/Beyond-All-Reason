@@ -513,7 +513,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				IDLE[1]
 			)
 			assert.are.equal(1, builderstm.counts.idleLines)
-			assert.are.equal(1, world.ai.economytm:Idle())
+			assert.are.equal(1, builderstm:Waiting())
 		end)
 
 		it("that helps looks at the needs again after a while, and takes one it can do", function()

@@ -223,9 +223,9 @@ describe("SGO EconomyTM", function()
 	it("says how many builders are without a job", function()
 		SgoTeam.place(world, 20, "armck", world.grid:GridToIndex(3, 3))
 		local builder = SgoTeam.behaviour(world, 20)
-		assert.are.equal(0, economytm:Idle())
+		assert.are.equal(0, world.ai.builderstm:Waiting())
 		builder:Wait()
-		assert.are.equal(1, economytm:Idle())
+		assert.are.equal(1, world.ai.builderstm:Waiting())
 	end)
 
 	describe("the metal and the energy", function()
@@ -271,7 +271,7 @@ describe("SGO EconomyTM", function()
 			sample(4 * PERIOD, { metalProduced = 100, metalUsed = 0 })
 			turn(4 * PERIOD + 10)
 			assert.are.equal(math.huge, economytm:MetalRatio(1))
-			assert.matches("^energy_kind=solar ratio=inf builders=", economytm:teamStats())
+			assert.matches("^energy_kind=solar ratio=inf builders=", economytm:teamStats("solar", "none"))
 		end)
 
 		it("are solars on a map whose average wind is up to 7.5", function()
@@ -310,11 +310,52 @@ describe("SGO EconomyTM", function()
 		end)
 	end)
 
-	it("writes no line with STATS off", function()
-		sample(0)
-		turn(0)
-		sample(PERIOD, { metalProduced = 30 })
-		turn(PERIOD + 10)
-		assert.are.same({}, world.echoes)
+	describe("the line of the economy", function()
+		-- the lines [SGO economy] written so far
+		local function lines()
+			local LINES = {}
+			for _, line in ipairs(world.echoes) do
+				LINES[#LINES + 1] = line:find("[SGO economy]", 1, true) and line or nil
+			end
+			return LINES
+		end
+
+		-- the turn of EconomyTM and, a frame later, the one of ManagementTM, that asks for the line
+		local function turns(frame)
+			turn(frame)
+			world.frame = frame + 1
+			world.ai.managementtm:Update()
+		end
+
+		it("is not written with economyStats off", function()
+			sample(0)
+			turns(0)
+			sample(PERIOD, { metalProduced = 30 })
+			turns(PERIOD + 10)
+			assert.are.equal(1, #economytm.HISTORY)
+			assert.are.same({}, lines())
+		end)
+
+		it("is written once for every new entry of the history, with what the builders do", function()
+			world.env.DebugGM.LINES.economyStats = true
+			sample(0)
+			turns(0)
+			assert.are.same({}, lines())
+			SgoTeam.place(world, 20, "armck", world.grid:GridToIndex(3, 3))
+			SgoTeam.behaviour(world, 20):Wait()
+			sample(PERIOD, { metalProduced = 30 })
+			turns(PERIOD + 10)
+			turns(PERIOD + 67) -- no new entry
+			assert.are.equal(1, #lines())
+			assert.matches(
+				"^%[SGO economy%] team=1 frame=450 entries=1 seconds=15 idle=1 energy_kind=solar ratio=inf"
+					.. " builders=20:idle metal=income:2.0 ",
+				lines()[1]
+			)
+			sample(2 * PERIOD, { metalProduced = 60 })
+			turns(2 * PERIOD + 10)
+			assert.are.equal(2, #lines())
+			assert.matches(" frame=900 entries=2 ", lines()[2])
+		end)
 	end)
 end)

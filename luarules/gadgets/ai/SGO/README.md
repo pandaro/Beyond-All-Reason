@@ -123,8 +123,6 @@ One line for each thing, with the point of order 94 that takes it away.
 Perception:
 
 - `PathGM`, a primitive, asks the engine if a square is free now (`Spring.TestMoveOrder`, with the objects on it) when it looks for a free one (`NearestFree`, a waypoint on a lab): known and left, out of order 94.
-- `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for the lines of its log: point 2.
-- `ScoutedAM:SafeSeenShare` runs a function of `MilitaryTM`, with a threshold of the scouts: point 2.
 - `EnemyAM:Outweighs` crosses the enemies with the units of `AlliesAM`, in level 1: point 3.
 - The estimate of a fight (`MilitaryTM:Estimate`) and the boldness (`TacticTM:boldNow`) cross more than one perceiver, are read by more than one decider and are not in `ControlAM`: point 3.
 - `EcoAM` holds the cells taken by each team (`Claim`, `Owner`, `LabCells`), an intention: point 4.
@@ -356,7 +354,7 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `order` | `[SGO order]` | an order that the outbox refused: who, what | yes |
 | `tacticStats` | `[SGO tactic]`, `[SGO management]`, `[SGO opening]` | every choice made for a builder or a lab, a summary every minute | no |
 | `compositionStats` | `[SGO composition]` | every unit chosen | no |
-| `economyStats` | `[SGO economy]` | every entry of the history | no |
+| `economyStats` | `[SGO economy]` | every entry of the history of `EconomyTM`; `ManagementTM` asks for it, with what the builders do | no |
 | `buildersStats` | `[SGO builders]` | what the builders did, every minute | no |
 | `buildersMeasure`, `buildingsMeasure` | `[SGO builders]` | milliseconds of the choice of spots and of the trap test, in the line of `buildersStats`: they need it on too | no |
 | `labsStats` | `[SGO labs]` | what the labs did, every minute | no |

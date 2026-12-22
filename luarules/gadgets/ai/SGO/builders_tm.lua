@@ -442,7 +442,7 @@ function BuildersTM:BBDead(builder)
 	DebugGM.BB(spGetGameFrame(), self.teamId, "bdead", text)
 end
 
-function BuildersTM:NeedStats() --"12:mex,13:help": the intent of every builder, for the line of EconomyTM
+function BuildersTM:NeedStats() --"12:mex,13:help": the intent of every builder, for the line [SGO economy] (ManagementTM)
 	local parts = {}
 	for n, builder in ipairs(self.LIST) do
 		parts[n] = builder.id .. ":" .. (builder.waiting and "idle" or builder.need or "-")

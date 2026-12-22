@@ -238,14 +238,26 @@ function ManagementTM:Init()
 	self.NANO_LIST = {} ---@type table[] the nano turrets by distance (watchNanos), used again
 	self.NANO_DISTANCE = {} ---@type table<integer, number> unit ID -> its distance squared to NanoCentre
 	self.NANO_TAKEN = {} ---@type table<integer, integer> building -> the nano turret that reclaims it
+	self.economyEntries = 0 ---@type integer the entries of the history of EconomyTM at the last line [SGO economy]
 	self:initOpening()
 end
 
 function ManagementTM:Update() --the turn, right before the one of TacticTM
+	self:economyLine()
 	self:look()
 	self:lookYards()
 	self:watchOpening()
 	self:watchNanos()
+end
+
+--the line [SGO economy], once when the history has new entries: asked here, as it says what the deciders do too, and
+--EconomyTM reads none of them
+function ManagementTM:economyLine()
+	local economytm, builderstm = self.ai.economytm, self.ai.builderstm ---@type table, table
+	if DebugGM.LINES.economyStats and #economytm.HISTORY ~= self.economyEntries then
+		self.economyEntries = #economytm.HISTORY
+		economytm:WriteStats(builderstm:Waiting(), self:EnergyKind(), builderstm:NeedStats())
+	end
 end
 
 function ManagementTM:UnitDead(unit)
