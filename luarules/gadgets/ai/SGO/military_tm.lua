@@ -17,7 +17,7 @@ shard_include("schedule")
 --42 and 54 and the decision 83; the tag tolto/missioni): their columns of the black box stay, at 0
 MilitaryTM = class(Module)
 
---TEMPORARY: the numbers of the squads. Force and threat are in metal, as ThreatAM counts
+--TEMPORARY: the numbers of the squads. Force and threat are in metal, as EnemyAM counts
 local REACHED = 350 --@tune 175 700 elmos from the rally point where a squad, or a unit, is there
 local DRAW_FRAMES = 30 --frames between two drawings, while they are on
 MilitaryTM.REACHED = REACHED

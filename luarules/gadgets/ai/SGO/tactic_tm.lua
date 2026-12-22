@@ -402,7 +402,7 @@ function INPUTS.baseThreat(self)
 	local baseX, baseZ = self.ai.buildingstm:BaseCentre()
 	local i = baseX and self.ai.gridgm:RawPosToIndex(baseX, baseZ)
 	if FACTION and i then
-		most = math.max(most, self.ai.threatam:ThreatFor(self.ai.armygm.UNITS[FACTION.builder], i))
+		most = math.max(most, self.ai.enemyam:ThreatFor(self.ai.armygm.UNITS[FACTION.builder], i))
 	end
 	return most
 end

@@ -544,7 +544,7 @@ function CommanderB:expand()
 	end
 	local SPOTS, COST, AHEAD, count = self.SPOTS, self.COST, self.AHEAD, 0
 	local pathgm, mtype, LAB_LIST = self.ai.pathgm, self.UNIT.mtype, self.ai.alliesam.LAB_LIST
-	local threatam, grid = self.ai.threatam, self.ai.gridgm
+	local enemyam, grid = self.ai.enemyam, self.ai.gridgm
 	local mine = pathgm:RoadLength(mtype, LAB_LIST, x, z, centreX, centreZ)
 	for n = 1, buildingstm:Spots(self.UNIT, x, z, SPOTS, nil, nil, nil, true) do
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[n])
@@ -566,7 +566,7 @@ function CommanderB:expand()
 		end
 		COST[best] = false
 		local spotX, spotZ = buildingstm:SpotAt(SPOTS[best])
-		local static = threatam:ThreatParts(self.UNIT, grid:RawPosToIndex(spotX, spotZ))
+		local static = enemyam:ThreatParts(self.UNIT, grid:RawPosToIndex(spotX, spotZ))
 		local road, threat = nil, static > 0 and "static" or nil ---@type integer?, string?
 		if not threat then
 			road, threat = self.ai.placementtm:SafeRoad(self.UNIT, x, z, spotX, spotZ)

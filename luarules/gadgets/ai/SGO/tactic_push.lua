@@ -495,12 +495,12 @@ function TacticTM.VoteOf(appetite, boldness, distance)
 	return appetite * (1 - (1 - boldness) * distance)
 end
 
---an enemy tower known covers x, z for the builder of the faction (ThreatAM:ThreatParts, static)
+--an enemy tower known covers x, z for the builder of the faction (EnemyAM:ThreatParts, static)
 function TacticTM:towerAt(x, z)
 	local FACTION = self.ai.builderstm.FACTION ---@type table?
 	local UNIT = FACTION and self.ai.armygm.UNITS[FACTION.builder] ---@type table?
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	return UNIT ~= nil and i ~= nil and self.ai.threatam:ThreatParts(UNIT, i) > 0
+	return UNIT ~= nil and i ~= nil and self.ai.enemyam:ThreatParts(UNIT, i) > 0
 end
 
 --the estimate of the line at x, z for a push (see the top): Estimate, with the mobile blobs of the enemy not in its fight

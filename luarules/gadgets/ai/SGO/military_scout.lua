@@ -7,7 +7,7 @@
 --  (StaticAM:Entries); start: 1 + IMP_START for each of the commander and a lab of an enemy team alive not seen yet,
 --  within START_RADIUS of its start (the most of the starts there); never: IMP_NEVER for a cell never seen
 --  score = value / (frames to get there in a straight line at its speed + SCOUT_TIME)
---Of the SCOUT_CHOICES best cells that no other scout goes to, with no threat (ThreatAM) and out of a danger, the first
+--Of the SCOUT_CHOICES best cells that no other scout goes to, with no threat (EnemyAM) and out of a danger, the first
 --that it reaches is its goal (a plane: the first whose straight line crosses no threat; PathGM sends planes straight).
 --Danger: an enemy that can hit the scout comes into sight within its range and DANGER_MARGIN of the scout or of the
 --next DANGER_AHEAD elmos of its road, or the scout is hit: the place is avoided for DANGER_FRAMES and the scout picks
@@ -61,7 +61,7 @@ local SCOUTS_BASE = 3 --@tune 2 4 scouts wanted once we know enough
 local SCOUTS_PUSH = 4 --@tune 2 8 more scouts wanted while we know nothing
 local AREA_ENOUGH = 0.8 --@tune 0.6 0.95 part of the cells reached ever seen from which the area is known
 local SIGHT_ENOUGH = 0.9 --@tune 0.6 1 part of the commanders and labs of the enemies alive seen from which they are known
-local SAFE_THREAT = 0 --@tune 0 100 the threat for a scout in a cell (ThreatAM) over which the cell is a danger for the area
+local SAFE_THREAT = 0 --@tune 0 100 the threat for a scout in a cell (EnemyAM) over which the cell is a danger for the area
 local SCOUT_LOSS_FRAMES = 3600 --@tune 1800 7200 frames in which the scouts dead count for the loss
 local SCOUT_LOSS_WEIGHT = 1 --@tune 0.5 2 how much the loss divides the scouts wanted
 local SCOUTS_LEAST = 1 --@tune 0 2 scouts wanted at least
@@ -151,7 +151,7 @@ function MilitaryTM:initScouts()
 	--the cell i is not a danger for safeUnit (SafeSeenShare)
 	---@param i integer
 	self.SAFE = function(i)
-		return self.ai.threatam:ThreatFor(self.safeUnit, i) <= SAFE_THREAT
+		return self.ai.enemyam:ThreatFor(self.safeUnit, i) <= SAFE_THREAT
 	end
 	self.nextKnow = 0 ---@type integer the frame of the next line know
 	self.scoutStepFrame = nil ---@type integer? the frame the picks reached (Schedule.Steps)
@@ -261,7 +261,7 @@ function MilitaryTM:turnScouts(frame)
 end
 
 --a radar plane is a radar that flies: over the point of our line closest to the enemy (BuildingsTM:ClosestFront, order 90), or the first point on the way from
---it back to the base (a step of RADAR_BACK) out of the antiair of the enemy (ThreatAM, for the plane); the base without a line.
+--it back to the base (a step of RADAR_BACK) out of the antiair of the enemy (EnemyAM, for the plane); the base without a line.
 --Again every RADAR_LOOK_FRAMES, at once when it is in danger or hit; a MOVE and a line radar when its point moves by
 --SCOUT_REACH or more
 function MilitaryTM:turnRadar(scout, x, z, frame)
@@ -276,7 +276,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 	end
 	local frontX, frontZ = buildingstm:ClosestFront(buildingstm.enemyX, buildingstm.enemyZ)
 	frontX, frontZ = frontX or baseX, frontZ or baseZ
-	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
+	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam ---@type table, table
 	local steps = mathMax(
 		1,
 		math.ceil(mathSqrt(Toolbox.DistanceSquared(frontX, frontZ, baseX, baseZ)) / (RADAR_BACK * gridgm.gridSize))
@@ -285,7 +285,7 @@ function MilitaryTM:turnRadar(scout, x, z, frame)
 	for s = 0, steps do
 		local px, pz = frontX + (baseX - frontX) * s / steps, frontZ + (baseZ - frontZ) * s / steps
 		local i = gridgm:RawPosToIndex(px, pz)
-		if i and threatam:ThreatFor(scout.UNIT, i) <= 0 then
+		if i and enemyam:ThreatFor(scout.UNIT, i) <= 0 then
 			toX, toZ, back = px, pz, s
 			break
 		end
@@ -383,7 +383,7 @@ end
 
 --the score of every cell for the scout at x, z; the SCOUT_CHOICES best in SCOUT_TOP, the best first: how many
 function MilitaryTM:scoutTop(scout, x, z, frame)
-	local gridgm, scoutedam, threatam = self.ai.gridgm, self.ai.scoutedam, self.ai.threatam ---@type table, table, table
+	local gridgm, scoutedam, enemyam = self.ai.gridgm, self.ai.scoutedam, self.ai.enemyam ---@type table, table, table
 	local UNIT, CLAIMED, IMP, ARRIVED = scout.UNIT, self.CLAIMED, self.SCOUT_IMP, self.ARRIVED
 	local TOP, SCORE = self.SCOUT_TOP, self.SCOUT_TOP_SCORE
 	local CELLS = gridgm.CELLS --[[@as table]]
@@ -399,7 +399,7 @@ function MilitaryTM:scoutTop(scout, x, z, frame)
 				local POS = CELLS[i].POS --[[@as table]]
 				local far = mathSqrt(Toolbox.DistanceSquared(x, z, POS.x, POS.z))
 				local score = value / ((perFrame > 0 and far / perFrame or 0) + SCOUT_TIME)
-				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and threatam:ThreatFor(UNIT, i) <= 0 then
+				if (count < SCOUT_CHOICES or score > (SCORE[count] or 0)) and enemyam:ThreatFor(UNIT, i) <= 0 then
 					if not self:inDanger(POS.x, POS.z, frame) then
 						count = topInsert(TOP, SCORE, self.SCOUT_TOP_VALUE, count, i, score, value)
 					end
@@ -442,13 +442,13 @@ end
 
 --the straight line from x, z to toX, toZ has no threat for UNIT and no danger, every LINE_STEP elmos
 function MilitaryTM:lineSafe(UNIT, x, z, toX, toZ, frame)
-	local gridgm, threatam = self.ai.gridgm, self.ai.threatam ---@type table, table
+	local gridgm, enemyam = self.ai.gridgm, self.ai.enemyam ---@type table, table
 	local length = mathSqrt(Toolbox.DistanceSquared(x, z, toX, toZ))
 	local steps = mathMax(1, math.ceil(length / LINE_STEP))
 	for s = 1, steps do
 		local px, pz = x + (toX - x) * s / steps, z + (toZ - z) * s / steps
 		local i = gridgm:RawPosToIndex(px, pz)
-		if i and threatam:ThreatFor(UNIT, i) > 0 or self:inDanger(px, pz, frame) then
+		if i and enemyam:ThreatFor(UNIT, i) > 0 or self:inDanger(px, pz, frame) then
 			return false
 		end
 	end

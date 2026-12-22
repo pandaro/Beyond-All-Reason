@@ -130,7 +130,7 @@ function ControlAM:TeamBuilder(teamId, unitID, came)
 end
 
 function ControlAM:IsHostile(class, i) --enemy or contested
-	return self.ai.threatam.THREAT_STATIC[class]:Get(i) > 0
+	return self.ai.enemyam.THREAT_STATIC[class]:Get(i) > 0
 end
 
 --the groups of spots, the geos and the chokes of the land: kind (group, geo or choke), INDEX, the cell closest to POS,
@@ -143,7 +143,7 @@ function ControlAM:Points()
 end
 
 -- the territory: who owns each cell by the armed turrets, in each class of target, from COVER (CoverAM) and
--- THREAT_STATIC (ThreatAM)
+-- THREAT_STATIC (EnemyAM)
 
 -- the places of the teams of SGO
 
@@ -201,11 +201,11 @@ end
 
 function ControlAM:stateOf(class, i) --the code, from the turrets of both sides
 	local ours = self.ai.coveram.COVER[class]:Get(i) > 0
-	local enemy = self.ai.threatam.THREAT_STATIC[class]:Get(i) > 0
+	local enemy = self.ai.enemyam.THREAT_STATIC[class]:Get(i) > 0
 	return 1 + (ours and 1 or 0) + (enemy and 2 or 0)
 end
 
---the event: CoverAM and ThreatAM tell the cells that came to or left 0, by class; the lists are empty after
+--the event: CoverAM and EnemyAM tell the cells that came to or left 0, by class; the lists are empty after
 function ControlAM:Changed(CHANGED)
 	for _, class in ipairs(LAYERS) do
 		local list = CHANGED[class]
@@ -399,7 +399,7 @@ function ControlAM:lookCells(POINT) --the territory, contested if some cells are
 		local territory = self:TerritoryAt(class, i)
 		ours = ours or territory == "ours" or territory == "contested"
 		enemy = enemy or territory == "enemy" or territory == "contested"
-		threat = math.max(threat, self.ai.threatam:ThreatFor(UNIT, i))
+		threat = math.max(threat, self.ai.enemyam:ThreatFor(UNIT, i))
 	end
 	POINT.threat = threat
 	POINT.territory = enemy and (ours and "contested" or "enemy") or ours and "ours" or "neutral"

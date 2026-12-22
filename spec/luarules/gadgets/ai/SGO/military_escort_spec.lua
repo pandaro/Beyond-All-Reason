@@ -827,7 +827,7 @@ describe("SGO military_escort", function()
 				end
 				return Input(self, name, ...)
 			end
-			world.ai.threatam.ThreatParts = function()
+			world.ai.enemyam.ThreatParts = function()
 				return static, 0
 			end
 			world.ai.builderstm.LIST = { { isCommander = true, ready = true } } -- order 59: who takes the spot
@@ -1332,7 +1332,7 @@ describe("SGO military_escort", function()
 		-- order 56 (pandaro): a tower is no longer a ban, only when it is worth too much for us
 		it("takes a spot an enemy tower covers with its success ENTER at least, else the next", function()
 			local LINE = frontLine(3)
-			world.ai.threatam.ThreatParts = function(_, _, i) -- a tower covers 5
+			world.ai.enemyam.ThreatParts = function(_, _, i) -- a tower covers 5
 				return i == world.grid:RawPosToIndex(600, 600) and 100 or 0, 0
 			end
 			militarytm.Estimate = function(_, _, x)

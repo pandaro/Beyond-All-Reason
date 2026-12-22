@@ -48,7 +48,7 @@ end
 --the nano turret where there are many towers (order 52, pandaro; order 44 before): of the cells around our towers of
 --the ground finished (the cell of each and the 8 next to it), the one whose middle has within the build distance of the
 --nano the most metal of towers that no nano turret of ours, built or under way, reaches (coverMetal); only behind the
---line (BuildingsTM:BehindLine; any without a line) and out of the fire of the known enemy towers (ThreatAM, static). Only
+--line (BuildingsTM:BehindLine; any without a line) and out of the fire of the known enemy towers (EnemyAM, static). Only
 --if that metal is more than the cost of the nano; the free place closest to the middle of the cell (PlaceNear with a
 --layer, TowerRoom) must still cover more than the cost, and be safe for the builder (safeTower). One under way at a
 --time for the team; only if the metal income is TOWER_INCOME of the cost of the nano and the energy full over
@@ -71,7 +71,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 		end
 	end
 	local reach, grid, buildingstm = NANO.buildDistance or 0, self.ai.gridgm, self.ai.buildingstm
-	local threatam, best, most = self.ai.threatam, nil, NANO.metalCost ---@type table, integer?, number
+	local enemyam, best, most = self.ai.enemyam, nil, NANO.metalCost ---@type table, integer?, number
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
 		local i = CARD.finished and CARD.x and (CARD.UNIT.RANGE.G or 0) > 0 and grid:RawPosToIndex(CARD.x, CARD.z)
 		if i and not self:nanoWithin(CARD.x, CARD.z, reach) then
@@ -82,7 +82,7 @@ function BuildersTM:frontNano(builder, areaX, areaZ, areaR)
 				local metal = self:coverMetal(POS.x, POS.z, reach)
 				local inArea = not areaR or (POS.x - areaX) ^ 2 + (POS.z - areaZ) ^ 2 <= areaR * areaR
 				if metal > most and inArea and buildingstm:BehindLine(POS.x, POS.z) ~= false then
-					if threatam:ThreatParts(builder.UNIT, cell) <= 0 then
+					if enemyam:ThreatParts(builder.UNIT, cell) <= 0 then
 						best, most = cell, metal
 					end
 				end
@@ -177,16 +177,16 @@ function BuildersTM:AntiairJob(builder)
 end
 
 --order 43 (pandaro): the place x, z of a tower is safe for the builder as a spot is: no enemy tower covers it
---(ThreatAM, static), its mobile enemies outweighed by our army (ThreatAM:Outweighs), and a safe road (SafeRoad)
+--(EnemyAM, static), its mobile enemies outweighed by our army (EnemyAM:Outweighs), and a safe road (SafeRoad)
 function BuildersTM:safeTower(builder, x, z)
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
 	local builderX, _, builderZ = spGetUnitPosition(builder.id)
 	if not i or not builderX then
 		return false
 	end
-	local teamId, threatam = self.teamId, self.ai.threatam
-	local static, mobile = threatam:ThreatParts(builder.UNIT, i)
-	if static > 0 or mobile > 0 and not threatam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
+	local teamId, enemyam = self.teamId, self.ai.enemyam
+	local static, mobile = enemyam:ThreatParts(builder.UNIT, i)
+	if static > 0 or mobile > 0 and not enemyam:Outweighs(teamId, builder.UNIT, builderX, builderZ, x, z) then
 		return false
 	end
 	return self.ai.placementtm:SafeRoad(builder.UNIT, builderX, builderZ, x, z) ~= nil

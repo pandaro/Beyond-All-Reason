@@ -2,50 +2,38 @@ shard_include("toolbox")
 shard_include("debug_gm")
 shard_include("schedule")
 
-ThreatAM = class(Module) --where the enemies shoot, in metal, by the layer they hit
+--where the enemies shoot, in metal, by the layer they hit, methods of EnemyAM: the buildings by the events, the mobile
+--enemies in the steps of UpdateThreat, a turn of its own in the calendar (ai.lua)
 
 local LAYERS = Toolbox.THREAT_LAYERS ---@type string[]
 --elmos: the median of the longest weapon of BAR's armed mobiles is 600 in the air and submerged, 620 to 625 on the ground
 local UNKNOWN_RANGE = 600 --@tune 300 1200
-ThreatAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM and MilitaryTM too
+EnemyAM.UNKNOWN_RANGE = UNKNOWN_RANGE --the range of a dot of the radar, read by ControlAM and MilitaryTM too
 --THREAT_MOBILE is made again a layer a step, a step every Schedule.STEP frames: with 1000 mobile enemies all over a
 --12288 x 12288 map, all of them in one step take 4.5 ms. S is the first, in the step of the grouping: the cheapest
 local TURNS = { "S", "G", "A", "W" } ---@type string[]
-local CHANNEL = DebugGM.CHANNELS.threatam ---@type integer of the drawings
+local CHANNEL = DebugGM.CHANNELS.enemyam ---@type integer of the drawings
 --added to a step of a road into a cell with only mobile enemies that shoot there (RoadCosts; a straight step is 12)
 local AVOID_COST = 60 --@tune 24 240
-ThreatAM.AVOID_COST = AVOID_COST
+EnemyAM.AVOID_COST = AVOID_COST
 --order 43 (pandaro): elmos within which a mobile enemy seen only on the radar (no type) is at a place or on a road
 local DOT_REACH = 600 --@tune 300 1200
 
-function ThreatAM:Name()
-	return "ThreatAM"
-end
-
-function ThreatAM:internalName()
-	return "threatam"
-end
-
-function ThreatAM:Scope()
-	return "ally"
-end
-
-function ThreatAM:Init()
-	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
-	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events of EnemyAM
+function EnemyAM:initThreat()
+	self.THREAT_STATIC = Toolbox.NewThreat(self.ai.gridgm) --the buildings, by the events
 	self.THREAT_CHANGED = Toolbox.NewChanged() --the cells of THREAT_STATIC that came to or left 0, for ControlAM
 	self.ROAD_COSTS = nil ---@type table? the costs of a road for a type (RoadCosts), a dense layer used again
 	self.roadCostsFrame, self.roadCostsUNIT = -1, nil ---@type integer, table? when and for which type they are made
 	self:makeThreatMobile()
 end
 
-function ThreatAM:Update() --the steps owed since the last turn
+function EnemyAM:UpdateThreat() --the steps owed since the last turn
 	for _ = 1, Schedule.Steps(self, "threatStepFrame", self.game:Frame()) do
 		self:threatStep()
 	end
 end
 
-function ThreatAM:threatStep()
+function EnemyAM:threatStep()
 	self.threatPlace = self.threatPlace % #TURNS + 1
 	if self.threatPlace == 1 then
 		self:groupMobiles()
@@ -53,19 +41,16 @@ function ThreatAM:threatStep()
 	local layer = TURNS[self.threatPlace] --[[@as string]]
 	self:clearThreat(layer)
 	self:spreadMobiles(layer)
-	if self.threatPlace == #TURNS then
-		self:DrawDebug()
-	end
 end
 
 -- what the others ask
 
-function ThreatAM:ThreatFor(UNIT, i) --what a unit of type UNIT risks in the cell i
+function EnemyAM:ThreatFor(UNIT, i) --what a unit of type UNIT risks in the cell i
 	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	return self.THREAT_STATIC[layer]:Get(i) + self.THREAT_MOBILE[layer]:Get(i)
 end
 
-function ThreatAM:ThreatParts(UNIT, i) --the same, of the enemy turrets and of the mobile enemies apart
+function EnemyAM:ThreatParts(UNIT, i) --the same, of the enemy turrets and of the mobile enemies apart
 	local layer = Toolbox.ThreatLayerAt(UNIT, self.ai.mapgm.TERRAIN.DEPTH:Get(i))
 	return self.THREAT_STATIC[layer]:Get(i), self.THREAT_MOBILE[layer]:Get(i)
 end
@@ -74,7 +59,7 @@ end
 --added to a step into the cell, a straight step is 12): in a cell, the metal of the enemy turrets that cover it
 --(THREAT_STATIC, whole up to their range); in a cell with only mobile enemies that shoot there, AVOID_COST; else 0.
 --Made again at another frame or for another type
-function ThreatAM:RoadCosts(UNIT)
+function EnemyAM:RoadCosts(UNIT)
 	local frame = self.game:Frame()
 	local COSTS = self.ROAD_COSTS or self.ai.gridgm:NewDense(0)
 	self.ROAD_COSTS = COSTS
@@ -99,16 +84,16 @@ local function toSegment(px, pz, ax, az, bx, bz) --the distance squared from p t
 end
 
 --order 43 (pandaro): the enemy at a place is weighed against our units that arrive there first. A builder of type UNIT
---of the team at x, z going to toX, toZ: the metal of the mobile enemies (EnemyAM) whose range on the ground (DOT_REACH
+--of the team at x, z going to toX, toZ: the metal of the mobile enemies whose range on the ground (DOT_REACH
 --for a dot of the radar) reaches the place or the straight road to it, against the metal of the army of the ground of the
 --team (finished, mobile, armed on the ground, not builders) that arrives at the place, in a straight line at its speed,
 --before the builder. True if ours is more
-function ThreatAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
-	local enemyam, enemy = self.ai.enemyam, 0
-	for _, ENEMY in ipairs(enemyam.LIST) do
+function EnemyAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
+	local enemy = 0
+	for _, ENEMY in ipairs(self.LIST) do
 		local reach = ENEMY.UNIT and ENEMY.UNIT.RANGE.G or DOT_REACH
 		if ENEMY.x and reach > 0 and toSegment(ENEMY.x, ENEMY.z, x, z, toX, toZ) <= reach * reach then
-			enemy = enemy + (ENEMY.UNIT and ENEMY.UNIT.metalCost or enemyam:DotMetal(ENEMY))
+			enemy = enemy + (ENEMY.UNIT and ENEMY.UNIT.metalCost or self:DotMetal(ENEMY))
 		end
 	end
 	if enemy <= 0 then
@@ -130,21 +115,21 @@ function ThreatAM:Outweighs(teamId, UNIT, x, z, toX, toZ)
 	return ours > enemy
 end
 
--- THREAT_STATIC: only the events of EnemyAM change it
+-- THREAT_STATIC: only the events change it (addStatic, removeStatic)
 
-function ThreatAM:AddStaticThreat(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
+function EnemyAM:AddStaticThreat(BUILDING) --UNIT in the cell INDEX, whole while it is being built: destroy it, or it will hurt
 	Toolbox.AddThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.THREAT_CHANGED)
 	self.ai.controlam:Changed(self.THREAT_CHANGED)
 end
 
-function ThreatAM:RemoveStaticThreat(BUILDING)
+function EnemyAM:RemoveStaticThreat(BUILDING)
 	Toolbox.RemoveThreat(self.ai.gridgm, self.THREAT_STATIC, BUILDING.UNIT, BUILDING.INDEX, self.THREAT_CHANGED)
 	self.ai.controlam:Changed(self.THREAT_CHANGED)
 end
 
 -- THREAT_MOBILE: again every round of TURNS, one Spread for all the units of a cell that reach as far at the same layer
 
-function ThreatAM:makeThreatMobile()
+function EnemyAM:makeThreatMobile()
 	self.THREAT_MOBILE = Toolbox.NewThreat(self.ai.gridgm)
 	self.threatPlace = 0 ---@type integer the place in TURNS of the last step
 	self.threatStepFrame = nil ---@type integer? the frame the steps reached (Schedule.Steps)
@@ -159,7 +144,7 @@ function ThreatAM:makeThreatMobile()
 	end
 end
 
-function ThreatAM:groupOf(layer, range) --the units that reach as far at the same layer; made the first time
+function EnemyAM:groupOf(layer, range) --the units that reach as far at the same layer; made the first time
 	local cells = self.ai.gridgm:RangeInCells(range)
 	local GROUP = self.GROUP_OF[layer][cells]
 	if not GROUP then
@@ -171,7 +156,7 @@ function ThreatAM:groupOf(layer, range) --the units that reach as far at the sam
 	return GROUP
 end
 
-function ThreatAM:hitsOf(UNIT) --made the first time
+function EnemyAM:hitsOf(UNIT) --made the first time
 	local HITS = self.HITS[UNIT]
 	if HITS then
 		return HITS
@@ -187,18 +172,17 @@ function ThreatAM:hitsOf(UNIT) --made the first time
 	return HITS
 end
 
-function ThreatAM:groupMobiles() --the mobile enemies, where EnemyAM counted them
-	local enemyam = self.ai.enemyam
-	for _, ENEMY in ipairs(enemyam.LIST) do
+function EnemyAM:groupMobiles() --the mobile enemies, where countMobiles found them
+	for _, ENEMY in ipairs(self.LIST) do
 		if ENEMY.INDEX then --nil out of the map, or not counted yet
-			self:groupMobile(ENEMY, enemyam)
+			self:groupMobile(ENEMY)
 		end
 	end
 end
 
-function ThreatAM:groupMobile(ENEMY, enemyam)
+function EnemyAM:groupMobile(ENEMY)
 	if not ENEMY.UNIT then --a dot of the radar
-		local guess = enemyam:DotMetal(ENEMY)
+		local guess = self:DotMetal(ENEMY)
 		for _, layer in ipairs(Toolbox.DotHits(ENEMY)) do
 			self:addToGroup(self:groupOf(layer, UNKNOWN_RANGE), ENEMY.INDEX, guess)
 		end
@@ -210,13 +194,13 @@ function ThreatAM:groupMobile(ENEMY, enemyam)
 	end
 end
 
-function ThreatAM:addToGroup(GROUP, i, threat)
+function EnemyAM:addToGroup(GROUP, i, threat)
 	if GROUP.METAL:Add(i, threat) == threat then --the first of this cell
 		GROUP.CELLS[#GROUP.CELLS + 1] = i
 	end
 end
 
-function ThreatAM:clearThreat(layer) --only the cells of the last round
+function EnemyAM:clearThreat(layer) --only the cells of the last round
 	local DENSE, TOUCHED = self.THREAT_MOBILE[layer], self.TOUCHED[layer]
 	for n = #TOUCHED, 1, -1 do
 		DENSE:Set(TOUCHED[n], 0)
@@ -224,13 +208,13 @@ function ThreatAM:clearThreat(layer) --only the cells of the last round
 	end
 end
 
-function ThreatAM:spreadMobiles(layer)
+function EnemyAM:spreadMobiles(layer)
 	for _, GROUP in ipairs(self.GROUPS[layer]) do
 		self:spreadGroup(GROUP, self.THREAT_MOBILE[layer], self.TOUCHED[layer])
 	end
 end
 
-function ThreatAM:spreadGroup(GROUP, DENSE, TOUCHED) --it is empty after
+function EnemyAM:spreadGroup(GROUP, DENSE, TOUCHED) --it is empty after
 	local CELLS, METAL = GROUP.CELLS, GROUP.METAL
 	for n = #CELLS, 1, -1 do
 		local i = CELLS[n]
@@ -244,10 +228,7 @@ end
 
 local COLOURS = Toolbox.COLOURS
 
-function ThreatAM:DrawDebug()
-	if not DebugGM.Clear(self) then
-		return
-	end
+function EnemyAM:drawThreat() --the layer threat of EnemyAM:DrawDebug
 	for i = 1, self.ai.gridgm.gridArea do
 		local static, staticSum = self:threatLabel("static", self.THREAT_STATIC, i)
 		local mobile, mobileSum = self:threatLabel(" mobile", self.THREAT_MOBILE, i)
@@ -259,7 +240,7 @@ function ThreatAM:DrawDebug()
 	end
 end
 
-function ThreatAM:threatLabel(name, THREAT, i) --the label of the layers of a cell, and their sum
+function EnemyAM:threatLabel(name, THREAT, i) --the label of the layers of a cell, and their sum
 	local G, A, S, W = THREAT.G:Get(i), THREAT.A:Get(i), THREAT.S:Get(i), THREAT.W:Get(i)
 	return string.format("%s G%d A%d S%d W%d", name, G, A, S, W), G + A + S + W
 end

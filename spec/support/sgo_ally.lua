@@ -352,7 +352,6 @@ local function newAlly(world)
 				return world.territories[class .. " " .. i] or "ours"
 			end,
 		},
-		threatam = newRecorder(world, { "AddStaticThreat", "RemoveStaticThreat" }),
 		coveram = newRecorder(world, { "AddTurret", "RemoveTurret" }),
 	}
 	for _, UNIT in ipairs(world.DEFS) do
@@ -387,7 +386,7 @@ local function newModule(env, world, className)
 end
 
 -- The module of SGO/<file>.lua and its world: world.frame, world.ground (height) or world.groundAt(x, z), world.units, world.inLos, what it
--- wrote and drew, what it called of ThreatAM and CoverAM.
+-- wrote and drew, what it called of CoverAM.
 -- sideX: the cells of the map in X, 4 if nil; the index of a cell does not change with it. sideZ: the cells in Z, 3 if nil.
 ---@return table module
 ---@return table world
@@ -423,10 +422,11 @@ function SgoAlly.new(file, className, sideX, sideZ)
 	}
 	world.grid:Init()
 
-	-- a turn of a module that does its work in steps (Schedule.Steps): the frames of one step go by, then its Update
-	function world:turn(module)
+	-- a turn of a module that does its work in steps (Schedule.Steps): the frames of one step go by, then its Update, or
+	-- its method of the calendar
+	function world:turn(module, method)
 		self.frame = self.frame + env.Schedule.STEP
-		module:Update()
+		module[method or "Update"](module)
 	end
 
 	-- a unit in the middle of the cell i, or moved there
@@ -515,8 +515,8 @@ function SgoAlly.register(world, TEAMS)
 end
 
 -- the steps that every Update of a module that works in steps (Schedule.Steps) does, its turns at FRAMES: its step
--- only counted (the method stepName, "step" if nil)
-function SgoAlly.stepsAt(world, module, FRAMES, stepName)
+-- only counted (the method stepName, "step" if nil; the turn is the method turnName, "Update" if nil)
+function SgoAlly.stepsAt(world, module, FRAMES, stepName, turnName)
 	stepName = stepName or "step"
 	local count, step = 0, module[stepName]
 	module[stepName] = function()
@@ -525,7 +525,7 @@ function SgoAlly.stepsAt(world, module, FRAMES, stepName)
 	local STEPS = {}
 	for n, frame in ipairs(FRAMES) do
 		world.frame, count = frame, 0
-		module:Update()
+		module[turnName or "Update"](module)
 		STEPS[n] = count
 	end
 	module[stepName] = step

@@ -107,7 +107,7 @@ describe("SGO ControlAM", function()
 				return 0
 			end,
 		}
-		ally.threatam.ThreatFor = function(_, UNIT, i)
+		enemyam.ThreatFor = function(_, UNIT, i)
 			return threat[UNIT.name .. " " .. i] or 0
 		end
 		for _, mtype in ipairs(MTYPES) do
@@ -465,7 +465,6 @@ describe("SGO ControlAM", function()
 		before_each(function()
 			alliesam, here = SgoAlly.new("allies_am", "AlliesAM")
 			enemyam = SgoAlly.add(here, "enemy_am", "EnemyAM")
-			SgoAlly.add(here, "threat_am", "ThreatAM")
 			SgoAlly.add(here, "cover_am", "CoverAM")
 			local mapgm = here.ally.mapgm -- what ControlAM reads of it, empty
 			mapgm.NETWORKS, mapgm.EXAMPLES = {}, EXAMPLES

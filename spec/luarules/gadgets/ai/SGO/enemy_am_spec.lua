@@ -328,7 +328,12 @@ describe("SGO EnemyAM", function()
 			assert.same({ 50, 0, 0 }, gas(enemyam.ENEMY_STATIC:GetMarked(SgoAlly.SHALLOW).METAL))
 		end)
 
-		it("tells ThreatAM every building once when it comes, and when it dies", function()
+		it("tells the threat every building once when it comes, and when it dies", function()
+			for _, method in ipairs({ "AddStaticThreat", "RemoveStaticThreat" }) do
+				enemyam[method] = function(_, BUILDING)
+					world.calls[#world.calls + 1] = { method, BUILDING.UNIT.name, BUILDING.INDEX }
+				end
+			end
 			seen(20, "turret", LAND)
 			seen(21, "lab", 5)
 			see("UnitEnteredRadar", 20)
@@ -385,7 +390,7 @@ describe("SGO EnemyAM", function()
 			assert.same({}, enemyam.MOBILE_CELLS.LIST)
 			local data = enemyam.UNKNOWN_STATIC[2]
 			assert.same({ LAND, 120, 128, 128 }, { data.INDEX, data.metal, data.x, data.z })
-			assert.equal(2, #enemyam.LIST) -- it stays an enemy on radar: ThreatAM counts it
+			assert.equal(2, #enemyam.LIST) -- it stays an enemy on radar: the threat counts it
 
 			world.frame = 9000
 			assert.same({ 11, 10 }, unknown())

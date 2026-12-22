@@ -9,7 +9,6 @@ shard_include("path_gm")
 shard_include("zones_gm")
 shard_include("enemy_am")
 shard_include("allies_am")
-shard_include("threat_am")
 shard_include("cover_am")
 shard_include("blobs_am")
 shard_include("eco_am")
@@ -45,7 +44,6 @@ return {
 	ZonesGM,
 	EnemyAM,
 	AlliesAM,
-	ThreatAM,
 	CoverAM,
 	BlobsAM,
 	EcoAM,

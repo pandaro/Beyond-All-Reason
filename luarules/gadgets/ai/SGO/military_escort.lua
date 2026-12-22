@@ -734,9 +734,9 @@ function MilitaryTM:weightPoint(at, metal, total, points)
 end
 
 --x, z, or the first point toward the middle of the base, a cell at a time, out of the fire of the known enemy towers of
---the ground (ThreatAM.THREAT_STATIC, layer G); the middle of the base at most (order 50, pandaro)
+--the ground (EnemyAM.THREAT_STATIC, layer G); the middle of the base at most (order 50, pandaro)
 function MilitaryTM:clearOfTowers(x, z)
-	local grid, STATIC = self.ai.gridgm, self.ai.threatam.THREAT_STATIC.G
+	local grid, STATIC = self.ai.gridgm, self.ai.enemyam.THREAT_STATIC.G
 	local i = grid:RawPosToIndex(x, z)
 	if not i or STATIC:Get(i) <= 0 then
 		return x, z
@@ -757,14 +757,14 @@ function MilitaryTM:clearOfTowers(x, z)
 	return baseX, baseZ
 end
 
---the range on the ground of a known mobile enemy of the ground (a dot not of the air: ThreatAM.UNKNOWN_RANGE); 0 if it
+--the range on the ground of a known mobile enemy of the ground (a dot not of the air: EnemyAM.UNKNOWN_RANGE); 0 if it
 --is not one, or has none
 local function groundRange(ai, ENEMY)
 	local UNIT = ENEMY.UNIT
 	if not ENEMY.x then
 		return 0
 	elseif not UNIT then
-		return ENEMY.layer ~= "A" and ai.threatam.UNKNOWN_RANGE or 0
+		return ENEMY.layer ~= "A" and ai.enemyam.UNKNOWN_RANGE or 0
 	end
 	return not UNIT.isImmobile and UNIT.mtype ~= "air" and UNIT.RANGE.G or 0
 end
@@ -773,7 +773,7 @@ end
 function MilitaryTM:underFire(x, z)
 	local ai = self.ai
 	local i = ai.gridgm:RawPosToIndex(x, z)
-	if i and ai.threatam.THREAT_STATIC.G:Get(i) > 0 then
+	if i and ai.enemyam.THREAT_STATIC.G:Get(i) > 0 then
 		return true
 	end
 	for _, ENEMY in ipairs(ai.enemyam.LIST) do

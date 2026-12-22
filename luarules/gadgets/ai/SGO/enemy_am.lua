@@ -1,5 +1,6 @@
 shard_include("toolbox")
 shard_include("debug_gm")
+shard_include("schedule")
 shard_include("players")
 
 EnemyAM = class(Players) --what we know of the enemies, from the events of the los and of the radar
@@ -56,6 +57,8 @@ end
 
 function EnemyAM:Init()
 	self.drawDebug = false ---@type boolean switched by /luarules sgodebug (DebugGM)
+	self.DRAW_LAYER_ORDER = { "enemies", "threat" } ---@type string[]
+	self.DRAW_LAYERS = { enemies = true, threat = false } ---@type table<string, boolean>
 	self:teams()
 	self:sets()
 	self:static()
@@ -78,6 +81,7 @@ function EnemyAM:Init()
 	--enemy team -> the frame its commander, and a lab of it, were first seen (T79: what the scouts look for first)
 	self.COMMANDER_SEEN, self.LAB_SEEN = {}, {} ---@type table<integer, integer?>, table<integer, integer?>
 	self:military()
+	self:initThreat()
 end
 
 function EnemyAM:Update()
@@ -662,7 +666,7 @@ function EnemyAM:addStatic(unitID, UNIT) --once
 	CELL.BUILDINGS[#CELL.BUILDINGS + 1] = BUILDING
 	self:countStatic(CELL, BUILDING)
 	self:staticChanged()
-	self.ai.threatam:AddStaticThreat(BUILDING)
+	self:AddStaticThreat(BUILDING)
 end
 
 function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest range can be another
@@ -673,7 +677,7 @@ function EnemyAM:removeStatic(unitID) --its cell is counted again: the longest r
 	self.antiairFrame = -1 --Antiair is read again
 	self.STATICS[unitID] = nil
 	self:staticChanged()
-	self.ai.threatam:RemoveStaticThreat(BUILDING)
+	self:RemoveStaticThreat(BUILDING)
 	local CELL = self.ENEMY_STATIC:Get(BUILDING.INDEX)
 	for n, OTHER in ipairs(CELL.BUILDINGS) do
 		if OTHER == BUILDING then
@@ -1136,10 +1140,19 @@ end
 
 local COLOURS = Toolbox.COLOURS
 
-function EnemyAM:DrawDebug()
+function EnemyAM:DrawDebug() --the layers that are on, each switched apart (/luarules sgodebug enemyam <layer> on|off)
 	if not DebugGM.Clear(self) then
 		return
 	end
+	if self.DRAW_LAYERS.enemies then
+		self:drawEnemies()
+	end
+	if self.DRAW_LAYERS.threat then
+		self:drawThreat()
+	end
+end
+
+function EnemyAM:drawEnemies() --the buildings seen, and the mobile enemies by cell
 	for _, i in ipairs(self.ENEMY_STATIC.LIST) do
 		local CELL = self.ENEMY_STATIC:Get(i)
 		self.ai.gridgm:DrawCell(self.map, i, COLOURS.purpleGlass, "static " .. CELL.metal, CHANNEL)
@@ -1158,3 +1171,5 @@ end
 function EnemyAM:mobileLabel(name, KIND, i)
 	return string.format("%s G%d A%d S%d ", name, KIND.G:Get(i), KIND.A:Get(i), KIND.S:Get(i))
 end
+
+shard_include("enemy_threat")

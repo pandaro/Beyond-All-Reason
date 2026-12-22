@@ -15,12 +15,12 @@
 --neighbours: a concentration of fusions is the best target). A lab is worth FACTORY_WEIGHT of its metal (the user: a
 --good target, not the best). The energy of a building is worth a metal every BOMB_ENERGY.
 --  score = value * safe / (seconds of the straight line at the speed of the bombers + BOMB_TIME)
---  safe = BOMB_RISK_HALF / (BOMB_RISK_HALF + risk), risk: the antiair of the enemy (ThreatAM, layer A) summed on the
+--  safe = BOMB_RISK_HALF / (BOMB_RISK_HALF + risk), risk: the antiair of the enemy (EnemyAM, layer A) summed on the
 --         cells of the road (AirRoad: the planes go around the antiair, AIR_COST more for every cell under it)
 --The road of the BOMB_CHOICES best by value over the straight line is looked at. A strike that did not kill its target
 --goes to the trace of the failures (kind bomb). The black box: a line airstrike at the start and at the end of a strike
 
---TEMPORARY: the numbers of the strikes. Metal as ThreatAM counts
+--TEMPORARY: the numbers of the strikes. Metal as EnemyAM counts
 local BOMB_LOOK_FRAMES = 300 --@tune 150 600 frames between two looks at the targets and their chains
 local BOMB_RISK_HALF = 300 --@tune 100 1000 the antiair on the road (metal summed on its cells) at which a target is worth half
 local BOMB_TIME = 30 --@tune 15 60 seconds added to the road
@@ -458,7 +458,7 @@ end
 
 -- the road of the air
 
---the costs of the roads of the air: AIR_COST in the cells where the antiair of the enemy reaches a plane UNIT (ThreatAM,
+--the costs of the roads of the air: AIR_COST in the cells where the antiair of the enemy reaches a plane UNIT (EnemyAM,
 --layer A); made again every BOMB_LOOK_FRAMES
 function MilitaryTM:airCosts(UNIT)
 	local gridgm, frame = self.ai.gridgm, spGetGameFrame()
@@ -467,9 +467,9 @@ function MilitaryTM:airCosts(UNIT)
 		return COSTS
 	end
 	self.AIR_COSTS, self.airCostsFrame = COSTS, frame
-	local threatam = self.ai.threatam ---@type table
+	local enemyam = self.ai.enemyam ---@type table
 	for i = 1, gridgm.gridArea do
-		COSTS:Set(i, threatam:ThreatFor(UNIT, i) > 0 and AIR_COST or 0)
+		COSTS:Set(i, enemyam:ThreatFor(UNIT, i) > 0 and AIR_COST or 0)
 	end
 	return COSTS
 end
@@ -478,18 +478,18 @@ end
 --turns in AIR_ROAD (x, z in a row, the last at toX, toZ), how many, and the risk, the antiair summed on its cells
 ---@return integer, number
 function MilitaryTM:AirRoad(UNIT, x, z, toX, toZ)
-	local gridgm, pathgm, threatam, ROAD = self.ai.gridgm, self.ai.pathgm, self.ai.threatam, self.AIR_ROAD
+	local gridgm, pathgm, enemyam, ROAD = self.ai.gridgm, self.ai.pathgm, self.ai.enemyam, self.AIR_ROAD
 	local from, to = gridgm:RawPosToIndex(x, z), gridgm:RawPosToIndex(toX, toZ)
 	if not from or not to then
 		return 0, HUGE
 	end
-	local risk, n = threatam:ThreatFor(UNIT, to), 0
+	local risk, n = enemyam:ThreatFor(UNIT, to), 0
 	if from ~= to and pathgm:AStar(gridgm.NEIGHBOURS, from, to, self:airCosts(UNIT)) then
 		local length = pathgm:chain(from, to)
 		local CHAIN = pathgm.CHAIN
 		for k = 2, length - 1 do
 			local cell = CHAIN[k]
-			risk = risk + threatam:ThreatFor(UNIT, cell)
+			risk = risk + enemyam:ThreatFor(UNIT, cell)
 			if cell - CHAIN[k - 1] ~= CHAIN[k + 1] - cell then --a turn: the centre of the cell
 				local POS = gridgm.CELLS[cell].POS
 				n = n + 1

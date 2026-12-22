@@ -190,12 +190,21 @@ describe("SGO Schedule", function()
 			assert.is_truthy(AI:find("SGO.MScheduler = {}", 1, true))
 			local MODULES = read("modules.lua")
 			local count = 0
+			local INCLUDE = 'shard_include%("([%w_]+)"%)'
+			local function inFamily(include, text) -- in the file, or in one of the files it takes: enemy_threat of enemy_am
+				local source = read(include .. ".lua")
+				local found = source:find(text, 1, true)
+				for part in source:gmatch(INCLUDE) do
+					found = found or read(part .. ".lua"):find(text, 1, true)
+				end
+				return found
+			end
 			for name, method, period in AI:gmatch('{ "(%w+)", "(%w+)", (%d+) }') do
 				count = count + 1
 				assert.is_true(tonumber(period) >= 15, name)
 				local found = false
-				for include in MODULES:gmatch('shard_include%("([%w_]+)"%)') do
-					found = found or read(include .. ".lua"):find("function " .. name .. ":" .. method .. "(", 1, true)
+				for include in MODULES:gmatch(INCLUDE) do
+					found = found or inFamily(include, "function " .. name .. ":" .. method .. "(")
 				end
 				assert.is_truthy(found, name .. ":" .. method)
 			end

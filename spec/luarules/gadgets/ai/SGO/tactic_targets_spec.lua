@@ -381,7 +381,7 @@ describe("SGO tactic_push, the targets", function()
 				assert.same({ 1, nil, "estimate" }, { count, T, why })
 				assert.equal("defended", tactictm.PUSH_TARGETS[1].why) -- order 69, pushall
 				estimate = 1.2
-				world.ai.threatam.ThreatParts = function()
+				world.ai.enemyam.ThreatParts = function()
 					return 100, 0
 				end
 				assert.is_nil(select(2, tactictm:pushVote(LINE))) -- under ENTER (3)

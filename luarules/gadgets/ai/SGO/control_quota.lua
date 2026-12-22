@@ -56,7 +56,7 @@ end
 
 --the units of the balance in B (NewBalance), with the modules of the alliance of ai: the mobile enemies of the ground
 --known with a weapon on the ground, and the gunships known (order 63, EnemyAM.Gunship: their range on the ground and
---their metal), or dots not of the air (range ThreatAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order
+--their metal), or dots not of the air (range EnemyAM.UNKNOWN_RANGE), and the known enemy towers of the ground (order
 --50); the army of the ground of the alliance finished (mobile, armed on the ground, not builders) and its towers of
 --the ground finished
 function ControlAM.BalanceUnits(ai, B)
@@ -70,7 +70,7 @@ function ControlAM.BalanceUnits(ai, B)
 			foes = foes + 1
 			FX[foes], FZ[foes] = ENEMY.x, ENEMY.z
 			FM[foes] = UNIT and UNIT.metalCost or enemyam:DotMetal(ENEMY)
-			FR[foes] = UNIT and range or ai.threatam.UNKNOWN_RANGE
+			FR[foes] = UNIT and range or ai.enemyam.UNKNOWN_RANGE
 		end
 	end
 	for _, BUILDING in pairs(enemyam.STATICS or {}) do --a building seen is not in LIST

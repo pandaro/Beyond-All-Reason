@@ -6,14 +6,12 @@ local ALLY, ENEMY = SgoAlly.ALLY, SgoAlly.ENEMY_TEAM
 local LAND, DEEP, SHALLOW = SgoAlly.LAND, SgoAlly.DEEP, SgoAlly.SHALLOW
 local LAYERS = { "G", "A", "S", "W" }
 
-describe("SGO ThreatAM", function()
-	local threatam ---@type table
+describe("SGO EnemyAM, the threat", function()
 	local enemyam ---@type table
 	local world ---@type table
 
 	before_each(function()
 		enemyam, world = SgoAlly.new("enemy_am", "EnemyAM")
-		threatam = SgoAlly.add(world, "threat_am", "ThreatAM")
 	end)
 
 	local function unitOf(name)
@@ -34,7 +32,7 @@ describe("SGO ThreatAM", function()
 	local function round()
 		enemyam:Update()
 		for _ = 1, 4 do
-			threatam:threatStep()
+			enemyam:threatStep()
 		end
 	end
 
@@ -66,40 +64,36 @@ describe("SGO ThreatAM", function()
 		return SgoAlly.gasw({ G = THREAT.G:Get(i), A = THREAT.A:Get(i), S = THREAT.S:Get(i), W = THREAT.W:Get(i) })
 	end
 
-	it("is an ally module named threatam", function()
-		assert.same({ "ThreatAM", "threatam", "ally" }, { threatam:Name(), threatam:internalName(), threatam:Scope() })
-	end)
-
 	it("does a step every Schedule.STEP frames, whatever the period of its turns", function()
 		assert.equal(57, world.env.Schedule.STEP) -- a turn of the 8v8 before the calendar
 		local stepsAt = SgoAlly.stepsAt
-		assert.same({ 1, 1, 1 }, stepsAt(world, threatam, { 0, 57, 114 }, "threatStep")) -- the 8v8 before the calendar: as then
+		assert.same({ 1, 1, 1 }, stepsAt(world, enemyam, { 0, 57, 114 }, "threatStep", "UpdateThreat")) -- the 8v8 before the calendar: as then
 		assert.same(
 			{ 0, 0, 0, 1, 0, 0, 0, 1 },
-			stepsAt(world, threatam, { 129, 144, 159, 174, 189, 204, 219, 234 }, "threatStep")
+			stepsAt(world, enemyam, { 129, 144, 159, 174, 189, 204, 219, 234 }, "threatStep", "UpdateThreat")
 		)
-		assert.same({ 2, 3, 3 }, stepsAt(world, threatam, { 384, 534, 684 }, "threatStep")) -- every 150 frames
+		assert.same({ 2, 3, 3 }, stepsAt(world, enemyam, { 384, 534, 684 }, "threatStep", "UpdateThreat")) -- every 150 frames
 	end)
 
 	describe("THREAT_STATIC", function()
 		it("has the metal of a building everywhere in its range, in the layers it hits", function()
 			seen(20, "turret", LAND) -- range 500: 2 cells
 
-			assert.same({ 300, 0, 0, 300 }, at(threatam.THREAT_STATIC, LAND))
-			assert.same({ 300, 0, 0, 300 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(3, 1)))
-			assert.same({ 300, 0, 0, 300 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(2, 2)))
-			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(4, 1)))
-			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_STATIC, world.grid:GridToIndex(3, 2)))
-			assert.same(spreadOneByOne({ { "turret", LAND } }), values(threatam.THREAT_STATIC))
+			assert.same({ 300, 0, 0, 300 }, at(enemyam.THREAT_STATIC, LAND))
+			assert.same({ 300, 0, 0, 300 }, at(enemyam.THREAT_STATIC, world.grid:GridToIndex(3, 1)))
+			assert.same({ 300, 0, 0, 300 }, at(enemyam.THREAT_STATIC, world.grid:GridToIndex(2, 2)))
+			assert.same({ 0, 0, 0, 0 }, at(enemyam.THREAT_STATIC, world.grid:GridToIndex(4, 1)))
+			assert.same({ 0, 0, 0, 0 }, at(enemyam.THREAT_STATIC, world.grid:GridToIndex(3, 2)))
+			assert.same(spreadOneByOne({ { "turret", LAND } }), values(enemyam.THREAT_STATIC))
 		end)
 
 		it("has the torpedoes in S and W, and the depth charges only in S", function()
 			seen(20, "torpedoes", LAND)
-			assert.same({ 0, 0, 180, 180 }, at(threatam.THREAT_STATIC, LAND))
+			assert.same({ 0, 0, 180, 180 }, at(enemyam.THREAT_STATIC, LAND))
 
 			unitOf("charges").isImmobile = true
 			seen(21, "charges", LAND)
-			assert.same({ 0, 0, 1080, 180 }, at(threatam.THREAT_STATIC, LAND))
+			assert.same({ 0, 0, 1080, 180 }, at(enemyam.THREAT_STATIC, LAND))
 		end)
 
 		it("tells ControlAM the cells that come to or go back to 0, by layer, and only those", function()
@@ -123,7 +117,7 @@ describe("SGO ThreatAM", function()
 				{ world.changed[2].G, world.changed[2].W, world.changed[3].G, world.changed[3].W }
 			)
 			assert.same({ cells, cells }, { sorted(world.changed[4].G), sorted(world.changed[4].W) })
-			assert.same({}, threatam.THREAT_CHANGED.G)
+			assert.same({}, enemyam.THREAT_CHANGED.G)
 		end)
 
 		it("has a building that is being built, whole", function()
@@ -132,7 +126,7 @@ describe("SGO ThreatAM", function()
 			world:place(21, "flak", ENEMY, LAND).nanoframe = true
 			enemyam:UnitEnteredLos(21, ENEMY, ALLY, world.ids.flak)
 
-			assert.same({ 300, 400, 0, 300 }, at(threatam.THREAT_STATIC, LAND))
+			assert.same({ 300, 400, 0, 300 }, at(enemyam.THREAT_STATIC, LAND))
 		end)
 
 		it("adds every building to the others, and an unarmed one adds nothing", function()
@@ -141,23 +135,23 @@ describe("SGO ThreatAM", function()
 				seen(unitID, unit[1], unit[2])
 			end
 
-			assert.same(spreadOneByOne(list), values(threatam.THREAT_STATIC))
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne(list), values(enemyam.THREAT_STATIC))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_MOBILE))
 		end)
 
 		it("is as before a building that died, and 0 when all of them did", function()
 			seen(20, "turret", LAND)
 			seen(21, "flak", 6)
-			local before = values(threatam.THREAT_STATIC)
+			local before = values(enemyam.THREAT_STATIC)
 			seen(22, "turret", 6)
 			seen(23, "torpedoes", 6)
 			dead(22)
 			dead(23)
-			assert.same(before, values(threatam.THREAT_STATIC))
+			assert.same(before, values(enemyam.THREAT_STATIC))
 
 			dead(20)
 			dead(21)
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_STATIC))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_STATIC))
 		end)
 
 		it("takes back to 0 what the floats leave", function()
@@ -166,13 +160,13 @@ describe("SGO ThreatAM", function()
 			for unitID = 1, 12 do
 				seen(unitID, "turret", unitID)
 			end
-			threatam.THREAT_STATIC.G:Add(6, 0.3)
-			threatam.THREAT_STATIC.G:Add(7, -0.3)
+			enemyam.THREAT_STATIC.G:Add(6, 0.3)
+			enemyam.THREAT_STATIC.G:Add(7, -0.3)
 			for unitID = 1, 12 do
 				dead(unitID)
 			end
 
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_STATIC))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_STATIC))
 		end)
 	end)
 
@@ -208,8 +202,8 @@ describe("SGO ThreatAM", function()
 			round()
 			world.grid.Spread = nil
 
-			assert.same(spreadOneByOne(MIXED), values(threatam.THREAT_MOBILE))
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_STATIC))
+			assert.same(spreadOneByOne(MIXED), values(enemyam.THREAT_MOBILE))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_STATIC))
 			assert.is_true(spreads < hits)
 			assert.equal(spreads, calls)
 		end)
@@ -220,18 +214,18 @@ describe("SGO ThreatAM", function()
 			end
 			round()
 			round()
-			assert.same(spreadOneByOne(MIXED), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne(MIXED), values(enemyam.THREAT_MOBILE))
 
 			for unitID = 2, #MIXED do
 				dead(unitID)
 			end
 			world:place(1, "tank", ENEMY, 5)
 			round()
-			assert.same(spreadOneByOne({ { "tank", 5 } }), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne({ { "tank", 5 } }), values(enemyam.THREAT_MOBILE))
 
 			dead(1)
 			round()
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_MOBILE))
 		end)
 
 		it("makes again one layer a turn, S, G, A and then W, of the units there were at the first", function()
@@ -241,25 +235,25 @@ describe("SGO ThreatAM", function()
 			unitOf("plane").THREAT = { G = 0, A = 80, S = 0, W = 0 }
 			enemyam:Update()
 
-			threatam:threatStep()
-			assert.same({ 0, 0, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
+			enemyam:threatStep()
+			assert.same({ 0, 0, 2700, 0 }, at(enemyam.THREAT_MOBILE, 6))
 			seen(12, "tank", 6)
 			enemyam:Update()
-			threatam:threatStep()
-			assert.same({ 2700, 0, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
-			threatam:threatStep()
-			assert.same({ 2700, 80, 2700, 0 }, at(threatam.THREAT_MOBILE, 6))
-			threatam:threatStep()
-			assert.same({ 2700, 80, 2700, 2700 }, at(threatam.THREAT_MOBILE, 6))
+			enemyam:threatStep()
+			assert.same({ 2700, 0, 2700, 0 }, at(enemyam.THREAT_MOBILE, 6))
+			enemyam:threatStep()
+			assert.same({ 2700, 80, 2700, 0 }, at(enemyam.THREAT_MOBILE, 6))
+			enemyam:threatStep()
+			assert.same({ 2700, 80, 2700, 2700 }, at(enemyam.THREAT_MOBILE, 6))
 
 			round()
-			assert.same({ 2800, 80, 2700, 2800 }, at(threatam.THREAT_MOBILE, 6))
+			assert.same({ 2800, 80, 2700, 2800 }, at(enemyam.THREAT_MOBILE, 6))
 		end)
 
 		it("touches only the cells of the last round", function()
 			seen(10, "tank", LAND) -- range 300: 2 cells
 			round()
-			local G, TOUCHED = threatam.THREAT_MOBILE.G, threatam.TOUCHED
+			local G, TOUCHED = enemyam.THREAT_MOBILE.G, enemyam.TOUCHED
 			local set, cells = G.Set, {}
 			G.Set = function(layer, i, value)
 				cells[#cells + 1] = i
@@ -271,7 +265,7 @@ describe("SGO ThreatAM", function()
 			table.sort(cells)
 			assert.same({ 1, 2, 3, 4, 5, 7 }, cells)
 			assert.same({ 6, 0, 0, 6 }, { #TOUCHED.G, #TOUCHED.A, #TOUCHED.S, #TOUCHED.W })
-			assert.same({}, threatam.GROUPS.G[1].CELLS)
+			assert.same({}, enemyam.GROUPS.G[1].CELLS)
 		end)
 
 		it("has an enemy that hit a builder of ours out of the los and the radar, where it hit from", function()
@@ -288,7 +282,7 @@ describe("SGO ThreatAM", function()
 				end,
 			})
 			round()
-			assert.same(spreadOneByOne({ { "tank", 5 } }), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne({ { "tank", 5 } }), values(enemyam.THREAT_MOBILE))
 		end)
 
 		it("takes a dot of the radar for the guess of EnemyAM, in its layer, with a range of 3 cells", function()
@@ -297,9 +291,9 @@ describe("SGO ThreatAM", function()
 			enemyam:UnitEnteredRadar(10, ENEMY)
 			round()
 
-			assert.same({ 0, 120, 0, 0 }, at(threatam.THREAT_MOBILE, LAND))
-			assert.same({ 0, 120, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 1)))
-			assert.same({ 0, 0, 0, 0 }, at(threatam.THREAT_MOBILE, world.grid:GridToIndex(4, 2)))
+			assert.same({ 0, 120, 0, 0 }, at(enemyam.THREAT_MOBILE, LAND))
+			assert.same({ 0, 120, 0, 0 }, at(enemyam.THREAT_MOBILE, world.grid:GridToIndex(4, 1)))
+			assert.same({ 0, 0, 0, 0 }, at(enemyam.THREAT_MOBILE, world.grid:GridToIndex(4, 2)))
 		end)
 
 		it(
@@ -319,10 +313,10 @@ describe("SGO ThreatAM", function()
 					world:place(unitID, "tank", ENEMY, case[1], case[2])
 					enemyam:UnitEnteredRadar(unitID, ENEMY)
 					round()
-					assert.same(case[3], at(threatam.THREAT_MOBILE, case[1]), unitID)
+					assert.same(case[3], at(enemyam.THREAT_MOBILE, case[1]), unitID)
 					dead(unitID)
 					round()
-					assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
+					assert.same(spreadOneByOne({}), values(enemyam.THREAT_MOBILE))
 				end
 			end
 		)
@@ -330,14 +324,14 @@ describe("SGO ThreatAM", function()
 		it("takes what EnemyAM has not counted yet, or out of the map, for nothing", function()
 			seen(10, "tank", LAND)
 			for _ = 1, 4 do
-				threatam:threatStep()
+				enemyam:threatStep()
 			end
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_MOBILE))
 
 			round()
 			world.units[10].x = -50
 			round()
-			assert.same(spreadOneByOne({}), values(threatam.THREAT_MOBILE))
+			assert.same(spreadOneByOne({}), values(enemyam.THREAT_MOBILE))
 		end)
 	end)
 
@@ -345,8 +339,8 @@ describe("SGO ThreatAM", function()
 		before_each(function()
 			for n, layer in ipairs(LAYERS) do
 				for i = 1, 12 do
-					threatam.THREAT_STATIC[layer]:Set(i, 10 ^ (n - 1))
-					threatam.THREAT_MOBILE[layer]:Set(i, 2 * 10 ^ (n - 1))
+					enemyam.THREAT_STATIC[layer]:Set(i, 10 ^ (n - 1))
+					enemyam.THREAT_MOBILE[layer]:Set(i, 2 * 10 ^ (n - 1))
 				end
 			end
 		end)
@@ -354,18 +348,18 @@ describe("SGO ThreatAM", function()
 		local G, A, S, W = 3, 30, 300, 3000 -- static and mobile
 
 		local function threatFor(name, i)
-			return threatam:ThreatFor(unitOf(name), i)
+			return enemyam:ThreatFor(unitOf(name), i)
 		end
 
 		it(
 			"RoadCosts: the metal of the turrets that cover a cell, AVOID_COST where only mobiles shoot (order 33)",
 			function()
-				threatam.THREAT_STATIC.G:Set(LAND, 300.7)
-				assert.equal(300, threatam:RoadCosts(unitOf("tank")):Get(LAND))
-				threatam.THREAT_STATIC.G:Set(LAND, 0.4) -- what the floats leave: only the mobiles
-				assert.equal(threatam.AVOID_COST, threatam:RoadCosts(unitOf("con")):Get(LAND))
-				threatam.THREAT_MOBILE.G:Set(LAND, 0)
-				assert.equal(0, threatam:RoadCosts(unitOf("commander")):Get(LAND))
+				enemyam.THREAT_STATIC.G:Set(LAND, 300.7)
+				assert.equal(300, enemyam:RoadCosts(unitOf("tank")):Get(LAND))
+				enemyam.THREAT_STATIC.G:Set(LAND, 0.4) -- what the floats leave: only the mobiles
+				assert.equal(enemyam.AVOID_COST, enemyam:RoadCosts(unitOf("con")):Get(LAND))
+				enemyam.THREAT_MOBILE.G:Set(LAND, 0)
+				assert.equal(0, enemyam:RoadCosts(unitOf("commander")):Get(LAND))
 			end
 		)
 
@@ -408,7 +402,7 @@ describe("SGO ThreatAM", function()
 		end)
 
 		local function outweighs()
-			return threatam:Outweighs(1, { speed = 100 }, 0, 100, 1000, 100) -- 10 seconds
+			return enemyam:Outweighs(1, { speed = 100 }, 0, 100, 1000, 100) -- 10 seconds
 		end
 
 		local function enemy(x, z, UNIT)
@@ -460,18 +454,19 @@ describe("SGO ThreatAM", function()
 		end)
 	end)
 
-	it("draws only when asked, once a round, the cells with threat", function()
+	it("draws only when asked, in a layer of its own, the cells with threat", function()
 		seen(10, "tank", LAND)
 		seen(20, "torpedoes", DEEP)
 		round()
 		assert.same({}, world.drawings)
 
-		threatam.drawDebug = true
-		round()
-		assert.same({ "EraseAll", 4 }, world.drawings[1])
+		enemyam.drawDebug = true
+		enemyam.DRAW_LAYERS.enemies, enemyam.DRAW_LAYERS.threat = false, true
+		enemyam:Update()
+		assert.same({ "EraseAll", 3 }, world.drawings[1])
 		assert.equal(1 + 6 + 3, #world.drawings)
 		for n = 2, #world.drawings do
-			assert.equal(4, world.drawings[n][7])
+			assert.equal(3, world.drawings[n][7])
 		end
 		local labels = {}
 		for n = 2, #world.drawings do
@@ -482,9 +477,10 @@ describe("SGO ThreatAM", function()
 
 		dead(10)
 		dead(20)
-		threatam.THREAT_STATIC.W:Set(LAND, 7)
-		world.drawings = {}
+		enemyam.THREAT_STATIC.W:Set(LAND, 7)
 		round()
+		world.drawings = {}
+		enemyam:Update()
 		assert.equal(1 + 1, #world.drawings)
 	end)
 end)

@@ -36,7 +36,7 @@ describe("SGO ControlAM, the territory and the quotas", function()
 				return team == OURS
 			end,
 		}
-		ally.threatam.UNKNOWN_RANGE = 500
+		enemyam.UNKNOWN_RANGE = 500
 		world.env.VFS.Include("luarules/gadgets/ai/SGO/control_am.lua")
 		local game = {
 			Frame = function()

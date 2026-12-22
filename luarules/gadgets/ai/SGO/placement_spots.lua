@@ -159,9 +159,9 @@ function PlacementTM:safeSpot(builder, x, z, k)
 	return self:SafeRoad(builder.UNIT, x, z, spotX, spotZ) ~= nil
 end
 
---the road of a builder of type UNIT from x, z to toX, toZ: the threat of ThreatAM for it on the cells it crosses, but
+--the road of a builder of type UNIT from x, z to toX, toZ: the threat of EnemyAM for it on the cells it crosses, but
 --the cell where it stands (it leaves it anyway). With threat on the shortest road, the road where a step into a cell
---with threat costs more (ThreatAM:RoadCosts), if that one crosses none. In SAFE_ROAD x and z of its turns (PathGM,
+--with threat costs more (EnemyAM:RoadCosts), if that one crosses none. In SAFE_ROAD x and z of its turns (PathGM,
 --turnsOnly), the last at toX, toZ: how many; 0 when the shortest road crosses no threat (or there is none: the order
 --goes as before); nil when that second road crosses a threat too (it is the cheapest by those costs: a longer one with
 --no threat may be there), and the threat of the last road (roadThreat: static, an enemy tower, or mobile; order 50)
@@ -172,7 +172,7 @@ function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 	if not first then
 		return 0
 	end
-	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.threatam:RoadCosts(UNIT), true)
+	count = pathgm:Path(UNIT.mtype, LAB_LIST, x, z, toX, toZ, ROAD, self.ai.enemyam:RoadCosts(UNIT), true)
 	local threat = count > 0 and self:roadThreat(UNIT, x, z, count)
 	if count > 0 and not threat then
 		return count
@@ -181,11 +181,11 @@ function PlacementTM:SafeRoad(UNIT, x, z, toX, toZ)
 end
 
 --a cell with threat for UNIT on the count turns of SAFE_ROAD from x, z, but the cell of x, z: looked at every half cell.
---Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (ThreatAM:Outweighs), asked
+--Order 43: a cell with only mobile threat does not count if our army outweighs the enemies (EnemyAM:Outweighs), asked
 --once.
 --Order 50: static at the first cell with the threat of an enemy tower, else mobile if a cell has the other, else false
 function PlacementTM:roadThreat(UNIT, x, z, count)
-	local grid, threatam, ROAD = self.ai.gridgm, self.ai.threatam, self.SAFE_ROAD
+	local grid, enemyam, ROAD = self.ai.gridgm, self.ai.enemyam, self.SAFE_ROAD
 	local start, step = grid:RawPosToIndex(x, z), grid.gridSizeHalf
 	local toX, toZ = ROAD[2 * count - 1], ROAD[2 * count]
 	local weighed, found = nil, false ---@type boolean?, string|false
@@ -198,13 +198,13 @@ function PlacementTM:roadThreat(UNIT, x, z, count)
 			local i = grid:RawPosToIndex(lastX + (pointX - lastX) * s / steps, lastZ + (pointZ - lastZ) * s / steps)
 			local static, mobile = 0, 0
 			if i and i ~= start then
-				static, mobile = threatam:ThreatParts(UNIT, i)
+				static, mobile = enemyam:ThreatParts(UNIT, i)
 			end
 			if static > 0 then
 				return "static"
 			elseif mobile > 0 then
 				if weighed == nil then
-					weighed = threatam:Outweighs(self.teamId, UNIT, x, z, toX, toZ)
+					weighed = enemyam:Outweighs(self.teamId, UNIT, x, z, toX, toZ)
 				end
 				found = not weighed and "mobile" or found
 			end

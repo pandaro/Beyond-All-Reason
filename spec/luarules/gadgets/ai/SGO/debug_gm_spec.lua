@@ -114,7 +114,7 @@ describe("SGO DebugGM", function()
 		debuggm.ai = global
 		M = {
 			map = fakeModule("MapGM", global, { "spots", "buildable", "veh" }),
-			threat = fakeModule("ThreatAM", ally),
+			static = fakeModule("StaticAM", ally),
 			damage = fakeModule("DamageAM", ally),
 			control = fakeModule("ControlAM", ally),
 			zones = fakeModule("ZonesGM", global),
@@ -308,10 +308,10 @@ describe("SGO DebugGM", function()
 
 		it("are erased whole: a module that draws draws again the others of its scope on its channel", function()
 			load(true):Init()
-			M.threat.drawDebug, M.damage.drawDebug, M.control.drawDebug = true, true, true
-			M.threat:DrawDebug()
-			assert.same({ { "ThreatAM", 4 } }, erased)
-			assert.same({ "DamageAM", "ThreatAM" }, drawn) -- ControlAM is on channel 2
+			M.static.drawDebug, M.damage.drawDebug, M.control.drawDebug = true, true, true
+			M.static:DrawDebug()
+			assert.same({ { "StaticAM", 4 } }, erased)
+			assert.same({ "DamageAM", "StaticAM" }, drawn) -- ControlAM is on channel 2
 		end)
 
 		it("are drawn again by the modules of every scope that draw there for the same team", function()
@@ -344,7 +344,7 @@ describe("SGO DebugGM", function()
 			assert.are.equal("[SGO debug] 1: mapgm off (spots:on buildable:off veh:off)", echoes[1])
 			assert.are.equal("[SGO debug] 2: controlam off, zonesgm off", echoes[2])
 			assert.are.equal("[SGO debug] 3: -", echoes[3])
-			assert.are.equal("[SGO debug] 4: damageam off, threatam off", echoes[4])
+			assert.are.equal("[SGO debug] 4: damageam off, staticam off", echoes[4])
 			assert.are.equal("[SGO debug] 7: buildingstm on", echoes[7])
 			assert.is_false(M.control.drawDebug)
 		end)
@@ -363,12 +363,12 @@ describe("SGO DebugGM", function()
 		end)
 
 		it("switches a module off: its channel is erased, and the others there draw again", function()
-			run("threatam", "on")
+			run("staticam", "on")
 			run("damageam", "on")
 			erased, drawn = {}, {}
-			run("threatam", "off")
-			assert.is_false(M.threat.drawDebug)
-			assert.same({ { "ThreatAM", 4 } }, erased)
+			run("staticam", "off")
+			assert.is_false(M.static.drawDebug)
+			assert.same({ { "StaticAM", 4 } }, erased)
 			assert.same({ "DamageAM" }, drawn)
 		end)
 
@@ -376,17 +376,17 @@ describe("SGO DebugGM", function()
 			run("buildingstm", "on")
 			assert.is_true(M.A.drawDebug and M.B.drawDebug)
 			assert.are.equal("[SGO debug] buildingstm on (2 objects)", echoes[1])
-			run("threatam", "on")
-			assert.are.equal("[SGO debug] threatam on (1 object)", echoes[2])
+			run("staticam", "on")
+			assert.are.equal("[SGO debug] staticam on (1 object)", echoes[2])
 		end)
 
 		it("switches a whole channel", function()
 			run("4", "on")
-			assert.is_true(M.threat.drawDebug and M.damage.drawDebug)
+			assert.is_true(M.static.drawDebug and M.damage.drawDebug)
 			assert.is_false(M.control.drawDebug)
 			assert.are.equal("[SGO debug] channel 4 on (2 objects)", echoes[1])
 			run("4", "off")
-			assert.is_false(M.threat.drawDebug or M.damage.drawDebug)
+			assert.is_false(M.static.drawDebug or M.damage.drawDebug)
 			run("0", "on")
 			assert.are.equal("[SGO debug] no channel 0: they are 1 to 9", echoes[3])
 		end)

@@ -7,9 +7,9 @@
 --Line, the section of the team; ORDER_RECORDS at most, evenly), in a loop. Every point is moved toward the middle of our
 --base (BuildingsTM:BaseCentre, its cell) by half the longest range on the air of the antiair the enemy can have (LINE_AA
 --of its sides: the T1 one and the flak, from the data); then LINE_STEP more at a time while the antiair of the enemy
---(ThreatAM, layer A, with what hit our units unseen: EnemyAM:HitAt) reaches a fighter there, the base at most. Looked at
+--(EnemyAM, layer A, with what hit our units unseen: EnemyAM:HitAt) reaches a fighter there, the base at most. Looked at
 --every AIR_LOOK_FRAMES; given again only when a point changed. The black box: a line airline a minute
---TEMPORARY: the numbers of the air. Metal as ThreatAM counts
+--TEMPORARY: the numbers of the air. Metal as EnemyAM counts
 local AA_PART = 0.1 --order 63 (pandaro): the mobile antiair wanted, a part of the metal of the gunships of the enemy
 local AA_LEAST = 0.01 --order 63: the mobile antiair wanted, at least this part of the metal of our army of the ground
 local AA_MOST = 0.1 --order 63: and at most this part
@@ -408,11 +408,11 @@ function MilitaryTM:airLinePoint(UNIT, x, z, baseX, baseZ, back)
 	if length <= back then
 		return baseX, baseZ, 0
 	end
-	local grid, threatam = self.ai.gridgm, self.ai.threatam
+	local grid, enemyam = self.ai.gridgm, self.ai.enemyam
 	local moved = back
 	while moved < length do
 		local i = grid:RawPosToIndex(x + dx / length * moved, z + dz / length * moved)
-		if not i or threatam:ThreatFor(UNIT, i) <= 0 then
+		if not i or enemyam:ThreatFor(UNIT, i) <= 0 then
 			break
 		end
 		moved = mathMin(moved + LINE_STEP, length)

@@ -12,7 +12,7 @@
 --two numbers: the average of min(1, the metal in the wrecks of the map / WRECKS_FULL) (EcoAM:WreckMetal, both kinds)
 --and min(1, our income of metal / INCOME_FULL) (EconomyTM);
 --every = REZ_EVERY_FEW - (REZ_EVERY_FEW - REZ_EVERY_MANY) * s.
---ALT (RezAlt; never for a layer of mines, that does not resurrect): on with the metal in overflow; else off where the threat for the rez is not 0 (ThreatAM), with the
+--ALT (RezAlt; never for a layer of mines, that does not resurrect): on with the metal in overflow; else off where the threat for the rez is not 0 (EnemyAM), with the
 --energy short (EconomyTM:EnergyShort); else on.
 --The black box has a line rez every minute (RezText): the rez alive,
 --wanted, ALT on or off and why, the metal in the wrecks, the FIGHTs given and the metal of the units resurrected (the
@@ -82,7 +82,7 @@ function MilitaryTM:RezAlt(support, x, z)
 		return true, "excess"
 	end
 	local i = self.ai.gridgm:RawPosToIndex(x, z)
-	if i and self.ai.threatam:ThreatFor(support.UNIT, i) > 0 then
+	if i and self.ai.enemyam:ThreatFor(support.UNIT, i) > 0 then
 		return false, "threat"
 	elseif economytm:EnergyShort() then
 		return false, "energy"
@@ -154,7 +154,7 @@ end
 
 --the cell of wrecks of the rez (support): its own while it is good, else the good one closest to the base centre that no
 --other rez of ours has and that is not the one it left idle (rezLeft); nil if none, or without a base. Good: metal in the
---wrecks (EcoAM:Wrecks), no threat for it (ThreatAM), reached from where it is (MapGM), in our territory or contested
+--wrecks (EcoAM:Wrecks), no threat for it (EnemyAM), reached from where it is (MapGM), in our territory or contested
 --(ControlAM, G; order 34, pandaro: the rez work from the back line toward the front), not beyond the line for a rez
 --(order 90: BuildingsTM:Beyond; an engineer goes by the rules of the builders)
 function MilitaryTM:RezCell(support)
@@ -185,7 +185,7 @@ function MilitaryTM:rezCellGood(support, i, x, z)
 		return false
 	end
 	local rez, reclaim = self.ai.ecoam:Wrecks(i)
-	if rez + reclaim <= 0 or self.ai.threatam:ThreatFor(support.UNIT, i) > 0 then
+	if rez + reclaim <= 0 or self.ai.enemyam:ThreatFor(support.UNIT, i) > 0 then
 		return false
 	end
 	local POS = self.ai.gridgm.CELLS[i].POS

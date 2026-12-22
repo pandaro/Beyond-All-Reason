@@ -430,7 +430,7 @@ local function insertByDistance(OUT, DISTANCES, count, k, distance)
 end
 
 --the spots free for a builder of type UNIT at x, z: free for EcoAM and for us, without threat for it (order 43: no enemy
---tower; mobile enemies only if our army outweighs them, ThreatAM:Outweighs), with no building
+--tower; mobile enemies only if our army outweighs them, EnemyAM:Outweighs), with no building
 --of another team on them (TakenBy) nor promised to a builder of another team that arrives first (Promised), where it
 --arrives, within reach elmos of cx, cz when given. In OUT by their distance from x, z, the closest first; how many.
 --With towers the spots under the fire of an enemy tower too (order 50, CommanderB:expand).
@@ -438,7 +438,7 @@ end
 function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
 	local ecoam = self.ai.ecoam ---@type table
 	local mapgm = self.ai.mapgm ---@type table
-	local threatam = self.ai.threatam ---@type table
+	local enemyam = self.ai.enemyam ---@type table
 	local grid = self.ai.gridgm ---@type table
 	local DISTANCES, count, frame = self.SPOT_DISTANCES, 0, spGetGameFrame()
 	for k, spot in ipairs(self.SPOTS) do
@@ -447,10 +447,10 @@ function BuildingsTM:Spots(UNIT, x, z, OUT, cx, cz, reach, towers)
 		local i = free and grid:RawPosToIndex(spot.x, spot.z)
 		local static, mobile = 0, 0
 		if i then
-			static, mobile = threatam:ThreatParts(UNIT, i)
+			static, mobile = enemyam:ThreatParts(UNIT, i)
 		end
 		local safe = (towers or static <= 0)
-			and (mobile <= 0 or self.ai.threatam:Outweighs(self.teamId, UNIT, x, z, spot.x, spot.z))
+			and (mobile <= 0 or self.ai.enemyam:Outweighs(self.teamId, UNIT, x, z, spot.x, spot.z))
 		if i and safe and not self:spotTaken(UNIT, x, z, spot, frame) then
 			if mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
@@ -542,7 +542,7 @@ end
 --the geo spot free for a builder of type UNIT at x, z, as the metal spots of Spots, where the team may work (MayWork)
 --and behind the line (BehindLine, order 53; any without a line): the closest, its place and x, z; nil if none
 function BuildingsTM:FreeGeo(UNIT, x, z)
-	local ecoam, mapgm, threatam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.threatam, self.ai.gridgm ---@type table, table, table, table
+	local ecoam, mapgm, enemyam, grid = self.ai.ecoam, self.ai.mapgm, self.ai.enemyam, self.ai.gridgm ---@type table, table, table, table
 	local frame = spGetGameFrame()
 	local best, least = nil, math.huge ---@type integer?, number
 	for g, spot in ipairs(self.GEOS) do
@@ -550,7 +550,7 @@ function BuildingsTM:FreeGeo(UNIT, x, z)
 		local free = distance < least and self.GEO_STATE[g] == 0 and ecoam:SpotState(spot) == "free"
 		local i = free and not self:failedLately(-GEO_KEY - g) and grid:RawPosToIndex(spot.x, spot.z)
 		local behind = i and self:MayWork(spot.x, spot.z) and self:BehindLine(spot.x, spot.z) ~= false
-		if behind and threatam:ThreatFor(UNIT, i) <= 0 then
+		if behind and enemyam:ThreatFor(UNIT, i) <= 0 then
 			if not self:spotTaken(UNIT, x, z, spot, frame) and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 				best, least = g, distance
 			end
@@ -648,7 +648,7 @@ end
 --closest first; how many. The engine reclaims the extractor below when the one on top is finished
 --(unit_mex_upgrade_reclaimer.lua)
 function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
-	local DEFS, threatam, mapgm = self.ai.armygm.DEFS, self.ai.threatam, self.ai.mapgm ---@type table, table, table
+	local DEFS, enemyam, mapgm = self.ai.armygm.DEFS, self.ai.enemyam, self.ai.mapgm ---@type table, table, table
 	local grid = self.ai.gridgm ---@type table
 	local level = DEFS[defID].techLevel or 1
 	local DISTANCES, count = self.SPOT_DISTANCES, 0
@@ -657,7 +657,7 @@ function BuildingsTM:Upgrades(defID, UNIT, x, z, OUT)
 		local BELOW = state > 0 and self.FINISHED[state] and DEFS[spGetUnitDefID(state) or 0] ---@type table?
 		local lower = BELOW and (BELOW.techLevel or 1) < level
 		local i = lower and not self.UPGRADING[k] and not self:failedLately(-k) and grid:RawPosToIndex(spot.x, spot.z)
-		if i and threatam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
+		if i and enemyam:ThreatFor(UNIT, i) <= 0 and mapgm:Reachable(UNIT.mtype, x, z, spot.x, spot.z) then
 			count = insertByDistance(OUT, DISTANCES, count, k, (spot.x - x) ^ 2 + (spot.z - z) ^ 2)
 		end
 	end
@@ -1236,7 +1236,7 @@ function BuildingsTM:canOpen(i, role, defID, UNIT)
 	end
 	if self.ai.controlam:IsHostile("G", i) then
 		return false
-	elseif self.ai.threatam:ThreatFor(UNIT, i) > 0 then
+	elseif self.ai.enemyam:ThreatFor(UNIT, i) > 0 then
 		return false
 	end
 	local start = self.ai.ecoam:StartOf(self.teamId)

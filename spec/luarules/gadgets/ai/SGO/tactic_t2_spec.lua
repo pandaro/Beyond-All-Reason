@@ -478,7 +478,7 @@ describe("SGO the level 2", function()
 				buildingstm.BehindLine = function(_, x)
 					return x ~= 520 -- 2 past the line
 				end
-				world.ai.threatam.ThreatParts = function(_, _, i)
+				world.ai.enemyam.ThreatParts = function(_, _, i)
 					return i == world.grid:RawPosToIndex(300, 600) and 1 or 0, 0 -- 4 threatened
 				end
 				buildingstm:TakeSpot(3, ids.armmex, 999) -- 3 promised

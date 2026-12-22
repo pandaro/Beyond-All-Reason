@@ -1,6 +1,6 @@
 -- A team AI of SGO to run BuildingsTM, EconomyTM, PlacementTM, ManagementTM, TacticTM, StaticTM, BuildersTM, BuildersB, LabsTM, LabsB and CompositionTM
 -- (and LotsGM) on: 4 x 3 cells of the real GridGM, flat and all buildable, invented units of Armada, and fakes of the
--- modules they ask (BuildGM, MapGM, EcoAM, ThreatAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
+-- modules they ask (BuildGM, MapGM, EcoAM, PathGM, ControlAM, ScoutedAM, BlobsAM, EnemyAM;
 -- LotsGM, LabsTM and MilitaryTM until they are loaded). Everything runs in an environment of its own, so no global of the suite changes.
 local SpecEnv = VFS.Include("spec/support/spec_env.lua")
 
@@ -691,13 +691,13 @@ local function withCovered(world, ai, SCOUTED)
 	return SCOUTED
 end
 
--- ThreatAM made up, THREAT, with the real Outweighs on the made-up EnemyAM and AlliesAM
-local function withOutweighs(world, ai, THREAT)
-	if not world.env.ThreatAM then
-		world.env.VFS.Include(ROOT .. "SGO/threat_am.lua")
+-- EnemyAM made up, ENEMIES, with the real Outweighs on its lists and the made-up AlliesAM
+local function withOutweighs(world, ai, ENEMIES)
+	if not world.env.EnemyAM then
+		world.env.VFS.Include(ROOT .. "SGO/enemy_am.lua")
 	end
-	THREAT.ai, THREAT.Outweighs = ai, world.env.ThreatAM.Outweighs
-	return THREAT
+	ENEMIES.ai, ENEMIES.Outweighs = ai, world.env.EnemyAM.Outweighs
+	return ENEMIES
 end
 
 local function newAI(world)
@@ -745,32 +745,6 @@ local function newAI(world)
 			return WRECK[1], WRECK[2]
 		end,
 	}
-	ai.threatam = withOutweighs(world, ai, {
-		UNKNOWN_RANGE = 600,
-		-- the layer G of the turrets: world.threat
-		THREAT_STATIC = {
-			G = {
-				Get = function(_, i)
-					return world.threat[i] or 0
-				end,
-			},
-		},
-		ThreatFor = function(_, _, i)
-			return (world.threat[i] or 0) + (world.mobileThreat[i] or 0)
-		end,
-		-- world.threat of the turrets, world.mobileThreat of the mobile enemies (order 43)
-		ThreatParts = function(_, _, i)
-			return world.threat[i] or 0, world.mobileThreat[i] or 0
-		end,
-		-- world.threat as the metal of the turrets that cover the cell
-		RoadCosts = function()
-			local COSTS = world.grid:NewDense(0)
-			for i, threat in pairs(world.threat) do
-				COSTS:Set(i, math.floor(threat))
-			end
-			return COSTS
-		end,
-	})
 	-- the cover of the land of the turrets of the alliance: world.cover (cell -> metal)
 	ai.coveram = {
 		coverVersion = 0,
@@ -948,7 +922,31 @@ local function newAI(world)
 		end,
 	}
 	-- the enemies seen: world.enemies (ENEMY: UNIT or metal, layer, INDEX) and world.statics (unit ID -> BUILDING)
-	ai.enemyam = {
+	ai.enemyam = withOutweighs(world, ai, {
+		UNKNOWN_RANGE = 600,
+		-- the layer G of the turrets: world.threat
+		THREAT_STATIC = {
+			G = {
+				Get = function(_, i)
+					return world.threat[i] or 0
+				end,
+			},
+		},
+		ThreatFor = function(_, _, i)
+			return (world.threat[i] or 0) + (world.mobileThreat[i] or 0)
+		end,
+		-- world.threat of the turrets, world.mobileThreat of the mobile enemies (order 43)
+		ThreatParts = function(_, _, i)
+			return world.threat[i] or 0, world.mobileThreat[i] or 0
+		end,
+		-- world.threat as the metal of the turrets that cover the cell
+		RoadCosts = function()
+			local COSTS = world.grid:NewDense(0)
+			for i, threat in pairs(world.threat) do
+				COSTS:Set(i, math.floor(threat))
+			end
+			return COSTS
+		end,
 		LIST = world.enemies,
 		STATICS = world.statics,
 		ENEMIES = world.enemyUnits, -- unit ID -> ENEMY (set, UNIT), the mobile ones: world.enemyUnits
@@ -1042,7 +1040,7 @@ local function newAI(world)
 				},
 			},
 		},
-	}
+	})
 	-- no purposes, no lab and no army until loadLabs and loadMilitary
 	ai.lotsgm = {
 		PurposeOf = function()

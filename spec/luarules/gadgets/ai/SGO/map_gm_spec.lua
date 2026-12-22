@@ -530,7 +530,7 @@ describe("SGO under shard_null", function()
 	it("the ally object holds the dynamic grids, and runs them in the calendar of SGO", function()
 		local _, _, ai, recorded = boot({})
 
-		local names = { "EnemyAM", "AlliesAM", "ThreatAM", "CoverAM" }
+		local names = { "EnemyAM", "AlliesAM", "CoverAM" }
 		for _, name in ipairs({ "BlobsAM", "EcoAM", "ControlAM", "StaticAM", "DamageAM", "ScoutedAM" }) do
 			names[#names + 1] = name
 		end
@@ -541,8 +541,8 @@ describe("SGO under shard_null", function()
 		end
 		local scheduled = { -- module:method period: one pace for all
 			"EnemyAM:Update 57",
+			"EnemyAM:UpdateThreat 57",
 			"AlliesAM:Update 57",
-			"ThreatAM:Update 57",
 			"BlobsAM:Update 57",
 			"EcoAM:Update 57",
 			"ControlAM:Update 57",
