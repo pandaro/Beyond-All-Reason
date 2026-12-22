@@ -570,6 +570,12 @@ def load_card(path, pool):
         if scripts:
             scripts = [scripts] if isinstance(scripts, str) else scripts
             parsed = {script: parse_startscript(script) for script in scripts}
+            if serie.get("estrai"):  # drawn without repeats until all are out, then again; the same draw on a resumed card
+                draw_rng, drawn = random.Random(f"{name}/{serie_name}/estrai"), []
+                while len(drawn) < reps:
+                    deck = list(scripts)
+                    draw_rng.shuffle(deck)
+                    drawn += deck
         else:
             group, map_name = serie["formato"], serie["mappa"]
             if group not in GROUPS[:-1] and not re.fullmatch(r"ffa\d+", group):
@@ -586,7 +592,10 @@ def load_card(path, pool):
             if constants:
                 base["costanti"] = constants
             if scripts:
-                script = scripts[n % len(scripts)] if alternate_sides else scripts[0]
+                if serie.get("estrai"):
+                    script = drawn[n]
+                else:
+                    script = scripts[n % len(scripts)] if alternate_sides else scripts[0]
                 map_name, teams = parsed[script]
                 plan = base | {"startscript": script, "mappa": map_name, "squadre": teams, "gruppo": group_of(teams),
                                "boxes": None}
@@ -1138,14 +1147,14 @@ def run_suite(args):
     state["giri_fatti"] = 0
     try:
         fetch_clone()
-        sha = resolve(BRANCH)
+        sha = resolve(args.branca)
     except (subprocess.CalledProcessError, SuiteError) as error:
         stopped(f"il clone non si aggiorna: {error}")
         return 1
     if state.get("blocco_commit") != sha:
         state.update({"blocco": f"{now():%Y%m%d}-{sha[:8]}", "blocco_commit": sha})
     state["libera_commit"] = sha
-    log(f"suite avviata: giri liberi al commit {sha[:10]} di {BRANCH}, gruppi {','.join(options['gruppi'])}, "
+    log(f"suite avviata: giri liberi al commit {sha[:10]} di {args.branca}, gruppi {','.join(options['gruppi'])}, "
         f"BARb {args.profilo}{', specchio' if args.specchio else ''}{', riferimento' if args.riferimento else ''}"
         f"{', solo la coda' if args.solo_coda else ''}")
     attempts = state.setdefault("tentativi", {})
@@ -1273,7 +1282,7 @@ def check_queue(pool):
 
 
 def loop_args(args):
-    out = ["--profilo", args.profilo]
+    out = ["--profilo", args.profilo, "--branca", args.branca]
     if args.gruppi:
         out += ["--gruppi", args.gruppi]
     if args.giri:
@@ -1488,6 +1497,7 @@ def queue_replays(paths):
 
 def add_loop_options(parser):
     parser.add_argument("--profilo", default=BARB_PROFILE, help="profile of BARb in the free rounds")
+    parser.add_argument("--branca", default=BRANCH, help="branch (or commit) of the real repository in the free rounds")
     parser.add_argument("--gruppi", default="", help="groups of a free round, comma separated (default all)")
     parser.add_argument("--giri", type=int, default=0, help="free rounds before stopping (0: until stopped)")
     parser.add_argument("--specchio", action="store_true", help="every free game followed by its mirror")

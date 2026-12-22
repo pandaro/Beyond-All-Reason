@@ -22,6 +22,7 @@ cartella. I dati stanno in `~/.spring/sgo-suite/`.
 Opzioni di `suite via` (e di `suite corri`, il ciclo stesso in questo terminale):
 
 - `--profilo easy` il profilo di BARb nei giri liberi (di norma `easy`, il metro deciso);
+- `--branca NOME` la branca (o il commit) del repository vero nei giri liberi (di norma `sgo1`);
 - `--gruppi 1v1,2v2,...` i gruppi di un giro libero (di norma tutti: 1v1, 2v2, 3v3, 4v4, 5v5, 8v8, ffa);
 - `--giri N` si ferma dopo N giri liberi;
 - `--specchio` ogni partita libera seguita dalla sua a specchio (stessa mappa, lati scambiati);
@@ -82,6 +83,15 @@ in `coda/scartate/` con il perché.
 - Una serie è o uno `startscript` di `.ai-notes/tools/startscripts/` (o un elenco: con `alterna_lati` si alternano a
   ogni ripetizione, come `_a` e `_b` con i lati scambiati), o `formato` (`1v1`…`8v8`, `ffa3`…), `mappa` e `lato` di
   SGO (0 o 1; con `alterna_lati` cambia a ogni ripetizione; le start box dal pool).
+- `"estrai": true` (di una serie con un elenco di startscript): a ogni ripetizione uno startscript estratto a caso,
+  senza ripetizioni finché non sono usciti tutti, poi si ricomincia; il seme è fisso per scheda e serie, così una
+  scheda ripresa rifà le stesse partite, e con `alterna_commit` prima e dopo dello stesso giro hanno lo stesso
+  startscript. Senza la chiave si prendono a turno.
+- **Le prove su Comet** (ordine 82) usano sempre i 9 startscript `comet_*`: Comet Catcher Remake 1.8, SGO
+  nell'alleanza 0 a ovest, BARb `hard` a est, posizioni fisse e specchiate nel centro della mappa (BARb ha la stessa
+  fazione nel posto speculare). 3v3: `comet_3v3_lac`, `_lca`, `_acl`, `_alc`, `_cal`, `_cla` (le fazioni a = Armada,
+  c = Cortex, l = Legion sui posti nord, mezzo, sud); 1v1: `comet_1v1_a`, `_c`, `_l` (le due squadre al mezzo, stessa
+  fazione). Per una serie che ne usa meno di quanti sono, `"estrai": true`.
 - `ripetizioni` per ogni commit della serie; con `alterna_commit` (di norma sì) l'ordine è prima, dopo, prima, dopo…,
   senza prima tutte quelle del primo commit.
 - `comandi` (della scheda o di una serie): `false` per non scrivere la tabella `comandi`; di norma sì.
