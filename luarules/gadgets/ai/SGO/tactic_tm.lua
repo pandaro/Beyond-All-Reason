@@ -82,9 +82,7 @@ local OPTIONS = {
 	},
 }
 
---the weight of every option (an option without one is not done); the shares of the metal spent that the team aims at,
---in the opening and after it (the user, 7, 9 and 10 December 2026: eco, army). The towers have none (order 91, pandaro:
---"the quota is not decided any more"): what they cost is in the metal spent, as before. TEMPORARY
+--the weight of every option (an option without one is not done). TEMPORARY
 local WEIGHTS = {
 	lab = 1,
 	["lab:t2"] = 2.5,
@@ -93,10 +91,10 @@ local WEIGHTS = {
 	["batch:scout"] = 1,
 	["batch:rez"] = 1, --order 30: the rez and the layers of mines (military_rez.lua)
 }
-local SHARES = {
-	opening = { eco = 0.4, army = 0.4 },
-	after = { eco = 0.4, army = 0.4 },
-}
+--the share of the army in the metal spent that the team aims at (the user, 7, 9 and 10 December 2026). The towers have
+--none (order 91, pandaro: "the quota is not decided any more"): what they cost is in the metal spent, as before.
+--TEMPORARY
+local ARMY_SHARE = 0.4
 
 --the inputs that depend on the lab that asks: the others are the same for the whole team
 ---@type table<string, boolean>
@@ -326,7 +324,7 @@ end
 
 --the metal of the units that fight over the metal of everything finished in the last ARMY_MINUTES; its target if none
 function INPUTS.armyShare(self)
-	return self.spentAll > 0 and self.spentArmy / self.spentAll or self:Shares().army
+	return self.spentAll > 0 and self.spentArmy / self.spentAll or ARMY_SHARE
 end
 
 local function quota(share, target) --a share over its target; huge with no target
@@ -334,7 +332,7 @@ local function quota(share, target) --a share over its target; huge with no targ
 end
 
 function INPUTS.armyQuota(self)
-	return quota(self:Input("armyShare"), self:Shares().army)
+	return quota(self:Input("armyShare"), ARMY_SHARE)
 end
 
 function INPUTS.unscouted(self) --the part of the cells not seen for a while, at the last sweep of ScoutedAM
@@ -476,13 +474,6 @@ function TacticTM.AddInput(name, INPUT, perGroup)
 		end
 	end
 	INPUT_ORDER[#INPUT_ORDER + 1] = name
-end
-
--- the shares
-
----@return table
-function TacticTM:Shares() --the shares of the metal spent that the team aims at now: eco, army
-	return self.ai.managementtm:OpeningOver() and SHARES.after or SHARES.opening
 end
 
 -- the events: the metal and the energy of the units finished, the radars
