@@ -90,7 +90,7 @@ Out of the three roles: `toolbox.lua` (helpers with no state), `utility.lua` (`U
 - `TacticTM` and `ManagementTM` ask each other: the economy for a lab, the T1 lab wanted before it is reclaimed.
 - `EconomyTM` reads `BuildersTM` (the builders waiting, their needs) and `ManagementTM` (`EnergyKind`), for its line.
 - `BuildingsTM` keeps the trace of the places where an order failed and leaves them out of the free places it gives.
-- `BuildersTM` still chooses some things itself: whether to help or build (`tryHelp`, `mayHelp`), whether to defend (`mayDefend`, `areaDefence`, `groupTower`, `tryFirstTower`), the reclaim of a lab (`tryReclaimLab`), the energy and the nano turrets (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
+- `BuildersTM` still chooses some things itself: whether to help or build (`tryHelp`, `mayHelp`), the nano turret of the front (`frontNano`), where and by whom the energy and the nano turrets are made (`tryEnergy`, `ecoNano`). `LabsTM` decides that an air lab makes no builder.
 - `BuildersTM` reports the jobs that failed, not the other outcomes (done, builder dead, expired): no decider reads them yet.
 
 ### The files of the army
@@ -293,8 +293,9 @@ The lines of SGO in `infolog.txt` go by family. A family is written only while i
 | `idle` | `[SGO idle]` | a builder, a lab or a nano turret that stops; a blocked place says what blocks it, and whose | yes |
 | `lab` | `[SGO lab]` | the choice of a kind of lab, a lab with nothing to ask | yes |
 | `reclaim` | `[SGO reclaim]` | room made for a nano turret | yes |
-| `tactic` | `[SGO tactic]` | gifts | yes |
+| `tactic` | `[SGO tactic]` | gifts, the jobs of a static builder, the towers of a builder by cost | yes |
 | `t2` | `[SGO t2]` | the steps of level 2 | yes |
+| `cell` | `[SGO cell]` | a cell given to a role, and the role of the cell next to it that chose it | yes |
 | `composition` | `[SGO composition]` | a lab whose candidates reach or hit nothing | yes |
 | `order` | `[SGO order]` | an order that the outbox refused: who, what | yes |
 | `tacticStats` | `[SGO tactic]`, `[SGO management]`, `[SGO opening]` | every choice of an executor, a summary every minute | no |
@@ -313,7 +314,7 @@ The mod option `sgo_event_lines = 1` in the `[MODOPTIONS]` of a start script tur
 
 Two switches stand apart, at the top of `debug_gm.lua`:
 
-- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game (hits, losses, kills, intruders, towers, missions, squads, scouts, a line `team` every minute). They are the measures of a test game.
+- `DebugGM.BLACKBOX` (off in the commit): the black box, lines `[SGO bb] <frame> <team> <kind> key=value ...` of what happens in a game (hits, losses, kills, intruders, towers, pushes, hunts, scouts, a line `team` every minute). They are the measures of a test game.
 - `REGISTER_COMMAND` (on): off, the command `sgodebug` is not registered and nothing of `DebugGM` stays in the game.
 
 `[SGO debug]` gives the answers of `sgodebug`. The framework writes its own lines (timers, memory, team stats): see `shard_runtime/loader/`.
