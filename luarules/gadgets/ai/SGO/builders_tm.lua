@@ -1426,8 +1426,7 @@ end
 
 --the light laser tower of the base (PlacementTM:BaseTower)
 function BuildersTM:tryTower(builder)
-	local defID = self.DEFS.llt
-	local key, placeX, placeZ = self.ai.placementtm:BaseTower(defID, builder)
+	local key, defID, placeX, placeZ = self.ai.placementtm:BaseTower(builder)
 	if not key then
 		return false
 	end

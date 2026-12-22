@@ -305,27 +305,19 @@ function CommanderB:homeJob()
 	return true
 end
 
---order 68 (pandaro): at the front, the army back, an LLT once a retreat (order 88, the reviewer), at the point of the
---line back (MilitaryTM:backPoints) closest to it: on the free place of the role outpost closest to that
---(BuildersTM:tryOutpost); true if taken
+--order 68 (pandaro): at the front, the army back, an LLT once a retreat (order 88, the reviewer), the one of
+--BuildersTM:RetreatTower; true if taken
 function CommanderB:stepTower()
 	local tactictm = self.ai.tactictm
-	local x, _, z = spGetUnitPosition(self.id)
-	if tactictm.army ~= "back" or not x or self.stepRetreat == tactictm.retreats then
+	if tactictm.army ~= "back" or not spGetUnitPosition(self.id) or self.stepRetreat == tactictm.retreats then
 		return false
 	end
 	self.stepRetreat = tactictm.retreats
-	local XS, ZS, points = self.ai.militarytm:backPoints()
-	local best, least = 0, math.huge
-	for k = 1, points do
-		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], x, z)
-		if distance < least then
-			best, least = k, distance
-		end
-	end
-	if best == 0 or not self.ai.builderstm:tryOutpost(self, "llt", XS[best], ZS[best]) then
+	local key, defID, x, z = self.ai.builderstm:RetreatTower(self)
+	if not key then
 		return false
 	end
+	self:Build("llt", key, defID, x, z)
 	self.need = "commander:steptower"
 	return true
 end
@@ -492,17 +484,9 @@ function CommanderB:armyMex(x, z, radius)
 	return true
 end
 
---an LLT by the vote in the area (order 59): the pairs from the best (BuildersTM:Vote, only the LLT) of the cells whose
---middle is within radius of x, z (order 60: the others never voted, BuildersTM:addCell); as frontTower, a cell it may
---make (mayDefend), safe (safeTower), where it may work (mayWork), with a free place (PlacementTM:PlaceInCell); true if
---taken, a line towervote. Order 60: a vote with no tower is not made again before the place moved more than move or
---HELP_RECHECK passed
+--an LLT by the vote in the area within radius of x, z (BuildersTM:AreaTower, order 59); true if taken. Order 60: a vote
+--with no tower is not made again before the place moved more than move or HELP_RECHECK passed
 function CommanderB:armyTower(x, z, radius, move)
-	local builderstm, placementtm, grid = self.ai.builderstm, self.ai.placementtm, self.ai.gridgm
-	local defID = builderstm.DEFS.llt
-	if not defID or not builderstm:builds(self, defID) then
-		return false
-	end
 	local frame = spGetGameFrame()
 	local noX, noZ = self.voteNoX, self.voteNoZ
 	local recent = frame - self.voteNoFrame < BuildersTM.HELP_RECHECK
@@ -510,26 +494,14 @@ function CommanderB:armyTower(x, z, radius, move)
 		return false
 	end
 	self.voteNoX, self.voteNoZ, self.voteNoFrame = x, z, frame
-	builderstm.voteAreaX, builderstm.voteAreaZ, builderstm.voteAreaR = x, z, radius
-	local count = builderstm:Vote(self, defID)
-	builderstm.voteAreaR = nil
-	for n = 1, count do
-		local i = builderstm.VOTES[n].i
-		local POS = grid.CELLS[i].POS
-		local may = self:mayWork(POS.x, POS.z) and builderstm:mayDefend(self, defID, POS.x, POS.z)
-		if may and builderstm:safeTower(self, POS.x, POS.z) then
-			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, self.id, self.UNIT, i, "G")
-			if key then
-				self:Build("defence", key, defID, placeX, placeZ)
-				self.need = "commander:llt"
-				placementtm:Taken()
-				builderstm:voteLine(n, count, false, self)
-				self.voteNoX = nil
-				return true
-			end
-		end
+	local key, defID, placeX, placeZ = self.ai.builderstm:AreaTower(self, x, z, radius)
+	if not key then
+		return false
 	end
-	return false
+	self:Build("defence", key, defID, placeX, placeZ)
+	self.need = "commander:llt"
+	self.voteNoX = nil
+	return true
 end
 
 --the radar of RadarPlace in the area (order 59), where it may work (mayWork), with the economy of the radar of the

@@ -202,21 +202,43 @@ function BuildersTM:antiairDefs(builder)
 	return aa1, aa2, flak
 end
 
---the job of the antiair towers: with a threat of the air, the base first, then the line. True if taken
-function BuildersTM:AntiairJob(builder)
+--the antiair tower for the builder: with a threat of the air, the base first, then the line. Where (base or line), the
+--key of the place promised, the tower and x, z; nil if none
+function BuildersTM:Antiair(builder)
 	local threat, airX, airZ = self.ai.enemyam:GunshipMetal()
 	self:antiairDone()
 	if threat <= 0 then
-		return false
+		return nil
 	end
 	local aa1, aa2, flak = self:antiairDefs(builder)
 	local t2 = self.ai.tactictm:T2Finished()
-	return self:antiairBase(builder, t2 and flak or not t2 and aa2 or nil)
-		or self:antiairLine(builder, flak or aa1, airX, airZ)
+	local baseID, lineID = t2 and flak or not t2 and aa2 or nil, flak or aa1
+	local key, x, z = self:antiairBase(builder, baseID)
+	if key then
+		self:antiairLineOf("base", baseID, x, z)
+		return "base", key, baseID, x, z
+	end
+	key, x, z = self:antiairLine(builder, lineID, airX, airZ)
+	if key then
+		self:antiairLineOf("line", lineID, x, z)
+		return "line", key, lineID, x, z
+	end
+	return nil
+end
+
+--the tower of Antiair made by the builder, a defence of the base or of the line (aa): true if taken
+function BuildersTM:AntiairJob(builder)
+	local where, key, defID, x, z = self:Antiair(builder)
+	if not where then
+		return false
+	end
+	builder:Build("defence", key, defID, x, z)
+	builder.need, builder.aa = "static:aa" .. where, where
+	return true
 end
 
 --an antiair tower of ours, built or under way, at x, z within reach; one in the base (InBase) if base, one out of it
---else; or a builder of ours that goes to make one there (antiairBuild: aa base or line)
+--else; or a builder of ours that goes to make one there (AntiairJob: aa base or line)
 function BuildersTM:antiairWithin(x, z, reach, base)
 	for _, CARD in ipairs(self.ai.alliesam:List(self.teamId, TURRET_KEY)) do
 		local air = CARD.x and CARD.UNIT.RANGE.A > 0 and (CARD.UNIT.RANGE.G or 0) == 0
@@ -235,30 +257,32 @@ function BuildersTM:antiairWithin(x, z, reach, base)
 end
 
 --the base (pandaro): one medium antiair near the lab of the highest level and the nano turrets (NanoCentre), the big
---one of level 1, or the flak with a T2 of ours finished (defID); one for the team, made again if it dies. True if taken
+--one of level 1, or the flak with a T2 of ours finished (defID); one for the team, made again if it dies. The key of
+--the place promised and x, z; nil if none
 function BuildersTM:antiairBase(builder, defID)
 	local x, z = self.ai.placementtm:NanoCentre()
 	if not defID or not x or self:antiairWithin(x, z, math.huge, true) or not self:mayDefend(builder, defID, x, z) then
-		return false
+		return nil
 	end
 	local key, placeX, placeZ = self.ai.placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, x, z, "A")
 	if not key then
-		return false
+		return nil
 	end
 	if not self:InBase(placeX, placeZ) then
 		self.ai.buildingstm:Release(key, builder.id)
-		return false
+		return nil
 	end
-	return self:antiairBuild(builder, "base", key, defID, placeX, placeZ)
+	return key, placeX, placeZ
 end
 
 --the line (pandaro): only the light one of level 1 or the flak (defID), one for every cell of our towers of the ground
 --finished in our lane (a group), the group closest to the planes of the enemy (x, z) first; a group is covered by an
 --antiair of ours out of the base within the range on the air of the tower; the place the free one closest to its
---first tower, within that range, behind the line (BuildingsTM:Passed, never ahead), in our lane, safe (safeTower)
+--first tower, within that range, behind the line (BuildingsTM:Passed, never ahead), in our lane, safe (safeTower). The
+--key of the place promised and x, z; nil if none
 function BuildersTM:antiairLine(builder, defID, airX, airZ)
 	if not defID then
-		return false
+		return nil
 	end
 	local range = self.ai.armygm.DEFS[defID].RANGE.A
 	local grid, buildingstm = self.ai.gridgm, self.ai.buildingstm
@@ -273,30 +297,27 @@ function BuildersTM:antiairLine(builder, defID, airX, airZ)
 		end
 	end
 	if not best or not self:mayDefend(builder, defID, bestX, bestZ) then
-		return false
+		return nil
 	end
 	local key, placeX, placeZ = self.ai.placementtm:PlaceWithin("outpost", defID, builder, bestX, bestZ, range, "A")
 	if not key then
-		return false
+		return nil
 	end
 	local behind = buildingstm:Passed(placeX, placeZ) ~= false and buildingstm:InLane(placeX, placeZ)
 	if not behind or not self:safeTower(builder, placeX, placeZ) then
 		buildingstm:Release(key, builder.id)
-		return false
+		return nil
 	end
-	return self:antiairBuild(builder, "line", key, defID, placeX, placeZ)
+	return key, placeX, placeZ
 end
 
---a tower of the air of the base or of the line (where), a defence; a line aatower start; true
-function BuildersTM:antiairBuild(builder, where, key, defID, x, z)
-	builder:Build("defence", key, defID, x, z)
-	builder.need, builder.aa = "static:aa" .. where, where
+--a line aatower start: a tower of the air of the base or of the line (where) ordered
+function BuildersTM:antiairLineOf(where, defID, x, z)
 	if DebugGM.BLACKBOX then
 		local i, name = self.ai.gridgm:RawPosToIndex(x, z) or 0, self.ai.armygm.DEFS[defID].name
 		local text = string.format("event=start where=%s name=%s cell=%d", where, name, i)
 		DebugGM.BB(spGetGameFrame(), self.teamId, "aatower", text)
 	end
-	return true
 end
 
 --a line aatower finished for every antiair tower of ours finished not told yet (base or line, name, cell)

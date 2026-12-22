@@ -623,11 +623,11 @@ end
 --the tower of the extractor or geothermal at x, z of the pair (BuildersTM:pairStart; order 57, pandaro, in place of the
 --group tower): only the LLT, from the cells that cover x, z, by the vote; only if the extractor is red and not covered, or the tower closes an open way
 --(breach or choke over 0); the push (pairPush, ahead of the line) always. Of a pair allowed, as frontTower: the builder
---may make it, safe, a free place in the cell. True if taken, its need pairTower; a line towervote
-function BuildersTM:mexTower(builder, x, z)
+--may make it, safe, a free place in the cell: promised, its key, the tower and x, z; nil if none; a line towervote
+function BuildersTM:ExtractorTower(builder, x, z)
 	local defID = self.DEFS.llt
 	if not defID or not self:builds(builder, defID) or self:bigBlocked(builder, defID) then
-		return false
+		return nil
 	end
 	self.voteMexX, self.voteMexZ = x, z
 	local count = self:Vote(builder, defID)
@@ -642,15 +642,24 @@ function BuildersTM:mexTower(builder, x, z)
 		if allowed and self:mayDefend(builder, defID, POS.x, POS.z) and self:safeTower(builder, POS.x, POS.z) then
 			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, V.i, "G")
 			if key then
-				builder:Build("defence", key, defID, placeX, placeZ)
-				builder.need = "pairTower"
 				placementtm:Taken()
 				self:voteLine(n, count, false, builder)
-				return true
+				return key, defID, placeX, placeZ
 			end
 		end
 	end
-	return false
+	return nil
+end
+
+--the tower of ExtractorTower made by the builder, its need pairTower: true if taken
+function BuildersTM:mexTower(builder, x, z)
+	local key, defID, placeX, placeZ = self:ExtractorTower(builder, x, z)
+	if not key then
+		return false
+	end
+	builder:Build("defence", key, defID, placeX, placeZ)
+	builder.need = "pairTower"
+	return true
 end
 
 --a pair urgent for the first tower of a static: it covers the open breach, or a cell of the section with no defence
@@ -661,9 +670,10 @@ end
 --a tower of the ground on the line by the vote (order 44): the pairs from the best, only the urgent ones with urgent; of
 --a pair whose cell the builder may make (mayDefend) and is safe for it at its centre (safeTower, order 43), the free
 --place of the cell closest to its centre with room (PlacementTM:PlaceInCell), else the next pair: a cell that is not
---safe or that the builder may not make is left for the other towers too. A line towervote. True if taken. With the
+--safe or that the builder may not make is left for the other towers too. The key of the place promised, the tower and
+--x, z; nil if none. A line towervote. With the
 --black box, the sums of the line towertry: reach and unsafe by cell, room and noplace by pair (order 45)
-function BuildersTM:frontTower(builder, urgent)
+function BuildersTM:LineTower(builder, urgent)
 	local count = self:Vote(builder)
 	local placementtm, grid, LEFT, TRY = self.ai.placementtm, self.ai.gridgm, self.VOTE_LEFT, self.TOWER_TRY
 	local bb = DebugGM.BLACKBOX
@@ -687,14 +697,12 @@ function BuildersTM:frontTower(builder, urgent)
 				placementtm.roomRefused = 0
 				local key, x, z = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
 				if key then
-					builder:Build("defence", key, defID, x, z)
-					builder.need = urgent and "static:hole" or "static:tower"
 					placementtm:Taken()
 					self:voteLine(n, count, urgent, builder)
 					if bb then
 						TRY.made = TRY.made + 1
 					end
-					return true
+					return key, defID, x, z
 				end
 				why = placementtm.roomRefused > 0 and "room" or "noplace"
 			end
@@ -703,7 +711,72 @@ function BuildersTM:frontTower(builder, urgent)
 			end
 		end
 	end
-	return false
+	return nil
+end
+
+--the tower of LineTower made by the builder: true if taken
+function BuildersTM:frontTower(builder, urgent)
+	local key, defID, x, z = self:LineTower(builder, urgent)
+	if not key then
+		return false
+	end
+	builder:Build("defence", key, defID, x, z)
+	builder.need = urgent and "static:hole" or "static:tower"
+	return true
+end
+
+--an LLT by the vote in the area of the commander (order 59): the pairs from the best (Vote, only the LLT) of the cells
+--whose middle is within radius of x, z (order 60: the others never voted, addCell); as LineTower, a cell it may make
+--(mayDefend), safe (safeTower), where it may work (CommanderB:mayWork), with a free place (PlacementTM:PlaceInCell):
+--promised, its key, the tower and x, z; nil if none; a line towervote
+function BuildersTM:AreaTower(builder, x, z, radius)
+	local placementtm, grid = self.ai.placementtm, self.ai.gridgm
+	local defID = self.DEFS.llt
+	if not defID or not self:builds(builder, defID) then
+		return nil
+	end
+	self.voteAreaX, self.voteAreaZ, self.voteAreaR = x, z, radius
+	local count = self:Vote(builder, defID)
+	self.voteAreaR = nil
+	for n = 1, count do
+		local i = self.VOTES[n].i
+		local POS = grid.CELLS[i].POS
+		local may = builder:mayWork(POS.x, POS.z) and self:mayDefend(builder, defID, POS.x, POS.z)
+		if may and self:safeTower(builder, POS.x, POS.z) then
+			local key, placeX, placeZ = placementtm:PlaceInCell("outpost", defID, builder.id, builder.UNIT, i, "G")
+			if key then
+				placementtm:Taken()
+				self:voteLine(n, count, false, builder)
+				return key, defID, placeX, placeZ
+			end
+		end
+	end
+	return nil
+end
+
+--order 68 (pandaro): the LLT of the commander with the army back, at the point of the line back
+--(MilitaryTM:backPoints) closest to it: on the free place of the role outpost closest to that, promised: its key, the
+--tower and x, z; nil if none
+function BuildersTM:RetreatTower(builder)
+	local x, _, z = spGetUnitPosition(builder.id)
+	local XS, ZS, points = self.ai.militarytm:backPoints()
+	local best, least = 0, math.huge
+	for k = 1, points do
+		local distance = Toolbox.DistanceSquared(XS[k], ZS[k], x, z)
+		if distance < least then
+			best, least = k, distance
+		end
+	end
+	local defID = self.DEFS.llt
+	if best == 0 or not defID or not self:builds(builder, defID) then
+		return nil
+	end
+	local placementtm = self.ai.placementtm
+	local key, placeX, placeZ = placementtm:PlaceNear("outpost", defID, builder.id, builder.UNIT, XS[best], ZS[best])
+	if not key then
+		return nil
+	end
+	return key, defID, placeX, placeZ
 end
 
 --"[SGO bb] <frame> <team> towervote def=armllt cell=812 line=1.00 breach=1 choke=0.40 middle=0.85 fort=0.00

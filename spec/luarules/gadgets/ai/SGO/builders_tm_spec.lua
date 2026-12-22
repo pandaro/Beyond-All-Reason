@@ -2288,7 +2288,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				{ "assistLab", false, "none", nil, nil, nil, "" },
 				{ "assistNano", true, "none", 25, 59, nil, "" },
 				{ "expand", true, -3, -3, 1000, 700, "Mex(table,3,nil,nil,nil)" },
-				{ "llt", true, 258, 10, 8, 384, "BaseTower(9,table)" },
+				{ "llt", true, 258, 10, 8, 384, "BaseTower(table)" },
 				{ "baseRadar", true, 524, 10, 264, 384, "NearBase(mix,16,table) PlaceNear(mix,16,65,table,384,384)" },
 				{ "eco", false, "none", nil, nil, nil, "" },
 			}, GOT)
@@ -2371,7 +2371,7 @@ describe("SGO BuildersTM and BuildersB", function()
 				assert.is_true(builderstm:AntiairJob(builder))
 				assert.same({ "defence", "base", ids.armrl }, { builder.job, builder.aa, builder.defID })
 				assert.is_true(DEFS[ids.armrl].RANGE.A > 0)
-				assert.is_false(builderstm:antiairBase(builder, ids.armrl)) -- its builder goes there
+				assert.is_nil(builderstm:antiairBase(builder, ids.armrl)) -- its builder goes there
 			end)
 		end)
 
