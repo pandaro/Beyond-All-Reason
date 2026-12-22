@@ -42,6 +42,7 @@ function MilitaryB:Init()
 	self.squad = nil ---@type table? the squad of MilitaryTM, none for a scout, a support or a wounded unit
 	self.support = false ---@type boolean it makes no squad (MilitaryTM.IsSupport)
 	self.waiting = false ---@type boolean of a support: on its way to the rally point, or there
+	self.rallyTimeout = 0 ---@type integer of a support: the timeout of its last MOVE to the rally point, 0 if none
 	self.wounded = false ---@type boolean being repaired (military_repair.lua)
 	self.health, self.repairFrame = 0, 0 ---@type number, integer of a wounded unit: the most health seen, and when
 	self.idleThere = false ---@type boolean of a wounded unit: idle where it is repaired

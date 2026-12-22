@@ -5,6 +5,8 @@
 --behind the army on the line; with no army it goes to the rally point. The mobile antiair is no support since order 63
 --(pandaro: never in the base, it is army as the others)
 
+local spGetGameFrame = Spring.GetGameFrame
+
 function MilitaryTM:addSupport(behaviour)
 	behaviour.support, behaviour.waiting = true, false
 	self.SUPPORTS[#self.SUPPORTS + 1] = behaviour
@@ -34,22 +36,24 @@ function MilitaryTM:turnSupports() --a rez to its work, every other support to t
 				or self:rezBehind(support, false)
 			)
 		if placed then
-			support.waiting = false
+			support.waiting, support.rallyTimeout = false, 0
 		else
 			self:supportWaits(support)
 		end
 	end
 end
 
-function MilitaryTM:supportWaits(support) --to the rally point of its network, if it is far and not on its way
+--to the rally point of its network, if it is far and not on its way: a MOVE, given again only past its timeout
+function MilitaryTM:supportWaits(support)
 	local x, z = support:Position()
 	local RALLY = self.RALLY[support.UNIT.mtype]
-	if not x or support.waiting or not RALLY then
+	if not x or not RALLY or support.waiting and spGetGameFrame() < support.rallyTimeout then
 		return
 	end
 	support.waiting, support.rezX = true, nil
 	if Toolbox.DistanceSquared(x, z, RALLY.x, RALLY.z) > MilitaryTM.REACHED * MilitaryTM.REACHED then
-		support:Order(CMD.MOVE, RALLY.x, RALLY.z, support:TimeoutTo(x, z, RALLY.x, RALLY.z), "rally")
+		support.rallyTimeout = support:TimeoutTo(x, z, RALLY.x, RALLY.z)
+		support:Order(CMD.MOVE, RALLY.x, RALLY.z, support.rallyTimeout, "rally")
 	end
 end
 

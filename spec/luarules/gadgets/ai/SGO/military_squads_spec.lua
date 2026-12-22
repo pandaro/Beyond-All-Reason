@@ -24,6 +24,30 @@ describe("SGO military_squads", function()
 			assert.equal(moves, #M.ordersOf(CMD.MOVE)) -- once
 		end)
 
+		it("gets a new MOVE once the timeout of the last one is past and it is still far", function()
+			local world, radar = M.world, M.unit("armmark", 900, 600)
+			local RALLY = militarytm.RALLY[radar.UNIT.mtype]
+			M.moveTo({ radar }, RALLY.x + 1000, RALLY.z) -- far
+			local before = #M.ordersOf(CMD.MOVE)
+			militarytm:turnSupports()
+			local MOVES = M.ordersOf(CMD.MOVE)
+			assert.equal(before + 1, #MOVES)
+			assert.same({ RALLY.x, RALLY.z }, { MOVES[#MOVES].params[1][1], MOVES[#MOVES].params[1][3] })
+			local timeout = radar.rallyTimeout
+			assert.is_true(timeout > world.frame)
+			world.frame = timeout - 1 -- on its way
+			militarytm:turnSupports()
+			assert.equal(before + 1, #M.ordersOf(CMD.MOVE))
+			world.frame = timeout -- the MOVE is dropped, and it is still far
+			militarytm:turnSupports()
+			assert.equal(before + 2, #M.ordersOf(CMD.MOVE))
+			assert.is_true(radar.rallyTimeout > timeout)
+			world.frame = radar.rallyTimeout
+			M.moveTo({ radar }, RALLY.x + 100, RALLY.z) -- there
+			militarytm:turnSupports()
+			assert.equal(before + 2, #M.ordersOf(CMD.MOVE))
+		end)
+
 		it("removeSupport takes it out of the list", function()
 			local radar = M.unit("armmark")
 			militarytm:removeSupport(radar)
