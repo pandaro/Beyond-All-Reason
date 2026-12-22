@@ -222,6 +222,24 @@ describe("SGO military_engage", function()
 				assert.equal(1, militarytm.gathers)
 			end)
 
+			it("that FIGHTs, with cover in the cell where it forms: it goes back there, once", function()
+				M.moveTo(F.MEMBERS, 200, 100) -- toward the enemy
+				enemy(300, 100, 1000)
+				turret(501, 100, 110) -- the cover: the cell of its rally point
+				F.formFight, F.contactFrame = true, 20
+				world.frame = 20
+				local before = #M.ordersOf(SgoTeam.CMD.MOVE)
+				militarytm:turnSquad(F, 20)
+				local MOVES = M.ordersOf(SgoTeam.CMD.MOVE)
+				assert.same({ before + 2, false }, { #MOVES, F.formFight }) -- an order for each unit
+				assert.same({ 100, 100 }, { MOVES[#MOVES].params[1][1], MOVES[#MOVES].params[1][3] })
+				assert.same({ 100, 100, 0 }, { F.rallyX, F.rallyZ, militarytm.gathers })
+				local orders = #world.orders
+				M.nextTurn()
+				militarytm:turnSquad(F, 40) -- on its way: no new order
+				assert.same({ orders, false }, { #world.orders, F.formFight })
+			end)
+
 			it("with a blob in contact over EXIT, it FIGHTs to it; back once the contact is over", function()
 				enemy(300, 100, 20) -- 108 / 20
 				world.frame = 20

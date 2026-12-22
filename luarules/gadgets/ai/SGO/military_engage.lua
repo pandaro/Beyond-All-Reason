@@ -190,18 +190,22 @@ end
 -- the units that form with no post: they gather where they have cover, or fight
 
 --forming and attacked, under EXIT: the squad goes to the closest place covered by a turret of ours farther from the enemy
---(coverPoint), and forms there. False if none: it stays and fights
+--(coverPoint), and forms there; one that FIGHTs with that place in the cell where it forms goes back to where it forms.
+--False if none: it stays and fights
 function MilitaryTM:gather(SQUAD)
 	local x, z = self:coverPoint(SQUAD)
 	if not x then
 		return false
 	end
 	local gridgm = self.ai.gridgm
-	local moving = gridgm:RawPosToIndex(x, z) == gridgm:RawPosToIndex(SQUAD.rallyX, SQUAD.rallyZ)
-	if not moving then --a new place: in another cell than where it forms
+	local same = gridgm:RawPosToIndex(x, z) == gridgm:RawPosToIndex(SQUAD.rallyX, SQUAD.rallyZ)
+	if not same then --a new place: in another cell than where it forms
 		self.gathers = self.gathers + 1
 		SQUAD.rallyX, SQUAD.rallyZ, SQUAD.formFight = x, z, false
 		self:OrderSquad(SQUAD, CMD.MOVE, x, z)
+	elseif SQUAD.formFight then
+		SQUAD.formFight = false
+		self:OrderSquad(SQUAD, CMD.MOVE, SQUAD.rallyX, SQUAD.rallyZ)
 	end
 	return true
 end
